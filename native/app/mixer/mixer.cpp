@@ -1365,6 +1365,14 @@ void MixerStrip::outMenu() {
   fP->lastLayer = openMenu(*window(), items, {r.left() + fOut.left(), r.top() + fOut.bottom() + 2});
 }
 
+// Selecting a track first writes a device's dial that is still waiting, which reports a changed song: the pressed strip stays. -1 = Master
+static void pick(MixerPanel* P, int track) {
+  P->holdStrips = true;
+  if (track < 0) P->screen()->selectMaster();
+  else P->screen()->selectTrack(track);
+  P->holdStrips = false;
+}
+
 bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
   song::Song* S = fP->song();
   if (!S) return true;
@@ -1404,12 +1412,12 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
       else if (h.part == Pic) fP->picMenu(fTrack, at);
       else if (h.part == Throw) fP->lastLayer = openMenu(*window(), fP->screen()->throwMenu(), at);
       else if (!master() && h.part != Pic) {  // a channel: the same menu as its track in the arrangement
-        fP->screen()->selectTrack(fTrack);
+        pick(fP, fTrack);
         fP->screen()->trackMenu(fTrack, at);
       } else fP->openSettings(at);
       return true;
     }
-    if (master() && (h.part == None || h.part == Name || h.part == FxSlot || h.part == Pic)) fP->screen()->selectMaster();
+    if (master() && (h.part == None || h.part == Name || h.part == FxSlot || h.part == Pic)) pick(fP, -1);
     switch (h.part) {
       case Guard: fP->setGuard(!fP->guardOn()); return true;
       case GuardReset: fP->resetGuard(); return true;
@@ -1448,7 +1456,7 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
           return true;
         }
         // a click selects the track, a double-click goes to the device, a drag moves it (right-click: its menu)
-        if (!master()) fP->screen()->selectTrack(fTrack);
+        if (!master()) pick(fP, fTrack);
         if (e.clicks >= 2 && !master() && fP->goDevice) { fP->goDevice(fTrack, trk()->fx[h.index].id); return true; }
         fDrag = FxSlot;
         fDragIndex = h.index;
@@ -1475,7 +1483,7 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
       }
       case Name: case Pic: case None: {  // the channel itself: select it, double-click = its devices, drag = scroll the row
         if (!master()) {
-          fP->screen()->selectTrack(fTrack);
+          pick(fP, fTrack);
           if (e.clicks >= 2 && h.part != Pic) { if (fP->goDevice) fP->goDevice(fTrack, ""); return true; }
         }
         fDrag = None;
