@@ -106,7 +106,9 @@ class View {
   // placing count only what can be seen. area() = bounds() with that piece, for painting.
   // The same at the sides: the arrangement also goes on behind the track headers, which float over it (Ilja, 23 Dec 2026).
   // Local x = 0 stays the edge of the part in the clear; what is behind the headers has x < 0 (or > bounds().width()).
-  void setUnder(float h, float left = 0, float right = 0);
+  // Less than nothing cuts a piece off instead, also at the top (`over`): with `clips` that part of the children is not
+  // drawn and takes no pointer (the note editor in a clip that scrolls out of view).
+  void setUnder(float h, float left = 0, float right = 0, float over = 0);
   SkRect area() const { return widened(bounds(), 1); }
   SkRect winArea() const { return widened(winRect(), winScale()); }
   SkPoint toLocal(SkPoint win) const;
@@ -230,8 +232,8 @@ class View {
   SkRect fFrame = SkRect::MakeEmpty();
   SkRect fLastWin = SkRect::MakeEmpty();
   int fFit = 0;
-  float fUnder = 0, fUnderL = 0, fUnderR = 0;
-  SkRect widened(SkRect r, float s) const { r.fLeft -= fUnderL * s; r.fRight += fUnderR * s; r.fBottom += fUnder * s; return r; }
+  float fUnder = 0, fUnderL = 0, fUnderR = 0, fOver = 0;
+  SkRect widened(SkRect r, float s) const { r.fLeft -= fUnderL * s; r.fRight += fUnderR * s; r.fBottom += fUnder * s; r.fTop -= fOver * s; return r; }
   float fScale = 1;  // see fit(): my units to my parent's
   uint8_t fMark = 0;
   bool fHidden = false, fHover = false, fFocus = false, fEnabled = true;

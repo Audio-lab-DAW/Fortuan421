@@ -1,5 +1,6 @@
-// Fortuan Native (task NUI stage 10): the piano roll. Docked under the arrangement (the page's window host): double-click
-// a MIDI clip, its menu's "Open in piano roll", or P with a MIDI clip selected. One owner for MIDI editing:
+// Fortuan Native (task NUI stage 10): the piano roll. Inside the clip, or in a floating window over the arrangement
+// (window_host.cpp): double-click a MIDI clip, its menu's "Open in piano roll", or P with a MIDI clip selected. One owner
+// for MIDI editing:
 //   PianoRoll   state (the open clip, its notes as a working copy, selection, tool, snap, scale, quantize settings) and
 //               the top bar (tools with their own right-click menus, Snap, Quantize, Key/scale, velocity lane, note sound,
 //               keyboard piano with scale lock and chords).
@@ -65,6 +66,7 @@ class PianoRoll : public View {
   Tool tool = Tool::Select;
   void setTool(Tool t);
   static const char* toolName(Tool t);
+  static const char* toolTip(Tool t);
   double snap = 0.25;            // beats; 0 = off
   double drawLen = 0;            // new note length; 0 = the last note's length or the grid
   double lastLen = 0.25;
@@ -184,8 +186,22 @@ class PianoRoll : public View {
   void setLane(const std::string& key);
   void laneMenu(SkPoint at);
   void commitLane();                         // writes ccPts into the clip
-  float dockH = 340;                         // the docked window's height; its top edge drags it
-  void setDockHeight(float h, bool save);
+  // ---- the window host (window_host.cpp): a floating window over the arrangement with the same round bars at its top,
+  // the pill every window has in its upper right corner (name, In clip, menu, X). Its bars, pill and empty places move
+  // it, the right and bottom edge and the corner between them resize it; a double-click on its top fills the arrangement
+  // or goes back. Where it stands is kept in the settings.
+  SkRect win = SkRect::MakeEmpty();          // its place in the arrangement screen (empty = where a new one opens)
+  void setWin(SkRect r, bool save);
+  SkRect winFit(SkRect r) const;             // inside the arrangement, never smaller than its bars need
+  float winMinW() const;
+  WinTab* winTab() const { return fWinTab; }
+  bool winFilled() const { return fFilled; }
+  void fillWindow(bool on);
+  void paint(SkCanvas* c, const Ctx& x) override;
+  void paintOver(SkCanvas* c, const Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  Cursor cursorAt(SkPoint p, uint32_t mods) const override;
+  void covers(std::vector<SkRRect>& out) const override;
   void notesMenu(SkPoint at);
   void toolMenu(Tool t, SkPoint at);
   void keyMenu(SkPoint at);
@@ -282,13 +298,16 @@ class PianoRoll : public View {
   void setHost(bool clip);
   bool slotClip = false;               // the open clip is a launcher slot's loop (slotTrack, slotScene), not a song clip
   std::string slotTrack, slotScene;
-  // in clip the overlay is transparent where it paints nothing (the round bar's sides, the Window pill's row)
+  // in clip the overlay is transparent where it paints nothing (the round bars' sides)
   bool hitSelf(SkPoint) const override { return !inClip; }
+  void coverClip(std::vector<SkRRect>& out) const;  // in clip the arrangement's playhead runs over the notes, under keys and buttons
+  const std::string& clipName() const { return fClipName; }
   View* picBar() const { return fPicBar; }
   View* fxRow(bool clip) const { return fFx[clip].bar; }
-  int fxFold() const { return fFx[inClip].fold; }
+  int fxFold() const { return fFx[1].fold; }
   View* picBar2() const { return fFx[1].bar; }
   Button* windowPill() const { return fWinPill; }
+  Button* shutPill() const { return fShutPill; }
   void rowFollow();         // in clip: the open clip's track row grows tall (ArrangeScreen::pianoRow)
   void place();             // in clip: follow the clip's box (the arrangement scrolled, zoomed or the clip moved)
   SkRect clipBox() const;   // the open clip's box in the arrangement screen's space (empty when not visible)
@@ -316,11 +335,11 @@ class PianoRoll : public View {
   void clipMenuMore(const std::string& clipId, std::vector<MenuItem>& items);
 
   PrCanvas* canvas() const { return fCanvas; }
-  Button* toolButton(Tool t) const { return fToolBtn[(int)t]; }
-  Button* quantizeButton() const { return fFx[inClip].go; }
+  Button* toolButton(Tool t) const { return fPicTool[(int)t]; }
+  Button* quantizeButton() const { return fFx[1].go; }
   View* quantizeWindow() const { return fQWin; }
   void quantizeWindowClosed();
-  void roomChanged(float w);                 // after a layout: the arrangement got wider or narrower
+  void roomChanged(float w);                 // after a layout: the arrangement changed its size
   void refreshBar();
   struct Stats { int commits = 0, loads = 0, previews = 0; } stats;
 
@@ -328,27 +347,38 @@ class PianoRoll : public View {
   bool fInClipAfter = false;           // back to "in clip" once the slot clip is closed
   ArrangeScreen* fS;
   PrCanvas* fCanvas = nullptr;
-  Label* fName = nullptr;
-  Button* fToolBtn[kTools] = {};
-  Button *fLinkBtn = nullptr, *fCapBtn = nullptr, *fGhostBtn = nullptr, *fSnapBtn = nullptr, *fKeyBtn = nullptr, *fVelBtn = nullptr, *fSndBtn = nullptr, *fKeysBtn = nullptr;
+  std::string fClipName;
+  void buildWindow();
+  void placeWindow();
+  void windowRoom();                    // the arrangement changed its size: the window stays inside it
+  void hostLook();                      // what differs between the two hosts: pills, the bars' look, shadow room
+  void nameWindow(const std::string& track);
+  WinTab* fWinTab = nullptr;
+  Button *fPicGhost = nullptr, *fInClipBtn = nullptr;
+  std::vector<MenuItem> winMenu();
+  enum class Grab { None, Move, Right, Bottom, Corner } fGrab = Grab::None;
+  Grab grabAt(SkPoint p) const;
+  SkPoint fGrabAt{0, 0};
+  SkRect fGrab0 = SkRect::MakeEmpty(), fBefore = SkRect::MakeEmpty();  // at the press; before it filled the arrangement
+  bool fFilled = false, fDragged = false;
+  SkSize fRoom{0, 0};
+  float fHeadH = 0;
   View* fQWin = nullptr;
   View *fChordsWin = nullptr, *fFollowWin = nullptr;
-  Button* fHostBtn = nullptr;
-  View* fBar = nullptr;
   // in clip (the page's PIC look): the round tool bar under the clip and the Window pill over its top right corner
   void buildPicBar();
   void refreshPicBar();
   float picBarWidth() const;
   float fxBarWidth() const;
   View* fPicBar = nullptr;
-  Button* fWinPill = nullptr;
-  WinTab* fClipPill = nullptr;
+  View* fEndSep = nullptr;
+  Button *fWinPill = nullptr, *fShutPill = nullptr;  // the first round bar's right end
   Button* fPicTool[kTools] = {};
   Button *fPicSnap = nullptr, *fPicRoot = nullptr, *fPicScale = nullptr, *fPicLock = nullptr, *fPicChord = nullptr, *fPicVel = nullptr,
          *fPicSnd = nullptr, *fPicLink = nullptr, *fPicCap = nullptr;
   mutable float fPicBarW = 0;
   float fPicCut = 0, fPicZoom = 0, fPicRow = 0, fPicRowRaw = 0;  // in clip: how much of the track is above the view, the zoom and key height last set
-  float fRoomW = 0;    // the timeline's width at the last place() (roomChanged)
+  float fRoomW = 0, fRoomH = 0;  // the timeline's size at the last place() (roomChanged)
   float fPlacedH = 0;  // the clip's height at the last place() (task WLP5c)
   bool fPicLane = false;
   std::vector<PicPill*> fPicPills;
@@ -389,8 +419,6 @@ class PianoRoll : public View {
   std::vector<MenuItem> gridItems(), moreItems();
   View* fxAnchor(int win) const;             // where a window of this row opens: its button, or More while that is folded
   QuantEdit fQuant{this};
-  View* fDockEdge = nullptr;
-  Button* fLockBtn = nullptr;
   View* fWin[kWins] = {};
   std::string fLiveLabel;
   uint64_t fLiveSeq = 0;
@@ -475,7 +503,7 @@ class PrCanvas : public View {
   std::vector<int> fFoldP;
   std::array<int, 128> fFoldRow{};
   PianoRoll* fR;
-  enum class G { None, LaneH, DockH, Cc, Press, Slide, Move, ResizeR, ResizeL, Box, Paint, Erase, Vel, VelLane, Pan, Key, Slice, Zoom, Listen, Mute } fG = G::None;
+  enum class G { None, LaneH, DockH, Cc, Press, Slide, Move, ResizeR, ResizeL, Box, Paint, Erase, Vel, VelLane, Pan, Key, KeyZoom, Slice, Zoom, Listen, Mute } fG = G::None;
   SkPoint fP0{0, 0};
   double fB0 = 0;
   int fPitch0 = 0, fIdx = -1, fLastPitch = -1;
@@ -492,7 +520,7 @@ class PrCanvas : public View {
   void listenAt(SkPoint p);
   void drawToolMarks(SkCanvas* c, const Ctx& x);  // the Slice line with its cuts, the Listen line
   float maxY() const { return std::max(0.f, float(rows()) * rowH - (gridBottom() - foot - RUL)); }
-  SkPoint fP1{0, 0};            // the Slice line's end
+  SkPoint fP1{0, 0};            // the Slice line's end; KeyZoom: the last point
   bool fFlip = false;           // Slice: Alt is held; Zoom: Alt = out
   bool fToggled = false, fWasSel = false, fPlaced = false;
   bool fBoxSel = false;         // the box was started by the Select tool (its options apply)
@@ -560,6 +588,5 @@ class ArrChordRow : public View {
 
 // the Quantize panel (a non-modal layer); returns the layer
 View* openQuantizeWindow(PianoRoll* r, const SkRect& by);
-View* addDockEdge(PianoRoll* r);  // the docked window's top edge (feel_windows.cpp)
 
 }  // namespace fn::ui

@@ -128,11 +128,11 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   buildFloats();  // what floats over the arrangement above the first track (frame_bars.cpp)
   placeModes();
   fSongOv = body->add<SongOverview>(this);  // over the headers and the timeline while it is open
-  fPiano = add<PianoRoll>(this);
   fClipBar = add<ClipBar>(this);  // floats over the timeline's foot: showing it moves nothing
   fAudioBar = add<AudioBar>(this);
   fWarpBar = add<WarpBar>(this);  // task WLP: the warp view's round bar under the clip
   fWarpBar->setPill(add<WinTab>("Warp", [this] { setTool(Tool::Pointer); }, nullptr, true));
+  fPiano = add<PianoRoll>(this);  // after the round bars: as a floating window it stands over them (under the Mixer)
   char d[64];
   std::snprintf(d, sizeof d, "fortuan-native-%d", (int)std::chrono::steady_clock::now().time_since_epoch().count() % 100000);
   fWorkDir = (std::filesystem::temp_directory_path() / d).string();
