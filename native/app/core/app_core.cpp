@@ -1447,7 +1447,7 @@ void AppCore::pinch(const PinchEvent& e) {
   s.x = e.x;
   s.y = e.y;
   s.dy = -std::log(std::max(0.01f, e.scale)) / 0.01f;
-  s.mods = kCtrl | (e.mods & (kShift | kAlt));
+  s.mods = kCtrl | (e.mods & (kShift | kAlt)) | (e.mods & kCtrl ? kCmd : 0);  // kCmd here = Control is held (ArrangeScreen::zoomBy)
   s.pinch = true;
   s.precise = true;
   fUi.scroll(s);

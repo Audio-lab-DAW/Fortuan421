@@ -740,9 +740,12 @@ void ArrangeScreen::zoomView(double f, float x, float y, bool tall) {
 }
 ArrangeScreen::ZoomBy ArrangeScreen::zoomBy(const ScrollEvent& e) const {
   uint32_t m = e.mods;
+  // the Mac's Control key alone; in a pinch the app says kCtrl for the pinch itself, and kCmd too when Control is held
+  if (wheel.otherControl && m == (e.pinch ? kCtrl | kCmd : kCtrl)) return ZoomBy::Other;
   if (m & kCmd) m = (m & ~(uint32_t)kCmd) | kCtrl;
   if (e.pinch) {  // a pinch stands for the zoom key: only what is held besides it counts
     const uint32_t k = m & ~(uint32_t)kCtrl;
+    if (wheel.otherControl && k == kShift) return ZoomBy::Other;
     if (k && (k == wheel.other || m == wheel.other)) return ZoomBy::Other;
     return k && (k == wheel.height || m == wheel.height) ? ZoomBy::Height : ZoomBy::Style;
   }

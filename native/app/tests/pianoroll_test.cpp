@@ -1655,8 +1655,8 @@ int main(int argc, char** argv) {
       e.x = w.left() + 200; e.y = w.top() + 120; e.dy = 30;
       const double p0 = A->view().ppb;
       const float s0 = A->trackScale(), h0 = C->rowH;
-      e.mods = kCtrl | kShift; app.scroll(e); settle(0.4);
-      check(A->view().ppb > p0 * 1.2 && A->trackScale() == s0 && aligned(), "In clip: Ctrl + Shift + wheel over the notes is only wider");
+      e.mods = A->wheel.otherControl ? kCtrl : kCtrl | kShift; app.scroll(e); settle(0.4);
+      check(A->view().ppb > p0 * 1.2 && A->trackScale() == s0 && aligned(), "In clip: the other style's key over the notes: only wider");
       e.dy = -30; app.scroll(e); settle(0.4);
       check(approx(A->view().ppb, p0), "In clip: and thinner again");
       e.mods = kAlt; e.dy = 30; app.scroll(e); settle(0.4);
