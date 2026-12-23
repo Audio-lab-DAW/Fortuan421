@@ -464,6 +464,24 @@ void testFloating(const std::string& out) {
   a.settle(0.5);
   check(std::fabs(A->timeline()->winArea().bottom() - a.H) < 1 && W.floating.rects.size() == 1, "without the Map the tracks reach the window's foot behind the transport bar");
   a.png("float-bar.png");
+  {  // the bar is frosted glass (grain, colour split, bevelled rim): what a repaint of the whole bar costs beside the plain soft glass
+    const SkRect bar2 = A->transportRow()->children()[0]->winRect();
+    auto cost = [&](bool frost) {
+      ui::FloatHolder::frostOn = frost;
+      W.invalidateAll();
+      a.settle(0.2);
+      const auto t0 = std::chrono::steady_clock::now();
+      for (int i = 0; i < 40; ++i) { A->foot()->invalidate(); a.frame(); }
+      return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / 40;
+    };
+    const SkColor rimPlain = (cost(false), px(bar2.left() + 60, bar2.top() + 1));
+    const double plain = cost(false), frost = cost(true);
+    int grain = 0;
+    for (float x = bar2.left() + 20; x < bar2.right() - 20; x += 1) grain += off(px(x, bar2.top() + 2), px(x + 1, bar2.top() + 2)) > 2;
+    std::printf("     frosted bar: %.2f ms a repaint, plain glass %.2f ms (CPU drawing, only for comparing)\n", frost, plain);
+    check(grain > 200 && off(rimPlain, px(bar2.left() + 60, bar2.top() + 1)) > 4, "the transport bar is frosted glass: grain and a lit rim (" + std::to_string(grain) + " grains along the top)");
+    a.png("float-bar-frost.png");
+  }
   levels("float-bar-levels.png");
   {  // the hidden Map comes up while the pointer rests at the window's foot, and moves nothing
     auto move = [&](float x, float y) { a.app->pointer({PointerEvent::Move, x, y}); };
