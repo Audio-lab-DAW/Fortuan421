@@ -1,6 +1,7 @@
 // Fortuan Native: the transport bar in the whole app, headless: the view switch, the loop's ends with their part of the song,
 // Capture with its notes, the four Mixer buttons, the CPU text, narrow windows. Pictures of the bar at twice the size.
 //   fortuan_native_bar_test --out DIR [--song FILE]
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -125,6 +126,29 @@ int main(int argc, char** argv) {
   A->edited(false);
   check(L->part()->name == "Intro" && R->part()->name == "The big drop", "a loop from the intro into the drop");
   bar("bar-intro-drop");
+  {  // the box stays a dark screen: the part's colour is one small mark, never the whole face (Ilja, 23 Dec)
+    const SkRect both = SkRect::MakeLTRB(L->winRect().left() - 6, L->winRect().top() - 5, R->winRect().right() + 6, R->winRect().bottom() + 5);
+    const char* names[] = {"dot", "line", "flag"};
+    for (int k = 2; k >= 0; --k) {
+      ui::LocatorLcd::look = k;
+      L->invalidate(); R->invalidate();
+      r.away();
+      r.png(out + "/loop-ends-" + names[k] + ".png", both);
+      SkPixmap m;
+      r.surf->peekPixels(&m);
+      for (ui::LocatorLcd* v : {L, R}) {
+        const SkRect w = v->winRect();
+        int n = 0, tinted = 0;
+        for (int y = int(w.top() * kScale); y < int(w.bottom() * kScale); ++y)
+          for (int x = int(w.left() * kScale); x < int(w.right() * kScale); ++x, ++n) {
+            const SkColor q = m.getColor(x, y);
+            const int mx = std::max({SkColorGetR(q), SkColorGetG(q), SkColorGetB(q)}), mn = std::min({SkColorGetR(q), SkColorGetG(q), SkColorGetB(q)});
+            if (mx - mn > 80) ++tinted;  // a pixel with colour in it
+          }
+        check(tinted * 100 < n * 3, std::string("loop box, look ") + names[k] + ": under 3 % of it is coloured (" + std::to_string(tinted * 1000 / n) + " in 1000)");
+      }
+    }
+  }
   S->setLoop(true, 128, 160);
   A->edited(false);
   check(!L->part() && !R->part(), "outside every part: the position alone");
