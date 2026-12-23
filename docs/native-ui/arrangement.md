@@ -81,7 +81,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   covered. It starts by itself whenever lanes appear at or go from the end of a track's list (button, Lanes for all, undo). The
   arrow of the lanes button (`laneArrow`, `drawArrow`) points right when closed and down when open, in all three header looks.
   A move starts with the first frame that shows it (`Glide::t0` < 0), because `now()` is the time of the last frame drawn.
-- No lanes open: the automation is drawn as hairlines over the clips (`LaneHand::drawFolded`), not on the clip under the pointer.
+- No lanes open: the automation is drawn as hairlines over the clips (`LaneHand::drawFolded`), on the clip under the pointer behind its notes and wave (they stay, the notes read in front).
 - Every automation has one colour (`song/auto_colours`, saved in S.acol by `keepAutoColours` as part of the edit that adds it, so others never change; older songs keep the palette by id order): folded over the clips, in its open lane, as a stripe
   in the lane's header, in the Automation editor and in the overview. Lines are drawn with `hairPath` (arrange/draw_util.h): one device pixel,
   no halo, level parts and steps on whole pixels. Two dots on one beat are a step in 421Thalamus and in every drawing.
