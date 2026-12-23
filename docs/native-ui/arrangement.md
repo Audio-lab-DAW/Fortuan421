@@ -399,10 +399,14 @@ The window behind the Controls button over the track headers (`arrange/hdr_windo
 - `song::toneOf` gives every bin of a wave one byte (0 low, 255 high) on a worker (`ToneJob`); `ArrTimeline::clipPicture` draws the wave in five
   shades of the track colour. Setting `look.waveTone`, on. The looks of other DAWs keep their own waves.
 
-## Scrolling past the song's end (22 Dec 2026)
+## Scrolling past the song's end and before its start (22-23 Dec 2026)
 
 - To the right the view moves freely at every zoom: `ArrangeScreen::viewChanged` only stops it `kPastEnd` (10,000 bars) after the
   song's end. Before, it stopped 16 bars after the end, so a song that fitted the window could not be moved at all.
+- To the left, while the loop dock is closed, there is empty space before bar 1: a hand (wheel, trackpad, arrows, dragging, a throw) moves the
+  view there until bar 1 is near the right edge. `ArrangeScreen::roam()` before `viewChanged` marks such a move; everything that places the view
+  by itself (opening a clip, following, the Map) still stops at bar 1. Nothing can be put there, and only the dock's button opens the loop dock
+  (`LoopDock::open()` is asked by all it draws and takes). With the dock open that space is the dock, as before.
 - The Map still shows the song alone. Past its end the box waits at the right edge, and dragging it brings the view back at once.
 - Down, the last track and the Master row scroll clear of the floating panels. The Live page keeps its own limits.
 

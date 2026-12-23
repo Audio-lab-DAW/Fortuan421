@@ -98,6 +98,7 @@ class LoopDock {
   float xOf(double beat) const;
   double beatAt(float x) const;
   double bar() const;                                      // the length of a bar at the song start
+  bool open() const;                                       // its button is on; else the space before the song is empty
   float cardHeight() const;
   float firstTop() const;                                  // the first track's top edge
   void grid(SkCanvas* c, const std::string& style, float xa, float xb, float ya, float yb, double origin);

@@ -65,6 +65,7 @@ const std::vector<LoopDock::Style>& LoopDock::dockStyles() {
 float LoopDock::xOf(double beat) const { return fT->xOf(beat); }
 double LoopDock::beatAt(float x) const { return fT->beatAt(x); }
 double LoopDock::bar() const { return fS->song() ? fS->song()->barBeats() : 4; }
+bool LoopDock::open() const { return fS->dockOpen(); }
 float LoopDock::cardHeight() const { return std::clamp(std::round(fS->view().rowH * 0.7f), 26.f, 56.f); }
 float LoopDock::firstTop() const { return (fS->song() && !fS->song()->tracks.empty() ? fS->rowTop(0) : 0) - fS->view().y0; }
 SkPoint LoopDock::winPt(SkPoint p) const { SkRect r = fT->winRect(); return {r.left() + p.x(), r.top() + p.y()}; }
@@ -112,7 +113,7 @@ float LoopDock::topRoom() const {
 std::vector<LoopDock::Loop> LoopDock::loops(std::vector<std::pair<int, int>>* more) const {
   std::vector<Loop> r;
   song::Song* S = fS->song();
-  if (!S || page || !S->ses.any()) return r;
+  if (!S || !open() || page || !S->ses.any()) return r;
   constexpr float kLeast = 13;  // a loop is never drawn lower than this
   const float x0 = xOf(start());
   const std::vector<int> order = S->ses.order();
@@ -273,6 +274,11 @@ void LoopDock::paintGrid(SkCanvas* c, const Ctx& x) {
   }
   const float xs = xOf(0);
   if (xs <= clip.left()) return;
+  if (!open()) {  // empty space before bar 1, as dark as what lies after the song
+    c->drawRect(SkRect::MakeLTRB(clip.left(), ya, std::min(clip.right(), xs), yb), fillP(SkColorSetARGB(107, 0, 0, 0)));
+    c->drawRect(SkRect::MakeXYWH(std::floor(xs), ya, 1, yb - ya), fillP(withAlpha(0xffc8cedc, 0.3f)));
+    return;
+  }
   // the loop dock: dark, its grid from the start line on, the rail at the song start
   const SkColor ink = 0xffc8cedc;
   const float xb = std::min(clip.right(), xs), xL = xOf(start()), hh = yb - ya;
@@ -444,7 +450,7 @@ void LoopDock::paint(SkCanvas* c, const Ctx& x) {
   if (!fS->song() || xOf(0) < -8) return;
   if (page) paintPageClips(c, x);
   paintLoops(c, x);  // the notches too
-  paintShelf(c, x);
+  if (open()) paintShelf(c, x);
 }
 
 const song::Clip* LoopDock::inHand() const {
@@ -497,7 +503,7 @@ void LoopDock::paintOver(SkCanvas* c, const Ctx& x) {
 // the lines that move on every frame: over each playing loop, and on the parked clip being listened to
 void LoopDock::moving(const std::function<void(const SkRect& box, float x, bool strip)>& f) const {
   song::Song* S = fS->song();
-  if (!S || xOf(0) <= 0) return;
+  if (!S || !open() || xOf(0) <= 0) return;
   bool envs = false;
   if (fS->playing() && fS->launcher().anyPlaying())
     for (const Loop& l : loops()) {
@@ -537,6 +543,10 @@ void LoopDock::present() {
 void LoopDock::paintRuler(SkCanvas* c, const Ctx& x) {
   const float xs = xOf(0);
   if (!fS->song() || xs <= 4) return;
+  if (!open()) {  // before bar 1: the strips go on, darker
+    c->drawRect(SkRect::MakeLTRB(0, 0, xs, ArrRuler::kH - 1), fillP(SkColorSetARGB(87, 0, 0, 0)));
+    return;
+  }
   const float a = ArrRuler::kRowA, b = ArrRuler::kRowB, xL = xOf(start());
   c->save();
   c->clipRect(SkRect::MakeLTRB(0, 0, xs, ArrRuler::kH));
@@ -648,21 +658,21 @@ int LoopDock::hitLoop(SkPoint p, const std::vector<Loop>& L) const {
   return -1;
 }
 int LoopDock::hitCard(SkPoint p) const {
-  if (p.x() >= xOf(0) || p.y() >= firstTop()) return -1;
+  if (!open() || p.x() >= xOf(0) || p.y() >= firstTop()) return -1;
   for (int i = (int)fS->song()->shelf.size() - 1; i >= 0; --i) if (cardRect(i).contains(p.x(), p.y())) return i;
   return -1;
 }
 LoopDock::Zone LoopDock::zoneAt(SkPoint p) const {
   if (p.x() <= 0 || p.y() < -80) return Zone::None;
   if (p.y() < firstTop() - 2) return Zone::Shelf;
-  return p.x() < xOf(0) - 10 && fS->trackAtY(p.y() + fS->view().y0) >= 0 ? Zone::Dock : Zone::None;
+  return open() && p.x() < xOf(0) - 10 && fS->trackAtY(p.y() + fS->view().y0) >= 0 ? Zone::Dock : Zone::None;
 }
 LoopDock::Target LoopDock::target(SkPoint p, const song::Clip& k) const {
   Target t;
   if (p.x() <= 0 || p.y() < firstTop()) return t;
   t.track = fS->trackAtY(p.y() + fS->view().y0);
   if (t.track < 0) return t;
-  t.dock = p.x() < xOf(0) - 10;
+  t.dock = open() && p.x() < xOf(0) - 10;
   if (t.dock && page) t.beat = std::clamp(fS->snapBeat(pageBeats() + 4 - (xOf(0) - p.x()) / pageZoom() - fGrab, false), 0.0, std::max(0.0, pageBeats() - 0.25));
   else t.beat = t.dock ? 0 : std::max(0.0, fS->snapBeat(beatAt(p.x()) - (fClip.empty() && fG != G::None ? fGrab : 0), false));
   t.ok = fS->song()->fits(t.track, k);
@@ -880,6 +890,10 @@ bool LoopDock::pointer(const PointerEvent& e, SkPoint p) {
 
 bool LoopDock::rulerPointer(const PointerEvent& e, SkPoint p) {
   if (e.kind != PointerEvent::Down || !fS->song() || p.x() >= xOf(0)) return false;
+  if (!open()) {  // empty space: a right-click offers the dock
+    if (e.button == 1) menu({winPt(p).x(), fS->ruler()->winRect().top() + p.y()});
+    return true;
+  }
   if (recordDot().makeOutset(3, 3).contains(p.x(), p.y()) && e.button == 0) { fS->hCommand("ses.record"); fS->ruler()->invalidate(); return true; }
   if (menuButton().makeOutset(1, 3).contains(p.x(), p.y()) || e.button == 1) { menu(e.button == 1 ? SkPoint{winPt(p).x(), fS->ruler()->winRect().top() + p.y()} : SkPoint{winPt({menuButton().left(), 0}).x(), fS->ruler()->winRect().bottom()}); return true; }
   return true;  // no song there to locate to
@@ -991,6 +1005,11 @@ void LoopDock::menu(SkPoint at) {
   song::Song* S = A->song();
   if (!S || !A->window()) return;
   std::vector<MenuItem> m;
+  if (!open()) {  // the empty space before the song
+    m.push_back(item("Show the loop dock", [A] { A->setDock(true); }));
+    openMenu(*A->window(), std::move(m), at);
+    return;
+  }
   m.push_back(pick("Show the Live page here", page, [this] { showPage(true); }));
   m.push_back(pick("Show the loops here", !page, [this] { showPage(false); }));
   m.push_back({"-"});

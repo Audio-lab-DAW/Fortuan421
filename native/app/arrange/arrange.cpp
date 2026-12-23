@@ -675,11 +675,21 @@ void ArrangeScreen::viewChanged() {
   float maxY = std::max(0.f, contentHeight() - fTimeline->frame().height() + 40);
   // to the right the view goes on freely, at every zoom: the song's end is no wall (Ilja, 22 Dec 2026)
   // left of the song start is the loop dock, above it the clip dock (the space above the tracks belongs to it)
-  fV.x0 = std::clamp(fV.x0, fSong && fDockOpen ? dock()->minBeat() : 0.0, (fSong ? fSong->endBeat : 64) + kPastEnd);
+  // While the dock is closed there is empty space before bar 1 (Ilja, 23 Dec 2026): a hand moves the view there until the song's
+  // start is near the right edge; what places the view by itself stops at bar 1, as before.
+  double lo = 0;
+  if (fSong && !fSong->liveOn) {
+    const double far = -0.9 * timelineWidth() / fV.ppb;
+    lo = std::max(far, fRoam ? far : std::min(0.0, fRoamX0));
+    if (fDockOpen) lo = std::min(lo, dock()->minBeat());
+  }
+  fRoam = false;
+  fV.x0 = std::clamp(fV.x0, lo, (fSong ? fSong->endBeat : 64) + kPastEnd);
   fV.y0 = std::clamp(fV.y0, fSong ? -dock()->topRoom() : 0.f, maxY);
   if (fSong && fSong->liveOn) clampLive();
   fHeaders->viewMoved();
-  fDockOn = fV.x0 < -1e-6;
+  fRoamX0 = std::min(0.0, fV.x0);
+  fDockOn = fDockOpen && fV.x0 < -1e-6;
   fTimeline->invalidate();
   fRuler->invalidate();
   fHeaders->invalidate();
@@ -718,6 +728,7 @@ void ArrangeScreen::scrollBy(double beats, float dy) {
   if (beats != 0 && playing() && follow) { fUserScrollT = now(); if (!followResume) fFollowHeld = true; }
   if (dy != 0) endNameEdit();
   fV.x0 += beats;
+  if (beats != 0) roam();
   fV.y0 += dy;
   viewChanged();
 }
@@ -755,7 +766,8 @@ void ArrangeScreen::zoomTo(double f, double beat, float y, bool tall) {
   fV.ppb = p;
   fLiveFit = false;
   fV.x0 = beat - fx * w / p;
-  if (inSong) fV.x0 = std::max(0.0, fV.x0);  // zooming out never slides into the loop dock
+  if (inSong) fV.x0 = std::max(0.0, fV.x0);  // zooming out never slides out before the song
+  else roam();
   if (tall && !collapsed) {
     const RowPos at = rowAt(y);
     // a height that was changed another way since starts from what is on the screen
