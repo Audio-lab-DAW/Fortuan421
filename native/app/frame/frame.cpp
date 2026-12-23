@@ -335,6 +335,7 @@ void AppFrame::registerCommands() {
   addSettingsTools(*this, fHost, fWin);  // the Workshop: every setting by id, what is changed, backups, resets
   C("view.fullScreen", "Full screen", "View", [this] { fHost.toggleFullScreen(); }, Key::F, kPrimary | kShift);
   C("help.checkUpdates", "Check for updates…", "Help", [this] {
+      if (const std::string by = fHost.updatesBy(); !by.empty()) { notices.post("The " + by + " keeps this copy of Fortuan up to date.", 0, Notices::Loud); return; }
       if (!updater.hasIO()) { notices.post("Updates are not available in this build", 0, Notices::Quiet); return; }
       openUpdates(fWin, updater);
       updater.check();
@@ -362,6 +363,10 @@ void AppFrame::registerCommands() {
                  {"Cancel", "Restart"}, [again](int i) { if (i == 1) again(RestartSafe); });
     });
   C("help.showFolder", "Show the settings folder", "Help", [this] { fHost.setClipboardText(fHost.settingsDir()); notices.post("Folder path copied: " + fHost.settingsDir(), 0, Notices::Loud); });
+  C("help.report", "Report a problem or a wrong answer", "Help", [this] {
+      fHost.setClipboardText("https://github.com/Audio-lab-DAW/Fortuan421/issues");
+      notices.post("Address copied: github.com/Audio-lab-DAW/Fortuan421/issues. Open it in your browser and tell us there.", 0, Notices::Loud);
+    }, Key::Unknown, 0, "bug issue feedback assistant ai inappropriate support");
   C("help.shortcuts", "Keyboard shortcuts", "Help", [this] {
       std::string body;
       for (auto& c : cmds.all()) {

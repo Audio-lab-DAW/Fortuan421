@@ -918,6 +918,9 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     textAt(c, x, n, r.right() - textW(x, n, 9.5f) - 4, r.bottom() - 4, 9.5f, nameInk, false, true);
   }
   SkRect body = clipBody(r);
+  // the folded automation lines: over the notes and the wave, but behind them on the clip under the pointer, so both read there
+  const bool linesBehind = fHover.clipId == k.id;
+  if (linesBehind) fHand->drawFolded(c, ti, ci, body);
   if (body.height() > 3 && r.width() > 2 && !fS->latencyActive()) {   // Latency: no waveform / note pictures
     if (k.midi) {  // the page's miniNotes area: 2 pt in from the sides, 3 pt from top and bottom
       // beside the open note editor the notes stand as in it: under its bar ruler, and as tall
@@ -961,7 +964,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   if (!k.midi && measureLook.waves && (seld || fHover.clipId == k.id))
     paintWaveScale(c, x, *fS->fSong, k, body, fS->fV.ppb, bounds().width(), true);
   if (!k.midi && fS->clipDecor) fS->clipDecor(c, x, k.id, body, xOf(k.start), (float)fS->fV.ppb);  // task NGP clipfx: the gain line
-  if (fHover.clipId != k.id) fHand->drawFolded(c, ti, ci, body);  // steps aside under the pointer, so the notes and the wave read clearly
+  if (!linesBehind) fHand->drawFolded(c, ti, ci, body);
   if (auto ov = fS->fOvers.find(t.id); ov != fS->fOvers.end()) {  // where it clipped
     const auto& B = ov->second;
     for (auto it = std::lower_bound(B.begin(), B.end(), k.start); it != B.end() && *it < k.start + k.len; ++it)
@@ -1947,6 +1950,16 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     if (t.read) lit.lamp(buttonRect(k, 4), kReadLit);  // the lamp follows the button's own state (it stayed lit with R off)
     if (t.autoArm) lit.lamp(buttonRect(k, 5), kArmLit);
     if (!t.lanes.empty()) lit.lamp(buttonRect(k, 6), kLaneLit);
+    if (const HdrLayout* L = fS->hdrGrid(k)) {  // the extra buttons only a grid layout has (Ilja, 23 Dec 2026: phase was drawn on without its light)
+      const HdrGrid g = HdrGrid::of(*L, SkRect::MakeXYWH(0, fS->fRowY[i] - fS->fV.y0, w, fS->rowHeight(k)), t.depth * 14.f);
+      for (int part : {HpFreeze, HpByp, HpOut, HpSends, HpPhase, HpMono}) {
+        if (!L->on[part]) continue;
+        const SkRect r = g.rect(*L, part);
+        if (r.isEmpty()) continue;
+        const HdrState s = fS->hdrState(k, part);
+        if (s.on && !s.na) lit.lamp(r, hdrOnColor(part));
+      }
+    }
   }
   if (fS->masterSelected()) lit.lamp(masterRect(2), kLaneLit);
   if (fS->fMixer && !fS->fMixer->hidden()) lit.lamp(masterRect(3), kLaneLit);

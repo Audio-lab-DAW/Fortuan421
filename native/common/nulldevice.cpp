@@ -61,6 +61,7 @@ void post(const char* what, uint32_t dev) {
 }
 }  // namespace
 
+static std::atomic<int> gClockJump{0};   // "null" change "clock-jump": frames the pretend device's clock leaves out once
 static uint32_t gDefault = 1;   // task NB N0: the system default output, changed by "null" change "default" (as the user in System Settings)
 uint32_t defaultOutputDevice() { std::lock_guard<std::mutex> g(gLock); return find(gDefault) ? gDefault : find(1) ? 1 : find(2) ? 2 : 0; }
 
@@ -76,8 +77,12 @@ static DeviceInfo infoOf(const NullDev& d) {
     i.isDefaultOutput = find(gDefault) ? d.id == gDefault : (d.id == 1 || !find(1));
     return i;
 }
-std::vector<DeviceInfo> listDevices() { std::lock_guard<std::mutex> g(gLock); std::vector<DeviceInfo> v; for (auto& d : devs()) if (d.present) v.push_back(infoOf(d)); return v; }
+std::vector<DeviceInfo> listDevices() { deviceScans()++; std::lock_guard<std::mutex> g(gLock); std::vector<DeviceInfo> v; for (auto& d : devs()) if (d.present) v.push_back(infoOf(d)); return v; }
 DeviceInfo deviceInfo(uint32_t dev) { std::lock_guard<std::mutex> g(gLock); NullDev* d = find(dev); return d ? infoOf(*d) : DeviceInfo(); }
+double deviceRate(uint32_t dev) { std::lock_guard<std::mutex> g(gLock); NullDev* d = find(dev); return d ? d->rate : 0; }
+uint32_t deviceBuffer(uint32_t dev) { std::lock_guard<std::mutex> g(gLock); NullDev* d = find(dev); return d ? d->buffer : 0; }
+int deviceOwner(uint32_t dev) { std::lock_guard<std::mutex> g(gLock); NullDev* d = find(dev); return d ? d->hogPid : -1; }
+bool deviceThere(uint32_t dev) { std::lock_guard<std::mutex> g(gLock); return find(dev) != nullptr; }
 uint32_t deviceByUid(const std::string& uid) { std::lock_guard<std::mutex> g(gLock); for (auto& d : devs()) if (d.present && d.uid == uid) return d.id; return 0; }
 
 std::string deviceJson(const DeviceInfo& d) {
@@ -266,7 +271,7 @@ static void nullLoop(uint32_t dev, const float* L, const float* R, uint32_t n) {
 bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err) {
     stop();
     { std::lock_guard<std::mutex> g(gLock); if (!find(device)) { err = "no such device"; return false; } }
-    dev = device; fn = f; user = u;
+    dev = device; fn = f; user = u; nextSample = -1;
     { std::lock_guard<std::mutex> g(gLock); NullDev* d = find(device); bool in = d && nullInt(*d);
       vFloat = !in; vBits = in ? d->bits : 32; vBytes = in ? (d->bits == 16 ? 2 : 4) : 4; vAlignedHigh = true; vBigEndian = false; }
     formatText = virtualFormatText(device);
@@ -278,11 +283,12 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
     OutputStream* self = this;
     r->t = std::thread([self, r] {
         using clk = std::chrono::steady_clock;
-        auto next = clk::now(); std::vector<float> L(4096), R(4096); float* out[2] = { L.data(), R.data() };
+        auto next = clk::now(); double at = 0; std::vector<float> L(4096), R(4096); float* out[2] = { L.data(), R.data() };
         while (r->run.load()) {
             double rate; uint32_t n; bool here;
             { std::lock_guard<std::mutex> g(gLock); NullDev* d = find(self->dev); here = d != nullptr; rate = d ? d->rate : 48000; n = d ? d->buffer : 256; }
             if (!here) { std::this_thread::sleep_for(std::chrono::milliseconds(5)); continue; }   // unplugged: the device's thread stops calling
+            at += gClockJump.exchange(0); self->clock(at, n); at += n;
             auto t0 = clk::now();
             self->fn(self->user, out, 2, (int)n);
             uint64_t ns = (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - t0).count();
@@ -342,6 +348,7 @@ std::string nullExternal(const std::string& what, double value, uint32_t dev) {
       else if (what == "hog") { d->hogPid = (int)value; ev = "exclusive"; }
       // task VKS: the system's repeats with nothing changed (one per channel element on a volume step; rate, buffer and
       // format again when another program, such as the volume key's feedback click, starts its own sound on the device)
+      else if (what == "clock-jump") { gClockJump = (int)value; return ""; }   // the device's clock starts over or leaves time out
       else if (what == "repeat-volume") ev = "volume";
       else if (what == "repeat-rate") ev = "rate";
       else if (what == "repeat-buffer") ev = "buffer";

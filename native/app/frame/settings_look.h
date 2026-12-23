@@ -4,8 +4,11 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "core/ui/widgets.h"
+#include "frame/settings.h"
 #include "frame/store.h"
 
 namespace fn::frame {
@@ -16,6 +19,18 @@ void drawTabIcon(SkCanvas* c, const std::string& tab, const SkRect& r, SkColor c
 SkColor tabColor(const std::string& tab, const ui::Theme& t);
 // the page's title: its picture on a tile of its colour, the name, one line about it; `right` = a control at the right end
 ui::View* addPageHead(ui::View* page, const std::string& tab, const std::string& title, const std::string& about);
+// the same in one line, for the window's fixed head: the picture and the name change with the tab (setTab)
+class PageTitle : public ui::View {
+ public:
+  PageTitle();
+  void setTab(const std::string& tab, const std::string& title);
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  std::string describe() const override { return "Page title"; }
+
+ private:
+  std::string fTab;
+  ui::Label* fName;
+};
 // a section title inside a page, with a mark in the page's colour
 void addSectionHead(ui::View* page, const std::string& tab, const std::string& title);
 // one line under the page's title
@@ -28,6 +43,41 @@ class Card : public ui::View {
   void paint(SkCanvas* c, const ui::Ctx& x) override;
 };
 
+// A choice of two to five short things side by side in one sunk-in row (the step chooser of the devices, without a title):
+// the chosen one is lit. Every option is a view of its own that says "said: Option", so a test or a screen reader finds it.
+class SegRow : public ui::View {
+ public:
+  SegRow(std::vector<std::pair<std::string, std::string>> opts, std::string said, std::function<void(const std::string&)> pick, float h = 22);
+  void setValue(const std::string& v);
+  const std::string& value() const { return fValue; }
+  std::function<void(const std::string& value)> onPoint;  // the pointer came onto that option ("" = it left)
+  std::function<void(SkPoint)> onMenu;                    // right-click, window point
+  std::function<SkColor(const ui::Theme&)> color;         // the lit option's colour (none = the theme's accent)
+  static bool fits(const std::vector<std::pair<std::string, std::string>>& opts);  // few and short enough to stand side by side
+  static float widthOf(const std::vector<std::pair<std::string, std::string>>& opts);
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  std::string describe() const override { return "choice " + fSaid; }
+  void pick(const std::string& v) { if (fPick) fPick(v); }
+  const std::string& said() const { return fSaid; }
+
+ private:
+  std::string fSaid, fValue;
+  std::function<void(const std::string&)> fPick;
+};
+
+// Settings in the shape of a Mixer channel (Ilja, 23 Dec 2026: "one visual on one side and all the toggles on the other
+// side"): a section is one strip down its left side with a small picture for every row, a thin line from each picture to its
+// name, and the control at the right end. settings_visual.cpp.
+constexpr float kStripW = 42, kStripGap = 16, kRowH = 26;
+// the pages inside a tab ("tabs inside tabs"): their names; none = the tab is one page
+std::vector<std::string> settingSubPages(const std::string& tab);
+// which of them holds this row (0 when the tab is one page)
+int settingSubPage(const std::string& tab, const std::string& rowId);
+// one section in that shape for rows picked by their ids (Settings > Mixer); addRow makes the view of a row
+ui::View* addStripSection(ui::View* to, const std::string& tab, const std::string& title, const std::vector<const char*>& ids, Prefs& p,
+                          const std::function<ui::View*(ui::View*, const SettingRow&)>& addRow);
+ui::View* addThemeDrop(ui::View* to, Prefs& p);  // the theme as one drop-down that shows the theme in use as a picture of itself
+
 // settings_pics.cpp: the small picture and the short name of a switch ("general.splash"), of one option of a choice
 // ("look.density=roomy") or of a button ("project.saveCopy"); a key without a picture has none of the three
 bool hasSettingPic(const std::string& key);
@@ -39,7 +89,7 @@ std::string layoutPresetName(const Prefs& p);  // "Classic", or "Your own"
 // the preview at the top of a page, if it has one: "look" a small arrangement in the theme's colours
 void addLayoutPreview(ui::View* page, Prefs& p);  // settings_layout.cpp: the small window whose blocks can be dragged, and the presets
 void addPreview(ui::View* page, const std::string& tab, Prefs& p);
-// Settings > Mixer, all of it (settings_mixer.cpp); addRow puts one of the schema's rows into a card
-void addMixerPage(ui::View* page, Prefs& p, const std::function<void(ui::View*, const char*)>& addRow);
+// Settings > Mixer, all of it (settings_mixer.cpp); addRow makes the one-line view of a row of the schema
+void addMixerPage(ui::View* page, Prefs& p, const std::function<ui::View*(ui::View*, const SettingRow&)>& addRow);
 
 }  // namespace fn::frame

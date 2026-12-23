@@ -641,6 +641,14 @@ void drawWell(SkCanvas* c, const Theme& th, const SkRRect& rr, SkColor fillC) {
 
 // ================================================================================================== meters
 
+double MixerRate::hz = 0;
+bool MixerRate::due(Window* w, double t, double last) {
+  if (t == last) return false;  // it moved in this frame already
+  if (hz <= 0) return true;     // every frame
+  if (t > last && t - last < 1 / hz - 0.002) return false;
+  return hz > 60 || !w || w->beat(t);
+}
+
 double MeterView::rate = 30;
 float MeterView::fall = 0;
 int MeterView::maxGhosts = 6;
@@ -666,30 +674,52 @@ void MeterView::setScope(const std::vector<SkPoint>& lr) {
   if (window()) take(now());
 }
 
-// the 30/s gate: slots on one grid of the frame clock, so every meter of the window changes in the same frames
+// the gate: slots on one grid of the frame clock, so every meter of the window changes in the same frames, 30 a second.
+// The Mixer's go as often as MixerRate says: with every frame of the screen, or that long after they last moved (an
+// interval and not a grid: a grid as fast as the screen would miss a frame whenever the frame's time falls just short).
 void MeterView::take(double t) {
   if (!fHasPend) return;
-  if (Window* w = window(); w && !w->beat(t)) {  // between two beats: at the next one, with everything else that moves
-    if (!fWaking) { fWaking = true; wakeAt(w->nextBeat()); }
-    return;
+  Window* w = window();
+  double per, next;  // how many of these steps make a second (for what falls); when to look again
+  if (mixer) {
+    const double hz = MixerRate::hz;
+    auto later = [&](double last) {
+      if (hz <= 0) return t + 1e-4;  // the next frame
+      const double at = last + 1 / hz - 0.002;
+      return at > t ? at : hz <= 60 && w ? w->nextBeat() : t + 1e-4;
+    };
+    if (!MixerRate::due(w, t, fLast)) {
+      if (!fWaking) { fWaking = true; wakeAt(later(fLast)); }
+      return;
+    }
+    per = 1 / std::clamp(t - fLast, 1 / 1000.0, hz > 0 ? 2 / hz : 1 / 30.0);
+    fLast = t;
+    next = later(t);
+  } else {
+    if (w && !w->beat(t)) {  // between two beats: at the next one, with everything else that moves
+      if (!fWaking) { fWaking = true; wakeAt(w->nextBeat()); }
+      return;
+    }
+    const double slot = std::floor(t * rate);
+    next = (slot + 1) / rate + 1e-6;
+    if (slot == fLast) {
+      if (!fWaking) { fWaking = true; wakeAt(next); }
+      return;
+    }
+    fLast = slot;
+    per = rate;
   }
-  double slot = std::floor(t * rate);
-  if (slot == fLast) {
-    if (!fWaking) { fWaking = true; wakeAt((slot + 1) / rate + 1e-6); }
-    return;
-  }
-  fLast = slot;
   fHasPend = false;
   bool changed = false, falling = false;
   for (int ch = 0; ch < 2; ++ch) {
     float s = fPend[ch];
     if (fall > 0 && s < fShown[ch] && fKind != Scope) {  // falls back slowly, also after the last level came
-      s = std::max(s, fShown[ch] - float(fall / rate));
+      s = std::max(s, fShown[ch] - float(fall / per));
       if (s > fPend[ch]) falling = true;
     }
     float pk = fPeak[ch];
     if (s >= pk) { pk = s; fPeakT[ch] = t; }
-    else if (t - fPeakT[ch] > 1.2) pk = std::max(s, pk - float(1.5 / rate));
+    else if (t - fPeakT[ch] > 1.2) pk = std::max(s, pk - float(1.5 / per));
     if (fKind == Reduction) pk = s;  // no peak line
     if (s != fShown[ch] || pk != fPeak[ch]) changed = true;
     fShown[ch] = s;
@@ -707,7 +737,7 @@ void MeterView::take(double t) {
       else falling = true;
     }
   }
-  if (falling) { fHasPend = true; if (!fWaking) { fWaking = true; wakeAt((slot + 1) / rate + 1e-6); } }
+  if (falling) { fHasPend = true; if (!fWaking) { fWaking = true; wakeAt(next); } }
   if (changed) invalidate();
 }
 
@@ -980,7 +1010,8 @@ void HistoryView::push(float l, float r, const std::vector<int8_t>& sc, uint8_t 
 
 bool HistoryView::tick(double t) {
   // the scroll moves only on the frames that redraw it (at most `fps` a second), so a partial frame equals a full one
-  if (t - fLastPush <= 0.6 && (t - fLastInval < 1.0 / fps - 0.002 || !window()->beat(t))) return true;
+  const bool turn = mixer ? MixerRate::due(window(), t, fLastInval) : !(t - fLastInval < 1.0 / fps - 0.002 || !window()->beat(t));
+  if (t - fLastPush <= 0.6 && !turn) return true;
   const double dt = fLastTick < 0 ? 0 : std::clamp(t - fLastTick, 0.0, 0.1);
   fLastTick = t;
   const double newest = (double)fCount, target = newest - 1.5;  // 1.5 columns behind: jitter never shows a hole

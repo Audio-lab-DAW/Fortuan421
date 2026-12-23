@@ -80,6 +80,10 @@ void vpwSayClosed(const std::string& key) {
 }
 std::mutex gM;
 std::map<std::string, Entry> gCache;
+void sayHand(const std::string& key) {
+    std::function<void(const std::string&)> out; { std::lock_guard<std::mutex> g(vrcOutM); out = vrcOut; }
+    if (out) out("{\"ev\":\"editor\",\"key\":" + jstr(key) + ",\"hand\":true}");
+}
 std::vector<std::string> gLog;
 
 const int kMaxBlockPlug = 4096;
@@ -586,9 +590,12 @@ std::string vst3EditorJson(const std::string& key, const std::string& action, st
         return "\"ok\":true,\"key\":" + jstr(key) + ",\"inApp\":true,\"zoom\":" + jnum(z) + ",\"width\":" + std::to_string(w) + ",\"height\":" + std::to_string(h);
     }
     if (action == "snap") {   // a small picture of the open window, for the Browser (plug_snap.h)
-        std::string err; bool ok = false; const auto t0 = std::chrono::steady_clock::now();
-        plugUiSync([&] { ok = plugUiSnap(key, ex.file, err); });
-        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        std::string err; double ms = 0;   // ms: what the main thread waited for the plug-in
+        const bool ok = plugSnapOpen(key, ex.file, err, [&ms](const std::function<void()>& f) {
+            const auto t0 = std::chrono::steady_clock::now();
+            plugUiSync(f);
+            ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        });
         return std::string("\"ok\":") + (ok ? "true" : "false") + ",\"key\":" + jstr(key) + ",\"ms\":" + jnum(ms) + (ok ? "" : ",\"error\":" + jstr(err)) + (err == kPlugCovered ? ",\"covered\":true" : "");
     }
     if (action != "open") return "\"ok\":false,\"error\":\"action is open, close, list, behind, front, frame, size, zoom, snap or app\"";
@@ -717,4 +724,6 @@ std::string vst3PresetJson(const std::string& key, int index) {
     e->stamp = -1; *e->touched = true; e->vrcRestarts = p->editStats().restarts; p->takeTouchedParams();
     return "\"ok\":true,\"key\":" + jstr(key) + ",\"i\":" + std::to_string(index) + ",\"vals\":" + s;
 }
+void plugUiHand(const std::string& key) { sayHand(key); }
+
 }  // namespace al

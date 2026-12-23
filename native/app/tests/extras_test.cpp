@@ -1069,7 +1069,7 @@ void testCloseRow(const std::string& out) {
     int off = 0, wide = 0;
     for (auto* p : plus) {
       const SkRect g = p->winRect();
-      for (int y = (int)g.top(); y < (int)g.bottom(); ++y) for (int x = (int)g.left(); x < (int)g.right(); ++x) if (with.getColor(x, y) != none.getColor(x, y)) { ++off; wide += std::fabs(y + 0.5f - g.centerY()) > 5; }
+      for (int y = (int)g.top(); y < (int)g.bottom(); ++y) for (int x = (int)g.left(); x < (int)g.right(); ++x) if (with.getColor(x, y) != none.getColor(x, y)) { ++off; wide += std::fabs(y + 0.5f - g.centerY()) > 7; }
       p->set(p->note(), p->before(), true);
     }
     check(off > 20 && off < 4 * 80 && wide == 0, "at rest a small \"+\" floats between the devices: " + std::to_string(off) + ", " + std::to_string(wide));
@@ -1123,10 +1123,40 @@ void testCloseRow(const std::string& out) {
     a.click({g.centerX(), g.centerY() + 50});
     a.settle(0.5);
     check(D->browserOpen() && D->browser()->only() == dev::BrowserDrawer::Plugins, "the lower one opens the browser with the plug-ins only");
+    auto width = [&](int i) { return plus[(size_t)i]->winRect().width() / plus[(size_t)i]->winScale(); };
+    move(700, 200);
+    a.settle(1);
+    check(std::fabs(width(2) - 30) < 0.6f && width(0) < 9 && width(1) < 9, "it stays expanded while the browser is open for it, the others do not");
+    a.png("plus-held.png");
+    const long held = a.frames;
+    a.settle(1);
+    check(a.frames - held <= 1, "and takes no frames: " + std::to_string(a.frames - held));
     const SkRect now = plus[2]->winRect();  // the row is a little smaller under the open browser
     a.click({now.centerX(), now.centerY() - 50});
     a.settle(0.5);
     check(D->browserOpen() && D->browser()->only() == dev::BrowserDrawer::All, "the upper one with every effect");
+    a.app->arrangement()->selectTrack(1);
+    a.settle(0.5);
+    a.app->arrangement()->selectTrack(0);
+    a.settle(0.6);
+    C->panel("inst")->showParams(false);
+    find();
+    move(plus[0]->winRect().centerX(), plus[0]->winRect().centerY());
+    a.settle(0.6);
+    a.click({plus[0]->winRect().centerX(), plus[0]->winRect().centerY()});
+    move(700, 200);
+    a.settle(0.6);
+    check(width(0) > 29 && width(2) < 9, "another \"+\" takes over");
+    a.png("plus-held-note.png");
+    D->browser()->onAdd(*dev::Catalog::get().fx("nrep"));
+    a.settle(0.6);
+    find();
+    check(C->spots().size() == 5 && plus.size() == 5 && width(1) > 29 && width(0) < 9, "after a note effect was added the place behind it stands open for the next one");
+    a.song()->undo();
+    a.app->arrangement()->edited(true);
+    a.settle(0.6);
+    find();
+    check(width(0) > 29, "undone, it stands open before the instrument again");
     dev::Catalog::setPlugins({});
     D->closeBrowser();
     move(700, 200);

@@ -381,6 +381,16 @@ SkRect HdrGrid::rect(const HdrLayout& L, int k) const {
   return cell(L.pos[k].x, L.pos[k].y, L.w(k), std::min(L.h(k), rows - L.pos[k].y));
 }
 
+// the colour of a part that is on and shines: its face (drawHdrPart) and its lamp (ArrHeaders::paint) read it here
+SkColor hdrOnColor(int part) {
+  switch (part) {
+    case HpFreeze: return 0xff3b9fd8;
+    case HpByp: case HpPhase: return 0xffe0a03b;
+    case HpOut: case HpSends: case HpMono: return 0xff4c6fd8;
+    default: return 0;
+  }
+}
+
 // ---------------------------------------------------------------------------------------------------- drawing one part
 
 namespace {
@@ -535,14 +545,14 @@ void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& 
       break;
     }
     case HpFreeze:
-      face(0xff3b9fd8, s.on);
+      face(hdrOnColor(HpFreeze), s.on);
       for (int q = 0; q < 3; ++q) { const float an = 1.5707963f + q * 1.0471976f, dx = std::cos(an) * 5, dy = std::sin(an) * 5; poly({{-dx, -dy}, {dx, dy}}); }
       break;
-    case HpByp: face(0xffe0a03b, s.on); mid(c, x, "FX", r, small ? 7 : 9, s.on ? 0xff101114 : ink); break;
-    case HpOut: face(0xff4c6fd8, s.on); poly({{-6, 0}, {2, 0}}); poly({{-1, -3.5f}, {2.5f, 0}, {-1, 3.5f}}); poly({{5.5f, -5}, {5.5f, 5}}); break;
-    case HpSends: face(0xff4c6fd8, s.on); poly({{5, -5}, {5, -0.5f}, {2, 2.5f}, {-5, 2.5f}}); poly({{-2, -0.5f}, {-5, 2.5f}, {-2, 5.5f}}); break;
+    case HpByp: face(hdrOnColor(HpByp), s.on); mid(c, x, "FX", r, small ? 7 : 9, s.on ? 0xff101114 : ink); break;
+    case HpOut: face(hdrOnColor(HpOut), s.on); poly({{-6, 0}, {2, 0}}); poly({{-1, -3.5f}, {2.5f, 0}, {-1, 3.5f}}); poly({{5.5f, -5}, {5.5f, 5}}); break;
+    case HpSends: face(hdrOnColor(HpSends), s.on); poly({{5, -5}, {5, -0.5f}, {2, 2.5f}, {-5, 2.5f}}); poly({{-2, -0.5f}, {-5, 2.5f}, {-2, 5.5f}}); break;
     case HpColor: face(0, false); c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(cx - 5 * u, cy - 5 * u, cx + 5 * u, cy + 5 * u), 2, 2), fillP(s.color)); break;
-    case HpPhase: face(0xffe0a03b, s.on); lp.setColor(s.on ? 0xff101114 : ink); c->drawCircle(cx, cy, 4 * u, lp); poly({{-4.5f, 4.5f}, {4.5f, -4.5f}}); break;
+    case HpPhase: face(hdrOnColor(HpPhase), s.on); lp.setColor(s.on ? 0xff101114 : ink); c->drawCircle(cx, cy, 4 * u, lp); poly({{-4.5f, 4.5f}, {4.5f, -4.5f}}); break;
     case HpMon: {  // headphones: orange = always heard (In), an orange outline and an A = Auto
       const SkColor orange = 0xfff0962f;
       face(orange, s.on);
@@ -562,7 +572,7 @@ void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& 
       mid(c, x, "A", SkRect::MakeLTRB(cx - 4 * u, cy - 1.5f * u, cx + 4 * u, cy + 5 * u), small ? 4.5f : 6.5f, orange);
       break;
     }
-    case HpMono: face(0xff4c6fd8, s.on); c->drawCircle(cx - 2.2f * u, cy, 3.4f * u, lp); c->drawCircle(cx + 2.2f * u, cy, 3.4f * u, lp); break;
+    case HpMono: face(hdrOnColor(HpMono), s.on); c->drawCircle(cx - 2.2f * u, cy, 3.4f * u, lp); c->drawCircle(cx + 2.2f * u, cy, 3.4f * u, lp); break;
     default: break;
   }
 }

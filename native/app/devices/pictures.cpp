@@ -4,6 +4,7 @@
 #include "devices/duck.h"
 #include "devices/emblems.h"
 #include "devices/plug_pics.h"
+#include "devices/plug_face.h"
 #include "devices/eq.h"
 
 #include "core/text.h"
@@ -1108,6 +1109,8 @@ void sampler(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
 }
 
 void plugin(SkCanvas* c, const SkRect& b, const PicArgs& a, const P&) {
+  // Ilja, 23 Dec 2026: the device shows the plug-in as the Browser does (its window, its logo or its initials); it is the door to its window
+  if (!a.thumb) if (const DeviceDef* d = Catalog::get().find(plugKind(a.s), a.s.inst)) { drawPlugPic(c, a.r, *d, 6); return; }
   SkRect r = b.makeInset(b.width() * 0.3f, b.height() * 0.25f);
   if (!a.thumb) r.offset(0, -b.height() * 0.08f);  // above the button that opens it
   c->drawRRect(SkRRect::MakeRectXY(r, 6, 6), stroke(withAlpha(a.col, 0.8f), 2));

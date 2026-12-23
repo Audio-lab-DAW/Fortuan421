@@ -126,7 +126,10 @@ void SoundPage::setLive() {
     return fNow.open && fNow.rate > 0 ? num(fNow.latency / fNow.rate * 1000) + " ms" : std::string("–");
   };
   live("audio.nowDrops").value = [this] {
-    return !fNow.open ? std::string("–") : fNow.drops == 0 ? std::string("None since the output opened") : std::to_string(fNow.drops) + " since the output opened" + (fDropWho.empty() ? "" : ", the last one with " + fDropWho);
+    // the sound was ready, but the device left time out (a late block of Fortuan's own makes it do so too: those are the drops)
+    const long long skips = fNow.skips - fNow.drops;
+    const std::string own = skips > 0 ? ". The sound device itself skipped " + std::to_string(skips) + (skips == 1 ? " time" : " times") : "";
+    return !fNow.open ? std::string("–") : (fNow.drops == 0 ? std::string("None since the output opened") : std::to_string(fNow.drops) + " since the output opened" + (fDropWho.empty() ? "" : ", the last one with " + fDropWho)) + own;
   };
   live("audio.restartEngine").button = [] { return std::string("Restart"); };
   live("audio.panic").button = [] { return std::string("Stop"); };
@@ -523,6 +526,7 @@ void SoundPage::askNow(std::function<void()> then) {
       fNow.rate = j.getNum("rate"); fNow.songRate = j.getNum("songRate"); fNow.latency = j.getNum("latencyFrames");
       fNow.buffer = (int)j.getNum("buffer"); fNow.outs = (int)j.getNum("outChannels", 2); fNow.first = (int)j.getNum("outFirst", 1);
       fNow.drops = (long long)j.getNum("overloads");
+      fNow.skips = (long long)j.getNum("deviceSkips");
     }
     if (then) then();
   });
