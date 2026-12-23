@@ -3,9 +3,14 @@
 // points are, PictureView does the rest. Pure functions of the device's values: nothing is drawn while nothing changes.
 //   Compressor      the level curve (in to out) with the threshold, ratio, knee and make-up on it; beside it how fast it
 //                   reacts to a loud hit (attack and release)
+//   Reverbs         the wait, the first answers and the tail on a time line (pre-delay and decay) over the band the tail
+//                   keeps (low cut and damping)
+//   Clipper         level in to level out: the drive lifts the line, the ceiling stops it, the shape rounds the corner
+//   Saturate        three bands: the splits between them, each band's drive and level
 //   Echo, Timeless  the repeats on a time line (the first one sets the time, the second the feedback) over the band the
 //                   repeats keep (low cut and high cut)
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 
 #include "devices/inst_pics_kit.h"
@@ -207,6 +212,237 @@ void echoHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
                      [E, hiLo, hiHi](DeviceState& s, SkPoint p, SkPoint) { s.v["highcut"] = clampd(E.hz(p.x()), hiLo, hiHi); }));
 }
 
+// ================================================================================================= the reverbs
+// Space reverb, Hall, Convolution: the sound, the wait before the room answers, the tail down to silence; under it the band
+// the tail keeps (low cut and damping).
+struct SpaceBox {
+  float L, R, T, B, fT, fB;
+  const char* preK;
+  double pre, decay, lo, hi, tMax, preHi, decLo, decHi;
+  bool frozen;
+  SpaceBox(const DeviceDef& d, const V& v, SkSize z) {
+    L = 12; R = z.width() - 12; T = 24; B = z.height() - 72; fT = z.height() - 42; fB = z.height() - 12;
+    preK = d.param("predelay") ? "predelay" : d.param("pdl") ? "pdl" : "pdel";
+    pre = v(preK, 10) / 1000; decay = v("decay", 2); lo = v("lowcut", 120); hi = v("damp", 6000);
+    preHi = pic::hi(d, preK, 200) / 1000; decLo = pic::lo(d, "decay", .2); decHi = pic::hi(d, "decay", 8);
+    tMax = decHi + preHi;
+    frozen = v.text("freeze", "") == "1" || v.text("freeze", "") == "true";
+  }
+  // short times get room: the first tenth of a second is as wide as the last ten
+  float x(double s) const { return L + (R - L) * (float)(std::log1p(clampd(s, 0, tMax) / .05) / std::log1p(tMax / .05)); }
+  double secs(float px) const { return .05 * std::expm1(clampd((px - L) / (R - L), 0, 1) * std::log1p(tMax / .05)); }
+  float y(double db) const { return T + (B - T) * (float)(clampd(-db, 0, 60) / 60); }
+};
+
+void toneBand(SkCanvas* c, const PicArgs& a, float L, float R, float fT, float fB, double lo, double hi, const char* name) {
+  text(c, a, name, L, fT - 4, kTone, 8.5f, 0, true);
+  text(c, a, hzText(lo) + " to " + hzText(hi), R, fT - 4, white(.5f), 9, 2);
+  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(L, fT, R, fB), 3, 3), fill(white(.04f)));
+  SkPathBuilder p;
+  const float top = fT + 4, base = fB;
+  for (int i = 0; i <= 96; ++i) {
+    const double f = 20 * std::pow(1000., i / 96.);
+    const double hp = (f / lo) * (f / lo), lp = (hi / f) * (hi / f);
+    const double m = std::sqrt(hp / (1 + hp)) * std::sqrt(lp / (1 + lp));
+    const float X = L + (R - L) * (float)(i / 96.), Y = base - (base - top) * (float)m;
+    if (i) p.lineTo(X, Y); else p.moveTo(X, Y);
+  }
+  area(c, p, L, R, base, down(top, base, withAlpha(kTone, .32f), withAlpha(kTone, .03f)), stroke(kTone, 1.6f));
+}
+
+void spacePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  V v{a.d, a.s};
+  SpaceBox S(a.d, v, z);
+  const SkColor col = a.col;
+  text(c, a, "TAIL", S.L, 13, col, 8.5f, 0, true);
+  text(c, a, S.frozen ? std::string("held") : msText(S.decay) + " \xC2\xB7 after " + msText(S.pre), S.L + 30, 13, white(.5f), 9);
+  hline(c, S.B, S.L, S.R, stroke(white(.12f), 1));
+  for (double t : {.1, 1., 10.}) {
+    if (t > S.tMax) break;
+    vline(c, S.x(t), S.T, S.B + 3, stroke(white(.05f), 1));
+    text(c, a, t < 1 ? "100 ms" : fmt("%.0f s", t), S.x(t) + 2, S.B + 10, white(.24f), 8);
+  }
+  // the sound itself
+  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(S.x(0) - 1, S.y(0), S.x(0) + 3, S.B), 2, 2), fill(white(.85f)));
+  // the room's first answers: a few single echoes at the start of the tail, closer together in a small room
+  const double size = a.d.param("size") ? (v("size", 1) - lo(a.d, "size", 0)) / std::max(1e-9, hi(a.d, "size", 1) - lo(a.d, "size", 0)) : .5;
+  const float x0 = S.x(S.pre), x1 = S.x(S.pre + (S.frozen ? S.tMax : S.decay));
+  for (int i = 0; i < 6; ++i) {
+    const double t = S.pre + (.004 + .012 * i * i) * (.5 + size);
+    c->drawRect(SkRect::MakeLTRB(S.x(t), S.y(-5 - 4.5 * i), S.x(t) + 1.5f, S.B), fill(withAlpha(col, .55f)));
+  }
+  // the tail: a straight fall in dB, 60 dB down after the decay time
+  SkPathBuilder p;
+  p.moveTo(x0, S.y(-3));
+  for (int i = 1; i <= 60; ++i) {
+    const double u = i / 60., t = S.pre + u * (S.frozen ? S.tMax : S.decay);
+    p.lineTo(S.x(t), S.y(S.frozen ? -3 : -3 - 57 * u));
+  }
+  area(c, p, x0, x1, S.B, down(S.T, S.B, withAlpha(col, .34f), withAlpha(col, .03f)), stroke(col, 2));
+  toneBand(c, a, S.L, S.R, S.fT, S.fB, S.lo, S.hi, "TAIL TONE");
+}
+
+void spaceHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
+  V v{d, s};
+  SpaceBox S(d, v, z);
+  const std::string pk = S.preK;
+  o.push_back(handle("pre", S.x(S.pre), S.y(-3), d.color, "Pre-delay " + msText(S.pre), {pk},
+                     [S, pk](DeviceState& s, SkPoint p, SkPoint) { s.v[pk] = clampd(S.secs(p.x()), 0, S.preHi) * 1000; }));
+  o.push_back(handle("decay", S.x(S.pre + S.decay), S.B, d.color, "Decay " + msText(S.decay), {"decay"},
+                     [S](DeviceState& s, SkPoint p, SkPoint) { s.v["decay"] = clampd(S.secs(p.x()) - S.pre, S.decLo, S.decHi); }));
+  const float mid = (S.fT + S.fB) / 2;
+  auto fx = [S](double hz) { return S.L + (S.R - S.L) * (float)(std::log(clampd(hz, 20, 20000) / 20) / std::log(1000.)); };
+  auto hz = [S](float px) { return 20 * std::pow(1000., clampd((px - S.L) / (S.R - S.L), 0, 1)); };
+  const double loLo = lo(d, "lowcut", 20), loHi = hi(d, "lowcut", 1000), hiLo = lo(d, "damp", 1000), hiHi = hi(d, "damp", 20000);
+  o.push_back(handle("lo", fx(S.lo), mid, kTone, "Low cut " + hzText(S.lo), {"lowcut"},
+                     [hz, loLo, loHi](DeviceState& s, SkPoint p, SkPoint) { s.v["lowcut"] = clampd(hz(p.x()), loLo, loHi); }));
+  o.push_back(handle("hi", fx(S.hi), mid, kTone, "Damping " + hzText(S.hi), {"damp"},
+                     [hz, hiLo, hiHi](DeviceState& s, SkPoint p, SkPoint) { s.v["damp"] = clampd(hz(p.x()), hiLo, hiHi); }));
+}
+
+// ================================================================================================= Clipper
+// Level in to level out, like the Compressor: the line climbs with the drive and stops at the ceiling.
+struct ClipBox {
+  float L, T, W, H;
+  double gain, ceil, knee;
+  ClipBox(const V& v, SkSize z) {
+    L = 12; T = 24; W = z.width() - 24; H = z.height() - 24 - 16;
+    gain = v("gain", 0); ceil = v("ceil", -.3); knee = v("knee", 25) / 100 * 12;
+  }
+  float x(double db) const { return L + W * (float)((clampd(db, -36, 0) + 36) / 36); }
+  float y(double db) const { return T + H * (float)((6 - clampd(db, -36, 6)) / 42); }
+  double out(double in) const {
+    const double u = in + gain, over = u - ceil;
+    if (knee > 0 && 2 * std::fabs(over) <= knee) return u - (over + knee / 2) * (over + knee / 2) / (2 * knee);
+    return over > 0 ? ceil : u;
+  }
+};
+
+void clipPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  V v{a.d, a.s};
+  ClipBox B(v, z);
+  const SkColor col = a.col;
+  for (double g : {-24., -12.}) vline(c, B.x(g), B.T, B.T + B.H, stroke(white(.05f), 1));
+  for (double g : {-24., -12., 0.}) hline(c, B.y(g), B.L, B.L + B.W, stroke(white(g == 0 ? .12f : .05f), 1));
+  c->drawRect(SkRect::MakeXYWH(B.L, B.T, B.W, B.H), stroke(white(.1f), 1));
+  c->drawLine(B.x(-36), B.y(-36), B.x(0), B.y(0), stroke(white(.16f), 1, true, 2, 3));
+  // what is cut away: between the line without a ceiling and the ceiling
+  c->save();
+  c->clipRect(SkRect::MakeXYWH(B.L, B.T, B.W, B.H));
+  SkPathBuilder cut, line;
+  bool any = false;
+  for (int i = 0; i <= 144; ++i) {
+    const double in = -36 + i * .25, o = B.out(in);
+    if (i) line.lineTo(B.x(in), B.y(o)); else line.moveTo(B.x(in), B.y(o));
+    if (in + B.gain > o + .05) { if (any) cut.lineTo(B.x(in), B.y(in + B.gain)); else { cut.moveTo(B.x(in), B.y(o)); cut.lineTo(B.x(in), B.y(in + B.gain)); any = true; } }
+  }
+  if (any) {
+    for (int i = 144; i >= 0; --i) {
+      const double in = -36 + i * .25, o = B.out(in);
+      if (in + B.gain > o + .05) cut.lineTo(B.x(in), B.y(o));
+    }
+    cut.close();
+    c->drawPath(cut.detach(), fill(withAlpha(kAmber, .16f)));
+  }
+  hline(c, B.y(B.ceil), B.L, B.L + B.W, stroke(withAlpha(kAmber, .6f), 1, true, 3, 3));
+  area(c, line, B.L, B.L + B.W, B.T + B.H, down(B.T, B.T + B.H, withAlpha(col, .28f), withAlpha(col, .02f)), stroke(col, 2));
+  c->restore();
+  text(c, a, "LEVEL", B.L, 13, col, 8.5f, 0, true);
+  text(c, a, fmt("+%.1f dB into %.1f dB", B.gain, B.ceil), B.L + 38, 13, white(.5f), 9);
+  text(c, a, "in \xE2\x86\x92", B.L + B.W, B.T + B.H + 11, white(.32f), 8, 2);
+  text(c, a, "cut", B.x(-2), B.y(std::min(6., B.ceil + 4)) + 3, withAlpha(kAmber, B.gain > .5 ? .7f : 0), 8, 2);
+}
+
+void clipHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
+  V v{d, s};
+  ClipBox B(v, z);
+  o.push_back(handle("ceil", B.x(0), B.y(B.out(0)), kAmber, fmt("Ceiling %.1f dB", B.ceil), {"ceil"},
+                     [B](DeviceState& s, SkPoint, SkPoint q) { s.v["ceil"] = clampd(B.ceil - q.y() / B.H * 42, -24, 0); }));
+  // a point low on the line: lifting it is more drive
+  const double at = -30;
+  o.push_back(handle("gain", B.x(at), B.y(B.out(at)), d.color, fmt("Drive +%.1f dB", B.gain), {"gain"},
+                     [B](DeviceState& s, SkPoint, SkPoint q) { s.v["gain"] = clampd(B.gain - q.y() / B.H * 42, 0, 24); }));
+  const double corner = clampd(B.ceil - B.gain, -36, 0);
+  PicHandle k = handle("knee", B.x(corner), B.y(B.out(corner)), kSoft, fmt("Shape %.0f%%", B.knee / 12 * 100), {"knee"},
+                       [B](DeviceState& s, SkPoint, SkPoint q) { s.v["knee"] = clampd(B.knee / 12 * 100 - q.x() / B.W * 200, 0, 100); });
+  k.look = PicHandle::Ring;
+  k.reach = 9;
+  o.push_back(k);
+}
+
+// ================================================================================================= Saturate (three bands)
+// The spectrum in three parts. The two lines between them are the splits; each part's bar is how hard it is driven, the
+// mark on it its level.
+struct SatBox {
+  float L, R, T, B;
+  double x1, x2, dr[3], lv[3];
+  SatBox(const V& v, SkSize z) {
+    L = 12; R = z.width() - 12; T = 38; B = z.height() - 30;
+    x1 = v("x1", 150); x2 = v("x2", 2500);
+    dr[0] = v("d1", 20); dr[1] = v("d2", 20); dr[2] = v("d3", 20);
+    lv[0] = v("l1", 0); lv[1] = v("l2", 0); lv[2] = v("l3", 0);
+  }
+  float x(double hz) const { return L + (R - L) * (float)(std::log(clampd(hz, 20, 20000) / 20) / std::log(1000.)); }
+  double hz(float px) const { return 20 * std::pow(1000., clampd((px - L) / (R - L), 0, 1)); }
+  float y(double pc) const { return B - (B - T) * (float)clampd(pc / 100, 0, 1); }
+  float ly(double db) const { return B - (B - T) * (float)((clampd(db, -24, 12) + 24) / 36); }
+  float left(int i) const { return i == 0 ? L : x(i == 1 ? x1 : x2); }
+  float right(int i) const { return i == 2 ? R : x(i == 0 ? x1 : x2); }
+};
+constexpr SkColor kBand[3] = {0xffff7b6b, 0xfff5c84c, 0xff4cc9f0};
+
+void satPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  V v{a.d, a.s};
+  SatBox S(v, z);
+  static const char* nm[3] = {"LOW", "MID", "HIGH"};
+  static const char* mk[3] = {"m1", "m2", "m3"};
+  text(c, a, "DRIVE PER BAND", S.L, 13, a.col, 8.5f, 0, true);
+  hline(c, S.B, S.L, S.R, stroke(white(.12f), 1));
+  for (int i = 0; i < 3; ++i) {
+    const float l = S.left(i) + 2, r = S.right(i) - 2, mid = (l + r) / 2;
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l, S.T, r, S.B), 3, 3), fill(withAlpha(kBand[i], .05f)));
+    const float top = S.y(S.dr[i]);
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l, top, r, S.B), 3, 3), down(top, S.B, withAlpha(kBand[i], .5f), withAlpha(kBand[i], .08f)));
+    hline(c, top, l, r, stroke(kBand[i], 2));
+    hline(c, S.ly(S.lv[i]), mid - 9, mid + 9, stroke(white(.75f), 1.5f));
+    if (r - l > 30) {
+      text(c, a, nm[i], mid, S.T - 5, kBand[i], 8, 1, true);
+      std::string m = v.text(mk[i], "tube");
+      if (!m.empty()) m[0] = (char)std::toupper((unsigned char)m[0]);
+      text(c, a, m, mid, S.B + 11, white(.45f), 8.5f, 1);
+      text(c, a, pct(S.dr[i]), mid, S.B + 22, white(.3f), 8, 1);
+    }
+  }
+}
+
+void satHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
+  V v{d, s};
+  SatBox S(v, z);
+  static const char* dk[3] = {"d1", "d2", "d3"};
+  static const char* lk[3] = {"l1", "l2", "l3"};
+  static const char* nm[3] = {"Low", "Mid", "High"};
+  for (int i = 0; i < 3; ++i) {
+    const float mid = (S.left(i) + S.right(i)) / 2;
+    const std::string k = dk[i], l = lk[i];
+    o.push_back(handle(k, mid - 12, S.y(S.dr[i]), kBand[i], std::string(nm[i]) + " drive " + pct(S.dr[i]), {k},
+                       [S, k](DeviceState& s, SkPoint p, SkPoint) { s.v[k] = clampd((S.B - p.y()) / (S.B - S.T) * 100, 0, 100); }));
+    PicHandle h = handle(l, mid + 12, S.ly(S.lv[i]), SK_ColorWHITE, std::string(nm[i]) + fmt(" level %.1f dB", S.lv[i]), {l},
+                         [S, l](DeviceState& s, SkPoint p, SkPoint) { s.v[l] = clampd((S.B - p.y()) / (S.B - S.T) * 36 - 24, -24, 12); });
+    h.look = PicHandle::Ring;
+    h.reach = 9;
+    o.push_back(h);
+  }
+  const double a1 = lo(d, "x1", 40), b1 = hi(d, "x1", 800), a2 = lo(d, "x2", 800), b2 = hi(d, "x2", 12000);
+  PicHandle s1 = handle("x1", S.x(S.x1), S.T, SK_ColorWHITE, "Low split " + hzText(S.x1), {"x1"},
+                        [S, a1, b1](DeviceState& s, SkPoint p, SkPoint) { s.v["x1"] = clampd(S.hz(p.x()), a1, b1); });
+  s1.look = PicHandle::Line; s1.y1 = S.B;
+  o.push_back(s1);
+  PicHandle s2 = handle("x2", S.x(S.x2), S.T, SK_ColorWHITE, "High split " + hzText(S.x2), {"x2"},
+                        [S, a2, b2](DeviceState& s, SkPoint p, SkPoint) { s.v["x2"] = clampd(S.hz(p.x()), a2, b2); });
+  s2.look = PicHandle::Line; s2.y1 = S.B;
+  o.push_back(s2);
+}
+
 }  // namespace
 
 const InstPic* fxPic(const std::string& type) {
@@ -215,6 +451,11 @@ const InstPic* fxPic(const std::string& type) {
     o["comp"] = {330, compPaint, compHandles};
     o["delay"] = {300, echoPaint, echoHandles};
     o["tdelay"] = {300, echoPaint, echoHandles};
+    o["reverb"] = {300, spacePaint, spaceHandles};
+    o["hall"] = {300, spacePaint, spaceHandles};
+    o["conv"] = {300, spacePaint, spaceHandles};
+    o["clip"] = {260, clipPaint, clipHandles};
+    o["sat"] = {300, satPaint, satHandles};
     return o;
   }();
   auto it = m.find(type);

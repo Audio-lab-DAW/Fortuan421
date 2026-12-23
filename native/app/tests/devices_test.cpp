@@ -515,6 +515,35 @@ int main(int argc, char** argv) {
     check(p->state().get(*d, "threshold") < t0v && p->state().get(*d, "ratio") > r0, "comp: touching the picture moves threshold and ratio");
     check(designProblems(Catalog::get().effects(), Catalog::get().instruments()).empty(), "designed devices: every control has one place");
     for (auto& bad : designProblems(Catalog::get().effects(), Catalog::get().instruments())) std::printf("     %s\n", bad.c_str());
+    {  // every grab point of an effect's own picture moves what it names, and keeps it inside the dial's range
+      int pics = 0, grabs = 0, dead = 0, out = 0;
+      for (auto& fx : Catalog::get().effects()) {
+        const InstPic* ip = fxPic(fx.type);
+        if (!ip || !ip->handles) continue;
+        ++pics;
+        const DeviceState s0 = DeviceState::fresh(fx, "t");
+        std::vector<PicHandle> hs;
+        ip->handles(fx, s0, SkSize::Make(ip->width, 216), PicUi{}, hs);
+        for (auto& h : hs) {
+          ++grabs;
+          bool moved = false;
+          for (SkPoint by : {SkPoint{-25, 0}, SkPoint{25, 0}, SkPoint{0, -25}, SkPoint{0, 25}}) {
+            DeviceState s = s0;
+            h.set(s, {h.x + by.x(), h.y + by.y()}, by);
+            for (auto& k : h.keys) {
+              const ParamDef* q = fx.param(k);
+              if (!q) continue;
+              const double v = s.get(fx, k);
+              if (std::fabs(v - s0.get(fx, k)) > 1e-9) moved = true;
+              if (v < q->lo - 1e-9 || v > q->hi + 1e-9) { ++out; std::printf("     %s %s: %s = %g outside %g..%g\n", fx.type.c_str(), h.id.c_str(), k.c_str(), v, q->lo, q->hi); }
+            }
+          }
+          if (!moved) { ++dead; std::printf("     %s: grab point %s moves nothing\n", fx.type.c_str(), h.id.c_str()); }
+        }
+      }
+      std::printf("     %d effect pictures of their own, %d grab points\n", pics, grabs);
+      check(pics >= 8 && dead == 0 && out == 0, "effect pictures: every grab point moves its value and stays in range");
+    }
     r.png(out + "/comp-touched.png", SkIRect::MakeWH(1200, 260));
     // header buttons: power, Map, fold, remove
     // task WLP: the side rail (power, show/hide visual, show/hide parameters, remove) and Map at the card's top right
