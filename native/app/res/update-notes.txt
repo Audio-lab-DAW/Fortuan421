@@ -22,7 +22,7 @@ v1.836 The buttons at the top are plain and flat, without light on them.
 v1.836 The stereoscopes in the Mixer fill their whole box, on narrow and wide channels.
 v1.836 Hovering over the Devices button while the devices are folded away turns its arrow up, to show that a click opens them.
 v1.836 The Mixer's settings open next to the Mixer and stay open while you work on it.
-v1.836 The repeat tabs at a clip's ends stick out half as far and lie on the next clip with a soft shadow.
+v1.836 The repeat tabs at a clip's ends stick out half as far and lie on the next clip with a soft shadow, in the clip's own colour.
 v1.836 On the Push, Octave Up and Down show the octave as a big number on the pads again, with a wave running over them. A new root, scale, chord or arpeggiator setting flashes too, and Scales, Repeat, Accent, Device and the Mixer each have their own wave.
 v1.836 Chords on the Push pads are back: on the Scales page, turn the last knob for triads, 7ths, 9ths and more. Hold Shift and turn it for the inversion; on Auto each chord moves to the closest notes.
 v1.836 The arpeggiator on the Push has Strum again, and the pads show in green which note it is playing. Turning Hold off now stops the notes it was holding.
@@ -38,6 +38,7 @@ v1.836 The devices stand close together. The plus between them is always there a
 v1.836 Opening a clip's notes zooms smoothly into the clip until it fills the view, and back out when you close it. The editor has the clip's own colour, with every note where the closed clip shows it, and its tools float over it, so nothing is cut off.
 v1.836 The keyboard piano button and the X are gone from the note editor's tool row. The X on the NOTES pill always stays in view.
 v1.836 What you edit in Melodyne is still there when you open the song again, and closing a song while Melodyne analyses no longer ends the app. Resizing an Audio Unit's window no longer does either, and a plug-in's Open dialog comes up in front.
+v1.836 Every floating device has a soft shadow under it.
 v1.835 Settings: an X at the top right closes the window, and Done sits at the bottom right.
 v1.835 Plug-ins are full devices now: parameters, presets, Remote Controls, Modulators and automation right on the device.
 v1.835 CLAP plug-ins and, on the Mac, Audio Units work beside VST3. A plug-in you have in several formats shows once.
