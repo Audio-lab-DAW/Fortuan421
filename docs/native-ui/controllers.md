@@ -89,5 +89,28 @@ Buttons that had a job keep it; new jobs for those went on Shift. All are action
 - **Drum step lane**: in Drum mode the top 4 rows are 32 steps of 1/16 of the selected pad, top row first. Tap = add/remove a note of that pad's pitch (36 + pad) in the track's MIDI clip under the playhead (else its first; a new 2-bar clip when there is none). One undo step per tap. On steps in the pad's colour, beats marked, the playing step white.
 - `SongModel::drumPads` reads the kit's `inst.pads` (type colours as the page's DTYPE); drum tracks are `inst.type == "drums"` (or named like a kit).
 
+## Pad cues, chords and strum (22 Dec 2026)
+
+Brought back from the old app (commit `8264f85b`), with the same timings.
+
+- **Numbers and waves** (`push1_cues.cpp`): Octave Up / Down shows the octave on the pads for 0.35 s in the opposite colour of the track,
+  over a diagonal wave; the pads around it stay lit and the wave never covers the number. Root, scale, rows, chord, inversion and the
+  arpeggiator's settings flash the same way. Accent, Repeat, Scales, Device and Mixer have a wave each; Scales and Repeat play theirs
+  when the button is let go, so a hold shows none. The browser's lists wave the way they scroll and knock at their end.
+- All of it is raw shade: "Pads brightness" never dims it. It steps on the hub's frame clock (`fCueAt`, a stored time), and sends only the
+  pads that change. The Push window shows it because it mirrors what was sent. Tests that count or compare pads must wait for a wave to end.
+- **Chords on the pads** (`push1_chords.cpp`): Scales page, last knob (above the Master, `Chords`), with Shift = `Inversion`. Inversion Auto is the
+  voice leading: each chord takes the inversion closest to the one before. Saved in `midi.push`. Notes are counted, so two chords that share
+  a note do not cut each other off, and a release reaches every armed track.
+- **Scales** stays on when you go to Note; its button keeps glowing until it is pressed on its own page.
+- **Strum** (`arp.*`): Repeat page, knob 8 = strum time (Off, 5 to 250 ms), last knob = Mode (Arp, Arp + Strum, Strum). Pads the arpeggiator holds are dim
+  green, the sounding note bright green. Switching Hold off ends the kept notes.
+- **The Live view on the pads** (`push1_live.cpp`, plan `docs/clips/live-bars-plan.md` 3.1 and 3.3): while the app shows Live, Session mode is the page:
+  a row = a track (Up / Down move by one), a column = a step (`Song::livePads`). Lit one step below full = has clips; under the
+  playhead it is full, and pale from the second loop inside it. A tap empties a lit pad, or fills an empty one with the track's last selected clip (`Song::tapLivePad`), one undo step.
+  The upper buttons are pages A to H with their letters on the last display line: green = shown, yellow = waits for the end of the pass, `+` = new
+  page (also while playing, `LiveView::goPage`). Mute or Solo turns the row into mute or solo. The scene buttons are dark there.
+- Left out: chord voicing (was in the old panel only), and the Push following a Mixer that was opened in the app.
+
 ## Not done yet
-- Tried on a virtual Push and controller only, not on a real one. The old end-stop blink of the add lists; Linux ALSA MIDI, and loop length pads.
+- Tried on a virtual Push and controller only, not on a real one. Linux ALSA MIDI, and loop length pads.

@@ -298,7 +298,7 @@ int main(int argc, char** argv) {
 
   // ---------------------------------------------------------------- keyboard focus
   key(Key::Tab);
-  check(win.keyFocus && win.focused() && win.focused() != g.tempo, "Tab moves focus and shows the focus ring");
+  check(win.keyFocus && win.focused() && win.focused() != g.tempo, "Tab moves focus and remembers it came from the keyboard");
 
   // ---------------------------------------------------------------- menu: click, hover submenu, choose
   click(centre(g.menuBtn));

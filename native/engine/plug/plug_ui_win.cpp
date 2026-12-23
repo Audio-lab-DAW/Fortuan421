@@ -29,6 +29,7 @@
 
 namespace {
 const UINT kSyncMsg = WM_APP + 0x421;
+const UINT kPostMsg = WM_APP + 0x422;
 const wchar_t* kFloatClass = L"FortuanPlugWindow";
 const wchar_t* kPanelClass = L"FortuanPlugPanel";
 const wchar_t* kSyncClass = L"FortuanPlugSync";
@@ -164,6 +165,11 @@ LRESULT CALLBACK syncProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         if (f) (*f)();
         return 0;
     }
+    if (m == kPostMsg) {
+        std::unique_ptr<std::function<void()>> f((std::function<void()>*)lp);
+        if (f && *f) (*f)();
+        return 0;
+    }
     return DefWindowProcW(h, m, wp, lp);
 }
 
@@ -273,6 +279,12 @@ int plugUiMain(const std::function<int()>& body) {
 void plugUiSync(const std::function<void()>& f) {
     if (!gLoop.load() || GetCurrentThreadId() == gMainTid) { f(); return; }
     SendMessageW(gSync, kSyncMsg, 0, (LPARAM)&f);   // waits until the main thread has run it
+}
+
+void plugUiPost(std::function<void()> f) {
+    if (!gLoop.load()) return;
+    auto* p = new std::function<void()>(std::move(f));
+    if (!PostMessageW(gSync, kPostMsg, 0, (LPARAM)p)) delete p;
 }
 
 bool plugUiWindows() { return gLoop.load(); }

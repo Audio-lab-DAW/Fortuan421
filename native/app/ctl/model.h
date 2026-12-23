@@ -54,6 +54,20 @@ struct CClip {
   std::string startText, lenText;  // "5.1", "2 bars"
 };
 
+// the Live page, when the app shows it: a looping page of so many bars, each track as (at most) 8 pads
+struct CLive {
+  bool on = false;
+  std::vector<std::string> pages;  // their letters or names
+  int page = 0, next = -1;         // next = waiting for the end of the pass (the number of pages = a new one), -1 = none
+  int bars = 8, pads = 8;
+  double padBeats = 4;
+};
+struct CLivePad {
+  bool filled = false;   // has a clip, maybe a muted one
+  int loops = 0;         // how many clips sound in it
+  int at = 0;            // how many of them have started at the song position
+};
+
 enum class Slot : uint8_t { Empty, Stopped, Playing, Queued, Recording };
 
 struct CDrumPad {
@@ -171,6 +185,11 @@ class Model {
   virtual void launch(int track, int scene) {}
   virtual void launchScene(int scene) {}
   virtual void stopTrack(int track) {}
+  // the Live page: Session mode shows it while the app does. The two calls answer with a line for the display when it did not work
+  virtual CLive live() { return {}; }
+  virtual std::vector<CLivePad> livePads(int track) { return {}; }
+  virtual std::string livePadTap(int track, int pad) { return {}; }
+  virtual std::string livePage(int page) { return {}; }  // the number of pages = a new one
 
   // ---- browser on the Push display: kind 0 instruments and effects, 1 effects, 2 presets of the track's devices, 3 new track
   // three lists side by side: level 0 groups, 1 devices, 2 presets. path = the cursor of all three lists.

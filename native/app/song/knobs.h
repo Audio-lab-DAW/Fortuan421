@@ -28,6 +28,8 @@ struct Knob {
   std::string label, device;    // "Threshold", "Compressor" ("" = the track itself)
   double value = 0;             // the song's value (real)
   const dev::ParamDef* def = nullptr;
+  bool known = true;            // false: a plug-in that is not read yet, so nobody knows where it stands
+  std::string plug;             // a plug-in's parameter: the plug-in's key (devices/plug_face.h); its value is not in the song
   explicit operator bool() const { return kind != None; }
   double norm(double v) const;  // real value -> 0..1
   double real(double n) const;  // 0..1 -> real value

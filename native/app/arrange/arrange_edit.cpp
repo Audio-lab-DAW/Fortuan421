@@ -15,6 +15,7 @@
 #include "arrange/auto_editor.h"
 #include "arrange/arrange.h"
 
+#include "devices/plug_face.h"
 #include "../../dsp/al_level.h"
 #include "ai/audio.h"
 #include "arrange/lane_hand.h"
@@ -189,6 +190,13 @@ void ArrangeScreen::laneHeld() {
   if (t - fHeldSent < 0.05) return;
   fHeldSent = t;
   pushAuto();
+}
+
+void ArrangeScreen::plugMoved(bool based) {
+  if (!fSong || fRec.active) return;
+  if (based) { pushAuto(); return; }
+  for (const std::string& id : fAutoPids)
+    if (dev::plugParam(id.substr(id.rfind(':') + 1))) { pushAuto(); return; }
 }
 
 void ArrangeScreen::envelopesChanged(bool) {
@@ -406,7 +414,7 @@ void ArrangeScreen::deleteSelection() {
   if (fSong->deleteClips(selected())) { sel.clear(); edited(); }
 }
 void ArrangeScreen::deletePress() {
-  if (tool == Tool::Warp && fWarpBar && warpSel >= 0 && deleteWarpMarker(fWarpBar->clipId(), warpSel)) return;  // the marker last taken
+  if (tool == Tool::Warp && deletePickedWarp()) return;  // the marker last taken, or all the picked ones
   double ra, rb;
   if (timeRange(ra, rb) || !sel.empty() || (fSong && fTimeline->hand().any())) { deleteSelection(); return; }  // selected dots and envelopes too
   if (!fSong || fMode != Mode::Arrangement || selTrack < 0 || selTrack >= (int)fSong->tracks.size()) return;
@@ -602,8 +610,10 @@ void ArrangeScreen::clipMenu(const std::string& id, SkPoint at, double marker) {
   auto items = clipItems(id);
   if (marker >= 0 && !items.empty()) {
     MenuItem m;
-    m.label = "Delete this warp marker";
-    m.run = [this, id, marker] { deleteWarpMarker(id, marker); };
+    int ti, ci;
+    const bool many = tool == Tool::Warp && warpPicks.size() > 1 && fSong->findClip(id, ti, ci) && warpPicked(fSong->tracks[ti].clips[ci], marker);
+    m.label = many ? "Delete the " + std::to_string(warpPicks.size()) + " picked warp markers" : "Delete this warp marker";
+    m.run = [this, id, marker, many] { if (many) deletePickedWarp(); else deleteWarpMarker(id, marker); };
     items.push_back({"-"});
     items.push_back(m);
   }
@@ -1108,6 +1118,17 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
       if (pan) handDown(p);
       return true;
     }
+    // the warp view: a right-drag picks the markers under it (Shift adds), a right click still opens the menu
+    fWarpBox = e.button == 1 && !(e.mods & ~kShift) && fS->tool == ArrangeScreen::Tool::Warp && h.clip >= 0 && h.zone != ArrHit::Lane && fS->warpBar() &&
+               fS->warpBar()->has(S->tracks[h.track].clips[h.clip].id) && ((e.mods & kShift) || std::fabs(p.x() - float((fS->fBeat - fS->fV.x0) * fS->fV.ppb)) >= 3);
+    if (fWarpBox) {
+      fG = G::RightPress;
+      fClipId = h.clipId;
+      fDotS = warpMarkerAt(S->tracks[h.track].clips[h.clip], h, p.x());
+      fPick0 = (e.mods & kShift) ? fS->warpPicks : std::vector<double>{};
+      fBox = SkRect::MakeEmpty();
+      return true;
+    }
     if (e.button == 1 && !rangePress) {  // right-click on the playhead's line (on a clip: right on it)
       const float d = std::fabs(p.x() - float((fS->fBeat - fS->fV.x0) * fS->fV.ppb));
       if (d < (h.clip >= 0 ? 3.f : 6.f)) { fS->followMenu({winRect().left() + p.x(), winRect().top() + p.y()}); return true; }
@@ -1180,7 +1201,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
         fPiece = q;
         fWarp0 = w.warp;
         fDotIdx = -1;
-        fS->warpSel = -1;
+        fS->warpPicks.clear();
         invalidate();
         fG = G::WarpPiece;
         if (w.warp.size() < 3) {
@@ -1194,14 +1215,16 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
       for (int i = 1; i < (int)w.warp.size(); ++i) if (std::fabs(w.warp[i].b - cb) < std::fabs(w.warp[best].b - cb)) best = i;
       fWarp0 = w.warp;
       fDotIdx = best;
-      fS->warpSel = -1;
-      for (const song::WarpPt& q : w.warp)  // taken: Delete removes it (the clip's ends stay)
-        if (q.s < w.warp[(size_t)best].s) { for (const song::WarpPt& r : w.warp) if (r.s > w.warp[(size_t)best].s) fS->warpSel = w.warp[(size_t)best].s; break; }
+      const double at = w.warp[(size_t)best].s;
+      const bool on = warpMarkerAt(w, h, p.x()) >= 0;  // right on it
+      fPickClick = on && (e.mods & (kShift | kPrimary)) ? at : -1;
+      if (fPickClick < 0 && !(on && fS->warpPicked(w, at))) fS->pickWarp(w, at, false);  // taken: Delete removes it (the clip's ends stay)
       invalidate();
       fG = G::Warp;
       return true;
     }
     if (h.zone == ArrHit::WarpMarker) {
+      fPickClick = -1;
       fWarp0 = c.warp;
       fDotIdx = h.marker;
       fG = G::Warp;
@@ -1283,6 +1306,17 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
       return true;
     }
     const double b = beatAt(p.x());
+    if (fG == G::RightPress && fWarpBox) {
+      int a, bb;
+      if (!S->findClip(fClipId, a, bb)) return true;
+      const SkRect r = clipRect(a, bb), old = fBox;
+      const float x0 = std::clamp(fP0.x(), r.left(), r.right()), x1 = std::clamp(p.x(), r.left(), r.right());
+      fBox = SkRect::MakeLTRB(std::min(x0, x1), r.top(), std::max(x0, x1), r.bottom());
+      fS->pickWarpBetween(S->tracks[a].clips[bb], beatAt(fBox.left()), beatAt(fBox.right()), fPick0);
+      invalidate(old.makeOutset(2, 2));
+      invalidate(fBox.makeOutset(2, 2));
+      return true;
+    }
     if (fG == G::RightPress) fRight = true;
     if (fRight && (fG == G::RightPress || fG == G::Marquee || fG == G::Range)) {  // the right drag: the key decides, live
       const bool rg = e.mods & (kCtrl | kPrimary | kShift | kAlt);
@@ -1409,9 +1443,26 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
         // task WLP5e: the warp bar's Snap; Cmd or Alt (or Shift, as before) while dragging = no snap
         double nb = fS->wzSnapBeat(b, free || (e.mods & (kPrimary | kAlt)), fClipId) - c.start + c.off;
         double lo = fDotIdx > 0 ? w[fDotIdx - 1].b + 1 / 64.0 : -1e9, hi = fDotIdx + 1 < (int)w.size() ? w[fDotIdx + 1].b - 1 / 64.0 : 1e9;
-        w[fDotIdx].b = std::clamp(nb, lo, hi);
-        w[fDotIdx].o = NAN;  // the user's own from here on: not Quantize's, not Sensitivity's
-        w[fDotIdx].hit = false;
+        // several are picked and this is one of them: all of them slide, up to the next one that is not
+        std::vector<size_t> all{(size_t)fDotIdx};
+        if (fS->tool == ArrangeScreen::Tool::Warp && fS->warpPicks.size() > 1 && fS->warpPicked(c, w[(size_t)fDotIdx].s)) {
+          all.clear();
+          for (size_t i = 1; i + 1 < w.size(); ++i) if (fS->warpPicked(c, w[i].s)) all.push_back(i);
+        }
+        double d = nb - w[(size_t)fDotIdx].b;
+        if (all.size() > 1) {
+          lo = -1e9; hi = 1e9;
+          for (size_t i : all) {
+            if (!fS->warpPicked(c, w[i - 1].s)) lo = std::max(lo, std::min(0.0, w[i - 1].b + 1 / 64.0 - w[i].b));
+            if (!fS->warpPicked(c, w[i + 1].s)) hi = std::min(hi, std::max(0.0, w[i + 1].b - 1 / 64.0 - w[i].b));
+          }
+          d = std::clamp(d, lo, hi);
+        } else d = std::clamp(nb, lo, hi) - w[(size_t)fDotIdx].b;
+        for (size_t i : all) {
+          w[i].b += d;
+          w[i].o = NAN;  // the user's own from here on: not Quantize's, not Sensitivity's
+          w[i].hit = false;
+        }
         S->setWarp(fClipId, true, &w, true);
         fS->liveEdited();
         return true;
@@ -1463,6 +1514,15 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     if (g == G::Hook) {
       int a, bb;
       if (fS->toolGesture && S->findClip(fClipId, a, bb)) fS->toolGesture(2, fClipId, p, clipRect(a, bb), e.mods, 0);
+      return true;
+    }
+    if (g == G::RightPress && fWarpBox && fMoved) {
+      invalidate(fBox.makeOutset(2, 2));
+      fBox = SkRect::MakeEmpty();
+      return true;
+    }
+    if (g == G::Warp && !fMoved && fPickClick >= 0) {
+      if (int a, bb; S->findClip(fClipId, a, bb)) fS->pickWarp(S->tracks[a].clips[bb], fPickClick, true);
       return true;
     }
     if (g == G::RightPress && !fMoved) {  // a right click: the clip's menu (or the track's on empty space)

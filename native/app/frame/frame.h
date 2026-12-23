@@ -69,6 +69,7 @@ class AppFrame {
   std::function<void(const std::string& key)> removeTemplate;
   std::function<bool()> mayQuit;  // false = not yet (the song could not be kept, or a recording is being put away)
   std::function<bool()> reopenLast;  // a song with unsaved work comes back as it was; false = there is none, the project file opens
+  std::function<int()> reopenStep;   // the same in steps, under the splash: 0 = still reading, call again; 1 = it is back; -1 = there is none
   std::function<std::string()> snapshotProject;                 // the project as bytes for the Time Machine ("" = none open)
   std::function<void(const std::string& data, const std::string& label)> restoreProject;
   std::function<TimeMachineHooks()> timeMachineFor;  // the open song's versions and what the window can do with them

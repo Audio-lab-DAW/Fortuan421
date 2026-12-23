@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 
+#include "arrange/fortuan_logo.h"
 #include "core/safe_text.h"
 #include "core/text.h"
 #include "files/files.h"
@@ -47,18 +48,14 @@ struct Pen {
   }
 };
 
-void sun(SkCanvas* c, float cx, float cy, float R) {
-  constexpr float a = 0.13f, k = 0.42f;
-  c->save();
-  c->translate(cx, cy);
-  c->rotate(-11.5f);
-  auto ring = [&](float r, float alpha, float w) { c->drawOval(SkRect::MakeLTRB(-r, -r * k, r, r * k), line(grey(alpha), w)); };
-  const float rs[3] = {R / 2.52f, R * 1.587f / 2.52f, R}, an[3] = {2.6f, 0.35f, 3.35f}, pr[3] = {R * 0.035f, R * 0.048f, R * 0.062f};
-  for (float r : rs) ring(r, a * 1.5f, 2);
-  for (int i = 1; i <= 3; ++i) ring(R * (1 + (float)i * 0.32f), a * 0.45f / (float)i, 1);
-  for (int i = 8; i > 0; --i) c->drawCircle(0, 0, R * 0.3f * (float)i / 8, fill(grey(a * 0.7f / 8)));  // its glow
-  c->drawCircle(0, 0, R * 0.1f, fill(grey(a * 2.2f)));
-  for (int i = 0; i < 3; ++i) c->drawCircle(std::cos(an[i]) * rs[i], std::sin(an[i]) * rs[i] * k, pr[i], fill(grey(a * 2.6f)));
+// the logo, faint, behind the song's name: the cartouche with its dots, centred on (cx, cy) and 2 R wide
+void mark(SkCanvas* c, float cx, float cy, float R) {
+  const SkRect box = SkRect::MakeXYWH(cx - R, cy - R * 0.72f, 2 * R, R * 1.44f);
+  ui::LogoLook k;
+  k.pill = k.bar = k.dot = k.one = grey(1);
+  k.dots = k.punch = true;
+  c->saveLayerAlphaf(&box, 0.1f);
+  ui::drawFortuanLogo(c, box, k);
   c->restore();
 }
 
@@ -203,7 +200,7 @@ std::vector<std::pair<std::string, std::string>> songPreviews(const song::Song& 
     const Pen p{c, kit};
     // the headline: title, tracks and tempo; the square one has them on two lines and the facts under them
     const float left = wide && cover ? 158 : 26, titleY = wide ? 62 : 64, bigY = wide ? 134 : 152;
-    if (wide) sun(c, 560, 78, 230); else sun(c, 300, 112, 170);
+    if (wide) mark(c, 525, 72, 84); else mark(c, 436, 50, 62);
     if (cover) drawCover(c, cover.get(), wide ? SkRect::MakeXYWH(20, 18, 120, 120) : SkRect::MakeXYWH(430, 18, 60, 60));
     const float px = pill(p, W - 24, wide ? 62 : 126, bpm);
     const float room = wide ? px - 20 - left : cover ? 384.f : 460.f;

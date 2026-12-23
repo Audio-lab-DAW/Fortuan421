@@ -50,6 +50,8 @@ AppFrame::AppFrame(Host& host, Window& win, FrameInfo i)
   setArtVersion(info.product.empty() ? info.version : info.product, info.release);  // task SPN
   prefs.define("updates.later", Json(""));   // the version the user said Later to, and when
   prefs.define("updates.laterAt", Json(0));
+  prefs.define("updates.checked", Json(0));  // when the update page last answered
+  prefs.define("updates.skip", Json(""));    // the version the user went back from: not offered by itself any more
   prefs.define("window.w", Json(0));
   prefs.define("window.h", Json(0));
   registerCommands();
@@ -102,6 +104,7 @@ void AppFrame::begin() {
   if (fWin.root() && !fClock) fClock = fWin.root()->add<ClockView>(*this);
   cmds.install(fWin);
   updater.setFeeds({"https://github.com/Audio-lab-DAW/Fortuan421/releases/latest/download/fortuan-native-manifest.json"});
+  updater.setOlderFeed("https://github.com/Audio-lab-DAW/Fortuan421/releases/download/older-versions/older-versions.json");
   updater.setOrigin("https://github.com/Audio-lab-DAW/");
   updater.onFound = [this] {
     const std::string v = updater.manifest().label();
@@ -113,6 +116,13 @@ void AppFrame::begin() {
     prefs.set("updates.later", Json(updater.manifest().label()));
     prefs.set("updates.laterAt", Json(unixNow()));
   };
+  updater.onRevert = [this](const std::string& skip) {
+    prefs.set("updates.skip", Json(skip));
+    prefs.set("updates.later", Json(skip));  // versions without this list know only this one: a day of quiet
+    prefs.set("updates.laterAt", Json(unixNow()));
+  };
+  updater.lastCheck = prefs.number("updates.checked");
+  updater.onChecked = [this] { prefs.set("updates.checked", Json(updater.lastCheck)); };
   updater.onReady = [this] {
     if (!updater.view) notices.post("Fortuan " + updater.manifest().version + " is ready. Help > Check for Updates puts it in place.", 1, Notices::Loud);
   };
@@ -145,15 +155,22 @@ void AppFrame::showStartup() {
   }
   fStarting = true;  // the system says "in front" while the splash still covers the window
   auto reopened = std::make_shared<bool>(false);
-  auto work = [this, reopened] {
+  // step = true: under the splash, called on every frame until it says it is done, so that the splash goes on drawing
+  auto work = [this, reopened](bool step) {
     if (!fSafe && prefs.flag("general.restoreSession")) {
-      if (reopenLast) *reopened = reopenLast();
+      if (step && reopenStep) {
+        const int r = reopenStep();
+        if (!r) return false;  // the file is still being read
+        *reopened = r > 0;
+      }
+      else if (reopenLast) *reopened = reopenLast();
       else if (!session.project.empty() && openProject && std::filesystem::exists(std::filesystem::u8path(session.project))) {
         openProject(session.project);
         *reopened = true;
       }
     }
     if (!*reopened && !fSafe && freshSong) freshSong();
+    return true;
   };
   auto after = [this, reopened] {
     if (!*reopened && prefs.flag("general.startScreen") && !fSafe) cmds.run("file.start");
@@ -163,14 +180,15 @@ void AppFrame::showStartup() {
   // task SPN: the splash is the loading screen: it shows first, the project opens under it, the start screen follows it
   if (!fSplashShown && prefs.flag("general.splash")) {
     fSplashShown = true;
-    openSplash(fWin, work, after);
+    openSplash(fWin, [work] { return work(true); }, after);
     return;
   }
-  work();
+  work(false);
   after();
 }
 
 bool AppFrame::saidLater(const std::string& v) const {
+  if (prefs.text("updates.skip") == v) return true;
   return prefs.text("updates.later") == v && unixNow() - prefs.number("updates.laterAt") < 24 * 3600;
 }
 

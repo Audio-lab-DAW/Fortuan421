@@ -139,6 +139,10 @@ class ArrangeScreen : public View, public ClipsHost {
   // opens a song file; false + err when it cannot be read (the screen keeps what it had)
   // before: runs on the read song before it is shown (a kept song gets its own name and file back)
   bool open(const std::string& path, std::string& err, const std::function<void(song::Song&)>& before = nullptr);
+  // open() in two parts, for the start-up splash: read() touches nothing of the app (the file, the song's own audio files),
+  // so it may run on another thread while the window goes on drawing; openRead() shows what it read, on the UI thread
+  std::unique_ptr<song::Song> read(const std::string& path, std::string& err, std::string& audioErr) const;
+  bool openRead(std::unique_ptr<song::Song> s, const std::string& audioErr, const std::function<void(song::Song&)>& before = nullptr);
   bool openSong(std::unique_ptr<song::Song> s);  // a song already read (tests)
   std::function<void(std::unique_ptr<song::Song>)> onPark;  // openSong hands over the song that was shown (else it is gone)
   // the song tabs of the top bar (core/song_tabs.cpp owns the songs)
@@ -290,7 +294,13 @@ class ArrangeScreen : public View, public ClipsHost {
   double wzAmount = 1;    // how far the warp bar's Quantize pulls a marker, 0..1
   double wzSens = 0.5;    // Find Hit Markers: 0 = only the loudest starts, 1 = quiet ones too
   std::function<void()> onWarpPrefs;  // the app keeps them in its settings
-  double warpSel = -1;    // the marker last taken in the warp view (its second in the recording): Delete removes it; -1 = none
+  // the markers picked in the warp view: the one last taken, or several (right-drag; Shift- or Cmd-click). Dragging one slides all,
+  // Delete removes them. Kept in seconds of the clips' shared recording time (Clip::wgO), so one pick counts for all of them
+  std::vector<double> warpPicks;
+  bool warpPicked(const song::Clip& c, double s) const;
+  void pickWarp(const song::Clip& c, double s, bool toggle);        // toggle = in or out, else only this one; an end of the clip picks none
+  void pickWarpBetween(const song::Clip& c, double b0, double b1, const std::vector<double>& with);  // song beats
+  bool deletePickedWarp();                                           // one undo step
   bool deleteWarpMarker(const std::string& clipId, double s);  // not the first and last: they hold the clip's ends
   double wzSnapStep() const;  // the bar's Snap as a grid in beats, 0 = none
   // the picked audio clips right above each other around `lead`, one a track, five at most; left = how many more are picked there
@@ -376,6 +386,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::vector<MenuItem> laneMenuItems(int track, int lane);   // the lane menu (a submenu of the shape and envelope menus)
   // automation by hand (arrange/lane_hand.h)
   void laneHeld();                                            // a held line changed: the engine hears it, at most 20 times a second
+  void plugMoved(bool based = false);  // a plug-in's own values changed: what its lanes and modulators start from
   void envelopesChanged(bool rows = false);                   // clip envelopes changed: drawing + the scene
   void dropClipSelection();                                   // dots or envelopes were selected: the clips are not any more
   void lanesMenu(int track, SkPoint at);                      // right-click on the header's pencil or lanes button
@@ -567,6 +578,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void()> onSettle;                   // Stop, an edit, a value, another selected or armed track: what waits for quiet starts to count again (rest/autofreeze.h)
   std::function<void()> onSound;                    // task W1-E: what the song sounds like changed (any edit, the Mixer, undo, the loop)
   std::function<void()> onSongChanged;              // stage 9: the devices dock reads the song again
+  std::function<void(bool otherSong)> onBeforeLoad; // task ARA: the song's scene goes to the engine now (otherSong: not the song it plays)
   std::function<void()> onState;                    // play, loop, tool, Mixer... changed (the controllers' lights follow)
   std::function<void(int track)> onSelTrack;        // stage 9b: the selected track changed (header / clip click)
   std::function<void(int track)> onEditTrack;       // task WLP2: the header's e button (AppCore shows the devices dock)
@@ -1147,7 +1159,7 @@ class ArrTimeline : public View {
   void drawTabs(SkCanvas* c, const Ctx& x, int track, int clip);
   void hoverBox(int track, int clip);                    // redraws what the pointer on a clip changes: the clip, or its whole chain with the tabs
   void drawWarp(SkCanvas* c, const Ctx& x, const song::Clip& k, const SkRect& r, const SkRect& top);  // warp_bar_draw.cpp
-  struct Pads { double beats; int count; };                 // one Live pad, and how many the page has
+  using Pads = song::Song::LivePads;                         // one Live pad, and how many the page has
   Pads livePads() const;
   bool padsShown() const;
   void paintLiveUnder(SkCanvas* c, const Ctx& x);           // live_page.cpp
@@ -1188,6 +1200,9 @@ class ArrTimeline : public View {
   double fTakeB = 0;
   SkPoint fP0{0, 0};
   double fB0 = 0;
+  bool fWarpBox = false;                   // a right-drag over a clip in the warp view: picks its markers (fPick0 = the ones it adds to)
+  std::vector<double> fPick0;
+  double fPickClick = -1;                  // Shift- or Cmd-click on a marker: in or out when it does not move
   bool fRight = false;                      // the drag began with the right button
   int fRow0 = 0, fDotIdx = -1;
   double fDotS = -1;  // the warp marker a right press was on

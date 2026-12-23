@@ -6,6 +6,7 @@
 //   - One key is one plug-in in the engine. A duplicated track or device comes with the same key; here the copy gets its own.
 //   - A device that leaves its song (copied, a preset, a template) carries its settings inside, as "state". Where it is put
 //     into a song it becomes a new plug-in with these settings.
+#include <cmath>
 #include <algorithm>
 #include <functional>
 #include <map>
@@ -104,6 +105,27 @@ bool Song::setPlugState(const std::string& key, const std::string& st) {
   setViewValue("plugs", P);
   ++plugEdits;
   return true;
+}
+
+double Song::plugZoom(const std::string& key) const { return fFile.view.get("plugs").get(key).get("zm").num(); }
+
+void Song::setPlugBases(const std::string& key, const std::map<std::string, double>& b) {
+  const Value P = fFile.view.get("plugs"), one = P.get(key), was = one.get("b");
+  bool same = (was.isObj() ? was.obj()->size() : 0) == b.size();
+  for (auto& [k, v] : b) same = same && was.get(k).isNum() && std::fabs(was.get(k).num() - v) < 1e-9;
+  if (same) return;
+  fm::ObjBuilder o;
+  for (auto& [k, v] : b) o.set(fm::key(k), Value::num(v));
+  const Value to = one.isObj() ? one : fm::emptyObj();
+  setViewValue("plugs", with(P.isObj() ? P : fm::emptyObj(), key.c_str(), b.empty() ? fm::objWithout(to, fm::key("b")) : with(to, "b", o.build())));
+  ++plugEdits;
+}
+
+void Song::setPlugZoom(const std::string& key, double z) {
+  if (std::fabs(plugZoom(key) - z) < 0.001) return;
+  const Value P = fFile.view.get("plugs"), one = P.get(key);
+  setViewValue("plugs", with(P.isObj() ? P : fm::emptyObj(), key.c_str(), with(one.isObj() ? one : fm::emptyObj(), "zm", Value::num(z))));
+  ++plugEdits;
 }
 
 // after a song was read: the keys it knows; tidy: settings of plug-ins that are gone for good go

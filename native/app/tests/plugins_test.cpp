@@ -16,10 +16,12 @@
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
 #include "platform/fontmgr.h"
+#include "frame/settings.h"
 #include "plugins/plugins.h"
 #include "arrange/arrange.h"
 #include "devices/browser.h"
 #include "devices/song_link.h"
+#include "song/knobs.h"
 #include "song/engine.h"
 #include "song/song.h"
 
@@ -38,6 +40,7 @@ void check(bool ok, const std::string& what) {
 
 // ---- the fake engine ------------------------------------------------------------------------------------------------
 std::vector<std::string> gLines;   // every protocol line the app sent
+std::string gAraKey, gAraData;   // task ARA: the ARA plug-in the fake engine has loaded, and its document's bytes
 std::vector<std::pair<std::string, std::string>> gQueue;  // answers to give at the next poll
 song::Engine* gEngine = nullptr;
 std::string gState = "QUJD";       // what the plug-ins' settings are right now
@@ -53,6 +56,18 @@ const char* kScan = R"J({"re":"plugins","ok":true,"hostArch":"arm64","folders":[
  {"path":"/V/Old.vst3","archs":"x86_64","ok":false,"crashed":false,"timedOut":false,"wrongArch":true,"error":"Intel only","seconds":0,"plugins":[]},
  {"path":"/V/Slow.vst3","archs":"arm64","ok":false,"crashed":false,"timedOut":true,"error":"took longer than 30 seconds","seconds":30,"plugins":[]},
  {"path":"/V/Bad.vst3","archs":"arm64","ok":false,"crashed":true,"timedOut":false,"error":"crashed (signal 11)","seconds":1,"plugins":[]}],"plugins":3})J";
+
+// the same computer later: what is known did not change, "Alpha EQ" is there as CLAP too, and "Bloom" is new
+const char* kLater = R"J({"re":"plugins","ok":true,"hostArch":"arm64","folders":["/V","/C"],"looked":2,"bundles":[
+ {"path":"/V/Zeta Synth.vst3","ok":true,"same":true,"stamp":"1:1","plugins":[]},
+ {"path":"/V/Alpha EQ.vst3","ok":true,"same":true,"stamp":"2:2","plugins":[]},
+ {"path":"/V/Melo.vst3","ok":true,"same":true,"stamp":"3:3","plugins":[]},
+ {"path":"/V/Old.vst3","ok":true,"same":true,"stamp":"4:4","plugins":[]},
+ {"path":"/V/Slow.vst3","ok":true,"same":true,"stamp":"5:5","plugins":[]},
+ {"path":"/V/Bad.vst3","ok":true,"same":true,"stamp":"6:6","plugins":[]},
+ {"path":"/C/Alpha EQ.clap","ok":true,"stamp":"7:7","error":"","plugins":[{"name":"Test Alpha EQ","vendor":"Test","version":"2","uid":"C1","categories":"Fx|EQ","instrument":false,"effect":true}]},
+ {"path":"/C/Bloom.clap","ok":true,"stamp":"8:8","error":"","plugins":[{"name":"Bloom","vendor":"Test","version":"1","uid":"C2","categories":"Fx|Reverb","instrument":false,"effect":true}]}]})J";
+const char* gScan = kScan;
 
 std::string paramsAnswer() {
   std::string s = R"({"re":"plugparams","ok":true,"key":"t1","params":[)";
@@ -93,9 +108,16 @@ class FakeEngine : public song::Engine {
   void send(const std::string& line, std::function<void(const std::string&)> done) override {
     gLines.push_back(line);
     std::string c = cmdOf(line), a;
-    if (c == "plugins") a = kScan;
-    else if (c == "pluglist") a = R"({"re":"pluglist","ok":true,"loaded":[{"key":"t1","name":"Zeta Synth","vendor":"Test","instrument":true,"active":true}]})";
+    if (c == "plugins") a = gScan;
+    else if (c == "pluglist") a = R"({"re":"pluglist","ok":true,"loaded":[{"key":"t1","name":"Zeta Synth","vendor":"Test","instrument":true,"active":true})" +
+                               (gAraKey.empty() ? std::string() : ",{\"key\":\"" + gAraKey + "\",\"name\":\"Melo\",\"vendor\":\"Cele\",\"instrument\":false,\"active\":true}") + "]}";
+    else if (c == "ara") {  // task ARA: the engine's documents ('save' answers them, 'load' takes them)
+      const std::string act = str(line, "\"action\":\"");
+      if (act == "save") a = gAraData.empty() ? R"({"re":"ara","ok":true,"docs":[]})" : R"({"re":"ara","ok":true,"docs":[{"factory":"com.cele.melo","id":"melo-archive-1","name":"Melo","data":")" + gAraData + "\"}]}";
+      else a = R"({"re":"ara","ok":true})";
+    }
     else if (c == "plugparams") a = paramsAnswer();
+    else if (c == "plugload") a = R"({"re":"plugload","ok":true})";
     else if (c == "plugstate") a = R"({"re":"plugstate","ok":true,"states":{")" + str(line, "\"key\":\"") + R"(":{"state":")" + gState + "\",\"latency\":0}}}";
     else if (c == "plugset") {
       int id = num(line, "\"id\":");
@@ -150,7 +172,8 @@ struct TestHost : Host {
   void requestFrame() override {}
   void setClipboardText(const std::string&) override {}
   std::string clipboardText() override { return ""; }
-  void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({}); }
+  std::vector<std::string> picked;
+  void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done(picked); }
   void toggleFullScreen() override {}
   void minimize() override {}
   void quit() override {}
@@ -243,6 +266,34 @@ int main(int argc, char** argv) {
     check(ok && b.pages.size() == 1 && b.pages[0].ids[1] == 2 && b.pages[0].ids[2] == -1 && b.pages[0].ids[7] == 9, "Remote Controls: saved and read back");
   }
 
+  // ---- one plug-in in several formats, a look at only what changed ---------------------------------------------------------------
+  {
+    FakeEngine e;
+    PluginHost h(e);
+    h.scan({});
+    e.poll();
+    gScan = kLater;
+    int moved = 0;
+    h.watch(&moved, [&] { ++moved; });
+    h.look({});
+    e.onEvent(R"({"ev":"scan","done":1,"all":2,"name":"Bloom"})");
+    check(h.scanning() && h.progress().done == 1 && h.progress().all == 2 && h.progress().name == "Bloom" && moved == 2, "look: says how far it is");
+    e.poll();
+    check(h.list().plugins.size() == 5 && h.list().bad.size() == 3, "look: files that did not change keep what is known (" + std::to_string(h.list().plugins.size()) + ", " + std::to_string(h.list().bad.size()) + ")");
+    check(h.news().size() == 1 && h.news()[0] == "Bloom", "look: only a plug-in that was not there in any format is new");
+    h.look({}, "/V/Bad.vst3");
+    const std::string l = lastLine("\"plugins\"");
+    check(l.find("/V/Old.vst3\\t4:4") != std::string::npos && l.find("/V/Bad.vst3") == std::string::npos, "look: Try again opens that file, not the others");
+    e.poll();
+    check(browserDefs(h.list()).size() == 4 && browserDefs(h.list(), {}, true).size() == 5, "browser: a plug-in in two formats shows once, or for each format");
+    check(browserDefs(h.list(), {"clap"}).size() == 2, "browser: a format that is off gives way to the other one");
+    bool ok = false;
+    const ScanList r = scanFromJson(Json::parse(scanToJson(h.list()).dump(), &ok));
+    check(ok && r.files.size() == 8 && r.files.at("/C/Bloom.clap") == "8:8", "scan list: the time stamps are kept");
+    h.unwatch(&moved);
+    gScan = kScan;
+  }
+
   // ---- PluginHost alone: scan saved to plugins.json, safe mode -------------------------------------------------------------
   std::string dir = out + "/state";
   fs::remove_all(dir);
@@ -271,10 +322,10 @@ int main(int argc, char** argv) {
   {
     Rig r(dir, out);
     r.settle();
-    check(r.app->frame().cmds.find("plugins.list") && r.app->frame().cmds.find("plugins.scan"), "commands: VST3 plug-ins window and scan in the palette");
+    check(r.app->frame().cmds.find("plugins.list") && r.app->frame().cmds.find("plugins.scan"), "commands: the plug-ins window and the look in the palette");
     r.app->frame().cmds.run("plugins.scan");
     r.settle();
-    check(r.app->plugins().list().plugins.size() == 3, "commands: Scan for VST3 plug-ins fills the list");
+    check(r.app->plugins().list().plugins.size() == 3, "commands: Look for new plug-ins fills the list");
     r.app->frame().cmds.run("plugins.list");
     r.settle();
     View* pw = r.findAny("plug-ins window");
@@ -387,7 +438,7 @@ int main(int argc, char** argv) {
     r.app->frame().cmds.run("plugins.add");
     r.settle();
     auto* b = static_cast<dev::BrowserDrawer*>(r.findAny("browser"));
-    check(b && b->only() == dev::BrowserDrawer::Plugins && b->visibleCards().size() == 2, "browser: Cmd+K opens it on the VST3 effects" + (b ? " (only " + std::to_string((int)b->only()) + ", " + std::to_string(b->visibleCards().size()) + " cards)" : std::string(" (not open)")));
+    check(b && b->only() == dev::BrowserDrawer::Plugins && b->visibleCards().size() == 2, "browser: Cmd+K opens it on the plug-in effects" + (b ? " (only " + std::to_string((int)b->only()) + ", " + std::to_string(b->visibleCards().size()) + " cards)" : std::string(" (not open)")));
     if (!b) return 1;
     r.shot("browser-plugins");
     b->setOnly(dev::BrowserDrawer::All);
@@ -463,6 +514,236 @@ int main(int argc, char** argv) {
     r.settle();
     r.shot("added");
     check(S().value().get("tracks").at(0).get("fx").size() == 2 && key(fx(0, 1)) != k1 && !key(fx(0, 1)).empty(), "plug-ins window: Add puts one on the selected track");
+    if (pw) r.win().closeLayer(pw);
+
+    // Settings > Plug-ins
+    auto& P = r.app->frame().prefs;
+    auto press = [&](const char* t) { View* v = r.findAny(t); if (v) r.click(v); r.settle(); return v != nullptr; };
+    r.app->showArrangement(false);
+    frame::openSettings(r.win(), P, nullptr, "plugins");
+    r.settle();
+    check(r.findAny("Plug-ins page") && r.findAny("3 plug-ins are ready") && r.findAny("1 is made for Intel Macs only"), "Settings: what is there and what did not load");
+    r.shot("settings-plugins");
+    gScan = kLater;
+    View* look = r.findAny("Look for new plug-ins");
+    if (look) {
+      const SkRect at = look->winRect();
+      r.app->pointer({PointerEvent::Move, at.centerX(), at.centerY()});
+      r.app->pointer({PointerEvent::Down, at.centerX(), at.centerY(), 0, 1, 0});
+      r.app->pointer({PointerEvent::Up, at.centerX(), at.centerY(), 0, 1, 0});
+    }
+    gEngine->onEvent(R"({"ev":"scan","done":1,"all":2,"name":"Bloom"})");
+    check(r.findAny("Looking for plug-ins") && r.findAny("1 of 2  \xC2\xB7  Bloom"), "Settings: a running look shows how far it is");
+    r.settle();
+    check(r.findAny("4 plug-ins are ready") != nullptr, "Settings: then what it found");
+    check(press("Show") && r.findAny("Old"), "Settings: the Intel-only ones on a click");
+    r.shot("settings-plugins-later");
+    check(press("VST3 plug-ins") && !P.flag("plugins.vst3") && r.findAny("2 plug-ins are ready"), "Settings: a click on a format takes it out");
+    r.shot("settings-plugins-novst3");
+    check(press("VST3 plug-ins") && P.flag("plugins.vst3") && r.findAny("4 plug-ins are ready"), "Settings: and brings it back");
+    r.host.picked = {out};
+    check(press("Add a folder\xE2\x80\xA6") && P.text("plugins.folders") == out && lastLine("\"plugins\"").find("\"more\":\"" + out) != std::string::npos, "Settings: a folder of your own, looked at right away");
+    check(press("Remove") && P.text("plugins.folders").empty(), "Settings: and taken off again");
+    gScan = kScan;
+  }
+  // ---- a plug-in as a device of the chain: its parameters, presets, own presets, Gain, lanes and modulators ---------------------
+  {
+    Rig r(dir, out);
+    r.settle();
+    auto song = std::make_unique<song::Song>();
+    fm::Value v;
+    std::string err;
+    fm::json::read(R"J({"bpm":120,"tracks":[{"id":"t1","name":"Voice","kind":"audio","vol":0.8,"pan":0,"aclips":[],"fx":[
+      {"id":"f1","type":"vst3","on":true,"p":{"path":"/V/Alpha EQ.vst3","uid":"U2","name":"Alpha EQ","key":"k1"}}]}]})J", v, err);
+    song->openValue(v, "Device");
+    r.app->arrangement()->openSong(std::move(song));
+    r.settle();
+    auto S = [&]() -> song::Song& { return *r.app->arrangement()->song(); };
+    auto fx = [&] { return S().value().get("tracks").at(0).get("fx").at(0); };
+    r.app->showArrangement(true);
+    r.app->arrangement()->selectTrack(0);
+    r.app->showDevices(true);
+    r.settle(30);
+    dev::DevicePanel* p = r.app->devicesDock()->chain()->panel("f1");
+    check(p != nullptr && p->def().name == "Alpha EQ" && p->dial("p106") && p->dial("p100"), "device: the plug-in is a device with its own dials");
+    if (!p) return 1;
+    r.shot("plugin-in-chain");
+    check(p->state().v.count("p106") && std::fabs(p->state().v.at("p106") - 0.6) < 0.001 && p->dial("p106")->format(0.6f) == "T6 Hz", "device: they stand as the plug-in stands, in its own words (" + p->dial("p106")->format(0.6f) + ")");
+    const size_t undo = S().store().undoSteps().size();
+    const int scenes = countLines("plugset");
+    p->dial("p106")->onChange(0.7f);
+    r.settle(5);
+    check(countLines("plugset") == scenes + 1 && lastLine("plugset").find("\"id\":106") != std::string::npos, "device: a dial turns the plug-in");
+    check(S().store().undoSteps().size() == undo && fm::json::toText(fx()).find("p106") == std::string::npos, "device: and writes nothing into the song's own values");
+    r.settle(30);
+    p = r.app->devicesDock()->chain()->panel("f1");
+    check(p && p->dial("p106")->format(0.7f) == "seven Hz", "device: the plug-in's answer is the read-out");
+    // it moved in its own window
+    gEngine->onEvent(R"({"ev":"plug","key":"k1","k":"end","id":106})");
+    r.settle(5);
+    check(p && std::fabs(p->state().v.at("p106") - 0.9) < 0.001, "device: a knob turned in the plug-in's window moves the dial");
+    // presets
+    p->applyPreset(1);
+    r.settle(5);
+    check(lastLine("plugpreset").find("\"i\":1") != std::string::npos && p->presetText() == "Warm", "device: its own presets (" + p->presetText() + ")");
+    // the user's own
+    gState = "MINE";
+    p->ownSave("Bright");
+    r.settle(5);
+    check(r.app->devicesDock()->ownPresets().names(dev::plugType("/V/Alpha EQ.vst3", "U2"), false) == std::vector<std::string>{"Bright"} && r.app->devicesDock()->ownPresets().names("vst3", false).empty(), "device: a preset of the user's own, only for this plug-in");
+    p->applyPreset((int)p->def().presets.size());
+    r.settle(5);
+    check(lastLine("plugload").find("\"state\":\"MINE\"") != std::string::npos && p->presetText() == "Bright", "device: and back into the plug-in");
+    // Gain is the song's
+    p->setValue("og", -6);
+    r.settle(60);
+    check(dev::songPlug(fx()).get("og").num() == -6 && gScene.find("Alpha EQ") != std::string::npos, "device: Gain is saved in the song");
+    // lanes and modulators
+    const song::Knob k = song::findKnob(S().value().get("tracks"), "f:t1:f1:p106");
+    check(k && k.device == "Alpha EQ" && k.label == "Cutoff", "lanes: the parameter is a knob of the song (" + k.device + ", " + k.label + ")");
+    S().pauto["f:t1:f1:p106"] = {{0, 0.1, 0}, {8, 0.9, 0}};
+    const std::string list = S().autoListJson({});
+    check(list.find("\"key\":\"p106\"") != std::string::npos && list.find("\"k\":\"fx\"") != std::string::npos, "lanes: 421Thalamus gets it");
+    size_t mine = 0;
+    for (auto& q : song::knobsOf(S().value().get("tracks"), 0)) mine += q.plug == "k1";
+    check(mine == 10, "modulators: every dial of it can be picked (" + std::to_string(mine) + ")");
+    // a modulator moves it around where the hand left it, and the song keeps that place
+    S().pauto.clear();
+    fm::Value M;
+    fm::json::read(R"J([{"id":"m1","type":"lfo","p":{"sh":0,"sync":2,"syn":true},"routes":[{"pid":"f:t1:f1:p106","d":0.4}]}])J", M, err);
+    const double hand = p->state().v.at("p106");
+    S().setTrackDevices(0, "mods", M, false);
+    r.app->arrangement()->onSongChanged();
+    r.settle(5);
+    auto base = [&] { return S().plugBases("k1").get("p106"); };
+    check(base().isNum() && base().num() == hand, "modulators: the song keeps where the knob stands");
+    dev::DevicePanel* now = r.app->devicesDock()->chain()->panel("f1");
+    if (now) now->dial("p106")->onChange(0.35f);
+    r.settle(5);
+    gEngine->onEvent(R"({"ev":"plug","key":"k1","k":"restart","id":0})");  // read again while the modulator has it elsewhere
+    r.settle(5);
+    r.app->arrangement()->onSongChanged();
+    const song::Knob mk = song::findKnob(S().value().get("tracks"), "f:t1:f1:p106");
+    check(std::fabs(mk.base() - 0.7) < 0.001 && std::fabs(base().num() - 0.7) < 0.001, "modulators: a turn moves that place, a read does not (" + std::to_string(mk.base()) + ")");
+    S().setTrackDevices(0, "mods", fm::Value(), false);
+    r.app->arrangement()->onSongChanged();
+    check(base().isNull() && std::fabs(song::findKnob(S().value().get("tracks"), "f:t1:f1:p106").base() - 0.7) < 0.001, "modulators: without one the knob is back there");
+    p = r.app->devicesDock()->chain()->panel("f1");
+    // its window comes back in the size it had
+    auto window = [&]() -> EditorFrame* {
+      for (View* l : r.win().layers()) if (l->describe() == "editor Alpha EQ") return static_cast<EditorFrame*>(l);
+      return nullptr;
+    };
+    if (View* b = r.findAny("Open its window")) r.click(b);
+    r.settle();
+    check(window() != nullptr, "device: a click opens the plug-in's own window");
+    if (window()) { window()->setZoom(1.5); r.settle(); window()->close(); r.settle(); }
+    check(S().plugZoom("k1") == 1.5 && S().save(out + "/zoom.421", err), "window: its size is kept in the song");
+    if (View* b = r.findAny("Open its window")) r.click(b);
+    r.settle();
+    check(window() && std::fabs(window()->zoom() - 1.5) < 0.01, "window: and is back when it opens again");
+    if (window()) window()->close();
+    r.settle();
+    // Remote Controls
+    p->showRemotes(true);
+    r.settle();
+    r.shot("plugin-remotes");
+    r.settle(150);  // (the settings are read once more, two seconds after the last touch)
+    const int asked = (int)gLines.size();
+    r.settle(200);
+    check((int)gLines.size() == asked, "device: nothing asks while nothing changes (" + std::to_string(gLines.size() - asked) + ((int)gLines.size() > asked ? ": " + gLines.back().substr(0, 160) : "") + ")");
+  }
+  // ---- task ARA: Melodyne-like plug-ins edit clips; their edits live in the song (plugins/ara_host.h, core/ara_keep.cpp) ----
+  {
+    Rig r(dir + "/ara", out);  // a folder of its own: settings as a new user has them
+    r.settle();
+    check(r.app->plugins().araClips(), "ARA: on from the start (Settings > ARA plug-ins edit audio clips)");
+    r.app->frame().cmds.run("plugins.scan");
+    r.settle();
+    const char* kSong = R"J({"bpm":120,"tracks":[{"id":"t1","name":"Voice","kind":"audio","vol":0.8,"pan":0,"fx":[],"clips":[{"id":"c1","start":0,"len":8,"off":0,"buf":"x","dur":4,"gain":0},{"id":"c2","start":8,"len":4,"off":0,"buf":"x","dur":4,"gain":0}]},
+      {"id":"t2","name":"Keys","kind":"audio","vol":0.8,"pan":0,"fx":[],"clips":[]}]})J";
+    auto open = [&](const char* text, const char* name, const char* araData) {
+      auto song = std::make_unique<song::Song>();
+      fm::Value v;
+      std::string err;
+      fm::json::read(text, v, err);
+      song->openValue(v, name);
+      if (araData) {
+        fm::Value d;
+        fm::json::read(std::string(R"J({"docs":[{"factory":"com.cele.melo","id":"melo-archive-1","name":"Melo","data":")J") + araData + "\"}]}", d, err);
+        song->setViewValue("ara", d);
+      }
+      r.app->arrangement()->openSong(std::move(song));
+      r.settle();
+    };
+    auto S = [&]() -> song::Song& { return *r.app->arrangement()->song(); };
+    auto at = [&](const std::string& what) { for (size_t i = gLines.size(); i-- > 0;) if (gLines[i].find(what) != std::string::npos) return (int)i; return -1; };
+    gLines.clear(); gAraKey.clear(); gAraData.clear();
+    open(kSong, "Plain", nullptr);
+    const int quiet = countLines("\"action\":\"save\"");
+    r.settle(200);
+    check(countLines("\"action\":\"save\"") == quiet && !r.app->ara()->live(), "ARA: nothing is asked in a song without an ARA plug-in");
+    check(r.app->araOnClip("c1").empty(), "ARA: a track without an ARA plug-in has none");
+    // "Edit with Melo" on a clip: the plug-in goes first on the track, the clip opens in it
+    const plug::Found* melo = r.app->plugins().find("/V/Melo.vst3", "U3");
+    check(melo && melo->ara, "ARA: the scan list knows Melo as an ARA plug-in");
+    if (!melo) return 1;
+    r.app->araEdit("c1", melo);
+    r.settle(3);
+    const fm::Value f0 = S().value().get("tracks").at(0).get("fx").at(0);
+    const std::string mk = dev::songPlug(f0).isObj() ? std::string(dev::songPlug(f0).get("key").str()) : "";
+    check(!mk.empty() && dev::songPlug(f0).get("uid").str() == "U3" && r.app->araOnClip("c1") == "Melo", "Edit with Melo: the plug-in is the track's first effect");
+    check(gScene.find("\"ara\":true") != std::string::npos, "Edit with Melo: the engine is told it plays the clips");  // the clips' ids need sound files: tools/native-lab/ara_engine_check.py
+    gAraKey = mk;
+    r.settle(40);
+    check(at("\"action\":\"select\"") >= 0 && lastLine("\"action\":\"select\"").find("c1") != std::string::npos && lastLine("\"action\":\"select\"").find(mk) != std::string::npos,
+          "Edit with Melo: once it is loaded the clip is shown in its editor");
+    check(r.findAny("editor Melo") != nullptr, "Edit with Melo: and its window opens");
+    r.shot("ara-editor");
+    // the plug-in says its content changed: read into the song two seconds later
+    gAraData = "QUJD";
+    const size_t undo = S().store().undoSteps().size();
+    gEngine->onEvent(R"({"ev":"ara","k":"changed","what":"edit","doc":"com.cele.melo","src":"x.wav"})");
+    r.settle(20);
+    check(S().viewValue("ara").get("docs").size() == 0, "edits: not read at once (the plug-in may still be working)");
+    r.settle(150);
+    check(araDocsText(S()).find("QUJD") != std::string::npos && S().dirty() && S().store().undoSteps().size() == undo, "edits: read into the song two seconds after the plug-in changed them, no undo step");
+    const int reads = countLines("\"action\":\"save\"");
+    r.settle(200);
+    check(countLines("\"action\":\"save\"") == reads, "edits: nothing asks while nothing changes");
+    // selection
+    r.app->arrangement()->sel = {"c2"};
+    r.settle(30);
+    check(lastLine("\"action\":\"select\"").find("c2") != std::string::npos, "selection: another selected clip of the track is shown in the plug-in");
+    const int sels = countLines("\"action\":\"select\"");
+    r.settle(60);
+    check(countLines("\"action\":\"select\"") == sels, "selection: said once");
+    // a save reads what was edited a moment ago; opened again the engine gets it before the song
+    gAraData = "REVG";
+    std::string err;
+    const std::string file = out + "/ara-song.421";
+    check(S().save(file, err) && araDocsText(S()).find("REVG") != std::string::npos, "save: the plug-in's newest edits are in the file" + (err.empty() ? "" : ": " + err));
+    {
+      song::Song t;
+      const bool ok = t.open(file, err);
+      check(ok && araDocsText(t).find("REVG") != std::string::npos && araDocsText(t).find("melo-archive-1") != std::string::npos, "save: opened again, the edits and their format are there");
+    }
+    // another song takes the engine: the first keeps what was edited in it, the second sends its own edits first
+    song::Song* first = &S();
+    (void)first;
+    gAraData = "R0hJ";
+    gLines.clear();
+    open(kSong, "Second", "U0VDT05E");
+    const int ld = at("\"action\":\"load\""), sc = at("\"cmd\":\"ara\",\"action\":\"save\"");
+    check(ld >= 0 && gLines[(size_t)ld].find("U0VDT05E") != std::string::npos && gLines[(size_t)ld].find("melo-archive-1") != std::string::npos, "another song: its saved edits go to the engine");
+    check(sc >= 0 && sc < ld, "another song: the song before is asked for its edits first");
+    gLines.clear();
+    open(kSong, "Third", nullptr);
+    check(at("\"action\":\"load\"") >= 0 && lastLine("\"action\":\"load\"").find("\"docs\":\"[]\"") != std::string::npos, "a song without edits clears the engine's");
+    // the plug-in's own transport buttons
+    gEngine->onEvent(R"({"ev":"ara","k":"locate","t":2})");
+    r.settle(3);
+    check(std::abs(r.app->arrangement()->cursor() - 4) < 1e-6, "transport: the plug-in's Locate moves the play position (2 s at 120 = beat 4)");
   }
   song::setEngineFactory(nullptr);
 

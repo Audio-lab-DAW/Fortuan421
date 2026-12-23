@@ -56,7 +56,7 @@ class BrowserDrawer : public ui::View {
   void used(const DeviceDef& d);
   void setFavourite(const DeviceDef& d, bool on);
   bool favourite(const DeviceDef& d) const;
-  enum Only { All, Favourites, Recents, Plugins };  // Plugins: only the VST3 plug-ins of this computer
+  enum Only { All, Favourites, Recents, Plugins };  // Plugins: only the plug-ins of this computer
   void setOnly(Only o);  // the three buttons beside the search; the one that is on again = everything
   Only only() const { return fOnly; }
   const DeviceDef* selection() const { return fSel; }
@@ -66,7 +66,9 @@ class BrowserDrawer : public ui::View {
   std::function<void(float h)> onHeight;           // the height the overview wants (0 = Cards)
   std::function<float()> onRoom;                   // the most the overview can get
   std::function<void()> onClose;
-  std::function<void()> onScan;                    // looks for VST3 plug-ins (nothing found yet)
+  std::function<void()> onScan;                    // looks for plug-ins (nothing found yet)
+  std::function<std::string()> scanText;           // what the running look is at; empty = none runs
+  void scanMoved() { if (fOnly == Plugins && fCardsV.empty()) { fRebuild = true; wakeAt(now()); } }
   // Change (the devices' rail button): one click or an arrow key hands the device to onPick at once, a double-click, Enter or
   // Keep to onAdd; `was` is the type that was there. "" = the plain browser again
   void setChanging(const std::string& was);

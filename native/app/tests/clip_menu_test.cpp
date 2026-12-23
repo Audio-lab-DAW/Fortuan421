@@ -895,7 +895,7 @@ void testWarpTools(Rig& R) {
   R.settle();
   std::string out;
   float last = 0;
-  for (const char* t : {"Mode: Beats", "Snap: Song grid", "Quantize: Off", "Find Hit Markers", "Clear all", "A", "B", "Reset", "Amount", "Sensitivity"}) {
+  for (const char* t : {"Mode: Beats", "Snap: Song grid", "Quantize: Off", "Find Hit Markers", "Clear all", "A", "B", "A\xE2\x86\x92" "B", "Reset", "Amount", "Sensitivity"}) {
     ui::View* v = Rig::find(B, t);
     if (!v || v->winRect().left() < last || v->winRect().right() > B->winRect().right()) out += std::string(t) + " ";
     if (v) last = v->winRect().left();
@@ -1070,6 +1070,49 @@ void testWarpLive(Rig& R) {
     R.at(PointerEvent::Move, sx + ppb * 5, sy, 0, 1, kShift);
     R.at(PointerEvent::Up, sx + ppb * 5, sy);
     check(b(2) < b(3) && b(1) < b(2), "it stops at the next marker");
+  }
+  // a right-drag picks several markers, and they slide together
+  R.A->wzSnap = "free";
+  w = {pts("c1").front(), {.5, 1}, {1, 2}, {1.5, 3}, {3, 6}, pts("c1").back()};
+  R.S->setWarp("c1", true, &w, false);
+  R.A->edited();
+  R.settle();
+  {
+    const SkRect t = R.A->timeline()->winRect();
+    const float ppb = (float)R.A->view().ppb, sy = t.top() + R.A->rowTop(0) - R.A->view().y0 + R.A->rowHeight(0) * .6f;
+    auto X = [&](double beat) { return t.left() + (float)((beat - R.A->view().x0) * ppb); };
+    R.at(PointerEvent::Down, X(1.6), sy, 1);
+    R.at(PointerEvent::Move, X(2.4), sy, 1);
+    R.frame();
+    R.at(PointerEvent::Move, X(3.4), sy, 1);
+    R.shot("warp_pick_box");
+    R.at(PointerEvent::Up, X(3.4), sy, 1);
+    R.settle();
+    check(R.A->warpPicks.size() == 2 && R.app->ui().layers().empty(), "a right-drag picks the markers under it, no menu");
+    before = steps();
+    R.at(PointerEvent::Down, X(3), sy);
+    for (int i = 1; i <= 4; ++i) { R.at(PointerEvent::Move, X(3 + .1 * i), sy); R.frame(); }
+    R.at(PointerEvent::Up, X(3.4), sy);
+    R.settle();
+    check(std::fabs(b(1) - 1) < 1e-9 && std::fabs(b(2) - 2.4) < .02 && std::fabs(b(3) - b(2) - 1) < 1e-9 && b(4) == 6 && steps() == before + 1, "dragging one slides both, the others stay, one undo step");
+    R.shot("warp_picked_moved");
+    R.at(PointerEvent::Down, X(b(2)), sy);
+    R.at(PointerEvent::Move, X(7), sy);
+    R.at(PointerEvent::Up, X(7), sy);
+    check(b(3) < 6 && b(3) > 5.9 && std::fabs(b(3) - b(2) - 1) < 1e-9, "they stop at the next marker together");
+    R.at(PointerEvent::Down, X(1), sy, 0, 1, kShift);
+    R.at(PointerEvent::Up, X(1), sy, 0, 1, kShift);
+    check(R.A->warpPicks.size() == 3, "Shift-click adds one");
+    KeyEvent k;
+    k.down = true;
+    k.key = Key::Delete;
+    R.app->key(k);
+    R.settle();
+    check(pts("c1").size() == 3 && b(1) == 6, "Delete removes the picked ones");
+    check(R.A->undo() && pts("c1").size() == 6, "in one undo step");
+    B->quantize(.5);
+    check(B->copyAB() && pts("c1").size() == 2 && R.clip("c1")->warpOn && R.clip("c1")->warpGrid == 0, "A to B: the unwarped clip again, warp stays on");
+    check(R.A->undo() && pts("c1").size() == 6 && R.clip("c1")->warpGrid == .5, "one undo brings the markers back");
   }
   R.A->wzSnap = "song";
   w = {pts("c1").front(), {.5, 1.2}, {.6, 1.3}, {.7, 1.4}, pts("c1").back()};

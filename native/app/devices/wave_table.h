@@ -1,4 +1,4 @@
-// Fortuan Native: the song's own wavetables for Wavetable and Venom (song key "wtu"), as in the old web app: up to 16 frames,
+// Fortuan Native: the song's own wavetables for Wavetable and Ballistic (song key "wtu"), as in the old web app: up to 16 frames,
 // each 255 harmonics as a sine and a cosine part. Every edit gives a table a new number, so nothing that keeps one by its
 // number (the engine, the pictures) can hold an old one.
 #pragma once
@@ -34,10 +34,10 @@ Table read(const fm::Value& v);
 fm::Value write(const Table& t);
 std::vector<Table> readAll(const fm::Value& wtu);
 long long newNumber(const fm::Value& wtu);     // higher than any the song has
-// a copy of the table an instrument plays now (inst: the song's value of a Wavetable or Venom)
+// a copy of the table an instrument plays now (inst: the song's value of a Wavetable or Ballistic)
 Table copyOf(const fm::Value& inst, const fm::Value& wtu);
 
-// which own table the instrument plays (osc 1: Venom's oscillator B); 0: a built-in one
+// which own table the instrument plays (osc 1: Ballistic's oscillator B); 0: a built-in one
 long long playing(const fm::Value& inst, int osc = 0);
 fm::Value play(const fm::Value& inst, long long number, int osc = 0);         // 0: the first built-in one
 fm::Value repoint(const fm::Value& inst, long long from, long long to);       // null: it does not play `from`

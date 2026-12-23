@@ -3,6 +3,7 @@
 #include "devices/panel.h"
 
 #include "devices/train_box.h"
+#include "devices/plug_face.h"
 #include "devices/dev_mods.h"
 #include "devices/duck.h"
 #include "devices/family.h"
@@ -879,8 +880,12 @@ void DevicePanel::ownRename(const std::string& name) {
   sync();
 }
 
+float DevicePanel::picHeight() const { return fBig ? bigEq.height() : kPicH; }
+
+SkSize DevicePanel::bigEqWindow() { return {bigEq.width() + 2 * kPad + 26 + 10, bigEq.height() + 230 + 37}; }
+
 float DevicePanel::picWidth() const {
-  if (fD.type == "eq") return 440;
+  if (fD.type == "eq") return fBig ? bigEq.width() : 440;
   if (fD.type == "grid" && fD.inst) return 640;
   const InstPic* ip = fD.inst ? instPic(fD.type) : nullptr;
   return ip ? ip->width : kPicW;
@@ -910,7 +915,9 @@ void DevicePanel::buildGrid() {
 }
 
 void DevicePanel::build() {
+  fBig = fD.type == "eq" && fHost && fHost->floating && fHost->floating(fS.id);
   height(kPanelH).padding(0).alignItems(3);
+  if (fBig) YGNodeStyleSetHeightAuto(node());
   clips = true;
   row();
   // ---- task WLP: the side rail (the web device's left column): power, the name sideways, remove
@@ -980,12 +987,14 @@ void DevicePanel::build() {
   // ---- body: picture | parameters
   fBody = add<View>();
   fBody->row().padding(kPad).gap(kPad).alignItems(3);
-  fPic = fBody->add<PictureView>(fD, fS, picWidth(), kPicH);
+  if (fBig) fBody->wrap().width(bigEq.width() + 2 * kPad);  // the graph takes the first line, the controls the second
+  fPic = fBody->add<PictureView>(fD, fS, picWidth(), picHeight());
   if (fD.type == "grid" && fD.inst) buildGrid();
   fPic->onTouch = [this](const std::string& k) {
     if (k.rfind("menu:", 0) == 0) {
       const SkRect r = fPic->winRect();
       if (const ChoiceDef* ch = fD.choice(k.substr(5))) choiceMenu(ch, {r.left() + fPic->pressAt.x(), r.top() + fPic->pressAt.y()});
+      else if (fD.type == "venom") linkMenu(k.substr(5), {r.left() + fPic->pressAt.x(), r.top() + fPic->pressAt.y()});
       return;
     }
     if (fPic->inst() && !fS.preset.empty()) fS.preset.clear();
@@ -1012,10 +1021,16 @@ void DevicePanel::build() {
     fPic->row().justify(2).alignItems(2).padding(6);
     fMeter = fPic->add<MeterView>(MeterView::StereoBar, 8, kPicH - 40);  // below the twin button
   }
+  if (fD.family == Family::Plugin && fHost && fHost->openPluginWindow) {
+    fPic->row().justify(1).alignItems(2).padding(12);
+    auto* b = fPic->add<Button>("Open its window", [this] { fHost->openPluginWindow(fS); });
+    b->tip = "Open the window of " + fD.name;
+  }
   if (fRcBtn) { fRc = fBody->add<View>(); fRc->setHidden(true); }
   View* side = fBody->add<ParamCard>();
   fSide = side;
   side->alignItems(0).gap(5).padding(6, 8);
+  if (fBig) side->width(bigEq.width() - 30 - kPad);  // with the gain fader it fills the line under the graph
   // the preset row (top left) with the tabs next to it
   View* topRow = fTopRow = side->add<View>();
   topRow->row().alignItems(1).gap(6).alignSelf(3);
@@ -1084,12 +1099,15 @@ void DevicePanel::build() {
   if (fD.type == "eq") {  // the band editor, with the EQ's own dials beside it
     pagesIn = side->add<View>();
     pagesIn->row().gap(8).alignItems(0);
+    if (fBig) { pagesIn->alignSelf(3); pagesIn->add<View>()->grow(1); }  // the band's controls in the middle, the EQ's own dials at the right
     buildEq(pagesIn);
+    if (fBig) pagesIn->add<View>()->grow(1);
   }
   // pages
   for (auto& t : fD.tabs) {
     View* page = pagesIn->add<View>();
     page->row().wrap().gap(6).alignItems(0);
+    if (t.width > 0) page->width(t.width);
     if (fD.inst && fD.type == "cortex" && &t == &fD.tabs.front()) buildMic(page);
     if (fD.inst && fD.type == "cortex" && t.name == "Train" && fHost && fHost->train) {
       TrainBox::Host h;
@@ -1109,15 +1127,17 @@ void DevicePanel::build() {
       View* dialsCol = bodyRow->add<View>();
       dialsCol->gap(3);
       // dials in rows of 6 on one lit screen per row
-      for (size_t i = 0; i < ps.size(); i += 6) {
+      const size_t per = (size_t)s.perRow;
+      for (size_t i = 0; i < ps.size(); i += per) {
         DialRow* row = dialsCol->add<DialRow>();
         row->row().padding(4, 4).gap(2);
-        for (size_t j = i; j < std::min(ps.size(), i + 6); ++j) {
+        for (size_t j = i; j < std::min(ps.size(), i + per); ++j) {
           const ParamDef* q = ps[j];
-          Dial* d = row->addDial(q->label, fD.color, ps.size() > 6 ? 28 : 32);
+          Dial* d = row->addDial(q->label, fD.color, ps.size() > per ? 28 : 32);
           d->defaultValue = (float)q->toNorm(q->def);
           d->bipolar = q->lo < 0 && q->hi > 0;
           d->format = [q](float t) { return q->format(q->fromNorm(t)); };
+          if (fD.type == "vst3") d->format = [this, q](float t) { return plugText(fS.s.count("key") ? fS.s.at("key") : "", q->k, t); };
           if (q->unit == "sdlM") d->format = [this, q](float t) { return delayText(delaySnap(q->fromNorm(t)), fS.s["u"] == "smp"); };
           d->tip = q->label;
           d->onChange = [this, q](float t) {
@@ -1201,12 +1221,17 @@ void DevicePanel::build() {
   // the twin button lies over both halves, so it comes last
   fTwin = fBody->add<TwinButton>(false, vis, par);
   fTwin->onMenu = fRailTwin->onMenu = [this](SkPoint at) { openMenu(*window(), pictureMenu(), at); };
+  if (fBig) fTwin->setHidden(true);  // the window is the graph with its controls: nothing to fold
   YGNodeStyleSetPositionType(fTwin->node(), YGPositionTypeAbsolute);
   YGNodeStyleSetPosition(fTwin->node(), YGEdgeTop, 13);
   if (fD.type == "eq" && !fChoices.empty()) {  // beside the Analyser switch, as the web app's "..." was
     auto* b = fChoices.back().second->parent()->add<Button>("Display...", [this] { eqDisplayMenu(); });
     b->tip = "Analyser display: speed, resolution, tilt, range and the peak line";
     fEqDisplay = b;
+    if (!fBig && fHost && fHost->floatDevice && fS.pad < 0) {
+      auto* w = b->parent()->add<Button>("Window", [this] { fHost->floatDevice(fS.id); });
+      w->tip = "Open this EQ in its own large window. It stays while you work on other tracks";
+    }
   }
   selectTab(0);
   sync();
@@ -1248,7 +1273,7 @@ void DevicePanel::setDelay(double ms) {
 }
 
 const std::string kStar = "\xE2\x98\x85 ";
-// Wavetable and Venom also play the song's own tables: "u<number>" in Wavetable, 16 + the number in Venom
+// Wavetable and Ballistic also play the song's own tables: "u<number>" in Wavetable, 16 + the number in Ballistic
 bool DevicePanel::tableChoice(const std::string& k) const {
   return fD.inst && ((fD.type == "wtab" && k == "wt") || (fD.type == "venom" && (k == "aw" || k == "bw")));
 }
@@ -1294,6 +1319,31 @@ void DevicePanel::choiceMenu(const ChoiceDef* ch, SkPoint at) {
     }};
     m.check = true;
     m.checked = (ch->presets() ? fS.preset : fS.s[ch->k]) == v;
+    items.push_back(m);
+  }
+  openMenu(*window(), items, at);
+}
+
+// Ballistic's matrix: the list of sources ("msN") or targets ("mtN") of one link
+void DevicePanel::linkMenu(const std::string& key, SkPoint at) {
+  if (key.size() < 3 || !window()) return;
+  const bool source = key[1] == 's';
+  const std::string n = key.substr(2);
+  std::vector<ui::MenuItem> items;
+  const int now = (int)fS.v["m" + std::string(source ? "s" : "t") + n];
+  for (int i = 0; i < (source ? 15 : 21); ++i) {
+    ui::MenuItem m{i ? (source ? ballisticSource(i) : ballisticTarget(i)) : "None", [this, key, n, source, i] {
+      fS.v[key] = i;
+      const bool whole = fS.v["ms" + n] >= 1 && fS.v["mt" + n] >= 1;
+      if (whole && fS.v["ma" + n] == 0) { fS.v["ma" + n] = .5; emit("ma" + n); }  // a new link does something at once
+      fS.preset.clear();
+      sync();
+      emit(key);
+      if (!source && i == 0) return;
+      if (source && i && fS.v["mt" + n] < 1) fPic->onTouch("menu:mt" + n);  // a source alone does nothing: its target next
+    }};
+    m.check = true;
+    m.checked = i == now;
     items.push_back(m);
   }
   openMenu(*window(), items, at);
@@ -1833,6 +1883,10 @@ void DevicePanel::selectTab(int i) {
   for (int k = 0; k < (int)fPages.size(); ++k) fPages[k]->setHidden(k != fTab);
   for (int k = 0; k < (int)fTabBtns.size(); ++k) fTabBtns[k]->setOn(k == fTab);
   if (fRcMap >= 0 && fRc) fRc->parent()->invalidate();  // other dials to pick from
+  if (fD.inst && fD.type == "venom" && fPic) {  // Ballistic's picture shows the part its tab is about
+    setPicTab(fS.id, std::min(fTab, 8));  // FX and Space share one picture
+    fPic->invalidate();
+  }
   updateLooks(false);
 }
 
@@ -2197,16 +2251,19 @@ void DeviceChain::setDevices(const std::vector<DeviceState>& list, const std::st
   fRow->clearChildren();
   fPanels.clear();
   fSpots.clear();
-  const Catalog& cat = Catalog::get();
   for (auto& s : list) {
     if (!fRow->children().empty()) fRow->add<ChainArrow>()->width(14).height(kPanelH);
-    if (s.type == "vst3") {  // a plug-in: a slim card in the chain; its own panel opens from it (stage 13's PluginDevice)
+    const std::string plug = s.type == "vst3" && s.s.count("key") ? s.s.at("key") : "";
+    if (!plug.empty() && !plugFace(plug) && plugWanted) plugWanted(plug);
+    if (s.type == "vst3" && !defOf(s)) {  // a plug-in that is not read (yet): a slim card
       View* card = fRow->add<PluginCard>(fHost, s.id);
       card->width(150).height(214).padding(8).gap(6);
       fSpots.push_back({s.id, s.inst, card});
       auto nm = s.s.count("name") ? s.s.at("name") : std::string("Plug-in");
       card->add<Label>(nm, 2, Label::Ink, 600);
-      card->add<Label>(s.inst ? "VST3 instrument" : "VST3 effect", 1, Label::Lab);
+      const PlugFace* f = plugFace(plug);
+      auto* says = card->add<Label>(!f ? s.inst ? "Plug-in instrument" : "Plug-in effect" : f->why.empty() ? "Loading\xE2\x80\xA6" : f->why, 1, Label::Lab);
+      if (f) says->tip = f->why;
       DeviceState st = s;
       card->add<Button>("Plug-in window", [this, st] { if (fHost && fHost->openPluginWindow) fHost->openPluginWindow(st); })->tip = "Open the window of " + nm;
       card->add<Button>("Parameters", [this, st] { if (fHost && fHost->openPlugin) fHost->openPlugin(st); })->tip = "Parameters, presets and Remote Controls of " + nm;
@@ -2214,7 +2271,7 @@ void DeviceChain::setDevices(const std::vector<DeviceState>& list, const std::st
       if (!s.inst) card->add<Button>("Remove", [this, id = s.id] { if (fHost && fHost->remove) fHost->remove(id); });
       continue;
     }
-    const DeviceDef* d = cat.find(s.type, s.inst);
+    const DeviceDef* d = defOf(s);
     if (!d) continue;
     if (fHost && fHost->floating && fHost->floating(s.id)) { fSpots.push_back({s.id, s.inst, fRow->add<PinnedCard>(*d, s, fHost)}); continue; }
     fPanels.push_back(fRow->add<DevicePanel>(*d, s, fHost));

@@ -41,11 +41,13 @@ struct ChoiceDef {
 struct Section {                  // a named group of parameters (and choices) shown together
   std::string name;
   std::vector<std::string> params, choices;
+  int perRow = 6;                 // dials on one lit screen
 };
 
 struct Tab {
   std::string name, tip;
   std::vector<Section> sections;
+  float width = 0;  // the page is this wide and its sections wrap (0: as wide as they are)
 };
 
 // a Pro EQ band (the page's p.bands entries): type peaking/lowshelf/highshelf/highpass/lowpass/notch/bandpass/tilt
@@ -95,7 +97,7 @@ struct DeviceDef {
   std::vector<Tab> tabs;          // always >= 1 (made by the layout rule when the page has none)
   std::vector<Preset> presets;
   // its knobs can have lanes and modulators. Sample Delay moves the whole track in time: a new plan, never a moving value
-  bool automates() const { return type != "sdly" && type != "vst3"; }
+  bool automates() const { return type != "sdly"; }
   fm::Value start;                // an instrument: what a new one starts with ("" preset id: startId)
   std::string startId;
   std::string path, uid;          // a VST3 plug-in of this computer (type plugType(path, uid)); "" = a device of the app
@@ -160,7 +162,7 @@ struct DeviceState {
   std::map<std::string, std::vector<std::pair<double, double>>> curves;  // Kick designer: drawn pitch "pc" and level "ac"
   std::map<std::string, fm::Value> nest;  // an instrument's parts that are no number or text (pads, vp, g, loop)
   std::set<std::string> bools;            // keys the song keeps as true / false
-  std::set<std::string> nums;             // choices the song keeps as a number (Venom's waves)
+  std::set<std::string> nums;             // choices the song keeps as a number (Ballistic's waves)
   int pad = -1;             // a Kick designer inside a drum pad (id "kd"): which one
   std::string keySrc;       // the track the device listens to (sidechain, track_pick.h); "" = its own sound
   bool keyPre = true;       // it listens before that track's fader (p.sc.tap "fx"), so a muted track still drives it

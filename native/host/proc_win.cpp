@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <atomic>
 #include <chrono>
+#include <mutex>
 #include <thread>
 
 namespace alwinproc {
@@ -41,6 +42,8 @@ ChildResult run(const std::string& exe, const std::vector<std::string>& args, in
     SECURITY_ATTRIBUTES sa{sizeof sa, nullptr, TRUE};
     HANDLE nul = CreateFileW(L"NUL", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr);
     HANDLE rd = nullptr, wr = nullptr;
+    static std::mutex start;   // children started side by side: none may inherit another one's pipe
+    std::unique_lock<std::mutex> one(start);
     if (captureOut) {
         if (!CreatePipe(&rd, &wr, &sa, 0)) { if (nul != INVALID_HANDLE_VALUE) CloseHandle(nul); return r; }
         SetHandleInformation(rd, HANDLE_FLAG_INHERIT, 0);   // only the write end goes to the child
@@ -52,7 +55,8 @@ ChildResult run(const std::string& exe, const std::vector<std::string>& args, in
     PROCESS_INFORMATION pi{};
     std::wstring exeW = wide(exe);
     BOOL ok = CreateProcessW(exeW.c_str(), &cmd[0], nullptr, nullptr, TRUE, CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS, nullptr, nullptr, &si, &pi);
-    if (wr) CloseHandle(wr);   // the child holds its own copy: the pipe ends when the child (and anything it handed it to) ends
+    if (wr) CloseHandle(wr);
+    one.unlock();   // the child holds its own copy: the pipe ends when the child (and anything it handed it to) ends
     if (nul != INVALID_HANDLE_VALUE) CloseHandle(nul);
     if (!ok) { if (rd) CloseHandle(rd); return r; }
     r.started = true;

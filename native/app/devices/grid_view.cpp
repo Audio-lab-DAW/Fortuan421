@@ -858,8 +858,8 @@ void GridView::paint(SkCanvas* c, const ui::Ctx& x) {
   }
   SkRect part;
   if (!fBig && frameOf && frameOf(part) && part.intersect(seen)) {  // what the big editor shows
-    c->drawRect(part, fill(withAlpha(0xff4c8dff, .10f)));
-    c->drawRect(part, stroke(0xff4c8dff, 1.5f / fLook.z));
+    c->drawRect(part, fill(white(.05f)));
+    c->drawRect(part, stroke(white(.22f), 1 / fLook.z));
   }
   c->restore();
   c->drawRRect(round(bounds(), 6), stroke(0x8c000000, 1));

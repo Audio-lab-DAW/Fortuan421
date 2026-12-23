@@ -6,7 +6,6 @@
 #include "core/ui/materials.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkImage.h"
-#include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
 #include "include/effects/SkImageFilters.h"
 
@@ -102,15 +101,6 @@ void FloatHolder::covers(std::vector<SkRRect>& out) const {
   for (const Panel& p : fPanels) out.push_back(SkRRect::MakeRectXY(to(p.r), p.radius * s, p.radius * s));
   for (const SkRect& r : fExtras) out.push_back(SkRRect::MakeRect(to(r)));
   if (end < bounds().height()) out.push_back(SkRRect::MakeRect(to(SkRect::MakeLTRB(0, end, bounds().width(), bounds().height()))));
-}
-
-SkPath FloatHolder::outlinePath() const {
-  if (fPanels.empty()) return View::outlinePath();
-  const Panel& p = fPanels.back();
-  SkPathBuilder b;
-  b.addRRect(SkRRect::MakeRectXY(p.r, p.radius, p.radius));
-  if (const float end = clear(); end < bounds().height()) b.addRect(SkRect::MakeLTRB(0, end, bounds().width(), bounds().height()));
-  return b.detach();
 }
 
 // what this frame has painted so far under the panels, small and soft

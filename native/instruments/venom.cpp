@@ -1,4 +1,4 @@
-// Venom (preset "venom"), native (task NI run 4): the app's wavetable synth (the al-venom worklet, SND-9 unison and
+// Ballistic (preset "venom"), native (task NI run 4): the app's wavetable synth (the al-venom worklet, SND-9 unison and
 // 2x drive, SND-10a cubic table reads, SND-11 modulation), written fresh in C++ on native/dsp.
 //   Oscillators A and B: the 16 built-in tables (16 frames each, 8 band-limited mip levels, made here once per process
 //     from the app's own recipes), Position scans the frames, up to 16 unison voices (Detune, Stereo), Octave, Semi,
@@ -35,7 +35,10 @@ namespace inst {
 
 namespace {
 constexpr double PI = 3.14159265358979323846, TWO = 2 * PI;
-constexpr int TS = 2048, NF = 16, NM = 8, TW = TS + 1, NTAB = 16;
+constexpr int TS = 2048, NF = 16, NM = 8, TW = TS + 1, NTAB = 24;
+// the number a song keeps for a table: 0 to 15 the first sixteen, -1 to -8 the eight newer ones (16 and up are the
+// song's own tables, so the newer built-in ones could not go there)
+inline int tabIndex(long long w) { return w < 0 ? std::min(NTAB - 1, 15 + (int)std::min<long long>(8, -w)) : w < 16 ? (int)w : 0; }
 
 // ---------------- the built-in tables (the app's VT.build) ----------------
 inline double fr1(double x) { return x - std::floor(x); }
@@ -64,6 +67,12 @@ double tWave(int t, double fr, double x) {
         case 9: { double s = 0; const int k = 1 + (int)std::floor(fr * 7); for (int q = 1; q <= k; q++) s += saw(x * q + q * .13) / std::pow(q, .7); return s; }
         case 12: return std::tanh((saw(std::pow(fr1(x), 1 + fr * 1.6)) + .15) * (1 + fr * 10));
         case 14: return std::tanh(std::sin(TWO * x) * (1 + fr * 5));
+        // Phase Bend: a sine read through a bent phase. Octave Stack: octaves come in one by one. Harmonic Drive: a sine
+        // through a sine shaper that turns faster. Pulse Train: one soft pulse that narrows.
+        case 19: { const double d = .5 - .47 * fr, q = x < d ? x * .5 / d : .5 + (x - d) * .5 / (1 - d); return -std::cos(TWO * q); }
+        case 20: { double s = 0; const double p = fr * 5; for (int q = 0; q < 6; q++) { const double w = std::max(0.0, std::min(1.0, p - q + 1)); s += w * std::sin(TWO * x * (1 << q)) / (1 + q * .6); } return s; }
+        case 21: return std::sin((1 + fr * 9) * std::asin(std::max(-1.0, std::min(1.0, std::sin(TWO * x)))) + fr * .6 * std::sin(TWO * x * 2));
+        case 22: { const double w = .22 * std::pow(.045, fr), u = (x - .5) / w; return std::exp(-u * u) * 2 - 1; }
     }
     return 0;
 }
@@ -79,10 +88,16 @@ void hWave(int t, double fr, int n, int fi, double& A, double& ph) {
         case 11: { const double q = (n - (3 + fr * 45)) / 2.2; A = (1 / std::pow(n, .8)) * (1 + 9 * std::exp(-.5 * q * q)); return; }
         case 13: A = vow(fr, n, .14, .3) * (1 + .6 * std::sin(n * .9)); ph = n * .2; return;
         case 15: A = n % 2 ? 1 / std::pow(n, 1 - fr * .75) : 0; return;
+        // Organ Bars: nine drawbars pulled out one after the other. Hollow Reed: odd harmonics with a hump that climbs.
+        // Spectral Sweep: a band that travels up a saw. Dispersion: a saw whose harmonics turn against each other.
+        case 16: { static const int bar[9] = {1, 2, 3, 4, 6, 8, 10, 12, 16}; A = 0; for (int q = 0; q < 9; q++) if (bar[q] == n) A = std::max(0.0, std::min(1.0, fr * 9 - q + 1.5)) / (1 + q * .22); return; }
+        case 17: A = (n % 2 ? 1 / std::pow(n, .9) : .07 / n) * (1 + 3.2 * gss(n, 3 + fr * 15, .33)); ph = n * .11; return;
+        case 18: A = gss(n, 1 + fr * fr * 62, .42 + .25 * fr) / std::pow(n, .35) + .12 / n; return;
+        case 23: A = 1 / std::pow(n, 1.05); ph = (double)n * n * fr * .55 + std::sin(n * .7) * fr * 4; return;
     }
     A = 0;
 }
-bool isTime(int t) { return t == 0 || t == 1 || t == 4 || t == 5 || t == 6 || t == 9 || t == 12 || t == 14; }
+bool isTime(int t) { return t == 0 || t == 1 || t == 4 || t == 5 || t == 6 || t == 9 || t == 12 || t == 14 || (t >= 19 && t <= 22); }
 // ti >= 0: built-in table ti; ti < 0: harmonics from uh(f, n, A, ph) (task NI run 5: the user's own tables)
 using HarmFn = std::function<void(int, int, double&, double&)>;
 std::vector<float> buildTable(int ti, const HarmFn& uh = nullptr) {
@@ -138,7 +153,7 @@ std::shared_ptr<const std::vector<float>> userTable(const JValue& R) {
         a = std::sqrt(x * x + y * y); ph = std::atan2(y, x);
     }));
 }
-// all 16, once per process (about 16 MB), made off the audio thread (the first Venom's constructor)
+// all 24, once per process (about 25 MB), made off the audio thread (the first Ballistic's constructor)
 const std::vector<std::vector<float>>& tables() {
     static std::vector<std::vector<float>> T;
     static std::once_flag once;
@@ -171,11 +186,12 @@ enum K {
     ap, bp, al_, bl, aoc, boc, ase, bse, afi, bfi, aun, bun, aud, bud, abl, bbl, awa, bwa, sl, soc, nl, fc, fr, fd, fk, fe,
     a1, d1, s1, r1, a2, d2, s2, r2, l1r, l2r, l1p, l2p, l1f, l2f, l1sm, l2sm, dd, dm, dn, cm, cr, cd, cf, wd, mb, gl, maxv, vol,
     m1, m2, m3, m4, a3, d3, s3, r3, a4, d4, s4, r4, mgt, mgs, fma, fmb, aw, bw, aph, bph, arn, brn, awm, bwm, sw, nt, fa, fb, fs, fn,
-    fo, ft, l1s, l2s, l1i, l2i, l1y, l2y, l1m, l2m, mono, dt, mgl, mgy, mgi, og, NK
+    fo, ft, l1s, l2s, l1i, l2i, l1y, l2y, l1m, l2m, mono, dt, mgl, mgy, mgi, og,
+    dlm, dlt, dlf, dlc, dly, dli, dlp, rvm, rvs, rvd, NK
 };
 // gliding knobs (5 ms on every sample)
 const int kSmooth[] = {ap, bp, al_, bl, afi, bfi, aud, bud, abl, bbl, awa, bwa, sl, nl, fc, fr, fd, fk, fe, s1, s2, s3, s4, l1sm, l2sm,
-                       dd, dm, dn, cm, cd, cf, wd, mb, vol, m1, m2, m3, m4, fma, fmb, fa, fb, fs, fn, og};
+                       dd, dm, dn, cm, cd, cf, wd, mb, vol, m1, m2, m3, m4, fma, fmb, fa, fb, fs, fn, og, dlm, dlf, dlc, rvm, rvd};
 const std::vector<ParamInfo>& vnParams() {
     // order = enum K. main: acts on the default patch by itself (inst_check moves it alone)
     static const std::vector<ParamInfo> P = {
@@ -198,15 +214,20 @@ const std::vector<ParamInfo>& vnParams() {
         {"a3", "Env 3 attack", "s", .001, 6, .003, false}, {"d3", "Env 3 decay", "s", .01, 8, .3, false}, {"s3", "Env 3 sustain", "x%", 0, 1, 0, false}, {"r3", "Env 3 release", "s", .005, 8, .2, false},
         {"a4", "Env 4 attack", "s", .001, 6, .003, false}, {"d4", "Env 4 decay", "s", .01, 8, .3, false}, {"s4", "Env 4 sustain", "x%", 0, 1, 0, false}, {"r4", "Env 4 release", "s", .005, 8, .2, false},
         {"mgt", "MSEG length", "s", .05, 16, 1, false}, {"mgs", "MSEG loop from", "", 0, 14, 0, false}, {"fma", "FM from B", "x%", 0, 1, 0}, {"fmb", "FM from A", "x%", 0, 1, 0, false},
-        {"aw", "A table", "", 0, 15, 0}, {"bw", "B table", "", 0, 15, 0, false}, {"aph", "A phase", "", 0, 360, 0, false}, {"bph", "B phase", "", 0, 360, 0, false},
+        {"aw", "A table", "", -8, 15, 0}, {"bw", "B table", "", -8, 15, 0, false}, {"aph", "A phase", "", 0, 360, 0, false}, {"bph", "B phase", "", 0, 360, 0, false},
         {"arn", "A random phase", "", 0, 1, 1, false}, {"brn", "B random phase", "", 0, 1, 1, false}, {"awm", "A warp mode", "", 0, 9, 0}, {"bwm", "B warp mode", "", 0, 9, 0, false},
         {"sw", "Sub wave", "", 0, 3, 0, false}, {"nt", "Noise type", "", 0, 2, 0, false},
         {"fa", "A to filter", "", 0, 1, 1}, {"fb", "B to filter", "", 0, 1, 1, false}, {"fs", "Sub to filter", "", 0, 1, 0, false}, {"fn", "Noise to filter", "", 0, 1, 1, false},
-        {"fo", "Filter on", "", 0, 1, 1}, {"ft", "Filter type", "", 0, 6, 0},
+        {"fo", "Filter on", "", 0, 1, 1}, {"ft", "Filter type", "", 0, 8, 0},
         {"l1s", "LFO 1 shape", "", 0, 7, 0, false}, {"l2s", "LFO 2 shape", "", 0, 7, 0, false}, {"l1i", "LFO 1 sync", "", 0, 11, 3, false}, {"l2i", "LFO 2 sync", "", 0, 11, 2, false},
         {"l1y", "LFO 1 synced", "", 0, 1, 0, false}, {"l2y", "LFO 2 synced", "", 0, 1, 0, false}, {"l1m", "LFO 1 free", "", 0, 1, 0, false}, {"l2m", "LFO 2 free", "", 0, 1, 0, false},
         {"mono", "Mode", "", 0, 2, 0}, {"dt", "Distortion", "", 0, 6, 0}, {"mgl", "MSEG loop", "", 0, 1, 0, false}, {"mgy", "MSEG synced", "", 0, 1, 0, false},
-        {"mgi", "MSEG sync", "", 0, 11, 2, false}, {"og", "Output", "dB", -24, 24, 0}};
+        {"mgi", "MSEG sync", "", 0, 11, 2, false}, {"og", "Output", "dB", -24, 24, 0},
+        // the echo and the room after the chorus (both silent and not computed at Mix 0, so older sounds are untouched)
+        {"dlm", "Delay", "x%", 0, 1, 0, false}, {"dlt", "Delay time", "s", .01, 2, .3, false}, {"dlf", "Delay feedback", "x%", 0, .95, .35, false},
+        {"dlc", "Delay tone", "x%", 0, 1, .6, false}, {"dly", "Delay synced", "", 0, 1, 1, false}, {"dli", "Delay sync", "", 0, 11, 7, false},
+        {"dlp", "Delay ping-pong", "", 0, 1, 1, false},
+        {"rvm", "Reverb", "x%", 0, 1, 0, false}, {"rvs", "Reverb size", "x%", 0, 1, .5, false}, {"rvd", "Reverb damping", "x%", 0, 1, .5, false}};
     return P;
 }
 const std::map<std::string, int>& keyIndex() {
@@ -217,12 +238,12 @@ const std::map<std::string, int>& keyIndex() {
 }
 }  // namespace
 
-class Venom : public Instrument {
+class Ballistic : public Instrument {
 public:
     bool restsExact() const override { return false; }   // its clocks run on while it is silent
-    Venom() {
+    Ballistic() {
         tables(); keyIndex();
-        static_assert(NK == 100, "the knob list and enum K must match");
+        static_assert(NK == 110, "the knob list and enum K must match");
         for (int i = 0; i < NK; i++) { tgt_[i] = cur_[i] = vnParams()[i].def; isSm_[i] = false; }
         for (int k : kSmooth) isSm_[k] = true;
         tgt_[fc] = cur_[fc] = std::log(2000.0); tgt_[og] = cur_[og] = 1;
@@ -259,8 +280,26 @@ public:
         inJson_ = false;
     }
 
+    void prepare(double sampleRate) override {   // the echo's and the room's lines, made off the audio thread
+        dN_ = (int)(2.05 * sampleRate) + 8; dbL_.assign((size_t)dN_, 0.f); dbR_.assign((size_t)dN_, 0.f);
+        const int an = (int)(.006 * sampleRate) + 4, rn = (int)(.07 * sampleRate) + 8;
+        for (auto& b : rap_) b.assign((size_t)an, 0.f);
+        for (auto& b : rdl_) b.assign((size_t)rn, 0.f);
+        Instrument::prepare(sampleRate);
+    }
+
 protected:
     static constexpr int kPool = 40, kMg = 48;
+    // one slot of the matrix as a number of its own: "ms3" its source, "mt3" its target, "ma3" its amount. The app
+    // writes these; where a song holds both, they win over the lists (setJson reads the lists first).
+    void setExtra(const std::string& key, double v) override {
+        if (key.size() < 3 || key.size() > 4 || key[0] != 'm' || (key[1] != 's' && key[1] != 't' && key[1] != 'a')) return;
+        int k = 0;
+        for (size_t i = 2; i < key.size(); i++) { if (key[i] < '0' || key[i] > '9') return; k = k * 10 + (key[i] - '0'); }
+        if (k > 15) return;
+        if (key[1] == 's') ms_[k] = (int)v; else if (key[1] == 't') mt_[k] = (int)v; else ma_[k] = std::max(-1.0, std::min(1.0, v));
+        buildMatrix();
+    }
     // the user's own tables on A and B (null: the built-in table aw/bw); a live change of the table knob drops them
     std::shared_ptr<const std::vector<float>> uA_, uB_, uAp_, uBp_; bool inJson_ = false;   // uAp_/uBp_: this block's (audio thread)
     struct V {
@@ -270,6 +309,7 @@ protected:
         double pa[16], pb[16], ps = 0, ia[16], ib[16], gaT[32], gbT[32], ga[32], gb[32]; bool first = true;
         Os os[2]; double s[8]; float cbL[2048], cbR[2048]; int cw = 0;
         double lp1 = 0, lp2 = 0, sh1 = 0, sh2 = 0, lv1 = 0, lv2 = 0;
+        double c1 = 1, c2 = 0, c3 = 0, rv = 0;
         double posA = 0, posB = 0; int mipA = 0, mipB = 0; double lvA = 0, lvB = 0, lvS = 0, lvN = 0, amp = 1, pnL = 1, pnR = 1, wa = 0, wb = 0, isub = 0;
         double g = .1, H = .1, H4 = 0, k4 = 0, k = 1, a1 = 1, a2 = 0, a3 = 0, cd = 100, res = 0, drv = 1, kk = 1, g1 = .1, g2 = .1, b1 = 1, b2 = 1;
         int aun = 1, bun = 1;
@@ -281,6 +321,7 @@ protected:
         std::memset(nz_, 0, sizeof nz_); hd_ = 0;
         ol_.init(); or_.init(); dl_ = dr_ = sl_ = 0;
         std::memset(cl_, 0, sizeof cl_); std::memset(cr_, 0, sizeof cr_); cw_ = 0; cph_ = 0; hl_ = hr_ = 0;
+        clearSpace();
         smC_ = std::exp(-1.0 / (.005 * sr_)); gC_ = 1 - std::exp(-1.0 / (.002 * sr_)); cFast_ = 1 - std::exp(-3 / (.006 * sr_));
         pitchModReset();
         settle();
@@ -331,13 +372,13 @@ private:
     void buildMatrix() {
         nmx_ = 0; int u = 0;
         for (int k = 0; k < 16; k++) {
-            if (ms_[k] < 1 || ms_[k] > 13 || mt_[k] < 1 || mt_[k] > 20 || ma_[k] == 0) continue;
+            if (ms_[k] < 1 || ms_[k] > 14 || mt_[k] < 1 || mt_[k] > 20 || ma_[k] == 0) continue;
             mx_[nmx_][0] = ms_[k]; mx_[nmx_][1] = mt_[k]; mxa_[nmx_] = ma_[k]; nmx_++;
             if (ms_[k] == 11) u |= 1; else if (ms_[k] == 12) u |= 2; else if (ms_[k] == 13) u |= 4;
         }
         us_ = u;
     }
-    const float* tab(int w) const { const auto& T = tables(); return T[(w >= 0 && w < NTAB) ? w : 0].data(); }
+    const float* tab(int w) const { return tables()[tabIndex(w)].data(); }
 
     V* freeVoice() {
         for (V& v : pool_) if (!v.on) return &v;
@@ -367,6 +408,7 @@ private:
         const double T = (double)t_ / sr_;
         v.lp1 = Pi(l1m) ? fr1(T * lr(1)) : P(l1p) / 360; v.lp2 = Pi(l2m) ? fr1(T * lr(2)) : P(l2p) / 360;
         v.sh1 = rnd() * 2 - 1; v.sh2 = rnd() * 2 - 1; v.lv1 = v.lv2 = 0;
+        v.rv = rr((uint32_t)(t_ * 2654435761u) + (uint32_t)note * 40503u) * 2 - 1;   // the matrix source Random: one value a note (it takes nothing from rnd(), so older sounds start as before)
         for (int k = 0; k < 16; k++) {
             v.pa[k] = Pi(arn) ? rnd() : fr1(P(aph) / 360 + (k ? rnd() : 0));
             v.pb[k] = Pi(brn) ? rnd() : fr1(P(bph) / 360 + (k ? rnd() : 0));
@@ -465,9 +507,9 @@ private:
         if (P(l1f) > 0) l1 *= std::min(1.0, age / (P(l1f) * sr));
         if (P(l2f) > 0) l2 *= std::min(1.0, age / (P(l2f) * sr));
         // the matrix
-        double sv[14];
+        double sv[15];
         sv[0] = 0; sv[1] = l1; sv[2] = l2; sv[3] = v.e2; sv[4] = v.vel; sv[5] = std::max(-1.0, std::min(1.0, (v.note - 60) / 36.0));
-        sv[6] = P(m1); sv[7] = P(m2); sv[8] = P(m3); sv[9] = P(m4); sv[10] = v.e1; sv[11] = v.e3; sv[12] = v.e4; sv[13] = (us_ & 4) ? mgv(v) : 0;
+        sv[6] = P(m1); sv[7] = P(m2); sv[8] = P(m3); sv[9] = P(m4); sv[10] = v.e1; sv[11] = v.e3; sv[12] = v.e4; sv[13] = (us_ & 4) ? mgv(v) : 0; sv[14] = v.rv;
         double mo[24];
         for (int k = 0; k < 24; k++) mo[k] = 0;
         for (int k = 0; k < nmx_; k++) mo[mx_[k][1]] += sv[mx_[k][0]] * mxa_[k];
@@ -518,7 +560,10 @@ private:
             v.pnL = std::cos((pp + 1) * PI / 4) * 1.4142; v.pnR = std::sin((pp + 1) * PI / 4) * 1.4142;
             v.lvS = std::max(0.0, P(sl) + mo[16]); v.lvN = std::max(0.0, P(nl) + mo[17]);
             if (ft_ == 0) { v.k4 = res * 3.95; const double h2 = std::tan(PI * fcv / (2 * sr)); v.H = h2 / (1 + h2); v.H4 = v.H * v.H * v.H * v.H; }
-            else if (ft_ < 5) { const double k = 2 - res * 1.96; v.k = k; v.a1 = 1 / (1 + v.g * (v.g + k)); v.a2 = v.g * v.a1; v.a3 = v.g * v.a2; }
+            else if (ft_ < 5 || ft_ >= 7) {
+                const double k = 2 - res * 1.96; v.k = k; v.a1 = 1 / (1 + v.g * (v.g + k)); v.a2 = v.g * v.a1; v.a3 = v.g * v.a2;
+                v.c1 = 1 / (1 + v.g * (v.g + 1.4142)); v.c2 = v.g * v.c1; v.c3 = v.g * v.c2;   // the 24 dB ones: a second, flat stage
+            }
             else if (ft_ == 5) v.cd = std::max(2.0, std::min(2046.0, sr / fcv));
             else {
                 const double t = std::max(0.0, std::min(1.0, std::log(fcv / 80) / std::log(sr * .45 / 80))) * 4;
@@ -602,6 +647,18 @@ private:
                     const double y = ft_ == 1 ? v2 : ft_ == 2 ? x - v.k * v1 - v2 : ft_ == 3 ? v1 * v.k : x - v.k * v1;
                     if (c) xr = y; else xl = y;
                 }
+            } else if (ft_ >= 7) {   // Low-pass 24 and High-pass 24: the resonant stage, then a flat one
+                const double dn_ = std::tanh(d);
+                for (int c = 0; c < 2; c++) {
+                    const double x = sd(v.os[c], c ? xr : xl, d) / dn_; const int o = c * 4;
+                    const double v3 = x - s[o + 1], v1 = v.a1 * s[o] + v.a2 * v3, v2 = s[o + 1] + v.a2 * s[o] + v.a3 * v3;
+                    s[o] = 2 * v1 - s[o]; s[o + 1] = 2 * v2 - s[o + 1];
+                    const double y1 = ft_ == 7 ? v2 : x - v.k * v1 - v2;
+                    const double w3 = y1 - s[o + 3], w1 = v.c1 * s[o + 2] + v.c2 * w3, w2 = s[o + 3] + v.c2 * s[o + 2] + v.c3 * w3;
+                    s[o + 2] = 2 * w1 - s[o + 2]; s[o + 3] = 2 * w2 - s[o + 3];
+                    const double y = ft_ == 7 ? w2 : y1 - 1.4142 * w1 - w2;
+                    if (c) xr = y; else xl = y;
+                }
             } else if (ft_ == 5) {
                 const int w = v.cw; const double dl = v.cd, fbk = std::min(.97, .2 + v.res * .78);
                 for (int c = 0; c < 2; c++) {
@@ -665,6 +722,7 @@ private:
             hl_ = c1; hr_ = c2; cw_ = (w + 1) & m;
             l = l * (1 - cmv * .5) + c1 * cmv * .7; r = r * (1 - cmv * .5) + c2 * cmv * .7;
         }
+        space(l, r);
         const double m2 = (l + r) * .5; double s = (l - r) * .5 * wdv;
         if (mbv > 1e-3) { const double mbc = 1 - std::exp(-TWO * mbv / sr); sl_ += (s - sl_) * mbc; s -= sl_; }
         else sl_ = 0;
@@ -673,6 +731,68 @@ private:
         auto ceil = [](double x) { return (x > 1.2 || x < -1.2) ? (x > 0 ? 1 : -1) * (1.2 + std::tanh(std::fabs(x) - 1.2) * .3) : x; };
         l = ceil(l); r = ceil(r);
     }
+
+    // the echo (in time with the song or in seconds, ping-pong, a darker tone on every repeat) and the room (four lines
+    // that feed each other, two all-passes in front). Neither runs while its Mix is 0.
+    void clearSpace() {
+        std::fill(dbL_.begin(), dbL_.end(), 0.f); std::fill(dbR_.begin(), dbR_.end(), 0.f); dw_ = 0; dLen_ = 0; dfl_ = dfr_ = 0; dUsed_ = false;
+        for (auto& b : rap_) std::fill(b.begin(), b.end(), 0.f);
+        for (auto& b : rdl_) std::fill(b.begin(), b.end(), 0.f);
+        for (int i = 0; i < 4; i++) { rw_[i] = 0; rlp_[i] = 0; } raw_[0] = raw_[1] = 0; rUsed_ = false;
+    }
+    void space(double& l, double& r) {
+        const double sr = sr_;
+        const double dmix = P(dlm);
+        if ((dmix > 1e-6 || tgt_[dlm] > 0) && dN_ > 16) {
+            const double want = Pi(dly) ? 60 / (std::max(20.0, bpm_) * SYN[std::max(0, std::min(11, Pi(dli)))]) : P(dlt);
+            const double wl = std::max(8.0, std::min((double)dN_ - 4, want * sr));
+            if (!dUsed_) { dLen_ = wl; dUsed_ = true; }
+            dLen_ += (wl - dLen_) * (1 - std::exp(-1 / (.08 * sr)));
+            const double rp = dw_ - dLen_ + dN_, r0 = std::floor(rp), f = rp - r0;
+            const int i0 = (int)r0 % dN_, i1 = (i0 + 1) % dN_;
+            const double yl = dbL_[i0] + (dbL_[i1] - dbL_[i0]) * f, yr = dbR_[i0] + (dbR_[i1] - dbR_[i0]) * f;
+            const double tc = P(dlc), dc = 1 - std::exp(-TWO * (350 + tc * tc * 17000) / sr), fb = P(dlf);
+            dfl_ += (yl - dfl_) * dc; dfr_ += (yr - dfr_) * dc;
+            if (Pi(dlp)) { dbL_[dw_] = (float)((l + r) * .5 + dfr_ * fb); dbR_[dw_] = (float)(dfl_ * fb); }
+            else { dbL_[dw_] = (float)(l + dfl_ * fb); dbR_[dw_] = (float)(r + dfr_ * fb); }
+            dw_ = (dw_ + 1) % dN_;
+            l += yl * dmix; r += (Pi(dlp) ? dfl_ : yr) * dmix;
+        } else if (dUsed_) { std::fill(dbL_.begin(), dbL_.end(), 0.f); std::fill(dbR_.begin(), dbR_.end(), 0.f); dfl_ = dfr_ = 0; dUsed_ = false; }
+        const double rmix = P(rvm);
+        if ((rmix > 1e-6 || tgt_[rvm] > 0) && !rdl_[0].empty()) {
+            rUsed_ = true;
+            static const double apMs[2] = {4.77, 3.59}, lnMs[4] = {31.71, 37.11, 40.23, 44.14};
+            const double size = P(rvs), sc = .6 + size * .9, t60 = .4 + size * size * 7, dmp = .1 + P(rvd) * .75;
+            double x = (l + r) * .5;
+            for (int i = 0; i < 2; i++) {
+                auto& b = rap_[i]; const int n = std::max(2, std::min((int)b.size(), (int)(apMs[i] * .001 * sr)));
+                if (raw_[i] >= n) raw_[i] = 0;
+                const double d = b[(size_t)raw_[i]], y = d - x * .6;
+                b[(size_t)raw_[i]] = (float)(x + y * .6); raw_[i] = (raw_[i] + 1) % n; x = y;
+            }
+            double o[4], sum = 0;
+            for (int i = 0; i < 4; i++) {
+                const int n = std::max(2, std::min((int)rdl_[i].size(), (int)(lnMs[i] * sc * .001 * sr)));
+                if (rw_[i] >= n) rw_[i] = 0;
+                rlp_[i] += (rdl_[i][(size_t)rw_[i]] - rlp_[i]) * (1 - dmp);
+                o[i] = rlp_[i]; sum += o[i];
+            }
+            sum *= .5;
+            for (int i = 0; i < 4; i++) {
+                const int n = std::max(2, std::min((int)rdl_[i].size(), (int)(lnMs[i] * sc * .001 * sr)));
+                const double g = std::pow(10.0, -3 * (lnMs[i] * sc * .001) / t60);
+                rdl_[i][(size_t)rw_[i]] = (float)(x + (o[i] - sum) * g); rw_[i] = (rw_[i] + 1) % n;
+            }
+            l += (o[0] + o[2] * .6) * rmix * .9; r += (o[1] + o[3] * .6) * rmix * .9;
+        } else if (rUsed_) {
+            for (auto& b : rap_) std::fill(b.begin(), b.end(), 0.f);
+            for (auto& b : rdl_) std::fill(b.begin(), b.end(), 0.f);
+            for (int i = 0; i < 4; i++) rlp_[i] = 0;
+            rUsed_ = false;
+        }
+    }
+    std::vector<float> dbL_, dbR_; int dN_ = 0, dw_ = 0; double dLen_ = 0, dfl_ = 0, dfr_ = 0; bool dUsed_ = false;
+    std::vector<float> rap_[2], rdl_[4]; int raw_[2] = {0, 0}, rw_[4] = {0, 0, 0, 0}; double rlp_[4] = {0, 0, 0, 0}; bool rUsed_ = false;
 
     double tgt_[NK], cur_[NK]; bool isSm_[NK];
     double smC_ = 0, gC_ = 0, cFast_ = 0, pm_ = 1;
@@ -685,7 +805,7 @@ private:
     float cl_[8192], cr_[8192]; int cw_ = 0; double cph_ = 0, hl_ = 0, hr_ = 0;
 };
 
-REGISTER_AL_INSTRUMENT("venom", Venom);
+REGISTER_AL_INSTRUMENT("venom", Ballistic);
 
 }  // namespace inst
 }  // namespace al

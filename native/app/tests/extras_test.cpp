@@ -48,6 +48,11 @@ void check(bool ok, const std::string& what) {
   std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
   if (!ok) ++gFails;
 }
+SkRect panelOf(const dev::DevicesDock* d) {  // the round devices panel, window points
+  const SkRect r = d->panelRect(), at = d->winRect();
+  const float s = d->winScale();
+  return SkRect::MakeXYWH(at.left() + r.left() * s, at.top() + r.top() * s, r.width() * s, r.height() * s);
+}
 struct TestHost : Host {
   std::string dir;
   sk_sp<SkFontMgr> fm = makeSystemFontMgr();
@@ -363,7 +368,7 @@ void testFloating(const std::string& out) {
   auto& W = a.app->ui();
   A->selectTrack(1);
   a.settle(1);
-  const SkRect panel = D->winShape().getBounds(), bar = A->transportRow()->children()[0]->winRect(), map = A->mapPanel()->winRect();
+  const SkRect panel = panelOf(D), bar = A->transportRow()->children()[0]->winRect(), map = A->mapPanel()->winRect();
   auto in = [&](SkPoint p, const ui::View* v) { for (const ui::View* k = W.viewAt(p); k; k = k->parent()) if (k == v) return true; return false; };
   check(std::fabs(A->timeline()->winArea().bottom() - map.top()) < 1, "the tracks go on behind the devices and the transport bar, down to the Map");
   check(A->timeline()->winRect().bottom() <= panel.top(), "scrolling counts only what is in the clear");
@@ -448,7 +453,7 @@ void testFloating(const std::string& out) {
     A->scrollBy(0, 1e6f);
     a.settle(0.3);
     const float foot = A->timeline()->winRect().top() + A->contentHeight() - A->view().y0;
-    check(foot <= D->winShape().getBounds().top() - 20, "the last tracks scroll clear of the devices panel (" + std::to_string(D->winShape().getBounds().top() - foot) + " points)");
+    check(foot <= panelOf(D).top() - 20, "the last tracks scroll clear of the devices panel (" + std::to_string(panelOf(D).top() - foot) + " points)");
     a.png("float-end.png");
     A->scrollBy(0, y - A->view().y0);
     a.settle(1);
@@ -1223,6 +1228,29 @@ int main(int argc, char** argv) {
     check(band(2).get("pl").str() == "s", "Side");
     push("Auto gain");
     check(a.param(0, 0, "auto").boolean(), "Auto gain");
+
+    // its own large window: the same device with a big graph, and back
+    {
+      push("Window");
+      a.settle(0.6);
+      dev::FloatWindow* W = D->floatWindow("ta", "q1");
+      check(W && !D->chain()->panel("q1") && W->panel()->picture()->winRect().width() >= 880 && W->panel()->picture()->winRect().height() >= 360, "Window opens the EQ in its own window with a large graph");
+      if (W) {
+        check(W->winRect().right() <= a.app->ui().size().width() + 1 && W->winRect().bottom() <= a.app->ui().size().height() + 1 && W->winRect().top() >= 0, "the whole window is on the screen");
+        auto* pic = W->panel()->picture();
+        const SkRect g = dev::eqmap::inner(pic->winRect());
+        const SkPoint d2 = pic->eq()->dot(g, W->panel()->state(), 2);
+        drag(d2, {d2.x() + 60, d2.y() - 40});
+        check(band(2).get("g").num() > -3.5 && band(2).get("f").num() > 2000, "a dot dragged in the large graph changes the song");
+        a.png("eq-window.png");
+        ui::View* un = nullptr;
+        std::function<void(ui::View*)> go = [&](ui::View* x) { if (un || x->hidden()) return; if (x->describe().rfind("Unpin", 0) == 0) { un = x; return; } for (auto& k : x->children()) go(k.get()); };
+        go(W);
+        check(un != nullptr, "the window has its unpin button");
+        if (un) { a.click(un->winRect().center()); a.settle(0.6); }
+        check(!D->floatWindow("ta", "q1") && D->chain()->panel("q1") && std::fabs(P()->picture()->winRect().width() - 440) < 1, "unpinned it is back in the devices panel, small again");
+      }
+    }
 
     a.click(at(40, 18), 1);
     a.png("eq-graph-menu.png");

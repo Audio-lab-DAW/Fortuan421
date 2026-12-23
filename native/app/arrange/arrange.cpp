@@ -223,15 +223,23 @@ float ArrangeScreen::rowEndShown(int i) const {
   return fRowY[i + 1] + (n < fSong->tracks.size() ? shiftOf((int)n) : masterShift);
 }
 
-bool ArrangeScreen::open(const std::string& path, std::string& err, const std::function<void(song::Song&)>& before) {
+std::unique_ptr<song::Song> ArrangeScreen::read(const std::string& path, std::string& err, std::string& audioErr) const {
   auto s = std::make_unique<song::Song>();
-  if (!s->open(path, err)) return false;
-  std::string e2;
-  int n = s->writeAudio(fWorkDir + "/audio", e2);  // the song's recordings as WAV files the engine reads
-  if (!e2.empty() && window()) window()->notify("Some audio could not be read: " + e2, 2);
-  (void)n;
+  if (!s->open(path, err)) return nullptr;
+  s->writeAudio(fWorkDir + "/audio", audioErr);  // the song's recordings as WAV files the engine reads
+  return s;
+}
+
+bool ArrangeScreen::openRead(std::unique_ptr<song::Song> s, const std::string& audioErr, const std::function<void(song::Song&)>& before) {
+  if (!s) return false;
+  if (!audioErr.empty() && window()) window()->notify("Some audio could not be read: " + audioErr, 2);
   if (before) before(*s);
   return openSong(std::move(s));
+}
+
+bool ArrangeScreen::open(const std::string& path, std::string& err, const std::function<void(song::Song&)>& before) {
+  std::string e2;
+  return openRead(read(path, err, e2), e2, before);
 }
 
 void ArrangeScreen::selectTrack(int t) {
@@ -625,6 +633,7 @@ void ArrangeScreen::reloadEngine() {
   // task W2-C: 421Thalamus takes what differs from the scene it plays, everything else goes on (parts/edit.inc)
   const bool other = fOtherSong;
   fOtherSong = false;
+  if (onBeforeLoad) onBeforeLoad(other);
   fEngine->loadScene(scene, fWorkDir, other, [this, other](bool ok, std::string res) {
     stats.loadOk = ok;
     if (!ok && other) fOtherSong = true;
@@ -1224,6 +1233,7 @@ bool ArrangeScreen::key(const KeyEvent& e) {
       if (clipDrawEnd && clipDrawEnd()) return true;
       if (inClip && inClip->escape()) return true;
       if (editingAudio()) { fAudioBar->close(); return true; }
+      if (tool == Tool::Warp && warpPicks.size() > 1) { warpPicks.clear(); fTimeline->invalidate(); return true; }  // the picked markers first
       setTool(Tool::Pointer); setRange({}); select({}, false); return true;
     case Key::Left:
     case Key::Right:
@@ -1607,6 +1617,10 @@ void ArrTimeline::paintOver(SkCanvas* c, const Ctx& x) {
   if (fG == G::Cut) c->drawRect(cutRect(), fillP(x.th.accent));
   if (fG == G::Move && fGhost >= 0) drawGhost(c, x);
   if (!fSlide.empty()) paintSlide(c, x);
+  if (fG == G::RightPress && fWarpBox && !fBox.isEmpty()) {
+    c->drawRect(fBox, fillP(pageC(0x1fffd35a)));
+    c->drawRect(fBox.makeInset(0.5f, 0.5f), lineP(pageC(0xb3ffd35a)));
+  }
   if (fG == G::Marquee && !fBox.isEmpty()) {
     c->drawRect(fBox, fillP(withAlpha(x.th.accent, 0.12f)));
     c->drawRect(fBox.makeInset(0.5f, 0.5f), lineP(withAlpha(x.th.accent, 0.8f)));

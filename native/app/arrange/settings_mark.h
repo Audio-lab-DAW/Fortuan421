@@ -1,11 +1,11 @@
-// Fortuan Native: the Settings button at the left end of the transport bar, the old app's moving 4-2-1 mark (its task SM,
-// commit 8264f85b): three orbits, the inner moon goes round four times and the middle one twice while the outer one goes
-// round once (24 s). The pointer on it tilts the orbits and sends the moons round once; while Settings is open the sun
-// shines and the mark comes closer.
-// Cost: the moons are an overlay (View::paintOverlay), nothing under them is painted again. At rest it asks for a frame 20
-// times a second through Host::callLater, so the display clock stops in between; only the short moves after a pointer
-// or a click run on the frame clock. It stands still in the lightest look, with Fewer animations or the computer's Reduce
-// motion, while another app is in front, when hidden, and while OLED care has dimmed the picture.
+// Fortuan Native: the Settings button at the left end of the transport bar is the logo's pill (Ilja, 23 Dec 2026): the solid
+// pill with the wave cut out of it is the whole button, with no button face around it. arrange/fortuan_logo.h draws it;
+// docs/brand/README.md has the logo's other versions.
+// Under the pointer the pill goes a little to the left and the logo's end line comes out on its right, in gold. While
+// Settings is open it stays so, and goes back when Settings closes, however it was closed. A press makes it a little smaller.
+// Cost: nothing while it stands still (no timer, no frame). It is an overlay (View::paintOverlay), so the short moves paint
+// nothing under it, and it moves inside its own fixed room: its neighbours in the bar never move. With Fewer animations, the
+// lightest look or the computer's Reduce motion the states change at once; behind another app it does not move either.
 #pragma once
 #include <functional>
 
@@ -17,34 +17,33 @@ namespace fn::ui {
 class SettingsMark : public WebButton {
  public:
   explicit SettingsMark(std::function<void()> onClick);
-  void turn();                          // Host::callLater came due, or something that decides whether it moves changed
-  bool moves() const;                   // it may move now
-  double phase() const { return fPhi; }  // degrees of the outer moon since the start
-  float tilt() const { return fTilt.to; }
-  float shine() const { return fLight.to; }
+  void turn();                           // something that decides whether it may move changed
+  bool moves() const;                    // it may move now
+  float lift() const { return fHover.to; }   // 1 under the pointer and while Settings is open: the line is out
+  float squeeze() const { return fPress.to; }  // 1 while pressed
+  bool moving() const { return fPend || fHover.running(fNow) || fPress.running(fNow); }
 
-  std::function<void(double)> later;    // set by AppCore: Host::callLater
-  std::function<bool()> front;          // the app is in front and nobody has left it alone for long
-  std::function<bool()> settingsOpen;
-  std::function<double()> clock;        // seconds that always run on (tests set their own)
+  std::function<bool()> front;           // the app is in front and nobody has left it alone for long
+  std::function<bool()> settingsOpen;    // the Settings window is open
 
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;
   void hoverChanged() override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
   bool tick(double now) override;
   void stilled() override;
+  void laidOut() override;               // a window opened or closed: Settings may be one of them
 
-  static constexpr double kStep = 0.05;     // between two pictures at rest: the fastest moon goes a quarter of a point
-  static constexpr double kDegrees = 15;    // the outer moon, a second
+  static constexpr float kWidth = 50;    // its room in the bar: the pill, and the line beside it
 
  private:
-  void arm(double in);
-  void aim();  // tilt, light and size go where they belong now
-  double fPhi = 0, fLast = -1, fDue = -1;
-  double fLap = -1;  // start of the quick round, frame clock
-  double fNow = 0;   // frame clock of the picture shown
+  void go(Tween& w, float to, double d);
+  void aim();        // out under the pointer or while Settings is open, else back
   bool fOpen = false;
-  Tween fTilt, fLight, fNear;
+  double fStamp = 0; // the window's clock when something started before a frame came
+  bool fPend = false;
+  double fNow = 0;   // frame clock of the picture shown
+  Tween fHover, fPress;
 };
 
 }  // namespace fn::ui

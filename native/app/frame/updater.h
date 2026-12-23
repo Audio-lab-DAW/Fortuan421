@@ -4,6 +4,7 @@
 // the file work are injected (core/app_update.cpp connects them), so everything here runs headless:
 // check -> available -> download -> checked (size, sha256), unpacked, tried out -> ready -> install on the user's click.
 // Never restarts by itself: the window says "Restart and update", and only that click closes the app.
+// Going back takes the same way with an older build out of older-versions.json (tools/native-app/keep_older.py).
 #pragma once
 #include <functional>
 #include <string>
@@ -19,7 +20,7 @@ std::string sha256Hex(const std::string& bytes);
 bool sha256File(const std::string& path, std::string* hex);
 
 struct Manifest {
-  std::string version, url, sha256, notes;
+  std::string version, url, sha256, notes, date;  // date: older versions only
   double size = 0;
   int build = 0;
   bool valid = false;
@@ -37,6 +38,7 @@ struct UpdateIO {
   std::function<void(std::function<std::function<void()>()> work)> background;
   // worker thread, the zip has passed the check: unpack and try it; fills `payload`, or returns false with a reason
   std::function<bool(const std::string& zip, const Manifest& m, std::string* payload, std::string* err)> prepare;
+  std::function<double()> appSize;                       // worker thread: bytes of this copy of the app
   std::function<std::string()> whyNot;                   // "" = this copy of the app can be replaced
   std::function<std::string()> notNow;                   // "" = the app may close now ("Stop the recording first")
   std::function<void()> beforeInstall;                   // keeps a version of the song
@@ -58,8 +60,19 @@ class Updater {
   void check(bool quiet = false);
   void download();     // Available -> Downloading -> Preparing -> Ready
   void installNow();   // Ready -> closes the app; the swap starts once it really closes (closing)
-  void disarm() { fArmed = false; }  // the user did not want to close after all
+  void disarm();  // the user did not want to close after all
   void closing();      // the app is closing for good
+  // Revert to older version: the list (newest first, only what is older than this copy), then one of it instead of the newest
+  enum OlderState { NotAsked, Asking, Listed, NoAnswer };
+  void setOlderFeed(std::string url) { fOlderFeed = std::move(url); }
+  void findOlder();
+  OlderState olderState() const { return fOlderState; }
+  const std::vector<Manifest>& older() const { return fOlder; }
+  void revert(const Manifest& m);  // downloads and checks it, then Ready
+  void cancelRevert();             // Ready, but the user stays with this version
+  bool reverting() const { return fBack; }
+  // the user goes back: the version not to offer by itself any more ("" = they stayed after all)
+  std::function<void(const std::string& skip)> onRevert;
   State state() const { return fState; }
   const Manifest& manifest() const { return fMan; }
   const std::string& error() const { return fError; }
@@ -68,6 +81,13 @@ class Updater {
   std::string whyNot() const { return fIO.whyNot ? fIO.whyNot() : ""; }
   double progress() const { return fShare; }  // of the download, 0..1
   bool newer(const Manifest& m) const;
+  // what the window's boxes show
+  int build() const { return fBuild; }
+  const Manifest& newest() const { return fTop; }  // of the last answer (not valid: none yet)
+  double lastCheck = 0;                            // unix time of the last answer
+  std::function<void()> onChecked;                 // there was an answer: lastCheck is new
+  void measure();                                  // finds appSize once, for the window
+  double appSize() const { return fAppSize; }      // 0 = not known (yet)
   std::function<void()> onChange;  // the window follows this
   std::function<void()> onFound;   // a quiet check found a new version
   std::function<void()> onReady;   // downloaded and checked (onChange runs too)
@@ -81,18 +101,22 @@ class Updater {
   void set(State s) { fState = s; if (onChange) onChange(); }
   void fail(const std::string& why) { fError = why; set(Failed); }
   void tryFeed(size_t i);
+  void start();
   void verify();
-  std::string fCur, fPlat, fDir, fError, fFile, fPayload, fOrigin;
+  std::string fCur, fPlat, fDir, fError, fFile, fPayload, fOrigin, fOlderFeed, fNewest;
   UpdateIO fIO;
   std::vector<std::string> fFeeds;
-  Manifest fMan;
+  Manifest fMan, fTop;
+  std::vector<Manifest> fOlder;
+  OlderState fOlderState = NotAsked;
   State fState = Idle;
   int fBuild = 0;
-  double fShare = 0;
-  bool fQuiet = false, fArmed = false;
+  double fShare = 0, fAppSize = 0;
+  bool fMeasured = false;
+  bool fQuiet = false, fArmed = false, fBack = false;
 };
 
-// "Updates" window: New update available, three short bullets, Later / Update now; progress; errors in plain words. Opens once.
+// "Updates" window: New update available, three short bullets, Later / Update now, the list of older versions; progress; errors in plain words. Opens once.
 ui::View* openUpdates(ui::Window& w, Updater& u);
 
 }  // namespace fn::frame

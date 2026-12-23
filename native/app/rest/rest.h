@@ -65,7 +65,7 @@ bool addZone(AppCore& app, int track, const std::string& file, int lo, int hi, i
 
 // ---- the instruments' windows (inst_windows.cpp)
 void openZones(AppCore& app, const std::string& trackId);   // the Sampler's key and velocity zones
-void openTables(AppCore& app, const std::string& trackId);  // the song's own wavetables, for Wavetable and Venom
+void openTables(AppCore& app, const std::string& trackId);  // the song's own wavetables, for Wavetable and Ballistic
 int zoneRootFromName(const std::string& fileName);          // "Piano C#3" or "Piano 49": the note it was recorded at; -1 = it does not say
 int noteFromText(const std::string& s);                     // "C5" as the piano roll says it, or 60; -1 = neither
 
