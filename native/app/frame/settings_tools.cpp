@@ -12,6 +12,7 @@
 #include "frame/frame.h"
 #include "frame/settings.h"
 #include "frame/settings_backup.h"
+#include "core/ui/win_tab.h"
 #include "yoga/Yoga.h"
 
 namespace fn::frame {
@@ -76,13 +77,11 @@ class ToolsView : public Box {
     outset = 14;
     View* top = add<View>();
     top->row().alignItems(1).gap(6);
-    top->add<Label>("Workshop", 4, Label::Ink, 600);
     View* tabs = top->add<View>();  // a narrow window at a big interface size: the tabs take a second line, Done stays in reach
-    tabs->row().wrap().alignItems(1).gap(6).grow().shrink(1).minWidth(0).justify(2);
+    tabs->row().wrap().alignItems(1).gap(6).grow().shrink(1).minWidth(0);
     const char* names[] = {"Every setting", "What is changed", "Backups", "Controls"};
     for (int i = 0; i < 4; ++i) fTabs[i] = tabs->add<Button>(names[i], [this, i] { show((ToolsTab)i); });
-    top->add<View>()->width(10);
-    top->add<Button>("Done", [this] { window()->closeLayer(this); })->setOn(true);
+    addWinTab(this, top, "Workshop");
     fSearch = add<TextField>(search, "Search by name or id", 0.f);
     YGNodeStyleSetWidthPercent(fSearch->node(), 100);
     fSearch->onChange = [this](const std::string&) { fill(); };

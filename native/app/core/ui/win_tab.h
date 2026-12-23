@@ -1,0 +1,118 @@
+// Fortuan Native (task WCN): the window pill, one design language for every window (Ilja, 22 Dec 2026). A small pill holds
+// the window's name, the gear and the X; a window's own buttons are a pill of their own. Where the window's first row has
+// room, the pill sits inside the upper right corner, which has the pill's curve. Otherwise it floats above the upper edge
+// as two pills (name left, buttons right) that slide behind the window while the pointer is away and come out when it is
+// near. The gear, and a right-click on a pill, open the window's menu. Dragging a pill moves the window, as does every
+// empty place in a window and the few points around it (Window::route).
+#pragma once
+#include <functional>
+#include <string>
+#include <vector>
+
+#include "core/ui/widgets.h"
+
+namespace fn::ui {
+
+// a window's own button in its tab
+struct TabTool {
+  std::string name;                                    // describe(); its text when it has no picture
+  void (*icon)(SkCanvas*, SkRect, SkColor) = nullptr;  // drawn into a square
+  std::function<void()> run;
+  std::string tip;
+};
+void tabIconMeters(SkCanvas* c, SkRect r, SkColor ink);
+void tabIconCables(SkCanvas* c, SkRect r, SkColor ink);
+void tabIconSpeaker(SkCanvas* c, SkRect r, SkColor ink);
+
+class WinTab : public View {
+ public:
+  // One pill 18 points high. kInset: its distance from the window's edge when it is inside; kGap: how far a floating one
+  // stands above the edge; kSplit: between two pills. A window's corners are the pill's curve seen from inside the inset.
+  static constexpr float kH = 18, kInset = 4, kGap = 3, kSplit = 4, kBand = kH + 2 * kInset, kMaxName = 260;
+  static float corner() { return kWindowCorner; }     // every window's corner radius, all four corners
+  static float lift() { return kH + kGap; }           // how far a floating pill stands above the edge
+  static float firstHold;                              // a new window's floating pill stays out this many seconds
+  static bool alwaysOut;                               // the floating pills never hide (tests, pictures)
+  WinTab(std::string name, std::function<void()> close, std::function<std::vector<MenuItem>()> own, bool inside);
+  bool inside() const { return fInside; }
+  void setName(const std::string& n);
+  const std::string& name() const { return fName; }
+  float nameWidth() const;                       // from its text, also before the first layout
+  float fullWidth() const;
+  Button* addTool(TabTool t);                    // the window's own pill, in the order they are added
+  std::vector<MenuItem> menu();                  // what the gear shows
+  void openMenuAt(SkPoint at);
+  void close() { if (auto f = fClose) f(); }     // the close function may free this view
+  Button *gear = nullptr, *shut = nullptr;       // describe() "Window menu" and "Close"
+  std::function<void(SkPoint at)> onGear;        // a window with its own settings pop-up in place of the menu
+  bool stands = false;                           // floating in room the window keeps above itself (the Mixer)
+  void stand();
+  void plain();                                  // on something that is not a window (an editor inside a clip): name and X only,
+                                                 // no gear, no menu, and it moves nothing
+  View* rowRoom = nullptr;                       // the free place at the end of the window's first row
+  void setShow(float s);                         // 1 = out, 0 = behind the window
+  float shown01() const { return fShow; }
+
+  void paint(SkCanvas* c, const Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool hitSelf(SkPoint p) const override;
+  void pointerAt(SkPoint win) override;
+  bool tick(double now) override;
+  void wake(double now) override;
+  std::string describe() const override { return fName; }
+  WinTab* asWinTab() override { return this; }
+  void covers(std::vector<SkRRect>& out) const override;  // its pills as far as they are out: a playhead stops at them
+
+ private:
+  std::string shown(float* width) const;         // the name in capitals, shortened when it is very long
+  View* layer() const;
+  void settings(SkPoint at);
+  bool nearPill(SkPoint win) const;
+  void want(float s);
+  std::string fName;
+  std::function<void()> fClose;
+  std::function<std::vector<MenuItem>()> fOwn;
+  bool fInside, fSeen = false, fPlain = false;
+  float fShow = 1, fWant = 1;
+  double fLast = 0, fHideAt = -1;
+  View *fNameRoom = nullptr, *fTools = nullptr, *fNameSeg = nullptr, *fBtnSeg = nullptr;
+};
+
+// The pill's look for other things than a window's name: a face with a rim, round at both ends.
+void drawPillFace(SkCanvas* c, const Theme& th, const SkRect& r);
+
+// A button in the pill's look: its name in the pill's small capitals, and where it opens and closes something a small
+// arrow at its right end. The arrow shows the state (down = open, right = closed) and turns towards what a click does
+// while the pointer is over it (the Devices button; Ilja, 23 Dec 2026).
+class PillButton : public Button {
+ public:
+  PillButton(std::string name, std::function<void()> click, bool arrow);
+  void setOpen(bool open);
+  bool open() const { return fOpen; }
+  void paint(SkCanvas* c, const Ctx& x) override;
+  void paintOver(SkCanvas*, const Ctx&) override {}
+  void hoverChanged() override;
+  bool tick(double now) override;
+  std::string describe() const override { return fName; }
+
+ private:
+  float wide(const TextKit* text) const;
+  std::string fName;
+  bool fArrow, fOpen = true, fSized = false;
+  float fTurn = 0;  // 0 = as its state says, 1 = turned to what a click does
+  double fLast = 0;
+};
+
+static_assert(WinTab::kH / 2 + WinTab::kInset == kWindowCorner, "a window's corner follows the pill");
+
+// Puts the pill on a window. addWinTab: inside, in the upper right corner, for a window whose first row has room there:
+// `row` keeps the pill's room free at its right end (null = the window leaves that corner empty itself). addFloatPill:
+// floating above the window's upper edge, the name at the left end and the buttons at the right end; it goes behind the
+// window while the pointer is away. close = null: closes the layer.
+WinTab* addWinTab(View* win, View* row, const std::string& name, std::function<void()> close = {},
+                  std::function<std::vector<MenuItem>()> own = {});
+WinTab* addFloatPill(View* win, const std::string& name, std::function<void()> close = {},
+                     std::function<std::vector<MenuItem>()> own = {});
+WinTab* winTabOf(View* win);  // the pill of an open window, or null
+
+}  // namespace fn::ui

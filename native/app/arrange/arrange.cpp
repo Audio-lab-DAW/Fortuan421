@@ -1,4 +1,5 @@
 // Fortuan Native (task NUI stage 6): the arrangement screen (see arrange.h).
+#include "core/ui/win_tab.h"
 #include "files/audio.h"
 #include "arrange/auto_editor.h"
 #include "arrange/arrange.h"
@@ -91,6 +92,7 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   fClipBar = add<ClipBar>(this);  // floats over the timeline's foot: showing it moves nothing
   fAudioBar = add<AudioBar>(this);
   fWarpBar = add<WarpBar>(this);  // task WLP: the warp view's round bar under the clip
+  fWarpBar->setPill(add<WinTab>("Warp", [this] { setTool(Tool::Pointer); }, nullptr, true));
   char d[64];
   std::snprintf(d, sizeof d, "fortuan-native-%d", (int)std::chrono::steady_clock::now().time_since_epoch().count() % 100000);
   fWorkDir = (std::filesystem::temp_directory_path() / d).string();

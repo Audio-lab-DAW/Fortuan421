@@ -88,6 +88,7 @@ class LoudWindow : public View {
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;  // drag by the title or the read-outs
   std::string describe() const override { return "Master loudness window"; }
+  float cornerRadius() const override { return 12; }
   std::string message() const;
   SkRect graphRect() const;
 

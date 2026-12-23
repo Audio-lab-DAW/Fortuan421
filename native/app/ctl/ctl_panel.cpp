@@ -10,6 +10,7 @@
 #include "ctl/controllers.h"
 #include "ctl/grid.h"
 #include "ctl/push1.h"
+#include "core/ui/win_tab.h"
 #include "frame/store.h"
 
 namespace fn::ctl {
@@ -69,22 +70,6 @@ bool CtlPanel::key(const KeyEvent& e) {
   return true;
 }
 
-bool CtlPanel::pointer(const PointerEvent& e, SkPoint) {
-  if (e.kind == PointerEvent::Down) {
-    fDrag = e.button == 0;
-    fDown = {e.x, e.y};
-    return true;
-  }
-  if (e.kind == PointerEvent::Move && fDrag && window()) {
-    const SkRect r = winRect();
-    window()->placeLayer(this, {r.left() + e.x - fDown.x(), r.top() + e.y - fDown.y()});
-    fDown = {e.x, e.y};
-    return true;
-  }
-  if (e.kind == PointerEvent::Up) fDrag = false;
-  return e.kind == PointerEvent::Up;
-}
-
 Button* CtlPanel::menuButton(View* row, const std::string& text, std::function<std::vector<MenuItem>()> items) {
   Button* b = row->add<Button>(text + "  \xE2\x96\xBE");
   b->onClick = [this, b, items] {
@@ -128,10 +113,18 @@ void CtlPanel::rebuild() {
   Maps& maps = h.maps();
   frame::Prefs* prefs = h.prefs();
   View* head = add<View>();
-  head->row().alignItems(1).justify(3);
-  head->add<Label>("Controllers and MIDI", 3, Label::Ink, 600);
-  head->add<Button>("Close", [this] { if (window()) window()->closeLayer(this); });
-  add<Label>(h.status(), 1, Label::Mut);
+  head->row().alignItems(1).gap(8);
+  head->add<Label>(h.status(), 1, Label::Mut)->grow().shrink(1);
+  ui::addWinTab(this, head, "Controllers and MIDI", {}, [this] {
+    Hub& h = fC.hub();
+    MenuItem learn{"MIDI learn", [this] { Maps& m = fC.hub().maps(); m.learnMode(!m.learnOn()); }};
+    learn.check = true;
+    learn.checked = h.maps().learnOn();
+    MenuItem stop{"Stop all controllers", [this] { Hub& h = fC.hub(); h.stopAll(!h.stopped()); }};
+    stop.check = true;
+    stop.checked = h.stopped();
+    return std::vector<MenuItem>{{"Push window", [this] { fC.openPush(); }}, {"Push editor", [this] { fC.openPushEditor(); }}, {"-"}, learn, stop};
+  });
 
   View* bar = add<View>();
   bar->row().gap(8).alignItems(1);

@@ -14,6 +14,7 @@
 #include "include/core/SkImage.h"
 #include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
+#include "core/ui/win_tab.h"
 #include "include/effects/SkGradientShader.h"
 
 namespace fn::ui {
@@ -296,7 +297,7 @@ VizPanel::VizPanel(Visualizer& v) : fV(v) {
   fHead = add<View>();
   fHead->row().alignItems(1).gap(6).padding(4, 8);
   fHead->height(kHead);
-  if (!side) fHead->add<Label>("Visualizer")->shrink(0);
+  if (!side && !floating()) fHead->add<Label>("Visualizer")->shrink(0);
   auto* g = fHead->add<WebGroup>(true);
   g->shrink(0);
   for (auto& m : modes()) {
@@ -321,6 +322,10 @@ VizPanel::VizPanel(Visualizer& v) : fV(v) {
     const SkRect r = where->winRect();
     openMenu(*window(), std::move(o), {r.left(), r.bottom() + 3});
   };
+  if (floating()) {
+    addWinTab(this, fHead, "Visualizer", [this] { fV.show(false); }, [this] { return fV.menu(); });
+    return;
+  }
   auto* x = fHead->add<Button>("\u2715", [this] { fV.show(false); });
   x->height(22);
   x->shrink(0);

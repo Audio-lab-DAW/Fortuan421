@@ -9,6 +9,7 @@
 #include <map>
 #include <optional>
 
+#include "core/ui/win_tab.h"
 #include "ai/ai.h"
 #include "ai/gen_maker.h"
 #include "core/ui/widgets.h"
@@ -106,10 +107,10 @@ class GenerateWindow : public ui::Box {
     winId = "Generate";
     View* head = add<View>();
     head->row().alignItems(1).gap(8);
-    head->add<Label>("Generate", 3, Label::Ink, 600)->minWidth(80);
     fInto = head->add<Label>("", 1, Label::Mut);
     fInto->oneLine().grow();
-    head->add<Button>("✕", [this] { closeMe(); })->tip = "Close. What Play put into the clip goes again; Generate keeps it";
+    ui::WinTab* tab = ui::addWinTab(this, head, "Generate", [this] { closeMe(); });  // the pill every window has
+    tab->shut->tip = "Close. What Play put into the clip goes again; Generate keeps it";
 
     View* tabs = add<View>();
     tabs->row().gap(4);

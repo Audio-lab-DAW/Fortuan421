@@ -13,6 +13,7 @@
 #include "frame/store.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkRRect.h"
+#include "core/ui/win_tab.h"
 #include "yoga/Yoga.h"
 
 namespace fn::frame {
@@ -435,6 +436,7 @@ class UpdateView : public Box {
   UpdateView(Updater& u) : Box(Box::Panel2, 8, true), fU(u) {
     width(520).padding(18).gap(12);
     outset = 14;
+    addFloatPill(this, "Updates", [this] { later(); });
     View* top = add<View>();
     top->row().gap(12).alignItems(1);
     View* words = top->add<View>();

@@ -22,6 +22,7 @@
 #include "pianoroll/sing.h"
 
 namespace fn::ui {
+class WinTab;
 
 class ArrangeScreen;
 class PrCanvas;
@@ -327,6 +328,7 @@ class PianoRoll : public View {
   float fxBarWidth() const;
   View* fPicBar = nullptr;
   Button* fWinPill = nullptr;
+  WinTab* fClipPill = nullptr;
   Button* fPicTool[kTools] = {};
   Button *fPicSnap = nullptr, *fPicRoot = nullptr, *fPicScale = nullptr, *fPicLock = nullptr, *fPicChord = nullptr, *fPicVel = nullptr,
          *fPicSnd = nullptr, *fPicLink = nullptr, *fPicCap = nullptr, *fPicKeys = nullptr;
