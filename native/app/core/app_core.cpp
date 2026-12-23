@@ -1203,6 +1203,7 @@ void AppCore::showDevices(bool on) {
   fDevicesOn = on;
   if (on) fDevices->setFolded(false);
   fDevices->setHidden(!on || fArr->hidden());
+  if (fDevices->mapIsAside()) placeMap();
   fUi.invalidateAll();
 }
 
@@ -1211,6 +1212,7 @@ void AppCore::showArrangement(bool on) {
   fArr->setHidden(!on);
   if (fArrBottom) fArrBottom->setHidden(!on);
   fDevices->setHidden(!on || !fDevicesOn);
+  if (fDevices->mapIsAside()) placeMap();
   if (fGalleryRoot) fGalleryRoot->setHidden(on || fNoSong);
   fUi.invalidateAll();
 }

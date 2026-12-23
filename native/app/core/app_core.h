@@ -257,6 +257,7 @@ class AppCore {
   smp::SamplesFeature* fSamples = nullptr;
   ui::KeyPiano* fKeys = nullptr;
   bool fDevicesOn = true;
+  void placeMap();  // shown or hidden as the user has it, or aside while the browser needs its place
   void applyLayout();  // Settings > Layout: the order of tracks, devices, transport and Map, headers left or right
   std::vector<std::string> fLayout;
   // the selected audio clip's own devices in the dock

@@ -14,6 +14,7 @@
 #include "core/ui/widgets.h"
 #include "devices/browser_list.h"
 #include "devices/catalog.h"
+#include "devices/overview_plan.h"
 #include "devices/tags.h"
 
 namespace fn::dev {
@@ -116,6 +117,7 @@ class BrowserDrawer : public ui::View {
   std::function<void(bool full)> onCards;          // the screen grows / shrinks the drawer
   std::function<void(float h)> onHeight;           // the height the overview wants (0 = Cards)
   std::function<float()> onRoom;                   // the most the overview can get
+  std::function<float(bool take)> onMapRoom;       // what the Map's place would add; take = the Map steps aside until the browser closes
   std::function<void()> onClose;
   std::function<void()> onScan;                    // looks for plug-ins (nothing found yet)
   std::function<std::string()> scanText;           // what the running look is at; empty = none runs
@@ -178,6 +180,7 @@ class BrowserDrawer : public ui::View {
   std::string fQuery, fGroup, fGroupNext;
   SkSize fFit{0, 0};                    // the window size the columns were made for
   float fRowH = 30, fListH = 270;
+  int fCols = 0;  // of the whole list
   void step(int dx, int dy);  // the nearest card that way
   std::string fWas;
   void info();
