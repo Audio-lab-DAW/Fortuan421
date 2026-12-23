@@ -194,7 +194,7 @@ class WebHost : public fn::Host {
     const double cpu = emscripten_get_now() - t0;
     const double interval = lastFrame > 0 ? (now - lastFrame) * 1000 : 0;
     lastFrame = now;
-    if (interval > 0 && interval < 250) core->frameDone({cpu, -1, interval});
+    core->frameDone({cpu, -1, interval > 0 && interval < 250 ? interval : -1});  // a lone frame after a rest: no interval
   }
 
   // ---- input ----

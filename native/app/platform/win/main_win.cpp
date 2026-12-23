@@ -620,7 +620,7 @@ class WinWindow : public fn::Host {
     double cpu = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     double interval = lastFrame > 0 ? (now - lastFrame) * 1000 : 0;
     lastFrame = now;
-    if (interval > 0 && interval < 250) core->frameDone({cpu, gpuMs, interval});
+    core->frameDone({cpu, gpuMs, interval > 0 && interval < 250 ? interval : -1});  // a lone frame after a rest: no interval
 
     selftestStep(now);
   }
