@@ -471,6 +471,13 @@ double plugUiZoomOf(const std::string& key) {
     return it != gOpen.end() ? it->second.zoom : 1;
 }
 
+bool plugUiSnapSpot(const std::string& key, PlugSnapSpot&, std::string& err) {
+    auto it = gOpen.find(key);
+    if (it == gOpen.end() || !it->second.win || !IsWindowVisible(it->second.win)) { err = "this plug-in's window is not in view"; return false; }
+    if (!it->second.cuts.empty()) { err = kPlugCovered; return false; }
+    return true;   // no window server to ask: plugUiSnap
+}
+
 bool plugUiSnap(const std::string& key, const std::string& file, std::string& err) {
     auto it = gOpen.find(key);
     if (it == gOpen.end() || !it->second.win || !IsWindowVisible(it->second.win)) { err = "this plug-in's window is not in view"; return false; }

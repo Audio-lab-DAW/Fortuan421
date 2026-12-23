@@ -37,6 +37,7 @@ bool plugUiCanResize(const std::string&) { return false; }
 bool plugUiHasRoom(const std::string&) { return false; }
 bool plugUiZoom(const std::string&, double, int&, int&, std::string& err) { err = "plug-in windows open in the Mac app only"; return false; }
 double plugUiZoomOf(const std::string&) { return 1; }
+bool plugUiSnapSpot(const std::string&, PlugSnapSpot&, std::string& err) { err = "plug-in windows open in the Mac app only"; return false; }
 bool plugUiSnap(const std::string&, const std::string&, std::string& err) { err = "plug-in windows open in the Mac app only"; return false; }
 void plugUiSizeSink(std::function<void(const std::string&, int, int)>) {}
 }  // namespace al
