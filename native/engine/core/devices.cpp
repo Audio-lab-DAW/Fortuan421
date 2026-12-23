@@ -134,6 +134,11 @@ void registerCoreDevices() {
     deviceRegistry()["nrand"] = mk<midi::Randomize>();
     deviceRegistry()["nrep"] = mk<midi::Repeats>();
     deviceRegistry()["nacc"] = mk<midi::Accent>();
+    // part 2 (dev_notefx3.h)
+    deviceRegistry()["nharm"] = mk<midi::Harmonize>();
+    deviceRegistry()["nseq"] = mk<midi::StepSeq>();
+    deviceRegistry()["nbend"] = mk<midi::Bend>();
+    deviceRegistry()["nlfo"] = mk<midi::NoteLfo>();
     deviceRegistry()["shaper"] = mk<lfosh::Shaper>();   // the LFO Shaper
     deviceRegistry()["ftrot"] = mk<lfosh::PhaseRot>();  // lane C's Phase Rotate
     deviceRegistry()["comb"] = mk<cmb::Comb>();   // lane L's SND-18a Comb and Resonator

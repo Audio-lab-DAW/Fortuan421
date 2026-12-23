@@ -10,6 +10,7 @@
 #include "value.h"
 #include "json.h"
 #include <cmath>
+#include <cstdio>
 #include <cstdint>
 #include <string>
 #include <unordered_map>
@@ -103,12 +104,12 @@ inline Value chanceNotes(const std::string& clipId, const Value& notes, int32_t 
 
 // "FX off" on a track (t.fxByp): its effects are skipped, each keeps its own switch; devices that change the notes stay
 inline bool noteFxType(std::string_view t) {   // the list is also in engine/core/dev_midifx.h (isNoteDevice)
-    static const std::string_view T[] = {"arp", "mutil", "bnotes", "chord", "ndelay", "nlen", "nlatch", "nstrum", "nquant", "nvel", "nfilt", "nmono", "nrand", "nrep", "nacc"};
+    static const std::string_view T[] = {"arp", "mutil", "bnotes", "chord", "ndelay", "nlen", "nlatch", "nstrum", "nquant", "nvel", "nfilt", "nmono", "nrand", "nrep", "nacc", "nharm", "nseq", "nbend", "nlfo"};
     for (auto k : T) if (t == k) return true;
     return false;
 }
 // a note device that can follow the song's key (its choice "scale" says "project")
-inline bool keyedNoteFx(std::string_view t) { return t == "mutil" || t == "nrand"; }
+inline bool keyedNoteFx(std::string_view t) { return t == "mutil" || t == "nrand" || t == "nseq"; }
 // does this slot of a track's fx list reach the engine? (the scene's index counts these)
 inline bool fxInScene(const Value& f, bool byp) {
     if (!truthy(f) || !truthy(f.get("type"))) return false;
@@ -387,11 +388,29 @@ private:
                 p = objWith(p, key("scale"), Value::str(sc.empty() || sc == "none" || sc == "chromatic" ? "off" : sc));
                 p = objWith(p, key("root"), Value::num(numOr0(k.get("root"))));
             }
+            if (f.get("type").str() == "nharm") p = objWith(p, key("hcl"), Value::str(chordLane()));   // Harmonize: the chord lane
             if (f.get("type").str() == "eq" && id.isStr()) p = objWith(p, key("_nbid"), id);   // the name its live spectrum comes under (eqs_spec.h)
             o.set(key("p"), p);
             out.push_back(o.build());
         }
         return makeArr(std::move(out));
+    }
+    // the chord lane (S.chords [{b,l,r,q}]) as the engine's note devices read it: "beat,length,mask;..." in song beats, bit i
+    // of mask = pitch class i sounds in the chord (midi::Harmonize::readLane)
+    std::string chordLane() const {
+        static const struct { const char* q; int iv[4]; } Q[] = {{"maj", {0, 4, 7, -1}}, {"min", {0, 3, 7, -1}}, {"dim", {0, 3, 6, -1}}, {"aug", {0, 4, 8, -1}},
+            {"sus2", {0, 2, 7, -1}}, {"sus4", {0, 5, 7, -1}}, {"maj7", {0, 4, 7, 11}}, {"min7", {0, 3, 7, 10}}, {"dom7", {0, 4, 7, 10}}};
+        std::string out; Value A = S_.get("chords");
+        for (size_t i = 0; i < A.size() && i < 256; i++) {
+            Value c = A.at(i); const std::string q(c.get("q").str()); const int* iv = Q[0].iv;
+            for (auto& x : Q) if (q == x.q) iv = x.iv;
+            const int r = ((((int)numOr0(c.get("r"))) % 12) + 12) % 12; int m = 0;
+            for (int k = 0; k < 4; k++) if (iv[k] >= 0) m |= 1 << ((r + iv[k]) % 12);
+            const double l = c.get("l").isNull() ? 4 : numOr0(c.get("l"));
+            char b[64]; std::snprintf(b, sizeof b, "%s%.6g,%.6g,%d", out.empty() ? "" : ";", numOr0(c.get("b")), l, m);
+            out += b;
+        }
+        return out;
     }
     Value instOf(const Value& I) const {   // niSmpInst without the user's own sample file
         std::string preset(I.get("preset").str());

@@ -782,6 +782,30 @@ void testChainPlus(const std::string& out) {
   a.settle();
   check(add("limit") && types(1) == "limit comp", "it adds before the first effect: " + types(1));
   (void)shown;
+  // part 2: the four devices are in the list, Harmonize gets the chord lane, the Step Sequencer has its own tabs
+  a.app->key({true, false, Key::Escape, 0});
+  A->selectTrack(0);
+  a.settle();
+  press(plus("add note effect")[0]);
+  std::string have;
+  for (auto* c : D->browser()->visibleCards()) have += c->def().type + " ";
+  bool four = true;
+  for (const char* t : {"nharm ", "nseq ", "nbend ", "nlfo "}) four &= have.find(t) != std::string::npos;
+  check(four, "Harmonize, Step Sequencer, Bend and Note LFO are among the note effects");
+  check(add("nharm") && types(0).rfind("nharm", 0) == 0, "Harmonize is added: " + types(0));
+  a.song()->setChords({{0, 4, 0, "maj"}, {4, 4, 9, "min"}, {8, 2, 7, "dom7"}});
+  const std::string scene = fm::json::toText(fm::scene::build(a.song()->value(), fm::scene::Options{}));
+  check(scene.find("\"hcl\":\"0,4,145;4,4,529;8,2,2212\"") != std::string::npos, "the scene gives Harmonize the chord lane as beat, length and notes");
+  a.app->key({true, false, Key::Escape, 0});
+  a.settle();
+  press(plus("add note effect")[0]);
+  check(add("nseq"), "the Step Sequencer is added");
+  if (const auto* d = dev::Catalog::get().fx("nseq"))
+    check(d->tabs.size() == 5 && d->tabs[0].name == "Play" && d->tabs[1].name == "Pitch" && d->tabs[3].name == "Level", "its tabs are Play, two for the pitches and two for the levels");
+  else check(false, "the Step Sequencer is in the catalog");
+  a.png("plus-part2.png");
+  a.app->key({true, false, Key::Escape, 0});
+  a.settle();
 }
 
 int main(int argc, char** argv) {
