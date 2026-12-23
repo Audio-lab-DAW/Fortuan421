@@ -112,6 +112,8 @@ class AppCore {
   ui::View* bottomBar() const { return fArrBottom; }  // the transport bar and the Map
   bool devicesOn() const { return fDevicesOn; }
   Comfort& comfort() { return *fComfort; }
+  void showBrowserTab(int tab);  // dev::BrowserDrawer::Tab; the shown one again closes it
+  void browserSounds();
   void showDevices(bool on);  // the devices dock under the arrangement (Shift+D)
   void showArrangement(bool on);
   bool openSong(const std::string& path);   // false: not a song, or it could not be read (said in a notification)

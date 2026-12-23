@@ -245,6 +245,7 @@ class TextField : public View {
   explicit TextField(std::string text = "", std::string placeholder = "", float width = 180);
   const std::string& value() const { return fText; }
   void setValue(const std::string& t);
+  void setPlaceholder(const std::string& t) { if (t != fPlaceholder) { fPlaceholder = t; fP.reset(); fPKey.clear(); invalidate(); } }
   std::function<void(const std::string&)> onChange, onEnter;
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;

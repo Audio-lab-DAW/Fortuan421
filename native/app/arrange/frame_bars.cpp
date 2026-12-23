@@ -31,6 +31,7 @@ namespace {
 
 // ---------------------------------------------------------------------------------------------- the page's icons
 const Icon kSamples{16, {{"M2 8v0M4.4 5.5v5M6.8 3v10M9.2 6v4M11.6 4.5v7M14 7.2v1.6", 1.5f}}};
+const Icon kBrowser{16, {{"M2.5 3v10M5.5 3v10M8.5 3.4l3.6 9.4", 1.6f}}};  // books on a shelf
 const Icon kMagnet{16, {{"M4.3 3v5.6a3.7 3.7 0 0 0 7.4 0V3", 3.2f}}};
 const Icon kOverlap{16, {{"M3 2.5h5a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-5a1.5 1.5 0 0 1-1.5-1.5v-4a1.5 1.5 0 0 1 1.5-1.5z", 1.2f},
                          {"M8 6.5h5a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-5a1.5 1.5 0 0 1-1.5-1.5v-4a1.5 1.5 0 0 1 1.5-1.5z", 1.2f}}};
@@ -832,12 +833,12 @@ void ArrangeScreen::buildTopBar() {
     marginTop(g, 3);
     return g;
   };
-  // Samples (the devices dock's Samples drawer)
+  // the Browser (the devices dock's drawer: instruments, effects, presets, samples, favourites and tags)
   WebGroup* gs = group(83);
-  auto* smp = gs->add<WebButton>("Samples", &kSamples, [this] { if (onSamples) onSamples(); });
+  auto* smp = gs->add<WebButton>("Browser", &kBrowser, [this] { if (onSamples) onSamples(); });
   smp->first = true;
   smp->grow();
-  smp->tip = "Samples: your own samples and loops. Drag one onto the timeline or into the Sampler";
+  smp->tip = "Browser: instruments, effects, every preset, your samples, your favourites and colour tags";
   userBar = bar->add<View>();  // task NGP5: My toolbar (the Workshop's command buttons)
   userBar->row().alignItems(1).gap(4);
   userBar->height(24);
@@ -998,7 +999,7 @@ void ArrangeScreen::buildTopBar() {
   bell->onRightClick = [this, bell] { bellMenu(bell); };
   // what can be hidden, renamed and moved (bar_menus.cpp, controls.cpp)
   barControl("top.new", "New song button", plus, 22, false, plus);
-  barControl("top.samples", "Samples button", smp, 81, false, smp, true);
+  barControl("top.samples", "Browser button", smp, 81, false, smp, true);
   barControl("top.backToAutomation", "Back to automation button", back, 30, false, back, true);
   barControl("top.snap", "Grid button", fSnapBtn, 79, false, fSnapBtn, true);
   barControl("top.drag", "Drag mode button", ov, 93, false, ov, true);

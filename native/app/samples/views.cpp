@@ -151,7 +151,7 @@ class SampleRow : public View {
     if (e.kind != PointerEvent::Down) return false;
     if (e.button == 1) { fB->select(fS.path); fB->rowMenu(fS.path, SkPoint{winRect().left() + at.x(), winRect().top() + at.y()}); return true; }
     if (e.button != 0) return false;
-    if (at.x() < 20) { fB->select(fS.path); return true; }
+    if (at.x() < 24) { fB->select(fS.path); fB->toggleFav(fS.path); return true; }
     fB->select(fS.path);
     if (e.clicks >= 2) fB->previewSelected();
     return true;
@@ -227,6 +227,18 @@ void SampleBrowser::say(const std::string& s) {
 }
 
 void SampleBrowser::setQuery(const std::string& q) { fQuery = q; fSimTo.clear(); fSimSong = false; rebuildList(); }
+// after the click: the row that was clicked is made anew
+void SampleBrowser::marked() {
+  if (onMarks) onMarks();
+  wakeAt(now());
+}
+void SampleBrowser::toggleFav(const std::string& path) {
+  Sample s;
+  if (!fLib.get(path, &s)) return;
+  fLib.setFav(path, !s.fav);
+  marked();
+}
+
 void SampleBrowser::setFavOnly(bool on) { fFav = on; fBFav->setOn(on); rebuildList(); }
 void SampleBrowser::setFitsOnly(bool on) { fFits = on; fBFits->setOn(on); rebuildList(); }
 void SampleBrowser::setKind(const std::string& k) {
@@ -358,13 +370,13 @@ void SampleBrowser::showDetail() {
   b1->add<Button>("\xE2\x96\xB6 Preview", [this] { previewSelected(); });
   b1->add<Button>("Similar", [this] { showSimilar(fSel); });
   b1->add<Button>("To a track", [this] { insertSelected(); });
-  b1->add<Button>(s.fav ? "\xE2\x98\x85" : "\xE2\x98\x86", [this, fav = s.fav] { fLib.setFav(fSel, !fav); refresh(); })->tip = "Favourite";
+  b1->add<Button>(s.fav ? "\xE2\x98\x85" : "\xE2\x98\x86", [this] { toggleFav(fSel); })->tip = "Favourite";
   b1->add<Button>("To Sampler", [this] { samplerSelected(); })->tip = "On every key of a new Sampler track";
   if (!fCompact) {
     View* cs = fDetail->add<View>();
     cs->row().gap(4).wrap();
     for (int i = 0; i < 8; ++i) {
-      auto* b = cs->add<Swatch>(kColors[i], s.color == kColors[i], [this, i, on = s.color == kColors[i]] { fLib.setColor(fSel, on ? 0 : kColors[i]); refresh(); });
+      auto* b = cs->add<Swatch>(kColors[i], s.color == kColors[i], [this, i, on = s.color == kColors[i]] { fLib.setColor(fSel, on ? 0 : kColors[i]); marked(); });
       b->tip = kColorNames[i];
     }
     fTag = fDetail->add<TextField>("", "Add a tag + Enter", 210);
@@ -415,14 +427,18 @@ void SampleBrowser::rowMenu(const std::string& path, SkPoint at) {
   if (!fLib.get(path, &s)) return;
   std::vector<ui::MenuItem> colours;
   for (int i = 0; i < 8; ++i) {
-    ui::MenuItem m{kColorNames[i], [this, path, i] { fLib.setColor(path, kColors[i]); refresh(); }};
+    ui::MenuItem m{kColorNames[i], [this, path, i] { fLib.setColor(path, kColors[i]); marked(); }};
     m.check = true;
     m.checked = s.color == kColors[i];
     colours.push_back(m);
   }
   ui::MenuItem col{"Colour", nullptr};
   col.kids = colours;
-  ui::MenuItem fav{s.fav ? "Remove from favourites" : "Add to favourites", [this, path, f = s.fav] { fLib.setFav(path, !f); refresh(); }};
+  if (tagMenu) {
+    col.label = "Colour tag";
+    col.kids = tagMenu(s.color, [this, path](uint32_t c) { fLib.setColor(path, c); marked(); });
+  }
+  ui::MenuItem fav{s.fav ? "Remove from favourites" : "Add to favourites", [this, path, f = s.fav] { fLib.setFav(path, !f); marked(); }};
   std::vector<ui::MenuItem> items = {
       {"Find similar", [this, path] { showSimilar(path); }},
       {"Find similar, same kind only", [this, path] { showSimilar(path, true); }},
@@ -431,7 +447,7 @@ void SampleBrowser::rowMenu(const std::string& path, SkPoint at) {
       {"To a track", [this] { insertSelected(); }},
       {"-"},
       fav, col,
-      {"No colour", [this, path] { fLib.setColor(path, 0); refresh(); }},
+      {"No colour", [this, path] { fLib.setColor(path, 0); marked(); }},
       {"Show only its folder", [this, s] {
          std::string n = s.path;
          size_t e = n.find_last_of("/\\");
