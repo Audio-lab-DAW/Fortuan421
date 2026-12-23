@@ -12,6 +12,7 @@
 #include "core/safe_text.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkFont.h"
+#include "core/ui/win_tab.h"
 #include "include/core/SkRRect.h"
 
 namespace fn::ctl {
@@ -189,22 +190,6 @@ void PushEditor::setLayer(const std::string& layer) {
   changed();
 }
 
-bool PushEditor::pointer(const PointerEvent& e, SkPoint) {
-  if (e.kind == PointerEvent::Down) {
-    fDrag = e.button == 0;
-    fDown = {e.x, e.y};
-    return true;
-  }
-  if (e.kind == PointerEvent::Move && fDrag && window()) {
-    const SkRect r = winRect();
-    window()->placeLayer(this, {r.left() + e.x - fDown.x(), r.top() + e.y - fDown.y()});
-    fDown = {e.x, e.y};
-    return true;
-  }
-  if (e.kind == PointerEvent::Up) fDrag = false;
-  return e.kind == PointerEvent::Up;
-}
-
 Button* PushEditor::menuButton(View* row, const std::string& text, std::function<std::vector<MenuItem>()> items) {
   Button* b = row->add<Button>(text + "  \xE2\x96\xBE");
   b->onClick = [this, b, items] {
@@ -224,8 +209,7 @@ void PushEditor::rebuild() {
   clearChildren();
   PushMap& map = fC.hub().pushMap();
   View* head = add<View>();
-  head->row().alignItems(1).justify(3);
-  head->add<Label>("Push editor", 3, Label::Ink, 600);
+  head->row().alignItems(1).gap(8);
   View* top = head->add<View>();
   top->row().gap(8).alignItems(1);
   top->add<Label>("Use my settings", 1, Label::Mut);
@@ -235,7 +219,17 @@ void PushEditor::rebuild() {
   play->tip = "On: a click on the picture presses the Push's button or pad. Off: a click chooses it";
   top->add<Button>("Save to a file", [this] { saveFile(); });
   top->add<Button>("Load a file", [this] { loadFile(); })->tip = "Also a file saved by the Push 1 editor of the old app";
-  top->add<Button>("Close", [this] { if (window()) window()->closeLayer(this); });
+  ui::addWinTab(this, head, "Push editor", {}, [this] {
+    PushMap& map = fC.hub().pushMap();
+    MenuItem mine{"Use my settings", [this] { PushMap& m = fC.hub().pushMap(); m.setOn(!m.on()); }};
+    mine.check = true;
+    mine.checked = map.on();
+    MenuItem play{"Play it", [this] { fPlay = !fPlay; changed(); }};
+    play.check = true;
+    play.checked = fPlay;
+    return std::vector<MenuItem>{mine, play, {"-"}, {"Save to a file", [this] { saveFile(); }}, {"Load a file", [this] { loadFile(); }}, {"-"},
+                                 {"Push window", [this] { fC.openPush(); }}, {"Controllers and MIDI", [this] { fC.openWindow(); }}};
+  });
 
   View* body = add<View>();
   body->row().gap(14);

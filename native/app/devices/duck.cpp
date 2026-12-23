@@ -9,6 +9,7 @@
 #include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
 #include "include/effects/SkDashPathEffect.h"
+#include "core/ui/win_tab.h"
 #include "modules/skparagraph/include/Paragraph.h"
 
 namespace fn::dev {
@@ -154,6 +155,9 @@ class DuckWindow::Picture : public View {
 DuckWindow::DuckWindow(const DeviceDef& d, DeviceState s, DeviceHost* host) : fD(d), fS(std::move(s)), fHost(host) {
   outset = 10;
   width(372).padding(10).gap(8);
+  ui::addFloatPill(this, "Sidechain", [this] { if (onClose) onClose(); }, [this] {
+    return std::vector<ui::MenuItem>{{"Swap: the other way round", [this] { if (onSwap) onSwap(); }}, {"Show the track", [this] { if (onShow) onShow(); }}};
+  });
   // who ducks for whom
   View* head = add<View>();
   head->row().alignItems(1).gap(6);
@@ -171,7 +175,6 @@ DuckWindow::DuckWindow(const DeviceDef& d, DeviceState s, DeviceHost* host) : fD
   }, "Pause the ducking or turn it back on");
   fPower->width(22).height(22);
   fPower->lit = d.color;
-  head->add<IconButton>(IconButton::Close, [this] { if (onClose) onClose(); }, "Close this window. The sidechain keeps working")->width(22).height(22);
   fSays = add<Label>("", 1, Label::Lab);
   fPic = add<Picture>(this);
 

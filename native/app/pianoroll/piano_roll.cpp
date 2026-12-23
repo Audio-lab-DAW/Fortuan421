@@ -1122,10 +1122,15 @@ void PrCanvas::paintOver(SkCanvas* c, const Ctx& x) {
 }
 
 bool PrCanvas::scroll(const ScrollEvent& e, SkPoint p) {
-  if (fR->inClip && (e.pinch || ((e.mods & (kPrimary | kCtrl)) && !(e.mods & kShift)))) {  // in a clip the arrangement zooms, in its own style
+  if (fR->inClip && (e.pinch || (e.mods & (kPrimary | kCtrl))) && !(e.mods & kAlt)) {  // in a clip the arrangement zooms, in its own style or (its key) the other
     ArrangeScreen* A = fR->screen();
     const SkRect a = winRect(), t = A->timeline()->winRect();
-    A->timeline()->wheelZoomBy(e.pinch ? std::exp(-e.dy * 0.01) : A->wheelZoom(e.dy), A->zoomX(p.x() + a.left() - t.left()), p.y() + a.top() - t.top());
+    const float d = e.dy == 0 && (e.mods & kShift) ? e.dx : e.dy;  // the Mac turns the wheel sideways with Shift
+    A->timeline()->wheelZoomBy(e.pinch ? std::exp(-d * 0.01) : A->wheelZoom(d), A->zoomX(p.x() + a.left() - t.left()), p.y() + a.top() - t.top(), A->zoomTall(A->zoomBy(e)));
+    return true;
+  }
+  if (e.pinch && (e.mods & kAlt)) {  // Alt: only the rows
+    zoomBy(std::exp(-e.dy * 0.01f), p, false, true);
     return true;
   }
   if (e.pinch || (e.mods & (kPrimary | kCtrl))) {  // wheel up = closer, around the pointer, time and rows together (Shift = rows only)

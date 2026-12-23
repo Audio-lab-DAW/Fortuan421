@@ -517,6 +517,7 @@ class FloatWindow : public ui::View {
   void setTrack(const std::string& name, SkColor col);
   DevicePanel* panel() const { return fPanel; }
   void flash();
+  float cornerRadius() const override { return 12; }
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   void paintOver(SkCanvas* c, const ui::Ctx& x) override;
   void wake(double now) override;

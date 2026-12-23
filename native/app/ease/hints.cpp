@@ -78,7 +78,6 @@ void HintLine::setHint(const std::string& h, uint32_t mods) {
   if (!same) invalidate();
 }
 
-float HintLine::statusWidth() const { return fStatus.empty() || !window() ? 0 : widthOf(window()->text().inter(400, 11), fStatus) + 8; }
 
 void HintLine::paint(SkCanvas* c, const Ctx& x) {
   const std::vector<HintPart> parts = fHint.empty() ? std::vector<HintPart>{{fStatus}} : hintParts(fHint, fMods);

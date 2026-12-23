@@ -258,21 +258,21 @@ bool ArrOverview::scroll(const ScrollEvent& e, SkPoint p) {
   uint32_t m = e.mods;
   if (m & kCmd) m = (m & ~(uint32_t)kCmd) | kCtrl;
   if (!e.pinch && m && m == w.side) { fS->scrollBy(-(e.dx != 0 ? e.dx : e.dy) / fS->fV.ppb, 0); return true; }
-  if (!e.pinch && m && m == w.height) {
-    const float was = fS->trackScale(), y = contentY(p.y());
-    const ArrangeScreen::RowPos at = fS->rowAt(y);
-    fS->setTrackScale(was * (float)fS->wheelZoom(e.dy != 0 ? e.dy : e.dx));
-    if (fS->trackScale() != was) fS->scrollBy(0, fS->yAt(at) - y);
+  const auto z = fS->zoomBy(e);
+  const float d = e.dy == 0 && z != ArrangeScreen::ZoomBy::None ? e.dx : e.dy;  // the Mac turns the wheel sideways with Shift
+  if (z == ArrangeScreen::ZoomBy::Height) {
+    fS->tallerAt(e.pinch ? std::exp(-d * 0.01 * w.speed) : fS->wheelZoom(d), contentY(p.y()));
     return true;
   }
-  if (e.dx != 0 && !e.pinch && std::fabs(e.dx) > std::fabs(e.dy)) { fS->scrollBy(-e.dx / fS->fV.ppb, 0); return true; }
-  if (e.dy == 0) return true;
+  if (e.dx != 0 && z == ArrangeScreen::ZoomBy::None && std::fabs(e.dx) > std::fabs(e.dy)) { fS->scrollBy(-e.dx / fS->fV.ppb, 0); return true; }
+  if (d == 0) return true;
+  fZoomTall = fS->zoomTall(z);
   // the wheel alone zooms around the pointer; the amount runs out over a few frames, so it glides
   fZoomBeat = beatAt(p.x());
   fZoomRow = fS->rowAt(contentY(p.y()));
-  fZoomLeft += e.pinch ? -e.dy * 0.01 * w.speed : std::log(fS->wheelZoom(e.dy));
+  fZoomLeft += e.pinch ? -d * 0.01 * w.speed : std::log(fS->wheelZoom(d));
   fZoomT = now();
-  if (Tween::instant) { fS->zoomTo(std::exp(fZoomLeft), fZoomBeat, fS->yAt(fZoomRow), w.picture); fZoomLeft = 0; }
+  if (Tween::instant) { fS->zoomTo(std::exp(fZoomLeft), fZoomBeat, fS->yAt(fZoomRow), fZoomTall); fZoomLeft = 0; }
   else animate();
   return true;
 }
@@ -283,7 +283,7 @@ bool ArrOverview::tick(double t) {
   fZoomT = t;
   const double step = std::fabs(fZoomLeft) < 0.003 ? fZoomLeft : fZoomLeft * (1 - std::exp(-dt / 0.04));
   fZoomLeft -= step;
-  fS->zoomTo(std::exp(step), fZoomBeat, fS->yAt(fZoomRow), fS->wheel.picture);
+  fS->zoomTo(std::exp(step), fZoomBeat, fS->yAt(fZoomRow), fZoomTall);
   return fZoomLeft != 0;
 }
 

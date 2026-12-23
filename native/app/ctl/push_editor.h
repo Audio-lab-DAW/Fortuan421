@@ -42,7 +42,6 @@ class PushEditor : public ui::Box {
   std::string describe() const override { return "Push editor"; }
   void changed();
   void wake(double now) override;
-  bool pointer(const PointerEvent& e, SkPoint p) override;  // drag it by any empty place
   void select(const std::string& id);
   void setLayer(const std::string& layer);
   PushPicture* picture() const { return fPic; }
@@ -59,8 +58,7 @@ class PushEditor : public ui::Box {
   Controllers& fC;
   PushPicture* fPic = nullptr;
   std::string fSel = "play", fLayer = "all|";
-  bool fPlay = false, fStale = false, fDrag = false;
-  SkPoint fDown{0, 0};
+  bool fPlay = false, fStale = false;
 };
 
 }  // namespace fn::ctl

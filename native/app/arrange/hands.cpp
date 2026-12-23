@@ -66,23 +66,19 @@ void ArrTimeline::wheelPan(float dx, float dy, bool precise) {
   fWheel.x += dx;
   fWheel.y += dy;
 }
-void ArrTimeline::wheelZoomBy(double f, float x, float y) {
-  if (Tween::instant) { fS->zoomView(f, x, y); return; }
+void ArrTimeline::wheelZoomBy(double f, float x, float y, bool tall) {
+  if (Tween::instant) { fS->zoomView(f, x, y, tall); return; }
   wheelStart();
   fWheel.zoom += std::log(f);
   fWheelX = x;
+  fWheelTall = tall;
   fWheelZy = y;
 }
 void ArrTimeline::wheelHeightBy(double f, float y) {
-  if (Tween::instant) { tallerAt(f, y); return; }
+  if (Tween::instant) { fS->tallerAt(f, fS->fV.y0 + y); return; }
   wheelStart();
   fWheel.tall += std::log(f);
   fWheelY = y;
-}
-void ArrTimeline::tallerAt(double f, float py) {  // the track under the pointer stays there
-  const float y = fS->fV.y0 + py, was = fS->trackScale();
-  fS->setTrackScale(was * (float)f);
-  if (fS->trackScale() != was) fS->scrollBy(0, y * (fS->trackScale() / was - 1));
 }
 bool ArrTimeline::wheelStep(double t) {
   if (!fWheel.on()) return false;
@@ -95,8 +91,8 @@ bool ArrTimeline::wheelStep(double t) {
   };
   const double dx = part(fWheel.x, 0.4), dy = part(fWheel.y, 0.4), z = part(fWheel.zoom, 0.003), h = part(fWheel.tall, 0.003);
   if (dx != 0 || dy != 0) fS->scrollBy(-dx / fS->fV.ppb, (float)-dy);
-  if (z != 0) fS->zoomView(std::exp(z), fWheelX, fWheelZy);
-  if (h != 0) tallerAt(std::exp(h), fWheelY);
+  if (z != 0) fS->zoomView(std::exp(z), fWheelX, fWheelZy, fWheelTall);
+  if (h != 0) fS->tallerAt(std::exp(h), fS->fV.y0 + fWheelY);
   return fWheel.on();
 }
 

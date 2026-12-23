@@ -1123,7 +1123,7 @@ void testWindows(const std::string& out) {
       P.set("look.zoom", Json(z));
       r.settle(0.3);
       SkRect w = sv->winRect();
-      View* done = r.findAny("Done");
+      View* done = r.findAny("Close");  // the X of its pill
       check(w.left() >= 0 && w.top() >= 0 && w.right() <= r.win().size().width() && w.bottom() <= r.win().size().height() && done && w.contains(done->winRect()),
             "Settings fits at " + std::to_string((int)std::lround(z * 100)) + " %");
       r.shot("settings-size-" + std::to_string((int)std::lround(z * 100)));

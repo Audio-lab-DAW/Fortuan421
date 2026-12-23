@@ -334,8 +334,8 @@ bool SongOverview::scroll(const ScrollEvent& e, SkPoint p) {
   uint32_t m = e.mods;
   if (m & kCmd) m = (m & ~(uint32_t)kCmd) | kCtrl;
   if (e.pinch && !fS->wheel.pinch) return true;
-  const bool height = m && m == fS->wheel.height, side = m && m == fS->wheel.side;
-  if (e.pinch || (m && m == fS->wheel.zoom) || height || (p.y() < kTop && !side && e.dy != 0)) {
+  const bool side = m && m == fS->wheel.side;
+  if (fS->zoomBy(e) != ArrangeScreen::ZoomBy::None || (p.y() < kTop && !side && e.dy != 0)) {
     float x = q.x();
     if (fS->wheel.atPlayhead)
       if (const float ph = xOf(fS->beatNow()); ph >= plotL() && ph <= plotR()) x = ph + me.left() - tl.left();
@@ -651,7 +651,7 @@ void SongOverview::paint(SkCanvas* c, const Ctx& x) {
       utf8::draw(c, s.name, b.left() + 4, 11.5f, f, fillP(withAlpha(white, 0.85f)));
       c->restore();
     }
-    if (S->loopOn && S->loopB > S->loopA) c->drawRect(SkRect::MakeLTRB(X(S->loopA), 16, X(S->loopB), top - 1), fillP(pageC(0x664a8dff)));
+    if (S->loopOn && S->loopB > S->loopA) c->drawRect(SkRect::MakeLTRB(X(S->loopA), 14, X(S->loopB), 17), fillP(ArrRuler::kLoop));
     SkFont nf = x.text.mono();
     nf.setSize(9);
     for (const Bar& b : bars) {

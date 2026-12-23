@@ -16,6 +16,7 @@
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
 #include "include/core/SkRRect.h"
+#include "core/ui/win_tab.h"
 #include "song/song.h"
 
 namespace fn::plug {
@@ -915,7 +916,7 @@ void PluginDevice::paint(SkCanvas* c, const Ctx& x) {
 
 // =============================================================================================== EditorFrame
 namespace {
-constexpr float kTabH = 26, kGrip = 11;
+constexpr float kTabH = WinTab::kBand, kGrip = 11;
 }
 
 EditorFrame::EditorFrame(PluginHost& host, std::string key, std::string name, int w, int h, bool resizable)
@@ -923,11 +924,7 @@ EditorFrame::EditorFrame(PluginHost& host, std::string key, std::string name, in
   width((float)fPW).height(kTabH + fPH + kGrip);
   View* tab = add<View>();
   tab->row().alignItems(1).height(kTabH).padding(0, 6).gap(4);
-  fTitle = tab->add<Label>(fName, 2, Label::Ink, 600);
-  fTitle->grow(1).shrink(1);
-  fZoomBtn = tab->add<Button>("100 %");
-  fZoomBtn->tip = "Plug-in size";
-  fZoomBtn->onClick = [this] {
+  auto zooms = [this] {
     std::vector<ui::MenuItem> items;
     for (double z : {0.5, 0.75, 1.0, 1.25, 1.5, 2.0}) {
       ui::MenuItem m{std::to_string((int)std::lround(z * 100)) + " %", [this, z] { setZoom(z); }};
@@ -935,10 +932,19 @@ EditorFrame::EditorFrame(PluginHost& host, std::string key, std::string name, in
       m.checked = std::fabs(z - fZoom) < 0.01;
       items.push_back(m);
     }
-    SkRect r = fZoomBtn->winRect();
-    if (window()) openMenu(*window(), items, {r.left(), r.bottom() + 2});
+    return items;
   };
-  tab->add<Button>("\xE2\x9C\x95", [this] { close(); })->tip = "Close the plug-in window";
+  fZoomBtn = tab->add<Button>("100 %");
+  fZoomBtn->tip = "Plug-in size";
+  fZoomBtn->onClick = [this, zooms] {
+    SkRect r = fZoomBtn->winRect();
+    if (window()) openMenu(*window(), zooms(), {r.left(), r.bottom() + 2});
+  };
+  addWinTab(this, tab, fName, [this] { close(); }, [zooms] {
+    ui::MenuItem size{"Plug-in size"};
+    size.kids = zooms();
+    return std::vector<ui::MenuItem>{size};
+  });
   fH.listen(fKey, this, {{}, [this](bool open, int w2, int h2) {
                            if (!open) { fH.unlisten(this); if (onClosed) onClosed(); if (window()) window()->closeLayer(this); return; }
                            if (w2 > 0 && h2 > 0) setHoleSize(w2, h2);
@@ -1078,7 +1084,6 @@ PluginsWindow::PluginsWindow(PluginHost& host) : fH(host) {
   width(620).height(520).padding(10).gap(8).alignItems(3);
   View* bar = add<View>();
   bar->row().alignItems(1).gap(6);
-  bar->add<Label>("Plug-ins", 3, Label::Ink, 600)->grow(1);
   fScanBtn = bar->add<Button>("Scan again", [this] {
     fScanBtn->setText("Scanning…");
     fInfo->setText("Each plug-in is opened in a separate helper, so a bad one cannot take the app down. This can take a minute.");
@@ -1088,7 +1093,7 @@ PluginsWindow::PluginsWindow(PluginHost& host) : fH(host) {
       refresh();
     });
   });
-  bar->add<Button>("\xE2\x9C\x95", [this] { if (onClose) onClose(); })->tip = "Close";
+  addWinTab(this, bar, "Plug-ins", [this] { if (onClose) onClose(); });
   fInfo = add<Label>("", 1, Label::Mut);
   fInfo->lines(2);
   fScroll = add<ScrollView>();
@@ -1173,12 +1178,13 @@ class DeviceLayer : public View {  // a plug-in's device panel as a floating lay
   DeviceLayer(PluginHost& h, const Loaded& x) {
     width(900).padding(4).gap(2).alignItems(3);
     View* bar = add<View>();
-    bar->row().justify(2);
-    bar->add<Button>("\xE2\x9C\x95", [this] { if (window()) window()->closeLayer(this); })->tip = "Close";
+    bar->row();
+    addWinTab(this, bar, x.name);
     dev = add<PluginDevice>(h, x);
   }
   PluginDevice* dev;
   std::string describe() const override { return "plug-in layer"; }
+  float cornerRadius() const override { return 10; }
   void paint(SkCanvas* c, const Ctx& x) override {
     SkPaint p;
     p.setAntiAlias(true);

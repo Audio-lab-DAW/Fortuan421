@@ -17,6 +17,7 @@ namespace fn::ui {
 
 class ArrangeScreen;
 class PicPill;
+class WinTab;
 
 class WarpBar : public View {
  public:
@@ -43,9 +44,12 @@ class WarpBar : public View {
   void setTools(double amount, double sensitivity);  // the bar's two sliders, 0..1
   bool reset();                  // task WLP5e: the warp as it was when the warp view opened on the clips (one undo step)
   void snapMenu();               // task WLP5e: Snap while dragging a marker
+  void setPill(WinTab* p);       // the pill every window has (its name and X), over the clip's top right corner
+  WinTab* pill() const { return fPill; }
 
  private:
   ArrangeScreen* fS;
+  WinTab* fPill = nullptr;
   std::string fId;
   int fTrack = -1;
   Button *fMode = nullptr, *fQ = nullptr, *fA = nullptr, *fB = nullptr, *fSnap = nullptr;

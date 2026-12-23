@@ -1649,6 +1649,20 @@ int main(int argc, char** argv) {
     settle(0.1);
     check(aligned() && approx(C->ppb, A->view().ppb), "In clip: zooming the arrangement zooms the notes with it");
     shot("pianoroll-in-clip");
+    {  // the zoom keys over the notes: Shift with the zoom key = only wider, Alt = only the rows
+      const SkRect w = C->winRect();
+      ScrollEvent e;
+      e.x = w.left() + 200; e.y = w.top() + 120; e.dy = 30;
+      const double p0 = A->view().ppb;
+      const float s0 = A->trackScale(), h0 = C->rowH;
+      e.mods = kCtrl | kShift; app.scroll(e); settle(0.4);
+      check(A->view().ppb > p0 * 1.2 && A->trackScale() == s0 && aligned(), "In clip: Ctrl + Shift + wheel over the notes is only wider");
+      e.dy = -30; app.scroll(e); settle(0.4);
+      check(approx(A->view().ppb, p0), "In clip: and thinner again");
+      e.mods = kAlt; e.dy = 30; app.scroll(e); settle(0.4);
+      check(approx(A->view().ppb, p0) && C->rowH > h0, "In clip: Alt + wheel makes only the rows taller");
+      e.dy = -30; app.scroll(e); settle(0.4);
+    }
     {
       R->setTool(ui::PianoRoll::Tool::Draw);
       const size_t before = S->clipNotes(cid).size();
@@ -1941,7 +1955,7 @@ int main(int argc, char** argv) {
       check(S->clipNotes(own)[0].p == 62, "another chord: fitted again from the note as written (" + std::to_string(S->clipNotes(own)[0].p) + ")");
       hit(R->followWindow(), "Off");
       check(S->clipNotes(own)[0].p == 61 && !S->clipValue(own).get("clnS").isArr(), "Off brings the written note back");
-      hit(R->followWindow(), "×");
+      hit(R->followWindow(), "Close");  // the X of its pill
       check(R->followWindow() == nullptr, "the Follow window closes");
       R->showChordRow(false);
       frame();
