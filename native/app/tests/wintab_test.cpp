@@ -1,10 +1,11 @@
-// Fortuan Native (task WCN): the window tab on every window. Runs every command of the app; whatever opens a window must have
-// the tab with its name, the gear and the X in its top right corner, with nothing under it. Then each one is used: the gear and
-// a right-click open the window's menu, a drag moves it, the X closes it.
+// Fortuan Native (task WCN): the window pill on every window. Opens each window in turn; it must have the pill with its name,
+// the gear and the X: inside its upper right corner with nothing under it, or floating above its upper edge, where it goes
+// behind the window while the pointer is away and comes out when it is near. Then each one is used: the gear and a
+// right-click open the window's menu, a drag by the name moves it, so do the few points around its edge, the X closes it.
 //   fortuan_native_wintab_test --out DIR [--song FILE] [--only COMMAND,COMMAND] [--design 1] [--scan 1]
 // --scan 1: runs every command first to find the ones that open a window (slow; names the windows without a pill).
-// --look: one of the tab's looks (WinTab::Look). --design 1: pictures to choose a look from: twice as sharp, a small song,
-// and the Mixer's tab with the speaker button another task is adding.
+// --design 1: pictures: twice as sharp, a small song, the pills always out, and the Mixer's pill with the speaker button
+// another task is adding.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
