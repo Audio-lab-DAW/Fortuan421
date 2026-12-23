@@ -281,6 +281,8 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   - Devices: `View::card` > 0 (the radius) marks an opaque floating card: every device, the track's strip, Macros, Add effect, the
     clip devices. What holds cards paints nothing; `DevicesDock::eachCard` tells `FloatHolder` where they are, `FloatHolder::moved`
     after a scroll. A new kind of device card must fill its whole rounded rectangle. The Devices button is first, over the track's strip.
+  - A soft dark glow and shadow lie under every device (`Panel::shade`, `drawShade` in `float_glass.cpp`): one small picture,
+    blurred once and stretched to each card, painted only when the place around a card is painted anyway.
   - One long scroll stays with the view it began in while the pointer rests (`Window::scroll`), so a gap between devices does not
     pass it to the tracks.
   - Tests: `fortuan_native_extras_test --float`.

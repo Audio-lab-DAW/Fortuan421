@@ -7,8 +7,10 @@
 
 #include "core/ui/materials.h"
 #include "include/core/SkBitmap.h"
+#include "include/core/SkBlurTypes.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkImage.h"
+#include "include/core/SkMaskFilter.h"
 #include "include/core/SkRRect.h"
 #include "include/effects/SkImageFilters.h"
 #include "include/effects/SkRuntimeEffect.h"
@@ -101,6 +103,44 @@ sk_sp<SkShader> grainTile() {
   }();
   return img ? img->makeRawShader(SkTileMode::kRepeat, SkTileMode::kRepeat, SkSamplingOptions(SkFilterMode::kNearest)) : nullptr;
 }
+// The shadow under a floating device (Ilja, 23 Dec 2026: "a faint black glow and a little bit of a shadow", so that the
+// devices stand out from what is behind them): an even dark glow close around the card and a wider, softer shadow that falls
+// a little downwards. Both are blurred once, into one small picture with nine parts; a card of any size only stretches its
+// middle, and what lies under the card itself is left out. So it costs one picture per card, and only when the place around
+// a card is painted anyway.
+constexpr float kShade = 26;  // how far it reaches
+constexpr int kShadeSide = 2 * ((int)kShade + 24) + 1;
+sk_sp<SkImage> shadeOf(bool light) {
+  static sk_sp<SkImage> kept[2];
+  sk_sp<SkImage>& img = kept[light];
+  if (img) return img;
+  SkBitmap bm;
+  bm.allocPixels(SkImageInfo::MakeN32Premul(kShadeSide, kShadeSide));
+  bm.eraseColor(SK_ColorTRANSPARENT);
+  SkCanvas c(bm);
+  const SkRRect card = SkRRect::MakeRectXY(SkRect::MakeWH(kShadeSide, kShadeSide).makeInset(kShade, kShade), 10, 10);
+  auto soft = [&](float sigma, float down, float alpha, float wider) {
+    SkPaint p = fillOf(SkColorSetARGB((int)std::lround(255 * alpha), 0, 0, 0));
+    p.setMaskFilter(SkMaskFilter::MakeBlur(kNormal_SkBlurStyle, sigma));
+    SkRRect r = card.makeOffset(0, down);
+    r.outset(wider, wider);
+    c.drawRRect(r, p);
+  };
+  soft(3.5f, 0, light ? 0.2f : 0.55f, 3);  // the glow
+  soft(7, 4, light ? 0.2f : 0.45f, 1);     // the shadow
+  bm.setImmutable();
+  return img = bm.asImage();
+}
+void drawShade(SkCanvas* c, SkRect r, float windowW, bool light) {
+  if (r.left() < 1) r.fLeft -= 60;  // a card that is cut off by the window's edge goes on behind it
+  if (r.right() > windowW - 1) r.fRight += 60;
+  static const int at[2] = {kShadeSide / 2, kShadeSide / 2 + 1};
+  static const SkCanvas::Lattice::RectType kinds[9] = {SkCanvas::Lattice::kDefault, SkCanvas::Lattice::kDefault, SkCanvas::Lattice::kDefault,
+                                                       SkCanvas::Lattice::kDefault, SkCanvas::Lattice::kTransparent, SkCanvas::Lattice::kDefault,
+                                                       SkCanvas::Lattice::kDefault, SkCanvas::Lattice::kDefault, SkCanvas::Lattice::kDefault};
+  const SkCanvas::Lattice nine{at, at, kinds, 2, 2, nullptr, nullptr};
+  c->drawImageLattice(shadeOf(light).get(), nine, r.makeOutset(kShade, kShade), SkFilterMode::kLinear, nullptr);
+}
 SkRuntimeEffect* frostEffect() {
   static sk_sp<SkRuntimeEffect> e = [] {
     auto r = SkRuntimeEffect::MakeForShader(SkString(kFrostSkSL));
@@ -149,6 +189,12 @@ SkRect FloatHolder::all() const {
   return r.intersect(SkRect::MakeLTRB(a.x(), a.y(), z.x(), z.y())) ? r : SkRect::MakeEmpty();
 }
 
+SkRect FloatHolder::shades() const {
+  SkRect r = SkRect::MakeEmpty();
+  for (const Panel& p : fPanels) if (p.shade) r.join(p.r.makeOutset(kShade, kShade));
+  return r;
+}
+
 std::vector<SkRect> FloatHolder::collect() {
   fPanels.clear();
   fExtras.clear();
@@ -179,7 +225,12 @@ void FloatHolder::moved(const View* in) {
   for (const View* p = in ? in->parent() : nullptr; p; p = p->parent())
     if (p->asFloatHolder()) {
       auto* h = static_cast<FloatHolder*>(const_cast<View*>(p));
-      if (h->window() && h->window()->floating.main) h->window()->floating.rects = h->collect();
+      if (h->window() && h->window()->floating.main) {
+        SkRect r = h->shades();
+        h->window()->floating.rects = h->collect();
+        r.join(h->shades());
+        if (!r.isEmpty()) h->invalidate(r);  // the shadows reach further than the row that moved
+      }
       return;
     }
 }
@@ -255,6 +306,7 @@ void FloatHolder::paint(SkCanvas* c, const Ctx& x) {
   if (const SkRect g = all(); !texturesOn || g.isEmpty()) fPic.reset();
   // only a frame that has painted everything under the panels can be their picture
   else if ((fStale || !fPic || window()->drawingAll()) && c->getLocalClipBounds().makeOutset(0.5f, 0.5f).contains(g)) take(c);
+  for (const Panel& p : fPanels) if (p.shade && !c->quickReject(p.r.makeOutset(kShade, kShade))) drawShade(c, p.r, b.width(), x.th.light);
   for (const Panel& p : fPanels) {
     if (!p.color) continue;
     const SkRRect rr = SkRRect::MakeRectXY(p.r, p.radius, p.radius);

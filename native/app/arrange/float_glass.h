@@ -18,7 +18,7 @@ class FloatHolder : public View {
  public:
   // in the part's own points; tint 1 = not see-through; color 0 = the part paints it itself; frost = real frosted glass (the
   // transport bar, see float_glass.cpp)
-  struct Panel { SkRect r; float radius; SkColor color; float tint; bool frost = false; };
+  struct Panel { SkRect r; float radius; SkColor color; float tint; bool frost = false; bool shade = false; };  // shade = a soft shadow around it
   using Panels = std::function<void(std::vector<Panel>& panels, std::vector<SkRect>& extras)>;  // extras: small things beside the panels
   FloatHolder() { coversMeters = true; }  // the levels behind the panels are drawn before them, and are in the glass
   void floats(View* part, Panels f);
@@ -38,6 +38,7 @@ class FloatHolder : public View {
  private:
   bool floating(const View* v) const;
   void take(SkCanvas* c);
+  SkRect shades() const;  // the panels with a shadow, and their shadows
   std::vector<SkRect> collect();  // the panels as they stand; returns what of the window they hide or blur
   SkRect all() const;
   struct Part { const View* v; Panels f; };
