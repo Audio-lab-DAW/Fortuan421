@@ -192,10 +192,12 @@ void View::setEnabled(bool e) {
   for (auto& k : fKids) k->setEnabled(e);
 }
 
-void View::setUnder(float h) {
-  if (h == fUnder) return;
-  if (h < fUnder) invalidate();
+void View::setUnder(float h, float left, float right) {
+  if (h == fUnder && left == fUnderL && right == fUnderR) return;
+  if (h < fUnder || left < fUnderL || right < fUnderR) invalidate();
   fUnder = h;
+  fUnderL = left;
+  fUnderR = right;
   invalidate();
 }
 
@@ -403,7 +405,8 @@ void Window::collectMoved(View* v, float ox, float oy, float scale) {
                               YGNodeLayoutGetHeight(v->fNode));
   if (v->fScale != 1) f = SkRect::MakeXYWH(f.x(), f.y(), f.width() * v->fScale, f.height() * v->fScale);
   v->fFrame = f;
-  SkRect w = SkRect::MakeXYWH(ox + f.x() * scale, oy + f.y() * scale, f.width() * scale, (f.height() + v->fUnder * v->fScale) * scale);
+  const SkPoint at{ox + f.x() * scale, oy + f.y() * scale};
+  const SkRect w = v->widened(SkRect::MakeXYWH(at.x(), at.y(), f.width() * scale, f.height() * scale), v->fScale * scale);
   scale *= v->fScale;
   if (w != v->fLastWin && !v->fHidden) {
     invalidateFrom(v, v->fLastWin.makeOutset(v->outset, v->outset));
@@ -412,7 +415,7 @@ void Window::collectMoved(View* v, float ox, float oy, float scale) {
   }
   v->laidOut();
   for (auto& k : v->fKids)
-    if (!k->fHidden) collectMoved(k.get(), w.x() + v->scrollOff.x() * scale, w.y() + v->scrollOff.y() * scale, scale);
+    if (!k->fHidden) collectMoved(k.get(), at.x() + v->scrollOff.x() * scale, at.y() + v->scrollOff.y() * scale, scale);
 }
 
 // ---- task CTX: parts that do not fit are drawn smaller (View::fit)
@@ -552,9 +555,8 @@ void View::drawMark(SkCanvas* c, const SkRect& b, uint8_t mark) {
 
 void Window::paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip) {
   if (v->fHidden) return;
-  SkRect r = v->fFrame;
-  r.fBottom += v->fUnder * v->fScale;
-  if (!SkRect::Intersects(r.makeOutset(v->outset, v->outset), clip)) return;
+  const SkRect r = v->fFrame;
+  if (!SkRect::Intersects(v->widened(r, v->fScale).makeOutset(v->outset, v->outset), clip)) return;
   // task NPF: meters under an opaque view are drawn now, so the view covers them instead of the pass drawing them on top
   if (fMat && v->coversMeters && fMat->meters.pending()) fMat->meters.flush(c, fTheme);
   c->save();
@@ -825,8 +827,7 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
 // ---- hit testing and input
 
 View* Window::hitIn(View* v, SkPoint p) const {
-  SkRect f = v->fFrame;
-  f.fBottom += v->fUnder * v->fScale;
+  const SkRect f = v->widened(v->fFrame, v->fScale);
   if (v->fHidden || !f.contains(p.x(), p.y())) return nullptr;
   const SkPoint me{(p.x() - v->fFrame.x()) / v->fScale, (p.y() - v->fFrame.y()) / v->fScale};
   SkPoint q{me.x() - v->scrollOff.x(), me.y() - v->scrollOff.y()};
