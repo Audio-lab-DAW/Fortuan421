@@ -348,6 +348,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fDevices->toggleBrowser();
   };
   fB1 = root->add<bench::B1Runner>(*this);  // task NBM: hidden, ticks only while a benchmark runs
+  wireWindowTop(root.get());
   fUi.setRoot(std::move(root));
   if (fG.themeBtn) fG.themeBtn->onClick = [this] { fFrame->cmds.run("view.themePick"); };
   frame::FrameInfo fi;
@@ -1336,6 +1337,7 @@ bool AppCore::prepare(int widthPx, int heightPx, float scale, double now) {
   if (fStartup || hudVisible()) fUi.presentNext();  // the HUD shows every frame's numbers
   if (fArr) fArr->stepExtras(now);
   if (fComfort) fComfort->frame();
+  if (fUi.zoom() != fTopZoom) placeWindowTop();
   if (fUi.prepare(widthPx, heightPx, scale, now)) return true;
   plugCovered();
   feedDock();
@@ -1349,7 +1351,9 @@ void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double n
   fViewW = widthPx / scale;
   fViewH = heightPx / scale;
   if (fArr) fArr->stepExtras(now);
+  if (fUi.zoom() != fTopZoom) placeWindowTop();
   fUi.draw(c, widthPx, heightPx, scale, now, full);
+  if (fUi.zoom() != fTopZoom) placeWindowTop();  // a small window took a smaller interface: the next frame
   if (fKeys && fKeys->sizedFor() != fUi.size()) fKeys->refresh();  // a smaller window or a bigger interface: it stays inside
   plugCovered();
   if (fStartup) {  // the first frame exists: now the app frame may open its windows

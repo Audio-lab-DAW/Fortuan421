@@ -50,6 +50,7 @@ void AppCore::wireNoSong() {
   fEmpty = fUi.root()->addChild(std::move(v));
   fEmpty->grow();
   fEmpty->setHidden(true);
+  fEmpty->movesWindow = true;
   fFrame->noSong = [this] { return fNoSong; };
   fFrame->cmds.allowed = [this](const frame::CommandDef& c) { return !fNoSong || worksWithout(c.id); };
   // something was made all the same (a new track from the Push): that is a new song, and it shows
