@@ -405,6 +405,8 @@ class DevicePanel : public ui::View {
   TwinButton *fTwin = nullptr, *fRailTwin = nullptr;  // on the border; in the rail while folded
   View* fTopRow = nullptr;
   bool fShowVis = true, fShowPar = true;
+  ui::View* fPresetBtn = nullptr;
+  bool fHeadPacked = false;  // the presets row stands in the first column of a packed page: it keeps one width in both picture states
   std::shared_ptr<int> fAlive = std::make_shared<int>(0);  // a file dialog can come back after the panel is gone
   void applyShown();
   // hiding or showing a half (as in the old app): what goes fades out, then the device changes its width over 200 ms and

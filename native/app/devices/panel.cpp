@@ -1168,6 +1168,12 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
   std::vector<SkSize> z;
   for (auto& s : t.sections) z.push_back(size(s));
   const float headW = 250 + (hasSidechain(fD.type) ? 80 : 0) + (fD.type == "duck" ? 70 : 0), headH = header ? 32 : 0;
+  float switchW = 0;
+  if (const DeviceFamily* fam = familyOfType(fD.type, fD.inst)) {  // as wide as its longest text
+    size_t longest = 0;
+    for (auto& m : fam->modes) longest = std::max(longest, m.label.size());
+    switchW = 6.8f * (float)(fam->name.size() + 2 + longest) + 34;
+  }
   std::vector<int> cut(n, 0), best;  // before group i: 0 beside, 1 a new shelf, 2 a new column
   float bestW = 1e9f;
   std::function<void(size_t)> walk = [&](size_t i) {
@@ -1175,15 +1181,22 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
       float total = 0, colW = header ? headW : 0, colH = headH, shW = 0, shH = 0;
       bool ok = true;
       int cols = 1;
+      std::vector<SkSize> done;  // the columns before the last one
       for (size_t k = 0; k < n && ok; ++k) {
         if (k && cut[k] == 0) { shW += 6 + z[k].width(); const float h2 = std::max(shH, z[k].height()); colH += h2 - shH; shH = h2; }
         else {
-          if (cut[k] == 2) { total += colW + 6; colW = 0; colH = 0; ++cols; }
+          if (cut[k] == 2) { done.push_back(SkSize::Make(colW, colH)); total += colW + 6; colW = 0; colH = 0; ++cols; }
           else if (colH > 0) colH += gap;
           shW = z[k].width(); shH = z[k].height(); colH += shH;
         }
         colW = std::max(colW, shW);
         if (colH > room + 0.5f) ok = false;
+      }
+      if (ok && switchW > 0) {  // a merged device's mode switch stands in the card's lower right corner: nothing under it
+        done.push_back(SkSize::Make(colW, colH));
+        float fromRight = 0;
+        for (size_t c = done.size(); c-- > 0 && fromRight < switchW; fromRight += done[c].width() + 6)
+          if (done[c].height() > room - 30 + 0.5f) ok = false;
       }
       total += colW + cols * 0.01f;  // of two equally wide ways the one with fewer columns
       if (ok && total < bestW) { bestW = total; best = cut; }
@@ -1197,7 +1210,7 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
   page->row().gap(6).alignItems(0);
   View *col = page->add<View>(), *shelf = nullptr;
   col->gap(gap).alignItems(0);
-  if (header) col->addChild(header->parent()->takeChild(header));
+  if (header) { col->addChild(header->parent()->takeChild(header)); fHeadPacked = true; }
   for (size_t k = 0; k < n; ++k) {
     if (best[k] == 2) { col = page->add<View>(); col->gap(gap).alignItems(0); shelf = nullptr; }
     if (!shelf || best[k] != 0) { shelf = col->add<View>(); shelf->row().gap(6).alignItems(0); }
@@ -1329,6 +1342,7 @@ void DevicePanel::build() {
   pb->label()->shrink(1);
   pb->label()->scrolls = 4;  // a name: the layout check lets it end in dots
   fPresetLabel = pb->label();
+  fPresetBtn = pb;
   pb->onClick = [this, pb] {
     pb->focus();  // after the wheel closes the arrow keys open it again
     openPresets(pb->winRect());
@@ -1901,6 +1915,7 @@ void DevicePanel::slideTo(double now) {
   if (fGain) YGNodeStyleSetPosition(fGain->node(), YGEdgeLeft, off);
   YGNodeStyleSetPosition(fTwin->node(), YGEdgeLeft, fTwin0 + (twinX() - fTwin0) * k);
   YGNodeStyleSetPadding(fTopRow->node(), YGEdgeLeft, fPad0 + (topPad() - fPad0) * k);
+  if (fHeadPacked && fPresetBtn) fPresetBtn->width(132 + TwinButton::kHalf - 1 - (fPad0 + (topPad() - fPad0) * k));
   if (fComeVis) fPic->alpha = k;
   if (fComePar) { fSide->alpha = k; if (fGain) fGain->alpha = k; }
   relayout();
@@ -1964,6 +1979,7 @@ void DevicePanel::applyShown() {
   fRailTwin->setHidden(!fFolded);
   YGNodeStyleSetPosition(fTwin->node(), YGEdgeLeft, twinX());
   YGNodeStyleSetPadding(fTopRow->node(), YGEdgeLeft, topPad());
+  if (fHeadPacked && fPresetBtn) fPresetBtn->width(132 + TwinButton::kHalf - 1 - topPad());  // the row keeps one width with and without the picture: the presets button gives the twin button its room
   if (!fS.id.empty()) shownMemo()[fS.id] = (fShowVis ? 1 : 0) | (fShowPar ? 2 : 0);
   invalidate();
   relayout();
