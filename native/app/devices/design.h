@@ -7,7 +7,10 @@
 //   groups    "Level: ... | Timing: ..."     a group has a title and stands in its own sunk-in screen
 //   columns   "a b + c d"                    side by side inside a group
 //   rows      "a b / c d"                    stacked inside a column
-//   a control its key; "key!" = the group's main dial (larger), "key-" = a small dial, "c:key" = a choice or switch
+//   a control its key: a small dial; "key*" = a medium dial, "key!" = the device's main dial (larger), "c:key" = a choice
+//   or switch. A group named "~Name" floats: its dials stand free on the card, not in a sunk-in screen.
+//   The groups are packed into columns that use the card's whole height; the first column starts under the presets, the
+//   others beside them (Ilja, 23 Dec 2026: compact, no empty room, around the preset button).
 // A control the line forgets is not lost: it lands in a last group "More" (and designProblems() names it, so a test fails).
 #pragma once
 #include <string>

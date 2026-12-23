@@ -570,8 +570,8 @@ int main(int argc, char** argv) {
       View* card = icons[1];  // the parameter card: the outermost part right of the picture that holds the Map button
       while (card->parent() && card->parent()->winRect().left() >= pw.right()) card = card->parent();
       SkRect nx = card->winRect();
-      check(std::fabs(hv.right() - hp.left()) < 0.6f && std::fabs(hv.right() - (pw.right() + nx.left()) / 2) < 0.6f,
-            "comp: the twin button's split is exactly on the border between picture and parameters (" + std::to_string(hv.right()) + " " + std::to_string(hp.left()) + " " + std::to_string(pw.right()) + " " + std::to_string(nx.left()) + ")");
+      check(std::fabs(hv.right() - hp.left()) < 0.6f && std::fabs(hv.right() - (nx.left() + 1)) < 0.6f,
+            "comp: the twin button's split stands on the line of the parameter card's left edge (" + std::to_string(hv.right()) + " " + std::to_string(hp.left()) + " " + std::to_string(pw.right()) + " " + std::to_string(nx.left()) + ")");
       check(hv.centerX() < pw.right() && hp.centerX() > nx.left() && hv.top() > pw.top(), "comp: one half over each side");
       r.click(mid(icons[0]));
       check(!p->state().on && last == "on", "comp: power turns it off");
