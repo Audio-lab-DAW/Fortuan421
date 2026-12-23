@@ -402,12 +402,71 @@ static int cmdNl8(int argc, char** argv) {
     return fails ? 1 : 0;
 }
 
+// alvst3 try [--plugin FILE]... [--au MAKER]   (MAKER: four letters, "appl" = the Audio Units that come with the Mac)
+// Loads each plug-in of any format without a sound card or a window: sound, a parameter set and one moved the way a lane
+// does it, and the settings carried into a second instance. One line each; exit code 1 when one fails or none was found.
+static int cmdTry(int argc, char** argv) {
+    auto o = opts(argc, argv, 2);
+    std::vector<PluginInfo> L;
+    for (auto r = o.equal_range("plugin"); r.first != r.second; ++r.first) for (auto& p : formatOf(r.first->second)->scanInProcess(r.first->second).plugins) L.push_back(p);
+    if (const std::string maker = opt(o, "au"); maker.size() == 4 && auFormat()) {
+        char m[16]; snprintf(m, sizeof m, "%02x%02x%02x%02x", (unsigned char)maker[0], (unsigned char)maker[1], (unsigned char)maker[2], (unsigned char)maker[3]);
+        for (auto& b : auFormat()->listAll()) for (auto& p : b.plugins) if (p.path.size() == 27 && p.path.compare(19, 8, m) == 0) L.push_back(p);
+    }
+    int bad = 0;
+    const int N = 512;
+    for (auto& i : L) {
+        std::string err, why;
+        double peak = 0, off = 0; int moved = 0, tried = 0;
+        auto A = formatOf(i.path)->create(i, err), B = A ? formatOf(i.path)->create(i, err) : nullptr;
+        if (!A || !B) why = "did not load: " + err;
+        else if (!A->prepare(48000, N, false, err) || !B->prepare(48000, N, false, err)) why = "did not start: " + err;
+        else {
+            std::vector<float> in(N), l(N), r(N);
+            ProcessContext c; unsigned seed = 1; bool ran = true;
+            auto play = [&](PluginInstance& p, int blocks, bool note) {
+                double top = 0;
+                for (int b = 0; b < blocks; b++) {
+                    for (auto& x : in) { seed = seed * 1664525u + 1013904223u; x = ((seed >> 16) / 32768.f - 1) * 0.3f; }
+                    const float* ii[2] = {in.data(), in.data()}; float* oo[2] = {l.data(), r.data()};
+                    NoteEvent n; ran = p.process(ii, 2, oo, 2, N, &n, note && !b && i.isInstrument ? 1 : 0, c) && ran;
+                    c.samplePos += N;
+                    for (int k = 0; k < N; k++) { if (!std::isfinite(l[k]) || !std::isfinite(r[k])) ran = false; top = std::max({top, (double)std::fabs(l[k]), (double)std::fabs(r[k])}); }
+                }
+                return top;
+            };
+            peak = play(*A, 60, true);
+            const auto ps = A->params();
+            for (auto& p : ps) {
+                if (p.readOnly || p.isBypass || p.steps || !p.automatable || tried >= 4) continue;
+                tried++;
+                A->automate(p.id, 0.25); play(*A, 2, false);
+                A->setParam(p.id, 0.75); play(*A, 2, false);
+                moved += std::fabs(A->getParam(p.id) - 0.75) < 0.02;
+            }
+            std::vector<uint8_t> S;
+            if (!A->getState(S) || !B->setState(S)) why = "its settings were not saved or not taken";
+            else for (auto& p : ps) if (!p.readOnly) off = std::max(off, std::fabs(A->getParam(p.id) - B->getParam(p.id)));
+            play(*B, 4, true);
+            if (!ran) why = "playing failed";
+            else if (moved < tried) why = "a parameter did not move";
+            else if (why.empty() && off > 0.02) why = "the settings came back different";
+        }
+        bad += !why.empty();
+        printf("%s  %s \"%s\"  peak %.3f, %d of %d parameters moved, settings off by %.4f%s%s\n", why.empty() ? "ok  " : "FAIL", i.format.c_str(), i.name.c_str(), peak, moved, tried, off, why.empty() ? "" : ": ", why.c_str());
+        fflush(stdout);
+    }
+    printf("%d plug-ins, %d failed\n", (int)L.size(), bad);
+    return bad || L.empty() ? 1 : 0;
+}
+
 int main(int argc, char** argv) {
     int code = 0;
     if (scannerChildMain(argc, argv, code)) return code;
     if (probeChildMain(argc, argv, code, [](double s) { if (s > 0) usleep((useconds_t)(s * 1e6)); })) return code;
     std::string c = argc > 1 ? argv[1] : "";
     if (c == "scan") return cmdScan(argc, argv);
+    if (c == "try") return cmdTry(argc, argv);
     if (c == "run") return cmdRun(argc, argv);
     if (c == "diag") return cmdDiag(argc, argv);
     if (c == "nl7") return cmdNl7(argc, argv);

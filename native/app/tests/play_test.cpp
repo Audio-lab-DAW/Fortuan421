@@ -1,6 +1,8 @@
 // Fortuan Native (task NUI stage 6): a song through the linked 421Thalamus (the window app's engine link), headless.
 //   fortuan_native_play_test <song.421|.audiolab> [seconds=2]
 //   fortuan_native_play_test --reductions   (what the gain reduction bars read, one effect after the other)
+//   fortuan_native_play_test --ara <folder with an ARA VST3>        (task ARA: the app's ARA host with the real engine;
+//                            then --ara-again <folder>: the saved song in a new run)
 //   fortuan_native_play_test --plugins <folder with VST3 bundles>   (task NUI13: scan, load one, its parameters/presets)
 // Loads the song's scene into the in-process engine (null device on Linux CI), plays, and checks that the playhead
 // moves at the song's tempo and that meters come for the song's tracks. Prints one JSON line; exit 0 = all held.
@@ -18,7 +20,13 @@
 #include "song/engine.h"
 #include "song/launcher.h"
 #include "pianoroll/sing.h"
+#include <fstream>
+#include <iterator>
+
+#include "plugins/ara_host.h"
 #include "plugins/plugins.h"
+#include "devices/plug_face.h"
+#include "song/knobs.h"
 #include "song/song.h"
 
 namespace {
@@ -40,7 +48,20 @@ int pluginsCheck(const char* argv0, const std::string& folder) {
   wait(done, 120);
   need(done && err.empty() && !h.list().plugins.empty(), "scan finds the plug-ins (" + std::to_string(h.list().plugins.size()) + ", " + std::to_string(h.list().bad.size()) + " failed)" + (err.empty() ? "" : ": " + err));
   if (h.list().plugins.empty()) return 1;
-  const Found& f = h.list().plugins[0];
+  {  // the look after a start: nothing changed, so nothing is opened, and the list stays
+    const size_t was = h.list().plugins.size();
+    h.choose(h.formats(), {folder}, false);
+    done = false;
+    h.look([&](const std::string& s) { err = s; done = true; });
+    wait(done, 120);
+    size_t still = 0;
+    for (auto& p : h.list().plugins) still += p.path.compare(0, folder.size(), folder) == 0;
+    need(done && err.empty() && still == was, "a second look keeps the list (" + std::to_string(still) + " of " + std::to_string(was) + ", " + std::to_string(h.list().looked) + " files opened)");
+    bool opened = false;
+    for (auto& p : h.list().files) opened = opened || (p.first.compare(0, folder.size(), folder) == 0 && p.second.empty());
+    need(!opened, "every file has its time stamp");
+  }
+  const Found f = h.list().plugins[0];
   std::string spec = "{\"path\":\"" + f.path + "\",\"uid\":\"" + f.uid + "\",\"name\":\"" + f.name + "\",\"key\":\"k1\"}";
   std::string node = f.inst ? "{\"id\":\"t1\",\"kind\":\"midi\",\"vol\":0.8,\"pan\":0,\"fx\":[],\"inst\":{\"preset\":\"vst3\",\"vst3\":" + spec + "},\"clips\":[]}"
                             : "{\"id\":\"t1\",\"kind\":\"audio\",\"vol\":0.8,\"pan\":0,\"fx\":[{\"type\":\"vst3\",\"p\":" + spec + "}],\"aclips\":[]}";
@@ -144,6 +165,230 @@ int pluginsCheck(const char* argv0, const std::string& folder) {
   return why.empty() ? 0 : 1;
 }
 
+// a lane on a plug-in's own level, for every synth and effect of a folder that has one: at 0 it is quieter than at 1, both ways
+int pluginLanes(const char* argv0, const std::string& folder) {
+  using namespace fn::plug;
+  fn::song::useThalamus(argv0);
+  auto e = fn::song::makeEngine();
+  PluginHost h(*e);
+  int bad = 0, moved = 0;
+  auto need = [&](bool c, const std::string& w) { std::printf("%s %s\n", c ? "ok  " : "FAIL", w.c_str()); if (!c) ++bad; };
+  bool done = false;
+  auto wait = [&](double secs) { for (int i = 0; i < secs * 50 && !done; ++i) { e->poll(); std::this_thread::sleep_for(std::chrono::milliseconds(20)); } };
+  h.scan([&](const std::string&) { done = true; }, {folder});
+  wait(120);
+  const std::string dir = (std::filesystem::temp_directory_path() / "fn-plug-lanes").string();
+  std::filesystem::create_directories(dir + "/audio");
+  int tried = 0;
+  bool waved = false;  // one is enough for the modulator
+  for (const Found& f : h.list().plugins) {
+    if (f.path.compare(0, folder.size(), folder) != 0 || tried >= 6) continue;
+    fn::song::Song s;
+    std::string er;
+    fm::Value v;
+    const std::string spec = "{\"path\":\"" + f.path + "\",\"uid\":\"" + f.uid + "\",\"name\":\"" + f.name + "\",\"key\":\"k1\"}";
+    const std::string notes = "[{\"id\":\"c1\",\"name\":\"C\",\"start\":0,\"len\":64,\"off\":0,\"notes\":[{\"p\":60,\"s\":0,\"l\":64,\"v\":1}]}]";
+    fm::json::read("{\"bpm\":120,\"tracks\":[{\"id\":\"t1\",\"name\":\"A\",\"kind\":\"midi\",\"vol\":0.8,\"pan\":0,\"clips\":" + notes + "," +
+                       (f.inst ? "\"fx\":[],\"inst\":{\"preset\":\"vst3\",\"vst3\":" + spec + "}" : "\"inst\":{\"preset\":\"saw\"},\"fx\":[{\"id\":\"f1\",\"type\":\"vst3\",\"on\":true,\"p\":" + spec + "}]") + "}]}", v, er);
+    s.openValue(v, "Lanes");
+    done = false;
+    e->load(s.sceneJson(48000, dir), dir, [&](bool, std::string) { done = true; });
+    wait(60);
+    done = false;
+    std::vector<Param> ps;
+    h.params("k1", [&](std::vector<Param> p, std::vector<PresetRef>, std::string) { ps = p; done = true; });
+    wait(10);
+    const Param* q = nullptr;
+    for (auto& p : ps) if (!q && !p.ro && p.steps == 0 && (p.name == "Level" || p.name == "Gain" || p.name == "Volume" || p.name == "Output")) q = &p;
+    if (!q) continue;
+    ++tried;
+    const std::string pid = std::string(f.inst ? "i:t1:" : "f:t1:f1:") + "p" + std::to_string(q->id);
+    need((bool)fn::song::findKnob(s.value().get("tracks"), pid), f.name + ": its " + q->name + " is a knob for lanes, before a panel read it");
+    auto loud = [&](double at) {
+      s.pauto[pid] = {{0, at, 0}, {64, at, 0}};
+      e->setAuto(s.autoListJson({}));
+      e->play(0);
+      std::vector<std::pair<std::string, fn::song::Meter>> m;
+      float most = 0;
+      for (int i = 0; i < 60; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        e->poll();
+        if (e->meters(m) && i > 25) for (auto& [id, x] : m) if (id == "t1") most = std::max(most, x.l);
+      }
+      e->stop();
+      return most;
+    };
+    const float a = loud(0), b = loud(1), c = loud(0);
+    const bool ok = b > 0.001f && b > a * 1.5f && b > c * 1.5f;
+    if (b > 0.001f) { need(ok, f.name + ": the lane moves its " + q->name + " (" + std::to_string(a) + ", " + std::to_string(b) + ", " + std::to_string(c) + ")"); moved += ok; }
+    else std::printf("     %s: no sound here\n", f.name.c_str());
+    if (!ok || waved) continue;
+    // a slow LFO on the same knob, no lane: the level goes up and down around where the plug-in stands
+    s.pauto.clear();
+    fm::Value M;
+    fm::json::read("[{\"id\":\"m1\",\"type\":\"lfo\",\"p\":{\"sh\":0,\"sync\":2,\"syn\":true},\"routes\":[{\"pid\":\"" + pid + "\",\"d\":0.4}]}]", M, er);
+    s.setTrackDevices(0, "mods", M, false);
+    need(s.autoListJson({}) == "[]", f.name + ": a modulator waits until the plug-in is read");
+    fn::dev::setFaceDef("k1", pluginDef(f.name, f.vendor, f.inst, ps, {}));
+    fn::dev::makePlugFace("k1").v["p" + std::to_string(q->id)] = 0.5;
+    e->setAuto(s.autoListJson({}));
+    e->play(0);
+    std::vector<std::pair<std::string, fn::song::Meter>> m;
+    float lo = 9, hi = 0;
+    for (int i = 0; i < 150; ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(20));
+      e->poll();
+      if (e->meters(m) && i > 25) for (auto& [id, x] : m) if (id == "t1") { lo = std::min(lo, x.l); hi = std::max(hi, x.l); }
+    }
+    e->stop();
+    waved = true;
+    fn::dev::clearPlugFaces();
+    need(hi > lo * 2 && hi > 0.001f, f.name + ": a modulator moves it, too (" + std::to_string(lo) + " to " + std::to_string(hi) + "; " + s.autoListJson({}).substr(0, 120) + ")");
+  }
+  need(moved > 0, "lanes move plug-ins: " + std::to_string(moved) + " of " + std::to_string(tried));
+  e.reset();
+  return bad ? 1 : 0;
+}
+
+// task ARA: an ARA plug-in (Celemony's test plug-in in CI) through the linked engine and the app's own ARA host: the song's
+// clip is played by it, its notes are read, its edits come into the song, are saved, and stand again in a fresh engine
+int araCheck(const char* argv0, const std::string& folder, bool again) {
+  using namespace fn::plug;
+  fn::song::useThalamus(argv0);
+  int bad = 0;
+  auto need = [&](bool c, const std::string& w) { std::printf("%s %s\n", c ? "ok  " : "FAIL", w.c_str()); std::fflush(stdout); if (!c) ++bad; };
+  auto put = [](const std::string& f, const std::string& t) { std::ofstream o(f, std::ios::binary); o << t; };
+  auto get = [](const std::string& f) { std::ifstream i(f, std::ios::binary); return std::string(std::istreambuf_iterator<char>(i), {}); };
+  const std::string dir = (std::filesystem::temp_directory_path() / "fn-ara-test").string();
+  std::filesystem::create_directories(dir);
+  const std::string file = dir + "/ara.421";
+  std::string err, notes1, docs1;
+  // two runs, as the app is closed and started again (and the plug-in's calls stay on one thread per run)
+  if (!again) {
+    auto e = fn::song::makeEngine();
+    PluginHost h(*e);
+    auto wait = [&](bool& done, double secs) {
+      for (int i = 0; i < secs * 50 && !done; ++i) { e->poll(); std::this_thread::sleep_for(std::chrono::milliseconds(20)); }
+    };
+    bool done = false;
+    h.scan([&](const std::string& s) { err = s; done = true; }, {folder});
+    wait(done, 120);
+    const Found* f = nullptr;
+    for (auto& p : h.list().plugins) if (!f && p.ara && p.fx) f = &p;
+    need(f != nullptr, "scan finds an ARA effect" + (f ? " (" + f->name + ")" : std::string()));
+    if (!f) return 1;
+    h.setAraClips(true);
+    AraHost a(h);
+    a.alive = [](const fn::song::Song*) { return true; };
+    fn::song::Song s;
+    fm::Value v;
+    fm::json::read("{\"bpm\":120,\"tracks\":[]}", v, err);
+    s.openValue(v, "ARA");
+    s.writeAudio(dir + "/audio", err);
+    std::vector<float> w(48000 * 2);
+    for (size_t i = 0; i < w.size(); ++i) w[i] = 0.5f * std::sin(i * 0.0576f);
+    const std::string buf = s.addAudio(w, w, 48000, err);
+    int at = -1;
+    const std::string clip = s.addAudioClip(-1, buf, 0, "Voice", &at);
+    need(at >= 0 && !clip.empty(), "a track with one audio clip");
+    if (at < 0) return 1;
+    fm::Value fx;
+    fm::json::read("[{\"id\":\"f1\",\"type\":\"vst3\",\"on\":true,\"p\":{\"path\":\"" + f->path + "\",\"uid\":\"" + f->uid + "\",\"name\":\"" + f->name + "\"}}]", fx, err);
+    {
+      fm::Tx t = s.store().begin("Add");
+      t.set({fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)at), fm::Seg::key(fm::key("fx"))}, fx);
+      t.commit();
+    }
+    const fm::Value p0 = fn::dev::songPlug(s.value().get("tracks").at((size_t)at).get("fx").at(0));
+    const std::string key = p0.isObj() && p0.get("key").isStr() ? std::string(p0.get("key").str()) : std::string();
+    need(!key.empty(), "the plug-in has its key in the song");
+    auto play = [&](fn::song::Song& x) {
+      a.open(&x);
+      done = false;
+      std::string res;
+      e->load(x.sceneJson(48000, dir + "/audio"), dir, [&](bool, std::string r) { res = r; done = true; });
+      wait(done, 60);
+      return res;
+    };
+    const std::string res = play(s);
+    need(res.find("loaded ") != std::string::npos, "the song loads: " + res.substr(0, 160));
+    auto notesOf = [&](AraHost& A, const std::string& k, const std::string& c, bool& pending) {
+      std::string out;
+      for (int i = 0; i < 100; ++i) {  // the plug-in analyses the sound first
+        done = false;
+        bool ok = false;
+        A.notes(k, c, [&](bool o, bool pe, const fn::frame::Json& n, std::string er) { ok = o; pending = pe; out = n.dump(); if (!o) err = er; done = true; });
+        wait(done, 10);
+        if (ok && !pending) return out;
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      }
+      return std::string();
+    };
+    bool pending = true;
+    notes1 = notesOf(a, key, clip, pending);
+    need(notes1.size() > 2, "the plug-in's notes of the clip are read by the clip's id (" + std::to_string(notes1.size()) + " bytes) " + err);
+    need(a.live(), "the ARA host knows a plug-in works in the song");
+    need(a.settle(10), "the edits are read before a save");
+    docs1 = araDocsText(s);
+    need(s.viewValue("ara").get("docs").size() == 1 && docs1.size() > 40, "the edits are in the song (" + std::to_string(docs1.size()) + " bytes)");
+    const int reads = a.reads;
+    a.settle(10);
+    need(a.reads == reads + 1 && araDocsText(s) == docs1, "reading again changes nothing");
+    need(s.save(file, err), "saved " + err);
+    fn::song::Song none;
+    fm::json::read("{\"bpm\":120,\"tracks\":[]}", v, err);
+    none.openValue(v, "Empty");
+    play(none);
+    done = false;
+    std::vector<Loaded> L;
+    h.loaded([&](std::vector<Loaded> l, std::string) { L = l; done = true; });
+    wait(done, 10);
+    need(L.empty(), "another song: the plug-in is let go");
+    put(dir + "/notes.txt", notes1);
+    put(dir + "/docs.txt", docs1);
+  } else {
+    notes1 = get(dir + "/notes.txt");
+    docs1 = get(dir + "/docs.txt");
+    need(notes1.size() > 2 && docs1.size() > 40, "the first run left its notes and edits");
+    auto e = fn::song::makeEngine();
+    PluginHost h(*e);
+    auto wait = [&](bool& done, double secs) {
+      for (int i = 0; i < secs * 50 && !done; ++i) { e->poll(); std::this_thread::sleep_for(std::chrono::milliseconds(20)); }
+    };
+    bool done = false;
+    h.scan([&](const std::string&) { done = true; }, {folder});
+    wait(done, 120);
+    h.setAraClips(true);
+    AraHost a(h);
+    a.alive = [](const fn::song::Song*) { return true; };
+    fn::song::Song t;
+    need(t.open(file, err), "the file opens " + err);
+    t.writeAudio(dir + "/audio", err);
+    need(araDocsText(t) == docs1, "with the edits in it");
+    a.open(&t);
+    need(a.loads == 1 && a.live(), "a fresh engine gets the saved edits before the song");
+    std::string res;
+    e->load(t.sceneJson(48000, dir + "/audio"), dir, [&](bool, std::string r) { res = r; done = true; });
+    done = false;
+    wait(done, 60);
+    need(res.find("loaded ") != std::string::npos, "the opened song loads: " + res.substr(0, 160));
+    const fm::Value T = t.value().get("tracks").at(0);
+    const fm::Value p0 = fn::dev::songPlug(T.get("fx").at(0));
+    const std::string key = p0.isObj() ? std::string(p0.get("key").str()) : std::string();
+    const std::string clip = t.tracks.empty() || t.tracks[0].clips.empty() ? std::string() : t.tracks[0].clips[0].id;
+    std::string out;
+    bool ok = false, pending = true;
+    done = false;
+    a.notes(key, clip, [&](bool o, bool pe, const fn::frame::Json& n, std::string) { ok = o; pending = pe; out = n.dump(); done = true; });
+    wait(done, 10);
+    need(ok && !pending && out == notes1, "the plug-in stands as it was saved: the same notes at once, without a new analysis");
+    need(a.settle(10) && araDocsText(t).size() > 40, "and its edits are read again");
+  }
+  std::printf("{\"ok\":%s}\n", bad ? "false" : "true");
+  std::fflush(stdout);
+  std::_Exit(bad ? 1 : 0);  // as the engine's own programs end: the plug-ins stay loaded to the last moment, nothing unloads them
+}
+
 // what the gain reduction bars show: each effect that turns the sound down, on a loud (the gate: a faint) sound in 421Thalamus
 int reductionsCheck() {
   using namespace fn;
@@ -220,6 +465,8 @@ int main(int argc, char** argv) {
     int code = 0;
     if (fn::song::pluginScannerChild(argc, argv, code)) return code;
   }
+  if (argc > 2 && std::string(argv[1]) == "--plugin-lanes") return pluginLanes(argv[0], argv[2]);
+  if (argc > 2 && (std::string(argv[1]) == "--ara" || std::string(argv[1]) == "--ara-again")) return araCheck(argv[0], argv[2], std::string(argv[1]) == "--ara-again");
   if (argc > 2 && std::string(argv[1]) == "--plugins") return pluginsCheck(argv[0], argv[2]);
   if (argc > 1 && std::string(argv[1]) == "--reductions") return reductionsCheck();
   if (argc < 2) { std::fprintf(stderr, "usage: fortuan_native_play_test <song> [seconds]\n"); return 2; }

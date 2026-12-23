@@ -163,10 +163,6 @@ void PianoRoll::rowFollow() {
   fS->picFollow(on ? track : -1, on ? clipId : std::string());
 }
 
-SkPath PianoRoll::outlinePath() const {
-  return inClip && fCanvas && fCanvas->parent() == this ? SkPath::Rect(fCanvas->frame()) : View::outlinePath();
-}
-
 void PianoRoll::place() {
   if (!inClip || clipId.empty() || hidden()) return;
   SkRect b = clipBox();

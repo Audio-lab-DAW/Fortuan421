@@ -125,7 +125,7 @@ struct Processor {
     bool numAt(int idx, const std::string& key) const { return idx >= 0 && (size_t)idx < p.v.o.size() && p.v.o[(size_t)idx].first == key; }
     double numGet(int idx) const { return Params::toNumber(p.v.o[(size_t)idx].second); }
     static const JValue& noChange() { static const JValue e = [] { JValue j; j.t = JValue::Object; return j; }(); return e; }
-    void setNum(int idx, double v) { JValue& x = p.v.o[(size_t)idx].second; x.t = JValue::Number; x.n = v; set(noChange()); }
+    virtual void setNum(int idx, double v) { JValue& x = p.v.o[(size_t)idx].second; x.t = JValue::Number; x.n = v; set(noChange()); }
     // ---- end task VE3 ----
     // true: the device puts its own Gain (p.og, dB) on its output; false: Chain::process does it after the device
     virtual bool ownGain() const { return false; }

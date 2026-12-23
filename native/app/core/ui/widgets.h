@@ -60,7 +60,6 @@ class Box : public View {
   bool hitSelf(SkPoint) const override { return fFill != None; }
   float cornerRadius() const override { return fRadius; }
   void setCornerRadius(float r) override { fRadius = r; invalidate(); }
-  SkPath outlinePath() const override;
 
  private:
   Fill fFill;

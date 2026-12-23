@@ -13,6 +13,7 @@ on:
     paths:
       - 'native/app/**'
       - 'native/engine/**'
+      - 'native/host/**'
       - 'native/dsp/**'
       - 'native/model/**'
       - 'native/instruments/**'
@@ -23,6 +24,7 @@ on:
     paths:
       - 'native/app/**'
       - 'native/engine/**'
+      - 'native/host/**'
       - 'native/dsp/**'
       - 'native/model/**'
       - 'native/instruments/**'
@@ -31,9 +33,9 @@ on:
   workflow_dispatch:
     inputs:
       machine:
-        description: 'Mac build machine: github (hosted macos-15) or own (the Mac mini)'
+        description: 'Mac build machine: github (hosted macos-15), own (the Mac mini) or own-quiet (the Mac mini, Apple Silicon only, no window and no sound, nothing packaged)'
         type: choice
-        options: [github, own]
+        options: [github, own, own-quiet]
         default: github
       publish:
         description: 'Publish the preview pre-release (main only)'
@@ -70,7 +72,7 @@ jobs:
           for i in 1 2 3; do git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk" && break; rm -rf "$RUNNER_TEMP/vst3sdk"; sleep $((i * 20)); done
           cmake -S native/app -B build -G Ninja -DSKIA_DIR="$SK" -DVST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" -DAL_SDK_EXAMPLES=ON
           cmake --build build
-          cmake --build build --target al-strict-synth > /dev/null
+          cmake --build build --target al-strict-synth al-clap-test > /dev/null
       - name: App icon files
         run: python3 tools/native-app/check_icon.py
       - name: Headless checks (widget gallery script, dirty areas, idle = no frames, screenshots vs golden)
@@ -95,7 +97,8 @@ jobs:
           V=$(head -n1 native/app/res/daw-version.txt | tr -d '[:space:]')
           python3 tools/native-app/make_manifest.py --version "$V" --build "$GITHUB_RUN_NUMBER" --base "https://github.com/$GITHUB_REPOSITORY/releases/download/check" \
             --mac nui-out/update/package.zip --win nui-out/update/package.zip --notes native/app/res/update-notes.txt --out nui-out/manifest.json
-          { echo "### Linux updates"; echo; echo '```'; tail -3 update.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          python3 tools/native-app/test_keep_older.py | tee -a update.txt
+          { echo "### Linux updates"; echo; echo '```'; tail -5 update.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Settings rows and small frame windows (task NGP)
         run: |
           build/fortuan_native_settings_test --out nui-out/settings | tee settings.txt
@@ -139,7 +142,24 @@ jobs:
         run: |
           build/fortuan_native_plugins_test --out nui-out/plugins | tee plugins.txt
           build/fortuan_native_play_test --plugins build/VST3/Release | tee plugins-e2e.txt
+          build/fortuan_native_play_test --plugins build/CLAP | tee plugins-clap.txt
+          build/fortuan_native_play_test --plugin-lanes build/CLAP | tee plugins-lanes.txt
           { echo "### Linux plug-ins"; echo; echo '```'; tail -1 plugins.txt; cat plugins-e2e.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: ARA (task ARA) - the app's ARA host and the linked engine with Celemony's test plug-in, which checks every call of the host
+        env:
+          ARA_SDK_COMMIT: a2b1aac1d1d5c4eed387db85a9c0cdb7d460254c   # ARA SDK (Apache 2.0), 26 Jun 2026; the same as native-ci.yml
+        run: |
+          git clone --quiet https://github.com/Celemony/ARA_SDK.git "$RUNNER_TEMP/ARA_SDK"
+          git -C "$RUNNER_TEMP/ARA_SDK" checkout --quiet "$ARA_SDK_COMMIT" && git -C "$RUNNER_TEMP/ARA_SDK" submodule update --quiet --init --recursive --depth 1
+          cmake -S "$RUNNER_TEMP/ARA_SDK/ARA_Examples" -B build-ara -DCMAKE_BUILD_TYPE=Release -DARA_VST3_SDK_DIR="$RUNNER_TEMP/vst3sdk" -DARA_SETUP_DEBUGGING=OFF > cmake-ara.txt 2>&1 || { tail -40 cmake-ara.txt; exit 1; }
+          cmake --build build-ara --target ARATestPlugInVST3 -j 4 > build-ara.txt 2>&1 || { tail -40 build-ara.txt; exit 1; }
+          mkdir -p ara-vst/ARATestPlugIn.vst3/Contents/x86_64-linux
+          cp "$(find build-ara -name ARATestPlugIn.vst3 -type f | head -1)" ara-vst/ARATestPlugIn.vst3/Contents/x86_64-linux/ARATestPlugIn.so
+          # two runs, as the app is closed and started again: edit and save, then open and find the plug-in as it was left
+          build/fortuan_native_play_test --ara "$PWD/ara-vst" 2> ara-1.err | tee ara-e2e.txt || { tail -20 ara-1.err; echo "::error title=ARA::the app's ARA path failed"; exit 1; }
+          build/fortuan_native_play_test --ara-again "$PWD/ara-vst" 2> ara-2.err | tee -a ara-e2e.txt || { tail -20 ara-2.err; echo "::error title=ARA::the saved ARA edits did not come back"; exit 1; }
+          if grep -q ARA_ASSERT ara-1.err ara-2.err; then grep -h -A2 ARA_ASSERT ara-1.err ara-2.err | head -20; echo "::error title=ARA::the test plug-in found a call against ARA's rules"; exit 1; fi
+          { echo "### Linux ARA"; echo; echo '```'; cut -c1-200 ara-e2e.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Files, export, recording (stage 16) - codecs, loudness, Export window, stems, Save As, 421Thalamus render
         run: |
           set -o pipefail
@@ -403,7 +423,7 @@ jobs:
 
   mac:
     # SAFETY: the Mac mini only for this repository, its owner, never a pull request (as in native-app.yml)
-    if: github.event_name != 'workflow_dispatch' || inputs.machine != 'own' || (github.repository_owner_id == '360039460' && github.repository_id == '1468147080')
+    if: github.event_name != 'workflow_dispatch' || (inputs.machine != 'own' && inputs.machine != 'own-quiet') || (inputs.machine == 'own' && github.repository_owner_id == '360039460' && github.repository_id == '1468147080')
     runs-on: ${{ (github.event_name == 'workflow_dispatch' && inputs.machine == 'own') && fromJSON('["self-hosted","macOS","ARM64"]') || 'macos-15' }}
     timeout-minutes: 60
     env:
@@ -498,6 +518,47 @@ jobs:
             machine.txt
           retention-days: 14
 
+  # A check on the Mac mini while somebody works on it: compiles for Apple Silicon and runs only what opens no window and plays
+  # nothing. The same safety lock as above. Its build is removed again at the end (the disk is small).
+  mac-quiet:
+    if: github.event_name == 'workflow_dispatch' && inputs.machine == 'own-quiet' && github.repository_owner_id == '360039460' && github.repository_id == '1468147080'
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 45
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+    steps:
+      - name: Free space
+        run: |
+          F=$(df -m "$GITHUB_WORKSPACE" | awk 'NR==2 {print $4}'); echo "free: $F MB"
+          [ "$F" -ge 3000 ] || { echo "::error title=Mac disk::only $F MB free, 3000 needed"; exit 1; }
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+      - name: Build
+        run: |
+          for d in /opt/homebrew/bin /usr/local/bin "$HOME/.cargo/bin"; do [ -d "$d" ] && export PATH="$d:$PATH"; done
+          if command -v rustup > /dev/null 2>&1; then export PATH="$(dirname "$(rustup which cargo)"):$PATH"; fi
+          df -m . | tail -1
+          for i in 1 2 3; do git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk" && break; rm -rf "$RUNNER_TEMP/vst3sdk"; sleep $((i * 20)); done
+          FN_ARCHS=arm64 VST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" nice -n 10 bash tools/native-app/build_mac.sh "$HOME/skia" nui-out
+          nice -n 10 cmake --build build-arm64 --target alvst3 > alvst3.txt 2>&1 || { grep -E 'error|Undefined|ld:' alvst3.txt | head -40; exit 1; }
+          df -m . | tail -1
+      - name: Checks without a window and without sound
+        run: |
+          set -o pipefail; R=0
+          build-arm64/fortuan_native_headless --out nui-out/headless --frames 120 | tail -2 || R=1
+          build-arm64/fortuan_native_plugins_test --out nui-out/plugins | grep -v '^ok' || R=1
+          "$(find build-arm64 -name alvst3 -type f | head -1)" try --au appl || R=1
+          exit $R
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: fortuan-native-mac-quiet
+          path: nui-out/plugins
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Remove this check's build
+        if: always()
+        run: rm -rf build-arm64 build-arm64.txt cmake-arm64.txt alvst3.txt nui-out "$RUNNER_TEMP/vst3sdk"; df -m . | tail -1
+
   web:
     # the same C++ app built to WebAssembly (Skia on WebGL 2): the browser preview, 'tools/native-app/dev.sh preview'
     runs-on: ubuntu-24.04
@@ -570,6 +631,7 @@ jobs:
             native/app/res/daw-version.txt
             native/app/res/update-notes.txt
             tools/native-app/make_manifest.py
+            tools/native-app/keep_older.py
           sparse-checkout-cone-mode: false
           path: src
       - name: Publish the app as the Latest release on its own tag (fortuan-<version>-build<run>)
@@ -590,10 +652,12 @@ jobs:
             --mac dist/Fortuan-Native-mac-universal.zip --win dist/Fortuan-Native-windows-x64.zip --notes src/native/app/res/update-notes.txt --out dist/fortuan-native-manifest.json
           # a new tag per build: GitHub keeps sorting a re-made tag (the old rolling 'fortuan-native-preview') at its first date
           gh release create "$T" dist/Fortuan-Native-mac-universal.zip dist/Fortuan-Native-windows-x64.zip dist/fortuan-native-manifest.json --latest --title "$N" --notes "$B" --target "$GITHUB_SHA"
-          # Ilja 21 Dec: delete every old release (Electron/web app native-app-*, v*, lab tests, older native builds);
-          # only the cortex-* model releases stay (the app downloads models from them)
+          # the builds this one replaces move into the one release "Older versions", for Revert to older version in the app
+          python3 src/tools/native-app/keep_older.py --repo "$GH_REPO" --new "$T" || echo "::warning title=Older versions::not updated this time"
+          # Ilja 21 Dec: every other old release is deleted (Electron/web app native-app-*, v*, lab tests), so the page shows one app;
+          # the cortex-* model releases stay (the app downloads models from them)
           for round in 1 2 3 4 5 6 7 8 9 10; do
-            tags=$(gh api "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name' | grep -v -x -e "$T" -e 'cortex-.*' || true)
+            tags=$(gh api "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name' | grep -v -x -e "$T" -e 'cortex-.*' -e older-versions -e 'fortuan-[0-9.]*-build[0-9]*' || true)
             [ -z "$tags" ] && break
             for t in $tags; do gh release delete "$t" --yes --cleanup-tag || true; done
           done

@@ -17,7 +17,7 @@ struct Theme {
   // text
   SkColor ink, lab, mut, dis;
   // accents and states
-  SkColor accent, onAccent, accentFill, sel, unit, rec, over, warn, ok, focusIn, focusOut;
+  SkColor accent, onAccent, accentFill, sel, unit, rec, over, warn, ok;
   // tooltips
   SkColor tip, tipInk, tipEdge;
   // the page's control faces (button gradient, its border, the pressed/on blue) - literal colours in the page's CSS

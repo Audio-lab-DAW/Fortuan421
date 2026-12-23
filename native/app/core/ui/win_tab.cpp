@@ -55,8 +55,6 @@ class Piece : public Button {  // the gear, the X or a window's own button: only
   void paint(SkCanvas* c, const Ctx& x) override {
     const SkRect b = bounds();
     const Theme& th = x.th;
-    const bool key = focused() && window() && window()->keyFocus;
-    if (key) c->drawRRect(SkRRect::MakeRectXY(b.makeInset(1, 1), 4, 4), line(th.focusIn, 1.5f));
     const SkColor bright = th.light ? th.ink : SK_ColorWHITE;
     SkColor ink = hovered() ? bright : th.lab;
     if (fOn) ink = mix(th.accent, bright, .45f);
@@ -496,7 +494,6 @@ void PillButton::paint(SkCanvas* c, const Ctx& x) {
   drawPillFace(c, th, b);
   const SkColor bright = th.light ? th.ink : SK_ColorWHITE;
   if (hovered()) c->drawRRect(SkRRect::MakeRectXY(b.makeInset(1, 1), b.height() / 2, b.height() / 2), solid(withAlpha(bright, fPressed ? .16f : .08f)));
-  if (focused() && window() && window()->keyFocus) c->drawRRect(SkRRect::MakeRectXY(b.makeInset(1, 1), b.height() / 2, b.height() / 2), line(th.focusIn, 1.5f));
   const SkColor ink = hovered() ? bright : th.lab;
   std::string s;
   for (char ch : fName) s += ch >= 'a' && ch <= 'z' ? char(ch - 32) : ch;

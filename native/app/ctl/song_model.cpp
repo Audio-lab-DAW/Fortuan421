@@ -1,4 +1,5 @@
 // Fortuan Native (task NUI stage 12): ctl::Model over the open song (see song_model.h).
+#include "devices/plug_face.h"
 #include "ctl/song_model.h"
 #include "core/safe_text.h"
 
@@ -385,16 +386,74 @@ bool matches(const dev::DeviceDef& d, const dev::DeviceState& s, const dev::Pres
 int at(const std::vector<int>& p, size_t i) { return i < p.size() ? p[i] : 0; }
 }  // namespace
 
+// ---- the Live page
+CLive SongModel::live() {
+  CLive r;
+  auto* s = fArr.song();
+  if (!s) return r;
+  if (fArr.sel.size() == 1 && *fArr.sel.begin() != fLiveSel) {
+    fLiveSel = *fArr.sel.begin();
+    if (int t, i; s->findClip(fLiveSel, t, i)) fLiveClip[s->tracks[t].id] = s->value().get("tracks").at((size_t)t).get("clips").at((size_t)i);
+  }
+  r.on = s->liveOn;
+  if (!r.on) return r;
+  for (auto& p : s->livePages) r.pages.push_back(p.title());
+  r.page = s->liveCur;
+  r.next = fArr.live()->nextPage;
+  r.bars = s->livePages[s->liveCur].bars;
+  const auto P = s->livePads();
+  r.pads = P.count;
+  r.padBeats = P.beats;
+  return r;
+}
+std::vector<CLivePad> SongModel::livePads(int track) {
+  auto* s = fArr.song();
+  if (!s || !s->liveOn || track < 0 || track >= (int)s->tracks.size() || s->tracks[track].bus) return {};
+  const auto P = s->livePads();
+  const double now = fArr.beatNow();
+  std::vector<CLivePad> r((size_t)P.count);
+  for (const song::Clip& c : s->tracks[track].clips)
+    for (int k = std::max(0, (int)std::floor((c.start + 1e-6) / P.beats)); k < P.count && k * P.beats < c.start + c.len - 1e-6; ++k) {
+      r[k].filled = true;
+      if (c.mute) continue;
+      ++r[k].loops;
+      r[k].at += c.start <= now + 1e-6;
+    }
+  return r;
+}
+std::string SongModel::livePadTap(int track, int pad) {
+  auto* s = fArr.song();
+  if (!s || !s->liveOn || track < 0 || track >= (int)s->tracks.size()) return "";
+  const song::Track& t = s->tracks[track];
+  if (t.bus) return "A group holds no clips";
+  live();
+  fm::Value src = fLiveClip.count(t.id) ? fLiveClip[t.id] : fm::Value();
+  if (!src.isObj()) src = s->value().get("tracks").at((size_t)track).get("clips").at(0);
+  if (!src.isObj()) src = s->value().get("live").get("song").get(t.id).at(0);  // its first clip in the song
+  if (!src.isObj() && t.kind != "audio") {
+    src = fm::objWith(fm::emptyObj(), fm::key("name"), fm::Value::str(t.name));
+    src = fm::objWith(fm::objWith(src, fm::key("off"), fm::Value::num(0)), fm::key("notes"), fm::emptyArr());
+  }
+  if (!s->tapLivePad(track, pad, src)) return src.isObj() ? "" : "Select a clip on " + t.name + " first";
+  fArr.edited(true);
+  return "";
+}
+std::string SongModel::livePage(int page) {
+  auto* s = fArr.song();
+  if (!s || !s->liveOn) return "";
+  return fArr.live()->goPage(page) ? "" : "This page is still empty: put clips on it first";
+}
+
 CList SongModel::browse(int kind, int level, const std::vector<int>& path) {
   CList l;
   if (kind == 2) {
     const auto ds = fArr.song() ? dev::devicesOfTrack(fArr.song()->trackValue(selectedTrack())) : std::vector<dev::DeviceState>();
     const int i = at(path, 1);
-    const dev::DeviceDef* d = i >= 0 && i < (int)ds.size() ? dev::Catalog::get().find(ds[(size_t)i].type, ds[(size_t)i].inst) : nullptr;
+    const dev::DeviceDef* d = i >= 0 && i < (int)ds.size() ? dev::defOf(ds[(size_t)i]) : nullptr;
     l.title = level == 0 ? "Group" : level == 1 ? "Device" : "Preset";
     if (level == 1)
       for (auto& s : ds) {
-        const dev::DeviceDef* q = dev::Catalog::get().find(s.type, s.inst);
+        const dev::DeviceDef* q = dev::defOf(s);
         l.items.push_back(q ? q->name : s.type);
       }
     else if (d && level == 0) l.items = foldersOf(*d);
@@ -432,7 +491,7 @@ std::vector<int> SongModel::browseStart(int kind, int device, int row) {
   row = std::clamp(row, 0, std::max(0, (int)ds.size() - 1));
   if (ds.empty()) return {0, 0, 0};
   const dev::DeviceState& s = ds[(size_t)row];
-  if (const dev::DeviceDef* d = dev::Catalog::get().find(s.type, s.inst))
+  if (const dev::DeviceDef* d = dev::defOf(s))
     for (int g = 0; g < (int)foldersOf(*d).size(); ++g) {
       const auto ps = inFolder(*d, g);
       for (int i = 0; i < (int)ps.size(); ++i)
@@ -450,11 +509,15 @@ bool SongModel::applyPreset(const std::vector<int>& path, bool live) {
   const int row = at(path, 1);
   if (row < 0 || row >= (int)ds.size()) return false;
   dev::DeviceState st = ds[(size_t)row];
-  const dev::DeviceDef* d = dev::Catalog::get().find(st.type, st.inst);
+  const dev::DeviceDef* d = dev::defOf(st);
   if (!d) return false;
   const auto ps = inFolder(*d, at(path, 0));
   const int i = at(path, 2);
   if (i < 0 || i >= (int)ps.size()) return false;
+  if (st.type == "vst3") {  // the plug-in's own list; its settings are not the song's
+    if (dev::plugPreset) dev::plugPreset(st.s["key"], ps[(size_t)i]->id);
+    return true;
+  }
   const char* key = st.inst ? "inst" : "fx";
   if (!fTry.on) { s->endGesture(); fTry = {true, idOf(t), key, T.get(key), s->history().undoSteps().size()}; }
   st.apply(*d, *ps[(size_t)i]);

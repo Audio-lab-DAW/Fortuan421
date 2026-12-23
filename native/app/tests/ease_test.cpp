@@ -2,17 +2,23 @@
 //   fortuan_native_ease_test --out DIR [--commands FILE]      (exit 0 = every check passed; FILE is written from the registry)
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <functional>
 #include <map>
 #include <string>
 
+#include <chrono>
+
+#include "arrange/fortuan_logo.h"
 #include "arrange/settings_mark.h"
 #include "ai/ai.h"
 #include "arrange/arrange.h"
 #include "core/app_core.h"
 #include "ease/ease.h"
+#include "frame/axolotl.h"
+#include "frame/splash.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkImage.h"
 #include "include/core/SkPixmap.h"
@@ -465,32 +471,26 @@ void testHints(Rig& r) {
   r.key(Key::F6);
   check(W.activeArea() == r.app->devicesDock(), "Areas: F6 jumps to the devices");
   r.shot("area-devices");
-  // the outline has its area's shape: inside a round corner's square but outside the round, nothing of it is drawn
-  auto follows = [&](ui::View* v, const char* name) {
+  auto picture = [&] {
     r.settle();
-    const SkPath o = W.areaOutline();
-    const SkRect b = o.getBounds();
-    check(W.activeArea() == v && o == v->winShape() && !o.contains(b.left() + 1, b.bottom() - 1), (std::string("Areas: the outline follows the round corners of ") + name).c_str());
+    r.app->draw(r.surf->getCanvas(), W.size().width(), W.size().height(), 1, r.now, true);
+    SkBitmap b;
+    b.allocN32Pixels(r.surf->width(), r.surf->height());
+    r.surf->readPixels(b, 0, 0);
+    return b;
   };
-  follows(r.app->devicesDock(), "the devices");
+  const SkBitmap was = picture();
+  for (int i = 0; i < 3; ++i) r.key(Key::Tab);
   r.key(Key::F6);
+  const SkBitmap is = picture();
+  check(!std::memcmp(was.getPixels(), is.getPixels(), was.computeByteSize()), "Areas: F6 and Tab draw nothing around where the keys work");
   check(W.activeArea() == r.app->bottomBar(), "Areas: F6 again jumps to the transport");
-  r.settle();
-  {
-    const SkRect bar = A->transportRow()->children()[0]->winRect();
-    check(!W.areaOutline().contains(bar.left() + 1, bar.top() + 1) && W.areaOutline().contains(bar.centerX(), bar.centerY()), "Areas: the outline follows the round corners of the transport bar");
-  }
-  r.shot("area-transport");
   r.key(Key::F6, kShift);
   check(W.activeArea() == r.app->devicesDock(), "Areas: Shift+F6 goes back");
   A->mixer()->open(true);
   r.settle();
   r.key(Key::F6, kShift);
-  follows(A->mixer(), "the Mixer");
-  {
-    const SkRect m = A->mixer()->winRect(), tab = A->mixer()->tabRect();
-    check(tab.left() < 8 || !W.areaOutline().contains(m.left() + 2, m.top() + 4), "Areas: beside the Mixer's tab there is no outline");
-  }
+  check(W.activeArea() == A->mixer(), "Areas: and on to the Mixer");
   r.shot("area-mixer");
   A->mixer()->open(false);
   r.settle();
@@ -501,15 +501,46 @@ void testHints(Rig& r) {
   r.settle();
 }
 
-// the Settings button's moons go round without keeping the display clock busy, and stand still where they should
+// the Settings button is the logo: it costs nothing at rest and moves only under the pointer and when pressed
+// The logo with the dots (the one inside the software): the pair of dots is on the middle line, the cartouche a little left.
+void testLogoDots() {
+  SkBitmap bm;
+  bm.allocPixels(SkImageInfo::MakeN32Premul(400, 300));
+  bm.eraseColor(0xff17191c);
+  SkCanvas c(bm);
+  ui::LogoLook k;
+  k.dots = true;
+  ui::drawFortuanLogo(&c, SkRect::MakeWH(400, 300), k);
+  auto bright = [&](int x, int y) { const SkColor p = bm.getColor(x, y); return SkColorGetR(p) > 150 && SkColorGetG(p) > 120; };
+  int l = 400, r = -1, t = 300, b = -1;
+  for (int y = 0; y < 300; ++y)
+    for (int x = 0; x < 400; ++x)
+      if (bright(x, y)) { l = std::min(l, x); r = std::max(r, x); t = std::min(t, y); b = std::max(b, y); }
+  check(r > l && l >= 0 && r <= 399 && t >= 0 && b <= 299 && (r - l > 380 || b - t > 280), "Logo with dots: it fills its box and stays inside");
+  // the row of the dots: runs of bright pixels = 4 + 2 + 1 dots; the 5th and 6th are the pair
+  const int row = b - (b - t) * 58 / 585;
+  std::vector<std::pair<int, int>> runs;
+  for (int x = 0; x < 400; ++x)
+    if (bright(x, row)) { if (runs.empty() || runs.back().second != x - 1) runs.push_back({x, x}); else runs.back().second = x; }
+  check(runs.size() == 7, "Logo with dots: four dots, two dots, one dot");
+  if (runs.size() == 7) {
+    check(std::abs((runs[4].first + runs[5].second) / 2.0 - 199.5) <= 1.5, "Logo with dots: the pair of dots is on the middle line");
+    const SkColor one = bm.getColor((runs[6].first + runs[6].second) / 2, row);
+    check(SkColorGetR(one) > 200 && SkColorGetB(one) < 140, "Logo with dots: the single dot is gold");
+  }
+  k.dots = false;
+  bm.eraseColor(0xff17191c);
+  ui::drawFortuanLogo(&c, SkRect::MakeWH(400, 300), k);
+  int dark = 0;
+  for (int x = 60; x < 300; ++x) dark += !bright(x, 150);
+  check(bright(30, 150) && dark > 20, "Logo: the wave is cut out of the pill");
+}
+
 void testSettingsMark(Rig& r) {
   ui::ArrangeScreen* A = r.app->arrangement();
   ui::Window& W = r.app->ui();
   ui::SettingsMark& M = *A->settingsMark();
   auto& P = r.app->frame().prefs;
-  const auto real = M.clock;
-  double clock = real() + 10;  // past every call the real clock has asked for
-  M.clock = [&] { return clock; };
   const SkRect at = M.winRect();
   auto picture = [&] {
     SkBitmap b;
@@ -519,51 +550,83 @@ void testSettingsMark(Rig& r) {
     for (int y = 0; y < b.height(); ++y) for (int x = 0; x < b.width(); ++x) v.push_back(b.getColor(x, y));
     return v;
   };
-  // the platform's call back, then display frames for as long as the app wants them
-  auto call = [&](int n) {
-    int frames = 0;
-    for (int i = 0; i < n; ++i) {
-      clock += ui::SettingsMark::kStep;
-      r.app->timeUp();
-      for (int k = 0; k < 3; ++k) { r.now += 1 / 60.0; if (r.app->needsFrame(r.now)) { r.app->draw(r.surf->getCanvas(), Rig::W, Rig::H, 1, r.now); ++frames; } }
-    }
-    return frames;
-  };
-  r.app->pointer({PointerEvent::Move, 700, 300, 0, 0, 0});
+  auto away = [&] { r.app->pointer({PointerEvent::Move, 700, 300, 0, 0, 0}); };
+  auto onIt = [&] { r.app->pointer({PointerEvent::Move, at.centerX(), at.centerY(), 0, 0, 0}); };
+  away();
   r.settle(2);
-  call(2);
-  const auto was = picture();
-  const double p0 = M.phase();
-  const uint64_t painted = W.stats().framesDrawn;
+  const auto rest = picture();
+  r.shot("settings-button-rest");
   r.host.later = -1;
-  const int frames = call(20);
-  check(picture() != was && std::fabs(M.phase() - p0 - 15) < 0.8, "Settings button: the moons go round, 15 degrees a second");
-  check(frames <= 21 && std::fabs(r.host.later - ui::SettingsMark::kStep) < 0.01, "Settings button: 20 frames a second, the display clock stops in between");
-  check(W.stats().framesDrawn == painted, "Settings button: nothing under the moons is painted again");
-  // the pointer tilts it
-  r.app->pointer({PointerEvent::Move, at.centerX(), at.centerY(), 0, 0, 0});
-  check(M.tilt() == 1 && M.shine() == 0, "Settings button: it tilts under the pointer");
-  r.settle(0.3);
-  r.shot("settings-button-pointer");
-  r.app->pointer({PointerEvent::Move, 700, 300, 0, 0, 0});
+  const uint64_t drawn = W.stats().framesDrawn;
   r.settle(1);
-  check(M.tilt() == 0, "Settings button: flat again when the pointer leaves");
-  r.app->frame().cmds.run("view.settings");
-  call(20);
-  check(M.shine() == 1 && M.tilt() == 1, "Settings button: the sun shines while Settings is open");
-  r.shot("settings-button-open");
-  for (ui::View* l : W.layers()) W.closeLayer(l);
-  call(30);
-  check(M.shine() == 0 && M.tilt() == 0, "Settings button: dark again when Settings is closed");
-  // where it stands still
-  auto still = [&](const char* what) {
-    r.settle(1);
-    call(2);
-    const double p = M.phase();
-    const int n = call(10);
-    check(M.phase() == p && n == 0, std::string("Settings button: still and no frames ") + what);
+  check(W.stats().framesDrawn == drawn && !r.app->needsFrame(r.now) && r.host.later < 0, "Settings button: at rest no frame and no timer");
+  int lit = 0;
+  for (SkColor c : rest) lit += SkColorGetR(c) > 150 && SkColorGetB(c) > 150;
+  check(lit > 40, "Settings button: the cartouche is drawn");
+  // the pointer: the pill goes a little sideways and the gold line comes out
+  auto gold = [&](const std::vector<SkColor>& v) { int n = 0; for (SkColor c : v) n += SkColorGetR(c) > 200 && SkColorGetG(c) > 150 && SkColorGetB(c) < 130; return n; };
+  check(gold(rest) == 0, "Settings button: at rest only the pill, no line");
+  onIt();
+  check(M.lift() == 1 && M.moving(), "Settings button: the pointer brings the line out");
+  r.settle(0.06);
+  const uint64_t painted = W.stats().framesDrawn;
+  const auto early = picture();
+  r.settle(0.1);
+  check(picture() != early && W.stats().framesDrawn == painted, "Settings button: while it moves nothing under it is painted again");
+  r.settle(1.5);
+  check(!M.moving() && !r.app->needsFrame(r.now), "Settings button: still again once the line is out, also under the pointer");
+  const auto out = picture();
+  check(gold(out) > 20, "Settings button: the gold line is there under the pointer");
+  auto leftEdge = [&](const std::vector<SkColor>& v) {
+    const int w = (int)at.width(), y = (int)at.height() / 2;
+    for (int x = 0; x < w; ++x) if (SkColorGetR(v[(size_t)(y * w + x)]) > 150 && SkColorGetB(v[(size_t)(y * w + x)]) > 150) return x;
+    return -1;
   };
-  auto again = [&](const char* what) { const double p = M.phase(); call(10); check(M.phase() != p, std::string("Settings button: moves again ") + what); };
+  check(leftEdge(out) >= 0 && leftEdge(out) < leftEdge(rest), "Settings button: the pill went a little sideways");
+  r.shot("settings-button-pointer");
+  // a press makes it smaller, the release opens Settings
+  r.app->pointer({PointerEvent::Down, at.centerX(), at.centerY(), 0, 1, 0});
+  check(M.squeeze() == 1, "Settings button: a press squeezes it");
+  r.shot("settings-button-pressed");
+  r.app->pointer({PointerEvent::Up, at.centerX(), at.centerY(), 0, 1, 0});
+  auto isOpen = [&] { for (ui::View* l : W.layers()) if (l->winId == "settings") return true; return false; };
+  check(M.squeeze() == 0 && isOpen(), "Settings button: the release opens Settings");
+  // while Settings is open it stays out, also with the pointer away; it goes back when Settings closes
+  away();
+  r.settle(1.5);
+  {
+    int warm = 0;  // Settings dims what is behind it: the line is a darker gold there
+    for (SkColor c : picture()) warm += SkColorGetR(c) > 80 && SkColorGetB(c) * 2 < SkColorGetR(c) && SkColorGetG(c) > SkColorGetB(c);
+    check(M.lift() == 1 && warm > 20 && !M.moving(), "Settings button: the line stays out while Settings is open");
+  }
+  r.shot("settings-button-open");
+  for (ui::View* l : W.layers()) if (l->winId == "settings") W.closeLayer(l);
+  r.settle(0.05);
+  check(M.lift() == 0, "Settings button: it goes back when Settings closes");
+  r.settle(1.5);
+  check(gold(picture()) == 0 && !M.moving() && !r.app->needsFrame(r.now), "Settings button: at rest again after Settings closed");
+  r.app->frame().cmds.run("view.settings");  // another way in: the command
+  r.settle(1);
+  check(isOpen() && M.lift() == 1, "Settings button: also out when Settings opens another way");
+  for (ui::View* l : W.layers()) if (l->winId == "settings") W.closeLayer(l);
+  r.settle(1.5);
+  check(M.lift() == 0, "Settings button: and back again");
+  // where it does not move: the states change at once, the wave is not drawn again
+  auto still = [&](const char* what) {
+    away();
+    r.settle(0.5);
+    onIt();
+    const bool ran = M.moving();
+    r.settle(0.1);
+    check(M.lift() == 1 && !ran, std::string("Settings button: no moving ") + what);
+  };
+  auto again = [&](const char* what) {
+    away();
+    r.settle(0.5);
+    onIt();
+    check(M.moving(), std::string("Settings button: moves again ") + what);
+    r.settle(1.5);
+  };
   P.set("performance.lightest", frame::Json(true));
   still("in the lightest look");
   P.set("performance.lightest", frame::Json(false));
@@ -576,16 +639,129 @@ void testSettingsMark(Rig& r) {
   still("behind another app");
   r.app->appShown(true);
   again("in front");
-  M.setHidden(true);
-  still("when hidden");
-  M.setHidden(false);
-  r.settle();
-  again("when shown");
-  M.clock = real;
+  away();
   r.settle();
 }
 
 // the computer's Reduce motion, Night, OLED care, Focus
+// The wireframe axolotl from eight sides, in both looks: a picture to look at, and what one picture of it costs.
+void testAxolotlPictures(const std::string& out) {
+  const int n = 8, S = 420;
+  auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(n / 2 * S, 4 * S * 3 / 4, SkColorSpace::MakeSRGB()));
+  SkCanvas* c = surf->getCanvas();
+  c->clear(SkColorSetRGB(9, 11, 38));
+  bool ok = true;
+  for (int look = 0; look < 2; ++look)
+    for (int i = 0; i < n; ++i) {
+      frame::AxoLook k = look ? frame::axoWhiteGold() : frame::axoGold();
+      const SkRect cell = SkRect::MakeXYWH((i % 4) * S, (look * 2 + i / 4) * S * 3 / 4, S, S * 3 / 4);
+      if (look) { SkPaint p; p.setColor(SkColorSetRGB(0x1c, 0x21, 0x60)); c->drawRect(cell, p); }
+      c->save();
+      c->clipRect(cell);
+      ok = frame::drawAxolotl(c, {cell.centerX(), cell.top() + S * 0.24f}, S * 0.3f, i * 360.f / n, k, 10, 8) && ok;
+      c->restore();
+    }
+  check(ok, "Axolotl: the model is compiled in and drawn");
+  SkPixmap pm;
+  surf->peekPixels(&pm);
+  SkFILEWStream f((out + "/axolotl-angles.png").c_str());
+  SkPngEncoder::Encode(&f, pm, {});
+  const auto t0 = std::chrono::steady_clock::now();
+  for (int i = 0; i < 60; ++i) frame::drawAxolotl(c, {100, 80}, 75, i * 6.f, frame::axoGold());
+  const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / 60;
+  std::printf("     one picture of the axolotl at the Settings card's size: %.2f ms (CPU raster)\n", ms);
+  check(ms < 8, "Axolotl: one picture is cheap");
+  // the room it needs over a whole turn, gills and fins included, in units from its centre: the Settings card and the
+  // splash place it by these numbers (frame::kAxoUp and friends), so nothing is cut off
+  for (float dist : {8.f, 5.f}) {
+    auto room = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(700, 700, SkColorSpace::MakeSRGB()));
+    room->getCanvas()->clear(SK_ColorTRANSPARENT);
+    for (int i = 0; i < 120; ++i) frame::drawAxolotl(room->getCanvas(), {350, 300}, 150, i * 3.f, frame::axoGold(), 10, dist);
+    SkPixmap rp;
+    room->peekPixels(&rp);
+    int l = 700, t = 700, rr = -1, bb = -1;
+    for (int y = 0; y < 700; ++y)
+      for (int x = 0; x < 700; ++x)
+        if (SkColorGetA(rp.getColor(x, y)) > 8) { l = std::min(l, x); rr = std::max(rr, x); t = std::min(t, y); bb = std::max(bb, y); }
+    const float side = std::max(350 - l, rr - 350) / 150.f, up = (300 - t) / 150.f, down = (bb - 300) / 150.f;
+    std::printf("     the axolotl's room over a turn at distance %.0f: %.2f sideways, %.2f up, %.2f down\n", dist, side, up, down);
+    if (dist == 8) check(side <= frame::kAxoSide && up <= frame::kAxoUp && down <= frame::kAxoDown, "Axolotl: it stays inside the room the card gives it");
+  }
+}
+
+// The Fortuan card in Settings (Ilja, 23 Dec 2026): the wireframe axolotl turns there, 20 pictures a second from the
+// platform's timer, as an overlay: nothing under it is painted again and the frame clock stays asleep.
+void testAxolotlCard(Rig& r) {
+  ui::Window& W = r.app->ui();
+  auto& P = r.app->frame().prefs;
+  double clock = 500;
+  frame::axolotlHost().clock = [&] { return clock; };
+  r.app->pointer({PointerEvent::Move, 700, 300, 0, 0, 0});
+  r.host.later = -1;
+  r.app->frame().cmds.run("app.settings");
+  r.settle(0.6);
+  auto* card = static_cast<frame::AxolotlCard*>(r.inLayers("Fortuan " + frame::artVersionLine()));
+  check(card != nullptr, "Settings card: the turning axolotl is there, with the name and the version");
+  if (!card) return;
+  const SkRect at = card->winRect();
+  auto picture = [&] {
+    SkBitmap b;
+    b.allocN32Pixels((int)at.width(), (int)at.height());
+    r.surf->readPixels(b, (int)at.left(), (int)at.top());
+    std::vector<SkColor> v;
+    for (int y = 0; y < b.height(); ++y) for (int x = 0; x < b.width(); ++x) v.push_back(b.getColor(x, y));
+    return v;
+  };
+  check(card->moves() && card->waiting() && std::fabs(r.host.later - 0.05) < 1e-6, "Settings card: it asks the platform for the next picture, 20 a second");
+  const auto first = picture();
+  int gold = 0, white = 0;
+  for (SkColor c : first) { gold += SkColorGetR(c) > 170 && SkColorGetB(c) < 150; white += SkColorGetR(c) > 220 && SkColorGetB(c) > 220; }
+  check(gold > 150 && white > 60, "Settings card: the gold axolotl and the white name are drawn (" + std::to_string(gold) + ", " + std::to_string(white) + ")");
+  const float a0 = card->turn();
+  const uint64_t drawn = W.stats().framesDrawn;
+  for (int i = 0; i < 20; ++i) { clock += 0.05; r.host.later = -1; r.app->timeUp(); r.settle(0.02); }
+  check(std::fabs(card->turn() - a0 - 60) < 0.5 && r.host.later > 0, "Settings card: a sixth of a turn in a second");
+  check(picture() != first && W.stats().framesDrawn == drawn, "Settings card: while it turns nothing under it is painted again");
+  check(!r.app->needsFrame(r.now + 5), "Settings card: the frame clock sleeps while it turns");
+  r.shot("settings-axolotl");
+  // another timer's call in between changes nothing
+  const float a1 = card->turn();
+  clock += 0.01;
+  r.app->timeUp();
+  check(card->turn() == a1 && card->waiting(), "Settings card: an early call of another timer does not move it");
+  // where it stands still
+  auto still = [&](const char* what) {
+    clock += 0.05;
+    r.app->timeUp();
+    r.host.later = -1;
+    const float a = card->turn();
+    for (int i = 0; i < 4; ++i) { clock += 0.05; r.app->timeUp(); }
+    r.settle(0.1);
+    check(card->turn() == a && !card->moves() && !card->waiting() && r.host.later < 0, std::string("Settings card: it stands still ") + what);
+  };
+  auto again = [&](const char* what) {
+    r.settle(0.1);
+    const float a = card->turn();
+    for (int i = 0; i < 4; ++i) { clock += 0.05; r.app->timeUp(); }
+    check(card->moves() && card->turn() > a && card->turn() < a + 13, std::string("Settings card: it turns on from where it stood ") + what);
+  };
+  P.set("look.reduceMotion", frame::Json(true));
+  still("with Fewer animations");
+  P.set("look.reduceMotion", frame::Json(false));
+  again("after Fewer animations");
+  r.app->appShown(false);
+  still("behind another app");
+  r.app->appShown(true);
+  again("when the app is in front again");
+  // closed: no timer is asked for any more
+  for (ui::View* l : W.layers()) W.closeLayer(l);
+  r.settle(0.5);
+  r.host.later = -1;
+  for (int i = 0; i < 4; ++i) { clock += 0.05; r.app->timeUp(); }
+  check(r.host.later < 0, "Settings card: closed, it asks for nothing");
+  frame::axolotlHost().clock = nullptr;
+}
+
 void testComfort(Rig& r) {
   ui::ArrangeScreen* A = r.app->arrangement();
   ui::Window& W = r.app->ui();
@@ -824,10 +1000,13 @@ int main(int argc, char** argv) {
     testKeyWindow(r);
     testPointer(r);
     testHints(r);
+    testLogoDots();
     testSettingsMark(r);
+    testAxolotlCard(r);
     testComfort(r);
     testPalette(r);
   }
+  testAxolotlPictures(out);
   testBack(out, out + "/state");
   testEmpty(out, out + "/state");
   {

@@ -25,6 +25,7 @@ Parts of this repository and libraries it uses keep their own licences, all comp
 | Salamander Grand Piano V3 by Alexander Holm (recordings of a Yamaha C5): the Piano's studio grand is measured from them, and its knocks, key, damper and pedal noises are taken from them, shortened and processed | `tools/piano-lab/piano.pnm` | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
 | Versilian Community Sample Library (Versilian Studios): the Piano's concert grand (Steinway B) and upright (Knight) are measured from its recordings | `tools/piano-lab/piano.pnm` | CC0 1.0 |
 | VST3 SDK (Steinberg) | fetched at build time | MIT |
+| CLAP 1.2 plug-in interface headers (Alexandre Bique) | `native/third_party/clap/` | MIT ([LICENSE](native/third_party/clap/LICENSE)) |
 | Skia (Google), prebuilt by JetBrains skia-pack, with HarfBuzz, ICU, FreeType, libpng, zlib, expat, libwebp, libjpeg-turbo, wuffs | native app (`native/app/`), fetched at build time (`native/app/skia.lock`) | BSD-3-Clause (Skia, libjpeg-turbo, libwebp); MIT (HarfBuzz, expat); Unicode licence (ICU); FreeType licence (FTL); libpng and zlib licences; Apache-2.0 (wuffs, skia-pack scripts) |
 | Inter (Rasmus Andersson) and JetBrains Mono (JetBrains) fonts | native app (`native/app/`), every build: compiled into the program at build time (`tools/native-app/fetch_fonts.sh`) | SIL Open Font License 1.1 (texts ship in the web zip) |
 | Yoga (Meta) | native app (`native/app/`), flexbox layout of the view tree, fetched at build time (pinned commit) | MIT |

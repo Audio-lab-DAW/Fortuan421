@@ -273,7 +273,6 @@ class PianoRoll : public View {
   std::string slotTrack, slotScene;
   // in clip the overlay is transparent where it paints nothing (the round bar's sides, the Window pill's row)
   bool hitSelf(SkPoint) const override { return !inClip; }
-  SkPath outlinePath() const override;  // in clip: the notes and keys, not the empty sides
   View* picBar() const { return fPicBar; }
   View* picBar2() const { return fPicBar2; }
   Button* windowPill() const { return fWinPill; }

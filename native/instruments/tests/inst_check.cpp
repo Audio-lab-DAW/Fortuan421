@@ -343,7 +343,7 @@ int main(int argc, char** argv) {
             {"sampler", "a=.005", "tune", 7}, {"sampler", "a=.005", "cut", 500}, {"sampler", "a=.005;cut=2000", "res", 15},
             {"sampler", "a=.005;cut=1000;d=4", "fenv", 80}, {"sampler", "a=.005;cut=2000", "lfoa", 60}, {"sampler", "a=.005;s=.5", "s", 1},
             {"sampler", "a=.005", "gain", .2},
-            // task NI run 4: Venom (the default patch, a held note; Unison and B level fade their voices in)
+            // task NI run 4: Ballistic (the default patch, a held note; Unison and B level fade their voices in)
             {"venom", "", "ap", 1}, {"venom", "", "al", .2}, {"venom", "", "fc", 500}, {"venom", "", "fr", .9}, {"venom", "", "fd", .8},
             {"venom", "s2=.8", "fe", .8}, {"venom", "", "s1", .2}, {"venom", "", "sl", .8}, {"venom", "", "nl", .5}, {"venom", "", "cm", .8},
             {"venom", "", "vol", .1}, {"venom", "", "og", -12}, {"venom", "", "fma", .6}, {"venom", "", "bl", .7}, {"venom", "", "aun", 7},
@@ -542,8 +542,8 @@ int main(int argc, char** argv) {
         if (!(okSame && okDiff && okJump)) fails++;
     }
     // task NI run 5: the user's own tables (SND-10b, the project's S.wtu record, sent by the page as "_wtu" for the
-    // Wavetable and "_wtua"/"_wtub" for Venom): a record of one saw frame plays as the built-in saw, a sine record as the
-    // sine; a table the record of which did not come plays the Basic table (no crash); a Venom record plays on A
+    // Wavetable and "_wtua"/"_wtub" for Ballistic): a record of one saw frame plays as the built-in saw, a sine record as the
+    // sine; a table the record of which did not come plays the Basic table (no crash); a Ballistic record plays on A
     if (makeInstrument("wtab") && makeInstrument("venom")) {
         auto rec = [](int k, bool saw) {
             std::string a = "[0", b = "[0";
@@ -580,10 +580,10 @@ int main(int argc, char** argv) {
             const std::string V = "{\"preset\":\"venom\",\"aun\":1,\"bl\":0,\"al\":0.8,\"fo\":0,\"dt\":0,\"s1\":1,\"a1\":0.003,\"fc\":20000,\"fr\":0,\"cm\":0,\"mono\":0,";
             const Render u = run(V + "\"aw\":21,\"ap\":0,\"_wtua\":" + rec(5, true) + "}"), b = run(V + "\"aw\":0,\"ap\":" + std::to_string(10.0 / 15) + "}"), z = run(V + "\"aw\":0,\"ap\":0}");
             const double c = std::fabs(corr(u, b)), lv = 20 * std::log10(rms(u) / std::max(1e-12, rms(b)));
-            std::snprintf(buf, sizeof buf, "|correlation| with Venom's saw frame %.4f, level %+.2f dB, vs the sine frame %.4f", c, lv, std::fabs(corr(u, z)));
+            std::snprintf(buf, sizeof buf, "|correlation| with Ballistic's saw frame %.4f, level %+.2f dB, vs the sine frame %.4f", c, lv, std::fabs(corr(u, z)));
             // (the built-in saw is drawn in time and peaks at 1; a record's 255 harmonics overshoot by about 18 %
             // (Gibbs), so the peak-levelled table sits about 1.4 dB lower, as in the app)
-            line(finite(u) && c > .98 && std::fabs(lv) < 2 && std::fabs(corr(u, z)) < .95, "Venom: a saw record on A plays the saw", buf);
+            line(finite(u) && c > .98 && std::fabs(lv) < 2 && std::fabs(corr(u, z)) < .95, "Ballistic: a saw record on A plays the saw", buf);
         }
         if (uOk != uN) fails++;
         std::printf("usertab  %d of %d user table checks pass\n", uOk, uN);

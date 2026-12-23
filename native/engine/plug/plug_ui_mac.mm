@@ -299,6 +299,10 @@ void plugUiPump(int ms) {
     @autoreleasepool { runCalls(); }
 }
 
+void plugUiPost(std::function<void()> f) {
+    dispatch_async(dispatch_get_main_queue(), ^{ @autoreleasepool { f(); } });
+}
+
 bool plugUiWindows() { return gLoop.load(); }
 
 // task NUI13: Fortuan Native runs [NSApp run] itself; its main thread is the plug-ins' UI thread (no key monitor: the

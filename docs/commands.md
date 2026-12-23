@@ -90,8 +90,8 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Notifications… |  | `view.notifications` |
 | Search settings… |  | `edit.settingsSearch` |
 | CPU and frame box |  | `view.cpu` |
-| VST3 plug-ins… |  | `plugins.list` |
-| Scan for VST3 plug-ins |  | `plugins.scan` |
+| Plug-ins… |  | `plugins.list` |
+| Look for new plug-ins |  | `plugins.scan` |
 | Push window |  | `view.push` |
 | Push editor (what the buttons do and how they light) |  | `ctl.pushEditor` |
 | Chord Match on the Push pads (Shift + Note) |  | `ctl.chordMatchPush` |
@@ -294,7 +294,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 
 | Command | Key | Id |
 |---|---|---|
-| Add a VST3 plug-in… |  | `plugins.add` |
+| Add a plug-in… |  | `plugins.add` |
 | Add a Cortex track (the physical instrument) |  | `inst.cortex.add` |
 | Add Synapse to the selected track |  | `fx.snps.add` |
 | New audio track | Cmd/Ctrl+Shift+A | `track.newAudio` |

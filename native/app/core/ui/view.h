@@ -18,7 +18,6 @@
 #include "core/text.h"
 #include "core/ui/theme.h"
 #include "include/core/SkColorFilter.h"
-#include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
 #include "include/core/SkRect.h"
 #include "include/core/SkRefCnt.h"
@@ -171,10 +170,6 @@ class View {
   // what of it hides a moving line of an earlier view, window points: a view that is not a plain rectangle (round corners, a
   // tab, panels with gaps) gives its real shape, or the line stops short of it. Rounded rectangles only: they clip cheaply.
   virtual void covers(std::vector<SkRRect>& out) const { out.push_back(SkRRect::MakeRect(winRect())); }
-  // the shape this view is painted in, own points. The outline of the active area follows it, so a view that paints round
-  // corners or a tab returns that same shape here (and paints with it)
-  virtual SkPath outlinePath() const { return SkPath::Rect(area()); }
-  SkPath winShape() const;  // the same in window points
   virtual void paint(SkCanvas* c, const Ctx& x) {}      // local points, under the children
   virtual void paintOver(SkCanvas* c, const Ctx& x) {}  // over the children (scroll bars, rings)
   // over the finished picture on every presented frame, local points; clipped to what is visible of this view: later
@@ -308,7 +303,7 @@ class Window {
   void addShortcut(Shortcut s) { fShortcuts.push_back(std::move(s)); }
   // the shortcuts of one owner become `list`, at the place of the first old one (the end if there was none)
   void replaceShortcuts(const std::string& owner, std::vector<Shortcut> list);
-  bool keyFocus = false;  // focus came from the keyboard (Tab): widgets show their focus ring only then
+  bool keyFocus = false;  // focus came from the keyboard (Tab): the Mixer look picker shows the part the arrows are on
 
   // ---- overlay layers (menus, tooltips, notifications, dialogs): above the tree, newest on top.
   // `modal` layers dim what is under them and take all input; non-modal ones close when the pointer goes down outside.
@@ -336,8 +331,7 @@ class Window {
   std::function<std::string(const std::string& cmd)> keyOf;            // a command's current key as text ("" = none)
   std::string tipText(const View* v) const;                            // its tip with that key
   std::function<std::vector<View*>()> areas;                           // the window's areas in the order the keyboard jumps
-  View* activeArea() const { return View::alive(fArea) ? fArea : nullptr; }  // has a thin outline
-  const SkPath& areaOutline() const { return fAreaShape; }                   // in its shape, window points
+  View* activeArea() const { return View::alive(fArea) ? fArea : nullptr; }  // the keys work on it; nothing is drawn around it
   void nextArea(bool back);
   // MIDI learn: while set, a press goes here first; true = used up (with its release)
   std::function<bool(const PointerEvent& e, SkPoint p)> pressFilter;
@@ -426,8 +420,6 @@ class Window {
   void updateCursor();
   void updateHint();
   void setArea(View* a);
-  void followArea();
-  void paintArea(SkCanvas* c, const SkRect& clip);
   void route(const PointerEvent& e);
 
   Host& fHost;
@@ -447,7 +439,6 @@ class Window {
   std::string fHint;
   uint32_t fHintMods = 0;
   View* fArea = nullptr;
-  SkPath fAreaShape;  // where its outline was drawn last
   View* fPressLayer = nullptr;  // the layer of the last press; check hasLayer() before use
   View* fMove = nullptr;    // the layer being moved (or pressed on empty space: it moves after 3 points)
   SkPoint fMoveFrom{0, 0}, fMoveAt{0, 0};

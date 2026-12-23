@@ -1,12 +1,14 @@
-// Fortuan Native (task SPN, Ilja 21 Dec 2026): Ilja's two axolotl pictures and the title drawn live on them.
-// - Art::Splash: the tall picture (splash, Settings card), Art::About: the wide one (About window). Both are compiled in
-//   (res/splash.jpg, res/about.jpg; tools/edits/spn paints the baked-in text out of Ilja's originals).
-// - drawArt() fills a rectangle with a picture (cover) and draws "Fortuan", "4 : 2 : 1" and "v<version> · Axolotl" exactly
-//   where Ilja's picture had them: every size and position is measured on his original picture, in its pixels, so the
-//   title scales with the picture. The web page draws the same (index.html #spwCss / #abaCss, task SPN).
-// - openSplash(): the start-up splash, a full-window layer with the splash card; `work` runs on the frame after it is first
-//   drawn (so it is the real loading screen), `done` once it has dived out. A click or a key skips the wait.
-// No loop or timer: it uses the window's frame clock (wakeAt while it waits, animate() only during the 0.8 s dive).
+// Fortuan Native: the start-up splash and the About picture.
+// - openSplash(): the start-up splash (Ilja, 23 Dec 2026): a full-window layer with the splash card: the white and gold
+//   wireframe axolotl (frame/axolotl.h) on the logo's navy, under it a darker band with the logo, "Fortuan" and the
+//   version at the lower left. `step` is the loading: it is called on every frame after the card is first drawn, until
+//   it returns true (so it is the real loading screen, and the axolotl turns while a step waits for another thread). Then
+//   the card stays one second and dives out; `done` runs when it is gone. A click or a key skips the wait.
+// - Art::About: Ilja's wide axolotl picture of the About window (task SPN, 21 Dec 2026), compiled in (res/about.jpg;
+//   tools/edits/spn paints the baked-in text out of his original). drawArt() fills a rectangle with it (cover) and draws
+//   "Fortuan", "4 : 2 : 1" and "v<version> · Axolotl" exactly where his picture had them: every size and position is
+//   measured on the original picture, in its pixels, so the title scales with the picture.
+// No loop or timer: it uses the window's frame clock (wakeAt while it waits, animate() only while the axolotl turns).
 #pragma once
 #include <functional>
 #include <string>
@@ -17,7 +19,7 @@ class SkCanvas;
 
 namespace fn::frame {
 
-enum class Art { Splash, About };
+enum class Art { About };
 
 // the version line under the title: "v1.789 · Axolotl" (set once at start-up by the app frame)
 void setArtVersion(const std::string& version, const std::string& release);
@@ -27,26 +29,9 @@ const std::string& artVersionLine();
 // and, with title, the three title lines on it. Clips to dst. False when the picture is missing (a dark fill is drawn).
 bool drawArt(SkCanvas* c, const SkRect& dst, Art art, const TextKit& text, bool title = true, float ax = 0.5f, float ay = 0.5f);
 
-// a view that shows one picture with its title (About header, Settings card)
 // draws only the title lines of the picture (for a picture with a shade between it and the title)
 void drawArtTitle(SkCanvas* c, const SkRect& dst, Art art, const TextKit& text, float ax, float ay);
 
-class ArtView : public ui::View {
- public:
-  std::function<void()> onClick;  // the Settings card opens the About page
-  bool pointer(const PointerEvent& e, SkPoint p) override;
-  bool key(const KeyEvent& e) override;
-  bool canFocus() const override { return !!onClick; }
-  ArtView(Art art, float ax, float ay, float radius) : fArt(art), fAx(ax), fAy(ay), fR(radius) {}
-  void paint(SkCanvas* c, const ui::Ctx& x) override;
-  std::string describe() const override { return "Fortuan 4:2:1 " + artVersionLine(); }
-  Art art() const { return fArt; }
-
- private:
-  Art fArt;
-  float fAx, fAy, fR;
-};
-
-ui::View* openSplash(ui::Window& w, std::function<void()> work, std::function<void()> done);
+ui::View* openSplash(ui::Window& w, std::function<bool()> step, std::function<void()> done);
 
 }  // namespace fn::frame

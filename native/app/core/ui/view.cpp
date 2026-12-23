@@ -743,7 +743,6 @@ bool Window::step(int widthPx, int heightPx, float scale, double now) {
     }
   }
   if (fLayoutDirty) layoutAll();
-  followArea();
   if (!fHint.empty() && (!fHover || !shown(fHover))) updateHint();  // what it spoke of went away without a move of the mouse
   if (!fBacking || fBacking->width() != widthPx || fBacking->height() != heightPx) fAllDirty = true;
   return fPresent || fAllDirty || !fDirty.empty();
@@ -807,7 +806,6 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
       if (fMat) fMat->meters.beginRect();
       if (fRoot) paintTree(fRoot.get(), c, x, r);
       if (fMat) fMat->meters.flush(c, fTheme);  // every meter of this area in one draw, over the tree, under the layers
-      paintArea(c, r);
       for (auto& l : fLayers) {
         if (l.modal && l.v->dimsUnder) {  // dim what is under a dialog
           c->save();
@@ -982,7 +980,7 @@ void Window::updateHint() {
   if (fMods != fHintMods) { fHintMods = fMods; onHint(fHint, fMods); }
 }
 
-// ---- areas: the part of the window the keys work on has a thin outline; F6 goes to the next one
+// ---- areas: the part of the window the keys work on (Ilja, 23 Dec 2026: nothing is drawn around it); F6 goes to the next one
 
 static void collectFocusable(View* v, std::vector<View*>& out) {
   if (v->hidden() || !v->enabled()) return;
@@ -991,10 +989,7 @@ static void collectFocusable(View* v, std::vector<View*>& out) {
 }
 
 void Window::setArea(View* a) {
-  if (a == fArea) return;
   fArea = a;
-  fPresent = true;  // a frame even when nothing else changed: the outline moves in it
-  fHost.requestFrame();
 }
 
 void Window::nextArea(bool back) {
@@ -1010,51 +1005,6 @@ void Window::nextArea(bool back) {
   keyFocus = true;
   focus(in.empty() ? nullptr : in[0]);
   setArea(all[i]);
-}
-
-SkPath View::winShape() const {
-  const SkRect r = winRect();
-  const float s = winScale();
-  return outlinePath().makeTransform(SkMatrix::Translate(r.left(), r.top()).preScale(s, s));
-}
-
-// the outline goes where its area goes, in its area's shape (called once per frame, after layout)
-void Window::followArea() {
-  if (!fArea && fAreaShape.isEmpty()) return;
-  const bool there = View::alive(fArea) && shown(fArea);
-  const SkPath now = there ? fArea->winShape() : SkPath();
-  if (!there) fArea = nullptr;
-  if (now == fAreaShape) return;
-  for (const SkRect& r : {fAreaShape.getBounds(), now.getBounds()}) invalidateWin(r);
-  fAreaShape = now;
-}
-
-void Window::paintArea(SkCanvas* c, const SkRect& clip) {
-  if (!View::alive(fArea) || fAreaShape.isEmpty() || !SkRect::Intersects(fAreaShape.getBounds(), clip)) return;
-  c->save();
-  const View* top = fArea;
-  for (const View* p = fArea->fParent; p; top = p, p = p->fParent) {  // what lies over the area covers the outline too
-    bool after = false;
-    for (auto& s : p->fKids) {
-      if (s.get() == top) { after = true; continue; }
-      if (!after || s->fHidden || s->alpha <= 0.004f) continue;
-      if (s->asFloatHolder()) {  // only its panels
-        std::vector<SkRRect> over;
-        s->covers(over);
-        for (const SkRRect& r : over) c->clipRRect(r, SkClipOp::kDifference, !r.isRect());
-      } else {
-        c->clipPath(s->winShape(), SkClipOp::kDifference, true);
-      }
-    }
-  }
-  c->clipPath(fAreaShape, true);  // the inner half of a line twice as wide: one point, just inside the edge
-  SkPaint p;
-  p.setAntiAlias(true);
-  p.setStyle(SkPaint::kStroke_Style);
-  p.setStrokeWidth(2);
-  p.setColor(withAlpha(fTheme.accent, 0.5f));
-  c->drawPath(fAreaShape, p);
-  c->restore();
 }
 
 // ---- moving windows (task MWA): one mechanism for every layer, nothing per window

@@ -109,19 +109,27 @@ bool AppCore::openInNewTab(std::unique_ptr<song::Song> s) {
 }
 
 // a tab that waits in its file: the kept copy when it has unsaved work, else the song's own file
-bool AppCore::loadTab(const SongTab& t, std::string& err) {
+std::string AppCore::tabFile(const SongTab& t, bool& kept) const {
   std::error_code ec;
-  const fs::path kept = u8(fHost.settingsDir()) / "autosave" / u8(t.kept + ".421");
-  const bool k = !t.kept.empty() && fs::exists(kept, ec);
-  if (!k && t.path.empty()) { err = "is not there any more"; return false; }
-  return fArr->open(k ? str(kept) : t.path, err, [&](song::Song& s) {
-    if (!t.name.empty()) s.name = t.name;
-    s.path = t.path;
-    if (!k) return;
-    s.keepId = t.kept;
-    s.keepSeq = s.keepMark();
-    s.setUnsaved();
-  });
+  const fs::path k = u8(fHost.settingsDir()) / "autosave" / u8(t.kept + ".421");
+  kept = !t.kept.empty() && fs::exists(k, ec);
+  return kept ? str(k) : t.path;
+}
+
+void AppCore::tabRead(const SongTab& t, bool kept, song::Song& s) const {
+  if (!t.name.empty()) s.name = t.name;
+  s.path = t.path;
+  if (!kept) return;
+  s.keepId = t.kept;
+  s.keepSeq = s.keepMark();
+  s.setUnsaved();
+}
+
+bool AppCore::loadTab(const SongTab& t, std::string& err) {
+  bool k = false;
+  const std::string file = tabFile(t, k);
+  if (file.empty()) { err = "is not there any more"; return false; }
+  return fArr->open(file, err, [&](song::Song& s) { tabRead(t, k, s); });
 }
 
 bool AppCore::switchTab(int i) {

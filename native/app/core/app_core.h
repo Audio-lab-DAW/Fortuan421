@@ -2,6 +2,7 @@
 // one frame into the window's single surface when needsFrame() says something changed.
 // Stage 4: the content is the retained view tree (core/ui/), here the widget gallery; the contract with the platform stays.
 #pragma once
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -20,7 +21,9 @@
 #include "ai/ai.h"
 #include "files/files.h"
 #include "platform/platform.h"
+#include "plugins/faces.h"
 #include "plugins/plugins.h"
+#include "plugins/ara_host.h"
 
 namespace fn::smp {
 class SamplesFeature;
@@ -82,6 +85,9 @@ class AppCore {
   // the platform's quit button or menu: true = close now (nothing is asked: the song comes back at the next start)
   bool closeAsked() { return mayQuit(); }
   bool reopenLast();  // the song as it was at the last quit, never-saved work included; false = there is none
+  // the same in steps, for the splash: the file is read on another thread while the window goes on drawing.
+  // 0 = still reading (call again on a later frame), 1 = the song is back, -1 = there is none
+  int reopenStep();
   // what the listening stage does: the reference window's mode with the Settings' mono, swap and safety limiter
   void setListenMode(const std::string& mode) { fListenMode = mode; sendListen(); }
   void sendListen();
@@ -131,6 +137,12 @@ class AppCore {
   void foundSounds(const std::vector<std::string>& paths);
   bool newDefault();  // the template picked for new songs (Start screen, right-click), else the plain one
   plug::PluginHost& plugins() { return *fPlug; }  // stage 13: VST3 plug-ins
+  // task ARA: the ARA plug-in (Melodyne...) that plays a track's clips; its name for a clip's track ("" = none); the clip
+  // opened in it (with: put this plug-in first on the track when there is none)
+  plug::AraHost* ara() { return fAra.get(); }
+  bool araOn(int track, std::string* key = nullptr, std::string* name = nullptr) const;
+  std::string araOnClip(const std::string& clip) const;
+  void araEdit(const std::string& clip, const plug::Found* with = nullptr);
   // task NBM: the one-press benchmark B1 (sizes "light" | "normal" | "heavy" | "all")
   bench::B1Runner& bench() { return *fB1; }
   Host& host() { return fHost; }
@@ -179,6 +191,12 @@ class AppCore {
   void lookBack(const SongTab& t);
   bool inNewTab(const std::function<bool()>& open, bool blank = false);
   bool loadTab(const SongTab& t, std::string& err);
+  std::string tabFile(const SongTab& t, bool& kept) const;       // the file a tab is read from; "" = it is not there any more
+  void tabRead(const SongTab& t, bool kept, song::Song& s) const;  // a read song gets the tab's name and file back
+  std::vector<SongTab> lastTabs(int& cur);                        // the tabs of the last session that can still be read
+  bool lastShown(std::vector<SongTab>& tabs, int cur);            // tabs[cur] is on screen: the rest of the session follows
+  struct Reading;                                                  // reopenStep: the file being read on another thread
+  std::shared_ptr<Reading> fReading;  // (shared: its type is known in song_keep.cpp only)
   void renameTab(int i);
   bool openCopy(const std::string& file, const std::string& name);
   void saveACopy();
@@ -246,14 +264,32 @@ class AppCore {
   float fScale = 1;
   std::unique_ptr<frame::AppFrame> fFrame;  // after fUi: destroyed first
   std::unique_ptr<Comfort> fComfort;
+  plug::Faces* fFaces = nullptr;   // the song's plug-ins as the panels show them (a view: it goes with the others)
+  void plugBases();  // the plug-ins that modulators move are read, and the song keeps where their knobs stand
+  std::set<std::string> fBased;
+  long fFacesOf = -1;             // the song they belong to
   std::unique_ptr<plug::PluginHost> fPlug;  // after fArr's engine is made; destroyed before the views
   void plugCovered();
+  class ScanClock;
+  bool fToldPlugins = false;
   class PlugClock;  // core/plug_keep.cpp: the settings of the song's plug-ins
-  void wirePlugs();
+  void wirePlugs(bool atStart);
+  void tellPlugins(bool asked);  // what a look for plug-ins found; asked = also when it was nothing
   void unwirePlugs();
   void addPlugin(const plug::Found& p);  // the plug-ins window's Add
   void settlePlugs();  // what is set in the plug-ins right now is in the song
   bool fSettling = false;
+  // task ARA (core/ara_keep.cpp): ARA plug-ins' edits in the song, the selection in their editors, their transport buttons
+  class AraClock;
+  struct AraWant { std::string key, clip, name; double until = -1; bool asking = false; };  // a clip waits for its plug-in to load
+  std::unique_ptr<plug::AraHost> fAra;
+  AraClock* fAraClock = nullptr;
+  AraWant fAraWant;
+  std::map<std::string, std::string> fAraSel;  // plug-in key -> the selected clips it was told
+  bool fAraSettling = false;
+  void wireAra();
+  void unwireAra();
+  void araTick(double now);
   void feedDock();
   bool isMasterAt(int t) const;  // the dock counts the Master as one more track behind the song's
   void feedDucks();

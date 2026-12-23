@@ -17,7 +17,7 @@
 - Installed Electron apps get no more updates. Their MG1 hand-over folder (docs/native-migration.md section 4) is imported by Fortuan Native at start (`FileServices::autoImportFromElectron`).
 - Plans and rules of the native work: docs/native-ui/ (start with README.md) and docs/lanes/nui-next.md. Build and checks: `.github/workflows/native-ui.yml` (Linux, Windows clang-cl, Mac universal, web preview), `native-ci.yml` (engine), `native-instruments.yml`, `native-lab.yml`.
 - The app only has to work: no bit-for-bit or pixel parity with the old web app. Licence GPL-3.0-or-later; every new library must be GPLv3-compatible and get a NOTICE.md line. Windows is checked by CI only.
-- One logo (Ilja, 22 Dec 2026): the white 4-2-1 rings with the gold centre on navy (`native/app/res/icon/`, reference docs/brand/fortuan-app-icon.png). The old atom logo and the theme icons are deleted; never bring them back or draw a new icon from docs/app-icon-*.md, which is history.
+- One logo (Ilja, 23 Dec 2026): the cartouche, a solid pill with a wave cut out and an end line on its right (docs/brand/README.md; the app icon in `native/app/res/icon/` is built by tools/native-app/make_icon.py; the Settings button draws it in arrange/settings_mark.cpp). The 4-2-1 rings, the old atom logo and the theme icons are gone; never bring them back or draw a new icon from docs/app-icon-*.md, which is history. The axolotl is the assistant's picture only.
 - Old projects (the user's decision R0): projects saved by earlier versions need not open; a project saved by the current version must reopen with everything.
 
 ## CPU rules for every new feature (Ilja, 11 Dec 2026, task CPR)

@@ -60,6 +60,7 @@ struct FrzTake {
 };
 struct AClip { long at = 0, off = 0, len = 0; float gain = 1; std::shared_ptr<const std::vector<float>> L, R;
     std::string src;   // task ARA stage 2: the sound file's name (an ARA audio source's id)
+    std::string id;    // task ARA: the clip's id in the song ("id" in the scene), for ARA selection and notes; may be empty
     std::shared_ptr<ClipEnv> env;   // task NB 1.25: the clip's envelopes (mix/clip_env.h), null when none drawn
     long fi = 0, fo = 0; float ki = 1, ko = 1;   // task NB, clip fades: lengths in frames, curve exponents (the page's fadeK)
     bool si = false, so = false;   // task CDS: S-shaped fade in / out (raised cosine, then the curve exponent; the page's cdsF)

@@ -1,4 +1,4 @@
-// Fortuan Native: the waves of Wavetable and Venom and the built-in samples, for their pictures (see inst_sound.h).
+// Fortuan Native: the waves of Wavetable and Ballistic and the built-in samples, for their pictures (see inst_sound.h).
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -74,7 +74,7 @@ std::vector<std::vector<double>> tableHarmonics(const std::string& name) {
 
 std::vector<std::vector<float>> venomCycles(int i) {
   namespace v = fn_pic_al::inst;
-  const std::vector<float> b = v::buildTable(std::clamp(i, 0, v::NTAB - 1));
+  const std::vector<float> b = v::buildTable(v::tabIndex(i));
   std::vector<std::vector<float>> o;
   for (int f = 0; f < v::NF; ++f) { const float* p = b.data() + (size_t)(f * v::NM) * v::TW; o.emplace_back(p, p + v::TS); }
   return o;
@@ -108,7 +108,7 @@ const WaveTable& venomTable(long long number) {
   if (number >= 16)
     if (const WaveTable* T = own(number - 16, fn_pic_al::inst::NF)) return *T;
   static std::map<int, WaveTable> made;
-  const int i = number >= 16 ? 0 : std::clamp((int)number, 0, fn_pic_al::inst::NTAB - 1);
+  const int i = fn_pic_al::inst::tabIndex(number);
   WaveTable& T = made[i];
   if (!T.w.empty()) return T;
   const std::vector<float> b = fn_pic_al::inst::buildTable(i);

@@ -58,7 +58,7 @@ WarpBar::WarpBar(ArrangeScreen* s) : fS(s) {
   fQ = pill(Ic::None, "Quantize: Off", true, [this] { quantizeMenu(); }, "Quantize: the markers sit on this grid, as far as Amount says. Off puts them back");
   fHits = pill(Ic::None, "Find Hit Markers", false, [this] { hitsPress(); },
                "A marker on every loud start. Sensitivity sets how many; press again to take them away. Markers you moved stay");
-  pill(Ic::None, "Clear all", false, [this] { clearAll(); }, "Clear all: remove every marker between the clip's first and last");
+  fClear = pill(Ic::None, "Clear all", false, [this] { clearAll(); }, "Clear all: remove every marker between the clip's first and last");
   auto ab = [this](bool warped) {
     return [this, warped] {
       song::Song* S = fS->song();
@@ -68,6 +68,8 @@ WarpBar::WarpBar(ArrangeScreen* s) : fS(s) {
   };
   fA = pill(Ic::None, "A", false, ab(false), "A: hear the clip as it was recorded");
   fB = pill(Ic::None, "B", false, ab(true), "B: hear the clip warped");
+  pill(Ic::None, "A\xE2\x86\x92" "B", false, [this] { if (copyAB() && window()) window()->notify("B is a copy of A now, the clip as it was recorded: no markers moved. Cmd+Z brings them back.", 0); },
+       "Copy A into B: B starts again from the clip as it was recorded (undo with Cmd+Z)");
   pill(Ic::None, "Reset", false, [this] { if (!reset() && window()) window()->notify("Nothing to reset: the clip is as it was when you opened the warp view.", 0); },
        "Put the clip back to how it was when you opened the warp view (undo with Cmd+Z)");
   add<PicSep>();
@@ -125,7 +127,7 @@ void WarpBar::sync() {
     std::erase_if(fOrg, [&](const auto& o) { return !has(o.first); });
     keep(fIds);
   }
-  if (other) fS->warpSel = -1;
+  if (set) fS->warpPicks.clear();
   if (set || id.empty()) fS->wzFollow(id);  // task WLP5c: the clip in view, its loop, and the view back on leave (the page's wzEnter/wzLeave)
   if (id.empty()) { if (!hidden()) setHidden(true); if (fPill && !fPill->hidden()) fPill->setHidden(true); return; }
   S->findClip(id, a, b);
@@ -171,6 +173,8 @@ void WarpBar::syncTools() {
   if (!fSens->dragging()) fSens->setValue((float)fS->wzSens);
   std::string q = "Off";
   for (auto [v, l] : kGrids) if (std::fabs(c.warpGrid - v) < 1e-9 && v > 0) q = l;
+  if (const size_t t = q.find(" triplets"); fTight && t != std::string::npos) q = q.substr(0, t) + " T";
+  fClear->setText(fTight ? "Clear" : "Clear all");
   fQ->setText((fTight ? "Q: " : "Quantize: ") + q);
   fQ->setOn(c.warpGrid > 0);
   const int n = count();
@@ -340,6 +344,7 @@ void WarpBar::syncSnap() {
   std::string l = "Song grid";
   for (auto [v, n] : kSnaps)
     if (fS->wzSnap == v) { l = n; if (l == "Song grid (top bar snap)") l = "Song grid"; }
+  if (const size_t t = l.find(" triplets"); fTight && t != std::string::npos) l = l.substr(0, t) + " T";
   fSnap->setText((fTight ? "Snap " : "Snap: ") + (fTight && l == "Song grid" ? "song" : fTight && l.rfind("Only", 0) == 0 ? "hits" : fTight && l.rfind("Free", 0) == 0 ? "off" : l));
   fSnap->setOn(true);
 }
@@ -391,6 +396,21 @@ bool WarpBar::clearAll() {
   std::vector<song::WarpPt> out{w.front(), w.back()};
   if (S->setWarp(fId, true, &out, false)) { fS->edited(); return true; }
   return false;
+}
+
+bool WarpBar::copyAB() {
+  song::Song* S = fS->song();
+  int a, b;
+  if (!S || fId.empty() || !S->findClip(fId, a, b)) return false;
+  fm::Value w = S->clipValue(fId).get("warp");
+  if (!w.isObj()) w = fm::emptyObj();
+  w = fm::objWith(w, fm::key("on"), fm::Value::boolean(true));
+  w = fm::objWith(w, fm::key("pts"), song::Song::warpPtsValue(S->plainWarp(S->tracks[a].clips[b])));
+  for (const char* k : {"qg", "qa", "hs"}) if (w.find(k)) w = fm::objWithout(w, fm::key(k));  // nothing pulls at it either
+  if (!S->editClip(fId, "Copy A to B", [&](fm::Value& v) { v = fm::objWith(v, fm::key("warp"), w); return true; }, false)) return false;
+  fS->warpPicks.clear();
+  fS->edited();
+  return true;
 }
 
 bool WarpBar::quantize(double grid) {
@@ -460,6 +480,48 @@ void WarpBar::linkMenu() {
   openMenu(*window(), items, {r.left(), r.bottom() + 4});
 }
 
+// ---- the picked markers
+
+bool ArrangeScreen::warpPicked(const song::Clip& c, double s) const {
+  for (double q : warpPicks) if (std::fabs(q + c.wgO - s) < 1e-6) return true;
+  return false;
+}
+
+void ArrangeScreen::pickWarp(const song::Clip& c, double s, bool toggle) {
+  const bool inner = c.warp.size() > 2 && s > c.warp.front().s && s < c.warp.back().s;
+  const bool was = warpPicked(c, s);
+  if (!toggle) warpPicks.clear();
+  if (inner && toggle && was) std::erase_if(warpPicks, [&](double q) { return std::fabs(q + c.wgO - s) < 1e-6; });
+  else if (inner) warpPicks.push_back(s - c.wgO);
+  fTimeline->invalidate();
+}
+
+void ArrangeScreen::pickWarpBetween(const song::Clip& c, double b0, double b1, const std::vector<double>& with) {
+  std::vector<double> p = with;
+  const double og = c.start - c.off;
+  for (size_t i = 1; i + 1 < c.warp.size(); ++i) {
+    const double b = og + c.warp[i].b, s = c.warp[i].s - c.wgO;
+    if (b >= b0 && b <= b1 && std::none_of(p.begin(), p.end(), [&](double q) { return std::fabs(q - s) < 1e-6; })) p.push_back(s);
+  }
+  if (p == warpPicks) return;
+  warpPicks = std::move(p);
+  fTimeline->invalidate();
+}
+
+bool ArrangeScreen::deletePickedWarp() {
+  int ti, ci;
+  if (!fSong || !fWarpBar || warpPicks.empty() || !fSong->findClip(fWarpBar->clipId(), ti, ci)) return false;
+  const song::Clip& c = fSong->tracks[ti].clips[ci];
+  std::vector<song::WarpPt> w;
+  for (size_t i = 0; i < c.warp.size(); ++i)
+    if (i == 0 || i + 1 == c.warp.size() || !warpPicked(c, c.warp[i].s)) w.push_back(c.warp[i]);
+  if (w.size() == c.warp.size()) return false;
+  warpPicks.clear();
+  if (!fSong->setWarp(fWarpBar->clipId(), true, &w, false)) return false;
+  edited();
+  return true;
+}
+
 bool ArrangeScreen::deleteWarpMarker(const std::string& id, double s) {
   int ti, ci;
   if (!fSong || !fSong->findClip(id, ti, ci)) return false;
@@ -468,7 +530,7 @@ bool ArrangeScreen::deleteWarpMarker(const std::string& id, double s) {
   for (size_t i = 1; i + 1 < w.size(); ++i) {
     if (std::fabs(w[i].s - s) > 1e-6) continue;
     w.erase(w.begin() + (long)i);
-    warpSel = -1;
+    warpPicks.clear();
     if (!fSong->setWarp(id, true, &w, false)) return false;
     edited();
     return true;

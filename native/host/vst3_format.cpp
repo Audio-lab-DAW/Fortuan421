@@ -239,6 +239,14 @@ public:
         return v;
     }
     double getParam(uint32_t id) const override { return controller ? controller->getParamNormalized(id) : 0; }
+    // values of lanes and modulators for the next block: written and read by the audio thread that plays this plug-in
+    void automate(uint32_t id, double value) override {
+        for (int i = 0; i < autoN_; i++) if (auto_[i].id == id) { auto_[i].v = value; return; }
+        if (autoN_ < kAuto) auto_[autoN_++] = {id, value};
+    }
+    static constexpr int kAuto = 256;
+    struct AutoVal { uint32_t id; double v; } auto_[kAuto];
+    int autoN_ = 0;
     void setParam(uint32_t id, double value) override {
         handler.touch(id);
         if (controller) controller->setParamNormalized(id, value);
@@ -441,8 +449,10 @@ public:
             if (events.addEvent(e) != kResultOk) dRej++;
         }
         if (transferLock.try_lock()) { transfer.transferChangesTo(inChanges); unheard = false; transferLock.unlock(); }
+        for (int i = 0; i < autoN_; i++) { int32 qi = 0; if (IParamValueQueue* q = inChanges.addParameterData(auto_[i].id, qi)) { int32 pi = 0; q->addPoint(0, auto_[i].v, pi); } }
+        autoN_ = 0;
         if (inChanges.getParameterCount() > 0) dParams += inChanges.getParameterCount();
-        double ppq = (double)c.samplePos / c.sampleRate * c.tempo / 60.0;
+        double ppq = c.beats();
         pctx.state = (c.playing ? Vst::ProcessContext::kPlaying : 0) | Vst::ProcessContext::kTempoValid | Vst::ProcessContext::kTimeSigValid | Vst::ProcessContext::kProjectTimeMusicValid | Vst::ProcessContext::kContTimeValid;
         pctx.sampleRate = c.sampleRate; pctx.tempo = c.tempo; pctx.projectTimeSamples = c.samplePos; pctx.continousTimeSamples = c.samplePos;
         pctx.projectTimeMusic = ppq; pctx.timeSigNumerator = 4; pctx.timeSigDenominator = 4;
@@ -700,23 +710,7 @@ public:
         return v;
     }
     std::vector<std::string> findBundles(const std::vector<std::string>& folders) const override {
-        std::vector<std::string> out;
-        namespace fs = std::filesystem;
-        std::function<void(const fs::path&, int)> walk = [&](const fs::path& dir, int depth) {
-            std::error_code ec;
-            if (depth > 6 || !fs::is_directory(dir, ec)) return;
-            std::vector<fs::path> items;
-            for (fs::directory_iterator it(dir, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec)) items.push_back(it->path());
-            std::sort(items.begin(), items.end());
-            for (auto& p : items) {
-                if (p.extension() == ".vst3") out.push_back(p.string());      // a bundle (a folder) or a single file: do not look inside
-                else if (fs::is_directory(p, ec)) walk(p, depth + 1);
-            }
-        };
-        for (auto& f : folders) {
-            if (fs::path(f).extension() == ".vst3") out.push_back(f); else walk(f, 0);
-        }
-        return out;
+        return findPluginFiles(folders, ".vst3");
     }
     // task ARA stage 1 (docs/ara-plan.md): does this bundle carry an ARA main factory? As JUCE does it: a class of
     // category "ARA Main Factory Class" in the VST3 factory means every audio class of the bundle can be bound to an

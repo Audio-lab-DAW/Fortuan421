@@ -54,6 +54,16 @@ int main() {
     const Buf h = minus(play(1.2, with("hnoise", 100), mid), note), h35 = minus(play(1.2, with("hnoise", 35), mid), note);
     check(rms(h, .05, .13) > body, "hammer noise 100 % is louder than the note's start", rms(h, .05, .13), body);
     check(rms(h35, .05, .13) > .1 * body && rms(h35, .05, .13) < .6 * body, "hammer noise 35 %: as in the recording", rms(h35, .05, .13), body);
+    // the hammers' own controls: every material is another sound, also in how the strings are struck; tone, length and pitch move the knock
+    auto knock = [&](Set o) { Set on = dry, off = dry; for (auto& q : o) { on.push_back(q); off.push_back(q); } on.push_back({"hnoise", 100}); return minus(play(1.2, on, mid), play(1.2, off, mid)); };
+    auto high = [&](const Buf& x) { double e = 0; for (size_t i = 2401; i < 9600; i++) e += (x[i] - x[i - 1]) * (double)(x[i] - x[i - 1]); return std::sqrt(e / 7199) / rms(x, .05, .2); };   // how bright
+    for (int m : {0, 2, 3, 4}) { const Buf x = knock({{"hmat", (double)m}}); check(rms(minus(x, h), .05, .13) > .3 * rms(h, .05, .13) && rms(x, .05, .13) > .5 * body, "a hammer of another material: another knock, still heard", m, rms(x, .05, .13)); }
+    const double plain = high(note), tacks = high(play(1.2, with("hmat", 4), mid)), soft0 = high(play(1.2, with("hmat", 0), mid)); check(tacks > 1.2 * plain && soft0 < .9 * plain, "tacks strike the strings brighter, soft felt darker, also without the knock", soft0, tacks);
+    const double dark = high(knock({{"htone", -80}})), asIs = high(h), light = high(knock({{"htone", 80}})); check(dark < .7 * asIs && light > 1.4 * asIs, "hammer tone: darker, brighter", dark, light);
+    const Buf brief = knock({{"hlen", 20}}), lengthy = knock({{"hlen", 200}}); check(rms(brief, .12, .25) < .5 * rms(h, .12, .25) && rms(lengthy, .12, .25) > 1.5 * rms(h, .12, .25), "hammer length: shorter, longer", rms(brief, .12, .25), rms(lengthy, .12, .25));
+    for (double p : {-7., 5.}) { const Buf x = knock({{"hpitch", p}}); const double at = tone(x, 523.3, .06, .3), off = tone(x, 523.3 * std::pow(2, p / 12), .06, .3); check(rms(minus(x, h), .05, .13) > .3 * rms(h, .05, .13) && off < std::max(at, .1 * body), "hammer pitch: another knock, the strings in it stay in tune", at, off); }
+    auto tail = [&](double hn) { return rms(play(3, with("hnoise", hn), {{0, 2, 64, 1}, {.05, 1, 60, .8}, {.3, 0, 60, 0}}), 1.5, 3); }; const double t35 = tail(35), t100 = tail(100);
+    check(t100 < 1.3 * t35, "a loud hammer does not flood the pedal's wash", t35, t100);
     const Buf k = minus(play(1.2, with("knoise", 100), mid), note); check(rms(k, .05, .2) > .6 * rms(note, .05, .2), "key noise 100 % stands beside the note", rms(k, .05, .2), rms(note, .05, .2));
     check(rms(k, .6, .8) > .01, "the key coming up is heard", rms(k, .6, .8));
     const Buf d = minus(play(1.2, with("dnoise", 100), mid), note); check(rms(d, .6, .75) > rms(note, .6, .75), "damper noise 100 % is louder than the note it stops", rms(d, .6, .75), rms(note, .6, .75));

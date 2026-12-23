@@ -9,7 +9,7 @@ Piano runs in **421Thalamus**, adds **zero latency**, uses about `2 to 3 %` of o
 (Source of every name, range, default and preset below: `docs/piano.md`, `al::inst::Piano` in `native/instruments/piano.cpp`, and the Piano in `native/app/devices/catalog.json` and `inst_presets.json`. The recipes are starting points to tune by ear.)
 
 ## The idea in one minute
-1. **Add a Piano track and pick a piano type.** A fresh Piano loads **Basics > Default**: the studio grand, close and clear. Open **Preset** at the top of the panel for the other **8 Starting points**: `Concert Grand`, `Studio Grand`, `Jazz Grand`, `Bright Pop Grand`, `Upright Piano`, `Felt Piano`, `Honky-tonk`, and `Vintage Upright`.
+1. **Add a Piano track and pick a piano type.** A fresh Piano loads **Basics > Default**: the studio grand, close and clear. Open **Preset** at the top of the panel for the other **11 Starting points**: `Concert Grand`, `Studio Grand`, `Jazz Grand`, `Bright Pop Grand`, `Upright Piano`, `Felt Piano`, `Honky-tonk`, `Vintage Upright`, `Tack Piano`, `Wooden Hammers`, and `Soft Hammers`.
 2. **Follow the physical chain:**
    - **Hammers**: the harder you play, the louder and brighter each note gets, as measured on the real piano, shaped by **Hardness**, **Dynamics**, **Strike point**, **Felt mute**, and the soft pedal (**CC 67**).
    - **Strings**: the measured strings of each key, with **Stiffness**, **Stretch** tuning, **Unison** detune, **Condition** ageing, the fast first fade (**Prompt decay**) and the long singing one (**Sustain**).
@@ -23,7 +23,7 @@ Piano runs in **421Thalamus**, adds **zero latency**, uses about `2 to 3 %` of o
    - **Keyboard & noise lamps:** the 88-key keyboard lights held keys bright amber and fading keys warm orange. Just above the keys sit three tiny indicator lamps (**`hammer`**, **`keys`**, **`dampers`**) showing their slider levels and flashing as those mechanisms fire.
    - *(In the native desktop app's device card, a streamlined vector overhead piano mirrors **Body**, **Strike point**, and **Hardness**.)*
 4. **Navigate the four parameter tabs** (Fortuan remembers your last open tab per track):
-   - **Piano** ("The hammers and the sounds of the mechanism: hammer, keys, dampers, pedal"): **Hammers** and **Noises**.
+   - **Piano** ("The hammers and the sounds of the mechanism: hammer, keys, dampers, pedal"): **Hammers**, **Hammer sound** and **Noises**.
    - **Strings** ("Tuning, stiffness and how the strings ring and stop"): **Strings** and **Decay**.
    - **Body** ("The case, the soundboard, the lid and the room"): **Body** and **Space**.
    - **Output** ("Voices, tuning and level"): **Keys** and **Output** (with **Volume** and one-click **Render**).
@@ -37,7 +37,7 @@ Tips:
 ## What each control does, in sound terms
 
 ### Preset menu & Preview (top of device)
-- **Preset**: **Basics > Default** plus **8 Starting points** (listed below).
+- **Preset**: **Basics > Default** plus **11 Starting points** (listed below).
 - **Preview** (`▶` button on the preset bar): press and hold to play middle C (`C4`, held for at least `0.35 s`); release to let the damper land naturally.
 
 ### `Piano` tab
@@ -45,13 +45,20 @@ Tips:
 #### `Hammers` box
 Shapes how the felt hammers hit the strings:
 - **Hardness** (`0 to 100 %`, default `55 %`): firmness of the hammer felt. Low values (`10–35 %`) give a soft, round, dark ballad tone; high values (`70–100 %`) produce a bright, crisp, singing attack. Playing harder on your keyboard *always* makes the strike shorter and brighter on top of this knob.
-- **Dynamics** (`0 to 100 %`, default `50 %`): sets the volume span between your softest and hardest key velocities, from a tight, mix-ready **`18 dB`** at `0 %` up to a wide concert-hall **`50 dB`** at `100 %`.
+- **Dynamics** (`0 to 100 %`, default `34 %`): sets the volume span between your softest and hardest key velocities, from a tight, mix-ready **`18 dB`** at `0 %` up to a wide concert-hall **`50 dB`** at `100 %`.
 - **Strike point** (`6 to 20 %`, default `12 %`): where along the string's length the hammer strikes (roughly `1/17` to `1/5` from the end, default `~1/8`). Lower values (`6–10 %`, closer to the bridge/end) sound thinner, brighter, and more nasal; higher values (`15–20 %`, further inward) cancel upper harmonics for a rounder, hollower, softer tone.
 - **Felt mute** (`0 to 100 %`, default `0 %`): lowers a strip of cloth felt between the hammers and the strings — the practice/moderator pedal found on upright pianos. Softens the hammer blow, darkens upper partials, rolls off presence and treble, and gives a hushed, intimate, close-up sound.
 
+#### `Hammer sound` box
+Changes what the hammers are made of and how their knock sounds. Turn **Hammer noise** up to hear it best:
+- **Hammers** (`Soft felt`, `Felt`, `Hard felt`, `Wood`, `Tacks`; default `Felt`, as recorded): the material. Softer is rounder and darker, harder is brighter, also in the strings. **Wood** adds a short wooden click, **Tacks** the metal tick of thumbtacks pressed into the felt (the tack piano of saloons and old pop records).
+- **Hammer tone** (`-100 to 100 %`, default `0 %`): from a dull thud to a thin, bright tick.
+- **Hammer length** (`10 to 200 %`, default `100 %`): from a very short tap to a longer thump.
+- **Hammer pitch** (`-12 to 12 st`, default `0 st`): a bigger, lower hammer or a smaller, higher one. The notes stay in tune.
+
 #### `Noises` box
 `0 %` is off, about `30 to 35 %` is what you hear beside a real piano, and `100 %` puts the noise clearly in front of the note:
-- **Hammer noise** (`0 to 100 %`, default `35 %`): the knock of the hammer through the soundboard and frame. `35 %` is as recorded; `100 %` is `16 dB` louder.
+- **Hammer noise** (`0 to 100 %`, default `45 %`): the knock of the hammer through the soundboard and frame. `35 %` is as recorded; `100 %` is up to `22 dB` louder, well in front of the note.
 - **Key noise** (`0 to 100 %`, default `30 %`): the thump when a key lands on the keybed just after the hammer hits, and the lighter knock when it comes back up.
 - **Damper noise** (`0 to 100 %`, default `30 %`): the felt landing on a ringing string when you let a key go (`A0–E6`).
 - **Pedal noise** (`0 to 100 %`, default `30 %`): the thump and the lifting or falling dampers each time you press or release the sustain pedal (`CC 64`).
@@ -76,13 +83,13 @@ Shapes the piano's characteristic two-stage envelope and damping:
 
 #### `Body` box
 Models the wooden cabinet, soundboard, sympathetic strings, and lid:
-- **Body** (`0 to 100 %`, default `75 %`): picks the piano. Above `85 %` it is the concert grand (Steinway B), `45–85 %` the studio grand (Yamaha C5), below `45 %` the upright (Knight). Within each one, higher is bigger and fuller, lower is smaller and thinner.
-- **Soundboard** (`0 to 100 %`, default `15 %`): adds extra short, woody ringing on top of what the measured pianos already have.
-- **Resonance** (`0 to 100 %`, default `45 %`): the other strings ringing along. Subtle without the pedal (only the highest strings, which have no dampers), rich and blooming while you hold the sustain pedal (`CC 64`).
-- **Lid** (`0 to 100 %`, default `65 %`): opens or closes the piano lid, sweeping both `2.6 kHz` presence and a `5.5 kHz` treble shelf from closed and dark (`0 %`) to wide-open concert sparkle (`100 %`).
+- **Body** (`0 to 100 %`, default `82 %`): picks the piano. Above `85 %` it is the concert grand (Steinway B), `45–85 %` the studio grand (Yamaha C5), below `45 %` the upright (Knight). Within each one, higher is bigger and fuller, lower is smaller and thinner.
+- **Soundboard** (`0 to 100 %`, default `20 %`): adds extra short, woody ringing on top of what the measured pianos already have.
+- **Resonance** (`0 to 100 %`, default `45 %`): the other strings ringing along. Subtle without the pedal (only the highest strings, which have no dampers). While you hold the sustain pedal (`CC 64`) every string answers in a long, soft wash, at `45 %` about as strong as on a real concert grand.
+- **Lid** (`0 to 100 %`, default `62 %`): opens or closes the piano lid, sweeping both `2.6 kHz` presence and a `5.5 kHz` treble shelf from closed and dark (`0 %`) to wide-open concert sparkle (`100 %`).
 
 #### `Space` box
-- **Room** (`0 to 100 %`, default `12 %`): blends an acoustic room around the piano (`0.8–1.4 s` stereo network), from dry close miking (`0–10 %`) to a warm recital hall (`30–60 %`).
+- **Room** (`0 to 100 %`, default `16 %`): blends an acoustic room around the piano (`0.8–1.4 s` stereo network), from dry close miking (`0–10 %`) to a warm recital hall (`30–60 %`).
 - **Width** (`0 to 100 %`, default `80 %`): stereo width of the piano.
 - **Listen from** (`Player`, `Audience`, `Mono`; default **`Player`**):
   - **`Player`**: bass on the left, treble on the right — sitting at the bench.
@@ -106,19 +113,22 @@ Models the wooden cabinet, soundboard, sympathetic strings, and lid:
 - **Soft pedal / Una corda (`CC 67`)**: `≥ 64` shifts the action so hammers strike 2 of 3 strings (barely grazing the first string) with a softer, rounder part of the felt — gentler attack and warmer highs without changing your playing velocity.
 - **Pitch bend & Mod wheel (`CC 1`)**: intentionally ignored on an acoustic piano. Use **Modulators** or track automation on any Piano knob (such as **Lid**, **Felt mute**, **Hammer noise**, or **Room**) when you want expressive movement.
 
-### Built-in presets (9 menu entries: Default + 8 Starting points)
+### Built-in presets (12 menu entries: Default + 11 Starting points)
 Every preset is voiced independently and level-matched within roughly `2 dB`:
 - **Basics (1):**
   - **Default**: the studio grand as measured, in a small room.
-- **Starting points (8):**
-  - **Concert Grand**: the Steinway in a hall, wide and full (`Body 100%`, `Room 24%`, `Resonance 55%`).
-  - **Studio Grand**: the Yamaha, close and dry, with a little more of the action (`Body 75%`, `Room 8%`, `Hammer 38%`).
+- **Starting points (11):**
+  - **Concert Grand**: the Steinway in a hall, wide and full (`Body 100%`, `Room 28%`).
+  - **Studio Grand**: the Yamaha, close and dry, with a little more of the action (`Body 83%`, `Room 14%`, `Hammer 48%`).
   - **Jazz Grand**: warm Steinway with softer hammers and a lower lid (`Body 90%`, `Hardness 44%`, `Lid 54%`).
-  - **Bright Pop Grand**: hard, bright hammers and tight dynamics that cut through a mix (`Body 70%`, `Hardness 82%`, `Lid 84%`, `Dynamics 32%`).
-  - **Upright Piano**: the Knight upright with lively key sound (`Body 25%`, `Hammer 42%` / `Key 42%`).
-  - **Felt Piano**: the upright with felt between hammers and strings (`Felt mute 60%`, `Hammer 52%` / `Key 62%` / `Damper 58%`). Hushed and close, with the mechanism right in your ear.
+  - **Bright Pop Grand**: hard, bright hammers and tight dynamics that cut through a mix (`Body 76%`, `Hardness 82%`, `Lid 84%`, `Dynamics 32%`).
+  - **Upright Piano**: the Knight upright with lively key sound (`Body 25%`, `Hammer 52%` / `Key 42%`).
+  - **Felt Piano**: the upright with felt between hammers and strings (`Felt mute 60%`, `Hammer 62%` / `Key 62%` / `Damper 58%`). Hushed and close, with the mechanism right in your ear.
   - **Honky-tonk**: a saloon upright whose strings drifted apart (`Unison 9 ct`, `Condition 38%`, `Hardness 74%`).
-  - **Vintage Upright**: an old family upright (`Body 12%`, `Condition 65%`, `Unison 2.6 ct`, `Hammer 50%` / `Key 54%`).
+  - **Vintage Upright**: an old family upright (`Body 12%`, `Condition 65%`, `Unison 2.6 ct`, `Hammer 60%` / `Key 54%`).
+  - **Tack Piano**: an upright with tacks in its hammers, bright and ticking (`Hammers Tacks`, `Hammer 58%`).
+  - **Wooden Hammers**: the Yamaha struck with wood (`Hammers Wood`, `Hammer 62%`, `Hammer length 120%`).
+  - **Soft Hammers**: the Steinway with soft felt and a dull, warm knock (`Hammers Soft felt`, `Hammer 48%`, `Hammer tone -20%`).
 
 ## Four quick recipes (starting points)
 

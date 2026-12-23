@@ -261,6 +261,7 @@ if(VST3_SDK_ROOT)   # task NB N3 W4: also on Windows (module_win32, the scanner 
 
   set(AL_HOST_SOURCES
     host/vst3_format.cpp
+    host/clap_format.cpp   # CLAP headers: third_party/clap (MIT)
     host/scan.cpp
     host/diag.cpp
     ${VST3_SDK_ROOT}/public.sdk/source/vst/hosting/plugprovider.cpp
@@ -270,6 +271,8 @@ if(VST3_SDK_ROOT)   # task NB N3 W4: also on Windows (module_win32, the scanner 
   if(APPLE)
     list(APPEND AL_HOST_SOURCES ${VST3_SDK_ROOT}/public.sdk/source/vst/hosting/module_mac.mm)
     set_source_files_properties(${VST3_SDK_ROOT}/public.sdk/source/vst/hosting/module_mac.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+    list(APPEND AL_HOST_SOURCES host/au_format.mm)   # Audio Units
+    set_source_files_properties(host/au_format.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
   elseif(WIN32)   # task NB N3 W4
     list(APPEND AL_HOST_SOURCES ${VST3_SDK_ROOT}/public.sdk/source/vst/hosting/module_win32.cpp host/proc_win.cpp)
   else()
@@ -279,7 +282,7 @@ if(VST3_SDK_ROOT)   # task NB N3 W4: also on Windows (module_win32, the scanner 
   target_include_directories(alhost PUBLIC ${VST3_SDK_ROOT})
   target_link_libraries(alhost PUBLIC sdk_hosting)
   if(APPLE)
-    target_link_libraries(alhost PUBLIC "-framework CoreFoundation" "-framework Foundation")
+    target_link_libraries(alhost PUBLIC "-framework CoreFoundation" "-framework Foundation" "-framework Cocoa" "-framework AudioToolbox" "-framework AVFoundation" "-framework CoreAudioKit")
   elseif(WIN32)   # task NB N3 W4: module_win32 finds the user's folders through the shell
     target_link_libraries(alhost PUBLIC shell32 ole32)
   else()
@@ -290,6 +293,7 @@ if(VST3_SDK_ROOT)   # task NB N3 W4: also on Windows (module_win32, the scanner 
   # the controller's messages from a loader thread (as we suspect Phase Plant and Pigments need). Built only for the tests.
   if(AL_SDK_EXAMPLES)
     add_subdirectory(testapp/strictsynth)
+    add_subdirectory(testapp/claptest)
   endif()
 
   if(NOT WIN32)   # task NB N3 W4: the command line host stays a Mac and Linux tool

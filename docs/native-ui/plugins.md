@@ -1,7 +1,25 @@
-# Fortuan Native: VST3 plug-ins (task NUI stage 13)
+# Fortuan Native: plug-ins (VST3, CLAP, and Audio Units on the Mac)
 
 421Thalamus hosts the plug-ins (native/engine/plug/, built with the VST 3 SDK) and is linked into the app, so the
 plug-ins run in the app's own process. The app side is native/app/plugins/ (one module, one owner).
+
+## Formats
+- One interface, `al::PluginInstance` (native/host/plugin_api.h), with three implementations: `vst3_format.cpp`,
+  `clap_format.cpp` (CLAP's own C headers in third_party/clap, MIT) and `au_format.mm` (Mac; the version 2 C interface, which
+  also reaches version 3 units). Nothing above it knows formats: the path tells which one it is (`formatOf`: `.clap`, `au:` and
+  24 hexadecimal digits, else VST3), and in a song every plug-in is a device of type `vst3`, whatever its format.
+- A plug-in that is there in several formats shows once, VST3 before CLAP before AU (`browserDefs`; Settings > Plug-ins,
+  "Show a plug-in once for each format").
+- `native/testapp/claptest`: a small CLAP plug-in for the checks (target `al-clap-test`).
+
+## Finding plug-ins
+- `PluginHost::look` opens only files that are new or changed: the list keeps each file's time stamp (`bundleStamp`: the time and
+  size of the program inside) and gives them to the engine (`known`), which answers `"same":true` for the rest. `scan` opens all.
+  Up to four child processes run side by side, at low priority. macOS lists Audio Units itself, none is opened.
+- After each start `AppCore::ScanClock` looks once: after 1 second when nothing is known yet, else after 15; never while a song
+  plays. Off in Settings > Plug-ins. Only new plug-ins get a message.
+- Settings > Plug-ins (plugins/settings_page.cpp): how many of each format (a click leaves a format out), how far a look is,
+  folders (`plugins.folders` adds your own), what did not load with the reason and Try again.
 
 ## How it fits together
 - Threads: the app's main thread is the plug-ins' UI thread (`thal::attachWindows()` -> `plugUiAttach()`; Mac: the app's
@@ -27,8 +45,8 @@ plug-ins run in the app's own process. The app side is native/app/plugins/ (one 
 - Cover rules (AppCore::plugCovered): a layer above an editor frame that overlaps it (menu, palette, Settings) sends
   `behind`, closing it `front`; the app in the background / minimised sends `app` shown false.
 - Menus no longer close floating windows (Window::closeLayersAbove skips layers opened with closeOutside = false).
-- ARA: Settings > Audio > "Play audio clips through ARA plug-ins" -> `song::setAraFilter`: the first plug-in on an audio
-  track that the scan says offers ARA gets `"ara":true` in the scene (as the page's nbAraFx); the engine binds it.
+- ARA (Melodyne...): docs/ara-plan.md, "ARA in Fortuan Native". Settings > Audio > "ARA plug-ins edit audio clips" (on) -> `song::setAraFilter`:
+  the first ARA effect on an audio track gets `"ara":true` in the scene; `plugins/ara_host.h` keeps its edits in the song, `core/ara_keep.cpp` wires it.
 - Commands: `plugins.add` (the device browser with only the plug-ins), `plugins.list` (VST3 plug-ins window: the song's
   plug-ins with Open, everything found with Add, what did not load and why: Intel only / too slow / crashed), `plugins.scan`.
 - In the browser: the scan list becomes device definitions (`browserDefs` -> `Catalog::setPlugins`), type `vst3~<hash of path
@@ -48,14 +66,31 @@ plug-ins run in the app's own process. The app side is native/app/plugins/ (one 
 - A device that leaves the song (copy, template, own track preset) carries its settings inside as `state`.
 - A processor hears of a value only with a block; `Vst3Instance::flush` sends a few silent frames when the engine is idle.
 
+## A plug-in as a device (devices/plug_face.h, plugins/faces.h)
+- A plug-in's values are not in the song, so a *face* per key holds them: its parameters as a `DeviceDef`, where each stands,
+  the plug-in's words for it and the preset picked last. `dev::defOf(state)` gives the face's description for a plug-in and the
+  catalog's for every other device; panels, lanes and modulators ask it. While a face is not read, the chain shows a slim card
+  and `plugKnob` makes a plain 0..1 knob, so lanes and modulators load with the song.
+- `plug::Faces` reads a plug-in when a panel first shows it (tried again a few times while the song loads), then follows its
+  events: values once per edit, at most 30 times a second while a hand is on it in its own window. No polling. Another opened
+  song starts with none (`Song::plugsOpened`).
+- A parameter is the key `p<id>`, 0..1. `dev::turnPlug` sets it (`plugset`); the song is not written. Gain (`og`), on/off,
+  Remote Controls (`rc`) and modulators are the song's, as for every device.
+- Lanes and modulators: the engine calls `PluginInstance::automate` on the audio thread that plays the plug-in (no lock, no
+  memory). VST3 gets it as a parameter change of the next block, CLAP as an event, AU by AudioUnitSetParameter. The plug-in's
+  own window does not follow a lane in VST3: its controller keeps the value of the hand.
+- A modulated knob: the plug-in only knows where it is *now*, so the face's `base` holds where the hand left it, and the song
+  keeps it (`b` beside `st` in the view value `plugs`, `AppCore::plugBases`). A modulator waits until its plug-in is read.
+- The user's own presets hold all settings (`plugstate` / `plugload`), kept per plug-in class under its browser type, up to 4 MB.
+- The size of its window is `zm` beside `st` in the view value `plugs`.
+
 ## Checks
-- `build/fortuan_native_plugins_test --out DIR` (52 checks, fake engine answering like 421Thalamus; PNGs
+- `build/fortuan_native_plugins_test --out DIR` (fake engine answering like 421Thalamus; PNGs
   plugins-window, plugin-device, editor).
 - `build/fortuan_native_play_test --plugins build/VST3/Release` (Linux CI, configure with `-DVST3_SDK_ROOT=...
   -DAL_SDK_EXAMPLES=ON`, target `al-strict-synth`): scan, load in a scene, pluglist, params, set, preset, settings
-  saved, opened again and duplicated, through the linked engine.
+  saved, opened again and duplicated, through the linked engine. `--plugin-lanes FOLDER`: a lane on each plug-in's level, heard
+  in the meters.
 
 ## Not done yet
-- The device chain shows a card for a plug-in (window, parameters, change, remove); its parameters open beside it. Remote Controls and zoom are not yet written into the song (`rc`,
-  `vpwZoom`): needs the Song device write API.
 - Mac and Windows window code is compiled in CI only; the in-app panels need Ilja's test on a real Mac.

@@ -479,7 +479,7 @@ void HdrWindow::paint(SkCanvas* c, const Ctx& x) {
   if (!usable()) c->saveLayerAlphaf(nullptr, 0.35f);
   for (int k = 0; k < HpCount; ++k) if (L.on[k]) part(k, g.rect(L, k), dragging && k == fPart ? 0.3f : 1);
   auto frameOf = [&](SkRect r, SkColor col, float w) { SkPaint p = lineP(col, w); p.setAntiAlias(true); c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), 4, 4), p); };
-  if (fKeys >= 0 && L.on[fKeys] && focused() && !dragging) frameOf(partRect(fKeys), kBlue, 1.5f);
+  if (fKeys >= 0 && L.on[fKeys] && focused() && !dragging) frameOf(partRect(fKeys), 0xb0ffffff, 1);
   if (!dragging)
     for (int k = 0; k < HpCount; ++k) {
       const SkRect q = cornerRect(k);

@@ -34,6 +34,7 @@ class DevicesDock : public ui::View {
   std::string helpAt(SkPoint, SkRect*) const override;  // arrange/tutorial.cpp
   std::string trackId() const;
   void openBrowser(bool inst);
+  void plugMoved(const std::string& key, bool other);  // a plug-in's values changed; other = its description, too
   void openPluginBrowser(bool inst);  // with only the VST3 plug-ins
   // Change (a device's rail): the browser swaps that device on the track at once; keep = false brings the old one back.
   // The whole visit is one undo step.
@@ -129,6 +130,7 @@ class DevicesDock : public ui::View {
   std::function<fm::Value(const char* key)> viewValue;               // what the song keeps without an undo step
   std::function<void(const char* key, fm::Value v)> setViewValue;
   // a device in its own window over the arrangement (the pin button). The windows stay when another track is picked
+  void fitBigEq();
   void floatDevice(const std::string& id);              // of the shown track
   bool floating(const std::string& id) const { return floatOf(trackId(), id) != nullptr; }
   void setPins(const fm::Value& pins);                  // the song's: [{tid, fid, x, y}]
@@ -156,7 +158,7 @@ class DevicesDock : public ui::View {
   bool fxOff() const;  // the track's "FX off" (t.fxByp)
   std::function<std::vector<std::pair<std::string, std::string>>()> samples;   // the Sampler: the song's own audio (id, name)
   std::function<void(std::function<void(const std::string& id)>)> loadSample;  // and a file for it
-  std::function<void(const std::string& trackId)> zones, tablesEditor;         // the Sampler's Zones, Wavetable's and Venom's Tables
+  std::function<void(const std::string& trackId)> zones, tablesEditor;         // the Sampler's Zones, Wavetable's and Ballistic's Tables
   std::function<std::vector<std::pair<std::string, std::string>>()> tables;    // the song's own wavetables (number, name)
   void tablesChanged();  // a table has another name or shape: the instrument on show says so
   std::function<void(const std::string& trackId, int pitch, bool on)> hear;  // a click in an instrument's picture plays it
@@ -181,7 +183,6 @@ class DevicesDock : public ui::View {
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   SkRect panelRect() const;  // everything under the row with the Devices button
-  SkPath outlinePath() const override;  // the round panel
   void floatPanels(std::vector<ui::FloatHolder::Panel>& panels, std::vector<SkRect>& extras) const;
   bool hitSelf(SkPoint p) const override { return panelRect().contains(p.x(), p.y()); }  // beside the button: the arrangement
   // right click: on an effect (Turn off, Copy, Paste after this, Duplicate, Delete), on the empty area (Add effect, Paste)
