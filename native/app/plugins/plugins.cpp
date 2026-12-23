@@ -268,10 +268,11 @@ void PluginHost::start(Json c, const std::map<std::string, std::string>& known, 
       for (auto& p : fList.plugins) had.insert(lower(p.name));
       for (auto& d : browserDefs(l, fFormats, fEvery)) if (had.insert(lower(d.name)).second) fNews.push_back(d.name);
     }
-    fList = std::move(l);
+    const ScanList was = std::exchange(fList, std::move(l));
     offer();
     save();
     moved();
+    if (onList) onList(was);
     if (done) done("");
     if (fNext) look(std::exchange(fNext, nullptr));
   });
@@ -923,9 +924,7 @@ void openPluginEditor(Window& w, PluginHost& h, const Loaded& who) {
       if (taken) at.offset(28, 28);
     }
     w.openLayer(std::move(f), at, false, false);
-    double z = h.zoomOf ? h.zoomOf(who.key) : 0;                          // as this song had it, else as it was last used
-    if (z <= 0 && h.lookOf) z = h.lookOf(who.name).getNum("z");
-    if (z > 0 && std::fabs(z - 1) > 0.01) shown->setZoom(z, false);
+    shown->begin(h.zoomOf ? h.zoomOf(who.key) : 0);
   });
 }
 
@@ -944,7 +943,13 @@ constexpr float kTabH = WinTab::kBand, kGrip = 11;
 EditorFrame::EditorFrame(PluginHost& host, std::string key, std::string name, int w, int h, bool room)
     : fH(host), fKey(std::move(key)), fName(std::move(name)), fPW(std::max(1, w)), fPH(std::max(1, h)), fRoom(room) {
   ownSize = true;
-  if (fH.lookOf) fDragZooms = fH.lookOf(fName).get("drag") == "zoom";
+  if (fH.lookOf) {
+    const Json l = fH.lookOf(fName);
+    fDragZooms = l.get("drag") == "zoom";
+    fLookZ = l.getNum("z");
+    fKeptW = l.getNum("w");
+    fKeptH = l.getNum("h");
+  }
   View* tab = add<View>();
   tab->row().alignItems(1).height(kTabH).padding(0, 6).gap(4);
   fPill = addWinTab(this, tab, fName, [this] { close(); }, [this] { return sizes(); });
@@ -1009,7 +1014,50 @@ void EditorFrame::keepLook() {
   Json l = Json::object();
   l.set("z", Json(fZoom));
   if (fDragZooms) l.set("drag", Json(std::string("zoom")));
+  if (fKeptW > 0 && fKeptH > 0) l.set("w", Json(fKeptW)).set("h", Json(fKeptH));
   fH.keepLook(fName, l);
+}
+
+// A window opens as the user left it: the scale (this song's, else the last one used), then the size. Melodyne opened at twice
+// the width of the app (Ilja's Mac, 23 Dec 2026): what is bigger than the app gets a size that fits, or a smaller scale when
+// the plug-in has only one size and nobody chose a scale.
+void EditorFrame::begin(double songZoom) {
+  const double z = songZoom > 0 ? songZoom : fLookZ;
+  fChosen = z > 0;
+  fOpening = 1;
+  if (z > 0 && std::fabs(z - 1) > 0.01) setZoom(z, false); else opened();
+}
+
+SkSize EditorFrame::roomInApp() const {
+  const float z = window()->zoom();
+  const SkRect r = winRect();
+  const SkSize s = window()->size();
+  return {std::max(200.f, (s.width() - r.left() - 12) * z), std::max(150.f, (s.height() - r.top() - kTabH - kGrip - 12) * z)};
+}
+
+void EditorFrame::opened() {
+  if (!window()) { fOpening = 0; return; }
+  const SkSize room = roomInApp();
+  if (fOpening == 1) {
+    fOpening = 2;
+    const double w = fKeptW > 0 ? fKeptW * fZoom : fPW, h = fKeptH > 0 ? fKeptH * fZoom : fPH;
+    const double tw = std::min(w, (double)room.width()), th = std::min(h, (double)room.height());
+    if (fRoom && (std::fabs(tw - fPW) > 1 || std::fabs(th - fPH) > 1)) {
+      Json a = Json::object();
+      a.set("w", Json(std::floor(tw))).set("h", Json(std::floor(th)));
+      ask("size", a, false);
+      return;
+    }
+  }
+  fOpening = 0;
+  const double k = std::min(room.width() / fPW, room.height() / fPH);
+  if (!fChosen && k < 0.99) setZoom(std::clamp(std::floor(fZoom * k * 50) / 50, 0.5, 3.0), false);
+}
+
+void EditorFrame::keepSize() {
+  fKeptW = fPW / std::max(0.1, fZoom);
+  fKeptH = fPH / std::max(0.1, fZoom);
+  keepLook();
 }
 
 void EditorFrame::setHoleSize(int w, int h) {
@@ -1070,7 +1118,11 @@ void EditorFrame::ask(const std::string& action, Json a, bool keep) {
     } else if (zooms && keep && window()) {
       window()->notify(fName + ": " + r.get("error", "it cannot be scaled"), 2);
     }
-    if (!fWaits) return;
+    if (!fWaits) {
+      if (std::exchange(fKeepSize, false)) keepSize();
+      if (fOpening) opened();
+      return;
+    }
     fWaits = false;
     ask(fNext, std::move(fNextArgs), fNextKeep);
   });
@@ -1150,6 +1202,7 @@ bool EditorFrame::pointer(const PointerEvent& e, SkPoint pt) {
   SkRect b = bounds();
   if (e.kind == PointerEvent::Down && e.button == 0) {
     fDown = {e.x, e.y};
+    fOpening = 0;  // the user's hand decides from here
     if (pt.x() > b.right() - 16 && pt.y() > b.bottom() - kGrip - 4) { fGrip = true; fGripStart = {(float)fPW, (float)fPH}; fGripZoom = fGripAt = fZoom; return true; }
     if (pt.y() < kTabH) { fMove = true; return true; }
     return true;
@@ -1178,6 +1231,9 @@ bool EditorFrame::pointer(const PointerEvent& e, SkPoint pt) {
   }
   if (e.kind == PointerEvent::Up) {
     if (fGrip && dragZooms() && std::fabs(fGripAt - fGripZoom) > 0.001) setZoom(fGripAt);  // and now it is kept
+    if (fGrip && !dragZooms() && (fPW != (int)fGripStart.width() || fPH != (int)fGripStart.height() || fAsked)) {
+      if (fAsked) fKeepSize = true; else keepSize();
+    }
     fGrip = fMove = false;
     return true;
   }

@@ -92,6 +92,13 @@ plug-ins run in the app's own process. The app side is native/app/plugins/ (one 
 - The user's own presets hold all settings (`plugstate` / `plugload`), kept per plug-in class under its browser type, up to 4 MB.
 - The scale of its window is `zm` beside `st` in the view value `plugs`.
 
+## A window that opens (`EditorFrame::begin`)
+
+As the user left it: the scale (this song's, else the last one used), then the size the corner gave (`plugwin.looks`: z, drag, and
+w and h at 100 %). One bigger than the app is asked for a size that fits; a plug-in with only one size is scaled down when nobody
+chose a scale. When a look for plug-ins changes what is known about ARA, the open song goes to the engine again
+(`PluginHost::onList`): opened before the first look, Melodyne would play as a plain effect.
+
 ## Pictures in the Browser (plugins/pics.*, plugins/pic_keeper.*, devices/plug_pics.*, engine/plug/plug_snap*)
 
 Best first: a picture the plug-in brings along (VST3 `Resources/Snapshots`), an icon that is its own (the bundle's, the
@@ -106,6 +113,7 @@ plug-in's initials, and a drawn tile (maker's colour, initials). An icon that se
   empty and is dropped. Windows: `PrintWindow`.
 - Settings > Plug-ins > Take the missing pictures: one plug-in after the other in a process of its own (`--al-shot-one`), off
   the screen, 25 seconds at most. One that crashes or hangs ends only that process.
+  Apple's AUNetSend and AUNetReceive are left out: they use the network when opened, and macOS asks for it.
 
 ## Checks
 - `build/fortuan_native_plug_pics_test --out DIR`: pretend plug-ins with every kind of picture, drawn to `plug-pics.png`.

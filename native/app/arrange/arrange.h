@@ -350,6 +350,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void select(const std::vector<std::string>& ids, bool add);
   std::vector<std::string> selected() const { return {sel.begin(), sel.end()}; }
   void edited(bool reload = true);    // the song changed: rows, drawing, engine
+  void sendAgain() { reloadEngine(); }  // the song did not change, but what the engine should make of it did
   void liveEdited();                  // a drag step changed the song: the timeline only
   void backToAutomation();            // every lane that is off plays again, one undo step
   void autoChanged();                 // only automation changed: drawing + the engine's lanes

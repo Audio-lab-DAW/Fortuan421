@@ -49,8 +49,8 @@ class AppCore::ScanClock : public ui::View {
   explicit ScanClock(AppCore& a) : fA(a) {
     YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
     width(0).height(0);
-    wakeAt(now());
   }
+  void begin() { wakeAt(now()); }  // not in the constructor: a view that stands nowhere yet has no clock
   bool hitSelf(SkPoint) const override { return false; }
   void wake(double t) override {
     if (fDone || !fA.fPlug || !fA.fPlug->windows() || fA.fPlug->safeMode() || !fA.fFrame->prefs.flag("plugins.scanAtStart")) return;
@@ -58,7 +58,10 @@ class AppCore::ScanClock : public ui::View {
     if (t < fAt - 1e-6) { wakeAt(fAt); return; }
     if (fA.fArr->playing()) { wakeAt(t + 10); return; }
     fDone = true;
-    fA.fPlug->look([&a = fA](const std::string& err) { if (err.empty()) a.tellPlugins(false); });
+    fA.fPlug->look([&a = fA](const std::string& err) {
+      if (err.empty()) a.tellPlugins(false);
+      else a.fUi.notify("Plug-ins: " + err, 1);
+    });
   }
 
  private:
@@ -146,7 +149,26 @@ void AppCore::wirePlugs(bool atStart) {
     return g.all ? "Looking for plug-ins: " + std::to_string(g.done) + " of " + std::to_string(g.all) : "Looking for plug-ins";
   };
   fPlug->watch(this, [this] { fDevices->browser()->scanMoved(); });
-  if (atStart) fUi.root()->add<ScanClock>(*this);
+  // A song opened before the first look plays its ARA plug-ins as plain effects: it is not known yet that they are ARA
+  fPlug->onList = [this](const plug::ScanList& was) {
+    song::Song* s = fArr->song();
+    if (!s || !fPlug->araClips()) return;
+    auto ara = [](const plug::ScanList& l, const std::string& path, const std::string& uid) {
+      for (auto& p : l.plugins) if (p.path == path && (uid.empty() || p.uid == uid)) return p.ara;
+      return false;
+    };
+    const fm::Value T = s->value().get("tracks");
+    for (size_t t = 0; t < T.size(); ++t) {
+      const fm::Value F = T.at(t).get("fx");
+      for (size_t i = 0; i < F.size(); ++i) {
+        const fm::Value p = dev::songPlug(F.at(i));
+        if (!p.isObj()) continue;
+        const std::string path(p.get("path").str()), uid(p.get("uid").str());
+        if (ara(was, path, uid) != ara(fPlug->list(), path, uid)) { fArr->sendAgain(); return; }
+      }
+    }
+  };
+  if (atStart) fUi.root()->add<ScanClock>(*this)->begin();
   dev::setPlugPicText(&fText);
   if (const std::string dir = atStart ? fHost.settingsDir() + "/plug-pics" : std::string(); !dir.empty()) {
     fPics = fUi.root()->add<plug::PicKeeper>(*fPlug, dir, [this] { fHost.wakeFromThread(); });
