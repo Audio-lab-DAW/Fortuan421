@@ -147,6 +147,16 @@ class MeterPass {
   std::vector<SkColor> fCol;
 };
 
+// How often the Mixer's levels and pictures move (Ilja, 23 Dec 2026: as fast as the screen shows frames, unless set lower in
+// Settings > Performance). The sound engine measures 60 times a second; between two measurements a level falls, a peak
+// line sinks and a picture scrolls or moves on with every frame. Everything else that follows the sound keeps the window's
+// beat (Window::beat: at most 60 a second, all of it in the same frames).
+struct MixerRate {
+  static double hz;  // 0 = every frame the screen shows (the window's frame limit still applies), else times a second
+  // a Mixer view that last moved at `last`: is it its turn in the frame of time t? (up to 60 a second: on the beat)
+  static bool due(Window* w, double t, double last);
+};
+
 class MeterView : public View {
  public:
   enum Kind { Bar, StereoBar, Scope, Reduction };  // Reduction: how far the sound is turned down, from the top
@@ -181,6 +191,7 @@ class MeterView : public View {
   static float fall;     // how fast a level falls back, of the meter's height a second (0 = at once)
   static bool holdPeaks;  // the thin line at the highest level
   static double rate;  // meter frames per second (30)
+  bool mixer = false;  // one of the Mixer's: it moves MixerRate::hz times a second, not `rate`
 
  private:
   void take(double now);
@@ -192,7 +203,7 @@ class MeterView : public View {
   std::vector<SkPoint> fPendScope;
   std::deque<std::vector<SkPoint>> fClouds;  // the newest first
   bool fHasPend = false, fWaking = false;
-  double fLast = -1;
+  double fLast = -1;  // the slot it last moved in; for one of the Mixer's, the time
 };
 
 
@@ -235,6 +246,7 @@ class HistoryView : public View {
   int columnsDrawn = 0, frames = 0;
   double position() const { return fPos; }
   static double fps;  // scroll frames a second (60; the window's frame limit still applies)
+  bool mixer = false;  // one of the Mixer's: it scrolls MixerRate::hz times a second, not `fps`
   static const char* kindName(Kind k);
 
  private:

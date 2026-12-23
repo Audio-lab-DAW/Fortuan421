@@ -267,6 +267,14 @@ void testApplied(const std::string& out) {
   P.set("performance.lightest", Json(false));
   check(!ui::Tween::instant && ui::texturesOn && ui::MeterView::rate == 30, "Lightest look off again");
   a.appShown(false); check(ui::MeterView::rate == 8, "In the back: meters rest"); a.appShown(true); check(ui::MeterView::rate == 30, "In front: full rate");
+  // the Mixer's levels and pictures: as fast as the screen, or what the one drop-down says (Ilja, 23 Dec 2026)
+  check(P.text("performance.mixerRate") == "display" && ui::MixerRate::hz == 0, "Mixer levels: as fast as the screen to start with");
+  P.set("performance.mixerRate", Json("60")); check(ui::MixerRate::hz == 60 && ui::MeterView::rate == 30, "Mixer levels 60 a second: only the Mixer's");
+  P.set("performance.mixerRate", Json("120")); check(ui::MixerRate::hz == 120, "Mixer levels 120 a second");
+  P.set("performance.lightest", Json(true)); check(ui::MixerRate::hz == 15, "Lightest look: the Mixer's levels 15 a second too");
+  P.set("performance.lightest", Json(false));
+  a.appShown(false); check(ui::MixerRate::hz == 8, "In the back: the Mixer rests too"); a.appShown(true);
+  P.reset("performance.mixerRate"); check(ui::MixerRate::hz == 0, "Mixer levels: as fast as the screen again");
   P.set("performance.frameLimit", Json("30"));
   r.frame();
   const double t = a.ui().now();
@@ -1279,7 +1287,7 @@ void testWindows(const std::string& out) {
       check(P.get(id).dump() == v, std::string("Mixer page: ") + t);
     }
     r.shot("settings-mixer-end");
-    for (const char* t : {"Strip width", "Master strip width", "Fader height", "Meters and scopes"}) check(r.findAny(t) != nullptr, std::string("Mixer page: has ") + t);
+    for (const char* t : {"Strip width", "Master strip width", "Fader height"}) check(r.findAny(t) != nullptr, std::string("Mixer page: has ") + t);
     std::vector<std::string> ids;
     for (const char* t : {"Parts of a channel", "Parts of the Master"})
       if (auto* m = static_cast<ui::ChannelMap*>(r.findAny(t))) for (auto& q : m->parts()) ids.push_back(q.id);

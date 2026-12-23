@@ -284,6 +284,7 @@ MixerStrip::MixerStrip(MixerPanel* p, int track) : fP(p), fTrack(track) {
   fRed->setHidden(true);
   fHist = add<HistoryView>(HistoryView::Wave, 60, 30);
   fPicView = add<PicView>();
+  fMeter->mixer = fScope->mixer = fPanScope->mixer = fRed->mixer = fHist->mixer = true;  // they move at the Mixer's rate (MixerRate)
   fPicView->setHidden(true);
   paintsOverMeters = true;  // task NPF: the fader cap and the pan line stay on top of the levels
 }

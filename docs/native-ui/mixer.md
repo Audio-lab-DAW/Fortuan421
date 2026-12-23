@@ -113,8 +113,8 @@ a part shows or hides it), `LookTile` (a picture with its name: a choice, a swit
 tiles for the level speed, the pictures and the fader designs. They read and write options by their Settings id through a
 `MixBind`; the menu binds it to `MixerOpts` (`mixer/mixer_menu.cpp`), the page to the stored settings (`frame/settings_mixer.cpp`).
 - The menu stays open while things are switched; the tools (VCA, Snapshots, Routing, Fit, Mono loss) close it and open.
-- The level speed (`mixer.meterBallistics`) and how often levels move (`performance.meterRate`) are the first thing in both. A speed
-  tile lets a level fall once at its own speed while the mouse is over it; nothing else here moves.
+- The level speed (`mixer.meterBallistics`) is the first thing in both. A speed tile lets a level fall once at its own speed while
+  the mouse is over it; nothing else here moves. How often the levels move is no longer here: see "How often the Mixer moves".
 - A new Mixer setting needs a row in the schema (search and "Reset this page" use it) and a place on the page: settings_test
   checks that every row of the "mixer" tab is on it.
 
@@ -176,3 +176,22 @@ Ilja: the settings stand next to the Mixer when there is room, so everything one
   being dragged. Dragged by hand it stays where it was put.
 - `MixerPanel::floatRect()` is the Mixer's place right after a change, before the next layout.
 - A new section goes into `build()` for all three shapes.
+
+## How often the Mixer moves (23 Dec 2026)
+
+Ilja: "the way the mixer updates, it should probably be at maximum frame rate, unless you want it lower ... a different menu where
+you can pick 120 or 60 or 30 ... and it should be more hidden."
+- `ui::MixerRate::hz` (core/ui/materials.h): 0 = with every frame the screen shows (the window's frame limit still applies), else
+  times a second. One drop-down, Settings > Performance > Drawing > "Mixer levels and pictures" (`performance.mixerRate`: As fast
+  as the screen, 120, 60, 30). The 10 to 60 slider `performance.meterRate` and the "Updates" slider of the ⚙ menu are gone; a value
+  stored for the old row is not read. Lightest look: 15 a second; resting in the back: 8.
+- It governs the Mixer's own views only: the strips' meters, gain reduction bars and stereo dots (`MeterView::mixer`), the
+  scrolling pictures (`HistoryView::mixer`) and `PicView`. Every other meter keeps 30 a second on the window's beat
+  (`MeterView::rate`, docs/perf/cpu-rules.md), so the arrangement costs what it did.
+- The sound engine measures 60 times a second (meters.inc, 16.667 ms), so there are at most 60 new levels a second. Between two of
+  them a level falls and a peak line sinks by the time that passed (`fall / per` in `MeterView::take`), scrolling pictures scroll and
+  the moving pictures move on, in every frame. With "Fast" level speed a level has nothing to fall by: it then changes 60 times a second.
+- The Mixer's meters use an interval (that long after they last moved), not the 30/s grid: a grid as fast as the screen misses a
+  frame whenever a frame's time falls just short of a grid line. Up to 60 a second they still wait for the window's beat.
+- Tests: mixer_test "how often the levels move" (frames in which a falling level moved on a 120 Hz screen, at each rate, and the
+  same fall at every rate), settings_test (the row sets `MixerRate::hz`, Lightest and the back cap it).

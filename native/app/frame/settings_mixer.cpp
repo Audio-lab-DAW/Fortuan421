@@ -38,7 +38,6 @@ class MixerPage : public View {
 
     View* c = card("Level speed", [text] { return speedName(text("mixer.meterBallistics")); });
     addLevelTiles(c, b);
-    addRow(c, "performance.meterRate");
 
     // the channel and the Master, side by side when there is room
     View* two = add<View>();

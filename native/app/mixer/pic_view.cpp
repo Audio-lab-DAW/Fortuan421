@@ -7,6 +7,7 @@
 #include <map>
 
 #include "core/text.h"
+#include "core/ui/materials.h"
 #include "core/ui/theme.h"
 #include "core/safe_text.h"
 #include "include/core/SkCanvas.h"
@@ -19,7 +20,6 @@
 namespace fn::ui {
 namespace {
 constexpr float kPi = 3.14159265f;
-constexpr double kStep = 1 / 30.0;
 struct Name { const char *id, *name; };
 constexpr Name kNames[] = {{"fly", "Fireflies"}, {"liq", "Liquid surface"}, {"kal", "Kaleidoscope"}, {"ball", "Bouncing balls"}, {"fount", "Particle fountain"}};
 
@@ -93,7 +93,7 @@ void PicView::push(float l, float r, const std::vector<int8_t>& sc) {
 }
 
 bool PicView::tick(double t) {
-  if (t - fLast < kStep - 0.002) return true;
+  if (!MixerRate::due(window(), t, fLast)) return true;  // as often as the Mixer's levels
   const float dt = (float)std::clamp(t - fLast, 0.0, 0.05);
   fLast = t;
   if (t - fPushed > 0.4) fL = fR = 0;
