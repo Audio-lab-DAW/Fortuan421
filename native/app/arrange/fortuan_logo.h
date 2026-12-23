@@ -15,6 +15,7 @@ struct LogoLook {
   SkColor pill = 0xfff4f6ff;  // the pill
   SkColor bar = 0xfff4f6ff;   // the end line
   SkColor cut = 0xff17191c;   // the wave: the colour of what the logo stands on
+  bool punch = false;         // the wave is cut through instead (clears what is there: draw into a layer of your own)
   SkColor dot = 0xfff4f6ff;   // the four and the two dots
   SkColor one = 0xfff5c84c;   // the single dot
   bool dots = false;          // four, two, one under the cartouche

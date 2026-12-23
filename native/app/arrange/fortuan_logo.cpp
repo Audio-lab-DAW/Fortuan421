@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "arrange/draw_util.h"
+#include "include/core/SkBlendMode.h"
 #include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
 
@@ -68,6 +69,7 @@ void drawFortuanLogo(SkCanvas* c, const SkRect& box, const LogoLook& k) {
   line.setAntiAlias(true);
   line.setStrokeCap(SkPaint::kRound_Cap);
   line.setStrokeJoin(SkPaint::kRound_Join);
+  if (k.punch) line.setBlendMode(SkBlendMode::kClear);
   c->drawPath(wave(k.drawn), line);
   if (k.dots) {
     float x = dotsLeft();
