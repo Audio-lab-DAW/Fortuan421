@@ -2,7 +2,7 @@
 // Ilja's picks (13 to 15 Dec 2026, tasks CHL and CET of the old app): a selected clip has a light name strip with dark
 // letters and a body only a little brighter, no frame. A small tab grows out of the clip's top corners, in the colour of
 // the name strip and without an outline, so clip and tab are one shape; it is there at once. Where it lies on the next clip it
-// casts a soft shadow on it, no line (23 Dec 2026). Pulling it repeats the clip and
+// casts a soft shadow on it, no line, and keeps the clip's colour to its edge (23 Dec 2026). Pulling it repeats the clip and
 // shows the count. The line below it resizes; on a repeated clip every repeat gets the new length and their number stays.
 // A selected clip's tab wins over one beside it; with nothing selected the nearest tab is taken.
 #include <algorithm>
@@ -16,7 +16,6 @@
 #include "include/core/SkMaskFilter.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
-#include "include/effects/SkGradientShader.h"
 
 namespace fn::ui {
 
@@ -165,7 +164,7 @@ void ArrTimeline::drawTabs(SkCanvas* c, const Ctx& x, int ti, int ci) {
     const SkVector o{e.rad, e.rad}, z{0, 0};
     const SkVector corners[4] = {right ? z : o, right ? o : z, right ? o : z, right ? z : o};
     shape.setRectRadii(tab, corners);
-    // on the next clip the tab would run into that clip's name strip: a soft shadow on it, and a little light towards the tab's end
+    // on the next clip the tab would run into that clip's name strip: a soft shadow on it; the tab itself keeps the clip's colour
     const bool onNext = std::any_of(t.clips.begin(), t.clips.end(), [&](const song::Clip& q) {
       const float a = xOf(q.start), b = xOf(q.start + q.len);
       return q.id != k.id && (right ? a < edge + out + 1 && b > edge + 1 : b > edge - out - 1 && a < edge - 1);
@@ -192,13 +191,6 @@ void ArrTimeline::drawTabs(SkCanvas* c, const Ctx& x, int ti, int ci) {
     const SkColor nameInk = clipFace(c, th, tab, t, k, seld);
     if (!th.lk && !seld && fS->fV.ppb >= 8)  // the clip's thin top edge goes on too
       c->drawRect(SkRect::MakeLTRB(tab.left(), tab.top(), tab.right(), tab.top() + 1), fillP(withAlpha(mix(clipBase(th, t, k), 0xff000000, 0.55f), 0.6f)));
-    if (onNext && !seld) {
-      const SkPoint ends[2] = {{edge - s * kOverlap, 0}, {edge + s * e.out, 0}};
-      const SkColor light[2] = {0x00ffffff, 0x48ffffff};
-      SkPaint p;
-      p.setShader(SkGradientShader::MakeLinear(ends, light, nullptr, 2, SkTileMode::kClamp));
-      c->drawRect(tab, p);
-    }
     if (fS->fLaunch.state(t.id)) c->drawRect(tab, fillP(withAlpha(0xff1e2023, 0.68f)));
     c->restore();
     // the arrow (or the count) in the ink of "14 notes · 8 bars", half on the clip, half on the part that sticks out

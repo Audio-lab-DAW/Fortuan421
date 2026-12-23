@@ -548,29 +548,52 @@ bool LocatorLcd::pointer(const PointerEvent& e, SkPoint p) {
   return false;
 }
 
+// The ruler glides to the tempo (Ilja, 23 Dec 2026: "the ticks should fluently move"): a click on − or +, a held key, a
+// drag or a typed number only set where it goes; each display frame it covers a part of what is left, so quick presses
+// run into one another instead of jumping. Only the box itself is painted, and no frame is asked for once it has arrived.
+bool TempoLcd::tick(double now) {
+  const double v = value();
+  if (fShown < 0) return false;
+  const double dt = fTickAt < 0 ? 1 / 60.0 : std::clamp(now - fTickAt, 1 / 240.0, 1 / 20.0);
+  fTickAt = now;
+  fShown += (v - fShown) * (1 - std::exp(-dt * 16));
+  if (std::fabs(v - fShown) < 0.02) { fShown = -1; fTickAt = -1; fDrawn = v; }  // arrived: the next picture is the tempo itself
+  invalidate();
+  return fShown >= 0;
+}
+
 void TempoLcd::paint(SkCanvas* c, const Ctx& x) {
-  if (editing()) { NumberField::paint(c, x); return; }
+  if (editing()) { fShown = -1; NumberField::paint(c, x); return; }
   SkRect b = bounds();
   drawLcd(c, b);
   char t[32];
   const double v = value();
+  if (fDrawn >= 0 && fShown < 0 && std::fabs(v - fDrawn) > 0.02) { fShown = fDrawn; fTickAt = -1; animate(); }  // the tempo moved: glide from where the ruler stood
+  const double at = fShown < 0 ? v : fShown;
+  fDrawn = at;
   if (std::fabs(v - std::round(v)) < 1e-6) std::snprintf(t, sizeof t, "%d", (int)std::lround(v)); else std::snprintf(t, sizeof t, "%.2f", v);
   SkFont f = x.text.mono();
   f.setSize(11);
   f.setEmbolden(true);
-  float w = utf8::width(f, t);
-  utf8::draw(c, t, b.centerX() - w / 2, b.centerY() + 2, f, fillP(kInkLcd));
+  // the number with a small BPM beside it; the two together stand in the middle
+  SkFont u = x.text.inter(600, 6.5f);
+  const float w = utf8::width(f, t), uw = utf8::width(u, "BPM"), x0 = b.centerX() - (w + 3 + uw) / 2;
+  utf8::draw(c, t, x0, b.centerY() + 2, f, fillP(kInkLcd));
+  utf8::draw(c, "BPM", x0 + w + 3, b.centerY() + 2, u, fillP(withAlpha(pageC(0xff8fa3bd), 0.8f)));
   // the ruler under the number (Ilja's pick T3, 22 Dec 2026): one tick a BPM, a taller one every five; it scrolls as
-  // the tempo changes and the mark in the middle is the tempo. It stands still while the tempo does: no frames.
+  // the tempo changes and the mark in the middle is the tempo. It reaches from the − to the + and fades only in its last
+  // points. It stands still while the tempo does: no frames.
   {
-    const float l = b.left() + kStepW + 3, r = b.right() - kStepW - 3, cx = b.centerX(), by = b.bottom() - 3.5f;
+    const float l = b.left() + kStepW - 2, r = b.right() - kStepW + 2, cx = b.centerX(), by = b.bottom() - 3.5f;
     c->save();
     c->clipRect(SkRect::MakeLTRB(l, by - 5, r, by + 0.5f));
-    const int k0 = (int)std::floor(v - (cx - l) / 5) - 1, k1 = (int)std::ceil(v + (r - cx) / 5) + 1;
+    const int k0 = (int)std::floor(at - (cx - l) / 5) - 1, k1 = (int)std::ceil(at + (r - cx) / 5) + 1;
     for (int k = std::max(k0, 20); k <= std::min(k1, 999); ++k) {
-      const float px = cx + float(k - v) * 5, edge = std::clamp(std::min(px - l, r - px) / 8, 0.f, 1.f);
+      const float px = cx + float(k - at) * 5, edge = std::clamp(std::min(px - l, r - px) / 4, 0.f, 1.f);
       const bool tall = k % 5 == 0;
-      c->drawRect(SkRect::MakeLTRB(px - 0.5f, by - (tall ? 4.5f : 2.5f), px + 0.5f, by), fillP(withAlpha(pageC(0xff8fa3bd), (tall ? 1.f : 0.7f) * edge)));
+      SkPaint tp = fillP(withAlpha(pageC(0xff8fa3bd), (tall ? 1.f : 0.7f) * edge));
+      tp.setAntiAlias(true);  // between two pixels while it glides
+      c->drawRect(SkRect::MakeLTRB(px - 0.5f, by - (tall ? 4.5f : 2.5f), px + 0.5f, by), tp);
     }
     c->restore();
     c->drawRect(SkRect::MakeLTRB(cx - 0.75f, by - 5, cx + 0.75f, by + 0.5f), fillP(x.th.accent));
@@ -1108,7 +1131,7 @@ void ArrangeScreen::buildBottom() {
   outer->padding(4, 10);  // 47 high with the bar, less when the bar is drawn smaller
   auto* bar = outer->add<BottomBar>();
   fTransport = bar;
-  h->floats(outer, [bar](auto& panels, auto&) { panels.push_back({bar->frame(), 12, pageC(0xff212328), 0.20f, true}); });
+  h->floats(outer, [bar](auto& panels, auto&) { panels.push_back({bar->frame(), 12, pageC(0xff07080a), 0.42f, true}); });  // smoked glass: a black tint one sees through
   auto group = [&](float w) {
     auto* g = bar->add<WebGroup>(false);
     g->width(w);

@@ -510,6 +510,7 @@ class ArrangeScreen : public View, public ClipsHost {
   float maxTrackScale() const;          // one track fills the view
   static constexpr double kPpbMin = 0.5, kPpbMax = 400;
   void roam() { fRoam = true; }   // before viewChanged: moved by hand, the view may go into the empty space before the song
+  void roamAll() { fRoam = fRoamY = true; }  // ... or above and under the tracks: a zoom has put it there
   static constexpr double kPastEnd = 40000;  // beats the view scrolls past the song's end (10,000 bars)
   // map_box.cpp: a place in the track list that stays put while the rows change height (under the tracks: points)
   struct RowPos { int track = 0; float in = 0; };
@@ -951,6 +952,8 @@ class ArrangeScreen : public View, public ClipsHost {
   bool fDockOn = false, fDockOpen = false;
   bool fRoam = false;      // the next viewChanged may go further left than the view was
   double fRoamX0 = 0;      // how far left it is by hand (0 = in the song)
+  bool fRoamY = false;                  // the next viewChanged() leaves the tracks where a zoom has put them
+  float fRoamLo = 0, fRoamHi = 0;       // ... and how far that was
   View *fLeftV = nullptr, *fLineV = nullptr, *fRightV = nullptr, *fChordSpacer = nullptr, *fSectionSpacer = nullptr;
   void syncSectionRow();
   std::unique_ptr<song::RangeData> fRangeClip;  // the copied range; null = clips were copied last

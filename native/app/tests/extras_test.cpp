@@ -394,6 +394,9 @@ void testFloating(const std::string& out) {
   const float fx = panel.right() + 40, fy = panel.centerY() + 30;  // right of the last card
   const SkColor before = px(fx, fy);
   a.png("float.png");
+  auto light = [&](float x, float y) { const SkColor p = px(x, y); return (int)SkColorGetR(p) + (int)SkColorGetG(p) + (int)SkColorGetB(p); };
+  check(light(panel.right() + 3, fy) < light(fx, fy) * 0.75f && light(panel.right() + 3, fy) < light(panel.right() + 12, fy), "a soft shadow lies around a device: " +
+        std::to_string(light(panel.right() + 3, fy)) + ", " + std::to_string(light(panel.right() + 12, fy)) + ", " + std::to_string(light(fx, fy)));
   A->scrollBy(0, 74);  // a red row stands where a green one was
   a.settle(1);
   check(off(before, px(fx, fy)) > 12, "the arrangement shows beside the devices and follows a scroll");
@@ -728,8 +731,9 @@ void testFloating(const std::string& out) {
     e.surf->peekPixels(&pm);
     auto lum = [&](float x, float y) { const SkColor c = pm.getColor((int)x, (int)y); return (int)SkColorGetR(c) + (int)SkColorGetG(c) + (int)SkColorGetB(c); };
     int pane = 0, behind = 0;
-    for (float x = bar.left() + 30; x < bar.right() - 30; x += 7) { pane += lum(x, bar.top() + 2); behind += lum(x, bar.top() - 14); }
-    check(pane > behind * 1.3, "on an empty song the frosted bar stands out as a milky pane");
+    int rim = 0;
+    for (float x = bar.left() + 30; x < bar.right() - 30; x += 7) { rim += std::max(lum(x, bar.top()), std::max(lum(x, bar.top() + 1), lum(x, bar.top() + 2))); pane += lum(x, bar.top() + 5); behind += lum(x, bar.top() - 14); }
+    check(rim > behind * 1.3 && pane <= behind * 1.15, "on an empty song the bar is dark glass with a light upper rim, no white veil (rim " + std::to_string(rim) + ", pane " + std::to_string(pane) + ", behind " + std::to_string(behind) + ")");
     e.png("float-bar-empty.png");
   }
 }
