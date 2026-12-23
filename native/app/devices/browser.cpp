@@ -183,7 +183,7 @@ BrowserDrawer::BrowserDrawer() {
   fBNew = fMarkRow->add<Button>("\xEF\xBC\x8B Tag", [this] { newTag(); });
   fBNew->tip = "Make a new tag: pick a colour and give it a name";
   fBNew->shrink(0);
-  fAsk = bar->add<Label>("Choose an instrument for the new track", 2, Label::Ink, 600);
+  fAsk = bar->add<Label>("Choose an instrument", 2, Label::Ink, 600);
   fAsk->oneLine();
   fAsk->shrink(1);
   fAsk->setHidden(true);
@@ -481,6 +481,7 @@ void BrowserDrawer::setAsk(bool newTrack) {
   fAsk->setHidden(!newTrack);
   fBFx->setHidden(newTrack);
   fBSamples->setHidden(!fSamples || newTrack);
+  fBNew->setHidden(newTrack);  // (the question needs its room in a small window)
   if (!newTrack) fKind = 0;
   kinds();
   lightTabs();

@@ -126,6 +126,9 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - Marks (`tags.h`): a star = favourite, a dot = one of eight colours, each colour a tag with a name. Devices: `devices.favourites` as
   before; colours of devices, and stars and colours of presets: `browser.tags` (JSON). Samples keep star and colour in samples.json
   (`BrowserSounds` is the bridge). A renamed or removed own preset must go through `BrowserDrawer::presetRenamed`.
+- How the overview fits (`overview_plan.h`, numbers only): rows of 26 to 36 points in columns of at least 178; a longer list first gets
+  columns of 166, then the Map's place (`DevicesDock::onMapAside`: the Map steps aside until the browser closes, the user's setting
+  stays). About a hundred effects fit at 1440x900; at 1280x800 it scrolls.
 - Test: `fortuan_native_browser_test --out DIR`; with `--engine` it listens to one preset of every instrument.
 
 ### Instrument emblems (`emblems.h`, 23 Dec 2026)
