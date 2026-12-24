@@ -1057,6 +1057,53 @@ void testFloating(const std::string& out) {
         a.settle(0.3);
         check(A->phLook.head == "shield" && differs(shield, region(hx - 8, hx + 34, ry + rowA, ry + rowB)) == 0, "and the clear shield is the standard");
       }
+      {  // it stays visible on every colour: where the line would sink into what it crosses it turns darker or lighter
+        const std::string wore = P.text("look.theme");
+        const float y0 = R.bottom() + 30, y1 = std::min(R.bottom() + 440, T.bottom() - 4);  // six clips, one of them selected: its name strip is light
+        for (const char* th : {"dark", "light", "studio-ableton"}) {
+          text("look.theme", th);
+          int sunk[2] = {}, hard = 0, moved = 0, points = 0;
+          for (double b : {b0 + 0.3, b0 + 1.1, b0 + 2.6, b0 + 5.2}) {
+            const float x = xOf(b);
+            A->locate(b0 + 30);
+            a.settle(0.6);
+            const auto ground = region(x - 2, x + 2, y0, y1);
+            A->locate(b);
+            a.settle(0.6);
+            const auto on = region(x - 2, x + 2, y0, y1);
+            set("arrange.phContrast", frame::Json(false));
+            const auto plain = region(x - 2, x + 2, y0, y1);
+            P.reset("arrange.phContrast");
+            a.settle(0.2);
+            auto L = [](SkColor c) { return int(SkColorGetR(c) * 3 + SkColorGetG(c) * 6 + SkColorGetB(c)) / 10; };
+            size_t col = 0;  // the line's column: where the playhead changed most
+            long most = -1;
+            for (size_t k = 0; k < 5; ++k) {
+              long sum = 0;
+              for (size_t i = k; i < ground.size(); i += 5) sum += off(ground[i], plain[i]);
+              if (sum > most) { most = sum; col = k; }
+            }
+            int last = -1;
+            for (size_t i = col; i < ground.size(); i += 5) {
+              ++points;
+              const int g = L(ground[i]), o = L(on[i]), p = L(plain[i]);
+              sunk[0] += std::abs(p - g) < 34;
+              sunk[1] += std::abs(o - g) < 34;
+              moved += std::abs(o - p) > 6;
+              hard += last >= 0 && std::abs(o - last) > 170;  // from white to black in one step, as Ableton's does
+              last = o;
+            }
+            a.png(std::string("playhead-seen-") + th + "-" + std::to_string(int(b * 10)) + ".png");
+          }
+          std::printf("     the line on %s: %d of %d points sunk in without it, %d with it, %d changed, %d hard steps\n", th, sunk[0], points, sunk[1], moved, hard);
+          check(sunk[1] * 2 <= sunk[0] && sunk[1] * 20 <= points && !hard, std::string("theme ") + th + ": the line stays visible on what it crosses, without hard steps (" + std::to_string(sunk[0]) + " -> " + std::to_string(sunk[1]) + " of " + std::to_string(points) + ")");
+        }
+        text("look.theme", wore.c_str());
+        P.reset("look.theme");
+        if (!wore.empty() && P.text("look.theme") != wore) text("look.theme", wore.c_str());
+        A->locate(b0);
+        a.settle(0.6);
+      }
       {  // stopped, playing, the start mark, the veil over what has played
         const int still = lineLum(hx, ry + rowB + 2);
         std::vector<float> ys;

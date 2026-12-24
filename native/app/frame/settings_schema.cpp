@@ -272,6 +272,7 @@ std::vector<SettingTab> build() {
     C("arrange.phStyle", "Playhead line", "logic", {"logic|Hairline", "hair|Bold", "glow|Glow"}, "", "playhead look"),
     C("arrange.phWidth", "Playhead thickness", "1", {"1|Hairline", "2|2 points", "3|3 points", "4|4 points"}),
     T("arrange.phClipColor", "The line takes a tint of the clip it crosses", true, "A light tint of each clip's colour, only on that clip", "playhead clip colour"),
+    T("arrange.phContrast", "The line stays visible on every colour", true, "Softly darker on light parts and lighter on dark ones, only where it would sink in", "playhead contrast black white visible"),
     T("arrange.phLevels", "Level ticks on the line", true, "A small tick for every track, as long as the track is loud", "playhead level meter"),
     T("arrange.phWash", "Veil over what has played", true, "A faint veil from where Play began to the playhead", "playhead played wash"),
     H("The playhead shows"),

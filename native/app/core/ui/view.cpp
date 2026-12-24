@@ -892,8 +892,20 @@ void Window::overlayMoved(View* v) {
   fHost.requestFrame();
 }
 
+bool Window::drawUnder(SkCanvas* c, const SkRect& r, float dy, const SkPaint& p) {
+  if (!fInOverlays || !fBacking || r.isEmpty()) return false;
+  c->save();
+  c->clipRect(r);
+  c->setMatrix(fOverlayBase);
+  fBacking->draw(c, 0, std::round(dy * pixelScale()), SkSamplingOptions(), &p);
+  c->restore();
+  return true;
+}
+
 void Window::paintOverlays(SkCanvas* c, const Ctx& x) {
   const float k = pixelScale();
+  fInOverlays = true;
+  fOverlayBase = c->getTotalMatrix();
   for (View* v : fOverlays) {
     if (!shown(v)) continue;
     SkRect vis = v->winArea();
@@ -954,6 +966,7 @@ void Window::paintOverlays(SkCanvas* c, const Ctx& x) {
     if (layer) c->restore();
     c->restore();
   }
+  fInOverlays = false;
 }
 
 // ---- the glass renewed by itself (Floating::glass)
