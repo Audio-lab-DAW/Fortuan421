@@ -243,7 +243,7 @@ class Song {
   uint64_t keepSeq = 0;  // the state that file holds
   uint64_t versionSeq = ~0ull;  // the state the Time Machine kept last (core/song_versions.cpp), ~0 = none since the song opened
   bool versionsRead = false;    // the versions in the song's file are in the Time Machine's list
-  void setUnsaved() { fSavedSeq = ~(uint64_t)0; }  // it holds work no file has yet (a kept or imported song), until it is saved
+  void setUnsaved() { fSavedSeq = ~(uint64_t)0; fSavedRoot = fm::Value(); }  // it holds work no file has yet (a kept or imported song), until it is saved
   double bpm = 120, endBeat = 64;
   bool loopOn = false;
   double loopA = 0, loopB = 16;
@@ -284,7 +284,8 @@ class Song {
   bool canRedo() const { return fStore.canRedo(); }
   std::string undoLabel() const { return fStore.canUndo() ? fStore.undoSteps().back().label : ""; }
   std::string redoLabel() const { return fStore.canRedo() ? fStore.redoSteps().back().label : ""; }
-  bool dirty() const { return fStore.seq() != fSavedSeq || fViewDirty; }
+  // undone (or redone) back to the saved state counts as saved: the store gives back the very same root
+  bool dirty() const { return fViewDirty || (fStore.seq() != fSavedSeq && !(fSavedRoot.isObj() && fSavedRoot.sameNode(fStore.root()))); }
   // things the song keeps that are no edit (the devices floating over the arrangement): saved with it, never in the undo history
   long plugsOpened() const { return (long)fOpenNo; }  // another number for every opened song
   fm::Value viewValue(const char* key) const { return fFile.view.get(key); }
@@ -806,6 +807,7 @@ class Song {
   mutable bool fFileIdsKnown = false;
   fm::pf::Song fFile;  // the file as read (raw copies of audio and unchanged pieces on save)
   uint64_t fSavedSeq = 0;
+  fm::Value fSavedRoot;  // the song as it was at fSavedSeq
   bool fViewDirty = false;
   void openPlugs(bool tidy);
   void settlePlugs(fm::Tx& tx);

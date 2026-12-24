@@ -251,6 +251,7 @@ bool Song::openValue(const Value& v, const std::string& nm) {
   name = nm;
   fStore.load(songView(v));  // rebuilds (the store's listener)
   fSavedSeq = fStore.seq();
+  fSavedRoot = fStore.root();
   fViewDirty = false;
   openPlugs(false);
   return true;
@@ -358,6 +359,7 @@ bool Song::save(const std::string& to, std::string& err) {
   if (beforeSave) beforeSave(p);
   if (!fm::pf::save(p, value(), fFile.view, old, info, fPieces, err)) return false;
   fSavedSeq = fStore.seq();
+  fSavedRoot = fStore.root();
   fViewDirty = false;
   if (p != path || !fNewParts.empty() || again) {
     fNewParts.clear();  // now the .421 is the song's file (raw copies on the next save come from it)

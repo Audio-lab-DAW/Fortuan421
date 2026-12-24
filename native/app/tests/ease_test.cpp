@@ -908,6 +908,14 @@ void testEmpty(const std::string& out, const std::string& tmp) {
   r.settle();
   check(A->song()->tracks[0].clips.size() == 1 && A->timeline()->emptyHint.empty(), "Empty places: a double-click makes the clip, the line is gone");
   if (A->song()->tracks[0].clips.empty()) return;
+  if (A->pianoRoll()->isOpen()) A->pianoRoll()->close();
+  check(A->song()->dirty(), "Unsaved dot: a new clip lights it");
+  A->undo();
+  r.settle();
+  check(A->song()->tracks[0].clips.empty() && !A->song()->dirty() && A->tabText().find("•") == std::string::npos, "Unsaved dot: undone back to the saved song, it is gone (" + A->tabText() + ")");
+  A->redo();
+  r.settle();
+  check(A->song()->tracks[0].clips.size() == 1 && A->song()->dirty(), "Unsaved dot: redo brings the clip and the dot back");
   A->openPianoRoll(A->song()->tracks[0].clips[0].id);
   r.settle();
   r.shot("empty-notes");
