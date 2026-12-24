@@ -8,7 +8,7 @@
 //   (View::paintOverlay), so nothing under it is painted again, and it gets 20 pictures a second from Host::callLater
 //   (AppCore::timeUp -> axolotlTimeUp()), never from the frame clock. It stands still when it is hidden, with Fewer
 //   animations, the lightest look or the computer's Reduce motion, and while another app is in front.
-// The splash (frame/splash.cpp) draws the same axolotl in white and gold; the assistant (ai/screens.cpp, AxoBehind) has it
+// Until 1.845 the splash drew the same axolotl in white and gold (now frame/wall.h); the assistant (ai/screens.cpp, AxoBehind) has it
 // turning behind its chat.
 #pragma once
 #include <functional>
@@ -30,7 +30,7 @@ struct AxoLook {
   float fine = 7;              // squares smaller than this many line widths draw fainter
 };
 AxoLook axoGold();        // gold lines, white gills and eyes (the Settings card)
-AxoLook axoWhiteGold();   // white lines, gold gills and eyes (the splash)
+AxoLook axoWhiteGold();   // white lines, gold gills and eyes (the Settings card)
 
 // Draws the axolotl around `centre`; `unit` = half of its length in points when it is seen from the side. turn in degrees
 // (0 = the still pictures' angle 0), seen from `elev` degrees above. False when the model is missing (nothing is drawn).
