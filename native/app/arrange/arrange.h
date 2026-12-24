@@ -308,6 +308,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void useMixHere(int section);            // the mix as it is becomes this section's own
   void tieMix(int section, const std::string& snapshot);  // "" = no mix of its own
   std::vector<MenuItem> sectionMixItems(int section);
+  bool ownMix(int section) const;
   void refreshMaster();                    // its window, when it is open
   void holdMaster(double gain, bool stay = false);  // the Master's fader is in the hand: the sections leave it alone
   bool guardMoved();                       // the headroom guard turned the Master down: true = the sections' steps take it along

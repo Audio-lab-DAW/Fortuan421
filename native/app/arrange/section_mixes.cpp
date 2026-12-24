@@ -27,7 +27,7 @@ void ArrangeScreen::mixFollows() {
   // what is in the hand stays: only the playhead itself may be dragged from one mix into the next
   const View* h = window() ? window()->captured() : nullptr;
   const bool scrub = !h || h == fTimeline || h == fRuler || h == fOverview || h == fSongOv || h == sectionRow;
-  if (!scrub || !fTurns.empty()) return;
+  if (!scrub || !fTurns.empty() || (!fMixHeld.empty() && fMixHeld == fHeldKnob)) return;
   std::vector<char> was;
   for (const song::Track& t : fSong->tracks) was.push_back(t.mute);
   if (!fSong->showMixAt(fBeat)) return;
@@ -89,8 +89,20 @@ double ArrangeScreen::mixValue(const std::string& pid, double stored) const {
 
 // ---------------------------------------------------------------------------------------------------- the section's menu
 
+// it plays with the mix that shows, and no other section does
+bool ArrangeScreen::ownMix(int i) const {
+  const std::string id = fSong->sectionMix(i);
+  if (id.empty() || id != fSong->shownMix()) return false;
+  for (int k = 0; k < (int)fSong->sections.size(); ++k) if (k != i && fSong->sectionMix(k) == id) return false;
+  return true;
+}
+
 void ArrangeScreen::useMixHere(int i) {
   if (!fSong || i < 0 || i >= (int)fSong->sections.size()) return;
+  if (ownMix(i)) {
+    if (window()) window()->notify("\"" + fSong->sections[i].name + "\" has a mix of its own already. Move the faders while the playhead is in it", 0);
+    return;
+  }
   if (fSong->newSectionMix(i).empty()) return;
   needSectionRow();
   edited(true);  // a send or an effect's switch may need its place in the engine's scene
@@ -118,12 +130,13 @@ std::vector<MenuItem> ArrangeScreen::sectionMixItems(int i) {
   std::vector<MenuItem> o;
   const std::string now = fSong->sectionMix(i);
   MenuItem a;
-  a.label = now.empty() ? "Use this mix here" : "Use the mix as it is now here";
-  a.sub = "Volume, pan, sends, Mute and effects as they are now, only in this section";
+  const bool shared = !now.empty() && now == fSong->shownMix();
+  a.label = now.empty() ? "Use this mix here" : shared ? "Give it a copy of its own" : "Use the mix that shows now instead";
+  a.sub = shared ? "Other sections play with this mix too" : "Volume, pan, sends, Mute and effects as they are now, only in this section";
   a.shortcut = "=arr.secMix";
   a.icon = fadersIcon;
   a.run = [this, i] { useMixHere(i); };
-  o.push_back(std::move(a));
+  if (!ownMix(i)) o.push_back(std::move(a));
   const fm::Value L = fSong->value().get("snaps");
   MenuItem m;
   m.label = "Mix of this section";

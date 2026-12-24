@@ -351,6 +351,14 @@ void screenSide(const std::string& out) {
   settle(0.6);
   auto fader = [&](int t) { ui::MixerStrip* s = A->mixer()->strips()[(size_t)t]; const SkRect w = s->winRect(), f = s->faderRect(); return SkPoint{w.left() + f.centerX(), w.top() + f.bottom() - ui::faderPos(A->mixer()->gainNow(t)) * f.height()}; };
   auto drag = [&](int t, float dy) { const SkPoint c = fader(t); down(c.x(), c.y()); move(c.x(), c.y() + dy / 2); settle(0.1); move(c.x(), c.y() + dy); settle(0.1); up(c.x(), c.y() + dy); settle(); };
+  A->locate(10);
+  settle();
+  check(items(1)[0].label == "Mix of this section", "a section with its own mix needs no second one");
+  A->tieMix(2, S->sectionMix(1));
+  check(items(1)[0].label == "Give it a copy of its own", "two sections with one mix: a copy is offered");
+  A->undo();
+  settle();
+  S = A->song();
   // standing in the Drop: the fader writes into its mix
   A->locate(10);
   settle();
@@ -421,10 +429,11 @@ void screenSide(const std::string& out) {
   const SkRect mk = A->sectionRow->mixMark(1), w = A->sectionRow->winRect();
   A->mixer()->open(false);
   settle();
+  const size_t L1 = app.ui().layers().size();
   down(w.left() + mk.centerX(), w.top() + mk.centerY());
   up(w.left() + mk.centerX(), w.top() + mk.centerY());
+  check(app.ui().layers().size() == L1 + 1, "a click on the mark opens the section's menu");
   settle();
-  check(app.ui().layers().size() == L0 + 1, "a click on the mark opens the section's menu");
   shot("5-mark");
   app.ui().closeLayersAbove(nullptr);
   check(app.frame().cmds.run("arr.secMixOff"), "the command runs");
