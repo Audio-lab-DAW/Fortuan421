@@ -850,9 +850,13 @@ void FilesPage::makePlaces() {
   fPlaces.clear();
   fPlaces.push_back({"recent", "Recent songs", "", "clock", 0});
   std::error_code ec;
-  std::vector<std::string> dirs;
-  auto folder = [&](const std::string& d) {
-    if (d.empty() || dirs.size() >= 5 || std::find(dirs.begin(), dirs.end(), d) != dirs.end() || !fs::is_directory(u8(d), ec)) return;
+  std::vector<std::string> dirs, seen;
+  auto folder = [&](const std::string& d) {  // one folder once, also when it is written in two ways (/tmp and /private/tmp on a Mac, a link)
+    if (d.empty() || dirs.size() >= 5 || !fs::is_directory(u8(d), ec)) return;
+    const fs::path real = fs::weakly_canonical(u8(d), ec);
+    const std::string key = ec || real.empty() ? d : str(real);
+    if (std::find(seen.begin(), seen.end(), key) != seen.end()) return;
+    seen.push_back(key);
     dirs.push_back(d);
   };
   if (fHost.songsFolder) folder(fHost.songsFolder());

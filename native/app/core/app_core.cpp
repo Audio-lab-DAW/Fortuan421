@@ -1390,6 +1390,7 @@ void AppCore::browserSounds() {
   P->onDrag = [this](const smp::Sample& s, int phase, SkPoint win) { soundDrag(s.path, s.name, phase, win); };
   B->sounds.shown = [P] { P->refresh(); };
   B->setSamplesView(std::move(page));
+  B->samplesSearch = [P] { return P->searchField(); };
   B->marksChanged();
 }
 

@@ -95,6 +95,7 @@ void AppCore::browserFiles() {
   auto page = std::make_unique<places::FilesPage>(fPlaces->scan, std::move(h));
   places::FilesPage* P = fPlaces->page = page.get();
   B->setFilesView(std::move(page), [P] { P->shown(); });
+  B->filesSearch = [P] { return P->searchField(); };
 }
 
 void AppCore::dropBrowserFiles() {
