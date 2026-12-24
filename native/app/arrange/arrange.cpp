@@ -957,7 +957,7 @@ void ArrangeScreen::viewChanged() {
   // no layout: the timeline and the headers under them are drawn again below
   fRoamX0 = std::min(0.0, fV.x0);
   fDockOn = fDockOpen && fV.x0 < -1e-6;
-  placeDockGrip();
+  fDockBtn->setOn(fDockOn);  // lit while the dock is in view: a click always does what is seen
   fTimeline->invalidate();
   fRuler->invalidate();
   fHeaders->invalidate();
@@ -1474,6 +1474,7 @@ bool ArrangeScreen::tick(double now) {
     if (numbers) {
       fClock->set(b, fSong.get());
       if (fMetro) fMetro->beatAt(b, pl && cmdOn && cmdOn("transport.metronome"));
+      loopSignTo(b, pl && !only);
       fTempoHead->beatTo(b);
       if (fSong->tempo.on() && !fTempo->editing() && fTempoGrab < 0) fTempo->setValue(tempoShown(b));
     }

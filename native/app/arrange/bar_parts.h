@@ -7,7 +7,6 @@
 //   - BarShelf / ShelfGrip: a second row that comes up on demand. It holds the switches that left the bar, and what a narrow
 //     window has no room for.
 //   - MapHandle: a tab grown out of the bar's edge that shows and hides the Map.
-//   - DockGrip: a slim grip at the song start; near it a small Dock button appears.
 // Cost (docs/perf/cpu-rules.md): nothing here owns a timer. A part moves on the window's frame clock (animate, Tween) only
 // while it changes, paints its own small rectangle, and asks for no frame at rest. No light engine, no see-through faces.
 #pragma once
@@ -77,6 +76,23 @@ class PlayStop : public WebButton {
   Glide fAt;
   bool fWas = false;
   double fNow = 0;
+};
+
+// The loop (Ilja's picks 4 and 15, 25 Dec 2026): one wide loop that runs into its own arrow, on a face in the yellow of the
+// ruler's loop. While the song plays inside the loop the face darkens from the left as far as the pass has come, and the
+// arrow runs round the sign, one turn a bar.
+class LoopButton : public WebButton {
+ public:
+  explicit LoopButton(std::function<void()> click);
+  // from the playhead's step, 30 a second at most: no frames of its own. pass 0..1 through the loop, below 0 = not looping
+  // now; turns = how often the arrow goes round in one pass (whole, so it is back at its place when the song jumps)
+  void passAt(double pass, int turns);
+  float filled() const { return fFill; }  // points of its face, 0 = at rest
+  float turned() const { return fTurn; }  // 0..1 of the way round
+  void paint(SkCanvas* c, const Ctx& x) override;
+
+ private:
+  float fFill = 0, fTurn = 0;
 };
 
 // the metronome at the left end of the tempo box (Ilja's pick BP5): its arm swings in time while it is on and the song plays
@@ -203,42 +219,6 @@ class MapHandle : public View {
   static constexpr double kNods = 2 / 1.4;  // seconds: it nods twice, then rests
   double fT0 = -1, fNow = 0;
   bool fDown = false;
-};
-
-// The loop dock's one handle (Ilja, 24 Dec 2026: "a thin grip at the left edge of the tracks", and "an easy, intuitive way to
-// close it again"). Closed, it is a thin line in the gap beside the track headers, always there, also while the song is
-// scrolled; the pointer by it brings its Dock button. Open, it stands on the dock's right edge as a tab with an arrow that
-// points back: the same handle closes what it opened. A drag pulls the dock out or pushes it away.
-// It never lies on the song: closed, the grip is left of the song start's line and only its button, which comes and goes with
-// the pointer, stands over the clips; open, it is on the dock's side of that line.
-class DockGrip : public View {
- public:
-  static constexpr float kW = 88, kTall = 44, kLine = 5, kTab = 13;  // kLine: the thin grip's room, kTab: the open one's
-  explicit DockGrip(const Icon* dock);
-  std::function<void()> onClick;
-  std::function<void(int phase, float dx)> onDrag;  // 0 begins, 1 moves (window points from where it began), 2 lets go
-  std::function<bool()> isOpen;
-  bool open() const { return isOpen && isOpen(); }
-  bool dragged() const { return fDrag; }
-  void show(bool on);     // off: the song start is out of view. Nothing is laid out for it
-  bool shown() const { return fShown; }
-  void setNear(bool on);  // the pointer is on the grip: the button shows
-  bool isNear() const { return fNear; }
-  SkRect gripRect() const;  // window points: the grip alone
-  void paint(SkCanvas* c, const Ctx& x) override;
-  bool pointer(const PointerEvent& e, SkPoint p) override;
-  bool tick(double now) override;
-  void stilled() override { fShow.end(); }
-  bool hitSelf(SkPoint p) const override { return fShown && (fNear || (open() ? p.x() >= kW - kTab : p.x() < kLine)); }
-  std::string describe() const override { return "loop dock grip"; }
-  void covers(std::vector<SkRRect>& out) const override;
-
- private:
-  const Icon* fIcon;
-  bool fNear = false, fShown = false, fDown = false, fDrag = false;
-  float fDownX = 0;
-  Glide fShow;
-  double fNow = 0;
 };
 
 }  // namespace fn::ui

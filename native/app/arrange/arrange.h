@@ -109,8 +109,8 @@ class SettingsMark;
 class BarShelf;
 class ShelfGrip;
 class MapHandle;
-class DockGrip;
 class MetroButton;
+class LoopButton;
 class MixerPanel;
 class CaptureButton;
 class AutoEditor;
@@ -265,8 +265,9 @@ class ArrangeScreen : public View, public ClipsHost {
   MapHandle* mapHandle() const { return fMapHandle; }
   View* topRow() const { return fTopRow; }  // the song tabs and the app window's own buttons
   View* overNotes = nullptr;                // what stands over the note window in the root (the keyboard piano)
-  DockGrip* dockGrip() const { return fDockGrip; }
   MetroButton* metronomeButton() const { return fMetro; }
+  LoopButton* loopSign() const { return fLoopSign; }  // the same button as loopButton()
+  void loopSignTo(double beat, bool looping);        // where the song is in the loop, for its picture
   Button* autoModeButton() const { return fAutoMode; }
   void openShelf(bool on);
   void mapMenu(SkPoint at);                       // the handle's right-click: the Map, Spectrum, Loudness
@@ -1009,6 +1010,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void()> onMode;  // it changed: Arrangement, Clips, Live
   Mode mode() const { return fMode; }
   void setDock(bool on);                        // the button: the song remembers it
+  void slideDock(bool on);                         // the same by hand (the Dock button, the menus): in one movement
   bool dockShown() const { return fDockOn; }   // the space left of the song start is in view
   bool dockOpen() const { return fDockOpen; }  // its button is on; off = no scroll or drag brings it back
   void setGridStyle(bool dock, const std::string& id);  // the grid in the loop dock / after the song end
@@ -1331,21 +1333,17 @@ class ArrangeScreen : public View, public ClipsHost {
   FloatHolder* fFoot = nullptr;
   void setFoot(float h);
   void placeBarParts();                            // after a layout: the second row, its grip and the Map's handle
-  void placeDockGrip();                            // after a layout, a scroll or a zoom
   void partsPointer(SkPoint p, bool inside, bool down);  // every move of the pointer: the second row and the dock's grip come and go
   void stepShelf(double t);
-  void slideDock(bool on);                         // the grip's click: the dock comes or goes in one movement
-  void dragDock(int phase, float dx);
   void stepDockSlide(double t);
   struct { bool on = false, open = false; double from = 0, to = 0, t0 = -1; } fDockSlide;
-  double fDockDrag = 0;                            // where the view stood when the drag on the grip began
   std::unique_ptr<View> fShelfOwn, fHandleOwn;      // until the window's root takes them (placeBarParts)
   BarShelf* fShelf = nullptr;
   ShelfGrip* fShelfGrip = nullptr;
   MapHandle* fMapHandle = nullptr;
-  struct { SkRect grip = SkRect::MakeEmpty(), handle = SkRect::MakeEmpty(), dock = SkRect::MakeEmpty(); } fPlaced;  // the places last asked for
-  DockGrip* fDockGrip = nullptr;
+  struct { SkRect grip = SkRect::MakeEmpty(), handle = SkRect::MakeEmpty(); } fPlaced;  // the places last asked for
   MetroButton* fMetro = nullptr;
+  LoopButton* fLoopSign = nullptr;
   Button* fAutoMode = nullptr;
   std::function<void(bool)> fAutoSync;             // the automation pill shows the parts that are needed now
   std::vector<View*> fBarBuilt;                    // the transport bar's parts in the order they were built
