@@ -157,7 +157,7 @@ void duckHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
   o.push_back(la);
   PicHandle th = handle("th", M.L + 8, M.ly(M.th), SK_ColorWHITE, fmt("Trigger level %.0f dB", M.th), {"th"}, [M](DeviceState& s, SkPoint p, SkPoint) { s.v["th"] = std::round(M.db(p.y())); });
   o.push_back(th);
-  if (M.fo != "all" && M.fo != "spec")
+  if (M.only || (M.fo != "all" && M.fo != "spec"))
     o.push_back(handle("ff", M.fx(M.ff), (M.fT + M.fB) / 2, kTone, "Focus " + hzText(M.ff), {"ff"}, [M](DeviceState& s, SkPoint p, SkPoint) { s.v["ff"] = std::round(clampd(M.hz(p.x()), 30, 8000)); }));
 }
 bool duckTap(const DeviceDef& d, DeviceState& s, SkSize z, SkPoint p, std::vector<std::string>& keys) {  // what it hears: its list

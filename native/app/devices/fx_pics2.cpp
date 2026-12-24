@@ -609,6 +609,11 @@ void utilPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   c->drawPath(beam, fill(withAlpha(a.col, .22f)));
   c->drawPath(beam, stroke(a.col, 1.5f));
   c->restore();
+  if (const int low = std::atoi(v.text("bmf", "0").c_str()); low > 0 && !mono) {  // the bass stays one narrow beam
+    const SkPoint q = U.at(U.aim(), r * .45f);
+    c->drawLine(U.cx, U.by, q.x(), q.y(), stroke(kTone, 4));
+    text(c, a, fmt("mono below %d Hz", low), U.cx, U.by + 11, withAlpha(kTone, .9f), 8.5f, 1);
+  }
   const float w = text(c, a, "Beam", 10, 13, a.col, 9.5f, 0, true);
   text(c, a, fmt("%+.1f dB \xC2\xB7 ", U.gain) + (std::fabs(U.pan) < .005 ? std::string("centre") : fmt("%.0f%% %s", std::fabs(U.pan) * 100, U.pan < 0 ? "left" : "right")) + " \xC2\xB7 " + pct(U.width), 10 + w + 6, 13, white(.5f), 9);
 }

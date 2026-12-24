@@ -331,6 +331,14 @@ void PictureView::runs(double beat) {
   animate();
 }
 
+void PictureView::told(const std::vector<float>& report) {
+  if (!moves() || !fInst->told || !window() || !fInst->told(report)) return;  // it fell silent: Moving ends by itself
+  static const std::vector<NoteIn> begin{{60, 1}}, none;
+  if (!fMove.feed(fMove.on ? none : begin, 1, false, &report, now())) return;
+  fStill.stale = true;
+  animate();
+}
+
 void PictureView::paint(SkCanvas* c, const Ctx& x) {
   PicArgs args{fD, fS, fD.color, x.th, false, voice ? voice() : nullptr, &x.text, fEq.get(), fDuck.get()};
   fUi.mic = args.voice && args.voice->on;

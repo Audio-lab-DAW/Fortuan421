@@ -1623,6 +1623,56 @@ int main(int argc, char** argv) {
           check(none.get("km").num() == 0 && none.get("kr").num() == 0, "Sing: a song without a key leaves it free");
           setPicKey(-1, "");
         }
+        // ---- Synapse: where the sound is between its shapes, at rest for a made-up beat, with the engine's report while it plays
+        const DeviceDef& sy = *Catalog::get().fx("snps");
+        const InstPic* syn = fxPic("snps");
+        ok = syn && syn->tap && syn->move && syn->told;
+        for (auto& pr : sy.presets) {
+          DeviceState t = DeviceState::fresh(sy, "t");
+          t.apply(sy, pr);
+          const int n = grabs(sy, t, pr.id.c_str());
+          if (n != 8) { ok = false; std::printf("     Synapse, %s: %d grab points\n", pr.id.c_str(), n); }
+        }
+        for (double e : {0., 1.}) {
+          DeviceState t = DeviceState::fresh(sy, "t");
+          for (auto& q : sy.params) t.v[q.k] = e ? q.hi : q.lo;
+          ok = grabs(sy, t, e ? "all up" : "all down") == 8 && ok;
+        }
+        check(ok, "Synapse: eight grab points, all of them work in every preset and at both ends");
+        {
+          DeviceState t = DeviceState::fresh(sy, "t");
+          ks2.clear();
+          check(syn->tap(sy, t, SkSize::Make(syn->width, 202), {30, 9}, ks2) && ks2 == std::vector<std::string>({"menu:m"}), "Synapse: a click on its model's name opens the list");
+          std::vector<float> r(64, 0.f);
+          for (size_t i = 16; i < 32; ++i) r[i] = -40 - (float)i;
+          r[2] = -18; r[3] = -20;
+          const bool rests = !syn->told(r) && !syn->told({.5f, .5f});
+          r[7] = 1;
+          check(rests && syn->told(r), "Synapse: its picture moves while the engine says that it runs, not by a report without its numbers");
+        }
+        // ---- the settings the engines always had
+        {
+          const DeviceDef &rv = *Catalog::get().fx("reverb"), &ut = *Catalog::get().fx("util"), &du = *Catalog::get().fx("duck");
+          DeviceState r = DeviceState::fresh(rv, "t"), u = DeviceState::fresh(ut, "t"), d = DeviceState::fresh(du, "t");
+          const bool free = !vshape::idle("reverb", r, "predelay") && r.s["psync"] == "free";
+          r.s["psync"] = "1/8";
+          std::vector<PicHandle> hs;
+          fxPic("reverb")->handles(rv, r, SkSize::Make(fxPic("reverb")->width, 202), PicUi{}, hs);
+          bool moved = false;
+          for (auto& h : hs) if (h.id == "pre") { DeviceState q = r; h.set(q, {h.x - 60, h.y}, {-60, 0}); moved = h.keys == std::vector<std::string>({"c:psync"}) && q.s["psync"] == "1/16" && q.v["predelay"] == r.v["predelay"]; }
+          check(free && vshape::idle("reverb", r, "predelay") && moved, "Reverb: Pre-delay as a note value, and its grab point goes from one to the next");
+          const bool side = !vshape::idle("util", u, "bmf") && u.s["bmf"] == "0" && ut.choice("bmf")->opts.size() == 8;
+          u.s["mono"] = "1";
+          check(side && vshape::idle("util", u, "bmf") && vshape::idle("util", u, "width"), "Utility: Bass mono, which rests like Width while everything is mono");
+          const bool rests = vshape::idle("duck", d, "bq") && std::fabs(d.v["bq"] - 4.3) < 1e-6;
+          d.s["bd"] = "1";
+          const bool on = !vshape::idle("duck", d, "bq");
+          d.s["fo"] = "spec";
+          check(rests && on && vshape::idle("duck", d, "bq"), "Ducker: Band Q counts with Only this band");
+          int lacks = 0;
+          for (auto* q : {&rv, &ut, &du}) for (auto& pr : q->presets) { DeviceState t = DeviceState::fresh(*q, "t"); t.s["psync"] = "1/4"; t.s["bmf"] = "200"; t.v["bq"] = 9; t.apply(*q, pr); lacks += q == &rv ? t.s["psync"] != "free" : q == &ut ? t.s["bmf"] != "0" : std::fabs(t.v["bq"] - 4.3) > 1e-6; }
+          check(!lacks, "their presets sound as they did, whatever was set before");
+        }
       }
       const InstPic* kp = fxPic("kstone");
       DeviceState ks = kd ? DeviceState::fresh(*kd, "k2") : DeviceState();

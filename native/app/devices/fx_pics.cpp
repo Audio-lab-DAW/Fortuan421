@@ -244,13 +244,16 @@ struct SpaceBox {
   const char* preK;
   const char* loK;  // Keystone calls its low cut "lo" and its pre-delay "pdly"
   double pre, decay, lo, hi, tMax, preHi, decLo, decHi;
-  bool frozen;
+  bool frozen, synced;  // synced: the wait is a note value (the engine waits a second at most)
   SpaceBox(const DeviceDef& d, const V& v, SkSize z) {
     L = 12; R = z.width() - 12; T = 24; B = z.height() - 72; fT = z.height() - 42; fB = z.height() - 12;
     preK = d.param("predelay") ? "predelay" : d.param("pdl") ? "pdl" : d.param("pdly") ? "pdly" : "pdel";
     loK = d.param("lowcut") ? "lowcut" : "lo";
     pre = v(preK, 10) / 1000; decay = v("decay", 2); lo = v(loK, 120); hi = v("damp", 6000);
     preHi = pic::hi(d, preK, 200) / 1000; decLo = pic::lo(d, "decay", .2); decHi = pic::hi(d, "decay", 8);
+    const double beats = d.choice("psync") ? noteBeats(v.text("psync", "free")) : 0;
+    synced = beats > 0;
+    if (synced) { pre = std::min(1., beats * beatSecs()); preHi = std::max(preHi, pre); }
     tMax = decHi + preHi;
     frozen = v.text("freeze", "") == "1" || v.text("freeze", "") == "true";
   }
@@ -281,7 +284,7 @@ void spacePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   SpaceBox S(a.d, v, z);
   const SkColor col = a.col;
   text(c, a, "Tail", S.L, 13, col, 9.5f, 0, true);
-  text(c, a, S.frozen ? std::string("held") : msText(S.decay) + " \xC2\xB7 after " + msText(S.pre), S.L + 30, 13, white(.5f), 9);
+  text(c, a, S.frozen ? std::string("held") : msText(S.decay) + " \xC2\xB7 after " + (S.synced ? v.text("psync", "") : msText(S.pre)), S.L + 30, 13, white(.5f), 9);
   hline(c, S.B, S.L, S.R, stroke(white(.12f), 1));
   for (double t : {.1, 1., 10.}) {
     if (t > S.tMax) break;
@@ -312,7 +315,12 @@ void spaceHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicU
   V v{d, s};
   SpaceBox S(d, v, z);
   const std::string pk = S.preK;
-  o.push_back(handle("pre", S.x(S.pre), S.y(-3), d.color, "Pre-delay " + msText(S.pre), {pk},
+  if (S.synced) o.push_back(handle("pre", S.x(S.pre), S.y(-3), d.color, "Pre-delay " + v.text("psync", "") + ", " + msText(S.pre), {"c:psync"}, [S, c = d.choice("psync")](DeviceState& s, SkPoint p, SkPoint) {
+    double least = 1e9;  // the note value whose time is closest to the pointer, as the picture is stretched
+    for (auto& [id, name] : c->opts) if (const double b = noteBeats(id); b > 0 && b * beatSecs() <= 1)
+      if (const double off = std::fabs(S.x(b * beatSecs()) - p.x()); off < least) { least = off; s.s["psync"] = id; }
+  }));
+  else o.push_back(handle("pre", S.x(S.pre), S.y(-3), d.color, "Pre-delay " + msText(S.pre), {pk},
                      [S, pk](DeviceState& s, SkPoint p, SkPoint) { s.v[pk] = clampd(S.secs(p.x()), 0, S.preHi) * 1000; }));
   o.push_back(handle("decay", S.x(S.pre + S.decay), S.B, d.color, "Decay " + msText(S.decay), {"decay"},
                      [S](DeviceState& s, SkPoint p, SkPoint) { s.v["decay"] = clampd(S.secs(p.x()) - S.pre, S.decLo, S.decHi); }));
@@ -545,6 +553,7 @@ void lastFxPics(std::map<std::string, InstPic>& o);  // fx_pics5.cpp: Echo Tape,
 void duckAndHolePics(std::map<std::string, InstPic>& o);  // fx_pics6.cpp
 void bounceAndRackPics(std::map<std::string, InstPic>& o);  // fx_pics7.cpp
 void singPics(std::map<std::string, InstPic>& o);  // fx_pics8.cpp
+void synapsePics(std::map<std::string, InstPic>& o);  // fx_pics9.cpp
 void moreFxPics(std::map<std::string, InstPic>& o);  // fx_pics2.cpp: the filters, Limiter, Gate, Glue, Drive, Chorus, Phaser
 
 const InstPic* fxPic(const std::string& type) {
@@ -566,6 +575,7 @@ const InstPic* fxPic(const std::string& type) {
     duckAndHolePics(o);
     bounceAndRackPics(o);
     singPics(o);
+    synapsePics(o);
     return o;
   }();
   auto it = m.find(type);

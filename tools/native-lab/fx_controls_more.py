@@ -13,6 +13,9 @@ Found by comparing, for every effect, the settings its engine reads with what ca
                   them follow the curve and where they meet; fourteen presets that use the bands. A preset sets the bands
                   and leaves the start alone, so the older ones get Bands = Whole
   chord           its presets: the chord itself is the list `notes` (semitones from the played note, in strum order)
+  util            Bass mono: below which note of the bass the sides are taken out (the engine's `bmf`)
+  reverb          Pre-delay as a note value (`psync`)
+  duck            Band Q: how narrow the band is that goes down with Only this band (`bq`)
   start           the preset a new effect starts with. The app gave it the dials' middle values and every choice's first
                   entry, so about 40 of 66 started otherwise than designed (a new Transient Shaper or Pitch & Formant did
                   nothing). MIDI Toolkit keeps its neutral start: C minor would be wrong in most songs
@@ -63,6 +66,8 @@ SEL = {
     'bnotes': [choice('pg%d' % i, 'Step %d' % (i + 1), [('', 'None')] + [(str(n + 1), r) for n, r in enumerate(['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'])]) for i in range(8)]
               + [choice('prate', 'Each step', [(n, n) for n in ['1/4', '1/2', '1 bar', '2 bars', '4 bars']], '1 bar')]
               + [choice('r%d' % i, 'Ball %d' % i, [('', 'Same')] + [(n, n) for n in ['1/16', '1/8 triplet', '1/8', '1/8 dotted', '1/4 triplet', '1/4', '1/4 dotted', '1/2', '1 bar', '2 bars']]) for i in (2, 3, 4)],
+    'util': [choice('bmf', 'Bass mono', [('0', 'Off')] + [(n, n + ' Hz') for n in ['60', '80', '100', '120', '150', '200', '300']], '0')],
+    'reverb': [choice('psync', 'Pre-delay in', [('free', 'Milliseconds')] + [(n, n) for n in NOTES], 'free')],
     'trans': [box('bl', 'Low', True), box('bm', 'Mid', True), box('bh', 'High', True)],
     'ftvs': [choice('trig', 'Start', [('song', 'Bar lines'), ('note', 'Notes'), ('audio', 'Hits')]),
              choice('nf', 'Note', [('', 'Every note')]),  # the rest of its list: the notes of the track it starts from
@@ -74,6 +79,7 @@ SEL = {
 # type: the dials to add to `p`
 DIALS = {
     'pshift': [dial('mix', 'Mix', 0, 100, 100, '%')],
+    'duck': [dial('bq', 'Band Q', .5, 12, 4.3, 'f1', 1)],
     'ftvs': [dial('thr', 'Level', -60, 0, -24, 'dB'), dial('x1', 'Low split', 40, 1000, 150, 'Hz', 1),
              dial('x2', 'High split', 800, 12000, 2500, 'Hz', 1)],
 }
@@ -82,7 +88,7 @@ DIALS = {
 KEEPS = {'ftvs': ['thr']}
 
 # type: what every preset without it gets, so that a preset sounds the same whatever was loaded before it
-FILL = {'ftvs': dict(bnd='1')}
+FILL = {'ftvs': dict(bnd='1'), 'util': dict(bmf='0'), 'reverb': dict(psync='free'), 'duck': dict(bq=4.3)}
 
 
 def curve(*pts):

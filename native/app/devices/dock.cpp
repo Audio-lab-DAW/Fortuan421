@@ -2285,13 +2285,15 @@ void DevicesDock::swapDuck(const std::string& id) {
   window()->notify(says);
 }
 
-void DevicesDock::eachDuck(const std::function<void(const std::string&, const std::function<void(int, float, float)>&)>& f) {
+void DevicesDock::eachTelling(const std::function<void(const std::string&, const TakeReport&)>& f) {
   auto panel = [&](DevicePanel& p) {
-    if (p.def().type == "duck" && p.state().on && p.visualShown()) f(p.state().id, [&p](int n, float k, float g) { p.picture()->setDuck(n, k, g); });
+    if (!p.state().on || !p.visualShown()) return;
+    if (p.def().type == "duck") f(p.state().id, [&p](int n, const std::vector<float>& v) { p.picture()->setDuck(n, v[0], v[1]); });
+    else if (p.picture()->inst() && p.picture()->inst()->told) f(p.state().id, [&p](int, const std::vector<float>& v) { p.picture()->told(v); });
   };
   if (!hidden()) for (DevicePanel* p : fChain->panels()) panel(*p);
   eachFloat([&](int, DevicePanel& p) { panel(p); });
-  for (auto& d : fDucks) if (d.win && d.win->state().on) f(d.fid, [w = d.win](int n, float k, float g) { w->put(n, k, g); });
+  for (auto& d : fDucks) if (d.win && d.win->state().on) f(d.fid, [w = d.win](int n, const std::vector<float>& v) { w->put(n, v[0], v[1]); });
 }
 
 }  // namespace fn::dev
