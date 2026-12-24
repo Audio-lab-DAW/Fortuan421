@@ -1896,6 +1896,7 @@ void Window::closeLayer(View* v) {
       if (View::alive(fFocus))
         for (View* p = fFocus; p; p = p->fParent) if (p == v) { back = fLayers[i].back; break; }
       invalidateWin(v->fFrame.makeOutset(12, 12));
+      for (auto& k : v->fKids) if (!k->fHidden) invalidateWin(k->fLastWin.makeOutset(k->outset, k->outset));  // its pill stands above it
       if (fLayers[i].modal) invalidateAll();
       v->attach(nullptr);  // forgets hover, capture, focus, ticks and wakes of the whole layer
       fGrave.push_back(std::move(fLayers[i].v));  // freed at the next frame: the caller may be the layer itself
