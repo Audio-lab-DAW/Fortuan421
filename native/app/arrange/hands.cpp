@@ -241,6 +241,7 @@ void ArrTimeline::dropGhost() {
   std::vector<std::string> ids{fClipId};
   for (const Orig& o : fOrig) if (o.id != fClipId) ids.push_back(o.id);
   const std::string name = S->clipsToNewTrack(ids, row, true);
+  landed();
   S->endGesture();
   if (fCopied && fLink && fCopySrc.size() == fCopyIds.size() && S->linkClips(fCopySrc, fCopyIds)) S->squashSince(fSteps0, "Linked copy");
   fS->edited(true);

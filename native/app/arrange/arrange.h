@@ -766,6 +766,14 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<bool(const std::string& name, const std::string& buf)> sampleToSampler;  // a sound of the song on a new Sampler track
   // joins audio that is not one recording end to end by rendering it, and the rest of `all` in the same undo step (rest/bounce.cpp)
   std::function<bool(const std::vector<std::string>& render, const std::vector<std::string>& all)> glueAudio;
+  // ---- clip_marks.cpp
+  void tieSelection();             // ties the selected clips together, or takes the tie off
+  void lockSelection();            // locks them, or unlocks them when all are locked
+  void rotateSelection(int dir);   // what is in them goes round by a step of the grid
+  bool turnClips(const song::Song::Turn& t, double d, size_t steps);
+  void deselect(const std::string& id);  // with all it is tied to
+  void heldNote();                 // a locked clip was to change: why it does not
+  void lanesNote();                // automation that stayed behind on the old track
   const std::vector<fm::Value>& clipboard() const { return fClipboard; }
   std::function<std::vector<MenuItem>(const std::string& clipId, std::vector<MenuItem> own)> clipMenuBuild;  // the menu's final order (rest/clip_menu.cpp)
   std::function<void(SkCanvas*, const Ctx& x, const std::string& clipId, const SkRect& body, float x0, float ppb)> clipDecor;
@@ -1408,7 +1416,7 @@ class ArrTimeline : public View {
   SkPoint fLast{0, 0};
   // the gesture in progress
   struct Orig { std::string id; double start, len, fi, fo; int track; };
-  enum class G { None, Playhead, Pan, Move, ResizeR, ResizeL, Repeat, RepeatL, ChainR, ChainL, FadeIn, FadeOut, Marquee, Range, RightPress, Warp, Hook, Take, Hand, Cut, FadeCurve, Gain, Slide, Line, WarpPiece, StretchR, StretchL, Slip } fG = G::None;
+  enum class G { None, Playhead, Pan, Move, ResizeR, ResizeL, Repeat, RepeatL, ChainR, ChainL, FadeIn, FadeOut, Marquee, Range, RightPress, Warp, Hook, Take, Hand, Cut, FadeCurve, Gain, Slide, Line, WarpPiece, StretchR, StretchL, Slip, Turn, Held } fG = G::None;
   song::Song::Repeats fRep;  // the clip or chain whose end is pulled (G::Repeat, G::RepeatL, G::ChainR, G::ChainL)
   song::Song::Repeats fRep0; // the chain as it was when its resize began
   song::Song::Stretch fStretch;              // Shift on a clip's edge: the clips as they were when the drag began
@@ -1416,6 +1424,17 @@ class ArrTimeline : public View {
   bool fSlipRange = false, fSlipOpen = false;  // only the part in the time range (cut out when the drag begins) · fSlip is filled
   bool slipOpen();
   void slipDrop();
+  // ---- clip_marks.cpp: Shift+Alt+Cmd-drag rotates what is in the clips; G::Held = a drag on a locked clip
+  static bool turnKey(uint32_t mods) { return slipKey(mods) && (mods & kPrimary); }
+  song::Song::Turn fTurn;
+  double fTurnBy = 0;
+  void turnTo(double d);
+  void turnDrop();
+  bool turning(const song::Clip& k, double* d = nullptr, double* a = nullptr, double* len = nullptr) const;
+  std::vector<std::string> inRange(const song::RangeSel& r) const;
+  void landed();
+  void copiesOfHeld(std::vector<song::Song::ClipMove>& m);
+  void drawMarks(SkCanvas* c, const song::Clip& k, const SkRect& r) const;
   double fEdge0 = 0;                         // where the pulled edge was
   bool fStretchSel = false;                  // the pressed clip was selected: all selected ones are stretched
   int fSegIdx = -1;

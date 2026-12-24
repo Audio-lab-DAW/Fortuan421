@@ -122,6 +122,7 @@ bool ArrangeScreen::glueNext(int track, const std::string& id) {
 }
 bool ArrangeScreen::glueIds(const std::vector<std::string>& ids) {
   const song::Song::JoinPlan p = fSong->joinPlan(ids);
+  for (const std::string& id : p.ids) if (fSong->held(id)) { heldNote(); return false; }
   if (!p.render.empty() && glueAudio) return glueAudio(p.render, p.ids);  // other recordings, or gaps between them: rendered into one clip
   if (!p.ids.empty() && fSong->glueClips(p.ids)) {
     std::vector<std::string> left;
@@ -174,11 +175,10 @@ bool ArrTimeline::toolDown(const PointerEvent& e, SkPoint p, const ArrHit& h, bo
   const std::string id = c.id;
   switch (tool) {
     case Tool::Eraser:
-      fS->sel.erase(id);
-      if (S->deleteClips({id})) fS->edited(true);
+      if (S->deleteClips(S->tiedTo(id))) { fS->deselect(id); fS->edited(true); }
       return true;
     case Tool::Mute:
-      if (S->muteClips({id})) fS->edited(true);
+      if (S->muteClips(S->tiedTo(id))) fS->edited(true);
       return true;
     case Tool::Glue:
       fSlide = {id};

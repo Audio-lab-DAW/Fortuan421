@@ -85,7 +85,7 @@ Cursor ArrTimeline::cursorAt(SkPoint p, uint32_t mods) const {
     case G::Pan: case G::Hand: return Cursor::Grabbing;
     case G::Move: return fCopy ? Cursor::Copy : Cursor::Move;
     case G::StretchL: case G::StretchR: return Cursor::Stretch;
-    case G::Slip: case G::ResizeL: case G::ResizeR: case G::Repeat: case G::Warp: case G::WarpPiece: case G::Playhead: return Cursor::SizeH;
+    case G::Slip: case G::Turn: case G::ResizeL: case G::ResizeR: case G::Repeat: case G::Warp: case G::WarpPiece: case G::Playhead: return Cursor::SizeH;
     case G::FadeIn: case G::FadeOut: case G::FadeCurve: return Cursor::Curve;
     case G::Cut: return Cursor::Scissors;
     case G::Gain: return Cursor::SizeV;
@@ -99,6 +99,7 @@ Cursor ArrTimeline::cursorAt(SkPoint p, uint32_t mods) const {
   if (h.zone == ArrHit::None) return Cursor::Grab;  // empty room: drag to move around
   if (fS->tool == ArrangeScreen::Tool::Scissors) return Cursor::Scissors;
   if (fS->tool == ArrangeScreen::Tool::Warp) return Cursor::SizeH;
+  if (h.clip >= 0 && h.clip < (int)fS->song()->tracks[(size_t)h.track].clips.size() && fS->song()->tracks[(size_t)h.track].clips[(size_t)h.clip].held && !((mods & kShift) && h.zone == ArrHit::Body && !(mods & kAlt))) return Cursor::None;  // locked: the plain arrow
   if (slipKey(mods)) return Cursor::SizeH;  // what is in the clip moves
   if (h.zone == ArrHit::FadeIn || h.zone == ArrHit::FadeOut) return Cursor::Curve;
   if (h.zone == ArrHit::Body) return (mods & kAlt) ? Cursor::Text : (mods & kShift) ? Cursor::Copy : Cursor::Move;  // Alt cuts, Shift copies

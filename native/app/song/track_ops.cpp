@@ -157,6 +157,8 @@ std::vector<std::string> Song::duplicateTracks(const std::vector<int>& ts) {
           m[text(C.at(c).get("id"))] = rid();
           const std::string rg = text(C.at(c).get("rg"));  // the copy's repeats are a chain of their own
           if (!rg.empty() && !m.count(rg)) m[rg] = "rg" + rid();
+          const std::string tie = text(C.at(c).get("tie"));  // and its tied clips a group of their own
+          if (!tie.empty() && !m.count(tie)) m[tie] = "tie" + rid();
         }
       };
       auto fxIds = [&](const Value& F) { for (size_t f = 0; f < F.size(); ++f) { const std::string id = text(F.at(f).get("id")); if (!id.empty() && !m.count(id)) m[id] = "fx" + rid(); } };

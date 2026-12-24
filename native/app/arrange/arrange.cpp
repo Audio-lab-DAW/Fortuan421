@@ -1883,6 +1883,7 @@ sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float
     // the pair at a beat of the clip
     auto pairAt = [&](double beat) { return W ? along(c.off + beat, &song::WarpPt::b, &song::WarpPt::s) / spp : lineAt(beat) / bpb; };
     double v0 = std::max(0.0, beatAt(area().left()) - c.start), v1 = std::min(c.len, beatAt(area().right()) - c.start);
+    if (turning(c)) { v0 = 0; v1 = c.len; }  // rotated in the hand: any part of it may be in view
     if (back) std::tie(v0, v1) = std::pair{c.len - v1, c.len - v0};
     constexpr double kBlock = 1024;
     const double q0 = std::floor(pairAt(v0) / kBlock) * kBlock, q1 = std::ceil(pairAt(v1) / kBlock) * kBlock;

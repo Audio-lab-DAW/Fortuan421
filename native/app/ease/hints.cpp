@@ -131,6 +131,7 @@ std::string ArrTimeline::hintAt(SkPoint p) const {
   if (const PianoRoll* R = fS->pianoRoll(); R && tool == T::Pointer && R->canPick(h.clipId))
     return std::string(R->canJoin(h.clipId) ? "Shift-click: edit it too · Alt+Shift-click: " : "Shift-click: ") + (R->isBehind(h.clipId) ? "no longer behind the notes" : "show it behind the notes") +
            (S->tracks[h.track].clips[h.clip].midi ? " · Click: edit its notes" : "") + " · Drag: move · Right-click: menu";
+  if (S->tracks[h.track].clips[h.clip].held && tool == T::Pointer) return "Locked: it can't be moved, cut or changed by accident · Shift: drag out a copy · Right-click: unlock it";
   switch (h.zone) {
     case ArrHit::Repeat: case ArrHit::RepeatL: return "Drag: repeat the clip · Shift: stretch it · Shift+Mod: stretch it off the grid · Alt: off the grid · Lower half: change its length";
     case ArrHit::ResizeR: return "Drag: change the clip's length · Shift: stretch it · Shift+Mod: stretch it off the grid · Alt: off the grid · Upper half: repeat it";
@@ -145,7 +146,7 @@ std::string ArrTimeline::hintAt(SkPoint p) const {
   const song::Clip& c = S->tracks[h.track].clips[h.clip];
   if (tool == T::Warp && !c.midi) return "Drag: move the warp marker under the pointer, or set a new one there · Right-drag: pick several, they slide together · Shift: slide the piece between two markers · Double-click: new marker · Alt: off the grid";
   if (tool == T::Pitch && !c.midi) return "Drag: change the clip's pitch";
-  return std::string("Drag: move · Shift: copy · Shift+Alt: slip what is in it · Shift+Mod: linked copy · Alt: click to cut, drag off the grid · Mod: add to the selection · Double-click: ") +
+  return std::string("Drag: move · Shift: copy · Shift+Alt: slip what is in it · Shift+Alt+Mod: rotate it · Shift+Mod: linked copy · Alt: click to cut, drag off the grid · Mod: add to the selection · Double-click: ") +
          (c.midi ? "edit the notes" : "edit the audio") + " · Right-click: menu";
 }
 

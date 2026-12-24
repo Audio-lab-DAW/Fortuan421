@@ -102,7 +102,7 @@ Value stretched(Value c, double k) {
 bool Song::openStretch(const std::vector<std::string>& ids, Stretch& s) const {
   s = Stretch();
   std::set<std::string> in;
-  for (const std::string& id : ids) for (const std::string& q : chainOf(id)) in.insert(q);  // a repeated clip is one clip
+  for (const std::string& id : freeOf(ids)) for (const std::string& q : chainOf(id)) in.insert(q);  // a repeated clip is one clip
   // what the clips share with others that stay as they are
   std::map<std::string, int> inside, all;
   auto shared = [](const Value& c) {

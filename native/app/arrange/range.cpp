@@ -308,7 +308,7 @@ bool ArrTimeline::rangeDown(const PointerEvent& e, SkPoint p) {
   if (e.button != 0) return false;
   if (!z) { fS->setRange({}); return false; }
   if (z == 1 && !fS->rangeNarrow() && slipKey(e.mods)) {  // what is in the clips moves, within the range only
-    fG = G::Slip;
+    fG = turnKey(e.mods) ? G::Turn : G::Slip;
     fB0 = beatAt(p.x());
     fClipId.clear();
     fShiftOff.clear();
@@ -350,14 +350,14 @@ bool ArrTimeline::slipOpen() {
   fSlipOpen = true;
   if (!fSlipRange) return S->openSlip(fStretchSel ? fS->selected() : std::vector<std::string>{fClipId}, fSlip);
   const song::RangeSel r = fS->rangeSel();
-  auto inside = [&] {
-    std::vector<std::string> ids;
-    for (int t : r.tracks)
-      for (const song::Clip& c : S->tracks[(size_t)t].clips) if (c.start >= r.a - 1e-3 && c.start + c.len <= r.b + 1e-3) ids.push_back(c.id);
-    return ids;
-  };
   S->splitRange(r);
-  return S->openSlip(inside(), fSlip, false);
+  return S->openSlip(inRange(r), fSlip, false);
+}
+std::vector<std::string> ArrTimeline::inRange(const song::RangeSel& r) const {
+  std::vector<std::string> ids;
+  for (int t : r.tracks)
+    for (const song::Clip& c : fS->song()->tracks[(size_t)t].clips) if (c.start >= r.a - 1e-3 && c.start + c.len <= r.b + 1e-3) ids.push_back(c.id);
+  return ids;
 }
 
 void ArrTimeline::slipDrop() {

@@ -429,6 +429,8 @@ double Song::vcaGain(const Track& t) const {
   return f;
 }
 
+std::vector<Pt> Song::pointsFrom(const Value& list) { return readPts(list); }
+
 Clip Song::clipFrom(const Value& c) {
   Clip x;
   x.id = text(c.get("id"));
@@ -449,6 +451,8 @@ Clip Song::clipFrom(const Value& c) {
   x.rg = text(c.get("rg"));
   x.link = text(c.get("link"));
   x.rgL = num(c.get("rgL"), x.len);
+  x.tie = text(c.get("tie"));
+  x.lock = x.held = truthy(c.get("lock"));
   for (const char* k : {"vol", "pan", "cut", "res"}) {
     std::vector<EnvLayer> e = readLayers(c, k);
     if (e.empty()) continue;
@@ -629,6 +633,8 @@ void Song::rebuild() {
     tracks.push_back(std::move(k));
   }
   for (const auto& [l, cs] : links) if (cs.size() > 1) for (auto [ti, ci] : cs) tracks[ti].clips[ci].linked = true;
+  holdFlags();
+  fAutoStays = truthy(S.get("autoStay"));
   std::unordered_map<std::string, bool> folded;
   for (const Track& k : tracks) if (k.group && k.fold) folded[k.id] = true;
   for (Track& k : tracks) {  // depth: how many groups up (the page's grpAnc, at most 12); hidden inside a folded group

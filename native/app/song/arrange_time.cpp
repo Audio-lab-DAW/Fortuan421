@@ -254,6 +254,48 @@ std::vector<Pt> relayPoints(std::vector<Pt> p, const std::vector<TimeSeg>& segsI
 
 // ------------------------------------------------------------------------------------------------ the time line
 
+std::vector<Pt> takePoints(const std::vector<Pt>& lane, double a, double b) {
+  std::vector<Pt> p = relayPoints(lane, {{a, b, 0, true}});
+  if (p.empty()) return p;
+  Pt x;
+  if (p.front().b > 1e-6) { x.b = 0; x.v = ptsAt(p, 0, 0); p.insert(p.begin(), x); }
+  if (p.back().b < b - a - 1e-6) { x.b = b - a; x.v = p.back().v; p.push_back(x); }
+  return p;
+}
+void tidyPoints(std::vector<Pt>& d, double at) {
+  for (size_t i = 1; i + 1 < d.size();) {
+    const Pt &p = d[i - 1], &q = d[i], &n = d[i + 1];
+    const double f = n.b - p.b > 1e-9 ? (q.b - p.b) / (n.b - p.b) : 0;
+    if (std::fabs(q.b - at) < 2e-3 && p.s.empty() && q.s.empty() && !p.c && !q.c && std::fabs(p.v + (n.v - p.v) * f - q.v) < 1e-5) d.erase(d.begin() + (long)i);
+    else ++i;
+  }
+}
+std::vector<Pt> layPoints(const std::vector<Pt>& lane, const std::vector<Pt>& piece, double at, double len, double rest) {
+  constexpr double kApart = 1e6;  // a second time line behind the song's: the piece lies there while both are joined
+  if (piece.empty()) return lane;
+  const double z = at + len;
+  std::vector<Pt> all = lane;
+  Pt e;
+  e.b = kApart - 1;
+  if (lane.empty()) {
+    Pt s;
+    s.b = 0;
+    s.v = std::isnan(rest) ? piece.front().v : rest;
+    all.push_back(s);
+    s.b = z;
+    s.v = std::isnan(rest) ? piece.back().v : rest;
+    all.push_back(s);
+  }
+  e.v = all.back().v;
+  all.push_back(e);
+  for (Pt x : piece) { x.b += kApart; all.push_back(x); }
+  std::vector<Pt> r = relayPoints(all, {{0, at, 0}, {kApart, kApart + len, at}, {z, kApart - 1, z}});
+  // the piece's own first and last dots go where the line runs straight through them
+  tidyPoints(r, at);
+  tidyPoints(r, z);
+  return r;
+}
+
 std::vector<TimeSeg> blockSegs(double a, double b, double to, bool copy) {
   const double d = b - a;
   if (!(d > 0) || a < 0) return {};

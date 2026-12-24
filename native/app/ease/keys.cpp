@@ -106,6 +106,7 @@ const KeyLine kKeys[] = {
     {"edit.deactivate", Key::Num0, 0, "arrange"},
     {"clip.duplicate", Key::D, P, "arrange"},
     {"clip.glue", Key::J, P, "arrange"},
+    {"clip.tie", Key::G, kShift, "arrange"},
     {"clip.crop", Key::J, PS, "arrange"},
     {"edit.bounce", Key::B, P, "arrange"},
     {"edit.pasteAudio", Key::V, PA, "arrange"},

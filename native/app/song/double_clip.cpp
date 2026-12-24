@@ -114,6 +114,7 @@ std::string Song::doubleClip(const std::string& id) {
   int ti, ci;
   if (!findClip(id, ti, ci)) return "No clip here to double";
   const Clip& c = tracks[(size_t)ti].clips[(size_t)ci];
+  if (c.held) return "This clip is locked";
   Repeats r;
   if (!openRepeats(id, r)) return "No clip here to double";
   if (roomAfter(id) < r.b - r.a - 1e-6) return "No room: another clip follows";
