@@ -15,9 +15,10 @@ Code: `arrange/rename_many.*`. `newNames()` is the rule for the names, without a
 
 ## Notes (46)
 
-"Add a note…" in the right-click menu of a track or a clip, or the commands `track.note` and `clip.note`. A folded yellow
-corner at the top right shows there is one, the text stands beside it while the pointer is on it, a click edits it. A drag
-from that corner is the clip's repeat as before.
+"Add a note…" in the right-click menu of a track or a clip, or the commands `track.note` and `clip.note`. A yellow mark
+shows there is one: a folded corner on a track's header, a small sheet at the right of a clip's name (left of the corner that
+repeats the clip; a repeated clip has one for all its repeats). The text stands beside it while the pointer is on it, a click
+edits it.
 
 - A clip's note is `note` on the clip in the song, so every copy has it. Linked copies each have their own.
 - A track's note is `t.note`, the one its Mixer channel shows.

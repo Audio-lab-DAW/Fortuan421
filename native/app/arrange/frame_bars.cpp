@@ -50,6 +50,7 @@ const Icon kGlueTool{16, {{"M1.5 5h5.5v6H1.5zM9 5h5.5v6H9zM7 8h2", 1.4f}}};
 const Icon kEraserTool{16, {{"M2.5 10.5l6.5-6.5 4.5 4.5-4.5 4.5H5zM7.5 13h6", 1.4f}}};
 const Icon kMuteTool{16, {{"M2.5 6h3l4-3v10l-4-3h-3zM11.5 6l3.5 4M15 6l-3.5 4", 1.4f}}};
 const Icon kFadeTool{16, {{"M1.5 13.5C7.5 13.5 8.5 2.5 14.5 2.5M1.5 13.5h13", 1.4f}}};
+const Icon kListenTool{16, {{"M3 10V8a5 5 0 0 1 10 0v2M3 9.5h2v4H3zM11 9.5h2v4h-2z", 1.4f}}};
 const Icon kMarqueeTool{16, {{"M8 1.5v13M1.5 8h13M4.5 4.5h7v7h-7z", 1.4f}}};
 const Icon kMenuTool{16, {{"M3 4h10M3 8h10M3 12h10", 1.4f}}};
 const Icon kUndo{16, {{"M5.5 4 2.5 7l3 3", 1.7f}, {"M3 7h6.5a3.5 3.5 0 0 1 0 7H8", 1.7f}}};
@@ -356,6 +357,7 @@ const Icon& toolIcon(ArrangeScreen::Tool t) {
     case T::Fade: return kFadeTool;
     case T::Marquee: return kMarqueeTool;
     case T::Menu: return kMenuTool;
+    case T::Listen: return kListenTool;
     default: return kPointer;
   }
 }

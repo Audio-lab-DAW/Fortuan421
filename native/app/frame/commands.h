@@ -76,6 +76,9 @@ class Registry {
   bool remove(const std::string& id);  // task NGP5: a deleted macro
   bool run(const std::string& id);  // false = unknown or disabled
   std::function<void(const std::string& id, bool after)> onRun;  // before and after every command that runs ("do that again": ease/again.cpp)
+  // a key ran into this command: onKey may take it (a key that is held means more than a tap, ease/holds.h), else it runs
+  bool runKey(const std::string& id);
+  std::function<bool(const CommandDef&)> onKey;
   std::function<bool(const CommandDef&)> allowed;  // false = not now (no song is open): it does not run and the palette leaves it out; null = all
   const std::vector<CommandDef>& all() const { return fCmds; }
   // Ranked by fuzzy match on title, group and keywords; empty query = recently run first, then the rest by group.

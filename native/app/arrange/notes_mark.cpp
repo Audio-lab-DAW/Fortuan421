@@ -1,4 +1,4 @@
-// Fortuan Native: notes to oneself on tracks and clips, see notes_mark.h. Nothing here runs by itself: the corner is part of
+// Fortuan Native: notes to oneself on tracks and clips, see notes_mark.h. Nothing here runs by itself: the mark is part of
 // the picture of its clip or header, the text is a layer that opens once when the pointer comes onto it (docs/perf/cpu-rules.md).
 #include "arrange/notes_mark.h"
 
@@ -34,7 +34,7 @@ class Card : public Box {
     question = true;
     add<Label>(t, 1, Label::Custom)->colorFn = [](const Theme&) { return kPaperInk; };
   }
-  bool hitSelf(SkPoint) const override { return false; }  // it lies beside the corner and never takes the pointer from it
+  bool hitSelf(SkPoint) const override { return false; }  // it lies beside the mark and never takes the pointer from it
   void paint(SkCanvas* c, const Ctx&) override { c->drawRRect(SkRRect::MakeRectXY(bounds(), 4, 4), solid(kPaper)); }
 };
 }  // namespace
@@ -42,7 +42,31 @@ class Card : public Box {
 SkRect NoteMarks::fold(const SkRect& r) {
   return r.width() < 2 * kFold || r.height() < kFold + 3 ? SkRect::MakeEmpty() : SkRect::MakeXYWH(r.right() - kFold, r.top(), kFold, kFold);
 }
-bool NoteMarks::has(const song::Clip& c) { return !c.note.empty() && (c.chain < 0 || c.repI + 1 == c.repN); }
+SkRect NoteMarks::clipMark(const SkRect& r) {
+  if (r.width() < 26 || r.height() < 16) return SkRect::MakeEmpty();
+  const float in = r.width() < 40 ? 12 : 19;  // clear of the corner, also of the large one
+  return SkRect::MakeXYWH(r.right() - in - kFold, r.top() + 3.5f, kFold, kFold);
+}
+bool NoteMarks::has(const song::Clip& c) { return !c.note.empty(); }
+
+void NoteMarks::drawMark(SkCanvas* c, const SkRect& m) {
+  if (m.isEmpty()) return;
+  const float q = 3.5f;  // its turned corner
+  SkPath p;
+  p.moveTo(m.left(), m.top());
+  p.lineTo(m.right() - q, m.top());
+  p.lineTo(m.right(), m.top() + q);
+  p.lineTo(m.right(), m.bottom());
+  p.lineTo(m.left(), m.bottom());
+  p.close();
+  c->drawPath(p, solid(kPaper));
+  SkPath t;
+  t.moveTo(m.right() - q, m.top());
+  t.lineTo(m.right(), m.top() + q);
+  t.lineTo(m.right() - q, m.top() + q);
+  t.close();
+  c->drawPath(t, solid(kPaperUnder));
+}
 
 void NoteMarks::draw(SkCanvas* c, const SkRect& r) {
   const SkRect f = fold(r);
@@ -76,7 +100,7 @@ void NoteMarks::leave() {
 }
 
 void NoteMarks::move(View* v, bool track, const std::string& id, const SkRect& r, SkPoint p) {
-  const SkRect f = id.empty() ? SkRect::MakeEmpty() : fold(r);
+  const SkRect f = id.empty() ? SkRect::MakeEmpty() : track ? fold(r) : clipMark(r);
   const std::string t = !f.isEmpty() && f.makeOutset(2, 2).contains(p.x(), p.y()) ? text(track, id) : "";
   if (t.empty()) { if (!fOver.empty()) leave(); return; }
   if (fOver == id) return;
@@ -90,7 +114,7 @@ void NoteMarks::move(View* v, bool track, const std::string& id, const SkRect& r
 void NoteMarks::press(View* v, bool track, const std::string& id, const SkRect& r, SkPoint p) {
   leave();
   fPress.clear();
-  const SkRect f = id.empty() ? SkRect::MakeEmpty() : fold(r);
+  const SkRect f = id.empty() ? SkRect::MakeEmpty() : track ? fold(r) : clipMark(r);
   if (f.isEmpty() || !f.makeOutset(1, 1).contains(p.x(), p.y()) || text(track, id).empty()) return;
   fPress = id;
   fPressTrack = track;
@@ -101,7 +125,7 @@ void NoteMarks::press(View* v, bool track, const std::string& id, const SkRect& 
 
 bool NoteMarks::release(View*, SkPoint p) {
   const std::string id = std::exchange(fPress, {});
-  if (id.empty() || std::hypot(p.x() - fAt.x(), p.y() - fAt.y()) > 3) return false;  // it was a drag from the corner
+  if (id.empty() || std::hypot(p.x() - fAt.x(), p.y() - fAt.y()) > 3) return false;  // it was a drag from the mark
   return edit(fPressTrack, id, fOpen) != nullptr;
 }
 

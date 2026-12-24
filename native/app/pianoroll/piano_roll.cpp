@@ -1117,6 +1117,12 @@ void PrCanvas::drawMarks(SkCanvas* c, const pr::Note& n, const SkRect& r, SkColo
 void PrCanvas::paintOver(SkCanvas* c, const Ctx& x) {
   c->clipRect(bounds());
   drawToolMarks(c, x);
+  if (chopN > 0) {
+    SkRect r = SkRect::MakeEmpty();
+    for (size_t i = 0; i < fR->notes.size() && i < fR->sel.size(); ++i) if (fR->sel[i] && mine(fR->notes[i])) r.join(noteRect(fR->notes[i]));
+    const float lo = std::max(KEYW, r.left()), hi = std::min(bounds().width(), r.right());
+    if (hi > lo) drawCount(c, x, chopN, (lo + hi) / 2, std::clamp(r.bottom() + 20, RUL + 13.f, gridBottom() - 13));
+  }
   if ((fG == G::Box || fG == G::Zoom) && !fBox.isEmpty()) {
     c->drawRect(fBox, fillP(withAlpha(x.th.accent, 0.12f)));
     c->drawRect(fBox.makeInset(0.5f, 0.5f), lineP(withAlpha(x.th.accent, 0.85f)));

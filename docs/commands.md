@@ -181,6 +181,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Zoom to the selection | Z (arrangement) | `view.zoomSel` |
 | Zoom back (the view before Zoom to the selection) | X (arrangement) | `view.zoomBack` |
 | Zoom to the selection and back (nothing selected: the whole song) |  | `view.zoomToggle` |
+| Zoom to a box: draw it over the tracks (or hold Z and drag) |  | `view.zoomBox` |
 | Zoom to the loop |  | `view.zoomLoop` |
 | The whole song in view: its width and all tracks |  | `view.zoomAll` |
 | Fit the song's width in the view | W (arrangement) | `view.fitWidth` |
@@ -202,25 +203,6 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | A page on |  | `view.pageRight` |
 | Tall tracks and back |  | `view.tracksTall` |
 | Low tracks and back |  | `view.tracksSmall` |
-| Screen 1 | Alt+1 | `view.screen1` |
-| Keep what is shown now as screen 1 | Alt+Shift+1 | `view.screenKeep1` |
-| Screen 2 | Alt+2 | `view.screen2` |
-| Keep what is shown now as screen 2 | Alt+Shift+2 | `view.screenKeep2` |
-| Screen 3 | Alt+3 | `view.screen3` |
-| Keep what is shown now as screen 3 | Alt+Shift+3 | `view.screenKeep3` |
-| Screen 4 | Alt+4 | `view.screen4` |
-| Keep what is shown now as screen 4 | Alt+Shift+4 | `view.screenKeep4` |
-| Screen 5 | Alt+5 | `view.screen5` |
-| Keep what is shown now as screen 5 | Alt+Shift+5 | `view.screenKeep5` |
-| Screen 6 | Alt+6 | `view.screen6` |
-| Keep what is shown now as screen 6 | Alt+Shift+6 | `view.screenKeep6` |
-| Screen 7 | Alt+7 | `view.screen7` |
-| Keep what is shown now as screen 7 | Alt+Shift+7 | `view.screenKeep7` |
-| Screen 8 | Alt+8 | `view.screen8` |
-| Keep what is shown now as screen 8 | Alt+Shift+8 | `view.screenKeep8` |
-| Screen 9 | Alt+9 | `view.screen9` |
-| Keep what is shown now as screen 9 | Alt+Shift+9 | `view.screenKeep9` |
-| Screens: keep, name or remove |  | `view.screens` |
 | Workshop: commands, macros and my toolbar |  | `view.commandsTab` |
 
 ## Help
@@ -284,7 +266,6 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Join the selected clips and fill the gaps | Cmd/Ctrl+J (arrangement) | `clip.glue` |
 | Mute / unmute the selected clip |  | `clip.mute` |
 | Rename the selected clip |  | `clip.rename` |
-| Note on the selected clip |  | `clip.note` |
 | Crossfade selected clips |  | `clip.xfade` |
 | Move selected clips later by a step (the step follows the zoom) |  | `clip.nudge` |
 | Move clips later by a bigger step (4 times) |  | `clip.nudgeBig` |
@@ -319,11 +300,16 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Marquee tool (time range) | 2 (arrangement) | `tool.range` |
 | Mute or unmute inside the range |  | `range.mute` |
 | Split clips at the range's edges |  | `range.split` |
+| Another range after this one |  | `range.addNext` |
+| Stretch the range to half its length |  | `range.stretchHalf` |
+| Stretch the range to twice its length |  | `range.stretchTwice` |
+| Stretch the range… |  | `range.stretch` |
+| Next take (the lane below) | Cmd/Ctrl+↓ (arrangement) | `take.next` |
+| Previous take (the lane above) | Cmd/Ctrl+↑ (arrangement) | `take.prev` |
 | Lay out all scenes as a song (8 bars each) |  | `ses.layOut` |
 | Duplicate the selected track |  | `track.duplicate` |
 | Freeze or unfreeze the selected track | Cmd/Ctrl+Alt+Shift+F | `track.freeze` |
 | Bounce the selected track to a new audio track |  | `track.bounce` |
-| Note on the selected track |  | `track.note` |
 | MPE input on or off |  | `midi.mpe` |
 | Loop recording of notes: take lanes or one take |  | `rec.midiTakes` |
 | Dual Path Latency on or off |  | `mx.dualPath` |
@@ -356,6 +342,12 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Fold or unfold every group | Alt+U (arrangement) | `track.foldAll` |
 | Rename (the selected clip, else the selected track) | Cmd/Ctrl+R | `edit.rename` |
 | Deactivate (mute) the selection: the range, the clips, else the track | 0 (arrangement) | `edit.deactivate` |
+| Chop into 2 equal pieces (the clips, or the notes selected in the note editor) |  | `clip.chop2` |
+| Chop into 3 equal pieces (the clips, or the notes selected in the note editor) |  | `clip.chop3` |
+| Chop into 4 equal pieces (the clips, or the notes selected in the note editor) |  | `clip.chop4` |
+| Chop into 6 equal pieces (the clips, or the notes selected in the note editor) |  | `clip.chop6` |
+| Chop into 8 equal pieces (the clips, or the notes selected in the note editor) |  | `clip.chop8` |
+| Chop into 16 equal pieces (the clips, or the notes selected in the note editor) |  | `clip.chop16` |
 | Crop the clips to the time range | Cmd/Ctrl+Shift+J (arrangement) | `clip.crop` |
 | Create fade or crossfade (the range, or the selected audio clips) | Cmd/Ctrl+Alt+F (arrangement) | `clip.fade` |
 | Delete the fades (the range, or the selected audio clips) | Cmd/Ctrl+Alt+Backspace (arrangement) | `clip.fadesOff` |
@@ -369,6 +361,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Pointer tool | 1 (arrangement) | `tool.pointer` |
 | Draw (pencil) tool on / off | B / 3 (arrangement) | `tool.pencil` |
 | Eraser tool on / off | 4 (arrangement) | `tool.eraser` |
+| Listen tool on / off (hold Y: press on a clip to hear only it, drag on the ruler to scrub) | Y (arrangement) | `tool.listen` |
 | Fade tool on / off | F (arrangement) | `tool.fade` |
 | Narrower grid | Cmd/Ctrl+1 / , | `grid.narrow` |
 | Wider grid | Cmd/Ctrl+2 / . | `grid.widen` |
@@ -455,7 +448,6 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Next tool |  | `tool.next` |
 | Previous tool |  | `tool.prev` |
 | Tool menu: press a letter to pick the tool |  | `tools.letters` |
-| Do that again: the last edit on what is selected now | Alt+R | `edit.again` |
 
 ## Insert
 
@@ -758,4 +750,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-674 commands.
+666 commands.

@@ -74,6 +74,13 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Deactivate (Mute) the Selection (0) `edit.deactivate`
 
 - Split (Ctrl+E / Shift+S) `clip.split`
+- Chop into Equal Pieces
+  - 2 Pieces `clip.chop2`
+  - 3 Pieces `clip.chop3`
+  - 4 Pieces `clip.chop4`
+  - 6 Pieces `clip.chop6`
+  - 8 Pieces `clip.chop8`
+  - 16 Pieces `clip.chop16`
 - Join Clips and Fill the Gaps (Ctrl+J) `clip.glue`
 - Bounce (Ctrl+B) `edit.bounce`
 
@@ -108,6 +115,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Fade Tool (F) `tool.fade`
   - Marquee Tool (Time Range) (2) `tool.range`
   - Scissors Tool (5) `tool.scissors`
+  - Listen Tool (Y) `tool.listen`
   - Warp Tool (Shift+W) `wz.tool`
   - Pitch Tool `cpt.tool`
 

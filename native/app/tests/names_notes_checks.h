@@ -79,17 +79,18 @@ void testNoteMarks(Rig& R) {
   R.settle(.1);
   check(R.clip("c2")->note == "too loud here?" && R.S->undoLabel() == "Note on clip", "the note is in the song, one undo step");
   SkRect b = clipBox(R, "c2");
-  R.at(PointerEvent::Move, b.right() - 4, b.top() + 3);
+  SkRect mk = ui::NoteMarks::clipMark(b);
+  R.at(PointerEvent::Move, mk.centerX(), mk.centerY());
   R.settle(.1);
-  check(R.A->noteMarks->card() != nullptr && R.findTop("too loud here?") != nullptr, "the pointer on the corner shows the text");
+  check(R.A->noteMarks->card() != nullptr && R.findTop("too loud here?") != nullptr, "the pointer on the mark shows the text");
   R.shot("note_clip");
   R.at(PointerEvent::Move, b.centerX(), b.centerY());
   R.settle(.1);
-  check(!R.A->noteMarks->card(), "away from the corner it goes");
+  check(!R.A->noteMarks->card(), "away from the mark it goes");
   const double len = R.clip("c2")->len;
-  R.clickAt(b.right() - 4, b.top() + 3);
+  R.clickAt(mk.centerX(), mk.centerY());
   R.settle(.1);
-  check(R.findTop("Keep") && R.clip("c2")->len == len, "a click on the corner opens the note");
+  check(R.findTop("Keep") && R.clip("c2")->len == len, "a click on the mark opens the note");
   R.closeAll();
   R.at(PointerEvent::Move, b.right() - 3, b.top() + 4);
   R.at(PointerEvent::Down, b.right() - 3, b.top() + 4);
@@ -97,10 +98,19 @@ void testNoteMarks(Rig& R) {
   R.at(PointerEvent::Move, b.right() + 150, b.top() + 4);
   R.at(PointerEvent::Up, b.right() + 150, b.top() + 4);
   R.settle(.1);
-  check(!R.findTop("Keep") && R.S->tracks[1].clips.size() > 2, "a drag from the corner still repeats the clip");
-  int marks = 0;
-  for (const song::Clip& c : R.S->tracks[1].clips) marks += ui::NoteMarks::has(c);
-  check(marks == 1, "the repeated clip shows one corner (" + std::to_string(marks) + ")");
+  check(!R.findTop("Keep") && R.S->tracks[1].clips.size() > 2, "a drag from the corner beside it still repeats the clip");
+  R.shot("note_repeats");
+  b = clipBox(R, "c2");  // of the first repeat
+  mk = ui::NoteMarks::clipMark(b);
+  R.at(PointerEvent::Move, mk.centerX(), mk.centerY());
+  R.settle(.1);
+  check(!R.A->noteMarks->card(), "a repeated clip has no mark at the end of its first repeat");
+  for (const song::Clip& c : R.S->tracks[1].clips) if (c.repI > 0) { const SkRect q = clipBox(R, c.id); b.join(q); }
+  mk = ui::NoteMarks::clipMark(b);
+  R.at(PointerEvent::Move, mk.centerX(), mk.centerY());
+  R.settle(.1);
+  check(R.A->noteMarks->card() != nullptr, "but one at the end of the whole clip");
+  R.at(PointerEvent::Move, b.centerX(), b.bottom() - 10);
   R.S->undo();
   R.A->edited(true);
 

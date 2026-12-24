@@ -141,6 +141,9 @@ class ThalEngine : public Engine {
   // task NGP2: the preview voice (lock-free hand-over in the engine, never the command lock: straight from the UI thread)
   void playPreview(const std::vector<float>& L, const std::vector<float>& R, double rate, float gain) override { thal::previewPlay(L, R, rate, gain); }
   void playPreviewFrom(Samples L, Samples R, double rate, double at, float gain) override { thal::previewPlay(std::move(L), std::move(R), rate, at, gain); }
+  void playScrub(Samples L, Samples R, double rate, double from) override { thal::scrubSound(std::move(L), std::move(R), rate, from); }
+  void moveScrub(double sec) override { thal::scrubTo(sec); }
+  void endScrub() override { thal::scrubStop(); }
   bool previewing() override { return thal::previewPlaying(); }
   void referencePlay(Samples L, Samples R, double rate, double at) override { Engine::referencePlay(L, R, rate, at); thal::referencePlay(L, R, rate, at); }
   void referenceLevel(bool on, float gain) override { Engine::referenceLevel(on, gain); thal::referenceLevel(on, gain); }
