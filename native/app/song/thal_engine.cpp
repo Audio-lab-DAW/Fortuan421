@@ -289,11 +289,17 @@ class ThalEngine : public Engine {
     std::lock_guard<std::mutex> g(fM);
     fWatch = std::move(w);
     fRed.clear();
+    fSign.clear();
   }
   void reductions(std::unordered_map<std::string, float>& out) override {
     out.clear();
     std::lock_guard<std::mutex> g(fM);
     out.swap(fRed);
+  }
+  void signs(std::unordered_map<std::string, Live>& out) override {
+    out.clear();
+    std::lock_guard<std::mutex> g(fM);
+    out.swap(fSign);
   }
   // a knob, fader, pan or send that moves. The UI thread only leaves the values here; the engine thread hands over all that came
   // since it last looked, in one go and in order with everything else that was asked of it
@@ -711,7 +717,12 @@ class ThalEngine : public Engine {
     }
     if (fSpectra.size() > 64) fSpectra.erase(fSpectra.begin(), fSpectra.end() - 64);
     for (auto& p : f.reports)  // the effects whose gain reduction the Mixer shows
-      if (auto w = p.instrument || p.v.empty() ? fWatch.end() : fWatch.find(p.id); w != fWatch.end()) { float& r = fRed[w->first]; r = std::max(r, reductionDb(w->second, p.v.data(), (int)p.v.size())); }
+      if (auto w = p.instrument || p.v.empty() ? fWatch.end() : fWatch.find(p.id); w != fWatch.end()) {
+        if (reducesGain(w->second)) { float& r = fRed[w->first]; r = std::max(r, reductionDb(w->second, p.v.data(), (int)p.v.size())); }
+        Live& l = fSign[w->first];  // the Mixer's live sign: the most it did since the UI last looked
+        l.amount = std::max(l.amount, signAmount(w->second, p.v.data(), (int)p.v.size()));
+        if (w->second == "eq") l.moves = p.v;  // how far each band of a Pro EQ moves now
+      }
     for (auto& p : f.reports) {
       if (p.instrument) { if (p.id == fReportOf) fReport = std::move(p.v); }
       else if (!reportIds.empty() && ("," + reportIds + ",").find("," + p.id + ",") != std::string::npos) fReports.push_back(DeviceReport{std::move(p.id), p.count, std::move(p.v)});
@@ -759,6 +770,7 @@ class ThalEngine : public Engine {
   std::unordered_map<std::string, Spectrum> fSpec;  // task RST-A: the newest spectrum per shown track
   std::vector<LiveSpectrum> fSpectra;
   std::unordered_map<std::string, float> fRed;  // the most each watched effect turned down since the UI last looked
+  std::unordered_map<std::string, Live> fSign;  // and the most each did (its live sign)
   uint64_t fSeq = 0;
   std::vector<std::string> fIds;
   // the loop's passes since playback started: the engine's frame jumped back

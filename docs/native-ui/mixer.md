@@ -428,3 +428,54 @@ lamp and the light engine's reach (`Piece::paint` in `core/ui/win_tab.cpp`). The
 pill's round end, where the arrangement's tool pill shows under it, and Skia does not draw a round shape cut in two the same
 to the last bit as one drawn whole (arrange_test, "with the Mixer open too"). For the same reason the pills are drawn from
 straight pieces (`pillOutline`).
+
+## Live effect signs (24 Dec 2026, Mixer redesign part 4)
+
+A channel shows its effects at work. Ilja's wish of 24 Dec: nothing that shows live today may be lost, and a compressor in
+the Mixer shows that it compresses. The design (round 6, "likes all seven") gives every effect tile a small bar.
+
+- **The bar**: 2 points high along the lower edge of an effect's tile, between the round corners; in an opened channel
+  under the effect's name. Its length says how much the effect does right now, its colour what it does
+  (`song::Sign`, `strip::signColor`):
+  - orange, the sound is turned down: Compressor, Limiter, Gate, Ducker, Glue Compressor, Drum Bus, OTT, Multiband Dynamics,
+    De-Esser, Sidechain, Volume Shaper, Resonance Suppressor. Full at 24 dB (a square root scale, so 6 dB is half a bar).
+  - blue, the sound is shaped or sound is added: a Pro EQ with a band that reacts (full when a band moves 12 dB), the delays
+    (Echo delay, Timeless delay, Bounce Delay, Vector Delay, Echo Tape) and the reverbs (Space reverb, Hall, Convolution
+    Reverb, Clouds, Blur):
+    how loud is what they add, from -54 dB to -6 dB.
+  - yellow, drive: Drive and Saturate, how hard the sound goes into the curve, times Mix.
+  - red: the Clipper, how much it cuts off; full at 12 dB.
+  - A Pro EQ that stands still, an effect that is off and every effect that always does the same (Utility, Chorus, a filter)
+    have no bar: a bar that never moves would say nothing.
+- **The Master's Clipper** also lies over the Master's level: a line where the Clipper's ceiling comes out on the level
+  (through the Master's own fader) and a red wash above it, both as strong as the Clipper cuts (`MeterView::Cut`).
+- **A Pro EQ with a band that reacts** draws its real curve on its tile instead of the kind's picture, with the bands where
+  they stand right now (`MixerStrip::drawLiveEq`, straight pieces), and the EQ curve picture above the channel follows
+  too. Both are drawn again only when a band has moved by half a dB.
+- **Off switch**: Settings > Mixer > Channels > Live effect signs (`mixer.effectSigns`, on). The bar beside the level
+  (`mixer.showReduction`) is its own thing and stays.
+
+How it runs:
+
+- The engine's display reports carry it (`Processor::drRead`, collected by `drCollect`, sent on the meters' clock only
+  when a window of 512 frames has passed). New reports: Clipper (dB cut), Drive and Saturate (peak into the curve, mix),
+  Sidechain and Volume Shaper (lowest gain), Resonance Suppressor (dB down). The delays and reverbs need none of their own:
+  the chain measures what comes out minus what went in (`ChainSlot::wetMeasure` in `engine/core/graph.h`), with the input
+  delayed for a device that hands its sound on late. None of this touches the sound; `play_test --reductions` reads every
+  one of them from the real engine, loud and faint.
+- `ArrangeScreen::signWatch` keeps the list of effects that show a sign (the engine's watch list), `takeReductions`
+  takes the values on the meters' clock and lets them fall like the reduction bars, `MixerPanel::reductionsIn` hands them
+  to the channels (`MixerStrip::signsIn`).
+- Each bar is a `MeterView::Sign`, drawn by the window's one meter pass as one rectangle; a channel keeps as many as it
+  ever needed and hides the spare ones (`placeSigns`). No timer, no thread, nothing of its own.
+- A bar that moves asks for a redraw of its two rows. `paintConsole` sees a redraw that reaches the effect tiles only and
+  draws only them (`paintTiles`), and a tile outside the redraw is skipped.
+- Cost (mixer_test, 1440 x 900, CPU raster, Linux container, Fractals with 16 signs in view, eight runs side by side with
+  `--signs 0` and `--signs 1`): a second of playing takes about 380 ms of drawing without the signs and about 395 ms with
+  them, so about 0.2 ms a frame. Nothing while the song stands still (the test counts 0 frames), nothing when switched off.
+
+The device rail's reduction meter (devices/panel.cpp) now also shows for Sidechain, Volume Shaper and Resonance
+Suppressor, since they report how far they turn the sound down.
+
+Not done: a sign on effects inside a plug-in (a plug-in does not say what it does), and a sign on the Level meters view,
+which shows no effects.

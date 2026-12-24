@@ -355,9 +355,13 @@ struct Clip : Processor {
             po = std::max(po, std::max(std::fabs(yl), std::fabs(yr)));
         }
         cnt += n;
-        if (cnt >= 512) { cnt = 0; lastI = pi; lastO = po; lastR = pr; pi = po = pr = 0; }
+        if (cnt >= 512) { cnt = 0; lastI = pi; lastO = po; lastR = pr; pi = po = pr = 0; drSeq++; }
     }
     std::vector<std::pair<std::string, double>> meters() const override { return {{"i", lastI}, {"o", lastO}, {"r", lastR}}; }
+    // the display report (the Mixer's live sign): how many dB the curve took off the loudest moment of the last 512 frames, the
+    // peak going into the curve and the peak coming out of the device
+    uint32_t drSeq = 0;
+    int drRead(float* o, uint32_t& seq) const override { seq = drSeq; o[0] = (float)lastR; o[1] = (float)lastI; o[2] = (float)lastO; return 3; }
     void flushTiny() override { for (auto& c2 : ch) for (int i = 0; i < ns; i++) { c2.up[i].flushAll(); c2.dw[i].flushAll(); c2.dt[i].flushAll(); } }
 };
 
@@ -519,10 +523,15 @@ struct Vs : Processor {
             if (sh) { oL[i] = (float)split(l, 0, g); oR[i] = (float)split(r, 1, g); }
             else { oL[i] = (float)(l * g); oR[i] = (float)(r * g); }
             lastQ = q;
+            if (g < drWin) drWin = g;
         }
         lastG = g;
+        if ((drCnt += n) >= 512) { drCnt = 0; drLow = drWin; drWin = 1; drSeq++; }
     }
     std::vector<std::pair<std::string, double>> meters() const override { return {{"x", lastQ}, {"g", lastG}}; }
+    // the display report (the Mixer's live sign): the lowest gain of the last 512 frames
+    double drWin = 1, drLow = 1; int drCnt = 0; uint32_t drSeq = 0;
+    int drRead(float* o, uint32_t& seq) const override { seq = drSeq; o[0] = (float)drLow; return 1; }
     void flushTiny() override { for (double& v : st) z(v); z(pk); }
 };
 

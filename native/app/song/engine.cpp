@@ -70,8 +70,47 @@ double sceneBpm(const std::string& s) {
 void Engine::loadScene(const fm::Value& scene, const std::string& workDir, bool, std::function<void(bool, std::string)> done) { load(fm::json::toText(scene), workDir, std::move(done)); }
 
 bool reducesGain(const std::string& t) {
-  static const char* kTypes[] = {"comp", "limit", "gate", "duck", "glue", "dbus", "ott", "mband", "deess"};
+  static const char* kTypes[] = {"comp", "limit", "gate", "duck", "glue", "dbus", "ott", "mband", "deess", "side", "ftvs", "reson"};
   for (const char* k : kTypes) if (t == k) return true;
+  return false;
+}
+
+Sign signOf(const std::string& t) {
+  if (reducesGain(t)) return Sign::Down;
+  if (t == "clip") return Sign::Clip;
+  if (t == "drive" || t == "sat") return Sign::Drive;
+  static const char* kShape[] = {"eq", "delay", "tdelay", "bdelay", "vdelay", "etape", "reverb", "hall", "conv", "clouds", "blur"};  // the engine's Chain::addsSound, and the Pro EQ
+  for (const char* k : kShape) if (t == k) return Sign::Shape;
+  return Sign::None;
+}
+
+float signAmount(const std::string& t, const float* v, int n) {
+  auto at = [&](int i) { return i < n && std::isfinite(v[i]) ? v[i] : 0.f; };
+  auto root = [](float x) { return std::sqrt(std::clamp(x, 0.f, 1.f)); };
+  auto db = [](float lin) { return lin > 1e-6f ? 20 * std::log10(lin) : -120.f; };
+  switch (signOf(t)) {
+    case Sign::Down: return root(reductionDb(t, v, n) / 24);
+    case Sign::Clip: return root(at(0) / 12);  // the dB the curve took off
+    case Sign::Drive: return std::clamp((db(at(0)) + 6) / 42, 0.f, 1.f) * std::clamp(at(1), 0.f, 1.f);  // the peak into the curve (it bends from about 1 on), times the Mix
+    case Sign::Shape: {
+      if (t != "eq") return std::clamp((db(at(0)) + 54) / 48, 0.f, 1.f);  // what it adds: the peak of out minus in
+      float most = 0;  // how far its reacting bands move, dB by band
+      for (int i = 0; i < n; ++i) most = std::max(most, std::fabs(at(i)));
+      return root(most / 12);
+    }
+    case Sign::None: break;
+  }
+  return 0;
+}
+
+bool eqReacts(const fm::Value& fx) {
+  if (fx.get("type").str() != "eq") return false;
+  auto yes = [](const fm::Value& v) { return v.isBool() ? v.boolean() : v.num() != 0; };
+  const fm::Value bands = fx.get("p").get("bands");
+  for (size_t i = 0; i < bands.size(); ++i) {
+    const fm::Value b = bands.at(i), on = b.get("on");
+    if (yes(b.get("dyn")) && (on.isNull() || yes(on))) return true;
+  }
   return false;
 }
 
@@ -83,7 +122,8 @@ float reductionDb(const std::string& t, const float* v, int n) {
   else if (t == "gate" || t == "duck") d = gain(1);
   else if (t == "dbus") d = -at(5);
   else if (t == "ott" || t == "mband") d = -std::min({at(0), at(1), at(2)});  // the band turned down the most
-  else if (t == "comp" || t == "glue" || t == "deess") d = -at(0);
+  else if (t == "comp" || t == "glue" || t == "deess" || t == "reson") d = -at(0);
+  else if (t == "side" || t == "ftvs") d = gain(0);  // the lowest gain of the pump
   return std::clamp(d, 0.f, 80.f);
 }
 
@@ -235,7 +275,19 @@ class SimEngine : public Engine {
   void reductions(std::unordered_map<std::string, float>& out) override {  // every watched effect breathes between 1 and 11 dB
     out.clear();
     if (!gSimMeters || !fPlaying) return;
-    for (auto& [id, type] : fWatch) out[id] = float(6 + 5 * std::sin(fLast * 60.0 / fBpm * 2.1 + (double)id.size()));
+    for (auto& [id, type] : fWatch) if (reducesGain(type)) out[id] = float(6 + 5 * std::sin(fLast * 60.0 / fBpm * 2.1 + (double)id.size()));
+  }
+  void signs(std::unordered_map<std::string, Live>& out) override {  // and its sign breathes with it; a Pro EQ's second band moves
+    out.clear();
+    if (!gSimMeters || !fPlaying) return;
+    for (auto& [id, type] : fWatch) {
+      const float w = float(0.5 + 0.5 * std::sin(fLast * 60.0 / fBpm * 2.1 + (double)id.size()));  // 0..1
+      Live l;
+      if (reducesGain(type)) { const float d = 1 + 10 * w; l.amount = std::sqrt(d / 24); }
+      else if (type == "eq") { l.moves = {0, -6 * w}; l.amount = signAmount(type, l.moves.data(), (int)l.moves.size()); }
+      else l.amount = 0.15f + 0.7f * w;
+      out[id] = std::move(l);
+    }
   }
   void poll() override {
     if (fDone) { auto d = std::move(fDone); fDone = nullptr; d(true, "test clock"); }

@@ -56,6 +56,30 @@ struct ChainSlot {
     NumRamp ramp[kRamps]; int rampN = 0;
     // the device's own Gain fader (p.og, -24..+24 dB), after the device; it glides over a block, so a drag never clicks
     float ogC = 1.f; bool ogOn = false; int ogAt = -1; size_t ogN = 0;
+    // The Mixer's live sign of an effect that adds sound of its own (delays, reverbs): how loud is what it adds now. The chain
+    // measures it for them, as the peak of what comes out minus what went in, per window of 512 frames (wetLast; wetSeq
+    // counts the windows). The device is not asked and its sound is not touched. A device that hands its sound on late
+    // (GridDevice off the grid) is compared with what went in that much earlier (wetRing).
+    bool wetTap = false; float wetWin = 0.f, wetLast = 0.f; int wetCnt = 0; uint32_t wetSeq = 0;
+    static constexpr int kWetRing = 4096;   // frames, a power of two
+    std::vector<float> wetRing; int wetW = 0;
+    void wetMeasure(const float* L, const float* R, const float* oL, const float* oR, int n) {
+        float pk = wetWin;
+        const int lat = dev->proc().addedLatency();
+        if (lat <= 0 || lat >= kWetRing) {
+            for (int i = 0; i < n; i++) { const float a = std::fabs(oL[i] - L[i]), b = std::fabs(oR[i] - R[i]); if (a > pk) pk = a; if (b > pk) pk = b; }
+        } else {
+            if (wetRing.empty()) return;
+            for (int i = 0; i < n; i++) {
+                wetRing[2 * (size_t)wetW] = L[i]; wetRing[2 * (size_t)wetW + 1] = R[i];
+                const size_t r = (size_t)((wetW - lat) & (kWetRing - 1));
+                const float a = std::fabs(oL[i] - wetRing[2 * r]), b = std::fabs(oR[i] - wetRing[2 * r + 1]); if (a > pk) pk = a; if (b > pk) pk = b;
+                wetW = (wetW + 1) & (kWetRing - 1);
+            }
+        }
+        wetWin = pk; wetCnt += n;
+        if (wetCnt >= 512) { wetCnt = 0; wetLast = std::isfinite(pk) ? pk : 0.f; wetWin = 0.f; wetSeq++; }
+    }
     float ogGoal() {
         const Processor& pr = dev->proc();
         if (pr.ownGain()) return 1.f;
@@ -92,8 +116,16 @@ public:
         // processorOptions.p: the settings the worklet is created with
         if (s.params.t == JValue::Object) s.dev->proc().init(s.params);
         s.dev->proc().ready();   // task NB FX run 47
+        s.wetTap = addsSound(type);
+        if (s.wetTap && s.dev->proc().maxAddedLatency() > 0) s.wetRing.assign(2 * (size_t)ChainSlot::kWetRing, 0.f);
         slots_.push_back(std::move(s));
         return true;
+    }
+    // the effects whose live sign is what they add (ChainSlot::wetTap): the delays and the reverbs without a display report of their own
+    static bool addsSound(const std::string& type) {
+        static const char* const k[] = {"delay", "tdelay", "bdelay", "vdelay", "etape", "reverb", "hall", "conv", "clouds", "blur"};
+        for (const char* t : k) if (type == t) return true;
+        return false;
     }
     // task NB defaults (4 Dec, NP 5's 'NB needs' 2): a knob the scene leaves out gets the page's default (FXDEF, generated into
     // fx_defaults.h), so a device given only some knobs plays as the page would show it, never NaN or a crash. Knobs the
@@ -143,6 +175,7 @@ public:
             } else if (s.rampN) ramped(s, L, R, tL, tR, n);   // task VE3
             else
             s.dev->process(L, R, tL, tR, n);
+            if (s.wetTap) s.wetMeasure(L, R, tL, tR, n);
             m = pr.worklet() ? false : pr.monoOut;
             for (int i = 0; i < n; i++) { L[i] = tL[i]; R[i] = tR[i]; }
             s.gain(L, R, n);

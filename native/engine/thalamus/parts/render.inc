@@ -77,7 +77,8 @@ static uint32_t drCollect(BusGraph* g, int n, Eng::DrSlot* tab, bool playbackPat
     for (int i = 0; i < n && dn < (uint32_t)Eng::DRN; i++) { BusNode& nd = g->nodes[i]; if (!nd.chain) continue;
         if (playbackPath ? live[i] != 0 : !cbOwns(i)) continue;
         for (size_t k = 0; k < nd.chain->size() && k < 65535 && dn < (uint32_t)Eng::DRN; k++) { ChainSlot& s = nd.chain->slot(k); if (!s.on) continue;
-            uint32_t sq = 0; float dv[Processor::DR_MAX]; const int m = s.dev->proc().drRead(dv, sq);
+            uint32_t sq = 0; float dv[Processor::DR_MAX]; int m = s.dev->proc().drRead(dv, sq);
+            if (m <= 0 && s.wetTap) { dv[0] = s.wetLast; sq = s.wetSeq; m = 1; }   // what a delay or reverb adds now (ChainSlot::wetTap)
             if (m <= 0) continue; drPut(tab[dn], dv, std::min(m, Processor::DR_MAX), sq, (uint16_t)i, (uint16_t)k); dn++; } }
     for (int i = 0; i < n && dn < (uint32_t)Eng::DRN; i++) { BusNode& nd = g->nodes[i]; if (!nd.inst || nd.instByp) continue;   // task NB 0.79: instruments' reports
         if (playbackPath ? live[i] != 0 : !cbOwns(i)) continue;

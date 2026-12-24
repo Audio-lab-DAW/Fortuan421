@@ -168,7 +168,11 @@ struct MixerRate {
 
 class MeterView : public View {
  public:
-  enum Kind { Bar, StereoBar, Scope, Reduction };  // Reduction: how far the sound is turned down, from the top
+  // Reduction: how far the sound is turned down, from the top. Sign: a thin bar from the left in one colour, as long as an
+  // effect does much right now (the Mixer's live effect signs). Cut: where a clipper cuts, over the top of a level: a line
+  // at `zero` of the height (setColumn) that is always there, and a wash of its colour above it, as strong as the level
+  // given. Sign and Cut draw no ground and take their colour from setColumn.
+  enum Kind { Bar, StereoBar, Scope, Reduction, Sign, Cut };
   explicit MeterView(Kind k = Bar, float w = 6, float h = 90);
   Kind kind() const { return fKind; }
   // values from the engine; shown at most 30 times a second (the gate is the window's, so meters change together)

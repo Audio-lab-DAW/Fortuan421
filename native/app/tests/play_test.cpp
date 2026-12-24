@@ -415,7 +415,8 @@ int reductionsCheck() {
   };
   const std::vector<float> loud = tone(0.95f), faint = tone(0.0005f);
   const std::string lb = s.addAudio(loud, loud, 48000, err), fb = s.addAudio(faint, faint, 48000, err);
-  const char* types[] = {"comp", "limit", "gate", "duck", "glue", "dbus", "ott", "mband", "deess"};
+  // the last three have no reduction of their own in the engine's reports before the Mixer's live signs (part 4)
+  const char* types[] = {"comp", "limit", "gate", "duck", "glue", "dbus", "ott", "mband", "deess", "reson", "side", "ftvs"};
   std::unordered_map<std::string, std::string> watch;
   std::vector<std::pair<std::string, std::string>> ids;  // type, effect id
   std::string first;
@@ -433,6 +434,12 @@ int reductionsCheck() {
     };
     if (std::string(ty) == "limit") set("gain", fm::Value::num(12));
     if (std::string(ty) == "dbus") set("comp", fm::Value::boolean(true));
+    if (std::string(ty) == "ftvs") {  // the Volume Shaper does nothing without a curve: a duck on every beat, as a new one in the app has
+      fm::Value pts;
+      fm::json::read(R"([{"x":0,"y":0,"c":-0.5},{"x":0.28,"y":1,"c":0},{"x":1,"y":1,"c":0}])", pts, err);
+      set("pts", pts);
+      set("cyc", fm::Value::str("1/4"));
+    }
     if (std::string(ty) == "duck") {
       const std::vector<fm::Seg> at0 = {fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)at), fm::Seg::key(fm::key("fx")), fm::Seg::idx(0)};
       fm::Tx t = s.store().begin("Set");
@@ -441,6 +448,34 @@ int reductionsCheck() {
     }
     ids.push_back({ty, s.tracks[(size_t)at].fx[0].id});
     watch[ids.back().second] = ty;
+  }
+  // the Mixer's live signs: what the effects that do not turn the sound down say they do (song::signAmount)
+  const char* signTypes[] = {"clip", "drive", "sat", "delay", "tdelay", "bdelay", "vdelay", "etape", "reverb", "hall", "conv", "clouds", "blur", "eq"};
+  std::vector<std::pair<std::string, std::string>> signIds;
+  for (const char* ty : signTypes) {
+    int at = -1;
+    s.addAudioClip(-1, lb, 0, ty, &at);
+    const ui::FxInfo* fi = ui::fxInfo(ty);
+    if (at < 0 || !fi) { need(false, std::string(ty) + ": a track with the effect"); continue; }
+    if (std::string(ty) == "eq") {  // a band that reacts: 6 dB down above -30 dB
+      fm::Value v;
+      fm::json::read(R"({"id":"x","type":"eq","on":true,"p":{"out":0,"bands":[{"t":"peaking","f":400,"g":3,"q":1,"on":true,"sl":12,"pl":"st"},)"
+                     R"({"t":"peaking","f":1000,"g":0,"q":1,"on":true,"sl":12,"pl":"st","dyn":true,"dr":-6,"th":-30}]}})", v, err);
+      s.insertFx(at, v);
+      need(song::eqReacts(s.fxValue(at, 0)), "eq: a band with Dynamic on makes the Pro EQ one that reacts");
+    } else s.addFx(at, ty, fi->defaults);
+    signIds.push_back({ty, s.tracks[(size_t)at].fx[0].id});
+    watch[signIds.back().second] = ty;
+  }
+  std::vector<std::pair<std::string, std::string>> faintIds;  // the same on a sound too faint to matter: no sign
+  for (const char* ty : {"clip", "drive", "delay", "comp"}) {
+    int at = -1;
+    s.addAudioClip(-1, fb, 0, std::string(ty) + " faint", &at);
+    const ui::FxInfo* fi = ui::fxInfo(ty);
+    if (at < 0 || !fi) continue;
+    s.addFx(at, ty, fi->defaults);
+    faintIds.push_back({ty, s.tracks[(size_t)at].fx[0].id});
+    watch[faintIds.back().second] = ty;
   }
   song::useThalamus();
   auto e = song::makeEngine();
@@ -451,14 +486,26 @@ int reductionsCheck() {
   need(done && ok, "the effects load " + (ok ? std::string() : res.substr(0, 200)));
   e->watchReductions(watch);
   e->play(0);
-  std::unordered_map<std::string, float> most, in;
+  std::unordered_map<std::string, float> most, in, sign;
+  std::unordered_map<std::string, song::Engine::Live> live;
+  float eqMove = 0;
   for (int i = 0; i < 100; ++i) {
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
     e->poll();
     e->reductions(in);
     for (auto& [id, d] : in) most[id] = std::max(most[id], d);
+    e->signs(live);
+    for (auto& [id, l] : live) {
+      sign[id] = std::max(sign[id], l.amount);
+      if (watch[id] == "eq") for (float m : l.moves) eqMove = std::min(eqMove, m);
+    }
   }
   for (auto& [ty, id] : ids) need(most[id] > 1 && most[id] <= 80, ty + " turns the sound down by " + std::to_string(most[id]) + " dB");
+  for (auto& [ty, id] : ids) need(sign[id] > 0.05f && sign[id] <= 1, ty + ": its sign shows " + std::to_string(sign[id]));
+  for (auto& [ty, id] : signIds) need(sign[id] > 0.05f && sign[id] <= 1, ty + ": its sign shows " + std::to_string(sign[id]));
+  for (auto& [ty, id] : faintIds) need(sign[id] < 0.02f, ty + " on a faint sound: no sign (" + std::to_string(sign[id]) + ")");
+  need(eqMove < -1 && eqMove >= -6.5f, "eq: the reacting band moves by " + std::to_string(eqMove) + " dB");
+  need(in.count(signIds.empty() ? std::string() : signIds[0].second) == 0, "an effect that only shapes has no reduction bar");
   e->stop();
   e.reset();
   std::printf("{\"ok\":%s}\n", bad ? "false" : "true");
