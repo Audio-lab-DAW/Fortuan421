@@ -336,6 +336,7 @@ void openLineUp(AppCore& app, const std::string& id) {
   const song::Track& T = S->tracks[(size_t)t];
   const song::Clip& k = T.clips[(size_t)c];
   if (k.midi) { app.ui().notify("Line up works on audio clips", 2); return; }
+  if (S->freeOf({id}).empty()) return;  // locked: its note says so
   // the clips that move: this one, its repeats, and what else is picked on its track. The lead: another picked clip's track
   std::vector<std::string> ids = S->chainOf(id);
   std::set<std::string> in(ids.begin(), ids.end());
