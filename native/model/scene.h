@@ -631,9 +631,16 @@ private:
         return objWith(objWith(I, key("kr"), Value::num(root)), key("ks"), Value::str(sc.empty() ? "minor" : sc));
     }
     Value wtuInst(const Value& I, const std::string& preset) const {
-        Value W = S_.get("wtu"); if (!W.isArr() || !W.size()) return I;
-        auto find = [&](double k) -> Value { for (size_t i = 0; i < W.size(); i++) if (W.at(i).get("k").isNum() && W.at(i).get("k").num() == k) return W.at(i); return Value(); };
+        Value W = S_.get("wtu"), C = S_.get("casts");
+        auto byNumber = [](const Value& L, double k) -> Value { for (size_t i = 0; i < L.size(); i++) if (L.at(i).get("k").isNum() && L.at(i).get("k").num() == k) return L.at(i); return Value(); };
+        auto find = [&](double k) { return byNumber(W, k); };
         Value o = I;
+        if (preset == "venom" && C.isArr() && C.size())   // the casts its two oscillators play (S.casts, native/app/devices/cast.h)
+            for (int c = 0; c < 2; c++) {
+                const double k = numOr0(I.get(c ? "bcn" : "acn"));
+                if (Value R = k > 0 ? byNumber(C, k) : Value(); !R.isNull()) o = objWith(o, key(c ? "_castb" : "_casta"), R);
+            }
+        if (!W.isArr() || !W.size()) return o;
         if (preset == "wtab") {
             std::string w = I.get("wt").isNum() ? idText(I.get("wt")) : std::string(I.get("wt").str());
             if (!w.empty() && w[0] == 'u') { Value R = find(numOr0(Value::str(w.substr(1)))); if (!R.isNull()) o = objWith(o, key("_wtu"), R); }
