@@ -747,6 +747,14 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fDevices->showDevice(fx);
   };
   fArr->mixer()->openDuck = [this](const std::string& track, const std::string& fx) { fDevices->openDuck(track, fx); };
+  // (the strip kept the mix it had read before: after a switch it showed the other mix's volume, pan, mute and solo)
+  fArr->mixer()->onRecall = [this] { if (song::Song* s = fArr->song()) fDevices->setTracks(dev::tracksAndMaster(s->value())); };
+  fArr->mixer()->onBlind = [this](bool on) {  // the strip beside the devices shows the track's volume, pan, mute and solo
+    if (dev::TrackStrip* s = fDevices ? fDevices->strip() : nullptr) {
+      if (s->meter()) s->meter()->setHidden(on);
+      s->invalidate();
+    }
+  };
   fArr->mixer()->sendListen = [this] { sendListen(); return !fFrame->prefs.flag("audio.bitPerfect"); };
   fArr->mixer()->checkOn = [this](ui::MixerStrip::Part p) {
     return p == ui::MixerStrip::Dim ? fDim : fFrame->prefs.flag(p == ui::MixerStrip::Mono ? "audio.monoCheck" : "audio.swapLR");

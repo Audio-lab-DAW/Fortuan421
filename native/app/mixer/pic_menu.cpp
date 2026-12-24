@@ -1,6 +1,6 @@
 // Fortuan Native: the Mixer's picture menu, in two halves (Ilja's pick, 23 Dec 2026). On the left the four pictures that
 // tell you something (Tone, Clash, Punch, Ride), on the right the five that show the sound (Wave, Spectrum, Spectrogram,
-// EQ curve, Stereoscope) and "Off". Each entry is a small picture, its name and one line on what it is for. Under them:
+// EQ curve, Stereoscope) and "None". Each entry is a small picture, its name and one line on what it is for. Under them:
 // the colours and the look of the picture in use and the stereo picture as drop-downs. It opens from the Picture button
 // on the Mixer's pill (every channel) and with a right-click on one channel's picture (that channel's own).
 #include <algorithm>
@@ -106,7 +106,7 @@ class PicMenu : public View {
     View* right = half("Shows the sound");
     for (int i = 4; i < 9; ++i) put(right, MixerOpts::kPicOrder[i]);
     if (track == -2) {  // every channel: no picture at all
-      PicRow* off = left->add<PicRow>("pic.0", "Off", MixerPanel::picTip(-1));
+      PicRow* off = left->add<PicRow>("pic.0", "None", MixerPanel::picTip(-1));
       off->on = [this] { return fP->pictureOf(-2) < 0; };
       off->click = [this] { choose(-1); };
       fRows.push_back(off);

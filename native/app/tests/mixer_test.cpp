@@ -990,7 +990,7 @@ int main(int argc, char** argv) {
       std::function<void(ui::View*)> find = [&](ui::View* v) { for (auto& k : v->children()) { if (k->canFocus() && !k->tip.empty() && k->describe() != k->tip && k->bounds().height() > 30) rows.push_back(k.get()); find(k.get()); } };
       if (menu) find(menu);
       ui::View *off = nullptr, *punch = nullptr;
-      for (ui::View* r : rows) { if (r->describe() == "Off") off = r; if (r->describe() == "Punch") punch = r; }
+      for (ui::View* r : rows) { if (r->describe() == "None") off = r; if (r->describe() == "Punch") punch = r; }
       check(menu && rows.size() == 10 && off && punch, "for every channel: nine pictures and Off");
       const SkRect a = app.ui().size().isEmpty() ? SkRect::MakeEmpty() : SkRect::MakeWH(app.ui().size().width(), app.ui().size().height());
       if (menu) check(a.contains(menu->winRect()), "the menu stands whole in the window");
@@ -1005,7 +1005,7 @@ int main(int argc, char** argv) {
       rows.clear();
       off = nullptr;
       if (menu) find(menu);
-      for (ui::View* r : rows) if (r->describe() == "Off") off = r;
+      for (ui::View* r : rows) if (r->describe() == "None") off = r;
       if (off) { const SkRect r = off->winRect(); click(r.centerX(), r.centerY()); settle(0.3); }
       check(!M->opts.picture && other->picRect().isEmpty() && !own->picRect().isEmpty(), "Off: no picture, except on the channel with its own");
       M->opts.picture = true;
@@ -2649,6 +2649,34 @@ int main(int argc, char** argv) {
   app.key({true, false, Key::M, kShift});
   settle(0.2);
   check(!M->hidden(), "Shift+M opens it again");
+  {  // the x on the pill closes it too, and the Mixer button at the bottom goes out (hands-on test of 1.845: it stayed lit)
+    // (no RTTI here: the button is the lowest view named "Mixer" outside the Mixer itself)
+    ui::Button* mb = nullptr;
+    std::function<void(ui::View*)> button = [&](ui::View* v) {
+      for (auto& k : v->children()) {
+        if (k.get() == M || k->hidden()) continue;
+        if (k->describe() == "Mixer" && (!mb || k->winRect().top() > mb->winRect().top())) mb = static_cast<ui::Button*>(k.get());
+        button(k.get());
+      }
+    };
+    std::function<ui::View*(ui::View*)> shut = [&](ui::View* v) -> ui::View* {
+      for (auto& k : v->children()) {
+        if (k->hidden()) continue;
+        if (k->describe() == "Close") return k.get();
+        if (ui::View* r = shut(k.get())) return r;
+      }
+      return nullptr;
+    };
+    button(app.ui().root());
+    ui::View* x = shut(M);
+    check(mb && mb->on() && x, "the Mixer button at the bottom is lit while the Mixer is open, and the pill has its x");
+    if (x) click(x->winRect().centerX(), x->winRect().centerY());
+    settle(0.2);
+    check(M->hidden() && mb && !mb->on(), "the x on the Mixer's pill closes it and the Mixer button goes out");
+    app.key({true, false, Key::M, kShift});
+    settle(0.2);
+    check(!M->hidden() && mb && mb->on(), "and both come back");
+  }
 
   // close
   app.key({true, false, Key::M, kPrimary | kAlt});

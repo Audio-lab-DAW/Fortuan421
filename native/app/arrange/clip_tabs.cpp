@@ -12,6 +12,7 @@
 
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
+#include "mixer/blind.h"
 #include "include/core/SkBlurTypes.h"
 #include "include/core/SkMaskFilter.h"
 #include "include/core/SkPath.h"
@@ -27,14 +28,14 @@ constexpr float kShade = 12;   // the shadow of a tab reaches this far onto the 
 }  // namespace
 
 SkColor ArrTimeline::clipBase(const Theme& th, const song::Track& t, const song::Clip& k) {
-  if (t.mute || k.mute) return th.lk ? mix(th.lkLane, 0xff808080, 0.75f) : pageC(0xff5b5f66);
+  if ((t.mute && !mixHidden()) || k.mute) return th.lk ? mix(th.lkLane, 0xff808080, 0.75f) : pageC(0xff5b5f66);
   return th.clipCol(t.color);
 }
 
 // task WLP5d: the old page's clip (drawClip + dsClipEdge, 8264f85b): a see-through tint of the track colour over a 30% dark
 // wash (the grid shows through), a 1.5 pt line of the full colour on top, the name in a light tint of the colour
 SkColor ArrTimeline::clipFace(SkCanvas* c, const Theme& th, const SkRect& r, const song::Track& t, const song::Clip& k, bool seld) {
-  const bool dim = t.mute || k.mute, later = k.chain >= 0 && k.repI > 0;  // later repeats are a little dimmer
+  const bool dim = (t.mute && !mixHidden()) || k.mute, later = k.chain >= 0 && k.repI > 0;  // later repeats are a little dimmer
   const SkColor base = clipBase(th, t, k);
   const SkRect top = SkRect::MakeLTRB(r.left(), r.top(), r.right(), std::min(r.bottom(), r.top() + kClipHead));
   if (th.lk) {  // a look of another DAW: a filled body, its title bar (none for some), white on the selected clip, the name in what reads on it

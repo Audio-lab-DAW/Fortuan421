@@ -456,6 +456,8 @@ class MixerPanel : public View {
   void setMatch(bool on);
   float matchDb() const;                            // how far the mix that is on is turned down now (0 or less)
   bool matchCan() const { return fMatchCan; }
+  std::function<void(bool)> onBlind;                // AppCore: the Blind test went on or off (the strip beside the devices covers itself)
+  std::function<void()> onRecall;                   // AppCore: a whole mix was put back (a switch, a line of the history): the strip beside the devices reads its track again
   std::function<bool()> sendListen;                 // AppCore: tells the engine's listening stage (it reads matchDb()); false = it may not turn down
   View* blindCover() const { return fBlindView; }   // what stands in the channels' place meanwhile
   bool blind() const { return fBlind; }             // Blind test: the two buttons are 1 and 2 in an order nobody knows, the channels are covered

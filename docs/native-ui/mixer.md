@@ -377,6 +377,15 @@ Ilja's picks of 23 Dec 2026 (rounds 4 to 6). Code: `mixer/compare.cpp`; the pill
 - **Blind test**: A and B become 1 and 2 in an order drawn by chance, the channels are covered (`BlindCover`), the bar and
   the ⚙ menu stop saying which mix is on, and the notices too. Switching it off (or closing the bar, or the Mixer) says
   which was which.
+  Nothing outside the Mixer may tell them apart either (found by hand in 1.845: the track headers showed the volumes):
+  while it runs, `ui::mixHidden()` (`mixer/blind.h`, one flag for the window, set in `setBlind`) makes the track headers
+  (`ArrHeaders::paint`) and the strip beside the devices (`dev::TrackStrip::paint`, told by `MixerPanel::onBlind`) draw a
+  cover with only the track's name, hides their meters, takes no presses there, and the arrangement, the clip tabs and
+  the song overview draw the clips of muted tracks like the others. The tips of 1 and 2 stop naming a mix, and the tip of
+  Match loudness stops saying that the mix that is on is the louder one. Not covered: the Map, the Track controls
+  window, a Push's display, and the Master's level and loudness in the transport bar (Match loudness turns down behind
+  the meters, so they still show the louder mix as louder). A new thing that shows volume, pan, mute or solo outside the
+  Mixer must ask `mixHidden()`; mixer_test compares the window's pixels outside the Mixer across a switch.
 - **Switch on the bar**: while the song plays, a switch waits for the next bar line (`Song::sigs.barEnd`); the waiting
   mix has a dashed outline. It also comes when the song stops or jumps back. A click on the mix that is on calls it off.
 - **Keep as a version** asks for a name and adds the mix that is on to the snapshots (`S.snaps`, ⚙ menu, Snapshots).
@@ -394,6 +403,14 @@ Ilja's picks of 23 Dec 2026 (rounds 4 to 6). Code: `mixer/compare.cpp`; the pill
   control moved again within a second stays one line; back where it was leaves no line. A click on a line puts the Mixer
   back as it stood then, as one undo step, and keeps the later lines (they are pale). The arrangement's undo and redo walk
   the same lines (`noteStep(nullptr, true)` looks for a state it knows). 80 lines, this session only, a new song starts anew.
+  The first state is taken when the Mixer opens and before a switch, and a switch is a line even while the two mixes are
+  still equal (B right after a song is opened: in 1.845 that switch left no line).
+- The x on the pill closes the Mixer through `ArrangeScreen::toggleMixer`, like the Mixer button in the transport bar,
+  so that button goes out.
+- After a switch of the mix or a click on a history line, `MixerPanel::onRecall` has AppCore give the devices the song's
+  tracks again: the strip beside the devices kept showing the mix from before. Still open (read in the code, not tried):
+  a fader, mute or solo moved in the Mixer or in a track header reaches that strip only with the next change of the song,
+  because `ArrangeScreen::soundChanged` and `toggleTrack` do not call `onSongChanged`.
 - **Notes on channels**: Settings > Mixer > Notes (`mixer.notes`, off to begin with) gives every channel a line under its
   name. A click writes the note (`MixerPanel::editNote`, `Song::setNote`, track key `note`, saved with the song).
 - **Clash marks** (`mixer.clashMarks`, on to begin with; the switch is under the left half of the picture menu, in the ⚙
