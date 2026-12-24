@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "arrange/arrange.h"
+#include "arrange/rename_many.h"
 #include "core/app_core.h"
 #include "frame/frame.h"
 #include "frame/json.h"
@@ -82,7 +83,7 @@ void installArrangeCommands(AppCore& app) {
   C("transport.nextMark", "Jump to next section or marker", "Transport", "jump marker section next", jump(1));
   C("transport.prevMark", "Jump to previous section or marker", "Transport", "jump marker section back previous", jump(-1));
   C("arr.insertSeveral", "Insert several bars at the playhead…", "Edit", "insert bars gap time", S([](ui::ArrangeScreen* a, song::Song*) { a->askInsertBars(a->cursor()); }));
-  C("track.rename", "Rename the selected track", "Edit", "track name", S([](ui::ArrangeScreen* a, song::Song*) { a->renameTrack(a->selTrack); }));
+  C("track.rename", "Rename the selected track", "Edit", "track name", S([](ui::ArrangeScreen* a, song::Song*) { if (!ui::renameSelection(a, false)) a->renameTrack(a->selTrack); }));
   C("track.colour", "Colour of the selected track…", "Edit", "track color colour", S([](ui::ArrangeScreen* a, song::Song* s) {
       if (a->selTrack < 0 || a->selTrack >= (int)s->tracks.size()) return;
       const SkRect w = a->headers()->winRect(), n = a->headers()->nameRect(a->selTrack);

@@ -593,7 +593,7 @@ void installDawCommands(AppCore& app) {
 
   // ---- editing
   C("edit.rename", "Rename (the selected clip, else the selected track)", "Edit", "rename name clip track", S([&R](Screen* a, song::Song*) {
-      R.run(a->sel.empty() ? "track.rename" : "clip.rename");
+      R.run(a->sel.empty() ? "track.rename" : "clip.rename");  // several selected: all of them (arrange/rename_many.cpp)
     }));
   C("edit.deactivate", "Deactivate (mute) the selection: the range, the clips, else the track", "Edit", "deactivate mute clip track zero ableton", S([&R](Screen* a, song::Song*) {
       R.run(a->range.on() ? "range.mute" : a->sel.empty() ? "track.mute" : "clip.mute");

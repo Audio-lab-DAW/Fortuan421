@@ -99,6 +99,7 @@ const BarLine kBar[] = {
     menu("Edit"),
     fixed("Undo", Command::Undo, Key::Z),
     fixed("Redo", Command::Redo, Key::Z, true),
+    item("Do That Again", "edit.again"),
     item("Undo History…", "edit.undoHistory"),
     line(),
     fixed("Cut", Command::Cut, Key::X),
@@ -192,6 +193,7 @@ const BarLine kBar[] = {
     line(),
     item("Duplicate Track", "track.duplicate"),
     item("Rename Track", "track.rename"),
+    item("Note on the Track…", "track.note"),
     item("Track Colour…", "track.colour"),
     item("Split Stereo Pan", "track.splitPan"),
     line(),
@@ -259,6 +261,7 @@ const BarLine kBar[] = {
     // ---------------------------------------------------------------- Clip: the selected clip
     menu("Clip"),
     item("Rename Clip", "clip.rename"),
+    item("Note on the Clip…", "clip.note"),
     item("Mute or Unmute Clip", "clip.mute"),
     line(),
     item("Double the Clip", "clip.double"),
@@ -503,6 +506,19 @@ const BarLine kBar[] = {
     item("Taller Tracks", "track.taller"),
     item("Lower Tracks", "track.lower"),
     end(),
+    sub("Screens"),
+    item("Screen 1", "view.screen1"),
+    item("Screen 2", "view.screen2"),
+    item("Screen 3", "view.screen3"),
+    item("Screen 4", "view.screen4"),
+    item("Screen 5", "view.screen5"),
+    item("Screen 6", "view.screen6"),
+    item("Screen 7", "view.screen7"),
+    item("Screen 8", "view.screen8"),
+    item("Screen 9", "view.screen9"),
+    line(),
+    item("Keep, Name or Remove a Screen…", "view.screens"),
+    end(),
     item("Follow the Playhead", "view.follow"),
     item("Auto Track Zoom", "view.autozoom"),
     line(),
@@ -708,6 +724,7 @@ std::vector<Menu> AppCore::menusNow() const {
       const frame::CommandDef* d = id ? R.find(id) : nullptr;
       if (!d) continue;
       it.keyText = R.keysText(id);
+      if (std::string(id).rfind("view.screen", 0) == 0 && std::isdigit((unsigned char)id[11])) it.title = d->title;  // it carries the name the user gave it
       // The Mac's menu bar takes a key before the app sees it, so it gets Cmd keys only, and of the commands added by id
       // only keys that mean one thing everywhere (Cmd+B is Bounce in the arrangement and Duplicate in the note editor:
       // the app decides, the menu keeps out of it).
