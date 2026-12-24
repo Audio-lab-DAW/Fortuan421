@@ -150,7 +150,7 @@ void PrCanvas::meshNote(NoteMesh& m, const SkRect& r0, SkColor fill, SkColor edg
   };
   const int n = std::clamp((int)std::ceil((q - l) / 9), 1, 96);
   const float cy = (t + b) / 2, st = (q - l) / n;
-  auto body = [&](float px) { return over(fill, lamp, at(px, cy, 0, 0, kReach * 0.75f) * 0.75f); };
+  auto body = [&](float px) { return over(fill, lamp, at(px, cy, 0, 0, kReach * 0.75f) * 0.3f); };
   auto rim = [&](float px, float py, float nx, float ny) { return over(edge, lamp, std::min(1.f, at(px, py, nx, ny, kReach) * 1.6f)); };
   SkColor f0 = body(l), t0 = rim(l, t, 0, -1), b0 = rim(l, b, 0, 1);
   for (int i = 0; i < n; ++i) {
@@ -348,7 +348,7 @@ void PrCanvas::drawRuler(SkCanvas* c, const Ctx& x) {
   const SkColor ink = calmKeys(th, pic).c, line = light ? SK_ColorBLACK : SK_ColorWHITE, amber = calmAmber(light);
   c->save();
   c->clipRect(rul);
-  c->drawRect(rul, fillP(pic ? withAlpha(SK_ColorBLACK, 0.27f) : light ? withAlpha(SK_ColorWHITE, 0.3f) : withAlpha(0xff0a0c12, 0.33f)));
+  c->drawRect(rul, fillP(pic ? withAlpha(SK_ColorBLACK, th.light ? 0.08f : 0.27f) : light ? withAlpha(SK_ColorWHITE, 0.3f) : withAlpha(0xff0a0c12, 0.33f)));
   const song::SigMap flat, &sigs = fR->screen()->song() ? fR->screen()->song()->sigs : flat;
   const double b0 = beatAt(KEYW), b1 = beatAt(W), off = fR->songOff();
   const float foot = RUL - 5.5f;

@@ -26,6 +26,7 @@
 #include "pianoroll/midi_file.h"
 #include "core/ui/win_tab.h"
 #include "pianoroll/note_bars.h"
+#include "pianoroll/note_calm.h"
 #include "tests/note_bars_checks.h"
 #include "pianoroll/piano_roll.h"
 #include "platform/fontmgr.h"

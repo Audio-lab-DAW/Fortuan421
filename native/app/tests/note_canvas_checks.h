@@ -214,6 +214,27 @@ void noteCanvasChecks(T t) {
     shot("canvas-many");
   }
   S->setClipNotes(id, was, false, "test notes");
+  {  // the clip's own notes in other colours and themes, in both places (pictures)
+    auto& prefs = app.frame().prefs;
+    const SkColor col = S->tracks[(size_t)ti].color;
+    const std::string theme = prefs.text("look.theme");
+    R->velView = ui::PianoRoll::kFlags; R->laneKey = "vel"; R->velLane = true;
+    for (auto [name, c, th] : {std::tuple{"pad", col, "orbit"}, {"yellow", (SkColor)0xffe5b93c, "orbit"}, {"light", col, "patent"}}) {
+      S->tracks[(size_t)ti].color = c;
+      prefs.set("look.theme", frame::Json(std::string(th)));
+      for (bool in : {false, true}) {
+        R->setHost(in);
+        R->songChanged();
+        settle(0.4);
+        C->fit();
+        R->selectIdx({2, 3}, false);
+        settle(0.2);
+        shot(std::string("canvas-real-") + name + (in ? "-clip" : "-window"));
+      }
+    }
+    S->tracks[(size_t)ti].color = col;
+    prefs.set("look.theme", frame::Json(theme));
+  }
   R->root = root; R->scale = scale; R->velView = view; R->laneKey = lane; R->velLane = open;
   R->setHost(host);
   R->setFold(fold);

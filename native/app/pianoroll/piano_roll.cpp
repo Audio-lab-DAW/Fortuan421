@@ -870,8 +870,8 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
   c->clipRect(SkRect::MakeLTRB(KEYW, RUL, W, gb));
   // outside the clip: dimmer
   float cx0 = xOf(fR->clipOff), cx1 = xOf(fR->clipOff + fR->clipLen);
-  if (cx0 > KEYW) c->drawRect(SkRect::MakeLTRB(KEYW, RUL, cx0, gb), fillP(withAlpha(0xff000000, 0.25f)));
-  if (cx1 < W) c->drawRect(SkRect::MakeLTRB(std::max(KEYW, cx1), RUL, W, gb), fillP(withAlpha(0xff000000, 0.25f)));
+  if (cx0 > KEYW) c->drawRect(SkRect::MakeLTRB(KEYW, RUL, cx0, gb), fillP(withAlpha(0xff000000, dark ? 0.25f : 0.1f)));
+  if (cx1 < W) c->drawRect(SkRect::MakeLTRB(std::max(KEYW, cx1), RUL, W, gb), fillP(withAlpha(0xff000000, dark ? 0.25f : 0.1f)));
   drawGrid(c, RUL, gb, line, false);
   drawWaveBehind(c, gb);
   drawPickedWaves(c, x, gb);
