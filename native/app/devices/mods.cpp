@@ -134,6 +134,7 @@ Value newModulator(const std::string& type) { return newMod(type, ""); }
 // the orbit in the corner of an LFO's picture (the old app's): one lap a cycle, counter-clockwise from the right. The ring and
 // the rate are part of the picture, the dot and the degrees move over it
 static SkRect orbitAt(const SkRect& b) { return SkRect::MakeXYWH(b.right() - 27, b.top() + 6, 18, 18); }
+constexpr float kReadRow = 20;  // the row at the top that belongs to them: the wave stays under it
 
 void ModPicture::follow(double beat, double bpm) {
   double ph = -1;
@@ -174,6 +175,7 @@ void ModPicture::paint(SkCanvas* c, const Ctx& x) {
   if (mod.isNull()) return;
   const ModType& T = typeOf(mod.get("type").str());
   SkRect r = b.makeInset(8, 10);
+  if (orbit && mod.get("type").str() == "lfo") r.fTop += kReadRow;
   p.setColor(withAlpha(x.th.line, 0.5f));
   c->drawLine(r.left(), r.centerY(), r.right(), r.centerY(), p);
   if (mod.get("type").str() == "steps") {

@@ -18,6 +18,9 @@ v1.849 A dial shows its automation as soon as you draw it, not only after you ch
 v1.849 “+3 more” on a Mixer channel lists the effects that have no room; click one to go to it.
 v1.849 Undo after Copy A to B also takes the copied loudness back.
 v1.849 In a device's Modulators the amount of a moved knob shows its whole number.
+v1.849 The number of the band you picked in the Pro EQ is easy to read.
+v1.849 In the Grid, cables go behind the modules, so names and dials stay readable. Point at a socket to see its cables in front.
+v1.849 An LFO's picture no longer draws its wave through its rate.
 v1.849 The start picture covers the whole window.
 v1.848 Coming from another DAW? Settings > General > Shortcuts like gives you the keys of Ableton Live, Bitwig, Cubase, FL Studio, Logic Pro, Pro Tools, REAPER, Reason or Studio One. Keys you set yourself stay.
 v1.848 Right-click menus show the keys that work now.
@@ -52,6 +55,7 @@ v1.847 Search in the browser (Cmd+F or Ctrl+F) types into the search box you see
 v1.847 The Grid sounds cleaner: Drive, Wavefolder, FM and high notes add far fewer false tones, and its filters keep their highs. High quality off everywhere gives the old sound back.
 v1.847 13 new sounds, picked by Ilja's ratings: short pizzicato, organ, bell, PWM and string stabs, tight filtered stabs, a celesta, a tight tongue drum and a harder techno kick.
 v1.847 Melodyne's picture follows when you resize its window.
+v1.847 A row in Settings, or a device, that is drawn anew under the mouse always knows that the mouse is on it.
 v1.846 The splash screen is a torch-lit wall of hieroglyphs: the Fortuan cartouche in its middle wakes while your song loads.
 v1.846 New dials: every shape means one thing. Cap and pointer is the standard, the large ring is a device's main control, a scale means steps, a needle a balance between two sides, and a bar under the cap shows a dial that is being moved.
 v1.846 Sliders are flat bars that fill, with the name in front. Choices are blocks, a pan fills from the middle.

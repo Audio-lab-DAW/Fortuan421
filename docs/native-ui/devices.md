@@ -128,6 +128,8 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - Edits go through `DevicePanel::editGrid(g, key)`: key `g` = a new scene (modules, cables, words), `gk:<module>:<knob>` = a number, sent
   live as `g<module>_<knob>`, `gpos` = only places, the engine hears nothing. The window stays on its track while the dock shows another.
 - The view (corner, zoom) is kept per track by the dock, not in the song. No timers; cables and waves stand still.
+- Drawn from the back: the ground, the cables, the modules, the plugs in their sockets. A cable never runs over a module's name
+  or dials (24 Dec 2026). The pointer on a socket brings that socket's cables to the front, so a route can still be followed.
 - Test: `fortuan_native_grid_test` (needs the engine), real clicks in the whole app.
 
 ## The Sampler's Zones and the wavetable editor (`rest/inst_windows.cpp`)

@@ -360,7 +360,12 @@ void DevicePanel::eqBands() {
     };
     b->tip = "Band " + std::to_string(i + 1) + ": " + eqBandText(fS.bands[i]) + ". Shift + click adds it to the selection";
     b->setOn(sel.count(i) > 0);
-    b->label()->colorFn = [i, this](const Theme& th) { return i < (int)fS.bands.size() && fS.bands[i].on ? eqmap::bandColor(i) : th.dis; };
+    // in its band's colour; a picked one lies on the accent, where most of those colours can't be read: white there
+    b->label()->colorFn = [i, b, this](const Theme& th) {
+      const bool on = i < (int)fS.bands.size() && fS.bands[i].on;
+      if (b->on()) return on ? th.onAccent : withAlpha(th.onAccent, 0.7f);
+      return on ? eqmap::bandColor(i) : th.dis;
+    };
     b->label()->refresh();
   }
   if ((int)fS.bands.size() < kMaxBands)
