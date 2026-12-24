@@ -101,6 +101,7 @@ struct App {
     app->showDevices(true);
     settle(0.4);
   }
+  void glass() { app->frame().prefs.set("look.theme", frame::Json(std::string("orbit"))); settle(0.3); }  // the flat look, the default, has no glass and no soft shadow
   void frame() {
     now += 1 / 60.0;
     if (!app->needsFrame(now)) return;
@@ -696,6 +697,7 @@ void testFloating(const std::string& out) {
   }
   seed(R"({"bpm":120,"master":0,"tracks":[)" + tr + "]}", out + "/float.421");
   App a(out, out + "/float.421", 2300);  // wide enough for the glass right of the last card (the designed panels are wider)
+  a.glass();
   auto* D = a.dock();
   auto* A = a.app->arrangement();
   auto& W = a.app->ui();
@@ -1386,6 +1388,7 @@ void testFloating(const std::string& out) {
   {  // a dark, nearly empty song: the frosted bar is still seen as a pane of its own, lighter than what is behind it
     seed(R"({"bpm":120,"master":0,"tracks":[{"id":"t0","name":"T0","kind":"inst","color":"#3ecf8e","vol":0.8,"pan":0,"inst":{"preset":"saw"},"sends":{},"lanes":[],"fx":[],"clips":[]}]})", out + "/float-empty.421");
     App e(out, out + "/float-empty.421", 1900);
+    e.glass();
     e.app->showDevices(false);
     e.app->arrangement()->showMap(false);
     e.settle(0.5);
