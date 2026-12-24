@@ -489,7 +489,6 @@ MORE = {
 # first preset's own is set by fx_preset_loudness.py.
 WINNERS = {
  'sat': [
-  ('m-radio-box', 'Creative|Old radio box', dict(m1='tube', m2='diode', m3='tube', d1=0, d2=75, d3=10, l1=-24, l2=0, l3=-18, x1=500, x2=2600, bias=30, tone=3200, mix=100, out=-3.5)),
   ('m-blown', 'Creative|Blown speaker', dict(m1='clip', m2='fold', m3='tube', d1=85, d2=35, d3=0, l1=0, l2=-3, l3=-24, x1=220, x2=2200, bias=20, tone=2800, mix=100, out=-8)),
  ],
  'dbus': [
@@ -511,8 +510,6 @@ WINNERS = {
   ('m-notes-power', 'Played|Driven fifth follows your notes', dict(psrc='notes', chord='power', mode='res', fb=88, damp=7000, spread=30, mod=0, drive=45, mix=40, out=-2)),
  ],
  'filter2': [
-  ('m-vow-ei', 'Comb and vowels|Between e and i', dict(model='formant', mode='lp', freq=1000, res=30, drive=0, vowel=1.5, mix=100, out=6)),
-  ('m-vow-ou', 'Comb and vowels|Between o and u, driven', dict(model='formant', mode='lp', freq=900, res=40, drive=35, vowel=3.5, mix=100, out=3)),
   ('m-comb-deep', 'Comb and vowels|Comb, very low and hard', dict(model='comb', mode='lp', freq=48, res=70, drive=75, vowel=0, mix=100, out=1)),
  ],
 }
