@@ -269,6 +269,7 @@ void ArrangeScreen::controlsPage() {
         frame::ControlRow r = put(k.id, row, k.name);
         r.shown = pref("ui.name." + k.id);
         r.hidden = controlHidden(k);
+        r.off = k.off;
         r.keep = k.keep;
         r.rename = k.rename;
         r.extra = k.id.rfind("transport.extra.", 0) == 0;
