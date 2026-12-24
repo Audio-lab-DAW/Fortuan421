@@ -30,6 +30,14 @@ struct BrowseItem {
   unsigned tags = 0;               // tagBit()s
 };
 
+// The corners and the picked row of everything in the Browser (its Files and Samples pages too). The flat design language
+// (docs/native-ui/design-language.md) has corners of 1 on marks and pictures, 2 on rows and cards; what is picked stands on a
+// tint of the accent inside one line of it, a place that is open (a filter, a folder at the left) is solid. The other themes
+// keep the corners each part always had.
+void drawBrowseRow(SkCanvas* c, const ui::Theme& t, const SkRect& r, bool picked, bool hot, float own = 5);
+void drawBrowsePlace(SkCanvas* c, const ui::Theme& t, const SkRect& r, bool on, bool hot, float own = 5);
+inline SkColor browsePlaceInk(const ui::Theme& t, bool on, SkColor off) { return on ? (t.flat ? t.onAccent : t.ink) : off; }
+
 enum class BrowseView { List, Small, Large };  // rows, cards with small pictures, cards with large ones
 
 // something that is clicked but can also be dragged away: 1 it moves (after 6 points), 2 let go, 0 neither
@@ -120,7 +128,8 @@ class FacetList : public ui::View {
   int fHot = -1;
 };
 
-// a tab for favourites or one tag: a round pill in its own colour, so it is no part of the plain tabs beside it
+// a tab for favourites or one tag: a round pill in its own colour, so it is no part of the plain tabs beside it (in the flat
+// look a box with one line in that colour, filled with it while it is open)
 class MarkTab : public ui::View {
  public:
   MarkTab(const std::string& name, SkColor col, bool star, std::function<void()> click);

@@ -1076,10 +1076,11 @@ void drawPicture(SkCanvas* c, const SkRect& r, const PicArgs& args) {
   PicArgs a = args;
   a.r = r;
   // in the browser an instrument shows its emblem, not a small copy of its picture
-  if (a.thumb && a.d.inst && drawEmblem(c, r, a.d.type)) return;
-  if (a.thumb && a.d.plug()) { drawPlugPic(c, r, a.d, 6, PlugTile::Logo); return; }  // a plug-in: its logo, or the mark of what it does
+  const float round = a.thumb && ui::flatLook() ? 2.f : 6.f;  // (the list draws it at twice the size)
+  if (a.thumb && a.d.inst && drawEmblem(c, r, a.d.type, round)) return;
+  if (a.thumb && a.d.plug()) { drawPlugPic(c, r, a.d, round, PlugTile::Logo); return; }  // a plug-in: its logo, or the mark of what it does
   // the screen: dark sunk-in glass, the device colour as a faint glow from below; in the flat look one dark surface
-  SkRRect rr = SkRRect::MakeRectXY(r, 6, 6);
+  SkRRect rr = SkRRect::MakeRectXY(r, round, round);
   c->save();
   c->clipRRect(rr, true);
   SkColor base = a.th.light ? ui::pageC(0xff0b0c10) : mix(a.th.display, SK_ColorBLACK, 0.45f);

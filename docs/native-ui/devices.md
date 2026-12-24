@@ -214,7 +214,15 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - How the overview fits (`overview_plan.h`, numbers only): rows of 26 to 36 points in columns of at least 178; a longer list first gets
   columns of 166, then the Map's place (`DevicesDock::onMapAside`: the Map steps aside until the browser closes, the user's setting
   stays). About a hundred effects fit at 1440x900; at 1280x800 it scrolls.
-- Test: `fortuan_native_browser_test --out DIR`; with `--engine` it listens to one preset of every instrument.
+- In the flat theme (docs/native-ui/design-language.md, step 4): the drawer is the panel grey in one line. The tabs have no face,
+  the open one stands on a line of the accent (`FaceButton::Tab`, core/ui/face_button.h); favourites and tags are boxes with one
+  line in their own colour, filled with it while open. All devices / Of instruments / Of effects and the three views are choices
+  on one sunk-in ground (`ChoiceBox`), Listen on click and No groups are tick boxes, Sort has the arrow of a list, Add is the
+  one solid blue button. A picked row or card stands on a tint of the accent inside one line of it (`drawBrowseRow`), an open
+  filter or folder at the left is solid accent (`drawBrowsePlace`); the Files and Samples pages use the same two. The devices'
+  pictures keep their own colours. Every other theme shows all of this as before.
+- Test: `fortuan_native_browser_test --out DIR`; with `--engine` it listens to one preset of every instrument, with `--theme flat`
+  it makes the same checks and pictures in another theme (`fortuan_native_places_test` too).
 
 ### The Files tab: the computer and your songs (`places/`, `core/app_places.cpp`, 24 Dec 2026)
 Ilja, 24 Dec: browse the computer inside the Browser as in Ableton and Bitwig, fold a saved song open, see its tracks and

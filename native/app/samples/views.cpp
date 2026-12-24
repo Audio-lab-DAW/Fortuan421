@@ -10,7 +10,9 @@
 #include "include/core/SkPaint.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
+#include "core/ui/face_button.h"
 #include "core/ui/win_tab.h"
+#include "devices/browser_list.h"
 #include "modules/skparagraph/include/Paragraph.h"
 
 namespace fn::smp {
@@ -100,7 +102,7 @@ class MiniWave : public View {
   void paint(SkCanvas* c, const Ctx& x) override {
     SkPaint p;
     p.setColor(withAlpha(x.th.ink, 0.05f));
-    c->drawRRect(SkRRect::MakeRectXY(bounds(), 4, 4), p);
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), markCorner(4), markCorner(4)), p);
     drawMiniWave(c, peaks, bounds().makeInset(4, 3), withAlpha(x.th.accent, 0.85f));
   }
 };
@@ -121,7 +123,8 @@ class SampleRow : public View {
     SkRect b = bounds();
     SkPaint p;
     p.setAntiAlias(true);
-    if (selected || hovered()) {
+    if (x.th.flat) dev::drawBrowseRow(c, x.th, b, selected, hovered());
+    else if (selected || hovered()) {
       p.setColor(selected ? withAlpha(x.th.accentFill, 0.8f) : withAlpha(x.th.ink, 0.06f));
       c->drawRRect(SkRRect::MakeRectXY(b, 4, 4), p);
     }
@@ -130,7 +133,8 @@ class SampleRow : public View {
       for (size_t i = 0; i <= fS.more.size(); ++i) { p.setColor(i ? fS.more[i - 1] : fS.color); c->drawRect(SkRect::MakeXYWH(0, 3 + i * h, 3, h), p); }
     }
     const float cy = b.centerY(), W = b.width();
-    drawText(c, x, fS.fav ? "\xE2\x98\x85" : "\xE2\x98\x86", 8, cy, 16, x.th.fs2, fS.fav ? x.th.unit : x.th.dis);
+    if (x.th.flat) dev::drawBrowserStar(c, {14, cy}, 5.5f, fS.fav ? 0xffffd166 : x.th.dis, fS.fav);  // the star of the other tabs
+    else drawText(c, x, fS.fav ? "\xE2\x98\x85" : "\xE2\x98\x86", 8, cy, 16, x.th.fs2, fS.fav ? x.th.unit : x.th.dis);
     // columns from the right: wave, key, tempo, kind; the name takes the rest
     const float waveW = fCompact ? 70 : 96, keyW = 52, bpmW = 64, kindW = fCompact ? 0 : 62;
     float r = W - 6 - waveW;
@@ -148,7 +152,7 @@ class SampleRow : public View {
       drawText(c, x, s, r - 40, cy, 38, x.th.fs1, x.th.accent);
       nameW -= 42;
     }
-    drawText(c, x, fS.name, 34, cy, nameW - 8, x.th.fs2, selected ? x.th.ink : x.th.lab);
+    drawText(c, x, fS.name, 34, cy, nameW - 8, x.th.fs2, selected || x.th.flat ? x.th.ink : x.th.lab);
     if (fFit.ok) { p.setColor(x.th.ok); c->drawCircle(27, cy, 2.5f, p); }
   }
   bool pointer(const PointerEvent& e, SkPoint at) override {
@@ -195,14 +199,15 @@ SampleBrowser::SampleBrowser(Library& lib, SampleHost& host, bool compact) : fLi
   fBFav->tip = "Favourites only";
   fBFits = bar->add<Button>("Fits this song", [this] { setFitsOnly(!fFits); });
   fBFits->tip = "Key fits the song's key, tempo within 3 %";
+  View* kinds = bar->add<ChoiceBox>(6);
   for (auto [k, t] : std::vector<std::pair<std::string, std::string>>{{"", "All"}, {"one-shot", "One-shots"}, {"loop", "Loops"}, {"long", "Long"}}) {
     if (compact && k == "long") continue;
-    auto* b = bar->add<Button>(t, [this, k = k] { setKind(k); });
+    auto* b = kinds->add<FaceButton>(FaceButton::Choice, "", t, [this, k = k] { setKind(k); });
     fKinds.push_back({k, b});
   }
   View* sp = bar->add<View>();
   sp->grow(1);
-  fBTempo = bar->add<Button>("At song tempo", [this] { songTempo = !songTempo; fBTempo->setOn(songTempo); });
+  fBTempo = bar->add<FaceButton>(FaceButton::Tick, "", "At song tempo", [this] { songTempo = !songTempo; fBTempo->setOn(songTempo); });
   fBTempo->setOn(songTempo);
   fBTempo->tip = "Preview loops at the song's tempo";
   bar->add<Button>("+ Folder", [this] {
