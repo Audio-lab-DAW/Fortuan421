@@ -123,7 +123,7 @@ void makerChecks() {
       usual = std::min(usual, feel(asColourBlind(was[i], kind), asColourBlind(was[j], kind)));
     }
     for (int i = 1; i < 4; ++i) least = std::min(least, feel(asColourBlind(t.meter[i], kind), asColourBlind(t.meter[i - 1], kind)));
-    check(litColor(t, 0xffef4b4b) == t.rec, std::string("colour-blind safe: every red of Record is the one, ") + id);
+    check(litColor(t, 0xffef4b4b) == litColor(t, 0xffd8404a) && litColor(t, 0xffd8404a) != litColor(u, 0xffd8404a), std::string("colour-blind safe: every red of Record is the one, ") + id);
   }
   check(least > 15, "colour-blind safe: Mute, Solo, Record and the level's steps stay apart for all three kinds of eyes (" + two(least) + "; the usual buttons " + two(usual) + ")");
   // the accent of a track
@@ -316,6 +316,16 @@ int main(int argc, char** argv) {
     frames(5);
     check(id() == "dark", "and gives it back");
     prefs.reset("look.stageLive");
+    wear("light");  // the other two views on paper, for the eye
+    A->setMode(M::Clips);
+    frames(20);
+    shot("theme-light-clips");
+    A->setMode(M::Live);
+    frames(20);
+    shot("theme-light-live");
+    A->setMode(M::Arrangement);
+    wear("dark");
+    frames(5);
   }
   // the accent follows the selected track, in a few steps and then rests
   if (song::Song* sg = app->arrangement()->song(); sg && sg->tracks.size() > 1) {

@@ -381,7 +381,7 @@ const std::map<std::string, Entry>& table() {
       // ------------------------------------------------------------------------------------------------ Look
       {"look.follow", {"Day and night", [](const P& p) { p.sun(-9, 0, 9, p.unit); p.moon(10, 0, 7, p.hi); p.line(0, -11, 0, 11, p.lo, 1); }}},
       {"look.stageLive", {"Stage in Live", [](const P& p) { p.box(-15, -10, 30, 20, SK_ColorBLACK, 2); p.line(-9, 4, 9, 4, p.lo, 1.2f); for (int i = 0; i < 3; ++i) p.box(-9 + i * 7, -4, 4, 6, i == 1 ? p.acc : p.lo, 1); }}},
-      {"look.safe", {"Colour-blind safe", [](const P& p) { static const SkColor a[3] = {0xff4d9fe8, 0xffedc82f, 0xffd83f92}; for (int i = 0; i < 3; ++i) p.box(-14 + i * 10, -5, 8, 10, a[i], 1.5f); }}},
+      {"look.safe", {"Colour-blind safe", [](const P& p) { static const SkColor a[3] = {0xff4d9fe8, 0xffedc82f, 0xffd83f92}; for (int i = 0; i < 3; ++i) p.box(-14 + i * 10, -5, 8, 10, a[i], 1.5f); }}},  // colour: the colours this setting brings
       {"look.accentTrack", {"Accent from track", [](const P& p) { p.box(-16, -8, 14, 16, p.face, 2); p.box(-16, -8, 3, 16, kOrange, 1); p.line(2, 4, 16, 4, p.lo, 3); p.line(2, 4, 10, 4, kOrange, 3); }}},
       {"look.recolourTracks", {"Recolour tracks", [](const P& p) { static const SkColor a[3] = {kTrack, kOrange, kGreen}; for (int i = 0; i < 3; ++i) { p.box(-19, -10 + i * 7.5f, 14, 5.5f, p.dim(p.lo, 0.7f), 1.5f); p.box(5, -10 + i * 7.5f, 14, 5.5f, p.dim(a[i], 1), 1.5f); } p.arrow(-3, 0, 3, 0, p.hi, 2.6f); }}},
       {"look.reduceMotion", {"Fewer animations", [](const P& p) { p.box(4, -6, 12, 12, p.acc, 3); for (int i = 0; i < 3; ++i) p.line(-16 + i * 2, -4 + i * 4, -1, -4 + i * 4, p.lo, 1.4f); p.line(-17, 9, 0, -9, p.rec, 1.6f); }}},

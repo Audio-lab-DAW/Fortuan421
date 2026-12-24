@@ -70,6 +70,9 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Command palette… | Cmd/Ctrl+K / Cmd/Ctrl+Enter | `app.palette` |
 | Next theme |  | `view.themeNext` |
 | Choose a theme… |  | `view.themePick` |
+| Copy the theme code |  | `theme.copyCode` |
+| Use the theme code on the clipboard |  | `theme.pasteCode` |
+| Theme from a picture… |  | `theme.fromPicture` |
 | Bigger interface | Cmd/Ctrl++ | `view.zoomIn` |
 | Smaller interface | Cmd/Ctrl+- | `view.zoomOut` |
 | Actual size | Cmd/Ctrl+0 | `view.zoomReset` |
@@ -733,4 +736,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-649 commands.
+652 commands.

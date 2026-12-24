@@ -66,7 +66,7 @@ SkColor litColor(const Theme& t, SkColor own) {
   if (t.safe) {
     if (own == kSoloBlue) return 0xff2f8fd6;
     if (own == 0xffe0a03b) return 0xffedc82f;                      // Mute, and bypass
-    if (own == 0xffd8404a || own == 0xffef4b4b) return t.rec;  // Record in the track headers and in the Mixer
+    if (own == 0xffd8404a || own == 0xffef4b4b) return 0xffb10b69;  // Record in the track headers and in the Mixer: a deep magenta
   }
   return own == 0 || (r <= 100 && b > r + 90 && b > g + 50) ? t.accentFill : own;
 }
