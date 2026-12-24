@@ -31,6 +31,7 @@ struct OpenWin {
     bool wantShow = false;   // panel: the page's frame is showing (it hides while the app is in the background or Settings is open)
     bool placed = false;     // panel: it has had a frame
     double handAt = 0;       // when a key or scroll in it was last told (plugUiHand)
+    unsigned sizeNo = 0;        // counts the sizes it was given (sizeAgain waits until they rest)
     bool sizedHidden = false;   // it was given a size before it was on screen (sizeAgain)
     // task VPW (Ilja, 17 Dec 2026: "resize any VST ... actually resize the VST, not just the window"): the plug-in's view sits in
     // host (inside the window's content view); zoom scales it (host's bounds stay the view's own size, its frame is zoom times
@@ -500,17 +501,22 @@ static void toPanel(OpenWin& o) {
 
 // Melodyne, given a size before its panel was on screen, came out black but for a strip in a corner; the first pull at the window's
 // corner cured it (Ilja's Mac mini, 23 Dec 2026). So a plug-in that was sized out of sight gets its size once more when it is seen: one
-// point less, then the size itself, because the same size twice changes nothing. Not when it has another size meanwhile.
+// point less, then the size itself, because the same size twice changes nothing. Not when it was given another size meanwhile.
+// The same after a pull at the corner, once it rests: Melodyne at a scale of 50 % kept its picture at a size from the middle of the
+// pull, with black strips, until its window was opened again (Mac mini, 24 Dec 2026).
 static void sizeAgain(const std::string& k0) {
     const std::string key = k0;   // a copy: the blocks below run later
     auto it = gOpen.find(key);
     if (it == gOpen.end()) return;
     NSWindow* __weak was = it->second.win;
     const int w = it->second.vw, h = it->second.vh;
+    const unsigned no = it->second.sizeNo;
     for (int step = 0; step < 2; ++step)
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((200 + 60 * step) * NSEC_PER_MSEC)), dispatch_get_main_queue(), ^{
             auto i = gOpen.find(key);
-            if (i == gOpen.end() || !was || i->second.win != was || i->second.vw != w || std::abs(i->second.vh - h) > step) return;
+            if (i == gOpen.end() || !was || i->second.win != was || i->second.sizeNo != no) return;
+            // (one that keeps its proportions may have answered the first step with a few points less both ways)
+            if (std::abs(i->second.vw - w) > 4 * step || std::abs(i->second.vh - h) > 4 * step) return;
             OpenWin& o = i->second;
             if (!o.p || !o.host || !o.p->editorCanResize()) return;
             int nw = w, nh = step ? h : h - 1;
@@ -553,7 +559,8 @@ bool plugUiResize(const std::string& key, int& w, int& h, std::string& err) {
         if (!o.p->resizeEditor(nw, nh)) { err = "the plug-in did not take that size"; return false; }
         for (NSView* v in o.host.subviews) [v setFrame:NSMakeRect(0, 0, nw, nh)];
         applySize(o, nw, nh);
-        if (!o.win.visible) o.sizedHidden = true;
+        ++o.sizeNo;
+        if (!o.win.visible) o.sizedHidden = true; else sizeAgain(key);
         NSSize sz = o.win.contentView.frame.size; w = (int)sz.width; h = (int)sz.height;
         return true;
     }
