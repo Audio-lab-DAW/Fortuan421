@@ -206,7 +206,7 @@ int main(int argc, char** argv) {
       SkFILEWStream f((out + "/app-" + d.type + ".png").c_str());
       if (surf->peekPixels(&pm)) SkPngEncoder::Encode(&f, pm, {});
     }
-    if (only.empty() || only.count("psyb")) {  // Psy Bass's roll: the switch, the ready-made patterns, triplets, the step grid; a held note is heard step by step
+    if (only.empty()) {  // Psy Bass's roll: the switch, the ready-made patterns, triplets, the step grid; a held note is heard step by step
       const std::string file = out + "/roll.421";
       {
         song::Song s;
