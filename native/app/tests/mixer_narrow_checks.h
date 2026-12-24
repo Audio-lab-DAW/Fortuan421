@@ -34,6 +34,7 @@ inline void mixerNarrowChecks(MixRig& R, bool pics) {
   const float width0 = M->savedWidth(), height0 = M->panelHeight();
   const SkPoint place0 = M->place();
   const size_t tracks0 = S->tracks.size();
+  const fm::Value song0 = S->value();
   ui::WinTab* T = ui::winTabOf(M);
   // the buttons that show, from left to right
   auto pieces = [&] {
@@ -184,11 +185,11 @@ inline void mixerNarrowChecks(MixRig& R, bool pics) {
       R.settle(0.1);
     }
   }
-  while (S->tracks.size() < tracks0 && S->undo()) {}
+  S->restore(song0, "Before the few channels");  // not by undo: a long run's history does not reach back that far
   A->edited(true);
   M->selectOnly(0);
   R.settle(0.3);
-  check(S->tracks.size() == tracks0, "the song is as before");
+  check(S->tracks.size() == tracks0, "the song is as before (" + num(S->tracks.size()) + " of " + num(tracks0) + " channels)");
 
   // ------------------------------------------------------------------------------------------- every width, by its edge
   auto pull = [&](float to) {  // the window's right edge to that place
