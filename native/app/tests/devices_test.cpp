@@ -22,6 +22,8 @@
 #include "devices/browser.h"
 #include "devices/design.h"
 #include "devices/emblems.h"
+#include "devices/heard.h"
+#include "devices/inst_pics.h"
 #include "devices/dock.h"
 #include "devices/song_link.h"
 #include "json.h"
@@ -33,6 +35,7 @@
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
+#include "include/utils/SkPaintFilterCanvas.h"
 #include "platform/fontmgr.h"
 #include "yoga/Yoga.h"
 
@@ -492,6 +495,53 @@ int main(int argc, char** argv) {
     check(shown("bhole", "hang", -90) == "off", "a level at the bottom says off");
   }
 
+  {  // ---- the flat look draws no gradient and no blur in any picture of a device, standing still or while it plays
+    struct Runs : SkPaintFilterCanvas {  // counts what runs from one colour into another
+      using SkPaintFilterCanvas::SkPaintFilterCanvas;
+      mutable int n = 0;
+      bool onFilter(SkPaint& p) const override {
+        n += p.getMaskFilter() || (p.getShader() && !p.getShader()->isAImage());
+        return true;
+      }
+    };
+    Rig r(500, 240);
+    int night = 0, moving = 0;
+    std::string bad;
+    for (const char* theme : {"orbit", "flat"}) {
+      r.win.setTheme(theme);
+      const bool flat = ui::flatLook();
+      for (int inst = 0; inst < 2; ++inst) {
+        for (auto& d : inst ? cat.instruments() : cat.effects()) {
+          const DeviceState s = DeviceState::fresh(d, "d1");
+          PicArgs a{d, s, d.color, r.win.theme()};
+          a.text = &r.text;
+          Runs c(r.surf->getCanvas());
+          const InstPic* own = ownPic(d.type, d.inst);
+          if (own) {
+            const SkSize z = SkSize::Make(own->width, 202);
+            own->paint(&c, z, a, PicUi());
+            if (own->move) {
+              Heard h;
+              h.add({{48, .9f, .5f}}, 0);
+              h.now = .08;
+              a.heard = &h;
+              own->move(&c, z, a, PicUi());
+              ++moving;
+            }
+            a.heard = nullptr;
+          } else drawPicture(&c, SkRect::MakeWH(196, 202), a);
+          a.thumb = true;
+          drawPicture(&c, SkRect::MakeWH(120, 80), a);  // its card in the browser
+          if (flat && c.n) bad += " " + d.type + " " + std::to_string(c.n);
+          if (!flat) night += c.n;
+        }
+      }
+    }
+    r.win.setTheme("orbit");
+    check(night > 100 && moving > 40 && bad.empty(), "the flat look has no gradient in a device's picture (" + std::to_string(night) + " in Orbit night, " + std::to_string(moving) + " drawn while they play):" + bad);
+    check(ui::flatRun(0xff000000, 0xffffffff) == 0xff808080 && ui::flatRun(0x80ff0000, 0x00000000) == 0x40ff0000, "the one colour of a run lies in the middle, and a run into nothing keeps its colour");
+  }
+
   // ---- every panel
   int maxW = 0, worstOverflow = 0;
   double worstMs = 0;
@@ -927,6 +977,49 @@ int main(int argc, char** argv) {
       const fm::Value chBare = ch ? fm::objWith(ch0, fm::key("p"), fm::objWithout(ch0.get("p"), fm::key("notes"))) : fm::Value();
       const DeviceState chNone = first(chBare);
       check(chNone.type == "chord" && !chNone.nest.count("notes") && !fxValue(chBare, chNone).get("p").find("notes"), "Chord: a song saved without notes keeps none");
+      {  // fx_pics3.cpp: the note effects whose picture is drawn on or clicked
+        const DeviceDef* sq = Catalog::get().fx("nseq");
+        const InstPic* qp = fxPic("nseq");
+        DeviceState qe = sq ? DeviceState::fresh(*sq, "q1") : DeviceState();
+        const SkSize zq = SkSize::Make(qp ? qp->width : 260, 202);
+        const float qw = (zq.width() - 36) / 16, top = 32, low = zq.height() - 24;  // RowBox: one step; the highest pitch; no level
+        auto qx = [&](int i) { return 26 + qw * (i + .5f); };
+        PicHandle pen;
+        const bool drawn = qp && qp->press && qp->press(*sq, qe, zq, {qx(0), top}, pen);
+        if (drawn) { pen.set(qe, {qx(0), top}, {0, 0}); pen.set(qe, {qx(4), top}, {qx(4) - qx(0), 0}); }  // a fast move from the first step to the fifth
+        bool row = drawn && pen.now && pen.keys.size() == 16;
+        for (int i = 1; i <= 16 && row; ++i) row = i <= 5 ? qe.v["n" + std::to_string(i)] == 24 : qe.get(*sq, ("n" + std::to_string(i)).c_str()) != 24;
+        check(row, "Step Sequencer: the pen draws every step it passes, also those a fast move jumps over");
+        PicHandle lev;
+        const bool soft = qp && qp->press && qp->press(*sq, qe, zq, {qx(2), low}, lev);
+        if (soft) lev.set(qe, {qx(2), low}, {0, 0});
+        check(soft && lev.id == "levels" && qe.v["v3"] == 0 && qe.v["n3"] == 24, "Step Sequencer: under the pitches it draws the levels, all the way down is a silent step");
+        keys.clear();
+        const bool back = qp && qp->twice && qp->twice(*sq, qe, zq, {qx(2), low}, keys);
+        check(back && qe.v["v3"] == 100 && keys == std::vector<std::string>{"v3"}, "Step Sequencer: a double-click puts a step back");
+        const DeviceDef *la = Catalog::get().fx("nlatch"), *mo = Catalog::get().fx("nmono");
+        const InstPic *lp = fxPic("nlatch"), *mp1 = fxPic("nmono");
+        const SkSize zn = SkSize::Make(196, 202);
+        DeviceState le = la ? DeviceState::fresh(*la, "l1") : DeviceState(), me1 = mo ? DeviceState::fresh(*mo, "m1") : DeviceState();
+        keys.clear();
+        const bool lt = lp && lp->tap && lp->tap(*la, le, zn, {90, 160}, keys);
+        check(lt && keys == std::vector<std::string>{"c:mode"} && fxValue(newFx(*la, "l1"), le).get("p").get("mode").str() == "toggle", "Latch: a click on the lower row picks it");
+        check(lp && lp->tap && !lp->tap(*la, le, zn, {90, 10}, keys), "Latch: a click on the heading changes nothing");
+        keys.clear();
+        const bool m1 = mp1 && mp1->tap && mp1->tap(*mo, me1, zn, {90, 90}, keys), m2 = m1 && mp1->tap(*mo, me1, zn, {40, 180}, keys);
+        const fm::Value mv = mo ? fxValue(newFx(*mo, "m1"), me1).get("p") : fm::Value();
+        check(m2 && keys == std::vector<std::string>{"c:prio", "c:back"} && mv.get("prio").str() == "low" && !(mv.get("back").isBool() ? mv.get("back").boolean() : mv.get("back").str() == "1"), "Mono: a click picks the key that wins, and the box under them");
+        // a time that is set to a note value takes the nearest one when it is dragged, and leaves the dial's ms alone
+        const DeviceDef* nd = Catalog::get().fx("ndelay");
+        const InstPic* np = fxPic("ndelay");
+        DeviceState ne = nd ? DeviceState::fresh(*nd, "d1") : DeviceState();
+        ne.s["sync"] = "1/8";
+        const double was = nd ? ne.get(*nd, "ms") : 0;
+        std::vector<PicHandle> hs;
+        if (np) np->handles(*nd, ne, zn, PicUi(), hs);
+        for (auto& h : hs) if (h.id == "ms") { h.set(ne, {h.x + 60, h.y}, {60, 0}); break; }
+        check(!hs.empty() && ne.s["sync"] != "1/8" && ne.s["sync"] != "off" && ne.get(*nd, "ms") == was, "Note Delay: a note value moves to the next one, the dial stays (" + ne.s["sync"] + ")");
+      }
       // Echo and Tape delay: the note value and ping-pong
       for (const char* ty : {"delay", "tdelay"}) {
         const DeviceDef* dl = Catalog::get().fx(ty);

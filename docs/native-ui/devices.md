@@ -46,6 +46,16 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   Band width; Drum Bus: what the bus adds over the frequencies, with points for Drive, Crunch, the Boom and its pitch, and
   a line for Damp; Prism: how much later each frequency arrives, worked out as the engine places its sections, with a
   point for Pitch and Stages and a ring for Spread). Keystone uses the reverbs' room picture in `fx_pics.cpp`, with the twelve notes it keeps under it (a click on a note makes an own scale from there; docs/keystone.md, In Fortuan Native).
+  `fx_pics3.cpp`: the note effects and two small tools. Grey is what was played, the device's colour what the instrument
+  gets. Note Delay, Note Length, Bend and Strum: the time itself on an axis with the song's note values (drag a synced one
+  and it takes the nearest note value, `Time`); Quantize: how far notes are pulled, the swung line, the zone left alone;
+  Velocity: played against sounding, two corners and the bend; Note Filter: a box over the keyboard; Latch and Mono: every
+  way they can work one under the other, a click picks it (`tap`, no grab points); Randomize: the band notes land in; Note
+  Repeats and Accent: the row of hits with length, fade, end, the Euclid rhythm's steps, hits and turn, or the accent's
+  depth, lift and width; Harmonize: how loud the added notes are; Step Sequencer: the row to draw, pitches above, levels
+  under them (`press`, a fast move fills the steps it jumped over, a double-click puts a step back); Note LFO: delay, fade,
+  depth and the length of one wave; MIDI Toolkit: the keys that pass, the note, two more notes and the echoes; Phase
+  Rotate: the wave before and after and the lag over the frequencies; Sample Delay: a hit before or after "in time".
   **Effects whose sound is a list.** Five effects are played from a list in the song, not from numbers: the LFO
   Shaper and the Volume Shaper from a drawn curve (`p.pts`), the Multi Shaper from four (`p.pts_flt`, `pts_pan`,
   `pts_wid`, `pts_crs`), Step FX and Tape Stop from steps (`p.steps`). Black Hole keeps its second state as an object

@@ -66,10 +66,7 @@ bool sourceUsed(const DeviceState& s, int source) {
   return false;
 }
 
-void glow(SkCanvas* c, const SkPath& p, SkColor col, float w) {
-  c->drawPath(p, stroke(withAlpha(col, .2f), w + 3));
-  c->drawPath(p, stroke(col, w));
-}
+void glow(SkCanvas* c, const SkPath& p, SkColor col, float w) { glowLine(c, p, col, w, .2f); }
 SkPath wavePath(const std::vector<float>& W, float x, float y, float w, float amp, int step = 2) {
   SkPathBuilder p;
   const int n = (int)W.size();

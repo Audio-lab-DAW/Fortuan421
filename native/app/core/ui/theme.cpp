@@ -142,6 +142,11 @@ static SkColor map(const Ramp& r, SkColor c) {
 static Theme& pageSlot() { static Theme t = Theme::load("orbit"); return t; }
 void setPageTheme(const Theme& t) { gRamp = rampOf(t); pageSlot() = t; }
 const Theme& pageTheme() { return pageSlot(); }
+SkColor flatRun(SkColor a, SkColor b) {  // each counts by how solid it is: a run into nothing keeps its colour
+  const float x = (float)SkColorGetA(a), y = (float)SkColorGetA(b), sum = x + y;
+  auto ch = [&](unsigned p, unsigned q) { return sum > 0 ? (U8CPU)std::lround((p * x + q * y) / sum) : 0u; };
+  return SkColorSetARGB((U8CPU)std::lround(sum / 2), ch(SkColorGetR(a), SkColorGetR(b)), ch(SkColorGetG(a), SkColorGetG(b)), ch(SkColorGetB(a), SkColorGetB(b)));
+}
 SkColor pageC(SkColor c) { return map(gRamp, c); }
 
 std::vector<std::string> Theme::ids() {
