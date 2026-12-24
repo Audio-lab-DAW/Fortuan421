@@ -136,6 +136,13 @@ void Label::build(const Ctx* x, float w) {
            : fRole == Accent ? t.accent : fRole == OnAccent ? t.onAccent : fColor;
   if (!enabled()) st.color = t.dis;
   fP = win->text().layout(fText, st, w);
+  if (fSnug) {  // a cut text reports a little less than it needs: down in small steps until it fits
+    const float full = st.size;
+    for (int i = 1; i <= 5 && fP && fP->didExceedMaxLines(); ++i) {
+      st.size = full * (1 - .04f * i);
+      fP = win->text().layout(fText, st, w);
+    }
+  }
   fPW = w;
 }
 
@@ -399,7 +406,7 @@ Dial::Dial(std::string name, float size) : fAsked(sizeClass(size)), fSize(fAsked
   fName = add<Label>(std::move(name), 1, Label::Lab);
   fValue = fAsked >= kLead ? add<Label>("", 2, Label::Ink, 600) : add<Label>("", 1, Label::Ink);  // the lead's number is larger
   fName->oneLine().center();
-  fValue->oneLine().center();
+  fValue->snug().center();
   fName->height(kNameH);  // two tight lines: a dial is as high as the dials before it were, so no device has to be laid out again
   fValue->height(fAsked >= kLead ? kLeadValueH : kValueH);
   fOn.w.jump(1);
@@ -480,14 +487,15 @@ void Dial::refresh() {
   // A dial is as wide as its longest number, whatever it shows now: a preset or a hand that changes the value must not
   // move the dials beside it or make a device wider (inst_pics "the box and the device keep their width"). Measured
   // once, when the dial first knows its format: the numbers at nine places of its travel and at its default. At most 8
-  // points more than the dial's own room; a rarer, longer number is cut short rather than push its neighbours.
+  // points more than the dial's own room, or as wide as its name; a longer number is set smaller rather than push its
+  // neighbours.
   if (format && YGNodeStyleGetWidth(fValue->node()).unit != YGUnitPoint) {
     float most = 0;
     for (int i = 0; i <= 9; ++i) {
       fValue->setText(format(i < 9 ? i / 8.f : std::clamp(defaultValue, 0.f, 1.f)));
       most = std::max(most, fValue->measure(10000, false, 0, false).width());
     }
-    if (most > 0) fValue->width(std::min(std::ceil(most) + 1, room(Cap, fAsked) + 4));  // 0: no fonts yet (a panel that is being built); the next refresh measures
+    if (most > 0) fValue->width(std::min(std::ceil(most) + 1, std::max(room(Cap, fAsked) + 4, fName->measure(10000, false, 0, false).width())));  // 0: no fonts yet (a panel that is being built); the next refresh measures
   }
   fValue->setText(s);
   fBare = bareNumber(s);

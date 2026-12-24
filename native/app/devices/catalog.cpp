@@ -77,26 +77,27 @@ std::string ParamDef::format(double v) const {
   if (u == "s" || u == "s1") return a < 0.9995 ? number(v * 1000, a < 0.00995 ? 1 : 0) + " ms" : number(v, digits(v)) + " s";
   if (u == "ms" || u == "ms1") return a >= 999.5 ? number(v / 1000, digits(v / 1000)) + " s" : number(v, a < 9.95 ? 1 : 0) + " ms";
   if (u == "vxsp") return v < 1 ? "hard" : number(v, 0) + " ms";
-  if (u == "dB" || u == "LUFS" || u == "dBTP" || u == "dB a turn") return number(v, 1) + " " + u;
-  if (u == "turn") return number(v, 1) + " dB a turn";
+  if (u == "dB" || u == "LUFS" || u == "dBTP") return number(v, 1) + " " + u;
+  if (u == "turn" || u == "dB a turn") return number(v, 1) + " dB";  // lost with each turn round the hole
   if (u == "oct" && (label == "Slope")) return number(v, 1) + " dB/oct";
   if (u == "st" || u == "vxst") return number(v, std::fabs(v - std::round(v)) < 0.05 ? 0 : 1) + " st";
   if (u == "ct") return number(v, 0) + " ct";
   if (u == "deg" || u == "\xC2\xB0") return number(v, 0) + "\xC2\xB0";
   if (u == ":1") return number(v, 1) + ":1";
   if (u == "/s") return number(v, 0) + " /s";
-  if (u == "bit" || u == "bands") return number(v, 0) + " " + u;
+  if (u == "bit") return number(v, 0) + " bit";
+  if (u == "bands") return number(v, 0);
   if (u == "stg") return number(v, 0) + " stages";
   if (u == "Suns") {
-    if (a >= 1e6) return number(v / 1e6, a < 1e7 ? 1 : 0) + " million Suns";
-    if (a >= 1e3) return number(v / 1e3, 0) + " thousand Suns";
+    if (a >= 1e6) return number(v / 1e6, a < 1e7 ? 1 : 0) + " million";
+    if (a >= 1e3) return number(v / 1e3, 0) + " thousand";
     return number(v, 0) + (v < 1.5 ? " Sun" : " Suns");
   }
   if (u == "Cubic") {  // the lattice's shape, between four forms
     static const char* const n[] = {"Cubic", "Hex", "Quasi", "Harmonic"};
     const double x = std::clamp(v, 0.0, 100.0) / 100 * 3;
     const int i = (int)std::round(x);
-    return std::fabs(x - i) < 0.08 ? n[i] : std::string(n[(int)x]) + " to " + n[std::min(3, (int)x + 1)];
+    return std::fabs(x - i) < 0.08 ? n[i] : std::string(n[(int)x]) + "/" + (x > 2 ? "Har" : n[(int)x + 1]);
   }
   if (u.rfind("a = ", 0) == 0) return "a = " + number(v, v >= 0.99 ? 3 : 2);
   if (u == "x" || u == "rx" || u.rfind("\xC3\x97", 0) == 0) return number(v, digits(v)) + "\xC3\x97";
