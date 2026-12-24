@@ -959,7 +959,8 @@ static NSMenu* buildMenuBar(FNAppDelegate* del, const std::vector<fn::Menu>& men
         [app addItem:NSMenuItem.separatorItem];
       }
   // Cmd+H heals a cut in Pro Tools and glues in FL Studio: with those shortcuts on, Hide has no key (Settings > General)
-  auto free = [&](uint32_t mods) { return del.main->core && del.main->core->keyUsed(fn::Key::H, mods) ? @"" : @"h"; };
+  // (the first menu bar is made before the window is there: no main yet)
+  auto free = [&](uint32_t mods) { return del.main && del.main->core && del.main->core->keyUsed(fn::Key::H, mods) ? @"" : @"h"; };
   [app addItemWithTitle:@"Hide " FN_APP_NAME action:@selector(hide:) keyEquivalent:free(fn::kCmd)];
   NSMenuItem* others = [app addItemWithTitle:@"Hide Others" action:@selector(hideOtherApplications:) keyEquivalent:free(fn::kCmd | fn::kAlt)];
   others.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagOption;
