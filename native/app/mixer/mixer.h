@@ -93,7 +93,6 @@ struct MixerOpts {
   bool cableSel = false, cableCurved = false;
   int fall = 0;                              // how fast the levels fall: 0 at once, 1 normal, 2 slow
   bool peakHold = true;                      // a line at the highest level of the last moment
-  float cableH = 0;                          // the lane's height, 0 = as tall as the cables need
   bool nameLow = false;                      // the name keys at the foot of the channels instead of on top (mixer.names)
   int tileLook = 0;                          // how the effect tiles look (strip::TileLook, mixer.tileLook)
 };
@@ -517,6 +516,8 @@ class MixerPanel : public View {
   bool stageView() const { return view() == MixerOpts::kStage; }
   bool wideView() const { return focusView() || stageView(); }  // one large panel fills what the channels leave: any width goes
   Button* cablesButton() const { return fCableBtn; }
+  View* metersButton() const { return (View*)fMetersBtn; }
+  View* oneViewButton() const { return (View*)fOneView; }  // in a narrow Mixer: the view that is on, a click offers the three
   StagePane* stagePane() const { return fStage; }
   StagePanel* stagePanel() const { return fSide; }
   int takeShown() { return std::exchange(fShowTrack, -1); }  // the channel to scroll to after another view was chosen
@@ -630,6 +631,7 @@ class MixerPanel : public View {
   void paintOver(SkCanvas* c, const Ctx& x) override;
   void setCables(bool on);                     // the lane with the cables; the Mixer grows so the channels keep their size
   CableLane* cableLane() const { return fLane; }
+  float channelsHeight() const { return fBodyH; }  // without the lane with the cables
   void dragCable(SkPoint fromWin, SkPoint toWin, SkColor col);  // the cable in the hand (window points), col 0 = none
   void markStrips(int a, int b, SkColor col);  // an outline around two channels (-1 = Master, -2 = none)
   // the highest level of each channel (linear) until it is reset by a click; "@master" = the Master
@@ -655,6 +657,7 @@ class MixerPanel : public View {
   void showChannels();                       // which channels show in this view
   float sideWidth() const;
   Button* fViewBtn[MixerOpts::kViews] = {};
+  Button* fOneView = nullptr;  // stands in for the three in a narrow Mixer
   MixerOpts fSlim;                           // opts as the slim channels show them (slimOpts)
   void slimOpts();
   float focusWidth() const;                  // the panel's width, 0 = it is not shown
@@ -722,10 +725,13 @@ class MixerPanel : public View {
   float levelWidth(int track) const;   // and in the Level meters view: the channels share the window
   float levelsMaster() const;
   float rowRoom() const;      // what the window shows of that row
-  float tabNeed() const;      // the least width that holds the tab
+  static constexpr float kLeastW = 240;     // the window is never narrower: its pills at their shortest fit in it
+  void setWidth();            // the window's width, and its pills to it
+  float compareTakes() const; // the room the compare bar takes from the channels: none, one row or two
+  float fCmpTook = 0, fBodyH = 0;
+  SkRect toolRect(const View* b) const;     // where a button of the pill is, or the "…" button it went into (window points)
   float masterWidth() const;
   void clampScroll();         // never scrolled past the last channel
-  float fFitTab = 0;
   // task CTX: the arrangement got another size: from the place and size the user gave it, as much as fits now
   void fitArea();
   void wish() { fWish = {fX, fY, fW, fHeight}; }

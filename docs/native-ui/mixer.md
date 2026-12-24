@@ -127,7 +127,7 @@ tiles for the level speed, the pictures and the fader designs. They read and wri
 - The window is never wider than its channels and the Master (`MixerPanel::fullWidth`), so there is no empty space between
   them. It follows when tracks come or go, fold, get another width or change size (`placeAll`, `fitWidth`); with more
   channels than fit, the row scrolls. A width the user made narrower stays; dragged fully open, the saved width is 0 =
-  follow the channels. One or two channels are narrower than the tab: the Master fills the rest (`masterWidth`).
+  follow the channels. The Master keeps its own width with few channels too; see "A narrow Mixer" at the end.
 - `View::stilled()` runs when a view is hidden, because hiding drops its ticks and wakes. A view that remembers that it
   is ticking must forget it there, or it stands still after it is shown again (the scrolling waves after Level meters).
 
@@ -687,3 +687,26 @@ Mixer was chosen while building it. Helpers: `mixer/strip_draw.h`.
 - No live display changed: the compressor's bar, the effect signs, the Clipper's line, the live EQ, the levels and every picture
   show what they showed. In the flat theme the compressor's bar and the Clipper's red are one even colour each (`MeterView::quads`).
   Gradients that are data (a level's green to red, a picture's own colour scheme) stay.
+
+## A narrow Mixer (24 Dec 2026)
+
+Ilja, with two channels in 1.851: the pill was cut off at the right, "so I'm unable to close it", and "why is the master channel
+so wide? That's unnecessary." Both had one cause. The Master stretched until the whole row of pills had room above the window, and
+that room was counted without the buttons between the gear and the X (A, B, the arrow, Ref), so the last of them and the X fell off.
+
+- The window follows its channels, and the **pills follow the window**. `WinTab::fit` lets go of buttons step by step
+  (`TabTool::goes`): the word "Picture"; the three views become one button that offers them; history and volume; level meters and
+  cables; the picture; the name; Ref; "2 linked"; the compare arrow. What went stands in the "…" button's menu, with its tick
+  when it is on ("…" is lit then). A, B, the gear and the X never go. What such a button opens (pictures, history, volume)
+  opens at the "…" then (`MixerPanel::toolRect`).
+- **Least width** 240 points (`kLeastW`): the pills at their shortest. Only a song with one channel is narrower; the Master takes
+  those few points, so there is still no empty space. Moved to the right, the window gets narrower down to that and goes no
+  further, so the X cannot leave the screen.
+- The **Master** is as wide as Settings > Mixer says, in Console, Focus and Stage, whatever the number of channels.
+- The **compare bar** takes a second row where its shortest texts do not fit in one (`MixerPanel::compareTakes`); the cables'
+  legend gets short names, then samples only (`CableLane::fitLegend`).
+- **The handle above the cables** changes the height of the channels: levels, faders and pictures (Ilja: "this top tab should be
+  resizing the levels and everything themselves"). The Mixer grows or shrinks with it and the cables take what they need
+  (`CableLane::need`), so the height dragged by hand (`cableH`) is gone. The Mixer's lower edge does the same from below.
+- Checks: `tests/mixer_narrow_checks.h` (part of mixer_test; alone with pictures: `--only narrow`): one to six channels, five
+  views, five interface sizes, every width from 900 to 240 points.

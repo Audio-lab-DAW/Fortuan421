@@ -26,6 +26,17 @@ struct TabTool {
   bool arrow = false;                                  // a text that opens a menu: a small arrow at its right end
   std::function<bool()> square;                        // a square button with only an arrow that opens something under the pill:
                                                        // down while this says closed, up while it says open (the Mixer's compare bar)
+  // A window too narrow for all its buttons lets go of some, one step after the other (WinTab::fit). What goes stands in the
+  // menu of the pill's "…" button, so nothing is out of reach. Steps count from 1, 0 = never.
+  int goes = 0;                                        // from this step on it is in the "…" menu
+  bool folds = false;                                  // ... or not there either: another button stands in for it
+  int comes = 0;                                       // the one that stands in: shown from this step on
+  int briefAt = 0;                                     // from this step on it is `brief` wide and says `briefLive`
+  float brief = 0;
+  std::function<std::string()> briefLive;
+  std::function<bool()> there;                         // shown only while this says so (call WinTab::refit when it changes)
+  std::string say;                                     // its entry in the "…" menu, where that is not its name
+  std::function<std::vector<MenuItem>()> also;         // further entries under it there (what a right-click on it opens)
 };
 void tabIconMeters(SkCanvas* c, SkRect r, SkColor ink);
 void tabIconCables(SkCanvas* c, SkRect r, SkColor ink);
@@ -48,7 +59,18 @@ class WinTab : public View {
   void setName(const std::string& n);
   const std::string& name() const { return fName; }
   float nameWidth() const;                       // from its text, also before the first layout
-  float fullWidth() const;
+  float fullWidth() const;                       // with every button out
+  // Floating pills stay inside the room above their window: the buttons with a step go first, then the name gets shorter.
+  // The gear and the X always stay. The layout calls it; a window that sets its own width may do so at once.
+  void fit(float room);
+  void refit() { if (fRoom > 0) fit(fRoom); }
+  float leastWidth() const;                      // with every step taken
+  int step() const { return fStep; }
+  int nameGoes = 0;                              // from this step on the name is not shown (0 = it only gets shorter)
+  Button* more = nullptr;                        // "…": what had to go, shown only while something did
+  std::vector<MenuItem> moreItems() const;
+  const View* standIn(const View* tool) const { return tool && tool->hidden() && more && !more->hidden() ? more : tool; }  // where to open what a button opens
+  void laidOut() override;
   Button* addTool(TabTool t);                    // the window's own pill, in the order they are added
   Button* addSideTool(TabTool t);                // floating pills: a third pill next to the name (a plug-in's on/off and presets)
   Button* addEndTool(TabTool t);                 // in the last pill, between the gear and the X (the Mixer's A, B, compare and Ref)
@@ -79,6 +101,14 @@ class WinTab : public View {
   void covers(std::vector<SkRRect>& out) const override;  // its pills as far as they are out: a playhead stops at them
 
  private:
+  struct Held { Button* b; View* seg; TabTool t; };
+  void hold(Button* b, View* seg, TabTool t);
+  bool out(const Held& h, int step) const;       // it stands on the pill at that step
+  float needAt(int step, float name) const;
+  int lastStep() const;
+  std::vector<Held> fHeld;
+  float fRoom = 0, fNameMost = kMaxName, fNameWas = 0;  // the width to keep, the name's most room, its width as last laid out
+  int fStep = 0;
   std::string shown(float* width) const;         // the name, shortened when it is very long
   View* layer() const;
   void settings(SkPoint at);
