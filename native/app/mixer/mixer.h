@@ -532,6 +532,9 @@ class MixerPanel : public View {
   View* volumeButton() const { return (View*)fVolBtn; }
   View* pictureButton() const { return (View*)fPicBtn; }    // the pill's Picture menu
   View* historyButton() const { return (View*)fHistBtn; }   // the Mixer's history
+  // A press outside closes the history or the volume without the Mixer hearing of it; the next window may get the same
+  // address, so hasLayer() alone would take it for them.
+  void popGone(const View* v) { if (fHistPop == v) fHistPop = nullptr; if (fVol == v) fVol = nullptr; }
   View* compareButton() const { return (View*)fCmpBtn; }    // the square arrow that opens the compare bar
   View* refButton() const { return (View*)fRefBtn; }
   View* mixButton(int k) const { return (View*)fMixBtn[k]; }  // A and B on the pill

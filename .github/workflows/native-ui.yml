@@ -247,6 +247,11 @@ jobs:
           build/fortuan_native_ease_test --out nui-out/ease --commands nui-out/commands.md | tee ease.txt
           { echo "### Linux keys and palette"; echo; echo '```'; grep -v '^ok' ease.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           diff -q docs/commands.md nui-out/commands.md || echo "::warning title=docs/commands.md is old::make it again: fortuan_native_ease_test --out DIR --commands docs/commands.md"
+      - name: The shortcuts of other DAWs (every key of every set)
+        run: |
+          set -o pipefail
+          build/fortuan_native_keysets_test --out nui-out/keysets | tee keysets.txt
+          { echo "### Linux shortcuts of other DAWs"; echo; echo '```'; grep -v '^ok' keysets.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Last parity commands (device A/B, renders, nudge, linked clips, note chance, automation range; task NGP7)
         run: |
           set -o pipefail
@@ -313,10 +318,11 @@ jobs:
           build/fortuan_native_grid_test --out nui-out/grid | tee grid.txt || r=1
           build/fortuan_native_inst_windows_test --out nui-out/inst-windows | tee inst-windows.txt || r=1
           build/fortuan_native_cast_test --out nui-out/casts | tee casts.txt || r=1  # Ballistic's casts
+          build/fortuan_native_cast_app_test --out nui-out/casts-app | tee casts-app.txt || r=1  # and in the whole app
           build/fortuan_native_train_test --out nui-out/train | tee train.txt || r=1  # Cortex's Train page
           for k in 0 1 2; do build/fortuan_native_inst_moves_test --out nui-out/inst-moves-$k --part $k/3 > inst-moves-$k.txt & p[$k]=$!; done
           for k in 0 1 2; do wait ${p[$k]} || r=1; cat inst-moves-$k.txt; done
-          { echo "### Linux instrument pictures and presets"; echo; echo '```'; cat inst-pics-?.txt grid.txt inst-windows.txt casts.txt train.txt inst-moves-?.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### Linux instrument pictures and presets"; echo; echo '```'; cat inst-pics-?.txt grid.txt inst-windows.txt casts.txt casts-app.txt train.txt inst-moves-?.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit $r
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
@@ -381,6 +387,7 @@ jobs:
           build/Release/fortuan_native_lessons_test.exe --out nui-out/lessons || bad="$bad lessons"
           build/Release/fortuan_native_workshop_test.exe --out nui-out/workshop || bad="$bad workshop"
           build/Release/fortuan_native_ease_test.exe --out nui-out/ease || bad="$bad ease"
+          build/Release/fortuan_native_keysets_test.exe --out nui-out/keysets || bad="$bad keysets"
           build/Release/fortuan_native_ngp7_test.exe --out nui-out/ngp7 || bad="$bad ngp7"
           build/Release/fortuan_native_ngp8_test.exe --out nui-out/ngp8 || bad="$bad ngp8"
           build/Release/fortuan_native_mix_test.exe --out nui-out/mix || bad="$bad mix"
@@ -490,10 +497,23 @@ jobs:
           { echo "### Mac headless"; echo; echo '```'; cat nui-out/headless/checks.txt; cat nui-out/headless/summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Arrangement and 421Thalamus checks (stage 6)
         run: |
-          build-arm64/fortuan_native_arrange_test --out nui-out/arrange --song tools/test-songs/Fractals_remake.audiolab | tail -2
-          build-arm64/fortuan_native_plugins_test --out nui-out/plugins | tail -1
-          build-arm64/fortuan_native_mixer_test --out nui-out/mixer --song tools/test-songs/Fractals_remake.audiolab | tail -2
-          build-arm64/fortuan_native_pianoroll_test --out nui-out/pianoroll --song tools/test-songs/Fractals_remake.audiolab | tail -2
+          # each program's whole output goes to a file; the log shows its failed checks and its last line, and a crash stops the job
+          run() {
+            local name=$1 r=0; shift
+            "build-arm64/fortuan_native_${name}_test" --out "nui-out/$name" "$@" > "nui-out/$name.txt" 2>&1 || r=$?
+            grep -E '^(FAIL|\{)' "nui-out/$name.txt" | cut -c1-400 || true
+            tail -1 "nui-out/$name.txt" | cut -c1-400
+            [ "$r" -eq 0 ] || echo "::warning title=Mac $name test::exit code $r"
+            if [ "$r" -ge 128 ]; then
+              echo "::error title=Mac $name test::it crashed, exit code $r; its last lines:"; tail -15 "nui-out/$name.txt" | cut -c1-400
+              sleep 5; F=$(ls -t ~/Library/Logs/DiagnosticReports/fortuan_native_"$name"_test*.ips 2>/dev/null | head -1); [ -z "$F" ] || head -c 9000 "$F"
+              return 1
+            fi
+          }
+          run arrange --song tools/test-songs/Fractals_remake.audiolab
+          run plugins
+          run mixer --song tools/test-songs/Fractals_remake.audiolab
+          run pianoroll --song tools/test-songs/Fractals_remake.audiolab
           ( set -o pipefail; build-arm64/fortuan_native_files_test --out nui-out/files | tail -3 )
           build-arm64/fortuan_native_play_test tools/test-songs/Fractals_remake.audiolab 2 | cut -c1-400 || echo "::warning title=Mac play test::no sound device on this machine?"
       - name: GPU check (Metal offscreen, Apple Silicon slice)

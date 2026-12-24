@@ -430,6 +430,7 @@ class HistoryPop : public Box {
     question = true;
     fill();
   }
+  ~HistoryPop() override { if (View::alive(fP)) fP->popGone(this); }
   std::string describe() const override { return "Mixer history"; }
   void fill() {
     clearChildren();

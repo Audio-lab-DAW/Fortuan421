@@ -21,6 +21,7 @@
 
 #include "bench/b1.h"
 #include "ease/ease.h"
+#include "ease/key_sets.h"
 #include "pianoroll/piano_roll.h"
 #include "plugins/pic_keeper.h"
 #include "arrange/float_glass.h"
@@ -1579,7 +1580,7 @@ void AppCore::key(const KeyEvent& e) {
   const bool typing = (fUi.focused() && fUi.focused()->typing()) || fUi.dialogOpen();
   // the key that switches the keyboard piano on switches it off again (M, as in Ableton Live): the piano never plays it
   if (fKeys && e.down && !e.repeat && !fUi.keyCapture && !typing && fKeys->active())
-    if (const frame::CommandDef* c = fFrame->cmds.keyed("", e.key, e.mods); c && c->id == "keyboard.play") { fFrame->cmds.run(c->id); return; }
+    if (const frame::CommandDef* c = fFrame->cmds.hit("", e); c && c->id == "keyboard.play") { fFrame->cmds.run(c->id); return; }
   if (fKeys && !fUi.keyCapture && (!e.down || !typing) && fKeys->keyEvent(e)) return;
   const bool used = fUi.key(e);
   if (e.down) syncClipDock();
@@ -1599,7 +1600,7 @@ void AppCore::key(const KeyEvent& e) {
   if (e.key == Key::P && !sh && fGalleryRoot) { command(Command::ToggleAnimation); return; }
   if (e.key == Key::Plus && sh) { command(Command::MoreShapes); return; }
   if (e.key == Key::Minus && sh) { command(Command::FewerShapes); return; }
-  if (e.key == Key::Q) command(Command::Quit);
+  if (e.key == Key::Q && !keyUsed(Key::Q, e.mods & (kShift | kAlt | kCtrl | kCmd))) command(Command::Quit);  // FL Studio's Ctrl+Q quantizes
 }
 
 void AppCore::text(const TextEvent& e) { fUi.text(e); }
@@ -1617,6 +1618,7 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
     for (const char* k : {".wav", ".wave", ".flac", ".aif", ".aiff", ".mp3", ".m4a", ".ogg"}) if (x == k) return true;
     return false;
   };
+  if (fDevices && !paths.empty() && sound(paths[0]) && fDevices->castDrop(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()), paths[0])) return;  // Ballistic's picture: a cast
   for (const std::string& p : paths)
     if (!sound(p) && openSong(p)) { fFrame->session.project = p; fFrame->session.addRecent(p); return; }
   if (!paths.empty() && !fArr->hidden() && fArr->takesReference(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()))) {  // the Master row, the Map, the Mixer
@@ -1694,6 +1696,7 @@ void AppCore::command(Command c) {
   auto editField = [this](Key k, uint32_t mods) {
     ui::View* f = fUi.focused();
     if (!f || f == fArr || fArr->hidden()) return false;
+    if (!f->typing() && ease::keySetOn(*this)) return false;  // that key can be another command there: the menu means this one
     return fUi.key({true, false, k, kPrimary | mods});
   };
   if (c >= Command::FirstById) {
@@ -1736,7 +1739,10 @@ void AppCore::command(Command c) {
     case Command::SaveAs: fFrame->cmds.run("file.saveAs"); break;
     case Command::Export: fFrame->cmds.run("file.export"); break;
     case Command::ImportAudio: fFrame->cmds.run("arr.placeAudio"); break;
-    case Command::Duplicate: if (!editField(Key::D, 0)) fArr->duplicateSelection(); break;
+    case Command::Duplicate:
+      if (ease::keySetOn(*this) && ease::noteEditorHasKeys(*this)) fFrame->cmds.run("note.duplicate");
+      else if (!editField(Key::D, 0)) fArr->duplicateSelection();
+      break;
     case Command::Delete:  // the note editor or a text field deletes its own things
       if (fUi.focused() && fUi.focused() != fArr && !fArr->hidden() && fUi.key({true, false, Key::Delete, 0})) break;
       fArr->deleteSelection();

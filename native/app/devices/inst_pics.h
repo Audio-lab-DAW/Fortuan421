@@ -35,6 +35,7 @@ struct PicHandle {
   bool now = false;                // press() found it: the press itself already moves it to the pointer
   bool view = false;               // it only changes how the picture is looked at: the song and the sound hear nothing of it
   bool button = false;             // it works while it is held: set() with p = (1, 0) on the press, p = (0, 0) when it is let go
+  bool click = false;              // let go without a pull, it is a click on the picture there (InstPic::tap)
 };
 
 // what the picture's own buttons and the pen keep between two paints (not in the song)
@@ -46,6 +47,7 @@ struct PicUi {
   std::vector<SkPoint> pts;            // the pen's stroke; a throw: from, to
   std::vector<float> cols;             // Kick designer: the curve under the pen, one height per point
   std::string base;                    // Fractal: the drawing before this stroke
+  bool busy[2] = {false, false};       // Ballistic: a sound is being listened to for oscillator A, B
 };
 
 struct InstPic {
@@ -86,6 +88,7 @@ StackView picView(const std::string& deviceId);
 void setPicView(const std::string& deviceId, const StackView& v);
 // Psy Bass: a ready-made roll or another division was picked ("c:ppk", "c:pdv"): its steps go into the state. true: they changed
 bool psyRollPicked(DeviceState& s, const std::string& key);
+constexpr int kBallisticSources = 21, kBallisticTargets = 23;  // with none at 0; the numbers are the engine's (instruments/venom.cpp)
 const char* ballisticSource(int i);  // the names in Ballistic's matrix
 const char* ballisticTarget(int i);
 const InstPic* instPic(const std::string& type);  // null: the device has its family's picture

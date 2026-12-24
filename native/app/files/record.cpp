@@ -274,6 +274,12 @@ void FileServices::installRecord() {
       if (id.empty() || s->tracks[(size_t)fArr->selTrack].group || s->tracks[(size_t)fArr->selTrack].bus) { fWin.notify("Select an audio or instrument track first", 0); return; }
       fArr->arm(id, !fArr->armed(id));
     }, [this, sel] { return fArr->armed(sel()); });
+  C("rec.discard", "Stop recording and throw the take away", "record cancel discard abort take delete stop", [this] {
+      if (fRec != RecOn) { if (fArr->playing()) fArr->stop(); return; }
+      fDiscard = true;
+      toggleRecord();
+      if (fArr->playing()) fArr->stop();
+    });
   C("rec.disarmAll", "Disarm all tracks", "record arm off", [this] { fArr->disarmAll(); });
   C("rec.punch", "Punch in and out: record only between the locators", "record punch range drop in", [this] {
       const bool on = !fFrame.prefs.flag("rec.punch");
@@ -450,7 +456,8 @@ void FileServices::toggleRecord() {
     fRec = RecOn;
     startNotes();
     if (!fArr->playing()) fArr->play(fArr->cursor());
-    fWin.notify("Recording… press F9 again to stop", 2);
+    const std::string key = fFrame.cmds.keyText("transport.record");
+    fWin.notify("Recording…" + (key.empty() ? "" : " press " + key + " again to stop"), 2);
     fWin.wakeAt(fTick.get(), fWin.now() + 0.05);
   };
   if (fRecAudio.empty()) {
@@ -544,9 +551,14 @@ void FileServices::endRecord(int takes, int first, const std::string& err) {
   song::Song* s = fArr->song();
   const int notes = s == fRecSong ? fNotes.written() : 0;
   if (s && s == fRecSong) fNotes.finish(*s, takes && notes ? "Record" : takes ? (takes == 1 ? "Record a take" : "Record takes") : "Record notes");
-  if (takes || notes) fArr->edited(true); else fArr->timeline()->invalidate();
+  const bool away = fDiscard && (takes || notes);
+  fDiscard = false;
+  if (away) { fArr->undo(); first = -1; }  // the whole recording is one undo step: Redo brings it back
+  else if (takes || notes) fArr->edited(true);
+  else fArr->timeline()->invalidate();
   resetOptions();
   if (auto f = std::move(onRecorded)) { onRecorded = nullptr; f(first); }
+  if (away) { fWin.notify("The recording was thrown away. Redo brings it back", 0); return; }
   const int made = std::max(fTakes, fNotes.takes());
   const std::string what = (takes ? count(takes, "take") : "") + (takes && notes ? " and " : "") + (notes ? count(notes, "note") : "");
   if (!err.empty() && !takes) fWin.notify((notes ? "Recorded " + what + ". " : "") + "Recording stopped. " + err, 3);

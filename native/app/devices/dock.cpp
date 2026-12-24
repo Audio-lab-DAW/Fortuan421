@@ -95,6 +95,13 @@ DevicesDock::DevicesDock() {
   fHost.zones = [this] { if (zones && fTrack >= 0) zones(trackId()); };
   fHost.tablesEditor = [this] { if (tablesEditor && fTrack >= 0) tablesEditor(trackId()); };
   fHost.tables = [this] { return tables ? tables() : std::vector<std::pair<std::string, std::string>>(); };
+  fHost.casts = [this] { return casts ? casts() : std::vector<std::pair<std::string, std::string>>(); };
+  fHost.castAsk = [this](const DeviceState&, int osc, const std::string& what) {
+    flush();
+    if (castAsk && fTrack >= 0) castAsk(trackId(), osc, what);
+  };
+  fHost.castCan = [this](const std::string& what) { return castCan && castCan(what); };
+  fHost.castBusy = [this](int osc) { return castBusy && fTrack >= 0 && castBusy(trackId(), osc); };
   fHost.gridEditor = [this] { gridEditor(); };
   fHost.gridOpen = [this] { return fGridWin && fTrack >= 0 && trackId() == fGridOn; };
   fHost.gridFrame = [this](SkRect& r) {
@@ -740,11 +747,7 @@ void DevicesDock::setTracks(const fm::Value& tracks) {
     if (DevicePanel* p = fChain->panel(s.id))
       if (!p->state().same(s) || !(p->state().rc == s.rc) || p->state().on != s.on) {
         if (!s.inst && s.preset.empty())  // the song keeps no preset name for an effect: undo back to a preset shows it again
-          for (auto& q : p->def().presets) {
-            DeviceState t = s;
-            t.apply(p->def(), q);
-            if (t.same(s)) { s.preset = q.id; break; }
-          }
+          s.preset = presetLike(p->def(), s, true);
         p->setState(s);
       }
   if (!fMods->hidden() && fTrack >= 0 && !trackValue().get("mods").sameNode(fMods->mods())) {  // changed elsewhere (undo)
@@ -842,6 +845,16 @@ void DevicesDock::mapMod(const std::string& modId, SkRect from) {
 void DevicesDock::tablesChanged() {
   DevicePanel* p = fTrack >= 0 ? fChain->panel("inst") : nullptr;
   if (p && (p->def().type == "wtab" || p->def().type == "venom")) p->setState(DeviceState(p->state()));
+}
+
+bool DevicesDock::castDrop(SkPoint win, const std::string& path) {
+  if (!castFile || !shows() || fTrack < 0) return false;
+  DevicePanel* p = fChain->panel("inst");
+  if (!p || p->def().type != "venom" || !p->picture()) return false;
+  for (const View* v = p->picture(); v; v = v->parent()) if (v->hidden()) return false;
+  if (!p->picture()->winRect().contains(win.x(), win.y())) return false;
+  castFile(trackId(), p->tab() == 1, path);
+  return true;
 }
 
 // ---- the Grid's big editor: it stays on its track while the dock shows another one
@@ -1186,9 +1199,12 @@ void DevicesDock::rebuild() {
   fStrip->setTrack(t, fTrack);
   auto list = shownDevices(t);
   fInfo->setText(!list.empty() ? "" : onMaster() ? "No effects on the Master. Press \xEF\xBC\x8B Add effect to choose one" : "No devices on this track. Press \xEF\xBC\x8B Add effect to choose one");
-  for (auto& s : list)  // a device added or removed beside it: this one still shows its preset's name
-    if (DevicePanel* p = fChain->panel(s.id))
-      if (s.type != "vst3" && p->state().type == s.type && p->state().v == s.v && p->state().s == s.s) s.preset = p->state().preset;
+  for (auto& s : list) {
+    DevicePanel* p = fChain->panel(s.id);
+    if (p && s.type != "vst3" && p->state().type == s.type && p->state().v == s.v && p->state().s == s.s) s.preset = p->state().preset;  // a device added or removed beside it: this one still shows its preset's name
+    else if (!s.inst && s.preset.empty() && s.pad < 0)  // a song just opened, another track: the name comes from the settings
+      if (const DeviceDef* d = Catalog::get().fx(s.type)) s.preset = presetLike(*d, s);
+  }
   for (auto& s : list)
     for (auto& b : fBack) if (b.id == s.id && b.type == s.type && b.v == s.v && b.s == s.s) s.preset = b.preset;
   fBack.clear();

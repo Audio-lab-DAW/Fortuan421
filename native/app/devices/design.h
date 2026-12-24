@@ -14,6 +14,8 @@
 //   For secondary settings where a stack fills a column that dials would leave half empty (Ilja, 23 Dec 2026: dials may
 //   become sliders where that fits better). It does all a dial does (DevicePanel::wireSlider).
 //   or switch. A group named "~Name" floats: its dials stand free on the card, not in a sunk-in screen.
+//   "{key} Name" = a group that shows only while that setting is on (not 0), "{!key} Name" = only while it is off. A control
+//   may stand in two groups that never show together. "& Name" = a group under the one before it, in the same column.
 //   The groups are packed into columns that use the card's whole height; the first column starts under the presets, the
 //   others beside them (Ilja, 23 Dec 2026: compact, no empty room, around the preset button).
 // A control the line forgets is not lost: it lands in a last group "More" (and designProblems() names it, so a test fails).

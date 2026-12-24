@@ -214,7 +214,7 @@ void PianoRoll::showChordRow(bool on) {
   fS->updateChordRow();
   settingsChanged();
   if (on && window() && fS->song() && fS->song()->chords().empty()) window()->notify("Chord lane: double-click to add a chord, right-click for progressions and tracks that follow.", 0);
-  if (fChordsWin) refreshChords();
+  refreshChords();
 }
 
 void PianoRoll::newFollower(const std::string& m, const char* inst, const char* name) {
@@ -288,6 +288,7 @@ class ChordStrip : public View {
 class LaneWindow : public Box {
  public:
   explicit LaneWindow(PianoRoll* r, float w) : Box(Box::Panel, 6, true), fR(r) { width(w).padding(10).gap(8); }
+  ~LaneWindow() override { if (View::alive(fR)) fR->laneWindowGone(this); }
   bool key(const KeyEvent& e) override {
     if (e.down && e.key == Key::Escape) { shut(); return true; }
     return false;
@@ -480,13 +481,13 @@ class ChordsWindow : public LaneWindow {
 };
 
 void PianoRoll::openChords() {
-  if (fChordsWin) { static_cast<ChordsWindow*>(fChordsWin)->shut(); return; }
+  if (chordsWindow()) { static_cast<ChordsWindow*>(fChordsWin)->shut(); return; }
   Window* w = window() ? window() : fS->window();
   if (!w || !fS->song()) return;
   const SkRect r = fS->winRect();
   fChordsWin = w->openLayer(std::make_unique<ChordsWindow>(this), {r.centerX() - 220, r.top() + 90}, false, false);
 }
-void PianoRoll::refreshChords() { if (fChordsWin) static_cast<ChordsWindow*>(fChordsWin)->refresh(); if (fFollowWin) static_cast<LaneWindow*>(fFollowWin)->refresh(); }
+void PianoRoll::refreshChords() { if (chordsWindow()) static_cast<ChordsWindow*>(fChordsWin)->refresh(); if (followWindow()) static_cast<LaneWindow*>(fFollowWin)->refresh(); }
 
 // =====================================================================================================================
 // how one track follows the lane (the page's clnPanel)
@@ -580,7 +581,7 @@ void PianoRoll::openFollow(int ti) {
   song::Song* S = fS->song();
   Window* w = window() ? window() : fS->window();
   if (!S || !w || ti < 0 || ti >= (int)S->tracks.size()) return;
-  if (fFollowWin) static_cast<FollowWindow*>(fFollowWin)->shut();
+  if (followWindow()) static_cast<FollowWindow*>(fFollowWin)->shut();
   const SkRect r = fS->winRect();
   fFollowWin = w->openLayer(std::make_unique<FollowWindow>(this, S->tracks[(size_t)ti].id), {r.centerX() - 195, r.top() + 120}, false, false);
 }

@@ -658,9 +658,9 @@ std::vector<MenuItem> ArrangeScreen::clipItems(const std::string& id) {
   auto add = [&](const std::string& l, std::function<void()> f, const std::string& sc = "", bool danger = false) {
     MenuItem m; m.label = l; m.run = std::move(f); m.shortcut = sc; m.danger = danger; items.push_back(m);
   };
-  if (c.midi) { std::string cid = id; add("Open in piano roll", [this, cid] { openPianoRoll(cid); }, "P"); items.push_back({"-"}); }
-  add("Split at playhead", [this] { splitAtPlayhead(); }, "⌘E");
-  add("Duplicate", [this] { duplicateSelection(); }, "⌘D");
+  if (c.midi) { std::string cid = id; add("Open in piano roll", [this, cid] { openPianoRoll(cid); }, "=view.noteEditor"); items.push_back({"-"}); }
+  add("Split at playhead", [this] { splitAtPlayhead(); }, "=clip.split");
+  add("Duplicate", [this] { duplicateSelection(); }, "=clip.duplicate");
   if (!fSong->liveOn) {
     const std::string cid = id;
     add(sel.size() > 1 ? "Copy " + std::to_string(sel.size()) + " clips to Live" : "Copy to Live", [this, cid] { toLive(cid); });
@@ -670,7 +670,7 @@ std::vector<MenuItem> ArrangeScreen::clipItems(const std::string& id) {
     add("Copy to the Clips view", [this, cid0] { toSlot(cid0); });
     add("Park in the loop dock", [this, cid0] { toDock(cid0); });
   }
-  if (sel.size() > 1) add("Glue", [this] { glueSelection(); }, "⌘J");
+  if (sel.size() > 1) add("Glue", [this] { glueSelection(); }, "=clip.glue");
   add(c.mute ? "Unmute" : "Mute", [this] { if (fSong->muteClips(selected())) edited(); });
   if (c.chain >= 0) {
     add("Make this repeat a single clip", [this, rid = std::string(id)] {

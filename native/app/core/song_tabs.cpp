@@ -380,7 +380,7 @@ void AppCore::tabMenu(int i, float x, float y) {
   if (i < 0 || i >= (int)fTabs.size()) return;
   auto on = [this, i](std::function<void()> f) { return [this, i, f = std::move(f)] { if (switchTab(i)) f(); }; };
   auto run = [this, on](const char* id) { return on([this, id] { fFrame->cmds.run(id); }); };
-  ui::MenuItem save{"Save", run("project.save"), "⌘S"}, as{"Save as…", run("project.saveAs"), "⇧⌘S"}, open{"Open project…", run("file.open"), "⌘O"};
+  ui::MenuItem save{"Save", run("project.save"), "=project.save"}, as{"Save as…", run("project.saveAs"), "=file.saveAs"}, open{"Open project…", run("file.open"), "=file.open"};
   ui::MenuItem others{"Close other tabs", [this, i] {
     if (!switchTab(i)) return;
     for (int k = (int)fTabs.size() - 1; k >= 0; --k) if (k != fTab) closeTab(k);

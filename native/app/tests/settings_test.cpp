@@ -296,6 +296,7 @@ void testApplied(const std::string& out) {
   S->setBpm(131); S->save("", err); S->setBpm(132); S->save("", err);
   size_t n = 0;
   for (auto& e : fs::directory_iterator(dir + "/song backups")) { (void)e; ++n; }
+  check(!fs::exists(dir + "/Test backups"), "Backups: one set of them, not a second folder beside it");
   check(n >= 1, "Backups: the files before a save are kept (" + std::to_string(n) + ")");
   auto& tm = r.fr().timeMachine;
   check(tm.list().size() >= 3, "Time Machine: a version at each save");

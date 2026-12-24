@@ -311,8 +311,8 @@ inline void mixerFocusChecks(MixRig& R) {
     int drawn = 0;
     int moves = 0;
     // The modulator goes by the computer's clock while the song stands, and 60 frames take only a moment of that: when the
-    // wave is just then beyond the end of the dial, the dial stands. So up to two seconds (four waves) for a second that moves.
-    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    // wave is just then beyond the end of the dial, the dial stands. So up to ten seconds (longer than a wave) for a second that moves.
+    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(10);
     do {
       moves = 0;
       for (int i = 0; i < 60; ++i) {

@@ -342,7 +342,7 @@ static void turnWaves(const std::string& out) {
     host.changed = [&](const DeviceState&, const std::string&) { ++told; };
     host.touch = [&](const DeviceState&, const std::string&, int) { ++told; };
     DeviceState s = DeviceState::fresh(d, cast ? "turn-cast" : "turn-table");
-    if (cast) { s.v["acn"] = 1; s.v["aco"] = 2; s.v["acb"] = .05; s.v["ace"] = .9; }
+    if (cast) { s.s["acn"] = "1"; s.s["aco"] = "2"; s.v["acb"] = .05; s.v["ace"] = .9; }
     auto* p = r.root->add<DevicePanel>(d, s, &host);
     r.settle();
     PictureView* pv = p->picture();
@@ -391,7 +391,7 @@ static void turnWaves(const std::string& out) {
     shot("moved");
     if (cast) {  // Hold: the Position dial picks the place
       DeviceState hold = p->state();
-      hold.v["acm"] = 1;
+      hold.s["acm"] = "1";
       p->setState(hold);
       r.settle();
       check(pv->handles()[0].id == "ap", tag + ": held, its place is the Position");
@@ -485,6 +485,9 @@ int main(int argc, char** argv) {
       return p ? p->format(v) : std::string("none");
     };
     check(shown("plant", "voices", 2) == "2" || shown("plant", "uni", 2) == "2", "a count has no decimals");
+    auto counts = [&](const char* type, const char* k) { return cat.fx(type)->param(k)->count; };
+    check(counts("arp", "oct") && counts("nrep", "steps") && counts("bdelay", "taps") && counts("bnotes", "voices") && !counts("nfilt", "lo") && !counts("nvel", "hi") &&
+          !counts("mutil", "trans") && !counts("bnotes", "range"), "counts click in steps; note numbers, velocities and semitones stay smooth");
     check(shown("gate", "att", 1) == "1.0 ms" && shown("limit", "look", 2) == "2.0 ms", "short times in ms (" + shown("gate", "att", 1) + ")");
     check(shown("bhole", "hang", -90) == "off", "a level at the bottom says off");
   }
@@ -546,7 +549,29 @@ int main(int argc, char** argv) {
       std::string bad;
       check(p->remoteDial(0) && p->picture()->hidden() && inside(p, p->winRect(), bad), tag + ": Remote Controls fit, 8 pages too " + bad);
       p->remoteDial(0)->setValue(0.8f, true);
-      check(p->dial(first) && std::fabs(p->dial(first)->value() - p->remoteDial(0)->value()) < 1e-5, tag + ": a remote turns the device's " + first);
+      const ui::ValueView* own = p->dial(first);
+      if (!own) own = p->slider(first);
+      check(own && std::fabs(own->value() - p->remoteDial(0)->value()) < 1e-5, tag + ": a remote turns the device's " + first);
+      {  // a value the layout made a one-line slider is remote-controlled like a dial (24 Dec 2026)
+        std::string dead;
+        int lines = 0;
+        for (auto& q : d.params) {
+          const ui::Slider* sl = p->slider(q.k);
+          if (!sl) continue;
+          ++lines;
+          auto one = p->state();
+          one.rc.assign(1, {"Lines", {}});
+          one.rc[0].s[0] = q.k;
+          p->setState(one);
+          r.settle(2);
+          ui::Dial* rd = p->remoteDial(0);
+          const float to = sl->value() > .5f ? 0.f : 1.f;
+          if (rd) rd->setValue(to, true);
+          sl = p->slider(q.k);
+          if (!rd || !sl || std::fabs(sl->value() - to) > 1e-5 || std::fabs(p->state().get(d, q.k) - q.fromNorm(to)) > 1e-3 * (q.hi - q.lo)) dead += " " + q.k;
+        }
+        if (lines) check(dead.empty(), tag + ": its " + std::to_string(lines) + " sliders answer a remote" + dead);
+      }
       if (d.type == "eq" || d.type == "comp") r.png(out + "/devices/" + tag + "-remotes.png", SkIRect::MakeXYWH(0, 0, 1200, 240));
     }
   }
@@ -565,36 +590,68 @@ int main(int argc, char** argv) {
     host.changed = [&](const DeviceState&, const std::string& k) { last = k; };
     host.remove = [&](const std::string&) { removed = true; };
     host.modulators = [&](const std::string&) { mods = true; };
-    {  // a parameter as a one-line slider (the Hall's low cut) does what a dial does
+    {  // a parameter as a one-line slider (the Hall's diffusion) does what a dial does
       const DeviceDef* hd = cat.fx("hall");
       int touched = 0, let = 0, menus = 0;
       auto oldTouch = host.touch;
       auto oldMenu = host.knobMenu;
-      host.touch = [&](const DeviceState&, const std::string& k, int what) { if (k == "lowcut") { touched += what == 0; let += what == 2; } };
-      host.knobMenu = [&](const DeviceState&, const std::string& k, SkPoint) { menus += k == "lowcut"; };
+      host.touch = [&](const DeviceState&, const std::string& k, int what) { if (k == "diff") { touched += what == 0; let += what == 2; } };
+      host.knobMenu = [&](const DeviceState&, const std::string& k, SkPoint) { menus += k == "diff"; };
+      host.remotesView = [](const std::string&) { return std::pair<bool, int>(false, 0); };
+      host.setRemotesView = [](const std::string&, bool, int) {};
       auto* hp = r.root->add<DevicePanel>(*hd, DeviceState::fresh(*hd, "h1"), &host);
       r.settle();
-      ui::Slider* lc = hp->slider("lowcut");
-      check(lc != nullptr && hp->dial("lowcut") == nullptr, "hall: the low cut is a one-line slider");
-      if (lc) {
-        check(lc->bounds().height() <= 19 && lc->name() == hd->param("lowcut")->label, "slider: one line with the parameter's name");
-        const double was = hp->state().get(*hd, "lowcut");
-        check(std::fabs(lc->value() - (float)hd->param("lowcut")->toNorm(was)) < 1e-4, "slider: stands at the parameter's value");
+      ui::Slider* sl = hp->slider("diff");
+      check(sl != nullptr && hp->dial("diff") == nullptr, "hall: the diffusion is a one-line slider");
+      if (sl) {
+        check(sl->bounds().height() <= 19 && sl->name() == hd->param("diff")->label, "slider: one line with the parameter's name");
+        const double was = hp->state().get(*hd, "diff");
+        check(std::fabs(sl->value() - (float)hd->param("diff")->toNorm(was)) < 1e-4, "slider: stands at the parameter's value");
         last.clear();
-        const SkRect w = lc->winRect();
-        r.drag({w.left() + lc->bar().left() + 6, w.centerY()}, {w.right() - 10, w.centerY()});  // on its bar: a press on the name moves nothing
-        check(hp->state().get(*hd, "lowcut") > was && last == "lowcut", "slider: dragging it changes the value");
+        const SkRect w = sl->winRect();
+        r.drag({w.left() + sl->bar().left() + 6, w.centerY()}, {w.right() - 10, w.centerY()});  // on its bar: a press on the name moves nothing
+        check(hp->state().get(*hd, "diff") > was && last == "diff", "slider: dragging it changes the value");
         check(touched == 1 && let == 1, "slider: the hand taking it and letting go is told (automation Touch)");
         r.win.pointer({PointerEvent::Down, w.centerX(), w.centerY(), 1, 1, 0});
         r.win.pointer({PointerEvent::Up, w.centerX(), w.centerY(), 1, 1, 0});
         check(menus == 1, "slider: right-click opens the parameter's menu");
         int seen = 0;
-        hp->eachDial([&](const std::string& k, const ui::View* v) { seen += k == "lowcut" && v == lc; });
+        hp->eachDial([&](const std::string& k, const ui::View* v) { seen += k == "diff" && v == sl; });
         check(seen == 1, "slider: a modulator finds it like a dial");
+        // a Remote Control mapped to it turns it, follows it, and can be mapped to it by a click
+        auto st = hp->state();
+        st.rc = hp->remotes();
+        st.rc[0].s[0] = "diff";
+        hp->setState(st);
+        hp->showRemotes(true);
+        r.settle();
+        ui::Dial* rd = hp->remoteDial(0);
+        check(rd && std::fabs(rd->value() - sl->value()) < 1e-5, "slider: its Remote Control stands where it stands");
+        touched = let = 0;
+        if (rd) { rd->onPress(); rd->setValue(0.3f, true); rd->onRelease(); }
+        check(std::fabs(sl->value() - 0.3f) < 1e-5 && std::fabs(hd->param("diff")->toNorm(hp->state().get(*hd, "diff")) - 0.3) < 1e-4, "slider: the Remote Control turns it");
+        check(touched == 1 && let == 1, "slider: the Remote Control tells of the hand too");
+        hp->mapRemote(1);
+        r.settle();
+        const SkRect lw = sl->winRect();
+        r.click({lw.centerX(), lw.centerY()});
+        r.settle();
+        check(hp->remotes()[0].s[1] == "diff", "slider: a click maps a Remote Control to it");
+      }
+      r.root->removeChild(hp);
+      {
+        const DeviceDef* ld = cat.fx("limit");  // three dials and two sliders
+        auto* lp = r.root->add<DevicePanel>(*ld, DeviceState::fresh(*ld, "h3"), &host);
+        const auto pages = lp->remotes();
+        int onPage = 0;
+        for (auto& k : pages[0].s) onPage += !k.empty() && lp->slider(k);
+        check(onPage == 2 && lp->dial(pages[0].s[0]), "remotes: the first page holds the dials, then the sliders (" + std::to_string(onPage) + ")");
+        r.root->removeChild(lp);
       }
       host.touch = oldTouch;
       host.knobMenu = oldMenu;
-      r.root->removeChild(hp);
+      host.remotesView = nullptr;
+      host.setRemotesView = nullptr;
       r.settle();
     }
     const DeviceDef* d = cat.fx("comp");
@@ -777,6 +834,48 @@ int main(int argc, char** argv) {
       const double amt = sf ? fxValue(sf0, se).get("p").get("steps").at(4).get("a").num() : 0;
       const bool again = sp && sp->tap && sp->tap(*sf, se, zs, cell, keys);
       check(amt > .7 && again && fxValue(sf0, se).get("p").get("steps").at(4).get("t").num() == 0, "Step FX: the bar pulled up is more of it, and a second click takes the effect away");
+      {  // a press in the middle of a lit step's bar takes hold of it
+        DeviceState q = sf ? DeviceState::fresh(*sf, "f4") : DeviceState();
+        keys.clear();
+        if (sp && sp->tap) sp->tap(*sf, q, zs, cell, keys);
+        PicHandle held;
+        const bool took = sp && sp->press && sp->press(*sf, q, zs, {cell.x(), cell.y() + 6}, held);
+        if (took) held.set(q, {cell.x(), cell.y() + 6 - 9}, {0, -9});
+        const fm::Value st = sf ? fxValue(sf0, q).get("p").get("steps").at(4) : fm::Value();
+        PicHandle none_;
+        check(took && held.click && st.get("t").num() == 3 && st.get("a").num() > .75 && st.get("a").num() < 1 && !sp->press(*sf, q, zs, {cell.x() + cw, cell.y()}, none_),
+              "Step FX: a press inside a lit step's bar pulls it from where it stands, and the step stays; an unlit step is a click");
+      }
+      {  // "bands" is a list in the EQ, but a number and a switch here
+        const DeviceDef *vd = Catalog::get().fx("vocoder"), *td = Catalog::get().fx("trans");
+        DeviceState vs = vd ? DeviceState::fresh(*vd, "v1") : DeviceState(), tr = td ? DeviceState::fresh(*td, "t1") : DeviceState();
+        vs.v["bands"] = 12;
+        tr.s["bands"] = "1";
+        const DeviceState v2 = vd ? first(fxValue(newFx(*vd, "v1"), vs)) : vs, t2 = td ? first(fxValue(newFx(*td, "t1"), tr)) : tr;
+        check(vd && td && v2.v.at("bands") == 12 && t2.s.count("bands") && t2.s.at("bands") == "1", "Vocoder and Transient Shaper: Bands comes back from the song");
+      }
+      {  // the song keeps no preset name for an effect: it is found again by the settings
+        int all = 0, found = 0, other = 0, own = 0;
+        std::string lost;
+        for (auto& d : Catalog::get().effects()) {
+          if (d.inst || d.plug()) continue;
+          for (auto& q : d.presets) {
+            ++all;
+            const DeviceState back = first(newDevice(d, "p1", q));
+            std::string n = presetLike(d, back);
+            for (auto& e : d.presets) if (e.id == n && (e.name == q.name || (e.num == q.num && e.text == q.text))) n = q.id;  // listed twice: either one
+            if (n == q.id) ++found;
+            else if (!n.empty()) ++other, lost += " " + d.type + ":" + q.id + "=" + n;
+            else lost += " " + d.type + ":" + q.id;
+          }
+          if (!d.presets.empty() && !d.params.empty()) {
+            DeviceState s = first(newDevice(d, "p1", d.presets[0]));
+            for (auto& p : d.params) if (d.presets[0].num.count(p.k)) { s.v[p.k] = s.get(d, p.k) == p.hi ? p.lo : p.hi; if (presetLike(d, s) == d.presets[0].id) ++own; break; }
+          }
+        }
+        std::printf("presets found by their settings: %d of %d, %d under another name;%s\n", found, all, other, lost.c_str());
+        check(all > 1000 && found + other == all && other <= 4 && own == 0, "an effect's preset name is found again from the song, and goes when a dial of it is turned");
+      }
       fm::Value bare = sf ? fm::objWith(sf0, fm::key("p"), fm::objWithout(sf0.get("p"), fm::key("steps"))) : fm::Value();
       const DeviceState none = first(bare);
       check(none.type == "ftsf" && !none.nest.count("steps") && !fxValue(bare, none).get("p").find("steps"), "Step FX: a song saved without steps keeps none");

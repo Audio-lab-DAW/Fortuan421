@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "ease/key_sets.h"
 #include "frame/settings.h"
 #include "mixer/fader_looks.h"
 
@@ -185,7 +186,11 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     R a; a.kind = R::Action; a.id = "help.shortcuts"; a.label = "Keyboard shortcuts"; a.hint = "Every key, from the command list"; a.keywords = "keys";
     R b; b.kind = R::Action; b.id = "help.whatsNew"; b.label = "What is new"; b.hint = "The update notes"; b.keywords = "update release notes changes";
     R c; c.kind = R::Action; c.id = "view.cpu"; c.label = "CPU and frame box"; c.hint = "Small live read-out of fps, UI ms and dropped frames"; c.keywords = "cpu load performance";
+    std::vector<std::string> sets;
+    for (const ease::KeySet& s : ease::keySets()) sets.push_back(std::string(s.id) + "|" + s.name);
     after(t, "general.tourButton", a);
+    after(t, "general.tourButton", C("keys.set", "Shortcuts like", "fortuan", sets, "The keys of the program you know, on the Mac and on Windows. Keys you set yourself stay as they are",
+                                     "keyboard shortcuts keys hotkeys daw other program switch from ableton live bitwig cubase fl studio logic pro tools reaper reason studio one"));
     after(t, "help.checkUpdates", b);
     after(t, "help.benchmark", c);
   }

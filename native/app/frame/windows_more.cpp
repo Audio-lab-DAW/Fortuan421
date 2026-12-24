@@ -41,13 +41,24 @@ class KeysView : public PopBox {
     fCount = top->add<Label>("", 1, Label::Mut);
     fCount->mono();
     addWinTab(this, top, "Keyboard shortcuts");
+    if (!fReg.keySets.empty()) {  // the shortcuts of another DAW (ease/key_sets.h), the same setting as in Settings > General
+      View* row = add<View>();
+      row->row().alignItems(1).gap(10);
+      row->add<Label>("Shortcuts like", 2, Label::Ink);
+      fSet = row->add<Button>("", [this] { openSets(); });
+      fSet->minWidth(150);
+      fSet->tip = "The keys of the program you know. Keys you set yourself stay as they are";
+      fSetNote = row->add<Label>("", 1, Label::Mut);
+      fSetNote->grow().shrink(1);
+      fReg.keysChanged = [this] { later([this] { fill(); }); };
+    }
     fSearch = add<TextField>("", "Find a shortcut or a key", 612.f);
     fSearch->onChange = [this](const std::string&) { fill(); };
     fScroll = add<ScrollView>();
     fScroll->grow();
     View* foot = add<View>();
     foot->row().alignItems(1).gap(8);
-    foot->add<Label>("Esc close · " + Registry::shortcutText(Key::K, kPrimary) + " commands", 1, Label::Mut);
+    fFoot = foot->add<Label>("", 1, Label::Mut);
     foot->add<View>()->grow();
     fReset = foot->add<Button>("Reset all", [this] { later([this] { fReg.resetKey(""); fill(); }); });
     fReset->tip = "Every shortcut back to its default";
@@ -57,12 +68,12 @@ class KeysView : public PopBox {
   }
   void setQuery(const std::string& q) { fSearch->setValue(q); fill(); }
   int shown() const { return fShown; }
-  ~KeysView() override { if (window()) window()->keyCapture = false; }
+  ~KeysView() override { fReg.keysChanged = nullptr; if (window()) window()->keyCapture = false; }
   bool key(const KeyEvent& e) override {
     if (fCap.empty()) return PopBox::key(e);
     if (e.key == Key::Unknown || e.repeat) return true;
     if (e.key != Key::Escape) {
-      const std::string say = fReg.ownKey(fCap, e.key, e.mods & (kPrimary | kShift | kAlt));
+      const std::string say = fReg.ownKey(fCap, e.pad != Key::Unknown ? e.pad : e.key, e.mods & (kCtrl | kCmd | kShift | kAlt));
       if (!say.empty()) window()->notify(say, 0);
     }
     capture("");
@@ -82,7 +93,45 @@ class KeysView : public PopBox {
 
  private:
   void later(std::function<void()> f) { fLater.push_back(std::move(f)); if (window()) wakeAt(window()->now()); }
+  void openSets() {
+    std::vector<ui::MenuItem> items;
+    const std::string now = fReg.keySet();
+    for (auto& [id, name] : fReg.keySets) {
+      ui::MenuItem m;
+      m.label = name;
+      m.check = true;
+      m.checked = id == now;
+      m.run = [this, id = id] { later([this, id] { fReg.useKeySet(id); }); };
+      items.push_back(std::move(m));
+    }
+    const SkRect r = fSet->winRect();
+    openMenu(*window(), std::move(items), {r.left(), r.bottom() + 2}, fSet);
+  }
+  // the keys that do something in the other DAW and nothing here, after the commands: so a search for one finds an answer
+  void fillQuiet(View* c, const std::string& set) {
+    bool head = false;
+    for (auto& q : fReg.quiet) {
+      if (fReg.keyed(q.where, q.key, q.mods)) continue;  // an own key took it
+      const std::string keys = Registry::shortcutText(q.key, q.mods);
+      if (!wordsIn(fSearch->value(), q.what + " " + keys)) continue;
+      if (!head) c->add<Label>("In " + set + ", not in Fortuan", 1, Label::Mut, 600)->margin(2);
+      head = true;
+      View* row = c->add<View>();
+      row->row().alignItems(1).gap(10).padding(3, 6);
+      row->add<Label>(q.what, 2, Label::Mut)->grow();
+      row->add<Label>(keys, 2, Label::Mut)->mono();
+    }
+  }
   void fill() {
+    std::string set;
+    if (fSet) {
+      const std::string id = fReg.keySet();
+      for (auto& s : fReg.keySets) if (s.first == id) set = s.second;
+      fSet->setText(set + "  ▾");
+      fSetNote->setText(id == "fortuan" ? "You know another DAW? Take its keys" : "Keys you set yourself stay");
+      if (id == "fortuan") set.clear();
+    }
+    fFoot->setText("Esc close" + (fReg.keyText("app.palette").empty() ? "" : " · " + fReg.keyText("app.palette") + " commands"));
     const float at = fScroll->offset();
     View* c = fScroll->content();
     c->clearChildren();
@@ -111,6 +160,7 @@ class KeysView : public PopBox {
       b->setOn(fCap == id);
       if (!k.keys.empty()) row->add<Button>("✕", [this, id] { later([this, id] { fReg.ownKey(id, Key::Unknown, 0); fill(); }); })->tip = "Remove this shortcut";
     }
+    if (!set.empty()) fillQuiet(c, set);
     if (rows.empty()) c->add<Label>("No shortcut matches “" + fSearch->value() + "”.", 2, Label::Mut);
     fShown = (int)rows.size();
     char b[64];
@@ -122,7 +172,8 @@ class KeysView : public PopBox {
     relayout();
   }
   Registry& fReg;
-  Button* fReset = nullptr;
+  Button *fReset = nullptr, *fSet = nullptr;
+  Label *fSetNote = nullptr, *fFoot = nullptr;
   std::string fCap;                     // the command that waits for its new key
   std::vector<std::function<void()>> fLater;  // a click changes the list: after the click is over
   TextField* fSearch;

@@ -11,6 +11,7 @@
 #include "devices/catalog.h"
 #include "devices/dock.h"
 #include "ease/ease.h"
+#include "ease/key_sets.h"
 #include "frame/settings.h"
 #include "mixer/mixer.h"
 #include "pianoroll/piano_roll.h"
@@ -366,7 +367,7 @@ void installKeys(AppCore& app) {
   using T = ui::ArrangeScreen::Tool;
   C("transport.play", "Play / stop", "Transport", "start pause space", [A] { if (A->song()) A->togglePlay(); });
   C("edit.selectAll", "Select all clips", "Edit", "select everything", [A] { A->selectAll(); });
-  C("tool.scissors", "Scissors tool on / off", "Edit", "cut tool pointer", [A] { A->setTool(A->tool == T::Scissors ? T::Pointer : T::Scissors); },
+  C("tool.scissors", "Scissors tool on / off", "Edit", "cut tool pointer", [ap, A] { A->setTool(A->tool == T::Scissors && !keySetOn(*ap) ? T::Pointer : T::Scissors); },
     [A] { return A->tool == T::Scissors; });
   C("view.arrangement", "Arrangement", "View", "timeline tracks", [ap, A] { ap->showArrangement(true); A->setMode(M::Arrangement); },
     [A] { return A->mode() == M::Arrangement; });
@@ -416,24 +417,40 @@ void installKeys(AppCore& app) {
     C(("note.tool" + std::to_string(i + 1)).c_str(), (name + " tool").c_str(), "Notes", "tool", N([i](ui::PianoRoll* p) { p->setTool((ui::PianoRoll::Tool)i); }));
   }
   installDawCommands(app);
+  installSetCommands(app);
   for (const char* id : kNoKey) R.setKey(id, Key::Unknown, 0);
   for (const KeyLine& k : kKeys) R.setKey(k.id, k.key, k.mods, k.where);
   R.second.clear();
   for (const KeyLine& k : kSecond) R.second.push_back({k.id, k.key, k.mods, k.where});
 
+  installKeySets(app);  // the shortcuts of another DAW, when they are chosen
+
   // the arrangement and the note editor ask the registry for the keys of their area
-  auto area = [&R](const char* where) {
-    return [&R, where](const KeyEvent& e) {
-      const CommandDef* c = R.keyed(where, e.key, e.mods);
-      return c && R.run(c->id);
+  auto area = [ap, &R](const char* where) {
+    return [ap, &R, where](const KeyEvent& e) {
+      if (!keySetOn(*ap)) {
+        const CommandDef* c = R.hit(where, e);
+        return c && R.run(c->id);
+      }
+      // the shortcuts of another DAW: they come before the keys the views have of their own (Cmd+D in the note editor),
+      // also the ones that work everywhere; and while the note editor has the keyboard no key reaches the clips behind it
+      if (noteEditorHasKeys(*ap) && std::string(where) == "arrange") return R.press("", e);
+      return R.press(where, e) || R.press("", e);
     };
   };
   A->areaKey = area("arrange");
   A->pianoRoll()->areaKey = area("notes");
+  A->keyTaken = [&R](const KeyEvent& e) { return R.keyed("arrange", e.key, e.mods) || R.keyed("", e.key, e.mods); };
 
   // the hint line, the keys in tooltips, the areas of the window
   ui::Window& W = app.ui();
   W.keyOf = [&R](const std::string& id) { return R.keyText(id); };
+  W.menuKey = [ap, &R](const std::string& spec) {
+    const size_t bar = spec.find('|');
+    const std::string key = R.keyText(spec.substr(0, bar));
+    // the key a view has of its own: with the shortcuts of another DAW it may be another command's
+    return !key.empty() || bar == std::string::npos || keySetOn(*ap) ? key : spec.substr(bar + 1);
+  };
   W.onHint = [A](const std::string& hint, uint32_t mods) { A->hintLine()->setHint(hint, mods); };
   W.areas = [ap, A] { return std::vector<ui::View*>{A, A->pianoRoll(), A->mixer(), ap->devicesDock(), ap->bottomBar()}; };
 

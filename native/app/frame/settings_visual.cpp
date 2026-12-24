@@ -465,6 +465,13 @@ void pictogram(SkCanvas* c, const Ctx& x, const SettingRow& r, const Prefs& p, c
         c->drawLine(cx - 3.5f, cy + 8, cx + 3.5f, cy + 8, penOf(t.accent, 1.5f));
         break;
       }
+      if (r.id == "keys.set") {  // two keycaps change places
+        for (int i = 0; i < 2; ++i) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(cx - 15 + i * 17, cy - 3, 13, 11), 2.5f, 2.5f), i ? inkOf(t.accent) : penOf(hi, 1.3f));
+        c->drawArc(SkRect::MakeLTRB(cx - 8, cy - 11, cx + 8, cy + 1), 200, 130, false, penOf(hi, 1.3f));
+        c->drawLine(cx + 5.8f, cy - 8.6f, cx + 6.6f, cy - 5.2f, penOf(hi, 1.3f));
+        c->drawLine(cx + 3.2f, cy - 6.2f, cx + 6.6f, cy - 5.2f, penOf(hi, 1.3f));
+        break;
+      }
       // a short value is the picture itself, as on the rows with a picture of their own ("Auto", "24 bit"); a key to hold
       // is a keycap
       const bool key = r.id.size() > 3 && r.id.compare(r.id.size() - 3, 3, "Key") == 0;

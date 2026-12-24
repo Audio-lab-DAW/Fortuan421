@@ -102,7 +102,7 @@ void testDock(Rig& R) {
   check(R.clip("c2")->warpOn, "Warp off / on turns warp on");
   ready();
   R.settle(.3);
-  check(look("Complex") && look("Warp tool  ⇧W"), "with its modes and the Warp tool");
+  check(look("Complex") && look("Warp tool"), "with its modes and the Warp tool");
   R.shot("dock_warp");
   press("Audio Clip", "Clip");
 

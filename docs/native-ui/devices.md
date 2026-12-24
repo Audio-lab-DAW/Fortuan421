@@ -154,6 +154,10 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - The old app's 943 presets of 37 instruments and what a new one of each starts with (`newInst`). A preset holds the settings as the song
   keeps them, nested parts too (`Preset::full` -> `DeviceState::read` -> v, s, `nest`). The song keeps the preset's id in `ipk` (kick: `kp`).
 - `fortuan_native_inst_pics_test` (needs the engine) drags every grab point in the whole app and plays every preset through 421Thalamus.
+- Loudness (24 Dec 2026): the presets play about equally loud, -18 LUFS on a phrase that fits the sound; before, four fifths of them lay
+  between -23 and -9. Only the instrument's own level control was moved. New or changed presets: build `tools/native-lab/preset_loudness.cpp`
+  (its head says how), then `preset_loudness.py --work-out PROGRAM` and `--apply` (levels stand in `tools/native-lab/preset_levels.json`).
+  `inst_presets.json` conflicts between branches: take the other side's file and run `python3 tools/native-lab/preset_loudness.py --apply`.
 
 ## Cortex's Train page and its models (`devices/train.h`, `devices/train_box.*`, `ai/train.*`, `ai/child.*`, `core/app_train.cpp`)
 - Recordings (files, dropped files, the song's own audio) become a model of your own. One training at a time in the app; every Cortex shows
@@ -389,15 +393,20 @@ Pro EQ window: the EQ's "Window" button (and its pin) opens it as a pinned devic
 
 ### Casts
 
-A cast is a recorded sound as a wavetable that keeps how it moves: single cycles at their own, uneven places in the sound, a pitch curve (semitones), a level curve (decibels), and the attack as samples. Two casts blend part by part into a third. The engine and the library are in; the panel has no controls for them yet.
+A cast is a recorded sound as a wavetable that keeps how it moves: single cycles at their own, uneven places in the sound, a pitch curve (semitones), a level curve (decibels), and the attack as samples. Two casts blend part by part into a third.
 
 - Older published methods only: cycles cut in step with the pitch, YIN pitch tracking, an attack sample in front of a synthesized body, harmonics interpolated between two sounds. Add nothing from the plug-in that inspired this (its maker says a patent is pending).
 - The library: `devices/cast.h` (`analyse`, `blend`, the cycle tools, `read` / `write`). It draws nothing. The word people see is `cast::kShownName`; how overtones mix unless told otherwise is `cast::Mix::deep` (false = evenly, true = in decibels). Both stand in that one place.
 - The song keeps them in `casts`, one record each: `k` (its number), `name`, `root`, `cents`, `len` (seconds), `pos` (places, 0 to 1), `h16` (each cycle's harmonics 1 to 255, sine parts then cosine parts, 16 bit, base64), `pc` and `lc` (the curves as place, value, place, value ...), `at16` / `atr` / `atg` / `ate` / `atx` (the attack: samples, rate, what 1 stands for, where the body takes over, over how long), and `aid`, `set`, `mix` (where it came from). Every edit gives a cast a new number and repoints the instruments in the same undo step (`Song::setCasts`), as with tables.
 - Ballistic plays the cast `acn` on oscillator A and `bcn` on B (0 = its table). The fifteen settings of A are `acn acm acs acp acl acb ace aco acj acz aca acv ack acr aci` (cast, hold, speed, pitch curve, level curve, start, end, loop, loop start, loop size, attack on, attack level, attack follows the keys, attack over the body, steps); B's begin with `b`. The scene adds the record as `_casta` / `_castb` (`model/scene.h`, `wtuInst`), only for the casts that are played. Matrix: sources 15 to 20 (pitch curve, level curve, place of A, then of B), targets 21 and 22 (speed of A and B).
 - Where a cast is read at a moment is `castPlace` in `native/dsp/cast_place.h`. The engine and a picture of the playhead both use it.
+- The panel (tabs A and B): **Source** is Table or Cast (`DevicePanel::addCast`), with the cast's name and its list: the song's casts, "From a sound…" (the song's audio, "Load a file…"). Going back to the table remembers the cast while the app runs. The groups follow Source: a group of a design line can show only while a setting is on or off (`{acn} Body`, `{!acn} Table`) and stand under the one before it (`& Tune`), `devices/design.h`. The settings are ordinary catalog parameters, put into `catalog.json` by `tools/native-ui/ballistic_cast_catalog.py`; their starting values must stay those of `venom.cpp`.
+- A sound comes in through `rest/casts.h` (`castFromSound`): from the panel's list, a file dropped on the picture (`DevicesDock::castDrop`, the oscillator it shows) or "To a Ballistic cast" in an audio clip's menu. It is listened to on a job thread, the picture says "Listening…" meanwhile; then the cast, the recording (12 seconds at most) and the oscillator that plays it come as one undo step. A sound that does not die away starts with a loop back and forth.
+- Two windows, opened from that list (`rest/cast_windows.cpp`, on `rest/track_sheet.h`, which Zones and Tables use too). They stay on their track and oscillator and follow undo. The 3D pictures are `drawStack` again; how they are turned is never saved.
+  - **Edit…**: the cycles at their places, the two curves, the cycle tools (for the chosen cycles, else for all), and "Listen again" with other settings while the recording is in the song. Every change is one undo step under a new number; a blend made of the cast finds it under that number. Editing a blend by hand makes it a sound of its own (its `mix` goes).
+  - **Blend two…**: while Mix is dragged only the window's own picture changes, once a frame; the song gets the blend when the hand lets go, in the place of the one before. Opening the window changes nothing. Done keeps the blend, Cancel puts back what the oscillator played and its settings. The blend's `mix` holds its sources and settings, so the window opens where it was left.
 - With a loop, End does not cut the loop. Moving the loop while it runs never jumps (`CastTravel`).
-- Tests: `fortuan_native_cast_test` (the library, the song, the sound against the original), `cast_check` in `native/instruments` (the engine alone: curves, loops, clicks, no allocation, the cost beside a table).
+- Tests: `fortuan_native_cast_test` (the library, the song, the sound against the original), `cast_check` in `native/instruments` (the engine alone: curves, loops, clicks, no allocation, the cost beside a table), `fortuan_native_cast_app_test` (the panel, the ways in and the two windows, in the whole app).
 
 ## Pairs and the pattern of a laid-out device (the dial system, step 2, 24 Dec 2026)
 
@@ -410,3 +419,16 @@ A cast is a recorded sound as a wavetable that keeps how it moves: single cycles
   the packer can stand it under another group; times and cuts are pairs; Output floats last, Mix under it as a needle.
 - A choice of few short names (`ChoiceStrip`) is a row of flat blocks on one well, the chosen one filled in the
   device's colour: the look of `ui::Slider`'s blocks.
+- The synths and physical instruments follow it (24 Dec 2026): cutoff, position, material, tension or mass is the lead;
+  `a ^ d` for an envelope with sustain and release under it; voices, glide, tune and fine as sliders; lists of the same
+  kind (free ratios, band levels, where a movement goes) as sliders in one or two stacks. A device with tabs is not
+  packed: its groups stand in one row under the tabs with about 158 pt of height, so sliders there pay off from three
+  dials on, and a trim under the lead (`tens! / stiff + loss* / hiloss`) keeps the group as narrow as four small dials.
+- Remote Controls turn, follow and can be mapped to a one-line slider as to a dial (`remotes.cpp`). The first page holds the
+  first eight dials, then sliders while there is room, so a device of sliders only (Tuner) has remotes too.
+- Drums, note effects and meters follow it (part D). The drum designers have one order: the drum with its lead and Decay
+  or Body first, the hit after it, "Feel" (set once) as sliders under the hit, Level last. A range of keys, velocities or
+  frequencies is a `[]` pair; seeds, step counts and other settings that are made once are sliders. An analyser has no
+  lead: only how high it reads and its range are dials.
+- `fHeadMore`: buttons a device adds to its presets row must be counted there (Drum kit, the kick's Pitch, Amp, Draw,
+  Reset), or the packer leaves the room under them empty.

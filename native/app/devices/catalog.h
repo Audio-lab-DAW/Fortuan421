@@ -53,6 +53,8 @@ struct Section {                  // a named group of parameters (and choices) s
   // a designed group: columns side by side, each a stack of rows. Empty = the old rule (dials six to a row, choices after)
   std::vector<std::vector<std::vector<Cell>>> cols;
   bool floats = false;            // its dials stand free on the card, not in a sunk-in screen
+  std::string when;               // the group shows only while this setting is not 0 ("!key": while it is); "" = always
+  bool under = false;             // it stands under the group before it, in the same column
 };
 
 struct Tab {
@@ -71,6 +73,7 @@ struct Band {
   bool solo = false;         // only this band is heard
   bool dyn = false;          // reacts to the level in its own band: over th it moves by up to dr
   double dr = -6, th = -24;  // dB
+  bool operator==(const Band&) const = default;
   double db(double hz, double sr = 48000) const;  // this band's gain in dB at hz (RBJ biquads)
 };
 const char* bandTypeName(const std::string& t);  // "Bell", "Low cut"...
@@ -80,6 +83,7 @@ extern const std::vector<std::string> kBandTypes;
 struct Step {
   double v = .8;
   int tr = 0;
+  bool operator==(const Step&) const = default;
 };
 
 struct Preset {
@@ -191,6 +195,9 @@ struct DeviceState {
   void read(const DeviceDef& d, const fm::Value& o, std::string_view skip);  // an object of the song into v, s, nest
   bool same(const DeviceState& o) const;  // the same settings (id, on/off and preset name aside)
 };
+// The song keeps no preset name for an effect: the id of the preset whose settings these are, "" = settings of its own.
+// loose: a setting the preset says nothing about may stand anywhere (else it has to stand where a new device has it).
+std::string presetLike(const DeviceDef& d, const DeviceState& s, bool loose = false);
 
 // A drawn curve of an effect (LFO Shaper and Volume Shaper "pts", Multi Shaper "pts_flt"...): points {x 0..1, y 0..1,
 // bend -1..1 of the piece after it}, in the state's nest as the song's list of {x, y, c}. No list: no points, and
