@@ -49,6 +49,7 @@
 #include "midiwin/midiwin.h"
 #include "rest/preset_listen.h"
 #include "samples/install.h"
+#include "similar/install.h"
 #include "json.h"
 #include "pf421.h"
 
@@ -608,6 +609,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (newSong(t.key, t.bpm)) { fSessionLive = true; noteSession(); }
   };
   smp::SamplesFeature* smpf = fSamples = smp::installSamples(*fFrame, fUi, fArr);  // task NGP: Sample browser, Where it clipped (samples/)
+  fSimilar = sim::installSimilar(*this, *fFrame, fUi);  // similar sounds: swap a pad, a kit, a preset, a sample or a clip
   browserSounds();
   browserFiles();
   fArr->onOpenFile = [this] { fFrame->cmds.run("file.open"); };
@@ -1072,6 +1074,7 @@ void AppCore::feedNotes() {
 }
 
 AppCore::~AppCore() {
+  if (fSimilar) fSimilar->close();  // its prints are saved; a render that is still out finds nobody
   fReading.reset();  // a file still being read for the start: wait for it
   frame::axolotlHost().later = nullptr;
   dev::pickerSettings = nullptr;

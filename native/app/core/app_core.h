@@ -25,6 +25,9 @@
 #include "plugins/plugins.h"
 #include "plugins/ara_host.h"
 
+namespace fn::sim {
+class SimilarFeature;
+}
 namespace fn::smp {
 class SamplesFeature;
 }
@@ -173,6 +176,7 @@ class AppCore {
   // stage 15: analysis and AI (assistant, Generate, stems, sample listening, Cortex models, mix checks)
   ai::AiServices* ai() const { return fAi.get(); }
   smp::SamplesFeature* samples() const { return fSamples; }
+  sim::SimilarFeature* similar() const { return fSimilar; }  // similar sounds (native/app/similar)
   // stage 16: export, Save As, import audio, recording, the hand-over from the Electron app
   files::FileServices& fileServices() { return *fFiles2; }
   ctl::Controllers* controllers() { return fCtl.get(); }
@@ -273,6 +277,7 @@ class AppCore {
   std::unique_ptr<frame::HistoryModel> fHist;  // stage 8: the song's undo history for the history window
   dev::DevicesDock* fDevices = nullptr;
   smp::SamplesFeature* fSamples = nullptr;
+  sim::SimilarFeature* fSimilar = nullptr;
   ui::KeyPiano* fKeys = nullptr;
   bool fDevicesOn = true;
   void placeMap();  // shown or hidden as the user has it, or aside while the browser needs its place

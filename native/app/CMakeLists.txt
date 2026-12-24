@@ -83,6 +83,8 @@ endforeach()
 list(APPEND _embed "notes/update-notes.txt" "${CMAKE_CURRENT_SOURCE_DIR}/res/update-notes.txt")  # task NGP: What is new
 list(APPEND _embed "devices/catalog.json" "${CMAKE_CURRENT_SOURCE_DIR}/devices/catalog.json")  # stage 9 device catalog
 list(APPEND _embed "devices/inst_presets.json" "${CMAKE_CURRENT_SOURCE_DIR}/devices/inst_presets.json")  # the instruments' presets and start values
+# similar sounds: what the app's own presets and drum sounds sound like (made by fortuan_native_similar_test --prints)
+list(APPEND _embed "similar/prints.json" "${CMAKE_CURRENT_SOURCE_DIR}/similar/prints.json")
 # task SPN: Ilja's About picture (text painted out by tools/edits/spn; the title is drawn live)
 list(APPEND _embed "art/about.jpg" "${CMAKE_CURRENT_SOURCE_DIR}/res/about.jpg")
 # the wireframe axolotl of the splash and the Settings card (frame/axolotl.cpp; tools/native-app/axolotl/pack_axolotl.py)
@@ -182,6 +184,8 @@ target_sources(fn_core PRIVATE midiwin/capture.cpp midiwin/chordmatch.cpp midiwi
 target_sources(fn_core PRIVATE samples/library.cpp samples/cliplog.cpp samples/views.cpp samples/install.cpp)
 # the Browser's Files tab: the computer's folders, and songs that fold open into their tracks
 target_sources(fn_core PRIVATE places/scan.cpp places/files_page.cpp core/app_places.cpp)
+# similar sounds (Ilja, 24 Dec 2026): swap a drum pad, a kit, a preset, a sample or a clip for one that sounds alike
+target_sources(fn_core PRIVATE similar/prints.cpp similar/sounds.cpp similar/listener.cpp similar/swap.cpp similar/install.cpp)
 set_source_files_properties(samples/library.cpp PROPERTIES INCLUDE_DIRECTORIES
   "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/llvm-libc;${CMAKE_CURRENT_SOURCE_DIR}/../third_party/llvm-libc/include"
   COMPILE_DEFINITIONS "LIBC_NAMESPACE=__llvm_libc_al")
@@ -465,6 +469,13 @@ if(NOT EMSCRIPTEN)
   # the Browser's Files tab: folders, sounds and tracks of other songs dragged into the song, in the whole app
   add_executable(fortuan_native_places_test tests/places_test.cpp)
   target_link_libraries(fortuan_native_places_test PRIVATE fn_core)
+  # similar sounds: the swap in the whole app, with 421Thalamus listening
+  add_executable(fortuan_native_similar_test tests/similar_test.cpp)
+  if(FN_ENGINE)
+    target_link_libraries(fortuan_native_similar_test PRIVATE fn_engine_check)
+  else()
+    target_link_libraries(fortuan_native_similar_test PRIVATE fn_core)
+  endif()
   # merged devices: the mode switch in the whole app
   add_executable(fortuan_native_family_test tests/family_test.cpp)
   target_link_libraries(fortuan_native_family_test PRIVATE fn_core)
