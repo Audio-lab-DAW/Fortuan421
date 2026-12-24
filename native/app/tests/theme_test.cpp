@@ -2,7 +2,9 @@
 //   fortuan_native_theme_test --out DIR [--song FILE] [--only ID]   writes theme-<id>.png (Mixer open) and theme-<id>-arr.png
 // A bar that keeps Orbit night's dark colours shows as a dark strip in a light theme: every bar must be light there, and a
 // change back to Orbit night must give the first picture again.
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -116,7 +118,24 @@ int main(int argc, char** argv) {
       bright += d < W / 4 * 4 / 10;
     }
     if (t.lk) {  // a look of another DAW: its own lanes, title bars and fader design
-      check(prefs.text("mixer.fader") == std::to_string(t.lkFader) && t.palette.size() >= 8, id + ": brings its faders and track colours");
+      // a look without a fader design of its own (Fortuan flat) keeps the usual faders
+      check(prefs.text("mixer.fader") == (t.lkFader ? std::to_string(t.lkFader) : std::string("7")) && t.palette.size() >= 8, id + ": brings its faders and track colours");
+      if (t.flat) {  // the design language's theme, with Ilja's picks of 24 December: his blue, the song's own colours, sharp corners
+        const ui::Theme o = ui::Theme::load("orbit");
+        check(t.accent == o.accent && t.radius == 1 && t.radiusL == 3, id + ": Orbit night's accent and the sharp corner scale");
+        check(t.trackCol(0xffff0000) == 0xffff0000 && t.clipCol(0xffff0000) == 0xffff0000, id + ": a track's colour is shown as it is");
+        check(o.trackCol(0xffff0000) == 0xffff0000 && !o.flat, "Orbit night shows a track's colour as it is");
+        // a theme may ask for one band of track colours: every colour at one lightness, its hue kept, greys stay grey
+        ui::Theme b = t;
+        b.lkBandL = 0.735f;
+        b.lkBandC = 0.108f;
+        auto light = [](SkColor k) { return 0.2126f * SkColorGetR(k) + 0.7152f * SkColorGetG(k) + 0.0722f * SkColorGetB(k); };
+        const SkColor red = b.trackCol(0xffff0000), navy = b.trackCol(0xff000080), grey = b.trackCol(0xff555555);
+        check(std::abs(light(red) - light(navy)) < 34 && SkColorGetR(red) > SkColorGetB(red) + 40 && SkColorGetB(navy) > SkColorGetR(navy) + 40,
+              "a band of track colours: a loud red and a dark blue come out equally light, each in its hue");
+        check(std::abs((int)SkColorGetR(grey) - (int)SkColorGetB(grey)) < 3, "a band of track colours: a grey track stays grey");
+        check(b.clipCol(0xffff0000) == red && b.trackCol(0x80ff0000) >> 24 == 0x80, "a band of track colours: clips and headers share the colour, and it keeps its alpha");
+      }
       if (id == "studio-protools" && !song.empty()) check(bright > 100, id + ": a light arrangement (" + std::to_string(bright) + " light rows)");
     } else if (t.light) check(dark < 12, id + ": no dark bar left (" + std::to_string(dark) + " dark rows)");
     else check(bright < 60, id + ": stays dark (" + std::to_string(bright) + " light rows)");

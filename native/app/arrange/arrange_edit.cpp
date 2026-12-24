@@ -1824,7 +1824,7 @@ HdrState ArrangeScreen::hdrState(int ti, int part) const {
   const song::Track& t = fSong->tracks[ti];
   const bool bus = t.group || t.bus, ret = t.kind == "return";
   s.name = t.name;
-  s.color = t.color;
+  s.color = window() ? window()->theme().trackCol(t.color) : t.color;
   s.mute = t.mute;
   s.group = bus;
   s.frozen = t.frozen;
@@ -1832,7 +1832,7 @@ HdrState ArrangeScreen::hdrState(int ti, int part) const {
   auto raw = [&] { return fSong->value().get("tracks").at((size_t)ti); };
   switch (part) {
     case HpStrip: s.number = std::to_string(ti + 1); break;
-    case HpIcon: s.icon = [t = &t, col = bus ? t.color : SkColor(0xff9a9ea7)](SkCanvas* c, SkRect r) { drawTrackIcon(c, *t, r, col); }; break;
+    case HpIcon: s.icon = [t = &t, col = bus ? s.color : SkColor(0xff9a9ea7)](SkCanvas* c, SkRect r) { drawTrackIcon(c, *t, r, col); }; break;
     case HpMute: s.on = t.mute; break;
     case HpSolo: s.on = t.solo; break;
     case HpVol: s.vol = volNow(t); break;
@@ -2016,6 +2016,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     const size_t i = (size_t)fS->drawRow((int)q);
     const song::Track& t = S->tracks[i];
     if (!fS->rowShown((int)i)) continue;
+    const SkColor tc = th.trackCol(t.color);  // the track's colour as the theme shows it
     SkAutoCanvasRestore moved(c, true);
     c->translate(0, fS->shiftOf((int)i));
     const SkRect clip = area.makeOffset(0, -fS->shiftOf((int)i));
@@ -2031,10 +2032,10 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     c->clipRRect(SkRRect::MakeRectXY(card((int)i).makeOffset(0, -fS->shiftOf((int)i)), kCardR, kCardR), true);
     const bool grp = t.group || t.bus;
     // the row: groups tinted with their colour, tracks dark
-    c->drawRect(row, fillP(grp ? mix(t.color, shaded(pageC(0xff17191c)), 0.20f) : shaded(pageC(0xff1b1d20))));
-    if (grp) {  // the tint fades to the right like the web's group card
+    c->drawRect(row, fillP(grp ? mix(tc, shaded(pageC(0xff17191c)), th.flat ? 0.09f : 0.20f) : shaded(pageC(0xff1b1d20))));
+    if (grp && !th.flat) {  // the tint fades to the right like the web's group card
       SkPoint pts[2] = {{0, y}, {w, y}};
-      SkColor cols[2] = {withAlpha(t.color, 0.12f), withAlpha(t.color, 0.0f)};
+      SkColor cols[2] = {withAlpha(tc, 0.12f), withAlpha(tc, 0.0f)};
       SkPaint g;
       g.setShader(SkGradientShader::MakeLinear(pts, cols, nullptr, 2, SkTileMode::kClamp));
       c->drawRect(row, g);
@@ -2051,8 +2052,8 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     SkRect col = SkRect::MakeXYWH(ind, y, 18, h);
     // OLED care: a thin edge in the track's colour and the number in it, instead of a bright block that never moves
     const bool calm = staticBright < 1 && !t.mute;
-    c->drawRect(calm ? SkRect::MakeXYWH(ind, y, 3, h) : col, fillP(t.mute ? th.dis : calmC(t.color)));
-    const SkColor colInk = calm ? calmC(mix(t.color, SK_ColorWHITE, 0.5f)) : pageC(0xff15161a);
+    c->drawRect(calm ? SkRect::MakeXYWH(ind, y, 3, h) : col, fillP(t.mute ? th.dis : calmC(tc)));
+    const SkColor colInk = calm ? calmC(mix(tc, SK_ColorWHITE, 0.5f)) : pageC(0xff15161a);
     if (grp) {
       SkRect ic = SkRect::MakeXYWH(col.left() + 1, y + 3, 16, 14);
       if (h >= 38 || !t.group) drawTrackIcon(c, t, ic, colInk);  // a thin group shows its arrow only
@@ -2089,7 +2090,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       rim.setAntiAlias(true);
       c->drawRRect(SkRRect::MakeRectXY(ib.makeInset(0.5f, 0.5f), 5, 5), rim);
       lit.edge(ib, 5);
-      drawTrackIcon(c, t, ib, grp ? t.color : pageC(0xff9a9ea7));
+      drawTrackIcon(c, t, ib, grp ? tc : pageC(0xff9a9ea7));
     }
     // the name
     SkRect mb = buttonRect((int)i, 0);
@@ -2202,7 +2203,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       const song::Lane& L = lanes[l];
       float ly = laneTopV((int)i, (int)l), lh = fS->fV.laneH;
       c->drawRect(SkRect::MakeXYWH(0, ly, w, lh), fillP(pageC(0xff15171a)));
-      c->drawRect(SkRect::MakeXYWH(ind, ly, 18, lh), fillP(withAlpha(t.color, 0.55f)));
+      c->drawRect(SkRect::MakeXYWH(ind, ly, 18, lh), fillP(withAlpha(tc, 0.55f)));
       if (L.take < 0) c->drawRect(SkRect::MakeXYWH(ind + 15, ly, 3, lh), fillP(L.off ? th.dis : fS->timeline()->hand().colour(t.id, L.key)));  // the colour of its line
       lit.halo(SkRect::MakeLTRB(ind + 18, ly, w, ly + lh));
       c->save();
@@ -2339,10 +2340,12 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     float y0 = fS->fRowY[i] - fS->fV.y0 + fS->shiftOf((int)i);
     float y1 = fS->laneSlide ? fS->rowEndShown((int)e - 1) - fS->fV.y0 : fS->fRowY[e] - fS->fV.y0 + (held ? fS->shiftOf((int)i) : fS->isHeld((int)e - 1) ? 0 : fS->shiftOf((int)e - 1));
     if (y0 > clip.bottom() || y1 < clip.top()) continue;
-    SkPaint fp = lineP(withAlpha(t.color, 0.95f), 1.5f);
+    // the flat look (docs/native-ui/design-language.md): one thin line in the group's colour, the corners of a control
+    SkPaint fp = th.flat ? lineP(withAlpha(th.trackCol(t.color), 0.62f), 1) : lineP(withAlpha(t.color, 0.95f), 1.5f);
     fp.setAntiAlias(true);
     const float l = t.depth * 14.f + 0.75f;
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l, y0 + 0.75f, w - 1.5f, y1 - 0.75f), 8, 8), fp);
+    const float fr = th.flat ? th.radius + 1 : 8;
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l, y0 + 0.75f, w - 1.5f, y1 - 0.75f), fr, fr), fp);
   }
   if (const float sh = fS->picShade(); sh > 0) {  // notes open in a clip: the other tracks a little darker, as beside the clip
     SkPaint p = fillP(withAlpha(SK_ColorBLACK, (th.light ? 0.12f : 0.26f) * sh));
