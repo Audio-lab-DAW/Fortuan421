@@ -1,3 +1,12 @@
+v1.847 The Mixer's settings menu is compact: click a part of the small channel to show or hide it, and pick faders and pictures from drop-downs that show them.
+v1.847 Channel names can stand at the bottom of the Mixer, and the effects in a channel have five looks.
+v1.847 Channel presets: save a channel's effects, sends and pan, and put them on other channels.
+v1.847 The note editor has the flat look: its keys are flat and blue while on, on and off settings are tick boxes, and names are written without capitals.
+v1.847 A selected note lights only the edges of the notes beside it.
+v1.847 The captions in the device pictures are written normally instead of in capitals.
+v1.847 Compressor, Limiter, Gate, Glue Compressor and Resonance Suppressor: Attack and Release stand either side of the small curve they shape, low and high cut either side of their band, and values you set once are sliders.
+v1.847 Choices such as the Gate's mode are flat blocks.
+v1.847 A dial that an LFO moves shows the LFO's curve again, as a thin line inside the dial.
 v1.847 A reversed clip shows its wave turned round.
 v1.847 The volume and pan beside the devices follow the automation, like the ones in the track's header.
 v1.847 In the Mac's save and open windows, Cmd+A, Cmd+C and Cmd+V work on the name you type, not on the clips behind.

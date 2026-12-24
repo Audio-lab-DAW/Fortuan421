@@ -253,6 +253,8 @@ Gallery buildGallery(Window& w, int shapes) {
           k.mod = size != Dial::kTrim;
           k.live = k.shown = k.mod;
           k.lo = -0.2f; k.hi = 0.2f; k.now = 0.14f;
+          k.wave = k.mod;  // the LFO's curve over one cycle, in the foot of the cap
+          for (int i = 0; i < DialLook::kWave; ++i) k.w[i] = 0.2f * std::sin(0.775f + 6.2832f * (i - DialLook::kWave / 2) / (DialLook::kWave - 1));
           d->setLook(k);
         }
         ++n;
@@ -269,6 +271,8 @@ Gallery buildGallery(Window& w, int shapes) {
     DialLook k;
     k.mod = k.live = k.shown = true;
     k.lo = -0.18f; k.hi = 0.18f; k.now = 0.11f;
+    k.wave = true;
+    for (int i = 0; i < DialLook::kWave; ++i) k.w[i] = 0.18f * std::sin(0.657f + 6.2832f * (i - DialLook::kWave / 2) / (DialLook::kWave - 1));
     d->setLook(k);
   }
 

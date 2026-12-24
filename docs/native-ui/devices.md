@@ -398,3 +398,15 @@ A cast is a recorded sound as a wavetable that keeps how it moves: single cycles
 - Where a cast is read at a moment is `castPlace` in `native/dsp/cast_place.h`. The engine and a picture of the playhead both use it.
 - With a loop, End does not cut the loop. Moving the loop while it runs never jumps (`CastTravel`).
 - Tests: `fortuan_native_cast_test` (the library, the song, the sound against the original), `cast_check` in `native/instruments` (the engine alone: curves, loops, clicks, no allocation, the cost beside a table).
+
+## Pairs and the pattern of a laid-out device (the dial system, step 2, 24 Dec 2026)
+
+- A design line can say that two dials are a pair (`devices/design.h`): `attack ^ release` puts the small curve the two
+  times shape between them, `hpf [] lpf` the band two cuts leave; the second cut fills its arc from its far end, so the
+  two face each other. The picture is drawn from where the two dials stand (`PairMark` in panel.cpp) and follows them,
+  also when a lane moves one. It costs 22 pt of width.
+- The pattern, shown on Compressor, Limiter, Gate, Glue Compressor and Resonance Suppressor: one lead (`!`) first; what
+  is played is a dial (five in a group at most), what is set once is a one-line slider (`=`) in a group of its own, so
+  the packer can stand it under another group; times and cuts are pairs; Output floats last, Mix under it as a needle.
+- A choice of few short names (`ChoiceStrip`) is a row of flat blocks on one well, the chosen one filled in the
+  device's colour: the look of `ui::Slider`'s blocks.
