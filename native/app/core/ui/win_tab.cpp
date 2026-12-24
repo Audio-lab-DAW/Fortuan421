@@ -24,6 +24,25 @@ constexpr float kBox = 14, kGlyph = 17, kPad = 7, kFont = 10, kTrack = .8f, kNam
 SkPaint solid(SkColor c) { SkPaint p; p.setAntiAlias(true); p.setColor(c); return p; }
 SkPaint line(SkColor c, float w) { SkPaint p = solid(c); p.setStroke(true); p.setStrokeWidth(w); p.setStrokeCap(SkPaint::kRound_Cap); return p; }
 
+// A pill's shape (a box with half-round ends) from straight pieces. Skia draws a round rect's curve a little differently
+// when a redraw cuts through it, and such cuts happen here: a lit button on the pill (the Mixer's A and B) redraws a
+// little around itself, through its neighbours and the pill's end. A polygon is drawn the same however it is cut.
+SkPath pillOutline(const SkRect& q) {
+  const float rad = std::min(q.width(), q.height()) / 2;
+  constexpr int n = 12;
+  const SkPoint mid[4] = {{q.right() - rad, q.top() + rad}, {q.right() - rad, q.bottom() - rad}, {q.left() + rad, q.bottom() - rad}, {q.left() + rad, q.top() + rad}};
+  SkPathBuilder o;
+  for (int k = 0; k < 4; ++k)
+    for (int i = 0; i <= n; ++i) {
+      const float a = (float)((k - 1) * 1.5707963267948966 + i * 1.5707963267948966 / n);
+      const SkPoint at{mid[k].x() + rad * std::cos(a), mid[k].y() + rad * std::sin(a)};
+      if (k == 0 && i == 0) o.moveTo(at);
+      else o.lineTo(at);
+    }
+  o.close();
+  return o.detach();
+}
+
 // capitals with room between them, one character at a time (a font has no letter spacing of its own)
 float spaced(SkCanvas* c, const SkFont& f, const std::string& s, float x, float y, const SkPaint& p) {
   const float x0 = x;
@@ -48,7 +67,7 @@ class Piece : public Button {  // the gear, the X or a window's own button: only
     tip = fT.tip;
     YGNodeStyleSetMinHeight(node(), 0);
     float w = kGlyph;
-    if (fKind == Tool && !fT.icon) w = fT.wide > 0 ? fT.wide : 10 + .62f * kFont * (float)fT.name.size() + (fT.arrow ? kArrow : 0);
+    if (fKind == Tool && !fT.icon && !fT.square) w = fT.wide > 0 ? fT.wide : 10 + .62f * kFont * (float)fT.name.size() + (fT.arrow ? kArrow : 0);
     width(w).height(kBox);
   }
   std::string describe() const override { return fKind == Gear ? "Window menu" : fKind == Shut ? "Close" : fT.name; }
@@ -61,15 +80,33 @@ class Piece : public Button {  // the gear, the X or a window's own button: only
     if (fOn) ink = mix(th.accent, bright, .45f);
     const SkRect h = b.makeInset(1, .5f);  // a quiet patch under the pointer, a tinted one while on
     if (fT.lamp) {  // a button of the light engine: the same face lit or not, so it never changes its size
+      // A lamp that goes on or off has what is around it drawn again (the light engine, Lit::kHalo). That area's side
+      // would run through the pill's round end, where what lies under the pill shows, and a round shape drawn in two
+      // parts is not the same to the last bit as one drawn whole. So the whole piece of the pill is drawn with it.
+      if (fLampWas != (int)fOn && window() && parent()) {
+        const SkRect seg = parent()->winRect(), me = winRect();
+        if (fLampWas >= 0 || fOn) window()->invalidateWin(SkRect::MakeLTRB(seg.left() - 1, me.top() - Lit::kHalo, seg.right() + 1, me.bottom() + Lit::kHalo));
+        fLampWas = (int)fOn;
+      }
       Lit lit(this, c, x);
       if (fOn) lit.lamp(h, fT.lamp);
       lit.ready();
       lit.button(h, {.on = fOn, .onColor = fT.lamp, .radius = h.height() / 2});
       const float l = (.299f * SkColorGetR(fT.lamp) + .587f * SkColorGetG(fT.lamp) + .114f * SkColorGetB(fT.lamp)) / 255;
       if (fOn) ink = l > .6f ? 0xff0b0c0f : SK_ColorWHITE;
-    } else if (fOn) c->drawRRect(SkRRect::MakeRectXY(h, h.height() / 2, h.height() / 2), solid(withAlpha(th.accent, .26f)));
-    if (hovered()) c->drawRRect(SkRRect::MakeRectXY(h, h.height() / 2, h.height() / 2), solid(withAlpha(fKind == Shut ? kRed : bright, fKind == Shut ? .28f : .1f)));
+    } else if (fOn) c->drawPath(pillOutline(h), solid(withAlpha(th.accent, .26f)));
+    if (hovered()) c->drawPath(pillOutline(h), solid(withAlpha(fKind == Shut ? kRed : bright, fKind == Shut ? .28f : .1f)));
     const float mx = b.centerX(), my = b.centerY(), s = .75f;
+    if (fKind == Tool && fT.square) {  // only an arrow: down = it opens something under the pill, up = it is open
+      const bool open = fT.square();
+      const float d = open ? -1.f : 1.f;
+      const SkRect q = SkRect::MakeXYWH(mx - 6.5f, my - 6.5f, 13, 13);  // its square
+      c->drawRRect(SkRRect::MakeRectXY(q, 3, 3), solid(withAlpha(bright, open ? .2f : .1f)));
+      SkPathBuilder a;
+      a.moveTo(mx - 3.2f, my - 1.6f * d).lineTo(mx, my + 1.6f * d).lineTo(mx + 3.2f, my - 1.6f * d);
+      c->drawPath(a.detach(), line(open ? bright : ink, 1.4f));
+      return;
+    }
     if (fKind == Tool) {
       if (fT.icon) { const float q = std::min(16.f, b.height()); fT.icon(c, SkRect::MakeXYWH(mx - q / 2, my - q / 2, q, q), ink); return; }
       const SkFont f = x.text.inter(600, kFont);
@@ -114,6 +151,7 @@ class Piece : public Button {  // the gear, the X or a window's own button: only
  private:
   Kind fKind;
   TabTool fT;
+  int fLampWas = -1;  // a lamp piece: lit at the last paint (-1 = not painted yet)
 };
 
 float pt(YGValue v) { return v.unit == YGUnitPoint ? v.value : 0; }
@@ -285,6 +323,17 @@ Button* WinTab::addSideTool(TabTool t) {
   return b;
 }
 
+Button* WinTab::addEndTool(TabTool t) {
+  Button* b = fBtnSeg->add<Piece>(Piece::Tool, std::move(t));
+  std::vector<View*> order;  // the X stays the last one
+  for (const auto& k : fBtnSeg->children()) if (k.get() != shut) order.push_back(k.get());
+  order.push_back(shut);
+  fBtnSeg->orderChildren(order);
+  relayout();
+  if (View::alive(rowRoom)) rowRoom->relayout();
+  return b;
+}
+
 Button* WinTab::addTool(TabTool t) {
   Button* b = fTools->add<Piece>(Piece::Tool, std::move(t));
   fTools->setHidden(false);
@@ -421,8 +470,11 @@ void WinTab::paint(SkCanvas* c, const Ctx& x) {
     if (!s || s == last || s->hidden()) continue;
     last = s;
     const SkRect r = s->frame();
-    c->drawRRect(SkRRect::MakeRectXY(r, kH / 2, kH / 2), solid(face));
-    c->drawRRect(SkRRect::MakeRectXY(r.makeInset(.5f, .5f), kH / 2, kH / 2), line(rim, 1));
+    // The middle is a box first, which is what the layout check takes as covering what lies under the pill; the round
+    // ends come with the outline (pillOutline above).
+    if (r.width() > kH) c->drawRect(SkRect::MakeLTRB(r.left() + kH / 2, r.top(), r.right() - kH / 2, r.bottom()), solid(face));
+    c->drawPath(pillOutline(r), solid(face));
+    c->drawPath(pillOutline(r.makeInset(.5f, .5f)), line(rim, 1));
   }
   if (fOnlyX) { c->restore(); return; }
   const SkRect N = fNameRoom->frame().makeOffset(fNameSeg->frame().left(), fNameSeg->frame().top());

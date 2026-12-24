@@ -415,6 +415,7 @@ void LoudWindow::pin(bool on) {
 }
 
 void LoudWindow::toggle(Window& w, LoudModel& m, View* anchor, std::function<void()> onSpectrum) {
+  if (m.window && w.bringBack(m.window)) return;  // it stood behind the Mixer
   if (m.window) {
     w.closeLayer(m.window);
     m.window = nullptr;

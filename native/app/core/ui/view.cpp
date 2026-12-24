@@ -323,6 +323,25 @@ void Window::fitZoom() {
 
 void Window::invalidateFrom(const View* v, const SkRect& r) {
   if (onInvalid) onInvalid(v, r);
+  if (v && split()) {  // a window behind the Mixer: what the Mixer hides of it is not drawn (a level that moves there costs nothing)
+    const View* top = v;
+    while (top->fParent) top = top->fParent;
+    if (behindOver(top)) {
+      std::vector<SkRRect> hides;
+      over->covers(hides);
+      SkRect in = SkRect::MakeEmpty();
+      if (!hides.empty() && over->alpha >= 1) {
+        in = hides[0].rect();
+        in.inset(0, hides[0].getSimpleRadii().y() + 1);  // without the bands of its round corners
+      }
+      if (!in.intersect(r)) { invalidateWin(r); return; }
+      invalidateWin(SkRect::MakeLTRB(r.left(), r.top(), r.right(), in.top()));
+      invalidateWin(SkRect::MakeLTRB(r.left(), in.bottom(), r.right(), r.bottom()));
+      invalidateWin(SkRect::MakeLTRB(r.left(), in.top(), in.left(), in.bottom()));
+      invalidateWin(SkRect::MakeLTRB(in.right(), in.top(), r.right(), in.bottom()));
+      return;
+    }
+  }
   bool hit = false;
   keptStale(v, r);
   if (floating.main) for (const SkRect& f : floating.rects) hit |= SkRect::Intersects(f, r);
@@ -652,6 +671,7 @@ void Window::layoutLayer(Layer& l) {
 }
 
 void Window::layoutAll() {
+  noteOver();
   fLayoutDirty = false;
   ++fStats.layouts;
   if (fRoot) {
@@ -716,7 +736,7 @@ void View::drawMark(SkCanvas* c, const SkRect& b, uint8_t mark) {
 }
 
 void Window::paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip) {
-  if (v->fHidden) return;
+  if (v->fHidden || v == fSkip) return;
   if (fSheetWay && v == sheet.v) {
     fSheetWay = false;
     if (fMat) fMat->meters.flush(c, fTheme);
@@ -866,7 +886,8 @@ void Window::paintOverlays(SkCanvas* c, const Ctx& x) {
       if (!vis.intersect(SkRect::MakeXYWH(w.left() + o.left() * s, w.top() + o.top() * s, o.width() * s, o.height() * s))) continue;
     }
     float alpha = v->alpha;
-    std::vector<SkRRect> over;  // what was painted after this view
+    std::vector<SkRRect> hides;  // what was painted after this view
+    const bool isOver = inOver(v);
     const View* top = v;
     for (const View* p = v->fParent; p; top = p, p = p->fParent) {
       alpha *= p->alpha;
@@ -874,7 +895,7 @@ void Window::paintOverlays(SkCanvas* c, const Ctx& x) {
       bool after = false;
       for (auto& s : p->fKids) {
         if (s.get() == top) { after = true; continue; }
-        if (after && !s->fHidden && s->alpha > 0.004f) s->covers(over);
+        if (after && !s->fHidden && s->alpha > 0.004f) s->covers(hides);
       }
     }
     if (vis.isEmpty()) continue;
@@ -882,16 +903,17 @@ void Window::paintOverlays(SkCanvas* c, const Ctx& x) {
     bool above = top == fRoot.get();
     for (auto& l : fLayers) {
       if (l.v.get() == top) { above = true; continue; }
-      if (!above) continue;
+      if (!above || (isOver && behindOver(l.v.get()))) continue;
       if (l.modal && !l.v->dimsUnder) continue;  // see-through: what is under it stays visible
       if (l.modal) ++dims;
-      if (!l.v->fHidden) over.push_back(SkRRect::MakeRect(l.v->fFrame));
+      if (!l.v->fHidden) hides.push_back(SkRRect::MakeRect(l.v->fFrame));
     }
     if (!above) continue;  // not in this window's tree
+    if (behindOver(top)) over->covers(hides);
     c->save();
     c->scale(k, k);
     c->clipRect(vis);
-    for (const SkRRect& o : over)
+    for (const SkRRect& o : hides)
       if (SkRect::Intersects(o.rect(), vis)) c->clipRRect(o, SkClipOp::kDifference, !o.isRect());
     const bool layer = alpha < 1 || dims || fVeil;
     if (layer) {  // as dimmed as the picture under it
@@ -1065,18 +1087,43 @@ void Window::paintPanes(SkCanvas* c, const Ctx& x) {
 // the tree and the layers over it, in an area that is set as the clip
 void Window::paintArea(SkCanvas* c, const Ctx& x, const SkRect& r) {
   if (fMat) fMat->meters.beginRect();
-  if (fRoot) paintTree(fRoot.get(), c, x, r);
-  fPart = Part::All;
-  if (fMat) fMat->meters.flush(c, fTheme);  // every meter of this area in one draw, over the tree, under the layers
-  for (auto& l : fLayers) {
-    if (l.modal && l.v->dimsUnder) {  // dim what is under a dialog
+  paintAll(c, x, r);
+}
+
+void Window::paintAll(SkCanvas* c, const Ctx& x, const SkRect& r) {
+  const bool test = probe != nullptr;  // the layout check sees every text, and hears where a layer begins
+  auto flush = [&] { if (fMat && !test) fMat->meters.flush(c, fTheme); };
+  auto layer = [&](Layer& l) {
+    if (test) {
+      if (onPaint) onPaint(nullptr);
+    } else if (l.modal && l.v->dimsUnder) {  // dim what is under a dialog
       c->save();
       c->drawColor(SkColorSetARGB(110, 0, 0, 0));
       c->restore();
     }
     paintTree(l.v.get(), c, x, r);
-    if (fMat) fMat->meters.flush(c, fTheme);  // meters of a floating window or dialog: inside it, under the next layer
+    flush();  // meters of a floating window or dialog: inside it, under the next layer
+  };
+  const bool apart = split();
+  fSkip = apart ? over : nullptr;
+  if (fRoot) paintTree(fRoot.get(), c, x, r);
+  fSkip = nullptr;
+  fPart = Part::All;
+  flush();  // every meter of this area in one draw, over the tree, under the layers
+  if (apart) {
+    for (auto& l : fLayers) if (l.behind) layer(l);
+    if (test && onPaint) onPaint(nullptr);
+    const View* v = fRoot.get();  // `over` is its child: painted where it stands in it
+    c->save();
+    c->translate(v->fFrame.x(), v->fFrame.y());
+    c->scale(v->fScale, v->fScale);
+    c->translate(v->scrollOff.x(), v->scrollOff.y());
+    const float k = 1 / v->fScale;
+    paintTree(over, c, x, SkRect::MakeXYWH((r.x() - v->fFrame.x()) * k - v->scrollOff.x(), (r.y() - v->fFrame.y()) * k - v->scrollOff.y(), r.width() * k, r.height() * k));
+    c->restore();
+    flush();
   }
+  for (auto& l : fLayers) if (!apart || !l.behind) layer(l);
 }
 
 bool Window::prepare(int widthPx, int heightPx, float scale, double now) {
@@ -1135,11 +1182,7 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
     probe->save();
     probe->scale(k, k);
     if (fMat) fMat->meters.beginRect();
-    if (fRoot) paintTree(fRoot.get(), probe, x, all);
-    for (auto& l : fLayers) {
-      if (onPaint) onPaint(nullptr);
-      paintTree(l.v.get(), probe, x, all);
-    }
+    paintAll(probe, x, all);
     probe->restore();
     fDirty.clear();
     fAllDirty = true;  // the next real frame draws everything
@@ -1290,6 +1333,7 @@ View* Window::ringLayer(SkPoint p) const {
   for (auto it = fLayers.rbegin(); it != fLayers.rend(); ++it) {
     View* v = it->v.get();
     if (v == fTip || v->fHidden) continue;
+    if (behindOver(v) && hitOver(p)) return nullptr;  // the Mixer lies over that edge
     if (v->fFrame.contains(p.x(), p.y())) return nullptr;
     if (v->movable && v->fFrame.makeOutset(kRing, kRing).contains(p.x(), p.y())) return v;
     if (it->modal) return nullptr;
@@ -1308,27 +1352,25 @@ bool Window::menuOpen(const View* over) const {
   return false;
 }
 
-View* Window::hitTest(SkPoint p, View** layerOut) const {
+View* Window::hitTest(SkPoint p, View** layerOut, const View* skip) const {
+  if (layerOut) *layerOut = nullptr;
+  bool passed = !split();  // `over` is still to come: it stands before the windows behind it
   for (auto it = fLayers.rbegin(); it != fLayers.rend(); ++it) {
-    if (it->v.get() == fTip) continue;  // tooltips never take the pointer
+    if (!passed && it->behind) {
+      passed = true;
+      if (View* h = hitOver(p)) return h;
+    }
+    if (it->v.get() == fTip || it->v.get() == skip) continue;  // tooltips never take the pointer
     if (View* h = hitLayer(it->v.get(), p)) {
       if (layerOut) *layerOut = it->v.get();
       return h;
     }
     if (it->modal) return nullptr;  // a dialog blocks everything under it
   }
-  if (layerOut) *layerOut = nullptr;
   return fRoot ? hitIn(fRoot.get(), p) : nullptr;
 }
 
-View* Window::viewUnder(SkPoint p, const View* skip) const {
-  for (auto it = fLayers.rbegin(); it != fLayers.rend(); ++it) {
-    if (it->v.get() == fTip || it->v.get() == skip) continue;
-    if (View* h = hitLayer(it->v.get(), p)) return h;
-    if (it->modal) return nullptr;
-  }
-  return fRoot ? hitIn(fRoot.get(), p) : nullptr;
-}
+View* Window::viewUnder(SkPoint p, const View* skip) const { return hitTest(p, nullptr, skip); }
 
 void Window::setHover(View* v) {
   if (v == fHover) return;
@@ -1433,6 +1475,7 @@ void Window::nextArea(bool back) {
   keyFocus = true;
   focus(in.empty() ? nullptr : in[0]);
   setArea(all[i]);
+  if (inOver(all[i])) raiseOver();
 }
 
 // ---- moving windows (task MWA): one mechanism for every layer, nothing per window
@@ -1450,10 +1493,83 @@ std::string Window::layerName(const View* v) {
   return s;
 }
 
+// ---- the Mixer among the windows (Window::over)
+
+bool Window::overOn() const {
+  if (!over || !View::alive(over) || !fRoot || over->fParent != fRoot.get() || !shown(over)) return false;
+  for (auto& k : over->fKids) if (!k->fHidden && k->alpha > 0.004f) return true;
+  return false;
+}
+
+bool Window::split() const { return !fLayers.empty() && fLayers[0].behind && overOn(); }
+
+bool Window::behindOver(const View* v) const {
+  for (auto& l : fLayers) {
+    if (!l.behind) return false;  // they are the first ones
+    if (l.v.get() == v) return overOn();
+  }
+  return false;
+}
+
+bool Window::inOver(const View* v) const {
+  for (; v; v = v->fParent) if (v == over) return true;
+  return false;
+}
+
+View* Window::hitOver(SkPoint p) const {
+  if (!overOn()) return nullptr;
+  const View* r = fRoot.get();
+  return hitIn(over, {(p.x() - r->fFrame.x()) / r->fScale - r->scrollOff.x(), (p.y() - r->fFrame.y()) / r->fScale - r->scrollOff.y()});
+}
+
+void Window::invalidateLayer(const View* v) {
+  SkRect r = v->fFrame.makeOutset(12, 12);
+  r.fTop -= std::max(v->headRoom, 24.f) * v->fScale;  // its pill stands above it
+  invalidateWin(r);
+}
+
+void Window::raiseOver() {
+  if (!over) return;
+  for (auto& l : fLayers) {
+    View* v = l.v.get();
+    if (l.behind || l.modal || l.closeOutside || l.menu || !v->movable || v->onTop || v == fTip || isNotice(v)) continue;
+    l.behind = true;
+    invalidateLayer(v);
+  }
+  std::stable_partition(fLayers.begin(), fLayers.end(), [](const Layer& l) { return l.behind; });
+}
+
+void Window::noteOver() {
+  const bool on = overOn();
+  if (on == fOverWas) return;
+  fOverWas = on;
+  if (on) raiseOver();
+  else for (auto& l : fLayers) l.behind = false;  // the same order without it
+}
+
+bool Window::bringBack(View* v) {
+  if (!behindOver(v)) return false;
+  raiseLayer(v);
+  return true;
+}
+
+View* Window::keyLayer() const {
+  View* t = topLayer();
+  return behindOver(t) ? nullptr : t;
+}
+
 // The pressed window comes to the front, unless a menu, pop-up, dialog or notification is above it.
 void Window::raiseLayer(View* v) {
   size_t i = 0;
   while (i < fLayers.size() && fLayers[i].v.get() != v) ++i;
+  if (i < fLayers.size() && fLayers[i].behind) {  // in front of the Mixer, still under menus, dialogs and notices
+    fLayers[i].behind = false;
+    size_t end = i + 1;
+    while (end < fLayers.size() && (fLayers[end].behind || !(fLayers[end].modal || fLayers[end].closeOutside || fLayers[end].v->onTop || !fLayers[end].v->movable))) ++end;
+    std::rotate(fLayers.begin() + i, fLayers.begin() + i + 1, fLayers.begin() + end);
+    invalidateLayer(v);
+    return;
+  }
   if (i + 1 >= fLayers.size() || !v->movable || fLayers[i].modal) return;
   for (size_t k = i + 1; k < fLayers.size(); ++k)
     if (fLayers[k].modal || fLayers[k].closeOutside || !fLayers[k].v->movable) return;
@@ -1583,6 +1699,7 @@ void Window::route(const PointerEvent& in) {
     while (f && !(f->canFocus() && f->fEnabled)) f = f->fParent;
     if (f || !layer) focus(f);
     if (layer) raiseLayer(layer);
+    else if (inOver(h)) raiseOver();
     bool grab = layer && layer->movable && e.button == 0;  // nobody takes the press: it moves the window
     for (View* v = h; v; v = v->fParent) {
       if (!v->fEnabled || !v->dragsLayer(v->toLocal(p))) grab = false;
@@ -1686,12 +1803,12 @@ bool Window::key(const KeyEvent& e) {
   // Space plays and stops the song wherever the focus is: a clicked button, a menu or a dialog never takes it (Enter
   // presses the focused button). Exceptions: typing, setting a new shortcut and views with a use of their own for it.
   if (e.key == Key::Space && !keyCapture && !(fFocus && fFocus->typing())) {
-    bool own = topLayer() && topLayer()->ownsSpace();
+    bool own = keyLayer() && keyLayer()->ownsSpace();
     for (View* v = fFocus; v && !own; v = v->keysTo ? v->keysTo : v->fParent) own = v->ownsSpace();
     if (!own) return runShortcut(e);
   }
   // the top layer (an open menu or dialog) gets keys first
-  if (View* t = topLayer()) {
+  if (View* t = keyLayer()) {
     if (t->key(e)) return true;
     if (e.key == Key::Escape && !t->stays) { closeLayer(t); return true; }
   }
@@ -1715,7 +1832,7 @@ bool Window::key(const KeyEvent& e) {
 bool Window::text(const TextEvent& e) {
   if (fFocus && !View::alive(fFocus)) fFocus = nullptr;
   // an open menu takes typed letters first (task VMN: typing finds the entry)
-  if (View* t = topLayer(); t && t->text(e)) return true;
+  if (View* t = keyLayer(); t && t->text(e)) return true;
   for (View* v = fFocus; v; v = v->keysTo ? v->keysTo : v->fParent)
     if (v->fEnabled && v->text(e)) return true;
   return false;
@@ -1728,6 +1845,7 @@ View* Window::openLayer(std::unique_ptr<View> v, SkPoint at, bool modal, bool cl
   const SkPoint home = at;
   const bool centred = modal;
   bool moved = false;
+  noteOver();  // it may have appeared since the last layout: this window is newer
   if (p->movable && (p->floats || (!modal && !closeOutside))) {  // back where it was left
     auto it = places.find(layerName(p));
     if (it != places.end()) { at = it->second; moved = true; closeOutside = false; if (p->floats) modal = false; }

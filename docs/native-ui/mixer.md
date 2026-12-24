@@ -266,11 +266,21 @@ drawn over it.
 - The Mixer's coordinates are unchanged (points of the arrangement screen, which starts at the window's upper left corner).
 - `MixerPanel::room()` is what it may fill: the screen and what the devices cover below it, down to the transport bar. So
   opening the devices neither moves the Mixer nor makes it shorter (before, it was fitted back above them).
-- In front of the Mixer: everything that is a window layer (`Window::openLayer`): Settings, menus, pop-ups, dialogs, and
-  also Loudness, Chord Match, the Push window and plug-in windows. NOT DONE: an order among the layers (the Mixer over the
-  other tool windows, a plug-in window in front only after it is grabbed, the Mixer in front again after a click on it).
-  That needs a rank per layer in `Window`, or the Mixer as a layer.
-- The note window stays a child of ArrangeScreen: under the Mixer. If it becomes a layer it stands in front.
+- The Mixer among the floating windows (`Window::over`, core/ui/view.h, set to OverFrame by AppCore). Ilja: "Unless you have
+  a VST window, when you grab it, you can put it over the mixer." So the one touched last is in front:
+  - When the Mixer opens, or is pressed, every floating window (plug-in windows, Loudness once pinned, Chord Match, Push,
+    assistant, analysers, floating devices) goes behind it (`raiseOver`). They stay open and keep their order.
+  - A window that is pressed, opened or asked for again comes in front of it (`raiseLayer`, `openLayer`, `bringBack`).
+  - Never behind: menus, pop-ups that a press outside closes, dialogs, notices, and layers with `View::onTop` (Settings also
+    when it was moved aside, the Mixer's own ⚙ menu, the lesson card, the MIDI learn outlines).
+  - How: `Layer::behind`; those layers are always the first ones in the list and are painted between the rest of the tree and
+    the Mixer (`paintAll`), hit-tested in the same order. With none behind, painting is what it was. Keys and Escape pass a
+    window that is behind. What changes in a window where the Mixer hides it paints nothing.
+  - Plug-ins' own system windows: the Mixer's shape is cut out of one that is behind it (`AppCore::plugCovered`), and a
+    click on the rest of it goes to the app and brings it in front.
+  - A command that closes its window when run again (Time Machine, Loudness, Feel, Chance, Slide) first brings it in front if
+    it stands behind the Mixer. A new such window should ask `bringBack` too.
+- The note window (PR 1328: a child of the root, `Window::sheet`) stands under the Mixer.
 - Tests: mixer_test "with the devices open the Mixer keeps its height and stands over them", the pointer is on the Mixer
   there, its ground is what shows, a part drawn again is the same, it stands over the transport bar, back at its size.
 
@@ -340,3 +350,81 @@ The Fun pictures, Level meters as a picture and the scrolling stereo field are g
   with the same sound, 64 spectrogram rows, the eight kinds large at three widths and small in the pan, the pan as a plain line,
   the menu's two halves, settings both ways, pictures that are gone).
 
+
+## Compare, Ref, history, notes, Clash marks (24 Dec 2026, Mixer redesign part 3)
+
+Ilja's picks of 23 Dec 2026 (rounds 4 to 6). Code: `mixer/compare.cpp`; the pill's buttons in `MixerPanel`'s constructor.
+
+- **The pill's end**, between the gear and the X: **A** and **B** (lit buttons that keep their size), a **square arrow** that
+  opens the compare bar (`TabTool::square`, down while closed, up while open, same size), and **Ref**. Left of the gear, after
+  Picture: the **history** button. `WinTab::addEndTool` puts a tool into the end pill.
+- **Two mixes.** A mix is volume, pan, mute, solo and the Master's level (`mixCapture`). They live in the song as
+  `mxab {cur, other, names}`: which one is on, the settings of the other, and their names. A switch is one undo step
+  (`Song::recallMix` takes the `mxab` key along). The first switch to B starts B as a copy of A.
+- **The compare bar** (`CompareBar`, 30 points, takes 36 from the channels) reads, left to right: how many channels differ
+  between A and B (the Master counts as one), the two mixes with their names and their loudness, Copy A to B (or B to A),
+  Match loudness, Blind test, Switch on the bar, Keep as a version. A click on a mix switches to it, a double-click or a
+  right-click names it. In a narrow Mixer the texts get shorter in four steps (`CompareBar::lay`).
+- **Loudness of a mix**: the mean of the Master's short-term LUFS while that mix plays, over about the last ten seconds,
+  starting 3.2 s after a switch (the short-term window must hold only that mix). Kept per session, not in the song.
+- **Match loudness** (on to begin with): the louder mix plays quieter by the difference, at most 12 dB. The turn-down is
+  the engine's listening stage (`{"cmd":"listen",...,"trim":dB}`, `native/engine/mix/np_listen.h`, sent by
+  `AppCore::sendListen` from `MixerPanel::matchDb`): behind the Master's effects and behind the meters. So the mix sounds
+  the same only quieter, the measuring never sees its own turn-down, and the song, exports and bounces are untouched. It is
+  released while the reference sounds and when the Mixer closes. With Settings > Audio > Bit perfect nothing may stand
+  behind the Master, so nothing is turned down (`matchCan`).
+- **Blind test**: A and B become 1 and 2 in an order drawn by chance, the channels are covered (`BlindCover`), the bar and
+  the ⚙ menu stop saying which mix is on, and the notices too. Switching it off (or closing the bar, or the Mixer) says
+  which was which.
+- **Switch on the bar**: while the song plays, a switch waits for the next bar line (`Song::sigs.barEnd`); the waiting
+  mix has a dashed outline. It also comes when the song stops or jumps back. A click on the mix that is on calls it off.
+- **Keep as a version** asks for a name and adds the mix that is on to the snapshots (`S.snaps`, ⚙ menu, Snapshots).
+- **Ref** runs the command `ref.flip` (the reference song in place of the mix, `rest/references.cpp`); a right-click opens
+  the reference songs (`ref.panel`). While the reference sounds (`ArrangeScreen::refIsOn`) the channels are dimmed and the
+  Master's key reads "Ref · name" (`MixerPanel::refName`), because only the Master carries what you hear.
+- **The Mixer's own history** (`MixerPanel::history`, the pill's clock button): a list of the Mixer's moves, newest first,
+  each as a line that says what moved ("Kick -1.9 → -2.9 dB", "Bass muted", "3 faders together +1.5 dB", "Mix B on"). It
+  follows volume, pan, mute, solo, sends, send before/after the fader and effects on/off, not effect settings. The same
+  control moved again within a second stays one line; back where it was leaves no line. A click on a line puts the Mixer
+  back as it stood then, as one undo step, and keeps the later lines (they are pale). The arrangement's undo and redo walk
+  the same lines (`noteStep(nullptr, true)` looks for a state it knows). 80 lines, this session only, a new song starts anew.
+- **Notes on channels**: Settings > Mixer > Notes (`mixer.notes`, off to begin with) gives every channel a line under its
+  name. A click writes the note (`MixerPanel::editNote`, `Song::setNote`, track key `note`, saved with the song).
+- **Clash marks** (`mixer.clashMarks`, on to begin with; the switch is under the left half of the picture menu, in the ⚙
+  menu's channel map and in Settings > Mixer): on every picture but Clash itself, the number of the channel that fights this
+  one for the same part of the sound, in red at the picture's upper right. The marks need the same measuring as the Clash
+  picture, so `clashLive` is on while they are (`MixerPanel::clashMarked`): three bands per sounding channel four times a second.
+- Tests: `tests/mixer_compare_checks.h` (run by mixer_test): the pill, the bar and its parts, A/B in the song with undo, save
+  and reopen, names, Match loudness with a fed Master meter, Switch on the bar, Blind test, Keep as a version, Ref, the
+  history with its window, notes, the marks and their switch. The engine's trim: `tools/native-lab/np_listen_check.py`.
+
+## An opened channel (24 Dec 2026, Mixer redesign part 3)
+
+A click on a section of a channel opens that channel: it stands 134 points wide (`MixerPanel::handWidth`) and shows that
+section's larger controls. One channel at a time with one section (`MixerPanel::openSection(track, sec, fx)`,
+`openTrack`, `openSec`); the same click again closes it. The channel is selected like any other. Code: `mixer/open_strip.cpp`.
+
+- **Picture** (a click on it): the picture 108 points high.
+- **Effects** (a click on an effect's tile): every effect as a block with its name, its on/off dot in front, and dials for
+  its first three settings (`song::knobsOf`), as many blocks with dials as the height holds, the clicked one first. A dial
+  is 26 points; dragging it turns the knob (`ArrangeScreen::turnKnob`, one undo step for a turn). The name is dragged like a
+  tile (reorder, to another channel, Alt copies); a right-click opens the effect's menu. "+ effect" adds one. A double-click
+  on a tile still goes to the device: its second click means the tile clicked first, wherever the channels moved to.
+- **Sends** (a click on a send's name): each send with a dial, its amount and Before / After the fader; "+ send to a new
+  return". A click on a send's name used to set it to 0; that is gone.
+- **Level** (a click on the dB numbers beside the fader): Peak, Average, Range and, with a compressor on the channel, Comp
+  as numbers beside the level (also shown with the other sections), and finer dB ticks. The level keeps its width.
+- Opening is done after the click (`openLater`, in `wake`), because the widths change under the pointer. The Level meters
+  view opens nothing.
+
+Cost of part 3 (mixer_test, 1440 x 900, CPU raster, Linux container, two runs side by side on the same machine, the bar
+closed and no channel opened, as the Mixer stands most of the time): a frame while the song plays 6.09 ms with the Clash
+marks and 6.11 ms without, a fader drag frame 6.35 and 6.38 ms, a full redraw 42.3 and 42.1 ms. So the marks cost nothing
+that can be measured; the notes, the history and the compare bar draw only when they change. Not measured against a build
+of part 2 on the same machine (part 2's own numbers, 3.0 / 3.3 / 25 ms, come from another one).
+
+A lamp on a window's pill (A and B here): when it goes on or off, its whole piece of the pill is drawn again, not only the
+lamp and the light engine's reach (`Piece::paint` in `core/ui/win_tab.cpp`). The side of the smaller area ran through the
+pill's round end, where the arrangement's tool pill shows under it, and Skia does not draw a round shape cut in two the same
+to the last bit as one drawn whole (arrange_test, "with the Mixer open too"). For the same reason the pills are drawn from
+straight pieces (`pillOutline`).

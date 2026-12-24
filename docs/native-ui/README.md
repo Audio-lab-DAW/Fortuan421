@@ -52,6 +52,8 @@ Stage briefs: `/mnt/project-files/cpp-ui/stage-briefs.md` in the project (COMMON
 
 ## Files here
 
+- [design-language.md](design-language.md): how the app looks (flat, uniform): the rules, Ilja's picks of 24 Dec 2026, which dial
+  and slider stands where, and the theme Fortuan flat. Read it before changing how any part looks.
 - [parity.md](parity.md): the parity list, one checkbox per line, grouped by stage, then the switch audit. Each stage thread starts
   with its own section.
 - [parity.json](parity.json): the same lines with ids, stage, area, source and `done`; switches with status and plan.

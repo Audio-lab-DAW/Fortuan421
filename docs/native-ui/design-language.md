@@ -1,0 +1,170 @@
+# The design language (flat look)
+
+One look for the whole app: flat, uniform, less busy, easier to look at. Ilja asked for it on 24 December 2026
+("it looks a lot like a mobile app"). This page is the reference for everyone who draws something in `native/app/`.
+The review page with the live picture and the dials is linked from project memory `design-language.md`.
+
+State: the language ships as a theme of its own, **Fortuan flat** (`themes/flat.tokens.json`, id `flat`, Settings >
+Look > Theme). Orbit night stays the default and its colours are not changed, so nothing moves for anyone until the
+theme is picked. The one part that already applies to every theme is the light: no glow, only edges (rule 7). The
+app's parts take the look one after another (the list at the end); a part that has not been done yet looks in Fortuan
+flat as it does in any other dark theme.
+
+## The rules
+
+Above all of them: **no function, no button and no live display goes away** (Ilja, 24 December: the song still scrolls
+past every edge and zooms like a picture, the Mixer still shows a compressor working, sound clips keep their double
+wave). The language changes how things are drawn, never what they do.
+
+1. **Flat panels over one song.** Track headers, devices, the Mixer and the transport bar keep floating over the
+   arrangement, which scrolls past every edge. They are drawn flat: one grey, one thin line, no grain, no bevel.
+2. **Grey for the tools, colour for the music.** Buttons and menus are grey. Colour belongs to tracks and clips, to
+   a device's own colour, and to the states that must be seen at once: selected, mute, solo, record. A setting's value
+   (a slider, a tick) fills with the accent.
+3. **One accent.** One colour means selected or switched on (`Theme::accent`).
+4. **Track colours in few places.** A track's colour shows on its clips, its header mark and its Mixer key, and in
+   the Mixer's level and pictures, nowhere else. Ilja keeps the vivid colours of today; a theme can ask for one band
+   instead, every colour at the same lightness and strength (`Theme::trackCol`, OKLCH, keys `lkBandL`, `lkBandC`).
+5. **One scale of corners.** Sharp, Ilja's pick: small marks 1, controls 2 (`flatFace`'s default,
+   `Theme::radius + 1`), menus 3 (`Theme::radiusL`), windows 4. The window pill stays as the one round shape. No new
+   sizes.
+6. **Thin lines only.** Every line is one pixel. A group gets a thin outline in its colour with its name set into the
+   line (Ilja's pick for the Mixer, 23 December), never a thick frame.
+7. **Depth by grey steps; nothing glows.** Raised is one step lighter, sunk one step darker. A lit button (Mute,
+   Solo, Record) is a solid colour and throws no glow on the panel around it; only the edges of the buttons beside it
+   catch its light, as one sharp line whose strength follows how real light falls off (Ilja, 24 December; `Lit`,
+   docs/native-ui/materials.md, "Light on edges only"). No new glow, grain, vignette, gradient or inner shadow.
+8. **Glass only where something is behind it.** A window that floats over the song may be glass. The bars and panels
+   are solid.
+9. **One face per kind of control.** One button (`ui::flatFace`), one choice (`SegRow`), one list, one tick box or
+   switch (`Toggle`). Dials and sliders are one small family in which every shape means one thing ("Dials, sliders
+   and how a device is laid out" below). Use the shared widget; never draw a local copy.
+10. **Desktop sizes.** Buttons 22 points high, rows 28, spacing in steps of 4, icons 16; Ilja works at the roomy
+    Density (26 and 32).
+11. **Quiet writing.** Sizes from the theme (`fs1` 11, `fs2` 12, `fs3` 13, `fs4` 15), weights 400 and 600, section
+    names in normal writing and not in capitals. Numbers are set in the text's own typeface with digits of equal
+    width (Ilja, 24 December: "a normal font", on every read-out), not in a typewriter face.
+12. **Calm icons, and motion kept.** Icons are line drawings with no box until the pointer is on them; menus, Settings
+    and the browser keep their family colours.
+    The animations stay (Ilja: "I still want a lot of animations"): short, eased, and each with a reason, such as
+    something opened, moved or changed. They run through `animate()` and stop when nothing moves
+    (docs/perf/cpu-rules.md).
+
+## Colours
+
+Never write a new literal colour in drawing code. Take a theme token (`ui::Theme`) or pass a page grey through
+`pageC()`, which maps it onto the theme's grey steps. 1.841 holds 1,014 different literal colours; they move into the
+theme part by part, and adding one makes that longer.
+
+| Token | Meaning in the flat theme |
+| --- | --- |
+| `display` | a well: something sunk in (value fields, pictures) |
+| `bg` | the ground of the song |
+| `chrome`, `panel` | a panel |
+| `panel2` | half a step above a panel |
+| `strip` | a control's face |
+| `line` | the one-pixel line |
+| `ink`, `lab`, `mut`, `dis` | text, label, quiet, not available |
+| `accent`, `onAccent`, `accentFill` | selected or on, the writing on it, its darker fill |
+| `rec`, `warn`, `ok` | record and over, warning, fine |
+| `unit` | units beside numbers: the label grey, not amber |
+
+The file is written by `tools/native-app/make_flat_theme.py` from five choices (tone, tint, accent, clip colour,
+corners) and is never typed by hand. `--check` tells whether the file is what the script writes. The greys and the
+track colours are made in OKLCH, so equal lightness looks equally light for every hue.
+
+A theme with `lkBandL` and `lkBandC` shows every track colour inside one band: `Theme::trackCol(color)` keeps the hue
+and sets lightness and strength (yellows get a little more light, greys stay grey); `clipCol` gives the same colour
+for clips. The song's own colours are not changed. `Theme::flat` is true for the flat theme; drawing code may ask it
+where the flat look needs another branch.
+
+## Decided and open
+
+Ilja's picks of 24 December (his line of codes on the review page: PN2 CO1 TO2 TI1 AC0 CC3 CS2 SW1 LI4 DL2 DI2 CP2 SE2
+GS2 IC2 LB1 NU1 DN3):
+
+| What | His pick | In the app |
+| --- | --- | --- |
+| Panels | float, drawn flat | step 2 |
+| Corners | sharp: marks 1, controls 2, menus 3, windows 4 | `radius` 1, `radiusL` 3 in the flat theme; windows with step 4 |
+| Greys | medium, neutral | the flat theme |
+| Accent | the blue of Orbit night | the flat theme |
+| Track colours | vivid, as now | the flat theme keeps the song's colours (`lkBandL` 0) |
+| Setting controls | filled with the accent, tick boxes in place of switches | step 3 |
+| Light | no glow, only the edges beside a lit button | built, every theme (materials.md) |
+| Devices | their own colours; cap and pointer as the standard dial, the others by purpose | step 5, the section below |
+| Clips | a soft title bar, selected as now | the flat theme (`lkHead` -0.38) |
+| Glass | windows only: bars and panels solid | step 2 |
+| Icons | family colours kept | no change |
+| Small labels | normal writing, no capitals | step 3 |
+| Numbers | the text typeface, digits of equal width (`fn::utf8::drawDigits`, core/safe_text.h) | the transport bar first, the rest with steps 3 and 5 |
+| Size | roomy | the Density setting |
+
+Kept as they are: the tempo box and the clock with ticks and T+, the loop ends' section colours, the cartouche pill, the
+animated assistant, the animations.
+
+Nothing is open. Until a part below is built, the app keeps today's dials and sliders.
+
+## Dials, sliders and how a device is laid out
+
+Ilja picked the parts on 24 December (05:19) and left the placing open ("You decide where to put it", "it should all be
+practical", "visually explain things with the design language ... so someone understands visually what something is
+and does"). He approved the placing below the same morning (06:29: "everything looks really good for the dials ... all
+the rules look good ... This is what I wanted"). Every shape means one thing, so a control can be read before its
+name. Not built yet (step 5); the review page draws all of it, with five devices laid out by these rules.
+
+| Control (code on the review page) | Means | Where |
+| --- | --- | --- |
+| Cap and pointer (DI2) | the standard | any value that moves smoothly; a small one is a trim that is set once |
+| Notch and ring, big (DI9) | the lead | the one value of a device reached for first; one in a device, at most one in a group |
+| Cap and scale (DI12) | steps | 3 to 12 fixed positions: wave shape, slope, note lengths. One mark a position, the pointer clicks |
+| Number in the cap (DI11) | a count | whole numbers with too many steps to mark (semitones, voices, steps), and rows too tight for a line of numbers |
+| Cap with its bar (DI13) | moved by something | a value an LFO, an envelope or automation moves: the cap is the setting, the bar shows where it is now and how far it gets moved |
+| Needle (DI8) | a balance | between two things: dry and wet, left and right, A and B. It points at the side that gets more |
+| Fill slider (VS1) | the standard slider | values set once, and lists of the same kind of value |
+| Blocks (VS6) | a choice | one block an option; amounts in steps fill up to the value |
+| Underline (VS3) | two ways | values that go both ways from the middle: pan, offset, detune |
+| Name inside (VS4) | narrow places | the Mixer channel and the track header |
+
+Out, because Ilja did not pick them: the sunk-in screen dials of 12 December (DI5), the thin ring, the thick arc, the
+two-step cap, the fill with an end line, the track with a handle.
+
+The rules for arranging them (codes AR1 to AR9 on the review page):
+
+1. **Left to right, as the sound passes.** In, what is done to it, out. Mix and Output are the last controls of every
+   device, in the same place.
+2. **One lead, three sizes.** The lead is the big dial and stands first in its group. Three sizes and no more: lead,
+   standard, trim.
+3. **Groups by distance, not boxes.** 8 points inside a group, 20 between groups, one small name above each. A group
+   gets an outline only when it can be switched off; its tick box then sits in the line (rule 6 above).
+4. **A control stands under its part of the picture.** Where a device has a picture, each control sits under the part
+   it changes, and the picture moves with it (an envelope's four dials under its four parts).
+5. **Pairs face each other.** Low cut and High cut colour the part that passes, so their arcs face each other, with
+   the band between them; Attack and Release stand either side of the curve they shape.
+6. **A balance is a needle between its two names**; the name that gets more is the brighter one.
+7. **What moves by itself shows it**: its bar, or a second thin arc on a lead dial; the mover names what it moves.
+8. **Steps look like steps**: a scale or blocks, never a smooth dial. A smooth value has no marks. A two-way value
+   starts from the middle.
+9. **Dials to play, sliders to set.** What is turned while listening is a dial, five in a group at most; what is set
+   and left, and lists of the same kind of value, are sliders.
+
+What they lean on: the FAA Human Factors Design Standard, chapter 6 (controls used together are grouped with their
+displays, a fixed sequence runs left to right, no more than three sizes, steps get a selector with a moving pointer
+and a fixed scale); Nielsen Norman Group on natural mappings, proximity and common region; a study that found no
+difference in speed between knobs and sliders (Gelineck and Serafin, NIME 2009), so room and meaning decide.
+
+Sound waves (Ilja, 24 December): the double wave stays; its outer layer gets lighter where a hit lands and fades back
+over the tail. How much: halfway between the two strengths he compared ("a mix between soft and strong"), at the
+hardest hit 54 % white mixed into the wave's colour and an alpha of 0.89. Hit marks stand on warped clips only. The
+recipe is in the project files (design-language/wave-impact-recipe.md) and is built by its own thread.
+
+## Order of the roll-out
+
+1. The base: the theme's greys, text, accent, corners and clip title bar, thin group outlines, a band for track
+   colours for themes that ask for one; in every theme the light on edges only. (built)
+2. The main window: headers, devices, bar, groups.
+3. Controls and Settings: tick boxes, choices, lists, value bars, fields.
+4. Windows and menus.
+5. Devices and instruments.
+6. Mixer and note editors, with the threads that redesign them.
+7. The clean-up: literal colours into the theme, and a check in the build that refuses new ones.

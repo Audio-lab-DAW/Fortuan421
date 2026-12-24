@@ -148,8 +148,8 @@ int main(int argc, char** argv) {
   check(s >= 40 && rec >= 40, "a lit Solo lights Mute and record next to it (" + std::to_string(s) + ", " + std::to_string(rec) + ")");
   SkRect lamp = onTrack(1, 0);
   int glow = change(off, on, SkRect::MakeXYWH(lamp.left() + 3, lamp.top() - 3, lamp.width() - 6, 2.5f));
-  // the glow is 80% weaker than before 22 Dec (Ilja): faint, and still there
-  check(glow >= 8 && glow <= 54, "it glows faintly on the header around it (" + std::to_string(glow) + ")");
+  // no glow at all (Ilja, 24 Dec 2026): a lit button lights the buttons beside it and nothing of the header around it
+  check(glow <= 2, "it does not glow on the header around it (" + std::to_string(glow) + ")");
   {  // light that lands on a button stays inside it: nothing changes on the header just outside the Solo button's far side
     SkRect nb = onTrack(1, 1);
     const int spill = change(off, on, SkRect::MakeXYWH(nb.left() + 3, nb.bottom() + 0.5f, nb.width() - 6, 2));
@@ -161,14 +161,14 @@ int main(int argc, char** argv) {
   click(onTrack(2, 1));
   check(change(off, grab(true), onTrack(1, 1)) <= 2 && change(off, grab(true), onTrack(2, 0)) <= 2, "off again: the light is gone");
   samePicture("tracks, off again");
-  {  // R (Read): its glow goes when it is switched off (it stayed: the lamp followed the lanes, not the button)
-    SkRect r = onTrack(1, 4), above = SkRect::MakeXYWH(r.left() + 3, r.top() - 3, r.width() - 6, 2.5f);
+  {  // R (Read): its light goes when it is switched off (it stayed: the lamp followed the lanes, not the button)
+    SkRect r = onTrack(1, 4), beside = onTrack(1, 3);  // the button beside it, which catches its light
     check(S->tracks[1].read, "R is on to start with");
     SkBitmap rOn = grab(true);
     click(r);
     SkBitmap rOff = grab(true);
-    const int g = change(rOn, rOff, above);
-    check(!S->tracks[1].read && g >= 8, "R off: its glow is gone at once (" + std::to_string(g) + ")");
+    const int g = change(rOn, rOff, beside);
+    check(!S->tracks[1].read && g >= 8, "R off: its light on the button beside it is gone at once (" + std::to_string(g) + ")");
     samePicture("tracks, R off");
     click(r);
     check(S->tracks[1].read && change(rOn, grab(true), r.makeOutset(ui::Lit::kHalo, ui::Lit::kHalo)) <= 2, "R on again: the same light as before");
@@ -199,7 +199,8 @@ int main(int argc, char** argv) {
       click(part(p));
       on = grab(true);
       const int g = change(off, on, above(part(p)));
-      check(g >= 8, std::string("the strip's ") + name + " glows when it is on (" + std::to_string(g) + ")");
+      check(app.ui().materials().light.lampAt({part(p).centerX(), part(p).centerY()}) && g <= 2,
+            std::string("the strip's ") + name + " is a lamp when it is on, without a glow (" + std::to_string(g) + ")");
       if (p == dev::TrackStrip::Rec) {
         const int nb = change(off, on, part(dev::TrackStrip::Solo));
         check(A->armed(S->tracks[1].id) && nb >= 20, "record is armed and lights Solo beside it (" + std::to_string(nb) + ")");
@@ -230,7 +231,8 @@ int main(int argc, char** argv) {
       on = grab(true);
       const fm::Value ph = S->value().get("tracks").at(1).get("phase");
       const int g = change(off, on, SkRect::MakeXYWH(r.left() + 2, r.top() - 2, r.width() - 4, 1.5f));
-      check(ph.isBool() && ph.boolean() && g >= 8, "phase on a track header glows when it is on (" + std::to_string(g) + ")");
+      check(ph.isBool() && ph.boolean() && app.ui().materials().light.lampAt({r.centerX(), r.centerY()}) && g <= 2,
+            "phase on a track header is a lamp when it is on, without a glow (" + std::to_string(g) + ")");
       shot("tracks-phase");
       samePicture("tracks, phase on");
       click(r);
@@ -268,7 +270,7 @@ int main(int argc, char** argv) {
       SkRect w = q->winRect();
       return q->toolRect(p).makeOffset(w.x(), w.y());
     };
-    // a lit button glows on the strip just above it
+    // the strip just above a lit button: no glow falls on it
     auto glows = [&](const SkBitmap& a, const SkBitmap& b, SkRect r) { return change(a, b, SkRect::MakeXYWH(r.left() + 3, r.top() - 1.5f, r.width() - 6, 1)); };
     ui::MixerPanel* M = A->mixer();
     check(!tool(ui::MixerStrip::Mono).isEmpty() && M->mixButton(0) && M->mixButton(1), "the Master shows Mono, Dim and L/R; A and B are on the Mixer's pill");
@@ -276,7 +278,7 @@ int main(int argc, char** argv) {
       off = grab(true);
       click(tool(p));
       const int g = glows(off, grab(true), tool(p));
-      check(g >= 8, std::string(name) + " glows when it is on (" + std::to_string(g) + ")");
+      check(app.ui().materials().light.lampAt({tool(p).centerX(), tool(p).centerY()}) && g <= 2, std::string(name) + " is a lamp when it is on, without a glow (" + std::to_string(g) + ")");
       click(tool(p));
     }
     {  // A and B are lit buttons of the light engine on the pill: they light up, and are the same size lit and unlit

@@ -232,6 +232,7 @@ std::vector<DeviceState> devicesOfTrack(const Value& t) {
     Value on = f.get("on");
     s.on = !(on.isBool() && !on.boolean());
     Value p = f.get("p");
+    s.nest.clear();  // only the song's own curve and steps: a song saved without them keeps none, so that it sounds as it was saved
     s.read(*d, p, "bands");
     s.rc = remotesOf(f.get("rc"));
     if (Value S = p.get("steps"); s.type == "arp" && S.size())
@@ -326,6 +327,11 @@ Value fxValue(const Value& old, const DeviceState& s) {
     }
   }
   if (s.type == "arp") p = fm::objWith(p, fm::key("steps"), stepsValue(s.steps));
+  if (const DeviceDef* d = Catalog::get().fx(s.type))  // a drawn curve, steps, a second state, as the engine reads them; none in the state: none in the song
+    for (auto& k : d->lists) {
+      auto it = s.nest.find(k);
+      p = it != s.nest.end() ? fm::objWith(p, fm::key(k), it->second) : fm::objWithout(p, fm::key(k));
+    }
   if (hasSidechain(s.type)) {
     const bool own = s.keySrc.empty(), inSrc = s.type == "duck" || s.type == "ftvs";
     if (own) p = fm::objWithout(fm::objWithout(p, fm::key("sc")), fm::key("src"));

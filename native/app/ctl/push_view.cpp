@@ -215,7 +215,7 @@ bool PushView::pointer(const PointerEvent& e, SkPoint local) {
 
 ui::View* openPushWindow(ui::Window& w, Hub& hub) {
   for (ui::View* l : w.layers())
-    if (l->describe() == "Push 1") return l;
+    if (l->describe() == "Push 1") { w.bringBack(l); return l; }
   auto v = std::make_unique<PushView>(hub);
   return w.openLayer(std::move(v), {40, 60}, false, false);
 }

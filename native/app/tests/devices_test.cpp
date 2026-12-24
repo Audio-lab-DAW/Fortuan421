@@ -586,6 +586,7 @@ int main(int argc, char** argv) {
           for (SkPoint by : {SkPoint{-25, 0}, SkPoint{25, 0}, SkPoint{0, -25}, SkPoint{0, 25}}) {
             DeviceState s = s0;
             h.set(s, {h.x + by.x(), h.y + by.y()}, by);
+            if (!h.part.empty() && !s.same(s0)) moved = true;  // a point of a curve or a step's bar moves a list, not a number
             for (auto& k : h.keys) {
               const ParamDef* q = fx.param(k);
               if (!q) continue;
@@ -599,6 +600,131 @@ int main(int argc, char** argv) {
       }
       std::printf("     %d effect pictures of their own, %d grab points\n", pics, grabs);
       check(pics >= 8 && dead == 0 && out == 0, "effect pictures: every grab point moves its value and stays in range");
+    }
+    {  // the LFO Shaper's curve: a new device has one, a preset brings its own, the song keeps it, and a song without one stays so
+      const DeviceDef* sh = Catalog::get().fx("shaper");
+      const fm::Value made = sh ? newFx(*sh, "s1") : fm::Value();
+      check(made.get("p").get("pts").size() == 3, "LFO Shaper: a new one has a curve the engine can play");
+      const Preset* gate = nullptr;
+      if (sh) for (auto& q : sh->presets) if (q.id == "g4") gate = &q;
+      const fm::Value preset = gate ? newDevice(*sh, "s2", *gate) : fm::Value();
+      const size_t gateN = gate && gate->lists.count("pts") ? gate->lists.at("pts").size() : 0;
+      check(gateN >= 16 && preset.get("p").get("pts").size() == gateN, "LFO Shaper: a preset brings its own curve");
+      auto shaperOf = [](const fm::Value& fx) {
+        fm::ObjBuilder t;
+        t.set(fm::key("fx"), fm::makeArr(std::vector<fm::Value>{fx}));
+        for (auto& st : devicesOfTrack(t.build())) if (st.type == "shaper") return st;
+        return DeviceState();
+      };
+      const DeviceState back = shaperOf(preset);
+      check(gateN && back.nest.count("pts") && fm::equal(back.nest.at("pts"), gate->lists.at("pts")) && fxValue(preset, back).get("p").get("pts").size() == gateN, "LFO Shaper: the curve comes back from the song as it went in");
+      const fm::Value bare = fm::objWith(made, fm::key("p"), fm::objWithout(made.get("p"), fm::key("pts")));
+      const DeviceState none = shaperOf(bare);
+      check(none.type == "shaper" && !none.nest.count("pts") && !fxValue(bare, none).get("p").find("pts"), "LFO Shaper: a song saved without a curve keeps none, so it sounds as it did");
+      const InstPic* ip = fxPic("shaper");
+      DeviceState e = sh ? DeviceState::fresh(*sh, "s3") : DeviceState();
+      std::vector<std::string> keys;
+      const SkSize z = SkSize::Make(ip ? ip->width : 236, 216);
+      const bool added = ip && ip->twice && ip->twice(*sh, e, z, {70, 150}, keys);
+      check(added && curveOf(e, "pts").size() == 4 && keys == std::vector<std::string>{"pts"}, "LFO Shaper: a double-click sets a new point");
+      std::vector<PicHandle> hs;
+      if (ip) ip->handles(*sh, e, z, PicUi{}, hs);
+      const bool parts = !hs.empty() && std::all_of(hs.begin(), hs.end(), [](const PicHandle& h) { return h.part == "pts"; });
+      keys.clear();
+      const bool gone = ip && ip->twice && ip->twice(*sh, e, z, {70, 150}, keys);
+      check(parts && gone && curveOf(e, "pts").size() == 3, "LFO Shaper: every point is a grab point of the curve, and a double-click on one takes it away");
+    }
+    {  // the other effects whose sound is a list in the song: none of them may be dropped on the way (they did nothing before)
+      auto first = [](const fm::Value& fx) {
+        fm::ObjBuilder t;
+        t.set(fm::key("fx"), fm::makeArr(std::vector<fm::Value>{fx}));
+        auto L = devicesOfTrack(t.build());
+        return L.empty() ? DeviceState() : L[0];
+      };
+      auto presetOf = [](const DeviceDef* d, const char* id) -> const Preset* {
+        if (d) for (auto& q : d->presets) if (q.id == id) return &q;
+        return nullptr;
+      };
+      const SkSize z236 = SkSize::Make(236, 216);
+      // Volume Shaper
+      const DeviceDef* vs = Catalog::get().fx("ftvs");
+      const fm::Value vs0 = vs ? newFx(*vs, "v1") : fm::Value();
+      check(vs0.get("p").get("pts").size() == 3 && vs0.get("p").get("cyc").str() == "1/4", "Volume Shaper: a new one ducks on every beat");
+      const Preset* kshort = presetOf(vs, "kshort");
+      check(kshort && newDevice(*vs, "v2", *kshort).get("p").get("pts").size() == 3, "Volume Shaper: a preset brings its curve");
+      const InstPic* vp = fxPic("ftvs");
+      std::vector<PicHandle> hs;
+      if (vp && vs) vp->handles(*vs, DeviceState::fresh(*vs, "v3"), z236, PicUi{}, hs);
+      check(hs.size() >= 3 && hs[0].part == "pts", "Volume Shaper: the points of its curve are grab points");
+      // Multi Shaper: four curves, the picture edits the chosen one
+      const DeviceDef* ms = Catalog::get().fx("ftms");
+      const fm::Value ms0 = ms ? newFx(*ms, "m1") : fm::Value();
+      check(ms0.get("p").get("pts_flt").size() == 2 && ms0.get("p").get("on_flt").boolean() && !ms0.get("p").find("pts_pan"), "Multi Shaper: a new one sweeps the filter, the other curves wait");
+      const Preset* fdn = presetOf(ms, "fdn");
+      const fm::Value msP = fdn ? newDevice(*ms, "m2", *fdn) : fm::Value();
+      check(msP.get("p").get("pts_flt").size() == 2 && msP.get("p").get("pts_pan").size() == 2 && msP.get("p").get("pts_wid").size() == 2 && msP.get("p").get("pts_crs").size() == 2,
+            "Multi Shaper: a preset brings its four curves");
+      const InstPic* mp = fxPic("ftms");
+      DeviceState me = ms ? DeviceState::fresh(*ms, "m3") : DeviceState();
+      me.s["tg"] = "pan";
+      std::vector<std::string> keys;
+      const bool mAdd = mp && mp->twice && mp->twice(*ms, me, z236, {118, 60}, keys);
+      hs.clear();
+      if (mp && ms) mp->handles(*ms, me, z236, PicUi{}, hs);
+      check(mAdd && keys == std::vector<std::string>{"pts_pan"} && curveOf(me, "pts_pan").size() == 3 && curveOf(me, "pts_flt").size() == 2 && !hs.empty() && hs[0].part == "pts_pan",
+            "Multi Shaper: the picture draws the curve chosen beside it, and leaves the others");
+      const DeviceState meBack = first(fxValue(ms0, me));
+      check(curveOf(meBack, "pts_pan").size() == 3 && std::fabs(curveOf(meBack, "pts_pan")[0][1] - .5) < 1e-9, "Multi Shaper: a curve drawn for the first time starts flat in the middle and comes back from the song");
+      // Step FX
+      const DeviceDef* sf = Catalog::get().fx("ftsf");
+      const fm::Value sf0 = sf ? newFx(*sf, "f1") : fm::Value();
+      check(sf0.get("p").get("steps").size() == 16 && sf0.get("p").get("steps").at(15).get("t").num() == 1 && sf0.get("p").get("steps").at(0).get("t").num() == 0,
+            "Step FX: a new one stutters on the bar's last step");
+      const Preset* st2 = presetOf(sf, "st2");
+      check(st2 && newDevice(*sf, "f2", *st2).get("p").get("steps").at(4).get("t").num() == 1, "Step FX: a preset brings its steps");
+      const InstPic* sp = fxPic("ftsf");
+      DeviceState se = sf ? DeviceState::fresh(*sf, "f3") : DeviceState();
+      const SkSize zs = SkSize::Make(sp ? sp->width : 260, 216);
+      const float cw = (zs.width() - 10 - 56) / 16, rh = (zs.height() - 12 - 26) / 4;
+      const SkPoint cell{56 + 4.5f * cw, 26 + 2.5f * rh};  // the fifth step, in the third row: Gate
+      keys.clear();
+      const bool tapped = sp && sp->tap && sp->tap(*sf, se, zs, cell, keys);
+      const fm::Value sfT = sf ? fxValue(sf0, se) : fm::Value();
+      hs.clear();
+      if (sp && sf) sp->handles(*sf, se, zs, PicUi{}, hs);
+      check(tapped && keys == std::vector<std::string>{"steps"} && sfT.get("p").get("steps").at(4).get("t").num() == 3 && hs.size() == 2 && hs[0].part == "steps",
+            "Step FX: a click in a row gives the step that row's effect, and its bar is a grab point");
+      if (!hs.empty()) hs[0].set(se, {hs[0].x, hs[0].y - 12}, {0, -12});
+      const double amt = sf ? fxValue(sf0, se).get("p").get("steps").at(4).get("a").num() : 0;
+      const bool again = sp && sp->tap && sp->tap(*sf, se, zs, cell, keys);
+      check(amt > .7 && again && fxValue(sf0, se).get("p").get("steps").at(4).get("t").num() == 0, "Step FX: the bar pulled up is more of it, and a second click takes the effect away");
+      fm::Value bare = sf ? fm::objWith(sf0, fm::key("p"), fm::objWithout(sf0.get("p"), fm::key("steps"))) : fm::Value();
+      const DeviceState none = first(bare);
+      check(none.type == "ftsf" && !none.nest.count("steps") && !fxValue(bare, none).get("p").find("steps"), "Step FX: a song saved without steps keeps none");
+      // Tape Stop
+      const DeviceDef* ts = Catalog::get().fx("tstop");
+      const fm::Value ts0 = ts ? newFx(*ts, "t1") : fm::Value();
+      check(ts0.get("p").get("steps").size() == 16 && ts0.get("p").get("steps").at(12).num() == 1 && ts0.get("p").get("steps").at(11).num() == 0, "Tape Stop: a new one stops the tape over the bar's last beat");
+      const InstPic* tp = fxPic("tstop");
+      DeviceState te = ts ? DeviceState::fresh(*ts, "t2") : DeviceState();
+      const SkSize zt = SkSize::Make(tp ? tp->width : 196, 216);
+      keys.clear();
+      const bool tTap = tp && tp->tap && tp->tap(*ts, te, zt, {10 + (zt.width() - 20) / 32, zt.height() - 15}, keys);
+      const DeviceState teBack = ts ? first(fxValue(ts0, te)) : DeviceState();
+      check(tTap && keys == std::vector<std::string>{"steps"} && teBack.nest.count("steps") && teBack.nest.at("steps").at(0).num() == 1 && teBack.nest.at("steps").at(15).num() == 1,
+            "Tape Stop: a click on a step lights it, and the song keeps the row");
+      // Black Hole: the second state of a preset that morphs
+      const DeviceDef* bh = Catalog::get().fx("bhole");
+      const Preset* withB = nullptr;
+      const Preset* noB = nullptr;
+      if (bh) for (auto& q : bh->presets) { if (q.lists.count("b") && !withB) withB = &q; if (!q.lists.count("b") && !noB) noB = &q; }
+      const fm::Value bhP = withB ? newDevice(*bh, "b1", *withB) : fm::Value();
+      check(withB && bhP.get("p").get("b").isObj(), "Black Hole: a preset with a second state brings it");
+      if (noB && withB) {
+        DeviceState be = first(bhP);
+        be.apply(*bh, *noB);
+        check(!fxValue(bhP, be).get("p").find("b"), "Black Hole: a preset without a second state leaves none behind");
+      }
     }
     r.png(out + "/comp-touched.png", SkIRect::MakeWH(1200, 260));
     // header buttons: power, Map, fold, remove

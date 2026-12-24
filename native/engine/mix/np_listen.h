@@ -16,6 +16,11 @@
 // so a peak bends smoothly towards the ceiling and never passes it. Unlike the web's table (which spans twice the input range and
 // so also plays 6 dB louder), unity below the knee: the engine's level is not changed. A new ceiling, on or off, glides there
 // (5 ms time constant; off = a ceiling of +12 dB that nothing reaches, then the stage stops), so a change never clicks.
+//
+// Mixer part 3 (24 Dec 2026, Match loudness in the compare bar): "trim":dB in -24..0 with 'listen' plays everything that many
+// dB quieter, as the last thing here (after the ceiling and the modes). The louder of two mixes is turned down with it while
+// you compare, so it stands behind the master's effects and behind the meters: the mix sounds the same, only quieter, and
+// no meter, export or song sees it. Absent, null or 0 = none (not one sample touched). A change glides (5 ms time constant).
 #pragma once
 #include "../../dsp/al_biquad.h"
 #include <atomic>
@@ -49,6 +54,14 @@ inline bool ceilParse(bool has, const std::string& t, double& out) {
 }
 constexpr int kCeilOff = 1;   // ceilWant: 1 = off, else the ceiling in hundredths of a dB (-2400..0)
 
+// "trim" of 'listen' as text: absent, null or false = none (0); else -24..0 dB
+inline bool trimParse(bool has, const std::string& t, double& out) {
+    out = 0; if (!has || t == "null" || t == "false") return true;
+    char* e = nullptr; const double v = std::strtod(t.c_str(), &e);
+    if (e == t.c_str() || *e || !(v >= -24 && v <= 0)) return false;
+    out = v; return true;
+}
+
 struct Listen {
     std::atomic<uint32_t> want{kListenPlain};
     std::atomic<int> ceilWant{kCeilOff};
@@ -60,6 +73,10 @@ struct Listen {
         const double a = std::fabs(x); if (a <= ck) return x;
         const double y = ck + (cc - ck) * std::tanh((a - ck) / (cc - ck)); return x < 0 ? -y : y;
     }
+    std::atomic<int> trimWant{0};                      // hundredths of a dB, -2400..0 (0 = none)
+    int trimCur = 0; bool trim = false;                 // the device's thread only; trim: turning down (or gliding back to none)
+    double tg = 1, tgT = 1;                             // the gain and its target (it glides with the ceiling's rc)
+    inline void trimGlide() { if (tg != tgT) { tg += (tgT - tg) * rc; if (std::fabs(tg - tgT) < 1e-7) tg = tgT; } }
     std::atomic<uint64_t> changes{0};
     uint32_t cur = kListenPlain, next = kListenPlain;   // the device's thread only
     double env = 1; int phase = 0;                      // 0 steady, 1 dipping out, 2 coming back
@@ -84,6 +101,8 @@ struct Listen {
         const int cw = ceilWant.load(std::memory_order_relaxed);
         if (cw != ceilCur) { ceilCur = cw; ccT = cw == kCeilOff ? kOffLvl : std::pow(10.0, cw / 2000.0); lim = true; }
         rc = 1 - std::exp(-1 / (0.005 * rate));
+        const int tw = trimWant.load(std::memory_order_relaxed);
+        if (tw != trimCur) { trimCur = tw; tgT = std::pow(10.0, tw / 2000.0); trim = true; }
         if (phase == 0 && cur == kListenPlain) {   // nothing on: not one sample touched (with the ceiling: only the peaks above its knee)
             if (lim) {
                 for (int i = 0; i < n; i++) {
@@ -92,6 +111,10 @@ struct Listen {
                     if (std::fabs(R[i]) > ck) R[i] = (float)shape(R[i]);
                 }
                 if (ceilCur == kCeilOff && cc == ccT) lim = false;
+            }
+            if (trim) {   // Match loudness: quieter, after the ceiling
+                for (int i = 0; i < n; i++) { trimGlide(); L[i] = (float)(L[i] * tg); R[i] = (float)(R[i] * tg); }
+                if (trimCur == 0 && tg == tgT) trim = false;
             }
             return;
         }
@@ -114,10 +137,12 @@ struct Listen {
             else if (mode == LM_SUB) { l = r = sub2.run(sub1.run(.5 * (l + r))); }
             else if (mode == LM_SMALL) { l = r = sm5.run(sm4.run(sm3.run(sm2.run(sm1.run(.5 * (l + r)))))); }
             if (phase) { l *= env; r *= env; }
+            if (trim) { trimGlide(); l *= tg; r *= tg; }
             L[i] = (float)(l > 1 ? 1 : l < -1 ? -1 : l); R[i] = (float)(r > 1 ? 1 : r < -1 ? -1 : r);   // the small speaker's +4 dB may pass full scale
         }
         flushAll();
         if (lim && ceilCur == kCeilOff && cc == ccT) lim = false;
+        if (trim && trimCur == 0 && tg == tgT) trim = false;
     }
 };
 
