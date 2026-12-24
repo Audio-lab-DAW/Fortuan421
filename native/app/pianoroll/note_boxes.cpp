@@ -268,6 +268,10 @@ NoteBoxes::NoteBoxes(PianoRoll* r, Host h) : fR(r), fHost(h) {
   fTools.push_back({-2, sh});
   for (int w : {(int)PianoRoll::WFeel, (int)PianoRoll::WChance, (int)PianoRoll::WSlide, -1, (int)PianoRoll::WSing})
     fTools.push_back({w, make(Ic::None, PianoRoll::winName(w), false, false, [this, w] { fR->openFx(w); }, PianoRoll::winTip(w))});
+  for (auto& t : fTools) {  // the name is in the middle of a key half a box wide: no room is kept beside it
+    YGNodeStyleSetPadding(t.second->node(), YGEdgeLeft, 2);
+    YGNodeStyleSetPadding(t.second->node(), YGEdgeRight, 2);
+  }
 }
 
 NoteKey* NoteBoxes::note(int w) const {
@@ -291,7 +295,8 @@ float NoteBoxes::lay(float w, float room) {
   auto need = [&] { float h = -apart; for (int i = 0; i < kBoxes; ++i) if (fOn[i]) h += boxH[i] + apart; return std::max(0.f, h); };
   const auto close = [&](bool on) { head = on ? 21 : kHead; row = on ? 22 : kRow; gap = on ? 3 : kRowGap; apart = on ? 5 : kBoxGap; foot = on ? 7 : kIn; sizes(); };
   if (need() > room) close(true);  // closer together before one has to go
-  for (int i : {(int)NoteTools, (int)Selected, (int)Keys}) if (need() > room) fOn[i] = false;
+  for (int i : {(int)NoteTools, (int)Selected, (int)Keys})
+    if (need() > room && fHost != Window) fOn[i] = false;  // the window's column scrolls instead
   close(false);
   if (need() > room) close(true);
   float y = 0;
@@ -440,7 +445,7 @@ void NoteBoxes::paint(SkCanvas* c, const Ctx& x) {
     c->drawRRect(rr, picStroke(pageC(0x16ffffff), 1));
     utf8::draw(c, i == Selected ? fTitle : kTitles[i], fBox[i].left() + kIn, fBox[i].top() + 15, x.text.inter(600, 8.5f), fillP(pageC(0xffa0a8b8)));
   }
-  if (fOn[Clip]) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(kIn, fBox[Clip].top() + kHead + 5, 12, 12), 3, 3), fillP(fR->color));
+  if (fOn[Clip]) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(kIn, fField[NoteField::Name]->frame().centerY() - 6, 12, 12), 3, 3), fillP(fR->color));
 }
 
 // =====================================================================================================================

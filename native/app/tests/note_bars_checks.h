@@ -149,6 +149,12 @@ inline void noteBarsChecks(const NoteBarsRig& t) {
   check(R->inClip && R->fold && R->foldKind == 1, "a clip left folded opens folded to the key");
   R->scale = sc; R->root = rt; R->setFoldMode(0); R->refreshBar();
 
+  R->boxes()->refresh();
+  for (auto& k : R->boxes()->children())
+    if (!k->hidden())
+      for (auto& l : k->children())
+        if (const ui::Label* n = l->asLabel(); n && !l->hidden() && const_cast<ui::Label*>(n)->measure(1e4f, false, 1e4f, false).width() > l->frame().width() + 1) check(false, "in the track the name \"" + n->text() + "\" is not cut");
+
   // whatever the width: every control is on the bar, in the track or in More, and nothing is cut
   for (int w : {1440, 1000, 800}) {
     auto s = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(w, 900, SkColorSpace::MakeSRGB()));

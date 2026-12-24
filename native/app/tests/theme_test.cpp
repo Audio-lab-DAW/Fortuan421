@@ -176,7 +176,8 @@ int main(int argc, char** argv) {
   std::string clip;
   if (auto* sg = app->arrangement()->song()) for (auto& tr : sg->tracks) for (auto& cl : tr.clips) if (clip.empty() && cl.midi) clip = cl.id;
   if (!clip.empty() && app->arrangement()->openPianoRoll(clip))
-    for (const char* id : {"chart", "blueprint"}) {
+    for (const char* id : {"chart", "blueprint", "blueprint-light"}) {
+      app->arrangement()->pianoRoll()->setHost(true);
       prefs.set("look.theme", frame::Json(std::string(id)));
       frames(60);
       shot(std::string("theme-") + id + "-notes");

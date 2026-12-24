@@ -142,7 +142,7 @@ void PianoRoll::placeWindow() {
   setAbs(fSteps, kIn, fHeadH + kIn, cw, ch);
   setAbs(fSide, W - kIn - kColumn, fHeadH + kIn, kColumn, ch);
   fSide->content()->width(kColumn);
-  const float bh = fBoxes->lay(kColumn, 1e6f);
+  const float bh = fBoxes->lay(kColumn, ch);
   setAbs(fBoxes, 0, 0, kColumn, bh);
   fSide->content()->height(bh);
   fSide->scrollTo(fSide->offset());
