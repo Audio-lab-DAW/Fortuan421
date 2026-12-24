@@ -546,6 +546,30 @@ int main(int argc, char** argv) {
             check(e && w.right() <= r.win().size().width() && w.bottom() <= r.win().size().height() && w.width() > 100, "editor: one bigger than the app opens inside it, its corner in reach (Interface size " + std::to_string((int)(z * 100)) + " %)");
           }
           r.win().setZoom(1);
+          r.settle(3);
+          e = again("{}");
+          if (e) {  // Mac mini, 24 Dec 2026: Melodyne filled the app, its corner under the edge and its pills on the window's buttons
+            auto inside = [&] { const SkRect w = e->winRect(); return w.right() <= r.win().size().width() && w.bottom() <= r.win().size().height() && w.top() >= 40; };
+            const SkRect g = e->winRect();
+            r.drag({g.right() - 4, g.bottom() - 4}, {g.right() + 5000, g.bottom() + 5000});
+            r.settle(5);
+            check(inside() && e->hole().width() > 700, "editor: the corner cannot be pulled out of the app (" + std::to_string(e->winRect().right()) + " x " + std::to_string(e->winRect().bottom()) + ")");
+            e->setZoom(3);
+            r.settle(5);
+            check(inside(), "editor: a scale that does not fit gives the biggest one that does (" + std::to_string(e->zoom()) + ")");
+            const int W0 = std::exchange(r.W, 900), H0 = std::exchange(r.H, 560);
+            r.settle(20);
+            check(inside(), "editor: the app's window gets smaller, the plug-in's stays in it (" + std::to_string(e->winRect().right()) + " x " + std::to_string(e->winRect().bottom()) + ")");
+            r.W = W0;
+            r.H = H0;
+            r.settle(5);
+            e = again("{}");
+            if (e) r.win().placeLayer(e, {r.win().size().width() - 120, r.win().size().height() - 60});
+            r.settle(3);
+            if (e) e->begin(0);
+            r.settle(5);
+            check(e && inside() && e->hole().width() == 500, "editor: a remembered place at the edge: it moves in, as big as it was");
+          }
           if (e) e->close();
           ph.keepLook("Zeta Synth", Json::object());
           r.settle(3);
@@ -859,6 +883,17 @@ int main(int argc, char** argv) {
       gEngine->onEvent(end + ",\"new\":1}");
       r.settle(200);
       check(S().plugState("k1") == "H2" && S().dirty(), "hand: after a click in the plug-in's view the same report is an edit of the song");
+    }
+    {  // Phase Plant: a knob that is no parameter; the plug-in says nothing, only the click is known (Mac mini, 24 Dec 2026)
+      check(S().save(out + "/hand.421", err) && !S().dirty(), "silent knob: a saved song");
+      gState = "H3";
+      gEngine->onEvent(R"({"ev":"editor","key":"k1","hand":true})");
+      r.settle(200);
+      check(S().plugState("k1") == "H3" && S().dirty(), "silent knob: a click in the plug-in's view that changed it marks the song");
+      check(S().save(out + "/hand.421", err) && !S().dirty(), "silent knob: saved again");
+      gEngine->onEvent(R"({"ev":"editor","key":"k1","hand":true})");
+      r.settle(200);
+      check(!S().dirty(), "silent knob: a click that changed nothing does not");
     }
     if (window()) { window()->setZoom(1.5); r.settle(); window()->close(); r.settle(); }
     check(S().plugZoom("k1") == 1.5 && S().plugShut("k1") && S().save(out + "/zoom.421", err), "window: its size is kept in the song, and that it was closed");

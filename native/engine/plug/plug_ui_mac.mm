@@ -30,7 +30,7 @@ struct OpenWin {
     bool panel = false;      // task NB N1 part 2: an in-app panel (borderless, non-activating), placed by the page's frame
     bool wantShow = false;   // panel: the page's frame is showing (it hides while the app is in the background or Settings is open)
     bool placed = false;     // panel: it has had a frame
-    bool hand = false;       // a click, key or scroll went into it since it opened (said once: plugUiHand)
+    double handAt = 0;       // when a key or scroll in it was last told (plugUiHand)
     bool sizedHidden = false;   // it was given a size before it was on screen (sizeAgain)
     // task VPW (Ilja, 17 Dec 2026: "resize any VST ... actually resize the VST, not just the window"): the plug-in's view sits in
     // host (inside the window's content view); zoom scales it (host's bounds stay the view's own size, its frame is zoom times
@@ -129,10 +129,12 @@ void applySize(OpenWin& o, int vw, int vh) {
 // non-activating: the app stays in front, and keys still reach the page through the key monitor).
 - (void)sendEvent:(NSEvent*)e {
     const NSEventType t = e.type;
-    if (t == NSEventTypeLeftMouseDown || t == NSEventTypeRightMouseDown || t == NSEventTypeOtherMouseDown || t == NSEventTypeKeyDown || t == NSEventTypeScrollWheel) {
+    const bool rolls = t == NSEventTypeKeyDown || t == NSEventTypeScrollWheel;   // many in a row: told once a second
+    if (rolls || t == NSEventTypeLeftMouseDown || t == NSEventTypeRightMouseDown || t == NSEventTypeOtherMouseDown || t == NSEventTypeLeftMouseUp) {
         for (auto& kv : gOpen) {
-            if (kv.second.win != self || kv.second.hand) continue;
-            kv.second.hand = true;
+            if (kv.second.win != self) continue;
+            if (rolls && kv.second.handAt > 0 && e.timestamp - kv.second.handAt < 1) break;
+            if (rolls) kv.second.handAt = e.timestamp;
             const std::string key = kv.first;
             al::plugUiHand(key);
             break;
