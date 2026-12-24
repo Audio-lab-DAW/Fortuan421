@@ -462,14 +462,14 @@ int main(int argc, char** argv) {
   app.command(Command::NextTheme);
   settle(0.1);
   std::string th = win.theme().id;
-  check(th != "orbit", "Next Theme switches the theme (" + th + ")");
+  check(th != "classic", "Next Theme switches the theme (" + th + ")");
   win.setTheme("chart");
   g.themeBtn->setText("Theme: " + win.theme().name);
   settle(0.1);
   check(win.theme().light, "Chart paper is a light theme");
   shot("theme-chart@2x");
   goldenCheck("theme-chart");
-  win.setTheme("orbit");
+  win.setTheme("classic");
   g.themeBtn->setText("Theme: " + win.theme().name);
   float before = g.playBtn->winRect().width();
   app.key({true, false, Key::Plus, kPrimary});
@@ -534,7 +534,7 @@ int main(int argc, char** argv) {
         writePng(c2, out + "/" + what + "-full.png");
       }
     };
-    win.setTheme("orbit");
+    win.setTheme("classic");
     g.tabs->select(4);
     settle(0.3);
     check(!app.needsFrame(now + 0.1), "Materials tab: idle draws nothing");
@@ -622,7 +622,7 @@ int main(int argc, char** argv) {
     win.setTheme("chart");
     settle(0.1);
     shot("materials-chart@2x");
-    win.setTheme("orbit");
+    win.setTheme("classic");
     settle(0.1);
     g.tabs->select(0);
     settle(0.1);

@@ -2,7 +2,7 @@
 
 Filament is a **physical waveguide synthesizer and resonator** that models vibrating **strings** and **wind tubes** from first principles. Instead of playing back samples, it runs live delay loops tuned to the exact wavelength of every note — complete with fractional-sample tuning, bridge damping, piano-style **Stiffness** dispersion, amplitude-driven **Tension mod** twang, up to **6 sympathetic strings**, acoustic **Resonator bodies** (including a buzzing **Sitar bridge**), impossible folded string **Lengths**, and reed or flute air columns. It has **zero latency**, runs in **421Thalamus** (the Fortuan desktop app's native engine), and lives under **Physical** in both the **Instruments** browser (short mixer name: **`Filament`**; Command Palette: **`Add a Filament track (the physical instrument)`**) and the **Effects** browser / **`＋ Add effect`** menu (short mixer name: **`Filamnt`**; Command Palette: **`Add Filament to the selected track`**).
 
-*(Filament plays in **421Thalamus** only: turn on **View > Play Through 421Thalamus** in the desktop app. When 421Thalamus is off — or in the web version — the instrument stays silent and the effect lets audio pass through untouched, with a notice at the bottom of its screen. For a physically modelled 88-key acoustic piano, see [Piano](piano.md); for struck bars, bells, plates, and singing glass bowls, see [Resonant Matter](resonant-matter.md); for a dual modal-plus-waveguide modelling synth that also runs in the web engine, see [Monolith](monolith.md); for mass-spring drum skins, plates, and rattling snare wires/chains that also run in the web engine, see [Lattice](lattice.md); for dispersive laser chirps and smears, see [Prism](prism.md); for simple delay-line comb resonators that also run in the web engine, see [Comb and Resonator](comb.md).)*
+*(For a physically modelled 88-key acoustic piano, see [Piano](piano.md); for struck bars, bells, plates, and singing glass bowls, see [Resonant Matter](resonant-matter.md); for a dual modal-plus-waveguide modelling synth, see [Monolith](monolith.md); for mass-spring drum skins, plates, and rattling snare wires/chains, see [Lattice](lattice.md); for dispersive laser chirps and smears, see [Prism](prism.md); for simple delay-line comb resonators, see [Comb and Resonator](comb.md).)*
 
 (Source of every name, range, default, and preset below: `PHYK`, `PHYF`, `PHYFT`, `PHYFP`, `PHYFR`, `PHYPRESETS.fila`, `phyFilaPaint`, `phiPanel`, `phiReg`, `phyReg`, and `ivtReg('phi_fila')` in `index.html`, `docs/physical-devices.md` sections 0 and 3, `docs/physical-dsp.md` section 3, `docs/physical-presets.json`, and `al::inst::Filament` in `native/instruments/fila.cpp` + `native/instruments/phy_kit.h`. The recipes are starting points to tune by ear.)
 
@@ -51,7 +51,7 @@ Tips:
   - **`Octaves`**: `2×`, `0.5×`, `4×`, `0.25×`, `8×`, and a subtly beating unison (`1.0007×`).
   - **`Fifths`**: fifths and octaves (`1.5×`, `3×`, `0.75×`, `2×`, `4.5×`, `6×`) — open, resonant, works over most keys.
   - **`Chord`**: major triad and octaves (`1.25×`, `1.5×`, `2×`, `2.5×`, `3×`, `4×`) — rich harp-like halo.
-  - **`Song key`**: major triad folded into the octaves above the root. *(In the current 421Thalamus build, **`Song key`** aligns to the played note's root until host key-root sharing is wired.)*
+  - **`Song key`**: the major triad of the song's key, folded into the octaves around the played note. Every note rings the same strings, as on a sitar tuned to the key. Without a key in the song they follow the played note.
 
 ### `Sound` tab — `Body`
 - **Resonator body** (`None`, `Guitar`, `Violin`, `Sitar bridge`, `Box`; default **`None`**): adds a parallel bank of tuned acoustic body resonances on top of the raw string or tube:
@@ -89,13 +89,17 @@ Tips:
 - **Fine** (`−100 to +100 ct`, default `0 ct`): fine-tunes in cents (`±1` semitone).
 
 ### `Playing` tab — `Output`
-- **Mix** (`0 to 100%`, default `100%`): dry/wet blend when **Mode** is **`Effect`**.
+- **Mix** (`0 to 100%`, default `100%`): dry/wet blend when **Mode** is **`Effect`**. The dry sound keeps its left and right.
 - **Mode** (`Instrument`, `Effect`; default **`Instrument`** on instrument tracks, **`Effect`** in FX slots): switches between polyphonic MIDI instrument playback and single-voice audio-excited resonator mode.
 - **Render** button (Instrument panel): renders middle C (`C3`) in 421Thalamus, trims silence below `−90 dB`, and places the audio clip on a new audio track directly underneath.
 
 ### `Playing` tab — `Effect pitch` *(visible when `Mode` is `Effect`)*
-- **Pitch from** (`Fixed`, `Song key`; default **`Fixed`**): chooses what tunes the waveguide in Effect mode. *(In the current 421Thalamus engine, **`Song key`** falls back to **Note**; playing MIDI notes on the track retunes the ringing voice live.)*
-- **Note** (`C-1` to `G8`, default **`C3`**): fixed tuning note when **Pitch from** is **`Fixed`**.
+- **Pitch from** (`Fixed`, `Song key`, `MIDI track`; default **`Fixed`**): chooses what tunes the string or tube in Effect mode.
+  - **`Fixed`**: always **Note**.
+  - **`Song key`**: the root of the song's key, in the octave of **Note**.
+  - **`MIDI track`**: the last note of the track picked in **Notes from**, reached with **Glide**.
+- **Notes from** (pale unless **Pitch from** is **`MIDI track`**): the track whose notes tune it.
+- **Note** (`C-1` to `G8`, default **`C3`**): the note in **`Fixed`**, and the octave in **`Song key`**.
 
 ### Built-in presets (43 instrument + 2 effect)
 - **Instrument — Init (1):**
@@ -125,9 +129,9 @@ Tips:
 4. **Expressive wind lead or ambient breath pad.** Load **Lead > Breath Flute** (`Tube (jet)`, `Noise −30 dB`) or **Clarinet-ish** (`Tube (reed)`). Raise **Glide** (`80–250 ms`) and **Voices** (`1` for solo woodwind, `4` for chords), automate **Pressure** (`30–80%`) for dynamic swells, and gently push **Hardness** (`25–65%`) to bring out overblown upper harmonics on held notes.
 
 ## If it does not sound right
-- **I do not hear any sound at all:** Filament runs only in **421Thalamus** (the desktop app). Turn on **View > Play Through 421Thalamus**. On **`Bow`**, **`Breath`**, and **`Tube`** patches, make sure **Pressure** (and **Bow speed** for **`Bow`**) is not at `0%`.
+- **I do not hear any sound at all:** on **`Bow`**, **`Breath`**, and **`Tube`** patches, make sure **Pressure** (and **Bow speed** for **`Bow`**) is not at `0%`.
 - **Turning `Stiffness` changes nothing on `String` (or on `Stiff Piano String` / `Steel Harp` / `Glass Bow`):** the 32-stage dispersion chain only engages when **Model** is set to **`Stiff string`**. Those presets ship with **Model** set to **`String`** — simply switch **Model** to **`Stiff string`** to hear their stiffness values immediately.
-- **Adding Filament in an audio track's FX chain passes the sound through unchanged:** Filament is currently wired in 421Thalamus as a native instrument (including monitored live input when **Mode** is **`Effect`** or **Exciter** is **`Audio`**), while FX-slot hosting (`fila` in a track's effect rack) is still pending engine registration. For an audio-track string/comb resonator right now, use [Comb and Resonator](comb.md) or [Prism](prism.md).
+- **The effect rings at another note than in an older song:** a song saved before version 1.853 keeps the note it had, whatever **Pitch from** said, because that choice did nothing then. Pick it again and it follows.
 - **`Tube (reed)` or `Tube (jet)` ignores `Stiffness`, `Length`, `Tension mod`, `Sympathetic`, `Strike`, `Pick-up`, and `Width`:** those controls belong to the string waveguide model; tubes are shaped by **Sustain**, **Brightness**, **Resonator body**, **Hardness**, **Pressure**, **Noise**, and **Voice**.
 - **The sympathetic lines disappear from the display at `Sympathetic 0.0 dB`:** that is a small display quirk at exact `0.0 dB` — the sympathetic strings still sound in 421Thalamus; nudging **Sympathetic** to `−0.1 dB` (or any typical level like `−34` to `−15 dB`) keeps the visual lines visible.
 - **My string sounds much quieter or thinner when I switch `Length` to `2 x`–`4 x`:** folding the strike and pick-up positions multiple times creates overlapping comb notches by design (the "impossible cable" effect). Adjust **Strike** and **Pick-up** slightly on the display to move out of a deep cancellation notch.

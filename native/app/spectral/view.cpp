@@ -129,7 +129,7 @@ class EditorBox;
 // ---- the picture: bar ruler, frequencies on the left, the spectrogram with the shapes, the wave under it
 class SpecCanvas : public View {
  public:
-  explicit SpecCanvas(EditorBox* ed) : fEd(ed) { clips = true; scrolls = 7; cursor = Cursor::Cross; }
+  explicit SpecCanvas(EditorBox* ed) : fEd(ed) { screen = clips = true; scrolls = 7; cursor = Cursor::Cross; }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;

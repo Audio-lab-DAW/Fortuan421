@@ -348,10 +348,10 @@ void PitchBar::paintClip(SkCanvas* cv, const Ctx& x) {
   const int m0 = (int)std::floor(g.p0), m1 = (int)std::ceil(g.p0 + (bot - top) / g.rh);
   cv->save();
   cv->clipRect(SkRect::MakeLTRB(vx0, top, vx1, bot));
-  cv->drawRect(SkRect::MakeLTRB(vx0, top, vx1, bot), fillP(th.flat ? th.display : 0xff0d0f15));
+  cv->drawRect(SkRect::MakeLTRB(vx0, top, vx1, bot), fillP(th.flat ? th.well : 0xff0d0f15));
   for (int m = m0; m <= m1; ++m) {
     const SkRect r = SkRect::MakeXYWH(vx0, ys(m + .5), vx1 - vx0, std::max(1.f, rh - 1));
-    cv->drawRect(r, fillP(th.flat ? (black(m) ? th.display : th.bg) : black(m) ? 0xff0b0c12 : 0xff12141b));
+    cv->drawRect(r, fillP(th.flat ? (black(m) ? th.well : th.bg) : black(m) ? 0xff0b0c12 : 0xff12141b));
     if (((m % 12) + 12) % 12 == K.root) cv->drawRect(r, fillP(th.flat ? withAlpha(th.accent, 0.14f) : 0x1a63ccff));
   }
   const ArrView& v = fS->view();
@@ -447,7 +447,7 @@ void PitchBar::paintClip(SkCanvas* cv, const Ctx& x) {
     cv->drawRect(SkRect::MakeXYWH(vx0, top, kKeys, bot - top), fillP(th.flat ? th.panel : 0xdb0d0f15));
     for (int m = m0; m <= m1; ++m) {
       const float y = ys(m + .5), h = std::max(1.f, rh - 1);
-      cv->drawRect(SkRect::MakeXYWH(vx0 + 2, y, black(m) ? 9 : 14, h), fillP(th.flat ? (black(m) ? th.display : th.ink) : black(m) ? 0xff15171d : 0xffe9ebf0));
+      cv->drawRect(SkRect::MakeXYWH(vx0 + 2, y, black(m) ? 9 : 14, h), fillP(th.flat ? (black(m) ? th.well : th.ink) : black(m) ? 0xff15171d : 0xffe9ebf0));
       if (rh >= 9) textAt(cv, x, pr::noteName(m), vx0 + 18, y + h / 2 + 3.5f, 9.5f, ((m % 12) + 12) % 12 == K.root ? col : 0x80ffffff);
     }
   }

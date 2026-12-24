@@ -1,5 +1,5 @@
 // Fortuan Native (task NUI stage 4): files compiled into the program (cmake/Embed.cmake): the bundled fonts (Inter,
-// JetBrains Mono) and the page's theme files (themes/*.tokens.json).
+// JetBrains Mono).
 #pragma once
 #include <cstddef>
 #include <cstring>

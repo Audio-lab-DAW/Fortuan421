@@ -72,11 +72,6 @@ set(_embed)
 foreach(f Inter-Regular.ttf Inter-SemiBold.ttf Inter-Bold.ttf JetBrainsMono-Regular.ttf)
   list(APPEND _embed "fonts/${f}" "${_fontdir}/${f}")
 endforeach()
-file(GLOB _themes "${CMAKE_CURRENT_SOURCE_DIR}/../../themes/*.tokens.json")
-foreach(f ${_themes})
-  get_filename_component(_n "${f}" NAME)
-  list(APPEND _embed "themes/${_n}" "${f}")
-endforeach()
 list(APPEND _embed "notes/update-notes.txt" "${CMAKE_CURRENT_SOURCE_DIR}/res/update-notes.txt")  # task NGP: What is new
 list(APPEND _embed "plugins/plug_catalog.txt" "${CMAKE_CURRENT_SOURCE_DIR}/plugins/plug_catalog.txt")  # well-known plug-ins and what they do (devices/plug_marks.h)
 list(APPEND _embed "devices/catalog.json" "${CMAKE_CURRENT_SOURCE_DIR}/devices/catalog.json")  # stage 9 device catalog
@@ -109,7 +104,7 @@ add_library(fn_core STATIC
   core/sound_page.cpp
   core/preset_sounds.cpp
   core/device_profiles.cpp
-  core/ui/view.cpp core/ui/widgets.cpp core/ui/win_tab.cpp core/ui/menu_icons.cpp core/ui/face_button.cpp core/ui/theme.cpp
+  core/ui/view.cpp core/ui/widgets.cpp core/ui/win_tab.cpp core/ui/menu_icons.cpp core/ui/face_button.cpp core/ui/theme.cpp core/ui/theme_maker.cpp
   frame/json.cpp frame/store.cpp frame/commands.cpp frame/settings.cpp frame/settings_look.cpp frame/settings_layout.cpp frame/settings_pics.cpp frame/settings_visual.cpp frame/settings_mixer.cpp frame/settings_schema.cpp frame/perf.cpp
   frame/settings_backup.cpp frame/settings_tools.cpp
   frame/updater.cpp frame/panels.cpp frame/notices.cpp frame/frame.cpp frame/splash.cpp frame/wall.cpp frame/axolotl.cpp frame/about.cpp frame/relaunch.cpp
@@ -132,8 +127,8 @@ add_library(fn_core STATIC
   arrange/bar_buttons.cpp arrange/bar_extras.cpp arrange/bar_parts.cpp arrange/bar_place.cpp
   song/song.cpp song/edit.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/knob_turn.cpp
   ctl/hub.cpp ctl/maps.cpp ctl/follow.cpp ctl/templates.cpp ctl/mackie.cpp ctl/grid.cpp ctl/learn_view.cpp ctl/ctl_panel.cpp ctl/push1.cpp ctl/arp.cpp ctl/push_view.cpp ctl/controllers.cpp ctl/song_model.cpp
-  devices/catalog.cpp devices/pictures.cpp devices/emblems.cpp devices/panel.cpp devices/add_sketch.cpp devices/preset_wheel.cpp devices/eq.cpp devices/eq_panel.cpp devices/remotes.cpp devices/dev_mods.cpp devices/duck.cpp devices/browser.cpp devices/browser_list.cpp devices/overview_plan.cpp devices/tags.cpp
-  song/devices_edit.cpp song/double_clip.cpp song/knobs.cpp song/plugs.cpp devices/song_link.cpp devices/own_presets.cpp devices/macros.cpp arrange/macro_turn.cpp devices/track_pick.cpp devices/dock.cpp devices/mods.cpp devices/track_strip.cpp  # stage 9 part 2
+  devices/catalog.cpp devices/pictures.cpp devices/emblems.cpp devices/fx_cards.cpp devices/panel.cpp devices/add_sketch.cpp devices/preset_wheel.cpp devices/eq.cpp devices/eq_panel.cpp devices/remotes.cpp devices/dev_mods.cpp devices/duck.cpp devices/browser.cpp devices/browser_list.cpp devices/overview_plan.cpp devices/tags.cpp
+  song/devices_edit.cpp song/double_clip.cpp song/join.cpp song/knobs.cpp song/plugs.cpp devices/song_link.cpp devices/own_presets.cpp devices/macros.cpp arrange/macro_turn.cpp devices/track_pick.cpp devices/dock.cpp devices/mods.cpp devices/track_strip.cpp  # stage 9 part 2
   devices/family.cpp devices/drag.cpp  # task W2-A
   devices/design.cpp devices/fx_pics.cpp devices/fx_pics2.cpp devices/fx_pics3.cpp devices/fx_pics4.cpp devices/fx_pics5.cpp devices/fx_pics6.cpp devices/fx_pics7.cpp devices/fx_pics8.cpp devices/fx_pics9.cpp devices/gauge.cpp devices/choice_strip.cpp devices/vol_shape.cpp devices/pic_tools.cpp  # the redesigned devices
   devices/inst_pics.cpp devices/inst_pics2.cpp devices/drum_pads.cpp devices/inst_sound.cpp devices/inst_sound_psy.cpp devices/inst_sound_wt.cpp devices/inst_sound_ball.cpp
@@ -144,7 +139,7 @@ add_library(fn_core STATIC
   ctl/push_list.cpp ctl/focus_box.cpp
   arrange/audio_bar.cpp
   arrange/map_wave.cpp
-  arrange/playhead.cpp arrange/playhead_live.cpp frame/settings_playhead.cpp
+  arrange/playhead.cpp arrange/playhead_live.cpp frame/settings_playhead.cpp frame/settings_theme.cpp
   song/vector_map.cpp devices/vector_map.cpp
   devices/pic_controls.cpp
   devices/wave_table.cpp devices/cast.cpp devices/cast_sounds.cpp devices/train_box.cpp core/app_train.cpp
@@ -188,6 +183,8 @@ target_sources(fn_core PRIVATE midiwin/capture.cpp midiwin/pulse.cpp midiwin/cho
 target_sources(fn_core PRIVATE samples/library.cpp samples/cliplog.cpp samples/views.cpp samples/install.cpp)
 # the Browser's Files tab: the computer's folders, and songs that fold open into their tracks
 target_sources(fn_core PRIVATE places/scan.cpp places/files_page.cpp core/app_places.cpp)
+# the Browser's Splice tab: Splice's own connection, the page, the sign-in's way back
+target_sources(fn_core PRIVATE splice/client.cpp splice/loopback.cpp splice/page.cpp core/app_splice.cpp)
 # similar sounds (Ilja, 24 Dec 2026): swap a drum pad, a kit, a preset, a sample or a clip for one that sounds alike
 target_sources(fn_core PRIVATE similar/prints.cpp similar/sounds.cpp similar/listener.cpp similar/swap.cpp similar/install.cpp)
 set_source_files_properties(samples/library.cpp PROPERTIES INCLUDE_DIRECTORIES
@@ -335,7 +332,7 @@ target_sources(fn_core PRIVATE frame/settings_more.cpp frame/windows_more.cpp)
 target_sources(fn_core PRIVATE cmds/more_commands.cpp cmds/track_menu.cpp rest/spectrum_overlay.cpp)
 target_sources(fn_core PRIVATE ease/keys.cpp ease/daw_keys.cpp ease/key_sets.cpp ease/set_commands.cpp ease/cursors.cpp ease/hints.cpp)  # task EASE
 target_sources(fn_core PRIVATE rest/rest_a.cpp rest/rest_clips.cpp rest/clip_menu.cpp rest/bounce.cpp rest/clip_windows.cpp rest/slice_cuts.cpp rest/clip_modes.cpp rest/add_audio.cpp rest/audio_notes.cpp rest/analysis.cpp rest/listen.cpp rest/preset_listen.cpp rest/song_views.cpp rest/dawproject.cpp rest/files_c.cpp rest/racks.cpp rest/pitch_tool.cpp rest/midi_sync.cpp)
-target_sources(fn_core PRIVATE cmds/arrange_commands.cpp song/arrange_time.cpp arrange/sections.cpp arrange/swatches.cpp arrange/track_name.cpp song/arrange_range.cpp arrange/range.cpp arrange/snap.cpp song/links.cpp song/warp_group.cpp)
+target_sources(fn_core PRIVATE cmds/arrange_commands.cpp song/arrange_time.cpp arrange/sections.cpp arrange/swatches.cpp arrange/track_name.cpp song/arrange_range.cpp arrange/range.cpp arrange/snap.cpp song/links.cpp song/warp_group.cpp song/stretch.cpp)
 target_sources(fn_core PRIVATE rest/rec_computer.cpp rest/mixfind.cpp rest/mixcalc.cpp rest/mixwin.cpp rest/fair.cpp rest/mixstore.cpp rest/autofreeze.cpp rest/mixcheck.cpp rest/references.cpp)
 target_sources(fn_core PRIVATE rest/pitch_bar.cpp rest/inst_windows.cpp rest/casts.cpp rest/cast_windows.cpp)
 if(WIN32)
@@ -487,6 +484,9 @@ if(NOT EMSCRIPTEN)
   # the Browser's Files tab: folders, sounds and tracks of other songs dragged into the song, in the whole app
   add_executable(fortuan_native_places_test tests/places_test.cpp)
   target_link_libraries(fortuan_native_places_test PRIVATE fn_core)
+  # the Browser's Splice tab, with a stand-in for Splice: sign-in, search, a sound dragged in
+  add_executable(fortuan_native_splice_test tests/splice_test.cpp tests/splice_visit.cpp)
+  target_link_libraries(fortuan_native_splice_test PRIVATE fn_core)
   # similar sounds: the swap in the whole app, with 421Thalamus listening
   add_executable(fortuan_native_similar_test tests/similar_test.cpp)
   if(FN_ENGINE)
@@ -687,7 +687,8 @@ elseif(APPLE)
     MACOSX_BUNDLE_BUNDLE_VERSION ${_bundlev}
     MACOSX_BUNDLE_SHORT_VERSION_STRING ${_dawv})
   target_link_libraries(fortuan_native PRIVATE fn_core "-framework Cocoa" "-framework QuartzCore" "-framework Metal"
-    "-framework CoreVideo" "-framework UniformTypeIdentifiers" "-framework MediaAccessibility" "-framework ColorSync")
+    "-framework CoreVideo" "-framework UniformTypeIdentifiers" "-framework MediaAccessibility" "-framework ColorSync"
+    "-framework ApplicationServices" "-framework CoreAudio")
   if(_fontdir)  # the fonts' licence texts ship with the app that embeds them
     add_custom_command(TARGET fortuan_native POST_BUILD
       COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_BUNDLE_CONTENT_DIR:fortuan_native>/Resources/licences"

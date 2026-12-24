@@ -36,6 +36,7 @@
 #include "rest/rest_util.h"
 #include "spectral/view.h"
 #include "song/engine.h"
+#include "song/shape.h"
 #include "ai/ai.h"
 #include "pianoroll/piano_roll.h"
 #include "song/song.h"
@@ -278,14 +279,14 @@ void testMenus(Rig& R) {
   R.menu("m1");
   if (R.app->ui().layers().empty()) { check(false, "a right-click on the clip opens its menu"); return; }
   sameList(labels(R.app->ui().layers().back()), {"Notes · MIDI clip", "[Rename]", "[Duplicate]", "[Split]", "[Mute]", "[Delete]", "Open in piano roll", "Make step sequencer clip",
-    "Chords from this clip → chord lane", "Duplicate as linked copy", "Link with its 1 copy", "Quantize notes (1/16)", "Transpose +1 octave", "Transpose −1 octave", "Bounce to audio",
+    "Chords from this clip → chord lane", "Duplicate as linked copy", "Link with its 1 copy", "Quantize notes (1/16)", "Transpose +1 octave", "Transpose −1 octave", "Join with the next clip", "Bounce to audio",
     "Export as MIDI file…", "Pitch bend range: 2 semitones", "Copy", "Copy to the Clips view", "Cut", "Paste at playhead", "Automation editor…", "Show envelope"}, "the MIDI clip's menu has every old entry in the old order");
   R.shot("menu_midi");
   R.A->select({"c1"}, false);
   R.menu("c1");
   sameList(labels(R.app->ui().layers().back()), {"Loop · audio clip", "[Rename]", "[Duplicate]", "[Split]", "[Mute]", "[Delete]", "Chords from this clip → chord lane", "Duplicate as linked copy",
     "Warp", "Warp markers and quantize", "Split into stems…", "Convert to MIDI…", "Slice…", "Find similar samples", "Edit audio", "Consolidate", "Bounce in place", "Pitch on the clip", "Normalize", "Reverse",
-    "Remove fades", "Crossfade with next clip", "Crossfade (linear)", "Glue 2 clips into one", "Reset clip gain", "Copy", "Copy to the Clips view", "Cut", "Paste at playhead", "Automation editor…", "Show envelope"},
+    "Remove fades", "Crossfade with next clip", "Crossfade (linear)", "Join with the next clip", "Reset clip gain", "Copy", "Copy to the Clips view", "Cut", "Paste at playhead", "Automation editor…", "Show envelope"},
     "the audio clip's menu has every old entry in the old order");
   R.shot("menu_audio");
   auto open = [&](const char* list, const char* pic) {
@@ -304,6 +305,155 @@ void testMenus(Rig& R) {
   bool one = true;
   for (auto& r : R.app->ui().layers().back()->children()) if (r->describe() == "Make step sequencer clip") for (auto& k : r->children()) one &= k->bounds().height() < 22 && k->bounds().width() > 100;
   check(one, "\"Make step sequencer clip\" is on one line");
+}
+
+double peak(song::Song* S, const std::string& buf) {
+  files::Pcm a;
+  std::string err;
+  if (!files::readAudio(S->wavPath(buf), a, err)) return -1;
+  float m = 0;
+  for (float v : a.L) m = std::max(m, std::fabs(v));
+  return m;
+}
+// loudest sample of a clip's own audio between two of its beats (120 BPM)
+double loudIn(song::Song* S, const song::Clip& c, double a, double b) {
+  files::Pcm p;
+  std::string err;
+  if (!files::readAudio(S->wavPath(c.buf), p, err)) return -1;
+  double top = 0;
+  for (size_t i = (size_t)(a * p.sr / 2); i < std::min(p.L.size(), (size_t)(b * p.sr / 2)); ++i) top = std::max(top, (double)std::fabs(p.L[i]));
+  return top;
+}
+
+// Join clips: spaced out clips become one, the empty space between them part of it
+void testJoin(Rig& R) {
+  song::Song*& S = R.S;
+  auto steps = [&] { return S->history().undoSteps().size(); };
+  auto done = [&] { R.wait(); R.settle(); R.wait(); R.settle(); };
+  auto edit = [&](const char* id, const std::function<void(Value&)>& f) { S->editClip(id, "test", [&](Value& v) { f(v); return true; }); };
+  auto set = [](Value& v, const char* k, Value x) { v = fm::objWith(v, fm::key(k), std::move(x)); };
+  auto json = [](const char* t) { Value v; std::string e; fm::json::read(t, v, e); return v; };
+  auto hears = [&](const std::string& id) {  // beat and pitch of every note that sounds, in song beats
+    std::set<std::pair<int, int>> o;
+    const song::Clip* c = R.clip(id);
+    for (auto& n : S->clipNotes(id)) if (!n.m && n.s >= c->off && n.s < c->off + c->len) o.insert({(int)std::lround((c->start + n.s - c->off) * 1000), n.p});
+    return o;
+  };
+
+  // ---- notes: m1 (0 to 4) and m2 (8 to 12)
+  R.fresh();
+  R.A->select({"m1", "m2"}, false);
+  R.menu("m1");
+  check(R.findTop("Join 2 clips and fill the gaps"), "two spaced out MIDI clips: the menu offers to join them and fill the gaps");
+  R.shot("menu_join_midi");
+  auto want = hears("m1");
+  for (auto& x : hears("m2")) want.insert(x);
+  { const size_t n = steps();
+    R.run("m1", "Join 2 clips and fill the gaps", true);
+    R.settle();
+    const song::Clip* c = R.clip("m1");
+    check(S->tracks[2].clips.size() == 1 && c && c->start == 0 && std::fabs(c->len - 12) < 1e-6 && hears("m1") == want, "one clip of 12 beats, every note where it was");
+    check(steps() == n + 1 && R.A->selected() == std::vector<std::string>{"m1"}, "one undo step, and the clip is selected");
+    R.shot("joined_midi");
+    S->undo(); R.A->edited(true); R.settle();
+    check(S->tracks[2].clips.size() == 2, "undo brings both back"); }
+  // a note longer than its clip stops where it stopped; hidden notes stay away; muted clips stay silent
+  edit("m1", [&](Value& v) { set(v, "notes", json(R"([{"s":0,"l":9,"p":50,"v":0.8},{"s":6,"l":1,"p":51,"v":0.8}])")); });
+  edit("m2", [&](Value& v) { set(v, "mute", Value::boolean(true)); });
+  check(S->glueClips({"m1", "m2"}), "join");
+  { auto ns = S->clipNotes("m1");
+    check(ns.size() == 7 && ns[0].p == 50 && std::fabs(ns[0].l - 4) < 1e-6, "a note that ran past its clip's end does not ring into the gap, one behind the end stays away");
+    check(hears("m1").size() == 1 && !R.clip("m1")->mute, "the notes of a muted clip are there, muted"); }
+  // cut and joined again: the note over the cut is whole again
+  R.fresh();
+  edit("m1", [&](Value& v) { set(v, "notes", json(R"([{"s":0,"l":4,"p":50,"v":0.8}])")); });
+  S->setPoints(2, "vol", "m1", {{0, .2}, {4, .9}}, false, "test");
+  S->splitClips({"m1"}, 2);
+  { std::vector<std::string> two;
+    for (auto& c : S->tracks[2].clips) if (c.start < 4) two.push_back(c.id);
+    S->glueClips(two);
+    const song::Clip* c = R.clip("m1");
+    check(two.size() == 2 && c && S->clipNotes("m1").size() == 1 && std::fabs(S->clipNotes("m1")[0].l - 4) < 1e-6, "cut and joined again: the note over the cut is whole");
+    check(c && c->envL.count("vol") && c->envL.at("vol").size() == 1 && !c->envL.at("vol")[0].win && c->env.at("vol").size() == 2, "and so is its volume envelope"); }
+  // envelopes and controllers of spaced clips stay where they play
+  R.fresh();
+  S->setPoints(2, "vol", "m2", {{0, .2}, {4, .9}}, false, "test");
+  edit("m1", [&](Value& v) { set(v, "cc", json(R"({"pb":[{"b":1,"v":1}]})")); });
+  edit("m2", [&](Value& v) { set(v, "cc", json(R"({"pb":[{"b":1,"v":1}]})")); set(v, "pbr", Value::num(12)); });
+  { auto play = [&](double beat) {  // what the track plays of the envelope: the resting 0.75 where no envelope lies
+      for (auto& p : S->tracks[2].envP["vol"]) if (beat >= p.as && beat <= p.ae) return song::ptsAt(p.pts, beat - S->tracks[2].clips[p.clip].start, .75);
+      return .75; };
+    const double a = play(2), b = play(6), c = play(10);
+    S->glueClips({"m1", "m2"});
+    check(std::fabs(play(2) - a) < 1e-6 && std::fabs(play(6) - b) < 1e-6 && std::fabs(play(10) - c) < 1e-6 && std::fabs(c - .55) < 1e-3, "the second clip's volume envelope plays over its part only");
+    const Value pb = R.val("m1").get("cc").get("pb");
+    check(R.val("m1").get("pbr").num() == 12 && pb.size() == 3 && std::fabs(pb.at(0).get("v").num() - (.5 + .5 / 6)) < 1e-5 && pb.at(1).get("b").num() == 4 && pb.at(1).get("v").num() == .5 && pb.at(2).get("b").num() == 9 && pb.at(2).get("v").num() == 1,
+          "pitch bends reach the same pitch, and end where their clip ended: " + fm::json::toText(pb)); }
+
+  // ---- audio: c2 (0 to 8) and c4 (12 to 20), two recordings
+  R.fresh();
+  R.A->select({"c2", "c4"}, false);
+  R.menu("c2");
+  check(R.findTop("Join 2 clips and fill the gaps"), "two spaced out audio clips: the same entry");
+  R.shot("menu_join_audio");
+  { const size_t n = steps();
+    R.run("c2", "Join 2 clips and fill the gaps", true);
+    done();
+    check(S->tracks[1].clips.size() == 1 && std::fabs(S->tracks[1].clips[0].start) < 1e-6 && std::fabs(S->tracks[1].clips[0].len - 20) < 1e-6 && S->tracks[1].clips[0].name == "Tune", "one clip of 20 beats with the first one's name");
+    check(steps() == n + 1, "one undo step");
+    R.shot("joined_audio");
+    if (gEngine) {
+      const song::Clip& c = S->tracks[1].clips[0];
+      const double a = loudIn(S, c, 0, 7.9), g = loudIn(S, c, 8.2, 11.9), b = loudIn(S, c, 12, 19.9), p = peak(S, "b2");
+      check(a > .05 && b > .05 && g >= 0 && g < 1e-4, "sound, silence in the gap, sound (" + std::to_string(a) + ", " + std::to_string(g) + ", " + std::to_string(b) + ")");
+      check(std::fabs(a / p - 1) < .05, "as loud as before");
+    }
+    S->undo(); R.A->edited(true); R.settle();
+    check(S->tracks[1].clips.size() == 2 && R.clip("c2") && R.clip("c4"), "undo brings both recordings back"); }
+  // cut and joined again: still the recording, nothing rendered
+  R.fresh();
+  S->splitClips({"c2"}, 3);
+  { std::vector<std::string> two;
+    for (auto& c : S->tracks[1].clips) if (c.start < 8) two.push_back(c.id);
+    R.A->select(two, false);
+    R.app->key({true, false, Key::J, kPrimary});
+    check(two.size() == 2 && rest::pendingBounces() == 0 && R.clip("c2") && std::fabs(R.clip("c2")->len - 8) < 1e-6 && R.clip("c2")->buf == "b2", "a cut recording joined again stays that recording"); }
+  // the middle piece deleted: the hole stays silent. On two kinds of tracks at once, in one undo step
+  R.fresh();
+  S->splitClips({"c2"}, 2);
+  { std::string mid;
+    for (auto& c : S->tracks[1].clips) if (std::fabs(c.start - 2) < 1e-6) mid = c.id;
+    S->splitClips({mid}, 4);
+    S->deleteClips({mid});
+    std::vector<std::string> pick{"m1", "m2"};
+    for (auto& c : S->tracks[1].clips) if (c.start < 8) pick.push_back(c.id);
+    R.A->select(pick, false);
+    R.menu("m1");
+    const size_t n = steps();
+    check(pick.size() == 4 && R.findTop("Join 4 clips and fill the gaps"), "clips on two tracks");
+    R.run("m1", "Join 4 clips and fill the gaps", true);
+    done();
+    check(S->tracks[1].clips.size() == 2 && S->tracks[2].clips.size() == 1 && steps() == n + 1 && R.A->selected().size() == 2, "one clip on each track, in one undo step");
+    if (gEngine)
+      for (auto& c : S->tracks[1].clips)
+        if (c.start < 1) check(std::fabs(c.len - 8) < 1e-6 && loudIn(S, c, 0, 1.9) > .05 && loudIn(S, c, 2.1, 3.9) < 1e-4 && loudIn(S, c, 4.1, 7.9) > .05, "the piece that was cut out is silence"); }
+  // a clip that lies between the picked ones comes along; a muted one is silent
+  R.fresh();
+  S->splitClips({"c2"}, 4);
+  { std::string mid;
+    for (auto& c : S->tracks[1].clips) if (std::fabs(c.start - 4) < 1e-6) mid = c.id;
+    S->muteClips({mid});
+    R.A->edited();
+    R.A->select({"c2", "c4"}, false);
+    R.run("c2", "Join 3 clips and fill the gaps", true);
+    done();
+    check(S->tracks[1].clips.size() == 1 && !S->tracks[1].clips[0].mute, "a clip between the picked ones comes along");
+    if (gEngine) check(loudIn(S, S->tracks[1].clips[0], 0, 3.9) > .05 && loudIn(S, S->tracks[1].clips[0], 4.1, 11.9) < 1e-4, "a muted one stays silent"); }
+  // nothing to join
+  R.fresh();
+  R.A->select({"c1", "m1"}, false);
+  R.menu("m1");
+  check(!R.findTop("Join 2 clips into one") && !R.findTop("Join 2 clips and fill the gaps"), "one clip on each of two tracks: nothing to join");
 }
 
 void testMidi(Rig& R) {
@@ -378,14 +528,6 @@ void testMidi(Rig& R) {
   }
 }
 
-double peak(song::Song* S, const std::string& buf) {
-  files::Pcm a;
-  std::string err;
-  if (!files::readAudio(S->wavPath(buf), a, err)) return -1;
-  float m = 0;
-  for (float v : a.L) m = std::max(m, std::fabs(v));
-  return m;
-}
 
 void testAudio(Rig& R) {
   song::Song*& S = R.S;
@@ -492,10 +634,10 @@ void testAudio(Rig& R) {
     check(std::fabs(p / q - 1) < .05, "and it sounds as loud as the recording (" + std::to_string(p / q) + ")");
   }
   R.fresh();
-  R.run("c1", "Glue 2 clips into one");
+  R.run("c1", "Join with the next clip");
   R.wait();
   R.settle();
-  check(S->tracks[0].clips.size() == 1, "Glue");
+  check(S->tracks[0].clips.size() == 1, "Join with the next clip");
   // the one Bounce command, Glue and Paste as audio by their keys
   auto wait = [&] { R.wait(); R.settle(); };
   auto steps = [&] { return S->history().undoSteps().size(); };
@@ -1589,6 +1731,224 @@ void testGenerate(Rig& R) {
   R.closeAll();
 }
 
+// Shift and drag on a clip's edge: longer or shorter with everything in it (song/stretch.cpp)
+void testStretch(Rig& R) {
+  R.fresh();
+  R.A->view().ppb = 40;
+  R.A->view().x0 = 0;
+  R.A->viewChanged();
+  R.settle();
+  auto edge = [&](const std::string& id, bool left, bool upper = false) {
+    int t = 0;
+    const song::Clip* c = R.clip(id, &t);
+    const SkRect w = R.A->timeline()->winRect();
+    const float y = w.top() + R.A->rowTop(t) - R.A->view().y0 + (upper ? 7 : R.A->rowHeight(t) - 8);
+    return SkPoint{w.left() + (float)(((left ? c->start : c->start + c->len) - R.A->view().x0) * R.A->view().ppb) + (left ? 2 : -2), y};
+  };
+  auto drag = [&](SkPoint p, double beats, uint32_t mods, bool drop = true) {
+    const float d = (float)(beats * R.A->view().ppb);
+    R.at(PointerEvent::Move, p.x(), p.y(), 0, 0, mods);
+    R.at(PointerEvent::Down, p.x(), p.y(), 0, 1, mods);
+    for (float k : {.3f, 1.3f, .8f, 1.f}) { R.at(PointerEvent::Move, p.x() + d * k, p.y(), 0, 0, mods); R.frame(); }
+    if (drop) R.at(PointerEvent::Up, p.x() + d, p.y(), 0, 1, mods);
+    R.settle(.2);
+  };
+  auto same = [](double a, double b) { return std::fabs(a - b) < 1e-5; };
+  auto undo = [&] { R.A->undo(); R.settle(.1); };
+  const std::string was = fm::json::toText(R.S->value());
+
+  // notes
+  R.A->select({}, false);
+  drag(edge("m1", false), 4, kShift);
+  auto ns = R.S->clipNotes("m1");
+  check(same(R.clip("m1")->len, 8) && R.clip("m1")->start == 0 && ns.size() == 6 && same(ns[0].l, 3.8) && same(ns[3].s, 4.1) && same(ns[3].l, 3), "Shift and drag on a MIDI clip's end: twice as long, and its notes with it");
+  check(R.S->history().undoSteps().back().label == "Stretch clips", "the step is called Stretch clips");
+  check(R.A->sel == std::set<std::string>{"m1"}, "the stretched clip is the selected one");
+  undo();
+  check(fm::json::toText(R.S->value()) == was, "one undo step puts it back");
+  drag(edge("m2", true, true), 2, kShift);
+  ns = R.S->clipNotes("m2");
+  check(same(R.clip("m2")->start, 10) && same(R.clip("m2")->len, 2) && same(ns[3].s, 1.025), "its start (the upper half too): half as long, the end stays");
+  undo();
+  drag(edge("m1", false), 2, 0);
+  check(same(R.clip("m1")->len, 6) && same(R.S->clipNotes("m1")[3].s, 2.05), "without Shift an edge only changes the length");
+  undo();
+
+  drag(edge("m1", false), 2.13, kShift);
+  const double snapped = R.clip("m1")->len;
+  undo();
+  drag(edge("m1", false), 2.13, kShift | kPrimary);
+  check(same(snapped, 6) && std::fabs(R.clip("m1")->len - 6.13) < .03, "it snaps to the grid, with Cmd / Ctrl held too it does not (" + std::to_string(snapped) + ", " + std::to_string(R.clip("m1")->len) + ")");
+  undo();
+  check(fm::json::toText(R.S->value()) == was, "and one undo step puts that back too");
+
+  // audio
+  R.A->select({}, false);
+  drag(edge("c2", false), 4, kShift, false);
+  R.shot("stretch_hand");
+  R.at(PointerEvent::Up, edge("c2", false).x(), edge("c2", false).y(), 0, 1, kShift);
+  const song::Clip* c = R.clip("c2");
+  check(same(c->len, 12) && c->warpOn && c->warp.size() == 2 && same(c->warp[1].b, 12) && same(c->warp[1].s, 4), "an audio clip: half as long again, its warp says so");
+  check(c->warpMode == "cx", "a tune gets Complex by itself (" + c->warpMode + ")");
+  {  // what is played: longer, at the same pitch
+    clipfx::Buf rec;
+    rec.sr = 48000;
+    rec.ch = {tones({{60}, {64}, {67}, {72}}, 1)};
+    const clipfx::Buf out = clipfx::renderClip(clipfx::parseClip(R.val("c2"), 120), rec);
+    auto n = rest::audioNotes(rest::hear(out.ch, out.sr, .5, 12), rest::A2mSettings());
+    std::string got;
+    for (auto& q : n) got += std::to_string(q.p) + "@" + std::to_string(q.s).substr(0, 4) + " ";
+    bool ok = n.size() == 4 && std::fabs(out.seconds() - 6) < .01;
+    for (size_t q = 0; ok && q < 4; ++q) ok = n[q].p == std::vector<int>{60, 64, 67, 72}[q] && std::fabs(n[q].s - 3.0 * q) < .35;
+    check(ok, "it plays the same four notes, one every three beats instead of two (" + got + ")");
+  }
+  drag(edge("c2", false), 0.5, 0);
+  check(same(R.clip("c2")->len, 12), "it cannot be pulled past the end of its stretched recording");
+  drag(edge("c2", false), -2, 0);
+  drag(edge("c2", false), 2, 0);
+  check(same(R.clip("c2")->len, 12), "and shortened, it can be pulled out to that end again");
+  drag(edge("c2", false), -4, kShift);
+  c = R.clip("c2");
+  check(same(c->len, 8) && same(c->warp[1].b, 8), "back to its own length");
+  while (fm::json::toText(R.S->value()) != was && R.S->canUndo()) R.S->undo();
+  R.A->edited(true);
+
+  // several at once: a block. The loop's halves c1 and c3, and the tune
+  R.A->select({"c1", "c2", "c3"}, false);
+  drag(edge("c3", false), 12, kShift);
+  check(same(R.clip("c1")->len, 16) && same(R.clip("c3")->start, 16) && same(R.clip("c3")->len, 8) && same(R.clip("c3")->off, 4) && same(R.clip("c2")->len, 16), "several selected clips stretch as one block and stay together");
+  check(R.clip("c1")->warpMode == "beats", "a beat gets Beats by itself (" + R.clip("c1")->warpMode + ")");
+  check(R.A->sel.size() == 3, "they stay selected");
+  R.shot("stretch_block");
+  undo();
+  check(fm::json::toText(R.S->value()) == was, "one undo step for all of them");
+
+  // a repeated clip, and a linked copy that stays as it is
+  R.S->linkClips({"m1"}, {"m2"});
+  song::Song::Repeats r;
+  R.S->openRepeats("m1", r);
+  R.S->layRepeats(r, 0, 8, false);
+  R.A->edited(true);
+  const std::string last = R.S->chainOf("m1").back();
+  R.A->select({}, false);
+  drag(edge(last, false), -4, kShift);
+  const auto ch = R.S->chainOf("m1");
+  check(ch.size() == 2 && same(R.clip(ch[0])->len, 2) && same(R.clip(ch[1])->start, 2) && same(R.clip(ch[1])->len, 2) && same(R.S->clipNotes(ch[1])[3].s, 1.025), "a repeated clip stretches with all its repeats");
+  check(same(R.S->clipNotes("m2")[3].s, 2.05) && same(R.clip("m2")->len, 4), "a linked copy that is not stretched stays as it was");
+  {
+    auto n = R.S->clipNotes(ch[0]);
+    n[0].p = 40;
+    R.S->setClipNotes(ch[0], n, false);
+    check(R.S->clipNotes(ch[1])[0].p == 40 && R.S->clipNotes("m2")[0].p != 40, "the repeats still share their notes, the copy no longer does");
+  }
+}
+
+// Shift+Alt-drag: what is in a clip moves, the clip stays; with a time range only the part in it
+void testSlip(Rig& R) {
+  R.fresh();
+  R.A->view().ppb = 40;
+  R.A->view().x0 = 0;
+  R.A->viewChanged();
+  R.settle();
+  constexpr uint32_t kSlip = kShift | kAlt;
+  auto at = [&](int t, double beat) {
+    const SkRect w = R.A->timeline()->winRect();
+    return SkPoint{w.left() + (float)((beat - R.A->view().x0) * R.A->view().ppb), w.top() + R.A->rowTop(t) - R.A->view().y0 + R.A->rowHeight(t) * .6f};
+  };
+  auto drag = [&](SkPoint p, double beats, uint32_t mods) {
+    const float d = (float)(beats * R.A->view().ppb);
+    R.at(PointerEvent::Move, p.x(), p.y(), 0, 0, mods);
+    R.at(PointerEvent::Down, p.x(), p.y(), 0, 1, mods);
+    for (float k : {.3f, 1.3f, .8f, 1.f}) { R.at(PointerEvent::Move, p.x() + d * k, p.y(), 0, 0, mods); R.frame(); }
+    R.at(PointerEvent::Up, p.x() + d, p.y(), 0, 1, mods);
+    R.settle(.2);
+  };
+  auto same = [](double a, double b) { return std::fabs(a - b) < 1e-5; };
+  auto undo = [&] { R.A->undo(); R.settle(.1); };
+  auto song = [&] { return fm::json::toText(R.S->value()); };
+  const std::string was = song();
+
+  // notes: both ways, the clip where it was
+  drag(at(2, 2.5), 1, kSlip);
+  const song::Clip* c = R.clip("m1");
+  check(c->start == 0 && same(c->len, 4) && same(c->off, -1) && R.S->clipNotes("m1").size() == 6, "Shift+Alt-drag on a MIDI clip: its notes play a beat later, the clip stays (" + std::to_string(c->off) + ")");
+  check(R.S->history().undoSteps().back().label == "Slip clips", "the step is called Slip clips");
+  check(R.A->sel == std::set<std::string>{"m1"}, "the slipped clip is the selected one");
+  R.shot("slip_midi");
+  drag(at(2, 2.5), -2, kSlip);
+  check(same(R.clip("m1")->off, 1) && !R.A->pianoRoll()->isOpen(), "and back past where it was; a second quick drag opens nothing");
+  undo();
+  undo();
+  check(song() == was, "one undo step each");
+  drag(at(2, 2.5), 1.13, kSlip);
+  const double snapped = R.clip("m1")->off;
+  undo();
+  drag(at(2, 2.5), 1.13, kSlip | kPrimary);
+  check(same(snapped, -1) && std::fabs(R.clip("m1")->off + 1.13) < .03, "in grid steps, with Cmd / Ctrl freely");
+  undo();
+  drag(at(2, 3.95), -1, kSlip);
+  check(same(R.clip("m1")->off, 1) && same(R.clip("m1")->len, 4), "on the clip's edge it slips too");
+  undo();
+  R.A->select({"m1", "m2"}, false);
+  drag(at(2, 2.5), -1, kSlip);
+  check(same(R.clip("m1")->off, 1) && same(R.clip("m2")->off, 1) && R.A->sel.size() == 2, "all selected clips slip together");
+  undo();
+  check(song() == was, "in one undo step");
+
+  // audio: within its recording
+  R.A->select({}, false);
+  drag(at(0, 9.5), 1, kSlip);
+  check(same(R.clip("c3")->off, 1) && R.clip("c3")->start == 8 && same(R.clip("c3")->len, 4), "an audio clip slips");
+  drag(at(0, 9.5), 6, kSlip);
+  check(same(R.clip("c3")->off, 0), "not past the start of its recording");
+  drag(at(0, 9.5), -9, kSlip);
+  check(same(R.clip("c3")->off, 4), "nor past its end");
+  while (song() != was && R.S->canUndo()) undo();
+  drag(at(1, 2.5), 1, kSlip);
+  check(song() == was, "a clip that plays its whole recording has no room");
+
+  // a time range: only that part, on every track in it
+  auto range = [&](double a, double b, int t0, int t1) {
+    ui::ArrangeScreen::Range r;
+    r.a = a; r.b = b;
+    r.top = R.S->tracks[(size_t)t0].id + "|";
+    r.bottom = R.S->tracks[(size_t)t1].id + "|";
+    R.A->setRange(r);
+    R.settle(.1);
+  };
+  auto piece = [&](int t, double start) -> const song::Clip* {
+    for (const song::Clip& k : R.S->tracks[(size_t)t].clips) if (same(k.start, start)) return &k;
+    return nullptr;
+  };
+  range(2, 4, 1, 2);
+  drag(at(1, 3), 1, kSlip);
+  const song::Clip *a0 = piece(1, 0), *a1 = piece(1, 2), *a2 = piece(1, 4), *n1 = piece(2, 2);
+  check(a0 && a1 && a2 && n1 && same(a0->off, 0) && same(a1->off, 1) && same(a1->len, 2) && same(a2->off, 4) && same(n1->off, 1), "with a time range only the part in it slips, audio and MIDI, and the rest stays");
+  R.shot("slip_range");
+  undo();
+  check(song() == was, "the cuts and the slip are one undo step");
+  range(2, 4, 1, 1);
+  drag(at(1, 3), .1, kSlip);
+  check(song() == was, "a range that does not slip is not cut either");
+  R.A->setRange({});
+
+  // repeats go together; Shift+Cmd / Ctrl makes linked copies now
+  song::Song::Repeats r;
+  R.S->openRepeats("m1", r);
+  R.S->layRepeats(r, 0, 8, false);
+  R.A->edited(true);
+  R.A->select({}, false);
+  drag(at(2, 2.5), 1, kSlip);
+  const auto ch = R.S->chainOf("m1");
+  check(ch.size() == 2 && same(R.clip(ch[0])->off, -1) && same(R.clip(ch[1])->off, -1), "a repeated clip slips in all its repeats");
+  while (song() != was && R.S->canUndo()) undo();
+  R.A->edited(true);
+  R.A->select({}, false);
+  drag(at(2, 9.5), 8, kShift | kPrimary);
+  const std::string link = R.val("m2").get("link").isStr() ? std::string(R.val("m2").get("link").str()) : "";
+  check(!link.empty() && R.S->tracks[2].clips.size() == 3, "Shift+Cmd / Ctrl-drag makes a linked copy");
+}
+
 int main(int argc, char** argv) {
   gOut = "clip-menu-out";
   std::string only;  // dock: just the clip devices in the dock
@@ -1613,6 +1973,7 @@ int main(int argc, char** argv) {
     if (only.empty()) {
       testMenus(R);
       testMidi(R);
+      testJoin(R);
       testAudio(R);
       testShared(R);
       testStems(R);
@@ -1624,9 +1985,12 @@ int main(int argc, char** argv) {
       testWarpLive(R);
       testModes(R);
     }
+    if (only.empty() || only == "stretch") testStretch(R);
+    if (only.empty() || only == "slip") testSlip(R);
     if (only.empty() || only == "slices") testLongSlices(R);
-    if (only == "warp") { testWarpTools(R); testWarpLive(R); }
-    else if (only != "generate" && only != "slices") testDock(R);
+    if (only == "join") testJoin(R);
+    else if (only == "warp") { testWarpTools(R); testWarpLive(R); }
+    else if (only != "generate" && only != "slices" && only != "stretch" && only != "slip") testDock(R);
     if (only.empty() || only == "generate") testGenerate(R);
   }
   std::printf("%d checks, %d failed\n", gChecks, gFails);

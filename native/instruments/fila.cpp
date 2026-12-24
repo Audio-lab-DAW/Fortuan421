@@ -187,6 +187,8 @@ public:
         else if (key == "bodyr") bodyA_ = (int)clampd(i, 0, 4);
         else if (key == "mode") effA_ = i == 1;
         else if (key == "ksrc") ksrcA_ = (int)clampd(i, 0, 2);
+        else if (key == "kroot") krootA_ = i >= 0 && i < 12 ? i : -1;   // the song's key, written by the scene (bodyKey, native/model/scene.h)
+        else if (key == "kmin") kminA_ = i == 1;
         dirty_ = true;
     }
     void changed(const std::string&) override { dirty_ = true; }
@@ -280,8 +282,8 @@ protected:
 private:
     static constexpr int kIn = 8192;
     // settings (A: as set; the rest: read at a block start)
-    int modelA_ = MString, excA_ = EPluck, sysA_ = 1, bodyA_ = 0, ksrcA_ = 0; bool effA_ = false, dirty_ = true;
-    int model_ = MString, exc_ = EPluck, sys_ = 1, body_ = 0; bool eff_ = false;
+    int modelA_ = MString, excA_ = EPluck, sysA_ = 1, bodyA_ = 0, ksrcA_ = 0, krootA_ = -1; bool effA_ = false, kminA_ = false, dirty_ = true;
+    int model_ = MString, exc_ = EPluck, sys_ = 1, body_ = 0, kroot_ = -1; bool eff_ = false, kmin_ = false;
     double loss_ = 4, bright_ = 60, stiff_ = 0, len_ = 1, nonlin_ = 0, symp_ = -90, hard_ = 50, bpres_ = 50, bspd_ = 50, noise_ = -90;
     double strike_ = 23, pick_ = 20, pwid_ = 50, glideMs_ = 0, tune_ = 0, fine_ = 0, mix_ = 1; int knote_ = 60;
     // memory
@@ -307,7 +309,7 @@ private:
         v.w = 0;
     }
     void readAll() {
-        model_ = modelA_; exc_ = excA_; sys_ = sysA_; body_ = bodyA_; eff_ = effA_;
+        model_ = modelA_; exc_ = excA_; sys_ = sysA_; body_ = bodyA_; eff_ = effA_; kroot_ = krootA_; kmin_ = kminA_;
         loss_ = p("loss"); bright_ = p("bright"); stiff_ = p("stiff"); len_ = p("len"); nonlin_ = p("nonlin"); symp_ = p("symp");
         hard_ = p("hard"); bpres_ = p("bpres"); bspd_ = p("bspd"); noise_ = p("noise"); strike_ = p("strike"); pick_ = p("pick");
         pwid_ = p("pwid"); sg_ = dbToGain(symp_); ng_ = noise_ > -89 ? dbToGain(noise_) : 0.0; ea_ = 1 - std::exp(-1 / (0.03 * sr_)); glideMs_ = p("glide"); tune_ = p("tune"); fine_ = p("fine"); mix_ = p("mix") / 100; lvG_ = dbToGain(p("lv")); knote_ = (int)std::lround(p("knote"));
@@ -354,8 +356,9 @@ private:
             case 0: { const double x[kSy] = {2, 0.5, 4, 0.25, 8, 1.0007}; for (int k = 0; k < kSy; k++) fr[k] = f0 * x[k]; break; }
             case 1: { const double x[kSy] = {1.5, 3, 0.75, 2, 4.5, 6}; for (int k = 0; k < kSy; k++) fr[k] = f0 * x[k]; break; }
             case 2: { const double x[kSy] = {1.25, 1.5, 2, 2.5, 3, 4}; for (int k = 0; k < kSy; k++) fr[k] = f0 * x[k]; break; }
-            default: {   // Song key: the key's root is NB's to hand over; until then the note itself (the lab's fallback)
-                const double r = f0, b[3] = {r, r * std::pow(2.0, 4 / 12.0), r * std::pow(2.0, 7 / 12.0)};
+            default: {   // Song key: the chord on the key's root, from the played note up; without a key the note itself, major
+                const double r = kroot_ >= 0 ? 440 * std::pow(2.0, (kroot_ - 9) / 12.0) : f0;
+                const double b[3] = {r, r * std::pow(2.0, (kroot_ >= 0 && kmin_ ? 3 : 4) / 12.0), r * std::pow(2.0, 7 / 12.0)};
                 for (int k = 0; k < 3; k++) { fr[k] = b[k] * std::pow(2.0, std::ceil(std::log2(f0 / b[k]))); fr[k + 3] = 2 * fr[k]; }
             }
         }
@@ -388,16 +391,17 @@ private:
         effHeld_ = pitch; Voice& v = v_[0];
         if (!v.on) { start(v, pitch, 1, -1); return; }
         v.note = pitch; v.f0 = v.fGo = noteHz(pitch); if (glideMs_ <= 0) { v.fNow = v.f0; design(v); }
+        designSym(v);   // the strings that ring along belong to the new note
     }
     void update() {
         if (!dirty_) return;
         dirty_ = false;
-        const int oModel = model_, oSys = sys_, oBody = body_; const bool oEff = eff_; const double oSymp = symp_;
+        const int oModel = model_, oSys = sys_, oBody = body_, oRoot = kroot_; const bool oEff = eff_, oMin = kmin_; const double oSymp = symp_;
         readAll();
         for (Voice& v : v_) if (v.on) {
             if (model_ != oModel) { v.on = false; continue; }   // another body: the ringing voice stops (its lines mean something else)
             design(v);
-            if (sys_ != oSys || (oSymp <= -89) != (symp_ <= -89)) designSym(v);
+            if (sys_ != oSys || (oSymp <= -89) != (symp_ <= -89) || (sys_ == 3 && (kroot_ != oRoot || kmin_ != oMin))) designSym(v);
         }
         if (eff_ != oEff) for (Voice& v : v_) v.on = false;
         if (body_ != oBody) std::memset(bz_, 0, sizeof bz_);

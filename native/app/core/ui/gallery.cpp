@@ -102,7 +102,7 @@ Gallery buildGallery(Window& w, int shapes) {
   hdr->add<Label>("UI toolkit · stage 4", 2, Label::Mut);
   hdr->add<View>()->grow();
   g.themeBtn = hdr->add<Button>("Theme: " + w.theme().name);
-  g.themeBtn->tip = "Colours from the page's theme files (themes/*.tokens.json)";
+  g.themeBtn->tip = "The saved themes";
   hdr->add<Label>("Interface size", 1, Label::Lab);
   g.size = hdr->add<Slider>(110.f);
   g.size->setValue((1 - 0.5f) / 1.5f);

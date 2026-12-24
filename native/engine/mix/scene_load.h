@@ -544,7 +544,9 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
             for (size_t k = 0; k < b.chain->size(); k++) { const JValue& d = b.chain->slot(k).params;
                 if (b.chain->slot(k).type == "comb" && d["psrc"].str() == "notes" && d["ptrk"].t == JValue::String && !d["ptrk"].s.empty()) b.noteNames.push_back({k, d["ptrk"].s});
                 // task LTC: Lattice as an effect, Pitch from "MIDI track" (ksrc, ksrcT): rings at that track's newest note (dev_latt.h keyNote)
-                else if (b.chain->slot(k).type == "latt" && d["ksrc"].str() == "MIDI track" && d["ksrcT"].t == JValue::String && !d["ksrcT"].s.empty()) b.noteNames.push_back({k, d["ksrcT"].s}); }
+                else if (b.chain->slot(k).type == "latt" && d["ksrc"].str() == "MIDI track" && d["ksrcT"].t == JValue::String && !d["ksrcT"].s.empty()) b.noteNames.push_back({k, d["ksrcT"].s});
+                // Filament and Resonant Matter as effects (dev_fila.h), those the app marked with "kv": 1 (an older song's Filament stayed at its Note)
+                else if ((b.chain->slot(k).type == "fila" || b.chain->slot(k).type == "rmat") && d["kv"].num(0) == 1 && d["ksrc"].str() == "MIDI track" && d["ksrcT"].t == JValue::String && !d["ksrcT"].s.empty()) b.noteNames.push_back({k, d["ksrcT"].s}); }
         if (n["inst"].t == JValue::Object && n["inst"]["ksrc"].str() == "MIDI track" && n["inst"]["ksrcT"].t == JValue::String) b.instNoteSrc = n["inst"]["ksrcT"].s;
         // the track's own trim, width and phase (mxUtilOff in the app), after its devices
         if (n["trim"].t == JValue::Number || n["width"].t == JValue::Number || (n["phase"].t == JValue::Bool && n["phase"].b) || n["bmono"].t == JValue::Number) {

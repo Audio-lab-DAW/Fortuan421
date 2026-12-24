@@ -299,7 +299,7 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   - One long scroll stays with the view it began in while the pointer rests (`Window::scroll`), so a gap between devices does not
     pass it to the tracks.
   - Tests: `fortuan_native_extras_test --float`.
-- **Map** (`ArrMapPanel`, 110 pt, drag its top edge): stereo picture (MeterView Scope), spectrum and song wave
+- **Map** (`ArrMapPanel`, 110 pt, drag its edge towards the tracks, see "The Map's edge sizes it"): stereo picture (MeterView Scope), spectrum and song wave
   (`arrange/map_wave`: MapWave keeps the wave by song position, with heat colours, Follow, playhead place, line style and zoom; MapSpectrum is the line spectrum with Avg and Track), dBFS L/R + LUFS M/S/I, the song overview (`ArrOverview`) with its automation strip and Hide.
   The pictures take the master's meter lines; the screen asks the engine for scopes while the Mixer is open or while the
   song plays with the Map shown (`view.mapHide` hides it and the scopes stop).
@@ -391,7 +391,7 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
 - **Time range** (`arrange/range.cpp`, `song/arrange_range.{h,cpp}`), as the web app had it: right-drag with Ctrl / Cmd, Alt or
   Shift (live: let the key go and it is the box again), or the Marquee tool. Tracks with all their automation (a folded
   group with everything in it), or one automation lane alone. Drag inside = move (Alt = no snap, Shift = the rows close up,
-  Alt + Shift = a copy; other tracks only when every row fits), the four edges resize only the frame. Drawn straight down it
+  Cmd / Ctrl = a copy, Alt + Shift = slips what is in its clips; other tracks only when every row fits), the four edges resize only the frame. Drawn straight down it
   is a cutting line. Cut, copy, paste, duplicate, delete, arrows, loop, insert / delete time and the export range use it while
   there is one. `ArrangeScreen::timeRange(a, b)` and `rangeSel()` give it to other code. The range is never saved.
 - **Linked clips** (`song/links.cpp`), as in the web app: clips with the same `link` share notes, controllers and bend range, or gain and
@@ -626,17 +626,28 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
   three switches there (the two that are off the bar only once they are put on it). A narrow window folds in this order: Mixer small, BAR over T+, then the three switches, the CPU text,
   loudness, the keyboard, the loop's ends and last Capture move into the row (`BottomBar::folds`; a part goes back to its
   place in the built order).
-- **The Map's handle** (MP1, `MapHandle`): a small tab (30 x 8, dark with a grey arrow until the pointer is on it; it takes
-  a press 6 points around itself) half over the Map's edge, an arrow that nods twice under the pointer the way the Map
-  will go. Click: show or hide. Drag: the Map's height. Right-click: the panels' menu, which has "Spectrum over
-  everything" (SP3; also in the menu of the Map's spectrum). Easy to click (Ilja, 24 Dec 2026): on the tab and 30 points
-  to each side of it the edge brings the hidden Map up no more (`nearMapTab`), so nothing moves under a click. While the
-  Map is only up under the pointer the tab stands at its far edge as a button, and a click there keeps the Map at once
-  (`MapHandle::keeps`). Shown out of hiding by hand (the tab, the commands) the Map slides in during a sixth of a second
-  (`slideMap`, `stepMapSlide`): it stands in its own row at once, at its full height, with a negative margin and a
-  cut-off of the same size (`mapCut`), and both shrink to nothing. So the rows beside it give way step by step (below
-  the bar, the bar rises with the Map) and nothing jumps at the end. `showMap()` itself never slides (settings, songs,
-  tests). Fewer animations: no slide.
+- **The Map's tab** (MP1, then Ilja's pick MT1 of 24 Dec 2026, `MapHandle`): a tab of 36 x 14 in the bar's colour that
+  grows out of the bar's edge towards the Map (it takes a press 6 points around itself), with an arrow that nods twice
+  under the pointer the way the Map will go. It belongs to the bar and stays in the same place in every state
+  (`placeBarParts`): shown, it lies on the Map; hidden with only the window's edge beyond the bar, it stands 8 points
+  tall in the bar's free edge (`inBar`); while the Map is only up under the pointer it does not move either, lies over
+  the Map and is a button that keeps the Map at once (`MapHandle::keeps`). This replaces the earlier rule that the tab
+  stands at the far edge of a Map that is up. With no bar beside the Map (the Map above the tracks, or another row
+  between them) it stands on the Map's own edge as before. Click: show or hide. It only clicks: the Map's height is the
+  Map's edge (below). Right-click: the panels' menu, which has "Spectrum over everything" (SP3; also in the menu of the
+  Map's spectrum). Easy to click: on the tab and 30 points to each side of it the edge brings the hidden Map up no more
+  (`nearMapTab`), so nothing moves under a click. Shown out of hiding by hand (the tab, the commands) the Map slides in
+  during a sixth of a second (`slideMap`, `stepMapSlide`): it stands in its own row at once, at its full height, with a
+  negative margin and a cut-off of the same size (`mapCut`), and both shrink to nothing. So the rows beside it give way
+  step by step (below the bar, the bar rises with the Map, the tab on its edge) and nothing jumps at the end.
+  `showMap()` itself never slides (settings, songs, tests). Fewer animations: no slide.
+- **The Map's edge sizes it** (Ilja's pick MR1 of 24 Dec 2026, `ArrMapPanel`): the whole edge towards the tracks, 5
+  points of it (`kEdge`), from one side of the window to the other except under the tab. Under the pointer and during
+  a drag a 2 point line in the accent lights up along all of it (`edgeLit`; `ArrMapPanel::pointerAt` sets it, not
+  through a window, a menu or the tab over it). 60 to 320 points. Dragged 40 points past the smallest height the line
+  turns red and the hint says "Let go: hide the Map"; letting go there hides the Map (`onHideDrag`), and it comes back
+  as tall as it was before the drag. Double-click: the normal height (110). The Spectrum's button in the Map's corner
+  (`MapCorner`) is on the Map's other side and is not touched by this.
 - **Notices keep clear of the bar** (`Window::noteAvoidTop/Bottom`, set in `placeBarParts`): they stack up from the
   window's lower right corner, where the bar's right part stands, so the stack begins above the bar.
 - **The loop dock's grip** (LD1, `DockGrip`; Ilja, 24 Dec 2026: "a thin grip at the left edge of the tracks", with "an

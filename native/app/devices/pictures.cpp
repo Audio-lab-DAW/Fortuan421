@@ -4,6 +4,7 @@
 
 #include "devices/duck.h"
 #include "devices/emblems.h"
+#include "devices/fx_cards.h"
 #include "devices/plug_pics.h"
 #include "devices/plug_face.h"
 #include "devices/eq.h"
@@ -1076,11 +1077,16 @@ void plugin(SkCanvas* c, const SkRect& b, const PicArgs& a, const P&) {
 void drawNotePicture(SkCanvas* c, const SkRect& b, const PicArgs& a) { notePicture(c, b, a); }
 
 void drawPicture(SkCanvas* c, const SkRect& r, const PicArgs& args) {
+  if (args.th.screen) {  // a device's picture is a dark screen in every theme
+    const ui::ScreenColours dark;
+    return drawPicture(c, r, PicArgs{args.d, args.s, args.col, *args.th.screen, args.thumb, args.voice, args.text, args.eq, args.duck, args.r, args.under, args.heard, args.from, args.gauge, args.sign});
+  }
   PicArgs a = args;
   a.r = r;
   // in the browser an instrument shows its emblem, not a small copy of its picture
   const float round = a.thumb && ui::flatLook() ? 2.f : 6.f;  // (the list draws it at twice the size)
-  if (a.thumb && a.d.inst && drawEmblem(c, r, a.d.type, round)) return;
+  // (an instrument that is also in the effects list, as Lattice is, shows its emblem there too)
+  if (a.thumb && (a.d.inst || !hasFxCard(a.d.type)) && drawEmblem(c, r, a.d.type, round)) return;
   if (a.thumb && a.d.plug()) { drawPlugPic(c, r, a.d, round, PlugTile::Logo); return; }  // a plug-in: its logo, or the mark of what it does
   // the screen: dark sunk-in glass, the device colour as a faint glow from below; in the flat look one dark surface
   const bool flat = ui::flatLook();
@@ -1095,6 +1101,8 @@ void drawPicture(SkCanvas* c, const SkRect& r, const PicArgs& args) {
     g.setShader(SkGradientShader::MakeRadial({r.centerX(), r.bottom()}, r.width() * 0.75f, cs, nullptr, 2, SkTileMode::kClamp));
     c->drawRect(r, g);
   }
+  // in the browser an effect shows the picture of what it does (fx_cards.h), not a small copy of its device picture
+  if (a.thumb && a.sign && !a.d.inst && drawFxPicture(c, r, a.d.type, a.col)) { c->restore(); return; }
   SkRect in = r.makeInset(a.thumb ? 6 : 10, a.thumb ? 6 : 10);
   P p{a.d, a.s};
   switch (a.d.family) {

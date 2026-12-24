@@ -19,6 +19,8 @@ Tip: real club sub lives around **C2 to C3** (`33` to `65 Hz`, with the sweet sp
 
 ## What each control does, in sound terms
 
+*(In the app there are two tabs. **`Tone`**: shape and what it goes to, the 2nd and 3rd harmonic, envelope, dirt, top, range and width. **`Pitch and level`**: pitch drop, octave, glide, start phase, velocity and key level. A control that does nothing with the others as they are, such as `Drop time` while `Pitch drop` is `0`, is drawn pale and still works.)*
+
 ### Top row (always visible)
 - **Shape** (`0 to 100 %`, default `0 %`): morphs the pure sine into the wave chosen under **Shape goes to** (**Triangle**, **Square**, or **Saw**). At `0 %`, only the fundamental note plays; raising it adds exact overtones so the bass cuts through small speakers while taking more room in the mix.
 - **2nd** (`0 to 100 %`, default `0 %`): adds the 2nd overtone, one octave above the note. Makes the sub warmer and easier to place in a mix without shifting its pitch (`30 %` sits roughly `10 dB` under the fundamental).
