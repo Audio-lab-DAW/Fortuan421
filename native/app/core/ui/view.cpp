@@ -534,6 +534,7 @@ void Window::wakeAt(View* v, double t) {
 
 void Window::forget(View* v) {
   if (fHover == v) fHover = nullptr;
+  fWithin.erase(std::remove(fWithin.begin(), fWithin.end(), v), fWithin.end());  // a new view may get the same address: it has to hear hoverWithin()
   if (fCapture == v) fCapture = nullptr;
   if (fScrollTo == v) fScrollTo = nullptr;
   if (fFocus == v) fFocus = nullptr;
