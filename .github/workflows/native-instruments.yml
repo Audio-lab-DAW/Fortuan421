@@ -41,12 +41,14 @@ jobs:
           build/room_check               # the small reverbs built into instruments (24 Dec)
           build/piano_check
           build/inst_check
+          build/grid_verb_check | tail -1   # the Grid's Reverb module on the Stage's ring (docs/reverb-ring.md)
       - name: AddressSanitizer + UndefinedBehaviorSanitizer
         run: |
           cmake -S native/instruments -B build-san -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-O1 -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined"
           cmake --build build-san -j4
           build-san/room_check
           build-san/inst_check
+          build-san/grid_verb_check | tail -1
   mac:
     if: github.event_name == 'workflow_dispatch' && inputs.mac
     runs-on: macos-latest
@@ -59,3 +61,4 @@ jobs:
           cmake --build build -j3
           build/room_check
           build/inst_check
+          build/grid_verb_check | tail -1

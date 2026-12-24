@@ -132,6 +132,46 @@ The reverb begins 2 to 4 ms later than before.
 The Sing Synth (`vx_synth.cpp`) was tried the same way and left as it is: the ring costs more than its old reverb
 (0.25 against 0.18 % of a core) and was not clearly better: on a clap its echoes stand further apart.
 
+## The Grid's Reverb module (native/instruments/grid_verb.h, grid.cpp)
+
+The Reverb module of the Grid (one knob, Size, 0.3 to 6) was eight lines of 21 to 54 ms mixed by a Householder
+reflection. It is the ring now: 32 lines where the module runs once for all voices (every factory preset: 26 of the 66
+have a Reverb, all of them behind the voices), 16 where a patch puts it inside every voice. Size means what it meant:
+the ring lasts half the Size in seconds (never under 0.15 s), the highs fall as they fell (one pole at 5.6 kHz per
+trip, fitted to the old module from 1 to 16 kHz), the loudness follows from the energy the old lines gave, and the
+first sound still comes 21.5 ms after the dry one. No control, id or preset changed.
+
+A module of the Grid takes one sample and gives one sample, because cables may run in loops. The ring works on knots
+of 64 samples. So the module collects 64 samples, lets the ring work on them, and gives out the ring's answer to the 64
+before; the lines are laid 64 samples shorter, which keeps the timing. That fits every place a module can stand
+(shared, per voice, inside a loop of cables) with one sound, and a patch without a Reverb is untouched. The longest
+line is one and a half times the old one (81 ms): four times the lines over a wider span is what makes the resonances
+stand close.
+
+| 48 kHz | Before | Now |
+|---|---|---|
+| Echo density 30 ms after a click (1 = like noise) | 0.08 to 0.13 | 0.91 to 0.93 |
+| Density reached at most | 0.63 | 1.0 |
+| Quiet gaps between the resonances (median dip, Size 6) | -22 to -39 dB | -11 dB (as in a real room) |
+| The loudest resonances over the average, Size 6 | 14 to 15 dB | 10.4 dB (a real room: 10) |
+| Ring length, 1 to 8 kHz, Size 0.9 to 6 | | within 5 % of before |
+| Loudness of the reverb alone on noise | | -0.2 to +0.3 dB |
+| Tone of the reverb on noise | | within 0.5 dB up to 4 kHz, +1 dB at 8 kHz, +2.7 dB at 16 kHz |
+| The 26 presets with a Reverb, whole sound (LUFS) | | -0.1 dB on average (-0.7 to +0.5) |
+| A pure note's reverb from key to key (Glass mallet, 37 keys) | 15 dB from the loudest to the quietest | 9 dB |
+| Size jumps or sweeps under a tone | no click | no click, no pitch bend |
+| Cost once for all voices (g++, one slow cloud core) | 0.2 to 0.3 % | 0.4 % |
+| More while Size moves in every block | 0.4 % | 0.7 % (a new plan and a fade at every knot) |
+| Cost per sounding voice when it stands in every voice | 0.23 to 0.45 % | 0.38 to 0.55 % |
+| Worst block (2.7 ms) when 16 voices with a Reverb each start at once | 0.5 to 0.6 ms | 0.7 ms |
+
+The reverb costs more than before, and this is why: 32 lines and a diffuser instead of 8 lines. The old module's cost
+also depended on the sound (a branch that guesses wrong on noise: 0.14 % on a tone, 0.5 % on white noise); the ring's
+does not. Per voice the ring has 16 lines, takes no memory for what it never uses (the shimmer's, the upper 16 lines)
+and so stays near the old cost. A single held note can sit on or between resonances, so on tonal presets the reverb
+alone is up to a few dB louder or softer per note than before (the old eight lines did this far more); over all keys
+the level is the same within 0.04 dB.
+
 ## Checks
 
 - `native/tests/ring_check.cpp` (`alringcheck`, 44 checks): the ring alone (loudness against its formula, ring length
@@ -144,6 +184,11 @@ The Sing Synth (`vx_synth.cpp`) was tried the same way and left as it is: the ri
 - `native/instruments/tests/room_check.cpp` (`room_check`, 40 checks): Ballistic's reverb (loudness and ring length
   against the old one, density, knob moves without a click, any block size, sample rates, sleep). Runs in
   `native-instruments.yml` (Linux, with the sanitizers, Mac) and in `native-ci.yml` on Windows.
+- `native/instruments/tests/grid_verb_check.cpp` (`grid_verb_check`, 92 checks): the Grid's Reverb module alone against
+  the old eight lines, which the check keeps (ring length, loudness, tone, first sound, density, both sides, 16 against
+  32 lines, sample rates, Size moves, reset, silence) and inside the Grid (once for all voices, per voice, in a loop of
+  cables, Mix 0 the dry patch to the bit, any block size, two runs, a note after silence). Runs in `native-ci.yml`
+  (Linux Release and sanitizers, Mac, Windows) and in `native-instruments.yml`.
 - The first two run in `native-ci.yml` on Linux (Release and with the address and undefined-behaviour sanitizers), on the Mac
   and on Windows. `tools/native-lab/fx_check.py` plays both devices through the bus graph as before.
 
@@ -154,5 +199,5 @@ The Sing Synth (`vx_synth.cpp`) was tried the same way and left as it is: the ri
 - Strong Shimmer drains the ring: what climbs past a fifth of the sample rate is gone. That is how a shimmer ends.
 - A steady single note can hit one of a short Plate's own notes and ring a few dB louder than noise does. The old
   Plate did this far more (it had eight lines).
-- The reverbs built into instruments (`instruments/space.h` for Plant and FX, the Grid's Reverb module) are
-  still their own small networks and the next candidates for a light ring. The Sing Synth keeps its own on purpose.
+- The reverb built into Plant and FX (`instruments/space.h`) is still its own small network and the next
+  candidate for a light ring. The Sing Synth keeps its own on purpose.
