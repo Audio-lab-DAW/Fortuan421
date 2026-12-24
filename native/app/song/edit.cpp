@@ -1291,6 +1291,8 @@ bool Song::setLaneOff(int track, const std::string& key, bool off) {
   return t.commit();
 }
 
+bool Song::laneOff(const std::string& pid) const { return fm::scene::truthy(value().get("pautoOff").get(pid)); }
+
 int Song::lanesOff() const {
   const Value T = value().get("tracks"), PO = value().get("pautoOff");
   if (!PO.isObj()) return 0;

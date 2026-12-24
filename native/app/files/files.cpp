@@ -920,6 +920,7 @@ void FileServices::saveAs(std::function<void(bool)> done) {
     song::Song& s = *fArr->song();
     if (!s.save(p, err)) { fWin.notify("Could not save: " + err, 3); if (done) done(false); return; }
     s.name = fs::path(p).stem().string();
+    if (onSavedAs) onSavedAs();
     fFrame.session.project = p;
     fFrame.session.addRecent(p);
     fWin.notify("Saved " + fm::pf::baseOf(p), 1);

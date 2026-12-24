@@ -600,7 +600,7 @@ class Slicer : public Sheet {
     for (size_t i = 1; i < fK.cuts.size(); ++i) { const float q = std::fabs((float)((fK.cuts[i] - fK.f0) / (fK.f1 - fK.f0)) * w - p.x()); if (q < d) { d = q; hit = (int)i; } }
     if (e.button == 1 || (e.mods & kAlt)) { if (hit > 0) { fK.cuts.erase(fK.cuts.begin() + hit); changed(); } return true; }
     if (hit > 0) { fDrag = hit; return true; }
-    if (e.clicks >= 2) { if (fK.cuts.size() < 64) { fK.cuts.push_back(s); std::sort(fK.cuts.begin(), fK.cuts.end()); changed(); } return true; }
+    if (e.clicks >= 2) { if (fK.add(s)) changed(); return true; }
     auto L = fK.slices();
     fSel = -1;
     for (size_t i = 0; i < L.size(); ++i) if (s >= L[i].first && s < L[i].second) fSel = (int)i;
