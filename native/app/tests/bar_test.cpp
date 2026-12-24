@@ -493,7 +493,43 @@ int main(int argc, char** argv) {
     r.away();
     r.png(out + "/chips-on.png", around(view("view.dock")->parent(), 8));
     A->setLatency(0);
+    {  // its right-click (Ilja, 25 Dec 2026): the mode, the buffer size and reduced latency when monitoring
+      r.press(mid(view("transport.latency")), 1);
+      r.frames(20);
+      ui::View* menu = r.app->ui().topLayer();
+      const std::vector<std::string> L = menuLabels();
+      for (const char* n : {"Low latency mode", "Buffer size, in samples", "Reduced latency when monitoring", "Audio settings…"})
+        check(std::count(L.begin(), L.end(), n) >= 1, std::string("right-click on Low latency: ") + n);
+      r.png(out + "/low-latency-menu.png", menu ? around(menu, 10) : SkRect::MakeWH(1920, 1080));
+      r.png(out + "/low-latency-menu-window.png");
+      check(menu && menu->winRect().bottom() <= view("transport.latency")->winRect().top(), "it stands over the bar and does not cover the button");
+      std::function<const ui::View*(const ui::View*, const std::string&)> row = [&](const ui::View* v, const std::string& n) -> const ui::View* {
+        for (auto& k : v->children()) { if (const ui::View* f = row(k.get(), n)) return f; }
+        return v->describe() == n && !v->children().empty() ? v : nullptr;
+      };
+      std::function<const ui::View*(const ui::View*)> sizes = [&](const ui::View* v) -> const ui::View* {  // the row of buttons: no children, wider than a label
+        for (auto& k : v->children()) if (const ui::View* f = sizes(k.get())) return f;
+        return v->describe() == "Buffer size, in samples" && v->children().empty() && v->winRect().height() == 28 ? v : nullptr;
+      };
+      const ui::View* bs = menu ? sizes(menu) : nullptr;
+      check(bs && prefs.text("audio.buffer") == "auto", "the buffer is on Automatic as it comes");
+      if (bs) {
+        const SkRect b = bs->winRect();  // Automatic, 64, 128, 256 ...: 16 pt and 6.6 a letter each, 4 between them
+        r.press({b.left() + 12 + 75.4f + 4 + 29.2f + 4 + 18, b.centerY()});
+        check(prefs.text("audio.buffer") == "128" && r.app->ui().topLayer() == menu, "a click on 128 sets the buffer, the menu stays (" + prefs.text("audio.buffer") + ")");
+        const ui::View* lm = row(menu, "Reduced latency when monitoring");
+        check(lm && prefs.flag("audio.lowMonitor") && A->engine().lowMonitor, "reduced latency is on as it comes");
+        if (lm) r.press(mid(lm));
+        check(!prefs.flag("audio.lowMonitor") && !A->engine().lowMonitor && r.app->ui().topLayer() == menu, "a click switches it off, the menu stays");
+        r.png(out + "/low-latency-menu-set.png", around(menu, 10));
+        if (lm) r.press(mid(lm));
+        check(prefs.flag("audio.lowMonitor") && A->engine().lowMonitor, "and on again");
+        r.press({b.left() + 12 + 30, b.centerY()});
+        check(prefs.text("audio.buffer") == "auto", "and the buffer back on Automatic");
+      }
+    }
     r.frames(10);
+    closeMenus();
     r.png(out + "/full-bar-1920.png", around(A->transportRow(), 0));
     r.png(out + "/chips.png", around(view("view.dock")->parent(), 8));
     r.png(out + "/auto-pill-rest.png", around(view("track.recordAutomation")->parent(), 8));

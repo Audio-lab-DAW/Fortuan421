@@ -701,7 +701,8 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
   Map's menu. While the Map is hidden: the menu of the Map's tab, and the command.
 - **Low latency mode** (LL1): the old Latency switch. Off by default, a blue dot on the Settings pill while it acts (a
   ring: on Auto and waiting), in the pill's right-click menu with Off / Auto / On, and as a button on the bar. It only
-  draws the arrangement simply; it bypasses no plug-in.
+  draws the arrangement simply; it bypasses no plug-in. A right-click on the bar's button (`latencyMenu()`, 25 Dec 2026) also has the
+  buffer size and "Reduced latency when monitoring", the same rows as in Settings › Audio; both leave the menu open.
 - Cost: no part owns a timer. Each moves on the window's frame clock while it changes and then asks for no frame. The
   places of the grip, the handle and the dock's grip are remembered as asked for (`fPlaced`): comparing with the pixel
   frame laid the window out again in every frame.
