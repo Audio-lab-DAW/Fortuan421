@@ -941,6 +941,7 @@ View* openSettings(Window& w, Prefs& p, std::function<void(const std::string&)> 
   if (!search.empty()) sv->setSearch(search);
   sv->winId = "settings";
   sv->floats = true;  // moved aside, it leaves the song usable next to it
+  sv->onTop = true;   // the Mixer goes over everything but Settings (Ilja, 24 Dec 2026)
   View* l = w.openLayer(std::move(v), {0, 0}, true);
   l->wakeAt(w.now());  // the live rows start
   return l;

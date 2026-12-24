@@ -108,7 +108,7 @@ Controllers::~Controllers() {
 
 ui::View* Controllers::openWindow() {
   for (ui::View* l : fWin.layers())
-    if (l->describe() == "Controllers") return l;
+    if (l->describe() == "Controllers") { fWin.bringBack(l); return l; }
   return fWin.openLayer(std::make_unique<CtlPanel>(*this), {80, 80}, false, false);
 }
 
@@ -128,7 +128,8 @@ ui::View* Controllers::openPushEditor(const std::string& control) {
   ui::View* v = nullptr;
   for (ui::View* l : fWin.layers())
     if (l->describe() == "Push editor") v = l;
-  if (!v) v = fWin.openLayer(std::make_unique<PushEditor>(*this), {30, 40}, false, false);
+  if (v) fWin.bringBack(v);
+  else v = fWin.openLayer(std::make_unique<PushEditor>(*this), {30, 40}, false, false);
   if (!control.empty()) static_cast<PushEditor*>(v)->select(control);
   return v;
 }

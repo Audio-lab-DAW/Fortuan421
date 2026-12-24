@@ -32,6 +32,30 @@ once when a button goes off, and a more real look. Flat buttons stay flat, the t
 The strengths above are multiplied by `LightEngine::power` (0.8 on 22 Dec, 1.08 since 23 Dec: everything 35% stronger, same
 reach, same number of draws). The value light of the small dials (`DialRow`) went up by the same 35%.
 
+## Light on edges only (24 Dec 2026)
+Ilja, 24 Dec: "I don't want any glow at all. I just want it to cast light on nearby buttons" and "it should just light
+up the edges and not have a glow effect or a gradient effect ... as realistic as possible. So it makes sense how the
+light falls and how far it goes and diffuses." This replaces the table above from the second row on; the first row
+(the glow) is switched off: `Lit::kGlow` is 0 and `Lit::halo` draws nothing. Views keep calling `halo()`.
+
+What is drawn: one line on the edge of a control that looks at a lit button, `Lit::kEdge` = 1 point wide, sharp on both
+sides, with no fade into the face. Nothing else changes colour: not the panel, not the face.
+
+How bright the line is at each point of the edge (`kLitSkSL`, the same one draw as before):
+
+| Part | Model | Why |
+| --- | --- | --- |
+| Width of the lamp as the point sees it | For every side of the lit button that looks at the point: `(sin tb - sin ta) / 2`, the two angles to the side's ends taken from the edge's normal, cut off at the horizon. | The exact light an evenly shining strip throws on a matte wall (Lambert's cosine law summed over the strip, the radiosity form factor of a strip in the plane). It is 1 when the lamp fills the whole view, falls with the cosine when the lamp is off to one side, and is 0 behind the edge, so no extra facing term or guess is needed and round corners take the light round with them. |
+| Height of the lamp | `cap / sqrt(cap^2 + d^2)`, `cap` = 4 points, `d` the distance to the lamp. | A lit cap is low. From close by it fills the view upwards, from further away only `cap / d` of it. |
+| Together | Even light where two buttons almost touch, then about `1 / d`, then `1 / d^2`. | Width and height both shrink with distance: the inverse square law comes out by itself. A button two places away gets about a twentieth, which is why no shadow of the button in between is drawn. |
+| The end | Window `(1 - (d/reach)^4)^2`, reach as before (2.6 spreads). | Only so that a redraw has an end; the light is under 3% there. |
+| Strength | `kCast` 0.8 (it was .644 with the glow) times `LightEngine::power`; `kScreen` and `kOnFace` unchanged. | The edge is the only light left. |
+
+`light_test` checks: nothing changes on the panel around a lit button, the buttons beside it catch its light, the light
+is gone when the button goes off, partial frames equal a full redraw. Cost: 72 lit edges, a full redraw of the test
+window 109 ms with light and 107 ms without on the CPU raster (as before the change); light seen a second time is a
+small cached picture, as before.
+
 Not changed on 22 Dec: dial screens' value light (`DialRow`), the gallery's point lamps (`LightEngine::band/pool`).
 
 ## Tests (fortuan_native_headless, golden `materials.png`)

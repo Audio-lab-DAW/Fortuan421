@@ -43,7 +43,28 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   Hold; Clouds: two seconds of sound with its grains, a point for Position and Pitch, a ring for Size, a line for
   Scatter; Pitch Correction: a voice a little off over the notes of the scale and where the correction takes it, with
   Retune speed and Correction amount; Vocoder: the voice's shape and the bands that carry it, with Formant shift and
-  Band width). Keystone uses the reverbs' room picture in `fx_pics.cpp`. A picture draws what the engine does with
+  Band width; Drum Bus: what the bus adds over the frequencies, with points for Drive, Crunch, the Boom and its pitch, and
+  a line for Damp; Prism: how much later each frequency arrives, worked out as the engine places its sections, with a
+  point for Pitch and Stages and a ring for Spread). Keystone uses the reverbs' room picture in `fx_pics.cpp`.
+  **Effects whose sound is a list.** Five effects are played from a list in the song, not from numbers: the LFO
+  Shaper and the Volume Shaper from a drawn curve (`p.pts`), the Multi Shaper from four (`p.pts_flt`, `pts_pan`,
+  `pts_wid`, `pts_crs`), Step FX and Tape Stop from steps (`p.steps`). Black Hole keeps its second state as an object
+  (`p.b`). Without its list such a device lets the sound through as it is, and until 24 Dec 2026 the app dropped every
+  list (a state kept numbers and texts only), so these devices and their presets did nothing. Now `DeviceDef::lists`
+  names the keys an effect's presets carry as a list or an object, `Preset::lists` keeps them whole, and a state keeps
+  them in `DeviceState::nest` as the song has them: `devicesOfTrack` reads them, `fxValue` writes them (and takes away
+  one the state no longer has), a preset brings its own and leaves none behind that it does not have. A new device of
+  these starts with a list so that it is heard at once (`DeviceState::fresh`: the LFO Shaper up and down once a cycle,
+  the Volume Shaper a duck on every beat, the Multi Shaper a filter closing over a bar, Step FX a stutter on the bar's
+  last step, Tape Stop over the bar's last beat). A song saved without a list keeps none, so that it sounds as it was
+  saved. The pictures are the editors (`fx_pics2.cpp`): the three shapers share the curve editor (`curveOf` and
+  `setCurve` in catalog.h; every point is a grab point, a ring in the middle of a piece bends it, a double-click sets a
+  new point or takes one away, two stay; the Snap choice holds a point at the grid; the Multi Shaper shows the curve
+  chosen beside the picture and the others that are on as thin lines); Step FX has a row for each of its four effects
+  (a click in a row gives the step that effect, a second click takes it away, the bar in a lit step is its amount);
+  Tape Stop has its row of steps under the speed curve. A grab point with a `part` sends the list when it is let go,
+  as one step. A new effect that keeps a list in its presets gets the same for nothing; give it an editor.
+  A picture draws what the engine does with
   the values (the Gate's floor and ratio as in `dev_dynamics.h`, the Auto Filter's sweep of four octaves as in `dev_filt.h`), is a
   pure function of the values, and has no timer. In `fx_pics2.cpp` a press beside the dots takes the nearest one along
   (`InstPic::Near`), so the whole picture is a place to drag as it was with `touchPair`. A grab point's values are places for the

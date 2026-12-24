@@ -312,6 +312,28 @@ int main() {
             const auto& c = b.levels[0]; const int at = 48000 / 64;
             check("waveform levels: a click has a high peak and little loudness, around it on both sides", c.mm[2 * at + 1] == 32767 && c.loud[at] > 0 && c.loud[at] < 2500 && c.loud[at - 5] == c.loud[at + 5] && c.loud[at - 40] == 0 && c.loud[at + 40] == 0, c.loud[at] / 32767.0);
         }
+        {   // how hard a hit lands
+            const size_t m = 48000 * 3; std::vector<float> t(m), k(m), z(m), d(m); uint32_t s = 5;
+            for (size_t i = 0; i < m; i++) {
+                s = s * 1664525 + 1013904223;
+                t[i] = 0.5f * std::sin(6.283185307f * 110 * (float)i / 48000);
+                z[i] = 0.3f * (float)((int32_t)s / 2147483648.0);
+                d[i] = 0.8f * std::exp(-(float)(i % 24000) / 48000 * 18) * std::sin(6.283185307f * 90 * (float)(i % 24000) / 48000);
+            }
+            const std::vector<size_t> at = {12000, 50000, 100001};
+            for (size_t i : at) k[i] = 0.9f;
+            auto most = [&](const std::vector<float>& x, double a, double b) { PeakLevels q; q.build(x.data(), nullptr, m, 48000); return q.impact(a, b); };
+            check("impact: a steady tone and silence have none, steady noise next to none", most(t, 0, m) == 0 && most(std::vector<float>(m), 0, m) == 0 && most(z, 0, m) < 0.2f, most(z, 0, m));
+            bool ok = true; float before = 0, after = 1, tail = 0;
+            for (size_t i : at) {
+                after = std::min(after, most(k, (double)i, (double)i + 480)); before = std::max(before, most(k, (double)i - 4000, (double)i - 1600));
+                tail = std::max(tail, most(k, (double)i + 48000 * 0.17, (double)i + 48000 * 0.18));
+            }
+            check("impact: full at a click", after >= 0.8f, after);
+            check("impact: none just before a click, a third 170 ms after it", before < 0.1f && tail > 0.2f && tail < 0.45f, tail);
+            for (size_t i = 0; i < m; i += 24000) ok = ok && most(d, (double)i, (double)i + 960) > 0.8f;
+            check("impact: every drum of a loop, the one it starts on too", ok, most(d, 0, 480));
+        }
         PeakLevels p; check("waveform levels: nothing built, nothing to draw", !p.pick(100), 0);
         p.build(l.data(), nullptr, n); bool fit = p.pick(1) == &p.levels[0];
         for (double f = 45; f < 60000; f *= 1.1) { const double w = p.pick(f)->frames / f; fit = fit && w <= 1.5 && (w > 1.5 / PeakLevels::kStep - 1e-9 || p.pick(f) == &p.levels.back()); }

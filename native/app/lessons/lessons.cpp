@@ -420,6 +420,7 @@ class Card : public ui::Box {
  public:
   explicit Card(Runner* r) : ui::Box(ui::Box::Panel2, 10, true), R(r) {
     width(380).padding(14).gap(6);
+    onTop = true;  // it guides through the app: never behind the Mixer
     outset = 14;
     head = add<ui::Label>("", 1, ui::Label::Mut, 600);
     title = add<ui::Label>("", 3, ui::Label::Ink, 600);

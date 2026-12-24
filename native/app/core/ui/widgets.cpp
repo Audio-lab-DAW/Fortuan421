@@ -188,7 +188,7 @@ void Button::paint(SkCanvas* c, const Ctx& x) {
   const bool lamp = fOn && enabled();
   if (lamp) lit.lamp(bounds(), x.th.onTop);
   lit.ready();
-  if (lamp && LightEngine::power > 0) {  // the glow falls between the buttons next to it, not over them
+  if (lamp && Lit::kGlow > 0 && LightEngine::power > 0) {  // the glow (off since 24 Dec 2026) falls between the buttons next to it, not over them
     c->save();
     if (parent())
       for (auto& k : parent()->children())

@@ -18,6 +18,7 @@
 #include "include/core/SkPath.h"
 #include "frame/frame.h"
 #include "json.h"
+#include "mixer/mixer.h"
 #include "rest/analysis.h"
 #include "rest/mixstore.h"
 #include "rest/rest_util.h"
@@ -817,6 +818,7 @@ void installRefs(AppCore& app, Reg& C) {
   });
   if (ui::ArrangeScreen* A = app.arrangement()) {
     A->refIsOn = [] { return run().act >= 0; };
+    if (A->mixer()) A->mixer()->refName = [ap] { std::string n; return refName(*ap, n) ? n : std::string(); };  // the Master's key while it sounds
     A->onReference = [ap](const std::vector<std::string>& paths) { RefWin::place(*ap, paths); };
   }
 }

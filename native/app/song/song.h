@@ -115,6 +115,7 @@ struct Track {
   std::string out;                                      // "" = its group or the master, "master", or a track id
   std::string mxv;                                      // the Mixer picture of its own (t.mxv, the old app's names: wave, meter, spec, sgram, stereo, fun; field), "" = the Mixer's
   std::string vca;                                      // the VCA it belongs to (t.vca), "" = none
+  std::string note;                                     // a note on its Mixer channel (t.note), "" = none
   std::vector<std::pair<std::string, double>> sends;    // return id -> level 0..1 (t.sends)
   std::vector<std::string> sendPre;                     // returns whose send is taken before the fader (t.sendPre)
   std::vector<Fx> fx;
@@ -707,7 +708,10 @@ class Song {
   void setSongKey(const char* key, fm::Value v, const char* label = "Mixer");                // any top-level key (S.snaps, S.hg...)
   long long exportSeed() const;                                // for a render: the song's seed, or -1 with Settings > Export > Fixed seed off
   void setMixValue(int track, const char* key, fm::Value v);  // any track key (snapshot recall)
-  void recallMix(const fm::Value& tracksById, const fm::Value& master, bool lv, bool pn, bool ms, bool sd, bool fx);
+  // alsoKey: a top-level key that changes in the same undo step (the two mixes to compare: S.mxab)
+  void recallMix(const fm::Value& tracksById, const fm::Value& master, bool lv, bool pn, bool ms, bool sd, bool fx,
+                 const char* alsoKey = nullptr, fm::Value alsoV = {});
+  void setNote(int track, const std::string& note);          // a channel's note in the Mixer, "" = none
 
   // ---- undo names: label() names the next Mixer step, amendNext() merges it into the newest
   void label(const std::string& l) { fLabel = l; }

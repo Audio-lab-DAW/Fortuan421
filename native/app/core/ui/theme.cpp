@@ -17,7 +17,43 @@ SkColor mix(SkColor a, SkColor b, float t) {
                         m(SkColorGetB(a), SkColorGetB(b)));
 }
 SkColor shade(SkColor c, float f) { return withAlpha(mix(f < 0 ? SK_ColorBLACK : SK_ColorWHITE, c, std::min(1.f, std::fabs(f))), SkColorGetA(c) / 255.f); }
-SkColor Theme::clipCol(SkColor c) const { return lkMixA > 0 ? mix(lkMix, c, lkMixA) : c; }
+// A colour at another lightness and strength, its hue kept (OKLCH, where equal lightness looks equally light for every hue).
+// Yellows get a little more light, or they turn to mustard. Greys stay grey.
+static SkColor banded(SkColor c, float bandL, float bandC) {
+  auto lin = [](unsigned v) { const float f = v / 255.f; return f <= 0.04045f ? f / 12.92f : std::pow((f + 0.055f) / 1.055f, 2.4f); };
+  const float r = lin(SkColorGetR(c)), g = lin(SkColorGetG(c)), b = lin(SkColorGetB(c));
+  const float l = std::cbrt(0.4122214708f * r + 0.5363325363f * g + 0.0514459929f * b), m = std::cbrt(0.2119034982f * r + 0.6806995451f * g + 0.1073969566f * b),
+              s = std::cbrt(0.0883024619f * r + 0.2817188376f * g + 0.6299787005f * b);
+  const float A = 1.9779984951f * l - 2.428592205f * m + 0.4505937099f * s, B = 0.0259040371f * l + 0.7827717662f * m - 0.808675766f * s;
+  const float had = std::sqrt(A * A + B * B), hue = std::atan2(B, A);
+  const float dy = (hue - 1.64f) / 0.61f;  // 94 degrees, 35 wide
+  const float L = bandL + 0.05f * std::exp(-dy * dy);
+  float C = had < 0.02f ? 0 : bandC;
+  SkColor out = c;
+  for (int i = 0; i < 40; ++i, C *= 0.95f) {  // less strength until the colour fits the screen
+    const float a2 = C * std::cos(hue), b2 = C * std::sin(hue);
+    const float l3 = std::pow(L + 0.3963377774f * a2 + 0.2158037573f * b2, 3), m3 = std::pow(L - 0.1055613458f * a2 - 0.0638541728f * b2, 3),
+                s3 = std::pow(L - 0.0894841775f * a2 - 1.291485548f * b2, 3);
+    const float rgb[3] = {4.0767416621f * l3 - 3.3077115913f * m3 + 0.2309699292f * s3, -1.2684380046f * l3 + 2.6097574011f * m3 - 0.3413193965f * s3,
+                          -0.0041960863f * l3 - 0.7034186147f * m3 + 1.707614701f * s3};
+    auto u8 = [](float v) { v = std::clamp(v, 0.f, 1.f); return (U8CPU)std::lround((v <= 0.0031308f ? 12.92f * v : 1.055f * std::pow(v, 1 / 2.4f) - 0.055f) * 255); };
+    out = SkColorSetARGB(SkColorGetA(c), u8(rgb[0]), u8(rgb[1]), u8(rgb[2]));
+    if (C == 0 || (rgb[0] >= -0.0005f && rgb[0] <= 1.0005f && rgb[1] >= -0.0005f && rgb[1] <= 1.0005f && rgb[2] >= -0.0005f && rgb[2] <= 1.0005f)) break;
+  }
+  return out;
+}
+
+SkColor Theme::clipCol(SkColor c) const { return lkBandL > 0 ? trackCol(c) : lkMixA > 0 ? mix(lkMix, c, lkMixA) : c; }
+
+SkColor Theme::trackCol(SkColor c) const {
+  if (lkBandL <= 0) return c;
+  // a song has a handful of track colours and every clip of every frame asks: remember the last ones (the UI thread only)
+  struct Seen { SkColor in = 0, out = 0; float l = 0, k = 0; };
+  static Seen seen[32];
+  Seen& e = seen[(c ^ (c >> 7) ^ (c >> 15)) & 31];
+  if (e.in != c || e.l != lkBandL || e.k != lkBandC || e.out == 0) e = {c, banded(c, lkBandL, lkBandC), lkBandL, lkBandC};
+  return e.out;
+}
 SkColor withAlpha(SkColor c, float a) { return SkColorSetA(c, (U8CPU)std::clamp(a * 255 + 0.5f, 0.f, 255.f)); }
 
 Shade pageShade;
@@ -107,7 +143,7 @@ void setPageTheme(const Theme& t) { gRamp = rampOf(t); }
 SkColor pageC(SkColor c) { return map(gRamp, c); }
 
 std::vector<std::string> Theme::ids() {
-  static const char* order[] = {"rutherford", "orbit", "chart", "space", "chalk", "blueprint", "cutaway", "patent",
+  static const char* order[] = {"rutherford", "orbit", "flat", "chart", "space", "chalk", "blueprint", "cutaway", "patent",
                                 "patent-dark", "blueprint-light",
                                 // the looks of other DAWs, in the web app's order
                                 "studio-ableton", "studio-fl", "studio-cubase", "studio-logic", "studio-bitwig", "studio-protools", "studio-reaper"};
@@ -197,8 +233,12 @@ Theme Theme::load(const std::string& want) {
     t.lkRadius = num("lkRadius", 4);
     t.lkHead = num("lkHead", 0);
     t.lkDarkInk = num("lkDarkInk", 0) > 0;
+    t.lkBandL = num("lkBandL", 0);
+    t.lkBandC = num("lkBandC", 0);
+    t.flat = num("lkFlat", 0) > 0;
     t.lkFader = (int)num("lkFader", 0);
     if (num("lkSharp", 0) > 0) { t.radius = 0; t.radiusL = 2; }
+    if (num("lkCorner", -1) >= 0) { t.radius = num("lkCorner", t.radius); t.radiusL = num("lkCornerL", t.radiusL); }  // the corner scale of the design language
     const std::string mt = m["lkMeter"];
     auto set = [&](SkColor a, SkColor b, SkColor c, SkColor d) { t.meter[0] = a; t.meter[1] = b; t.meter[2] = c; t.meter[3] = d; };
     if (mt == "lime") set(0xff008c42, 0xff00ff81, 0xfff0eb46, 0xffff363c);

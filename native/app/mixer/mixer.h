@@ -62,6 +62,8 @@ struct MixerOpts {
   bool peak = true;                          // the highest peak of each channel as a small number over its level
   bool value = true;                         // the fader's setting in dB as a number under it
   bool groupBand = false;                    // a second colour band on the channels of a group
+  bool notes = false;                        // a line of the channel's note under its name (Ilja: off by default)
+  bool clashMarks = true;                    // on every picture: the number of the channel that fights this one
   int panKind = 1;                           // 0 automatic, 1 slider (the pan box), 2 half dial, 3 full dial
   float faderH = 0;                          // the faders' height, 0 = all the room there is (the picture takes the rest)
   bool pinMaster = true;                     // the Master stays in view; off = it scrolls with the channels
@@ -92,6 +94,11 @@ std::vector<std::pair<std::string, std::vector<std::string>>> fxCategories();
 float faderPos(double gain);
 double faderGain(float pos);
 std::string dbText(double gain);
+// the mixer as it stands: {tracks: {id: {vol, pan, mute, solo, sends, pre, fx: {id: {on, p}}}}, master}; settings false =
+// without the effects' settings (p), for the Mixer's history
+fm::Value mixCapture(song::Song* S, bool settings = true);
+std::unique_ptr<View> makeCompareBar(MixerPanel* p);  // mixer/compare.cpp
+std::unique_ptr<View> makeBlindCover(MixerPanel* p);
 
 
 class MixerStrip : public View {
@@ -128,7 +135,10 @@ class MixerStrip : public View {
               // the Master's listening buttons, and its read-outs (the guard, VCA, snapshots, routing, the mono map and the two
               // mixes are in the ⚙ menu; A and B are on the pill)
               Mono, Dim, Swap, GuardReset, Peak, Clip, TruePk, Target,
-              Throw };  // a return: hold it to send the selected track into it
+              Throw,    // a return: hold it to send the selected track into it
+              Note,     // the note under the name (Settings > Mixer > Notes)
+              Scale,    // the dB numbers beside the level: a click opens the level
+              More };   // the opened section's own controls (index: MixerStrip::moreAt)
   struct Hit { Part part = None; int index = -1; };
   Hit hit(SkPoint p) const;
   std::string helpAt(SkPoint p, SkRect* area) const override;  // arrange/tutorial.cpp
@@ -145,6 +155,21 @@ class MixerStrip : public View {
   SkRect throwRect() const { return fThrowR; }
   SkRect gripRect() const;
   SkRect picRect() const { return fPic; }
+  SkRect noteRect() const { return fNote; }
+  SkRect clashMarkRect() const;                     // the Clash mark at the picture's upper right corner (empty = no picture)
+  static void glyph(SkCanvas* c, const std::string& fxType, const SkRect& r, SkColor ink);  // an effect's small picture (console.cpp)
+  // ---- an opened channel (mixer/open_strip.cpp). A click on the picture, an effect, a send or the level's numbers opens
+  // that section of the channel: it stands 134 points wide and shows the section's larger controls. One channel at a time.
+  int openSec() const { return fOpen; }             // MixerPanel::Sec, 0 = this channel is not the opened one
+  SkRect moreRect() const { return fMore; }         // the opened section's box (effects, sends), empty = none
+  SkRect levelReadsRect() const { return fOpenReads; }  // Peak, Average, Range, Comp beside the level of an opened channel
+  struct MoreAt { enum Kind { Nothing, Inst, Head, Dot, Dial, SendDial, SendPre, AddFx, AddSend } kind = Nothing; int index = -1, dial = -1; };
+  MoreAt moreAt(SkPoint p) const;
+  SkRect headRect(int fx) const;                    // an effect's name row in the opened effects
+  SkRect dialRect(int fx, int k) const;             // its k-th dial (empty: it shows no dials, or has fewer)
+  SkRect sendDialRect(int i) const;
+  int dialsOf(int fx) const;                        // how many dials that effect shows now (0 = only its name)
+  std::string dialId(int fx, int k) const;          // the knob it turns (song/knobs.h)
   SkRect peakRect() const { return fPeak; }
   // Level meters view: the average, the volume (drag it) and, on the Master, the loudness read-outs
   SkRect averageRect() const { return fAvg; }
@@ -179,6 +204,33 @@ class MixerStrip : public View {
   SkRect columnRect() const { return fCol; }  // the level's well (tests)
   bool selected() const;                      // the channel is one of the selected tracks (the Master: it is the selected one)
   SkRect fCol{0, 0, 0, 0};
+  SkRect fNote{0, 0, 0, 0};
+  // the opened channel
+  int fOpen = 0;
+  SkRect fMore{0, 0, 0, 0}, fOpenReads{0, 0, 0, 0};
+  struct OpenFx { SkRect head; std::vector<SkRect> dials; std::vector<std::string> pids, names; };
+  std::vector<OpenFx> fOpenFx;
+  SkRect fOpenInst{0, 0, 0, 0}, fOpenAdd{0, 0, 0, 0};
+  std::vector<SkRect> fOpenSends;                   // a row per return: its dial, its name and amount, before / after
+  void gatherOpen();                                // the knobs each effect shows as dials
+  float layOpenFx(float y, int dialed, bool apply);
+  float openFxHeight(int dialed);                   // the effects' box with that many effects showing dials
+  float openSendsHeight(int rows) const;
+  float placeOpen(float y, int n);                  // lays the opened section's box out from y (n: effects with dials, or sends); its bottom
+  void dialMove(const PointerEvent& e, SkPoint p);
+  void dialUp();
+  void paintOpen(SkCanvas* c, const Ctx& x);
+  void paintOpenReads(SkCanvas* c, const Ctx& x);
+  void openReads(const song::Meter& m);             // four times a second
+  bool moreDown(const PointerEvent& e, SkPoint p);
+  void drawDial(SkCanvas* c, const Ctx& x, const SkRect& cell, float size, double n, const std::string& label, SkColor col, bool held) const;
+  std::string fDialPid;                             // the effect dial in the hand
+  int fDialFx = -1, fDialK = -1;
+  double fDialN = 0;
+  bool fSendDial = false;                           // the send in the hand is taken by its dial (it turns up and down)
+  Part fDownPart = None;                            // what the press that may open a section was on
+  double fOpenT = -9, fOpenMT = -1, fOpenPow = 0;
+  float fOpenPk = -99, fOpenAvg = -99, fOpenRange = 0, fOpenComp = 0, fOpenHi = -99, fOpenLo = 99;  // as shown (dB)
   double fColPow = 0, fColT = -1;             // the column's average: the power lately, and when it was last fed
   float fCapW = 0;                            // the cap line's width
   bool fHair = false;                         // a hairline at its right edge: the next channel is in the same group
@@ -273,7 +325,8 @@ class MixerPanel : public View {
   void menuLook(SkCanvas* c, SkPoint at, const std::string& look) const;
   std::vector<MenuItem> scopeItems();       // the eight stereo pictures, each with its small picture, a tick on the one in use
   bool clashShown() const;                  // a channel shows the Clash picture: every channel measures its three bands
-  bool clashLive = false;                   // the same, kept by placeAll (the meters ask it for every channel)
+  bool clashMarked() const;                 // Clash marks are on and a channel shows a picture: the same measuring
+  bool clashLive = false;                   // one of the two, kept by placeAll (the meters ask it for every channel)
   void songChanged();         // the track list may have changed: strips again (only values while a strip is held)
   bool holdStrips = false;
   void reductionsIn();        // the gain reduction bars take the screen's new values
@@ -338,9 +391,61 @@ class MixerPanel : public View {
   void linkStart(int track);                           // a fader of a selected channel is held
   void linkMove(int track, double to, bool commit);  // the held fader stands at `to` now
   int linked() const;                                  // how many channels move together now (0 = none)
-  int mixAB() const { return fMixCur; }
-  void switchMix(int to);  // 0 = A, 1 = B
+  // The two mixes are in the song (S.mxab {cur, other, names}): the one that is on is the song's own mixer, the other one
+  // is kept beside it, so a saved song opens with both. A switch is one undo step. (mixer/compare.cpp)
+  int mixAB() const;       // 0 = A, 1 = B
+  void switchMix(int to);  // at once
+  void pickMix(int pos);   // the pill's two buttons: A and B, or 1 and 2 in a blind test; waits for the bar line when asked to
   void copyMix();          // the mix that is on, into the other slot
+  int mixDiffer() const;   // how many channels (the Master is one) stand differently in the two mixes
+  std::string mixName(int k) const;
+  void setMixName(int k, const std::string& name);  // "" = Mix A / Mix B again
+  float mixLufs(int k) const;                       // its loudness as measured while it played (-99 = not heard yet)
+  // the compare bar under the pill, opened by the square arrow
+  bool compareOpen() const { return fCmpOpen; }
+  void setCompare(bool open);
+  View* compareBar() const { return fCmpBar; }
+  SkRect compareRect(const char* part) const;      // tests: "a", "b", "copy", "match", "blind", "bar", "keep", "differ" (window points)
+  std::string compareText() const;                  // what stands at the bar's left end ("6 channels differ between A and B")
+  bool matchOn() const { return fMatch; }           // Match loudness: the louder mix is turned down while listening, never in the song
+  void setMatch(bool on);
+  float matchDb() const;                            // how far the mix that is on is turned down now (0 or less)
+  bool matchCan() const { return fMatchCan; }
+  std::function<bool()> sendListen;                 // AppCore: tells the engine's listening stage (it reads matchDb()); false = it may not turn down
+  View* blindCover() const { return fBlindView; }   // what stands in the channels' place meanwhile
+  bool blind() const { return fBlind; }             // Blind test: the two buttons are 1 and 2 in an order nobody knows, the channels are covered
+  void setBlind(bool on);
+  int blindMix(int pos) const { return fBlindSwap ? 1 - pos : pos; }  // tests: the mix behind button 1 or 2
+  bool onBar() const { return fOnBar; }             // Switch on the bar: a switch waits for the next bar line while the song plays
+  void setOnBar(bool on);
+  int mixWaiting() const { return fWaitMix; }       // the mix that comes at the next bar line, -1 = none
+  void keepVersion(const std::string& name);        // the mix that is on becomes a snapshot ("" = its own name)
+  void askVersion();                                // asks for the name first
+  void mixLoudnessIn(float lufsS, bool playing);    // from the Master's meter
+  // Ref: the reference song instead of the mix, at the same loudness (rest/references.cpp)
+  bool refShown() const { return fRefShown; }       // the reference sounds: the channels step back, the Master's key names it
+  std::function<std::string()> refName;             // AppCore: the reference compared to
+  void refChanged();                                // looks whether the reference sounds now
+  // the Mixer's own history: every move made on the mixer, newest first; a click on a line goes back to it
+  struct Step { std::string text; fm::Value mix; std::string key; double at = 0; };  // key: the one control it moved ("" = several)
+  const std::vector<Step>& history() const { return fHist; }
+  int historyAt() const { return fHistAt; }         // the step the mixer stands at
+  void historyGo(int i);                            // one undo step
+  View* openHistory(SkPoint at);
+  void noteStep(const char* what = nullptr, bool outside = false);  // outside: an undo, or a move made somewhere else        // after a change: a new line when the mix differs from the last one
+  // notes on channels (Settings > Mixer > Notes, off by default): t.note in the song
+  void editNote(int track);
+  View* notePop() const;                            // while one is being written
+  // one opened channel: its section shows more (mixer/open_strip.cpp)
+  enum Sec { kSecNone = 0, kSecPic, kSecFx, kSecSends, kSecLevel };
+  void openSection(int track, int sec, int fx = -1);  // the same again, or sec 0, closes it; fx = the effect that was clicked
+  int openTrack() const { return opts.meters ? -1 : fOpenAt; }  // -1 = none
+  int openSec() const { return openTrack() < 0 ? 0 : fOpenSec; }
+  int openFx() const { return fOpenFxAt; }
+  bool openedJustNow() const { return window() && now() - fOpenedT < 0.6; }  // by the click before this one
+  void openLater(int track, int sec, int fx = -1);  // from a click on a channel: after the click, because the widths change
+  std::string rivalName(int track) const;           // how a Clash picture and a Clash mark name a channel: its number, or the start of its name
+  std::vector<MenuItem> newReturnItems(int track);  // "New reverb return, send this track" and the same with a delay
   void openSettings(SkPoint at);  // the ⚙ menu (mixer_menu.cpp): beside the Mixer it stays open while one works here
   bool settingsOpen() const;
   void closeSettings();
@@ -363,6 +468,9 @@ class MixerPanel : public View {
   View* volumeSlider() const;       // while it is open
   View* volumeButton() const { return (View*)fVolBtn; }
   View* pictureButton() const { return (View*)fPicBtn; }    // the pill's Picture menu
+  View* historyButton() const { return (View*)fHistBtn; }   // the Mixer's history
+  View* compareButton() const { return (View*)fCmpBtn; }    // the square arrow that opens the compare bar
+  View* refButton() const { return (View*)fRefBtn; }
   View* mixButton(int k) const { return (View*)fMixBtn[k]; }  // A and B on the pill
   View* linkedMark() const { return (View*)fLinkBtn; }      // "2 linked" on the pill, hidden with fewer than two
   void paintMasterBox(SkCanvas* c, const SkRect& r) const;  // the Master's own thin outline, around its frame r
@@ -422,8 +530,28 @@ class MixerPanel : public View {
   View* lastLayer = nullptr;
 
  private:
-  int fMixCur = 0;
-  fm::Value fMix[2];
+  // compare (mixer/compare.cpp)
+  bool fCmpOpen = false, fMatch = true, fBlind = false, fBlindSwap = false, fOnBar = false;
+  View *fCmpBar = nullptr, *fBlindView = nullptr, *fTextPop = nullptr;
+  int fWaitMix = -1, fMixSeen = 0, fDifferSeen = -1;
+  double fWaitBeat = 0, fWaitLast = 0;
+  song::Song* fHistSong = nullptr;
+  double fMixPow[2] = {0, 0}, fMixW[2] = {0, 0};  // each mix's loudness while it played: power, and how many seconds of it were heard (up to ten)
+  double fMixSince = -1, fMixT = -9;
+  bool fMatchCan = true;                     // false: nothing may stand between the Master and the converter (Settings > Audio, bit perfect)
+  float fMatchDb = 0;
+  void doSwitch(int to);
+  void compareChanged();                     // the bar and the pill's buttons show the new state
+  Button *fHistBtn = nullptr, *fCmpBtn = nullptr, *fRefBtn = nullptr;
+  std::vector<Step> fHist;
+  int fHistAt = -1;
+  bool fHistBusy = false;
+  View* fHistPop = nullptr;
+  std::string fOpenId;                       // the opened channel's track id
+  int fOpenSec = 0, fOpenFxAt = -1, fOpenAt = -1;  // fOpenAt: where that track is now (-1 = gone)
+  struct { int track = -2, sec = 0, fx = -1; } fOpenWant;
+  double fOpenedT = -9;                      // when a click on an effect opened it: a second click then goes to the device
+  bool fRefShown = false;
   void rebuild();
   void placeAll();
   std::vector<GroupRun> fRuns;

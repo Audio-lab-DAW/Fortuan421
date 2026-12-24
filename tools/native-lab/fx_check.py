@@ -385,17 +385,19 @@ Tc, _, _ = render([track("a", "mix.wav", [{"type": "tdelay", "p": TD(_sq='clean'
 Tk, _, _ = render([track("a", "mix.wav", [{"type": "tdelay", "p": TD(_sq='classic', drive=60)}])], 2 * SR)
 check("tdelay_hifi_switch_changes_the_drive_path (max diff)", max(abs(a - b) for a, b in zip(Tc, Tk)) > 1e-4, max(abs(a - b) for a, b in zip(Tc, Tk)))
 
-# task NB FX run 41: lane L's SND-15 on the Space reverb (Duck, Pre-delay sync, the Hi-Fi tail with early reflections)
+# task NB FX run 41: lane L's SND-15 on the Space reverb (Duck, Pre-delay sync, the two forms). Since its rebuild on the
+# reverbs' ring (dsp/al_ring.h, docs/reverb-ring.md; its own checks: build/alringcheck) 'classic' is the light form (16
+# lines, echoes off two walls) and 'clean' the full one (32 lines); both have the room's first echoes.
 RV = lambda **o: dict(dict(decay=2.2, predelay=15, damp=6000, lowcut=120, mix=25), **o)
 for tag, ex in (("classic", dict(_sq='classic')), ("hifi", dict(_sq='clean')), ("hifi_duck_sync", dict(_sq='clean', duck=60, psync='1/16'))):
     L, R, info = render([track("a", "mix.wav", [{"type": "reverb", "p": RV(**ex)}])], 2 * SR)
     lv = db(rms(L)) - mix_db; pk = max(abs(v) for v in L + R)
-    # the Space reverb runs 14 to 25 x real time on a 2-core check machine (one instance, 2 s): half the usual margin, so the
-    # check does not flip with the machine's load (task NB FX run 46; still about 7 % of one core at the slowest)
+    # half the usual margin, from the days of the convolution (14 to 25 x real time on a 2-core check machine, task NB FX
+    # run 46); the ring runs about 60 x real time, the margin stays where it was
     good = all(math.isfinite(v) for v in L + R) and rms(L) > 1e-3 and -12 < lv < 12 and pk < 3.0 and clicks(L, mixL) < 4 and info["timesRealTime"] > AL_RT * .5
     check("reverb_%s_works (level dB vs dry)" % tag, good, lv)
-# The plain tail is new random noise in every render. A 1 kHz burst (imp.wav) hears one narrow band of it, whose level moves by
-# 2 dB and more from render to render (red on GitHub now and then); one click hears every band and gives 0.8 dB +- 0.05.
+# The two forms are as loud as each other. A 1 kHz burst (imp.wav) hears one narrow band of a reverb, whose level differs by
+# 2 dB and more between the forms; one click hears every band.
 wav_write(os.path.join(OUT, 'click.wav'), [0.8 if i == 100 else 0.0 for i in range(2 * SR)])
 Rc, _, _ = render([track("a", "click.wav", [{"type": "reverb", "p": RV(mix=100, predelay=0, lowcut=20, _sq='classic')}])], 3 * SR)
 Rh, _, _ = render([track("a", "click.wav", [{"type": "reverb", "p": RV(mix=100, predelay=0, lowcut=20, _sq='clean')}])], 3 * SR)
@@ -410,7 +412,8 @@ npad = [0.3 * (rnd.random() * 2 - 1) for i in range(2 * SR)]; wav_write(os.path.
 Rd0, _, _ = render([track("a", "npad.wav", [{"type": "reverb", "p": RV(mix=100, duck=0)}])], 2 * SR)
 Rd1, _, _ = render([track("a", "npad.wav", [{"type": "reverb", "p": RV(mix=100, duck=80)}])], 2 * SR)
 # task NB (5 Dec): since the grid hold (alengine 0.67) a grid device's output, dry included, comes one quantum late (the engine
-# compensates it): find the dry's lag on the plain render and subtract the dry there (builds 4 and 5 stopped on this check)
+# compensates it): find the dry's lag on the plain render and subtract the dry there (builds 4 and 5 stopped on this check).
+# (The rebuilt reverb is no grid device and has no latency: the lag found is 0. The search stays, it costs nothing.)
 rlag = max(range(0, 600), key=lambda s: sum(Rd0[i + s] * npad[i] for i in range(SR // 2, SR // 2 + 4000)))
 rwet = lambda x: db(rms([x[i + rlag] - 0.5 * npad[i] for i in range(SR // 2, int(1.5 * SR))]))   # the dry is 1 - mix/200
 check("reverb_duck_lowers_the_tail_under_a_pad (dB)", rwet(Rd1) - rwet(Rd0) < -6, rwet(Rd1) - rwet(Rd0))

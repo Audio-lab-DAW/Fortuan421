@@ -400,6 +400,14 @@ void drawMixerLook(SkCanvas* c, const Ctx& x, const std::string& n, const SkRect
   } else if (n == "number") {
     lookText(c, x, "1", l + 1, cy + 3.5f, 10, k.unit, 8, false, true);
     lookText(c, x, "Drums", l + 11, cy + 3.5f, 10, withAlpha(t.ink, 1), w - 12, false, true);
+  } else if (n == "notes") {  // a line of small yellow writing
+    lookText(c, x, "More click at 3 kHz?", l + 1, cy + 3, 8.5f, withAlpha(0xfff5c84c, lit ? 1.f : 0.4f), w - 2);
+  } else if (n == "clashmark") {  // a picture with the rival's number in its corner
+    box(c, l, y, w, h, t.display, 2);
+    SkPathBuilder p;
+    p.moveTo(l + 3, r.bottom() - 4).cubicTo(l + w * .25f, y + 2, l + w * .45f, r.bottom() - 2, l + w * .7f, cy);
+    c->drawPath(p.detach(), pen(k.lo, 1.2f));
+    lookText(c, x, "17", r.right() - 13, y + 9.5f, 9, withAlpha(0xffff5a5a, lit ? 1.f : 0.4f), 12, false, true);
   } else if (n == "scale" || n == "reduction" || n == "meterzone") {
     // drawn by the ChannelMap around its fader
   } else if (n == "value") lookText(c, x, "-6.0 dB", cx, cy + 3.4f, 9.5f, k.unit, w, true);
@@ -575,6 +583,8 @@ ChannelMap::ChannelMap(MixBind b, bool master, float w) : fB(std::move(b)), fMas
               {"mixer.masterCorrelation", "Stereo correlation", "correlation", "+1 is mono, 0 is very wide, below 0 can vanish in mono. Needs a tall Mixer", 22}};
   else
     fParts = {{"mixer.channelNumber", "Channel number", "number", "The number in front of each channel name", 20},
+              {"mixer.notes", "Notes", "notes", "A line under each channel's name for a note to yourself. Click it in the Mixer to write", 16},
+              {"mixer.clashMarks", "Clash marks", "clashmark", "On every picture: the number of the channel that fights this one for the same part of the sound", 20},
               {"mixer.showFx", "Effects", "fx", "The list of the instrument and effects on each channel", 32},
               {"mixer.showSends", "Sends", "sends", "The send amounts to return channels", 24},
               {"mixer.showOut", "Output", "out", "Where the channel goes: Master or a group", 20},

@@ -1,3 +1,26 @@
+v1.845 The Mixer has two mixes, A and B, on its pill. The square arrow beside them opens the compare bar: how many channels differ, each mix's loudness, Copy, Match loudness, Blind test, Switch on the bar, Keep as a version.
+v1.845 Match loudness plays the louder mix quieter while you compare, so louder does not win. Your song and exports stay as they are.
+v1.845 Ref on the Mixer's pill plays your reference song in place of the mix; the channels step back and the Master names it.
+v1.845 The Mixer has its own history (the clock on its pill): every move as a line, click one to go back.
+v1.845 Click a channel's picture, an effect, a send's name or the dB numbers to open that channel wider with larger controls: dials for each effect, send dials, the level's numbers.
+v1.845 Clash marks: on every picture, the number of the channel that fights this one, in red. The switch is in the picture menu.
+v1.845 Notes on channels: switch them on in Settings, Mixer, then click the line under a channel's name.
+v1.845 Reverb is a real room now: Decay sets how large it is, you hear its first echoes, Damp really shortens the highs, and a sound on the left rings in the whole room. As loud as before on every preset, at a fifth of the processor cost.
+v1.845 Hall is dense from its first moment, a Size move no longer bends the pitch, and Freeze holds as long as you like.
+v1.845 Shimmer in the Hall no longer loses half the sound on every trip: a shimmering plate now climbs and rings for its whole Decay.
+v1.845 Sound waves show how hard a hit lands: the faint outer part gets a little brighter at each hit and fades back.
+v1.845 Warped clips show a short mark at each hit, and a longer one with a head where you set a marker by hand.
+v1.845 Lit buttons no longer glow. Only the edges of the buttons beside a lit button catch its light, as real light would fall.
+v1.845 New theme Fortuan flat in Settings, Look: neutral greys, sharp corners and thin group outlines. Orbit night stays the default.
+v1.845 The Mixer and the floating windows: the one you touched last is in front. Grab a plug-in window to put it over the Mixer, click the Mixer to bring it back in front.
+v1.845 Settings always stays in front of the Mixer.
+v1.845 The LFO Shaper works: draw its curve on the picture. Drag a point, pull the ring in the middle of a piece to bend it, double-click for a new point or to take one away.
+v1.845 Its presets now bring their own curve, and a new LFO Shaper starts with one. A song that already has an LFO Shaper sounds as it did until you draw or choose a preset.
+v1.845 Drum Bus and Prism have a picture you can take hold of.
+v1.845 Volume Shaper, Multi Shaper, Step FX and Tape Stop work: before, the app gave them no curve and no steps, so they and their presets did nothing.
+v1.845 Volume Shaper and Multi Shaper: draw the curve on the picture, as on the LFO Shaper. The Multi Shaper shows the curve you choose beside the picture.
+v1.845 Step FX: click a step in the row of an effect to switch it on, pull its bar for the amount. Tape Stop: click the steps under the curve to say when the tape stops.
+v1.845 Black Hole presets that morph now have their second state.
 v1.844 The transport bar is one full bar again. Settings has Bar as three islands if you liked the islands.
 v1.844 Loop dock, Spectrum and Low latency mode are back on the bar, as icons with very small names. Settings has Bar's hover row to put them in the row that comes up over the bar instead.
 v1.844 The automation buttons stand beside Record and are icons with very small names. Capture is on the left by the assistant, the Mixer with the loudness at the end of the middle, the keyboard on the right.

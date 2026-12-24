@@ -69,6 +69,11 @@ class LightEngine {
   void gather(View* v, std::vector<Spec>& out) const;  // the lamps that shine into v (same room), in v's points
   void received(View* v);                              // v draws edges that catch light
   int specCount() const { int n = 0; for (auto& [v, o] : fOwn) n += (int)o.s.size(); return n; }
+  bool lampAt(SkPoint win) const {  // tests: is the button at this place of the window a lamp
+    for (auto& [v, o] : fOwn)
+      for (auto& s : o.s) if (s.r.makeOffset(o.at.x(), o.at.y()).contains(win.x(), win.y())) return true;
+    return false;
+  }
 
   // tests and the HUD
   int lampCount() const { return (int)fLamps.size(); }
@@ -92,7 +97,8 @@ class LightEngine {
 // The light of one view during one paint (task LGT, Ilja 22 Dec 2026: "put them all back"). A view that draws buttons makes one, tells it
 // which are lit, then draws: halo() on its background, button() for every button, screen() on sunk-in boxes.
 //   Lit lit(this, c, x);  lit.lamp(rect, colour);  lit.ready();  ... background ...  lit.halo(area);  lit.button(...);
-// A lit button glows on the surface around it, raised buttons near it catch the light on the edge that faces it, sunk-in
+// A lit button does not glow on the surface around it (Ilja, 24 Dec 2026: "I don't want any glow at all. I just want it to
+// cast light on nearby buttons like we have now"): raised buttons near it catch the light on the edge that faces it, sunk-in
 // boxes on their far wall. Drawn only inside the area being redrawn, only next to a lamp, only when something changes.
 class Lit {
  public:
@@ -103,11 +109,14 @@ class Lit {
   void button(const SkRect& r, Face f);
   void edge(const SkRect& r, float radius);    // the light on a raised control's edge
   void screen(const SkRect& r, float radius);  // the light on a sunk-in box's walls
-  static constexpr float kHalo = 20;           // how far the glow reaches, points
+  static constexpr float kHalo = 20;           // the room around a lamp that is drawn again with it, points (the glow reached this far)
   // The strengths, each times LightEngine::power (Ilja, 22 Dec 2026). The glow was .88 of the lamp's colour at the button's edge: 80% weaker = .176.
   // Light caught by an edge was .805 at the lamp: 20% weaker = .644. A sunk-in black screen gives back .6 of what a
   // button's edge does, a button that is lit itself .35 (its own light drowns what falls on it).
-  static constexpr float kGlow = 0.176f, kCast = 0.644f, kScreen = 0.6f, kOnFace = 0.35f;
+  // The glow is off since 24 Dec 2026 (Ilja: no glow at all, only the light that falls on the buttons beside it); halo() then draws nothing.
+  // The edge is the only light left, so it carries a little more: .8 of the lamp where the two buttons almost touch (it was .644 with the glow).
+  static constexpr float kGlow = 0, kCast = 0.8f, kScreen = 0.6f, kOnFace = 0.35f;
+  static constexpr float kEdge = 1;  // the lit line on an edge: one point wide, sharp on both sides (Ilja, 24 Dec 2026: "only light up the edges", no fade)
   static int stale;  // tests: buttons drawn off while named a lamp (a glow that would stay behind); must stay 0
 
  private:

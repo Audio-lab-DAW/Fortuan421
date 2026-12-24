@@ -24,6 +24,8 @@ struct TabTool {
   std::function<bool()> lit;                           // shown as on while this says so
   SkColor lamp = 0;                                    // not 0: while on it is a lit button of the light engine in this colour, the same size on and off
   bool arrow = false;                                  // a text that opens a menu: a small arrow at its right end
+  std::function<bool()> square;                        // a square button with only an arrow that opens something under the pill:
+                                                       // down while this says closed, up while it says open (the Mixer's compare bar)
 };
 void tabIconMeters(SkCanvas* c, SkRect r, SkColor ink);
 void tabIconCables(SkCanvas* c, SkRect r, SkColor ink);
@@ -49,6 +51,7 @@ class WinTab : public View {
   float fullWidth() const;
   Button* addTool(TabTool t);                    // the window's own pill, in the order they are added
   Button* addSideTool(TabTool t);                // floating pills: a third pill next to the name (a plug-in's on/off and presets)
+  Button* addEndTool(TabTool t);                 // in the last pill, between the gear and the X (the Mixer's A, B, compare and Ref)
   std::vector<MenuItem> menu();                  // what the gear shows
   void openMenuAt(SkPoint at);
   void close() { if (auto f = fClose) f(); }     // the close function may free this view
