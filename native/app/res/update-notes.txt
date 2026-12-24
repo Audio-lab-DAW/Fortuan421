@@ -1,3 +1,38 @@
+v1.843 The note window can stand anywhere now: over the devices, over the Map, partly past the edge. Its tools and its pill are one strip in one window.
+v1.843 The note window is smoked glass: you see the arrangement through it, also behind the notes.
+v1.843 A clip opens in the note window. If you last used the editor in the clip, it opens there, always folded to the rows you need. Fold stands over the keys, at the top left.
+v1.843 In a clip, one outline goes round the clip and its tools.
+v1.843 Notes can glide: double-click a note to add a point and drag it to another row. The slide is drawn as part of the note, at its real pitch.
+v1.843 Drag a note's end onto the next note and the two become one with a slide; the point on the joint sets how long it takes.
+v1.843 New Slide tool in the note editor (key 9): draw into a note for a scoop, out of it for a fall.
+v1.843 Drum mode: on a drum kit the note editor shows the kit's pads with their names instead of piano keys, in groups: cymbals, percussion, drums. Click a group's bar to fold it into one row.
+v1.843 Hits are drawn in their pad's colour and move from pad to pad. Fold shows only the pads with notes; right-click the pads for the same choice.
+v1.843 Edit several clips at once: select them and double-click one. They come together above each other, each open inside its own clip, with one bar and one selection for all of them.
+v1.843 The note window has a tab for every clip. Shift-click a tab to edit it too, click it to edit only that one.
+v1.843 In a clip, Shift-click on another MIDI clip now edits it too. Alt+Shift-click shows it behind the notes, as Shift-click did before.
+v1.843 Notes can lock to another track's hits: Grid menu, last line, pick the track. Its hits stand under the notes.
+v1.843 Step input, the keyboard key beside Capture: with the song stopped, every note you play or type goes in at the playhead, which steps on by the grid. Right leaves a rest, Backspace goes one back.
+v1.843 Versions of a clip: the letter in the Clip box makes a version B from A and switches between them.
+v1.843 Capture finds your phrases by itself: every idea you played is a block in the Capture window. Drag a block straight onto a track, with nothing chosen first.
+v1.843 The pointer on a phrase shows what it holds. Click to choose it, Shift-click for several, double-click to keep it, right-click to listen, split, join or forget it.
+v1.843 Listen plays a phrase again before you keep it.
+v1.843 To take only a part by hand, drag along the strip at the top of a lane, or hold Alt. The sound lane works the same way with its stretches of sound.
+v1.843 The Capture window stays open after a drop, and shows less time while you played little, so phrases are easier to grab.
+v1.843 The Mixer's pictures are new. Tone, Clash, Punch and Ride tell you something about a channel: where it sits, which channel fights it, how hard it hits, where its level drifts. Wave, Spectrum, Spectrogram, EQ curve and Stereoscope show the sound.
+v1.843 The picture menu shows them in two halves, each with a small drawing and one line. Right-click a channel's picture to give that channel its own.
+v1.843 The stereo picture has eight kinds: Dots, Outline, Rays, Cross, Bar, Curve, Over time and By pitch. Cross is the standard; pick another in the picture menu, the Mixer's menu or Settings. It shows small in every pan screen.
+v1.843 The spectrogram is finer: 64 pitches, drawn smooth.
+v1.843 Similar sounds, as in Ableton Live: the Drum kit's pad under the pointer shows a swap box. Click it and the pad gets the next sound like its own, Shift-click goes one back. Right-click a pad for the ten most similar sounds and to lock it.
+v1.843 The new button right of an instrument's preset arrows swaps for a similar sound: on the Drum kit every pad that is not locked at once, on other instruments the preset, on Sampler, Emit and Vector Grain the sample.
+v1.843 Similar is always counted from the first sound: Next walks away from it step by step, Previous comes back, and Back to the first sound restores it exactly. The first sound is remembered with the song.
+v1.843 Audio clips: right-click, Swap for a similar sample. Track menu, Similar Sounds holds it all as commands you can give keys.
+v1.843 Seventeen more effects have a picture you can take hold of: the three filters (a dot on the curve: left and right the cutoff, up and down the resonance), Limiter, Gate, Glue Compressor, Drive, Chorus, Phaser, Bitcrusher, De-Esser, Transient Shaper, Utility, Comb, Multiband, Stereo Imager and OTT.
+v1.843 Their controls can stand on the picture too (the button at the picture's corner, On the picture).
+v1.843 Settings are in a new order. Interface size is the first thing in General, with Density and the motion switches.
+v1.843 The tabs follow what you do: the app (General, Look, Layout), the song (Arrange, Mixer), sound (Audio, Record and MIDI, Chord sets, Plug-ins), files (Project, Export), the computer (Performance, Developer).
+v1.843 Things moved to where you look for them: keyboard shortcuts, What is new and Reset every setting are in General; the top bar and transport bar buttons in Layout; recording input and recording delay on Audio's first page; count-in and metronome at the top of Record and MIDI; Processing threads in Performance.
+v1.843 Every drop-down, switch and bar now stands right behind its name instead of at the far edge. The search in Settings shows what it finds with the same pictures.
+v1.843 Bluetooth speakers and headphones play with a larger buffer by themselves, so changing the volume should cause fewer dropouts.
 v1.842 Psy Bass plays its roll by itself: switch Roll on, on its new Roll page, and one long note plays the 16ths or triplets in time with the song. Pick a ready-made pattern, or click your own steps, accents and octaves in the picture.
 v1.842 Psy Bass has switches for Gate to the kick, Snap attack, Restart, Octave and Sub pitch.
 v1.842 The Mixer has a new look, the Console: each channel's name on a solid key in its colour at the top, effects as tiles, and the level as a column with the fader as a line across it and the volume number underneath.
