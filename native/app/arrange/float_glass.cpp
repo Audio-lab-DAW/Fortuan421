@@ -247,6 +247,18 @@ std::vector<SkRect> FloatHolder::collect() {
       for (Panel& p : own) { p.r = to(p.r); p.radius *= s; fPanels.push_back(p); }
       for (const SkRect& r : ex) fExtras.push_back(to(r));
     }
+  // The flat look: solid panes. With none left to see through, all() is empty, so no picture of what is behind is taken
+  // or kept and nothing behind a pane asks for a new one. A pane a part paints itself (color 0) keeps its own corners.
+  if (const Window* w = window(); w && w->theme().flat)
+    for (Panel& p : fPanels) {
+      p.tint = 1;
+      p.frost = p.shade = false;
+      p.rim = 0;
+      if (!p.color) continue;
+      p.color = w->theme().panel;
+      p.line = w->theme().line;
+      p.radius = std::min(p.radius, w->theme().radiusL);
+    }
   const SkRect at = winRect();
   const float s = winScale();
   std::vector<SkRect> rects;
@@ -281,7 +293,7 @@ float FloatHolder::place(View* main) {
   w->floating.main = main;
   w->floating.rects = std::move(rects);
   w->floating.changed = [this](float area) {
-    if (!texturesOn) return;
+    if (!texturesOn || all().isEmpty()) return;  // no pane to see through (the flat look): what changes behind them asks for nothing
     fStale = true;
     float whole = 0;
     for (const SkRect& r : window()->floating.rects) whole += r.width() * r.height();
@@ -421,7 +433,16 @@ void FloatHolder::paint(SkCanvas* c, const Ctx& x) {
   for (const Panel& p : fPanels) {
     if (!p.color) continue;
     const SkRRect rr = SkRRect::MakeRectXY(p.r, p.radius, p.radius);
-    if (!fPic || p.tint >= 1) { c->drawRRect(rr, fillOf(p.color)); continue; }
+    if (!fPic || p.tint >= 1) {
+      c->drawRRect(rr, fillOf(p.color));
+      if (p.line) {  // one thin line just inside the edge
+        SkPaint edge = fillOf(p.line);
+        edge.setStyle(SkPaint::kStroke_Style);
+        edge.setStrokeWidth(1);
+        c->drawRRect(SkRRect::MakeRectXY(p.r.makeInset(0.5f, 0.5f), p.radius, p.radius), edge);
+      }
+      continue;
+    }
     if (SkRuntimeEffect* fx = p.frost && frostOn ? frostEffect() : nullptr) {
       const SkPaint glass = frostPaint(c, fx, fPic, fPicAt, p.r, p.radius, p.color, p.tint, p.rim, std::min(kBevel, p.r.height() * 0.3f), 21, 1);
       for (const SkIRect& r : seen(p, c->getLocalToDeviceAs3x3())) {

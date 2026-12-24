@@ -400,8 +400,9 @@ bool MacroPanel::pointer(const PointerEvent& e, SkPoint p) {
 // ---- drawing
 void MacroPanel::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
-  c->drawRRect(SkRRect::MakeRectXY(b, 10, 10), fill(0xff15171d));
-  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 10, 10), stroke(withAlpha(SK_ColorWHITE, 0.1f), 1));
+  const float rad = cardCorner(10);
+  c->drawRRect(SkRRect::MakeRectXY(b, rad, rad), fill(cardBody(0xff15171d)));
+  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), rad, rad), stroke(cardEdge(withAlpha(SK_ColorWHITE, 0.1f)), 1));
   const SkColor ink = 0xffe6e8ee;
   if (fClosed) {
     chevron(c, SkRect::MakeXYWH(5, 6, 20, 18), true, hovered() ? SK_ColorWHITE : 0xffa9adba);

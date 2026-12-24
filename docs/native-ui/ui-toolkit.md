@@ -61,8 +61,11 @@ One design language for every window (Ilja, 22 Dec 2026). `core/ui/win_tab.h`.
 - Floating where there is none: `addFloatPill(window, name, close, ownMenuItems)` puts two pills above the upper edge,
   the name at the left end and the buttons at the right end. They slide behind the window while the pointer is away and
   come out when it is near the upper edge (a new window shows them for a moment first). The window keeps no room for them.
-- Every window has the pill's curve on all four corners: `kWindowCorner` (13 = half the pill + its inset). `addWinTab`
-  and `addFloatPill` set it; a window drawn by hand uses the constant.
+- Every window has the same corner on all four sides: the theme's `radiusW`, read with `windowCorner()` or
+  `WinTab::corner()`. It is the pill's curve (`kWindowCorner`, 13 = half the pill + its inset) unless the theme names
+  another (key `lkCornerW`; the flat look has 4, and the pill stays round). `addWinTab` and `addFloatPill` set it: a Box
+  given `kWindowCorner` follows the theme by itself; a window drawn by hand asks `windowCorner()` when it paints, never
+  the constant.
 - The gear, and a right-click on a pill, open the window's menu: its own entries, then "Back to its first place",
   "Close the other windows", "Close". A window with a settings pop-up of its own sets `WinTab::onGear`.
 - Moving: a press no control uses moves the window (every empty place), a pill does, and so do the 6 points around the

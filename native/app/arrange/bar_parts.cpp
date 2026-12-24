@@ -149,8 +149,16 @@ void BottomBar::paint(SkCanvas* c, const Ctx&) {
   // sizes change on the next frame, never while drawing
   if (wanted() != folded() || (gapL && leftOff()) || (stretchy && stretchLast && stretchIsLast() != fStretchLast)) animate();
   if (FloatHolder::behind(this)) return;  // the holder paints the glass
-  // not floating (under the Map, or the lightest look's plain bar): solid islands, still no outline
-  for (const SkRect& r : isles()) c->drawRRect(SkRRect::MakeRectXY(r, kRadius, kRadius), fillP(pageC(0xff1b1c20)));
+  // not floating (under the Map, or the lightest look's plain bar): solid islands, still no outline; in the flat look the
+  // same pane the holder paints, the theme's panel grey with one thin line
+  const float rad = cardCorner(kRadius);
+  for (const SkRect& r : isles()) {
+    c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fillP(cardBody(pageC(0xff1b1c20))));
+    if (!flatLook()) continue;
+    SkPaint edge = lineP(cardEdge(0), 1);
+    edge.setAntiAlias(true);
+    c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad), edge);
+  }
 }
 
 bool BottomBar::hitSelf(SkPoint p) const {

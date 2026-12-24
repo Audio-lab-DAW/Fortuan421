@@ -42,6 +42,7 @@ struct Theme {
   float fs1 = 11, fs2 = 12, fs3 = 13, fs4 = 15;
   float radius = 3;   // buttons (the page's 3px)
   float radiusL = 6;  // menus, panels, dialogs
+  float radiusW = 13; // windows: the pill's curve seen from its inset (win_tab.h); the flat look has 4 (key lkCornerW)
   float zoom = 1;     // interface size, 0.75 .. 1.5
 
   static Theme load(const std::string& id);   // unknown id = Orbit night
@@ -72,5 +73,15 @@ inline SkColor calmC(SkColor c) {
 }
 inline bool calmFlash = false;  // flashing lights are dimmed: the computer's Dim flashing lights is on
 void setPageTheme(const Theme& t);  // Window::setTheme calls it
+// The theme in use, for code that has no Ctx at hand (a constructor, a layout, a helper that only gets a canvas). Painting
+// code takes x.th.
+const Theme& pageTheme();
+inline float windowCorner() { return pageTheme().radiusW; }  // every window's corner radius in the theme in use
+inline bool flatLook() { return pageTheme().flat; }           // the flat design language is on (docs/native-ui/design-language.md)
+// A floating card of the window's foot (a device, the Macros, the track strip) in the flat look: the theme's panel grey with
+// one thin line and the corners of menus and panels. In every other theme what the part names itself.
+inline float cardCorner(float own) { const Theme& t = pageTheme(); return t.flat && t.radiusL < own ? t.radiusL : own; }
+inline SkColor cardBody(SkColor own) { const Theme& t = pageTheme(); return t.flat ? t.panel : own; }
+inline SkColor cardEdge(SkColor own) { const Theme& t = pageTheme(); return t.flat ? t.line : own; }
 
 }  // namespace fn::ui

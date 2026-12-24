@@ -244,7 +244,7 @@ void PianoRoll::glassFor() {
   if (w->sheet.v != this) {
     w->sheet.v = this;
     w->sheet.pane = [this] {
-      const float in = kWindowCorner * 0.3f + 1;  // beside its round corners what is behind shows as it is
+      const float in = windowCorner() * 0.3f + 1;  // beside its round corners what is behind shows as it is
       const SkRect r = winRect().makeInset(in * winScale(), in * winScale());
       return r.isEmpty() ? SkRect::MakeEmpty() : r;
     };
@@ -281,8 +281,8 @@ void PianoRoll::paint(SkCanvas* c, const Ctx& x) {
     const SkRect w = winRect();
     const float k = std::max(0.01f, winScale());
     const SkRect at = SkRect::MakeXYWH((fGlassAt.left() - w.left()) / k, (fGlassAt.top() - w.top()) / k, fGlassAt.width() / k, fGlassAt.height() / k);
-    drawFrost(c, fGlassPic, at, b, kWindowCorner, th.light ? body : kGlassSmoke, th.light ? 0.62f : kGlassTint, 1, kGlassVivid);
-  } else c->drawRRect(SkRRect::MakeRectXY(b, kWindowCorner, kWindowCorner), fillP(body));
+    drawFrost(c, fGlassPic, at, b, windowCorner(), th.light ? body : kGlassSmoke, th.light ? 0.62f : kGlassTint, 1, kGlassVivid);
+  } else c->drawRRect(SkRRect::MakeRectXY(b, windowCorner(), windowCorner()), fillP(body));
   // the hint line: the tool, what the hand and the keys do with it, and which notes are selected (left away without room)
   const float base = b.bottom() - 8, end = b.right() - 22;
   float from = b.left() + 14, to = end;
@@ -344,13 +344,13 @@ void PianoRoll::paintOver(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   const SkRect b = bounds();
   const bool sizing = fGrab == Grab::Right || fGrab == Grab::Bottom || fGrab == Grab::Corner;
-  if (fGrab == Grab::Move && fDragged) c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), kWindowCorner, kWindowCorner), edgeP(th.accent, 1));
+  if (fGrab == Grab::Move && fDragged) c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), windowCorner(), windowCorner()), edgeP(th.accent, 1));
   else {  // the light on the glass's edge, from above
     const SkPoint at[2] = {{0, b.top()}, {0, b.bottom()}};
     const SkColor light = th.light ? SK_ColorBLACK : SK_ColorWHITE, col[2] = {withAlpha(light, 0.26f), withAlpha(light, 0.1f)};
     SkPaint rim = edgeP(SK_ColorWHITE, 1);
     rim.setShader(SkGradientShader::MakeLinear(at, col, nullptr, 2, SkTileMode::kClamp));
-    c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), kWindowCorner, kWindowCorner), rim);
+    c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), windowCorner(), windowCorner()), rim);
   }
   if (fFilled) return;
   for (int i = 0; i < 3; ++i)  // the corner that resizes: three short diagonals
@@ -359,7 +359,7 @@ void PianoRoll::paintOver(SkCanvas* c, const Ctx& x) {
 
 void PianoRoll::covers(std::vector<SkRRect>& out) const {
   if (inClip) { coverClip(out); return; }
-  const float r = kWindowCorner * 0.85f * winScale();
+  const float r = windowCorner() * 0.85f * winScale();
   out.push_back(SkRRect::MakeRectXY(winRect(), r, r));
 }
 

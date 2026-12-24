@@ -35,7 +35,10 @@ namespace fn::ui {
 class Window;
 class Label;
 class WinTab;
-constexpr float kWindowCorner = 13;  // every window's corner radius: the pill's curve seen from its inset (win_tab.h)
+// A window's corner radius where the theme names none: the pill's curve seen from its inset (win_tab.h). The theme in use
+// may have another (the flat look: 4): drawing code asks windowCorner() (theme.h). Handed to a Box, or to setCornerRadius(),
+// this number stands for "the window corner of the theme in use", so an open window follows a change of theme.
+constexpr float kWindowCorner = 13;
 struct Materials;
 
 struct Ctx {

@@ -167,9 +167,10 @@ void Box::paint(SkCanvas* c, const Ctx& x) {
   const Theme& t = x.th;
   SkColor col = fFill == Panel ? t.panel : fFill == Panel2 ? t.panel2 : fFill == Display ? t.display : fFill == Chrome ? t.chrome
               : fFill == Line ? t.line : 0;
-  SkRRect rr = SkRRect::MakeRectXY(bounds(), fRadius, fRadius);
+  const float rad = cornerRadius();
+  SkRRect rr = SkRRect::MakeRectXY(bounds(), rad, rad);
   if (col) c->drawRRect(rr, fill(col));
-  if (fEdge) c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), fRadius, fRadius), stroke(t.line, 1));
+  if (fEdge) c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), rad, rad), stroke(t.line, 1));
 }
 
 // ======================================================================= Button
@@ -775,6 +776,7 @@ namespace {
 // a groove sunk into the surface: darker than what is around it, a shadow under its upper edge, light on the lower
 void groove(SkCanvas* c, const Theme& t, const SkRect& r, float rad) {
   const SkRRect rr = SkRRect::MakeRectXY(r, rad, rad);
+  if (t.flat) { c->drawRRect(rr, fill(t.display)); return; }  // the flat look: sunk = one grey step darker, nothing else
   c->drawRRect(rr, fill(t.light ? shade(t.line, -0.06f) : mix(t.display, SK_ColorBLACK, 0.5f)));
   c->save();
   c->clipRRect(rr, true);

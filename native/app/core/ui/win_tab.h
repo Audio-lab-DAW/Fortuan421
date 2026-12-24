@@ -39,7 +39,7 @@ class WinTab : public View {
   // One pill 18 points high. kInset: its distance from the window's edge when it is inside; kGap: how far a floating one
   // stands above the edge; kSplit: between two pills. A window's corners are the pill's curve seen from inside the inset.
   static constexpr float kH = 18, kInset = 4, kGap = 3, kSplit = 4, kBand = kH + 2 * kInset, kMaxName = 260;
-  static float corner() { return kWindowCorner; }     // every window's corner radius, all four corners
+  static float corner() { return windowCorner(); }    // every window's corner radius, all four corners: the theme's
   static float lift() { return kH + kGap; }           // how far a floating pill stands above the edge
   static float firstHold;                              // a new window's floating pill stays out this many seconds
   static bool alwaysOut;                               // the floating pills never hide (tests, pictures)
@@ -118,7 +118,7 @@ class PillButton : public Button {
   double fLast = 0;
 };
 
-static_assert(WinTab::kH / 2 + WinTab::kInset == kWindowCorner, "a window's corner follows the pill");
+static_assert(WinTab::kH / 2 + WinTab::kInset == kWindowCorner, "a window's corner follows the pill where the theme names no other");
 
 // Puts the pill on a window. addWinTab: inside, in the upper right corner, for a window whose first row has room there:
 // `row` keeps the pill's room free at its right end (null = the window leaves that corner empty itself). addFloatPill:

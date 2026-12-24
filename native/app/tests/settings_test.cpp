@@ -1526,6 +1526,7 @@ void testLastPage(const std::string& out) {
 // Every Settings page in pictures. Each row of each tab has its place on one of the tab's pages (a row says its whole
 // label, a choice that stands side by side "label: option"), nothing overlaps the page's width, and the pages are pictured
 // at 2x: page-<tab>-<n>.png, the pages inside a tab one after the other
+std::string gPagesTheme;  // --theme ID: the pages are pictured in this theme
 void testPages(const std::string& out) {
   const std::string dir = (fs::path(out) / "state" / "pages").string();
   fs::remove_all(dir);
@@ -1533,6 +1534,7 @@ void testPages(const std::string& out) {
   r.W = 1100; r.H = 920;
   const float k = 2;
   r.fr().prefs.set("general.splash", Json(false));
+  if (!gPagesTheme.empty()) r.fr().prefs.set("look.theme", Json(gPagesTheme));
   r.app->newSong("");
   r.settle(0.3);
   auto big = SkSurfaces::Raster(SkImageInfo::MakeN32Premul((int)(r.W * k), (int)(r.H * k), SkColorSpace::MakeSRGB()));
@@ -1844,6 +1846,7 @@ int main(int argc, char** argv) {
   bool pagesOnly = false;
   for (int i = 1; i + 1 < argc; i += 2) {
     if (std::string(argv[i]) == "--pages") pagesOnly = true;  // only the Settings pages, pictured (--pages 1)
+    else if (std::string(argv[i]) == "--theme") gPagesTheme = argv[i + 1];  // with --pages: pictured in this theme
     else (std::string(argv[i]) == "--song" ? song : out) = argv[i + 1];
   }
   std::setvbuf(stdout, nullptr, _IONBF, 0);
