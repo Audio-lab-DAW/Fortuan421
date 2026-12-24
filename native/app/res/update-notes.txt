@@ -5,6 +5,7 @@ v1.848 Echoes lead with Feedback and reverbs with Decay.
 v1.848 Remote Controls also turn settings that are sliders.
 v1.848 Presets play about equally loud, so you compare sounds and not levels. Before, some instruments were 12 dB louder than others. Songs you saved keep their sound.
 v1.848 Take the missing pictures works fully out of sight.
+v1.847 The Mixer has a Focus view: thin channels, and the selected one large, with its picture, effects, sends, pan, width and note. Switch between Console and Focus on the Mixer's pill.
 v1.847 The Mixer's settings menu is compact: click a part of the small channel to show or hide it, and pick faders and pictures from drop-downs that show them.
 v1.847 Channel names can stand at the bottom of the Mixer, and the effects in a channel have five looks.
 v1.847 Channel presets: save a channel's effects, sends and pan, and put them on other channels.

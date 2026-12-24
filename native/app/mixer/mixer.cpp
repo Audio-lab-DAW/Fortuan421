@@ -4,6 +4,7 @@
 #include "mixer/cables.h"
 #include "devices/catalog.h"
 #include "mixer/fader_looks.h"
+#include "mixer/focus.h"
 #include "mixer/mixer_look.h"
 #include "mixer/strip_draw.h"
 #include "core/safe_text.h"
@@ -137,7 +138,7 @@ class StripsArea : public View {
 
  private:
   int edgeAt(SkPoint p) const {
-    if (fP->opts.compact || fP->opts.meters) return -1;  // every channel has the same width there
+    if (fP->opts.compact || fP->view() != MixerOpts::kConsole) return -1;  // every channel has the same width there
     const float px = p.x() - scrollOff.x();
     for (size_t k = 0; k < fP->groupRuns().size(); ++k) {
       const SkRect r = fP->groupBox((int)k);
@@ -385,14 +386,18 @@ void MixerStrip::place(float h) {
   invalidate();
 }
 
+bool MixerStrip::slim() const { return !master() && fP->focusView(); }
+const MixerOpts& MixerStrip::opt() const { return slim() ? fP->fSlim : fP->opts; }
+
 int MixerStrip::picture() const {
+  if (slim()) return -1;  // the panel shows it, for the selected channel
   const song::Song* S = fP->song();
   if (const int own = S ? MixerPanel::picOf(master() ? S->masterMxv : trk() ? trk()->mxv : "") : -1; own >= 0) return own;
   return !master() && fP->opts.picture ? MixerOpts::picLive(fP->opts.pic) : -1;
 }
 
 const FaderLook* MixerStrip::look() const {
-  const int n = fP->opts.fader;
+  const int n = opt().fader;
   if (fP->opts.meters || fShortMaster || ownFaderLook(n)) return nullptr;
   return &faderLook(n);
 }
@@ -406,12 +411,13 @@ SkRect MixerStrip::sendRect(int i) const {
   return SkRect::MakeXYWH(fSendArea.left() + 2, fSendArea.top() + 2 + i * 14, fSendArea.width() - 4, 14);
 }
 // a channel of a group has no edge of its own: the group's outer edge resizes them all (StripsArea)
-SkRect MixerStrip::gripRect() const { return fP->opts.meters || master() || !trk() || trk()->depth > 0 || trk()->kind == "group" ? SkRect::MakeEmpty() : SkRect::MakeLTRB(fW - 5, 0, fW, fH); }
+SkRect MixerStrip::gripRect() const { return fP->view() != MixerOpts::kConsole || master() || !trk() || trk()->depth > 0 || trk()->kind == "group" ? SkRect::MakeEmpty() : SkRect::MakeLTRB(fW - 5, 0, fW, fH); }
 SkRect MixerStrip::toolRect(Part p) const { return p == Mono ? fMonoR : p == Dim ? fDimR : p == Swap ? fSwapR : p == GuardReset ? fGuardRst : SkRect::MakeEmpty(); }
 
 SkRect MixerStrip::foldRect() const {
   const song::Track* t = trk();
   if (!t || t->kind != "group") return SkRect::MakeEmpty();
+  if (slim()) return SkRect::MakeLTRB(fName.right() - 16, fName.top(), fName.right(), fName.top() + 17);
   if (!fP->opts.meters) return SkRect::MakeLTRB(fName.right() - 16, fName.top(), fName.right(), fName.bottom());  // the arrow at the end of its key
   return SkRect::MakeXYWH(fName.left() - 1, fName.top(), 16, 16);
 }
@@ -451,7 +457,7 @@ MixerStrip::Hit MixerStrip::hit(SkPoint p) const {
   if (in(fz)) return {Fader, -1};
   // the dB numbers beside the level, and the numbers of an opened channel: a click opens the level (or closes it again)
   if (!fP->opts.meters && !master() && !fShortMaster && !fFader.isEmpty() && p.y() >= fFader.top() && p.y() <= fFader.bottom() &&
-      ((fP->opts.scale && p.x() < fFader.left() - 14) || in(fOpenReads)))
+      ((opt().scale && p.x() < fFader.left() - 14) || in(fOpenReads)))
     return {Scale, -1};
   if (in(foldRect())) return {Fold, -1};
   if (in(fName)) return {Name, -1};
@@ -946,7 +952,14 @@ std::vector<MenuItem> MixerPanel::picItems(int track, bool all) {
 
 bool MixerPanel::clashShown() const {
   for (const MixerStrip* s : fStrips) if (s && !s->fPicView->hidden() && s->fPicView->kind() == PicView::Clash) return true;
-  return false;
+  return focusView() && fPane->picture() == MixerOpts::kClash && !fPane->picRect().isEmpty();
+}
+
+void MixerPanel::clashCheck() {
+  clashLive = clashShown() || clashMarked();
+  if (!clashLive) return;
+  fClashT = -1;  // the channel in the panel is compared at once
+  clashStep();
 }
 
 int MixerPanel::rivalOf(int track) const { return track >= 0 && track < (int)fStrips.size() && fStrips[track] ? fStrips[track]->fRival : -1; }
@@ -972,8 +985,9 @@ void MixerPanel::clashStep() {
     MixerStrip* s = fStrips[i];
     if (!s) continue;
     // the Clash picture shows who it is and where; with Clash marks on, every other picture gets the rival's number
-    const bool own = !s->fPicView->hidden() && s->fPicView->kind() == PicView::Clash;
-    const bool mark = !own && opts.clashMarks && !opts.meters && !s->hidden() && !s->fPic.isEmpty() && leaf(i);
+    const bool big = focusView() && fPane->track() == i && !fPane->picRect().isEmpty();  // its picture is the one in the panel
+    const bool own = big ? fPane->picture() == MixerOpts::kClash : !s->fPicView->hidden() && s->fPicView->kind() == PicView::Clash;
+    const bool mark = !own && opts.clashMarks && !opts.meters && leaf(i) && (big || (!s->hidden() && !s->fPic.isEmpty()));
     if (!own && !mark) continue;
     int best = -1, at = -1;
     float top = 0.1f;  // quieter than this in every shared band: nobody is near
@@ -997,7 +1011,8 @@ void MixerPanel::clashStep() {
     const int was = s->fRival;
     s->fRival = fights ? best : -1;
     s->fRivalAt = fights ? at : -1;
-    if (own) s->fPicView->setRival(r);
+    if (big) fPane->setRival(own ? r : PicView::Rival{}, s->fRival);
+    else if (own) s->fPicView->setRival(r);
     else if (was != s->fRival) s->invalidate(s->clashMarkRect());
   }
 }
@@ -1015,7 +1030,7 @@ std::vector<MenuItem> MixerPanel::faderItems() {
   return items;
 }
 
-void MixerStrip::outMenu() {
+void MixerStrip::outMenu(const SkPoint* at) {
   song::Song* S = fP->song();
   const song::Track* t = trk();
   if (!S || !t) return;
@@ -1055,7 +1070,7 @@ void MixerStrip::outMenu() {
     for (MenuItem& nr : P->newReturnItems(tr)) items.push_back(std::move(nr));
   }
   SkRect r = winRect();
-  fP->lastLayer = openMenu(*window(), items, {r.left() + fOut.left(), r.top() + fOut.bottom() + 2});
+  fP->lastLayer = openMenu(*window(), items, at ? *at : SkPoint{r.left() + fOut.left(), r.top() + fOut.bottom() + 2});
 }
 
 bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
@@ -1189,7 +1204,7 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
             return true;
           }
           if (h.part == Name && (e.mods & kShift)) fP->selectToggle(fTrack);
-          else if (h.part == Name && fP->isSelected(fTrack) && fP->linked() == 0) fWasOnly = true;
+          else if (h.part == Name && fP->isSelected(fTrack) && fP->linked() == 0 && !slim()) fWasOnly = true;  // (in the Focus view one channel is always shown)
           else fP->selectOnly(fTrack);
         }
         fDrag = None;
@@ -1207,6 +1222,14 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
     }
     if (h.part == Fader) {
       fP->linkStart(fTrack);  // the other selected channels move with it, by the same dB
+      fSoft = false;
+      if (slim() && std::fabs(p.y() - capRect().centerY()) > 8) {  // a slim channel, not on the cap: a click selects it, a drag moves the cap from where it is
+        fSoft = true;
+        fDrag = Fader;
+        fGrab = p.y();
+        fStartV = faderPos(gain());
+        return true;
+      }
       if (e.clicks >= 2) { setGain(1.0, true); fP->linkMove(fTrack, 1.0, true); return true; }
       fDrag = Fader;
       float pos = faderPos(gain()), capY = fFader.bottom() - pos * fFader.height();
@@ -1246,6 +1269,8 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
         break;
       }
       case Fader: {
+        if (fSoft && std::fabs(p.y() - fGrab) <= 3) break;
+        if (std::exchange(fSoft, false)) fGrab = p.y();
         float pos = fStartV - (p.y() - fGrab) / std::max(1.f, fFader.height()) * (fine ? 0.1f : 1.f);
         setGain(faderGain(pos), false);
         fP->linkMove(fTrack, faderGain(pos), false);
@@ -1305,7 +1330,11 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
       else outMenu();
       return true;
     }
-    if (d == Fader && fLiveGain >= 0) { const double g = fLiveGain; setGain(g, true); fP->linkMove(fTrack, g, true); }
+    if (d == Fader && fSoft) {  // it stayed a click
+      fSoft = false;
+      if (e.mods & kShift) fP->selectToggle(fTrack);
+      else fP->selectOnly(fTrack);
+    } else if (d == Fader && fLiveGain >= 0) { const double g = fLiveGain; setGain(g, true); fP->linkMove(fTrack, g, true); }
     else if (d == Pan && fLivePan > -2) setPan(fLivePan, true);
     else if (d == Send && fSendDial && !fTouching) fLiveSend = -1;  // a dial that was pressed and not turned
     else if (d == Send && fLiveSend >= 0) {
@@ -1470,6 +1499,7 @@ void MixerStrip::meter(const song::Meter& m) {
   }
   if (fP->opts.meters) levelNumbers(m);
   if (fOpen && !fOpenReads.isEmpty()) openReads(m);
+  if (fP->focusView()) fP->fPane->meter(fTrack, m);  // the large picture, when it is this channel's
 }
 
 // ============================================================================================ panel
@@ -1490,6 +1520,8 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
   fBody = add<View>();
   fBody->row().grow();
   fArea = fBody->add<StripsArea>(this);
+  fPane = fBody->add<FocusPane>(this);  // between the channels and the Master (mixer/focus.cpp)
+  fPane->setHidden(true);
   fBlindView = addChild(makeBlindCover(this));  // in the channels' place during a blind test
   fBlindView->setHidden(true);
   fLane = add<CableLane>(this);
@@ -1503,7 +1535,18 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
   tab->stays = true;  // it shows which mix is on, how many channels are linked and the picture in use: it does not hide
   hitPad = 6;  // the few points around it are a place to take it by
   tab->onGear = [this](SkPoint at) { if (settingsOpen()) closeSettings(); else openSettings(at); };
-  // beside the name: how many channels move together, only while two or more are selected
+  // beside the name: the views, the one that shows is filled
+  for (int v = 0; v < MixerOpts::kViews; ++v) {
+    static constexpr float kWide[3] = {52, 42, 42};
+    static const char* const kTip[3] = {"Console: every channel with its picture, effects, output, pan and level", "Focus: thin channels, and the selected one large, with its picture, effects, sends and note", ""};
+    TabTool t{MixerOpts::viewName(v)};
+    t.wide = kWide[v];
+    t.lit = [this, v] { return view() == v; };
+    t.run = [this, v] { setView(v); };
+    t.tip = kTip[v];
+    fViewBtn[v] = tab->addSideTool(std::move(t));
+  }
+  // then how many channels move together, only while two or more are selected
   {
     TabTool link{"Linked"};
     link.live = [this] { return std::to_string(linked()) + " linked"; };
@@ -1566,7 +1609,6 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
     fRefBtn->menuMark = false;
     fRefBtn->onRightClick = [this] { if (runCmd) runCmd("ref.panel"); };
   }
-  if (fLinkBtn->parent() != fMetersBtn->parent()) fLinkBtn->parent()->setHidden(true);  // its own small pill beside the name
   fSetBtn = tab->gear;
   fSetBtn->tip = "Mixer settings: what the strips show, strip width, VCA, snapshots, routing, guard";
   tab->shut->tip = "Close the Mixer";
@@ -1748,6 +1790,7 @@ void MixerPanel::wake(double t) {
 
 void MixerPanel::rebuild() {
   ++rebuilds;
+  slimOpts();
   fArea->clearChildren();
   fStrips.clear();
   if (fMaster && fPinned) fBody->removeChild(fMaster);  // not pinned: it went with the strips
@@ -1811,7 +1854,7 @@ void MixerPanel::setGaps() {
 bool MixerPanel::masterPinned() const {
   const float w = panelWidth();
   if (opts.meters) return opts.pinMaster;  // the channels get thinner instead
-  return opts.pinMaster && (w >= (opts.compact ? 360 : 600) || w >= fullWidth() - 0.5f);
+  return opts.pinMaster && (w >= (opts.compact && !focusView() ? 360 : 600) || w >= fullWidth() - 0.5f);
 }
 
 SkRect MixerPanel::groupBox(int run) const {
@@ -1910,14 +1953,15 @@ void MixerPanel::valuesChanged() {
     const bool on = linked() > 0;
     if (on == fLinkBtn->hidden()) {
       fLinkBtn->setHidden(!on);
-      if (fLinkBtn->parent() != fMetersBtn->parent()) fLinkBtn->parent()->setHidden(!on);
       fHeader->relayout();
     }
     fLinkBtn->invalidate();
   }
+  if (focusView()) fPane->sync();  // another channel is selected, or a value moved
 }
 
 void MixerPanel::placeAll() {
+  slimOpts();
   setGaps();
   if (fMaster && masterPinned() != fPinned) { rebuild(); return; }
   float bodyH = std::max(40.f, fHeight - 8 - kStripTop - 6);
@@ -1940,9 +1984,15 @@ void MixerPanel::placeAll() {
     }
   for (MixerStrip* s : fStrips) s->place(bodyH);
   if (fMaster) fMaster->place(bodyH);
-  clashLive = clashShown() || clashMarked();
   if (fS->frame().width() > 0) clampPlace();  // the width follows the channels, the tab stays in reach
+  fPane->setHidden(!focusView());
+  if (focusView()) {
+    YGNodeStyleSetMargin(fPane->node(), YGEdgeTop, kStripTop - 9.5f);  // as high as the Master's outline
+    fPane->place(focusWidth(), bodyH + 13);
+  }
+  clashLive = clashShown() || clashMarked();
   clampScroll();
+  for (Button* b : fViewBtn) if (b) b->invalidate();
   fMetersBtn->setOn(opts.meters);
   if (fGuardBtn) fGuardBtn->setOn(guardOn());
   relayout();
@@ -2047,6 +2097,7 @@ float MixerPanel::tabNeed() const {  // its pills side by side (the tab itself i
 float MixerPanel::masterWidth() const {
   if (opts.meters) return levelsMaster();
   const float w = opts.compact ? 64 : opts.masterW;
+  if (focusView()) return w;  // the panel fills the window
   if (!opts.pinMaster) return std::max(w, tabNeed() - 2 * kEdge - kMasterGap - kRowEnd - (rowWidth() - rowTail()));
   return std::max(w, tabNeed() - 2 * kEdge - 2 * kMasterGap - rowWidth());
 }
@@ -2054,11 +2105,15 @@ float MixerPanel::masterWidth() const {
 float MixerPanel::fullWidth() const {
   if (opts.meters)  // as in the normal view, with room for the Master's read-outs
     return std::max(tabNeed(), 2 * kEdge + rowOf([this](const MixerStrip& m) { return handWidth(m.track()); }) + 2 * kMasterGap + kLevelMaster);
+  if (focusView()) {  // as wide as in the Console view, so that switching keeps the window; at least the thin channels and the panel
+    const float ends = 2 * kEdge + 2 * kMasterGap + masterWidth();
+    return std::max({tabNeed(), ends + rowOf([this](const MixerStrip& m) { return handWidth(m.track()); }), ends + rowWidth() + FocusPane::kLeast});
+  }
   // not kept in view, the Master ends the scrolling row, which keeps a little more room at its end
   return 2 * kEdge + rowWidth() + 2 * kMasterGap + masterWidth() + (opts.pinMaster ? 0 : kRowEnd - kMasterGap - rowTail());
 }
 
-float MixerPanel::rowRoom() const { return panelWidth() - 2 * kEdge - (fMaster && fPinned ? fMaster->askedW() + 2 * kMasterGap : 0); }
+float MixerPanel::rowRoom() const { return panelWidth() - 2 * kEdge - focusWidth() - (fMaster && fPinned ? fMaster->askedW() + 2 * kMasterGap : 0); }
 
 void MixerPanel::clampScroll() {
   const float row = rowWidth() + (fMaster && !fPinned ? fMaster->askedW() + kMasterGap + kRowEnd : 0);
@@ -2070,7 +2125,7 @@ void MixerPanel::clampScroll() {
 
 float MixerPanel::panelWidth() const {
   const float room = std::max(240.f, fS->frame().width() - fX - 10);
-  if (opts.meters && fW > 0) return std::min(fW, room);
+  if ((opts.meters || focusView()) && fW > 0) return std::min(fW, room);  // these two fill any width: the channels or the panel grow
   const float maxW = std::min(fullWidth(), room);
   return fW > 0 ? std::min(fW, maxW) : maxW;
 }
@@ -2091,10 +2146,10 @@ void MixerPanel::fitWidth() {
 
 void MixerPanel::setPanelWidth(float w) {
   const float full = fullWidth(), maxW = std::max(240.f, fS->frame().width() - fX - 4);
-  fW = (opts.meters ? std::fabs(w - full) < 3 : w >= full - 0.5f) && full <= maxW ? 0 : std::clamp(w, 240.f, maxW);  // as wide as it goes = it follows the channels
+  fW = (opts.meters || focusView() ? std::fabs(w - full) < 3 : w >= full - 0.5f) && full <= maxW ? 0 : std::clamp(w, 240.f, maxW);  // as wide as it goes = it follows the channels
   ++resizes;
   if (fMaster && masterPinned() != fPinned) rebuild();
-  else if (opts.meters) placeAll();  // the channels share the new width
+  else if (opts.meters || focusView()) placeAll();  // the channels share the new width, the panel takes it
   clampScroll();
   fitWidth();
 }
@@ -2146,7 +2201,7 @@ void MixerPanel::fitArea() {
   // too low: it moves up first, then it gets shorter (the strips leave out parts); too narrow: it moves left, then narrower
   fY = std::min(fY, std::max(0.f, a.height() - fHeight - 6));
   fFitTab = tabNeed();
-  if (const float full = fullWidth(), want = fW > 0 ? (opts.meters ? fW : std::min(fW, full)) : full; fW > 0 || want <= a.width() - 20)
+  if (const float full = fullWidth(), want = fW > 0 ? (opts.meters || focusView() ? fW : std::min(fW, full)) : full; fW > 0 || want <= a.width() - 20)
     fX = std::min(fX, std::max(10.f, a.width() - want - 10));
   clampPlace();
   setPanelHeight(fHeight);
@@ -2163,7 +2218,7 @@ void MixerPanel::moveTo(float x, float y) {
   fX = x;
   fY = y;
   clampPlace();
-  if (opts.meters && panelWidth() != was) placeAll();
+  if ((opts.meters || focusView()) && panelWidth() != was) placeAll();
   ++moves;
   relayout();
   invalidate();
@@ -2194,7 +2249,7 @@ void MixerPanel::showStrips(int first, int last) {
 
 float MixerPanel::stripWidth(int track) const {
   if (track < 0) return masterWidth();  // the Master panel (its tools fit)
-  return opts.meters ? levelWidth(track) : handWidth(track);
+  return opts.meters ? levelWidth(track) : focusView() ? kSlimW : handWidth(track);
 }
 
 float MixerPanel::handWidth(int track) const {
@@ -2275,10 +2330,12 @@ void MixerPanel::reductionsIn() {
   take(fMaster, S->masterFx);
   for (MixerStrip* s : fStrips) if (s && !s->hidden()) s->signsIn();
   if (fMaster) fMaster->signsIn();
+  if (focusView()) fPane->signsIn();
 }
 
 bool MixerPanel::metersIdle() {
   guardStopped();
+  if (focusView() && !fS->playing()) fPane->stopped();
   refChanged();
   if (fWaitMix >= 0 && !fS->playing()) doSwitch(fWaitMix);
   if (fMixSince >= 0 || fMatchDb != 0) mixLoudnessIn(-99, fS->playing());

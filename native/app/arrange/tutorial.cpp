@@ -327,6 +327,7 @@ std::string MixerStrip::helpAt(SkPoint p, SkRect* area) const {
     case Fader:
       if (fP->opts.meters) { *area = volumeRect(); return "Volume|Drag the number up or down. Double-click for 0 dB."; }
       *area = faderRect();
+      if (slim()) return "Volume|Drag up or down. A click shows this channel large.";
       return "Volume|Drag the fader. Double-click for 0 dB.";
     case Mute: return "Mute|Silences this track.";
     case Solo: return "Solo|Only soloed tracks are heard. Click again to bring everything back.";

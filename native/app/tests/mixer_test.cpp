@@ -18,6 +18,7 @@
 #include "mixer/mixer_look.h"
 #include "mixer/strip_draw.h"
 #include "mixer_compare_checks.h"
+#include "mixer_focus_checks.h"
 #include "mixer_sign_checks.h"
 #include "include/core/SkBitmap.h"
 #include "include/core/SkCanvas.h"
@@ -55,6 +56,7 @@ struct TestHost : Host {
 int main(int argc, char** argv) {
   std::string out = "arrange-out", songPath = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab";
   int marks = -1;  // --marks 0: measure the playing frame without the Clash marks (they measure three bands per channel)
+  int view = -1;   // --view 1: measure the playing frame in the Focus view (part 6), --view 0: in the Console view
   int signs = -1;  // --signs 0: measure the playing frame without the live effect signs (part 4), --signs 1: with them
   std::string theme, tiles;  // --theme flat: the pictures in another theme; --tiles line: measure with that look of the effect tiles
   ui::WinTab::alwaysOut = true;  // the pills stay out here: their hiding is checked by wintab_test
@@ -64,6 +66,7 @@ int main(int argc, char** argv) {
     else if (a == "--song") songPath = argv[i + 1];
     else if (a == "--marks") marks = std::atoi(argv[i + 1]);
     else if (a == "--signs") signs = std::atoi(argv[i + 1]);
+    else if (a == "--view") view = std::atoi(argv[i + 1]);
     else if (a == "--theme") theme = argv[i + 1];
     else if (a == "--tiles") tiles = argv[i + 1];
   }
@@ -148,6 +151,21 @@ int main(int argc, char** argv) {
   check(A->engine().scopesOn, "the engine sends stereo pictures while the Mixer is open");
   if (marks >= 0) { M->opts.clashMarks = marks != 0; M->optsChanged(); }
   if (signs >= 0) { M->opts.signs = signs != 0; M->optsChanged(); }
+  if (view >= 0) {  // only for the timing: the checks after it expect the Console view
+    M->setView(view);
+    settle(0.3);
+    app.key({true, false, Key::Space, 0});
+    settle(1.0);
+    playMs.clear();
+    recording = true;
+    for (int i = 0; i < 180; ++i) frame();
+    recording = false;
+    double sum = 0;
+    for (double v : playMs) sum += v;
+    std::printf("%s view: %.2f ms a second of playing\n", ui::MixerOpts::viewName(view), sum / 3);
+    shot(std::string("mixer-timed-") + ui::MixerOpts::viewId(view));
+    return 0;
+  }
   shot("mixer-open");
   {  // task MFL: the Mixer floats: its tab moves it, its right edge sizes it, clicks beside it reach the arrangement
     SkRect w0 = M->winRect(), tab = M->tabRect().makeOffset(w0.left(), w0.top());
@@ -2525,6 +2543,7 @@ int main(int argc, char** argv) {
     };
     mixerCompareChecks(rig);
     mixerSignChecks(rig);  // part 4: the live effect signs
+    mixerFocusChecks(rig);  // part 6: the views on the pill, the Focus view
   }
   // the window is as wide as its channels: no empty space between the last one and the Master, whatever changes
   {

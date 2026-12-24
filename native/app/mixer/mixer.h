@@ -29,9 +29,18 @@ namespace fn::ui {
 
 class ArrangeScreen;
 class CableLane;
+class FocusPane;
 class MixerPanel;
 
 struct MixerOpts {
+  // The views of the Mixer, chosen on its pill (docs/native-ui/mixer.md, "The Focus view"). kViews is how many the pill
+  // offers: the Stage view gets its button when it is built. The Level meters view (`meters`) is a switch over all of them.
+  enum View { kConsole = 0, kFocus = 1, kStage = 2 };
+  static constexpr int kViews = 2;
+  static const char* viewId(int v);    // as the settings keep it
+  static const char* viewName(int v);
+  static int viewOf(const std::string& id);
+  int view = kConsole;
   bool fx = true, sends = false, out = true;  // sections shown in the strips (task WLP4: sends off by default, Settings > Sends)
   bool meters = false;                       // Level meters view: big meters and their numbers, every channel in view (mixer/levels.cpp)
   bool compact = false;                      // narrow strips, per-strip widths ignored
@@ -212,7 +221,9 @@ class MixerStrip : public View {
   void setGain(double g, bool commit);
   void setPan(double p, bool commit);
   void fxMenu(int slot, SkPoint at);
-  void outMenu();
+  void outMenu(const SkPoint* at = nullptr);  // null = under its output
+  bool slim() const;                          // a thin channel of the Focus view
+  const MixerOpts& opt() const;               // what this channel shows: the Mixer's options, or the slim ones
   void faderMenu(SkPoint at);  // the fader and meter designs
   // the Level meters view (mixer/levels.cpp)
   // the Console view (mixer/console.cpp): the look Ilja picked on 23 Dec 2026
@@ -332,6 +343,7 @@ class MixerStrip : public View {
   Hit fWheelOn;
   double fWheelT = -9, fWheelV = 0;
   bool fCabling = false;  // the press became a drag (a cable, an effect, or the strips themselves)
+  bool fSoft = false;     // a slim channel: the press on the level is not a drag yet, and may stay a click that selects
   bool fWasOnly = false;  // the press was on the name of the only selected channel: letting go deselects it
 };
 
@@ -467,12 +479,23 @@ class MixerPanel : public View {
   View* openHistory(SkPoint at);
   void noteStep(const char* what = nullptr, bool outside = false);  // outside: an undo, or a move made somewhere else        // after a change: a new line when the mix differs from the last one
   // notes on channels (Settings > Mixer > Notes, off by default): t.note in the song
-  void editNote(int track);
+  void editNote(int track, const SkPoint* at = nullptr);  // at = where the line opens (window points), null = under the channel's note
   View* notePop() const;                            // while one is being written
+  // ---- the views (mixer/focus.cpp)
+  int view() const { return opts.meters ? -1 : opts.view; }  // -1 = the Level meters view
+  void setView(int v);
+  bool focusView() const { return view() == MixerOpts::kFocus; }
+  FocusPane* focusPane() const { return fPane; }             // the large panel; hidden in the other views
+  static constexpr float kSlimW = 42;                        // a channel's width in the Focus view
+  View* viewButton(int v) const { return v >= 0 && v < MixerOpts::kViews ? (View*)fViewBtn[v] : nullptr; }
+  void effectMenu(int track, int slot, SkPoint at);          // the menus a channel has, opened from the panel (window points)
+  void outputMenu(int track, SkPoint at);
+  void sendMenu(int track, const std::string& ret, SkPoint at);
+  void clashCheck();                                         // the picture in the panel changed: who measures, who fights whom
   // one opened channel: its section shows more (mixer/open_strip.cpp)
   enum Sec { kSecNone = 0, kSecPic, kSecFx, kSecSends, kSecLevel };
   void openSection(int track, int sec, int fx = -1);  // the same again, or sec 0, closes it; fx = the effect that was clicked
-  int openTrack() const { return opts.meters ? -1 : fOpenAt; }  // -1 = none
+  int openTrack() const { return view() == MixerOpts::kConsole ? fOpenAt : -1; }  // -1 = none
   int openSec() const { return openTrack() < 0 ? 0 : fOpenSec; }
   int openFx() const { return fOpenFxAt; }
   bool openedJustNow() const { return window() && now() - fOpenedT < 0.6; }  // by the click before this one
@@ -570,6 +593,12 @@ class MixerPanel : public View {
   View* lastLayer = nullptr;
 
  private:
+  friend class MixerStrip;
+  FocusPane* fPane = nullptr;
+  Button* fViewBtn[MixerOpts::kViews] = {};
+  MixerOpts fSlim;                           // opts as the slim channels show them (slimOpts)
+  void slimOpts();
+  float focusWidth() const;                  // the panel's width, 0 = it is not shown
   // compare (mixer/compare.cpp)
   bool fCmpOpen = false, fMatch = true, fBlind = false, fBlindSwap = false, fOnBar = false;
   View *fCmpBar = nullptr, *fBlindView = nullptr, *fTextPop = nullptr;
