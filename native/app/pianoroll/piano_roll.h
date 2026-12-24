@@ -33,11 +33,14 @@ class NoteBoxes;
 class NoteField;
 class StepGrid;
 
+class ClipTabs;
+
 class PianoRoll : public View {
  public:
   explicit PianoRoll(ArrangeScreen* s);
   // ---- host
-  bool openClip(const std::string& clipId);  // false: not a MIDI clip
+  bool openClip(const std::string& clipId) { return openClips({clipId}); }  // false: not a MIDI clip
+  bool openClips(const std::vector<std::string>& ids);  // the first one and, edited together with it, the others
   void close();
   bool isOpen() const { return !clipId.empty() && !hidden(); }
   void songChanged();                        // the song changed elsewhere (undo, arrangement edits): reload the notes
@@ -61,6 +64,42 @@ class PianoRoll : public View {
   // writes the working copy into the song (one undo step), keeps the selection
   void commit(const char* label);
   void loadNotes();  // from the song (keeps the selection when the count is the same)
+
+  // ---- several clips edited together (several_clips.cpp). `notes` holds the notes of all of them, each with its clip in
+  // Note::part, in the beats of the first one, so every tool works over them; write() gives each clip its own back, one undo
+  // step for all. In the window one canvas shows them all; in the arrangement each clip has a canvas of its own
+  struct Part {
+    std::string clipId, trackId, name;
+    int track = -1;
+    SkColor color = 0xff7a8bff;
+    double start = 0, len = 4, off = 0;  // in the song, and its own first beat
+    double shift = 0;                    // its own beats + shift = the beats of `notes`
+    double from() const { return off + shift; }
+  };
+  std::vector<Part> parts;               // [0] = the open clip; never empty while one is open
+  static constexpr int kMostParts = 8;
+  bool several() const { return parts.size() > 1; }
+  const Part& partAt(int i) const;       // the first one for a number that is none
+  bool edits(const std::string& id) const;
+  bool canTab(const std::string& id) const;   // a MIDI clip of the song that could be open beside this one
+  bool canJoin(const std::string& id) const { return inClip && canTab(id); }
+  void joinClip(const std::string& id);  // edited too, or no longer
+  void onlyClip(const std::string& id);  // the others stay as ghosts (the window) or close
+  void addTab(const std::string& id);    // Shift-click beside the window: a tab with its notes as a ghost; again takes it away
+  void dropTab(const std::string& id);
+  struct Tab { std::string clipId, name; SkColor color; bool edited; };
+  std::vector<Tab> tabs() const;         // the window's: the edited clips and the ghosts, as they stand in the arrangement
+  ClipTabs* tabRow() const { return fTabs; }
+  int into = 0;                          // the clip that takes new and pasted notes: the one clicked last
+  std::vector<PrCanvas*> canvases() const;    // the ones in use, canvas() first
+  PrCanvas* canvasOf(const std::string& clipId) const;
+  bool dragging() const;                 // a gesture is on in one of them
+  void drawAll();                        // several canvases: all of them again
+  void shareRows(const PrCanvas* from);  // clips on one track: the same keys and rows
+  std::pair<double, double> span() const;     // all of them, in the beats of `notes`
+  const Part& selPart() const;           // the clip all selected notes are in, else the first
+  std::string partsText() const;         // "2 clips · 5 notes selected"
+  bool anyGhosts() const { return !behind.empty() || (!inClip && !ghostTracks.empty()); }
 
   // ---- tools and settings
   enum class Tool { Select, Draw, Paint, Velocity, Erase, Slice, Mute, Hand, Zoom, Listen };
@@ -225,7 +264,7 @@ class PianoRoll : public View {
   std::set<std::string> behind;                            // clip ids
   bool canPick(const std::string& id) const;               // a Shift-click on this clip belongs to the open editor
   void pickBehind(const std::string& id);
-  bool isBehind(const std::string& id) const { return inClip && behind.count(id) > 0; }
+  bool isBehind(const std::string& id) const { return behind.count(id) > 0; }
   bool ghosted(const std::string& trackId, const song::Clip& c) const;  // its notes are drawn behind the open clip's
   // slide (glide) and pressure: the page's n.nex {ps:[[t,semitones]], pp:[[t,0..1]]}; t = 0..1 along the note
   void setSlide(const std::vector<int>& which, double semis);
@@ -233,7 +272,7 @@ class PianoRoll : public View {
   // Link: the piano roll's time follows the arrangement's zoom and scroll (notes line up with the clips above)
   bool link = false;
   void syncFromArrange();   // the arrangement moved
-  void pushToArrange();     // the piano roll zoomed / scrolled in time
+  void pushToArrange(const PrCanvas* from = nullptr);     // the piano roll zoomed / scrolled in time
   // Capture (the page's Capture button, capture-button.md): every note played on the keyboard piano (and, from stage
   // 12, a MIDI controller) is remembered; Capture turns the last phrase into a new MIDI clip on this track.
   void keyPlayed(int pitch, bool on);              // the keyboard piano: sound, Capture, Record
@@ -387,6 +426,20 @@ class PianoRoll : public View {
   void loopClip();
 
  private:
+  void loadParts(const std::vector<std::string>& ids);  // the clips and their notes
+  std::vector<std::string> partIds() const;
+  bool fits(const std::string& id) const;               // a MIDI clip of the song, no step clip
+  std::vector<std::string> joinable(const std::vector<std::string>& ids, bool say) const;  // without repeats and linked copies of each other
+  bool writeParts(const char* label, bool live);
+  void setParts(const std::vector<std::string>& ids);   // while open; keeps the selected notes
+  void placeSeveral();
+  void useCanvases();
+  void restack();
+  SkRect partBox(const Part& p) const;
+  std::vector<PrCanvas*> fMore;                         // one for each further clip in the arrangement
+  ClipTabs* fTabs = nullptr;
+  double fFrame = 0;                                    // how far the first clip's beats were moved to make room for an earlier one
+  std::array<std::string, 128> fSound;                  // the track each sounding key plays on
   bool fInClipAfter = false;           // back to "in clip" once the slot clip is closed
   ArrangeScreen* fS;
   PrCanvas* fCanvas = nullptr;
@@ -483,6 +536,14 @@ class PrCanvas : public View {
   int playPx() const { return fPlay.px; }  // the device pixel the playhead was moved to last (tests)
 
   // geometry (local points)
+  // with several clips in the arrangement: the one this canvas shows; -1 = all there are
+  int part = -1;
+  bool mine(const pr::Note& n) const { return part < 0 || n.part == part; }
+  bool rowMine(const pr::Note& n) const { return part < 0 || fR->partAt(n.part).track == fR->partAt(part).track; }  // on its track: the same rows
+  const PianoRoll::Part& own() const { return fR->partAt(std::max(0, part)); }
+  std::pair<double, double> shown() const;  // from and to: its clip, or all the open ones
+  bool busy() const { return fG != G::None; }
+  float placedH = 0, placedZoom = 0;        // PianoRoll::placeSeveral
   static constexpr float KEYW = 54, RUL0 = 18, RUL = 38;  // 0..RUL0 the overview (in a clip its name strip), RUL0..RUL the ruler
   static constexpr bool kFoldCorner = false;  // Fold stands in the KEY group and box, not over the keys
   float rowH = 12, velH = 88;
@@ -535,9 +596,10 @@ class PrCanvas : public View {
   SkRect waveBtn() const;           // the wave ghost's button (empty in the clip)
 
  private:
+  bool press(const PointerEvent& e, SkPoint p);
   void drawKeys(SkCanvas* c, const Ctx& x, float gb);
   struct NoteInk { SkColor body, edge, lamp, text, onLamp, mute; };
-  NoteInk noteInk(const Theme& th, bool bright) const;  // bright: a clip body that reads as light
+  NoteInk noteInk(const Theme& th, bool bright, int of = -1) const;  // of: the clip whose colour  // bright: a clip body that reads as light
   struct Lamps {                                        // the selected notes, by where they stand
     std::vector<std::vector<SkRect>> cols;
     bool any = false;

@@ -203,7 +203,7 @@ const std::vector<ArrTimeline::PhRow>& ArrTimeline::phRows() const {
   const float H = area().height();
   for (size_t i = 0; i < S.tracks.size() && i + 1 < fS->fRowY.size(); ++i) {
     const song::Track& t = S.tracks[i];
-    if (t.hidden) continue;
+    if (!fS->rowShown((int)i)) continue;
     const float y = fS->fRowY[i] - fS->fV.y0 + fS->shiftOf((int)i), rh = fS->rowHeight((int)i);
     if (y > H || y + rh < 0) continue;
     bool on = false;
@@ -271,8 +271,7 @@ void ArrTimeline::paintOverlay(SkCanvas* c, const Ctx& x) {
   }
   // the live value line: each parameter lane's value where the playhead is
   for (size_t i = 0; i < S->tracks.size(); ++i) {
-    if (S->tracks[i].hidden) continue;
-    for (size_t l = 0; l < S->tracks[i].lanes.size(); ++l) {
+    for (size_t l = 0; l < fS->lanesShown((int)i); ++l) {
       const float ly = fS->laneTop((int)i, (int)l) - fS->fV.y0 + fS->shiftOf((int)i);
       if (ly > ar.height() || ly + fS->fV.laneH < 0) continue;
       auto it = fS->liveValues.find(S->tracks[i].id + "|" + S->tracks[i].lanes[l].key);

@@ -905,7 +905,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     else std::snprintf(meta, sizeof meta, "%g bars", std::round(nb * 10) / 10);
     const float mw = textW(x, meta, MS);
     const float vw = r.right() - lx;
-    if (vw > nw * 1.15f + mw + (k.midi ? 30 : 42) && (!fS->picOn() || fS->picClip != k.id)) {
+    if (vw > nw * 1.15f + mw + (k.midi ? 30 : 42) && !fS->picHas(k.id)) {
       textAt(c, x, meta, r.right() - mw - (k.midi ? 7 : 19), ty - 0.5f, MS, metaInk);  // audio: beside the fade dot
       if (k.midi) {  // the page's three-key piano mark before it
         const float ix = r.right() - mw - 20;
@@ -1121,11 +1121,18 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     // while the note editor is open inside a clip, Shift-click on another clip (notes or sound) shows it behind the notes
     fPick.clear();
     if (PianoRoll* R = fS->pianoRoll(); R && e.button == 0 && h.clip >= 0 && h.zone != ArrHit::Lane && fS->tool == ArrangeScreen::Tool::Pointer &&
-        (e.mods & kShift) && !(e.mods & (kPrimary | kAlt)) && R->canPick(h.clipId)) {
+        (e.mods & kShift) && !(e.mods & kPrimary) && ((e.mods & kAlt) ? R->canPick(h.clipId) : R->canPick(h.clipId) || R->canJoin(h.clipId))) {
       fPick = h.clipId;
       fPickSel = fS->sel;
+      fPickBehind = (e.mods & kAlt) || !R->canJoin(h.clipId);
     }
     const int clicks = fPick.empty() ? e.clicks : 1;
+    // beside the note editor's window Shift selects as always, and every clip picked like that gets a tab in it
+    fTabPick.clear();
+    if (PianoRoll* R = fS->pianoRoll(); R && e.button == 0 && h.clip >= 0 && h.zone != ArrHit::Lane && fS->tool == ArrangeScreen::Tool::Pointer && (e.mods & kShift) && !(e.mods & (kPrimary | kAlt)) &&
+        !R->inClip && R->canTab(h.clipId)) fTabPick = h.clipId;
+    // a double-click on one of several picked clips opens all of them: its first click leaves only that one picked
+    if (e.clicks <= 1 && e.button == 0) fPickedAll = h.clip >= 0 && fS->sel.size() > 1 && fS->sel.count(h.clipId) && !(e.mods & (kShift | kPrimary)) ? fS->sel : std::set<std::string>{};
     // the playhead's line can be grabbed anywhere in the tracks (within 7 points; on automation the point wins), as
     // in the web app: the song pauses while it is held
     if (e.button == 0 && fPick.empty() && h.zone != ArrHit::Lane && std::fabs(p.x() - float((fS->fBeat - fS->fV.x0) * fS->fV.ppb)) < 7) {
@@ -1273,7 +1280,9 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     }
     if (clicks >= 2 && resetHandle(h)) { fG = G::None; return true; }
     if (clicks >= 2 && c.midi) {  // double-click a MIDI clip: the piano roll (stage 10)
-      fS->openPianoRoll(c.id);
+      const std::string id = c.id;
+      if (fPickedAll.count(id)) fS->select({fPickedAll.begin(), fPickedAll.end()}, false);
+      fS->openPianoRoll(id);
       fG = G::None;
       return true;
     }
@@ -1546,13 +1555,21 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     if (g == G::Cut) { invalidate(cutRect().makeOutset(4, 4)); cutNow(); return true; }
     if (g == G::Slide) { slideEnd(); return true; }
     fRight = false;
+    if (!fTabPick.empty()) {
+      const std::string id = std::exchange(fTabPick, {});
+      if (PianoRoll* R = fS->pianoRoll(); R && !fMoved) R->addTab(id);
+    }
     if (!fPick.empty()) {
       const std::string id = std::move(fPick);
       fPick.clear();
       if (!fMoved) {  // the selection and the keys stay with the editor
         fShiftOff.clear();
         fS->select({fPickSel.begin(), fPickSel.end()}, false);
-        if (PianoRoll* R = fS->pianoRoll()) { R->pickBehind(id); R->canvas()->focus(); }
+        if (PianoRoll* R = fS->pianoRoll()) {
+          if (fPickBehind) R->pickBehind(id);
+          else R->joinClip(id);
+          if (R->isOpen()) R->canvas()->focus();
+        }
         return true;
       }
     }
@@ -1919,7 +1936,7 @@ void ArrHeaders::eachCard(const std::function<void(const SkRect& r, float radius
     r.fTop = std::max(r.fTop, top);
     if (r.height() > 0 && r.top() < h) f(r, rad);
   };
-  for (size_t i = 0; i < S->tracks.size(); ++i) if (!S->tracks[i].hidden) put(card((int)i), kCardR);
+  for (size_t i = 0; i < S->tracks.size(); ++i) if (fS->rowShown((int)i)) put(card((int)i), kCardR);
   put(masterRect(0), kCardR);
   for (int b = 6; b <= 9; ++b) put(masterRect(b), 4);
 }
@@ -1965,13 +1982,13 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
   Lit lit(this, c, x);
   for (size_t i = 0; i < S->tracks.size(); ++i) {
     const song::Track& t = S->tracks[i];
-    if (t.hidden || fS->fRowY[i] - fS->fV.y0 > View::area().bottom() || fS->fRowY[i + 1] - fS->fV.y0 < View::area().top()) continue;
+    if (!fS->rowShown((int)i) || fS->fRowY[i] - fS->fV.y0 > View::area().bottom() || fS->fRowY[i + 1] - fS->fV.y0 < View::area().top()) continue;
     const int k = (int)i;
     if (t.mute) lit.lamp(buttonRect(k, 0), kMuteLit);
     if (t.solo) lit.lamp(buttonRect(k, 1), kSoloLit);
     if (fS->monitorOf && fS->monitorOf(k) == 2) lit.lamp(buttonRect(k, 7), 0xfff0962f);
     if (!t.group && !t.bus && fS->armed(t.id)) lit.lamp(buttonRect(k, 2), kArmLit);
-    for (size_t l = 0; l < t.lanes.size(); ++l) {
+    for (size_t l = 0; l < fS->lanesShown(k); ++l) {
       const song::Lane& L = t.lanes[l];
       if (L.take < 0 && !L.off) lit.lamp(laneButton(k, (int)l, 0), kReadLit);
     }
@@ -1997,7 +2014,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
   for (size_t q = 0; q < S->tracks.size(); ++q) {
     const size_t i = (size_t)fS->drawRow((int)q);
     const song::Track& t = S->tracks[i];
-    if (t.hidden) continue;
+    if (!fS->rowShown((int)i)) continue;
     SkAutoCanvasRestore moved(c, true);
     c->translate(0, fS->shiftOf((int)i));
     const SkRect clip = area.makeOffset(0, -fS->shiftOf((int)i));
@@ -2180,7 +2197,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     auto leaving = fS->lanesLeaving.find(t.id);  // just closed: they show until the rows below cover them
     const std::vector<song::Lane>& lanes = leaving != fS->lanesLeaving.end() ? leaving->second : t.lanes;
     if (fS->laneSlide && !lanes.empty()) c->clipRect(SkRect::MakeLTRB(0, y + h, w, std::max(y + h, yEnd)));
-    for (size_t l = 0; l < lanes.size(); ++l) {
+    for (size_t l = 0; l < lanes.size() && !fS->rowGone((int)i); ++l) {
       const song::Lane& L = lanes[l];
       float ly = laneTopV((int)i, (int)l), lh = fS->fV.laneH;
       c->drawRect(SkRect::MakeXYWH(0, ly, w, lh), fillP(pageC(0xff15171a)));
@@ -2329,9 +2346,8 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
   if (const float sh = fS->picShade(); sh > 0) {  // notes open in a clip: the other tracks a little darker, as beside the clip
     SkPaint p = fillP(withAlpha(SK_ColorBLACK, (th.light ? 0.12f : 0.26f) * sh));
     p.setAntiAlias(true);
-    const int open = fS->fPicMove.on ? fS->fPicMove.row : fS->pianoRow;
     for (size_t i = 0; i < S->tracks.size(); ++i)
-      if (const SkRect r = card((int)i); !S->tracks[i].hidden && (int)i != open && SkRect::Intersects(r, clip)) c->drawRRect(SkRRect::MakeRectXY(r, kCardR, kCardR), p);
+      if (const SkRect r = card((int)i); fS->rowShown((int)i) && !fS->picRow((int)i) && SkRect::Intersects(r, clip)) c->drawRRect(SkRRect::MakeRectXY(r, kCardR, kCardR), p);
     c->drawRRect(SkRRect::MakeRectXY(masterRect(0), kCardR, kCardR), p);
   }
   if (fEdgeHover) c->drawRect(SkRect::MakeXYWH(0, fEdgeY - 1, w, 2), fillP(th.accent));  // an edge to drag

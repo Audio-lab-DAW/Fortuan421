@@ -189,13 +189,16 @@ std::string barsText(double bars) {
 // other clips behind the notes (Shift-click in the arrangement)
 
 bool PianoRoll::ghosted(const std::string& tid, const song::Clip& c) const {
-  return c.midi && c.id != clipId && c.start < clipStart + clipLen && c.start + c.len > clipStart &&
-         (inClip ? behind.count(c.id) : ghostTracks.count(tid)) > 0;
+  if (!c.midi || edits(c.id)) return false;
+  if (!inClip && behind.count(c.id)) return true;  // it has a tab in the window
+  const auto [a, z] = span();
+  const double off = songOff();
+  return c.start < z + off && c.start + c.len > a + off && (inClip ? behind.count(c.id) : ghostTracks.count(tid)) > 0;
 }
 
 bool PianoRoll::canPick(const std::string& id) const {
   int t, c;
-  return inClip && isOpen() && !stepClip && !id.empty() && id != clipId && fS->song() && fS->song()->findClip(id, t, c);
+  return inClip && isOpen() && !stepClip && !id.empty() && !edits(id) && fS->song() && fS->song()->findClip(id, t, c);
 }
 
 void PianoRoll::pickBehind(const std::string& id) {
@@ -206,21 +209,23 @@ void PianoRoll::pickBehind(const std::string& id) {
     for (const std::string& k : ids) behind.erase(k);
   } else {
     bool meets = false;
+    const double from = span().first + songOff(), till = span().second + songOff();
     for (const std::string& k : ids) {
       int t, c;
-      if (k == clipId || !S->findClip(k, t, c)) continue;
+      if (edits(k) || !S->findClip(k, t, c)) continue;
       const song::Clip& o = S->tracks[t].clips[c];
-      meets |= o.start < clipStart + clipLen && o.start + o.len > clipStart;
+      meets |= o.start < till && o.start + o.len > from;
     }
     if (!meets) {  // it would be drawn where it plays: outside this clip
       if (window()) window()->notify("That clip plays at another time than this one, so there is nothing to show behind the notes.", 0);
       return;
     }
-    for (const std::string& k : ids) if (k != clipId) behind.insert(k);
-    fCanvas->showBehind();
+    for (const std::string& k : ids) if (!edits(k)) behind.insert(k);
+    for (PrCanvas* c : canvases()) c->showBehind();
   }
   fCanvas->foldCalc();
   fCanvas->invalidate();
+  drawAll();
   fS->timeline()->invalidate();
 }
 
@@ -261,8 +266,8 @@ void PrCanvas::foldCalc() {
   bool has[128] = {};
   if (!fR->packed())  // the rows of the key, plus every row that holds a note
     for (int p = 0; p < 128; ++p) has[p] = pr::inScale(p, fR->root, pr::scales()[fR->scale].mask);
-  for (const pr::Note& n : fR->notes) has[std::clamp(n.p, 0, 127)] = true;
-  if (const song::Song* S = fR->screen()->song(); S && !(fR->inClip ? fR->behind : fR->ghostTracks).empty())  // the rows of the notes behind them too
+  for (const pr::Note& n : fR->notes) if (rowMine(n)) has[std::clamp(n.p, 0, 127)] = true;
+  if (const song::Song* S = fR->screen()->song(); S && fR->anyGhosts())  // the rows of the notes behind them too
     for (const song::Track& t : S->tracks)
       for (const song::Clip& k : t.clips)
         if (fR->ghosted(t.id, k)) for (const song::Note& n : k.notes) has[std::clamp((int)n.p, 0, 127)] = true;
@@ -277,7 +282,7 @@ bool PrCanvas::drawClipBack(SkCanvas* c, const Ctx& x) {  // the clip itself, as
   c->drawRect(b, fillP(ArrTimeline::rowColor(th, true)));
   const song::Song* S = fR->screen()->song();
   int t, k;
-  if (!S || !S->findClip(fR->clipId, t, k)) return false;
+  if (!S || !S->findClip(own().clipId, t, k)) return false;
   ArrTimeline::clipFace(c, th, r, S->tracks[t], S->tracks[t].clips[k], true);
   if (!th.lk) return th.light;  // a light theme paints clips pale
   const SkColor body = mix(th.clipCol(S->tracks[t].color), th.lkLane, std::min(1.f, th.lkClipA + 0.15f));
@@ -287,7 +292,8 @@ bool PrCanvas::drawClipBack(SkCanvas* c, const Ctx& x) {  // the clip itself, as
 void PrCanvas::drawClipTop(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   const float W = bounds().width();
-  const SkColor col = fR->color;
+  const PianoRoll::Part& me = own();
+  const SkColor col = me.color;
   // the clip's name strip (the arrangement's light strip of the open clip): name left, "N notes · B bars" right
   const SkRect strip = SkRect::MakeLTRB(KEYW, 0, W, RUL0);
   c->drawRect(strip, fillP(mix(col, pageC(0xffffffff), 0.45f)));
@@ -295,9 +301,10 @@ void PrCanvas::drawClipTop(SkCanvas* c, const Ctx& x) {
   const song::SigMap flat, &sigs = fR->screen()->song() ? fR->screen()->song()->sigs : flat;
   if (song::Song* S = fR->screen()->song()) {
     int ti, ci;
-    if (S->findClip(fR->clipId, ti, ci) && !S->tracks[ti].clips[ci].name.empty()) name = S->tracks[ti].clips[ci].name;
+    if (S->findClip(me.clipId, ti, ci) && !S->tracks[ti].clips[ci].name.empty()) name = S->tracks[ti].clips[ci].name;
   }
-  const std::string info = std::to_string(fR->notes.size()) + (fR->notes.size() == 1 ? " note · " : " notes · ") + barsText(sigs.barsIn(fR->clipStart, fR->clipStart + fR->clipLen));
+  const size_t count = (size_t)std::count_if(fR->notes.begin(), fR->notes.end(), [&](const pr::Note& n) { return mine(n); });
+  const std::string info = std::to_string(count) + (count == 1 ? " note · " : " notes · ") + barsText(sigs.barsIn(me.start, me.start + me.len));
   const float iw = textW(x, info, 9.5f);
   c->save();
   c->clipRect(strip);

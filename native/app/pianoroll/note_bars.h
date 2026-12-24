@@ -66,6 +66,7 @@ class NoteBar : public View {
   std::vector<Item> fItems;
   std::vector<SkRect> fIsles;    // the window: where each group stands
   std::vector<const char*> fNames;
+  std::pair<float, float> fFree{0, 0};  // the room between the tools and Window
   std::vector<float> fLines;     // hairlines between groups (x), in the clip and inside an island
   bool fClip = true;
   int fFold = 0;

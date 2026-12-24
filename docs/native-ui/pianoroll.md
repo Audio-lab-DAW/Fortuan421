@@ -87,7 +87,7 @@ Ilja asked for the web app's look in Fortuan Native, keeping the note editor and
   the round tool bar (icon tools, snap, root, scale, lock, chords, velocity lane, quantize, link, capture, keyboard
   piano, close) floats under the clip. The overlay is transparent to the pointer outside its parts (`hitSelf`). The floating
   window has the same two round bars at its top.
-- Other clips behind the notes (Ilja, 16 Dec): while the editor is open in a clip, Shift-click on any other clip of the
+- Other clips behind the notes (Ilja, 16 Dec): while the editor is open in a clip, Alt+Shift-click on any other clip (on a sound Shift is enough) of the
   arrangement puts it behind the notes, again takes it away; several at once. MIDI clips show their notes, audio clips their
   wave (`ArrTimeline::drawWaveIn`, the arrangement's own wave pictures), where they play. Picked clips get a dashed outline.
   `PianoRoll::behind` holds the clip ids (repeats count as one clip), kept while switching clips, cleared on close and by
@@ -200,7 +200,7 @@ like the web app's window and float. Code: `pianoroll/window_host.cpp`.
   left of the pill, else two rows; the quantize row folds into More as before). `PicBar::flat` = the look inside a window.
   The old text bar, its second row and the dock edge are gone; `toolButton()` returns the round bar's buttons.
 - The window: a solid rounded body (`kWindowCorner`), the window pill inside its upper right corner (`WinTab`, the clip's
-  name, "In clip", the gear's menu, X). Ghosts has a button here only (in a clip a Shift-click on a clip does that).
+  name, "In clip", the gear's menu, X). Ghosts has a button here only (in a clip an Alt+Shift-click on a clip does that).
 - Moving and sizing (`PianoRoll::pointer`): every empty place of the top and the rim moves it, the right edge, the bottom edge
   and the corner between them resize it, a double-click on the top fills the arrangement and again goes back
   (`fillWindow`). `winFit` keeps it inside `ArrangeScreen::bounds()` (the part in the clear: never under the devices or
@@ -268,5 +268,28 @@ bars, the second bar row and Fold.
 - `ArrHeaders` holds a child that is not its own now: it must not `clearChildren()`.
 - Moved: the round bar's two rows into the islands or the clip's foot; Shape, Feel, Chance, Slide, Generate, Sing into NOTE
   TOOLS; Fold from the corner over the keys to the key; the Quantize window's button to the arrow on Quantize; the
-  velocity lane's button to the lane's name. In a clip Ghosts is Shift-click on another clip, and Link is always on.
+  velocity lane's button to the lane's name. In a clip Ghosts is Alt+Shift-click on another clip, and Link is always on.
 - Test: `tests/note_bars_checks.h`.
+
+## Several clips (stage 5 of the new note editor, 24 Dec 2026)
+
+Code: `pianoroll/several_clips.cpp`, the window's tabs `pianoroll/clip_tabs.h`, the arrangement's side `ArrangeScreen::picFollow`.
+Checks: `tests/several_clips_checks.h` (`fortuan_native_pianoroll_test --only several`).
+
+- `PianoRoll::parts` are the clips edited together, `parts[0]` is the open one (`clipId`), at most 8. `notes` holds the notes of
+  all of them in the beats of the first clip; `Note::part` says whose a note is. So one selection and every tool work over them.
+  `writeParts` gives each clip its own notes back and writes only the clips that changed, as one undo step. Operations that
+  look at neighbours (quantize, legato, glue, strum) run clip by clip through `pr::eachPart`. A new note goes into
+  the clip under the pointer (in the window the one clicked last, `into`, as pasted notes do).
+- When a clip begins before the first one, the working beats move by a whole number of bars (`fFrame`), so none is below 0.
+- Left out: repeats of an open clip and linked copies (their notes are the same ones), step clips, sounds, clips in folded groups.
+- The arrangement: with several clips selected, a double-click on one (or any other way to open the editor) opens all. Their
+  tracks come together (0.26 s, `PicMove`), the tracks between them fold away, and closing plays it back. Each clip has a
+  `PrCanvas` of its own (`part`), lying on the clip; clips on one track share keys, rows and lane height. One bar stands at the
+  foot of the lowest track and says "2 clips · 5 notes selected" where it has room.
+- Shift-click on another MIDI clip edits it too, Shift-click on an open clip's name strip takes it out. It used to put the clip
+  behind the notes: that is Alt+Shift-click now. On a sound both put its wave behind the notes, as before.
+- The window: one canvas shows all, each note in its clip's colour. A row of tabs stands over it as soon as there are two: the
+  edited clips (pencil) and the ghosts (ghost), also those of the Ghosts menu. Click = only this one, the others become ghosts;
+  Shift-click = edit it too, or back to a ghost; right-click has the same in words and takes the tab away. Beside the window,
+  Shift-click on a clip selects it as always and gives it a ghost tab.

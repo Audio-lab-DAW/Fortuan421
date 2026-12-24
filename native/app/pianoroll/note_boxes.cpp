@@ -364,7 +364,7 @@ void NoteBoxes::refreshNotes() {
   if (!r.any) { for (int i = 0; i < 4; ++i) fField[i]->show("", false); return; }
   const song::SigMap flat, &sig = fR->screen()->song() ? fR->screen()->song()->sigs : flat;
   fField[NoteField::Pitch]->show(span(pr::noteName(r.p0), pr::noteName(r.p1)), true);
-  fField[NoteField::Start]->show(pr::startText(r.s0 - fR->clipOff, fR->clipStart, sig), true);
+  fField[NoteField::Start]->show(pr::startText(r.s0 - fR->selPart().from(), fR->selPart().start, sig), true);
   fField[NoteField::Length]->show(span(pr::lengthText(r.l0), pr::lengthText(r.l1)), true);
   fField[NoteField::Velocity]->show(span(std::to_string(as127(r.v0)), std::to_string(as127(r.v1))), true, (float)r.v1);
 }
@@ -414,7 +414,7 @@ void NoteBoxes::take(NoteField* f, const std::string& text) {
       break;
     case NoteField::Start:
       if (const auto d = pr::readStep(text, true)) fR->typeStart(*d);
-      else if (const auto s = pr::readStart(text, fR->clipStart, sig)) fR->typeStart(*s + fR->clipOff - r.s0);
+      else if (const auto s = pr::readStart(text, fR->selPart().start, sig)) fR->typeStart(*s + fR->selPart().from() - r.s0);
       else ok = false;
       break;
     case NoteField::Length:
@@ -460,13 +460,13 @@ void PianoRoll::typePitch(int d) {
 }
 
 void PianoRoll::typeStart(double d) {
-  double a = 1e18;
   const std::vector<int> s = selected();
-  for (int i : s) a = std::min(a, notes[i].s);
   if (s.empty()) return;
-  d = std::max(d, std::min(0.0, clipOff - a));  // not before the clip
+  double least = -1e18;  // not before the clip
+  for (int i : s) least = std::max(least, std::min(0.0, partAt(notes[i].part).from() - notes[i].s));
+  d = std::max(d, least);
   if (std::fabs(d) < 1e-6) return;
-  for (int i : s) notes[i].s = std::max(0.0, notes[i].s + d);
+  for (int i : s) notes[i].s = std::max(partAt(notes[i].part).shift, notes[i].s + d);
   commit("Move notes");
 }
 

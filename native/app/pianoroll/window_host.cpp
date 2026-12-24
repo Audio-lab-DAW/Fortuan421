@@ -20,6 +20,7 @@
 #include "include/core/SkRRect.h"
 #include "pianoroll/piano_roll.h"
 #include "core/ui/materials.h"
+#include "pianoroll/clip_tabs.h"
 #include "pianoroll/note_bars.h"
 #include "yoga/Yoga.h"
 
@@ -75,6 +76,7 @@ void PianoRoll::nameWindow(const std::string& track) {
 void PianoRoll::hostLook() {
   fWinTab->setHidden(inClip);
   fSide->setHidden(inClip);
+  if (inClip) fTabs->setHidden(true);
   if (inClip && window()) window()->materials().forget(fBar);  // no glass in the clip
   if (!inClip) fTrackBoxes->setHidden(true);
   outset = inClip ? 3 : 16;           // the window's drawn shadow
@@ -138,7 +140,10 @@ void PianoRoll::placeWindow() {
   YGNodeStyleSetPosition(fWinTab->node(), YGEdgeTop, 19);
   fHeadH = isles + kIsleGap;
   const float ch = std::max(40.f, H - fHeadH - kIn - kHint), cw = W - 2 * kIn - kColumn - 7;
-  setAbs(fCanvas, kIn, fHeadH + kIn, cw, ch);
+  const float row = fTabs->sync() ? ClipTabs::kH + 4 : 0;  // one clip and no ghosts: no tabs
+  fTabs->setHidden(row <= 0);
+  if (row > 0) setAbs(fTabs, kIn, fHeadH + kIn, cw, ClipTabs::kH);
+  setAbs(fCanvas, kIn, fHeadH + kIn + row, cw, ch - row);
   setAbs(fSteps, kIn, fHeadH + kIn, cw, ch);
   setAbs(fSide, W - kIn - kColumn, fHeadH + kIn, kColumn, ch);
   fSide->content()->width(kColumn);

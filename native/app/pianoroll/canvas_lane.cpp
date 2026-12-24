@@ -176,9 +176,10 @@ bool PrCanvas::laneNameDown(const PointerEvent& e, SkPoint p) {
     if (viewBtn().contains(p.x(), p.y())) { menu(below(hit->r)); return true; }
     fR->velLane = false;
   }
+  fR->drawAll();
   fR->refreshBar();
   fR->settingsChanged();
-  needFit = fR->fold;
+  for (PrCanvas* k : fR->canvases()) k->needFit = fR->fold;
   invalidate();
   return true;
 }
@@ -200,7 +201,7 @@ void PrCanvas::drawVel(SkCanvas* c, const Ctx& x, bool bright) {
   drawGrid(c, top, H, line, true);
   if (fR->laneKey == "ps") c->drawRect(SkRect::MakeLTRB(KEYW, std::round(laneY(0.5)), W, std::round(laneY(0.5)) + 1), fillP(withAlpha(line, 0.16f)));
   if (fR->noteLane()) drawVelBars(c, x, bright);
-  else drawCc(c, x);
+  else if (part <= 0) drawCc(c, x);
   drawLine(c, light);
   c->restore();
   const SkColor ground = fR->inClip ? pageC(0xff15171e) : withAlpha(light ? SK_ColorWHITE : SK_ColorBLACK, 0.2f);
@@ -214,23 +215,27 @@ void PrCanvas::drawVelBars(SkCanvas* c, const Ctx& x, bool bright) {
   const int look = fR->velView;
   const NoteInk K = noteInk(x.th, bright);
   const SkColor ink = mix(K.lamp, K.body, 0.36f);  // clearly the clip's colour beside the white of the selected ones
+  std::vector<SkColor> inks;  // the window with several clips: each in its own
+  if (part < 0 && fR->several()) for (int i = 0; i < (int)fR->parts.size(); ++i) inks.push_back(mix(K.lamp, noteInk(x.th, bright, i).body, 0.36f));
   const auto& N = fR->notes;
   struct Mark { int i; float x, w, y; double v; SkColor k; bool sel; };
   static thread_local std::vector<Mark> M;
   M.clear();
   float before = -1e9f, after = 1e9f;  // the ribbon runs on to the notes just outside the view
   for (int i = 0; i < (int)N.size(); ++i) {
+    if (!mine(N[(size_t)i])) continue;
     const float bx = xOf(N[(size_t)i].s);
     if (bx < KEYW) before = std::max(before, bx);
     if (bx > W) after = std::min(after, bx);
   }
   for (int i = 0; i < (int)N.size(); ++i) {
     const pr::Note& n = N[(size_t)i];
+    if (!mine(n)) continue;
     const float bx = xOf(n.s), w = std::max(3.f, float(n.l * ppb) - 2);
     if (look == 5 ? bx < std::min(before, KEYW) || bx > std::max(after, W) : bx > W || bx + w < KEYW - 5) continue;
     const bool s = i < (int)fR->sel.size() && fR->sel[(size_t)i] != 0;
     const double v = fR->laneVal(n);
-    M.push_back({i, bx, w, laneY(v), v, n.m ? withAlpha(K.mute, 0.55f) : look == 3 && !s ? velHeat(v) : s ? K.lamp : ink, s});
+    M.push_back({i, bx, w, laneY(v), v, n.m ? withAlpha(K.mute, 0.55f) : look == 3 && !s ? velHeat(v) : s ? K.lamp : (size_t)n.part < inks.size() ? inks[(size_t)n.part] : ink, s});
   }
   // loud ones first, so soft ones stay in sight; the selected ones on top
   std::stable_sort(M.begin(), M.end(), [](const Mark& a, const Mark& b) { return a.sel != b.sel ? b.sel : a.v > b.v; });
@@ -282,12 +287,12 @@ void PrCanvas::drawVelBars(SkCanvas* c, const Ctx& x, bool bright) {
 std::vector<int> PrCanvas::velHits(float px) const {
   const auto& N = fR->notes;
   std::vector<int> h;
-  for (int i = 0; i < (int)N.size(); ++i) if (std::fabs(xOf(N[(size_t)i].s) - px) < 5) h.push_back(i);
+  for (int i = 0; i < (int)N.size(); ++i) if (mine(N[(size_t)i]) && std::fabs(xOf(N[(size_t)i].s) - px) < 5) h.push_back(i);
   if (!h.empty() || fR->velView == 2 || fR->velView == 5 || fR->velView == 6) return h;
   const double b = beatAt(px);
   double last = -1e9;
-  for (const auto& n : N) if (b >= n.s && b < n.s + n.l) last = std::max(last, n.s);
-  for (int i = 0; i < (int)N.size(); ++i) if (N[(size_t)i].s == last && b < N[(size_t)i].s + N[(size_t)i].l) h.push_back(i);
+  for (const auto& n : N) if (mine(n) && b >= n.s && b < n.s + n.l) last = std::max(last, n.s);
+  for (int i = 0; i < (int)N.size(); ++i) if (mine(N[(size_t)i]) && N[(size_t)i].s == last && b < N[(size_t)i].s + N[(size_t)i].l) h.push_back(i);
   return h;
 }
 
@@ -296,13 +301,13 @@ std::vector<int> PrCanvas::ribbonHits(SkPoint p) const {
   const auto& N = fR->notes;
   double a = -1e9, z = 1e9;
   const double b = beatAt(p.x());
-  for (const auto& n : N) if (!n.m) { if (n.s <= b) a = std::max(a, n.s); else z = std::min(z, n.s); }
+  for (const auto& n : N) if (!n.m && mine(n)) { if (n.s <= b) a = std::max(a, n.s); else z = std::min(z, n.s); }
   std::vector<int> h;
   if (a < -1e8 || z > 1e8) return h;
   double va = 0, vz = 0;
   for (int i = 0; i < (int)N.size(); ++i) {
     const pr::Note& n = N[(size_t)i];
-    if (n.m || (n.s != a && n.s != z)) continue;
+    if (n.m || !mine(n) || (n.s != a && n.s != z)) continue;
     h.push_back(i);
     double& v = n.s == a ? va : vz;
     v = std::max(v, fR->laneVal(n));
@@ -317,6 +322,7 @@ void PrCanvas::laneDown(const PointerEvent& e, SkPoint p) {
   auto& S = R->sel;
   const bool notes = R->noteLane();
   fLaneAt = -1;
+  if (!notes && part > 0) return;  // the controller lane is the first clip's
   if (const int k = lineAt(p); k >= 0 && e.button == 0) {  // a dot of the line that was just drawn
     fG = G::Line;
     fLineEnd = k;
@@ -368,7 +374,7 @@ void PrCanvas::laneTo(SkPoint p, bool fine) {
   const float a = std::min(fLaneX, p.x()), z = std::max(fLaneX, p.x());
   if (z - a > 5)
     for (size_t i = 0; i < R->notes.size(); ++i)
-      if (const float nx = xOf(R->notes[i].s); nx > a + 5 && nx < z - 5) put(nx, fLaneV + (v - fLaneV) * (nx - fLaneX) / (p.x() - fLaneX));
+      if (const float nx = xOf(R->notes[i].s); mine(R->notes[i]) && nx > a + 5 && nx < z - 5) put(nx, fLaneV + (v - fLaneV) * (nx - fLaneX) / (p.x() - fLaneX));
   put(p.x(), v);
   fLaneX = p.x();
   fLaneV = v;
@@ -421,7 +427,7 @@ void PrCanvas::lineTo(SkPoint p, bool fine) {
   const double a = std::min(fLine.b0, fLine.b1), z = std::max(fLine.b0, fLine.b1);
   if (R->noteLane()) {  // with notes selected under it, only those follow
     R->notes = fLine.notes;
-    auto in = [&](const pr::Note& n) { return n.s >= a - 1e-6 && n.s <= z + 1e-6; };
+    auto in = [&](const pr::Note& n) { return mine(n) && n.s >= a - 1e-6 && n.s <= z + 1e-6; };
     bool some = false;
     for (size_t i = 0; i < R->notes.size(); ++i) some |= in(R->notes[i]) && i < R->sel.size() && R->sel[i];
     for (size_t i = 0; i < R->notes.size(); ++i)
