@@ -1,6 +1,7 @@
 v1.846 17 new sounds, picked by Ilja's ratings: short bell, PWM and filtered stabs, a snapped string bass, tube basses, steel tongue drums, sync plucks and two hard techno kicks.
 v1.846 Sounds rated weak moved to the end of their lists.
 v1.846 The room of the Mixer's Stage needs less than half the processor time, with exactly the same sound.
+v1.846 Reverb and Hall need about a fifth less processor time, with exactly the same sound.
 v1.845 The Mixer has two mixes, A and B, on its pill. The square arrow beside them opens the compare bar: how many channels differ, each mix's loudness, Copy, Match loudness, Blind test, Switch on the bar, Keep as a version.
 v1.845 Match loudness plays the louder mix quieter while you compare, so louder does not win. Your song and exports stay as they are.
 v1.845 Ref on the Mixer's pill plays your reference song in place of the mix; the channels step back and the Master names it.
