@@ -15,6 +15,8 @@
 #include "include/effects/SkDashPathEffect.h"
 #include "include/core/SkRRect.h"
 #include "mixer/mixer.h"
+#include "mixer/strip_draw.h"
+#include "pianoroll/tick_line.h"
 #include "scene.h"
 #include "core/ui/win_tab.h"
 #include "core/safe_text.h"
@@ -196,8 +198,8 @@ void MixerPanel::paintCable(SkCanvas* c, const Ctx& x) {
     f.setSize(11);
     const float w = utf8::width(f, fDropText) + 14, lx = std::clamp(fDropLine.left(), 2.f, std::max(2.f, bounds().width() - w - 2));
     const SkRect r = SkRect::MakeXYWH(lx, fDropLine.top() - 23, w, 18);
-    c->drawRRect(SkRRect::MakeRectXY(r, 4, 4), fillP(x.th.panel2));
-    c->drawRRect(SkRRect::MakeRectXY(r, 4, 4), strokeP(withAlpha(x.th.warn, 0.8f)));
+    c->drawRRect(SkRRect::MakeRectXY(r, strip::corner(4, strip::kCtlR), strip::corner(4, strip::kCtlR)), fillP(x.th.panel2));
+    c->drawRRect(SkRRect::MakeRectXY(r, strip::corner(4, strip::kCtlR), strip::corner(4, strip::kCtlR)), strokeP(withAlpha(x.th.warn, 0.8f)));
     txt(c, x, fDropText, r.left() + 7, r.top() + 13, 11, x.th.ink);
   }
   if (!fCableOn) return;
@@ -327,7 +329,7 @@ class VcaRow : public View {
     };
   }
   void paint(SkCanvas* c, const Ctx& x) override {
-    c->drawRRect(SkRRect::MakeRectXY(bounds(), 7, 7), strokeP(withAlpha(x.th.line, 0.9f)));
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), strip::corner(7, strip::kBoxR), strip::corner(7, strip::kBoxR)), strokeP(withAlpha(x.th.line, 0.9f)));
   }
   static std::string dbStr(double db) { char b[24]; if (db <= -60) return "-inf dB"; std::snprintf(b, sizeof b, "%+.1f dB", db); return b; }
 
@@ -405,7 +407,7 @@ View* MixerPanel::openVca() {
       (*refill)();
     });
     if (song()->vcas.empty())
-      body->add<Label>("No VCAs yet. A VCA moves several tracks together without moving their own faders.", 1, Label::Mut)->width(400);
+      body->add<Label>("No VCAs yet. A VCA moves several tracks together without moving their own faders.", 1, Label::Lab)->width(400);
     for (auto& v : song()->vcas) body->add<VcaRow>(this, v.id, [refill] { (*refill)(); });
     body->relayout();
   };
@@ -500,9 +502,9 @@ View* MixerPanel::openSnapshots() {
     })->tip = "Keep the mixer as it is now";
     // what a recall brings back
     View* ticks = body->add<View>();
-    ticks->row().wrap().gap(4);
+    ticks->row().wrap().gap(14);
     auto tick = [&](const char* label, bool* v, const char* tip) {
-      Button* b = ticks->add<Button>(label);
+      TickLine* b = ticks->add<TickLine>(label);
       b->setOn(*v);
       b->tip = tip;
       b->onClick = [b, v] { *v = !*v; b->setOn(*v); };
@@ -513,14 +515,14 @@ View* MixerPanel::openSnapshots() {
     tick("Sends", &gSnap.sd, "Send amounts and before or after the fader");
     tick("Inserts", &gSnap.fx, "Every insert: its switch and all its settings");
     Value L = snaps();
-    if (!L.size()) body->add<Label>("No snapshots yet. Save one, change the mix, and flip back.", 1, Label::Mut)->width(420);
+    if (!L.size()) body->add<Label>("No snapshots yet. Save one, change the mix, and flip back.", 1, Label::Lab)->width(420);
     for (size_t i = 0; i < L.size(); ++i) {
       Value x = L.at(i);
       std::string id = idText(x.get("id"));
       View* row = body->add<View>();
       row->row().gap(6).alignItems(1);
       row->add<Label>(std::string(x.get("name").str()), 2, Label::Ink, 600)->width(150);
-      row->add<Label>(ago(x.get("at").isNum() ? x.get("at").num() : 0), 1, Label::Mut)->width(70);
+      row->add<Label>(ago(x.get("at").isNum() ? x.get("at").num() : 0), 1, Label::Lab)->width(70);
       row->add<View>()->grow();
       row->add<Button>("Recall", [this, x] {
         Value d = x.get("d");
@@ -591,7 +593,7 @@ class RoutingMap : public View {
     const Theme& th = x.th;
     if (fBoxes.empty() || fW != bounds().width()) { fW = bounds().width(); place(); }
     song::Song* S = fP->song();
-    c->drawRRect(SkRRect::MakeRectXY(bounds(), 6, 6), fillP(mix(th.display, deep(th), 0.5f)));
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), strip::corner(6, strip::kBoxR), strip::corner(6, strip::kBoxR)), fillP(mix(th.display, deep(th), 0.5f)));
     // lines first
     for (auto& b : fBoxes) {
       if (b.track < 0) continue;
@@ -601,7 +603,7 @@ class RoutingMap : public View {
       SkPoint a{b.r.right(), b.r.centerY()}, z{d->r.left(), d->r.centerY()};
       p.moveTo(a);
       p.cubicTo(a.x() + 50, a.y(), z.x() - 50, z.y(), z.x(), z.y());
-      c->drawPath(p, strokeP(withAlpha(S->tracks[b.track].color, 0.75f), 1.4f));
+      c->drawPath(p, strokeP(withAlpha(strip::shownCol(S->tracks[b.track].color), 0.75f), 1.4f));
       for (auto& [rid, lv] : S->tracks[b.track].sends) {
         if (!(lv > 0)) continue;
         const Box* r = boxOf(S->trackIndex(rid));
@@ -642,9 +644,9 @@ class RoutingMap : public View {
       }
     }
     for (auto& b : fBoxes) {
-      SkColor col = b.track < 0 ? th.accent : S->tracks[b.track].color;
+      SkColor col = b.track < 0 ? th.accent : strip::shownCol(S->tracks[b.track].color);
       bool hot = fDragFrom >= 0 && b.r.contains(fAt.x(), fAt.y());
-      c->drawRRect(SkRRect::MakeRectXY(b.r, 4, 4), fillP(hot ? mix(col, th.panel, 0.45f) : mix(th.panel2, deep(th), 0.8f)));
+      c->drawRRect(SkRRect::MakeRectXY(b.r, strip::corner(4, strip::kCtlR), strip::corner(4, strip::kCtlR)), fillP(hot ? mix(col, th.panel, 0.45f) : mix(th.panel2, deep(th), 0.8f)));
       c->drawRect(SkRect::MakeLTRB(b.r.left(), b.r.top(), b.r.left() + 3, b.r.bottom()), fillP(col));
       std::string n = b.track < 0 ? "Master" : S->tracks[b.track].name;
       if (b.track >= 0 && S->tracks[b.track].kind == "return") n += "  (return)";
@@ -699,7 +701,7 @@ class RoutingMap : public View {
 View* MixerPanel::openRouting() {
   if (!window() || !song()) return nullptr;
   ToolWin w = makeWin(*window(), "Routing map", 740, nullptr);
-  w.body->add<Label>("Lines: where each track goes. Dashed: sends. Dotted amber: sidechains, the dot is the track that listens. Drag a track onto a group, a return or the Master to re-route it.", 1, Label::Mut)->width(720);
+  w.body->add<Label>("Lines: where each track goes. Dashed: sends. Dotted amber: sidechains, the dot is the track that listens. Drag a track onto a group, a return or the Master to re-route it.", 1, Label::Lab)->width(720);
   w.body->add<RoutingMap>(this);
   lastLayer = w.root;
   return w.root;

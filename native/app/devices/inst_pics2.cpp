@@ -26,10 +26,7 @@ void card(SkCanvas* c, const PicArgs& a, SkRect r, SkColor col, const char* name
   text(c, a, name, r.left() + 6, r.top() + 11, col, 9.5f, 0, true);
   if (!sub.empty()) text(c, a, sub, r.right() - right, r.top() + 11, white(.45f), 8.5f, 2);
 }
-void glow(SkCanvas* c, const SkPath& p, SkColor col, float w) {  // a line with a soft edge, without a blur
-  c->drawPath(p, stroke(withAlpha(col, .22f), w + 3));
-  c->drawPath(p, stroke(col, w));
-}
+void glow(SkCanvas* c, const SkPath& p, SkColor col, float w) { glowLine(c, p, col, w); }
 
 // ================================================================================================= FX: two curves
 struct Curve { double y0, xm, ym, y1; };
@@ -704,7 +701,7 @@ void ballPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     c->drawOval(SkRect::MakeLTRB(G.x(t) - r, G.K - r * .28f, G.x(t) + r, G.K + r * .28f), stroke(withAlpha(C[mi][0], .25f + .7f * std::min(1.f, imp)), 1.3f));
   }
   const float br = (float)clampd(3 + 2.4 * std::sqrt(v("mass", 1)), 3.5, 8);
-  c->drawCircle(G.x(0), G.y(B.h0) - 1, br + 3, fill(0x33ffd27a));
+  if (!ui::flatLook()) c->drawCircle(G.x(0), G.y(B.h0) - 1, br + 3, fill(0x33ffd27a));
   c->drawCircle(G.x(0), G.y(B.h0) - 1, br, fill(0xffffd27a));
   std::string how = "free fall";
   if (sync != "off") how = sync + " · " + (mode == "steady" ? "steady" : mode == "half" ? "halving" : mode == "third" ? "two thirds" : mode == "round" ? "whole round" : "by friction");

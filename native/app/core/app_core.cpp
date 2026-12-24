@@ -248,15 +248,22 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     char num[40];
     std::snprintf(num, sizeof num, "%.6g", live);
     fArr->engine().params("[{\"n\":\"" + tr.id + "\",\"k\":\"" + k + "\",\"v\":" + num + "}]");
+    const bool pan = std::string(k) == "pan";
+    fArr->mixer()->alongBegin(t);  // a sound in the Stage's room goes along
+    if (commit) {
+      s->label((pan ? "Pan " : "Volume ") + tr.name);
+      s->setTrackNum(t, k, v);
+    }
+    fArr->mixer()->along(t, pan ? -9 : v, pan ? v : -9, commit ? 2 : 0);
     if (!commit) return;
-    s->label(std::string(std::string(k) == "pan" ? "Pan " : "Volume ") + tr.name);
-    s->setTrackNum(t, k, v);
     fArr->edited(false);
   };
   fDevices->trackNow = [this](int t, double v, double p) {
     const song::Song* s = fArr->song();
     return s && t >= 0 && t < (int)s->tracks.size() ? std::pair{fArr->volNow(s->tracks[t]), fArr->panNow(s->tracks[t])} : std::pair{v, p};
   };
+  // the dock keeps the tracks it was given last: without this the strip beside the devices stood on the old volume, Mute and Solo
+  fArr->onMix = [this] { if (song::Song* s = fArr->song(); s && fDevices) fDevices->setTracks(dev::tracksAndMaster(s->value())); };
   fArr->onNumbers = [this] { fDevices->strip()->follow(); };
   fDevices->trackKey = [this](int t, const char* k, fm::Value v) {
     song::Song* s = fArr->song();
@@ -354,6 +361,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   // stage 9b: Chord sets = its own drawer in the dock (Ilja 17 Dec, task BTS), the Chord Match preset picker
   fDevices->addDrawer("Chord sets", midiwin::makeChordPicker(midiwin::hub()), "Chord Match presets: pick the chord set the pads play");
+  fArr->onAutoChanged = [this] { fDevices->lanesChanged(); };  // a dial's first lane: the song's frames only ask dials that have one
   fArr->onSongChanged = [this] {
     song::Song* s = fArr->song();
     if (!s) return;
@@ -747,6 +755,14 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fDevices->showDevice(fx);
   };
   fArr->mixer()->openDuck = [this](const std::string& track, const std::string& fx) { fDevices->openDuck(track, fx); };
+  // (the strip kept the mix it had read before: after a switch it showed the other mix's volume, pan, mute and solo)
+  fArr->mixer()->onRecall = [this] { if (song::Song* s = fArr->song()) fDevices->setTracks(dev::tracksAndMaster(s->value())); };
+  fArr->mixer()->onBlind = [this](bool on) {  // the strip beside the devices shows the track's volume, pan, mute and solo
+    if (dev::TrackStrip* s = fDevices ? fDevices->strip() : nullptr) {
+      if (s->meter()) s->meter()->setHidden(on);
+      s->invalidate();
+    }
+  };
   fArr->mixer()->sendListen = [this] { sendListen(); return !fFrame->prefs.flag("audio.bitPerfect"); };
   fArr->mixer()->checkOn = [this](ui::MixerStrip::Part p) {
     return p == ui::MixerStrip::Dim ? fDim : fFrame->prefs.flag(p == ui::MixerStrip::Mono ? "audio.monoCheck" : "audio.swapLR");

@@ -24,6 +24,7 @@
 #include "mixer/mixer.h"
 #include "devices/duck.h"
 #include "devices/pic_controls.h"
+#include "frame/frame.h"
 #include "song/knobs.h"
 #include "song/vector_map.h"
 #include "include/core/SkBitmap.h"
@@ -94,6 +95,7 @@ struct App {
     if (const char* e = std::getenv("FN_TEST_SCALE")) scale = std::max(1.f, (float)std::atof(e));  // pictures as a Retina screen shows them; the pixel checks count points
     surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul((int)(W * scale), (int)(H * scale), SkColorSpace::MakeSRGB()));
     settle(0.2);
+    if (const char* t = std::getenv("FN_TEST_THEME")) app->frame().prefs.set("look.theme", frame::Json(std::string(t)));  // for the eye
     check(app->openSong(file), "the app opens the song");
     app->showArrangement(true);
     app->showDevices(true);
@@ -336,7 +338,7 @@ void testPictureControls(const std::string& out) {
   fs::remove_all(out + "/state");
   fs::create_directories(out + "/state");
   std::string fx;
-  for (auto* t : {"comp", "eq", "gate", "reverb", "sdly"}) fx += std::string(fx.empty() ? "" : ",") + R"({"id":")" + t + R"(","type":")" + t + R"(","on":true,"p":{}})";
+  for (auto* t : {"comp", "eq", "gate", "reverb", "measure"}) fx += std::string(fx.empty() ? "" : ",") + R"({"id":")" + t + R"(","type":")" + t + R"(","on":true,"p":{}})";
   const std::string head = R"({"bpm":120,"master":0,"tracks":[{"id":"ta","name":"Saw","kind":"inst","color":"#7a8bff","vol":0.8,"pan":0,"inst":{"preset":"saw"},"sends":{},"lanes":[],"clips":[],"fx":[)";
   seed(head + fx + "]}]}", out + "/pic0.421");
   {
@@ -442,9 +444,9 @@ void testPictureControls(const std::string& out) {
     check(P("eq")->state().bands.back().f > 500 && f1.left() > f0.left() + 10, "they follow it");
     a.png("pic-eq.png");
     // a click between the chips goes to the picture
-    // (the Gate has grab points of its own since fx_pics2.cpp, so its knobs have places; the Sample Delay has none)
-    a.click(twin("sdly", true), 1);
-    check(a.pick("On the picture") && !C("sdly")->onPicture(), "a device without places shows Hover reveal until then");
+    // (the Gate has grab points of its own since fx_pics2.cpp, so its knobs have places; the Meter only shows what it hears)
+    a.click(twin("measure", true), 1);
+    check(a.pick("On the picture") && !C("measure")->onPicture(), "a device without places shows Hover reveal until then");
     a.click(twin("gate", true), 1);
     check(a.pick("On the picture") && C("gate")->onPicture() && !spot("gate", "thr").isEmpty(), "a picture's own grab points are places too: the Gate's threshold stands beside its dot");
     {  // the dot itself is taken with the mouse, through the chips' layer; a press beside it takes the nearest dot along
@@ -483,6 +485,10 @@ void testPictureControls(const std::string& out) {
   fx.clear();
   int n = 0;
   for (auto& d : dev::Catalog::get().effects()) if (d.type != "vst3") fx += std::string(n++ ? "," : "") + R"({"id":")" + d.type + R"(","type":")" + d.type + R"(","on":true,"p":{}})";
+  // pictures that show more grab points with other settings
+  for (auto* more : {R"("mutil","on":true,"p":{"echo":5,"etr":3,"h1":4,"h2":7,"trans":7,"lo":36,"hi":84})", R"("nrep","on":true,"p":{"pat":"euclid"})", R"("nlfo","on":true,"p":{"delay":400,"fade":900})",
+                     R"("nfilt","on":true,"p":{"lo":48,"hi":71,"vlo":40,"vhi":110})"})
+    fx += R"(,{"id":"more)" + std::to_string(n++) + R"(","type":)" + more + "}";
   seed(head + fx + "]}]}", out + "/picall.421");
   App a(out, out + "/picall.421", 2400);
   a.app->arrangement()->selectTrack(0);

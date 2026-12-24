@@ -96,9 +96,10 @@ void compPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   f.close();
   c->drawPath(f.detach(), down(mid, floor, withAlpha(kAmber, .04f), withAlpha(kAmber, .32f)));
   c->drawPath(gp, stroke(kAmber, 1.8f));
-  // the top right corner belongs to the show / hide button: the times stand inside the dip
-  text(c, a, msText(B.att / 1000) + " in", B.tR, mid + 14, white(.5f), 9, 2);
-  text(c, a, msText(B.rel / 1000) + " out", B.tR, mid + 26, white(.5f), 9, 2);
+  // the top right corner belongs to the show / hide button: the times stand under the way back up, or inside a long dip
+  const bool under = hold < B.tR - 58;
+  text(c, a, msText(B.att / 1000) + " in", under ? B.tR : hold - 2, under ? floor - 18 : mid + 14, white(.5f), 9, 2);
+  text(c, a, msText(B.rel / 1000) + " out", under ? B.tR : hold - 2, under ? floor - 6 : mid + 26, white(.5f), 9, 2);
 }
 
 void compHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {

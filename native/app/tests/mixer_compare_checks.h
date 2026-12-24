@@ -9,7 +9,10 @@
 #include <vector>
 
 #include "core/app_core.h"
+#include "devices/dock.h"
+#include "devices/track_strip.h"
 #include "include/core/SkColor.h"
+#include "mixer/blind.h"
 #include "mixer/mixer.h"
 #include "mixer/pic_view.h"
 
@@ -277,6 +280,106 @@ inline void mixerCompareChecks(MixRig& R) {
     check(M->mixAB() == M->blindMix(1), "button 2 plays the mix behind it");
     tapView(M->mixButton(0));
     check(M->mixAB() == M->blindMix(0), "button 1 the other");
+    {  // Nothing outside the Mixer may tell the two apart (hands-on test of 1.845: the track headers still showed the volumes).
+      // The Mixer is made short so that tracks show below it, and B gets a muted track there: its M lights in the header and
+      // the arrangement draws its clips pale.
+      tapRect(M->compareRect("blind"));
+      const SkPoint p0 = M->place();
+      const float w0 = M->savedWidth(), h0 = M->panelHeight();
+      M->setPlace(p0.x(), p0.y(), w0, 230);
+      app.showDevices(true);  // the strip beside the devices shows the selected track's volume, pan, mute and solo
+      R.settle(0.6);
+      dev::TrackStrip* strip = app.devicesDock() ? app.devicesDock()->strip() : nullptr;
+      const SkRect sr = strip && !app.devicesDock()->hidden() ? strip->winRect() : SkRect::MakeEmpty();
+      const SkRect mr = M->winRect(), hw = A->headers()->winRect();
+      const int W = (int)app.ui().size().width(), H = (int)app.ui().size().height(), y0 = (int)mr.bottom() + 14, hx = (int)hw.right();
+      int tk = -1;
+      for (int i = 0; i < (int)S->tracks.size() && tk < 0; ++i) {
+        const SkRect r = A->headers()->card(i).makeOffset(hw.left(), hw.top());
+        if (r.top() > y0 && r.height() > 20 && (sr.isEmpty() || r.top() + 30 < app.devicesDock()->winRect().top()) && !S->tracks[(size_t)i].mute) tk = i;
+      }
+      if (tk >= 0) A->selectTrack(tk);
+      if (!M->mixAB()) M->switchMix(1);
+      if (tk >= 0) A->toggleTrack(tk, "mute");
+      R.settle(0.2);
+      M->switchMix(0);
+      auto grab = [&](int x1) {
+        std::vector<SkColor> v;
+        for (int y = y0; y < H; ++y) for (int x = 0; x < x1; ++x) v.push_back(R.px(x, y));
+        return v;
+      };
+      auto differ = [&](const std::vector<SkColor>& a, const std::vector<SkColor>& b, int x1, std::string* where = nullptr) {
+        int n = 0, l = 1 << 30, t = 1 << 30, r = -1, bt = -1;
+        for (size_t i = 0; i < a.size() && i < b.size(); ++i)
+          if (a[i] != b[i]) { const int x = (int)i % x1, y = y0 + (int)i / x1; ++n; l = std::min(l, x); r = std::max(r, x); t = std::min(t, y); bt = std::max(bt, y); }
+        if (where && n) *where = ", within " + std::to_string(l) + "," + std::to_string(t) + " to " + std::to_string(r) + "," + std::to_string(bt);
+        return n + (a.size() != b.size() ? 1 : 0);
+      };
+      // Every picture compared here is a full redraw (R.shot): after a part redraw a few pixels at the redrawn area's
+      // edges stand differently, whatever the mix.
+      R.settle(8);  // notices go by themselves
+      R.shot("mixer-open-headers");
+      const auto openA = grab(hx);
+      std::vector<SkColor> stripA;
+      auto grabStrip = [&] {
+        std::vector<SkColor> v;
+        for (int y = (int)sr.top(); y < (int)sr.bottom(); ++y) for (int x = (int)sr.left(); x < (int)sr.right(); ++x) v.push_back(R.px(x, y));
+        return v;
+      };
+      stripA = grabStrip();
+      M->switchMix(1);
+      R.settle(8);
+      R.shot("mixer-open-headers");
+      const int shows = differ(openA, grab(hx), hx);
+      check(tk >= 0 && shows > 0, "without a Blind test the track headers below the Mixer show which mix is on (track " + std::to_string(tk) + ", " +
+                                      std::to_string(shows) + " pixels differ)");
+      {
+        const auto stripB = grabStrip();
+        int n = 0;
+        for (size_t i = 0; i < stripA.size(); ++i) n += stripA[i] != stripB[i];
+        check(!sr.isEmpty() && sr.top() > y0 && n > 0, "and so does the strip beside the devices (" + std::to_string(n) + " pixels differ in " +
+                                                           std::to_string((int)sr.left()) + "," + std::to_string((int)sr.top()) + " " + std::to_string((int)sr.width()) + "x" +
+                                                           std::to_string((int)sr.height()) + ")");
+      }
+      M->switchMix(0);
+      tapRect(M->compareRect("blind"));
+      R.settle(8);
+      R.shot("mixer-blind-headers");
+      const auto still = grab(W);
+      R.settle(0.5);
+      R.shot("mixer-blind-headers");
+      std::string at;
+      const int moves = differ(still, grab(W), W, &at);
+      tapView(M->mixButton(M->mixAB() == M->blindMix(0) ? 1 : 0));
+      R.settle(0.5);
+      R.shot("mixer-blind-headers-switched");
+      const int tells = differ(still, grab(W), W, &at);
+      check(strip && strip->meter() && strip->meter()->hidden(), "the strip's meter is hidden in a Blind test");
+      check(M->blind() && ui::mixHidden() && moves == 0 && tells == 0,
+            "in a Blind test a switch changes nothing in the window outside the Mixer: headers, the strip beside the devices, clips (" +
+                std::to_string(tells) + " pixels differ, " + std::to_string(moves) + " moved by themselves" + at + ")");
+      {
+        const SkRect mt = M->compareRect("match"), cb = M->compareBar()->winRect();
+        const std::string tip = M->compareBar()->hintAt({mt.centerX() - cb.left(), mt.centerY() - cb.top()});
+        check(tip.rfind("Match loudness", 0) == 0 && tip.find("the mix that is on") == std::string::npos, "the Match loudness tip does not say which of the two is the louder one");
+      }
+      for (int k : {0, 1})
+        check(M->mixButton(k)->tip.find("Mix A") == std::string::npos && M->mixButton(k)->tip.find("Mix B") == std::string::npos,
+              "and the tip of button " + std::to_string(k + 1) + " does not name a mix");
+      tapView(M->mixButton(M->mixAB() == M->blindMix(0) ? 1 : 0));
+      tapRect(M->compareRect("blind"));
+      check(!M->blind() && !ui::mixHidden() && M->mixButton(0)->tip.rfind("Mix A", 0) == 0, "Blind test off: the headers show again");
+      if (!M->mixAB()) M->switchMix(1);
+      if (tk >= 0) A->toggleTrack(tk, "mute");
+      R.settle(0.2);
+      M->switchMix(0);
+      check(strip && strip->meter() && !strip->meter()->hidden(), "and the strip has its meter again");
+      app.showDevices(false);
+      M->setPlace(p0.x(), p0.y(), w0, h0);
+      R.settle(0.6);
+      tapRect(M->compareRect("blind"));
+      R.settle(0.2);
+    }
     M->openSettings({300, 100});
     R.settle(0.2);
     R.shot("mixer-blind");
@@ -424,6 +527,35 @@ inline void mixerCompareChecks(MixRig& R) {
     check(last() == "Mix B on", "a switch to mix B is one line: \"" + last() + "\"");
     M->switchMix(0);
     check(last() == "Mix A on", "and back: \"" + last() + "\"");
+    {  // Copy takes the loudness along, and an undo takes it back (hands-on test of 1.846: B kept the copied -10.7 LUFS)
+      R.settle(1.2);
+      const int on = M->mixAB();
+      const float heardOn = M->mixLufs(on), heardOther = M->mixLufs(1 - on);
+      M->copyMix();
+      R.settle(0.2);
+      check(std::fabs(heardOn - heardOther) > 1 && std::fabs(M->mixLufs(1 - on) - heardOn) < 0.01f,
+            "a copy gives the other mix the loudness of the one that is on (" + num(heardOther) + " becomes " + num(M->mixLufs(1 - on)) + " LUFS)");
+      undo();
+      check(std::fabs(M->mixLufs(1 - on) - heardOther) < 0.01f && std::fabs(M->mixLufs(on) - heardOn) < 0.01f,
+            "an undo of the copy gives it its own loudness back (" + num(M->mixLufs(1 - on)) + " LUFS)");
+      S->redo();
+      M->songChanged();
+      R.settle(0.1);
+      check(std::fabs(M->mixLufs(1 - on) - heardOn) < 0.01f, "and a redo the copied one (" + num(M->mixLufs(1 - on)) + " LUFS)");
+      undo();
+    }
+    {  // a switch to a mix that equals the other one is a line too (hands-on test of 1.845: B right after opening a song was not)
+      R.settle(1.2);
+      M->copyMix();
+      R.settle(1.2);
+      const size_t nb = M->history().size();
+      const int was = M->mixAB();
+      M->switchMix(1 - was);
+      check(M->mixDiffer() == 0 && grown(nb, 1) && last() == (was ? "Mix A on" : "Mix B on"), "a switch between two equal mixes is a line: \"" + last() + "\"");
+      R.settle(1.2);
+      M->switchMix(was);
+      R.settle(1.2);
+    }
   }
 
   // ------------------------------------------------------------------------------------------ notes on channels

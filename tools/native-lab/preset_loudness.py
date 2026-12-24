@@ -25,6 +25,8 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
+from preset_casts import filled
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 PRESETS = os.path.join(HERE, '..', '..', 'native', 'app', 'devices', 'inst_presets.json')
 CATALOG = os.path.join(HERE, '..', '..', 'native', 'app', 'devices', 'catalog.json')
@@ -66,7 +68,7 @@ def measure(program, lists):
         t, part = job
         path = os.path.join('/tmp', 'preset_loudness_%d_%s_%d.json' % (os.getpid(), t, id(part)))
         with open(path, 'w') as f:
-            json.dump({t: {'list': [{'id': p['id'], 'p': p['p']} for p in part]}}, f)
+            json.dump({t: {'list': [{'id': p['id'], 'p': filled(t, p['p'])} for p in part]}}, f)
         lines = []
         for p in part:
             secs, notes = phrase(kind(t, p.get('g') or ''))

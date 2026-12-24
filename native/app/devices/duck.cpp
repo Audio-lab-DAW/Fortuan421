@@ -191,6 +191,7 @@ DuckWindow::DuckWindow(const DeviceDef& d, DeviceState s, DeviceHost* host) : fD
     std::vector<ui::MenuItem> items;
     std::string folder;
     for (auto& p : fD.presets) {
+      if (p.twin >= 0) continue;
       if (p.folder != folder) {
         folder = p.folder;
         ui::MenuItem h{folder};

@@ -27,6 +27,7 @@
 #include "core/ui/materials.h"
 #include "core/ui/label_text.h"
 #include "mixer/mixer.h"
+#include "mixer/blind.h"
 #include "pianoroll/piano_roll.h"
 #include "song/shape.h"
 #include "core/safe_text.h"
@@ -184,6 +185,7 @@ void ArrangeScreen::autoChanged() {
   pushAuto();
   updateLiveValues(fBeat);
   if (autoEd) autoEd->songEdited();
+  if (onAutoChanged) onAutoChanged();
 }
 
 void ArrangeScreen::laneHeld() {
@@ -862,7 +864,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   const song::Clip& k = t.clips[ci];
   ++clipsDrawn;
   SkRect r = SkRect::MakeLTRB(xOf(k.start) + 0.5f, y + 1.5f, xOf(k.start + k.len) - 0.5f, y + h - 1.5f);
-  const bool dim = t.mute || k.mute, seld = fS->sel.count(k.id) > 0;
+  const bool dim = (t.mute && !mixHidden()) || k.mute, seld = fS->sel.count(k.id) > 0;
   // repeats: one clip made of repeats; the first whole one is the template, later ones are a little dimmer
   const int chainN = k.repN;
   const bool later = k.chain >= 0 && k.repI > 0, lastOfChain = k.chain >= 0 && k.repI + 1 == k.repN;
@@ -935,7 +937,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
       if (nb.height() > 2) {
         c->save();
         c->clipRect(nb);
-        drawNotes(c, k, t.color, th, t.mute, xOf(k.start), nb.top(), fS->fV.ppb, nb.height(), [pic](float h) { return pic ? std::clamp(h * 0.05f, 5.f, PrCanvas::kNoteH) : 5.f; });
+        drawNotes(c, k, t.color, th, t.mute && !mixHidden(), xOf(k.start), nb.top(), fS->fV.ppb, nb.height(), [pic](float h) { return pic ? std::clamp(h * 0.05f, 5.f, PrCanvas::kNoteH) : 5.f; });
         c->restore();
       }
     } else {
@@ -1982,6 +1984,32 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
   if (!S) return;
   const SkRect area = c->getLocalClipBounds(), &clip = area;
   const float w = bounds().width();
+  if (mixHidden()) {  // the Mixer's Blind test: the headers would show each mix's volumes, pans, mutes and solos (mixer/blind.h)
+    Lit(this, c, x).ready();  // no lamp of a mute or a solo stays lit on what stands beside it
+    bool said = false;
+    for (size_t i = 0; i < S->tracks.size(); ++i) {
+      if (!fS->rowShown((int)i)) continue;
+      const SkRect r = card((int)i);
+      if (r.bottom() < clip.top() || r.top() > clip.bottom() || r.height() < 2) continue;
+      const song::Track& t = S->tracks[i];
+      SkAutoCanvasRestore keep(c, true);
+      c->clipRRect(SkRRect::MakeRectXY(r, kCardR, kCardR), true);
+      c->drawRect(r, fillP(shaded(pageC(0xff1b1d20))));
+      c->drawRect(SkRect::MakeLTRB(r.left(), r.top(), r.left() + 3, r.bottom()), fillP(th.trackCol(t.color)));
+      std::string nm = t.name;
+      const float room = r.width() - 20;
+      if (textW(x, nm, 13) > room) {
+        while (!nm.empty() && textW(x, nm + "...", 13) > room) utf8::pop(nm);
+        nm += "...";
+      }
+      if (r.height() >= 20) textAt(c, x, nm, r.left() + 11, r.top() + 18, 13, pageC(0xfff1f2f5), false, true);
+      if (!said && r.height() >= 38 && r.top() >= View::area().top()) {
+        said = true;
+        textAt(c, x, "Blind test: covered until you switch it off", r.left() + 11, r.top() + 33, 10, pageC(0xff8a8e9b));
+      }
+    }
+    return;
+  }
   // task LGT: the lit buttons of every row on screen are lamps: M, S, record, R, automation write, the lanes button and the lanes' switches
   Lit lit(this, c, x);
   for (size_t i = 0; i < S->tracks.size(); ++i) {
@@ -2366,6 +2394,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
 bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
   song::Song* S = fS->fSong.get();
   if (!S) return e.kind == PointerEvent::Down;
+  if (mixHidden()) return e.kind == PointerEvent::Down;  // covered during the Mixer's Blind test
   if (e.kind == PointerEvent::Move && window() && window()->captured() != this) {  // the edges light up
     int ti = -1, l = -1;
     const int g = edgeAt(p, &ti, &l);
@@ -2770,12 +2799,14 @@ void ArrangeScreen::touchParam(int ti, const std::string& k, double v, int phase
   const double n = vol ? song::gainPos(v) : v;  // a lane draws the fader's travel, the song keeps the gain
   const Touched t = touchKnob(id, n, phase);
   if (t == Touched::Written) return;
+  fMixer->alongBegin(ti);  // a sound in the Stage's room goes along
   fSong->setTrackValue(ti, k.c_str(), vol ? v : v * 2 - 1, true);
+  fMixer->along(ti, vol ? v : -9, vol ? -9 : v * 2 - 1, 1);
   if (t == Touched::Free) sendKnob(song::findKnob(fSong->value().get("tracks"), id), n);
   fHeaders->invalidate();
   if (onNumbers) onNumbers();  // the track strip beside the devices
   if (vol && masterTop() - fV.y0 < fTimeline->area().height()) fTimeline->invalidate(SkRect::MakeXYWH(fTimeline->area().left(), masterTop() - fV.y0 + kAddH, fTimeline->area().width(), fV.masterH - kAddH));  // the Master lane follows the fader
-  if (phase == 2) { fSong->endGesture(); refreshButtons(); pushAuto(); }
+  if (phase == 2) { fMixer->alongEnd(ti); fSong->endGesture(); refreshButtons(); pushAuto(); if (onMix) onMix(); }
 }
 
 ArrangeScreen::Touched ArrangeScreen::touchKnob(const std::string& id, double v, int phase) {

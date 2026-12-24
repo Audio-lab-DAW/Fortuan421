@@ -11,6 +11,7 @@
 #include "arrange/arrange.h"
 #include "arrange/audio_bar.h"
 #include "arrange/draw_util.h"
+#include "mixer/blind.h"
 #include "arrange/lane_hand.h"
 #include "arrange/master_map.h"
 #include "arrange/warp_bar.h"
@@ -707,7 +708,7 @@ void SongOverview::paint(SkCanvas* c, const Ctx& x) {
     rowAt(g, (int)i, y, h);
     if (y > dirty.bottom() || y + h < dirty.top() || y > bot || y + h < top) continue;
     const song::Track& t = S->tracks[(size_t)r.track];
-    const bool quiet = t.mute, picked = fS->trackShown(r.track);
+    const bool quiet = t.mute && !mixHidden(), picked = fS->trackShown(r.track);
     const float body = h - std::min(1.5f, h * 0.15f);
     if (dirty.right() > pl && dirty.left() < pr) {
       c->save();

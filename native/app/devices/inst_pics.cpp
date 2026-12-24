@@ -291,7 +291,8 @@ void growlMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // the 
   SkColor cs[2] = {withAlpha(kFrom, .5f * al), withAlpha(kTo, .5f * al)};
   SkPoint q[2] = {{G.L, 0}, {G.R, 0}};
   SkPaint f;
-  f.setShader(SkGradientShader::MakeLinear(q, cs, nullptr, 2, SkTileMode::kClamp));
+  if (ui::flatLook()) f = fill(ui::flatRun(cs[0], cs[1]));
+  else f.setShader(SkGradientShader::MakeLinear(q, cs, nullptr, 2, SkTileMode::kClamp));
   area(c, p, G.L, G.R, G.B, f, stroke(white(al), 1.8f));
 }
 void growlHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
@@ -544,9 +545,9 @@ void kickPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& u) {
   SkPoint gp[2] = {{0, 0}, {G.pw, 0}};
   SkColor gc[3] = {0xff6aa8ff, 0xff5b8def, 0xff9aa6c4};
   SkScalar gs[3] = {0, (float)std::min(.99, G.sweep / G.T * 1.4), 1};
-  SkPaint wp = stroke(SK_ColorWHITE, 1);
+  SkPaint wp = stroke(gc[1], 1);
   wp.setAlphaf(.92f);
-  wp.setShader(SkGradientShader::MakeLinear(gp, gc, gs, 3, SkTileMode::kClamp));
+  if (!ui::flatLook()) wp.setShader(SkGradientShader::MakeLinear(gp, gc, gs, 3, SkTileMode::kClamp));
   wave(c, d, sr * G.T / G.pw, 0, G.pw, (KickBox::kTop + h - KickBox::kBot) / 2, (h - KickBox::kTop - KickBox::kBot) / 2 - 2, wp);
   SkPathBuilder p;
   for (float x = 0; x <= G.pw; x += .5f) {
@@ -876,8 +877,9 @@ void subPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     SkColor cs[3] = {0x21ff6b6b, 0x1aff6b6b, 0x00ff6b6b};
     SkScalar st[3] = {0, .85f, 1};
     SkPaint p;
-    p.setShader(SkGradientShader::MakeLinear(q, cs, st, 3, SkTileMode::kClamp));
-    c->drawRect(SkRect::MakeLTRB(G.x0, G.sy0, xb + 14, G.yb), p);
+    if (!ui::flatLook()) p.setShader(SkGradientShader::MakeLinear(q, cs, st, 3, SkTileMode::kClamp));
+    else p = fill(cs[1]);
+    c->drawRect(SkRect::MakeLTRB(G.x0, G.sy0, ui::flatLook() ? xb : xb + 14, G.yb), p);
     text(c, a, "Small speakers cannot play this", G.x0 + 4, G.sy0 + 11, 0xbfff8c8c, 9);
   }
   for (double d : {-20., -40.}) {
@@ -1082,7 +1084,8 @@ void psyPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     SkPoint q[2] = {{x, 0}, {x + kw, 0}};
     SkColor cs[2] = {0x52ff6b6b, 0x00ff6b6b};
     SkPaint p;
-    p.setShader(SkGradientShader::MakeLinear(q, cs, nullptr, 2, SkTileMode::kClamp));
+    if (ui::flatLook()) p = fill(ui::flatRun(cs[0], cs[1]));
+    else p.setShader(SkGradientShader::MakeLinear(q, cs, nullptr, 2, SkTileMode::kClamp));
     c->drawRect(SkRect::MakeXYWH(x, G.wy0, kw, G.wy1 - G.wy0), p);
     vline(c, x, G.wy0 - 2, G.wy1 + 2, stroke(0xd9ff7878, 1.5f));
     text(c, a, k ? "Next kick" : "Kick", x + (k ? -4 : 4), G.wy0 + (k ? 9 : -6), 0xe6ff9696, 9, k ? 2 : 0, true);

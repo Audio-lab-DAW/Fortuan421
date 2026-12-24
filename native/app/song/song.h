@@ -613,7 +613,7 @@ class Song {
   // `key` ("ma".."md"); -1 = no track. One undo step
   bool setCortexModel(int ti, const std::string& key, const std::string& id, fm::Value model, const char* label);
   void setTables(fm::Value wtu, const char* label, const std::function<fm::Value(const fm::Value& inst)>& inst) { setSounds("wtu", std::move(wtu), label, inst); }
-  void setCasts(fm::Value casts, const char* label, const std::function<fm::Value(const fm::Value& inst)>& inst) { setSounds("casts", std::move(casts), label, inst); }  // the same for Ballistic's casts (S.casts, devices/cast.h)
+  void setCasts(fm::Value casts, const char* label, const std::function<fm::Value(const fm::Value& inst)>& inst) { setSounds("casts", std::move(casts), label, inst); }  // the same for Ballistic's casts (S.casts, devices/cast.h); a null list: it stays as it is
   void setSounds(const char* key, fm::Value list, const char* label, const std::function<fm::Value(const fm::Value& inst)>& inst);
   fm::Value clipValue(const std::string& clipId) const;
   // ---- task RST-A: whole tracks (song/track_ops.cpp), the web app's track menu. One undo step each; tracks by index
@@ -835,6 +835,7 @@ class Song {
   std::set<std::string> fPlugKeys;
   std::map<std::string, std::string> fPlugFrom;  // a copy -> the key it was made from, until its settings are known
   bool fLive = false;
+  std::string named(const char* own) { return fLabel.empty() ? std::string(own) : std::exchange(fLabel, {}); }  // label()'s name for the next step, else its own
   fm::Tx tx(const char* label, bool live);
   bool done(fm::Tx& t, bool live);
   std::unordered_map<std::string, std::string> fWav;  // buffer id -> wav file name in the audio dir (or an absolute path)

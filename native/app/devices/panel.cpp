@@ -899,7 +899,7 @@ std::vector<std::string> DevicePanel::ownNames() const {
 }
 
 int DevicePanel::presetIndex() const {
-  for (int k = 0; k < (int)fD.presets.size(); ++k) if (fD.presets[k].id == fS.preset) return k;
+  for (int k = 0; k < (int)fD.presets.size(); ++k) if (fD.presets[k].id == fS.preset) return fD.presets[k].twin < 0 ? k : fD.presets[k].twin;
   const auto own = ownNames();
   for (int k = 0; k < (int)own.size(); ++k) if (kOwnPreset + own[k] == fS.preset) return (int)fD.presets.size() + k;
   return -1;
@@ -913,7 +913,7 @@ std::vector<ui::MenuItem> DevicePanel::presetMenu() {
     ui::MenuItem m{name, [this, i] { applyPreset(i); }};
     m.preview = [this, i] { applyPreset(i); };  // task WLP: the arrow keys play each preset at once
     m.check = true;
-    m.checked = id == fS.preset;
+    m.checked = i == presetIndex();
     return m;
   };
   const auto own = ownNames();
@@ -929,6 +929,7 @@ std::vector<ui::MenuItem> DevicePanel::presetMenu() {
   const size_t first = items.size();
   for (int i = 0; i < n; ++i) {
     auto& p = fD.presets[i];
+    if (p.twin >= 0) continue;
     if (p.folder.empty()) { items.push_back(row(p.name, p.id, i)); continue; }
     size_t g = first;
     while (g < items.size() && !(items[g].label == p.folder && !items[g].kids.empty())) ++g;
@@ -954,7 +955,7 @@ std::vector<PresetGroup> DevicePanel::presetGroups() const {
   const int n = (int)fD.presets.size();
   const auto own = ownNames();
   for (int k = 0; k < (int)own.size(); ++k) put("My presets", own[(size_t)k], n + k);
-  for (int i = 0; i < n; ++i) put(fD.presets[(size_t)i].folder, fD.presets[(size_t)i].name, i);
+  for (int i = 0; i < n; ++i) if (fD.presets[(size_t)i].twin < 0) put(fD.presets[(size_t)i].folder, fD.presets[(size_t)i].name, i);
   return gs;
 }
 
@@ -1871,6 +1872,7 @@ bool DevicePanel::parted(const View* v) const {
 std::string DevicePanel::castName(const std::string& k) const {
   if (!holds(k)) return {};
   const std::string& n = fS.s.at(k);
+  if (const fm::Value r = cast::builtIn(std::atoll(n.c_str())); r.isObj()) return std::string(r.get("name").str());
   if (fHost && fHost->casts) for (auto& [number, name] : fHost->casts()) if (number == n) return name;
   return std::string("Missing ") + cast::kShownName;
 }
@@ -1884,7 +1886,9 @@ void DevicePanel::addCast(View* to, const ChoiceDef* ch) {
     if (v == "0") { pickCast(ch, "0"); return; }
     const auto have = fHost && fHost->casts ? fHost->casts() : std::vector<std::pair<std::string, std::string>>();
     std::string n = have.empty() ? "" : have.back().first;
-    for (auto& [number, name] : have) if (number == castMemo()[fS.id + "/" + ch->k]) n = number;
+    const std::string& was = castMemo()[fS.id + "/" + ch->k];
+    for (auto& [number, name] : have) if (number == was) n = number;
+    if (cast::builtIn(std::atoll(was.c_str())).isObj()) n = was;
     if (!n.empty()) { pickCast(ch, n); return; }
     syncCasts();  // the song has none yet: it stays with its table until one is made
     const SkRect r = st->winRect();
@@ -1935,6 +1939,18 @@ void DevicePanel::castMenu(const ChoiceDef* ch, SkPoint at) {
     }
   if (fHost && fHost->castAsk) {
     auto ask = [this, osc](std::string what) { return [this, osc, what = std::move(what)] { if (fHost && fHost->castAsk) fHost->castAsk(fS, osc, what); }; };
+    ui::MenuItem own{"From Fortuan", {}};  // the app's own, the blends of them under a line
+    bool blends = false;
+    for (size_t i = 0; i < cast::builtIns().size(); ++i) {
+      const fm::Value r = cast::builtIns().at(i);
+      const std::string n = std::to_string((long long)r.get("k").num());
+      if (r.get("mix").isObj() && !blends) { blends = true; own.kids.push_back({"-"}); }
+      ui::MenuItem m{std::string(r.get("name").str()), ask("own:" + n)};
+      m.check = true;
+      m.checked = fS.s[ch->k] == n;
+      own.kids.push_back(std::move(m));
+    }
+    items.push_back(std::move(own));
     ui::MenuItem from{"From a sound\xE2\x80\xA6", {}};
     if (fHost->samples) for (auto& [id, name] : fHost->samples()) from.kids.push_back({name, ask("audio:" + id)});
     from.kids.push_back({"Load a file\xE2\x80\xA6", ask("file")});
@@ -2603,7 +2619,8 @@ void DevicePanel::selectTab(int i) {
 
 // the preset wheel: one step per wheel notch (or ~30 points of trackpad travel)
 bool PresetButton::scroll(const ScrollEvent& e, SkPoint) {
-  fAcc += std::fabs(e.dy) >= std::fabs(e.dx) ? e.dy : e.dx;
+  if (e.dy == 0 || std::fabs(e.dx) > std::fabs(e.dy)) return false;  // sideways moves the chain: a sound is never changed on the way
+  fAcc += e.dy;
   float step = e.precise ? 30.f : 1.f;
   while (std::fabs(fAcc) >= step) {
     int d = fAcc > 0 ? -1 : 1;  // wheel up = previous
@@ -2624,7 +2641,10 @@ void DevicePanel::stepPreset(int d) {
   if (!n) return;
   int i = presetIndex();
   if (i < 0) i = d > 0 ? -1 : 0;
-  applyPreset(((i + d) % n + n) % n);
+  auto doubled = [&](int k) { return k < (int)fD.presets.size() && fD.presets[(size_t)k].twin >= 0; };
+  int to = ((i + d) % n + n) % n;
+  for (int k = 0; k < n && doubled(to); ++k) to = ((to + (d < 0 ? -1 : 1)) % n + n) % n;
+  applyPreset(to);
 }
 
 // fold = both halves hidden: only the rail with the sideways title stays (the chain closes up at once, no motion)

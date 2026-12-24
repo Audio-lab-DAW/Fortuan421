@@ -29,6 +29,8 @@ long long playCast(AppCore& app, const std::string& track, int osc, CastMade mad
 // an instrument whose oscillator plays cast n from the start, the whole sound; back: round and round, there and back, for a
 // sound that does not die away by itself. An oscillator that is down is brought up, so that it is heard
 fm::Value playedFresh(const fm::Value& inst, long long n, int osc, bool back, double loopStart = .45, double loopSize = .3);
+// the same for one of the app's own (cast::builtIns): only its number goes into the song. false: no such track or sound
+bool playBuiltIn(AppCore& app, const std::string& track, int osc, long long number);
 // both, with "Listening..." in the picture meanwhile
 void castFromSound(AppCore& app, const std::string& track, int osc, CastSource from);
 void castOnNewTrack(AppCore& app, CastSource from);  // a new Ballistic track that plays it, one undo step

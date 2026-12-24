@@ -103,6 +103,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Mixer window | Cmd/Ctrl+Alt+M / Shift+M | `view.mixer` |
 | Mixer view: Console |  | `mix.view.console` |
 | Mixer view: Focus |  | `mix.view.focus` |
+| Mixer view: Stage |  | `mix.view.stage` |
 | VCA faders |  | `mix.vca` |
 | Mix snapshots |  | `mix.snaps` |
 | Routing map |  | `mix.routing` |
@@ -732,4 +733,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-648 commands.
+649 commands.

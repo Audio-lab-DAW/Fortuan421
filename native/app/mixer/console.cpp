@@ -16,7 +16,6 @@
 #include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
 #include "include/effects/SkDashPathEffect.h"
-#include "include/effects/SkGradientShader.h"
 #include "mixer/fader_looks.h"
 #include "mixer/mixer.h"
 #include "mixer/pic_view.h"
@@ -88,6 +87,7 @@ void fxGlyph(SkCanvas* c, const std::string& ty, const SkRect& r, SkColor ink) {
 }
 
 void well(SkCanvas* c, const SkRect& r, float rad, SkColor fill = 0) {
+  rad = corner(rad, kCtlR);
   const SkRRect rr = SkRRect::MakeRectXY(r, rad, rad);
   c->drawRRect(rr, fillP(fill ? fill : pageC(kWell)));
   c->drawRRect(SkRRect::MakeRectXY(r.makeInset(.5f, .5f), rad, rad), strokeP(pageC(kWellLine)));
@@ -98,9 +98,10 @@ void well(SkCanvas* c, const SkRect& r, float rad, SkColor fill = 0) {
 // channels, the Add effect window and the small channel in the menu.
 void strip::fxTile(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& type, bool on, bool lit, bool picture, SkColor col) {
   const Theme& th = x.th;
-  const SkColor lab = pageC(0xffb9bcc8), mut = pageC(0xff8a8e9b), dot = on ? th.ok : th.dis;
+  const SkColor lab = labC(), mut = pageC(0xff8a8e9b), dot = on ? th.ok : th.dis;
   const bool pic = tileHasPicture(r), front = tileLook == kTilePicture;
   const SkColor ground = lit ? mix(pageC(kRow), lab, 0.14f) : pageC(kRow);
+  const float rad = corner(4, kCtlR);
   float at = 11;  // the name begins here
   switch (tileLook) {
     case kTileWell:  // (the well itself is tileGround's)
@@ -114,19 +115,19 @@ void strip::fxTile(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string
       at = 7;
       break;
     case kTilePicture:
-      c->drawRRect(SkRRect::MakeRectXY(r, 4, 4), fillP(ground));
+      c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fillP(ground));
       at = pic ? 25 : 6;
       break;
     case kTileLine:
-      if (lit) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(r.left() + 9, r.top(), r.right(), r.bottom()), 3, 3), fillP(ground));
+      if (lit) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(r.left() + 9, r.top(), r.right(), r.bottom()), corner(3, kCtlR), corner(3, kCtlR)), fillP(ground));
       c->drawCircle(r.left() + 5, r.centerY(), 2.5f, fillP(dot));
       at = 13;
       break;
     default:
-      c->drawRRect(SkRRect::MakeRectXY(r, 4, 4), fillP(ground));
+      c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fillP(ground));
       c->drawCircle(r.left() + 6, r.centerY(), 2, fillP(dot));
   }
-  drawTxt(c, x, fxShortName(type), r.left() + at, r.centerY() + 3.5f, 9.5f, on ? lab : th.mut, r.width() - at - 2 - (pic && !front ? 19 : 0));
+  drawTxt(c, x, fxShortName(type), r.left() + at, r.centerY() + 3.5f, 9.5f, on ? inkC() : lab, r.width() - at - 2 - (pic && !front ? 19 : 0));
   if (pic && picture) fxGlyph(c, type, tilePicture(r), withAlpha(front && col ? readable(col, th) : mut, on ? 1.f : 0.5f));
 }
 
@@ -148,24 +149,20 @@ void strip::instTile(SkCanvas* c, const Ctx& x, const SkRect& r, const std::stri
       drawTxt(c, x, name, r.left() + 13, r.centerY() + 3.6f, 10, ink, r.width() - 15, false, false, true);
       break;
     default:
-      c->drawRRect(SkRRect::MakeRectXY(r, 4, 4), fillP(col));
+      c->drawRRect(SkRRect::MakeRectXY(r, corner(4, kCtlR), corner(4, kCtlR)), fillP(col));
       drawTxt(c, x, name, r.left() + 6, r.centerY() + 3.6f, 10, keyInk(col), r.width() - 9, false, false, true);
   }
 }
 
 void strip::tileGround(SkCanvas* c, const SkRect& a, int rows, int n, SkColor col) {
   if (tileLook == kTileWell) {  // straight pieces at the corners, as the name keys: a redraw of one part cuts through them
-    c->drawPath(roundBox(a, 5), fillP(pageC(kWell)));
-    c->drawPath(roundBox(a.makeInset(.5f, .5f), 4.5f), strokeP(pageC(kWellLine)));
+    c->drawPath(roundBox(a, corner(5, kCtlR)), fillP(pageC(kWell)));
+    c->drawPath(roundBox(a.makeInset(.5f, .5f), corner(4.5f, kCtlR)), strokeP(pageC(kWellLine)));
     for (int i = 1; i < rows && i <= n; ++i)
       c->drawRect(SkRect::MakeXYWH(a.left() + 1, a.top() + i * kTileStep - 1, a.width() - 2, 1), fillP(pageC(kRow)));
   } else if (tileLook == kTileLine && n > 1) {
     const float y0 = wellRow(a, 0).centerY(), y1 = wellRow(a, n - 1).centerY();
-    const SkPoint q[2] = {{0, y0}, {0, y1}};
-    const SkColor cs[2] = {col, withAlpha(col, 0.25f)};
-    SkPaint p;
-    p.setShader(SkGradientShader::MakeLinear(q, cs, nullptr, 2, SkTileMode::kClamp));
-    c->drawRect(SkRect::MakeLTRB(a.left() + 4.5f, y0, a.left() + 5.5f, y1), p);
+    c->drawRect(SkRect::MakeLTRB(a.left() + 4.5f, y0, a.left() + 5.5f, y1), fillP(withAlpha(col, 0.6f)));
   }
 }
 
@@ -445,7 +442,7 @@ void MixerStrip::placeConsole() {
     if (!pic) y += spare;
   }
   const float top = y + over, bot = std::max(top + 8, bottom - 2);
-  const SkColor col = master() ? pageC(kMasterKey) : t ? t->color : 0xff888888;
+  const SkColor col = master() ? pageC(kMasterKey) : t ? shownCol(t->color) : 0xff888888;
   fCol = SkRect::MakeEmpty();
   fCapW = 0;
   if (const FaderLook* l = look()) {  // a design from the table: its groove, levels and cap in the same place
@@ -504,10 +501,10 @@ SkRect MixerStrip::capRect() const {
 // in a darker shade of the same colour (Ilja, 23 Dec 2026: "like K3, the dark chip, but without the black").
 void MixerStrip::paintKey(SkCanvas* c, const Ctx& x, bool sel) {
   const song::Track* t = trk();
-  const SkColor col = master() ? pageC(kMasterKey) : t ? t->color : x.th.accent;
+  const SkColor col = master() ? pageC(kMasterKey) : t ? shownCol(t->color) : x.th.accent;
   const bool quiet = t && !fP->audible(fTrack);  // muted, or left out by another channel's solo
   const SkColor face = quiet ? mix(col, pageC(kSlate), 0.42f) : col, ink = keyInk(face);
-  c->drawPath(roundBox(fName, 6), fillP(face));
+  c->drawPath(roundBox(fName, corner(6, kCtlR)), fillP(face));
   const bool group = t && t->kind == "group", vca = t && !t->vca.empty();
   std::string ref;  // the Master while the reference song sounds in its place
   if (master() && fP->refShown()) { ref = fP->refName ? fP->refName() : std::string(); ref = ref.empty() ? "Ref" : "Ref \xC2\xB7 " + ref; }
@@ -524,8 +521,8 @@ void MixerStrip::paintKey(SkCanvas* c, const Ctx& x, bool sel) {
     const float cx = fName.centerX(), room = fName.width() - 4, y0 = fName.top() + (num.empty() && !group ? fName.height() / 2 : 25) + 3.4f;
     if (!num.empty()) {
       const float nx = group ? cx - 6 : cx;
-      if (sel) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(nx - chip / 2, fName.top() + 3, chip, 13), 4, 4), fillP(mix(face, SK_ColorBLACK, 0.66f)));
-      drawTxt(c, x, num, nx, fName.top() + 12.8f, 9, sel ? ink : withAlpha(ink, 0.62f), 99, true, true, sel);
+      if (sel) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(nx - chip / 2, fName.top() + 3, chip, 13), corner(4, kMarkR), corner(4, kMarkR)), fillP(mix(face, SK_ColorBLACK, 0.66f)));
+      drawTxt(c, x, num, nx, fName.top() + 12.8f, 9, sel ? ink : withAlpha(ink, 0.75f), 99, true, true, sel);
     }
     drawTxt(c, x, name, cx, y0, 9.5f, ink, room, true, false, true);
     if (group) tri(c, fName.right() - 9, fName.top() + 9.5f, 2.8f, !t->fold, withAlpha(ink, 0.75f));
@@ -543,16 +540,16 @@ void MixerStrip::paintKey(SkCanvas* c, const Ctx& x, bool sel) {
   if (!num.empty()) {
     if (sel) {
       const SkRect r = SkRect::MakeXYWH(px, fName.centerY() - 7, chip, 14);
-      c->drawRRect(SkRRect::MakeRectXY(r, 4, 4), fillP(mix(face, SK_ColorBLACK, 0.66f)));
+      c->drawRRect(SkRRect::MakeRectXY(r, corner(4, kMarkR), corner(4, kMarkR)), fillP(mix(face, SK_ColorBLACK, 0.66f)));
       drawTxt(c, x, num, r.centerX(), base - 0.4f, 9, ink, 99, true, true, true);
-    } else drawTxt(c, x, num, px, base - 0.4f, 9, withAlpha(ink, 0.62f), 99, false, true);
+    } else drawTxt(c, x, num, px, base - 0.4f, 9, withAlpha(ink, 0.75f), 99, false, true);
     px += chip + gap;
   }
   drawTxt(c, x, name, px, base, 10, ink, nameW + 0.5f, false, false, true);
   if (vca) {  // on a VCA: a small V at the end of the key
     const float vx = fName.right() - (group ? 17 : 7);
     c->drawCircle(vx, fName.centerY(), 5, fillP(withAlpha(ink, 0.22f)));
-    drawTxt(c, x, "V", vx, fName.centerY() + 3, 8, ink, 99, true, false, true);
+    drawTxt(c, x, "V", vx, fName.centerY() + 3.2f, 9, ink, 99, true, false, true);
   }
   if (group) tri(c, fName.right() - 8, fName.centerY(), 2.8f, !t->fold, withAlpha(ink, 0.75f));  // folds and opens the group
 }
@@ -578,15 +575,16 @@ void MixerStrip::paintTiles(SkCanvas* c, const Ctx& x, SkColor col) {
     if (shown <= slots && slots >= 0) {
       const SkRect r = fxRect(shown);
       if ((int)fx.size() > shown) {
-        drawTxt(c, x, "+" + std::to_string(fx.size() - shown) + " more", r.left() + 5, r.centerY() + 3.5f, 9.5f, th.mut, r.width() - 6);
+        drawTxt(c, x, "+" + std::to_string(fx.size() - shown) + " more", r.left() + 5, r.centerY() + 3.5f, 9.5f, labC(), r.width() - 6);
       } else {
         if (tileLook != kTileWell && tileLook != kTileLine) {  // (the well and the line need no box for the free place)
           SkPaint d = strokeP(withAlpha(th.mut, 0.4f));
+          const float rad = tileLook == kTileEdge ? 0 : corner(4, kCtlR);
           const SkScalar iv[] = {2, 2};
           d.setPathEffect(SkDashPathEffect::Make(SkSpan<const SkScalar>(iv, 2), 0));
-          c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), tileLook == kTileEdge ? 0 : 4, tileLook == kTileEdge ? 0 : 4), d);
+          c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad), d);
         }
-        drawTxt(c, x, r.width() >= 66 ? "+ effect" : "+", r.centerX(), r.centerY() + 3.5f, 9.5f, th.mut, r.width() - 4, true);
+        drawTxt(c, x, r.width() >= 66 ? "+ effect" : "+", r.centerX(), r.centerY() + 3.5f, 9.5f, labC(), r.width() - 4, true);
       }
     }
   }
@@ -598,17 +596,12 @@ void MixerStrip::paintConsole(SkCanvas* c, const Ctx& x, Lit& lit) {
   const song::Track* t = trk();
   const MixerOpts& o = opt();
   const SkRect b = bounds();
-  const SkColor col = master() ? pageC(kMasterKey) : t ? t->color : th.accent;
-  const SkColor lab = pageC(0xffb9bcc8), mut = pageC(0xff8a8e9b);
+  const SkColor col = master() ? pageC(kMasterKey) : t ? shownCol(t->color) : th.accent;
+  const SkColor lab = labC(), ink = inkC(), mut = pageC(0xff8a8e9b);
   const bool sel = selected();
-  if (sel) {  // a soft wash of the channel's colour from the key into the channel, gone by 58 % of the height
-    const float y0 = fName.centerY(), y1 = o.nameLow ? b.height() * 0.42f : b.height() * 0.58f;
-    const SkPoint q[2] = {{0, y0}, {0, y1}};
-    const SkColor cs[2] = {withAlpha(col, 0.15f), withAlpha(col, 0.f)};
-    SkPaint p;
-    p.setShader(SkGradientShader::MakeLinear(q, cs, nullptr, 2, SkTileMode::kClamp));
-    c->drawRect(SkRect::MakeLTRB(0, std::min(y0, y1), b.right(), std::max(y0, y1)), p);
-  }
+  // the picked channel stands on an even ground of its own, from top to bottom: most of a step of grey in the flat look, a
+  // little of the channel's colour in the other themes (no gradient: Ilja's flat look, 24 Dec 2026)
+  if (sel) c->drawRect(b, fillP(th.flat ? mix(pageC(kRow), pageC(kSlate), 0.65f) : withAlpha(col, 0.08f)));
   if (fHair) c->drawRect(SkRect::MakeLTRB(b.right() - 1, 0, b.right(), b.bottom()), fillP(pageC(kSlateLine)));  // the next channel of the group
   // the lit buttons belong to the light engine: each lamp is named from the same state its face is drawn from
   if (t && !fMute.isEmpty()) {
@@ -617,7 +610,7 @@ void MixerStrip::paintConsole(SkCanvas* c, const Ctx& x, Lit& lit) {
   }
   const bool armed = t && !fArm.isEmpty() && fP->screen()->armed(t->id), thrown = t && !fThrowR.isEmpty() && fP->screen()->throwing() == t->id;
   if (armed) lit.lamp(fArm, 0xffef4b4b);
-  if (thrown) lit.lamp(fThrowR, t->color);
+  if (thrown) lit.lamp(fThrowR, shownCol(t->color));
   const bool checks = !fMonoR.isEmpty() && fP->checkOn;
   const bool mono = checks && fP->checkOn(Mono), dim = checks && fP->checkOn(Dim), swap = checks && fP->checkOn(Swap);
   if (mono) lit.lamp(fMonoR, th.warn);
@@ -636,12 +629,12 @@ void MixerStrip::paintConsole(SkCanvas* c, const Ctx& x, Lit& lit) {
   if (t && o.groupBand && !t->grp.empty())  // the colour of its group, a thin band under the key (over a key at the foot)
     if (int gi = S->trackIndex(t->grp); gi >= 0) {
       const float by = o.nameLow ? fName.top() - 3.5f : fName.bottom() + 1.5f;
-      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(fName.left() + 4, by, fName.right() - 4, by + 2), 1, 1), fillP(S->tracks[gi].color));
+      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(fName.left() + 4, by, fName.right() - 4, by + 2), 1, 1), fillP(shownCol(S->tracks[gi].color)));
     }
-  if (t && !fThrowR.isEmpty()) flatBtn(lit, c, x, fThrowR, "Throw", thrown, t->color, keyInk(t->color));
-  if (t && !fNote.isEmpty()) {  // the note: in the selection's yellow; an empty one says where to click
-    if (t->note.empty()) drawTxt(c, x, "+ note", fNote.left() + 4, fNote.centerY() + 3.2f, 9, withAlpha(mut, 0.55f), fNote.width() - 8);
-    else drawTxt(c, x, t->note, fNote.left() + 4, fNote.centerY() + 3.2f, 9, pageC(kSelLamp), fNote.width() - 8);
+  if (t && !fThrowR.isEmpty()) flatBtn(lit, c, x, fThrowR, "Throw", thrown, shownCol(t->color), keyInk(shownCol(t->color)));
+  if (t && !fNote.isEmpty()) {  // the note; an empty one says where to click
+    if (t->note.empty()) drawTxt(c, x, "+ note", fNote.left() + 4, fNote.centerY() + 3.2f, 9, lab, fNote.width() - 8);
+    else drawTxt(c, x, t->note, fNote.left() + 4, fNote.centerY() + 3.2f, 9.5f, ink, fNote.width() - 8);
   }
   if (fOpen) paintOpen(c, x);
 
@@ -651,7 +644,7 @@ void MixerStrip::paintConsole(SkCanvas* c, const Ctx& x, Lit& lit) {
     if (fEqOn) drawEq(c, x);
   }
   paintTiles(c, x, col);
-  // sends: return name, level bar, pre/post switch
+  // sends: a bar each with the return's name inside, and the pre/post switch
   if (fSendRows && !fSendArea.isEmpty()) {
     well(c, fSendArea, 4);
     const std::vector<int> rets = returnsFor(S, fTrack);
@@ -660,28 +653,30 @@ void MixerStrip::paintConsole(SkCanvas* c, const Ctx& x, Lit& lit) {
       const SkRect r = sendRect(i);
       const double lv = (fDrag == Send && fDragIndex == i && fLiveSend >= 0) ? fLiveSend : sendLevel(*t, R.id);
       const bool pre = sendPre(*t, R.id);
-      const float lw = std::min(26.f, r.width() * 0.32f);
-      if (fDrag == Send && fDragIndex == i) drawTxt(c, x, std::to_string((int)std::lround(lv * 100)) + "%", r.left() + 2, r.centerY() + 3.5f, 9, th.ink, lw + 2, false, true);  // the amount, in the name's place
-      else drawTxt(c, x, R.name, r.left() + 2, r.centerY() + 3.5f, 9, lab, lw);
-      const SkRect bar = SkRect::MakeLTRB(r.left() + lw + 4, r.centerY() - 2.5f, r.right() - 16, r.centerY() + 2.5f);
-      c->drawRRect(SkRRect::MakeRectXY(bar, 2, 2), fillP(pageC(kRow)));
+      // the amount as a bar over the whole width in the return's colour, the name inside it; in the hand the amount stands in the name's place
+      const SkRect bar = sendBar(r);
+      const float rad = corner(2, kCtlR);
+      c->drawRRect(SkRRect::MakeRectXY(bar, rad, rad), fillP(pageC(kRow)));
       SkRect fill = bar;
       fill.fRight = bar.left() + bar.width() * (float)std::clamp(lv, 0.0, 1.0);
-      if (fill.width() > 0.5f) c->drawRRect(SkRRect::MakeRectXY(fill, 2, 2), fillP(R.color));
+      if (fill.width() > 0.5f) c->drawRRect(SkRRect::MakeRectXY(fill, std::min(rad, fill.width() / 2), std::min(rad, fill.width() / 2)), fillP(mix(shownCol(R.color), pageC(kRow), 0.5f)));
+      const bool held = fDrag == Send && fDragIndex == i && fLiveSend >= 0;
+      if (held) drawTxt(c, x, std::to_string((int)std::lround(lv * 100)) + "%", bar.left() + 4, bar.centerY() + 3.3f, 9, ink, bar.width() - 6, false, true);
+      else drawFit(c, x, R.name, bar.left() + 4, bar.centerY() + 3.3f, 9, 8, lv > 0 ? ink : lab, bar.width() - 6);
       const SkRect pr = SkRect::MakeLTRB(r.right() - 13, r.top() + 2, r.right() - 1, r.bottom() - 2);
-      c->drawRRect(SkRRect::MakeRectXY(pr, 2, 2), fillP(pre ? th.onTop : pageC(kRow)));
-      drawTxt(c, x, "P", pr.centerX(), pr.centerY() + 3, 8, pre ? th.onAccent : th.mut, 99, true, false, true);
+      c->drawRRect(SkRRect::MakeRectXY(pr, corner(2, kMarkR), corner(2, kMarkR)), fillP(pre ? th.accentFill : pageC(kRow)));
+      drawTxt(c, x, "P", pr.centerX(), pr.centerY() + 3.2f, 9, pre ? th.onAccent : lab, 99, true, false, true);
     }
   }
   // output: the target's colour dot, its name, a small arrow
   if (!fOut.isEmpty()) {
-    c->drawRRect(SkRRect::MakeRectXY(fOut, 3, 3), fillP(pageC(kRow)));
+    c->drawRRect(SkRRect::MakeRectXY(fOut, corner(3, kCtlR), corner(3, kCtlR)), fillP(pageC(kRow)));
     std::string to = "Master";
     SkColor dot = pageC(0xffd8dae0);
     int ti = -1;
     if (t && !t->out.empty() && t->out != "master") ti = S->trackIndex(t->out);
     else if (t && t->out.empty() && !t->grp.empty()) ti = S->trackIndex(t->grp);
-    if (ti >= 0) { to = S->tracks[ti].name; dot = S->tracks[ti].color; }
+    if (ti >= 0) { to = S->tracks[ti].name; dot = shownCol(S->tracks[ti].color); }
     c->drawCircle(fOut.left() + 7, fOut.centerY(), 2.5f, fillP(dot));
     drawTxt(c, x, to, fOut.left() + 13, fOut.centerY() + 3.4f, 9.5f, lab, fOut.width() - 25);
     tri(c, fOut.right() - 7, fOut.centerY(), 2.6f, true, mut);
@@ -699,7 +694,7 @@ void MixerStrip::paintConsole(SkCanvas* c, const Ctx& x, Lit& lit) {
     else std::snprintf(a, sizeof a, "-");
     const float big = fLoud.width() < 96 ? 16 : 20, aw = txtW(x, a, big, true, true);
     drawTxt(c, x, a, fLoud.left(), fLoud.top() + 17, big, th.ink, fLoud.width() - 14, false, true, true);
-    if (fLoud.left() + aw + 4 + txtW(x, "LUFS", 7.5f, false, true) <= fLoud.right()) drawTxt(c, x, "LUFS", fLoud.left() + aw + 4, fLoud.top() + 17, 7.5f, mut, 30, false, true);
+    if (fLoud.left() + aw + 4 + txtW(x, "LUFS", 9, false, true) <= fLoud.right()) drawTxt(c, x, "LUFS", fLoud.left() + aw + 4, fLoud.top() + 17, 9, lab, 40, false, true);
     const bool hot = fP->peakOf("@master") > 1;  // the clip light: red once the Master went over 0 dB, until it is clicked
     c->drawCircle(fLoud.right() - 5, fLoud.top() + 6, 3, fillP(hot ? 0xffff3b3b : pageC(0xff2c2e36)));
     const SkRect bar = SkRect::MakeLTRB(fLoud.left(), fLoud.top() + 23, fLoud.right(), fLoud.top() + 26);
@@ -710,17 +705,22 @@ void MixerStrip::paintConsole(SkCanvas* c, const Ctx& x, Lit& lit) {
     const float tdb = shown(fTp > 1e-6f ? 20 * std::log10(fTp) : -99.f);
     if (tdb < -90) std::snprintf(tp, sizeof tp, "Peak -");
     else std::snprintf(tp, sizeof tp, "Peak %.1f", tdb);
-    const float pw = txtW(x, tp, 8.5f, false, true);
-    drawTxt(c, x, tp, fLoud.left(), fLoud.top() + 38, 8.5f, tdb > T.dbtp ? th.rec : lab, fLoud.width(), false, true);
     char tg[32];
     std::snprintf(tg, sizeof tg, "\xC2\xB7 target %g", T.lufs);
-    if (fLoud.left() + pw + 5 + txtW(x, tg, 8.5f, false, true) <= fLoud.right()) drawTxt(c, x, tg, fLoud.left() + pw + 5, fLoud.top() + 38, 8.5f, mut, 99, false, true);
+    // both at 9 points, or a little smaller where only that lets the target stand beside the peak
+    float size = 9;
+    auto both = [&] { return txtW(x, tp, size, false, true) + 5 + txtW(x, tg, size, false, true) <= fLoud.width(); };
+    if (!both()) { size = 8.5f; if (!both()) size = 9; }
+    const bool target = both();
+    drawTxt(c, x, tp, fLoud.left(), fLoud.top() + 38, size, tdb > T.dbtp ? th.rec : lab, fLoud.width(), false, true);
+    if (target) drawTxt(c, x, tg, fLoud.left() + txtW(x, tp, size, false, true) + 5, fLoud.top() + 38, size, lab, 99, false, true);
   }
   {
     auto readout = [&](const SkRect& r, const std::string& name, const std::string& val, SkColor ink) {
-      c->drawRRect(SkRRect::MakeRectXY(r, 4, 4), fillP(pageC(kRow)));
-      drawTxt(c, x, name, r.left() + 5, r.top() + 10, 8.5f, mut, r.width() - 42);
-      drawTxt(c, x, val, r.right() - 5 - txtW(x, val, 8.5f, false, true), r.top() + 10, 8.5f, ink, r.width(), false, true);
+      const float vw = txtW(x, val, 9, false, true), rad = corner(4, kCtlR);
+      c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fillP(pageC(kRow)));
+      drawFit(c, x, name, r.left() + 5, r.top() + 10.2f, 9, 8, lab, r.width() - 13 - vw);
+      drawTxt(c, x, val, r.right() - 5 - vw, r.top() + 10.2f, 9, ink, r.width(), false, true);
     };
     if (!fGuardRst.isEmpty()) {
       char gv[24];
@@ -737,7 +737,7 @@ void MixerStrip::paintConsole(SkCanvas* c, const Ctx& x, Lit& lit) {
       const float d = fLufsS - T.lufs;
       char n[24];
       std::snprintf(n, sizeof n, "Target %g", T.lufs);
-      readout(fTarget, n, signedText(d, on) + (on ? " LU" : ""), !on ? th.mut : std::fabs(d) <= 1 ? th.ok : d > 3 ? 0xffff6b6b : d > 1 ? th.warn : th.ink);
+      readout(fTarget, n, signedText(d, on) + (on ? " LU" : ""), !on ? lab : std::fabs(d) <= 1 ? th.ok : d > 3 ? 0xffff6b6b : d > 1 ? th.warn : th.ink);
       const SkRect q = SkRect::MakeLTRB(fTarget.left() + 5, fTarget.bottom() - 8, fTarget.right() - 5, fTarget.bottom() - 4);
       auto at = [&](float v) { return q.left() + std::clamp((v + 12) / 18, 0.f, 1.f) * q.width(); };
       c->drawRRect(SkRRect::MakeRectXY(q, 2, 2), fillP(pageC(kWell)));
@@ -747,7 +747,7 @@ void MixerStrip::paintConsole(SkCanvas* c, const Ctx& x, Lit& lit) {
     }
     if (!fStereo.isEmpty()) {  // +1 = left and right are the same, 0 = very wide, below 0 cancels in mono
       const bool on = std::max(fL, fR) > 1e-3f;
-      readout(fStereo, "Stereo", on ? signedText(fCorr, true, 2) : "–", on && fCorr < 0 ? 0xffff6b6b : on ? th.ink : th.mut);
+      readout(fStereo, "Stereo", on ? signedText(fCorr, true, 2) : "–", on && fCorr < 0 ? 0xffff6b6b : on ? th.ink : lab);
       const SkRect q = SkRect::MakeLTRB(fStereo.left() + 5, fStereo.bottom() - 8, fStereo.right() - 5, fStereo.bottom() - 4);
       const float px = q.centerX() + std::clamp(fCorr, -1.f, 1.f) * q.width() / 2;
       c->drawRRect(SkRRect::MakeRectXY(q, 2, 2), fillP(pageC(kWell)));
@@ -767,29 +767,32 @@ void MixerStrip::paintConsole(SkCanvas* c, const Ctx& x, Lit& lit) {
     if (l) {
       for (float x0 : {fLevels.left(), fLevels.right() - l->bar})
         c->drawRect(SkRect::MakeLTRB(x0, fLevels.top(), x0 + l->bar, fLevels.bottom()), fillP(0xff101217));
-      paintFaderGroove(c, *l, rail, capRect().centerY(), t ? t->color : 0xffd8dae0);
+      paintFaderGroove(c, *l, rail, capRect().centerY(), t ? shownCol(t->color) : 0xffd8dae0);
       c->drawLine(rail.left() + 1, y0, rail.right() - 1, y0, strokeP(withAlpha(th.ink, 0.35f), 1));
     } else {
       const int n = fShortMaster ? kColumn : o.fader;
-      const SkColor in = th.light ? mix(col, th.display, 0.13f) : mix(col, pageC(kWell), 0.13f);  // a little of the channel's colour in the well
+      const SkColor in = th.light ? mix(col, th.display, 0.13f) : th.flat ? pageC(kWell) : mix(col, pageC(kWell), 0.13f);  // a little of the channel's colour in the well (the flat look: a plain one)
       if (n == kTwinColumn) {
         const float bw = columnSize(n, master()).bar;
-        for (float x0 : {fCol.left() + 1, fCol.right() - 1 - bw}) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(x0, fCol.top(), x0 + bw, fCol.bottom()), 3.5f, 3.5f), fillP(in));
-      } else c->drawRRect(SkRRect::MakeRectXY(fCol, n == kColourBars ? 2 : 4, n == kColourBars ? 2 : 4), fillP(in));
+        for (float x0 : {fCol.left() + 1, fCol.right() - 1 - bw}) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(x0, fCol.top(), x0 + bw, fCol.bottom()), corner(3.5f, kMarkR), corner(3.5f, kMarkR)), fillP(in));
+      } else {
+        const float rad = corner(n == kColourBars ? 2 : 4, kCtlR);
+        c->drawRRect(SkRRect::MakeRectXY(fCol, rad, rad), fillP(in));
+      }
     }
     struct Tick { double db; const char* t; };
     const bool finer = fOpen == MixerPanel::kSecLevel && !brief;  // the opened level: every 6 dB
     for (Tick k : {Tick{6, "+6"}, Tick{0, "0"}, Tick{-6, "6"}, Tick{-12, "12"}, Tick{-18, "18"}, Tick{-24, "24"}, Tick{-40, "40"}}) {
       if (!nums || (brief && k.db == -40) || (!finer && (k.db == -6 || k.db == -18))) continue;
       const float yy = rail.bottom() - faderPos(std::pow(10, k.db / 20)) * rail.height();
-      drawTxt(c, x, k.t, numR - txtW(x, k.t, 7.5f, false, true), std::min(yy + 2.7f, rail.bottom()), 7.5f, pageC(k.db == 0 ? 0xff8a8e9b : 0xff666b79), 99, false, true);
+      drawTxt(c, x, k.t, numR - txtW(x, k.t, 9, false, true), std::min(yy + 3.2f, rail.bottom()), 9, k.db == 0 ? ink : lab, 99, false, true);
     }
   }
-  if (!fNum.isEmpty()) drawTxt(c, x, dbText(gain()), fFader.centerX(), fNum.top() + 10.5f, 9.5f, sel ? pageC(0xfff2f3f7) : lab, fNum.width(), true, true);
+  if (!fNum.isEmpty()) drawTxt(c, x, dbText(gain()), fFader.centerX(), fNum.top() + 10.8f, 10, sel ? ink : lab, fNum.width(), true, true);
   if (!fOpenReads.isEmpty()) paintOpenReads(c, x);
   if (!fPeak.isEmpty()) {
     const float pk = fP->peakOf(master() ? "@master" : t ? t->id : "");
-    drawTxt(c, x, peakText(pk), fPeak.centerX(), fPeak.bottom() - 2, 7.5f, pk > 1 ? 0xffff6b6b : pageC(0xff737887), fPeak.width(), true, true);
+    drawTxt(c, x, peakText(pk), fPeak.centerX(), fPeak.bottom() - 2, 9, pk > 1 ? 0xffff6b6b : lab, fPeak.width(), true, true);
   }
   if (!fPan.isEmpty() && panKind() == 1) {
     if (fPanPlain) {  // a plain line with its middle marked
@@ -820,20 +823,20 @@ void MixerStrip::paintConsole(SkCanvas* c, const Ctx& x, Lit& lit) {
     flatBtn(lit, c, x, fDimR, "Dim", dim, th.warn, SK_ColorBLACK);
     flatBtn(lit, c, x, fSwapR, "L/R", swap, th.warn, SK_ColorBLACK);
   }
-  if (sel) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(12, b.bottom() - 3, b.right() - 12, b.bottom() - 1), 1, 1), fillP(withAlpha(pageC(kSelLamp), 0.85f)));  // a thin lamp under the buttons, no glow
+  if (sel) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(12, b.bottom() - 3, b.right() - 12, b.bottom() - 1), 1, 1), fillP(th.accent));  // a thin line under the buttons, in the one accent
 }
 
 void MixerStrip::paintConsoleOver(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   const song::Track* t = trk();
-  if (fP->focused(fTrack)) c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(1, 1), 5, 5), strokeP(th.accent, 2));
+  if (fP->focused(fTrack)) c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(1, 1), corner(5, kBoxR), corner(5, kBoxR)), strokeP(th.accent, 2));
   // the fader's cap, over the levels
   const SkRect cap = capRect();
   const float yy = cap.centerY();
-  if (const FaderLook* l = look()) paintFaderCap(c, *l, cap, t ? t->color : 0xffd8dae0, fDrag == Fader);
+  if (const FaderLook* l = look()) paintFaderCap(c, *l, cap, t ? shownCol(t->color) : 0xffd8dae0, fDrag == Fader);
   else if (fCapW > 0) {  // a plain line across the level
-    c->drawRect(SkRect::MakeLTRB(cap.left(), cap.bottom(), cap.right(), cap.bottom() + 1), fillP(0x73000000));
-    c->drawRect(cap, fillP(fDrag == Fader || th.light ? th.accent : selected() ? pageC(kSelLamp) : pageC(0xfff2f3f7)));
+    if (!th.flat) c->drawRect(SkRect::MakeLTRB(cap.left(), cap.bottom(), cap.right(), cap.bottom() + 1), fillP(0x73000000));
+    c->drawRect(cap, fillP(fDrag == Fader || th.light || selected() ? th.accent : pageC(0xfff2f3f7)));
   } else {
     const SkColor ink = fDrag == Fader || th.light ? th.accent : pageC(0xfff1f2f5);
     c->drawRRect(SkRRect::MakeRectXY(cap, 1, 1), fillP(ink));
@@ -846,19 +849,19 @@ void MixerStrip::paintConsoleOver(SkCanvas* c, const Ctx& x) {
   }
   if (fDrag == Fader && fNum.isEmpty()) {  // the value while dragging, beside the cap, unless it stands under the fader
     const std::string v = dbText(gain());
-    drawTxt(c, x, v, std::min(cap.right() + 9, fW - 4 - txtW(x, v, 9, false, true)), yy - 7, 9, pageC(0xffb9bcc8), 99, false, true);
+    drawTxt(c, x, v, std::min(cap.right() + 9, fW - 4 - txtW(x, v, 9.5f, false, true)), yy - 7, 9.5f, inkC(), 99, false, true);
   }
   if (!fPan.isEmpty()) paintPan(c, x);
   // a Clash mark on every picture (Settings > Mixer > Clash marks): the channel that fights this one for the same part of
   // the sound, as its number in red. The Clash picture says it itself.
   if (fRival >= 0 && fP->opts.clashMarks && !fPic.isEmpty() && picture() != MixerOpts::kClash) {
     const std::string n = fP->rivalName(fRival);
-    const float w = txtW(x, n, 8, true, true) + 7;
-    const SkRect r = SkRect::MakeXYWH(fPic.right() - w - 3, fPic.top() + 3, w, 11);
+    const float w = txtW(x, n, 9, true, true) + 7;
+    const SkRect r = SkRect::MakeXYWH(fPic.right() - w - 3, fPic.top() + 3, w, 12);
     c->drawRect(r, fillP(0xe60b0c10));
-    drawTxt(c, x, n, r.centerX(), r.bottom() - 2.4f, 8, 0xffff4b6a, 99, true, true, true);
+    drawTxt(c, x, n, r.centerX(), r.bottom() - 2.7f, 9, 0xffff4b6a, 99, true, true, true);
   }
-  if (fFlashT > 0) c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(1, 1), 5.5f, 5.5f), strokeP(calmFlash ? 0x80ff3b3b : 0xffff3b3b, 2));  // it clipped
+  if (fFlashT > 0) c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(1, 1), corner(5.5f, kBoxR), corner(5.5f, kBoxR)), strokeP(calmFlash ? 0x80ff3b3b : 0xffff3b3b, 2));  // it clipped
   if (hovered() && !gripRect().isEmpty()) c->drawRect(gripRect().makeInset(1, 0), fillP(withAlpha(th.accent, fDrag == Grip ? 0.7f : 0.25f)));  // the width grip
 }
 

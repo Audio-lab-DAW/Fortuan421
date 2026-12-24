@@ -46,6 +46,16 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   Band width; Drum Bus: what the bus adds over the frequencies, with points for Drive, Crunch, the Boom and its pitch, and
   a line for Damp; Prism: how much later each frequency arrives, worked out as the engine places its sections, with a
   point for Pitch and Stages and a ring for Spread). Keystone uses the reverbs' room picture in `fx_pics.cpp`, with the twelve notes it keeps under it (a click on a note makes an own scale from there; docs/keystone.md, In Fortuan Native).
+  `fx_pics3.cpp`: the note effects and two small tools. Grey is what was played, the device's colour what the instrument
+  gets. Note Delay, Note Length, Bend and Strum: the time itself on an axis with the song's note values (drag a synced one
+  and it takes the nearest note value, `Time`); Quantize: how far notes are pulled, the swung line, the zone left alone;
+  Velocity: played against sounding, two corners and the bend; Note Filter: a box over the keyboard; Latch and Mono: every
+  way they can work one under the other, a click picks it (`tap`, no grab points); Randomize: the band notes land in; Note
+  Repeats and Accent: the row of hits with length, fade, end, the Euclid rhythm's steps, hits and turn, or the accent's
+  depth, lift and width; Harmonize: how loud the added notes are; Step Sequencer: the row to draw, pitches above, levels
+  under them (`press`, a fast move fills the steps it jumped over, a double-click puts a step back); Note LFO: delay, fade,
+  depth and the length of one wave; MIDI Toolkit: the keys that pass, the note, two more notes and the echoes; Phase
+  Rotate: the wave before and after and the lag over the frequencies; Sample Delay: a hit before or after "in time".
   **Effects whose sound is a list.** Five effects are played from a list in the song, not from numbers: the LFO
   Shaper and the Volume Shaper from a drawn curve (`p.pts`), the Multi Shaper from four (`p.pts_flt`, `pts_pan`,
   `pts_wid`, `pts_crs`), Step FX and Tape Stop from steps (`p.steps`). Black Hole keeps its second state as an object
@@ -78,6 +88,9 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   alone). `tools/native-lab/fx_controls_more.py` adds them and Chord's 36 presets to catalog.json and can be run
   again after a merge. Chord's picture is three octaves of keys (`chordPaint`, `chordTap` in fx_pics2.cpp); the Echo
   picture shows the note value and "left, right", and its time point steps through the note values.
+  The same tool puts back the settings that fifteen Clipper presets had lost since the old app's Clipper was rebuilt.
+  An effect preset with the name and the settings of an earlier one of its effect is its `Preset::twin`: the lists show
+  the earlier one, the id still loads. `devices_test` fails when two names in one effect's list hold the same settings.
   A preset's on/off for a key that is no box went to the song as the text "0" or "1" (`Preset::text`), which
   dev_tdelay.h reads as on whatever it says, and dev_md.h's bands as on unless it is a real false. So every Tape
   delay preset chosen in the app played ping-pong, and the Transient Shaper's band presets shaped all three bands.
@@ -117,6 +130,8 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - Edits go through `DevicePanel::editGrid(g, key)`: key `g` = a new scene (modules, cables, words), `gk:<module>:<knob>` = a number, sent
   live as `g<module>_<knob>`, `gpos` = only places, the engine hears nothing. The window stays on its track while the dock shows another.
 - The view (corner, zoom) is kept per track by the dock, not in the song. No timers; cables and waves stand still.
+- Drawn from the back: the ground, the cables, the modules, the plugs in their sockets. A cable never runs over a module's name
+  or dials (24 Dec 2026). The pointer on a socket brings that socket's cables to the front, so a route can still be followed.
 - Test: `fortuan_native_grid_test` (needs the engine), real clicks in the whole app.
 
 ## The Sampler's Zones and the wavetable editor (`rest/inst_windows.cpp`)
@@ -399,8 +414,10 @@ A cast is a recorded sound as a wavetable that keeps how it moves: single cycles
 - The library: `devices/cast.h` (`analyse`, `blend`, the cycle tools, `read` / `write`). It draws nothing. The word people see is `cast::kShownName`; how overtones mix unless told otherwise is `cast::Mix::deep` (false = evenly, true = in decibels). Both stand in that one place.
 - The song keeps them in `casts`, one record each: `k` (its number), `name`, `root`, `cents`, `len` (seconds), `pos` (places, 0 to 1), `h16` (each cycle's harmonics 1 to 255, sine parts then cosine parts, 16 bit, base64), `pc` and `lc` (the curves as place, value, place, value ...), `at16` / `atr` / `atg` / `ate` / `atx` (the attack: samples, rate, what 1 stands for, where the body takes over, over how long), and `aid`, `set`, `mix` (where it came from). Every edit gives a cast a new number and repoints the instruments in the same undo step (`Song::setCasts`), as with tables.
 - Ballistic plays the cast `acn` on oscillator A and `bcn` on B (0 = its table). The fifteen settings of A are `acn acm acs acp acl acb ace aco acj acz aca acv ack acr aci` (cast, hold, speed, pitch curve, level curve, start, end, loop, loop start, loop size, attack on, attack level, attack follows the keys, attack over the body, steps); B's begin with `b`. The scene adds the record as `_casta` / `_castb` (`model/scene.h`, `wtuInst`), only for the casts that are played. Matrix: sources 15 to 20 (pitch curve, level curve, place of A, then of B), targets 21 and 22 (speed of A and B).
+- The app's own casts have numbers under 0 (-1 to -12 recorded, -13 to -18 blends of those) and stand in `devices/casts.json`, the same records, some with `loop` (start, size: how it is played when picked). `cast::find` looks in the song and there, `cast::builtIns` lists them (`devices/cast_sounds.cpp`), and the scene gets them through `fm::scene::appCast`, which song.cpp sets. A song or a preset holds only the number: no copy, no undo step for a record, and a preset sounds everywhere a preset is played (browser, Push, similar sounds). So a released number is never changed, reused or taken out; a new sound gets the next one down. An edit in the Edit window, or a new name, makes the song's own copy for that oscillator alone.
+- They are made by `tools/native-lab/ballistic_sounds.cpp` from the recipe `ballistic_sounds.json`: one note of a preset of Fortuan's own instruments each (some with vibrato and a slide), heard with `analyse`, and blends of them. Nothing recorded elsewhere. `--only=-19` adds one and copies the rest. The 17 presets that play them have ids with `s_`. `tools/native-lab/preset_casts.py` fills the records in for measuring programs that play an instrument by itself.
 - Where a cast is read at a moment is `castPlace` in `native/dsp/cast_place.h`. The engine and a picture of the playhead both use it.
-- The panel (tabs A and B): **Source** is Table or Cast (`DevicePanel::addCast`), with the cast's name and its list: the song's casts, "From a sound…" (the song's audio, "Load a file…"). Going back to the table remembers the cast while the app runs. The groups follow Source: a group of a design line can show only while a setting is on or off (`{acn} Body`, `{!acn} Table`) and stand under the one before it (`& Tune`), `devices/design.h`. The settings are ordinary catalog parameters, put into `catalog.json` by `tools/native-ui/ballistic_cast_catalog.py`; their starting values must stay those of `venom.cpp`.
+- The panel (tabs A and B): **Source** is Table or Cast (`DevicePanel::addCast`), with the cast's name and its list: the song's casts, "From Fortuan" (the app's own), "From a sound…" (the song's audio, "Load a file…"). Going back to the table remembers the cast while the app runs. The groups follow Source: a group of a design line can show only while a setting is on or off (`{acn} Body`, `{!acn} Table`) and stand under the one before it (`& Tune`), `devices/design.h`. The settings are ordinary catalog parameters, put into `catalog.json` by `tools/native-ui/ballistic_cast_catalog.py`; their starting values must stay those of `venom.cpp`.
 - A sound comes in through `rest/casts.h` (`castFromSound`): from the panel's list, a file dropped on the picture (`DevicesDock::castDrop`, the oscillator it shows) or "To a Ballistic cast" in an audio clip's menu. It is listened to on a job thread, the picture says "Listening…" meanwhile; then the cast, the recording (12 seconds at most) and the oscillator that plays it come as one undo step. A sound that does not die away starts with a loop back and forth.
 - Two windows, opened from that list (`rest/cast_windows.cpp`, on `rest/track_sheet.h`, which Zones and Tables use too). They stay on their track and oscillator and follow undo. The 3D pictures are `drawStack` again; how they are turned is never saved.
   - **Edit…**: the cycles at their places, the two curves, the cycle tools (for the chosen cycles, else for all), and "Listen again" with other settings while the recording is in the song. Every change is one undo step under a new number; a blend made of the cast finds it under that number. Editing a blend by hand makes it a sound of its own (its `mix` goes).

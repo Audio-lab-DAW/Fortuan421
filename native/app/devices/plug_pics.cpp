@@ -44,7 +44,7 @@ void plate(SkCanvas* c, const SkRect& r, SkColor a, SkColor b) {
   SkPoint pts[2] = {{r.left(), r.top()}, {r.left(), r.bottom()}};
   SkColor cs[2] = {a, b};
   SkPaint p;
-  p.setShader(SkGradientShader::MakeLinear(pts, cs, nullptr, 2, SkTileMode::kClamp));
+  if (ui::flatLook()) p.setColor(ui::flatRun(a, b)); else p.setShader(SkGradientShader::MakeLinear(pts, cs, nullptr, 2, SkTileMode::kClamp));
   c->drawRect(r, p);
 }
 

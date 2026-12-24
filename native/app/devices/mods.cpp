@@ -134,6 +134,7 @@ Value newModulator(const std::string& type) { return newMod(type, ""); }
 // the orbit in the corner of an LFO's picture (the old app's): one lap a cycle, counter-clockwise from the right. The ring and
 // the rate are part of the picture, the dot and the degrees move over it
 static SkRect orbitAt(const SkRect& b) { return SkRect::MakeXYWH(b.right() - 27, b.top() + 6, 18, 18); }
+constexpr float kReadRow = 20;  // the row at the top that belongs to them: the wave stays under it
 
 void ModPicture::follow(double beat, double bpm) {
   double ph = -1;
@@ -174,6 +175,7 @@ void ModPicture::paint(SkCanvas* c, const Ctx& x) {
   if (mod.isNull()) return;
   const ModType& T = typeOf(mod.get("type").str());
   SkRect r = b.makeInset(8, 10);
+  if (orbit && mod.get("type").str() == "lfo") r.fTop += kReadRow;
   p.setColor(withAlpha(x.th.line, 0.5f));
   c->drawLine(r.left(), r.centerY(), r.right(), r.centerY(), p);
   if (mod.get("type").str() == "steps") {
@@ -253,7 +255,7 @@ ModulatorsView::ModulatorsView(bool inDevice) : fIn(inDevice) {
     mid = add<View>();
     mid->row().gap(8).alignItems(0).grow(1).shrink(1);
     fPic = mid->add<ModPicture>();
-    fPic->width(104).height(104);
+    fPic->width(96).height(96);  // 8 points go to the routes under it: a route's dial needs 56 with its number (ui::Dial, a trim is 50 high)
   } else {
     row().gap(8).padding(6, 8).alignItems(0);
     fTabs = add<View>();
@@ -269,7 +271,7 @@ ModulatorsView::ModulatorsView(bool inDevice) : fIn(inDevice) {
   fBody->grow(1).gap(4);
   if (fIn) {
     auto* sc = add<ScrollView>();
-    sc->height(48);
+    sc->height(56);
     fRoutes = sc->content();
   }
 }

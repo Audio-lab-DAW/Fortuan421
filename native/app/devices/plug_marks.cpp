@@ -414,6 +414,7 @@ bool drawPlugMark(SkCanvas* c, const SkRect& box, const std::string& kind, const
   c->scale(k, k);
   SkPoint ip[2] = {{0, 4}, {0, 36}};
   SkColor ic[2] = {ink.top, ink.bottom};
+  const bool flat = ui::flatLook();  // one colour
   const sk_sp<SkShader> light = SkGradientShader::MakeLinear(ip, ic, nullptr, 2, SkTileMode::kClamp);
   for (const Layer& l : it->second.layers) {
     SkPaint p;
@@ -423,7 +424,7 @@ bool drawPlugMark(SkCanvas* c, const SkRect& box, const std::string& kind, const
     p.setStyle(l.w > 0 ? SkPaint::kStroke_Style : SkPaint::kFill_Style);
     p.setStrokeWidth(l.w);
     if (l.col == 0) {
-      p.setShader(light);
+      if (flat) p.setColor(ui::flatRun(ink.top, ink.bottom)); else p.setShader(light);
       p.setAlphaf(l.alpha);
     } else {
       p.setColor(ui::withAlpha(l.col == 1 ? ink.accent : ink.cut, l.alpha));

@@ -33,8 +33,10 @@
 #include "include/core/SkRRect.h"
 #include "include/effects/SkDashPathEffect.h"
 #include "mixer/fader_looks.h"
+#include "mixer/blind.h"
 #include "mixer/mixer.h"
 #include "mixer/pic_view.h"
+#include "mixer/stage.h"
 #include "mixer/strip_draw.h"
 #include "scene.h"
 
@@ -43,8 +45,8 @@ using namespace strip;
 using fm::Value;
 
 namespace {
-constexpr float kBarH = 30, kItemH = 20;
-constexpr SkColor kBarBg = 0xff191c21, kMixA = 0xff4f8ef7, kMixB = 0xfff5c84c;
+constexpr float kBarH = 30, kItemH = 20, kTick = 12, kTickRoom = 15;  // a tick box, and how far it moves the words
+constexpr SkColor kBarBg = 0xff191c21;
 
 Value abOf(song::Song* S) { return S ? S->value().get("mxab") : Value(); }
 int curOf(const Value& ab) { const Value c = ab.get("cur"); return c.isNum() && c.num() >= 0.5 ? 1 : 0; }
@@ -80,7 +82,7 @@ View* askLine(Window& w, const std::string& title, const std::string& initial, c
   Box* b = box.get();
   b->padding(10).gap(6).width(276);
   b->question = true;
-  b->add<Label>(title, 1, Label::Mut);
+  b->add<Label>(title, 1, Label::Lab);
   View* row = b->add<View>();
   row->row().gap(6).alignItems(1);
   TextField* tf = row->add<TextField>(initial, hint, 206);
@@ -193,43 +195,43 @@ class CompareBar : public View {
     const Theme& th = x.th;
     const SkRect b = bounds();
     // a box, so the layout check takes it as covering the arrangement's texts under the Mixer
-    c->drawRRect(SkRRect::MakeRectXY(b, 8, 8), fillP(pageC(kBarBg)));
-    c->drawRRect(SkRRect::MakeRectXY(b.makeInset(.5f, .5f), 7.5f, 7.5f), strokeP(pageC(kSlateLine)));
-    const SkColor lab = pageC(0xffb9bcc8), mut = pageC(0xff8a8e9b), ink = pageC(0xffececf1);
-    if (!fR[Differ].isEmpty()) drawTxt(c, x, fLeft, fR[Differ].left(), fR[Differ].centerY() + 3.6f, 10, fP->blind() || fP->mixWaiting() >= 0 ? pageC(kSelLamp) : mut, fR[Differ].width());
+    c->drawRRect(SkRRect::MakeRectXY(b, corner(8, kBoxR), corner(8, kBoxR)), fillP(pageC(kBarBg)));
+    c->drawRRect(SkRRect::MakeRectXY(b.makeInset(.5f, .5f), corner(7.5f, kBoxR), corner(7.5f, kBoxR)), strokeP(pageC(kSlateLine)));
+    const SkColor lab = labC(), ink = inkC();
+    const float rad = corner(5, kCtlR);
+    if (!fR[Differ].isEmpty()) drawTxt(c, x, fLeft, fR[Differ].left(), fR[Differ].centerY() + 3.6f, 10, fP->blind() || fP->mixWaiting() >= 0 ? ink : lab, fR[Differ].width());
     const int cur = fP->mixAB();
     for (int k : {0, 1}) {
       const SkRect r = fR[k ? ChipB : ChipA];
       if (r.isEmpty()) continue;
       const bool on = k == cur, wait = fP->mixWaiting() == k;
-      const SkColor col = k ? kMixB : kMixA;
-      c->drawRRect(SkRRect::MakeRectXY(r, 5, 5), fillP(pageC(fHover == (k ? ChipB : ChipA) ? 0xff2a2e37 : kRow)));
-      if (on) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(.5f, .5f), 4.5f, 4.5f), strokeP(withAlpha(col, 0.85f)));
-      else if (wait) {
-        SkPaint d = strokeP(withAlpha(col, 0.85f));
+      // the mix you hear is the chosen one: solid in the accent, like every choice
+      c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fillP(on ? th.accentFill : pageC(fHover == (k ? ChipB : ChipA) ? 0xff2a2e37 : kRow)));
+      if (wait && !on) {
+        SkPaint d = strokeP(th.accent);
         const SkScalar iv[] = {3, 2};
         d.setPathEffect(SkDashPathEffect::Make(SkSpan<const SkScalar>(iv, 2), 0));
-        c->drawRRect(SkRRect::MakeRectXY(r.makeInset(.5f, .5f), 4.5f, 4.5f), d);
+        c->drawRRect(SkRRect::MakeRectXY(r.makeInset(.5f, .5f), rad, rad), d);
       }
       const SkRect q = SkRect::MakeXYWH(r.left() + 3, r.centerY() - 7, 14, 14);
-      c->drawRRect(SkRRect::MakeRectXY(q, 4, 4), fillP(on ? col : mix(col, pageC(kRow), 0.4f)));
-      drawTxt(c, x, k ? "B" : "A", q.centerX(), q.centerY() + 3.4f, 9.5f, on ? (k ? 0xff0b0c0f : SK_ColorWHITE) : pageC(0xffd8dae0), 99, true, false, true);
+      c->drawRRect(SkRRect::MakeRectXY(q, corner(4, kMarkR), corner(4, kMarkR)), fillP(on ? withAlpha(th.onAccent, 0.22f) : pageC(0xff3a3f4b)));
+      drawTxt(c, x, k ? "B" : "A", q.centerX(), q.centerY() + 3.4f, 9.5f, on ? th.onAccent : ink, 99, true, false, true);
       float tx = q.right() + 5;
       if (fLevel < 3) {
         const std::string n = fP->mixName(k);
-        drawTxt(c, x, n, tx, r.centerY() + 3.6f, 10, on ? ink : lab, fNameW[k] + 0.5f, false, false, on);
+        drawTxt(c, x, n, tx, r.centerY() + 3.6f, 10, on ? th.onAccent : lab, fNameW[k] + 0.5f, false, false, on);
         tx += fNameW[k] + 7;
       }
-      if (fLevel < 1) drawTxt(c, x, lufsText(shownLufs(k)) + " LUFS", tx, r.centerY() + 3.4f, 9, mut, 99, false, true);
+      if (fLevel < 1) drawTxt(c, x, lufsText(shownLufs(k)) + " LUFS", tx, r.centerY() + 3.4f, 9, on ? th.onAccent : lab, 99, false, true);
     }
     auto button = [&](Part p, const std::string& label, bool isOn, bool toggle) {
       const SkRect r = fR[p];
       if (r.isEmpty()) return;
-      c->drawRRect(SkRRect::MakeRectXY(r, 5, 5), fillP(isOn ? mix(th.accent, pageC(kRow), 0.34f) : pageC(fHover == p ? 0xff2a2e37 : kRow)));
+      c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fillP(pageC(fHover == p ? 0xff2a2e37 : kRow)));
       float tx = r.left() + 8;
-      if (toggle) {  // a small lamp: lit while it is on
-        c->drawCircle(r.left() + 9, r.centerY(), 2.6f, fillP(isOn ? th.accent : pageC(0xff3a3f4b)));
-        tx += 8;
+      if (toggle) {  // a tick box, as for every on and off setting
+        drawTick(c, th, SkRect::MakeXYWH(r.left() + 6, r.centerY() - kTick / 2, kTick, kTick), isOn ? 1.f : 0.f, fHover == p);
+        tx += kTickRoom;
       }
       drawTxt(c, x, label, tx, r.centerY() + 3.6f, 10, isOn ? ink : lab, r.width() - (tx - r.left()) - 4);
     };
@@ -283,7 +285,7 @@ class CompareBar : public View {
       case Match: {
         char t[160];
         if (fP->matchOn() && !fP->matchCan()) std::snprintf(t, sizeof t, "Match loudness cannot turn anything down while Bit perfect is on (Settings, Audio)");
-        else if (fP->matchDb() < -0.04f) std::snprintf(t, sizeof t, "Match loudness: the mix that is on is the louder one and plays %.1f dB quieter, only while you listen", -fP->matchDb());
+        else if (fP->matchDb() < -0.04f && !fP->blind()) std::snprintf(t, sizeof t, "Match loudness: the mix that is on is the louder one and plays %.1f dB quieter, only while you listen", -fP->matchDb());
         else std::snprintf(t, sizeof t, "Match loudness: the louder mix is turned down while you listen, so louder does not win. The song and exports stay as they are.");
         return t;
       }
@@ -350,7 +352,7 @@ class CompareBar : public View {
         if (p == ChipA || p == ChipB) {
           const int k = p == ChipB;
           w[p] = 3 + 14 + (level < 3 ? 5 + nameW[k] : 0) + (level < 1 ? 7 + lufsW[k] : 0) + 7;
-        } else w[p] = tw(level < 2 ? longs[p] : shorts[p]) + 16 + (p == Copy || p == Keep ? 0 : 8);
+        } else w[p] = tw(level < 2 ? longs[p] : shorts[p]) + 16 + (p == Copy || p == Keep ? 0 : kTickRoom);
         sum += w[p] + gap;
       }
       return sum - gap;
@@ -392,11 +394,11 @@ class BlindCover : public View {
   void paint(SkCanvas* c, const Ctx& x) override {
     const SkRect b = bounds();
     c->drawRect(b, fillP(pageC(kSlate)));
-    const SkColor ink = pageC(0xffececf1), mut = pageC(0xff8a8e9b);
+    const SkColor ink = inkC(), lab = labC();
     const float cy = b.centerY();
     drawTxt(c, x, "Blind test", b.centerX(), cy - 16, 15, ink, b.width() - 20, true, false, true);
-    drawTxt(c, x, "1 and 2 on the pill are your two mixes, in an order you do not know.", b.centerX(), cy + 4, 11, mut, b.width() - 20, true);
-    drawTxt(c, x, "Listen, decide, then switch Blind test off: it tells you which was which.", b.centerX(), cy + 20, 11, mut, b.width() - 20, true);
+    drawTxt(c, x, "1 and 2 on the pill are your two mixes, in an order you do not know.", b.centerX(), cy + 4, 11, lab, b.width() - 20, true);
+    drawTxt(c, x, "Listen, decide, then switch Blind test off: it tells you which was which.", b.centerX(), cy + 20, 11, lab, b.width() - 20, true);
   }
 };
 
@@ -410,9 +412,10 @@ class HistRow : public View {
     if (fI >= (int)fP->history().size()) return;
     const SkRect b = bounds();
     const bool on = fI == fP->historyAt(), later = fI > fP->historyAt();
-    if (on) c->drawRRect(SkRRect::MakeRectXY(b, 5, 5), fillP(withAlpha(x.th.accent, 0.22f)));
-    else if (hovered()) c->drawRRect(SkRRect::MakeRectXY(b, 5, 5), fillP(pageC(kRow)));
-    drawTxt(c, x, fP->history()[fI].text, b.left() + 8, b.centerY() + 3.8f, 11, withAlpha(on ? pageC(0xffececf1) : pageC(0xffb9bcc8), later ? 0.4f : 1.f), b.width() - 16);
+    const float rad = corner(5, kCtlR);
+    if (on) c->drawRRect(SkRRect::MakeRectXY(b, rad, rad), fillP(x.th.accentFill));
+    else if (hovered()) c->drawRRect(SkRRect::MakeRectXY(b, rad, rad), fillP(pageC(kRow)));
+    drawTxt(c, x, fP->history()[fI].text, b.left() + 8, b.centerY() + 3.8f, 11, withAlpha(on ? x.th.onAccent : labC(), later ? 0.5f : 1.f), b.width() - 16);
   }
   bool pointer(const PointerEvent& e, SkPoint) override;
 
@@ -434,13 +437,13 @@ class HistoryPop : public Box {
   std::string describe() const override { return "Mixer history"; }
   void fill() {
     clearChildren();
-    add<Label>("Mixer history", 1, Label::Mut, 600);
+    add<Label>("Mixer history", 1, Label::Lab, 600);
     add<View>()->height(4);
     const int n = (int)fP->history().size();
     for (int i = n - 1; i >= std::max(0, n - kShown); --i) add<HistRow>(fP, this, i);
     add<View>()->height(5);
     Label* hint = add<Label>(n > 1 ? "Click a line to go back to it. Only Mixer moves are in here."
-                                   : "Nothing moved yet. Every move on the Mixer becomes a line here.", 1, Label::Mut);
+                                   : "Nothing moved yet. Every move on the Mixer becomes a line here.", 1, Label::Lab);
     hint->lines(2);
     relayout();
   }
@@ -516,6 +519,8 @@ void MixerPanel::doSwitch(int to) {
   song::Song* S = song();
   fWaitMix = -1;
   if (!S || to == mixAB()) { compareChanged(); return; }
+  noteStep(nullptr, true);  // the history has the mixer as it stood before: a first switch in a song just opened is a line too
+  mixHeardLook();
   const Value ab = abOf(S), now = mixCapture(S);
   const Value other = ab.get("other").isObj() ? ab.get("other") : now;  // the first time, B starts as a copy of A
   Value next = abWith(abWith(ab, "cur", Value::num(to)), "other", now);
@@ -525,6 +530,9 @@ void MixerPanel::doSwitch(int to) {
   fHistBusy = true;  // one line for the switch, not one for what it moved
   commit(true);
   fHistBusy = false;
+  if (onRecall) onRecall();
+  fMixOtherOf = abOf(S).get("other");  // the mix that was on is the other one now, with the loudness it was heard at
+  fMixCurOf = to;
   noteStep(fBlind ? "Mix switched" : to ? "Mix B on" : "Mix A on");
   valuesChanged();
   compareChanged();
@@ -553,14 +561,44 @@ void MixerPanel::pickMix(int pos) {
   doSwitch(to);
 }
 
+// Called where the song may have changed under the Mixer (an undo, a redo, another song) and before a copy.
+void MixerPanel::mixHeardLook() {
+  song::Song* S = song();
+  const Value other = abOf(S).get("other");
+  const int cur = mixAB();
+  bool changed = false;
+  if (S != fMixSong) {  // another song: nothing of it was heard yet
+    changed = fMixW[0] > 0 || fMixW[1] > 0;
+    fMixSong = S;
+    fMixPow[0] = fMixPow[1] = fMixW[0] = fMixW[1] = 0;
+    fMixKept.clear();
+  } else if (cur == fMixCurOf && !other.sameNode(fMixOtherOf) && !fm::equal(other, fMixOtherOf)) {
+    // the same mix is on and the other one holds something else: not a switch, the stored mix was written
+    double pow = 0, w = 0;
+    for (auto it = fMixKept.rbegin(); it != fMixKept.rend(); ++it)
+      if (fm::equal(it->of, other)) { pow = it->pow; w = it->w; break; }
+    changed = pow != fMixPow[1 - cur] || w != fMixW[1 - cur];
+    fMixPow[1 - cur] = pow;
+    fMixW[1 - cur] = w;
+  }
+  fMixOtherOf = other;
+  fMixCurOf = cur;
+  if (changed && fCmpBar) fCmpBar->invalidate();
+}
+
 void MixerPanel::copyMix() {
   song::Song* S = song();
   if (!S) return;
   const int cur = mixAB();
+  mixHeardLook();
+  fMixKept.push_back({abOf(S).get("other"), fMixPow[1 - cur], fMixW[1 - cur]});  // an undo of the copy brings this mix and its loudness back
   S->label(cur ? "Copy mix B to A" : "Copy mix A to B");
   S->setSongKey("mxab", abWith(abWith(abOf(S), "cur", Value::num(cur)), "other", mixCapture(S)));
   fMixPow[1 - cur] = fMixPow[cur];
   fMixW[1 - cur] = fMixW[cur];
+  fMixOtherOf = abOf(S).get("other");
+  fMixKept.push_back({fMixOtherOf, fMixPow[cur], fMixW[cur]});  // and a redo this one
+  if (fMixKept.size() > 8) fMixKept.erase(fMixKept.begin(), fMixKept.end() - 8);
   commit(false);
   compareChanged();
   if (window()) window()->notify(cur ? "Copied B to A" : "Copied A to B", 1);
@@ -597,6 +635,7 @@ void MixerPanel::setBlind(bool on) {
     static std::mt19937 rng{std::random_device{}()};
     fBlindSwap = (rng() & 1) != 0;
     fBlind = true;
+    fStage->close();  // the room's test sound stops, its picture is covered
     closeSettings();  // it names the mix that is on
     if (window() && fHistPop && window()->hasLayer(fHistPop)) window()->closeLayer(fHistPop);
     if (window()) window()->notify("Blind test: 1 and 2 are your two mixes. Switch it off to see which was which.", 0);
@@ -604,6 +643,14 @@ void MixerPanel::setBlind(bool on) {
     fBlind = false;
     if (window()) window()->notify("1 was " + mixName(blindMix(0)) + ", 2 was " + mixName(blindMix(1)) + ". " + mixName(mixAB()) + " is on.", 1);
   }
+  for (int k : {0, 1})  // the tips name the mixes: not while 1 and 2 stand for them in an order nobody knows
+    if (fMixBtn[k])
+      fMixBtn[k]->tip = fBlind ? "One of your two mixes. Switch the Blind test off to see which one it was."
+                        : k ? "Mix B: a second mix of the same song (volume, pan, mute, solo). The mix you leave keeps its settings."
+                            : "Mix A: the first of two mixes to compare (volume, pan, mute, solo). The mix you leave keeps its settings.";
+  mixHiddenFlag() = fBlind;  // the track headers, the strip beside the devices and the clips of muted tracks (mixer/blind.h)
+  if (fS->headers()) fS->headers()->placeMeters();
+  if (onBlind) onBlind(fBlind);
   if (fBody) fBody->setHidden(fBlind);
   if (fBlindView) fBlindView->setHidden(!fBlind);
   placeAll();
@@ -617,6 +664,7 @@ void MixerPanel::setBlind(bool on) {
 void MixerPanel::mixLoudnessIn(float ls, bool playing) {
   song::Song* S = song();
   if (!S || !window()) return;
+  if (S != fMixSong) mixHeardLook();  // another song: its mixes were not heard yet
   const double t = now();
   if (!playing || fRefShown) fMixSince = -1;
   else if (fMixSince < 0) fMixSince = t;
@@ -713,7 +761,9 @@ void MixerPanel::noteStep(const char* what, bool outside) {
   } else {
     std::string key;
     const std::string found = stepText(difs(S, fHist[fHistAt].mix, now), &key);
-    if (found.empty()) return;  // nothing the history follows has moved
+    // nothing the history follows has moved: no line, unless the step has a name of its own (a switch to a mix that still
+    // equals the other one, as B does right after a song is opened)
+    if (found.empty() && !what) return;
     if (outside) {  // an undo or a redo may have brought back a state the history knows: it stands there and loses no line
       for (int d = 1; d < (int)fHist.size(); ++d)
         for (int j : {fHistAt - d, fHistAt + d}) {
@@ -751,6 +801,7 @@ void MixerPanel::historyGo(int i) {
   S->recallMix(d.get("tracks"), d.get("master"), true, true, true, true, true);
   fHistAt = i;
   commit(true);
+  if (onRecall) onRecall();
   valuesChanged();
   fHistBusy = false;
 }

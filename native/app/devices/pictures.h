@@ -57,6 +57,9 @@ int step(const SkRect& in, float x);  // 0..15
 // draws the picture of a device into r (screen, grid and the family's drawing)
 void drawPicture(SkCanvas* c, const SkRect& r, const PicArgs& a);
 
+// a note effect's notes alone, without the screen (Harmonize's own picture); nothing is drawn for other devices
+void drawNotePicture(SkCanvas* c, const SkRect& b, const PicArgs& a);
+
 // the summed curve of Pro EQ bands alone, small (the Mixer's EQ picture); no bands = the flat line
 void drawEqCurve(SkCanvas* c, const SkRect& r, const std::vector<Band>& bands, SkColor col, const ui::Theme& th);
 

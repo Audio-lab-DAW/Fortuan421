@@ -1,6 +1,6 @@
 // Fortuan Native: the Mixer's picture menu, in two halves (Ilja's pick, 23 Dec 2026). On the left the four pictures that
 // tell you something (Tone, Clash, Punch, Ride), on the right the five that show the sound (Wave, Spectrum, Spectrogram,
-// EQ curve, Stereoscope) and "Off". Each entry is a small picture, its name and one line on what it is for. Under them:
+// EQ curve, Stereoscope) and "None". Each entry is a small picture, its name and one line on what it is for. Under them:
 // the colours and the look of the picture in use and the stereo picture as drop-downs. It opens from the Picture button
 // on the Mixer's pill (every channel) and with a right-click on one channel's picture (that channel's own).
 #include <algorithm>
@@ -13,6 +13,7 @@
 #include "mixer/mixer.h"
 #include "mixer/mixer_look.h"
 #include "mixer/pic_view.h"
+#include "pianoroll/tick_line.h"
 #include "yoga/Yoga.h"
 
 namespace fn::ui {
@@ -28,7 +29,7 @@ class PicRow : public View {
     View* t = add<View>();
     t->grow().shrink(1).gap(1);
     t->add<Label>(name, 2, Label::Ink, 600)->oneLine();
-    t->add<Label>(what, 1, Label::Mut)->lines(3);
+    t->add<Label>(what, 1, Label::Lab)->lines(3);
     tip = what;
   }
   std::function<bool()> on;
@@ -38,15 +39,22 @@ class PicRow : public View {
     const bool lit = on && on();
     SkPaint p;
     p.setAntiAlias(true);
-    if (lit || hovered() || fDown) {
-      p.setColor(lit ? withAlpha(x.th.accent, 0.22f) : withAlpha(x.th.ink, fDown ? 0.11f : 0.07f));
-      c->drawRRect(SkRRect::MakeRectXY(b, 6, 6), p);
+    const float rad = x.th.flat ? x.th.radius + 1 : 6;
+    if (lit || hovered() || fDown) {  // the chosen one has the face of every chosen picture tile (LookTile)
+      p.setColor(lit ? mix(x.th.accentFill, x.th.panel2, 0.34f) : withAlpha(x.th.ink, fDown ? 0.11f : 0.07f));
+      c->drawRRect(SkRRect::MakeRectXY(b, rad, rad), p);
+    }
+    if (lit) {
+      p.setStyle(SkPaint::kStroke_Style);
+      p.setColor(x.th.accent);
+      c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), rad, rad), p);
+      p.setStyle(SkPaint::kFill_Style);
     }
     drawMixerLook(c, x, fLook, SkRect::MakeXYWH(8, std::round(b.centerY() - 12), 34, 24), true);
     if (focused()) {
       p.setStyle(SkPaint::kStroke_Style);
       p.setColor(withAlpha(x.th.accent, 0.8f));
-      c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 6, 6), p);
+      c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), rad, rad), p);
     }
   }
   bool pointer(const PointerEvent& e, SkPoint p) override {
@@ -86,7 +94,7 @@ class PicMenu : public View {
     const song::Song* S = fP->song();
     const bool own = track > -2 && S && MixerPanel::picOf(track < 0 ? S->masterMxv : track < (int)S->tracks.size() ? S->tracks[track].mxv : "") >= 0;
     const std::string who = track == -2 ? "every channel" : track < 0 ? "the Master" : S && track < (int)S->tracks.size() ? S->tracks[track].name : "";
-    add<Label>("Picture of " + who + (own ? " (its own)" : ""), 1, Label::Mut)->oneLine();
+    add<Label>("Picture of " + who + (own ? " (its own)" : ""), 1, Label::Lab)->oneLine();
     View* halves = add<View>();
     halves->row().gap(10);
     auto half = [&](const char* title) {
@@ -106,7 +114,7 @@ class PicMenu : public View {
     View* right = half("Shows the sound");
     for (int i = 4; i < 9; ++i) put(right, MixerOpts::kPicOrder[i]);
     if (track == -2) {  // every channel: no picture at all
-      PicRow* off = left->add<PicRow>("pic.0", "Off", MixerPanel::picTip(-1));
+      PicRow* off = left->add<PicRow>("pic.0", "None", MixerPanel::picTip(-1));
       off->on = [this] { return fP->pictureOf(-2) < 0; };
       off->click = [this] { choose(-1); };
       fRows.push_back(off);
@@ -117,7 +125,7 @@ class PicMenu : public View {
       fRows.push_back(like);
     }
     // under the first half: the Clash mark on every other picture (the number of the channel that fights this one)
-    fMarks = left->add<Button>("Clash marks on every picture", [this] {
+    fMarks = left->add<TickLine>("Clash marks on every picture", [this] {
       fP->opts.clashMarks = !fP->opts.clashMarks;
       fP->optsChanged();
       fMarks->setOn(fP->opts.clashMarks);
@@ -125,6 +133,7 @@ class PicMenu : public View {
     fMarks->setOn(fP->opts.clashMarks);
     fMarks->tip = "On every picture: the number of the channel that fights this one for the same part of the sound, in red";
     YGNodeStyleSetMargin(fMarks->node(), YGEdgeTop, 4);
+    YGNodeStyleSetMargin(fMarks->node(), YGEdgeLeft, 8);
     View* foot = add<View>();
     foot->row().alignItems(1).gap(6);
     fLook = foot->add<Button>("Colours and look  \u25BE", [this] { more(false); });
@@ -191,7 +200,8 @@ class PicMenu : public View {
   MixerPanel* fP;
   int fTrack;
   std::vector<PicRow*> fRows;
-  Button *fLook = nullptr, *fScope = nullptr, *fMarks = nullptr;
+  Button *fLook = nullptr, *fScope = nullptr;
+  TickLine* fMarks = nullptr;
 };
 
 }  // namespace

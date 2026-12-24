@@ -34,6 +34,10 @@ wave). The language changes how things are drawn, never what they do.
    Solo, Record) is a solid colour and throws no glow on the panel around it; only the edges of the buttons beside it
    catch its light, as one sharp line whose strength follows how real light falls off (Ilja, 24 December; `Lit`,
    docs/native-ui/materials.md, "Light on edges only"). No new glow, grain, vignette, gradient or inner shadow.
+   The device pictures, the browser's device marks and the plug-in tiles follow it in this theme: where another theme
+   runs from one colour to another they take the one in the middle (`ui::flatRun`), a soft light is left out, and every
+   moving part stays. The helpers of `devices/inst_pics_kit.h` (`down`, `glowLine`, `spot`) do it by themselves;
+   `devices_test` looks at every paint of every picture.
 8. **Glass only where something is behind it.** A window that floats over the song may be glass. The bars and panels
    are solid.
 9. **One face per kind of control.** One button (`ui::flatFace`), one choice (`SegRow`), one list, one tick box or
@@ -96,7 +100,7 @@ GS2 IC2 LB1 NU1 DN3):
 | Clips | a soft title bar, selected as now | the flat theme (`lkHead` -0.38) |
 | Glass | windows only: bars and panels solid | built in the flat theme (step 2) |
 | Icons | family colours kept | no change |
-| Small labels | normal writing, no capitals | built, every theme (step 3; the note editors and the captions inside device pictures after it); the Mixer with step 6 |
+| Small labels | normal writing, no capitals | built, every theme (step 3; the note editors and the captions inside device pictures after it; the Mixer with step 6) |
 | Numbers | the text typeface, digits of equal width (`fn::utf8::drawDigits`, core/safe_text.h) | built, every theme (step 3: `TextKit::mono()` and `Label::mono()` give it) |
 | Size | roomy | the Density setting |
 
@@ -205,7 +209,8 @@ Only a theme with `flat` (key `lkFlat`) does what follows; Orbit night and the o
 - **Note editors**: the same, see "Flat controls" in pianoroll.md.
 - **Captions inside device pictures**: `text(..., bold)` in devices/inst_pics_kit.h is semibold; a caption is written
   normally and one point larger than its capitals were ("Reaction", "Fire control"). They keep the picture's colours.
-- Not part of it: the Mixer (step 6), the Push's display, the widget gallery.
+- **The Mixer**: the same, see "The flat look" in mixer.md.
+- Not part of it: the Push's display, the widget gallery.
 
 ## Order of the roll-out
 
@@ -216,5 +221,6 @@ Only a theme with `flat` (key `lkFlat`) does what follows; Orbit night and the o
 3. Controls and Settings: tick boxes, choices, value bars, numbers and labels. (built, every theme)
 4. Windows and menus.
 5. Devices and instruments.
-6. Mixer and note editors, with the threads that redesign them. (note editors built, every theme)
+6. Mixer and note editors, with the threads that redesign them. (note editors built, every theme; the Mixer's
+   Console and Focus views, compare bar and menus built, its corners and greys in the flat theme)
 7. The clean-up: literal colours into the theme, and a check in the build that refuses new ones.

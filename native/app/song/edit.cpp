@@ -1082,7 +1082,7 @@ bool Song::deleteTrack(int track) {
 
 bool Song::showLane(int track, const std::string& key, bool on) {
   if (track < 0 || track >= (int)tracks.size()) return false;
-  fm::Tx t = fStore.begin(on ? "Show lane" : "Hide lane");
+  fm::Tx t = tx(on ? "Show lane" : "Hide lane", false);
   Value tr = t.root().get("tracks").at(track);
   std::vector<Value> L = items(tr.get("lanes")), out;
   bool has = false;
@@ -1273,7 +1273,7 @@ bool Song::setEnvOff(const std::vector<std::pair<std::string, std::string>>& ck,
 }
 
 bool Song::setLaneOff(int track, const std::string& key, bool off) {
-  fm::Tx t = fStore.begin(off ? "Automation off" : "Automation on");
+  fm::Tx t = tx(off ? "Automation off" : "Automation on", false);
   const Value& R = t.root();
   if (key.rfind("p:", 0) == 0) {
     Value O = R.get("pautoOff").isObj() ? R.get("pautoOff") : fm::emptyObj();
@@ -1310,7 +1310,7 @@ bool Song::lanesOn() {
 
 bool Song::removeLane(int track, const std::string& key, bool archive) {
   if (track < 0 || track >= (int)tracks.size()) return false;
-  fm::Tx t = fStore.begin(archive ? "Archive automation" : "Remove automation");
+  fm::Tx t = tx(archive ? "Archive automation" : "Remove automation", false);
   const Value& R = t.root();
   Value tr = R.get("tracks").at(track);
   std::vector<Value> L = items(tr.get("lanes")), keep;

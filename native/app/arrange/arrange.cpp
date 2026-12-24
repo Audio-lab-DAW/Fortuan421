@@ -32,6 +32,7 @@
 #include "include/core/SkVertices.h"
 #include "include/core/SkRRect.h"
 #include "mixer/mixer.h"
+#include "mixer/blind.h"
 #include "yoga/Yoga.h"
 #include "core/safe_text.h"
 
@@ -167,6 +168,7 @@ void ArrangeScreen::soundChanged(bool reload) {
     if (onSound) onSound();
     if (onSettle) onSettle();
   }
+  if (onMix) onMix();
 }
 
 ArrangeScreen::~ArrangeScreen() {
@@ -1205,7 +1207,7 @@ void ArrangeScreen::locate(double b) {
     phKick();
   }
   if (playing()) { fEngine->play(fCursor); fLaunch.jumped(fCursor); }
-  else { fBeat = fCursor; fTimeline->playheadTo(fBeat); fRuler->playheadTo(fBeat); fOverview->playheadTo(fBeat); fSongOv->playheadTo(fBeat); fClock->set(fBeat, fSong.get()); fTempoHead->beatTo(fBeat); fOrbit->beat(fBeat, fSong.get()); updateLiveValues(fBeat); }
+  else { fBeat = fCursor; fTimeline->playheadTo(fBeat); fRuler->playheadTo(fBeat); fOverview->playheadTo(fBeat); fSongOv->playheadTo(fBeat); fClock->set(fBeat, fSong.get()); fTempoHead->beatTo(fBeat); fOrbit->beat(fBeat, fSong.get()); updateLiveValues(fBeat); fMixer->playheadMoved(); }
   if (autoEd && !playing()) autoEd->playheadTo(fBeat, true);
   wake();
   if (onPlace) onPlace();
@@ -1342,6 +1344,7 @@ void ArrangeScreen::toggleTrack(int t, const char* key) {
   refreshButtons();
   if (!fMixer->hidden()) fMixer->valuesChanged();
   sendLevels(was, wasHeard);
+  if (onMix) onMix();
 }
 
 void ArrangeScreen::rowLookChanged(int t, bool clipsToo) {
@@ -1372,6 +1375,7 @@ void ArrangeScreen::clearSolos() {
   refreshButtons();
   if (!fMixer->hidden()) fMixer->valuesChanged();
   sendLevels(was, wasHeard);
+  if (onMix) onMix();
 }
 
 // Mute and Solo change only how loud tracks are, so the engine gets those levels as live values, like a fader in the hand.
@@ -1882,7 +1886,7 @@ sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float
     i0 = (int)std::clamp(std::max(q0, std::floor(pairAt(0))), 0.0, (double)n);
     i1 = (int)std::clamp(std::min(q1, std::ceil(pairAt(c.len))), (double)i0, (double)n);
   }
-  const SkColor ink = clipInk(t.color, th, t.mute || c.mute);
+  const SkColor ink = clipInk(t.color, th, (t.mute && !mixHidden()) || c.mute);
   char kb[160];
   const bool thin = bpb * fS->fV.ppb * std::max(0.1f, pxPerPoint) < 0.5;  // pairs under half a pixel wide
   std::snprintf(kb, sizeof kb, "|%.6f|%.6f|%u|%.9g|%d|%d|%d", c.len, c.off, (unsigned)ink, bpb, i0, i1, thin);
@@ -2053,7 +2057,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
           for (const song::Clip& cl : k.clips) {
             if (cl.start + cl.len < b0 || cl.start > b1) continue;
             SkRect br = SkRect::MakeLTRB(xOf(cl.start) + 0.5f, by, xOf(cl.start + cl.len) - 0.5f, by + bh);
-            c->drawRect(br, fillP(withAlpha(k.mute || cl.mute ? th.dis : th.clipCol(k.color), 0.85f)));
+            c->drawRect(br, fillP(withAlpha((k.mute && !mixHidden()) || cl.mute ? th.dis : th.clipCol(k.color), 0.85f)));
           }
         }
       }
@@ -2294,7 +2298,7 @@ SkRect ArrHeaders::volRect(int t) const {
 }
 void ArrHeaders::knobSpots(std::vector<KnobSpot>& out) const {
   song::Song* s = fS->song();
-  if (!s) return;
+  if (!s || mixHidden()) return;
   for (int t = 0; t < (int)s->tracks.size() && t < (int)fS->fRowY.size(); ++t) {
     const SkRect v = volRect(t), p = panRect(t);
     if (v.bottom() < area().top() || v.top() > area().bottom()) continue;
@@ -2362,6 +2366,7 @@ void ArrHeaders::placeMeters() {
     fMeterAt.assign(n, SkRect::MakeLTRB(-1, -1, -2, -2));
     relayout();
   }
+  if (fMeterBox && fMeterBox->hidden() != mixHidden()) fMeterBox->setHidden(mixHidden());  // the Blind test covers the headers
   if (fMeterBox && fMeterBox->bounds().width() != bounds().width()) fMeterBox->width(bounds().width()).height(20000);
   for (size_t i = 0; i < n; ++i) {
     SkRect r = meterRect((int)i).makeOffset(0, fS->shiftOf((int)i));
@@ -2600,7 +2605,7 @@ void ArrOverview::paint(SkCanvas* c, const Ctx& x) {
         if (t.bus) continue;
         for (const song::Clip& k : t.clips)
           pc->drawRect(SkRect::MakeLTRB(xOf(k.start), y + rh * 0.25f, std::max(xOf(k.start) + 1, xOf(k.start + k.len) - 0.5f), y + std::max(0.8f, rh * 0.6f)),
-                       fillP(withAlpha(t.mute ? th.dis : t.color, 0.7f)));
+                       fillP(withAlpha(t.mute && !mixHidden() ? th.dis : t.color, 0.7f)));
         y += rh;
       }
       // the automation strip: every parameter lane as a thin line in its track's colour

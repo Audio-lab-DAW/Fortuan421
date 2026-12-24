@@ -1,3 +1,27 @@
+v1.849 The Mixer has a Stage view: every channel stands in a room where you hear it from. Drag a sound to move it, and its pan and volume follow.
+v1.849 Switch Space on to put the song into a booth, studio, club, hall, church or the open air, with four kinds of walls, for speakers or headphones.
+v1.849 Draw a path or record a move, and a sound travels through the room while the song plays.
+v1.849 The Mixer has the flat look: the dB numbers beside the faders are larger and easier to read, the picked channel stands on one even ground with a blue line, and on and off settings are tick boxes.
+v1.849 A send in the Mixer is a slider with its name inside: click the name to open the sends, drag to set the amount.
+v1.849 Ballistic comes with 12 recorded sounds made with Fortuan's own instruments and 6 blends of them: choose Cast under Source, then From Fortuan.
+v1.849 17 new Ballistic presets play them, from a plucked voice to a bowed choir.
+v1.849 Note effects have pictures you can change by hand: draw the Step Sequencer's row, pull a strum apart, drag the velocity curve and more.
+v1.849 Device pictures are flat in the theme Fortuan flat, without gradients or glow.
+v1.849 Fifteen Clipper presets have their own sound again.
+v1.849 The Mixer's Blind test now also covers the track headers and the track strip beside the devices, so nothing tells the two mixes apart.
+v1.849 The track strip beside the devices shows the right mix after a switch between A and B.
+v1.849 The Mixer button goes out when you close the Mixer with the x on its pill.
+v1.849 The Mixer's history lists a switch to B made right after opening a song.
+v1.849 The track strip beside the devices follows the Mixer and the track headers at once: volume, pan, Mute and Solo.
+v1.849 Scrolling sideways through the devices no longer changes a preset on the way.
+v1.849 A dial shows its automation as soon as you draw it, not only after you choose the track again.
+v1.849 “+3 more” on a Mixer channel lists the effects that have no room; click one to go to it.
+v1.849 Undo after Copy A to B also takes the copied loudness back.
+v1.849 In a device's Modulators the amount of a moved knob shows its whole number.
+v1.849 The number of the band you picked in the Pro EQ is easy to read.
+v1.849 In the Grid, cables go behind the modules, so names and dials stay readable. Point at a socket to see its cables in front.
+v1.849 An LFO's picture no longer draws its wave through its rate.
+v1.849 The start picture covers the whole window.
 v1.848 Coming from another DAW? Settings > General > Shortcuts like gives you the keys of Ableton Live, Bitwig, Cubase, FL Studio, Logic Pro, Pro Tools, REAPER, Reason or Studio One. Keys you set yourself stay.
 v1.848 Right-click menus show the keys that work now.
 v1.848 Ballistic plays recorded sounds: choose Cast under Source and load a sound, drop one on its picture, or send a clip there from its menu.

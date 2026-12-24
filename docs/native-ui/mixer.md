@@ -211,11 +211,11 @@ bit darker." This is the look of the Mixer's channels now; the Level meters view
 
 - **One slate ground**, no card per channel. A channel reads from the top: its **key** (the name on the channel's solid colour, 20
   points; the track's number left, the picture of the track only where the whole name still fits), picture, effect **tiles** (a
-  small sign of the kind of effect and the short name; an off effect is dim), sends, output, pan screen, the highest peak as a
+  small sign of the kind of effect and the short name; an off effect is the label grey, its dot dark), sends, output, pan screen, the highest peak as a
   number, the **level column**, the volume number under it, then M, S and record as flat buttons.
 - **Level column** (`MeterView::Column`, core/ui/materials.*): the peak in a light tone of the channel's colour, the average solid
   in front of it (about 0.3 s), a held peak tick, and a thin line beside it for the range of the last seconds. The part over 0 dB
-  is white, its tick red. The fader's cap is **a plain line across the column** (yellow while the channel is selected), so the
+  is white, its tick red. The fader's cap is **a plain line across the column** (in the accent while the channel is selected), so the
   column is the fader's groove: the level is drawn on the fader's own scale (`faderPos`, 0 dB at 0.707 of the height), so a level
   that reaches the line of 0 dB is at 0 dB. No mark of the other mix on the fader.
 - Fader designs (⚙ menu, `mixer.fader`): 24. **Column** (7, the standard), **Twin column** (23: two slim columns, left and
@@ -223,8 +223,9 @@ bit darker." This is the look of the Mixer's channels now; the Level meters view
   (`ownFaderLook`, `columnSize`); the others keep their groove, levels and cap from `fader_looks.cpp` in the same place.
 - **The orange bar** (what the channel's compressors, gates and limiters take away) stands right of the column, from the top.
 - **Selected**: the number moves onto a chip in a darker shade of the channel's colour (66 % colour, 34 % black), the key stays
-  solid and keeps its size, no outline. From the key down a wash of 15 % of the channel's colour that is gone by 58 % of the height,
-  and a 2 point line under the buttons, without glow.
+  solid and keeps its size, no outline. The channel stands on an even ground of its own from top to bottom (a good half step of grey in
+  the flat look, 8 % of its colour in the other themes; it was a gradient until 24 December), and a 2 point line in the accent
+  under the buttons, without glow.
 - **Selecting** (Ilja: "you should only be able to select multiple channels with Shift. Otherwise, it just goes from one channel
   to the other. And you select the same channel as it's on the track."): a click on a key selects that channel alone, Shift adds or
   removes one, a click on the only selected key clears the selection (`ArrangeScreen::selectNoTrack`). The Mixer's selection is
@@ -240,7 +241,7 @@ bit darker." This is the look of the Mixer's channels now; the Level meters view
   (`Lit::halo(area, 0.5)`) and the same rectangle on and off; `Lit::stale` stays 0.
 - **The pill** (`WinTab`): "Picture <name>" with a small arrow opens the picture menu for all channels, then Level meters, Cables,
   Output volume, A and B (lamp tools: `TabTool::lamp`), ⚙ and X. The arrow is drawn as a path (`TabTool::arrow`), not from a font.
-  The Mixer's pill stays out (`WinTab::stays`), because it shows states (A/B, linked, picture). The views switch (Console, Focus)
+  The Mixer's pill stays out (`WinTab::stays`), because it shows states (A/B, linked, picture). The views switch (Console, Focus, Stage)
   stands beside the name, see "The Focus view"; the compare arrow, Ref and the history are described with part 3.
 - **A part redrawn equals a full redraw**: a key's round corners are straight pieces (`strip::roundBox`), because Skia draws the
   curve of a round rect that a redraw cuts through a little differently (the lit A on the pill shines on the Master's key, so such
@@ -377,8 +378,17 @@ Ilja's picks of 23 Dec 2026 (rounds 4 to 6). Code: `mixer/compare.cpp`; the pill
 - **Blind test**: A and B become 1 and 2 in an order drawn by chance, the channels are covered (`BlindCover`), the bar and
   the ⚙ menu stop saying which mix is on, and the notices too. Switching it off (or closing the bar, or the Mixer) says
   which was which.
+  Nothing outside the Mixer may tell them apart either (found by hand in 1.845: the track headers showed the volumes):
+  while it runs, `ui::mixHidden()` (`mixer/blind.h`, one flag for the window, set in `setBlind`) makes the track headers
+  (`ArrHeaders::paint`) and the strip beside the devices (`dev::TrackStrip::paint`, told by `MixerPanel::onBlind`) draw a
+  cover with only the track's name, hides their meters, takes no presses there, and the arrangement, the clip tabs and
+  the song overview draw the clips of muted tracks like the others. The tips of 1 and 2 stop naming a mix, and the tip of
+  Match loudness stops saying that the mix that is on is the louder one. Not covered: the Map, the Track controls
+  window, a Push's display, and the Master's level and loudness in the transport bar (Match loudness turns down behind
+  the meters, so they still show the louder mix as louder). A new thing that shows volume, pan, mute or solo outside the
+  Mixer must ask `mixHidden()`; mixer_test compares the window's pixels outside the Mixer across a switch.
 - **Switch on the bar**: while the song plays, a switch waits for the next bar line (`Song::sigs.barEnd`); the waiting
-  mix has a dashed outline. It also comes when the song stops or jumps back. A click on the mix that is on calls it off.
+  mix has a dashed outline. The mix that is on is solid in the accent, the three settings are tick boxes. It also comes when the song stops or jumps back. A click on the mix that is on calls it off.
 - **Keep as a version** asks for a name and adds the mix that is on to the snapshots (`S.snaps`, ⚙ menu, Snapshots).
 - **Ref** runs the command `ref.flip` (the reference song in place of the mix, `rest/references.cpp`); a right-click opens
   the reference songs (`ref.panel`). While the reference sounds (`ArrangeScreen::refIsOn`) the channels are dimmed and the
@@ -394,6 +404,17 @@ Ilja's picks of 23 Dec 2026 (rounds 4 to 6). Code: `mixer/compare.cpp`; the pill
   control moved again within a second stays one line; back where it was leaves no line. A click on a line puts the Mixer
   back as it stood then, as one undo step, and keeps the later lines (they are pale). The arrangement's undo and redo walk
   the same lines (`noteStep(nullptr, true)` looks for a state it knows). 80 lines, this session only, a new song starts anew.
+  The first state is taken when the Mixer opens and before a switch, and a switch is a line even while the two mixes are
+  still equal (B right after a song is opened: in 1.845 that switch left no line).
+- The x on the pill closes the Mixer through `ArrangeScreen::toggleMixer`, like the Mixer button in the transport bar,
+  so that button goes out.
+- The loudness of the mix that is not on belongs to what that mix holds (`MixerPanel::mixHeardLook`): Copy takes the
+  loudness of the mix that is on along, an undo of the copy gives the other mix its own loudness back (or none), a redo
+  the copied one, and another song starts with none. In 1.846 the numbers stayed as they were through undo and a new song.
+- After a switch of the mix or a click on a history line, `MixerPanel::onRecall` has AppCore give the devices the song's
+  tracks again: the strip beside the devices kept showing the mix from before. Still open (read in the code, not tried):
+  a fader, mute or solo moved in the Mixer or in a track header reaches that strip only with the next change of the song,
+  because `ArrangeScreen::soundChanged` and `toggleTrack` do not call `onSongChanged`.
 - **Notes on channels**: Settings > Mixer > Notes (`mixer.notes`, off to begin with) gives every channel a line under its
   name. A click writes the note (`MixerPanel::editNote`, `Song::setNote`, track key `note`, saved with the song).
 - **Clash marks** (`mixer.clashMarks`, on to begin with; the switch is under the left half of the picture menu, in the ⚙
@@ -502,11 +523,10 @@ Nothing that could be set in the old menu is gone.
   the choices inside the menu as pictures, one drop-down at a time; a second click closes them. It stays open while one
   tries several.
 - **Names** (`mixer.names`, `MixerOpts::nameLow`): On top or At the bottom. At the bottom the name key is the last thing of a
-  channel, under M / S / record; the note's line and the group's band stand over it, the wash of a selected channel comes up
-  from it, and a group's own name stays on its outline (`placeConsole`). The Level meters view keeps its names on top.
+  channel, under M / S / record; the note's line and the group's band stand over it, a group's own name stays on its outline (`placeConsole`). The Level meters view keeps its names on top.
 - **Effect tiles** (`mixer.tileLook`, `strip::TileLook`): Tiles (as before), Well (one well with thin lines), Edge (a coloured
   left edge says on or off), Picture (the small picture in front, in the channel's colour), Line (a line from the instrument
-  with a dot for every effect). `strip::fxTile`, `instTile` and `tileGround` draw all five for the channels, the Add effect
+  with a dot for every effect; the line is one even colour). `strip::fxTile`, `instTile` and `tileGround` draw all five for the channels, the Add effect
   window and the small channel; `tilePicture` and `tileSign` say where the live curve and the live sign stand in each.
 - **More**: Level speed (with Hold peaks and Big meters), Strip width (with Compact and Reset widths), Listen (Mono, Dim,
   Swap L/R), Tools (Mix A / B and copy, Headroom guard, Fit to headroom, VCA, Snapshots, Routing, Mono loss), Channel
@@ -525,15 +545,16 @@ Nothing that could be set in the old menu is gone.
 
 ## The Focus view (24 Dec 2026, Mixer redesign part 6)
 
-The Mixer has views, chosen on its pill beside the name: **Console** (everything above) and **Focus**. Stage comes as part 7
-of the redesign. The Focus view keeps the channels as thin columns and shows the selected one large. Ilja picked the view in
+The Mixer has views, chosen on its pill beside the name: **Console** (everything above), **Focus** and **Stage** (part 7,
+"The Stage view"). The Focus view keeps the channels as thin columns and shows the selected one large. Ilja picked the view in
 the design's first round; what is listed as a choice below was made while building it.
 
 **The switch.** `MixerOpts::view` (`kConsole`, `kFocus`, `kStage`), one `TabTool` for each of `MixerOpts::kViews` views
 (`MixerPanel::viewButton`), `MixerPanel::setView`; `view()` is -1 while Level meters is on. Level meters stays the switch it
 was and stands over the views: it goes off when a view is chosen, and switched off by its own button it gives the last view
 back. The view is saved (`window.mixerView`: `view`, and `picture` for a Mixer whose channels show none). Commands:
-`mix.view.console`, `mix.view.focus`.
+`mix.view.console`, `mix.view.focus`, `mix.view.stage`. A view that shows channels scrolls to the selected one when it is
+chosen (`MixerPanel::fShowTrack`, `StripsArea::laidOut`).
 
 **The thin channels** (`MixerPanel::kSlimW`, 42 points): the name key in two lines (number, name), the level with the fader,
 the volume, M and S, and the peak and turn-down bar as the settings have them. They are the same `MixerStrip`s with
@@ -569,3 +590,92 @@ parts are made again only when the channel, its list of effects or the returns c
 The picture gets the channel's meter lines from `MixerStrip::meter`. Dials that a lane or a modulator moves follow at most
 31 times a second while the song plays; a modulated one goes on moving while the song stands, as in the devices (`tick`,
 only while such a dial shows). Otherwise nothing is drawn while the song stands.
+
+## The Stage view (24 Dec 2026, Mixer redesign part 7)
+
+A room with the listener in it, and every channel as a ball where it is heard from. How it sounds is in
+[docs/stage-space.md](../stage-space.md); this is the picture and the hand. Ilja picked the view in the design's rounds; what
+is listed under "Chosen while building it" was decided here.
+
+**What stands where.** The room, the selected channel as a whole strip, a panel for that channel and for the room, the
+Master. In a narrow window the strip goes first (its fader's work is done by dragging), then the panel; a low one leaves
+out the lanes, then the test sound; the bars turn into drop-downs. Files: `mixer/stage.{h,cpp}` (`StagePane`, the room),
+`mixer/stage_panel.cpp` (`StagePanel` and what the Mixer does for the Stage), `mixer/stage_song.{h,cpp}` (places,
+placements, rooms and moves in the song, no drawing), `mixer/room_cam.h` (the camera).
+
+**Space off** is the first state of every song: the picture shows pan (sideways) and level (nearer is louder), nothing is
+added to the sound, and a dragged ball changes just these two. **Space on** puts the song into the room. The first time every
+sound is placed "As mixed", with no pan and no volume changed; kick, bass and sub stay dry and in front, as flat discs.
+
+**The bars.** Space; the rooms (Booth, Studio, Club, Hall, Church, Open air: a click turns Space on too); Outside, Inside,
+Top; zoom. Under them the walls, the ready-made placements (As mixed, Around you, Band on stage, Wall of sound, Wide open;
+the one that fits the places now is lit, else "By hand") and Echoes (where the first echoes of the picked sound meet the
+walls). Another room takes every place and every move along, scaled to its size. In the lower right corner the test sound:
+play, its sound, Goes round, and a marker that can be dragged; it stops when the Stage closes.
+
+**The hand.** A click picks a sound. A drag moves it on its own height, Alt-drag moves it up and down, from Inside a drag
+turns it round the head. It stops 15 cm before a wall. The pan follows the place (x / distance) and, while "Fader moves it"
+is on, so does the volume: twice as far away is 6 dB quieter. All of it is one undo step. While it is dragged only the engine
+hears it, the song is written when the hand lets go (`StagePane::turn`, `Drag::light`); a sound with a lane on one of these
+goes through the song at every step, because the lane has to be switched off. A drag on the ground turns the room, the wheel
+zooms, a double-click puts the camera back.
+
+**The other way round** (`MixerPanel::along...`): a volume or a pan moved anywhere in the app (any Mixer view, linked
+channels, a controller, a device's strip) moves the place in the same undo step. Distance times volume stays the same, a
+pan turns the sound round the listener. Where a wall stops it, the song keeps where the volume would have put it (`sp.fk`,
+`sp.fd`), so the same fader brings it back. A place with a lane of its own is left alone.
+
+**A move through the song** is three lanes, `t:TRACK:sx|sy|sz`, like any other automation; they show under the room and in
+the arrangement (a click on one there shows it). Draw a path: a line on the floor becomes one round of 1 to 16 bars at an
+even pace, over the loop or from the bar at the playhead, repeated to the song's end or not. Record: grab the sound and move
+it; the song starts if it stands, the loop's jump begins a new pass, letting go ends it. The app's own automation recording
+takes a drag in the room the same way. Each is one undo step, Clear takes the lanes out.
+
+**Groups and returns.** A group's channels stand in the room by themselves; "In the room" on the group makes it one sound
+and one ball. Returns have no place.
+
+**Saved with the song**: `S.space` (docs/stage-space.md, plus `pbars` and `prep`, a path's length and Repeat) and a
+track's `sp` (plus `fol`, "Fader moves it", and `fk`, `fd`). **Saved in the settings** (`window.mixerView`): the camera and
+Echoes. The test sound is not saved; it stops with the Stage, whatever hides it.
+
+**What it costs.** `StagePane` paints itself. Floor and walls are one kept picture, the lanes another; a level redraws the
+circle round its ball, and only when it changed by 1/28; the playhead is the window's overlay. Levels and moves follow the
+Mixer's meter step; it asks for frames of its own only while a room or a placement glides (0.35 s) and while the test sound
+goes round. Names that would lie on others are left out, the pointer on a ball shows its own. Measured with
+`fortuan_native_mixer_test --view 0|1|2` (CPU raster, noisy container): Console 389 ms of drawing a second while playing,
+Focus 326, Stage 232 with Space off, 258 with it on, 264 from inside. A frame while a sound is dragged: 13 ms.
+
+**Tests**: `tests/mixer_stage_checks.h`, alone with `fortuan_native_mixer_test --only stage`. `--only engine` (a build with the sound
+engine, `tests/stage_engine_checks.h`, half a minute) listens in: a sound dragged to the left is louder on the left while it
+is still held. Round shapes cut by the edge
+of a partial redraw may differ by a shade, so its comparison of partial and full redraws allows 24 of 255.
+
+**Chosen while building it**: "As mixed" orders the sounds by loudness as well as by dB (most channels of a song are about
+equally loud and would stand in one heap); many sounds have smaller balls; open air is drawn as 24 by 24 m; placements leave
+the pans alone; Amount and Tail are heard when the hand lets go, because the ring is built anew; Cables goes back to the
+Console, since no channels stand here for them; mix A and B share the places, a switch changes the volumes and leaves the
+sounds where they are.
+
+## The flat look
+
+24 Dec 2026, step 6 of design-language.md. Ilja's words for the look and the picks are there; where each one is used in the
+Mixer was chosen while building it. Helpers: `mixer/strip_draw.h`.
+
+- **In every theme**: names and quiet numbers are the label grey (`labC`), values the full ink (`inkC`), and nothing you read
+  stands under the label grey or, in a channel, under 9 points (a longer word shrinks to 8 before it is cut, `drawFit`). The dB
+  numbers beside the level, the peak and the read-outs were 7.5 to 8.5 points and dimmer. `pageC(0xff8a8e9b)` is for marks only.
+- What is chosen is solid in the accent (`accentFill` with `onAccent`): the picture in Focus, the mix that is on, the line of the
+  history, the pre switch of a send, Before / After. On and off settings are tick boxes (`drawTick`): the compare bar, the
+  switches among the menu's picture tiles, Clash marks in the picture menu. The mute, solo and record buttons keep their own
+  colours, they are buttons.
+- One accent: the selected channel's fader line and foot line, A and B, and a waiting mix are no longer yellow. A note is
+  written in the ink.
+- **Dials**: an opened channel's and the pan dials are the cap and pointer of the dial system (`capDial`, the drawing of
+  `ui::Dial`). The sends of a channel are sliders with the name inside (`sendBar`): a click on the name still opens the sends, a
+  drag from anywhere sets the amount.
+- **Only in the flat theme** (`flatLook()`): corners of 1, 2 and 3 points (`corner(own, flat)`), the level's well in plain well
+  grey, no shadow round the Mixer, fader caps in one even colour without a shadow, and track colours inside the theme's band
+  (`shownCol`), as in the arrangement.
+- No live display changed: the compressor's bar, the effect signs, the Clipper's line, the live EQ, the levels and every picture
+  show what they showed. In the flat theme the compressor's bar and the Clipper's red are one even colour each (`MeterView::quads`).
+  Gradients that are data (a level's green to red, a picture's own colour scheme) stay.

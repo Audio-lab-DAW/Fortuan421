@@ -114,6 +114,7 @@ jobs:
       - name: Mixer (stage 8) - strips, Master, meters, fader/pan/send/width/height drags, effects, Level meters view
         run: |
           build/fortuan_native_mixer_test --out nui-out/mixer --song nui-out/Fractals.421 | tee mixer.txt
+          build/fortuan_native_mixer_test --only engine --out nui-out/mixer-engine --song nui-out/Fractals.421
           build/fortuan_native_loud_test --out nui-out/loud --song nui-out/Fractals.421
           build/fortuan_native_bar_test --out nui-out/bar --song nui-out/Fractals.421
           { echo "### Linux Mixer"; echo; echo '```'; tail -2 mixer.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

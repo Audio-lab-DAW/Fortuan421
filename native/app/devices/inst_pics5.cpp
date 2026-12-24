@@ -17,7 +17,9 @@ int gKeyRoot = -1;       // the song's key, for the Sing Synth
 std::string gKeyScale;
 
 bool on(const V& v, const char* k) { const std::string t = v.text(k, "0"); return t == "1" || t == "true"; }
+// a light from `at`; the flat look fills the shape with one quiet colour, and draws no light over the whole picture
 SkPaint glow(SkPoint at, float r, SkColor in, SkColor mid) {
+  if (ui::flatLook()) return fill(ui::flatRun(in, SkColorSetA(mid, 0)));
   const SkColor cs[3] = {in, mid, SkColorSetA(mid, 0)};
   const float ps[3] = {0, .45f, 1};
   SkPaint p;
@@ -49,7 +51,7 @@ void quasarPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     auto m = [t](int x, int y) { return (int)(x + (y - x) * t); };
     return SkColorSetRGB(m(SkColorGetR(p), SkColorGetR(q)), m(SkColorGetG(p), SkColorGetG(q)), m(SkColorGetB(p), SkColorGetB(q)));
   };
-  c->drawRect(SkRect::MakeSize(z), glow({G.cx, G.cy}, G.Ro * 1.1f, withAlpha(out, disk ? .3f : .16f), withAlpha(out, .06f)));
+  if (!ui::flatLook()) c->drawRect(SkRect::MakeSize(z), glow({G.cx, G.cy}, G.Ro * 1.1f, withAlpha(out, disk ? .3f : .16f), withAlpha(out, .06f)));
   vline(c, G.cx, 24, h - 18, stroke(withAlpha(kMut, .18f), 1));
   const int lanes = disk ? 12 : 7;
   auto lane = [&](int i) { return std::pair{G.Ri + (G.Ro - G.Ri) * i / (lanes - 1), i / (float)(lanes - 1)}; };
@@ -506,7 +508,7 @@ void modeSign(SkCanvas* c, int i, SkPoint o, float s) {
 void cockpitScene(SkCanvas* c, SkSize z, const Cock& G) {  // the cabin behind it all
   const float w = z.width(), h = z.height();
   c->drawRect(SkRect::MakeSize(z), down(0, h, 0xff02030a, 0xff0b0e18));
-  c->drawRect(SkRect::MakeSize(z), glow(G.at(320, 134), w * .5f, 0x474670c8, 0x1a233773));
+  if (!ui::flatLook()) c->drawRect(SkRect::MakeSize(z), glow(G.at(320, 134), w * .5f, 0x474670c8, 0x1a233773));
   for (int i = 0; i < 5; ++i) {
     const SkRect r = oval(w / 2, h * .8f, w * (.22f + i * .166f), h * (.9f + i * .09f));
     c->drawArc(r.makeOffset(0, 1.4f), 180, 180, false, stroke(0x8c000000, 2.4f));

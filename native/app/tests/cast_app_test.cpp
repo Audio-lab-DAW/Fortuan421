@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <functional>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -549,6 +550,98 @@ int main(int argc, char** argv) {
     p->applyPreset(1);
     settle(.3);
     check(cast::playing(inst(0)) == 0 && cast::playing(inst(0), 1) == 0 && find("group Table"), "a preset without a cast plays its tables");
+  }
+  // ================================================================================ the sounds that come with the app
+  {
+    const Value& own = cast::builtIns();
+    std::set<long long> nums;
+    int whole = 0, recorded = 0;
+    for (size_t i = 0; i < own.size(); ++i) {
+      const cast::Cast c = cast::read(own.at(i));
+      nums.insert(c.number);
+      recorded += !c.mix.isObj();
+      dev::sound::CastShape pic;
+      long long a = 0, b = 0;
+      if (c.mix.isObj()) cast::Mix::read(c.mix, &a, &b);
+      whole += c.number < 0 && c.cycles.size() > 3 && !c.name.empty() && cast::shape(Value(), c.number, pic) && pic.name == c.name && (!c.mix.isObj() || (cast::builtIn(a).isObj() && cast::builtIn(b).isObj()));
+    }
+    check(own.size() == 18 && whole == 18 && nums.size() == 18 && recorded == 12, "18 sounds come with the app, 12 of them recorded, each with its own number and a picture; the blends have their sources");
+    const size_t had = casts().size();
+    // ---- picked under Source
+    show(1);
+    D->castAsk("t2", 0, "own:-11");
+    ready();
+    check(cast::playing(inst(1)) == -11 && casts().size() == had && inst(1).get("aco").num() == 2 && find("Voice \xE2\x96\xBE"), "one picked from the list plays, goes on while a key is held, and leaves the song's list alone");
+    check(dev::sound::ownCast(-11) && dev::sound::ownCast(-11)->name == "Voice", "the picture shows it");
+    png("own.png");
+    quiet();
+    E.note("t2", true, 57, .8f);
+    float l = level("t2");
+    E.note("t2", false, 57, 0);
+    check(l > .003f, "it is heard (" + std::to_string(l) + ")");
+    clickOn("Voice \xE2\x96\xBE");
+    ui::View* list = find("From Fortuan");
+    check(list != nullptr, "the list has them in one place");
+    if (list) { const SkRect r = list->winRect(); app->pointer({PointerEvent::Move, r.centerX(), r.centerY()}); settle(.5); }
+    check(find("Nylon string") && find("Bowed choir"), "the recorded ones and the blends");
+    png("own-list.png");
+    clickOn("Nylon string");
+    ready();
+    check(cast::playing(inst(1)) == -1 && inst(1).get("aco").num() == 0, "a string dies away: no loop");
+    undo();
+    check(cast::playing(inst(1)) == -11, "undo");
+    // ---- edited: the song's own copy, for this oscillator only
+    D->castAsk("t1", 0, "own:-11");
+    settle(.1);
+    D->castAsk("t2", 0, "edit");
+    settle(.12);
+    check(sheet("cast-edit") && find("cycles"), "it opens in the Edit window");
+    png("own-edit.png");
+    const std::string before = fm::json::toText(cast::builtIn(-11));
+    clickOn("Halve");
+    const long long copy = cast::playing(inst(1));
+    check(copy > 0 && casts().size() == had + 1 && casts().at(had).get("name").str() == "Voice" && cast::playing(inst(0)) == -11, "a change makes a copy in the song; who else plays it goes on with the app's");
+    check(fm::json::toText(cast::builtIn(-11)) == before && cast::read(recordOf(copy)).cycles.size() == cast::read(cast::builtIn(-11)).cycles.size() / 2, "the app's own is as it was");
+    if (sheet("cast-edit")) sheet("cast-edit")->close();
+    undo();
+    check(cast::playing(inst(1)) == -11 && casts().size() == had, "undo takes the copy away");
+    // ---- a ready blend opens with its two sounds; turned, it is a blend of the song
+    D->castAsk("t2", 0, "own:-13");
+    settle(.1);
+    D->castAsk("t2", 0, "blend");
+    settle(.12);
+    check(sheet("cast-blend") && dial() && std::fabs(dial()->value() - .7) < 1e-3 && find("Nylon string \xE2\x96\xBE") && find("Voice \xE2\x96\xBE"), "a ready blend opens with its two sounds");
+    png("own-blend.png");
+    if (ui::Dial* m = dial()) { const SkRect r = m->winRect(); drag({r.centerX(), r.top() + 24}, {r.centerX(), r.top() + 54}); }
+    check(cast::playing(inst(1)) > 0 && casts().size() == had + 1 && (long long)mixOf().get("a").num() == -1 && (long long)mixOf().get("b").num() == -11, "Mix turned: a new blend in the song, of the same two");
+    clickOn("Cancel");
+    check(cast::playing(inst(1)) == -13 && casts().size() == had, "Cancel: the ready one plays again and nothing stays in the song");
+    // ---- presets bring theirs with them
+    show(0);
+    if (auto* p = panel()) {
+      int n = 0, silent = 0;
+      std::string bad;
+      const auto& list = p->def().presets;
+      for (size_t i = 0; i < list.size(); ++i) {
+        if (list[i].id.rfind("s_", 0) != 0) continue;
+        p->applyPreset((int)i);
+        ready();
+        E.note("t1", true, 48, .9f);
+        const float v = level("t1");
+        E.note("t1", false, 48, 0);
+        const bool holds = cast::playing(inst(0)) < 0 && casts().size() == had;
+        ++n;
+        if (v < .003f || !holds) { ++silent; bad += " " + list[i].id; }
+        settle(.3);
+      }
+      check(n == 17 && !silent, "17 presets play them, each heard, none puts a sound into the song (" + std::to_string(n) + "," + bad + ")");
+      std::string err;
+      const long long at = cast::playing(inst(0));
+      check(S()->save(out + "/own.421", err) && app->openSong(out + "/own.421") && (show(0), cast::playing(inst(0))) == at, "saved and opened again " + err);
+      if (auto* q = panel()) q->applyPreset(1);
+      settle(.3);
+      check(cast::playing(inst(0)) == 0 && cast::playing(inst(0), 1) == 0, "an older preset after one of them plays its tables");
+    }
   }
   std::printf("casts in the app: %d checks, %d failed\n", gChecks, gFails);
   std::fflush(stdout);

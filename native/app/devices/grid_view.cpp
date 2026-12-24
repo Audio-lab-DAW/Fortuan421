@@ -417,7 +417,7 @@ Cursor GridView::cursorAt(SkPoint p, uint32_t) const {
 }
 
 void GridView::hoverChanged() {
-  if (hovered() || fDrag != None || fHot.ctl < 0) return;  // a mouse that only passes draws nothing
+  if (hovered() || fDrag != None || (fHot.ctl < 0 && !plugAt(fHot))) return;  // a mouse that only passes draws nothing
   fHot = {};
   invalidate();
 }
@@ -484,8 +484,8 @@ bool GridView::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Move) {
     if (fDrag == None) {
       const Hit h = at(w);
-      if (h.mod != fHot.mod || h.ctl != fHot.ctl) {
-        const bool lit = h.ctl >= 0 || fHot.ctl >= 0;
+      if (h.mod != fHot.mod || h.ctl != fHot.ctl || h.in != fHot.in || h.out != fHot.out) {
+        const bool lit = h.ctl >= 0 || fHot.ctl >= 0 || plugAt(h) || plugAt(fHot);
         fHot = h;
         if (lit) invalidate();
       }
@@ -771,18 +771,37 @@ float GridView::loud() const {  // full while a note is held and .3 s after it, 
   return (float)std::clamp(m, 0., 1.);
 }
 
-// everything but the cables; kept as a copy under the parts that move
-void GridView::paintModules(SkCanvas* c, const ui::Ctx& x, const std::vector<Layout>& L) {
-  const Patch& p = patch();
+// the ground and its grid of cells; the cables lie on it, under the modules
+void GridView::paintGround(SkCanvas* c) {
   const float W = bounds().width(), H = bounds().height();
   c->drawColor(0xff060708);
+  const SkRect seen = SkRect::MakeXYWH(fLook.x, fLook.y, W / fLook.z, H / fLook.z);
+  std::vector<SkPoint> thin, thick;
+  for (int i = (int)std::floor(seen.left() / kCell); i * kCell < seen.right(); ++i) {
+    auto& to = i % 4 ? thin : thick;
+    to.push_back({i * kCell, seen.top()});
+    to.push_back({i * kCell, seen.bottom()});
+  }
+  for (int i = (int)std::floor(seen.top() / kCell); i * kCell < seen.bottom(); ++i) {
+    auto& to = i % 4 ? thin : thick;
+    to.push_back({seen.left(), i * kCell});
+    to.push_back({seen.right(), i * kCell});
+  }
   c->save();
   c->scale(fLook.z, fLook.z);
   c->translate(-fLook.x, -fLook.y);
-  const SkRect seen = SkRect::MakeXYWH(fLook.x, fLook.y, W / fLook.z, H / fLook.z);
-  const SkPaint thin = stroke(white(.018f), 1 / fLook.z), thick = stroke(white(.04f), 1 / fLook.z);
-  for (int i = (int)std::floor(seen.left() / kCell); i * kCell < seen.right(); ++i) c->drawLine(i * kCell, seen.top(), i * kCell, seen.bottom(), i % 4 ? thin : thick);
-  for (int i = (int)std::floor(seen.top() / kCell); i * kCell < seen.bottom(); ++i) c->drawLine(seen.left(), i * kCell, seen.right(), i * kCell, i % 4 ? thin : thick);
+  c->drawPoints(SkCanvas::kLines_PointMode, {thin.data(), thin.size()}, stroke(white(.018f), 1 / fLook.z));
+  c->drawPoints(SkCanvas::kLines_PointMode, {thick.data(), thick.size()}, stroke(white(.04f), 1 / fLook.z));
+  c->restore();
+}
+
+// the modules alone, on nothing; kept as a copy under the parts that move
+void GridView::paintModules(SkCanvas* c, const ui::Ctx& x, const std::vector<Layout>& L) {
+  const Patch& p = patch();
+  c->save();
+  c->scale(fLook.z, fLook.z);
+  c->translate(-fLook.x, -fLook.y);
+  const SkRect seen = SkRect::MakeXYWH(fLook.x, fLook.y, bounds().width() / fLook.z, bounds().height() / fLook.z);
   for (size_t i = 0; i < p.mods.size(); ++i) {
     const Kind* k = kind(p.mods[i].type);
     if (k && SkRect::Intersects(L[i].box.makeOutset(4, 14), seen)) drawModule(c, x, p.mods[i], *k, L[i], (int)i);
@@ -801,13 +820,52 @@ void GridView::paint(SkCanvas* c, const ui::Ctx& x) {
   for (size_t i = 0; i < p.mods.size(); ++i)
     if (const Kind* k = kind(p.mods[i].type)) L[i] = layout(p.mods[i], *k);
   const bool moving = fMove.on;
-  if (moving) fStill.draw(c, {W, H}, x.th.id, [&](SkCanvas* q) { paintModules(q, x, L); });
-  else paintModules(c, x, L);
-  c->save();
-  c->scale(fLook.z, fLook.z);
-  c->translate(-fLook.x, -fLook.y);
   const SkRect seen = SkRect::MakeXYWH(fLook.x, fLook.y, W / fLook.z, H / fLook.z);
   const float act = moving ? loud() : 0, tm = moving ? (float)(fMove.notes.now - fMove.since) : 0;
+  auto inPatch = [&] {
+    c->save();
+    c->scale(fLook.z, fLook.z);
+    c->translate(-fLook.x, -fLook.y);
+  };
+  paintGround(c);
+  // the cables lie behind the modules, so they never run over a name or a dial (24 Dec 2026); at its two sockets each one
+  // comes out to the front, and the pointer on a socket brings its whole cables to the front
+  struct Wire { SkPath path; SkPoint a, b, arrow; SkColor col; float turn, side0, side1; bool thinner, front; };
+  std::vector<Wire> wires;
+  for (auto& cb : p.cables) {
+    const int ai = p.find(cb.a), bi = p.find(cb.b);
+    if (ai < 0 || bi < 0 || cb.ao < 0 || cb.bi < 0 || cb.ao >= (int)L[ai].outs.size() || cb.bi >= (int)L[bi].ins.size()) continue;
+    const SkPoint a = L[ai].outs[cb.ao], b = L[bi].ins[cb.bi];
+    const Kind& k = *kind(p.mods[ai].type);
+    const float dx = std::max(18.f, std::fabs(b.x() - a.x()) * .45f), sag = std::min(50.f, SkPoint::Distance(a, b) * .16f);
+    SkPathBuilder pb;
+    pb.moveTo(a.x(), a.y()).cubicTo(a.x() + dx, a.y() + sag, b.x() - dx, b.y() + sag, b.x(), b.y());
+    const float mx = .125f * (a.x() + b.x()) + .375f * (a.x() + b.x()), my = .5f * (a.y() + b.y()) + .75f * sag;
+    const float tx = .75f * (b.x() - a.x()) + .75f * (b.x() - a.x() - 2 * dx), ty = 1.5f * (b.y() - a.y());
+    wires.push_back({pb.detach(), a, b, {mx, my}, cats()[k.cat].color, std::atan2(ty, tx) * 180 / 3.14159265f, L[ai].box.right(), L[bi].box.left(),
+                     k.outs[cb.ao] == "cv" || k.outs[cb.ao] == "gate", fDrag == None && ((fHot.mod == ai && fHot.out == cb.ao) || (fHot.mod == bi && fHot.in == cb.bi))});
+  }
+  auto wire = [&](const Wire& w) {
+    const float z = w.thinner ? 1.4f : 1.8f;
+    c->drawPath(w.path, stroke(withAlpha(w.col, .16f + .18f * act), w.thinner ? 5 : 6));
+    c->drawPath(w.path, stroke(withAlpha(w.col, .95f), z));
+    c->drawPath(w.path, stroke(white(.55f + .4f * act), z, true, 1.5f, 9, 10.5f - std::fmod(tm * 60, 10.5f)));
+  };
+  auto arrow = [&](const Wire& w) {  // which way it goes, in the middle
+    c->save();
+    c->translate(w.arrow.x(), w.arrow.y());
+    c->rotate(w.turn);
+    SkPathBuilder ar;
+    ar.moveTo(4, 0).lineTo(-3, -3.2f).lineTo(-1.5f, 0).lineTo(-3, 3.2f).close();
+    c->drawPath(ar.detach(), fill(w.col));
+    c->restore();
+  };
+  inPatch();
+  for (const Wire& w : wires) if (!w.front) { wire(w); arrow(w); }
+  c->restore();
+  if (moving) fStill.draw(c, {W, H}, x.th.id, [&](SkCanvas* q) { q->clear(0); paintModules(q, x, L); });
+  else paintModules(c, x, L);
+  inPatch();
   if (moving) {
     ++movePaints;
     for (size_t i = 0; i < p.mods.size(); ++i) {
@@ -822,32 +880,17 @@ void GridView::paint(SkCanvas* c, const ui::Ctx& x) {
       }
     }
   }
-  for (auto& cb : p.cables) {
-    const int ai = p.find(cb.a), bi = p.find(cb.b);
-    if (ai < 0 || bi < 0 || cb.ao < 0 || cb.bi < 0 || cb.ao >= (int)L[ai].outs.size() || cb.bi >= (int)L[bi].ins.size()) continue;
-    const SkPoint a = L[ai].outs[cb.ao], b = L[bi].ins[cb.bi];
-    const Kind& k = *kind(p.mods[ai].type);
-    const SkColor col = cats()[k.cat].color;
-    const bool thinner = k.outs[cb.ao] == "cv" || k.outs[cb.ao] == "gate";
-    const float dx = std::max(18.f, std::fabs(b.x() - a.x()) * .45f), sag = std::min(50.f, SkPoint::Distance(a, b) * .16f);
-    SkPathBuilder pb;
-    pb.moveTo(a.x(), a.y()).cubicTo(a.x() + dx, a.y() + sag, b.x() - dx, b.y() + sag, b.x(), b.y());
-    const SkPath path = pb.detach();
-    c->drawPath(path, stroke(withAlpha(col, .16f + .18f * act), thinner ? 5 : 6));
-    c->drawPath(path, stroke(withAlpha(col, .95f), thinner ? 1.4f : 1.8f));
-    c->drawPath(path, stroke(white(.55f + .4f * act), thinner ? 1.4f : 1.8f, true, 1.5f, 9, 10.5f - std::fmod(tm * 60, 10.5f)));
-    // which way it goes: an arrow in the middle
-    const float mx = .125f * (a.x() + b.x()) + .375f * (a.x() + b.x()), my = .5f * (a.y() + b.y()) + .75f * sag;
-    const float tx = .75f * (b.x() - a.x()) + .75f * (b.x() - a.x() - 2 * dx), ty = 1.5f * (b.y() - a.y());
-    c->save();
-    c->translate(mx, my);
-    c->rotate(std::atan2(ty, tx) * 180 / 3.14159265f);
-    SkPathBuilder ar;
-    ar.moveTo(4, 0).lineTo(-3, -3.2f).lineTo(-1.5f, 0).lineTo(-3, 3.2f).close();
-    c->drawPath(ar.detach(), fill(col));
-    c->restore();
-    c->drawCircle(a.x(), a.y(), 2.4f, fill(col));
-    c->drawCircle(b.x(), b.y(), 2.4f, fill(col));
+  for (const Wire& w : wires) {
+    if (w.front) { wire(w); arrow(w); }
+    else
+      for (const SkRect& r : {SkRect::MakeLTRB(w.a.x(), w.a.y() - 9, w.side0, w.a.y() + 9), SkRect::MakeLTRB(w.side1, w.b.y() - 9, w.b.x(), w.b.y() + 9)}) {
+        c->save();
+        c->clipRect(r);  // from the module's edge to the socket
+        wire(w);
+        c->restore();
+      }
+    c->drawCircle(w.a.x(), w.a.y(), 2.4f, fill(w.col));
+    c->drawCircle(w.b.x(), w.b.y(), 2.4f, fill(w.col));
   }
   if (fDrag == Cable) {
     const int i = p.find(fHeldId);

@@ -5,6 +5,7 @@
 #pragma once
 
 #include <chrono>
+#include <thread>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -315,7 +316,9 @@ inline void mixerFocusChecks(MixRig& R) {
     const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(10);
     do {
       moves = 0;
+      const auto from = std::chrono::steady_clock::now();
       for (int i = 0; i < 60; ++i) {
+        std::this_thread::sleep_until(from + std::chrono::microseconds(16667) * i);  // at the pace of a screen: a fast machine draws 60 frames before the wave has moved
         const float was = P->dial(pid)->look().now;
         drawn += R.frame();
         moves += P->dial(pid)->look().now != was;
