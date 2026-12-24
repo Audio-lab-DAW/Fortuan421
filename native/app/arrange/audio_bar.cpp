@@ -33,7 +33,7 @@ AudioBar::AudioBar(ArrangeScreen* s) : fS(s) {
     return b;
   };
   fName = add<Label>("", 2, Label::Custom, 700);
-  fName->colorFn = [](const Theme&) { return (SkColor)0xffececf1; };
+  fName->colorFn = [](const Theme& t) { return t.flat ? t.ink : (SkColor)0xffececf1; };
   fName->lines(1).shrink(0);
   YGNodeStyleSetMargin(fName->node(), YGEdgeHorizontal, 5);
   sep();
@@ -64,10 +64,7 @@ AudioBar::AudioBar(ArrangeScreen* s) : fS(s) {
 }
 
 void AudioBar::paint(SkCanvas* c, const Ctx&) {
-  const SkRect b = bounds().makeInset(0.5f, 0.5f);
-  c->drawRoundRect(b.makeOffset(0, 3).makeOutset(1, 1), 17, 17, fillP(0x59000000));
-  c->drawRoundRect(b, 16, 16, fillP(kBarBg));
-  c->drawRoundRect(b, 16, 16, picStroke(kBarEdge, 1));
+  paintPicBar(c, bounds());
 }
 
 std::vector<MenuItem> AudioBar::entries() const {

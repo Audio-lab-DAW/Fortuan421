@@ -1,7 +1,7 @@
 // Fortuan Native (task WLP stream 5): warp markers drawn inside audio clips with the web app's look (the page's wzDeco).
 // Every warped clip: a short mark at each hit marker, a longer one with a head where a marker was set by hand, in the wave's own
 // colour. The marker under the pointer or being dragged is a white line from top to foot. The clip under the Warp tool (its warp
-// view, see warp_bar.h) has amber lines from top to foot instead, the dark band with the grid dots, larger handles, and while a
+// view, see warp_bar.h) has amber lines (light grey in the flat look) from top to foot instead, the dark band with the grid dots, larger handles, and while a
 // marker is dragged the stretch of the two parts beside it ("112%").
 #include <algorithm>
 #include <cmath>
@@ -12,6 +12,12 @@
 #include "include/core/SkPath.h"
 
 namespace fn::ui {
+
+namespace {
+// a marker and the writing about it: amber, in the flat look the text's grey; the one in use is white, there with the accent
+SkColor markC(U8CPU a) { return flatLook() ? SkColorSetA(pageTheme().ink, a) : pageC(SkColorSetARGB(a, 0xff, 0xd6, 0x5a)); }
+SkColor tellC(U8CPU a) { return flatLook() ? SkColorSetA(pageTheme().ink, a) : pageC(SkColorSetARGB(a, 0xff, 0xe3, 0x9a)); }
+}  // namespace
 
 // the lines of a grid over a clip: 0 = a step, 1 = a beat, 2 = a bar. Too close together: beats only, then bars only
 void ArrTimeline::warpLines(const song::Clip& k, const SkRect& r, double st, const std::function<void(float, int)>& f) const {
@@ -59,7 +65,7 @@ void ArrTimeline::drawWarpPiece(SkCanvas* c, const Ctx& x, const song::Clip& k, 
   const double og = k.start - k.off;
   const float x0 = xOf(og + k.warp[(size_t)fPiece.k].b), x1 = xOf(og + k.warp[(size_t)fPiece.k + 1].b), w = x1 - x0;
   if (w < 6) return;
-  c->drawRect(SkRect::MakeLTRB(x0, top, x1, bottom), fillP(pageC(slides ? 0x3dffd65a : 0x24ffd65a)));
+  c->drawRect(SkRect::MakeLTRB(x0, top, x1, bottom), fillP(flatLook() ? withAlpha(pageTheme().accent, slides ? 0.4f : 0.25f) : markC(slides ? 0x3d : 0x24)));
   const float cx = (x0 + x1) / 2, cy = (top + bottom) / 2, a = std::min(9.f, w / 5);
   for (const float d : {-1.f, 1.f}) {
     SkPath t;
@@ -80,8 +86,8 @@ void ArrTimeline::drawWarpPiece(SkCanvas* c, const Ctx& x, const song::Clip& k, 
   char t[64];
   std::snprintf(t, sizeof t, "%+.2f beats  ·  %+.0f ms", moved, ms);
   const float tw = textW(x, t, 11) + 16;
-  c->drawRoundRect(SkRect::MakeXYWH(cx - tw / 2, top + 8, tw, 20), 10, 10, fillP(pageC(0xe0080a12)));
-  textAt(c, x, t, cx - tw / 2 + 8, top + 22, 11, pageC(0xffffe39a), false, true);
+  c->drawRoundRect(SkRect::MakeXYWH(cx - tw / 2, top + 8, tw, 20), ctlCorner(10), ctlCorner(10), fillP(flatLook() ? x.th.tip : pageC(0xe0080a12)));
+  textAt(c, x, t, cx - tw / 2 + 8, top + 22, 11, tellC(0xff), false, true);
 }
 
 // the grid the markers go to, as hairlines behind the wave of every clip in the warp view
@@ -93,7 +99,8 @@ void ArrTimeline::drawWarpGrid(SkCanvas* c, const song::Clip& k, const SkRect& r
   if (st <= 0) return;
   std::vector<SkPoint> p[3];
   warpLines(k, r, st, [&](float x, int kind) { x = std::round(x) + .5f; p[kind].push_back({x, r.top() + 16}); p[kind].push_back({x, r.bottom() - 1}); });
-  const SkColor ink[3] = {pageC(0x3a9fd0ff), pageC(0x669fd0ff), pageC(0x8cc4e2ff)};
+  SkColor ink[3] = {pageC(0x3a9fd0ff), pageC(0x669fd0ff), pageC(0x8cc4e2ff)};
+  if (flatLook()) for (SkColor& i : ink) i = SkColorSetA(pageTheme().lkGrid, SkColorGetA(i));  // the song's own grid colour
   for (int i = 0; i < 3; ++i) if (!p[i].empty()) c->drawPoints(SkCanvas::kLines_PointMode, {p[i].data(), p[i].size()}, lineP(ink[i], 1));
 }
 
@@ -108,7 +115,7 @@ void ArrTimeline::drawWarp(SkCanvas* c, const Ctx& x, const song::Clip& k, const
   if (view && r.height() > 30) {
     // the band under the name strip with the grid: beats as bigger dots, the snap steps as small ones
     const SkRect band = SkRect::MakeLTRB(r.left(), ty, r.right(), ty + 12);
-    c->drawRect(band, fillP(pageC(0x8c080a12)));
+    c->drawRect(band, fillP(flatLook() ? withAlpha(x.th.display, 0.55f) : pageC(0x8c080a12)));
     const double st = fS->warpBar()->grid();
     warpLines(k, r, st > 0 ? st : 1, [&](float px, int kind) {
       const float rr = kind ? 2.f : 1.2f;
@@ -150,11 +157,11 @@ void ArrTimeline::drawWarp(SkCanvas* c, const Ctx& x, const song::Clip& k, const
     }
     const float lw = hot ? 1.5f : 1.f, hw = hot ? 6.f : view ? 4.5f : 4.f, hh = hot ? 8.f : view ? 6.f : 5.f;
     if (view) c->drawRect(SkRect::MakeXYWH(wx + lw / 2, ty, 1, r.bottom() - ty), fillP(0x73000000));  // reads on light waves too
-    c->drawRect(SkRect::MakeXYWH(wx - lw / 2, ty, lw, r.bottom() - ty), fillP(hot ? pageC(0xffffffff) : view ? pageC(0xccffd65a) : pageC(0x80ffd65a)));
+    c->drawRect(SkRect::MakeXYWH(wx - lw / 2, ty, lw, r.bottom() - ty), fillP(hot ? pageC(0xffffffff) : markC(view ? 0xcc : 0x80)));
     SkPath tab;
     tab.moveTo(wx - hw, ty); tab.lineTo(wx + hw, ty); tab.lineTo(wx, ty + hh); tab.close();
-    c->drawPath(tab, fillP(hot ? pageC(0xffffffff) : pageC(0xd9ffd65a)));
-    if (hot) { SkPaint e = lineP(pageC(0xffffd35a), 1.2f); e.setAntiAlias(true); c->drawPath(tab, e); }
+    c->drawPath(tab, fillP(!hot ? markC(0xd9) : flatLook() ? x.th.accent : pageC(0xffffffff)));
+    if (hot) { SkPaint e = lineP(flatLook() ? SK_ColorWHITE : pageC(0xffffd35a), 1.2f); e.setAntiAlias(true); c->drawPath(tab, e); }
   }
   // while a marker moves: how much the parts beside it are stretched
   if (view && dragging && fDotIdx >= 0 && fDotIdx < (int)fWarp0.size()) {
@@ -166,7 +173,7 @@ void ArrTimeline::drawWarp(SkCanvas* c, const Ctx& x, const song::Clip& k, const
       const double ratio = (P[i].s - P[i - 1].s) / std::max(1e-9, fS->song()->tempo.span(og + P[i - 1].b, og + P[i].b));
       if (std::fabs(ratio - 1) < 0.005) continue;
       const std::string t = std::to_string((int)std::lround(ratio * 100)) + "%";
-      textAt(c, x, t, (x0 + x1) / 2 - textW(x, t, 10) / 2, ty + 20, 10, pageC(0xd9ffe39a), false, true);
+      textAt(c, x, t, (x0 + x1) / 2 - textW(x, t, 10) / 2, ty + 20, 10, tellC(0xd9), false, true);
     }
   }
 }

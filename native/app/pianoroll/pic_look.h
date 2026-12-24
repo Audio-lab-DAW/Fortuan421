@@ -1,6 +1,7 @@
-// Fortuan Native (task WLP stream 5): the round floating bar of the editors inside clips, in the web app's look
-// (pic.css / #wzBar): dark rounded bar, pill buttons, amber "on" state, small line icons. Used by the note editor inside
-// MIDI clips (pianoroll/in_clip.cpp) and the warp bar of audio clips (arrange/warp_bar.cpp).
+// Fortuan Native (task WLP stream 5): the floating bar of the editors inside clips, in the web app's look (pic.css / #wzBar):
+// dark rounded bar, pill buttons, amber "on" state, small line icons. In the flat look (docs/native-ui/design-language.md) the
+// bar is a solid panel and its pills are the app's usual keys, the accent while on. Used by the bars of sound clips
+// (arrange/warp_bar.cpp, arrange/audio_bar.cpp, rest/pitch_bar.cpp, rest/clip_modes.cpp); the note editor's keys derive from PicPill.
 #pragma once
 #include <functional>
 #include <algorithm>
@@ -8,6 +9,7 @@
 #include <vector>
 
 #include "arrange/draw_util.h"
+#include "core/ui/materials.h"
 #include "core/ui/widgets.h"
 #include "include/core/SkPath.h"
 #include "yoga/Yoga.h"
@@ -38,7 +40,13 @@ class PicPill : public Button {
     YGNodeStyleSetPadding(node(), YGEdgeLeft, padL);
     YGNodeStyleSetPadding(node(), YGEdgeRight, padR);
     if (!hasText) { width(24); fLabel->setHidden(true); }
-    fLabel->colorFn = [this](const Theme& t) { return !enabled() ? t.dis : fOn ? pageC(kOnInk) : danger ? pageC(0xffffd9d9) : pageC(kPillInk); };
+    glows = false;
+    outset = 2;  // the light a key beside it throws on its edge
+    fLabel->colorFn = [this](const Theme& t) {
+      if (!enabled()) return t.dis;
+      if (t.flat) return fOn || (danger && hovered()) ? t.onAccent : t.btnInk;
+      return fOn ? pageC(kOnInk) : danger ? pageC(0xffffd9d9) : pageC(kPillInk);
+    };
   }
   bool danger = false;
   float padL = 0, padR = 0;
@@ -46,13 +54,20 @@ class PicPill : public Button {
   float wantW() { return fLabel->hidden() ? 24.f : std::max(minW, padL + fLabel->measure(1e4f, false, 1e4f, false).width() + padR); }
   void paint(SkCanvas* c, const Ctx& x) override {
     const SkRect b = bounds().makeInset(0.5f, 0.5f);
-    SkColor bg = fOn ? pageC(kOnBg) : pageC(kPillBg), edge = fOn ? pageC(kOnEdge) : pageC(kPillEdge);
-    if (hovered() && enabled()) bg = danger ? pageC(0x40ff5a5a) : fOn ? pageC(0x47ffd35a) : pageC(0x1cffffff);
-    if (hovered() && danger) edge = pageC(0x99ff7878);
-    if (fPressed && hovered()) bg = pageC(0x2effffff);
-    c->drawRoundRect(b, 11, 11, fillP(bg));
-    c->drawRoundRect(b, 11, 11, picStroke(edge, 1));
-    const SkColor ink = !enabled() ? x.th.dis : fOn ? pageC(kOnInk) : danger ? pageC(0xffffd9d9) : pageC(kPillInk);
+    if (x.th.flat) {
+      Lit light(this, c, x);
+      if (fOn && enabled()) light.lamp(bounds(), x.th.onTop);
+      light.ready();
+      light.button(bounds(), keyFace(x.th));
+    } else {
+      SkColor bg = fOn ? pageC(kOnBg) : pageC(kPillBg), edge = fOn ? pageC(kOnEdge) : pageC(kPillEdge);
+      if (hovered() && enabled()) bg = danger ? pageC(0x40ff5a5a) : fOn ? pageC(0x47ffd35a) : pageC(0x1cffffff);
+      if (hovered() && danger) edge = pageC(0x99ff7878);
+      if (fPressed && hovered()) bg = pageC(0x2effffff);
+      c->drawRoundRect(b, 11, 11, fillP(bg));
+      c->drawRoundRect(b, 11, 11, picStroke(edge, 1));
+    }
+    const SkColor ink = fLabel->colorFn(x.th);
     if (fIc != Ic::None) picIcon(c, fIc, fLabel->hidden() ? b.centerX() : b.left() + 12, b.centerY(), ink);
     if (fDrop) {
       SkPath v;
@@ -63,6 +78,13 @@ class PicPill : public Button {
   }
 
  protected:
+  // the plain key: the accent while on, the record red under the pointer on one that closes or takes away
+  Face keyFace(const Theme& th) const {
+    const bool hot = hovered() && enabled(), warn = danger && hot;
+    Face f{fOn || warn, hot, fPressed && hovered(), !enabled()};
+    if (warn) f.onColor = mix(th.rec, th.btnBot, 0.6f);
+    return f;
+  }
   Ic fIc;
   bool fDrop;
 };
@@ -70,29 +92,18 @@ class PicPill : public Button {
 class PicSep : public View {
  public:
   PicSep() { width(1); height(16); margin(0); YGNodeStyleSetMargin(node(), YGEdgeHorizontal, 3); }
-  void paint(SkCanvas* c, const Ctx&) override { c->drawRect(bounds(), fillP(pageC(0x1fffffff))); }
+  void paint(SkCanvas* c, const Ctx&) override { c->drawRect(bounds(), fillP(cardEdge(pageC(0x1fffffff)))); }
   bool hitSelf(SkPoint) const override { return false; }
 };
 
-// the round bar itself (the page's .prbar under #pr.pic)
-class PicBar : public View {
- public:
-  PicBar() { row().alignItems(1).gap(4).padding(4, 6); }
-  bool flat = false;  // it stands in a window: a sunk-in strip of the window, no shadow of its own
-  void paint(SkCanvas* c, const Ctx&) override {
-    const SkRect b = bounds().makeInset(0.5f, 0.5f);
-    if (flat) {
-      c->drawRoundRect(b, 15, 15, fillP(pageC(0x38000000)));
-      c->drawRoundRect(b, 15, 15, picStroke(pageC(0x12ffffff), 1));
-      return;
-    }
-    SkPaint sh = fillP(0x59000000);
-    c->drawRoundRect(b.makeOffset(0, 3).makeOutset(1, 1), 17, 17, sh);
-    c->drawRoundRect(b, 16, 16, fillP(pageC(kBarBg)));
-    c->drawRoundRect(b, 16, 16, picStroke(pageC(kBarEdge), 1));
-  }
-};
-
+// the bar itself behind its keys: round with a dark edge under it, in the flat look a solid panel in one thin line
+inline void paintPicBar(SkCanvas* c, const SkRect& all) {
+  const SkRect b = all.makeInset(0.5f, 0.5f);
+  const float r = cardCorner(16);
+  if (!flatLook()) c->drawRoundRect(b.makeOffset(0, 3).makeOutset(1, 1), 17, 17, fillP(0x59000000));
+  c->drawRoundRect(b, r, r, fillP(cardBody(kBarBg)));
+  c->drawRoundRect(b, r, r, picStroke(winEdge(kBarEdge), 1));
+}
 
 // the round bar's width from its pills and separators (the bar lays out with Yoga too; this is for placing it first)
 inline float picBarWidth(const std::vector<PicPill*>& pills, int seps) {

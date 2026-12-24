@@ -97,14 +97,15 @@ void ArrTimeline::paintPads(SkCanvas* c, const Ctx& x, const std::function<float
   const song::Song& S = *fS->fSong;
   const SkRect clip = c->getLocalClipBounds();
   const Pads P = livePads();
+  const float q = markCorner(3);
   for (size_t i = 0; i < S.tracks.size(); ++i) {
     const float y = fS->fRowY[i] - fS->fV.y0, h = fS->rowHeight((int)i);
     if (S.tracks[i].hidden || S.tracks[i].bus || y > clip.bottom() || y + h < clip.top()) continue;
     for (int k = 0; k < P.count; ++k) {
       const SkRect r = SkRect::MakeLTRB(at(k * P.beats) + 2, y + 3, at((k + 1) * P.beats) - 2, y + h - 4);
       if (r.width() < 2 || !SkRect::Intersects(r, clip)) continue;
-      c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), fillP(withAlpha(x.th.ink, 0.03f)));
-      c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), 3, 3), lineP(withAlpha(x.th.ink, 0.07f)));
+      c->drawRRect(SkRRect::MakeRectXY(r, q, q), fillP(withAlpha(x.th.ink, 0.03f)));
+      c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), q, q), lineP(withAlpha(x.th.ink, 0.07f)));
     }
   }
 }
@@ -139,7 +140,7 @@ void ArrTimeline::paintLivePlaying(SkCanvas* c, const Ctx& x) {
   const int k = (int)std::floor(beat / P.beats);
   if (beat < 0 || k >= P.count) return;
   const double a = k * P.beats, b = std::min(a + P.beats, S.liveBeats());
-  const float x0 = xOf(a) + 2, x1 = xOf(a + P.beats) - 2;
+  const float x0 = xOf(a) + 2, x1 = xOf(a + P.beats) - 2, cr = markCorner(3);
   for (size_t i = 0; i < S.tracks.size(); ++i) {
     const float y = fS->fRowY[i] - fS->fV.y0 + 3, h = fS->rowHeight((int)i) - 7;
     if (S.tracks[i].hidden || S.tracks[i].bus || h < 4 || y > area().height() || y + h < 0) continue;
@@ -151,9 +152,9 @@ void ArrTimeline::paintLivePlaying(SkCanvas* c, const Ctx& x) {
       const float l = std::max(x0, xOf(s) + 1), r = std::min(x1, xOf(e) - 1);
       if (r - l < 3) continue;
       const float t = beat < s ? 0 : (float)std::clamp((beat - s) / (e - s), 0.0, 1.0), dim = kBase * 0.45f;
-      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l + 1, y + 1, r - 1, y + h - 1), 3, 3), lineP(withAlpha(pageC(0xffffffff), dim + (1 - dim) * t * (2 - t)), 2));
+      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l + 1, y + 1, r - 1, y + h - 1), cr, cr), lineP(withAlpha(pageC(0xffffffff), dim + (1 - dim) * t * (2 - t)), 2));
     }
-    if (!any) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(x0, y, x1, y + h), 3, 3), fillP(withAlpha(x.th.ink, 0.07f)));
+    if (!any) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(x0, y, x1, y + h), cr, cr), fillP(withAlpha(x.th.ink, 0.07f)));
   }
 }
 

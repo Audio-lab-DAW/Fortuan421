@@ -60,6 +60,11 @@ static float luma(SkColor c) {
   return 0.2126f * l(SkColorGetR(c)) + 0.7152f * l(SkColorGetG(c)) + 0.0722f * l(SkColorGetB(c));
 }
 static float contrast(SkColor a, SkColor b) { const float x = luma(a), y = luma(b); return (std::max(x, y) + 0.05f) / (std::min(x, y) + 0.05f); }
+SkColor litColor(const Theme& t, SkColor own) {
+  if (!t.flat) return own;
+  const int r = SkColorGetR(own), g = SkColorGetG(own), b = SkColorGetB(own);
+  return own == 0 || (r <= 100 && b > r + 90 && b > g + 50) ? t.accentFill : own;
+}
 SkColor inkOn(SkColor face) { return contrast(SK_ColorWHITE, face) >= 3 ? SK_ColorWHITE : 0xff0b0c0f; }
 
 // the theme's greys, by how light the page's grey is (Orbit night's own tokens sit at these places)

@@ -15,9 +15,12 @@
 #include "arrange/hdr_window.h"
 #include "core/app_core.h"
 #include "core/ui/anim.h"
+#include "core/ui/materials.h"
+#include "core/ui/theme.h"
 #include "files/audio.h"
 #include "frame/frame.h"
 #include "frame/settings.h"
+#include "include/core/SkBitmap.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -686,6 +689,48 @@ int main(int argc, char** argv) {
     A->view().scale = 1;
     A->edited(false);
     settle(0.4);
+  }
+
+  // ---- the flat theme (docs/native-ui/design-language.md): one tinted surface with a thin bar, signs without boxes, one blue
+  {
+    const std::string was = app->frame().prefs.text("look.theme");
+    app->frame().prefs.set("look.theme", frame::Json(std::string("flat")));
+    S = A->song();
+    hd = A->headers();
+    int t = -1;
+    for (int i = 0; i < (int)S->tracks.size() && t < 0; ++i)
+      if (!S->tracks[i].bus && !S->tracks[i].group && !S->tracks[i].hidden && !A->hdrGrid(i) && S->tracks[i].lanes.empty() && !S->tracks[i].mute && !S->tracks[i].solo) t = i;
+    A->selectTrack(t + 1 < (int)S->tracks.size() ? t + 1 : t - 1);
+    A->view().y0 = std::max(0.f, A->rowTop(t) - 60);
+    A->viewChanged();
+    settle(0.6);
+    const Theme th = Theme::load("flat");
+    auto px = [&](View* v, SkPoint p) {
+      const SkPoint w = in(v, p);
+      SkBitmap b;
+      b.allocN32Pixels(1, 1);
+      surf->readPixels(b, int(w.x() * 2), int(w.y() * 2));
+      return b.getColor(0, 0);
+    };
+    auto like = [](SkColor a, SkColor b, int d = 3) { return std::abs((int)SkColorGetR(a) - (int)SkColorGetR(b)) <= d && std::abs((int)SkColorGetG(a) - (int)SkColorGetG(b)) <= d && std::abs((int)SkColorGetB(a) - (int)SkColorGetB(b)) <= d; };
+    const float ind = S->tracks[t].depth * 14.f, y = A->rowTop(t) - A->view().y0;
+    const SkColor tc = th.trackCol(S->tracks[t].color), ground = ArrHeaders::rowGround(th, tc, false);
+    check(like(px(hd, {ind + 1.5f, y + 40}), tc) && like(px(hd, {ind + 5, y + 46}), ground), "flat: a thin bar in the track's colour, the rest of the header in one tinted grey");
+    auto corner1 = [&](int b) { const SkRect r = hd->buttonRect(t, b); return px(hd, {r.left() + 2, r.top() + 2}); };
+    check(like(corner1(0), th.strip, 6) && like(corner1(1), th.strip, 6) && like(corner1(3), ground) && like(corner1(4), ground) && like(corner1(6), ground), "flat: M and S have a box, e, R and the lanes button have none");
+    click(in(hd, mid(hd->buttonRect(t, 1))));
+    ev(PointerEvent::Move, {W - 5.f, H - 5.f});
+    settle(0.3);
+    check(like(corner1(1), th.accentFill, 14), "flat: a lit Solo has the theme's one blue");
+    click(in(hd, mid(hd->buttonRect(t, 1))));
+    const Theme orbit = Theme::load("orbit");
+    check(litColor(th, 0xff3b6fd8) == th.accentFill && litColor(th, 0xff4c6fd8) == th.accentFill && litColor(th, 0xff4c7fe0) == th.accentFill && litColor(th, 0) == th.accentFill, "flat: the old blues are the one blue");
+    check(litColor(th, 0xffe0a03b) == 0xffe0a03b && litColor(th, 0xffd8404a) == 0xffd8404a && litColor(th, 0xff2f9e57) == 0xff2f9e57 && litColor(th, 0xff8b5cf6) == 0xff8b5cf6 && litColor(orbit, 0xff3b6fd8) == 0xff3b6fd8, "... mute, record, read and violet keep their colours, and so does every other theme");
+    check(hdrBare(th, HpRead, true) && !hdrBare(th, HpWrite, true) && hdrBare(th, HpWrite, false) && !hdrBare(th, HpMute, false) && !hdrBare(orbit, HpRead, false), "flat: writing automation is a solid button, reading it a green sign");
+    check(Lit::stale == 0, "flat: no button is drawn off while its lamp is on");
+    shot("flat-headers");
+    app->frame().prefs.set("look.theme", frame::Json(was.empty() ? std::string("orbit") : was));
+    settle(0.6);
   }
 
   // ---- a sound file dropped on the Master row becomes a reference song

@@ -96,10 +96,7 @@ bool WarpBar::tick(double) { place(); return false; }
 
 void WarpBar::paint(SkCanvas* c, const Ctx&) {
   if (fS->timeline()->winRect().width() != fFitW) animate();  // the window got another width: back into view with the next frame
-  const SkRect b = bounds().makeInset(0.5f, 0.5f);
-  c->drawRoundRect(b.makeOffset(0, 3).makeOutset(1, 1), 17, 17, fillP(0x59000000));
-  c->drawRoundRect(b, 16, 16, fillP(kBarBg));
-  c->drawRoundRect(b, 16, 16, picStroke(kBarEdge, 1));
+  paintPicBar(c, bounds());
 }
 
 void WarpBar::sync() {

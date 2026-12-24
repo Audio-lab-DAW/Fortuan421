@@ -1443,6 +1443,9 @@ void LaneHand::drawFolded(SkCanvas* c, int ti, int ci, const SkRect& body, int w
   c->restore();
 }
 
+// writing on a lit name bar or handle in a line's own colour
+static SkColor onBar(SkColor col) { return flatLook() ? inkOn(col) : 0xff14151a; }
+
 void LaneHand::draw(SkCanvas* c, const Ctx& x, int ti, int li, float y, float h, double b0, double b1) {
   const Theme& th = x.th;
   song::Song* S = fS->song();
@@ -1450,7 +1453,7 @@ void LaneHand::draw(SkCanvas* c, const Ctx& x, int ti, int li, float y, float h,
   const song::Lane& L = t.lanes[li];
   const SkRect clipR = c->getLocalClipBounds();
   const bool P = L.param;
-  c->drawRect(SkRect::MakeLTRB(clipR.left(), y, clipR.right(), y + h), fillP(withAlpha(th.chrome, 0.55f)));
+  c->drawRect(SkRect::MakeLTRB(clipR.left(), y, clipR.right(), y + h), fillP(withAlpha(th.flat ? th.display : th.chrome, 0.55f)));  // flat: a well in its track
   const SkColor on = colour(t.id, L.key), col = L.off ? th.dis : on;
   const float r = dotR(), a = h > 18 && dotA() >= 0.5f ? 1 : 0;  // the dots are there or not: a faint one looks like a glow on the line
   auto Y = [&](double v) { return yOf(v, y, h, P); };
@@ -1523,7 +1526,7 @@ void LaneHand::draw(SkCanvas* c, const Ctx& x, int ti, int li, float y, float h,
         d.lineTo(mx, my + hs);
         d.lineTo(mx - hs, my);
         d.close();
-        c->drawPath(d, fillP(withAlpha(q.c != 0 ? k : 0xff0a0b0f, ha)));
+        c->drawPath(d, fillP(withAlpha(q.c != 0 ? k : th.flat ? th.display : 0xff0a0b0f, ha)));
         SkPaint o1 = lineP(withAlpha(k, ha), 1);
         o1.setAntiAlias(true);
         c->drawPath(d, o1);
@@ -1582,7 +1585,7 @@ void LaneHand::draw(SkCanvas* c, const Ctx& x, int ti, int li, float y, float h,
         if (xr - xl > 30) {
           c->save();
           c->clipRect(SkRect::MakeLTRB(vl, y, std::max(vl, xr - 24), y + kBar + 1));
-          textAt(c, x, envName(L.key), xl + (tabs ? kTab + 3 : 4), y + 9, 8, es ? 0xff14151a : withAlpha(0xffffffff, 0.85f));
+          textAt(c, x, envName(L.key), xl + (tabs ? kTab + 3 : 4), y + 9, 8, es ? onBar(pc) : withAlpha(0xffffffff, 0.85f));
           c->restore();
         }
         if (xr - xl >= 60) {  // opens the Automation editor
@@ -1592,7 +1595,7 @@ void LaneHand::draw(SkCanvas* c, const Ctx& x, int ti, int li, float y, float h,
           g.lineTo(ix + 3, y + 3.5f);
           g.lineTo(ix + 6, y + 6.5f);
           g.lineTo(ix + 9, y + 2.5f);
-          SkPaint gp = lineP(es ? 0xff14151a : withAlpha(0xffffffff, 0.9f), 1.2f);
+          SkPaint gp = lineP(es ? onBar(pc) : withAlpha(0xffffffff, 0.9f), 1.2f);
           gp.setAntiAlias(true);
           c->drawPath(g, gp);
         }
@@ -1606,11 +1609,11 @@ void LaneHand::draw(SkCanvas* c, const Ctx& x, int ti, int li, float y, float h,
       const bool held = fG == G::Trim;
       SkRect q = hr;
       if (held) q.offset(0, std::clamp(fPN.y() - fP0.y(), y + 1 - hr.top(), y + h - 1 - hr.bottom()));
-      c->drawRRect(SkRRect::MakeRectXY(q, 4, 4), fillP(held ? col : mix(col, th.chrome, 0.25f)));
+      c->drawRRect(SkRRect::MakeRectXY(q, ctlCorner(4), ctlCorner(4)), fillP(held ? col : mix(col, th.chrome, 0.25f)));
       SkPaint o = lineP(col, 1.2f);
       o.setAntiAlias(true);
-      c->drawRRect(SkRRect::MakeRectXY(q, 4, 4), o);
-      SkPaint g = lineP(held ? 0xff14151a : col, 1.3f);
+      c->drawRRect(SkRRect::MakeRectXY(q, ctlCorner(4), ctlCorner(4)), o);
+      SkPaint g = lineP(held ? onBar(col) : col, 1.3f);
       g.setAntiAlias(true);
       for (int s : {-1, 1}) {
         c->drawLine(q.centerX() - 2.2f, q.centerY() + s * 2.5f, q.centerX(), q.centerY() + s * 4.8f, g);
@@ -1618,8 +1621,8 @@ void LaneHand::draw(SkCanvas* c, const Ctx& x, int ti, int li, float y, float h,
       }
       if (held && !fTip.empty()) {
         const float tw = textW(x, fTip, 10) + 8, lx = q.left() - tw - 4 > 0 ? q.left() - tw - 4 : q.right() + 4;
-        c->drawRect(SkRect::MakeXYWH(lx, q.centerY() - 7, tw, 14), fillP(0xeb0e0f14));
-        textAt(c, x, fTip, lx + 4, q.centerY() + 3.5f, 10, 0xffffffff);
+        c->drawRect(SkRect::MakeXYWH(lx, q.centerY() - 7, tw, 14), fillP(th.flat ? th.tip : 0xeb0e0f14));
+        textAt(c, x, fTip, lx + 4, q.centerY() + 3.5f, 10, th.flat ? th.tipInk : 0xffffffff);
       }
     }
   }
@@ -1653,7 +1656,7 @@ void LaneHand::drawOver(SkCanvas* c, const Ctx& x) {
   }
   hairPath(c, path, col);
   c->drawRect(SkRect::MakeLTRB(r.left(), r.top() + 1, r.right(), r.top() + 1 + kBar), fillP(withAlpha(col, 0.8f)));
-  textAt(c, x, envName(fHeld.key), r.left() + 4, r.top() + 9, 8, 0xff14151a);
+  textAt(c, x, envName(fHeld.key), r.left() + 4, r.top() + 9, 8, onBar(col));
   SkPaint d = lineP(col, 1.2f);
   const SkScalar iv[] = {4, 3};
   d.setPathEffect(SkDashPathEffect::Make(iv, 0));

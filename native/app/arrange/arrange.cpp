@@ -1985,7 +1985,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
   auto rowBack = [&](int i, float y) {
     const float h = fS->rowHeight(i);
     // task WLP2: the web's lanes: track rows a little lighter than the page, group rows tinted with the group colour
-    if (S->tracks[i].bus) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(mix(S->tracks[i].color, th.lk ? shade(th.lkLane, -0.08f) : shaded(pageC(0xff17191c)), 0.07f)));
+    if (S->tracks[i].bus) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(th.flat ? mix(th.trackCol(S->tracks[i].color), th.lkLane, 0.10f) : mix(S->tracks[i].color, th.lk ? shade(th.lkLane, -0.08f) : shaded(pageC(0xff17191c)), 0.07f)));
     else c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(rowColor(th, fS->trackShown(i))));
     if (!th.lk && fS->trackShown(i)) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(withAlpha(th.accent, 0.04f)));
   };
@@ -2056,7 +2056,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
           for (const song::Clip& cl : k.clips) {
             if (cl.start + cl.len < b0 || cl.start > b1) continue;
             SkRect br = SkRect::MakeLTRB(xOf(cl.start) + 0.5f, by, xOf(cl.start + cl.len) - 0.5f, by + bh);
-            c->drawRect(br, fillP(withAlpha((k.mute && !mixHidden()) || cl.mute ? th.dis : th.clipCol(k.color), 0.85f)));
+            c->drawRect(br, fillP(withAlpha((k.mute && !mixHidden()) || cl.mute ? th.dis : th.clipCol(k.color), th.flat ? 1.f : 0.85f)));
           }
         }
       }
