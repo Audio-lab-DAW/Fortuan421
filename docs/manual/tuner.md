@@ -6,6 +6,13 @@ Tuner is a real-time chromatic and stringed-instrument pitch meter with a colour
 
 (Source of every name, range, and default below: `ND('tuner')`, `FXSPEC.tuner`, `DVSTART.tuner`, and `NBTP` in `index.html`, and the native analysis tap in `native/engine/core/dev_tap.h`. The recipes are starting points to use by ear.)
 
+## In the app (what you see and what you can drag)
+- **The scale at the top** shows how far you are from the note, 50 cents to each side: green within 5 cents, yellow within 20, red beyond. The large letter is the note, **Too low, tune up** or **Too high, tune down** says what to do.
+- **The graph** is the last six seconds. **The row under it** has the strings of the chosen instrument, or the twelve notes; the one you play lights up.
+- **Drag the two bars at the bottom**: the left one is the **A4 reference** (400 to 480 Hz), the right one **Transpose**, which tunes all strings of an instrument higher or lower.
+- It reads from about **A0 (27.5 Hz) to C8 (4186 Hz)**, so an open low E on a bass is no problem, and a steady note to a fraction of a cent.
+- The sound is measured only while the device shows. The parts below describe the same settings as they looked in the earlier web version, with its own limits.
+
 ## The idea in one minute
 1. **Drop Tuner first in a track's effect chain and play one sustained note.** A newly added Tuner starts on **Standard > Chromatic A440** (`A4 reference: 440 Hz`, `Transpose: 0`, `Tuning: Chromatic`, `Hold last note: on`). Open **Preset** for **13 starting points** across **Standard** (5 concert-pitch references) and **Instruments** (8 stringed-instrument tunings).
 2. **Read the live display:**

@@ -3,16 +3,22 @@
 //   fortuan_native_sound_test --out DIR   (exit code 0 = every check passed; PNGs of the page go to DIR)
 #include <atomic>
 #include <chrono>
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <string>
 #include <thread>
 
 #include "core/app_core.h"
 #include "core/sound_page.h"
+#include "devices/catalog.h"
+#include "devices/dock.h"
+#include "devices/gauge.h"
+#include "devices/song_link.h"
 #include "frame/frame.h"
 #include "frame/settings.h"
 #include "frame/settings_backup.h"
@@ -528,6 +534,60 @@ int main(int argc, char** argv) {
     P.set(key, Json(false));
     r.run(0.5);
     check(state(ids[0]) == 0 && state(ids[1]) == 0 && files() == 0 && F->frozen() == 0, "off again: every track is live, the folder is empty");
+  }
+
+  // the measuring devices hear what passes through them: a steady A2 with overtones, through all four of them
+  {
+    std::vector<float> L(48000 * 12);
+    for (size_t i = 0; i < L.size(); ++i) for (int h = 1; h < 5; ++h) L[i] += 0.1f / h * (float)std::sin(2 * M_PI * 110 * h * double(i) / 48000);
+    std::string err;
+    song::Song& S = *A->song();
+    const std::string buf = S.addAudio(L, L, 48000, err);
+    int t = -1;
+    S.addAudioTrack((int)S.tracks.size() - 1, "Tone", buf, 0, "Tone", "Add a track", &t);
+    std::map<std::string, std::string> id;
+    for (const char* k : {"spec", "loud", "tuner", "measure"}) {
+      S.addFx(t, dev::newFx(*dev::Catalog::get().fx(k), std::string("ms-") + k));
+      id[k] = std::string("ms-") + k;
+    }
+    A->selectTrack(t);
+    A->edited(true);
+    r.run(1);
+    r.app->devicesDock()->setFolded(false);
+    A->play(0);
+    auto& G = dev::gauges();
+    const bool all = r.until(12, [&] {
+      const dev::Gauge &l = G.of(id["loud"]), &m = G.of(id["measure"]);
+      return l.history >= 32 && l.last.I > -60 && m.history >= 32 && m.loudest() >= 0 && G.of(id["spec"]).loudest() >= 0 && G.of(id["tuner"]).heldHz > 0;
+    });
+    r.shot(out + "/measuring.png");
+    const auto& tops = G.of(id["spec"]).tops;
+    check(std::any_of(tops.begin(), tops.end(), [](const dev::Gauge::Top& q) { return q.note == 45 && std::fabs(q.hz - 110) < 1; }), "the Spectrum names the A of that tone");
+    const dev::Gauge &sp = G.of(id["spec"]), &lo = G.of(id["loud"]), &tu = G.of(id["tuner"]), &me = G.of(id["measure"]);
+    char b[200];
+    std::snprintf(b, sizeof b, "loudest %.1f Hz, integrated %.1f LUFS, peak %.1f dB, the Tuner reads %.2f Hz, %d readings", sp.loudestHz(), lo.last.I, lo.maxPeak, tu.heldHz, lo.history);
+    double pk = 0;
+    for (float x : L) pk = std::max(pk, (double)std::fabs(x));
+    check(all && std::fabs(sp.loudestHz() - 110) < 4 && std::fabs(tu.heldHz - 110) < .1 && std::fabs(lo.maxPeak - 20 * std::log10(pk)) < .5 && lo.last.I > -30 && lo.last.I < -10,
+          std::string("Spectrum, Loudness and Tuner read what the engine plays: ") + b);
+    check(std::fabs(me.last.I - lo.last.I) < .3 && me.corr > .95 && me.waves > 100, "the Meter agrees, and one sound on both sides is mono");
+    A->stop();
+    r.run(1.5);
+    const int after = G.of(id["loud"]).history;
+    G.reset(id["loud"]);
+    A->play(0);
+    r.run(2);
+    check(after >= 32 && G.of(id["loud"]).history < after && G.of(id["loud"]).history >= 10 && G.of(id["measure"]).history > after, "Reset starts one device's reading again, the others go on");
+    A->stop();
+    const int sel = S.trackIndex(heavy);
+    A->selectTrack(sel);  // another track shows: the engine sends no samples of these any more, the loudness goes on
+    r.run(.5);
+    const auto sounded = G.of(id["spec"]).sounded;
+    const int was = G.of(id["measure"]).history;
+    A->play(0);
+    r.run(2);
+    check(G.of(id["spec"]).sounded == sounded && G.of(id["measure"]).history >= std::min(was + 10, (int)dev::Gauge::kHistory), "out of sight only the loudness is measured on");
+    A->stop();
   }
 
   r.app->frame().cmds.run("audio.panic");

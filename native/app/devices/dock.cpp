@@ -1871,7 +1871,7 @@ void DevicesDock::showDevice(const std::string& id) {
   fChain->reveal(id);
 }
 
-void DevicesDock::setLive(float l, float r, float corr, const std::vector<int8_t>* scope) {
+void DevicesDock::setLive(float l, float r) {
   if (hidden()) return;
   if (l == fLastL && r == fLastR) return;  // nothing new (stopped, or the same meter frame again)
   fLastL = l;
@@ -1879,7 +1879,7 @@ void DevicesDock::setLive(float l, float r, float corr, const std::vector<int8_t
   ++liveSets;
   fStrip->setLevel(l, r);  // task WLP: the track strip's meter (the window's one meter pass)
   if (!wantsLive()) return;
-  for (DevicePanel* p : fChain->panels()) if (p->wantsLive()) p->setLive(l, r, corr, scope);
+  for (DevicePanel* p : fChain->panels()) if (p->wantsLive()) p->setLive(l, r);
 }
 
 // ---- devices in their own windows (pinned). The song keeps the list (song/song.h viewValue "pins"), not the undo history

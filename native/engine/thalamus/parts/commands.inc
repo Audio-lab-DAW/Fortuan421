@@ -401,7 +401,10 @@ static bool commandLine(const std::string& line) {
         e = nullExternal(m.str("change"), m.num("value", 0), m.has("id") ? (uint32_t)x : E.dev.load()); say(re + "\"ok\":" + tf(e.empty()) + ",\"error\":" + jstr(e) + "}"); }
 #endif
     else if (c == "tap") {   // task NB FX run 47: a Loudness or Meter device's Reset (integrated loudness, range, maxima start again)
-        if (m.str("id").empty()) say(re + "\"ok\":false,\"error\":\"id is missing\"}");
+        if (m.has("want")) {   // the app: the devices whose samples it draws now ("" = none)
+            auto& tg = tap::registry(); std::lock_guard<std::mutex> l(tg.m); al::eqs::split(m.str("want"), tg.want); say(re + "\"ok\":true,\"shown\":" + std::to_string(tg.want.size()) + "}");
+        }
+        else if (m.str("id").empty()) say(re + "\"ok\":false,\"error\":\"id is missing\"}");
         else { { auto& tg = tap::registry(); std::lock_guard<std::mutex> l(tg.m); if (tg.resets.size() < 64) tg.resets.push_back(m.str("id")); } say(re + "\"ok\":true}"); }
     }
     else if (c == "eqspec") {   // task EQS S1 (alengine 0.80): the Pro EQs whose spectrum the page shows

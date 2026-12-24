@@ -29,7 +29,9 @@ Tips:
 ## In the app (the steps in the picture)
 - The 16 bars are how loud each step plays. **Drag over the bars** to draw them; at the bottom a step is silent.
 - The number under a bar is that step's transpose. **Drag it up or down** (up to 24 semitones), **double-click** it for 0.
-- **Pattern length** sets after how many steps the pattern starts again. **Style** and **Rate** are the two buttons under the knobs. Every preset brings its own steps.
+- **Over the bars** stand the notes they make from a held C major chord: which one comes when, how long, how loud. So you see what a **Style** does before you play.
+- **Drag the dot at the end of the steps** for the **Pattern length**, the end of the first note for the **Gate**, the yellow dot under the notes for the **Swing**, and the blue dot at the right up or down for the **Octaves**.
+- **Style** and **Rate** are the two buttons beside the picture. Every preset brings its own steps.
 - The controls below describe the same settings as they looked in the earlier web version.
 
 ## What each control does, in sound terms

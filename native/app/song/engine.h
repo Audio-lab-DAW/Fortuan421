@@ -12,6 +12,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "song/measure.h"
 #include "song/tempo.h"
 
 namespace al::mm {
@@ -216,6 +217,12 @@ class Engine {
   virtual void wantReports(const std::string& ids) { reportIds = ids; }
   virtual bool deviceReports(std::vector<DeviceReport>& out) { (void)out; return false; }
   std::string reportIds;
+  // the measuring devices (Loudness, Meter, Spectrum, Tuner; song/measure.h): what the pictures that show need now, empty = none
+  // shows. measured: one report per device since the last call; the loudness of a Loudness or Meter comes also while nothing shows
+  virtual void measureFor(const std::vector<MeasureAsk>& shown) { measuring = shown; }
+  virtual bool measured(std::vector<DeviceMeasure>& out) { (void)out; return false; }
+  virtual void measureReset(const std::string& id) { (void)id; }  // its integrated loudness, range and highest peak start again; "*" = all devices'
+  std::vector<MeasureAsk> measuring;
   int eqAsked = 0;
   // task SPB: the tracks that must answer at once (selected, armed, played from the keyboard). While a song plays, the engine
   // renders every other track a little ahead on its own thread (two buffers), so a busy screen or a heavy track cannot

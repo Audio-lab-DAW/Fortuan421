@@ -37,7 +37,11 @@ Tips:
   - **`355°`**: nearly a full cycle back around to the starting angle.
 - **Reference** (`20 Hz` to `250 Hz`, default `50 Hz`): the frequency where **Shift** hits its exact degree angle. Set this to the fundamental frequency of your kick drum's body (for example `46 Hz` for F♯1, `49 Hz` for G1, `55 Hz` for A1, `65 Hz` for C2), or around the fundamental of the bass or vocal whose peaks you want to reshape.
 
-*(Phase Rotate has no built-in presets because the ideal angle depends on the exact kick pitch and bass waveform of each song — use the **Kick and bass lab** for an instant measured starting point.)*
+### Built-in presets (12)
+The right angle depends on the kick's note and the bass, so these are places to start from: load one, then pull **Shift** by ear while kick and bass play.
+- **Kick and bass (8):** Straight, Turned over at F, G or A, A quarter later at F, G or A, Three quarters later at G.
+- **Layers (2):** Mid bass over a sub, turned over (100 Hz) or by a quarter (120 Hz).
+- **Lopsided waves (2):** Voice, a quarter (180 Hz), and Brass and leads, a third (250 Hz).
 
 ## Four quick recipes (starting points)
 
@@ -48,7 +52,6 @@ Tips:
 
 ## If it does not sound right
 - **I cannot find Phase Rotate in the track's `＋ Add effect` popup:** open the left **Effects** browser and look under **Stereo & utility** (click or drag it onto the track), or let the **Kick and bass lab** insert it automatically with **`Rotate the bass`**.
-- **Dragging the white dot on the phase graph does not move it:** the display is a live visual readout of the curve rather than a draggable pad. Adjust **Shift** and **Reference** with the two knobs on the right (click the **Eye** icon in the header if the rail is folded).
 - **I hear no change when turning Shift on a solo track:** Phase Rotate keeps every frequency at the exact same level, so on a single isolated track the ear barely notices a tone change. Listen with the **kick and bass playing together** (especially in mono), or watch peak levels into a downstream [Clipper](clipper.md) or [Limiter](limiter.md).
 - **Kick and bass lab did not show a `Rotate the bass` button:** the lab only offers rotation when low-band correlation under `120 Hz` is below `0.3` *and* a phase shift improves it by at least `+0.15`. If your kick and bass are already reasonably aligned — or if the clash is caused by an overly long kick tail rather than phase — use **`Shorten the kick`** or **`Lock the bass to the kick`** (or [Ducker](ducker.md)) instead.
 - **Clicking `Rotate the bass` gave a surprising angle when a bypassed Phase Rotate was already on the track:** remove any bypassed Phase Rotate on the bass track (or turn it back on) before clicking **`Rotate the bass`**, so the lab starts from the actual audio it just measured rather than adding onto a bypassed knob setting.

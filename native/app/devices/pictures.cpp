@@ -326,12 +326,9 @@ void drive(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
   }, false, 2);
 }
 
-// level 0..1 linear -> 0..1 on a -60..0 dB scale
-float dbPos(float v) { return v <= 0.001f ? 0.f : std::clamp(1.f + 20.f * std::log10(v) / 60.f, 0.f, 1.f); }
-
+// the browser's cards; the devices themselves draw what they measure (fx_pics4.cpp)
 void analysis(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
   const auto& t = a.d.type;
-  const LiveLevels* L = a.live && !a.thumb ? a.live : nullptr;
   if (t == "tuner") {
     SkPoint m{b.centerX(), b.bottom() - 6};
     float R = std::min(b.width() / 2, b.height()) - 10;
@@ -341,81 +338,26 @@ void analysis(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
       c->drawLine(m.x() + std::cos(an) * r0, m.y() + std::sin(an) * r0, m.x() + std::cos(an) * R, m.y() + std::sin(an) * R,
                   stroke(withAlpha(i == 0 ? a.col : a.th.ink, i == 0 ? 0.9f : 0.35f), i == 0 ? 2.f : 1.f));
     }
-    // live: the needle leans with the left/right balance of the signal (no pitch data from the engine yet), the
-    // ring lights with the level
-    float lean = 0;
-    if (L && (L->l > 0 || L->r > 0)) {
-      lean = std::clamp((L->r - L->l) / std::max(0.05f, L->l + L->r), -1.f, 1.f) * 0.6f;
-      c->drawCircle(m, R * 0.18f, fill(withAlpha(a.col, 0.25f + 0.6f * dbPos(std::max(L->l, L->r)))));
-    }
-    float an = -kPi / 2 + lean;
+    const float an = -kPi / 2;
     c->drawLine(m.x(), m.y(), m.x() + std::cos(an) * R * 0.8f, m.y() + std::sin(an) * R * 0.8f, stroke(a.col, 2));
     return;
   }
   if (t == "loud" || t == "measure") {  // loudness: a target line over a level history
     float tgt = p.n({"target", "tlufs"}, 0.6f);
     float y = b.bottom() - b.height() * (0.3f + 0.5f * tgt);
-    if (L && !L->hist.empty()) {
-      // the live history, newest on the right, -60..0 dB
-      size_t n = L->hist.size();
-      SkPathBuilder pb;
-      pb.moveTo(b.left(), b.bottom());
-      for (size_t i = 0; i < n; ++i) {
-        float x = b.left() + b.width() * (float)i / (float)std::max<size_t>(1, n - 1);
-        pb.lineTo(x, b.bottom() - b.height() * 0.9f * dbPos(L->hist[i]));
-      }
-      pb.lineTo(b.right(), b.bottom());
-      pb.close();
-      SkPath path = pb.detach();
-      c->drawPath(path, fill(withAlpha(a.col, 0.35f)));
-      SkPaint sp = stroke(withAlpha(a.col, 0.9f), 1.4f);
-      c->drawPath(path, sp);
-    } else {
-      int sd = seedOf(t);
-      curve(c, b, withAlpha(a.col, 0.8f), 80, [&](float x) { return 0.35f + 0.3f * hash(sd + (int)(x * 80)) * (0.6f + 0.4f * std::sin(x * 9)); });
-    }
+    int sd = seedOf(t);
+    curve(c, b, withAlpha(a.col, 0.8f), 80, [&](float x) { return 0.35f + 0.3f * hash(sd + (int)(x * 80)) * (0.6f + 0.4f * std::sin(x * 9)); });
     c->drawLine(b.left(), y, b.right(), y, stroke(withAlpha(a.th.warn, 0.8f), 1.2f));
-    if (L && t == "measure") {  // the correlation under the history: -1 left .. +1 right
-      float cx = b.centerX() + b.width() * 0.4f * std::clamp(L->corr, -1.f, 1.f);
-      c->drawLine(b.left() + b.width() * 0.1f, b.top() + 6, b.right() - b.width() * 0.1f, b.top() + 6, stroke(withAlpha(a.th.ink, 0.2f), 1));
-      c->drawCircle(cx, b.top() + 6, 3.5f, fill(L->corr < 0 ? a.th.warn : a.col));
-    }
     return;
   }
-  // spectrum: bars falling with the slope; live: the scope's frames through a small DFT when the engine sends them,
-  // else the slope scaled by the level
+  // spectrum: bars falling with the slope
   float slope = p.n({"slope"}, 0.5f);
   int n = 32;
   int sd = seedOf(t);
   float w = b.width() / n;
-  float band[32];
-  bool live = false;
-  if (L && L->scope.size() >= 64) {
-    size_t N = L->scope.size() / 2;
-    for (int i = 0; i < n; ++i) {
-      double f = std::pow(2.0, i * 7.0 / n) * 0.5;  // bins 0.5 .. 64 of the window, log spaced
-      double re = 0, im = 0;
-      for (size_t k = 0; k < N; ++k) {
-        double s = (L->scope[2 * k] + L->scope[2 * k + 1]) / 254.0;
-        double ph = 2 * kPi * f * (double)k / (double)N;
-        re += s * std::cos(ph);
-        im += s * std::sin(ph);
-      }
-      float mag = (float)(std::sqrt(re * re + im * im) / (double)N * 4.0) * std::max(L->l, L->r);
-      band[i] = std::clamp(dbPos(mag) + (slope - 0.5f) * 0.3f * i / n, 0.02f, 1.f);
-    }
-    live = true;
-  } else if (L && (L->l > 0 || L->r > 0)) {
-    float lv = dbPos(std::max(L->l, L->r));
-    for (int i = 0; i < n; ++i) {
-      float x = i / (float)n;
-      band[i] = std::clamp(lv * (1.f - x * (0.2f + 0.5f * (1 - slope))) * (0.75f + 0.25f * hash(sd + i)), 0.02f, 1.f);
-    }
-    live = true;
-  }
   for (int i = 0; i < n; ++i) {
     float x = i / (float)n;
-    float h = live ? band[i] : std::clamp(0.85f - x * (0.2f + 0.5f * (1 - slope)) - 0.25f * hash(sd + i), 0.04f, 1.f);
+    float h = std::clamp(0.85f - x * (0.2f + 0.5f * (1 - slope)) - 0.25f * hash(sd + i), 0.04f, 1.f);
     c->drawRect(SkRect::MakeXYWH(b.left() + i * w + 1, b.bottom() - h * b.height(), w - 2, h * b.height()), fill(withAlpha(a.col, 0.3f + 0.6f * h)));
   }
 }
@@ -811,7 +753,7 @@ void midi(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
     return;
   }
   if (t == "arp" && a.s.steps.size() == 16) {
-    const SkRect in = stepmap::inner(a.r), br = stepmap::bars(in);
+    const SkRect in = stepmap::inner(a.r, true), br = stepmap::bars(in);
     const int len = std::clamp((int)std::lround(a.s.get(a.d, "len")), 1, 16);
     const float sw = in.width() / 16, gw = std::min(1.f, (float)(a.s.get(a.d, "gate") / 100));
     for (int i = 0; i < 16; ++i) {
@@ -1181,7 +1123,9 @@ void drawPicture(SkCanvas* c, const SkRect& r, const PicArgs& args) {
 }
 
 namespace stepmap {
-SkRect inner(const SkRect& r) { return r.makeInset(8, 12); }
+SkRect inner(const SkRect& r, bool whole) {
+  return whole ? r.makeInset(8, 12) : SkRect::MakeLTRB(r.left() + 12, r.top() + std::round(r.height() / 2), r.right() - 12, r.bottom() - 5);
+}
 SkRect bars(const SkRect& in) { return SkRect::MakeLTRB(in.left(), in.top(), in.right(), in.bottom() - 24); }
 int step(const SkRect& in, float x) { return std::clamp((int)std::floor((x - in.left()) / in.width() * 16), 0, 15); }
 }

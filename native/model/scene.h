@@ -499,7 +499,8 @@ private:
             }
             if (f.get("type").str() == "nharm") p = objWith(p, key("hcl"), Value::str(chordLane()));   // Harmonize: the chord lane
             if (f.get("type").str() == "kstone") p = keystoneKey(p);   // Keystone: the notes its tail keeps, and when they change
-            if (f.get("type").str() == "eq" && id.isStr()) p = objWith(p, key("_nbid"), id);   // the name its live spectrum comes under (eqs_spec.h)
+            // the name a Pro EQ's live spectrum and a measuring device's readings come under (eqs_spec.h, dev_tap.h)
+            if (const std::string_view ty = f.get("type").str(); id.isStr() && (ty == "eq" || ty == "loud" || ty == "spec" || ty == "tuner" || ty == "measure")) p = objWith(p, key("_nbid"), id);
             // the Quality switch (task SE1): "High quality everywhere" writes the effect's "q" ('clean' or 'classic', rest_a.cpp);
             // the devices read it as p._sq (Drive, Saturate, Auto Filter, Space, Tape Delay, Comb, Clouds). A saved p._sq wins.
             { Value q = f.get("q"); if (q.isStr() && !q.str().empty() && p.get("_sq").isNull()) p = objWith(p, key("_sq"), q); }

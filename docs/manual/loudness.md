@@ -6,6 +6,13 @@ Loudness is a real-time **ITU-R BS.1770-5 / EBU R128** loudness, true-peak, and 
 
 (Source of every name, range, and default below: `ND('loud')`, `FXSPEC.loud`, `INS.lhist`, `inlSettle`, `al-meter` (`Met`), `DVSTART.loud`, and `NBTP` in `index.html`, plus `al::tap::Loud` and `al::tap::Meter` in `native/engine/core/dev_tap.h`. The recipes are starting points to judge by ear.)
 
+## In the app (what you see and what you can drag)
+- **Integrated** is the large number: green on target (within 1 LU), yellow above it, red more than 3 LU above, blue below. Under it stands the same in words. **Momentary**, **Short-term** (each with its highest value), **Range** and **True peak** stand beside it.
+- **The graph** shows the last minute and grows to everything since the reset, up to ten minutes: short-term as the bright line, momentary behind it, integrated dashed. **Drag the green dot** at its right end to set the **Target**.
+- At the right: the stereo picture (an upright line is mono), the **Correlation** (red below 0: parts cancel in mono) and the peaks. **Drag the red dot** for the **peak limit**.
+- **Reset** starts the measuring again. It goes on also while the device does not show, so the integrated value is right for the whole song.
+- The parts below describe the same settings as they looked in the earlier web version.
+
 ## The idea in one minute
 1. **Drop Loudness last on the Master chain and pick your destination.** A newly added Loudness meter starts on **Streaming > Spotify, YouTube, Tidal: -14** (`Target: −14.0 LUFS`, `True-peak limit: −1.0 dBTP`). Open **Preset** in the header for **13 targets** across **Streaming**, **Broadcast**, and **Club and release**.
 2. **Read the three zones of the live display (left to right):**

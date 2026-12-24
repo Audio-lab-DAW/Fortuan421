@@ -295,7 +295,7 @@ void testKeystone(const std::string& out) {
   if (A->mixer()->lastLayer) find(A->mixer()->lastLayer);
   check(tile != nullptr, "the Mixer's add list has the LFO Shaper");
   if (tile) click({tile->winRect().centerX(), tile->winRect().centerY()});
-  check(a.param(1, 0, "pts").size() == 3, "an LFO Shaper added in the Mixer starts with its curve, as one added in the dock");
+  check(a.param(1, 0, "pts").size() == 17, "an LFO Shaper added in the Mixer starts with its curve, as one added in the dock");
 }
 
 // the LFO Shaper's curve is drawn on its picture and goes to the song (p.pts, what the engine plays)

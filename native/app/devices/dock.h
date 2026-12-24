@@ -92,7 +92,7 @@ class DevicesDock : public ui::View {
   void clearDrawers();  // the app's shutdown: pages go before the features they point into (Sample library)
   // stage 9b: the shown track's levels from the engine's meters (every frame is fine: unchanged values cost nothing);
   // analysis devices draw them
-  void setLive(float l, float r, float corr, const std::vector<int8_t>* scope = nullptr);
+  void setLive(float l, float r);
   bool wantsLive() const;
   void showDevice(const std::string& id);  // scrolls the chain until this device is in the middle ("" = its start)
   bool wantsNotes() const;  // an instrument's picture is on the screen that moves while it plays

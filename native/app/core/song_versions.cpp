@@ -7,6 +7,7 @@
 #include <filesystem>
 
 #include "core/app_core.h"
+#include "devices/gauge.h"
 #include "json.h"
 
 namespace fn {
@@ -70,6 +71,8 @@ void AppCore::songOpened(bool back) {
   fSnapT = fVersionDue = -1;
   fSeenSeq = fSaveSeq = ~0ull;
   fVersionsOf.clear();
+  dev::gauges().clear();  // the measuring devices start again with the song
+  fArr->engine().measureReset("*");
   if (!s || s->empty() || !fFrame->prefs.flag("project.timeMachine")) return;
   if (!back && s->versionSeq == ~0ull) { keepVersion("open", ""); return; }
   takeFileVersions(*s);

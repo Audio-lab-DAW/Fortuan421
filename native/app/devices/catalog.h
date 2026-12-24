@@ -119,7 +119,7 @@ struct DeviceDef {
   // its knobs can have lanes and modulators. Sample Delay moves the whole track in time: a new plan, never a moving value
   bool automates() const { return type != "sdly"; }
   fm::Value start;                // an instrument: what a new one starts with ("" preset id: startId)
-  std::string startId;
+  std::string startId;            // an effect: the preset a new one starts with ("" = the dials' own start values)
   std::string path, uid;          // a VST3 plug-in of this computer (type plugType(path, uid)); "" = a device of the app
   std::string cats;               // a plug-in's categories as the scan gave them ("Fx|Reverb"): its picture's mark (plug_marks.h)
   bool plug() const { return !path.empty(); }

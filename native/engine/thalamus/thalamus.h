@@ -42,6 +42,11 @@ struct MeterFrame {
     std::vector<Spectrum> spectra;
     struct Report { std::string id; bool instrument = false; int count = 1; std::vector<float> v; };   // what a device's or a track's instrument's picture shows
     std::vector<Report> reports;
+    // the measuring devices (engine/core/dev_tap.h): Loudness and Meter one reading per 100 ms, always; Spectrum, Tuner and Meter
+    // the samples since the last frame (interleaved, at most 8192 frames), only the ones asked for with {"cmd":"tap","want":"a,b"}
+    struct Reading { float M, S, I, LRA, tpL, tpR, pkL, pkR, corr, btL, btR, msL, msR; std::vector<float> dots, wave; };
+    struct Tap { std::string id; std::vector<Reading> readings; std::vector<float> lr; };
+    std::vector<Tap> taps;
 };
 void setMeters(std::function<void(MeterFrame&)> sink);
 void say(const std::string& line);   // an event line through the same writer (any thread)

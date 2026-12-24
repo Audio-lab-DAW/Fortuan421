@@ -290,6 +290,39 @@ class SimEngine : public Engine {
     }
     return true;
   }
+  bool measured(std::vector<DeviceMeasure>& out) override {  // made up: a bass and a tone that breathe, a reading every 100 ms
+    out.clear();
+    if (!gSimMeters || !fPlaying || measuring.empty()) return false;
+    const double t = fLast * 60.0 / fBpm;
+    if (t < fReadAt || t - fReadAt > 1) fReadAt = t - 0.1;
+    std::vector<LoudReading> rs;
+    for (; fReadAt + 0.1 <= t; fReadAt += 0.1) {
+      LoudReading r;
+      const double w = fReadAt;
+      r.M = float(-9.5 + 2 * std::sin(w * 2.6)); r.S = float(-10 + std::sin(w * 0.7)); r.I = -10.2f; r.lra = 4.8f;
+      r.tpL = -0.6f; r.tpR = -0.8f;
+      r.pkL = r.btL = float(-3 + 2 * std::sin(w * 9)); r.pkR = r.btR = float(-3.6 + 2 * std::sin(w * 8));
+      r.corr = float(0.55 + 0.3 * std::sin(w)); r.msL = r.msR = 0.05f;
+      for (int i = 0; i < 10; ++i) { const float a = float(0.75 * std::exp(-4 * std::fmod((w + i * 0.01) * fBpm / 60, 1.0)) + 0.1); r.wave.push_back(-a); r.wave.push_back(a * 0.94f); }
+      for (int i = 0; i < 96; ++i) { r.dots.push_back(float(0.6 * std::sin(i * 0.31 + w))); r.dots.push_back(float(0.6 * std::sin(i * 0.31 + w + 0.7))); }
+      rs.push_back(std::move(r));
+    }
+    for (const MeasureAsk& a : measuring) {
+      DeviceMeasure m;
+      m.id = a.id; m.lo = a.lo; m.hi = a.hi; m.readings = rs; m.sound = a.fft || a.bands || a.dots || a.pitch;
+      if (a.fft)
+        for (int i = 0; i < a.points; ++i) {
+          const double o = std::log2(a.lo * std::pow(a.hi / a.lo, i / double(a.points - 1)) / 55), k = o / 0.35, q = (o - 3) / 1.4;
+          m.db.push_back(float(-62 - 5 * o + (48 - 8 * std::fabs(std::sin(t * 3))) * std::exp(-k * k) + 14 * std::exp(-q * q) + 1.5 * std::sin(i * 0.9 + t * 7)));
+        }
+      if (a.bands) for (int b = 0; b < 4; ++b) { m.mid[b] = 1; m.side[b] = 0.04f + 0.14f * b; }
+      if (a.dots) m.dots = rs.empty() ? std::vector<float>{0.3f, 0.2f, -0.4f, -0.1f} : rs.back().dots;
+      if (a.pitch) { m.hz = 110 * std::pow(2, 0.07 * std::sin(t * 1.3) / 12); m.clear = 0.97; }
+      out.push_back(std::move(m));
+    }
+    return true;
+  }
+  double fReadAt = -1;
   void reductions(std::unordered_map<std::string, float>& out) override {  // every watched effect breathes between 1 and 11 dB
     out.clear();
     if (!gSimMeters || !fPlaying) return;

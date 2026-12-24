@@ -147,7 +147,7 @@ Value builtin(const std::string& key, double bpm) {
   const Fx rev{"reverb", {{"decay", 2.2}, {"mix", 100}}},
            dly{"delay", {{"time", 30 / std::max(20.0, bpm)}, {"feedback", 35}, {"mix", 100}, {"lowcut", 250}, {"highcut", 6000}}},
            glue{"comp", {{"threshold", -12}, {"ratio", 2}, {"attack", 30}, {"release", 200}, {"makeup", 0}}, false},
-           safe{"limit", {{"ceil", -1}, {"rel", 150}, {"look", 3}}};
+           safe{"limit", {{"gain", 0}, {"ceil", -1}, {"rel", 150}, {"look", 3}}};
   if (key == "beat") {
     L.ret("Reverb", "#7fd0ff", rev);
     L.ret("Delay", "#c39bff", dly);

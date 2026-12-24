@@ -17,6 +17,7 @@
 #include "devices/song_link.h"
 
 #include "devices/eq.h"
+#include "devices/gauge.h"
 #include "devices/own_presets.h"
 #include "devices/preset_wheel.h"
 
@@ -294,20 +295,26 @@ PictureView::PictureView(const DeviceDef& d, DeviceState& s, float w, float h) :
   if (d.type == "eq") fEq = std::make_unique<EqGraph>();
   if (d.type == "duck") fDuck = std::make_unique<DuckGraph>();
   fInst = ownPic(d.type, d.inst);
+  if (d.type == "arp") tip = "Drag over the bars: how loud each step plays, down to silent. Drag a number under them: that step's transpose (double-click: 0)";
   if (fInst) return;  // the grab points say what they do themselves
-  tip = d.type == "arp" ? "Drag over the bars: how loud each step plays, down to silent. Drag a number under them: that step's transpose (double-click: 0)"
-        : fPair.x ? "Drag the picture: " + fPair.x->label + (fPair.y ? " left/right, " + fPair.y->label + " up/down" : "") : "";
+  tip = fPair.x ? "Drag the picture: " + fPair.x->label + (fPair.y ? " left/right, " + fPair.y->label + " up/down" : "") : "";
 }
 
 void PictureView::paint(SkCanvas* c, const Ctx& x) {
-  PicArgs args{fD, fS, fD.color, x.th, false, live, voice ? voice() : nullptr, &x.text, fEq.get(), fDuck.get()};
+  PicArgs args{fD, fS, fD.color, x.th, false, voice ? voice() : nullptr, &x.text, fEq.get(), fDuck.get()};
   if (fInst) {
     SkRRect rr = SkRRect::MakeRectXY(bounds(), 6, 6);
     c->save();
     c->clipRRect(rr, true);
     c->drawColor(0xff07080c);
     const SkSize z = SkSize::Make(bounds().width(), bounds().height());
-    if (fMove.on) {
+    if (fInst->live) {  // a measuring device: its scales stand still, the values move
+      args.gauge = gauges().find(fS.id);
+      args.under = true;
+      fStill.draw(c, z, x.th.id, [&](SkCanvas* q) { q->drawColor(0xff07080c); fInst->paint(q, z, args, fUi); });
+      fInst->live(c, z, args, fUi);
+      ++movePaints;
+    } else if (fMove.on) {
       args.under = true;
       fStill.draw(c, z, x.th.id, [&](SkCanvas* q) { q->drawColor(0xff07080c); fInst->paint(q, z, args, fUi); });
       args.heard = &fMove.notes;
@@ -324,7 +331,7 @@ void PictureView::paint(SkCanvas* c, const Ctx& x) {
   }
   if (fD.type == "grid" && fD.inst) return;  // the patch lies over it (GridView)
   drawPicture(c, bounds(), args);
-  if (fD.type != "arp" && (fDrag || hovered()) && (fPair.x || fPair.y)) {  // numbers while touching (the page's instrument touch engine)
+  if ((fDrag || hovered()) && (fPair.x || fPair.y)) {  // numbers while touching (the page's instrument touch engine)
     std::string t;
     if (fPair.x) t += fPair.x->label + " " + fPair.x->format(fS.get(fD, fPair.x->k));
     if (fPair.y) t += (t.empty() ? "" : "   ") + fPair.y->label + " " + fPair.y->format(fS.get(fD, fPair.y->k));
@@ -520,6 +527,7 @@ bool PictureView::handlePointer(const PointerEvent& e, SkPoint p) {
     return true;
   }
   if (e.kind == PointerEvent::Move) {
+    if (fInst->live && fUi.at != p) { fUi.at = p; View::invalidate(); }  // the reading under the pointer
     if (fPen) { if (penMove(fD, fS, fUi, z, p, keys)) sent(keys); return true; }
     if (fHeard) return true;
     if (fDrag && fHeld.look == PicHandle::Throw) { fUi.pts = {fLast, p}; invalidate(); return true; }
@@ -561,8 +569,11 @@ bool PictureView::handlePointer(const PointerEvent& e, SkPoint p) {
 }
 
 bool PictureView::pointer(const PointerEvent& e, SkPoint p) {
+  if (fD.type == "arp" && fS.steps.size() == 16) {  // the lower half is drawn with the pointer, the grab points are the touch engine's
+    const bool press = e.kind == PointerEvent::Down && e.button == 0;
+    if (fStep >= 0 || (press && p.y() >= stepmap::inner(bounds()).top() && handleAt(handles(), p) < 0)) return stepPointer(e, p);
+  }
   if (fInst) return handlePointer(e, p);
-  if (fD.type == "arp" && fS.steps.size() == 16) return stepPointer(e, p);
   if (fEq) return eqPointer(e, p);
   if (e.button != 0 && e.kind != PointerEvent::Move) return false;
   if (e.kind == PointerEvent::Down) {
@@ -1580,7 +1591,6 @@ void DevicePanel::build() {
   };
   fPic->onSteps = [this] { fS.preset.clear(); if (fPresetLabel) fPresetLabel->setText(presetText()); emit("steps"); };
   if (wantsLive()) {  // stage 9b: a level meter at the picture's right edge (drawn in the window's one meter pass)
-    fPic->live = &fLive;
     fPic->row().justify(2).alignItems(2).padding(6);
     fMeter = fPic->add<MeterView>(MeterView::StereoBar, 8, kPicH - 40);  // below the twin button
   }
@@ -3286,22 +3296,8 @@ void DeviceChain::setDevices(const std::vector<DeviceState>& list, const std::st
   relayout();
 }
 
-void DevicePanel::setLive(float l, float r, float corr, const std::vector<int8_t>* scope) {
-  if (!wantsLive()) return;
+void DevicePanel::setLive(float l, float r) {
   if (fMeter) fMeter->setLevel(l, r);
-  bool was = fLive.on;
-  fLive.on = l > 0.0005f || r > 0.0005f;
-  if (!fLive.on && !was) return;
-  double t = now();
-  if ((t - fLiveT < 1.0 / 30 || (window() && !window()->beat(t))) && fLive.on) return;  // the picture follows at most 30 times a second, on the beat
-  fLiveT = t;
-  fLive.l = l;
-  fLive.r = r;
-  fLive.corr = corr;
-  if (scope) fLive.scope = *scope; else fLive.scope.clear();
-  fLive.hist.push_back(std::max(l, r));
-  if (fLive.hist.size() > 120) fLive.hist.erase(fLive.hist.begin());
-  if (fPic && !fFolded) fPic->invalidate();
 }
 
 void DevicePanel::heard(const std::vector<NoteIn>& in, float level, bool stopped, const std::vector<float>* report) {
