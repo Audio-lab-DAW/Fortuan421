@@ -10,6 +10,7 @@
 // inst_check [--wav DIR] [preset ...]   (writes DIR/<preset>.wav to listen to)
 #include <chrono>
 #include <cmath>
+#include <complex>
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
@@ -838,6 +839,51 @@ int main(int argc, char** argv) {
             gN++; if (lo > .01 && std::fabs(d) < (k ? 1.2 : .3)) gOk++; else std::printf("grid top end: %s: 12.5 kHz is %.2f dB against C4 (level %.4f)\n", names[k], d, lo);
         }
         std::printf("grid top end (task SE4): %d of %d\n", gOk, gN);
+        if (gOk != gN) fails++;
+    }
+    // task SE6 (24 Dec 2026): Grid's voice runs at twice the song's rate, four times with "clean", once with "classic".
+    // A saw at C5 through full Drive: what folds back under 20 kHz falls by 8 dB with twice and 5 dB more with four times, the
+    // note stays as loud. A patch with every way through the voice (Noise, a Reverb of the voice's own) gives the same bits
+    // at any block size, and at 96 kHz the standard form is the light one, bit for bit
+    if (std::find(only.begin(), only.end(), std::string("grid")) != only.end()) {
+        int gN = 0, gOk = 0;
+        auto play = [&](const std::string& mods, const std::string& cables, const char* q, const std::vector<N>& notes, int block, double len, double rate = SR) {
+            al::JValue v; std::string err;
+            al::parseJson("{\"preset\":\"grid\",\"gain\":0.6,\"quality\":\"" + std::string(q) + "\",\"g\":{\"mods\":[" + mods + "],\"cables\":[" + cables + "]}}", v, err);
+            auto I = fresh("grid"); if (rate != SR) { I->prepare(rate); I->setTempo(145); }
+            I->setJson(v);
+            return render(*I, notes, block, len, .1);
+        };
+        auto wire = [](const char* a, const char* b) { return std::string("{\"a\":\"") + a + "\",\"ao\":0,\"b\":\"" + b + "\",\"bi\":0}"; };
+        const std::string osc = "{\"id\":\"o\",\"type\":\"osc\",\"p\":{\"wave\":\"sawtooth\",\"semi\":0,\"fm\":0}},", drv = "{\"id\":\"d\",\"type\":\"drive\",\"p\":{\"drive\":100}},",
+                          out = "{\"id\":\"u\",\"type\":\"out\",\"p\":{\"lvl\":0.5}}";
+        const char* forms[3] = {"classic", "", "clean"};
+        double fold[3], loud[3];
+        for (int k = 0; k < 3; k++) {
+            const Render r = play(osc + drv + out, wire("o", "d") + "," + wire("d", "u"), forms[k], {{0, 1.0, 72, .9}}, 128, 1.0);
+            const int W = 32768; const long from = (long)(.3 * SR); const double f0 = 440 * std::pow(2, 3 / 12.0), pi = 3.14159265358979323846;
+            std::vector<std::complex<double>> x(W);
+            for (int i = 0; i < W; i++) { const double p = 2 * pi * i / W; x[i] = r.L[from + i] * (.35875 - .48829 * std::cos(p) + .14128 * std::cos(2 * p) - .01168 * std::cos(3 * p)); }
+            for (int i = 1, j = 0; i < W; i++) { int b = W >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) std::swap(x[i], x[j]); }
+            for (int m = 2; m <= W; m <<= 1) for (int i = 0; i < m / 2; i++) { const std::complex<double> w = std::polar(1.0, -2 * pi * i / m); for (int j = i; j < W; j += m) { const auto a = x[j], b = x[j + m / 2] * w; x[j] = a + b; x[j + m / 2] = a - b; } }
+            double want = 0, wrong = 0;   // the bins of the note's own partials (6 on each side), and all others
+            for (int i = 20; i < 20000 * W / SR; i++) { const double h = i * SR / W / f0, off = std::fabs(h - std::round(h)) * f0 * W / SR; (off < 6 && h > .5 ? want : wrong) += std::norm(x[i]); }
+            fold[k] = 10 * std::log10(wrong / want); loud[k] = 10 * std::log10(want);
+        }
+        std::printf("grid fold-back (task SE6): a saw at C5 through full Drive, classic %.1f dB, standard %.1f dB, clean %.1f dB\n", fold[0], fold[1], fold[2]);
+        gN++; if (fold[1] < fold[0] - 8 && fold[2] < fold[1] - 5) gOk++; else std::printf("grid fold-back: the finer forms do not fold back less\n");
+        gN++; if (std::fabs(loud[1] - loud[0]) < .3 && std::fabs(loud[2] - loud[0]) < .3) gOk++; else std::printf("grid fold-back: level %.2f dB (standard) and %.2f dB (clean) against classic\n", loud[1] - loud[0], loud[2] - loud[0]);
+        // Noise and saw through a Reverb of the voice's own (it stands before a filter), Drive after it
+        const std::string many = osc + drv + "{\"id\":\"n\",\"type\":\"noise\",\"p\":{}},{\"id\":\"m\",\"type\":\"mix\",\"p\":{}},{\"id\":\"r\",\"type\":\"verb\",\"p\":{}},{\"id\":\"f\",\"type\":\"filt\",\"p\":{}}," + out;
+        const std::string ways = wire("o", "m") + ",{\"a\":\"n\",\"ao\":0,\"b\":\"m\",\"bi\":1}," + wire("m", "r") + "," + wire("r", "f") + "," + wire("f", "d") + "," + wire("d", "u");
+        const std::vector<N> notes = {{.01, .3, 48, .9}, {.1, .2, 60, .7}, {.2, .3, 67, .8}, {.45, .1, 72, 1}};
+        for (int k = 0; k < 3; k++) {
+            const Render a = play(many, ways, forms[k], notes, 128, .8);
+            gN++; if (peakOf(a) > .003 && finite(a) && same(a, play(many, ways, forms[k], notes, 37, .8)) && same(a, play(many, ways, forms[k], notes, 1024, .8))) gOk++;
+            else std::printf("grid fold-back: \"%s\" is silent (peak %.4f), not finite, or changes with the block size\n", forms[k], peakOf(a));
+        }
+        gN++; if (same(play(many, ways, "", notes, 128, .8, 96000), play(many, ways, "classic", notes, 128, .8, 96000))) gOk++; else std::printf("grid fold-back: at 96 kHz the standard form is not the light one\n");
+        std::printf("grid fold-back (task SE6): %d of %d\n", gOk, gN);
         if (gOk != gN) fails++;
     }
     std::printf("%s: %d of %zu instruments work\n", fails ? "FAIL" : "PASS", (int)only.size() - fails, only.size());

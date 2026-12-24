@@ -17,11 +17,20 @@
 // voices (5 ms, H20). A project object with the numbers still inside g.mods[i].p works too. Level ("gain") glides.
 // Pitch bend and the mod wheel move every pitched module (oscillators, Ring mod, Comb). 16 voices, the 17th note
 // takes the oldest after a 3 ms fade.
+//
+// The voices run at twice the song's rate (task SE6, 24 Dec 2026): oscillators, FM, Ring mod, Bitcrush, Drive, Wavefolder and
+// the filters make overtones above what the song's rate can hold, and at that rate they folded back as tones of their own.
+// What the voices send to an Output or to a shared module is summed at that rate and comes down through one halfband per
+// destination (dsp/al_halfband.h). The shared modules, the knobs' glides, the pitch wheel, and the notes' starts, ends and
+// fades stay at the song's rate. The song's quality ("quality" in the instrument, as the effects read theirs): nothing
+// said 2x; "clean" 4x; "classic" or "eco" 1x, which is the sound from before, bit for bit. A song at 88.2 kHz or more
+// already runs at the double rate (1x, and 2x with "clean").
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <memory>
 #include "../dsp/al_dsp.h"
+#include "../dsp/al_halfband.h"
 #include "grid_verb.h"
 #include "instrument.h"
 
@@ -88,7 +97,6 @@ inline double wrap1(double ph) { return ph - std::floor(ph); }
 // the Reverb: the ring of the Mixer's Stage (grid_verb.h): 32 lines behind a diffuser where the module runs once for the
 // whole instrument, 16 where it runs in every voice. One sample in, one out, so it also sits inside a loop of cables.
 using Fdn = GridVerb;
-}  // namespace
 
 class Grid : public Instrument {
 public:
@@ -97,6 +105,7 @@ public:
 
     void setJson(const JValue& o) override {
         if (o["g"].t == JValue::Object) {
+            hq_ = quality(o["quality"].str());
             build(o["g"]);
             if (sr_ > 0) allocVoices();
         }
@@ -109,8 +118,9 @@ public:
         settle();
     }
     void setText(const std::string& key, const std::string& v) override {
+        if (key == "quality") { if (quality(v) != hq_) { hq_ = quality(v); allocVoices(); } return; }
         int i; char k[32];
-        if (std::sscanf(key.c_str(), "g%d_%31s", &i, k) == 2 && i >= 0 && i < (int)M_.size()) modText(M_[i], k, v);
+        if (std::sscanf(key.c_str(), "g%d_%31s", &i, k) == 2 && i >= 0 && i < (int)M_.size()) { modText(M_[i], k, v); M_[i].stale = true; }
     }
 
 protected:
@@ -121,6 +131,7 @@ protected:
         for (Mod& m : M_) for (dsp::Smoother& s : m.sm) s.setTime(5, sr_);
         settle();
         for (MS& s : shared_) clearState(s);
+        clearBuses();
         age_ = 0; quiet_ = 1 << 30;
         pitchModReset();
     }
@@ -148,46 +159,31 @@ protected:
     void onAllOff() override { for (V& v : v_) if (v.on && !v.fade) v.fade = v.fadeN = std::max(1, (int)(.005 * sr_)); }
 
     void renderSpan(float* L, float* R, int n) override {
-        const int nm = (int)M_.size();
-        for (int i = 0; i < n; i++) {
-            const double g = gain_.tick();
-            for (Mod& m : M_) for (int k = 0; k < m.np; k++) m.sm[k].tick();
-            const double pm = pitchMod(sr_);
-            bool any = false;
-            for (int j = 0; j < nm; j++) accL_[j] = accR_[j] = 0;
-            for (V& v : v_) {
-                if (!v.on) continue;
-                any = true;
-                runVoice(v, pm);
+        for (int at = 0, len; at < n; at += len) {
+            // the knobs glide a sample at a time; while none moves the voices go kRun samples at a time, each voice on its
+            // own (its state stays in the processor's cache). The length of a run changes no bit.
+            bool moving = false;
+            for (Mod& m : M_) {
+                bool mv = m.stale;
+                for (int k = 0; k < m.np; k++) { const double x = m.sm[k].tick(); if (x != m.pv[k]) { m.pv[k] = x; mv = true; } moving |= m.sm[k].moving(); }
+                if (mv) derive(m);
             }
-            double oL = 0, oR = 0;
-            if (any) quiet_ = 0; else if (quiet_ < (1 << 30)) quiet_++;
-            if (quiet_ < quietMax_) {
-                for (int j : sharedOrder_) {
-                    const Mod& m = M_[j];
-                    double a[2][2] = {{0, 0}, {0, 0}};
-                    a[0][0] = accL_[j]; a[0][1] = accR_[j];
-                    for (int s : m.sharedSrc) { a[0][0] += sh(s).oL; a[0][1] += sh(s).oR; }
-                    MS& st = shared_[m.sidx];
-                    double yl, yr;
-                    runMod(m, st, nullptr, 1, a, yl, yr);
-                    st.oL = yl; st.oR = yr;
-                }
-                for (int j : outs_) {
-                    const Mod& m = M_[j];
-                    double xl = accL_[j], xr = accR_[j];
-                    for (int s : m.sharedSrc) { xl += sh(s).oL; xr += sh(s).oR; }
-                    const double lv = m.sm[0].v * .4;
-                    oL += xl * lv; oR += xr * lv;
-                }
-                if (!any && std::fabs(oL) + std::fabs(oR) > 1e-7) quiet_ = 0;   // the tail still rings: keep going
-            } else if (quiet_ == quietMax_) { for (MS& s : shared_) clearState(s); quiet_++; }
-            L[i] = (float)(oL * g); R[i] = (float)(oR * g);
+            len = moving ? 1 : std::min(kRun, n - at);
+            double pm[kRun]; bool on[kRun] = {};
+            for (int i = 0; i < len; i++) pm[i] = pitchMod(sr_);
+            for (Bus& b : bus_) for (auto& x : b.x) std::fill(x, x + len * os_, 0.0);
+            for (V& v : v_) for (int i = 0; i < len && v.on; i++) {
+                on[i] = true;
+                if (!step(v)) break;
+                for (int q = 0; q < os_; q++) runVoice(v, pm[i], i * os_ + q);
+                v.age++;
+            }
+            for (int i = 0; i < len; i++) after(on[i], i, L[at + i], R[at + i]);
         }
     }
 
 private:
-    static constexpr int kPoly = 16, kSlots = kPoly + 4;
+    static constexpr int kPoly = 16, kSlots = kPoly + 4, kFlush = 1024, kRun = 32;
     struct Mod {
         int t = -1, np = 0;
         dsp::Smoother sm[4];
@@ -195,25 +191,90 @@ private:
         std::vector<int> src[2];          // the voice side's sources of each input
         std::vector<int> sharedSrc;       // shared modules feeding this one's signal input (shared modules and Outputs)
         bool wide = false, shared = false, live = false;
+        bool srcWide = false;             // Pan: what comes in is stereo
         int sidx = -1;                    // its state in shared_ (shared modules)
+        // the knobs where the glide has them, and what the module makes of them (derive): worked out when one moves, not in
+        // every voice at every sample. stale: work it out again at the next sample
+        double pv[4] = {0, 0, 0, 0}, c[6] = {0, 0, 0, 0, 0, 0}; bool stale = true;
+    };
+    // sound between the song's rate and the voices' (a Noise's way up, a Reverb inside a voice): os samples at a time
+    struct Cross {
+        dsp::Os24 o[2]; double in[2][4] = {}, out[2][4] = {}; int n = 0, since = 0;
+        void reset(int at) { for (dsp::Os24& x : o) x.reset(); for (int c = 0; c < 2; c++) for (int q = 0; q < 4; q++) in[c][q] = out[c][q] = 0; n = at; since = 0; }
+        void tidy() { if (++since == kFlush) { since = 0; for (dsp::Os24& x : o) x.flushAll(); } }
+    };
+    // where the voices' sound comes down to the song's rate: one per Output or shared module they feed
+    struct Bus {
+        int to = 0; bool wide = false;
+        dsp::Os24 d[2]; double x[2][4 * kRun] = {};   // x: a run at the voices' rate
+        void reset() { d[0].reset(); d[1].reset(); }
+        void flushAll() { d[0].flushAll(); d[1].flushAll(); }
     };
     // a module's state in one voice (or the shared one)
     struct MS {
-        double ph = 0, ph5[5] = {0}, e = 0, hold = 0, seed = 0, sph = 0, x1[2] = {0, 0}, cy[2] = {0, 0}, lfc = -1, lq = -1, oL = 0, oR = 0;
+        double ph = 0, ph5[5] = {0}, e = 0, hold = 0, seed = 0, sph = 0, x1[2] = {0, 0}, F1[2] = {0, 0}, cy[2] = {0, 0}, lfc = -1, lq = -1, oL = 0, oR = 0;
         int stage = 0;
         dsp::Svf f[6];
         dsp::DelayLine dl[2];
         std::unique_ptr<Fdn> verb;
+        std::unique_ptr<Cross> cross;     // Noise and Reverb in a voice that runs above the song's rate
         dsp::Noise rng;
     };
     struct V {
         bool on = false; int pitch = 60, fade = 0, fadeN = 0; double vel = 1, f0 = 440;
+        double k = 1;                     // velocity times the fade, this sample
         long long age = 0, off = -1, end = 0;   /* 14 Dec 2026: 64 bits everywhere ('long' is 32 bits on Windows: 'end = 1L << 60' ended every held voice at once there, the Grid was silent) */ unsigned long born = 0;
         std::vector<MS> st;
-        std::vector<double> oL, oR;
+        std::vector<double> oL, oR;       // what its modules gave last
     };
+    // the voice side of the patch in the order it runs: a module and how many cables each input has; src_ lists the
+    // modules those cables come from, one module after the other
+    struct Op { int j, n[2]; };
 
     MS& sh(int j) { return shared_[M_[j].sidx]; }
+
+    // behind the voices, sample i of the run: down to the song's rate, the shared modules, the Outputs
+    void after(bool any, int i, float& outL, float& outR) {
+        if (any || quiet_ < quietMax_) {
+            for (Bus& b : bus_) {
+                accL_[b.to] = b.d[0].down(os_, b.x[0] + i * os_);
+                accR_[b.to] = b.wide ? b.d[1].down(os_, b.x[1] + i * os_) : accL_[b.to];
+            }
+            if (++since_ == kFlush) { since_ = 0; for (Bus& b : bus_) b.flushAll(); }   // counted in samples: the same bits at any block size
+        }
+        const double g = gain_.tick();
+        double oL = 0, oR = 0;
+        if (any) quiet_ = 0; else if (quiet_ < (1 << 30)) quiet_++;
+        if (quiet_ < quietMax_) {
+            for (int j : sharedOrder_) {
+                const Mod& m = M_[j];
+                double a[2][2] = {{0, 0}, {0, 0}};
+                a[0][0] = accL_[j]; a[0][1] = accR_[j];
+                for (int s : m.sharedSrc) { a[0][0] += sh(s).oL; a[0][1] += sh(s).oR; }
+                MS& st = shared_[m.sidx];
+                double yl, yr;
+                runMod(m, st, nullptr, 1, a, yl, yr);
+                st.oL = yl; st.oR = yr;
+            }
+            for (int j : outs_) {
+                const Mod& m = M_[j];
+                double xl = accL_[j], xr = accR_[j];
+                for (int s : m.sharedSrc) { xl += sh(s).oL; xr += sh(s).oR; }
+                const double lv = m.pv[0] * .4;
+                oL += xl * lv; oR += xr * lv;
+            }
+            if (!any && std::fabs(oL) + std::fabs(oR) > 1e-7) quiet_ = 0;   // the tail still rings: keep going
+        } else if (quiet_ == quietMax_) { for (MS& s : shared_) clearState(s); clearBuses(); quiet_++; }
+        outL = (float)(oL * g); outR = (float)(oR * g);
+    }
+
+    void clearBuses() { for (Bus& b : bus_) b.reset(); since_ = 0; }
+
+    // the song's quality: 0 nothing said, 1 high, -1 light (the meaning the effects' p._sq has)
+    static int quality(const std::string& q) { return q == "clean" ? 1 : q == "classic" || q == "eco" ? -1 : 0; }
+    // how many steps a voice takes per sample: at least twice the usual song rate, four times with high quality
+    int osFor() const { return hq_ < 0 ? 1 : sr_ < 64000 ? (hq_ ? 4 : 2) : hq_ && sr_ < 128000 ? 2 : 1; }
+    double rateOf(const Mod& m) const { return m.shared ? sr_ : vr_; }
 
     void modText(Mod& m, const std::string& k, const std::string& v) {
         if (k == "wave") m.wave = waveOf(v, m.t == SUB ? W_SINE : m.t == LFO ? W_SINE : W_SAW);
@@ -282,6 +343,7 @@ private:
                 for (int s : M[j].sharedSrc) w = w || M[s].wide;
                 M[j].wide = w;
             }
+        for (int j = 0; j < nm; j++) for (int s : M[j].src[0]) M[j].srcWide = M[j].srcWide || M[s].wide;
         // order: sources first (a loop's back cable reads the previous sample)
         std::vector<int> order; std::vector<char> mark(nm, 0);
         std::function<void(int)> visit = [&](int j) {
@@ -301,9 +363,17 @@ private:
             else if (shd[j]) { M[j].sidx = ns++; sharedOrder_.push_back(j); }
             else voiceOrder_.push_back(j);
         }
-        // boundary cables: a voice module feeding a shared module or an Output adds into accL_/accR_ (times velocity)
-        toAcc_.clear();
-        for (const C& c : cab) if (!shd[c.a] && live[c.a] && (shd[c.b] || M[c.b].t == OUT)) toAcc_.push_back({c.a, c.b});
+        // boundary cables: a voice module feeding a shared module or an Output adds into that one's bus (times velocity)
+        ops_.clear(); src_.clear(); toBus_.clear(); bus_.clear();
+        for (int j : voiceOrder_) {
+            ops_.push_back({j, {(int)M[j].src[0].size(), (int)M[j].src[1].size()}});
+            for (int b = 0; b < 2; b++) for (int s : M[j].src[b]) src_.push_back(s);
+        }
+        for (const C& c : cab) if (!shd[c.a] && live[c.a] && (shd[c.b] || M[c.b].t == OUT)) {
+            size_t b = 0; while (b < bus_.size() && bus_[b].to != c.b) b++;
+            if (b == bus_.size()) { bus_.emplace_back(); bus_[b].to = c.b; bus_[b].wide = M[c.b].wide; }
+            toBus_.push_back({c.a, (int)b});
+        }
         // how long a released voice may ring: the app's relMax (Envelope release x3, Reverb Size x0.8, Delay time x6,
         // a Comb 0.8 s) for what runs in the voice; an AD envelope's own time from the note's start
         double rel = .05, ad = 0;
@@ -343,20 +413,24 @@ private:
     std::string pkey(size_t i, int k) const { return key(i, kT[M_[i].t].p[k].k); }
 
     void allocState(const Mod& m, MS& s) {
-        if (m.t == DELAY) { s.dl[0].allocate((size_t)(1.05 * sr_) + 8); s.dl[1].allocate((size_t)(1.05 * sr_) + 8); }
-        else if (m.t == CHORUS) { s.dl[0].allocate((size_t)(.025 * sr_) + 8); s.dl[1].allocate((size_t)(.025 * sr_) + 8); }
-        else if (m.t == COMB) { s.dl[0].allocate((size_t)(.26 * sr_) + 8); if (m.wide) s.dl[1].allocate((size_t)(.26 * sr_) + 8); }
-        else if (m.t == VERB) { s.verb.reset(new Fdn()); s.verb->prepare(sr_, !m.shared); }
+        const double line = m.t == DELAY ? 1.05 : m.t == CHORUS ? .025 : m.t == COMB ? .26 : 0;   // seconds of delay line, at the module's rate
+        if (line > 0) for (int c = 0; c < (m.wide ? 2 : 1); c++) s.dl[c].allocate((size_t)(line * rateOf(m)) + 8);
+        if ((m.t == NOISE || m.t == VERB) && !m.shared && os_ > 1) s.cross.reset(new Cross()); else s.cross.reset();
+        if (m.t == VERB) { s.verb.reset(new Fdn()); s.verb->prepare(sr_, !m.shared); }
     }
     void clearState(MS& s) {
-        s.ph = s.e = s.hold = s.seed = s.sph = s.oL = s.oR = 0; s.x1[0] = s.x1[1] = s.cy[0] = s.cy[1] = 0; s.lfc = s.lq = -1; s.stage = 0;
+        s.ph = s.e = s.hold = s.seed = s.sph = s.oL = s.oR = 0; s.x1[0] = s.x1[1] = s.F1[0] = s.F1[1] = s.cy[0] = s.cy[1] = 0; s.lfc = s.lq = -1; s.stage = 0;
         for (double& p : s.ph5) p = 0;
         for (dsp::Svf& f : s.f) f.reset();
         for (dsp::DelayLine& d : s.dl) if (!d.buf.empty()) d.reset();
         if (s.verb) s.verb->reset();
+        if (s.cross) s.cross->reset(s.verb ? 0 : os_);   // a Noise begins with a fresh sample
     }
     void allocVoices() {
         const int nm = (int)M_.size();
+        os_ = osFor(); vr_ = sr_ * os_;
+        for (Mod& m : M_) m.stale = true;
+        clearBuses();
         for (V& v : v_) {
             v.on = false; v.st.clear(); v.st.resize(nm); v.oL.assign(nm, 0); v.oR.assign(nm, 0);
             for (int j : voiceOrder_) allocState(M_[j], v.st[j]);
@@ -388,41 +462,64 @@ private:
         for (size_t j = 0; j < v.oL.size(); j++) v.oL[j] = v.oR[j] = 0;
     }
 
-    void runVoice(V& v, double pm) {
+    // a voice's next sample: its level (velocity and fade). False when it has ended
+    bool step(V& v) {
         double fadeG = 1;
-        if (v.fade) { fadeG = (double)v.fade / v.fadeN; if (--v.fade == 0) { v.on = false; fadeG = 0; } }
+        if (v.fade) { fadeG = (double)v.fade / v.fadeN; if (--v.fade == 0) v.on = false; }
         else if (v.age >= v.end) { v.fade = v.fadeN = std::max(1, (int)(.005 * sr_)); }
-        for (int j : voiceOrder_) {
-            const Mod& m = M_[j];
-            double a[2][2] = {{0, 0}, {0, 0}};
-            for (int b = 0; b < kT[m.t].nIn; b++) for (int s : m.src[b]) { a[b][0] += v.oL[s]; a[b][1] += v.oR[s]; }
-            double yl, yr;
-            runMod(m, v.st[j], &v, pm, a, yl, yr);
-            v.oL[j] = yl; v.oR[j] = yr;
-        }
-        const double k = v.vel * fadeG;
-        for (const auto& c : toAcc_) { accL_[c.second] += v.oL[c.first] * k; accR_[c.second] += v.oR[c.first] * k; }
-        v.age++;
+        v.k = v.vel * fadeG;
+        return v.on;
     }
+    // one step of a voice at the voices' own rate; at: where it lands in the run
+    void runVoice(V& v, double pm, int at) {
+        double *oL = v.oL.data(), *oR = v.oR.data();
+        const int* s = src_.data();
+        for (const Op& op : ops_) {
+            double a[2][2] = {{0, 0}, {0, 0}}, yl, yr;
+            for (int b = 0; b < 2; b++) for (const int* e = s + op.n[b]; s != e; s++) { a[b][0] += oL[*s]; a[b][1] += oR[*s]; }
+            runMod(M_[op.j], v.st[op.j], &v, pm, a, yl, yr);
+            oL[op.j] = yl; oR[op.j] = yr;
+        }
+        for (const auto& c : toBus_) { Bus& b = bus_[c.second]; b.x[0][at] += oL[c.first] * v.k; b.x[1][at] += oR[c.first] * v.k; }
+    }
+
+    // what a module makes of its knobs (Mod::c), at the rate it runs at
+    void derive(Mod& m) {
+        m.stale = false;
+        const double* P = m.pv; const double sr = rateOf(m); double* c = m.c;
+        switch (m.t) {
+            case NOTE: c[0] = 1 - std::exp(-1 / (.002 * sr)); break;
+            case OSC: c[0] = std::exp2(P[0] / 12); break;
+            case PULSE: case WT: case SUPER: c[0] = std::exp2(P[1] / 12); if (m.t == SUPER) for (int k = 0; k < 5; k++) c[k + 1] = std::exp2((k - 2) / 2.0 * P[0] / 1200); break;
+            // Web Audio's low and high pass take their Q in dB (the resonance peak); band pass, notch and peak a plain Q
+            case FILT: case LADDER: c[0] = 1 / dsp::clampd(m.t == LADDER || m.ftype <= 1 ? std::pow(10.0, P[1] / 20) : P[1], .025, 100); c[1] = 1 / std::pow(10.0, .6 / 20); break;
+            case FOLD: c[0] = 1 + P[0] / 100 * 6; c[1] = c[0] * dsp::kPi / 2; break;
+            case DRIVE: c[0] = 1 + P[0] / 100 * 20; c[1] = std::tanh(c[0]); break;
+            case CRUSH: c[0] = std::exp2(P[0]); break;
+            case ADSR: c[0] = 1 / std::max(1.0, P[0] * sr); c[1] = std::exp(-1 / ((P[1] / 3 + .001) * sr)); c[2] = std::exp(-1 / ((P[3] / 3 + .001) * sr)); break;
+            case AD: c[0] = 1 / std::max(1.0, P[0] * sr); c[1] = std::exp(-1 / ((P[1] / 3 + .001) * sr)); break;
+            default: break;
+        }
+    }
+    // a filter's cutoff (g = tan(pi fc / rate)) and resonance (k = 1 / Q): dsp::Svf::set without a tangent for each filter
+    static void coef(dsp::Svf& f, double g, double k) { f.A = 1; f.g = g; f.k = k; f.a1 = 1.0 / (1.0 + g * (g + k)); f.a2 = g * f.a1; f.a3 = g * f.a2; }
 
     // one module, one sample. a[input][channel]: what the cables bring. A control input reads the left channel.
     void runMod(const Mod& m, MS& s, const V* v, double pm, double a[2][2], double& yl, double& yr) {
-        const double* P = nullptr; double pv[4];
-        for (int k = 0; k < m.np; k++) pv[k] = m.sm[k].v;
-        P = pv;
-        const double f = v ? v->f0 * pm : 440, sr = sr_;
+        const double* P = m.pv; const double* c = m.c;
+        const double f = v ? v->f0 * pm : 440, sr = v ? vr_ : sr_;
         yl = yr = 0;
         switch (m.t) {
             case NOTE: {   // the gate: 1 while the key is down (a 2 ms edge)
                 const double tgt = v->off < 0 ? 1 : 0;
-                s.e += (tgt - s.e) * (1 - std::exp(-1 / (.002 * sr)));
+                s.e += (tgt - s.e) * c[0];
                 yl = yr = s.e; return;
             }
             case VEL: yl = yr = v->vel; return;
             case KEY: yl = yr = (v->pitch - 60) / 48.0 * P[0] * 2; return;
             case OSC: case PULSE: case WT: {
-                const int semiK = m.t == OSC ? 0 : 1, fmK = m.t == OSC ? 1 : 2;
-                const double base = f * std::exp2(P[semiK] / 12), fr = base + a[0][0] * f * P[fmK] / 100 * 3;
+                const int fmK = m.t == OSC ? 1 : 2;
+                const double base = f * c[0], fr = base + a[0][0] * f * P[fmK] / 100 * 3;
                 const double dt = fr / sr, adt = std::min(.5, std::fabs(dt));
                 double y;
                 if (m.t == OSC) y = oscWave(m.wave, s.ph, adt);
@@ -442,27 +539,30 @@ private:
                 s.ph = wrap1(s.ph + dt); return;
             }
             case SUPER: {
-                const double base = f * std::exp2(P[1] / 12);
+                const double base = f * c[0];
                 double y = 0;
                 for (int k = 0; k < 5; k++) {
-                    const double dt = std::min(.48, base * std::exp2((k - 2) / 2.0 * P[0] / 1200) / sr);
+                    const double dt = std::min(.48, base * c[k + 1] / sr);
                     y += oscWave(W_SAW, s.ph5[k], dt);
                     s.ph5[k] = wrap1(s.ph5[k] + dt);
                 }
                 yl = yr = y * .35; return;
             }
-            case NOISE: yl = yr = s.rng.next(); return;
+            case NOISE: {   // white at the song's rate and brought up: as loud, and as white, as at that rate, and nothing above it for a Drive to fold
+                if (!s.cross) { yl = yr = s.rng.next(); return; }
+                Cross& x = *s.cross;
+                if (x.n >= os_) { x.o[0].up(os_, s.rng.next(), x.out[0]); x.n = 0; }
+                yl = yr = x.out[0][x.n++]; return;
+            }
             case FILT: case LADDER: {
                 const double fc = dsp::clampd(P[0] + a[1][0] * P[0] * P[2] / 100 * 6, 10, sr * .45);
                 const bool lad = m.t == LADDER;
-                // Web Audio's low and high pass take their Q in dB (the resonance peak); band pass, notch and peak a plain Q
                 const int ft = lad ? 0 : m.ftype;
-                const double q = ft <= 1 ? std::pow(10.0, P[1] / 20) : P[1];
-                if (fc != s.lfc || q != s.lq) {
-                    s.lfc = fc; s.lq = q;
-                    const dsp::Svf::Mode md = ft == 1 ? dsp::Svf::HP : ft == 2 ? dsp::Svf::BP : ft == 3 ? dsp::Svf::Notch : dsp::Svf::LP;
-                    if (lad) { s.f[0].set(fc, std::pow(10.0, .6 / 20), sr, md); s.f[1].set(fc, q, sr, md); s.f[2].set(fc, std::pow(10.0, .6 / 20), sr, md); s.f[3].set(fc, q, sr, md); }
-                    else { s.f[0].set(fc, q, sr, md); s.f[1].set(fc, q, sr, md); }
+                if (fc != s.lfc || c[0] != s.lq) {
+                    s.lfc = fc; s.lq = c[0];
+                    const double g = std::tan(dsp::kPi * fc / sr);
+                    coef(s.f[0], g, lad ? c[1] : c[0]); coef(s.f[1], g, c[0]);
+                    if (lad && m.wide) { coef(s.f[2], g, c[1]); coef(s.f[3], g, c[0]); }
                 }
                 if (ft == 4) { yl = a[0][0]; yr = a[0][1]; return; }   // a peaking filter at 0 dB gain passes the sound (the app's too)
                 const dsp::Svf::Mode md = ft == 1 ? dsp::Svf::HP : ft == 2 ? dsp::Svf::BP : ft == 3 ? dsp::Svf::Notch : dsp::Svf::LP;
@@ -498,33 +598,30 @@ private:
                 return;
             }
             case FOLD: case DRIVE: {   // the app's curves (input range +-4), first-order antiderivative anti-aliasing
-                // Task SE4 (Ilja, 24 Dec 2026: "Yes, you can"): that anti-aliasing is a two-point average, so both modules
-                // were 5 dB down at 15 kHz and 12 dB at 20 kHz. y = 1.5 x - 0.5 y takes most of it back (1 dB down at
-                // 15 kHz, 4 dB at 20 kHz). Together the two never pass more than 1, at any frequency, so a patch that feeds
-                // back gains nothing. Milder than dsp::AdaaFlat on purpose: these run at the sample rate with no filter
-                // after them, and the full cure would lift what folds back near half the rate. No delay, so cables that
-                // run beside the module still line up.
+                // That anti-aliasing is a two-point average, which lowers the top. Above the song's rate dsp::AdaaFlat's
+                // one-pole takes all of it back (flat to 20 kHz; what it lifts near half the running rate, the voices' way
+                // down removes). At the song's rate (1x) that would lift what folds back, so there it is task SE4's milder
+                // y = 1.5 x - 0.5 y: 1 dB down at 15 kHz, 4 dB at 20 kHz. Neither ever passes more than 1 together with the
+                // average, at any frequency, so a patch that feeds back gains nothing; and neither adds a delay, so
+                // cables that run beside the module still line up.
                 const bool fold = m.t == FOLD;
-                const double gk = fold ? 1 + P[0] / 100 * 6 : 1 + P[0] / 100 * 20;
-                for (int c = 0; c < (m.wide ? 2 : 1); c++) {
-                    const double x = dsp::clampd(a[0][c], -4, 4), x1 = s.x1[c];
-                    s.x1[c] = x;
-                    double y;
-                    if (fold) {
-                        const double w = gk * dsp::kPi / 2;
-                        y = std::fabs(x - x1) < 1e-6 ? std::sin(.5 * (x + x1) * w) : (std::cos(x1 * w) - std::cos(x * w)) / (w * (x - x1));
-                    } else {
-                        y = std::fabs(x - x1) < 1e-6 ? std::tanh(.5 * (x + x1) * gk) : (dsp::sat::tanhAD(x * gk) - dsp::sat::tanhAD(x1 * gk)) / (gk * (x - x1));
-                        y /= std::tanh(gk);
-                    }
-                    y = 1.5 * y - .5 * s.cy[c]; s.cy[c] = y;
-                    (c ? yr : yl) = y;
+                const double b = os_ > 1 ? .9 : .5;
+                if (c[0] != s.lq) { s.lq = c[0]; for (int ch = 0; ch < 2; ch++) s.F1[ch] = fold ? std::cos(s.x1[ch] * c[1]) : dsp::sat::tanhAD(s.x1[ch] * c[0]); }   // the knob moved: the last sample's value on the new curve
+                for (int ch = 0; ch < (m.wide ? 2 : 1); ch++) {
+                    const double x = dsp::clampd(a[0][ch], -4, 4), x1 = s.x1[ch], F1 = s.F1[ch];
+                    double F = F1, y;
+                    if (x != x1) { F = fold ? std::cos(x * c[1]) : dsp::sat::tanhAD(x * c[0]); s.x1[ch] = x; s.F1[ch] = F; }
+                    if (std::fabs(x - x1) < 1e-6) y = fold ? std::sin(.5 * (x + x1) * c[1]) : std::tanh(.5 * (x + x1) * c[0]);
+                    else y = fold ? (F1 - F) / (c[1] * (x - x1)) : (F - F1) / (c[0] * (x - x1));
+                    if (!fold) y /= c[1];
+                    y = (1 + b) * y - b * s.cy[ch]; s.cy[ch] = os_ > 1 ? dsp::flush(y) : y;   // (the 1x form dies away by itself in a few samples)
+                    (ch ? yr : yl) = y;
                 }
                 if (!m.wide) yr = yl;
                 return;
             }
             case CRUSH: {
-                const double st = std::exp2(P[0]);
+                const double st = c[0];
                 yl = std::floor(dsp::clampd(a[0][0], -1, 1) * st + .5) / st;
                 yr = m.wide ? std::floor(dsp::clampd(a[0][1], -1, 1) * st + .5) / st : yl;
                 return;
@@ -535,17 +632,16 @@ private:
                 yl = a[0][0] * c; yr = a[0][1] * c; return;
             }
             case ADSR: {   // linear attack, then the app's setTarget curves (time constants d/3 and r/3)
-                const double at = P[0], dt = P[1], su = P[2], rt = P[3];
-                const long long relAt = std::max(v->off, (long long)((at + .005) * sr));
-                if (s.stage == 0) { s.e += 1 / std::max(1.0, at * sr); if (s.e >= 1) { s.e = 1; s.stage = 1; } }
-                if (s.stage == 1) s.e = su + (s.e - su) * std::exp(-1 / ((dt / 3 + .001) * sr));
-                if (v->off >= 0 && v->age >= relAt) s.stage = 2;
-                if (s.stage == 2) s.e = dsp::flush(s.e * std::exp(-1 / ((rt / 3 + .001) * sr)));
+                const double su = P[2];   // (the note's times, off and age, count the song's samples)
+                if (s.stage == 0) { s.e += c[0]; if (s.e >= 1) { s.e = 1; s.stage = 1; } }
+                if (s.stage == 1) s.e = su + (s.e - su) * c[1];
+                if (v->off >= 0 && v->age >= std::max(v->off, (long long)((P[0] + .005) * sr_))) s.stage = 2;
+                if (s.stage == 2) s.e = dsp::flush(s.e * c[2]);
                 yl = yr = s.e; return;
             }
             case AD: {
-                if (s.stage == 0) { s.e += 1 / std::max(1.0, P[0] * sr); if (s.e >= 1) { s.e = 1; s.stage = 1; } }
-                else s.e = dsp::flush(s.e * std::exp(-1 / ((P[1] / 3 + .001) * sr)));
+                if (s.stage == 0) { s.e += c[0]; if (s.e >= 1) { s.e = 1; s.stage = 1; } }
+                else s.e = dsp::flush(s.e * c[1]);
                 yl = yr = s.e; return;
             }
             case LFO: {
@@ -599,16 +695,23 @@ private:
             case PAN: {
                 const double pn = dsp::clampd(P[0] + (m.src[1].empty() ? 0 : a[1][0] * P[1] / 100), -1, 1);
                 // the source is wide when what comes in is: Web Audio's stereo panner rules for both cases
-                bool inWide = false;
-                for (int s2 : m.src[0]) inWide = inWide || M_[s2].wide;
-                if (!inWide) { const double x = (pn + 1) * .5 * dsp::kPi / 2; yl = a[0][0] * std::cos(x); yr = a[0][0] * std::sin(x); }
+                if (!m.srcWide) { const double x = (pn + 1) * .5 * dsp::kPi / 2; yl = a[0][0] * std::cos(x); yr = a[0][0] * std::sin(x); }
                 else if (pn <= 0) { const double x = (pn + 1) * dsp::kPi / 2; yl = a[0][0] + a[0][1] * std::cos(x); yr = a[0][1] * std::sin(x); }
                 else { const double x = pn * dsp::kPi / 2; yl = a[0][0] * std::cos(x); yr = a[0][1] + a[0][0] * std::sin(x); }
                 return;
             }
             case VERB: {
                 double wl, wr;
-                s.verb->tick(a[0][0], a[0][1], P[0], wl, wr);
+                if (!s.cross) s.verb->tick(a[0][0], a[0][1], P[0], wl, wr);
+                else {   // in a voice: the room itself runs at the song's rate, the dry sound stays as it is
+                    Cross& x = *s.cross; const int i = x.n;
+                    x.in[0][i] = a[0][0]; x.in[1][i] = a[0][1]; wl = x.out[0][i]; wr = x.out[1][i];
+                    if (++x.n == os_) {
+                        double l, r; x.n = 0;
+                        s.verb->tick(x.o[0].down(os_, x.in[0]), x.o[1].down(os_, x.in[1]), P[0], l, r);
+                        x.o[0].up(os_, l, x.out[0]); x.o[1].up(os_, r, x.out[1]); x.tidy();
+                    }
+                }
                 const double w = P[1] / 100;
                 yl = a[0][0] + w * wl; yr = a[0][1] + w * wr; return;
             }
@@ -619,15 +722,22 @@ private:
     std::vector<ParamInfo> params_;
     std::vector<Mod> M_;
     std::vector<int> voiceOrder_, sharedOrder_, outs_;
-    std::vector<std::pair<int, int>> toAcc_;
+    std::vector<Op> ops_;
+    std::vector<int> src_;
+    std::vector<std::pair<int, int>> toBus_;   // voice module, bus
+    std::vector<Bus> bus_;
     std::vector<MS> shared_;
     std::vector<double> accL_, accR_;
     V v_[kSlots];
     dsp::Smoother gain_;
     double relS_ = .5, adS_ = 0;
+    int hq_ = 0, os_ = 2, since_ = 0;   // the song's quality; steps a voice takes per sample; samples since the last flush
+    double vr_ = 96000;                 // the voices' own rate
     long long relN_ = 0, adN_ = 0, quiet_ = 0, quietMax_ = 0;
     unsigned long age_ = 0;
 };
+
+}  // namespace
 
 REGISTER_AL_INSTRUMENT("grid", Grid);
 
