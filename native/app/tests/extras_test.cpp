@@ -775,8 +775,8 @@ void testFloating(const std::string& out) {
       {  // out of sight
         A->locate(b0);
         a.settle(0.6);
-        const double far = (hx - T.left()) / ppb + 12;
-        A->scrollBy(far, 0);
+        const double ahead = (hx - T.left()) / ppb + 12;  // ("far" is a macro on Windows)
+        A->scrollBy(ahead, 0);
         a.settle(0.4);
         bool left = false;
         std::string says;
