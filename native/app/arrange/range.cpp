@@ -213,10 +213,10 @@ void ArrangeScreen::rangeMenu(SkPoint at) {
   if (!timeRange(a, b) || !window()) return;
   std::vector<MenuItem> items;
   auto add = [&](const char* l, std::function<void()> f, const char* sc = "", bool danger = false) { MenuItem m; m.label = l; m.run = std::move(f); m.shortcut = sc; m.danger = danger; items.push_back(std::move(m)); };
-  add("Cut", [this] { rangeCopy(true); }, "⌘X");
-  add("Copy", [this] { rangeCopy(false); }, "⌘C");
-  if (fRangeClip) add("Paste here", [this] { rangePaste(); }, "⌘V");
-  add("Duplicate behind itself", [this] { rangeDuplicate(); }, "⌘D");
+  add("Cut", [this] { rangeCopy(true); }, "=edit.cut");
+  add("Copy", [this] { rangeCopy(false); }, "=edit.copy");
+  if (fRangeClip) add("Paste here", [this] { rangePaste(); }, "=edit.paste");
+  add("Duplicate behind itself", [this] { rangeDuplicate(); }, "=clip.duplicate");
   add("Delete", [this] { rangeDelete(); }, "", true);
   items.push_back({"-"});
   add("Loop this range", [this, a, b] { loopRange(a, b); });

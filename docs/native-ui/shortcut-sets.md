@@ -18,6 +18,8 @@ Studio One. Fortuan's own keys are in [shortcuts.md](shortcuts.md).
   quiet keys at the end, under "In Logic Pro, not in Fortuan".
 - Keys a person changed by hand lie on top (`workshop::rebase`). They stay when the set changes. "Reset all" goes back to the
   keys of the set that is on.
+- Menus and tooltips show the key that works now: a menu entry names its command (`shortcut = "=clip.split"`,
+  `Window::menuKey`), never a key in its text.
 - `area` in a table: `*` everywhere, `a` the arrangement, `n` the note editor. The note editor's keys win while it has the
   keyboard, and the arrangement's edit keys then do nothing.
 

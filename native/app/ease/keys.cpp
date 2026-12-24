@@ -445,6 +445,12 @@ void installKeys(AppCore& app) {
   // the hint line, the keys in tooltips, the areas of the window
   ui::Window& W = app.ui();
   W.keyOf = [&R](const std::string& id) { return R.keyText(id); };
+  W.menuKey = [ap, &R](const std::string& spec) {
+    const size_t bar = spec.find('|');
+    const std::string key = R.keyText(spec.substr(0, bar));
+    // the key a view has of its own: with the shortcuts of another DAW it may be another command's
+    return !key.empty() || bar == std::string::npos || keySetOn(*ap) ? key : spec.substr(bar + 1);
+  };
   W.onHint = [A](const std::string& hint, uint32_t mods) { A->hintLine()->setHint(hint, mods); };
   W.areas = [ap, A] { return std::vector<ui::View*>{A, A->pianoRoll(), A->mixer(), ap->devicesDock(), ap->bottomBar()}; };
 

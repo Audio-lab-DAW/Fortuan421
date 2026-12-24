@@ -483,6 +483,13 @@ void testFunctions(Rig& r) {
   const float sc = A->trackScale(); run("view.tracksTall"); check(A->trackScale() > sc, "view.tracksTall"); run("view.tracksTall"); check(is(A->trackScale(), sc), "view.tracksTall again: as before");
   run("view.tracksSmall"); check(A->trackScale() < sc, "view.tracksSmall"); run("view.tracksSmall"); check(is(A->trackScale(), sc), "view.tracksSmall again: as before");
 
+  // menus show the key that works now
+  auto menuSays = [&](const std::string& spec) { return r.app->ui().menuKey(spec); };
+  check(menuSays("clip.split") == frame::Registry::shortcutText(Key::E, kPrimary) && menuSays("note.longer|x") == "x", "Menus: Fortuan's keys");
+  r.set("logic");
+  check(menuSays("clip.split") == frame::Registry::shortcutText(Key::T, kPrimary) && menuSays("note.longer|x") == frame::Registry::shortcutText(Key::Right, kAlt | kShift), "Menus: Logic's keys");
+  r.set("fortuan");
+
   // the note editor
   r.editor(true);
   ui::PianoRoll* p = A->pianoRoll();

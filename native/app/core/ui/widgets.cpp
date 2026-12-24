@@ -1895,6 +1895,7 @@ void MenuRow::paint(SkCanvas* c, const Ctx& x) {
 
 MenuIcon::MenuIcon(MenuView* m, MenuItem it) : fMenu(m), fIt(std::move(it)) {
   tip = fIt.tip;
+  if (fIt.shortcut.rfind('=', 0) == 0) cmd = fIt.shortcut.substr(1);  // its key goes behind the tip
   setEnabled(!fIt.disabled);
   alignItems(1).shrink(0).height(40).padding(0, 6).minWidth(48).grow().justify(2);
   YGNodeStyleSetPadding(node(), YGEdgeBottom, 4);
@@ -1957,6 +1958,13 @@ void MenuView::openSubmenu(MenuRow* r) {
 View* openMenu(Window& w, std::vector<MenuItem> items, SkPoint at, View* from) {
   if (!from) from = w.menuOwner();
   w.closeLayersAbove(from);
+  std::function<void(std::vector<MenuItem>&, bool)> keys = [&](std::vector<MenuItem>& v, bool cells) {
+    for (MenuItem& it : v) {
+      if (!cells && it.shortcut.rfind('=', 0) == 0) it.shortcut = w.menuKey ? w.menuKey(it.shortcut.substr(1)) : "";
+      keys(it.kids, it.icons);  // an icon button says its key in its tooltip
+    }
+  };
+  keys(items, false);
   bool live = false;
   for (auto& it : items) {
     if (it.preview) live = true;

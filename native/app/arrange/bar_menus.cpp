@@ -247,21 +247,21 @@ void ArrangeScreen::addCmd(std::vector<MenuItem>& items, const char* label, cons
 
 void ArrangeScreen::logoMenu(View* at) {
   std::vector<MenuItem> v{head("Quick actions")};
-  addCmd(v, "Save", "project.save", "⌘S");
-  addCmd(v, "Save as…", "project.saveAs", "⇧⌘S");
+  addCmd(v, "Save", "project.save", "=project.save");
+  addCmd(v, "Save as…", "project.saveAs", "=file.saveAs");
   addCmd(v, "Save a copy as…", "project.saveCopy");
   addCmd(v, "Open a backup…", "project.openBackup");
   addCmd(v, "Song info…", "project.songInfo");
   addCmd(v, "Check file…", "project.checkFile");
   addCmd(v, "Collect all samples", "project.collectSamples");
   addCmd(v, "Find missing samples…", "project.missingSamples");
-  addCmd(v, "Open project…", "project.open", "⌘O");
+  addCmd(v, "Open project…", "project.open", "=file.open");
   v.push_back(line());
   addCmd(v, "Quick export: mixdown", "file.quickMix");
   addCmd(v, "Quick export: stems", "file.quickStems");
   addCmd(v, "Export settings…", "settings.export");
   v.push_back(line());
-  addCmd(v, "MIDI learn", "ctl.learn", "⌘M");
+  addCmd(v, "MIDI learn", "ctl.learn", "=ctl.learn");
   addCmd(v, "Controllers…", "ctl.mappings");
   addCmd(v, "Kick and bass lab…", "ni.kickBass");
   addCmd(v, "Level journey…", "ni.levelJourney");
@@ -277,7 +277,7 @@ void ArrangeScreen::logoMenu(View* at) {
     v.back().checked = on;
   };
   state("Harmonic ruler", "ni.harmonicRuler");
-  addCmd(v, "Undo", "edit.undo", "⌘Z");
+  addCmd(v, "Undo", "edit.undo", "=edit.undo");
   if (!v.empty() && v.back().label == "Undo") v.back().disabled = !fSong || !fSong->canUndo();
   addCmd(v, "Stop all sound (panic)", "transport.panic");
   MenuItem r = entry("Restart", {});
@@ -285,7 +285,7 @@ void ArrangeScreen::logoMenu(View* at) {
   addCmd(r.kids, "Restart Fortuan", "app.restart");
   addCmd(r.kids, "Restart in safe mode…", "help.safeMode");
   v.push_back(r);
-  addCmd(v, "Song overview", "view.overview", "⇧O");
+  addCmd(v, "Song overview", "view.overview", "=view.overview");
   state("Performance mode", "xlt.toggle");
   {  // Low latency mode lives here; the pill shows a blue dot while it is on (Ilja, 23 Dec 2026)
     MenuItem l = entry(latency == 0 ? "Low latency mode: off" : latency == 1 ? "Low latency mode: auto" : "Low latency mode: on", [this] { setLatency(latency == 0 ? 2 : 0); });

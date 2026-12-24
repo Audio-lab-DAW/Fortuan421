@@ -383,7 +383,7 @@ class TextField : public View {
 struct MenuItem {
   std::string label;               // "-" = separator
   std::function<void()> run;
-  std::string shortcut;            // shown on the right ("⌘C")
+  std::string shortcut;            // shown on the right ("⌘C"); "=clip.split" = the key that command has now (Window::menuKey)
   bool check = false, checked = false, danger = false, disabled = false;
   std::vector<MenuItem> kids;      // submenu
   std::function<void()> preview;   // task WLP: arrow keys onto this row run it at once (hear presets live)

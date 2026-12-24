@@ -455,7 +455,7 @@ struct Menu {
           v.push_back(std::move(e));
         }
         v.push_back({"-"});
-        v.push_back(item("Put in a new group", on(id, [m = *this](int t) { m.select(t); m.ap->frame().cmds.run("track.group"); }), "", "⌘G"));
+        v.push_back(item("Put in a new group", on(id, [m = *this](int t) { m.select(t); m.ap->frame().cmds.run("track.group"); }), "", "=track.group"));
         break;
       }
       default: return;
@@ -468,7 +468,7 @@ struct Menu {
     std::vector<MenuItem> v;
     const std::string id = t.id;
     if (t.kind == "return") return {item("Add another return", [m = *this] { if (m.S()) m.addReturn(nullptr, -1); })};
-    v.push_back(item("Put in a new group", on(id, [m = *this](int t) { m.select(t); m.ap->frame().cmds.run("track.group"); }), "", "⌘G"));
+    v.push_back(item("Put in a new group", on(id, [m = *this](int t) { m.select(t); m.ap->frame().cmds.run("track.group"); }), "", "=track.group"));
     const std::vector<int> mine = S()->trackBlock(ti);
     for (const song::Track& g : S()->tracks) {
       if (!g.group || g.id == t.grp || std::count(mine.begin(), mine.end(), S()->trackIndex(g.id))) continue;
@@ -510,7 +510,7 @@ struct Menu {
     r.top.push_back(t.frozen ? item("Unfreeze " + n, all([m = *this](const std::vector<int>& v) { unfreezeTracks(*m.ap, v); }), "Play live and edit again")
                              : item("Freeze " + n + "…", all([m = *this](const std::vector<int>& v) { freezeAsk(*m.ap, v); }), "Record them once and play the recordings: saves computer power"));
     r.top.push_back({"-"});
-    r.top.push_back(item("Group the " + std::to_string(ts.size()) + " selected tracks", [m = *this] { m.ap->frame().cmds.run("track.group"); }, "", "⌘G"));
+    r.top.push_back(item("Group the " + std::to_string(ts.size()) + " selected tracks", [m = *this] { m.ap->frame().cmds.run("track.group"); }, "", "=track.group"));
     r.top.push_back(item("Only " + t.name + "…", on(t.id, [m = *this, where, beat](int t) { m.A()->trackMenu(t, where, beat, true); }), "The menu for this track alone"));
     r.top.push_back(item("Clear the selection", [m = *this] { m.A()->setTrackSel({}); }));
     r.end.push_back(item("Archive " + n, [m = *this, ids] {
@@ -604,7 +604,7 @@ struct Menu {
         if (!m.S()->ungroup(t)) return;
         m.A()->edited(true);
         m.ap->ui().notify("Group removed. Its tracks stay.", 1);
-      }), "", "⇧⌘G");
+      }), "", "=track.ungroup");
       un.danger = true;
       v.push_back(un);
     }
@@ -627,7 +627,7 @@ struct Menu {
               if (t >= 0) m.changeInstrument(t);
             }),
             {"-"},
-            item("Song overview", [m = *this] { m.ap->frame().cmds.run("view.overview"); }, "The whole song at a glance", "⇧O")};
+            item("Song overview", [m = *this] { m.ap->frame().cmds.run("view.overview"); }, "The whole song at a glance", "=view.overview")};
   }
 };
 }  // namespace

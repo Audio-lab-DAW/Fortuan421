@@ -96,8 +96,10 @@ void installRecComputer(AppCore& app, Reg& C) {
     if (!songOf(*ap)) return needSong(*ap);
     files::FileServices& F = ap->fileServices();
     if (F.recording()) { F.toggleRecord(); return; }
-    if (recComputerStart(*ap))
-      ap->ui().notify("Recording what the computer plays (the song is quiet meanwhile). Run it again, or press F9, to stop.", 2);
+    if (recComputerStart(*ap)) {
+      const std::string key = ap->ui().keyOf ? ap->ui().keyOf("transport.record") : "";
+      ap->ui().notify("Recording what the computer plays (the song is quiet meanwhile). Run it again" + (key.empty() ? "" : ", or press " + key + ",") + " to stop.", 2);
+    }
   }, [ap] { return ap->fileServices().recording() && !ap->fileServices().recInput.empty(); });
 }
 

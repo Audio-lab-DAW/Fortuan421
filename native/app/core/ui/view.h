@@ -362,6 +362,8 @@ class Window {
   bool tooltipOpen() const { return fTip != nullptr; }
   // ---- task EASE: the hint line, the current keys, areas
   std::function<void(const std::string& hint, uint32_t mods)> onHint;  // the hint or the held keys changed
+  // "clip.split" (or "note.longer|⇧→": what stands there as long as the command has no key): what a menu shows
+  std::function<std::string(const std::string& cmd)> menuKey;
   std::function<std::string(const std::string& cmd)> keyOf;            // a command's current key as text ("" = none)
   std::string tipText(const View* v) const;                            // its tip with that key
   std::function<std::vector<View*>()> areas;                           // the window's areas in the order the keyboard jumps
