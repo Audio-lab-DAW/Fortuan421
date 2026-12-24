@@ -132,7 +132,8 @@ BottomBar::Room BottomBar::wantRoom() const {
   const float room = std::clamp((W - w[1]) / 2 - kPad - w[0] - own - 2 * kRowGap, kJoin + after, free - kJoin);
   if (!alone) return {room, 0};
   const float slack = stretchy && stretchRest > 0 && stretchIsLast() ? std::max(0.f, stretchy->frame().width() - stretchRest) : 0;
-  const float left = std::clamp((room - slack) / 2, kJoin, room - after);
+  // in one bar the open bubble may come close to it; two panes of glass keep apart
+  const float left = std::clamp((room - slack) / 2, islands ? kJoin : 4.f, room - after);
   return {left, room - left};
 }
 

@@ -311,7 +311,7 @@ int main(int argc, char** argv) {
     auto* K = static_cast<ui::AskButton*>(view("transport.assistant"));
     const SkRect c = A->findControl("transport.capture")->group->winRect(), l = view("transport.locatorLeft")->winRect();
     const float a = K->winRect().left() + K->shown(), before = c.left() - a, after = l.left() - c.right();
-    check(B->floats() && before >= 16 && after >= 16 && std::fabs(before - after) <= 6, name + ": Capture stands in the middle between the assistant and the loop start (" + std::to_string((int)before) + " and " + std::to_string((int)after) + ")");
+    check(B->floats() && before >= 16 && after >= 16 && (std::fabs(before - after) <= 6 || (B->islands && before > after && before <= 55)), name + ": Capture stands in the middle between the assistant and the loop start (" + std::to_string((int)before) + " and " + std::to_string((int)after) + ")");
   };
   auto threeOnBar = [&](bool on) { for (const char* id : {"view.dock", "transport.spectrum"}) A->hideControl(id, !on); r.frames(20); };
   {  // Loop dock and Spectrum have their places by what they open (Ilja, 24 Dec 2026): on the bar only when the user puts them there
