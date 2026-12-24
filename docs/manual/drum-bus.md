@@ -15,7 +15,7 @@ Drum Bus is an **all-in-one drum character and weight processor** built to make 
 2. **Understand the signal flow:** audio runs in order through optional **Compressor** (`−16 dB`, `3:1`, `3 ms` / `120 ms`, `+3 dB`) → **Drive** (level-matched at `−12 dBFS`) → **Crunch** (highs above `1.5 kHz`) → **Damp** (`12 dB/oct` low-pass) → **Transients** → **＋ Boom** (tapped from the **dry mono input**, so heavy Drive or Damp never starves or distorts your sub ring) → **Output** → **Dry/wet**.
 3. **Read the display from left to right:**
    - **Drive curve (left):** plots the live saturation transfer curve (`−1` to `+1`) in orange for your current **Drive** and **Shape** (`SOFT`, `MEDIUM`, or `HARD`). While drums play, a soft orange band widens across the curve to show the live input peak.
-   - **Boom rings (upper right):** three concentric cyan rings that glow brighter whenever the sub resonator rings, labelled with **`BOOM <freq> HZ`**, the closest **musical note** (such as `B1`, `A1`, or `G1`), and the **Boom `%`**.
+   - **Boom rings (upper right):** three concentric cyan rings that glow brighter whenever the sub resonator rings, labelled with **`BOOM <freq> HZ`**, the closest **musical note** (such as `B0`, `A0`, or `G0`), and the **Boom `%`**.
    - **Transients history (lower right):** a scrolling ~2.5-second orange trace around a centre `0 dB` line (`±12 dB`), rising above the line on attack boosts and dipping below it on cuts, labelled **`TRANSIENTS ±X%`**.
    - **Top bar (right):** shows the live **output peak** in **`dB`** at the top right, plus a cyan **`COMP X.X DB`** gain-reduction readout whenever **Compressor** is switched on.
 4. **Switch between the four right-hand tabs:** **Drive** (`Drive`, `Shape`, `Crunch`, `Damp`), **Transients** (`Transients`, `Compressor`), **Boom** (`Boom`, `Boom freq`, `Boom decay`), and **Output** (`Output`, `Dry/wet`). Fortuan remembers your last open tab.
@@ -50,7 +50,7 @@ Tips:
 
 ### `Boom` tab
 - **Boom** (`0 to 100%`, default `0%`, dial + blue canvas dot up/down): adds a resonant, soft-limited **mono** sub-bass ring excited by the low end of the **dry input** (low-passed at `2 × Boom freq` so hi-hats and snares do not trigger it). Because Boom taps the untouched input and outputs strictly in mono, heavy Drive or Damp never distorts or starves it, and your low end stays dead-centre.
-- **Boom freq** (`30 to 150 Hz`, default `60 Hz`, dial + blue canvas dot left/right): tunes the pitch of the Boom ring. Use the note name inside the cyan rings (`G1`, `A1`, `B1`, etc.) to lock the boom to your track's root note or fifth.
+- **Boom freq** (`30 to 150 Hz`, default `60 Hz`, dial + blue canvas dot left/right): tunes the pitch of the Boom ring. Use the note name inside the cyan rings (`G0`, `A0`, `B0`, etc.) to lock the boom to your track's root note or fifth.
 - **Boom decay** (`0 to 100%`, default `40%`, dial): controls how tightly tuned and long the Boom note rings after each kick hit. Lower settings (`15–35%`) add a short, tight sub thump; higher settings (`55–85%`) stretch into a sustained 808-style tail.
 
 ### `Output` tab
@@ -61,24 +61,24 @@ Tips:
 - **Drums (6):**
   - **Warm bus** *(initial preset)* — `Drive 20%`, `Soft`. Gentle harmonic glue for a whole drum group.
   - **Punchy kit** — `Drive 30%`, `Transients +40%`, `Compressor On`. Levels the kit up front, adds warmth, and pushes attacks forward.
-  - **808 boom** — `Drive 15%`, `Boom 45%`, `Boom freq 50 Hz` (`G1`), `Boom decay 60%`. Adds a tuned sub tail under the kick.
+  - **808 boom** — `Drive 15%`, `Boom 45%`, `Boom freq 50 Hz` (`G0`), `Boom decay 60%`. Adds a tuned sub tail under the kick.
   - **Crushed room** — `Drive 70%`, `Hard`, `Crunch 50%`, `Damp 9000 Hz`, `Transients −30%`, `Dry/wet 70%`. Heavy parallel drive and upper-band grit softened at the top and blended under the dry kit.
   - **Tight and dry** — `Drive 25%`, `Transients −40%`, `Damp 14000 Hz`. Rounds off sharp peaks and softens bright highs.
   - **Lo-fi loop** — `Drive 55%`, `Medium`, `Crunch 30%`, `Damp 6000 Hz`, `Dry/wet 80%`. Asymmetric grit with dark tape-like damping for breakbeats and loops.
 - **Single drums (3):**
-  - **Kick weight** — `Drive 25%`, `Transients +20%`, `Boom 35%`, `Boom freq 55 Hz` (`A1`), `Boom decay 45%`. Extra click and tuned sub weight for a single kick channel.
+  - **Kick weight** — `Drive 25%`, `Transients +20%`, `Boom 35%`, `Boom freq 55 Hz` (`A0`), `Boom decay 45%`. Extra click and tuned sub weight for a single kick channel.
   - **Snare crack** — `Drive 35%`, `Crunch 40%`, `Transients +50%`. Sharp attack and crisp snare-wire grit.
   - **Hats grit** — `Drive 30%`, `Hard`, `Crunch 60%`, `Damp 16000 Hz`, `Transients +20%`, `Dry/wet 60%`. Parallel metallic sizzle and snap on hi-hats without harsh piercing highs.
 
 ## Four quick recipes (starting points)
 
 1. **Cohesive, punchy full drum group.** Put Drum Bus on your Drums group and load **Drums > Punchy kit** (`Drive 30%`, `Transients +40%`, `Compressor On`). Watch the cyan **`COMP`** readout so the pre-compressor works lightly (`2–5 dB`), dial **Drive** between **`20–35%`** in **`Soft`** or **`Medium`** shape, and use **Output** (typically `−2` to `−3 dB` when Compressor is on) to match bypassed loudness.
-2. **Tuned 808-style weight under an acoustic or short kick.** Load **Drums > 808 boom** (or **Single drums > Kick weight**). Drag the **blue dot** sideways until the note inside the cyan rings matches your song's root note (for example **`55 Hz` / `A1`** or **`49 Hz` / `G1`**), then drag it up until the sub sits firmly beneath the kick (`25–45%`). Adjust **Boom decay** (`35–60%`) so each sub note clears cleanly before the next kick hits.
+2. **Tuned 808-style weight under an acoustic or short kick.** Load **Drums > 808 boom** (or **Single drums > Kick weight**). Drag the **blue dot** sideways until the note inside the cyan rings matches your song's root note (for example **`55 Hz` / `A0`** or **`49 Hz` / `G0`**), then drag it up until the sub sits firmly beneath the kick (`25–45%`). Adjust **Boom decay** (`35–60%`) so each sub note clears cleanly before the next kick hits.
 3. **Parallel crushed room & breakbeat energy.** Load **Drums > Crushed room** (`Drive 70%`, `Hard`, `Crunch 50%`, `Damp 9000 Hz`, `Dry/wet 70%`) on a drum bus or loop. Pull **Dry/wet** down to **`0%`** and slowly raise it to **`35–65%`** until the dry kit gains huge sustain, body, and grit without losing its crisp original punch.
 4. **Snare crack or dark lo-fi drum loop.** On a dull snare, load **Single drums > Snare crack** (`Drive 35%`, `Crunch 40%`, `Transients +50%`) and roll **Damp** down to **`11–14 kHz`** if the top end gets too sharp. On a clean loop that needs vintage dust, load **Drums > Lo-fi loop** (`Medium` shape, `Damp 6000 Hz`) and sweep **Damp** to taste.
 
 ## If it does not sound right
-- **The Boom clashes with my bassline or sounds out of tune:** check the note name inside the cyan **Boom** rings and drag the **blue dot** sideways until **Boom freq** matches your track's key (usually `41–65 Hz`, `E1–C2`).
+- **The Boom clashes with my bassline or sounds out of tune:** check the note name inside the cyan **Boom** rings and drag the **blue dot** sideways until **Boom freq** matches your track's key (usually `41–65 Hz`, `E0–C1`).
 - **The low end feels muddy or keeps building up on fast kicks:** lower **Boom decay** toward **`20–40%`** so each boom finishes before the next kick arrives, or lower **Boom** amount.
 - **Crunch makes the cymbals or hi-hats sound too harsh or fizzy:** open the **Drive** tab and pull **Damp** down to **`10000–14000 Hz`**, or lower **Dry/wet** on the **Output** tab to blend in more dry highs.
 - **Switching `Compressor` on made the track noticeably louder:** the fixed pre-compressor includes **`+3 dB` of make-up gain**. Open the **Output** tab and pull **Output** down by **`2–3 dB`** to keep a fair A/B comparison.
