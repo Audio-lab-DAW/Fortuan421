@@ -46,6 +46,7 @@ struct PeekTrack {
   std::string inst;                 // an instrument track: its instrument's type
   uint32_t color = 0xff7a8bff;
   int clips = 0, fx = 0, notes = 0;
+  std::vector<std::string> fxTypes;  // the effects' types, in order
 };
 struct SongPeek {
   bool ok = false;

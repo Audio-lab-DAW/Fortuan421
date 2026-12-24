@@ -173,6 +173,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Browser on / off | Cmd/Ctrl+Alt+B / Cmd/Ctrl+Alt+5 | `view.browser` |
 | Samples on / off |  | `view.samples` |
 | All presets on / off |  | `view.presets` |
+| Your library on / off |  | `view.library` |
 | Favourites on / off |  | `view.favourites` |
 | Note editor on / off (selected clip) | E / Cmd/Ctrl+Alt+3 / P / E (arrangement) | `view.noteEditor` |
 | Automation mode: every track's automation lanes on / off | A | `auto.mode` |
@@ -181,6 +182,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Zoom to the selection | Z (arrangement) | `view.zoomSel` |
 | Zoom back (the view before Zoom to the selection) | X (arrangement) | `view.zoomBack` |
 | Zoom to the selection and back (nothing selected: the whole song) |  | `view.zoomToggle` |
+| Zoom to a box: draw it over the tracks (or hold Z and drag) |  | `view.zoomBox` |
 | Zoom to the loop |  | `view.zoomLoop` |
 | The whole song in view: its width and all tracks |  | `view.zoomAll` |
 | Fit the song's width in the view | W (arrangement) | `view.fitWidth` |
@@ -231,6 +233,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Lesson: Sidechain kick and bass |  | `lm.sidechain` |
 | Lesson: A build with a filter sweep |  | `lm.filterBuild` |
 | Lesson: Mixing a drop |  | `lm.mixDrop` |
+| Tips… |  | `help.tips` |
 | Tutorial mode | F1 | `help.tutorial` |
 
 ## Edit
@@ -278,11 +281,13 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Duplicate the section at the playhead |  | `arr.secDup` |
 | Mute the selected track |  | `track.mute` |
 | Solo the selected track | S | `track.solo` |
+| Solo only the selected tracks, and back |  | `track.soloOnly` |
 | Clear every solo |  | `track.clearSolos` |
 | Group the selected tracks | Cmd/Ctrl+G | `track.group` |
 | Ungroup | Cmd/Ctrl+Shift+G | `track.ungroup` |
 | Colour the tracks with the theme's colours |  | `track.lookColors` |
 | Simplify automation (fewer dots) on the selected track |  | `auto.simplify` |
+| Split stereo pan on or off |  | `track.splitPan` |
 | Quantize the selected clip (1/16) | Cmd/Ctrl+U / Q (arrangement) | `clip.quantize16` |
 | Make step sequencer clip |  | `clip.toSteps` |
 | Make normal MIDI clip |  | `clip.toNotes` |
@@ -297,15 +302,27 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Rename the selected track |  | `track.rename` |
 | Colour of the selected track… |  | `track.colour` |
 | Marquee tool (time range) | 2 (arrangement) | `tool.range` |
+| New empty version of the track |  | `track.versionNew` |
+| New version of the track as a copy |  | `track.versionCopy` |
+| Next version of the track |  | `track.versionNext` |
+| Previous version of the track |  | `track.versionPrev` |
+| Rename this version of the track… |  | `track.versionRename` |
+| Delete this version of the track |  | `track.versionDelete` |
 | Mute or unmute inside the range |  | `range.mute` |
 | Split clips at the range's edges |  | `range.split` |
+| Another range after this one |  | `range.addNext` |
+| Stretch the range to half its length |  | `range.stretchHalf` |
+| Stretch the range to twice its length |  | `range.stretchTwice` |
+| Stretch the range… |  | `range.stretch` |
+| Next take (the lane below) | Cmd/Ctrl+↓ (arrangement) | `take.next` |
+| Previous take (the lane above) | Cmd/Ctrl+↑ (arrangement) | `take.prev` |
 | Lay out all scenes as a song (8 bars each) |  | `ses.layOut` |
 | Duplicate the selected track |  | `track.duplicate` |
 | Freeze or unfreeze the selected track | Cmd/Ctrl+Alt+Shift+F | `track.freeze` |
 | Bounce the selected track to a new audio track |  | `track.bounce` |
 | MPE input on or off |  | `midi.mpe` |
 | Loop recording of notes: take lanes or one take |  | `rec.midiTakes` |
-| Dual Path Latency on or off |  | `mx.dualPath` |
+| Reduced latency on or off |  | `mx.dualPath` |
 | Add a tempo change at the playhead |  | `arrange.addTempo` |
 | High quality everywhere in this song |  | `sq.cleanAll` |
 | High quality off everywhere in this song |  | `sq.classicAll` |
@@ -318,6 +335,9 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note slide and pressure… |  | `note.expr` |
 | Draw automation over the range (fade, swell, dip, hold) |  | `auto.range` |
 | Repeat, stretch, cut or copy the automation piece of the range |  | `auto.piece` |
+| Scale, tilt or stretch the automation curve in the range |  | `auto.curve` |
+| Put a box around the selected automation dots |  | `auto.box` |
+| Random range of the selected automation dots |  | `auto.random` |
 | Warp tool: widen an audio clip in place and drag its hits | Shift+W (arrangement) | `wz.tool` |
 | Fair compare: the selected track's last effect off and on |  | `fx.fair` |
 | End fair compare: switch the compared device back on |  | `fx.fairOff` |
@@ -335,6 +355,12 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Fold or unfold every group | Alt+U (arrangement) | `track.foldAll` |
 | Rename (the selected clip, else the selected track) | Cmd/Ctrl+R | `edit.rename` |
 | Deactivate (mute) the selection: the range, the clips, else the track | 0 (arrangement) | `edit.deactivate` |
+| Chop into 2 equal pieces (the clips, or the notes selected in the note editor) |  | `clip.chop2` |
+| Chop into 3 equal pieces (the clips, or the notes selected in the note editor) |  | `clip.chop3` |
+| Chop into 4 equal pieces (the clips, or the notes selected in the note editor) |  | `clip.chop4` |
+| Chop into 6 equal pieces (the clips, or the notes selected in the note editor) |  | `clip.chop6` |
+| Chop into 8 equal pieces (the clips, or the notes selected in the note editor) |  | `clip.chop8` |
+| Chop into 16 equal pieces (the clips, or the notes selected in the note editor) |  | `clip.chop16` |
 | Crop the clips to the time range | Cmd/Ctrl+Shift+J (arrangement) | `clip.crop` |
 | Create fade or crossfade (the range, or the selected audio clips) | Cmd/Ctrl+Alt+F (arrangement) | `clip.fade` |
 | Delete the fades (the range, or the selected audio clips) | Cmd/Ctrl+Alt+Backspace (arrangement) | `clip.fadesOff` |
@@ -348,6 +374,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Pointer tool | 1 (arrangement) | `tool.pointer` |
 | Draw (pencil) tool on / off | B / 3 (arrangement) | `tool.pencil` |
 | Eraser tool on / off | 4 (arrangement) | `tool.eraser` |
+| Listen tool on / off (hold Y: press on a clip to hear only it, drag on the ruler to scrub) | Y (arrangement) | `tool.listen` |
 | Fade tool on / off | F (arrangement) | `tool.fade` |
 | Narrower grid | Cmd/Ctrl+1 / , | `grid.narrow` |
 | Wider grid | Cmd/Ctrl+2 / . | `grid.widen` |
@@ -723,6 +750,13 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Chop the notes on the grid |  | `note.chop` |
 | Legato: every note reaches the next one |  | `note.legato` |
 | Strum the chords |  | `note.strum` |
+| Arpeggiate the chords |  | `note.arpeggiate` |
+| Shuffle the pitches of the notes |  | `note.shufflePitch` |
+| Shuffle the velocities of the notes |  | `note.shuffleVel` |
+| Shuffle the lengths of the notes |  | `note.shuffleLen` |
+| Speed up or slow down the notes |  | `note.speed` |
+| Flam and grace notes |  | `note.flam` |
+| Type the velocity of the selected notes | Cmd/Ctrl+Alt+V (note editor) | `note.typeVelocity` |
 | Humanize the notes |  | `note.humanize` |
 | Flip the notes upside down |  | `note.flip` |
 | Quantize the notes halfway |  | `note.quantHalf` |
@@ -736,4 +770,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-652 commands.
+664 commands.

@@ -100,7 +100,7 @@ static std::string openDevice(const Msg& m) {
         return "\"ok\":false,\"waiting\":true,\"error\":" + jstr(why) + "," + statusJson();
     }
     if (!want) return "\"ok\":false,\"error\":\"no such device\"";
-    std::string notes, err;
+    std::string notes, err; lowForget();
     if (want != E.dev) stopRamp();
     closeDeviceLocked(want != E.dev || !m.flag("exclusive"));
     E.dev = want; E.devGone = false; E.fallback = m.flag("fallback", true);

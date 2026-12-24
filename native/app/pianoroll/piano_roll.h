@@ -22,6 +22,7 @@
 #include "pianoroll/feel.h"
 #include "pianoroll/drum_rows.h"
 #include "pianoroll/glide.h"
+#include "pianoroll/moves_edit.h"
 #include "pianoroll/note_ops.h"
 #include "pianoroll/pick_notes.h"
 #include "pianoroll/quant_edit.h"
@@ -219,6 +220,7 @@ class PianoRoll : public View {
   void wake(double now) override;
   // ---- the old bar's second half: menus and windows for the notes (task NTE)
   std::vector<MenuItem> shapeItems();
+  std::vector<MenuItem> moveItems();         // the moves with a window of their own
   void openFeel(int tab);                    // 0 Groove pool, 1 Humanize, 2 Chords; again closes it
   void openChance();
   void openSlide();
@@ -227,7 +229,12 @@ class PianoRoll : public View {
   pr::Sing* sing() const;                    // the open window's ear (tests), null when closed
   pr::SingOpts singOpts;
   std::function<std::string()> micInput;     // the input device picked in the settings
-  enum Win { WFeel, WChance, WSlide, WSing, kWins };
+  enum Win { WFeel, WChance, WSlide, WSing, WMoves, kWins };
+  // Arpeggiate, Shuffle, Speed up / slow down, Flam (moves_window.cpp): one window at a time; again closes it, or shuffles
+  // again. what: MoveEdit::What
+  void openMoves(MoveEdit::Kind kind, int what = 0);
+  MoveEdit& moves() { return fMoves; }
+  void openTypeVelocity();                   // the small box that takes a number for the selected notes
   View* toolWindow(Win w) const { return fWin[w]; }
   void toolWindowClosed(Win w) { fWin[w] = nullptr; fWinRefresh[w] = nullptr; refreshBar(); }
   std::function<void()> fWinRefresh[kWins];  // the notes or the selection changed
@@ -553,6 +560,7 @@ class PianoRoll : public View {
   void refreshQuant();
   View* fxAnchor(int win) const;             // where a window of Note tools opens: its key, or More while that is folded
   QuantEdit fQuant{this};
+  MoveEdit fMoves{this};
   View* fWin[kWins] = {};
   std::string fLiveLabel;
   uint64_t fLiveSeq = 0;
@@ -580,6 +588,7 @@ struct NoteMesh {
 
 class PrCanvas : public View {
  public:
+  int chopN = 0;  // Cmd/Ctrl+E is held: the pieces of each selected note, shown beside them (ease/holds.cpp)
   explicit PrCanvas(PianoRoll* r) : fR(r) { grow(); clips = true; scrolls = 7; outset = 0; }
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOver(SkCanvas* c, const Ctx& x) override;
@@ -694,9 +703,20 @@ class PrCanvas : public View {
   SkRect waveBtn() const;           // the wave ghost's button (empty in the clip)
 
   int hitsDrawn = 0;                // hits of the track notes snap to (tests)
+  // ---- the moves of the notes (moves_canvas.cpp)
+  bool velocityAt(int hit, uint32_t mods) const;  // these keys on this note = its velocity
+  SkRect curveRect() const;         // the speed curve over the notes; empty while its window is closed
+  SkPoint curveDot() const;
+  bool onCurveDot(SkPoint p) const;
 
  private:
   void drawBox(SkCanvas* c, const Ctx& x, bool bright);
+  void velocityTo(float dy);
+  void velocityUp();
+  void drawVelocity(SkCanvas* c, const Ctx& x);
+  void curveTo(SkPoint p, bool done);
+  void drawCurve(SkCanvas* c, const Ctx& x, bool dark);
+  bool fOnNote = false;             // G::Vel started on the note with keys, not with the Velocity tool
   void stretchTo(SkPoint p, bool free);
   void stretchUp();
   bool wheelNudge(const ScrollEvent& e, SkPoint p);
@@ -799,7 +819,7 @@ class PrCanvas : public View {
   void drawPads(SkCanvas* c, const Ctx& x, float gb, SkColor ink);
   std::array<int, 128> fFoldRow{};
   PianoRoll* fR;
-  enum class G { None, LaneH, DockH, Cc, Press, Slide, Move, ResizeR, ResizeL, Box, Paint, Erase, Vel, VelLane, Pan, Key, KeyZoom, Slice, Zoom, Listen, Mute, Over, OverL, OverR, BraceL, BraceR, Line, Ribbon, Stretch, Dot, Bend } fG = G::None;
+  enum class G { None, LaneH, DockH, Cc, Press, Slide, Move, ResizeR, ResizeL, Box, Paint, Erase, Vel, VelLane, Pan, Key, KeyZoom, Slice, Zoom, Listen, Mute, Over, OverL, OverR, BraceL, BraceR, Line, Ribbon, Stretch, Dot, Bend, Speed } fG = G::None;
   SkPoint fP0{0, 0};
   double fB0 = 0;
   int fPitch0 = 0, fIdx = -1, fLastPitch = -1;

@@ -85,9 +85,9 @@
 //   one of the page's live tracks, its inputs on the playback path) goes back to the playback path: the device's thread
 //   renders it ahead two extra quanta per quantum up to the queue's frontier, where the playback thread takes it over.
 //   Sample-exact (same render, made earlier). status twoBuf: returns, returnStops, returning.
-// alengine 0.25 (task NB H29, lane J's played-track rule): {"cmd":"played","ids":"[ids]"} names the tracks the page plays
-//   (armed, or the computer keyboard's track). While named, a track's delay drops to its own late nudge alone (no
-//   compensation hold, no early shift), crossfaded over 20 ms; renders and exports never see it.
+// alengine 0.25, new rule 1.76: {"cmd":"played","ids":"[ids]","now":"[ids]","on":bool} names the tracks that may be played live
+//   and those about to be (armed). While such a track is played or sung on it waits for nobody (no compensation hold, no early
+//   shift), and its own clips stay in time with the others: BusGraph::lowStep. Renders and exports never see it.
 // alengine 0.26 (task NB H30 step 1): the effect 'etape' (Echo Tape, core/dev_echotape.h), native only.
 // alengine 0.27 (task NB H30 step 2): Echo Tape's Swing, Pulse, Pattern's tap swing and pan shapes (patpan).
 //   Also Acid v2 (lane L's SND-7): a diode-style ladder with the drive in the loop, the accent capacitor, Accent decay,
@@ -189,6 +189,11 @@
 //   the track that cost the most then, in % of the time there is. Check tools/native-lab/nb_cores_check.py.
 // alengine 1.75 (24 Dec): every voice of the Grid runs at twice the song's rate, 4x with "High quality everywhere", 1x (the old sound bit for
 //   bit) with "High quality off everywhere"; the halfband filters stand in dsp/al_halfband.h (check inst_check, section SE6).
+// alengine 1.76 (24 Dec): lowest latency by itself. The track that is played or sung on skips delay compensation while its own clips
+//   stay in time (see 0.25 above); with it on, the sound card's buffer is small while a track is armed, monitored or played
+//   (parts/low_buffer.inc, status and 'running' "lowBuffer"); 'lat' says how late every device
+//   is (status.inc); the Compressor, OTT, Multiband Dynamics and the Transient Shaper look ahead only when told to; Timeless delay, the Convolution
+//   Reverb and the user's own devices no longer hold a block back.
 // alengine 1.74 (24 Dec): the rings of the Stage, the Reverb and the Hall and the Black Hole and Quasar cost less, the same sound bit for bit
 //   (dsp/al_ring.h, dsp/al_stage.h, dsp/al_v2.h); the reverbs built into Ballistic, Plant, FX and the Grid stand on the Stage's ring
 //   (instruments/ring_room.h, space.h, grid_verb.h; checks room_check, space_check, grid_verb_check).
@@ -583,6 +588,8 @@ static al::np::CountIn NPC;   // task NP 29
 static al::pv::Preview PVW;
 #include "../mix/np_reference.h"   // the reference track, before the listening stage
 static al::ref::Reference RFT;
+#include "../mix/pv_scrub.h"   // the song's sound under the hand (the Listen tool on the ruler)
+static al::pv::Scrub SCR;
 static std::mutex gPreviewLock;   // the previews' one writer at a time (command thread, typed calls); never the command lock
 #include "../mix/sp_test.h"   // the Stage's test sound: a sound of the room's own, past every meter (docs/stage-space.md)
 static al::sptest::Player SPT;
@@ -649,6 +656,7 @@ using namespace al;
 #include "parts/socket.inc"
 #include "parts/device_args.inc"
 #include "parts/record.inc"
+#include "parts/low_buffer.inc"
 #include "parts/status.inc"
 #include "parts/device.inc"
 #include "parts/commands.inc"
@@ -816,6 +824,12 @@ void referencePlay(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<
 }
 void referenceLevel(bool on, float gain) { RFT.gain = std::max(0.f, std::min(16.f, gain)); RFT.on = on; }
 void previewStop() { std::lock_guard<std::mutex> l(gPreviewLock); PVW.stop(); }
+void scrubSound(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R, double rate, double from) {
+    std::lock_guard<std::mutex> l(gPreviewLock);
+    SCR.sound(std::move(L), std::move(R), rate, from);
+}
+void scrubTo(double sec) { SCR.to(sec); }
+void scrubStop() { std::lock_guard<std::mutex> l(gPreviewLock); SCR.stop(); }
 static al::sptest::Want roomWant(const RoomTest& t) {
     al::sptest::Want w; w.on = t.on; w.again = t.again; w.sound = t.sound;
     auto in = [](double v, double lo, double hi, double def) { return std::isfinite(v) ? std::max(lo, std::min(hi, v)) : def; };
@@ -869,6 +883,7 @@ Position position() {
     p.framesPerBeat = E.outFpb.load(std::memory_order_relaxed);
     return p;
 }
+uint32_t pass() { return E.passHeard.load(std::memory_order_relaxed); }
 static uint32_t gTapRead = 0;
 void watchNotes(const std::string& track) {
     NOTE_TAP.want.store(NoteTap::hash(track), std::memory_order_relaxed);
@@ -889,6 +904,22 @@ Load load() {
     l.aheadNs = E.tbBusyNs.load(std::memory_order_relaxed); l.aheadFrames = E.tbBusyFrames.load(std::memory_order_relaxed);
     l.overloads = E.stream.overloads.load(std::memory_order_relaxed) + E.tbLate.load(std::memory_order_relaxed); l.rate = E.rate.load(std::memory_order_relaxed);
     return l;
+}
+bool trackCosts(TrackCosts& out) {
+    std::unique_lock<std::mutex> l(E.cmdM, std::try_to_lock);
+    if (!l.owns_lock()) return false;
+    BusGraph* g = E.graph;
+    if (!g || !g->timeCosts || !g->costs) return false;
+    out.gen = E.gen; out.rate = g->sr; out.tracks.clear(); out.tracks.reserve(g->costN + 1);
+    auto one = [&](const std::string& id, bool inst, bool frozen, BusGraph::CostAcc& c, size_t slots, const std::vector<std::string>& ids) {
+        TrackCost t; t.id = id; t.inst = inst; t.frozen = frozen;
+        t.frames = c.frames.load(std::memory_order_relaxed); t.instNs = c.inst.load(std::memory_order_relaxed); t.restNs = c.rest.load(std::memory_order_relaxed);
+        for (size_t k = 0; k < slots && k < BusGraph::kCostDevs; k++) t.devs.push_back({k < ids.size() ? ids[k] : std::string(), c.dev[k].load(std::memory_order_relaxed)});
+        out.tracks.push_back(std::move(t));
+    };
+    for (size_t i = 0; i < g->costN && i < g->nodes.size(); i++) { const BusNode& n = g->nodes[i]; one(n.id, !!n.inst, g->frzSay && g->frzSay[i].load(std::memory_order_acquire) != 0, g->costs[i], n.slotNs.size(), n.slotIds); }
+    one("@master", false, false, g->masterCost, g->masterNs.size(), g->masterIds);
+    return true;
 }
 double heardBeat(long long ns) {
     long long pub; int64_t at;

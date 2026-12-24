@@ -36,6 +36,7 @@
 #include "json_value.h"
 #include "jsmath.h"
 #include "param_table.h"
+#include "rand_range.h"
 #include "vector_map.h"
 
 #ifndef M_PI
@@ -73,6 +74,7 @@ struct ModGraph {
     struct Lane {
         int node = -1, kind = 0, slot = -1; std::string key;
         std::vector<double> b, v, c, map;   // the lane's points (beat, value 0..1, curve), empty: no lane; the knob's scale
+        std::vector<RandPt> rnd; uint32_t salt = 0;   // its dots' random ranges (rand_range.h), one entry per dot; empty: none has one
         JValue obj;                          // an effect's {key: number} for a target without a handle (the 'auto' way in)
         int h = -1; ParamTable::Ent* ent = nullptr;   // its handle in the parameter table (the hand's base, hold, out), or none
         bool viaTab = false;                 // put into the sound the table's way (by place, ramped where the handle asks): 'pgraph' targets
@@ -141,15 +143,17 @@ struct ModGraph {
 
     // ---- the numbers ----
     static double curve(double t, double c) { if (c == 0) return t; const double pw = 1 + std::fabs(c) * 4; return c > 0 ? std::pow(t, pw) : 1 - std::pow(1 - t, pw); }
-    // the lane at a beat, 0..1 (not clamped: the law clamps after the modulation was added)
-    static double laneAt(const Lane& L, double beat) {
+    // the lane at a beat, 0..1 (not clamped: the law clamps after the modulation was added). pass: picks the values of random dots
+    static double laneAt(const Lane& L, double beat, uint32_t pass) {
         const size_t n = L.b.size();
-        if (beat <= L.b[0]) return L.v[0];
-        if (beat >= L.b[n - 1]) return L.v[n - 1];
+        auto val = [&](size_t i) { return L.rnd.empty() ? L.v[i] : L.v[i] + L.rnd[i].at(pass, L.salt); };
+        if (beat <= L.b[0]) return val(0);
+        if (beat >= L.b[n - 1]) return val(n - 1);
         size_t lo = 0, hi = n - 1;   // the segment that holds the beat (binary search: long recorded lanes)
         while (hi - lo > 1) { const size_t m = (lo + hi) / 2; if (L.b[m] < beat) lo = m; else hi = m; }
         const double t = (beat - L.b[lo]) / std::max(1e-9, L.b[hi] - L.b[lo]);
-        return L.v[lo] + (L.v[hi] - L.v[lo]) * curve(t, L.c[lo]);
+        const double a = val(lo);
+        return a + (val(hi) - a) * curve(t, L.c[lo]);
     }
     // the knob's own scale at v (clamped to 0..1): the same numbers as ParamTable::scale
     static double mapV(const Lane& L, double v) {

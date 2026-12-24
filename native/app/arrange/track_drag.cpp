@@ -222,16 +222,21 @@ void ArrHeaders::viewMoved() {
   place(-1);
 }
 
+float ArrHeaders::edgeSpeed(float y) const {
+  const float h = bounds().height();
+  return y < 24 ? -std::min(18.f, (24 - y) / 3) : y > h - 24 ? std::min(18.f, (y - h + 24) / 3) : 0;
+}
+
 bool ArrHeaders::tick(double t) {
   bool scrolls = false;
-  if (dragging()) {  // near the top or the bottom edge the list runs along
-    const float h = bounds().height(), y = fDragP.y();
-    const float v = y < 24 ? -std::min(18.f, (24 - y) / 3) : y > h - 24 ? std::min(18.f, (y - h + 24) / 3) : 0;
+  const bool swipe = fSwipeTrack >= 0 && std::fabs(fSwipeP.y() - fP0.y()) > 12;  // Mute, Solo or record held and moved on
+  if (dragging() || swipe) {  // at the top or the bottom edge the list runs along
+    const float v = edgeSpeed(swipe ? fSwipeP.y() : fDragP.y());
     if (v != 0) {
       const float y0 = fS->fV.y0;
       fS->fV.y0 += v * float(std::clamp((t - fScrollT) * 60, 0.25, 3.0));
       fS->viewChanged();
-      if (fS->fV.y0 != y0) { dragTo(fDragP); scrolls = true; }
+      if (fS->fV.y0 != y0) { swipe ? swipeAt(fSwipeP) : dragTo(fDragP); scrolls = true; }
     }
   }
   fScrollT = t;

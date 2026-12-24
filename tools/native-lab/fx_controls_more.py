@@ -28,12 +28,18 @@ Found by comparing, for every effect, the settings its engine reads with what ca
   clip            fifteen presets whose settings were lost when the old app's Clipper was rebuilt (2 Dec 2026): all of
                   them stood at Drive 1 dB, Ceiling -0.3 dB, Shape 40 %, so nine of them sounded the same
 
+  comp, ott, mband  Look-ahead, 0 to 10 ms. They always waited 6 ms; since 24 Dec 2026 nothing unless it is turned up, so a new
+                  one adds no latency. A preset leaves the dial as it is
+  trans, clip     no latency either: Look-ahead starts at 0 and the presets leave it alone (but the two that are about it);
+                  the Clipper starts with a preset of its own, with the filters and the peak stage that need no time. Only its
+                  mastering presets keep Linear phase and True peak safe
+
   python3 tools/native-lab/fx_controls_more.py            adds what native/app/devices/catalog.json lacks
   python3 tools/native-lab/fx_controls_more.py --check    says what it would add, writes nothing
 
 catalog.json is one line, so two branches that change it always conflict: take the other side's file, then run this
 again (and fx_presets_more.py). It never changes or removes a control or a preset that is there (but for the lost
-Clipper values, and only while they are the lost ones), and it keeps every other byte of the file."""
+Clipper values, only while they are the lost ones, and what live() says), and it keeps every other byte of the file."""
 import json, os, re, sys
 
 PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'native', 'app', 'devices', 'catalog.json')
@@ -85,7 +91,11 @@ SEL = {
 }
 
 # type: the dials to add to `p`
+LOOK = dial('look', 'Look-ahead', 0, 10, 0, 'ms')
 DIALS = {
+    'comp': [LOOK],
+    'ott': [LOOK],
+    'mband': [LOOK],
     'pshift': [dial('mix', 'Mix', 0, 100, 100, '%')],
     'pcorr': [dial('mix', 'Mix', 0, 100, 100, '%')],
     'reson': [dial('mix', 'Mix', 0, 100, 100, '%')],
@@ -97,7 +107,7 @@ DIALS = {
 }
 
 # type: what a preset of this effect does not set (it stays as the user has it)
-KEEPS = {'ftvs': ['thr']}
+KEEPS = {'ftvs': ['thr'], 'comp': ['look'], 'ott': ['look'], 'mband': ['look'], 'trans': ['look']}
 
 # type: what every preset without it gets, so that a preset sounds the same whatever was loaded before it
 FILL = {'ftvs': dict(bnd='1'), 'util': dict(bmf='0'), 'reverb': dict(psync='free'), 'duck': dict(bq=4.3), 'drive': dict(mode='rational', out=0), 'afilt': dict(out=0),
@@ -137,6 +147,7 @@ def taps(patlen, *pat, **more):
 
 # type: [(id, 'Group|Name', {values})]; a preset sets every control of its effect
 PRESETS = {
+    'clip': [('live', 'Live|No delay', dict(ceil=-.3, knee=25, os='4x', ph='min', tp=False, match=False, delta=False))],
     # the settings that lie farthest from every older preset and from each other, at their loudness (fx_preset_alike.cpp)
     'drive': [
         ('c-warm-tube', 'Curves|Warm tube', dict(mode='tube', drive=2, tone=4000)),
@@ -236,13 +247,34 @@ LOST = {
 # the preset a newly added effect starts with, as mkFx() of the web app gave it (read from the page itself)
 START = dict(q.split('=') for q in '''
     comp=init delay=init reverb=init drive=init filter=init chord=major side=pump ott=classic
-    tdelay=tape2 blur=smear phaser=init bnotes=one spec=full loud=spot limit=trans clip=gentle
+    tdelay=tape2 blur=smear phaser=init bnotes=one spec=full loud=spot limit=trans clip=live
     afilt=lpslow filter2=init hall=init sat=init comb=init clouds=init chorus=classic crush=8bit
     gate=kick shaper=g4 arp=up16 ftvs=k4 ftms=fup ftsf=st1 tuner=a440 imager=nat mband=glue
     trans=punch deess=voc vocoder=robot fshift=barber pshift=up12 pcorr=subtle conv=small reson=voc
     tstop=end vdelay=cloud bdelay=ball measure=club crk=draw voice=natural duck=kick etape=plain
     bhole=default prism=default rmat=default fila=default latt=default sdly=zero glue=gentle dbus=warm
     kstone=vocal cortex=default snps=default sing=default'''.split())
+
+
+def live(cat):
+    """what would make a new device late (see the top): returns how many values it put right"""
+    done = 0
+    for d in cat['fx']:
+        if d['type'] == 'trans':
+            for q in d['p']:
+                if q['k'] == 'look' and q['s'][2] != 0:
+                    q['s'][2] = 0
+                    done += 1
+            for q in d['presets']:
+                if 'look' in q['v'] and q['id'] not in ('m-no-look', 'm-full-look'):
+                    del q['v']['look']
+                    done += 1
+        if d['type'] == 'clip':
+            for q in d['presets']:
+                if 'Master' not in q['name'] and (q['v'].get('ph') != 'min' or q['v'].get('tp') is not False):
+                    q['v'].update(ph='min', tp=False)
+                    done += 1
+    return done
 
 
 def plain(text):
@@ -273,15 +305,16 @@ def main():
                 d['p'].append(q)
                 added += 1
         have = {p['id'] for p in d['presets']}
-        if t in START and START[t] in have and d.get('start') != START[t]:
-            d['start'] = START[t]
-            added += 1
         for pid, name, diff in PRESETS.get(t, []):
             if pid in have:
                 continue
             v = {q['k']: q['s'][2] for q in d['p'] if q['k'] not in KEEPS.get(t, [])}
             v.update(diff)
             d['presets'].append({'id': pid, 'name': name, 'v': v})
+            have.add(pid)
+            added += 1
+        if t in START and START[t] in have and d.get('start') != START[t]:
+            d['start'] = START[t]
             added += 1
         for q in d['presets']:
             for k, x in FILL.get(t, {}).items():
@@ -293,6 +326,7 @@ def main():
             if q['id'] in had and all(q['v'].get(k) == x for k, x in lost.items()):
                 q['v'].update(had[q['id']])
                 added += 1
+    added += live(cat)
     print(('would add or repair' if check else 'added or repaired'), added, 'controls, presets and starts')
     if added and not check:
         open(PATH, 'w', encoding='utf-8').write(json.dumps(cat, separators=(',', ':'), ensure_ascii=False))

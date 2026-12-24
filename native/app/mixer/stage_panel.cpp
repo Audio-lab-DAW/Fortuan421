@@ -491,13 +491,14 @@ double MixerPanel::gainNow(int track) const { return track >= 0 && track < (int)
 double MixerPanel::panNow(int track) const {
   if (track < 0 || track >= (int)fStrips.size()) return 0;
   const MixerStrip* s = fStrips[(size_t)track];
-  return s->fLivePan > -2 ? s->fLivePan : s->trk() ? s->trk()->pan : 0;
+  const song::Track* t = s->trk();
+  return !t ? 0 : s->fLivePan > -2 ? t->split ? song::panSide((t->panL + t->panR) / 2, s->fLivePan) : s->fLivePan : t->panMid();
 }
 void MixerPanel::showLive(int track, double gain, double pan) {
   if (track < 0 || track >= (int)fStrips.size()) return;
   MixerStrip* s = fStrips[(size_t)track];
   s->fLiveGain = gain;
-  s->fLivePan = pan;
+  s->fLivePan = pan > -2 && s->trk() ? s->trk()->panFor(pan) : pan;
   s->invalidate();
 }
 float MixerPanel::levelNow(int track) const {

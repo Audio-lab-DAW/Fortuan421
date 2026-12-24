@@ -219,7 +219,7 @@ bool exportDawproject(const song::Song& s, const std::string& path, std::string&
     x << in << "  <Channel audioChannels=\"2\" destination=\"" << dest << "\" role=\"" << role << "\" solo=\"" << (t.solo ? "true" : "false")
       << "\" id=\"" << chanIds[i] << "\">\n";
     x << in << "    <Mute value=\"" << (t.mute ? "true" : "false") << "\" id=\"" << id() << "\" name=\"Mute\"/>\n";
-    x << in << "    <Pan max=\"1\" min=\"0\" unit=\"normalized\" value=\"" << fmt((t.pan + 1) / 2) << "\" id=\""
+    x << in << "    <Pan max=\"1\" min=\"0\" unit=\"normalized\" value=\"" << fmt((t.panMid() + 1) / 2) << "\" id=\""
       << (paramIds["t:" + t.id + ":pan"] = id()) << "\" name=\"Pan\"/>\n";
     // sends: the levels, and those only automation opens
     std::map<std::string, double> sends;
@@ -311,7 +311,7 @@ bool exportDawproject(const song::Song& s, const std::string& path, std::string&
     for (auto& pid : lanes) {
       const song::Knob k = song::findKnob(T, pid);
       const std::vector<song::Pt>& P = s.pauto.at(pid);
-      if (!k) continue;
+      if (!k || k.key == "panl" || k.key == "panr") continue;  // a DAWproject has one pan per channel: a split one goes out as its middle
       const bool pan = k.kind == song::Knob::Pan;
       auto out = [&](double n) { return pan ? n : k.real(n); };
       auto f = [&](double b) { return out(song::ptsAt(P, b, 0)); };

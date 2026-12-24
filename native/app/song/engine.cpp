@@ -3,6 +3,7 @@
 #include "json.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <cstdio>
@@ -439,5 +440,48 @@ void setSimTakeSeconds(double s) { gSimTake = s; }
 void setSimMeasure(std::function<void(const std::string&, double, al::mm::Result&)> f) { gSimMeasure = std::move(f); }
 void setEngineFactory(EngineFactory f) { gFactory = f; }
 std::unique_ptr<Engine> makeEngine() { return gFactory ? gFactory() : makeSimEngine(); }
+
+void Engine::askLatencies() {
+  const int64_t now = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+  if (latAsked && now - latAsked < 500000000) return;
+  latAsked = now;
+  send("{\"cmd\":\"lat\"}", [this](const std::string& a) {
+    fm::Value j;
+    std::string e;
+    if (!fm::json::read(a, j, e) || !j.get("ok").boolean()) return;
+    Latencies l;
+    l.rate = j.get("rate").num();
+    const fm::Value ts = j.get("tracks");
+    for (size_t i = 0; i < ts.size(); ++i) {
+      const fm::Value t = ts.at(i), fx = t.get("fx");
+      Latencies::Track& x = l.tracks[std::string(t.get("id").str())];
+      x.inst = (int)t.get("inst").num();
+      x.all = (int)t.get("all").num();
+      x.low = t.get("low").boolean();
+      for (size_t k = 0; k < fx.size(); ++k) x.fx.push_back((int)fx.at(k).num());
+    }
+    latencies = std::move(l);
+  });
+}
+
+std::string Engine::delayText(int frames, double rate) {
+  if (frames <= 0 || rate <= 0) return "No delay";
+  const double ms = frames / rate * 1000;
+  char s[64];
+  std::snprintf(s, sizeof s, ms < 9.95 ? "%.1f ms delay (%d sample%s)" : "%.0f ms delay (%d sample%s)", ms, frames, frames == 1 ? "" : "s");
+  return s;
+}
+
+std::string Engine::delayOf(const std::string& track, int fx) const {
+  auto it = latencies.tracks.find(track);
+  if (it == latencies.tracks.end() || fx >= (int)it->second.fx.size()) return "";
+  const int f = fx < 0 ? it->second.inst : it->second.fx[(size_t)fx];
+  return f < 0 ? "" : delayText(f, latencies.rate);
+}
+
+std::string Engine::delayOfAll(const std::string& track) const {
+  auto it = latencies.tracks.find(track);
+  return it == latencies.tracks.end() ? "" : delayText(it->second.all, latencies.rate);
+}
 
 }  // namespace fn::song

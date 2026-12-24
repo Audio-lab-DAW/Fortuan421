@@ -33,7 +33,7 @@ bool MixerOpts::* flagOf(const std::string& id) {
       {"mixer.channelNumber", &MixerOpts::number}, {"mixer.showReduction", &MixerOpts::reduction}, {"mixer.levelWells", &MixerOpts::meters},
       {"mixer.compact", &MixerOpts::compact}, {"mixer.peakHold", &MixerOpts::peakHold},
       {"mixer.notes", &MixerOpts::notes}, {"mixer.clashMarks", &MixerOpts::clashMarks},
-      {"mixer.effectSigns", &MixerOpts::signs}, {"pic.on", &MixerOpts::picture}};
+      {"mixer.effectSigns", &MixerOpts::signs}, {"mixer.impact", &MixerOpts::impact}, {"pic.on", &MixerOpts::picture}};
   auto it = m.find(id);
   return it == m.end() ? nullptr : it->second;
 }

@@ -366,6 +366,7 @@ void singChecks() {
 
 #include "note_canvas_checks.h"
 #include "note_select_checks.h"
+#include "note_moves_checks.h"
 #include "glide_checks.h"
 #include "drum_checks.h"
 #include "several_clips_checks.h"
@@ -453,6 +454,11 @@ int main(int argc, char** argv) {
   }
   if (only == "quiet") {
     quietToolsChecks(Rig{app, A, S, R, {}, check, frame, settle, shot2, press, release, click, drag, key});
+    std::printf("%d failed\n", gFails);
+    return gFails ? 1 : 0;
+  }
+  if (only == "moves") {  // note_moves_checks.h
+    for (const song::Track& t : S->tracks) if (t.name == "Pad") { noteMovesChecks(Rig{app, A, S, R, t.clips[0].id, check, frame, settle, shot2, press, release, click, drag, key}); break; }
     std::printf("%d failed\n", gFails);
     return gFails ? 1 : 0;
   }
@@ -2733,6 +2739,7 @@ int main(int argc, char** argv) {
     noteGlideChecks(Rig{app, A, S, R, cid, check, frame, settle, shot2, press, release, click, drag, key});
     drumChecks(Rig{app, A, S, R, cid, check, frame, settle, shot2, press, release, click, drag, key});
 #endif
+    noteMovesChecks(Rig{app, A, S, R, cid, check, frame, settle, shot2, press, release, click, drag, key});
     // ---- how velocity is shown, and the wave ghost (part 7)
     {
       auto popups = [&] { return app.ui().layers().size(); };

@@ -189,6 +189,7 @@ void ArrangeScreen::playheadMenu(SkPoint at) {
 void drawPlayheadLine(SkCanvas* c, const View* v, const ArrangeScreen* A, const Theme& th, float px, float top, float bottom) {
   const ph::Now n = A->phNow();
   ph::line(c, v, A->phLook, withAlpha(ph::lineColor(th, A->phLook, n), ph::lineAlpha(A->phLook, n)), px, top, bottom);
+  ph::keepSeen(c, const_cast<View*>(v), A->phLook, ph::lineColor(th, A->phLook, n), ph::seenShare(A->phLook, n), px, top, bottom);
 }
 
 // ============================================================================================ the tracks
@@ -258,11 +259,27 @@ void ArrTimeline::paintOverlay(SkCanvas* c, const Ctx& x) {
   const float a = ph::lineAlpha(L, n);
   const bool counting = L.countIn && F.cinT >= 0;
   ph::line(c, this, L, withAlpha(ph::lineColor(x.th, L, n), a), px, 0, h, counting);  // the chosen look (default a hairline)
+  if (!counting && L.contrast) {  // where it would sink into what it crosses it turns darker or lighter, piece by piece
+    const float sh = ph::seenShare(L, n);
+    const SkColor own = ph::lineColor(x.th, L, n);
+    float y = 0;
+    if (!live && L.clipColor && !n.rec)
+      for (const PhRow& r : phRows()) {
+        const float a0 = std::max(y, r.top), a1 = std::min(h, r.bottom);
+        if (!r.clip || a1 <= a0) continue;
+        const SkColor col = x.th.clipCol(S->tracks[(size_t)r.track].color);
+        ph::keepSeen(c, this, L, own, sh, px, y, a0);
+        ph::clipPiece(c, this, L, col, a, px, a0, a1);
+        ph::keepSeen(c, this, L, ph::clipTint(col), sh, px, a0, a1);
+        y = a1;
+      }
+    ph::keepSeen(c, this, L, own, sh, px, y, h);
+  }
   if (!live && !counting && (L.clipColor || L.levels)) {
     const auto& meters = fS->fMeters;
     for (const PhRow& r : phRows()) {
       const SkColor col = x.th.clipCol(S->tracks[(size_t)r.track].color);
-      if (L.clipColor && r.clip && !n.rec) ph::clipPiece(c, this, L, col, a, px, std::max(0.f, r.top), std::min(h, r.bottom));
+      if (L.clipColor && !L.contrast && r.clip && !n.rec) ph::clipPiece(c, this, L, col, a, px, std::max(0.f, r.top), std::min(h, r.bottom));
       if (L.levels && n.play > 0.01f && (size_t)r.track < meters.size()) {
         const song::Meter& m = meters[(size_t)r.track];
         ph::levelTick(c, col, px, (r.top + r.bottom) / 2, std::sqrt(std::max(0.f, std::max(m.l, m.r))) * n.play);
@@ -322,7 +339,7 @@ void ArrRuler::paintOverlay(SkCanvas* c, const Ctx& x) {
     if (n.rec) ph::recStrip(c, R, std::max(0.f, X(fS->phRecFrom())), std::min(W, px));  // what is recorded so far
     if (L.streak && F.jumpT >= 0) ph::streak(c, base, R, X(F.jumpFrom), X(F.jumpTo), 1 - float((x.now - F.jumpT) / ArrangeScreen::kPhStreak));
     // where Play starts from, when the playhead is somewhere else
-    if (L.startMark && !fS->fPhHeld && std::fabs((fS->fCursor - fS->fBeat) * fS->fV.ppb) > 3) ph::startMark(c, this, base, R, X(fS->fCursor));
+    if (L.startMark && !fS->fPhHeld && std::fabs((fS->fCursor - fS->fBeat) * fS->fV.ppb) > 3) ph::startMark(c, this, base, x.th.flat ? x.th.lkRuler : x.th.lk ? shade(x.th.lkRuler, -0.06f) : pageC(kBarLow), R, X(fS->fCursor));
     if (L.skim && F.skim >= 0) {
       const bool bar = fS->phOnBar(F.skim);
       const song::SigMap::Pos p = S->sigs.pos(F.skim);
