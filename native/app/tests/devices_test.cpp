@@ -77,6 +77,13 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
     for (size_t i = 0; i < r.size(); ++i) r[i] = quiet ? 0 : .02f + .2f * std::fabs((float)std::sin(t * 7 + (double)i));
     return r;
   }
+  if (type == "rmat" || type == "fila" || type == "latt") {  // the modes in dB; the wire's shape and its level; 7 x 7 points of the surface
+    std::vector<float> r(64, type == "rmat" ? -200.f : 0.f);
+    if (type == "rmat") for (int i = 0; i < 48 && !quiet; ++i) r[16 + i] = -4 * w - 2.f * i;
+    if (type == "fila") { r[14] = quiet ? -200 : -12; for (int i = 0; i < 38; ++i) (i < 6 ? r[8 + i] : r[10 + i]) = i < 6 ? (quiet ? -200 : -20) : lin * (float)std::sin((i - 6) * .1); }
+    if (type == "latt") { r[57] = lin; for (int i = 0; i < 49; ++i) r[8 + i] = lin * (float)std::sin(i * .8); }
+    return r;
+  }
   if (type == "kstone" || type == "snps") {
     std::vector<float> r(64, 0.f);
     const bool room = type == "kstone";
@@ -1909,7 +1916,7 @@ int main(int argc, char** argv) {
             if (out) over += " " + d.type + "/" + name;
           }
         }
-        check(shown == 17 && mute.empty(), std::to_string(shown) + " effects' pictures move while sound passes and rest without it:" + mute);
+        check(shown == 20 && mute.empty(), std::to_string(shown) + " effects' pictures move while sound passes and rest without it:" + mute);
         check(still.empty() && over.empty(), "they draw what the engine tells, inside the picture, in every preset and at both ends:" + still + over);
         // the Drive's picture bends its wave through the curve the engine uses
         const DeviceDef& dr = *Catalog::get().fx("drive");
