@@ -363,7 +363,9 @@ jobs:
           for t in alengine alengine_null aldoc alrender albus almix alnodes aldspcheck aletapecheck almbcheck alfx2check alfiltcheck alhallcheck alringcheck alcrkcheck alsatcheck alconvcheck alstftcheck alvoicecheck altapcheck alcldcheck aleqdyncheck aleqlincheck alduckcheck; do
             test -f $B/$t.exe && echo "built $t" || echo "MISSING $t"
           done | tee out/built.txt
-          ls build/instruments/Release/inst_check.exe 2>/dev/null && echo "built inst_check" | tee -a out/built.txt || echo "MISSING inst_check" | tee -a out/built.txt
+          for t in inst_check room_check; do
+            test -f build/instruments/Release/$t.exe && echo "built $t" || echo "MISSING $t"
+          done | tee -a out/built.txt
           ! grep -q MISSING out/built.txt
       - name: "The checks: DSP toolkit, every device's check, the instruments, a song and the effects (does it work)"
         run: |
@@ -374,6 +376,7 @@ jobs:
           done
           ETAPE_CPU_SLACK=3 $B/aletapecheck > out/etapecheck.txt 2>&1 || fails="$fails aletapecheck"; tail -1 out/etapecheck.txt
           build/instruments/Release/inst_check > out/inst.txt 2>&1 || fails="$fails inst_check"; tail -1 out/inst.txt
+          build/instruments/Release/room_check > out/room.txt 2>&1 || fails="$fails room_check"; tail -1 out/room.txt
           python tools/native-lab/song_check.py $B/albus.exe out/song > out/song.json || fails="$fails song_check"
           python tools/native-lab/fx_check.py $B/albus.exe out/fx > out/fx.json || fails="$fails fx_check"
           grep -h '^FAIL' out/*.txt out/song.json out/fx.json | head -20 || true
