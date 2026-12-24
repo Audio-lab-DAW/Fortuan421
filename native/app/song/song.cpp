@@ -17,6 +17,7 @@
 #include <filesystem>
 #include <fstream>
 
+#include "devices/cast.h"
 #include "json.h"
 #include "pf421.h"
 #include "scene.h"
@@ -30,6 +31,8 @@
 
 namespace fn::song {
 using fm::Value;
+
+[[maybe_unused]] static const bool kAppCasts = (fm::scene::appCast = dev::cast::builtIn, true);  // Ballistic's own sounds, for every scene
 
 std::function<std::vector<std::pair<std::string, std::string>>(const Song&)> Song::previews;
 

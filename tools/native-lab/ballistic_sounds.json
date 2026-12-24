@@ -1,0 +1,21 @@
+{"sounds":[
+{"k":-1,"name":"Nylon string","inst":"fila","preset":"nylonpluck","note":48,"set":{"voices":1,"pwid":0},"hold":3,"secs":3},
+{"k":-2,"name":"Steel string","inst":"fila","preset":"m_steel","note":48,"set":{"voices":1,"pwid":0},"hold":3,"secs":3},
+{"k":-3,"name":"Bass string","inst":"fila","preset":"n_ebasspick","note":48,"set":{"voices":1},"hold":2.5,"secs":2.5},
+{"k":-4,"name":"Clav","inst":"vfm","preset":"m_clav","note":48,"loops":false,"hold":2,"secs":2},
+{"k":-5,"name":"Marimba","inst":"perc","preset":"marimba","note":48,"hold":2,"secs":2},
+{"k":-6,"name":"Cello","inst":"fila","preset":"bowedcello","note":48,"set":{"voices":1,"pwid":0},"wheel":[[0,0],[0.7,0],[1.4,0.45]],"hold":3,"secs":3},
+{"k":-7,"name":"Violin","inst":"fila","preset":"m_violin","note":60,"set":{"voices":1,"pwid":0},"wheel":[[0,0],[0.5,0],[1.1,0.6]],"hold":3,"secs":3},
+{"k":-8,"name":"Flute","inst":"fila","preset":"m_panflute","note":60,"set":{"voices":1,"pwid":0},"wheel":[[0,0],[0.7,0],[1.3,0.3]],"hold":3,"secs":3},
+{"k":-9,"name":"Reed","inst":"mlth","preset":"m_reed","note":55,"set":{"voices":1,"spread":0},"wheel":[[0,0],[0.8,0],[1.4,0.25]],"hold":3,"secs":3},
+{"k":-10,"name":"Horn","inst":"fm6","preset":"m_horn","note":48,"hold":3,"secs":3},
+{"k":-11,"name":"Voice","inst":"growl","preset":"oo2ah","note":55,"set":{"fm":0,"shape":75,"sub":0,"va":10,"vb":62,"q":12,"mouth":100,"mfm":0,"drive":8,"squash":0,"tone":7000,"wide":0,"a":0.07,"rate":"1/1"},"slide":[[0,-1.6],[0.12,-0.4],[0.25,0]],"wheel":[[0,0],[0.5,0],[1.0,0.7]],"hold":3,"secs":3},
+{"k":-12,"name":"Strings","inst":"topo","preset":"m_strings","note":48,"set":{"spread":0,"voices":1,"drift":0,"att":60,"eatt":2500,"esus":100,"emorph":45},"wheel":[[0,0],[0.8,0],[1.6,0.2]],"pick":"even","hold":3,"secs":3}
+],"blends":[
+{"k":-13,"name":"Plucked voice","mix":{"a":-1,"b":-11,"m":0.7,"parts":{"attack":"a","tone":"mix","timing":"a","pitch":"none","level":"a"},"deep":false}},
+{"k":-14,"name":"Nasal clav","mix":{"a":-4,"b":-9,"m":0.6,"parts":{"attack":"a","tone":"mix","timing":"a","pitch":"none","level":"a"},"deep":false}},
+{"k":-15,"name":"Fingered horn","mix":{"a":-3,"b":-10,"m":0.55,"parts":{"attack":"a","tone":"mix","timing":"a","pitch":"none","level":"a"},"deep":false}},
+{"k":-16,"name":"Blown marimba","mix":{"a":-5,"b":-8,"m":0.5,"parts":{"attack":"a","tone":"mix","timing":"b","pitch":"b","level":"none"},"time":[0,0,0.12,0.85,1,1],"deep":false},"loop":[0.5,0.4]},
+{"k":-17,"name":"String that sings","mix":{"a":-2,"b":-11,"m":0.5,"parts":{"attack":"a","tone":"mix","timing":"b","pitch":"b","level":"b"},"time":[0,0,0.3,0.7,1,1],"deep":false},"loop":[0.5,0.4]},
+{"k":-18,"name":"Bowed choir","mix":{"a":-12,"b":-11,"m":0.5,"parts":{"attack":"mix","tone":"mix","timing":"mix","pitch":"mix","level":"mix"},"deep":false},"loop":[0.4,0.5]}
+]}

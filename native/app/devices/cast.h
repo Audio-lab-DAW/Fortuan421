@@ -24,7 +24,7 @@ struct Point { double at = 0, v = 0; };  // place in the sound (0 to 1), value
 using Curve = std::vector<Point>;
 
 struct Cast {
-  long long number = 0;
+  long long number = 0;              // under 0: it comes with the app
   std::string name;
   int root = 60;                     // MIDI note
   double cents = 0;                  // how far the recording was from it
@@ -92,11 +92,17 @@ wave::Cycle waveOf(const Cast& c, double place, int points);
 Cast read(const fm::Value& record);
 fm::Value write(const Cast& c);
 std::vector<Cast> readAll(const fm::Value& casts);
-bool shape(const fm::Value& casts, long long number, sound::CastShape& out);  // for Ballistic's picture; false: the song has none with it
+fm::Value find(const fm::Value& casts, long long number);       // the song's record or the app's own; null: there is none
+bool shape(const fm::Value& casts, long long number, sound::CastShape& out);  // for Ballistic's picture; false: there is none with it
 long long newNumber(const fm::Value& casts);                    // higher than any the song has
-// which cast a Ballistic plays (osc 1: oscillator B); 0: none, it plays its table
+// which cast a Ballistic plays (osc 1: oscillator B); 0: none, it plays its table; under 0: one of the app's own
 long long playing(const fm::Value& inst, int osc = 0);
 fm::Value play(const fm::Value& inst, long long number, int osc = 0);
 fm::Value repoint(const fm::Value& inst, long long from, long long to);  // null: it does not play `from`
+
+// --- the app's own (cast_sounds.cpp): the same records with numbers under 0. A song only holds their number, so none is ever
+// changed or taken out once it was released, and an edit makes the song's own copy
+const fm::Value& builtIns();                                    // the recorded ones, then the blends of them (with "mix")
+fm::Value builtIn(long long number);                            // null: there is none
 
 }  // namespace fn::dev::cast

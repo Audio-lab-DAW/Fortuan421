@@ -311,13 +311,13 @@ const std::vector<ParamInfo>& vnParams() {
         {"dlc", "Delay tone", "x%", 0, 1, .6, false}, {"dly", "Delay synced", "", 0, 1, 1, false}, {"dli", "Delay sync", "", 0, 11, 7, false},
         {"dlp", "Delay ping-pong", "", 0, 1, 1, false},
         {"rvm", "Reverb", "x%", 0, 1, 0, false}, {"rvs", "Reverb size", "x%", 0, 1, .5, false}, {"rvd", "Reverb damping", "x%", 0, 1, .5, false},
-        // a cast on A and on B: which one (0 none), Through or Hold, how fast it travels, how much of its curves, its loop
+        // a cast on A and on B: which one (0 none, under 0 one of Fortuan's own), Through or Hold, how fast it travels, how much of its curves, its loop
         // (0 off, 1 forward, 2 back and forth), its attack (follows the keys or not, before the body or over it)
-        {"acn", "A cast", "", 0, 1e12, 0, false}, {"acm", "A cast hold", "", 0, 1, 0, false}, {"acs", "A cast speed", "x", .1, 4, 1, false}, {"acp", "A cast pitch curve", "x%", -1, 2, 1, false},
+        {"acn", "A cast", "", -1e6, 1e12, 0, false}, {"acm", "A cast hold", "", 0, 1, 0, false}, {"acs", "A cast speed", "x", .1, 4, 1, false}, {"acp", "A cast pitch curve", "x%", -1, 2, 1, false},
         {"acl", "A cast level curve", "x%", 0, 1, 1, false}, {"acb", "A cast start", "x%", 0, 1, 0, false}, {"ace", "A cast end", "x%", 0, 1, 1, false}, {"aco", "A cast loop", "", 0, 2, 0, false},
         {"acj", "A cast loop start", "x%", 0, 1, .45, false}, {"acz", "A cast loop size", "x%", 0, 1, .3, false}, {"aca", "A cast attack", "", 0, 1, 1, false}, {"acv", "A cast attack level", "x%", 0, 2, 1, false},
         {"ack", "A cast attack on keys", "", 0, 1, 1, false}, {"acr", "A cast attack over body", "", 0, 1, 0, false}, {"aci", "A cast steps", "", 0, 1, 0, false},
-        {"bcn", "B cast", "", 0, 1e12, 0, false}, {"bcm", "B cast hold", "", 0, 1, 0, false}, {"bcs", "B cast speed", "x", .1, 4, 1, false}, {"bcp", "B cast pitch curve", "x%", -1, 2, 1, false},
+        {"bcn", "B cast", "", -1e6, 1e12, 0, false}, {"bcm", "B cast hold", "", 0, 1, 0, false}, {"bcs", "B cast speed", "x", .1, 4, 1, false}, {"bcp", "B cast pitch curve", "x%", -1, 2, 1, false},
         {"bcl", "B cast level curve", "x%", 0, 1, 1, false}, {"bcb", "B cast start", "x%", 0, 1, 0, false}, {"bce", "B cast end", "x%", 0, 1, 1, false}, {"bco", "B cast loop", "", 0, 2, 0, false},
         {"bcj", "B cast loop start", "x%", 0, 1, .45, false}, {"bcz", "B cast loop size", "x%", 0, 1, .3, false}, {"bca", "B cast attack", "", 0, 1, 1, false}, {"bcv", "B cast attack level", "x%", 0, 2, 1, false},
         {"bck", "B cast attack on keys", "", 0, 1, 1, false}, {"bcr", "B cast attack over body", "", 0, 1, 0, false}, {"bci", "B cast steps", "", 0, 1, 0, false}};
@@ -372,7 +372,7 @@ public:
         for (int c = 0; c < 2; c++) {
             const JValue& R = o[c ? "_castb" : "_casta"]; const double k = o[c ? "bcn" : "acn"].num(0);
             CastPtr t;
-            if (k > 0 && R.t == JValue::Object && R["k"].num(-1) == k) t = readCast(R, sr_);
+            if (k != 0 && R.t == JValue::Object && R["k"].num(0) == k) t = readCast(R, sr_);
             castNow_[c].swap(castWas_[c]); castNow_[c] = t;
             std::atomic_store(&cast_[c], t);
         }

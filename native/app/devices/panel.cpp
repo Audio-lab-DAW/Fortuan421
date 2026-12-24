@@ -1872,6 +1872,7 @@ bool DevicePanel::parted(const View* v) const {
 std::string DevicePanel::castName(const std::string& k) const {
   if (!holds(k)) return {};
   const std::string& n = fS.s.at(k);
+  if (const fm::Value r = cast::builtIn(std::atoll(n.c_str())); r.isObj()) return std::string(r.get("name").str());
   if (fHost && fHost->casts) for (auto& [number, name] : fHost->casts()) if (number == n) return name;
   return std::string("Missing ") + cast::kShownName;
 }
@@ -1885,7 +1886,9 @@ void DevicePanel::addCast(View* to, const ChoiceDef* ch) {
     if (v == "0") { pickCast(ch, "0"); return; }
     const auto have = fHost && fHost->casts ? fHost->casts() : std::vector<std::pair<std::string, std::string>>();
     std::string n = have.empty() ? "" : have.back().first;
-    for (auto& [number, name] : have) if (number == castMemo()[fS.id + "/" + ch->k]) n = number;
+    const std::string& was = castMemo()[fS.id + "/" + ch->k];
+    for (auto& [number, name] : have) if (number == was) n = number;
+    if (cast::builtIn(std::atoll(was.c_str())).isObj()) n = was;
     if (!n.empty()) { pickCast(ch, n); return; }
     syncCasts();  // the song has none yet: it stays with its table until one is made
     const SkRect r = st->winRect();
@@ -1936,6 +1939,18 @@ void DevicePanel::castMenu(const ChoiceDef* ch, SkPoint at) {
     }
   if (fHost && fHost->castAsk) {
     auto ask = [this, osc](std::string what) { return [this, osc, what = std::move(what)] { if (fHost && fHost->castAsk) fHost->castAsk(fS, osc, what); }; };
+    ui::MenuItem own{"From Fortuan", {}};  // the app's own, the blends of them under a line
+    bool blends = false;
+    for (size_t i = 0; i < cast::builtIns().size(); ++i) {
+      const fm::Value r = cast::builtIns().at(i);
+      const std::string n = std::to_string((long long)r.get("k").num());
+      if (r.get("mix").isObj() && !blends) { blends = true; own.kids.push_back({"-"}); }
+      ui::MenuItem m{std::string(r.get("name").str()), ask("own:" + n)};
+      m.check = true;
+      m.checked = fS.s[ch->k] == n;
+      own.kids.push_back(std::move(m));
+    }
+    items.push_back(std::move(own));
     ui::MenuItem from{"From a sound\xE2\x80\xA6", {}};
     if (fHost->samples) for (auto& [id, name] : fHost->samples()) from.kids.push_back({name, ask("audio:" + id)});
     from.kids.push_back({"Load a file\xE2\x80\xA6", ask("file")});

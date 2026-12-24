@@ -7,6 +7,7 @@ Everything is shown as something fired. The picture on the left follows the tab 
 ## The tabs and their pictures
 
 - **A** and **B**: the oscillator's wavetable as sixteen waves standing one behind the other, the first in front. **Drag anywhere in the stack to turn it** and look at it from the side, from above or along the waves (Shift turns finely, a double-click gives the usual view back). `2D` shows only the wave that sounds, large and flat; `3D` brings the stack back. How you look at it changes nothing in the sound or the song. The bright wave is the one that sounds, right where the position stands between two waves. Drag the dot on the ground line to move through the stack, the dot on the bar to set the level. The round sight on the right shows one cycle exactly as it sounds, with warp and FM. Click the table's name for the 24 built-in tables and your own, click the warp's name for the nine warp modes. A band on the ground line and on the rail beside the waves shows how far the matrix moves the position.
+  **Source** on these tabs chooses between a **Table** and a **Cast**, a recorded sound: see below.
 - **Mix**: the payload. Four bars for A, B, Sub and Noise; the chip under each sends it through the filter or past it. Click the sub's or the noise's picture to change its kind.
 - **Filter**: the target the sound passes through. Drag the sight for cutoff and resonance, the amber dot for how far Env 2 moves the cutoff, the dot on the right for the drive. Click the name for the nine filter types (Low-pass 24 and High-pass 24 are new).
 - **Env**: four trajectories. Each has a launch, an apex (attack), a cruise (decay and sustain) and an impact (release). Env 1 is the level, Env 2 moves the filter, 3 and 4 are for the matrix. An envelope that moves nothing yet is dim and says so.
@@ -15,11 +16,41 @@ Everything is shown as something fired. The picture on the left follows the tab 
 - **Matrix**: fire control. Sixteen links, each "source ▸ target" with a bar. Click the source or the target for its list, drag the bar for how far and which way, right-click to clear a link. Sources: LFO 1 and 2, Env 1 to 4, Velocity, Key, Macro 1 to 4, Plan, and Random (a new value for every note).
 - **FX** and **Space**: after the hit. The distortion's curve, the chorus, the echo as ricochets that get lower with the feedback, and the reverb as dust that settles. Drag the dots; click the distortion's name or the echo's division for their lists.
 
+## Recorded sounds: Cast
+
+A cast is a recorded sound taken apart so that Ballistic can play it on every key: its waves one after another, its attack, how its pitch moves and how loud it is along the way. A cast keeps the slide, the vibrato and the fading of the original, and still goes through the filter, the envelopes and the matrix like a table.
+
+**Get one.** On tab A or B click `Cast` under **Source**, or the name under it, for the list:
+
+- `From Fortuan`: twelve sounds made with Fortuan's own instruments (Nylon string, Steel string, Bass string, Clav, Marimba, Cello, Violin, Flute, Reed, Horn, Voice, Strings) and, under the line, six blends of them (Plucked voice, Nasal clav, Fingered horn, Blown marimba, String that sings, Bowed choir).
+- `From a sound…`: a sound that is in the song, or `Load a file…`. You can also drop a file on the picture, or right-click an audio clip and choose "To a Ballistic cast". One steady note works best; chords, drums and noise have no single pitch to follow. Up to 12 seconds are used.
+
+`Table` brings the wavetable back; the cast is remembered.
+
+**Play it.** The groups under Source change with it:
+
+- **Curves**: how much of the recorded pitch curve and level curve you hear. Pitch curve at 0 % is a steady note, over 100 % exaggerates the slide and the vibrato, under 0 turns them upside down.
+- **Attack**: the recorded start, on or off, its level, whether it follows the keys, and whether the body waits for it or sounds under it.
+- **Body**: `Through` plays from start to end, and Speed says how fast without changing the pitch. `Hold` stops at one place, which you or the matrix move.
+- **Loop**: what happens while a key is held longer than the sound. `Both ways` is the smoothest.
+
+In the matrix, A speed, B speed, A position and B position are targets, and the pitch curve, the level curve and the place of each cast are sources: in the preset "Voice to Reed" the place of the voice brings in the reed.
+
+**Blend two.** Choose `Blend two…` in the same list, pick a sound for A and one for B, and turn **Mix**. This is not two sounds on top of each other: the waves, the timing, the pitch and the level each meet in between, so you hear one new instrument. Then choose for Attack, Tone, Timing, Pitch curve and Level curve whether they come from A, from B or from the mix. Two good starts: Attack and Level curve from a plucked string, Tone from a voice gives a plucked voice. **Over time** `A to B` begins as one sound and ends as the other. `Deep` lets overtones that only one of the two has disappear sooner. `Done` keeps the blend, `Cancel` puts back what you had.
+
+**Edit.** `Edit…` opens the sound itself: drag its waves to other places, draw the pitch and level curve, thin the waves out, keep only odd harmonics, reverse or shuffle them. A sound from Fortuan is never changed: your first edit makes a copy in the song.
+
+The song keeps your own casts and their recordings, so it opens the same on another computer.
+
+**Presets that use them** (17): Nylon String, Plucked Voice, Muted Steel, Steel and Glass, Nasal Clav, Blown Marimba, Marimba Stab, Living Reed, String That Sings, Solo Violin, Voice to Reed, Bowed Choir, Slow Cello, Held Voice, Fingered Horn, Picked String and Voice Slowing Down.
+
 ## What is new since Venom
+
+- Recorded sounds (Cast) on both oscillators, blending two of them, and an editor for them.
 
 - 8 more wavetables: Organ Bars, Hollow Reed, Spectral Sweep, Phase Bend, Octave Stack, Harmonic Drive, Pulse Train, Dispersion.
 - Two steeper filters, an echo (free or synced, ping-pong), a reverb, and the Random source.
-- 49 more presets (121 in all), in the groups Bass, Lead, Pluck, Keys, Pad, Chord and FX.
+- 66 more presets (138 in all), in the groups Bass, Lead, Pluck, Keys, Pad, Chord and FX.
 - The matrix, the flight plan and all pictures above.
 
 `Tables…` on tab A still opens the editor for your own wavetables, shared with [Wavetable](wavetable.md).
