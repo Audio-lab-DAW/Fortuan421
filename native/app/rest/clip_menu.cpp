@@ -734,10 +734,10 @@ void copyEntries(Menu& m, AppCore* ap, const std::string& id, std::vector<MenuIt
 void clipboardEntries(Menu& m, AppCore* ap, const std::string& id) {
   ui::ArrangeScreen* A = ap->arrangement();
   m.sep();
-  m.add("Copy", [A] { A->copySelection(false); }, "", "⌘C");
+  m.add("Copy", [A] { A->copySelection(false); }, "", "=edit.copy");
   m.add("Copy to the Clips view", [A, id] { A->toSlot(id); }, "A copy in the first free slot of its track");  // "Copy to Live" (the Live page) stands further down
-  m.add("Cut", [A] { A->copySelection(true); }, "", "⌘X");
-  m.add("Paste at playhead", [A] { A->paste(); }, "", "⌘V");
+  m.add("Cut", [A] { A->copySelection(true); }, "", "=edit.cut");
+  m.add("Paste at playhead", [A] { A->paste(); }, "", "=edit.paste");
   m.sep();
   m.add("Automation editor…", [ap, A, id] {
     song::Song* S = songOf(*ap);
@@ -761,8 +761,10 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
   {
     auto cell = [](I k, const char* l, const char* tip, std::function<void()> f) { MenuItem i; i.label = l; i.tip = tip; i.icon = icon(k); i.run = std::move(f); return i; };
     MenuItem rn = cell(I::Rename, "Rename", "Rename the clip", [ap, A, id] { A->select({id}, false); ap->frame().cmds.run("clip.rename"); });
-    MenuItem du = cell(I::Duplicate, "Duplicate", "Duplicate (⌘D)", [A] { A->duplicateSelection(); });
-    MenuItem sp = cell(I::Split, "Split", "Split at the playhead (⌘E)", [A] { A->splitAtPlayhead(); });
+    MenuItem du = cell(I::Duplicate, "Duplicate", "Duplicate", [A] { A->duplicateSelection(); });
+    du.shortcut = "=clip.duplicate";
+    MenuItem sp = cell(I::Split, "Split", "Split at the playhead", [A] { A->splitAtPlayhead(); });
+    sp.shortcut = "=clip.split";
     sp.disabled = !(A->cursor() > c.start + 1e-6 && A->cursor() < c.start + c.len - 1e-6);
     MenuItem mu = cell(I::Mute, "Mute", c.mute ? "Unmute" : "Mute", [ap, A] { if (songOf(*ap)->muteClips(A->selected())) A->edited(); });
     mu.checked = c.mute;
@@ -897,7 +899,7 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
         A->edited(true);
       });
     m.add("Bounce to audio", [ap, id] { openMidiBounce(*ap, id); }, "Records the clip with its instrument and effects as audio");
-    m.add("Export as MIDI file…", [ap] { ap->frame().cmds.run("project.exportMidi"); }, "", "⇧⌘E");
+    m.add("Export as MIDI file…", [ap] { ap->frame().cmds.run("project.exportMidi"); }, "", "=project.exportMidi");
     const Value pv = S->clipValue(id).get("pbr");
     const int pbr = pv.isNum() ? (int)pv.num() : 2, to = pbr == 2 ? 7 : pbr == 7 ? 12 : pbr == 12 ? 24 : 2;
     m.add("Pitch bend range: " + std::to_string(pbr) + " semitones", [ap, A, id, to] {
@@ -920,7 +922,7 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
     if (!k.items.empty()) m.sub("Swap for a similar sample", k).tip = "Puts a sample of your folders that sounds like this clip in its place; Previous and Back to the first sound bring the old one back";
   }
   if (audioClip && !audioClip->midi) castEntry(*ap, id, m);
-  m.add("Paste as audio", [ap] { pasteAsAudio(*ap); }, "The copied clips as they sound, with their track's instrument and effects", "⇧⌘V").disabled = A->clipboard().empty();
+  m.add("Paste as audio", [ap] { pasteAsAudio(*ap); }, "The copied clips as they sound, with their track's instrument and effects", "=edit.pasteAudio").disabled = A->clipboard().empty();
   return m.items;
 }
 }  // namespace

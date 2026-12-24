@@ -1,3 +1,5 @@
+v1.848 Coming from another DAW? Settings > General > Shortcuts like gives you the keys of Ableton Live, Bitwig, Cubase, FL Studio, Logic Pro, Pro Tools, REAPER, Reason or Studio One. Keys you set yourself stay.
+v1.848 Right-click menus show the keys that work now.
 v1.848 Ballistic plays recorded sounds: choose Cast under Source and load a sound, drop one on its picture, or send a clip there from its menu.
 v1.848 Its attack, speed, loop, pitch curve and level curve have their own controls.
 v1.848 Every device is laid out with the new dials. The main dial comes first, attack and decay stand either side of their curve, low and high cut either side of their band, and values you set once are sliders.

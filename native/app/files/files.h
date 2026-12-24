@@ -165,6 +165,7 @@ class FileServices {
   const NoteRec& noteTake() const { return fNotes; }
   std::string monitorLine() const { return fMonSent; }  // tests
   bool recording() const { return fRec != RecOff; }
+  bool fDiscard = false;  // the recording that ends now is thrown away (rec.discard)
   std::function<void()> onRecording;  // a recording begins or ended (the metronome follows)
   // task NGP8 (rec.computer): how the next recording goes; reset after it ends
   std::string recInput;        // "" = the default input, "computer" = what the computer plays

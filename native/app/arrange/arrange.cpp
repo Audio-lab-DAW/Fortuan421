@@ -1642,7 +1642,7 @@ bool ArrangeScreen::takeReductions(double now, bool pl) {
 
 bool ArrangeScreen::key(const KeyEvent& e) {
   if (!e.down) return false;
-  if (e.key == Key::Grave && !(e.mods & (kPrimary | kAlt | kCtrl)) && measureLook.grid) {
+  if (e.key == Key::Grave && !(e.mods & (kPrimary | kAlt | kCtrl)) && measureLook.grid && !(keyTaken && keyTaken(e))) {
     if (!crosses) { crosses = true; fTimeline->invalidate(); }
     return true;
   }

@@ -2820,7 +2820,7 @@ int main(int argc, char** argv) {
           return nullptr;
         };
         const size_t n = R->notes.size();
-        ui::View* du = tipped(app.ui().topLayer(), "Duplicate (⌘D)");
+        ui::View* du = tipped(app.ui().topLayer(), "Duplicate");
         ui::View* de = tipped(app.ui().topLayer(), "Delete (⌫)");
         check(du && de && approx(du->winRect().top(), de->winRect().top(), 1), "notes menu: Duplicate, Mute and Delete stand side by side");
         if (du) { click(du->winRect().centerX(), du->winRect().centerY()); settle(0.1); }

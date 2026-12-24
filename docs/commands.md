@@ -176,11 +176,28 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Lower tracks | Alt+- (arrangement) | `track.lower` |
 | Zoom to the selection | Z (arrangement) | `view.zoomSel` |
 | Zoom back (the view before Zoom to the selection) | X (arrangement) | `view.zoomBack` |
+| Zoom to the selection and back (nothing selected: the whole song) |  | `view.zoomToggle` |
+| Zoom to the loop |  | `view.zoomLoop` |
+| The whole song in view: its width and all tracks |  | `view.zoomAll` |
 | Fit the song's width in the view | W (arrangement) | `view.fitWidth` |
 | Fit all tracks in the view's height | H (arrangement) | `view.fitHeight` |
 | Zoom in on time | + (arrangement) | `view.zoomTimeIn` |
 | Zoom out on time | - (arrangement) | `view.zoomTimeOut` |
 | Search in the browser | Cmd/Ctrl+F | `browser.search` |
+| Zoom level 1 (far out) |  | `view.zoom1` |
+| Zoom level 2 |  | `view.zoom2` |
+| Zoom level 3 |  | `view.zoom3` |
+| Zoom level 4 |  | `view.zoom4` |
+| Zoom level 5 (close) |  | `view.zoom5` |
+| The playhead in the middle of the view |  | `view.playheadCentre` |
+| Show the start of the selection |  | `view.toSelStart` |
+| Show the end of the selection |  | `view.toSelEnd` |
+| Scroll back |  | `view.scrollLeft` |
+| Scroll on |  | `view.scrollRight` |
+| A page back |  | `view.pageLeft` |
+| A page on |  | `view.pageRight` |
+| Tall tracks and back |  | `view.tracksTall` |
+| Low tracks and back |  | `view.tracksSmall` |
 | Workshop: commands, macros and my toolbar |  | `view.commandsTab` |
 
 ## Help
@@ -332,6 +349,87 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Wider grid | Cmd/Ctrl+2 / . | `grid.widen` |
 | Triplet grid on / off | Cmd/Ctrl+3 | `grid.triplet` |
 | Adaptive grid (follows the zoom) on / off | Cmd/Ctrl+5 / / | `grid.adaptive` |
+| Undo, and again: redo |  | `edit.undoToggle` |
+| Select nothing |  | `edit.selectNone` |
+| Invert the selection of clips |  | `edit.invertSel` |
+| Paste at the same place it was copied from |  | `edit.pasteOrigin` |
+| Select the previous clip on the track |  | `clip.selPrev` |
+| Select the next clip on the track |  | `clip.selNext` |
+| Add the previous clip to the selection |  | `clip.selPrevAdd` |
+| Add the next clip to the selection |  | `clip.selNextAdd` |
+| Select all clips that follow |  | `clip.selFollowing` |
+| Select the clips inside the loop |  | `clip.selLoop` |
+| Select the muted clips |  | `clip.selMuted` |
+| Select every clip on the track |  | `clip.selTrack` |
+| The time range starts at the playhead |  | `range.markIn` |
+| The time range ends at the playhead |  | `range.markOut` |
+| Select back to the start of the song |  | `range.toStart` |
+| Select on to the end of the song |  | `range.toEnd` |
+| Select back a grid step |  | `range.stepBack` |
+| Select on a grid step |  | `range.stepForward` |
+| Move the time range back a grid step (its content stays) |  | `range.left` |
+| Move the time range on a grid step (its content stays) |  | `range.right` |
+| The time range before this one, as long |  | `range.prevLen` |
+| The time range after this one, as long |  | `range.nextLen` |
+| A time range around the selected clips |  | `range.fromClips` |
+| Move the selected clips back a grid step |  | `clip.left` |
+| Move the selected clips on a grid step |  | `clip.right` |
+| Move the selected clips back a beat |  | `clip.leftBeat` |
+| Move the selected clips on a beat |  | `clip.rightBeat` |
+| Move the selected clips back a bar |  | `clip.leftBig` |
+| Move the selected clips on a bar |  | `clip.rightBig` |
+| Move the selected clips back by 1/64 note |  | `clip.leftFine` |
+| Move the selected clips on by 1/64 note |  | `clip.rightFine` |
+| Move the selected clips to the playhead |  | `clip.toPlayhead` |
+| Move the selected clips so that they end at the playhead |  | `clip.endToPlayhead` |
+| The clip starts at the playhead (what is before is cut off) |  | `clip.trimStart` |
+| The clip ends at the playhead (what is after is cut off) |  | `clip.trimEnd` |
+| Fade in up to the playhead |  | `clip.fadeInHere` |
+| Fade out from the playhead |  | `clip.fadeOutHere` |
+| The clip starts a grid step earlier |  | `clip.startLeft` |
+| The clip starts a grid step later |  | `clip.startRight` |
+| The clip ends a grid step earlier |  | `clip.shorter` |
+| The clip ends a grid step later |  | `clip.longer` |
+| Mute the selected clips |  | `clip.muteOn` |
+| Unmute the selected clips |  | `clip.muteOff` |
+| Clip gain 1 dB louder |  | `clip.gainUp` |
+| Clip gain 1 dB softer |  | `clip.gainDown` |
+| Transpose the selected MIDI clips up a semitone |  | `clip.semiUp` |
+| Transpose the selected MIDI clips down a semitone |  | `clip.semiDown` |
+| Transpose the selected MIDI clips up an octave |  | `clip.octUp` |
+| Transpose the selected MIDI clips down an octave |  | `clip.octDown` |
+| Loop the clip: repeat it up to the next clip, or take the repeats away |  | `clip.loop` |
+| Split the clips at the edges of the range, else of the loop |  | `clip.splitLoop` |
+| Split the audio clips at their hits (transients) |  | `clip.splitHits` |
+| Delete the selected track |  | `track.delete` |
+| New track with the same instrument and effects, without clips |  | `track.newLike` |
+| Input monitoring of the selected track: off, auto, in |  | `track.monitor` |
+| Add the track above to the selection |  | `track.selPrevAdd` |
+| Add the track below to the selection |  | `track.selNextAdd` |
+| Select the first track |  | `track.first` |
+| Select the last track |  | `track.last` |
+| Track 1 on / off |  | `track.mute1` |
+| Track 2 on / off |  | `track.mute2` |
+| Track 3 on / off |  | `track.mute3` |
+| Track 4 on / off |  | `track.mute4` |
+| Track 5 on / off |  | `track.mute5` |
+| Track 6 on / off |  | `track.mute6` |
+| Track 7 on / off |  | `track.mute7` |
+| Track 8 on / off |  | `track.mute8` |
+| Unmute every track |  | `track.clearMutes` |
+| The selected track 1 dB louder |  | `track.louder` |
+| The selected track 1 dB softer |  | `track.softer` |
+| Record automation on / off |  | `auto.write` |
+| Shuffle: clips close up without gaps (ripple) |  | `mode.shuffle` |
+| Clips that overlap crossfade by themselves |  | `mode.xfade` |
+| Slip: clips move freely, off the grid |  | `mode.slip` |
+| Grid: clips move on the grid |  | `mode.grid` |
+| Next edit mode: Shuffle, Slip, Grid |  | `mode.next` |
+| Glue tool on / off |  | `tool.glue` |
+| Mute tool on / off |  | `tool.mute` |
+| Next tool |  | `tool.next` |
+| Previous tool |  | `tool.prev` |
+| Tool menu: press a letter to pick the tool |  | `tools.letters` |
 
 ## Insert
 
@@ -395,6 +493,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 |---|---|---|
 | Record | F9 / Shift+R | `transport.record` |
 | Arm the selected track for recording | C | `rec.arm` |
+| Stop recording and throw the take away |  | `rec.discard` |
 | Disarm all tracks |  | `rec.disarmAll` |
 | Punch in and out: record only between the locators |  | `rec.punch` |
 | Fixed length recording on or off |  | `rec.fixed` |
@@ -436,6 +535,59 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Next marker, clip edge or hit (transient) | Alt+→ / Cmd/Ctrl+→ (arrangement) | `nav.hitNext` |
 | Select back to the previous hit (transient) or clip edge | Alt+Shift+← / Cmd/Ctrl+Shift+← (arrangement) | `nav.hitPrevSel` |
 | Select on to the next hit (transient) or clip edge | Alt+Shift+→ / Cmd/Ctrl+Shift+→ (arrangement) | `nav.hitNextSel` |
+| Play (from the playhead; playing already: goes on) |  | `transport.start` |
+| Pause: stop, the playhead stays where the song is |  | `transport.pause` |
+| Play / pause (goes on from where it stopped) |  | `transport.playPause` |
+| Stop; stopped already: back to the start |  | `transport.stopHome` |
+| Go to the end of the song |  | `transport.toEnd` |
+| Back a bar |  | `transport.barBack` |
+| Forward a bar |  | `transport.barForward` |
+| Back four bars |  | `transport.barsBack` |
+| Forward four bars |  | `transport.barsForward` |
+| Back a grid step |  | `transport.stepBack` |
+| Forward a grid step |  | `transport.stepForward` |
+| Go to the start of the loop (left locator) |  | `transport.loopStart` |
+| Go to the end of the loop (right locator) |  | `transport.loopEnd` |
+| Play from the start of the selection |  | `transport.playSel` |
+| Play from the end of the selection |  | `transport.playSelEnd` |
+| Go to the start of the selection |  | `transport.toSel` |
+| Go to the end of the selection |  | `transport.toSelEnd` |
+| Play the loop from its start |  | `transport.playLoop` |
+| Play from the left edge of the view |  | `transport.playView` |
+| Put the loop around the selection (it stays off or on) |  | `loop.locators` |
+| Loop the bars of the selection |  | `loop.selBars` |
+| Loop the selection and play it |  | `loop.selPlay` |
+| The loop starts at the playhead |  | `loop.setStart` |
+| The loop ends at the playhead |  | `loop.setEnd` |
+| Move the loop back by its length |  | `loop.earlier` |
+| Move the loop on by its length |  | `loop.later` |
+| Move the loop back a bar |  | `loop.earlierBar` |
+| Move the loop on a bar |  | `loop.laterBar` |
+| Loop half as long |  | `loop.half` |
+| Loop twice as long |  | `loop.double` |
+| Go to marker 1 |  | `marker.go1` |
+| Set marker 1 at the playhead |  | `marker.set1` |
+| Go to marker 2 |  | `marker.go2` |
+| Set marker 2 at the playhead |  | `marker.set2` |
+| Go to marker 3 |  | `marker.go3` |
+| Set marker 3 at the playhead |  | `marker.set3` |
+| Go to marker 4 |  | `marker.go4` |
+| Set marker 4 at the playhead |  | `marker.set4` |
+| Go to marker 5 |  | `marker.go5` |
+| Set marker 5 at the playhead |  | `marker.set5` |
+| Go to marker 6 |  | `marker.go6` |
+| Set marker 6 at the playhead |  | `marker.set6` |
+| Go to marker 7 |  | `marker.go7` |
+| Set marker 7 at the playhead |  | `marker.set7` |
+| Go to marker 8 |  | `marker.go8` |
+| Set marker 8 at the playhead |  | `marker.set8` |
+| Go to marker 9 |  | `marker.go9` |
+| Set marker 9 at the playhead |  | `marker.set9` |
+| Add a marker at the playhead and name it |  | `marker.addNamed` |
+| Rename the marker at or before the playhead |  | `marker.rename` |
+| Delete the marker at or before the playhead |  | `marker.delete` |
+| Tempo 1 BPM faster |  | `tempo.up` |
+| Tempo 1 BPM slower |  | `tempo.down` |
 
 ## Audio
 
@@ -532,6 +684,8 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Invert the note selection | Cmd/Ctrl+Shift+A (note editor) | `note.invert` |
 | Select the previous note | Alt+← (note editor) | `note.selPrev` |
 | Select the next note | Alt+→ (note editor) | `note.selNext` |
+| Add the previous note to the selection |  | `note.selPrevAdd` |
+| Add the next note to the selection |  | `note.selNextAdd` |
 | Select the nearest higher note | Alt+↑ (note editor) | `note.selUp` |
 | Select the nearest lower note | Alt+↓ (note editor) | `note.selDown` |
 | Selected notes louder (velocity up) | Cmd/Ctrl+↑ (note editor) | `note.velUp` |
@@ -539,6 +693,43 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: the whole clip in view | W (note editor) | `note.fitWidth` |
 | Note editor: the notes fill the height | H (note editor) | `note.fitHeight` |
 | Note editor: zoom to the selected notes | Z (note editor) | `note.zoomSel` |
+| Note editor: zoom to the selected notes and back (none selected: the whole clip) |  | `note.zoomToggle` |
 | Note editor: zoom back | X (note editor) | `note.zoomBack` |
+| Selected notes up a semitone |  | `note.up` |
+| Selected notes down a semitone |  | `note.down` |
+| Selected notes up an octave |  | `note.octUp` |
+| Selected notes down an octave |  | `note.octDown` |
+| Selected notes back a grid step |  | `note.left` |
+| Selected notes on a grid step |  | `note.right` |
+| Selected notes back by 1/64 note |  | `note.leftFine` |
+| Selected notes on by 1/64 note |  | `note.rightFine` |
+| Selected notes back a beat |  | `note.leftBeat` |
+| Selected notes on a beat |  | `note.rightBeat` |
+| Selected notes back a bar |  | `note.leftBig` |
+| Selected notes on a bar |  | `note.rightBig` |
+| Selected notes a grid step shorter |  | `note.shorter` |
+| Selected notes a grid step longer |  | `note.longer` |
+| Copy the selected notes |  | `note.copy` |
+| Cut the selected notes |  | `note.cut` |
+| Paste notes |  | `note.paste` |
+| Select no note |  | `note.selectNone` |
+| Select the highest notes |  | `note.selTop` |
+| Select the lowest notes |  | `note.selLow` |
+| Join the notes of one key |  | `note.glue` |
+| Chop the notes on the grid |  | `note.chop` |
+| Legato: every note reaches the next one |  | `note.legato` |
+| Strum the chords |  | `note.strum` |
+| Humanize the notes |  | `note.humanize` |
+| Flip the notes upside down |  | `note.flip` |
+| Quantize the notes halfway |  | `note.quantHalf` |
+| Back to the timing as played |  | `note.unquantize` |
+| Split the notes at the playhead |  | `note.split` |
+| Note editor: grid on / off |  | `note.snap` |
+| Step input on / off |  | `note.stepIn` |
+| Chords window |  | `note.chords` |
+| Note editor: zoom in on time |  | `note.zoomIn` |
+| Note editor: zoom out on time |  | `note.zoomOut` |
+| Note editor: taller rows |  | `note.rowsTaller` |
+| Note editor: lower rows |  | `note.rowsLower` |
 
-457 commands.
+645 commands.

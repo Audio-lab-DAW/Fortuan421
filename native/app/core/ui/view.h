@@ -203,6 +203,7 @@ class View {
   View* keysTo = nullptr;  // keys nobody took in here go on to this view, not to the parent (the note window stands beside the arrangement it belongs to)
   virtual bool ownsSpace() const { return false; }  // Space does something of its own here instead of play and stop
   virtual bool canFocus() const { return false; }
+  virtual bool enterPresses() const { return false; }  // a button or a tick box: Enter presses it
   virtual bool hitSelf(SkPoint local) const { return true; }  // false = transparent to the pointer (children still hit)
   virtual Cursor cursorAt(SkPoint local, uint32_t mods) const { return cursor; }  // asked when the pointer or the modifier keys change
   virtual bool dragsLayer(SkPoint local) const { return true; }  // false = a press here never moves the window (scroll bars)
@@ -320,6 +321,8 @@ class Window {
   Cursor cursorNow() const { return fCursor; }
   bool key(const KeyEvent& e);   // false = nobody used it (AppCore then tries its menu shortcuts)
   bool runShortcut(const KeyEvent& e);  // only the shortcut table
+  bool hasShortcut(Key k, uint32_t mods) const;
+  std::function<bool(View* layer, const KeyEvent& e)> keyFirst;  // sees a key before the open layer does (Logic's tool menu: T, then a letter)
   bool text(const TextEvent& e);
   void focus(View* v);
   View* focused() const { return fFocus; }
@@ -359,6 +362,8 @@ class Window {
   bool tooltipOpen() const { return fTip != nullptr; }
   // ---- task EASE: the hint line, the current keys, areas
   std::function<void(const std::string& hint, uint32_t mods)> onHint;  // the hint or the held keys changed
+  // "clip.split" (or "note.longer|⇧→": what stands there as long as the command has no key): what a menu shows
+  std::function<std::string(const std::string& cmd)> menuKey;
   std::function<std::string(const std::string& cmd)> keyOf;            // a command's current key as text ("" = none)
   std::string tipText(const View* v) const;                            // its tip with that key
   std::function<std::vector<View*>()> areas;                           // the window's areas in the order the keyboard jumps

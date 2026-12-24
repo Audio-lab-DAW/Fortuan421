@@ -144,6 +144,7 @@ bool ArrangeScreen::rangeCopy(bool cut) {
   if (!timeRange(a, b)) return false;
   fRangeClip = std::make_unique<song::RangeData>(fSong->copyRange(rangeSel()));
   fRangeClipTop = rangeRows().front().track;
+  fRangeClipAt = a;
   if (cut && fSong->clearRange(rangeSel(), "Cut range")) edited(true);
   return true;
 }
@@ -173,6 +174,26 @@ bool ArrangeScreen::rangePaste() {
   return true;
 }
 
+bool ArrangeScreen::pasteOrigin() {
+  if (!fSong) return false;
+  if (fRangeClip && !fRangeClip->empty()) {
+    if (!fSong->rangeFits(*fRangeClip, 0) || !fSong->pasteRange(*fRangeClip, fRangeClipAt, 0)) return false;
+    sel.clear();
+    edited(true);
+    return true;
+  }
+  if (fClipboard.empty()) return false;
+  double first = 1e300;
+  int top = 1 << 30;
+  for (const fm::Value& v : fClipboard) {
+    first = std::min(first, v.get("start").num());
+    top = std::min(top, (int)v.get("_t").num());
+  }
+  select(fSong->pasteClips(fClipboard, fClipboardRows, first, top), false);
+  edited();
+  return true;
+}
+
 bool ArrangeScreen::rangeDelete() {
   double a, b;
   if (!timeRange(a, b)) return false;
@@ -192,10 +213,10 @@ void ArrangeScreen::rangeMenu(SkPoint at) {
   if (!timeRange(a, b) || !window()) return;
   std::vector<MenuItem> items;
   auto add = [&](const char* l, std::function<void()> f, const char* sc = "", bool danger = false) { MenuItem m; m.label = l; m.run = std::move(f); m.shortcut = sc; m.danger = danger; items.push_back(std::move(m)); };
-  add("Cut", [this] { rangeCopy(true); }, "⌘X");
-  add("Copy", [this] { rangeCopy(false); }, "⌘C");
-  if (fRangeClip) add("Paste here", [this] { rangePaste(); }, "⌘V");
-  add("Duplicate behind itself", [this] { rangeDuplicate(); }, "⌘D");
+  add("Cut", [this] { rangeCopy(true); }, "=edit.cut");
+  add("Copy", [this] { rangeCopy(false); }, "=edit.copy");
+  if (fRangeClip) add("Paste here", [this] { rangePaste(); }, "=edit.paste");
+  add("Duplicate behind itself", [this] { rangeDuplicate(); }, "=clip.duplicate");
   add("Delete", [this] { rangeDelete(); }, "", true);
   items.push_back({"-"});
   add("Loop this range", [this, a, b] { loopRange(a, b); });

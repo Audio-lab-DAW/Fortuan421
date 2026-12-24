@@ -6,6 +6,8 @@ that should be there because it's a shortcut that Ableton has."
 The table is `kKeys` and `kSecond` in `native/app/ease/keys.cpp`; the commands that came with it are in
 `native/app/ease/daw_keys.cpp`. `docs/commands.md` (made by the test program) lists every command with its key.
 
+The shortcuts of other DAWs (FL Studio, Logic, Pro Tools and more) can be chosen in Settings: [shortcut-sets.md](shortcut-sets.md).
+
 ## The rule
 
 1. A function Ableton Live has gets Live's key.

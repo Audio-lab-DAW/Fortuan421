@@ -49,13 +49,28 @@ struct SecondKey {
   bool off = false;  // the command has an own key or none: only that one counts
 };
 
+// a key that does something in the DAW whose shortcuts are on, and nothing in this app: it does not run Fortuan's own
+// command on that key (a surprise for the hands), it says what is missing. what = "Strip silence window"
+struct QuietKey {
+  Key key = Key::Unknown;
+  uint32_t mods = 0;
+  std::string where, what;
+};
+
 class Registry {
  public:
   std::vector<SecondKey> second;
+  std::vector<QuietKey> quiet;
+  std::function<void(const std::string& what)> onQuiet;
   // own keys (the Workshop keeps them); the shortcuts window calls these
   std::function<std::string(const std::string& id, Key key, uint32_t mods)> ownKey;  // Unknown = no key; answers what to tell
   std::function<void(const std::string& id)> resetKey;        // back to the default ("" = every key)
   std::function<bool(const std::string& id)> keyChanged;      // ("" = any)
+  // the shortcuts of other DAWs (ease/key_sets.h): what can be chosen, the one in use, and choosing one
+  std::vector<std::pair<std::string, std::string>> keySets;  // {"logic", "Logic Pro"}
+  std::function<std::string()> keySet;
+  std::function<void(const std::string& id)> useKeySet;
+  std::function<void()> keysChanged;  // the open shortcuts window: the keys are other ones now
   CommandDef& add(CommandDef c);  // an existing id is replaced (a stage re-registers its own)
   const CommandDef* find(const std::string& id) const;
   bool remove(const std::string& id);  // task NGP5: a deleted macro
@@ -79,6 +94,8 @@ class Registry {
   static std::string shortcutText(Key key, uint32_t mods);  // "⌘⇧K" on Mac, "Ctrl+Shift+K" elsewhere
   // the command whose key this is in the area `where` ("arrange", "notes"); null = none
   const CommandDef* keyed(const std::string& where, Key key, uint32_t mods) const;
+  const CommandDef* hit(const std::string& where, const KeyEvent& e) const;  // the same for a pressed key, the keypad's own keys first
+  bool press(const std::string& where, const KeyEvent& e);                   // runs it; true = the key is used up
   bool setKey(const std::string& id, Key key, uint32_t mods, const std::string& where = "");  // false = no such command
   // both have a key, it is the same one, and there is an area where both would answer
   static bool clash(const CommandDef& a, const CommandDef& b);
@@ -94,6 +111,7 @@ class Registry {
   std::vector<std::string> fRecent;  // newest first
 };
 
+std::string keyName(Key key);  // "F2", "Keypad 3": the keys shortcutText() has no sign for; "" = none
 bool wordsIn(const std::string& query, const std::string& text);  // every word of the query is somewhere in the text
 int fuzzyScore(const std::string& query, const std::string& text);  // -1 = no match; higher = better
 

@@ -247,6 +247,11 @@ jobs:
           build/fortuan_native_ease_test --out nui-out/ease --commands nui-out/commands.md | tee ease.txt
           { echo "### Linux keys and palette"; echo; echo '```'; grep -v '^ok' ease.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           diff -q docs/commands.md nui-out/commands.md || echo "::warning title=docs/commands.md is old::make it again: fortuan_native_ease_test --out DIR --commands docs/commands.md"
+      - name: The shortcuts of other DAWs (every key of every set)
+        run: |
+          set -o pipefail
+          build/fortuan_native_keysets_test --out nui-out/keysets | tee keysets.txt
+          { echo "### Linux shortcuts of other DAWs"; echo; echo '```'; grep -v '^ok' keysets.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Last parity commands (device A/B, renders, nudge, linked clips, note chance, automation range; task NGP7)
         run: |
           set -o pipefail
@@ -382,6 +387,7 @@ jobs:
           build/Release/fortuan_native_lessons_test.exe --out nui-out/lessons || bad="$bad lessons"
           build/Release/fortuan_native_workshop_test.exe --out nui-out/workshop || bad="$bad workshop"
           build/Release/fortuan_native_ease_test.exe --out nui-out/ease || bad="$bad ease"
+          build/Release/fortuan_native_keysets_test.exe --out nui-out/keysets || bad="$bad keysets"
           build/Release/fortuan_native_ngp7_test.exe --out nui-out/ngp7 || bad="$bad ngp7"
           build/Release/fortuan_native_ngp8_test.exe --out nui-out/ngp8 || bad="$bad ngp8"
           build/Release/fortuan_native_mix_test.exe --out nui-out/mix || bad="$bad mix"
