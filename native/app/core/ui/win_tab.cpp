@@ -65,7 +65,7 @@ class Piece : public Button {  // the gear, the X or a window's own button: only
     const SkColor bright = th.light ? th.ink : SK_ColorWHITE;
     if (fT.lit) fOn = fT.lit();
     SkColor ink = hovered() ? bright : th.lab;
-    if (fOn) ink = mix(th.accent, bright, .45f);
+    if (fOn) ink = th.flat ? th.onAccent : mix(th.accent, bright, .45f);
     const SkRect h = b.makeInset(1, .5f);  // a quiet patch under the pointer, a tinted one while on
     if (fT.lamp) {  // a button of the light engine: the same face lit or not, so it never changes its size
       // A lamp that goes on or off has what is around it drawn again (the light engine, Lit::kHalo). That area's side
@@ -82,14 +82,15 @@ class Piece : public Button {  // the gear, the X or a window's own button: only
       lit.button(h, {.on = fOn, .onColor = fT.lamp, .radius = h.height() / 2});
       const float l = (.299f * SkColorGetR(fT.lamp) + .587f * SkColorGetG(fT.lamp) + .114f * SkColorGetB(fT.lamp)) / 255;
       if (fOn) ink = l > .6f ? 0xff0b0c0f : SK_ColorWHITE;
-    } else if (fOn) c->drawPath(pillOutline(h), solid(withAlpha(th.accent, .26f)));
+    } else if (fOn) c->drawPath(pillOutline(h), solid(th.flat ? th.accentFill : withAlpha(th.accent, .26f)));
     if (hovered()) c->drawPath(pillOutline(h), solid(withAlpha(fKind == Shut ? kRed : bright, fKind == Shut ? .28f : .1f)));
     const float mx = b.centerX(), my = b.centerY(), s = .75f;
     if (fKind == Tool && fT.square) {  // only an arrow: down = it opens something under the pill, up = it is open
       const bool open = fT.square();
       const float d = open ? -1.f : 1.f;
       const SkRect q = SkRect::MakeXYWH(mx - 6.5f, my - 6.5f, 13, 13);  // its square
-      c->drawRRect(SkRRect::MakeRectXY(q, 3, 3), solid(withAlpha(bright, open ? .2f : .1f)));
+      const float k = ctlCorner(3);
+      c->drawRRect(SkRRect::MakeRectXY(q, k, k), solid(withAlpha(bright, open ? .2f : .1f)));
       SkPathBuilder a;
       a.moveTo(mx - 3.2f, my - 1.6f * d).lineTo(mx, my + 1.6f * d).lineTo(mx + 3.2f, my - 1.6f * d);
       c->drawPath(a.detach(), line(open ? bright : ink, 1.4f));
@@ -538,6 +539,11 @@ WinTab* addFloatPill(View* win, const std::string& name, std::function<void()> c
 
 void drawPillFace(SkCanvas* c, const Theme& th, const SkRect& r) {
   const float q = r.height() / 2;
+  if (th.flat) {
+    c->drawRRect(SkRRect::MakeRectXY(r, q, q), solid(th.strip));
+    c->drawRRect(SkRRect::MakeRectXY(r.makeInset(.5f, .5f), q, q), line(th.tipEdge, 1));
+    return;
+  }
   c->drawRRect(SkRRect::MakeRectXY(r, q, q), solid(th.light ? mix(th.panel2, SK_ColorBLACK, .94f) : mix(th.panel2, SK_ColorWHITE, .9f)));
   c->drawRRect(SkRRect::MakeRectXY(r.makeInset(.5f, .5f), q, q), line(withAlpha(th.light ? SK_ColorBLACK : SK_ColorWHITE, .14f), 1));
 }
