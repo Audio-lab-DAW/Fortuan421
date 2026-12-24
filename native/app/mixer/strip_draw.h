@@ -24,6 +24,25 @@ inline constexpr SkColor kSlate = 0xff15171b, kSlateLine = 0xff292d36, kRow = 0x
 inline constexpr SkColor kKeyInk = 0xff0b0c0f, kSelLamp = 0xfff5c84c, kMasterKey = 0xffa9adb8;
 inline constexpr float kKeyH = 20, kTileH = 16, kTileStep = 18;  // a name key; an effect tile and the step from one to the next
 
+// A box with round corners made of straight pieces. A name key is bright on a dark ground and a redraw of a part of the
+// channel (a lamp near it, a level) can cut through its corner: Skia then draws the cut curve of a round rect a little
+// differently (up to 16 of 255 on the corner's pixels), so the part would not equal a full redraw. Straight pieces are cut
+// exactly. Twelve pieces a corner: within 0.02 points of the circle at this size.
+inline SkPath roundBox(const SkRect& r, float rad) {
+  SkPath p;
+  rad = std::min({rad, r.width() / 2, r.height() / 2});
+  constexpr int n = 12;
+  const SkPoint mid[4] = {{r.right() - rad, r.top() + rad}, {r.right() - rad, r.bottom() - rad}, {r.left() + rad, r.bottom() - rad}, {r.left() + rad, r.top() + rad}};
+  for (int k = 0; k < 4; ++k)
+    for (int i = 0; i <= n; ++i) {
+      const float a = (float)((k - 1) * 1.5707963267948966 + i * 1.5707963267948966 / n);
+      const SkPoint q{mid[k].x() + rad * std::cos(a), mid[k].y() + rad * std::sin(a)};
+      if (k == 0 && i == 0) p.moveTo(q);
+      else p.lineTo(q);
+    }
+  p.close();
+  return p;
+}
 inline SkPaint fillP(SkColor c) { SkPaint p; p.setColor(c); p.setAntiAlias(true); return p; }
 inline SkPaint strokeP(SkColor c, float w = 1) { SkPaint p; p.setColor(c); p.setStroke(true); p.setStrokeWidth(w); p.setAntiAlias(true); return p; }
 

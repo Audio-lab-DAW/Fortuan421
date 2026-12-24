@@ -241,6 +241,10 @@ bit darker." This is the look of the Mixer's channels now; the Level meters view
   Output volume, A and B (lamp tools: `TabTool::lamp`), ⚙ and X. The arrow is drawn as a path (`TabTool::arrow`), not from a font.
   The Mixer's pill stays out (`WinTab::stays`), because it shows states (A/B, linked, picture). The views switch (Console, Focus,
   Stage), the compare arrow, Ref and the history come with their parts.
+- **A part redrawn equals a full redraw**: a key's round corners are straight pieces (`strip::roundBox`), because Skia draws the
+  curve of a round rect that a redraw cuts through a little differently (the lit A on the pill shines on the Master's key, so such
+  a redraw happens). The Master's loudness block is drawn from the values as shown, to one decimal, and redrawn only when one
+  changes. The Master's ground is painted once more as a plain box, as the row paints its own.
 - Defaults: the peak number and the volume number are on (`mixer.showPeak`, `mixer.showValue`).
 - Cost (CPU raster, 1440x900, Fractals 30 tracks, before and after): full redraw 31.4 and 27.0 ms, a playing frame (median) 4.8
   and 3.6 ms, a frame of a fader drag 4.5 and 3.3 ms. One `MeterView` per channel as before, no new timers; the Master's loudness

@@ -243,7 +243,7 @@ void MixerStrip::paintKey(SkCanvas* c, const Ctx& x, bool sel) {
   const SkColor col = master() ? pageC(kMasterKey) : t ? t->color : x.th.accent;
   const bool quiet = t && !fP->audible(fTrack);  // muted, or left out by another channel's solo
   const SkColor face = quiet ? mix(col, pageC(kSlate), 0.42f) : col, ink = keyInk(face);
-  c->drawRRect(SkRRect::MakeRectXY(fName, 6, 6), fillP(face));
+  c->drawPath(roundBox(fName, 6), fillP(face));
   const bool group = t && t->kind == "group", vca = t && !t->vca.empty();
   const std::string num = t && fP->opts.number ? std::to_string(fTrack + 1) : "", name = master() ? "Master" : t ? t->name : "?";
   const float room = fName.width() - 8 - (group ? 11 : 0) - (vca ? 12 : 0);

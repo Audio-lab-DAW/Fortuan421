@@ -2045,7 +2045,13 @@ void MixerPanel::paint(SkCanvas* c, const Ctx& x) {
   // a soft shadow (three flat outlines, no blur: cheap on every partial frame) and the floating window's body with its tab
   for (int i = 3; i >= 1; --i) c->drawPath(win, strokeP(withAlpha(SK_ColorBLACK, i == 3 ? 0.07f : 0.1f), i * 5.f));
   c->drawPath(win, fillP(pageC(kSlate)));
-  if (fMaster && fPinned && !fMaster->hidden()) paintMasterBox(c, fMaster->frame().makeOffset(fBody->frame().left(), fBody->frame().top()));
+  if (fMaster && fPinned && !fMaster->hidden()) {
+    const SkRect m = fMaster->frame().makeOffset(fBody->frame().left(), fBody->frame().top());
+    // the Master's ground once more as a plain box, as the row paints its own: the window's shape above is a path (tab, round
+    // corners), and the layout check takes only a box as hiding the arrangement's texts under the Mixer
+    c->drawRect(m, fillP(pageC(kSlate)));
+    paintMasterBox(c, m);
+  }
   // the bottom border: a handle in the middle (drag = height), the corner (drag = both)
   SkRect g = resizeGrip();
   const bool rs = fResizing || fResizingW;
