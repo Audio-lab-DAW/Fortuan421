@@ -234,6 +234,18 @@ Only a theme with `flat` (key `lkFlat`) does what follows; Orbit night and the o
 - Colours that carry a meaning stay: the Time Machine's lanes, a part's role in a chord, early and late notes, the
   loudness targets, the pictures in Settings.
 
+## The Browser (step 4, the flat theme)
+
+- **`ui::FaceButton`** (core/ui/face_button.h) is a button that says what kind of control it is, and draws that kind in
+  the flat theme; in every other theme it is the plain button. `Tab`: no face, a 2-point accent line under the open one.
+  `Choice` inside a `ChoiceBox`: one of a few, solid accent in a sunk row. `Tick`: a tick box. `Drop`: a face with an
+  arrow, opens a menu. `Main`: the one thing to do, solid accent. `Key`: an ordinary button.
+- **Lists.** `drawBrowseRow` is a chosen row (accent tint, one accent line), `drawBrowsePlace` a chosen place in a side
+  list (solid accent). The Files and the Samples tab use the same two.
+- **Colour tags** are boxes with one line in their own colour, filled while open; Favourites and a tag show their colour
+  as the line under the tabs.
+- More in devices.md, "Browser drawer". The tests picture it with `--theme flat`.
+
 ## Order of the roll-out
 
 1. The base: the theme's greys, text, accent, corners and clip title bar, thin group outlines, a band for track
@@ -241,7 +253,7 @@ Only a theme with `flat` (key `lkFlat`) does what follows; Orbit night and the o
 2. The main window: headers, devices, bar, groups. (built for the flat theme: solid panes, cards, top bar, no grain,
    window corners)
 3. Controls and Settings: tick boxes, choices, value bars, numbers and labels. (built, every theme)
-4. Windows and menus: built ("Windows, menus, dialogs and notices" above).
+4. Windows and menus: built ("Windows, menus, dialogs and notices" above); the Browser: built ("The Browser" above).
 5. Devices and instruments.
 6. Mixer and note editors, with the threads that redesign them. (note editors built, every theme; the Mixer's
    Console and Focus views, compare bar and menus built, its corners and greys in the flat theme)
