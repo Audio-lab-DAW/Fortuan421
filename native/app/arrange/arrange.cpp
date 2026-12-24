@@ -2240,7 +2240,7 @@ float ArrHeaders::controlsFoot(int t) const {
   return y;
 }
 float ArrHeaders::contentX(int t) const { return fS->fSong->tracks[t].depth * 14.f + 22; }
-// a part the Controls menu hides sits far outside the headers: it is neither seen nor hit
+// a part the commands hdr.* hide sits far outside the headers: it is neither seen nor hit
 static constexpr float kHdrAway = -4000;
 SkRect ArrHeaders::gridRect(int t, int part) const {
   const HdrLayout* L = fS->hdrGrid(t);

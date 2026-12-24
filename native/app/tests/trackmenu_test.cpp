@@ -163,14 +163,14 @@ int main(int argc, char** argv) {
       for (auto& m : v) if (k < want.size() && m.label == want[k]) ++k;
       check(k == want.size(), what + ": every entry in the old order" + (k < want.size() ? " (missing or out of place: " + want[k] + ")" : ""));
     };
-    order(inst, {S->tracks[inst].name + " · instrument track", "Customise track controls…", "Rename…", "Colour", "Change instrument…", "Add MIDI clip here", "Add step sequencer clip here", "Follow the chord lane", "Mute", "Solo",
-                 "Duplicate track", "Spectrum overlay", "Freeze track…", "Bounce to new audio track", "Add audio track below", "Add instrument track below…", "Export track as MIDI file…", "Groups, returns and sends", "Archive track", "Delete track…"}, "instrument track");
-    order(aud, {S->tracks[aud].name + " · audio track", "Customise track controls…", "Rename…", "Colour", "Import audio…", "Record computer audio", "Mute", "Solo", "Duplicate track", "Spectrum overlay", "Freeze track…",
-                "Bounce to new audio track", "Add audio track below", "Add instrument track below…", "Groups, returns and sends", "Archive track", "Delete track…"}, "audio track");
-    order(grp, {S->tracks[grp].name + " · group", "Customise track controls…", "Rename…", "Colour", "Import audio…", "Mute", "Solo", "Duplicate track", "Spectrum overlay", "Freeze track…", "Bounce to new audio track", "Add audio track below",
-                "Add instrument track below…", "Groups, returns and sends", S->tracks[grp].fold ? "Unfold group" : "Fold group", "Ungroup", "Archive group (with its tracks)", "Delete group (with its tracks)…"}, "group");
-    order(ret, {S->tracks[ret].name + " · return track", "Customise track controls…", "Rename…", "Colour", "Import audio…", "Mute", "Solo", "Duplicate track", "Spectrum overlay", "Freeze track…", "Bounce to new audio track", "Add audio track below",
-                "Add instrument track below…", "Routing", "Add another return", "Archive track", "Delete track…"}, "return");
+    order(inst, {S->tracks[inst].name + " · instrument track", "Rename…", "Colour", "Change instrument…", "Add MIDI clip here", "Add step sequencer clip here", "Follow the chord lane", "Mute", "Solo",
+                 "Duplicate track", "Spectrum overlay", "Freeze track…", "Bounce to new audio track", "Add audio track below", "Add instrument track below…", "Export track as MIDI file…", "Groups, returns and sends", "Customise track controls…", "Archive track", "Delete track…"}, "instrument track");
+    order(aud, {S->tracks[aud].name + " · audio track", "Rename…", "Colour", "Import audio…", "Record computer audio", "Mute", "Solo", "Duplicate track", "Spectrum overlay", "Freeze track…",
+                "Bounce to new audio track", "Add audio track below", "Add instrument track below…", "Groups, returns and sends", "Customise track controls…", "Archive track", "Delete track…"}, "audio track");
+    order(grp, {S->tracks[grp].name + " · group", "Rename…", "Colour", "Import audio…", "Mute", "Solo", "Duplicate track", "Spectrum overlay", "Freeze track…", "Bounce to new audio track", "Add audio track below",
+                "Add instrument track below…", "Groups, returns and sends", S->tracks[grp].fold ? "Unfold group" : "Fold group", "Ungroup", "Customise track controls…", "Archive group (with its tracks)", "Delete group (with its tracks)…"}, "group");
+    order(ret, {S->tracks[ret].name + " · return track", "Rename…", "Colour", "Import audio…", "Mute", "Solo", "Duplicate track", "Spectrum overlay", "Freeze track…", "Bounce to new audio track", "Add audio track below",
+                "Add instrument track below…", "Routing", "Add another return", "Customise track controls…", "Archive track", "Delete track…"}, "return");
     // on the screen: a right-click on a header, and on an empty part of a row
     {
       const SkRect h = A->headers()->winRect();

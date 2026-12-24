@@ -155,10 +155,17 @@ int main(int argc, char** argv) {
   check(!A->hdrGrid(ti), "nothing moved: the headers look as before");
 
   // ---- open
-  ArrCorner* corner = A->corner();
-  click(in(corner, mid(corner->controls())));
+  {
+    ArrCorner* corner = A->corner();
+    check(corner->button(0).left() == 0 && A->archiveButton()->winRect().left() - corner->winRect().left() < 100, "no Controls button over the tracks: the small buttons start at the left");
+    const ArrangeScreen::TrackMenu m = A->trackMenuFill(ti, 0, false, {300, 300});
+    const std::string l = "Customise track controls…";
+    check(m.end.size() > 2 && m.end[0].label == l && m.end[1].label == "-" && std::none_of(m.top.begin(), m.top.end(), [&](const auto& i) { return i.label == l; }), "the track menu has " + l + " low down, over Archive and Delete");
+    if (!m.end.empty() && m.end[0].run) { auto f = m.end[0].run; f(); }
+    settle();
+  }
   auto* w = static_cast<HdrWindow*>(A->hdrWindow());
-  check(w != nullptr, "the Controls button opens the Track controls window");
+  check(w != nullptr, "Customise track controls… in the track menu opens the window");
   if (!w) return 1;
   check(hd->buttonRect(ti, 0) == m0 && !A->hdrGrid(ti), "opening it moves nothing");
   shot("1-standard");
@@ -521,7 +528,7 @@ int main(int argc, char** argv) {
     A->setHdr(ArrangeScreen::HdrVolume, false);
     A->setHdr(ArrangeScreen::HdrButtons, false);
     settle();
-    check(!there(hd->volRect(midi)) && !there(hd->buttonRect(midi, 6)) && there(hd->buttonRect(midi, 0)), "what Controls hides stays hidden on thin tracks");
+    check(!there(hd->volRect(midi)) && !there(hd->buttonRect(midi, 6)) && there(hd->buttonRect(midi, 0)), "what the layout hides stays hidden on thin tracks");
     A->setHdr(ArrangeScreen::HdrVolume, true);
     A->setHdr(ArrangeScreen::HdrButtons, true);
     size(74);

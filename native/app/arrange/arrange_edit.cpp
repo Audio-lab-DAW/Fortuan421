@@ -3249,7 +3249,6 @@ void ArrCorner::paint(SkCanvas* c, const Ctx& x) {
   if (fS->autoZoom) lit.lamp(button(0), 0xff3b6fd8);
   if (fS->collapsed) lit.lamp(button(1), 0xff3b6fd8);
   if (fS->sectionRowOn) lit.lamp(button(2), 0xff3b6fd8);
-  if (fS->hdrWindow()) lit.lamp(controls(), 0xff3b6fd8);
   lit.ready();
   for (int b = 0; b < 3; ++b) {
     SkRect r = button(b);
@@ -3275,50 +3274,22 @@ void ArrCorner::paint(SkCanvas* c, const Ctx& x) {
       for (int q = 0; q < 3; ++q) c->drawLine(l, r.top() + 5.5f + q * 4, rr2, r.top() + 5.5f + q * 4, ip);
     }
   }
-  hdrButton(lit, c, x, controls(), "Controls", fS->hdrWindow() != nullptr, 0xff3b6fd8, 0xffffffff);
-}
-
-void ArrangeScreen::controlsMenu(SkPoint at) {
-  static const char* const names[] = {"Picture", "Volume", "Pan", "Buttons (e, R, automation, lanes)"};
-  static const char* const cmds[] = {"hdr.picture", "hdr.volume", "hdr.pan", "hdr.buttons"};
-  std::vector<MenuItem> items;
-  for (int i = 0; i < HdrCount; ++i) {
-    MenuItem m;
-    m.label = names[i];
-    m.check = true;
-    m.checked = hdrShow[i];
-    m.run = [this, i] { if (onCommand) onCommand(cmds[i]); };
-    items.push_back(std::move(m));
-  }
-  MenuItem w;
-  w.label = "Track controls\u2026";
-  w.sub = "Drag every part of the track headers where you want it";
-  w.run = [this] { if (!hdrWindow()) toggleHdrWindow(); };
-  items.push_back({"-"});
-  items.push_back(std::move(w));
-  if (window()) openMenu(*window(), std::move(items), at);
 }
 
 bool ArrCorner::hitSelf(SkPoint p) const {
-  for (const SkRect& r : {controls(), button(0), button(1), button(2)}) if (r.makeOutset(1, 1).contains(p.x(), p.y())) return true;
+  for (const SkRect& r : {button(0), button(1), button(2)}) if (r.makeOutset(1, 1).contains(p.x(), p.y())) return true;
   return false;
 }
 void ArrCorner::covers(std::vector<SkRRect>& out) const {
   const SkRect w = winRect();
-  for (const SkRect& r : {controls(), button(0), button(1), button(2)}) out.push_back(SkRRect::MakeRectXY(r.makeOffset(w.left(), w.top()), 4, 4));
+  for (const SkRect& r : {button(0), button(1), button(2)}) out.push_back(SkRRect::MakeRectXY(r.makeOffset(w.left(), w.top()), 4, 4));
 }
 
 bool ArrCorner::pointer(const PointerEvent& e, SkPoint p) {
-  if (e.kind == PointerEvent::Down && e.button == 1 && controls().contains(p.x(), p.y())) {  // the quick switches
-    const SkRect wr = winRect(), r = controls();
-    fS->controlsMenu({wr.left() + r.left(), wr.top() + r.bottom() + 2});
-    return true;
-  }
   if (e.kind != PointerEvent::Down || e.button != 0) return e.kind == PointerEvent::Down;
   if (button(0).makeOutset(2, 2).contains(p.x(), p.y())) { fS->setAutoZoom(!fS->autoZoom); fS->viewChanged(); invalidate(); }
   else if (button(1).makeOutset(2, 2).contains(p.x(), p.y())) { fS->setCollapsed(!fS->collapsed); invalidate(); }
   else if (button(2).makeOutset(2, 2).contains(p.x(), p.y())) { if (fS->onCommand) fS->onCommand("view.sections"); invalidate(); }
-  else if (controls().contains(p.x(), p.y())) fS->toggleHdrWindow();  // as in the web app: the Track controls window
   return true;
 }
 }  // namespace fn::ui
