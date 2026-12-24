@@ -118,7 +118,7 @@ add_library(fn_core STATIC
   song/track_ops.cpp arrange/master_map.cpp arrange/map_peek.cpp arrange/song_overview.cpp arrange/hdr_layout.cpp arrange/hdr_window.cpp
   mixer/fader_looks.cpp mixer/levels.cpp mixer/console.cpp mixer/cables.cpp mixer/mixer_look.cpp mixer/mixer_menu.cpp
   arrange/song_grid.cpp arrange/measure.cpp
-  core/ui/pic_colors.cpp mixer/pic_view.cpp mixer/pic_menu.cpp
+  core/ui/pic_colors.cpp mixer/pic_view.cpp mixer/pic_menu.cpp mixer/compare.cpp mixer/open_strip.cpp
   arrange/analyser.cpp arrange/tempo_orbit.cpp
   arrange/throw.cpp
   arrange/visualizer.cpp

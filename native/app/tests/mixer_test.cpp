@@ -16,6 +16,7 @@
 #include "core/ui/win_tab.h"
 #include "mixer/mixer.h"
 #include "mixer/mixer_look.h"
+#include "mixer_compare_checks.h"
 #include "include/core/SkBitmap.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
@@ -51,11 +52,13 @@ struct TestHost : Host {
 
 int main(int argc, char** argv) {
   std::string out = "arrange-out", songPath = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab";
+  int marks = -1;  // --marks 0: measure the playing frame without the Clash marks (they measure three bands per channel)
   ui::WinTab::alwaysOut = true;  // the pills stay out here: their hiding is checked by wintab_test
   for (int i = 1; i + 1 < argc; i += 2) {
     std::string a = argv[i];
     if (a == "--out") out = argv[i + 1];
     else if (a == "--song") songPath = argv[i + 1];
+    else if (a == "--marks") marks = std::atoi(argv[i + 1]);
   }
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   fs::create_directories(out + "/state");
@@ -134,6 +137,7 @@ int main(int argc, char** argv) {
   check(!M->hidden(), "X opens the Mixer");
   check(M->strips().size() == S->tracks.size() && M->master(), "one strip per track (" + std::to_string(M->strips().size()) + ") and the Master");
   check(A->engine().scopesOn, "the engine sends stereo pictures while the Mixer is open");
+  if (marks >= 0) { M->opts.clashMarks = marks != 0; M->optsChanged(); }
   shot("mixer-open");
   {  // task MFL: the Mixer floats: its tab moves it, its right edge sizes it, clicks beside it reach the arrangement
     SkRect w0 = M->winRect(), tab = M->tabRect().makeOffset(w0.left(), w0.top());
@@ -771,6 +775,7 @@ int main(int argc, char** argv) {
     app.key({true, false, Key::Space, 0});
     ui::PicView* pv = s0->picView();
     struct Want { int pic; PV::Kind kind; const char* name; };
+    M->opts.clashMarks = false;  // the Clash marks measure too: they have their own checks further down
     for (const Want& w : {Want{MO::kTone, PV::Tone, "tone"}, Want{MO::kClash, PV::Clash, "clash"}, Want{MO::kPunch, PV::Punch, "punch"}, Want{MO::kRide, PV::Ride, "ride"}, Want{MO::kSpec, PV::Spectrum, "spectrum"}}) {
       M->opts.pic = w.pic;
       M->optsChanged();
@@ -779,9 +784,13 @@ int main(int argc, char** argv) {
       for (int i = 0; i < 150; ++i) frame();
       check(!pv->hidden() && pv->kind() == w.kind && s0->historyView()->hidden() && pv->frames > f0 + 5, std::string(ui::MixerPanel::picName(w.pic)) + " picture moves (" + std::to_string(pv->frames - f0) + " frames)");
       if (w.pic == MO::kClash) check(M->clashLive, "while a Clash picture shows, the channels measure their three bands");
-      else check(!M->clashLive, "without a Clash picture nothing is measured for it");
+      else check(!M->clashLive, "without a Clash picture and without the Clash marks nothing is measured for it");
       shot(std::string("mixer-pic-") + w.name);
     }
+    M->opts.clashMarks = true;
+    M->optsChanged();
+    for (int i = 0; i < 10; ++i) frame();
+    check(M->clashLive, "with the Clash marks on, the channels measure their three bands under any picture");
     app.key({true, false, Key::Space, 0});
     settle(6);
     const int f0 = pv->frames;
@@ -1201,10 +1210,10 @@ int main(int argc, char** argv) {
     settle(0.1);
     shot("mixer-menu");
     auto* map = static_cast<ui::ChannelMap*>(in(menu, "Parts of a channel"));
-    check(map && map->parts().size() == 11, "Mixer menu: the channel with its parts");
+    check(map && map->parts().size() == 13, "Mixer menu: the channel with its parts");
     int turned = 0;
     for (int i = 0; map && i < (int)map->parts().size(); ++i) {
-      auto n = [&] { const ui::MixerOpts& o = M->opts; return o.number | o.fx << 1 | o.sends << 2 | o.out << 3 | o.scale << 4 | o.reduction << 5 | o.peak << 6 | o.value << 7 | o.pan << 8 | o.buttons << 9 | o.cables << 10; };
+      auto n = [&] { const ui::MixerOpts& o = M->opts; return o.number | o.notes << 1 | o.clashMarks << 2 | o.fx << 3 | o.sends << 4 | o.out << 5 | o.scale << 6 | o.reduction << 7 | o.peak << 8 | o.value << 9 | o.pan << 10 | o.buttons << 11 | o.cables << 12; };
       const int before = n();
       const SkRect r = map->partRect(i), w = map->winRect();
       const float k = w.width() / map->bounds().width();
@@ -1213,7 +1222,7 @@ int main(int argc, char** argv) {
       click(w.left() + r.centerX() * k, w.top() + r.centerY() * k);
       turned += (before ^ after) == 1 << i && n() == before;
     }
-    check(turned == 11, "Mixer menu: each part of the channel is switched by a click on it, and back");
+    check(turned == 13, "Mixer menu: each part of the channel is switched by a click on it, and back");
     tap("Slow");
     check(M->opts.fall == 2 && ui::MeterView::fall == 0.7f, "Mixer menu: the level speed is set at once");
     check(app.frame().prefs.text("mixer.meterBallistics") == "slow", "Mixer menu: the level speed is the one in Settings");
@@ -1935,6 +1944,11 @@ int main(int argc, char** argv) {
     p = at(st(1), st(1)->fxRect(0));
     click(p.x(), p.y());
     check(A->selTrack == 1 && !app.ui().topLayer(), "a click on an effect selects its track and opens no menu");
+    settle(0.1);
+    check(M->openTrack() == 1 && M->openSec() == ui::MixerPanel::kSecFx, "and it opens that channel's effects");
+    M->openSection(-1, ui::MixerPanel::kSecNone);
+    settle(0.7);
+    check(M->openTrack() < 0, "closed again");
     app.showDevices(false);
     settle(0.2);
     p = at(st(2), st(2)->fxRect(1));
@@ -1942,6 +1956,8 @@ int main(int argc, char** argv) {
     click(p.x(), p.y(), 2);
     settle(0.4);
     check(A->selTrack == 2 && app.devicesDock() && !app.devicesDock()->hidden(), "a double-click on an effect opens its track's devices");
+    check(M->openTrack() < 0, "and leaves no channel opened");
+    p = at(st(2), st(2)->fxRect(1));
 
     // drag an effect to another channel, then copy one with Alt
     const size_t a0 = S->tracks[2].fx.size(), b0 = S->tracks[1].fx.size();
@@ -2216,6 +2232,19 @@ int main(int argc, char** argv) {
     M->optsChanged();
     app.key({true, false, Key::Space, 0});
     settle(0.5);
+  }
+  // part 3 of the new Mixer: A and B, the compare bar, Ref, the history, notes, Clash marks, opened channels
+  {
+    MixRig rig{app, A, M, S, out};
+    rig.frame = [&] { return frame(); };
+    rig.settle = [&](double s) { settle(s); };
+    rig.step = [&](double dt) { now += dt; app.draw(surf->getCanvas(), W, H, 1, now); };
+    rig.shot = shot;
+    rig.px = [&](int x, int y) { SkPixmap pm; surf->peekPixels(&pm); return x >= 0 && y >= 0 && x < W && y < H ? pm.getColor(x, y) : SK_ColorBLACK; };
+    rig.click = [&](float x, float y, int clicks, int button) { click(x, y, clicks, button); };
+    rig.drag = [&](float x0, float y0, float x1, float y1, int steps) { drag(x0, y0, x1, y1, steps); };
+    rig.check = check;
+    mixerCompareChecks(rig);
   }
   // the window is as wide as its channels: no empty space between the last one and the Master, whatever changes
   {

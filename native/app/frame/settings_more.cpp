@@ -108,6 +108,8 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     T("mixer.sendsOnOpen", "Show sends when the Mixer opens", false),
     T("mixer.clipFlash", "Flash a channel red when it clips", true, "", "over clip peak"),
     H("Each channel shows"),
+    T("mixer.notes", "Notes", false, "A line under each channel's name for a note to yourself. Click it in the Mixer to write", "note comment memo"),
+    T("mixer.clashMarks", "Clash marks", true, "On every picture: the number of the channel that fights this one for the same part of the sound", "clash mask fight frequency"),
     T("mixer.showFx", "Effect slots", true, "The list of the instrument and effects on each channel"),
     T("mixer.showSends", "Sends", false, "The send amounts to return channels"),
     T("mixer.cables", "Cables", false, "Sends, group outputs and sidechains as cables under the channels. Drag from the dot under a channel to make a new one", "routing patch"),

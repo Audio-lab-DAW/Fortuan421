@@ -4,7 +4,8 @@
 
 A song of two tones plays (left 220 Hz, right 1000 Hz, master 0.8) while the page's 'listen' settings change every 0.8 s: plain,
 Mono check, the panel's Side, Swap, Dim, balance right, Sub only, Small speaker, plain again. Each steady stretch of the recording
-is fitted as out = a*left + b*right per channel. Checks: 'caps' answers listen, bad settings refused; renders, no NaN, not
+is fitted as out = a*left + b*right per channel. Then (Mixer part 3, Match loudness) "trim": 6 dB quieter by itself and together
+with Dim. Checks: 'caps' answers listen, bad settings refused; renders, no NaN, not
 silent, sane level; every setting changes the sound as named (in order); Sub and Small speaker are mono and filtered; plain is the
 song bit for bit (the stage touches nothing); no click at any switch (no step larger than the tones' own).
 """
@@ -41,13 +42,16 @@ for f in os.listdir(out):
     if f.startswith("rec.wav"): os.remove(os.path.join(out, f))
 P = dict(mode="stereo", mono=False, swap=False, bal=0, dim=False, dc=False)
 STEPS = [("plain", {}), ("mono check", {"mono": True}), ("side", {"mode": "side"}), ("swap", {"swap": True}), ("dim", {"dim": True}),
-         ("balance right 50", {"bal": 50}), ("sub", {"mode": "sub"}), ("small", {"mode": "small"}), ("plain again", {})]
+         ("balance right 50", {"bal": 50}), ("sub", {"mode": "sub"}), ("small", {"mode": "small"}), ("trim -6", {"trim": -6}), ("dim and trim -6", {"dim": True, "trim": -6}), ("plain again", {})]
 E = Engine(); time.sleep(0.2)
 check(E.cmd(cmd="open", rate=SR, buffer=128).get("ok"), "device opens (128 frames)")
 caps = E.cmd(cmd="caps")
 check(caps.get("ok") and caps.get("listen") is True, "'caps' answers listen (alengine 0.62)", caps)
 b1 = E.cmd(cmd="listen", mode="wide"); b2 = E.cmd(cmd="listen", mode="mono", bal=300)
 check(b1.get("ok") is False and b2.get("ok") is False, "a bad mode or balance is refused", [b1, b2])
+b3 = E.cmd(cmd="listen", trim=3); b4 = E.cmd(cmd="listen", trim=-30); t1 = E.cmd(cmd="listen", trim=-6.5); t2 = E.cmd(cmd="listenstate"); t3 = E.cmd(cmd="listen"); t4 = E.cmd(cmd="listenstate")
+check(b3.get("ok") is False and b4.get("ok") is False, "a trim above 0 or below -24 dB is refused", [b3, b4])
+check(t1.get("ok") and t1.get("trim") == -6.5 and t2.get("trim") == -650 and t3.get("trim") == 0 and t4.get("trim") == 0, "a trim is answered and kept; left out: none", [t1, t2, t3, t4])
 check(E.cmd(cmd="listen", **P).get("ok"), "plain accepted")
 check(E.cmd(cmd="project", path=sp).get("ok"), "the song loads")
 loads0 = E.cmd(cmd="status").get("projectLoads")
@@ -83,6 +87,8 @@ if len(L) > 6 * SR:
         return a, b, res
     EXP = {"plain": (.8, 0, 0, .8), "mono check": (.4, .4, .4, .4), "side": (.4, -.4, .4, -.4), "swap": (0, .8, .8, 0),
            "dim": (.8 * .178, 0, 0, .8 * .178), "balance right 50": (.4, 0, 0, .8)}
+    G6 = 10 ** (-6 / 20)   # Mixer part 3: the trim, by itself (the path that touches nothing else) and with Dim (the other path)
+    EXP["trim -6"] = (.8 * G6, 0, 0, .8 * G6); EXP["dim and trim -6"] = (.8 * .178 * G6, 0, 0, .8 * .178 * G6)
     seq = []
     for i0 in range(off + W, min(len(L), off + n) - W, W):
         aL, bL, rL = fit(L[i0:i0 + W], i0); aR, bR, rR = fit(R[i0:i0 + W], i0)
@@ -96,7 +102,7 @@ if len(L) > 6 * SR:
         else: seq[-1][1] += 1
     steady = [s for s in seq if s[0] is not None and s[1] >= 10]
     names = [s[0] for s in steady]
-    want = ["plain", "mono check", "side", "swap", "dim", "balance right 50", "filtered mono", "plain"]
+    want = ["plain", "mono check", "side", "swap", "dim", "balance right 50", "filtered mono", "trim -6", "dim and trim -6", "plain"]
     check(names == want, "each setting changes the sound as named, in order (Sub and Small speaker: mono, filtered)", names)
     # Sub only and Small speaker: two filtered mono stretches, sub keeps mostly the 220 Hz, small mostly the 1000 Hz
     def goertzel(y, f):
@@ -111,7 +117,7 @@ if len(L) > 6 * SR:
         check(sub[0] > 3 * sub[1] and sub[0] > .002 and small[1] > 3 * small[0] and small[1] > .05,
               "Sub only keeps the low tone, Small speaker the 1 kHz tone (both audible)", {"sub": [round(x, 4) for x in sub], "small": [round(x, 4) for x in small]})
     if steady and steady[0][0] == "plain" and steady[-1][0] == "plain":
-        i0 = steady[-1][2] + W
+        i0 = steady[-1][2] + 4 * W   # past the tail of the trim's glide back to none
         same = all(abs(L[i0 + k] - .8 * Lin[i0 - off + k]) < 2e-7 and abs(R[i0 + k] - .8 * Rin[i0 - off + k]) < 2e-7 for k in range(8 * W))
         check(same, "plain again: the song as it is (the stage touches nothing)")
     toneStep = .8 * .3 * 2 * math.pi * 1000 / SR

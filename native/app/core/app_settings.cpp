@@ -94,6 +94,11 @@ void AppCore::sendListen() {
   std::string l = "{\"cmd\":\"listen\",\"mode\":\"" + fListenMode + "\",\"mono\":" + b(!bp && p.flag("audio.monoCheck")) + ",\"swap\":" + b(!bp && p.flag("audio.swapLR")) + ",\"dim\":" + b(fDim);
   l += ex;
   if (!bp && p.flag("audio.limiter")) l += ",\"ceil\":" + p.text("audio.ceiling");
+  // the Mixer's Match loudness: the louder of two mixes plays this much quieter, behind everything else
+  if (const float trim = fArr->mixer() ? fArr->mixer()->matchDb() : 0; !bp && trim < -0.04f) {
+    std::snprintf(ex, sizeof ex, ",\"trim\":%.1f", std::max(-24.f, trim));
+    l += ex;
+  }
   fArr->engine().send(l + "}", nullptr);
 }
 
@@ -201,6 +206,8 @@ void AppCore::wireSettings() {
     o.reduction = p.flag("mixer.showReduction");
     o.value = p.flag("mixer.showValue");
     o.groupBand = p.flag("mixer.groupBand");
+    o.notes = p.flag("mixer.notes");
+    o.clashMarks = p.flag("mixer.clashMarks");
     const std::string pk = p.text("mixer.panControl");
     o.panKind = pk == "auto" ? 0 : pk == "half" ? 2 : pk == "full" ? 3 : 1;
     o.faderH = (float)p.number("mixer.faderPx");
@@ -270,6 +277,8 @@ void AppCore::wireSettings() {
     p.set("mixer.stereoPicture", frame::Json(std::string(ui::PicView::scopeId(o.scope))));
     p.set("mixer.fader", frame::Json(std::to_string(o.fader)));
     p.set("mixer.showPeak", frame::Json(o.peak));
+    p.set("mixer.notes", frame::Json(o.notes));
+    p.set("mixer.clashMarks", frame::Json(o.clashMarks));
     p.set("mixer.showPan", frame::Json(o.pan));
     p.set("mixer.showButtons", frame::Json(o.buttons));
     p.set("mixer.showScale", frame::Json(o.scale));
