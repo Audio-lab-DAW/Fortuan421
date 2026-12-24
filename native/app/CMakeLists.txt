@@ -81,6 +81,7 @@ foreach(k C D)  # stage 15: the axolotl chat picture (the page's baked crops: C 
   list(APPEND _embed "ai/axolotl-${k}.webp" "${CMAKE_CURRENT_SOURCE_DIR}/ai/axolotl/${k}.webp")
 endforeach()
 list(APPEND _embed "notes/update-notes.txt" "${CMAKE_CURRENT_SOURCE_DIR}/res/update-notes.txt")  # task NGP: What is new
+list(APPEND _embed "plugins/plug_catalog.txt" "${CMAKE_CURRENT_SOURCE_DIR}/plugins/plug_catalog.txt")  # well-known plug-ins and what they do (devices/plug_marks.h)
 list(APPEND _embed "devices/catalog.json" "${CMAKE_CURRENT_SOURCE_DIR}/devices/catalog.json")  # stage 9 device catalog
 list(APPEND _embed "devices/inst_presets.json" "${CMAKE_CURRENT_SOURCE_DIR}/devices/inst_presets.json")  # the instruments' presets and start values
 # task SPN: Ilja's About picture (text painted out by tools/edits/spn; the title is drawn live)
@@ -146,7 +147,7 @@ add_library(fn_core STATIC
   plugins/plugins.cpp
   plugins/settings_page.cpp
   plugins/faces.cpp
-  plugins/pics.cpp plugins/pic_keeper.cpp devices/plug_pics.cpp
+  plugins/pics.cpp plugins/pic_keeper.cpp plugins/logo_net.cpp devices/plug_pics.cpp devices/plug_marks.cpp
   devices/plug_face.cpp
   plugins/ara_host.cpp
   bench/b1.cpp

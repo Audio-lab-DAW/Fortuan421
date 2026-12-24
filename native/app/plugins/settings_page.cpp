@@ -99,6 +99,7 @@ class Page : public View {
     fRow(c, "plugins.scanAtStart");
     fRow(c, "plugins.windowsFollow");
     fRow(c, "plugins.everyFormat");
+    fRow(c, "plugins.onlineLogos");
     fRow(c, "plugins.list");
     build();
     if (fH) fH->watch(this, [this] { sync(); if (!fH->scanning()) again(); });

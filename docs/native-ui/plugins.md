@@ -120,11 +120,43 @@ chose a scale. A size given before the Mac's panel is on screen is given once mo
 plug_ui_mac.mm): Melodyne came out black without it. When a look for plug-ins changes what is known about ARA, the open song goes
 to the engine again (`PluginHost::onList`): opened before the first look, Melodyne would play as a plain effect.
 
-## Pictures in the Browser (plugins/pics.*, plugins/pic_keeper.*, devices/plug_pics.*, engine/plug/plug_snap*)
+## Pictures in the Browser (plugins/pics.*, plugins/pic_keeper.*, plugins/logo_net.*, devices/plug_pics.*, devices/plug_marks.*, engine/plug/plug_snap*)
 
-Best first: a picture the plug-in brings along (VST3 `Resources/Snapshots`), an icon that is its own (the bundle's, the
-Audio Unit's, or that of its maker's app with the same name), a picture of its own window, the maker's logo with the
-plug-in's initials, and a drawn tile (maker's colour, initials). An icon that several makers share says nothing and is dropped.
+Ilja, 24 Dec 2026: every VST shows "an actual logo or anything that is related to what the VST does. Not just a picture of
+the VST itself, like a mini picture", with graphics of our own and many of them pre-made. So there are two tiles
+(`PlugTile`):
+
+- **Logo**, in the Browser: the plug-in's own logo when it has one (an icon that is its own: the bundle's, the Audio Unit's,
+  or that of its maker's app with the same name). Else a tile in its maker's colour with the **mark of what it does**, and the
+  maker's logo at its left when there is one (an icon several of the maker's plug-ins share, or one from the web). A large tile
+  also says the plug-in's and the maker's name. No tile is ever empty, and none shows a window.
+- **Window**, on the device in the song (the door to its window): the picture of its window (VST3 `Resources/Snapshots`, or one
+  Fortuan took), else the Logo tile.
+
+What a plug-in does (`plugKind`, devices/plug_marks.*), the first that knows:
+1. the list of well-known plug-ins, `native/app/plugins/plug_catalog.txt` (compiled in; about 120 makers and 1,700 names, with
+   each maker's web site and a tile colour of our choice). `Pro-Q*` fits "Pro-Q 4"; a name under another maker's name or none
+   only counts when it is long enough to be no accident.
+2. its name's words (`kRules`: "...Verb", "Comp", "EQ") and its category (VST3 sub-categories, CLAP features). The category is
+   the firmer word; the name wins where it only says it more exactly (a limiter among the dynamics) and for instruments.
+3. the list's `* = kind` for the maker, then `fx` or `inst`.
+
+The 45 marks are drawn by `tools/native-app/make_plug_marks.py` (`plug_marks.inc`; `--sheet F` writes a page of all of them).
+To add a kind: draw it there, add it to the list's header line and, if names should find it, to `kRules`. Plug-ins of one maker
+differ a little in hue and some stand on the solid colour (by the name's hash), so a maker's row is no wall of one tile.
+
+**No logo of another maker is in the app or the repository.** The list holds names only, to recognise what the user installed.
+
+Online (`LogoNet`, off by default: Settings > Plug-ins > "Look online for makers' logos", `plugins.onlineLogos`; PRIVACY.md has
+its row): for each listed maker whose plug-ins are installed, the maker's own site is asked once for its page and its icon
+(touch icon, large PNG, favicon; square enough, 32 px at least, not one colour), kept as `<settings>/plug-pics/makers/<maker>.png`.
+A site without a usable icon is asked again after 30 days. Once a week the list is fetched from GitHub
+(`kPlugListUrl`, kept as `plug-pics/catalogue.txt`) and taken when the number in its first line is higher: **raise that
+number with every change of the list**. Only https, only the list's sites (a plug-in can not make the app ask an address),
+3 MB at most, 12 seconds per request, one thread that ends when it is done. Kept logos and a kept list are read without the switch.
+
+The pictures of windows, best first: a picture the plug-in brings along (VST3 `Resources/Snapshots`), a picture of its own
+window that Fortuan took. An icon that several makers share says nothing and is dropped.
 
 - `PicWork` does all of it on one low-priority thread, once per plug-in and version; the results are small PNGs in
   `<settings>/plug-pics/`. `drawPlugPic` only draws an image that is ready; `plugPicVersion()` tells a list kept as a
@@ -142,7 +174,8 @@ plug-in's initials, and a drawn tile (maker's colour, initials). An icon that se
   Apple's AUNetSend and AUNetReceive are left out: they use the network when opened, and macOS asks for it.
 
 ## Checks
-- `build/fortuan_native_plug_pics_test --out DIR`: pretend plug-ins with every kind of picture, drawn to `plug-pics.png`.
+- `build/fortuan_native_plug_pics_test --out DIR`: pretend plug-ins with every kind of picture, drawn to `plug-pics.png`;
+  the kinds of 50 names, every mark, the logos from a pretend web, and a browser's worth of logo tiles in `plug-logos.png`.
 - `build/fortuan_native_plugins_test --out DIR` (fake engine answering like 421Thalamus; PNGs
   plugins-window, plugin-device, editor).
 - `build/fortuan_native_play_test --plugins build/VST3/Release` (Linux CI, configure with `-DVST3_SDK_ROOT=...

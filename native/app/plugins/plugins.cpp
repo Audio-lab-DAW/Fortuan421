@@ -558,6 +558,7 @@ std::vector<dev::DeviceDef> browserDefs(const ScanList& l, const std::set<std::s
     d.path = p.path;
     d.uid = p.uid;
     d.group = dev::plugGroup(p.cats);
+    d.cats = p.cats;
     d.desc = p.vendor + (p.vendor.empty() ? "" : " \xC2\xB7 ") + formatName(f) + (p.version.empty() ? "" : " \xC2\xB7 version " + p.version) + (p.ara ? " \xC2\xB7 ARA" : "");
     out.push_back(std::move(d));
   }

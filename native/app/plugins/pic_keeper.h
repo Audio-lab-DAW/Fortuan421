@@ -11,6 +11,7 @@
 #include <string>
 
 #include "core/ui/view.h"
+#include "plugins/logo_net.h"
 #include "plugins/pics.h"
 #include "plugins/plugins.h"
 
@@ -18,7 +19,7 @@ namespace fn::plug {
 
 class PicKeeper : public ui::View {
  public:
-  PicKeeper(PluginHost& h, const std::string& dir, std::function<void()> wakeApp);  // dir: <settings>/plug-pics
+  PicKeeper(PluginHost& h, const std::string& dir, std::function<void()> wakeApp, LogoNet::MakeHttp http = {});  // dir: <settings>/plug-pics; http: tests
   ~PicKeeper() override;
   void begin() { wakeAt(now()); }                   // once it is in the window: a view outside one is never woken
   static PicKeeper* current();
@@ -27,6 +28,10 @@ class PicKeeper : public ui::View {
   std::function<bool()> playing;
   std::function<std::string(const std::string& key)> typeOf;  // which plug-in a window of the song belongs to
   std::function<void()> onMoved;                    // the Browser draws again
+  std::function<bool()> online;                     // may the makers' logos be looked for on the web (Settings > Plug-ins)
+  void lookOnline() { fList = true; wakeAt(now()); }  // the user just allowed it
+  int makerLogos() const { return fLogos.kept(); }
+  LogoNet& logos() { return fLogos; }
 
   // every plug-in that has no picture yet: loaded one after the other, each in a process of its own
   bool canTakeAll() const { return (bool)fTaker; }
@@ -61,6 +66,7 @@ class PicKeeper : public ui::View {
   bool fBusy = false;
   std::shared_ptr<std::atomic<bool>> fStop;         // ends the process that is open now
   std::string fName;
+  LogoNet fLogos;
   PicWork fWork;                                    // last: its thread ends first
 };
 
