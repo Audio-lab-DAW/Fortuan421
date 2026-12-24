@@ -2479,7 +2479,8 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
     for (int bar = firstBar / hs * hs; barStart(bar) <= b1; bar += hs) {
       const float gx = std::floor(xOf(barStart(bar))) + 0.5f;
       const bool full = bar % int(lb) == 0;
-      const float a = full ? 1.f : std::clamp(float((hs * 4 * v.ppb - 28) / 16), 0.f, 1.f);
+      const float room = float(hs * 4 * v.ppb);  // the numbers between come as the room grows; the flat look's are narrow
+      const float a = full ? 1.f : std::clamp(th.flat ? (room - 24) / 6 : (room - 28) / 16, 0.f, 1.f);
       c->drawLine(gx, full ? 0 : kRowA - 6, gx, kRowA - 1, lineP(line));
       if (a >= 0.02f) label(std::to_string(bar + 1), gx + 4, 11.5f, nf, withAlpha(full ? num : between, a));
     }
