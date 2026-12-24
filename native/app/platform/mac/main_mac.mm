@@ -33,6 +33,7 @@
 #include "fn_preview.h"
 #include "core/app_core.h"
 #include "core/safe_text.h"
+#include "places/scan.h"
 #include "core/sound_page.h"
 #include "frame/relaunch.h"
 #include "core/shader_cache.h"
@@ -466,6 +467,10 @@ class MacWindow : public fn::Host {
   NSRect imeRect = NSMakeRect(40, 200, 10, 20);  // view points (flipped), from the focused text field's caret
   void setTextInputRect(float x, float y, float w, float h) override { imeRect = NSMakeRect(x, y, w, h); }
   std::string ownSettings;  // the self-tests' own settings folder: they must never touch the user's settings or crash marks
+  std::string libraryDir() override {
+    const std::string home = fn::places::homeFolder();
+    return !ownSettings.empty() || home.empty() ? fn::Host::libraryDir() : home + "/Music/Fortuan/User Library";
+  }
   std::string settingsDir() override {
     if (!ownSettings.empty()) {
       [NSFileManager.defaultManager createDirectoryAtPath:@(ownSettings.c_str()) withIntermediateDirectories:YES attributes:nil error:nil];

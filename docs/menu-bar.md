@@ -189,6 +189,9 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Show the Automation of the Last Knob Touched (Shift+A) `auto.lastKnob`
   - Draw over the Range (Fade, Swell, Dip, Hold) `auto.range`
   - Repeat, Stretch, Cut or Copy the Range's Piece `auto.piece`
+  - Scale, Tilt or Stretch the Range's Curve `auto.curve`
+  - Box around the Selected Dots `auto.box`
+  - Random Range of the Selected Dots `auto.random`
   - Simplify (Fewer Dots) `auto.simplify`
   - Back to Automation `auto.back`
 
@@ -351,7 +354,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 
 - Headroom Guard `mix.guardToggle`
 - Headroom Guard: Reset to 0 dB `mix.guardReset`
-- Dual Path Latency `mx.dualPath`
+- Reduced Latency When Monitoring `mx.dualPath`
 - Channel Delay
   - Selected Channel Earlier (1 ms) `lt.nudgeEarly`
   - Selected Channel Later (1 ms) `lt.nudgeLate`

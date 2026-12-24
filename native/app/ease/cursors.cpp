@@ -80,7 +80,7 @@ namespace ui {
 // ---- the arrangement
 
 Cursor ArrTimeline::cursorAt(SkPoint p, uint32_t mods) const {
-  if (fHand->active()) return fHand->upDown() ? Cursor::SizeV : Cursor::Pen;
+  if (fHand->active()) return fHand->sideways() ? Cursor::Stretch : fHand->upDown() ? Cursor::SizeV : Cursor::Pen;
   switch (fG) {
     case G::Pan: case G::Hand: return Cursor::Grabbing;
     case G::Move: return fCopy ? Cursor::Copy : Cursor::Move;
@@ -98,6 +98,8 @@ Cursor ArrTimeline::cursorAt(SkPoint p, uint32_t mods) const {
   }
   if (fS->chopDrag) return Cursor::SizeV;
   if (fS->zoomKey || fS->zoomOnce) return Cursor::Cross;
+  if (fS->range.on())
+    if (const int part = fHand->boxPart(p)) return part & 3 ? Cursor::SizeV : Cursor::Stretch;
   if (fRangeStr) return Cursor::Stretch;
   if (fS->range.on() && !fS->rangeNarrow() && stretchKey(mods) && (rangeZone(p) & 6)) return Cursor::Stretch;  // the range's edge
   const ArrHit h = hitAt(p);
@@ -128,7 +130,7 @@ Cursor ArrHeaders::cursorAt(SkPoint p, uint32_t) const {
   const int t = fS->trackAtY(p.y() + fS->fV.y0, &lane);
   if (t < 0 || t >= (int)S->tracks.size()) return Cursor::None;
   if (lane >= 0) return in(laneButton(t, lane, 0).makeOutset(2, 2)) || in(laneButton(t, lane, 1).makeOutset(2, 2)) ? Cursor::Point : Cursor::None;
-  if (buttonAt(t, p) >= 0) return Cursor::Point;
+  if (buttonAt(t, p) >= 0 || versionAt(t, p) >= 0) return Cursor::Point;
   if (fS->hdrGrid(t)) for (int k : {HpFreeze, HpByp, HpOut, HpSends, HpColor, HpPhase, HpMono}) if (in(gridRect(t, k))) return Cursor::Point;
   if (S->tracks[t].group && in(foldRect(t).makeOutset(3, 3))) return Cursor::Point;
   return in(volRect(t)) || in(panRect(t)) ? Cursor::SizeH : Cursor::None;
@@ -151,6 +153,7 @@ Cursor PrCanvas::cursorAt(SkPoint p, uint32_t mods) const {
     case G::Vel: case G::VelLane: case G::Slide: case G::Ribbon: return Cursor::SizeV;
     case G::Over: return Cursor::Grabbing;
     case G::OverL: case G::OverR: case G::BraceL: case G::BraceR: return Cursor::SizeH;
+    case G::Speed: return Cursor::Move;
     case G::Stretch: return fHand & (HLeft | HRight) ? (fHand & (HTop | HBottom) ? Cursor::Move : Cursor::SizeH) : Cursor::SizeV;
     case G::Key: return Cursor::Point;
     case G::KeyZoom: return Cursor::Grabbing;
@@ -163,9 +166,11 @@ Cursor PrCanvas::cursorAt(SkPoint p, uint32_t mods) const {
   if (braceAt(p)) return Cursor::SizeH;
   if (fR->velLane && p.x() >= KEYW && lineAt(p) >= 0) return Cursor::Move;
   if (p.x() < KEYW || p.y() < RUL || velBtn().contains(p.x(), p.y()) || (fR->velLane && p.y() >= gridBottom())) return Cursor::Point;
+  if (onCurveDot(p)) return Cursor::Move;
   if (const int h = handleAt(p)) return h & (HLeft | HRight) ? (h & (HTop | HBottom) ? Cursor::Move : Cursor::SizeH) : Cursor::SizeV;
   using T = PianoRoll::Tool;
   const int hit = noteAt(p);
+  if (velocityAt(hit, mods)) return Cursor::SizeV;
   if (int n; glideDotAt(p, &n) >= 0) return Cursor::Move;
   switch (fR->tool) {
     case T::Hand: return Cursor::Grab;

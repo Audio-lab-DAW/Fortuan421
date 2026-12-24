@@ -177,6 +177,7 @@ const KeyLine kKeys[] = {
     {"note.selDown", Key::Down, kAlt, "notes"},
     {"note.velUp", Key::Up, P, "notes"},
     {"note.velDown", Key::Down, P, "notes"},
+    {"note.typeVelocity", Key::V, PA, "notes"},
     {"note.tool1", Key::Num1, 0, "notes"},  // Select (Bitwig: 1 pointer, 3 pen, 4 eraser, 5 knife)
     {"note.tool3", Key::Num2, 0, "notes"},  // Paint
     {"note.tool2", Key::Num3, 0, "notes"},  // Draw
@@ -405,6 +406,8 @@ void installKeys(AppCore& app) {
     [ap, browsing] { return browsing() && ap->devicesDock()->browser()->samplesMode(); });
   C("view.presets", "All presets on / off", "View", "preset browser search sounds", [ap] { ap->showBrowserTab(dev::BrowserDrawer::Presets); },
     [ap, browsing] { return browsing() && ap->devicesDock()->browser()->tab() == dev::BrowserDrawer::Presets; });
+  C("view.library", "Your library on / off", "View", "user library saved device chains presets tracks browser", [ap] { ap->showBrowserTab(dev::BrowserDrawer::Library); },
+    [ap, browsing] { return browsing() && ap->devicesDock()->browser()->tab() == dev::BrowserDrawer::Library; });
   C("view.favourites", "Favourites on / off", "View", "starred star browser tags", [ap] { ap->showBrowserTab(dev::BrowserDrawer::Favourites); },
     [ap, browsing] { return browsing() && ap->devicesDock()->browser()->tab() == dev::BrowserDrawer::Favourites; });
   C("view.noteEditor", "Note editor on / off (selected clip)", "View", "piano roll notes midi", [A] {
@@ -455,6 +458,13 @@ void installKeys(AppCore& app) {
   };
   A->areaKey = area("arrange");
   A->pianoRoll()->areaKey = area("notes");
+  // the devices picked in the chain take Group, Copy, Delete ... while the keyboard is with them
+  R.taken = [ap](const std::string& id) { return ap->devicesDock() && ap->devicesDock()->runCommand(id); };
+  if (dev::DevicesDock* D = ap->devicesDock()) D->areaKey = [D, &R](const KeyEvent& e) {
+    const CommandDef* c = R.hit("arrange", e);
+    if (!c || !D->takesCommand(c->id)) c = R.hit("", e);
+    return c && D->takesCommand(c->id) && R.run(c->id);
+  };
   A->keyTaken = [&R](const KeyEvent& e) { return R.keyed("arrange", e.key, e.mods) || R.keyed("", e.key, e.mods); };
 
   // the hint line, the keys in tooltips, the areas of the window

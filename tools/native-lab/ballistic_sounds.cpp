@@ -131,13 +131,17 @@ int main(int argc, char** argv) {
   std::map<long long, cast::Cast> made;
   std::ostringstream out; out << "[";
   bool first = true; int bad = 0;
-  auto keep = [&](long long k, const Value& record) { out << (first ? "\n" : ",\n") << fm::json::toText(record); first = false; made[k] = cast::read(record); };
+  // "group": under which name the menus list it (cast::shelves)
+  auto keep = [&](long long k, const Value& r, Value record) {
+    record = fm::objWith(record, fm::key("group"), r.get("group"));
+    out << (first ? "\n" : ",\n") << fm::json::toText(record); first = false; made[k] = cast::read(record);
+  };
   const Value sounds = recipe.get("sounds"), blends = recipe.get("blends");
   for (size_t i = 0; i < sounds.size(); ++i) {
     const Value r = sounds.at(i);
     const long long k = (long long)r.get("k").num();
     const std::string name(r.get("name").str()), type(r.get("inst").str()), id(r.get("preset").str());
-    if (!only.empty() && !only.count(k) && before.count(k)) { keep(k, before[k]); continue; }
+    if (!only.empty() && !only.count(k) && before.count(k)) { keep(k, r, before[k]); continue; }
     Value set; const Value list = presets.get(type).get("list");
     for (size_t n = 0; n < list.size(); ++n) if (list.at(n).get("id").str() == id) set = list.at(n).get("p");
     if (!set.isObj()) { std::fprintf(stderr, "no preset %s %s\n", type.c_str(), id.c_str()); return 3; }
@@ -152,7 +156,7 @@ int main(int argc, char** argv) {
     h.cast.number = k; h.cast.name = name;
     Value rec = cast::write(h.cast);
     if (h.loops && r.get("loops").isNull()) rec = fm::objWith(rec, fm::key("loop"), parse("[" + std::to_string(h.loopStart) + "," + std::to_string(h.loopSize) + "]", "loop"));
-    keep(k, rec);
+    keep(k, r, rec);
     const cast::Cast& C = made[k];
     double p0 = 0, p1 = 0; for (const cast::Point& q : C.pitch) p0 = std::min(p0, q.v), p1 = std::max(p1, q.v);
     const Vec y = heard(C, secs);
@@ -163,7 +167,7 @@ int main(int argc, char** argv) {
   for (size_t i = 0; i < blends.size(); ++i) {
     const Value r = blends.at(i);
     const long long k = (long long)r.get("k").num();
-    if (!only.empty() && !only.count(k) && before.count(k)) { keep(k, before[k]); continue; }
+    if (!only.empty() && !only.count(k) && before.count(k)) { keep(k, r, before[k]); continue; }
     long long a = 0, b = 0; const cast::Mix how = cast::Mix::read(r.get("mix"), &a, &b);
     if (!made.count(a) || !made.count(b)) { std::printf("%3lld: no sound %lld or %lld\n", k, a, b); ++bad; continue; }
     cast::Cast c = cast::blend(made[a], made[b], how);
@@ -171,7 +175,7 @@ int main(int argc, char** argv) {
     Value rec = cast::write(c);
     // a blend goes on for as long as its key is held if the sound whose level it has does
     const Value la = r.get("loop"); if (la.size() == 2) rec = fm::objWith(rec, fm::key("loop"), la);
-    keep(k, rec);
+    keep(k, r, rec);
     std::printf("%3lld %-18s blend of %s and %s: root %d, %.2f s, %d cycles, %d KB\n", k, c.name.c_str(), made[a].name.c_str(), made[b].name.c_str(), c.root, c.len, (int)c.cycles.size(), (int)(fm::json::toText(rec).size() / 1024));
     if (arg.size() > 3) wav(arg[3] + "/" + std::to_string(-k) + "-cast.wav", heard(c, std::min(3., c.len)));
   }

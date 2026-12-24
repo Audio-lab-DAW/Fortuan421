@@ -18,6 +18,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "arrange/split_pan.h"
 #include "arrange/note_art.h"
 #include "arrange/playhead.h"
 #include "core/ui/materials.h"
@@ -202,6 +203,27 @@ class ArrangeScreen : public View, public ClipsHost {
   double playBeat() const { return fBeat; }  // where the playhead is
   void setBpm(double b);
   void toggleTrack(int track, const char* key);  // "mute" | "solo"
+  // ---- many_tracks.cpp: one hand, many tracks (Ilja, 24 Dec 2026)
+  // Mute, Solo or record pressed and held: the pointer goes on over other tracks, and they get the same state. swipeOver
+  // names the tracks it has passed by now; one it has left again is as it was. From the press to the release one undo step
+  enum class Flag { Mute, Solo, Arm };
+  bool flagOf(Flag what, int track) const;
+  void swipeStart(Flag what, const std::vector<int>& first, bool on);
+  void swipeOver(const std::vector<int>& tracks);
+  void swipeEnd();
+  bool swiping() const { return !fSwipe.first.empty(); }
+  // Alt-click on Solo: only these tracks are soloed; again: the solos from before. True = they are the only ones now
+  // held: swipeEnd ends its undo step
+  bool soloOnly(const std::vector<int>& tracks, bool held = false);
+  // The volume or pan of one of several selected tracks moves all of them: a volume by the same dB, a pan by the same way.
+  // withStart: `from` = where the held one stood (a gain, or 0..1); withMove: it stands at `to` now (before the touchParam that
+  // ends its undo step); withEnd after the last. all: every one goes to the same place (a double-click on a pan)
+  static double moveWith(bool volume, double was, double from, double to);
+  void withStart(int track, const std::string& key, double from, bool all = false);
+  void withMove(double to);
+  bool writing(const std::string& pid) const;   // this knob is written as automation now, or a clip gets its moves
+  bool laneRuns(const std::string& pid) const;  // it has automation, and that is on
+  void withEnd();
   // stage 8: the Mixer floats over the arrangement (X or the top bar's Mixer button)
   MixerPanel* mixer() const { return fMixer; }
   std::function<double()> countIn;  // task NGP6: before a play from stopped: the head start in ms (it arms the clicks), 0 = none
@@ -268,6 +290,8 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<bool(const std::string&)> hasCmd;        // the app has this command
   std::function<std::string(const std::string&)> pref;   // a setting as text ("" = its default)
   std::function<void(const std::string&, const std::string&)> setPref;  // "" = back to the default
+  std::function<MenuItem(const std::string& id, const std::string& label)> prefItem;  // a setting as a menu row: a tick, or a list of its choices
+  void cpuMenu();  // the arrow beside CPU: the heaviest tracks, the Mixer's performance impact and every setting that changes the load
   void addControlItems(std::vector<MenuItem>& items, const std::string& id);  // "Hide the ..." and "Customise the ..."
   void openBarMenu(View* at, std::vector<MenuItem> items);
   void hideControl(const std::string& id, bool hide);
@@ -507,6 +531,12 @@ class ArrangeScreen : public View, public ClipsHost {
   void setAutoRec(AutoRec m);
   // a track's own knob: key "vol" (v = its volume number, a gain) | "pan" (v = 0..1), phase 0 press, 1 move, 2 release
   void touchParam(int track, const std::string& key, double v, int phase);
+  // split stereo pan (arrange/split_pan.cpp): one side to a place -1..1 as it is heard; on or off for the track, or for all
+  // selected ones when it is one of them; the pan's right-click menu
+  void moveSide(int track, bool right, double at, int phase);
+  bool splitPan(int track, bool on);
+  bool setSplit(const std::vector<song::Song::SplitAt>& to, const char* label);
+  void panMenu(int track, SkPoint at);
   // any knob (song/knobs.h ids), n = 0..1 of its travel. phase 3 = one step without a press (wheel, keys, a preset picture).
   // Free: nothing special, the caller sets the song and the engine. Moved: a modulated knob, the engine has its new middle
   // already. Written: Touch / Latch write the lane, the song's own value stays.
@@ -759,6 +789,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void()> onHdrLayout;                // the shared layouts changed: save them
   HdrState hdrState(int track, int part) const;
   double volNow(const song::Track& t) const;    // where the track's volume (a gain) and pan (-1..1) stand at the playhead: its
+  SplitPan::Sides sidesNow(const song::Track& t) const;  // a split pan's two places as they are heard (arrange/split_pan.cpp)
   double panNow(const song::Track& t) const;    // automation's value, or its own when it has none or it is switched off
   std::function<void()> onMix;      // a fader, pan, Mute, Solo or another part of the mix was changed in the Mixer or a track header (once, on release)
   std::function<void()> onNumbers;  // the playhead moved or the song changed: volumes and pans may stand elsewhere
@@ -806,6 +837,11 @@ class ArrangeScreen : public View, public ClipsHost {
   const std::map<std::string, std::vector<double>>& overs() const { return fOvers; }
   int songsOpened() const { return fSongsOpened; }  // counts up with every song that comes up
   void clearSolos();
+  struct Swipe { Flag what = Flag::Mute; bool on = false; std::vector<int> first; std::vector<char> was; } fSwipe;
+  std::set<std::string> fSoloed, fSoloWas;  // what Alt-click on Solo left soloed, and the solos before that
+  struct With { std::string id, key; double from = 0; std::vector<std::pair<int, double>> rest; bool all = false, begun = false; } fWith;
+  void setFlags(Flag what, const std::vector<std::pair<int, bool>>& to, const char* label);
+  void flagsChanged(const std::vector<double>& was, const std::vector<char>& wasHeard, const std::vector<int>& tracks, bool mute);
   void rowLookChanged(int track, bool clipsToo);  // a track's header (and its row of clips) shows something else: redraw only that
   // after Mute / Solo: the tracks' levels go to the engine as live values (was, wasHeard = Song::liveVols and heard before)
   void sendLevels(const std::vector<double>& was, const std::vector<char>& wasHeard);
@@ -880,6 +916,7 @@ class ArrangeScreen : public View, public ClipsHost {
   song::RangeSel rangeSel() const { return rangeSel(range); }
   song::RangeSel rangeSel(const Range& r) const;
   std::vector<song::RangeSel> rangeSels() const;
+  std::vector<MenuItem> curveItems();            // scale, tilt or stretch the automation curve in the range (lane_box.cpp)
   bool rangeSpan(double& a, double& b) const;    // from the first one's start to the last one's end
   SkRect rangeRect() const { return rangeRect(range); }  // in the timeline
   SkRect rangeRect(const Range& r) const;
@@ -888,6 +925,14 @@ class ArrangeScreen : public View, public ClipsHost {
   bool rangeStretch(double k);                   // k times as long, from its start; the frame goes with it
   void askRangeStretch();                        // by how many percent
   bool rangeNext();                              // one more range of the same length after this one (Shift by hand)
+  // ---- versions of a track (arrange/track_versions.cpp); on one of several selected tracks: all of them
+  void newVersion(int track, bool copy);
+  void useVersion(int track, int i);
+  void stepVersion(int track, int d);
+  void askVersionName(int track, int i);
+  void deleteVersion(int track, int i);
+  void versionsMenu(int track, std::vector<MenuItem>& out);    // the entries of the track menu's list
+  static std::string versionName(const song::Track& t, int i);
   bool stepTake(int d);                          // the take lane below (1) or above (-1) plays inside the ranges
   bool rangeNarrow() const;                      // a line, not a box: it cuts the clips it crosses
   bool rangeCut();
@@ -1174,6 +1219,8 @@ class ArrangeScreen : public View, public ClipsHost {
   void clipWriteEnd();
   void pushAuto(bool fresh = false);       // the engine's lanes and modulators, when they changed (fresh: a scene just loaded)
   void sendKnob(const song::Knob& k, double n);
+  void sendPan(int track);                          // its pan and both sides, as the song has them, to the engine
+  std::vector<int> panTracks(int track) const;      // the tracks a pan menu works on
   std::vector<std::string> fAutoPids;      // the knobs in the engine's list
   std::vector<std::string> fAutoSilent;    // volume knobs with a lane or a modulator that are not in it because their track is not heard
   std::unordered_map<std::string, std::chrono::steady_clock::time_point> fMoved;  // when each knob last moved
@@ -1618,7 +1665,14 @@ class ArrHeaders : public View {
   void placeMeters();  // one MeterView per track (the window's one meter pass draws them), kept beside its row
   const std::vector<MeterView*>& meterViews() const { return fMeters; }
   SkRect foldRect(int track) const;
+  // the versions' numbers (arrange/track_versions.cpp): in the row of the small buttons, where they do not fit one sign "2/5"
+  struct Versions { std::vector<SkRect> chip; bool one = false; };
+  Versions versionRects(int track) const;
+  int versionAt(int track, SkPoint p) const;   // -1 = none; the one sign counts as 0
+  void paintVersions(SkCanvas* c, const Ctx& x, int track, Lit& lit);
+  float versionRoom(int track) const;          // what the sign takes off the name's right end in a thin row or a layout of one's own
   SkRect panRect(int track) const;  // the pan arc (a knob: drag it)
+  SplitPan fSplit;                  // a split pan in the hand
   std::string laneName(int track, int lane) const;  // as its header shows it
   SkRect laneButton(int track, int lane, int which) const;  // 0 on/off, 1 ✕; -1 = the + of a track's first lane
   void boxMoved(int track, bool pan) { invalidate((pan ? panRect(track) : volRect(track)).makeOutset(2, 2)); }
@@ -1674,6 +1728,10 @@ class ArrHeaders : public View {
   bool fStep = false;
   double fScrollT = 0;
   int fDragTrack = -1, fPanTrack = -1, fVolTrack = -1;
+  int fSwipeTrack = -1, fSwipeBtn = 0;  // Mute, Solo or record held on this track (many_tracks.cpp)
+  SkPoint fSwipeP{0, 0};
+  void swipeAt(SkPoint p);
+  float edgeSpeed(float y) const;  // how fast the list runs along while something is dragged to its top or bottom edge
   // the edges of a row change the height (hands.cpp): 1 bottom, -1 top, 0 none
   int edgeAt(SkPoint p, int* track = nullptr, int* lane = nullptr) const;
   bool sizeDown(SkPoint p);

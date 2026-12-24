@@ -173,6 +173,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Browser on / off | Cmd/Ctrl+Alt+B / Cmd/Ctrl+Alt+5 | `view.browser` |
 | Samples on / off |  | `view.samples` |
 | All presets on / off |  | `view.presets` |
+| Your library on / off |  | `view.library` |
 | Favourites on / off |  | `view.favourites` |
 | Note editor on / off (selected clip) | E / Cmd/Ctrl+Alt+3 / P / E (arrangement) | `view.noteEditor` |
 | Automation mode: every track's automation lanes on / off | A | `auto.mode` |
@@ -232,6 +233,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Lesson: Sidechain kick and bass |  | `lm.sidechain` |
 | Lesson: A build with a filter sweep |  | `lm.filterBuild` |
 | Lesson: Mixing a drop |  | `lm.mixDrop` |
+| Tips… |  | `help.tips` |
 | Tutorial mode | F1 | `help.tutorial` |
 
 ## Edit
@@ -279,11 +281,13 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Duplicate the section at the playhead |  | `arr.secDup` |
 | Mute the selected track |  | `track.mute` |
 | Solo the selected track | S | `track.solo` |
+| Solo only the selected tracks, and back |  | `track.soloOnly` |
 | Clear every solo |  | `track.clearSolos` |
 | Group the selected tracks | Cmd/Ctrl+G | `track.group` |
 | Ungroup | Cmd/Ctrl+Shift+G | `track.ungroup` |
 | Colour the tracks with the theme's colours |  | `track.lookColors` |
 | Simplify automation (fewer dots) on the selected track |  | `auto.simplify` |
+| Split stereo pan on or off |  | `track.splitPan` |
 | Quantize the selected clip (1/16) | Cmd/Ctrl+U / Q (arrangement) | `clip.quantize16` |
 | Make step sequencer clip |  | `clip.toSteps` |
 | Make normal MIDI clip |  | `clip.toNotes` |
@@ -298,6 +302,12 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Rename the selected track |  | `track.rename` |
 | Colour of the selected track… |  | `track.colour` |
 | Marquee tool (time range) | 2 (arrangement) | `tool.range` |
+| New empty version of the track |  | `track.versionNew` |
+| New version of the track as a copy |  | `track.versionCopy` |
+| Next version of the track |  | `track.versionNext` |
+| Previous version of the track |  | `track.versionPrev` |
+| Rename this version of the track… |  | `track.versionRename` |
+| Delete this version of the track |  | `track.versionDelete` |
 | Mute or unmute inside the range |  | `range.mute` |
 | Split clips at the range's edges |  | `range.split` |
 | Another range after this one |  | `range.addNext` |
@@ -312,7 +322,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Bounce the selected track to a new audio track |  | `track.bounce` |
 | MPE input on or off |  | `midi.mpe` |
 | Loop recording of notes: take lanes or one take |  | `rec.midiTakes` |
-| Dual Path Latency on or off |  | `mx.dualPath` |
+| Reduced latency on or off |  | `mx.dualPath` |
 | Add a tempo change at the playhead |  | `arrange.addTempo` |
 | High quality everywhere in this song |  | `sq.cleanAll` |
 | High quality off everywhere in this song |  | `sq.classicAll` |
@@ -325,6 +335,9 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note slide and pressure… |  | `note.expr` |
 | Draw automation over the range (fade, swell, dip, hold) |  | `auto.range` |
 | Repeat, stretch, cut or copy the automation piece of the range |  | `auto.piece` |
+| Scale, tilt or stretch the automation curve in the range |  | `auto.curve` |
+| Put a box around the selected automation dots |  | `auto.box` |
+| Random range of the selected automation dots |  | `auto.random` |
 | Warp tool: widen an audio clip in place and drag its hits | Shift+W (arrangement) | `wz.tool` |
 | Fair compare: the selected track's last effect off and on |  | `fx.fair` |
 | End fair compare: switch the compared device back on |  | `fx.fairOff` |
@@ -493,13 +506,13 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Black Hole: jump between A and B |  | `fx.blackHole.ab` |
 | Proxima Centauri: start or stop the Abduction pull |  | `inst.acen.abduct` |
 | Proxima Centauri: load a sample as the isotope |  | `inst.acen.loadSample` |
-| Filament: render a C4 note to a new audio track |  | `inst.fila.render` |
-| Resonant Matter: render a C4 note to a new audio track |  | `inst.rmat.render` |
-| Lattice: render a C4 note to a new audio track |  | `inst.latt.render` |
-| Monolith: render a C4 note to a new audio track |  | `inst.mlth.render` |
-| Topograph: render a C4 note to a new audio track |  | `inst.topo.render` |
+| Filament: render middle C to a new audio track |  | `inst.fila.render` |
+| Resonant Matter: render middle C to a new audio track |  | `inst.rmat.render` |
+| Lattice: render middle C to a new audio track |  | `inst.latt.render` |
+| Monolith: render middle C to a new audio track |  | `inst.mlth.render` |
+| Topograph: render middle C to a new audio track |  | `inst.topo.render` |
 | Proxima Centauri: render the test note to a new audio track |  | `inst.acen.render` |
-| Cortex: render a C4 note to a new audio track |  | `inst.cortex.render` |
+| Cortex: render middle C to a new audio track |  | `inst.cortex.render` |
 | Sampler zones and round robin… |  | `smp.zones` |
 | Put the selected track’s effects in a rack |  | `fx.rack` |
 | Add a saved rack |  | `fx.rackPreset` |
@@ -737,6 +750,13 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Chop the notes on the grid |  | `note.chop` |
 | Legato: every note reaches the next one |  | `note.legato` |
 | Strum the chords |  | `note.strum` |
+| Arpeggiate the chords |  | `note.arpeggiate` |
+| Shuffle the pitches of the notes |  | `note.shufflePitch` |
+| Shuffle the velocities of the notes |  | `note.shuffleVel` |
+| Shuffle the lengths of the notes |  | `note.shuffleLen` |
+| Speed up or slow down the notes |  | `note.speed` |
+| Flam and grace notes |  | `note.flam` |
+| Type the velocity of the selected notes | Cmd/Ctrl+Alt+V (note editor) | `note.typeVelocity` |
 | Humanize the notes |  | `note.humanize` |
 | Flip the notes upside down |  | `note.flip` |
 | Quantize the notes halfway |  | `note.quantHalf` |
@@ -750,4 +770,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-666 commands.
+664 commands.

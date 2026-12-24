@@ -1,4 +1,5 @@
 #include "arrange/bar_extras.h"
+#include "core/note_name.h"
 #include "core/safe_text.h"
 #include "core/ui/label_text.h"
 
@@ -48,8 +49,7 @@ std::string hm(double s) {
   return b;
 }
 std::string noteName(int n) {
-  static const char* const k[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-  return n < 0 ? "–" : std::string(k[n % 12]) + std::to_string(n / 12 - 1);
+  return n < 0 ? "–" : fn::noteName(n);
 }
 }  // namespace
 

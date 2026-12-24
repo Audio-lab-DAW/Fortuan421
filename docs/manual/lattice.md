@@ -37,7 +37,7 @@ Tips:
 
 ### Preset menu & Preview (top of device)
 - **Preset**: **35 instrument presets** (**Init > Default** + **34 more in groups by kind of sound** listed below), or **4 effect presets** (**Basics > Default** + **3 Starting points**).
-- **Preview** (`▶` button on the instrument preset bar): press and hold to play middle C (`C4`) for at least `0.35 s`; release to let the surface ring out naturally.
+- **Preview** (`▶` button on the instrument preset bar): press and hold to play middle C (`C3`) for at least `0.35 s`; release to let the surface ring out naturally.
 
 ### `Surface` box (`Surface` tab / Effect column)
 - **Tension** (`0 to 100 %`, default `50 %`): how tightly the skin, plate, or string is pulled. At **`50 %`**, the lowest resonant mode rings at the exact note you play (or **Note** in Effect mode). Turning up to **`100 %`** tunes up by **one full octave** (`+12 st`); turning down to **`0 %`** tunes down by **one full octave** (`−12 st`).
@@ -97,7 +97,7 @@ Tips:
 - **Volume** (`−24 to +12 dB`, default `0 dB`): output level after the surface (passes through a gentle safety soft limiter at `0.9–1.0` so extreme rattles never clip harshly).
 - **Mix** (`0 to 100 %`, default `100 %`; Effect only): blends the ringing surface (`100 %`) against the dry track (`0 %`).
 - **Hi-Fi** (`Off` or `On`, default **`Off`**; Effect global column): same `2×` internal rate option as on the Instrument **Voice** tab.
-- **Render** button (`Voice` tab — Instrument only; also **`Lattice: render middle C to a new audio track`** in Command Palette): asks **421Thalamus** to render middle C (`C4`), trims silence below `−90 dB`, and places the resulting audio clip on a new audio track directly underneath. *(Requires **View > Play Through 421Thalamus** in the desktop app.)*
+- **Render** button (`Voice` tab — Instrument only; also **`Lattice: render middle C to a new audio track`** in Command Palette): asks **421Thalamus** to render middle C (`C3`), trims silence below `−90 dB`, and places the resulting audio clip on a new audio track directly underneath. *(Requires **View > Play Through 421Thalamus** in the desktop app.)*
 
 ### `Pitch` box (Effect only)
 - **Pitch from** (`Fixed`, `Song key`, `MIDI track`; default **`Fixed`**): chooses what tunes the ringing surface on an audio or bus track:

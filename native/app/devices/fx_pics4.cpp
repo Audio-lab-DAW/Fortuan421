@@ -57,11 +57,6 @@ float says(SkCanvas* c, const PicArgs& a, const std::string& s, float x, float y
 const std::string kNothing = "\xE2\x80\x93";
 std::string loudText(float v) { return v > -69 ? fmt("%.1f", v) : kNothing; }
 std::string dbText(float v) { return v > -89 ? fmt("%.1f", v) : kNothing; }
-std::string tunerNote(int p) {  // as tuners and the label "A4 reference" name them: A4 = 69
-  static const char* N[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-  return N[((p % 12) + 12) % 12];
-}
-std::string octaveOf(int p) { return std::to_string((int)std::floor(p / 12.) - 1); }
 
 void box(SkCanvas* c, float l, float t, float r, float b, const SkPaint& p, float round = 3) { c->drawRRect(cornered(SkRect::MakeLTRB(l, t, r, b), round), p); }
 void block(SkCanvas* c, float l, float t, float r, float b, SkColor col) { if (r > l && b > t) c->drawRect(SkRect::MakeLTRB(l, t, r, b), fill(col)); }
@@ -921,8 +916,8 @@ void tunerLive(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   if (n.note >= 0) {
     c->drawLine(G.x(n.cents), G.T - 9, G.x(n.cents), G.T + 9, stroke(col, 3));
     c->drawCircle(G.x(n.cents), G.T, 5, fill(col));
-    const float w = says(c, a, tunerNote(n.note), G.mid(), 94, sounds ? col : white(.4f), 42, 1, 600);
-    says(c, a, octaveOf(n.note), G.mid() + w / 2 + 3, 94, white(.45f), 14, 0, 600);
+    const float w = says(c, a, noteClass(n.note), G.mid(), 94, sounds ? col : white(.4f), 42, 1, 600);
+    says(c, a, std::to_string(noteOctave(n.note)), G.mid() + w / 2 + 3, 94, white(.45f), 14, 0, 600);
     says(c, a, fmt("%+.1f cents", n.cents), G.L, 78, white(sounds ? .9f : .4f), 11, 0, 600);
     says(c, a, off <= 5 ? "In tune" : n.cents < 0 ? "Too low, tune up" : "Too high, tune down", G.L, 92, col, 9.5f);
     says(c, a, fmt("%.1f Hz", g.heldHz), G.R, 78, white(sounds ? .9f : .4f), 11, 2, 600);
@@ -949,7 +944,7 @@ void tunerLive(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   if (at < 0) return;
   const float w = (G.R - G.L) / cells;
   box(c, G.L + at * w + 1, G.sT, G.L + (at + 1) * w - 1, G.sB, fill(sounds ? col : white(.25f)));
-  says(c, a, tunerNote(s.empty() ? at : s[(size_t)at] + G.trans) + (s.empty() ? "" : octaveOf(s[(size_t)at] + G.trans)), G.L + (at + .5f) * w, G.sB - 4.2f, SK_ColorBLACK, 9.5f, 1, 600);
+  says(c, a, noteClass(s.empty() ? at : s[(size_t)at] + G.trans) + (s.empty() ? "" : std::to_string(noteOctave(s[(size_t)at] + G.trans))), G.L + (at + .5f) * w, G.sB - 4.2f, SK_ColorBLACK, 9.5f, 1, 600);
 }
 void tunerPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& u) {
   V v{a.d, a.s};
@@ -971,7 +966,7 @@ void tunerPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& u) {
     const int p = s.empty() ? i : s[(size_t)i] + G.trans;
     const bool black = s.empty() && (i == 1 || i == 3 || i == 6 || i == 8 || i == 10);
     box(c, G.L + i * w + 1, G.sT, G.L + (i + 1) * w - 1, G.sB, fill(white(black ? .05f : .1f)));
-    text(c, a, tunerNote(p) + (s.empty() ? "" : octaveOf(p)), G.L + (i + .5f) * w, G.sB - 4.2f, white(black ? .4f : .65f), 9, 1);
+    text(c, a, noteClass(p) + (s.empty() ? "" : std::to_string(noteOctave(p))), G.L + (i + .5f) * w, G.sB - 4.2f, white(black ? .4f : .65f), 9, 1);
   }
   auto rail = [&](float x0, float x1, float from, float to) {
     c->drawRoundRect(SkRect::MakeLTRB(x0, G.barY - 2, x1, G.barY + 2), 2, 2, fill(white(.1f)));
@@ -979,14 +974,14 @@ void tunerPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& u) {
   };
   rail(G.refL(), G.refR(), G.refL() + (G.refR() - G.refL()) / 2, G.refX());
   rail(G.trL(), G.trR(), (G.trL() + G.trR()) / 2, G.trX());
-  text(c, a, fmt("A4 = %.0f Hz", G.ref), G.refL(), G.barY - 8, white(.5f), 8.5f);
+  text(c, a, fmt("A = %.0f Hz", G.ref), G.refL(), G.barY - 8, white(.5f), 8.5f);
   text(c, a, G.trans ? fmt("Strings %+d semitones", G.trans) : std::string("Transpose"), G.trL(), G.barY - 8, white(.5f), 8.5f);
   if (!a.under) tunerLive(c, z, a, u);
 }
 void tunerHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
   const TuneBox G(v, z);
-  o.push_back(handle("ref", G.refX(), G.barY, SK_ColorWHITE, fmt("A4 reference %.0f Hz", G.ref), {"ref"}, [G](DeviceState& s, SkPoint p, SkPoint) {
+  o.push_back(handle("ref", G.refX(), G.barY, SK_ColorWHITE, fmt("A reference %.0f Hz", G.ref), {"ref"}, [G](DeviceState& s, SkPoint p, SkPoint) {
     s.v["ref"] = std::round(400 + 80 * clampd((p.x() - G.refL()) / (G.refR() - G.refL()), 0, 1));
   }));
   o.push_back(handle("trans", G.trX(), G.barY, SK_ColorWHITE, fmt("Transpose %+d", G.trans), {"trans"}, [G](DeviceState& s, SkPoint p, SkPoint) {

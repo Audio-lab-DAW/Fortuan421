@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "core/note_name.h"
 #include "core/text.h"
 #include "core/ui/theme.h"
 #include "devices/song_link.h"
@@ -85,10 +86,7 @@ const Type& typeOf(const std::string& id) {
   return kTypes[std::size(kTypes) - 1];
 }
 
-std::string noteName(int pad) {
-  static const char* n[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-  return std::string(n[pad % 12]) + std::to_string(3 + pad / 12);
-}
+std::string noteName(int pad) { return fn::noteName(36 + pad); }
 
 Value list(const DeviceState& s) {
   auto it = s.nest.find("pads");

@@ -16,7 +16,7 @@ namespace fn::dev::pads {
 
 struct Type { const char *id, *name; SkColor color; };
 const Type& typeOf(const std::string& id);
-std::string noteName(int pad);                 // "C3" for the first
+std::string noteName(int pad);                 // "C1" for the first
 inline bool own(const std::string& key) { return key.rfind("pad:", 0) == 0; }
 
 fm::Value list(const DeviceState& s);          // the 16 pads, the default kit when the song has none

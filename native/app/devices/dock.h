@@ -124,6 +124,8 @@ class DevicesDock : public ui::View {
   void lanesChanged();            // a lane came, went or was drawn: every dial looks at its own again
   void updateLooks(double beat);  // every frame is fine: asks at most 30 times a second, only for dials that move
   std::function<void(int track, const std::string& fx)> freezeUpTo;  // the effect menu's "Freeze up to here"; not set = no such row
+  // how late a device is, as words: fx = its place in the track, -1 = the instrument, -2 = the whole track; "" = not known
+  std::function<std::string(const std::string& track, int fx)> delay;
   std::function<void(int track, const std::string& fx)> fair;  // Alt + click on an effect's on/off
   std::function<void(const DeviceState& plugin)> openPlugin;  // a VST3 slot's Open button
   std::function<void(const DeviceState& plugin)> openPluginWindow;  // and its picture, the door to its window
@@ -174,10 +176,36 @@ class DevicesDock : public ui::View {
   // the devices that show what their engine tells of them (a Ducker, InstPic::told), each with what takes a report
   using TakeReport = std::function<void(int count, const std::vector<float>& v)>;
   void eachTelling(const std::function<void(const std::string& id, const TakeReport& take)>& f);
-  // an effect dragged by its name (drag.h): the track under a window point (-2 none, -1 the Master) and where that one shows;
-  // and the move itself: place `slot` of a track to place `at` of `to` (-1 = its end), one undo step
+  // an effect dragged by its name (drag.h): the track under a window point (-2 none, -1 the Master) and where that one shows
   std::function<int(SkPoint win, SkRect& shown)> trackAt;
-  std::function<void(int track, int slot, int to, int at, bool copy)> moveDevice;
+  std::function<void(int to, bool copy)> onMoved;  // devices went to another track
+  // the instrument and the effects of a track in one undo step
+  std::function<void(int track, fm::Value inst, fm::Value fx, const char* label)> writeDevices;
+  // ---- devices picked in the chain and their groups (devices/dock_groups.cpp, song/fx_groups.h)
+  const std::vector<std::string>& picked() const { return fPicks; }  // in the order they show; "inst" = the instrument
+  void pick(std::vector<std::string> ids);                           // these and no others
+  void pickDevice(const std::string& id, uint32_t mods);             // as a click on its name does
+  bool groupPicked();                                                // Cmd+G; false = it can't be, a line says why
+  bool ungroupPicked();
+  void ungroup(const std::string& group);
+  const std::vector<ChainGroup>& groups() const { return fGroups; }  // of the shown track
+  void foldGroup(const std::string& group);
+  void renameGroup(const std::string& group);
+  std::vector<ui::MenuItem> groupMenu(const std::string& group);
+  // the editing commands go to the picked devices while the keyboard is with them: true = done here
+  bool runCommand(const std::string& id);
+  bool takesCommand(const std::string& id) const;
+  std::function<bool(const KeyEvent&)> areaKey;                      // the registry's keys of the arrangement
+  bool key(const KeyEvent& e) override;
+  bool canFocus() const override { return !fPicks.empty(); }
+  // ---- the user's library (core/library.h): the app keeps the chains
+  // ids of a track's devices into the library under a name the user is asked for
+  std::function<void(int track, const std::vector<std::string>& ids, const std::string& name)> saveChain;
+  // a chain of the library is dragged over the devices, let go, or added: before = the device it comes in front of ("" = the end)
+  struct ChainInfo { std::string path, name; bool inst = false, note = false, fx = true; };
+  void dragChain(const ChainInfo& c, int phase, SkPoint win);
+  std::function<void(int track, const std::string& path, const std::string& before)> addChain;
+  SkRect libraryDrop() const { return fDrag && fLibOn ? fLibAt : SkRect::MakeEmpty(); }  // where a dragged device can be let go to keep it
   // a merged device's mode switch (family.h): another type in the same place, its lanes and links go along
   void switchMode(const std::string& id, int mode);
   std::vector<ui::MenuItem> modeItems(const std::string& id);  // the modes as menu entries ({} = a device of its own)
@@ -304,6 +332,28 @@ class DevicesDock : public ui::View {
   void pickDevice(const DeviceDef& d, const std::string& preset);  // a double-click, Enter or Add in the browser
   void showPreset(const std::string& id, const std::string& preset);  // the device just put into the song has it
   void dragDevice(const std::string& id, int phase, SkPoint win, bool copy);
+  void dragSome(const std::vector<std::string>& ids, const std::string& what, int phase, SkPoint win, bool copy);
+  void moveSome(int from, const std::vector<std::string>& ids, int to, const std::string& before, bool note, bool copy);
+  bool overLibrary(SkPoint win);
+  void keepInLibrary(const std::vector<std::string>& ids);
+  std::vector<std::string> fPicks;
+  std::string fPickFrom;  // where a range begins
+  std::vector<ChainGroup> fGroups;
+  std::vector<ChainGroup> groupsNow() const;
+  const ChainGroup* groupOf(const std::string& group) const;
+  bool folded(const std::string& group) const;
+  std::vector<std::string> order() const;  // the shown devices' ids
+  void showPicks();
+  bool hasKeys() const;  // the keyboard is with the devices, not in the browser
+  void copyDevices(const std::vector<std::string>& ids);
+  void pasteDevices(const std::string& after);
+  void duplicateDevices(const std::vector<std::string>& ids);
+  void deleteDevices(const std::vector<std::string>& ids);
+  void switchDevices(const std::vector<std::string>& ids, int on = -1);
+  std::vector<ui::MenuItem> pickedMenu();
+  std::vector<ui::MenuItem> withGroup(std::vector<ui::MenuItem> items, const std::string& id);
+  bool fLibOn = false, fLibIn = false;
+  SkRect fLibAt = SkRect::MakeEmpty();
   void dragNew(const DeviceDef& d, const std::string& preset, int phase, SkPoint win);  // out of the browser: 1 it moves, 2 let go, 3 given up
   bool overRow(SkPoint win) const;
   int landing(SkPoint win, bool note);  // the gap of the row it would land in, -1 = none here
@@ -335,7 +385,9 @@ class DevicesDock : public ui::View {
   void insertAt(bool note, const std::string& before, bool plug);
   std::function<void()> fAskDone;
   void fxOnOff();
-  void editFx(const std::function<void(std::vector<fm::Value>&)>& f);  // the effects list changed: one step, a new scene
+  // the effects list changed: one step, a new scene; label = what Undo calls it
+  void editFx(const std::function<void(std::vector<fm::Value>&)>& f, const char* label = nullptr);
+  void writeFx(std::vector<std::pair<int, fm::Value>> perTrack, const char* label);
   OwnPresets fOwn;
   MacroPanel* fMacros = nullptr;
   void syncMacros();

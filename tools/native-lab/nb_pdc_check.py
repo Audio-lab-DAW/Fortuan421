@@ -47,10 +47,12 @@ def frm(*ids): return [{"from": i} for i in ids]
 
 # one device on the left track, the right one bare: the old app's latency for it at 48 and 44.1 kHz
 BELL = [{"t": "peaking", "f": 1500, "g": 3, "q": 1, "on": True, "sl": 12, "pl": "st"}]
-DEV = [("comp", {}, 288, 264), ("ott", {}, 288, 264), ("mband", {}, 298, 273), ("limit", {"look": 3}, 144, 132), ("limit", {"look": 3, "style": "aggressive"}, 36, 33), ("limit", {"look": 3, "style": "tp4"}, 162, 150),
+# 24 Dec 2026: a new comp, ott, mband or trans answers at once ("look": 0); one from an older song has no "look" and waits as it always did
+DEV = [("comp", {"look": 0}, 0, 0), ("ott", {"look": 0}, 0, 0), ("mband", {"look": 0}, 0, 0), ("trans", {"look": 0}, 0, 0),
+       ("comp", {}, 288, 264), ("ott", {}, 288, 264), ("mband", {}, 298, 273), ("trans", {}, 96, 88), ("comp", {"look": 6}, 288, 264), ("mband", {"look": 6.2}, 298, 273), ("limit", {"look": 3}, 144, 132), ("limit", {"look": 3, "style": "aggressive"}, 36, 33), ("limit", {"look": 3, "style": "tp4"}, 162, 150),
        ("limit", {"look": 5}, 240, 221), ("gate", {"look": 3, "thr": -90}, 144, 132), ("vocoder", {}, 214, 196), ("pshift", {}, 2048, 2048), ("pcorr", {}, 2048, 2048), ("reson", {}, 2048, 2048),
        ("crk", {}, 45, 45), ("voice", {}, 1129, 1038), ("duck", {"la": 5}, 240, 221), ("clip", {"ph": "lin", "os": "8x"}, 85, 83), ("clip", {"ph": "lin", "os": "2x", "tp": False}, 35, 35),
-       ("trans", {}, 96, 88), ("trans", {"look": 5}, 240, 221), ("snps", {}, 367, 340), ("eq", {"lin": True, "bands": BELL}, 2048, 2048), ("eq", {"bands": BELL}, 0, 0), ("drive", {}, 0, 0)]
+       ("trans", {"look": 2}, 96, 88), ("trans", {"look": 5}, 240, 221), ("snps", {}, 367, 340), ("eq", {"lin": True, "bands": BELL}, 2048, 2048), ("eq", {"bands": BELL}, 0, 0), ("drive", {}, 0, 0)]
 CLEAN = {"comp", "limit", "gate", "duck", "eq", "clip"}   # these leave the quiet noise as it is: its arrival can be measured exactly
 bad = []; heard = []
 for t, p, a, b in DEV:
@@ -62,7 +64,7 @@ for t, p, a, b in DEV:
 check(not bad, "%d devices at two rates: each counts what the old app counted" % len(DEV), bad)
 check(not heard, "the track with the device and the bare one arrive on the same frame (rendered sound)", heard)
 
-L = dev("limit"); C = dev("comp"); E = dev("eq", lin=True, bands=BELL)
+L = dev("limit"); C = dev("comp", look=6); E = dev("eq", lin=True, bands=BELL)
 x = render(scene([track("a", -1), track("b", 1), bus("g", "group", E, C)], {"@master": frm("g", "b"), "g": frm("a")}))
 check((late(x[0]), late(x[1])) == (2336, 2336), "devices on a group: the tracks outside it wait", [late(x[0]), late(x[1])])
 def ret(vol): return [track("a", -1, E), track("b", 1), bus("r", "return", C, vol=vol)], {"@master": frm("a", "b", "r"), "r": [{"from": "b", "send": 1}]}

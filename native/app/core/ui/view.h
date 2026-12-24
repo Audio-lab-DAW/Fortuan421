@@ -127,6 +127,7 @@ class View {
   bool enabled() const { return fEnabled; }
   void setEnabled(bool e);
   std::string tip;           // tooltip text ("" = none)
+  std::function<std::string()> tipFirst;  // a line above the tip, asked for when it shows (for what changes by itself)
   std::string cmd;           // the command this control runs: its tooltip and hint show that command's current key
   bool question = false;     // a question or a notice with its own answer buttons: it has no pill
   View* ear = nullptr;       // a child that stands outside the frame and still takes the pointer (a window's pill)
@@ -467,6 +468,10 @@ class Window {
   void animate(View* v);
   void wakeAt(View* v, double t);
   void useOverlay(View* v);
+  // inside paintOverlay(): the finished picture under the overlays, drawn again inside `r` (the canvas's own points), dy points
+  // lower, through `p` (its colour filter makes a new colour of what is there). One small quad: nothing is read back from
+  // the screen and nothing is copied. false = not in an overlay
+  bool drawUnder(SkCanvas* c, const SkRect& r, float dy, const SkPaint& p);
   void overlayMoved(View* v);
   float pixelScale() const { return fScale * fTheme.zoom; }
   void dropOverlay(View* v);
@@ -521,6 +526,8 @@ class Window {
   void keptStale(const View* v, const SkRect& r);
   bool keepUp(SkCanvas* c, const Ctx& x);  // the finished picture of floating.kept is right again; false = there is none
   void paintOverlays(SkCanvas* target, const Ctx& x);
+  bool fInOverlays = false;
+  SkMatrix fOverlayBase;  // the target's own matrix while the overlays are painted
   bool shown(const View* v) const;
   bool step(int widthPx, int heightPx, float scale, double now);
   void setHover(View* v);

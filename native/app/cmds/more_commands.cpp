@@ -532,6 +532,7 @@ void installMoreCommands(AppCore& app) {
     }));
   C("track.mute", "Mute the selected track", "Edit", "mute track", S([](ui::ArrangeScreen* a, song::Song*) { a->toggleTrack(a->selTrack, "mute"); }));
   C("track.solo", "Solo the selected track", "Edit", "solo track", S([](ui::ArrangeScreen* a, song::Song*) { a->toggleTrack(a->selTrack, "solo"); }));
+  C("track.soloOnly", "Solo only the selected tracks, and back", "Edit", "solo exclusive alone only this track", S([](ui::ArrangeScreen* a, song::Song*) { a->soloOnly(selTracks(a)); }));
   C("track.clearSolos", "Clear every solo", "Edit", "solo off unsolo all tracks", S([](ui::ArrangeScreen* a, song::Song*) { a->clearSolos(); }));
   C("track.group", "Group the selected tracks", "Edit", "group folder bus", S([ap](ui::ArrangeScreen* a, song::Song* s) {
       std::vector<int> ts = selTracks(a);
@@ -633,6 +634,10 @@ void installMoreCommands(AppCore& app) {
       bool shown = false;
       for (auto& l : s->tracks[t].lanes) if (l.key == "vol") shown = true;
       if (s->showLane(t, "vol", !shown)) a->edited(false);
+    }));
+  C("track.splitPan", "Split stereo pan on or off", "Edit", "pan stereo split left right channel place width", S([](ui::ArrangeScreen* a, song::Song* s) {
+      const int t = a->selTrack;
+      if (t >= 0 && t < (int)s->tracks.size()) a->splitPan(t, !s->tracks[(size_t)t].split);
     }));
   C("clip.quantize16", "Quantize the selected clip (1/16)", "Edit", "quantize sixteenth grid", S([](ui::ArrangeScreen* a, song::Song* s) {
       int n = 0;

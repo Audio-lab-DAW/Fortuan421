@@ -35,6 +35,10 @@ void MixerStrip::placeLevels() {
     fDimR = SkRect::MakeXYWH(pad + w3 + 3, h - 21, w3, 16);
     fSwapR = SkRect::MakeXYWH(pad + 2 * (w3 + 3), h - 21, w3, 16);
   }
+  if (o.impact && bottom - top > 150) {  // the performance impact, over the buttons
+    fImpact = SkRect::MakeLTRB(pad, bottom - kImpactH, W - pad, bottom);
+    bottom = fImpact.top() - 4;
+  }
   float left = pad;
   if (wideMaster) {
     fReads = SkRect::MakeLTRB(pad, top, pad + kReadsW, bottom);

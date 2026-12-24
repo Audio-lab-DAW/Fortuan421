@@ -9,7 +9,9 @@
 // (10 ms); position, size, pitch, scatter and spread take effect on the next grain (grains already sounding keep theirs), so a
 // turned knob never clicks. One random stream per device, seeded from the page's device id (p._nbid): playback and bounce of the
 // same song make the same grains. The cloud goes on after the input stops; unfrozen, after a ring length (about 5 s) of silence in and out the device
-// sleeps (ring cleared) until sound comes again; frozen it keeps playing. AudioLab's own code.
+// sleeps (ring cleared) until sound comes again; frozen it keeps playing. A cloud that is frozen while its ring holds nothing yet
+// (a preset with Freeze on at the start of a song) first takes in as much sound as its grains reach back, then freezes: the same
+// as in Keystone, where Freeze pressed while nothing rang holds the first sound. AudioLab's own code.
 #pragma once
 #include <cmath>
 #include <cstdint>
@@ -25,7 +27,8 @@ struct Clouds : Processor {
     static constexpr int NE = 1024, NG = 64;
     const double sr; int64_t M = 0, Lb = 0; double sm, sf, R; double EDGE[NE + 2];
     std::vector<double> b[2]; double hx[2] = {0, 0}, hy[2] = {0, 0};
-    int64_t wn = 0; double gw = 1, cd = 0; uint32_t s = 1; int cnt = 0;
+    int64_t wn = 0, heard = 0; bool held = false;   // samples in the ring since the first sound; frozen, with something in it
+    double gw = 1, cd = 0; uint32_t s = 1; int cnt = 0;
     struct Grain { bool on = false, rev = false; double A = 0, r = 1, il = 1, cl = 1, cr = 1; int64_t len = 1, t = 0; } G[NG];
     struct Tg { double pos = 400, size = 120, pitch = 0, scat = .3, pj = 0, rev = 0, spread = .7, fb = .2, mix = .5, out = 1, dens = 20, chaos = .5, edge = .404, nrm = 1; bool fz = false; } T;
     struct Cur { double fb = 0, mix = 0, out = 1, nrm = 1, edge = .4; } c;
@@ -84,17 +87,25 @@ struct Clouds : Processor {
     }
     void clearAll() {
         std::fill(b[0].begin(), b[0].end(), 0.0); std::fill(b[1].begin(), b[1].end(), 0.0);
-        for (auto& g : G) g.on = false; hx[0] = hx[1] = hy[0] = hy[1] = 0; cd = 0;
+        heard = 0; held = false; for (auto& g : G) g.on = false; hx[0] = hx[1] = hy[0] = hy[1] = 0; cd = 0;
+    }
+    int64_t reach() const {   // how far back the grains read, in samples
+        const double r = std::exp(std::min(24.0, T.pitch + T.pj * 12) * LN2 / 12);
+        return (int64_t)std::min((double)Lb - 8, std::max((T.pos * .001 + T.scat * .5) * sr, 4 + T.size * .001 * sr * r)) + (int64_t)(.05 * sr);
     }
     void process(const float* iL, const float* iR, float* oL, float* oR, int n) override {
         if (!seeded) seed();
         if (dirty) targets();
         bool silentIn = true; for (int i = 0; i < n && silentIn; i++) if (iL[i] != 0 || iR[i] != 0) silentIn = false;
-        if (sleeping) { if (silentIn && !T.fz) { for (int i = 0; i < n; i++) oL[i] = oR[i] = 0.f; return; } sleeping = false; }
+        if (sleeping) { if (silentIn && !held) { for (int i = 0; i < n; i++) oL[i] = oR[i] = 0.f; return; } sleeping = false; }
+        if (!T.fz) held = false;
+        const int64_t need = T.fz ? reach() : 0;
         const double base = sr / T.dens; double peak = 0;
         for (int i = 0; i < n; i++) {
             c.fb += (T.fb - c.fb) * sm; c.mix += (T.mix - c.mix) * sm; c.out += (T.out - c.out) * sm; c.nrm += (T.nrm - c.nrm) * sm; c.edge += (T.edge - c.edge) * sm;
-            gw += ((T.fz ? 0 : 1) - gw) * sf;
+            if (T.fz && !held && heard >= need) held = true;
+            if (heard < Lb && (heard > 0 || iL[i] != 0 || iR[i] != 0)) heard++;
+            gw += ((held ? 0 : 1) - gw) * sf;
             cd -= 1; for (int q = 0; q < 2 && cd <= 0; q++) { spawn(); cd += base * (1 - T.chaos + 2 * T.chaos * rnd()); }
             double wl = 0, wr = 0; const double edge = c.edge;
             for (int k = 0; k < NG; k++) {
@@ -118,7 +129,7 @@ struct Clouds : Processor {
             if (gw > 1e-4) wn++;
         }
         if ((++cnt & 15) == 0) flushTiny();
-        if (silentIn && !T.fz && peak < 1e-10) { quiet += n; if (quiet >= (long)Lb) { sleeping = true; quiet = 0; clearAll(); } } else quiet = 0;
+        if (silentIn && !held && peak < 1e-10) { quiet += n; if (quiet >= (long)Lb) { sleeping = true; quiet = 0; clearAll(); } } else quiet = 0;
     }
     void flushTiny() override { z(hx[0]); z(hx[1]); z(hy[0]); z(hy[1]); }
 };

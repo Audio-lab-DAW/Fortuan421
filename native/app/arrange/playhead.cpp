@@ -8,6 +8,7 @@
 #include "arrange/draw_util.h"
 #include "include/core/SkPath.h"
 #include "include/effects/SkGradientShader.h"
+#include "include/effects/SkRuntimeEffect.h"
 
 namespace fn::ui::ph {
 namespace {
@@ -25,6 +26,32 @@ SkPaint pen(SkColor c, float w) {
   return p;
 }
 float lerp(float a, float b, float t) { return a + (b - a) * t; }
+SkRect lineRect(const View* v, const Look& l, float px, float top, float bottom) {
+  const float k = v->pixelScale(), lw = 1 / k + (l.width - 1);
+  return LinePos::line(v, px, l.style == "hair" && l.width <= 1 ? (k >= 1.5f ? 3 : 2) / k : lw, top, bottom);  // bold: a crisp 2-3 device pixels
+}
+// keepSeen: from the ground's colour to what lies over the line there. The same numbers as seenOn()
+constexpr float kSinkA = 0.26f, kSinkB = 0.34f;  // so much difference in lightness or less: sunk in .. or more: left alone. A narrow step: a light
+// line half way to dark is as bright as the ground itself
+constexpr char kSeenSkSL[] = R"(
+uniform float line;
+uniform float strength;
+half4 main(half4 g) {
+  float l = dot(float3(g.rgb), float3(0.299, 0.587, 0.114));
+  float a = strength * (1 - smoothstep(0.26, 0.34, abs(l - line)));
+  half3 ink = l > 0.5 ? g.rgb * 0.16 : mix(g.rgb, half3(1), 0.92);
+  return half4(ink * half(a), half(a));
+}
+)";
+SkRuntimeEffect* seenEffect() {
+  static sk_sp<SkRuntimeEffect> e = [] {
+    auto r = SkRuntimeEffect::MakeForColorFilter(SkString(kSeenSkSL));
+    if (!r.effect) std::fprintf(stderr, "playhead: %s\n", r.errorText.c_str());
+    return r.effect;
+  }();
+  return e.get();
+}
+float lightness(SkColor c) { return (0.299f * SkColorGetR(c) + 0.587f * SkColorGetG(c) + 0.114f * SkColorGetB(c)) / 255; }
 SkFont numFont(const Ctx& x, float size = 9) {
   SkFont f = x.text.mono();
   f.setSize(size);
@@ -67,9 +94,8 @@ float lineTop(const Look& l, const Rows& r) {
 
 void line(SkCanvas* c, const View* v, const Look& l, SkColor col, float px, float top, float bottom, bool dashed) {
   if (bottom <= top) return;
-  const float k = v->pixelScale(), lw = 1 / k + (l.width - 1);
-  const float w = l.style == "hair" && l.width <= 1 ? (k >= 1.5f ? 3 : 2) / k : lw;  // bold: a crisp 2-3 device pixels
-  const SkRect r = LinePos::line(v, px, w, top, bottom);
+  const float lw = 1 / v->pixelScale() + (l.width - 1);
+  const SkRect r = lineRect(v, l, px, top, bottom);
   if (dashed) {  // the count-in: the song has not started
     for (float y = top; y < bottom; y += 7) c->drawRect(SkRect::MakeLTRB(r.left(), y, r.right(), std::min(bottom, y + 3.5f)), fillP(col));
     return;
@@ -84,10 +110,34 @@ void line(SkCanvas* c, const View* v, const Look& l, SkColor col, float px, floa
 
 void clipPiece(SkCanvas* c, const View* v, const Look& l, SkColor clip, float alpha, float px, float top, float bottom) {
   if (bottom <= top) return;
-  const float k = v->pixelScale(), lw = 1 / k + (l.width - 1);
-  const float w = l.style == "hair" && l.width <= 1 ? (k >= 1.5f ? 3 : 2) / k : lw;
-  // lighter than the clip itself, so the line never sinks into a clip of its own colour
-  c->drawRect(LinePos::line(v, px, w, top, bottom), fillP(withAlpha(mix(clip, SK_ColorWHITE, 0.5f), alpha)));
+  c->drawRect(lineRect(v, l, px, top, bottom), fillP(withAlpha(clipTint(clip), alpha)));
+}
+// lighter than the clip itself, so the line never sinks into a clip of its own colour
+SkColor clipTint(SkColor clip) { return mix(clip, SK_ColorWHITE, 0.5f); }
+
+float seenShare(const Look& l, const Now& n) { return std::sqrt(lineAlpha(l, n)) * (n.rec && l.recLook ? 0.45f : 0.9f); }
+
+void keepSeen(SkCanvas* c, View* v, const Look& l, SkColor col, float strength, float px, float top, float bottom) {
+  if (!l.contrast || bottom <= top || strength <= 0.01f || !v->window()) return;
+  SkRuntimeEffect* fx = seenEffect();
+  if (!fx) return;
+  const SkRect r = lineRect(v, l, px, top, bottom);
+  // three looks at the ground, a little above, a little below and at the place itself, mixed evenly: over a thin line or
+  // the edge of a wave the playhead goes over in steps instead of jumping between light and dark
+  constexpr float kAt[] = {-1.5f, 1.5f, 0};
+  const float want = strength;
+  for (int i = 0; i < 3; ++i) {
+    const float u[2] = {lightness(col), want / (3 - i * want)};
+    SkPaint p;
+    p.setColorFilter(fx->makeColorFilter(SkData::MakeWithCopy(u, sizeof u)));
+    if (!v->window()->drawUnder(c, r, kAt[i], p)) return;
+  }
+}
+
+SkColor seenOn(SkColor col, SkColor ground, float strength) {
+  const float l = lightness(ground), t = std::clamp((std::fabs(l - lightness(col)) - kSinkA) / (kSinkB - kSinkA), 0.f, 1.f);
+  const SkColor ink = l > 0.5f ? mix(ground, SK_ColorBLACK, 0.84f) : mix(ground, SK_ColorWHITE, 0.92f);
+  return mix(col, ink, strength * (1 - t * t * (3 - 2 * t)));
 }
 
 void levelTick(SkCanvas* c, SkColor clip, float px, float cy, float level) {

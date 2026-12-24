@@ -8,6 +8,7 @@
 #include "core/templates.h"
 #include "core/sound_page.h"
 #include "ctl/focus_box.h"
+#include "core/library.h"
 #include "core/track_presets.h"
 #include "mixer/mixer.h"
 #include "spectral/view.h"
@@ -41,6 +42,7 @@
 #include "rest/rest_util.h"
 #include "rest/rest.h"
 #include "lessons/lessons.h"
+#include "tips/tips_window.h"
 #include "workshop/workshop.h"
 #include "include/core/SkCanvas.h"
 #include "frame/settings_playhead.h"
@@ -178,19 +180,27 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fArr->edited(reload);
   };
   fDevices->writeEffects = [this](const std::vector<std::pair<int, fm::Value>>& x, const char* label) {
-    if (song::Song* s = fArr->song(); s && s->setEffects(x, label)) fArr->edited(true);
+    auto per = x;
+    for (auto& p : per) if (isMasterAt(p.first)) p.first = -1;
+    if (song::Song* s = fArr->song(); s && s->setEffects(per, label)) fArr->edited(true);
   };
   fDevices->trackAt = [this](SkPoint w, SkRect& r) {
     if (ui::MixerPanel* m = fArr->mixer(); m && !m->hidden())
       if (const ui::View* s = m->stripAt(w)) { r = s->winRect(); return m->trackUnder(w); }
     return fArr->trackUnder(w, r);
   };
-  fDevices->moveDevice = [this](int t, int slot, int to, int at, bool copy) {
+  fDevices->onMoved = [this](int to, bool copy) {
     song::Song* s = fArr->song();
-    if (!s) return;
-    s->moveFxTo(t, slot, to, at, copy);
-    fArr->edited(true);
-    if (to != t) fUi.notify(std::string(copy ? "Copied" : "Moved") + " to " + (to < 0 ? "Master" : s->tracks[(size_t)to].name), 1);
+    if (s) fUi.notify(std::string(copy ? "Copied" : "Moved") + " to " + (isMasterAt(to) ? "Master" : s->tracks[(size_t)to].name), 1);
+  };
+  fDevices->writeDevices = [this](int t, fm::Value inst, fm::Value fx, const char* label) {
+    song::Song* s = fArr->song();
+    if (!s || t < 0 || t >= (int)s->tracks.size()) return;
+    fm::Tx tx = s->store().begin(label);
+    const fm::Path at{fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)t)};
+    tx.set({at[0], at[1], fm::Seg::key(fm::key("inst"))}, std::move(inst));
+    tx.set({at[0], at[1], fm::Seg::key(fm::key("fx"))}, std::move(fx));
+    if (tx.commit()) fArr->edited(true);
   };
   fDevices->swapMode = [this](int t, const std::string& id, fm::Value v, const std::vector<dev::KnobMove>& moves, const std::string& device, const std::string& label) {
     song::Song* s = fArr->song();
@@ -240,10 +250,13 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     // an automated one goes on as in the track's header: it writes the lane while that records, else the lane is switched off
     const std::string pid = "t:" + tr.id + ":" + k;
     const auto lane = s->pauto.find(pid);
-    if (fStripTurns || (lane != s->pauto.end() && !lane->second.empty() && !s->laneOff(pid))) {
-      const double n = std::string(k) == "pan" ? (v + 1) / 2 : v;
+    if (fStripTurns || (lane != s->pauto.end() && !lane->second.empty() && !s->laneOff(pid)) || !fArr->severalTracks(t).empty()) {
+      const bool pan = std::string(k) == "pan";
+      const double n = pan ? (v + 1) / 2 : v;
+      if (!fStripTurns) fArr->withStart(t, k, pan ? (tr.pan + 1) / 2 : tr.vol);  // the other selected tracks go along (many_tracks.cpp)
       if (!fStripTurns || !commit) fArr->touchParam(t, k, n, fStripTurns ? 1 : 0);
-      if (commit) fArr->touchParam(t, k, n, 2);
+      fArr->withMove(n);
+      if (commit) { fArr->touchParam(t, k, n, 2); fArr->withEnd(); }
       fStripTurns = !commit;
       return;
     }
@@ -262,10 +275,11 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
       s->label((pan ? "Pan " : "Volume ") + tr.name);
       s->setTrackNum(t, k, v);
     }
-    fArr->mixer()->along(t, pan ? -9 : v, pan ? v : -9, commit ? 2 : 0);
+    fArr->mixer()->along(t, pan ? -9 : v, pan ? s->tracks[t].split ? song::panSide((s->tracks[t].panL + s->tracks[t].panR) / 2, v) : v : -9, commit ? 2 : 0);
     if (!commit) return;
     fArr->edited(false);
   };
+  fDevices->strip()->screen = fArr;
   fDevices->trackNow = [this](int t, double v, double p) {
     const song::Song* s = fArr->song();
     return s && t >= 0 && t < (int)s->tracks.size() ? std::pair{fArr->volNow(s->tracks[t]), fArr->panNow(s->tracks[t])} : std::pair{v, p};
@@ -357,6 +371,11 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fDevices->voice = [this](const std::string& t) { return fFiles2 && fFiles2->voice() ? fFiles2->voice()->live(t) : nullptr; };
   fDevices->voiceAsk = [this](const std::string& t, dev::VoiceAsk what, SkPoint at) { if (fFiles2 && fFiles2->voice()) fFiles2->voice()->ask(t, what, at); };
   fDevices->freezeUpTo = [this](int t, const std::string& fx) { cmds::freezeUpTo(*this, t, fx); };
+  fDevices->delay = [this](const std::string& t, int fx) {
+    song::Engine& e = fArr->engine();
+    e.askLatencies();
+    return fx == -2 ? e.delayOfAll(t) : e.delayOf(t, fx);
+  };
   fDevices->fair = [this](int t, const std::string& fx) { if (fArr->onFair) fArr->onFair(t, fx); };
   fDevices->openPlugin = [this](const dev::DeviceState& s) {  // stage 13: the plug-in's own panel
     auto get = [&](const char* k) { auto it = s.s.find(k); return it == s.s.end() ? std::string() : it->second; };
@@ -758,6 +777,20 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   C("mix.routing", "Routing map", "View", mx([](ui::MixerPanel* m) { m->openRouting(); }));
   C("mix.guardToggle", "Headroom guard: on or off", "Edit", mx([](ui::MixerPanel* m) { m->setGuard(!m->guardOn()); }));
   C("mix.guardReset", "Headroom guard: reset to 0 dB", "Edit", mx([](ui::MixerPanel* m) { m->resetGuard(); }));
+  {  // the performance impact: switching it on also opens the Mixer, where it is to be seen
+    frame::CommandDef d;
+    d.id = "mixer.impact"; d.title = "Performance impact in the Mixer"; d.group = "View"; d.keywords = "cpu load processor heavy tracks devices usage";
+    d.run = [this, mx] {
+      auto turn = [](ui::MixerPanel* m) { m->opts.impact = !m->opts.impact; m->optsChanged(); };
+      if (fArr->mixer()->opts.impact) turn(fArr->mixer());
+      else mx(turn)();
+    };
+    d.checked = [this] { return fArr->mixer()->opts.impact; };
+    fFrame->cmds.add(std::move(d));
+  }
+  fArr->mixer()->impact.read = [this](std::map<std::string, song::Engine::TrackLoad>& out) { return fArr->engine().trackLoads(out); };
+  fArr->mixer()->impact.gaps = [this] { return fArr->engine().dropouts(); };
+  fArr->mixer()->freeze = [this](int t, bool on) { on ? cmds::freezeAsk(*this, {t}) : cmds::unfreezeTracks(*this, {t}); };
   fArr->mixer()->runCmd = [this](const std::string& id) { fFrame->cmds.run(id); };  // task WLP4: the Master's Fit to headroom
 
   // the Mixer as in the web app: a double-click on a channel or an effect goes to the devices; Mono, Dim and L/R
@@ -795,6 +828,30 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     d.id = id; d.title = title; d.group = "Help"; d.run = std::move(run); d.keywords = kw;
     fFrame->cmds.add(std::move(d));
   };
+  fArr->prefItem = [this](const std::string& id, const std::string& label) {
+    ui::MenuItem m;
+    m.label = label;
+    const frame::SettingRow* r = frame::findSetting(id);
+    if (!r) { m.disabled = true; return m; }
+    m.tip = r->hint;
+    if (r->kind == frame::SettingRow::Toggle) {
+      m.check = true;
+      m.checked = fFrame->prefs.flag(id);
+      m.run = [this, id] { fFrame->prefs.set(id, frame::Json(!fFrame->prefs.flag(id))); };
+      return m;
+    }
+    for (const std::string& o : r->options) {
+      const size_t bar = o.find('|');
+      ui::MenuItem k;
+      k.label = o.substr(bar == std::string::npos ? 0 : bar + 1);
+      k.check = true;
+      k.checked = fFrame->prefs.text(id) == o.substr(0, bar);
+      if (k.checked) m.value = k.label.substr(0, k.label.find(" ("));  // what is chosen now stands in the row
+      k.run = [this, id, v = o.substr(0, bar)] { fFrame->prefs.set(id, frame::Json(v)); };
+      m.kids.push_back(std::move(k));
+    }
+    return m;
+  };
   if (auto* cpu = fArr->cpuMeter()) {
     cpu->read = [this] { return fArr->engine().engineLoad(); };
     cpu->playing = [this] { return fArr->playing(); };
@@ -820,8 +877,10 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   cmds::installTrackMenu(*this);  // task RST-A: the track menus and the menu under the tracks (cmds/track_menu.cpp)
   rest::install(*this);              // task NGP7: the features behind the last parity commands (rest/)
   lessons::install(*this);           // task NGP4: Lessons (help.lessons, lm.*)
+  tips::install(*this);              // the Tips window (help.tips)
   tpl::install(*this);               // templates, New song (core/templates.cpp)
   wireClipDock();
+  library::install(*this);           // the user's library (core/library.cpp)
   trackpresets::install(*this);      // your own track presets (core/track_presets.cpp)
   fComfort = std::make_unique<Comfort>(*this);
   ui::SettingsMark* mark = fArr->settingsMark();
@@ -1087,6 +1146,7 @@ bool AppCore::isMasterAt(int t) const { return fArr->song() && t == (int)fArr->s
 void AppCore::feedDock() {
   trainHold();
   if (auto* cpu = fArr->cpuMeter()) cpu->sample(fArr->playing());  // the sound engine's load, at most once a second
+  fArr->mixer()->impactStep();  // and each channel's share, twice a second while the Mixer shows it
   // stage 9b: the shown track's levels into the meters of the dock's analysis devices (the dock skips unchanged values)
   auto meterOf = [this](int t) -> const song::Meter* {
     if (isMasterAt(t)) return &fArr->masterNow();

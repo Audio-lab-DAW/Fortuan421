@@ -157,6 +157,9 @@ struct Position {
     double framesPerBeat = 0;
 };
 Position position();        // atomics only: any thread, any time
+// which pass of the song plays (core/rand_range.h): a new number at Play, at a jump and with every round of the loop. The picks of
+// automation dots with a random range follow from it. Any thread
+uint32_t pass();
 // The song beat that was heard at steady-clock time ns (the way out to the speakers taken off, as for a take): where a note
 // played then belongs. Before a loop's wrap is taken into account it may lie before the loop start by the output's latency;
 // NaN = not playing. latencyRefresh() reads the output's latency again (asks the driver: when a recording starts).
@@ -174,5 +177,13 @@ void playedNotes(std::vector<PlayedNote>& out);
 // start again when an output opens. Atomics only: any thread, any time.
 struct Load { uint64_t renderNs = 0, frames = 0, aheadNs = 0, aheadFrames = 0, overloads = 0; double rate = 0; };
 Load load();
+
+// The same for each track and bus of the playing song and for the master ("@master"): time in its instrument, in each of its
+// devices (by the song's effect id) and in the rest (gain, pan, sends, sums), as running totals over `frames` frames. `gen`
+// changes with a new graph, whose totals start at 0. frozen = it plays the engine's own background recording. false = no
+// song, or the engine is busy with a command: ask again later (it never waits). Any thread; not for the audio thread.
+struct TrackCost { std::string id; bool inst = false, frozen = false; uint64_t instNs = 0, restNs = 0, frames = 0; std::vector<std::pair<std::string, uint64_t>> devs; };
+struct TrackCosts { uint64_t gen = 0; double rate = 0; std::vector<TrackCost> tracks; };
+bool trackCosts(TrackCosts& out);
 
 }  // namespace thal

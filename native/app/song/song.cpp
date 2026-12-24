@@ -1,9 +1,12 @@
 // Fortuan Native (task NUI stage 6): see song.h.
+#include "song/arrange_time.h"
 #include "song/song.h"
 
 #include "song/auto_colours.h"
+#include "song/fx_groups.h"
 #include "song/knobs.h"
 #include "song/env_layers.h"
+#include "song/auto_random.h"
 #include "song/shape.h"
 
 #include <algorithm>
@@ -72,6 +75,7 @@ std::vector<Pt> readPts(const Value& a) {
     p.v = std::clamp(num(q.get("v")), 0.0, 1.0);
     p.c = num(q.get("c"));
     p.s = std::string(q.get("s").str());
+    p.r = std::clamp(num(q.get("r")), 0.0, 1.0);
     p.raw = q;
     r.push_back(p);
   }
@@ -163,6 +167,7 @@ bool decodePart(const std::string& bytes, const Audio& a, std::vector<float>& L,
   return true;
 }
 }  // namespace
+std::vector<Pt> pointsOf(const Value& a) { return readPts(a); }
 
 Song::Song() {
   fStore.listen([this](fm::Store::Cause, const Value&, const Value&, const std::vector<fm::Op>& ops) { if (!onlyFlags(ops)) rebuild(); });
@@ -557,11 +562,17 @@ void Song::rebuild() {
     k.read = !t.find("read") || truthy(t.get("read"));
     k.vol = num(t.get("vol"), 0.8);
     k.pan = num(t.get("pan"), 0);
+    if (const Value sp = t.get("split"); sp.isObj()) {
+      k.split = truthy(sp.get("on"));
+      k.panL = std::clamp(num(sp.get("l"), -1), -1.0, 1.0);
+      k.panR = std::clamp(num(sp.get("r"), 1), -1.0, 1.0);
+    }
     k.bus = k.kind == "group" || k.kind == "return";
     k.group = k.kind == "group";
     k.fold = truthy(t.get("fold"));
     k.frozen = t.get("frz").isObj();
     k.hczd = t.get("hczd");
+    readVersions(t, k);
     Value La = t.get("lanes");
     for (size_t q = 0; q < La.size(); ++q) {
       std::string key = text(La.at(q));
@@ -574,7 +585,7 @@ void Song::rebuild() {
         std::string id = key.substr(2);
         Value lab = S.get("pautoL").get(id);
         if (lab.isStr()) l.label = text(lab);
-        else { const Knob kn = findKnob(T, id); l.label = kn ? kn.name() : id; }
+        else { const Knob kn = findKnob(T, id); l.label = kn ? kn.name() : splitLabel(id); }
         l.off = truthy(S.get("pautoOff").get(id));
       } else if (key.rfind("tk:", 0) == 0) {  // a take lane: shown while the track has takes (arrange/takes.h)
         if (!t.get("tk").isObj() && !t.get("tk").isArr()) continue;
@@ -849,7 +860,11 @@ void Song::recallMix(const Value& byId, const Value& master, bool lv, bool pn, b
     if (r.isObj()) {
       auto put = [&](const char* k, Value v) { if (!v.isNull()) t = fm::objWith(t, fm::key(k), v); };
       if (lv) put("vol", r.get("vol"));
-      if (pn) put("pan", r.get("pan"));
+      if (pn) {
+        put("pan", r.get("pan"));
+        if (r.get("split").isObj()) put("split", r.get("split"));
+        else if (t.get("split").isObj()) put("split", fm::objWith(t.get("split"), fm::key("on"), Value::boolean(false)));  // the snapshot was taken without a split
+      }
       if (ms) { put("mute", r.get("mute")); put("solo", r.get("solo")); }
       if (sd) { put("sends", r.get("sends")); put("sendPre", r.get("pre")); }
       if (fx) {
@@ -944,7 +959,9 @@ void Song::moveFx(int t, int from, int to) {
     if (from < 0 || from >= (int)xs.size()) return;
     Value v = xs[from];
     xs.erase(xs.begin() + from);
-    xs.insert(xs.begin() + std::clamp(to, 0, (int)xs.size()), v);
+    const int at = std::clamp(to, 0, (int)xs.size());
+    xs.insert(xs.begin() + at, v);
+    fxSettle(xs, (size_t)at, 1);
   });
 }
 
@@ -973,8 +990,12 @@ Value Song::fxValue(int t, int slot) const {
 }
 void Song::insertFx(int t, const Value& fx, int at) {
   if (!fx.isObj()) return;
-  Value n = freshFx(fx);
-  editFx("Paste effect", t, [&](std::vector<Value>& xs) { xs.insert(at < 0 || at > (int)xs.size() ? xs.end() : xs.begin() + at, n); });
+  Value n = fxTagged(freshFx(fx), {});
+  editFx("Paste effect", t, [&](std::vector<Value>& xs) {
+    const int i = at < 0 || at > (int)xs.size() ? (int)xs.size() : at;
+    xs.insert(xs.begin() + i, n);
+    fxSettle(xs, (size_t)i, 1);
+  });
 }
 void Song::moveFxTo(int t, int slot, int to, int at, bool copy) {
   Value v = fxValue(t, slot);
@@ -986,7 +1007,11 @@ void Song::moveFxTo(int t, int slot, int to, int at, bool copy) {
   editFx("Move effect", t, [&](std::vector<Value>& xs) { xs.erase(xs.begin() + slot); });
   amendNext();
   label(l);
-  editFx("Move effect", to, [&](std::vector<Value>& xs) { xs.insert(at < 0 || at > (int)xs.size() ? xs.end() : xs.begin() + at, v); });
+  editFx("Move effect", to, [&](std::vector<Value>& xs) {
+    const int i = at < 0 || at > (int)xs.size() ? (int)xs.size() : at;
+    xs.insert(xs.begin() + i, fxTagged(v, {}));
+    fxSettle(xs, (size_t)i, 1);
+  });
 }
 
 int Song::addReturn(const std::string& type, const std::vector<std::pair<std::string, double>>& defs, int from) {
@@ -1225,7 +1250,7 @@ std::string Song::clipScene(int ti, int ci, double sr, const std::string& audioD
   t = fm::objWith(t, fm::key("fx"), fm::makeArr(std::move(fx)));
   t = fm::objWith(t, fm::key("vol"), Value::num(1));
   t = fm::objWith(t, fm::key("pan"), Value::num(0));
-  for (const char* k : {"mute", "solo", "grp", "sends", "sendPre", "out"}) t = fm::objWithout(t, fm::key(k));
+  for (const char* k : {"split", "mute", "solo", "grp", "sends", "sendPre", "out"}) t = fm::objWithout(t, fm::key(k));
   Value s = fm::objWith(S, fm::key("tracks"), fm::makeArr({t}));
   s = fm::objWith(s, fm::key("mfx"), fm::makeArr({}));
   s = fm::objWith(s, fm::key("master"), Value::num(1));
@@ -1266,7 +1291,7 @@ std::string Song::sceneJsonPart(double sr, const std::string& audioDir, const Bo
     }
     if (!member && !(P.fx && P.level)) {
       t = fm::objWith(fm::objWith(t, fm::key("vol"), Value::num(1)), fm::key("pan"), Value::num(0));
-      for (const char* k : {"sends", "vca", "trim", "width", "phase"}) t = fm::objWithout(t, fm::key(k));
+      for (const char* k : {"split", "sends", "vca", "trim", "width", "phase"}) t = fm::objWithout(t, fm::key(k));
     }
     if (!P.clips.empty()) {
       std::vector<Value> cl;
@@ -1286,7 +1311,7 @@ std::string Song::sceneJsonPart(double sr, const std::string& audioDir, const Bo
         const std::string& key = fm::keyText(o->keyAt(k)), own = "t:" + id + ":";
         if (key.rfind(own, 0) != 0) continue;
         const std::string what = key.substr(own.size());
-        if (!P.fx || what == "vol" || what == "pan" || what.rfind("sd-", 0) == 0) A = fm::objWithout(A, o->keyAt(k));
+        if (!P.fx || what == "vol" || what == "pan" || what == "panl" || what == "panr" || what.rfind("sd-", 0) == 0) A = fm::objWithout(A, o->keyAt(k));
       }
     S = fm::objWith(S, fm::key("pauto"), A);
   }
@@ -1411,7 +1436,15 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
       const std::vector<Pt> pts = envPlay(t, (int)(&c - t.clips.data()), k);
       if (pts.empty()) continue;
       std::vector<Value> ps;
-      for (const Pt& p : bake(pts)) ps.push_back(fm::makeArr({Value::num(p.b), Value::num(p.v), Value::num(p.c)}));
+      std::vector<al::RandPt> rnd;
+      const std::vector<Pt> plain = bakeRandom(pts, rnd);
+      for (size_t i = 0; i < plain.size(); ++i) {
+        std::vector<Value> q = {Value::num(plain[i].b), Value::num(plain[i].v), Value::num(plain[i].c)};
+        if (!rnd.empty())
+          for (int j = 0; j < 2; ++j)
+            if (rnd[i].w[j] > 0) { q.push_back(Value::num(rnd[i].n[j])); q.push_back(Value::num(rnd[i].w[j])); }
+        ps.push_back(fm::makeArr(std::move(q)));
+      }
       E.set(fm::key(k), fm::makeArr(std::move(ps)));
       any = true;
     }

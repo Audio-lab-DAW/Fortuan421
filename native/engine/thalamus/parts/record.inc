@@ -295,6 +295,7 @@ static std::string tripCmd(const Msg& m) {
 // alengine 0.17 (task NB, input monitoring): {"cmd":"monitor","tracks":"[{\"id\":\"t3\",\"ch\":[0,1],\"mode\":\"in\"|\"auto\",
 // \"armed\":true}]","uid":"..."} the tracks that listen to the input (opened if needed, like record's); an empty list
 // ends monitoring (and closes the input when nothing records).
+static void lowTick(bool soon); static void lowMargin(uint32_t outBuf);   // low_buffer.inc
 static std::string monitorCmd(const Msg& m, bool addOk = false) {   // task NP 25: addOk for 'vxin'
     JValue a; std::string err;
     const std::string ts = m.has("tracks") ? m.str("tracks") : "[]";
@@ -322,9 +323,9 @@ static std::string monitorCmd(const Msg& m, bool addOk = false) {   // task NP 2
     const uint32_t ng = E.monGen.load() + 1; const int b = (int)(ng & 1);
     for (size_t i = 0; i < sl.size(); i++) E.monCfg[b][i] = sl[i];
     E.monCnt[b] = (int)sl.size();
-    const DeviceInfo od = E.dev ? deviceInfo(E.dev) : DeviceInfo();
-    E.monMargin = 128 + (int)std::max<uint32_t>(256, od.buffer);   // one quantum and the larger of a device buffer or 256 frames in hand
     E.monWant = !sl.empty() && E.inOn.load();
+    if (E.monWant.load()) lowTick(true);   // the small buffer first
+    const DeviceInfo od = E.dev ? deviceInfo(E.dev) : DeviceInfo(); lowMargin(od.buffer);
     E.monGen.store(ng, std::memory_order_release); frzMonitored();
     if (sl.empty()) inputIdle();
     const double rt = E.rate.load() > 0 ? E.rate.load() : 48000;

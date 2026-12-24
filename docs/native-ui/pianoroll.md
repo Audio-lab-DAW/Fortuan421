@@ -433,6 +433,25 @@ Code: `pianoroll/quiet_tools.cpp`, `song/clip_versions.cpp`. Checks: `tests/quie
   a click on a letter switches, each one undo step. The clip holds the version that plays, so the engine and every other view
   know nothing about it; `ver` is its letter and `vers` keeps the others (`notes`, `cc`, `pbr`). Linked copies switch together.
 
+## Velocity on the note, and moves with a window (24 Dec 2026)
+Ilja's picks 11, 20, 21, 22 and 27. Checks: `--only moves` (tests/note_moves_checks.h).
+- Velocity on the note: Cmd + Option (Ctrl + Alt) and drag a note up or down, one point is one step of 127, the number
+  stands beside it. A selected note takes all selected ones along, another note becomes the only selected one. A click with
+  the keys adds the note to the selection or takes it out. Copying off the grid with both keys still works when Option goes
+  down first and Cmd during the drag. In the tools Select, Draw, Paint, Hand and Slide.
+- Typed: Cmd + Option + V (`note.typeVelocity`) opens a small box at the notes: 0 to 127, or +10 / -10, then Enter. 0
+  becomes 1, a note of velocity 0 would be none.
+- `note_moves.{h,cpp}`: pure functions. `MoveEdit` (`moves_edit.h`) works out every result from the notes as they were when a
+  control first touched them, and finds its way through undo and redo. `moves_window.cpp`: one small window at a time.
+- Arpeggiate (`note.arpeggiate`): notes that start within 1/32 and sound together are a chord, played note by note until its end
+  or the next chord. Up, Down, Up + down, As played; 1/4 to 1/32; length 10 to 200 %.
+- Shuffle (`note.shufflePitch`, `note.shuffleVel`, `note.shuffleLen`): the same values in other places; again = another order.
+- Speed up / slow down (`note.speed`): a curve lies over the notes, across = where they go, up = where they were. Its dot
+  bends it, double-click = as they were; the window's slider does the same. The first start and the last end stay.
+- Flam and grace notes (`note.flam`): 1 to 4 small notes, 5 to 80 ms apart, 10 to 100 % of the velocity, up to 12 semitones
+  beside the note. What has no room before the clip's start is left out.
+- They are in the note menu under Shape, the Shape key's menu, the palette, and Generate > Change. None selected = all notes.
+
 ## Held keys (24 Dec 2026)
 A tool's key held lends the tool until it is let go, and Cmd / Ctrl+E held with Up / Down chops the selected notes into equal pieces
 (`ease/holds.cpp`; arrangement.md, "Quick moves of tools and mouse"). The plain cut of the notes happens when E is let go.

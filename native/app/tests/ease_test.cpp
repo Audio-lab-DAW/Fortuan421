@@ -326,7 +326,7 @@ void testDawKeys(Rig& r) {
       {"browser.search", "Ctrl+F"}, {"app.palette", "Ctrl+K"}, {"nav.hitPrev", "Alt+←"}, {"nav.hitNext", "Alt+→"},
       {"nav.hitPrevSel", "Alt+Shift+←"}, {"nav.hitNextSel", "Alt+Shift+→"}, {"track.selPrev", "↑"}, {"track.selNext", "↓"},
       {"note.mute", "0"}, {"note.fold", "F"}, {"note.invert", "Ctrl+Shift+A"}, {"note.selPrev", "Alt+←"}, {"note.selNext", "Alt+→"},
-      {"note.velUp", "Ctrl+↑"}, {"note.velDown", "Ctrl+↓"},
+      {"note.velUp", "Ctrl+↑"}, {"note.velDown", "Ctrl+↓"}, {"note.typeVelocity", "Ctrl+Alt+V"},
 #if !defined(__APPLE__)
       {"view.follow", "Ctrl+Shift+F"}, {"view.fullScreen", "F11"},
 #endif

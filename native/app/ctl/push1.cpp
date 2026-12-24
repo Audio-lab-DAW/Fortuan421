@@ -612,7 +612,7 @@ void Push1::encoder(int cc, int raw) {
         const int o = fOct;
         fOct += s;
         if (padPitch(0, 0) < 0 && padPitch(7, 7) < 0) fOct = o;
-        if (fOct != o) flashText(std::to_string(fOct), s > 0 ? Cue::OctUp : Cue::OctDn);
+        if (fOct != o) flashText(std::to_string(shownOct()), s > 0 ? Cue::OctUp : Cue::OctDn);
         break;
       }
       case 8:  // chords on the pads; with Shift their inversion
@@ -995,7 +995,7 @@ void Push1::press(int cc, bool down) {
       const int o = fOct;
       fOct += cc == OctUp ? 1 : -1;
       if (fOct < -2 || fOct > 9 || (padPitch(0, 0) < 0 && padPitch(7, 7) < 0)) fOct = o;
-      if (fOct != o) flashText(std::to_string(fOct), fOct > o ? Cue::OctUp : Cue::OctDn);
+      if (fOct != o) flashText(std::to_string(shownOct()), fOct > o ? Cue::OctUp : Cue::OctDn);
       saveOpts();
       break;
     }
@@ -1680,7 +1680,7 @@ void Push1::wantScreen(Want& w) {
     if (sn.rfind("harmonic ", 0) == 0) sn = "harm " + sn.substr(9);
     L[0] = cells8({"Root", "Scale", "Layout", "Rows", "Velocity", "Pressure", "Strip", "Octave"});
     L[1] = cells8({kNN[(fM.keyRoot() % 12 + 12) % 12], shortName(sn, 8), fO.inKey ? "In key" : "Chromatc", kRows[fO.rows],
-                   kVel[fO.vel], kPress[fO.pressure], kStripName[fO.strip], std::to_string(fOct)});
+                   kVel[fO.vel], kPress[fO.pressure], kStripName[fO.strip], std::to_string(shownOct())});
     const bool inv = fO.chord && fShift && fTouched == 8;
     L[2] = !fO.chord ? "" : std::string(51, ' ') + (inv ? "INVERSION: " : "Inversion: ") + inversionName(fO.inversion);
     L[3] = cells4({"Turn to change", fO.chord ? "Shift: inversion" : "", fHoldOpen ? "Let go: back" : "Scales: back", ""});
@@ -1814,7 +1814,7 @@ void Push1::wantScreen(Want& w) {
   if (ids.empty()) {
     L[0] = cells4({"Fortuan", tname, "", mode() == Mode::Drum ? "Drum mode" : "Note mode"});
     L[1] = cells4({"Key " + key, std::string(fO.inKey ? "In key" : "Chromatic") + ", " + kRows[fO.rows],
-                   "Octave " + std::to_string(fOct), std::string("Vel ") + kVel[fO.vel]});
+                   "Octave " + std::to_string(shownOct()), std::string("Vel ") + kVel[fO.vel]});
     L[2] = playTracks().empty() ? cells4({"Select or arm an", "instrument track", "to play the pads", ""}) : "";
     L[3] = cells4({"Scales: key and", "layout", "Octave up/down", ""});
     return;

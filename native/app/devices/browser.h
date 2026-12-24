@@ -59,11 +59,19 @@ struct BrowserSounds {
   std::function<void(const std::string& path, const std::string& name, int phase, SkPoint win)> drag;  // dragged out of a list: 1 it moves, 2 let go, 3 given up
 };
 
+// the user's library (given by the app, core/library.h): chains of devices, tracks and channels that were saved
+struct BrowserLibrary {
+  std::function<std::vector<BrowseItem>()> list;       // all of it, group = what kind it is; read again when the tab opens
+  std::function<void(const BrowseItem&)> add;          // onto the selected track, or as new tracks
+  std::function<void(const BrowseItem&, int phase, SkPoint win)> drag;
+  std::function<std::vector<ui::MenuItem>(const BrowseItem&)> menu;  // rename, delete ...
+};
+
 class BrowserDrawer : public ui::View {
  public:
   BrowserDrawer();
   // the tabs: the four plain ones, then the user's own
-  enum Tab { Instruments, Effects, Presets, Samples, Favourites, Tagged, Everything, Files, Splice };  // (kept by number)
+  enum Tab { Instruments, Effects, Presets, Samples, Favourites, Tagged, Everything, Files, Splice, Library };  // (kept by number)
   void showTab(Tab t, int tag = 0);  // tag: which one of Tagged, 1..8
   Tab tab() const { return fTab; }
   int tagShown() const { return fTab == Tagged ? fTag : 0; }
@@ -93,6 +101,12 @@ class BrowserDrawer : public ui::View {
   std::function<void(const std::string& json)> saveTags;
   const Tags& tags() const { return fTags; }
   BrowserSounds sounds;
+  void setLibrary(BrowserLibrary l);
+  bool hasLibrary() const { return (bool)fLib.list; }
+  void libraryChanged() { if (!deviceMode() && !pageMode()) later(); }
+  void showSaved(const std::string& key);  // the Library tab, with this one chosen (as BrowseItem::key)
+  void savedRenamed(const std::string& from, const std::string& to);  // its star and tags go along; to "" = it is gone
+  std::function<std::vector<ui::MenuItem>(const DeviceDef&, const std::string& name)> ownMenu;  // rename and delete one of the user's own presets
   void marksChanged();                     // samples were marked elsewhere: the tabs' numbers, an open tab
   void ownPresetsChanged() { fAll.clear(); if (!deviceMode()) later(); }
   void presetRenamed(const DeviceDef& d, const std::string& from, const std::string& to);  // one of the user's own; to "" = removed
@@ -193,6 +207,8 @@ class BrowserDrawer : public ui::View {
   void pickItem(int i);
   bool kindFits(bool inst) const { return !(fAskOn || changing()) || inst == fInst; }
   BrowseItem itemOf(const DeviceDef& d) const;
+  BrowserLibrary fLib;
+  ui::Button* fBLib = nullptr;
   Tab fTab = Instruments;
   std::pair<Tab, int> fLast{Instruments, 0};
   int fTag = 0, fKind = 0;

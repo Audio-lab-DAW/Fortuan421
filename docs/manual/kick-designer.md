@@ -22,7 +22,7 @@ Tip: each new hit cleanly chokes the previous one in 4 ms so fast drum rolls nev
   - **Amp** (amber curve, 0 to 100 %): drag the **middle hollow dot** up/down for **Body** (how full the sustain stays); drag the **right solid dot** left/right for **Length** (total hit duration).
 - **✎ Draw** (toggle button): switches the graph into freehand drawing mode for whichever view (**Pitch** or **Amp**) is active. In **Pitch** mode, releasing your stroke locks **Pitch** to the note where your drawn line ends and keeps the rest of the shape relative to it — so turning the **Pitch** knob afterward still transposes your custom curve cleanly.
 - **Reset** (button): clears the hand-drawn curve on the currently visible view (**Pitch** or **Amp**) and restores the draggable dots.
-- **▶** (play button): auditions the kick at C3.
+- **▶** (play button): auditions the kick at C1.
 
 ### Side controls (beside the graph)
 - **Click** (dropdown, default **Tick**): chooses the short transient layer blended onto the first few milliseconds of the kick:
@@ -32,11 +32,11 @@ Tip: each new hit cleanly chokes the previous one in 4 ms so fast drum rolls nev
   - **Noise** — short burst of airy high-passed noise for dusty or organic texture.
   - **Zap** — short FM chirp diving from ~3.6 kHz for sharp electronic and psytrance laser bite.
   - **No click** — pure pitch-swept body with no extra attack layer.
-- **Key track** (switch, default **off**): when **off**, every MIDI note plays the exact same kick at your **Pitch** setting. When **on**, notes on the keyboard or piano roll transpose the kick semitone by semitone (**C3** plays your set **Pitch**) — ideal for pitched 808 basslines and melodic tom-like fills.
+- **Key track** (switch, default **off**): when **off**, every MIDI note plays the exact same kick at your **Pitch** setting. When **on**, notes on the keyboard or piano roll transpose the kick semitone by semitone (**C1** plays your set **Pitch**) — ideal for pitched 808 basslines and melodic tom-like fills.
 
 ### Knobs / sliders
 *(Defaults shown below are for a fresh Kick Designer track, which opens on **Zap, long body on F#**.)*
-- **Pitch**: the note the kick settles on after its pitch drop, **A1 (27.5 Hz) to A3 (110 Hz)** in semitone steps (default **F#2 / 46 Hz**). Tune this to your song's key — most club kicks sit between **E2 (41 Hz)** and **A2 (55 Hz)**.
+- **Pitch**: the note the kick settles on after its pitch drop, **A-1 (27.5 Hz) to A1 (110 Hz)** in semitone steps (default **F#0 / 46 Hz**). Tune this to your song's key — most club kicks sit between **E0 (41 Hz)** and **A0 (55 Hz)**.
 - **Punch**: how high the pitch sweep starts at the instant of impact, **80 to 4000 Hz** (default **3000 Hz**). Low values (115–350 Hz) feel soft, deep, or 808-like; mid values (400–900 Hz) give classic house and techno chest punch; high values (1500–3500 Hz) produce the crisp laser snap of psytrance.
 - **Sweep**: how long the pitch takes to fall from **Punch** down to **Pitch**, **8 ms to 300 ms** (default **50 ms**). Short sweeps (25–45 ms) sound tight and snappy; longer sweeps (80–150 ms) sound booming or hardstyle-like; 200–300 ms creates sub drops and laser FX.
 - **Curve**: how steeply the pitch drops at the start of the sweep, **0 to 100 %** (default **78 %**). Lower values glide down evenly (more audible tonal sweep); higher values plunge quickly out of the highs so the kick locks onto its sub note fast and clean.
@@ -48,14 +48,14 @@ Tip: each new hit cleanly chokes the previous one in 4 ms so fast drum rolls nev
 
 ## Four quick recipes (starting points)
 
-1. **Tight 145 BPM psytrance kick (clears a rolling bass).** Start from **Full-on, tight on G** (or dial in): Pitch **G2 (49 Hz)**, Punch **2400 Hz**, Sweep **40 ms**, Curve **80 %**, Length **135 ms**, Body **2 %**, Click **50 %** (**Tick**, or switch to **Zap** for extra laser bite), Drive **28 %**, Key track **off**. The tail is 20 dB down before the first 16th-note bass hit at 145 BPM.
-2. **Classic punchy 909 techno / house kick.** Pitch **G2 (49 Hz)** or **A2 (55 Hz)**, Punch **420 Hz**, Sweep **40 ms**, Curve **45 %**, Length **300 ms**, Body **25 %**, Click **55 %** (**Snap**), Drive **45 %**, Key track **off**. Shorten **Length** to ~240 ms for faster grooves or push **Drive** to 75–85 % for hard techno.
-3. **Playable 808 sub kick (hip hop & trap).** Pitch **F2 (44 Hz)**, Punch **140 Hz**, Sweep **50 ms**, Curve **30 %**, Length **1.50 s**, Body **85 %**, Click **15 %** (**Knock**), Drive **22 %** (or **85 %** for distorted phonk), and switch **Key track** **on**. Play your bass line around **C3** in the piano roll — each new note cleanly chokes the previous 808 tail.
+1. **Tight 145 BPM psytrance kick (clears a rolling bass).** Start from **Full-on, tight on G** (or dial in): Pitch **G0 (49 Hz)**, Punch **2400 Hz**, Sweep **40 ms**, Curve **80 %**, Length **135 ms**, Body **2 %**, Click **50 %** (**Tick**, or switch to **Zap** for extra laser bite), Drive **28 %**, Key track **off**. The tail is 20 dB down before the first 16th-note bass hit at 145 BPM.
+2. **Classic punchy 909 techno / house kick.** Pitch **G0 (49 Hz)** or **A0 (55 Hz)**, Punch **420 Hz**, Sweep **40 ms**, Curve **45 %**, Length **300 ms**, Body **25 %**, Click **55 %** (**Snap**), Drive **45 %**, Key track **off**. Shorten **Length** to ~240 ms for faster grooves or push **Drive** to 75–85 % for hard techno.
+3. **Playable 808 sub kick (hip hop & trap).** Pitch **F0 (44 Hz)**, Punch **140 Hz**, Sweep **50 ms**, Curve **30 %**, Length **1.50 s**, Body **85 %**, Click **15 %** (**Knock**), Drive **22 %** (or **85 %** for distorted phonk), and switch **Key track** **on**. Play your bass line around **C1** in the piano roll — each new note cleanly chokes the previous 808 tail.
 4. **Custom laser or gated kick (freehand drawing).** Start from **Plain sine kick**, select **Pitch**, turn on **✎ Draw**, and sketch a dramatic swoop or stepped drop down to your root note. Then switch to **Amp** and draw a crisp gate or double-bounce envelope. Click **Reset** whenever you want to return that view to the standard dots.
 
 ## If it does not sound right
 - **Kick and rolling bass fight (muddy low end)**: shorten **Length** (to roughly 105–140 ms at 145 BPM) and lower **Body** (0–15 %), or try a preset in the **Psytrance** group instead of **Psytrance, long body**. Match **Pitch** to your bass's root note.
 - **Kick disappears on laptop or phone speakers**: raise **Click** (40–65 %) with **Tick**, **Snap**, or **Zap**, and add 20–40 % **Drive** so the kick has audible midrange harmonics.
-- **Every MIDI note plays the same pitch when you want a melodic 808 (or vice versa)**: check the **Key track** switch next to the graph. **Off** locks every note to one drum pitch; **on** transposes around **C3**.
+- **Every MIDI note plays the same pitch when you want a melodic 808 (or vice versa)**: check the **Key track** switch next to the graph. **Off** locks every note to one drum pitch; **on** transposes around **C1**.
 - **The draggable dots are gone from the graph**: a hand-drawn curve is active on that view (**Pitch** or **Amp**). Click **Reset** in the title bar to go back to the smooth dot controls, or turn **✎ Draw** on to keep editing it freehand.
 - **Need to shape the kick inside a Drum kit**: select the kick pad and click **＋ Kick designer** (or set the pad's sound menu to **Kick designer**) so the full Kick Designer panel appears next to the pads.

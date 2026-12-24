@@ -90,6 +90,25 @@ inline void panFixed(float pan, const float* inL, const float* inR, bool mono, f
     else { for (size_t i = 0; i < n; i++) { float a = inL[i], b = inR[i]; outL[i] = a * gl; outR[i] = b + a * gr; } }
 #endif
 }
+// Split stereo pan: the left and the right channel each have a place of their own between the speakers (-1 left .. 1 right,
+// equal power), and `pan` then moves both towards a side. With the left channel at -1 and the right one at 1 this is panFixed's
+// law exactly: a pan to the right carries the left channel over (-1 -> 2 pan - 1) and leaves the right one where it is.
+inline double panSide(double at, double pan) { return pan > 0 ? at + pan * (1 - at) : at + pan * (1 + at); }
+struct SplitGains { float ll = 1, lr = 0, rl = 0, rr = 1; };   // left channel -> left, right; right channel -> left, right
+inline SplitGains splitGains(double l, double r, double pan, bool mono) {
+    const double Q = 0.7853981633974483, a = panSide(l, pan), b = panSide(r, pan);
+    if (mono) { const double m = ((a + b) / 2 + 1) * Q; return { (float)fdlibm::cos(m), (float)fdlibm::sin(m), 0, 0 }; }   // one channel has one place: the middle of the two
+    return { (float)fdlibm::cos((a + 1) * Q), (float)fdlibm::sin((a + 1) * Q), (float)fdlibm::cos((b + 1) * Q), (float)fdlibm::sin((b + 1) * Q) };
+}
+// from the gains of the last quantum to these ones, over the quantum (the same ones: no glide)
+inline void panSplit(const SplitGains& g0, const SplitGains& g, const float* inL, const float* inR, bool mono, float* outL, float* outR, size_t n) {
+    const float* R = mono ? inL : inR; const float d = 1.f / (float)n;
+    const float a = g.ll - g0.ll, b = g.lr - g0.lr, c = g.rl - g0.rl, e = g.rr - g0.rr;
+    for (size_t i = 0; i < n; i++) {
+        const float k = (float)(i + 1) * d - 1, x = inL[i], y = R[i];   // -1 .. 0: exactly g at the end
+        outL[i] = x * (g.ll + a * k) + y * (g.rl + c * k); outR[i] = x * (g.lr + b * k) + y * (g.rr + e * k);
+    }
+}
 inline void addInto(const float* in, float* acc, size_t n) { for (size_t i = 0; i < n; i++) acc[i] += in[i]; }
 
 }  // namespace al

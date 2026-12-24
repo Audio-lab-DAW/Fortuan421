@@ -847,7 +847,7 @@ void testWindows(Rig& R) {
     if (!made) continue;
     const Value inst = S->trackValue(1).get("inst");
     if (pads) check(inst.get("pads").size() == 16 && inst.get("pads").at(7).get("type").str() == "smp" && inst.get("pads").at(8).get("type").str() == "off", "8 pads hold a slice");
-    else check(inst.get("npz").size() == 8 && inst.get("npz").at(7).get("root").num() == 43, "8 slices on the keys from C3 up");
+    else check(inst.get("npz").size() == 8 && inst.get("npz").at(7).get("root").num() == 43, "8 slices on the keys from C1 up");
     check(S->clipNotes(S->tracks[1].clips[0].id).size() == 8, "and a clip that plays them in order");
     if (gEngine) {  // the slices in order sound like the recording
       files::Pcm got;
@@ -2149,6 +2149,142 @@ void testRanges(Rig& R) {
   check(song() == three, "a track without takes stays as it is");
 }
 
+// versions of a whole track: the numbers in its header, the menu, undo, saving, time edits, copies of the track
+void testVersions(Rig& R) {
+  R.fresh();
+  R.S->setPoints(2, "p:t:t3:vol", "", {{0, .2}, {8, .6}}, false, "Automation");
+  R.S->showLane(2, "p:t:t3:vol", true);
+  R.A->edited(true);
+  R.settle();
+  auto T = [&](int t) -> const song::Track& { return R.S->tracks[(size_t)t]; };
+  auto undo = [&] { R.A->undo(); R.settle(.1); };
+  auto song = [&] { return fm::json::toText(R.S->value()); };
+  auto cmd = [&](const char* id) { R.app->frame().cmds.run(id); R.settle(.1); };
+  auto chip = [&](int t, int i, int button = 0) {
+    const auto v = R.A->headers()->versionRects(t);
+    if (i >= (int)v.chip.size()) { check(false, "no version sign " + std::to_string(i)); return; }
+    const SkRect w = R.A->headers()->winRect(), r = v.chip[(size_t)i];
+    R.clickAt(w.left() + r.centerX(), w.top() + r.centerY(), button);
+    R.settle(.1);
+  };
+  auto dots = [&](int t) { const auto* p = R.S->lanePoints(t, "p:t:" + T(t).id + ":vol", ""); return p ? p->size() : 0; };
+  const std::string was = song();
+  check(R.A->headers()->versionRects(2).chip.empty() && T(2).versions.empty(), "a track with one version shows no numbers");
+  cmd("track.versionNext");
+  check(song() == was, "and there is nothing to switch to");
+
+  R.A->selectTrack(2);
+  cmd("track.versionNew");
+  check(T(2).versions.size() == 2 && T(2).version == 1 && T(2).clips.empty() && T(2).lanes.empty() && dots(2) == 0, "a new empty version: no clips, no automation, and it plays");
+  check(R.A->headers()->versionRects(2).chip.size() == 2 && !R.A->headers()->versionRects(2).one, "the header has the numbers 1 and 2");
+  check(!T(2).fx.empty() || R.S->trackValue(2).get("inst").isObj(), "the instrument stays");
+  R.shot("versions_new");
+  chip(2, 0);
+  check(T(2).version == 0 && T(2).clips.size() == 2 && T(2).clips[0].id == "m1" && T(2).lanes.size() == 1 && dots(2) == 2, "a click on 1 brings the clips, the lane and its line back");
+  check(R.S->history().undoSteps().back().label == "Switch track version", "the step is called Switch track version");
+  undo();
+  check(T(2).version == 1 && T(2).clips.empty(), "undo switches back");
+  chip(2, 0);
+  cmd("track.versionCopy");
+  check(T(2).versions.size() == 3 && T(2).version == 2 && T(2).clips.size() == 2 && T(2).clips[0].id != "m1" && dots(2) == 2, "a copy has the same clips and automation, with ids of their own");
+  R.S->setClipNotes(T(2).clips[0].id, {}, false);
+  R.S->deleteClips({T(2).clips[1].id});
+  R.S->setPoints(2, "p:t:t3:vol", "", {{0, .9}}, false, "Automation");
+  chip(2, 0);
+  check(T(2).clips.size() == 2 && R.S->clipNotes("m1").size() == 6 && dots(2) == 2, "what is changed in the copy does not touch the first one");
+  chip(2, 2);
+  check(T(2).clips.size() == 1 && R.S->clipNotes(T(2).clips[0].id).empty() && dots(2) == 1, "and is there again when the copy plays");
+  R.shot("versions_three");
+
+  // saved and opened
+  R.S->renameVersion(2, 1, "Chorus idea");
+  const std::string file = R.dir + "/versions.421", saved = song();
+  std::string err;
+  check(R.S->saveCopy(file, err, false), "it saves " + err);
+  song::Song back;
+  check(back.open(file, err) && fm::equal(back.value().get("tracks"), R.S->value().get("tracks")) && back.tracks[2].versions.size() == 3 && back.tracks[2].version == 2 && back.tracks[2].versions[1] == "Chorus idea", "the opened file has all versions and their names " + err);
+  check(back.useVersion(2, 0) && back.tracks[2].clips.size() == 2 && back.pauto["t:t3:vol"].size() == 2, "and they switch there");
+
+  // edits of the time line move what waits too
+  R.S->editTime(0, 0, 4);
+  R.A->edited(true);
+  R.settle(.1);
+  chip(2, 0);
+  check(T(2).clips[0].start == 4 && T(2).clips[1].start == 12 && std::fabs(R.S->pauto["t:t3:vol"].back().b - 12) < 1e-6, "four beats inserted at the start: the versions that wait moved along (" + std::to_string(T(2).clips[0].start) + ")");
+  undo();
+  undo();
+  check(song() == saved, "one undo step each");
+
+  // a copy of the track, and one that is deleted
+  const std::vector<std::string> ids = R.S->duplicateTracks({2});
+  R.A->edited(true);
+  R.settle(.1);
+  const int d = ids.empty() ? -1 : R.S->trackIndex(ids[0]);
+  check(d >= 0 && T(d).versions.size() == 3 && R.S->useVersion(d, 0) && T(d).clips.size() == 2 && T(d).clips[0].id != "m1" && dots(d) == 2 && T(2).version == 2 && dots(2) == 1, "a copied track has the versions too, on its own");
+  undo();
+  undo();
+  check(song() == saved, "undone");
+
+  // the menu, names, deleting
+  chip(2, 1, 1);
+  check(R.findTop("New empty version") && R.findTop("New version as a copy") && R.findTop("2  Chorus idea"), "a right-click on a number has the list");
+  R.shot("versions_menu");
+  R.closeAll();
+  cmd("track.versionDelete");
+  check(T(2).versions.size() == 2 && T(2).version == 1 && T(2).clips.empty(), "Delete: the one before it plays");
+  cmd("track.versionPrev");
+  check(T(2).version == 0 && T(2).clips.size() == 2, "Previous version");
+  cmd("track.versionPrev");
+  check(T(2).version == 1, "round and round");
+  cmd("track.versionDelete");
+  check(T(2).versions.empty() && T(2).clips.size() == 2 && !R.S->trackValue(2).find("tv") && R.A->headers()->versionRects(2).chip.empty(), "with one left it is an ordinary track again");
+  undo();
+  undo();
+  undo();
+  undo();
+  check(song() == saved, "undo brings all of them back");
+
+  // sound: a take and a recording that only a waiting version uses
+  R.A->selectTrack(0);
+  cmd("track.versionNew");
+  check(T(0).clips.empty(), "an audio track too");
+  const std::string f2 = R.dir + "/versions2.421";
+  check(R.S->saveCopy(f2, err, false), "it saves with the sound waiting");
+  song::Song b2;
+  check(b2.open(f2, err) && (b2.writeAudio(R.dir + "/b2audio", err), true) && b2.useVersion(0, 0) && !b2.wavPath(b2.tracks[0].clips[0].buf).empty() && fs::exists(b2.wavPath(b2.tracks[0].clips[0].buf)) && b2.peaks.count(b2.tracks[0].clips[0].buf), "opened again, the waiting version still has its sound and its wave " + err);
+
+  // where there is little room
+  for (int i = 0; i < 6; ++i) R.S->addVersion(2, false);
+  R.A->edited(true);
+  R.settle(.1);
+  check(R.A->headers()->versionRects(2).one, "many versions: one sign that says which of how many");
+  R.shot("versions_many");
+  chip(2, 0);
+  check(R.findTop("New empty version") != nullptr, "a click on it opens the list");
+  R.closeAll();
+  const float tall = R.A->view().rowH;
+  R.A->view().rowH = 36;
+  R.A->viewChanged();
+  R.settle(.2);
+  {
+    const auto v = R.A->headers()->versionRects(2);
+    check(v.one && v.chip.size() == 1 && v.chip[0].right() <= R.A->headers()->buttonRect(2, 0).left(), "in a thin row one sign, clear of Mute");
+  }
+  R.shot("versions_thin");
+  chip(2, 0);
+  check(R.findTop("New empty version") != nullptr, "it opens the list too");
+  R.closeAll();
+  R.A->view().rowH = tall;
+  R.A->viewChanged();
+  R.settle(.2);
+  R.A->setTrackSel({"t1", "t3"});
+  const size_t steps = R.S->history().undoSteps().size();
+  R.A->useVersion(0, 0);
+  check(T(0).version == 0 && T(2).version == 0 && R.S->history().undoSteps().size() == steps + 1, "with several tracks selected all of them switch, in one undo step");
+  R.A->setTrackSel({});
+  check(R.S->noVersions(-1) != nullptr && !R.S->addVersion(-1, false), "no track, no version");
+}
+
 int main(int argc, char** argv) {
   gOut = "clip-menu-out";
   std::string only;  // dock: just the clip devices in the dock
@@ -2188,11 +2324,12 @@ int main(int argc, char** argv) {
     if (only.empty() || only == "stretch") testStretch(R);
     if (only.empty() || only == "slip") testSlip(R);
     if (only.empty() || only == "ranges") testRanges(R);
+    if (only.empty() || only == "versions") testVersions(R);
     if (only.empty() || only == "slices") testLongSlices(R);
     if (only.empty() || only == "names") testNames(R);
     if (only == "join") testJoin(R);
     else if (only == "warp") { testWarpTools(R); testWarpLive(R); }
-    else if (only != "generate" && only != "slices" && only != "stretch" && only != "slip" && only != "ranges" && only != "names") testDock(R);
+    else if (only != "generate" && only != "slices" && only != "stretch" && only != "slip" && only != "ranges" && only != "versions" && only != "names") testDock(R);
     if (only.empty() || only == "generate") testGenerate(R);
   }
   std::printf("%d checks, %d failed\n", gChecks, gFails);

@@ -17,6 +17,7 @@
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
 #include "platform/fontmgr.h"
+#include "song/auto_random.h"
 #include "song/env_layers.h"
 #include "song/shape.h"
 
@@ -711,6 +712,141 @@ int main(int argc, char** argv) {
     // the Record automation button
     const std::string top = labels(A->autoMenuItems());
     check(top == "#Automation record mode|Write|Touch|Latch|#Glide back after Touch|Off (jump back)|100 ms|250 ms|500 ms|1 second|", "the Record automation button's menu " + top);
+  }
+  // ================================================================ the box around a piece of a curve (arrange/lane_box.cpp)
+  {
+    shut();
+    A->tool = ui::ArrangeScreen::Tool::Pointer;
+    S->setLanes(pad, {key, "vol"});
+    A->edited(false);
+    A->snap = "1/4";
+    A->view().ppb = 16; A->view().x0 = 0; A->view().laneH = 100;
+    A->view().y0 = A->rowTop(pad) - 60;
+    S->pass = 0;
+    const std::vector<std::pair<double, double>> hill = {{0, 0.5}, {8, 0.4}, {12, 0.6}, {16, 0.4}, {24, 0.5}};
+    const std::string rowId = tid + "|" + key;
+    auto around = [&](double a, double b) { A->setRange({a, b, rowId, rowId}); frame(); };
+    auto again = [&] { set(hill); around(8, 16); };
+    auto at = [&](double b) { return song::ptsAt(pts(), b, -1); };
+    auto B = [&] { SkRect r = hand.boxRect(); r.offset(tw.left(), tw.top()); return r; };
+    const float span = 100 - 8;
+    again();
+    settle(0.2);
+    // the range itself is drawn with the hand
+    A->setRange({});
+    drag(X(8), Y(0.9), X(16), Y(0.1), 1, kShift);
+    check(A->range.on() && A->range.top == A->range.bottom && A->range.top == rowId && !hand.boxRect().isEmpty(), "Shift and a right-drag in a lane: a range on it, with a box around the curve");
+    check(about(B().left(), X(8), 0.6) && about(B().right(), X(16), 0.6) && B().top() < Y(0.6) && B().bottom() > Y(0.4), "the box holds the curve");
+    shot("box");
+    size_t n = steps();
+    drag(X(14), B().top(), X(14), B().top() - span * 0.2f);
+    check(about(at(12), 0.8) && about(at(8.001), 0.4) && about(at(15.999), 0.4), "its top pulled up: the hill is higher, its foot stays " + say(pts()));
+    check(about(at(4), 0.45, 0.001) && about(at(20), 0.45, 0.001) && about(at(24), 0.5, 0.001), "nothing outside moves");
+    check(steps() == n + 1, "one undo step");
+    A->undo();
+    check(pts().size() == 5 && about(at(12), 0.6, 0.001), "undo brings the curve back");
+    again();
+    drag(X(14), B().bottom(), X(14), B().bottom() + span * 0.2f, 0, kAlt);
+    check(about(at(12), 0.8) && about(at(8.001), 0.2), "Option on the bottom: both sides, the other way each " + say(pts()));
+    again();
+    drag(X(14), B().top(), X(14), B().top() - span * 0.3f, 0, kShift);
+    check(about(at(12), 0.63, 0.006), "Shift: ten times finer " + say(pts()));
+    // the corners
+    again();
+    drag(B().right(), B().top(), B().right(), B().top() - span * 0.3f);
+    check(about(at(12), 0.75) && about(at(8.001), 0.4), "the top right corner pulled up: the curve leans up to the right " + say(pts()));
+    set({{0, 0.5}, {24, 0.5}});
+    around(8, 16);
+    drag(B().right(), B().top(), B().right(), B().top() - span * 0.2f, 0, kAlt);
+    check(about(at(8.001), 0.3) && about(at(15.999), 0.7) && about(at(12), 0.5) && about(at(4), 0.5, 0.001) && about(at(20), 0.5, 0.001), "a flat line tilts, with Option around its middle " + say(pts()));
+    // the sides
+    again();
+    n = steps();
+    drag(B().right(), B().centerY(), X(20), B().centerY());
+    check(about(at(14), 0.6) && about(at(19.999), 0.4) && about(at(22), 0.475, 0.001) && about(A->range.b, 20, 0.001) && steps() == n + 1, "the right side pulled: the hill lasts longer and covers what came after it " + say(pts()));
+    again();
+    drag(B().right(), B().centerY(), X(12), B().centerY());
+    check(about(at(10), 0.6) && about(at(12), 0.4) && about(at(15), 0.4) && about(at(20), 0.45, 0.001), "pushed in: it ends earlier and holds until the old end " + say(pts()));
+    again();
+    drag(B().left(), B().centerY(), X(6), B().centerY(), 0, kAlt);
+    check(about(A->range.a, 6, 0.001) && about(A->range.b, 18, 0.001) && about(at(12), 0.6) && about(at(5), 0.4375, 0.001), "Option: both sides " + say(pts()));
+    // pressed and let go, or pulled there and back: nothing changes
+    again();
+    n = steps();
+    click(X(12), B().top());
+    press(X(14), B().top()); move(X(14), B().top() - 20); move(X(14), B().top() + 13);
+    app.pointer({PointerEvent::Up, X(14), B().top(), 0, 1, 0}); frame();
+    check(pts().size() >= 5, "a click on the box is safe");
+    // the inside of the range still moves, away from the box the frame still resizes
+    again();
+    const SkRect fr = A->rangeRect();
+    drag(tw.left() + fr.right() + 1, tw.top() + fr.bottom() - 12, X(18), tw.top() + fr.bottom() - 12);
+    check(about(A->range.b, 18, 0.001) && about(at(12), 0.6, 0.001) && pts().size() == 5, "the frame's own side away from the handle only resizes the range");
+    // a shape, a step and a random dot in the piece
+    set(hill);
+    { std::vector<Pt> p = pts(); p[1].s = "sc"; p[2].r = 0.1; S->setPoints(pad, key, "", p, false, "test"); A->autoChanged(); }
+    around(8, 16);
+    drag(X(14), B().top(), X(14), B().top() - span * 0.2f);
+    { bool sc = false, r = false; for (const Pt& q : pts()) { sc = sc || q.s == "sc"; r = r || about(q.r, 0.2, 0.012); } check(sc && r, "shapes stay, a random range grows along " + say(pts())); }
+    // by command
+    again();
+    check(app.frame().cmds.run("auto.curve"), "the command opens its menu");
+    pick("Stronger");
+    check(about(at(12), 0.62, 0.002) && about(at(8.001), 0.38, 0.002), "Stronger " + say(pts()));
+    check(hand.boxDo("tiltUp") && at(15.9) > at(8.1) + 0.08, "Tilt up");
+    check(hand.boxDo("shorter") && about(A->range.b, 12, 0.001), "Half as long");
+    A->setRange({});
+    check(!hand.boxDo("stronger"), "without a range it says what to do first");
+    set(hill);
+    click(X(8), Y(0.4));
+    click(X(16), Y(0.4), 0, kShift);
+    check(hand.boxSelected() && about(A->range.a, 8, 0.001) && about(A->range.b, 16, 0.001) && !hand.boxRect().isEmpty(), "Box around the selected dots");
+    A->setRange({});
+    shut();
+  }
+
+  // ================================================================ random dots (song/auto_random.h)
+  {
+    S->pass = 0;
+    set({{0, 0.5}, {8, 0.5}, {16, 0.5}});
+    const size_t n = steps();
+    drag(X(8), Y(0.5), X(8), Y(0.5) - 0.2f * 92, 0, kPrimary | kAlt);
+    check(pts().size() == 3 && about(pts()[1].r, 0.2) && about(pts()[1].v, 0.5, 0.001) && about(pts()[1].b, 8, 0.001) && steps() == n + 1, "Cmd+Option-drag on a dot: a random range, the dot stays, one undo step (" + n2(pts()[1].r) + ")");
+    check(hand.dots() == std::vector<int>{1}, "the dot stays selected");
+    settle(0.2);
+    shot("random");
+    A->undo();
+    check(pts()[1].r == 0, "undo takes it away");
+    click(X(8), Y(0.5));
+    click(X(16), Y(0.5), 0, kShift);
+    check(app.frame().cmds.run("auto.random"), "the command opens its menu");
+    pick("\xC2\xB1" "25 %");
+    check(about(pts()[1].r, 0.25, 0.001) && about(pts()[2].r, 0.25, 0.001) && pts()[0].r == 0, "from the menu: both selected dots");
+    // saved with the dot
+    { std::string err; const std::string f = out + "/random.421";
+      auto kept = S->path; check(S->save(f, err), "saved " + err); S->path = kept;
+      song::Song o; check(o.open(f, err) && o.pauto[pid].size() == 3 && about(o.pauto[pid][1].r, 0.25, 0.001), "and it opens with its random ranges"); }
+    // what the engine gets
+    { const std::string l = S->autoListJson(); check(l.find("\"rnd\":[1,0,0.5,2,1,0.5]") != std::string::npos && l.find("\"rs\":") != std::string::npos, "421Thalamus gets the lowest values and the weights " + l.substr(0, 300)); }
+    // each pass another value, inside the range, the same all through a pass
+    { double lo = 1, hi = 0; bool in = true;
+      for (uint32_t k = 1; k <= 200; ++k) { const double v = song::ptsAtPass(pts(), 8, 0, k, pid); in = in && v >= 0.25 - 1e-9 && v <= 0.75 + 1e-9 && v == song::ptsAt(song::pickedPts(pts(), k, song::rndSalt(pid)), 8, 0); lo = std::min(lo, v); hi = std::max(hi, v); }
+      check(in && lo < 0.3 && hi > 0.7, "200 passes: between " + n2(lo) + " and " + n2(hi)); }
+    // a dot moved by hand keeps its range, Simplify too
+    drag(X(8), Y(0.5), X(10), Y(0.6));
+    check(about(pts()[1].v, 0.6) && about(pts()[1].r, 0.25, 0.001), "a moved dot keeps its range");
+    check(song::simplifyPts({pts()[0], pts()[1], pts()[2]}, 1).size() == 3, "Simplify leaves random dots");
+    check(hand.randomDots(0), "Off");
+    // on a clip envelope
+    const double c0 = S->tracks[pad].clips[0].start;
+    A->view().x0 = std::max(0.0, c0 - 2);
+    frame();
+    { std::vector<Pt> p(2); p[0].b = 0; p[0].v = 0.5; p[1].b = 4; p[1].v = 0.5; S->setPoints(pad, "vol", S->tracks[pad].clips[0].id, p, false, "test"); A->envelopesChanged(); }
+    settle(0.2);
+    drag(X(c0 + 4), E(0.5), X(c0 + 4), E(0.5) - 0.2f * 81, 0, kPrimary | kAlt);
+    { const auto& e = S->tracks[pad].clips[0].env["vol"]; check(e.size() >= 2 && about(e[1].r, 0.2, 0.03), "a clip envelope's dot has one too " + (e.size() > 1 ? n2(e[1].r) : "")); }
+    check(S->sceneJson(48000, "").find("\"vol\":[[0,") != std::string::npos, "and it goes along with the clip");
+    shot("random-envelope");
   }
   std::printf("%s: %d failed\n", gFails ? "FAILED" : "ok", gFails);
   return gFails ? 1 : 0;

@@ -435,6 +435,7 @@ Value mixCapture(song::Song* S, bool settings) {
     fm::ObjBuilder r;
     r.set(fm::key("vol"), t.get("vol").isNum() ? t.get("vol") : Value::num(0.8));
     r.set(fm::key("pan"), t.get("pan").isNum() ? t.get("pan") : Value::num(0));
+    if (t.get("split").isObj()) r.set(fm::key("split"), t.get("split"));
     r.set(fm::key("mute"), Value::boolean(fm::scene::truthy(t.get("mute"))));
     r.set(fm::key("solo"), Value::boolean(fm::scene::truthy(t.get("solo"))));
     r.set(fm::key("sends"), t.get("sends").isObj() ? t.get("sends") : fm::emptyObj());

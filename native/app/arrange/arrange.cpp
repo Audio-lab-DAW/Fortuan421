@@ -335,13 +335,13 @@ void ArrangeScreen::selectMaster(bool on) {
 
 void ArrangeScreen::syncLiveTracks() {
   if (!fSong) return;
-  std::vector<std::string> ids;
+  std::vector<std::string> ids, armed;
   if (selTrack >= 0 && selTrack < (int)fSong->tracks.size()) ids.push_back(fSong->tracks[selTrack].id);
-  for (const std::string& id : fArmed) if (fTrackIndex.count(id)) ids.push_back(id);
+  for (const std::string& id : fArmed) if (fTrackIndex.count(id)) { ids.push_back(id); armed.push_back(id); }
   int ti, ci;
   if (fPiano && fPiano->isOpen() && fSong->findClip(fPiano->clipId, ti, ci)) ids.push_back(fSong->tracks[ti].id);
   const int sent = fEngine->liveSent;
-  fEngine->liveTracks(std::move(ids));
+  fEngine->liveTracks(std::move(ids), std::move(armed));
   if (sent != fEngine->liveSent && onSettle) onSettle();
 }
 
@@ -749,6 +749,10 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   fOtherSong = true;
   ++fSongsOpened;
   fOvers.clear();
+  fSoloed.clear();
+  fSoloWas.clear();
+  fSwipe = Swipe{};
+  fWith = With{};
   fLaunch.bind(fSong.get(), fEngine.get());
   fLaunch.needTransport = [this] { if (!playing()) play(fCursor); };
   fLaunch.allStopped = [this] { if (!fSlotRec.sound()) stop(); };  // a sound take has cleared its track and goes on
@@ -1350,14 +1354,7 @@ void ArrangeScreen::toggleTrack(int t, const char* key) {
   const std::vector<char> wasHeard = fSong->heard();
   const bool mute = std::string(key) == "mute";
   fSong->setTrackFlag(t, key, on);
-  // only what shows it is redrawn: the track's own header, and for Mute its clips and the thin bars it has in the rows of
-  // the groups around it (Solo changes nothing in the clips). Before, every click drew the whole arrangement again.
-  rowLookChanged(t, mute);
-  for (int g = fSong->trackIndex(fSong->tracks[t].grp), n = 0; mute && g >= 0 && g != t && n < 12; g = fSong->trackIndex(fSong->tracks[g].grp), ++n) rowLookChanged(g, true);
-  refreshButtons();
-  if (!fMixer->hidden()) fMixer->valuesChanged();
-  sendLevels(was, wasHeard);
-  if (onMix) onMix();
+  flagsChanged(was, wasHeard, {t}, mute);
 }
 
 void ArrangeScreen::rowLookChanged(int t, bool clipsToo) {

@@ -134,6 +134,8 @@ the Bitwig Studio user guide and its shortcut lists.
 | Alt+Left, Alt+Right | Select the previous, next note (the same key first) | Live, Bitwig |
 | Alt+Up, Alt+Down | Select the nearest higher, lower note | Live, Bitwig |
 | Cmd+Up, Cmd+Down | Louder, softer | Live |
+| Cmd+Alt and drag a note up or down | Its velocity, and that of all selected notes | Fortuan |
+| Cmd+Alt+V | Type the velocity of the selected notes | Fortuan |
 | Up, Down, Shift+Up, Shift+Down | Semitone, octave | Live, Bitwig |
 | Cmd+D | Duplicate | Live, Bitwig |
 | E, Shift+Tab | Close the editor, devices | Bitwig, Live |
