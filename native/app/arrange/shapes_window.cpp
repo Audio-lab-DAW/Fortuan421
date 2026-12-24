@@ -32,10 +32,10 @@ class ShapeTile : public View {
   void paint(SkCanvas* c, const Ctx& x) override {
     const Theme& th = x.th;
     const SkRect r = SkRect::MakeWH(bounds().width(), 48);
-    c->drawRRect(SkRRect::MakeRectXY(r, 5, 5), fillP(th.chrome));
+    c->drawRRect(SkRRect::MakeRectXY(r, ctlCorner(5), ctlCorner(5)), fillP(wellBody(th.chrome)));
     SkPaint e = lineP(hovered() ? th.accent : th.line);
     e.setAntiAlias(true);
-    c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), 5, 5), e);
+    c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), ctlCorner(5), ctlCorner(5)), e);
     SkPath p;
     for (int i = 0; i <= 80; ++i) {
       const float X = 5 + (r.width() - 10) * i / 80, Y = 6 + (1 - fY[i]) * (r.height() - 12);
@@ -49,7 +49,7 @@ class ShapeTile : public View {
     textAt(c, x, n, (bounds().width() - textW(x, n, 10)) / 2, 61, 10, th.lab);
     if (remove && hovered()) {
       const SkRect k = cross();
-      c->drawRRect(SkRRect::MakeRectXY(k, 4, 4), fillP(th.line));
+      c->drawRRect(SkRRect::MakeRectXY(k, ctlCorner(4), ctlCorner(4)), fillP(th.line));
       SkPaint q = lineP(th.ink, 1.3f);
       q.setAntiAlias(true);
       c->drawLine(k.left() + 5, k.top() + 5, k.right() - 5, k.bottom() - 5, q);

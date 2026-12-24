@@ -1,5 +1,6 @@
 // Fortuan Native: the Drum kit's 16 pads (see drum_pads.h).
 #include "devices/drum_pads.h"
+#include "core/ui/flat.h"
 
 #include "include/core/SkPathBuilder.h"
 #include "devices/heard.h"
@@ -15,6 +16,8 @@
 #include "modules/skparagraph/include/Paragraph.h"
 
 namespace fn::dev::pads {
+using ui::flatPage;
+using ui::cornered;
 using fm::Value;
 using ui::withAlpha;
 
@@ -246,9 +249,9 @@ void paint(SkCanvas* c, SkSize z, const PicArgs& a, int hover) {
     const SkColor col = typeOf(type).color;
     const bool off = type == "off", mu = p.get("mute").isBool() && p.get("mute").boolean();
     const SkRect r = cell(z, i);
-    const SkRRect rr = SkRRect::MakeRectXY(r, 5, 5);
+    const SkRRect rr = cornered(r, 5);
     f.setStyle(SkPaint::kFill_Style);
-    f.setColor(i == hover ? 0xff34363f : off ? 0xff17181d : 0xff272931);
+    f.setColor(i == hover ? flatPage(0xff34363f) : off ? flatPage(0xff17181d) : flatPage(0xff272931));
     c->drawRRect(rr, f);
     c->save();  // the sound's colour at the left edge
     c->clipRRect(rr, true);
@@ -266,34 +269,34 @@ void paint(SkCanvas* c, SkSize z, const PicArgs& a, int hover) {
     if (!a.text) continue;
     const float dim = mu || off ? .4f : 1.f;
     const std::string n = p.get("name").isStr() ? std::string(p.get("name").str()) : typeOf(type).name;
-    a.text->paragraph(n, 11, withAlpha(0xfff2f3f7, dim), r.width() - 12)->paint(c, r.left() + 9, r.top() + 5);
-    a.text->paragraph(noteName(i), 9.5f, withAlpha(0xff9aa0ae, dim), 40)->paint(c, r.left() + 9, r.bottom() - 18);
+    a.text->paragraph(n, 11, withAlpha(flatPage(0xfff2f3f7), dim), r.width() - 12)->paint(c, r.left() + 9, r.top() + 5);
+    a.text->paragraph(noteName(i), 9.5f, withAlpha(flatPage(0xff9aa0ae), dim), 40)->paint(c, r.left() + 9, r.bottom() - 18);
     if (mu || i == hover) {
       const SkRect m = muteBox(r);
-      f.setColor(mu ? 0xffff9a3c : 0xff454854);
-      c->drawRRect(SkRRect::MakeRectXY(m, 3, 3), f);
-      a.text->paragraph("M", 9.5f, mu ? 0xff1a1206 : 0xffd5d8e0, 16)->paint(c, m.left() + 4, m.top() + 1);
+      f.setColor(mu ? 0xffff9a3c : flatPage(0xff454854));
+      c->drawRRect(cornered(m, 3), f);
+      a.text->paragraph("M", 9.5f, mu ? flatPage(0xff1a1206) : flatPage(0xffd5d8e0), 16)->paint(c, m.left() + 4, m.top() + 1);
     }
     // similar sounds: the swap box shows under the pointer; a locked pad shows a small lock in its place all the time
     const bool locked = p.get("lock").isBool() && p.get("lock").boolean();
     if (!off && (locked || i == hover)) {
       const SkRect w = swapBox(r);
       if (i == hover) {
-        f.setColor(0xff454854);
-        c->drawRRect(SkRRect::MakeRectXY(w, 3, 3), f);
+        f.setColor(flatPage(0xff454854));
+        c->drawRRect(cornered(w, 3), f);
       }
       if (locked) {
-        const SkColor ink = withAlpha(0xffd5d8e0, i == hover ? 1.f : .55f);
+        const SkColor ink = withAlpha(flatPage(0xffd5d8e0), i == hover ? 1.f : .55f);
         SkPaint l;
         l.setAntiAlias(true);
         l.setColor(ink);
-        c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(w.centerX() - 3.5f, w.centerY() - 0.5f, 7, 5.5f), 1, 1), l);
+        c->drawRRect(cornered(SkRect::MakeXYWH(w.centerX() - 3.5f, w.centerY() - 0.5f, 7, 5.5f), 1), l);
         l.setStyle(SkPaint::kStroke_Style);
         l.setStrokeWidth(1.2f);
         SkPathBuilder sh;
         sh.addArc(SkRect::MakeXYWH(w.centerX() - 2.2f, w.centerY() - 4.6f, 4.4f, 6), 180, 180);
         c->drawPath(sh.detach(), l);
-      } else drawSimilar(c, w.makeInset(3.5f, 3.5f), 0xffd5d8e0, 1.3f);
+      } else drawSimilar(c, w.makeInset(3.5f, 3.5f), flatPage(0xffd5d8e0), 1.3f);
     }
   }
 }
@@ -309,7 +312,7 @@ void light(SkCanvas* c, SkSize z, const PicArgs& a) {
     if (on[i] <= .01f) continue;
     const Value p = L.at(i);
     if (p.get("mute").isBool() && p.get("mute").boolean()) continue;
-    const SkRRect rr = SkRRect::MakeRectXY(cell(z, i), 5, 5);
+    const SkRRect rr = cornered(cell(z, i), 5);
     const SkColor col = typeOf(std::string(p.get("type").str())).color;
     f.setStyle(SkPaint::kFill_Style);
     f.setColor(withAlpha(col, .55f * on[i]));

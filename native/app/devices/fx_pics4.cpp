@@ -63,7 +63,7 @@ std::string tunerNote(int p) {  // as tuners and the label "A4 reference" name t
 }
 std::string octaveOf(int p) { return std::to_string((int)std::floor(p / 12.) - 1); }
 
-void box(SkCanvas* c, float l, float t, float r, float b, const SkPaint& p, float round = 3) { c->drawRoundRect(SkRect::MakeLTRB(l, t, r, b), round, round, p); }
+void box(SkCanvas* c, float l, float t, float r, float b, const SkPaint& p, float round = 3) { c->drawRRect(cornered(SkRect::MakeLTRB(l, t, r, b), round), p); }
 void block(SkCanvas* c, float l, float t, float r, float b, SkColor col) { if (r > l && b > t) c->drawRect(SkRect::MakeLTRB(l, t, r, b), fill(col)); }
 
 // a small word to click
@@ -71,7 +71,7 @@ struct Chip { SkRect r; const char* says; };
 bool in(const SkRect& r, SkPoint p) { return SkRect(r).makeOutset(3, 3).contains(p.x(), p.y()); }
 void chip(SkCanvas* c, const PicArgs& a, const PicUi& u, const Chip& q, SkColor col = SK_ColorWHITE) {
   const bool over = in(q.r, u.at);
-  c->drawRoundRect(q.r, 4, 4, fill(withAlpha(col, over ? .22f : .09f)));
+  c->drawRRect(cornered(q.r, 4), fill(withAlpha(col, over ? .22f : .09f)));
   says(c, a, q.says, q.r.centerX(), q.r.centerY() + 3.2f, withAlpha(col, over ? 1 : .75f), 9, 1);
 }
 
@@ -561,7 +561,7 @@ const std::array<SkColor, 256>& heat(SkColor col) {  // from the glass through t
     auto m = [&](int x, int y) { return (U8CPU)std::lround(x + (y - x) * k); };
     return SkColorSetRGB(m(SkColorGetR(a), SkColorGetR(b)), m(SkColorGetG(a), SkColorGetG(b)), m(SkColorGetB(a), SkColorGetB(b)));
   };
-  const SkColor dark = 0xff07080c;
+  const SkColor dark = wellGround(0xff07080c);
   for (int i = 0; i < 256; ++i) t[(size_t)i] = i < 150 ? mix(dark, col, i / 150.f) : mix(col, SK_ColorWHITE, (i - 150) / 105.f);
   return t;
 }
@@ -579,7 +579,7 @@ void meterLive(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& u) {
   if (view != "over") chip(c, a, u, kBack);
 
   if (view == "over") {
-    for (auto& [k, r] : kTiles) if (r.contains(u.at.x(), u.at.y())) c->drawRoundRect(r, 5, 5, fill(white(.05f)));  // a click opens it
+    for (auto& [k, r] : kTiles) if (r.contains(u.at.x(), u.at.y())) c->drawRRect(cornered(r, 5), fill(white(.05f)));  // a click opens it
     const float w = says(c, a, loudText(g.last.I), 10, 41, main, 27, 0, 600);
     says(c, a, "LUFS", 13 + w, 41, white(kDim), 9);
     says(c, a, st.says, 10, 56, st.col, 10.5f, 0, 600);
@@ -589,7 +589,7 @@ void meterLive(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& u) {
     line(loudText(g.last.S));
     line(loudText(g.last.M));
     line(dbText(g.truePeak()), peakCol);
-    line(g.last.I > -69 ? fmt("%.1f", g.last.lra) : kNothing, g.settling() ? 0x73ffffff : SK_ColorWHITE);
+    line(g.last.I > -69 ? fmt("%.1f", g.last.lra) : kNothing, g.settling() ? flatPage(0x73ffffff) : SK_ColorWHITE);
     line(g.plr() > 0 ? fmt("%.1f", g.plr()) : kNothing);
     line(g.psr > 0 ? fmt("%.1f", g.psr) : kNothing, g.psr > 0 && g.psr < 6 ? kHigh : SK_ColorWHITE);
     histLive(c, a, g, M.H);
@@ -611,7 +611,7 @@ void meterLive(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& u) {
     line(loudText(g.last.S) + (g.maxS > -69 ? fmt("  max %.1f", g.maxS) : ""));
     line(loudText(g.last.M) + (g.maxM > -69 ? fmt("  max %.1f", g.maxM) : ""));
     line(dbText(g.truePeak()), peakCol);
-    line(g.last.I > -69 ? fmt("%.1f", g.last.lra) + (g.settling() ? " settling" : "") : kNothing, g.settling() ? 0x73ffffff : SK_ColorWHITE);
+    line(g.last.I > -69 ? fmt("%.1f", g.last.lra) + (g.settling() ? " settling" : "") : kNothing, g.settling() ? flatPage(0x73ffffff) : SK_ColorWHITE);
     line(g.plr() > 0 ? fmt("%.1f", g.plr()) : kNothing);
     line(g.psr > 0 ? fmt("%.1f", g.psr) : kNothing, g.psr > 0 && g.psr < 6 ? kHigh : SK_ColorWHITE);
     histLive(c, a, g, M.H);

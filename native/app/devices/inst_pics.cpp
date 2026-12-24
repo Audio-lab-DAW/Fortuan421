@@ -383,11 +383,11 @@ void fm6Paint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   for (int k = 0; k < 6; ++k) {
     const SkColor col = fm6Color(k);
     if (A.heard[k]) c->drawLine(G.x[k], G.y[k] + G.bh / 2, G.x[k], oy, stroke(withAlpha(col, .4f), 1.4f));
-    SkRRect box = SkRRect::MakeRectXY(SkRect::MakeXYWH(G.x[k] - G.bw / 2, G.y[k] - G.bh / 2, G.bw, G.bh), 6, 6);
+    SkRRect box = cornered(SkRect::MakeXYWH(G.x[k] - G.bw / 2, G.y[k] - G.bh / 2, G.bw, G.bh), 6);
     c->drawRRect(box, fill(white(.04f)));
     c->drawRRect(box, stroke(withAlpha(col, .8f), A.heard[k] ? 2 : 1.2f));
     const float lev = (float)fm6Level(v, k) / 100;
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(G.x[k] - G.bw / 2 + 2, G.y[k] + G.bh / 2 - 5, std::max(2.f, (G.bw - 4) * lev), 3), 1.5f, 1.5f),
+    c->drawRRect(cornered(SkRect::MakeXYWH(G.x[k] - G.bw / 2 + 2, G.y[k] + G.bh / 2 - 5, std::max(2.f, (G.bw - 4) * lev), 3), 1.5f),
                  fill(withAlpha(col, .2f + .45f * lev)));
     text(c, a, std::to_string(k + 1), G.x[k], G.y[k] - (G.bh > 30 ? 1 : -3), SK_ColorWHITE, 13, 1, true);
     if (G.bh > 30) text(c, a, "x" + fmt("%.4g", std::round(fm6Ratio(v, k) * 100) / 100), G.x[k], G.y[k] + 11, white(.6f), 10, 1);
@@ -415,7 +415,7 @@ void fm6Move(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // the op
       if (on[s] > .01f) c->drawLine(G.x[s], G.y[s] + G.bh / 2, G.x[j], G.y[j] - G.bh / 2, stroke(withAlpha(fm6Color(s), on[s]), 2.2f));
   for (int k = 0; k < 6; ++k) {
     if (on[k] <= .01f) continue;
-    const SkRRect box = SkRRect::MakeRectXY(SkRect::MakeXYWH(G.x[k] - G.bw / 2, G.y[k] - G.bh / 2, G.bw, G.bh), 6, 6);
+    const SkRRect box = cornered(SkRect::MakeXYWH(G.x[k] - G.bw / 2, G.y[k] - G.bh / 2, G.bw, G.bh), 6);
     c->drawRRect(box, fill(withAlpha(fm6Color(k), .08f + .34f * on[k])));
     c->drawRRect(box, stroke(withAlpha(fm6Color(k), .4f + .6f * on[k]), 2));
   }
@@ -1041,13 +1041,13 @@ void psySteps(SkCanvas* c, const PicArgs& a, const PsyBox& G) {
   for (int i = 0; i < G.bar(); ++i) {
     const SkRect r = G.cell(i, false), o = G.cell(i, true);
     const char p = G.pat[i], q = G.poc[i];
-    c->drawRoundRect(r, 3, 3, fill(white(i / G.pdv % 2 ? .05f : .09f)));
+    c->drawRRect(cornered(r, 3), fill(white(i / G.pdv % 2 ? .05f : .09f)));
     if (p != '0') {
       const SkRect on = SkRect::MakeLTRB(r.left(), p == '2' ? r.top() : r.top() + r.height() * .38f, r.right(), r.bottom());
-      c->drawRoundRect(on, 3, 3, fill(p == '2' ? kGold : withAlpha(kMagenta, .8f)));
+      c->drawRRect(cornered(on, 3), fill(p == '2' ? kGold : withAlpha(kMagenta, .8f)));
     }
     if (i % G.pdv == 0) c->drawRect(SkRect::MakeXYWH(r.left(), r.top() - 4, r.width(), 1.5f), fill(0xd9ff7878));  // a kick
-    c->drawRoundRect(o, 3, 3, fill(q == '0' ? white(.05f) : withAlpha(kMagenta, p == '0' ? .15f : .4f)));
+    c->drawRRect(cornered(o, 3), fill(q == '0' ? white(.05f) : withAlpha(kMagenta, p == '0' ? .15f : .4f)));
     text(c, a, q == '+' ? "+8" : q == '-' ? "-8" : "0", o.centerX(), o.centerY() + 3, white(q == '0' || p == '0' ? .3f : .95f), 8.5f, 1, q != '0');
   }
   text(c, a, "Click a step: on, accent, off", G.x0, G.yb + 12, white(.45f), 8.5f);
@@ -1279,7 +1279,7 @@ void paintHandles(SkCanvas* c, SkSize z, const PicArgs& a, const std::vector<Pic
     } else if (q.look == PicHandle::Ring) c->drawCircle(q.x, q.y, 2.5f, stroke(withAlpha(q.c, .65f), 1));
     else if (q.look == PicHandle::Bright) c->drawCircle(q.x, q.y, 3.4f, fill(q.c));
     else {
-      c->drawCircle(q.x, q.y, 3.4f, fill(0xff0b0c11));
+      c->drawCircle(q.x, q.y, 3.4f, fill(wellGround(0xff0b0c11)));
       c->drawCircle(q.x, q.y, 3.4f, stroke(q.c, 1.5f));
       c->drawCircle(q.x, q.y, 1.2f, fill(q.c));
     }
@@ -1288,8 +1288,8 @@ void paintHandles(SkCanvas* c, SkSize z, const PicArgs& a, const std::vector<Pic
   auto p = a.text->paragraph(H->tag, 9, SK_ColorWHITE, 1000, true);
   const float w = p->getMaxIntrinsicWidth() + 10, y = H->look == PicHandle::Line ? H->y + 4 : H->y - 24 < 2 ? H->y + 10 : H->y - 24;
   const float x = std::clamp(H->x + 11, 2.f, std::max(2.f, z.width() - w - 2));
-  SkRRect b = SkRRect::MakeRectXY(SkRect::MakeXYWH(x, y, w, 15), 4, 4);
-  c->drawRRect(b, fill(0xe608090d));
+  SkRRect b = cornered(SkRect::MakeXYWH(x, y, w, 15), 4);
+  c->drawRRect(b, fill(withAlpha(wellGround(0xff08090d), 0.90f)));
   c->drawRRect(b, stroke(withAlpha(H->c, .55f), 1));
   p->paint(c, x + 5, y + (15 - p->getHeight()) / 2);
 }

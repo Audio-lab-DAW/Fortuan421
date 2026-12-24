@@ -103,7 +103,7 @@ class QuantView : public View {
 
   void paint(SkCanvas* c, const Ctx& x) override {
     const float W = bounds().width(), H = bounds().height(), top = kTop, foot = H - 30, end = H - 5;
-    c->drawRoundRect(bounds(), 6, 6, fillP(x.th.display));
+    c->drawRoundRect(bounds(), ctlCorner(6), ctlCorner(6), fillP(x.th.display));
     song::Song* S = fR->screen()->song();
     const double off = fR->songOff();
     const SkColor ink = pageC(0xffffffff);
@@ -162,7 +162,7 @@ class QuantView : public View {
     for (size_t i = 0; i < now.size(); ++i) {
       if (!seen(now[i]) || !row.count(now[i].p)) continue;
       const SkRect r = box(now[i]);
-      c->drawRoundRect(r, 2, 2, fillP(chosenNow[i] ? col : withAlpha(ink, 0.12f)));
+      c->drawRoundRect(r, markCorner(2), markCorner(2), fillP(chosenNow[i] ? col : withAlpha(ink, 0.12f)));
     }
     for (size_t i = 0; i < was.size(); ++i) {
       if (!chosen[i] || !row.count(was[i].p)) continue;
@@ -170,7 +170,7 @@ class QuantView : public View {
       if (in) {
         SkPaint p = lineP(withAlpha(ink, 0.62f), 1);
         p.setAntiAlias(true);
-        c->drawRoundRect(box(was[i]).makeInset(0.5f, 0.5f), 2, 2, p);
+        c->drawRoundRect(box(was[i]).makeInset(0.5f, 0.5f), markCorner(2), markCorner(2), p);
       }
       if (!pairs) continue;
       if (i < full.size() && full.size() == was.size() && (in || seen(full[i]))) {  // where 100 % would put it

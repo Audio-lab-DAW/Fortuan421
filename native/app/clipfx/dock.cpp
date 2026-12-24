@@ -95,6 +95,9 @@ class RangeDial : public Ends<Dial> {
   double fLo, fHi, fStep;
 };
 
+// a power button that is on
+SkColor litPower() { return flatLook() ? pageTheme().accentFill : 0xff63ccff; }
+
 // a device: the track devices' dark body with the title on top
 class Card : public View {
  public:
@@ -102,10 +105,11 @@ class Card : public View {
   bool dim = false;
   void paint(SkCanvas* c, const Ctx&) override {
     const SkRect b = bounds();
-    c->drawRRect(SkRRect::MakeRectXY(b, 10, 10), fillP(0xff0c0d11));
-    SkPaint e = lineP(withAlpha(SK_ColorWHITE, dim ? .06f : .1f));
+    const float q = cardCorner(10);
+    c->drawRRect(SkRRect::MakeRectXY(b, q, q), fillP(cardBody(0xff0c0d11)));
+    SkPaint e = lineP(cardEdge(withAlpha(SK_ColorWHITE, dim ? .06f : .1f)));
     e.setAntiAlias(true);
-    c->drawRRect(SkRRect::MakeRectXY(b.makeInset(.5f, .5f), 10, 10), e);
+    c->drawRRect(SkRRect::MakeRectXY(b.makeInset(.5f, .5f), q, q), e);
   }
   std::string describe() const override { return "clip device " + fName; }
 
@@ -142,7 +146,7 @@ class RenderLamp : public View {
  public:
   explicit RenderLamp(ClipDock& d) : fD(d) { height(18); tip = "Clip devices are rendered once in the background, so they cost nothing while the song plays"; }
   void paint(SkCanvas* c, const Ctx& x) override {
-    const SkColor k = fBusy ? 0xfff5c84c : 0xff6fe0a0;
+    const SkColor k = x.th.flat ? (fBusy ? x.th.warn : x.th.ok) : fBusy ? 0xfff5c84c : 0xff6fe0a0;
     c->drawCircle(4, 9, 3.5f, fillP(k));
     textAt(c, x, fBusy ? "Rendering\u2026" : "Rendered", 13, 13, 11, k);
   }
@@ -770,7 +774,7 @@ class Builder {
     h->add<Label>(R.title, 2, Label::Ink, 600)->grow(1);
     h->add<dev::IconButton>(dev::IconButton::Close, [d, k] { setRep(d, k, Value(), "Remove a repair device"); }, std::string("Remove ") + R.title);
     View* s = body(c, repairPicture(D, k), 260, 380);
-    sync([pw, c, isOn] { pw->on = isOn(); pw->lit = 0xff63ccff; c->dim = !isOn(); pw->invalidate(); c->invalidate(); });
+    sync([pw, c, isOn] { pw->on = isOn(); pw->lit = litPower(); c->dim = !isOn(); pw->invalidate(); c->invalidate(); });
     View* top = line(s, 8);
     auto is = [d, k, rd](const RepPre& p) {
       for (auto& [q, v] : p.p) {
@@ -923,7 +927,7 @@ class Builder {
         return [d, i, label, f] { auto x = d->job().fx; if (i < x.size()) { f(x); setFx(d, x, label); } };
       };
       auto* pw = r->add<dev::IconButton>(dev::IconButton::Power, edit("Clip FX on / off", [i](auto& x) { x[i].on = !x[i].on; }), "On / off");
-      sync([d, pw, i] { if (i < d->job().fx.size()) { pw->on = d->job().fx[i].on; pw->lit = 0xff63ccff; pw->invalidate(); } });
+      sync([d, pw, i] { if (i < d->job().fx.size()) { pw->on = d->job().fx[i].on; pw->lit = litPower(); pw->invalidate(); } });
       r->add<Label>(fxName(J.fx[i].type), 1, Label::Ink)->grow(1);
       auto small = [&](const char* t, const char* tip, std::function<void()> run) { Button* b = r->add<Button>(t, std::move(run)); b->height(20); b->tip = tip; return b; };
       small("↑", "Earlier in the chain", edit("Move Clip FX", [i](auto& x) { if (i) std::swap(x[i], x[i - 1]); }))->setEnabled(i > 0);

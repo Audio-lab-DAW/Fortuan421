@@ -101,19 +101,19 @@ void snpsPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   if (const ChoiceDef* q = a.d.choice("m")) for (auto& [id, says] : q->opts) if (id == name) { name = says; break; }
   text(c, a, "Plays " + name, M.word().left() + 4, 13, col, 9.5f, 0, true);
   const SkRect field = SkRect::MakeLTRB(M.fL, M.fT, M.fR, M.fB);
-  c->drawRRect(SkRRect::MakeRectXY(field, 4, 4), fill(white(.04f)));
+  c->drawRRect(cornered(field, 4), fill(white(.04f)));
   vline(c, M.x(0), M.fT, M.fB, stroke(white(.1f), 1));
   hline(c, M.y(0), M.fL, M.fR, stroke(white(.1f), 1));
   text(c, a, "Shape 1", M.fR - 4, M.fB - 4, white(.4f), 8, 2);
   text(c, a, "Shape 2", M.fL + 4, M.fT + 10, white(.4f), 8);
   for (float x : {M.aL, M.bL}) {
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(x, M.oT, 12, M.fB - M.oT), 3, 3), fill(white(.04f)));
+    c->drawRRect(cornered(SkRect::MakeXYWH(x, M.oT, 12, M.fB - M.oT), 3), fill(white(.04f)));
     hline(c, M.y(0), x, x + 12, stroke(white(.14f), 1));
     text(c, a, x == M.aL ? "3" : "4", x + 6, M.oT - 4, white(.4f), 8, 1);
   }
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(M.iL, M.fT, M.iL + 12, M.fB), 3, 3), fill(white(.05f)));
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(M.oL, M.oT, M.oR, M.fB), 3, 3), fill(white(.05f)));
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(M.sL, M.sT, M.sR, M.sB), 3, 3), fill(white(.035f)));
+  c->drawRRect(cornered(SkRect::MakeLTRB(M.iL, M.fT, M.iL + 12, M.fB), 3), fill(white(.05f)));
+  c->drawRRect(cornered(SkRect::MakeLTRB(M.oL, M.oT, M.oR, M.fB), 3), fill(white(.05f)));
+  c->drawRRect(cornered(SkRect::MakeLTRB(M.sL, M.sT, M.sR, M.sB), 3), fill(white(.035f)));
   text(c, a, "In", M.iL + 6, M.fB + 8, white(.4f), 8, 1);
   text(c, a, "Out", (M.oL + M.oR) / 2, M.fB + 8, white(.4f), 8, 1);
   // Mix: how much of the way from the sound as it came to the network's

@@ -1,5 +1,6 @@
 // Fortuan Native: the small pictures of plug-ins (plug_pics.h).
 #include "devices/plug_pics.h"
+#include "core/ui/flat.h"
 
 #include <algorithm>
 #include <cctype>
@@ -199,6 +200,7 @@ void logoTile(SkCanvas* c, const SkRect& r, const DeviceDef& d, const std::strin
 }  // namespace
 
 void drawPlugPic(SkCanvas* c, const SkRect& r, const DeviceDef& d, float round, PlugTile tile) {
+  if (ui::flatLook()) round = ui::flatCorner(round);
   Store& S = store();
   const PlugPic* p = plugPic(d.type);
   const bool pic = p && p->small && p->kind != PlugPic::None;

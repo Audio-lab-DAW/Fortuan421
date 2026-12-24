@@ -2,6 +2,7 @@
 // the same values tmApply writes as --tm-* on the page), embedded in the program; sizes from the page's :root (--fs1..4)
 // and LOOK. A file that leaves a colour out takes Orbit night's. Interface size (Settings > General) is `zoom`.
 #pragma once
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -58,6 +59,10 @@ SkColor shaded(SkColor surface, float k = 1);  // a surface colour with it; k = 
 SkColor mix(SkColor a, SkColor b, float t);   // t = share of a
 SkColor withAlpha(SkColor c, float a);
 SkColor shade(SkColor c, float f);            // towards black (f < 0) or white, by |f|
+// The colour of a switched-on button, for its face and its lamp. The flat look has one blue: every blue a part names itself
+// becomes the theme's accent fill, every other colour stays (violet is no blue: the loop button keeps its own).
+SkColor litColor(const Theme& t, SkColor own);
+SkColor inkOn(SkColor face);                  // white or black writing on a solid colour, whichever can be read there
 
 // The bars draw in colours taken from the page, which was made for Orbit night. pageC() is that colour in the theme in use:
 // greys keep their step between surface and text, the page's blue becomes the accent, alpha stays. Orbit night: unchanged.
@@ -86,5 +91,19 @@ SkColor flatRun(SkColor a, SkColor b);
 inline float cardCorner(float own) { const Theme& t = pageTheme(); return t.flat && t.radiusL < own ? t.radiusL : own; }
 inline SkColor cardBody(SkColor own) { const Theme& t = pageTheme(); return t.flat ? t.panel : own; }
 inline SkColor cardEdge(SkColor own) { const Theme& t = pageTheme(); return t.flat ? t.line : own; }
+// The flat look's one scale of corners for parts that draw themselves: 1 on a mark, 2 on a control, 3 on a box that holds
+// others (cardCorner), a window's own corner. In every other theme the corner the part always had.
+inline float markCorner(float own) { const Theme& t = pageTheme(); return t.flat ? std::min(own, t.radius) : own; }
+inline float ctlCorner(float own) { const Theme& t = pageTheme(); return t.flat ? std::min(own, t.radius + 1) : own; }
+inline float winCorner(float own) { const Theme& t = pageTheme(); return t.flat ? t.radiusW : own; }
+// A window that paints its own body in the flat look: the panel grey with one line that also stands out over another panel.
+inline SkColor winBody(SkColor own) { const Theme& t = pageTheme(); return t.flat ? t.panel : own; }
+inline SkColor winEdge(SkColor own) { const Theme& t = pageTheme(); return t.flat ? t.tipEdge : own; }
+// The other colours a part of the app names itself and the flat look takes from the theme: a sunk ground (a picture, a list, a
+// value's field), a raised face, and the one accent as a line or writing and as a fill (writing on that: onAccent).
+inline SkColor wellBody(SkColor own) { const Theme& t = pageTheme(); return t.flat ? t.display : own; }
+inline SkColor faceBody(SkColor own) { const Theme& t = pageTheme(); return t.flat ? t.strip : own; }
+inline SkColor accentInk(SkColor own) { const Theme& t = pageTheme(); return t.flat ? t.accent : own; }
+inline SkColor accentBody(SkColor own) { const Theme& t = pageTheme(); return t.flat ? t.accentFill : own; }
 
 }  // namespace fn::ui

@@ -119,6 +119,7 @@ struct Rig {
     r->padding(10).alignItems(0);
     root = r.get();
     win.setRoot(std::move(r));
+    if (const char* t = std::getenv("FN_TEST_THEME")) win.setTheme(t);  // pictures of every part in another theme
   }
   void frame(bool full = false) {
     now += 1 / 60.0;
@@ -487,6 +488,31 @@ int main(int argc, char** argv) {
     turnWaves(out);
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;
+  }
+  if (argc > 1 && std::string(argv[argc - 1]) == "--flat") {  // only pictures: every device in the flat theme, two pixels per point
+    for (int inst = 0; inst < 2; ++inst)
+      for (auto& d : inst ? Catalog::get().instruments() : Catalog::get().effects()) {
+        TestHost host;
+        TextKit text(host.fm);
+        ui::Window win(host, text);
+        win.setTheme("flat");
+        constexpr int W = 1500, H = 256;
+        auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W * 2, H * 2, SkColorSpace::MakeSRGB()));
+        auto root = std::make_unique<View>();
+        root->padding(10).alignItems(0);
+        DeviceHost dev;
+        dev.remotesView = [](const std::string&) { return std::pair<bool, int>(false, 0); };
+        dev.setRemotesView = [](const std::string&, bool, int) {};
+        auto* p = root->add<DevicePanel>(d, DeviceState::fresh(d, "d1"), &dev);
+        win.setRoot(std::move(root));
+        for (int i = 1; i < 9; ++i) win.draw(surf->getCanvas(), W * 2, H * 2, 2, i / 60.0, i == 8);
+        SkPixmap pm;
+        surf->peekPixels(&pm);
+        pm.extractSubset(&pm, SkIRect::MakeWH(std::min(W * 2, (int)(p->frame().width() + 20) * 2), H * 2));
+        SkFILEWStream file((out + (inst ? "/inst-" : "/fx-") + d.type + ".png").c_str());
+        SkPngEncoder::Encode(&file, pm, {});
+      }
+    return 0;
   }
   const Catalog& cat = Catalog::get();
   check(cat.effects().size() >= 60, "catalog has the page's effects (" + std::to_string(cat.effects().size()) + ")");

@@ -29,7 +29,9 @@ using fm::Value;
 using namespace ui;
 
 namespace {
-constexpr SkColor kDark = 0xff0a0c13, kMark = 0xffffd35a, kWarm = 0xffff8f6b, kBlue = 0xff63ccff, kLilac = 0xffc9b8ff;
+constexpr SkColor kMark = 0xffffd35a, kWarm = 0xffff8f6b, kLilac = 0xffc9b8ff;
+SkColor dark() { return flatLook() ? pageTheme().display : 0xff0a0c13; }  // the ground of the pictures, and writing on a light patch
+SkColor blue() { return flatLook() ? pageTheme().accent : 0xff63ccff; }
 Value N(double d) { return Value::num(d); }
 std::string fmt(const char* f, double v) { char b[48]; std::snprintf(b, sizeof b, f, v); return b; }
 std::string sign(double v, const char* f = "%.0f") { return (v > 0 ? "+" : v < 0 ? "−" : "") + fmt(f, std::fabs(v)); }
@@ -69,7 +71,7 @@ class Pic : public View {
   std::string describe() const override { return fName; }
 
  protected:
-  void back(SkCanvas* c) { c->drawRRect(SkRRect::MakeRectXY(bounds(), 8, 8), fillP(kDark)); }
+  void back(SkCanvas* c) { c->drawRRect(SkRRect::MakeRectXY(bounds(), cardCorner(8), cardCorner(8)), fillP(dark())); }
   void wait(SkCanvas* c, const Ctx& x) { textAt(c, x, "Listening to the clip\u2026", 10, bounds().centerY(), 11, 0x59ffffff); }
   ClipDock& D;
 
@@ -145,7 +147,7 @@ class ClipPic : public Pic {
       for (int i = 1; i + 1 < (int)P.size(); ++i) {
         const float q = std::round(xBeat(P[(size_t)i].second)) + .5f;
         if (q < a.left() - 4 || q > a.right() + 4) continue;
-        const SkPaint p = fillP(i == fMark ? 0xfffff3c0 : kMark);
+        const SkPaint p = fillP(flatLook() ? (i == fMark ? x.th.accent : x.th.ink) : i == fMark ? 0xfffff3c0 : kMark);
         c->drawRect(SkRect::MakeXYWH(q - .5f, a.top(), 1, a.height()), p);
         SkPath t;
         t.moveTo(q - 4, a.top()); t.lineTo(q + 4, a.top()); t.lineTo(q, a.top() + 8); t.close();
@@ -165,25 +167,25 @@ class ClipPic : public Pic {
       }
       c->drawPath(p, stroke(0xffffffff, 1.4f));
     }
-    for (float q : {xi, xo}) { c->drawCircle(q, a.top(), 4, fillP(0xffffffff)); c->drawCircle(q, a.top(), 1.6f, fillP(kDark)); }
+    for (float q : {xi, xo}) { c->drawCircle(q, a.top(), 4, fillP(0xffffffff)); c->drawCircle(q, a.top(), 1.6f, fillP(dark())); }
     // the pitch on the left rail, the direction under the wave
     const double st = j.st + j.ct / 100;
     c->drawRect(SkRect::MakeXYWH(7, a.top(), 2, a.height()), fillP(0x14ffffff));
     for (int i = -12; i <= 12; i += 6) c->drawRect(SkRect::MakeXYWH(5, std::round(mid - (float)i * a.height() / 26), 6, 1), fillP(0x40ffffff));
-    c->drawCircle(8, mid - (float)std::clamp(st, -12.5, 12.5) * a.height() / 26, 3.5f, fillP(st != 0 ? kBlue : 0x80ffffff));
+    c->drawCircle(8, mid - (float)std::clamp(st, -12.5, 12.5) * a.height() / 26, 3.5f, fillP(st != 0 ? blue() : 0x80ffffff));
     for (int i = 0; i < 16; ++i) textAt(c, x, j.rev ? "‹" : "›", a.left() + (i + .4f) * a.width() / 16, b.height() - Bm + 15, 9, j.rev ? kWarm : 0x38ffffff, false, true);
     float bx = a.right();
     auto badge = [&](const std::string& t, SkColor k) {
       const float w = textW(x, t, 9.5f) + 11;
       bx -= w;
       c->drawRect(SkRect::MakeXYWH(bx, a.top() + 5, w, 15), fillP(k));
-      textAt(c, x, t, bx + 5, a.top() + 16, 9.5f, kDark, false, true);
+      textAt(c, x, t, bx + 5, a.top() + 16, 9.5f, dark(), false, true);
       bx -= 4;
     };
     if (j.mono) badge("Mono", kLilac);
     if (j.swap) badge("L⇄R", kLilac);
     if (j.pol) badge("Ø", kLilac);
-    if (st != 0) badge(sign(st, j.ct != 0 ? "%.2f" : "%.0f") + " st", kBlue);
+    if (st != 0) badge(sign(st, j.ct != 0 ? "%.2f" : "%.0f") + " st", blue());
     if (j.rev) badge("Reversed", kWarm);
     if (std::fabs(j.gain) > .05) badge(sign(j.gain, "%.1f") + " dB", D.color());
   }
@@ -203,7 +205,7 @@ class ClipPic : public Pic {
         const float px = m + (float)std::clamp(q, -1.0, 1.0) * (m - 22);
         c->drawRect(SkRect::MakeLTRB(std::min(px, m), y - 1, std::max(px, m), y + 2), fillP(withAlpha(D.color(), .25f)));
         c->drawCircle(px, y, 4.5f, fillP(D.color()));
-        if (ids.size() < 10) textAt(c, x, std::to_string(i + 1), px - 2, y + 2.5f, 7, kDark, false, true);
+        if (ids.size() < 10) textAt(c, x, std::to_string(i + 1), px - 2, y + 2.5f, 7, dark(), false, true);
       }
     }
   }
@@ -338,11 +340,11 @@ class PitchPic : public Pic {
     const std::vector<rest::PeNote> n = shown();
     const Geo g = geo(n);
     c->save();
-    c->clipRRect(SkRRect::MakeRectXY(bounds(), 8, 8), true);
+    c->clipRRect(SkRRect::MakeRectXY(bounds(), cardCorner(8), cardCorner(8)), true);
     auto black = [](int m) { const int q = ((m % 12) + 12) % 12; return q == 1 || q == 3 || q == 6 || q == 8 || q == 10; };
     for (int m = (int)std::floor(g.lo); m <= (int)std::ceil(g.lo + D.pitchView.span); ++m) {
       const float t = y(g, m + .5);
-      c->drawRect(SkRect::MakeXYWH(0, t, bounds().width(), (float)g.rh - .5f), fillP(black(m) ? 0xff0b0c12 : 0xff14161e));
+      c->drawRect(SkRect::MakeXYWH(0, t, bounds().width(), (float)g.rh - .5f), fillP(flatLook() ? (black(m) ? ctx.th.display : ctx.th.bg) : black(m) ? 0xff0b0c12 : 0xff14161e));
       if (m % 12 == 0 || g.rh >= 11) textAt(c, ctx, pr::noteName(m), 4, t + (float)g.rh / 2 + 3.5f, 9, 0x80ffffff);
     }
     const double clip0 = D.pitchView.of0, clipSec = D.pitchView.ofSec;
@@ -353,15 +355,15 @@ class PitchPic : public Pic {
       if (r.right() < kKeys || r.left() > bounds().width()) continue;
       const bool on = D.notes.count(i) > 0;
       const bool ed = rest::peEdited(q);
-      if (ed) c->drawRoundRect(box(g, q, true), 4, 4, dashed(0x80ffffff, 1, 2, 3));
+      if (ed) c->drawRoundRect(box(g, q, true), markCorner(4), markCorner(4), dashed(0x80ffffff, 1, 2, 3));
       // as thick as it is loud, once the clip's pitch is read
       const al::aj::CpeCurve* A = D.curve();
       const SkColor col = on ? 0xfffff3cf : withAlpha(D.color(), ed ? .85f : .6f);
       const float mid = r.centerY(), half = (float)g.rh * .9f;
       const long fa = A ? std::max(0L, (long)std::ceil((q.s * A->sr - A->o0) / A->hop)) : 0, fb = A ? std::min((long)A->F - 1, (long)std::floor((q.e * A->sr - A->o0) / A->hop)) : -1;
       if (fb - fa < 2) {
-        c->drawRoundRect(r, 4, 4, fillP(col));
-        if (on) c->drawRoundRect(r, 4, 4, stroke(0xffffffff, 1.6f));
+        c->drawRoundRect(r, markCorner(4), markCorner(4), fillP(col));
+        if (on) c->drawRoundRect(r, markCorner(4), markCorner(4), stroke(0xffffffff, 1.6f));
       } else {
         auto X = [&](long f) { return x(g, q.at(al::aj::cpeT(*A, (double)f))); };
         SkPath b;
@@ -679,7 +681,7 @@ class RepairPic : public Pic {
     } else {  // the frequencies over time, with the edits' boxes
       if (fImgOf != M || fImgCol != col) picture(*M, col);
       c->save();
-      c->clipRRect(SkRRect::MakeRectXY(bounds(), 8, 8), true);
+      c->clipRRect(SkRRect::MakeRectXY(bounds(), cardCorner(8), cardCorner(8)), true);
       if (fImg) c->drawImageRect(fImg, bounds(), SkSamplingOptions(SkFilterMode::kLinear));
       const ClipJob& j = D.job();
       const double span = std::log(M->freq.back() / 30);
@@ -817,7 +819,7 @@ class SlicePic : public Pic {
     };
     for (int i = 0; i < (int)O.size(); ++i) {
       const SkRect r = SkRect::MakeXYWH(O[(size_t)i].x, kO, O[(size_t)i].w, kOh);
-      c->drawRoundRect(r, 5, 5, fillP(withAlpha(shade(i), .85f)));
+      c->drawRoundRect(r, markCorner(5), markCorner(5), fillP(withAlpha(shade(i), .85f)));
       wave(i, r, false, 1);
       if (r.width() >= 12) textAt(c, x, std::to_string(i + 1), r.left() + 3, r.bottom() - 4, 9, 0xcc0a0c13, false, true);
     }
@@ -831,10 +833,10 @@ class SlicePic : public Pic {
       const bool on = k == sel, held = fDrag && fFrom == k;
       const SkRect r = SkRect::MakeXYWH(R[(size_t)k].x, on ? kP : kP + 6, R[(size_t)k].w, mh - (on ? 0 : 6));
       if (q.m) {
-        c->drawRoundRect(r.makeInset(.5f, .5f), 5, 5, dashed(0x8cffffff, 1, 3, 3));
+        c->drawRoundRect(r.makeInset(.5f, .5f), markCorner(5), markCorner(5), dashed(0x8cffffff, 1, 3, 3));
         if (r.width() >= 12) textAt(c, x, "M", r.left() + 4, r.centerY() + 3, 9, 0xb3ffffff, false, true);
       } else {
-        c->drawRoundRect(r, 5, 5, fillP(withAlpha(shade(q.i), held ? .45f : 1)));
+        c->drawRoundRect(r, markCorner(5), markCorner(5), fillP(withAlpha(shade(q.i), held ? .45f : 1)));
         wave(q.i, r, q.r, dbToGain(q.g));
         std::string b = q.r ? "◀ " : "";
         if (q.st != 0) b += sign(q.st) + " ";
@@ -847,8 +849,8 @@ class SlicePic : public Pic {
           textAt(c, x, "×" + std::to_string(q.x), r.centerX() - 7, r.top() - 11, 9, 0xffffffff, false, true);
         }
       }
-      if (on) c->drawRoundRect(r.makeInset(1, 1), 5, 5, stroke(0xffffffff, 2));
-      else if (fDrag && fTo == k) c->drawRoundRect(r.makeInset(.5f, .5f), 5, 5, stroke(0xccffffff, 1.5f));
+      if (on) c->drawRoundRect(r.makeInset(1, 1), markCorner(5), markCorner(5), stroke(0xffffffff, 2));
+      else if (fDrag && fTo == k) c->drawRoundRect(r.makeInset(.5f, .5f), markCorner(5), markCorner(5), stroke(0xccffffff, 1.5f));
     }
   }
 

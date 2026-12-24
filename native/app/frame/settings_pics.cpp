@@ -9,6 +9,7 @@
 #include <string>
 
 #include "core/safe_text.h"
+#include "core/ui/flat.h"
 #include "frame/settings_look.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkFont.h"
@@ -721,7 +722,7 @@ void drawThemePic(SkCanvas* c, const Theme& th, const SkRect& r) {
   auto ink = [](SkColor col) { SkPaint p; p.setAntiAlias(true); p.setColor(col); return p; };
   const SkRect b = SkRect::MakeXYWH(r.centerX() - 24, r.centerY() - 14, 48, 28);
   c->save();
-  c->clipRRect(SkRRect::MakeRectXY(b, 3.5f, 3.5f), true);
+  c->clipRRect(ui::cornered(b, 3.5f), true);
   c->drawRect(b, ink(th.bg));
   c->drawRect(SkRect::MakeXYWH(b.left(), b.top(), b.width(), 5.5f), ink(th.chrome));
   c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(b.left() + 3, b.top() + 1.5f, 9, 2.6f), 1, 1), ink(th.accentFill));
@@ -738,7 +739,7 @@ void drawThemePic(SkCanvas* c, const Theme& th, const SkRect& r) {
   c->restore();
   SkPaint s = ink(SkColorSetARGB(70, 128, 128, 128));
   s.setStyle(SkPaint::kStroke_Style);
-  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 3.5f, 3.5f), s);
+  c->drawRRect(ui::cornered(b.makeInset(0.5f, 0.5f), 3.5f), s);
 }
 
 }  // namespace fn::frame

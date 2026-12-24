@@ -1,5 +1,6 @@
 // Fortuan Native: the instrument emblems (emblems.h).
 #include "devices/emblems.h"
+#include "core/ui/flat.h"
 
 #include <algorithm>
 #include <unordered_map>
@@ -70,6 +71,7 @@ bool drawEmblem(SkCanvas* c, const SkRect& r, const std::string& type, float rou
   }
   const bool flat = ui::flatLook();  // one colour for the plate and one for the mark
   if (flat) g0 = ui::flatRun(g0, g1), i0 = ui::flatRun(i0, i1);
+  if (flat) round = ui::flatCorner(round);
   c->save();
   c->clipRRect(SkRRect::MakeRectXY(r, round, round), true);
   {

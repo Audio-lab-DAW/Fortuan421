@@ -730,12 +730,14 @@ void View::drawMark(SkCanvas* c, const SkRect& b, uint8_t mark) {
   SkPaint p;
   p.setAntiAlias(true);
   p.setStyle(SkPaint::kStroke_Style);
-  p.setColor(SkColorSetARGB(60, 0x3d, 0x8b, 0xff));  // the faint glow, one wider line instead of a blur
-  p.setStrokeWidth(4);
-  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(2, 2), 6, 6), p);
-  p.setColor(SkColorSetRGB(0x3d, 0x8b, 0xff));
+  if (!flatLook()) {
+    p.setColor(SkColorSetARGB(60, 0x3d, 0x8b, 0xff));  // the faint glow, one wider line instead of a blur
+    p.setStrokeWidth(4);
+    c->drawRRect(SkRRect::MakeRectXY(r.makeInset(2, 2), 6, 6), p);
+  }
+  p.setColor(accentInk(SkColorSetRGB(0x3d, 0x8b, 0xff)));
   p.setStrokeWidth(1.5f);
-  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(.75f, .75f), 7, 7), p);
+  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(.75f, .75f), ctlCorner(7), ctlCorner(7)), p);
   c->restore();
 }
 
