@@ -897,7 +897,15 @@ bool Window::drawUnder(SkCanvas* c, const SkRect& r, float dy, const SkPaint& p)
   c->save();
   c->clipRect(r);
   c->setMatrix(fOverlayBase);
-  fBacking->draw(c, 0, std::round(dy * pixelScale()), SkSamplingOptions(), &p);
+  const int up = (int)std::lround(dy * pixelScale());
+  SkPixmap all, part;
+  if (!fBacking->peekPixels(&all)) fBacking->draw(c, 0, (SkScalar)up, SkSamplingOptions(), &p);
+  else {  // without a graphics card a draw of the whole picture copies all of it first: hand over only the piece under r
+    SkIRect at = c->getDeviceClipBounds();
+    at.offset(0, -up);
+    if (at.intersect(all.bounds()) && all.extractSubset(&part, at))
+      if (sk_sp<SkImage> img = SkImages::RasterFromPixmap(part, nullptr, nullptr)) c->drawImage(img, (SkScalar)at.left(), (SkScalar)(at.top() + up), SkSamplingOptions(), &p);
+  }
   c->restore();
   return true;
 }
