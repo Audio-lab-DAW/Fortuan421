@@ -565,7 +565,10 @@ int main(int argc, char** argv) {
       if (c.mix.isObj()) cast::Mix::read(c.mix, &a, &b);
       whole += c.number < 0 && c.cycles.size() > 3 && !c.name.empty() && cast::shape(Value(), c.number, pic) && pic.name == c.name && (!c.mix.isObj() || (cast::builtIn(a).isObj() && cast::builtIn(b).isObj()));
     }
-    check(own.size() == 18 && whole == 18 && nums.size() == 18 && recorded == 12, "18 sounds come with the app, 12 of them recorded, each with its own number and a picture; the blends have their sources");
+    check(own.size() == 42 && whole == 42 && nums.size() == 42 && recorded == 26, "42 sounds come with the app, 26 of them recorded, each with its own number and a picture; the blends have their sources");
+    size_t shelved = 0;
+    for (const cast::Shelf& s : cast::shelves()) shelved += s.name.empty() || s.sounds.size() > 16 ? 0 : s.sounds.size();
+    check(cast::shelves().size() == 5 && shelved == own.size(), "the menus list them by kind, 16 or fewer in one");
     const size_t had = casts().size();
     // ---- picked under Source
     show(1);
