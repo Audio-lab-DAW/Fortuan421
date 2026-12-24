@@ -358,6 +358,15 @@ void PicControls::place() {
       if (bad < least) { least = bad; best = r; }
       if (bad == 0) break;
     }
+    if (least >= 20)  // grab points close together (Black Hole): over no other control, the closest such place in the whole picture
+      for (float y = 4; y <= H - h - 4; y += 6)
+        for (float x = 4; x <= right + 2 - w; x += 6) {
+          const SkRect r = SkRect::MakeXYWH(x, y, w, h);
+          if (std::any_of(used.begin(), used.end(), [&](const SkRect& u) { return isNear(r, u, 2); })) continue;
+          float bad = SkPoint::Distance(q, {std::clamp(q.x(), r.left(), r.right()), std::clamp(q.y(), r.top(), r.bottom())}) * .02f;
+          for (SkPoint o : clear) if (isNear(r, SkRect::MakeXYWH(o.x() - 7, o.y() - 7, 14, 14), 1)) bad += 3;
+          if (bad < least) { least = bad; best = r; }
+        }
     c.r = best;
     used.push_back(best);
   }
