@@ -18,6 +18,9 @@ v1.849 A dial shows its automation as soon as you draw it, not only after you ch
 v1.849 “+3 more” on a Mixer channel lists the effects that have no room; click one to go to it.
 v1.849 Undo after Copy A to B also takes the copied loudness back.
 v1.849 In a device's Modulators the amount of a moved knob shows its whole number.
+v1.849 The number of the band you picked in the Pro EQ is easy to read.
+v1.849 In the Grid, cables go behind the modules, so names and dials stay readable. Point at a socket to see its cables in front.
+v1.849 An LFO's picture no longer draws its wave through its rate.
 v1.849 The start picture covers the whole window.
 v1.848 Coming from another DAW? Settings > General > Shortcuts like gives you the keys of Ableton Live, Bitwig, Cubase, FL Studio, Logic Pro, Pro Tools, REAPER, Reason or Studio One. Keys you set yourself stay.
 v1.848 Right-click menus show the keys that work now.
