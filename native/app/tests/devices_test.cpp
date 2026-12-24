@@ -485,6 +485,9 @@ int main(int argc, char** argv) {
       return p ? p->format(v) : std::string("none");
     };
     check(shown("plant", "voices", 2) == "2" || shown("plant", "uni", 2) == "2", "a count has no decimals");
+    auto counts = [&](const char* type, const char* k) { return cat.fx(type)->param(k)->count; };
+    check(counts("arp", "oct") && counts("nrep", "steps") && counts("bdelay", "taps") && counts("bnotes", "voices") && !counts("nfilt", "lo") && !counts("nvel", "hi") &&
+          !counts("mutil", "trans") && !counts("bnotes", "range"), "counts click in steps; note numbers, velocities and semitones stay smooth");
     check(shown("gate", "att", 1) == "1.0 ms" && shown("limit", "look", 2) == "2.0 ms", "short times in ms (" + shown("gate", "att", 1) + ")");
     check(shown("bhole", "hang", -90) == "off", "a level at the bottom says off");
   }
