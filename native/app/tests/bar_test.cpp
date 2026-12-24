@@ -170,7 +170,8 @@ int main(int argc, char** argv) {
             const int mx = std::max({SkColorGetR(q), SkColorGetG(q), SkColorGetB(q)}), mn = std::min({SkColorGetR(q), SkColorGetG(q), SkColorGetB(q)});
             if (mx - mn > 80) ++coloured;  // a pixel with colour in it
           }
-        check(coloured * 100 < n * 3, std::string("loop box, look ") + names[k] + ": under 3 % of it is coloured (" + std::to_string(coloured * 1000 / n) + " in 1000)");
+        const int most = ui::flatLook() ? 12 : 3;  // the flat look has no box: the part's name is written in its colour
+        check(coloured * 100 < n * most, std::string("loop box, look ") + names[k] + ": under " + std::to_string(most) + " % of it is coloured (" + std::to_string(coloured * 1000 / n) + " in 1000)");
       }
     }
   }
