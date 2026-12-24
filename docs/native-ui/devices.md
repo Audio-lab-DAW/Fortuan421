@@ -43,7 +43,9 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   Hold; Clouds: two seconds of sound with its grains, a point for Position and Pitch, a ring for Size, a line for
   Scatter; Pitch Correction: a voice a little off over the notes of the scale and where the correction takes it, with
   Retune speed and Correction amount; Vocoder: the voice's shape and the bands that carry it, with Formant shift and
-  Band width). Keystone uses the reverbs' room picture in `fx_pics.cpp`. A picture draws what the engine does with
+  Band width; Drum Bus: what the bus adds over the frequencies, with points for Drive, Crunch, the Boom and its pitch, and
+  a line for Damp; Prism: how much later each frequency arrives, worked out as the engine places its sections, with a
+  point for Pitch and Stages and a ring for Spread). Keystone uses the reverbs' room picture in `fx_pics.cpp`. A picture draws what the engine does with
   the values (the Gate's floor and ratio as in `dev_dynamics.h`, the Auto Filter's sweep of four octaves as in `dev_filt.h`), is a
   pure function of the values, and has no timer. In `fx_pics2.cpp` a press beside the dots takes the nearest one along
   (`InstPic::Near`), so the whole picture is a place to drag as it was with `touchPair`. A grab point's values are places for the
