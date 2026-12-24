@@ -338,6 +338,12 @@ bool Song::dropClips(const std::vector<std::string>& ids, int mode) {
   return any && done(t, true);
 }
 // a recording without warp plays at its own speed, whatever the tempo does
+// where the recording ends, in beats of the clip's content: a warped one ends on its last marker
+static double contentEnd(const Value& c, double bpm) {
+  if (fm::scene::truthy(c.get("warp").get("on")))
+    if (const std::vector<WarpPt> w = Song::warpPts(c.get("warp")); w.size() > 1) return w.back().b;
+  return num(c.get("dur")) * bpm / 60;
+}
 static bool runsFree(const Value& c) { return !isMidi(c) && !fm::scene::truthy(c.get("warp").get("on")); }
 
 // Without warp the offset counts beats of the first tempo, with warp the song's: the clip keeps its place in the recording.
@@ -380,7 +386,7 @@ bool Song::setClipEdges(const std::string& id, double start, double len, bool li
   }
   len = std::max(1 / 16.0, len);
   if (!isMidi(c)) {  // nor end after it
-    double dur = num(c.get("dur")), full = dur * bpm / 60;
+    const double full = contentEnd(c, bpm);
     if (full > 0) len = std::min(len, own && tempo.on() ? tempo.unline(tempo.line(start) + full - noff) - start : full - noff);
   }
   if (const double d = start - s0; std::fabs(d) > 1e-9) c = mapEnv(c, [d](double b) { return b - d; });  // the envelopes stay where they are in the song
@@ -483,7 +489,7 @@ bool Song::resizeRepeats(const Repeats& from, Repeats& r, double len, bool left,
   double o = from.o + (left ? from.l - len : 0);
   if (!isMidi(from.tmpl)) {  // audio neither starts before its recording nor ends after it
     if (o < 0) { len = from.l + from.o; o = 0; }
-    const double full = num(from.tmpl.get("dur")) * bpm / 60;
+    const double full = contentEnd(from.tmpl, bpm);
     if (full > 0) len = std::min(len, (runsFree(from.tmpl) && tempo.on() ? tempo.unline(tempo.line(from.a) + full - o) - from.a : full - o));
     if (len < 1 / 16.0) return false;
   }

@@ -1307,6 +1307,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     }
     // selection: Shift/Cmd adds or takes away; a press on an unselected clip selects only it
     fShiftOff.clear();
+    fStretchSel = fS->sel.count(c.id) > 0;
     if (e.mods & (kShift | kPrimary)) {
       // task NGP7: Shift on a selected clip waits for the release (a Shift-drag copies the selection)
       if (fS->sel.count(c.id)) { if (e.mods & kShift) fShiftOff = c.id; else { fS->sel.erase(c.id); fS->fTimeline->invalidate(); } }
@@ -1324,6 +1325,12 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     fCopyIds.clear();
     fCopySrc.clear();
     fSteps0 = S->history().undoSteps().size();
+    if (stretchKey(e.mods) && edgeZone(h.zone)) {  // Shift on an edge: longer or shorter with everything in it, as in Live
+      const bool left = h.zone == ArrHit::ResizeL || h.zone == ArrHit::RepeatL;
+      fEdge0 = left ? c.start : c.start + c.len;
+      fG = S->openStretch(fStretchSel ? fS->selected() : std::vector<std::string>{c.id}, fStretch) ? left ? G::StretchL : G::StretchR : G::None;
+      return true;
+    }
     switch (h.zone) {
       case ArrHit::Repeat:
       case ArrHit::RepeatL: fG = S->openRepeats(c.id, fRep) ? h.zone == ArrHit::Repeat ? G::Repeat : G::RepeatL : G::None; break;
@@ -1441,6 +1448,14 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
         const Orig& o = fOrig.back();
         double ns = std::min(fS->snapBeat(b, free), o.start + o.len - 1 / 16.0);
         S->setClipEdges(fClipId, ns, o.start + o.len - ns, true);
+        fS->liveEdited();
+        return true;
+      }
+      case G::StretchR:
+      case G::StretchL: {
+        const bool left = fG == G::StretchL;
+        const double stay = left ? fStretch.b : fStretch.a, to = fS->snapBeat(fEdge0 + b - fB0, free);
+        S->stretchClips(fStretch, (to - stay) / (fEdge0 - stay), left, true);
         fS->liveEdited();
         return true;
       }
@@ -1628,7 +1643,18 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
       if (dock.drop(id, p, fCopy)) S->squashSince(fSteps0, S->undoLabel());  // one undo step
       return true;
     }
-    if (g == G::Move && !fMoved && !fShiftOff.empty()) {  // Shift-click on a selected clip: it leaves the selection
+    if ((g == G::StretchR || g == G::StretchL) && fMoved) {
+      S->endGesture();
+      if (!fStretchSel) fS->select(S->chainOf(fClipId), false);
+      const song::Song::Stretch s = std::move(fStretch);
+      fStretch = {};
+      std::vector<std::string> fresh;
+      for (const std::string& id : s.fresh) if (int a, bb; S->findClip(id, a, bb) && S->tracks[a].clips[bb].warpOn) fresh.push_back(id);
+      if (!fresh.empty() && fS->onStretched) { fS->onStretched(fresh); S->squashSince(fSteps0, "Stretch clips"); }
+      fS->edited(true);
+      return true;
+    }
+    if ((g == G::Move || g == G::StretchR || g == G::StretchL) && !fMoved && !fShiftOff.empty()) {  // Shift-click on a selected clip: it leaves the selection
       fS->sel.erase(fShiftOff);
       fShiftOff.clear();
       fS->fTimeline->invalidate();

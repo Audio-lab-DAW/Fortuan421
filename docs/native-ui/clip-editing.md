@@ -160,3 +160,12 @@ split at hits and crop were already there), `window:bncWin`, `window:cdmWin`.
   above or below in the warp view. "Linked" on the bar picks whose hits count and unlinks.
 - Test: `fortuan_native_clip_menu_test --only warp`.
 - To Sampler in the sample browser: `rest::sampleToSampler`, played whole from every key, root C3.
+
+## Stretching clips (Shift and drag on an edge, 24 Dec 2026)
+
+- Ilja: hold Shift and drag to stretch samples and clips, just like in Ableton, MIDI clips too. Any edge zone does it (upper and lower half, also the repeat tab); Shift on the clip's body still copies.
+- `song/stretch.cpp`: `openStretch` takes the clips as they are at the press, `stretchClips(k)` writes them k times as long, always from those, so a drag loses nothing and k = 1 gives back the very same clips.
+- In a clip these grow with it: notes (their start, length and what Quantize moved), controllers, the other versions, envelopes and their windows, fades, warp markers, the gain line, spectral edits, the Pitch Editor's notes. A new key of a clip that holds beats must be added to `stretched()`.
+- An unwarped recording gets markers that keep its own speed first, then they are stretched; its mode is picked when it is let go (`rest::warpFit`: Beats for drums, Complex for the rest). A mode the clip already has stays. Audio: 1/8 to 8 times per drag.
+- The selected clips are one block (from the first start to the last end). A repeated clip goes with all its repeats. Linked copies, repeats and clips warped together that are not in the block are no longer shared with it.
+- A warped clip's recording ends on its last marker: `contentEnd` in `song/edit.cpp`, for resizing.

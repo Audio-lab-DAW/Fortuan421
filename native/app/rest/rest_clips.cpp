@@ -582,6 +582,7 @@ void installClips(AppCore& app, Reg& C) {
       if (!n) ap->ui().notify("Select a MIDI clip to bounce; drag a MIDI clip onto an audio track to do the same.", 0);
     });
   A->onMidiOnAudio = [ap](const std::string& clipId, int dst, double beat) { bounceClipToAudio(*ap, clipId, dst, beat); };
+  A->onStretched = [ap](const std::vector<std::string>& ids) { warpFit(*ap, ids); };
 
   // note chance and slide (the open piano roll's selected notes)
   C("note.chance", "Note chance, ratchet and condition…", "Edit", "probability ratchet condition random", [ap] { openChance(*ap); });

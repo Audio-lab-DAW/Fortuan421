@@ -366,6 +366,16 @@ class Song {
   // every repeat of the chain gets `len` beats, their number stays; from = the chain when the drag began, r = the same, for its
   // clips' ids. left: the end stays where it is and the content starts later or earlier
   bool resizeRepeats(const Repeats& from, Repeats& r, double len, bool left, bool live);
+  // ---- the clips longer or shorter with what is in them (song/stretch.cpp): `was` = as they were, `from` = the same, ready to
+  // be stretched (audio with its warp on), from beat a to b. fresh = the audio clips that had no warp mode yet
+  struct Stretch {
+    std::vector<std::pair<std::string, fm::Value>> was, from;
+    std::vector<std::string> fresh;
+    double a = 0, b = 0, least = 1 / 64.0, most = 64;
+  };
+  bool openStretch(const std::vector<std::string>& ids, Stretch& s) const;  // with all repeats of each; false = nothing to stretch
+  double stretchBy(const Stretch& s, double k, bool left) const;            // k within what these clips allow
+  bool stretchClips(const Stretch& s, double k, bool left, bool live);      // k times as long as in `was`; left: their end stays
   std::vector<std::string> chainOf(const std::string& id) const;  // the repeats in time order; a lone clip = itself
   bool unlockRepeat(const std::string& id);  // this repeat becomes a clip of its own, no longer linked
   bool repeatClip(const std::string& id, double end, bool live);                  // the chain of repeats reaches `end`

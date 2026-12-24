@@ -115,6 +115,23 @@ bool warpAuto(AppCore& app, const std::string& id) {
   return true;
 }
 
+void warpFit(AppCore& app, const std::vector<std::string>& ids) {
+  song::Song* S = songOf(app);
+  auto fx = clipfx::lastInstalled().lock();
+  std::map<std::string, bool> drums;  // by recording
+  for (const std::string& id : ids) {
+    const song::Clip* c = clipOf(S, id);
+    const auto b = c && fx ? fx->model().source(c->buf) : nullptr;
+    if (!b || !b->frames()) continue;  // not loaded: it stays Complex, which suits anything
+    if (!drums.count(c->buf)) drums[c->buf] = drumScore(*b, hitsOf(*b)) >= 6;
+    const bool d = drums[c->buf];
+    S->editClip(id, "Warp", [d](Value& v) {
+      v = with(v, "warp", with(with(v.get("warp"), "mode", Value::str(d ? "beats" : "cx")), "au", Value::num(1)));
+      return true;
+    });
+  }
+}
+
 int warpToHits(AppCore& app, const std::string& id) {
   song::Song* S = songOf(app);
   const song::Clip* c = clipOf(S, id);

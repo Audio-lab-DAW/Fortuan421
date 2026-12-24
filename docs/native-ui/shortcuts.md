@@ -95,6 +95,7 @@ the Bitwig Studio user guide and its shortcut lists.
 | Left, Right | Move the selected clips by a grid step (Shift: 4; snap off: 1/64 note) | Live, Bitwig |
 | Alt+Left, Alt+Right (Windows also Ctrl+Left, Right) | Playhead to the previous or next hit (transient), clip edge or marker | Live |
 | with Shift | Select back or on to that hit | Live |
+| Shift and drag a clip's edge | Stretch it with everything in it, audio and MIDI (all selected clips as one block; Alt with it: off the grid) | Live |
 | Z, X | Zoom to the selection, zoom back | Live |
 | W, H | Fit the song's width, all tracks in the height | Live |
 | +, - | Zoom in, out on time | Live |
