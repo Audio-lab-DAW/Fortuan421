@@ -245,6 +245,8 @@ const Line kLines[] = {
     {"fila", true,
      "String > Model: c:body / c:len | String: loss! + bright / stiff nonlin | Sympathetic: c:syset / symp | Body: c:bodyr"
      " || Play > Exciter: c:exc / c:mode / hard noise bpres bspd | Where: strike pick pwid | Voice: voices glide / tune fine | Pitch: c:ksrc / c:knote / c:ksrcT | ~Output: lv* / mix"},
+    {"drums", true, "Sound: c:pad:type / c:pad:kp / c:pad:chk | Pad: pad:tune pad:dec / pad:tone pad:pan + pad:lvl* | ~Kit: gain*"},
+    {"vxkit", true, "Pad: tune dec lvl* | Listening: thr | c:lat | ~Kit: gain*"},
     {"sbass", true,
      "Tone: shp! + h2 h3 / ss | Envelope: att dec / sus rel | Dirt: drv asy | Top: oct tp / cut lc | ~Output: wid"},
     {"sampler", true,

@@ -416,6 +416,8 @@ class DevicePanel : public ui::View {
   bool fShowVis = true, fShowPar = true;
   ui::View* fPresetBtn = nullptr;
   bool fHeadPacked = false;  // the presets row stands in the first column of a packed page: it keeps one width in both picture states
+  View* fHeadExtra = nullptr;  // a second line of buttons that belongs under the presets (Mouth Kit): a packed page takes it along
+  float fHeadMore = 0;  // what else stands in the presets row, in points (the Drum kit's pad buttons): the first column is that much wider
   std::shared_ptr<int> fAlive = std::make_shared<int>(0);  // a file dialog can come back after the panel is gone
   void applyShown();
   // hiding or showing a half (as in the old app): what goes fades out, then the device changes its width over 200 ms and
