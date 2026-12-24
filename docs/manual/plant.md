@@ -42,6 +42,8 @@ Clicking and dragging any card plays a held `C4–E4–G4` preview chord until y
 
 ## What each control does, in sound terms
 
+*(In the app everything is on one page beside the five pictures: oscillators, mix, unison, filter, envelope, motion and output. A control that does nothing with the others as they are, such as `FM ratio` while `FM` is `0%`, is drawn pale and still works.)*
+
 *(The parameter rail on the right shows the 12 core sliders — **`Morph`**, **`Bloom`**, **`Space`**, **`Level`**, **`Voices`**, **`Width`**, **`Stereo`**, **`Sub`**, **`Noise`**, **`FM`**, **`FM ratio`**, and **`Reso`** — while **`Tone`**, **`Attack`**, **`Decay`**, **`Sustain`**, **`Release`**, **`LFO rate`**, and **`Motion`** are sculpted directly on the **`FILTER`**, **`AMP`**, and **`LFO → TONE`** cards. Click the slider icon on the far right to fold or open the rail.)*
 
 ### Oscillators, unison & FM

@@ -24,6 +24,8 @@ The canvas shows all six operators laid out for the current **Algorithm** (its n
 
 ## What each control does, in sound terms
 
+*(In the app: the tab **`Operators`** holds the algorithm, `Feedback`, and for each operator its level, ratio and fine tuning side by side; **`Sound`** holds the envelope, `Env > Mod`, `Vel > Mod`, pitch, width and gain. A control that does nothing with the others as they are, such as the ratio of an operator whose level is `0%`, is drawn pale and still works.)*
+
 ### The 8 Algorithms (`Sound` tab → `Algorithm`)
 Higher-numbered operators always feed lower-numbered ones (`6 → 5 → 4 → 3 → 2 → 1`). The carriers on the bottom row are spread left-to-right across the stereo field by **`Width`**.
 

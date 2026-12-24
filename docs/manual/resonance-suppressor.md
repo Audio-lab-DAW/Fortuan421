@@ -8,6 +8,7 @@ Resonance Suppressor is an **automatic dynamic spectral smoother** that listens 
 
 ## In Fortuan (the native app, from 1.852)
 - While it works, the amber area hanging from the top shows how far the strongest resonance is turned down right now, against Max reduction, with the number in the corner.
+- **Mix** (`0 to 100%`, default `100%`, from 1.853): less than `100%` lets some of the untouched sound through, in time with the treated one. The gentle way to use a strong setting.
 - The rest of this guide was written for the old web app; what it says about the panel can look different here.
 
 ## The idea in one minute

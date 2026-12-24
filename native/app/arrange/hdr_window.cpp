@@ -499,7 +499,7 @@ void HdrWindow::paint(SkCanvas* c, const Ctx& x) {
   // the tray
   const bool toTray = dragging && !fFromTray && !bx.makeOutset(6, 6).contains(fP.x(), fP.y());
   textAt(c, x, "Not shown: drag onto the track, or click", kPad, tr.top() - 6, 11, th.lab);
-  c->drawRRect(SkRRect::MakeRectXY(tr, cardCorner(8), cardCorner(8)), fillP(toTray ? SkColor(0x24e5484d) : th.flat ? th.display : SkColor(0x48000000)));
+  c->drawRRect(SkRRect::MakeRectXY(tr, cardCorner(8), cardCorner(8)), fillP(toTray ? SkColor(0x24e5484d) : th.flat ? th.well : SkColor(0x48000000)));
   const auto T = tray();
   if (T.empty()) textAt(c, x, "Every control is on the track.", tr.left() + 10, tr.top() + 20, 11, th.lab);
   c->save();

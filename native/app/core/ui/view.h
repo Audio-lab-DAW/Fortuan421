@@ -12,6 +12,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -147,6 +148,8 @@ class View {
   // meter says so. coversMeters: everything this view paints covers the meters painted before it (an opaque panel laid
   // over the arrangement). paintsOverMeters: its paintOver covers the meters of its own children (fader caps, pan lines).
   bool coversMeters = false, paintsOverMeters = false;
+  bool screen = false;       // a small screen (a device's picture, a read-out, a scope): it and all in it is painted in the theme's
+                             // dark colours, also in a light theme (Theme::screen)
   float card = 0;            // an opaque card with corners this round: what holds cards lets the arrangement show between them;
                              // on the glass bar: solid, no glass is worked out under it (FloatHolder::seen)
   bool lightRoom = false;    // the light of buttons in here stays in here (a panel that floats over others, see class Lit)

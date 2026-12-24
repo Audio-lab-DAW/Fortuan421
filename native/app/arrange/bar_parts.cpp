@@ -277,6 +277,7 @@ void MetroButton::paint(SkCanvas* c, const Ctx& x) {
 }
 
 TempoBox::TempoBox() {
+  screen = true;
   row();
   height(32);
   card = 9;

@@ -227,6 +227,7 @@ class PictureView : public ui::View {
   Moving fMove;
   StillCopy fStill;
   int fPaints = 0;
+  double fToldAt = -1;  // when a report last had something to show
   double fPlace = -1, fRan = -1, fRanAt = -1;  // fRan: the song's place at the last runs(), and when that was
   PicUi fUi;
   std::string fHot;   // the grab point under the mouse
@@ -265,7 +266,7 @@ class IconButton : public ui::View {
 // One button in two halves: left = show / hide the picture, right = show / hide the parameters. A dimmed half is hidden.
 class TwinButton : public ui::View {
  public:
-  static constexpr float kHalf = 23, kH = 22;
+  static constexpr float kHalf = 23, kH = 26, kRailH = 22;  // kH: as high as the preset box beside it, on the same lines (Ilja, 24 Dec 2026)
   TwinButton(bool stacked, std::function<void()> visual, std::function<void()> params);
   void setShown(bool visual, bool params);
   std::function<void(SkPoint at)> onMenu;  // right click on either half, window coordinates

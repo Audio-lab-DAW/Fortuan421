@@ -46,6 +46,7 @@ jobs:
           build/piano_check
           build/space_check > space.txt || { cat space.txt; exit 1; }; tail -1 space.txt   # the room built into Plant and FX (docs/space-room.md)
           build/inst_check
+          build/panel_check              # every setting an instrument plays has a control in the app (24 Dec)
           build/grid_verb_check | tail -1   # the Grid's Reverb module on the Stage's ring (docs/reverb-ring.md)
       - name: AddressSanitizer + UndefinedBehaviorSanitizer
         run: |

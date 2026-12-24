@@ -73,7 +73,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Deactivate (Mute) the Selection (0) `edit.deactivate`
 
 - Split (Ctrl+E / Shift+S) `clip.split`
-- Glue (Ctrl+J) `clip.glue`
+- Join Clips and Fill the Gaps (Ctrl+J) `clip.glue`
 - Bounce (Ctrl+B) `edit.bounce`
 
 - Time
@@ -192,6 +192,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Double the Clip `clip.double`
 - Duplicate as Linked Copy `clip.linkedDup`
 - Make Unique (Break the Link) `clip.unique`
+- Join Clips and Fill the Gaps (Ctrl+J) `clip.glue`
 
 - Quantize (1/16) (Ctrl+U / Q) `clip.quantize16`
 - Create Fade or Crossfade (Ctrl+Alt+F) `clip.fade`

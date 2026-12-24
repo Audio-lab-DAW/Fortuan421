@@ -13,7 +13,7 @@ The retained view system every later screen is built from. Code: `native/app/cor
 | Moving lines | `View::paintOverlay`, `overlayMoved` | A playhead or progress line is drawn on the window's surface after the copy, on each presented frame, clipped to what is visible of its view (the Mixer, bars, menus and dialogs stay on top, a dialog dims it). A view on top that is not a plain rectangle gives its real shape in `View::covers` (the Mixer with its tab, the floating panels), so the line runs down to its edge. Moving it paints no view. Use `LinePos` to ask for a frame only when the line lands on another device pixel. |
 | Unchanged frames | `Window::prepare` | The first half of a frame (wakes, ticks, layout). false = nothing changed: the platform takes no drawable, copies nothing and presents nothing (`DrawStats::framesSkipped`). |
 | Text | `core/text.*` | Inter 400/600/700 (words and numbers) + JetBrains Mono (tables made with spaces, code) compiled into the program (`cmake/Embed.cmake`, fonts from `tools/native-app/fetch_fonts.sh`), Skia paragraph + HarfBuzz + ICU, system fonts as fallback (CJK, Arabic, emoji). `Label` caches its paragraph. |
-| Theme | `theme.*` | The page's `themes/*.tokens.json` compiled in; `Theme::kDefault` (Fortuan flat) is the one the app starts in, Orbit night the one a file falls back to; page sizes `--fs1..4`, button literals (`button`, `button.on`). `Window::setTheme(id)`, `setZoom(0.75..1.5)` (Cmd/Ctrl + = / - / 0). |
+| Theme | `theme.*` | The colours in use; made from five sliders by `theme_maker.*` (themes.md); `Theme::kDefault` (Dark) is the one the app starts in; page sizes `--fs1..4`, button literals (`button`, `button.on`). `Window::setTheme(id)`, `setZoom(0.75..1.5)` (Cmd/Ctrl + = / - / 0). |
 | Widgets | `widgets.*` | `Label`, `Box`, `Button` (+ toggling), `Toggle` (a tick box of 14 points), `Dial` (shape only), `Slider`, `NumberField` (unit in amber, drag / arrows / type), `TextField` (caret, selection, word moves, clipboard, IME composing + caret rect to the platform), `openMenu` (checks, shortcuts, danger, disabled, hover submenus, keyboard), `ScrollView`, `Tabs`, `openDialog` (modal), notifications (`Window::notify`), tooltips. |
 | Animation | `anim.h` | `Tween` + easing read with the frame time. |
 | Gallery | `gallery.*` | The app's window content for now: every widget, a Text tab, a 60-row list, and stage 3's shape test as a tab (View > Shapes Test, Cmd/Ctrl+Alt+Shift+2 in test builds). |
@@ -153,7 +153,7 @@ segmented control, Logic's and Live's settings, and the options screen of Gears 
 - Settings > Mixer (frame/settings_mixer.cpp) keeps what is a picture to click: the channel and the Master with their
   parts, the pictures above the fader, the fader designs. Every plain switch, choice and size is a line in a strip
   beside the channel (`addStripSection`).
-- The theme is one drop-down (`ThemeDrop`): the closed menu shows the theme in use as a picture of itself, the list has
+- The theme has its own page (`frame/settings_theme.cpp`, themes.md). In a search it is one drop-down (`ThemeDrop`): the closed menu shows the theme in use as a picture of itself, the list has
   a picture beside every name, and the app wears a theme while the pointer or the arrow keys are on its row; leaving
   without a click brings the old theme back.
 - Layout (frame/settings_layout.cpp): the picture of the window has a handle in each block's own colour (drag), an up

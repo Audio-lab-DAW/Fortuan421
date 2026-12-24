@@ -636,7 +636,7 @@ void drawTexture(SkCanvas* c, const SkRRect& rr, Texture t, float amount) {
 void drawWell(SkCanvas* c, const Theme& th, const SkRRect& rr, SkColor fillC) {
   const SkRect r = rr.rect();
   if (th.flat) {  // the flat look: sunk is one grey step darker, no walls, no cast shadow, no lit lip
-    c->drawRRect(rr, solid(th.display));
+    c->drawRRect(rr, solid(th.well));
     return;
   }
   c->drawRRect(rr, solid(fillC));

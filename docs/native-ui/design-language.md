@@ -4,9 +4,10 @@ One look for the whole app: flat, uniform, less busy, easier to look at. Ilja as
 ("it looks a lot like a mobile app"). This page is the reference for everyone who draws something in `native/app/`.
 The review page with the live picture and the dials is linked from project memory `design-language.md`.
 
-State: the language is a theme, **Fortuan flat** (`themes/flat.tokens.json`, id `flat`), and since 24 December 2026 the
-theme the app starts in (Ilja's choice; `Theme::kDefault`). Whoever picked another theme keeps it. Orbit night stays in
-Settings > Look > Theme with its colours unchanged. The light (no glow, only edges, rule 7), the tick boxes, the numbers
+State: the language is the look of **every theme** since 24 December 2026; a theme only chooses its colours (themes.md:
+five sliders, saved themes, a theme code). The app starts in **Dark** (`Theme::kDefault`), the greys and the blue below.
+Where this file says "the flat theme" it means every theme; "Orbit night" and "the other themes" mean the old look, which
+is left only as the hidden id `classic` for the tests of glass and soft shadows. The light (no glow, only edges, rule 7), the tick boxes, the numbers
 and the labels are the same in every theme. The app's parts take the look one after another (the list at the end).
 
 ## The rules
@@ -72,11 +73,10 @@ theme part by part, and adding one makes that longer.
 | `rec`, `warn`, `ok` | record and over, warning, fine |
 | `unit` | units beside numbers: the label grey, not amber |
 
-The file is written by `tools/native-app/make_flat_theme.py` from five choices (tone, tint, accent, clip colour,
-corners) and is never typed by hand. `--check` tells whether the file is what the script writes. The greys and the
+They are made by `core/ui/theme_maker.cpp` from the five sliders and never typed by hand (themes.md). The greys and the
 track colours are made in OKLCH, so equal lightness looks equally light for every hue.
 
-A theme with `lkBandL` and `lkBandC` shows every track colour inside one band: `Theme::trackCol(color)` keeps the hue
+A theme with Colour below 100 (`lkBandL`, `lkBandC`, `lkBandMix`) shows every track colour inside one band: `Theme::trackCol(color)` keeps the hue
 and sets lightness and strength (yellows get a little more light, greys stay grey); `clipCol` gives the same colour
 for clips. The song's own colours are not changed. `Theme::flat` is true for the flat theme; drawing code may ask it
 where the flat look needs another branch.
@@ -327,8 +327,10 @@ Only the flat theme changes; every button, sign and moving line of the other the
 6. Mixer and note editors, with the threads that redesign them. (note editors built, every theme; the Mixer's
    Console and Focus views, compare bar and menus built, its corners and greys in the flat theme)
 7. The clean-up: literal colours into the theme, and a check in the build that refuses new ones.
-   (`tools/native-app/check_colours.py`, run by native-ui.yml once every flat part is in: `colours.txt` holds how many literal colours each file still
-   has, a file may only go down; after a clean-up run it with `--write`)
+   (`tools/native-app/check_colours.py`, run by native-ui.yml: `colours.txt` holds how many literal colours each file
+   still has, a file may only go down. Black, white, a helper's own value and the other themes' side of `th.flat ? a : b`
+   don't count; a colour that means the same everywhere gets `// colour: why` on its line. After a clean-up run it with
+   `--write`)
 
 ## Code that draws its own shapes
 

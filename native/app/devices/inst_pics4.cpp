@@ -356,7 +356,8 @@ void sheetPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   const std::string shape = v.text("gshape", "Square"), edge = v.text("edge", "Fixed"), rt = v.text("rtype", "Snare wires"), grid = v.text("grid", "12x12");
   const float rat = (float)v("rattle") / 100, gap = (float)v("gap", 30) / 100;
   text(c, a, (G.line1 ? "String  1 x " + std::to_string(2 * std::max(8, std::atoi(grid.c_str()))) : shape + "  " + grid) + "  " + edge, 10, 14, kInk, 10);
-  text(c, a, v.text("exc", "Mallet"), z.width() - kTwin - 8, 14, kMut, 9, 2);
+  const bool hit = a.d.param("sx") != nullptr;  // an effect has no stick: the track's sound shakes the surface
+  text(c, a, hit ? v.text("exc", "Mallet") : "Decay " + secs(v("loss", .8)), z.width() - kTwin - 8, 14, kMut, 9, 2);
   if (rat > 0) {  // what rattles under it, nearer with a small Gap
     const float yb = G.bot + 6 - gap * 8;
     const SkPaint p = stroke(withAlpha(kMut, .35f + .5f * rat), 1);
@@ -404,7 +405,7 @@ void sheetPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   }
   const double sy = G.line1 ? .5 : v("sy", 40) / 100, py = G.line1 ? .5 : v("py", 60) / 100, px = v("px", 70) / 100, pw = v("pwid", 50) / 100 * .15;
   const SkPoint S = G.at(v("sx", 30) / 100, sy);
-  line(c, S.x() - 9, S.y() - 16, S.x() - 2, S.y() - 4, stroke(withAlpha(kOr, .6f), 1.4f));
+  if (hit) line(c, S.x() - 9, S.y() - 16, S.x() - 2, S.y() - 4, stroke(withAlpha(kOr, .6f), 1.4f));
   for (int k = 0; k < 2; ++k) {
     const SkPoint q = G.at(clampd(px + (k ? pw : -pw), 0, 1), py);
     c->drawCircle(q, 3, stroke(kInk, 1));
@@ -445,7 +446,7 @@ void sheetHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicU
   const double pw = v("pwid", 50);
   const SkPoint r = G.at(clampd(v("px", 70) / 100 + pw * .0015, 0, 1), G.line1 ? .5 : v("py", 60) / 100);
   spot("pick", "px", "py", 70, 60, SK_ColorWHITE, "Pick-up");
-  spot("strike", "sx", "sy", 30, 40, kOr, "Strike");
+  if (d.param("sx")) spot("strike", "sx", "sy", 30, 40, kOr, "Strike");
   o.push_back(handle("width", r.x(), r.y(), 0xff9fd8ff, "Width " + pct(pw), {"pwid"}, slide("pwid", pw, 100 / (G.wd * .15), 0, 100)));
   o.back().reach = 8;
 }
@@ -695,6 +696,27 @@ void addPics4(std::map<std::string, InstPic>& o) {
   go(put("latt", 320, sheetPaint, sheetHandles), sheetMove);
   go(put("topo", 340, mapPaint, mapHandles), mapMove);
   go(put("pno", 360, pianoPaint, pianoHandles), pianoMove).pitchAt = pianoKey;
+}
+
+// Resonant Matter, Filament and Lattice as effects: the same body, rung by the track's sound (native/engine/core/dev_fila.h, dev_latt.h
+// tell the numbers their instruments tell). It swings while it rings.
+bool matterTold(const std::vector<float>& r) {
+  for (size_t k = 16; k < 24 && k < r.size(); ++k) if (r[k] > -60) return true;
+  return false;
+}
+bool wireTold(const std::vector<float>& r) { return r.size() >= 48 && r[14] > -60; }
+bool sheetTold(const std::vector<float>& r) { return r.size() >= 58 && r[57] > 1e-5f; }
+
+void bodyFxPics(std::map<std::string, InstPic>& o) {
+  for (auto [type, told] : {std::tuple{"rmat", &matterTold}, {"fila", &wireTold}, {"latt", &sheetTold}}) {
+    InstPic p = *instPic(type);
+    p.width = 260;
+    p.hear = false;
+    p.tail = nullptr;
+    p.told = told;
+    p.jump = InstPic::Near;
+    o[type] = p;
+  }
 }
 
 }  // namespace fn::dev

@@ -101,7 +101,7 @@ struct App {
     app->showDevices(true);
     settle(0.4);
   }
-  void glass() { app->frame().prefs.set("look.theme", frame::Json(std::string("orbit"))); settle(0.3); }  // the flat look, the default, has no glass and no soft shadow
+  void glass() { app->frame().prefs.set("look.theme", frame::Json(std::string("classic"))); settle(0.3); }  // the flat look, the default, has no glass and no soft shadow
   void frame() {
     now += 1 / 60.0;
     if (!app->needsFrame(now)) return;
@@ -223,7 +223,7 @@ void testFxSteps(const std::string& out) {
 void testChordKeys(const std::string& out) {
   fs::remove_all(out + "/state");
   fs::create_directories(out + "/state");
-  seed(R"({"bpm":120,"master":0,"tracks":[{"id":"ta","name":"Saw","kind":"inst","color":"#7a8bff","vol":0.8,"pan":0,"inst":{"preset":"saw"},"sends":{},"lanes":[],"clips":[],"fx":[{"id":"ch","type":"chord","on":true,"p":{"strum":0,"vel":85}},{"id":"td","type":"tdelay","on":true,"p":{"time":0.3,"sync":"1/8","ping":"0"}}]}]})",
+  seed(R"({"bpm":120,"master":0,"tracks":[{"id":"ta","name":"Saw","kind":"inst","color":"#7a8bff","vol":0.8,"pan":0,"inst":{"preset":"saw"},"sends":{},"lanes":[],"clips":[],"fx":[{"id":"ch","type":"chord","on":true,"p":{"strum":0,"vel":85}},{"id":"td","type":"tdelay","on":true,"p":{"time":0.3,"sync":"1/8","ping":"0"}},{"id":"pc","type":"pcorr","on":true,"p":{"speed":40,"amount":80,"key":0,"scaleN":"major"}}]}]})",
        out + "/chord0.421");
   App a(out, out + "/chord0.421", 2400);
   a.app->arrangement()->selectTrack(0);
@@ -251,6 +251,14 @@ void testChordKeys(const std::string& out) {
   check(a.param(0, 0, "notes").size() == 2, "Chord: a second click on a key takes its note out");
   check(a.param(0, 1, "ping").isStr() && a.param(0, 1, "sync").str() == "1/8", "Tape delay: opening an older song changes nothing in it");
   a.png("fx-chord.png");
+  // Pitch Correction: a press on its row of notes is a click there, one above it takes the nearest grab point along
+  auto* T = a.dock()->chain()->panel("pc")->picture();
+  check(a.param(0, 2, "cus").isNull() && a.param(0, 2, "mask").isNull(), "Pitch Correction: a song without own notes opens without them");
+  click(T, 10 + 1.5f * (T->bounds().width() - 18) / 12, T->bounds().height() - 17);
+  const fm::Value own = a.param(0, 2, "mask");
+  check(a.param(0, 2, "cus").isBool() && a.param(0, 2, "cus").boolean() && own.size() == 12 && own.at(0).boolean() && own.at(1).boolean() && !own.at(3).boolean() && own.at(4).boolean(),
+        "Pitch Correction: a click on C sharp adds it to C major in the song");
+  check(a.param(0, 2, "speed").num() == 40, "Pitch Correction: that click moves no dial");
 }
 
 // Keystone in the real app: the song's key, a click on a note of its picture and a track picked from its list reach the scene

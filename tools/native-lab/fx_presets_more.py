@@ -365,6 +365,30 @@ MORE = {
   ('m-edge-pickup', 'Skins|Heard at the edge, thin', dict(gshape='Circle', px=5, py=5, stiff=10, loss=1, mix=50, knote='G2')),
   ('m-wide', 'Plates|Wide plate, two far pick-ups', dict(grid='16x16', gshape='Rectangle 2:1', pwid=100, stiff=65, loss=3, hiloss=25, mix=35, gain=-3, knote='D2')),
  ],
+ 'rmat': [   # Resonant Matter as an effect: what the sound that goes in rings
+  ('m-key-tube', 'In the song key|Drums ring in the key', dict(shape='Tube', modes=24, mat=25, damp=1.6, bright=62, strike=8, knote='C3', ksrc='Song key', mix=65, lv=-3.5)),
+  ('m-key-chord-min', 'In the song key|A minor chord in the metal', dict(shape='Free', modes=16, mat=60, damp=3, bright=45, free1=1, free2=1.2, free3=1.5, free4=1.8, free5=2, free6=2.4, free7=3, free8=3.6, knote='C3', ksrc='Song key', mix=60, lv=-18.5)),
+  ('m-key-chord-maj', 'In the song key|A major chord in glass', dict(shape='Free', modes=16, mat=95, damp=4.5, bright=60, free1=1, free2=1.25, free3=1.5, free4=2, free5=2.5, free6=3, free7=4, free8=5, knote='C4', ksrc='Song key', mix=50, lv=-11.5)),
+  ('m-key-halo', 'In the song key|Glass halo', dict(shape='Glass bowl', modes=16, mat=100, damp=7, bright=45, knote='C4', ksrc='Song key', pwid=90, mix=50, lv=-8)),
+  ('m-key-fifth', 'In the song key|Low drone, root and fifth', dict(shape='Free', modes=8, mat=70, damp=12, bright=25, free1=1, free2=1.5, free3=2, free4=3, free5=4, free6=6, free7=8, free8=12, knote='C2', ksrc='Song key', mix=50, lv=-17)),
+  ('m-snare-pipe', 'Drums|Snare through a pipe', dict(shape='Tube', modes=40, mat=45, damp=0.16, bright=88, strike=14, knote='D3', mix=75, lv=2.5)),
+  ('m-kick-skin', 'Drums|A skin under the kick', dict(shape='Membrane', modes=4, mat=5, damp=0.9, bright=5, strike=12, knote='F1', mix=65, lv=-7)),
+  ('m-hat-sheet', 'Drums|Hats on a metal sheet', dict(shape='Plate', modes=64, mat=95, damp=1.6, inh=20, bright=100, knote='C5', pwid=100, mix=60, lv=-2.5)),
+  ('m-loop-wood', 'Drums|A loop played on wood', dict(shape='Free', modes=4, mat=8, damp=0.09, bright=80, free1=1, free2=4, free3=10, free4=16, strike=20, knote='G3', mix=90, lv=-3.5)),
+  ('m-lid', 'Metal|Trash can lid', dict(shape='Plate', modes=24, size=0.6, mat=45, damp=0.35, inh=90, bloom=40, bright=62, strike=70, knote='A2', mix=75, lv=-10.5)),
+  ('m-gong', 'Metal|Gong that blooms on loud hits', dict(shape='Plate', modes=48, mat=75, damp=9, inh=25, bloom=90, bright=50, knote='C2', pwid=80, mix=55, lv=-13.5)),
+  ('m-anvil', 'Metal|Anvil', dict(shape='Bar', modes=24, mat=85, damp=1.3, inh=60, bright=70, knote='A3', mix=60, lv=-5)),
+  ('m-spring', 'Metal|Loose spring', dict(shape='Bar', modes=40, size=0.5, mat=70, damp=2.4, inh=85, bloom=25, bright=65, strike=8, pick=92, knote='C2', pwid=100, mix=70, lv=0.5)),
+  ('m-bowl', 'Bells and glass|Singing bowl under a pad', dict(shape='Glass bowl', modes=12, mat=96, damp=15, bright=35, knote='G3', pwid=80, mix=50, lv=-12.5)),
+  ('m-voice-glass', 'Bells and glass|Voice inside a glass', dict(shape='Glass bowl', modes=8, mat=100, damp=1.8, bright=55, knote='G4', mix=60, lv=-8)),
+  ('m-tiny-bells', 'Bells and glass|Tiny bells above the hats', dict(shape='Bell', modes=32, mat=95, damp=2.5, inh=12, bright=88, knote='C6', pwid=90, mix=50, lv=0.5)),
+  ('m-pipe', 'Tubes and skins|Organ pipe behind a voice', dict(shape='Tube', modes=5, mat=40, damp=6, bright=20, knote='G4', mix=50, lv=-12.5)),
+  ('m-robot', 'Tubes and skins|Short tube, robot voice', dict(shape='Tube', modes=48, mat=35, damp=0.09, bright=85, strike=12, knote='A2', mix=100, lv=7)),
+  ('m-conga', 'Tubes and skins|Conga skin', dict(shape='Membrane', modes=12, mat=15, damp=0.4, bright=30, strike=62, knote='A2', mix=70, lv=-18)),
+  ('m-timpani', 'Tubes and skins|Timpani behind the beat', dict(shape='Membrane', modes=16, mat=30, damp=4.5, bright=25, strike=25, knote='D2', pwid=100, mix=60, lv=-16)),
+  ('m-alien', 'Strange|Alien metal', dict(shape='Free', modes=32, mat=88, damp=6, inh=80, bloom=50, bright=55, knote='C3', pwid=100, mix=60, lv=-5)),
+  ('m-ghost', 'Strange|Only the ghost of the sound', dict(shape='Plate', modes=48, size=0.4, mat=90, damp=11, inh=40, bloom=30, bright=40, knote='C3', pwid=100, mix=100, lv=-15.5)),
+ ],
  'bdelay': [
   ('m-two-bars', 'Bounce|Long fall over two bars', dict(sync='2 bars', fit='round', taps=24, bounce=88, decay=10, pan=80)),
   ('m-half-slow', 'Bounce|Slowing down over half a bar', dict(sync='1/2', fit='round', shape='slower', taps=8, bounce=70, decay=20, pan=-60)),
@@ -462,17 +486,27 @@ MORE = {
 }
 
 
+# Resonant Matter made no sound as an effect before 1.853, so its older presets had no Level yet: at 0 dB a chord drives the body far
+# into its limiter. {type: {preset: {what it lacks}}}, only added where the preset has no such setting
+LACKS = {'rmat': {'default': dict(lv=-13.5), 'drumlooptobell': dict(lv=-11.5), 'Drum Loop to Bell': dict(lv=-11.5)}}
+
+
 def main():
     check = '--check' in sys.argv
     text = open(PATH, encoding='utf-8').read()
     cat = json.loads(text)
     assert json.dumps(cat, separators=(',', ':'), ensure_ascii=False) == text, 'catalog.json is not in its plain one-line form'
-    added = 0
+    added = filled = 0
     for d in cat['fx']:
         more = MORE.get(d['type'])
         if not more:
             continue
         have = {p['id'] for p in d['presets']}
+        for p in d['presets']:
+            for k, x in LACKS.get(d['type'], {}).get(p['id'], {}).items():
+                if k not in p['v']:
+                    p['v'][k] = x
+                    filled += 1
         base = d['presets'][0]['v'] if d['presets'] else {q['k']: q['s'][2] for q in d['p']}
         for pid, name, diff in more:
             if pid in have:
@@ -483,8 +517,8 @@ def main():
             v.update(diff)
             d['presets'].append({'id': pid, 'name': name, 'v': v})
             added += 1
-    print(('would add' if check else 'added'), added, 'presets')
-    if added and not check:
+    print(('would add' if check else 'added'), added, 'presets', 'and %d settings' % filled if filled else '')
+    if (added or filled) and not check:
         open(PATH, 'w', encoding='utf-8').write(json.dumps(cat, separators=(',', ':'), ensure_ascii=False))
 
 

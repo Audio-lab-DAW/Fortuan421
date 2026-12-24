@@ -17,10 +17,13 @@ Found by comparing, for every effect, the settings its engine reads with what ca
   reverb          Pre-delay as a note value (`psync`)
   drive           Model: which of Saturate's ten curves bends the sound (`mode`; without it the engine takes Rational, so
                   the older presets get that), and twelve presets that use the other nine
+  pcorr           Own notes: the twelve notes picked by hand (`cus`, `mask`), which the guide told of and nothing set; Mix
+  reson           Mix (both have the engine's own 100 %)
   duck            Band Q: how narrow the band is that goes down with Only this band (`bq`)
   start           the preset a new effect starts with. The app gave it the dials' middle values and every choice's first
                   entry, so about 40 of 66 started otherwise than designed (a new Transient Shaper or Pitch & Formant did
                   nothing). MIDI Toolkit keeps its neutral start: C minor would be wrong in most songs
+  (descriptions)  without what they said about the old web engine and the desktop app: there is one app now
   clip            fifteen presets whose settings were lost when the old app's Clipper was rebuilt (2 Dec 2026): all of
                   them stood at Drive 1 dB, Ceiling -0.3 dB, Shape 40 %, so nine of them sounded the same
 
@@ -35,8 +38,8 @@ Found by comparing, for every effect, the settings its engine reads with what ca
 
 catalog.json is one line, so two branches that change it always conflict: take the other side's file, then run this
 again (and fx_presets_more.py). It never changes or removes a control or a preset that is there (but for the lost
-Clipper values, only while they are the lost ones, and what LIVE says), and it keeps every other byte of the file."""
-import json, os, sys
+Clipper values, only while they are the lost ones, and what live() says), and it keeps every other byte of the file."""
+import json, os, re, sys
 
 PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'native', 'app', 'devices', 'catalog.json')
 
@@ -77,6 +80,7 @@ SEL = {
     'util': [choice('bmf', 'Bass mono', [('0', 'Off')] + [(n, n + ' Hz') for n in ['60', '80', '100', '120', '150', '200', '300']], '0')],
     'drive': [choice('mode', 'Model', [(n.lower(), n) for n in ['Tube', 'Tape', 'Soft', 'Rational', 'Fuzz', 'Diode', 'Sine', 'Clip', 'Fold', 'Rectify']], 'rational')],
     'reverb': [choice('psync', 'Pre-delay in', [('free', 'Milliseconds')] + [(n, n) for n in NOTES], 'free')],
+    'pcorr': [box('cus', 'Own notes')],
     'trans': [box('bl', 'Low', True), box('bm', 'Mid', True), box('bh', 'High', True)],
     'ftvs': [choice('trig', 'Start', [('song', 'Bar lines'), ('note', 'Notes'), ('audio', 'Hits')]),
              choice('nf', 'Note', [('', 'Every note')]),  # the rest of its list: the notes of the track it starts from
@@ -92,6 +96,8 @@ DIALS = {
     'ott': [LOOK],
     'mband': [LOOK],
     'pshift': [dial('mix', 'Mix', 0, 100, 100, '%')],
+    'pcorr': [dial('mix', 'Mix', 0, 100, 100, '%')],
+    'reson': [dial('mix', 'Mix', 0, 100, 100, '%')],
     'duck': [dial('bq', 'Band Q', .5, 12, 4.3, 'f1', 1)],
     'ftvs': [dial('thr', 'Level', -60, 0, -24, 'dB'), dial('x1', 'Low split', 40, 1000, 150, 'Hz', 1),
              dial('x2', 'High split', 800, 12000, 2500, 'Hz', 1)],
@@ -101,7 +107,8 @@ DIALS = {
 KEEPS = {'ftvs': ['thr'], 'comp': ['look'], 'ott': ['look'], 'mband': ['look'], 'trans': ['look']}
 
 # type: what every preset without it gets, so that a preset sounds the same whatever was loaded before it
-FILL = {'ftvs': dict(bnd='1'), 'util': dict(bmf='0'), 'reverb': dict(psync='free'), 'duck': dict(bq=4.3), 'drive': dict(mode='rational')}
+FILL = {'ftvs': dict(bnd='1'), 'util': dict(bmf='0'), 'reverb': dict(psync='free'), 'duck': dict(bq=4.3), 'drive': dict(mode='rational'),
+        'pcorr': dict(mix=100), 'reson': dict(mix=100)}
 
 
 def curve(*pts):
@@ -267,12 +274,23 @@ def live(cat):
     return done
 
 
+def plain(text):
+    """a device's description without where it plays"""
+    text = re.sub(r' Plays in (the web engine and in )?421Thalamus\b[^.;]*(; the web engine lets the sound through)?\.', '', text)
+    text = re.sub(r', played by 421Thalamus, the native engine( \(silent in the web engine\))?$', '', text)
+    return text.replace('AI voice (desktop app): ', 'AI voice: ')
+
+
 def main():
     check = '--check' in sys.argv
     text = open(PATH, encoding='utf-8').read()
     cat = json.loads(text)
     assert json.dumps(cat, separators=(',', ':'), ensure_ascii=False) == text, 'catalog.json is not in its plain one-line form'
     added = 0
+    for d in cat['inst'] + cat['fx']:
+        if 'desc' in d and plain(d['desc']) != d['desc']:
+            d['desc'] = plain(d['desc'])
+            added += 1
     for d in cat['fx']:
         t = d['type']
         for c in SEL.get(t, []):

@@ -446,8 +446,8 @@ void WebButton::flatPaint(SkCanvas* c, const Theme& th, bool on) {
     b.outset(0, 1);
     if (first) b.fLeft -= 1;
   }
-  const SkColor rest = shaded(ground == Well ? th.display : th.strip);
-  SkColor face = on ? flatOn(th) : ground == Ghost ? rest : hot || down ? mix(rest, SK_ColorWHITE, 0.94f) : rest;
+  const SkColor rest = shaded(ground == Well ? th.well : th.strip);
+  SkColor face = on ? flatOn(th) : ground == Ghost ? rest : hot || down ? mix(rest, th.light ? SK_ColorBLACK : SK_ColorWHITE, 0.94f) : rest;
   if (down) face = mix(face, SK_ColorBLACK, 0.86f);
   if (on || hot || down || alone) c->drawRRect(SkRRect::MakeRectXY(b, ctlCorner(4), ctlCorner(4)), fillP(face));
   if (style == Seg && !first && ground == Own) c->drawRect(SkRect::MakeXYWH(b.left(), b.top(), 1, b.height()), fillP(shaded(th.panel)));
@@ -457,6 +457,10 @@ SkColor WebButton::flatOn(const Theme& th) const { return SkColorSetA(litColor(t
 
 void WebButton::paint(SkCanvas* c, const Ctx& x) {
   SkRect b = bounds();
+  if (style == Lcd && x.th.screen) {  // a read-out is a dark screen in a light theme too
+    const ScreenColours dark;
+    return paint(c, Ctx{*x.th.screen, x.text, x.now});
+  }
   const bool on = onFn ? onFn() : fOn;
   if (x.th.flat) {
     flatPaint(c, x.th, on);
@@ -536,7 +540,7 @@ void WebGroup::paint(SkCanvas* c, const Ctx& x) {
   if (x.th.flat) {
     if (ground == WebButton::Ghost) return;
     const float q = ctlCorner(4);
-    p.setColor(shaded(ground == WebButton::Well ? x.th.display : x.th.strip));
+    p.setColor(shaded(ground == WebButton::Well ? x.th.well : x.th.strip));
     c->drawRRect(SkRRect::MakeRectXY(b, q, q), p);
     return;
   }
@@ -792,7 +796,7 @@ class BarBox : public View {
 
 }  // namespace
 
-ArrClock::ArrClock() { width(kWide); height(kTall); outset = 0; card = 9; fBarBox = add<BarBox>(this); }
+ArrClock::ArrClock() { screen = true; width(kWide); height(kTall); outset = 0; card = 9; fBarBox = add<BarBox>(this); }
 
 void ArrClock::setStacked(bool on) {
   if (on == fStacked) return;
@@ -2006,7 +2010,7 @@ class MapChoice : public View {
 
 class MapPane : public View {  // one pane of the Map: its own dark face; a hairline on its right
  public:
-  explicit MapPane(bool line = true) : fLine(line) { clips = true; outset = 0; }
+  explicit MapPane(bool line = true) : fLine(line) { screen = clips = true; outset = 0; }
   void paint(SkCanvas* c, const Ctx& x) override {
     c->drawRect(bounds(), fillP(mapGround(x.th)));
     if (fLine) c->drawRect(SkRect::MakeLTRB(bounds().right() - 1, 0, bounds().right(), bounds().height()), fillP(mapLine(x.th)));
@@ -2088,6 +2092,7 @@ void ArrMapPanel::pointerAt(SkPoint p, bool inside) {
 }
 
 ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
+  screen = true;
   row();
   fit(1);
   height(panelHeight);
