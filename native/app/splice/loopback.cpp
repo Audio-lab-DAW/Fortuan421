@@ -1,12 +1,13 @@
 // Fortuan Native: see loopback.h.
 #ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
 #include <winsock2.h>
 #include <ws2tcpip.h>
-#undef min
-#undef max
-#undef near
-#undef far
-#undef small
 #else
 #include <arpa/inet.h>
 #include <netinet/in.h>
