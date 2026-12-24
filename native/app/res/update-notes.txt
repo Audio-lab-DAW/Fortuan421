@@ -1,3 +1,6 @@
+v1.847 A reversed clip shows its wave turned round.
+v1.847 The volume and pan beside the devices follow the automation, like the ones in the track's header.
+v1.847 In the Mac's save and open windows, Cmd+A, Cmd+C and Cmd+V work on the name you type, not on the clips behind.
 v1.845 The Mixer has two mixes, A and B, on its pill. The square arrow beside them opens the compare bar: how many channels differ, each mix's loudness, Copy, Match loudness, Blind test, Switch on the bar, Keep as a version.
 v1.845 Match loudness plays the louder mix quieter while you compare, so louder does not win. Your song and exports stay as they are.
 v1.845 Ref on the Mixer's pill plays your reference song in place of the mix; the channels step back and the Master names it.

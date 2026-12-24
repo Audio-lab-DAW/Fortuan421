@@ -88,6 +88,7 @@ struct Clip {
   double wgO = 0;          // the second of its recording that lies on the group's second 0
   bool wgRef = false;      // the reference: only its hits count
   bool linked = false;     // shares its content with another clip (c.link)
+  bool rev = false;        // plays backwards (c.cd.rev)
   bool pitchEdit = false;  // has a Pitch Editor (c.cd.pe)
   double cut = 0;          // launcher copies only: beats cut off the front (a render of the clip starts that much later)
 };
