@@ -342,7 +342,7 @@ static void turnWaves(const std::string& out) {
     host.changed = [&](const DeviceState&, const std::string&) { ++told; };
     host.touch = [&](const DeviceState&, const std::string&, int) { ++told; };
     DeviceState s = DeviceState::fresh(d, cast ? "turn-cast" : "turn-table");
-    if (cast) { s.v["acn"] = 1; s.v["aco"] = 2; s.v["acb"] = .05; s.v["ace"] = .9; }
+    if (cast) { s.s["acn"] = "1"; s.s["aco"] = "2"; s.v["acb"] = .05; s.v["ace"] = .9; }
     auto* p = r.root->add<DevicePanel>(d, s, &host);
     r.settle();
     PictureView* pv = p->picture();
@@ -391,7 +391,7 @@ static void turnWaves(const std::string& out) {
     shot("moved");
     if (cast) {  // Hold: the Position dial picks the place
       DeviceState hold = p->state();
-      hold.v["acm"] = 1;
+      hold.s["acm"] = "1";
       p->setState(hold);
       r.settle();
       check(pv->handles()[0].id == "ap", tag + ": held, its place is the Position");

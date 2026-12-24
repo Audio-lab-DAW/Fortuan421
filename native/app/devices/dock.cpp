@@ -95,6 +95,13 @@ DevicesDock::DevicesDock() {
   fHost.zones = [this] { if (zones && fTrack >= 0) zones(trackId()); };
   fHost.tablesEditor = [this] { if (tablesEditor && fTrack >= 0) tablesEditor(trackId()); };
   fHost.tables = [this] { return tables ? tables() : std::vector<std::pair<std::string, std::string>>(); };
+  fHost.casts = [this] { return casts ? casts() : std::vector<std::pair<std::string, std::string>>(); };
+  fHost.castAsk = [this](const DeviceState&, int osc, const std::string& what) {
+    flush();
+    if (castAsk && fTrack >= 0) castAsk(trackId(), osc, what);
+  };
+  fHost.castCan = [this](const std::string& what) { return castCan && castCan(what); };
+  fHost.castBusy = [this](int osc) { return castBusy && fTrack >= 0 && castBusy(trackId(), osc); };
   fHost.gridEditor = [this] { gridEditor(); };
   fHost.gridOpen = [this] { return fGridWin && fTrack >= 0 && trackId() == fGridOn; };
   fHost.gridFrame = [this](SkRect& r) {
@@ -842,6 +849,16 @@ void DevicesDock::mapMod(const std::string& modId, SkRect from) {
 void DevicesDock::tablesChanged() {
   DevicePanel* p = fTrack >= 0 ? fChain->panel("inst") : nullptr;
   if (p && (p->def().type == "wtab" || p->def().type == "venom")) p->setState(DeviceState(p->state()));
+}
+
+bool DevicesDock::castDrop(SkPoint win, const std::string& path) {
+  if (!castFile || !shows() || fTrack < 0) return false;
+  DevicePanel* p = fChain->panel("inst");
+  if (!p || p->def().type != "venom" || !p->picture()) return false;
+  for (const View* v = p->picture(); v; v = v->parent()) if (v->hidden()) return false;
+  if (!p->picture()->winRect().contains(win.x(), win.y())) return false;
+  castFile(trackId(), p->tab() == 1, path);
+  return true;
 }
 
 // ---- the Grid's big editor: it stays on its track while the dock shows another one

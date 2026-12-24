@@ -3,6 +3,7 @@
 #include "devices/panel.h"
 #include "arrange/float_glass.h"
 #include "devices/add_sketch.h"
+#include "devices/cast.h"
 #include "devices/choice_strip.h"
 
 #include "devices/train_box.h"
@@ -1216,6 +1217,7 @@ View* DevicePanel::buildGroup(View* page, const Section& s, bool title) {
       picks = body->add<View>();
       picks->row().gap(4).alignItems(3);
     }
+    if (castChoice(ch->k)) { addCast(picks, ch); return; }
     if (!ch->check && !ch->action() && !ch->presets() && !tableChoice(ch->k) && !modelChoice(ch->k) && ChoiceStrip::fits(ch->opts)) {
       auto* st = picks->add<ChoiceStrip>(shortChoiceName(ch->label), ch->opts, fD.color);
       st->onPick = [this, ch](const std::string& v) {
@@ -1688,9 +1690,21 @@ void DevicePanel::build() {
       packGroups(page, t, topRow);
       t0Packed = true;
     }
-    for (auto& s : t.sections) {
+    View* stack = nullptr;  // a column of groups under each other
+    for (size_t i = 0; i < t.sections.size(); ++i) {
+      const Section& s = t.sections[i];
       if (t0Packed) break;
-      if (!s.cols.empty()) { buildGroup(page, s, t.sections.size() > 1 || fD.designed); continue; }
+      if (!s.cols.empty()) {
+        if (!s.under) stack = nullptr;
+        if (!stack && i + 1 < t.sections.size() && t.sections[i + 1].under) {
+          stack = page->add<View>();
+          stack->gap(4).alignItems(0).shrink(0);
+          fStacks.push_back(stack);
+        }
+        View* g = buildGroup(stack ? stack : page, s, t.sections.size() > 1 || fD.designed);
+        if (!s.when.empty()) fWhen.push_back({g, s.when});
+        continue;
+      }
       View* sec = page->add<View>();
       sec->gap(3);
       std::vector<const ParamDef*> ps;
@@ -1754,9 +1768,15 @@ void DevicePanel::build() {
   if (fRc) {  // the first 8 dials, then the sliders if there is room; the panel remembers whether it was open
     fRcFirst = {RemotePage{"Page 1", {}}};
     size_t at = 0;
-    for (auto& [k, d] : fDials) if (at < 8) fRcFirst[0].s[at++] = k;
-    for (auto& [k, sl] : fSliders) if (at < 8) fRcFirst[0].s[at++] = k;
-    if (!at) fRcBtn->setHidden(true);
+    auto first = [&](const std::string& k, const View* c) {
+      if (at >= 8) return;
+      bool sometimes = false;  // a control that shows only while a setting is on is no first choice
+      for (auto& w : fWhen) if (w.when[0] != '!') for (const View* v = c; v && v != this; v = v->parent()) sometimes = sometimes || v == w.group;
+      if (!sometimes) fRcFirst[0].s[at++] = k;
+    };
+    for (auto& [k, d] : fDials) first(k, d);
+    for (auto& [k, sl] : fSliders) first(k, sl);
+    if (fDials.empty() && fSliders.empty()) fRcBtn->setHidden(true);
     else std::tie(fRcOpen, fRcPage) = fHost->remotesView(fS.id);
   }
   if (fD.type == "sdly") buildDelay(side);
@@ -1822,8 +1842,111 @@ bool DevicePanel::tableChoice(const std::string& k) const {
 }
 std::string DevicePanel::tableId(const std::string& n) const { return fD.type == "wtab" ? "u" + n : std::to_string(16 + std::atoll(n.c_str())); }
 
+// ---- Ballistic's Source (docs/native-ui/devices.md, "Casts"): blocks Table | Cast, and the cast's name with its list
+namespace {
+// which cast an oscillator had when it went back to its table, by device and setting: only while the app runs
+std::unordered_map<std::string, std::string>& castMemo() {
+  static std::unordered_map<std::string, std::string> m;
+  return m;
+}
+}  // namespace
+
+bool DevicePanel::holds(const std::string& when) const {
+  const bool off = when[0] == '!';
+  const std::string k = when.substr(off);
+  const auto s = fS.s.find(k);
+  const auto v = fS.v.find(k);
+  const bool on = s != fS.s.end() ? s->second == "true" || std::atof(s->second.c_str()) != 0 : v != fS.v.end() && v->second != 0;
+  return on != off;
+}
+
+bool DevicePanel::parted(const View* v) const {
+  for (; v && v != this; v = v->parent())
+    for (auto& w : fWhen) if (w.group == v && !holds(w.when)) return true;
+  return false;
+}
+
+std::string DevicePanel::castName(const std::string& k) const {
+  if (!holds(k)) return {};
+  const std::string& n = fS.s.at(k);
+  if (fHost && fHost->casts) for (auto& [number, name] : fHost->casts()) if (number == n) return name;
+  return std::string("Missing ") + cast::kShownName;
+}
+
+void DevicePanel::addCast(View* to, const ChoiceDef* ch) {
+  View* box = to->add<View>();
+  box->gap(4).alignItems(0);
+  auto* st = box->add<ChoiceStrip>(ch->label, std::vector<std::pair<std::string, std::string>>{{"0", "Table"}, {"1", cast::kShownName}}, fD.color);
+  auto* b = box->add<Button>("");
+  st->onPick = [this, ch, st](const std::string& v) {
+    if (v == "0") { pickCast(ch, "0"); return; }
+    const auto have = fHost && fHost->casts ? fHost->casts() : std::vector<std::pair<std::string, std::string>>();
+    std::string n = have.empty() ? "" : have.back().first;
+    for (auto& [number, name] : have) if (number == castMemo()[fS.id + "/" + ch->k]) n = number;
+    if (!n.empty()) { pickCast(ch, n); return; }
+    syncCasts();  // the song has none yet: it stays with its table until one is made
+    const SkRect r = st->winRect();
+    castMenu(ch, {r.left(), r.bottom() + 2});
+  };
+  st->onMenu = [this, ch](SkPoint at) { castMenu(ch, at); };
+  b->onClick = [this, ch, b] {
+    const SkRect r = b->winRect();
+    castMenu(ch, {r.left(), r.bottom() + 2});
+  };
+  b->width(118).shrink(0);
+  b->label()->shrink(1);
+  b->label()->scrolls = 4;  // a name: the layout check lets it end in dots
+  fCastStrips.push_back({ch->k, st});
+  fChoices.push_back({ch->k, b});
+}
+
+void DevicePanel::pickCast(const ChoiceDef* ch, const std::string& number) {
+  if (holds(ch->k)) castMemo()[fS.id + "/" + ch->k] = fS.s[ch->k];
+  if (fS.s[ch->k] == number) { sync(); return; }
+  fS.s[ch->k] = number;
+  fS.nums.insert(ch->k);
+  fS.preset.clear();
+  sync();
+  emit("c:" + ch->k);
+}
+
+void DevicePanel::syncCasts() {
+  for (auto& [k, st] : fCastStrips) st->setValue(holds(k) ? "1" : "0");
+  for (auto& w : fWhen) w.group->setHidden(!holds(w.when));
+  for (View* s : fStacks) {  // a column with nothing in it takes no room
+    bool any = false;
+    for (auto& c : s->children()) any = any || !c->hidden();
+    s->setHidden(!any);
+  }
+}
+
+void DevicePanel::castMenu(const ChoiceDef* ch, SkPoint at) {
+  if (!window()) return;
+  const int osc = ch->k[0] == 'b';
+  std::vector<ui::MenuItem> items;
+  if (fHost && fHost->casts)
+    for (auto& [n, name] : fHost->casts()) {
+      ui::MenuItem m{name, [this, ch, n = n] { pickCast(ch, n); }};
+      m.check = true;
+      m.checked = fS.s[ch->k] == n;
+      items.push_back(std::move(m));
+    }
+  if (fHost && fHost->castAsk) {
+    auto ask = [this, osc](std::string what) { return [this, osc, what = std::move(what)] { if (fHost && fHost->castAsk) fHost->castAsk(fS, osc, what); }; };
+    ui::MenuItem from{"From a sound\xE2\x80\xA6", {}};
+    if (fHost->samples) for (auto& [id, name] : fHost->samples()) from.kids.push_back({name, ask("audio:" + id)});
+    from.kids.push_back({"Load a file\xE2\x80\xA6", ask("file")});
+    from.tip = std::string("Listens to a recorded sound and makes a ") + cast::kShownName + " of it: its waves, its pitch curve, its level curve and its attack";
+    items.push_back(std::move(from));
+    if (fHost->castCan && fHost->castCan("blend")) items.push_back({"Blend two\xE2\x80\xA6", ask("blend")});
+    if (fHost->castCan && fHost->castCan("edit") && holds(ch->k)) items.push_back({"Edit\xE2\x80\xA6", ask("edit")});
+  }
+  if (!items.empty()) openMenu(*window(), std::move(items), at);
+}
+
 // the list of a choice's values
 void DevicePanel::choiceMenu(const ChoiceDef* ch, SkPoint at) {
+  if (castChoice(ch->k)) { castMenu(ch, at); return; }
   if (trackChoice(ch->k) && fHost && fHost->noteTracks && window()) {  // the song's tracks that play notes
     auto now = fS.s.find(ch->k);
     openMenu(*window(), fHost->noteTracks(now == fS.s.end() ? std::string() : now->second, fD.type == "kstone", [this, ch](std::string id) {
@@ -1883,7 +2006,7 @@ void DevicePanel::linkMenu(const std::string& key, SkPoint at) {
   const std::string n = key.substr(2);
   std::vector<ui::MenuItem> items;
   const int now = (int)fS.v["m" + std::string(source ? "s" : "t") + n];
-  for (int i = 0; i < (source ? 15 : 21); ++i) {
+  for (int i = 0; i < (source ? kBallisticSources : kBallisticTargets); ++i) {
     ui::MenuItem m{i ? (source ? ballisticSource(i) : ballisticTarget(i)) : "None", [this, key, n, source, i] {
       fS.v[key] = i;
       const bool whole = fS.v["ms" + n] >= 1 && fS.v["mt" + n] >= 1;
@@ -2321,8 +2444,17 @@ void DevicePanel::sync() {
   for (auto& f : fPairChecks) f();
   for (auto& [k, s] : fSliders)
     if (!s->dragging()) s->setValue((float)fD.param(k)->toNorm(fS.get(fD, k)));
+  syncCasts();
+  if (fPic && fHost && fHost->castBusy && !fCastStrips.empty()) for (int osc = 0; osc < 2; ++osc) fPic->ui().busy[osc] = fHost->castBusy(osc);
   for (auto& [k, b] : fChoices) {
     const ChoiceDef* ch = fD.choice(k);
+    if (castChoice(k)) {
+      const std::string name = castName(k);
+      b->setHidden(name.empty());
+      b->setText(name + " \xE2\x96\xBE");
+      b->tip = name + ": pick another one, or make one from a sound";
+      continue;
+    }
     std::string v = ch->presets() ? fS.preset : fS.s.count(k) ? fS.s.at(k) : "";
     if (ch->check) b->setOn(v == "1" || v == "true");
     else {
@@ -2561,6 +2693,7 @@ bool DevicePanel::pointer(const PointerEvent& e, SkPoint p) {
 }
 
 Dial* DevicePanel::dial(const std::string& k) const {
+  for (auto& [kk, d] : fDials) if (kk == k && !parted(d)) return d;  // the one that shows, where a group stands in for another
   for (auto& [kk, d] : fDials) if (kk == k) return d;
   return nullptr;
 }

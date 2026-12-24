@@ -1,5 +1,8 @@
-v1.848 Filters, Saturate, Bitcrusher, Chorus, Prism, Vocoder, Pitch Correction, Multiband, De-Esser, Ducker and Step FX are laid out with the new dials: the main dial first, attack and release as a pair, values you set once as sliders.
-v1.848 Echoes, reverbs, Clouds and Black Hole are laid out with the new dials: Feedback first on an echo, Decay first on a reverb, low and high cut either side of their band, values you set once as sliders.
+v1.848 Ballistic plays recorded sounds: choose Cast under Source and load a sound, drop one on its picture, or send a clip there from its menu.
+v1.848 Its attack, speed, loop, pitch curve and level curve have their own controls.
+v1.848 Every device is laid out with the new dials. The main dial comes first, attack and decay stand either side of their curve, low and high cut either side of their band, and values you set once are sliders.
+v1.848 Echoes lead with Feedback and reverbs with Decay.
+v1.848 Remote Controls also turn settings that are sliders.
 v1.848 Presets play about equally loud, so you compare sounds and not levels. Before, some instruments were 12 dB louder than others. Songs you saved keep their sound.
 v1.848 Take the missing pictures works fully out of sight.
 v1.847 The Mixer's settings menu is compact: click a part of the small channel to show or hide it, and pick faders and pictures from drop-downs that show them.
