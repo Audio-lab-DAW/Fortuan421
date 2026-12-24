@@ -463,6 +463,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Nudge selected channel earlier (1 ms) |  | `lt.nudgeEarly` |
 | Nudge selected channel later (1 ms) |  | `lt.nudgeLate` |
 | Nudge reset for the selected channel |  | `lt.nudgeReset` |
+| Channel presets… |  | `mixer.channelPresets` |
 
 ## Clips
 
@@ -540,4 +541,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: zoom to the selected notes | Z (note editor) | `note.zoomSel` |
 | Note editor: zoom back | X (note editor) | `note.zoomBack` |
 
-456 commands.
+457 commands.

@@ -333,6 +333,30 @@ inline void mixerFocusChecks(MixRig& R) {
   }
   M->setPanelHeight(560);
 
+  // ------------------------------------------------------------------------------------------ with the ⚙ menu's looks (part 5)
+  tap(st(k), st(k)->nameRect());
+  const int fx0 = P->effects();
+  for (int look = 0; look < ui::strip::kTileLooks; ++look) {  // the names at the foot, and the tiles' looks, which the panel's own rows don't follow
+    M->opts.nameLow = true;
+    M->opts.tileLook = look;
+    M->optsChanged();
+    R.settle(0.1);
+    ui::MixerStrip* s = st(vis[0]);
+    if (look == 0) {
+      const SkRect n = s->nameRect(), f = s->faderRect(), m = s->muteRect();
+      check(n.bottom() <= s->bounds().bottom() && n.top() >= m.bottom() && m.top() >= f.bottom() && f.height() > 100, "names at the bottom: a thin channel has its name under M and S");
+      tap(s, n);
+      check(P->track() == vis[0], "and a click on it shows the channel");
+      R.shot("mixer-focus-names-low");
+    }
+    tap(st(k), st(k)->nameRect());
+    check(M->focusView() && !P->hidden() && fx0 > 0 && P->track() == k && P->effects() == fx0, std::string("the panel stands with the tile look ") + ui::kTileLookIds[look]);
+  }
+  M->opts.nameLow = false;
+  M->opts.tileLook = 0;
+  M->optsChanged();
+  R.settle(0.1);
+
   // ------------------------------------------------------------------------------------------ saved, and back
   check(app.frame().prefs.get("window.mixerView").get("view") == "focus", "the settings keep the view");
   M->openSection(k, MP::kSecPic);
