@@ -1258,6 +1258,7 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
       float total = 0, colW = header ? headW : 0, colH = headH, shW = 0, shH = 0;
       bool ok = true;
       int cols = 1;
+      size_t shelf0 = 0;  // the first group of the shelf that is being filled
       std::vector<SkSize> done;  // the columns before the last one
       for (size_t k = 0; k < n && ok; ++k) {
         if (k && cut[k] == 0) { shW += 6 + z[k].width(); const float h2 = std::max(shH, z[k].height()); colH += h2 - shH; shH = h2; }
@@ -1265,15 +1266,23 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
           if (cut[k] == 2) { done.push_back(SkSize::Make(colW, colH)); total += colW + 6; colW = 0; colH = 0; ++cols; }
           else if (colH > 0) colH += gap;
           shW = z[k].width(); shH = z[k].height(); colH += shH;
+          shelf0 = k;
         }
         colW = std::max(colW, shW);
         if (colH > room + 0.5f) ok = false;
       }
-      if (ok && switchW > 0) {  // a merged device's mode switch stands in the card's lower right corner: nothing under it
-        done.push_back(SkSize::Make(colW, colH));
-        float fromRight = 0;
+      if (ok && switchW > 0) {
+        // A merged device's mode switch stands in the card's lower right corner: nothing may reach under it. In the last
+        // column only the groups of its bottom shelf that stand under the switch count (a short Output group beside a tall
+        // one leaves the corner free); of the columns before it, as far as the switch reaches, the whole height.
+        const float low = room - 30 + 0.5f, top = colH - shH;
+        float from = colW - shW;  // from the card's right edge to the bottom shelf's right end
+        if (from > 0.5f && top - gap > low) ok = false;  // right of the shelf, what stands above it ends too low
+        for (size_t k = n; k-- > shelf0 && from < switchW; from += z[k].width() + 6)
+          if (top + z[k].height() > low) ok = false;
+        float fromRight = colW + 6;
         for (size_t c = done.size(); c-- > 0 && fromRight < switchW; fromRight += done[c].width() + 6)
-          if (done[c].height() > room - 30 + 0.5f) ok = false;
+          if (done[c].height() > low) ok = false;
       }
       total += colW + cols * 0.01f;  // of two equally wide ways the one with fewer columns
       if (ok && total < bestW) { bestW = total; best = cut; }

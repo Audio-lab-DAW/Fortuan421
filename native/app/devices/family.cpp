@@ -25,13 +25,20 @@ const std::vector<DeviceFamily>& families() {
       {"Saturate", false, {
           {"drive", "Simple", "One drive for the whole sound"},
           {"sat", "Three bands", "Low, mid and high driven apart"}}},
+      {"Multiband", false, {
+          {"ott", "OTT", "Three bands squashed from above and below at once"},
+          {"mband", "Three compressors", "A compressor of its own for the lows, the mids and the highs, or for middle and sides"}}},
       {"Echo", false, {
           {"delay", "Clean", "Repeats that stay as they are"},
-          {"tdelay", "Tape", "Repeats that wobble and wear like tape"}}},
+          {"tdelay", "Tape", "Repeats that wobble and wear like tape"},
+          {"etape", "Machines", "Seven tape and analogue echo machines with their own character"},
+          {"bdelay", "Bouncing", "Repeats that come closer and closer together, like a bouncing ball"}}},
       {"Reverb", false, {
           {"reverb", "Room", "The simple room"},
           {"hall", "Hall", "A big hall with movement and shimmer", "mode", "hall"},
-          {"hall", "Plate", "A dense metal plate", "mode", "plate"}}},
+          {"hall", "Plate", "A dense metal plate", "mode", "plate"},
+          {"conv", "Real spaces", "Eight spaces as a real room answers, or your own recording of one"},
+          {"kstone", "In key", "A big reverb that keeps only the notes of the song key or the chord"}}},
       {"Step FX", false, {
           {"ftsf", "Steps", "An effect per step of the bar"},
           {"tstop", "Tape Stop", "Tape stop, half speed, reverse and stutter"}}},
@@ -69,14 +76,26 @@ int modeOf(const DeviceFamily& f, const DeviceState& s) {
   return at;
 }
 
-double KnobMove::norm(double n) const { return std::clamp(b->toNorm(std::clamp(a->fromNorm(n), b->lo, b->hi)), 0.0, 1.0); }
+double KnobMove::norm(double n) const { return std::clamp(b->toNorm(std::clamp(a->fromNorm(n) * mul, b->lo, b->hi)), 0.0, 1.0); }
 
 namespace {
 // the same knob under another name ("type.key"); knobs with the same key are the same knob anyway
 const std::vector<std::vector<std::string>> kSame = {
     {"side.depth", "duck.amt", "ftvs.depth"},
     {"drive.drive", "sat.d2"},
-    {"reverb.predelay", "hall.pdl"},
+    {"reverb.predelay", "hall.pdl", "conv.pdel", "kstone.pdly"},
+    {"reverb.lowcut", "hall.lowcut", "conv.lowcut", "kstone.lo"},
+    {"hall.shim", "kstone.shimmer"},
+    {"delay.feedback", "tdelay.feedback", "etape.rep", "bdelay.fb"},
+    {"delay.mix", "tdelay.mix", "etape.blend", "bdelay.mix"},
+    {"delay.lowcut", "tdelay.lowcut", "etape.lowc"},
+    {"delay.highcut", "tdelay.highcut", "etape.highc"},
+    {"tdelay.wow", "etape.drag"},
+    {"tdelay.rate", "etape.drate"},
+    {"tdelay.width", "etape.spread"},
+    {"ott.lo", "mband.g1"},
+    {"ott.mid", "mband.g2"},
+    {"ott.hi", "mband.g3"},
     {"loud.target", "measure.tlufs"},
     {"loud.tpmax", "measure.ttp"},
 };
@@ -87,6 +106,22 @@ std::string counterpart(const std::string& from, const std::string& key, const s
   return key;
 }
 bool nearly(double a, double b) { return std::fabs(a - b) <= 1e-6 * std::max(1.0, std::fabs(a)); }
+// What one step of knob a is on knob b: 1 when both count the same thing, 1000 or 0.001 between seconds and milliseconds,
+// 0 when they share a key but not a meaning (an Echo's Tone in dB and another's in Hz): then neither stands for the other.
+double unitStep(const ParamDef& a, const ParamDef& b) {
+  auto base = [](std::string u) {
+    if (u.rfind("ph:", 0) == 0) u = u.substr(3);
+    while (!u.empty() && u.back() >= '0' && u.back() <= '9') u.pop_back();  // "s1", "ms1": the same unit, another number of decimals
+    return u;
+  };
+  const std::string ua = base(a.unit), ub = base(b.unit);
+  if (ua == ub) return 1;
+  if (ua == "s" && ub == "ms") return 1000;
+  if (ua == "ms" && ub == "s") return 0.001;
+  static const char* kMeasures[] = {"s", "ms", "Hz", "dB", "%", "st", "ct", "x"};
+  const auto known = [](const std::string& u) { return std::find_if(std::begin(kMeasures), std::end(kMeasures), [&](const char* m) { return u == m; }) != std::end(kMeasures); };
+  return known(ua) && known(ub) ? 0 : 1;
+}
 }  // namespace
 
 std::vector<KnobMove> knobMoves(const std::string& from, const std::string& to, bool inst) {
@@ -99,7 +134,9 @@ std::vector<KnobMove> knobMoves(const std::string& from, const std::string& to, 
     m.to = counterpart(from, p.k, to);
     m.a = &p;
     m.b = b->param(m.to);
-    if (m.b) out.push_back(std::move(m));
+    if (!m.b) continue;
+    m.mul = unitStep(p, *m.b);
+    if (m.mul != 0) out.push_back(std::move(m));
   }
   return out;
 }
@@ -145,8 +182,8 @@ fm::Value inMode(const fm::Value& old, const DeviceFamily& f, int mode, const fm
     }
   if (!back) s.rc = std::move(pages);
   for (auto& x : moves) {
-    const double v = o.get(*od, x.from), mine = s.get(*d, x.to);
-    if (back && nearly(std::clamp(mine, x.a->lo, x.a->hi), v)) continue;  // not touched meanwhile: exactly as it was left
+    const double v = o.get(*od, x.from) * x.mul, mine = s.get(*d, x.to);  // both in the new knob's unit
+    if (back && nearly(std::clamp(mine, x.a->lo * x.mul, x.a->hi * x.mul), v)) continue;  // not touched meanwhile: exactly as it was left
     if (nearly(mine, v)) continue;
     s.v[x.to] = std::clamp(v, x.b->lo, x.b->hi);
     s.preset.clear();

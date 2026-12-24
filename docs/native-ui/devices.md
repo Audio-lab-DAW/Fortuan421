@@ -161,7 +161,8 @@ The paths are parsed once; drawing is a few gradients and paths, no blur, no tim
 
 ## Merged devices: one device, several modes (`family.h`, 22 Dec 2026)
 Duck (Sidechain, Ducker, Volume Shaper), Shaper (LFO Shaper, Multi Shaper), Filter (Low-pass, Auto, models), Saturate (Drive,
-Saturate), Echo (Clean, Tape), Reverb (Room, Hall, Plate), Step FX (Steps, Tape Stop), Meter (all, Spectrum, Loudness), Analog
+Saturate), Multiband (OTT, Multiband Dynamics), Echo (Clean, Tape, Echo Tape's machines, Bounce Delay), Reverb (Room, Hall, Plate,
+Convolution, Keystone), Step FX (Steps, Tape Stop), Meter (all, Spectrum, Loudness), Analog
 (its nine sounds) and Drum designer (Kick, Snare, Clap, Hat, Tom) have a mode switch in the lower right corner of their card.
 - The song keeps the type every mode always had, so an old song has the same devices, names and sound. The browser keeps every old
   name in its place; the search finds them by the family's name too. No type is ever changed without a click on the switch.
@@ -173,6 +174,11 @@ Saturate), Echo (Clean, Tape), Reverb (Room, Hall, Plate), Step FX (Steps, Tape 
 - The modes are also in the right-click menu of a device and of a Mixer slot (Mode).
 - Not carried: a MIDI-learned control of a knob that has another key in the new mode (it works again after switching back).
 - Drive and Saturate sound different at the same drive (Saturate always splits into three bands), so neither replaces the other.
+- Two knobs with one key stand for each other only when they count the same thing (`unitStep()`): seconds and milliseconds are
+  converted (an Echo's Time of 0.5 s is 500 ms on the echo machines), a Tone in dB and a Tone in Hz are two knobs.
+- The switch's corner: `packGroups()` keeps free only what really stands under the switch, the groups at the right end of the last
+  column's bottom shelf. A short last group (Output) is the cheapest way to give a device its corner.
+- Compressor and Glue Compressor are not joined (24 Dec 2026): the switch would have made the Compressor 116 pt wider.
 - A new mode: add it to `families()`; `fortuan_native_family_test` checks every way between the modes and that the switch covers nothing.
 
 ## Dragging a device (`drag.h`, 22 Dec 2026)

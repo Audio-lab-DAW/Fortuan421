@@ -165,7 +165,7 @@ void pure() {
         const dev::DeviceState n = dev::stateOf(v, false);
         slot = slot && n.type == B.type && n.id == "x1" && !n.on && nearly(n.v.at("og"), -4) && dev::modeOf(f, n) == b;
         for (auto& m : moves) {
-          const double want = std::clamp(s.v[m.from], m.b->lo, m.b->hi);
+          const double want = std::clamp(s.v[m.from] * m.mul, m.b->lo, m.b->hi);  // seconds on one knob, milliseconds on the other
           if (!nearly(n.get(B, m.to), want)) { kept = false; std::printf("     %s.%s -> %s.%s: %g, not %g\n", A.type.c_str(), m.from.c_str(), B.type.c_str(), m.to.c_str(), n.get(B, m.to), want); }
         }
         const Value again = dev::inMode(v, f, a, was);
@@ -313,10 +313,32 @@ void inApp(const std::string& out) {
 
   // from the menus, a track the dock does not show, and the Master
   auto items = a.dock()->modeItemsOn(1, "g1");
-  check(items.size() == 2 && items[0].checked, "the Mixer's slot menu has the modes of another track's effect");
-  if (items.size() == 2) items[1].run();
+  check(items.size() == 4 && items[0].checked, "the Mixer's slot menu has the modes of another track's effect");
+  if (items.size() == 4) items[1].run();
   a.settle();
   check(T(a, 1).get("fx").at(0).get("type").str() == "tdelay" && nearly(T(a, 1).get("fx").at(0).get("p").get("time").num(), .5) && a.dock()->track() == 0, "the Tape echo keeps the time");
+  // the echo machines count the time in milliseconds and call the feedback Repeats
+  items = a.dock()->modeItemsOn(1, "g1");
+  if (items.size() == 4) items[2].run();
+  a.settle();
+  {
+    const Value e = T(a, 1).get("fx").at(0);
+    check(e.get("type").str() == "etape" && e.get("id").str() == "g1" && nearly(e.get("p").get("time").num(), 500) && nearly(e.get("p").get("rep").num(), 60),
+          "the echo machines keep the half second (500 ms) and the feedback as Repeats");
+  }
+  items = a.dock()->modeItemsOn(1, "g1");
+  if (items.size() == 4) items[3].run();
+  a.settle();
+  check(T(a, 1).get("fx").at(0).get("type").str() == "bdelay" && nearly(T(a, 1).get("fx").at(0).get("p").get("time").num(), 500) && nearly(T(a, 1).get("fx").at(0).get("p").get("fb").num(), 60),
+        "the bouncing echo keeps both too");
+  items = a.dock()->modeItemsOn(1, "g1");
+  if (items.size() == 4) items[0].run();
+  a.settle();
+  check(T(a, 1).get("fx").at(0).get("type").str() == "delay" && nearly(T(a, 1).get("fx").at(0).get("p").get("time").num(), .5) && nearly(T(a, 1).get("fx").at(0).get("p").get("feedback").num(), 60),
+        "back to the clean echo: half a second again");
+  items = a.dock()->modeItemsOn(1, "g1");
+  if (items.size() == 4) items[1].run();  // the Tape echo, as the checks after this expect
+  a.settle();
   items = a.dock()->modeItemsOn(-1, "mm");
   if (items.size() == 3) items[0].run();
   a.settle();
