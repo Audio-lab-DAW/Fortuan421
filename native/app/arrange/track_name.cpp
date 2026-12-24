@@ -69,7 +69,8 @@ void ArrangeScreen::renameTrack(int ti) {
 }
 
 void ArrangeScreen::endNameEdit() {
-  if (fNameField) fNameField->window()->focus(this);  // the field sees the focus go and keeps the name
+  if (!View::alive(fNameField) || !fNameField->window()) { fNameField = nullptr; return; }  // "Close all floating windows" took it
+  fNameField->window()->focus(this);  // the field sees the focus go and keeps the name
 }
 
 void ArrangeScreen::trackColor(int ti, SkPoint at, bool members) {

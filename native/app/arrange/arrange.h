@@ -802,6 +802,7 @@ class ArrangeScreen : public View, public ClipsHost {
   bool key(const KeyEvent& e) override;
   bool keyUp(const KeyEvent& e) override;
   std::function<bool(const KeyEvent&)> areaKey;  // task EASE: the registry's keys of the arrangement (ease/keys.cpp)
+  std::function<bool(const KeyEvent&)> keyTaken;  // a command has this key (the measuring crosses leave ` alone then)
   bool canFocus() const override { return true; }
 
   // ---- the piano roll (stage 10): inside the clip or a floating window over the tracks
@@ -842,6 +843,7 @@ class ArrangeScreen : public View, public ClipsHost {
   bool rangeMove(double at, int dTracks, bool copy);
   bool rangeCopy(bool cut);
   bool rangePaste();
+  bool pasteOrigin();                            // the copied range or clips where they were copied: the same time, the same tracks
   double rangeClipLen() const;                   // how long the copied range is, in beats (0 = no range was copied last)
   bool rangeDelete();
   bool rangeDuplicate();
@@ -1050,6 +1052,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void syncSectionRow();
   std::unique_ptr<song::RangeData> fRangeClip;  // the copied range; null = clips were copied last
   int fRangeClipTop = 0;
+  double fRangeClipAt = 0;                       // the beat it was copied from
   void rangeShift(int dTracks);
   bool snapMagnet(double b, double* to) const;
   std::vector<double> snapEdges() const;

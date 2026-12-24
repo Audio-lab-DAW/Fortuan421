@@ -7,6 +7,7 @@
 // The page's other Workshop tabs (CSS snippets, scripts, make from text, controls picker) edit the web page itself and
 // have no native counterpart.
 #pragma once
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -24,6 +25,9 @@ struct Macro {
 };
 
 void install(AppCore& app);
+// the default keys change (the shortcuts of another DAW, ease/key_sets.h): `change` sees the registry without the own keys,
+// which are laid over the new ones afterwards
+void rebase(const std::function<void()>& change);
 
 // "Shift+T", "Mod+Alt+K" -> key and mods (false = not a key); and back ("Mod+Shift+K")
 bool parseKey(const std::string& text, Key& key, uint32_t& mods);

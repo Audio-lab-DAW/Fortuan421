@@ -91,6 +91,7 @@ class Button : public View {
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool key(const KeyEvent& e) override;
   bool canFocus() const override { return true; }
+  bool enterPresses() const override { return true; }
   std::string describe() const override { return fLabel->text(); }
   Label* label() const { return fLabel; }
 
@@ -114,6 +115,7 @@ class Toggle : public View {
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool key(const KeyEvent& e) override;
   bool canFocus() const override { return true; }
+  bool enterPresses() const override { return true; }
   bool tick(double now) override;
   static constexpr float kSide = 14;  // the box, points
 

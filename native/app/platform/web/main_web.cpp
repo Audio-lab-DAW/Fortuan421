@@ -75,6 +75,18 @@ fn::Key keyOf(const EmscriptenKeyboardEvent* e) {
   if (c == "F9") return fn::Key::F9;
   if (c == "F10") return fn::Key::F10;
   if (c == "F12") return fn::Key::F12;
+  if (c == "F2") return fn::Key::F2;
+  if (c == "F3") return fn::Key::F3;
+  if (c == "F4") return fn::Key::F4;
+  if (c == "F5") return fn::Key::F5;
+  if (c == "F7") return fn::Key::F7;
+  if (c == "F8") return fn::Key::F8;
+  if (c == "Insert") return fn::Key::Insert;
+  if (c == "Semicolon") return fn::Key::Semicolon;
+  if (c == "Quote") return fn::Key::Quote;
+  if (c == "BracketLeft") return fn::Key::LeftBracket;
+  if (c == "BracketRight") return fn::Key::RightBracket;
+  if (c == "Backslash") return fn::Key::Backslash;
   if (c == "Period" || c == "NumpadDecimal") return fn::Key::Period;
   if (c == "Equal" || c == "NumpadAdd") return fn::Key::Plus;
   if (c == "Minus" || c == "NumpadSubtract") return fn::Key::Minus;
@@ -82,6 +94,19 @@ fn::Key keyOf(const EmscriptenKeyboardEvent* e) {
   if (c == "Backquote") return fn::Key::Grave;
   if (c.size() == 4 && c.rfind("Key", 0) == 0) return fn::letterKey(c[3]);
   if (c.size() == 6 && c.rfind("Digit", 0) == 0) return fn::letterKey(c[5]);
+  return fn::Key::Unknown;
+}
+
+fn::Key padOf(const EmscriptenKeyboardEvent* e) {
+  const std::string c = e->code;
+  if (c.rfind("Numpad", 0) != 0) return fn::Key::Unknown;
+  if (c.size() == 7 && c[6] >= '0' && c[6] <= '9') return fn::Key(int(fn::Key::Pad0) + (c[6] - '0'));
+  if (c == "NumpadEnter") return fn::Key::PadEnter;
+  if (c == "NumpadAdd") return fn::Key::PadPlus;
+  if (c == "NumpadSubtract") return fn::Key::PadMinus;
+  if (c == "NumpadMultiply") return fn::Key::PadStar;
+  if (c == "NumpadDivide") return fn::Key::PadSlash;
+  if (c == "NumpadDecimal") return fn::Key::PadPeriod;
   return fn::Key::Unknown;
 }
 
@@ -240,7 +265,7 @@ class WebHost : public fn::Host {
     // let the browser fire its clipboard events for paste
     if (primary && k == fn::Key::V) return EM_FALSE;
     h->core->modifiers(mods);
-    h->core->key({down, (bool)e->repeat, k, mods, posOf(e)});
+    h->core->key({down, (bool)e->repeat, k, mods, posOf(e), padOf(e)});
     // typed text: one printable character, no shortcut key held
     if (down && !primary && !e->ctrlKey && !e->metaKey) {
       const std::string s = e->key;

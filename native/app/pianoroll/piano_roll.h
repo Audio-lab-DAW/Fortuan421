@@ -340,10 +340,12 @@ class PianoRoll : public View {
   struct ChordOpts { int prog = 0, bars = 4, voicing = 0, octave = 4; bool sevenths = false; } chordOpts;
   void openChords();                    // the Chords window; again closes it
   void openFollow(int track);           // how a track plays the lane by itself
-  View* chordsWindow() const { return fChordsWin; }
-  View* followWindow() const { return fFollowWin; }
+  // null once it is gone, also when "Close all floating windows" closed it
+  View* chordsWindow() const { return fChordsWin && fChordsWin->window() ? fChordsWin : nullptr; }
+  View* followWindow() const { return fFollowWin && fFollowWin->window() ? fFollowWin : nullptr; }
   void chordsClosed() { fChordsWin = nullptr; }
   void followClosed() { fFollowWin = nullptr; }
+  void laneWindowGone(View* w) { if (fChordsWin == w) fChordsWin = nullptr; if (fFollowWin == w) fFollowWin = nullptr; }
   void refreshChords();
   void setFollow(int track, const pr::Follow& f, const char* label);
   void followMode(int track, const std::string& mode);  // "" = off

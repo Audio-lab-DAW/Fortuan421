@@ -16,6 +16,7 @@
 #include "core/ui/widgets.h"
 #include "frame/frame.h"
 #include "core/ui/win_tab.h"
+#include "ease/key_sets.h"
 #include "song/song.h"
 
 namespace fn::workshop {
@@ -31,7 +32,7 @@ struct Data {
   std::vector<Macro> macros;
 };
 
-struct Orig { Key key; uint32_t mods; };
+struct Orig { Key key; uint32_t mods; std::string where; };
 
 struct State {
   AppCore* app = nullptr;
@@ -142,6 +143,13 @@ void fillToolbar(const Data& d) {
   bar->relayout();
 }
 
+// own keys: every earlier change back
+void giveBack() {
+  State& S = st();
+  for (auto& [id, o] : S.orig) F().cmds.setKey(id, o.key, o.mods, o.where);
+  S.orig.clear();
+}
+
 // the registry follows the data: macros, own keys (the loser of a clash gives its key up), shortcuts, My toolbar
 void apply() {
   State& S = st();
@@ -164,17 +172,14 @@ void apply() {
   }
   for (auto& id : S.macroIds) if (!now.count(id)) { R.remove(id); S.orig.erase(id); }
   S.macroIds = now;
-  // own keys: first give every earlier change back
-  for (auto& [id, o] : S.orig)
-    if (const frame::CommandDef* c = R.find(id)) { frame::CommandDef x = *c; x.key = o.key; x.mods = o.mods; R.add(std::move(x)); }
-  S.orig.clear();
+  giveBack();
   for (auto& [id, text] : d.keys) {
     Key k;
     uint32_t m;
     const frame::CommandDef* c = R.find(id);
     if (c && text == "none") {
       frame::CommandDef x = *c;
-      if (!S.orig.count(id)) S.orig[id] = {x.key, x.mods};
+      if (!S.orig.count(id)) S.orig[id] = {x.key, x.mods, x.where};
       x.key = Key::Unknown;
       x.mods = 0;
       R.add(std::move(x));
@@ -182,8 +187,8 @@ void apply() {
     }
     if (!c || !parseKey(text, k, m)) continue;
     for (auto& other : R.all())  // whoever has the key now loses it
-      if (other.id != id && !d.keys.count(other.id) && [&] { frame::CommandDef mine = *c; mine.key = k; mine.mods = m; return frame::Registry::clash(mine, other); }()) {
-        S.orig[other.id] = {other.key, other.mods};
+      if (other.id != id && !d.keys.count(other.id) && [&] { frame::CommandDef mine = *c; mine.where = ease::homeWhere(id); mine.key = k; mine.mods = m; return frame::Registry::clash(mine, other); }()) {
+        S.orig[other.id] = {other.key, other.mods, other.where};
         frame::CommandDef x = other;
         x.key = Key::Unknown;
         x.mods = 0;
@@ -191,8 +196,9 @@ void apply() {
         break;
       }
     c = R.find(id);
-    if (!S.orig.count(id)) S.orig[id] = {c->key, c->mods};
+    if (!S.orig.count(id)) S.orig[id] = {c->key, c->mods, c->where};
     frame::CommandDef x = *c;
+    x.where = ease::homeWhere(id);  // an own key works where Fortuan's own did, whatever the shortcuts of another DAW say
     x.key = k;
     x.mods = m;
     R.add(std::move(x));
@@ -405,6 +411,14 @@ class WorkshopView : public ui::Box {
 
 }  // namespace
 
+// "F2", ";", "Keypad3": the names in the file of own keys ("+" parts the words, so the keypad's signs are words)
+static std::string ownName(Key k) {
+  if (k == Key::PadPlus) return "KeypadPlus";
+  std::string s = frame::keyName(k);
+  if (s.rfind("Keypad ", 0) == 0) s.erase(6, 1);
+  return s;
+}
+
 bool parseKey(const std::string& text, Key& key, uint32_t& mods) {
   key = Key::Unknown;
   mods = 0;
@@ -420,6 +434,7 @@ bool parseKey(const std::string& text, Key& key, uint32_t& mods) {
   for (auto& p : parts) {
     const std::string l = lower(p);
     if (l == "mod" || l == "cmd" || l == "ctrl" || l == "command" || l == "control" || l == "⌘") mods |= kPrimary;
+    else if (l == "ctl") mods |= (kCtrl | kCmd) & ~kPrimary;  // the Mac's Control key
     else if (l == "alt" || l == "option" || l == "opt" || l == "⌥") mods |= kAlt;
     else if (l == "shift" || l == "⇧") mods |= kShift;
     else if (key != Key::Unknown) return false;
@@ -434,8 +449,9 @@ bool parseKey(const std::string& text, Key& key, uint32_t& mods) {
         {"f9", Key::F9}, {"f10", Key::F10}, {"f12", Key::F12}, {"period", Key::Period}, {".", Key::Period},
         {"f1", Key::F1}, {"slash", Key::Slash}, {"/", Key::Slash}, {"plus", Key::Plus}, {"minus", Key::Minus}, {"comma", Key::Comma}};
       auto it = N.find(l);
-      if (it == N.end()) return false;
-      key = it->second;
+      if (it != N.end()) key = it->second;
+      else for (int i = (int)Key::F2; i <= (int)Key::PadPeriod; ++i) if (l == lower(ownName(Key(i)))) key = Key(i);
+      if (key == Key::Unknown) return false;
     }
   }
   if (key == Key::Unknown || key == Key::Escape || key == Key::Tab) return false;
@@ -444,6 +460,7 @@ bool parseKey(const std::string& text, Key& key, uint32_t& mods) {
 
 std::string keyText(Key key, uint32_t mods) {
   std::string s;
+  if (mods & (kCtrl | kCmd) & ~kPrimary) s += "Ctl+";
   if (mods & kPrimary) s += "Mod+";
   if (mods & kAlt) s += "Alt+";
   if (mods & kShift) s += "Shift+";
@@ -453,7 +470,9 @@ std::string keyText(Key key, uint32_t mods) {
     {Key::Down, "Down"}, {Key::PageUp, "PageUp"}, {Key::PageDown, "PageDown"}, {Key::F1, "F1"}, {Key::Slash, "/"}, {Key::F6, "F6"}, {Key::F11, "F11"}, {Key::Comma, ","},
     {Key::F9, "F9"}, {Key::F10, "F10"}, {Key::F12, "F12"}, {Key::Period, "."}};
   auto it = N.find(key);
-  return it == N.end() ? "" : s + it->second;
+  if (it != N.end()) return s + it->second;
+  const std::string n = ownName(key);
+  return n.empty() ? "" : s + n;
 }
 
 bool setKey(const std::string& id, const std::string& text, std::string* why, std::string* lost) {
@@ -610,6 +629,13 @@ void open() {
   if (S.win) return;
   const SkSize sz = W.size();
   W.openLayer(std::make_unique<WorkshopView>(), {std::max(10.f, sz.width() / 2 - 430), std::max(10.f, sz.height() / 2 - 300)}, true, false);
+}
+
+void rebase(const std::function<void()>& change) {
+  if (!st().app) { change(); return; }
+  giveBack();
+  change();
+  apply();
 }
 
 void install(AppCore& app) {

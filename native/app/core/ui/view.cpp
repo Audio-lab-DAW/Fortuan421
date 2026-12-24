@@ -1785,13 +1785,29 @@ void Window::replaceShortcuts(const std::string& owner, std::vector<Shortcut> li
 }
 
 bool Window::runShortcut(const KeyEvent& e) {
-  const uint32_t mods = e.mods & (kPrimary | kShift | kAlt | kCtrl);  // kCtrl: the Mac's Control key (Ctrl+Cmd+F is Full screen there)
-  for (auto& s : fShortcuts)
-    if (s.key == e.key && s.mods == mods) {
-      s.run();
-      return true;
-    }
+  const uint32_t mods = e.mods & (kShift | kAlt | kCtrl | kCmd);  // Control and Command are two keys on the Mac (Ctrl+Cmd+F is Full screen there)
+  for (const Key k : {e.pad, e.key}) {  // a shortcut of the keypad's own key first
+    if (k == Key::Unknown) continue;
+    for (auto& s : fShortcuts)
+      if (s.key == k && s.mods == mods) {
+        s.run();
+        return true;
+      }
+  }
   return false;
+}
+
+bool Window::hasShortcut(Key k, uint32_t mods) const {
+  return std::any_of(fShortcuts.begin(), fShortcuts.end(), [&](const Shortcut& s) { return s.key == k && s.mods == mods; });
+}
+
+// a key that types a character: in a text field it is text, never a shortcut
+static bool typesText(const KeyEvent& e) {
+  switch (e.key) {
+    case Key::Space: case Key::Comma: case Key::Period: case Key::Slash: case Key::Grave: case Key::Semicolon: case Key::Quote:
+    case Key::LeftBracket: case Key::RightBracket: case Key::Backslash: return true;
+    default: return keyChar(e.key) != 0 || (e.pad != Key::Unknown && e.pad != Key::PadEnter);
+  }
 }
 
 bool Window::key(const KeyEvent& e) {
@@ -1808,16 +1824,22 @@ bool Window::key(const KeyEvent& e) {
     for (View* v = fFocus; v && !own; v = v->keysTo ? v->keysTo : v->fParent) own = v->ownsSpace();
     if (!own) return runShortcut(e);
   }
+  // Enter is a transport key in the shortcuts of some DAWs (Return: go to the start): a button that was clicked does not
+  // take it then, one that was reached with Tab still does
+  if (e.key == Key::Enter && !e.mods && !keyFocus && !keyCapture && !keyLayer() && fFocus && fFocus->enterPresses() &&
+      (hasShortcut(e.pad, 0) || hasShortcut(e.key, 0))) return runShortcut(e);
   // the top layer (an open menu or dialog) gets keys first
   if (View* t = keyLayer()) {
+    if (keyFirst && keyFirst(t, e)) return true;
     if (t->key(e)) return true;
     if (e.key == Key::Escape && !t->stays) { closeLayer(t); return true; }
   }
-  for (View* v = fFocus; v; v = v->keysTo ? v->keysTo : v->fParent)
+  for (View* v = fFocus; v; v = v->keysTo ? v->keysTo : v->fParent) {
     if (v->fEnabled && v->key(e)) return true;
-  // a letter, digit, sign or space typed into a text field is text, never a shortcut (R would record, Space would play)
-  if (fFocus && fFocus->typing() && !(e.mods & kPrimary) &&
-      (keyChar(e.key) || e.key == Key::Space || e.key == Key::Comma || e.key == Key::Period || e.key == Key::Slash || e.key == Key::Grave)) return false;
+    // a letter, digit, sign or space typed into a text field is text, never a shortcut, also not one of the area it is in
+    // (R would record, Space would play)
+    if (v == fFocus && v->typing() && !(e.mods & kPrimary) && typesText(e)) return false;
+  }
   if (runShortcut(e)) return true;
   if (e.key == Key::Tab && !(e.mods & (kPrimary | kAlt))) {
     cycleFocus(e.mods & kShift);

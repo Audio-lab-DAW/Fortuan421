@@ -56,7 +56,11 @@ enum class Key : uint16_t {
   Unknown = 0, Escape, Enter, Tab, Backspace, Delete, Space, Left, Right, Up, Down, Home, End, PageUp, PageDown,
   A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z,
   Num0, Num1, Num2, Num3, Num4, Num5, Num6, Num7, Num8, Num9, Plus, Minus, F11, Comma, F6, F1, Slash, Grave,  // Grave: the ` key, left of 1
-  F9, F10, F12, Period  // the keys Ableton Live and Bitwig use that the app had no name for (new names go at the end: tutorial.cpp reads the order)
+  F9, F10, F12, Period,  // the keys Ableton Live and Bitwig use that the app had no name for (new names go at the end: tutorial.cpp reads the order)
+  // the keys the shortcuts of other DAWs need (ease/key_sets.cpp)
+  F2, F3, F4, F5, F7, F8, Insert, Semicolon, Quote, LeftBracket, RightBracket, Backslash,
+  // the numeric keypad: only ever in KeyEvent::pad and in shortcuts, KeyEvent::key keeps the usual name (Enter, Plus ...)
+  Pad0, Pad1, Pad2, Pad3, Pad4, Pad5, Pad6, Pad7, Pad8, Pad9, PadEnter, PadPlus, PadMinus, PadStar, PadSlash, PadPeriod
 };
 inline Key letterKey(char c) {  // 'a'..'z' / 'A'..'Z' / '0'..'9', else Unknown
   if (c >= 'a' && c <= 'z') return Key(int(Key::A) + (c - 'a'));
@@ -79,7 +83,18 @@ struct KeyEvent {
   uint32_t mods = 0;
   // the key's place whatever the layout (keyboard piano): 1..13 number row, 14..25 Q row, 26..36 A row, 37..46 Z row, 0 = another key
   uint8_t pos = 0;
+  // pressed on the numeric keypad: which key there (Pad0 ... PadPeriod). A shortcut of the keypad key comes first, then `key`
+  Key pad = Key::Unknown;
 };
+// The key at a place of the keyboard (KeyEvent::pos) as an American keyboard has it: for a shortcut on a layout, or with
+// Shift, where the key gives a character that is no key of its own (Shift+1, the ( of a French keyboard)
+inline Key keyAtPos(uint8_t pos) {
+  static constexpr Key K[47] = {Key::Unknown, Key::Grave, Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9, Key::Num0,
+      Key::Minus, Key::Plus, Key::Q, Key::W, Key::E, Key::R, Key::T, Key::Y, Key::U, Key::I, Key::O, Key::P, Key::LeftBracket, Key::RightBracket,
+      Key::A, Key::S, Key::D, Key::F, Key::G, Key::H, Key::J, Key::K, Key::L, Key::Semicolon, Key::Quote,
+      Key::Z, Key::X, Key::C, Key::V, Key::B, Key::N, Key::M, Key::Comma, Key::Period, Key::Slash};
+  return pos < 47 ? K[pos] : Key::Unknown;
+}
 
 // Committed text from the keyboard or an input method; composing (marked) text comes as TextEvent with composing=true.
 struct TextEvent {

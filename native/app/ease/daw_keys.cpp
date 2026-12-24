@@ -11,12 +11,15 @@
 #include <memory>
 
 #include "arrange/arrange.h"
+#include "arrange/song_overview.h"
 #include "arrange/snap.h"
 #include "arrange/warp_bar.h"
 #include "core/app_core.h"
 #include "devices/browser.h"
 #include "devices/dock.h"
 #include "ease/ease.h"
+#include "ease/daw_util.h"
+#include "ease/key_sets.h"
 #include "pianoroll/piano_roll.h"
 #include "rest/clip_menu.h"
 #include "song/arrange_range.h"
@@ -27,8 +30,6 @@ using frame::Registry;
 
 namespace {
 
-using Screen = ui::ArrangeScreen;
-constexpr double kEps = 1e-6;
 
 struct DawState {
   Screen::ViewState back;              // the arrangement's view before Zoom to selection or Fit (on = there is one)
@@ -37,10 +38,6 @@ struct DawState {
   float nrowH = 12, ny0 = 0;
   std::string lastGrid;                // the fixed grid before Adaptive was switched on
 };
-
-void say(AppCore* ap, const std::string& t) { ap->ui().notify(t, 0); }
-
-std::string rowKey(const song::Song& s, int t) { return s.tracks[t].id + "|"; }
 
 // the audio clips the fade keys work on: with a time range the ones it touches on its tracks, else the selected ones
 std::vector<const song::Clip*> audioTargets(Screen* a, song::Song* s) {
@@ -191,14 +188,6 @@ std::vector<double> stops(Screen* a, song::Song* s, int dir, int* track) {
   return at;
 }
 
-void reveal(Screen* a, double beat) {
-  ui::ArrView& v = a->view();
-  const double w = a->timelineWidth() / v.ppb;
-  if (beat >= v.x0 && beat <= v.x0 + w * 0.97) return;
-  v.x0 = std::max(0.0, beat - w * (beat < v.x0 ? 0.7 : 0.3));
-  a->viewChanged();
-}
-
 // dir: -1 = the stop before the playhead, 1 = the one after it. extend: a time range grows or shrinks with it (Shift)
 void hitJump(AppCore* ap, int dir, bool extend) {
   Screen* a = ap->arrangement();
@@ -238,6 +227,16 @@ void keepView(Screen* a, DawState& st) {
   st.back.on = true;
 }
 
+void zoomSpan(Screen* a, DawState& st, double lo, double hi) {
+  a->songOverview()->drop();
+  keepView(a, st);
+  ui::ArrView& v = a->view();
+  const double w = a->timelineWidth();
+  v.ppb = std::clamp(w / ((hi - lo) * 1.08), Screen::kPpbMin, Screen::kPpbMax);
+  v.x0 = std::max(0.0, lo - (w / v.ppb - (hi - lo)) / 2);
+  a->viewChanged();
+}
+
 void zoomSelection(AppCore* ap, DawState& st) {
   Screen* a = ap->arrangement();
   song::Song* s = a->song();
@@ -252,12 +251,7 @@ void zoomSelection(AppCore* ap, DawState& st) {
     }
   if (hi <= lo && s->loopOn && s->loopB > s->loopA) { lo = s->loopA; hi = s->loopB; }
   if (hi <= lo) { say(ap, "Zoom to selection: select clips or draw a time range first"); return; }
-  keepView(a, st);
-  ui::ArrView& v = a->view();
-  const double w = a->timelineWidth();
-  v.ppb = std::clamp(w / ((hi - lo) * 1.08), Screen::kPpbMin, Screen::kPpbMax);
-  v.x0 = std::max(0.0, lo - (w / v.ppb - (hi - lo)) / 2);
-  a->viewChanged();
+  zoomSpan(a, st, lo, hi);
 }
 
 void zoomBack(AppCore* ap, DawState& st) {
@@ -320,13 +314,6 @@ int fixedOf(const std::string& id) { for (int i = 0; i < kFixedN; ++i) if (id ==
 int tripOf(const std::string& id) { for (int i = 0; i < 3; ++i) if (id == kTripId[i]) return i; return -1; }
 int nearestFixed(double beats) { for (int i = 0; i < kFixedN; ++i) if (kFixedBeats[i] <= beats + 1e-9) return i; return kFixedN - 1; }
 
-bool noteEditorHasKeys(AppCore* ap) {
-  ui::PianoRoll* p = ap->arrangement()->pianoRoll();
-  if (!p->isOpen()) return false;
-  for (ui::View* v = ap->ui().focused(); v; v = v->parent()) if (v == p) return true;
-  return false;
-}
-
 std::string gridName(double beats) {
   for (const ui::SnapChoice& c : ui::snapChoices()) if (c.beats > 0 && std::fabs(c.beats - beats) < 1e-6) return c.menu;
   if (std::fabs(beats - 1 / 12.0) < 1e-6) return "1/32 triplet";
@@ -346,7 +333,7 @@ std::string arrGrid(AppCore* ap) {
 
 // dir: 1 = narrower (Cmd+1), -1 = wider (Cmd+2). The note editor's own grid while it has the keyboard
 void gridStep(AppCore* ap, int dir) {
-  if (noteEditorHasKeys(ap)) {
+  if (noteEditorHasKeys(*ap)) {
     ui::PianoRoll* p = ap->arrangement()->pianoRoll();
     const double g = std::clamp((p->snap > 0 ? p->snap : 0.25) * (dir > 0 ? 0.5 : 2.0), 1 / 16.0, 4.0);
     p->setSnap(g);
@@ -361,7 +348,7 @@ void gridStep(AppCore* ap, int dir) {
 }
 
 void gridTriplet(AppCore* ap) {
-  if (noteEditorHasKeys(ap)) {
+  if (noteEditorHasKeys(*ap)) {
     ui::PianoRoll* p = ap->arrangement()->pianoRoll();
     const double g = p->snap > 0 ? p->snap : 0.25, l = std::log2(g * 3);
     const bool trip = std::fabs(l - std::round(l)) < 1e-6;
@@ -484,7 +471,8 @@ void timePaste(AppCore* ap) {
 // ---------------------------------------------------------------------------------------------------- notes
 
 // the next note from the selected one. dx: earlier or later (the same key first, as in Live), dy: lower or higher
-void noteStep(ui::PianoRoll* p, int dx, int dy) {
+// add: it joins the selection
+void noteStep(ui::PianoRoll* p, int dx, int dy, bool add = false) {
   const auto& N = p->notes;
   if (N.empty()) return;
   const std::vector<int> sel = p->selected();
@@ -515,10 +503,17 @@ void noteStep(ui::PianoRoll* p, int dx, int dy) {
       }
       if (d < bestD) { bestD = d; best = i; }
     }
-  if (best >= 0) p->selectIdx({best}, false);
+  if (best >= 0) p->selectIdx({best}, add);
 }
 
 }  // namespace
+
+bool noteEditorHasKeys(AppCore& app) {
+  ui::PianoRoll* p = app.arrangement()->pianoRoll();
+  if (!p->isOpen()) return false;
+  for (ui::View* v = app.ui().focused(); v; v = v->parent()) if (v == p) return true;
+  return false;
+}
 
 void installDawCommands(AppCore& app) {
   AppCore* ap = &app;
@@ -543,7 +538,8 @@ void installDawCommands(AppCore& app) {
       f(ap->arrangement(), s);
     };
   };
-  auto tool = [A](T t) { return [A, t] { A->setTool(A->tool == t ? T::Pointer : t); }; };
+  // the key of the tool in use goes back to the Pointer; with the shortcuts of another DAW it stays, as it does there
+  auto tool = [ap, A](T t) { return [ap, A, t] { A->setTool(A->tool == t && !keySetOn(*ap) ? T::Pointer : t); }; };
   auto toolOn = [A](T t) { return [A, t] { return A->tool == t; }; };
 
   // ---- transport
@@ -646,6 +642,17 @@ void installDawCommands(AppCore& app) {
   // ---- view
   C("view.zoomSel", "Zoom to the selection", "View", "zoom selection range clips fit", S([ap, st](Screen*, song::Song*) { zoomSelection(ap, *st); }));
   C("view.zoomBack", "Zoom back (the view before Zoom to the selection)", "View", "zoom back previous view", S([ap, st](Screen*, song::Song*) { zoomBack(ap, *st); }));
+  C("view.zoomToggle", "Zoom to the selection and back (nothing selected: the whole song)", "View", "zoom toggle selection fit back z", S([ap, st](Screen* a, song::Song*) {
+      double lo, hi;
+      if (st->back.on) zoomBack(ap, *st);
+      else if (a->timeRange(lo, hi) || !a->sel.empty()) zoomSelection(ap, *st);
+      else fitWidth(ap, *st);
+    }));
+  C("view.zoomLoop", "Zoom to the loop", "View", "zoom loop cycle locators fit", S([ap, st](Screen* a, song::Song* s) {
+      if (s->loopB <= s->loopA) { say(ap, "Set the loop first"); return; }
+      zoomSpan(a, *st, s->loopA, s->loopB);
+    }));
+  C("view.zoomAll", "The whole song in view: its width and all tracks", "View", "zoom fit everything whole song tracks", S([ap, st](Screen*, song::Song*) { fitWidth(ap, *st); fitHeight(ap); }));
   C("view.fitWidth", "Fit the song's width in the view", "View", "zoom fit whole song width", S([ap, st](Screen*, song::Song*) { fitWidth(ap, *st); }));
   C("view.fitHeight", "Fit all tracks in the view's height", "View", "zoom fit tracks height", S([ap](Screen*, song::Song*) { fitHeight(ap); }));
   C("view.zoomTimeIn", "Zoom in on time", "View", "zoom in time wider plus", S([ap](Screen*, song::Song*) { zoomTime(ap, 1.3); }));
@@ -689,6 +696,8 @@ void installDawCommands(AppCore& app) {
     }));
   C("note.selPrev", "Select the previous note", "Notes", "select previous note left", N([](ui::PianoRoll* p) { noteStep(p, -1, 0); }));
   C("note.selNext", "Select the next note", "Notes", "select next note right", N([](ui::PianoRoll* p) { noteStep(p, 1, 0); }));
+  C("note.selPrevAdd", "Add the previous note to the selection", "Notes", "select previous note extend left", N([](ui::PianoRoll* p) { noteStep(p, -1, 0, true); }));
+  C("note.selNextAdd", "Add the next note to the selection", "Notes", "select next note extend right", N([](ui::PianoRoll* p) { noteStep(p, 1, 0, true); }));
   C("note.selUp", "Select the nearest higher note", "Notes", "select note above up higher", N([](ui::PianoRoll* p) { noteStep(p, 0, 1); }));
   C("note.selDown", "Select the nearest lower note", "Notes", "select note below down lower", N([](ui::PianoRoll* p) { noteStep(p, 0, -1); }));
   C("note.velUp", "Selected notes louder (velocity up)", "Notes", "velocity louder up", N([](ui::PianoRoll* p) { if (p->selCount()) p->velocity(pr::Vel::Louder); }));
@@ -711,6 +720,10 @@ void installDawCommands(AppCore& app) {
       keepNotes(p);
       p->canvas()->fitNotes(true);
       p->canvas()->invalidate();
+    }));
+  C("note.zoomToggle", "Note editor: zoom to the selected notes and back (none selected: the whole clip)", "Notes", "zoom toggle selection back z", N([&R, st](ui::PianoRoll* p) {
+      if (p->inClip) R.run("view.zoomToggle");
+      else R.run(st->noteBack ? "note.zoomBack" : p->selCount() ? "note.zoomSel" : "note.fitWidth");
     }));
   C("note.zoomBack", "Note editor: zoom back", "Notes", "zoom back previous view", N([&R, st](ui::PianoRoll* p) {
       if (p->inClip) { R.run("view.zoomBack"); return; }

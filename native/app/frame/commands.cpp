@@ -109,6 +109,32 @@ std::vector<std::string> Registry::groups() const {
   return g;
 }
 
+std::string keyName(Key key) {
+  if (key >= Key::Pad0 && key <= Key::Pad9) return std::string("Keypad ") + char('0' + (int(key) - int(Key::Pad0)));
+  switch (key) {
+    case Key::F2: return "F2";
+    case Key::F3: return "F3";
+    case Key::F4: return "F4";
+    case Key::F5: return "F5";
+    case Key::F7: return "F7";
+    case Key::F8: return "F8";
+    case Key::Insert: return "Insert";
+    case Key::Semicolon: return ";";
+    case Key::Quote: return "'";
+    case Key::LeftBracket: return "[";
+    case Key::RightBracket: return "]";
+    case Key::Backslash: return "\\";
+    case Key::Grave: return "`";
+    case Key::PadEnter: return "Keypad Enter";
+    case Key::PadPlus: return "Keypad +";
+    case Key::PadMinus: return "Keypad -";
+    case Key::PadStar: return "Keypad *";
+    case Key::PadSlash: return "Keypad /";
+    case Key::PadPeriod: return "Keypad .";
+    default: return "";
+  }
+}
+
 std::string Registry::shortcutText(Key key, uint32_t mods) {
   if (key == Key::Unknown) return "";
   std::string k;
@@ -139,7 +165,7 @@ std::string Registry::shortcutText(Key key, uint32_t mods) {
     case Key::F1: k = "F1"; break;
     case Key::Plus: k = "+"; break;
     case Key::Minus: k = "-"; break;
-    default: return "";
+    default: k = keyName(key); if (k.empty()) return "";
   }
 #if defined(__APPLE__)
   std::string m;
@@ -184,6 +210,8 @@ void Registry::install(Window& w) {
   }
   for (auto& s : second)
     if (s.where.empty() && free(s)) list.push_back({s.key, s.mods, [this, id = s.id] { run(id); }, s.id, "cmd"});
+  for (auto& q : quiet)
+    if (q.where.empty() && !keyed("", q.key, q.mods)) list.push_back({q.key, q.mods, [this, t = q.what] { if (onQuiet) onQuiet(t); }, "", "cmd"});
   w.replaceShortcuts("cmd", std::move(list));  // again after a change: no stale or doubled keys
 }
 
@@ -202,10 +230,33 @@ bool Registry::clash(const CommandDef& a, const CommandDef& b) {
 
 const CommandDef* Registry::keyed(const std::string& where, Key key, uint32_t mods) const {
   if (key == Key::Unknown) return nullptr;
-  mods &= kPrimary | kShift | kAlt | kCtrl;
+  mods &= kShift | kAlt | kCtrl | kCmd;
   for (auto& c : fCmds) if (c.key == key && c.mods == mods && c.where == where) return &c;
   for (auto& s : second) if (s.key == key && s.mods == mods && s.where == where && free(s)) return find(s.id);
   return nullptr;
+}
+
+const CommandDef* Registry::hit(const std::string& where, const KeyEvent& e) const {
+  if (const CommandDef* c = keyed(where, e.pad, e.mods)) return c;
+  if (!where.empty())  // a keypad key that works everywhere comes before the same character's key in this area
+    if (const CommandDef* c = keyed("", e.pad, e.mods)) return c;
+  return keyed(where, e.key, e.mods);
+}
+
+bool Registry::press(const std::string& where, const KeyEvent& e) {
+  const uint32_t mods = e.mods & (kShift | kAlt | kCtrl | kCmd);
+  for (const Key k : {e.pad, e.key}) {  // everything the keypad's own key does comes before the character it types
+    if (k == Key::Unknown) continue;
+    const CommandDef* c = keyed(where, k, mods);
+    if (!c && k == e.pad) c = keyed("", k, mods);
+    if (c) return run(c->id);
+    for (auto& q : quiet)
+      if (q.key == k && q.mods == mods && (q.where == where || (k == e.pad && q.where.empty())) && !keyed("", k, mods)) {
+        if (onQuiet) onQuiet(q.what);
+        return true;
+      }
+  }
+  return false;
 }
 
 bool Registry::setKey(const std::string& id, Key key, uint32_t mods, const std::string& where) {

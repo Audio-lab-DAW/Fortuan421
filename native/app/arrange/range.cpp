@@ -144,6 +144,7 @@ bool ArrangeScreen::rangeCopy(bool cut) {
   if (!timeRange(a, b)) return false;
   fRangeClip = std::make_unique<song::RangeData>(fSong->copyRange(rangeSel()));
   fRangeClipTop = rangeRows().front().track;
+  fRangeClipAt = a;
   if (cut && fSong->clearRange(rangeSel(), "Cut range")) edited(true);
   return true;
 }
@@ -170,6 +171,26 @@ bool ArrangeScreen::rangePaste() {
   if (on) { range.a = at; range.b = at + len; }
   sel.clear();
   edited(true);
+  return true;
+}
+
+bool ArrangeScreen::pasteOrigin() {
+  if (!fSong) return false;
+  if (fRangeClip && !fRangeClip->empty()) {
+    if (!fSong->rangeFits(*fRangeClip, 0) || !fSong->pasteRange(*fRangeClip, fRangeClipAt, 0)) return false;
+    sel.clear();
+    edited(true);
+    return true;
+  }
+  if (fClipboard.empty()) return false;
+  double first = 1e300;
+  int top = 1 << 30;
+  for (const fm::Value& v : fClipboard) {
+    first = std::min(first, v.get("start").num());
+    top = std::min(top, (int)v.get("_t").num());
+  }
+  select(fSong->pasteClips(fClipboard, fClipboardRows, first, top), false);
+  edited();
   return true;
 }
 

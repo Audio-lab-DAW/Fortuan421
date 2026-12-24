@@ -121,6 +121,18 @@ fn::Key keyOf(WPARAM vk) {
     case VK_F9: return fn::Key::F9;
     case VK_F10: return fn::Key::F10;
     case VK_F12: return fn::Key::F12;
+    case VK_F2: return fn::Key::F2;
+    case VK_F3: return fn::Key::F3;
+    case VK_F4: return fn::Key::F4;
+    case VK_F5: return fn::Key::F5;
+    case VK_F7: return fn::Key::F7;
+    case VK_F8: return fn::Key::F8;
+    case VK_INSERT: return fn::Key::Insert;
+    case VK_OEM_1: return fn::Key::Semicolon;
+    case VK_OEM_7: return fn::Key::Quote;
+    case VK_OEM_4: return fn::Key::LeftBracket;
+    case VK_OEM_6: return fn::Key::RightBracket;
+    case VK_OEM_5: return fn::Key::Backslash;
     case VK_OEM_PERIOD: case VK_DECIMAL: return fn::Key::Period;
     case VK_OEM_PLUS: case VK_ADD: return fn::Key::Plus;
     case VK_OEM_MINUS: case VK_SUBTRACT: return fn::Key::Minus;
@@ -128,6 +140,19 @@ fn::Key keyOf(WPARAM vk) {
     case VK_OEM_3: return fn::Key::Grave;
     case VK_OEM_2: case VK_DIVIDE: return fn::Key::Slash;
     default: return ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9')) ? fn::letterKey((char)vk) : fn::Key::Unknown;
+  }
+}
+
+fn::Key padOf(WPARAM vk, LPARAM lp) {  // the numeric keypad (with Num Lock on)
+  if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9) return fn::Key(int(fn::Key::Pad0) + int(vk - VK_NUMPAD0));
+  switch (vk) {
+    case VK_RETURN: return (lp >> 24) & 1 ? fn::Key::PadEnter : fn::Key::Unknown;  // the extended Enter
+    case VK_ADD: return fn::Key::PadPlus;
+    case VK_SUBTRACT: return fn::Key::PadMinus;
+    case VK_MULTIPLY: return fn::Key::PadStar;
+    case VK_DIVIDE: return fn::Key::PadSlash;
+    case VK_DECIMAL: return fn::Key::PadPeriod;
+    default: return fn::Key::Unknown;
   }
 }
 
@@ -950,7 +975,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       if (!(lp & (1 << 30))) w->altUsed = wp != VK_MENU && wp != VK_F10 && GetKeyState(VK_MENU) < 0;
       w->core->modifiers(mods());
       w->core->capsLock(GetKeyState(VK_CAPITAL) & 1);
-      w->core->key({true, (lp & (1 << 30)) != 0, k, mods(), posOf(lp)});
+      w->core->key({true, (lp & (1 << 30)) != 0, k, mods(), posOf(lp), padOf(wp, lp)});
       if (wp == VK_F10) return 0;  // Back to Arrangement, as in Ableton Live: it does not open the menu here
       if (msg == WM_SYSKEYDOWN && wp != VK_F4) break;  // Alt opens the menu
       return 0;
@@ -958,8 +983,9 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_KEYUP: case WM_SYSKEYUP:
       w->core->modifiers(mods());
       w->core->capsLock(GetKeyState(VK_CAPITAL) & 1);
-      w->core->key({false, false, keyOf(wp), mods(), posOf(lp)});
+      w->core->key({false, false, keyOf(wp), mods(), posOf(lp), padOf(wp, lp)});
       break;
+    case WM_SYSCHAR: if (wp == L' ') break; return 0;  // Alt + a letter is a shortcut: no beep (Alt+Space stays the window's own menu)
     case WM_CHAR: {
       static wchar_t high = 0;
       wchar_t c = (wchar_t)wp;

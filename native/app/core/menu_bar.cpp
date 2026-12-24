@@ -677,6 +677,7 @@ std::vector<MenuItem> AppCore::menuItems(const std::vector<Menu>& m) {
 std::vector<Menu> AppCore::menusNow() const {
   std::vector<Menu> m = menus();
   const frame::Registry& R = fFrame->cmds;
+  const bool set = R.keySet && R.keySet() != "fortuan";  // the shortcuts of another DAW: Cmd+D can be another command there
   std::function<void(std::vector<MenuItem>&)> fill = [&](std::vector<MenuItem>& items) {
     for (MenuItem& it : items) {
       if (!it.sub.empty()) { fill(it.sub); continue; }
@@ -688,9 +689,11 @@ std::vector<Menu> AppCore::menusNow() const {
       // only keys that mean one thing everywhere (Cmd+B is Bounce in the arrangement and Duplicate in the note editor:
       // the app decides, the menu keeps out of it).
       bool fits = d->key != Key::Unknown && (d->mods & kPrimary) && !(d->mods & ~(kPrimary | kShift | kAlt));
-      if (fits && it.cmd >= Command::FirstById)
+      if (fits && (set || it.cmd >= Command::FirstById))
         fits = d->where.empty() && std::none_of(R.all().begin(), R.all().end(), [&](const frame::CommandDef& o) {
           return &o != d && o.key == d->key && o.mods == d->mods;
+        }) && std::none_of(R.second.begin(), R.second.end(), [&](const frame::SecondKey& o) {
+          return !o.where.empty() && o.id != d->id && o.key == d->key && o.mods == d->mods;
         });
       it.key = fits ? d->key : Key::Unknown;
       it.shiftShortcut = fits && (d->mods & kShift);
@@ -699,6 +702,13 @@ std::vector<Menu> AppCore::menusNow() const {
   };
   for (Menu& x : m) fill(x.items);
   return m;
+}
+
+bool AppCore::keyUsed(Key key, uint32_t mods) const {
+  const frame::Registry& R = fFrame->cmds;
+  auto same = [&](const auto& k) { return k.key == key && k.mods == mods; };
+  return std::any_of(R.all().begin(), R.all().end(), same) || std::any_of(R.second.begin(), R.second.end(), same) ||
+         std::any_of(R.quiet.begin(), R.quiet.end(), same);
 }
 
 }  // namespace fn

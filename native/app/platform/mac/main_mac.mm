@@ -103,10 +103,19 @@ fn::Key keyOf(NSEvent* e) {
     case 101: return fn::Key::F9;
     case 109: return fn::Key::F10;
     case 111: return fn::Key::F12;
+    case 120: return fn::Key::F2;
+    case 99: return fn::Key::F3;
+    case 118: return fn::Key::F4;
+    case 96: return fn::Key::F5;
+    case 98: return fn::Key::F7;
+    case 100: return fn::Key::F8;
+    case 114: return fn::Key::Insert;  // Help / Insert
     default: break;
   }
   NSString* s = e.charactersIgnoringModifiers.lowercaseString;
-  if (s.length != 1) return fn::Key::Unknown;
+  // a dead key, or a character that is no key: what stands there on an American keyboard
+  const fn::Key there = e.keyCode == 42 ? fn::Key::Backslash : fn::keyAtPos(posOf(e));
+  if (s.length != 1) return there;
   const unichar ch = [s characterAtIndex:0];
   if (ch == '+' || ch == '=') return fn::Key::Plus;
   if (ch == '-') return fn::Key::Minus;
@@ -114,7 +123,34 @@ fn::Key keyOf(NSEvent* e) {
   if (ch == '.') return fn::Key::Period;
   if (ch == '`') return fn::Key::Grave;
   if (ch == '/' || ch == '?') return fn::Key::Slash;
-  return ch < 128 ? fn::letterKey((char)ch) : fn::Key::Unknown;
+  if (ch == ';') return fn::Key::Semicolon;
+  if (ch == '\'') return fn::Key::Quote;
+  if (ch == '[') return fn::Key::LeftBracket;
+  if (ch == ']') return fn::Key::RightBracket;
+  if (ch == '\\') return fn::Key::Backslash;
+  const fn::Key k = ch < 128 ? fn::letterKey((char)ch) : fn::Key::Unknown;
+  return k != fn::Key::Unknown ? k : there;
+}
+fn::Key padOf(NSEvent* e) {  // the numeric keypad
+  switch (e.keyCode) {
+    case 82: return fn::Key::Pad0;
+    case 83: return fn::Key::Pad1;
+    case 84: return fn::Key::Pad2;
+    case 85: return fn::Key::Pad3;
+    case 86: return fn::Key::Pad4;
+    case 87: return fn::Key::Pad5;
+    case 88: return fn::Key::Pad6;
+    case 89: return fn::Key::Pad7;
+    case 91: return fn::Key::Pad8;
+    case 92: return fn::Key::Pad9;
+    case 76: return fn::Key::PadEnter;
+    case 69: return fn::Key::PadPlus;
+    case 78: return fn::Key::PadMinus;
+    case 67: return fn::Key::PadStar;
+    case 75: return fn::Key::PadSlash;
+    case 65: return fn::Key::PadPeriod;
+    default: return fn::Key::Unknown;
+  }
 }
 
 // never nil: AppKit throws on a nil title, and broken UTF-8 would give one
@@ -124,6 +160,12 @@ NSString* keyEquivalent(fn::Key k) {
   if (k == fn::Key::Plus) return @"=";
   if (k == fn::Key::Comma) return @",";
   if (k == fn::Key::Slash) return @"/";
+  if (k == fn::Key::Period) return @".";
+  if (k == fn::Key::Semicolon) return @";";
+  if (k == fn::Key::Quote) return @"'";
+  if (k == fn::Key::LeftBracket) return @"[";
+  if (k == fn::Key::RightBracket) return @"]";
+  if (k == fn::Key::Backslash) return @"\\";
   const char c = fn::keyChar(k);
   if (!c) return @"";
   const char lower[2] = {(char)((c >= 'A' && c <= 'Z') ? c - 'A' + 'a' : c), 0};
@@ -602,7 +644,7 @@ static CVReturn cvTick(CVDisplayLinkRef, const CVTimeStamp*, const CVTimeStamp*,
 // ---- keyboard and text input ----
 - (void)keyDown:(NSEvent*)e {
   _host->core->capsLock((e.modifierFlags & NSEventModifierFlagCapsLock) != 0);
-  if (!self.hasMarkedText) _host->core->key({true, (bool)e.isARepeat, keyOf(e), modsOf(e.modifierFlags), posOf(e)});
+  if (!self.hasMarkedText) _host->core->key({true, (bool)e.isARepeat, keyOf(e), modsOf(e.modifierFlags), posOf(e), padOf(e)});
   if (!(e.modifierFlags & NSEventModifierFlagCommand)) [self interpretKeyEvents:@[ e ]];
 }
 - (void)flagsChanged:(NSEvent*)e {
@@ -610,7 +652,7 @@ static CVReturn cvTick(CVDisplayLinkRef, const CVTimeStamp*, const CVTimeStamp*,
   _host->core->capsLock((e.modifierFlags & NSEventModifierFlagCapsLock) != 0);
 }
 - (void)resetCursorRects { [self addCursorRect:self.bounds cursor:_host->cursor]; }  // AppKit sets it again after a menu or a window switch
-- (void)keyUp:(NSEvent*)e { _host->core->key({false, false, keyOf(e), modsOf(e.modifierFlags), posOf(e)}); }
+- (void)keyUp:(NSEvent*)e { _host->core->key({false, false, keyOf(e), modsOf(e.modifierFlags), posOf(e), padOf(e)}); }
 - (void)doCommandBySelector:(SEL)s { /* arrows, delete etc. already went to the core as keys */ }
 - (void)insertText:(id)s replacementRange:(NSRange)r {
   NSString* str = [s isKindOfClass:NSAttributedString.class] ? [s string] : s;
@@ -916,8 +958,10 @@ static NSMenu* buildMenuBar(FNAppDelegate* del, const std::vector<fn::Menu>& men
         [app addItem:menuItem(del, it)];
         [app addItem:NSMenuItem.separatorItem];
       }
-  [app addItemWithTitle:@"Hide " FN_APP_NAME action:@selector(hide:) keyEquivalent:@"h"];
-  NSMenuItem* others = [app addItemWithTitle:@"Hide Others" action:@selector(hideOtherApplications:) keyEquivalent:@"h"];
+  // Cmd+H heals a cut in Pro Tools and glues in FL Studio: with those shortcuts on, Hide has no key (Settings > General)
+  auto free = [&](uint32_t mods) { return del.main->core && del.main->core->keyUsed(fn::Key::H, mods) ? @"" : @"h"; };
+  [app addItemWithTitle:@"Hide " FN_APP_NAME action:@selector(hide:) keyEquivalent:free(fn::kCmd)];
+  NSMenuItem* others = [app addItemWithTitle:@"Hide Others" action:@selector(hideOtherApplications:) keyEquivalent:free(fn::kCmd | fn::kAlt)];
   others.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagOption;
   [app addItemWithTitle:@"Show All" action:@selector(unhideAllApplications:) keyEquivalent:@""];
   [app addItem:NSMenuItem.separatorItem];
