@@ -51,12 +51,13 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
 ## Gestures (pointer tool)
 - Click selects (Shift / Cmd adds or takes away); a repeat selects its chain. Drag = move (block keeps its shape across
   tracks, stops at the song start); Alt-drag copies. Arrow keys nudge the selection (Shift = 4 steps; Up / Down = track).
-- Clip ends (`arrange/clip_tabs.cpp`): the clip under the pointer shows a tab at both top corners, in the colour of its name
-  strip. Pull it = repeat (a chain of clips sharing `rg` / `rgL`, the count shows on the tab), grabbed from up to 24 points
-  outside the clip though it sticks out only 4.5 to 9 (half its arrow lies on the clip); it casts a soft
-  shadow on a neighbouring clip; a selected clip's tab wins over a neighbour's. The edge below it = resize; on a repeated clip every repeat
-  gets the new length and their number stays (`Song::resizeRepeats`). Anything drawn outside a clip on hover needs
-  `hoverBox`.
+- Clip ends (`arrange/clip_tabs.cpp`): the clip under the pointer has its two top corners lit, inside the clip (Ilja, 24 Dec: RP3,
+  instead of a tab that stuck out). Pull one = repeat (a chain of clips sharing `rg` / `rgL`); a small box beside the pulled end
+  says how many and how long. Clips that touch each keep their own corners. The edge below = resize; on a repeated clip every
+  repeat gets the new length and their number stays (`Song::resizeRepeats`). Anything drawn outside a clip on hover needs
+  `hoverBox`. The fade dots stand under the name strip, 20 points in (`kFadeDot`), clear of the corners.
+- A repeated clip is drawn as one clip (Ilja, 24 Dec: RL1; `drawClip`): one strip, one name that stays in sight while any repeat
+  is, a notch at the top and the bottom of each seam (cut out of the clip, so the grid shows), the count at the end.
 - Selected clip: light name strip with dark letters, the body 5.5 % brighter, no frame (`clipFace`).
 - Audio waves: the solid part is the loudness (30 ms around each point, `PeakLevels::loud`), the peaks stand faintly behind. Where a
   hit lands the peaks are a little brighter and more solid and fade back over the tail (Ilja, 24 Dec): `PeakLevels::impact`, made once with
@@ -153,7 +154,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
 
 ## Partly done / not yet (parity notes)
 Push touch starting a write; strip silence / consolidate / bounce in place; Pitch editing on the clip
-(goes to the piano roll stage); linked warp, Find hits, the warp tool and magnifier; the rounded repeat tab look.
+(goes to the piano roll stage); linked warp, Find hits, the warp tool and magnifier; the look of the repeat handle.
 
 ## Checks
 - `fortuan_native_arrange_test --out DIR [--song FILE]` (test clock): opens Fractals, draws, plays, follows, zooms
@@ -210,7 +211,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
 Shapes between dots and bends; Touch / Latch recording (no
 native knobs yet); trim handle (Alt-drag does it); clip envelopes moved like clips; envelope multi-select and Merge;
 strip silence / consolidate / bounce in place; double-click audio clip edit bar; Pitch editing on the clip and the Pitch
-Editor; linked warp, warp modes, Find hits; the rounded repeat tab look; "Make this repeat a single clip".
+Editor; linked warp, warp modes, Find hits; the look of the repeat handle; "Make this repeat a single clip".
 
 ## Checks
 `fortuan_native_arrange_test` (ctest `arrange`) runs ~50 stage 7 checks with real pointer events on Fractals: select,

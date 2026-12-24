@@ -163,7 +163,7 @@ split at hits and crop were already there), `window:bncWin`, `window:cdmWin`.
 
 ## Stretching clips (Shift and drag on an edge, 24 Dec 2026)
 
-- Ilja: hold Shift and drag to stretch samples and clips, just like in Ableton, MIDI clips too. Any edge zone does it (upper and lower half, also the repeat tab); Shift on the clip's body still copies. The edge snaps to the grid; Cmd (Ctrl on Windows) held as well, also in the middle of a drag, lets it move freely (Ilja, 24 Dec).
+- Ilja: hold Shift and drag to stretch samples and clips, just like in Ableton, MIDI clips too. Any edge zone does it (upper and lower half, also the lit repeat corner); Shift on the clip's body still copies. The edge snaps to the grid; Cmd (Ctrl on Windows) held as well, also in the middle of a drag, lets it move freely (Ilja, 24 Dec).
 - `song/stretch.cpp`: `openStretch` takes the clips as they are at the press, `stretchClips(k)` writes them k times as long, always from those, so a drag loses nothing and k = 1 gives back the very same clips.
 - In a clip these grow with it: notes (their start, length and what Quantize moved), controllers, the other versions, envelopes and their windows, fades, warp markers, the gain line, spectral edits, the Pitch Editor's notes. A new key of a clip that holds beats must be added to `stretched()`.
 - An unwarped recording gets markers that keep its own speed first, then they are stretched; its mode is picked when it is let go (`rest::warpFit`: Beats for drums, Complex for the rest). A mode the clip already has stays. Audio: 1/8 to 8 times per drag.

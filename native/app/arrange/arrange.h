@@ -1391,8 +1391,13 @@ class ArrTimeline : public View {
   // ---- clip_tabs.cpp: a clip's colours, and the repeat tabs and resize lines at the ends of the clip under the pointer
   static constexpr float kClipHead = 15;  // the name strip
   static SkColor clipBase(const Theme& th, const song::Track& t, const song::Clip& k);
-  struct Ends { int first = -1, last = -1; SkRect l, r; float out = 0, rad = 0; };  // the end clips of a clip or a chain, and how far the tabs stick out
-  bool endsOf(int track, int clip, Ends& e) const;       // false: too small for tabs
+  struct Ends { int first = -1, last = -1; SkRect l, r; float size = 0; };  // the end clips of a clip or a chain, and the size of its lit corners
+  bool endsOf(int track, int clip, Ends& e) const;       // false: too small for lit corners
+  float cornerSize(const SkRect& whole) const;           // of a clip or a whole chain; 0 = none
+  static constexpr float kFadeDot = 20;                  // a fade's dot sits this far inside the fade's end, clear of the lit corner
+  static float fadeDotY(const SkRect& clip) { return clip.top() + (clip.height() >= 44 ? kClipHead + 7 : 5); }
+  static SkColor clipHead(const Theme& th, const song::Track& t, const song::Clip& k, bool seld, SkColor* ink);  // the name strip's colour, and the name's
+  int fTabTrack = -1, fTabClip = -1;                     // whose lit corners this paint shows
   static float tabHeight(const SkRect& clip) { return std::min(kClipHead, clip.height() / 2); }
   bool tabAt(int track, SkPoint p, ArrHit* h) const;
   bool tabsFor(int& track, int& clip) const;             // whose tabs show now
