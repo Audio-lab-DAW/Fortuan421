@@ -80,11 +80,12 @@ struct Shaper : Processor {
             if (!vInit) { val = v; vInit = true; } else val += (v - val) * kE;
             dC += (dT - dC) * kG; fC += (fT - fC) * kG;
             const double x = L[i], y = R[i];
-            if (tg == 0) { const double g = 1 - dC + dC * val; oL[i] = (float)(x * g); oR[i] = (float)(y * g); }
+            if (tg == 0) { const double g = 1 - dC + dC * val; oL[i] = (float)(x * g); oR[i] = (float)(y * g); if (g < drWin) drWin = g; }
             else if (tg == 2) {
                 const double pan = std::max(-1.0, std::min(1.0, (2 * val - 1) * dC));
                 if (pan <= 0) { const double a = (pan + 1) * PI / 2; oL[i] = (float)(x + y * std::cos(a)); oR[i] = (float)(y * std::sin(a)); }
                 else { const double a = pan * PI / 2; oL[i] = (float)(x * std::cos(a)); oR[i] = (float)(y + x * std::sin(a)); }
+                drMove = std::max(drMove, std::fabs(pan));
             } else {
                 const double f = std::max(10.0, std::min(.49 * sr, fC * std::exp2((val - 1) * dC * 7200 / 1200)));
                 static const double kQ = std::pow(10.0, 1.4 / 20);
@@ -92,9 +93,15 @@ struct Shaper : Processor {
                 const double in[2] = {x, y}; double o[2];
                 for (int s = 0; s < 2; s++) { o[s] = q.b0 * in[s] + z1[s]; z1[s] = q.b1 * in[s] - q.a1 * o[s] + z2[s]; z2[s] = q.b2 * in[s] - q.a2 * o[s]; }
                 oL[i] = (float)o[0]; oR[i] = (float)o[1];
+                drMove = std::max(drMove, (1 - val) * dC);
             }
         }
+        if ((drCnt += n) >= 512) { drCnt = 0; drLow = drWin; drFar = drMove; drWin = 1; drMove = 0; drSeq++; }
     }
+    // the display report (the Mixer's live sign), of the last 512 frames: the lowest gain (Volume), and how far the curve moved
+    // the filter or the pan away from rest, 0 to 1
+    double drWin = 1, drLow = 1, drMove = 0, drFar = 0; int drCnt = 0; uint32_t drSeq = 0;
+    int drRead(float* o, uint32_t& seq) const override { seq = drSeq; o[0] = (float)drLow; o[1] = (float)drFar; return 2; }
     void flushTiny() override { for (int s = 0; s < 2; s++) { z(z1[s]); z(z2[s]); } }
 };
 

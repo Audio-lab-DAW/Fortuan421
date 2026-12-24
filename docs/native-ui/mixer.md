@@ -433,7 +433,11 @@ section's larger controls. One channel at a time with one section (`MixerPanel::
 
 - **Picture** (a click on it): the picture 108 points high.
 - **Effects** (a click on an effect's tile): every effect as a block with its name, its on/off dot in front, and dials for
-  its first three settings (`song::knobsOf`), as many blocks with dials as the height holds, the clicked one first. A dial
+  its first three settings (`song::knobsOf`), as many blocks with dials as the height holds, the clicked one first. No effect
+  is left out: when the names alone are higher than the box can be, they scroll inside it with the wheel (a thin mark at the
+  right edge shows where; "+ effect" stays at the foot, the clicked effect is brought into view; `MixerStrip::scrollOpen`,
+  `MixerPanel::openScroll`). A channel opened at another section has a tile for each effect while there is room, and
+  "+N more" only below that. A dial
   is 26 points; dragging it turns the knob (`ArrangeScreen::turnKnob`, one undo step for a turn). The name is dragged like a
   tile (reorder, to another channel, Alt copies); a right-click opens the effect's menu. "+ effect" adds one. A double-click
   on a tile still goes to the device: its second click means the tile clicked first, wherever the channels moved to.
@@ -465,11 +469,14 @@ the Mixer shows that it compresses. The design (round 6, "likes all seven") give
   under the effect's name. Its length says how much the effect does right now, its colour what it does
   (`song::Sign`, `strip::signColor`):
   - orange, the sound is turned down: Compressor, Limiter, Gate, Ducker, Glue Compressor, Drum Bus, OTT, Multiband Dynamics,
-    De-Esser, Sidechain, Volume Shaper, Resonance Suppressor. Full at 24 dB (a square root scale, so 6 dB is half a bar).
+    De-Esser, Sidechain, Volume Shaper, LFO Shaper on the volume, Step FX with a Gate step, Resonance Suppressor. Full at
+    24 dB (a square root scale, so 6 dB is half a bar).
   - blue, the sound is shaped or sound is added: a Pro EQ with a band that reacts (full when a band moves 12 dB), the delays
     (Echo delay, Timeless delay, Bounce Delay, Vector Delay, Echo Tape) and the reverbs (Space reverb, Hall, Convolution
     Reverb, Clouds, Blur):
-    how loud is what they add, from -54 dB to -6 dB.
+    how loud is what they add, from -54 dB to -6 dB. Also the Multi Shaper, an LFO Shaper on the filter or the pan and a Step
+    FX without a Gate step: how far the curve is from rest, or how much of the step is heard (full = all the way). None of
+    them turns the sound down; `song::signType` reads an effect's settings and says which of the two it is.
   - yellow, drive: Drive and Saturate, how hard the sound goes into the curve, times Mix.
   - red: the Clipper, how much it cuts off; full at 12 dB.
   - A Pro EQ that stands still, an effect that is off and every effect that always does the same (Utility, Chorus, a filter)
@@ -486,7 +493,8 @@ How it runs:
 
 - The engine's display reports carry it (`Processor::drRead`, collected by `drCollect`, sent on the meters' clock only
   when a window of 512 frames has passed). New reports: Clipper (dB cut), Drive and Saturate (peak into the curve, mix),
-  Sidechain and Volume Shaper (lowest gain), Resonance Suppressor (dB down). The delays and reverbs need none of their own:
+  Sidechain and Volume Shaper (lowest gain), Resonance Suppressor (dB down), LFO Shaper and Step FX (lowest gain, and how far
+  they move the sound), Multi Shaper (how far its curves are from rest). The delays and reverbs need none of their own:
   the chain measures what comes out minus what went in (`ChainSlot::wetMeasure` in `engine/core/graph.h`), with the input
   delayed for a device that hands its sound on late. None of this touches the sound; `play_test --reductions` reads every
   one of them from the real engine, loud and faint.

@@ -69,7 +69,7 @@ struct RoomTest {
   bool headphones = false;
 };
 // Effects that turn the sound down (compressors, limiters, gates, duckers, de-essers, the Sidechain's pump, the Volume
-// Shaper, the Resonance Suppressor).
+// Shaper, the LFO Shaper, Step FX with its Gate steps, the Resonance Suppressor).
 bool reducesGain(const std::string& fxType);
 // How far such an effect turns the sound down now, in dB (0 = not at all), from its display report v (the engine's "dr").
 float reductionDb(const std::string& fxType, const float* v, int n);
@@ -84,6 +84,10 @@ Sign signOf(const std::string& fxType);
 float signAmount(const std::string& fxType, const float* v, int n);
 // A song's effect {id, type, on, p}: is it a Pro EQ with a band that reacts to the sound (only such an EQ has a sign)?
 bool eqReacts(const fm::Value& fx);
+// The type such an effect's sign is worked out by, as its settings stand (the functions above take it): "" = it has no sign, a
+// Pro EQ that stands still; "shaper.move" and "ftsf.move" = an LFO Shaper on the filter or the pan and a Step FX without a
+// Gate step, which shape the sound and don't turn it down; else its own type.
+std::string signType(const fm::Value& fx);
 
 class Engine {
  public:
