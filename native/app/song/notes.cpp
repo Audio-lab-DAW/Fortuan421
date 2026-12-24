@@ -112,7 +112,7 @@ bool Song::setCortexModel(int ti, const std::string& key, const std::string& id,
 void Song::setSounds(const char* key, Value list, const char* label, const std::function<Value(const Value& inst)>& inst) {
   fm::Tx t = tx(label, false);
   const Value T = t.root().get("tracks");
-  t.set({Seg::key(K(key))}, std::move(list));
+  if (!list.isNull()) t.set({Seg::key(K(key))}, std::move(list));
   for (size_t i = 0; inst && i < T.size(); ++i)
     if (const Value I = T.at(i).get("inst"); I.isObj())
       if (Value v = inst(I); v.isObj()) t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)i), Seg::key(K("inst"))}, std::move(v));

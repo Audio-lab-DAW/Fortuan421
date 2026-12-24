@@ -44,7 +44,7 @@ void MixerPanel::openSection(int track, int sec, int fx) {
   song::Song* S = song();
   const std::string id = S && track >= 0 && track < (int)S->tracks.size() ? S->tracks[track].id : std::string();
   const bool same = !id.empty() && id == fOpenId && sec == fOpenSec && (sec != kSecFx || fx < 0 || fx == fOpenFxAt);
-  if (id.empty() || sec == kSecNone || same || view() != MixerOpts::kConsole) {
+  if (id.empty() || sec == kSecNone || same || (view() != MixerOpts::kConsole && !stageView())) {
     fOpenId.clear();
     fOpenSec = 0;
     fOpenFxAt = fOpenAt = -1;
@@ -197,22 +197,33 @@ MixerStrip::MoreAt MixerStrip::moreAt(SkPoint p) const {
 
 // ============================================================================================ drawing
 
-// A dial: its travel as a quiet ring, the part up to its value in colour, a line from the middle to where it stands.
+// The standard dial of the dial system, cap and pointer (docs/native-ui/controls.md): the same drawing as ui::Dial, whose
+// box is 30 units wide.
+void strip::capDial(SkCanvas* c, const Theme& th, SkPoint mid, float size, double v, float from, float to, float zero, SkColor col, SkColor pointer, bool half) {
+  const float k = size / 30, w = std::max(1.4f, 1.8f * k), r = 12.6f * k, cap = 9.6f * k;
+  const SkRect ring = SkRect::MakeLTRB(mid.x() - r, mid.y() - r, mid.x() + r, mid.y() + r);
+  const SkColor track = mix(th.mut, th.line, 0.25f), face = mix(th.btnTop, th.btnBot, 0.5f);
+  auto line = [](SkColor q, float lw) { SkPaint p = strokeP(q, lw); p.setStrokeCap(SkPaint::kRound_Cap); return p; };
+  c->drawArc(ring, from, to - from, false, line(track, w));
+  const float at = from + (to - from) * (float)std::clamp(v, 0.0, 1.0), z = from + (to - from) * zero;
+  if (std::fabs(at - z) > 0.5f) c->drawArc(ring, std::min(at, z), std::fabs(at - z), false, line(col, w));
+  if (half) {
+    SkPathBuilder p;
+    p.addArc(SkRect::MakeLTRB(mid.x() - cap, mid.y() - cap, mid.x() + cap, mid.y() + cap), from, to - from).close();
+    const SkPath q = p.detach();
+    c->drawPath(q, fillP(face));
+    c->drawPath(q, strokeP(track, 1));
+  } else {
+    c->drawCircle(mid, cap, fillP(face));
+    c->drawCircle(mid, cap, strokeP(track, 1));
+  }
+  const float a = at * 3.14159265f / 180;
+  c->drawLine(mid.x() + std::cos(a) * 4 * k, mid.y() + std::sin(a) * 4 * k, mid.x() + std::cos(a) * 8.5f * k, mid.y() + std::sin(a) * 8.5f * k, line(pointer, w));
+}
+
 void MixerStrip::drawDial(SkCanvas* c, const Ctx& x, const SkRect& cell, float size, double n, const std::string& label, SkColor col, bool held) const {
-  const float r = size / 2 - 2, cx = cell.centerX(), cy = cell.top() + size / 2;
-  const SkRect ring = SkRect::MakeLTRB(cx - r, cy - r, cx + r, cy + r);
-  SkPaint back = strokeP(pageC(0xff3a3f4b), 2.2f);
-  back.setStrokeCap(SkPaint::kRound_Cap);
-  c->drawArc(ring, kFrom, kSweep, false, back);
-  SkPaint on = strokeP(col, 2.2f);
-  on.setStrokeCap(SkPaint::kRound_Cap);
-  const float a = (float)std::clamp(n, 0.0, 1.0) * kSweep;
-  if (a > 0.5f) c->drawArc(ring, kFrom, a, false, on);
-  const float rad = (kFrom + a) * 3.14159265f / 180;
-  SkPaint hand = strokeP(held ? pageC(0xfff2f3f7) : pageC(0xffd8dae0), 1.6f);
-  hand.setStrokeCap(SkPaint::kRound_Cap);
-  c->drawLine(cx + std::cos(rad) * r * 0.25f, cy + std::sin(rad) * r * 0.25f, cx + std::cos(rad) * (r - 2.5f), cy + std::sin(rad) * (r - 2.5f), hand);
-  if (!label.empty()) drawTxt(c, x, label, cx, cell.top() + size + 10, 9, held ? pageC(0xffececf1) : pageC(0xff8a8e9b), cell.width() - 2, true, held);
+  capDial(c, x.th, {cell.centerX(), cell.top() + size / 2}, size, n, kFrom, kFrom + kSweep, 0, col, held ? pageC(SK_ColorWHITE) : inkC());
+  if (!label.empty()) drawTxt(c, x, label, cell.centerX(), cell.top() + size + 10, 9, held ? inkC() : labC(), cell.width() - 2, true, held);
 }
 
 void MixerStrip::paintOpen(SkCanvas* c, const Ctx& x) {
@@ -221,14 +232,14 @@ void MixerStrip::paintOpen(SkCanvas* c, const Ctx& x) {
   song::Song* S = fP->song();
   const song::Track* t = trk();
   if (!S || !t) return;
-  const SkColor lab = pageC(0xffb9bcc8), mut = pageC(0xff8a8e9b), ink = pageC(0xffececf1);
-  c->drawRRect(SkRRect::MakeRectXY(fMore, 6, 6), fillP(pageC(kOpenBg)));
-  c->drawRRect(SkRRect::MakeRectXY(fMore.makeInset(.5f, .5f), 5.5f, 5.5f), strokeP(pageC(kOpenLine)));
+  const SkColor lab = labC(), mut = pageC(0xff8a8e9b), ink = inkC();
+  c->drawRRect(SkRRect::MakeRectXY(fMore, corner(6, kBoxR), corner(6, kBoxR)), fillP(pageC(kOpenBg)));
+  c->drawRRect(SkRRect::MakeRectXY(fMore.makeInset(.5f, .5f), corner(5.5f, kBoxR), corner(5.5f, kBoxR)), strokeP(pageC(kOpenLine)));
   ArrangeScreen* A = fP->screen();
   if (fOpen == MixerPanel::kSecFx) {
     if (!fOpenInst.isEmpty()) {
-      c->drawRRect(SkRRect::MakeRectXY(fOpenInst, 4, 4), fillP(t->color));
-      const float l = (0.299f * SkColorGetR(t->color) + 0.587f * SkColorGetG(t->color) + 0.114f * SkColorGetB(t->color)) / 255;
+      c->drawRRect(SkRRect::MakeRectXY(fOpenInst, corner(4, kCtlR), corner(4, kCtlR)), fillP(shownCol(t->color)));
+      const float l = (0.299f * SkColorGetR(shownCol(t->color)) + 0.587f * SkColorGetG(shownCol(t->color)) + 0.114f * SkColorGetB(shownCol(t->color))) / 255;
       drawTxt(c, x, fxShortName(fInst), fOpenInst.left() + 6, fOpenInst.centerY() + 3.6f, 10, l < 0.28f ? 0xffeceef2 : kKeyInk, fOpenInst.width() - 9, false, false, true);
     }
     for (int i = 0; i < (int)fOpenFx.size() && i < (int)t->fx.size(); ++i) {
@@ -236,7 +247,7 @@ void MixerStrip::paintOpen(SkCanvas* c, const Ctx& x) {
       const SkRect h = fOpenFx[i].head;
       const FxInfo* info = fxInfo(f.type);
       c->drawCircle(h.left() + 6, h.centerY(), 2.2f, fillP(f.on ? th.ok : th.dis));
-      drawTxt(c, x, info ? std::string(info->name) : f.type, h.left() + 13, h.centerY() + 3.8f, 10.5f, f.on ? ink : mut, h.width() - 13 - 22, false, false, true);
+      drawTxt(c, x, info ? std::string(info->name) : f.type, h.left() + 13, h.centerY() + 3.8f, 10.5f, f.on ? ink : lab, h.width() - 13 - 22, false, false, true);
       if (const LiveEq* q = liveEq(i)) drawLiveEq(c, SkRect::MakeXYWH(h.right() - 18, h.centerY() - 4, 15, 8), *q, f.on);  // a Pro EQ whose bands react: its real curve, live
       else glyph(c, f.type, SkRect::MakeXYWH(h.right() - 18, h.centerY() - 4, 15, 8), withAlpha(mut, f.on ? 1.f : 0.5f));
       for (int k = 0; k < (int)fOpenFx[i].dials.size(); ++k) {
@@ -251,7 +262,7 @@ void MixerStrip::paintOpen(SkCanvas* c, const Ctx& x) {
         drawDial(c, x, fOpenFx[i].dials[k], kDial, n, label, f.on ? th.accent : mut, held);
       }
     }
-    drawTxt(c, x, "+ effect \xC2\xB7 drag to reorder", fOpenAdd.left() + 4, fOpenAdd.centerY() + 3.4f, 9, mut, fOpenAdd.width() - 6);
+    drawTxt(c, x, "+ effect \xC2\xB7 drag to reorder", fOpenAdd.left() + 4, fOpenAdd.centerY() + 3.4f, 9, lab, fOpenAdd.width() - 6);
     return;
   }
   // the sends
@@ -262,25 +273,25 @@ void MixerStrip::paintOpen(SkCanvas* c, const Ctx& x) {
     const bool held = fDrag == Send && fDragIndex == i;
     const double lv = held && fLiveSend >= 0 ? fLiveSend : sendLevel(*t, R.id);
     const bool pre = sendPre(*t, R.id);
-    drawDial(c, x, SkRect::MakeXYWH(r.left() + 2, r.top() + 3, 30, 30), 30, lv, "", R.color, held);
+    drawDial(c, x, SkRect::MakeXYWH(r.left() + 2, r.top() + 3, 30, 30), 30, lv, "", shownCol(R.color), held);
     drawTxt(c, x, R.name, r.left() + 38, r.top() + 12, 10.5f, lv > 0 ? ink : lab, r.width() - 40, false, false, true);
-    drawTxt(c, x, lv > 0 ? std::to_string((int)std::lround(lv * 100)) + "%" : "off", r.left() + 38, r.top() + 26, 9.5f, lv > 0 ? lab : mut, 34, false, true);
+    drawTxt(c, x, lv > 0 ? std::to_string((int)std::lround(lv * 100)) + "%" : "off", r.left() + 38, r.top() + 26, 9.5f, lv > 0 ? ink : lab, 34, false, true);
     const SkRect pr = sendPreRect(r);
-    c->drawRRect(SkRRect::MakeRectXY(pr, 4, 4), fillP(pre ? mix(th.accent, pageC(kRow), 0.34f) : pageC(kRow)));
-    drawTxt(c, x, pre ? "Before" : "After", pr.centerX(), pr.centerY() + 3.2f, 9, pre ? ink : lab, pr.width() - 4, true);
+    c->drawRRect(SkRRect::MakeRectXY(pr, corner(4, kCtlR), corner(4, kCtlR)), fillP(pre ? th.accentFill : pageC(kRow)));
+    drawTxt(c, x, pre ? "Before" : "After", pr.centerX(), pr.centerY() + 3.2f, 9, pre ? th.onAccent : lab, pr.width() - 4, true);
   }
-  drawTxt(c, x, "+ send to a new return", fOpenAdd.left() + 4, fOpenAdd.centerY() + 3.4f, 9, mut, fOpenAdd.width() - 6);
+  drawTxt(c, x, "+ send to a new return", fOpenAdd.left() + 4, fOpenAdd.centerY() + 3.4f, 9, lab, fOpenAdd.width() - 6);
 }
 
 // Peak, Average, Range and Comp beside the level, from the values as shown (they are drawn again only when one changes)
 void MixerStrip::paintOpenReads(SkCanvas* c, const Ctx& x) {
-  const SkColor mut = pageC(0xff8a8e9b), ink = pageC(0xffececf1);
+  const SkColor lab = labC(), ink = inkC();
   const int rows = (int)std::lround(fOpenReads.height() / 15);
   auto row = [&](int i, const char* name, const std::string& v) {
     if (i >= rows) return;
     const float y = fOpenReads.top() + i * 15 + 11;
     const float vw = txtW(x, v, 9.5f, false, true);
-    drawTxt(c, x, name, fOpenReads.left(), y, 8.5f, mut, fOpenReads.width() - vw - 3);
+    drawFit(c, x, name, fOpenReads.left(), y, 9, 8, lab, fOpenReads.width() - vw - 3);
     drawTxt(c, x, v, fOpenReads.right() - vw, y, 9.5f, ink, 99, false, true);
   };
   auto db = [](float v) { char b[24]; if (v < -90) return std::string("-"); std::snprintf(b, sizeof b, "%.1f", v); return std::string(b); };

@@ -14,6 +14,7 @@
 #include "core/app_core.h"
 #include "ease/daw_util.h"
 #include "ease/key_sets.h"
+#include "mixer/mixer.h"
 #include "pianoroll/note_ops.h"
 #include "pianoroll/pick_notes.h"
 #include "pianoroll/piano_roll.h"
@@ -374,7 +375,10 @@ void trackVolume(AppCore* ap, Screen* a, Song* s, double dB) {
   const int t = a->selTrack;
   if (t < 0 || t >= (int)s->tracks.size()) return;
   const double was = 20 * std::log10(std::max(1e-3, (double)s->tracks[t].vol)), now = std::clamp(was + dB, -60.0, 6.0);
-  if (!s->setTrackValue(t, "vol", std::pow(10, now / 20), false)) return;
+  a->mixer()->alongBegin(t);
+  const bool ok = s->setTrackValue(t, "vol", std::pow(10, now / 20), false);
+  a->mixer()->along(t, ok ? std::pow(10, now / 20) : -9, -9, 2);  // a sound in the Stage's room goes along
+  if (!ok) return;
   a->soundChanged(true);
   char b[32];
   std::snprintf(b, sizeof b, ": %+.1f dB", now);

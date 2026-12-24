@@ -103,6 +103,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Mixer window | Cmd/Ctrl+Alt+M / Shift+M | `view.mixer` |
 | Mixer view: Console |  | `mix.view.console` |
 | Mixer view: Focus |  | `mix.view.focus` |
+| Mixer view: Stage |  | `mix.view.stage` |
 | VCA faders |  | `mix.vca` |
 | Mix snapshots |  | `mix.snaps` |
 | Routing map |  | `mix.routing` |
@@ -189,7 +190,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Zoom level 3 |  | `view.zoom3` |
 | Zoom level 4 |  | `view.zoom4` |
 | Zoom level 5 (close) |  | `view.zoom5` |
-| The playhead in the middle of the view |  | `view.playheadCentre` |
+| Playhead in the centre of the view |  | `view.playheadCentre` |
 | Show the start of the selection |  | `view.toSelStart` |
 | Show the end of the selection |  | `view.toSelEnd` |
 | Scroll back |  | `view.scrollLeft` |
@@ -584,8 +585,8 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Go to marker 9 |  | `marker.go9` |
 | Set marker 9 at the playhead |  | `marker.set9` |
 | Add a marker at the playhead and name it |  | `marker.addNamed` |
-| Rename the marker at or before the playhead |  | `marker.rename` |
-| Delete the marker at or before the playhead |  | `marker.delete` |
+| Rename marker (the last one up to the playhead) |  | `marker.rename` |
+| Delete marker (the last one up to the playhead) |  | `marker.delete` |
 | Tempo 1 BPM faster |  | `tempo.up` |
 | Tempo 1 BPM slower |  | `tempo.down` |
 
@@ -732,4 +733,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-645 commands.
+649 commands.

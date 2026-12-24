@@ -1,6 +1,7 @@
 // Fortuan Native: the Mixer's Focus view (see focus.h; docs/native-ui/mixer.md, "The Focus view"): the panel, and what the
 // Mixer needs for it (which view is on, how wide the slim channels and the panel are, the menus the panel opens).
 #include "mixer/focus.h"
+#include "mixer/stage.h"
 
 #include <algorithm>
 #include <cmath>
@@ -25,9 +26,7 @@ constexpr float kPickH = 20, kPickGap = 4;
 constexpr float kEdge = 5, kGapMaster = 6, kRowEnd = 8;   // the Mixer's edge, the room around the Master and after the last channel (mixer.cpp)
 constexpr SkColor kPaneBg = 0xff191c22;
 
-SkColor labInk() { return pageC(0xffb9bcc8); }
-SkColor mutInk() { return pageC(0xff8a8e9b); }
-SkColor inkInk() { return pageC(0xffececf1); }
+SkColor mutInk() { return pageC(0xff8a8e9b); }  // for marks only: what is read stands in labC() or inkC()
 
 DialLook lookOf(const ArrangeScreen::KnobLook& k) {
   DialLook l;
@@ -222,7 +221,7 @@ void FocusPane::build() {
       if (k.kind == song::Knob::Pan) fPan = {wire(k, 0, "Pan"), k};
       if (k.kind != song::Knob::Send) continue;
       const int r = S->trackIndex(k.key);
-      fSends.push_back({wire(k, r >= 0 ? S->tracks[(size_t)r].color : 0, r >= 0 ? S->tracks[(size_t)r].name : k.label), k});
+      fSends.push_back({wire(k, r >= 0 ? shownCol(S->tracks[(size_t)r].color) : 0, r >= 0 ? S->tracks[(size_t)r].name : k.label), k});
       Dial* d = fSends.back().d;
       const std::string ret = k.key;
       d->format = [this, ret](float n) {
@@ -516,7 +515,7 @@ void FocusPane::placePicture(bool fresh) {
   const MixerOpts& o = fP->opts;
   song::Song* S = fP->song();
   const int pic = picture();
-  const SkColor tint = fTrack < 0 || !S ? 0xffcfd3db : S->tracks[(size_t)std::min<int>(fTrack, (int)S->tracks.size() - 1)].color;
+  const SkColor tint = fTrack < 0 || !S ? 0xffcfd3db : shownCol(S->tracks[(size_t)std::min<int>(fTrack, (int)S->tracks.size() - 1)].color);
   const bool scrolls = pic == MixerOpts::kWave || pic == MixerOpts::kSgram, eq = pic == MixerOpts::kEq;
   if (eq != fEqOn) invalidate(fPic);
   fEqOn = eq;
@@ -550,7 +549,7 @@ void FocusPane::drawEq(SkCanvas* c, const Ctx& x) {
     ++eqDrawn;
     song::Song* S = fP->song();
     const std::vector<song::Fx>& fx = fTrack < 0 ? S->masterFx : S->tracks[(size_t)fTrack].fx;
-    const SkColor tint = fTrack < 0 ? 0xffcfd3db : S->tracks[(size_t)fTrack].color;
+    const SkColor tint = fTrack < 0 ? 0xffcfd3db : shownCol(S->tracks[(size_t)fTrack].color);
     std::vector<dev::Band> bands;  // every Pro EQ that is on, one after the other, its reacting bands where they are now
     for (size_t i = 0; i < fFx.size() && i < fx.size(); ++i) {
       if (!fx[i].on) continue;
@@ -617,18 +616,19 @@ void FocusPane::paint(SkCanvas* c, const Ctx& x) {
   song::Song* S = fP->song();
   const SkRect b = bounds();
   c->drawRect(b, fillP(pageC(kSlate)));
-  c->drawRRect(SkRRect::MakeRectXY(b, 8, 8), fillP(pageC(kPaneBg)));
-  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(.5f, .5f), 7.5f, 7.5f), strokeP(pageC(kSlateLine)));
+  c->drawRRect(SkRRect::MakeRectXY(b, corner(8, kBoxR), corner(8, kBoxR)), fillP(pageC(kPaneBg)));
+  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(.5f, .5f), corner(7.5f, kBoxR), corner(7.5f, kBoxR)), strokeP(pageC(kSlateLine)));
   if (!S || fTrack < -1 || fTrack >= (int)S->tracks.size()) return;
   const song::Track* t = fTrack < 0 ? nullptr : &S->tracks[(size_t)fTrack];
-  const SkColor col = t ? t->color : pageC(kMasterKey), lab = labInk(), mut = mutInk(), ink = inkInk();
+  const SkColor col = t ? shownCol(t->color) : pageC(kMasterKey), lab = labC(), mut = mutInk(), ink = inkC();
+  const float rad = corner(4, kCtlR);
   auto hotAt = [&](What w, int i = -1) { return fHot == Hit{w, i}; };
   // a redraw of the picture (it moves with the levels) reaches nothing else here
   const SkRect clip = c->getLocalClipBounds();
   const bool picOnly = !fPic.isEmpty() && fPic.contains(clip);
   if (!fPic.isEmpty() && !c->quickReject(fPic)) {
-    c->drawRRect(SkRRect::MakeRectXY(fPic, 4, 4), fillP(pageC(kWell)));
-    c->drawRRect(SkRRect::MakeRectXY(fPic.makeInset(.5f, .5f), 3.5f, 3.5f), strokeP(pageC(kWellLine)));
+    c->drawRRect(SkRRect::MakeRectXY(fPic, rad, rad), fillP(pageC(kWell)));
+    c->drawRRect(SkRRect::MakeRectXY(fPic.makeInset(.5f, .5f), corner(3.5f, kCtlR), corner(3.5f, kCtlR)), strokeP(pageC(kWellLine)));
     if (fEqOn) drawEq(c, x);
   }
   if (picOnly) return;
@@ -659,13 +659,13 @@ void FocusPane::paint(SkCanvas* c, const Ctx& x) {
     drawTxt(c, x, name, px, base, 17, ink, nw + 0.5f, false, false, true);
     px += nw + 10;
     fOutR = t && right - px >= 30 ? SkRect::MakeLTRB(px - 4, base - 14, std::min(right, px + tw + 16), base + 5) : SkRect::MakeEmpty();
-    if (hotAt(Out)) c->drawRRect(SkRRect::MakeRectXY(fOutR, 4, 4), fillP(pageC(kRow)));
+    if (hotAt(Out)) c->drawRRect(SkRRect::MakeRectXY(fOutR, rad, rad), fillP(pageC(kRow)));
     if (right - px >= 30) {
-      drawTxt(c, x, to, px, base - 0.5f, 11, hotAt(Out) ? ink : mut, tw + 0.5f);
+      drawTxt(c, x, to, px, base - 0.5f, 11, hotAt(Out) ? ink : lab, tw + 0.5f);
       if (t) tri(c, px + tw + 8, base - 4, 2.6f, true, mut);
     }
   }
-  auto head = [&](SkPoint at, const char* s) { if (at.x() > 0) drawTxt(c, x, s, at.x(), at.y(), 11, mut, 200, false, false, true); };
+  auto head = [&](SkPoint at, const char* s) { if (at.x() > 0) drawTxt(c, x, s, at.x(), at.y(), 11, lab, 200, false, false, true); };
   // ---- the nine pictures: the one that shows is filled
   static constexpr int kN = 9;
   const int pic = picture();
@@ -673,7 +673,7 @@ void FocusPane::paint(SkCanvas* c, const Ctx& x) {
     const SkRect r = fPick[(size_t)i];
     if (c->quickReject(r)) continue;
     const bool on = MixerOpts::kPicOrder[i] == pic;
-    c->drawRRect(SkRRect::MakeRectXY(r, 4, 4), fillP(on ? th.accent : hotAt(Pick, i) ? mix(pageC(kRow), lab, 0.86f) : pageC(kRow)));
+    c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fillP(on ? th.accentFill : hotAt(Pick, i) ? mix(pageC(kRow), lab, 0.86f) : pageC(kRow)));
     drawTxt(c, x, MixerPanel::picName(MixerOpts::kPicOrder[i]), r.centerX(), r.centerY() + 3.6f, 10, on ? th.onAccent : lab, r.width() - 4, true, false, on);
   }
   // ---- the effects
@@ -682,22 +682,22 @@ void FocusPane::paint(SkCanvas* c, const Ctx& x) {
     const std::vector<song::Fx>& fx = t ? t->fx : S->masterFx;
     if (fFxShown < (int)fFx.size()) {
       const std::string more = "+" + std::to_string((int)fFx.size() - fFxShown) + " more";
-      drawTxt(c, x, more, fFxAt.x() + fFxW - txtW(x, more, 10), fFxAt.y(), 10, mut);
+      drawTxt(c, x, more, fFxAt.x() + fFxW - txtW(x, more, 10), fFxAt.y(), 10, lab);
     }
     for (int i = 0; i < fFxShown && i < (int)fx.size(); ++i) {
       const Fx& e = fFx[(size_t)i];
       const SkRect h = e.head;
       if (c->quickReject(h)) continue;
       const bool on = fx[(size_t)i].on;
-      if (hotAt(FxHead, i) || (fDragging && fDragFx == i)) c->drawRRect(SkRRect::MakeRectXY(h, 4, 4), fillP(pageC(kRow)));
+      if (hotAt(FxHead, i) || (fDragging && fDragFx == i)) c->drawRRect(SkRRect::MakeRectXY(h, rad, rad), fillP(pageC(kRow)));
       c->drawCircle(h.left() + 6, h.centerY(), hotAt(FxDot, i) ? 3.4f : 2.4f, fillP(on ? th.ok : th.dis));
       const FxInfo* info = fxInfo(e.type);
-      drawTxt(c, x, info ? std::string(info->name) : fxShortName(e.type), h.left() + 14, h.centerY() + 4, 11.5f, on ? ink : mut, h.width() - 14 - 26, false, false, true);
+      drawTxt(c, x, info ? std::string(info->name) : fxShortName(e.type), h.left() + 14, h.centerY() + 4, 11.5f, on ? ink : lab, h.width() - 14 - 26, false, false, true);
       const SkRect g = SkRect::MakeXYWH(h.right() - 21, h.centerY() - 4.5f, 17, 9);
       if (e.sign && !e.sign->hidden() && e.type == "eq") drawBands(c, g, e.bands, e.moves, on);  // a Pro EQ whose bands react: its real curve
       else MixerStrip::glyph(c, e.type, g, withAlpha(mut, on ? 1.f : 0.5f));
     }
-    if (!fAdd.isEmpty()) drawTxt(c, x, fFx.empty() ? "No effects yet  \xC2\xB7  + effect" : "+ effect", fAdd.left() + 4, fAdd.centerY() + 3.8f, 10.5f, hotAt(AddFx) ? ink : mut, fAdd.width() - 6);
+    if (!fAdd.isEmpty()) drawTxt(c, x, fFx.empty() ? "No effects yet  \xC2\xB7  + effect" : "+ effect", fAdd.left() + 4, fAdd.centerY() + 3.8f, 10.5f, hotAt(AddFx) ? ink : lab, fAdd.width() - 6);
     if (fDragging && fGap >= 0 && fFxShown > 0) {  // where the effect in the hand lands
       const float gy = fGap < fFxShown ? fFx[(size_t)fGap].head.top() - 2 : fAdd.top() - 2;
       c->drawRect(SkRect::MakeLTRB(fFxAt.x(), gy - 1, fFxAt.x() + fFxW, gy + 1), fillP(th.accent));
@@ -709,17 +709,17 @@ void FocusPane::paint(SkCanvas* c, const Ctx& x) {
     if (fSendShown < (int)fSends.size()) s += "  " + std::to_string(fSendShown) + " of " + std::to_string(fSends.size());
     head(fSendAt, s.c_str());
     const std::string add = "+ return";
-    drawTxt(c, x, add, fAddRet.right() - txtW(x, add, 10), fSendAt.y(), 10, hotAt(AddReturn) ? ink : mut);
-    if (fSends.empty()) drawTxt(c, x, "No returns yet", fSendAt.x(), fSendAt.y() + 17, 10.5f, mut, fSideW);
+    drawTxt(c, x, add, fAddRet.right() - txtW(x, add, 10), fSendAt.y(), 10, hotAt(AddReturn) ? ink : lab);
+    if (fSends.empty()) drawTxt(c, x, "No returns yet", fSendAt.x(), fSendAt.y() + 17, 10.5f, lab, fSideW);
   }
   head(fPlaceAt, "Place");
   if (fNoteAt.x() > 0 && t) {
     head(fNoteAt, "Note");
-    if (hotAt(Note)) c->drawRRect(SkRRect::MakeRectXY(fNote.makeOutset(4, 0), 4, 4), fillP(pageC(kRow)));
-    if (t->note.empty()) drawTxt(c, x, "+ note", fNote.left(), fNote.top() + 13, 10.5f, hotAt(Note) ? ink : mut, fNote.width());
+    if (hotAt(Note)) c->drawRRect(SkRRect::MakeRectXY(fNote.makeOutset(4, 0), rad, rad), fillP(pageC(kRow)));
+    if (t->note.empty()) drawTxt(c, x, "+ note", fNote.left(), fNote.top() + 13, 10.5f, hotAt(Note) ? ink : lab, fNote.width());
     else {
       float ny = fNote.top() + 13;
-      for (const std::string& l : wrapped(x, t->note, 11, fNote.width(), std::max(1, (int)(fNote.height() / 15)))) { drawTxt(c, x, l, fNote.left(), ny, 11, pageC(kSelLamp), fNote.width()); ny += 15; }
+      for (const std::string& l : wrapped(x, t->note, 11, fNote.width(), std::max(1, (int)(fNote.height() / 15)))) { drawTxt(c, x, l, fNote.left(), ny, 11, ink, fNote.width()); ny += 15; }
     }
   }
 }
@@ -733,7 +733,7 @@ void FocusPane::paintOver(SkCanvas* c, const Ctx& x) {
     c->drawRect(r, fillP(0xe60b0c10));
     drawTxt(c, x, s, r.centerX(), r.bottom() - 3.6f, 11, 0xffff4b6a, w, true, false, true);
   }
-  if (fP->refShown() && fTrack >= 0) c->drawRRect(SkRRect::MakeRectXY(bounds(), 8, 8), fillP(withAlpha(pageC(kSlate), 0.6f)));  // the reference sounds in the mix's place
+  if (fP->refShown() && fTrack >= 0) c->drawRRect(SkRRect::MakeRectXY(bounds(), corner(8, kBoxR), corner(8, kBoxR)), fillP(withAlpha(pageC(kSlate), 0.6f)));  // the reference sounds in the mix's place
 }
 
 // ============================================================================================ its controls
@@ -921,10 +921,11 @@ void MixerPanel::setView(int v) {
   if (v == view()) return;
   opts.view = v;
   opts.meters = false;  // the Level meters view stands over the views: choosing one leaves it
-  if (v != MixerOpts::kConsole && !fOpenId.empty()) openSection(-1, kSecNone);
+  if (!fOpenId.empty()) openSection(-1, kSecNone);
+  if (v != MixerOpts::kStage) fStage->close();  // the test sound stops, a drag ends
+  fShowTrack = stageView() ? -1 : pickedSound();
   optsChanged();
   fitWidth();
-  if (focusView() && fPane->track() >= 0) showStrips(fPane->track(), fPane->track());
 }
 
 // The slim channels of the Focus view: the name, the level with its fader, the volume, M and S. The rest of a channel is

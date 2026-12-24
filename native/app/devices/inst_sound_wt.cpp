@@ -85,7 +85,7 @@ std::function<bool(long long, CastShape&)> gCasts;
 }
 void setOwnCasts(std::function<bool(long long, CastShape&)> f) { gCasts = std::move(f); }
 const CastShape* ownCast(long long number) {
-  if (number <= 0) return nullptr;
+  if (!number) return nullptr;
   static Recent<long long, CastShape> made;
   if (const CastShape* c = made.find(number)) return c;
   CastShape s;

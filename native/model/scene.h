@@ -22,6 +22,8 @@
 
 namespace fm { namespace scene {
 
+inline Value (*appCast)(long long number) = nullptr;   // the app's own casts (numbers under 0), set once before any song is opened
+
 struct Options {
     double sampleRate = 48000;
     double headroomDb = -6;      // UI.headroom's default
@@ -636,10 +638,10 @@ private:
         auto byNumber = [](const Value& L, double k) -> Value { for (size_t i = 0; i < L.size(); i++) if (L.at(i).get("k").isNum() && L.at(i).get("k").num() == k) return L.at(i); return Value(); };
         auto find = [&](double k) { return byNumber(W, k); };
         Value o = I;
-        if (preset == "venom" && C.isArr() && C.size())   // the casts its two oscillators play (S.casts, native/app/devices/cast.h)
+        if (preset == "venom")   // the casts its two oscillators play: S.casts, or under 0 one that comes with the app (native/app/devices/cast.h)
             for (int c = 0; c < 2; c++) {
                 const double k = numOr0(I.get(c ? "bcn" : "acn"));
-                if (Value R = k > 0 ? byNumber(C, k) : Value(); !R.isNull()) o = objWith(o, key(c ? "_castb" : "_casta"), R);
+                if (Value R = k > 0 ? byNumber(C, k) : k < 0 && appCast ? appCast((long long)k) : Value(); !R.isNull()) o = objWith(o, key(c ? "_castb" : "_casta"), R);
             }
         if (!W.isArr() || !W.size()) return o;
         if (preset == "wtab") {

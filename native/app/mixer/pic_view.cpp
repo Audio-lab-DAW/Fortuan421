@@ -325,7 +325,7 @@ void PicView::paint(SkCanvas* c, const Ctx& x) {
 }
 
 // small words in a picture that is large enough for them
-static void word(SkCanvas* c, const Ctx& x, const std::string& s, float px, float base, SkColor col, int align = -1, float size = 7.5f, bool bold = false) {
+static void word(SkCanvas* c, const Ctx& x, const std::string& s, float px, float base, SkColor col, int align = -1, float size = 9, bool bold = false) {
   SkFont f = x.text.mono();
   f.setSize(size);
   if (bold) f.setEmbolden(true);
@@ -364,9 +364,9 @@ void PicView::paintSpectrum(SkCanvas* c, const Ctx& x) {
   c->drawPath(area.detach(), f);
   c->drawPath(top, l);
   if (H >= 45) {
-    const SkColor mut = pageC(0xff8a8e9b);
-    word(c, x, "low", 2, 9, mut);
-    word(c, x, "high", W - 2, 9, mut, 1);
+    const SkColor lab = pageC(0xffb9bcc8);
+    word(c, x, "low", 2, 9, lab);
+    word(c, x, "high", W - 2, 9, lab, 1);
   }
 }
 
@@ -397,10 +397,10 @@ void PicView::paintTone(SkCanvas* c, const Ctx& x) {
       c->drawRect(SkRect::MakeXYWH(bx, H - 1 - both - 1.5f, bw, 1.5f), fill(withAlpha(kBad, 0.9f)));
     }
   }
-  if (clash && fRival.at >= 0) word(c, x, (big ? "fights " : "") + fRival.name, W - 2, big ? 11 : 8, kBad, 1, big ? 10 : 7.5f, true);
+  if (clash && fRival.at >= 0) word(c, x, (big ? "fights " : "") + fRival.name, W - 2, big ? 11 : 9, kBad, 1, big ? 10 : 9, true);
   if (big) {
     const char* names[3] = {"low", "middle", "high"};
-    for (int i = 0; i < 3; ++i) word(c, x, names[i], 1 + i * (bw + 1) + bw / 2, H0 - 3, pageC(0xff8a8e9b), 0, 9);
+    for (int i = 0; i < 3; ++i) word(c, x, names[i], 1 + i * (bw + 1) + bw / 2, H0 - 3, pageC(0xffb9bcc8), 0, 9);
   }
 }
 
@@ -419,10 +419,10 @@ void PicView::paintPunch(SkCanvas* c, const Ctx& x) {
   if (hit > body) c->drawRect(SkRect::MakeXYWH(x0 + w * body, y, w * (hit - body), h), fill(col));
   if (hit > 0) c->drawRect(SkRect::MakeXYWH(x0 + w * hit - 1, y - 2, 1.5f, h + 4), fill(pageC(0xfff2f3f7)));
   const int db = (int)std::lround(punchDb());
-  if (hit > 0) word(c, x, std::to_string(db) + (big ? " dB punch" : ""), W - 2, big ? y - 4 : H - 1, db >= 6 ? pageC(0xfff2f3f7) : pageC(0xff8a8e9b), 1, big ? 11 : 7.5f, true);
+  if (hit > 0) word(c, x, std::to_string(db) + (big ? " dB punch" : ""), W - 2, big ? y - 4 : H - 1, db >= 6 ? pageC(0xfff2f3f7) : pageC(0xffb9bcc8), 1, big ? 11 : 9, true);
   if (big) {
-    word(c, x, "body", x0, H - 3, pageC(0xff8a8e9b), -1, 9);
-    word(c, x, "hit", x0 + w, H - 3, pageC(0xff8a8e9b), 1, 9);
+    word(c, x, "body", x0, H - 3, pageC(0xffb9bcc8), -1, 9);
+    word(c, x, "hit", x0 + w, H - 3, pageC(0xffb9bcc8), 1, 9);
   }
 }
 
@@ -446,7 +446,7 @@ void PicView::paintRide(SkCanvas* c, const Ctx& x) {
       c->drawLine(a, b, std::fabs(fRide[(size_t)i] - mean) > kRideBand ? out : in);
     }
   }
-  if (H >= 45) word(c, x, "red: outside the band, ride the fader here", 2, H - 3, pageC(0xff8a8e9b), -1, 9);
+  if (H >= 45) word(c, x, "red: outside the band, ride the fader here", 2, H - 3, pageC(0xffb9bcc8), -1, 9);
 }
 
 // ---------------------------------------------------------------------------------------------------- the stereo pictures
@@ -456,7 +456,7 @@ void PicView::paintRide(SkCanvas* c, const Ctx& x) {
 // stereoscopes use all of their box), so left, right and one side only stay on the same lines as in a half circle.
 void PicView::paintGround(SkCanvas* c, const Ctx& x, const Look& fLook, float w, float h) {
   const int sk = fLook.scope;
-  const SkColor grid = withAlpha(pageC(kGrid), 0.34f), soft = withAlpha(x.th.ink, .14f), mut = withAlpha(x.th.ink, .45f);
+  const SkColor grid = withAlpha(pageC(kGrid), 0.34f), soft = withAlpha(x.th.ink, .14f), lab = pageC(0xffb9bcc8);
   const StereoBox g = boxOf(sk, w, h);
   if (!fLook.inPan) c->drawRect(SkRect::MakeWH(w, h), fill(fLook.ground));
   if (sk == Dots || sk == Outline || sk == Rays) {
@@ -484,10 +484,10 @@ void PicView::paintGround(SkCanvas* c, const Ctx& x, const Look& fLook, float w,
     c->drawLine(g.cx - g.rx, g.cy, g.cx + g.rx, g.cy, p);
     if (!fLook.grid || fLook.inPan || std::min(w, h) < 30) return;
     SkFont f = x.text.mono();
-    f.setSize(7);
-    utf8::draw(c, "L", 2, 8, f, fill(mut));
-    utf8::draw(c, "R", w - 2 - utf8::width(f, "R"), 8, f, fill(mut));
-    utf8::draw(c, "M", g.cx + 2, h - 3, f, fill(mut));
+    f.setSize(9);
+    utf8::draw(c, "L", 2, 9, f, fill(lab));
+    utf8::draw(c, "R", w - 2 - utf8::width(f, "R"), 9, f, fill(lab));
+    utf8::draw(c, "M", g.cx + 2, h - 3, f, fill(lab));
     return;
   }
   if (sk == Curve || sk == Time) {  // outside the two marks a sound is out of phase
@@ -539,7 +539,7 @@ void PicView::paintStereo(SkCanvas* c, const Ctx& x) {
   const float W = bounds().width(), H = bounds().height();
   const int sk = fLook.scope;
   const bool inPan = fLook.inPan, big = !inPan && H >= 45, readout = fLook.phase && !inPan && sk != Bar;
-  constexpr float kSideW = 32, kBelow = 34;  // the read-out's room beside or under the picture
+  constexpr float kSideW = 38, kBelow = 36;  // the read-out's room beside or under the picture
   float w = W, h = H, rx = 0, ry = 0, rw = 0;
   if (readout) {
     if (H - W >= kBelow) { h = H - kBelow; rx = 2; ry = h + 2; rw = W - 4; }
@@ -549,7 +549,7 @@ void PicView::paintStereo(SkCanvas* c, const Ctx& x) {
     }
     c->drawRect(bounds(), fill(fLook.ground));
   }
-  const SkColor blue = ink(x), mut = pageC(0xff8a8e9b);
+  const SkColor blue = ink(x), lab = pageC(0xffb9bcc8);
   const StereoBox g = stereoBox(w, h);
   c->save();
   c->clipRect(SkRect::MakeWH(w, h));
@@ -607,9 +607,9 @@ void PicView::paintStereo(SkCanvas* c, const Ctx& x) {
     if (corr < 0) c->drawRect(SkRect::MakeXYWH(x0 + bw / 2 + corr * bw / 2, cy2, -corr * bw / 2, 1.5f), fill(kOut));
     else if (corr > 0) c->drawRect(SkRect::MakeXYWH(x0 + bw / 2, cy2, corr * bw / 2, 1.5f), fill(kOk));
     if (big) {
-      word(c, x, "left", x0, y - 4, mut, -1, 9);
-      word(c, x, "right", x0 + bw, y - 4, mut, 1, 9);
-      word(c, x, corr < 0 ? "out of phase" : "in phase", W / 2, cy2 + 13, mut, 0, 9);
+      word(c, x, "left", x0, y - 4, lab, -1, 9);
+      word(c, x, "right", x0 + bw, y - 4, lab, 1, 9);
+      word(c, x, corr < 0 ? "out of phase" : "in phase", W / 2, cy2 + 13, lab, 0, 9);
     }
   } else if (sk == Curve) {
     if (lv > 0.01f) {
@@ -658,16 +658,20 @@ void PicView::paintStereo(SkCanvas* c, const Ctx& x) {
       c->drawPath(path, pen(blue, inPan ? 1.2f : 1.5f));
     }
     if (big) {
-      word(c, x, "low", x0, H - 3, mut, -1, 9);
-      word(c, x, "high", x0 + ww, H - 3, mut, 1, 9);
+      word(c, x, "low", x0, H - 3, lab, -1, 9);
+      word(c, x, "high", x0 + ww, H - 3, lab, 1, 9);
     }
   }
   c->restore();
   if (!readout || rw < 14) return;
-  const SkColor ik = withAlpha(x.th.ink, .75f), mu = withAlpha(x.th.ink, .45f);
-  const bool wide = rw >= 52;
+  const SkColor ik = x.th.ink, mu = lab;
+  // the names in full where the longest one still stands beside its number, else their first letters
+  SkFont rf = x.text.mono();
+  rf.setSize(8.5f);
+  const bool wide = utf8::width(rf, "Balance L100") <= rw;
+  const float size = wide || utf8::width(rf, "P +0.95") <= rw ? 8.5f : 7.f;
   char t[16];
-  auto text = [&](const std::string& s, float px, float py, SkColor col, int al = -1) { word(c, x, s, px, py, col, al, 7); };
+  auto text = [&](const std::string& s, float px, float py, SkColor col, int al = -1) { word(c, x, s, px, py, col, al, size); };
   auto bar = [&](float y, float v, SkColor col) {
     c->drawRect(SkRect::MakeXYWH(rx, y, rw, 3), fill(withAlpha(x.th.ink, .1f)));
     const float mid = rx + rw / 2, at = rx + (v + 1) / 2 * rw;
@@ -676,17 +680,18 @@ void PicView::paintStereo(SkCanvas* c, const Ctx& x) {
   };
   const SkColor bad = 0xffff5c7c;
   std::snprintf(t, sizeof t, "%s%.2f", fCorr < -.004f ? "\u2212" : "+", std::fabs(fCorr));
-  text(wide ? "PHASE" : "P", rx, ry + 6, mu);
-  text(t, rx + rw, ry + 6, fCorr < 0 ? bad : ik, 1);
+  text(wide ? "Phase" : "P", rx, ry + 7, mu);
+  text(t, rx + rw, ry + 7, fCorr < 0 ? bad : ik, 1);
   bar(ry + 9, std::clamp(fCorr, -1.f, 1.f), fCorr < 0 ? bad : blue);
-  text(wide ? "BALANCE" : "B", rx, ry + 20, mu);
+  text(wide ? "Balance" : "B", rx, ry + 21, mu);
   const int bl = (int)std::lround(fBal * 100);
   if (bl) std::snprintf(t, sizeof t, "%s%d", bl < 0 ? "L" : "R", std::abs(bl)); else std::snprintf(t, sizeof t, "C");
-  text(t, rx + rw, ry + 20, ik, 1);
+  text(t, rx + rw, ry + 21, ik, 1);
   bar(ry + 23, std::clamp(fBal, -1.f, 1.f), withAlpha(x.th.ink, .4f));
-  text(wide ? "WIDTH" : "W", rx, ry + 34, mu);
+  if (ry + 35 > H) return;  // a low picture has room for two of them
+  text(wide ? "Width" : "W", rx, ry + 35, mu);
   std::snprintf(t, sizeof t, "%d%%", (int)std::lround(fWide * 200));
-  text(t, rx + rw, ry + 34, ik, 1);
+  text(t, rx + rw, ry + 35, ik, 1);
 }
 
 }  // namespace fn::ui

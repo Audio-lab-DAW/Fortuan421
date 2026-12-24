@@ -7,6 +7,7 @@
 
 #include "core/text.h"
 #include "core/ui/materials.h"
+#include "mixer/blind.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
 #include "include/core/SkRRect.h"
@@ -171,6 +172,13 @@ void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
     c->restore();
   }
   c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), rad, rad), stroke(cardEdge(pageC(0x16ffffff)), 1));
+  if (ui::mixHidden()) {  // the Mixer's Blind test: volume, pan, mute and solo would say which mix is on (mixer/blind.h)
+    Lit(this, c, x).ready();
+    txt(c, x, fName, 24, 19.5f, 13, pageC(0xffe6e8ee), true, 0, rect(Name).right() - 26);
+    txt(c, x, "Blind test", 6, b.centerY() - 8, 12, pageC(0xffe6e8ee), true, 1, b.width() - 12);
+    txt(c, x, "covered", 6, b.centerY() + 8, 11, x.th.lab, false, 1, b.width() - 12);
+    return;
+  }
   const bool live = fIndex >= 0;
   auto hot = [&](Part p) { return fHot == p || fDrag == p; };
   Lit lit(this, c, x);
@@ -273,7 +281,7 @@ void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
 
 bool TrackStrip::scroll(const ScrollEvent& e, SkPoint p) {
   Part pt = partAt(p);
-  if (std::fabs(e.dx) > std::fabs(e.dy)) return false;  // sideways moves the row of devices, the strip with it
+  if (std::fabs(e.dx) > std::fabs(e.dy) || ui::mixHidden()) return false;  // sideways moves the row of devices, the strip with it
   if (fIndex < 0 || (pt != Fader && pt != Readout && pt != Pan)) return false;
   float d = e.dy * (e.precise ? 0.004f : 0.04f);
   if (pt == Pan) {
@@ -357,6 +365,7 @@ void TrackStrip::drag(SkPoint p, bool commit) {
 }
 
 bool TrackStrip::pointer(const PointerEvent& e, SkPoint p) {
+  if (ui::mixHidden()) return e.kind == PointerEvent::Down;  // covered during the Mixer's Blind test
   if (e.kind == PointerEvent::Move && fDrag == None) {
     Part h = partAt(p);
     if (h != fHot) {

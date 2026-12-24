@@ -24,6 +24,18 @@ inline constexpr SkColor kSlate = 0xff15171b, kSlateLine = 0xff292d36, kRow = 0x
 inline constexpr SkColor kKeyInk = 0xff0b0c0f, kSelLamp = 0xfff5c84c, kMasterKey = 0xffa9adb8;
 inline constexpr float kKeyH = 20, kTileH = 16, kTileStep = 18;  // a name key; an effect tile and the step from one to the next
 
+// The flat look (docs/native-ui/design-language.md). Its corners are sharp: 1 on a mark, 2 on a control, 3 on a box that
+// holds others; the other themes keep the corner a part always had.
+inline constexpr float kMarkR = 1, kCtlR = 2, kBoxR = 3;
+inline float corner(float own, float flat) { return flatLook() ? std::min(own, flat) : own; }
+// What the Mixer writes with, in every theme: names and quiet numbers in the label grey, values in the full ink. Nothing
+// you read stands under the label grey.
+inline SkColor labC() { return pageC(0xffb9bcc8); }
+inline SkColor inkC() { return pageC(0xffececf1); }
+
+// a track's colour as the theme shows it: the flat look keeps every colour inside one band, as the arrangement does
+inline SkColor shownCol(SkColor c) { const Theme& th = pageTheme(); return th.flat ? th.trackCol(c) : c; }
+
 // A box with round corners made of straight pieces. A name key is bright on a dark ground and a redraw of a part of the
 // channel (a lamp near it, a level) can cut through its corner: Skia then draws the cut curve of a round rect a little
 // differently (up to 16 of 255 on the corner's pixels), so the part would not equal a full redraw. Straight pieces are cut
@@ -79,10 +91,18 @@ inline float txtW(const Ctx& x, const std::string& s, float size, bool bold = fa
   return utf8::width(f, s);
 }
 
+// text that gets a little smaller (down to `least`) before it is cut
+inline void drawFit(SkCanvas* c, const Ctx& x, const std::string& s, float px, float py, float size, float least, SkColor col, float maxW,
+                    bool centre = false, bool bold = false) {
+  const float w = txtW(x, s, size, bold);
+  if (w > maxW && w > 0) size = std::max(least, size * maxW / w * 0.995f);
+  drawTxt(c, x, s, px, py, size, col, maxW, centre, false, bold);
+}
+
 // the web Mixer's dark rounded buttons (M / S, the Master's tools); on = lit
 inline void flatBtn(Lit& lit, SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& label, bool on, SkColor onCol, SkColor onInk) {
   const Theme& th = x.th;
-  lit.button(r, {.on = on, .onColor = onCol, .radius = 3});
+  lit.button(r, {.on = on, .onColor = onCol, .radius = corner(3, kCtlR)});
   drawTxt(c, x, label, r.centerX(), r.centerY() + 3.6f, 10, on ? onInk : th.btnInk, r.width() - 2, true, false, true);
 }
 
@@ -125,6 +145,12 @@ inline void tri(SkCanvas* c, float cx, float cy, float s, bool down, SkColor col
   p.close();
   c->drawPath(p, fillP(col));
 }
+// A send's bar with its name inside (the pick VS4: a slider in a narrow place), clear of the pre switch at the right end
+inline SkRect sendBar(const SkRect& r) { return SkRect::MakeLTRB(r.left(), r.top() + 1, r.right() - 16, r.bottom() - 1); }
+// The dial of the dial system, cap and pointer, drawn by a channel itself (ui::Dial is a view of its own). `from` and `to`
+// = degrees, 0 at the right, clockwise; v = 0..1 between them; the coloured arc begins at `zero` (0..1). half = the cap is
+// cut along the dial's middle, for a dial that stands on its foot.
+void capDial(SkCanvas* c, const Theme& th, SkPoint mid, float size, double v, float from, float to, float zero, SkColor col, SkColor pointer, bool half = false);
 // row i of the effect tiles (row 0 is the instrument when the track has one)
 inline SkRect wellRow(const SkRect& a, int i) { return SkRect::MakeXYWH(a.left(), a.top() + i * kTileStep, a.width(), kTileH); }
 

@@ -81,6 +81,14 @@ void paintFaderCap(SkCanvas* c, const FaderLook& l, const SkRect& cap, SkColor t
     c->drawCircle(cap.centerX(), y, lit ? 4.f : 3.f, ink(l.c2));
     return;
   }
+  if (flatLook()) {  // the flat look: one even colour, no shadow; what tells the designs apart is their shape and their line
+    c->drawRRect(rr, ink(l.cap == L::Ball ? calmC(l.c0) : calmC(l.c1)));
+    if (l.ridges)
+      for (float yy = cap.top() + 3; yy < cap.bottom() - 2; yy += 4) c->drawLine(cap.left() + 1, yy, cap.right() - 1, yy, edge(0x40000000, 1));
+    if (l.line) c->drawRect(SkRect::MakeLTRB(cap.left(), y - 1, cap.right(), y + 1), ink(col(l.line)));
+    if (lit) c->drawRRect(rr, ink(0x26ffffff));
+    return;
+  }
   // a flat soft edge under the cap stands in for the web app's blurred shadow (no blur in the Mixer: CPU rules)
   c->drawRRect(rr.makeOffset(0, 1.5f), ink(0x80000000));
   SkPaint p;

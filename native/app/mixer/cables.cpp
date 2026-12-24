@@ -13,6 +13,7 @@
 #include "include/core/SkRRect.h"
 #include "include/effects/SkDashPathEffect.h"
 #include "mixer/mixer.h"
+#include "mixer/strip_draw.h"
 #include "core/safe_text.h"
 
 namespace fn::ui {
@@ -89,7 +90,7 @@ class LegendKey : public View {
       c->drawPath(p, cableP(on ? th.ink : th.dis, (Cable::Kind)fKind));
       tx += 30;
     }
-    txt(c, x, fText, tx, b.centerY() + 3.6f, 10, on ? th.ink : th.mut);
+    txt(c, x, fText, tx, b.centerY() + 3.6f, 10, on ? th.ink : th.lab);
   }
   bool pointer(const PointerEvent& e, SkPoint p) override {
     if (e.kind == PointerEvent::Down && e.button == 0) return true;
@@ -119,7 +120,7 @@ CableLane::CableLane(MixerPanel* p) : fP(p) {
       "Show just the cables that start or end at the selected channel";
   fLegend->add<LegendKey>(-1, "Tidy", [this] { fP->opts.cableCurved = !fP->opts.cableCurved; fP->optsChanged(); })->tip =
       "Tidy: cables into the same channel share one straight line. Curved: every cable hangs loose. Click to switch.";
-  fLegend->add<Label>("", 1, Label::Mut);
+  fLegend->add<Label>("", 1, Label::Lab);
 }
 
 void CableLane::refresh() {
@@ -272,8 +273,8 @@ void CableLane::paint(SkCanvas* c, const Ctx& x) {
   else drawTidy(c, x, L);
   if (fHover >= 0 && fHover < (int)fDrawn.size()) {
     const Drawn& d = fDrawn[fHover];
-    c->drawPath(d.path, cableP(withAlpha(S->tracks[d.c.from].color, 0.35f), d.c.kind, 5, false));
-    c->drawPath(d.path, cableP(S->tracks[d.c.from].color, d.c.kind, 0.8f));
+    c->drawPath(d.path, cableP(withAlpha(strip::shownCol(S->tracks[d.c.from].color), 0.35f), d.c.kind, 5, false));
+    c->drawPath(d.path, cableP(strip::shownCol(S->tracks[d.c.from].color), d.c.kind, 0.8f));
   }
   auto sock = [&](SkPoint p, SkColor col) {
     c->drawCircle(p, 5, fillP(th.panel));
@@ -283,7 +284,7 @@ void CableLane::paint(SkCanvas* c, const Ctx& x) {
     c->drawCircle(p, 4.2f, s);
   };
   for (int i = 0; i < (int)S->tracks.size() && i < (int)fP->strips().size(); ++i)
-    if (!fP->strips()[i]->hidden()) sock(dot(i), S->tracks[i].color);
+    if (!fP->strips()[i]->hidden()) sock(dot(i), strip::shownCol(S->tracks[i].color));
   c->restore();
   sock(dot(-1), th.ink);
 }
@@ -301,7 +302,7 @@ void CableLane::drawTidy(SkCanvas* c, const Ctx& x, const std::vector<Cable>& L)
   const SkColor under = mix(x.th.panel, SK_ColorBLACK, 0.8f);
   for (const Group& g : G) {
     const float xT = g.x + (intoAt[g.to]++ - (into[g.to] - 1) / 2.f) * 8, y = y0 + g.level * gap;
-    const SkColor tc = S->tracks[g.to].color;
+    const SkColor tc = strip::shownCol(S->tracks[g.to].color);
     const float r = std::max(0.f, std::min(5.f, y - top - 1));
     std::vector<std::pair<size_t, float>> xs;
     float lo = xT, hi = xT;
@@ -338,7 +339,7 @@ void CableLane::drawTidy(SkCanvas* c, const Ctx& x, const std::vector<Cable>& L)
       full = d;
       full.lineTo(xT - s * rr, y); full.quadTo(xT, y, xT, y - rr); full.lineTo(xT, top);
       c->drawPath(d, cableP(under, k.kind, 2.6f, false));
-      c->drawPath(d, cableP(withAlpha(S->tracks[k.from].color, op), k.kind));
+      c->drawPath(d, cableP(withAlpha(strip::shownCol(S->tracks[k.from].color), op), k.kind));
       fDrawn.push_back({k, full, {{x1, sy}, {x1, y}, {xT, y}, {xT, top}}});
     }
   }
@@ -365,7 +366,7 @@ void CableLane::drawCurved(SkCanvas* c, const Ctx& x, const std::vector<Cable>& 
     SkPath d;
     d.moveTo(x1, sy);
     d.cubicTo(x1, sy + s, x2, sy + s, x2, sy);
-    const SkColor col = S->tracks[k.from].color;
+    const SkColor col = strip::shownCol(S->tracks[k.from].color);
     c->drawPath(d, cableP(under, k.kind, 2.6f, false));
     c->drawPath(d, cableP(withAlpha(col, op), k.kind));
     c->drawCircle(x2, sy, 2.6f, fillP(col));
@@ -389,7 +390,7 @@ void CableLane::hover(int i) {
     std::string what = c.kind == Cable::Send ? "send at " + percent(c.level) : c.kind == Cable::Out ? "plays through it" : c.mod >= 0 ? "sidechain follower" : "sidechain of an effect";
     if (c.off) what += " (switched off)";
     tip = S->tracks[c.from].name + " to " + S->tracks[c.to].name + ": " + what + ". Click to change or remove.";
-    fP->markStrips(stripOf(c.from), stripOf(c.to), S->tracks[c.from].color);
+    fP->markStrips(stripOf(c.from), stripOf(c.to), strip::shownCol(S->tracks[c.from].color));
   } else {
     tip.clear();
     fP->markStrips(-2, -2, 0);
@@ -442,7 +443,7 @@ bool CableLane::pointer(const PointerEvent& e, SkPoint p) {
       if (win.x() < a.left() + 36) fP->scrollStrips(14);
       else if (win.x() > a.right() - 36 && win.x() < a.right()) fP->scrollStrips(-14);
       const SkPoint d = dot(fDragFrom);
-      fP->dragCable({w.left() + d.x(), w.top() + d.y()}, win, S->tracks[fDragFrom].color);
+      fP->dragCable({w.left() + d.x(), w.top() + d.y()}, win, strip::shownCol(S->tracks[fDragFrom].color));
       const int t = targetAt(win);
       bool any = false;
       if (t != -2 && t != fDragFrom) for (const MenuItem& m : connectItems(fDragFrom, t)) any |= m.run && !m.disabled;
@@ -615,7 +616,7 @@ View* CableLane::openCable(const Cable& c, SkPoint win) {
   View* P = box.get();
   P->padding(10).gap(7).width(300);
   P->add<Label>(A.name + " to " + B.name, 3, Label::Ink, 700);
-  P->add<Label>(kKinds[c.kind].name, 1, Label::Mut);
+  P->add<Label>(kKinds[c.kind].name, 1, Label::Lab);
   MixerPanel* M = fP;
   std::string rm;
   if (c.kind == Cable::Send) {
@@ -648,7 +649,7 @@ View* CableLane::openCable(const Cable& c, SkPoint win) {
   } else if (c.mod >= 0) {
     P->add<Label>("A sidechain follower on " + B.name + " follows the level of " + A.name + (c.off ? " (switched off)." : "."), 2)->width(280);
     if (!S->trackValue(c.to).get("mods").at((size_t)c.mod).get("routes").size())
-      P->add<Label>("It moves nothing yet: open it in the devices and pick a knob.", 1, Label::Mut)->width(280);
+      P->add<Label>("It moves nothing yet: open it in the devices and pick a knob.", 1, Label::Lab)->width(280);
     rm = "Remove the follower";
   } else {
     const std::string ty = c.fx < (int)B.fx.size() ? B.fx[c.fx].type : "";

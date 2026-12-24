@@ -141,6 +141,23 @@ void castFromSound(AppCore& app, const std::string& track, int osc, CastSource f
   }, over);
 }
 
+bool playBuiltIn(AppCore& app, const std::string& track, int osc, long long n) {
+  app.devicesDock()->flush();
+  song::Song* S = songOf(app);
+  const Value r = cast::builtIn(n), loop = r.get("loop");
+  int at = -1;
+  if (!r.isObj() || !ballistic(S, track, &at)) return false;
+  int nth = 0;
+  for (int i = 0; i < at; ++i) nth += S->trackValue(i).get("inst").isObj();
+  S->setCasts(Value(), "Play a sound in Ballistic", [&, k = 0](const Value& I) mutable {  // the song's own list stays
+    if (k++ != nth) return Value();
+    return loop.size() == 2 ? playedFresh(I, n, osc, true, loop.at(0).num(), loop.at(1).num()) : playedFresh(I, n, osc, false);
+  });
+  app.arrangement()->edited(true);
+  app.devicesDock()->tablesChanged();
+  return true;
+}
+
 void castOnNewTrack(AppCore& app, CastSource from) {
   AppCore* ap = &app;
   listenToSound(app, std::move(from), {}, [ap](CastMade m) {
@@ -181,7 +198,8 @@ void installCasts(AppCore& app) {
       ap->host().openFileDialog([ap, track, osc](std::vector<std::string> p) {
         if (!p.empty()) ap->devicesDock()->castFile(track, osc, p[0]);
       });
-    } else if (what == "edit") editCast(*ap, track, osc);
+    } else if (what.rfind("own:", 0) == 0) playBuiltIn(*ap, track, osc, std::atoll(what.c_str() + 4));
+    else if (what == "edit") editCast(*ap, track, osc);
     else if (what == "blend") blendCasts(*ap, track, osc);
   };
   D->castCan = [](const std::string& what) { return what == "edit" || what == "blend"; };

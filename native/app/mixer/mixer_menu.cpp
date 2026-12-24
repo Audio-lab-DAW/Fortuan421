@@ -154,7 +154,7 @@ class MixerMenu : public View {
     fW = shape == Wide ? 330.f : shape == Tall ? 270.f : 340.f;  // how wide an open drop-down is
     View* top = add<View>();
     top->row().alignItems(1).gap(8);
-    top->add<Label>("Click a part of the channel to show or hide it", 1, Label::Mut)->oneLine();
+    top->add<Label>("Click a part of the channel to show or hide it", 1, Label::Lab)->oneLine();
     top->add<View>()->grow();
     addWinTab(this, top, "Mixer settings")->gear->setHidden(true);  // its name and the X
 
@@ -210,7 +210,7 @@ class MixerMenu : public View {
     if (View* p = panel(Width, b)) widths(p);
     if (View* p = panel(Listen, b); p && fP->checkOn) listen(p);
     if (View* p = panel(Tools, b)) tools(p);
-    if (View* p = panel(Presets, b)) { p->add<Label>("", 1, Label::Mut)->oneLine(); fList = p->add<View>(); fList->gap(5); }
+    if (View* p = panel(Presets, b)) { p->add<Label>("", 1, Label::Lab)->oneLine(); fList = p->add<View>(); fList->gap(5); }
     fSaid.clear();
     sync();
   }

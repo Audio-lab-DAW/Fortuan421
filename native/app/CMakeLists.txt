@@ -81,6 +81,7 @@ list(APPEND _embed "notes/update-notes.txt" "${CMAKE_CURRENT_SOURCE_DIR}/res/upd
 list(APPEND _embed "plugins/plug_catalog.txt" "${CMAKE_CURRENT_SOURCE_DIR}/plugins/plug_catalog.txt")  # well-known plug-ins and what they do (devices/plug_marks.h)
 list(APPEND _embed "devices/catalog.json" "${CMAKE_CURRENT_SOURCE_DIR}/devices/catalog.json")  # stage 9 device catalog
 list(APPEND _embed "devices/inst_presets.json" "${CMAKE_CURRENT_SOURCE_DIR}/devices/inst_presets.json")  # the instruments' presets and start values
+list(APPEND _embed "devices/casts.json" "${CMAKE_CURRENT_SOURCE_DIR}/devices/casts.json")  # the recorded sounds that come with Ballistic (devices/cast_sounds.cpp)
 # similar sounds: what the app's own presets and drum sounds sound like (made by fortuan_native_similar_test --prints)
 list(APPEND _embed "similar/prints.json" "${CMAKE_CURRENT_SOURCE_DIR}/similar/prints.json")
 # task SPN: Ilja's About picture (text painted out by tools/edits/spn; the title is drawn live)
@@ -123,6 +124,7 @@ add_library(fn_core STATIC
   mixer/fader_looks.cpp mixer/levels.cpp mixer/console.cpp mixer/cables.cpp mixer/mixer_look.cpp mixer/mixer_menu.cpp
   arrange/song_grid.cpp arrange/measure.cpp
   core/ui/pic_colors.cpp mixer/pic_view.cpp mixer/pic_menu.cpp mixer/compare.cpp mixer/open_strip.cpp mixer/focus.cpp
+  mixer/stage.cpp mixer/stage_panel.cpp mixer/stage_song.cpp
   arrange/analyser.cpp arrange/tempo_orbit.cpp
   arrange/throw.cpp
   arrange/visualizer.cpp
@@ -145,7 +147,7 @@ add_library(fn_core STATIC
   arrange/playhead.cpp arrange/playhead_live.cpp frame/settings_playhead.cpp
   song/vector_map.cpp devices/vector_map.cpp
   devices/pic_controls.cpp
-  devices/wave_table.cpp devices/cast.cpp devices/train_box.cpp core/app_train.cpp
+  devices/wave_table.cpp devices/cast.cpp devices/cast_sounds.cpp devices/train_box.cpp core/app_train.cpp
   devices/heard.cpp
   plugins/plugins.cpp
   plugins/settings_page.cpp
@@ -376,7 +378,11 @@ if(NOT EMSCRIPTEN)
   target_link_libraries(fortuan_native_plug_pics_test PRIVATE fn_core)
   # stage 8: the Mixer with the test clock and made-up meters
   add_executable(fortuan_native_mixer_test tests/mixer_test.cpp)
-  target_link_libraries(fortuan_native_mixer_test PRIVATE fn_core)
+  if(FN_ENGINE)  # --only engine: the Stage view heard through 421Thalamus
+    target_link_libraries(fortuan_native_mixer_test PRIVATE fn_engine_check)
+  else()
+    target_link_libraries(fortuan_native_mixer_test PRIVATE fn_core)
+  endif()
   target_compile_definitions(fortuan_native_mixer_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
   # task LGT: the light of lit buttons (Mute / Solo on tracks and in the Mixer)
   add_executable(fortuan_native_light_test tests/light_test.cpp)
