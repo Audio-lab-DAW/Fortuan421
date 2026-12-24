@@ -101,14 +101,16 @@ class DevicePanel::RemoteMap : public View {
   }
 
  private:
-  // the device's own dials that show (window coordinates)
+  // the device's own dials and one-line sliders that show (window coordinates)
   void each(const std::function<void(const std::string&, SkRect)>& f) const {
     if (fP->fSide->hidden()) return;
-    for (auto& [k, d] : fP->fDials) {
+    auto one = [&](const std::string& k, const View* d) {
       bool shown = true;
       for (const View* v = d; v && v != fP; v = v->parent()) shown = shown && !v->hidden();
       if (shown) f(k, d->winRect());
-    }
+    };
+    for (auto& [k, d] : fP->fDials) one(k, d);
+    for (auto& [k, s] : fP->fSliders) one(k, s);
   }
   DevicePanel* fP;
 };
@@ -207,10 +209,20 @@ void DevicePanel::buildRemotes() {
       };
       d->refresh();
       d->tip = q->label + ". Right-click to map it to another dial";
-      // everything goes through the device's own dial
-      d->onPress = [this, d, key] { if (Dial* o = dial(key)) { o->setValue(d->value()); if (o->onPress) o->onPress(); } };
-      d->onRelease = [this, key] { if (Dial* o = dial(key); o && o->onRelease) o->onRelease(); };
-      d->onChange = [this, key](float t) { if (Dial* o = dial(key); o && !fSyncing) { o->setValue(t); o->refresh(); if (o->onChange) o->onChange(o->value()); } };
+      // everything goes through the device's own dial, or the one-line slider the layout has in its place
+      d->onPress = [this, d, key] {
+        if (Dial* o = dial(key)) { o->setValue(d->value()); if (o->onPress) o->onPress(); }
+        else if (Slider* s = slider(key)) { s->setValue(d->value()); if (s->onPress) s->onPress(); }
+      };
+      d->onRelease = [this, key] {
+        if (Dial* o = dial(key)) { if (o->onRelease) o->onRelease(); }
+        else if (Slider* s = slider(key); s && s->onLetGo) s->onLetGo();
+      };
+      d->onChange = [this, key](float t) {
+        if (fSyncing) return;
+        if (Dial* o = dial(key)) { o->setValue(t); o->refresh(); if (o->onChange) o->onChange(o->value()); }
+        else if (Slider* s = slider(key)) { s->setValue(t); if (s->onChange) s->onChange(s->value()); }
+      };
       d->onMenu = [this, i](SkPoint at) { remoteMenu(i, at); };
       fRcDials[(size_t)i] = d;
     }
@@ -225,8 +237,12 @@ void DevicePanel::syncRemotes() {
   const auto pages = remotes();
   if (fRcPage >= (int)pages.size()) return;  // (built again in a moment)
   for (size_t i = 0; i < 8; ++i)
-    if (Dial* d = fRcDials[i])
-      if (const Dial* o = dial(pages[(size_t)fRcPage].s[i]); o && o->value() != d->value()) { d->setValue(o->value()); d->refresh(); }
+    if (Dial* d = fRcDials[i]) {
+      const std::string& key = pages[(size_t)fRcPage].s[i];
+      const ValueView* o = dial(key);
+      if (!o) o = slider(key);
+      if (o && o->value() != d->value()) { d->setValue(o->value()); d->refresh(); }
+    }
 }
 
 // menus and the name box can stay open while the song changes under them: the panel is looked up again

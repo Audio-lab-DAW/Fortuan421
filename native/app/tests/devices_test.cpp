@@ -572,6 +572,8 @@ int main(int argc, char** argv) {
       auto oldMenu = host.knobMenu;
       host.touch = [&](const DeviceState&, const std::string& k, int what) { if (k == "diff") { touched += what == 0; let += what == 2; } };
       host.knobMenu = [&](const DeviceState&, const std::string& k, SkPoint) { menus += k == "diff"; };
+      host.remotesView = [](const std::string&) { return std::pair<bool, int>(false, 0); };
+      host.setRemotesView = [](const std::string&, bool, int) {};
       auto* hp = r.root->add<DevicePanel>(*hd, DeviceState::fresh(*hd, "h1"), &host);
       r.settle();
       ui::Slider* sl = hp->slider("diff");
@@ -591,10 +593,31 @@ int main(int argc, char** argv) {
         int seen = 0;
         hp->eachDial([&](const std::string& k, const ui::View* v) { seen += k == "diff" && v == sl; });
         check(seen == 1, "slider: a modulator finds it like a dial");
+        // a Remote Control mapped to it turns it, follows it, and can be mapped to it by a click
+        auto st = hp->state();
+        st.rc = hp->remotes();
+        st.rc[0].s[0] = "diff";
+        hp->setState(st);
+        hp->showRemotes(true);
+        r.settle();
+        ui::Dial* rd = hp->remoteDial(0);
+        check(rd && std::fabs(rd->value() - sl->value()) < 1e-5, "slider: its Remote Control stands where it stands");
+        touched = let = 0;
+        if (rd) { rd->onPress(); rd->setValue(0.3f, true); rd->onRelease(); }
+        check(std::fabs(sl->value() - 0.3f) < 1e-5 && std::fabs(hd->param("diff")->toNorm(hp->state().get(*hd, "diff")) - 0.3) < 1e-4, "slider: the Remote Control turns it");
+        check(touched == 1 && let == 1, "slider: the Remote Control tells of the hand too");
+        hp->mapRemote(1);
+        r.settle();
+        const SkRect lw = sl->winRect();
+        r.click({lw.centerX(), lw.centerY()});
+        r.settle();
+        check(hp->remotes()[0].s[1] == "diff", "slider: a click maps a Remote Control to it");
       }
+      r.root->removeChild(hp);
       host.touch = oldTouch;
       host.knobMenu = oldMenu;
-      r.root->removeChild(hp);
+      host.remotesView = nullptr;
+      host.setRemotesView = nullptr;
       r.settle();
     }
     const DeviceDef* d = cat.fx("comp");
