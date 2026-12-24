@@ -1681,10 +1681,10 @@ void ArrangeScreen::buildBottom() {
   auto* lat = chip("Low latency", &kBolt, 64, nullptr);
   fLatBtn = lat;
   lat->menuMark = false;  // its name takes the corner; the tip tells of the right-click
-  lat->tip = "Low latency mode, for playing live: the arrangement is drawn simply, meters are never slowed. Also in the Settings pill's right-click menu. Right-click: Off, Auto or On";
+  lat->tip = "Low latency mode, for playing live: the arrangement is drawn simply, meters are never slowed. Right-click: when it acts, the buffer size, and reduced latency when monitoring";
   lat->onClick = [this] { setLatency(latency == 0 ? 2 : 0); };
   lat->onRightClick = [this, lat] {
-    std::vector<MenuItem> items = latencyItems();
+    std::vector<MenuItem> items = latencyMenu();
     addControlItems(items, "transport.latency");
     openBarMenu(lat, std::move(items));
   };

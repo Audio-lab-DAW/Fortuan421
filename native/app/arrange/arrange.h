@@ -269,6 +269,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void openShelf(bool on);
   void mapMenu(SkPoint at);                       // the handle's right-click: the Map, Spectrum, Loudness
   std::vector<MenuItem> latencyItems();           // Low latency mode: on or off, and when
+  std::vector<MenuItem> latencyMenu();            // the Low latency button's right-click: that, the buffer size and reduced latency when monitoring
   std::function<void(bool)> onMapShown;  // shown or hidden by hand (AppCore remembers it)
   // Settings > Layout: the rows of the window. topSlot() lies between the tab bar and the tracks; AppCore puts the
   // devices dock, the transport bar and the Map there or into bottom(), in the chosen order
