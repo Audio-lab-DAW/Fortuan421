@@ -99,6 +99,7 @@ const BarLine kBar[] = {
     menu("Edit"),
     fixed("Undo", Command::Undo, Key::Z),
     fixed("Redo", Command::Redo, Key::Z, true),
+    item("Do That Again", "edit.again"),
     item("Undo History…", "edit.undoHistory"),
     line(),
     fixed("Cut", Command::Cut, Key::X),
@@ -208,6 +209,7 @@ const BarLine kBar[] = {
     line(),
     item("Duplicate Track", "track.duplicate"),
     item("Rename Track", "track.rename"),
+    item("Note on the Track…", "track.note"),
     item("Track Colour…", "track.colour"),
     item("Split Stereo Pan", "track.splitPan"),
     line(),
@@ -266,6 +268,7 @@ const BarLine kBar[] = {
     item("Random Range of the Selected Dots", "auto.random"),
     item("Simplify (Fewer Dots)", "auto.simplify"),
     line(),
+    item("Lock Automation to the Song", "auto.stay"),
     item("Back to Automation", "auto.back"),
     end(),
     line(),
@@ -274,12 +277,15 @@ const BarLine kBar[] = {
     // ---------------------------------------------------------------- Clip: the selected clip
     menu("Clip"),
     item("Rename Clip", "clip.rename"),
+    item("Note on the Clip…", "clip.note"),
     item("Mute or Unmute Clip", "clip.mute"),
     line(),
     item("Double the Clip", "clip.double"),
     item("Duplicate as Linked Copy", "clip.linkedDup"),
     item("Make Unique (Break the Link)", "clip.unique"),
     item("Join Clips and Fill the Gaps", "clip.glue"),
+    item("Tie Clips Together or Untie", "clip.tie"),
+    item("Lock or Unlock Clip", "clip.lock"),
     line(),
     item("Quantize (1/16)", "clip.quantize16"),
     item("Make the Tempo Follow This Clip…", "clip.tempoFollow"),
@@ -296,6 +302,9 @@ const BarLine kBar[] = {
     item("Later by the Finest Step", "clip.nudgeFine"),
     item("To the Track Above", "clip.trackUp"),
     item("To the Track Below", "clip.trackDown"),
+    line(),
+    item("Rotate Its Content Later", "clip.rotateLater"),
+    item("Rotate Its Content Earlier", "clip.rotateEarlier"),
     end(),
     line(),
     sub("Audio"),
@@ -518,6 +527,19 @@ const BarLine kBar[] = {
     item("Taller Tracks", "track.taller"),
     item("Lower Tracks", "track.lower"),
     end(),
+    sub("Screens"),
+    item("Screen 1", "view.screen1"),
+    item("Screen 2", "view.screen2"),
+    item("Screen 3", "view.screen3"),
+    item("Screen 4", "view.screen4"),
+    item("Screen 5", "view.screen5"),
+    item("Screen 6", "view.screen6"),
+    item("Screen 7", "view.screen7"),
+    item("Screen 8", "view.screen8"),
+    item("Screen 9", "view.screen9"),
+    line(),
+    item("Keep, Name or Remove a Screen…", "view.screens"),
+    end(),
     item("Follow the Playhead", "view.follow"),
     item("Auto Track Zoom", "view.autozoom"),
     line(),
@@ -724,6 +746,7 @@ std::vector<Menu> AppCore::menusNow() const {
       const frame::CommandDef* d = id ? R.find(id) : nullptr;
       if (!d) continue;
       it.keyText = R.keysText(id);
+      if (std::string(id).rfind("view.screen", 0) == 0 && std::isdigit((unsigned char)id[11])) it.title = d->title;  // it carries the name the user gave it
       // The Mac's menu bar takes a key before the app sees it, so it gets Cmd keys only, and of the commands added by id
       // only keys that mean one thing everywhere (Cmd+B is Bounce in the arrangement and Duplicate in the note editor:
       // the app decides, the menu keeps out of it).

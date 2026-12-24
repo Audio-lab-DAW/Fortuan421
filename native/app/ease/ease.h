@@ -15,6 +15,8 @@ void installKeys(AppCore& app);
 // daw_keys.cpp: the commands behind the keys of Ableton Live and Bitwig that the app did not have (fades, hits, zoom, grid);
 // installKeys calls it before it sets the keys
 void installDawCommands(AppCore& app);
+void installAgain(AppCore& app);    // again.cpp: do that again; after everything that builds the clip menu
+void installScreens(AppCore& app);  // screens.cpp: the screens on Alt + 1 to 9
 // docs/commands.md: every command by group with its key and where the key works
 std::string commandsMarkdown(const frame::Registry& r);
 

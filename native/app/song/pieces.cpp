@@ -41,7 +41,7 @@ std::vector<Value> pieces(const Value& was, int n, const TempoMap& tempo) {
 
 bool Song::openChop(const std::vector<std::string>& ids, Chop& c) const {
   c = Chop();
-  for (const std::string& id : ids) {
+  for (const std::string& id : freeOf(ids)) {  // locked clips stay whole
     int t, i;
     if (!findClip(id, t, i)) continue;
     c.was.push_back({clipValue(id), {id}});
@@ -121,7 +121,7 @@ bool Song::layCopies(Copies& c, int n, bool live) {
   for (int k = 1; k <= std::abs(n); ++k)
     for (const Value& w : c.was) {
       const std::string id = fm::edits::newId();
-      Value v = without(without(without(w, "rg"), "rgL"), "rgO");  // clips of their own, no repeats
+      Value v = without(without(without(without(without(w, "rg"), "rgL"), "rgO"), "tie"), "lock");  // clips of their own: no repeats, not tied, not locked
       out.push_back(with(with(v, "id", Value::str(id)), "start", N(num(w.get("start")) + (n > 0 ? k : -k) * len)));
       c.ids.push_back(id);
     }

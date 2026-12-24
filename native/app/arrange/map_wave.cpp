@@ -322,7 +322,7 @@ void MapWave::paint(SkCanvas* c, const Ctx& x) {
           c->drawRect(SkRect::MakeXYWH(lx, 0, 1, b.height()), fillP(withAlpha(x.th.accent, 0.45f)));
           if (lx - last > 26) {
             const std::string t = std::to_string(k + 1);
-            utf8::draw(c, t, lx + 3, 27, f, fillP(withAlpha(x.th.accent, 0.85f)));
+            if (lx + 4 + utf8::width(f, t) < b.width()) utf8::draw(c, t, lx + 3, 27, f, fillP(withAlpha(x.th.accent, 0.85f)));  // never half a number at the edge
             last = lx;
           }
         }
@@ -339,7 +339,7 @@ void MapWave::paint(SkCanvas* c, const Ctx& x) {
           c->drawRect(SkRect::MakeXYWH(lx, 0, 1, b.height()), fillP(withAlpha(x.th.accent, 0.45f)));
           if (lx - last > 26) {
             const std::string t = std::to_string(q / 4 + 1);
-            utf8::draw(c, t, lx + 3, 27, f, fillP(withAlpha(x.th.accent, 0.85f)));
+            if (lx + 4 + utf8::width(f, t) < b.width()) utf8::draw(c, t, lx + 3, 27, f, fillP(withAlpha(x.th.accent, 0.85f)));  // never half a number at the edge
             last = lx;
           }
         } else if (beatLines) {

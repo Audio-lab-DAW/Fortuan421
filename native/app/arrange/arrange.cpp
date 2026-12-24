@@ -4,6 +4,7 @@
 #include "files/audio.h"
 #include "arrange/auto_editor.h"
 #include "arrange/arrange.h"
+#include "arrange/notes_mark.h"
 #include "arrange/bar_parts.h"
 #include "arrange/tempo_row.h"
 #include "arrange/lane_hand.h"
@@ -64,6 +65,7 @@ class Spacer : public Box {
 }  // namespace
 
 ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fHear(std::make_unique<HearOne>()), fScrub(std::make_unique<ScrubSound>()), fEngine(std::move(engine)) {
+  noteMarks = std::make_shared<NoteMarks>(this);
   fEngine->onSound = [this] { fSoundAsked = true; wake(); };
   grow();
   buildTopBar();  // task WLP: the page's tab bar (frame_bars.cpp)
@@ -1892,6 +1894,7 @@ sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float
     // the pair at a beat of the clip
     auto pairAt = [&](double beat) { return W ? along(c.off + beat, &song::WarpPt::b, &song::WarpPt::s) / spp : lineAt(beat) / bpb; };
     double v0 = std::max(0.0, beatAt(area().left()) - c.start), v1 = std::min(c.len, beatAt(area().right()) - c.start);
+    if (turning(c)) { v0 = 0; v1 = c.len; }  // rotated in the hand: any part of it may be in view
     if (back) std::tie(v0, v1) = std::pair{c.len - v1, c.len - v0};
     constexpr double kBlock = 1024;
     const double q0 = std::floor(pairAt(v0) / kBlock) * kBlock, q1 = std::ceil(pairAt(v1) / kBlock) * kBlock;
@@ -2084,6 +2087,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
       }
       if (!fS->sel.empty()) for (size_t j = 0; j < t.clips.size(); ++j) if (t.clips[j].early > 0) drawEarly(c, x, (int)i, (int)j, y, h);
       if ((int)i == tabTrack && !fS->isHeld((int)i)) drawTabs(c, x, tabTrack, tabClip);  // over the clips beside it
+      if (!fS->isHeld((int)i)) drawBlends(c, x, (int)i);
     }
     auto leaving = fS->lanesLeaving.find(t.id);  // just closed: they show until the rows below cover them
     const bool gone = leaving != fS->lanesLeaving.end();

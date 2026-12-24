@@ -38,9 +38,12 @@ the Bitwig Studio user guide and its shortcut lists.
 | Cmd+N, Cmd+O, Cmd+S, Cmd+Shift+S, Cmd+Q, Cmd+, | Start screen, open, save, save as, quit, settings | Live |
 | Cmd+W | Close the song | Bitwig |
 | Cmd+Shift+R | Export | Live |
+| Alt+R | Do that again: the last edit on what is selected now | Fortuan |
+| Alt+1 to 9 | Bring back a screen | Fortuan |
+| Alt+Shift+1 to 9 | Keep what is shown now as that screen | Fortuan |
 | Cmd+Shift+E | Export MIDI | Live |
 | Cmd+Z, Cmd+Shift+Z, Cmd+Y | Undo, redo | Live |
-| Cmd+R | Rename (the clip, else the track) | Live, Bitwig |
+| Cmd+R | Rename (the clips, else the tracks; several selected: all of them) | Live, Bitwig |
 | Cmd+E (also Shift+S) | Split (with a time range: at its edges) | Live, Bitwig |
 | Cmd+T (also Cmd+Shift+A) | New audio track | Live |
 | Cmd+Shift+T (also Cmd+Shift+I) | New instrument track | Live |
@@ -71,6 +74,7 @@ the Bitwig Studio user guide and its shortcut lists.
 |---|---|---|
 | Cmd+C, X, V, A, D, Delete | Copy, cut, paste, select all, duplicate, delete | Live, Bitwig |
 | 0 | Deactivate the selection (the range, the clips, else the track) | Live |
+| Shift+G | Tie the selected clips together; again: untie | Bitwig, Reaper have groups of clips |
 | Cmd+J | Join clips and fill the gaps (consolidate, glue) | Live, Bitwig |
 | Cmd+Shift+J | Crop the clips to the time range | Live |
 | Cmd+B | Bounce | Live 12.2, Bitwig |
@@ -100,7 +104,10 @@ the Bitwig Studio user guide and its shortcut lists.
 | Alt+Left, Alt+Right (Windows also Ctrl+Left, Right) | Playhead to the previous or next hit (transient), clip edge or marker | Live |
 | with Shift | Select back or on to that hit | Live |
 | Shift and drag a clip's edge | Stretch it with everything in it, audio and MIDI on the grid (all selected clips as one block; Cmd / Ctrl with it: off the grid) | Live |
-| Shift+Alt and drag on a clip | Slip: what is in it moves in grid steps, the clip stays, audio and MIDI (with a time range: only the part in it; Cmd / Ctrl with it: off the grid) | Live |
+| Shift+Alt and drag on a clip | Slip: what is in it moves in grid steps, the clip stays, audio and MIDI (with a time range: only the part in it; Cmd / Ctrl added on the way: off the grid) | Live |
+| Shift+Alt+Cmd / Ctrl held at the press, and drag on a clip | Rotate: what leaves it on one side comes back on the other, audio and MIDI (with a time range: only the part in it) | - |
+| Drag an edge, a fade, its bend or the gain of one of several selected clips | The same change on all of them, each up to its own limit | Live, Pro Tools |
+| Drag the dot on the border of two audio clips | Crossfade over the border; its ends, middle and dot change it, a double-click on an end removes it | Live, Bitwig |
 | Shift+Cmd / Ctrl and drag a clip | A linked copy (was Shift+Alt) | |
 | Cmd / Ctrl and drag a time range | Copy it (was Shift+Alt) | |
 | Z, X | Zoom to the selection, zoom back | Live |
