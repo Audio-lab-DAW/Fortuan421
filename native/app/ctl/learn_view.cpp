@@ -18,7 +18,7 @@ constexpr const char* kName = "MIDI learn marks";
 // scrolls and changes, so it looks 8 times a second where the knobs are, only while MIDI learn is on, and redraws what moved.
 class Marks : public ui::View {
  public:
-  explicit Marks(Maps& m) : fM(m) { outset = 10; }
+  explicit Marks(Maps& m) : fM(m) { outset = 10; onTop = true; }
   std::string describe() const override { return kName; }
   bool hitSelf(SkPoint) const override { return false; }
   bool key(const KeyEvent& e) override {

@@ -480,6 +480,7 @@ class AssistantView : public Panel {
 
 View* AiServices::openAssistant(const std::string& text) {
   if (assistantView && win.hasLayer(assistantView)) {
+    win.bringBack(assistantView);
     win.focus(assistantView);
     if (!text.empty()) static_cast<AssistantView*>(assistantView)->fill(text);
     return assistantView;

@@ -266,11 +266,21 @@ drawn over it.
 - The Mixer's coordinates are unchanged (points of the arrangement screen, which starts at the window's upper left corner).
 - `MixerPanel::room()` is what it may fill: the screen and what the devices cover below it, down to the transport bar. So
   opening the devices neither moves the Mixer nor makes it shorter (before, it was fitted back above them).
-- In front of the Mixer: everything that is a window layer (`Window::openLayer`): Settings, menus, pop-ups, dialogs, and
-  also Loudness, Chord Match, the Push window and plug-in windows. NOT DONE: an order among the layers (the Mixer over the
-  other tool windows, a plug-in window in front only after it is grabbed, the Mixer in front again after a click on it).
-  That needs a rank per layer in `Window`, or the Mixer as a layer.
-- The note window stays a child of ArrangeScreen: under the Mixer. If it becomes a layer it stands in front.
+- The Mixer among the floating windows (`Window::over`, core/ui/view.h, set to OverFrame by AppCore). Ilja: "Unless you have
+  a VST window, when you grab it, you can put it over the mixer." So the one touched last is in front:
+  - When the Mixer opens, or is pressed, every floating window (plug-in windows, Loudness once pinned, Chord Match, Push,
+    assistant, analysers, floating devices) goes behind it (`raiseOver`). They stay open and keep their order.
+  - A window that is pressed, opened or asked for again comes in front of it (`raiseLayer`, `openLayer`, `bringBack`).
+  - Never behind: menus, pop-ups that a press outside closes, dialogs, notices, and layers with `View::onTop` (Settings also
+    when it was moved aside, the Mixer's own ⚙ menu, the lesson card, the MIDI learn outlines).
+  - How: `Layer::behind`; those layers are always the first ones in the list and are painted between the rest of the tree and
+    the Mixer (`paintAll`), hit-tested in the same order. With none behind, painting is what it was. Keys and Escape pass a
+    window that is behind. What changes in a window where the Mixer hides it paints nothing.
+  - Plug-ins' own system windows: the Mixer's shape is cut out of one that is behind it (`AppCore::plugCovered`), and a
+    click on the rest of it goes to the app and brings it in front.
+  - A command that closes its window when run again (Time Machine, Loudness, Feel, Chance, Slide) first brings it in front if
+    it stands behind the Mixer. A new such window should ask `bringBack` too.
+- The note window (PR 1328: a child of the root, `Window::sheet`) stands under the Mixer.
 - Tests: mixer_test "with the devices open the Mixer keeps its height and stands over them", the pointer is on the Mixer
   there, its ground is what shows, a part drawn again is the same, it stands over the transport bar, back at its size.
 

@@ -1998,6 +1998,106 @@ int main(int argc, char** argv) {
       settle(0.3);
       check(std::fabs(M->frame().height() - h0) < 1 && std::fabs(M->frame().top() - f0.top()) < 1, "and it is back at its size and place");
     }
+    {  // the Mixer among the floating windows: the one touched last is in front (Ilja, 24 Dec 2026: "the mixer goes over
+       // everything", but "a VST window, when you grab it, you can put it over the mixer"), and Settings always is
+      ui::Window& w = app.ui();
+      while (!w.layers().empty()) w.closeLayer(w.layers().back());
+      auto openBox = [&](const char* id, SkPoint p) {
+        auto b = std::make_unique<ui::Box>(ui::Box::Panel, 10, true);
+        b->width(260).height(170).padding(20);
+        b->winId = id;
+        b->add<ui::Label>("A plug-in's window", 2, ui::Label::Ink);
+        return w.openLayer(std::move(b), p, false, false);
+      };
+      auto on = [&](SkPoint q, const ui::View* what) {
+        for (const ui::View* v = w.viewAt(q); v; v = v->parent()) if (v == what) return true;
+        return false;
+      };
+      auto pixels = [&] {
+        SkPixmap pm;
+        surf->peekPixels(&pm);
+        std::vector<uint32_t> px;
+        for (int y = 0; y < H; ++y) px.insert(px.end(), pm.addr32(0, y), pm.addr32(0, y) + W);
+        return px;
+      };
+      auto same = [&] {  // what the changed areas drew is what a whole redraw draws (but for single pixels on an area's edge)
+        frame();
+        const auto part = pixels();
+        app.draw(surf->getCanvas(), W, H, 1, now, true);
+        const auto whole = pixels();
+        int apart = 0;
+        for (size_t i = 0; i < part.size(); ++i) apart += part[i] != whole[i];
+        return apart < W * H / 1000;
+      };
+      const SkRect m = M->winRect();
+      ui::View* box = openBox("order test", {m.left() + 300, m.bottom() - 90});
+      settle(0.3);
+      const SkPoint both{m.left() + 320, m.bottom() - 30}, below{m.left() + 320, m.bottom() + 40};
+      const SkPoint mixerOnly{st(0)->winRect().left() - 3, m.centerY()};
+      check(on(both, box) && on(below, box) && on(mixerOnly, M), "a window opened now stands in front of the Mixer");
+      shot("order-window-front");
+      click(mixerOnly.x(), mixerOnly.y());
+      check(on(both, M) && on(below, box) && w.behindOver(box), "a press on the Mixer brings it in front of the window, which stays open");
+      check(same(), "and it is drawn that way");
+      shot("order-mixer-front");
+      app.key({true, false, Key::Escape, 0});
+      check(w.hasLayer(box), "Escape does not close the window behind it");
+      if (M->hidden()) { A->toggleMixer(); settle(0.2); }
+      settle(0.2);
+      {  // something moves in the window where the Mixer hides it: nothing is painted
+        const uint64_t d0 = w.stats().framesDrawn;
+        const SkRect r = box->winRect();
+        box->outset = 0;
+        box->invalidate(SkRect::MakeXYWH(both.x() - r.left(), both.y() - r.top() - 10, 20, 10));
+        frame();
+        check(w.stats().framesDrawn == d0, "a change in the hidden part of the window paints nothing");
+      }
+      app.pointer({PointerEvent::Move, both.x(), both.y()});  // its edge under the Mixer is no place to take it by
+      drag(m.left() + 298, both.y(), m.left() + 258, both.y() - 20, 4);
+      check(std::fabs(box->winRect().left() - m.left() - 300) < 1, "its edge cannot be taken through the Mixer");
+      drag(below.x(), below.y(), below.x() + 30, below.y() - 10, 4);
+      settle(0.1);
+      check(on({both.x() + 30, both.y()}, box) && !w.behindOver(box) && std::fabs(box->winRect().left() - m.left() - 330) < 1.5f, "grabbed where it is seen, it comes in front of the Mixer and moves");
+      check(same(), "drawn that way too");
+      // two windows: they keep their own order behind it, and only the grabbed one comes back
+      ui::View* two = openBox("order test 2", {m.left() + 400, m.bottom() - 70});
+      settle(0.2);
+      click(mixerOnly.x(), mixerOnly.y());
+      check(w.behindOver(box) && w.behindOver(two) && w.layers().back() == two, "two windows go behind it in their order");
+      click(m.left() + 345, m.bottom() + 40);
+      check(!w.behindOver(box) && w.behindOver(two) && w.layers().back() == box, "the grabbed one alone comes back in front");
+      check(same(), "with the Mixer between two windows a part drawn again is the same");
+      shot("order-between");
+      check(w.bringBack(two) && !w.behindOver(two) && !w.bringBack(two), "a window asked for again comes in front");
+      // closed and opened again, the Mixer is in front; while it is closed the windows are as they were
+      A->toggleMixer();
+      settle(0.3);
+      check(M->hidden() && on({m.left() + 420, m.bottom() - 30}, two) && !w.behindOver(two), "without the Mixer the windows are there");
+      A->toggleMixer();
+      settle(0.3);
+      check(!M->hidden() && on({m.left() + 420, m.bottom() - 30}, M) && w.behindOver(two) && w.behindOver(box), "opened again, the Mixer is in front");
+      w.closeLayer(two);
+      w.closeLayer(box);
+      settle(0.1);
+      // Settings, moved aside so that it floats, stays in front of the Mixer
+      app.frame().cmds.run("app.settings");
+      settle(0.3);
+      ui::View* se = w.topLayer();
+      const SkRect s1 = se->winRect();
+      drag(s1.left() + 5, s1.top() + 5, s1.left() + 65, s1.top() + 45, 4);
+      settle(0.1);
+      const SkRect s2 = se->winRect();
+      check(w.hasLayer(se) && !w.dialogOpen(), "Settings floats once it is moved");
+      SkPoint free = mixerOnly;
+      if (s2.contains(free.x(), free.y())) free = {m.right() - 8, m.centerY()};
+      click(free.x(), free.y());
+      const SkPoint in{std::clamp(m.centerX(), s2.left() + 20, s2.right() - 20), std::clamp(m.centerY(), s2.top() + 20, s2.bottom() - 20)};
+      check(!s2.contains(free.x(), free.y()) && m.contains(in.x(), in.y()) && on(in, se) && !w.behindOver(se), "a press on the Mixer leaves Settings in front of it");
+      shot("order-settings");
+      w.closeLayer(se);
+      w.places.erase("settings");
+      settle(0.2);
+    }
 
     // drag an effect to another channel, then copy one with Alt
     const size_t a0 = S->tracks[2].fx.size(), b0 = S->tracks[1].fx.size();

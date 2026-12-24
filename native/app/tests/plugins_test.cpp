@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "core/app_core.h"
+#include "mixer/mixer.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -925,6 +926,23 @@ int main(int argc, char** argv) {
     if (View* b = r.findAny("Open its window")) r.click(b);
     r.settle(30);
     check(window() != nullptr, "window: and it opens again");
+    if (EditorFrame* ed = window()) {  // the Mixer goes in front of a plug-in when it opens, until the plug-in is grabbed (Ilja, 24 Dec 2026)
+      ui::ArrangeScreen* A = r.app->arrangement();
+      const bool open = !A->mixer()->hidden();
+      if (!open) A->toggleMixer();
+      r.settle(3);
+      const SkRect mx = A->mixer()->winRect().makeInset(20, 40);
+      r.win().placeLayer(ed, {mx.centerX(), mx.centerY()}, true);
+      r.settle(3);
+      if (open) { r.win().raiseOver(); r.settle(3); }
+      check(SkRect::Intersects(mx, ed->winRect()) && r.win().behindOver(ed) && !ed->lastFrame().get("cuts").empty(),
+            "window: behind the Mixer, the Mixer is cut out of the plug-in's own window (" + ed->lastFrame().get("cuts") + ")");
+      r.win().raise(ed);
+      r.settle(3);
+      check(!r.win().behindOver(ed) && ed->lastFrame().get("cuts").empty(), "window: grabbed, it is whole in front of the Mixer");
+      if (!open) A->toggleMixer();
+      r.settle(3);
+    }
     if (window()) window()->close();
     r.settle();
     // Remote Controls
