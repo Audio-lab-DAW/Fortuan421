@@ -363,7 +363,7 @@ bool PrCanvas::drawClipBack(SkCanvas* c, const Ctx& x) {  // the clip itself, as
   int t, k;
   if (!S || !S->findClip(fR->clipId, t, k)) return false;
   ArrTimeline::clipFace(c, th, r, S->tracks[t], S->tracks[t].clips[k], true);
-  if (!th.lk) return false;
+  if (!th.lk) return th.light;  // a light theme paints clips pale
   const SkColor body = mix(th.clipCol(S->tracks[t].color), th.lkLane, std::min(1.f, th.lkClipA + 0.15f));
   return 0.299f * SkColorGetR(body) + 0.587f * SkColorGetG(body) + 0.114f * SkColorGetB(body) > 118;
 }
