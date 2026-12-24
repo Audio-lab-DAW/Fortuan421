@@ -239,6 +239,14 @@ std::vector<DeviceState> devicesOfTrack(const Value& t) {
         Value x = S.at(j % S.size());
         s.steps[j] = Step{x.get("v").isNum() ? x.get("v").num() : .8, (int)x.get("tr").num()};
       }
+    if (s.type == "shaper") {  // its curve; a song without one keeps none, so that it sounds as it was saved
+      s.shape.clear();
+      Value P = p.get("pts");
+      for (size_t j = 0; j < P.size() && j < 512; ++j) {
+        Value x = P.at(j);
+        if (x.get("x").isNum() && x.get("y").isNum()) s.shape.push_back({x.get("x").num(), x.get("y").num(), x.get("c").isNum() ? x.get("c").num() : 0});
+      }
+    }
     if (hasSidechain(s.type)) {
       s.s.erase("src");
       s.keySrc = sidechainOf(f);
@@ -326,6 +334,17 @@ Value fxValue(const Value& old, const DeviceState& s) {
     }
   }
   if (s.type == "arp") p = fm::objWith(p, fm::key("steps"), stepsValue(s.steps));
+  if (s.type == "shaper" && s.shape.size() >= 2) {  // the LFO Shaper's curve, as the engine reads it (dev_lfosh.h)
+    std::vector<Value> pts;
+    for (auto& q : s.shape) {
+      fm::ObjBuilder b;
+      b.set(fm::key("x"), Value::num(q[0]));
+      b.set(fm::key("y"), Value::num(q[1]));
+      b.set(fm::key("c"), Value::num(q[2]));
+      pts.push_back(b.build());
+    }
+    p = fm::objWith(p, fm::key("pts"), fm::makeArr(std::move(pts)));
+  }
   if (hasSidechain(s.type)) {
     const bool own = s.keySrc.empty(), inSrc = s.type == "duck" || s.type == "ftvs";
     if (own) p = fm::objWithout(fm::objWithout(p, fm::key("sc")), fm::key("src"));
