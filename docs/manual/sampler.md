@@ -18,6 +18,8 @@ Sampler is Fortuan's **all-purpose sample player and granular instrument**. Load
 
 ## What each control does, in sound terms
 
+*(In the app the envelope has its own dials on the tab **`Source`**, and its points in the picture.)*
+
 ### Top bar
 - **Preset** (`‹` / menu / `›`): chooses from **24 built-in presets** grouped into 8 categories. The first 6 presets (**Init** + **Your sample**) keep whatever sample you currently have loaded; the remaining 18 load one of Fortuan's three built-in stereo samples (`Choir "ahh"`, `Glass tone`, `Rain texture`).
 - **Change…**: opens the Instrument Browser to audition or swap Sampler for another instrument.
