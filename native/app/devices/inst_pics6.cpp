@@ -371,7 +371,8 @@ void oscPaint(SkCanvas* c, SkSize z, const PicArgs& a, int osc) {
         text(c, a, t, out.x() + d.x() * (t.size() > 2 ? 1.7f : 1), out.y() + d.y() + 3, white(.45f), 7.5f, 1);
       };
       mark(0, q.cast ? "0 s" : "1");
-      if (SkPoint::Distance(R.rail(0).second, R.rail(1).second) > 14) mark(1, q.cast ? fmt("%.2f s", q.cast->len) : fmt("%d", F));
+      // the last one's only where the back stands clear of the waves before it
+      if ((R.rail(1).second.x() - R.at(R.side(), 0, 0).x()) * R.side() > 2) mark(1, q.cast ? fmt("%.2f s", q.cast->len) : fmt("%d", F));
     }
   } else {
     const SkRect r = G.stack.makeInset(8, 6);

@@ -168,6 +168,8 @@ int main(int argc, char** argv) {
     auto stills = [&] { return grid ? grid->stillPaints() : pic->stillPaints(); };
     auto moving = [&] { return grid ? grid->moving() : pic->moving(); };
     check(!moving() && (cast || moves() == 0), name + ": still before the song plays");
+    pic->invalidate();  // in one piece, as after the song: painted in strips, a slanting line's soft edge differs by a hair
+    settle(.1);
     shot(pic, name + "-still");
     const auto rest = look(pic);
     check(inked(rest) > (d.type == "drums" ? .01 : .004), name + ": something is on the resting picture");
