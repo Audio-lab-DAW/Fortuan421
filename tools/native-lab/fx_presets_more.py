@@ -563,6 +563,14 @@ MOVERS = {
  'prism': [
   ('m-laser-low', 'Lasers|Long laser, low with an echo', dict(amt=256, band='All', dir='Down', fb=45, mix=100, pitch=420, sdepth=2, spread=70, sync='Off', tone=9000, trans=0, xhi=3000, xlo=150)),
  ],
+ 'fila': [   # seven of eight older ones were rated weak on drums: they ring for seconds on one note. These ring for a fraction of one
+  ('m-tight-wire', 'Tight, for drums|Tight wire', dict(loss=.18, bright=85, knote='E2', mix=60, lv=-2)),
+  ('m-tight-thud', 'Tight, for drums|Low string, stopped by hand', dict(loss=.3, bright=35, knote='G1', mix=60, lv=-6)),
+  ('m-tight-piano', 'Tight, for drums|Piano string, damped', dict(body='Stiff string', stiff=70, loss=.35, bright=70, knote='C2', mix=68, lv=1)),
+  ('m-tight-box', 'Tight, for drums|Knock on a wooden box', dict(bodyr='Box', loss=.2, bright=60, knote='A2', mix=60, lv=-6)),
+  ('m-tight-sitar', 'Tight, for drums|Short buzz', dict(bodyr='Sitar bridge', loss=.4, bright=90, knote='D2', mix=50, lv=-3)),
+  ('m-tight-bent', 'Tight, for drums|Short string that bends on hits', dict(loss=.35, bright=60, knote='C2', nonlin=100, mix=55, lv=-5)),
+ ],
 }
 
 # Resonant Matter made no sound as an effect before 1.853, so its older presets had no Level yet: at 0 dB a chord drives the body far
