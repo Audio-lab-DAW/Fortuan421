@@ -484,7 +484,7 @@ bool MapHandle::tick(double now) {
   if (fT0 < 0) fT0 = now;
   fNow = now;
   invalidate();
-  if (hovered() && !fDrag && now - fT0 < kNods) return true;
+  if (hovered() && now - fT0 < kNods) return true;
   fT0 = -1;
   return false;
 }
@@ -492,16 +492,26 @@ bool MapHandle::tick(double now) {
 void MapHandle::paint(SkCanvas* c, const Ctx&) {
   const SkRect b = bounds();
   const bool hot = hovered() || keeps;  // on a Map that is only up it is a button: one click keeps the Map
-  // the tab hangs from the edge it belongs to: its far corners are round
-  const bool roundLow = open != atTop;  // the Map shows below the bar, or is hidden above
+  // it grows out of the edge it belongs to: square there, its free corners a little round
   SkRRect rr;
   const float outer = cardCorner(5), inner = flatLook() ? 0 : 1.5f;
   const SkVector soft{outer, outer}, hard{inner, inner};
-  const SkVector rad[4] = {roundLow ? hard : soft, roundLow ? hard : soft, roundLow ? soft : hard, roundLow ? soft : hard};
+  const SkVector rad[4] = {lowRound ? hard : soft, lowRound ? hard : soft, lowRound ? soft : hard, lowRound ? soft : hard};
   rr.setRectRadii(b, rad);
-  // at rest: the colour of what it stands on, so only its small arrow says it is there. Under the pointer: a button
-  c->drawRRect(rr, fillP(flatLook() ? shaded(hot ? pageTheme().strip : pageTheme().panel) : pageC(hot ? 0xff2e3038 : 0xff17181c)));
-  if (hot && !flatLook()) {
+  // at rest: the colour of the bar it belongs to. Under the pointer: a button
+  const SkColor face = flatLook() ? shaded(hot ? pageTheme().strip : pageTheme().panel) : pageC(hot ? 0xff2e3038 : 0xff17181c);
+  c->drawRRect(rr, fillP(face));
+  if (flatLook() && !inBar) {
+    // a hairline round its free sides, as the bar's own; none where it joins the bar
+    SkPaint e = lineP(pageTheme().line, 1);
+    e.setAntiAlias(true);
+    c->save();
+    c->clipRect(lowRound ? SkRect::MakeLTRB(b.left(), b.top() + 1, b.right(), b.bottom()) : SkRect::MakeLTRB(b.left(), b.top(), b.right(), b.bottom() - 1));
+    SkRRect in = rr;
+    in.inset(0.5f, 0.5f);
+    c->drawRRect(in, e);
+    c->restore();
+  } else if (hot && !flatLook()) {
     SkPaint e = lineP(SkColorSetARGB(130, 0, 0, 0), 1);
     e.setAntiAlias(true);
     c->drawRRect(rr, e);
@@ -512,24 +522,19 @@ void MapHandle::paint(SkCanvas* c, const Ctx&) {
   chevron(c, b.centerX(), b.centerY() + dir * (nod * 0.7f - 0.2f), 3.6f, 2.4f, dir, pageC(hot ? 0xffffffff : 0xff6f7380), hot ? 1.4f : 1.2f);
 }
 
+// It only clicks (pick MR1): a press that slips a little is still a click, and never changes the Map's height.
 bool MapHandle::pointer(const PointerEvent& e, SkPoint p) {
   const bool in = bounds().makeOutset(hitPad, hitPad).contains(p.x(), p.y());
   if (e.button == 1) {
     if (e.kind == PointerEvent::Up && in && onMenu) onMenu({winRect().left() + p.x(), winRect().top() + p.y()});
     return true;
   }
-  const float wy = winRect().top() + p.y() * winScale();  // the handle goes with the Map's edge while it is dragged
-  if (e.kind == PointerEvent::Down) { fDown = true; fDrag = false; fDownY = wy; return true; }
-  if (e.kind == PointerEvent::Move && fDown) {
-    if (!fDrag && open && !keeps && onDrag && std::fabs(wy - fDownY) > 3) { fDrag = true; onDrag(0, 0); }
-    if (fDrag) onDrag(1, wy - fDownY);
-    return true;
-  }
+  if (e.kind == PointerEvent::Down) { fDown = true; return true; }
+  if (e.kind == PointerEvent::Move && fDown) return true;
   if (e.kind == PointerEvent::Up) {
-    const bool drag = fDrag;
-    fDown = fDrag = false;
-    if (drag) onDrag(2, 0);
-    else if (in && onClick) onClick();
+    const bool was = fDown;
+    fDown = false;
+    if (was && in && onClick) onClick();
     return true;
   }
   return false;

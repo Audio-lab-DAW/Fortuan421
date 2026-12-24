@@ -268,9 +268,18 @@ class ArrMapPanel : public View {
   void songChanged();
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOver(SkCanvas* c, const Ctx& x) override;
-  Cursor cursorAt(SkPoint p, uint32_t) const override { return p.y() < 4 || fResize ? Cursor::SizeV : Cursor::None; }
-  std::string hintAt(SkPoint p) const override { return p.y() < 4 ? "Drag: make the Map taller or shorter · Double-click: normal height" : ""; }
-  bool pointer(const PointerEvent& e, SkPoint p) override;  // the top edge: drag to make it taller or shorter
+  // Ilja's pick MR1 (24 Dec 2026): the Map's whole edge towards the tracks sizes it. The edge lights up under the pointer,
+  // a drag far past the smallest height hides the Map, a double-click brings the normal height back. Its tab only clicks.
+  static constexpr float kEdge = 5;     // points of the edge that take the drag
+  static constexpr float kMinH = 60, kMaxH = 320, kNormalH = 110;
+  static constexpr float kLetGo = 40;   // this far past the smallest height: letting go hides it
+  bool onEdge(SkPoint p) const { return fAtTop ? p.y() > bounds().height() - kEdge : p.y() < kEdge; }
+  bool edgeLit() const { return fEdgeHot || fResize; }
+  bool hidesOnUp() const { return fResize && fWillHide; }
+  std::function<void()> onHideDrag;     // let go far past the smallest height
+  Cursor cursorAt(SkPoint p, uint32_t) const override { return onEdge(p) || fResize ? Cursor::SizeV : Cursor::None; }
+  std::string hintAt(SkPoint p) const override { return fWillHide ? "Let go: hide the Map" : onEdge(p) || fResize ? "Drag: make the Map taller or lower · Far past the smallest: hide it · Double-click: normal height" : ""; }
+  bool pointer(const PointerEvent& e, SkPoint p) override;  // its edge towards the tracks
   View* overviewPane() const { return fOvPane; }
   MapCorner* specButton() const { return fCorner; }
   bool heatStereo = true, gridStereo = true, numsStereo = true;
@@ -304,7 +313,7 @@ class ArrMapPanel : public View {
   void waveMenu(SkPoint at);
   void specMenu(SkPoint at);
   float fLufsM = -70, fLufsS = -70, fLufsI = -70, fCorr = 0, fPeakDb = -200;
-  bool fResize = false, fAtTop = false;
+  bool fResize = false, fAtTop = false, fEdgeHot = false, fWillHide = false;
   float fY0 = 0, fH0 = 0;
   SkRect levelsRect() const;
   friend class MapToggle;

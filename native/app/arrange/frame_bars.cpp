@@ -1689,18 +1689,12 @@ void ArrangeScreen::buildBottom() {
     }
     placeBarParts();
   };
-  // ---- the Map's handle (pick MP1): a small tab half over the Map's edge; its menu holds the Map's other pictures
+  // ---- the Map's tab (picks MP1, then MT1 of 24 Dec): grown out of the bar's edge; its menu holds the Map's other pictures
   fHandleOwn = std::make_unique<MapHandle>();
   auto* mh = fMapHandle = static_cast<MapHandle*>(fHandleOwn.get());
   mh->onClick = [this] { toggleMap(true); };
   mh->onMenu = [this](SkPoint at) { mapMenu(at); };
-  mh->onDrag = [this, mh](int phase, float dy) {  // the handle stands on the edge that sizes the Map: a drag does that
-    if (!fMap || !mapShown()) return;
-    if (phase == 0) fMapH0 = fMap->panelHeight;
-    else if (phase == 1) fMap->setPanelHeight(fMapH0 + (mh->atTop ? dy : -dy));
-    else if (fMap->onHeight) fMap->onHeight(fMap->panelHeight);
-  };
-  mh->tip = "Show or hide the Map: stereo picture, spectrum, the song's wave, levels and the song overview. While the Map is only up under the pointer, a click keeps it. Drag: its height. Right-click: Spectrum, Visualizer";
+  mh->tip = "Show or hide the Map: stereo picture, spectrum, the song's wave, levels and the song overview. While the Map is only up under the pointer, a click keeps it. Its height: drag the Map's edge. Right-click: Spectrum, Visualizer";
   mh->cmd = "view.map";
   // ---- a narrow window: these take their small form or go to the second row, one after the other, until the bar fits
   const size_t mixFold = bar->folds.size();
@@ -1799,6 +1793,8 @@ void ArrangeScreen::buildBottom() {
   ga->sync(true);
   // the Map
   fMap = h->add<ArrMapPanel>(this);
+  // its edge, dragged far past its smallest height and let go there: it hides (pick MR1)
+  fMap->onHideDrag = [this] { if (mapShown()) toggleMap(); };
   analysers.opened = [this] { fSpecBtn->invalidate(); fMap->specButton()->invalidate(); };
   fBottom = h;
   analysers.window = [this] { return window(); };
@@ -2076,6 +2072,13 @@ bool MapChips::tick(double now) {
 
 void ArrMapPanel::pointerAt(SkPoint p, bool inside) {
   constexpr float kNear = 24;  // points around the row
+  {  // the edge that sizes the Map lights up under the pointer: not through its tab, a window or a menu over it
+    const SkRect r = winRect();
+    const float z = kEdge * winScale();
+    bool hot = inside && !hidden() && p.x() >= r.left() && p.x() <= r.right() && (fAtTop ? p.y() <= r.bottom() && p.y() > r.bottom() - z : p.y() >= r.top() && p.y() < r.top() + z);
+    if (hot) hot = window()->viewAt(p) == this;
+    if (hot != fEdgeHot) { fEdgeHot = hot; invalidate(); }
+  }
   fCorner->setClear(inside && winRect().contains(p.x(), p.y()));
   for (MapChips* r : fChips) {
     bool on = inside && r->winRect().makeOutset(kNear, kNear).contains(p.x(), p.y());
@@ -2093,7 +2096,7 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
   row();
   fit(1);
   height(panelHeight);
-  YGNodeStyleSetPadding(node(), YGEdgeTop, 3);  // the grip: drag to make the Map taller or shorter
+  YGNodeStyleSetPadding(node(), YGEdgeTop, kEdge);  // its edge: drag to make the Map taller or lower
   clips = true;
   outset = 0;
   tip = "";
@@ -2438,10 +2441,11 @@ void ArrMapPanel::songChanged() {
 
 void ArrMapPanel::paint(SkCanvas* c, const Ctx& x) {
   c->drawRect(area(), fillP(mapGround(x.th)));  // while it slides in, area() is the part that is out of its edge
-  const float top = area().top();
-  c->drawRect(SkRect::MakeXYWH(0, top, bounds().width(), 3), fillP(x.th.flat ? x.th.panel : pageC(0xff15171a)));
-  const float cx = bounds().centerX();
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(cx - 20, top + 1, 40, 2), 1, 1), fillP(pageC(SkColorSetARGB(hovered() ? 90 : 40, 255, 255, 255))));
+  const float w = bounds().width();
+  const float top = fAtTop ? bounds().height() - 3 : area().top();
+  c->drawRect(SkRect::MakeXYWH(0, top, w, 3), fillP(x.th.flat ? x.th.panel : pageC(0xff15171a)));
+  // the edge that sizes it: a line along all of it while the pointer is there or drags it; red when letting go hides the Map
+  if (edgeLit()) c->drawRect(SkRect::MakeXYWH(0, fAtTop ? bounds().height() - 2 : area().top(), w, 2), fillP(fWillHide ? x.th.rec : x.th.accent));
 }
 
 void ArrMapPanel::paintOver(SkCanvas* c, const Ctx& x) {}
@@ -2449,33 +2453,49 @@ void ArrMapPanel::paintOver(SkCanvas* c, const Ctx& x) {}
 void ArrMapPanel::setAtTop(bool on) {
   if (on == fAtTop) return;
   fAtTop = on;
-  YGNodeStyleSetPadding(node(), YGEdgeTop, on ? 0 : 3);
-  YGNodeStyleSetPadding(node(), YGEdgeBottom, on ? 3 : 0);
+  YGNodeStyleSetPadding(node(), YGEdgeTop, on ? 0 : kEdge);
+  YGNodeStyleSetPadding(node(), YGEdgeBottom, on ? kEdge : 0);
   relayout();
 }
 
 void ArrMapPanel::setPanelHeight(float h) {
-  h = std::clamp(h, 60.f, 320.f);
+  h = std::clamp(h, kMinH, kMaxH);
   if (h == panelHeight) return;
   panelHeight = h;
   height(h);
 }
 
 bool ArrMapPanel::pointer(const PointerEvent& e, SkPoint p) {
-  const bool grip = fAtTop ? p.y() > bounds().height() - 4 : p.y() < 4;  // the edge towards the tracks
-  if (e.kind == PointerEvent::Down && e.clicks == 2 && grip) { setPanelHeight(110); if (onHeight) onHeight(panelHeight); return true; }
+  const bool grip = onEdge(p);  // the edge towards the tracks
+  if (e.kind == PointerEvent::Down && e.button != 0) return false;
+  if (e.kind == PointerEvent::Down && e.clicks == 2 && grip) { setPanelHeight(kNormalH); if (onHeight) onHeight(panelHeight); return true; }
   if (e.kind == PointerEvent::Down && grip) {
     fResize = true;
+    fWillHide = false;
     fY0 = winRect().top() + p.y() * winScale();
     fH0 = panelHeight;
+    invalidate();
     return true;
   }
   if (e.kind == PointerEvent::Move && fResize) {
     const float wy = winRect().top() + p.y() * winScale();
-    setPanelHeight(fH0 - (fAtTop ? fY0 - wy : wy - fY0));
+    const float want = fH0 - (fAtTop ? fY0 - wy : wy - fY0);
+    const bool hide = want < kMinH - kLetGo;
+    if (hide != fWillHide) { fWillHide = hide; invalidate(); }
+    setPanelHeight(want);
     return true;
   }
-  if (e.kind == PointerEvent::Up && fResize) { fResize = false; if (onHeight) onHeight(panelHeight); return true; }
+  if (e.kind == PointerEvent::Up && fResize) {
+    const bool hide = fWillHide;
+    fResize = fWillHide = false;
+    invalidate();
+    if (hide) {  // it goes, and comes back as tall as it was
+      setPanelHeight(fH0);
+      if (onHeight) onHeight(panelHeight);
+      if (onHideDrag) onHideDrag();
+    } else if (onHeight) onHeight(panelHeight);
+    return true;
+  }
   return false;
 }
 
