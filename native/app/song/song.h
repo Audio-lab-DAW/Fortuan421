@@ -376,6 +376,14 @@ class Song {
   bool openStretch(const std::vector<std::string>& ids, Stretch& s) const;  // with all repeats of each; false = nothing to stretch
   double stretchBy(const Stretch& s, double k, bool left) const;            // k within what these clips allow
   bool stretchClips(const Stretch& s, double k, bool left, bool live);      // k times as long as in `was`; left: their end stays
+  // ---- what is in the clips moves, the clips stay (Shift+Alt-drag, as in Live). from = the clips that have room for it, least
+  // and most = how far (beats, + = later): audio stays within its recording, notes go as far as you like
+  struct Slip {
+    std::vector<std::pair<std::string, fm::Value>> from, was;
+    double least = -1e9, most = 1e9;
+  };
+  bool openSlip(const std::vector<std::string>& ids, Slip& s, bool chains = true) const;  // chains: with all repeats of each; false = nothing has room
+  bool slipClips(const Slip& s, double d, bool live);                                    // d beats from where it was in `was`
   std::vector<std::string> chainOf(const std::string& id) const;  // the repeats in time order; a lone clip = itself
   bool unlockRepeat(const std::string& id);  // this repeat becomes a clip of its own, no longer linked
   bool repeatClip(const std::string& id, double end, bool live);                  // the chain of repeats reaches `end`

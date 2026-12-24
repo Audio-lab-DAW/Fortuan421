@@ -568,7 +568,7 @@ void installClips(AppCore& app, Reg& C) {
     ap->ui().notify(n == 1 ? "The clip is unique now: its edits stay its own." : std::to_string(n) + " clips are unique now.", 0);
   });
   C("clip.dragCopy", "Duplicate clips: start dragging with Shift held", "Edit", "copy drag shift alt duplicate",
-    [ap] { ap->ui().notify("Shift-drag (or Alt-drag) a clip to copy it; Alt+Shift-drag makes a linked copy.", 0); });
+    [ap] { ap->ui().notify("Shift-drag (or Alt-drag) a clip to copy it; Shift+Cmd/Ctrl-drag makes a linked copy.", 0); });
   C("clip.marquee", "Select clips with a rectangle", "Edit", "marquee box select rectangle",
     [ap] { ap->ui().notify("Drag on an empty part of the arrangement (or right-drag anywhere) to select the clips in the box.", 0); });
   C("clip.dropToAudio", "Drop, copy or paste a MIDI clip on an audio track: it is bounced to audio", "Edit", "bounce midi audio render",

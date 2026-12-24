@@ -1843,6 +1843,112 @@ void testStretch(Rig& R) {
   }
 }
 
+// Shift+Alt-drag: what is in a clip moves, the clip stays; with a time range only the part in it
+void testSlip(Rig& R) {
+  R.fresh();
+  R.A->view().ppb = 40;
+  R.A->view().x0 = 0;
+  R.A->viewChanged();
+  R.settle();
+  constexpr uint32_t kSlip = kShift | kAlt;
+  auto at = [&](int t, double beat) {
+    const SkRect w = R.A->timeline()->winRect();
+    return SkPoint{w.left() + (float)((beat - R.A->view().x0) * R.A->view().ppb), w.top() + R.A->rowTop(t) - R.A->view().y0 + R.A->rowHeight(t) * .6f};
+  };
+  auto drag = [&](SkPoint p, double beats, uint32_t mods) {
+    const float d = (float)(beats * R.A->view().ppb);
+    R.at(PointerEvent::Move, p.x(), p.y(), 0, 0, mods);
+    R.at(PointerEvent::Down, p.x(), p.y(), 0, 1, mods);
+    for (float k : {.3f, 1.3f, .8f, 1.f}) { R.at(PointerEvent::Move, p.x() + d * k, p.y(), 0, 0, mods); R.frame(); }
+    R.at(PointerEvent::Up, p.x() + d, p.y(), 0, 1, mods);
+    R.settle(.2);
+  };
+  auto same = [](double a, double b) { return std::fabs(a - b) < 1e-5; };
+  auto undo = [&] { R.A->undo(); R.settle(.1); };
+  auto song = [&] { return fm::json::toText(R.S->value()); };
+  const std::string was = song();
+
+  // notes: both ways, the clip where it was
+  drag(at(2, 2.5), 1, kSlip);
+  const song::Clip* c = R.clip("m1");
+  check(c->start == 0 && same(c->len, 4) && same(c->off, -1) && R.S->clipNotes("m1").size() == 6, "Shift+Alt-drag on a MIDI clip: its notes play a beat later, the clip stays (" + std::to_string(c->off) + ")");
+  check(R.S->history().undoSteps().back().label == "Slip clips", "the step is called Slip clips");
+  check(R.A->sel == std::set<std::string>{"m1"}, "the slipped clip is the selected one");
+  R.shot("slip_midi");
+  drag(at(2, 2.5), -2, kSlip);
+  check(same(R.clip("m1")->off, 1) && !R.A->pianoRoll()->isOpen(), "and back past where it was; a second quick drag opens nothing");
+  undo();
+  undo();
+  check(song() == was, "one undo step each");
+  drag(at(2, 2.5), 1.13, kSlip);
+  const double snapped = R.clip("m1")->off;
+  undo();
+  drag(at(2, 2.5), 1.13, kSlip | kPrimary);
+  check(same(snapped, -1) && std::fabs(R.clip("m1")->off + 1.13) < .03, "in grid steps, with Cmd / Ctrl freely");
+  undo();
+  drag(at(2, 3.95), -1, kSlip);
+  check(same(R.clip("m1")->off, 1) && same(R.clip("m1")->len, 4), "on the clip's edge it slips too");
+  undo();
+  R.A->select({"m1", "m2"}, false);
+  drag(at(2, 2.5), -1, kSlip);
+  check(same(R.clip("m1")->off, 1) && same(R.clip("m2")->off, 1) && R.A->sel.size() == 2, "all selected clips slip together");
+  undo();
+  check(song() == was, "in one undo step");
+
+  // audio: within its recording
+  R.A->select({}, false);
+  drag(at(0, 9.5), 1, kSlip);
+  check(same(R.clip("c3")->off, 1) && R.clip("c3")->start == 8 && same(R.clip("c3")->len, 4), "an audio clip slips");
+  drag(at(0, 9.5), 6, kSlip);
+  check(same(R.clip("c3")->off, 0), "not past the start of its recording");
+  drag(at(0, 9.5), -9, kSlip);
+  check(same(R.clip("c3")->off, 4), "nor past its end");
+  while (song() != was && R.S->canUndo()) undo();
+  drag(at(1, 2.5), 1, kSlip);
+  check(song() == was, "a clip that plays its whole recording has no room");
+
+  // a time range: only that part, on every track in it
+  auto range = [&](double a, double b, int t0, int t1) {
+    ui::ArrangeScreen::Range r;
+    r.a = a; r.b = b;
+    r.top = R.S->tracks[(size_t)t0].id + "|";
+    r.bottom = R.S->tracks[(size_t)t1].id + "|";
+    R.A->setRange(r);
+    R.settle(.1);
+  };
+  auto piece = [&](int t, double start) -> const song::Clip* {
+    for (const song::Clip& k : R.S->tracks[(size_t)t].clips) if (same(k.start, start)) return &k;
+    return nullptr;
+  };
+  range(2, 4, 1, 2);
+  drag(at(1, 3), 1, kSlip);
+  const song::Clip *a0 = piece(1, 0), *a1 = piece(1, 2), *a2 = piece(1, 4), *n1 = piece(2, 2);
+  check(a0 && a1 && a2 && n1 && same(a0->off, 0) && same(a1->off, 1) && same(a1->len, 2) && same(a2->off, 4) && same(n1->off, 1), "with a time range only the part in it slips, audio and MIDI, and the rest stays");
+  R.shot("slip_range");
+  undo();
+  check(song() == was, "the cuts and the slip are one undo step");
+  range(2, 4, 1, 1);
+  drag(at(1, 3), .1, kSlip);
+  check(song() == was, "a range that does not slip is not cut either");
+  R.A->setRange({});
+
+  // repeats go together; Shift+Cmd / Ctrl makes linked copies now
+  song::Song::Repeats r;
+  R.S->openRepeats("m1", r);
+  R.S->layRepeats(r, 0, 8, false);
+  R.A->edited(true);
+  R.A->select({}, false);
+  drag(at(2, 2.5), 1, kSlip);
+  const auto ch = R.S->chainOf("m1");
+  check(ch.size() == 2 && same(R.clip(ch[0])->off, -1) && same(R.clip(ch[1])->off, -1), "a repeated clip slips in all its repeats");
+  while (song() != was && R.S->canUndo()) undo();
+  R.A->edited(true);
+  R.A->select({}, false);
+  drag(at(2, 9.5), 8, kShift | kPrimary);
+  const std::string link = R.val("m2").get("link").isStr() ? std::string(R.val("m2").get("link").str()) : "";
+  check(!link.empty() && R.S->tracks[2].clips.size() == 3, "Shift+Cmd / Ctrl-drag makes a linked copy");
+}
+
 int main(int argc, char** argv) {
   gOut = "clip-menu-out";
   std::string only;  // dock: just the clip devices in the dock
@@ -1880,10 +1986,11 @@ int main(int argc, char** argv) {
       testModes(R);
     }
     if (only.empty() || only == "stretch") testStretch(R);
+    if (only.empty() || only == "slip") testSlip(R);
     if (only.empty() || only == "slices") testLongSlices(R);
     if (only == "join") testJoin(R);
     else if (only == "warp") { testWarpTools(R); testWarpLive(R); }
-    else if (only != "generate" && only != "slices" && only != "stretch") testDock(R);
+    else if (only != "generate" && only != "slices" && only != "stretch" && only != "slip") testDock(R);
     if (only.empty() || only == "generate") testGenerate(R);
   }
   std::printf("%d checks, %d failed\n", gChecks, gFails);

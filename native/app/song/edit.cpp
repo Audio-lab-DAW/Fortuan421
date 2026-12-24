@@ -396,6 +396,82 @@ bool Song::setClipEdges(const std::string& id, double start, double len, bool li
   return done(t, live);
 }
 
+bool Song::openSlip(const std::vector<std::string>& ids, Slip& s, bool chains) const {
+  s = Slip();
+  std::set<std::string> in;
+  for (const std::string& id : ids)
+    for (const std::string& q : chains ? chainOf(id) : std::vector<std::string>{id}) in.insert(q);
+  struct Room { double lo = -1e9, hi = 1e9; int n = 0, all = 0; };
+  std::map<std::string, Room> room;  // the repeats of a clip have one
+  auto keyOf = [](const Value& c) { const std::string g = text(c.get("rg")); return g.empty() ? "c" + text(c.get("id")) : "r" + g; };
+  std::vector<std::pair<std::string, Value>> L;
+  for (const Track& t : tracks)
+    for (const Clip& k : t.clips) {
+      const Value c = clipValue(k.id);
+      Room& r = room[keyOf(c)];
+      ++r.all;
+      if (!in.count(k.id)) continue;
+      ++r.n;
+      L.push_back({k.id, c});
+      if (isMidi(c)) continue;
+      double full = contentEnd(c, bpm);
+      if (full <= 0)
+        if (const auto p = peaks.find(k.buf); p != peaks.end() && p->second.sr > 0) full = (double)p->second.frames / p->second.sr * bpm / 60;
+      const double off = num(c.get("off")), len = num(c.get("len"), 4), at = num(c.get("start"));
+      double hi = off, lo = full > 0 ? off + len - full : -1e9;
+      if (tempo.on() && runsFree(c)) {  // its offset counts beats of the first tempo
+        const double p = tempo.unline(tempo.line(at) - off);
+        hi = at - p;
+        if (full > 0) lo = tempo.unline(tempo.line(at + len) - full) - p;
+      }
+      r.lo = std::max(r.lo, std::min(0.0, lo));
+      r.hi = std::min(r.hi, std::max(0.0, hi));
+    }
+  std::map<std::string, std::string> own;  // repeats that move without the rest of their chain are a chain of their own
+  for (const auto& [id, v] : L) {
+    const std::string key = keyOf(v);
+    const Room& r = room[key];
+    if (r.hi - r.lo < 1e-6) continue;  // it plays its whole recording
+    s.least = std::max(s.least, r.lo);
+    s.most = std::min(s.most, r.hi);
+    Value c = v;
+    if (r.n < r.all) {
+      if (r.n < 2) c = unchained(c);
+      else {
+        std::string& g = own[key];
+        if (g.empty()) g = "rg" + rid();
+        c = with(c, "rg", Str(g));
+      }
+    }
+    s.was.push_back({id, v});
+    s.from.push_back({id, c});
+  }
+  return !s.from.empty();
+}
+
+bool Song::slipClips(const Slip& s, double d, bool live) {
+  d = std::clamp(d, s.least, s.most);
+  const bool same = std::fabs(d) < 1e-9;
+  fm::Tx t = tx("Slip clips", live);
+  bool any = false;
+  for (const auto& [id, v] : same ? s.was : s.from) {
+    int ti, ci;
+    if (!findClip(id, ti, ci)) continue;
+    Value c = v;
+    if (!same) {
+      const double off = num(c.get("off")), at = num(c.get("start"));
+      double to = off - d;
+      if (tempo.on() && runsFree(c)) to = tempo.line(at) - tempo.line(tempo.unline(tempo.line(at) - off) + d);
+      if (!isMidi(c)) to = std::max(0.0, to);
+      c = with(mapEnv(c, [d](double b) { return b + d; }), "off", N(std::round(to * 1e6) / 1e6));  // its envelopes move with what they shape
+      if (c.get("rgO").isNum()) c = with(c, "rgO", N(std::round((num(c.get("rgO")) + to - off) * 1e6) / 1e6));
+    }
+    t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips")), Seg::idx((uint32_t)ci)}, c);
+    any = true;
+  }
+  return any && done(t, live);
+}
+
 std::vector<std::string> Song::chainOf(const std::string& id) const {
   int ti, ci;
   if (!findClip(id, ti, ci)) return {};

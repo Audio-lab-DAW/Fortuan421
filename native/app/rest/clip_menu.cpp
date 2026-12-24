@@ -715,7 +715,7 @@ void copyEntries(Menu& m, AppCore* ap, const std::string& id, std::vector<MenuIt
   ui::ArrangeScreen* A = ap->arrangement();
   const song::Clip c = *clipOf(S, id);
   const std::string link = txt(S->clipValue(id).get("link"));
-  m.add("Duplicate as linked copy", [ap] { ap->frame().cmds.run("clip.linkedDup"); }, "An edit in one copy changes all of them", "⌥⇧-drag");
+  m.add("Duplicate as linked copy", [ap] { ap->frame().cmds.run("clip.linkedDup"); }, "An edit in one copy changes all of them", kPrimary == kCmd ? "⇧⌘-drag" : "Ctrl+Shift-drag");
   if (!link.empty() && S->chainOf(id).size() < 2) {  // (repeats share a link too: they have their own entries below)
     m.add("Make unique", [ap] { ap->frame().cmds.run("clip.unique"); }, "Break the link: its edits stay its own");
     m.add("Select linked copies", [A, S, link] {
