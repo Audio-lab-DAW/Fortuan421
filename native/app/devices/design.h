@@ -13,7 +13,7 @@
 //   "a [] b" = a pair of cuts (low cut and high cut): the band they leave stands between, the second dial fills from its far end.
 //   For secondary settings where a stack fills a column that dials would leave half empty (Ilja, 23 Dec 2026: dials may
 //   become sliders where that fits better). It does all a dial does (DevicePanel::wireSlider).
-//   or switch. A group named "~Name" floats: its dials stand free on the card, not in a sunk-in screen.
+//   or switch; "c:@tools" = the row of small buttons that change the whole picture (InstPic::tools). A group named "~Name" floats: its dials stand free on the card, not in a sunk-in screen.
 //   "{key} Name" = a group that shows only while that setting is on (not 0), "{!key} Name" = only while it is off. A control
 //   may stand in two groups that never show together. "& Name" = a group under the one before it, in the same column.
 //   The groups are packed into columns that use the card's whole height; the first column starts under the presets, the
@@ -26,6 +26,8 @@
 #include "devices/catalog.h"
 
 namespace fn::dev {
+
+inline constexpr const char* kToolsCell = "@tools";  // the row of the picture's tools, a "choice" that is no setting
 
 void applyDesign(DeviceDef& d);  // replaces d.tabs when there is a design for d.type; else nothing changes
 const char* designOf(const std::string& type, bool inst);  // the line, null = none

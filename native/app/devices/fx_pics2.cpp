@@ -36,8 +36,10 @@
 #include <cmath>
 #include <cstdlib>
 #include <functional>
+#include <set>
 
 #include "devices/inst_pics_kit.h"
+#include "devices/pic_tools.h"
 #include "devices/vol_shape.h"
 
 namespace fn::dev {
@@ -1817,6 +1819,7 @@ struct CurveJob {
              : on == vshape::Start::Hits ? "from each hit of " + by : (v.text("nf", "").empty() ? "from each note of " : "from one note of ") + by;
     } else {
       const std::string tgt = v.text("tgt", "vol");
+      if (tgt == "pan") rest = .5;
       says = tgt == "filter" ? "filter, down to " + hzText(v("fbase", 16000) * std::pow(2., -6 * depth / 100))
              : tgt == "pan" ? "pan, " + pct(depth) + " each way" : "volume, down to " + pct(100 - depth);
     }
@@ -2015,6 +2018,44 @@ bool shapeTwice(const DeviceDef& d, DeviceState& s, SkSize z, SkPoint p, std::ve
   return true;
 }
 
+// what the row of tools does with the curve (as the old app's buttons did)
+const std::vector<PicTool> kCurveTools = {{"inv", "Invert", "turn the curve upside down"}, {"rev", "Reverse", "the curve backwards"},
+                                          {"dbl", "Double", "the curve twice in the same time"}, {"flat", "Flat", "a straight line that leaves the sound as it is"},
+                                          {"rnd", "Random", "another curve, by chance"}};
+
+bool curveTool(const DeviceDef& d, DeviceState& s, const std::string& id, std::vector<std::string>& keys) {
+  const CurveJob job(d, s);
+  Curve P = job.P;
+  if (id == "flat") P = {{0, job.rest, 0}, {1, job.rest, 0}};
+  else if (id == "rnd") {  // points on sixteenths, a third of them right down; it ends where it began, so that it goes round without a jump
+    std::set<int> at;
+    for (const size_t n = 4 + (size_t)(toolChance() * 5); at.size() < n;) at.insert(1 + (int)(toolChance() * 15));
+    auto height = [] { return toolChance() < .33 ? 0. : std::round((.25 + toolChance() * .75) * 20) / 20; };
+    auto bend = [] { return toolChance() < .5 ? 0. : std::round((toolChance() * 1.4 - .7) * 20) / 20; };
+    const double edge = height();
+    P = {{0, edge, bend()}};
+    for (int i : at) P.push_back({i / 16., height(), bend()});
+    P.push_back({1, edge, 0});
+  } else if (P.size() < 2) return false;
+  else if (id == "inv") for (auto& q : P) q[1] = 1 - q[1];
+  else if (id == "rev") {
+    Curve Q;
+    for (size_t i = P.size(); i-- > 0;) Q.push_back({1 - P[i][0], P[i][1], i ? -P[i - 1][2] : 0});  // a piece's bend stands at its first point
+    P = Q;
+  } else if (id == "dbl") {
+    if (P.size() > 160) return false;  // finer than anyone can see or take hold of
+    Curve Q;
+    for (auto& q : P) Q.push_back({q[0] / 2, q[1], q[2]});
+    const bool closed = std::fabs(P.front()[1] - P.back()[1]) < 1e-6 && P.front()[0] < 1e-6 && P.back()[0] > 1 - 1e-6;
+    if (closed) Q.pop_back();  // the first half ends where the second begins: one point
+    for (auto& q : P) Q.push_back({.5 + q[0] / 2, q[1], q[2]});
+    P = Q;
+  } else return false;
+  setCurve(s, job.key, P);
+  keys.push_back(job.key);
+  return true;
+}
+
 // ================================================================================================= Step FX
 // Sixteen steps along the song's beat (dev_ftseq.h, StepFx): each does nothing or one of four things, with its own
 // amount. A row for each thing: a click in a row gives the step that effect, a click on it again takes it away; the
@@ -2161,6 +2202,19 @@ bool seqTap(const DeviceDef&, DeviceState& s, SkSize z, SkPoint p, std::vector<s
   return true;
 }
 
+const std::vector<PicTool> kStepTools = {kEarlier, kLater, {"rnd", "Random", "other steps, by chance"}, {"clr", "Clear", "no step does anything"}};
+bool seqTool(const DeviceDef&, DeviceState& s, const std::string& id, std::vector<std::string>& keys) {
+  std::vector<FxStep> st = fxSteps(s);
+  if (!stepTool(st, id, st.size(), FxStep{}, [] {
+        FxStep q;
+        if (toolChance() < .5) { q.t = 1 + (int)(toolChance() * 4); q.a = std::ceil(toolChance() * 8) / 8; }  // half of them do something
+        return q;
+      })) return false;
+  setFxSteps(s, st);
+  keys.push_back("steps");
+  return true;
+}
+
 // ================================================================================================= Tape Stop's steps
 // When the effect is on: a row of steps along the song's beat, each as long as the Step size, a lit one switches the
 // effect on for its length (dev_modulation.h: the list p.steps of 0 and 1, gone round for ever). No lit step: the
@@ -2180,6 +2234,20 @@ std::vector<int> stopSteps(const DeviceState& s) {
 SkRect stopCell(SkSize z, int i, int n) {
   const float L = 10, R = z.width() - 10, w = (R - L) / n;
   return SkRect::MakeLTRB(L + i * w + 1, z.height() - 22, L + (i + 1) * w - 1, z.height() - 8);
+}
+
+void setStopSteps(DeviceState& s, const std::vector<int>& st) {
+  std::vector<fm::Value> xs;
+  for (int q : st) xs.push_back(fm::Value::num(q));
+  s.nest["steps"] = fm::makeArr(std::move(xs));
+}
+
+bool stopTool(const DeviceDef&, DeviceState& s, const std::string& id, std::vector<std::string>& keys) {
+  std::vector<int> st = stopSteps(s);
+  if (!stepTool(st, id, st.size(), 0, [] { return toolChance() < .25 ? 1 : 0; })) return false;  // about one in four
+  setStopSteps(s, st);
+  keys.push_back("steps");
+  return true;
 }
 
 void stopStepsPaint(SkCanvas* c, SkSize z, const PicArgs& a) {
@@ -2210,9 +2278,7 @@ bool stopTap(const DeviceDef&, DeviceState& s, SkSize z, SkPoint p, std::vector<
     const SkRect r = stopCell(z, i, n).makeOutset(1, 4);
     if (!r.contains(p.x(), p.y())) continue;
     st[i] = !st[i];
-    std::vector<fm::Value> xs;
-    for (int q : st) xs.push_back(fm::Value::num(q));
-    s.nest["steps"] = fm::makeArr(std::move(xs));
+    setStopSteps(s, st);
     keys.push_back("steps");
     return true;
   }
@@ -2367,16 +2433,22 @@ void moreFxPics(std::map<std::string, InstPic>& o) {
   curve.tap = stripTap;
   curve.place = shapePlace;
   curve.head = shapeHead;
+  curve.tools = &kCurveTools;
+  curve.tool = curveTool;
   o["shaper"] = o["ftvs"] = o["ftms"] = curve;
   InstPic seq{260, seqPaint, seqHandles};
   seq.tap = seqTap;
   seq.press = seqPress;
   seq.place = seqPlace;
   seq.head = seqHead;
+  seq.tools = &kStepTools;
+  seq.tool = seqTool;
   o["ftsf"] = seq;
   o["tstop"].tap = stopTap;
   o["tstop"].place = stopPlace;
   o["tstop"].head = stopHead;
+  o["tstop"].tools = &kStepTools;
+  o["tstop"].tool = stopTool;
   o["tstop"].jump = InstPic::No;  // a press beside its one grab point is for the row of steps
   InstPic chord{236, chordPaint, chordHandles};
   chord.tap = chordTap;

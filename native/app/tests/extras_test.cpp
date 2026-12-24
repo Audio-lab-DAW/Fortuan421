@@ -406,6 +406,68 @@ void testShaperCurve(const std::string& out) {
   a.png("shaper-curve.png");
 }
 
+// the row of tools beside a drawn picture: a click on its sign and the same name in the picture's right-click menu change the
+// whole curve or row of steps in the song, each with one step to undo; Tape Stop's Trigger
+void testPicTools(const std::string& out) {
+  fs::remove_all(out + "/state");
+  fs::create_directories(out + "/state");
+  seed(R"({"bpm":120,"master":0,"tracks":[{"id":"ta","name":"Saw","kind":"inst","color":"#7a8bff","vol":0.8,"pan":0,"inst":{"preset":"saw"},"sends":{},"lanes":[],"clips":[],"fx":[
+       {"id":"ar","type":"arp","on":true,"p":{"steps":[{"v":0.5,"tr":12},{"v":1,"tr":0},{"v":1,"tr":0},{"v":1,"tr":0},{"v":1,"tr":0},{"v":1,"tr":0},{"v":1,"tr":0},{"v":1,"tr":0},{"v":1,"tr":0},{"v":1,"tr":0},{"v":1,"tr":0},{"v":1,"tr":0},{"v":1,"tr":0},{"v":1,"tr":0},{"v":1,"tr":0},{"v":1,"tr":0}]}},
+       {"id":"sq","type":"nseq","on":true,"p":{"n1":7,"n2":0,"n3":0,"n4":0,"n5":0,"n6":0,"n7":0,"n8":0,"steps":8}},
+       {"id":"sh","type":"shaper","on":true,"p":{"pts":[{"x":0,"y":0.25,"c":0.5},{"x":0.25,"y":1,"c":0},{"x":1,"y":0.25,"c":0}]}},
+       {"id":"ts","type":"tstop","on":true,"p":{"steps":[1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}}]}]})",
+       out + "/tools0.421");
+  App a(out, out + "/tools0.421", 3400);  // wide enough for all four
+  a.app->arrangement()->selectTrack(0);
+  a.settle();
+  auto tool = [&](const char* dev, const std::string& name) {  // a click on the sign whose hint starts with this name
+    ui::View* at = nullptr;
+    std::function<void(ui::View*)> go = [&](ui::View* v) { if (!v->hidden() && v->describe() == "picture tools") at = v; for (auto& k : v->children()) go(k.get()); };
+    go(a.dock()->chain()->panel(dev));
+    if (!at) { std::printf("     no tools in %s\n", dev); return false; }
+    for (float x = 3; x < at->bounds().width(); x += 4)
+      if (at->hintAt({x, 11}).rfind(name + ":", 0) == 0) {
+        const SkRect w = at->winRect();
+        a.click({w.left() + (x + 6) * w.width() / at->bounds().width(), w.centerY()});
+        return true;
+      }
+    std::printf("     no tool %s in %s\n", name.c_str(), dev);
+    return false;
+  };
+  auto undos = [&] { return a.song()->history().undoSteps().size(); };
+  auto undo = [&] { a.song()->undo(); a.app->arrangement()->edited(true); a.settle(.4); };
+  auto pts = [&](size_t i, const char* k) { return a.param(0, 2, "pts").at(i).get(k).num(); };
+  a.png("fx-tools.png");
+  size_t n = undos();
+  check(tool("sh", "Invert") && std::fabs(pts(0, "y") - .75) < 1e-9 && pts(1, "y") == 0 && undos() == n + 1, "LFO Shaper: a click on Invert turns the song's curve upside down, one step to undo");
+  undo();
+  check(pts(0, "y") == .25 && a.dock()->chain()->panel("sh")->picture()->handles().size() >= 3, "LFO Shaper: undo brings it back");
+  n = undos();
+  auto* P = a.dock()->chain()->panel("sh")->picture();
+  a.click({P->winRect().centerX(), P->winRect().centerY()}, 1);
+  check(a.find("Invert") && a.find("Reverse") && a.find("Double") && a.find("Flat") && a.find("Random"), "LFO Shaper: a right-click on the picture lists the same tools by name");
+  a.png("fx-tools-menu.png");
+  check(a.pick("Reverse") && a.param(0, 2, "pts").size() == 3 && pts(1, "x") == .75 && pts(1, "c") == -.5 && undos() == n + 1, "LFO Shaper: Reverse from that menu");
+  n = undos();
+  check(tool("ts", "Later") && a.param(0, 3, "steps").at(0).num() == 0 && a.param(0, 3, "steps").at(1).num() == 1 && undos() == n + 1, "Tape Stop: Later moves its step on");
+  check(tool("ar", "Later") && a.param(0, 0, "steps").at(1).get("tr").num() == 12 && a.param(0, 0, "steps").at(0).get("tr").num() == 0 && undos() == n + 2, "Arpeggiator: Later moves its steps, one step to undo");
+  check(tool("sq", "Earlier") && a.param(0, 1, "n8").num() == 7 && a.param(0, 1, "n1").num() == 0 && undos() == n + 3, "Step Sequencer: Earlier moves its row, one step to undo");
+  undo();
+  check(a.param(0, 1, "n1").num() == 7 && a.param(0, 1, "n8").num() == 0, "Step Sequencer: undo brings the whole row back");
+  // Trigger: the effect goes on for as long as the button is lit, whatever the steps do
+  ui::View* trig = nullptr;
+  std::function<void(ui::View*)> go = [&](ui::View* v) { if (!v->hidden() && v->describe() == "Trigger") trig = v; for (auto& k : v->children()) go(k.get()); };
+  go(a.dock()->chain()->panel("ts"));
+  check(trig != nullptr, "Tape Stop has its Trigger");
+  if (trig) {
+    auto sent = [&] { const Value fx = fm::scene::build(a.song()->value()).get("nodes").at(0).get("fx"); for (size_t i = 0; i < fx.size(); ++i) if (fx.at(i).get("type").str() == "tstop") return fx.at(i).get("p").get("hold"); return Value(); };
+    a.click({trig->winRect().centerX(), trig->winRect().centerY()});
+    check(a.param(0, 3, "hold").isBool() && a.param(0, 3, "hold").boolean() && sent().isBool() && sent().boolean(), "Tape Stop: Trigger holds the effect on, and the engine hears of it");
+    a.click({trig->winRect().centerX(), trig->winRect().centerY()});
+    check(!a.param(0, 3, "hold").boolean(), "Tape Stop: a second click lets go");
+  }
+}
+
 // the picture button's menu: Hover reveal and On the picture
 void testPictureControls(const std::string& out) {
   std::string err;
@@ -1791,6 +1853,7 @@ int main(int argc, char** argv) {
   if (pictures) {
     testPictureControls(out);
     testShaperCurve(out);
+    testPicTools(out);
     testFxSteps(out);
     testChordKeys(out);
     testKeystone(out);
@@ -2854,6 +2917,7 @@ int main(int argc, char** argv) {
   }
   if (gEngine <= 0) testPictureControls(out);
   if (gEngine <= 0) testShaperCurve(out);
+  if (gEngine <= 0) testPicTools(out);
   if (gEngine <= 0) testFxSteps(out);
   if (gEngine <= 0) testChordKeys(out);
   if (gEngine <= 0) testKeystone(out);

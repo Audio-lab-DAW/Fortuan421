@@ -22,6 +22,7 @@
 #include <memory>
 
 #include "devices/inst_pics_kit.h"
+#include "devices/pic_tools.h"
 
 namespace fn::dev {
 using namespace pic;
@@ -821,6 +822,26 @@ bool nseqTwice(const DeviceDef& d, DeviceState& s, SkSize z, SkPoint p, std::vec
   return true;
 }
 
+// the row of tools of the two devices whose steps are notes (key "c:steps": one edit of the whole row, one undo step)
+const std::vector<PicTool> kNoteTools = {kEarlier, kLater, {"rnd", "Random", "another row, by chance, from notes that fit together"},
+                                         {"clr", "Reset", "every step plays the note itself, none is silent"}};
+bool nseqTool(const DeviceDef& d, DeviceState& s, const std::string& id, std::vector<std::string>& keys) {
+  const RowBox g(V{d, s}, {260, 202});
+  struct Q { double n, v; };
+  std::vector<Q> st;
+  for (int i = 0; i < 16; ++i) st.push_back({g.n[i], std::round(g.q[i] * 100)});
+  static constexpr int kFits[] = {0, 0, 0, 3, 5, 7, 7, 10, 12, 12, -5, -12};
+  if (!stepTool(st, id, (size_t)g.steps, Q{0, 100}, [] {
+        return Q{(double)kFits[(size_t)(toolChance() * std::size(kFits))], toolChance() < .15 ? 0 : 60 + 10 * std::floor(toolChance() * 5)};
+      })) return false;
+  for (int i = 0; i < 16; ++i) {
+    s.v["n" + std::to_string(i + 1)] = st[(size_t)i].n;
+    s.v["v" + std::to_string(i + 1)] = st[(size_t)i].v;
+  }
+  keys.push_back("c:steps");
+  return true;
+}
+
 // ================================================================================================= Bend
 double bendRoot(double st, double most) { return (st < 0 ? -1 : 1) * std::sqrt(clampd(std::fabs(st) / most, 0, 1)); }  // small steps get room
 double bendBack(double u, double most) { return (u < 0 ? -1 : 1) * u * u * most; }
@@ -1247,6 +1268,14 @@ void arpHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&
   }));
 }
 
+bool arpTool(const DeviceDef& d, DeviceState& s, const std::string& id, std::vector<std::string>& keys) {
+  static constexpr int kUp[] = {-12, 0, 7, 12};
+  if (!stepTool(s.steps, id, (size_t)std::clamp((int)std::lround(V{d, s}("len", 16)), 1, 16), Step{}, [] {
+        return Step{toolChance() < .2 ? 0 : (55 + 5 * std::floor(toolChance() * 10)) / 100, toolChance() < .35 ? kUp[(size_t)(toolChance() * 4)] : 0};
+      })) return false;
+  keys.push_back("c:steps");
+  return true;
+}
 }  // namespace
 
 void noteFxPics(std::map<std::string, InstPic>& o) {
@@ -1280,8 +1309,13 @@ void noteFxPics(std::map<std::string, InstPic>& o) {
   InstPic row{260, nseqPaint, nseqHandles};  // drawn with the pointer: a press beside its one line is the pen
   row.press = nseqPress;
   row.twice = nseqTwice;
+  row.tools = &kNoteTools;
+  row.tool = nseqTool;
   o["nseq"] = row;
-  o["arp"] = InstPic{300, arpPaint, arpHandles};  // beside the grab points PictureView::stepPointer draws the steps
+  InstPic arp{300, arpPaint, arpHandles};  // beside the grab points PictureView::stepPointer draws the steps
+  arp.tools = &kNoteTools;
+  arp.tool = arpTool;
+  o["arp"] = arp;
 }
 
 }  // namespace fn::dev

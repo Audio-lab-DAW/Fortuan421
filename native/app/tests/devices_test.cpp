@@ -1206,6 +1206,85 @@ int main(int argc, char** argv) {
               "Step FX, Tape Stop and Multi Shaper: the mark stands where the engine is");
         check(vshape::idle("ftvs", s, "nf") && vshape::idle("ftvs", s, "thr") && !vshape::idle("ftvs", s, "x2") && !vshape::idle("ftvs", s, "depth"), "a control that does nothing now is known");
       }
+      // the row of tools beside a drawn curve or a row of steps (InstPic::tools)
+      {
+        auto shape = [](const Curve& P, double x) {  // as the engine has it (dev_ftseq.h)
+          size_t i = 0;
+          while (i + 2 < P.size() && P[i + 1][0] <= x) ++i;
+          const auto &p = P[i], &q = P[i + 1];
+          double t = std::clamp((x - p[0]) / std::max(1e-6, q[0] - p[0]), 0., 1.);
+          t = p[2] >= 0 ? std::pow(t, 1 + p[2] * 3) : 1 - std::pow(1 - t, 1 - p[2] * 3);
+          return p[1] + (q[1] - p[1]) * t;
+        };
+        const Curve C = {{0, .2, .5}, {.3, 1, -.4}, {.7, .1, 0}, {1, .2, 0}};
+        for (auto [type, key] : {std::pair{"shaper", "pts"}, {"ftvs", "pts"}, {"ftms", "pts_flt"}}) {
+          const DeviceDef* d = Catalog::get().fx(type);
+          const InstPic* pic = fxPic(type);
+          DeviceState s = DeviceState::fresh(*d, "t");
+          setCurve(s, key, C);
+          std::vector<std::string> ks1;
+          bool all = pic->tools && pic->tools->size() == 5 && pic->tool;
+          auto run = [&](const char* id) { ks1.clear(); all = all && pic->tool(*d, s, id, ks1) && ks1 == std::vector<std::string>{key}; return curveOf(s, key); };
+          auto like = [&](const Curve& P, const std::function<double(double)>& want) { bool ok = P.size() > 1; for (double x = .013; ok && x < 1; x += .031) ok = std::fabs(shape(P, x) - want(x)) < 1e-6; return ok; };
+          const std::string who = d->name;
+          check(like(run("inv"), [&](double x) { return 1 - shape(C, x); }) && like(run("inv"), [&](double x) { return shape(C, x); }), (who + ": Invert turns the curve upside down, twice gives it back").c_str());
+          check(like(run("rev"), [&](double x) { return shape(C, 1 - x); }) && like(run("rev"), [&](double x) { return shape(C, x); }), (who + ": Reverse plays it backwards with its bends, twice gives it back").c_str());
+          const Curve two = run("dbl");
+          check(two.size() == 7 && like(two, [&](double x) { return shape(C, x < .5 ? x * 2 : x * 2 - 1); }), (who + ": Double has it twice, with one point where they meet").c_str());
+          for (int i = 0; i < 9 && all; ++i) { ks1.clear(); if (!pic->tool(*d, s, "dbl", ks1)) break; }
+          check(curveOf(s, key).size() <= 320, (who + ": Double stops before the curve is too fine to take hold of").c_str());
+          bool fine = true, other = false;
+          Curve last;
+          for (int i = 0; i < 40; ++i) {
+            const Curve r = run("rnd");
+            fine = fine && r.size() >= 5 && r.size() <= 12 && r.front()[0] == 0 && r.back()[0] == 1 && r.front()[1] == r.back()[1];
+            for (size_t k = 0; k < r.size(); ++k) fine = fine && r[k][1] >= 0 && r[k][1] <= 1 && std::fabs(r[k][2]) <= 1 && (!k || r[k][0] > r[k - 1][0]);
+            other = other || (i && r != last);
+            last = r;
+          }
+          check(fine && other, (who + ": Random makes another curve each time, in order and without a jump at its end").c_str());
+          const Curve flat = run("flat");
+          check(flat.size() == 2 && flat[0][1] == flat[1][1] && flat[0][1] == 1, (who + ": Flat leaves the sound as it is").c_str());
+          check(all, (who + ": every tool changes that one curve").c_str());
+        }
+        DeviceState pan = DeviceState::fresh(*Catalog::get().fx("shaper"), "t");
+        pan.s["tgt"] = "pan";
+        std::vector<std::string> ks1;
+        fxPic("shaper")->tool(*Catalog::get().fx("shaper"), pan, "flat", ks1);
+        check(curveOf(pan, "pts").at(0)[1] == .5, "LFO Shaper on Pan: Flat stands in the middle");
+        auto steps = [&](const char* type, DeviceState& s, const char* id) { ks1.clear(); return fxPic(type)->tool(*Catalog::get().fx(type), s, id, ks1) && ks1.size() == 1; };
+        DeviceState st = DeviceState::fresh(*Catalog::get().fx("tstop"), "t");
+        auto row = [&] { std::string o; const fm::Value x = st.nest["steps"]; for (size_t i = 0; i < x.size(); ++i) o += x.at(i).num() ? '1' : '0'; return o; };
+        std::vector<fm::Value> on;
+        for (char c : std::string("1100000000000010")) on.push_back(fm::Value::num(c - '0'));
+        st.nest["steps"] = fm::makeArr(std::move(on));
+        check(steps("tstop", st, "shl") && row() == "1000000000000101" && steps("tstop", st, "shr") && row() == "1100000000000010" && steps("tstop", st, "shr") && row() == "0110000000000001" &&
+                  steps("tstop", st, "rnd") && row().size() == 16 && steps("tstop", st, "clr") && row() == "0000000000000000",
+              "Tape Stop: Earlier and Later move the steps round, Clear takes them away");
+        DeviceState sf = DeviceState::fresh(*Catalog::get().fx("ftsf"), "t");
+        fm::ObjBuilder one;
+        one.set(fm::key("t"), fm::Value::num(3));
+        one.set(fm::key("a"), fm::Value::num(.25));
+        sf.nest["steps"] = fm::makeArr({one.build()});
+        auto lit = [&] { std::string o; const fm::Value x = sf.nest["steps"]; for (size_t i = 0; i < x.size(); ++i) if (x.at(i).get("t").num()) o += std::to_string(i) + ":" + std::to_string((int)x.at(i).get("t").num()) + " "; return o; };
+        const bool f1 = steps("ftsf", sf, "shl") && lit() == "15:3 " && sf.nest["steps"].at(15).get("a").num() == .25, f2 = steps("ftsf", sf, "shr") && lit() == "0:3 ", f3 = steps("ftsf", sf, "clr") && lit().empty();
+        check(f1 && f2 && f3, "Step FX: a step moves with its effect and its amount");
+        DeviceState sq = DeviceState::fresh(*Catalog::get().fx("nseq"), "t");
+        sq.v["steps"] = 4;
+        for (int i = 1; i <= 16; ++i) { sq.v["n" + std::to_string(i)] = i; sq.v["v" + std::to_string(i)] = i * 5; }
+        const bool q1 = steps("nseq", sq, "shl") && sq.v["n1"] == 2 && sq.v["n4"] == 1 && sq.v["v4"] == 5 && sq.v["n5"] == 5 && ks1[0] == "c:steps";
+        const bool q2 = steps("nseq", sq, "shr") && sq.v["n1"] == 1 && sq.v["n4"] == 4 && steps("nseq", sq, "clr") && sq.v["n1"] == 0 && sq.v["v16"] == 100;
+        check(q1 && q2, "Step Sequencer: only the steps that play move round");
+        bool inside = true;
+        for (int i = 0; i < 40; ++i) { steps("nseq", sq, "rnd"); for (int k = 1; k <= 16; ++k) inside = inside && std::fabs(sq.v["n" + std::to_string(k)]) <= 24 && sq.v["v" + std::to_string(k)] >= 0 && sq.v["v" + std::to_string(k)] <= 100; }
+        check(inside, "Step Sequencer: Random stays inside the dials");
+        DeviceState ar = DeviceState::fresh(*Catalog::get().fx("arp"), "t");
+        for (int i = 0; i < 16; ++i) ar.steps[(size_t)i] = Step{(i + 1) / 20., i};
+        ar.v["len"] = 8;
+        const bool a1 = steps("arp", ar, "shr") && ar.steps[0].tr == 7 && ar.steps[1].tr == 0 && ar.steps[8].tr == 8 && std::fabs(ar.steps[0].v - .4) < 1e-9;
+        const bool a2 = steps("arp", ar, "shl") && ar.steps[0].tr == 0 && ar.steps[7].tr == 7 && steps("arp", ar, "clr") && ar.steps[3].tr == 0 && ar.steps.size() == 16;
+        check(a1 && a2, "Arpeggiator: only the steps inside the pattern's length move round");
+      }
       const InstPic* kp = fxPic("kstone");
       DeviceState ks = kd ? DeviceState::fresh(*kd, "k2") : DeviceState();
       setPicKey(4, "dorian");

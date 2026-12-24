@@ -56,6 +56,8 @@ struct PicClock {
   double since = -1;  // beats since the last note that starts the device's curve (Volume Shaper), -1 = none yet
 };
 
+// a button that changes what the picture shows in one go (pic_tools.h): its id says which sign it has
+struct PicTool { const char *id, *name, *tip; };
 struct InstPic {
   float width = 196;
   void (*paint)(SkCanvas*, SkSize, const PicArgs&, const PicUi&) = nullptr;
@@ -85,6 +87,9 @@ struct InstPic {
   // moves: place = that spot, 0..1, or -1 for none; head = draws it and gives the box it takes (null canvas: only the box)
   double (*place)(const DeviceDef&, const DeviceState&, const PicClock&) = nullptr;
   SkRect (*head)(SkCanvas*, SkSize, const PicArgs&, double place) = nullptr;
+  // the buttons beside it ("c:@tools" in its design line) and its right-click menu; tool does one: true: the state changed, keys: what
+  const std::vector<PicTool>* tools = nullptr;
+  bool (*tool)(const DeviceDef&, DeviceState&, const std::string& id, std::vector<std::string>& keys) = nullptr;
   double (*tail)(const DeviceDef&, const DeviceState&) = nullptr;  // seconds it goes on moving after a note's end; null: its release
 };
 void addPics2(std::map<std::string, InstPic>& o);  // FX, Percussion, Plant, Sampler, Wavetable, Bounce (inst_pics2.cpp)

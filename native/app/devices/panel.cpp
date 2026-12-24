@@ -31,6 +31,8 @@
 #include "core/safe_text.h"
 #include "core/text.h"
 #include "devices/track_pick.h"
+#include "devices/design.h"
+#include "devices/pic_tools.h"
 #include "devices/vol_shape.h"
 #include "pianoroll/note_ops.h"
 #include "include/core/SkCanvas.h"
@@ -491,6 +493,7 @@ bool PictureView::handlePointer(const PointerEvent& e, SkPoint p) {
   }
   if (e.kind == PointerEvent::Down) {
     if (e.button == 1 && !fDrag && fInst->right && fInst->right(fD, fS, z, p, keys)) { sent(keys); return true; }
+    if (e.button == 1 && !fDrag && !fUi.draw && fInst->tools && onTools) { onTools({e.x, e.y}); return true; }
     if (e.button != 0) return false;
     if (fUi.draw) {
       fDrag = fPen = true;
@@ -1247,10 +1250,15 @@ View* DevicePanel::buildGroup(View* page, const Section& s, bool title) {
   View* picks = nullptr;
   auto choice = [&](const Cell& cell) {
     const ChoiceDef* ch = fD.choice(cell.k);
-    if (!ch) return;
+    const bool tools = cell.k == kToolsCell && fPic->inst() && fPic->inst()->tools;
+    if (!ch && !tools) return;
     if (!picks) {
       picks = body->add<View>();
       picks->row().gap(4).alignItems(3);
+    }
+    if (tools) {
+      picks->add<PicTools>(fPic->inst()->tools)->onPick = [this](const std::string& id) { runTool(id); };
+      return;
     }
     if (castChoice(ch->k)) { addCast(picks, ch); return; }
     if (!ch->check && !ch->action() && !ch->presets() && !tableChoice(ch->k) && !modelChoice(ch->k) && ChoiceStrip::fits(ch->opts)) {
@@ -1395,6 +1403,11 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
         size_t n = 0;
         float rowW = 0, rowH = 0;
         for (auto& cell : cells) {
+          if (cell.k == kToolsCell) {
+            const InstPic* pic = fPic->inst();
+            if (pic && pic->tools) { rowW += PicTools::kCell * (float)pic->tools->size(); rowH = std::max(rowH, PicTools::kH); }
+            continue;
+          }
           if (cell.choice) {
             const ChoiceDef* ch = fD.choice(cell.k);
             if (!ch) continue;
@@ -1593,6 +1606,7 @@ void DevicePanel::build() {
     sync();
     emit(k);
   };
+  fPic->onTools = [this](SkPoint at) { toolsMenu(at); };
   fPic->onHold = [this](const std::string& k, int phase) { if (fHost && fHost->touch) fHost->touch(fS, k, phase); };
   fPic->onHear = [this](int pitch, bool on) { if (fHost && fHost->hear) fHost->hear(fS.pad >= 0 ? 36 + fS.pad : pitch, on); };
   if (fD.inst && hearsVoice(fD.type)) fPic->voice = [this] { return voiceNow(); };
@@ -2131,6 +2145,29 @@ void DevicePanel::linkMenu(const std::string& key, SkPoint at) {
     items.push_back(m);
   }
   openMenu(*window(), items, at);
+}
+
+// one of the picture's tools: the whole curve or row of steps changes at once, one undo step
+void DevicePanel::runTool(const std::string& id) {
+  const InstPic* pic = fPic->inst();
+  std::vector<std::string> keys;
+  if (!pic || !pic->tool || !pic->tool(fD, fS, id, keys)) return;
+  fS.preset.clear();
+  sync();
+  fPic->invalidate();
+  for (auto& k : keys) emit(k);
+}
+
+void DevicePanel::toolsMenu(SkPoint at) {
+  if (!window() || !fPic->inst() || !fPic->inst()->tools) return;
+  std::vector<ui::MenuItem> items;
+  for (auto& t : *fPic->inst()->tools) {
+    ui::MenuItem m{t.name, [this, id = std::string(t.id)] { runTool(id); }};
+    m.icon = [id = std::string(t.id)](SkCanvas* c, SkPoint mid, SkColor ink) { drawToolSign(c, id, mid, ink); };
+    m.tip = t.tip;
+    items.push_back(std::move(m));
+  }
+  openMenu(*window(), std::move(items), at);
 }
 
 // a button that does something at once: the words Proxima Centauri speaks, State B and the way to it (Quasar, Proxima Centauri)

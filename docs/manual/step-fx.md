@@ -6,6 +6,11 @@ Step FX is a **16-step, song-locked multi-effect sequencer** that lets you chop,
 
 (Source of every name, range, and default below: `FTSF`, `ND('ftsf')`, `FXPRE.ftsf`, `HND.ftsf`, `ftSfP`, and `FTSF_WL` in `index.html`, plus `ftx::StepFx` in `native/engine/core/dev_ftseq.h` and `fx_defaults.h`. The recipes are starting points to tune by ear.)
 
+## In Fortuan (the native app, from 1.851)
+- The four small signs beside the picture change the whole row at once: **Earlier** and **Later** move it one step along (what leaves at one end comes back at the other), **Random** makes another one, **Clear** takes all steps away. A right-click on the picture lists the same by name. Each is one step to undo.
+- A step moves together with its effect and its amount.
+- The rest of this guide was written for the old web app; what it says about the panel can look different here.
+
 ## The idea in one minute
 1. **Drop Step FX onto a drum bus, synth loop, vocal, or master channel and pick a preset.** A newly added Step FX starts on **Stutters > Stutter on the last 16ths** (`Step: 1/16`, `Amount: 100%`, with steps `13` to `16` ramping Stutter from `50%` up to `100%` for an instant end-of-bar roll). Open **Preset** for **10 starting points** across **Stutters**, **Reverse and gate**, and **Crush and mix**.
 2. **Read the 16-step grid at a glance:**

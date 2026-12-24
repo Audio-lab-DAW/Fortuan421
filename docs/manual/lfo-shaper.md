@@ -6,6 +6,11 @@ LFO Shaper lets you draw any repeating curve and lock it to your song's tempo (o
 
 (Source of every name, range, and default below: `ND('shaper')`, `FXSPEC.shaper`, and `DVSTART.shaper` in `index.html`, and the native engine in `native/engine/core/dev_lfosh.h`. The recipes are starting points to tune by ear.)
 
+## In Fortuan (the native app, from 1.851)
+- The five small signs beside the picture change the whole curve at once: **Invert**, **Reverse**, **Double** (twice in the same time), **Flat** (a line that leaves the sound as it is) and **Random**. A right-click on the picture lists the same by name. Each is one step to undo.
+- With the target Pan, Flat stands in the middle.
+- The rest of this guide was written for the old web app; what it says about the panel can look different here.
+
 ## The idea in one minute
 1. **Drop LFO Shaper onto a pad, bass, synth chord, or drum loop and pick a preset.** A newly added LFO Shaper starts on **Trance gate > Gate 1/4 pulse** (`Target: Volume`, `Cycle length: 1 bar`, `Depth: 100%`, `Phase: 0%`, `Smooth segments: off`, four equal beat pulses). Open **Preset** for **32 starting points** across **Trance gate**, **Sidechain pump**, **Tremolo**, **Auto-pan**, **Filter**, and **Psytrance**.
 2. **Watch the live display:**

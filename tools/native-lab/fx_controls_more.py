@@ -4,6 +4,7 @@ Found by comparing, for every effect, the settings its engine reads with what ca
 
   delay, tdelay   Sync (the note value of the time; the presets carry it, a new one had no way to choose it) and Ping-pong
   side            Rate (the length of one pump; 1/4 when the song says nothing)
+  tstop           Trigger: the effect is on until it is switched off again, whatever the steps say (to play it live)
   trans           Low, Mid, High: the three bands that Split into bands works on
   pshift          Mix (the engine's own default is 100 %)
   ftvs            Volume Shaper: what starts its curve (Start, Note, Level), how many bands it splits the sound into, which of
@@ -54,6 +55,7 @@ SEL = {
     'delay': [SYNC, box('ping', 'Ping-pong')],
     'tdelay': [SYNC, box('ping', 'Ping-pong')],
     'side': [choice('sync', 'Rate', [(n, n) for n in NOTES], '1/4')],
+    'tstop': [box('hold', 'Trigger')],
     'trans': [box('bl', 'Low', True), box('bm', 'Mid', True), box('bh', 'High', True)],
     'ftvs': [choice('trig', 'Start', [('song', 'Bar lines'), ('note', 'Notes'), ('audio', 'Hits')]),
              choice('nf', 'Note', [('', 'Every note')]),  # the rest of its list: the notes of the track it starts from

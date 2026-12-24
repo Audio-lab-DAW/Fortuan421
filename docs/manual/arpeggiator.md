@@ -6,6 +6,11 @@ Arpeggiator is Fortuan's **step-sequenced MIDI arpeggiator**. Drop it on an inst
 
 (Source of every name, range, style, rate, formula, and preset below: `ND('arp')`, `ARS`, `arSteps`, `arp0`, `arSeq`, `MFXRUN.arp`, `arPush`, `SDIV`, `FXSPEC.arp`, `ARPST`, `mfxNotes`, `nbMfx`, `DVSTART.arp`, and `FXCAT` in `index.html`, plus `al::midi::Pass` in `native/engine/core/dev_midi.h`. The recipes are starting points to judge by ear.)
 
+## In Fortuan (the native app, from 1.851)
+- The four small signs beside the picture change the whole row at once: **Earlier** and **Later** move it one step along (what leaves at one end comes back at the other), **Random** makes another one, **Reset** makes every step play the note itself. A right-click on the picture lists the same by name. Each is one step to undo.
+- Only the steps inside the **Pattern length** move round.
+- The rest of this guide was written for the old web app; what it says about the panel can look different here.
+
 ## The idea in one minute
 1. **Add Arpeggiator to an instrument track with a MIDI clip:**
    - Click **＋ Add effect** → **MIDI** → **Arpeggiator** (in the Devices panel or Mixer).

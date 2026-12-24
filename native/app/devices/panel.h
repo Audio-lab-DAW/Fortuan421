@@ -162,6 +162,7 @@ class PictureView : public ui::View {
   bool tick(double now) override;
   int addBand(double hz, double db, std::string type = "", double q = 0);  // its number, -1 = there are 12 already
   SkPoint pressAt{0, 0};  // the last press, where a menu opens
+  std::function<void(SkPoint at)> onTools;  // a right-click on a picture with tools: their names as a menu, window coordinates
   std::function<void(const std::string& key, int phase)> onHold;  // the hand takes a value (0) or lets go (2)
   std::function<void(int pitch, bool on)> onHear;
   std::function<void(int pad, bool mute, int clicks)> onPad;  // Drum kit: a press on a pad, or on its M
@@ -443,6 +444,8 @@ class DevicePanel : public ui::View {
   bool holds(const std::string& when) const;           // does the setting say so now?
   bool parted(const View* v) const;                    // it stands in a group that does not show now
   void act(const ChoiceDef& ch);
+  void runTool(const std::string& id);  // the picture's tools (InstPic::tools): the buttons beside it and its right-click menu
+  void toolsMenu(SkPoint at);
   ui::Button *fPadName = nullptr, *fPadStack = nullptr;
   std::vector<std::pair<VoiceAsk, ui::Button*>> fVoice;
   std::string fVoiceShown;

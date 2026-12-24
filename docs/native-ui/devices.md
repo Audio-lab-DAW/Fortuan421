@@ -381,6 +381,14 @@ device goes to another track.
   as a still; only the strip the mark leaves and the one it reaches are drawn, and nothing while the mark stands or the
   picture is hidden. No timer. A cycle shorter than 0.1 s shows no mark.
 
+### The tools of a drawn picture (24 Dec 2026, `pic_tools.h`)
+- `InstPic::tools` names them (id, name, tip), `InstPic::tool` does one of them on the state and says which key changed. LFO
+  Shaper, Volume Shaper and Multi Shaper: Invert, Reverse, Double, Flat, Random (`curveTool`); Step FX, Tape Stop, Step
+  Sequencer and Arpeggiator: Earlier, Later, Random, Clear or Reset (`stepTool`).
+- The panel shows them twice: as a row of signs (`PicTools`, one drawn sign each, `drawToolSign`) where the design line has
+  `c:@tools`, and by name in the picture's right-click menu. A device with tools and no `c:@tools` in its line fails the test.
+- One tool is one step to undo: it reports one key that is not "live" (`pts`, `steps`, or `c:steps` where the steps are dials).
+
 ### The Volume Shaper's start and bands (24 Dec 2026, `vol_shape.h`)
 - Start (`p.trig`): `song` or nothing = the bar lines; `note` = the notes of a track (`p.src`), or one pitch of them (`p.nf`):
   `model/scene.h` hands the engine their beats as `p.tb` (`noteStarts`, muted clips and notes left out, a muted track kept);

@@ -6,6 +6,12 @@ Tape Stop / Stutter creates beat-synced DJ turntable stops, half-time drops, dou
 
 (Source of every name, range, and default below: the Tape Stop / Stutter panel, presets, display, handles, and `al-tstop` worklet in `index.html`, and the native engine in `native/engine/core/dev_modulation.h`. The recipes are starting points to tune by ear.)
 
+## In Fortuan (the native app, from 1.851)
+- **Trigger** holds the effect on until you click it again, whatever the steps do, so you can play it by hand while the song runs.
+- The four small signs beside the picture change the whole row at once: **Earlier** and **Later** move it one step along (what leaves at one end comes back at the other), **Random** makes another one, **Clear** takes all steps away. A right-click on the picture lists the same by name. Each is one step to undo.
+- Stop time is pale while the effect is not Tape stop, Stutter size while it is not Stutter: they do nothing then.
+- The rest of this guide was written for the old web app; what it says about the panel can look different here.
+
 ## The idea in one minute
 1. **Pick a preset or click steps on the grid.** A newly added Tape Stop / Stutter loads **Tape stop > Tape stop on bar end** (`Effect: Tape stop`, `Step size: 1/4`, `Stop time: 500 ms`, `Stutter size: 1/16`, **Step 4** active — beat 4 of bar 1 in a 4-bar cycle). Open **Preset** for 16 starting points across **Tape stop**, **Half and double**, **Reverse and stutter**, and **Psytrance**.
 2. **Read the two-part live display:**

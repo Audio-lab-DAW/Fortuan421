@@ -11,7 +11,8 @@ Volume Shaper lets you draw an exact volume curve and lock it sample-accurately 
 - **Bands** splits the sound in two or three. The strip under the curve shows them: click a band to let it follow the curve or not, drag the lines between them. **Follow**, **Low split** and **High split** do the same beside the picture. The group **Single bands** has 14 presets for it.
 - A white line shows where the song is in the curve on the bar lines and with notes. With hits only the engine hears them, so there is no line.
 - Controls that do nothing right now are pale: Level while the curve does not start from hits, the splits while the sound is whole.
-- The rest of this guide was written for the old web app. Its folded waveform, the trigger strip and the buttons Invert, Reverse, Double and Flat are not in the native app.
+- The five small signs beside the picture change the whole curve at once: **Invert**, **Reverse**, **Double** (twice in the same time), **Flat** (a line that leaves the sound as it is) and **Random**. A right-click on the picture lists the same by name. Each is one step to undo.
+- The rest of this guide was written for the old web app. Its folded waveform and the trigger strip are not in the native app.
 
 ## The idea in one minute
 1. **Drop Volume Shaper onto a bass, pad, synth, or bus and pick a preset.** A newly added Volume Shaper starts on **Sidechain > Kick duck 1/4** (`Start: On the bar lines`, `Bands: Whole sound`, `Length: 1/4 note`, `Snap: 1/16`, `Depth: 100%`, `Smooth: 1 ms`, `Offset: 0%`, carving a clean concave dip from `0%` back to `100%` over the first half of every beat). Open **Preset** for **19 starting points** across **Sidechain**, **Gates**, **Swells**, and **Psytrance and EDM**.

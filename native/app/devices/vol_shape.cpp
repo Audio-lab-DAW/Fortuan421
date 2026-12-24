@@ -61,6 +61,10 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
   // a note value sets the time, the dial waits until it is Milliseconds (or Free) again
   if (key == "time" && (type == "delay" || type == "tdelay")) { const std::string v = text(s, "sync", "free"); return !v.empty() && v != "free"; }
   if (key == "time" && (type == "bdelay" || type == "vdelay")) return text(s, "sync", "1/4") != "free";
+  if (type == "tstop") {  // two of its settings belong to one effect each
+    if (key == "stop") return text(s, "fx", "tape") != "tape";
+    if (key == "slen") return text(s, "fx", "tape") != "stutter";
+  }
   if (type == "shaper") {
     if (key == "rate") { const std::string v = text(s, "rsync", "free"); return !v.empty() && v != "free"; }
     if (key == "fbase") return text(s, "tgt", "vol") != "filter";
