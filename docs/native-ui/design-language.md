@@ -103,15 +103,15 @@ GS2 IC2 LB1 NU1 DN3):
 Kept as they are: the tempo box and the clock with ticks and T+, the loop ends' section colours, the cartouche pill, the
 animated assistant, the animations.
 
-Still open: how strong the impact in the wave is drawn (IM1 Faint, IM2 Soft, IM3 Strong; IM2 is proposed). Until a
-part below is built, the flat theme keeps today's dials, sliders and waves.
+Nothing is open. Until a part below is built, the app keeps today's dials and sliders.
 
 ## Dials, sliders and how a device is laid out
 
 Ilja picked the parts on 24 December (05:19) and left the placing open ("You decide where to put it", "it should all be
 practical", "visually explain things with the design language ... so someone understands visually what something is
-and does"). Every shape means one thing, so a control can be read before its name. Not built yet (step 5); the review
-page draws all of it, with five devices laid out by these rules.
+and does"). He approved the placing below the same morning (06:29: "everything looks really good for the dials ... all
+the rules look good ... This is what I wanted"). Every shape means one thing, so a control can be read before its
+name. Not built yet (step 5); the review page draws all of it, with five devices laid out by these rules.
 
 | Control (code on the review page) | Means | Where |
 | --- | --- | --- |
@@ -153,9 +153,10 @@ displays, a fixed sequence runs left to right, no more than three sizes, steps g
 and a fixed scale); Nielsen Norman Group on natural mappings, proximity and common region; a study that found no
 difference in speed between knobs and sliders (Gelineck and Serafin, NIME 2009), so room and meaning decide.
 
-Sound waves (Ilja, 24 December): the double wave stays; its outer layer gets a little lighter where a hit lands,
-blended in; hit marks stand on warped clips only. The recipe is in the project files (design-language/
-wave-impact-recipe.md) and is built by its own thread.
+Sound waves (Ilja, 24 December): the double wave stays; its outer layer gets lighter where a hit lands and fades back
+over the tail. How much: halfway between the two strengths he compared ("a mix between soft and strong"), at the
+hardest hit 54 % white mixed into the wave's colour and an alpha of 0.89. Hit marks stand on warped clips only. The
+recipe is in the project files (design-language/wave-impact-recipe.md) and is built by its own thread.
 
 ## Order of the roll-out
 
