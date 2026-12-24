@@ -83,7 +83,8 @@ void AppFrame::begin() {
   bool found = false;
   session = loadSession(host().settingsDir(), &found);
   perf.setDisplayHz(fHost.displayHz());
-  if (!fSafe) applyLook();
+  if (fSafe) fWin.setTheme(Theme::kDefault);
+  else applyLook();
   fLookFader = fWin.theme().lkFader;
   prefs.observe([this](const std::string& id) {
     if (id == "look.theme" && prefs.flag("look.follow")) {  // the other half than the computer's was picked by hand: keep it
