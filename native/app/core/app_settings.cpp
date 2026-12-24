@@ -27,6 +27,7 @@
 #include "devices/panel.h"
 #include "devices/preset_wheel.h"
 #include "mixer/mixer.h"
+#include "pianoroll/note_calm.h"
 #include "rest/autofreeze.h"
 #include "sha256.h"
 
@@ -344,6 +345,10 @@ void AppCore::wireSettings() {
     ui::measureLook = {p.flag("look.caliper"), p.flag("look.gridCross"), p.flag("look.waveScale"), p.flag("look.waveTone")};
     fArr->tonesChanged();
     ui::clipTint = (float)p.number("look.clipAlpha") / 60;
+    if (const int k = p.text("look.noteContrast") == "strong" ? 2 : p.text("look.noteContrast") == "medium" ? 1 : 0; k != ui::noteContrast) {
+      ui::noteContrast = k;
+      fUi.invalidateAll();
+    }
     ui::waveHover = p.flag("look.waveHover");
     dev::sketches = p.flag("look.sketches");
     dev::ModPicture::orbit = p.flag("look.lfoOrbit");
@@ -356,7 +361,7 @@ void AppCore::wireSettings() {
   };
   look();
   p.observe([this, look](const std::string& id) {
-    if (id != "look.density" && id != "look.clipAlpha" && id != "look.caliper" && id != "look.waveScale" && id != "look.waveTone" && id != "look.waveHover" && id != "look.sketches" && id != "look.lfoOrbit" && id != "look.loudSettle" && id != "look.barShrink" && id != "look.mixerButton" && id.rfind("look.grid", 0) != 0 && id.rfind("picker.", 0) != 0 && id != "performance.lightest") return;
+    if (id != "look.density" && id != "look.clipAlpha" && id != "look.caliper" && id != "look.waveScale" && id != "look.waveTone" && id != "look.waveHover" && id != "look.noteContrast" && id != "look.sketches" && id != "look.lfoOrbit" && id != "look.loudSettle" && id != "look.barShrink" && id != "look.mixerButton" && id.rfind("look.grid", 0) != 0 && id.rfind("picker.", 0) != 0 && id != "performance.lightest") return;
     look();
     fUi.invalidateAll();
   });

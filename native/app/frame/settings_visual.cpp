@@ -229,7 +229,7 @@ class ThemeDrop : public View {
 struct SubDef { const char* tab; const char* name; std::vector<const char*> heads; bool own = false; };
 const std::vector<SubDef>& subDefs() {
   static const std::vector<SubDef> v = {
-      {"look", "Theme and size", {"", "Background", "Arrangement grid", "Clips", "Size and motion", "Buttons"}},
+      {"look", "Theme and size", {"", "Background", "Arrangement grid", "Clips", "Note editor", "Size and motion", "Buttons"}},
       {"look", "On screen and night", {"Measuring", "Waveforms and drawings", "Night", "OLED care", "Focus"}},
       {"audio", "Sound card", {"Sound card", "Running now"}},
       {"audio", "Setups", {"Listening and Recording", "Interface and DAC"}},

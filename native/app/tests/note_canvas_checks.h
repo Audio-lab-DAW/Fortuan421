@@ -60,8 +60,47 @@ void noteCanvasChecks(T t) {
   // ---- names on notes and keys, light only on what is not selected
   check(C->notesDrawn == 7 && C->namesDrawn >= 4, "every note is drawn and wide ones say their name (" + std::to_string(C->namesDrawn) + ")");
   const int rowsSeen = (int)((C->gridBottom() - PrCanvas::RUL) / C->rowH);
-  check(C->rowH < 8.5f || C->keyNames >= rowsSeen, "every row of the keys says its name (" + std::to_string(C->keyNames) + " of " + std::to_string(rowsSeen) + ")");
+  check(C->rowH < 8.5f || (C->keyNames >= rowsSeen * 7 / 12 && C->keyNames < rowsSeen), "the white keys say their names, the black ones don't (" + std::to_string(C->keyNames) + " of " + std::to_string(rowsSeen) + " rows)");
   shot("canvas-window");
+  // ---- soft on the eyes: a note stands out by its body, its hairline is never near white, whatever the clip's colour
+  {
+    auto lum = [](SkColor c) {
+      auto one = [](unsigned v) { const double x = v / 255.0; return x <= 0.04045 ? x / 12.92 : std::pow((x + 0.055) / 1.055, 2.4); };
+      return 0.2126 * one(SkColorGetR(c)) + 0.7152 * one(SkColorGetG(c)) + 0.0722 * one(SkColorGetB(c));
+    };
+    auto ratio = [&](SkColor a, SkColor b) { const double x = lum(a) + 0.05, y = lum(b) + 0.05; return std::max(x, y) / std::min(x, y); };
+    const int was2 = ui::noteContrast;
+    double before = 0;
+    for (int level = 0; level < 3; ++level) {
+      ui::noteContrast = level;
+      double lo = 99, hi = 0, eLo = 99, eHi = 0, text = 99;
+      for (SkColor col : {0xff8f9bffu, 0xffe5b93cu, 0xff62d6a0u, 0xffee7a5fu, 0xffd07ae0u, 0xffa0a0a0u, 0xfffff36bu, 0xff1c3f8au})
+        for (bool light : {false, true}) {
+          const SkColor g = ui::calmGround(col, light);
+          const ui::CalmNotes k = ui::calmNotes(col, g, false, light);
+          for (SkColor b : {k.body0, k.body1}) { lo = std::min(lo, ratio(b, g)); hi = std::max(hi, ratio(b, g)); }
+          eLo = std::min(eLo, ratio(k.edge, g)); eHi = std::max(eHi, ratio(k.edge, g));
+          text = std::min(text, ratio(k.text, ui::mix(k.body1, k.body0, 0.75f)));
+        }
+      char s[160];
+      std::snprintf(s, sizeof s, "contrast %d: notes %.1f to %.1f, hairline %.1f to %.1f, names on notes from %.1f", level, lo, hi, eLo, eHi, text);
+      check(lo > 1.7 && hi < (level ? 5.5 : 3.2) && eHi < (level ? 11 : 6.5) && eLo > hi && text > 3.4 && lo > before, s);
+      before = lo;
+    }
+    ui::noteContrast = was2;
+    auto& prefs = app.frame().prefs;
+    prefs.set("look.noteContrast", frame::Json(std::string("medium")));
+    check(ui::noteContrast == 1, "Settings > Look > Contrast of the note editor: Medium");
+    frame();
+    shot("canvas-window-medium");
+    prefs.set("look.noteContrast", frame::Json(std::string("strong")));
+    check(ui::noteContrast == 2, "Strong");
+    frame();
+    shot("canvas-window-strong");
+    prefs.reset("look.noteContrast");
+    check(ui::noteContrast == 0, "Soft is the standard");
+    frame();
+  }
   R->selectIdx({noteAt(1, 65)}, false);
   frame();
   shot("canvas-window-lit");

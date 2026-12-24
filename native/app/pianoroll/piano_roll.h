@@ -511,6 +511,7 @@ class PrCanvas : public View {
   int noteAt(SkPoint p) const;      // topmost note under p, -1 = none
   int pressedKey = -1;
   bool needFit = false;             // fit on the next paint (the size is known only after layout)
+  bool onGlass = false;             // the window is glass: its ground lets half of it through
   std::string emptyHint;  // the line an editor without notes shows now
   int notesDrawn = 0, namesDrawn = 0, keyNames = 0, ghostsDrawn = 0, wavesBehind = 0, chordsDrawn = 0, paints = 0, waveDrawn = 0;
   // ---- the lane (canvas_lane.cpp): its names stand in the key column. A click on another name shows that lane, on the lit
@@ -536,7 +537,8 @@ class PrCanvas : public View {
 
  private:
   void drawKeys(SkCanvas* c, const Ctx& x, float gb);
-  struct NoteInk { SkColor body, edge, lamp, text, onLamp, mute; };
+  struct NoteInk { SkColor body, edge, lamp, text, onLamp, mute, soft, loud, flag; };  // soft, loud: the fill at velocity 0 and 1
+  SkColor fGround = 0xff1e2138;                         // what the notes stand on (set by paint)
   NoteInk noteInk(const Theme& th, bool bright) const;  // bright: a clip body that reads as light
   struct Lamps {                                        // the selected notes, by where they stand
     std::vector<std::vector<SkRect>> cols;

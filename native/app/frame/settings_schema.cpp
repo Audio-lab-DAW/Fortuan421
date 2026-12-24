@@ -82,6 +82,8 @@ std::vector<SettingTab> build() {
     S("look.tint", "Tint amount", 25, 0, 100, 1, " %", "0 is a plain grey", "colour saturation"),
     H("Clips"),
     S("look.clipAlpha", "Clip transparency", 60, 10, 100, 1, " %", "How strong a clip's own colour is. Lower is more see-through", "clips opacity"),
+    H("Note editor"),
+    C("look.noteContrast", "Contrast of the note editor", "soft", {"soft|Soft", "medium|Medium", "strong|Strong"}, "How far notes, names and lines stand out from the ground", "piano roll eyes calm brightness readable"),
     H("Arrangement grid"),
     S("look.gridBright", "Grid lines brightness", 30, 0, 100, 1, " %", "0 hides them", "arrangement lines"),
     T("look.gridTicks", "Thin lines between beats", true, "", "ticks sixteenths grid"),

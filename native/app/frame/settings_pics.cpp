@@ -224,6 +224,13 @@ void gridStyle(const P& p, const std::string& kind, bool afterEnd) {
   p.c->restore();
   if (afterEnd) p.line(-2, -12, -2, 12, p.acc, 1.4f);
 }
+// three notes on a grid, more or less clear
+void notePic(const P& p, float note, float grid) {
+  for (int i = 0; i < 4; ++i) p.line(-18 + i * 12, -11, -18 + i * 12, 11, p.dim(p.lo, grid), 1);
+  p.box(-17, -8, 14, 4.5f, p.dim(p.trk, note), 1);
+  p.box(-5, -1, 10, 4.5f, p.dim(p.trk, note), 1);
+  p.box(5, 5, 12, 4.5f, p.dim(p.trk, note), 1);
+}
 void playheadLook(const P& p, SkColor col, float w, int style = 1) {
   p.box(-20, -12, 40, 24, p.face, 3);
   p.box(-20, -12, 40, 5, p.dim(p.lo, 0.5f), 2);
@@ -377,6 +384,9 @@ const std::map<std::string, Entry>& table() {
       {"look.density=dense", {"Dense", [](const P& p) { p.rows(-18, -11, 36, 5, 3.2f, 1.5f); }}},
       {"look.density=today", {"Medium", [](const P& p) { p.rows(-18, -11, 36, 4, 4.4f, 1.6f); }}},
       {"look.density=roomy", {"Roomy", [](const P& p) { p.rows(-18, -11, 36, 3, 6.3f, 1.8f); }}},
+      {"look.noteContrast=soft", {"Soft", [](const P& p) { notePic(p, 0.5f, 0.25f); }}},
+      {"look.noteContrast=medium", {"Medium", [](const P& p) { notePic(p, 0.72f, 0.45f); }}},
+      {"look.noteContrast=strong", {"Strong", [](const P& p) { notePic(p, 1, 0.8f); }}},
       {"look.gridTicks", {"Beat lines", [](const P& p) { for (int i = 0; i <= 8; ++i) p.line(-18 + i * 4.5f, -10, -18 + i * 4.5f, 10, i % 4 == 0 ? p.dim(p.hi, 0.7f) : p.acc, i % 4 == 0 ? 1.4f : 0.9f); }}},
       {"look.grid4", {"Every 4 bars", [](const P& p) { for (int i = 0; i <= 8; ++i) p.line(-18 + i * 4.5f, -10, -18 + i * 4.5f, 10, i % 4 == 0 ? p.acc : p.dim(p.lo, 0.6f), i % 4 == 0 ? 1.8f : 0.9f); }}},
       {"look.caliper", {"Measuring line", [](const P& p) { p.box(-16, -9, 28, 9, p.trk, 2); p.line(-16, 6, 12, 6, p.unit, 1.2f); p.line(-16, 3, -16, 9, p.unit, 1.2f); p.line(12, 3, 12, 9, p.unit, 1.2f); p.arrow(12, -4.5f, 19, -4.5f, p.hi, 2.6f); }}},
