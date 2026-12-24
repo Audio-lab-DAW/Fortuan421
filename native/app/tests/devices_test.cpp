@@ -119,6 +119,7 @@ struct Rig {
     r->padding(10).alignItems(0);
     root = r.get();
     win.setRoot(std::move(r));
+    if (const char* t = std::getenv("FN_TEST_THEME")) win.setTheme(t);  // pictures of every part in another theme
   }
   void frame(bool full = false) {
     now += 1 / 60.0;

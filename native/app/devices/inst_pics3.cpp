@@ -152,6 +152,7 @@ void emitPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   if (S.img) {
     SkPaint p;
     p.setAlphaf(S.a);
+    if (ui::flatLook()) p.setBlendMode(SkBlendMode::kLighten);  // where nothing sounds the picture's well shows, not a black box in it
     c->drawImageRect(S.img, SkRect::MakeWH(G.W, G.H), SkSamplingOptions(SkFilterMode::kLinear), &p);
   }
   for (int f : {100, 1000, 10000}) {

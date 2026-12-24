@@ -618,8 +618,9 @@ void cockpitPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   // the reactor's pulse train: how many, how long
   const SkPoint t0 = G.at(14, 62), t1 = G.at(230, 84);
   const SkRect strip = SkRect::MakeLTRB(t0.x(), t0.y(), t1.x(), t1.y());
-  c->drawRoundRect(strip, strip.height() / 2, strip.height() / 2, fill(flatPage(0xd9060a14)));
-  c->drawRoundRect(strip, strip.height() / 2, strip.height() / 2, stroke(0x8c78c8f0, 1));
+  const float sr = flatCorner(strip.height() / 2);
+  c->drawRoundRect(strip, sr, sr, fill(withAlpha(wellGround(0xff060a14), .85f)));
+  c->drawRoundRect(strip, sr, sr, stroke(0x8c78c8f0, 1));
   const int ticks = (int)clampd(std::lround(v("ticks", 1)), 1, 32);
   const float half = (float)clampd(v("half", 100) / 100, .02, 1), stab = (float)v("stab", 100) / 100;
   for (int i = 0; i < ticks; ++i) {
