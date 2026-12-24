@@ -15,6 +15,8 @@ Found by comparing, for every effect, the settings its engine reads with what ca
   chord           its presets: the chord itself is the list `notes` (semitones from the played note, in strum order)
   util            Bass mono: below which note of the bass the sides are taken out (the engine's `bmf`)
   reverb          Pre-delay as a note value (`psync`)
+  drive           Model: which of Saturate's ten curves bends the sound (`mode`; without it the engine takes Rational). A
+                  preset leaves it as it is, as in the old app
   duck            Band Q: how narrow the band is that goes down with Only this band (`bq`)
   start           the preset a new effect starts with. The app gave it the dials' middle values and every choice's first
                   entry, so about 40 of 66 started otherwise than designed (a new Transient Shaper or Pitch & Formant did
@@ -67,6 +69,7 @@ SEL = {
               + [choice('prate', 'Each step', [(n, n) for n in ['1/4', '1/2', '1 bar', '2 bars', '4 bars']], '1 bar')]
               + [choice('r%d' % i, 'Ball %d' % i, [('', 'Same')] + [(n, n) for n in ['1/16', '1/8 triplet', '1/8', '1/8 dotted', '1/4 triplet', '1/4', '1/4 dotted', '1/2', '1 bar', '2 bars']]) for i in (2, 3, 4)],
     'util': [choice('bmf', 'Bass mono', [('0', 'Off')] + [(n, n + ' Hz') for n in ['60', '80', '100', '120', '150', '200', '300']], '0')],
+    'drive': [choice('mode', 'Model', [(n.lower(), n) for n in ['Tube', 'Tape', 'Soft', 'Rational', 'Fuzz', 'Diode', 'Sine', 'Clip', 'Fold', 'Rectify']], 'rational')],
     'reverb': [choice('psync', 'Pre-delay in', [('free', 'Milliseconds')] + [(n, n) for n in NOTES], 'free')],
     'trans': [box('bl', 'Low', True), box('bm', 'Mid', True), box('bh', 'High', True)],
     'ftvs': [choice('trig', 'Start', [('song', 'Bar lines'), ('note', 'Notes'), ('audio', 'Hits')]),

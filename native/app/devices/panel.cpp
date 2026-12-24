@@ -332,7 +332,11 @@ void PictureView::runs(double beat) {
 }
 
 void PictureView::told(const std::vector<float>& report) {
-  if (!moves() || !fInst->told || !window() || !fInst->told(report)) return;  // it fell silent: Moving ends by itself
+  if (!moves() || !fInst->told || !window()) return;
+  if (!fInst->told(report)) {  // nothing to show any more: Moving ends by itself, and shows that until then
+    if (fMove.on) fMove.notes.report = report;
+    return;
+  }
   static const std::vector<NoteIn> begin{{60, 1}}, none;
   if (!fMove.feed(fMove.on ? none : begin, 1, false, &report, now())) return;
   fStill.stale = true;

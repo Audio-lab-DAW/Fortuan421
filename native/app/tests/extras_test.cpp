@@ -646,7 +646,7 @@ void testPictureControls(const std::string& out) {
   }
   check(n > 40 && places >= 20 && bad.empty(), std::to_string(places) + " of " + std::to_string(n) + " effects have controls on the picture, none over another:" + bad);
   const std::string told = "," + a.app->arrangement()->engine().reportIds + ",";
-  check(told.find(",duck,") != std::string::npos && told.find(",snps,") != std::string::npos && told.find(",comp,") == std::string::npos, "the engine is asked for the reports of the effects whose picture shows them:" + told);
+  check(told.find(",duck,") != std::string::npos && told.find(",snps,") != std::string::npos && told.find(",comp,") != std::string::npos && told.find(",trans,") == std::string::npos, "the engine is asked for the reports of the effects whose picture shows them:" + told);
   a.png("pic-all.png");
   // every instrument, one per track: also clear of the picture's own grab points where there is room
   std::string tracks;

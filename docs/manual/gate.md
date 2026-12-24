@@ -6,6 +6,10 @@ Gate silences — or gently turns down — quiet noise, bleed, hum, and unwanted
 
 (Source of every name, range, and default below: the Gate panel, presets, display, and `al-gate` / `al-mxgate` worklets in `index.html`, and the native engine in `native/engine/core/dev_dynamics.h`. The recipes are starting points to tune by ear.)
 
+## In Fortuan (the native app, from 1.852)
+- While sound passes, a dot shows how loud it is on the curve. It is green while the gate is open; while it is closed, the amber line shows how far the sound is turned down, with the number in the corner.
+- The rest of this guide was written for the old web app; what it says about the panel can look different here.
+
 ## The idea in one minute
 1. **Pick a preset or drag right on the picture.** A newly added Gate loads **Drums > Tight kick** so it is ready to shape percussive tails right away. Open **Preset** for 20 starting points across **Drums**, **Bass and synth**, **Rhythmic**, **Vocal and general**, and **Psytrance** — or drag the threshold, hysteresis, and envelope dots directly on the display.
 2. **Read the two halves of the display:**
