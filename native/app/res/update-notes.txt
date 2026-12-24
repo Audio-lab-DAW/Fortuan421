@@ -1,4 +1,7 @@
 v1.852 Fortuan now starts in its flat theme. If you chose another theme yourself, it stays; Orbit night is in Settings, Look.
+v1.852 In the flat theme, tracks, clips, the Clips and Live views, the Browser, windows, menus and devices are flat now, with square corners and plain greys.
+v1.852 Lit buttons are clear blue, no longer violet.
+v1.852 The tempo number stands still while you drag it, and has three small decimals: drag them for hundredths, with Shift ten times finer.
 v1.852 Background brightness, tint and clip transparency work in the flat theme and in the looks of other DAWs.
 v1.852 Sing works now: it turns what you sing or beatbox into notes for any instrument, in the song's key.
 v1.852 Sing and Synapse have pictures you can drag.
