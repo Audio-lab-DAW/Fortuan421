@@ -254,6 +254,15 @@ void testChop(Rig& R) {
   check(R.even(0, 2, 2, 2) && R.S->tracks[0].clips.size() == 5, "Chop: with a time range only what lies in it");
   R.tap(Key::Z, kPrimary);
   check(R.song() == was, "Chop: the range's cuts and the pieces are one undo step");
+  A->setRange({0, 2, "t1|", "t1|"});
+  A->addRange();  // Shift by hand
+  A->setRange({4, 6, "t1|", "t1|"}, true);
+  R.down(Key::E, kPrimary);
+  R.down(Key::Up, kPrimary);
+  R.up(Key::E, kPrimary);
+  check(R.even(0, 0, 1, 2) && R.even(0, 4, 1, 2) && R.S->tracks[0].clips.size() == 7, "Chop: in several time ranges at once");
+  R.tap(Key::Z, kPrimary);
+  check(R.song() == was, "Chop: one undo for all of them");
   A->setRange({});
   A->select({"c1"}, false);
   R.app->frame().cmds.run("clip.chop16");

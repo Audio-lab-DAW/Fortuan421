@@ -599,7 +599,7 @@ void installDawCommands(AppCore& app) {
       R.run(a->range.on() ? "range.mute" : a->sel.empty() ? "track.mute" : "clip.mute");
     }));
   C("clip.split", "Split clip at the playhead (with a time range: at its edges)", "Edit", "split cut clip playhead range", S([](Screen* a, song::Song* s) {
-      if (a->range.on()) { if (s->splitRange(a->rangeSel())) a->edited(true); }
+      if (a->range.on()) a->rangeSplit();
       else a->splitAtPlayhead();
     }), nullptr, true);
   for (int n : {2, 3, 4, 6, 8, 16})

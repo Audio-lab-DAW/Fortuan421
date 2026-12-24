@@ -94,6 +94,7 @@ the Bitwig Studio user guide and its shortcut lists.
 | Cmd+Shift+X, Cmd+Shift+V | Cut time, paste time | Live, Bitwig |
 | U, Alt+U | Fold or unfold the track, every group | Live |
 | Up, Down | Select the track above, below | Live |
+| Cmd+Down, Cmd+Up | The next, previous take in the time range (without one: at the cursor) | Live |
 | Alt+Up, Alt+Down | Move the selected clips a track up, down | Fortuan |
 | Left, Right | Move the selected clips by a grid step (Shift: 4; snap off: 1/64 note) | Live, Bitwig |
 | Alt+Left, Alt+Right (Windows also Ctrl+Left, Right) | Playhead to the previous or next hit (transient), clip edge or marker | Live |

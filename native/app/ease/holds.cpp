@@ -192,8 +192,9 @@ class Holds {
     std::vector<std::string> ids = fSel0;
     if (double a, b; A->timeRange(a, b)) {
       ids.clear();
-      for (int t : A->rangeSel().tracks)
-        for (const song::Clip& c : S->tracks[(size_t)t].clips) if (c.start > a - 1e-6 && c.start + c.len < b + 1e-6) ids.push_back(c.id);
+      for (const song::RangeSel& r : A->rangeSels())
+        for (int t : r.tracks)
+          for (const song::Clip& c : S->tracks[(size_t)t].clips) if (c.start > r.a - 1e-6 && c.start + c.len < r.b + 1e-6) ids.push_back(c.id);
     } else {
       if (fCut) S->undo();
       fCut = false;

@@ -97,8 +97,14 @@ void installArrangeCommands(AppCore& app) {
       f(a, s);
     });
   };
-  C("range.mute", "Mute or unmute inside the range", "Edit", "time range mute", rng([](ui::ArrangeScreen* a, song::Song* s) { if (s->muteRange(a->rangeSel())) a->edited(true); }));
-  C("range.split", "Split clips at the range's edges", "Edit", "time range cut", rng([](ui::ArrangeScreen* a, song::Song* s) { if (s->splitRange(a->rangeSel())) a->edited(true); }));
+  C("range.mute", "Mute or unmute inside the range", "Edit", "time range mute", rng([](ui::ArrangeScreen* a, song::Song*) { a->rangeMute(); }));
+  C("range.split", "Split clips at the range's edges", "Edit", "time range cut", rng([](ui::ArrangeScreen* a, song::Song*) { a->rangeSplit(); }));
+  C("range.addNext", "Another range after this one", "Edit", "time range several second add", rng([](ui::ArrangeScreen* a, song::Song*) { a->rangeNext(); }));
+  C("range.stretchHalf", "Stretch the range to half its length", "Edit", "time range stretch shorter faster", rng([](ui::ArrangeScreen* a, song::Song*) { a->rangeStretch(0.5); }));
+  C("range.stretchTwice", "Stretch the range to twice its length", "Edit", "time range stretch longer slower", rng([](ui::ArrangeScreen* a, song::Song*) { a->rangeStretch(2); }));
+  C("range.stretch", "Stretch the range…", "Edit", "time range stretch percent length", rng([](ui::ArrangeScreen* a, song::Song*) { a->askRangeStretch(); }));
+  C("take.next", "Next take (the lane below)", "Edit", "takes comp lane step range", S([](ui::ArrangeScreen* a, song::Song*) { a->stepTake(1); }));
+  C("take.prev", "Previous take (the lane above)", "Edit", "takes comp lane step range", S([](ui::ArrangeScreen* a, song::Song*) { a->stepTake(-1); }));
   C("ses.layOut", "Lay out all scenes as a song (8 bars each)", "Edit", "scenes arrangement launcher song structure", S([](ui::ArrangeScreen* a, song::Song*) { a->layOutScenes(8); }));
 }
 
