@@ -110,6 +110,12 @@ uint64_t previewPlay(std::shared_ptr<const std::vector<float>> L, std::shared_pt
 void referencePlay(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R, double rate, double at);
 void referenceLevel(bool on, float gain);
 void previewStop();          // every preview fades out
+// Scrubbing (mix/pv_scrub.h): a stretch of the song's own sound, whose first sample stands at `from` seconds, is played under a
+// hand that moves over it: scrubTo says where the hand is (seconds, any thread, as often as it moves), the sound runs there
+// forwards or backwards and is silent while the hand rests. Another stretch may come while it plays; L null = none.
+void scrubSound(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R, double rate, double from);
+void scrubTo(double sec);
+void scrubStop();
 bool previewPlaying();       // also lets go of the samples of finished previews
 // The Stage's test sound (mix/sp_test.h, docs/stage-space.md): one of the room's own sounds (dsp/al_stage_test.h: testSounds)
 // stands in the room at x, y, z (metres from the listener's ears: right, front, up) or goes round the listener, with a room

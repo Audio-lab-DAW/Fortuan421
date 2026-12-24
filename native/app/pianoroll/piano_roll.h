@@ -588,6 +588,7 @@ struct NoteMesh {
 
 class PrCanvas : public View {
  public:
+  int chopN = 0;  // Cmd/Ctrl+E is held: the pieces of each selected note, shown beside them (ease/holds.cpp)
   explicit PrCanvas(PianoRoll* r) : fR(r) { grow(); clips = true; scrolls = 7; outset = 0; }
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOver(SkCanvas* c, const Ctx& x) override;

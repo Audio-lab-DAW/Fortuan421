@@ -451,3 +451,7 @@ Ilja's picks 11, 20, 21, 22 and 27. Checks: `--only moves` (tests/note_moves_che
 - Flam and grace notes (`note.flam`): 1 to 4 small notes, 5 to 80 ms apart, 10 to 100 % of the velocity, up to 12 semitones
   beside the note. What has no room before the clip's start is left out.
 - They are in the note menu under Shape, the Shape key's menu, the palette, and Generate > Change. None selected = all notes.
+
+## Held keys (24 Dec 2026)
+A tool's key held lends the tool until it is let go, and Cmd / Ctrl+E held with Up / Down chops the selected notes into equal pieces
+(`ease/holds.cpp`; arrangement.md, "Quick moves of tools and mouse"). The plain cut of the notes happens when E is let go.

@@ -195,3 +195,6 @@ split at hits and crop were already there), `window:bncWin`, `window:cdmWin`.
 - Audio cut from one recording and lying end to end stays that recording. Anything else is rendered into one new recording with silence in the gaps (`joinAudio` in `rest/bounce.cpp`), without the track's devices; muted clips are silent in it.
 - Several tracks at once: one clip on each, one undo step.
 - Test: `fortuan_native_clip_menu_test --engine --only join`.
+
+## Chop, copies and hearing one clip (24 Dec 2026)
+Cmd / Ctrl+E held with Up / Down, the Pencil's drags and the Listen tool: arrangement.md, "Quick moves of tools and mouse".

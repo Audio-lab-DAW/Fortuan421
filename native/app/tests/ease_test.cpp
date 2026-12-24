@@ -102,7 +102,7 @@ struct Rig {
   }
   void frame() { now += 1 / 60.0; if (app->needsFrame(now)) app->draw(surf->getCanvas(), W, H, 1, now); }
   void settle(double s = 0.3) { for (double t = 0; t < s; t += 1 / 60.0) frame(); }
-  void key(Key k, uint32_t m = 0) { app->key({true, false, k, m}); frame(); }
+  void key(Key k, uint32_t m = 0) { app->key({true, false, k, m}); app->key({false, false, k, m}); frame(); }
   void type(const std::string& s) { app->text({s, false}); frame(); }
   void shot(const std::string& name) {
     settle();

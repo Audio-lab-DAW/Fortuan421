@@ -101,7 +101,7 @@ struct Rig {
   }
   void frame() { now += 1 / 60.0; if (app->needsFrame(now)) app->draw(surf->getCanvas(), W, H, 1, now); }
   void settle(double s = 0.3) { for (double t = 0; t < s; t += 1 / 60.0) frame(); }
-  void key(Key k, uint32_t m = 0) { app->key({true, false, k, m}); frame(); }
+  void key(Key k, uint32_t m = 0) { app->key({true, false, k, m}); app->key({false, false, k, m}); frame(); }
   void type(const std::string& s) { app->text({s, false}); frame(); }
   void set(const std::string& id) { R().useKeySet(id); frame(); }
   void shot(const std::string& name) {
@@ -221,7 +221,10 @@ void testPresses(const std::string& dir, const std::string& out) {
           return (o.where == "arrange") && o.key == l.key && o.mods == l.mods; });
         if (!own) continue;
         last.clear();
-        r.app->key(event(l.key, l.mods));
+        KeyEvent press = event(l.key, l.mods);
+        r.app->key(press);
+        press.down = false;  // a key that may be held acts when it is let go
+        r.app->key(press);
         const std::string want = l.id.empty() ? "? " + l.what : l.id;
         ++n;
         if (last != want) { ++wrong; std::printf("     %s [%s]: \"%s\", should be \"%s\"\n", frame::Registry::shortcutText(l.key, l.mods).c_str(), area, last.c_str(), want.c_str()); }

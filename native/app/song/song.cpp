@@ -1181,6 +1181,7 @@ std::string Song::playNodeJson(const std::string& track, const std::vector<Value
 std::string Song::sceneJsonLive(double sr, const std::string& audioDir) const { return fm::json::toText(sceneLive(sr, audioDir)); }
 
 Value Song::sceneLive(double sr, const std::string& audioDir) const {
+  if (!hearClip.empty()) if (Value one = sceneOfClip(hearClip, sr, audioDir); one.isObj()) return one;
   Value sc = sceneFrom(value(), sr, audioDir, playOnly || !playClips.empty() ? &playClips : nullptr);
   if (fair.empty()) return sc;
   Value N = sc.get("nodes");

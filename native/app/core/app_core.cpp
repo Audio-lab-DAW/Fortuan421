@@ -1650,7 +1650,9 @@ void AppCore::pointer(const PointerEvent& e) {
   fComfort->input();
   if (fArr) fArr->acted(fUi.now());
   if (fArr && e.kind == PointerEvent::Down) fArr->picLand();  // the zoom into a clip gives way at once
+  if (heldPointer) heldPointer(e, false);
   if (!hudPointer(e)) fUi.pointer(e);
+  if (heldPointer) heldPointer(e, true);
   if (fArr) fArr->mapPointer(e);
   if (fVersionDue >= 0) { fUi.presentNext(); fHost.requestFrame(); }  // the Time Machine's version is made after a frame
   if (e.kind == PointerEvent::Up) syncClipDock();
@@ -1679,6 +1681,7 @@ void AppCore::capsLock(bool lit) { if (fKeys) fKeys->capsLock(lit && !fNoSong); 
 
 void AppCore::key(const KeyEvent& e) {
   fComfort->input();
+  if (heldKey && heldKey(e)) return;
   // the keyboard piano plays before the shortcuts, except while text is typed or a question is open; releases always reach it
   const bool typing = (fUi.focused() && fUi.focused()->typing()) || fUi.dialogOpen();
   // the key that switches the keyboard piano on switches it off again (M, as in Ableton Live): the piano never plays it

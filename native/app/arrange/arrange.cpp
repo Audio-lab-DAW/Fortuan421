@@ -15,6 +15,7 @@
 #include "pianoroll/piano_roll.h"
 #include "arrange/draw_util.h"
 #include "arrange/measure.h"
+#include "arrange/quick.h"
 #include "arrange/song_grid.h"
 #include "devices/catalog.h"
 
@@ -62,7 +63,7 @@ class Spacer : public Box {
 };
 }  // namespace
 
-ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std::move(engine)) {
+ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fHear(std::make_unique<HearOne>()), fScrub(std::make_unique<ScrubSound>()), fEngine(std::move(engine)) {
   fEngine->onSound = [this] { fSoundAsked = true; wake(); };
   grow();
   buildTopBar();  // task WLP: the page's tab bar (frame_bars.cpp)
@@ -721,6 +722,13 @@ bool ArrangeScreen::linkPicked(const std::string& lead) {
 bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   if (!s) return false;
   fSongOv->drop();
+  if (scrubbing().on) scrubEnd();
+  if (fSong) fSong->hearClip.clear();
+  *fHear = HearOne();
+  *fScrub = ScrubSound();
+  boxBack.on = false;
+  chop = {};
+  chopN = 0;
   if (autoEd) autoEd->finish(true);
   if (fAudioBar) fAudioBar->close();
   if (inClip) inClip->close();
@@ -889,6 +897,7 @@ void ArrangeScreen::reloadEngine() {
       return;
     }
     if (fSong) { hRestoreLoop(); if (fLaunch.sent != fSentAtLoad) fLaunch.resend(); pushAuto(true); }
+    hearLoaded();
     if (size_t p = res.find("\"rate\":"); ok && p != std::string::npos) dev::setSoundRate(std::atof(res.c_str() + p + 7));
     fStatus->setText(ok ? fEngine->name() + (fEngine->hasSound() ? ": ready" : "") : "Sound: " + utf8::cut(res, 120));
     if (!ok && window()) window()->notify("421Thalamus could not load the song: " + utf8::cut(res, 200), 3);
@@ -1446,6 +1455,8 @@ bool ArrangeScreen::tick(double now) {
       if (fFreshAt < 0) fFreshAt = now;
       if (std::fabs(b - fFreshBeat) < 2 || now - fFreshAt > 0.5) fFresh = false; else b = fFreshBeat;
     }
+    b = hearBeat(b, pl);
+    const bool alone = !fHear->id.empty();  // one clip is listened to: the song itself stands
     fBeat = b;
     const bool only = pl && fLaunch.only();  // only launched clips play: the song's playhead stays where it was
     if (!only) {
@@ -1464,9 +1475,9 @@ bool ArrangeScreen::tick(double now) {
       fTempoHead->beatTo(b);
       if (fSong->tempo.on() && !fTempo->editing() && fTempoGrab < 0) fTempo->setValue(tempoShown(b));
     }
-    if (pl && !only && !fSong->liveOn) skipStep(b); else fSkipArm = false;
+    if (pl && !only && !alone && !fSong->liveOn) skipStep(b); else fSkipArm = false;
     if (fFlash) flashStep(b, fSong->tempo.bpmAt(b), pl);
-    if (pl) { fLaunch.update(b); fSlotRec.update(b); } else fSlotRec.stopped();
+    if (pl && !alone) { fLaunch.update(b); fSlotRec.update(b); } else fSlotRec.stopped();
     if (!pl && fLaunch.transport) fLaunch.stopped(b);
     fOrbit->beat(b, fSong.get());
     if (fMode == Mode::Clips) fClipsV->canvas()->beatTo(b);
@@ -1484,7 +1495,7 @@ bool ArrangeScreen::tick(double now) {
     // follow (the web app's five ways). "page" is one full redraw per page; the others scroll every frame while playing
     float x = float((b - fV.x0) * fV.ppb), w = timelineWidth();
     if (pl && !fWasPlaying) { fStayX = std::clamp(x, w * 0.1f, w * 0.9f); fFollowHeld = false; }
-    const bool waiting = fFollowHeld || !fSongOv->hidden() || fOverview->holding() || fTimeline->holding() || (now - fUserScrollT < 3.0) || fPhHeld;
+    const bool waiting = alone || fFollowHeld || !fSongOv->hidden() || fOverview->holding() || fTimeline->holding() || (now - fUserScrollT < 3.0) || fPhHeld;
     if (pl && follow && !only && !fSong->liveOn && !waiting && w > 0) {
       double want = fV.x0;
       if (followMode == "center") want = b - w * 0.5 / fV.ppb;
@@ -1564,11 +1575,12 @@ bool ArrangeScreen::tick(double now) {
   const bool turning = !fTurns.empty() && stepTurns(now);
   if (pl != fWasPlaying) phKick();  // the song started or ended by itself: the playhead's look follows
   fWasPlaying = pl;
+  const bool quick = quickTick(now);
   const bool hearing = dock()->tick(now);  // a parked clip being listened to
   bool meterTail = false;
   for (auto& e : fMeters) if (e.l > 0 || e.r > 0) meterTail = true;
   if (fSoundAsked) { fSoundAsked = false; fListenUntil = now + 0.6; }  // task MWV: a key was played: wait for its first level
-  if (pl || now < fListenUntil || fStarting || wasLoading || turning || hearing || fEngine->loading() || meterTail || fReloadAgain || fReloadAt || *fWarpPending > 0 || fMixerTail || fSpecTail || fTone) return true;
+  if (pl || now < fListenUntil || fStarting || quick || wasLoading || turning || hearing || fEngine->loading() || meterTail || fReloadAgain || fReloadAt || *fWarpPending > 0 || fMixerTail || fSpecTail || fTone) return true;
   if (fMapJob && fMapJob->done) {
     if (!fMapJob->cells.empty() && fSong) { master.update(*fSong); master.measured(std::move(fMapJob->cells)); }
     else if (window()) window()->notify("The song could not be measured: " + (fMapJob->error.empty() ? std::string("the recording could not be read") : fMapJob->error), 2);
@@ -2138,6 +2150,7 @@ void ArrTimeline::paintOver(SkCanvas* c, const Ctx& x) {
   c->clipRect(area());  // the view paints only inside itself (its playhead, labels and grid run past the edges)
   if (!fS->fSong) return;
   if (fG == G::Cut) c->drawRect(cutRect(), fillP(x.th.accent));
+  paintQuick(c, x);
   if (fG == G::Move && fGhost >= 0) drawGhost(c, x);
   if (!fSlide.empty()) paintSlide(c, x);
   if (fG == G::RightPress && fWarpBox && !fBox.isEmpty()) {

@@ -11,6 +11,7 @@
 #include "devices/catalog.h"
 #include "devices/dock.h"
 #include "ease/ease.h"
+#include "ease/holds.h"
 #include "ease/key_sets.h"
 #include "frame/settings.h"
 #include "mixer/mixer.h"
@@ -145,6 +146,7 @@ const KeyLine kKeys[] = {
     {"tool.eraser", Key::Num4, 0, "arrange"},
     {"tool.scissors", Key::Num5, 0, "arrange"},
     {"tool.fade", Key::F, 0, "arrange"},
+    {"tool.listen", Key::Y, 0, "arrange"},  // the note editor's Listen key
     {"tools.menu", Key::T, 0, "arrange"},
     {"wz.tool", Key::W, kShift, "arrange"},
     {"view.noteEditor", Key::E, 0, "arrange"},
@@ -421,6 +423,7 @@ void installKeys(AppCore& app) {
   }
   installDawCommands(app);
   installSetCommands(app);
+  installHolds(app);
   for (const char* id : kNoKey) R.setKey(id, Key::Unknown, 0);
   for (const KeyLine& k : kKeys) R.setKey(k.id, k.key, k.mods, k.where);
   R.second.clear();
@@ -433,7 +436,7 @@ void installKeys(AppCore& app) {
     return [ap, &R, where](const KeyEvent& e) {
       if (!keySetOn(*ap)) {
         const CommandDef* c = R.hit(where, e);
-        return c && R.run(c->id);
+        return c && R.runKey(c->id);
       }
       // the shortcuts of another DAW: they come before the keys the views have of their own (Cmd+D in the note editor),
       // also the ones that work everywhere; and while the note editor has the keyboard no key reaches the clips behind it

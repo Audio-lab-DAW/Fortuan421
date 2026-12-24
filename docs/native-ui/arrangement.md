@@ -695,3 +695,24 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
 - Data (`song/track_versions.cpp`): `t.tv = {cur, list}`. The version that plays lives where clips and automation always are, its entry holds only id and name; the others wait in their entries. So nothing else has to know about versions, except what walks over ALL the clips of a song: edits of the time line (`relayTime` moves what waits too) and copies of a track (`duplicateTracks` gives it ids of its own). A new key of a track that belongs to a version must be added to `stash` and `load`.
 - Switching is an ordinary edit: the engine swaps the clips, the song plays on (`fortuan_native_edits_test`). Not possible while the track is frozen or a Live page is shown, a message says so. Swapping a device moves only the automation of the version that plays.
 - Test: `fortuan_native_clip_menu_test --only versions`.
+
+## Quick moves of tools and mouse (24 Dec 2026)
+Ilja's picks 4, 6, 7, 10, 18 and 26 of the advanced gestures. Code: `arrange/quick.{h,cpp}` (listen, scrub, zoom box, the Pencil's
+drags), `ease/holds.{h,cpp}` (keys that act while they are held), `song/pieces.cpp` (the edits and the one-clip scene),
+`native/engine/mix/pv_scrub.h` (the scrub voice). Test: `fortuan_native_quick_test --out DIR [--engine]`.
+- **Hold a tool's key.** The tool changes when the key goes down. Let go after a short tap: it stays. After a use of the mouse, or
+  0.5 s: the tool from before is back. If the mouse button is still down, the move is finished first. Both views. `Holds` hears
+  of a tool command through `Registry::onKey`, so it works with every key set and with own keys.
+- **Listen (Y, `Tool::Listen`).** A press on a clip loads a scene that holds only this clip (`Song::sceneOfClip`: other clips left
+  out, solo off, the clip's own track and groups not muted) and plays from that spot, to the clip's end. Letting go loads the
+  song's scene again; the playhead goes back, and a song that played goes on from its place. The song itself is never changed. Not while
+  recording, with launched clips, or on the Live page.
+- **Chop.** Cmd / Ctrl+E cuts at once, as before. While it stays held, Up / Down or a vertical drag (14 points a step) replaces that cut
+  with equal pieces of each selected clip, or of what lies in the time range; in the note editor the selected notes. A number
+  shows how many. One undo step. Menu: Edit > Chop into Equal Pieces.
+- **Pencil.** A drag from a clip lays copies one after another, to the right or left. On empty ground of an instrument track a drag draws a
+  clip of that length; a click is still the one-bar clip.
+- **Zoom box.** Z acts when it is let go, because a drag with Z held is the box. X, or a tap on Z right after, goes back in time and height.
+- **Scrub.** With the Listen tool on the ruler, the playhead or empty ground. The song is rendered in the background in stretches of
+  10 s around the hand; the engine's voice reads them at the hand's speed, both ways, and is silent when the hand stands still. The first
+  sound waits for the first stretch. Option-drag on the playhead stays "off the grid".

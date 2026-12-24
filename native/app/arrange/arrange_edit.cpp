@@ -24,6 +24,7 @@
 #include "arrange/warp_bar.h"
 #include "arrange/draw_util.h"
 #include "arrange/measure.h"
+#include "arrange/quick.h"
 #include "core/ui/materials.h"
 #include "core/ui/label_text.h"
 #include "mixer/mixer.h"
@@ -1163,6 +1164,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     }
     return false;
   }
+  if (e.kind != PointerEvent::Down && quickDrag(e, p, free)) return true;
   if (fG == G::Playhead) {
     if (e.kind == PointerEvent::Move) fS->dragPlayhead(beatAt(p.x()), e.mods & (kShift | kAlt));
     if (e.kind == PointerEvent::Up) { fG = G::None; fS->dropPlayhead(); }
@@ -1185,6 +1187,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     stopGlide();
     fView0 = fS->viewState();
     if (e.button == 2) { fG = G::Pan; handDown(p); return true; }  // the middle button grabs the arrangement anywhere
+    if (quickDown(e, p)) return true;
     if (fS->range.on() && rangeDown(e, p)) return true;  // task W1-C
     if (e.button == 0 && (fMasterEdge = fS->masterEdge(p.y()))) { fS->masterDrag(0, fMasterEdge, p.y()); return true; }
     if (fS->tool == ArrangeScreen::Tool::Marquee && e.button == 0) {
@@ -2837,6 +2840,16 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
   // its look), on the band loop off
   // (again: the loop is removed), elsewhere the Snap menu. Shift or Alt = no snap.
   song::Song* S = fS->fSong.get();
+  if (fScrubs) {
+    if (e.kind == PointerEvent::Move) fS->scrubTo(std::max(0.0, fS->fV.x0 + p.x() / fS->fV.ppb));
+    if (e.kind == PointerEvent::Up) { fScrubs = false; fS->scrubEnd(); }
+    return true;
+  }
+  if (S && e.kind == PointerEvent::Down && e.button == 0 && fS->tool == ArrangeScreen::Tool::Listen) {
+    fScrubs = true;
+    fS->scrubStart(std::max(0.0, fS->fV.x0 + p.x() / fS->fV.ppb));
+    return true;
+  }
   if (phPointer(e, p)) return true;  // the quick actions beside the marker, the pointer to a playhead out of sight
   if (S && !fPhDrag && fD == D::None && std::fabs(p.x() - float((fS->fBeat - fS->fV.x0) * fS->fV.ppb)) >= 6 && fS->dock()->rulerPointer(e, p)) return true;
   ArrView& v = fS->fV;

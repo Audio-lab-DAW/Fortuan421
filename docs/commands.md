@@ -181,6 +181,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Zoom to the selection | Z (arrangement) | `view.zoomSel` |
 | Zoom back (the view before Zoom to the selection) | X (arrangement) | `view.zoomBack` |
 | Zoom to the selection and back (nothing selected: the whole song) |  | `view.zoomToggle` |
+| Zoom to a box: draw it over the tracks (or hold Z and drag) |  | `view.zoomBox` |
 | Zoom to the loop |  | `view.zoomLoop` |
 | The whole song in view: its width and all tracks |  | `view.zoomAll` |
 | Fit the song's width in the view | W (arrangement) | `view.fitWidth` |
@@ -349,6 +350,12 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Fold or unfold every group | Alt+U (arrangement) | `track.foldAll` |
 | Rename (the selected clip, else the selected track) | Cmd/Ctrl+R | `edit.rename` |
 | Deactivate (mute) the selection: the range, the clips, else the track | 0 (arrangement) | `edit.deactivate` |
+| Chop into 2 equal pieces (the clips, or the notes selected in the note editor) |  | `clip.chop2` |
+| Chop into 3 equal pieces (the clips, or the notes selected in the note editor) |  | `clip.chop3` |
+| Chop into 4 equal pieces (the clips, or the notes selected in the note editor) |  | `clip.chop4` |
+| Chop into 6 equal pieces (the clips, or the notes selected in the note editor) |  | `clip.chop6` |
+| Chop into 8 equal pieces (the clips, or the notes selected in the note editor) |  | `clip.chop8` |
+| Chop into 16 equal pieces (the clips, or the notes selected in the note editor) |  | `clip.chop16` |
 | Crop the clips to the time range | Cmd/Ctrl+Shift+J (arrangement) | `clip.crop` |
 | Create fade or crossfade (the range, or the selected audio clips) | Cmd/Ctrl+Alt+F (arrangement) | `clip.fade` |
 | Delete the fades (the range, or the selected audio clips) | Cmd/Ctrl+Alt+Backspace (arrangement) | `clip.fadesOff` |
@@ -362,6 +369,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Pointer tool | 1 (arrangement) | `tool.pointer` |
 | Draw (pencil) tool on / off | B / 3 (arrangement) | `tool.pencil` |
 | Eraser tool on / off | 4 (arrangement) | `tool.eraser` |
+| Listen tool on / off (hold Y: press on a clip to hear only it, drag on the ruler to scrub) | Y (arrangement) | `tool.listen` |
 | Fade tool on / off | F (arrangement) | `tool.fade` |
 | Narrower grid | Cmd/Ctrl+1 / , | `grid.narrow` |
 | Wider grid | Cmd/Ctrl+2 / . | `grid.widen` |
