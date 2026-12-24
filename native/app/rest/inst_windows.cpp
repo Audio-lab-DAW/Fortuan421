@@ -727,7 +727,7 @@ void installInstWindows(AppCore& app) {
   });
   dev::sound::setOwnCasts([ap](long long n, dev::sound::CastShape& out) {
     song::Song* S = songOf(*ap);
-    return S && dev::cast::shape(S->value().get("casts"), n, out);
+    return dev::cast::shape(S ? S->value().get("casts") : Value(), n, out);
   });
   auto before = app.arrangement()->onSongChanged;
   app.arrangement()->onSongChanged = [before] {

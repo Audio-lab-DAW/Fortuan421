@@ -66,7 +66,7 @@ struct DeviceHost {
   std::function<void()> zones, tablesEditor;
   std::function<std::vector<std::pair<std::string, std::string>>()> tables;
   // Ballistic's casts (cast.h): the song's, the newest last (number, name); what the list asks for oscillator osc:
-  // "audio:<id>" = one from the song's audio, "file" = from a file, "blend" and "edit" = their windows; is one being made?
+  // "own:<number>" = one of the app's own, "audio:<id>" = one from the song's audio, "file" = from a file, "blend" and "edit" = their windows; is one being made?
   std::function<std::vector<std::pair<std::string, std::string>>()> casts;
   std::function<void(const DeviceState&, int osc, const std::string& what)> castAsk;
   std::function<bool(const std::string& what)> castCan;

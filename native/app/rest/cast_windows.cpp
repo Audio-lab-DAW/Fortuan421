@@ -273,9 +273,7 @@ class CastSheet : public TrackSheet {
   bool ours() const { return inst().get("preset").str() == "venom"; }
   Value all() const { song::Song* S = songOf(fApp); return S ? S->value().get("casts") : Value(); }
   Value record(long long n) const {
-    const Value C = all();
-    for (size_t i = 0; n && i < C.size(); ++i) if ((long long)C.at(i).get("k").num() == n) return C.at(i);
-    return Value();
+    return cast::find(all(), n);
   }
   long long plays() const { return cast::playing(inst(), fOsc); }
   using Inst = std::function<Value(const Value& inst)>;  // an instrument after the change; null: it stays
@@ -461,12 +459,14 @@ class EditSheet : public CastSheet {
     if (fCount) fCount->setText(count());
     look();
   }
-  // the working copy goes into the song under a new number, and whoever played it plays it on
+  // the working copy goes into the song under a new number, and whoever played it plays it on. One of the app's own stays as
+  // it is: the song gets a copy, and this oscillator alone plays that
   void commit(const std::string& label) {
     const long long was = fCast.number;
     fCast.number = cast::newNumber(all());
     fCast.mix = Value();  // edited by hand it is a sound of its own, no longer the blend of two
-    put(listWith(was, cast::write(fCast)), label, [was, now = fCast.number](const Value& I) { return cast::repoint(I, was, now); });
+    if (was < 0) put(listWith(0, cast::write(fCast)), label, {}, [this](const Value& I) { return cast::play(I, fCast.number, fOsc); });
+    else put(listWith(was, cast::write(fCast)), label, [was, now = fCast.number](const Value& I) { return cast::repoint(I, was, now); });
     fRecord = record(fCast.number);
     later();
     hear(fCast.root, .8, .25);
@@ -544,6 +544,7 @@ class EditSheet : public CastSheet {
       while (!t.empty() && t.back() == ' ') t.pop_back();
       if (t.empty()) { later(); return; }
       fCast.name = t;
+      if (fCast.number < 0) { commit("Rename a " + word()); return; }
       put(listWith(fCast.number, cast::write(fCast)), "Rename a " + word());
       fRecord = record(fCast.number);
       later();
@@ -555,7 +556,8 @@ class EditSheet : public CastSheet {
       quiet();
       load();
       later();
-    });
+    })->setHidden(fCast.number < 0);
+    if (fCast.number < 0) row->add<ui::Label>("Comes with Fortuan. The first change makes a copy of it in your song", 1, ui::Label::Mut);
 
     View* two = body->add<View>();
     two->row().gap(12);
@@ -612,7 +614,7 @@ class EditSheet : public CastSheet {
     at->row().alignItems(1).gap(6);
     at->add<ui::Toggle>(fHow.attack, [this](bool on) { fHow.attack = on; })->tip = "Keep the start of the recording, before its cycles repeat";
     at->add<ui::Label>("Attack", 1, ui::Label::Lab);
-    button(row, fListening ? "Listening\xE2\x80\xA6" : "Listen again", there ? "Make it anew from the recording with these settings. Your changes to it go" : "The recording is not in the song any more", [this] { again(); }, there && !fListening);
+    button(row, fListening ? "Listening\xE2\x80\xA6" : "Listen again", there ? "Make it anew from the recording with these settings. Your changes to it go" : fCast.audio.empty() ? "There is no recording of it in the song" : "The recording is not in the song any more", [this] { again(); }, there && !fListening);
   }
 
   Cast fCast;
@@ -695,7 +697,7 @@ class BlendSheet : public CastSheet {
       if (source) put(listWith(0, *source), label);
       return;
     }
-    const long long was = fNumber, first = source ? (long long)source->get("k").num() : 0;
+    const long long was = std::max(0LL, fNumber), first = source ? (long long)source->get("k").num() : 0;
     const Value C = source ? listWith(0, *source) : all();
     fNumber = std::max(cast::newNumber(C), first + 1);
     fOut.number = fNumber;
@@ -722,7 +724,7 @@ class BlendSheet : public CastSheet {
     fSaveAt = 0;
     quiet();
     if (fMade && fNumber && !record(fNumber).sameNode(fWasRecord)) {
-      const long long gone = fNumber, was = fWasRecord.get("mix").isObj() ? fWasNumber : 0;
+      const long long gone = fNumber, was = fWasRecord.get("mix").isObj() ? std::max(0LL, fWasNumber) : 0;
       put(listWith(gone, was ? fWasRecord : Value()), "Cancel a blend", [gone, was](const Value& I) { return cast::repoint(I, gone, was); }, [this](const Value& I) {
         Value v = I;
         const std::string o = fOsc ? "b" : "a";
@@ -770,6 +772,17 @@ class BlendSheet : public CastSheet {
       q.checked = n == fSide[i].number;
       m.push_back(std::move(q));
     }
+    ui::MenuItem own{"From Fortuan", {}};
+    for (size_t k = 0; k < cast::builtIns().size(); ++k) {
+      const Value r = cast::builtIns().at(k);
+      const long long n = (long long)r.get("k").num();
+      if (k && r.get("mix").isObj() && !cast::builtIns().at(k - 1).get("mix").isObj()) own.kids.push_back({"-"});
+      ui::MenuItem q{std::string(r.get("name").str()), [this, i, n] { choose(i, n); }};
+      q.check = true;
+      q.checked = n == fSide[i].number;
+      own.kids.push_back(std::move(q));
+    }
+    m.push_back(std::move(own));
     ui::MenuItem from{"From a sound\xE2\x80\xA6", {}};
     if (auto& samples = fApp.devicesDock()->samples)
       for (auto& [id, name] : samples()) from.kids.push_back({name, [this, i, id = id] { CastSource s; s.audio = id; listen(i, std::move(s)); }});
