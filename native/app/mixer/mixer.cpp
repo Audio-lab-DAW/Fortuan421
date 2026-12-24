@@ -953,6 +953,7 @@ void MixerPanel::clashStep() {
   if (fClashT >= 0 && t - fClashT < 0.25) return;
   fClashT = t;
   auto leaf = [&](int j) { return S->tracks[j].kind != "group" && S->tracks[j].kind != "return"; };
+  const std::vector<char> heard = S->heard();
   auto inside = [&](int j, int g) {  // j is in the group g
     for (int k = j, n = 0; k >= 0 && n < 32; ++n) { k = S->trackIndex(S->tracks[k].grp); if (k == g) return true; }
     return false;
@@ -967,7 +968,7 @@ void MixerPanel::clashStep() {
     int best = -1, at = -1;
     float top = 0.1f;  // quieter than this in every shared band: nobody is near
     for (int j = 0; j < (int)fStrips.size() && j < (int)S->tracks.size(); ++j) {
-      if (j == i || !fStrips[j] || !leaf(j) || !audible(j) || inside(j, i)) continue;
+      if (j == i || !fStrips[j] || !leaf(j) || !heard[j] || inside(j, i)) continue;
       for (int b = 0; b < 3; ++b) {
         const float both = std::min(s->fToneAvg[b], fStrips[j]->fToneAvg[b]) + (j == s->fRival && b == s->fRivalAt ? 0.05f : 0);  // it stays with the one it has
         if (both > top) { top = both; best = j; at = b; }
@@ -2203,8 +2204,7 @@ bool MixerPanel::audible(int track) const {
   if (!S || track < 0 || track >= (int)S->tracks.size()) return false;
   bool solo = false;
   for (auto& t : S->tracks) solo |= t.solo;
-  const song::Track& t = S->tracks[track];
-  return !t.mute && (!solo || t.solo || t.bus);
+  return S->audible(track, solo);  // the song's law: a soloed or muted group counts for the channels in it
 }
 
 void MixerPanel::live(const std::string& node, const char* k, double v, const std::string& from) {
