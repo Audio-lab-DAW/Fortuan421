@@ -1,0 +1,209 @@
+// Fortuan Native (Ilja, 23 Dec 2026): the transport bar after his picks from the proposal page.
+//   - BottomBar: one row that shows as three islands of smoked glass with no outline (the app and the assistant; playing;
+//     what is seen and heard). The arrangement shows and takes the pointer between them.
+//   - PlayStop: Play and Stop in one button; the triangle turns into a square while the song plays.
+//   - AskButton: the assistant as a speech bubble that says "Ask" under the pointer.
+//   - AutoPill: Back to automation, Record automation and how it writes in one pill; a part shows only while it is needed.
+//   - BarShelf / ShelfGrip: a second row that comes up on demand. It holds the switches that left the bar, and what a narrow
+//     window has no room for.
+//   - MapHandle: a small tab half over the Map's edge that shows and hides it.
+//   - DockGrip: a slim grip at the song start; near it a small Dock button appears.
+// Cost (docs/perf/cpu-rules.md): nothing here owns a timer. A part moves on the window's frame clock (animate, Tween) only
+// while it changes, paints its own small rectangle, and asks for no frame at rest. No light engine, no see-through faces.
+#pragma once
+#include <functional>
+#include <string>
+#include <vector>
+
+#include "arrange/frame_bars.h"
+#include "core/ui/anim.h"
+
+namespace fn::ui {
+
+class BottomBar : public View {
+ public:
+  static constexpr float kH = 42, kPad = 8, kRadius = 13;
+  static constexpr float kJoin = 18;  // the least room between two islands' parts: the islands stand 10 points apart
+  BottomBar();
+  // A window too narrow for everything: these parts take their small form or go to the second row, one after the other,
+  // until the bar fits. Nothing is lost.
+  // saves = the points it frees; measure (if set) = what it would free now, asked before it folds
+  struct Fold { float saves; std::function<void(bool)> set; bool on = false; std::function<float()> measure; };
+  std::vector<Fold> folds;
+  View *gapL = nullptr, *gapR = nullptr;  // the free room between the islands
+  View* stretchy = nullptr;               // a part whose room is wider than what it shows at rest (the assistant)
+  std::function<float()> stretchW;        // how wide it shows now
+  bool mayFold = true;                    // Settings > Look > Shrink the transport bar
+  std::vector<SkRect> isles() const;      // the islands, own points
+  int wanted() const;                     // how many folds the bar needs at its width
+  int folded() const { int n = 0; for (auto& f : folds) n += f.on; return n; }
+  bool tick(double) override;
+  void paint(SkCanvas* c, const Ctx& x) override;
+  bool hitSelf(SkPoint p) const override;
+
+ private:
+  float wantLeft() const;  // the left gap's width that puts the middle island in the middle of the window
+  float fLeft = -1;
+};
+
+class PlayStop : public WebButton {
+ public:
+  explicit PlayStop(std::function<void()> click);
+  float square() const { return fAt.to; }  // 1 = the square (playing)
+  void paint(SkCanvas* c, const Ctx& x) override;
+  bool tick(double now) override;
+  void stilled() override { fAt.end(); }
+  void settle();  // the shape of the state right now, without the morph (the benchmark, before it measures a still screen)
+  std::string describe() const override { return fOn ? "Stop" : "Play"; }
+
+ private:
+  Glide fAt;
+  bool fWas = false;
+  double fNow = 0;
+};
+
+// the metronome at the left end of the tempo box (Ilja's pick BP5): its arm swings in time while it is on and the song plays
+class MetroButton : public WebButton {
+ public:
+  explicit MetroButton(std::function<void()> click);
+  void beatAt(double beat, bool swing);  // from the playhead's step, 30 a second at most: no frames of its own
+  float arm() const { return fArm; }     // degrees from upright
+  void paint(SkCanvas* c, const Ctx& x) override;
+
+ private:
+  static constexpr float kRest = 28;
+  float fArm = kRest;
+};
+
+// the dark screen the metronome and the tempo stand in
+class TempoBox : public View {
+ public:
+  TempoBox();
+  void paint(SkCanvas* c, const Ctx& x) override;
+  std::string describe() const override { return "tempo box"; }
+};
+
+class AskButton : public WebButton {
+ public:
+  static constexpr float kRest = 40, kOpen = 68;  // its width at rest and under the pointer; its room is always kOpen
+  AskButton(const Icon* axolotl, std::function<void()> click);
+  float shown() const;  // the width it shows now
+  std::function<void()> moved;  // its width changed: the island follows
+  void paint(SkCanvas* c, const Ctx& x) override;
+  void hoverChanged() override;
+  bool tick(double now) override;
+  void stilled() override { fOpen.end(); }
+  bool hitSelf(SkPoint p) const override { return p.x() <= shown() + 2; }
+  std::string describe() const override { return "Ask the assistant"; }
+
+ private:
+  const Icon* fIcon;
+  Glide fOpen;
+  double fNow = 0;
+};
+
+// Back | arm | mode. Back shows while a lane is off (a knob was moved by hand); the mode shows while it records.
+class AutoPill : public WebGroup {
+ public:
+  AutoPill();
+  WebButton *back = nullptr, *arm = nullptr, *mode = nullptr;
+  std::function<int()> lanesOff;
+  std::function<bool()> armed;
+  std::function<bool(const char* id)> userHides;  // the user hid this control (ui.hide.<id>)
+  std::function<void()> resized;
+  void sync(bool force = false);  // shows the parts that are needed now, and is as wide as they are
+
+ private:
+  float fW = -1;
+};
+
+// The second row: a solid tray that lies over everything beside the bar's middle (a child of the window's root, as the
+// Map while it peeks). The strip itself is nothing; its tray holds the buttons and wraps when the window is narrow.
+class BarShelf : public View {
+ public:
+  static constexpr float kH = 38;
+  BarShelf();
+  View* tray() const { return fTray; }
+  void open(bool on);
+  bool isOpen() const { return fOpen; }
+  bool pinned = false;  // opened by a click on the grip: it stays until the next click
+  bool tick(double now) override;
+  void stilled() override { fFade.end(); alpha = fFade.to; if (!fOpen) setHidden(true); }
+  bool hitSelf(SkPoint) const override { return false; }
+  std::string describe() const override { return "second row of the transport bar"; }
+  void covers(std::vector<SkRRect>& out) const override;
+
+ private:
+  View* fTray = nullptr;
+  bool fOpen = false;
+  Glide fFade;
+};
+
+class ShelfGrip : public View {
+ public:
+  static constexpr float kW = 44, kTall = 9;
+  ShelfGrip();
+  std::function<void()> onClick;
+  bool lit = false;    // the row is up
+  bool below = false;  // the bar is above the tracks: the grip is at its lower edge
+  void paint(SkCanvas* c, const Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  std::string describe() const override { return "more buttons"; }
+};
+
+class MapHandle : public View {
+ public:
+  static constexpr float kW = 46, kTall = 11;
+  MapHandle();
+  std::function<void()> onClick;
+  std::function<void(SkPoint)> onMenu;
+  // dragged up or down while the Map shows: its height. phase 0 = the drag begins, 1 = it moved by dy window points, 2 = it ends
+  std::function<void(int phase, float dy)> onDrag;
+  bool open = false;   // the Map shows
+  bool atTop = false;  // the Map is above the tracks: the tab hangs under it
+  void paint(SkCanvas* c, const Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  void hoverChanged() override;
+  bool tick(double now) override;
+  void stilled() override { fT0 = -1; }
+  bool nodding() const { return fT0 >= 0; }
+  std::string describe() const override { return open ? "hide the Map" : "show the Map"; }
+  void covers(std::vector<SkRRect>& out) const override { out.push_back(SkRRect::MakeRectXY(winRect(), 6, 6)); }
+
+ private:
+  static constexpr double kNods = 2 / 1.4;  // seconds: it nods twice, then rests
+  double fT0 = -1, fNow = 0;
+  float fDownY = 0;
+  bool fDown = false, fDrag = false;
+};
+
+// It stands just left of the song start's line (in the gap beside the track headers while the view is at bar 1), and the grip
+// itself takes a press only there: the edge and the handles of a clip that starts at bar 1 stay free. The Dock button comes
+// when the pointer is on the grip.
+class DockGrip : public View {
+ public:
+  static constexpr float kW = 78, kTall = 26, kLine = 5;  // kLine: where the song start is in it
+  explicit DockGrip(const Icon* dock);
+  std::function<void()> onClick;
+  std::function<bool()> isOpen;
+  void show(bool on);     // off: the song start is out of view. Nothing is laid out for it
+  bool shown() const { return fShown; }
+  void setNear(bool on);  // the pointer is on the grip: the button shows
+  bool isNear() const { return fNear; }
+  SkRect gripRect() const;  // window points: the grip alone
+  void paint(SkCanvas* c, const Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool tick(double now) override;
+  void stilled() override { fShow.end(); }
+  bool hitSelf(SkPoint p) const override { return fShown && (fNear || p.x() < kLine); }
+  std::string describe() const override { return "loop dock grip"; }
+  void covers(std::vector<SkRRect>& out) const override;
+
+ private:
+  const Icon* fIcon;
+  bool fNear = false, fShown = false;
+  Glide fShow;
+  double fNow = 0;
+};
+
+}  // namespace fn::ui

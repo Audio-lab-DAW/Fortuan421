@@ -45,7 +45,7 @@ bool ArrangeScreen::throwDown(const std::string& ret) {
   fThrow.old = std::max(0.0, k.value);
   fThrow.level = std::max(fThrow.old, throwLevel);
   fThrow.b0 = fBeat;
-  const bool off = fSong->value().get("pautoOff").get(pid).isBool();
+  const bool off = fSong->laneOff(pid);
   if (auto it = fSong->pauto.find(pid); it != fSong->pauto.end()) fThrow.pts = it->second;
   fThrow.lane = !off && !fThrow.pts.empty();
   fThrow.write = throwWrite && playing() && !(off && !fThrow.pts.empty());  // a lane that is switched off stays as it is
