@@ -62,6 +62,8 @@ plug-ins run in the app's own process. The app side is native/app/plugins/ (one 
 - Every click in the plug-in's own view (keys and scrolls once a second) also has its settings read once it rests: many
   plug-ins do not report a knob that is no parameter (Phase Plant), and the song did not count as changed. Settings that are
   the same as before mark nothing. VST3's `IComponentHandler2::setDirty` counts like the end of a gesture.
+- Mac: 0.2 s after the last size a plug-in is given it once more, one point less and then the size itself
+  (`sizeAgain` in `plug_ui_mac.mm`): Melodyne otherwise kept a picture from the middle of the pull, with black strips.
 - A window is never bigger than the app (`EditorFrame::mostInApp`: it leaves the app's top row free): the corner stops at the
   app's edge, a scale is capped, and a window that got too big or lost its corner (the plug-in's own doing, a smaller app
   window, a remembered place) is fitted in again (`refit`, `tuckIn`).
