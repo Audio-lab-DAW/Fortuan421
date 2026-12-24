@@ -1580,6 +1580,32 @@ void testTools(const std::string& out) {
   r.closeAll();
   r.fr().shutdown();
 }
+// A view that lands at the address of a freed one: the pointer is on it, so it has to hear of that. A list that is filled anew
+// under the pointer (Settings, a device panel) gets such views whenever the allocator hands the same block out again; here it always does.
+struct ReusedSpot : View {
+  alignas(16) static inline unsigned char block[4096];
+  static inline int within = 0;
+  static void* operator new(size_t) { return block; }
+  static void operator delete(void*) {}
+  void hoverWithin(bool in) override { within += in ? 1 : -1; }
+};
+void testHoverOfReusedView(const std::string& out) {
+  static_assert(sizeof(ReusedSpot) <= sizeof(ReusedSpot::block));
+  Rig r(out + "/prefs-hover", out);
+  r.settle(0.3);
+  for (int round = 0; round < 3; ++round) {
+    ReusedSpot::within = 0;
+    auto spot = std::make_unique<ReusedSpot>();
+    spot->width(80).height(40);
+    View* v = r.win().openLayer(std::move(spot), {300, 300}, false, false);
+    r.settle(0.1);
+    r.app->pointer({PointerEvent::Move, v->winRect().centerX(), v->winRect().centerY()});
+    check(ReusedSpot::within == 1, "A view at a freed view's address hears that the pointer is on it (" + std::to_string(round + 1) + " of 3)");
+    r.win().closeLayer(v);
+    r.settle(0.1);
+  }
+}
+
 }  // namespace
 
 // The page last looked at belongs to one set of settings. Within a run Settings opens there again; a new set of settings
@@ -1950,6 +1976,7 @@ int main(int argc, char** argv) {
   testVersionsInFile(out);
   testNotesAndKeys();
   testWindows(out);
+  testHoverOfReusedView(out);
   testTools(out);
   testLastPage(out);
   testPages(out);
