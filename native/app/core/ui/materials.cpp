@@ -779,7 +779,7 @@ void MeterView::wake(double t) {
 
 void MeterView::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
-  if (fKind == Scope && folded) {  // the pan box is drawn by the strip
+  if (fKind == Scope && (folded || ownGround)) {  // the pan box is drawn by the strip
   } else if (fKind == Scope) {
     c->drawRect(b, solid(mix(x.th.display, SK_ColorBLACK, 0.6f)));
     SkPaint ax = solid(withAlpha(x.th.line, 0.5f));
@@ -822,7 +822,7 @@ void MeterView::quads(const Theme& th, std::vector<SkRect>& rs, std::vector<SkCo
         continue;
       }
       const float a = std::max(std::fabs(p.x()), std::fabs(p.y())) / 1.25f;
-      const SkColor col = dots == Dots::Heat ? HistoryView::heatColor(std::pow(std::min(1.f, a), 0.7f)) : one;
+      const SkColor col = marksPhase && std::fabs(p.x()) > std::fabs(p.y()) ? 0xccff4d6d : dots == Dots::Heat ? HistoryView::heatColor(std::pow(std::min(1.f, a), 0.7f)) : one;
       float px = cx + std::clamp(p.x(), -1.f, 1.f) * sx, py = cy - std::clamp(p.y(), -1.f, 1.f) * sy;
       rs.push_back(SkRect::MakeLTRB(px - d / 2, py - d / 2, px + d / 2, py + d / 2));
       top.push_back(faded(col));
@@ -1048,7 +1048,15 @@ void HistoryView::push(float l, float r, const std::vector<int8_t>& sc, uint8_t 
     }
     col.c = histLevel(pk);
   } else {
-    picSpectrum(sc, pk, col.band);  // the frames' 24 bands, spaced like the ear hears them
+    // 64 pitches, spaced like the ear hears them; a column keeps some of the one before it, so a short look at the
+    // sound (5 ms) does not make the picture sparkle
+    float f[kPicFine];
+    picFine(sc, pk, f);
+    const Col* before = fCount && !fRing.empty() ? &fRing[(fCount - 1) % fRing.size()] : nullptr;
+    for (int i = 0; i < kPicFine; ++i) {
+      const float v = before ? std::max(f[i] * 0.65f + before->fine[i] / 255.f * 0.35f, f[i] * 0.9f) : f[i];
+      col.fine[i] = (uint8_t)std::lround(std::clamp(v, 0.f, 1.f) * 255);
+    }
   }
   const size_t N = std::max<size_t>(8, (size_t)std::ceil(bounds().width()) + 4);
   if (fRing.size() != N) { fRing.assign(N, Col{}); fCount = fDrawn = 0; fPos = 0; fSurf.reset(); }
@@ -1142,18 +1150,23 @@ void HistoryView::drawCol(SkCanvas* rc, const Col& col, float x0, float w, float
     p.setColor(withAlpha(th.ink, 0.35f + 0.65f * col.c));
     rc->drawRect(SkRect::MakeLTRB(x0, cy - 0.5f, x0 + w, cy + 0.5f), p);
   } else {
-    const float bh = h / kBands;
-    for (int b = 0; b < kBands; ++b) {
-      float v = col.band[b];
-      if (v <= 0.02f) continue;
-      // dark blue -> accent -> yellow -> white
-      SkColor c = v < 0.5f ? mix(th.accent, 0xff102a5a, v * 2) : v < 0.85f ? mix(0xfff2c94c, th.accent, (v - 0.5f) / 0.35f)
-                                                                         : mix(0xffffffff, 0xfff2c94c, (v - 0.85f) / 0.15f);
-      if (fScheme != PicScheme::Default) c = picPosColor(fScheme, b / (kBands - 1.f), v, fTrack);
-      p.setColor(c);
-      float y1 = h - b * bh, y0 = h - (b + 1) * bh;
-      rc->drawRect(SkRect::MakeLTRB(x0, std::floor(y0), x0 + w, std::ceil(y1)), p);
-    }
+    // one strip of triangles from the bottom to the top: each pitch has its colour in the middle of its row and the
+    // colours run into each other between two rows, so the picture has no blocks at any height
+    auto colour = [&](int r) {
+      const float v = col.fine[r] / 255.f, pos = r / (kPicFine - 1.f);
+      SkColor k = v < 0.5f ? mix(th.accent, 0xff102a5a, v * 2) : v < 0.85f ? mix(0xfff2c94c, th.accent, (v - 0.5f) / 0.35f)
+                                                                         : mix(0xffffffff, 0xfff2c94c, (v - 0.85f) / 0.15f);  // dark blue -> accent -> yellow -> white
+      if (fScheme != PicScheme::Default) k = picPosColor(fScheme, pos, v, fTrack);
+      return v < 0.14f ? mix(k, fBg, std::max(0.f, (v - 0.02f) / 0.12f)) : k;  // the quietest runs into the ground
+    };
+    SkPoint pos[2 * (kPicFine + 2)];
+    SkColor cols[2 * (kPicFine + 2)];
+    int n = 0;
+    auto put = [&](float y, SkColor k) { pos[n] = {x0, y}; cols[n++] = k; pos[n] = {x0 + w, y}; cols[n++] = k; };
+    put(h, colour(0));
+    for (int r = 0; r < kPicFine; ++r) put(h - (r + 0.5f) * h / kPicFine, colour(r));
+    put(0, colour(kPicFine - 1));
+    rc->drawVertices(SkVertices::MakeCopy(SkVertices::kTriangleStrip_VertexMode, n, pos, nullptr, cols), SkBlendMode::kDst, p);
   }
 }
 

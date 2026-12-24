@@ -16,6 +16,7 @@
 #include "mixer/fader_looks.h"
 #include "mixer/mixer.h"
 #include "mixer/mixer_look.h"
+#include "mixer/pic_view.h"
 #include "yoga/Yoga.h"
 
 namespace fn::ui {
@@ -194,7 +195,13 @@ class MixerMenu : public View {
     }
     fMore = ph->add<Button>("Colours and look  ▾", [this] { more(); });
     fMore->tip = "Colours of the picture, its lines and grids, and channels with a picture of their own";
-    addPictureTiles(box, fB, "pic", 51);
+    addPictureTiles(box, fB, "pic", 45, false);  // ten in one row
+    // the stereo picture: small in every pan screen, large as the Stereoscope picture
+    View* st = box->add<View>();
+    st->row().alignItems(1).gap(6);
+    st->add<Label>("Stereo picture", 1, Label::Lab)->oneLine();
+    fScope = st->add<Button>("", [this] { scopes(); });
+    fScope->tip = "The stereo picture: small in every pan screen, and large as the Stereoscope picture";
   }
 
   void faders(View* to) {
@@ -295,7 +302,7 @@ class MixerMenu : public View {
     if (id == "mixer.fader") return std::to_string(o.fader);
     if (id == "mixer.meterBallistics") return kFall[std::clamp(o.fall, 0, 2)];
     if (id == "pic") {
-      if (!fMaster) return std::to_string(o.picture ? o.pic + 1 : 0);
+      if (!fMaster) return std::to_string(o.picture ? MixerOpts::picLive(o.pic) + 1 : 0);
       const song::Song* S = fP->song();
       return std::to_string(S ? MixerPanel::picOf(S->masterMxv) + 1 : 0);
     }
@@ -322,6 +329,7 @@ class MixerMenu : public View {
   }
   void sync() {
     for (int k : {0, 1}) { fWho[k]->setOn(fMaster == (k == 1)); fCopy[k]->setHidden(fP->mixAB() != k); }
+    if (fScope) fScope->setText(std::string(PicView::scopeName(fP->opts.scope)) + "  \u25BE");
     invalidate();
   }
   void leave(std::function<void()> run) {
@@ -329,21 +337,20 @@ class MixerMenu : public View {
     w->closeLayer(this);
     if (run) run();
   }
-  // what the old list had under the pictures: the Fun pictures, colours, looks, own pictures of channels
+  // what stands under the pictures: colours, looks, own pictures of channels (the stereo picture has its own button)
   void more() {
-    std::vector<MenuItem> out;
-    bool past = false;
-    for (MenuItem& m : fP->picItems(-1, !fMaster)) {
-      if (past) { out.push_back(std::move(m)); continue; }
-      if (m.label == "-") past = true;
-      else if (!m.kids.empty() && m.checked) { out.push_back(m); out.back().check = false; out.push_back({"-"}); }
-    }
+    std::vector<MenuItem> out = fP->picLookItems(-1, !fMaster);
+    out.erase(std::remove_if(out.begin(), out.end(), [](const MenuItem& m) { return m.label == "Stereo picture"; }), out.end());
+    drop(std::move(out), fMore);
+  }
+  void scopes() { drop(fP->scopeItems(), fScope); }
+  void drop(std::vector<MenuItem> out, View* under) {
     std::function<void(MenuItem&)> then = [&](MenuItem& m) {  // the tiles show what it did
       if (m.run) m.run = [this, run = m.run] { run(); sync(); };
       for (MenuItem& k : m.kids) then(k);
     };
     for (MenuItem& m : out) then(m);
-    const SkRect r = fMore->winRect();
+    const SkRect r = under->winRect();
     openMenu(*window(), std::move(out), {r.left(), r.bottom() + 2}, this);
   }
 
@@ -354,7 +361,7 @@ class MixerMenu : public View {
   SkPoint fFrom{0, 0};               // the gear, or the right-click it was opened with
   SkRect fAt = SkRect::MakeEmpty();  // where it stands
   float fOver = 0;                   // how much of the Mixer it covers there
-  Button *fWho[2] = {}, *fMore = nullptr;
+  Button *fWho[2] = {}, *fMore = nullptr, *fScope = nullptr;
   LookTile* fCopy[2] = {};
 };
 

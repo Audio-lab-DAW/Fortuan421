@@ -6,6 +6,8 @@
 #include "plugins/settings_page.h"
 #include "frame/axolotl.h"
 #include "frame/splash.h"
+#include "mixer/mixer_look.h"
+#include "mixer/pic_view.h"
 
 #include <algorithm>
 #include <cmath>
@@ -464,6 +466,11 @@ class RowView : public View {
           cv->restore();
         };
         if (fPoint) m.hover = [this, v = c.first](bool on) { if (on) fPoint(&fRow, v); };
+      } else if (fRow.id == "mixer.stereoPicture") {  // the stereo pictures draw themselves (mixer/mixer_look)
+        m.icon = [w = window(), look = "scope." + std::to_string(ui::PicView::scopeOf(c.first))](SkCanvas* cv, SkPoint at, SkColor) {
+          const Ctx x{w->theme(), w->text(), w->now()};
+          ui::drawMixerLook(cv, x, look, SkRect::MakeXYWH(at.x() - 9, at.y() - 6.5f, 18, 13), true);
+        };
       }
       if (fRow.id == "look.theme") {  // task VMN: each theme with its own colours in front of its name
         const Theme th = Theme::load(c.first);

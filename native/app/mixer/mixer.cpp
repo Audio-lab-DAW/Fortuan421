@@ -4,6 +4,7 @@
 #include "mixer/cables.h"
 #include "devices/catalog.h"
 #include "mixer/fader_looks.h"
+#include "mixer/mixer_look.h"
 #include "mixer/strip_draw.h"
 #include "core/safe_text.h"
 
@@ -32,7 +33,7 @@ using namespace strip;
 // ============================================================================================ the effect tables
 
 namespace {
-constexpr int kEq = 7;  // MixerOpts::pic: the EQ curve
+constexpr int kEq = MixerOpts::kEq;  // MixerOpts::pic: the EQ curve
 struct FxCat { const char* name; std::vector<const char*> types; };
 struct FxDef { const char* type; const char* name; const char* shortName; std::vector<std::pair<const char*, double>> p; };
 #include "mixer/fx_table.inc"
@@ -252,17 +253,20 @@ std::string dbText(double g) {
 MixerStrip::MixerStrip(MixerPanel* p, int track) : fP(p), fTrack(track) {
   outset = 0;
   fMeter = add<MeterView>(MeterView::StereoBar, 10, 100);
-  fScope = add<MeterView>(MeterView::Scope, 60, 30);
-  fScope->ghosts = 6;
-  fScope->fillBox = true;
+  // the pan screen's stereo picture: Dots and Cross are dots drawn with the levels (one pass for the whole Mixer), the
+  // six other kinds a small PicView. The strip draws the ground and the lines under both.
   fPanScope = add<MeterView>(MeterView::Scope, 60, 20);
   fPanScope->ghosts = 6;
   fPanScope->folded = true;
+  fPanScope->ownGround = true;
+  fPanScope->fillBox = true;
+  fPanPic = add<PicView>();
+  fPanPic->setHidden(true);
   fRed = add<MeterView>(MeterView::Reduction, 3, 100);
   fRed->setHidden(true);
   fHist = add<HistoryView>(HistoryView::Wave, 60, 30);
   fPicView = add<PicView>();
-  fMeter->mixer = fScope->mixer = fPanScope->mixer = fRed->mixer = fHist->mixer = true;  // they move at the Mixer's rate (MixerRate)
+  fMeter->mixer = fPanScope->mixer = fRed->mixer = fHist->mixer = true;  // they move at the Mixer's rate (MixerRate)
   fPicView->setHidden(true);
   paintsOverMeters = true;  // task NPF: the fader cap and the pan line stay on top of the levels
 }
@@ -297,6 +301,7 @@ void MixerStrip::place(float h) {
   fFxRows = fSendRows = fInstRow = 0;
   fThrowR = fFxArea = fSendArea = fOut = fPan = fMute = fSolo = fArm = fLoud = fPic = fPeak = fNum = fAvg = fReads = fTruePk = fTarget = fStereo = SkRect::MakeEmpty();
   fMonoR = fDimR = fSwapR = fGuardRst = fCol = SkRect::MakeEmpty();
+  fPanPlain = false;
   fShortMaster = master() && !o.meters && h < 200;  // Ilja's rule: a short Mixer shows the Master as its name, level and number only
   if (!o.meters) placeConsole();
   else {
@@ -318,32 +323,48 @@ void MixerStrip::place(float h) {
   const int pic = showScope ? picture() : -1;
   const SkColor tint = master() ? 0xffcfd3db : trk() ? trk()->color : 0xff888888;
   const MixerOpts& po = fP->opts;
-  // the stereo dots with colours or one of their extras are drawn by the PicView, the plain ones by the shared meter pass
-  const bool dotsPlus = pic == 0 && (po.stGrid || po.stTrail || po.stPhase || po.stPolar || po.picCol[0] != PicScheme::Default);
-  fScope->setHidden(pic != 0 || dotsPlus);
-  fPanScope->setHidden(fPan.isEmpty() || panKind() != 1);  // the pan box is a small stereo screen; the dials have no room for one
-  if (fScope->hidden()) fScope->clearScope();
+  const int sk = std::clamp(po.scope, 0, PicView::kScopes - 1);
+  PicView::Look l;
+  l.track = tint;
+  l.ground = pageC(strip::kWell);
+  l.scope = sk;
+  // the pan box is a small stereo screen (the dials have no room for one); under the large stereoscope it is a plain line
+  const bool screen = !fPan.isEmpty() && panKind() == 1 && !fPanPlain, dotted = sk == PicView::Dots || sk == PicView::Cross;
+  fPanScope->setHidden(!screen || !dotted);
+  fPanPic->setHidden(!screen || dotted);
   if (fPanScope->hidden()) fPanScope->clearScope();
-  else placeAt(fPanScope, fPan.makeInset(2, 2));
-  fHist->setHidden(pic < 1 || pic > 3);
+  else {
+    if (fPanScope->folded != (sk == PicView::Dots)) fPanScope->clearScope();
+    fPanScope->folded = sk == PicView::Dots;
+    fPanScope->marksPhase = sk == PicView::Cross;
+    placeAt(fPanScope, fPan.makeInset(2, 2));
+  }
+  if (!fPanPic->hidden()) {
+    PicView::Look q = l;
+    q.small = true;
+    fPanPic->set(PicView::Stereo, q);
+    placeAt(fPanPic, fPan.makeInset(2, 2));
+  }
+  const bool scrolls = pic == MixerOpts::kWave || pic == MixerOpts::kSgram;
+  fHist->setHidden(!scrolls);
   fEqOn = pic == kEq;  // painted by the strip itself: it stands still
-  fPicView->setHidden((pic < 4 && !dotsPlus) || fEqOn);
-  if (pic == 0 && !dotsPlus) placeAt(fScope, fPic.makeInset(2, 2));
-  else if (pic >= 1 && pic <= 3) {
-    fHist->setKind(pic == 1 ? HistoryView::Wave : pic == 2 ? HistoryView::Field : HistoryView::Spectrum);
-    fHist->setColors(fP->opts.picCol[pic], tint, fP->opts.waveStyle);
+  fPicView->setHidden(pic < 0 || scrolls || fEqOn);
+  if (scrolls) {
+    // the channel's own colour unless a colour scheme is chosen (Ilja's design, 23 Dec 2026)
+    const PicScheme cs = po.picCol[pic] == PicScheme::Default ? PicScheme::Track : po.picCol[pic];
+    fHist->setKind(pic == MixerOpts::kWave ? HistoryView::Wave : HistoryView::Spectrum);
+    fHist->setColors(cs, tint, po.waveStyle);
     fHist->setMarks(po.waveHits, po.waveClip, po.waveCentre);
     placeAt(fHist, fPic.makeInset(2, 2));
   } else if (pic >= 0 && !fEqOn) {
-    const MixerOpts& o = po;
-    PicView::Look l;
-    l.colors = o.picCol[pic];
-    l.track = tint;
-    l.hold = o.picHold; l.ticks = o.picTicks; l.caps = o.picCaps; l.mirror = o.picMirror;
-    l.grid = o.stGrid; l.trail = o.stTrail; l.phase = o.stPhase; l.polar = o.stPolar;
-    fPicView->set(pic == 0 ? PicView::Stereo : pic == 4 ? PicView::Levels : pic == 5 ? PicView::Bars : PicView::Fun, (PicView::Anim)o.anim, l);
+    l.colors = po.picCol[pic];
+    l.grid = po.stGrid; l.trail = po.stTrail; l.phase = po.stPhase;
+    using P = PicView;
+    fPicView->set(pic == MixerOpts::kStereo ? P::Stereo : pic == MixerOpts::kSpec ? P::Spectrum : pic == MixerOpts::kTone ? P::Tone
+                  : pic == MixerOpts::kClash ? P::Clash : pic == MixerOpts::kPunch ? P::Punch : P::Ride, l);
     placeAt(fPicView, fPic.makeInset(2, 2));
   }
+  if (pic != MixerOpts::kClash) { fRival = fRivalAt = -1; fPicView->setRival({}); }
   if (o.meters) {  // gain reduction: a thin bar right of the level, only when an effect of the channel can turn it down
     bool red = false;
     if (S && o.reduction) for (const song::Fx& f : t ? t->fx : S->masterFx) red |= f.on && song::reducesGain(f.type);
@@ -358,7 +379,7 @@ void MixerStrip::place(float h) {
 int MixerStrip::picture() const {
   const song::Song* S = fP->song();
   if (const int own = S ? MixerPanel::picOf(master() ? S->masterMxv : trk() ? trk()->mxv : "") : -1; own >= 0) return own;
-  return !master() && fP->opts.picture ? fP->opts.pic : -1;
+  return !master() && fP->opts.picture ? MixerOpts::picLive(fP->opts.pic) : -1;
 }
 
 const FaderLook* MixerStrip::look() const {
@@ -544,9 +565,11 @@ void MixerStrip::paintPan(SkCanvas* c, const Ctx& x) {
   const SkColor mark = std::fabs(fBal) < 0.05f ? th.ok : th.warn;
   const int kind = panKind();
   float textX = fPan.left() + 4;
-  if (kind == 1) {  // a white line in the pan box
-    const float half = fPan.width() / 2 - 4, cx = fPan.centerX() + (float)pan * half;
-    c->drawLine(cx, fPan.top() + 3, cx, fPan.bottom() - 3, strokeP(ink, 2));
+  if (kind == 1) {
+    const float half = fPan.width() / 2 - 4, cx = std::round(fPan.centerX() + (float)pan * half);
+    // a plain line: a mark on it. A screen: a short mark at its foot, so the stereo picture behind it stays readable
+    if (fPanPlain) c->drawRect(SkRect::MakeXYWH(cx - 1, fPan.centerY() - 3, 2, 6), fillP(ink));
+    else c->drawRect(SkRect::MakeLTRB(cx - 1, fPan.bottom() - 8, cx + 1, fPan.bottom() - 2), fillP(ink));
     if (cx < fPan.centerX()) textX = -1;
   } else {
     const bool full = kind == 3;
@@ -700,76 +723,104 @@ void MixerStrip::faderMenu(SkPoint at) {
 namespace {
 struct PicInfo { const char *id, *name, *sub; };
 constexpr PicInfo kPicInfo[MixerOpts::kPics] = {
-    {"stereo", "Stereo dots", "How wide: centre, sides and phase"},
-    {"wave", "Wave (scrolling)", "The sound itself, scrolling by"},
-    {"field", "Stereo field (scrolling)", "Where the sound sits, over time"},
-    {"sgram", "Spectrogram (scrolling)", "Frequencies over time"},
-    {"meter", "Level meters", "How loud, left and right"},
-    {"spec", "Spectrum", "Bass at the bottom, treble at the top"},
-    {"fun", "Fun", "Moves with the sound"},
-    {"eq", "EQ curve", "What the channel's EQs do; it stands still"}};
-constexpr int kPicOrder[] = {1, 4, 5, 3, 7, 0, 2, 6};
+    {"stereo", "Stereoscope", "Large, in the kind picked in the settings. The pan under it becomes a plain line"},
+    {"wave", "Wave", "The sound sliding by"},
+    {"field", "", ""},  // gone: the stereoscope stands in its place
+    {"sgram", "Spectrogram", "The spectrum over time"},
+    {"meter", "", ""},  // gone
+    {"spec", "Spectrum", "Every pitch, from low to high"},
+    {"fun", "", ""},    // gone
+    {"eq", "EQ curve", "What the channel's EQ does to it"},
+    {"tone", "Tone", "Where the sound sits: low, middle, high"},
+    {"clash", "Clash", "Which channel fights it, and where"},
+    {"punch", "Punch", "How hard it hits against how loud it is"},
+    {"ride", "Ride", "Where the level drifts, so you know where to ride the fader"}};
 }  // namespace
 
-const char* MixerPanel::picId(int p) { return p >= 0 && p < MixerOpts::kPics ? kPicInfo[p].id : ""; }
-const char* MixerPanel::picName(int p) { return p >= 0 && p < MixerOpts::kPics ? kPicInfo[p].name : "None"; }
+const char* MixerPanel::picId(int p) { return p >= 0 && p < MixerOpts::kPics ? kPicInfo[MixerOpts::picLive(p)].id : ""; }
+const char* MixerPanel::picName(int p) { return p >= 0 && p < MixerOpts::kPics ? kPicInfo[MixerOpts::picLive(p)].name : "None"; }
+const char* MixerPanel::picTip(int p) { return p >= 0 && p < MixerOpts::kPics ? kPicInfo[MixerOpts::picLive(p)].sub : "No picture, more room for the faders"; }
+// a song's own picture. Songs of earlier versions: the stereo field is the stereoscope now; the level meters and the fun
+// pictures are gone, such a channel follows the Mixer again
 int MixerPanel::picOf(const std::string& id) {
-  for (int i = 0; i < MixerOpts::kPics; ++i) if (id == kPicInfo[i].id) return i;
+  if (id.empty()) return -1;
+  if (id == "field") return MixerOpts::kStereo;
+  for (int p : MixerOpts::kPicOrder) if (id == kPicInfo[p].id) return p;
   return -1;
 }
 
-// the pictures, their colours and looks. track -1 = the Master; all = the Mixer's own choice for every channel
-std::vector<MenuItem> MixerPanel::picItems(int track, bool all) {
+int MixerPanel::pictureOf(int track) const {
+  song::Song* S = song();
+  if (track == -2 || !S) return opts.picture ? MixerOpts::picLive(opts.pic) : -1;
+  const int own = picOf(track < 0 ? S->masterMxv : track < (int)S->tracks.size() ? S->tracks[track].mxv : "");
+  return own >= 0 ? own : track < 0 || !opts.picture ? -1 : MixerOpts::picLive(opts.pic);
+}
+
+// track -2: every channel (-1 = none). One channel or the Master (-1): its own picture, -1 = like the Mixer again
+void MixerPanel::choosePicture(int track, int p) {
+  if (track == -2) {
+    if (p < 0) opts.picture = false;
+    else { opts.pic = p; opts.picture = true; }
+    optsChanged();
+    return;
+  }
+  if (!song()) return;
+  song()->setPicture(track, p < 0 ? "" : picId(p));
+  commit(false);
+  optsChanged();
+}
+
+// a small picture in front of a menu's entry (the theme of the window the Mixer is in)
+void MixerPanel::menuLook(SkCanvas* c, SkPoint at, const std::string& look) const {
+  if (!window()) return;
+  const Ctx x{window()->theme(), window()->text(), window()->now()};
+  drawMixerLook(c, x, look, SkRect::MakeXYWH(at.x() - 9, at.y() - 6.5f, 18, 13), true);
+}
+
+// the eight stereo pictures: each with its own small picture, a tick on the one in use
+std::vector<MenuItem> MixerPanel::scopeItems() {
+  std::vector<MenuItem> items;
+  for (int k = 0; k < PicView::kScopes; ++k) {
+    MenuItem m;
+    m.label = PicView::scopeName(k);
+    m.sub = PicView::scopeTip(k);
+    m.check = true;
+    m.checked = opts.scope == k;
+    m.icon = [this, k](SkCanvas* c, SkPoint at, SkColor) { menuLook(c, at, "scope." + std::to_string(k)); };
+    m.run = [this, k] { opts.scope = k; optsChanged(); };
+    items.push_back(m);
+  }
+  return items;
+}
+
+// what stands under the pictures in a menu: the colours and the look of the picture in use, the stereo picture, and the
+// channels that have a picture of their own. track -1 = the Master; all = the Mixer's own choice for every channel
+std::vector<MenuItem> MixerPanel::picLookItems(int track, bool all) {
   std::vector<MenuItem> items;
   song::Song* S = song();
   if (!S) return items;
   const std::string own = all ? "" : track < 0 ? S->masterMxv : track < (int)S->tracks.size() ? S->tracks[track].mxv : "";
-  const int cur = all ? (opts.picture ? opts.pic : -1) : picOf(own) >= 0 ? picOf(own) : track < 0 || !opts.picture ? -1 : opts.pic;
-  auto choose = [this, track, all](int p) {
-    if (all) { opts.pic = p; opts.picture = true; optsChanged(); return; }
-    song()->setPicture(track, picId(p));
-    commit(false);
-    optsChanged();
-  };
-  for (int p : kPicOrder) {
-    MenuItem m;
-    m.label = kPicInfo[p].name;
-    m.sub = kPicInfo[p].sub;
-    m.check = true;
-    m.checked = p == cur;
-    if (p == 6)
-      for (int a = 0; a < PicView::kAnims; ++a) {
-        MenuItem k;
-        k.label = PicView::animName(a);
-        k.check = true;
-        k.checked = p == cur && opts.anim == a;
-        k.run = [this, choose, a] { opts.anim = a; choose(6); };
-        m.kids.push_back(k);
-      }
-    else m.run = [choose, p] { choose(p); };
-    items.push_back(m);
-  }
-  if (cur >= 0 && cur != kEq) {  // (the EQ curve has the track's colour)
+  const int cur = pictureOf(all ? -2 : track);
+  using M = MixerOpts;
+  if (cur >= 0 && cur != kEq && cur != M::kTone && cur != M::kClash) {  // (the EQ curve has the track's colour, Tone and Clash their three)
     using C = PicScheme;
     std::vector<C> cs{C::Default, C::Heat, C::Tri, C::Bass, C::Fire, C::Ice, C::Spectral, C::White, C::Track};
-    if (cur == 0) cs.insert(cs.begin() + 1, C::Zones);
-    if (cur == 2) cs = {C::Default, C::Heat, C::Fire, C::Ice, C::Spectral, C::White, C::Track};
-    if (cur == 4) cs.insert(cs.begin() + 1, C::Zones);
-    if (cur == 5) cs.insert(cs.begin() + 4, C::Rainbow);
-    if (cur == 6) cs.insert(cs.begin() + 1, C::Logo);
+    if (cur == M::kStereo) cs.insert(cs.begin() + 1, C::Zones);
+    if (cur == M::kSpec) cs.insert(cs.begin() + 4, C::Rainbow);
+    if (cur == M::kPunch || cur == M::kRide) cs.clear();  // the channel's colour
     MenuItem col;
     col.label = "Colours";
     col.sub = std::string(kPicInfo[cur].name) + ", every channel";
     for (C c : cs) {
       MenuItem m;
-      m.label = picSchemeName(c);
+      m.label = c == C::Default ? (cur == M::kStereo ? "Blue, red out of phase" : "The channel's colour") : picSchemeName(c);
+      if (c == C::Track && cur != M::kStereo) continue;  // the same as the standard
       m.check = true;
       m.checked = opts.picCol[cur] == c;
       m.run = [this, cur, c] { opts.picCol[cur] = c; optsChanged(); };
       col.kids.push_back(m);
     }
-    items.push_back({"-"});
-    items.push_back(col);
+    if (!col.kids.empty()) items.push_back(col);
     MenuItem lk;
     lk.label = "Look";
     auto flag = [&](const char* n, bool MixerOpts::*f) {
@@ -780,7 +831,7 @@ std::vector<MenuItem> MixerPanel::picItems(int track, bool all) {
       m.run = [this, f] { opts.*f = !(opts.*f); optsChanged(); };
       lk.kids.push_back(m);
     };
-    if (cur == 1) {
+    if (cur == M::kWave) {
       int i = 0;
       for (const char* n : {"Solid fill", "Hollow outline", "Outline over soft fill"}) {
         MenuItem m;
@@ -791,26 +842,25 @@ std::vector<MenuItem> MixerPanel::picItems(int track, bool all) {
         lk.kids.push_back(m);
         ++i;
       }
-    }
-    if (cur == 1) { lk.kids.push_back({"-"}); flag("Hit lines", &MixerOpts::waveHits); flag("Clipping marker", &MixerOpts::waveClip); flag("Centre line", &MixerOpts::waveCentre); }
-    if (cur == 0) {
-      for (const bool polar : {false, true}) {
-        MenuItem m;
-        m.label = polar ? "Polar view" : "Stereo field";
-        m.sub = polar ? "Up is mono, 45 degrees is one side only, flatter is out of phase" : "Mono is an upright line, left and right on the diagonals";
-        m.check = true;
-        m.checked = opts.stPolar == polar;
-        m.run = [this, polar] { opts.stPolar = polar; optsChanged(); };
-        lk.kids.push_back(m);
-      }
       lk.kids.push_back({"-"});
-      flag("Grid lines", &MixerOpts::stGrid);
+      flag("Hit lines", &MixerOpts::waveHits);
+      flag("Clipping marker", &MixerOpts::waveClip);
+      flag("Centre line", &MixerOpts::waveCentre);
+    }
+    if (cur == M::kStereo) {
+      flag("More lines", &MixerOpts::stGrid);
       flag("Fading trails", &MixerOpts::stTrail);
       flag("Phase, balance and width", &MixerOpts::stPhase);
     }
-    if (cur == 4) { flag("Peak hold line", &MixerOpts::picHold); flag("dB ticks", &MixerOpts::picTicks); }
-    if (cur == 5) { flag("Peak caps", &MixerOpts::picCaps); flag("Mirror around the centre", &MixerOpts::picMirror); }
     if (!lk.kids.empty()) items.push_back(lk);
+  }
+  {
+    MenuItem st;
+    st.label = "Stereo picture";
+    st.sub = std::string(PicView::scopeName(opts.scope)) + ": in every pan screen, and large as the Stereoscope";
+    st.icon = [this, k = opts.scope](SkCanvas* c, SkPoint at, SkColor) { menuLook(c, at, "scope." + std::to_string(k)); };
+    st.kids = scopeItems();
+    items.push_back(st);
   }
   items.push_back({"-"});
   const int n = S->ownPictures();
@@ -839,21 +889,80 @@ std::vector<MenuItem> MixerPanel::picItems(int track, bool all) {
   return items;
 }
 
-void MixerPanel::picMenu(int track, SkPoint at) {
+// the pictures as a plain list (the settings menu's "Colours and look" takes what stands after its first line)
+std::vector<MenuItem> MixerPanel::picItems(int track, bool all) {
+  std::vector<MenuItem> items;
+  if (!song()) return items;
+  const int cur = pictureOf(all ? -2 : track);
+  for (int p : MixerOpts::kPicOrder) {
+    MenuItem m;
+    m.label = kPicInfo[p].name;
+    m.sub = kPicInfo[p].sub;
+    m.check = true;
+    m.checked = p == cur;
+    m.icon = [this, p](SkCanvas* c, SkPoint at, SkColor) { menuLook(c, at, "pic." + std::to_string(p + 1)); };
+    m.run = [this, track, all, p] { choosePicture(all ? -2 : track, p); };
+    items.push_back(m);
+  }
+  items.push_back({"-"});
+  for (MenuItem& m : picLookItems(track, all)) items.push_back(std::move(m));
+  return items;
+}
+
+bool MixerPanel::clashShown() const {
+  for (const MixerStrip* s : fStrips) if (s && !s->fPicView->hidden() && s->fPicView->kind() == PicView::Clash) return true;
+  return false;
+}
+
+int MixerPanel::rivalOf(int track) const { return track >= 0 && track < (int)fStrips.size() && fStrips[track] ? fStrips[track]->fRival : -1; }
+
+// Clash: for each channel that shows it, the channel that sits in the same part of the sound. Every channel keeps its low,
+// middle and high level over about the last second (MixerStrip::meter, only while a Clash picture shows); four times a
+// second each Clash picture gets the channel whose strongest shared band is highest. They "fight" when both are strong
+// there (above about -30 dB) and close to each other (within about 12 dB). Groups, returns and the Master are not
+// compared: they are sums of the channels.
+void MixerPanel::clashStep() {
   song::Song* S = song();
   if (!S || !window()) return;
-  const bool own = picOf(track < 0 ? S->masterMxv : S->tracks[track].mxv) >= 0;
-  MenuItem head;
-  head.head = true;
-  head.label = "Picture of " + (track < 0 ? std::string("the Master") : S->tracks[track].name) + (own ? " (its own)" : "");
-  std::vector<MenuItem> items{head};
-  for (MenuItem& m : picItems(track, false)) items.push_back(std::move(m));
-  items.push_back({"-"});
-  MenuItem st;
-  st.label = "Mixer settings…";
-  st.run = [this, at] { openSettings(at); };
-  items.push_back(st);
-  lastLayer = openMenu(*window(), std::move(items), at);
+  const double t = now();
+  if (fClashT >= 0 && t - fClashT < 0.25) return;
+  fClashT = t;
+  auto leaf = [&](int j) { return S->tracks[j].kind != "group" && S->tracks[j].kind != "return"; };
+  auto inside = [&](int j, int g) {  // j is in the group g
+    for (int k = j, n = 0; k >= 0 && n < 32; ++n) { k = S->trackIndex(S->tracks[k].grp); if (k == g) return true; }
+    return false;
+  };
+  for (int i = 0; i < (int)fStrips.size() && i < (int)S->tracks.size(); ++i) {
+    MixerStrip* s = fStrips[i];
+    if (!s || s->fPicView->hidden() || s->fPicView->kind() != PicView::Clash) continue;
+    int best = -1, at = -1;
+    float top = 0.1f;  // quieter than this in every shared band: nobody is near
+    for (int j = 0; j < (int)fStrips.size() && j < (int)S->tracks.size(); ++j) {
+      if (j == i || !fStrips[j] || !leaf(j) || !audible(j) || inside(j, i)) continue;
+      for (int b = 0; b < 3; ++b) {
+        const float both = std::min(s->fToneAvg[b], fStrips[j]->fToneAvg[b]) + (j == s->fRival && b == s->fRivalAt ? 0.05f : 0);  // it stays with the one it has
+        if (both > top) { top = both; best = j; at = b; }
+      }
+    }
+    PicView::Rival r;
+    bool fights = false;
+    if (best >= 0) {
+      const float a = s->fToneAvg[at], o = fStrips[best]->fToneAvg[at];
+      const bool had = best == s->fRival && at == s->fRivalAt;
+      fights = std::min(a, o) >= (had ? 0.40f : 0.45f) && std::fabs(a - o) <= (had ? 0.27f : 0.22f);
+      r.name = opts.number ? std::to_string(best + 1) : S->tracks[best].name;
+      if (!opts.number && r.name.size() > 6) {  // the first letters of its name, cut between two letters
+        size_t n = 6;
+        while (n > 0 && (r.name[n] & 0xC0) == 0x80) --n;
+        r.name.resize(n);
+      }
+      for (int b = 0; b < 3; ++b) r.band[b] = std::round(fStrips[best]->fToneAvg[b] * 50) / 50;  // in steps: a steady sound redraws nothing
+      r.at = fights ? at : -1;
+    }
+    s->fRival = fights ? best : -1;
+    s->fRivalAt = fights ? at : -1;
+    s->fPicView->setRival(r);
+  }
 }
 
 std::vector<MenuItem> MixerPanel::faderItems() {
@@ -1259,18 +1368,18 @@ void MixerStrip::meter(const song::Meter& m) {
     fMeter->setAverage(pk > 1e-6f ? faderPos(avg * m.l / pk) : 0, pk > 1e-6f ? faderPos(avg * m.r / pk) : 0);
     fMeter->setLevel(faderPos(m.l), faderPos(m.r));  // on the fader's scale, so a level reads against the cap and the dB numbers
   } else fMeter->setLevel(levelPos(m.l), levelPos(m.r));
-  if (!fScope->hidden()) {
+  if (!fPanScope->hidden() && !fPanScope->folded) {  // Cross: across = the difference, up = what both sides share
     std::vector<SkPoint> pts;
-    if (m.scope.size() >= 2) {
-      float k = 0.75f * std::sqrt(std::clamp(std::max(m.l, m.r), 0.f, 1.f));
-      for (size_t f = 0; f + 1 < m.scope.size(); f += 8) {  // 64 of the 256 frames
-        float L = m.scope[f] / 127.f, R = m.scope[f + 1] / 127.f;
-        pts.push_back({(R - L) * k * 0.7f, (L + R) * k * 0.5f});
-      }
+    const float pk = std::max(m.l, m.r);
+    if (m.scope.size() >= 2 && pk > 0) {
+      // (the frames come scaled to their own peak, so the cloud keeps its size and stays inside the diamond; a quiet sound
+      // draws a little smaller)
+      const float k = (0.6f + 0.4f * std::sqrt(std::min(pk, 1.f))) / 254.f;
+      for (size_t f = 0; f + 1 < m.scope.size(); f += 8)  // 32 of the 256 frames
+        pts.push_back({(m.scope[f + 1] - m.scope[f]) * k, (m.scope[f] + m.scope[f + 1]) * k});
     }
-    fScope->setScope(pts);
-  }
-  if (!fPanScope->hidden()) {  // the old app's pan screen: up = middle, across = side, both against the recent peak
+    fPanScope->setScope(pts);
+  } else if (!fPanScope->hidden()) {  // Dots: up = middle, across = side, both against the recent peak
     std::vector<SkPoint> pts;
     const float lv = std::max(m.l, m.r) / 127.f * 0.7071f;
     if (m.scope.size() >= 2 && lv > 0) {
@@ -1301,7 +1410,16 @@ void MixerStrip::meter(const song::Meter& m) {
     if (m.cols.empty()) fHist->push(m.l, m.r, m.scope, mark(m.l, m.r));
     else for (const song::Meter::Col& c : m.cols) fHist->push(c.l, c.r, c.scope, mark(c.l, c.r));
   }
-  if (!fPicView->hidden()) fPicView->push(m.l, m.r, m.scope);
+  if (!fPicView->hidden()) fPicView->push(m.l, m.r, m.rms, m.scope);
+  if (!fPanPic->hidden()) fPanPic->push(m.l, m.r, m.rms, m.scope);
+  if (fP->clashLive) {  // a Clash picture shows somewhere: where this channel sits, calmed to about a second
+    const double tn = now(), dt = fToneT < 0 ? 0.05 : std::clamp(tn - fToneT, 0.0, 0.25);
+    fToneT = tn;
+    float in[3] = {0, 0, 0};
+    if (const float pk = std::max(m.l, m.r); pk > 0 && m.scope.size() >= 2) picTone(m.scope, pk, in);
+    const float k = 1 - (float)std::exp(-dt / 0.6);
+    for (int i = 0; i < 3; ++i) fToneAvg[i] += (in[i] - fToneAvg[i]) * k;
+  }
   if (fP->opts.meters) levelNumbers(m);
 }
 
@@ -1345,17 +1463,13 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
   // the picture every channel shows, as a menu
   {
     TabTool pic{"Picture"};
-    pic.live = [this] {  // "Wave (scrolling)" is "Wave" here
-      std::string n = opts.picture ? picName(opts.pic) : "None";
-      if (const size_t at = n.find(" ("); at != std::string::npos) n.resize(at);
-      return "Picture  " + n;
-    };
+    pic.live = [this] { return std::string("Picture  ") + (opts.picture ? picName(opts.pic) : "None"); };
     pic.wide = 124;
     pic.arrow = true;
     pic.run = [this] {
       if (!window() || !fPicBtn) return;
       const SkRect r = fPicBtn->winRect();
-      lastLayer = openMenu(*window(), picItems(-1, true), {r.left(), r.bottom() + 4});
+      openPictures(-2, {r.left(), r.bottom() + 4});
     };
     pic.tip = "Picture: what every channel shows over its effects (a right-click on one channel's picture gives it its own)";
     fPicBtn = tab->addTool(std::move(pic));
@@ -1708,6 +1822,7 @@ void MixerPanel::placeAll() {
     }
   for (MixerStrip* s : fStrips) s->place(bodyH);
   if (fMaster) fMaster->place(bodyH);
+  clashLive = clashShown();
   if (fS->frame().width() > 0) clampPlace();  // the width follows the channels, the tab stays in reach
   clampScroll();
   fMetersBtn->setOn(opts.meters);
@@ -2003,6 +2118,7 @@ void MixerPanel::metersIn(const std::vector<std::pair<std::string, song::Meter>>
     int i = S->trackIndex(id);
     if (i >= 0 && i < (int)fStrips.size()) fStrips[i]->meter(v);
   }
+  if (clashLive) clashStep();
 }
 
 void MixerPanel::reductionsIn() {
