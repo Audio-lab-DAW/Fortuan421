@@ -91,6 +91,10 @@ class ArrTimeline;
 class LaneHand;
 class ArrHeaders;
 class ArrRuler;
+// How a hit shows in the faint part of a sound wave, at the hardest hit: the share of white mixed in, and how solid it gets (0.45
+// where nothing hits). Offered to Ilja on 24 Dec: 0.09 / 0.60 faint, 0.20 / 0.78 soft (this one), 0.88 / 1.0 strong
+struct WaveLook { float white = 0.20f, solid = 0.78f; };
+extern WaveLook waveLook;
 extern float clipTint;  // the strength of a clip's body colour, 1 = the usual (look.clipAlpha)
 class ArrOverview;
 class SongOverview;
@@ -1252,6 +1256,7 @@ class ArrTimeline : public View {
   static SkRect clipBody(const SkRect& r) { return SkRect::MakeLTRB(r.left(), r.top() + 16, r.right(), r.bottom() - 3); }  // under the name
   static SkColor clipFace(SkCanvas* c, const Theme& th, const SkRect& r, const song::Track& t, const song::Clip& k, bool seld);  // body and name strip; the name's ink
   static SkColor clipInk(SkColor color, const Theme& th, bool mute);  // the notes and waves in a clip
+  static SkColor waveBright(SkColor ink, const Theme& th);            // where a wave's ink goes at a hit: white, or black in a look with dark ink
   static SkColor rowColor(const Theme& th, bool selected);            // a track's row behind its clips
   // Where the notes of a clip stand: its lowest note at the foot, its highest at the top. Fewer than 8 rows: those 8 rows around
   // them, so that two neighbouring notes stay neighbours. The note editor in the clip uses the same places.
@@ -1261,7 +1266,7 @@ class ArrTimeline : public View {
   float xOf(double beat) const { return float((beat - fS->fV.x0) * fS->fV.ppb); }
   double beatAt(float x) const { return fS->fV.x0 + x / fS->fV.ppb; }
   std::string emptyHint;  // the line an empty song shows now
-  int picturesBuilt = 0, clipsDrawn = 0;
+  int picturesBuilt = 0, clipsDrawn = 0, warpMarks = 0;  // counted for the checks
   void paintPads(SkCanvas* c, const Ctx& x, const std::function<float(double beat)>& at);  // a Live page's pad slots
   LoopDock dock;                  // the space outside the song (loop_dock.h)
   // an audio clip's waveform in clip beats x 0..1, recorded once
@@ -1293,7 +1298,7 @@ class ArrTimeline : public View {
   bool tabsFor(int& track, int& clip) const;             // whose tabs show now
   void drawTabs(SkCanvas* c, const Ctx& x, int track, int clip);
   void hoverBox(int track, int clip);                    // redraws what the pointer on a clip changes: the clip, or its whole chain with the tabs
-  void drawWarp(SkCanvas* c, const Ctx& x, const song::Clip& k, const SkRect& r, const SkRect& top);  // warp_bar_draw.cpp
+  void drawWarp(SkCanvas* c, const Ctx& x, const song::Clip& k, const SkRect& r, const SkRect& top, SkColor ink);  // warp_bar_draw.cpp; ink = the wave's colour
   using Pads = song::Song::LivePads;                         // one Live pad, and how many the page has
   Pads livePads() const;
   bool padsShown() const;

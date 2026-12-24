@@ -58,9 +58,13 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   gets the new length and their number stays (`Song::resizeRepeats`). Anything drawn outside a clip on hover needs
   `hoverBox`.
 - Selected clip: light name strip with dark letters, the body 5.5 % brighter, no frame (`clipFace`).
-- Audio waves: the solid part is the loudness (30 ms around each point, `PeakLevels::loud`), the peaks stand faintly behind.
+- Audio waves: the solid part is the loudness (30 ms around each point, `PeakLevels::loud`), the peaks stand faintly behind. Where a
+  hit lands the peaks are a little brighter and more solid and fade back over the tail (Ilja, 24 Dec): `PeakLevels::impact`, made once with
+  the levels, a colour per point of the same triangles. How strong: `waveLook` (arrange.h), two numbers. A mix without peaks above its
+  own loudness stays plain.
 - Audio clips: fade dots 10 pt inside the top corners (drag = fade in / out, `fi` / `fo` in beats; to the engine in
-  seconds with the clip's envelopes). Warp on (clip menu) draws markers; drag a marker, double-click the clip adds one.
+  seconds with the clip's envelopes). Warp on (clip menu) draws a short mark at each hit marker and a longer one with a head at
+  each marker set by hand; a clip that is not warped has none, and the warp view draws its own amber ones. Drag a marker, double-click the clip adds one.
 - Empty space: click locates, drag draws a box; right-drag box anywhere; right click = clip / track menu.
 - Scissors (✂; Esc back): click cuts the clip (or the selection) there. Shift+S splits at the playhead,
   Cmd+J glue (MIDI, or audio pieces of one recording end to end), Cmd+D duplicate, Cmd+C / X / V, Delete, Cmd+A,
