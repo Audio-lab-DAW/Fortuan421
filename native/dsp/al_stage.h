@@ -57,16 +57,28 @@ inline bool isPrime(int n) {
     return true;
 }
 
-// in-place Hadamard mix of N rows of n samples (N a power of two), scaled so energy is kept
+// in-place Hadamard mix of N rows of n samples (N a power of two), scaled so energy is kept. Two of its steps
+// in one pass over the rows (half the trips to memory) and the scale in the last one: the same sums in the same order.
 inline void hadamardRows(float* const* row, int N, int n) {
-    for (int h = 1; h < N; h <<= 1)
-        for (int i = 0; i < N; i += h << 1)
-            for (int j = i; j < i + h; j++) {
-                float* a = row[j]; float* b = row[j + h];
-                for (int t = 0; t < n; t++) { const float x = a[t], y = b[t]; a[t] = x + y; b[t] = x - y; }
-            }
     const float k = 1.f / std::sqrt((float)N);
-    for (int i = 0; i < N; i++) { float* a = row[i]; for (int t = 0; t < n; t++) a[t] *= k; }
+    int h = 1;
+    for (; h * 4 <= N; h <<= 2) {
+        const bool last = h * 4 == N;
+        for (int i = 0; i < N; i += h << 2) for (int j = i; j < i + h; j++) {
+            float* a = row[j]; float* b = row[j + h]; float* c = row[j + 2 * h]; float* d = row[j + 3 * h];
+            if (last) for (int t = 0; t < n; t++) {
+                const float s0 = a[t] + b[t], d0 = a[t] - b[t], s1 = c[t] + d[t], d1 = c[t] - d[t];
+                a[t] = (s0 + s1) * k; b[t] = (d0 + d1) * k; c[t] = (s0 - s1) * k; d[t] = (d0 - d1) * k;
+            } else for (int t = 0; t < n; t++) {
+                const float s0 = a[t] + b[t], d0 = a[t] - b[t], s1 = c[t] + d[t], d1 = c[t] - d[t];
+                a[t] = s0 + s1; b[t] = d0 + d1; c[t] = s0 - s1; d[t] = d0 - d1;
+            }
+        }
+    }
+    if (h < N) for (int j = 0; j < h; j++) {      // one step of two is left (N = 8, 32)
+        float* a = row[j]; float* b = row[j + h];
+        for (int t = 0; t < n; t++) { const float x = a[t], y = b[t]; a[t] = (x + y) * k; b[t] = (x - y) * k; }
+    }
 }
 
 // a delay memory written twice (at i and at i + size), so any run of samples is read in one piece and the taps'
@@ -87,6 +99,27 @@ struct Mirror {
     }
     // the run that starts `back` samples before the write point (back from 1 to size)
     const float* past(int back) const { int i = w - back; if (i < 0) i += size; return buf.data() + i; }
+};
+
+// The same for a delay that is never read in runs longer than `run`: only the first `run` samples are kept twice (after the
+// end, so a run over the seam is still one piece). Half the memory and half the writing of a Mirror.
+struct LineMem {
+    std::vector<float> buf; int size = 0, w = 0, run = 0;
+    void init(int n, int longest) { size = n; run = longest; buf.assign((size_t)n + (size_t)longest, 0.f); w = 0; }
+    void clear() { std::fill(buf.begin(), buf.end(), 0.f); }
+    void write(const float* x, int n) {
+        const int first = std::min(n, size - w);
+        put(w, x, first);
+        if (n > first) put(0, x + first, n - first);
+        w += n; if (w >= size) w -= size;
+    }
+    // the run (of `run` samples at most) that starts `back` samples before the write point (back from 1 to size)
+    const float* past(int back) const { int i = w - back; if (i < 0) i += size; return buf.data() + i; }
+  private:
+    void put(int at, const float* x, int n) {
+        std::memcpy(buf.data() + at, x, (size_t)n * sizeof(float));
+        if (at < run) std::memcpy(buf.data() + size + at, x, (size_t)std::min(n, run - at) * sizeof(float));
+    }
 };
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -188,9 +221,9 @@ struct Tail {
     Room rm; TailPlan plan;
     TailSet cur; bool made = false, open = false;
     // lo, hi, air, ka: what the line loses on one trip. lo0 ...: the same for the walls it had, while new walls fade in
-    struct Line { Mirror m; int len = 0; Shelf1 lo, hi; float air = 0, ka = 1; Shelf1 lo0, hi0; float air0 = 0, ka0 = 1; };
+    struct Line { LineMem m; int len = 0; Shelf1 lo, hi; float air = 0, ka = 1; Shelf1 lo0, hi0; float air0 = 0, ka0 = 1; };
     Line line[kLines];
-    struct DLine { Mirror m; int len = 0; float sign = 1; };
+    struct DLine { LineMem m; int len = 0; float sign = 1; };
     DLine dif[2][kSteps][kCh];
     // the input: a low cut (second order, 100 Hz), and the highs as a sound that faces the listener sends them to the walls
     float hb0 = 1, hb1 = 0, hb2 = 0, ha1 = 0, ha2 = 0, hz1[2] = {}, hz2[2] = {}; Shelf1 inSh[2];
@@ -210,9 +243,9 @@ struct Tail {
     void prepare(double sampleRate) {
         sr = sampleRate;
         const int maxLine = (int)(TailPlan::maxLineSec() * sr) + kChunk + 8;
-        for (auto& l : line) l.m.init(maxLine);
+        for (auto& l : line) l.m.init(maxLine, kChunk);
         const int maxDif = (int)(TailPlan::maxDifSec() * sr) + kChunk + 8;
-        for (auto& side : dif) for (auto& st : side) for (auto& d : st) d.m.init(maxDif);
+        for (auto& side : dif) for (auto& st : side) for (auto& d : st) d.m.init(maxDif, kChunk);
         msK = (float)(1 - std::exp(-2 * kPi * 480.0 / sr));
         gK = (float)(1 - std::exp(-1 / (0.006 * sr)));
         fadeLen = std::max(kChunk, (int)(0.03 * sr / kChunk) * kChunk);
@@ -277,6 +310,48 @@ struct Tail {
     bool sleeping() const { return asleep; }
 
   private:
+    // What a few lines lose on a trip, side by side. Each line's small filters wait for their own last sample, so one line
+    // alone leaves the processor idle most of the time; several at once keep it busy. The same sums in the same order as
+    // line by line, so not a bit of the sound depends on it.
+    static constexpr int kWide = 8;      // two times four
+    typedef float V4 __attribute__((vector_size(16)));      // four lines (gcc, clang and clang-cl know the type; every sum is a plain one per line)
+    struct Losses {      // one set of filters for each of the lines
+        V4 ka[2], e[2], lb0[2], lb1[2], la1[2], lz[2], hb0[2], hb1[2], ha1[2], hz[2];
+        void get(int k, const Shelf1& lo, const Shelf1& hi, float air, float ka_) {
+            const int j = k >> 2, m = k & 3;
+            ka[j][m] = ka_; e[j][m] = air; lb0[j][m] = lo.b0; lb1[j][m] = lo.b1; la1[j][m] = lo.a1; lz[j][m] = lo.z; hb0[j][m] = hi.b0; hb1[j][m] = hi.b1; ha1[j][m] = hi.a1; hz[j][m] = hi.z;
+        }
+        inline V4 tick(int j, V4 u) {
+            e[j] += ka[j] * (u - e[j]);
+            const V4 w = lb0[j] * e[j] + lz[j]; lz[j] = lb1[j] * e[j] - la1[j] * w;
+            const V4 v = hb0[j] * w + hz[j]; hz[j] = hb1[j] * w - ha1[j] * v;
+            return v;
+        }
+    };
+    void lose(int i, float* const* row, int n) {
+        const float* r[kWide]; float* y[kWide]; Losses a = {};
+        for (int k = 0; k < kWide; k++) { const Line& l = line[i + k]; r[k] = l.m.past(l.len); y[k] = row[i + k]; a.get(k, l.lo, l.hi, l.air, l.ka); }
+        if (morphLeft > 0) {
+            // new walls fade in over the old ones
+            Losses b = {}; for (int k = 0; k < kWide; k++) { const Line& l = line[i + k]; b.get(k, l.lo0, l.hi0, l.air0, l.ka0); }
+            const float f0 = (float)(kMorph - morphLeft) / (float)kMorph, df = 1.f / (float)(kMorph * kChunk);
+            for (int t = 0; t < n; t++) {
+                const V4 f = V4{} + (f0 + df * (float)(t + 1));
+                for (int j = 0; j < 2; j++) {
+                    const float* const* q = r + 4 * j; float* const* o = y + 4 * j;
+                    const V4 u = {q[0][t], q[1][t], q[2][t], q[3][t]}, v0 = b.tick(j, u), v = v0 + (a.tick(j, u) - v0) * f;
+                    o[0][t] = v[0]; o[1][t] = v[1]; o[2][t] = v[2]; o[3][t] = v[3];
+                }
+            }
+            for (int k = 0; k < kWide; k++) { Line& l = line[i + k]; l.air0 = b.e[k >> 2][k & 3]; l.lo0.z = b.lz[k >> 2][k & 3]; l.hi0.z = b.hz[k >> 2][k & 3]; }
+        } else for (int t = 0; t < n; t++) for (int j = 0; j < 2; j++) {
+            const float* const* q = r + 4 * j; float* const* o = y + 4 * j;
+            const V4 v = a.tick(j, V4{q[0][t], q[1][t], q[2][t], q[3][t]});
+            o[0][t] = v[0]; o[1][t] = v[1]; o[2][t] = v[2]; o[3][t] = v[3];
+        }
+        for (int k = 0; k < kWide; k++) { Line& l = line[i + k]; l.air = a.e[k >> 2][k & 3]; l.lo.z = a.lz[k >> 2][k & 3]; l.hi.z = a.hz[k >> 2][k & 3]; }
+    }
+
     void chunk(const float* inL, const float* inR, float* outL, float* outR, int n) {
         float peak = 0; for (int t = 0; t < n; t++) peak = std::max(peak, std::max(std::fabs(inL[t]), std::fabs(inR[t])));
         if (peak > 1e-7f) { quiet = 0; asleep = false; }
@@ -316,23 +391,8 @@ struct Tail {
         }
         // the lines: read, lose what the room loses, sound, mix, take the new sound in, write
         float* row[kLines];
-        for (int i = 0; i < kLines; i++) {
-            Line& l = line[i]; row[i] = scr[i];
-            const float* r = l.m.past(l.len); float e = l.air; const float ka = l.ka; Shelf1 lo = l.lo, hi = l.hi;
-            float* y = row[i];
-            if (morphLeft > 0) {
-                // new walls fade in over the old ones
-                float e0 = l.air0; const float ka0 = l.ka0; Shelf1 lo0 = l.lo0, hi0 = l.hi0;
-                const float f0 = (float)(kMorph - morphLeft) / (float)kMorph, df = 1.f / (float)(kMorph * kChunk);
-                for (int t = 0; t < n; t++) {
-                    e0 += ka0 * (r[t] - e0); const float a = hi0.tick(lo0.tick(e0));
-                    e += ka * (r[t] - e); const float b = hi.tick(lo.tick(e));
-                    y[t] = a + (b - a) * (f0 + df * (float)(t + 1));
-                }
-                l.air0 = e0; l.lo0.z = lo0.z; l.hi0.z = hi0.z;
-            } else for (int t = 0; t < n; t++) { e += ka * (r[t] - e); y[t] = hi.tick(lo.tick(e)); }
-            l.air = e; l.lo.z = lo.z; l.hi.z = hi.z;
-        }
+        for (int i = 0; i < kLines; i++) row[i] = scr[i];
+        for (int i = 0; i < kLines; i += kWide) lose(i, row, n);
         if (morphLeft > 0 && --morphLeft == 0 && !pending && !(goal == cur)) morph(goal);
         float oL[kChunk], oR[kChunk];
         for (int t = 0; t < n; t++) oL[t] = oR[t] = 0;
