@@ -454,9 +454,10 @@ void flatFace(SkCanvas* c, const Theme& t, const SkRect& r, const Face& f);
 View* openDialog(Window& w, const std::string& title, const std::string& body, std::vector<std::string> buttons,
                  std::function<void(int)> done);
 // the same question small and beside the thing it is about (window points), without darkening the window; a press next to it
-// = Escape. near empty (the thing is not in sight) = in the middle
+// = Escape. near empty (the thing is not in sight) = in the middle. go: the last button's colour, red because most of these
+// questions are about taking something away
 View* openAsk(Window& w, const SkRect& near_, const std::string& title, const std::string& body, std::vector<std::string> buttons,
-              std::function<void(int)> done);
+              std::function<void(int)> done, SkColor go = 0xffd2453f);
 
 // overlay pieces the Window makes itself
 std::unique_ptr<View> makeTooltip(const std::string& text);

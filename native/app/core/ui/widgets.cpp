@@ -2241,7 +2241,7 @@ View* openDialog(Window& w, const std::string& title, const std::string& body, s
 }
 
 View* openAsk(Window& w, const SkRect& near_, const std::string& title, const std::string& body, std::vector<std::string> buttons,
-              std::function<void(int)> done) {
+              std::function<void(int)> done, SkColor go) {
   auto d = std::make_unique<DialogView>(std::move(done));
   DialogView* dv = d.get();
   dv->width(290).padding(12).gap(7);
@@ -2254,7 +2254,7 @@ View* openAsk(Window& w, const SkRect& near_, const std::string& title, const st
   YGNodeStyleSetMargin(row->node(), YGEdgeTop, 3);
   for (size_t i = 0; i < buttons.size(); ++i) {
     auto run = [dv, i] { dv->finish((int)i); };
-    if (i + 1 == buttons.size()) row->add<LitButton>(buttons[i], run, 0xffd2453f)->setLit(true);  // the default: Enter
+    if (i + 1 == buttons.size()) row->add<LitButton>(buttons[i], run, go)->setLit(true);  // the default: Enter
     else row->add<Button>(buttons[i], run);
   }
   dv->last = (int)buttons.size() - 1;

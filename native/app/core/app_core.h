@@ -38,6 +38,7 @@ namespace smp { class SamplesFeature; }
 namespace rest { class AutoFreeze; }
 namespace plug { class PicKeeper; }
 namespace places { struct Drag; class FilesPage; class Scanner; }
+namespace splice { class SplicePage; class Client; }
 class SoundPage;
 namespace clipfx { class ClipFx; class ClipDock; }
 
@@ -134,6 +135,15 @@ class AppCore {
   void placesPump();
   void placesDrag(const places::Drag& d, int phase, SkPoint win);  // 1 it moves, 2 let go, 3 given up
   void soundDrag(const std::string& path, const std::string& name, int phase, SkPoint win);  // a sample out of the Samples tab or a list
+  void hearFile(const std::string& path);  // through 421Thalamus's preview voice
+  // the Browser's Splice tab (core/app_splice.cpp)
+  struct SpliceTab;
+  std::shared_ptr<SpliceTab> fSplice;
+  void browserSplice();
+  void dropBrowserSplice();
+  void splicePump();
+  splice::SplicePage* splicePage() const;
+  splice::Client* spliceClient() const;
   places::FilesPage* filesPage() const;
   places::Scanner* placesScanner() const;
   bool placeSound(const std::string& path, int track, double beat, bool livePage);  // a clip on that track (not an audio track: on a new one under it)

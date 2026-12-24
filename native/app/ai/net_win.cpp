@@ -7,6 +7,7 @@
 #include <wincred.h>
 #include <winhttp.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <filesystem>
 
@@ -27,7 +28,8 @@ struct H {
 };
 
 // Opens the request and sends it; returns the status (0 = failed, err set). sink(bytes, n, total) gets the body.
-int run(const HttpRequest& r, const std::function<bool(const char*, size_t, int64_t)>& sink, std::string& err) {
+int run(const HttpRequest& r, const std::function<bool(const char*, size_t, int64_t)>& sink, std::string& err,
+        std::vector<std::pair<std::string, std::string>>* headers = nullptr) {
   std::wstring url = wide(r.url);
   URL_COMPONENTS u{};
   u.dwStructSize = sizeof(u);
@@ -61,6 +63,20 @@ int run(const HttpRequest& r, const std::function<bool(const char*, size_t, int6
   DWORD status = 0, sz = sizeof(status);
   WinHttpQueryHeaders(req.h, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &status, &sz,
                       WINHTTP_NO_HEADER_INDEX);
+  if (headers) {  // "Name: value" lines after the status line
+    DWORD n = 0;
+    WinHttpQueryHeaders(req.h, WINHTTP_QUERY_RAW_HEADERS_CRLF, WINHTTP_HEADER_NAME_BY_INDEX, WINHTTP_NO_OUTPUT_BUFFER, &n, WINHTTP_NO_HEADER_INDEX);
+    std::wstring raw(n / sizeof(wchar_t) + 1, 0);
+    if (n && WinHttpQueryHeaders(req.h, WINHTTP_QUERY_RAW_HEADERS_CRLF, WINHTTP_HEADER_NAME_BY_INDEX, raw.data(), &n, WINHTTP_NO_HEADER_INDEX)) {
+      std::string t;
+      for (wchar_t c : raw) if (c) t += (char)c;  // header text is plain ASCII
+      for (size_t i = 0; i < t.size();) {
+        const size_t e = (std::min)(t.find("\r\n", i), t.size()), c = t.find(": ", i);
+        if (c != std::string::npos && c < e) headers->push_back({t.substr(i, c - i), t.substr(c + 2, e - c - 2)});
+        i = e + 2;
+      }
+    }
+  }
   wchar_t lenBuf[32] = {};
   DWORD lsz = sizeof(lenBuf);
   int64_t total = -1;
@@ -80,7 +96,7 @@ class WinHttp : public Http {
  public:
   HttpResponse send(const HttpRequest& r) override {
     HttpResponse out;
-    out.status = run(r, [&](const char* p, size_t n, int64_t) { out.body.append(p, n); return !stop; }, out.err);
+    out.status = run(r, [&](const char* p, size_t n, int64_t) { out.body.append(p, n); return !stop; }, out.err, &out.headers);
     return out;
   }
   HttpResponse download(const std::string& url, const std::string& path,
