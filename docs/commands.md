@@ -524,6 +524,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Hand tool | 8 (note editor) | `note.tool8` |
 | Zoom tool | 9 (note editor) | `note.tool9` |
 | Listen tool | Y (note editor) | `note.tool10` |
+| Slide tool | G (note editor) | `note.tool11` |
 | Draw mode on / off (the note editor's Draw tool) | B (note editor) | `note.drawMode` |
 | Invert the note selection | Cmd/Ctrl+Shift+A (note editor) | `note.invert` |
 | Select the previous note | Alt+← (note editor) | `note.selPrev` |
@@ -536,6 +537,5 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: the notes fill the height | H (note editor) | `note.fitHeight` |
 | Note editor: zoom to the selected notes | Z (note editor) | `note.zoomSel` |
 | Note editor: zoom back | X (note editor) | `note.zoomBack` |
-| Slide tool | 9 (note editor) | `note.tool11` |
 
-445 commands.
+454 commands.
