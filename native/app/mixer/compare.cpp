@@ -45,7 +45,7 @@ using namespace strip;
 using fm::Value;
 
 namespace {
-constexpr float kBarH = 30, kItemH = 20, kTick = 12, kTickRoom = 15;  // a tick box, and how far it moves the words
+constexpr float kBarH = 30, kRowH = 24, kBarGap = 6, kItemH = 20, kTick = 12, kTickRoom = 15;  // a tick box, and how far it moves the words
 constexpr SkColor kBarBg = 0xff191c21;
 
 Value abOf(song::Song* S) { return S ? S->value().get("mxab") : Value(); }
@@ -179,6 +179,12 @@ class CompareBar : public View {
   bool hitSelf(SkPoint) const override { return true; }
 
   SkRect rect(Part p) { lay(); return fR[p]; }
+  // One row, or two where even its shortest texts are wider than the Mixer. The window's least width holds the two.
+  int rowsIn(float W) const {
+    if (!fP->window()) return 1;
+    float w[kParts] = {};
+    return widths(kLevels, w) > W - 20 ? 2 : 1;
+  }
   std::string text() { lay(); return fLeft; }
 
   std::string differText(bool brief) const {
@@ -328,40 +334,24 @@ class CompareBar : public View {
                       std::to_string(fP->mixWaiting()) + "|" + std::to_string(fP->mixDiffer()) + "|" + lufsText(shownLufs(0)) + lufsText(shownLufs(1));
     if (sig == fSig) return;
     fSig = std::move(sig);
-    SkFont f = window()->text().ui(), fb = f, fmono = window()->text().mono();
+    SkFont f = window()->text().ui();
     f.setSize(10);
-    fb.setSize(10);
-    fb.setEmbolden(true);
-    fmono.setSize(9);
     auto tw = [&](const std::string& s) { return utf8::width(f, s); };
-    const int cur = fP->mixAB();
-    const char* longs[kParts] = {"", "", "", "", cur ? "Copy B to A" : "Copy A to B", "Match loudness", "Blind test", "Switch on the bar", "Keep as a version\xE2\x80\xA6"};
-    const char* shorts[kParts] = {"", "", "", "", "Copy", "Match", "Blind", "On the bar", "Keep\xE2\x80\xA6"};
-    const float room = W - 20, gap = 6;
-    float nameW[2] = {0, 0}, lufsW[2] = {0, 0};
-    for (int k : {0, 1}) {
-      nameW[k] = std::min(110.f, utf8::width(k == cur ? fb : f, fP->mixName(k)));
-      lufsW[k] = utf8::width(fmono, lufsText(shownLufs(k)) + " LUFS");
-    }
+    const float room = W - 20, gap = kBarGap;
     float w[kParts] = {};
-    auto widths = [&](int level) {
-      float sum = 0;
-      for (int p = ChipA; p < kParts; ++p) {
-        w[p] = 0;
-        if (blind && (p == ChipA || p == ChipB || p == Copy || p == Keep)) continue;
-        if (p == ChipA || p == ChipB) {
-          const int k = p == ChipB;
-          w[p] = 3 + 14 + (level < 3 ? 5 + nameW[k] : 0) + (level < 1 ? 7 + lufsW[k] : 0) + 7;
-        } else w[p] = tw(level < 2 ? longs[p] : shorts[p]) + 16 + (p == Copy || p == Keep ? 0 : kTickRoom);
-        sum += w[p] + gap;
-      }
-      return sum - gap;
-    };
     fLevel = 0;
-    while (fLevel < 3 && widths(fLevel) > room) ++fLevel;
-    const float all = widths(fLevel);
-    for (int p = 0; p < kParts; ++p) { fR[p] = SkRect::MakeEmpty(); fLabel[p] = fLevel < 2 ? longs[p] : shorts[p]; }
-    for (int k : {0, 1}) fNameW[k] = nameW[k];
+    while (fLevel < kLevels && widths(fLevel, w) > room) ++fLevel;
+    const float all = widths(fLevel, w);
+    for (int p = 0; p < kParts; ++p) { fR[p] = SkRect::MakeEmpty(); fLabel[p] = words(p, fLevel); }
+    for (int k : {0, 1}) fNameW[k] = nameWide(k);
+    if (all > room) {  // two rows: the mixes with what is done to them, then how they are compared
+      float x = 10;
+      for (Part p : {ChipA, ChipB, Copy, Keep}) if (w[p] > 0) { fR[p] = SkRect::MakeXYWH(x, 5, w[p], kItemH); x += w[p] + gap; }
+      x = 10;
+      for (Part p : {Match, Blind, OnBar}) if (w[p] > 0) { fR[p] = SkRect::MakeXYWH(x, 5 + kRowH, w[p], kItemH); x += w[p] + gap; }
+      fLeft.clear();
+      return;
+    }
     const float y = std::round((kBarH - kItemH) / 2);
     float x1 = W - 10;
     for (int p = kParts - 1; p >= ChipA; --p) {
@@ -375,6 +365,36 @@ class CompareBar : public View {
     if (tw(fLeft) > left) fLeft = differText(true);
     if (tw(fLeft) > left && !blind) fLeft.clear();
     if (!fLeft.empty() && left > 20) fR[Differ] = SkRect::MakeXYWH(10, y, std::min(left, tw(fLeft) + 2), kItemH);
+  }
+
+  static constexpr int kLevels = 3;  // the texts get shorter in this many steps
+  const char* words(int p, int level) const {
+    const bool cur = fP->mixAB();
+    const char* const longs[kParts] = {"", "", "", "", cur ? "Copy B to A" : "Copy A to B", "Match loudness", "Blind test", "Switch on the bar", "Keep as a version\xE2\x80\xA6"};
+    const char* const shorts[kParts] = {"", "", "", "", "Copy", "Match", "Blind", "On the bar", "Keep\xE2\x80\xA6"};
+    return level < 2 ? longs[p] : shorts[p];
+  }
+  float nameWide(int k) const {
+    SkFont f = fP->window()->text().ui();
+    f.setSize(10);
+    f.setEmbolden(k == fP->mixAB());
+    return std::min(110.f, utf8::width(f, fP->mixName(k)));
+  }
+  float widths(int level, float* w) const {  // each part's width, returned: all in one row
+    SkFont f = fP->window()->text().ui(), fmono = fP->window()->text().mono();
+    f.setSize(10);
+    fmono.setSize(9);
+    float sum = 0;
+    for (int p = ChipA; p < kParts; ++p) {
+      w[p] = 0;
+      if (fP->blind() && (p == ChipA || p == ChipB || p == Copy || p == Keep)) continue;
+      if (p == ChipA || p == ChipB) {
+        const int k = p == ChipB;
+        w[p] = 3 + 14 + (level < 3 ? 5 + nameWide(k) : 0) + (level < 1 ? 7 + utf8::width(fmono, lufsText(shownLufs(k)) + " LUFS") : 0) + 7;
+      } else w[p] = utf8::width(f, words(p, level)) + 16 + (p == Copy || p == Keep ? 0 : kTickRoom);
+      sum += w[p] + kBarGap;
+    }
+    return sum - kBarGap;
   }
 
   MixerPanel* fP;
@@ -714,6 +734,14 @@ void MixerPanel::askVersion() {
   const SkRect r = compareRect("keep");
   lastLayer = askLine(*window(), "Keep as a version", mixName(mixAB()), "Name of the version", {std::max(8.f, r.right() - 276), r.bottom() + 6},
                       [this](const std::string& n) { keepVersion(n); });
+}
+
+float MixerPanel::compareTakes() const {
+  if (!fCmpOpen || !fCmpBar) return 0;
+  auto* bar = static_cast<CompareBar*>(fCmpBar);
+  const float h = kBarH + (bar->rowsIn(panelWidth() - 10) - 1) * kRowH;  // the window's padding is 5 on both sides
+  if (YGNodeStyleGetHeight(bar->node()).value != h) bar->height(h);
+  return h + 6;
 }
 
 SkRect MixerPanel::compareRect(const char* part) const {

@@ -79,6 +79,8 @@ One design language for every window (Ilja, 22 Dec 2026). `core/ui/win_tab.h`.
   another (key `lkCornerW`; the flat look has 4, and the pill stays round). `addWinTab` and `addFloatPill` set it: a Box
   given `kWindowCorner` follows the theme by itself; a window drawn by hand asks `windowCorner()` when it paints, never
   the constant.
+- A window narrower than its floating pills: `WinTab::fit` (by itself in every layout) shortens the name; tools with a step
+  (`TabTool::goes`, `comes`, `briefAt`) go into a "…" menu first. The gear and the X always stay. The Mixer is the example.
 - The gear, and a right-click on a pill, open the window's menu: its own entries, then "Back to its first place",
   "Close the other windows", "Close". A window with a settings pop-up of its own sets `WinTab::onGear`.
 - Moving: a press no control uses moves the window (every empty place), a pill does, and so do the 6 points around the

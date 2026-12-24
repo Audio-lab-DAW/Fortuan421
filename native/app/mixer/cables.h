@@ -23,19 +23,24 @@ struct Cable {
 class CableLane : public View {
  public:
   explicit CableLane(MixerPanel* p);
-  static constexpr float kMin = 64, kMax = 400;
-  float wantedHeight(float bodyH) const;  // dragged by hand (MixerOpts::cableH) or as tall as the cables need
+  static constexpr float kMin = 64, kMax = 168;
+  float need() const;                     // as tall as the cables need
+  float wantedHeight(float bodyH) const;  // ... but by itself never so tall that the channels get squeezed
   std::vector<Cable> cables() const;      // every cable of the song
   bool shows(const Cable& c) const;       // the legend's switches
   std::vector<MenuItem> connectItems(int from, int to);  // what a cable between two channels can mean (to -1 = Master)
   void remove(const Cable& c);
   View* openCable(const Cable& c, SkPoint win);          // its amount and a way to remove it
+  void laidOut() override { fitLegend(); }
+  void fitLegend();                       // its texts get shorter in a narrow Mixer
   void refresh();                         // the legend and the picture again
 
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void hoverChanged() override;
+  Cursor cursorAt(SkPoint p, uint32_t mods) const override;
+  std::string hintAt(SkPoint p) const override;
 
   // tests
   SkPoint dot(int track) const;                 // local; track -1 = the Master
@@ -62,7 +67,7 @@ class CableLane : public View {
   int fDragFrom = -1;
   bool fMoved = false, fSizing = false;
   SkPoint fDown{0, 0};
-  float fH0 = 0, fPanelH0 = 0;
+  float fBody0 = 0, fLane0 = 0, fPanelH0 = 0;  // as the handle was taken: the channels, the lane, the Mixer
   View* fLegend = nullptr;
 };
 

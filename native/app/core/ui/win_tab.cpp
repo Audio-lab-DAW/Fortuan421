@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include "core/safe_text.h"
 #include "core/ui/label_text.h"
@@ -20,7 +21,7 @@ float WinTab::firstHold = 1.6f;
 
 namespace {
 constexpr SkColor kRed = 0xffff6a6a;
-constexpr float kBox = 14, kGlyph = 17, kPad = 7, kFont = 10, kName = 11, kNameL = 3, kNameR = 6, kArrow = 9;
+constexpr float kBox = 14, kGlyph = 18, kPad = 7, kFont = 10, kName = 11, kNameL = 3, kNameR = 6, kArrow = 9;
 
 SkPaint solid(SkColor c) { SkPaint p; p.setAntiAlias(true); p.setColor(c); return p; }
 SkPaint line(SkColor c, float w) { SkPaint p = solid(c); p.setStroke(true); p.setStrokeWidth(w); p.setStrokeCap(SkPaint::kRound_Cap); return p; }
@@ -58,6 +59,7 @@ class Piece : public Button {  // the gear, the X or a window's own button: only
     if (fKind == Tool && !fT.icon && !fT.square) w = fT.wide > 0 ? fT.wide : 10 + .62f * kFont * (float)fT.name.size() + (fT.arrow ? kArrow : 0);
     width(w).height(kBox);
   }
+  void setBrief(bool on) { if (on != fBrief) { fBrief = on; width(on ? fT.brief : fT.wide); invalidate(); } }
   std::string describe() const override { return fKind == Gear ? "Window menu" : fKind == Shut ? "Close" : fT.name; }
   void paint(SkCanvas* c, const Ctx& x) override {
     const SkRect b = bounds();
@@ -98,7 +100,7 @@ class Piece : public Button {  // the gear, the X or a window's own button: only
     if (fKind == Tool) {
       if (fT.icon) { const float q = std::min(16.f, b.height()); fT.icon(c, SkRect::MakeXYWH(mx - q / 2, my - q / 2, q, q), ink); return; }
       const SkFont f = x.text.inter(600, kFont);
-      std::string s = fT.live ? fT.live() : fT.name;
+      std::string s = fBrief && fT.briefLive ? fT.briefLive() : fT.live ? fT.live() : fT.name;
       const float room = b.width() - 6 - (fT.arrow ? kArrow : 0);
       if (utf8::width(f, s) > room) {
         while (!s.empty() && utf8::width(f, s + "…") > room) utf8::pop(s);
@@ -139,6 +141,7 @@ class Piece : public Button {  // the gear, the X or a window's own button: only
  private:
   Kind fKind;
   TabTool fT;
+  bool fBrief = false;  // the pill is short of room (WinTab::fit)
   int fLampWas = -1;  // a lamp piece: lit at the last paint (-1 = not painted yet)
 };
 
@@ -224,6 +227,10 @@ void tabIconPower(SkCanvas* c, SkRect r, SkColor ink) {
   c->drawArc(SkRect::MakeXYWH(r.centerX() - 4.3f * k, r.top() + 4.1f * k, 8.6f * k, 8.6f * k), -52, 284, false, w);
 }
 
+static void tabIconMore(SkCanvas* c, SkRect r, SkColor ink) {
+  for (int i = -1; i <= 1; ++i) c->drawCircle(r.centerX() + i * 4.f * r.width() / 16, r.centerY(), 1.25f * r.width() / 16, solid(ink));
+}
+
 static void chevron(SkCanvas* c, SkRect r, SkColor ink, float d) {
   const float k = r.width() / 16;
   SkPathBuilder p;
@@ -274,6 +281,7 @@ WinTab::WinTab(std::string name, std::function<void()> close, std::function<std:
     fSide->setHidden(true);
     View* gap = add<Quiet>();
     gap->grow();
+    YGNodeStyleSetMargin(gap->node(), YGEdgeLeft, -kSplit);  // full pills: the two ends stand kSplit apart, like the pills beside each other
     fTools = seg();
     fBtnSeg = seg();
   }
@@ -305,14 +313,16 @@ void WinTab::stand() {
 
 Button* WinTab::addSideTool(TabTool t) {
   if (!fSide) return addTool(std::move(t));  // inside a window there is one row of pills
-  Button* b = fSide->add<Piece>(Piece::Tool, std::move(t));
+  Button* b = fSide->add<Piece>(Piece::Tool, t);
+  hold(b, fSide, std::move(t));
   fSide->setHidden(false);
   relayout();
   return b;
 }
 
 Button* WinTab::addEndTool(TabTool t) {
-  Button* b = fBtnSeg->add<Piece>(Piece::Tool, std::move(t));
+  Button* b = fBtnSeg->add<Piece>(Piece::Tool, t);
+  hold(b, fBtnSeg, std::move(t));
   std::vector<View*> order;  // the X stays the last one
   for (const auto& k : fBtnSeg->children()) if (k.get() != shut) order.push_back(k.get());
   order.push_back(shut);
@@ -323,7 +333,8 @@ Button* WinTab::addEndTool(TabTool t) {
 }
 
 Button* WinTab::addTool(TabTool t) {
-  Button* b = fTools->add<Piece>(Piece::Tool, std::move(t));
+  Button* b = fTools->add<Piece>(Piece::Tool, t);
+  hold(b, fTools, std::move(t));
   fTools->setHidden(false);
   relayout();
   if (View::alive(rowRoom)) rowRoom->relayout();
@@ -335,8 +346,8 @@ std::string WinTab::shown(float* w) const {
   if (!window()) { if (w) *w = .62f * kName * (float)s.size(); return s; }
   const SkFont f = window()->text().inter(600, kName);
   float n = utf8::width(f, s);
-  if (n > kMaxName) {
-    while (!s.empty() && n > kMaxName) { utf8::pop(s); n = utf8::width(f, s + "…"); }
+  if (n > fNameMost) {
+    while (!s.empty() && n > fNameMost) { utf8::pop(s); n = utf8::width(f, s + "…"); }
     s += "…";
   }
   if (w) *w = n;
@@ -349,20 +360,117 @@ float WinTab::nameWidth() const {
   return std::ceil(kNameL + w + kNameR);
 }
 
-float WinTab::fullWidth() const {
-  float w = 2 * kPad + (fOnlyX ? 0 : nameWidth()) + (fPlain || fOnlyX ? 1 : 2) * kGlyph;
-  if (!fInside) w += 2 * kPad + kSplit;
-  for (const View* s : {fTools, fSide}) {
-    if (!s || s->hidden()) continue;
-    w += 2 * kPad + kSplit;
-    for (auto& k : s->children()) w += pt(YGNodeStyleGetWidth(k->node()));
+// ---- a window too narrow for all of its buttons
+void WinTab::hold(Button* b, View* seg, TabTool t) {
+  if (t.comes || t.there) b->setHidden(true);  // fit() shows it
+  if (t.goes && !t.folds && !more) {
+    TabTool m{"More", tabIconMore, [this] {
+                if (!window() || !more) return;
+                const SkRect r = more->winRect();
+                openMenu(*window(), moreItems(), {r.left(), r.bottom() + 6}, layer());
+              }, "What this window has no room for"};
+    m.lit = [this] {  // something in there is switched on
+      for (const Held& h : fHeld) if (h.t.goes && !h.t.folds && h.t.lit && !out(h, fStep) && (!h.t.there || h.t.there()) && h.t.lit()) return true;
+      return false;
+    };
+    more = fTools->add<Piece>(Piece::Tool, std::move(m));
+    more->setHidden(true);
   }
+  fHeld.push_back({b, seg, std::move(t)});
+  if (more) {  // it stands at the end of the window's own buttons
+    std::vector<View*> order;
+    for (const auto& k : fTools->children()) if (k.get() != more) order.push_back(k.get());
+    order.push_back(more);
+    fTools->orderChildren(order);
+  }
+}
+
+bool WinTab::out(const Held& h, int step) const {
+  return (!h.t.there || h.t.there()) && step >= h.t.comes && !(h.t.goes && step >= h.t.goes);
+}
+
+int WinTab::lastStep() const {
+  int n = nameGoes;
+  for (const Held& h : fHeld) n = std::max({n, h.t.goes, h.t.briefAt, h.t.comes});
+  return n;
+}
+
+float WinTab::needAt(int step, float name) const {
+  const bool named = !fOnlyX && !(nameGoes && step >= nameGoes);
+  float tools = 0, side = 0, w = 2 * kPad + (fPlain || fOnlyX ? 1 : 2) * kGlyph + (named ? name : 0);
+  bool gone = false;
+  for (const Held& h : fHeld) {
+    if (!out(h, step)) { gone = gone || (h.t.goes && !h.t.folds && (!h.t.there || h.t.there())); continue; }
+    const float v = h.t.briefAt ? (step >= h.t.briefAt ? h.t.brief : h.t.wide) : pt(YGNodeStyleGetWidth(h.b->node()));
+    (h.seg == fTools ? tools : h.seg == fSide ? side : w) += v;
+  }
+  if (gone) tools += kGlyph;
+  if (!fInside && named) w += 2 * kPad + kSplit;       // the name's own pill
+  if (tools > 0) w += tools + 2 * kPad + kSplit;
+  if (side > 0) w += side + 2 * kPad + kSplit;
   return std::ceil(w);
+}
+
+float WinTab::fullWidth() const {
+  const float most = std::exchange(const_cast<WinTab*>(this)->fNameMost, kMaxName);  // not the name as it is shortened now
+  const float w = needAt(0, nameWidth());
+  const_cast<WinTab*>(this)->fNameMost = most;
+  return w;
+}
+
+float WinTab::leastWidth() const { return needAt(lastStep(), std::min(nameWidth(), kNameL + 24 + kNameR)); }
+
+void WinTab::fit(float room) {
+  if (fInside || room <= 0) return;
+  fRoom = room;
+  fNameMost = kMaxName;
+  const float name = nameWidth();
+  const int last = lastStep();
+  int n = 0;
+  while (n < last && needAt(n, name) > room) ++n;
+  if (const float over = needAt(n, name) - room; over > 0) fNameMost = std::max(24.f, name - kNameL - kNameR - over);
+  fStep = n;
+  auto show = [](View* v, bool on) { if (v->hidden() == on) v->setHidden(!on); };
+  bool gone = false;
+  for (Held& h : fHeld) {
+    const TabTool& t = h.t;
+    if (t.briefAt) static_cast<Piece*>(h.b)->setBrief(n >= t.briefAt);
+    if (t.goes || t.comes || t.there) show(h.b, out(h, n));
+    gone = gone || (t.goes && !t.folds && !out(h, n) && (!t.there || t.there()));
+  }
+  if (more) show(more, gone);
+  if (last > 0)
+    for (View* s : {fTools, fSide}) {
+      bool any = false;
+      for (const auto& k : s->children()) any = any || !k->hidden();
+      show(s, any);
+    }
+  if (nameGoes) show(fNameSeg, n < nameGoes);
+  if (const float w = nameWidth(); w != fNameWas) { fNameWas = w; fNameRoom->relayout(); invalidate(); }
+}
+
+void WinTab::laidOut() { if (!fInside) fit(bounds().width()); }  // what changes here is laid out on the same or the next frame
+
+std::vector<MenuItem> WinTab::moreItems() const {
+  std::vector<MenuItem> m;
+  for (const Held& h : fHeld) {
+    const TabTool& t = h.t;
+    if (!t.goes || t.folds || out(h, fStep) || (t.there && !t.there())) continue;
+    MenuItem i{t.say.empty() ? t.name : t.say, t.run};
+    i.tip = t.tip;
+    i.check = t.lit || t.square;
+    i.checked = t.lit ? t.lit() : t.square ? t.square() : false;
+    if (t.icon) i.icon = [f = t.icon](SkCanvas* c, SkPoint at, SkColor ink) { f(c, SkRect::MakeXYWH(at.x() - 8, at.y() - 8, 16, 16), ink); };
+    m.push_back(std::move(i));
+    if (t.also) for (MenuItem& k : t.also()) m.push_back(std::move(k));
+  }
+  return m;
 }
 
 void WinTab::setName(const std::string& n) {
   if (n == fName) return;
   fName = n;
+  refit();
   fNameRoom->relayout();
   if (View::alive(rowRoom)) rowRoom->relayout();  // the room in the first row follows
   invalidate();
@@ -463,7 +571,7 @@ void WinTab::paint(SkCanvas* c, const Ctx& x) {
     c->drawPath(pillOutline(r), solid(face));
     c->drawPath(pillOutline(r.makeInset(.5f, .5f)), line(rim, 1));
   }
-  if (fOnlyX) { c->restore(); return; }
+  if (fOnlyX || fNameSeg->hidden()) { c->restore(); return; }
   const SkRect N = fNameRoom->frame().makeOffset(fNameSeg->frame().left(), fNameSeg->frame().top());
   utf8::draw(c, shown(nullptr), N.left() + kNameL, N.centerY() + kName * .363f, x.text.inter(600, kName), solid(hovered() ? th.ink : th.lab));
   c->restore();
