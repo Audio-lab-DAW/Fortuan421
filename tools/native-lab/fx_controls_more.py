@@ -15,6 +15,7 @@ Found by comparing, for every effect, the settings its engine reads with what ca
   chord           its presets: the chord itself is the list `notes` (semitones from the played note, in strum order)
   util            Bass mono: below which note of the bass the sides are taken out (the engine's `bmf`)
   reverb          Pre-delay as a note value (`psync`)
+  drive, afilt    Output (`out`), as Saturate and Filter v2 have it: a driven sound is louder than what goes in
   drive           Model: which of Saturate's ten curves bends the sound (`mode`; without it the engine takes Rational, so
                   the older presets get that), and twelve presets that use the other nine
   pcorr           Own notes: the twelve notes picked by hand (`cus`, `mask`), which the guide told of and nothing set; Mix
@@ -98,6 +99,8 @@ DIALS = {
     'pshift': [dial('mix', 'Mix', 0, 100, 100, '%')],
     'pcorr': [dial('mix', 'Mix', 0, 100, 100, '%')],
     'reson': [dial('mix', 'Mix', 0, 100, 100, '%')],
+    'drive': [dial('out', 'Output', -24, 24, 0, 'dB')],
+    'afilt': [dial('out', 'Output', -24, 24, 0, 'dB')],
     'duck': [dial('bq', 'Band Q', .5, 12, 4.3, 'f1', 1)],
     'ftvs': [dial('thr', 'Level', -60, 0, -24, 'dB'), dial('x1', 'Low split', 40, 1000, 150, 'Hz', 1),
              dial('x2', 'High split', 800, 12000, 2500, 'Hz', 1)],
@@ -107,7 +110,7 @@ DIALS = {
 KEEPS = {'ftvs': ['thr'], 'comp': ['look'], 'ott': ['look'], 'mband': ['look'], 'trans': ['look']}
 
 # type: what every preset without it gets, so that a preset sounds the same whatever was loaded before it
-FILL = {'ftvs': dict(bnd='1'), 'util': dict(bmf='0'), 'reverb': dict(psync='free'), 'duck': dict(bq=4.3), 'drive': dict(mode='rational'),
+FILL = {'ftvs': dict(bnd='1'), 'util': dict(bmf='0'), 'reverb': dict(psync='free'), 'duck': dict(bq=4.3), 'drive': dict(mode='rational', out=0), 'afilt': dict(out=0),
         'pcorr': dict(mix=100), 'reson': dict(mix=100)}
 
 

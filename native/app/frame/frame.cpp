@@ -53,6 +53,7 @@ AppFrame::AppFrame(Host& host, Window& win, FrameInfo i)
   setArtVersion(info.product.empty() ? info.version : info.product, info.release);  // task SPN
   prefs.define("updates.later", Json(""));   // the version the user said Later to, and when
   prefs.define("updates.laterAt", Json(0));
+  prefs.define("updates.olderStayed", Json(""));  // the older copies of the app that could not go to the Trash
   prefs.define("updates.checked", Json(0));  // when the update page last answered
   prefs.define("updates.skip", Json(""));    // the version the user went back from: not offered by itself any more
   prefs.define("look.ownThemes", Json::array());  // the saved themes of Settings > Look > Theme
@@ -439,6 +440,11 @@ void AppFrame::registerCommands() {
       openUpdates(fWin, updater);
       updater.check();
     });
+  C("help.revert", "Revert to older version…", "Help", [this] {
+      if (const std::string by = fHost.updatesBy(); !by.empty()) { notices.post("The " + by + " keeps this copy of Fortuan up to date.", 0, Notices::Loud); return; }
+      if (!updater.hasIO()) { notices.post("Older versions are not available in this build", 0, Notices::Quiet); return; }
+      openUpdates(fWin, updater, true);
+    }, Key::Unknown, 0, "downgrade go back previous version old");
   C("help.benchmark", "Run the benchmark…", "Help", [this] {
       if (!benchmarkSteps) { notices.post("No benchmark steps in this build yet", 2, Notices::Loud); return; }
       fBench.run(benchmarkSteps(), [this] {

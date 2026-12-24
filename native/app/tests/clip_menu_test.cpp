@@ -37,6 +37,11 @@
 #include "rest/rest_util.h"
 #include "spectral/view.h"
 #include "song/engine.h"
+#include "keyboard/key_piano.h"
+#include "midiwin/midiwin.h"
+#include "pianoroll/extras.h"
+#include "song/song_key.h"
+#include "song/voice_split.h"
 #include "song/shape.h"
 #include "ai/ai.h"
 #include "pianoroll/piano_roll.h"
@@ -1689,6 +1694,7 @@ void testPitch(Rig& R) {
   R.A->setTool(ui::ArrangeScreen::Tool::Pointer);
 }
 #include "clip_dock_checks.h"
+#include "key_voice_checks.h"
 }  // namespace
 
 // the Generate window in the note editor, with the app's own wiring (with --engine: the clip is heard and played for real)
@@ -2326,9 +2332,11 @@ int main(int argc, char** argv) {
     if (only.empty() || only == "versions") testVersions(R);
     if (only.empty() || only == "slices") testLongSlices(R);
     if (only.empty() || only == "timing") { testFollow(R); testLineUp(R); testTimingAlone(R); }
+    if (only.empty() || only == "key") testKey(R);
+    if (only.empty() || only == "voices") testVoices(R);
     if (only == "join") testJoin(R);
     else if (only == "warp") { testWarpTools(R); testWarpLive(R); }
-    else if (only != "generate" && only != "slices" && only != "stretch" && only != "slip" && only != "ranges" && only != "versions" && only != "timing") testDock(R);
+    else if (only != "generate" && only != "slices" && only != "stretch" && only != "slip" && only != "ranges" && only != "versions" && only != "timing" && only != "key" && only != "voices") testDock(R);
     if (only.empty() || only == "generate") testGenerate(R);
   }
   std::printf("%d checks, %d failed\n", gChecks, gFails);
