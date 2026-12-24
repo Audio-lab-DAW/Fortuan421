@@ -696,6 +696,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fSimilar = sim::installSimilar(*this, *fFrame, fUi);  // similar sounds: swap a pad, a kit, a preset, a sample or a clip
   browserSounds();
   browserFiles();
+  browserSplice();
   fArr->onOpenFile = [this] { fFrame->cmds.run("file.open"); };
   fFiles2 = std::make_unique<files::FileServices>(host, fUi, *fFrame, fArr);
   fFiles2->onSavedAs = [this] { noteTab(); showTabs(); };
@@ -1212,6 +1213,7 @@ AppCore::~AppCore() {
   fDevices->setClipRow(nullptr);
   fDevices->clearDrawers();
   fDevices->browserHome();  // out of its own window: the windows go below
+  dropBrowserSplice();
   dropBrowserFiles();
   fDevices->browser()->dropSamplesView();
   dev::setPicSample({});
@@ -1489,6 +1491,7 @@ void AppCore::engineReady() {
   if (fAi) fAi->jobs.pump();  // the training helper said something
   if (fPics) fPics->pump();
   placesPump();  // a folder is read, a song's tracks are known
+  splicePump();  // Splice answered
 }
 
 void AppCore::noteAwake() {

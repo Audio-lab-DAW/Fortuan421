@@ -183,6 +183,8 @@ target_sources(fn_core PRIVATE midiwin/capture.cpp midiwin/pulse.cpp midiwin/cho
 target_sources(fn_core PRIVATE samples/library.cpp samples/cliplog.cpp samples/views.cpp samples/install.cpp)
 # the Browser's Files tab: the computer's folders, and songs that fold open into their tracks
 target_sources(fn_core PRIVATE places/scan.cpp places/files_page.cpp core/app_places.cpp)
+# the Browser's Splice tab: Splice's own connection, the page, the sign-in's way back
+target_sources(fn_core PRIVATE splice/client.cpp splice/loopback.cpp splice/page.cpp core/app_splice.cpp)
 # similar sounds (Ilja, 24 Dec 2026): swap a drum pad, a kit, a preset, a sample or a clip for one that sounds alike
 target_sources(fn_core PRIVATE similar/prints.cpp similar/sounds.cpp similar/listener.cpp similar/swap.cpp similar/install.cpp)
 set_source_files_properties(samples/library.cpp PROPERTIES INCLUDE_DIRECTORIES
@@ -482,6 +484,9 @@ if(NOT EMSCRIPTEN)
   # the Browser's Files tab: folders, sounds and tracks of other songs dragged into the song, in the whole app
   add_executable(fortuan_native_places_test tests/places_test.cpp)
   target_link_libraries(fortuan_native_places_test PRIVATE fn_core)
+  # the Browser's Splice tab, with a stand-in for Splice: sign-in, search, a sound dragged in
+  add_executable(fortuan_native_splice_test tests/splice_test.cpp tests/splice_visit.cpp)
+  target_link_libraries(fortuan_native_splice_test PRIVATE fn_core)
   # similar sounds: the swap in the whole app, with 421Thalamus listening
   add_executable(fortuan_native_similar_test tests/similar_test.cpp)
   if(FN_ENGINE)

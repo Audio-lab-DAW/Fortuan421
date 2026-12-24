@@ -301,6 +301,32 @@ drag them into the song that is open.
   app to the desktop.
 - Test: `fortuan_native_places_test` (whole app, pictures).
 
+### The Splice tab (`splice/`, `core/app_splice.cpp`, 24 Dec 2026)
+Ilja, 24 Dec: "Let's build a splice integration in the same way that Ableton has ... Any user that uses Splice can just drag
+in samples." Ableton's panel was made by Splice with Ableton, and there is no public way to get it. The tab uses the
+connection Splice does offer to every program: its MCP server, `https://mcp.splice.com/mcp` (beta, made for AI tools).
+
+- Tab `Splice` (number 8), given with `setSpliceView` like the Files page, height -1 too. Not in the browser build.
+- `splice/client.*`: `Client` has two worker threads (`ai::Jobs`); every answer comes in `pump()` on the UI thread
+  (`AppCore::engineReady`). Sign-in: OAuth with PKCE in the user's web browser (`Host::openUrl`, `splice.com` addresses only),
+  the way back is a port of this computer (`splice/loopback.*`, 127.0.0.1, five minutes). Fortuan registers itself at each
+  sign-in, because the port differs. The refresh token is in the Keychain or Credential Manager (account `splice`), the
+  access token only in memory; one that ran out is renewed without a word.
+- Splice answers in text for an AI. `parseSounds` reads it line by line and skips what it does not know;
+  `downloadUrl` finds the file's address in the answer to a purchase. If Splice changes its words, these two are the place.
+- Splice sends no sound to listen to before it is bought. Such a row has headphones at its right end that open the sound on
+  splice.com; a sound that is on this computer plays on a click like in the Files tab.
+- Money: only a drop onto a track or "Get it" in the menu buys (one credit; free when the user had it), and it asks first
+  until the user picks "Always get, don't ask" (Options turns the question on again). A click, a double-click and a drop
+  outside the tracks never buy. The same sound asked for twice at once is bought once, and a broken download is tried twice.
+- On this computer: the Splice app's folder (`~/Splice`, on Windows also `Documents\Splice`, or the one chosen under Options)
+  and what Fortuan fetched (`~/Music/Fortuan/Splice/<pack>/`, listed in `splice.json` beside the settings). At most 20,000
+  sounds, the newest first. A search result with the file name of a sound that is here counts as here.
+- Dragging: `places::Drag::fetch` is set when the file is not here yet. `AppCore::placesDrag` keeps the track's id and the beat
+  of the drop and places the sound there when it came in.
+- Test: `fortuan_native_splice_test` (whole app, pictures) with a stand-in for Splice (`splice::testHttp`). Its search texts are
+  Splice's own of 24 Dec 2026. The answer to a purchase that went well is a guess: only a blocked one has been seen.
+
 ### Effect cards (`fx_cards.h`, 24 Dec 2026)
 Ilja: the effects' small pictures looked alike (Compressor, OTT, Gate, De-Esser and Glue were one bent line, the delays
 the same bars); he wants "a functional representation of what each effect does", "simple and flat", and "a logo per
