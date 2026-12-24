@@ -130,7 +130,7 @@ int main(int argc, char** argv) {
     for (int i = 0; i < 30 * 30 && S->rounds() == 0; ++i) {
       settle(1 / 30.0);
       seen |= S->held();
-      lit |= S->pressing() || S->pressed() != Key::Unknown;
+      lit |= S->pressing() || S->anyKey();
       if (film == t.id && i % 6 == 0) { char nm[80]; std::snprintf(nm, sizeof nm, "film-%s-%03d", t.id, n++); shot(nm); }
       if (S->ending()) shot(std::string("tip-") + t.id);
     }
