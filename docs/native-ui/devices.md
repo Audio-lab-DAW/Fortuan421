@@ -27,6 +27,20 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - Instruments' own pictures with grab points (`inst_pics.h`, the old app's IVT): saw square sub bass reese pad strings pluck keys acid
   growl fm6 zsnare zclap zhat ztom kick crk sbass psyb. `instPic(type)` gives width, paint, handles and pen. The nearest handle within its
   reach lights up; a drag moves its keys and shows the value; places are frozen at the press. Types without one keep `touchPair`.
+- Effects' own pictures with grab points (`fxPic(type)`): `fx_pics.cpp` (Compressor, Delay, Tape Echo, the reverbs, Clipper, Saturate)
+  and `fx_pics2.cpp` (Low-pass filter, Auto Filter, Filter: a dot on the response curve, left and right the cutoff, up and down the
+  resonance, the Auto Filter also a ring for the LFO's sweep; Limiter, Gate, Glue Compressor: level in against level out with the
+  ceiling, gain, threshold, floor or ratio, hysteresis and make-up on the line; Drive: the bend with drive and bias; Chorus, Phaser:
+  the moving wave with depth on its first crest and rate at the end of its first wave; Bitcrusher: one wave on its steps, up and
+  down the bit depth, left and right the downsampling; De-Esser: the dip at its band with cutoff, most reduction and band width;
+  Transient Shaper: one hit with its spike and its ring; Utility: a beam whose reach is the gain, direction the pan and fan the
+  width; Comb: its teeth with pitch, feedback and damping; Multiband Dynamics, Stereo Imager and OTT: the spectrum in parts
+  (`Bands`), split lines to move, per part a bar and a mark). A picture draws what the engine does with
+  the values (the Gate's floor and ratio as in `dev_dynamics.h`, the Auto Filter's sweep of four octaves as in `dev_filt.h`), is a
+  pure function of the values, and has no timer. In `fx_pics2.cpp` a press beside the dots takes the nearest one along
+  (`InstPic::Near`), so the whole picture is a place to drag as it was with `touchPair`. A grab point's values are places for the
+  controls-on-the-picture view too, so a picture must be wide enough for its chips (Multiband: eight, 300 pt, as Saturate;
+  `extras_test` checks that none covers another). `devices_test` moves every effect grab point both ways and checks the range.
 - Pictures that move with the sound (`heard.h`): the engine writes the notes of the one shown track into a lock-free ring
   (`engine/mix/note_tap.h`), `AppCore::feedNotes` hands them to the dock once a frame. `Moving` decides whether a picture moves
   (30 times a second at most, only while a note sounds or rings, never in Lightest or in the background; at rest no frame at all).
