@@ -13,6 +13,8 @@
 
 #include "core/app_core.h"
 #include "core/ui/materials.h"
+#include "arrange/bar_parts.h"
+#include "core/safe_text.h"
 #include "devices/dock.h"
 #include "frame/json.h"
 #include "frame/store.h"
@@ -245,6 +247,21 @@ double processCpuSeconds() {
 #endif
 }
 
+double threadCpuMs() {
+#if defined(_WIN32)
+  FILETIME c, e, k, u;
+  if (!GetThreadTimes(GetCurrentThread(), &c, &e, &k, &u)) return -1;
+  auto ms = [](FILETIME f) { return (double)(((uint64_t)f.dwHighDateTime << 32) | f.dwLowDateTime) / 1e4; };
+  return ms(k) + ms(u);
+#elif defined(__EMSCRIPTEN__)
+  return -1;
+#else
+  timespec t{};
+  if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t) != 0) return -1;
+  return t.tv_sec * 1e3 + t.tv_nsec / 1e6;
+#endif
+}
+
 double processMemoryMB() {
 #if defined(__APPLE__)
   task_vm_info_data_t vi{};
@@ -399,6 +416,12 @@ void B1Runner::stopRun() {
   fStage = Idle;
 }
 
+void B1Runner::frameBegins() {
+  if (!fRunning) return;
+  const double c = threadCpuMs();
+  fBusy = c >= 0 && fCpuEnd >= 0 ? std::max(0.0, c - fCpuEnd) : -1;
+}
+
 void B1Runner::frame(const FrameTiming& t, double dirty) {
   signpostFrame(t);
   // a frame that only showed the kept picture again (the window's dirty share then still holds the last real frame's)
@@ -416,8 +439,28 @@ void B1Runner::frame(const FrameTiming& t, double dirty) {
     if (dirty > 0) r.big = d.dirtyBig;
     r.sentSong = loads != fSeenLoads;
     r.laidOut = d.layouts != fSeenLayouts;
+    r.busyMs = (float)fBusy;
     fFrames.push_back(r);
+    if (dirty > 0 && !r.big.isEmpty() && !fAsked.empty()) {  // who asked, counted for this frame's area group
+      auto q = [](float v) { return (int)std::lround(v / 8) * 8; };
+      const RectKey k{q(r.big.left()), q(r.big.top()), q(r.big.right()), q(r.big.bottom())};
+      auto it = std::find_if(fAskBy.begin(), fAskBy.end(), [&](const auto& e) { return e.first == k; });
+      if (it == fAskBy.end() && fAskBy.size() < 400) { fAskBy.push_back({k, {}}); it = fAskBy.end() - 1; }
+      if (it != fAskBy.end()) {
+        std::vector<int> names;  // a name counts once per frame, however many parts carry it
+        for (const ui::View* v : fAsked) {
+          const int n = fNameOf[v];
+          if (std::find(names.begin(), names.end(), n) == names.end()) names.push_back(n);
+        }
+        for (int n : names) {
+          if ((int)it->second.size() <= n) it->second.resize((size_t)n + 1, 0);
+          ++it->second[(size_t)n];
+        }
+      }
+    }
   }
+  fAsked.clear();
+  if (fRunning) fCpuEnd = threadCpuMs();
   fSeenLoads = loads;
   fSeenLayouts = d.layouts;
 }
@@ -473,11 +516,40 @@ void B1Runner::beginStep(double now) {
   fOv0 = e.ov;
   fLate0 = std::max(0LL, e.late);
   fSame0 = fApp.ui().stats().framesSkipped;
+  fAsked.clear(); fNameOf.clear(); fNames.clear(); fAskBy.clear();
+  fApp.ui().onInvalid = [this](const ui::View* v, const SkRect&) {
+    if (!v || std::find(fAsked.begin(), fAsked.end(), v) != fAsked.end() || fAsked.size() >= 64) return;
+    if (fNameOf.find(v) == fNameOf.end()) {  // its name, or whose part it is; the same name is one entry
+      std::string n;
+      for (const ui::View* p = v; p && n.empty(); p = p->parent()) {
+        n = p->describe();
+        if (!n.empty() && p != v) n = "in " + n;
+      }
+      if (n.empty()) {  // no name anywhere above it: where it is (window points, to 8)
+        const SkRect w = v->winRect();
+        char q[64];
+        std::snprintf(q, sizeof q, "the part at %.0f,%.0f %.0fx%.0f", std::round(w.left() / 8) * 8, std::round(w.top() / 8) * 8, std::round(w.width() / 8) * 8, std::round(w.height() / 8) * 8);
+        n = q;
+      }
+      if (n.size() > 36) n = utf8::cut(n, 36);
+      auto it = std::find(fNames.begin(), fNames.end(), n);
+      if (it == fNames.end()) { fNames.push_back(n); it = fNames.end() - 1; }
+      fNameOf[v] = (int)(it - fNames.begin());
+    }
+    fAsked.push_back(v);
+  };
   signpostStep(true, d.name);
   // no notification per step: its fade would be measured (the idle step must draw nothing)
   if (r.key == "play") { a->follow = true; a->play(0); }
   else if (r.key == "scroll") { a->follow = false; fScrollAt = -1; if (!a->playing()) a->play(a->beatNow()); }
-  else if (r.key == "idle") { a->stop(); a->follow = true; }
+  else if (r.key == "idle") {
+    a->stop();
+    a->follow = true;
+    // the Play button's turn back into a triangle belongs to the Stop, not to the still screen that this step measures (as with
+    // the notification above): it takes its end shape at once
+    for (auto& k : a->barControls())
+      if (k.id == "transport.play" && k.view) static_cast<ui::PlayStop*>(k.view)->settle();
+  }
   else if (r.key == "mutesolo") { if (!a->playing()) a->play(a->beatNow()); }
   if (it != fPorts.end() && it->second.start) it->second.start();
   fStage = Step;
@@ -496,6 +568,7 @@ void B1Runner::endStep(double now) {
   }
   if (std::string(d.key) == "scroll") { a->follow = true; }
   signpostStep(false, d.name);
+  fApp.ui().onInvalid = nullptr;
   StepResult& r = fCur.steps.back();
   r.wall = now - fT0;
   std::vector<double> iv, ui, gpu;
@@ -545,6 +618,14 @@ void B1Runner::endStep(double now) {
     });
     if (r.areas.size() > 6) r.areas.resize(6);
     for (auto& a : r.areas) { a.paintMs /= a.frames; a.uiMs /= a.frames; }
+    for (auto& a : r.areas) {  // who asked in those frames: the four most frequent
+      const RectKey k{(int)a.r.left(), (int)a.r.top(), (int)a.r.right(), (int)a.r.bottom()};
+      auto it = std::find_if(fAskBy.begin(), fAskBy.end(), [&](const auto& e) { return e.first == k; });
+      if (it == fAskBy.end()) continue;
+      for (size_t n = 0; n < it->second.size(); ++n) if (it->second[n] > 0 && n < fNames.size()) a.askedBy.push_back({fNames[n], it->second[n]});
+      std::stable_sort(a.askedBy.begin(), a.askedBy.end(), [](const auto& p, const auto& q) { return p.second > q.second; });
+      if (a.askedBy.size() > 4) a.askedBy.resize(4);
+    }
   }
   r.same = (int)(fApp.ui().stats().framesSkipped - fSame0);
   r.fps = r.wall > 0 ? (r.frames + r.same) / r.wall : 0;
@@ -594,7 +675,9 @@ std::string screenLine(AppCore& app) {
   o += std::string(" · devices panel ") + (app.devicesDock() && !app.devicesDock()->hidden() ? "open" : "closed");
   char b[96];
   std::snprintf(b, sizeof b, " · button light %.0f %% · textures %s · interface size %.0f %%", ui::LightEngine::power * 100, ui::texturesOn ? "on" : "off", app.ui().zoom() * 100);
-  return o + b;
+  o += b;
+  if (app.hudVisible()) o += " · frame-rate read-out on";
+  return o;
 }
 }  // namespace
 
@@ -768,6 +851,8 @@ std::string B1Runner::report(const SizeResult& r) const {
   }
   o += "\n== LONGEST FRAMES (up to 8 per step, the longest first; 'frame' = time since the frame before, 'UI' = the UI thread's work\n"
        "   in it and its parts as above. A long frame with little UI time was not held up by the app's own drawing.\n"
+       "   'busy before' = the UI thread's own work between the frame before and this one (timers, input, song work): with\n"
+       "   little of that too, the frame was held up outside Fortuan, by the display or the system.\n"
        "   'biggest' = the largest area redrawn, as left,top width x height in window points)\n";
   for (auto& s : r.steps) {
     if (!s.skipped.empty()) continue;
@@ -778,6 +863,7 @@ std::string B1Runner::report(const SizeResult& r) const {
                       " = ticks " + fmt("%.2f", f.tickMs) + " + layout " + fmt("%.2f", f.layoutMs) + " + paint " + fmt("%.2f", f.paintMs) + " + present " + fmt("%.2f", present);
       if (f.waitMs >= 0) l += " (wait " + fmt("%.2f", f.waitMs) + ")";
       if (f.gpuMs >= 0) l += " · GPU " + fmt("%.2f", f.gpuMs);
+      if (f.busyMs >= 0) l += " · busy before " + fmt("%.2f", f.busyMs);
       if (f.dirty > 0) {
         std::snprintf(b, sizeof b, " · redrawn %.0f %% in %d area%s, biggest %.0f,%.0f %.0fx%.0f", f.dirty * 100, f.areas, f.areas == 1 ? "" : "s", f.big.left(), f.big.top(), f.big.width(), f.big.height());
         l += b;
@@ -790,7 +876,8 @@ std::string B1Runner::report(const SizeResult& r) const {
     }
   }
   o += "\n== WHAT WAS REDRAWN MOST (frames of a step grouped by their biggest redrawn area, the group that took the most UI time first;\n"
-       "   area as left,top width x height in window points, 'of window' = its share; paint and UI = ms per such frame, average)\n";
+       "   area as left,top width x height in window points, 'of window' = its share; paint and UI = ms per such frame, average;\n"
+       "   'asked by' = the parts of the window that asked for a redraw in those frames, with the number of frames)\n";
   for (auto& s : r.steps) {
     if (s.skipped.empty() && s.areas.empty()) o += "  " + s.name + ": nothing redrawn\n";
     if (!s.skipped.empty() || s.areas.empty()) continue;
@@ -800,6 +887,11 @@ std::string B1Runner::report(const SizeResult& r) const {
       std::snprintf(b, sizeof b, "    %5d frames  %4.0f,%-4.0f %4.0fx%-4.0f  %3.0f %% of window  paint %6.2f  UI %6.2f\n", a.frames, a.r.left(), a.r.top(), a.r.width(), a.r.height(),
                     a.r.width() * a.r.height() / win * 100, a.paintMs, a.uiMs);
       o += b;
+      if (!a.askedBy.empty()) {
+        std::string w = "                  asked by: ";
+        for (size_t i = 0; i < a.askedBy.size(); ++i) w += (i ? ", " : "") + a.askedBy[i].first + " x" + std::to_string(a.askedBy[i].second);
+        o += w + "\n";
+      }
     }
   }
   // side by side
@@ -845,7 +937,7 @@ std::string B1Runner::reportJson(const SizeResult& r) const {
     for (const FrameRec& f : s.worst) {
       Json y = Json::object();
       y.set("at", f.t).set("frame", f.intervalMs).set("ui", f.cpuMs).set("gpu", f.gpuMs).set("ticks", f.tickMs).set("layout", f.layoutMs).set("paint", f.paintMs);
-      y.set("wait", f.waitMs).set("redrawn", f.dirty).set("areas", f.areas).set("laidOut", f.laidOut).set("songSent", f.sentSong);
+      y.set("wait", f.waitMs).set("redrawn", f.dirty).set("areas", f.areas).set("laidOut", f.laidOut).set("songSent", f.sentSong).set("busyBefore", f.busyMs);
       Json bg = Json::array();
       for (float v : {f.big.left(), f.big.top(), f.big.width(), f.big.height()}) bg.push(Json((double)v));
       y.set("biggest", std::move(bg));
@@ -858,6 +950,9 @@ std::string B1Runner::reportJson(const SizeResult& r) const {
       Json bg = Json::array();
       for (float v : {a.r.left(), a.r.top(), a.r.width(), a.r.height()}) bg.push(Json((double)v));
       y.set("area", std::move(bg)).set("frames", a.frames).set("paint", a.paintMs).set("ui", a.uiMs);
+      Json who = Json::array();
+      for (const auto& w : a.askedBy) who.push(Json::object().set("part", w.first).set("frames", w.second));
+      y.set("askedBy", std::move(who));
       ar.push(std::move(y));
     }
     x.set("redrawnMost", std::move(ar));

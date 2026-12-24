@@ -99,7 +99,7 @@ class Lit {
   Lit(View* v, SkCanvas* c, const Ctx& x) : fV(v), fC(c), fX(x) {}
   void lamp(const SkRect& r, SkColor color) { if (!r.isEmpty()) fOwn.push_back({r, color}); }
   void ready();
-  void halo(const SkRect& area);
+  void halo(const SkRect& area, float strength = 1);  // the glow around the view's own lamps; strength < 1 = a quieter place (the Mixer)
   void button(const SkRect& r, Face f);
   void edge(const SkRect& r, float radius);    // the light on a raised control's edge
   void screen(const SkRect& r, float radius);  // the light on a sunk-in box's walls
@@ -173,6 +173,8 @@ class MeterView : public View {
   // (below 0: more side than middle, drawn red)
   bool folded = false;
   bool fillBox = false;  // Scope: as wide and as high as the view, not a square in its middle
+  bool ownGround = false;   // Scope: what it stands on draws the ground and the lines (the Mixer's pan screen)
+  bool marksPhase = false;  // Scope: dots with more difference than middle (out of phase) are red
   void clearScope() { fClouds.clear(); fPendScope.clear(); fHasPend = false; }  // while hidden: nothing old when it shows again
   size_t clouds() const { return fClouds.size(); }  // tests: pictures on screen now
   float shownLevel(int ch = 0) const { return fShown[ch]; }
@@ -185,13 +187,22 @@ class MeterView : public View {
   void quads(const Theme& th, std::vector<SkRect>& r, std::vector<SkColor>& top, std::vector<SkColor>& bot) const;
   // the Mixer's fader designs: one bar's width (0 = both fill the view), segments (lit / gap height, 0 = a plain bar),
   // and how the level colours the bar: a gradient, stepped zones, or all of it in the colour of the level now
-  enum Tint { Gradient, Steps, Whole };
+  enum Tint { Gradient, Steps, Whole, Column };
   void setLook(float bar, float segOn, float segGap, int tint);
+  // Column (the Mixer's standard level, Ilja 23 Dec 2026): one colour, the channel's. The peak is drawn light, the average
+  // solid over it, what is over 0 dB white, the highest level of the last moment as a tick, and left of the bars a thin
+  // line from the quietest to the loudest moment of the last seconds (lead = the room it has, 0 = no line).
+  void setColumn(SkColor colour, float lead, float zero = 60.f / 66);
+  void setAverage(float l, float r = -1);  // 0..1, the same scale as setLevel
+  float average(int ch = 0) const { return fAvg[ch]; }
+  float rangeLow() const { return fLo; }   // tests: the line's ends, 0..1 (low > high = no line yet)
+  float rangeHigh() const { return fHi; }
   enum class Dots { Accent, Heat, White } dots = Dots::Accent;  // the scope's colours (Heat, White: the Map's stereo picture)
   static float fall;     // how fast a level falls back, of the meter's height a second (0 = at once)
   static bool holdPeaks;  // the thin line at the highest level
   static double rate;  // meter frames per second (30)
   bool mixer = false;  // one of the Mixer's: it moves MixerRate::hz times a second, not `rate`
+  bool bare = false;   // no ground of its own behind the level: what it stands on draws it
 
  private:
   void take(double now);
@@ -199,6 +210,13 @@ class MeterView : public View {
   float fBar = 0, fSegOn = 0, fSegGap = 0;
   int fTint = Gradient;
   float fPend[2] = {0, 0}, fShown[2] = {0, 0}, fPeak[2] = {0, 0};
+  SkColor fColumn = 0xffffffff;
+  float fZero = 60.f / 66;  // where 0 dB stands on the scale its levels are given in
+  float fLead = 0, fAvgPend[2] = {0, 0}, fAvg[2] = {0, 0};
+  static constexpr int kSpan = 12;        // quarter seconds the range line looks back
+  float fSpan[kSpan] = {}, fLo = 1, fHi = 0;
+  int fSpanN = 0;
+  double fSpanAt = -1;                     // the quarter second the newest entry is for
   double fPeakT[2] = {0, 0};
   std::vector<SkPoint> fPendScope;
   std::deque<std::vector<SkPoint>> fClouds;  // the newest first
@@ -208,7 +226,8 @@ class MeterView : public View {
 
 
 // task NPF: a scrolling picture of what a track played: Wave (left peaks up, right down), Field (where the sound sits
-// left/right and how wide, over time) or Spectrum (a spectrogram, 24 bands). One column per engine meter line, none
+// left/right and how wide, over time) or Spectrum (a spectrogram: 64 pitches a column, drawn smooth from one to the next,
+// and each column calmed a little by the one before it). One column per engine meter line, none
 // lost (song::Meter::cols). The columns are drawn once each into a small ring image on the graphics card; every
 // display frame draws that image as one quad, moved by a sub-pixel amount that follows the measured column rate, so it
 // scrolls smoothly at the screen's rate (capped by `fps`) whatever the data rate, and costs one image draw per view.
@@ -255,7 +274,7 @@ class HistoryView : public View {
   SkColor fTrack = 0xff888888;
   int fWaveStyle = 0;
   bool fHits = false, fClips = false, fCentre = false;
-  struct Col { float a = 0, b = 0, c = 0; float band[kBands]; uint8_t mark = 0; };
+  struct Col { float a = 0, b = 0, c = 0; float band[kBands]; uint8_t mark = 0; uint8_t fine[kPicFine]; };  // fine: the spectrogram's rows
   void drawCol(SkCanvas* rc, const Col& col, float x0, float w, float h, const Theme& th) const;
   Kind fKind;
   std::vector<Col> fRing;  // the newest columns (ring, slot = index % size)

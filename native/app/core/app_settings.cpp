@@ -25,7 +25,9 @@
 #include "json.h"
 #include "devices/mods.h"
 #include "devices/panel.h"
+#include "devices/preset_wheel.h"
 #include "mixer/mixer.h"
+#include "pianoroll/note_calm.h"
 #include "rest/autofreeze.h"
 #include "sha256.h"
 
@@ -189,7 +191,8 @@ void AppCore::wireSettings() {
     o.out = p.flag("mixer.showOut");
     const int k = std::atoi(p.text("mixer.picture").c_str());
     o.picture = k > 0;
-    if (k > 0) o.pic = k - 1;
+    if (k > 0) o.pic = ui::MixerOpts::picLive(k - 1);  // (a picture that is gone: what stands in its place)
+    o.scope = ui::PicView::scopeOf(p.text("mixer.stereoPicture"));
     o.pan = p.flag("mixer.showPan");
     o.buttons = p.flag("mixer.showButtons");
     o.scale = p.flag("mixer.showScale");
@@ -217,20 +220,14 @@ void AppCore::wireSettings() {
       o.cableH = (float)k.getNum("h");
     }
     if (frame::Json k = p.get("window.mixerPics"); k.type == frame::Json::Obj) {
-      o.anim = ui::PicView::animOf(k.get("anim"));
-      for (int i = 0; i < ui::MixerOpts::kPics; ++i) o.picCol[i] = ui::picScheme(k.get(std::string("c.") + ui::MixerPanel::picId(i)));
+      for (int i : ui::MixerOpts::kPicOrder) o.picCol[i] = ui::picScheme(k.get(std::string("c.") + ui::MixerPanel::picId(i)));
       o.waveStyle = std::clamp((int)k.getNum("wave"), 0, 2);
-      o.picHold = k.getNum("hold", 1) > 0;
-      o.picTicks = k.getNum("ticks", 1) > 0;
-      o.picCaps = k.getNum("caps", 1) > 0;
-      o.picMirror = k.getNum("mirror", 1) > 0;
       o.waveHits = k.getNum("hits") > 0;
       o.waveClip = k.getNum("clip") > 0;
       o.waveCentre = k.getNum("centre") > 0;
       o.stGrid = k.getNum("grid") > 0;
       o.stTrail = k.getNum("trail") > 0;
       o.stPhase = k.getNum("phase") > 0;
-      o.stPolar = k.getNum("polar") > 0;
     }
     o.meters = p.flag("mixer.levelWells");
     o.compact = p.flag("mixer.compact");
@@ -270,7 +267,8 @@ void AppCore::wireSettings() {
     p.set("mixer.showFx", frame::Json(o.fx));
     p.set("mixer.showSends", frame::Json(o.sends));
     p.set("mixer.showOut", frame::Json(o.out));
-    p.set("mixer.picture", frame::Json(std::to_string(o.picture ? o.pic + 1 : 0)));
+    p.set("mixer.picture", frame::Json(std::to_string(o.picture ? ui::MixerOpts::picLive(o.pic) + 1 : 0)));
+    p.set("mixer.stereoPicture", frame::Json(std::string(ui::PicView::scopeId(o.scope))));
     p.set("mixer.fader", frame::Json(std::to_string(o.fader)));
     p.set("mixer.showPeak", frame::Json(o.peak));
     p.set("mixer.showPan", frame::Json(o.pan));
@@ -288,12 +286,10 @@ void AppCore::wireSettings() {
     k.set("hide", frame::Json(o.cableHide)).set("sel", frame::Json(o.cableSel ? 1 : 0)).set("curved", frame::Json(o.cableCurved ? 1 : 0)).set("h", frame::Json((double)o.cableH));
     p.set("window.mixerCables", k);
     frame::Json q = frame::Json::object();
-    q.set("anim", frame::Json(std::string(ui::PicView::animId(o.anim))));
-    for (int i = 0; i < ui::MixerOpts::kPics; ++i) q.set(std::string("c.") + ui::MixerPanel::picId(i), frame::Json(std::string(ui::picSchemeId(o.picCol[i]))));
-    q.set("wave", frame::Json(o.waveStyle)).set("hold", frame::Json(o.picHold ? 1 : 0)).set("ticks", frame::Json(o.picTicks ? 1 : 0));
-    q.set("caps", frame::Json(o.picCaps ? 1 : 0)).set("mirror", frame::Json(o.picMirror ? 1 : 0));
+    for (int i : ui::MixerOpts::kPicOrder) q.set(std::string("c.") + ui::MixerPanel::picId(i), frame::Json(std::string(ui::picSchemeId(o.picCol[i]))));
+    q.set("wave", frame::Json(o.waveStyle));
     q.set("hits", frame::Json(o.waveHits ? 1 : 0)).set("clip", frame::Json(o.waveClip ? 1 : 0)).set("centre", frame::Json(o.waveCentre ? 1 : 0));
-    q.set("grid", frame::Json(o.stGrid ? 1 : 0)).set("trail", frame::Json(o.stTrail ? 1 : 0)).set("phase", frame::Json(o.stPhase ? 1 : 0)).set("polar", frame::Json(o.stPolar ? 1 : 0));
+    q.set("grid", frame::Json(o.stGrid ? 1 : 0)).set("trail", frame::Json(o.stTrail ? 1 : 0)).set("phase", frame::Json(o.stPhase ? 1 : 0));
     p.set("window.mixerPics", q);
     p.set("mixer.levelWells", frame::Json(o.meters));
     p.set("mixer.compact", frame::Json(o.compact));
@@ -343,17 +339,25 @@ void AppCore::wireSettings() {
     ui::measureLook = {p.flag("look.caliper"), p.flag("look.gridCross"), p.flag("look.waveScale"), p.flag("look.waveTone")};
     fArr->tonesChanged();
     ui::clipTint = (float)p.number("look.clipAlpha") / 60;
+    if (const int k = p.text("look.noteContrast") == "strong" ? 2 : p.text("look.noteContrast") == "medium" ? 1 : 0; k != ui::noteContrast) {
+      ui::noteContrast = k;
+      fUi.invalidateAll();
+    }
     ui::waveHover = p.flag("look.waveHover");
     dev::sketches = p.flag("look.sketches");
     dev::ModPicture::orbit = p.flag("look.lfoOrbit");
+    dev::pickerLook = {p.text("picker.size") == "compact", p.flag("picker.columns"), p.flag("picker.soft") && !p.flag("performance.lightest"), p.flag("picker.ticks"),
+                       p.flag("picker.bounce"), (float)p.number("picker.dim") / 100};
     ui::LoudModel::settle = p.flag("look.loudSettle");
     fArr->shrinkBar(p.flag("look.barShrink"));
+    fArr->shelfTab(p.flag("look.barMoreTab"));
+    fArr->barIslands(p.flag("look.barIslands"));
     fArr->mixerLook(p.text("look.mixerButton"));
     fArr->setDensity(p.text("look.density"));
   };
   look();
   p.observe([this, look](const std::string& id) {
-    if (id != "look.density" && id != "look.clipAlpha" && id != "look.caliper" && id != "look.waveScale" && id != "look.waveTone" && id != "look.waveHover" && id != "look.sketches" && id != "look.lfoOrbit" && id != "look.loudSettle" && id != "look.barShrink" && id != "look.mixerButton" && id.rfind("look.grid", 0) != 0) return;
+    if (id != "look.density" && id != "look.clipAlpha" && id != "look.caliper" && id != "look.waveScale" && id != "look.waveTone" && id != "look.waveHover" && id != "look.noteContrast" && id != "look.sketches" && id != "look.lfoOrbit" && id != "look.loudSettle" && id != "look.barShrink" && id != "look.barMoreTab" && id != "look.barIslands" && id != "look.mixerButton" && id.rfind("look.grid", 0) != 0 && id.rfind("picker.", 0) != 0 && id != "performance.lightest") return;
     look();
     fUi.invalidateAll();
   });

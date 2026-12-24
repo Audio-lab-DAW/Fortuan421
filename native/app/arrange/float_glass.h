@@ -14,11 +14,22 @@
 
 namespace fn::ui {
 
+// a small, soft copy of a picture `px` pixels large (k of them to a point): one pixel for `down` points, blurred by `blur`
+struct SoftPicture {
+  sk_sp<SkImage> take(SkCanvas* c, sk_sp<SkImage> now0, SkISize px, float k, float down, float blur);
+  sk_sp<SkSurface> fSmall, fSoft;
+  std::vector<sk_sp<SkSurface>> fHalf;  // the steps of shrinking by halves, kept between pictures
+};
+// a pane of the transport bar's glass, clearer (its grain throws the light a quarter as far), over such a picture, which shows the place picAt; no picture = plain `color`
+void drawFrost(SkCanvas* c, const sk_sp<SkImage>& pic, const SkRect& picAt, const SkRect& r, float radius, SkColor color, float tint, float rim, float vivid = 1);  // vivid: the saturation of what shows through
+void drawPaneShade(SkCanvas* c, const SkRect& r, bool light);  // the shadow around a floating pane; reaches 32 points
+
 class FloatHolder : public View {
  public:
   // in the part's own points; tint 1 = not see-through; color 0 = the part paints it itself; frost = real frosted glass (the
   // transport bar, see float_glass.cpp)
-  struct Panel { SkRect r; float radius; SkColor color; float tint; bool frost = false; bool shade = false; };  // shade = a soft shadow around it
+  // rim = the white hairline on a frosted pane's upper edge (Ilja, 23 Dec 2026: the bar has none; a soft shadow shows it)
+  struct Panel { SkRect r; float radius; SkColor color; float tint; bool frost = false; bool shade = false; float rim = 0; };  // shade = a soft shadow around it
   using Panels = std::function<void(std::vector<Panel>& panels, std::vector<SkRect>& extras)>;  // extras: small things beside the panels
   FloatHolder() { coversMeters = true; }  // the levels behind the panels are drawn before them, and are in the glass
   void floats(View* part, Panels f);
@@ -49,8 +60,7 @@ class FloatHolder : public View {
   View* fKeeps = nullptr;
   std::vector<Panel> fPanels;  // in own points, of the last layout
   std::vector<SkRect> fExtras;
-  sk_sp<SkSurface> fSmall, fSoft;
-  std::vector<sk_sp<SkSurface>> fHalf;  // the steps of shrinking by halves
+  SoftPicture fSoft;
   sk_sp<SkImage> fPic;
   SkRect fPicAt = SkRect::MakeEmpty();
   bool fStale = true;

@@ -59,6 +59,33 @@ for s in songs:
     check(all(math.isfinite(x) for x in a), name + ": no NaN or infinity")
     check(0.01 < peak < 8, name + ": it makes sound, peak %.3f" % peak, peak)
 
+# the Quality switch reaches the engine (task SE1, 23 Dec 2026): "High quality everywhere" writes "q" on every effect, and
+# the scene hands it to the devices as p._sq ('clean': Drive and Saturate at 4x, the Hi-Fi paths of the others)
+def scene_fx(sc):
+    return [f for n in sc["nodes"] for f in (n.get("fx") or [])]
+def load_song(path):
+    b = open(path, "rb").read()
+    if b[:2] == b"\x1f\x8b":
+        import gzip
+        b = gzip.decompress(b)
+    return json.loads(b.decode("utf-8"))
+for name, sp0, sc0 in scenes[:1]:
+    src = [x for x in songs if os.path.splitext(os.path.basename(x))[0] == name][0]
+    try: song = load_song(src)
+    except Exception: print("     (the Quality check needs a song in JSON first in the list; skipped for " + name + ")"); continue
+    S = song["S"] if isinstance(song.get("S"), dict) else song
+    for t in S.get("tracks", []):
+        for f in t.get("fx") or []:
+            if isinstance(f, dict): f["q"] = "clean"
+    qp = os.path.join(out, name + ".quality.json"); json.dump(song, open(qp, "w"))
+    sp = os.path.join(out, name + ".quality.scene.json")
+    r = subprocess.run([almodel, "scene", qp, sp, "--frames", str(48000 * 8)], capture_output=True, text=True)
+    got = scene_fx(json.load(open(sp))) if r.returncode == 0 else []
+    hq = sum(1 for f in got if (f.get("p") or {}).get("_sq") == "clean")
+    was = sum(1 for f in scene_fx(sc0) if "_sq" in (f.get("p") or {}))
+    check(r.returncode == 0 and len(got) == len(scene_fx(sc0)) and len(got) > 0 and hq == len(got),
+          "%s: High quality everywhere reaches the scene (%d of %d track effects carry it; %d before the switch)" % (name, hq, len(got), was), r.stderr[-300:])
+
 E = Engine(); time.sleep(0.2)
 o = E.cmd(cmd="open", rate=48000, buffer=256)
 check(o.get("ok"), "alengine opens the null device", o)

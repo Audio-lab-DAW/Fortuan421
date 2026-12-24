@@ -301,6 +301,11 @@ class EditorFrame : public ui::View {
   bool fPresets = false;
   void keepSize();
   void opened();                      // the next step of begin(), after each answer
+  SkSize mostInApp() const;           // the biggest view a window of the app can hold, in the screen's points
+  void refit();
+  void tuckIn();
+  std::pair<SkSize, SkSize> fRefitted{{0, 0}, {0, 0}};  // the view and the app's window it was last fitted for
+  SkSize fAppSize{0, 0};
   SkSize roomInApp() const;           // the biggest view that fits in the app from where the window stands, in the screen's points
   double fLookZ = 0, fKeptW = 0, fKeptH = 0;
   int fOpening = 0;

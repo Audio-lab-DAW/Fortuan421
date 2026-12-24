@@ -6,11 +6,18 @@
 //   - ten models with closed-form antiderivatives (first-order ADAA): Tube, Tape, Soft, Rational (the old Drive curve),
 //     Fuzz, Diode, Sine, Clip, Fold, Rectify; the input is scaled by g = 0.05 + 1.5 x Drive(%) and the result by
 //     1 / model(g), so full scale in is full scale out; the curve does not stop at +-1;
-//   - Hi-Fi (the page sends p._sq 'clean'): ADAA at 2x through the polyphase IIR halfband (the web kit's HB2, flt::Half);
-//     the dry path goes through the same pair when the mix is under 100 %, so a part-wet mix stays phase-matched. No
-//     latency to report (minimum-phase IIR, as the web version);
-//   - Bias is an offset before the curve, a 3 Hz DC blocker follows every band, Tone a one-pole low pass on the wet sound
-//     (off at 19.99 kHz and up), Level trims a band in dB, Output and the device wrapper's 'og' at the end;
+//   - the curve runs above the sample rate (task SE1, 23 Dec 2026): ADAA at 2x through the polyphase IIR halfband (the web
+//     kit's HB2, flt::Half) as the standard, at 4x (two halfband stages) with High quality (p._sq 'clean'), and at the
+//     sample rate only when the song asks for light devices (p._sq 'classic' or 'eco'; this was the standard before).
+//     Measured with a 997 Hz tone at -6 dBFS through the Drive's default: what folds back lies 37 dB under the tone at
+//     1x, 61 dB at 2x, 80 dB and more at 4x. Each band goes up on its own, the shaped bands are added at the high rate and
+//     one filter pair brings the sum down. The dry path takes the same turn of phase when the mix is under 100 %, so a
+//     part-wet mix stays in step. No latency to report (minimum-phase IIR, as the web version);
+//   - ADAA averages over one sample step, which also lowered the top (1.1 dB at 15 kHz at 2x, 5 dB at 1x): a one-pole
+//     after the sum of the shaped bands takes that back (task SE3, dsp::AdaaFlat), flat within 0.01 dB to 20 kHz at 2x.
+//     The light form (1x) stays as it was: there the cure would also lift what folds back near half the rate;
+//   - Bias is an offset before the curve, a 3 Hz DC blocker follows the sum of the bands, Tone a one-pole low pass on the
+//     wet sound (off at 19.99 kHz and up), Level trims a band in dB, Output and the device wrapper's 'og' at the end;
 //   - every knob glides per sample (8 ms one-pole): drive, level, the model's make-up, bias, mix, output, tone and the two
 //     split frequencies (on a log scale, the crossover recomputed every 16 frames while it moves). A model switch keeps
 //     the ADAA state consistent (F recomputed at the old input), so it does not click.
@@ -18,6 +25,7 @@
 #include <cmath>
 #include <string>
 #include "../../dsp/al_biquad.h"
+#include "../../dsp/al_sat.h"   // dsp::AdaaFlat
 #include "device.h"
 #include "dev_filt.h"   // flt::Half: the IIR halfband the Filter v2 already uses
 
@@ -103,11 +111,13 @@ struct Ad {   // first-order ADAA state of one band
     }
 };
 struct Chan {
-    Bq q[12]; Ad ad[3], ao[3]; flt::Half osU[3], osD[3], dU, dD; double dx[3] = {0, 0, 0}, dy[3] = {0, 0, 0}, tl = 0;
+    // osU, osU2: each band up (2x, then 4x); osD2, osD: the sum of the bands down again; dU, dD2, dD: the dry sound's turn of phase
+    Bq q[12]; Ad ad[3], ao[3]; flt::Half osU[3], osD, dU, dD; flt::HalfLite osU2[3], osD2, dD2; dsp::AdaaFlat cf; double dx = 0, dy = 0, tl = 0;
+    void resetOs() { for (int b = 0; b < 3; b++) { osU[b].reset(); osU2[b].reset(); } osD.reset(); osD2.reset(); dU.reset(); dD.reset(); dD2.reset(); cf.reset(); }
     void flushAll() {
         for (auto& z : q) z.flushAll();
-        for (int b = 0; b < 3; b++) { osU[b].flushAll(); osD[b].flushAll(); dx[b] = fl(dx[b]); dy[b] = fl(dy[b]); }
-        dU.flushAll(); dD.flushAll(); tl = fl(tl);
+        for (int b = 0; b < 3; b++) { osU[b].flushAll(); osU2[b].flushAll(); }
+        osD.flushAll(); osD2.flushAll(); dU.flushAll(); dD.flushAll(); dD2.flushAll(); cf.flushAll(); dx = fl(dx); dy = fl(dy); tl = fl(tl);
     }
 };
 
@@ -118,13 +128,15 @@ struct Core : Processor {
     // targets and their glided values
     struct V { double t = 0, c = 0; };
     V g[3], cc[3], nn[3], bias, mix, out, lx1, lx2, tone;
-    int m[3] = {0, 0, 0}, pm[3] = {0, 0, 0}, nb = 1; double xf[3] = {0, 0, 0}, xfStep = 0; bool hq = false, first = true, dirty = true;
+    int m[3] = {0, 0, 0}, pm[3] = {0, 0, 0}, nb = 1, os = 2; double xf[3] = {0, 0, 0}, xfStep = 0; bool first = true, dirty = true;
     double a = 0, R = 0, co[4][5] = {{0}}, cx1 = -1, cx2 = -1; int cnt = 0;
     Core(RenderContext& c, bool one_) : one(one_), sr(c.sampleRate) { a = 1 - std::exp(-1 / (sr * .008)); xfStep = 1 / (.01 * sr); R = 1 - 2 * PI * 3 / sr; }
     void set(const JValue& np) override { Processor::set(np); dirty = true; }
     void targets() {
-        const JValue& q = p.at("_sq");
-        hq = q.t == JValue::String && q.s == "clean";
+        const JValue& q = p.at("_sq");   // the song's quality for this device: 'clean' 4x, 'classic' or 'eco' 1x, nothing said 2x
+        const int os0 = os;
+        os = q.t != JValue::String ? 2 : q.s == "clean" ? 4 : (q.s == "classic" || q.s == "eco") ? 1 : 2;
+        if (os != os0 && !first) for (auto& c : ch) c.resetOs();   // the filters a quality switch brings in start empty, not on old sound
         double d[3], l[3]; int mm[3];
         if (one) {
             nb = 1; d[0] = p.nnNum("drive", 30); mm[0] = modelOf(p, "mode", 3); l[0] = 0; d[1] = d[2] = 0; l[1] = l[2] = 0; mm[1] = mm[2] = 0;
@@ -177,7 +189,7 @@ struct Core : Processor {
             for (int b = 0; b < nb; b++) if (xf[b] > 0) { xf[b] -= xfStep; if (xf[b] < 0) xf[b] = 0; }   // the model crossfade, once per frame
             const bool toneOn = tone.c < 19990;
             const double tc = toneOn ? 1 - std::exp(-2 * PI * tone.c / sr) : 1;
-            const bool wetOn = mix.t > .0001 || mix.c > .0001, dryNeed = hq && (mix.t < .999 || mix.c < .999);
+            const bool wetOn = mix.t > .0001 || mix.c > .0001, dryNeed = os > 1 && (mix.t < .999 || mix.c < .999);
             for (int k = 0; k < 2; k++) {
                 const double x = k ? (Rr ? Rr[i] : L[i]) : L[i];
                 Chan& S = ch[k];
@@ -189,22 +201,39 @@ struct Core : Processor {
                     xb[2] = S.q[11].run(co[3], S.q[10].run(co[3], hi1));
                     dry = xb[0] + xb[1] + xb[2];
                 }
-                for (int b = 0; b < nb; b++) {
-                    const double u = g[b].c * xb[b] + bias.c; double y = 0;
-                    if (wetOn) {
-                        const double f = xf[b];
-                        if (hq) {
-                            double o0, o1; S.osU[b].up(u, o0, o1);
-                            double p0 = S.ad[b].tick(m[b], o0), p1 = S.ad[b].tick(m[b], o1);
-                            if (f > 0) { p0 = p0 + (S.ao[b].tick(pm[b], o0) - p0) * f; p1 = p1 + (S.ao[b].tick(pm[b], o1) - p1) * f; }
-                            y = S.osD[b].down(p0, p1);
-                        } else { y = S.ad[b].tick(m[b], u); if (f > 0) y += (S.ao[b].tick(pm[b], u) - y) * f; }
-                    }
-                    y *= nn[b].c * cc[b].c;
-                    const double dy = y - S.dx[b] + R * S.dy[b]; S.dx[b] = y; S.dy[b] = dy; w += dy;
+                // the bands are shaped one by one and added at the oversampled rate with their levels (all that follows the
+                // curves is linear), so one filter pair brings the sum down and one DC blocker follows
+                double acc[4] = {0, 0, 0, 0};
+                if (wetOn) for (int b = 0; b < nb; b++) {
+                    const double u = g[b].c * xb[b] + bias.c, gn = nn[b].c * cc[b].c;
+                    const double f = xf[b];
+                    const int mb = m[b], pb = pm[b]; Ad& ad = S.ad[b]; Ad& ao = S.ao[b];
+                    auto sh = [&](double v) { double q = ad.tick(mb, v); if (f > 0) q += (ao.tick(pb, v) - q) * f; return q * gn; };
+                    if (os == 2) { double o0, o1; S.osU[b].up(u, o0, o1); acc[0] += sh(o0); acc[1] += sh(o1); }
+                    else if (os == 4) {
+                        double o0, o1, a0, a1; S.osU[b].up(u, o0, o1);
+                        S.osU2[b].up(o0, a0, a1); acc[0] += sh(a0); acc[1] += sh(a1);
+                        S.osU2[b].up(o1, a0, a1); acc[2] += sh(a0); acc[3] += sh(a1);
+                    } else acc[0] += sh(u);
                 }
+                // ADAA's own fall at the top is taken back here, at the rate the curves ran at (dsp::AdaaFlat). Not at the
+                // sample rate: there the same step would lift what has folded back just under half the rate by up to 25 dB
+                if (os > 1) for (int j = 0; j < os; j++) acc[j] = S.cf.tick(acc[j]);
+                double y0 = acc[0];
+                if (os == 2) y0 = S.osD.down(acc[0], acc[1]);
+                else if (os == 4) { const double q0 = S.osD2.down(acc[0], acc[1]), q1 = S.osD2.down(acc[2], acc[3]); y0 = S.osD.down(q0, q1); }
+                w = y0 - S.dx + R * S.dy; S.dx = y0; S.dy = w;
                 if (toneOn || S.tl != 0) { S.tl += tc * (w - S.tl); if (toneOn) w = S.tl; else S.tl = 0; }
-                if (dryNeed) { double o0, o1; S.dU.up(dry, o0, o1); dry = S.dD.down(o0, o1); }
+                // the dry sound takes the filters' turn of phase so that Mix adds the two in step: up and straight down again
+                // is the pair's two all-pass chains one after the other
+                if (dryNeed) {
+                    if (os == 2) dry = S.dD.a1.tick(S.dD.a0.tick(dry));
+                    else {
+                        double o0, o1; S.dU.up(dry, o0, o1);
+                        o0 = S.dD2.a1.tick(S.dD2.a0.tick(o0)); o1 = S.dD2.a1.tick(S.dD2.a0.tick(o1));
+                        dry = S.dD.down(o0, o1);
+                    }
+                }
                 const double y = (dry * (1 - mix.c) + w * mix.c) * out.c;
                 (k ? oR : oL)[i] = (float)y;
             }
@@ -216,7 +245,7 @@ struct Core : Processor {
         }
     }
     void flushTiny() override { for (auto& c : ch) c.flushAll(); }
-    std::vector<std::pair<std::string, double>> meters() const override { return {{"bands", (double)nb}, {"hq", hq ? 1.0 : 0.0}}; }
+    std::vector<std::pair<std::string, double>> meters() const override { return {{"bands", (double)nb}, {"hq", os == 4 ? 1.0 : 0.0}, {"os", (double)os}}; }
 };
 
 struct Saturate : Core { explicit Saturate(RenderContext& c) : Core(c, false) {} };

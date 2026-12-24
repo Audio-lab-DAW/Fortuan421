@@ -339,15 +339,22 @@ int main(int argc, char** argv) {
       for (auto& k : v->children()) if (View* f = labelled(k.get(), t)) return f;
       return nullptr;
     };
-    auto settings = [&](const char* button) {
+    // the row by its name first: the Layout page has the top bar's Customise… and Reset too (since 24 Dec 2026)
+    std::function<View*(View*, const std::string&)> rowOf = [&](View* v, const std::string& t) -> View* {
+      if (!v || v->hidden()) return nullptr;
+      if (!v->children().empty() && v->describe() == t) return v;
+      for (auto& k : v->children()) if (View* f = rowOf(k.get(), t)) return f;
+      return nullptr;
+    };
+    auto settings = [&](const char* row, const char* button) {
       View* set = frame::openSettings(app->ui(), app->frame().prefs, [&](const std::string& id) { app->frame().cmds.run(id); }, "layout");
       settle();
-      View* b = labelled(set, button);
-      check(b != nullptr, std::string("Settings, Layout has ") + button);
+      View* b = labelled(rowOf(set, row), button);
+      check(b != nullptr, std::string("Settings, Layout has ") + row + ": " + button);
       if (b) { ScrollEvent e; e.x = 720; e.y = 450; e.dy = -2000; app->scroll(e); settle(0.6); }  // down to the end of the page
       return std::pair{set, b};
     };
-    auto s1 = settings("Customise…");
+    auto s1 = settings("Track controls", "Customise…");
     shot("4-settings", SkRect::MakeWH(1440, 900));
     if (s1.second) click(mid(s1.second->winRect()));
     check(!app->ui().hasLayer(s1.first) && A->hdrWindow(), "Customise… closes Settings and opens the Track controls window");
@@ -357,11 +364,11 @@ int main(int argc, char** argv) {
     A->hdrChange(L, false);
     A->hdrChange(L, true);
     check(!A->hdr.norm.classic() && A->hdr.hasCompact, "an own layout, for small tracks too");
-    s1 = settings("Customise…");
+    s1 = settings("Track controls", "Customise…");
     if (s1.second) click(mid(s1.second->winRect()));
     check(A->hdrWindow() != nullptr, "with the window open already it stays open");
     if (View* v = A->hdrWindow()) { app->ui().focus(v); key(Key::Escape); }
-    s1 = settings("Reset");
+    s1 = settings("Put the track controls back", "Reset");
     if (s1.second) click(mid(s1.second->winRect()));
     check(A->hdr.norm.classic() && !A->hdr.hasCompact && !A->hdrGrid(other) && A->hdrGrid(ti), "Reset: the layout they came with; a track's own moves stay");
     app->ui().closeLayer(s1.first);

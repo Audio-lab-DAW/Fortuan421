@@ -100,6 +100,9 @@ fn::Key keyOf(NSEvent* e) {
     case 122: return fn::Key::F1;
     case 97: return fn::Key::F6;
     case 103: return fn::Key::F11;
+    case 101: return fn::Key::F9;
+    case 109: return fn::Key::F10;
+    case 111: return fn::Key::F12;
     default: break;
   }
   NSString* s = e.charactersIgnoringModifiers.lowercaseString;
@@ -108,6 +111,7 @@ fn::Key keyOf(NSEvent* e) {
   if (ch == '+' || ch == '=') return fn::Key::Plus;
   if (ch == '-') return fn::Key::Minus;
   if (ch == ',') return fn::Key::Comma;
+  if (ch == '.') return fn::Key::Period;
   if (ch == '`') return fn::Key::Grave;
   if (ch == '/' || ch == '?') return fn::Key::Slash;
   return ch < 128 ? fn::letterKey((char)ch) : fn::Key::Unknown;
@@ -904,7 +908,7 @@ static NSMenu* buildMenuBar(FNAppDelegate* del, const std::vector<fn::Menu>& men
     NSMenuItem* top = [[NSMenuItem alloc] init];
     NSMenu* sub = [[NSMenu alloc] initWithTitle:nsText(m.title)];
     if (m.title == "Window") {  // the system's own two first; it adds the open windows below by itself
-      [sub addItemWithTitle:@"Minimize" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
+      [sub addItemWithTitle:@"Minimize" action:@selector(performMiniaturize:) keyEquivalent:@""];  // Cmd+M is MIDI learn, as in Ableton Live
       [sub addItemWithTitle:@"Zoom" action:@selector(performZoom:) keyEquivalent:@""];
       [sub addItem:NSMenuItem.separatorItem];
       NSApp.windowsMenu = sub;

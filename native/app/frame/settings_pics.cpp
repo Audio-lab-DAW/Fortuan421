@@ -224,13 +224,114 @@ void gridStyle(const P& p, const std::string& kind, bool afterEnd) {
   p.c->restore();
   if (afterEnd) p.line(-2, -12, -2, 12, p.acc, 1.4f);
 }
+// three notes on a grid, more or less clear
+void notePic(const P& p, float note, float grid) {
+  for (int i = 0; i < 4; ++i) p.line(-18 + i * 12, -11, -18 + i * 12, 11, p.dim(p.lo, grid), 1);
+  p.box(-17, -8, 14, 4.5f, p.dim(p.trk, note), 1);
+  p.box(-5, -1, 10, 4.5f, p.dim(p.trk, note), 1);
+  p.box(5, 5, 12, 4.5f, p.dim(p.trk, note), 1);
+}
 void playheadLook(const P& p, SkColor col, float w, int style = 1) {
   p.box(-20, -12, 40, 24, p.face, 3);
   p.box(-20, -12, 40, 5, p.dim(p.lo, 0.5f), 2);
   p.rows(-18, -4.5f, 36, 3, 4, 1.5f, false);
   if (style == 2) p.line(2, -12, 2, 12, withAlpha(col, 0.3f), w + 5);
   p.line(2, style == 0 ? -7 : -12, 2, 12, col, w);
-  if (style == 0) p.poly({{-2.5f, -12}, {6.5f, -12}, {6.5f, -8.5f}, {2, -5}, {-2.5f, -8.5f}}, col, 1, true);
+  if (style == 0) {  // the ruler's marker: see-through with a rim, as the app draws it
+    p.poly({{-2.5f, -12}, {6.5f, -12}, {6.5f, -8.5f}, {2, -5}, {-2.5f, -8.5f}}, withAlpha(col, 0.26f), 1, true);
+    p.poly({{-2.5f, -12}, {6.5f, -12}, {6.5f, -8.5f}, {2, -5}, {-2.5f, -8.5f}}, col, 1, false, true);
+  }
+}
+// the playhead's parts (Settings > Arrange > Playhead), one small picture each
+void phBase(const P& p, bool rows = true) {
+  p.box(-20, -12, 40, 24, p.face, 3);
+  p.box(-20, -12, 40, 5, p.dim(p.lo, 0.5f), 2);
+  if (rows) p.rows(-18, -4.5f, 36, 3, 4, 1.5f, false);
+}
+void phShield(const P& p, float X, SkColor col) {
+  p.poly({{X - 4.5f, -12}, {X + 4.5f, -12}, {X + 4.5f, -8.5f}, {X, -5}, {X - 4.5f, -8.5f}}, withAlpha(col, 0.26f), 1, true);
+  p.poly({{X - 4.5f, -12}, {X + 4.5f, -12}, {X + 4.5f, -8.5f}, {X, -5}, {X - 4.5f, -8.5f}}, col, 1, false, true);
+}
+void phPart(const P& p, int k) {
+  const SkColor w = p.hi;
+  phBase(p, k != 3 && k != 7);
+  switch (k) {
+    case 0:  // the line takes the clips' colours
+      p.line(2, -12, 2, 12, w, 1);
+      p.line(2, -4.5f, 2, -0.5f, mix(kTrack, SK_ColorWHITE, 0.5f), 2.4f);
+      p.line(2, 6.5f, 2, 10.5f, mix(kGreen, SK_ColorWHITE, 0.5f), 2.4f);
+      break;
+    case 1:  // level ticks
+      p.line(2, -12, 2, 12, w, 1);
+      p.line(2, -2.5f, 9, -2.5f, w, 1.8f);
+      p.line(2, 3, 5.5f, 3, w, 1.8f);
+      p.line(2, 8.5f, 12, 8.5f, w, 1.8f);
+      break;
+    case 2:  // the veil over what has played
+      p.box(-14, -7, 16, 19, withAlpha(SK_ColorWHITE, 0.2f), 0);
+      p.line(2, -12, 2, 12, w, 1.3f);
+      break;
+    case 3:  // stopped, playing
+      p.line(-9, -12, -9, 12, withAlpha(w, 0.45f), 1.2f);
+      p.box(-12, 2, 6, 6, withAlpha(w, 0.45f), 1);
+      p.line(9, -12, 9, 12, w, 1.6f);
+      p.poly({{12, 1}, {18, 5}, {12, 9}}, p.ok, 1, true);
+      break;
+    case 4:  // recording
+      p.box(-12, -7.5f, 14, 2.5f, p.rec, 1);
+      p.line(2, -12, 2, 12, p.rec, 1.6f);
+      p.dot(11, -1, 3.2f, p.rec);
+      break;
+    case 5:  // the loop: the marker shows up at its start
+      p.box(-12, -12, 22, 4.5f, 0xffd6a92e, 2);
+      p.line(7, -12, 7, 12, 0xffecc95c, 1.5f);
+      for (float y = -7; y < 11; y += 4) p.line(-12, y, -12, y + 2, withAlpha(0xffecc95c, 0.8f), 1.3f);
+      p.arrow(4, 9, -9, 9, p.acc);
+      break;
+    case 6:  // the start mark
+      p.line(9, -12, 9, 12, w, 1.4f);
+      p.poly({{-13, -7}, {-7, -7}, {-10, -3}}, w, 1, true);
+      p.arrow(6, 9, -8, 9, p.acc);
+      break;
+    case 7:  // the count-in
+      for (float y = -6; y < 11; y += 4.5f) p.line(0, y, 0, y + 2.4f, w, 1.4f);
+      for (int i = 0; i < 4; ++i) p.dot(-7.5f + i * 5, -9.5f, 1.7f, i < 2 ? w : withAlpha(w, 0.35f));
+      p.metro(12, 3, p.dim(p.lo, 0.9f), w);
+      break;
+    case 8:  // out of sight: a pointer at the edge
+      p.box(6, -11.5f, 13, 6.5f, w, 3.2f);
+      p.poly({{13.5f, -10}, {16.5f, -8.2f}, {13.5f, -6.4f}}, p.t.bg, 1.4f);
+      p.line(8.5f, -8.2f, 11.5f, -8.2f, p.t.bg, 1.3f);
+      break;
+    case 9:  // the read-out while it is dragged
+      p.line(-8, -7, -8, 12, w, 1.3f);
+      phShield(p, -8, w);
+      p.box(-2, -12, 20, 8, w, 2.5f);
+      p.text("5.3", 8, -5.6f, 6.5f, p.t.bg, true);
+      break;
+    case 10:  // a faint line under the pointer
+      p.line(-10, -12, -10, 12, w, 1.4f);
+      p.line(6, -12, 6, 12, withAlpha(w, 0.35f), 1);
+      p.pointer(7, -4, w);
+      break;
+    case 11:  // quick actions beside the marker
+      p.line(-12, -7, -12, 12, w, 1.3f);
+      phShield(p, -12, w);
+      p.box(-5, -12.5f, 24, 8, w, 4);
+      for (int i = 0; i < 4; ++i) p.dot(-1 + i * 5.3f, -8.5f, 1.5f, p.t.bg);
+      break;
+    case 12:  // the streak after a jump
+      for (int i = 0; i < 6; ++i) p.box(-14 + i * 4, -7.6f, 4, 1.6f, withAlpha(w, 0.1f + i * 0.14f), 0);
+      p.line(10, -12, 10, 12, w, 1.5f);
+      p.line(-14, -7, -14, 12, withAlpha(w, 0.25f), 1);
+      break;
+  }
+}
+void phFlag(const P& p, const char* says) {
+  phBase(p);
+  p.line(-13, -12, -13, 12, p.hi, 1.2f);
+  p.box(-13, -12, 27, 8.5f, p.hi, 2);
+  p.text(says, 0.5f, -5.4f, 6.5f, p.t.bg, true);
 }
 void click(const P& p, int with) {  // the metronome, with what it plays along to
   p.metro(-7, 0, p.face, p.hi);
@@ -283,6 +384,9 @@ const std::map<std::string, Entry>& table() {
       {"look.density=dense", {"Dense", [](const P& p) { p.rows(-18, -11, 36, 5, 3.2f, 1.5f); }}},
       {"look.density=today", {"Medium", [](const P& p) { p.rows(-18, -11, 36, 4, 4.4f, 1.6f); }}},
       {"look.density=roomy", {"Roomy", [](const P& p) { p.rows(-18, -11, 36, 3, 6.3f, 1.8f); }}},
+      {"look.noteContrast=soft", {"Soft", [](const P& p) { notePic(p, 0.5f, 0.25f); }}},
+      {"look.noteContrast=medium", {"Medium", [](const P& p) { notePic(p, 0.72f, 0.45f); }}},
+      {"look.noteContrast=strong", {"Strong", [](const P& p) { notePic(p, 1, 0.8f); }}},
       {"look.gridTicks", {"Beat lines", [](const P& p) { for (int i = 0; i <= 8; ++i) p.line(-18 + i * 4.5f, -10, -18 + i * 4.5f, 10, i % 4 == 0 ? p.dim(p.hi, 0.7f) : p.acc, i % 4 == 0 ? 1.4f : 0.9f); }}},
       {"look.grid4", {"Every 4 bars", [](const P& p) { for (int i = 0; i <= 8; ++i) p.line(-18 + i * 4.5f, -10, -18 + i * 4.5f, 10, i % 4 == 0 ? p.acc : p.dim(p.lo, 0.6f), i % 4 == 0 ? 1.8f : 0.9f); }}},
       {"look.caliper", {"Measuring line", [](const P& p) { p.box(-16, -9, 28, 9, p.trk, 2); p.line(-16, 6, 12, 6, p.unit, 1.2f); p.line(-16, 3, -16, 9, p.unit, 1.2f); p.line(12, 3, 12, 9, p.unit, 1.2f); p.arrow(12, -4.5f, 19, -4.5f, p.hi, 2.6f); }}},
@@ -292,6 +396,13 @@ const std::map<std::string, Entry>& table() {
       {"look.gridCross", {"Grid numbers", [](const P& p) { for (int i = 0; i < 3; ++i) { p.line(-12 + i * 12, -11, -12 + i * 12, 11, p.dim(p.lo, 0.7f), 1); p.line(-19, -7 + i * 7, 19, -7 + i * 7, p.dim(p.lo, 0.7f), 1); } p.box(1, -6, 15, 9, p.unit, 2); p.text("5·2", 8.5f, 1, 8, p.t.bg, true); }}},
       {"look.waveHover", {"Quiet waves grow", [](const P& p) { p.bars(-19, 0, 5, 3.3f, 2, p.dim(p.trk, 0.8f), 3); p.bars(0, 0, 6, 3.3f, 2, p.trk, 16, 1); p.pointer(8, 3, p.hi); }}},
       {"look.sketches", {"Sketch drawings", [](const P& p) { SkPathBuilder b; for (int i = 0; i <= 60; ++i) { const float a = i * 0.26f, r = 1 + i * 0.19f; if (i) b.lineTo(p.cx + std::cos(a) * r, p.cy + std::sin(a) * r); else b.moveTo(p.cx + r, p.cy); } p.c->drawPath(b.detach(), P::pen(p.dim(p.hi, 0.75f), 1)); p.text("+", 15, 4, 12, p.acc, true); }}},
+      // the preset picker (devices/preset_wheel.cpp): the list that fades out, the groups beside it, its marks
+      {"picker.size=full", {"Full", [](const P& p) { for (int i = -3; i <= 3; ++i) { const float k = 1 - std::abs(i) * 0.2f; p.line(-13 * k, i * 3.6f, 13 * k, i * 3.6f, i ? p.dim(p.hi, k * 0.8f) : p.acc, i ? 1.3f : 2); } }}},
+      {"picker.size=compact", {"Compact", [](const P& p) { for (int i = -1; i <= 1; ++i) { const float k = 1 - std::abs(i) * 0.25f; p.line(-9 * k, i * 3.6f, 9 * k, i * 3.6f, i ? p.dim(p.hi, k * 0.8f) : p.acc, i ? 1.3f : 2); } }}},
+      {"picker.columns", {"Groups beside", [](const P& p) { for (int c = -2; c <= 2; ++c) { const float k = 1 - std::abs(c) * 0.28f, x = c * 9.5f * (1 - std::abs(c) * 0.08f); for (int i = -2; i <= 2; ++i) p.line(x - 3.6f * k, i * 3.4f * k, x + 3.6f * k, i * 3.4f * k, !c && !i ? p.acc : p.dim(c ? p.lo : p.hi, k), !c && !i ? 1.8f : 1.2f); } }}},
+      {"picker.soft", {"Far out of focus", [](const P& p) { for (int i = -3; i <= 3; ++i) { const float d = (float)std::abs(i); p.line(-12, i * 3.6f, 12, i * 3.6f, i ? p.dim(p.hi, 0.75f - d * 0.2f) : p.acc, i ? 1.2f + d * 0.9f : 2); } }}},
+      {"picker.ticks", {"Marks", [](const P& p) { for (int i = -3; i <= 3; ++i) { const float w = (i + 4) % 4 ? 4 : 8; p.line(-16, i * 3.6f, -16 + w, i * 3.6f, p.unit, 1.2f); p.line(-3, i * 3.6f, 15, i * 3.6f, i ? p.dim(p.hi, 0.75f - std::abs(i) * 0.15f) : p.acc, i ? 1.2f : 2); } }}},
+      {"picker.bounce", {"Click into place", [](const P& p) { p.line(-14, 0, 14, 0, p.acc, 2); p.line(-11, -6, 11, -6, p.dim(p.hi, 0.6f), 1.2f); p.line(-11, 6, 11, 6, p.dim(p.hi, 0.6f), 1.2f); p.arrow(18, -9, 18, -1, p.unit, 2.8f, 1.3f); p.line(15, 3, 21, 3, p.unit, 1.2f); }}},
       {"look.mixerButton=line", {"Name and level", [](const P& p) { p.key(-18, -8, 36, 16, p.face); p.text("MIXER", 0, -0.5f, 7.5f, p.hi, true); p.line(-12, 2.5f, 8, 2.5f, p.ok, 1.4f); p.line(-12, 5, 3, 5, p.ok, 1.4f); }}},
       {"look.mixerButton=faders", {"Faders", [](const P& p) { p.key(-18, -8, 36, 16, p.face); for (int i = 0; i < 5; ++i) { p.line(-12 + i * 6, -5, -12 + i * 6, 4, p.lo, 1); p.box(-14 + i * 6, -3 + (i * 3) % 5, 4, 2.4f, p.hi, 1); } }}},
       {"look.mixerButton=bars", {"Level bars", [](const P& p) { p.key(-18, -8, 36, 16, p.face); for (int i = 0; i < 7; ++i) { const float h = 3 + (i * 5) % 8; p.box(-14 + i * 4.2f, 5 - h, 3, h, p.ok, 1); } }}},
@@ -399,14 +510,36 @@ const std::map<std::string, Entry>& table() {
       {"arrange.followMode=page", {"Page by page", [](const P& p) { follow(p, 0.92f, 3); }}},
       {"arrange.followMode=edge", {"Push at the edge", [](const P& p) { follow(p, 0.9f, 4); }}},
       {"arrange.followResume", {"Follow again", [](const P& p) { p.clock(-9, 0, 8, p.lo); p.text("3", -9, 12.5f, 7, p.lo); p.playhead(12, -11, 11, p.hi); p.arrow(1, 0, 9, 0, p.acc, 2.6f); }}},
-      {"arrange.phStyle=logic", {"Ruler marker", [](const P& p) { playheadLook(p, p.hi, 1.3f, 0); }}},
-      {"arrange.phStyle=hair", {"Hairline", [](const P& p) { playheadLook(p, p.hi, 1, 1); }}},
+      {"arrange.phStyle=logic", {"Hairline", [](const P& p) { playheadLook(p, p.hi, 1, 0); }}},
+      {"arrange.phStyle=hair", {"Bold", [](const P& p) { playheadLook(p, p.hi, 2.4f, 0); }}},
       {"arrange.phStyle=glow", {"Glow", [](const P& p) { playheadLook(p, p.hi, 1.3f, 2); }}},
-      {"arrange.phColor=white", {"White", [](const P& p) { playheadLook(p, p.dim(SK_ColorWHITE, 1), 2.2f); }}},
-      {"arrange.phColor=green", {"Green", [](const P& p) { playheadLook(p, p.dim(0xff3ddc84, 1), 2.2f); }}},
+      {"arrange.phColor=white", {"White", [](const P& p) { playheadLook(p, p.dim(0xffe8eaef, 1), 2.2f); }}},
+      {"arrange.phColor=green", {"Green", [](const P& p) { playheadLook(p, p.dim(0xff3ecf8e, 1), 2.2f); }}},
       {"arrange.phColor=blue", {"Blue", [](const P& p) { playheadLook(p, p.dim(0xff4c8dff, 1), 2.2f); }}},
       {"arrange.phColor=yellow", {"Yellow", [](const P& p) { playheadLook(p, p.dim(0xfff5c84c, 1), 2.2f); }}},
-      {"arrange.phColor=red", {"Red", [](const P& p) { playheadLook(p, p.dim(0xffef4b4b, 1), 2.2f); }}},
+      {"arrange.phColor=orange", {"Orange", [](const P& p) { playheadLook(p, p.dim(0xffff9f43, 1), 2.2f); }}},
+      {"arrange.phColor=red", {"Red", [](const P& p) { playheadLook(p, p.dim(0xffff5a5a, 1), 2.2f); }}},
+      {"arrange.phColor=pink", {"Pink", [](const P& p) { playheadLook(p, p.dim(0xffff7ab8, 1), 2.2f); }}},
+      {"arrange.phColor=violet", {"Violet", [](const P& p) { playheadLook(p, p.dim(0xffa78bfa, 1), 2.2f); }}},
+      {"arrange.phFlag=bar", {"Bar and beat", [](const P& p) { phFlag(p, "5.3"); }}},
+      {"arrange.phFlag=time", {"Time", [](const P& p) { phFlag(p, "0:12"); }}},
+      {"arrange.phFlag=both", {"Bar and time", [](const P& p) { phFlag(p, "5 0:12"); }}},
+      {"arrange.phFlag=part", {"Song part", [](const P& p) { phFlag(p, "Verse"); }}},
+      {"arrange.phFlag=tempo", {"Tempo", [](const P& p) { phFlag(p, "120"); }}},
+      {"arrange.phFlag=left", {"Bars to go", [](const P& p) { phFlag(p, "-2.1"); }}},
+      {"arrange.phClipColor", {"Clip colour", [](const P& p) { phPart(p, 0); }}},
+      {"arrange.phLevels", {"Level ticks", [](const P& p) { phPart(p, 1); }}},
+      {"arrange.phWash", {"Played veil", [](const P& p) { phPart(p, 2); }}},
+      {"arrange.phPlayLook", {"Stop and play", [](const P& p) { phPart(p, 3); }}},
+      {"arrange.phRecLook", {"Recording", [](const P& p) { phPart(p, 4); }}},
+      {"arrange.phLoopLook", {"Loop", [](const P& p) { phPart(p, 5); }}},
+      {"arrange.phStartMark", {"Start mark", [](const P& p) { phPart(p, 6); }}},
+      {"arrange.phCountIn", {"Count-in", [](const P& p) { phPart(p, 7); }}},
+      {"arrange.phOffscreen", {"Out of sight", [](const P& p) { phPart(p, 8); }}},
+      {"arrange.phReadout", {"Read-out", [](const P& p) { phPart(p, 9); }}},
+      {"arrange.phSkim", {"Hover line", [](const P& p) { phPart(p, 10); }}},
+      {"arrange.phActions", {"Quick actions", [](const P& p) { phPart(p, 11); }}},
+      {"arrange.phStreak", {"Jump streak", [](const P& p) { phPart(p, 12); }}},
       {"arrange.phWidth=1", {"Hairline", [](const P& p) { playheadLook(p, p.hi, 1); }}},
       {"arrange.phWidth=2", {"2 points", [](const P& p) { playheadLook(p, p.hi, 2); }}},
       {"arrange.phWidth=3", {"3 points", [](const P& p) { playheadLook(p, p.hi, 3); }}},
@@ -526,16 +659,40 @@ const std::map<std::string, Entry>& table() {
       {"cmb.padPage=grid", {"Everything", [](const P& p) { p.pads(-17, -10, 6, 3, 4.6f, 1.4f, [&](int i, int j) { return p.dim((i + j) % 3 == 0 ? kViolet : (i + j) % 3 == 1 ? kTrack : kOrange, 0.9f); }); }}},
       {"cmb.hint", {"Next chords", [](const P& p) { p.pads(-17, -10, 6, 3, 4.6f, 1.4f, [&](int i, int j) { return (i * 2 + j * 3) % 5 == 0 ? p.ok : i == 2 && j == 1 ? p.hi : p.dim(p.lo, 0.5f); }); }}},
       // ------------------------------------------------------------------------------------------------ Developer
-      {"look.systemMotion", {"Follow system", [](const P& p) { p.box(-16, -11, 22, 15, p.face, 2.5f); p.line(-9, 8, -1, 8, p.lo, 1.6f); for (int i = 0; i < 3; ++i) p.line(10, -6 + i * 5, 18 - i * 2, -6 + i * 5, p.acc, 1.5f); }}},
+      {"look.systemMotion", {"Computer's Reduce motion", [](const P& p) { p.box(-16, -11, 22, 15, p.face, 2.5f); p.line(-9, 8, -1, 8, p.lo, 1.6f); for (int i = 0; i < 3; ++i) p.line(10, -6 + i * 5, 18 - i * 2, -6 + i * 5, p.acc, 1.5f); }}},
       {"view.commandsTab", {"Commands…", [](const P& p) { p.box(-18, -10, 36, 20, p.dsp, 3); p.poly({{-13, -4}, {-8, 0}, {-13, 4}}, p.ok, 1.6f); p.line(-4, 4, 6, 4, p.hi, 1.6f); }}},
       {"view.workshop", {"All settings…", [](const P& p) { for (int i = 0; i < 4; ++i) { p.dot(-15, -8 + i * 5.4f, 1.4f, p.acc); p.line(-10, -8 + i * 5.4f, 4 + (i * 5) % 9, -8 + i * 5.4f, p.lo, 1.5f); } }}},
       {"view.whatIsChanged", {"What is changed", [](const P& p) { for (int i = 0; i < 3; ++i) { p.line(-16, -7 + i * 7, 6, -7 + i * 7, p.lo, 1.5f); p.dot(13, -7 + i * 7, 2.2f, i == 1 ? p.dim(p.lo, 0.6f) : p.unit); } }}},
       {"help.safeMode", {"Safe mode", [](const P& p) { p.poly({{0, -11}, {11, -7}, {10, 3}, {0, 11}, {-10, 3}, {-11, -7}}, p.face, 1, true); p.check(0, 0, 4.5f, p.ok); }}},
       {"help.showFolder", {"Settings folder", [](const P& p) { p.folder(-13, -8, 26, 18); p.ring(0, 2.5f, 3.4f, p.t.bg, 1.6f); }}},
-      {"help.resetAll", {"Reset all…", [](const P& p) { p.turn(0, 0, 9, p.rec, 1.8f); }}},
-      {"help.shortcuts", {"Shortcuts", [](const P& p) { p.key(-18, -7, 15, 15, p.face); p.key(1, -7, 17, 15, p.face); p.text("⌘", -10.5f, 3, 9, p.hi); p.text("K", 9.5f, 3, 9, p.hi, true); }}},
+      {"help.resetAll", {"Reset every setting…", [](const P& p) { p.turn(0, 0, 9, p.rec, 1.8f); }}},
+      {"help.shortcuts", {"Keyboard shortcuts", [](const P& p) { p.key(-18, -7, 15, 15, p.face); p.key(1, -7, 17, 15, p.face); p.text("⌘", -10.5f, 3, 9, p.hi); p.text("K", 9.5f, 3, 9, p.hi, true); }}},
       {"help.whatsNew", {"What is new", [](const P& p) { for (int i = 0; i < 4; ++i) { const float a = i * 0.7854f; p.line(-std::cos(a) * (i % 2 ? 5 : 10), -std::sin(a) * (i % 2 ? 5 : 10), std::cos(a) * (i % 2 ? 5 : 10), std::sin(a) * (i % 2 ? 5 : 10), p.unit, 1.6f); } p.dot(13, -8, 1.6f, p.unit); }}},
       {"view.cpu", {"CPU box", [](const P& p) { p.box(-8, -8, 16, 16, p.face, 2.5f); p.box(-4, -4, 8, 8, p.acc, 1.5f); for (int i = 0; i < 3; ++i) for (float s : {-1.f, 1.f}) { p.line(-5 + i * 5, s * 8, -5 + i * 5, s * 11.5f, p.lo, 1.3f); p.line(s * 8, -5 + i * 5, s * 11.5f, -5 + i * 5, p.lo, 1.3f); } }}},
+  };
+  return m;
+}
+
+// Short names of rows that keep the picture of their kind (or of the chosen option). A name on a row stays on one line
+// and keeps the column of names narrow, so every control stands close to its name (Ilja, 24 Dec 2026); the whole label
+// stands in the foot of the window while the pointer is on the row, and the search finds both.
+const std::map<std::string, std::string>& briefs() {
+  static const std::map<std::string, std::string> m = {
+      {"look.bright", "Brightness"},
+      {"look.gridBright", "Line brightness"},
+      {"arrange.clock", "Shows"},
+      {"audio.armSetup", "Recording when I arm"},
+      {"audio.setupAuto", "Fill Recording setup"},
+      {"audio.unplug", "When unplugged"},
+      {"audio.ceiling", "Limiter holds at"},
+      {"midi.capGap", "Phrase ends after"},
+      {"midi.pushHold", "Push hold time"},
+      {"ctl.mappings", "MIDI mappings…"},
+      {"export.tail", "Tail"},
+      {"export.deletePreset", "Delete preset"},
+      {"file.exportStemsOnly", "Export stems"},
+      {"mixer.sendsOnOpen", "Sends open with Mixer"},
+      {"mixer.clipFlash", "Flash red on clipping"},
   };
   return m;
 }
@@ -545,8 +702,9 @@ const std::map<std::string, Entry>& table() {
 bool hasSettingPic(const std::string& key) { return table().count(key) != 0; }
 
 std::string settingPicName(const std::string& key) {
-  auto it = table().find(key);
-  return it == table().end() ? std::string() : it->second.name;
+  if (auto it = table().find(key); it != table().end()) return it->second.name;
+  auto b = briefs().find(key);
+  return b == briefs().end() ? std::string() : b->second;
 }
 
 void drawSettingPic(SkCanvas* c, const Ctx& x, const std::string& key, const SkRect& r, bool lit) {

@@ -2,6 +2,7 @@
 #include "midiwin/midiwin.h"
 #include "arrange/bar_buttons.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -36,9 +37,12 @@ Hub& hub() {
   return h;
 }
 
+static song::SigMap barsOf(const NoteSink* k) { return k && k->sigs() ? *k->sigs() : song::SigMap(); }
+
 void Hub::noteOn(const std::string& track, int p, float v, double age) {
   int pass = 0;
   double b = sink ? sink->heard(age, &pass) : NAN;
+  if (sink) ring.barSec = barsOf(sink).at(sink->playhead()).barLen() * 60 / std::max(20.0, sink->bpm());  // for the phrases
   ring.noteOn(track, p, v, now() - age, b);
   played.on(p);
   changed();
@@ -59,7 +63,6 @@ void Hub::control(const std::string& track, const std::string& label, int cc, do
   changed();
 }
 
-static song::SigMap barsOf(const NoteSink* k) { return k && k->sigs() ? *k->sigs() : song::SigMap(); }
 std::string Hub::currentTrack() const {
   if (sink) {
     int i = sink->selectedTrack();
@@ -74,6 +77,69 @@ int Hub::waiting() const {
   return n ? n : (int)ring.phrase("", now()).size();
 }
 
+void Hub::forgetNotes(const std::vector<uint64_t>& ids) {
+  if (listening()) stopListen();
+  ring.forgetNotes(ids);
+  changed();
+}
+
+// ---- Listen
+
+void Hub::listen(const std::vector<uint64_t>& ids) {
+  stopListen();
+  std::vector<const PlayedNote*> N;
+  for (uint64_t id : ids) if (const PlayedNote* n = ring.note(id)) N.push_back(n);
+  if (N.empty()) return;
+  std::stable_sort(N.begin(), N.end(), [](const PlayedNote* a, const PlayedNote* b) { return a->t0 < b->t0; });
+  double cut = N[0]->t0, end = N[0]->t0;  // cut = the silence left out so far (and the start)
+  for (const PlayedNote* n : N) {
+    if (n->t0 - end > 1.5) cut += n->t0 - end - 1.5;
+    end = std::max(end, n->t1);
+    std::string t = n->track;
+    if (t.empty() || (sink && sink->indexOf(t) < 0)) t = currentTrack();
+    fListen.ev.push_back({n->t0 - cut, n->t0, t, n->p, n->v, true});
+    fListen.ev.push_back({std::max(n->t0 + 0.03, n->t1) - cut, n->t1, t, n->p, 0, false});
+  }
+  std::stable_sort(fListen.ev.begin(), fListen.ev.end(), [](const Listen::Ev& a, const Listen::Ev& b) { return a.t < b.t; });
+  fListen.ids = ids;
+  fListen.i = 0;
+  fListen.t0 = now();
+  if (onListen) onListen();
+  listenTick();
+}
+
+void Hub::stopListen() {
+  if (!listening()) return;
+  const auto sounding = fListen.sounding;  // what still sounds is let go
+  if (listenOut) for (auto& n : sounding) listenOut(n.first, n.second, 0, false);
+  fListen = {};
+  if (onListen) onListen();
+}
+
+double Hub::listenAt() const {
+  if (!listening()) return NAN;
+  const double t = now() - fListen.t0;
+  const Listen::Ev* at = &fListen.ev[0];
+  for (const Listen::Ev& e : fListen.ev) { if (e.t > t) break; at = &e; }
+  return at->was + std::max(0.0, std::min(t - at->t, 1.5));
+}
+
+void Hub::listenTick() {
+  if (!listening()) return;
+  const double t = now() - fListen.t0;
+  while (fListen.i < fListen.ev.size() && fListen.ev[fListen.i].t <= t + 0.002) {
+    const Listen::Ev& e = fListen.ev[fListen.i++];
+    auto& S = fListen.sounding;
+    const auto key = std::make_pair(e.track, e.p);
+    auto it = std::find(S.begin(), S.end(), key);
+    if (e.on && it == S.end()) S.push_back(key);
+    if (!e.on) { if (it == S.end()) continue; S.erase(it); }  // (a repeated key: its first release let go of it)
+    if (listenOut) listenOut(e.track, e.p, e.v, e.on);
+  }
+  if (fListen.i >= fListen.ev.size()) { fListen = {}; if (onListen) onListen(); return; }
+  if (listenWake) listenWake(fListen.ev[fListen.i].t - t);
+}
+
 std::string Hub::captureNow() {
   std::string tr = currentTrack();
   auto ids = ring.phrase(tr, now());
@@ -82,11 +148,64 @@ std::string Hub::captureNow() {
   return place(ids, ring.set.atPlayhead, tr);
 }
 
-std::string Hub::place(const std::vector<uint64_t>& ids, bool atPlayhead, const std::string& playedOn) {
-  bool keep = ring.set.atPlayhead;
+// ---- task CPT: the tempo of free playing
+Hub::Tempo Hub::tempoOf(const std::vector<uint64_t>& ids) const {
+  Tempo T;
+  if (ids.empty()) return T;
+  T.song = sink ? sink->bpm() : 120;
+  T.blank = sink && sink->blank();
+  const uint64_t key = *std::min_element(ids.begin(), ids.end());
+  Seen& S = fSeen[key];
+  if (S.version == version && S.n == ids.size() && S.last == ids.back() && S.song == T.song && S.blank == T.blank && S.on == ring.set.findTempo) return S.t;
+  T.free = ring.set.findTempo && sink && ring.playedFree(ids);
+  auto it = fBeat.find(key);
+  T.pick = it == fBeat.end() ? Beat::Auto : it->second;
+  if (T.free) {
+    // a song with clips keeps its tempo: only a beat near it fits the song
+    const PulseRange r = T.blank ? PulseRange{} : PulseRange{T.song * 0.87, T.song * 1.15, T.song, 0.3};
+    T.pulse = ring.pulse(ids, r);
+    if (!T.blank && (T.pick == Beat::Half || T.pick == Beat::Double)) T.pick = Beat::Auto;  // the song says which level
+    if (T.pick == Beat::Half && T.pulse.bpm / 2 >= 30) T.pulse = T.pulse.scaled(0.5);
+    if (T.pick == Beat::Double && T.pulse.bpm * 2 <= 300) T.pulse = T.pulse.scaled(2);
+    T.bpm = T.pulse.bpm;
+    T.found = T.pulse.found;
+    if (T.pick == Beat::AsPlayed) T.pulse.found = false;
+  }
+  if (fSeen.size() > 64) fSeen.clear();
+  Seen& W = fSeen[key];
+  W.version = version; W.last = ids.back(); W.n = ids.size(); W.song = T.song; W.blank = T.blank; W.on = ring.set.findTempo; W.t = T;
+  return T;
+}
+
+void Hub::pickTempo(const std::vector<uint64_t>& ids, Beat b) {
+  if (ids.empty()) return;
+  const uint64_t key = *std::min_element(ids.begin(), ids.end());
+  if (b == Beat::Auto) fBeat.erase(key); else fBeat[key] = b;
+  if (fBeat.size() > 256) fBeat.erase(fBeat.begin());  // the oldest notes first
+  changed();
+}
+
+CapturedClip Hub::clipOf(const std::vector<uint64_t>& ids, bool atPlayhead) {
+  const Tempo T = tempoOf(ids);
+  const bool keep = ring.set.atPlayhead;  // build() reads Place it from the settings
   ring.set.atPlayhead = atPlayhead;
-  CapturedClip C = ring.build(ids, sink ? sink->bpm() : 120, sink ? sink->sigs() : nullptr);
+  CapturedClip C = ring.build(ids, T.song, sink ? sink->sigs() : nullptr, T.free ? &T.pulse : nullptr);
   ring.set.atPlayhead = keep;
+  if (C.onBeat && T.blank) C.setBpm = std::clamp(std::round(C.played), 20.0, 999.0);
+  return C;
+}
+
+// what a kept phrase's tempo did, for the message
+static std::string tempoSaid(const CapturedClip& C) {
+  if (!C.onBeat) return "";
+  char b[120];
+  if (!std::isnan(C.setBpm)) snprintf(b, sizeof b, " The song now runs at %.0f bpm, the tempo you played.", C.setBpm);
+  else snprintf(b, sizeof b, " You played at about %.0f bpm: it is laid onto the song's beat.", C.played);
+  return b;
+}
+
+std::string Hub::place(const std::vector<uint64_t>& ids, bool atPlayhead, const std::string& playedOn) {
+  CapturedClip C = clipOf(ids, atPlayhead);
   if (C.notes.empty()) return "Select a take with notes first.";
   if (!sink || !sink->trackCount()) return "Open a song first: the captured notes go onto one of its tracks.";
   int t = sink->targetFor(C.track.empty() ? playedOn : C.track);
@@ -97,14 +216,11 @@ std::string Hub::place(const std::vector<uint64_t>& ids, bool atPlayhead, const 
   changed();
   int n = (int)C.notes.size();
   return "Captured " + std::to_string(n) + " note" + (n > 1 ? "s" : "") + " into " + sink->trackName(t) + " at bar " +
-         barsOf(sink).bar(start) + (C.timed ? ", exactly where you played them." : ".");
+         barsOf(sink).bar(start) + (C.timed ? ", exactly where you played them." : ".") + tempoSaid(C);
 }
 
 std::string Hub::placeAt(const std::vector<uint64_t>& ids, int track, double beat, const std::string& playedOn) {
-  bool keep = ring.set.atPlayhead;
-  ring.set.atPlayhead = true;  // the notes keep their timing from the first one; the drop says where
-  CapturedClip C = ring.build(ids, sink ? sink->bpm() : 120, sink ? sink->sigs() : nullptr);
-  ring.set.atPlayhead = keep;
+  CapturedClip C = clipOf(ids, true);  // the notes keep their timing from the first one; the drop says where
   if (C.notes.empty()) return "Choose some notes first.";
   if (!sink || !sink->trackCount()) return "Open a song first: the captured notes go onto one of its tracks.";
   int t = track >= 0 && track < sink->trackCount() && sink->canHoldNotes(track) ? track : sink->targetFor(C.track.empty() ? playedOn : C.track);
@@ -115,7 +231,7 @@ std::string Hub::placeAt(const std::vector<uint64_t>& ids, int track, double bea
   changed();
   int n = (int)C.notes.size();
   const std::string b = barsOf(sink).barBeat(start);
-  return "Dropped " + std::to_string(n) + " note" + (n > 1 ? "s" : "") + " onto " + sink->trackName(t) + " at " + b + ".";
+  return "Dropped " + std::to_string(n) + " note" + (n > 1 ? "s" : "") + " onto " + sink->trackName(t) + " at " + b + "." + tempoSaid(C);
 }
 
 void Hub::padDown(int x, int y, float vel) {
@@ -198,6 +314,9 @@ void Hub::bind(frame::Prefs& p) {
     if (!prefs->get("midi.capLookBack").isNull()) ring.set.lookBackMin = prefs->number("midi.capLookBack");
     if (!prefs->get("midi.capLength").isNull()) ring.set.lengthSec = clampLength(prefs->number("midi.capLength"));
     ring.set.atPlayhead = prefs->text("midi.capPlace") == "playhead";
+    ring.set.findTempo = prefs->text("midi.capTempo") != "song";
+    const bool autoP = prefs->text("midi.capPhrases") != "gap";
+    if (autoP != ring.set.autoPhrases) { ring.set.autoPhrases = autoP; changed(); }
     sound.setLength(ring.set.lengthSec);
   };
   apply();
@@ -299,10 +418,23 @@ class StrumClock : public ui::View {
  private:
   Hub& fH;
 };
+// the same for Listen: a wake when its next note is due
+class ListenClock : public ui::View {
+ public:
+  explicit ListenClock(Hub& h) : fH(h) {
+    setHidden(true);
+    h.listenWake = [this](double s) { wakeAt(now() + std::max(0.0, s)); };
+  }
+  ~ListenClock() override { fH.listenWake = nullptr; }
+  void wake(double) override { fH.listenTick(); }
+
+ private:
+  Hub& fH;
+};
 }  // namespace
 
 void install(frame::AppFrame& f, ui::Window& w, ui::ArrangeScreen* arr, Hub& h) {
-  if (w.root()) w.root()->add<StrumClock>(h);
+  if (w.root()) { w.root()->add<StrumClock>(h); w.root()->add<ListenClock>(h); }
   static SongSink sink;
   if (arr) {
     sink.song = [arr] { return arr->song(); };
@@ -329,6 +461,10 @@ void install(frame::AppFrame& f, ui::Window& w, ui::ArrangeScreen* arr, Hub& h) 
     // task NGP2: Chord Match's pads (window and Push) sound on the track's instrument through 421Thalamus's live notes
     if (!h.noteOut)
       h.noteOut = [arr](int, const std::string& track, int pitch, float vel, bool on) {
+        if (!track.empty()) arr->engine().note(track, on, pitch, vel);
+      };
+    if (!h.listenOut)
+      h.listenOut = [arr](const std::string& track, int pitch, float vel, bool on) {
         if (!track.empty()) arr->engine().note(track, on, pitch, vel);
       };
     // task CPH: a drop over the arrangement's timeline lands on the track row and the snapped beat under the pointer

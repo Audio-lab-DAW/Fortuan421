@@ -3,6 +3,7 @@
 // strength, swing, starts/ends/lengths, non-quantize range, looser off-beats, keep feel, strums kept together, Back to
 // played timing), velocity and length commands of the notes menu, transpose, nudge, slice, legato, scales.
 #pragma once
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -11,6 +12,10 @@
 namespace fn::pr {
 
 using Note = song::Song::ENote;
+
+// several clips open at once: an edit where notes work on each other (legato, glue, strums, trimming) sees one clip at a time.
+// f gets one clip's notes and which of them are selected; a clip without a selected note, while another has one, stays as it is
+void eachPart(std::vector<Note>& ns, std::vector<char>& sel, const std::function<void(std::vector<Note>&, std::vector<char>&)>& f);
 
 // ---- quantize (the Quantize window's settings; kept in Prefs by the piano roll)
 struct QOpts {

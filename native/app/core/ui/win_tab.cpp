@@ -19,7 +19,7 @@ float WinTab::firstHold = 1.6f;
 
 namespace {
 constexpr SkColor kRed = 0xffff6a6a;
-constexpr float kBox = 14, kGlyph = 17, kPad = 7, kFont = 10, kTrack = .8f, kNameL = 3, kNameR = 6;
+constexpr float kBox = 14, kGlyph = 17, kPad = 7, kFont = 10, kTrack = .8f, kNameL = 3, kNameR = 6, kArrow = 9;
 
 SkPaint solid(SkColor c) { SkPaint p; p.setAntiAlias(true); p.setColor(c); return p; }
 SkPaint line(SkColor c, float w) { SkPaint p = solid(c); p.setStroke(true); p.setStrokeWidth(w); p.setStrokeCap(SkPaint::kRound_Cap); return p; }
@@ -48,7 +48,7 @@ class Piece : public Button {  // the gear, the X or a window's own button: only
     tip = fT.tip;
     YGNodeStyleSetMinHeight(node(), 0);
     float w = kGlyph;
-    if (fKind == Tool && !fT.icon) w = fT.wide > 0 ? fT.wide : 10 + .62f * kFont * (float)fT.name.size();
+    if (fKind == Tool && !fT.icon) w = fT.wide > 0 ? fT.wide : 10 + .62f * kFont * (float)fT.name.size() + (fT.arrow ? kArrow : 0);
     width(w).height(kBox);
   }
   std::string describe() const override { return fKind == Gear ? "Window menu" : fKind == Shut ? "Close" : fT.name; }
@@ -60,18 +60,33 @@ class Piece : public Button {  // the gear, the X or a window's own button: only
     SkColor ink = hovered() ? bright : th.lab;
     if (fOn) ink = mix(th.accent, bright, .45f);
     const SkRect h = b.makeInset(1, .5f);  // a quiet patch under the pointer, a tinted one while on
-    if (fOn) c->drawRRect(SkRRect::MakeRectXY(h, h.height() / 2, h.height() / 2), solid(withAlpha(th.accent, .26f)));
+    if (fT.lamp) {  // a button of the light engine: the same face lit or not, so it never changes its size
+      Lit lit(this, c, x);
+      if (fOn) lit.lamp(h, fT.lamp);
+      lit.ready();
+      lit.button(h, {.on = fOn, .onColor = fT.lamp, .radius = h.height() / 2});
+      const float l = (.299f * SkColorGetR(fT.lamp) + .587f * SkColorGetG(fT.lamp) + .114f * SkColorGetB(fT.lamp)) / 255;
+      if (fOn) ink = l > .6f ? 0xff0b0c0f : SK_ColorWHITE;
+    } else if (fOn) c->drawRRect(SkRRect::MakeRectXY(h, h.height() / 2, h.height() / 2), solid(withAlpha(th.accent, .26f)));
     if (hovered()) c->drawRRect(SkRRect::MakeRectXY(h, h.height() / 2, h.height() / 2), solid(withAlpha(fKind == Shut ? kRed : bright, fKind == Shut ? .28f : .1f)));
     const float mx = b.centerX(), my = b.centerY(), s = .75f;
     if (fKind == Tool) {
       if (fT.icon) { const float q = std::min(16.f, b.height()); fT.icon(c, SkRect::MakeXYWH(mx - q / 2, my - q / 2, q, q), ink); return; }
       const SkFont f = x.text.inter(600, kFont);
       std::string s = fT.live ? fT.live() : fT.name;
-      if (utf8::width(f, s) > b.width() - 6) {
-        while (!s.empty() && utf8::width(f, s + "…") > b.width() - 6) utf8::pop(s);
+      const float room = b.width() - 6 - (fT.arrow ? kArrow : 0);
+      if (utf8::width(f, s) > room) {
+        while (!s.empty() && utf8::width(f, s + "…") > room) utf8::pop(s);
         s += "…";
       }
-      utf8::draw(c, s, mx - utf8::width(f, s) / 2, my + kFont * .36f, f, solid(ink));
+      const float w = utf8::width(f, s), x0 = mx - (w + (fT.arrow ? kArrow : 0)) / 2;
+      utf8::draw(c, s, x0, my + kFont * .36f, f, solid(ink));
+      if (fT.arrow) {  // drawn: the fonts of the three systems draw ▾ in different widths
+        const float ax = x0 + w + kArrow / 2 + 1;
+        SkPathBuilder a;
+        a.moveTo(ax - 2.6f, my - 1.2f).lineTo(ax, my + 1.5f).lineTo(ax + 2.6f, my - 1.2f);
+        c->drawPath(a.detach(), line(ink, 1.3f));
+      }
       return;
     }
     if (fKind == Shut) {
@@ -343,13 +358,13 @@ void WinTab::want(float s) {
 
 void WinTab::pointerAt(SkPoint p) {
   if (fInside || hidden()) return;
-  if (alwaysOut || nearPill(p)) { fHideAt = -1; want(1); return; }
+  if (alwaysOut || stays || nearPill(p)) { fHideAt = -1; want(1); return; }
   if (fWant > 0 && fHideAt < 0) { fHideAt = now() + .4; wakeAt(fHideAt); }
 }
 
 void WinTab::wake(double t) {
   if (fHideAt < 0 || t < fHideAt - .01 || !window()) return;
-  if (alwaysOut || nearPill(window()->pointerPos())) { fHideAt = -1; return; }
+  if (alwaysOut || stays || nearPill(window()->pointerPos())) { fHideAt = -1; return; }
   if (window()->menuOpen(this)) { fHideAt = t + .4; wakeAt(fHideAt); return; }  // its menu is open: it waits
   fHideAt = -1;
   want(0);
@@ -390,7 +405,7 @@ void WinTab::paint(SkCanvas* c, const Ctx& x) {
     window()->watchPointer(this);
     if (!fSeen) {  // a new window shows its pill for a moment, then it goes behind the window
       fSeen = true;
-      if (!alwaysOut) { fHideAt = now() + firstHold; wakeAt(fHideAt); }
+      if (!alwaysOut && !stays) { fHideAt = now() + firstHold; wakeAt(fHideAt); }
     }
   }
   if (fShow <= 0) return;

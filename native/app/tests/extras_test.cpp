@@ -175,11 +175,11 @@ void testPictureControls(const std::string& out) {
   fs::remove_all(out + "/state");
   fs::create_directories(out + "/state");
   std::string fx;
-  for (auto* t : {"comp", "eq", "gate", "reverb"}) fx += std::string(fx.empty() ? "" : ",") + R"({"id":")" + t + R"(","type":")" + t + R"(","on":true,"p":{}})";
+  for (auto* t : {"comp", "eq", "gate", "reverb", "sdly"}) fx += std::string(fx.empty() ? "" : ",") + R"({"id":")" + t + R"(","type":")" + t + R"(","on":true,"p":{}})";
   const std::string head = R"({"bpm":120,"master":0,"tracks":[{"id":"ta","name":"Saw","kind":"inst","color":"#7a8bff","vol":0.8,"pan":0,"inst":{"preset":"saw"},"sends":{},"lanes":[],"clips":[],"fx":[)";
   seed(head + fx + "]}]}", out + "/pic0.421");
   {
-    App a(out, out + "/pic0.421", 2400);
+    App a(out, out + "/pic0.421", 3400);  // wide enough for all five devices
     auto* D = a.dock();
     a.app->arrangement()->selectTrack(0);
     a.settle();
@@ -281,8 +281,32 @@ void testPictureControls(const std::string& out) {
     check(P("eq")->state().bands.back().f > 500 && f1.left() > f0.left() + 10, "they follow it");
     a.png("pic-eq.png");
     // a click between the chips goes to the picture
+    // (the Gate has grab points of its own since fx_pics2.cpp, so its knobs have places; the Sample Delay has none)
+    a.click(twin("sdly", true), 1);
+    check(a.pick("On the picture") && !C("sdly")->onPicture(), "a device without places shows Hover reveal until then");
     a.click(twin("gate", true), 1);
-    check(a.pick("On the picture") && !C("gate")->onPicture(), "a device without places shows Hover reveal until then");
+    check(a.pick("On the picture") && C("gate")->onPicture() && !spot("gate", "thr").isEmpty(), "a picture's own grab points are places too: the Gate's threshold stands beside its dot");
+    {  // the dot itself is taken with the mouse, through the chips' layer; a press beside it takes the nearest dot along
+      auto* G = P("gate")->picture();
+      const SkRect w = G->winRect();
+      const float kx = w.width() / G->bounds().width(), ky = w.height() / G->bounds().height();
+      SkPoint dot{0, 0};
+      for (auto& h : G->handles()) if (h.id == "thr") dot = {w.left() + h.x * kx, w.top() + h.y * ky};
+      auto pull = [&](SkPoint from, float dx) {
+        to(from);
+        a.app->pointer({PointerEvent::Down, from.x(), from.y(), 0, 1, 0});
+        for (int i = 1; i <= 5; ++i) { a.app->pointer({PointerEvent::Move, from.x() + dx * i / 5, from.y(), 0, 1, 0}); a.frame(); }
+        a.app->pointer({PointerEvent::Up, from.x() + dx, from.y(), 0, 1, 0});
+        a.settle(0.3);
+      };
+      const double t0 = par(2, "thr");
+      pull(dot, 30 * kx);
+      const double t1 = par(2, "thr");
+      check(dot.x() > 0 && t1 > t0 + 8, "the Gate's threshold dot dragged to the right raises the threshold");
+      pull({w.right() - 14 * kx, w.top() + 40 * ky}, -20 * kx);
+      check(par(2, "thr") < t1 - 5, "a press beside the dots takes the nearest one along");
+      a.png("pic-gate.png");
+    }
     check(a.song()->save(out + "/pic.421", err), "saved " + err);
   }
   {
@@ -514,7 +538,7 @@ void testFloating(const std::string& out) {
     a.surf->readPixels(b, 0, 0);
     return b;
   };
-  auto levels = [&](const char* name) {
+  auto levels = [&](const char* name, bool mustBeBehind = true) {  // the bar's islands may stand beside the levels
     const SkBitmap quiet = shot(0), loud = shot(0.95f);
     a.png(name);
     int over = 0, open = 0, behind = 0;
@@ -529,7 +553,7 @@ void testFloating(const std::string& out) {
         (under ? over : open) += lit;
       }
     }
-    check(open > 100 && behind > 100 && over == 0, std::string(name) + ": levels stay behind the floating panels, " + std::to_string(over) + " of " + std::to_string(behind) + " pixels over them, " + std::to_string(open) + " in the clear");
+    check(open > 100 && (behind > 100 || !mustBeBehind) && over == 0, std::string(name) + ": levels stay behind the floating panels, " + std::to_string(over) + " of " + std::to_string(behind) + " pixels over them, " + std::to_string(open) + " in the clear");
     shot(0);
   };
   levels("float-levels.png");
@@ -548,6 +572,13 @@ void testFloating(const std::string& out) {
   A->showMap(false);
   a.settle(0.5);
   check(std::fabs(A->timeline()->winArea().bottom() - a.H) < 1 && W.floating.rects.size() == 1, "without the Map the tracks reach the window's foot behind the transport bar");
+  a.app->frame().prefs.set("look.barIslands", frame::Json(true));
+  a.settle(0.5);
+  check(W.floating.rects.size() == 3, "Transport bar as three islands: three panes of glass");
+  a.png("float-bar-islands.png");
+  a.app->frame().prefs.reset("look.barIslands");
+  a.settle(0.5);
+  check(W.floating.rects.size() == 1, "and one again");
   a.png("float-bar.png");
   {  // the bar is frosted glass (grain, colour split, bevelled rim): what a repaint of the whole bar costs beside the plain soft glass
     const SkRect bar2 = A->transportRow()->children()[0]->winRect();
@@ -567,7 +598,7 @@ void testFloating(const std::string& out) {
     check(grain > 200 && off(rimPlain, px(bar2.left() + 60, bar2.top() + 1)) > 4, "the transport bar is frosted glass: grain and a lit rim (" + std::to_string(grain) + " grains along the top)");
     a.png("float-bar-frost.png");
   }
-  levels("float-bar-levels.png");
+  levels("float-bar-levels.png", false);
   {  // the hidden Map comes up while the pointer rests at the window's foot, and moves nothing
     auto move = [&](float x, float y) { a.app->pointer({PointerEvent::Move, x, y}); };
     auto up = [&] { return A->mapUp() && !A->mapPanel()->hidden(); };
@@ -641,11 +672,240 @@ void testFloating(const std::string& out) {
     const SkRect R = A->ruler()->winArea(), modes = at("view.arrange"), live = at("view.live");
     check(std::fabs(T.right() - follow.right() - 8) < 4 && follow.left() >= at("top.toolRight").right() && std::fabs(follow.centerY() - at("top.toolRight").centerY()) < 1, "Follow is the last button at the right end, after the tools");
     check(in({3, R.top() + 8}, A->ruler()) && in({a.W - 3.f, R.top() + 8}, A->ruler()) && in({live.right() + 12, R.top() + 8}, A->ruler()), "the ruler goes from edge to edge, behind what floats over it");
-    {  // the playhead's head on the ruler: plain white, also while the view follows
+    A->scrollBy(-A->view().x0 - (live.right() + 140 - T.left()) / A->view().ppb, 0);  // the playhead in sight (it stands at the song's start), clear of what floats at the ruler's left
+    a.settle(0.3);
+    {  // the playhead's head on the ruler: see-through in the middle, nothing drawn in it, also while the view follows
       const float hx = T.left() + float((A->beatNow() - A->view().x0) * A->view().ppb), hy = R.top() + ui::ArrRuler::kRowA;
-      int white = 0, all = 0;
-      for (float dx : {-3.f, -2.f, -1.f, 1.f, 2.f, 3.f}) for (float dy = 2; dy <= 7; ++dy) { ++all; white += off(px(hx + dx, hy + dy), SK_ColorWHITE) < 12; }
-      check(A->follow && white == all, "the playhead's head is plain white (" + std::to_string(white) + " of " + std::to_string(all) + " points)");
+      auto lum = [&](float x, float y) { const SkColor c = px(x, y); return (SkColorGetR(c) * 3 + SkColorGetG(c) * 6 + SkColorGetB(c)) / 10; };
+      int white = 0, dark = 0, all = 0;
+      for (float dx : {-3.f, -2.f, -1.f, 1.f, 2.f, 3.f})
+        for (float dy = 2; dy <= 7; ++dy) {
+          ++all;
+          white += off(px(hx + dx, hy + dy), SK_ColorWHITE) < 12;
+          dark += lum(hx + dx, hy + dy) + 6 < lum(hx + dx - 14, hy + dy);  // the old follow mark was nearly black
+        }
+      check(A->follow && hx > live.right() + 40 && hx < a.W - 40 && white < all / 3, "the playhead's head is see-through in the middle (" + std::to_string(white) + " of " + std::to_string(all) + " points are white)");
+      check(dark == 0, "nothing is drawn in the playhead's head (" + std::to_string(dark) + " dark points)");
+      int rim = 0;
+      for (float dy = 2; dy <= 7; ++dy) rim += lum(hx - 5.5f, hy + dy) > lum(hx - 14, hy + dy) + 40 || lum(hx - 5, hy + dy) > lum(hx - 14, hy + dy) + 40;
+      check(rim >= 4, "and it has a clear rim (" + std::to_string(rim) + " of 6 rows)");
+    }
+    {  // the playhead's parts (Ilja's pick of 23 Dec 2026, 22:11Z): the marker's choices, the flag, what it shows, the mouse
+      auto& P = a.app->frame().prefs;
+      auto set = [&](const char* id, frame::Json v) { P.set(id, std::move(v)); a.settle(0.25); };
+      auto text = [&](const char* id, const char* v) { set(id, frame::Json(std::string(v))); };
+      auto mv = [&](float x, float y) { a.app->pointer({PointerEvent::Move, x, y}); };
+      auto lum = [&](float x, float y) { const SkColor c = px(x, y); return (SkColorGetR(c) * 3 + SkColorGetG(c) * 6 + SkColorGetB(c)) / 10; };
+      auto lineLum = [&](float x, float y) { return std::max({lum(x - 1, y), lum(x, y), lum(x + 1, y)}); };
+      auto region = [&](float x0, float x1, float y0, float y1) { std::vector<SkColor> v; for (float y = y0; y <= y1; ++y) for (float x = x0; x <= x1; ++x) v.push_back(px(x, y)); return v; };
+      auto differs = [&](const std::vector<SkColor>& p, const std::vector<SkColor>& q) { int n = 0; for (size_t i = 0; i < p.size() && i < q.size(); ++i) n += off(p[i], q[i]) > 24; return n; };
+      song::Song* S = a.song();
+      const bool f0 = A->follow, l0 = S->loopOn;
+      const double la0 = S->loopA, lb0 = S->loopB, beat0 = A->beatNow();
+      A->setFollow(false);
+      S->setLoop(false, la0, lb0, true);
+      const float ry = R.top(), rowA = ui::ArrRuler::kRowA, rowB = ui::ArrRuler::kRowB;
+      auto xOf = [&](double b) { return T.left() + float((b - A->view().x0) * A->view().ppb); };
+      const double ppb0 = A->view().ppb;
+      A->zoomTo(20 / ppb0, 0, 0, false);  // 20 points a beat: a beat is wider than the marker
+      a.settle(0.4);
+      A->scrollBy(-A->view().x0 - (live.right() + 140 - T.left()) / A->view().ppb, 0);
+      a.settle(0.3);
+      const double ppb = A->view().ppb, b0 = 4;
+      mv(700, 500);
+      A->locate(b0);
+      a.settle(0.8);
+      const float hx = xOf(b0);
+      std::printf("     the playhead for these checks: beat %.1f at x %.1f, %.1f points a beat, the view from beat %.1f\n", b0, hx, ppb, A->view().x0);
+      {  // the marker
+        const auto shield = region(hx - 8, hx + 34, ry + rowA, ry + rowB);
+        int own = 0;
+        for (const char* h : {"outline", "tint", "slim", "flag", "none"}) {
+          text("arrange.phHead", h);
+          own += A->phLook.head == h && differs(shield, region(hx - 8, hx + 34, ry + rowA, ry + rowB)) > 3;
+          a.png(std::string("playhead-head-") + h + ".png");
+        }
+        check(own == 5, "Settings choose the marker: outline, tinted, slim, flag and none each look their own way (" + std::to_string(own) + " of 5)");
+        text("arrange.phHead", "flag");
+        std::map<std::string, std::string> says;
+        std::string all;
+        for (const char* k : {"bar", "time", "both", "part", "tempo", "left"}) {
+          text("arrange.phFlag", k);
+          says[k] = A->phFlagText(A->beatNow());
+          all += std::string(all.empty() ? "" : " | ") + says[k];
+        }
+        const auto np = std::string::npos;
+        check(says["bar"].find('.') != np && says["time"].find(':') != np && says["both"].rfind(says["bar"], 0) == 0 && says["both"].find(':') != np && says["tempo"].find("bpm") != np &&
+              !says["part"].empty() && !says["left"].empty(), "the flag says the bar, the time, both, the song's part, the tempo or the bars to go: " + all);
+        P.reset("arrange.phFlag");
+        P.reset("arrange.phHead");
+        a.settle(0.3);
+        check(A->phLook.head == "shield" && differs(shield, region(hx - 8, hx + 34, ry + rowA, ry + rowB)) == 0, "and the clear shield is the standard");
+      }
+      {  // stopped, playing, the start mark, the veil over what has played
+        const int still = lineLum(hx, ry + rowB + 2);
+        std::vector<float> ys;
+        for (float y = R.bottom() + 24; y < R.bottom() + 200; y += 16) ys.push_back(y);
+        A->play(b0);
+        a.settle(1.2);
+        const float hp = xOf(A->beatNow());
+        const int going = lineLum(hp, ry + rowB + 2);
+        check(A->playing() && hp > hx + 16 && going > still + 20, "the playhead is quieter while the song stands and full while it plays (" + std::to_string(still) + ", " + std::to_string(going) + ")");
+        std::vector<int> played;
+        for (float y : ys) played.push_back(lum(hx + 8, y));
+        a.png("playhead-playing.png");
+        A->stop();
+        a.settle(0.5);
+        int veil = 0;
+        for (size_t i = 0; i < ys.size(); ++i) veil += played[i] > lum(hx + 8, ys[i]);
+        check(veil * 10 >= (int)ys.size() * 6, "a faint veil lies over what has played, and goes with Stop (" + std::to_string(veil) + " of " + std::to_string(ys.size()) + " points)");
+        const auto mark = region(hx - 6, hx + 6, ry + rowA, ry + rowB);
+        set("arrange.phStartMark", frame::Json(false));
+        check(xOf(A->beatNow()) > hx + 16 && differs(mark, region(hx - 6, hx + 6, ry + rowA, ry + rowB)) > 3, "a small mark stays where Play starts from");
+        P.reset("arrange.phStartMark");
+        a.png("playhead-stopped.png");
+      }
+      {  // a take: the playhead is red
+        auto take = A->takeRunning;
+        A->takeRunning = [&](double& from) { from = b0; return true; };
+        A->playheadLookChanged();
+        a.settle(0.2);
+        const float x = xOf(A->beatNow());
+        int red = 0;
+        for (float dx : {-1.f, 0.f, 1.f}) { const SkColor c = px(x + dx, ry + rowB + 2); red = std::max(red, (int)SkColorGetR(c) - (int)SkColorGetG(c)); }
+        a.png("playhead-recording.png");
+        A->takeRunning = take;
+        A->playheadLookChanged();
+        a.settle(0.2);
+        check(red > 60, "while a take runs the playhead is red (" + std::to_string(red) + ")");
+      }
+      {  // the loop: yellow inside it, and the marker shows up at its start before the jump back
+        S->setLoop(true, b0, b0 + 8, true);
+        A->ruler()->invalidate();
+        A->locate(b0 + 4);
+        a.settle(0.5);
+        A->play(b0 + 4);
+        for (int i = 0; i < 400 && !(S->loopB - A->beatNow() < 0.5 && A->beatNow() >= b0 + 4); ++i) a.frame();
+        const float x = xOf(A->beatNow());
+        int yellow = 0;
+        for (float dx = -6; dx <= 6; ++dx) for (float y = ry + rowA + 2; y <= ry + rowB - 4; ++y) { const SkColor c = px(x + dx, y); yellow += (int)SkColorGetR(c) > (int)SkColorGetB(c) + 50; }
+        const auto ghost = region(hx - 6, hx + 6, ry + rowA + 2, ry + rowB);
+        a.png("playhead-loop.png");
+        P.set("arrange.phLoopLook", frame::Json(false));
+        a.frame();
+        a.frame();
+        const int gone = differs(ghost, region(hx - 6, hx + 6, ry + rowA + 2, ry + rowB));
+        const bool inside = A->beatNow() > b0 + 4 && A->beatNow() < b0 + 8;
+        A->stop();
+        P.reset("arrange.phLoopLook");
+        S->setLoop(false, la0, lb0, true);
+        A->ruler()->invalidate();
+        a.settle(0.4);
+        check(inside && yellow > 3 && gone > 3, "inside the loop the marker is yellow, and it shows up at the loop's start just before the jump back (" + std::to_string(yellow) + ", " + std::to_string(gone) + ")");
+      }
+      {  // out of sight
+        A->locate(b0);
+        a.settle(0.6);
+        const double ahead = (hx - T.left()) / ppb + 12;  // ("far" is a macro on Windows)
+        A->scrollBy(ahead, 0);
+        a.settle(0.4);
+        bool left = false;
+        std::string says;
+        const bool out = A->ruler()->offscreen(&left, &says);
+        const SkRect at = A->ruler()->offRect(), rw = A->ruler()->winRect();
+        a.png("playhead-offscreen.png");
+        a.click({rw.left() + at.centerX(), rw.top() + at.centerY()});
+        a.settle(0.4);
+        check(out && left && !says.empty() && !at.isEmpty() && !A->ruler()->offscreen(), "out of sight, a pointer at the ruler's edge says which way and how far (" + says + "), and a click shows the playhead");
+        A->scrollBy(-A->view().x0 - (live.right() + 140 - T.left()) / A->view().ppb, 0);
+        mv(700, 500);
+        a.settle(0.6);
+      }
+      {  // the mouse: the faint line, the read-out while dragging, the quick actions, the menu, the streak
+        float x = xOf(A->beatNow());
+        const float y = ry + rowA + 6;
+        mv(x + 90, y);
+        a.settle(0.2);
+        const bool skim = A->phFx.skim >= 0;
+        a.png("playhead-skim.png");
+        mv(700, 500);
+        a.settle(0.2);
+        check(skim && A->phFx.skim < 0, "in the ruler a faint line shows where a click would put the playhead, and leaves with the pointer");
+        const double was = A->beatNow();
+        mv(x, y);
+        a.settle(0.1);
+        a.app->pointer({PointerEvent::Down, x, y, 0, 1, 0});
+        mv(x + 60, y);
+        a.settle(0.2);
+        const std::string read = A->phReadText(A->beatNow());
+        const bool dragged = A->beatNow() > was + 0.2;
+        a.png("playhead-drag.png");
+        a.app->pointer({PointerEvent::Up, x + 60, y, 0, 1, 0});
+        a.settle(0.6);
+        check(dragged && !read.empty() && A->phFx.jumpT < 0, "dragged, it says the bar and the time (" + read + "), and leaves no streak");
+        mv(700, 500);
+        a.settle(0.3);
+        x = xOf(A->beatNow());
+        mv(x, y);
+        a.settle(0.9);
+        const bool open = A->phFx.actOpen;
+        a.png("playhead-actions.png");
+        const SkRect pill = A->ruler()->actionsRect(), rw = A->ruler()->winRect();
+        const double here = A->beatNow();
+        a.click({rw.left() + pill.left() + 2.5f * ui::ph::kActW / ui::ph::kActs, rw.top() + pill.centerY()});
+        check(open && S->loopOn && std::fabs(S->loopA - here) < 1e-6, "the pointer resting on the marker brings the quick actions, and Loop starts here sets the loop's start");
+        S->setLoop(false, la0, lb0, true);
+        A->ruler()->invalidate();
+        mv(700, 500);
+        a.settle(0.4);
+        check(!A->phFx.actOpen && A->phFx.act == 0, "they go when the pointer leaves");
+        a.click({x, y}, 1);
+        bool menu = a.find("Split here") && a.find("New song part here") && a.find("Loop starts here") && a.find("Loop ends here") && a.find("Marker") && a.find("Playhead settings…");
+        a.png("playhead-menu.png");
+        a.app->key({true, false, Key::Escape, 0});
+        a.settle(0.3);
+        a.click({x, R.bottom() + 90}, 1);  // on its line in the tracks
+        menu = menu && a.find("Split here") && a.find("Playhead settings…");
+        check(menu, "a right-click on the playhead, in the ruler or on its line, has the quick actions by name and its settings");
+        check(a.pick("Playhead settings…") && (a.settle(0.6), a.find("Playhead picture") != nullptr), "Playhead settings… opens Settings on the page with the small playhead");
+        a.png("playhead-settings.png");
+        while (!W.layers().empty()) { const size_t n = W.layers().size(); a.app->key({true, false, Key::Escape, 0}); a.settle(0.3); if (W.layers().size() == n) break; }
+        mv(700, 500);
+        A->locate(A->beatNow() + 220 / ppb);
+        a.frame();
+        a.frame();
+        const bool streak = A->phFx.jumpT >= 0;
+        a.png("playhead-streak.png");
+        a.settle(0.7);
+        check(streak && A->phFx.jumpT < 0, "a jump leaves a short streak that fades");
+      }
+      {  // the count-in
+        auto cin = A->countIn;
+        A->countIn = [] { return 2000.0; };
+        A->play(A->beatNow());
+        a.settle(0.8);
+        const bool counting = A->phFx.cinT >= 0 && A->phFx.cinAt >= 0;
+        a.png("playhead-countin.png");
+        A->stop();
+        A->countIn = cin;
+        a.settle(0.5);
+        check(counting && A->phFx.cinT < 0, "the count-in's beats show over the playhead and end with Stop");
+      }
+      {  // at rest nothing of it asks for a frame
+        mv(700, 500);
+        a.settle(1.2);
+        const long n = a.frames;
+        a.settle(1.0);
+        check(a.frames == n, "at rest the playhead asks for no frame (" + std::to_string(a.frames - n) + " in a second)");
+      }
+      S->setLoop(l0, la0, lb0, true);
+      A->ruler()->invalidate();
+      A->locate(beat0);
+      A->setFollow(f0);
+      A->zoomTo(ppb0 / A->view().ppb, 0, 0, false);
+      a.settle(0.4);
+      A->scrollBy(-1e5, 0);  // as the next checks found it
+      a.settle(0.6);
     }
     check(modes.top() > R.top() && modes.bottom() < R.bottom() && modes.left() < 12 && in({modes.centerX(), modes.centerY()}, A->findControl("view.arrange")->view), "Arrange, Clips and Live float over the ruler, at the far left");
     {
@@ -706,7 +966,9 @@ void testFloating(const std::string& out) {
       A->scrollBy(-1e5f, 0);
       a.settle(0.3);
     }
-    check(in({back.centerX(), back.centerY()}, A->transportRow()) && std::fabs(back.right() - rec.left()) < 6 && std::fabs(back.centerY() - rec.centerY()) < 1, "Back to automation and Record automation stand together on the transport bar");
+    // one pill (Ilja, 23 Dec 2026): Back to automation is a part of it that shows only while a lane is off
+    check(A->backButton()->hidden() && A->backButton()->parent() == A->recButton()->parent() && in({rec.centerX(), rec.centerY()}, A->transportRow()),
+          "Back to automation and Record automation are one pill on the transport bar; Back waits until a lane is off");
     for (const char* id : {"top.snap", "top.drag", "top.toolLeft", "top.toolRight", "top.follow"})
       {
         const SkRect r = at(id);
@@ -815,7 +1077,7 @@ void testFloating(const std::string& out) {
   // Settings > Layout with the devices over the tracks: a row of its own as before, nothing goes on behind it
   a.app->frame().prefs.set("layout.order", frame::Json(std::string("fx,arr,tr,map")));
   a.settle(0.5);
-  if (D->winRect().top() < A->timeline()->winRect().top()) check(W.floating.rects.size() == 1, "devices above the tracks do not float");
+  if (D->winRect().top() < A->timeline()->winRect().top()) check(W.floating.rects.size() == 1, "devices above the tracks do not float: the bar alone");
   a.png("float-top.png");
   a.app->frame().prefs.reset("layout.order");
   {  // a dark, nearly empty song: the frosted bar is still seen as a pane of its own, lighter than what is behind it
@@ -831,7 +1093,7 @@ void testFloating(const std::string& out) {
     int pane = 0, behind = 0;
     int rim = 0;
     for (float x = bar.left() + 30; x < bar.right() - 30; x += 7) { rim += std::max(lum(x, bar.top()), std::max(lum(x, bar.top() + 1), lum(x, bar.top() + 2))); pane += lum(x, bar.top() + 5); behind += lum(x, bar.top() - 14); }
-    check(rim > behind * 1.3 && pane <= behind * 1.15, "on an empty song the bar is dark glass with a light upper rim, no white veil (rim " + std::to_string(rim) + ", pane " + std::to_string(pane) + ", behind " + std::to_string(behind) + ")");
+    check(rim <= behind * 1.1 && pane <= behind * 1.15, "on an empty song the bar is dark glass with no light outline and no white veil (rim " + std::to_string(rim) + ", pane " + std::to_string(pane) + ", behind " + std::to_string(behind) + ")");
     e.png("float-bar-empty.png");
   }
 }

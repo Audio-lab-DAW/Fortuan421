@@ -2179,6 +2179,23 @@ int main(int argc, char** argv) {
   A->stop();
   frame();
   check(A->liveValues.count(S->tracks[pad].id + "|" + lane) > 0, "the live value line reads the lane at the playhead");
+  {  // the header's volume: the lane's points are the fader's travel, and a lane that is switched off says nothing
+    const std::string pid = lane.substr(2);
+    song::Knob k = song::findKnob(S->value().get("tracks"), pid);
+    auto shown = [&] { return A->hdrState(pad, ui::HpVol).vol; };
+    auto due = [&](double b) { return k.real(song::ptsAt(S->pauto.at(pid), b, 0)); };
+    check(std::fabs(shown() - due(A->playBeat())) < 1e-6, "the track header shows the automated volume in dB");
+    const double at = A->playBeat();
+    A->locate(2);
+    check(std::fabs(shown() - due(2)) < 1e-6 && std::fabs(due(2) - due(at)) > 1e-3, "it follows the playhead while the song stands");
+    A->locate(at);
+    S->setLaneOff(pad, lane, true);
+    check(S->laneOff(pid) && shown() == S->tracks[pad].vol && !A->knobLook(pid).on, "a lane switched off leaves the track's own volume");
+    S->undo();
+    check(!S->laneOff(pid), "and undo switches it on again");
+    pa = S->pauto.find(pid);
+    frame();
+  }
   // a dot: double-click deletes it
   size_t nd = pa->second.size();
   float dx = tw.left() + float(pa->second.back().b * 8), dy = lt + 4 + float(1 - pa->second.back().v) * (A->view().laneH - 8);
@@ -3137,6 +3154,9 @@ int main(int argc, char** argv) {
     auto* M = A->mixer();
     const bool out = ui::WinTab::alwaysOut;
     ui::WinTab::alwaysOut = true;  // its pills are out: the line stops at them
+    const ui::ph::Look lookWas = A->phLook;
+    A->phLook.playLook = A->phLook.streak = false;  // the song stands: the line as bright as while it plays, so that it can be told from the Mixer
+    A->playheadLookChanged();
     if (M->hidden()) A->toggleMixer();
     settle(0.6);
     M->moveTo(A->timeline()->winRect().left() + 330, 100);  // right of the buttons that float there
@@ -3162,6 +3182,8 @@ int main(int argc, char** argv) {
     lineAt(m.left() + 2, body, true, "at its round corner");
     lineAt(tab + 6, m.top(), true, "at its pill");  // left of its name
     ui::WinTab::alwaysOut = out;
+    A->phLook = lookWas;
+    A->playheadLookChanged();
     A->toggleMixer();
     settle(0.2);
   }

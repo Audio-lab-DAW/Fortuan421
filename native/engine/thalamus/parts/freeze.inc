@@ -69,6 +69,10 @@ static std::string frzWhy(int ni, const JValue& lanes) {
     for (auto& x : J["fx"].a) if (x["type"].str() == "sing") return "listens to the microphone";
     if (E.pgOn) return "modulated";
     bool mods = false; frzLanes(lanes, nd.id, &mods); if (mods) return "modulated";
+    // the Stage's room: a sound that a lane moves through the room tells the ring how far away it is while it plays
+    // (dev_stage.h), and a recording could not
+    for (size_t k = 0; k < J["fx"].a.size(); k++) if (J["fx"].a[k]["type"].str() == "stage")
+        for (auto& e : lanes.a) if (e["n"].str() == nd.id && e["k"].str() == "fx" && (int)e["i"].num(-1) == (int)k) return "moves in the room";
     if (Eng::AutoSet* S = E.mgLast) if (S->g == g) for (auto& s : S->src) if (s.node == ni && (s.rt == 1 || s.type == ModGraph::ENV)) return "its notes move a modulator";
     if (E.tbDecl[ni].load() || E.plFlag[ni].load()) return "selected or armed";
     { const int b = (int)(E.monGen.load() & 1); for (int i = 0; i < E.monCnt[b]; i++) if (nd.id == E.monCfg[b][i].id && (E.monCfg[b][i].armed || E.monCfg[b][i].mode == 1)) return "listens to an input"; }

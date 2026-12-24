@@ -198,3 +198,145 @@ you can pick 120 or 60 or 30 ... and it should be more hidden."
   frame whenever a frame's time falls just short of a grid line. Up to 60 a second they still wait for the window's beat.
 - Tests: mixer_test "how often the levels move" (frames in which a falling level moved on a 120 Hz screen, at each rate, and the
   same fall at every rate), settings_test (the row sets `MixerRate::hz`, Lightest and the back cap it).
+
+## The Console (24 Dec 2026, Mixer redesign part 1)
+
+Ilja's picks of 23 Dec 2026 (design base M3; hand-over in the project's mixer-redesign folder): "Let's have the names on the top.
+And let's have the columns. For the effect tiles, we'll have tiles." "I like column the most ... but I like the numbers to be on the
+bottom." "make sure the buttons that are part of the light engine don't have too much glow. And stay the same size when you turn
+them on and off." Selected channel: "like K3, the dark chip, but without the black, so just like a different color that's like a
+bit darker." This is the look of the Mixer's channels now; the Level meters view keeps its own look. Code: `mixer/console.cpp`
+(`placeConsole`, `paintConsole`, `paintConsoleOver`, `paintKey`), colours and sizes in `mixer/strip_draw.h`.
+
+- **One slate ground**, no card per channel. A channel reads from the top: its **key** (the name on the channel's solid colour, 20
+  points; the track's number left, the picture of the track only where the whole name still fits), picture, effect **tiles** (a
+  small sign of the kind of effect and the short name; an off effect is dim), sends, output, pan screen, the highest peak as a
+  number, the **level column**, the volume number under it, then M, S and record as flat buttons.
+- **Level column** (`MeterView::Column`, core/ui/materials.*): the peak in a light tone of the channel's colour, the average solid
+  in front of it (about 0.3 s), a held peak tick, and a thin line beside it for the range of the last seconds. The part over 0 dB
+  is white, its tick red. The fader's cap is **a plain line across the column** (yellow while the channel is selected), so the
+  column is the fader's groove: the level is drawn on the fader's own scale (`faderPos`, 0 dB at 0.707 of the height), so a level
+  that reaches the line of 0 dB is at 0 dB. No mark of the other mix on the fader.
+- Fader designs (⚙ menu, `mixer.fader`): 24. **Column** (7, the standard), **Twin column** (23: two slim columns, left and
+  right) and **Colour bars** (24: the earlier flat bars with the bar-and-pointer cap) are drawn by the Console itself
+  (`ownFaderLook`, `columnSize`); the others keep their groove, levels and cap from `fader_looks.cpp` in the same place.
+- **The orange bar** (what the channel's compressors, gates and limiters take away) stands right of the column, from the top.
+- **Selected**: the number moves onto a chip in a darker shade of the channel's colour (66 % colour, 34 % black), the key stays
+  solid and keeps its size, no outline. From the key down a wash of 15 % of the channel's colour that is gone by 58 % of the height,
+  and a 2 point line under the buttons, without glow.
+- **Selecting** (Ilja: "you should only be able to select multiple channels with Shift. Otherwise, it just goes from one channel
+  to the other. And you select the same channel as it's on the track."): a click on a key selects that channel alone, Shift adds or
+  removes one, a click on the only selected key clears the selection (`ArrangeScreen::selectNoTrack`). The Mixer's selection is
+  the arrangement's track selection (`selTrack`, `trackSel`), both ways. Ctrl or Cmd does not add in the Mixer.
+- **Linked faders**: with two or more channels selected, dragging one fader (or its wheel or double-click) moves the others by the
+  same dB, in one undo step (`MixerPanel::linkStart`, `linkMove`). The pill's left side then says "N linked".
+- **Groups** are thin outlines in the group's colour with the name set into the line (`StripsArea::paint`, `groupBox`); members
+  stand without a gap, a hairline between them (`setGaps`). The Master has its own outline (`paintMasterBox`).
+- **Master**: the loudness as a big number with its bar, the highest peak, then (as the ⚙ menu has them on) the headroom guard's
+  turn-down (a click puts it back), true peak, target and stereo rows; tiles, column, and Mono, Dim and L/R as lit buttons. Headroom
+  guard, Fit, VCA, snapshots, routing, mono loss and copy A/B are in the ⚙ menu only.
+- **Lit buttons** in the Mixer (M, S, record, Mono, Dim, L/R, A and B on the pill) get half the app's glow
+  (`Lit::halo(area, 0.5)`) and the same rectangle on and off; `Lit::stale` stays 0.
+- **The pill** (`WinTab`): "Picture <name>" with a small arrow opens the picture menu for all channels, then Level meters, Cables,
+  Output volume, A and B (lamp tools: `TabTool::lamp`), ⚙ and X. The arrow is drawn as a path (`TabTool::arrow`), not from a font.
+  The Mixer's pill stays out (`WinTab::stays`), because it shows states (A/B, linked, picture). The views switch (Console, Focus,
+  Stage), the compare arrow, Ref and the history come with their parts.
+- **A part redrawn equals a full redraw**: a key's round corners are straight pieces (`strip::roundBox`), because Skia draws the
+  curve of a round rect that a redraw cuts through a little differently (the lit A on the pill shines on the Master's key, so such
+  a redraw happens). The Master's loudness block is drawn from the values as shown, to one decimal, and redrawn only when one
+  changes. The Master's ground is painted once more as a plain box, as the row paints its own.
+- Defaults: the peak number and the volume number are on (`mixer.showPeak`, `mixer.showValue`).
+- Cost (CPU raster, 1440x900, Fractals 30 tracks, before and after): full redraw 31.4 and 27.0 ms, a playing frame (median) 4.8
+  and 3.6 ms, a frame of a fader drag 4.5 and 3.3 ms. One `MeterView` per channel as before, no new timers; the Master's loudness
+  block redraws only when a shown tenth changes.
+- Tests: mixer_test (selecting rules, linked faders in one undo, the column's average and range, 24 designs, the guard's read-out),
+  light_test (Mono, Dim, L/R, A and B light up, keep their size).
+
+## Over everything except Settings (24 Dec 2026)
+
+Ilja (24 Dec): "Make sure the mixer stays on top and doesn't go behind the devices or anything. It does need to stay behind
+settings, but the mixer goes over everything." The Mixer was a child of ArrangeScreen, and the devices (DevicesDock), the
+transport bar's holder, the bar's second row and the Map's handle are later children of the window's root, so they were
+drawn over it.
+
+- MixerPanel is now the child of `OverFrame` (core/app_core.cpp), the root's LAST view: as large as the window, takes no
+  pointer itself, reports what the Mixer covers (`covers`), hidden while the arrangement is hidden. The second row and the
+  Map's handle join the root at the first layout, so `onLaidOut` puts OverFrame last again. A key the Mixer does not use goes
+  on to the arrangement (`OverFrame::keys`).
+- The Mixer's coordinates are unchanged (points of the arrangement screen, which starts at the window's upper left corner).
+- `MixerPanel::room()` is what it may fill: the screen and what the devices cover below it, down to the transport bar. So
+  opening the devices neither moves the Mixer nor makes it shorter (before, it was fitted back above them).
+- In front of the Mixer: everything that is a window layer (`Window::openLayer`): Settings, menus, pop-ups, dialogs, and
+  also Loudness, Chord Match, the Push window and plug-in windows. NOT DONE: an order among the layers (the Mixer over the
+  other tool windows, a plug-in window in front only after it is grabbed, the Mixer in front again after a click on it).
+  That needs a rank per layer in `Window`, or the Mixer as a layer.
+- The note window stays a child of ArrangeScreen: under the Mixer. If it becomes a layer it stands in front.
+- Tests: mixer_test "with the devices open the Mixer keeps its height and stands over them", the pointer is on the Mixer
+  there, its ground is what shows, a part drawn again is the same, it stands over the transport bar, back at its size.
+
+## The Add effect window in the tiles' look (24 Dec 2026)
+
+Ilja (24 Dec): "they should look exactly like how they would look on the mixer, at the same size and the same visuals. And
+I will also save some space". An entry is a channel's effect tile: `strip::fxTile` (console.cpp) draws both, 80 x 16 (the
+tile of a channel at the standard width), power dot, short name, the small picture of its kind; lighter under the pointer.
+The full name is the tile's tip. Ground: the Console's slate. The kind's name stands left of its tiles, six tiles in a row,
+kinds and order as before (`fxCategories`). 622 x 367 points with all kinds (it was 560 x 880). Plug-ins: the same button,
+in the last line.
+## The pictures (24 Dec 2026, Mixer redesign part 2)
+
+Ilja's picks of 23 Dec 2026: nine pictures in two halves, eight stereo pictures with Cross as the standard, a finer spectrogram.
+The Fun pictures, Level meters as a picture and the scrolling stereo field are gone.
+
+- **The nine** (`MixerOpts::Pic`, order `kPicOrder`). Tell you something: **Tone** (three outlined bands: how loud the low, the
+  middle and the high part are), **Clash** (Tone plus the channel that sits in the same place: its bands as dashed lines, red
+  hatching and the channel's number where both are strong), **Punch** (the body from the left, the hit on top of it, the gap in
+  dB), **Ride** (the level of the last 8 seconds against a band of 3 dB to each side of its average; red where it leaves it).
+  Show the sound: **Wave**, **Spectrum** (one curve), **Spectrogram**, **EQ curve**, **Stereoscope**.
+  Tone, Clash, Punch, Ride, Spectrum and the Stereoscope are a `PicView` (`mixer/pic_view.*`); Wave and Spectrogram a
+  `HistoryView`; the EQ curve is drawn by the strip. Without a colour scheme a picture has the channel's colour (the Wave too:
+  its heat colours are the scheme "Temperature heat map" under Colours), the stereoscope is blue with red for out of phase.
+- **Numbers kept.** `mixer.picture` stays the picture's number + 1 and a song's own picture its old id. 2, 4 and 6 (stereo field,
+  level meters, fun) are gone: `MixerOpts::picLive` gives what stands in their place (the stereoscope, the Wave, the Wave); a
+  song's `field` is the stereoscope, `meter` and `fun` follow the Mixer again (`MixerPanel::picOf`).
+- **What is measured**, all from the 256 frames (5.3 ms) each meter line carries, in `core/ui/pic_colors.*`: `picTone` (one
+  256-point transform: up to about 470 Hz is low, to 3.8 kHz middle, above high), `picFine` (the spectrogram), `picStereoBands`
+  (By pitch). Punch and Ride use the meter's peak and average: Punch's body is the average calmed to about half a second, its
+  hit the highest peak held half a second; Ride takes one point every 0.2 s. No engine change, no new threads or timers.
+- **Clash** (`MixerPanel::clashStep`): only while a channel shows Clash (`clashLive`), every channel keeps its three bands
+  calmed to about a second (`MixerStrip::meter`). Four times a second each Clash picture gets the channel (no group, no return,
+  not the Master, audible, not its own member) whose strongest shared band is highest. They fight when both are above about
+  -30 dB there and within about 12 dB of each other; a rival is kept a little longer than it is taken, so it does not flicker.
+  Clash marks on every picture are part 3.
+- **Spectrogram** (`HistoryView`, kind Spectrum; the Map's is the same view): 64 pitches from 120 Hz to 21 kHz instead of 8
+  bands, read from the 256 frames padded to 1024 points, each column one strip of triangles with a colour per corner (smooth
+  from row to row), a column blended with the one before. The limit is the look's length: 5.3 ms holds one cycle of 190 Hz, so
+  pitches are told apart from about 400 Hz up and everything below is one soft band at the bottom. More would need a longer
+  look from the engine (its spectrum taps are for 8 channels at a time).
+- **Stereo pictures** (`PicView::Scope`, setting `mixer.stereoPicture`, standard `cross`): Dots, Outline, Rays, Cross, Bar,
+  Curve, Over time, By pitch. Small in every pan screen, large as the Stereoscope picture. In the pan screen Dots and Cross are
+  dots in the Mixer's one meter pass (`MeterView::Scope`: `folded` = Dots, `marksPhase` = Cross, 32 dots of a look, the strip
+  draws the ground with `PicView::drawGround`, kept as one picture per size); the six others are a small `PicView`
+  (`MixerStrip::panPic`). Cross: across is (right - left) / 2, up is (left + right) / 2, so a dot never leaves the diamond; red
+  dots have more difference than middle. Outline, Rays, Curve and Over time are drawn from 45 places from far left (out of
+  phase) over left, the middle and right to far right.
+- **The pan under the large stereoscope** is a plain line, 13 points high (`MixerStrip::panPlain`). Otherwise the pan's mark is
+  short and stands at the screen's foot, so it does not hide the Cross's upright line.
+- **The picture menu** (`mixer/pic_menu.cpp`, `MixerPanel::openPictures`): two halves, "Tells you something" and "Shows the
+  sound", each entry a small picture, its name and one line; under them "Colours and look" and "Stereo picture: <kind>" as
+  drop-downs (`picLookItems`, `scopeItems`, each kind with its small picture). From the pill's Picture button it sets every
+  channel (with Off), from a right-click on one channel's picture that channel's own (with "Like the Mixer").
+  `picItems` is the same as a plain list. The ⚙ menu has the ten tiles in one row and the stereo picture as a button;
+  Settings > Mixer has two rows of picture tiles, and "Stereo picture" as a drop-down line under Channels, each kind with
+  its small picture in the list (`frame/settings.cpp` `openChoices`, `settings_visual.cpp` `pictogram`).
+- **Coming to rest**: a picture moves only while there is sound and until it has fallen (`PicView::tick`), as often as the
+  Mixer's levels (`MixerRate`), and asks for a redraw only when a shown step changed (`follow`). When the sound last came is
+  counted on the tick's clock, so a first look after the app rested is not lost.
+- Cost (CPU raster, 1440x900, the Fractals test song, while playing, the whole window a frame): between 10.8 and 12.2 ms with
+  each of the nine pictures, against 11.6 ms with the pan screens off. The pan screens: Dots and Cross about 12 ms (they are
+  in the meter pass), the six other kinds 12.3 to 13.4 ms, By pitch 13 to 17 ms over three runs (it is the dearest: two
+  transforms and a filled shape for every channel). Two runs of the same thing differ by about 1 ms. Full redraw 25 ms, a playing frame (median) 3.0 ms, a frame of a
+  fader drag 3.3 ms (part 1 wrote 27.0, 3.6 and 3.3; not measured side by side on one machine).
+- Tests: mixer_test (each picture moves and rests, the measurements on sounds with a known answer, Clash finds the two channels
+  with the same sound, 64 spectrogram rows, the eight kinds large at three widths and small in the pan, the pan as a plain line,
+  the menu's two halves, settings both ways, pictures that are gone).
+

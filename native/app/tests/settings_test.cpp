@@ -160,14 +160,15 @@ void testSchema(const std::string& out) {
   check(unique, "Schema: every id once");
   // sample rows of every tab from the parity list (tab, label)
   const char* want[][2] = {
-      {"general", "Notifications"}, {"look", "Fewer animations"}, {"audio", "Output device"},
+      {"general", "Notifications"}, {"general", "Interface size"}, {"general", "Fewer animations"}, {"audio", "Output device"},
       {"midi", "Count-in length"}, {"midi", "Click during the count-in"}, {"midi", "Sound buffer keeps"}, {"midi", "Place it"},
       {"mixer", "Loudness and peak"}, {"mixer", "Picture"}, {"mixer", "New sends are"},
       {"arrange", "Zoom speed"}, {"arrange", "Sideways"}, {"arrange", "Trackpad pinch zooms"},
       {"project", "Keep backups"}, {"project", "Time Machine snapshots"},
       {"export", "Preset"}, {"export", "True-peak ceiling"}, {"export", "Tail (reverb and delay ring-out)"}, {"export", "Dither"},
       {"performance", "Lightest look"}, {"performance", "Frame limit"},
-      {"developer", "Keyboard shortcuts"}, {"developer", "What is new"}};
+      {"general", "Keyboard shortcuts"}, {"general", "What is new"}, {"layout", "Customise the buttons"}, {"plugins", "ARA plug-ins edit audio clips"},
+      {"performance", "Processing threads"}, {"look", "Grid after the song end"}};
   int found = 0;
   for (auto& w : want) {
     if (byLabel(w[0], w[1])) ++found;
@@ -1177,17 +1178,16 @@ void testWindows(const std::string& out) {
   bool conflict = false;
   for (auto& k : rows) conflict |= k.conflict;
   check(!conflict, "Keys: no conflicts");
-  auto th = keyRows(r.fr().cmds, "theme");
-  check(std::any_of(th.begin(), th.end(), [](auto& k) { return k.id == "view.themeNext" && !k.keys.empty(); }), "Keys: search 'theme' finds Next theme");
+  auto th = keyRows(r.fr().cmds, "crossfade");
+  check(std::any_of(th.begin(), th.end(), [](auto& k) { return k.id == "clip.fade" && !k.keys.empty(); }), "Keys: search 'crossfade' finds Create fade or crossfade");
   check(r.fr().cmds.find("help.shortcuts") && r.fr().cmds.find("view.cpu") && r.fr().cmds.find("help.whatsNew"), "Commands: the three windows are in the Registry");
   check(!r.fr().cmds.search("what is new").empty() && r.fr().cmds.search("what is new")[0].cmd->id == "help.whatsNew", "Palette: finds What is new");
 
   // Interface size: 50 to 200 %, only when the mouse lets go; Settings fits at every size
   {
     auto& P = r.fr().prefs;
-    openSettings(r.win(), P, nullptr, "look");
+    openSettings(r.win(), P, nullptr, "general");  // the first row of the first tab (Ilja, 24 Dec 2026)
     r.settle(0.3);
-    if (View* in = r.findAny("Page: " + settingSubPages("look")[settingSubPage("look", "look.zoom")])) { r.click(in); r.settle(0.3); }
     View* sv = r.win().layers().back();
     View* row = r.find(sv, "Interface size");
     ui::Slider* sl = row ? static_cast<ui::Slider*>(r.find(row, "Slider")) : nullptr;
@@ -1222,7 +1222,7 @@ void testWindows(const std::string& out) {
 
   r.fr().cmds.run("help.shortcuts");
   check(r.layers() == 1 && r.findAny("Keyboard shortcuts") != nullptr, "Keys: window opens");
-  check(r.findAny("Next theme") != nullptr, "Keys: lists Next theme");
+  check(r.findAny(r.fr().cmds.find("clip.fade")->title) != nullptr, "Keys: lists Create fade or crossfade");
   double msKeys = r.shot("keys");
   r.closeAll();
 
@@ -1301,12 +1301,31 @@ void testWindows(const std::string& out) {
         check(P.text("mixer.panControl") == "half", "Mixer page: Half dial");
       }
     }
+    // the pictures in two rows; the stereo picture is a drop-down in its line, each kind with its small picture
+    for (const char* t : {"Tone", "Clash", "Punch", "Ride", "Wave", "Spectrum", "Spectrogram", "EQ curve", "Stereoscope"})
+      check(r.findAny(t) != nullptr, std::string("Mixer page: has the picture ") + t);
+    if (View* it = r.findAny("Ride")) { r.click(it); r.settle(0.2); }
+    check(P.text("mixer.picture") == "12", "Mixer page: a click on Ride chooses it (" + P.text("mixer.picture") + ")");
+    {
+      View* row = r.findAny("Stereo picture");
+      View* drop = row ? r.find(row, "Cross  ▾") : nullptr;
+      check(P.text("mixer.stereoPicture") == "cross" && drop != nullptr, "Mixer page: Stereo picture is a drop-down that says Cross");
+      if (drop) {
+        r.click(drop);
+        r.settle(0.3);
+        r.shot("settings-mixer-stereo");
+        for (const char* t : {"Dots", "Outline", "Rays", "Bar", "Curve", "Over time", "By pitch"}) check(r.findAny(t) != nullptr, std::string("Mixer page: the stereo picture ") + t);
+        if (View* it = r.findAny("By pitch")) r.click(it);
+        r.settle(0.3);
+        check(P.text("mixer.stereoPicture") == "pitch", "Mixer page: By pitch (" + P.text("mixer.stereoPicture") + ")");
+      }
+    }
     r.shot("settings-mixer-end");
     for (const char* t : {"Strip width", "Master strip width", "Fader height"}) check(r.findAny(t) != nullptr, std::string("Mixer page: has ") + t);
     std::vector<std::string> ids;
     for (const char* t : {"Parts of a channel", "Parts of the Master"})
       if (auto* m = static_cast<ui::ChannelMap*>(r.findAny(t))) for (auto& q : m->parts()) ids.push_back(q.id);
-    for (const char* q : {"mixer.meterBallistics", "mixer.peakHold", "mixer.levelWells", "mixer.pinMaster", "mixer.clipFlash", "mixer.groupBand", "mixer.picture", "mixer.fader", "mixer.panControl", "mixer.sendMode",
+    for (const char* q : {"mixer.meterBallistics", "mixer.peakHold", "mixer.levelWells", "mixer.pinMaster", "mixer.clipFlash", "mixer.groupBand", "mixer.picture", "mixer.stereoPicture", "mixer.fader", "mixer.panControl", "mixer.sendMode",
                           "mixer.sendsOnOpen", "mixer.stripPx", "mixer.compact", "mixer.masterPx", "mixer.faderPx"}) ids.push_back(q);
     for (auto& t : settingsSchema())
       if (t.id == "mixer") for (auto& q : t.rows) if (q.kind != SettingRow::Header) check(std::count(ids.begin(), ids.end(), q.id) == 1, "Mixer page: shows " + q.id);
@@ -1517,8 +1536,10 @@ void testPages(const std::string& out) {
   r.app->newSong("");
   r.settle(0.3);
   auto big = SkSurfaces::Raster(SkImageInfo::MakeN32Premul((int)(r.W * k), (int)(r.H * k), SkColorSpace::MakeSRGB()));
-  int missing = 0, wide = 0, tiles = 0, moving = 0, cut = 0;
+  int missing = 0, wide = 0, tiles = 0, moving = 0, cut = 0, apart = 0, beside = 0, twoLines = 0;
   double slowest = 0;
+  std::set<std::string> rowNames;
+  for (auto& t : settingsSchema()) for (auto& row : t.rows) if (row.kind != SettingRow::Header) rowNames.insert(row.label);
   for (auto& t : settingsSchema()) {
     View* set = openSettings(r.win(), r.fr().prefs, nullptr, t.id);
     r.settle(0.4);
@@ -1554,6 +1575,19 @@ void testPages(const std::string& out) {
         const std::string d = v->describe();
         if (!d.empty()) said.push_back(d);
         if (d == "Settings page in pictures") page = v;
+        // the control stands right behind the column of names (Ilja, 24 Dec 2026: at the far edge it was "way too far from
+        // the text"): never more than the gap of a row away from it, and the column is never wider than kNameMost
+        if (!v->children().empty() && rowNames.count(d))
+          if (NameLabel* n = nameOfRow(v); n && n->parent() && n->parent()->parent()) {
+            const auto& kids = n->parent()->parent()->children();
+            for (size_t i = 0; i + 1 < kids.size(); ++i) {
+              if (kids[i].get() != n->parent()) continue;
+              const float gap = kids[i + 1]->winRect().left() - n->winRect().right();
+              ++beside;
+              if (n->winRect().height() > 24) { ++twoLines; std::printf("     a name on two lines on %s: %s (give it a short name: briefs() in settings_pics.cpp)\n", t.id.c_str(), d.c_str()); }
+              if (gap > 12.5f || gap < -0.5f || n->winRect().width() > kNameMost + 1) { ++apart; std::printf("     control not right behind its name on %s: %s (%.1f points away, name %.1f wide)\n", t.id.c_str(), d.c_str(), gap, n->winRect().width()); }
+            }
+          }
         for (auto& c : v->children()) walk(c.get());
       };
       walk(set);
@@ -1656,6 +1690,30 @@ void testPages(const std::string& out) {
   check(wide == 0 && tiles > 150, "Pages in pictures: nothing is wider than its page (" + std::to_string(tiles) + " controls)");
   check(cut == 0, "Pages in pictures: no name or value is cut short");
   check(moving == 0, "Pages in pictures: every page comes to rest, no frame is asked for while nothing moves");
+  check(apart == 0 && beside > 150, "Pages in pictures: every control stands right behind the column of names (" + std::to_string(beside) + " rows)");
+  check(twoLines == 0, "Pages in pictures: every name of a row stands on one line at the full window");
+  {  // the size of everything is the first row of the first tab, above all others (Ilja, 24 Dec 2026)
+    const auto& first = settingsSchema().front();
+    View* set = openSettings(r.win(), r.fr().prefs, nullptr, first.id);
+    r.settle(0.4);
+    View* size = r.find(set, "Interface size");
+    int above = 0;
+    for (auto& row : first.rows)
+      if (row.kind != SettingRow::Header && row.id != "look.zoom")
+        if (View* v = r.find(set, row.label); v && size && v->winRect().top() < size->winRect().bottom() - 1) { ++above; std::printf("     above Interface size: %s\n", row.label.c_str()); }
+    check(first.id == "general" && size && above == 0, "Interface size is the first row of the first tab");
+    r.closeAll();
+  }
+  {  // a search shows what it found as on its page: under the name of the page, with the control right behind the name
+    View* set = openSettings(r.win(), r.fr().prefs, nullptr, "", "grid");
+    r.settle(0.4);
+    View* head = r.find(set, "Section Look › Theme and colours");
+    View* row = r.find(set, "Grid lines brightness");
+    NameLabel* n = row ? nameOfRow(row) : nullptr;
+    check(head && row && n && r.find(row, "Slider") && r.find(row, "Slider")->winRect().left() - n->winRect().right() < 12.5f, "Search: what is found stands under the name of its page, the control right behind the name");
+    r.shot("search-grid");
+    r.closeAll();
+  }
   // a switch is one line with its picture in the strip at its left: a click anywhere on the line turns it, a right-click
   // offers the way back, and so does the ↺ that a changed row draws between its picture and its name
   openSettings(r.win(), r.fr().prefs, nullptr, "general");
@@ -1773,9 +1831,8 @@ void testPages(const std::string& out) {
     }
   }
   // a short choice stands side by side in one sunk-in row
-  openSettings(r.win(), r.fr().prefs, nullptr, "look");
+  openSettings(r.win(), r.fr().prefs, nullptr, "general");
   r.settle(0.4);
-  if (View* in = r.findAny("Page: " + settingSubPages("look")[settingSubPage("look", "look.density")])) { r.click(in); r.settle(0.4); }
   View* roomy = r.findAny("Density: Roomy");
   check(roomy != nullptr && roomy->winRect().height() <= 24, "A short choice stands side by side in one row");
   if (roomy) { r.click(roomy); r.settle(0.1); check(r.fr().prefs.text("look.density") == "roomy", "A click on one chooses it"); r.fr().prefs.reset("look.density"); }

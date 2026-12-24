@@ -3,12 +3,15 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <set>
 #include <unordered_map>
 
 #include "core/safe_text.h"
 #include "core/text.h"
+#include "core/ui/theme.h"
 #include "devices/catalog.h"
+#include "devices/plug_marks.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkMatrix.h"
 #include "include/core/SkPaint.h"
@@ -21,6 +24,7 @@ std::function<void(const std::string&)> askLargePlugPic;
 namespace {
 struct Store {
   std::unordered_map<std::string, PlugPic> pics;
+  std::unordered_map<std::string, sk_sp<SkImage>> makers;
   std::set<std::string> asked;
   uint64_t version = 1;
   const TextKit* text = nullptr;
@@ -77,6 +81,14 @@ const PlugPic* plugPic(const std::string& type) {
 }
 void clearPlugPics() { store().pics.clear(); store().asked.clear(); ++store().version; }
 void setPlugPicText(const TextKit* text) { store().text = text; }
+void setMakerLogo(const std::string& key, sk_sp<SkImage> logo) {
+  if (logo) store().makers[key] = std::move(logo); else store().makers.erase(key);
+}
+const SkImage* makerLogo(const std::string& key) {
+  auto it = store().makers.find(key);
+  return it == store().makers.end() ? nullptr : it->second.get();
+}
+std::string plugKindOf(const DeviceDef& d) { return plugKind(d.name, plugMaker(d), d.cats, d.inst); }
 
 std::string plugMaker(const DeviceDef& d) {  // browserDefs() writes "maker · VST3 · version 2"
   const std::string m = d.desc.substr(0, d.desc.find(" \xC2\xB7 "));
@@ -128,38 +140,86 @@ SkColor makerColor(const std::string& maker) {
   return cs[h % std::size(cs)];
 }
 
-void drawPlugPic(SkCanvas* c, const SkRect& r, const DeviceDef& d, float round) {
+namespace {
+uint32_t hashOf(const std::string& s) {
+  uint32_t h = 2166136261u;
+  for (char c : s) h = (h ^ (unsigned char)std::tolower((unsigned char)c)) * 16777619u;
+  return h ^ (h >> 15);
+}
+float hueOf(SkColor c) { SkScalar hsv[3]; SkColorToHSV(c, hsv); return hsv[0]; }
+SkColor turned(SkColor c, float degrees) {
+  SkScalar hsv[3];
+  SkColorToHSV(c, hsv);
+  hsv[0] = std::fmod(hsv[0] + degrees + 360, 360.f);
+  return SkHSVToColor(hsv);
+}
+
+// the logo tile: the maker's colour, the mark of what the plug-in does, the maker's logo beside it when there is one.
+// Plug-ins of one maker differ a little in hue, and some stand on the solid colour, as the products of one company do.
+void logoTile(SkCanvas* c, const SkRect& r, const DeviceDef& d, const std::string& maker, const SkImage* makerPic) {
+  const PlugMaker pm = plugMakerOf(maker, d.name);
+  const uint32_t h = hashOf(d.name);
+  SkColor col = pm.color ? pm.color : makerColor(maker.empty() ? pm.name : maker);
+  col = turned(col, ((int)(h % 5) - 2) * 6.f);
+  const bool solid = (h >> 4) % 5 >= 3;
+  MarkInk ink;
+  if (solid) {
+    plate(c, r, shade(col, 1.0f), shade(col, 0.64f));
+    ink = {SK_ColorWHITE, shade(col, 1.8f), shade(col, 0.3f), shade(col, 0.4f)};
+  } else {
+    plate(c, r, shade(col, 0.24f), shade(col, 0.09f));
+    static const SkColor accents[] = {0xffffd166, 0xff7df9ff, 0xffff9bd0, 0xffc8ff7a};
+    SkColor acc = accents[(h >> 8) % 4];
+    for (int i = 0; i < 4; ++i) {  // an accent that stands off the tile's own colour
+      const float apart = std::fabs(std::fmod(hueOf(acc) - hueOf(col) + 540, 360.f) - 180);
+      if (apart > 50) break;
+      acc = accents[((h >> 8) + i + 1) % 4];
+    }
+    ink = {shade(col, 1.92f), shade(col, 1.36f), acc, shade(col, 0.11f)};
+  }
+  const std::string kind = plugKindOf(d);
+  const bool named = r.height() >= 70;  // large: its name under the mark
+  SkRect box = named ? SkRect::MakeLTRB(r.left(), r.top() + r.height() * 0.05f, r.right(), r.top() + r.height() * 0.66f) : r;
+  if (makerPic) {
+    const float s = (named ? box.height() : r.height()) * 0.56f, x = r.left() + r.width() * 0.085f;
+    const SkRect at = SkRect::MakeXYWH(x, box.centerY() - s / 2, s, s);
+    c->save();
+    c->clipRRect(SkRRect::MakeRectXY(at, s * 0.2f, s * 0.2f), true);
+    image(c, makerPic, at);
+    c->restore();
+    box.fLeft = at.right() - r.width() * 0.02f;
+  }
+  drawPlugMark(c, box, kind, ink);
+  if (named) {
+    const SkColor text = solid ? SK_ColorWHITE : 0xfff1f3f7;
+    letters(c, d.name, r.centerX(), r.bottom() - r.height() * 0.235f, std::max(10.f, r.height() * 0.115f), r.width() * 0.88f, 700, text);
+    if (!maker.empty()) letters(c, maker, r.centerX(), r.bottom() - r.height() * 0.095f, std::max(8.5f, r.height() * 0.082f), r.width() * 0.88f, 600, ui::withAlpha(text, 0.66f));
+  }
+}
+}  // namespace
+
+void drawPlugPic(SkCanvas* c, const SkRect& r, const DeviceDef& d, float round, PlugTile tile) {
   Store& S = store();
   const PlugPic* p = plugPic(d.type);
   const bool pic = p && p->small && p->kind != PlugPic::None;
   c->save();
   c->clipRRect(SkRRect::MakeRectXY(r, round, round), true);
   const std::string maker = plugMaker(d);
-  if (pic) {
-    const SkImage* im = p->small.get();
-    if (r.width() * c->getTotalMatrix().mapRadius(1) > (float)kPlugPicSmallW) {
-      if (p->large) im = p->large.get();
-      else if (askLargePlugPic && S.asked.insert(d.type).second) askLargePlugPic(d.type);
-    }
-    if (p->kind == PlugPic::Window) {
-      c->drawColor(p->back);
-      image(c, im, r);
-    } else {
-      plate(c, r, shade(p->back, 1.06f), shade(p->back, 0.72f));
-      if (p->kind == PlugPic::Logo) image(c, im, r.makeInset(r.width() * 0.05f, r.height() * 0.07f));
-      else {  // the maker's logo is on several of its plug-ins: the initials tell which one this is
-        const float s = r.height() * 0.62f, x = r.left() + r.width() * 0.08f;
-        image(c, im, SkRect::MakeXYWH(x, r.centerY() - s / 2, s, s));
-        const float l = x + s + r.width() * 0.05f, e = r.right() - r.width() * 0.08f;
-        letters(c, plugInitials(d.name, maker), (l + e) / 2, r.centerY(), r.height() * 0.40f, e - l, 700, 0xfff1f3f7);
-      }
-    }
+  const SkImage* im = pic ? p->small.get() : nullptr;
+  if (pic && (p->kind != PlugPic::Window || tile == PlugTile::Window) && r.width() * c->getTotalMatrix().mapRadius(1) > (float)kPlugPicSmallW) {
+    if (p->large) im = p->large.get();
+    else if (askLargePlugPic && S.asked.insert(d.type).second) askLargePlugPic(d.type);
+  }
+  if (pic && p->kind == PlugPic::Window && tile == PlugTile::Window) {
+    c->drawColor(p->back);
+    image(c, im, r);
+  } else if (pic && p->kind == PlugPic::Logo) {  // its own logo
+    plate(c, r, shade(p->back, 1.06f), shade(p->back, 0.72f));
+    image(c, im, r.makeInset(r.width() * 0.05f, r.height() * 0.07f));
   } else {
-    const SkColor col = makerColor(maker);
-    plate(c, r, shade(col, 0.78f), shade(col, 0.42f));
-    const bool named = r.height() >= 70 && !maker.empty();
-    letters(c, plugInitials(d.name, maker), r.centerX(), r.centerY() - (named ? r.height() * 0.08f : 0), r.height() * 0.50f, r.width() * 0.84f, 700, 0xfffbfcfe);
-    if (named) letters(c, maker, r.centerX(), r.bottom() - r.height() * 0.17f, std::max(9.f, r.height() * 0.105f), r.width() * 0.88f, 600, 0xc8ffffff);
+    const SkImage* m = pic && p->kind == PlugPic::MakerLogo ? im : nullptr;
+    if (!m) m = makerLogo(plugMakerOf(maker, d.name).key);
+    logoTile(c, r, d, maker, m);
   }
   SkPaint edge;  // a faint edge of light, so a dark picture stands off the dark page
   edge.setAntiAlias(true);

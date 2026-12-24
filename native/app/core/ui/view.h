@@ -196,6 +196,7 @@ class View {
   virtual bool keyUp(const KeyEvent& e) { return false; }  // key releases go through the focus chain (keyboard piano)
   virtual bool text(const TextEvent& e) { return false; }
   virtual bool typing() const { return false; }  // letters go into it now (the keyboard piano leaves them alone)
+  View* keysTo = nullptr;  // keys nobody took in here go on to this view, not to the parent (the note window stands beside the arrangement it belongs to)
   virtual bool ownsSpace() const { return false; }  // Space does something of its own here instead of play and stop
   virtual bool canFocus() const { return false; }
   virtual bool hitSelf(SkPoint local) const { return true; }  // false = transparent to the pointer (children still hit)
@@ -375,6 +376,9 @@ class Window {
   View* tooltip() const { return fTip; }  // the tooltip layer showing now (or null)
   bool keyCapture = false;  // the top window waits for a new shortcut: menu keys go to it too
   void notify(const std::string& text, int kind = 0);  // 0 info, 1 ok, 2 warning, 3 error
+  // Notices stack up from the bottom right, and never lie on this band of the window (top and bottom, window points; both 0 =
+  // none): the transport bar, whose right end is there. A notice that would touch it stands above it.
+  float noteAvoidTop = 0, noteAvoidBottom = 0;
   // a notice with buttons. With `seconds` it is one small line that goes by itself (not while the pointer is on it): the
   // rule for everything that can also be done later. Without, it stays until one is clicked (or the notice itself, which
   // only closes it): only for a question that has stopped something. The same key again takes the place of the notice before
@@ -402,10 +406,27 @@ class Window {
     std::function<std::vector<SkRect>()> panes;  // the see-through panels, window points
   } floating;
   void renewGlass();  // before the next frame is drawn
+  // One see-through window that stands over the main view and all its panels (the note window), a child of the root. It keeps
+  // a picture of what is behind it. What changes behind it paints nothing in it; a new picture is taken when it is due: every
+  // frame up to about 30 a second for a scroll, 8 a second for a level. What changes in the window itself paints the window
+  // alone, nothing under it.
+  struct Sheet {
+    const View* v = nullptr;
+    bool glass = false;             // it shows such a picture; else it is solid and nothing behind it matters
+    std::function<SkRect()> pane;   // what it hides of what is under it, window points
+    std::function<SkRect()> reads;  // what of the window its picture shows, window points
+    std::function<void(SkCanvas* c, sk_sp<SkImage> behind, const SkRect& at, float k)> take;  // k = pixels a point
+  } sheet;
+  void renewSheet();  // before the next frame is drawn
+  void wakeSheet();   // from the sheet's own wake()
+  bool paintingAside() const { return fAside; }  // this paint goes into a picture of what is behind the sheet
   static bool glassApart;  // false = everything around the glass is painted with it, as before (tests compare the two)
   std::function<void()> onLaidOut;  // after every layout, frames are set
   sk_sp<SkPicture> picture(View* v);  // how v looks now, in device pixels (v.outset around it), for an animation after it is gone
   bool drawingAll() const { return fDrawAll; }  // this draw paints the whole window
+
+  // benchmark B1: every redraw a view asks for, as it asks (the report names who made the screen change); null = nobody listens
+  std::function<void(const View*, const SkRect&)> onInvalid;
 
   // ---- used by View
   void invalidateFrom(const View* v, const SkRect& r);
@@ -440,6 +461,7 @@ class Window {
     bool menu = false;     // a menu, opened from the layer `from` (null = the main view)
     View* from = nullptr;
     bool moved = false;  // the user put it there: `at` counts for dialogs too, and it may hang over the edge
+    View* back = nullptr;  // what had the keys when it opened: gets them again when it closes
   };
   View* hitTest(SkPoint p, View** layerOut = nullptr) const;
   View* hitIn(View* v, SkPoint p) const;
@@ -506,6 +528,14 @@ class Window {
   // the glass renewed by itself (floating.glass)
   bool fGlassDue = false;
   enum class Part { All, Before, From } fPart = Part::All;  // paintTree: only what comes before floating.glass, or from it on
+  const View* fPartAt = nullptr;  // where Part::Before ends and Part::From begins: floating.glass or sheet.v
+  bool fSheetDue = false, fSheetStale = false, fSheetWay = false, fAside = false;  // way: a frame of the whole window takes the picture as it passes
+  double fSheetTaken = -1;
+  bool sheetOn() const;
+  bool underSheet(const View* v) const;
+  void sheetChanged(float area);
+  void pastSheet(const View* v, const SkRect& r);
+  void takeSheet(SkCanvas* c, const Ctx& x);
   bool fPastGlass = false;  // Part::Before has come to it: the rest of the tree is left out
   sk_sp<SkSurface> fBehind;
   sk_sp<SkImage> fBehindPic;

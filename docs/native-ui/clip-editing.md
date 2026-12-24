@@ -130,6 +130,8 @@ split at hits and crop were already there), `window:bncWin`, `window:cdmWin`.
   the mode bar keeps it (`fHome`) while one of them was reached through it.
 - Warp turns a clip's warp on. When it was only looked at, the next mode turns it off again.
 - `rest/slice_cuts.cpp` is the slicing itself, shared with the Slice window: hits are found on a worker, the cuts are not in the song.
+  A clip can have 1024 cuts. A Sampler takes 128 slices (one per key, from C1 up, lower when they need the room). Beyond either limit
+  the shortest slices are joined, so they always reach the clip's end; the message says so.
 - `spectral::embedSpectral` is the Spectrum window's editor with only its picture showing, laid over the clip's body; the song's
   playhead is drawn on it. While it has the keys, Delete never deletes the clip.
 - Warp view: `ArrangeScreen::warpPicks` are the markers taken (Delete removes them); Amount and Sensitivity are the preferences
@@ -147,6 +149,8 @@ split at hits and crop were already there), `window:bncWin`, `window:cdmWin`.
   their place between those, so markers do not pile up. Lines start at every bar (`Song::gridLine`).
 - The hairlines behind the wave show the grid set last, Quantize's or the snap's (`WarpBar::grid`). The wave is drawn through the
   markers (`ArrTimeline::wavePicture`), so it moves with them.
+- A press takes the marker within 8 pt, the clip's ends too. Anywhere else a drag sets a new marker under the pointer and moves that
+  one (`fWarpNew`), so the clip's ends stay; a click there only lets the picked markers go.
 - Shift over the piece between two markers lights it up; Shift-drag slides both markers (`G::WarpPiece`).
 - `ArrangeScreen::warpPicks` holds the picked markers: a right-drag over the clip, Shift- or Cmd-click on a marker. Dragging one slides
   all of them, Delete removes them, Escape lets them go. A→B (`WarpBar::copyAB`) starts B again from the unwarped clip.

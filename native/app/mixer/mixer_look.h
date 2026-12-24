@@ -89,7 +89,7 @@ View* tileRow(View* to);
 LookTile* addSwitch(View* row, const MixBind& b, const std::string& id, const std::string& look, const std::string& name, const std::string& tip, float w = 74);
 LookTile* addChoice(View* row, const MixBind& b, const std::string& id, const std::string& value, const std::string& look, const std::string& name, const std::string& tip, float w = 74);
 void addLevelTiles(View* to, const MixBind& b, float w = 74);    // the speed, peak hold, the Level meters view
-void addPictureTiles(View* to, const MixBind& b, const std::string& id, float w = 62);
+void addPictureTiles(View* to, const MixBind& b, const std::string& id, float w = 62, bool halves = true);
 void addFaderTiles(View* to, const MixBind& b, float w = 36);
 std::string pictureName(const std::string& value);   // of mixer.picture
 std::string speedName(const std::string& value);     // of mixer.meterBallistics

@@ -1,5 +1,5 @@
 // Fortuan Native (task RST-B): the Controls page of the Workshop: every button of the bars can be hidden, renamed and moved
-// (Settings > Look > Buttons, or right-click a button > Customise). The page (settings_tools.cpp) only draws the list;
+// (Settings > Layout > Top bar and transport bar, or right-click a button > Customise). The page (settings_tools.cpp) only draws the list;
 // who owns the buttons (arrange/controls.cpp) fills this in.
 #pragma once
 #include <functional>
@@ -17,6 +17,7 @@ struct ControlRow {
   bool extra = false;         // added by the user: it can be taken away again
   bool group = false;         // several buttons that move together
   bool first = false, last = false;  // nothing before / after it to change places with
+  int island = -1;            // a part of the transport bar: 0 left, 1 centre, 2 right island. Its buttons: -1
   bool changed() const { return hidden || moved || !shown.empty(); }
 };
 struct ControlsApi {
@@ -24,6 +25,7 @@ struct ControlsApi {
   std::function<void(const std::string& id, bool hide)> hide;
   std::function<void(const std::string& id)> rename;       // asks for the name
   std::function<void(const std::string& id, int dir)> move;  // -1 earlier, 1 later
+  std::function<void(const std::string& id, int island)> island;  // to the end of that island of the transport bar
   std::function<void(const std::string& id)> reset;
   std::function<void()> resetAll;
   struct Kind { std::string id, name, hint; };

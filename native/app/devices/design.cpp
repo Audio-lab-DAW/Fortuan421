@@ -75,16 +75,58 @@ const Line kLines[] = {
     {"sing", false,
      "Voice: c:mode / c:range | Pitch: c:key / c:resp / glide oct | Notes: gate vel rel | Harmony: c:harm / hlev"},
     {"fila", false,
-     "String > Model: c:body / c:len | Pitch: c:ksrc / c:knote / c:ksrcT | String: loss! + bright / stiff nonlin | ~Output: mix*"
+     "String > Model: c:body / c:len | Pitch: c:ksrc / c:knote / c:ksrcT | String: loss! + bright / stiff nonlin | ~Output: mix* / lv"
      " || Play > Exciter: c:exc / c:mode | Strike: strike hard / pick noise | Bow: bpres bspd | Sympathetic: c:syset / symp | Body: c:bodyr / pwid"
      " || Keys > Voices: voices glide | Tune: tune fine"},
     {"latt", false,
      "Surface: c:grid / c:gshape / c:edge | Pitch: c:ksrc / c:knote / c:ksrcT | Material: tens* stiff / loss hiloss | Rattle: c:rtype / rattle gap | Pick-up: c:hifi / px py pwid | ~Output: mix* / gain"},
     {"rmat", false,
-     "Object > Shape: c:shape / modes* size | Material: mat! + damp / bright inh | Ring: bloom mute | Pitch: c:ksrc / c:knote / c:ksrcT | ~Output: mix*"
+     "Object > Shape: c:shape / modes* size | Material: mat! + damp / bright inh | Ring: bloom mute | Pitch: c:ksrc / c:knote / c:ksrcT | ~Output: mix* / lv"
      " || Play > Exciter: c:exc / c:mode | Strike: strike hard / pick noise | Bow and width: bpres bspd / pwid"
      " || Ratios > Free ratios: free1 free2 free3 free4 / free5 free6 free7 free8"
      " || Keys > Voices: voices glide | Tune: tune fine"},
+    // ---- the physical instruments: what the thing is, how it is played, the keys
+    {"mlth", true,
+     "Exciter > Impact: imp! + ihard / idiff | Noise: c:ntype / nlev* ncol nrate | Envelope: natt ndec nsus / nrel ndel vsens"
+     " || Resonators > Modal: c:mtpl / mlev* mdec / mtilt mpick | Object: c:otype / olev* osize odec / olow ohigh odisp | Motion: ocoup ocoll / opos opmod"
+     " || Bands > Ratios: r1 r2 r3 r4 / r5 r6 r7 r8 | Levels: g1 g2 g3 g4 / g5 g6 g7 g8"
+     " || Voice > Mix: c:route / xlev* spread rdamp | Voices: c:vmode / voices glide | Tune: tune fine | ~Output: gain*"},
+    {"topo", true,
+     "Orbit > Path: c:oshape / c:ratio / size* cx cy | Shape: tilt sq / chaos drift | Envelope: eatt edec / esus erel | Envelope moves: esize* / emorph*"
+     " || Terrain > Landscape: c:ta / c:tb / morph* det | Water: rip ten damp | Touch: push press rain"
+     " || Tone > Filter: c:fmode / cut! + res ktrk / fenv drive | Amp: att dec sus / rel vsens"
+     " || Voice > Voices: c:vmode / c:hifi / voices glide spread | Tune: tune fine | ~Output: gain*"},
+    {"vxsyn", true,
+     "Voice > Pitch: c:key / c:scale / str* rt | Range: c:rng / c:lat / oct lo hi | Feel: hum vib / trn glide | Loudness: thr* + l2v l2f / b2f br2n"
+     " || Sound > Osc 1: c:w1 / uni det | Osc 2: c:w2 / mix* o2 | Sub and noise: c:subw / sub noise drv | Filter: c:fty / cut* res fenv fdec"
+     " || Shape > Envelope: aa ad / as ar | Gate: c:g16 / c:leg / gl | ~Output: vol* + dly / rev"},
+    {"quasar", true,
+     "Start > Fate: c:fate / c:event / c:shot | Voice: voices glide / tune fine | Scale: c:real / msun | Compare: c:ab / c:setb | ~Output: level* + mix / morph"
+     " || Binary > Spiral: c:bsync / c:bnote / bin* btime bratio | Orbit shape: bstart becc btilt | Tone: bharm bwave bcurve"
+     " || Ring > Ring: rng* rspin rmodes / rover rstrike rlen | Drone: drn* dripple dscan / dmoan dcav doct"
+     " || Disk > Disk: dsk! + din dout / dheat dvisc | Flicker: dflick dfrate | Colour: dfifth dspots"
+     " || Matter > Wave: c:mtab / mat* mpos mwarp | Layers: msub mnoise | Filter: mcut* mres"
+     " || Hole > Mass: mass! + depth sense / hold tex | Horizon: c:hsync / c:hnote / hor* plunge edge | Freeze: hang linger | Quality: c:pol / c:q"
+     " || Bend > Redshift: c:blue / shift* bend dim dilate | Tidal: tilt tstr / smear tear | Gas: grain heat turb"
+     " || Spin > Spin: spin* srate / c:ssync / c:snote | Direction: c:sdir | Stereo: kepler dopp swid"
+     " || Light > Photon ring: ring* orbits / pgap pfade glow | Hawking: hawk* htemp hdel / c:hdsync / c:hdnote | Second output: c:hout"
+     " || Orbit > Orbit: cap* oper / c:osync / c:onote | Loop: odec insp loop"
+     " || Space > Place: c:place / c:shold c:smute | Room: sp! + curve exp | Light delay: pdel / c:pdsync / c:pdnote | Tone: lo= hi= / res | Drift: drift drate"},
+    {"acen", true,
+     "Start > Mode: c:mode / c:shot c:mono | Voice: voices glide / tune fine | Length: c:lsync / c:lnote / len ticks drift | Compare: c:ab / c:setb | ~Output: level* + morph"
+     " || Reactor > Isotope: c:iso / charge! + half stab | Reactions: fiss fus e115 / ipos ctrack seed | Sample: c:buf / sstart ssize"
+     " || Sweep > Charge: cenv* ctime | Pitch: c:plock / penv* ptime | Hit: accent | Sub: c:suboct / c:subiso / sub* | Envelope: aa ah ad / as ar"
+     " || Amps > Order: c:config / c:asel | Bend: a1* a1amt / lens folds | Lattice: c:lfix / a2* a2amt lring / lshape lsize | Beam: c:bpol / a3* a3amt bsweep btime"
+     " || Focus > Focus: c:fshape / c:belly / focus* | Emitters: e1x e2x e3x / e1y e2y e3y"
+     " || Talk > Text: c:text / c:rand | Mouth: talk! + lang / tongue throat | Steps: c:tsync / c:tstep / tseed tloop"
+     " || Abduct > Abduct: c:abd c:abhold / c:abdir / c:abmw | Pull: c:absync / c:abnote / abdep* abtime | Wobble: abwob abrate absnap | Field: space* shim | Echo: c:enote / echo efb"
+     " || Motion > Wave 1: c:w1shape / c:w1to / w1rate w1amt | Wave 1 time: c:w1sync / c:w1note / c:w1retrig | Wave 2: c:w2shape / c:w2to / w2rate w2amt | Wave 2 time: c:w2sync / c:w2note / c:w2retrig | Envelope 2: c:mto / ma mh md / ms mr mamt"},
+    {"grid", true,
+     "Filter: cutoff! + res | Envelope: a d / s r | Voices: det | ~Output: gain*"},
+    {"latt", true,
+     "Surface > Grid: c:grid / c:gshape / c:edge | Material: tens* stiff / loss hiloss | Rattle: c:rtype / rattle gap"
+     " || Play > Exciter: c:exc / hard noise bpres bspd | Strike: sx sy | Pick-up: px py pwid"
+     " || Keys > Voices: c:hifi / voices | Tune: tune fine | Pitch: c:ksrc / c:knote / c:ksrcT | ~Output: mix* / gain"},
     // ---- curves that move a sound in time
     {"shaper", false,
      "Shape: c:tgt / depth! | Time: c:rsync / rate phase | Filter: c:smooth / fbase"},
@@ -184,7 +226,7 @@ const Line kLines[] = {
     {"prism", false,
      "Sweep: c:dir / c:sync / c:band | Prism: amt! + pitch* spread* / fb tone | Detail: sdepth= trans= / xlo= xhi= | ~Output: mix*"},
     {"tstop", false,
-     "Effect: c:fx / c:rate / c:slen | Stop: stop!"},
+     "Effect: c:fx | ~Stop: stop* | Steps: c:rate | Stutter: c:slen"},
     // ---- stereo and tools
     {"imager", false,
      "Width: w1* w2* w3* w4* | Splits: x1= x2= x3= | Mid and side: mg= sg= | Listen: c:bmono / c:solo | ~Output: out"},
@@ -202,14 +244,14 @@ const Line kLines[] = {
     {"comb", false,
      "Type: c:mode / c:chord / c:psrc / c:ptrk | Pitch: freq! + fb* / damp | Motion: mod rate | Colour: spread drive | ~Output: mix* / out"},
     {"bdelay", false,
-     "Bounce: c:shape / c:sync / c:fit | Ball: time! + bounce* taps* / decay | Colour: pan fb / tone | ~Output: mix*"},
+     "Bounce: c:shape / c:sync / c:fit | Ball: time! + bounce* taps* / decay tone | Stereo: pan fb | ~Output: mix*"},
     {"kstone", false,
      "Key: c:src / c:root / c:scale / c:srcT | Space: decay! + size* pdly / early | Tone: lo damp | Harmony: strength* shimmer / width duck | Hold: c:hold / c:freeze | ~Output: mix*"},
     // ---- drums and small instruments
     {"kick", true,
      "Pitch: tune! + start* sweep* / bend | Body: len* tail | Click: c:kclk / click | Drive: drive | ~Output: gain*"},
     {"zsnare", true,
-     "Drum: tune! + sweep body / tone dec | Snares: snap* nhp / nd rattle | Hit: click drive | Feel: vt rr | ~Output: gain*"},
+     "Drum: tune! + sweep body / tone bl dec | Snares: snap* nhp / nd nlp rattle | Hit: click drive | Feel: vt rr | ~Output: gain*"},
     {"zclap", true,
      "Hands: bursts! + spread bd / tail | Tone: freq* q / room drive | Feel: vt rr | ~Output: gain*"},
     {"zhat", true,
@@ -234,6 +276,20 @@ const Line kLines[] = {
      "Tone > Oscillator: fm* ratio / shape det sub | Vowel: va vb / q mouth | ~Output: gain* / wide tone"
      " || Move > Move: depth* mfm | Scrape: scr / scrR | Squeal: sq / sq1 sq2 | Bend: gl / gt"
      " || Dirt > Dirt: drive* fold / crush squash | Envelope: a r"},
+    {"psyb", true,
+     "Bass > Oscillator: mix sub / ph bl bt | Filter: c:ft / cut* res fe kt | Filter shape: fa fd / fs fc | Amp: aa ad as / ac ar"
+     " || Punch > Tick and gate: c:go / c:snap / tk* gt | Drive: ld drv sat | Velocity: vl vc | ~Output: lv* / lc"
+     " || Roll > Pattern: c:pon / c:pdv / c:ppk | Accent: acc* | Pitch: c:oc / c:so / c:rt"},
+    {"crk", true,
+     "Pattern: c:@tuning / ns* spd len | Levels: l1 l2 l3 | Shape: shp | ~Output: mix*"},
+    {"rmat", true,
+     "Object > Shape: c:shape / modes* size | Material: mat! + damp / bright inh | Ring: bloom mute | Ratios: free1 free2 free3 free4 / free5 free6 free7 free8"
+     " || Play > Exciter: c:exc / c:mode / hard noise bpres bspd | Where: strike pick pwid | Voice: voices glide / tune fine | Pitch: c:ksrc / c:knote / c:ksrcT | ~Output: lv* / mix"},
+    {"fila", true,
+     "String > Model: c:body / c:len | String: loss! + bright / stiff nonlin | Sympathetic: c:syset / symp | Body: c:bodyr"
+     " || Play > Exciter: c:exc / c:mode / hard noise bpres bspd | Where: strike pick pwid | Voice: voices glide / tune fine | Pitch: c:ksrc / c:knote / c:ksrcT | ~Output: lv* / mix"},
+    {"drums", true, "Sound: c:pad:type / c:pad:kp / c:pad:chk | Pad: pad:tune pad:dec / pad:tone pad:pan + pad:lvl* | ~Kit: gain*"},
+    {"vxkit", true, "Pad: tune dec lvl* | Listening: thr | c:lat | ~Kit: gain*"},
     {"sbass", true,
      "Tone: shp! + h2 h3 / ss | Envelope: att dec / sus rel | Dirt: drv asy | Top: oct tp / cut lc | ~Output: wid"},
     {"sampler", true,
@@ -326,6 +382,13 @@ std::vector<Tab> parse(const DeviceDef& d, const std::string& text, std::vector<
             else if (!w.empty() && w.back() == '*') { cell.job = 0; w.pop_back(); }
             else if (!w.empty() && w.back() == '=') { cell.job = 3; w.pop_back(); }  // a one-line slider
             else if (!w.empty() && w.back() == '-') w.pop_back();
+            // an old choice carries its whole tip text as the key; a line names it by a short alias
+            if (cell.choice && !w.empty() && w[0] == '@') {
+              static const std::pair<const char*, const char*> kAlias[] = {{"@tuning", "Off: Speed sets"}};
+              for (auto& [alias, start] : kAlias)
+                if (w == alias)
+                  for (auto& c : d.choices) if (c.k.rfind(start, 0) == 0) { w = c.k; break; }
+            }
             cell.k = w;
             const bool there = cell.choice ? d.choice(w) != nullptr : d.param(w) != nullptr;
             const std::string id = (cell.choice ? "c:" : "") + w;

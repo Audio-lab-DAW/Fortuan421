@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "arrange/arrange.h"
+#include "pianoroll/piano_roll.h"
 #include "core/app_core.h"
 #include "core/text.h"
 #include "core/ui/theme.h"
@@ -175,10 +176,16 @@ int main(int argc, char** argv) {
   std::string clip;
   if (auto* sg = app->arrangement()->song()) for (auto& tr : sg->tracks) for (auto& cl : tr.clips) if (clip.empty() && cl.midi) clip = cl.id;
   if (!clip.empty() && app->arrangement()->openPianoRoll(clip))
-    for (const char* id : {"chart", "blueprint"}) {
+    for (const char* id : {"chart", "blueprint", "blueprint-light"}) {
+      app->arrangement()->pianoRoll()->setHost(true);
       prefs.set("look.theme", frame::Json(std::string(id)));
       frames(60);
       shot(std::string("theme-") + id + "-notes");
+      app->arrangement()->pianoRoll()->setHost(false);
+      frames(60);
+      shot(std::string("theme-") + id + "-notes-window");
+      app->arrangement()->pianoRoll()->setHost(true);
+      frames(60);
     }
   std::printf("%d failed\n", fails);
   return fails ? 1 : 0;

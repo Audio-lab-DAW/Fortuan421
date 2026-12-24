@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "arrange/arrange.h"
+#include "arrange/bar_parts.h"
 #include "arrange/frame_bars.h"
 #include "yoga/Yoga.h"
 
@@ -12,9 +13,20 @@ namespace fn::ui {
 namespace {
 constexpr float kZone = 6;                        // points from the edge
 constexpr double kRest = 0.28, kLeave = 0.12;     // seconds: resting there brings it up, outside it goes
+constexpr float kTabClear = 30;                   // points beside the Map's tab where resting brings nothing up
+constexpr double kSlide = 0.16;                   // seconds: the Map slides in after a click on its tab
 }
 
-bool ArrangeScreen::mapShown() const { return fMap && !fMap->hidden() && !fPeek.home; }
+// in its place, or on its way there
+bool ArrangeScreen::mapShown() const { return fMap && !fMap->hidden() && (!fPeek.home || fPeek.slide); }
+
+// On the tab and beside it the edge brings nothing up: a click there is a click on the tab, and nothing moves under it
+// (Ilja, 24 Dec 2026).
+bool ArrangeScreen::nearMapTab(SkPoint p) const {
+  if (!fMapHandle || fMapHandle->hidden()) return false;
+  const SkRect r = fMapHandle->winRect();
+  return std::fabs(p.x() - r.centerX()) <= r.width() / 2 + kTabClear;
+}
 
 // the edge the Map comes out of: its place between the rows, which has no height while it is hidden
 bool ArrangeScreen::atMapEdge(SkPoint p) const {
@@ -41,16 +53,19 @@ void ArrangeScreen::mapPointer(const PointerEvent& e) {
   if (!fMap || !window()) return;
   const float z = window()->zoom();
   const SkPoint p{e.x / z, e.y / z};  // window points, as winRect()
+  partsPointer(p, e.kind != PointerEvent::Leave && !hidden(), fPeek.down);
   if (e.kind != PointerEvent::Move || !fPeek.down)  // while something is dragged the Map's switches stay as they are
     fMap->pointerAt(p, e.kind != PointerEvent::Leave && !hidden() && !fMap->hidden());
-  if (hidden() || (!fMap->hidden() && !fPeek.home)) return;
+  if (hidden() || (!fMap->hidden() && !fPeek.home) || fPeek.slide) return;
   const bool edge = e.kind != PointerEvent::Leave && atMapEdge(p);
   bool want;
   if (fPeek.home) {
-    want = edge || (e.kind != PointerEvent::Leave && fMap->winRect().makeOutset(4, 4).contains(p.x(), p.y()));
+    // on its tab too, which stands at its far edge: a click there keeps it
+    const bool onTab = fMapHandle && !fMapHandle->hidden() && fMapHandle->winRect().makeOutset(fMapHandle->hitPad, fMapHandle->hitPad).contains(p.x(), p.y());
+    want = edge || (e.kind != PointerEvent::Leave && (onTab || fMap->winRect().makeOutset(4, 4).contains(p.x(), p.y())));
   } else {
     if (!edge) fPeek.armed = true;  // after Hide the pointer is still there: it has to leave the edge once
-    want = edge && fPeek.armed && !fPeek.down && mapPeeks;
+    want = edge && fPeek.armed && !fPeek.down && mapPeeks && !nearMapTab(p);
     for (const View* l : window()->layers()) if (l->winRect().contains(p.x(), p.y())) want = false;  // a window or a menu lies there
   }
   const bool now = fPeek.home != nullptr;
@@ -59,10 +74,45 @@ void ArrangeScreen::mapPointer(const PointerEvent& e) {
 }
 
 void ArrangeScreen::wake(double) {
-  if (fPeek.wait) animate();
+  if (fPeek.wait || fShelfAt.wait || fPeek.slide) animate();
+}
+
+// How much of the Map is still behind the edge it comes out of. It stands in its row at its full height and is laid out
+// as it will be: a margin of less than nothing lets it reach back over that edge, where it is cut off (not drawn, no
+// pointer). So what comes into view is the Map itself, not a squeezed one, and the rows before it give way as it comes.
+void ArrangeScreen::mapCut(float cut) {
+  if (!fMap || cut == fPeek.cut) return;
+  fPeek.cut = cut;
+  YGNodeStyleSetMargin(fMap->node(), fPeek.top ? YGEdgeTop : YGEdgeBottom, -cut);
+  if (fPeek.top) fMap->setUnder(0, 0, 0, -cut); else fMap->setUnder(-cut);
+  fMap->relayout();
+}
+
+// Shown by hand while it was hidden: it slides out of its edge in a sixth of a second (Ilja, 24 Dec 2026).
+void ArrangeScreen::slideMap() {
+  if (!fMap || !window() || fPeek.home || !fMap->hidden() || !fMap->parent() || Tween::instant) { showMap(true); return; }
+  fPeek.top = fMap->parent() == fTopSlot;
+  fPeek.wait = false;
+  fPeek.slide = true;
+  fPeek.slideT0 = -1;
+  mapCut(fMap->panelHeight);
+  fMap->setHidden(false);
+  fMap->parent()->relayout();
+  frameStateChanged();
+  animate();
+}
+
+void ArrangeScreen::stepMapSlide(double t) {
+  if (!fPeek.slide) return;
+  if (fPeek.slideT0 < 0) fPeek.slideT0 = t;
+  const double u = std::clamp((t - fPeek.slideT0) / kSlide, 0.0, 1.0);
+  if (u >= 1) { dockMap(true); frameStateChanged(); return; }
+  const double back = 1 - u;
+  mapCut((float)std::round(fMap->panelHeight * back * back * back));  // fast out of the edge, soft into its place
 }
 
 void ArrangeScreen::stepMapPeek(double t) {
+  if (fPeek.slide) { fPeek.wait = false; return; }
   if (!fPeek.wait) return;
   if (fPeek.since < 0) fPeek.since = t;
   const bool open = fPeek.home != nullptr;
@@ -95,11 +145,23 @@ void ArrangeScreen::liftMap() {
   YGNodeStyleSetPosition(n, fPeek.top ? YGEdgeTop : YGEdgeBottom, std::max(0.f, (fPeek.top ? fPeek.y - root.top() : root.bottom() - fPeek.y) / s));
   fMap->coversMeters = true;
   w->root()->addChild(std::move(own));
+  // its tab stands on its far edge while it is up: over it
+  if (fMapHandle && fMapHandle->parent() == w->root())
+    if (std::unique_ptr<View> tab = w->root()->takeChild(fMapHandle)) w->root()->addChild(std::move(tab));
   fMap->setHidden(false);
   if (fOverview) fOverview->invalidate();
+  placeBarParts();
 }
 
 void ArrangeScreen::dockMap(bool show) {
+  fPeek.slide = false;
+  if (fPeek.cut != 0) {  // it was sliding in: it is all there, or goes
+    fPeek.cut = 0;
+    YGNodeStyleSetMargin(fMap->node(), YGEdgeTop, 0);
+    YGNodeStyleSetMargin(fMap->node(), YGEdgeBottom, 0);
+    fMap->setUnder(0);
+    fMap->relayout();
+  }
   if (View* home = fPeek.home) {
     fMap->invalidate();
     fMap->setHidden(true);
@@ -120,6 +182,7 @@ void ArrangeScreen::dockMap(bool show) {
     fMap->setHidden(!show);
     if (View* p = fMap->parent()) p->relayout();
   }
+  placeBarParts();
 }
 
 }  // namespace fn::ui

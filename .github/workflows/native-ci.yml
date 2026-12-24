@@ -72,8 +72,12 @@ jobs:
         run: |
           build/alnotefxcheck > out/notefx.txt || { cat out/notefx.txt; exit 1; }; tail -2 out/notefx.txt   # Arpeggiator, MIDI Toolkit, Bouncy Notes, a sidechain before the fader
           build-asan/alnotefxcheck > out/notefx-asan.txt || { cat out/notefx-asan.txt; exit 1; }
+          build/alstagecheck > out/stage.txt || { cat out/stage.txt; exit 1; }; tail -1 out/stage.txt   # the Stage's room: ring times, loudness, no clicks, the bus graph (docs/stage-space.md)
+          build-asan/alstagecheck > out/stage-asan.txt || { cat out/stage-asan.txt; exit 1; }
           build/aldspcheck | tee out/dspcheck.json
           build-asan/aldspcheck > out/dspcheck-asan.json
+          build/alrollcheck > out/roll.txt || { cat out/roll.txt; exit 1; }; tail -1 out/roll.txt   # Psy Bass's roll
+          build-asan/alrollcheck > out/roll-asan.txt || { cat out/roll-asan.txt; exit 1; }
           ETAPE_CPU_SLACK=3 build/aletapecheck > out/etapecheck.txt || { cat out/etapecheck.txt; exit 1; }; tail -1 out/etapecheck.txt   # task NB H30: Echo Tape, the research's test signals
           python3 tools/native-lab/song_check.py build/albus out/song > out/song.json || { cat out/song.json; exit 1; }
           python3 tools/native-lab/song_check.py build-asan/albus out/song-asan > out/song-asan.json || { cat out/song-asan.json; exit 1; }
@@ -91,6 +95,8 @@ jobs:
           python3 tools/native-lab/engine_null_test.py build/alengine out/null | tee out/engine-null.txt
           python3 tools/native-lab/volume_keys_check.py build/alengine | tee out/volume-keys.txt   # task VKS
           python3 tools/native-lab/np_sound_check.py build/alengine build/albus out/sound | tee out/sound-page.txt   # Settings > Audio
+          python3 tools/native-lab/stage_test_sound_check.py build/alengine build/albus out/stage-sound | tee out/stage-sound.txt   # the Stage's test sound (docs/stage-space.md)
+          AL_TEST_SLOW=3 python3 tools/native-lab/stage_test_sound_check.py build-asan/alengine build-asan/albus out/stage-sound-asan | tee out/stage-sound-asan.txt
           python3 tools/native-lab/engine_null_test.py build-asan/alengine out/null-asan | tee out/engine-null-asan.txt
           # task NB, the bridge: the engine plays a project itself (live equals the offline render, transport, loop, reload)
           python3 tools/native-lab/engine_project_test.py build/alengine build/albus out/project | tee out/engine-project.txt
@@ -214,6 +220,7 @@ jobs:
           TSAN_OPTIONS=halt_on_error=1 AL_TEST_SLOW=3 python3 tools/native-lab/nb_twobuf_check.py build-tsan/alengine build-tsan/albus out-tsan/twobuf | tee -a engine-null-tsan.txt   # task NB H26: the two paths, race-free
           TSAN_OPTIONS=halt_on_error=1 AL_TEST_SLOW=5 python3 tools/native-lab/nb_stems_check.py build-tsan/alengine build-tsan/albus out-tsan/stems | tee -a engine-null-tsan.txt
           TSAN_OPTIONS=halt_on_error=1 AL_TEST_SLOW=3 AL_HEAVY=100 python3 tools/native-lab/nb_cores_check.py build-tsan/alengine build-tsan/albus out-tsan/cores | tee -a engine-null-tsan.txt   # the song on several cores, race-free
+          TSAN_OPTIONS=halt_on_error=1 AL_TEST_SLOW=3 python3 tools/native-lab/stage_test_sound_check.py build-tsan/alengine build-tsan/albus out-tsan/stage-sound | tee -a engine-null-tsan.txt   # the Stage's test sound: asked from one thread, mixed on the device's
           TSAN_OPTIONS=halt_on_error=1 AL_EDIT_ASAN=1 AL_TEST_SLOW=2 python3 tools/native-lab/nb_autofreeze_check.py build-tsan/alengine build-tsan/albus out-tsan/autofreeze | tee -a engine-null-tsan.txt; tail -1 engine-null-tsan.txt | grep -q ' 0 failed'   # the background freeze, race-free
           { echo '```'; cat engine-null-tsan.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Song model snapshot hand-over under two threads with ThreadSanitizer (task NUI stage 2 T5)

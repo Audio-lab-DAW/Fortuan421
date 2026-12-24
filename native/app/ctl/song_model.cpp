@@ -18,6 +18,7 @@
 #include "pianoroll/note_ops.h"
 #include "pianoroll/piano_roll.h"
 #include "song/knobs.h"
+#include "scene.h"
 
 namespace fn::ctl {
 
@@ -123,7 +124,7 @@ CParam SongModel::param(const std::string& id) {
   const song::Knob k = song::findKnob(song::knobTracks(s->value(), q), q);
   p.name = k.label;
   p.text = k.text(n);
-  p.bipolar = k.kind == song::Knob::Pan || (k.def && k.def->lo < 0 && std::fabs(k.def->lo + k.def->hi) < 1e-9);
+  p.bipolar = k.kind == song::Knob::Pan || (k.kind == song::Knob::Stage && k.key != "z") || (k.def && k.def->lo < 0 && std::fabs(k.def->lo + k.def->hi) < 1e-9);
   return p;
 }
 void SongModel::setParam(const std::string& id, double n) { fArr.turnKnob(pid(id), n); }
@@ -148,6 +149,7 @@ double SongModel::paramDefault(const std::string& id) {
   const song::Knob k = s ? song::findKnob(song::knobTracks(s->value(), q), q) : song::Knob();
   if (k.kind == song::Knob::Pan) return .5;
   if (k.kind == song::Knob::Vol) return song::gainPos(.8);  // a new track's level
+  if (k.kind == song::Knob::Stage) return k.norm(k.key == "y" ? fm::scene::kStageY : 0);  // two metres in front, at ear height
   return k.def ? k.norm(k.def->def) : k ? k.base() : 0;
 }
 

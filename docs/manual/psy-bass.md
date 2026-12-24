@@ -7,7 +7,7 @@ Psy Bass is a dedicated synth built for the psytrance rolling bass — and works
 (Source of every name, range, and default below: the Psy Bass engine and panel in `index.html` and the native implementation in `native/instruments/psybass.cpp`. The recipes are starting points to tune by ear.)
 
 ## The idea in one minute
-1. **Pick a preset** from the title bar (21 presets across Init, Full-on, Progressive, Dark and forest, Hi-tech, and Goa) — or start from **Full-on roller 145** (default).
+1. **Pick a preset** from the title bar (43 presets across Init, Full-on, Progressive, Dark and forest, Hi-tech, and Goa) — or start from **Full-on roller 145** (default). The 22 added on 23 December 2026 use the pitch blip, the ladder drive, the start phase, soft attacks, the 12 dB filter and the velocity controls that no earlier preset moved.
 2. **Watch the live picture** on the left: the top half shows one full beat from **Kick** to **Next kick** with your actual bass notes, the white **level** curve, the yellow dashed **filter** curve, and a green readout telling you how many milliseconds stay silent before the next kick (or a red `"rings into the kick"` warning if a note bleeds into the kick). The bottom half shows the harmonics of one note from 20 Hz to 5 kHz. Click the picture at any time to audition a bass note.
 3. **Shape the punch with the top 8 knobs**: **Cutoff**, **Opening**, and **Close time** set the pluck; **Decay**, **Release**, and **Gate** set how tight each note sits in its 16th; **Tick** adds the crisp attack click.
 4. **Dig into the three lower tabs** whenever you need rhythm (**Roll and gate**), wave/filter colour (**Sound**), or envelope curves and velocity feel (**Envelopes**).
@@ -15,6 +15,14 @@ Psy Bass is a dedicated synth built for the psytrance rolling bass — and works
 Tip: rolling psy bass lives low — typically **E2 to A2** (41 to 55 Hz). Keep **Gate to the kick** on and watch the green silence gap on the picture so the low end never fights your kick.
 
 ## What each control does, in sound terms
+
+In Fortuan Native the settings stand on three pages. **Bass** holds the sound in the order it is made: Oscillator (Square, Sub, Start phase, Blip, Blip time), Filter (slope, Cutoff, Resonance, Opening, Key track), Filter shape (Open time, Close time, Stays open, Close curve) and Amp (Attack, Decay, Sustain, Curve, Release). **Punch** holds Gate to the kick, Snap attack, Tick and Gate, Drive (Ladder drive, Drive, Saturate), Velocity (Velocity, Vel bright), and Output (Level, Low cut). **Roll** holds Roll on, Steps (16ths or Triplets), Pattern, Accent, Octave, Sub pitch and Restart.
+
+With **Roll on**, the lower half of the picture becomes the step grid of one bar: click a step to turn it on, accent it or turn it off, and click below it for an octave up or down. The upper half shows the first beat of that pattern. How the roll plays:
+- One held note plays the pattern on the song's beats, wherever the note begins. Starting the song in the middle of the note, or looping inside it, keeps the roll going.
+- While the song stands, a key starts the pattern at its first sounding step, so you hear it at once.
+- With several keys down the newest one plays; let it go and the one before goes on.
+- Switches, patterns and steps change while it plays.
 
 ### Top row (always visible)
 - **Cutoff**: where the low-pass filter rests when closed, **40 to 8000 Hz** (default **420 Hz**). Lower is deeper and rounder; higher is brighter and buzzier. Most rolling basses sit around 200 to 700 Hz.
@@ -28,7 +36,7 @@ Tip: rolling psy bass lives low — typically **E2 to A2** (41 to 55 Hz). Keep *
 
 ### Roll and gate tab
 - **Gate to the kick / Gate off** (switch, default **on**): automatically ends each note at the **Gate** percentage of its step (16th or triplet) and finishes its release before the next step or kick. Switch it off if you want notes to ring for their full written length plus Release. Changing presets leaves this switch as you set it.
-- **Roll on / Roll off** (switch, default **off**): turns on the built-in pattern player so one long held note in a clip plays the rolling step pattern below in time with the song. Leave it off when your clip already contains individual 16th or triplet notes. Changing presets leaves this switch as you set it. *(Note: the Roll pattern player currently runs in the web engine; in 421Thalamus, write the 16th or triplet notes directly in your clip — **Gate to the kick** still trims them cleanly.)*
+- **Roll on / Roll off** (switch, default **off**): turns on the built-in pattern player so one long held note in a clip plays the rolling step pattern below in time with the song. Leave it off when your clip already contains individual 16th or triplet notes. Changing presets leaves this switch as you set it.
 - **Pattern** (dropdown): ready-made one-bar rolls (`K` is the kick, `B` is a bass note):
   - **K-B-B-B** (default) — classic three-16ths full-on roll after every kick.
   - **K-B-B-B, first note softer** — accents the second and third bass notes after each kick so the first note sits gently under the kick tail.
@@ -55,6 +63,7 @@ Tip: rolling psy bass lives low — typically **E2 to A2** (41 to 55 Hz). Keep *
 - **Drive**: softly saturates the wave before the filter, **0 to 100 %** (default **0 %**). Thickens the tone and makes the filter bite harder without harsh aliasing.
 - **Saturate**: soft saturation after the filter, **0 to 100 %** (default **20 %**). Adds warm harmonics and makes the bass feel fuller at the same peak level.
 - **Key track**: raises Cutoff automatically as you play higher notes (from A2 / 55 Hz upward), **0 to 100 %** (default **30 %**), keeping higher notes from sounding muffled.
+- **Level**: the output level, **-12 to +12 dB** (default **0 dB**). Use it to match presets; drive and saturation stay as they are.
 - **Low cut**: removes ultra-low rumble below this frequency, **10 to 120 Hz** (default **30 Hz**). At 30 Hz it strips wasted sub-rumble; push to ~85 Hz if your kick owns the sub and the bass plays an octave above.
 - **Start phase**: where the oscillator wave begins on each note when **Restart** is on, **0 to 360 deg** (default **0 deg**). **0 deg** starts cleanly at zero crossing (tightest, click-free); **90 deg** starts at the waveform peak for a sharper click.
 - **Ladder drive**: saturates each internal stage of the **24 dB** ladder filter, **0 to 100 %** (default **25 %**). Warms up resonance so it stays round instead of piercing; 0 % is clean linear; does nothing in **12 dB** mode.
@@ -84,5 +93,5 @@ At the top, a live readout translates your tempo and settings into plain millise
 - **Bass blurs into the kick (muddy low end)**: check that **Gate to the kick** is **on**, then lower **Gate** (toward 55 %) and **Release** (10 to 20 ms) until the top picture shows a clear green `"silent ... ms"` gap instead of red `"rings into the kick"`. Also keep **Low cut** at 30 Hz or higher.
 - **Every hit sounds slightly different when you want machine-tight rolls**: open **Sound** and switch **Restart** **on**, with **Start phase** at **0 deg**.
 - **Too dull or lost on small speakers**: raise **Tick** (30 to 50 %), add a short **Blip** (5 to 10 st at 8 to 15 ms), or push **Saturate** and **Ladder drive** up a little.
-- **Roll on does not trigger patterns in 421Thalamus**: the built-in Roll step generator currently runs in the web engine; in 421Thalamus, draw the 16th or triplet notes in the MIDI clip (keep **Gate to the kick** on so note lengths still lock tightly to the tempo).
+- **Roll on, but the clip's 16ths sound cut up**: the roll is meant for one long note. Switch **Roll on** off when the clip already holds the 16ths, or replace them with one long note.
 - **Notes sound too high or too thin**: check the **Octave** dropdown in **Sound** (normal rolling bass sits around E2 to A2) and make sure **Low cut** is not left high (like 85 Hz) unless the kick is intentionally carrying the sub.

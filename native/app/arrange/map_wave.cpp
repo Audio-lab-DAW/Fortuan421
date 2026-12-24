@@ -10,6 +10,7 @@
 #include "../../dsp/al_fft.h"
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
+#include "arrange/polyline.h"
 #include "core/ui/materials.h"
 #include "core/safe_text.h"
 #include "include/core/SkImage.h"
@@ -586,17 +587,18 @@ void MapSpectrum::paint(SkCanvas* c, const Ctx& x) {
       p.setAntiAlias(true);
       if (!d.empty()) c->drawPoints(SkCanvas::kLines_PointMode, {d.data(), d.size()}, p);
     }
-    SkPath path;
-    bool on = false;
-    for (size_t q = 0; q < t.avg.size(); ++q) {
-      if (t.avg[q] < -130) { on = false; continue; }
-      const SkPoint pt{(q + 0.5f) * k, Y(t.avg[q])};
-      if (on) path.lineTo(pt); else path.moveTo(pt);
-      on = true;
+    // the curve: a band of triangles, not a stroked path (arrange/polyline.h: the path took most of this view's time)
+    const SkColor col = withAlpha(t.src.color, i ? 0.85f : 1.f);
+    std::vector<SkPoint> run;
+    run.reserve(t.avg.size());
+    for (size_t q = 0; q <= t.avg.size(); ++q) {
+      if (q == t.avg.size() || t.avg[q] < -130) {
+        polyline(c, run, 1, col);
+        run.clear();
+        continue;
+      }
+      run.push_back({(q + 0.5f) * k, Y(t.avg[q])});
     }
-    SkPaint p = lineP(withAlpha(t.src.color, i ? 0.85f : 1.f), 1);
-    p.setAntiAlias(true);
-    c->drawPath(path, p);
   }
   c->restore();
   if (!strip) return;

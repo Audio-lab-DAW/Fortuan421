@@ -69,6 +69,25 @@ class SegRow : public ui::View {
 // side"): a section is one strip down its left side with a small picture for every row, a thin line from each picture to its
 // name, and the control at the right end. settings_visual.cpp.
 constexpr float kStripW = 42, kStripGap = 16, kRowH = 26;
+// The names of a column of sections stand in one column of their own, as wide as the longest of them, and every control
+// begins right behind it (Ilja, 24 Dec 2026: the controls at the far right edge were "way too far from the text", "a lot of
+// work for your eye to go from left to right the whole time"; Live's and Bitwig's settings are built the same way: a column
+// of names, the controls beside it). A name longer than kNameMost goes onto two lines.
+constexpr float kNameMost = 176;
+struct NameGroup;
+class NameLabel : public ui::Label {
+ public:
+  NameLabel(std::string text, int size, Role role);
+  ~NameLabel() override;
+  void join(std::shared_ptr<NameGroup> g);  // the rows it stands in a column with
+  SkSize measure(float maxW, bool wExact, float maxH, bool hExact) override;
+  void themeChanged() override;
+
+ private:
+  std::shared_ptr<NameGroup> fGroup;
+};
+// the name of a row made by addRow (none: a row of another kind)
+NameLabel* nameOfRow(ui::View* row);
 // the pages inside a tab ("tabs inside tabs"): their names; none = the tab is one page
 std::vector<std::string> settingSubPages(const std::string& tab);
 // which of them holds this row (0 when the tab is one page)

@@ -193,6 +193,7 @@ std::vector<MenuItem> Visualizer::menu() {
   MenuItem v = choice("Visualizer", fS.on, [this] { show(!fS.on); });
   v.sub = "spectrogram, spectrum, waveform, levels";
   o.push_back(std::move(v));
+  if (panelItems) panelItems(o);
   o.push_back(line());
   o.push_back(title("Visualizer sits"));
   for (auto& [k, l] : kDocks) o.push_back(choice(l, fS.on && fS.dock == k, [this, k = std::string(k)] { setDock(k); }));

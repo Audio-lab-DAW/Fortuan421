@@ -95,8 +95,8 @@ Every measurement renders through 421Thalamus's offline bounce (`renderAll`: one
 - **Sampler zones and round robin** (`smp.zones`): t.inst.npz [{f, lo, hi, root, vlo, vhi, name}] and t.inst.zrr
   (turn | rand), as 421Thalamus's Sampler reads them. A zone's sample is an audio buffer of the song (saved in the .421);
   `ensureZoneFiles` copies it to <buffer>.wav next to the scene, where the engine reads zones, at add and at song open.
-- **Warp tool** (`wz.tool`, W, also in the tools menu): a press on an audio clip turns its warp on and drags the nearest
-  warp marker (the existing warp drag).
+- **Warp tool** (`wz.tool`, W, also in the tools menu): a press on an audio clip turns its warp on and drags the
+  marker under it, or a new one (clip-editing.md).
 - Teardown fix: AppCore frees closed layers before the plug-in host (a plug-in panel closed at quit called the freed
   host; it showed as a rare heap error in the plug-ins test).
 

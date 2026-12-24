@@ -99,6 +99,8 @@ class Page : public View {
     fRow(c, "plugins.scanAtStart");
     fRow(c, "plugins.windowsFollow");
     fRow(c, "plugins.everyFormat");
+    fRow(c, "audio.araClips");  // was the last row of Settings > Audio until 24 Dec 2026
+    fRow(c, "plugins.onlineLogos");
     fRow(c, "plugins.list");
     build();
     if (fH) fH->watch(this, [this] { sync(); if (!fH->scanning()) again(); });

@@ -12,6 +12,9 @@
 //   g++ -O2 -std=c++17 -mno-sse4.2 -ffp-contract=off -Inative/engine/core -Inative/third_party/llvm-libc{,/include} \
 //       tools/native-lab/fx_preset_alike.cpp -Wl,--start-group $B/libthalamus.a $B/libalhost.a $B/libal_fdlibm.a \
 //       $B/cargo/release/librustfft_ffi.a -Wl,--end-group -lpthread -ldl -o /tmp/fx_preset_alike
+//   Filament and Lattice as effects wrap an instrument: add the instruments' object files of the same build to the line
+//   ($B/instruments/CMakeFiles/*/*.o) and -DLIBC_NAMESPACE=__llvm_libc_al, or their sound passes unchanged and every preset
+//   looks the same. Resonant Matter ('rmat') has no effect device in the engine and is left out.
 //   /tmp/fx_preset_alike native/app/devices/catalog.json [type ...] > /tmp/fx_alike.tsv
 #include "json_value.h"
 #include "device.h"

@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 10): note operations (see note_ops.h).
 #include "pianoroll/note_ops.h"
+#include "pianoroll/glide.h"
 #include "pianoroll/extras.h"
 #include "pianoroll/feel.h"
 
@@ -12,6 +13,44 @@
 #include <random>
 
 namespace fn::pr {
+
+void eachPart(std::vector<Note>& ns, std::vector<char>& sel, const std::function<void(std::vector<Note>&, std::vector<char>&)>& f) {
+  sel.resize(ns.size(), 0);
+  std::vector<int> parts;
+  for (const Note& n : ns) if (std::find(parts.begin(), parts.end(), n.part) == parts.end()) parts.push_back(n.part);
+  if (parts.size() < 2) { f(ns, sel); return; }
+  const bool some = std::find(sel.begin(), sel.end(), 1) != sel.end();
+  std::vector<Note> all = ns;
+  std::vector<char> on = sel;
+  bool sized = true;  // every clip kept its number of notes: they stay in their places
+  std::vector<std::pair<std::vector<Note>, std::vector<char>>> out;
+  for (int p : parts) {
+    std::vector<Note> n;
+    std::vector<char> s;
+    for (size_t i = 0; i < all.size(); ++i) if (all[i].part == p) { n.push_back(all[i]); s.push_back(on[i]); }
+    const size_t was = n.size();
+    if (!some || std::find(s.begin(), s.end(), 1) != s.end()) f(n, s);
+    s.resize(n.size(), 0);
+    for (Note& x : n) x.part = p;
+    sized &= n.size() == was;
+    out.push_back({std::move(n), std::move(s)});
+  }
+  if (sized) {
+    std::vector<size_t> at(parts.size(), 0);
+    for (size_t i = 0; i < all.size(); ++i) {
+      const size_t k = (size_t)(std::find(parts.begin(), parts.end(), all[i].part) - parts.begin());
+      ns[i] = out[k].first[at[k]];
+      sel[i] = out[k].second[at[k]++];
+    }
+    return;
+  }
+  ns.clear();
+  sel.clear();
+  for (auto& [n, s] : out) {
+    ns.insert(ns.end(), n.begin(), n.end());
+    sel.insert(sel.end(), s.begin(), s.end());
+  }
+}
 
 namespace {
 std::vector<int> pick(const std::vector<Note>& ns, const std::vector<int>& which) {
@@ -339,12 +378,7 @@ int slice(std::vector<Note>& ns, const std::vector<int>& which, double at) {
   for (int i : pick(ns, which)) {
     Note& n = ns[i];
     if (at <= n.s + 1e-6 || at >= n.s + n.l - 1e-6) continue;
-    Note b = n;
-    b.l = n.s + n.l - at;
-    b.s = at;
-    b.qo = b.ql = 0;
-    n.l = at - n.s;
-    add.push_back(b);
+    add.push_back(splitNote(n, at));
     ++cut;
   }
   ns.insert(ns.end(), add.begin(), add.end());
@@ -364,13 +398,8 @@ int cutNotes(std::vector<Note>& ns, std::vector<char>& sel, const std::vector<Cu
   int n = 0;
   for (const Cut& k : cuts) {
     if (k.i < 0 || k.i >= (int)ns.size()) continue;
-    const Note a = ns[k.i];
-    if (k.at <= a.s + 1e-9 || k.at >= a.s + a.l - 1e-9) continue;
-    Note b = a;
-    b.s = k.at;
-    b.l = a.s + a.l - k.at;
-    b.qo = b.ql = 0;
-    ns[k.i].l = k.at - a.s;
+    if (k.at <= ns[k.i].s + 1e-9 || k.at >= ns[k.i].s + ns[k.i].l - 1e-9) continue;
+    const Note b = splitNote(ns[k.i], k.at);
     const char was = sel[k.i];
     if (how == CutSel::Both) sel[k.i] = 1;
     ns.push_back(b);
@@ -418,13 +447,13 @@ void noteFx(std::vector<Note>& ns, std::vector<char>& sel, Fx how, double g) {
     case Fx::Flip: {
       int lo = 127, hi = 0;
       for (int i : ix) { lo = std::min(lo, ns[i].p); hi = std::max(hi, ns[i].p); }
-      for (int i : ix) ns[i].p = lo + hi - ns[i].p;
+      for (int i : ix) { ns[i].p = lo + hi - ns[i].p; turnGlide(ns[i]); }
       break;
     }
     case Fx::Reverse: {
       double a = 1e9, z = -1e9;
       for (int i : ix) { a = std::min(a, ns[i].s); z = std::max(z, ns[i].s + ns[i].l); }
-      for (int i : ix) ns[i].s = a + z - (ns[i].s + ns[i].l);
+      for (int i : ix) { ns[i].s = a + z - (ns[i].s + ns[i].l); backGlide(ns[i]); }
       break;
     }
     case Fx::Strum: {
@@ -441,14 +470,11 @@ void noteFx(std::vector<Note>& ns, std::vector<char>& sel, Fx how, double g) {
     }
     case Fx::Chop: {
       for (int i : ix) {
-        const Note a = ns[i];
-        if (a.l <= g + 1e-6) continue;
-        ns[i].l = g;
-        for (int k = 1; a.s + k * g < a.s + a.l - 1e-6; ++k) {
-          Note b = a;
-          b.s = a.s + k * g;
-          b.l = std::min(g, a.s + a.l - b.s);
-          b.qo = b.ql = 0;
+        const double from = ns[i].s;
+        int at = i;
+        for (int k = 1; ns[at].l > g + 1e-6; ++k) {
+          const Note b = splitNote(ns[at], from + k * g);
+          at = (int)ns.size();
           ns.push_back(b);
           sel.push_back(sel[i]);
         }
@@ -461,7 +487,7 @@ void noteFx(std::vector<Note>& ns, std::vector<char>& sel, Fx how, double g) {
       int last = -1;
       for (int i : ix) {
         if (last >= 0 && ns[last].p == ns[i].p && ns[i].s <= ns[last].s + ns[last].l + 1e-3) {
-          ns[last].l = std::max(ns[last].l, ns[i].s + ns[i].l - ns[last].s);
+          glueNotes(ns[last], ns[i]);
           gone.push_back(i);
         } else last = i;
       }

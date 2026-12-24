@@ -23,92 +23,191 @@ using frame::Registry;
 
 namespace {
 
-// the keys of a fresh install. A key of the old web app (commit 8264f85b, its list SCA) does here what it did there. One line per command: nothing else in the app
-// may add a shortcut of its own.
+// the keys of a fresh install: those of Ableton Live, and of Bitwig Studio where Live has none or the two agree (Ilja,
+// 24 Dec 2026; the list with where each key comes from is docs/native-ui/shortcuts.md). One line per command: nothing else
+// in the app may add a shortcut of its own. A key Fortuan had before stays as a second key where Live and Bitwig leave it free.
 // where: "" = everywhere, "arrange" = while the arrangement has the keyboard, "notes" = in the note editor
 struct KeyLine { const char* id; Key key; uint32_t mods; const char* where; };
 #if defined(__APPLE__)
 constexpr Key kDel = Key::Backspace;  // the Mac's "delete" key (the forward-delete key does the same)
+constexpr uint32_t kFollowMods = kAlt | kShift;        // Follow: Option+Shift+F on the Mac, Ctrl+Shift+F elsewhere (Live)
+constexpr Key kFullKey = Key::F;                       // Full screen: Ctrl+Cmd+F on the Mac, F11 elsewhere (Live)
+constexpr uint32_t kFullMods = kCtrl | kCmd;
 #else
 constexpr Key kDel = Key::Delete;
+constexpr uint32_t kFollowMods = kPrimary | kShift;
+constexpr Key kFullKey = Key::F11;
+constexpr uint32_t kFullMods = 0;
 #endif
+constexpr uint32_t P = kPrimary, PS = kPrimary | kShift, PA = kPrimary | kAlt;
 const KeyLine kKeys[] = {
     // transport
     {"transport.play", Key::Space, 0, ""},
-    {"transport.stop", Key::Space, kShift, ""},
+    {"transport.continue", Key::Space, kShift, ""},
     {"transport.home", Key::Home, 0, ""},
-    {"transport.record", Key::R, kShift, ""},
-    {"transport.loop", Key::L, kShift, ""},
-    {"transport.metronome", Key::C, 0, ""},
-    {"loop.sel", Key::U, kPrimary, ""},
+    {"transport.record", Key::F9, 0, ""},
+    {"ses.back", Key::F10, 0, ""},
+    {"transport.metronome", Key::O, 0, ""},
+    {"transport.loop", Key::L, 0, ""},
+    {"loop.selection", Key::L, P, ""},
+    {"loop.select", Key::L, PS, ""},
+    {"transport.capture", Key::C, PS, ""},
+    {"ctl.learn", Key::M, P, ""},
+    {"keyboard.play", Key::M, 0, ""},
     {"ref.flip", Key::X, kShift, ""},
     // project
-    {"project.new", Key::N, kPrimary | kAlt, ""},
-    {"project.save", Key::S, kPrimary, ""},
-    {"file.export", Key::E, kPrimary, ""},
-    {"project.exportMidi", Key::E, kPrimary | kShift, ""},
-    {"project.timeMachine", Key::H, kPrimary | kShift, ""},
+    {"project.new", Key::N, PA, ""},
+    {"project.save", Key::S, P, ""},
+    {"project.close", Key::W, P, ""},
+    {"file.export", Key::R, PS, ""},
+    {"project.exportMidi", Key::E, PS, ""},
+    {"project.timeMachine", Key::H, PS, ""},
     // windows and view
-    {"view.mixer", Key::M, kShift, ""},
-    {"view.devices", Key::D, kShift, ""},
-    {"view.overview", Key::O, kShift, ""},
-    {"view.lightMode", Key::L, kPrimary | kShift, ""},
-    {"view.arrangement", Key::Num3, kPrimary, ""},
+    {"view.mixer", Key::M, PA, ""},
+    {"view.browser", Key::B, PA, ""},
+    {"view.overview", Key::O, PA, ""},
+    {"browser.search", Key::F, P, ""},
+    {"view.follow", Key::F, kFollowMods, ""},
+    {"view.fullScreen", kFullKey, kFullMods, ""},
     {"view.nextArea", Key::F6, 0, ""},
     {"view.prevArea", Key::F6, kShift, ""},
-    {"help.shortcuts", Key::Slash, kPrimary, ""},
+    {"help.shortcuts", Key::Slash, P, ""},
     {"help.keySheet", Key::Slash, kShift, ""},
     {"help.tutorial", Key::F1, 0, ""},
     // edit
-    {"edit.undo", Key::Z, kPrimary, ""},
-    {"edit.redo", Key::Z, kPrimary | kShift, ""},
-    {"edit.redoAlt", Key::Y, kPrimary, ""},
-    {"track.newAudio", Key::A, kPrimary | kShift, ""},
-    {"track.newInstrument", Key::I, kPrimary | kShift, ""},
-    {"track.group", Key::G, kPrimary, ""},
-    {"track.ungroup", Key::G, kPrimary | kShift, ""},
-    {"clip.split", Key::S, kShift, ""},
-    {"tools.menu", Key::T, 0, "arrange"},
+    {"edit.undo", Key::Z, P, ""},
+    {"edit.redo", Key::Z, PS, ""},
+    {"edit.redoAlt", Key::Y, P, ""},
+    {"edit.rename", Key::R, P, ""},
+    {"clip.split", Key::E, P, ""},
+    // tracks
+    {"track.newAudio", Key::T, P, ""},
+    {"track.newInstrument", Key::T, PS, ""},
+    {"track.newReturn", Key::T, PA, ""},
+    {"track.group", Key::G, P, ""},
+    {"track.ungroup", Key::G, PS, ""},
+    {"track.freeze", Key::F, PA | kShift, ""},
+    {"track.solo", Key::S, 0, ""},
+    {"rec.arm", Key::C, 0, ""},
+    {"auto.mode", Key::A, 0, ""},
+    // the grid
+    {"grid.narrow", Key::Num1, P, ""},
+    {"grid.widen", Key::Num2, P, ""},
+    {"grid.triplet", Key::Num3, P, ""},
+    {"snap.toggle", Key::Num4, P, ""},
+    {"grid.adaptive", Key::Num5, P, ""},
     // the arrangement
-    {"edit.copy", Key::C, kPrimary, "arrange"},
-    {"edit.cut", Key::X, kPrimary, "arrange"},
-    {"edit.paste", Key::V, kPrimary, "arrange"},
-    {"edit.selectAll", Key::A, kPrimary, "arrange"},
+    {"edit.copy", Key::C, P, "arrange"},
+    {"edit.cut", Key::X, P, "arrange"},
+    {"edit.paste", Key::V, P, "arrange"},
+    {"edit.selectAll", Key::A, P, "arrange"},
     {"edit.delete", kDel, 0, "arrange"},
-    {"clip.duplicate", Key::D, kPrimary, "arrange"},
-    {"clip.glue", Key::J, kPrimary, "arrange"},
-    {"wz.tool", Key::W, 0, "arrange"},
-    {"view.noteEditor", Key::P, 0, "arrange"},
+    {"edit.deactivate", Key::Num0, 0, "arrange"},
+    {"clip.duplicate", Key::D, P, "arrange"},
+    {"clip.glue", Key::J, P, "arrange"},
+    {"clip.crop", Key::J, PS, "arrange"},
+    {"edit.bounce", Key::B, P, "arrange"},
+    {"edit.pasteAudio", Key::V, PA, "arrange"},
+    {"clip.fade", Key::F, PA, "arrange"},
+    {"clip.fadesOff", Key::Backspace, PA, "arrange"},
+    {"clip.reverse", Key::R, 0, "arrange"},
+    {"clip.quantize16", Key::U, P, "arrange"},
+    {"clip.newMidi", Key::M, PS, "arrange"},
+    {"time.insert", Key::I, P, "arrange"},
+    {"time.delete", kDel, PS, "arrange"},
+    {"time.duplicate", Key::D, PS, "arrange"},
+    {"time.cut", Key::X, PS, "arrange"},
+    {"time.paste", Key::V, PS, "arrange"},
+    {"track.fold", Key::U, 0, "arrange"},
+    {"track.foldAll", Key::U, kAlt, "arrange"},
+    {"track.selPrev", Key::Up, 0, "arrange"},
+    {"track.selNext", Key::Down, 0, "arrange"},
+    {"clip.trackUp", Key::Up, kAlt, "arrange"},
+    {"clip.trackDown", Key::Down, kAlt, "arrange"},
+    {"nav.hitPrev", Key::Left, kAlt, "arrange"},
+    {"nav.hitNext", Key::Right, kAlt, "arrange"},
+    {"nav.hitPrevSel", Key::Left, kAlt | kShift, "arrange"},
+    {"nav.hitNextSel", Key::Right, kAlt | kShift, "arrange"},
+    {"view.zoomSel", Key::Z, 0, "arrange"},
+    {"view.zoomBack", Key::X, 0, "arrange"},
+    {"view.fitWidth", Key::W, 0, "arrange"},
+    {"view.fitHeight", Key::H, 0, "arrange"},
+    {"view.zoomTimeIn", Key::Plus, 0, "arrange"},
+    {"view.zoomTimeOut", Key::Minus, 0, "arrange"},
+    {"track.taller", Key::Plus, kAlt, "arrange"},
+    {"track.lower", Key::Minus, kAlt, "arrange"},
+    {"tool.pointer", Key::Num1, 0, "arrange"},
+    {"tool.range", Key::Num2, 0, "arrange"},
+    {"tool.pencil", Key::B, 0, "arrange"},
+    {"tool.eraser", Key::Num4, 0, "arrange"},
+    {"tool.scissors", Key::Num5, 0, "arrange"},
+    {"tool.fade", Key::F, 0, "arrange"},
+    {"tools.menu", Key::T, 0, "arrange"},
+    {"wz.tool", Key::W, kShift, "arrange"},
+    {"view.noteEditor", Key::E, 0, "arrange"},
     {"view.clips", Key::Tab, 0, "arrange"},
-    {"view.live", Key::Tab, kShift, "arrange"},
+    {"view.devices", Key::Tab, kShift, "arrange"},
     // the note editor
-    {"note.quantize", Key::Q, 0, "notes"},
-    {"note.quantizeWindow", Key::Q, kShift, "notes"},
-    {"note.duplicate", Key::B, kPrimary, "notes"},
-    {"note.mute", Key::M, 0, "notes"},
-    {"note.tool1", Key::E, 0, "notes"},  // Select
-    {"note.tool2", Key::P, 0, "notes"},  // Draw
-    {"note.tool3", Key::B, 0, "notes"},  // Paint
-    {"note.tool4", Key::Num4, 0, "notes"},  // Velocity: new in this app
-    {"note.tool5", Key::D, 0, "notes"},  // Erase
-    {"note.tool6", Key::C, 0, "notes"},  // Slice
-    {"note.tool7", Key::T, 0, "notes"},  // Mute
-    {"note.tool8", Key::H, 0, "notes"},  // Hand
-    {"note.tool9", Key::Z, 0, "notes"},  // Zoom
+    {"note.quantize", Key::U, P, "notes"},
+    {"note.quantizeWindow", Key::U, PS, "notes"},
+    {"note.mute", Key::Num0, 0, "notes"},
+    {"note.drawMode", Key::B, 0, "notes"},
+    {"note.fold", Key::F, 0, "notes"},
+    {"note.fitWidth", Key::W, 0, "notes"},
+    {"note.fitHeight", Key::H, 0, "notes"},
+    {"note.zoomSel", Key::Z, 0, "notes"},
+    {"note.zoomBack", Key::X, 0, "notes"},
+    {"note.invert", Key::A, PS, "notes"},
+    {"note.selPrev", Key::Left, kAlt, "notes"},
+    {"note.selNext", Key::Right, kAlt, "notes"},
+    {"note.selUp", Key::Up, kAlt, "notes"},
+    {"note.selDown", Key::Down, kAlt, "notes"},
+    {"note.velUp", Key::Up, P, "notes"},
+    {"note.velDown", Key::Down, P, "notes"},
+    {"note.tool1", Key::Num1, 0, "notes"},  // Select (Bitwig: 1 pointer, 3 pen, 4 eraser, 5 knife)
+    {"note.tool3", Key::Num2, 0, "notes"},  // Paint
+    {"note.tool2", Key::Num3, 0, "notes"},  // Draw
+    {"note.tool5", Key::Num4, 0, "notes"},  // Erase
+    {"note.tool6", Key::Num5, 0, "notes"},  // Slice
+    {"note.tool4", Key::Num6, 0, "notes"},  // Velocity
+    {"note.tool7", Key::Num7, 0, "notes"},  // Mute
+    {"note.tool8", Key::Num8, 0, "notes"},  // Hand
+    {"note.tool9", Key::Num9, 0, "notes"},  // Zoom
     {"note.tool10", Key::Y, 0, "notes"},  // Listen
+    {"note.tool11", Key::G, 0, "notes"},     // Slide (glide): new in this app; 9 is Zoom
 };
 
-// more keys of the same commands: the ones Fortuan Native added
+// more keys of the same commands: Bitwig's key where Live's is the first, and the keys Fortuan had before this table
 const KeyLine kSecond[] = {
-    {"view.mixer", Key::X, 0, ""},
-    {"transport.record", Key::R, 0, ""},
-    {"transport.loop", Key::L, 0, ""},
-    {"edit.bounce", Key::B, kPrimary, "arrange"},
-    {"edit.pasteAudio", Key::V, kPrimary | kShift, "arrange"},
-    {"note.tool1", Key::Num1, 0, "notes"}, {"note.tool2", Key::Num2, 0, "notes"}, {"note.tool3", Key::Num3, 0, "notes"},
-    {"note.tool5", Key::Num5, 0, "notes"}, {"note.tool6", Key::Num6, 0, "notes"}, {"note.tool7", Key::Num7, 0, "notes"},
-    {"note.tool8", Key::Num8, 0, "notes"},
+    {"transport.record", Key::R, kShift, ""},
+    {"transport.loop", Key::L, kShift, ""},
+    {"clip.split", Key::S, kShift, ""},
+    {"track.newAudio", Key::A, PS, ""},
+    {"track.newInstrument", Key::I, PS, ""},
+    {"view.mixer", Key::M, kShift, ""},
+    {"view.overview", Key::O, kShift, ""},
+    {"view.browser", Key::Num5, PA, ""},
+    {"view.devices", Key::F12, 0, ""}, {"view.devices", Key::Num4, PA, ""}, {"view.devices", Key::D, 0, ""}, {"view.devices", Key::D, kShift, ""},
+    {"view.devices", Key::Tab, kShift, "notes"},
+    {"view.noteEditor", Key::Num3, PA, ""}, {"view.noteEditor", Key::P, 0, "arrange"}, {"view.noteEditor", Key::E, 0, "notes"},
+    {"app.palette", Key::Enter, P, ""},
+    {"grid.narrow", Key::Comma, 0, ""}, {"grid.widen", Key::Period, 0, ""}, {"grid.adaptive", Key::Slash, 0, ""},
+    {"clip.quantize16", Key::Q, 0, "arrange"},
+    {"time.insert", Key::P, PS, "arrange"},
+    {"time.delete", Key::Backspace, kShift, "arrange"},
+    {"tool.pencil", Key::Num3, 0, "arrange"},
+#if !defined(__APPLE__)
+    {"nav.hitPrev", Key::Left, P, "arrange"}, {"nav.hitNext", Key::Right, P, "arrange"},  // Live on Windows: Ctrl + arrows
+    {"nav.hitPrevSel", Key::Left, PS, "arrange"}, {"nav.hitNextSel", Key::Right, PS, "arrange"},
+#endif
+    {"note.quantize", Key::Q, 0, "notes"},
+    {"note.quantizeWindow", Key::Q, kAlt, "notes"}, {"note.quantizeWindow", Key::Q, kShift, "notes"},
+    {"note.tool2", Key::P, 0, "notes"}, {"note.tool5", Key::D, 0, "notes"}, {"note.tool6", Key::C, 0, "notes"}, {"note.tool7", Key::T, 0, "notes"},
 };
+
+// commands that had a key before this table and have none now (their key went to the command Live or Bitwig gives it to)
+const char* const kNoKey[] = {"transport.stop", "loop.sel", "view.themeNext", "view.lightMode", "view.arrangement", "view.live",
+                              "view.hud", "arr.placeAudio", "note.duplicate"};
 
 int scoreOf(const std::string& q, const std::string& title) {
   const int s = frame::fuzzyScore(q, title);
@@ -279,7 +378,7 @@ void installKeys(AppCore& app) {
       ap->showArrangement(true);
       A->setMode(A->mode() == M::Live ? M::Arrangement : M::Live);
     }, [A] { return A->mode() == M::Live; });
-  C("view.map", "Map on / off", "View", "bottom panel stereo spectrum wave levels overview", [A] { A->toggleMap(); },
+  C("view.map", "Map on / off", "View", "bottom panel stereo spectrum wave levels overview", [A] { A->toggleMap(true); },
     [A] { return A->mapPanel() && !A->mapPanel()->hidden(); });
   C("view.nextArea", "Next area: tracks, note editor, Mixer, devices, transport", "View", "jump focus keyboard", [ap] { ap->ui().nextArea(false); });
   C("view.prevArea", "Previous area", "View", "jump focus keyboard back", [ap] { ap->ui().nextArea(true); });
@@ -311,14 +410,14 @@ void installKeys(AppCore& app) {
   C("note.quantizeWindow", "Quantize window…", "Notes", "grid timing swing feel", N([](ui::PianoRoll* p) { p->openQuantize(); }));
   C("note.duplicate", "Duplicate the notes", "Notes", "copy repeat", N([](ui::PianoRoll* p) { p->duplicateSel(); }));
   C("note.mute", "Mute the selected notes", "Notes", "silence", N([](ui::PianoRoll* p) { p->muteSel(); }));
-  C("note.fold", "Fold: only the rows that hold notes", "Notes", "fold rows pitches ableton", N([](ui::PianoRoll* p) { p->setFold(!p->fold); }), [A] { return A->pianoRoll()->isOpen() && A->pianoRoll()->fold; });
+  C("note.fold", "Fold: only the key's rows and the rows that hold notes", "Notes", "fold rows pitches ableton", N([](ui::PianoRoll* p) { p->setFold(!p->foldOn()); }), [A] { return A->pianoRoll()->isOpen() && A->pianoRoll()->foldOn(); });
   for (int i = 0; i < ui::PianoRoll::kTools; ++i) {
     const std::string name = ui::PianoRoll::toolName((ui::PianoRoll::Tool)i);
     C(("note.tool" + std::to_string(i + 1)).c_str(), (name + " tool").c_str(), "Notes", "tool", N([i](ui::PianoRoll* p) { p->setTool((ui::PianoRoll::Tool)i); }));
   }
+  installDawCommands(app);
+  for (const char* id : kNoKey) R.setKey(id, Key::Unknown, 0);
   for (const KeyLine& k : kKeys) R.setKey(k.id, k.key, k.mods, k.where);
-  R.setKey("view.hud", Key::Unknown, 0);  // its key and the next one's belong to Time Machine and New instrument track
-  R.setKey("arr.placeAudio", Key::Unknown, 0);
   R.second.clear();
   for (const KeyLine& k : kSecond) R.second.push_back({k.id, k.key, k.mods, k.where});
 

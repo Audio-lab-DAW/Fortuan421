@@ -129,9 +129,9 @@ int main(int argc, char** argv) {
   check(S && S->tracks.size() >= 30, "30+ tracks");
   ui::MixerPanel* M = A->mixer();
   check(M && M->hidden(), "the Mixer starts closed");
-  app.key({true, false, Key::X, 0});
+  app.key({true, false, Key::M, kPrimary | kAlt});
   settle(0.3);
-  check(!M->hidden(), "X opens the Mixer");
+  check(!M->hidden(), "Cmd/Ctrl+Alt+M opens the Mixer");
   check(M->strips().size() == S->tracks.size() && M->master(), "one strip per track (" + std::to_string(M->strips().size()) + ") and the Master");
   check(A->engine().scopesOn, "the engine sends stereo pictures while the Mixer is open");
   shot("mixer-open");
@@ -190,8 +190,8 @@ int main(int argc, char** argv) {
     check(hv->pushed() >= 60, "every meter line becomes a column (" + std::to_string(hv->pushed()) + " in 3 s)");
     check(hv->columnsDrawn > 0 && hv->columnsDrawn <= (int)hv->pushed() + 2, "each column is drawn into the ring once (" + std::to_string(hv->columnsDrawn) + ")");
     using HV = ui::HistoryView;  // the old app's heat map: blue is quiet, yellow and red are loud (it was all green once)
-    check(HV::heatColor(0.22f) == 0xff2f6bff && HV::heatColor(0.65f) == 0xffffd23f && HV::heatColor(1) == 0xffff5f46 && hv->heat,
-          "the scrolling wave has its heat colours");
+    check(HV::heatColor(0.22f) == 0xff2f6bff && HV::heatColor(0.65f) == 0xffffd23f && HV::heatColor(1) == 0xffff5f46, "the heat colours are the old app's");
+    check(hv->scheme() == ui::PicScheme::Track, "the scrolling wave is in the channel's colour");
     int moved = 0, jumps = 0;
     for (size_t i = 61; i < histPos.size(); ++i) {  // after the first second
       double d = histPos[i] - histPos[i - 1];
@@ -348,7 +348,8 @@ int main(int argc, char** argv) {
     check(sl != nullptr, "the speaker button opens the output volume");
     if (sl) {
       const SkRect r = sl->winRect();
-      check(r.bottom() < M->winRect().top() || M->winRect().top() < 70, "it floats above the Mixer");
+      // above the Mixer when its 64 points, 6 of air and 4 from the window's top fit there (MixerPanel::openVolume), else on it
+      check(r.bottom() < M->winRect().top() || M->winRect().top() < 74, "it floats above the Mixer (its foot at " + std::to_string((int)r.bottom()) + ", the Mixer's top at " + std::to_string((int)M->winRect().top()) + ")");
       drag(r.left() + 7 + (r.width() - 14) * 0.4f, r.centerY(), r.left() + 7 + (r.width() - 14) * 0.7f, r.centerY());
       check(std::fabs(got - 0.7f) < 0.01f && M->volumeSlider(), "its slider sets the volume and it stays open (" + std::to_string(got) + ")");
       shot("mixer-volume");
@@ -376,6 +377,15 @@ int main(int argc, char** argv) {
   std::function<void(ui::View*)> find = [&](ui::View* v) { for (auto& k : v->children()) { if (!tile && k->tip == "Compressor") tile = k.get(); find(k.get()); } };
   if (M->lastLayer) find(M->lastLayer);
   check(tile != nullptr, "the grid has a Compressor tile");
+  if (tile && M->lastLayer) {  // Ilja, 24 Dec 2026: an effect looks there as it does on a channel, at the same size
+    const SkRect tr = tile->frame(), lr = M->lastLayer->frame();
+    check(std::fabs(tr.height() - s0->fxRect(0).height()) < 0.01f && std::fabs(tr.width() - 80) < 0.01f,
+          "an effect in the grid is as large as a channel's tile at the standard width (" + std::to_string((int)tr.width()) + " x " + std::to_string((int)tr.height()) + ")");
+    check(lr.height() < 480 && lr.width() < 640, "the grid is small (" + std::to_string((int)lr.width()) + " x " + std::to_string((int)lr.height()) + ", it was 560 x 880)");
+    const SkRect wr = M->lastLayer->winRect();
+    const SkSize ws = app.ui().size();
+    check(wr.left() >= 0 && wr.top() >= 0 && wr.right() <= ws.width() + 0.5f && wr.bottom() <= ws.height() + 0.5f, "and whole in the window");
+  }
   bool silent = false, delay = false;
   for (auto& [cat, types] : ui::fxCategories()) for (auto& t : types) delay |= t == "sdly";
   for (auto& [cat, types] : ui::fxCategories()) for (auto& t : types) silent |= t == "rmat" || t == "cortex";
@@ -460,6 +470,7 @@ int main(int argc, char** argv) {
     bm.allocPixels(surf->imageInfo());
     surf->readPixels(bm.pixmap(), 0, 0);
     int green = 0, n = 0;
+    if (cap.height() < 4) cap = SkRect::MakeLTRB(cap.left(), cap.centerY() - 2, cap.right(), cap.centerY() + 1.5f);  // the Column's cap is a thin line: its middle row
     for (float yy = cap.top() + 1.5f; yy < cap.bottom() - 1; yy += 1)
       for (float xx = cap.left() + 2; xx < cap.right() - 2; xx += 1) {
         SkColor c = bm.getColor((int)(w.left() + xx), (int)(w.top() + yy));
@@ -475,16 +486,16 @@ int main(int argc, char** argv) {
   // task WLP: the transport bar and the Map sit under the devices dock now, so the arrangement (the Mixer's room) is shorter
   check(M->panelHeight() > 300 && !M->master()->shortMaster(), "dragged tall again, the Master is a full strip (" + std::to_string(M->panelHeight()) + ")");
 
-  // task NPF: the other scrolling pictures (stereo field, spectrogram) fill and scroll too
-  for (int k : {2, 3}) {
+  // the other scrolling picture, the spectrogram, fills and scrolls too
+  for (int k : {ui::MixerOpts::kSgram}) {
     M->opts.pic = k;
     M->optsChanged();
     ui::HistoryView* hv = s0->historyView();
     app.key({true, false, Key::Space, 0});
     for (int i = 0; i < 60; ++i) frame();
-    check(!hv->hidden() && hv->kind() == (k == 2 ? ui::HistoryView::Field : ui::HistoryView::Spectrum) && hv->pushed() >= 20,
+    check(!hv->hidden() && hv->kind() == ui::HistoryView::Spectrum && hv->pushed() >= 20,
           std::string("the ") + ui::HistoryView::kindName(hv->kind()) + " fills (" + std::to_string(hv->pushed()) + " columns)");
-    shot(k == 2 ? "mixer-field" : "mixer-spectrogram");
+    shot("mixer-spectrogram");
     app.key({true, false, Key::Space, 0});
     settle(1.0);
   }
@@ -502,7 +513,7 @@ int main(int argc, char** argv) {
     check(withC >= 0 && without >= 0 && !wrong, "only strips with a compressor, limiter, gate or ducker have the bar");
     if (withC >= 0) {
       ui::MeterView* rv = M->strips()[withC]->reductionView();
-      check(!rv->frame().intersects(M->strips()[withC]->capRect()), "the bar is clear of the fader cap");
+      check(rv->frame().left() >= M->strips()[withC]->faderRect().right() + 2 && rv->frame().right() <= M->strips()[withC]->stripW(), "the bar stands beside the level, inside the channel");
       app.key({true, false, Key::Space, 0});
       for (int i = 0; i < 40; ++i) frame();
       check(rv->shownLevel() > 0.02f, "it moves while the song plays (" + std::to_string(rv->shownLevel()) + ")");
@@ -556,6 +567,57 @@ int main(int argc, char** argv) {
     ui::MixerRate::hz = hz0;
     ui::MeterView::fall = fall0;
   }
+  {  // the spectrogram's detail (Ilja, 23 Dec 2026: "it just looks pixelated"): 64 pitches instead of 8, drawn smooth
+    auto sine = [](double hz, double hz2 = 0) {
+      std::vector<int8_t> sc;
+      for (int i = 0; i < 256; ++i) {
+        const double v = std::sin(i * 2 * 3.14159265 * hz / 48000) * (hz2 > 0 ? 0.6 : 1) + (hz2 > 0 ? std::sin(i * 2 * 3.14159265 * hz2 / 48000) * 0.4 : 0);
+        sc.push_back((int8_t)std::lround(v * 127)); sc.push_back((int8_t)std::lround(v * 127));
+      }
+      return sc;
+    };
+    auto top = [&](double hz) {
+      float rows[ui::kPicFine];
+      ui::picFine(sine(hz), 0.9f, rows);
+      int b = 0;
+      for (int i = 1; i < ui::kPicFine; ++i) if (rows[i] > rows[b]) b = i;
+      return b;
+    };
+    std::string where;
+    bool rising = true;
+    int last = -1;
+    for (double hz : {500., 1000., 1500., 2000., 3000., 4000., 6000., 8000., 12000., 16000.}) {
+      const int r = top(hz);
+      rising = rising && r > last;
+      last = r;
+      where += std::to_string(r) + " ";
+    }
+    check(ui::kPicFine == 64 && rising && last < ui::kPicFine, "the spectrogram has 64 pitches: ten notes from 500 Hz to 16 kHz each stand on a row of their own (rows " + where + ")");
+    float quiet[ui::kPicFine], loud[ui::kPicFine];
+    ui::picFine(sine(2000), 0.05f, quiet);
+    ui::picFine(sine(2000), 0.9f, loud);
+    const int r2 = top(2000);
+    check(loud[r2] > quiet[r2] + 0.2f && loud[r2] > 0.8f && loud[(r2 + 20) % ui::kPicFine] < 0.35f, "a loud note is bright on its row and dark away from it (" + std::to_string(loud[r2]) + " loud, " + std::to_string(quiet[r2]) + " quiet, " + std::to_string(loud[(r2 + 20) % ui::kPicFine]) + " 20 rows away)");
+    M->opts.pic = ui::MixerOpts::kSgram;
+    M->optsChanged();
+    for (int i = 0; i < 110; ++i) {  // a rising sweep over a held note, with a click now and then
+      std::vector<std::pair<std::string, song::Meter>> ms;
+      for (size_t t = 0; t < S->tracks.size(); ++t) {
+        song::Meter q;
+        q.l = q.r = 0.7f;
+        q.rms = 0.5f;
+        q.scope = sine(200 * std::pow(60.0, ((i + (int)t * 9) % 110) / 110.0), 3000);
+        if ((i + (int)t) % 24 == 0) for (size_t f = 0; f < q.scope.size(); ++f) q.scope[f] = (int8_t)((f * 2654435761u >> 13) % 255 - 127);
+        ms.push_back({S->tracks[t].id, q});
+      }
+      M->metersIn(ms);
+      now += 1 / 30.0; app.draw(surf->getCanvas(), W, H, 1, now);
+    }
+    shot("mixer-spectrogram-sweep");
+    settle(2);
+    M->opts.pic = ui::MixerOpts::kWave;
+    M->optsChanged();
+  }
   {  // the EQ curve: a still picture, worked out once per change of the track's effects
     M->opts.pic = ui::MixerPanel::picOf("eq");
     M->optsChanged();
@@ -565,7 +627,7 @@ int main(int argc, char** argv) {
       for (size_t k = 0; k < S->tracks[i].fx.size(); ++k) if (S->tracks[i].fx[k].type == "eq") { ei = (int)i; slot = (int)k; break; }
     ui::MixerStrip* es = nullptr;
     for (ui::MixerStrip* q : M->strips()) if (q->track() == ei) es = q;
-    check(es && !es->picRect().isEmpty() && es->historyView()->hidden() && es->scopeView()->hidden(), "EQ curve picture on the strips");
+    check(es && !es->picRect().isEmpty() && es->historyView()->hidden() && es->picView()->hidden(), "EQ curve picture on the strips");
     if (es) {
       shot("mixer-eq");
       const int n0 = es->eqDrawn;
@@ -598,11 +660,16 @@ int main(int argc, char** argv) {
     }
   }
   s0 = M->strips()[0];  // a new effect builds the strips again
-  M->opts.pic = 0;
+  M->opts.pic = ui::MixerOpts::kStereo;
   M->optsChanged();
-  check(!s0->scopeView()->hidden() && s0->historyView()->hidden(), "Stereo dots brings back the stereo picture");
-  // the stereo pictures: the engine sends one with about every third meter line; no blank frame between them, a short
-  // afterglow, and the pan box under the fader shows the sound too
+  check(!s0->picView()->hidden() && s0->picView()->kind() == ui::PicView::Stereo && s0->historyView()->hidden(), "Stereoscope: the large stereo picture");
+  check(s0->panPlain() && s0->panScope()->hidden() && s0->panPic()->hidden() && s0->panRect().height() < 16, "under the large stereoscope the pan is a plain line");
+  shot("mixer-stereoscope");
+  M->opts.pic = ui::MixerOpts::kWave;
+  M->optsChanged();
+  check(!s0->panPlain() && s0->panRect().height() > 20, "with another picture the pan is a screen again");
+  // the pan screens' stereo pictures: the engine sends a look with about every third meter line; no blank frame between
+  // them and a short afterglow. Cross is the standard; Dots and Cross are drawn with the levels
   {
     settle(1);
     song::ScopeHold hold;
@@ -613,32 +680,63 @@ int main(int argc, char** argv) {
       hold.fill("x", q.l, q.r, q.scope);
       s0->meter(q);
     };
-    ui::MeterView *dots = s0->scopeView(), *pan = s0->panScope();
+    ui::MeterView* pan = s0->panScope();
     auto newest = [&](ui::MeterView* v) {
       std::vector<SkRect> r; std::vector<SkColor> a, b;
       v->quads(app.ui().theme(), r, a, b);
       return r.size();
     };
-    check(dots->clouds() == 0 && pan->clouds() == 0 && !pan->hidden(), "stopped: both stereo pictures are empty");
-    size_t least = 1e6, leastPan = 1e6;
-    for (int i = 0; i < 60; ++i) {
-      line(i % 3 == 0, 0.8f, 0.5f, i);
-      now += 1 / 30.0; app.draw(surf->getCanvas(), W, H, 1, now);
-      least = std::min(least, newest(dots)); leastPan = std::min(leastPan, newest(pan));
+    check(M->opts.scope == ui::PicView::Cross && !pan->hidden() && !pan->folded && s0->panPic()->hidden(), "Cross is the standard stereo picture, in every pan screen");
+    check(pan->clouds() == 0, "stopped: the pan screen is empty");
+    for (int kind : {ui::PicView::Cross, ui::PicView::Dots}) {
+      M->opts.scope = kind;
+      M->optsChanged();
+      size_t leastPan = 1e6;
+      for (int i = 0; i < 60; ++i) {
+        line(i % 3 == 0, 0.8f, 0.5f, i);
+        now += 1 / 30.0; app.draw(surf->getCanvas(), W, H, 1, now);
+        leastPan = std::min(leastPan, newest(pan));
+      }
+      const std::string nm = ui::PicView::scopeName(kind);
+      check(!pan->hidden() && pan->folded == (kind == ui::PicView::Dots) && leastPan >= 30, nm + " in the pan: no blank frame between two looks (" + std::to_string(leastPan) + " dots at least)");
+      check(pan->clouds() == 7, nm + ": the last looks stay as an afterglow");
+      check(newest(pan) <= 64 * 4, nm + ": the afterglow stays cheap (" + std::to_string(newest(pan)) + " dots)");
+      if (kind == ui::PicView::Cross) {  // every dot stays inside the diamond
+        std::vector<SkRect> r; std::vector<SkColor> a, b;
+        pan->quads(app.ui().theme(), r, a, b);
+        const SkRect pb = pan->bounds();
+        int outside = 0;
+        for (const SkRect& q : r) outside += std::fabs(q.centerX() - pb.centerX()) / (pb.width() / 2 - 2) + std::fabs(q.centerY() - pb.centerY()) / (pb.height() / 2 - 2) > 1.05f;
+        check(!r.empty() && outside == 0, "Cross: every dot is inside the diamond (" + std::to_string(outside) + " of " + std::to_string(r.size()) + " outside)");
+      }
+      shot(std::string("mixer-pan-") + ui::PicView::scopeId(kind));
+      line(false, 0, 0, 0);
+      settle(1);
+      check(pan->clouds() == 0, nm + ": after the sound the afterglow fades out");
     }
-    check(least >= 60 && leastPan >= 40, "no blank frame between two stereo pictures (" + std::to_string(least) + " and " + std::to_string(leastPan) + " dots at least)");
-    check(dots->clouds() == 7 && pan->clouds() == 7, "the last pictures stay as an afterglow");
-    check(newest(dots) <= 64 * 4, "the afterglow stays cheap (" + std::to_string(newest(dots)) + " dots)");
-    shot("mixer-pan-scopes");
-    line(false, 0, 0, 0);
-    settle(1);
-    check(dots->clouds() == 0 && pan->clouds() == 0, "after the sound the afterglow fades out");
     int n = 0;
     for (int i = 0; i < 30; ++i) n += frame();
     check(n == 0, "and the Mixer rests (" + std::to_string(n) + " frames)");
+    // the six other kinds are a small picture of their own in the pan screen
+    app.key({true, false, Key::Space, 0});
+    for (int kind = 0; kind < ui::PicView::kScopes; ++kind) {
+      if (kind == ui::PicView::Dots || kind == ui::PicView::Cross) continue;
+      M->opts.scope = kind;
+      M->optsChanged();
+      ui::PicView* pp = s0->panPic();
+      const int f0 = pp->frames;
+      for (int i = 0; i < 60; ++i) frame();
+      check(pan->hidden() && !pp->hidden() && pp->kind() == ui::PicView::Stereo && pp->look().scope == kind && pp->look().inPan && pp->frames > f0,
+            std::string(ui::PicView::scopeName(kind)) + " in the pan screens moves (" + std::to_string(pp->frames - f0) + " frames in a second)");
+      shot(std::string("mixer-pan-") + ui::PicView::scopeId(kind));
+    }
+    app.key({true, false, Key::Space, 0});
+    settle(3);
+    check(!s0->panPic()->moving(), "the pan's stereo picture rests after the sound stops");
+    M->opts.scope = ui::PicView::Cross;
     M->opts.panKind = 2;
     M->optsChanged();
-    check(pan->hidden() , "a pan dial has no stereo picture");
+    check(pan->hidden() && s0->panPic()->hidden(), "a pan dial has no stereo picture");
     M->opts.panKind = 1;
     M->optsChanged();
     app.key({true, false, Key::Space, 0});
@@ -652,66 +750,252 @@ int main(int argc, char** argv) {
     ui::MeterView::maxGhosts = 6;
     M->optsChanged();
     std::printf("stereo pictures: %.2f ms a frame with afterglow and pan screens, %.2f ms without\n", with, without);
+    // what each picture costs while the song plays (the drawing of the whole window, a frame)
+    for (int pc : ui::MixerOpts::kPicOrder) {
+      M->opts.pic = pc;
+      M->optsChanged();
+      for (int i = 0; i < 60; ++i) frame();
+      std::printf("picture %-12s %.2f ms a frame\n", ui::MixerPanel::picName(pc), cost());
+    }
+    for (int kind = 0; kind < ui::PicView::kScopes; ++kind) {
+      M->opts.pic = ui::MixerOpts::kWave;
+      M->opts.scope = kind;
+      M->optsChanged();
+      for (int i = 0; i < 60; ++i) frame();
+      std::printf("pan screens %-10s %.2f ms a frame\n", ui::PicView::scopeName(kind), cost());
+    }
+    M->opts.scope = ui::PicView::Cross;
+    M->optsChanged();
     app.key({true, false, Key::Space, 0});
     settle(1);
   }
   s0 = M->strips()[0];
-  M->opts.pic = 1;
+  M->opts.pic = ui::MixerOpts::kWave;
   M->optsChanged();
 
-  // the old app's other pictures, a channel's own picture, and the menu of a right-click on one
+  // the pictures that tell you something, a channel's own picture, and the menus
   {
+    using MO = ui::MixerOpts;
+    using PV = ui::PicView;
     app.key({true, false, Key::Space, 0});
-    M->opts.pic = 4;
-    M->optsChanged();
-    for (int i = 0; i < 40; ++i) frame();
     ui::PicView* pv = s0->picView();
-    check(!pv->hidden() && pv->kind() == ui::PicView::Levels && s0->historyView()->hidden() && s0->scopeView()->hidden() && pv->frames > 5, "Level meters picture moves (" + std::to_string(pv->frames) + " frames)");
-    shot("mixer-pic-levels");
-    M->opts.pic = 5;
-    M->optsChanged();
-    for (int i = 0; i < 40; ++i) frame();
-    check(pv->kind() == ui::PicView::Bars, "Spectrum picture");
-    shot("mixer-pic-spectrum");
-    M->opts.pic = 6;
-    for (int a = 0; a < ui::PicView::kAnims; ++a) {
-      M->opts.anim = a;
+    struct Want { int pic; PV::Kind kind; const char* name; };
+    for (const Want& w : {Want{MO::kTone, PV::Tone, "tone"}, Want{MO::kClash, PV::Clash, "clash"}, Want{MO::kPunch, PV::Punch, "punch"}, Want{MO::kRide, PV::Ride, "ride"}, Want{MO::kSpec, PV::Spectrum, "spectrum"}}) {
+      M->opts.pic = w.pic;
       M->optsChanged();
-      for (int i = 0; i < 70; ++i) frame();
-      check(pv->kind() == ui::PicView::Fun && pv->anim() == a, std::string("fun picture: ") + ui::PicView::animName(a));
-      shot(std::string("mixer-pic-") + ui::PicView::animId(a));
+      pv = s0->picView();
+      const int f0 = pv->frames;
+      for (int i = 0; i < 150; ++i) frame();
+      check(!pv->hidden() && pv->kind() == w.kind && s0->historyView()->hidden() && pv->frames > f0 + 5, std::string(ui::MixerPanel::picName(w.pic)) + " picture moves (" + std::to_string(pv->frames - f0) + " frames)");
+      if (w.pic == MO::kClash) check(M->clashLive, "while a Clash picture shows, the channels measure their three bands");
+      else check(!M->clashLive, "without a Clash picture nothing is measured for it");
+      shot(std::string("mixer-pic-") + w.name);
     }
     app.key({true, false, Key::Space, 0});
     settle(6);
     const int f0 = pv->frames;
     settle(1);
-    check(!pv->moving() && pv->frames == f0, "a fun picture rests after the sound stops: no more frames");
-    M->opts.pic = 1;
+    check(!pv->moving() && pv->frames == f0, "a picture rests after the sound stops: no more frames");
+    {  // the measurements, each on a sound whose answer is known (a view in no window: its clock is the one given here)
+      auto tone = [](double hz, float amp = 0.9f) {  // 256 frames of a sine at 48 kHz, as the engine sends them: scaled to their own peak
+        std::vector<int8_t> sc;
+        for (int i = 0; i < 256; ++i) { const int v = (int)std::lround(std::sin(i * 2 * 3.14159265 * hz / 48000) * 127); sc.push_back((int8_t)v); sc.push_back((int8_t)v); }
+        (void)amp;
+        return sc;
+      };
+      auto view = [&](PV::Kind k, int scope = PV::Cross) {
+        auto q = std::make_unique<ui::PicView>();
+        PV::Look l = pv->look();
+        l.scope = scope;
+        q->set(k, l);
+        return q;
+      };
+      auto run = [&](ui::PicView* q, float l, float r, float rms, const std::vector<int8_t>& sc, int from, int n) {
+        for (int i = from; i < from + n; ++i) { q->push(l, r, rms, sc); q->tick(-1 + i * .034); }  // (in no window: its clock is the one given here)
+      };
+      auto q = view(PV::Tone);
+      run(q.get(), .9f, .9f, .6f, tone(187.5), 1, 40);  // one cycle in the 256 frames: the lowest the look can tell
+      check(q->tone(0) > .7f && q->tone(0) > q->tone(1) + .3f && q->tone(0) > q->tone(2) + .5f, "Tone: a low note stands in the low band (" + std::to_string(q->tone(0)) + ", " + std::to_string(q->tone(1)) + ", " + std::to_string(q->tone(2)) + ")");
+      q = view(PV::Tone);
+      run(q.get(), .9f, .9f, .6f, tone(1500), 1, 40);
+      check(q->tone(1) > .7f && q->tone(1) > q->tone(0) + .3f && q->tone(1) > q->tone(2) + .3f, "Tone: a note at 1.5 kHz stands in the middle band (" + std::to_string(q->tone(0)) + ", " + std::to_string(q->tone(1)) + ", " + std::to_string(q->tone(2)) + ")");
+      q = view(PV::Tone);
+      run(q.get(), .9f, .9f, .6f, tone(9000), 1, 40);
+      check(q->tone(2) > .7f && q->tone(2) > q->tone(1) + .3f, "Tone: a note at 9 kHz stands in the high band (" + std::to_string(q->tone(0)) + ", " + std::to_string(q->tone(1)) + ", " + std::to_string(q->tone(2)) + ")");
+      q = view(PV::Punch);
+      run(q.get(), .25f, .25f, .25f, {}, 1, 90);          // a steady sound: no punch
+      const float steady = q->punchDb();
+      run(q.get(), 1, 1, .25f, {}, 91, 1);                // one hit, 12 dB over the body
+      run(q.get(), .25f, .25f, .25f, {}, 92, 5);
+      check(std::fabs(steady) < 0.5f && std::fabs(q->punchDb() - 12) < 1.5f, "Punch: a hit 12 dB over a steady sound reads 12 dB (" + std::to_string(steady) + " before, " + std::to_string(q->punchDb()) + " after)");
+      run(q.get(), .25f, .25f, .25f, {}, 97, 120);
+      check(q->punchDb() < 1.5f, "Punch: the held hit lets go again (" + std::to_string(q->punchDb()) + ")");
+      q = view(PV::Ride);
+      run(q.get(), .3f, .3f, .2f, {}, 1, 120);            // four seconds at one level
+      const int calm = q->rideOut(), pts = q->ridePoints();
+      run(q.get(), .9f, .9f, .8f, {}, 121, 30);           // then 12 dB louder for a second
+      check(pts >= 15 && calm == 0 && q->rideOut() >= 3, "Ride: a steady level stays in the band, a jump of 12 dB leaves it (" + std::to_string(pts) + " points, " + std::to_string(calm) + " out, then " + std::to_string(q->rideOut()) + ")");
+      // the stereoscope: the same sound left and right, then opposite, then only left
+      auto feed = [&](int l, int r, int scope = PV::Cross) {
+        std::vector<int8_t> sc;
+        for (int i = 0; i < 256; ++i) { const int v = (i / 8) % 2 ? 1 : -1; sc.push_back((int8_t)(v * l)); sc.push_back((int8_t)(v * r)); }
+        auto w = view(PV::Stereo, scope);
+        run(w.get(), std::abs(l) / 127.f, std::abs(r) / 127.f, -1, sc, 1, 40);
+        return w;
+      };
+      q = feed(100, 100);
+      check(q->correlation() > .95f && q->width01() < .05f && std::fabs(q->balance()) < .05f, "mono: phase +1, width 0, balance centre");
+      q = feed(100, -100);
+      check(q->correlation() < -.9f && q->width01() > .9f, "opposite sides: phase -1");
+      q = feed(100, 0);
+      check(q->balance() < -.9f, "only left: balance left");
+      // where the sound is, for the kinds that show a shape: the middle place for mono, the left one for left only, the
+      // outer ones for a sound that is out of phase
+      const int mid = (PV::kPlaces - 1) / 2, side = mid / 2;
+      auto top = [&](ui::PicView* w) { int b = 0; for (int i = 1; i < PV::kPlaces; ++i) if (w->place(i) > w->place(b)) b = i; return b; };
+      q = feed(100, 100, PV::Curve);
+      check(std::abs(top(q.get()) - mid) <= 1, "Curve: mono stands in the middle (place " + std::to_string(top(q.get())) + " of " + std::to_string(PV::kPlaces) + ")");
+      q = feed(100, 0, PV::Outline);
+      check(std::abs(top(q.get()) - (mid - side)) <= 1, "Outline: left only stands on the left line (place " + std::to_string(top(q.get())) + ")");
+      q = feed(100, -100, PV::Rays);
+      check(top(q.get()) <= 1 || top(q.get()) >= PV::kPlaces - 2, "Rays: out of phase stands at the far side (place " + std::to_string(top(q.get())) + ")");
+      for (int k = 0; k < PV::kScopes; ++k) check(PV::scopeOf(PV::scopeId(k)) == k && std::string(PV::scopeName(k)).size() > 2, std::string("stereo picture ") + PV::scopeId(k) + " has its name");
+      check(PV::scopeOf("") == PV::Cross && PV::scopeOf("nonsense") == PV::Cross, "an unknown stereo picture is Cross");
+    }
+    {  // Clash finds the channel that sits in the same place. Two channels get the same low sound, a third a high one
+      M->opts.pic = MO::kClash;
+      M->optsChanged();
+      song::Song* Sc = M->song();
+      std::vector<int> leaves;
+      for (size_t i = 0; i < Sc->tracks.size(); ++i) if (Sc->tracks[i].kind != "group" && Sc->tracks[i].kind != "return" && M->audible((int)i)) leaves.push_back((int)i);
+      check(leaves.size() >= 3 && M->clashLive, "three channels to compare");
+      if (leaves.size() >= 3) {
+        auto sine = [](double hz) { std::vector<int8_t> sc; for (int i = 0; i < 256; ++i) { const int v = (int)std::lround(std::sin(i * 2 * 3.14159265 * hz / 48000) * 127); sc.push_back((int8_t)v); sc.push_back((int8_t)v); } return sc; };
+        const int a = leaves[0], b = leaves[1], c = leaves[2];
+        for (int i = 0; i < 90; ++i) {
+          std::vector<std::pair<std::string, song::Meter>> ms;
+          for (int t : {a, b, c}) { song::Meter q; q.l = q.r = .7f; q.rms = .5f; q.scope = sine(t == c ? 9000 : 187.5); ms.push_back({Sc->tracks[(size_t)t].id, q}); }
+          M->metersIn(ms);
+          now += 1 / 30.0; app.draw(surf->getCanvas(), W, H, 1, now);
+        }
+        ui::MixerStrip *sa = M->strips()[(size_t)a], *sb = M->strips()[(size_t)b], *sc2 = M->strips()[(size_t)c];
+        check(M->rivalOf(a) == b && M->rivalOf(b) == a, "Clash: the two channels with the same low sound fight each other (" + std::to_string(M->rivalOf(a)) + ", " + std::to_string(M->rivalOf(b)) + ")");
+        check(sa->picView()->rival().at == 0 && sa->picView()->rival().name == std::to_string(b + 1), "the picture names the other channel by its number, in the low band (\"" + sa->picView()->rival().name + "\", band " + std::to_string(sa->picView()->rival().at) + ")");
+        check(M->rivalOf(c) < 0 && sc2->picView()->rival().at < 0, "the channel with the high sound fights nobody");
+        check(sa->tone(0) > .5f && sc2->tone(2) > .5f && sb->tone(2) < .2f, "each channel's three bands are measured");
+        check(sa->picView()->tone(0) > .5f && sa->picView()->tone(1) < .3f && sc2->picView()->tone(2) > .5f, "and each picture shows its own (" + std::to_string(sa->picView()->tone(0)) + ", " + std::to_string(sa->picView()->tone(1)) + ", " + std::to_string(sa->picView()->tone(2)) + ")");
+        shot("mixer-clash-found");
+        std::vector<std::pair<std::string, song::Meter>> quiet;
+        for (int t : {a, b, c}) quiet.push_back({Sc->tracks[(size_t)t].id, song::Meter{}});
+        for (int i = 0; i < 150; ++i) { M->metersIn(quiet); now += 1 / 30.0; app.draw(surf->getCanvas(), W, H, 1, now); }
+        check(M->rivalOf(a) < 0 && M->rivalOf(b) < 0, "after the sound nobody fights");
+      }
+      settle(2);
+    }
+    M->opts.pic = MO::kWave;
     M->optsChanged();
+    s0 = M->strips()[0];
     auto item = [](std::vector<ui::MenuItem> v, const std::string& l) -> ui::MenuItem {
       for (auto& m : v) if (m.label == l) return m;
       return {};
     };
+    {  // the plain list: the nine pictures in the menu's order, each with its small picture
+      const std::vector<ui::MenuItem> all = M->picItems(-1, true);
+      std::string names;
+      int icons = 0;
+      for (size_t i = 0; i < all.size() && all[i].label != "-"; ++i) { names += all[i].label + ","; icons += all[i].icon ? 1 : 0; }
+      check(names == "Tone,Clash,Punch,Ride,Wave,Spectrum,Spectrogram,EQ curve,Stereoscope," && icons == 9, "the nine pictures: " + names);
+      check(ui::MixerPanel::picOf("field") == MO::kStereo && ui::MixerPanel::picOf("meter") < 0 && ui::MixerPanel::picOf("fun") < 0 && MO::picLive(2) == MO::kStereo && MO::picLive(4) == MO::kWave && MO::picLive(6) == MO::kWave,
+            "pictures that are gone: the stereo field is the stereoscope, level meters and fun follow the Mixer");
+    }
     const int tr = s0->track();
     item(M->picItems(tr, false), "Spectrum").run();
     settle(0.2);
     song::Song* S1 = M->song();
     ui::MixerStrip *own = nullptr, *other = nullptr;
     for (ui::MixerStrip* q : M->strips()) (q->track() == tr ? own : other) = q;
-    check(S1->tracks[tr].mxv == "spec" && own->picture() == 5 && other->picture() == 1, "one channel has its own picture, the others keep the Mixer's");
+    check(S1->tracks[tr].mxv == "spec" && own->picture() == MO::kSpec && other->picture() == MO::kWave, "one channel has its own picture, the others keep the Mixer's");
     check(S1->value().get("tracks").at((size_t)tr).get("mxv").str() == "spec", "it is saved in the song");
-    { const SkRect w = own->winRect(), pr = own->picRect();
+    {  // a right-click on a picture: the menu in two halves, for that channel
+      const SkRect w = own->winRect(), pr = own->picRect();
       app.pointer({PointerEvent::Move, w.left() + pr.centerX(), w.top() + pr.centerY()});
       app.pointer({PointerEvent::Down, w.left() + pr.centerX(), w.top() + pr.centerY(), 1, 1, 0});
       app.pointer({PointerEvent::Up, w.left() + pr.centerX(), w.top() + pr.centerY(), 1, 1, 0});
       settle(0.3);
+      shot("mixer-pic-menu-channel");
+      ui::View* menu = M->lastLayer;
+      check(menu != nullptr && app.ui().hasLayer(menu) && menu->describe() == "Picture menu", "a right-click on the picture opens its menu");
+      // its rows: the two halves side by side, and a click on one gives the channel that picture
+      std::vector<ui::View*> rows;
+      std::function<void(ui::View*)> find = [&](ui::View* v) { for (auto& k : v->children()) { if (k->canFocus() && !k->tip.empty() && k->describe() != k->tip && k->bounds().height() > 30) rows.push_back(k.get()); find(k.get()); } };
+      if (menu) find(menu);
+      auto rowOf = [&](const std::string& n) -> ui::View* { for (ui::View* r : rows) if (r->describe() == n) return r; return nullptr; };
+      ui::View *tone = rowOf("Tone"), *ride = rowOf("Ride"), *wave = rowOf("Wave"), *scope = rowOf("Stereoscope");
+      check(rows.size() == 10 && tone && ride && wave && scope, "nine pictures and \"Like the Mixer\" (" + std::to_string(rows.size()) + " rows)");
+      if (tone && ride && wave && scope) {
+        const SkRect t = tone->winRect(), r2 = ride->winRect(), wv = wave->winRect(), sc = scope->winRect();
+        check(std::fabs(t.left() - r2.left()) < 1 && std::fabs(wv.left() - sc.left()) < 1 && wv.left() > t.right() - 1 && std::fabs(t.top() - wv.top()) < 1 && r2.top() > t.top() && std::fabs(t.width() - wv.width()) < 2,
+              "two halves: Tone to Ride on the left, Wave to Stereoscope on the right, the same width");
+        click(r2.centerX(), r2.centerY());
+        settle(0.3);
+        check(!app.ui().hasLayer(menu) && S1->tracks[tr].mxv == "ride" && own->picture() == MO::kRide, "a click on Ride gives the channel the Ride picture and closes the menu");
+      } else {
+        app.key({true, false, Key::Escape, 0});
+        settle(0.3);
+      }
+      for (ui::MixerStrip* q : M->strips()) if (q->track() == tr) own = q;
+    }
+    {  // the Picture button on the pill: the same menu for every channel, with Off
+      ui::View* menu = M->openPictures(-2, {300, 200});
+      settle(0.3);
       shot("mixer-pic-menu");
-      check(M->lastLayer != nullptr, "a right-click on the picture opens its menu");
-      app.key({true, false, Key::Escape, 0});
-      settle(0.3); }
-    item(M->picItems(-1, false), "Level meters").run();
+      std::vector<ui::View*> rows;
+      std::function<void(ui::View*)> find = [&](ui::View* v) { for (auto& k : v->children()) { if (k->canFocus() && !k->tip.empty() && k->describe() != k->tip && k->bounds().height() > 30) rows.push_back(k.get()); find(k.get()); } };
+      if (menu) find(menu);
+      ui::View *off = nullptr, *punch = nullptr;
+      for (ui::View* r : rows) { if (r->describe() == "Off") off = r; if (r->describe() == "Punch") punch = r; }
+      check(menu && rows.size() == 10 && off && punch, "for every channel: nine pictures and Off");
+      const SkRect a = app.ui().size().isEmpty() ? SkRect::MakeEmpty() : SkRect::MakeWH(app.ui().size().width(), app.ui().size().height());
+      if (menu) check(a.contains(menu->winRect()), "the menu stands whole in the window");
+      if (punch) { const SkRect r = punch->winRect(); click(r.centerX(), r.centerY()); settle(0.3); }
+      check(M->opts.pic == MO::kPunch && M->opts.picture, "Punch for every channel");
+      menu = M->openPictures(-2, {W - 10.f, H - 10.f});  // asked for at the window's corner: it moves in
+      settle(0.2);
+      if (menu) check(a.contains(menu->winRect()) && menu->winRect().width() > 400, "opened near the window's corner the menu still stands whole in it");
+      if (menu) { app.ui().closeLayer(menu); settle(0.1); }
+      menu = M->openPictures(-2, {300, 200});
+      settle(0.2);
+      rows.clear();
+      off = nullptr;
+      if (menu) find(menu);
+      for (ui::View* r : rows) if (r->describe() == "Off") off = r;
+      if (off) { const SkRect r = off->winRect(); click(r.centerX(), r.centerY()); settle(0.3); }
+      check(!M->opts.picture && other->picRect().isEmpty() && !own->picRect().isEmpty(), "Off: no picture, except on the channel with its own");
+      M->opts.picture = true;
+      M->opts.pic = MO::kWave;
+      M->optsChanged();
+      // the stereo picture's drop-down: eight kinds, each with its small picture, a tick on the one in use
+      const std::vector<ui::MenuItem> kinds = M->scopeItems();
+      int icons = 0, ticks = 0;
+      for (const ui::MenuItem& m : kinds) { icons += m.icon ? 1 : 0; ticks += m.checked; }
+      check(kinds.size() == 8 && icons == 8 && ticks == 1 && item(kinds, "Cross").checked, "the stereo picture's drop-down: eight kinds, Cross ticked");
+      item(M->scopeItems(), "By pitch").run();
+      check(M->opts.scope == PV::Pitch && app.frame().prefs.text("mixer.stereoPicture") == "pitch", "choosing one is kept in the settings (" + app.frame().prefs.text("mixer.stereoPicture") + ")");
+      app.frame().prefs.set("mixer.stereoPicture", frame::Json(std::string("rays")));
+      settle(0.2);
+      check(M->opts.scope == PV::Rays, "and the Settings page's choice reaches the Mixer");
+      app.frame().prefs.set("mixer.stereoPicture", frame::Json(std::string("cross")));
+      settle(0.2);
+      check(M->opts.scope == PV::Cross && item(M->picLookItems(-1, true), "Stereo picture").kids.size() == 8, "the same drop-down stands under the colours and the look");
+      app.frame().prefs.set("mixer.picture", frame::Json(std::string("5")));  // a setting of an earlier version: Level meters
+      settle(0.2);
+      check(M->opts.picture && MO::picLive(M->opts.pic) == MO::kWave, "a picture that is gone in the settings: the Wave stands in its place");
+      app.frame().prefs.set("mixer.picture", frame::Json(std::string("2")));
+      settle(0.2);
+    }
+    item(M->picItems(-1, false), "Tone").run();
     settle(0.2);
-    check(M->master()->picture() == 4 && !M->master()->picView()->hidden() && S1->masterMxv == "meter", "the Master can have a picture too");
+    check(M->master()->picture() == MO::kTone && !M->master()->picView()->hidden() && S1->masterMxv == "tone", "the Master can have a picture too");
     shot("mixer-pic-own");
     check(S1->ownPictures() == 2, "two channels have their own");
     for (auto& m : M->picItems(-1, true)) if (m.label == "Reset 2 channels") m.run();
@@ -732,7 +1016,7 @@ int main(int argc, char** argv) {
     M->opts.picCol[1] = ui::PicScheme::Default;
     M->optsChanged();
     s0 = M->strips()[0];
-    // the wave's hit lines, clipping marks and centre line; the stereo dots' extras
+    // the wave's hit lines, clipping marks and centre line; the stereoscope's extras
     pv = s0->picView();
     auto look = [&](const char* l) { item(item(M->picItems(-1, true), "Look").kids, l).run(); };
     for (const char* l : {"Hit lines", "Clipping marker", "Centre line"}) look(l);
@@ -748,59 +1032,46 @@ int main(int argc, char** argv) {
     app.key({true, false, Key::Space, 0});
     for (int i = 0; i < 60; ++i) frame();
     shot("mixer-wave-marks");
-    M->opts.pic = 0;
-    M->optsChanged();
-    check(!s0->scopeView()->hidden() && pv->hidden(), "plain stereo dots stay as they were");
-    for (const char* l : {"Grid lines", "Fading trails", "Phase, balance and width"}) look(l);
-    for (int i = 0; i < 60; ++i) frame();
-    check(s0->scopeView()->hidden() && !pv->hidden() && pv->kind() == ui::PicView::Stereo && pv->dots() > 64, "stereo dots with trails (" + std::to_string(pv->dots()) + " dots)");
-    shot("mixer-stereo-extras");
-    {  // the read-out: the same sound left and right, then opposite, then only left
-      auto feed = [&](int l, int r) {
-        std::vector<int8_t> sc;
-        for (int i = 0; i < 256; ++i) { const int v = (i / 8) % 2 ? 1 : -1; sc.push_back((int8_t)(v * l)); sc.push_back((int8_t)(v * r)); }
-        auto q = std::make_unique<ui::PicView>();  // in no window: its clock is the one given here
-        q->set(ui::PicView::Stereo, ui::PicView::Fly, pv->look());
-        for (int i = 1; i < 40; ++i) { q->push(std::abs(l) / 127.f, std::abs(r) / 127.f, sc); q->tick(-1 + i * .034); }
-        return q;
-      };
-      auto q = feed(100, 100);
-      check(q->correlation() > .95f && q->width01() < .05f && std::fabs(q->balance()) < .05f, "mono: phase +1, width 0, balance centre");
-      q = feed(100, -100);
-      check(q->correlation() < -.9f && q->width01() > .9f, "opposite sides: phase -1");
-      q = feed(100, 0);
-      check(q->balance() < -.9f, "only left: balance left");
-    }
-    item(item(M->picItems(-1, true), "Colours").kids, "Temperature heat map").run();
-    look("Polar view");
-    for (int i = 0; i < 60; ++i) frame();
-    shot("mixer-stereo-polar");
-    // the picture uses its whole box at every channel width
-    M->opts.stTrail = M->opts.stPhase = false;
-    M->opts.picCol[0] = ui::PicScheme::Default;
+    // the large stereoscope in each of the eight kinds, at three channel widths: it uses its whole box
+    M->opts.pic = MO::kStereo;
     const float stripW0 = M->opts.stripW;
-    for (bool polar : {true, false})
+    for (int kind = 0; kind < PV::kScopes; ++kind)
       for (float sw : {64.f, 84.f, 120.f}) {
-        M->opts.stPolar = polar;
+        M->opts.scope = kind;
         M->opts.stripW = sw;
         M->optsChanged();
+        pv = s0->picView();
+        const int fr0 = pv->frames;
         for (int i = 0; i < 60; ++i) frame();
         const SkRect b = pv->bounds();
         const auto g = pv->stereoBox(b.width(), b.height());
-        const float high = polar ? g.ry : 2 * g.ry;
-        check(2 * g.rx >= b.width() - 4.1f && high >= b.height() - 5.1f && g.cy - g.ry >= 0 && g.cy + (polar ? 0 : g.ry) <= b.height(),
-              std::string(polar ? "polar view" : "stereo dots") + " fill the box of a channel " + std::to_string((int)sw) + " wide (" + std::to_string((int)(2 * g.rx)) + " x " +
+        const bool dome = kind == PV::Dots || kind == PV::Outline || kind == PV::Rays;
+        const float high = dome ? g.ry : 2 * g.ry;
+        check(pv->kind() == PV::Stereo && pv->look().scope == kind && pv->frames > fr0 && 2 * g.rx >= b.width() - 4.1f && high >= b.height() - 5.1f && g.cy - g.ry >= 0 && g.cy + (dome ? 0 : g.ry) <= b.height(),
+              std::string(PV::scopeName(kind)) + " moves and fills the box of a channel " + std::to_string((int)sw) + " wide (" + std::to_string((int)(2 * g.rx)) + " x " +
                   std::to_string((int)high) + " of " + std::to_string((int)b.width()) + " x " + std::to_string((int)b.height()) + ")");
-        shot(std::string("mixer-stereo-") + (polar ? "polar-" : "dots-") + std::to_string((int)sw));
+        if (sw == 84.f) shot(std::string("mixer-stereoscope-") + PV::scopeId(kind));
       }
     M->opts.stripW = stripW0;
+    M->opts.scope = PV::Cross;
     M->optsChanged();
+    pv = s0->picView();
+    for (const char* l : {"More lines", "Fading trails", "Phase, balance and width"}) look(l);
+    check(M->opts.stGrid && M->opts.stTrail && M->opts.stPhase, "the stereoscope's extras switch on");
+    for (int i = 0; i < 60; ++i) frame();
+    pv = s0->picView();
+    check(!pv->hidden() && pv->kind() == PV::Stereo && pv->dots() > 64, "the stereoscope with trails (" + std::to_string(pv->dots()) + " dots)");
+    shot("mixer-stereo-extras");
+    item(item(M->picItems(-1, true), "Colours").kids, "Temperature heat map").run();
+    for (int i = 0; i < 60; ++i) frame();
+    shot("mixer-stereo-heat");
     app.key({true, false, Key::Space, 0});
     settle(3);
+    pv = s0->picView();
     check(!pv->moving() && pv->dots() == 0, "the stereo picture rests after the sound stops");
-    M->opts.waveHits = M->opts.waveClip = M->opts.waveCentre = M->opts.stGrid = M->opts.stTrail = M->opts.stPhase = M->opts.stPolar = false;
+    M->opts.waveHits = M->opts.waveClip = M->opts.waveCentre = M->opts.stGrid = M->opts.stTrail = M->opts.stPhase = false;
     M->opts.picCol[0] = ui::PicScheme::Default;
-    M->opts.pic = 1;
+    M->opts.pic = MO::kWave;
     M->optsChanged();
   }
 
@@ -938,17 +1209,24 @@ int main(int argc, char** argv) {
     app.pointer({PointerEvent::Move, 2, 2});
     settle(0.1);
     shot("mixer-menu");
-    auto* map = static_cast<ui::ChannelMap*>(in(menu, "Parts of a channel"));
-    check(map && map->parts().size() == 11, "Mixer menu: the channel with its parts");
+    // The menu builds itself again when it has to step aside from the Mixer (MixerMenu::stepAside), which deletes its
+    // views: the channel's picture is looked up again before every click, never kept over one.
+    auto parts = [&]() -> ui::ChannelMap* { return app.ui().hasLayer(menu) ? static_cast<ui::ChannelMap*>(in(menu, "Parts of a channel")) : nullptr; };
+    check(parts() && parts()->parts().size() == 11, "Mixer menu: the channel with its parts");
     int turned = 0;
-    for (int i = 0; map && i < (int)map->parts().size(); ++i) {
+    for (int i = 0; i < 11; ++i) {
       auto n = [&] { const ui::MixerOpts& o = M->opts; return o.number | o.fx << 1 | o.sends << 2 | o.out << 3 | o.scale << 4 | o.reduction << 5 | o.peak << 6 | o.value << 7 | o.pan << 8 | o.buttons << 9 | o.cables << 10; };
+      auto press = [&] {
+        ui::ChannelMap* map = parts();
+        if (!map || i >= (int)map->parts().size()) return;
+        const SkRect r = map->partRect(i), w = map->winRect();
+        const float k = w.width() / map->bounds().width();
+        click(w.left() + r.centerX() * k, w.top() + r.centerY() * k);
+      };
       const int before = n();
-      const SkRect r = map->partRect(i), w = map->winRect();
-      const float k = w.width() / map->bounds().width();
-      click(w.left() + r.centerX() * k, w.top() + r.centerY() * k);
+      press();
       const int after = n();
-      click(w.left() + r.centerX() * k, w.top() + r.centerY() * k);
+      press();
       turned += (before ^ after) == 1 << i && n() == before;
     }
     check(turned == 11, "Mixer menu: each part of the channel is switched by a click on it, and back");
@@ -971,8 +1249,8 @@ int main(int argc, char** argv) {
     tap("None");
     check(!M->opts.picture, "Mixer menu: no picture");
     tap("On the Master");
-    tap("Level meters");
-    check(S->masterMxv == "meter" && !M->opts.picture, "Mixer menu: a picture on the Master only");
+    tap("Tone");
+    check(S->masterMxv == "tone" && !M->opts.picture, "Mixer menu: a picture on the Master only");
     tap("None");
     check(S->masterMxv.empty(), "Mixer menu: none on the Master");
     tap("On the channels");
@@ -994,8 +1272,13 @@ int main(int argc, char** argv) {
     check(app.ui().topLayer() != menu && app.ui().hasLayer(menu), "Mixer menu: colours and look open beside it");
     shot("mixer-menu-colours");
     if (ui::View* reset = in(app.ui().topLayer(), "Look")) { const SkRect q = reset->winRect(); click(q.centerX(), q.centerY()); settle(0.1); }
-    if (ui::View* grid = in(app.ui().topLayer(), "Grid lines")) { const SkRect q = grid->winRect(); click(q.centerX(), q.centerY()); settle(0.1); }
+    if (ui::View* grid = in(app.ui().topLayer(), "More lines")) { const SkRect q = grid->winRect(); click(q.centerX(), q.centerY()); settle(0.1); }
     check(M->opts.stGrid && app.ui().topLayer() == menu, "Mixer menu: a look chosen there, and the menu is still open");
+    tap("Cross  ▾");
+    check(app.ui().topLayer() != menu && app.ui().hasLayer(menu), "Mixer menu: the stereo pictures open beside it");
+    shot("mixer-menu-stereo");
+    if (ui::View* k = in(app.ui().topLayer(), "By pitch")) { const SkRect q = k->winRect(); click(q.centerX(), q.centerY()); settle(0.1); }
+    check(M->opts.scope == ui::PicView::Pitch && in(menu, "By pitch  ▾") && app.ui().topLayer() == menu, "Mixer menu: a stereo picture chosen there, and its button names it");
     tap("Snapshots");
     check(!app.ui().hasLayer(menu) && app.ui().topLayer(), "Mixer menu: a tool opens and the menu goes");
     app.ui().closeLayersAbove(nullptr);
@@ -1078,13 +1361,15 @@ int main(int argc, char** argv) {
     stand("low", 10, 20, aw - 20, 380, true);
     check(M->lastLayer->winRect().width() > 1000, "Mixer menu: the low shape under a Mixer as wide as the window");
     shut();
-    stand("tall-mixer", 10, 20, aw - 20, 700, true);  // it goes over the devices under the arrangement
+    // a Mixer that fills the arrangement: the menu goes under it, over the devices (the Mixer itself may stand over the devices
+    // too since 24 Dec 2026, so the place is given as it used to be fitted: down to the devices' upper edge)
+    stand("tall-mixer", 10, 0, aw - 20, 476, true);
     shut();
     {  // the Mixer grows under it: folded groups, then wide channels
       std::vector<int> folded;
       for (int i = 0; i < (int)S->tracks.size(); ++i) if (S->tracks[i].kind == "group" && S->tracks[i].depth == 0 && S->setFold(i, true)) folded.push_back(i);
       A->edited(false);
-      stand("grows", 10, 100, 0, 420, true);
+      stand("grows", 10, 74, 0, 402, true);  // (where 10, 100, 420 high used to be fitted above the devices)
       std::function<ui::View*(ui::View*, const std::string&)> in = [&](ui::View* v, const std::string& t) -> ui::View* {
         for (auto& k : v->children()) { if (k->hidden()) continue; if (k->describe() == t) return k.get(); if (ui::View* r = in(k.get(), t)) return r; }
         return nullptr;
@@ -1548,9 +1833,16 @@ int main(int argc, char** argv) {
     settle(0.5);
     fm::Value g = S->value().get("hg").get("g");
     check(g.isNum() && g.num() < -0.5, "after the stop the turn-down is in the song (S.hg.g)");
-    M->resetGuard();
-    check(std::fabs(M->guardDb()) < 1e-6, "Reset puts it back to 0 dB");
+    {  // while the guard is on the Master shows how far it turned down; a click on that puts the Master back
+      const SkRect w = M->master()->winRect(), r = M->master()->toolRect(ui::MixerStrip::GuardReset);
+      check(!r.isEmpty(), "the Master shows the guard's turn-down while the guard is on");
+      click(w.left() + r.centerX(), w.top() + r.centerY());
+      settle(0.1);
+    }
+    check(std::fabs(M->guardDb()) < 1e-6, "a click on it puts the Master back to 0 dB");
     M->setGuard(false);
+    settle(0.1);
+    check(M->master()->toolRect(ui::MixerStrip::GuardReset).isEmpty(), "and it goes with the guard");
   }
   // Touch (stage 7b): while playing, a held fader writes its automation lane through ArrangeScreen::touchParam
   {
@@ -1600,6 +1892,64 @@ int main(int argc, char** argv) {
     click(p.x(), p.y());
     check(A->selTrack == 2, "a click on a channel's name selects its track");
     shot("mixer-selected");
+    {  // Ilja, 23 Dec 2026: a click moves the selection, only Shift selects several, a click on the only selected channel
+       // deselects it, and the Mixer's selection is the arrangement's
+      auto name = [&](int i, uint32_t mods = 0) {
+        const SkPoint z = at(st(i), st(i)->nameRect());
+        app.pointer({PointerEvent::Move, z.x(), z.y()});
+        app.pointer({PointerEvent::Down, z.x(), z.y(), 0, 1, mods});
+        app.pointer({PointerEvent::Up, z.x(), z.y(), 0, 1, mods});
+        settle(0.05);
+      };
+      check(M->isSelected(2) && !M->isSelected(1) && A->trackShown(2), "the selected channel is the arrangement's selected track");
+      name(2);
+      check(!M->isSelected(2) && A->noTrackSelected() && !A->trackShown(2) && A->selTrack == 2, "a click on the only selected channel deselects it, in the arrangement too");
+      name(2);
+      check(M->isSelected(2) && A->trackShown(2), "the next click selects it again");
+      name(1);
+      check(M->isSelected(1) && !M->isSelected(2) && A->selTrack == 1 && A->trackSel.empty(), "a click on another channel moves the selection there");
+      name(2, kPrimary);
+      check(M->isSelected(2) && !M->isSelected(1) && A->trackSel.empty(), "Ctrl or Cmd does not add a channel: only Shift does");
+      name(1);
+      name(2, kShift);
+      check(M->isSelected(1) && M->isSelected(2) && A->trackSel.size() == 2 && A->selTrack == 1 && M->linked() == 2 && !M->linkedMark()->hidden(), "Shift and a click adds a channel, and the pill says 2 linked");
+      shot("mixer-linked");
+      // linked faders: the other one moves by the same dB, and one undo brings both back
+      const double v1 = S->tracks[1].vol, v2 = S->tracks[2].vol;
+      {
+        const SkRect w1 = st(1)->winRect(), fr = st(1)->faderRect();
+        const float cx = w1.left() + fr.centerX(), cy = w1.top() + fr.bottom() - ui::faderPos(v1) * fr.height();
+        app.pointer({PointerEvent::Move, cx, cy});
+        app.pointer({PointerEvent::Down, cx, cy, 0, 1, 0});
+        for (int i = 1; i <= 6; ++i) { app.pointer({PointerEvent::Move, cx, cy + 5.f * i, 0, 1, 0}); frame(); }
+        check(S->tracks[2].vol == v2 && st(2)->capRect().centerY() > st(2)->faderRect().bottom() - ui::faderPos(v2) * st(2)->faderRect().height() + 3, "while a linked fader is dragged the other one's cap moves too");
+        app.pointer({PointerEvent::Up, cx, cy + 30, 0, 1, 0});
+        settle(0.1);
+      }
+      const double k1 = S->tracks[1].vol / v1, k2 = S->tracks[2].vol / v2;
+      check(S->tracks[1].vol < v1 - 0.02 && std::fabs(k1 - k2) < 1e-6, "linked faders move by the same dB (" + std::to_string(k1) + " and " + std::to_string(k2) + ")");
+      S->undo();
+      M->songChanged();
+      settle(0.1);
+      check(std::fabs(S->tracks[1].vol - v1) < 1e-9 && std::fabs(S->tracks[2].vol - v2) < 1e-9, "one undo brings both faders back");
+      name(2, kShift);
+      check(M->isSelected(1) && !M->isSelected(2) && M->linked() == 0 && M->linkedMark()->hidden(), "Shift and a click on a selected one takes it away again");
+      A->setTrackSel({S->tracks[1].id, S->tracks[4].id});  // as Cmd and a click on a track header does
+      settle(0.05);
+      check(M->isSelected(4) && M->isSelected(1) && M->linked() == 2, "tracks selected in the arrangement are the selected channels");
+      name(2);
+      check(M->isSelected(2) && !M->isSelected(1) && !M->isSelected(4) && A->trackSel.empty(), "a plain click leaves one channel selected");
+      // the column: the average is drawn solid and never above the level; the range line follows
+      ui::MeterView* mv = st(1)->meterView();
+      mv->setAverage(0.7f, 0.2f);
+      mv->setLevel(0.5f, 0.6f);
+      settle(0.05);
+      check(std::fabs(mv->average(0) - 0.5f) < 0.01f && std::fabs(mv->average(1) - 0.2f) < 0.01f, "the column's average stays under the level");
+      check(mv->rangeHigh() >= mv->rangeLow() && mv->rangeHigh() > 0.4f, "the column keeps the range of the last moments");
+      mv->setAverage(0, 0);
+      mv->setLevel(0, 0);
+      settle(0.05);
+    }
     p = at(st(1), st(1)->fxRect(0));
     click(p.x(), p.y());
     check(A->selTrack == 1 && !app.ui().topLayer(), "a click on an effect selects its track and opens no menu");
@@ -1610,6 +1960,44 @@ int main(int argc, char** argv) {
     click(p.x(), p.y(), 2);
     settle(0.4);
     check(A->selTrack == 2 && app.devicesDock() && !app.devicesDock()->hidden(), "a double-click on an effect opens its track's devices");
+    {  // the Mixer stands over the devices and the transport bar (Ilja, 24 Dec 2026: "the mixer goes over everything")
+      auto inMixer = [&](SkPoint q) {
+        for (const ui::View* v = app.ui().viewAt(q); v; v = v->parent()) if (v == M) return true;
+        return false;
+      };
+      // made 150 points taller than the room above the devices: it is not fitted back above them
+      const SkRect f0 = M->frame();
+      const float h0 = f0.height(), body0 = h0 - M->tabRect().height();
+      M->setPlace(f0.left(), f0.top(), 0, body0 + std::max(0.f, app.devicesDock()->winRect().top() - M->winRect().bottom()) + 150);
+      settle(0.3);
+      SkRect o = M->winRect();
+      if (!o.intersect(app.devicesDock()->winRect())) o.setEmpty();
+      check(o.height() >= 100, "with the devices open the Mixer keeps its height and stands over them (" + std::to_string((int)o.height()) + " points)");
+      check(inMixer({o.centerX(), o.centerY()}) && inMixer({o.left() + 30, o.bottom() - 30}), "where they do, the pointer is on the Mixer");
+      // and it is the Mixer that is seen there: its slate ground left of the first channel, not the devices' glass
+      const float gx = st(0)->winRect().left() - 3, gy = o.bottom() - 30;
+      shot("mixer-over-devices");
+      SkPixmap pm;
+      surf->peekPixels(&pm);
+      const SkColor seen = pm.getColor((int)gx, (int)gy), want = ui::pageC(0xff15171b);
+      const int apart = std::abs((int)SkColorGetR(seen) - (int)SkColorGetR(want)) + std::abs((int)SkColorGetG(seen) - (int)SkColorGetG(want)) + std::abs((int)SkColorGetB(seen) - (int)SkColorGetB(want));
+      check(o.contains(gx, gy) && apart < 12, "and the Mixer's ground is what shows there (" + std::to_string(apart) + " apart)");
+      // a part of it drawn again there (a level moved) gives the same picture as the whole window drawn again
+      st(0)->invalidate();
+      frame();
+      surf->peekPixels(&pm);
+      const SkColor part = pm.getColor((int)gx, (int)gy);
+      check(part == seen, "a part drawn again there is the same");
+      M->height(h0 + 420);  // and down over the transport bar
+      settle(0.1);
+      SkRect ob = M->winRect();
+      const SkRect bar = app.bottomBar() ? app.bottomBar()->winRect() : SkRect::MakeEmpty();
+      check(!bar.isEmpty() && ob.intersect(bar) && ob.height() > 8 && inMixer({ob.centerX(), ob.centerY()}), "the Mixer stands over the transport bar too");
+      shot("mixer-over-bar");
+      M->setPlace(f0.left(), f0.top(), 0, body0);
+      settle(0.3);
+      check(std::fabs(M->frame().height() - h0) < 1 && std::fabs(M->frame().top() - f0.top()) < 1, "and it is back at its size and place");
+    }
 
     // drag an effect to another channel, then copy one with Alt
     const size_t a0 = S->tracks[2].fx.size(), b0 = S->tracks[1].fx.size();
@@ -1753,36 +2141,34 @@ int main(int argc, char** argv) {
     click(p.x(), p.y());
     settle(0.2);
     check(S->tracks[0].fold == was && !st(1)->hidden(), "and opens it again");
-    {  // A/B on the Master: the mix you leave keeps its settings
-      auto press = [&](ui::MixerStrip::Part q) {
-        SkPoint z = at(M->master(), M->master()->toolRect(q));
-        click(z.x(), z.y());
+    {  // A and B on the pill: the mix you leave keeps its settings; they are lit buttons that keep their size
+      auto press = [&](int k) {
+        const SkRect z = M->mixButton(k)->winRect();
+        click(z.centerX(), z.centerY());
         settle(0.1);
       };
-      const float h0 = M->panelHeight();
-      M->setPanelHeight(420);
-      settle(0.1);
-      if (M->master()->toolRect(ui::MixerStrip::MixA).isEmpty()) check(false, "the Master shows A, B, copy and Loss");
+      check(M->mixButton(0) && M->mixButton(1) && !M->mixButton(0)->winRect().isEmpty(), "A and B are on the Mixer's pill");
+      const SkRect a0 = M->mixButton(0)->winRect(), b0 = M->mixButton(1)->winRect();
       const double v0 = S->tracks[1].vol;
-      press(ui::MixerStrip::MixB);
+      press(1);
       S->setTrackNum(1, "vol", v0 / 2);
       M->commit(false);
-      press(ui::MixerStrip::MixA);
+      press(0);
       check(M->mixAB() == 0 && std::fabs(S->tracks[1].vol - v0) < 1e-6, "Mix A comes back as it was");
-      press(ui::MixerStrip::MixB);
+      press(1);
       check(M->mixAB() == 1 && std::fabs(S->tracks[1].vol - v0 / 2) < 1e-6, "and Mix B keeps its own");
+      check(M->mixButton(0)->winRect() == a0 && M->mixButton(1)->winRect() == b0, "A and B are the same size lit and unlit");
       shot("mixer-ab");
-      press(ui::MixerStrip::MixA);
-      M->setPanelHeight(h0);
-      settle(0.1);
+      press(0);
     }
     {  // the fader designs: right-click a fader, 22 of them, the levels stay beside or behind the cap
       const SkRect f0 = st(1)->faderRect();
       const double g0 = S->tracks[1].vol;
       auto items = M->faderItems();
-      check(items.size() == 22 && items[6].checked && items[0].label == "Classic" && items[21].label == "Flat bars 2", "22 fader designs in the old order, Flat bars in use");
+      check(items.size() == 24 && items[6].checked && items[0].label == "Classic" && items[6].label == "Column" && items[21].label == "Flat bars" && items[22].label == "Twin column" &&
+            items[23].label == "Colour bars", "24 fader designs: the old ones in their order, then Twin column and Colour bars; Column in use");
       bool inside = true;
-      for (int n = 1; n <= 22; ++n) {
+      for (int n = 1; n <= (int)items.size(); ++n) {
         M->faderItems()[n - 1].run();
         for (int k : {4, 5}) st(k)->meterView()->setLevel(0.93f, 0.6f);
         settle(0.05);
@@ -1793,7 +2179,7 @@ int main(int argc, char** argv) {
       check(inside, "every design fits the channel");
       M->faderItems()[6].run();
       settle(0.05);
-      check(st(1)->faderRect() == f0 && S->tracks[1].vol == g0, "Flat bars again: as before");
+      check(st(1)->faderRect() == f0 && S->tracks[1].vol == g0, "Column again: as before");
       SkPoint q = at(st(1), st(1)->faderRect());
       click(q.x(), q.y(), 1, 1);
       settle(0.2);
@@ -1835,17 +2221,20 @@ int main(int argc, char** argv) {
     settle(0.4);
     auto moves = [&](int pic) {
       ui::MixerStrip* s = M->strips()[1];
-      auto drawn = [&] { return pic >= 4 ? s->picView()->frames : s->historyView()->frames; };
+      auto drawn = [&] { return pic == ui::MixerOpts::kWave || pic == ui::MixerOpts::kSgram ? s->historyView()->frames : s->picView()->frames; };
       const int n = drawn();
       for (int i = 0; i < 30; ++i) {
         song::Meter q;
         q.l = q.r = 0.3f + 0.01f * (i % 20);
+        q.rms = q.l * 0.7f;
+        for (int f = 0; f < 256; ++f) { q.scope.push_back((int8_t)std::lround(std::sin(f * (0.05 + 0.01 * (i % 7))) * 127)); q.scope.push_back((int8_t)std::lround(std::sin(f * 0.11 + i) * 100)); }
         M->metersIn({{S->tracks[1].id, q}});
         settle(1 / 30.0);
       }
-      return drawn() - n > 8;
+      return drawn() - n > (pic == ui::MixerOpts::kRide ? 2 : 8);  // (Ride adds a point five times a second)
     };
-    for (int pic : {1, 2, 3, 4, 5, 6}) {
+    for (int pic : ui::MixerOpts::kPicOrder) {
+      if (pic == ui::MixerOpts::kEq) continue;  // it stands still
       M->opts.pic = pic;
       M->optsChanged();
       settle(0.1);
@@ -1864,7 +2253,7 @@ int main(int argc, char** argv) {
       M->optsChanged();
       settle(0.1);
       const bool shown = moves(pic);
-      M->opts.pic = pic == 1 ? 4 : 0;
+      M->opts.pic = pic == ui::MixerOpts::kWave ? ui::MixerOpts::kSpec : ui::MixerOpts::kWave;
       M->optsChanged();
       settle(0.2);
       M->opts.pic = pic;
@@ -1876,7 +2265,7 @@ int main(int argc, char** argv) {
       M->open(true);
       settle(0.2);
       const bool opened = moves(pic);
-      check(before && meters && shown && other && opened, "picture " + std::to_string(pic) + " moves on after Level meters, Picture off, another picture and closing (" +
+      check(before && meters && shown && other && opened, std::string("picture ") + ui::MixerPanel::picName(pic) + " moves on after Level meters, Picture off, another picture and closing (" +
             std::to_string(before) + std::to_string(meters) + std::to_string(shown) + std::to_string(other) + std::to_string(opened) + ")");
     }
     M->opts = keep;
@@ -1990,11 +2379,11 @@ int main(int argc, char** argv) {
   check(!M->hidden(), "Shift+M opens it again");
 
   // close
-  app.key({true, false, Key::X, 0});
+  app.key({true, false, Key::M, kPrimary | kAlt});
   settle(0.2);
   // task WLP: the Map's stereo picture and spectrum keep the frames coming while the song plays and the Map shows
   const bool mapPics = A->playing() && A->mapPanel() && !A->mapPanel()->hidden();
-  check(M->hidden() && A->engine().scopesOn == mapPics, "X closes the Mixer, the stereo pictures stop (unless the Map shows them)");
+  check(M->hidden() && A->engine().scopesOn == mapPics, "Cmd/Ctrl+Alt+M closes the Mixer, the stereo pictures stop (unless the Map shows them)");
   if (mapPics) {
     A->toggleMap();
     settle(0.2);

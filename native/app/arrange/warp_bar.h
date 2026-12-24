@@ -19,6 +19,9 @@ class ArrangeScreen;
 class PicPill;
 class WinTab;
 
+// the loud starts (hits) of a recording, in seconds + shift. sens 0.5 = the plain thresholds; more takes quieter and softer starts
+void loudStarts(const song::Peaks& P, double sens, double shift, std::vector<double>& out);
+
 class WarpBar : public View {
  public:
   explicit WarpBar(ArrangeScreen* s);

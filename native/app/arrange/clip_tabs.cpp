@@ -96,7 +96,7 @@ bool ArrTimeline::tabAt(int ti, SkPoint p, ArrHit* h) const {
     const bool isL = (k.chain < 0 || k.repI == 0) && std::fabs(b - k.start) < reach;
     const bool isR = (k.chain < 0 || k.repI + 1 == k.repN) && std::fabs(b - (k.start + k.len)) < reach;
     if (!isL && !isR) continue;
-    if (k.id == fS->warpClip || (fS->picOn() && k.id == fS->picClip)) continue;  // open in its editor
+    if (k.id == fS->warpClip || fS->picHas(k.id)) continue;  // open in its editor
     Ends e;
     if (!endsOf(ti, (int)j, e)) continue;
     const bool seld = fS->sel.count(k.id) > 0;
@@ -126,7 +126,7 @@ bool ArrTimeline::tabsFor(int& ti, int& ci) const {
   if (!pull && fG != G::None && fG != G::ResizeR && fG != G::ResizeL) return false;  // nothing at the ends while a clip moves
   if (!pull && (fHover.zone == ArrHit::None || fHover.zone == ArrHit::Lane)) return false;
   const std::string& id = pull && !fRep.ids.empty() ? fRep.ids.front() : fHover.clipId;
-  if (id.empty() || id == fS->warpClip || (fS->picOn() && id == fS->picClip)) { ti = ci = -1; return false; }
+  if (id.empty() || id == fS->warpClip || fS->picHas(id)) { ti = ci = -1; return false; }
   if (S->findClip(id, ti, ci)) return true;
   ti = ci = -1;
   return false;
@@ -193,8 +193,8 @@ void ArrTimeline::drawTabs(SkCanvas* c, const Ctx& x, int ti, int ci) {
     c->save();
     c->clipRect(show, false);  // whole pixels where it meets the name strip: no seam
     c->clipRRect(shape, true);
-    c->drawRect(tab, fillP(!th.lk ? shaded(pageC(0xff1e2023)) : ti == fS->selTrack && !fS->masterSelected() ? th.lkSel : th.lkLane));
-    if (!th.lk && ti == fS->selTrack && !fS->masterSelected()) c->drawRect(tab, fillP(withAlpha(th.accent, 0.04f)));
+    c->drawRect(tab, fillP(!th.lk ? shaded(pageC(0xff1e2023)) : fS->trackShown(ti) ? th.lkSel : th.lkLane));
+    if (!th.lk && fS->trackShown(ti)) c->drawRect(tab, fillP(withAlpha(th.accent, 0.04f)));
     const SkColor nameInk = clipFace(c, th, tab, t, k, seld);
     if (!th.lk && !seld && fS->fV.ppb >= 8)  // the clip's thin top edge goes on too
       c->drawRect(SkRect::MakeLTRB(tab.left(), tab.top(), tab.right(), tab.top() + 1), fillP(withAlpha(mix(clipBase(th, t, k), 0xff000000, 0.55f), 0.6f)));

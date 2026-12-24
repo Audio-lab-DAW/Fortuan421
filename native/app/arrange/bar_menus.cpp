@@ -208,6 +208,21 @@ void ArrangeScreen::addControlItems(std::vector<MenuItem>& items, const std::str
   MenuItem h = entry("Hide the " + k->name, [this, id] { hideControl(id, true); });
   h.disabled = k->keep;
   items.push_back(h);
+  // a part of the transport bar: the island it stands on
+  std::string part = id;
+  if (k->group) part = orderKey(k->group);
+  if (const int at = islandOf(part); at >= 0) {
+    MenuItem to;
+    to.label = "Put it";
+    static const char* const names[3] = {"On the left of the bar", "In the centre", "On the right of the bar"};
+    for (int i = 0; i < 3; ++i) {
+      MenuItem m = entry(names[i], [this, part, i] { setIsland(part, i); });
+      m.check = true;
+      m.checked = i == at;
+      to.kids.push_back(std::move(m));
+    }
+    items.push_back(std::move(to));
+  }
   items.push_back(entry("Customise the " + k->name + "…", [this, id] { customiseControl(id); }));
 }
 
@@ -246,7 +261,7 @@ void ArrangeScreen::logoMenu(View* at) {
   addCmd(v, "Quick export: stems", "file.quickStems");
   addCmd(v, "Export settings…", "settings.export");
   v.push_back(line());
-  addCmd(v, "MIDI learn", "ctl.learn", "⌘L");
+  addCmd(v, "MIDI learn", "ctl.learn", "⌘M");
   addCmd(v, "Controllers…", "ctl.mappings");
   addCmd(v, "Kick and bass lab…", "ni.kickBass");
   addCmd(v, "Level journey…", "ni.levelJourney");
@@ -272,6 +287,16 @@ void ArrangeScreen::logoMenu(View* at) {
   v.push_back(r);
   addCmd(v, "Song overview", "view.overview", "⇧O");
   state("Performance mode", "xlt.toggle");
+  {  // Low latency mode lives here; the pill shows a blue dot while it is on (Ilja, 23 Dec 2026)
+    MenuItem l = entry(latency == 0 ? "Low latency mode: off" : latency == 1 ? "Low latency mode: auto" : "Low latency mode: on", [this] { setLatency(latency == 0 ? 2 : 0); });
+    l.sub = "for playing live: the arrangement is drawn simply";
+    l.check = true;
+    l.checked = latency != 0;
+    v.push_back(l);
+    MenuItem when = entry("Low latency mode acts", {});
+    when.kids = latencyItems();
+    v.push_back(when);
+  }
   v.push_back(line());
   addCmd(v, "Interface and DAC…", "settings.audio");
   addCmd(v, "Workshop…", "view.commandsTab");

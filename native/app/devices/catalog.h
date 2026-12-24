@@ -112,6 +112,7 @@ struct DeviceDef {
   fm::Value start;                // an instrument: what a new one starts with ("" preset id: startId)
   std::string startId;
   std::string path, uid;          // a VST3 plug-in of this computer (type plugType(path, uid)); "" = a device of the app
+  std::string cats;               // a plug-in's categories as the scan gave them ("Fx|Reverb"): its picture's mark (plug_marks.h)
   bool plug() const { return !path.empty(); }
   const ParamDef* param(const std::string& k) const;
   const ChoiceDef* choice(const std::string& k) const;

@@ -490,7 +490,8 @@ void PluginHost::event(const std::string& line) {
     if (own) fItself.insert(key);
   }
   // a click, key or scroll went into its own window: from here a window the app opened by itself is a hand on it too
-  if (ev == "editor" && e.find("hand")) { fQuiet.erase(key); fItself.erase(key); return; }
+  // and it is asked for its settings once it rests: many plug-ins do not report a knob that is no parameter (Phase Plant)
+  if (ev == "editor" && e.find("hand")) { fQuiet.erase(key); touched(key); return; }
   if (ev == "editor" && e.find("open") && !e.find("open")->boolean() && fWindows.erase(key)) windowGone(key);
   auto copy = fListen;  // a listener may unlisten
   for (auto& x : copy) {
@@ -557,6 +558,7 @@ std::vector<dev::DeviceDef> browserDefs(const ScanList& l, const std::set<std::s
     d.path = p.path;
     d.uid = p.uid;
     d.group = dev::plugGroup(p.cats);
+    d.cats = p.cats;
     d.desc = p.vendor + (p.vendor.empty() ? "" : " \xC2\xB7 ") + formatName(f) + (p.version.empty() ? "" : " \xC2\xB7 version " + p.version) + (p.ara ? " \xC2\xB7 ARA" : "");
     out.push_back(std::move(d));
   }
@@ -935,8 +937,8 @@ void openPluginEditor(Window& w, PluginHost& h, const Loaded& who, std::function
       if (taken) at.offset(28, 28);
     }
     w.openLayer(std::move(f), at, false, false);
-    shown->begin(h.zoomOf ? h.zoomOf(who.key) : 0);
-    if (opened) opened(shown);
+    if (opened) opened(shown);  // (it puts the window where it stood before: begin() fits it in from there)
+    if (View::alive(shown)) shown->begin(h.zoomOf ? h.zoomOf(who.key) : 0);
   });
 }
 
@@ -951,7 +953,7 @@ void PluginDevice::paint(SkCanvas* c, const Ctx& x) {
 namespace {
 // Ilja, 23 Dec 2026: no header of its own over a plug-in. The window is the plug-in and the strip with the corner under it;
 // its name, gear and X are the two pills that float above the upper edge and go behind it while the pointer is away.
-constexpr float kTabH = 0, kGrip = 11;
+constexpr float kTabH = 0, kGrip = 11, kKeepTop = 48;
 }
 
 EditorFrame::EditorFrame(PluginHost& host, std::string key, std::string name, int w, int h, bool room)
@@ -980,7 +982,7 @@ EditorFrame::EditorFrame(PluginHost& host, std::string key, std::string name, in
   fitTo({0, 0});
   fH.listen(fKey, this, {{}, [this](bool open, int w2, int h2) {
                            if (!open) { fH.unlisten(this); if (onClosed) onClosed(); if (window()) window()->closeLayer(this); return; }
-                           if (w2 > 0 && h2 > 0) setHoleSize(w2, h2);
+                           if (w2 > 0 && h2 > 0) { setHoleSize(w2, h2); refit(); }
                          }});
 }
 
@@ -1130,9 +1132,38 @@ SkSize EditorFrame::roomInApp() const {
   return {std::max(200.f, (s.width() - r.left() - 12) * z), std::max(150.f, (s.height() - r.top() - kTabH - kGrip - 12) * z)};
 }
 
+// The biggest view a window of the app can hold, wherever it stands: under the app's top row, so its pills never lie on the
+// app's own window buttons (Mac mini, 23 Dec 2026: Melodyne filled the app and could be neither moved nor resized).
+SkSize EditorFrame::mostInApp() const {
+  const float z = window()->zoom();
+  const SkSize s = window()->size();
+  return {std::max(200.f, (s.width() - 8) * z), std::max(150.f, (s.height() - kKeepTop - kTabH - kGrip - 4) * z)};
+}
+
+// the plug-in made its view bigger, or the app's window got smaller: it is fitted in again (once per size: it may refuse)
+void EditorFrame::refit() {
+  if (!window() || fGrip || fOpening) return;
+  const SkSize most = mostInApp(), is = hole();
+  if (is.width() <= most.width() + 1 && is.height() <= most.height() + 1) { tuckIn(); return; }
+  if (is == fRefitted.first && window()->size() == fRefitted.second) return;
+  fRefitted = {is, window()->size()};
+  fKeptW = fKeptH = 0;
+  fChosen = false;
+  fOpening = 1;
+  opened();
+}
+
+// its corner back into the app, when all of it has room there
+void EditorFrame::tuckIn() {
+  const SkRect r = winRect();
+  const SkSize s = window()->size(), is = fSized;
+  const SkPoint to{std::min(r.left(), std::max(4.f, s.width() - is.width() - 4)), std::min(r.top(), std::max(4.f + headRoom, s.height() - is.height() - 4))};
+  if (to != SkPoint{r.left(), r.top()}) window()->placeLayer(this, to);
+}
+
 void EditorFrame::opened() {
   if (!window()) { fOpening = 0; return; }
-  const SkSize room = roomInApp();
+  const SkSize room = mostInApp();
   if (fOpening == 1) {
     fOpening = 2;
     const double w = fKeptW > 0 ? fKeptW * fZoom : fPW, h = fKeptH > 0 ? fKeptH * fZoom : fPH;
@@ -1147,6 +1178,7 @@ void EditorFrame::opened() {
   fOpening = 0;
   const double k = std::min(room.width() / fPW, room.height() / fPH);
   if (!fChosen && k < 0.99) setZoom(std::clamp(std::floor(fZoom * k * 50) / 50, 0.5, 3.0), false);
+  else tuckIn();
 }
 
 void EditorFrame::keepSize() {
@@ -1186,6 +1218,11 @@ SkRect EditorFrame::holeRect() const {
 }
 
 void EditorFrame::setZoom(double z, bool keep) {
+  if (window()) {  // never bigger than the app: its corner and its pills would be out of reach
+    const SkSize most = mostInApp();
+    const double k = std::min(most.width() / fPW, most.height() / fPH) * fZoom;
+    if (z > k) z = std::clamp(std::floor(k * 50) / 50, 0.5, 3.0);
+  }
   Json a = Json::object();
   a.set("zoom", Json(z));
   ask("zoom", a, keep);
@@ -1218,6 +1255,7 @@ void EditorFrame::ask(const std::string& action, Json a, bool keep) {
     if (!fWaits) {
       if (std::exchange(fKeepSize, false)) keepSize();
       if (fOpening) opened();
+      else if (!fGrip) tuckIn();
       return;
     }
     fWaits = false;
@@ -1253,6 +1291,10 @@ void EditorFrame::place() {
 }
 
 void EditorFrame::setOver(std::vector<SkRect> over) {
+  if (fAppSize != window()->size()) {
+    if (!fAppSize.isEmpty()) refit();  // the app's window has another size
+    fAppSize = window()->size();
+  }
   if (winRect().left() != fPillAt) relayout();  // it stands somewhere else since: so does its pill
   if (over == fOver) return;
   fOver = std::move(over);
@@ -1333,7 +1375,9 @@ bool EditorFrame::pointer(const PointerEvent& e, SkPoint pt) {
       return true;
     }
     const float z0 = window()->zoom();
-    int w = std::max(80, (int)std::lround(fGripStart.width() + dx * z0)), h = std::max(60, (int)std::lround(fGripStart.height() + dy * z0));
+    const SkSize room = roomInApp();  // the corner stays in the app
+    const int w = std::max(80, (int)std::lround(std::min(fGripStart.width() + dx * z0, std::max(room.width(), fGripStart.width()))));
+    const int h = std::max(60, (int)std::lround(std::min(fGripStart.height() + dy * z0, std::max(room.height(), fGripStart.height()))));
     if (!dragZooms()) {
       Json a = Json::object();
       a.set("w", Json((double)w)).set("h", Json((double)h));

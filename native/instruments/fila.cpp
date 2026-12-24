@@ -165,7 +165,7 @@ public:
             {"noise", "Noise", "dB", -90, 0, -90}, {"strike", "Strike", "%", 0, 100, 23}, {"pick", "Pick-up", "%", 0, 100, 20},
             {"pwid", "Width", "%", 0, 100, 50}, {"voices", "Voices", "", 1, 8, 4}, {"glide", "Glide", "ms", 0, 2000, 0},
             {"tune", "Tune", "st", -36, 36, 0}, {"fine", "Fine", "ct", -100, 100, 0}, {"knote", "Key note", "", 0, 127, 60},
-            {"mix", "Mix", "%", 0, 100, 100}};
+            {"mix", "Mix", "%", 0, 100, 100}, {"lv", "Level", "dB", -24, 12, 0}};
         return P;
     }
     void setText(const std::string& key, const std::string& v) override {
@@ -269,6 +269,7 @@ protected:
             prePeak_ = std::max(prePeak_, std::max(std::fabs(yl), std::fabs(yr)));
             if (!std::isfinite(yl) || !std::isfinite(yr)) { emergency(); yl = yr = 0; }
             outLvl_ = std::max(outLvl_, std::fabs(yl));
+            yl *= lvG_; yr *= lvG_;   // Level, ahead of the limiter: chords of loud presets stay clean
             if (eff_) { yl = inx + mix_ * (yl - inx); yr = inx + mix_ * (yr - inx); }
             L[i] = (float)softLimit(yl, 0.9, 1.0); R[i] = (float)softLimit(yr, 0.9, 1.0);   // never above full scale (NB, 9 Dec)
             count_++;
@@ -288,6 +289,7 @@ private:
     Voice v_[kV];
     double bb0_[5], bb2_[5], ba1_[5], ba2_[5], bg_[5], bz_[5][2][2];
     double sg_ = 0, ng_ = 0, ea_ = 0;
+    double lvG_ = 1;
     double dcL_ = 0, dcR_ = 0, prePeak_ = 0, outLvl_ = 0;
     Rng rng_; long long count_ = 0; int blk_ = 0;
     float inBuf_[kIn]; long long inW_ = 0, inR_ = 0; int effHeld_ = -1;
@@ -308,7 +310,7 @@ private:
         model_ = modelA_; exc_ = excA_; sys_ = sysA_; body_ = bodyA_; eff_ = effA_;
         loss_ = p("loss"); bright_ = p("bright"); stiff_ = p("stiff"); len_ = p("len"); nonlin_ = p("nonlin"); symp_ = p("symp");
         hard_ = p("hard"); bpres_ = p("bpres"); bspd_ = p("bspd"); noise_ = p("noise"); strike_ = p("strike"); pick_ = p("pick");
-        pwid_ = p("pwid"); sg_ = dbToGain(symp_); ng_ = noise_ > -89 ? dbToGain(noise_) : 0.0; ea_ = 1 - std::exp(-1 / (0.03 * sr_)); glideMs_ = p("glide"); tune_ = p("tune"); fine_ = p("fine"); mix_ = p("mix") / 100; knote_ = (int)std::lround(p("knote"));
+        pwid_ = p("pwid"); sg_ = dbToGain(symp_); ng_ = noise_ > -89 ? dbToGain(noise_) : 0.0; ea_ = 1 - std::exp(-1 / (0.03 * sr_)); glideMs_ = p("glide"); tune_ = p("tune"); fine_ = p("fine"); mix_ = p("mix") / 100; lvG_ = dbToGain(p("lv")); knote_ = (int)std::lround(p("knote"));
         for (int k = 0; k < kBodyN[body_]; k++) {   // RBJ band pass, peak gain 1
             const BodyPart& b = kBodies[body_][k]; const auto q = al::dsp::Biquad::bandpass(std::min(b.f, 0.45 * sr_), b.q, sr_);
             bb0_[k] = q.b0; bb2_[k] = q.b2; ba1_[k] = q.a1; ba2_[k] = q.a2; bg_[k] = 2 * b.g;

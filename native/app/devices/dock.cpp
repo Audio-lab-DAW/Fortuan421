@@ -88,6 +88,7 @@ DevicesDock::DevicesDock() {
     if (phase == 2 && s.type == "vst3" && s.s.count("key")) plugMoved(s.s.at("key"), false);  // what it answered while the dial was held
   };
   fHost.hear = [this](int pitch, bool on) { if (hear && fTrack >= 0) hear(trackId(), pitch, on); };
+  fHost.similar = [this](const std::string& what, int dir, SkPoint at) { if (onSimilar && cur() >= 0) onSimilar(what, dir, at); };
   fHost.zones = [this] { if (zones && fTrack >= 0) zones(trackId()); };
   fHost.tablesEditor = [this] { if (tablesEditor && fTrack >= 0) tablesEditor(trackId()); };
   fHost.tables = [this] { return tables ? tables() : std::vector<std::pair<std::string, std::string>>(); };
@@ -667,6 +668,18 @@ void DevicesDock::putDevice(const std::string& id, const fm::Value& v, const std
   }
   for (auto& s : devicesOfTrack(trackValue()))
     if (s.id == id) { s.preset = preset; p->setState(s); }
+}
+
+fm::Value DevicesDock::instNow() {
+  flush();
+  if (cur() < 0 || (size_t)cur() >= fTracks.size()) return {};
+  return trackValue().get("inst");
+}
+
+void DevicesDock::putInst(const fm::Value& v, const std::string& preset) {
+  if (cur() < 0 || !v.isObj()) return;
+  flush();
+  putDevice("inst", v, preset);
 }
 
 void DevicesDock::plugMoved(const std::string& key, bool other) {
@@ -1570,7 +1583,9 @@ void DevicesDock::browserHeight(float h) {
   if (fBrowser->hidden()) return;
   if (fBrowserWin) { fMain->setHidden(fFolded || (bool)fChosen); return; }  // it takes nothing from the devices
   fMain->setHidden(h <= 0 || (bool)fChosen);
-  fBrowser->height(h <= 0 ? browserRoom(false) : std::max(200.f, h));
+  // h < 0: a page that things are dragged out of onto the tracks (Files): the devices step aside as for the large
+  // pictures, and the tracks keep room above it
+  fBrowser->height(h < 0 ? std::clamp(browserRoom(false) - 300, 240.f, 460.f) : h == 0 ? browserRoom(false) : std::max(200.f, h));
   relayout();
 }
 
@@ -1909,6 +1924,7 @@ DeviceHost* DevicesDock::floatHost(const std::string& tid) {
   h->trainAsk = within(tid, fHost.trainAsk);
   h->useModel = within(tid, fHost.useModel);
   h->knobMenu = within(tid, fHost.knobMenu);
+  h->similar = within(tid, fHost.similar);
   h->look = within(tid, fHost.look);
   h->ownApply = within(tid, fHost.ownApply);
   h->ownSave = within(tid, fHost.ownSave);

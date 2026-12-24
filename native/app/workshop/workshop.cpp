@@ -431,6 +431,7 @@ bool parseKey(const std::string& text, Key& key, uint32_t& mods) {
       static const std::map<std::string, Key> N = {{"space", Key::Space}, {"enter", Key::Enter}, {"return", Key::Enter}, {"home", Key::Home},
         {"end", Key::End}, {"delete", Key::Delete}, {"backspace", Key::Backspace}, {"left", Key::Left}, {"right", Key::Right},
         {"up", Key::Up}, {"down", Key::Down}, {"pageup", Key::PageUp}, {"pagedown", Key::PageDown}, {"f6", Key::F6}, {"f11", Key::F11},
+        {"f9", Key::F9}, {"f10", Key::F10}, {"f12", Key::F12}, {"period", Key::Period}, {".", Key::Period},
         {"f1", Key::F1}, {"slash", Key::Slash}, {"/", Key::Slash}, {"plus", Key::Plus}, {"minus", Key::Minus}, {"comma", Key::Comma}};
       auto it = N.find(l);
       if (it == N.end()) return false;
@@ -449,7 +450,8 @@ std::string keyText(Key key, uint32_t mods) {
   if (char c = keyChar(key)) return s + c;
   static const std::map<Key, const char*> N = {{Key::Space, "Space"}, {Key::Enter, "Enter"}, {Key::Home, "Home"}, {Key::End, "End"},
     {Key::Delete, "Delete"}, {Key::Backspace, "Backspace"}, {Key::Left, "Left"}, {Key::Right, "Right"}, {Key::Up, "Up"},
-    {Key::Down, "Down"}, {Key::PageUp, "PageUp"}, {Key::PageDown, "PageDown"}, {Key::F1, "F1"}, {Key::Slash, "/"}, {Key::F6, "F6"}, {Key::F11, "F11"}, {Key::Comma, ","}};
+    {Key::Down, "Down"}, {Key::PageUp, "PageUp"}, {Key::PageDown, "PageDown"}, {Key::F1, "F1"}, {Key::Slash, "/"}, {Key::F6, "F6"}, {Key::F11, "F11"}, {Key::Comma, ","},
+    {Key::F9, "F9"}, {Key::F10, "F10"}, {Key::F12, "F12"}, {Key::Period, "."}};
   auto it = N.find(key);
   return it == N.end() ? "" : s + it->second;
 }

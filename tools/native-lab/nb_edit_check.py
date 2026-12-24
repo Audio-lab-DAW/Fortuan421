@@ -108,6 +108,15 @@ check(a.get("way") == "part" and w["waiting"] == 1 and w["applied"] == 0 and z["
 s["frames"] = 48000 * 3; n, worst, diff = same_from_start(done(E), render(s), 2.2)
 check(SAN or n > 2 * 48000 * 2 and worst == 0.0, "and sounds as the song that has it from the start", {"worst": worst, "at": diff})
 
+# 4b: Psy Bass's roll out of one held note: the note goes on through an edit, and a new pattern is a live value
+roll = copy.deepcopy(scene); add(roll, "roll", "midi", inst={"preset": "psyb", "pon": True, "pat": "0111011101110111", "poc": "0000000000000000"}, clips=[{"s": 0, "l": 64, "off": 0, "notes": [{"s": 0, "l": 64, "p": 33, "v": 0.8}]}])
+roll["frames"] = 48000 * 3; E = start("roll", roll); E.cmd(cmd="play", beat=0, inMs=100); time.sleep(0.6)
+s = add(copy.deepcopy(roll), "n1", at=0); a = E.cmd(cmd="edit", path=put(s)); time.sleep(1.7)
+s = copy.deepcopy(s); node(s, "roll")["inst"].update(pat="1111111111111111", ppk="run"); b = E.cmd(cmd="edit", path=put(s)); time.sleep(0.3); E.cmd(cmd="stop"); time.sleep(0.2)
+n, worst, diff = same_from_start(done(E), render(roll), 2.1)
+check(SAN or n > 2 * 48000 * 1.9 and worst == 0.0, "a roll plays on through an edit, sample for sample", {"way": a.get("way"), "worst": worst, "at": diff})
+check(a.get("way") == "part" and b.get("way") == "values" and b.get("values") == 1, "another roll pattern: a live value, no new instrument", b)
+
 # 5: a value and then a new track at once, before the sound card took the value: twelve pairs, each on a device of its own; none is lost
 def quick(two):
     s = copy.deepcopy(scene); d = node(s, "drums"); d["fx"] = [{"type": "util", "id": "q%d" % i, "p": {"gain": 0, "width": 100}} for i in range(12)]

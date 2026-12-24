@@ -5,8 +5,13 @@
 // raises the overtones; Bias adds even overtones; Tone darkens; Hi-Fi on and off both work; knobs turned while the chord
 // plays make no click (drive, model, bias, tone, splits, mix, output); blocks of 32 and 512 give the same bits; two runs
 // give the same bits; a 4x over-full-scale input stays bounded. Run under ASan+UBSan too.
+// Task SE3: the tabled antiderivative is exact to 1e-9; the Drive keeps a quiet 15 kHz tone at the level of a 1 kHz one
+// (ADAA's fall at the top taken back); the Drum Bus and the Glue's soft clip fold back far less at 2x and at 4x, keep
+// their level, stay in step with the dry side, and the Glue's clip switch does not click.
 //   build/alsatcheck
 #include "../engine/core/dev_sat.h"
+#include "../engine/core/dev_gdb.h"   // task SE3: the Drum Bus and the Glue share the curve tables and the 2x / 4x path
+#include "../engine/core/dev_md.h"    // task SE3: the Clipper's linear-phase stages, summed another way
 #include "../engine/core/json_value.h"
 #include <cstdio>
 #include <cstdlib>
@@ -98,8 +103,12 @@ int main() {
     // Mix 0: the dry sound (Hi-Fi off: untouched; Hi-Fi on: through the halfband pair, same level)
     run<sat::Saturate>(SP("\"mix\":0,\"_sq\":\"classic\",\"x1\":40,\"x2\":12000"), L, R, in, 128);
     { const double d = db(rms(L, a0)) - inDb; check("sat_mix_0_classic_is_the_dry_sound_through_the_crossover (level dB)", std::fabs(d) < .5 && finite(L), d); }
+    // (task SE1: the standard is 2x, so at Mix 0 the dry sound runs through the halfband pair as with Hi-Fi: same level;
+    //  with light devices, p._sq 'classic', it is the input itself)
+    run<sat::Drive>("{\"drive\":80,\"mix\":0,\"_sq\":\"classic\"}", L, R, in, 128);
+    { double e = 0; for (size_t i = 0; i < in.size(); i++) e = std::max(e, (double)std::fabs(L[i] - in[i])); check("drive_mix_0_light_is_the_input (max diff)", e < 1e-6, e); }
     run<sat::Drive>("{\"drive\":80,\"mix\":0}", L, R, in, 128);
-    { double e = 0; for (size_t i = 0; i < in.size(); i++) e = std::max(e, (double)std::fabs(L[i] - in[i])); check("drive_mix_0_is_the_input (max diff)", e < 1e-6, e); }
+    { const double d = db(rms(L, a0)) - inDb; check("drive_mix_0_is_the_dry_sound_at_the_same_level (dB)", std::fabs(d) < .05 && finite(L), d); }
     // the bands add back flat: Soft at drive 0 on a quiet input is nearly linear
     const auto q = chord(1, .01);
     run<sat::Saturate>(SP("\"m1\":\"soft\",\"m2\":\"soft\",\"m3\":\"soft\",\"d1\":0,\"d2\":0,\"d3\":0"), L, R, q, 128);
@@ -117,11 +126,19 @@ int main() {
     const auto s4 = sine(4000, 1, .3);
     run<sat::Drive>("{\"drive\":20,\"mix\":100,\"mode\":\"tube\"}", L, R, s4, 128); run<sat::Drive>("{\"drive\":20,\"mix\":100,\"mode\":\"tube\",\"tone\":1000}", L2, R2, s4, 128);
     check("tone_1kHz_darkens_a_4kHz_sine (dB)", db(rms(L2, a0)) - db(rms(L, a0)) < -9, db(rms(L2, a0)) - db(rms(L, a0)));
-    // Hi-Fi: less aliasing for a hard Clip on a 7 kHz sine (the alias of the 3rd harmonic lands at 48-21 = 27 -> folded 21 kHz... use 5th: 35 kHz -> 13 kHz)
+    // Less fold-back for a hard Clip on a 7 kHz sine (task SE1). The standard is 2x: the 5th harmonic (35 kHz) folds to
+    // 13 kHz at the sample rate (light devices, p._sq 'classic') and is filtered away at 2x. High quality is 4x: the 11th
+    // (77 kHz) still folds to 19 kHz at 2x and no longer at 4x.
     const auto s7 = sine(7000, 1, .8);
+    std::vector<float> L3, R3;
+    run<sat::Drive>("{\"drive\":80,\"mix\":100,\"mode\":\"clip\",\"_sq\":\"classic\"}", L3, R3, s7, 128);
     run<sat::Drive>("{\"drive\":80,\"mix\":100,\"mode\":\"clip\"}", L, R, s7, 128); run<sat::Drive>("{\"drive\":80,\"mix\":100,\"mode\":\"clip\",\"_sq\":\"clean\"}", L2, R2, s7, 128);
-    { const double a1 = harm(L, 13000, a0, s7.size()), a2 = harm(L2, 13000, a0, s7.size());
-      check("hifi_cuts_the_alias_at_13kHz_of_a_clipped_7kHz_sine (dB)", db(a2) - db(a1) < -10, db(a2) - db(a1)); }
+    { const double a1 = harm(L3, 13000, a0, s7.size()), a2 = harm(L, 13000, a0, s7.size());
+      check("the_standard_2x_cuts_the_alias_at_13kHz_of_a_clipped_7kHz_sine (dB vs light)", db(a2) - db(a1) < -20, db(a2) - db(a1)); }
+    { const double a1 = harm(L, 19000, a0, s7.size()), a2 = harm(L2, 19000, a0, s7.size());
+      check("high_quality_4x_cuts_the_alias_at_19kHz_of_a_clipped_7kHz_sine (dB vs the standard)", db(a2) - db(a1) < -10, db(a2) - db(a1)); }
+    { const double f1 = harm(L3, 7000, a0, s7.size()), f2 = harm(L, 7000, a0, s7.size()), f3 = harm(L2, 7000, a0, s7.size());
+      check("light_standard_and_high_quality_keep_the_level_of_the_tone (dB apart)", std::fabs(db(f2) - db(f1)) < .5 && std::fabs(db(f3) - db(f1)) < .5, std::max(std::fabs(db(f2) - db(f1)), std::fabs(db(f3) - db(f1)))); }
     // knobs turned while the chord plays: no click
     const std::string base = SP("\"m1\":\"tube\",\"m2\":\"tube\",\"m3\":\"tube\",\"d1\":30,\"d2\":30,\"d3\":30,\"mix\":80");
     run<sat::Saturate>(base, L2, R2, in, 128);
@@ -152,6 +169,108 @@ int main() {
     double pk = 0; bool fin = true;
     for (const char* mo : MO) { char b[200]; snprintf(b, sizeof b, "{\"drive\":100,\"mix\":100,\"mode\":\"%s\",\"bias\":100,\"_sq\":\"clean\"}", mo); run<sat::Drive>(b, L, R, hot, 128); pk = std::max(pk, peak(L)); fin = fin && finite(L); }
     check("hot_input_every_model_bias_100_stays_bounded (peak)", fin && pk < 4, pk);
+    // ---- task SE3 ----
+    // the tabled antiderivative against the closed form (log cosh), and against the curve's own slope for the hard shape
+    { const dsp::AdCurve& c0 = gdb::curve(0); const dsp::AdCurve& c2 = gdb::curve(2); double e0 = 0, e2 = 0;
+      for (int i = 0; i <= 40000; i++) {
+          const double u = -10 + i * 0.0005;
+          const double ex = std::fabs(u) <= 8 ? sat::lc(u) : sat::lc(8) + std::tanh(8.0) * (std::fabs(u) - 8);
+          e0 = std::max(e0, std::fabs(c0.ad(u) - ex));
+          const double h = 1e-3, sl = (c2.ad(u + h) - c2.ad(u - h)) / (2 * h), mid = std::fabs(u) < 8 - h ? gdb::shp(2, u) : sl;
+          e2 = std::max(e2, std::fabs(sl - mid));
+      }
+      check("curve_table_tanh_antiderivative_matches_log_cosh (max error)", e0 < 1e-9, e0);
+      check("curve_table_hard_shape_slope_is_the_curve (max error, centred difference)", e2 < 1e-5, e2); }
+    // a quiet tone keeps its level up to the top: 15 kHz against 1 kHz through the Drive (was -1.06 dB at 2x, -0.26 at 4x)
+    for (int hq = 0; hq < 2; hq++) {
+        const auto lo = sine(1000, 1, .003), hi = sine(15000, 1, .003);
+        const std::string st = std::string("{\"drive\":30,\"mix\":100,\"mode\":\"tube\"") + (hq ? ",\"_sq\":\"clean\"}" : "}");
+        run<sat::Drive>(st, L, R, lo, 128); run<sat::Drive>(st, L2, R2, hi, 128);
+        const double d = db(harm(L2, 15000, a0, hi.size())) - db(harm(L, 1000, a0, lo.size()));
+        check(std::string("drive_keeps_a_quiet_15kHz_tone_at_the_level_of_1kHz") + (hq ? "_high_quality" : "_standard") + " (dB)", std::fabs(d) < .15, d);
+    }
+    { const auto lo = sine(1000, 1, .003), hi = sine(15000, 1, .003);
+      const std::string st = SP("\"m1\":\"tube\",\"m2\":\"tube\",\"m3\":\"tube\",\"d1\":20,\"d2\":20,\"d3\":20,\"_sq\":\"\"");
+      run<sat::Saturate>(st, L, R, lo, 128); run<sat::Saturate>(st, L2, R2, hi, 128);
+      const double d = db(harm(L2, 15000, a0, hi.size())) - db(harm(L, 1000, a0, lo.size()));
+      check("saturate_three_bands_keeps_a_quiet_15kHz_tone_at_the_level_of_1kHz (dB)", std::fabs(d) < .3, d); }
+    // the Drum Bus: a hard shape with crunch on a 7 kHz sine; the 5th harmonic folds to 13 kHz at the sample rate
+    { const char* Q[3] = {",\"_sq\":\"classic\"}", "}", ",\"_sq\":\"clean\"}"}; double al[3], fu[3]; bool fin = true;
+      for (int k = 0; k < 3; k++) {
+          run<gdb::Bus>(std::string("{\"drive\":70,\"crunch\":50,\"shape\":\"hard\",\"mix\":100") + Q[k], L, R, s7, 128);
+          al[k] = harm(L, 13000, a0, s7.size()); fu[k] = harm(L, 7000, a0, s7.size()); fin = fin && finite(L) && finite(R);
+      }
+      check("drum_bus_standard_cuts_the_alias_at_13kHz_of_a_7kHz_sine (dB vs light)", fin && db(al[1]) - db(al[0]) < -20, db(al[1]) - db(al[0]));
+      check("drum_bus_high_quality_is_no_worse_than_the_standard (dB)", db(al[2]) - db(al[1]) < 3, db(al[2]) - db(al[1]));
+      check("drum_bus_light_standard_and_high_quality_keep_the_level (dB apart)", std::fabs(db(fu[1]) - db(fu[0])) < .5 && std::fabs(db(fu[2]) - db(fu[0])) < .5, std::max(std::fabs(db(fu[1]) - db(fu[0])), std::fabs(db(fu[2]) - db(fu[0])))); }
+    for (int sh = 0; sh < 3; sh++) {   // every shape on the chord: the level of the standard is the light form's
+        const char* SH[3] = {"soft", "medium", "hard"};
+        const std::string b0 = std::string("{\"drive\":45,\"crunch\":30,\"shape\":\"") + SH[sh] + "\",\"mix\":100";
+        run<gdb::Bus>(b0 + ",\"_sq\":\"classic\"}", L, R, in, 128); run<gdb::Bus>(b0 + "}", L2, R2, in, 128);
+        const double d = db(rms(L2, a0)) - db(rms(L, a0));
+        check(std::string("drum_bus_") + SH[sh] + "_standard_has_the_light_form's_level (dB)", finite(L2) && std::fabs(d) < .3 && rms(L2) > 1e-3, d);
+    }
+    { // Dry/wet at 50 % on a quiet 15 kHz tone: the dry side is in step with the filters (out of step it would dip)
+      const auto lo = sine(1000, 1, .003), hi = sine(15000, 1, .003);
+      run<gdb::Bus>("{\"drive\":20,\"mix\":50}", L, R, lo, 128); run<gdb::Bus>("{\"drive\":20,\"mix\":50}", L2, R2, hi, 128);
+      const double d = db(harm(L2, 15000, a0, hi.size())) - db(harm(L, 1000, a0, lo.size()));
+      check("drum_bus_half_wet_keeps_a_quiet_15kHz_tone_at_the_level_of_1kHz (dB)", std::fabs(d) < .1, d);
+      run<gdb::Bus>("{\"drive\":60,\"crunch\":40,\"shape\":\"medium\",\"mix\":70}", L, R, in, 32); run<gdb::Bus>("{\"drive\":60,\"crunch\":40,\"shape\":\"medium\",\"mix\":70}", L2, R2, in, 512);
+      double e = 0; for (size_t i = 0; i < L.size(); i++) e = std::max(e, (double)std::fabs(L[i] - L2[i]));
+      check("drum_bus_blocks_of_32_and_512_agree (max diff)", e < 1e-4, e);
+      const auto hot2 = chord(1, 1.3);
+      run<gdb::Bus>("{\"drive\":100,\"crunch\":100,\"shape\":\"hard\",\"mix\":100,\"_sq\":\"clean\"}", L, R, hot2, 128);
+      check("drum_bus_hot_input_stays_bounded (peak)", finite(L) && peak(L) < 4, peak(L)); }
+    // the Glue's soft clip: the alias of a clipped 7 kHz sine, the level, and the switch while the chord plays
+    { const std::string g0 = "{\"thr\":0,\"makeup\":6,\"clip\":true,\"ratio\":2";
+      run<gdb::Glue>(g0 + ",\"_sq\":\"classic\"}", L3, R3, s7, 128); run<gdb::Glue>(g0 + "}", L, R, s7, 128);
+      const double a1 = harm(L3, 13000, a0, s7.size()), a2 = harm(L, 13000, a0, s7.size()), f1 = harm(L3, 7000, a0, s7.size()), f2 = harm(L, 7000, a0, s7.size());
+      check("glue_soft_clip_standard_cuts_the_alias_at_13kHz (dB vs light)", db(a2) - db(a1) < -20, db(a2) - db(a1));
+      check("glue_soft_clip_standard_keeps_the_level (dB)", std::fabs(db(f2) - db(f1)) < .3, db(f2) - db(f1));
+      const auto loud = chord(1.5, .35);
+      const std::string on = "{\"thr\":0,\"makeup\":3,\"clip\":true}", off = "{\"thr\":0,\"makeup\":3,\"clip\":false}";
+      run<gdb::Glue>(on, L, R, loud, 128); run<gdb::Glue>(off, L2, R2, loud, 128);
+      const double r = std::max(maxStep(L, a0, loud.size()), maxStep(L2, a0, loud.size()));
+      run<gdb::Glue>(off, L, R, loud, 128, [&](gdb::Glue& d, size_t i) { if (i == 40064) d.set(jv(on)); });
+      const double m1 = maxStep(L, 40064, 44864);
+      run<gdb::Glue>(on, L, R, loud, 128, [&](gdb::Glue& d, size_t i) { if (i == 40064) d.set(jv(off)); });
+      const double m2 = maxStep(L, 40064, 44864);
+      check("glue_soft_clip_switched_on_while_playing_no_click (step vs the bigger of on and off)", m1 < 1.2 * r + 1e-3, m1 / r);
+      check("glue_soft_clip_switched_off_while_playing_no_click (step vs the bigger of on and off)", m2 < 1.2 * r + 1e-3, m2 / r);
+      run<gdb::Glue>(off + std::string(""), L, R, in, 128); run<gdb::Glue>("{\"thr\":0,\"makeup\":3,\"clip\":false,\"_sq\":\"classic\"}", L2, R2, in, 128);
+      check("glue_without_the_clip_is_the_same_at_every_quality", L == L2 && R == R2, 0); }
+    // the Clipper's linear-phase stages (task SE3): the folded sums and the rest on silence against the plain sum of the
+    // same taps, on bursts of noise with silence between; then the whole device on a quiet and on a loud chord
+    { double eu = 0, ed = 0; int rested = 0, folded = 0;
+      for (int st = 0; st < 3; st++) {
+          md::ClStage s; s.init(st, true); folded += s.fold;
+          std::vector<double> hu(256, 0.0), hd(256, 0.0);   // the test's own histories, newest last
+          uint32_t z = 12345u + (uint32_t)st; auto rnd = [&]() { z = z * 1664525u + 1013904223u; return (double)(z >> 8) / (1 << 24) * 2 - 1; };
+          for (int n = 0; n < 3000; n++) {
+              const bool gap = (n / 250) & 1;
+              const double x = rnd(), p0 = gap ? 0 : rnd(), q0 = gap ? 0 : rnd();
+              double O[2]; s.up(x, O); hu.push_back(x);
+              for (int f = 0; f < 2; f++) { double y = 0; for (auto& t : s.P[f]) y += t.first * hu[hu.size() - 1 - (size_t)t.second]; eu = std::max(eu, std::fabs(y - O[f])); }
+              const double dn = s.down(p0, q0); hd.push_back(p0);
+              double y = 0; for (auto& t : s.Dn) y += t.first * hd[hd.size() - 1 - (size_t)t.second];
+              hd.push_back(q0);
+              ed = std::max(ed, std::fabs(y - dn)); if (gap && dn == 0 && y == 0) rested++;
+          }
+      }
+      check("clipper_stages_take_the_folded_sums (of 3)", folded == 3, folded);
+      check("clipper_stage_up_equals_the_plain_sum (max diff)", eu < 1e-13, eu);
+      check("clipper_stage_down_equals_the_plain_sum_through_bursts_and_silence (max diff)", ed < 1e-13, ed);
+      check("clipper_stage_down_rests_on_silence (pairs)", rested > 1000, rested);
+      const auto quiet = chord(1, .1), loud = chord(1, .5);
+      for (const char* ph : {"lin", "min"}) {
+          const std::string c0 = std::string("{\"gain\":0,\"ceil\":-1,\"knee\":0,\"os\":\"4x\",\"ph\":\"") + ph + "\",\"mix\":100,\"tp\":false";
+          run<md::Clip>(c0 + "}", L, R, quiet, 128);
+          check(std::string("clipper_4x_") + ph + "_leaves_a_quiet_chord_at_its_level (dB)", std::fabs(db(rms(L, a0, quiet.size())) - db(rms(quiet, a0, quiet.size()))) < .01, db(rms(L, a0, quiet.size())) - db(rms(quiet, a0, quiet.size())));
+          run<md::Clip>(c0 + ",\"delta\":true}", L2, R2, quiet, 128);
+          check(std::string("clipper_4x_") + ph + "_takes_nothing_off_a_quiet_chord (delta peak)", peak(L2) < 1e-9, peak(L2));
+          run<md::Clip>(std::string("{\"gain\":12,\"ceil\":-1,\"knee\":0,\"os\":\"4x\",\"ph\":\"") + ph + "\",\"mix\":100,\"tp\":true}", L, R, loud, 128);
+          check(std::string("clipper_4x_") + ph + "_holds_a_loud_chord_under_the_ceiling (peak)", finite(L) && peak(L) < 1.0 && peak(L) > .7, peak(L));
+      } }
     printf("sat_check: %s %d/%d\n", fails ? "FAIL" : "PASS", total - fails, total);
     return fails ? 1 : 0;
 }

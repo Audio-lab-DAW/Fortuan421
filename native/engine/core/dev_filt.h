@@ -37,10 +37,47 @@ struct Half {
                                        0.6531485656966076, 0.7399029427099999, 0.8126528761623639, 0.873903643889726, 0.9270206247169374, 0.9758592958305158};
         for (int i = 0; i < 12; i++) { ApChain& a = i & 1 ? a1 : a0; a.c[a.n++] = HB2[i]; }
     }
+    Half(const double* co, int nco) { for (int i = 0; i < nco && i < 12; i++) { ApChain& a = i & 1 ? a1 : a0; a.c[a.n++] = co[i]; } }
     void up(double x, double& o0, double& o1) { o0 = a0.tick(x); o1 = a1.tick(x); }
     double down(double a, double b) { return 0.5 * (a0.tick(b) + a1.tick(a)); }
     void reset() { a0.reset(); a1.reset(); }
     void flushAll() { a0.flushAll(); a1.flushAll(); }
+};
+
+// The halfband for the outer stage of 4x (task SE1, 23 Dec 2026): between 2x and 4x the sound sits in the lowest quarter
+// of the band, so the filter may take half the band to fall: four all-passes in place of twelve, 116 dB down from 0.375 of
+// the 4x rate (the part that would fold onto the sound), flat below 0.125. An elliptic polyphase pair after Valenzuela
+// and Constantinides (1983), transition width 0.25.
+struct HalfLite : Half {
+    static const double* co() { static const double c[4] = {0.042454709865, 0.170739850497, 0.39331989319, 0.74571358872}; return c; }
+    HalfLite() : Half(co(), 4) {}
+};
+
+// One sound up to 2x or 4x and down again, and the same turn of phase for a sound that stays at the sample rate (the dry
+// side of a part-wet mix): the Saturate's scheme (task SE1) as one part, for the Drum Bus and the Glue's soft clip (task
+// SE3). os is 1, 2 or 4; up() fills os samples, oldest first; down() takes them back; phase() is up and straight down.
+struct Os24 {
+    Half u, d, pu, pd; HalfLite u2, d2, pd2;
+    void up(int os, double x, double* o) {
+        if (os == 1) { o[0] = x; return; }
+        double a, b; u.up(x, a, b);
+        if (os == 2) { o[0] = a; o[1] = b; return; }
+        u2.up(a, o[0], o[1]); u2.up(b, o[2], o[3]);
+    }
+    double down(int os, const double* o) {
+        if (os == 1) return o[0];
+        if (os == 2) return d.down(o[0], o[1]);
+        const double q0 = d2.down(o[0], o[1]), q1 = d2.down(o[2], o[3]); return d.down(q0, q1);
+    }
+    double phase(int os, double x) {
+        if (os == 1) return x;
+        if (os == 2) return pd.a1.tick(pd.a0.tick(x));
+        double a, b; pu.up(x, a, b);
+        a = pd2.a1.tick(pd2.a0.tick(a)); b = pd2.a1.tick(pd2.a0.tick(b));
+        return pd.down(a, b);
+    }
+    void reset() { u.reset(); d.reset(); pu.reset(); pd.reset(); u2.reset(); d2.reset(); pd2.reset(); }
+    void flushAll() { u.flushAll(); d.flushAll(); pu.flushAll(); pd.flushAll(); u2.flushAll(); d2.flushAll(); pd2.flushAll(); }
 };
 
 // ---- Diode 24: four TPT one-poles, the feedback taken one sample late through a high pass and an asymmetric shaper ----
@@ -240,7 +277,9 @@ struct AutoFilter : Processor {
         if (m == Comb) { const double g = clampd(q, -.95, .95); r = std::fabs(g) / .98; md = g < 0 ? Notch : LP; }
         else r = clampd(std::log(std::max(.5, q) / .5) / std::log(50.0), 0, 1);
         if (m == Formant) fr = fr * 1000 / 1200;
-        core.setOs((strOf(p, "_sq", "") == "clean" || strOf(p, "q", "classic") == "clean") ? 2 : 1);   // Hi-Fi: the page sends p._sq (run 41)
+        // 2x is the standard, as in the Filter v2 (task SE2, 24 Dec 2026: the driven models fold back 50 dB less); the sample
+        // rate only for light devices (p._sq 'classic' or 'eco', or an old song's own q 'classic')
+        { const std::string sq = strOf(p, "_sq", ""); core.setOs(sq == "classic" || sq == "eco" || (sq.empty() && strOf(p, "q", "") == "classic") ? 1 : 2); }
         core.setModel(m, md);
         core.targets(fr, r, p.nnNum("drive", 0) / 100, p.nnNum("mix", 100) / 100, 0, p.nnNum("vowel", 1));
         const double lamt = clampd(p.nnNum("lamt", 0), 0, 100) / 100 * 4800, env = clampd(p.nnNum("env", 0), -100, 100) / 100 * 4800 * 3.5;

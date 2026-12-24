@@ -35,7 +35,25 @@ void round(SkCanvas* c, const SkRect& r, float rad, SkColor col) {
 
 // ============================================================================================ Mixer
 
-MixerButton::MixerButton(ArrangeScreen* s, std::function<void()> click) : WebButton("Mixer", nullptr, std::move(click)), fS(s) { showText = false; }
+MixerButton::MixerButton(ArrangeScreen* s, std::function<void()> click) : WebButton("Mixer", nullptr, std::move(click)), fS(s) {
+  showText = false;
+  outset = kPeek + 3;  // the sheet that peeks out over it
+}
+
+void MixerButton::hoverChanged() {
+  WebButton::hoverChanged();
+  const bool out = hovered() && enabled() && !(onFn ? onFn() : fOn);  // the open Mixer has nothing left to show
+  if (!fPeek.aim(out ? 1.f : 0.f, out ? 0.2 : 0.16)) return;
+  if (Tween::instant) { fPeek.end(); invalidate(); return; }
+  animate();
+}
+
+bool MixerButton::tick(double now) {
+  fNow = now;
+  const bool run = fPeek.step(now);
+  invalidate();
+  return run;
+}
 
 MixerButton::Look MixerButton::lookOf(const std::string& id) {
   return id == "bars" ? Look::Bars : id == "volume" ? Look::Volume : id == "faders" ? Look::Faders : Look::Line;
@@ -61,12 +79,33 @@ void MixerButton::levels(const std::vector<song::Meter>& t, float l, float r) {
     for (size_t i = 0; i < t.size(); ++i) { float& p = pk[i * kGroups / t.size()]; p = std::max({p, t[i].l, t[i].r}); }
     for (int g = 0; g < kGroups; ++g) moved = fall(fPx[g], steps(pk[g], kH)) || moved;
   }
-  if (moved) invalidate();
+  if (!moved) return;
+  if (look != Look::Line) { invalidate(); return; }
+  // The two fine lines only. The whole button was asked for 30 times a second, and its area has the room over it for the
+  // sheet that peeks out, which reaches out of the bar (benchmark B1, 24 Dec 2026).
+  const SkRect b = bounds();
+  const float w = std::min(44.f, b.width() - 8), x0 = std::round(b.centerX() - w / 2);
+  invalidate(SkRect::MakeXYWH(x0 - 1, b.centerY() + 4.5f, w + 2, 7));
 }
 
 void MixerButton::paint(SkCanvas* c, const Ctx& x) {
-  WebButton::paint(c, x);
   const SkRect b = bounds();
+  if (const float t = std::clamp(fPeek.at(fNow), 0.f, 1.f); t > 0.01f) {
+    // the Mixer window's top edge, with the caps of a few faders: it comes up from behind the button's group
+    const float e = t * t * (3 - 2 * t), h = kPeek * e, y0 = -1;
+    c->save();
+    c->clipRect(SkRect::MakeLTRB(b.left(), y0 - kPeek - 1, b.right(), y0));
+    const SkRect sheet = SkRect::MakeLTRB(b.left() + 5, y0 - h, b.right() - 5, y0 + 4);
+    c->drawRRect(SkRRect::MakeRectXY(sheet, 4, 4), fillP(pageC(0xff3b3d46)));
+    static const float kCaps[7] = {0.55f, 0.8f, 0.4f, 0.7f, 0.9f, 0.5f, 0.65f};
+    const float w = 3, step = 6, x0 = std::round(sheet.centerX() - (6 * step + w) / 2);
+    for (int i = 0; i < 7; ++i) {
+      const float ch = std::max(1.f, (h - 2) * kCaps[i]);
+      c->drawRect(SkRect::MakeXYWH(x0 + i * step, y0 - ch, w, ch), fillP(pageC(0xff8d919d)));
+    }
+    c->restore();
+  }
+  WebButton::paint(c, x);
   const bool on = onFn ? onFn() : fOn;
   const SkColor text = on ? pageC(onInk) : pageC(textInk), quiet = pageC(SkColorSetARGB(46, 255, 255, 255));
   const float cy = b.centerY(), top = std::round(cy - kH / 2);

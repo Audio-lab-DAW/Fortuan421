@@ -85,6 +85,7 @@ struct RecSink : PadSink {
 // ---------------------------------------------------------------- capture logic
 void captureChecks() {
   CaptureRing r;
+  r.set.autoPhrases = false;  // a set silence ends a phrase (the phrases found from the playing: phraseChecks)
   r.set.gapSec = 10;
   // phrase 1: four notes 0..3 s; silence 17 s; phrase 2: three notes from 20 s (song stopped)
   for (int i = 0; i < 4; ++i) { r.noteOn("keys", 60 + i, 0.8f, i * 1.0); r.noteOff("keys", 60 + i, i * 1.0 + 0.5); }
@@ -105,7 +106,7 @@ void captureChecks() {
   check(r.moves().size() == 1, "controller moves within 40 ms are one entry");
   auto T = r.takes("keys");
   check(T.size() == 2 && T[0].notes.size() == 3 && T[1].notes.size() == 4 && T[1].keys.size() == 1 && T[1].keys[0] == "Cutoff",
-        "history: 2 takes, newest first, the older one lists Cutoff");
+        "history: 2 phrases, newest first, the older one lists Cutoff");
   // build: untimed, 120 bpm -> 2 beats a second
   auto C = r.build(ph, 120);
   check(!C.timed && std::isnan(C.at) && C.notes.size() == 3 && std::fabs(C.notes[1].s - 1) < 1e-9 && std::fabs(C.notes[2].l - 0.5) < 1e-9 && C.len == 4,
@@ -154,7 +155,222 @@ void captureChecks() {
   check(r.held("keys") == 1 && r.openNotes(47).size() == 1, "a held note shows until now");
 }
 
+// ---------------------------------------------------------------- phrases: what belongs together (Ilja, 24 Dec 2026)
+void phraseChecks() {
+  auto play = [](CaptureRing& r, double at, int n, double every, double len, int p0 = 60) {
+    for (int i = 0; i < n; ++i) { r.noteOn("keys", p0 + i % 12, 0.8f, at + i * every); r.noteOff("keys", p0 + i % 12, at + i * every + len); }
+    return at + (n - 1) * every + len;  // its last release
+  };
+  {  // 120 bpm: a bar lasts 2 s, a phrase ends after 2.5 s of nothing
+    CaptureRing r;
+    check(std::fabs(r.pause(0) - 2.5) < 1e-9 && std::fabs(r.pause(0.125) - 2.5) < 1e-9 && std::fabs(r.pause(1) - 4) < 1e-9 && r.pause(5) == 8,
+          "the pause that ends a phrase: a bar and a quarter, or four times the notes' spacing, 8 s at most");
+    r.barSec = 0.8;
+    check(r.pause(0.1) == 1.5, "never under 1.5 s (a fast song)");
+    r.barSec = 2;
+    double e = play(r, 10, 8, 0.25, 0.2);        // an idea
+    e = play(r, e + 1.6, 8, 0.25, 0.2, 64);      // on after a rest of 1.6 s: the same phrase
+    const double second = e + 3.2;               // a stop of 3.2 s: the next phrase
+    e = play(r, second, 6, 0.25, 0.2, 67);
+    auto P = r.phrases("keys");
+    check(P.size() == 2 && P[0].notes.size() == 16 && P[1].notes.size() == 6 && std::fabs(P[1].a - second) < 1e-9 && P[1].unused == 6,
+          "a rest of 1.6 s stays in the phrase, a stop of 3.2 s starts the next one (16 + 6 notes)");
+    check(r.phrase("keys", e + 1).size() == 6, "Capture now takes the last phrase (6 notes)");
+    // by hand: split inside the first, join again, join the two
+    const PlayedNote* ninth = r.note(P[0].notes[8]);
+    check(r.cutAt("keys", ninth->c0 - 0.01) && r.phrases("keys").size() == 3 && r.phrases("keys")[1].notes.size() == 8, "Split here: 8 + 8 + 6");
+    check(!r.cutAt("keys", ninth->c0 - 0.01), "a split where a phrase starts already changes nothing");
+    check(r.joinBefore(ninth->id) && r.phrases("keys").size() == 2, "Join with the phrase before: 16 + 6 again");
+    check(r.joinBefore(P[1].id()) && r.phrases("keys").size() == 1 && r.phrases("keys")[0].notes.size() == 22, "the two joined by hand: one phrase of 22");
+    r.forgetNotes(P[0].notes);
+    check(r.notes().size() == 6 && r.phrases("keys").size() == 1, "Forget this phrase: its 16 notes leave the ring");
+  }
+  {  // slow playing: a short chord every 2.6 s is one phrase (the pause grows with the spacing); a held note bridges
+    CaptureRing r;
+    double e = play(r, 0, 6, 2.6, 0.3);
+    check(r.phrases("keys").size() == 1, "slow playing, a note every 2.6 s: one phrase");
+    r.noteOn("keys", 40, 1, e + 0.5);            // a bass note held for 12 s
+    play(r, e + 9, 4, 0.5, 0.3, 72);             // a melody over it, 8.5 s later
+    r.noteOff("keys", 40, e + 12.5);
+    check(r.phrases("keys").size() == 1 && r.phrases("keys")[0].notes.size() == 11, "notes over a held note belong to its phrase");
+    play(r, e + 30, 3, 0.5, 0.3);
+    check(r.phrases("keys").size() == 2, "after a long stop: the next phrase");
+  }
+  {  // the set silence, as before
+    CaptureRing r;
+    r.set.autoPhrases = false;
+    r.set.gapSec = 4;
+    double e = play(r, 0, 4, 0.5, 0.3);
+    play(r, e + 3.5, 4, 0.5, 0.3);
+    check(r.phrases("keys").size() == 1, "a set silence of 4 s: 3.5 s of nothing stays in the phrase");
+    r.set.autoPhrases = true;
+    check(r.phrases("keys").size() == 2, "found from the playing, the same notes are two phrases");
+  }
+  {  // the sound lane's stretches: 10 s of sound, 2 s of nothing, 5 s of sound
+    SoundBuffer B;
+    B.send = [](const std::string& l, std::function<void(const std::string&)> done) {
+      const frame::Json j = frame::Json::parse(l);
+      std::string a = "{\"re\":\"retro\",\"ok\":true,\"rate\":48000,\"gen\":1,\"live\":false,\"w\":" + std::to_string(17 * 48000);
+      if (j.find("since")) {
+        const long long per = (long long)j.getNum("per"), last = 17LL * 48000 / 128 / per;
+        a += ",\"first\":0,\"p\":[";
+        for (long long i = 0; i < last; ++i) { const double t = (double)i * per * 128 / 48000; a += std::string(i ? "," : "") + (t < 10 || t >= 12 ? "0.5" : "0.0001"); }
+        a += "]";
+      }
+      if (done) done(a + "}");
+    };
+    B.start(SoundBuffer::Mix);
+    B.poll();
+    auto P = B.parts();
+    check(P.size() == 2 && P[0].a == 0 && std::fabs(P[0].b - 10) < 0.2 && std::fabs(P[1].a - 12) < 0.2 && std::fabs(P[1].b - 17) < 0.01,
+          "sound: two stretches, 0..10 s and 12..17 s (a second of quiet divides them): " + std::to_string(P.size()));
+  }
+}
+
 // ---------------------------------------------------------------- task CPH: play clock, 1,000 notes, sound gate
+// ---------------------------------------------------------------- task CPT: the tempo of free playing
+void pulseChecks() {
+  // made-up playing: beats (in quarter notes) at a tempo, every press a little off, the tempo drifting by `drift` to the end
+  uint32_t seed = 12345;
+  auto rnd = [&seed] { seed = seed * 1664525u + 1013904223u; return (seed >> 8) / 16777216.0; };  // 0..1
+  auto off = [&](double ms) { return (rnd() + rnd() + rnd() - 1.5) * ms / 1000 * 1.4; };          // about ms off, bell-shaped
+  auto play = [&](const std::vector<double>& beats, double bpm, double ms, double drift = 0) {
+    std::vector<double> t;
+    const double L = beats.back() + 1;
+    for (double b : beats) t.push_back(5 + b * 60 / bpm * (1 + drift * b / L / 2) + off(ms));
+    std::sort(t.begin(), t.end());
+    return t;
+  };
+  auto onPlace = [](const Pulse& p, const std::vector<double>& beats, double f = 1) {
+    double worst = 0;
+    for (size_t i = 0; i < beats.size(); ++i) worst = std::max(worst, std::fabs(p.at[i] - (beats[i] - std::floor(beats[0])) * f));
+    return worst;
+  };
+  {  // quarter notes at 96
+    std::vector<double> b;
+    for (int i = 0; i < 12; ++i) b.push_back(i);
+    Pulse p = findPulse(play(b, 96, 12));
+    check(p.found && std::fabs(p.bpm - 96) < 1.5 && p.per == 4 && onPlace(p, b) < 0.1,
+          "quarter notes at 96, each about 12 ms off: found 96, every note on its beat: " + std::to_string(p.bpm));
+    Pulse h = p.scaled(0.5);
+    check(std::fabs(h.bpm - p.bpm / 2) < 1e-9 && std::fabs(h.at[4] - p.at[4] / 2) < 1e-9, "the same counted at half the tempo: half the beats");
+  }
+  {  // a tune of quarters and eighths at 133 that slows down by 6 %
+    std::vector<double> b = {0, 1, 1.5, 2, 3, 3.5, 4, 4.5, 5, 6, 7, 7.5, 8, 9, 9.5, 10, 11, 12, 12.5, 13, 14, 14.5, 15, 16, 17, 17.5, 18, 19, 20, 20.5, 21, 22, 23, 23.5, 24, 25, 26, 27, 27.5, 28, 29, 30, 30.5, 31};
+    Pulse p = findPulse(play(b, 133, 10, 0.06));
+    check(p.found && std::fabs(p.bpm - 133 / 1.03) < 3 && onPlace(p, b) < 0.15,
+          "a tune at 133 that slows down by 6 %: the beat follows it, every note within a sixth of a beat of its place: " + std::to_string(onPlace(p, b)));
+  }
+  {  // triplets
+    std::vector<double> b;
+    for (int i = 0; i < 8; ++i) { b.push_back(i); if (i % 2 == 0) { b.push_back(i + 1 / 3.0); b.push_back(i + 2 / 3.0); } }
+    Pulse p = findPulse(play(b, 104, 8));
+    check(p.found && p.per == 3 && std::fabs(p.bpm - 104) < 2 && onPlace(p, b) < 0.1, "triplets at 104: a grid of three steps a beat: " + std::to_string(p.bpm));
+  }
+  {  // sixteenth notes at 100 while the song runs at 104: only a beat near the song's counts (133 as triplets does not)
+    std::vector<double> b;
+    for (int i = 0; i < 32; ++i) b.push_back(i * 0.25);
+    Pulse p = findPulse(play(b, 100, 6), {104 * 0.87, 104 * 1.15, 104, 0.3});
+    check(p.found && std::fabs(p.bpm - 100) < 1.5 && onPlace(p, b) < 0.08, "sixteenth notes at 100 beside a song at 104: found 100: " + std::to_string(p.bpm));
+  }
+  {  // a chord pressed within 20 ms is one event
+    std::vector<double> t;
+    for (int i = 0; i < 8; ++i) for (int k = 0; k < 3; ++k) t.push_back(2 + i * 0.5 + k * 0.01);
+    Pulse p = findPulse(t);
+    check(p.found && std::fabs(p.bpm - 120) < 1 && std::fabs(p.at[3] - 1) < 0.02 && p.at[5] - p.at[3] > 0.03 && p.at[5] - p.at[3] < 0.05,
+          "chords at 120, their notes 10 ms apart: one beat each, and the notes keep their spread");
+  }
+  {  // no beat: notes at any moment
+    int taken = 0;
+    for (int n = 0; n < 40; ++n) {
+      std::vector<double> t;
+      for (int i = 0; i < 14; ++i) t.push_back(rnd() * 9);
+      std::sort(t.begin(), t.end());
+      taken += findPulse(t).found;
+    }
+    check(taken <= 4, "playing without a beat is left alone (of 40 tries taken for a beat: " + std::to_string(taken) + ")");
+    check(!findPulse({1, 1.5, 2, 2.5}).found && !findPulse({}).found, "four notes are too few to tell");
+  }
+}
+
+void tempoChecks() {
+  auto s = testSong();
+  song::Song* S = s.get();
+  SongSink sink;
+  sink.song = [S] { return S; };
+  sink.beat = [] { return 0.0; };
+  sink.selected = [] { return 0; };
+  Hub h;
+  double now = 100;
+  h.clock = [&now] { return now; };
+  h.sink = &sink;
+  auto play = [&](int n, double every) {  // n notes, the song stands
+    now += 20;
+    for (int i = 0; i < n; ++i) { h.noteOn("keys", 60 + i % 5, 0.9f); now += every * 0.6; h.noteOff("keys", 60 + i % 5); now += every * 0.4; }
+    return h.ring.phrase("keys", now);
+  };
+  auto starts = [&](const song::Clip& c) {
+    std::vector<double> v;
+    for (auto& n : c.notes) v.push_back(n.s);
+    std::sort(v.begin(), v.end());
+    return v;
+  };
+  auto whole = [](const std::vector<double>& v, double step) {
+    double worst = 0;
+    for (size_t i = 0; i < v.size(); ++i) worst = std::max(worst, std::fabs(v[i] - i * step));
+    return worst;
+  };
+  // ---- a song without clips takes the tempo that was played
+  check(sink.blank(), "the test song has no clips: it can take a tempo");
+  auto ids = play(12, 0.625);  // 96 bpm
+  Hub::Tempo T = h.tempoOf(ids);
+  check(T.free && T.blank && T.found && std::fabs(T.bpm - 96) < 0.5, "12 notes played at 96 with the song stopped: the tempo is found: " + std::to_string(T.bpm));
+  std::string msg = h.captureNow();
+  check(S->bpm == 96 && S->tracks[0].clips.size() == 1 && whole(starts(S->tracks[0].clips[0]), 1) < 0.02 && S->tracks[0].clips[0].len == 12,
+        "Capture: the empty song now runs at 96 and the notes stand on its beats, three bars: " + msg);
+  check(msg.find("The song now runs at 96 bpm") != std::string::npos, "and the message says so");
+  check(S->undoLabel() == "Capture MIDI", "the tempo and the clip are one undo step");
+  S->undo();
+  check(S->bpm == 120 && S->tracks[0].clips.empty(), "undo: the clip is gone and the song runs at 120 again");
+  // ---- counted at half the tempo: the same notes are eighth notes at 48
+  ids = play(12, 0.625);
+  h.pickTempo(ids, Hub::Beat::Half);
+  CapturedClip C = h.clipOf(ids, true);
+  check(C.onBeat && C.setBpm == 48 && std::fabs(C.notes[2].s - 1) < 0.02, "Half: the song would take 48, the third note stands on beat 2");
+  h.pickTempo(ids, Hub::Beat::AsPlayed);
+  C = h.clipOf(ids, true);
+  check(!C.onBeat && std::isnan(C.setBpm) && std::fabs(C.notes[1].s - 1.25) < 1e-6, "Not used: the notes keep their seconds at the song's 120 (1.25 beats apart)");
+  h.pickTempo(ids, Hub::Beat::Auto);
+  h.captureNow();
+  check(S->bpm == 96, "back to the tempo as found: the song takes 96");
+  // ---- a song with clips keeps its tempo: the phrase is laid onto its beats
+  check(!sink.blank(), "with a clip the song keeps its tempo");
+  ids = play(16, 0.59);  // about 101.7 bpm beside the song's 96
+  T = h.tempoOf(ids);
+  check(T.free && !T.blank && T.found && std::fabs(T.bpm - 60 / 0.59) < 1, "played at 102 beside the song's 96: found near the song's tempo: " + std::to_string(T.bpm));
+  msg = h.placeAt(ids, 1, 8, "keys");
+  check(S->bpm == 96 && S->tracks[1].clips.size() == 1 && whole(starts(S->tracks[1].clips[0]), 1) < 0.03,
+        "dropped on Bass: the song stays at 96 and the 16 notes stand on its beats: " + msg);
+  check(msg.find("laid onto the song's beat") != std::string::npos, "and the message says so");
+  // far from the song's tempo: nothing is bent
+  ids = play(12, 0.4);  // 150 bpm
+  T = h.tempoOf(ids);
+  C = h.clipOf(ids, true);
+  check(!T.found && !C.onBeat && std::fabs(C.notes[1].s - 0.4 * 96 / 60) < 1e-6, "played at 150 beside a song at 96: left as played");
+  // ---- switched off
+  h.ring.set.findTempo = false;
+  ids = play(16, 0.59);
+  C = h.clipOf(ids, true);
+  check(!h.tempoOf(ids).free && !C.onBeat && std::fabs(C.notes[1].s - 0.59 * 96 / 60) < 1e-6, "Keep the song's tempo: the notes keep their seconds");
+  h.ring.set.findTempo = true;
+  // ---- played while the song ran: the song's beats are the truth, nothing is looked for
+  CaptureRing r;
+  for (int i = 0; i < 8; ++i) { r.noteOn("k", 60, 1, i * 0.5, i * 1.0); r.noteOff("k", 60, i * 0.5 + 0.2, i * 1.0 + 0.4); }
+  std::vector<uint64_t> all;
+  for (auto& n : r.notes()) all.push_back(n.id);
+  check(!r.playedFree(all), "notes played while the song ran have their beats: no tempo is looked for");
+}
+
 void holdChecks() {
   CaptureRing r;
   r.noteOn("keys", 60, 1, 0);
@@ -426,12 +642,124 @@ void windowChecks(const std::string& out) {
         "the Keys lane's clock stands at 16.9 s during the pause (it ran only while playing): " + std::to_string(h.ring.clockPeek("keys", 990)));
   ui::View* cw = openCapture(rig.win(), h);
   double msCap = rig.shot("capture-window");
-  // drag across the Keys lane, play clock 1.25 .. 11.75 s (the lane's right edge is 16.9), then Keep this
-  SkRect r = cw->winRect();
-  float lx0 = r.left() + 14 + 96, lw = r.width() - 28 - 96;
-  float y = r.top() + 14 + 40 + 20;
-  auto xAgo = [&](double s) { return lx0 + lw - (float)(s / 60.0) * lw; };
+  ui::View* lanesV = nullptr;
+  { std::function<void(ui::View*)> w = [&](ui::View* v) { if (v->describe().rfind("capture lanes", 0) == 0) lanesV = v; for (auto& k : v->children()) w(k.get()); }; w(cw); }
+  // the Keys lane is the first: its strip along the top chooses a part by hand, under it lie the phrases
+  SkRect r = lanesV->winRect();
+  float lx0 = r.left() + 96, lw = r.width() - 96;
+  const float yStrip = r.top() + 6, yBlock = r.top() + 34;
+  float y = yStrip;
+  double view = 30;  // seconds across the lanes: 17 s were played, so half of the minute is shown
+  auto xAgo = [&](double s) { return lx0 + lw - (float)(s / view) * lw; };
   auto xClk = [&](double c) { return xAgo(16.9 - c); };
+  auto mouseAt = [&](PointerEvent::Kind k, float x, float yy, int clicks = 1, uint32_t mods = 0, int button = 0) { rig.app->pointer({k, x, yy, button, clicks, mods}); };
+  ui::ArrangeScreen* A = rig.app->arrangement();
+  song::Song* S = A->song();
+  SkRect tr = A->timeline()->winRect();
+  auto& V = A->view();
+  const SkPoint drop{tr.left() + (float)((8.05 - V.x0) * V.ppb), tr.top() + A->rowTop(1) - V.y0 + A->rowHeight(1) / 2};
+  auto phrasesOf = [&](const char* t) { return h.ring.phrases(t); };
+  check(r.height() == 2 * 58 && phrasesOf("keys").size() == 2 && phrasesOf("bass").size() == 1, "two lanes (Keys, Bass); Keys played two phrases, Bass one");
+  // ---- a phrase is a block: the pointer on it says what a grab takes
+  mouseAt(PointerEvent::Move, xClk(10), yBlock);
+  ui::View* said = findText(cw, "Keys · 16 notes · 4 bars · about 120 bpm · 7 s ago");
+  check(said != nullptr, "the pointer on the second Keys phrase: Keys · 16 notes · 4 bars · about 120 bpm · 7 s ago (the tempo found in it)");
+  check(rig.win().cursorNow() == Cursor::Grab, "the pointer is a hand over a phrase");
+  double msHover = rig.shot("capture-phrase-hover");
+  mouseAt(PointerEvent::Move, xClk(10), yStrip);
+  check(rig.win().cursorNow() == Cursor::Cross && findText(cw, "Drag along this strip to choose a part by hand."), "the strip along the top chooses by hand (a cross)");
+  // ---- grab it and drag it onto a track, nothing chosen first (Ilja, 24 Dec 2026)
+  {
+    const size_t bass0 = S->tracks[1].clips.size();
+    const int undo0 = (int)S->store().undoSteps().size();
+    const size_t layers0 = rig.win().layers().size();
+    mouseAt(PointerEvent::Move, xClk(3), yBlock);
+    mouseAt(PointerEvent::Down, xClk(3), yBlock);
+    mouseAt(PointerEvent::Move, xClk(3) + 12, yBlock + 12);
+    mouseAt(PointerEvent::Move, drop.x(), drop.y());
+    const bool ghost = rig.win().layers().size() == layers0 + 1 && cw->alpha < 0.5f;
+    rig.shot("capture-phrase-drag");
+    mouseAt(PointerEvent::Up, drop.x(), drop.y());
+    rig.settle();
+    check(ghost, "a press on a phrase and a drag: its ghost follows, the window fades");
+    check(S->tracks[1].clips.size() == bass0 + 1 && S->tracks[1].clips.back().notes.size() == 12 && std::fabs(S->tracks[1].clips.back().start - 8) < 1e-9,
+          "the drop places the whole first phrase (12 notes) on Bass at beat 8, with nothing chosen before");
+    check((int)S->store().undoSteps().size() == undo0 + 1 && S->undoLabel() == "Capture MIDI", "one undo step");
+    check(rig.win().hasLayer(cw) && cw->alpha == 1, "the window stays open after the drop");
+    check(phrasesOf("keys")[0].unused == 0 && phrasesOf("keys")[1].unused == 16, "the dropped phrase is marked as placed");
+    rig.shot("capture-phrase-placed");
+    S->undo();
+    // a click chooses, Shift chooses up to there, a double-click keeps
+    rig.click({xClk(10), yBlock});
+    check(findText(cw, "Keep this") && findText(cw, "Keep this")->enabled(), "a click on a phrase chooses it (Keep this)");
+    mouseAt(PointerEvent::Move, xClk(3), yBlock, 1, kShift);
+    mouseAt(PointerEvent::Down, xClk(3), yBlock, 1, kShift);
+    mouseAt(PointerEvent::Up, xClk(3), yBlock, 1, kShift);
+    mouseAt(PointerEvent::Move, r.left() + 20, r.bottom() + 200);  // away: the line says the choice
+    check(findText(cw, "2 phrases chosen on Keys · 28 notes") != nullptr, "Shift-click: both phrases, 28 notes");
+    rig.shot("capture-phrases-chosen");
+    rig.click({xClk(10), yBlock});
+    rig.click({xClk(10), yBlock});
+    check(findText(cw, "Keep the last phrase") != nullptr, "a click on the only chosen phrase lets go of it");
+    const size_t keys0 = S->tracks[0].clips.size();
+    mouseAt(PointerEvent::Down, xClk(10), yBlock, 1);
+    mouseAt(PointerEvent::Up, xClk(10), yBlock, 1);
+    mouseAt(PointerEvent::Down, xClk(10), yBlock, 2);
+    mouseAt(PointerEvent::Up, xClk(10), yBlock, 2);
+    check(S->tracks[0].clips.size() == keys0 + 1 && S->tracks[0].clips.back().notes.size() == 16, "a double-click on a phrase keeps it (16 notes on Keys)");
+    S->undo();
+    h.ring.forget();  // the same playing again, nothing placed
+    clk = 940;
+    for (int i = 0; i < 12; ++i) { h.noteOn("keys", 60 + (i * 5) % 12, 0.8f); clk += 0.3; h.noteOff("keys", 60 + (i * 5) % 12); clk += 0.2; h.control("keys", "Cutoff", 74, i / 12.0); }
+    clk = 975;
+    for (int i = 0; i < 16; ++i) { h.noteOn("keys", 64 + (i % 4) * 3, 0.8f); h.noteOn("bass", 36 + (i % 4) * 5, 1); clk += 0.4; h.noteOff("keys", 64 + (i % 4) * 3); h.noteOff("bass", 36 + (i % 4) * 5); clk += 0.1; }
+    clk = 990;
+    rig.settle();
+    // Listen: the last phrase plays again on its track, and is not captured again
+    std::vector<std::string> heard;
+    const auto keepOut = h.listenOut;
+    h.listenOut = [&heard](const std::string& t, int p, float, bool on) { heard.push_back(t + (on ? "+" : "-") + std::to_string(p)); };
+    const size_t ring0 = h.ring.notes().size();
+    ui::View* listen = findText(cw, "Listen");
+    check(listen && listen->enabled(), "Listen is there");
+    if (listen) rig.click({listen->winRect().centerX(), listen->winRect().centerY()});
+    check(h.listening() && heard.size() == 1 && heard[0] == "keys+64" && findText(cw, "Stop"), "Listen starts the last Keys phrase with its first note (the button says Stop)");
+    for (int i = 0; i < 30; ++i) { clk += 0.1; rig.frame(0.1); }
+    rig.shot("capture-listen");
+    check(heard.size() >= 10 && heard.size() < 16 && h.listening(), "after 3 s it is in the middle (" + std::to_string(heard.size()) + " note messages)");
+    for (int i = 0; i < 60; ++i) { clk += 0.1; rig.frame(0.1); }
+    int ons = 0, offs = 0;
+    for (auto& e : heard) (e.find('+') != std::string::npos ? ons : offs)++;
+    check(!h.listening() && ons == 16 && offs == 16 && findText(cw, "Listen"), "it plays its 16 notes to the end and stops by itself");
+    check(h.ring.notes().size() == ring0, "what Listen plays is not captured again");
+    heard.clear();
+    if ((listen = findText(cw, "Listen"))) rig.click({listen->winRect().centerX(), listen->winRect().centerY()});
+    clk += 0.2;
+    rig.frame(0.2);
+    if (ui::View* stop = findText(cw, "Stop")) rig.click({stop->winRect().centerX(), stop->winRect().centerY()});
+    ons = offs = 0;
+    for (auto& e : heard) (e.find('+') != std::string::npos ? ons : offs)++;
+    check(!h.listening() && ons == offs && ons >= 1, "Stop lets go of what sounds (" + std::to_string(ons) + " on, " + std::to_string(offs) + " off, listening " + std::to_string(h.listening()) + ")");
+    h.listenOut = keepOut;
+    // right-click: Split here, then join again by the ring
+    mouseAt(PointerEvent::Move, xClk(3), yBlock);
+    mouseAt(PointerEvent::Down, xClk(3), yBlock, 1, 0, 1);
+    mouseAt(PointerEvent::Up, xClk(3), yBlock, 1, 0, 1);
+    rig.settle();
+    ui::View* menu = rig.win().topLayer();
+    ui::View* split = menu ? findText(menu, "Split here") : nullptr;
+    check(split && findText(menu, "Listen") && findText(menu, "Join with the phrase before") && findText(menu, "Forget this phrase"), "right-click on a phrase: Listen, Keep, Join, Split here, Forget");
+    check(menu && findText(menu, "About 120 bpm") && findText(menu, "Not used: as played, at the song's 120 bpm"), "and the tempo found in it: About 120 bpm, or not used");
+    rig.shot("capture-phrase-menu");
+    if (split) rig.click({split->winRect().centerX(), split->winRect().centerY()});
+    rig.settle();
+    check(phrasesOf("keys").size() == 3 && phrasesOf("keys")[0].notes.size() == 6, "Split here at 3 s: the first phrase ends before it (6 + 6 + 16)");
+    check(h.ring.joinBefore(phrasesOf("keys")[1].id()) && phrasesOf("keys").size() == 2, "joined again");
+    h.changed();
+    rig.settle();
+    clk = 990;
+  }
+  // ---- a part by hand: drag along the strip, play clock 1.25 .. 11.75 s (the lane's right edge is 16.9), then Keep this
   auto drag = [&](float xa, float xb) {
     rig.app->pointer({PointerEvent::Move, xa, y, 0, 1, 0});
     rig.app->pointer({PointerEvent::Down, xa, y, 0, 1, 0});
@@ -443,7 +771,6 @@ void windowChecks(const std::string& out) {
   double msSel = rig.shot("capture-window-selection");
   ui::View* keep = findText(cw, "Keep this");
   check(keep && keep->enabled(), "a drag across the Keys lane chooses notes (Keep this lights)");
-  song::Song* S = rig.app->arrangement()->song();
   if (keep) rig.click({keep->winRect().centerX(), keep->winRect().centerY()});
   check(S->tracks[0].clips.size() == 1 && S->tracks[0].clips[0].notes.size() == 18,
         "Keep this places the 18 Keys notes chosen on the play clock as a clip (got " + std::to_string(S->tracks[0].clips.empty() ? 0 : S->tracks[0].clips[0].notes.size()) + ")");
@@ -453,8 +780,8 @@ void windowChecks(const std::string& out) {
   check(keep && keep->enabled() && findText(cw, "18 notes chosen on Keys."), "after a long pause the same drag finds the same 18 notes");
   // wheel scrolls back, a double-click goes back to live
   for (int i = 0; i < 40; ++i) { h.noteOn("keys", 50, 1); clk += 3; h.noteOff("keys", 50); clk += 30; }  // 40 notes, 4.5 s of clock each
-  ui::View* lanesV = nullptr;
-  { std::function<void(ui::View*)> w = [&](ui::View* v) { if (v->describe().rfind("capture lanes", 0) == 0) lanesV = v; for (auto& k : v->children()) w(k.get()); }; w(cw); }
+  view = 60;  // more than a minute was played: the whole Keeps length is shown
+  check(lanesV->describe().find("over 30") != std::string::npos, "while 17 s were played the lanes showed 30 s");
   auto back = [&] { double m = -1; if (lanesV) std::sscanf(lanesV->describe().c_str(), "capture lanes back %lf", &m); return m; };
   rig.settle();
   ScrollEvent se;
@@ -468,17 +795,14 @@ void windowChecks(const std::string& out) {
   rig.app->pointer({PointerEvent::Move, xAgo(30), y, 0, 1, 0});
   rig.app->pointer({PointerEvent::Down, xAgo(30), y, 0, 2, 0});
   rig.app->pointer({PointerEvent::Up, xAgo(30), y, 0, 2, 0});
-  check(back() == 0 && !keep->enabled(), "a double-click goes back to live and lets go of the choice");
+  check(back() == 0 && findText(cw, "Keep the last phrase"), "a double-click beside the phrases goes back to live and lets go of the choice");
   // drag out: choose the 40 new notes, drag inside the choice onto Bass at beat 8 of the arrangement
   double RR = h.ring.clockPeek("keys", clk);  // the lane's right edge (live)
   auto xR = [&](double c) { return xAgo(RR - c); };
   drag(xR(RR - 55), xR(RR - 0.5));
-  check(keep->enabled(), "a part with notes is chosen for the drag-out");
+  check(findText(cw, "Keep this") != nullptr, "a part with notes is chosen for the drag-out");
   int chosen = (int)h.ring.betweenClock("keys", RR - 55, RR - 0.5).size();
-  ui::ArrangeScreen* A = rig.app->arrangement();
-  SkRect tr = A->timeline()->winRect();
-  auto& V = A->view();
-  SkPoint drop{tr.left() + (float)((8.05 - V.x0) * V.ppb), tr.top() + A->rowTop(1) - V.y0 + A->rowHeight(1) / 2};
+  y = yBlock;  // inside the part chosen by hand a press takes the part, also on a phrase
   size_t layersBefore = rig.win().layers().size();
   rig.app->pointer({PointerEvent::Move, xR(RR - 20), y, 0, 1, 0});
   rig.app->pointer({PointerEvent::Down, xR(RR - 20), y, 0, 1, 0});
@@ -495,7 +819,9 @@ void windowChecks(const std::string& out) {
   check(placed && std::fabs(S->tracks[1].clips.back().start - 8) < 1e-9 && (int)S->tracks[1].clips.back().notes.size() == chosen && chosen == 12,
         "the drop places the 12 chosen notes on Bass at beat 8 (the track and snapped beat under the pointer)");
   check((int)S->store().undoSteps().size() == undoBefore + 1 && S->undoLabel() == "Capture MIDI", "the drop is one undo step");
-  check(!rig.win().hasLayer(cw), "the window closes after the drop");
+  check(rig.win().hasLayer(cw), "the window stays open after the drop");
+  rig.win().closeLayer(cw);
+  rig.settle();
   S->undo();
   check(S->tracks[1].clips.size() == bassBefore, "one undo takes the dropped clip away");
 
@@ -577,7 +903,32 @@ void windowChecks(const std::string& out) {
     { std::function<void(ui::View*)> f = [&](ui::View* v) { if (v->describe().rfind("sound lane", 0) == 0) lane = v; for (auto& k : v->children()) f(k.get()); }; f(sw); }
     const SkRect lr = lane->winRect();
     auto at = [&](double ago) { return SkPoint{lr.right() - (float)(ago / 60) * (lr.width() - 96), lr.centerY()}; };
-    auto dragS = [&](double a, double b) { mouse(PointerEvent::Move, at(a)); mouse(PointerEvent::Down, at(a)); mouse(PointerEvent::Move, at((a + b) / 2)); mouse(PointerEvent::Move, at(b)); mouse(PointerEvent::Up, at(b)); };
+    auto top = [&](double ago) { return SkPoint{at(ago).x(), lr.top() + 6}; };  // the strip along the top: a part by hand
+    auto dragS = [&](double a, double b) { mouse(PointerEvent::Move, top(a)); mouse(PointerEvent::Down, top(a)); mouse(PointerEvent::Move, top((a + b) / 2)); mouse(PointerEvent::Move, top(b)); mouse(PointerEvent::Up, top(b)); };
+    // the 40 s of sound are one stretch: a click chooses it, a drag takes it onto a track with nothing chosen first
+    check(B.parts().size() == 1 && std::fabs(B.parts()[0].b - B.parts()[0].a - 40) < 0.2, "the sound lane holds one stretch of 40 s");
+    mouse(PointerEvent::Move, at(20));
+    check(rig.win().cursorNow() == Cursor::Grab, "a hand over the stretch of sound");
+    rig.click(at(20));
+    check(button("Keep 0:40") != nullptr, "a click on the stretch chooses all of it (Keep 0:40)");
+    mouse(PointerEvent::Down, top(50), 2);
+    mouse(PointerEvent::Up, top(50), 2);
+    check(button("Keep all 0:40") != nullptr, "a double-click beside it lets go");
+    {
+      const SkPoint onVox{tr.left() + (float)((8.05 - V.x0) * V.ppb), tr.top() + A->rowTop(2) - V.y0 + A->rowHeight(2) / 2};
+      const size_t vox0 = S->tracks[2].clips.size();
+      mouse(PointerEvent::Move, at(20));
+      mouse(PointerEvent::Down, at(20));
+      mouse(PointerEvent::Move, {at(20).x() + 10, at(20).y() + 10});
+      mouse(PointerEvent::Move, onVox);
+      rig.shot("capture-sound-grab");
+      mouse(PointerEvent::Up, onVox);
+      rig.settle();
+      check(S->tracks[2].clips.size() == vox0 + 1 && std::fabs(S->tracks[2].clips.back().start - 8) < 1e-6 && std::fabs(S->tracks[2].clips.back().len * 60 / S->bpm - 40) < 0.3 &&
+                rig.win().hasLayer(sw),
+            "the stretch grabbed and dropped on Vocals lies there at beat 8, 40 s long; the window stays open");
+      S->undo();
+    }
     dragS(22, 10);
     rig.shot("capture-sound");
     check(button("Keep 0:12") != nullptr, "a drag across the lane chooses 12 seconds");
@@ -595,9 +946,9 @@ void windowChecks(const std::string& out) {
     check((int)S->store().undoSteps().size() == undo0 + 1 && S->undoLabel() == "Capture sound", "one undo step");
     // a double-click lets go; the chosen part dragged onto that audio track, then onto the instrument track
     dragS(22, 10);
-    mouse(PointerEvent::Down, at(15), 2);
-    mouse(PointerEvent::Up, at(15), 2);
-    check(button("Keep all 0:40") != nullptr, "a double-click clears the choice");
+    mouse(PointerEvent::Down, top(50), 2);
+    mouse(PointerEvent::Up, top(50), 2);
+    check(button("Keep all 0:40") != nullptr, "a double-click beside the choice clears it");
     dragS(8, 4);
     SkPoint onAudio{tr.left() + (float)((8.05 - V.x0) * V.ppb), tr.top() + A->rowTop(1) - V.y0 + A->rowHeight(1) / 2};
     mouse(PointerEvent::Move, at(6));
@@ -607,8 +958,10 @@ void windowChecks(const std::string& out) {
     rig.shot("capture-sound-drag");
     mouse(PointerEvent::Up, onAudio);
     rig.settle();
-    check(S->tracks.size() == tracks + 1 && S->tracks[1].clips.size() == 2 && std::fabs(S->tracks[1].clips[1].start - 8) < 1e-6 && !rig.win().hasLayer(sw),
+    check(S->tracks.size() == tracks + 1 && S->tracks[1].clips.size() == 2 && std::fabs(S->tracks[1].clips[1].start - 8) < 1e-6 && rig.win().hasLayer(sw),
           "the chosen part dropped on the audio track lies there at beat 8");
+    rig.win().closeLayer(sw);
+    rig.settle();
     S->undo();
     S->undo();
     check(S->tracks.size() == tracks, "undo takes both away");
@@ -777,6 +1130,9 @@ int main(int argc, char** argv) {
   fs::create_directories(out);
   auto t0 = std::chrono::steady_clock::now();
   captureChecks();
+  phraseChecks();
+  pulseChecks();
+  tempoChecks();
   holdChecks();
   songChecks();
   chordChecks();

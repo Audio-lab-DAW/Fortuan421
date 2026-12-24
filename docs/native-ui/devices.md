@@ -27,6 +27,28 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - Instruments' own pictures with grab points (`inst_pics.h`, the old app's IVT): saw square sub bass reese pad strings pluck keys acid
   growl fm6 zsnare zclap zhat ztom kick crk sbass psyb. `instPic(type)` gives width, paint, handles and pen. The nearest handle within its
   reach lights up; a drag moves its keys and shows the value; places are frozen at the press. Types without one keep `touchPair`.
+- Effects' own pictures with grab points (`fxPic(type)`): `fx_pics.cpp` (Compressor, Delay, Tape Echo, the reverbs, Clipper, Saturate)
+  and `fx_pics2.cpp` (Low-pass filter, Auto Filter, Filter: a dot on the response curve, left and right the cutoff, up and down the
+  resonance, the Auto Filter also a ring for the LFO's sweep; Limiter, Gate, Glue Compressor: level in against level out with the
+  ceiling, gain, threshold, floor or ratio, hysteresis and make-up on the line; Drive: the bend with drive and bias; Chorus, Phaser:
+  the moving wave with depth on its first crest and rate at the end of its first wave; Bitcrusher: one wave on its steps, up and
+  down the bit depth, left and right the downsampling; De-Esser: the dip at its band with cutoff, most reduction and band width;
+  Transient Shaper: one hit with its spike and its ring; Utility: a beam whose reach is the gain, direction the pan and fan the
+  width; Comb: its teeth with pitch, feedback and damping; Multiband Dynamics, Stereo Imager and OTT: the spectrum in parts
+  (`Bands`), split lines to move, per part a bar and a mark; Sidechain: the level over two beats with depth and shape; Frequency
+  Shifter: partials moved by the same number of Hz, with the LFO's span; Pitch & Formant: a voice's partials under its two
+  formants, each moved by itself; Resonance Suppressor: peaks pressed between two limit lines; Tape Stop: the tape's speed
+  falling to a stop, no grab point in its other effects; Bounce Delay: every bounce at its time and level, take the loudest
+  for the Time and the quietest for Fade and Bounciness; Blur: one hit and its four copies, with points for Size, Blur and
+  Hold; Clouds: two seconds of sound with its grains, a point for Position and Pitch, a ring for Size, a line for
+  Scatter; Pitch Correction: a voice a little off over the notes of the scale and where the correction takes it, with
+  Retune speed and Correction amount; Vocoder: the voice's shape and the bands that carry it, with Formant shift and
+  Band width). Keystone uses the reverbs' room picture in `fx_pics.cpp`. A picture draws what the engine does with
+  the values (the Gate's floor and ratio as in `dev_dynamics.h`, the Auto Filter's sweep of four octaves as in `dev_filt.h`), is a
+  pure function of the values, and has no timer. In `fx_pics2.cpp` a press beside the dots takes the nearest one along
+  (`InstPic::Near`), so the whole picture is a place to drag as it was with `touchPair`. A grab point's values are places for the
+  controls-on-the-picture view too, so a picture must be wide enough for its chips (Multiband: eight, 300 pt, as Saturate;
+  `extras_test` checks that none covers another). `devices_test` moves every effect grab point both ways and checks the range.
 - Pictures that move with the sound (`heard.h`): the engine writes the notes of the one shown track into a lock-free ring
   (`engine/mix/note_tap.h`), `AppCore::feedNotes` hands them to the dock once a frame. `Moving` decides whether a picture moves
   (30 times a second at most, only while a note sounds or rings, never in Lightest or in the background; at rest no frame at all).
@@ -139,6 +161,43 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   stays). About a hundred effects fit at 1440x900; at 1280x800 it scrolls.
 - Test: `fortuan_native_browser_test --out DIR`; with `--engine` it listens to one preset of every instrument.
 
+### The Files tab: the computer and your songs (`places/`, `core/app_places.cpp`, 24 Dec 2026)
+Ilja, 24 Dec: browse the computer inside the Browser as in Ableton and Bitwig, fold a saved song open, see its tracks and
+drag them into the song that is open.
+
+- Tab `Files` (number 7 of `BrowserDrawer::Tab`, after `Everything`: the tabs are kept by number). Its page is the app's,
+  given with `setFilesView` like the Samples page. It asks for height -1 (`onHeight`): the devices step aside and the
+  tracks keep about 300 points above the Browser, because things are dragged out of it onto them.
+- `places/scan.*`: `Scanner` has one thread that starts with the first job. It lists a folder (folders, sounds, `.421`
+  songs; nothing hidden, at most 4,000 entries), searches a place by name (breadth first, at most 2,000 finds), reads a
+  song's track list and fetches its picture. `peekSong` never opens the song: it reads the zip's list of contents and the
+  small track pieces straight from the file. Every answer comes in `Scanner::pump()` on the UI thread
+  (`AppCore::engineReady`, after `Host::wakeFromThread`). The thread never draws; the web build runs each job in place.
+- `places/files_page.*`: places at the left (Recent songs, the folders of the recent songs and the Projects folder, this
+  computer, pinned folders, the sample library's folders), the tree at the right. Folders and songs fold open with the
+  arrow or a double-click; a song's rows are its tracks, a group's tracks under the group. The tree paints only the rows
+  in view; song pictures are asked for when a song row is first drawn.
+- One click on a sound plays it (the Browser's Listen on click, pref `browser.listen`; 421Thalamus's preview voice, at
+  most 60 s). A double-click adds it at the playhead on the selected track. A double-click on a track adds it under the
+  selected track. Right-click: pin a folder, add it to the samples (`Library::addFolder`, the one place that analyses
+  samples), open the song, add all its tracks.
+- Dragging (`AppCore::placesDrag`, the mark is `dev::DragMark`): a sound lands on the row and the snapped beat under the
+  pointer (`midiwin::Hub::dropAt`); on an audio track it is a clip there, on any other track it gets an audio track of
+  its own right under it, below the last track a new track. It is placed at once, without the Add audio question of a
+  file dropped from outside. A track lands on the line between two tracks (the half of the row decides), never inside a
+  folded group, returns go to the returns; between the tracks of a group it joins the group. The samples of the Samples
+  tab and of the lists are dragged the same way (`BrowserSounds::drag`, `SampleBrowser::onDrag`).
+- Tracks out of another song: `trackpresets::loadSongTracks` / `addFromSong` (`core/track_presets.cpp`), the track
+  presets' machinery with the clips left in. New ids for everything, only the sounds those tracks play are decoded
+  (`Song::writeAudio(dir, err, want)`), sends go to the return of the same name here, a sidechain to the track of the same
+  name, an output or VCA that stayed behind is dropped, solo is off. Audio that is not warped keeps its length in seconds
+  when the tempos differ (len, off, fades times bpmHere / bpmThere); notes keep their beats. One undo step.
+- Kept: pref `browser.files` (the pinned folders and the place last shown).
+- Not done: the song is read on the UI thread when a track is let go (a very large song takes a moment); tempo changes
+  inside the other song are not followed; clips of its Live page do not come along; nothing can be dragged out of the
+  app to the desktop.
+- Test: `fortuan_native_places_test` (whole app, pictures).
+
 ### Instrument emblems (`emblems.h`, 23 Dec 2026)
 In the browser an instrument does not show a small copy of its device picture (they looked alike) but an emblem: its
 own logo. Ilja's brief over three rounds (23 Dec): like real VSTs; think of each device as a company with a real
@@ -161,7 +220,8 @@ The paths are parsed once; drawing is a few gradients and paths, no blur, no tim
 
 ## Merged devices: one device, several modes (`family.h`, 22 Dec 2026)
 Duck (Sidechain, Ducker, Volume Shaper), Shaper (LFO Shaper, Multi Shaper), Filter (Low-pass, Auto, models), Saturate (Drive,
-Saturate), Echo (Clean, Tape), Reverb (Room, Hall, Plate), Step FX (Steps, Tape Stop), Meter (all, Spectrum, Loudness), Analog
+Saturate), Multiband (OTT, Multiband Dynamics), Echo (Clean, Tape, Echo Tape's machines, Bounce Delay), Reverb (Room, Hall, Plate,
+Convolution, Keystone), Step FX (Steps, Tape Stop), Meter (all, Spectrum, Loudness), Analog
 (its nine sounds) and Drum designer (Kick, Snare, Clap, Hat, Tom) have a mode switch in the lower right corner of their card.
 - The song keeps the type every mode always had, so an old song has the same devices, names and sound. The browser keeps every old
   name in its place; the search finds them by the family's name too. No type is ever changed without a click on the switch.
@@ -173,6 +233,11 @@ Saturate), Echo (Clean, Tape), Reverb (Room, Hall, Plate), Step FX (Steps, Tape 
 - The modes are also in the right-click menu of a device and of a Mixer slot (Mode).
 - Not carried: a MIDI-learned control of a knob that has another key in the new mode (it works again after switching back).
 - Drive and Saturate sound different at the same drive (Saturate always splits into three bands), so neither replaces the other.
+- Two knobs with one key stand for each other only when they count the same thing (`unitStep()`): seconds and milliseconds are
+  converted (an Echo's Time of 0.5 s is 500 ms on the echo machines), a Tone in dB and a Tone in Hz are two knobs.
+- The switch's corner: `packGroups()` keeps free only what really stands under the switch, the groups at the right end of the last
+  column's bottom shelf. A short last group (Output) is the cheapest way to give a device its corner.
+- Compressor and Glue Compressor are not joined (24 Dec 2026): the switch would have made the Compressor 116 pt wider.
 - A new mode: add it to `families()`; `fortuan_native_family_test` checks every way between the modes and that the switch covers nothing.
 
 ## Dragging a device (`drag.h`, 22 Dec 2026)
@@ -186,7 +251,13 @@ device goes to another track.
 - The Map button opens the track's `t.mods` (LFO, Random, Steps, Envelope, Sidechain; the page's modNew defaults): one tab
   each, picture (Steps: click/drag bars), dials, routes with a depth dial (`{pid:'f:<track>:<fx>:<key>' | 'i:<track>:<key>', d}`),
   "Map to a knob of <device>". Writes the whole `t.mods`.
-- Preset wheel (`preset_wheel.h`): a click on the preset name opens it. Up / Down load presets at once, Left / Right change the group and load nothing, the mouse wheel and the wheel's own arrows only browse, a click on a row loads it, Enter keeps, Esc puts the old sound back, a click outside keeps what plays. One visit is one undo step (`DeviceHost::presetStep`). Right-click on the name = the list. The box is 132 wide whatever the preset is called. Test: `fortuan_native_inst_pics_test --part 0/1`.
+- Preset picker (`preset_wheel.h`, the class is still `PresetWheel`): a click on the preset name opens it. It has no box (Ilja, 23 Dec 2026): the app goes dark behind it and it lies over the whole window, with the picked preset in a quiet glass box on the preset name. The presets of the group stand above and below as a drum whose rows get smaller, fainter and softer (up to 13 each way, as many as the window has room for); the other groups stand left and right as columns that shrink like a row of pillars (up to 5 each side), each with the preset one would land on in its middle; all groups are tabs on a ruler above; a ladder of marks beside the drum has a longer mark every fourth preset. The rules are as before: Up / Down load presets at once, Left / Right change the group and load nothing, the mouse wheel, the tabs and the columns only browse (a click on a tab or a column turns there one group at a time, 85 ms a group; a key or the wheel meanwhile is there at once), a click on a preset loads it (in another column too), on the picked one it also closes, Enter keeps, Esc puts the old sound back, a click beside it keeps what plays. One visit is one undo step (`DeviceHost::presetStep`). Right-click on the name = the list. The box is 132 wide whatever the preset is called.
+  - Settings > Look > Preset picker (`dev::pickerLook`, set in app_settings.cpp): size (Compact = 84 %, 7 rows, 2 columns), groups beside the list, far presets out of focus, marks, steps click into place, how dark the app goes. The gear behind the tabs opens them (`dev::pickerSettings`).
+  - The tabs and "Save as my preset" stand where the longest group of the instrument ends, so an instrument with short groups has them close to the list.
+  - Cost (docs/perf/cpu-rules.md): it draws only while a step, a glide or its opening runs (`animate()`), and nothing of its own at rest. A step of the list redraws the drum's strip, a step of the groups the band from the tabs to Save. The dark behind it (veil, cloud, stripe under the drum, band behind the tabs) is one kept 8-bit picture at a quarter of the points (`makeVeil`), drawn with one call; as gradients it cost 35 to 45 ms a frame in processor drawing. Soft focus is a blur mask on the words (`Ink`, a ParagraphPainter), no layer; measured, it costs nothing extra. Every (text, size, weight, width) is laid out once and kept while the picker is open. Lightest look switches the soft focus off.
+  - Test: `fortuan_native_inst_pics_test --part 0/4 --only wheel` runs only the picker (real clicks, keys and wheel over a playing song, the settings, the gear, the cost line "preset picker (drawn by the processor ...)"), about 45 s. Pictures wheel-*.png. `--wheel-inst TYPE` puts another instrument under it (default acen; "wtab" and "venom" have the long groups).
+  - Cost: nothing has a clock at rest. A step animates for 0.15 s (rows) or 0.19 s (groups) with `animate()`; a step of the rows redraws only the strip the drum stands in. Texts are laid out once and kept (`para`), and drawn in any strength and softness through a `ParagraphPainter`, so a row keeps its glyphs while it moves; softness is a mask filter on the glyphs, no layer. `Tween::instant` (Fewer animations) and Lightest look end the bounce and the softness.
+  - Test: `fortuan_native_inst_pics_test --part 0/4` (pictures wheel-*.png).
 - Scroll over the closed preset name steps through the presets. Fold / unfold moves over 0.16 s on the frame clock.
 
 ### Inside a device (`dev_mods.h`)
@@ -244,7 +315,7 @@ device goes to another track.
 - What other programs have and what is still open: docs/native-ui/note-effects.md.
 
 ## Own presets, effects on / off, right-click menus
-- Own presets (`own_presets.h`): kept per device type in the app's settings (`devices.ownPresets`), so every song has them. The preset wheel and the list (right-click) have them as the group "My presets"; Save as is at the foot of the wheel, with "..." for Save changes, Rename and Delete; the list has all four at its end. A preset holds everything the song holds for the device, except a loaded sample and the sidechain source: those stay with the device it is put on.
+- Own presets (`own_presets.h`): kept per device type in the app's settings (`devices.ownPresets`), so every song has them. The preset picker and the list (right-click) have them as the group "My presets"; Save as is at the foot of the picker, with "..." for Save changes, Rename and Delete; the list has all four at its end. A preset holds everything the song holds for the device, except a loaded sample and the sidechain source: those stay with the device it is put on.
 - The sounds of an own preset (a Sampler's sample) are kept in `<settings>/preset-sounds/<id>.421` (`core/preset_sounds.h`) under names of their own and go into every song the preset is used in.
 - Track effects on / off is the track's own `fxByp`: every device keeps its switch, note devices go on playing.
 - Right click on an effect or on the empty area: `DevicesDock::effectMenu` and `areaMenu`, in the old app's order.

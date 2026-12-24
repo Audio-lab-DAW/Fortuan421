@@ -12,6 +12,7 @@
 #include "json.h"
 #include "scene.h"
 #include "song/auto_colours.h"
+#include "song/engine.h"
 #include "song/song.h"
 
 namespace fn::song {
@@ -389,6 +390,7 @@ std::string Song::trackRenderScene(int ti, Render mode, bool mixer, double sr, i
   }
   Value one = fm::objWith(S, K("tracks"), fm::makeArr(std::move(out)));
   one = fm::objWith(fm::objWithout(one, K("hg")), K("mfx"), fm::emptyArr());
+  one = fm::objWithout(one, K("space"));  // without the Stage's room: the recording is placed in it when it plays in the song
   const Value sc = sceneFrom(one, sr, fAudioDir);
   return fm::json::toText(fm::objWith(sc, K("master"), N(1)));  // exactly the track: no headroom, no master
 }
@@ -468,6 +470,109 @@ bool Song::placeBounce(int ti, const std::string& buf, double gainDb, std::strin
   }
   t.set(tracksP(), fm::makeArr(std::move(out)));
   if (idOut) *idOut = id;
+  return t.commit();
+}
+
+// ---------------------------------------------------------------------------------------------------- the Stage's room
+
+namespace {
+double r4(double v) { return std::round(v * 1e4) / 1e4; }
+double numOr(const Value& o, const char* k, double d) { const Value v = o.get(k); return v.isNum() && std::isfinite(v.num()) ? v.num() : d; }
+}  // namespace
+
+Value Song::space() const {
+  const Value s = value().get("space");
+  int nr = 0, nw = 0;
+  const al::stage::RoomDef* R = al::stage::rooms(nr);
+  const al::stage::Material* M = al::stage::wallMaterials(nw);
+  fm::ObjBuilder o;
+  o.set(K("on"), Value::boolean(truthy(s.get("on"))));
+  o.set(K("room"), Str(R[al::stage::roomIndex(text(s.get("room")).c_str())].id));
+  o.set(K("wall"), Str(M[al::stage::wallIndex(text(s.get("wall")).c_str())].id));
+  o.set(K("out"), Str(text(s.get("out")) == "headphones" ? "headphones" : "speakers"));
+  o.set(K("amt"), N(std::clamp(numOr(s, "amt", 0), -24.0, 12.0)));
+  o.set(K("tail"), N(std::clamp(numOr(s, "tail", 100), 50.0, 200.0)));
+  return o.build();
+}
+
+RoomTest Song::roomTest(int sound, double x, double y, double z, bool round) const {
+  const Value s = space();
+  RoomTest t;
+  t.on = true;
+  t.sound = sound;
+  t.x = x; t.y = y; t.z = z;
+  t.round = round;
+  t.room = al::stage::roomIndex(text(s.get("room")).c_str());
+  t.wall = al::stage::wallIndex(text(s.get("wall")).c_str());
+  t.tail = numOr(s, "tail", 100);
+  t.amt = numOr(s, "amt", 0);
+  t.headphones = text(s.get("out")) == "headphones";
+  return t;
+}
+
+bool Song::setSpace(const char* key, Value v, bool live) {
+  fm::Tx t = tx("Stage", live);
+  Value s = t.root().get("space");
+  if (!s.isObj()) s = fm::emptyObj();
+  if (v.isNum()) v = N(r4(v.num()));
+  t.set({Seg::key(K("space"))}, with(s, key, std::move(v)));
+  return done(t, live);
+}
+
+Song::Spot Song::place(int ti) const {
+  Spot p;
+  const Value T = value().get("tracks");
+  if (ti < 0 || (size_t)ti >= T.size()) return p;
+  const Value s = T.at((size_t)ti).get("sp");
+  p.on = truthy(s.get("on"));
+  p.x = numOr(s, "x", fm::scene::kStageX); p.y = numOr(s, "y", fm::scene::kStageY); p.z = numOr(s, "z", fm::scene::kStageZ);
+  p.w = std::clamp(numOr(s, "w", 1), 0.0, 1.0);
+  p.amt = std::clamp(numOr(s, "amt", 0), -24.0, 12.0);
+  return p;
+}
+
+bool Song::placed(int ti) const {
+  const Value S = value(), T = S.get("tracks");
+  if (ti < 0 || (size_t)ti >= T.size() || !fm::scene::spaceOn(S)) return false;
+  return fm::scene::Builder(S).staged(T.at((size_t)ti));
+}
+
+bool Song::setPlace(int ti, const char* key, Value v, bool live) {
+  if (ti < 0 || ti >= (int)tracks.size()) return false;
+  fm::Tx t = tx("Stage", live);
+  Value s = t.root().get("tracks").at((size_t)ti).get("sp");
+  if (!s.isObj()) s = fm::emptyObj();
+  if (v.isNum()) v = N(r4(v.num()));
+  t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("sp"))}, with(s, key, std::move(v)));
+  return done(t, live);
+}
+
+bool Song::movePlace(int ti, double x, double y, double z, bool live) {
+  if (ti < 0 || ti >= (int)tracks.size() || !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)) return false;
+  fm::Tx t = tx("Move in the room", live);
+  Value s = t.root().get("tracks").at((size_t)ti).get("sp");
+  if (!s.isObj()) s = fm::emptyObj();
+  s = with(with(with(with(s, "on", Value::boolean(true)), "x", N(r4(x))), "y", N(r4(y))), "z", N(r4(z)));
+  t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("sp"))}, s);
+  return done(t, live);
+}
+
+bool Song::placeTracks(const std::vector<PlaceAt>& list, const char* label) {
+  if (list.empty()) return false;
+  fm::Tx t = fStore.begin(label);
+  const Value T = t.root().get("tracks");
+  std::vector<Value> out = items(T);
+  bool any = false;
+  for (const PlaceAt& a : list) {
+    if (a.track < 0 || (size_t)a.track >= out.size() || !std::isfinite(a.x) || !std::isfinite(a.y) || !std::isfinite(a.z)) continue;
+    Value s = out[(size_t)a.track].get("sp");
+    if (!s.isObj()) s = fm::emptyObj();
+    s = with(with(with(with(s, "on", Value::boolean(a.on)), "x", N(r4(a.x))), "y", N(r4(a.y))), "z", N(r4(a.z)));
+    out[(size_t)a.track] = with(out[(size_t)a.track], "sp", s);
+    any = true;
+  }
+  if (!any) return false;
+  t.set(tracksP(), fm::makeArr(std::move(out)));
   return t.commit();
 }
 

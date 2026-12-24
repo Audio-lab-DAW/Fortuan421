@@ -126,6 +126,7 @@ void AppCore::wirePlugs(bool atStart) {
   };
   choose();
   prefs.observe([this, choose](const std::string& id) {
+    if (id == "plugins.onlineLogos") { if (fPics && fFrame->prefs.flag(id)) fPics->lookOnline(); return; }
     if (id.compare(0, 8, "plugins.") == 0 && fPlug && choose()) fFrame->cmds.run("plugins.scan");
   });
   fPlug->onMore = [this](std::vector<std::string> v) {
@@ -176,6 +177,7 @@ void AppCore::wirePlugs(bool atStart) {
     fPics->playing = [this] { return fArr->playing(); };
     fPics->typeOf = [this](const std::string& key) { return typeOfKey(fArr->song(), key); };
     fPics->onMoved = [this] { if (auto* b = fDevices->browser()) b->invalidate(); };
+    fPics->online = [this] { return fFrame && fFrame->prefs.flag("plugins.onlineLogos"); };
     fPics->begin();
   }
   auto* clock = fUi.root()->add<PlugClock>(*this);

@@ -604,7 +604,6 @@ void SongOverview::build() {
   fRows.clear();
   fRowOf.assign(S->tracks.size(), -1);
   const double end = std::max(16.0, S->endBeat), step = end / 6000;
-  const fm::Value off = S->value().get("pautoOff");
   LaneHand& hand = fS->timeline()->hand();  // the lanes' own colours
   for (size_t i = 0; i < S->tracks.size(); ++i) {
     const song::Track& t = S->tracks[i];
@@ -612,7 +611,7 @@ void SongOverview::build() {
     fRowOf[i] = (int)fRows.size();
     Row r{(int)i, {}, 0, 0};
     for (const std::string& id : hand.idsOf(t.id))
-      if (!off.get(id).isBool()) r.lines.push_back({linePath(S->pauto.at(id), 0, end, 0, step), hand.colour(t.id, "p:" + id)});
+      if (!S->laneOff(id)) r.lines.push_back({linePath(S->pauto.at(id), 0, end, 0, step), hand.colour(t.id, "p:" + id)});
     for (const song::Clip& c : t.clips) {
       std::vector<const std::string*> keys;
       for (const auto& [key, pts] : c.env) if (!pts.empty() && !c.envOff.count(key)) keys.push_back(&key);
@@ -707,7 +706,7 @@ void SongOverview::paint(SkCanvas* c, const Ctx& x) {
     rowAt(g, (int)i, y, h);
     if (y > dirty.bottom() || y + h < dirty.top() || y > bot || y + h < top) continue;
     const song::Track& t = S->tracks[(size_t)r.track];
-    const bool quiet = t.mute, picked = r.track == fS->selTrack && !fS->masterSelected();
+    const bool quiet = t.mute, picked = fS->trackShown(r.track);
     const float body = h - std::min(1.5f, h * 0.15f);
     if (dirty.right() > pl && dirty.left() < pr) {
       c->save();

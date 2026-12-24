@@ -112,7 +112,7 @@ struct Rig {
   int free() { int n = 0; for (int x = 0; x < W; x += 2) n += at((float)x) == WindowPart::Drag; return n * 2; }
 };
 
-void places() {
+void partPlaces() {
   const Box all{0, 0, 1920, 1080}, desk{0, 40, 1920, 1000}, right{1920, -200, 2560, 1440};
   const std::vector<Display> one = {{"A", all, desk}}, two = {{"A", all, desk}, {"B", right, right}};
   WindowPlace p = placeFrom("", one, 640, 400);
@@ -149,7 +149,7 @@ int main(int argc, char** argv) {
   }
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   fs::create_directories(out);
-  places();
+  partPlaces();
 
   WindowTop mac;
   mac.left = 72;

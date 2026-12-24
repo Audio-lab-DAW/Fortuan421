@@ -2,6 +2,7 @@
 //   t:<track>:vol | t:<track>:pan | t:<track>:sd-<return>      the track's volume, pan and sends
 //   i:<track>:<key>                                            its instrument's knobs
 //   f:<track>:<effect id>:<key>                                an effect's knobs
+//   t:<track>:sx | t:<track>:sy | t:<track>:sz                 its place in the Stage's room: left/right, front/back, height
 // A lane's points and a modulator's depth work on 0..1 (the knob's travel); norm()/real() go between that and the value the
 // device takes, map() is the same as a table for the engine. All of it reads the song value's "tracks", so the devices dock
 // and the arrangement use the same functions.
@@ -21,10 +22,11 @@ double taperPos(double db);
 double gainPos(double gain);  // a track's volume number (a gain) -> the fader's travel
 
 struct Knob {
-  enum Kind { None, Vol, Pan, Send, Inst, Fx } kind = None;
-  std::string pid, track, key;  // key: vol, pan, the return's id, or the parameter's key
+  enum Kind { None, Vol, Pan, Send, Inst, Fx, Stage } kind = None;
+  std::string pid, track, key;  // key: vol, pan, the return's id, or the parameter's key (Stage: x, y, z)
   int ti = -1;                  // the track's place
   int fx = -1;                  // Fx: its index in the engine's scene, -1 = switched off (not in the scene)
+                                // Stage: the index of the track's place device there, -1 = the track is not in the room
   std::string label, device;    // "Threshold", "Compressor" ("" = the track itself)
   double value = 0;             // the song's value (real)
   const dev::ParamDef* def = nullptr;

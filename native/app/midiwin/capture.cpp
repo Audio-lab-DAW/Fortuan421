@@ -120,44 +120,105 @@ double CaptureRing::lastActivity(const std::string& track) const {
   return t;
 }
 
-std::vector<uint64_t> CaptureRing::phrase(const std::string& track, double now) const {
+double CaptureRing::pause(double spacing) const {
+  if (!set.autoPhrases) return set.gapSec;
+  return std::clamp(std::max(4 * (spacing > 0 ? spacing : 0.5), 1.25 * barSec), 1.5, 8.0);
+}
+
+std::vector<Phrase> CaptureRing::phrases(const std::string& track) const {
   std::vector<const PlayedNote*> N;
-  for (auto& n : fNotes) if (!n.used && (track.empty() || n.track == track)) N.push_back(&n);
-  std::vector<uint64_t> out;
-  if (N.empty()) return out;
-  double gap = set.gapSec, mx = set.lookBackMin * 60;
-  int i = (int)N.size() - 1;
-  double lo = N[i]->t0;
-  out.push_back(N[i]->id);
-  for (--i; i >= 0; --i) {
-    const PlayedNote& n = *N[i];
-    if (lo - n.t1 > gap && lo - n.t0 > gap) break;  // a silence: the phrase starts after it
-    if (now - n.t0 > mx) break;
-    out.push_back(n.id);
-    lo = std::min(lo, n.t0);
+  for (auto& n : fNotes) if (track.empty() || n.track == track) N.push_back(&n);
+  std::stable_sort(N.begin(), N.end(), [](const PlayedNote* a, const PlayedNote* b) { return a->t0 < b->t0; });
+  std::vector<Phrase> out;
+  std::vector<double> gaps, tmp;  // between the presses of the phrase so far (a chord counts once)
+  double end = 0, last = 0, spacing = 0;
+  size_t next = 2;                // the usual distance is worked out again when this many are known
+  for (const PlayedNote* n : N) {
+    bool cut = out.empty();
+    if (!cut) cut = n->edge > 0 || (n->edge == 0 && n->t0 - end > pause(spacing));
+    if (cut) {
+      out.emplace_back();
+      out.back().track = n->track;
+      out.back().a = n->t0;
+      out.back().c0 = n->c0;
+      gaps.clear();
+      spacing = 0;
+      next = 2;
+      end = n->t1;
+      last = n->t0;
+    } else if (n->t0 - last > 0.05) {
+      gaps.push_back(n->t0 - last);
+      last = n->t0;
+      if (gaps.size() >= next) {  // the middle one: a long rest now and then does not change it
+        tmp = gaps;
+        std::nth_element(tmp.begin(), tmp.begin() + tmp.size() / 2, tmp.end());
+        spacing = tmp[tmp.size() / 2];
+        next = std::max(next + 1, next * 3 / 2);
+      }
+    }
+    Phrase& P = out.back();
+    P.notes.push_back(n->id);
+    P.b = std::max(P.b, n->t1);
+    P.c0 = std::min(P.c0, n->c0);
+    P.c1 = std::max(P.c1, n->c1);
+    if (!n->used) ++P.unused;
+    end = std::max(end, n->t1);
   }
-  std::reverse(out.begin(), out.end());
   return out;
 }
 
-std::vector<Take> CaptureRing::takes(const std::string& track) const {
-  struct Ev { double a, b; const PlayedNote* n; const CtlMove* m; };
-  std::vector<Ev> E;
-  for (auto& n : fNotes) if (track.empty() || n.track == track) E.push_back({n.t0, n.t1, &n, nullptr});
-  for (auto& m : fMoves) if (track.empty() || m.track == track) E.push_back({m.t, m.t, nullptr, &m});
-  std::stable_sort(E.begin(), E.end(), [](const Ev& x, const Ev& y) { return x.a < y.a; });
-  std::vector<Take> out;
-  for (const Ev& e : E) {
-    if (out.empty() || e.a - out.back().b > set.gapSec) out.push_back({e.a, e.b, {}, {}, {}, false});
-    Take& T = out.back();
-    T.b = std::max(T.b, e.b);
-    if (e.n) T.notes.push_back(e.n->id); else T.moves.push_back(*e.m);
+PlayedNote* CaptureRing::find(uint64_t id) {
+  auto it = std::lower_bound(fNotes.begin(), fNotes.end(), id, [](const PlayedNote& n, uint64_t v) { return n.id < v; });
+  return it != fNotes.end() && it->id == id ? &*it : nullptr;
+}
+
+bool CaptureRing::cutAt(const std::string& track, double clock) {
+  PlayedNote* best = nullptr;
+  for (auto& n : fNotes) if (n.track == track && n.c0 >= clock && (!best || n.t0 < best->t0)) best = &n;
+  if (!best) return false;
+  for (const Phrase& P : phrases(track)) if (P.id() == best->id) return false;  // a phrase starts there already
+  best->edge = 1;
+  return true;
+}
+
+bool CaptureRing::joinBefore(uint64_t first) {
+  PlayedNote* n = find(first);
+  if (!n || n->edge < 0) return false;
+  n->edge = -1;
+  return true;
+}
+
+void CaptureRing::forgetNotes(const std::vector<uint64_t>& ids) {
+  std::set<uint64_t> s(ids.begin(), ids.end());
+  fNotes.erase(std::remove_if(fNotes.begin(), fNotes.end(), [&](const PlayedNote& n) { return s.count(n.id) > 0; }), fNotes.end());
+}
+
+std::vector<uint64_t> CaptureRing::phrase(const std::string& track, double now) const {
+  const std::vector<Phrase> P = phrases(track);
+  const double mx = set.lookBackMin * 60;
+  for (auto it = P.rbegin(); it != P.rend(); ++it) {
+    if (!it->unused) continue;  // placed already: the one before it waits
+    std::vector<uint64_t> out;
+    for (uint64_t id : it->notes) if (const PlayedNote* n = note(id)) if (!n->used && now - n->t0 <= mx) out.push_back(id);
+    return out;
   }
-  for (Take& T : out) {
-    T.used = !T.notes.empty();
-    for (uint64_t id : T.notes) if (const PlayedNote* n = note(id)) T.used = T.used && n->used;
-    for (auto& m : T.moves) if (std::find(T.keys.begin(), T.keys.end(), m.label) == T.keys.end()) T.keys.push_back(m.label);
-    std::sort(T.notes.begin(), T.notes.end(), [&](uint64_t a, uint64_t b) { return note(a)->t0 < note(b)->t0; });
+  return {};
+}
+
+std::vector<Take> CaptureRing::takes(const std::string& track) const {
+  std::vector<Take> out;
+  for (const Phrase& P : phrases(track)) {
+    Take T;
+    T.a = P.a;
+    T.b = P.b;
+    T.notes = P.notes;
+    T.used = P.unused == 0;
+    for (auto& m : fMoves) {
+      if ((!track.empty() && m.track != track) || m.t < P.a - 1 || m.t > P.b + 1) continue;
+      T.moves.push_back(m);
+      if (std::find(T.keys.begin(), T.keys.end(), m.label) == T.keys.end()) T.keys.push_back(m.label);
+    }
+    out.push_back(std::move(T));
   }
   std::reverse(out.begin(), out.end());
   return out;
@@ -170,23 +231,45 @@ std::vector<uint64_t> CaptureRing::between(const std::string& track, double a, d
   return r;
 }
 
-CapturedClip CaptureRing::build(const std::vector<uint64_t>& ids, double bpm, const song::SigMap* sigs) const {
-  CapturedClip C;
+// the notes of some ids, oldest first (a stable order: notes pressed at the same moment keep the ring's)
+static std::vector<const PlayedNote*> inOrder(const CaptureRing& r, const std::vector<uint64_t>& ids) {
   std::vector<const PlayedNote*> G;
-  for (uint64_t id : ids) if (const PlayedNote* n = note(id)) G.push_back(n);
-  std::sort(G.begin(), G.end(), [](const PlayedNote* a, const PlayedNote* b) { return a->t0 < b->t0; });
+  for (uint64_t id : ids) if (const PlayedNote* n = r.note(id)) G.push_back(n);
+  std::stable_sort(G.begin(), G.end(), [](const PlayedNote* a, const PlayedNote* b) { return a->t0 < b->t0; });
+  return G;
+}
+
+bool CaptureRing::playedFree(const std::vector<uint64_t>& ids) const {
+  for (uint64_t id : ids) if (const PlayedNote* n = note(id)) if (std::isnan(n->b0)) return true;
+  return false;
+}
+
+Pulse CaptureRing::pulse(const std::vector<uint64_t>& ids, const PulseRange& r) const {
+  std::vector<double> t;
+  for (const PlayedNote* n : inOrder(*this, ids)) t.push_back(n->t0);
+  return findPulse(t, r);
+}
+
+CapturedClip CaptureRing::build(const std::vector<uint64_t>& ids, double bpm, const song::SigMap* sigs, const Pulse* pulse) const {
+  CapturedClip C;
+  const std::vector<const PlayedNote*> G = inOrder(*this, ids);
   if (G.empty()) { C.len = 0; return C; }
   bool timed = !set.atPlayhead;
   for (auto* n : G) if (std::isnan(n->b0) || std::isnan(n->b1)) timed = false;
   double bps = std::max(1.0, bpm) / 60, t0 = G[0]->t0, q = set.quant;
+  const bool beat = !timed && pulse && pulse->found && pulse->at.size() == G.size() && pulse->bpm > 0;
   std::vector<CapturedNote> ns;
-  for (auto* n : G) {
+  for (size_t i = 0; i < G.size(); ++i) {
+    const PlayedNote* n = G[i];
     CapturedNote c;
     c.p = n->p;
     c.v = n->v;
     if (timed) {
       c.s = n->b0;
       c.l = std::max(1 / 16.0, n->b1 >= n->b0 ? n->b1 - n->b0 : 0.25);
+    } else if (beat) {
+      c.s = pulse->at[i];
+      c.l = std::max(1 / 16.0, (n->t1 - n->t0) * pulse->bpm / 60);
     } else {
       c.s = (n->t0 - t0) * bps;
       c.l = std::max(1 / 16.0, (n->t1 - n->t0) * bps);
@@ -207,6 +290,8 @@ CapturedClip CaptureRing::build(const std::vector<uint64_t>& ids, double bpm, co
   C.timed = timed;
   C.at = timed ? a : NAN;
   C.track = G.back()->track;
+  C.onBeat = beat;
+  if (beat) C.played = pulse->bpm;
   return C;
 }
 

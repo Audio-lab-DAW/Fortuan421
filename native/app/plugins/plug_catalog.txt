@@ -1,0 +1,1942 @@
+# Fortuan plug-in catalogue 1
+# What well-known plug-ins do, so that the browser can give each of them a mark of its kind in its maker's colour
+# (devices/plug_marks.h). Only names are listed here, to recognise a plug-in the user installed: no logo, picture or
+# other material of these makers is in Fortuan. All names belong to their owners.
+#
+# @ Maker, other spellings | web site (where "Look online for makers' logos" asks for the site's icon) | tile colour (our own pick)
+# name = kind      a plug-in of that maker. "Pro-Q*" also fits "Pro-Q 4"; letters and digits count, nothing else does.
+# * = kind         what the maker's other plug-ins are, when neither name nor category says it.
+# Plug-ins that are not listed get their kind from their name ("...Verb", "...Comp") and their category.
+# Kinds: reverb delay eq comp limiter gate transient multiband dist amp tape lofi filter chorus phaser trem pitch vocal
+#        stereo spatial analyzer meter strip restore util glitch duck fx
+#        synth wavetable fm sampler drums kick piano organ strings brass guitar bass atmos seq modular library inst
+# The first line's number goes up with every change: the app takes a newer list from GitHub when it may go online.
+
+@ FabFilter | fabfilter.com | e39a2f
+Pro-Q* = eq
+Pro-C* = comp
+Pro-L* = limiter
+Pro-R* = reverb
+Pro-MB = multiband
+Pro-DS = vocal
+Pro-G = gate
+Saturn* = dist
+Timeless* = delay
+Volcano* = filter
+Twin* = synth
+One = synth
+Simplon = filter
+Micro = filter
+
+@ Valhalla DSP, ValhallaDSP, Valhalla | valhalladsp.com | 3f6fd8
+ValhallaVintageVerb = reverb
+ValhallaRoom = reverb
+ValhallaPlate = reverb
+ValhallaShimmer = reverb
+ValhallaSupermassive = reverb
+ValhallaDelay = delay
+ValhallaUberMod = chorus
+ValhallaSpaceModulator = phaser
+ValhallaFreqEcho = delay
+* = reverb
+
+@ Xfer Records, Xfer | xferrecords.com | 2b8fc9
+Serum* = wavetable
+SerumFX = fx
+OTT = multiband
+LFOTool = duck
+Cthulhu = seq
+Nerve = drums
+Dimension Expander = chorus
+DJMFilter = filter
+
+@ Native Instruments | native-instruments.com | 4c5868
+Kontakt* = sampler
+Massive X = wavetable
+Massive = wavetable
+FM8 = fm
+Battery* = drums
+Reaktor* = modular
+Absynth* = atmos
+Guitar Rig* = amp
+Monark = synth
+Super 8 = synth
+Maschine* = drums
+Komplete Kontrol = library
+Raum = reverb
+Replika* = delay
+Supercharger* = comp
+Solid Bus Comp* = comp
+Solid EQ* = eq
+Solid Dynamics* = comp
+Transient Master* = transient
+Driver = dist
+Dirt = dist
+Bite = lofi
+Freak = trem
+Choral = chorus
+Flair = phaser
+Phasis = phaser
+Crush Pack = lofi
+Vari Comp* = comp
+VC 2A* = comp
+VC 76* = comp
+VC 160* = comp
+Passive EQ* = eq
+Enhanced EQ* = eq
+Rounds = synth
+Prism = synth
+Razor = synth
+Form = sampler
+Kinetic* = atmos
+Noire = piano
+The Grandeur = piano
+The Giant = piano
+The Maverick = piano
+The Gentleman = piano
+Una Corda = piano
+Session Strings* = strings
+Session Horns* = brass
+Session Guitarist* = guitar
+Scarbee* = bass
+Ozone Maximizer = limiter
+Playbox = library
+
+@ Spectrasonics | spectrasonics.net | b0483f
+Omnisphere* = library
+Keyscape = piano
+Trilian = bass
+Stylus RMX = drums
+
+@ u-he | u-he.com | 4f9a52
+Diva = synth
+Zebra* = synth
+ZebraHZ = synth
+Hive* = wavetable
+Repro-1 = synth
+Repro-5 = synth
+Repro* = synth
+Bazille = modular
+ACE = modular
+Tyrell* = synth
+Podolski = synth
+Triple Cheese = synth
+Zebralette* = wavetable
+Presswerk = comp
+Satin = tape
+Colour Copy = delay
+MFM2 = delay
+Twangstrom = reverb
+Uhbik* = fx
+Protoverb = reverb
+Filterscape* = filter
+* = synth
+
+@ Arturia | arturia.com | 2f9db0
+Pigments* = wavetable
+Analog Lab* = library
+Mini V* = synth
+Minimoog V* = synth
+Jup-8 V* = synth
+Jun-6 V* = synth
+Prophet* = synth
+CS-80 V* = synth
+OP-Xa V* = synth
+OB-Xa V* = synth
+SEM V* = synth
+ARP 2600 V* = modular
+Modular V* = modular
+Buchla Easel V* = modular
+DX7 V* = fm
+CZ V* = synth
+Synclavier V* = fm
+CMI V* = sampler
+Emulator II V* = sampler
+SQ80 V* = wavetable
+Vocoder V* = vocal
+Matrix-12 V* = synth
+MS-20 V* = synth
+Korg MS-20 V* = synth
+Acid V* = bass
+MiniFreak V* = synth
+MicroFreak V* = synth
+Augmented* = atmos
+Piano V* = piano
+Stage-73 V* = piano
+Wurli V* = piano
+Clavinet V* = piano
+B-3 V* = organ
+Farfisa V* = organ
+VOX Continental V* = organ
+Mellotron V* = sampler
+Solina V* = strings
+Efx Fragments = glitch
+Efx Motions = glitch
+Efx Refract = chorus
+Rev PLATE-140 = reverb
+Rev SPRING-636 = reverb
+Rev INTENSITY = reverb
+Rev LX-24 = reverb
+Delay TAPE-201 = delay
+Delay MEMORY-BRIGADE = delay
+Delay ETERNITY = delay
+Comp FET-76 = comp
+Comp VCA-65 = comp
+Comp TUBE-STA = comp
+Comp DIODE-609 = comp
+Pre 1973 = strip
+Pre TridA = strip
+Pre V76 = strip
+Bus FORCE = dist
+Bus PEAK = limiter
+Bus EXCITER-104 = dist
+Dist COLDFIRE = dist
+Dist TUBE-CULTURE = dist
+Dist OPAMP-21 = dist
+Chorus DIMENSION-D = chorus
+Chorus JUN-6 = chorus
+Flanger BL-20 = phaser
+Phaser BI-TRON = phaser
+Tape MELLO-FI = lofi
+Tape J-37 = tape
+Filter MINI = filter
+Filter M12 = filter
+Filter SEM = filter
+Filter MS-20 = filter
+EQ SITRAL-295 = eq
+
+@ Vital Audio, Vital, Matt Tytel | vital.audio | 9a5fe0
+Vital = wavetable
+Vitalium = wavetable
+Helm = synth
+
+@ LennarDigital | lennardigital.com | d28a2c
+Sylenth1 = synth
+
+@ reFX | refx.com | 3c8de0
+Nexus* = library
+Vanguard* = synth
+
+@ Reveal Sound | reveal-sound.com | c4504a
+Spire* = synth
+
+@ Tone2 | tone2.com | 3a9e8c
+Electra* = synth
+Gladiator* = synth
+Icarus* = wavetable
+* = synth
+
+@ Rob Papen | robpapen.com | c7702e
+Predator* = synth
+Blue* = synth
+SubBoomBass* = bass
+Punch* = drums
+BLADE* = synth
+Go2 = synth
+RAW* = synth
+* = synth
+
+@ Kilohearts, kiloHearts | kilohearts.com | e0527a
+Phase Plant = modular
+Multipass = multiband
+Snap Heap = fx
+kHs ONE = synth
+kHs 3-Band EQ = eq
+kHs Bitcrush = lofi
+kHs Chorus = chorus
+kHs Comb Filter = filter
+kHs Compressor = comp
+kHs Delay = delay
+kHs Distortion = dist
+kHs Dynamics = comp
+kHs Ensemble = chorus
+kHs Filter = filter
+kHs Flanger = phaser
+kHs Formant Filter = vocal
+kHs Frequency Shifter = pitch
+kHs Gain = util
+kHs Gate = gate
+kHs Haas = stereo
+kHs Ladder Filter = filter
+kHs Limiter = limiter
+kHs Nonlinear Filter = filter
+kHs Phase Distortion = dist
+kHs Phaser = phaser
+kHs Pitch Shifter = pitch
+kHs Resonator = filter
+kHs Reverb = reverb
+kHs Reverser = glitch
+kHs Ring Mod = trem
+kHs Shaper = dist
+kHs Stereo = stereo
+kHs Tape Stop = tape
+kHs Trance Gate = gate
+kHs Transient Shaper = transient
+Disperser = phaser
+Faturator = dist
+Carve EQ = eq
+Slice EQ = eq
+Convolver = reverb
+
+@ Cableguys | cableguys.com | e8b23c
+ShaperBox* = duck
+Kickstart* = duck
+VolumeShaper* = duck
+TimeShaper* = glitch
+FilterShaper* = filter
+DriveShaper* = dist
+NoiseShaper* = lofi
+CrushShaper* = lofi
+PanShaper* = trem
+WidthShaper* = stereo
+ReverbShaper* = reverb
+LiquidShaper* = phaser
+HalfTime = glitch
+Curve* = wavetable
+MidiShaper = seq
+PanCake* = trem
+Snapback = drums
+
+@ Soundtoys | soundtoys.com | d9772f
+Decapitator = dist
+EchoBoy Jr = delay
+EchoBoy = delay
+Little AlterBoy = pitch
+AlterBoy = pitch
+Crystallizer = glitch
+PrimalTap = delay
+PanMan = trem
+Tremolator = trem
+FilterFreak* = filter
+PhaseMistress = phaser
+MicroShift = chorus
+Little MicroShift = chorus
+Little Plate = reverb
+SuperPlate = reverb
+Little PrimalTap = delay
+Little Radiator = dist
+Radiator = dist
+Devil-Loc* = comp
+Sie-Q = eq
+Effect Rack = fx
+SpaceBlender = reverb
+
+@ Waves, Waves Audio | waves.com | 3b7fd4
+CLA-2A* = comp
+CLA-3A* = comp
+CLA-76* = comp
+CLA Vocals* = vocal
+CLA Drums* = strip
+CLA Bass* = strip
+CLA Guitars* = strip
+CLA Effects* = fx
+CLA Unplugged* = strip
+CLA MixHub* = strip
+CLA MixDown* = strip
+CLA EchoSphere* = delay
+CLA Epic* = reverb
+SSL E-Channel* = strip
+SSL G-Channel* = strip
+SSL EV2* = strip
+SSLChannel* = strip
+SSL G-Master* = comp
+SSLComp* = comp
+SSL G-Equalizer* = eq
+SSLEQ* = eq
+API-2500* = comp
+API-550* = eq
+API-560* = eq
+L1* = limiter
+L2* = limiter
+L3* = limiter
+L4* = limiter
+C1* = comp
+C4* = multiband
+C6* = multiband
+H-Delay* = delay
+H-Comp* = comp
+H-Reverb* = reverb
+H-EQ* = eq
+RComp* = comp
+RVox* = vocal
+RBass* = bass
+RDeEsser* = vocal
+RVerb* = reverb
+REQ* = eq
+RAXX* = comp
+Renaissance* = comp
+Q10* = eq
+Q1 = eq
+Q2 = eq
+Q3 = eq
+Q4 = eq
+Q6 = eq
+Q8 = eq
+F6* = eq
+PuigTec* = eq
+PuigChild* = comp
+Scheps 73* = eq
+Scheps Omni* = strip
+Scheps Parallel* = comp
+Abbey Road TG* = strip
+Abbey Road Plates* = reverb
+Abbey Road Chambers* = reverb
+Abbey Road Saturator* = dist
+Abbey Road Vinyl* = lofi
+Abbey Road Studio 3* = spatial
+J37* = tape
+Kramer Tape* = tape
+Kramer Master Tape* = tape
+MPX* = tape
+Vocal Rider* = vocal
+Bass Rider* = util
+DeEsser* = vocal
+Sibilance* = vocal
+Waves Tune* = pitch
+Tune Real-Time* = pitch
+OVox* = vocal
+Morphoder* = vocal
+Doubler* = chorus
+MetaFlanger* = phaser
+MetaFilter* = filter
+MondoMod* = chorus
+Enigma* = phaser
+SuperTap* = delay
+TrueVerb* = reverb
+IR1* = reverb
+IR-L* = reverb
+IR-Live* = reverb
+Manny Marroquin Reverb* = reverb
+Manny Marroquin Delay* = delay
+Manny Marroquin Distortion* = dist
+Manny Marroquin EQ* = eq
+MaxxBass* = bass
+MaxxVolume* = comp
+LoAir* = bass
+Submarine* = bass
+Trans-X* = transient
+Smack Attack* = transient
+Torque* = pitch
+S1* = stereo
+Center* = stereo
+PS22* = stereo
+InPhase* = util
+PAZ* = analyzer
+WLM* = meter
+Dorrough* = meter
+VU Meter* = meter
+NS1* = restore
+WNS* = restore
+X-Noise* = restore
+X-Click* = restore
+X-Crackle* = restore
+X-Hum* = restore
+Z-Noise* = restore
+Clarity* = restore
+GTR* = amp
+PRS SuperModels* = amp
+Berzerk* = dist
+Cobalt Saphira* = dist
+Aphex Vintage* = dist
+Vitamin* = dist
+OneKnob Driver* = dist
+OneKnob Filter* = filter
+OneKnob Louder* = limiter
+OneKnob Pressure* = comp
+OneKnob Brighter* = eq
+OneKnob Phatter* = eq
+OneKnob Wetter* = reverb
+OneKnob Pumper* = duck
+Linear Phase EQ* = eq
+LinEQ* = eq
+LinMB* = multiband
+Linear Phase Multiband* = multiband
+dbx 160* = comp
+BSS DPR-402* = comp
+eMo D5* = comp
+eMo F2* = filter
+eMo Q4* = eq
+eMo Generator* = util
+Greg Wells* = strip
+JJP* = strip
+Butch Vig Vocals* = vocal
+Eddie Kramer* = strip
+Maserati* = strip
+Element* = synth
+Codex* = wavetable
+Flow Motion* = fm
+Bass Fingers* = bass
+Bass Slapper* = bass
+Electric 88* = piano
+Electric 200* = piano
+Electric Grand 80* = piano
+Grand Rhapsody* = piano
+Clavinet* = piano
+CR8* = sampler
+StudioRack = fx
+Brauer Motion* = trem
+Kaleidoscopes* = phaser
+NLS* = strip
+Reel ADT* = chorus
+UltraPitch* = pitch
+SoundShifter* = pitch
+Vocal Bender* = pitch
+Nx* = spatial
+* = fx
+
+@ iZotope, iZotope Inc | izotope.com | 3a9fb8
+Ozone* Maximizer = limiter
+Ozone* Equalizer = eq
+Ozone* Dynamics = multiband
+Ozone* Exciter = dist
+Ozone* Imager = stereo
+Ozone Imager* = stereo
+Ozone* Vintage Limiter = limiter
+Ozone* Vintage Tape = tape
+Ozone* Vintage EQ = eq
+Ozone* Vintage Compressor = comp
+Ozone* = strip
+Neutron* Compressor = comp
+Neutron* Equalizer = eq
+Neutron* Exciter = dist
+Neutron* Gate = gate
+Neutron* Transient Shaper = transient
+Neutron* Sculptor = eq
+Neutron* Unmask = eq
+Neutron* = strip
+Nectar* = vocal
+RX* = restore
+VocalSynth* = vocal
+Vocal Doubler = chorus
+Trash* = dist
+Stutter Edit* = glitch
+Insight* = meter
+Tonal Balance Control* = analyzer
+Relay = util
+Neoverb = reverb
+Iris* = sampler
+BreakTweaker = drums
+Vinyl = lofi
+DDLY* = delay
+Mobius Filter = filter
+Audiolens = analyzer
+Aurora = reverb
+Plasma = dist
+Velvet = vocal
+Catalyst* = fx
+Equinox = reverb
+Cascadia = delay
+
+@ Antares, Antares Audio Technologies | antarestech.com | 3fa0a6
+Auto-Tune* = pitch
+Harmony Engine* = pitch
+* = vocal
+
+@ Celemony | celemony.com | b8463e
+Melodyne* = pitch
+
+@ Synchro Arts | synchroarts.com | 5a8fd0
+RePitch* = pitch
+VocAlign* = vocal
+Revoice* = vocal
+
+@ oeksound | oeksound.com | 7a8894
+soothe* = eq
+spiff* = transient
+bloom* = eq
+
+@ Soundtheory | soundtheory.com | 4aa2c8
+Gullfoss* = eq
+Kraftur = dist
+
+@ Wavesfactory | wavesfactory.com | d06a4a
+Trackspacer* = duck
+Spectre = dist
+Cassette = tape
+Equalizer = eq
+Quantum = transient
+Echo Cat = delay
+
+@ XLN Audio | xlnaudio.com | 2f9a8a
+RC-20* = lofi
+Addictive Drums* = drums
+Addictive Keys* = piano
+Addictive Trigger = drums
+XO = drums
+Life = sampler
+DS-10* = transient
+
+@ Toontrack | toontrack.com | c64a3c
+Superior Drummer* = drums
+EZdrummer* = drums
+EZkeys* = piano
+EZbass* = bass
+EZmix* = strip
+
+@ FXpansion | fxpansion.com | c98a2b
+BFD* = drums
+Geist* = drums
+Strobe* = synth
+Cypher* = synth
+
+@ Steven Slate, Slate Digital, Slate | slatedigital.com | 5d7fa8
+Steven Slate Drums* = drums
+SSD* = drums
+SSDSampler* = drums
+Trigger* = drums
+Virtual Mix Rack = strip
+VMR = strip
+Virtual Tape Machines = tape
+VTM = tape
+Virtual Buss Compressors = comp
+VBC* = comp
+FG-X* = limiter
+FG-116* = comp
+FG-401* = comp
+FG-N* = eq
+FG-S* = eq
+Fresh Air = eq
+Infinity EQ = eq
+MetaTune = pitch
+Verbsuite Classics = reverb
+Eiosis AirEQ = eq
+ANA* = synth
+Infinity Bass = bass
+
+@ Universal Audio, UAD | uaudio.com | 6c7684
+UAD 1176* = comp
+UADx 1176* = comp
+UAD Teletronix* = comp
+UADx LA-2A* = comp
+UAD Fairchild* = comp
+UAD Pultec* = eq
+UADx Pultec* = eq
+UAD Neve 1073* = strip
+UAD API Vision* = strip
+UAD SSL* = strip
+UAD Studer* = tape
+UADx Studer* = tape
+UAD Ampex* = tape
+UADx Ampex* = tape
+UAD Oxide* = tape
+UADx Oxide* = tape
+UAD EMT* = reverb
+UAD Lexicon* = reverb
+UADx Lexicon* = reverb
+UAD Pure Plate* = reverb
+UADx Pure Plate* = reverb
+UADx Hitsville* = reverb
+UADx Capitol Chambers* = reverb
+UAD Galaxy* = delay
+UADx Galaxy* = delay
+UADx Brigade* = chorus
+UADx Studio D* = chorus
+UAD Precision Limiter* = limiter
+UADx Opal* = synth
+UADx Minimoog* = synth
+UADx PolyMAX* = synth
+UADx Ravel* = piano
+UADx Waterfall* = organ
+UADx Electra 88* = piano
+UADx Showtime* = amp
+UADx Dream* = amp
+UADx Ruby* = amp
+UADx Woodrow* = amp
+UADx Lion* = amp
+UADx Topline Vocal Suite = vocal
+UADx Verve* = dist
+UADx Century* = strip
+UADx Manley* = eq
+UADx Avalon* = strip
+UADx Helios* = eq
+UADx dbx 160* = comp
+UADx Distressor* = comp
+LUNA* = strip
+* = fx
+
+@ Plugin Alliance, Brainworx, brainworx | plugin-alliance.com | 5878b8
+bx_digital* = eq
+bx_dynEQ* = eq
+bx_hybrid* = eq
+bx_cleansweep* = filter
+bx_console* = strip
+bx_limiter* = limiter
+bx_masterdesk* = strip
+bx_opto* = comp
+bx_townhouse* = comp
+bx_saturator* = dist
+bx_subsynth = bass
+bx_solo = stereo
+bx_control* = stereo
+bx_stereomaker = stereo
+bx_shredspread = stereo
+bx_meter = meter
+bx_oberhausen = synth
+bx_rockrack* = amp
+bx_megasingle = amp
+bx_megadual = amp
+bx_bassdude = amp
+bx_rooMS = reverb
+bx_delay* = delay
+bx_enhancer = dist
+bx_refinement = eq
+bx_tuner = analyzer
+bx_crispytuner = pitch
+bx_xl* = limiter
+bx_boom* = bass
+bx_2098* = eq
+Shadow Hills* = comp
+SPL Transient Designer* = transient
+SPL Iron* = comp
+SPL Vitalizer* = dist
+SPL Passeq* = eq
+SPL TwinTube = dist
+SPL De-Esser* = vocal
+SPL Attacker* = transient
+elysia alpha* = comp
+elysia mpressor* = comp
+elysia nvelope = transient
+elysia karacter = dist
+elysia museq = eq
+elysia niveau* = eq
+elysia phils cascade = dist
+Lindell* = strip
+Maag EQ* = eq
+Maag MAGNUM* = comp
+Vertigo VSC* = comp
+Vertigo VSM* = dist
+Black Box Analog Design HG-2* = dist
+ADPTR MetricAB = analyzer
+ADPTR Streamliner = meter
+ADPTR Hype = dist
+ADPTR Sculpt = comp
+Unfiltered Audio* = glitch
+Ampeg* = amp
+ENGL* = amp
+Diezel* = amp
+Friedman* = amp
+Suhr* = amp
+Fuchs* = amp
+Chandler Limited* = amp
+Millennia* = strip
+Dangerous* = eq
+AMEK* = strip
+Knifonium = synth
+DS Thorn = synth
+DS Tantra* = glitch
+Kiive* = tape
+Neold* = dist
+Mäag* = eq
+* = fx
+
+@ Softube | softube.com | 9a7a52
+Console 1* = strip
+Tube-Tech* = comp
+Weiss* = limiter
+Summit Audio* = comp
+Trident A-Range = eq
+Drawmer S73 = multiband
+Drawmer 1973 = multiband
+FET Compressor* = comp
+Saturation Knob = dist
+Harmonics = dist
+Tape = tape
+Tape Echoes = delay
+TSAR-1* = reverb
+Spring Reverb = reverb
+Atlantis Dual Chambers = reverb
+Modular = modular
+Model 72* = synth
+Model 84* = synth
+Model 82* = synth
+Monoment Bass = bass
+Statement Lead = synth
+Parallels = synth
+Heartbeat = drums
+Amp Room* = amp
+Marshall* = amp
+Bass Amp Room = amp
+Vintage Amp Room = amp
+Metal Amp Room = amp
+Chandler Limited Curve Bender = eq
+Chandler Limited Zener* = comp
+American Class A = strip
+British Class A = strip
+Abbey Road Brilliance Pack = eq
+Fix Flanger* = phaser
+Fix Phaser = phaser
+Fix Doubler = chorus
+Dirty Tape = tape
+Transient Shaper = transient
+Clipper = limiter
+Opto Compressor = comp
+VCA Compressor = comp
+Bus Processor = comp
+Empirical Labs* = comp
+Wasted Space = reverb
+Widener = stereo
+
+@ Eventide | eventideaudio.com | 4a68c0
+H3000* = pitch
+H910* = pitch
+H949* = pitch
+Blackhole* = reverb
+ShimmerVerb = reverb
+MangledVerb = reverb
+SP2016 Reverb = reverb
+Tverb = reverb
+UltraReverb = reverb
+2016 Stereo Room = reverb
+Spring = reverb
+UltraTap = delay
+UltraChannel = strip
+Omnipressor = comp
+Instant Phaser* = phaser
+Instant Flanger* = phaser
+TriceraChorus = chorus
+MicroPitch* = pitch
+Quadravox = pitch
+Octavox = pitch
+Crystals = pitch
+Physion* = transient
+SplitEQ = eq
+Rotary Mod = trem
+Undulator = trem
+CrushStation = dist
+Precision Time Align = util
+EQuivocate = eq
+Elevate = limiter
+Saturate = dist
+Punctuate = transient
+Temperance* = reverb
+* = fx
+
+@ Lexicon | lexiconpro.com | 3a6f9a
+* = reverb
+
+@ Sonnox | sonnox.com | 3f8f9c
+Oxford EQ* = eq
+Oxford Dynamics* = comp
+Oxford Inflator* = dist
+Oxford Limiter* = limiter
+Oxford Reverb* = reverb
+Oxford TransMod* = transient
+Oxford SuprEsser* = vocal
+Oxford Envolution* = transient
+Oxford Drum Gate* = gate
+Oxford DeNoiser* = restore
+Oxford DeClicker* = restore
+Oxford DeBuzzer* = restore
+VoxDoubler* = chorus
+Claro = eq
+ListenHub = util
+Fraunhofer Pro-Codec = util
+
+@ Goodhertz | goodhertz.com | d05a52
+Vulf Compressor = comp
+Wow Control = tape
+Lossy = lofi
+Tupe = tape
+Megaverb = reverb
+Lohi = filter
+Tiltshift = eq
+Tone Control = eq
+Trem Control = trem
+Good Dither = util
+Midside* = stereo
+CanOpener Studio = spatial
+Faraday Limiter = limiter
+Ghz Vulf Compressor* = comp
+Ghz Wow Control* = tape
+Ghz Lossy* = lofi
+Ghz Megaverb* = reverb
+Ghz Tupe* = tape
+
+@ Baby Audio, BABY Audio | babyaud.io | e0787e
+Crystalline = reverb
+Spaced Out = reverb
+Comeback Kid = delay
+Super VHS = lofi
+I Heart NY = comp
+Parallel Aggressor = comp
+Smooth Operator* = eq
+IHNY-2 = comp
+TAIP = tape
+Transit* = glitch
+BA-1 = synth
+Atoms = synth
+Warp = glitch
+Magic Switch = chorus
+Magic Dice = glitch
+Humanoid = pitch
+Tekno = drums
+
+@ Minimal Audio | minimal.audio | 4f7fe8
+Rift* = dist
+Current* = wavetable
+Cluster Delay = delay
+Swarm Reverb = reverb
+Fuse Compressor = multiband
+Ripple Phaser = phaser
+Morph EQ = eq
+Hybrid Filter = filter
+Flex Chorus = chorus
+Wave Shifter = pitch
+Evoke = reverb
+Poly Flanger = phaser
+
+@ Output | output.com | 5a5f6c
+Arcade = sampler
+Portal = glitch
+Thermal = dist
+Movement = trem
+Exhale = vocal
+Signal = seq
+Substance = bass
+Analog Strings = strings
+Analog Brass and Winds = brass
+REV = atmos
+Co-Producer = library
+
+@ Spitfire Audio, Spitfire | spitfireaudio.com | 6f7880
+LABS = sampler
+BBC Symphony Orchestra* = strings
+Abbey Road One* = strings
+Abbey Road Two* = strings
+Albion* = strings
+Hans Zimmer* = strings
+Originals* = sampler
+* = strings
+
+@ EastWest, East West | soundsonline.com | b08a3a
+Opus = library
+Play = library
+
+@ Vienna Symphonic Library, VSL | vsl.co.at | a03a3a
+Vienna Synchron Player = strings
+Vienna Ensemble* = library
+Synchron Piano Player = piano
+Vienna Suite* = strip
+MIR Pro* = spatial
+
+@ IK Multimedia | ikmultimedia.com | c8452f
+AmpliTube* = amp
+T-RackS* = strip
+TR5* = strip
+TR6* = strip
+SampleTank* = library
+Syntronik* = synth
+MODO BASS* = bass
+MODO DRUM* = drums
+Miroslav Philharmonik* = strings
+Hammond B-3X = organ
+Pianoverse = piano
+ARC* = eq
+MixBox = strip
+Lurssen Mastering Console = strip
+ToneX* = amp
+Sunset Sound Studio Reverb = reverb
+
+@ Neural DSP | neuraldsp.com | 8a8f98
+* = amp
+
+@ Positive Grid | positivegrid.com | d8a02c
+BIAS FX* = amp
+BIAS Amp* = amp
+BIAS Pedal* = dist
+
+@ Line 6 | line6.com | c0392f
+Helix Native = amp
+
+@ Korg, KORG | korg.com | 4a7a9a
+M1 = library
+Wavestation = wavetable
+TRITON* = library
+MS-20* = synth
+Polysix = synth
+Mono/Poly = synth
+MonoPoly = synth
+ARP ODYSSEY = synth
+ARP 2600 = modular
+Prophecy = synth
+microKORG = synth
+miniKORG 700S = synth
+opsix native = fm
+wavestate native = wavetable
+modwave native = wavetable
+ELECTRIBE-R = drums
+KAOSS PAD = glitch
+MDE-X = fx
+* = synth
+
+@ Roland, Roland Cloud | roland.com | d8642a
+ZENOLOGY* = library
+JUNO-106 = synth
+JUNO-60 = synth
+JUPITER-8 = synth
+JUPITER-4 = synth
+JX-8P = synth
+JX-3P = synth
+JD-800 = synth
+D-50 = synth
+SH-101 = synth
+SH-2 = synth
+SYSTEM-8 = synth
+SYSTEM-1 = synth
+SYSTEM-100 = modular
+PROMARS = synth
+TB-303 = bass
+TR-808 = drums
+TR-909 = drums
+TR-707 = drums
+TR-727 = drums
+TR-606 = drums
+CR-78 = drums
+XV-5080 = library
+SRX* = library
+Sound Canvas VA = library
+* = synth
+
+@ Cherry Audio | cherryaudio.com | c0403a
+Voltage Modular = modular
+DCO-106 = synth
+Mercury* = synth
+Memorymode = synth
+Minimode = synth
+CA2600 = modular
+Eight Voice = synth
+PS-20 = synth
+PS-3300 = synth
+Polymode = synth
+Surrealistic MG-1* = synth
+Sines = synth
+Dreamsynth = synth
+GX-80 = synth
+Quadra = synth
+Elka-X = synth
+Wurlybird 140B = piano
+Rackmode* = fx
+Stardust 201 = delay
+Galactic Reverb = reverb
+* = synth
+
+@ GForce Software, GForce | gforcesoftware.com | b85a2e
+M-Tron* = sampler
+Oddity* = synth
+impOSCar* = synth
+Minimonsta* = synth
+OB-E = synth
+OB-X = synth
+Oberheim* = synth
+Virtual String Machine = strings
+* = synth
+
+@ TAL, TAL Software, Togu Audio Line | tal-software.com | 3e8fd0
+TAL-U-NO-LX* = synth
+TAL-NoiseMaker = synth
+TAL-BassLine* = bass
+TAL-J-8 = synth
+TAL-Pha = synth
+TAL-Mod = synth
+TAL-Sampler = sampler
+TAL-Drum = drums
+TAL-Chorus-LX = chorus
+TAL-Reverb* = reverb
+TAL-Dub* = delay
+TAL-DAC = lofi
+TAL-Vocoder* = vocal
+TAL-Filter* = filter
+TAL-G-Verb = reverb
+TAL-Elek7ro = synth
+
+@ Image-Line, Image Line | image-line.com | e08a2a
+Harmor = synth
+Sytrus = fm
+Harmless = synth
+Gross Beat = glitch
+Maximus = multiband
+FLEX = library
+Toxic Biohazard = fm
+Morphine = synth
+Sawer = synth
+Poizone = synth
+Drumaxx = drums
+Ogun = synth
+Vocodex = vocal
+Hardcore = amp
+NewTone = pitch
+Pitcher = pitch
+Transient Processor = transient
+Fruity Limiter = limiter
+Fruity Parametric EQ* = eq
+
+@ Dada Life | dadalife.com | e8c62a
+Sausage Fattener = dist
+Endless Smile = fx
+
+@ Sugar Bytes | sugar-bytes.de | d84a7a
+Effectrix* = glitch
+Turnado* = glitch
+Looperator = glitch
+Artillery* = glitch
+WOW* = filter
+Cyclop = bass
+Factory = synth
+Obscurium = seq
+Egoist = sampler
+DrumComputer = drums
+Thesys = seq
+Consequence = seq
+Aparillo = fm
+Graindad = glitch
+Nest = seq
+
+@ Sonic Academy | sonicacademy.com | e0a030
+Kick* = kick
+ANA* = synth
+
+@ Plugin Boutique | pluginboutique.com | 3f8fd8
+Scaler* = seq
+VirtualCZ = synth
+BigKick = kick
+Carbon Electra = synth
+DC Snares = drums
+Stereoplacer = stereo
+Radio = lofi
+
+@ Mixed In Key | mixedinkey.com | 3a9a6a
+Captain Chords* = seq
+Captain Melody* = seq
+Captain Beat* = drums
+Captain Deep* = seq
+Captain Play* = seq
+Captain Epic* = seq
+Satellite* = util
+Live Tuner = analyzer
+
+@ D16 Group, D16 | d16.pl | c84a30
+LuSH* = synth
+Phoscyon* = bass
+Drumazon* = drums
+Nepheton* = drums
+Nithonat* = drums
+PunchBOX = kick
+Decimort* = lofi
+Devastor* = dist
+Toraverb* = reverb
+Repeater = delay
+Sigmund* = delay
+Tekturon = delay
+Syntorus* = chorus
+Antresol = phaser
+Fazortan* = phaser
+Frontier = limiter
+Godfazer = chorus
+Redoptor* = dist
+Spacerek = reverb
+
+@ AudioThing | audiothing.net | c0a060
+Fog Convolver* = reverb
+Outer Space = delay
+Reels = tape
+Speakers = lofi
+Things* = glitch
+Valves = dist
+Wires = delay
+Springs = reverb
+Type A = dist
+Vinyl Strip = lofi
+miniBit = synth
+Hats = drums
+Lines = lofi
+Motor = trem
+Alborosie Dub Station = delay
+Latin Percussion = drums
+The Orb = filter
+
+@ Audio Damage | audiodamage.com | b0b040
+Quanta* = synth
+Continua = synth
+Phosphor* = synth
+Dubstation* = delay
+Eos* = reverb
+Replicant* = glitch
+Discord* = pitch
+Grind = dist
+Kombinat* = dist
+Axon = drums
+Tattoo = drums
+Rough Rider* = comp
+* = fx
+
+@ Tokyo Dawn Records, Tokyo Dawn Labs, TDR | tokyodawn.net | 5a8a6a
+TDR Nova* = eq
+TDR Kotelnikov* = comp
+TDR Limiter 6* = limiter
+TDR VOS SlickEQ* = eq
+TDR SlickEQ* = eq
+TDR Molotok = comp
+TDR Molot* = comp
+TDR Prism = analyzer
+TDR Infrasonic = filter
+TDR Elliptical = filter
+TDR Arbiter = comp
+TDR Special Filters = filter
+
+@ Klanghelm | klanghelm.com | 9a6a3a
+MJUC* = comp
+DC8C* = comp
+SDRR* = dist
+IVGI* = dist
+VUMT* = meter
+DC1A* = comp
+TENS* = reverb
+
+@ Voxengo | voxengo.com | 5a7a9a
+SPAN* = analyzer
+Marvel GEQ = eq
+Elephant = limiter
+Stereo Touch = stereo
+MSED = stereo
+OldSkoolVerb* = reverb
+Boogex = amp
+Tube Amp = dist
+CurveEQ = eq
+GlissEQ = eq
+PrimeEQ = eq
+TEOTE = eq
+Soniformer = multiband
+Correlometer = meter
+Deft Compressor = comp
+Crunchessor = comp
+Sound Delay = util
+Latency Delay = util
+AnSpec = analyzer
+Overtone GEQ = eq
+Powershaper = dist
+Shumovick = restore
+Varisaturator = dist
+Voxformer = vocal
+Polysquasher = comp
+Peakbuster = transient
+Warmifier = dist
+TransGainer = transient
+Tempo Delay = delay
+Shinechilla = dist
+LF Max Punch = bass
+OVC-128 = limiter
+r8brain* = util
+Beeper = util
+SPAN Plus = analyzer
+
+@ Youlean | youlean.co | 3aa0d0
+Youlean Loudness Meter* = meter
+
+@ Nugen Audio, NUGEN Audio | nugenaudio.com | 4a9a8a
+VisLM* = meter
+MasterCheck* = meter
+ISL* = limiter
+Halo* = spatial
+Paragon* = reverb
+Stereoizer* = stereo
+Stereoplacer* = stereo
+Monofilter* = stereo
+SEQ-S* = eq
+Visualizer* = analyzer
+SigMod = util
+LM-Correct* = meter
+* = meter
+
+@ MeldaProduction, Melda | meldaproduction.com | 3a8fb0
+MAutoPitch = pitch
+MCompressor = comp
+MEqualizer = eq
+MAnalyzer = analyzer
+MLoudnessAnalyzer = meter
+MStereoScope = analyzer
+MOscilloscope = analyzer
+MTuner = analyzer
+MSaturator = dist
+MWaveShaper = dist
+MWaveFolder = dist
+MBitFun = lofi
+MConvolutionEZ = reverb
+MReverb* = reverb
+MTurboReverb* = reverb
+MDelay* = delay
+MTurboDelay* = delay
+MChorus* = chorus
+MFlanger* = phaser
+MPhaser* = phaser
+MTremolo* = trem
+MVibrato* = trem
+MAutopan* = trem
+MRingModulator* = trem
+MFreqShifter* = pitch
+MPitchShift* = pitch
+MHarmonizer* = pitch
+MVocoder* = vocal
+MLimiter* = limiter
+MGate* = gate
+MDynamics* = comp
+MTransient* = transient
+MMultiBand* = multiband
+MXXX* = fx
+MSoundFactory* = modular
+MPowerSynth = synth
+MDrummer* = drums
+MDrumReplacer* = drums
+MDrumLeveler* = comp
+MUtility = util
+MNoiseGenerator = util
+MOscillator = util
+MMetronome = util
+MNotepad = util
+MRecorder = util
+MStereoExpander = stereo
+MStereoSpread = stereo
+MStereoProcessor = stereo
+MAutoAlign = util
+MAutoEqualizer = eq
+MAutoDynamicEq = eq
+MDynamicEq = eq
+MSpectralDynamics = comp
+MSuperLooper = glitch
+MRhythmizer* = glitch
+MGranular* = glitch
+MCharacter* = dist
+MBassador = bass
+MUnison* = chorus
+MCombMB = filter
+MComb = filter
+MFilter* = filter
+MWobbler* = filter
+MMorph = vocal
+MTuner* = analyzer
+MCCGenerator = seq
+MGuitarArchitect = amp
+MCabinet = amp
+MAmp = amp
+MDistortionMB = dist
+MBandPass = filter
+MCenter = stereo
+MChannelMatrix = util
+MFreeformPhase = eq
+MFreeformEqualizer = eq
+MFreeformAnalogEq = eq
+MDoubleTracker* = chorus
+MSpectralPan = trem
+MPolySaturator* = dist
+MModernCompressor = comp
+MJoinerMB = util
+MSpectralDelay = delay
+MTapestryMB = fx
+MWaveShaperMB = dist
+MRotary* = trem
+MStereoGenerator* = stereo
+MAGC = comp
+
+@ Blue Cat Audio, Blue Cat | bluecataudio.com | 3f7fd0
+Blue Cat's FreqAnalyst* = analyzer
+Blue Cat's Chorus = chorus
+Blue Cat's Flanger = phaser
+Blue Cat's Phaser = phaser
+Blue Cat's Gain* = util
+Blue Cat's Triple EQ = eq
+Blue Cat's PatchWork = fx
+Blue Cat's Axiom = amp
+Blue Cat's Destructor = dist
+Blue Cat's Late Replies = delay
+Blue Cat's MB-7 Mixer = multiband
+Blue Cat's Dynamics = comp
+Blue Cat's Protector = limiter
+Blue Cat's Liny EQ = eq
+Blue Cat's Parametr'EQ = eq
+Blue Cat's Oscilloscope Multi = analyzer
+Blue Cat's StereoScope* = analyzer
+Blue Cat's DP Meter Pro = meter
+Blue Cat's Free Amp = amp
+Blue Cat's Re-Head = spatial
+Blue Cat's Remote Control = util
+Blue Cat's Plug'n Script = util
+
+@ Analog Obsession | | 8a7a5a
+* = strip
+
+@ Airwindows | airwindows.com | 7a8a9a
+* = fx
+
+@ Surge Synth Team | surge-synthesizer.github.io | 5a6fd0
+Surge XT = wavetable
+Surge XT Effects = fx
+Surge = wavetable
+
+@ Digital Suburban | asb2m10.github.io | 3a9a7a
+Dexed = fm
+
+@ Audio Assault | audioassault.mx | c04a4a
+* = amp
+
+@ ML Sound Lab | ml-sound-lab.com | a0a0a8
+* = amp
+
+@ STL Tones, STL | stltones.com | b84040
+* = amp
+
+@ Kuassa | kuassa.com | d07a2a
+Amplifikation* = amp
+Efektor* = dist
+Cerberus Bass Amplifikation = amp
+* = amp
+
+@ Acustica Audio, Acustica | acustica-audio.com | 9a8a6a
+* = strip
+
+@ Pulsar Audio, Pulsar | pulsar.audio | 6a8a8a
+Pulsar Mu = comp
+Pulsar 1178 = comp
+Pulsar Smasher = comp
+Pulsar Echorec = delay
+Pulsar Massive = eq
+Pulsar W495 = eq
+Pulsar 8200 = eq
+Pulsar Modular P42 Climax = strip
+Pulsar Primavera = reverb
+Pulsar Poseidon = eq
+
+@ Kazrog | kazrog.com | b06a3a
+True Iron = dist
+True Dynamics = comp
+KClip* = limiter
+Synth Warmer = dist
+Thermionik = amp
+Avalon VT-747SP = strip
+
+@ SIR Audio Tools | siraudiotools.com | 5a8ab0
+StandardCLIP = limiter
+StandardEQ = eq
+StandardGATE = gate
+SIR3 = reverb
+
+@ LiquidSonics | liquidsonics.com | 3a8fb8
+* = reverb
+
+@ Relab Development, Relab | relabdevelopment.com | 4a6a9a
+* = reverb
+
+@ Exponential Audio | izotope.com | 4a7ab0
+* = reverb
+
+@ 2CAudio, 2C Audio | 2caudio.com | 5a5fb8
+Aether = reverb
+B2 = reverb
+Breeze* = reverb
+Precedence = spatial
+Kaleidoscope = glitch
+Perfect Storm = reverb
+
+@ Audio Ease | audioease.com | 6a7a8a
+Altiverb* = reverb
+Speakerphone* = lofi
+Indoor = reverb
+360pan suite = spatial
+
+@ Zynaptiq | zynaptiq.com | c84a8a
+Adaptiverb = reverb
+Unveil = restore
+Unfilter = eq
+Unmix Drums = transient
+Unchirp = restore
+Intensity = dist
+Morph* = vocal
+Pitchmap = pitch
+Wormhole = glitch
+Subspace = reverb
+Orange Vocoder* = vocal
+
+@ Devious Machines | deviousmachines.com | 4aa08a
+Duck = duck
+Infiltrator* = glitch
+Texture = dist
+Pitch Monster = pitch
+Multiband X6 = multiband
+Ursa DSP Boost = dist
+
+@ Nicky Romero | nickyromero.com | 3a9ad8
+Kickstart* = duck
+
+@ Initial Audio | initialaudio.com | 3fa0d0
+Sektor = wavetable
+808 Studio* = bass
+Heat Up* = library
+Dynamic Delay = delay
+Reverse = glitch
+Master Suite = strip
+Boost X = dist
+
+@ Applied Acoustics Systems, AAS | applied-acoustics.com | 4a8a5a
+Chromaphone* = drums
+Lounge Lizard* = piano
+String Studio* = strings
+Strum* = guitar
+Ultra Analog* = synth
+Tassman* = modular
+Multiphonics* = modular
+AAS Player = library
+Objeq Delay = delay
+
+@ Modartt | modartt.com | 3a5f9a
+Pianoteq* = piano
+Organteq* = organ
+
+@ Synthogy | synthogy.com | 6a5a4a
+Ivory* = piano
+
+@ Ample Sound | amplesound.net | a06a3a
+Ample Bass* = bass
+ABPL* = bass
+ABJ* = bass
+* = guitar
+
+@ Heavyocity | heavyocity.com | b0402a
+* = atmos
+
+@ Impact Soundworks | impactsoundworks.com | 4a8ab0
+Shreddage* = guitar
+
+@ UJAM | ujam.com | e0a02a
+Virtual Guitarist* = guitar
+VG-* = guitar
+Virtual Bassist* = bass
+VB-* = bass
+Virtual Drummer* = drums
+VD-* = drums
+Virtual Pianist* = piano
+Beatmaker* = drums
+BM-* = drums
+Finisher* = fx
+FIN-* = fx
+Usynth* = synth
+Symphonic Elements* = strings
+Groovemate* = drums
+
+@ Tracktion | tracktion.com | 3a9a9a
+BioTek* = synth
+F.'em = fm
+Novum = sampler
+Dawesome* = synth
+Collective = library
+
+@ Dawesome | dawesomemusic.com | 9a5ab0
+Abyss = atmos
+Kult = synth
+Novum = sampler
+Love = reverb
+Hate = dist
+Myth = synth
+Zyklop = bass
+
+@ Madrona Labs | madronalabs.com | 8a7a4a
+Aalto = modular
+Kaivo = modular
+Virta = vocal
+Aaltoverb = reverb
+Sumu = synth
+
+@ Newfangled Audio | newfangledaudio.com | 4a8ad0
+Elevate* = limiter
+Generate = synth
+Pendulate = synth
+Saturate = dist
+Invigorate = comp
+Recirculate = delay
+Obliterate = dist
+Punctuate = transient
+EQuivocate = eq
+
+@ Polyverse Music, Polyverse | polyversemusic.com | 7a5fd8
+Manipulator = pitch
+Gatekeeper = duck
+I Wish = glitch
+Comet = reverb
+Wider = stereo
+Supermodal = filter
+Filterjam = filter
+
+@ Infected Mushroom | polyversemusic.com | 7a5fd8
+Manipulator = pitch
+Gatekeeper = duck
+I Wish = glitch
+Wider = stereo
+
+@ Tritik | tritik.com | d0605a
+Krush* = lofi
+Echorus = delay
+Moodal = reverb
+Irid = reverb
+Tkdelay = delay
+Lifeline* = dist
+Flaw = lofi
+
+@ Unfiltered Audio | unfilteredaudio.com | c05a9a
+LION = synth
+SpecOps = glitch
+BYOME = glitch
+TRIAD = multiband
+Sandman* = delay
+Fault = pitch
+Dent* = dist
+Indent* = dist
+G8 = gate
+Zip = comp
+Bass-Mint = bass
+lo-fi-af = lofi
+Needlepoint = lofi
+Silo = glitch
+Tails = reverb
+
+@ Glitchmachines | glitchmachines.com | 7a9a3a
+* = glitch
+
+@ Freakshow Industries | freakshowindustries.com | c03a8a
+Backmask = glitch
+Dumpster Fire = pitch
+Mishby = lofi
+Efektor* = glitch
+
+@ Aberrant DSP | aberrantdsp.com | c08a4a
+SketchCassette* = lofi
+Digitalis = glitch
+Shapeshifter = dist
+Lair = reverb
+
+@ Chow DSP, chowdsp | chowdsp.com | b05a3a
+CHOW Tape Model = tape
+ChowTapeModel = tape
+ChowMatrix = delay
+ChowCentaur = dist
+ChowKick = kick
+BYOD = amp
+ChowMultiTool = util
+ChowPhaser* = phaser
+
+@ Auburn Sounds | auburnsounds.com | 5a9a7a
+Graillon* = pitch
+Panagement* = spatial
+Couture* = transient
+Renegate* = gate
+Inner Pitch* = pitch
+Lens* = multiband
+Selene* = reverb
+
+@ Venn Audio | vennaudio.com | 4a9ab0
+Free Clip* = limiter
+V-Clip* = limiter
+Quick Bass = bass
+Quick Filter = filter
+Quick Master = strip
+Quick Dynamics = comp
+
+@ Boz Digital Labs | bozdigitallabs.com | d0a03a
+Big Clipper* = limiter
+Little Clipper* = limiter
+Sasquatch* = bass
+Manic Compressor = comp
++10db* = comp
+Imperial Delay = delay
+Panther = stereo
+Mongoose = stereo
+Bark of Dog* = eq
+Hoser* = eq
+T-Bone* = eq
+Transgressor* = transient
+Gatey Watey = gate
+The Wall = limiter
+Pan Knob = util
+Width Knob = stereo
+New York Reverb = reverb
+ProVocative = vocal
+Das Boot = strip
+El Clapo = drums
+Le Snappet = drums
+
+@ Sonible, sonible | sonible.com | 3aa0c0
+smart:EQ* = eq
+smart:comp* = comp
+smart:limit* = limiter
+smart:reverb* = reverb
+smart:gate* = gate
+smart:deess* = vocal
+pure:comp = comp
+pure:limit = limiter
+pure:verb = reverb
+pure:EQ = eq
+pure:unmask = duck
+true:balance = analyzer
+true:level = meter
+entropy:EQ* = transient
+proximity:EQ* = reverb
+freiraum = eq
+Balancer = eq
+
+@ DMG Audio | dmgaudio.com | 6a6a7a
+EQuilibrium = eq
+EQuality = eq
+EQuick = eq
+Compassion = comp
+TrackComp* = comp
+Limitless = limiter
+Multiplicity = multiband
+Essence = vocal
+Expurgate = gate
+TrackDS = vocal
+TrackGate = gate
+TrackLimit = limiter
+TrackMeter = meter
+TrackControl = util
+Dualism = stereo
+PitchFunk = glitch
+Subtlety = dist
+TrackRange = util
+
+@ McDSP | mcdsp.com | 4a8a4a
+ML4000* = limiter
+ML8000* = limiter
+FilterBank* = eq
+CompressorBank* = comp
+Analog Channel* = tape
+AE600* = eq
+MC2000* = multiband
+SA-2* = eq
+SA-3* = analyzer
+6030* = comp
+6020* = eq
+6050* = strip
+4020* = eq
+4030* = comp
+4040* = limiter
+EC-300* = delay
+Revolver* = reverb
+FutzBox* = lofi
+NF575* = eq
+DE555* = vocal
+Channel G* = strip
+APB* = comp
+Royal Mu* = comp
+Royal Q* = eq
+Moo X* = strip
+Moo Q* = eq
+NR800* = restore
+
+@ PSP Audioware, PSPaudioware | pspaudioware.com | 9a7a4a
+PSP VintageWarmer* = dist
+PSP Xenon = limiter
+PSP MasterQ* = eq
+PSP E27 = eq
+PSP ConsoleQ = eq
+PSP NobleQ* = eq
+PSP McQ = eq
+PSP RetroQ = eq
+PSP preQursor* = eq
+PSP L'otary* = trem
+PSP 2445* = reverb
+PSP EasyVerb = reverb
+PSP SpringBox = reverb
+PSP PianoVerb* = reverb
+PSP Nexcellence = reverb
+PSP 85 = delay
+PSP 42 = delay
+PSP 84 = delay
+PSP 608 MD = delay
+PSP Echo = delay
+PSP stompDelay = delay
+PSP Lexicon PSP 42 = delay
+PSP MixPack* = strip
+PSP MixBass* = bass
+PSP MixSaturator* = dist
+PSP MixPressor* = comp
+PSP MixTreble* = eq
+PSP MixGate* = gate
+PSP FETpressor = comp
+PSP BussPressor = comp
+PSP OldTimer* = comp
+PSP MicroComp = comp
+PSP Impressor = comp
+PSP Saturator = dist
+PSP Twin-L = limiter
+PSP StereoPack = stereo
+PSP Wobbler = trem
+PSP Flare = dist
+PSP InfiniStrip = strip
+PSP TripleMeter = meter
+PSP auralControl = util
+PSP auralComp = comp
+PSP N2O = glitch
+PSP stepDelay = delay
+PSP BinAmp = dist
+PSP HertzRider* = pitch
+PSP Datamix* = strip
+PSP Chamber = reverb
+PSP Saturator* = dist
+
+@ HOFA | hofa-plugins.de | 3a7ab0
+HOFA IQ-EQ* = eq
+HOFA IQ-Comp* = comp
+HOFA IQ-Limiter* = limiter
+HOFA IQ-Reverb* = reverb
+HOFA IQ-Analyser* = analyzer
+HOFA SYSTEM = strip
+HOFA 4U* = util
+HOFA IQ-Transient = transient
+HOFA IQ-DeEsser = vocal
+
+@ Leapwing Audio | leapwingaudio.com | 5a8a9a
+DynOne* = multiband
+CenterOne = stereo
+StageOne* = stereo
+RootOne = bass
+UltraVox = vocal
+Al Schmitt = strip
+Joe Chiccarelli = strip
+LimitOne = limiter
+
+@ Tone Projects | toneprojects.com | 7a6a5a
+Unisum* = comp
+Kelvin* = dist
+Michelangelo = eq
+Basslane* = stereo
+Hendyamps Michelangelo = eq
+
+@ Black Rooster Audio | blackroosteraudio.com | 4a4a52
+* = strip
+
+@ Lunacy Audio | lunacy.audio | 8a5fd0
+CUBE* = sampler
+BEAM = fx
+
+@ Slate + Ash | slateandash.com | 7a8a7a
+* = atmos
+
+@ Steinberg, Steinberg Media Technologies | steinberg.net | b8423a
+HALion* = sampler
+HALion Sonic* = library
+Groove Agent* = drums
+Padshop* = atmos
+Retrologue* = synth
+Backbone = drums
+The Grand* = piano
+Dark Planet = atmos
+Hypnotic Dance = synth
+Triebwerk = synth
+Olympus Choir* = vocal
+SpectraLayers* = restore
+VST Amp Rack = amp
+VST Bass Amp = amp
+REVerence = reverb
+RoomWorks* = reverb
+Frequency* = eq
+SuperVision = analyzer
+VocalChain = vocal
+Squasher = multiband
+Imager = stereo
+Quadrafuzz* = dist
+Magneto* = tape
+Raiser = limiter
+Brickwall Limiter = limiter
+Maximizer = limiter
+Tube Compressor = comp
+Vintage Compressor = comp
+VintageCompressor = comp
+Compressor = comp
+StudioEQ = eq
+GEQ-10 = eq
+GEQ-30 = eq
+DeEsser = vocal
+Pitch Correct = pitch
+MonoDelay = delay
+StereoDelay = delay
+PingPongDelay = delay
+ModMachine = delay
+MultiTap Delay = delay
+Distroyer = dist
+DaTube = dist
+BitCrusher = lofi
+Grungelizer = lofi
+AutoPan = trem
+Tremolo = trem
+Rotary = trem
+Vibrato = trem
+Chorus = chorus
+Flanger = phaser
+Phaser = phaser
+StudioChorus = chorus
+Cloner = chorus
+Metalizer = phaser
+RingModulator = trem
+ToneBooster = filter
+DualFilter = filter
+MorphFilter = filter
+StepFilter = filter
+WahWah = filter
+EnvelopeShaper = transient
+MIDI Gate = gate
+Gate = gate
+Expander = gate
+VSTDynamics = comp
+MultibandCompressor = multiband
+MultibandExpander = multiband
+MultibandEnvelopeShaper = multiband
+Limiter = limiter
+Tuner = analyzer
+TestGenerator = util
+SMPTEGenerator = util
+MixConvert* = spatial
+MonoToStereo = stereo
+StereoEnhancer = stereo
+Octaver = pitch
+Mystic = synth
+Prologue = synth
+Spector = synth
+LoopMash* = glitch
+Embracer = atmos
+Monologue = synth
+
+@ Apple | | 8a8f98
+AUReverb2 = reverb
+AUMatrixReverb = reverb
+AUDelay = delay
+AUSampleDelay = util
+AUDistortion = dist
+AUDynamicsProcessor = comp
+AUMultibandCompressor = multiband
+AUPeakLimiter = limiter
+AUGraphicEQ = eq
+AUParametricEQ = eq
+AUNBandEQ = eq
+AUBandpass = filter
+AUHipass = filter
+AULowpass = filter
+AUHighShelfFilter = filter
+AULowShelfFilter = filter
+AUFilter = filter
+AUPitch = pitch
+AUNewPitch = pitch
+AURoundTripAAC = lofi
+AURogerBeep = util
+AUNetSend = util
+AUNetReceive = util
+AUSoundFieldPanner = spatial
+AUSpatialMixer = spatial
+AUSphericalHeadPanner = spatial
+AUVectorPanner = spatial
+AUHRTFPanner = spatial
+AUMixer = util
+AUMultiChannelMixer = util
+AUMatrixMixer = util
+AUMultiSplitter = util
+AUSampler = sampler
+AUMIDISynth = library
+DLSMusicDevice = library
+AUAudioFilePlayer = sampler
+AUSpeechSynthesis = vocal
+AUNetSend = util

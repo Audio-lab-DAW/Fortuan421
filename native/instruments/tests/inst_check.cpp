@@ -816,6 +816,30 @@ int main(int argc, char** argv) {
         std::printf("vxsyn input (task NP 13): %d of %d\n", iOk, iN);
         if (iOk != iN) fails++;
     }
+    // task SE4 (24 Dec 2026): Grid's Drive and Wavefolder keep the top end. A sine through each at its lowest setting,
+    // played at C4 and at G9 (12.5 kHz): the high note's fundamental is within 1.2 dB of the low note's (it was 3.3 dB
+    // down), and a note through a patch without them is as it was (the same level at both pitches)
+    if (std::find(only.begin(), only.end(), std::string("grid")) != only.end()) {
+        int gN = 0, gOk = 0;
+        auto level = [&](const char* mod, int pitch) {
+            std::string j = std::string("{\"preset\":\"grid\",\"gain\":0.6,\"g\":{\"mods\":[{\"id\":\"o\",\"type\":\"osc\",\"p\":{\"wave\":\"sine\",\"semi\":0,\"fm\":0}},") + mod +
+                "{\"id\":\"u\",\"type\":\"out\",\"p\":{\"lvl\":0.5}}],\"cables\":[" + (*mod ? "{\"a\":\"o\",\"ao\":0,\"b\":\"d\",\"bi\":0},{\"a\":\"d\",\"ao\":0,\"b\":\"u\",\"bi\":0}" : "{\"a\":\"o\",\"ao\":0,\"b\":\"u\",\"bi\":0}") + "]}}";
+            al::JValue v; std::string err; if (!al::parseJson(j, v, err)) return -1.0;
+            auto I = fresh("grid"); I->setJson(v);
+            const Render r = render(*I, {{0, 1.0, pitch, .8}}, 128, 1.0, .2);
+            const double f = 440 * std::pow(2, (pitch - 69) / 12.0), w = 6.283185307179586 * f / SR; double c = 0, q = 0;   // the fundamental, 0.3 s to 0.9 s
+            for (long i = (long)(.3 * SR); i < (long)(.9 * SR); i++) { c += r.L[i] * std::cos(w * i); q += r.L[i] * std::sin(w * i); }
+            return std::sqrt(c * c + q * q) / (.3 * SR);
+        };
+        const char* mods[3] = {"", "{\"id\":\"d\",\"type\":\"drive\",\"p\":{\"drive\":0}},", "{\"id\":\"d\",\"type\":\"fold\",\"p\":{\"amt\":0}},"};
+        const char* names[3] = {"no module", "Drive", "Wavefolder"};
+        for (int k = 0; k < 3; k++) {
+            const double lo = level(mods[k], 60), hi = level(mods[k], 127), d = 20 * std::log10(std::max(hi, 1e-12) / std::max(lo, 1e-12));
+            gN++; if (lo > .01 && std::fabs(d) < (k ? 1.2 : .3)) gOk++; else std::printf("grid top end: %s: 12.5 kHz is %.2f dB against C4 (level %.4f)\n", names[k], d, lo);
+        }
+        std::printf("grid top end (task SE4): %d of %d\n", gOk, gN);
+        if (gOk != gN) fails++;
+    }
     std::printf("%s: %d of %zu instruments work\n", fails ? "FAIL" : "PASS", (int)only.size() - fails, only.size());
     return fails ? 1 : 0;
 }

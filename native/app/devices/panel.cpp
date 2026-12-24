@@ -134,6 +134,7 @@ void IconButton::paint(SkCanvas* c, const Ctx& x) {
       c->drawPath(a.detach(), p);
       break;
     }
+    case Similar: pads::drawSimilar(c, r.makeInset(0.5f, 1.5f), ink, 1.4f); break;
     case Plus:
       c->drawLine(r.left(), r.centerY(), r.right(), r.centerY(), p);
       c->drawLine(r.centerX(), r.top(), r.centerX(), r.bottom(), p);
@@ -220,6 +221,10 @@ void IconButton::paint(SkCanvas* c, const Ctx& x) {
 }
 
 bool IconButton::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.button == 1 && onRight) {
+    if (e.kind == PointerEvent::Down) onRight();
+    return true;
+  }
   if (e.button != 0) return false;
   if (e.kind == PointerEvent::Down) { fDown = true; invalidate(); return true; }
   if (e.kind == PointerEvent::Up && fDown) {
@@ -423,15 +428,28 @@ void PictureView::moveHeld(SkPoint p, float k) {
   if (!keys.empty()) sent(keys);
 }
 
+std::string PictureView::hintAt(SkPoint p) const {
+  if (!fInst || !fInst->pads) return {};
+  int part = 0;
+  if (pads::hitPart(SkSize::Make(bounds().width(), bounds().height()), p, part) < 0) return {};
+  if (part == 1) return "Click: mute or unmute this pad";
+  if (part == 2 && onPadSwap) return "Click: swap this pad for the next similar sound · Shift click: one step back · Right-click: the most similar sounds, lock, all pads";
+  return onPadSwap ? "Click: play this pad and show its dials · Right-click: similar sounds, lock" : "Click: play this pad and show its dials";
+}
+
 // the touch engine: the nearest grab point lights up under the mouse; a drag moves its values; elsewhere a click plays
 bool PictureView::handlePointer(const PointerEvent& e, SkPoint p) {
   const SkSize z = SkSize::Make(bounds().width(), bounds().height());
   std::vector<std::string> keys;
   if (e.kind == PointerEvent::Down) pressAt = p;
   if (fInst->pads && !fHeard) {
-    bool mute = false;
-    const int i = pads::hit(z, p, mute);
+    int part = 0;
+    const int i = pads::hitPart(z, p, part);
+    const bool mute = part == 1;
     if (e.kind == PointerEvent::Move && i != fUi.hover) { fUi.hover = i; invalidate(); }
+    // similar sounds: a right click on a pad opens its menu, its swap box swaps it (Shift: one step back)
+    if (e.kind == PointerEvent::Down && e.button == 1 && i >= 0 && onPadSwap) { onPadSwap(i, 0, p); return true; }
+    if (e.kind == PointerEvent::Down && e.button == 0 && part == 2 && onPadSwap) { onPadSwap(i, e.mods & kShift ? -1 : 1, p); return true; }
     if (e.kind != PointerEvent::Down || e.button != 0 || i < 0) return false;
     if (onPad) onPad(i, mute, e.clicks);
     if (!mute && onHear) { fHeard = true; onHear(fHeardPitch = 36 + i, true); }
@@ -843,6 +861,13 @@ std::string shortChoiceName(const std::string& label) {
 }
 }  // namespace
 
+// similar sounds: the instruments that get the swap button beside their presets (the ones Fortuan can play by itself)
+static bool similarButton(const DeviceDef& d, const DeviceState& s) {
+  if (!d.inst || d.plug() || s.pad >= 0) return false;
+  for (const char* t : {"vst3", "vxsyn", "vxkit", "cortex"}) if (d.type == t) return false;
+  return true;
+}
+
 std::string DevicePanel::presetText() const {
   if (fS.preset.rfind(kOwnPreset, 0) == 0) return fS.preset.substr(kOwnPreset.size());
   for (auto& p : fD.presets)
@@ -1242,7 +1267,9 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
   const size_t n = t.sections.size();
   std::vector<SkSize> z;
   for (auto& s : t.sections) z.push_back(size(s));
-  const float headW = 250 + (hasSidechain(fD.type) ? 80 : 0) + (fD.type == "duck" ? 70 : 0), headH = header ? 32 : 0;
+  // the presets row with what a device adds to it, and a second line of buttons under it
+  const float headW = std::max(250 + (hasSidechain(fD.type) ? 80 : 0) + (fD.type == "duck" ? 70 : 0) + fHeadMore + (similarButton(fD, fS) ? 21 : 0), fHeadExtra ? 430.f : 0.f);
+  const float headH = header ? 32 + (fHeadExtra ? 30 : 0) : 0;
   float switchW = 0;
   if (const DeviceFamily* fam = familyOfType(fD.type, fD.inst)) {  // as wide as its longest text
     size_t longest = 0;
@@ -1256,6 +1283,7 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
       float total = 0, colW = header ? headW : 0, colH = headH, shW = 0, shH = 0;
       bool ok = true;
       int cols = 1;
+      size_t shelf0 = 0;  // the first group of the shelf that is being filled
       std::vector<SkSize> done;  // the columns before the last one
       for (size_t k = 0; k < n && ok; ++k) {
         if (k && cut[k] == 0) { shW += 6 + z[k].width(); const float h2 = std::max(shH, z[k].height()); colH += h2 - shH; shH = h2; }
@@ -1263,15 +1291,23 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
           if (cut[k] == 2) { done.push_back(SkSize::Make(colW, colH)); total += colW + 6; colW = 0; colH = 0; ++cols; }
           else if (colH > 0) colH += gap;
           shW = z[k].width(); shH = z[k].height(); colH += shH;
+          shelf0 = k;
         }
         colW = std::max(colW, shW);
         if (colH > room + 0.5f) ok = false;
       }
-      if (ok && switchW > 0) {  // a merged device's mode switch stands in the card's lower right corner: nothing under it
-        done.push_back(SkSize::Make(colW, colH));
-        float fromRight = 0;
+      if (ok && switchW > 0) {
+        // A merged device's mode switch stands in the card's lower right corner: nothing may reach under it. In the last
+        // column only the groups of its bottom shelf that stand under the switch count (a short Output group beside a tall
+        // one leaves the corner free); of the columns before it, as far as the switch reaches, the whole height.
+        const float low = room - 30 + 0.5f, top = colH - shH;
+        float from = colW - shW;  // from the card's right edge to the bottom shelf's right end
+        if (from > 0.5f && top - gap > low) ok = false;  // right of the shelf, what stands above it ends too low
+        for (size_t k = n; k-- > shelf0 && from < switchW; from += z[k].width() + 6)
+          if (top + z[k].height() > low) ok = false;
+        float fromRight = colW + 6;
         for (size_t c = done.size(); c-- > 0 && fromRight < switchW; fromRight += done[c].width() + 6)
-          if (done[c].height() > room - 30 + 0.5f) ok = false;
+          if (done[c].height() > low) ok = false;
       }
       total += colW + cols * 0.01f;  // of two equally wide ways the one with fewer columns
       if (ok && total < bestW) { bestW = total; best = cut; }
@@ -1285,7 +1321,11 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
   page->row().gap(6).alignItems(0);
   View *col = page->add<View>(), *shelf = nullptr;
   col->gap(gap).alignItems(0);
-  if (header) { col->addChild(header->parent()->takeChild(header)); fHeadPacked = true; }
+  if (header) {
+    col->addChild(header->parent()->takeChild(header));
+    if (fHeadExtra) col->addChild(fHeadExtra->parent()->takeChild(fHeadExtra));  // it stays the line under the presets
+    fHeadPacked = true;
+  }
   for (size_t k = 0; k < n; ++k) {
     if (best[k] == 2) { col = page->add<View>(); col->gap(gap).alignItems(0); shelf = nullptr; }
     if (!shelf || best[k] != 0) { shelf = col->add<View>(); shelf->row().gap(6).alignItems(0); }
@@ -1394,6 +1434,11 @@ void DevicePanel::build() {
       emit("psel");
     }
   };
+  fPic->onPadSwap = [this](int pad, int dir, SkPoint at) {
+    if (!fHost || !fHost->similar) return;
+    const SkRect w = fPic->winRect();
+    fHost->similar((dir ? "pad:" : "padmenu:") + std::to_string(pad), dir, {w.left() + at.x(), w.top() + at.y()});
+  };
   fPic->onSteps = [this] { fS.preset.clear(); if (fPresetLabel) fPresetLabel->setText(presetText()); emit("steps"); };
   if (wantsLive()) {  // stage 9b: a level meter at the picture's right edge (drawn in the window's one meter pass)
     fPic->live = &fLive;
@@ -1435,13 +1480,23 @@ void DevicePanel::build() {
     openMenu(*window(), presetMenu(), {r.left(), r.bottom() + 2});
   };
   top->add<IconButton>(IconButton::Next, [this] { stepPreset(1); }, "Next preset");
+  if (similarButton(fD, fS) && fHost && fHost->similar) {  // similar sounds (native/app/similar)
+    const bool kit = fD.type == "drums", smp = fD.type == "sampler" || fD.type == "emit" || fD.type == "vgrain";
+    auto* sim = top->add<IconButton>(IconButton::Similar, [] {},
+                                     kit ? "Similar sounds: swap every pad for a sound like the one it has (Shift-click goes back, right-click for more; locked pads stay)"
+                                         : smp ? "Similar sound: swap the sample for one of your samples that sounds like it (Shift-click goes back, right-click for the list)"
+                                               : "Similar sound: swap to the preset that sounds most like this one (Shift-click goes back, right-click for the list)");
+    sim->onClick = [this, sim] { fHost->similar("inst", sim->shift ? -1 : 1, {sim->winRect().left(), sim->winRect().bottom() + 2}); };
+    sim->onRight = [this, sim] { fHost->similar("menu", 0, {sim->winRect().left(), sim->winRect().bottom() + 2}); };
+    sim->cmd = "similar.next";
+  }
   fTabsBar = topRow->add<View>();
   fTabsBar->row().gap(2).shrink(0);
   if (fPic->inst() && fPic->inst()->pen) buildPen(topRow);
   if (fPic->inst() && fPic->inst()->pads) buildPads(topRow);
   if (fD.inst && fD.type == "vxsyn") buildVoice(topRow);
   if (fD.inst && fD.type == "vxkit") {
-    View* row = side->add<View>();
+    View* row = fHeadExtra = side->add<View>();
     row->row().gap(4).alignItems(1).shrink(0);
     buildVoice(row);
   }
@@ -1872,6 +1927,7 @@ void DevicePanel::buildPads(View* top) {
   fPadStack->tip = "Put a Kick designer on the C3 kick pad";
   auto* def = row->add<Button>("Default kit", [this] { pads::reset(fS); padsChanged("pads"); });
   def->tip = "Put the default sounds back on all 16 pads";
+  fHeadMore = 264;  // the three buttons with a short pad name
 }
 
 void DevicePanel::padsChanged(const std::string& key) {
@@ -2203,6 +2259,7 @@ void DevicePanel::sync() {
 }
 
 void DevicePanel::emit(const std::string& k) {
+  if (fD.inst && fD.type == "psyb" && psyRollPicked(fS, k)) sync();  // a ready-made roll brings its steps
   syncRemotes();
   if (fHost && fHost->changed) fHost->changed(fS, k);
 }
@@ -2214,6 +2271,13 @@ void DevicePanel::setState(const DeviceState& s) {
   if (fS.preset.rfind(kOwnPreset, 0) == 0) fOwnLast = fS.preset.substr(kOwnPreset.size());
   if (pad >= 0 && pad != pads::selected(fS)) pads::select(fS, pad);  // the pad being worked on stays (undo, another screen)
   if (fEqBox) eqBands();
+  sync();
+  invalidate();
+}
+
+void DevicePanel::showPad(int pad) {
+  if (!fPadName || pad < 0 || pad > 15 || pad == pads::selected(fS)) return;
+  pads::select(fS, pad);
   sync();
   invalidate();
 }
