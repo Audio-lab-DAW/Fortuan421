@@ -106,17 +106,17 @@ void MixerStrip::paintLevels(SkCanvas* c, const Ctx& x, Lit& lit) {
   const song::Track* t = trk();
   const bool heard = !t || fP->audible(fTrack);
   auto box = [&](const SkRect& r, SkColor well = pageC(kWellBlack)) {
-    c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), fillP(well));
-    lit.screen(r, 3);
+    c->drawRRect(SkRRect::MakeRectXY(r, corner(3, kCtlR), corner(3, kCtlR)), fillP(well));
+    lit.screen(r, corner(3, kCtlR));
   };
   // the highest peak: amber close to 0 dB, a red box over it
   if (fPeak.height() > 12) {
     const float pk = fP->peakOf(t ? t->id : "@master");
     const bool over = pk > 1;
     box(fPeak);
-    if (over) c->drawRRect(SkRRect::MakeRectXY(fPeak, 3, 3), fillP(0xffd93636));
+    if (over) c->drawRRect(SkRRect::MakeRectXY(fPeak, corner(3, kCtlR), corner(3, kCtlR)), fillP(0xffd93636));
     drawTxt(c, x, levelText(pk), fPeak.centerX(), fPeak.centerY() + 4.5f, fW < 60 ? 11 : 13,
-            over ? SK_ColorWHITE : pk > 0.891f ? th.warn : heard ? th.ink : th.mut, fPeak.width() - 2, true, true, true);
+            over ? SK_ColorWHITE : pk > 0.891f ? th.warn : heard ? th.ink : th.lab, fPeak.width() - 2, true, true, true);
   }
   // the bars' well and its scale
   box(fFader, th.light ? th.display : pageC(kWellBlack));  // the bars stand on a dark screen in every theme
@@ -128,7 +128,7 @@ void MixerStrip::paintLevels(SkCanvas* c, const Ctx& x, Lit& lit) {
       if (y - last < 11) continue;  // a short meter names fewer of them
       last = y;
       const std::string s = db > 0 ? "+" + std::to_string(db) : std::to_string(db);
-      drawTxt(c, x, s, fFader.left() - 3 - txtW(x, s, 8, false, true), std::min(y + 3, bars.bottom()), 8, db == 0 ? th.ink : th.mut, 99, false, true);
+      drawTxt(c, x, s, fFader.left() - 3 - txtW(x, s, 9, false, true), std::min(y + 3.2f, bars.bottom()), 9, db == 0 ? th.ink : th.lab, 99, false, true);
     }
   }
   // the numbers under it
@@ -136,15 +136,15 @@ void MixerStrip::paintLevels(SkCanvas* c, const Ctx& x, Lit& lit) {
     if (r.isEmpty()) return;
     if (r.height() > kRowH + 1) {
       drawTxt(c, x, v, r.centerX(), r.top() + 10, 10, col, r.width(), true, true);
-      drawTxt(c, x, name, r.centerX(), r.top() + 18, 8, th.mut, r.width(), true);
+      drawFit(c, x, name, r.centerX(), r.top() + 18.5f, 9, 8, th.lab, r.width(), true);
     } else {
       const float w = txtW(x, v, 10, false, true);
-      drawTxt(c, x, name, r.left() + 1, r.centerY() + 3.5f, 9.5f, th.mut, r.width() - w - 5);
+      drawTxt(c, x, name, r.left() + 1, r.centerY() + 3.5f, 9.5f, th.lab, r.width() - w - 5);
       drawTxt(c, x, v, r.right() - 1 - w, r.centerY() + 3.5f, 10, col, w + 1, false, true);
     }
   };
-  const bool full = txtW(x, "Average", fAvg.height() > kRowH + 1 ? 8 : 9.5f) + (fAvg.height() > kRowH + 1 ? 0 : 36) <= fAvg.width();
-  number(fAvg, full ? "Average" : "Avg", levelText(fAvgShown), heard ? th.ink : th.mut);
+  const bool full = txtW(x, "Average", fAvg.height() > kRowH + 1 ? 9 : 9.5f) + (fAvg.height() > kRowH + 1 ? 0 : 36) <= fAvg.width();
+  number(fAvg, full ? "Average" : "Avg", levelText(fAvgShown), heard ? th.ink : th.lab);
   number(fNum, "Volume", dbText(gain()), fDrag == Fader ? th.accent : th.lab);
   if (t && !fMute.isEmpty()) {
     flatBtn(lit, c, x, fMute, "M", t->mute, th.warn, SK_ColorBLACK);
@@ -166,12 +166,12 @@ void MixerStrip::paintLevels(SkCanvas* c, const Ctx& x, Lit& lit) {
   const LoudTarget& T = targetOf(fP->opts);
   const float px = fReads.left() + 6, rx = fReads.right() - 6, bw = rx - px;
   drawTxt(c, x, loudNumber(fLufsS), px, fReads.top() + 26, 22, th.ink, bw, false, false, true);
-  drawTxt(c, x, "LUFS now", px, fReads.top() + 40, 9.5f, th.mut, bw);
+  drawTxt(c, x, "LUFS now", px, fReads.top() + 40, 9.5f, th.lab, bw);
   auto line = [&](Read i, const std::string& name, const std::string& v, SkColor col) {
     const SkRect r = readRow(i);
     if (r.isEmpty()) return;
     c->drawLine(px, r.top() - 1.5f, rx, r.top() - 1.5f, strokeP(withAlpha(th.mut, 0.22f)));
-    drawTxt(c, x, name, px, r.top() + 10, 9, th.mut, bw);
+    drawTxt(c, x, name, px, r.top() + 10, 9, th.lab, bw);
     drawTxt(c, x, v, px, r.top() + 22, 11, col, bw, false, true);
   };
   const float tp = fTpMax > 1e-5f ? 20 * std::log10(fTpMax) : -99;

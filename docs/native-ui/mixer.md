@@ -211,11 +211,11 @@ bit darker." This is the look of the Mixer's channels now; the Level meters view
 
 - **One slate ground**, no card per channel. A channel reads from the top: its **key** (the name on the channel's solid colour, 20
   points; the track's number left, the picture of the track only where the whole name still fits), picture, effect **tiles** (a
-  small sign of the kind of effect and the short name; an off effect is dim), sends, output, pan screen, the highest peak as a
+  small sign of the kind of effect and the short name; an off effect is the label grey, its dot dark), sends, output, pan screen, the highest peak as a
   number, the **level column**, the volume number under it, then M, S and record as flat buttons.
 - **Level column** (`MeterView::Column`, core/ui/materials.*): the peak in a light tone of the channel's colour, the average solid
   in front of it (about 0.3 s), a held peak tick, and a thin line beside it for the range of the last seconds. The part over 0 dB
-  is white, its tick red. The fader's cap is **a plain line across the column** (yellow while the channel is selected), so the
+  is white, its tick red. The fader's cap is **a plain line across the column** (in the accent while the channel is selected), so the
   column is the fader's groove: the level is drawn on the fader's own scale (`faderPos`, 0 dB at 0.707 of the height), so a level
   that reaches the line of 0 dB is at 0 dB. No mark of the other mix on the fader.
 - Fader designs (⚙ menu, `mixer.fader`): 24. **Column** (7, the standard), **Twin column** (23: two slim columns, left and
@@ -223,8 +223,9 @@ bit darker." This is the look of the Mixer's channels now; the Level meters view
   (`ownFaderLook`, `columnSize`); the others keep their groove, levels and cap from `fader_looks.cpp` in the same place.
 - **The orange bar** (what the channel's compressors, gates and limiters take away) stands right of the column, from the top.
 - **Selected**: the number moves onto a chip in a darker shade of the channel's colour (66 % colour, 34 % black), the key stays
-  solid and keeps its size, no outline. From the key down a wash of 15 % of the channel's colour that is gone by 58 % of the height,
-  and a 2 point line under the buttons, without glow.
+  solid and keeps its size, no outline. The channel stands on an even ground of its own from top to bottom (a good half step of grey in
+  the flat look, 8 % of its colour in the other themes; it was a gradient until 24 December), and a 2 point line in the accent
+  under the buttons, without glow.
 - **Selecting** (Ilja: "you should only be able to select multiple channels with Shift. Otherwise, it just goes from one channel
   to the other. And you select the same channel as it's on the track."): a click on a key selects that channel alone, Shift adds or
   removes one, a click on the only selected key clears the selection (`ArrangeScreen::selectNoTrack`). The Mixer's selection is
@@ -378,7 +379,7 @@ Ilja's picks of 23 Dec 2026 (rounds 4 to 6). Code: `mixer/compare.cpp`; the pill
   the ⚙ menu stop saying which mix is on, and the notices too. Switching it off (or closing the bar, or the Mixer) says
   which was which.
 - **Switch on the bar**: while the song plays, a switch waits for the next bar line (`Song::sigs.barEnd`); the waiting
-  mix has a dashed outline. It also comes when the song stops or jumps back. A click on the mix that is on calls it off.
+  mix has a dashed outline. The mix that is on is solid in the accent, the three settings are tick boxes. It also comes when the song stops or jumps back. A click on the mix that is on calls it off.
 - **Keep as a version** asks for a name and adds the mix that is on to the snapshots (`S.snaps`, ⚙ menu, Snapshots).
 - **Ref** runs the command `ref.flip` (the reference song in place of the mix, `rest/references.cpp`); a right-click opens
   the reference songs (`ref.panel`). While the reference sounds (`ArrangeScreen::refIsOn`) the channels are dimmed and the
@@ -502,11 +503,10 @@ Nothing that could be set in the old menu is gone.
   the choices inside the menu as pictures, one drop-down at a time; a second click closes them. It stays open while one
   tries several.
 - **Names** (`mixer.names`, `MixerOpts::nameLow`): On top or At the bottom. At the bottom the name key is the last thing of a
-  channel, under M / S / record; the note's line and the group's band stand over it, the wash of a selected channel comes up
-  from it, and a group's own name stays on its outline (`placeConsole`). The Level meters view keeps its names on top.
+  channel, under M / S / record; the note's line and the group's band stand over it, a group's own name stays on its outline (`placeConsole`). The Level meters view keeps its names on top.
 - **Effect tiles** (`mixer.tileLook`, `strip::TileLook`): Tiles (as before), Well (one well with thin lines), Edge (a coloured
   left edge says on or off), Picture (the small picture in front, in the channel's colour), Line (a line from the instrument
-  with a dot for every effect). `strip::fxTile`, `instTile` and `tileGround` draw all five for the channels, the Add effect
+  with a dot for every effect; the line is one even colour). `strip::fxTile`, `instTile` and `tileGround` draw all five for the channels, the Add effect
   window and the small channel; `tilePicture` and `tileSign` say where the live curve and the live sign stand in each.
 - **More**: Level speed (with Hold peaks and Big meters), Strip width (with Compact and Reset widths), Listen (Mono, Dim,
   Swap L/R), Tools (Mix A / B and copy, Headroom guard, Fit to headroom, VCA, Snapshots, Routing, Mono loss), Channel
@@ -569,3 +569,27 @@ parts are made again only when the channel, its list of effects or the returns c
 The picture gets the channel's meter lines from `MixerStrip::meter`. Dials that a lane or a modulator moves follow at most
 31 times a second while the song plays; a modulated one goes on moving while the song stands, as in the devices (`tick`,
 only while such a dial shows). Otherwise nothing is drawn while the song stands.
+
+## The flat look
+
+24 Dec 2026, step 6 of design-language.md. Ilja's words for the look and the picks are there; where each one is used in the
+Mixer was chosen while building it. Helpers: `mixer/strip_draw.h`.
+
+- **In every theme**: names and quiet numbers are the label grey (`labC`), values the full ink (`inkC`), and nothing you read
+  stands under the label grey or, in a channel, under 9 points (a longer word shrinks to 8 before it is cut, `drawFit`). The dB
+  numbers beside the level, the peak and the read-outs were 7.5 to 8.5 points and dimmer. `pageC(0xff8a8e9b)` is for marks only.
+- What is chosen is solid in the accent (`accentFill` with `onAccent`): the picture in Focus, the mix that is on, the line of the
+  history, the pre switch of a send, Before / After. On and off settings are tick boxes (`drawTick`): the compare bar, the
+  switches among the menu's picture tiles, Clash marks in the picture menu. The mute, solo and record buttons keep their own
+  colours, they are buttons.
+- One accent: the selected channel's fader line and foot line, A and B, and a waiting mix are no longer yellow. A note is
+  written in the ink.
+- **Dials**: an opened channel's and the pan dials are the cap and pointer of the dial system (`capDial`, the drawing of
+  `ui::Dial`). The sends of a channel are sliders with the name inside (`sendBar`): a click on the name still opens the sends, a
+  drag from anywhere sets the amount.
+- **Only in the flat theme** (`flatLook()`): corners of 1, 2 and 3 points (`corner(own, flat)`), the level's well in plain well
+  grey, no shadow round the Mixer, fader caps in one even colour without a shadow, and track colours inside the theme's band
+  (`shownCol`), as in the arrangement.
+- No live display changed: the compressor's bar, the effect signs, the Clipper's line, the live EQ, the levels and every picture
+  show what they showed. In the flat theme the compressor's bar and the Clipper's red are one even colour each (`MeterView::quads`).
+  Gradients that are data (a level's green to red, a picture's own colour scheme) stay.
