@@ -1,3 +1,10 @@
+v1.850 Spectrum, Loudness, Meter and Tuner show what they really measure, and you drag their range, slope, target and limits on the picture.
+v1.850 The Spectrum names the notes of steady tones, green in the song's key and amber outside it.
+v1.850 A new effect starts on its first preset, so you hear it at once. Songs you saved keep their sound.
+v1.850 The Arpeggiator's picture shows the notes it plays.
+v1.850 12 new Phase Rotate presets.
+v1.850 LFO Shaper, Multi Shaper and Step FX show in the Mixer what they do right now, like the other effects.
+v1.850 An opened channel in the Mixer shows all of its effects: scroll with the wheel when there are more than fit.
 v1.849 The Mixer has a Stage view: every channel stands in a room where you hear it from. Drag a sound to move it, and its pan and volume follow.
 v1.849 Switch Space on to put the song into a booth, studio, club, hall, church or the open air, with four kinds of walls, for speakers or headphones.
 v1.849 Draw a path or record a move, and a sound travels through the room while the song plays.

@@ -45,6 +45,13 @@ inline void mixerSignChecks(MixRig& R) {
     check(std::fabs(song::signAmount("clip", cl, 3) - 0.5f) < 0.01f, "a Clipper that cuts 3 dB off is half a bar");
     check(song::signAmount("delay", loud, 1) > 0.9f && song::signAmount("delay", quiet, 1) == 0, "a delay's bar is as long as its echoes are loud");
     check(std::fabs(song::signAmount("eq", eq, 3) - 0.5f) < 0.01f, "a Pro EQ's bar follows the band that moves most");
+    const float half[2] = {0.5f, 0}, moved[2] = {1, 0.7f};
+    check(signOf("shaper") == Sg::Down && signOf("ftsf") == Sg::Down && signOf("ftms") == Sg::Shape && signOf("shaper.move") == Sg::Shape && signOf("ftsf.move") == Sg::Shape,
+          "LFO Shaper and Step FX turn the sound down, with other settings they shape it, as a Multi Shaper always does");
+    check(std::fabs(song::reductionDb("shaper", half, 2) - 6.02f) < 0.01f && std::fabs(song::reductionDb("ftsf", half, 2) - 6.02f) < 0.01f && song::reductionDb("shaper", moved, 2) == 0,
+          "their lowest gain becomes dB");
+    check(std::fabs(song::signAmount("shaper", half, 2) - 0.5f) < 0.01f && song::signAmount("shaper.move", moved, 2) == 0.7f && song::signAmount("ftsf.move", moved, 2) == 0.7f &&
+          song::signAmount("ftms", moved + 1, 1) == 0.7f, "and a filter, a pan or a step shows how far it is moved");
     check(ui::strip::signColor(Sg::Down) == SkColorSetRGB(0xff, 0x9a, 0x3d) && ui::strip::signColor(Sg::Shape) == SkColorSetRGB(0x4c, 0x8d, 0xff) &&
           ui::strip::signColor(Sg::Drive) == SkColorSetRGB(0xf5, 0xc8, 0x4c) && ui::strip::signColor(Sg::Clip) == SkColorSetRGB(0xff, 0x4b, 0x4b), "the four colours of the design");
   }

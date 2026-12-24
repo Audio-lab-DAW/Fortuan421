@@ -498,10 +498,23 @@ jobs:
           { echo "### Mac headless"; echo; echo '```'; cat nui-out/headless/checks.txt; cat nui-out/headless/summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Arrangement and 421Thalamus checks (stage 6)
         run: |
-          build-arm64/fortuan_native_arrange_test --out nui-out/arrange --song tools/test-songs/Fractals_remake.audiolab | grep -E "^(FAIL|ok:|\{)"
-          build-arm64/fortuan_native_plugins_test --out nui-out/plugins | tail -1
-          build-arm64/fortuan_native_mixer_test --out nui-out/mixer --song tools/test-songs/Fractals_remake.audiolab | grep -E "^(FAIL|ok:|\{)"
-          build-arm64/fortuan_native_pianoroll_test --out nui-out/pianoroll --song tools/test-songs/Fractals_remake.audiolab | grep -E "^(FAIL|ok:|\{)"
+          # each program's whole output goes to a file; the log shows its failed checks and its last line, and a crash stops the job
+          run() {
+            local name=$1 r=0; shift
+            "build-arm64/fortuan_native_${name}_test" --out "nui-out/$name" "$@" > "nui-out/$name.txt" 2>&1 || r=$?
+            grep -E '^(FAIL|\{)' "nui-out/$name.txt" | cut -c1-400 || true
+            tail -1 "nui-out/$name.txt" | cut -c1-400
+            [ "$r" -eq 0 ] || echo "::warning title=Mac $name test::exit code $r"
+            if [ "$r" -ge 128 ]; then
+              echo "::error title=Mac $name test::it crashed, exit code $r; its last lines:"; tail -15 "nui-out/$name.txt" | cut -c1-400
+              sleep 5; F=$(ls -t ~/Library/Logs/DiagnosticReports/fortuan_native_"$name"_test*.ips 2>/dev/null | head -1); [ -z "$F" ] || head -c 9000 "$F"
+              return 1
+            fi
+          }
+          run arrange --song tools/test-songs/Fractals_remake.audiolab
+          run plugins
+          run mixer --song tools/test-songs/Fractals_remake.audiolab
+          run pianoroll --song tools/test-songs/Fractals_remake.audiolab
           ( set -o pipefail; build-arm64/fortuan_native_files_test --out nui-out/files | tail -3 )
           build-arm64/fortuan_native_play_test tools/test-songs/Fractals_remake.audiolab 2 | cut -c1-400 || echo "::warning title=Mac play test::no sound device on this machine?"
       - name: GPU check (Metal offscreen, Apple Silicon slice)

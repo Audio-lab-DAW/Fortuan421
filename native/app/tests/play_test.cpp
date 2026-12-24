@@ -416,7 +416,7 @@ int reductionsCheck() {
   const std::vector<float> loud = tone(0.95f), faint = tone(0.0005f);
   const std::string lb = s.addAudio(loud, loud, 48000, err), fb = s.addAudio(faint, faint, 48000, err);
   // the last three have no reduction of their own in the engine's reports before the Mixer's live signs (part 4)
-  const char* types[] = {"comp", "limit", "gate", "duck", "glue", "dbus", "ott", "mband", "deess", "reson", "side", "ftvs"};
+  const char* types[] = {"comp", "limit", "gate", "duck", "glue", "dbus", "ott", "mband", "deess", "reson", "side", "ftvs", "shaper", "ftsf"};
   std::unordered_map<std::string, std::string> watch;
   std::vector<std::pair<std::string, std::string>> ids;  // type, effect id
   std::string first;
@@ -439,6 +439,17 @@ int reductionsCheck() {
       fm::json::read(R"([{"x":0,"y":0,"c":-0.5},{"x":0.28,"y":1,"c":0},{"x":1,"y":1,"c":0}])", pts, err);
       set("pts", pts);
       set("cyc", fm::Value::str("1/4"));
+    }
+    if (std::string(ty) == "shaper") {  // so does the LFO Shaper: a gate
+      fm::Value pts;
+      fm::json::read(R"([{"x":0,"y":1,"c":0},{"x":0.5,"y":1,"c":0},{"x":0.501,"y":0,"c":0},{"x":1,"y":0,"c":0}])", pts, err);
+      set("pts", pts);
+      set("rsync", fm::Value::str("1/4"));
+    }
+    if (std::string(ty) == "ftsf") {  // and Step FX without a step: every second one a Gate
+      fm::Value st;
+      fm::json::read(R"([{"t":0,"a":0.6},{"t":3,"a":0.6},{"t":0,"a":0.6},{"t":3,"a":0.6}])", st, err);
+      set("steps", st);
     }
     if (std::string(ty) == "duck") {
       const std::vector<fm::Seg> at0 = {fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)at), fm::Seg::key(fm::key("fx")), fm::Seg::idx(0)};
@@ -466,6 +477,22 @@ int reductionsCheck() {
     } else s.addFx(at, ty, fi->defaults);
     signIds.push_back({ty, s.tracks[(size_t)at].fx[0].id});
     watch[signIds.back().second] = ty;
+  }
+  // curves and steps that move the sound without turning it down: how far (song::signType)
+  std::vector<std::pair<std::string, std::string>> moveIds;
+  for (const char* fxs : {R"({"id":"x","type":"shaper","on":true,"p":{"tgt":"filter","rsync":"1/4","pts":[{"x":0,"y":1,"c":0},{"x":1,"y":0,"c":0}]}})",
+                          R"({"id":"x","type":"shaper","on":true,"p":{"tgt":"pan","rsync":"1/4","pts":[{"x":0,"y":1,"c":0},{"x":1,"y":0,"c":0}]}})",
+                          R"({"id":"x","type":"ftms","on":true,"p":{"cyc":"1/4","on_flt":true,"pts_flt":[{"x":0,"y":1,"c":0},{"x":1,"y":0.2,"c":0}]}})",
+                          R"({"id":"x","type":"ftsf","on":true,"p":{"mix":100,"steps":[{"t":0,"a":0.6},{"t":1,"a":0.6},{"t":2,"a":0.6},{"t":4,"a":0.6}]}})"}) {
+    fm::Value v;
+    int at = -1;
+    s.addAudioClip(-1, lb, 0, "moves", &at);
+    if (at < 0 || !fm::json::read(fxs, v, err)) { need(false, "a track with a curve"); continue; }
+    s.insertFx(at, v);
+    const std::string ty = song::signType(s.fxValue(at, 0));
+    need(song::signOf(ty) == song::Sign::Shape, ty + ": it shapes the sound");
+    moveIds.push_back({ty, s.tracks[(size_t)at].fx[0].id});
+    watch[moveIds.back().second] = ty;
   }
   std::vector<std::pair<std::string, std::string>> faintIds;  // the same on a sound too faint to matter: no sign
   for (const char* ty : {"clip", "drive", "delay", "comp"}) {
@@ -503,6 +530,7 @@ int reductionsCheck() {
   for (auto& [ty, id] : ids) need(most[id] > 1 && most[id] <= 80, ty + " turns the sound down by " + std::to_string(most[id]) + " dB");
   for (auto& [ty, id] : ids) need(sign[id] > 0.05f && sign[id] <= 1, ty + ": its sign shows " + std::to_string(sign[id]));
   for (auto& [ty, id] : signIds) need(sign[id] > 0.05f && sign[id] <= 1, ty + ": its sign shows " + std::to_string(sign[id]));
+  for (auto& [ty, id] : moveIds) need(sign[id] > 0.5f && sign[id] <= 1 && most.count(id) == 0, ty + ": its sign shows " + std::to_string(sign[id]) + ", and it has no reduction");
   for (auto& [ty, id] : faintIds) need(sign[id] < 0.02f, ty + " on a faint sound: no sign (" + std::to_string(sign[id]) + ")");
   need(eqMove < -1 && eqMove >= -6.5f, "eq: the reacting band moves by " + std::to_string(eqMove) + " dB");
   need(in.count(signIds.empty() ? std::string() : signIds[0].second) == 0, "an effect that only shapes has no reduction bar");

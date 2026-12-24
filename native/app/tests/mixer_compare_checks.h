@@ -497,6 +497,29 @@ inline void mixerCompareChecks(MixRig& R) {
     check(M->historyAt() == top - 1 && M->history().size() == all, "an undo of the pan move: the history stands one line back and loses none");
     undo();
     R.settle(0.1);
+    {  // the list is closed: a window that gets its address (as on a Mac, 24 Dec 2026) must not be filled as if it were the list
+      struct Other : ui::Box {
+        Other() : Box(Box::Panel, 10, true) { width(120).height(40); }
+        void* same = nullptr;  // as large as the list, so that it gets its place
+      };
+      tapView(M->historyButton());
+      ui::View* list = app.ui().topLayer();
+      closeAll();
+      std::vector<ui::View*> open;
+      ui::View* twin = nullptr;
+      for (int i = 0; i < 40 && !twin; ++i) {
+        open.push_back(app.ui().openLayer(std::make_unique<Other>(), {40, 40}, false, false));
+        if (open.back() == list) twin = open.back();
+      }
+      S->setTrackNum(2, "pan", panNow > 0 ? -0.2 : 0.2);
+      M->commit(false);
+      bool untouched = true;
+      for (ui::View* v : open) untouched = untouched && v->children().empty();
+      check(untouched, std::string("a move after the list is closed leaves other windows alone") + (twin ? " (one stands at the list's address)" : ""));
+      for (ui::View* v : open) app.ui().closeLayer(v);
+      undo();
+      R.settle(0.1);
+    }
     // a switch of the mix is one line
     R.settle(1.2);
     n0 = M->history().size();

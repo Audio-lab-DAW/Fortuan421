@@ -473,7 +473,10 @@ void FocusPane::layout() {
     if (!f.sign) continue;
     const bool on = !f.head.isEmpty() && fP->opts.signs && A->signed_(f.id);
     f.sign->setHidden(!on);
-    if (on) placeAt(f.sign, SkRect::MakeLTRB(f.head.left() + 4, f.head.bottom() - 2, f.head.right() - 4, f.head.bottom()));
+    if (on) {
+      f.sign->setColumn(signColor(A->signKind(f.id)), 0);
+      placeAt(f.sign, SkRect::MakeLTRB(f.head.left() + 4, f.head.bottom() - 2, f.head.right() - 4, f.head.bottom()));
+    }
     else f.sign->setLevel(0);
   }
   looks(true);
