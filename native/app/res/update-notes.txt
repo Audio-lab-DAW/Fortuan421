@@ -1,3 +1,4 @@
+v1.847 Search in the browser (Cmd+F or Ctrl+F) types into the search box you see, also under Files and Samples. A songs folder no longer stands twice in Files.
 v1.847 The Grid sounds cleaner: Drive, Wavefolder, FM and high notes no longer add false tones, and its filters keep their highs. High quality off everywhere gives the old sound back.
 v1.847 13 new sounds, picked by Ilja's ratings: short pizzicato, organ, bell, PWM and string stabs, tight filtered stabs, a celesta, a tight tongue drum and a harder techno kick.
 v1.847 Melodyne's picture follows when you resize its window.
