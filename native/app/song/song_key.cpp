@@ -147,6 +147,27 @@ Value keyedTrack(Value t, int d) {
   return with(t, "kmv", Value::num(keyMoved(t) + d));
 }
 
+// the mix snapshots, and with them the mixes of the sections, hold the effects' dials too: {track id: {fx: {effect id: {on, t, p}}}}
+Value moveMixes(const Value& snaps, const std::map<std::string, std::pair<int, bool>>& by) {
+  return each(snaps, [&](const Value& s) {
+    const Value d = s.get("d"), was = d.get("tracks");
+    Value rows = was;
+    for (auto& [id, how] : by) {
+      const Value row = was.get(id.c_str()), F = row.get("fx");
+      if (!F.isObj()) continue;
+      Value now = F;
+      for (uint32_t i = 0; i < F.obj()->size(); ++i) {
+        const Value q = F.obj()->valAt(i);
+        if (!q.get("p").isObj()) continue;
+        const Value p = moveDevices(fm::makeArr({with(q, "type", q.get("t"))}), how.first, false).at(0).get("p");
+        if (!p.sameNode(q.get("p"))) now = fm::objWith(now, F.obj()->keyAt(i), with(q, "p", p));
+      }
+      if (!now.sameNode(F)) rows = with(rows, id.c_str(), with(row, "fx", now));
+    }
+    return rows.sameNode(was) ? s : with(s, "d", with(d, "tracks", rows));
+  });
+}
+
 // the same tracks' clips kept elsewhere: {track id: clips} (Live pages, the song behind them) or {track id: {scene id: clip}}
 Value moveMap(const Value& m, const std::map<std::string, std::pair<int, bool>>& by, Span* sp = nullptr) {
   if (!m.isObj()) return m;
@@ -259,6 +280,7 @@ bool Song::moveKey(const std::map<std::string, int>& to, int total, bool live, c
     T.push_back(v);
   }
   R = moveAway(R, by);
+  if (const Value S = R.get("snaps"); S.isArr()) if (Value now = moveMixes(S, by); !now.sameNode(S)) R = with(R, "snaps", now);
   if (apart) {  // linked copies share their notes: where one moved and another stayed, those that stayed go on as a family of their own
     std::set<std::string> moved, stay;
     std::map<std::string, std::string> own;
@@ -288,7 +310,7 @@ bool Song::moveKey(const std::map<std::string, int>& to, int total, bool live, c
     R = with(R, "kmv", Value::num(total));
   }
   bool any = false;
-  for (const char* k : {"tracks", "ses", "live", "shelf", "chords", "prKey", "mfx", "arch", "kmv"})
+  for (const char* k : {"tracks", "ses", "live", "shelf", "chords", "prKey", "mfx", "arch", "snaps", "kmv"})
     if (const Value v = R.get(k); !v.isNull() && !v.sameNode(was.get(k))) { t.set({Seg::key(fm::key(k))}, v); any = true; }
   // (not through done(): linked copies on tracks that stay would follow the ones that move)
   const bool ok = any && t.commit();

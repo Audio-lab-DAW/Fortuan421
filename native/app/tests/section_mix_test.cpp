@@ -122,6 +122,21 @@ void songSide(const std::string& out) {
   check(U.sections.size() == 4 && n == 3, "a duplicated section keeps its mix");
   U.setSongKey("snaps", fm::makeArr({}));
   check(U.sectionMix(1).empty() && !U.mixesOn(), "a deleted snapshot leaves the song's own mix");
+  // the song goes to another key: an effect with a root of its own goes along in the section's mix too
+  {
+    song::Song P;
+    fm::Value v;
+    std::string err;
+    check(fm::json::read(R"({"bpm":120,"tracks":[{"id":"m1","name":"Keys","kind":"midi","vol":0.5,"clips":[],"fx":[{"id":"x1","type":"mutil","on":true,"p":{"scale":"minor","root":2}}]}],"sections":[{"id":"sA","name":"Verse","start":0,"len":8},{"id":"sB","name":"Drop","start":8,"len":8}]})", v, err), "a song with a scale on a track reads " + err);
+    P.openValue(v, "key");
+    P.newSectionMix(1);
+    P.showMixAt(10);
+    P.setKnob("f:m1:x1:root", 5, false);
+    auto root = [&](double beat) { P.showMixAt(beat); return P.shown().get("tracks").at(0).get("fx").at(0).get("p").get("root").num(); };
+    check(eq(root(2), 2) && eq(root(10), 5), "the Drop has a root of its own");
+    check(P.moveKey({{"m1", 3}}, 3, false) && eq(root(2), 5) && eq(root(10), 8), "with the song in another key both roots move along");
+    check(P.undo() && eq(root(2), 2) && eq(root(10), 5), "and one undo step takes both back");
+  }
   // a split pan: its two sides belong to the mix, split or not to the song
   {
     song::Song P;
