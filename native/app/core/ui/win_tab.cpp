@@ -451,8 +451,8 @@ void WinTab::paint(SkCanvas* c, const Ctx& x) {
     c->clipRect(bounds());
     c->translate(0, scrollOff.y());
   }
-  const SkColor face = th.light ? mix(th.panel2, SK_ColorBLACK, .94f) : mix(th.panel2, SK_ColorWHITE, .9f);
-  const SkColor rim = withAlpha(th.light ? SK_ColorBLACK : SK_ColorWHITE, .14f);
+  const SkColor face = th.flat ? th.strip : th.light ? mix(th.panel2, SK_ColorBLACK, .94f) : mix(th.panel2, SK_ColorWHITE, .9f);
+  const SkColor rim = th.flat ? th.tipEdge : withAlpha(th.light ? SK_ColorBLACK : SK_ColorWHITE, .14f);
   const View* last = nullptr;
   for (const View* s : {fTools, fNameSeg, fSide, fBtnSeg}) {
     if (!s || s == last || s->hidden()) continue;

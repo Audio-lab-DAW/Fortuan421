@@ -135,10 +135,10 @@ class PageHead : public View {
   void paint(SkCanvas* c, const Ctx& x) override {
     const SkColor col = tabColor(fTab, x.th);
     const SkRect tile = SkRect::MakeXYWH(4, bounds().centerY() - 18, 36, 36);
-    c->drawRRect(SkRRect::MakeRectXY(tile, 9, 9), fillOf(withAlpha(col, x.th.light ? 0.16f : 0.14f)));
+    c->drawRRect(SkRRect::MakeRectXY(tile, ui::cardCorner(9), ui::cardCorner(9)), fillOf(withAlpha(col, x.th.light ? 0.16f : 0.14f)));
     SkPaint s = fillOf(withAlpha(col, 0.35f));
     s.setStyle(SkPaint::kStroke_Style);
-    c->drawRRect(SkRRect::MakeRectXY(tile.makeInset(0.5f, 0.5f), 9, 9), s);
+    c->drawRRect(SkRRect::MakeRectXY(tile.makeInset(0.5f, 0.5f), ui::cardCorner(9), ui::cardCorner(9)), s);
     drawTabIcon(c, fTab, tile.makeInset(8, 8), col);
   }
   std::string describe() const override { return "Page title"; }
@@ -157,7 +157,7 @@ class SectionHead : public View {
   }
   void paint(SkCanvas* c, const Ctx& x) override {
     const float y = bounds().bottom() - 14;
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(4, y, 3, 12), 1.5f, 1.5f), fillOf(tabColor(fTab, x.th)));
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(4, y, 3, 12), ui::markCorner(1.5f), ui::markCorner(1.5f)), fillOf(tabColor(fTab, x.th)));
   }
 
  private:
@@ -182,10 +182,10 @@ void PageTitle::paint(SkCanvas* c, const Ctx& x) {
   if (fTab.empty()) return;
   const SkColor col = tabColor(fTab, x.th);
   const SkRect tile = SkRect::MakeXYWH(0, bounds().centerY() - 13, 26, 26);
-  c->drawRRect(SkRRect::MakeRectXY(tile, 7, 7), fillOf(withAlpha(col, x.th.light ? 0.16f : 0.14f)));
+  c->drawRRect(SkRRect::MakeRectXY(tile, ui::cardCorner(7), ui::cardCorner(7)), fillOf(withAlpha(col, x.th.light ? 0.16f : 0.14f)));
   SkPaint s = fillOf(withAlpha(col, 0.35f));
   s.setStyle(SkPaint::kStroke_Style);
-  c->drawRRect(SkRRect::MakeRectXY(tile.makeInset(0.5f, 0.5f), 7, 7), s);
+  c->drawRRect(SkRRect::MakeRectXY(tile.makeInset(0.5f, 0.5f), ui::cardCorner(7), ui::cardCorner(7)), s);
   drawTabIcon(c, fTab, tile.makeInset(5.5f, 5.5f), col);
 }
 

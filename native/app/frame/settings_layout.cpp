@@ -58,7 +58,10 @@ SkPaint penOf(SkColor c, float w = 1.4f) {
   p.setStrokeJoin(SkPaint::kRound_Join);
   return p;
 }
-void box(SkCanvas* c, const SkRect& r, SkColor col, float rad = 1.5f) { c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fillOf(col)); }
+void box(SkCanvas* c, const SkRect& r, SkColor col, float rad = 1.5f) {
+  if (ui::flatLook()) rad = std::min(rad, 2.f);
+  c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fillOf(col));
+}
 
 // the small signs of the picture, also used by the legend
 void grip(SkCanvas* c, float cx, float cy, SkColor col) {
@@ -277,7 +280,7 @@ class LayoutMini : public View {
       s.setPathEffect(SkDashPathEffect::Make({dash, 2}, 0));
       const SkRect to = blockRect(fDrag).makeInset(0.75f, 0.75f);
       box(c, to, withAlpha(blockColor(fDrag), 0.08f), 5);
-      c->drawRRect(SkRRect::MakeRectXY(to, 5, 5), s);
+      c->drawRRect(SkRRect::MakeRectXY(to, ui::ctlCorner(5), ui::ctlCorner(5)), s);
     }
     for (const char* k : kKeys) {
       const SkRect at = blockRect(k);
@@ -292,7 +295,7 @@ class LayoutMini : public View {
       block(c, x, fDrag, r, true);
     }
     if (focused() && !fKey.empty() && fDrag.empty())
-      c->drawRRect(SkRRect::MakeRectXY(blockRect(fKey).makeInset(0.75f, 0.75f), 5, 5), penOf(t.accent, 1.5f));
+      c->drawRRect(SkRRect::MakeRectXY(blockRect(fKey).makeInset(0.75f, 0.75f), ui::ctlCorner(5), ui::ctlCorner(5)), penOf(t.accent, 1.5f));
   }
 
  private:
@@ -347,7 +350,7 @@ class LayoutMini : public View {
     const SkColor col = blockColor(k), btn = mix(t.btnTop, t.btnBot, 0.6f), base = k == "arr" ? t.panel2 : k == "map" ? t.display : t.panel;
     const bool mine = fHot.key == k && fHot.what != Nothing, hot = lifted || (mine && fHot.what == Block);
     const bool off = k == "map" && !fP.flag("layout.map");
-    const SkRRect rr = SkRRect::MakeRectXY(r, 5, 5);
+    const SkRRect rr = SkRRect::MakeRectXY(r, ui::ctlCorner(5), ui::ctlCorner(5));
     c->drawRRect(rr, fillOf(base));
     c->save();
     c->clipRRect(rr, true);
@@ -379,9 +382,9 @@ class LayoutMini : public View {
       }
       // its two-way handle, at the foot of the header column
       const SkRect tag = SkRect::MakeXYWH(h.centerX() - 13, h.bottom() - 17, 26, 13);
-      box(c, tag, hHot ? col : mix(col, t.panel, 0.55f), 6.5f);
+      box(c, tag, hHot ? col : mix(col, t.panel, 0.55f), ui::ctlCorner(6.5f));
       sideways(c, tag.centerX(), tag.centerY(), hHot ? SK_ColorBLACK : SK_ColorWHITE);
-      if (hHot) c->drawRRect(SkRRect::MakeRectXY(h.makeInset(0.75f, 0.75f), 4, 4), penOf(col, 1.5f));
+      if (hHot) c->drawRRect(SkRRect::MakeRectXY(h.makeInset(0.75f, 0.75f), ui::ctlCorner(4), ui::ctlCorner(4)), penOf(col, 1.5f));
       if (right) textX = h.left() - 6;
     } else if (k == "fx") {
       for (int i = 0; i < 3; ++i) {
@@ -394,7 +397,7 @@ class LayoutMini : public View {
       box(c, SkRect::MakeXYWH(b.centerX() - 40, r.top() + 5, 80, r.height() - 10), t.display, 2);
     } else {
       for (int i = 0; i < 4; ++i) box(c, SkRect::MakeXYWH(b.left() + b.width() * (0.04f + 0.06f * i), r.top() + 5 + 6 * i, b.width() * (0.5f - 0.08f * i), 3), withAlpha(cols[i], off ? 0.25f : 0.9f));
-      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(b.left() + b.width() * 0.1f, r.top() + 2.5f, b.width() * 0.25f, r.height() - 5), 2, 2), penOf(withAlpha(t.ink, off ? 0.2f : 0.7f), 1));
+      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(b.left() + b.width() * 0.1f, r.top() + 2.5f, b.width() * 0.25f, r.height() - 5), ui::markCorner(2), ui::markCorner(2)), penOf(withAlpha(t.ink, off ? 0.2f : 0.7f), 1));
     }
     c->restore();
     // its name
@@ -419,7 +422,7 @@ class LayoutMini : public View {
       eye(c, a.centerX(), a.centerY(), !off, on ? SK_ColorBLACK : off ? t.mut : t.lab);
     }
     c->restore();
-    if (hot) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.75f, 0.75f), 5, 5), penOf(col, 1.5f));
+    if (hot) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.75f, 0.75f), ui::ctlCorner(5), ui::ctlCorner(5)), penOf(col, 1.5f));
   }
 
   Prefs& fP;
@@ -492,7 +495,7 @@ class PresetTile : public View {
     const Theme& t = x.th;
     const SkRect b = bounds();
     const bool lit = on();
-    const SkRRect rr = SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 5, 5);
+    const SkRRect rr = SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), ui::ctlCorner(5), ui::ctlCorner(5));
     c->drawRRect(rr, fillOf(lit ? mix(t.accentFill, t.panel2, 0.34f) : mix(t.ink, t.panel2, hovered() ? 0.12f : 0.05f)));
     c->drawRRect(rr, penOf(lit ? t.accent : withAlpha(t.ink, hovered() ? 0.25f : 0.1f), lit ? 1.5f : 1));
     const SkRect pic = SkRect::MakeLTRB(b.left() + 13, b.top() + 7, b.right() - 13, b.bottom() - 21);

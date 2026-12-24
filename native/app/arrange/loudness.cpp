@@ -358,9 +358,9 @@ void LoudWindow::numbers() {
 
 void LoudWindow::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
-  const float rad = fPinned ? 10 : 12;
-  c->drawRRect(SkRRect::MakeRectXY(b, rad, rad), fillP(fPinned ? pageC(SkColorSetARGB(165, 20, 22, 29)) : pageC(SkColorSetARGB(250, 19, 20, 27))));
-  SkPaint edge = lineP(pageC(SkColorSetARGB(fPinned ? 51 : 36, 255, 255, 255)));
+  const float rad = winCorner(fPinned ? 10 : 12);
+  c->drawRRect(SkRRect::MakeRectXY(b, rad, rad), fillP(fPinned ? pageC(SkColorSetARGB(165, 20, 22, 29)) : winBody(pageC(SkColorSetARGB(250, 19, 20, 27)))));
+  SkPaint edge = lineP(winEdge(pageC(SkColorSetARGB(fPinned ? 51 : 36, 255, 255, 255))));
   edge.setAntiAlias(true);
   c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), rad, rad), edge);
   if (!fPinned) drawIcon(c, kLoud, SkRect::MakeXYWH(10, 12.5f, 15, 15), kCyan);
@@ -373,7 +373,7 @@ void LoudWindow::paint(SkCanvas* c, const Ctx& x) {
   SkFont lf = x.text.inter(400, 9.5f), vf = x.text.inter(600, 12);
   for (int i = 0; i < 3; ++i) {
     const SkRect r = SkRect::MakeXYWH(x0 + i * (w + 4), fPinned ? 4 : 37, w, fPinned ? 31 : 24);
-    c->drawRRect(SkRRect::MakeRectXY(r, 7, 7), fillP(pageC(SkColorSetARGB(fPinned ? 120 : 153, 6, 7, 10))));
+    c->drawRRect(SkRRect::MakeRectXY(r, cardCorner(7), cardCorner(7)), fillP(pageC(SkColorSetARGB(fPinned ? 120 : 153, 6, 7, 10))));
     utf8::draw(c, n[i], r.left() + 7, fPinned ? r.top() + 12 : r.centerY() + 3.5f, lf, fillP(pageC(0xff8d92a3)));
     const float tw = utf8::width(vf, v[i]);
     if (i == 1 && LoudModel::settle && fM.plusMinus() >= 0 && fM.I > kNone) {  // green = settled
@@ -390,7 +390,7 @@ void LoudWindow::paint(SkCanvas* c, const Ctx& x) {
                       fillP(i == 2 && tp > T.dbtp ? pageC(0xffff8a8a) : pageC(0xffe8ebf3)));
   }
   const SkRect g = graphRect();
-  c->drawRRect(SkRRect::MakeRectXY(g, 7, 7), fillP(fPinned ? pageC(SkColorSetARGB(130, 5, 6, 9)) : pageC(0xff0b0c11)));
+  c->drawRRect(SkRRect::MakeRectXY(g, cardCorner(7), cardCorner(7)), fillP(fPinned ? pageC(SkColorSetARGB(130, 5, 6, 9)) : pageC(0xff0b0c11)));
   drawLoudHistory(c, x, fM, SkRect::MakeLTRB(g.left() + 28, g.top() + 6, g.right() - 6, g.bottom() - 14), 30, T.lufs - 24, T.lufs + 9, true);
 }
 

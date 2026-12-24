@@ -175,7 +175,7 @@ class ThemeDrop : public View {
     const Theme& t = x.th;
     const SkRect b = bounds();
     SkPaint line = penOf(withAlpha(t.ink, hovered() || focused() ? 0.3f : 0.14f), 1);
-    const SkRRect rr = SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 6, 6);
+    const SkRRect rr = SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), ui::ctlCorner(6), ui::ctlCorner(6));
     c->drawRRect(rr, inkOf(mix(t.ink, t.panel2, hovered() ? 0.12f : 0.05f)));
     c->drawRRect(rr, line);
     const std::string id = fP.text("look.theme");
@@ -434,7 +434,7 @@ void pictogram(SkCanvas* c, const Ctx& x, const SettingRow& r, const Prefs& p, c
       const float k = r.hi > r.lo ? std::clamp((float)((v - r.lo) / (r.hi - r.lo)), 0.f, 1.f) : 0, l = cx - 12, e = cx + 12;
       c->drawLine(l, cy, e, cy, penOf(lo, 3));
       if (k > 0.01f) c->drawLine(l, cy, l + (e - l) * k, cy, penOf(t.accent, 3));
-      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l + (e - l) * k - 1.2f, cy - 5, l + (e - l) * k + 1.2f, cy + 5), 1.2f, 1.2f), inkOf(t.ink));
+      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l + (e - l) * k - 1.2f, cy - 5, l + (e - l) * k + 1.2f, cy + 5), ui::markCorner(1.2f), ui::markCorner(1.2f)), inkOf(t.ink));
       break;
     }
     case SettingRow::Number: {  // up and down
@@ -459,14 +459,14 @@ void pictogram(SkCanvas* c, const Ctx& x, const SettingRow& r, const Prefs& p, c
         break;
       }
       if (r.id == "audio.input") {  // where it comes from: a microphone
-        c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(cx - 3, cy - 8, cx + 3, cy + 2), 3, 3), inkOf(hi));
+        c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(cx - 3, cy - 8, cx + 3, cy + 2), ui::ctlCorner(3), ui::ctlCorner(3)), inkOf(hi));
         c->drawArc(SkRect::MakeLTRB(cx - 6, cy - 5, cx + 6, cy + 5), 0, 180, false, penOf(t.accent, 1.5f));
         c->drawLine(cx, cy + 5, cx, cy + 8, penOf(t.accent, 1.5f));
         c->drawLine(cx - 3.5f, cy + 8, cx + 3.5f, cy + 8, penOf(t.accent, 1.5f));
         break;
       }
       if (r.id == "keys.set") {  // two keycaps change places
-        for (int i = 0; i < 2; ++i) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(cx - 15 + i * 17, cy - 3, 13, 11), 2.5f, 2.5f), i ? inkOf(t.accent) : penOf(hi, 1.3f));
+        for (int i = 0; i < 2; ++i) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(cx - 15 + i * 17, cy - 3, 13, 11), ui::markCorner(2.5f), ui::markCorner(2.5f)), i ? inkOf(t.accent) : penOf(hi, 1.3f));
         c->drawArc(SkRect::MakeLTRB(cx - 8, cy - 11, cx + 8, cy + 1), 200, 130, false, penOf(hi, 1.3f));
         c->drawLine(cx + 5.8f, cy - 8.6f, cx + 6.6f, cy - 5.2f, penOf(hi, 1.3f));
         c->drawLine(cx + 3.2f, cy - 6.2f, cx + 6.6f, cy - 5.2f, penOf(hi, 1.3f));
@@ -476,7 +476,7 @@ void pictogram(SkCanvas* c, const Ctx& x, const SettingRow& r, const Prefs& p, c
       // is a keycap
       const bool key = r.id.size() > 3 && r.id.compare(r.id.size() - 3, 3, "Key") == 0;
       if (letters(said) <= (key ? 5u : 6u) && !said.empty()) {
-        if (key) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(cx - 16, cy - 8, cx + 16, cy + 8), 3.5f, 3.5f), penOf(lo, 1.2f));
+        if (key) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(cx - 16, cy - 8, cx + 16, cy + 8), ui::ctlCorner(3.5f), ui::ctlCorner(3.5f)), penOf(lo, 1.2f));
         lookText(c, x, said, cx, cy + 3.6f, letters(said) > 4 ? 9.f : 10.f, withAlpha(t.ink, lit ? 0.95f : 0.5f), kStripW - 6, true, true);
         break;
       }
@@ -547,13 +547,13 @@ class Section : public View {
     if (fRows.empty()) return;
     const Theme& t = x.th;
     const float top = fRows.front().first->frame().top(), bot = fRows.back().first->frame().bottom();
-    const SkRRect body = SkRRect::MakeRectXY(SkRect::MakeLTRB(0, top, kStripW, bot), 6, 6);
+    const SkRRect body = SkRRect::MakeRectXY(SkRect::MakeLTRB(0, top, kStripW, bot), ui::ctlCorner(6), ui::ctlCorner(6));
     c->drawRRect(body, inkOf(t.strip));
     c->save();
     c->clipRRect(body, true);
     c->drawRect(SkRect::MakeLTRB(0, top, kStripW, top + 2.5f), inkOf(tabColor(fTab, t)));
     c->restore();
-    c->drawRRect(SkRRect::MakeRectXY(body.rect().makeInset(0.5f, 0.5f), 6, 6), penOf(withAlpha(t.ink, 0.12f), 1));
+    c->drawRRect(SkRRect::MakeRectXY(body.rect().makeInset(0.5f, 0.5f), ui::ctlCorner(6), ui::ctlCorner(6)), penOf(withAlpha(t.ink, 0.12f), 1));
     for (auto& [v, r] : fRows) {
       if (v->hidden()) continue;
       const SkRect f = v->frame();

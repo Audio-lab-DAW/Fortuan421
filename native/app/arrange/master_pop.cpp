@@ -50,19 +50,19 @@ class MasterFader : public View {
     const float h = bounds().height(), y = h - masterPos(db()) * h;
     SkPaint p;
     p.setAntiAlias(true);
-    p.setColor(0x73000000);
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(6, 0, 20, h), 3, 3), p);
-    p.setColor(SkColorSetA(x.th.accent, 70));
+    p.setColor(wellBody(0x73000000));
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(6, 0, 20, h), ctlCorner(3), ctlCorner(3)), p);
+    p.setColor(accentBody(SkColorSetA(x.th.accent, 70)));
     c->drawRect(SkRect::MakeLTRB(6, y, 26, h), p);
-    p.setColor(0x80ffffff);
+    p.setColor(x.th.flat ? x.th.mut : 0x80ffffff);
     for (double d : {0.0, -6.0, -12.0, -24.0, -48.0}) {
       const float ty = h - masterPos(d) * h;
       c->drawRect(SkRect::MakeXYWH(1, ty, 4, 1), p);
       c->drawRect(SkRect::MakeXYWH(27, ty, 4, 1), p);
     }
-    p.setColor(0xffcfd3db);
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(2, y - 5, 28, 10), 3, 3), p);
-    p.setColor(0xff14161a);
+    p.setColor(x.th.flat ? x.th.ink : 0xffcfd3db);
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(2, y - 5, 28, 10), ctlCorner(3), ctlCorner(3)), p);
+    p.setColor(wellBody(0xff14161a));
     c->drawRect(SkRect::MakeXYWH(4, y - 0.5f, 24, 1), p);
   }
   bool pointer(const PointerEvent& e, SkPoint p) override {

@@ -945,8 +945,8 @@ void openPluginEditor(Window& w, PluginHost& h, const Loaded& who, std::function
 void PluginDevice::paint(SkCanvas* c, const Ctx& x) {
   SkPaint p;
   p.setAntiAlias(true);
-  p.setColor(mix(x.th.chrome, x.th.bg, 0.5f));
-  c->drawRRect(SkRRect::MakeRectXY(bounds(), 8, 8), p);
+  p.setColor(ui::winBody(mix(x.th.chrome, x.th.bg, 0.5f)));
+  c->drawRRect(SkRRect::MakeRectXY(bounds(), ui::cardCorner(8), ui::cardCorner(8)), p);
 }
 
 // =============================================================================================== EditorFrame
@@ -1327,7 +1327,7 @@ void EditorFrame::paint(SkCanvas* c, const Ctx& x) {
   SkRect b = bounds();
   SkPaint p;
   p.setAntiAlias(true);
-  p.setColor(mix(x.th.chrome, x.th.bg, 0.4f));
+  p.setColor(ui::winBody(mix(x.th.chrome, x.th.bg, 0.4f)));
   c->drawRRect(SkRRect::MakeRectXY(b, windowCorner(), windowCorner()), p);
   p.setColor(0xff000000);  // the hole the plug-in's view covers
   const SkRect hole = holeRect();
@@ -1421,7 +1421,7 @@ class OpenFly : public View {
     const float t = std::clamp(fAt, 0.f, 1.f), u = t - 1, e = 1 + 2.2f * u * u * u + 1.2f * u * u;  // ease out, a little past and back
     const SkRect o = winRect(), d = fTo->winRect().makeOffset(-o.left(), -o.top()), s = fFrom.makeOffset(-o.left(), -o.top());
     const SkRect r = SkRect::MakeLTRB(s.left() + (d.left() - s.left()) * e, s.top() + (d.top() - s.top()) * e, s.right() + (d.right() - s.right()) * e, s.bottom() + (d.bottom() - s.bottom()) * e);
-    const float q = 6 + (ui::windowCorner() - 6) * t;
+    const float q = ui::ctlCorner(6) + (ui::windowCorner() - ui::ctlCorner(6)) * t;
     SkPaint p;
     p.setAntiAlias(true);
     p.setColor(withAlpha(SK_ColorBLACK, 0.45f * (1 - t)));  // its shadow comes with it
@@ -1476,7 +1476,7 @@ class Row : public View {  // one line of the list: name, small text on the righ
   void paint(SkCanvas* c, const Ctx& x) override {
     SkPaint p;
     p.setAntiAlias(true);
-    if (hovered()) { p.setColor(withAlpha(x.th.ink, 0.06f)); c->drawRRect(SkRRect::MakeRectXY(bounds(), 4, 4), p); }
+    if (hovered()) { p.setColor(withAlpha(x.th.ink, 0.06f)); c->drawRRect(SkRRect::MakeRectXY(bounds(), ui::ctlCorner(4), ui::ctlCorner(4)), p); }
     if (fDot) { p.setColor(fDot); c->drawCircle(3, bounds().centerY(), 2.5f, p); }
   }
 
@@ -1510,8 +1510,8 @@ PluginsWindow::PluginsWindow(PluginHost& host) : fH(host) {
 void PluginsWindow::paint(SkCanvas* c, const Ctx& x) {
   SkPaint p;
   p.setAntiAlias(true);
-  p.setColor(mix(x.th.chrome, x.th.bg, 0.6f));
-  c->drawRRect(SkRRect::MakeRectXY(bounds(), 8, 8), p);
+  p.setColor(ui::winBody(mix(x.th.chrome, x.th.bg, 0.6f)));
+  c->drawRRect(SkRRect::MakeRectXY(bounds(), ui::cardCorner(8), ui::cardCorner(8)), p);
 }
 
 bool PluginsWindow::key(const KeyEvent& e) {
@@ -1589,12 +1589,12 @@ class DeviceLayer : public View {  // a plug-in's device panel as a floating lay
   }
   PluginDevice* dev;
   std::string describe() const override { return "plug-in layer"; }
-  float cornerRadius() const override { return 10; }
+  float cornerRadius() const override { return ui::winCorner(10); }
   void paint(SkCanvas* c, const Ctx& x) override {
     SkPaint p;
     p.setAntiAlias(true);
-    p.setColor(x.th.bg);
-    c->drawRRect(SkRRect::MakeRectXY(bounds(), 10, 10), p);
+    p.setColor(ui::winBody(x.th.bg));
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), ui::winCorner(10), ui::winCorner(10)), p);
   }
 };
 }  // namespace

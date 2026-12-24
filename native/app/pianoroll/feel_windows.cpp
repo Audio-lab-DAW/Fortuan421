@@ -107,12 +107,12 @@ class HumanView : public View {  // 16 steps with the spread the settings give
     for (int i = 0; i < 16; ++i) { ns[i].s = i * 0.25; ns[i].v = 0.75; }
     song::Song* S = fR->screen()->song();
     pr::humanize(ns, {}, *fH, 0, S ? S->tempo.bpmAt(fR->clipStart) : 120);
-    c->drawRoundRect(bounds(), 5, 5, fillP(x.th.display));
+    c->drawRoundRect(bounds(), ctlCorner(5), ctlCorner(5), fillP(x.th.display));
     const float w = (bounds().width() - 20) / 16, b = bounds().bottom() - 5;
     for (int i = 0; i < 16; ++i) {
       const float gx = 10 + i * w, h = float(ns[i].v) * 40;
       c->drawRect(SkRect::MakeXYWH(gx, 6, 1, 42), fillP(0x14ffffff));
-      c->drawRoundRect(SkRect::MakeXYWH(10 + float(ns[i].s / 0.25) * w, b - h, 7, h), 1.5f, 1.5f, fillP(i % 4 == 0 ? 0xff4cc9f0 : 0xffb583ff));
+      c->drawRoundRect(SkRect::MakeXYWH(10 + float(ns[i].s / 0.25) * w, b - h, 7, h), markCorner(1.5f), markCorner(1.5f), fillP(i % 4 == 0 ? 0xff4cc9f0 : 0xffb583ff));
     }
   }
 

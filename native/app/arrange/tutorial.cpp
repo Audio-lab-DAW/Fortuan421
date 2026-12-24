@@ -47,10 +47,10 @@ class HelpCard : public Box {
     YGNodeStyleSetMaxWidth(node(), 340);
     outset = 2;
     fTitle = add<Label>("", 3, Label::Custom, 600);
-    fTitle->setColor(kPale);
+    fTitle->colorFn = [](const Theme& th) { return th.flat ? th.ink : kPale; };
     fTitle->lines(2);
     fBody = add<Label>("", 2, Label::Custom);
-    fBody->setColor(0xffd6dae4);
+    fBody->colorFn = [](const Theme& th) { return th.flat ? th.lab : 0xffd6dae4; };
     fBody->lines(7);
   }
   void set(const std::string& text) {
@@ -63,9 +63,9 @@ class HelpCard : public Box {
   void paint(SkCanvas* c, const Ctx&) override {
     SkPaint p;
     p.setAntiAlias(true);
-    p.setColor(0xf50e1016);
-    c->drawRRect(SkRRect::MakeRectXY(bounds(), 13, 13), p);
-    c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), 13, 13), line(SkColorSetA(kCyan, 128), 1));
+    p.setColor(winBody(0xf50e1016));
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), winCorner(13), winCorner(13)), p);
+    c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), winCorner(13), winCorner(13)), line(winEdge(SkColorSetA(kCyan, 128)), 1));
   }
   bool hitSelf(SkPoint) const override { return false; }
 
@@ -79,9 +79,9 @@ class HelpBar : public Box {
     row().alignItems(1).gap(12);
     padding(8, 12);
     auto* t = add<Label>("Tutorial mode", 2, Label::Custom, 600);
-    t->setColor(kPale);
+    t->colorFn = [](const Theme& th) { return th.flat ? th.ink : kPale; };
     auto* s = add<Label>("Point at any button or area to see what it does. Nothing you click changes anything.", 2, Label::Custom);
-    s->setColor(0xffcfd6e6);
+    s->colorFn = [](const Theme& th) { return th.flat ? th.lab : 0xffcfd6e6; };
     t->shrink(0);
     s->shrink(1);  // a narrow window: the text breaks over lines, the buttons stay whole
     s->minWidth(0);
@@ -95,9 +95,9 @@ class HelpBar : public Box {
   void paint(SkCanvas* c, const Ctx&) override {
     SkPaint p;
     p.setAntiAlias(true);
-    p.setColor(0xf50e1016);
-    c->drawRRect(SkRRect::MakeRectXY(bounds(), 12, 12), p);
-    c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), 12, 12), line(SkColorSetA(kCyan, 128), 1));
+    p.setColor(winBody(0xf50e1016));
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), winCorner(12), winCorner(12)), p);
+    c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), winCorner(12), winCorner(12)), line(winEdge(SkColorSetA(kCyan, 128)), 1));
   }
 };
 
@@ -165,9 +165,9 @@ class TutorialLayer : public View {
     SkPaint d = line(SkColorSetA(kCyan, 110), 1);
     const SkScalar gaps[2] = {4, 3};
     d.setPathEffect(SkDashPathEffect::Make(SkSpan<const SkScalar>(gaps, 2), 0));
-    for (const SkRect& r : fBoxes) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), 5, 5), d);
+    for (const SkRect& r : fBoxes) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), ctlCorner(5), ctlCorner(5)), d);
     if (fText.empty()) return;
-    c->drawRRect(SkRRect::MakeRectXY(fArea.makeOutset(2, 2), 6, 6), line(kCyan, 2));
+    c->drawRRect(SkRRect::MakeRectXY(fArea.makeOutset(2, 2), ctlCorner(6), ctlCorner(6)), line(accentInk(kCyan), 2));
     const SkRect k = fCard->frame();
     SkPoint a{std::clamp(fArea.centerX(), k.left() + 14, k.right() - 14), fBelow ? k.top() : k.bottom()};
     SkPoint b{fArea.centerX(), fBelow ? fArea.bottom() + 5 : fArea.top() - 5};
