@@ -57,6 +57,11 @@ struct TestHost : Host {
   void minimize() override {}
   void quit() override {}
   std::string settingsDir() override { return dir; }
+  bool keys = false, allowed = true;
+  int asked = 0;
+  void volumeKeys(bool on) override { keys = on; }
+  bool volumeKeysAllowed() override { return allowed; }
+  void askVolumeKeys() override { ++asked; }
   sk_sp<SkFontMgr> fontMgr() override { return fm; }
   std::string backendName() override { return "CPU raster"; }
   double displayHz() override { return 60; }
@@ -136,11 +141,82 @@ void env(const char* k, const char* v) {
   setenv(k, v, 1);
 #endif
 }
+// --bluetooth 1: the first output is a Bluetooth speaker. Its volume keys and the speaker button move Fortuan's own level,
+// and nothing is sent to the speaker (each volume command makes such a speaker lose about 50 ms of sound).
+void bluetoothChecks(Rig& r, const std::string& out) {
+  auto start = [&] {
+    r.app = std::make_unique<AppCore>(r.host, 0, false);
+    r.app->newSong("");
+    check(r.until(20, [&] { return r.app->arrangement()->stats.loadOk; }), "Bluetooth: 421Thalamus plays an empty song");
+    r.run(1.5);
+  };
+  auto level = [&] { return r.ask("{\"cmd\":\"outlevel\",\"peek\":true}").getNum("now", -1); };
+  auto speaker = [&] { return r.ask("{\"cmd\":\"devices\"}").find("devices")->a[0].getNum("volume"); };
+  auto close = [](double a, double b) { return std::fabs(a - b) < 0.01; };
+  start();
+  SoundPage* S = r.app->sound();
+  Prefs* P = &r.app->frame().prefs;
+  const double v0 = speaker();
+  check(S->volume().own && S->volume().bluetooth && S->volume().v == 1 && r.host.keys, "Bluetooth: the speaker button moves Fortuan's own level, and the keys are wanted");
+  check(!S->volumeKey(1), "Volume up at 100 %: the computer gets the key");
+  check(S->volumeKey(-1), "Volume down: used");
+  r.run(0.4);
+  check(close(level(), std::pow(15 / 16.0, 3)) && r.named("Fortuan's volume: 82 %"), "Volume down: one step of 16, and a note says the level");
+  r.shot(out + "/volume-key.png");
+  for (int i = 0; i < 7; ++i) S->volumeKey(-1);
+  r.run(0.4);
+  check(close(level(), 0.125), "Eight steps down: the middle");
+  S->volumeKey(-1, true);
+  r.run(0.4);
+  check(close(level(), std::pow(31 / 64.0, 3)), "Shift and Option: a quarter of a step");
+  for (int i = 0; i < 20; ++i) S->volumeKey(-1);
+  r.run(0.4);
+  check(level() == 0 && S->volumeKey(-1), "All the way down: silent, and the key stays Fortuan's");
+  int up = 0;
+  while (up < 40 && S->volumeKey(1)) ++up;
+  r.run(0.4);
+  check(up == 16 && level() == 1, "Sixteen steps up: the full level");
+  S->setVolume(0.4);
+  r.run(0.4);
+  check(close(level(), 0.4) && speaker() == v0, "The slider moves Fortuan's level; the speaker was never touched");
+  // the setting
+  P->set("audio.volumeKeys", Json(false));
+  check(!r.host.keys && !S->volumeKey(-1), "Volume keys off: the computer has them");
+  r.host.allowed = false;
+  P->set("audio.volumeKeys", Json(true));
+  check(r.host.keys && r.host.asked == 1, "Volume keys on: the computer asks for its permission");
+  // without the permission the keys move the speaker: one note offers it
+  r.ask("{\"cmd\":\"null\",\"change\":\"volume\",\"value\":0.5,\"id\":1}");
+  check(r.until(3, [&] { return r.named("Don't use the keys") != nullptr; }), "Without the permission: a note offers it");
+  r.shot(out + "/volume-keys-note.png");
+  r.click(r.named("Allow"));
+  check(r.host.asked == 2, "Its button asks the computer");
+  r.host.allowed = true;
+  // another output, and back
+  P->set("audio.output", Json("al-null-2"));
+  r.run(2);
+  check(!r.host.keys && !S->volume().bluetooth && level() == 1, "Another output: its own volume, the keys are the computer's");
+  P->set("audio.output", Json(""));
+  r.run(2);
+  check(r.host.keys && close(level(), 0.4), "Back on Bluetooth: as loud as it was left");
+  // a new start
+  r.app.reset();
+  start();
+  S = r.app->sound();
+  check(close(level(), 0.4) && close(S->volume().v, 0.4), "After a restart: as loud as it was left");
+  S->normalLevel();
+  r.run(2);
+  check(level() == 1 && r.app->frame().prefs.text("state.audio.levels").empty(), "Normal level: full again, nothing kept");
+}
 }  // namespace
 
 int main(int argc, char** argv) {
   std::string out = "sound-out";
-  for (int i = 1; i + 1 < argc; i += 2) if (std::string(argv[i]) == "--out") out = argv[i + 1];
+  bool bt = false;
+  for (int i = 1; i + 1 < argc; i += 2) {
+    if (std::string(argv[i]) == "--out") out = argv[i + 1];
+    if (std::string(argv[i]) == "--bluetooth") bt = true;
+  }
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   out = fs::absolute(out).string();
   fs::remove_all(out + "/state");
@@ -150,6 +226,12 @@ int main(int argc, char** argv) {
   song::useThalamus();
   Rig r;
   r.host.dir = out + "/state";
+  if (bt) {
+    env("AL_NULL_BLUETOOTH", "1");
+    bluetoothChecks(r, out);
+    std::printf("%d failed\n", gFails);
+    return gFails ? 1 : 0;
+  }
   r.app = std::make_unique<AppCore>(r.host, 0, false);
   auto& P = r.app->frame().prefs;
   auto* A = r.app->arrangement();
