@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <tuple>
 
 #include "core/text.h"
 #include "core/ui/materials.h"
@@ -87,6 +88,13 @@ TrackStrip::TrackStrip() {
   YGNodeStyleSetPosition(fMeter->node(), YGEdgeTop, kFaderTop);
 }
 
+void TrackStrip::follow() {
+  if (fIndex < 0 || !autoNow) return;
+  const auto [v, p] = autoNow(fVol, fPan);
+  if (std::fabs(stripFaderPos(v) - stripFaderPos(fNowVol)) > 0.002) { fNowVol = v; invalidate(rect(Fader)); invalidate(rect(Readout)); }
+  if (std::fabs(p - fNowPan) > 0.01) { fNowPan = p; invalidate(rect(Pan)); }
+}
+
 void TrackStrip::setTrack(const fm::Value& t, int index) {
   fIndex = index;
   fMaster = index >= 0 && t.get("kind").str() == "master";
@@ -102,6 +110,7 @@ void TrackStrip::setTrack(const fm::Value& t, int index) {
   fColor = song::parseColor(t.get("color").str(), 0xff7a8bff);
   fVol = num("vol", 0.8);
   fPan = num("pan", 0);
+  std::tie(fNowVol, fNowPan) = autoNow ? autoNow(fVol, fPan) : std::pair{fVol, fPan};
   fTrim = num("trim", 0);
   fWidth = num("width", 100);
   fMute = tru(t.get("mute"));
@@ -268,12 +277,12 @@ bool TrackStrip::scroll(const ScrollEvent& e, SkPoint p) {
   if (fIndex < 0 || (pt != Fader && pt != Readout && pt != Pan)) return false;
   float d = e.dy * (e.precise ? 0.004f : 0.04f);
   if (pt == Pan) {
-    double v = std::clamp(fPan + d, -1.0, 1.0);
-    fPan = v;
+    double v = std::clamp(fNowPan + d, -1.0, 1.0);
+    fPan = fNowPan = v;
     if (onNum) onNum("pan", v, true);
   } else {
-    double v = stripFaderGain(stripFaderPos(fVol) + d);
-    fVol = v;
+    double v = stripFaderGain(stripFaderPos(fNowVol) + d);
+    fVol = fNowVol = v;
     if (onNum) onNum("vol", v, true);
   }
   invalidate();
@@ -372,8 +381,8 @@ bool TrackStrip::pointer(const PointerEvent& e, SkPoint p) {
     Part h = partAt(p);
     if (h == None) return false;
     if (e.clicks >= 2) {  // double-click: back to the default
-      if (h == Fader || h == Readout) { fVol = 1; if (onNum) onNum("vol", 1, true); }
-      else if (h == Pan) { fPan = 0; if (onNum) onNum("pan", 0, true); }
+      if (h == Fader || h == Readout) { fVol = fNowVol = 1; if (onNum) onNum("vol", 1, true); }
+      else if (h == Pan) { fPan = fNowPan = 0; if (onNum) onNum("pan", 0, true); }
       else if (h == Gain) { fTrim = 0; if (onKey) onKey("trim", fm::Value::num(0)); }
       else if (h == Width) { fWidth = 100; if (onKey) onKey("width", fm::Value::num(100)); }
       if (h == Fader || h == Readout || h == Pan || h == Gain || h == Width) { invalidate(); return true; }
@@ -396,7 +405,7 @@ bool TrackStrip::pointer(const PointerEvent& e, SkPoint p) {
       case Fader: case Readout: case Pan: case Gain: case Width:
         fDrag = h;
         fDown = p;
-        fStart = h == Pan ? fPan : h == Gain ? fTrim : h == Width ? fWidth : fVol;
+        fStart = h == Pan ? fNowPan : h == Gain ? fTrim : h == Width ? fWidth : fNowVol;
         if (h == Fader) drag(p, false);
         return true;
       default: return true;  // dim parts take the click and do nothing
@@ -405,8 +414,8 @@ bool TrackStrip::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Move && fDrag != None) { drag(p, false); return true; }
   if (e.kind == PointerEvent::Up && fDrag != None) {
     drag(p, true);
-    if (fLiveVol >= 0) fVol = fLiveVol;
-    if (fLivePan > -2) fPan = fLivePan;
+    if (fLiveVol >= 0) fVol = fNowVol = fLiveVol;
+    if (fLivePan > -2) fPan = fNowPan = fLivePan;
     if (fLiveTrim > -99) fTrim = fLiveTrim;
     if (fLiveWidth >= 0) fWidth = fLiveWidth;
     fLiveVol = -1; fLivePan = -9; fLiveTrim = -100; fLiveWidth = -1;

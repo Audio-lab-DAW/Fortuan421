@@ -1363,6 +1363,44 @@ int main(int argc, char** argv) {
           for (int q = 0; q < 60; ++q) quiet += frame();
           check(quiet < 5, "then nothing moves");
           pk->second = keep;
+          {  // Reverse turns the drawn wave round (hands-on test of 1.844)
+            const double z0 = A->view().ppb;
+            A->view().ppb = 400 / k.len;
+            A->viewChanged();
+            A->scrollBy(k.start - 1 - A->viewState().x0, 0);
+            settle(0.4);
+            auto wave = [&] {
+              auto s = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(400, 60));
+              T->drawWaveIn(s->getCanvas(), app.ui().theme(), (int)ti, (int)ci, SkRect::MakeWH(400, 60), 1);
+              SkPixmap px;
+              s->peekPixels(&px);
+              std::vector<float> h(400);
+              for (int x = 0; x < 400; ++x) for (int y = 0; y < 60; ++y) h[(size_t)x] += px.getAlphaf(x, y);
+              return h;
+            };
+            auto apart = [](const std::vector<float>& a, const std::vector<float>& b, bool turned) {
+              float d = 0;
+              for (size_t i = 0; i < a.size(); ++i) d += std::fabs(a[i] - b[turned ? a.size() - 1 - i : i]);
+              return d / a.size();
+            };
+            auto turn = [&] {
+              S->editClip(k.id, "Reverse", [](fm::Value& v) {
+                v = fm::objWith(v, fm::key("cd"), fm::objWith(v.get("cd").isObj() ? v.get("cd") : fm::emptyObj(), fm::key("rev"), fm::Value::boolean(true)));
+                return true;
+              });
+              A->edited(false);
+            };
+            const auto w0 = wave();
+            turn();
+            const auto w1 = wave();
+            check(S->tracks[ti].clips[ci].rev && apart(w0, w1, true) < 1 && apart(w0, w0, true) > 2 * apart(w0, w1, true) + 0.2f,
+                  "a reversed clip shows its wave turned round (" + std::to_string(apart(w0, w1, true)) + ", as it was " + std::to_string(apart(w0, w0, true)) + ")");
+            A->undo();
+            check(apart(w0, wave(), false) < 0.01f, "and undo turns it back");
+            A->view().ppb = z0;
+            A->viewChanged();
+            settle(0.3);
+          }
           break;
         }
     }
@@ -2188,6 +2226,22 @@ int main(int argc, char** argv) {
     const double at = A->playBeat();
     A->locate(2);
     check(std::fabs(shown() - due(2)) < 1e-6 && std::fabs(due(2) - due(at)) > 1e-3, "it follows the playhead while the song stands");
+    {  // the strip beside the devices shows the same number, and its wheel goes on from there
+      const int was = A->selTrack;
+      A->selectTrack(pad);
+      frame();
+      dev::TrackStrip* st = app.devicesDock()->strip();
+      check(std::fabs(st->vol() - due(2)) < 0.01, "the track strip beside the devices shows it too");
+      A->locate(at);
+      check(std::fabs(st->vol() - due(at)) < 0.01, "and follows the playhead");
+      const double own = S->tracks[pad].vol;
+      st->onNum("vol", 0.5, true);
+      check(S->laneOff(pid) && std::fabs(S->tracks[pad].vol - 0.5) < 1e-9 && std::fabs(st->vol() - 0.5) < 1e-6, "turned there, its lane goes off and the volume stays where it was put");
+      for (int i = 0; i < 4 && S->laneOff(pid); ++i) A->undo();
+      check(!S->laneOff(pid) && std::fabs(S->tracks[pad].vol - own) < 1e-9, "undo brings back both");
+      A->selectTrack(was);
+      frame();
+    }
     A->locate(at);
     S->setLaneOff(pad, lane, true);
     check(S->laneOff(pid) && shown() == S->tracks[pad].vol && !A->knobLook(pid).on, "a lane switched off leaves the track's own volume");

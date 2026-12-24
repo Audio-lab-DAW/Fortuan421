@@ -276,6 +276,7 @@ class AppCore {
   ui::ArrangeScreen* fArr = nullptr;
   std::unique_ptr<frame::HistoryModel> fHist;  // stage 8: the song's undo history for the history window
   dev::DevicesDock* fDevices = nullptr;
+  bool fStripTurns = false;  // the devices' track strip turns an automated volume or pan
   smp::SamplesFeature* fSamples = nullptr;
   sim::SimilarFeature* fSimilar = nullptr;
   ui::KeyPiano* fKeys = nullptr;

@@ -85,6 +85,8 @@ void ArrTimeline::drawWarpPiece(SkCanvas* c, const Ctx& x, const song::Clip& k, 
 }
 
 // the grid the markers go to, as hairlines behind the wave of every clip in the warp view
+bool ArrTimeline::warpView(const song::Clip& k) const { return fS->tool == ArrangeScreen::Tool::Warp && fS->warpBar() && fS->warpBar()->has(k.id); }
+
 void ArrTimeline::drawWarpGrid(SkCanvas* c, const song::Clip& k, const SkRect& r) {
   if (fS->tool != ArrangeScreen::Tool::Warp || !fS->warpBar() || !fS->warpBar()->has(k.id) || r.height() < 24) return;
   const double st = fS->warpBar()->grid();
@@ -99,7 +101,7 @@ void ArrTimeline::drawWarp(SkCanvas* c, const Ctx& x, const song::Clip& k, const
   if (!k.warpOn || k.warp.empty()) {
     if (!(fS->tool == ArrangeScreen::Tool::Warp && fS->warpBar() && fS->warpBar()->has(k.id))) return;
   }
-  const bool view = fS->tool == ArrangeScreen::Tool::Warp && fS->warpBar() && fS->warpBar()->has(k.id);
+  const bool view = warpView(k);
   const double og = k.start - k.off;  // song beat of the recording's start
   const std::vector<song::WarpPt>& P = k.warp;  // in order
   float ty = top.bottom();
@@ -126,7 +128,7 @@ void ArrTimeline::drawWarp(SkCanvas* c, const Ctx& x, const song::Clip& k, const
   const float dpr = std::max(1.f, pixelScale());
   float before = -1e9f;
   for (size_t i = 1; i + 1 < P.size(); ++i) {  // the first and last marker are the clip's ends: no handle
-    const float wx = xOf(og + P[i].b);
+    const float wx = xOf(k.rev && !view ? 2 * k.start + k.len - og - P[i].b : og + P[i].b);  // turned round with the wave
     if (wx < r.left() - 1 || wx > r.right() + 1) continue;
     const bool hot = (fHover.zone == ArrHit::WarpMarker && fHover.clipId == k.id && fHover.marker >= 0 &&
                       std::fabs(k.warp[(size_t)fHover.marker].s - P[i].s) < 1e-9) ||

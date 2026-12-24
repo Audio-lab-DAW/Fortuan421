@@ -131,6 +131,7 @@ class DevicesDock : public ui::View {
   // task WLP: the track strip at the left: vol / pan live while dragging (commit = one undo step), other track keys
   // (trim, width, phase) as one step with a new scene, mute / solo, the record button
   std::function<void(int track, const char* key, double v, bool commit)> trackNum;
+  std::function<std::pair<double, double>(int track, double vol, double pan)> trackNow;  // its volume and pan at the playhead (automation)
   std::function<void(int track, const char* key, fm::Value v)> trackKey;
   std::function<void(int track, char act)> trackAB;                      // the strip's A / B (Song::fxAB)
   std::function<void(int track, const char* key)> toggleTrack;

@@ -791,12 +791,33 @@ void MacWindow::render(double now) {
 @property(nonatomic) MacWindow* main;
 @end
 
+// what an Edit item does in macOS' own open or save window
+static SEL editInSheet(fn::Command c) {
+  switch (c) {
+    case fn::Command::Undo: return @selector(undo:);
+    case fn::Command::Redo: return @selector(redo:);
+    case fn::Command::Cut: return @selector(cut:);
+    case fn::Command::Copy: return @selector(copy:);
+    case fn::Command::Paste: return @selector(paste:);
+    case fn::Command::SelectAll: return @selector(selectAll:);
+    default: return nil;
+  }
+}
+
 @implementation FNAppDelegate
+// While such a window is open, the menus and their keys belong to its name field, not to the song behind it
+// (hands-on test of 1.844: Cmd+A in the save window selected every clip).
+- (BOOL)sheetOpen { return _main && _main->window.attachedSheet != nil; }
 - (void)menuCommand:(NSMenuItem*)item {
+  if ([self sheetOpen]) {
+    if (SEL s = editInSheet((fn::Command)item.tag)) [NSApp sendAction:s to:nil from:item];
+    return;
+  }
   if (_main && _main->core) _main->core->command((fn::Command)item.tag);
 }
 - (BOOL)validateMenuItem:(NSMenuItem*)item {
   if (_main && _main->core && item.action == @selector(menuCommand:)) {
+    if ([self sheetOpen]) return editInSheet((fn::Command)item.tag) != nil;
     item.state = _main->core->menuChecked((fn::Command)item.tag) ? NSControlStateValueOn : NSControlStateValueOff;
     if (item.tag == (NSInteger)fn::Command::ToggleHud) item.state = _main->core->hudVisible() ? NSControlStateValueOn : NSControlStateValueOff;
     if (item.tag == (NSInteger)fn::Command::ToggleAnimation) item.state = _main->core->animating() ? NSControlStateValueOff : NSControlStateValueOn;
