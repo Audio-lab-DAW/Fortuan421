@@ -725,6 +725,81 @@ int main(int argc, char** argv) {
         be.apply(*bh, *noB);
         check(!fxValue(bhP, be).get("p").find("b"), "Black Hole: a preset without a second state leaves none behind");
       }
+      // ---- controls the engines always read and the app never offered (tools/native-lab/fx_controls_more.py)
+      auto withP = [](const fm::Value& fx, const char* k, const fm::Value& x) { return fm::objWith(fx, fm::key("p"), fm::objWith(fx.get("p"), fm::key(k), x)); };
+      // Chord: the chord is a list of notes
+      const DeviceDef* ch = Catalog::get().fx("chord");
+      const fm::Value ch0 = ch ? newFx(*ch, "c1") : fm::Value();
+      const fm::Value chN = ch0.get("p").get("notes");
+      check(chN.size() == 3 && chN.at(0).num() == 0 && chN.at(1).num() == 4 && chN.at(2).num() == 7, "Chord: a new one plays a major chord");
+      const Preset* min7 = presetOf(ch, "min7");
+      const fm::Value chP = min7 ? newDevice(*ch, "c2", *min7).get("p").get("notes") : fm::Value();
+      check(ch && ch->presets.size() >= 36 && chP.size() == 4 && chP.at(1).num() == 3 && chP.at(3).num() == 10, "Chord: 36 presets, and a preset brings its notes");
+      const InstPic* cp = fxPic("chord");
+      DeviceState ce = ch ? DeviceState::fresh(*ch, "c3") : DeviceState();
+      const SkSize zc = SkSize::Make(cp ? cp->width : 236, 216);
+      const float ccw = (zc.width() - 10 - 34) / 12, crh = (zc.height() - 12 - 28) / 3;
+      keys.clear();
+      const bool cAdd = cp && cp->tap && cp->tap(*ch, ce, zc, {34 + .5f * ccw, 28 + .5f * crh}, keys);  // the first key of the top row: an octave up
+      const fm::Value chT = ch ? fxValue(ch0, ce).get("p").get("notes") : fm::Value();
+      check(cAdd && keys == std::vector<std::string>{"notes"} && chT.size() == 4 && chT.at(3).num() == 12, "Chord: a click on a key of the picture puts that note into the chord");
+      const bool cOut = cp && cp->tap && cp->tap(*ch, ce, zc, {34 + .5f * ccw, 28 + 1.5f * crh}, keys);  // the played note itself
+      const fm::Value chO = ch ? fxValue(ch0, ce).get("p").get("notes") : fm::Value();
+      check(cOut && chO.size() == 3 && chO.at(0).num() == 4, "Chord: a second click takes a note out, the played note too");
+      const fm::Value chBare = ch ? fm::objWith(ch0, fm::key("p"), fm::objWithout(ch0.get("p"), fm::key("notes"))) : fm::Value();
+      const DeviceState chNone = first(chBare);
+      check(chNone.type == "chord" && !chNone.nest.count("notes") && !fxValue(chBare, chNone).get("p").find("notes"), "Chord: a song saved without notes keeps none");
+      // Echo and Tape delay: the note value and ping-pong
+      for (const char* ty : {"delay", "tdelay"}) {
+        const DeviceDef* dl = Catalog::get().fx(ty);
+        const std::string nm = ty;
+        const fm::Value d0 = dl ? newFx(*dl, "d1") : fm::Value();
+        check(dl && dl->choice("sync") && dl->choice("ping") && dl->choice("ping")->check && d0.get("p").get("sync").str() == "free" && d0.get("p").get("ping").isBool() && !d0.get("p").get("ping").boolean(),
+              (nm + ": a new one has its time in milliseconds and ping-pong off").c_str());
+        const Preset* off = nullptr;
+        const Preset* on = nullptr;
+        if (dl) for (auto& q : dl->presets) {
+          auto it = q.text.find("ping");
+          if (it == q.text.end()) continue;
+          if (it->second == "0" && !off) off = &q;
+          if (it->second == "1" && !on) on = &q;
+        }
+        const fm::Value pOff = off ? newDevice(*dl, "d2", *off).get("p").get("ping") : fm::Value(), pOn = on ? newDevice(*dl, "d3", *on).get("p").get("ping") : fm::Value();
+        check(off && on && pOff.isBool() && !pOff.boolean() && pOn.isBool() && pOn.boolean(), (nm + ": a preset switches ping-pong on or off as a real on/off, not as text").c_str());
+        // a song of an older version: the text "0" from a preset. The Tape delay's engine plays that as on, the Echo's as off
+        const DeviceState old = first(withP(d0, "ping", fm::Value::str("0")));
+        const bool tape = nm == "tdelay";
+        check(old.s.count("ping") && old.s.at("ping") == (tape ? "1" : "0"), (nm + ": an older song's ping-pong shows as it plays").c_str());
+        const InstPic* ep = fxPic(ty);
+        DeviceState es = dl ? DeviceState::fresh(*dl, "d4") : DeviceState();
+        es.s["sync"] = "1/8";
+        const double t0 = es.v.count("time") ? es.v.at("time") : -1;
+        hs.clear();
+        if (ep && dl) ep->handles(*dl, es, SkSize::Make(ep->width, 216), PicUi{}, hs);
+        if (!hs.empty()) hs[0].set(es, {hs[0].x + 60, hs[0].y}, {60, 0});
+        check(!hs.empty() && es.s["sync"] != "1/8" && es.s["sync"] != "free" && es.v["time"] == t0, (nm + ": with a note value, the picture's time point steps to another note value").c_str());
+      }
+      // Sidechain: the pump's rate
+      const DeviceDef* sd = Catalog::get().fx("side");
+      const fm::Value sd0 = sd ? newFx(*sd, "s1") : fm::Value();
+      check(sd && sd->choice("sync") && sd0.get("p").get("sync").str() == "1/4", "Sidechain: a new one pumps every quarter note, as before, and the rate can be chosen");
+      // Transient Shaper: the three bands
+      const DeviceDef* tr = Catalog::get().fx("trans");
+      const fm::Value tr0 = tr ? newFx(*tr, "r1") : fm::Value();
+      check(tr && tr->choice("bl") && tr0.get("p").get("bl").boolean() && tr0.get("p").get("bm").boolean() && tr0.get("p").get("bh").boolean(), "Transient Shaper: a new one works on all three bands");
+      const Preset* lowOff = nullptr;
+      if (tr) for (auto& q : tr->presets) { auto it = q.text.find("bl"); if (it != q.text.end() && it->second == "0" && !lowOff) lowOff = &q; }
+      const fm::Value trP = lowOff ? newDevice(*tr, "r2", *lowOff).get("p").get("bl") : fm::Value();
+      check(lowOff && trP.isBool() && !trP.boolean(), "Transient Shaper: a preset that leaves the low band alone really switches it off");
+      const DeviceState trOld = first(withP(tr0, "bl", fm::Value::str("0")));
+      check(trOld.s.count("bl") && trOld.s.at("bl") == "1", "Transient Shaper: an older song's band shows as it plays (on)");
+      // Pitch Shifter: Mix
+      const DeviceDef* ps = Catalog::get().fx("pshift");
+      const Preset* half = nullptr;
+      if (ps) for (auto& q : ps->presets) { auto it = q.num.find("mix"); if (it != q.num.end() && it->second < 100 && !half) half = &q; }
+      const fm::Value ps0 = ps ? newFx(*ps, "p1") : fm::Value();
+      check(ps && ps->param("mix") && ps0.get("p").get("mix").num() == 100 && half && newDevice(*ps, "p2", *half).get("p").get("mix").num() == half->num.at("mix"),
+            "Pitch Shifter: Mix is a dial, 100 % in a new one, and a preset brings its own");
     }
     r.png(out + "/comp-touched.png", SkIRect::MakeWH(1200, 260));
     // header buttons: power, Map, fold, remove
