@@ -223,6 +223,8 @@ std::vector<SettingTab> build() {
     H("Capture"),
     C("midi.capQuantize", "Quantize the capture", "off", {"off|Off: keep my timing", "1/16|1/16 notes", "1/8|1/8 notes", "1/4|1/4 notes"}, "Capture: moves the captured notes onto the grid"),
     C("midi.capPlace", "Place a capture", "played", {"played|Where I played it", "playhead|At the playhead"}),
+    C("midi.capTempo", "Capture, song stopped", "find", {"find|Find my tempo", "song|Keep the song's tempo"},
+      "Find my tempo: notes played while the song stands land on the beat you kept. A song without clips takes your tempo; a song with clips keeps its own"),
     C("midi.capPhrases", "Capture finds phrases", "auto", {"auto|Where I paused", "gap|After a set silence"},
       "Where I paused: a phrase ends when you stop for longer than you had been playing, about a bar. A set silence: the time below"),
     N("midi.capGap", "Capture: a phrase ends after a silence of", 10, 2, 60, 1, " s"),

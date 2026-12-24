@@ -231,23 +231,45 @@ std::vector<uint64_t> CaptureRing::between(const std::string& track, double a, d
   return r;
 }
 
-CapturedClip CaptureRing::build(const std::vector<uint64_t>& ids, double bpm, const song::SigMap* sigs) const {
-  CapturedClip C;
+// the notes of some ids, oldest first (a stable order: notes pressed at the same moment keep the ring's)
+static std::vector<const PlayedNote*> inOrder(const CaptureRing& r, const std::vector<uint64_t>& ids) {
   std::vector<const PlayedNote*> G;
-  for (uint64_t id : ids) if (const PlayedNote* n = note(id)) G.push_back(n);
-  std::sort(G.begin(), G.end(), [](const PlayedNote* a, const PlayedNote* b) { return a->t0 < b->t0; });
+  for (uint64_t id : ids) if (const PlayedNote* n = r.note(id)) G.push_back(n);
+  std::stable_sort(G.begin(), G.end(), [](const PlayedNote* a, const PlayedNote* b) { return a->t0 < b->t0; });
+  return G;
+}
+
+bool CaptureRing::playedFree(const std::vector<uint64_t>& ids) const {
+  for (uint64_t id : ids) if (const PlayedNote* n = note(id)) if (std::isnan(n->b0)) return true;
+  return false;
+}
+
+Pulse CaptureRing::pulse(const std::vector<uint64_t>& ids, const PulseRange& r) const {
+  std::vector<double> t;
+  for (const PlayedNote* n : inOrder(*this, ids)) t.push_back(n->t0);
+  return findPulse(t, r);
+}
+
+CapturedClip CaptureRing::build(const std::vector<uint64_t>& ids, double bpm, const song::SigMap* sigs, const Pulse* pulse) const {
+  CapturedClip C;
+  const std::vector<const PlayedNote*> G = inOrder(*this, ids);
   if (G.empty()) { C.len = 0; return C; }
   bool timed = !set.atPlayhead;
   for (auto* n : G) if (std::isnan(n->b0) || std::isnan(n->b1)) timed = false;
   double bps = std::max(1.0, bpm) / 60, t0 = G[0]->t0, q = set.quant;
+  const bool beat = !timed && pulse && pulse->found && pulse->at.size() == G.size() && pulse->bpm > 0;
   std::vector<CapturedNote> ns;
-  for (auto* n : G) {
+  for (size_t i = 0; i < G.size(); ++i) {
+    const PlayedNote* n = G[i];
     CapturedNote c;
     c.p = n->p;
     c.v = n->v;
     if (timed) {
       c.s = n->b0;
       c.l = std::max(1 / 16.0, n->b1 >= n->b0 ? n->b1 - n->b0 : 0.25);
+    } else if (beat) {
+      c.s = pulse->at[i];
+      c.l = std::max(1 / 16.0, (n->t1 - n->t0) * pulse->bpm / 60);
     } else {
       c.s = (n->t0 - t0) * bps;
       c.l = std::max(1 / 16.0, (n->t1 - n->t0) * bps);
@@ -268,6 +290,8 @@ CapturedClip CaptureRing::build(const std::vector<uint64_t>& ids, double bpm, co
   C.timed = timed;
   C.at = timed ? a : NAN;
   C.track = G.back()->track;
+  C.onBeat = beat;
+  if (beat) C.played = pulse->bpm;
   return C;
 }
 

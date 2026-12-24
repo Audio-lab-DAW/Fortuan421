@@ -92,6 +92,7 @@ void addMoreSettings(std::vector<SettingTab>& t) {
   });
   // Capture rows come from the Capture window (midiwin/, settings_schema.cpp); here they get the page's labels
   if (R* r = row(t, "midi.capPlace")) r->label = "Place it";
+  if (R* r = row(t, "midi.capTempo")) r->label = "Song stopped";
   if (R* r = row(t, "midi.capPhrases")) r->label = "Find phrases";
   if (R* r = row(t, "midi.capGap")) { r->label = "A set silence is"; r->hint = "Capture, with Find phrases on After a set silence"; }
   if (R* r = row(t, "midi.capLookBack")) { r->label = "Look back at most"; r->hint = "Capture"; }
