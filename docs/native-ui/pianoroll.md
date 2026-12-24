@@ -213,3 +213,33 @@ like the web app's window and float. Code: `pianoroll/window_host.cpp`.
 - No timer: a move or a resize lays out and paints on pointer moves only; the place it leaves is invalidated.
 - Test: pianoroll_test "the floating window" (pill, move, both edges, corner, kept in settings, stays inside, fill, back).
 
+## The note canvas (stage 1b of the new note editor, 23 Dec 2026)
+Ilja's picks of 23 Dec 2026 (boards F1 and F2, codes L6, N5, LG1, K2, V6, I9, I10, I13). One drawing for the window and the
+clip. This section wins over older ones on notes, keys, the ruler, the chord lane's row and the velocity lane.
+- `pianoroll/canvas_look.cpp`: notes, keys, ruler, overview. `pianoroll/canvas_lane.cpp`: the lane under the notes.
+- `NoteMesh`: notes, ghosts, lane marks and lamps are one mesh with soft ends (`SkBlendMode::kDst`, or the vertex colours are
+  not used). Rows stand on whole device pixels. No layer, no blur, no timer.
+- Notes: an outline in the clip's colour with a quiet fill that grows with the velocity, the name where it fits. Muted =
+  dashed, chance below 100 % = hatched with its number, out of the key = a dot. A note under 5 points is only its colour.
+- Light: selected notes are plain white and do not glow. A note within 150 points catches their light on the side that
+  faces them (`Lamps::nearest`, at most the six nearest count). Nothing but notes is lit.
+- Keys: every row says its name from 8.5 points on, lower rows only the root (C without a key). In a key: its rows have a lamp
+  at the right edge, the root is amber, the others are dim.
+- Ruler (`RUL0`..`RUL`): bar numbers, chord names (click = hear it, right-click = the chord menu), and the brace = what of
+  the notes the clip plays. Its ends drag the clip's end and start (`Song::setClipEdges`, repeats together, a launcher loop
+  only its end), one undo step, Alt = off the grid. It is bright while the song loops over this clip.
+- Overview (window only, 0..`RUL0`; in a clip its name strip is there): drag the frame, pull its ends to zoom, click beside it
+  to go there, double-click = the whole clip.
+- Lane names in the key column (`laneNames`): Velocity, Chance, Slide, Pressure, the controller in use, More (every
+  controller). A click shows a lane, on the lit name it closes it, its arrow or a right-click = how it is shown. A closed
+  lane leaves its name at the foot of the notes, right of the keys.
+- `velView`: 4 Flags (standard), 5 Ribbon, 6 Dots, 0 Bars (the old tabs), 1 Lines, 2 Stems, 3 Heat. Settings key `velLook`;
+  `velView` is still written for older versions, and an old 0 (their standard) reads as Flags.
+- `laneKey`: "vel", "ch" (chance), "ps" (slide, the middle is none, whole semitones to 12, Alt = quarters), "pp" (pressure), else a
+  controller. `laneVal` / `setLaneVal` read and write a note's value as 0..1.
+- Shift-drag (or a right-drag, not in controller lanes, where that erases) pulls a line across a lane; its three dots move
+  its ends and bend it. Notes under it follow, with selected ones among them only those. Any other edit takes the line away.
+- Moved: the lane's name and controller menu from the lane's right end into the key column, the view button into the lit
+  name, the wave button to the corner over the keys, the chord lane's row into the ruler. In the window a click in the
+  ruler sets the playhead, as before; the row above it is the overview now.
+- Test: `tests/note_canvas_checks.h` (alone: `fortuan_native_pianoroll_test --only canvas`).

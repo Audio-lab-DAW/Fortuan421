@@ -693,7 +693,7 @@ void PianoRoll::loadLane() {
   const int l = lq.isNum() ? std::clamp((int)lq.num(), 0, 100) : 0;
   bendRange = br.isNum() && br.num() > 0 ? (int)br.num() : 2;
   ccPts.clear();
-  if (laneKey != "vel") {
+  if (!noteLane()) {
     const Value p = c.get("cc").get(laneKey.c_str());
     for (size_t i = 0; i < p.size(); ++i) {
       const Value b = p.at(i).get("b"), v = p.at(i).get("v");
@@ -735,7 +735,7 @@ void PianoRoll::laneMenu(SkPoint at) {
     a.kids.push_back(m);
   }
   it.push_back(a);
-  if (laneKey != "vel" && !ccPts.empty()) {
+  if (!noteLane() && !ccPts.empty()) {
     it.push_back({"-"});
     MenuItem m;
     m.label = "Clear this lane";
@@ -748,7 +748,7 @@ void PianoRoll::laneMenu(SkPoint at) {
 
 void PianoRoll::commitLane() {
   song::Song* S = fS->song();
-  if (!S || clipId.empty() || laneKey == "vel") return;
+  if (!S || clipId.empty() || noteLane()) return;
   std::vector<Value> p;
   for (auto [b, v] : ccPts) {
     fm::ObjBuilder o;
@@ -769,15 +769,11 @@ void PianoRoll::commitLane() {
   fCanvas->invalidate();
 }
 
-SkRect PrCanvas::laneBtn() const { return SkRect::MakeXYWH(bounds().width() - 158, gridBottom() + 6, 148, 18); }
-
-void PrCanvas::drawCc(SkCanvas* c, const Ctx& x) {
+void PrCanvas::drawCc(SkCanvas* c, const Ctx& x) {  // inside the lane
   const float top = gridBottom(), W = bounds().width(), h = laneH();
   const SkColor col = pr::ccColor(fR->laneKey);
   const auto& P = fR->ccPts;
-  auto Y = [&](double v) { return top + 6 + float(1 - v) * (h - 12); };
-  c->save();
-  c->clipRect(SkRect::MakeLTRB(KEYW, top + 1, W, bounds().height()));
+  auto Y = [&](double v) { return laneY(v); };
   const double rest = pr::ccRest(fR->laneKey);
   if (rest == 0.5) c->drawRect(SkRect::MakeXYWH(KEYW, std::round(Y(0.5)), W - KEYW, 1), fillP(0x1fffffff));
   SkPaint line = lineP(col, 2);
@@ -801,7 +797,6 @@ void PrCanvas::drawCc(SkCanvas* c, const Ctx& x) {
     textAt(c, x, "+" + std::to_string(fR->bendRange) + " st", KEYW + 4, top + 14, 9, 0x73ffffff);
     textAt(c, x, "-" + std::to_string(fR->bendRange) + " st", KEYW + 4, top + h - 6, 9, 0x73ffffff);
   }
-  c->restore();
 }
 
 }  // namespace fn::ui

@@ -166,8 +166,7 @@ void PianoRoll::coverClip(std::vector<SkRRect>& out) const {
     const SkRect c = fCanvas->winRect();
     const float s = fCanvas->winScale();
     put(SkRect::MakeXYWH(c.left(), c.top(), PrCanvas::KEYW * s, c.height()));
-    for (const SkRect& b : {fCanvas->velBtn(), fCanvas->viewBtn()})
-      if (!b.isEmpty()) put(SkRect::MakeXYWH(c.left() + b.left() * s, c.top() + b.top() * s, b.width() * s, b.height() * s));
+    if (const SkRect b = fCanvas->velBtn(); !b.isEmpty()) put(SkRect::MakeXYWH(c.left() + b.left() * s, c.top() + b.top() * s, b.width() * s, b.height() * s));
   }
   for (const View* b : {(const View*)fPicBar, (const View*)fFx[1].bar}) {
     if (!b || b->hidden()) continue;
@@ -846,7 +845,8 @@ std::string PianoRoll::settingsJson() const {
   j.set("root", root);
   j.set("scale", scale);
   j.set("velLane", velLane);
-  j.set("velView", velView);
+  j.set("velView", velView <= 3 ? velView : 0);  // what versions before the flags know
+  j.set("velLook", velView);
   j.set("noteView", noteView);
   j.set("wave", waveMode);
   j.set("waveAlpha", waveAlpha);
@@ -881,7 +881,7 @@ std::string PianoRoll::settingsJson() const {
   j.set("tools", t);
   j.set("tool", (int)tool);
   j.set("lane", laneKey);
-  j.set("laneH", fCanvas ? fCanvas->velH : 64.f);
+  j.set("laneH", fCanvas ? fCanvas->velH : 88.f);
   j.set("winX", win.left());
   j.set("winY", win.top());
   j.set("winW", win.width());
@@ -975,7 +975,8 @@ void PianoRoll::applySettings(const std::string& text) {
   root = std::clamp((int)j.getNum("root", root), 0, 11);
   scale = std::clamp((int)j.getNum("scale", scale), 0, (int)pr::scales().size() - 1);
   velLane = b("velLane", velLane);
-  velView = std::clamp((int)j.getNum("velView", velView), 0, 3);
+  const int old = (int)j.getNum("velView", 0);  // settings from before the flags: their first look, the tabs, was the standard one
+  velView = std::clamp((int)j.getNum("velLook", old > 0 && old <= 3 ? old : kFlags), 0, 6);
   noteView = std::clamp((int)j.getNum("noteView", noteView), 0, 3);
   waveMode = std::clamp((int)j.getNum("wave", waveMode), 0, 3);
   waveAlpha = std::clamp(j.getNum("waveAlpha", waveAlpha), 0.04, 0.45);

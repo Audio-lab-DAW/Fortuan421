@@ -353,12 +353,15 @@ void singChecks() {
   }
 }
 
+#include "note_canvas_checks.h"
+
 int main(int argc, char** argv) {
-  std::string out = "pianoroll-out", songPath = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab";
+  std::string only, out = "pianoroll-out", songPath = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab";
   for (int i = 1; i + 1 < argc; i += 2) {
     std::string a = argv[i];
     if (a == "--out") out = argv[i + 1];
     else if (a == "--song") songPath = argv[i + 1];
+    else if (a == "--only") only = argv[i + 1];  // canvas: just the checks of note_canvas_checks.h
   }
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   fs::create_directories(out + "/state");
@@ -419,6 +422,11 @@ int main(int argc, char** argv) {
   settle(0.5);
   ui::PianoRoll* R = A->pianoRoll();
   check(R && !R->isOpen(), "the piano roll starts closed");
+  if (only == "canvas") {
+    for (const song::Track& t : S->tracks) if (t.name == "Pad") { noteCanvasChecks(Rig{app, A, S, R, t.clips[0].id, check, frame, settle, shot2, press, release, click, drag, key}); break; }
+    std::printf("%d failed\n", gFails);
+    return gFails ? 1 : 0;
+  }
   // ---- task WLP5d: the clips at a middle zoom, for the side-by-side with the old page (V.ppb 6, V.x 96, V.y 0)
   {
     ui::ArrView& v = A->view();
@@ -1620,9 +1628,9 @@ int main(int argc, char** argv) {
       drag(w.left() + C->xOf(z + 0.9), ly, w.left() + C->xOf(z + 3.1), ly, 1);
       check(!S->clipValue(cid).get("cc").isObj(), "a right-drag erases the points");
       size_t l1 = popups();
-      const SkRect lb = SkRect::MakeXYWH(w.right() - 100, w.top() + C->gridBottom() + 10, 10, 10);
-      click(lb.centerX(), lb.centerY());
-      check(popups() == l1 + 1, "the lane's name opens the list of controllers");
+      const SkRect lb = C->viewBtn();
+      click(w.left() + lb.centerX(), w.top() + lb.centerY());
+      check(popups() == l1 + 1, "the arrow in the lane's name opens the list of controllers");
       shot("lane-menu");
       key(Key::Escape);
       R->setLane("vel");
@@ -1933,7 +1941,9 @@ int main(int argc, char** argv) {
     check(app.ui().layers().size() == layers + 1, "right-click on the chord lane opens its menu");
     key(Key::Escape);
     int on0 = A->engine().notesOn;
-    click(cr.left() + C->xOf(R->lane[0].b - R->songOff()) + 4, cy);
+    int shown = 0;
+    while (shown + 1 < (int)R->lane.size() && C->chordRect(shown).isEmpty()) ++shown;
+    click(cr.left() + C->chordRect(shown).centerX(), cy);
     check(A->engine().notesOn >= on0 + 3, "clicking a chord in the lane plays it");
     R->selectAll(false);
     R->fitToLane();
@@ -2623,7 +2633,8 @@ int main(int argc, char** argv) {
         settle(0.2);
       }
     }
-    // ---- bottom left: how velocity is shown, and the wave ghost (part 7)
+    noteCanvasChecks(Rig{app, A, S, R, cid, check, frame, settle, shot2, press, release, click, drag, key});
+    // ---- how velocity is shown, and the wave ghost (part 7)
     {
       auto popups = [&] { return app.ui().layers().size(); };
       int cti, cci;
@@ -2639,27 +2650,28 @@ int main(int argc, char** argv) {
       C->fitNotes(false);
       frame();
       auto canvas = [&] { return C->winRect(); };
-      check(R->velView == 0 && R->noteView == 0 && R->waveMode == 0, "velocity starts as tabs, plain notes, no wave");
+      check(R->velView == ui::PianoRoll::kFlags && R->noteView == 0 && R->waveMode == 0, "velocity starts as flags, plain notes, no wave");
       const SkRect vb = C->viewBtn(), wb = C->waveBtn();
-      check(!vb.isEmpty() && !SkRect::Intersects(vb, wb) && vb.right() <= ui::PrCanvas::KEYW, "both buttons sit under the keys, side by side");
-      // a tab is as long as its note: a press in its middle takes it, and selects it
+      check(!vb.isEmpty() && !SkRect::Intersects(vb, wb) && vb.right() <= ui::PrCanvas::KEYW, "the lane's arrow and the wave button sit in the key column");
+      // a flag is as long as its note: a press in its middle takes it, and selects it
       R->selectIdx({0}, false);
       const float mx = canvas().left() + C->xOf(z + 2.2), my = canvas().top() + C->gridBottom() + 6 + (C->laneH() - 12) * 0.5f;
       click(mx, my);
       auto now3 = S->clipNotes(id);
-      check(approx(now3[1].v, 0.5, 0.03) && approx(now3[0].v, 0.9, 1e-3), "a press anywhere on a tab sets that note's velocity");
+      check(approx(now3[1].v, 0.5, 0.03) && approx(now3[0].v, 0.9, 1e-3), "a press anywhere on a flag sets that note's velocity");
       check(R->selCount() == 1 && R->sel[1], "and selects the note");
       const size_t p0 = popups();
       click(canvas().left() + vb.centerX(), canvas().top() + vb.centerY());
       check(popups() == p0 + 1, "the view button opens its menu");
       shot("velocity-view-menu");
       key(Key::Escape);
-      for (int v = 0; v < 4; ++v) { R->viewItems()[1].kids[v].run(); R->viewItems()[3].kids[v].run(); frame(); shot("velocity-view-" + std::to_string(v)); }
+      for (int v = 0; v < 7; ++v) { R->viewItems()[1].kids[v].run(); R->viewItems()[3].kids[std::min(v, 3)].run(); frame(); shot("velocity-view-" + std::to_string(v)); }
       check(R->velView == 3 && R->noteView == 3, "the views follow the menu");
       R->velView = 2;
       click(mx, my + 10);
       check(approx(S->clipNotes(id)[1].v, 0.5, 0.03), "stems: only the note's start takes a press");
-      R->velView = R->noteView = 0;
+      R->velView = ui::PianoRoll::kFlags;
+      R->noteView = 0;
       // the wave ghost: one render after half a second of quiet, none when nothing changed
       A->engine().stop();
       frame();
@@ -2686,6 +2698,7 @@ int main(int argc, char** argv) {
       settle(1);
       check(C->paints == paints, "at rest the wave paints nothing");
       R->selectAll();
+      C->invalidate(); frame();  // the window's clock stands while nothing is drawn
       R->velocity(pr::Vel::Softer);
       settle(0.3);
       check(R->waveRuns() == r0 + 1, "an edit does not render at once");
@@ -2700,7 +2713,7 @@ int main(int argc, char** argv) {
       check(R->waveMode == 3 && approx(R->waveAlpha, 0.13), "the wave's settings are remembered");
       R->setWave(0);
       R->velLane = false; R->refreshBar(); C->invalidate(); frame();
-      check(C->viewBtn().isEmpty() && C->waveBtn().bottom() <= C->gridBottom(), "with the lane hidden the wave button stays, over the notes");
+      check(C->viewBtn().isEmpty() && C->waveBtn().bottom() <= ui::PrCanvas::RUL, "with the lane hidden the wave button stays over the keys");
       shot("lane-hidden");
       R->velLane = true; R->refreshBar();
       // the notes menu: rows of small choices, as in the old app
@@ -2737,10 +2750,10 @@ int main(int argc, char** argv) {
       check(C->waveBtn().isEmpty() && C->waveDrawn == 0, "in the clip the wave button stays in the window");
       {
         const float KW = ui::PrCanvas::KEYW;
-        const SkRect o = C->velBtn(), vb2 = C->viewBtn(), cw2 = C->winRect();
-        check(!vb2.isEmpty() && o.left() >= KW && vb2.left() >= o.right() && o.top() > C->gridBottom() + 5, "in the clip the velocity buttons sit in the lane, right of the keys");
+        const SkRect o = C->laneNameRect("vel"), vb2 = C->viewBtn(), cw2 = C->winRect();
+        check(C->velBtn().isEmpty() && o.contains(vb2) && o.right() <= KW && o.top() > C->gridBottom() + 5, "in the clip the lane's name sits in the key column, over no note");
         shot2("in-clip-velocity-open");
-        click(cw2.left() + o.centerX(), cw2.top() + o.centerY());
+        click(cw2.left() + o.left() + 10, cw2.top() + o.centerY());
         const SkRect h = C->velBtn();
         check(!R->velLane && C->viewBtn().isEmpty() && h.left() >= KW && h.bottom() <= C->gridBottom(), "a click hides the lane, Velocity stays right of the keys");
         shot2("in-clip-velocity-hidden");

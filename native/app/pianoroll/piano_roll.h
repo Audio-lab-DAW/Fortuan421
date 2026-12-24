@@ -73,7 +73,9 @@ class PianoRoll : public View {
   int root = 0;                  // key: C
   int scale = 0;                 // index in pr::scales() (0 = chromatic: no marks)
   bool velLane = true, noteSound = true, keysOn = false, chords = false, scaleLock = false;
-  int velView = 0;               // the velocity lane: 0 tabs as long as the notes, 1 lines, 2 stems, 3 heat
+  // the lane under the notes: 0 bars as long as the notes, 1 lines, 2 stems, 3 heat, 4 flags, 5 ribbon, 6 dots
+  static constexpr int kFlags = 4;
+  int velView = kFlags;
   int noteView = 0;              // velocity on the notes: 0 plain, 1 brightness, 2 level line, 3 heat colour
   int waveMode = 0;              // the wave ghost: 0 off, 1 behind the notes, 2 behind each note, 3 inside the notes
   double waveAlpha = 0.13;
@@ -179,8 +181,14 @@ class PianoRoll : public View {
   // Heard while a slider moves, one undo step until `done`
   void commitQuant(const char* label, int amount, bool done);
   void runCommand(const char* id);           // Generate, Sing: commands of the app
-  // the lane under the notes: velocity, pitch bend or a controller
+  // the lane under the notes: velocity (vel), chance (ch), slide (ps), pressure (pp), pitch bend (pb) or a controller
   std::string laneKey = "vel";
+  bool noteLane() const;                     // it shows something of the notes, no controller
+  double laneVal(const pr::Note& n) const;   // 0..1
+  double laneRest() const;
+  void setLaneVal(pr::Note& n, double v, bool fine) const;
+  std::string laneText(double v) const;
+  const char* laneLabel() const;
   pr::CcPts ccPts;                           // the shown controller's points (clip beats)
   int bendRange = 2;
   void setLane(const std::string& key);
@@ -309,6 +317,7 @@ class PianoRoll : public View {
   Button* windowPill() const { return fWinPill; }
   Button* shutPill() const { return fShutPill; }
   void rowFollow();         // in clip: the open clip's track row grows tall (ArrangeScreen::pianoRow)
+  void clipMoved();         // a drag moved the open clip's ends
   void place();             // in clip: follow the clip's box (the arrangement scrolled, zoomed or the clip moved)
   SkRect clipBox() const;   // the open clip's box in the arrangement screen's space (empty when not visible)
   // step sequencer clips (c.steps): the open clip shows the step grid instead of the notes
@@ -431,6 +440,19 @@ class PianoRoll : public View {
 
 SkColor velHeat(double v);  // a velocity as a colour, blue (soft) to red (loud)
 
+// notes, ghosts, lane marks: any number of soft-edged boxes in one draw. Rows stand on whole device pixels, ends in time
+// cover their first and last pixel by as much as they fill of it
+struct NoteMesh {
+  explicit NoteMesh(SkCanvas* c);
+  std::vector<SkPoint> p;
+  std::vector<SkColor> k;
+  float kx = 1, ky = 1, ty = 0, h = 0.5f;
+  float y(float v) const { return (std::round(v * ky + ty) - ty) / ky; }  // the nearest whole pixel
+  void quad(float x0, float x1, float y0, float y1, SkColor tl, SkColor tr, SkColor bl, SkColor br);
+  void rect(float l, float t, float r, float b, SkColor left, SkColor right);
+  void draw(SkCanvas* c);
+};
+
 class PrCanvas : public View {
  public:
   explicit PrCanvas(PianoRoll* r) : fR(r) { grow(); clips = true; scrolls = 7; outset = 0; }
@@ -450,8 +472,9 @@ class PrCanvas : public View {
   int playPx() const { return fPlay.px; }  // the device pixel the playhead was moved to last (tests)
 
   // geometry (local points)
-  static constexpr float KEYW = 54, RUL0 = 18, RUL = 34;  // ruler 0..RUL0, chord lane RUL0..RUL
-  float rowH = 12, velH = 64;
+  static constexpr float KEYW = 54, RUL0 = 18, RUL = 38;  // 0..RUL0 the overview (in a clip its name strip), RUL0..RUL the ruler
+  static constexpr bool kFoldCorner = true;  // Fold stands over the keys, until the bars have it
+  float rowH = 12, velH = 88;
   double x0 = 0, ppb = 40;          // clip beat at the grid's left edge, points per beat
   float y0 = 0;                     // vertical scroll (points from pitch 127's top)
   float xOf(double b) const { return KEYW + float((b - x0) * ppb); }
@@ -478,32 +501,99 @@ class PrCanvas : public View {
   int pressedKey = -1;
   bool needFit = false;             // fit on the next paint (the size is known only after layout)
   std::string emptyHint;  // the line an editor without notes shows now
-  int notesDrawn = 0, ghostsDrawn = 0, wavesBehind = 0, chordsDrawn = 0, paints = 0, waveDrawn = 0;
-  SkRect velBtn() const;            // in the clip: shows or hides the lane, right of the keys (Ilja, 16 Dec: not over them)
-  SkRect viewBtn() const;           // bottom left: how velocity is shown (empty = no room)
+  int notesDrawn = 0, namesDrawn = 0, keyNames = 0, ghostsDrawn = 0, wavesBehind = 0, chordsDrawn = 0, paints = 0, waveDrawn = 0;
+  // ---- the lane (canvas_lane.cpp): its names stand in the key column. A click on another name shows that lane, on the lit
+  // one closes it; its arrow or a right-click = how it is shown; "" = More, the list of every lane
+  struct LaneName { std::string key; SkRect r; };
+  std::vector<LaneName> laneNames() const;
+  SkRect laneNameRect(const std::string& key) const;
+  SkRect velBtn() const;            // the closed lane's name, right of the keys (Ilja, 16 Dec: not over them)
+  SkRect viewBtn() const;           // the arrow in the lit name (empty = the lane is closed)
+  float laneY(double v) const;
+  double laneV(float y) const;
+  SkPoint linePoint(int k) const;   // the line pulled across the lane: its start, end and bend
+  bool lineOn() const { return fLine.on; }
+  // ---- the overview strip and the ruler (canvas_look.cpp)
+  SkRect overRect() const;          // empty in a clip
+  SkRect overFrame() const;         // the part in view
+  SkRect chordRect(int i) const { return i >= 0 && i < (int)fPills.size() ? fPills[(size_t)i] : SkRect::MakeEmpty(); }
+  std::pair<double, double> brace() const;  // the clip's part of the notes, clip beats
+  SkRect foldCorner() const;
   void showBehind();                // the picked clips' notes come into view
   void drawPickedWaves(SkCanvas* c, const Ctx& x, float gb);
   SkRect waveBtn() const;           // the wave ghost's button (empty in the clip)
 
  private:
   void drawKeys(SkCanvas* c, const Ctx& x, float gb);
-  void drawVel(SkCanvas* c, const Ctx& x);
-  void drawVelBars(SkCanvas* c, const Ctx& x);
-  void drawViewBtns(SkCanvas* c, const Ctx& x);
-  bool viewBtnDown(SkPoint p);
+  struct NoteInk { SkColor body, edge, lamp, text, onLamp, mute; };
+  NoteInk noteInk(const Theme& th, bool bright) const;  // bright: a clip body that reads as light
+  struct Lamps {                                        // the selected notes, by where they stand
+    std::vector<std::vector<SkRect>> cols;
+    bool any = false;
+    void add(const SkRect& r);
+    int nearest(const SkRect& r, SkRect* out) const;
+  };
+  void drawNotes(SkCanvas* c, const Ctx& x, float gb, bool bright);
+  void meshNote(NoteMesh& m, const SkRect& r, SkColor fill, SkColor edge, SkColor lamp, const SkRect* lamps, int lampsN) const;
+  void meshMuted(NoteMesh& m, const SkRect& r, SkColor col) const;
+  void meshHatch(NoteMesh& m, const SkRect& r, SkColor col) const;
+  void drawGrid(SkCanvas* c, float y0, float y1, SkColor ink, bool lane);
+  void drawRuler(SkCanvas* c, const Ctx& x);
+  void drawOverview(SkCanvas* c, const Ctx& x);
+  char overAt(SkPoint p) const;
+  double overBeat(float px) const;
+  void overTo(SkPoint p);
+  double fOverGrab = 0;
+  char braceAt(SkPoint p) const;
+  void braceDown();
+  void braceTo(SkPoint p, bool free);
+  void braceUp();
+  song::Song::Repeats fRep, fRep0;
+  bool fChained = false;
+  double fBraceA = 0, fBraceB = 0, fSlotLen = 0;
+  std::vector<std::pair<float, float>> fNumbers;        // the ruler's bar numbers: place, width
+  std::vector<SkRect> fPills;                           // the chord names
+  void drawVel(SkCanvas* c, const Ctx& x, bool bright);
+  void drawVelBars(SkCanvas* c, const Ctx& x, bool bright);
+  void drawLaneNames(SkCanvas* c, const Ctx& x);
+  bool laneNameDown(const PointerEvent& e, SkPoint p);
+  void laneDown(const PointerEvent& e, SkPoint p);
+  void laneTo(SkPoint p, bool fine);
+  float fLaneX = 0;
+  double fLaneV = 0;
+  int fLaneAt = -1;                                     // the note that says its value during a drag
+  std::vector<int> fRibbon;
+  std::vector<int> ribbonHits(SkPoint p) const;
+  struct Line {
+    bool on = false;
+    double b0 = 0, v0 = 0, b1 = 0, v1 = 0, bend = 0;    // bend: how far its middle is off the straight line
+    std::string key;
+    std::vector<pr::Note> notes;                        // the lane before the line
+    pr::CcPts cc;
+    std::vector<double> after;                          // and what the line made of it
+    double at(double b) const {
+      const double t = b1 == b0 ? 0 : (b - b0) / (b1 - b0);
+      return v0 + (v1 - v0) * t + 4 * t * (1 - t) * bend;
+    }
+  } fLine;
+  int fLineEnd = -1;                                    // the dot in hand; -1 = a new line
+  int lineAt(SkPoint p) const;
+  void lineTo(SkPoint p, bool fine);
+  void lineUp();
+  void dropLine();
+  void drawLine(SkCanvas* c, bool light);
+  std::vector<double> laneState() const;
   void drawWaveBehind(SkCanvas* c, float gb);
-  void drawWaveIn(SkCanvas* c, const SkRect& r);
+  void drawWaveIn(SkCanvas* c, const SkRect& r, SkColor ink);
   void drawLevelLine(SkCanvas* c, const SkRect& r, double v);
   std::vector<int> velHits(float px) const;
-  void drawChords(SkCanvas* c, const Ctx& x);
   bool drawClipBack(SkCanvas* c, const Ctx& x);  // in clip: the clip's own body; true = a light one
-  void drawClipTop(SkCanvas* c, const Ctx& x);   // in clip: the clip's name strip and the bar ruler with chord names
-  void drawClipKeys(SkCanvas* c, const Ctx& x, float gb);
+  void drawClipTop(SkCanvas* c, const Ctx& x);   // in clip: the clip's name strip
   std::vector<int> fChordHeld;
   std::vector<int> fFoldP;
   std::array<int, 128> fFoldRow{};
   PianoRoll* fR;
-  enum class G { None, LaneH, DockH, Cc, Press, Slide, Move, ResizeR, ResizeL, Box, Paint, Erase, Vel, VelLane, Pan, Key, KeyZoom, Slice, Zoom, Listen, Mute } fG = G::None;
+  enum class G { None, LaneH, DockH, Cc, Press, Slide, Move, ResizeR, ResizeL, Box, Paint, Erase, Vel, VelLane, Pan, Key, KeyZoom, Slice, Zoom, Listen, Mute, Over, OverL, OverR, BraceL, BraceR, Line, Ribbon } fG = G::None;
   SkPoint fP0{0, 0};
   double fB0 = 0;
   int fPitch0 = 0, fIdx = -1, fLastPitch = -1;
@@ -528,8 +618,7 @@ class PrCanvas : public View {
   float fH0 = 0;                // LaneH, DockH: the height at the press
   std::pair<double, double> fCcLast;
   void drawCc(SkCanvas* c, const Ctx& x);
-  void drawMarks(SkCanvas* c, const Ctx& x, const pr::Note& n, const SkRect& r, bool selected);
-  SkRect laneBtn() const;       // the lane's name at its right end: a click picks another controller
+  void drawMarks(SkCanvas* c, const pr::Note& n, const SkRect& r, SkColor ink);
   float fListenX = -1;
   double fPaintEnd = -1;
   std::vector<double> fPress;  // the pressure being drawn (33 samples)
