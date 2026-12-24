@@ -128,6 +128,12 @@ inline void tri(SkCanvas* c, float cx, float cy, float s, bool down, SkColor col
 // row i of the effect tiles (row 0 is the instrument when the track has one)
 inline SkRect wellRow(const SkRect& a, int i) { return SkRect::MakeXYWH(a.left(), a.top() + i * kTileStep, a.width(), kTileH); }
 
+// One effect tile of the Console (console.cpp): a row a step lighter than the slate, the power dot, the short name and,
+// from 62 points wide, the small picture of its kind. The channels and the Add effect window draw it with this, so an
+// effect looks the same where it is picked and where it sits (Ilja, 24 Dec 2026). lit = the pointer is on it.
+void fxTile(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& type, bool on, bool lit = false);
+inline constexpr float kTileW = 80;  // a tile's width in a channel of the standard width (84)
+
 // a level (linear) as a height of the meters: -60 dB at the bottom, +6 dB at the top
 inline float levelPos(float v) { return v <= 1e-6f ? 0 : std::clamp((20 * std::log10(v) + 60) / 66, 0.f, 1.f); }
 

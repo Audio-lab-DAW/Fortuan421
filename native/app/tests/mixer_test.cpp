@@ -377,6 +377,15 @@ int main(int argc, char** argv) {
   std::function<void(ui::View*)> find = [&](ui::View* v) { for (auto& k : v->children()) { if (!tile && k->tip == "Compressor") tile = k.get(); find(k.get()); } };
   if (M->lastLayer) find(M->lastLayer);
   check(tile != nullptr, "the grid has a Compressor tile");
+  if (tile && M->lastLayer) {  // Ilja, 24 Dec 2026: an effect looks there as it does on a channel, at the same size
+    const SkRect tr = tile->frame(), lr = M->lastLayer->frame();
+    check(std::fabs(tr.height() - s0->fxRect(0).height()) < 0.01f && std::fabs(tr.width() - 80) < 0.01f,
+          "an effect in the grid is as large as a channel's tile at the standard width (" + std::to_string((int)tr.width()) + " x " + std::to_string((int)tr.height()) + ")");
+    check(lr.height() < 480 && lr.width() < 640, "the grid is small (" + std::to_string((int)lr.width()) + " x " + std::to_string((int)lr.height()) + ", it was 560 x 880)");
+    const SkRect wr = M->lastLayer->winRect();
+    const SkSize ws = app.ui().size();
+    check(wr.left() >= 0 && wr.top() >= 0 && wr.right() <= ws.width() + 0.5f && wr.bottom() <= ws.height() + 0.5f, "and whole in the window");
+  }
   bool silent = false, delay = false;
   for (auto& [cat, types] : ui::fxCategories()) for (auto& t : types) delay |= t == "sdly";
   for (auto& [cat, types] : ui::fxCategories()) for (auto& t : types) silent |= t == "rmat" || t == "cortex";

@@ -2157,18 +2157,18 @@ bool MixerPanel::pointer(const PointerEvent& e, SkPoint p) {
 }
 
 namespace {
-// the add-effect grid: effects by category as tiles (short name over the full name)
+// The Add effect window: the effects by kind, each as the tile it is on a channel (strip::fxTile: same size, same drawing),
+// on the Console's slate. The kind stands left of its tiles, the full name is the tile's tip. (Ilja, 24 Dec 2026: "they
+// should look exactly like how they would look on the mixer, at the same size and the same visuals", which also saves room:
+// it was 560 x 880 with the full name under each short one.)
 class FxTile : public View {
  public:
-  FxTile(const FxInfo* f, std::function<void()> run) : fF(f), fRun(std::move(run)) { cursor = Cursor::Point; width(104).height(38); tip = f->name; }
-  void paint(SkCanvas* c, const Ctx& x) override {
-    const Theme& th = x.th;
-    SkRRect rr = SkRRect::MakeRectXY(bounds().makeInset(1, 1), 4, 4);
-    c->drawRRect(rr, fillP(hovered() ? th.btnTopHi : mix(th.btnTop, th.btnBot, 0.5f)));
-    c->drawRRect(rr, strokeP(th.btnEdge));
-    drawTxt(c, x, fF->shortName, 8, 16, 11, th.ink, 90, false, false, true);
-    drawTxt(c, x, fF->name, 8, 30, 9, th.mut, 90);
+  FxTile(const FxInfo* f, std::function<void()> run) : fF(f), fRun(std::move(run)) {
+    cursor = Cursor::Point;
+    width(strip::kTileW).height(strip::kTileH);
+    tip = f->name;
   }
+  void paint(SkCanvas* c, const Ctx& x) override { strip::fxTile(c, x, bounds(), fF->type, true, hovered()); }
   bool pointer(const PointerEvent& e, SkPoint) override {
     if (e.kind == PointerEvent::Up && fRun) { auto r = fRun; r(); }
     return true;
@@ -2179,19 +2179,34 @@ class FxTile : public View {
   const FxInfo* fF;
   std::function<void()> fRun;
 };
+// its ground: the Console's slate with the thin line around it
+class FxGround : public View {
+ public:
+  void paint(SkCanvas* c, const Ctx&) override {
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), 8, 8), fillP(pageC(strip::kSlate)));
+    c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), 8, 8), strokeP(pageC(strip::kSlateLine)));
+  }
+};
+constexpr int kAddCols = 6;       // tiles in a row
+constexpr float kAddKindW = 112;  // the column of the kinds' names
 }  // namespace
 
 void MixerPanel::openAddEffect(int track, SkPoint at) {
   if (!window() || !song()) return;
-  auto panel = std::make_unique<Box>(Box::Panel, 6, true);
+  auto panel = std::make_unique<FxGround>();
   View* P = panel.get();
-  P->padding(10).gap(4).width(560);
+  const float gap = strip::kTileStep - strip::kTileH;
+  P->padding(10).gap(6).width(20 + kAddKindW + kAddCols * strip::kTileW + (kAddCols - 1) * gap);
   std::string who = track < 0 ? "Master" : song()->tracks[track].name;
   P->add<Label>("Add effect to " + who, 2, Label::Ink, 700);
   for (auto& [cat, types] : fxCategories()) {
-    P->add<Label>(cat, 1, Label::Mut, 600);
-    View* row = P->add<View>();
-    row->row().wrap().gap(4);
+    View* line = P->add<View>();
+    line->row().alignItems(0);
+    View* kind = line->add<View>();  // the kind's name beside its first row of tiles
+    kind->width(kAddKindW).height(strip::kTileH).justify(1);
+    kind->add<Label>(cat, 1, Label::Mut, 600)->oneLine();
+    View* row = line->add<View>();
+    row->row().wrap().gap(gap).grow();
     for (const std::string& t : types) {
       const FxInfo* f = fxInfo(t);
       if (!f || (track < 0 && t == "sdly")) continue;  // the Master has no other tracks to be early or late against
@@ -2204,12 +2219,14 @@ void MixerPanel::openAddEffect(int track, SkPoint at) {
     }
   }
   if (browsePlugins && dev::Catalog::plugins(false)) {
-    P->add<Label>("Plug-ins", 1, Label::Mut, 600);
-    P->add<Button>("Choose one of " + std::to_string(dev::Catalog::plugins(false)) + "\xE2\x80\xA6", [this, track] {
+    View* line = P->add<View>();
+    line->row().alignItems(1);
+    line->add<Label>("Plug-ins", 1, Label::Mut, 600)->oneLine().width(kAddKindW);
+    line->add<Button>("Choose one of " + std::to_string(dev::Catalog::plugins(false)) + "\xE2\x80\xA6", [this, track] {
       if (window() && lastLayer) window()->closeLayer(lastLayer);
       lastLayer = nullptr;
       browsePlugins(track);
-    })->alignSelf(0);
+    });
   }
   lastLayer = window()->openLayer(std::move(panel), at, false, true);
 }

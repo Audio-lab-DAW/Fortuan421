@@ -251,3 +251,34 @@ bit darker." This is the look of the Mixer's channels now; the Level meters view
   block redraws only when a shown tenth changes.
 - Tests: mixer_test (selecting rules, linked faders in one undo, the column's average and range, 24 designs, the guard's read-out),
   light_test (Mono, Dim, L/R, A and B light up, keep their size).
+
+## Over everything except Settings (24 Dec 2026)
+
+Ilja (24 Dec): "Make sure the mixer stays on top and doesn't go behind the devices or anything. It does need to stay behind
+settings, but the mixer goes over everything." The Mixer was a child of ArrangeScreen, and the devices (DevicesDock), the
+transport bar's holder, the bar's second row and the Map's handle are later children of the window's root, so they were
+drawn over it.
+
+- MixerPanel is now the child of `OverFrame` (core/app_core.cpp), the root's LAST view: as large as the window, takes no
+  pointer itself, reports what the Mixer covers (`covers`), hidden while the arrangement is hidden. The second row and the
+  Map's handle join the root at the first layout, so `onLaidOut` puts OverFrame last again. A key the Mixer does not use goes
+  on to the arrangement (`OverFrame::keys`).
+- The Mixer's coordinates are unchanged (points of the arrangement screen, which starts at the window's upper left corner).
+- `MixerPanel::room()` is what it may fill: the screen and what the devices cover below it, down to the transport bar. So
+  opening the devices neither moves the Mixer nor makes it shorter (before, it was fitted back above them).
+- In front of the Mixer: everything that is a window layer (`Window::openLayer`): Settings, menus, pop-ups, dialogs, and
+  also Loudness, Chord Match, the Push window and plug-in windows. NOT DONE: an order among the layers (the Mixer over the
+  other tool windows, a plug-in window in front only after it is grabbed, the Mixer in front again after a click on it).
+  That needs a rank per layer in `Window`, or the Mixer as a layer.
+- The note window stays a child of ArrangeScreen: under the Mixer. If it becomes a layer it stands in front.
+- Tests: mixer_test "with the devices open the Mixer keeps its height and stands over them", the pointer is on the Mixer
+  there, its ground is what shows, a part drawn again is the same, it stands over the transport bar, back at its size.
+
+## The Add effect window in the tiles' look (24 Dec 2026)
+
+Ilja (24 Dec): "they should look exactly like how they would look on the mixer, at the same size and the same visuals. And
+I will also save some space". An entry is a channel's effect tile: `strip::fxTile` (console.cpp) draws both, 80 x 16 (the
+tile of a channel at the standard width), power dot, short name, the small picture of its kind; lighter under the pointer.
+The full name is the tile's tip. Ground: the Console's slate. The kind's name stands left of its tiles, six tiles in a row,
+kinds and order as before (`fxCategories`). 622 x 367 points with all kinds (it was 560 x 880). Plug-ins: the same button,
+in the last line.
