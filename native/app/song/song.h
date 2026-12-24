@@ -19,7 +19,7 @@
 #include "include/core/SkColor.h"
 #include "pf421.h"
 #include "song/tempo.h"
-#include "store.h"
+#include "../../model/store.h"  // by its place: on Windows a file of frame/ would find frame/store.h
 #include "value.h"
 
 namespace fn::song {
