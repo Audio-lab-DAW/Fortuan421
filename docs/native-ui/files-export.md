@@ -24,6 +24,13 @@ platform (save dialog). Owned by `files::FileServices` (AppCore), commands in th
   of `t.lanes`, the track plays ordinary clips tagged `ltTk`. Drag across a lane to use that part, click it or its header
   for all of it, right-click for the menu. Edits of comp clips go back into their take. `midi.takesOverdub` on = notes are
   added to the clip instead (loop overdub).
+- **Sound from before Record** (files/early.cpp, 24 Dec 2026): while audio tracks are armed 421Thalamus keeps the last seconds
+  of their inputs in memory (`rec.early`: 0 / 10 / 30 / 60 s, 30 at first; line `early`, `syncEarly`). A take begins with them:
+  its answer's `pre` = frames from before Record, the clip starts where Record was pressed, `off` skips them and `c.early` says
+  how many seconds there are. Pull the left edge to bring them in; a selected clip shows them pale (arrange/early_sound.cpp).
+  Only the first pass of a loop has them. A Bluetooth microphone is not held open for it, and arming never asks for the
+  microphone's permission. **Keep what was just played or sung** (`rec.keepPlayed`; the Record, arm and Capture menus) makes
+  clips of the memory without a recording. Checks: tests/early_test.cpp, tools/native-lab/nb_early_check.py.
 - **Punch** (`rec.punch`, right-click the transport's Record button): only what lies between the locators is kept. With the
   cursor past them, playback starts one bar before; recording ends just after the right locator and the song plays on. The
   audio file keeps everything that was recorded, so the clip's edges can be dragged open.

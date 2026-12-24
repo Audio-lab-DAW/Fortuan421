@@ -363,6 +363,10 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     return fx == -2 ? e.delayOfAll(t) : e.delayOf(t, fx);
   };
   fDevices->fair = [this](int t, const std::string& fx) { if (fArr->onFair) fArr->onFair(t, fx); };
+  fDevices->difference = [this](const std::string& t, int at, const std::string& fx, bool on, std::function<void(bool)> done) {
+    fArr->engine().send("{\"cmd\":\"difference\",\"n\":" + frame::Json(t).dump() + ",\"i\":" + std::to_string(at) + ",\"fx\":" + frame::Json(fx).dump() + ",\"on\":" + (on ? "true}" : "false}"),
+                        [done = std::move(done)](const std::string& a) { if (done) done(a.find("\"ok\":true") != std::string::npos); });
+  };
   fDevices->openPlugin = [this](const dev::DeviceState& s) {  // stage 13: the plug-in's own panel
     auto get = [&](const char* k) { auto it = s.s.find(k); return it == s.s.end() ? std::string() : it->second; };
     plug::openPluginDevice(fUi, plugins(), plug::Loaded{get("key"), get("name"), "", s.inst});
@@ -704,7 +708,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   browserSplice();
   fArr->onOpenFile = [this] { fFrame->cmds.run("file.open"); };
   fFiles2 = std::make_unique<files::FileServices>(host, fUi, *fFrame, fArr);
-  fFiles2->onSavedAs = [this] { noteTab(); showTabs(); };
+  fFiles2->onSavedAs = [this] { noteTab(); showTabs(); fDevices->endDifference(); };
+  fArr->onSaved = [this] { fDevices->endDifference(); };
   fFiles2->addAudio = [this](std::vector<std::string> p, int track, double beat) { rest::addAudioFiles(*this, std::move(p), track, beat); };
   if (files::VoiceIn* v = fFiles2->voice()) {
     v->onChange = [this](const std::string& track) { fDevices->voiceChanged(track); };

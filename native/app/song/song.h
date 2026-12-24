@@ -90,6 +90,7 @@ struct Clip {
   bool linked = false;     // shares its content with another clip (c.link)
   bool rev = false;        // plays backwards (c.cd.rev)
   bool pitchEdit = false;  // has a Pitch Editor (c.cd.pe)
+  double early = 0;        // recorded with sound from before Record: this many seconds at its recording's start (c.early, files/early.cpp)
   double cut = 0;          // launcher copies only: beats cut off the front (a render of the clip starts that much later)
 };
 

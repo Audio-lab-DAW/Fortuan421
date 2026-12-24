@@ -473,6 +473,7 @@ Clip Song::clipFrom(const Value& c) {
     x.wgO = num(g.get("o"));
     x.wgRef = truthy(g.get("r"));
   }
+  x.early = num(c.get("early"));
   x.rev = truthy(c.get("cd").get("rev"));
   x.pitchEdit = c.get("cd").get("pe").isObj();
   Value N = c.get("notes");

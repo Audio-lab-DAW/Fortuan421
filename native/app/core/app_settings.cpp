@@ -463,10 +463,12 @@ void AppCore::wireSettings() {
       }
     }
     else if (id.rfind("performance.", 0) == 0 || id == "look.reduceMotion" || id == "look.systemMotion") { applyRates(); fUi.invalidateAll(); if (id == "performance.freeze") fFreeze->changed(); }
-    else if (id == "audio.input") fFiles2->syncMonitor(true);
+    else if (id == "audio.input") { fFiles2->syncMonitor(true); fFiles2->syncEarly(); }
+    else if (id == "rec.early") fFiles2->syncEarly();
     else if (id == "audio.inputChannels" || id == "audio.hearInput") {
       inputs();
       fFiles2->syncMonitor();
+      fFiles2->syncEarly();
       if (id == "audio.hearInput" && p.flag(id) && fArr->engine().microphone(true) < 0)
         fUi.notify("You can't hear the input: this computer does not let Fortuan use the microphone", 3);
       else if (id == "audio.hearInput")

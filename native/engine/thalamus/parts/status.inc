@@ -31,7 +31,7 @@ static std::string tbJson() {
     const uint32_t fmax = E.stream.maxFrames.load();
     const double liveMs = (fmax && fmax < 1000000 ? fmax : 0) * 1000.0 / std::max(1.0, sr) + Q * 1000.0 / std::max(1.0, sr);
     const int st = E.tbState.load();
-    return ",\"twoBuf\":{\"on\":" + std::string(tf(E.tbOn.load())) + ",\"state\":\"" + sn[st & 3] + "\",\"aheadMs\":" + jnum(E.tbAheadMs.load()) +
+    return ",\"difference\":" + dfStatus() + ",\"twoBuf\":{\"on\":" + std::string(tf(E.tbOn.load())) + ",\"state\":\"" + sn[st & 3] + "\",\"aheadMs\":" + jnum(E.tbAheadMs.load()) +
            ",\"queueQuanta\":" + std::to_string(E.tbK ? E.tbD.load() : 0) + ",\"queued\":" + std::to_string(st == 2 ? E.tbW.load() - E.tbR.load() : 0) +
            ",\"live_ms\":" + jnum(std::round(liveMs * 10) / 10) + ",\"playback_ms\":" + jnum(E.tbK ? std::round(E.tbD.load() * Q * 10000.0 / sr) / 10 : 0) +
            ",\"liveNodes\":" + std::to_string(st == 2 ? E.tbLiveN.load() : 0) + ",\"rendered\":" + std::to_string(st == 2 ? E.tbPlayN.load() : 0) +

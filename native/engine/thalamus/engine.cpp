@@ -189,6 +189,8 @@
 //   the track that cost the most then, in % of the time there is. Check tools/native-lab/nb_cores_check.py.
 // alengine 1.75 (24 Dec): every voice of the Grid runs at twice the song's rate, 4x with "High quality everywhere", 1x (the old sound bit for
 //   bit) with "High quality off everywhere"; the halfband filters stand in dsp/al_halfband.h (check inst_check, section SE6).
+// alengine 1.77 (24 Dec): {"cmd":"difference"} plays only what one effect adds and takes away (parts/difference.inc); {"cmd":"early"} keeps the
+//   last seconds of armed inputs, so a take can begin before Record was pressed (parts/early.inc); a take says "pre", its frames before the beat.
 // alengine 1.76 (24 Dec): lowest latency by itself. The track that is played or sung on skips delay compensation while its own clips
 //   stay in time (see 0.25 above); with it on, the sound card's buffer is small while a track is armed, monitored or played
 //   (parts/low_buffer.inc, status and 'running' "lowBuffer"); 'lat' says how late every device
@@ -575,6 +577,7 @@
 static al::np::Listen NPL;
 #include "../mix/pw_click.h"   // task PW 5: the metronome's click in the engine
 static al::pw::Click PWK;
+#include "../mix/early_ring.h"
 #include "../mix/np_retro.h"   // task NP 26 (alengine 0.98): the Capture panel's sound buffer on what the project plays
 #include "../mix/np_cin.h"   // task NP 29 (alengine 1.14): the count-in's clicks in the head start of a Play
 #include "../core/jsmath.h"   // task SLF: the modulators' sin and cos as the page's
@@ -644,6 +647,7 @@ using namespace al;
 #include "parts/state.inc"
 #include "parts/values.inc"
 #include "parts/clips_live.inc"
+#include "parts/difference.inc"
 #include "parts/render.inc"
 #include "parts/meters.inc"
 #include "parts/twobuf.inc"
@@ -655,6 +659,7 @@ using namespace al;
 #include "parts/device_args.inc"
 #include "parts/record.inc"
 #include "parts/low_buffer.inc"
+#include "parts/early.inc"
 #include "parts/status.inc"
 #include "parts/device.inc"
 #include "parts/commands.inc"

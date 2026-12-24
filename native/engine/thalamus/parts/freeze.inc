@@ -68,6 +68,7 @@ static std::string frzWhy(int ni, const JValue& lanes) {
     if ((nd.inst && nd.inst->wantsInput())) return "listens to the microphone";
     for (auto& x : J["fx"].a) if (x["type"].str() == "sing") return "listens to the microphone";
     if (E.pgOn) return "modulated";
+    if (ni == dfNow()) return "one of its effects is listened to";
     bool mods = false; frzLanes(lanes, nd.id, &mods); if (mods) return "modulated";
     // the Stage's room: a sound that a lane moves through the room tells the ring how far away it is while it plays
     // (dev_stage.h), and a recording could not

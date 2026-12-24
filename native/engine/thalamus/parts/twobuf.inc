@@ -107,6 +107,7 @@ static void tbWorker() {
         sl.frame = pos; sl.n = Q; if (la >= 0 && lb > la && pos < lb && pos + Q > lb) sl.n = (int)(lb - pos);   // the loop's end, to the frame
         std::memcpy(sl.live.data(), live.data(), N);
         for (size_t k = 0; k < N; k++) if (!live[k]) { float* d = sl.data.data() + k * 2 * (size_t)Q; std::memcpy(d, g->nodes[k].oL.data(), sizeof(float) * Q); std::memcpy(d + Q, g->nodes[k].oR.data(), sizeof(float) * Q); }
+        dfKeep(g, live.data(), sl);
         pos += sl.n;
         E.tbBusyNs += (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - busy0).count(); E.tbBusyFrames += (uint64_t)sl.n;
         E.tbW.store(w + 1, std::memory_order_release); E.tbQuanta++;
@@ -131,7 +132,7 @@ static void tbAlloc() {
     const int dmax = std::max(2, (int)std::ceil(0.25 * g->sr / Q));   // up to 250 ms ahead
     E.tbD = E.tbDSet = std::max(2, std::min(dmax, (int)std::ceil(E.tbAheadMs.load() * g->sr / 1000.0 / Q)));
     if (E.tbQ.size() != (size_t)dmax + 1) E.tbQ.assign((size_t)dmax + 1, Eng::TbSlot());
-    for (auto& sl : E.tbQ) { sl.live.assign(N, 0); sl.data.resize(N * 2 * (size_t)Q); }   // task W2-C: not cleared: a slot is written before it is read
+    for (auto& sl : E.tbQ) { sl.live.assign(N, 0); sl.data.resize(N * 2 * (size_t)Q); sl.df.resize(2 * (size_t)Q); sl.dfId = 0; }   // task W2-C: not cleared: a slot is written before it is read
     E.cbLive.assign(N, 1); E.cbSrcL.assign(N, nullptr); E.cbSrcR.assign(N, nullptr);
     E.cuRing.assign((size_t)(dmax + 1) * 2 * (size_t)Q, 0.f); E.cuMask.assign(N, 0); E.cuSrcL.assign(N, nullptr); E.cuSrcR.assign(N, nullptr);
     E.cuK = -1; E.tbRetAt.store(-1); E.tbRetOk.store(-1);
