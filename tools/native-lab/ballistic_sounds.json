@@ -45,5 +45,8 @@
 {"k":-43,"name":"Sung organ","mix":{"a":-25,"b":-11,"m":0.5,"parts":{"attack":"a","tone":"mix","timing":"b","pitch":"b","level":"mix"},"deep":false},"loop":[0.4,0.5],"group":"Blends"},
 {"k":-44,"name":"Growling organ","mix":{"a":-25,"b":-27,"m":0.45,"parts":{"attack":"a","tone":"mix","timing":"b","pitch":"none","level":"mix"},"deep":false},"loop":[0.4,0.5],"group":"Blends"},
 {"k":-45,"name":"Growling saw","mix":{"a":-27,"b":-31,"m":0.5,"parts":{"attack":"mix","tone":"mix","timing":"mix","pitch":"mix","level":"mix"},"deep":false},"loop":[0.4,0.5],"group":"Blends"},
-{"k":-46,"name":"Sung horn","mix":{"a":-10,"b":-11,"m":0.5,"parts":{"attack":"mix","tone":"mix","timing":"b","pitch":"b","level":"mix"},"deep":false},"loop":[0.4,0.5],"group":"Blends"}
+{"k":-46,"name":"Sung horn","mix":{"a":-10,"b":-11,"m":0.5,"parts":{"attack":"mix","tone":"mix","timing":"b","pitch":"b","level":"mix"},"deep":false},"loop":[0.4,0.5],"group":"Blends"},
+{"k":-47,"name":"Growling strings","mix":{"a":-27,"b":-12,"m":0.5,"parts":{"attack":"b","tone":"mix","timing":"b","pitch":"mix","level":"mix"},"deep":false},"loop":[0.4,0.5],"group":"Blends"},
+{"k":-48,"name":"Growling house organ","mix":{"a":-29,"b":-27,"m":0.45,"parts":{"attack":"a","tone":"mix","timing":"b","pitch":"none","level":"mix"},"deep":false},"loop":[0.4,0.5],"group":"Blends"},
+{"k":-49,"name":"Growling cello","mix":{"a":-27,"b":-6,"m":0.5,"parts":{"attack":"b","tone":"mix","timing":"b","pitch":"b","level":"mix"},"deep":false},"loop":[0.4,0.5],"group":"Blends"}
 ]}
