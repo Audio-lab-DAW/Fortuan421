@@ -9,6 +9,8 @@
 #include <memory>
 
 #include "arrange/arrange.h"
+#include "arrange/notes_mark.h"
+#include "arrange/rename_many.h"
 #include "clips/clips.h"
 #include "cmds/more_commands.h"
 #include "core/app_core.h"
@@ -503,6 +505,7 @@ struct Menu {
     sw.swatches = palette();
     sw.swatch = t.color;
     sw.pick = [m = *this, ids](SkColor c) { std::vector<int> v; for (auto& id : ids) v.push_back(m.at(id)); m.colour(v, c); };
+    r.top.insert(r.top.begin() + 1, item("Rename " + n + "…", [m = *this, ids] { ui::renameMany(m.A(), false, ids); }, "One name with numbers, or one word replaced in all"));
     r.top.push_back(sw);
     r.top.push_back(item((t.mute ? "Unmute " : "Mute ") + n, all([m = *this, on = !t.mute](const std::vector<int>& v) { m.flag(v, "mute", on); })));
     r.top.push_back(item((t.solo ? "Unsolo " : "Solo ") + n, all([m = *this, on = !t.solo](const std::vector<int>& v) { m.flag(v, "solo", on); })));
@@ -536,6 +539,7 @@ struct Menu {
       if (!m.A()->hdrWindow()) m.A()->toggleHdrWindow();
     }, "All tracks at once; the switch at the top of the window is for one track only"));
     v.push_back(item("Rename…", on(id, [m = *this](int t) { m.rename(t); })));
+    v.push_back(item(t.note.empty() ? "Add a note…" : "Edit the note…", [m = *this, id, where] { m.A()->noteMarks->edit(true, id, where); }, "", "=track.note"));
     MenuItem sw;
     sw.label = "Colour";
     sw.swatches = palette();
@@ -663,6 +667,10 @@ void installTrackMenu(AppCore& app) {
   C("track.bounce", "Bounce the selected track to a new audio track", "Edit", "bounce render track audio", [m](int t) { bounceTrack(*m.ap, t); });
   C("track.exportMidi", "Export the selected track as a MIDI file", "File", "midi export track", [m](int t) { exportTrackMidi(*m.ap, t); });
   C("view.spectrumOverlay", "Spectrum overlay of the selected track", "View", "spectrum analyser see-through compare", [m](int t) { rest::openSpectrum(*m.ap, m.S()->tracks[t].id); });
+  C("track.note", "Note on the selected track", "Edit", "note comment remark reminder memo text sticky", [m](int t) {
+    const SkRect h = m.A()->headers()->winRect();
+    m.A()->noteMarks->edit(true, m.S()->tracks[t].id, {h.right() + 8, h.top() + 40});
+  });
   rest::installSpectrum(app);
 }
 

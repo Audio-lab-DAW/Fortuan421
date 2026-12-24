@@ -1690,6 +1690,8 @@ void testPitch(Rig& R) {
 #include "clip_dock_checks.h"
 }  // namespace
 
+#include "tests/names_notes_checks.h"  // rename several, notes, screens, do that again
+
 // the Generate window in the note editor, with the app's own wiring (with --engine: the clip is heard and played for real)
 void testGenerate(Rig& R) {
   R.fresh();
@@ -1988,9 +1990,10 @@ int main(int argc, char** argv) {
     if (only.empty() || only == "stretch") testStretch(R);
     if (only.empty() || only == "slip") testSlip(R);
     if (only.empty() || only == "slices") testLongSlices(R);
+    if (only.empty() || only == "names") testNames(R);
     if (only == "join") testJoin(R);
     else if (only == "warp") { testWarpTools(R); testWarpLive(R); }
-    else if (only != "generate" && only != "slices" && only != "stretch" && only != "slip") testDock(R);
+    else if (only != "generate" && only != "slices" && only != "stretch" && only != "slip" && only != "names") testDock(R);
     if (only.empty() || only == "generate") testGenerate(R);
   }
   std::printf("%d checks, %d failed\n", gChecks, gFails);

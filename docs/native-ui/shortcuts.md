@@ -38,9 +38,12 @@ the Bitwig Studio user guide and its shortcut lists.
 | Cmd+N, Cmd+O, Cmd+S, Cmd+Shift+S, Cmd+Q, Cmd+, | Start screen, open, save, save as, quit, settings | Live |
 | Cmd+W | Close the song | Bitwig |
 | Cmd+Shift+R | Export | Live |
+| Alt+R | Do that again: the last edit on what is selected now | Fortuan |
+| Alt+1 to 9 | Bring back a screen | Fortuan |
+| Alt+Shift+1 to 9 | Keep what is shown now as that screen | Fortuan |
 | Cmd+Shift+E | Export MIDI | Live |
 | Cmd+Z, Cmd+Shift+Z, Cmd+Y | Undo, redo | Live |
-| Cmd+R | Rename (the clip, else the track) | Live, Bitwig |
+| Cmd+R | Rename (the clips, else the tracks; several selected: all of them) | Live, Bitwig |
 | Cmd+E (also Shift+S) | Split (with a time range: at its edges) | Live, Bitwig |
 | Cmd+T (also Cmd+Shift+A) | New audio track | Live |
 | Cmd+Shift+T (also Cmd+Shift+I) | New instrument track | Live |

@@ -5,6 +5,7 @@
 #include <tuple>
 
 #include "arrange/arrange.h"
+#include "arrange/notes_mark.h"
 #include "arrange/draw_util.h"
 #include "arrange/frame_bars.h"
 #include "arrange/lane_hand.h"
@@ -116,6 +117,7 @@ std::string ArrTimeline::hintAt(SkPoint p) const {
     return "Drag: draw · Click: one dot · Double-click a dot: delete it · Mod: bend the line, or off the grid · Alt: move the line · Shift: copy dots · Right-click: shapes and menu";
   }
   if (h.zone != ArrHit::Lane && std::fabs(p.x() - xOf(fS->fBeat)) < 7) return "Playhead · Drag: move it · Alt: off the grid · Right-click: how the view follows";
+  if (h.clip >= 0 && NoteMarks::has(S->tracks[h.track].clips[h.clip]) && NoteMarks::fold(clipRect(h.track, h.clip)).contains(p.x(), p.y())) return "Your note · Click: change it";
   const T tool = fS->tool;
   if (tool == T::Marquee) return "Drag: select a time range over the tracks";
   if (tool == T::Scissors) return "Drag down over the tracks: cut every clip on the line · Alt: off the grid";
@@ -173,6 +175,7 @@ std::string ArrHeaders::hintAt(SkPoint p) const {
   auto in = [&](const SkRect& r) { return r.contains(p.x(), p.y()); };
   if (in(masterRect(1))) return "Master volume · Drag sideways · Shift: fine · Double-click: 0 dB";
   if (in(masterRect(0)) || in(masterRect(5))) return {};
+  if (noteAt(p) >= 0) return "Your note · Click: change it";
   if (edgeAt(p)) return "Drag: make the row taller or shorter";
   int lane = -1;
   const int t = fS->trackAtY(p.y() + fS->fV.y0, &lane);

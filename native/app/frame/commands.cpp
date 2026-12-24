@@ -74,7 +74,10 @@ bool Registry::run(const std::string& id) {
   const CommandDef* c = find(id);
   if (!c || !c->run || (allowed && !allowed(*c)) || (c->enabled && !c->enabled())) return false;
   auto f = c->run;  // the command may re-register commands
+  const std::string ran = id;  // `id` may live in a command that is replaced meanwhile
+  if (onRun) onRun(ran, false);
   f();
+  if (onRun) onRun(ran, true);
   return true;
 }
 
