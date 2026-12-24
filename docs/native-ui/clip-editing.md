@@ -222,3 +222,12 @@ Another clip gets it from the same menu or with a click in the Groove window. Co
 - On the clip: the groove's sign and name in the name strip and, zoomed in, a mark for each note or hit that moved.
 - `S.grooves` is the older groove pool of the note editor's Feel window. It reads the first bar of a longer groove.
 - Test: `fortuan_native_groove_test --out DIR --engine` (also measures the swing in what 421Thalamus plays).
+
+## Split into tracks (24 Dec 2026)
+
+`clip.splitVoices`, in the right-click menu of a MIDI clip, for all selected MIDI clips (song/voice_split.h, rest/voice_window.cpp).
+
+- Per voice: the top note of what sounds goes to High, the lowest to Low, those between move as little as they can. Notes struck within 0.12 beats belong together, a shorter overlap is legato, a held note keeps its voice. As many voices as sound at once (up to 6), or fewer.
+- Per drum: a track per key, named by its pad. Offered first on drum tracks.
+- The new tracks lie below, each a copy of the track with its instrument, effects and automation. The first clips stay muted, or go; the choice is kept (`clip.splitVoices.first`).
+- Step clips become notes, linked copies are linked again voice by voice, takes and versions stay with the first track. One undo step. Frozen tracks are left out.

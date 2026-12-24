@@ -24,7 +24,14 @@
 {"k":-29,"name":"House organ","inst":"wtab","preset":"m_orgstab","note":60,"set":{"wt":"organ","pos":0.43,"lfoRate":0.4,"lamt":0,"penv":0,"pd":0.5,"uni":1,"det":12,"width":70,"cut":7000,"res":1,"fenv":0,"sub":0,"noise":0,"a":0.001,"d":0.8,"s":0,"r":0.12,"gain":0.53,"ftype":"lowpass"},"hold":1.5,"secs":1.5,"group":"Synths"},
 {"k":-30,"name":"Sync zap","inst":"wtab","preset":"n_syncpluck","note":60,"set":{"wt":"sync","pos":0.6,"lfoRate":0.4,"lamt":0,"penv":-70,"pd":0.1,"uni":1,"det":12,"width":70,"cut":6000,"res":2,"fenv":0,"sub":0,"noise":0,"a":0.001,"d":0.5,"s":0,"r":0.15,"gain":0.4,"ftype":"lowpass"},"hold":1.5,"secs":1.5,"group":"Synths"},
 {"k":-31,"name":"Full-on saw","inst":"plant","preset":"fullon","note":60,"set":{"w1":"sawtooth","w2":"sawtooth","morph":0.15,"uni":1,"det":6,"width":60,"cut":650,"res":6,"fenv":45,"a":0.002,"d":0.25,"s":0.75,"r":0.12,"lfo":5,"lamt":0,"space":0,"sub":0,"noise":0,"fm":0,"ratio":2,"gain":0.406,"pp":"fullon"},"hold":2,"secs":2,"group":"Synths"},
-{"k":-32,"name":"Bell pad","inst":"plant","preset":"m_bellpad","note":60,"set":{"w1":"sine","w2":"triangle","morph":0.2,"uni":1,"det":10,"width":100,"cut":9000,"res":1.2,"fenv":0,"a":0.6,"d":2.5,"s":0.5,"r":3.5,"lfo":0.1,"lamt":15,"space":0,"sub":0,"noise":0,"fm":42,"ratio":4,"gain":0.185,"pp":"m_bellpad"},"hold":3,"secs":3,"group":"Bells and keys"}
+{"k":-32,"name":"Bell pad","inst":"plant","preset":"m_bellpad","note":60,"set":{"w1":"sine","w2":"triangle","morph":0.2,"uni":1,"det":10,"width":100,"cut":9000,"res":1.2,"fenv":0,"a":0.6,"d":2.5,"s":0.5,"r":3.5,"lfo":0.1,"lamt":15,"space":0,"sub":0,"noise":0,"fm":42,"ratio":4,"gain":0.185,"pp":"m_bellpad"},"hold":3,"secs":3,"group":"Bells and keys"},
+{"k":-50,"name":"Balafon","inst":"perc","preset":"m_balafon","note":60,"hold":1.5,"secs":1.5,"group":"Bells and keys"},
+{"k":-51,"name":"French stab","inst":"plant","preset":"n_frenchtight","note":60,"hold":1.0,"secs":1.0,"group":"Synths"},
+{"k":-52,"name":"Jungle stab","inst":"plant","preset":"m_jungle","note":60,"hold":1.0,"secs":1.0,"group":"Synths"},
+{"k":-53,"name":"FM clav","inst":"vfm","preset":"m_clav","note":48,"hold":1.2,"secs":1.2,"group":"Bells and keys"},
+{"k":-54,"name":"Steel pan","inst":"mlth","preset":"m_steelpan","note":60,"hold":1.5,"secs":1.5,"group":"Bells and keys"},
+{"k":-55,"name":"Talking synth","inst":"acen","preset":"m_talkpad","note":48,"hold":3,"secs":3,"group":"Synths"},
+{"k":-56,"name":"Bowed bell","inst":"rmat","preset":"m_bowbell","note":60,"hold":3,"secs":3,"group":"Bells and keys"}
 ],"blends":[
 {"k":-13,"name":"Plucked voice","mix":{"a":-1,"b":-11,"m":0.7,"parts":{"attack":"a","tone":"mix","timing":"a","pitch":"none","level":"a"},"deep":false},"group":"Blends"},
 {"k":-14,"name":"Nasal clav","mix":{"a":-4,"b":-9,"m":0.6,"parts":{"attack":"a","tone":"mix","timing":"a","pitch":"none","level":"a"},"deep":false},"group":"Blends"},
@@ -48,5 +55,6 @@
 {"k":-46,"name":"Sung horn","mix":{"a":-10,"b":-11,"m":0.5,"parts":{"attack":"mix","tone":"mix","timing":"b","pitch":"b","level":"mix"},"deep":false},"loop":[0.4,0.5],"group":"Blends"},
 {"k":-47,"name":"Growling strings","mix":{"a":-27,"b":-12,"m":0.5,"parts":{"attack":"b","tone":"mix","timing":"b","pitch":"mix","level":"mix"},"deep":false},"loop":[0.4,0.5],"group":"Blends"},
 {"k":-48,"name":"Growling house organ","mix":{"a":-29,"b":-27,"m":0.45,"parts":{"attack":"a","tone":"mix","timing":"b","pitch":"none","level":"mix"},"deep":false},"loop":[0.4,0.5],"group":"Blends"},
-{"k":-49,"name":"Growling cello","mix":{"a":-27,"b":-6,"m":0.5,"parts":{"attack":"b","tone":"mix","timing":"b","pitch":"b","level":"mix"},"deep":false},"loop":[0.4,0.5],"group":"Blends"}
+{"k":-49,"name":"Growling cello","mix":{"a":-27,"b":-6,"m":0.5,"parts":{"attack":"b","tone":"mix","timing":"b","pitch":"b","level":"mix"},"deep":false},"loop":[0.4,0.5],"group":"Blends"},
+{"k":-57,"name":"Balafon clav","mix":{"a":-50,"b":-53,"m":0.5,"parts":{"attack":"a","tone":"mix","timing":"a","pitch":"none","level":"a"},"deep":false},"group":"Blends"}
 ]}

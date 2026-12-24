@@ -26,6 +26,7 @@
 #include "rest/rest_util.h"
 #include "samples/install.h"
 #include "similar/install.h"
+#include "timing/timing_util.h"
 #include "include/core/SkCanvas.h"
 
 namespace fn::rest {
@@ -812,6 +813,7 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
     if (!take(own, "Make step sequencer clip", m)) take(own, "Make a normal clip (keep the notes)", m);
   }
   m.add("Chords from this clip → chord lane", [ap, id] { chordsToLane(*ap, id); }, "Finds the chords and writes them on the chord lane");
+  if (c.midi) m.add("Make the tempo follow this clip…", [ap, id] { timing::openFollow(*ap, id); }, "Finds the beats in what was played freely and puts the song's bars onto them; it sounds as before", "=clip.tempoFollow");
   copyEntries(m, ap, id, own);
 
   if (!c.midi) {
@@ -832,6 +834,8 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
     drop(own, "Warp");
     m.sub("Warp markers and quantize", warpMenu(ap, id));
     m.sub("Groove", Menu{grooveMenu(ap, id, sel)}).tip = kGrooveTip;
+    m.add("Make the tempo follow this clip…", [ap, id] { timing::openFollow(*ap, id); }, "Finds the beats in a free recording and puts the song's bars onto them; the clip stays as it was played", "=clip.tempoFollow");
+    m.add("Line up with the lead…", [ap, id] { timing::openLineUp(*ap, id); }, "Moves the words of this clip onto the words of another track; the lead is not changed", "=clip.lineUp");
     m.sep();
     m.add("Split into stems…", [ap, id] {
       const song::Clip* c = clipOf(songOf(*ap), id);
@@ -945,6 +949,8 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
   own.erase(std::remove_if(own.begin(), own.end(), [](auto& k) { return k.label == "-"; }), own.end());
   if (!own.empty()) m.sep();
   for (auto& k : own) m.items.push_back(k);
+  if (const song::Clip* k = clipOf(songOf(*ap), id); k && k->midi)
+    m.add("Split into tracks…", [ap] { ap->frame().cmds.run("clip.splitVoices"); }, "Chords by voice, or a drum clip by drum: each on a new track with the same instrument", "=clip.splitVoices");
   const song::Clip* audioClip = clipOf(songOf(*ap), id);
   if (sim::SimilarFeature* sf = audioClip && !audioClip->midi ? ap->similar() : nullptr) {  // similar sounds: the clip's audio swapped for a sample that sounds like it
     Menu k;
