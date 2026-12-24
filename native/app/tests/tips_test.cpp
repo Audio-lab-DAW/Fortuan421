@@ -131,7 +131,7 @@ int main(int argc, char** argv) {
       settle(1 / 30.0);
       seen |= S->held();
       lit |= S->pressing() || S->anyKey();
-      if (film == t.id && i % 6 == 0) { char nm[80]; std::snprintf(nm, sizeof nm, "film-%s-%03d", t.id, n++); shot(nm); }
+      if (film == t.id && i % 2 == 0) { char nm[80]; std::snprintf(nm, sizeof nm, "film-%s-%03d", t.id, n++); shot(nm); }
       if (S->ending()) shot(std::string("tip-") + t.id);
     }
     check(S->rounds() > 0 && S->proved(), std::string(t.id) + ": " + t.title);
