@@ -679,6 +679,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void(int track, const std::string& fx)> onFair;  // Alt + click on an effect's on/off (devices, Mixer)
   std::function<void()> onSettle;                   // Stop, an edit, a value, another selected or armed track: what waits for quiet starts to count again (rest/autofreeze.h)
   std::function<void()> onSound;                    // task W1-E: what the song sounds like changed (any edit, the Mixer, undo, the loop)
+  std::function<void()> onAutoChanged;              // a line of automation was drawn or taken away: the devices' dials look at their lanes again
   std::function<void()> onSongChanged;              // stage 9: the devices dock reads the song again
   std::function<void(bool otherSong)> onBeforeLoad; // task ARA: the song's scene goes to the engine now (otherSong: not the song it plays)
   std::function<void()> onState;                    // play, loop, tool, Mixer... changed (the controllers' lights follow)
@@ -729,6 +730,7 @@ class ArrangeScreen : public View, public ClipsHost {
   HdrState hdrState(int track, int part) const;
   double volNow(const song::Track& t) const;    // where the track's volume (a gain) and pan (-1..1) stand at the playhead: its
   double panNow(const song::Track& t) const;    // automation's value, or its own when it has none or it is switched off
+  std::function<void()> onMix;      // a fader, pan, Mute, Solo or another part of the mix was changed in the Mixer or a track header (once, on release)
   std::function<void()> onNumbers;  // the playhead moved or the song changed: volumes and pans may stand elsewhere
   std::function<void(int track, int part, SkPoint at)> onHdrPart;  // freeze, effects off, output, sends, colour, phase, mono
   void toggleHdrWindow();

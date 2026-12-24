@@ -93,6 +93,7 @@ class View {
 
   // a modal layer before each layout: a window bigger than the space it has makes itself smaller
   virtual void fitTo(SkSize space) {}
+  bool wholeWindow = false;  // a layer that covers the window from edge to edge: the splash
   bool ownSize = false;  // a layer that keeps its size and is never drawn smaller: a plug-in's window lies over a view of the system's
 
   // ---- geometry after layout

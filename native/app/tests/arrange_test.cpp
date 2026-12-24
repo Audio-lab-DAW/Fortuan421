@@ -2226,6 +2226,21 @@ int main(int argc, char** argv) {
     const double at = A->playBeat();
     A->locate(2);
     check(std::fabs(shown() - due(2)) < 1e-6 && std::fabs(due(2) - due(at)) > 1e-3, "it follows the playhead while the song stands");
+    {  // a change made in the Mixer or a track header shows in the strip beside the devices at once
+      dev::TrackStrip* st = app.devicesDock()->strip();
+      const int ti = A->selTrack;
+      const double was = S->tracks[ti].pan;
+      const bool mute = S->tracks[ti].mute;
+      S->setTrackNum(ti, "pan", was > 0 ? -0.5 : 0.5);
+      A->mixer()->commit(false);
+      check(std::fabs(st->pan() - (was > 0 ? -0.5 : 0.5)) < 0.01, "the strip beside the devices follows the Mixer (" + std::to_string(st->pan()) + ")");
+      A->toggleTrack(ti, "mute");
+      check(st->muted() == !mute, "and Mute in a track header");
+      A->toggleTrack(ti, "mute");
+      S->setTrackNum(ti, "pan", was);
+      A->mixer()->commit(false);
+      check(st->muted() == mute && std::fabs(st->pan() - was) < 0.01, "and back");
+    }
     {  // the strip beside the devices shows the same number, and its wheel goes on from there
       const int was = A->selTrack;
       A->selectTrack(pad);

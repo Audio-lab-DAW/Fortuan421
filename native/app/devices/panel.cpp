@@ -2619,7 +2619,8 @@ void DevicePanel::selectTab(int i) {
 
 // the preset wheel: one step per wheel notch (or ~30 points of trackpad travel)
 bool PresetButton::scroll(const ScrollEvent& e, SkPoint) {
-  fAcc += std::fabs(e.dy) >= std::fabs(e.dx) ? e.dy : e.dx;
+  if (e.dy == 0 || std::fabs(e.dx) > std::fabs(e.dy)) return false;  // sideways moves the chain: a sound is never changed on the way
+  fAcc += e.dy;
   float step = e.precise ? 30.f : 1.f;
   while (std::fabs(fAcc) >= step) {
     int d = fAcc > 0 ? -1 : 1;  // wheel up = previous

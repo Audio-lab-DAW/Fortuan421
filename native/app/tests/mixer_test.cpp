@@ -486,6 +486,32 @@ int main(int argc, char** argv) {
     click(w.left() + fr.left() + 5, w.top() + fr.centerY());
     check(!S->tracks[0].fx[slot].on, "the slot's dot switches the effect off");
   }
+  {  // more effects than the channel has room for: "+3 more" lists the rest, a click goes to that device
+    const size_t n0 = S->tracks[0].fx.size();
+    for (int i = 0; i < 24; ++i) S->addFx(0, "comp", {});
+    M->commit(true);
+    settle(0.2);
+    s0 = M->strips()[0];
+    int more = 0;
+    while (more < 24 && s0->hit({s0->fxRect(more).centerX(), s0->fxRect(more).centerY()}).part == ui::MixerStrip::FxSlot) ++more;
+    int asked = 0;
+    std::string went;
+    const auto go0 = M->goDevice;
+    M->goDevice = [&](int, const std::string& id) { ++asked; went = id; };
+    const SkPoint q = at(s0, s0->fxRect(more));
+    click(q.x(), q.y());
+    settle(0.2);
+    check(M->lastLayer && app.ui().hasLayer(M->lastLayer) && more < 24, "+ more opens a list (" + std::to_string(more) + " have room)");
+    app.key({true, false, Key::Down, 0});
+    app.key({true, false, Key::Enter, 0});
+    settle(0.2);
+    check(asked == 1 && went == S->tracks[0].fx[(size_t)more].id, "its first line goes to the first effect that had no room");
+    M->goDevice = go0;
+    while (S->tracks[0].fx.size() > n0) S->removeFx(0, (int)S->tracks[0].fx.size() - 1);
+    M->commit(true);
+    settle(0.2);
+    s0 = M->strips()[0];
+  }
   S->removeFx(0, slot);
   M->commit(true);
   check(S->tracks[0].fx.size() == nfx, "remove takes it out again");
