@@ -25,6 +25,7 @@
 #include "json.h"
 #include "devices/mods.h"
 #include "devices/panel.h"
+#include "devices/preset_wheel.h"
 #include "mixer/mixer.h"
 #include "rest/autofreeze.h"
 #include "sha256.h"
@@ -346,6 +347,8 @@ void AppCore::wireSettings() {
     ui::waveHover = p.flag("look.waveHover");
     dev::sketches = p.flag("look.sketches");
     dev::ModPicture::orbit = p.flag("look.lfoOrbit");
+    dev::pickerLook = {p.text("picker.size") == "compact", p.flag("picker.columns"), p.flag("picker.soft") && !p.flag("performance.lightest"), p.flag("picker.ticks"),
+                       p.flag("picker.bounce"), (float)p.number("picker.dim") / 100};
     ui::LoudModel::settle = p.flag("look.loudSettle");
     fArr->shrinkBar(p.flag("look.barShrink"));
     fArr->mixerLook(p.text("look.mixerButton"));
@@ -353,7 +356,7 @@ void AppCore::wireSettings() {
   };
   look();
   p.observe([this, look](const std::string& id) {
-    if (id != "look.density" && id != "look.clipAlpha" && id != "look.caliper" && id != "look.waveScale" && id != "look.waveTone" && id != "look.waveHover" && id != "look.sketches" && id != "look.lfoOrbit" && id != "look.loudSettle" && id != "look.barShrink" && id != "look.mixerButton" && id.rfind("look.grid", 0) != 0) return;
+    if (id != "look.density" && id != "look.clipAlpha" && id != "look.caliper" && id != "look.waveScale" && id != "look.waveTone" && id != "look.waveHover" && id != "look.sketches" && id != "look.lfoOrbit" && id != "look.loudSettle" && id != "look.barShrink" && id != "look.mixerButton" && id.rfind("look.grid", 0) != 0 && id.rfind("picker.", 0) != 0 && id != "performance.lightest") return;
     look();
     fUi.invalidateAll();
   });

@@ -514,7 +514,7 @@ void testFloating(const std::string& out) {
     a.surf->readPixels(b, 0, 0);
     return b;
   };
-  auto levels = [&](const char* name) {
+  auto levels = [&](const char* name, bool mustBeBehind = true) {  // the bar's islands may stand beside the levels
     const SkBitmap quiet = shot(0), loud = shot(0.95f);
     a.png(name);
     int over = 0, open = 0, behind = 0;
@@ -529,7 +529,7 @@ void testFloating(const std::string& out) {
         (under ? over : open) += lit;
       }
     }
-    check(open > 100 && behind > 100 && over == 0, std::string(name) + ": levels stay behind the floating panels, " + std::to_string(over) + " of " + std::to_string(behind) + " pixels over them, " + std::to_string(open) + " in the clear");
+    check(open > 100 && (behind > 100 || !mustBeBehind) && over == 0, std::string(name) + ": levels stay behind the floating panels, " + std::to_string(over) + " of " + std::to_string(behind) + " pixels over them, " + std::to_string(open) + " in the clear");
     shot(0);
   };
   levels("float-levels.png");
@@ -547,7 +547,7 @@ void testFloating(const std::string& out) {
   a.app->showDevices(false);
   A->showMap(false);
   a.settle(0.5);
-  check(std::fabs(A->timeline()->winArea().bottom() - a.H) < 1 && W.floating.rects.size() == 1, "without the Map the tracks reach the window's foot behind the transport bar");
+  check(std::fabs(A->timeline()->winArea().bottom() - a.H) < 1 && W.floating.rects.size() == 3, "without the Map the tracks reach the window's foot behind the transport bar's three islands");
   a.png("float-bar.png");
   {  // the bar is frosted glass (grain, colour split, bevelled rim): what a repaint of the whole bar costs beside the plain soft glass
     const SkRect bar2 = A->transportRow()->children()[0]->winRect();
@@ -567,7 +567,7 @@ void testFloating(const std::string& out) {
     check(grain > 200 && off(rimPlain, px(bar2.left() + 60, bar2.top() + 1)) > 4, "the transport bar is frosted glass: grain and a lit rim (" + std::to_string(grain) + " grains along the top)");
     a.png("float-bar-frost.png");
   }
-  levels("float-bar-levels.png");
+  levels("float-bar-levels.png", false);
   {  // the hidden Map comes up while the pointer rests at the window's foot, and moves nothing
     auto move = [&](float x, float y) { a.app->pointer({PointerEvent::Move, x, y}); };
     auto up = [&] { return A->mapUp() && !A->mapPanel()->hidden(); };
@@ -641,11 +641,21 @@ void testFloating(const std::string& out) {
     const SkRect R = A->ruler()->winArea(), modes = at("view.arrange"), live = at("view.live");
     check(std::fabs(T.right() - follow.right() - 8) < 4 && follow.left() >= at("top.toolRight").right() && std::fabs(follow.centerY() - at("top.toolRight").centerY()) < 1, "Follow is the last button at the right end, after the tools");
     check(in({3, R.top() + 8}, A->ruler()) && in({a.W - 3.f, R.top() + 8}, A->ruler()) && in({live.right() + 12, R.top() + 8}, A->ruler()), "the ruler goes from edge to edge, behind what floats over it");
-    {  // the playhead's head on the ruler: plain white, also while the view follows
+    {  // the playhead's head on the ruler: see-through in the middle, nothing drawn in it, also while the view follows
       const float hx = T.left() + float((A->beatNow() - A->view().x0) * A->view().ppb), hy = R.top() + ui::ArrRuler::kRowA;
-      int white = 0, all = 0;
-      for (float dx : {-3.f, -2.f, -1.f, 1.f, 2.f, 3.f}) for (float dy = 2; dy <= 7; ++dy) { ++all; white += off(px(hx + dx, hy + dy), SK_ColorWHITE) < 12; }
-      check(A->follow && white == all, "the playhead's head is plain white (" + std::to_string(white) + " of " + std::to_string(all) + " points)");
+      auto lum = [&](float x, float y) { const SkColor c = px(x, y); return (SkColorGetR(c) * 3 + SkColorGetG(c) * 6 + SkColorGetB(c)) / 10; };
+      int white = 0, dark = 0, all = 0;
+      for (float dx : {-3.f, -2.f, -1.f, 1.f, 2.f, 3.f})
+        for (float dy = 2; dy <= 7; ++dy) {
+          ++all;
+          white += off(px(hx + dx, hy + dy), SK_ColorWHITE) < 12;
+          dark += lum(hx + dx, hy + dy) + 6 < lum(hx + dx - 14, hy + dy);  // the old follow mark was nearly black
+        }
+      check(A->follow && white < all / 3, "the playhead's head is see-through in the middle (" + std::to_string(white) + " of " + std::to_string(all) + " points are white)");
+      check(dark == 0, "nothing is drawn in the playhead's head (" + std::to_string(dark) + " dark points)");
+      int rim = 0;
+      for (float dy = 2; dy <= 7; ++dy) rim += lum(hx - 5.5f, hy + dy) > lum(hx - 14, hy + dy) + 40 || lum(hx - 5, hy + dy) > lum(hx - 14, hy + dy) + 40;
+      check(rim >= 4, "and it has a clear rim (" + std::to_string(rim) + " of 6 rows)");
     }
     check(modes.top() > R.top() && modes.bottom() < R.bottom() && modes.left() < 12 && in({modes.centerX(), modes.centerY()}, A->findControl("view.arrange")->view), "Arrange, Clips and Live float over the ruler, at the far left");
     {
@@ -706,7 +716,9 @@ void testFloating(const std::string& out) {
       A->scrollBy(-1e5f, 0);
       a.settle(0.3);
     }
-    check(in({back.centerX(), back.centerY()}, A->transportRow()) && std::fabs(back.right() - rec.left()) < 6 && std::fabs(back.centerY() - rec.centerY()) < 1, "Back to automation and Record automation stand together on the transport bar");
+    // one pill (Ilja, 23 Dec 2026): Back to automation is a part of it that shows only while a lane is off
+    check(A->backButton()->hidden() && A->backButton()->parent() == A->recButton()->parent() && in({rec.centerX(), rec.centerY()}, A->transportRow()),
+          "Back to automation and Record automation are one pill on the transport bar; Back waits until a lane is off");
     for (const char* id : {"top.snap", "top.drag", "top.toolLeft", "top.toolRight", "top.follow"})
       {
         const SkRect r = at(id);
@@ -815,7 +827,7 @@ void testFloating(const std::string& out) {
   // Settings > Layout with the devices over the tracks: a row of its own as before, nothing goes on behind it
   a.app->frame().prefs.set("layout.order", frame::Json(std::string("fx,arr,tr,map")));
   a.settle(0.5);
-  if (D->winRect().top() < A->timeline()->winRect().top()) check(W.floating.rects.size() == 1, "devices above the tracks do not float");
+  if (D->winRect().top() < A->timeline()->winRect().top()) check(W.floating.rects.size() == 3, "devices above the tracks do not float: the bar's three islands alone");
   a.png("float-top.png");
   a.app->frame().prefs.reset("layout.order");
   {  // a dark, nearly empty song: the frosted bar is still seen as a pane of its own, lighter than what is behind it
@@ -831,7 +843,7 @@ void testFloating(const std::string& out) {
     int pane = 0, behind = 0;
     int rim = 0;
     for (float x = bar.left() + 30; x < bar.right() - 30; x += 7) { rim += std::max(lum(x, bar.top()), std::max(lum(x, bar.top() + 1), lum(x, bar.top() + 2))); pane += lum(x, bar.top() + 5); behind += lum(x, bar.top() - 14); }
-    check(rim > behind * 1.3 && pane <= behind * 1.15, "on an empty song the bar is dark glass with a light upper rim, no white veil (rim " + std::to_string(rim) + ", pane " + std::to_string(pane) + ", behind " + std::to_string(behind) + ")");
+    check(rim <= behind * 1.1 && pane <= behind * 1.15, "on an empty song the bar is dark glass with no light outline and no white veil (rim " + std::to_string(rim) + ", pane " + std::to_string(pane) + ", behind " + std::to_string(behind) + ")");
     e.png("float-bar-empty.png");
   }
 }

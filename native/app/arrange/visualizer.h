@@ -38,6 +38,7 @@ class Visualizer {
   std::function<void()> wakeUp;
   std::function<void()> onChange;       // the state changed: keep it
   std::function<MenuItem()> mapItem;    // the Map's own switch, first in the menu
+  std::function<void(std::vector<MenuItem>&)> panelItems;  // more panels, after the Visualizer's own switch
   const VizState& state() const { return fS; }
   VizPanel* panel() const { return fPanel; }
 

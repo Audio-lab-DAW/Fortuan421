@@ -133,6 +133,7 @@ class FileServices {
   void quickExport(bool stems);  // straight to the save dialog, with the settings the Export window has now
   void exportAgain();  // the last export of this song once more, with the choices of now, under the next version number
   void saveAs(std::function<void(bool saved)> done = nullptr);
+  std::function<void()> onSavedAs;  // the song has a new name and place (its tab says so)
   void importAudio();
   // "Load a file" of the Sampler: the file becomes the song's own audio, done gets its id (not called when nothing was loaded)
   void importSample(std::function<void(const std::string& id)> done);

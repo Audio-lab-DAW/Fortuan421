@@ -230,7 +230,10 @@ void playheadLook(const P& p, SkColor col, float w, int style = 1) {
   p.rows(-18, -4.5f, 36, 3, 4, 1.5f, false);
   if (style == 2) p.line(2, -12, 2, 12, withAlpha(col, 0.3f), w + 5);
   p.line(2, style == 0 ? -7 : -12, 2, 12, col, w);
-  if (style == 0) p.poly({{-2.5f, -12}, {6.5f, -12}, {6.5f, -8.5f}, {2, -5}, {-2.5f, -8.5f}}, col, 1, true);
+  if (style == 0) {  // the ruler's marker: see-through with a rim, as the app draws it
+    p.poly({{-2.5f, -12}, {6.5f, -12}, {6.5f, -8.5f}, {2, -5}, {-2.5f, -8.5f}}, withAlpha(col, 0.26f), 1, true);
+    p.poly({{-2.5f, -12}, {6.5f, -12}, {6.5f, -8.5f}, {2, -5}, {-2.5f, -8.5f}}, col, 1, false, true);
+  }
 }
 void click(const P& p, int with) {  // the metronome, with what it plays along to
   p.metro(-7, 0, p.face, p.hi);
@@ -292,6 +295,13 @@ const std::map<std::string, Entry>& table() {
       {"look.gridCross", {"Grid numbers", [](const P& p) { for (int i = 0; i < 3; ++i) { p.line(-12 + i * 12, -11, -12 + i * 12, 11, p.dim(p.lo, 0.7f), 1); p.line(-19, -7 + i * 7, 19, -7 + i * 7, p.dim(p.lo, 0.7f), 1); } p.box(1, -6, 15, 9, p.unit, 2); p.text("5·2", 8.5f, 1, 8, p.t.bg, true); }}},
       {"look.waveHover", {"Quiet waves grow", [](const P& p) { p.bars(-19, 0, 5, 3.3f, 2, p.dim(p.trk, 0.8f), 3); p.bars(0, 0, 6, 3.3f, 2, p.trk, 16, 1); p.pointer(8, 3, p.hi); }}},
       {"look.sketches", {"Sketch drawings", [](const P& p) { SkPathBuilder b; for (int i = 0; i <= 60; ++i) { const float a = i * 0.26f, r = 1 + i * 0.19f; if (i) b.lineTo(p.cx + std::cos(a) * r, p.cy + std::sin(a) * r); else b.moveTo(p.cx + r, p.cy); } p.c->drawPath(b.detach(), P::pen(p.dim(p.hi, 0.75f), 1)); p.text("+", 15, 4, 12, p.acc, true); }}},
+      // the preset picker (devices/preset_wheel.cpp): the list that fades out, the groups beside it, its marks
+      {"picker.size=full", {"Full", [](const P& p) { for (int i = -3; i <= 3; ++i) { const float k = 1 - std::abs(i) * 0.2f; p.line(-13 * k, i * 3.6f, 13 * k, i * 3.6f, i ? p.dim(p.hi, k * 0.8f) : p.acc, i ? 1.3f : 2); } }}},
+      {"picker.size=compact", {"Compact", [](const P& p) { for (int i = -1; i <= 1; ++i) { const float k = 1 - std::abs(i) * 0.25f; p.line(-9 * k, i * 3.6f, 9 * k, i * 3.6f, i ? p.dim(p.hi, k * 0.8f) : p.acc, i ? 1.3f : 2); } }}},
+      {"picker.columns", {"Groups beside", [](const P& p) { for (int c = -2; c <= 2; ++c) { const float k = 1 - std::abs(c) * 0.28f, x = c * 9.5f * (1 - std::abs(c) * 0.08f); for (int i = -2; i <= 2; ++i) p.line(x - 3.6f * k, i * 3.4f * k, x + 3.6f * k, i * 3.4f * k, !c && !i ? p.acc : p.dim(c ? p.lo : p.hi, k), !c && !i ? 1.8f : 1.2f); } }}},
+      {"picker.soft", {"Far out of focus", [](const P& p) { for (int i = -3; i <= 3; ++i) { const float d = (float)std::abs(i); p.line(-12, i * 3.6f, 12, i * 3.6f, i ? p.dim(p.hi, 0.75f - d * 0.2f) : p.acc, i ? 1.2f + d * 0.9f : 2); } }}},
+      {"picker.ticks", {"Marks", [](const P& p) { for (int i = -3; i <= 3; ++i) { const float w = (i + 4) % 4 ? 4 : 8; p.line(-16, i * 3.6f, -16 + w, i * 3.6f, p.unit, 1.2f); p.line(-3, i * 3.6f, 15, i * 3.6f, i ? p.dim(p.hi, 0.75f - std::abs(i) * 0.15f) : p.acc, i ? 1.2f : 2); } }}},
+      {"picker.bounce", {"Click into place", [](const P& p) { p.line(-14, 0, 14, 0, p.acc, 2); p.line(-11, -6, 11, -6, p.dim(p.hi, 0.6f), 1.2f); p.line(-11, 6, 11, 6, p.dim(p.hi, 0.6f), 1.2f); p.arrow(18, -9, 18, -1, p.unit, 2.8f, 1.3f); p.line(15, 3, 21, 3, p.unit, 1.2f); }}},
       {"look.mixerButton=line", {"Name and level", [](const P& p) { p.key(-18, -8, 36, 16, p.face); p.text("MIXER", 0, -0.5f, 7.5f, p.hi, true); p.line(-12, 2.5f, 8, 2.5f, p.ok, 1.4f); p.line(-12, 5, 3, 5, p.ok, 1.4f); }}},
       {"look.mixerButton=faders", {"Faders", [](const P& p) { p.key(-18, -8, 36, 16, p.face); for (int i = 0; i < 5; ++i) { p.line(-12 + i * 6, -5, -12 + i * 6, 4, p.lo, 1); p.box(-14 + i * 6, -3 + (i * 3) % 5, 4, 2.4f, p.hi, 1); } }}},
       {"look.mixerButton=bars", {"Level bars", [](const P& p) { p.key(-18, -8, 36, 16, p.face); for (int i = 0; i < 7; ++i) { const float h = 3 + (i * 5) % 8; p.box(-14 + i * 4.2f, 5 - h, 3, h, p.ok, 1); } }}},

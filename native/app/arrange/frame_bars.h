@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "arrange/map_wave.h"
+#include "core/ui/anim.h"
 #include "core/ui/materials.h"
 #include "core/ui/widgets.h"
 #include "song/engine.h"
@@ -120,10 +121,12 @@ class LocatorLcd : public View {
 class TempoLcd : public NumberField {
  public:
   // the web app's tempo box with − and + beside the number (one BPM a click; the middle drags or types as before)
-  TempoLcd() : NumberField(120, 20, 999, "BPM", 2) { width(84); height(28); }
+  TempoLcd() : NumberField(120, 20, 999, "BPM", 2) { width(86); height(32); }
+  bool boxed = false;  // it stands in a box that draws the screen (with the metronome beside it)
   void paint(SkCanvas* c, const Ctx& x) override;
   bool tick(double now) override;
-  void stilled() override { fShown = -1; fTickAt = -1; fDrawn = -1; }
+  void stilled() override { fShown = -1; fTickAt = -1; fDrawn = -1; fOpen.end(); }
+  float opened() const { return fOpen.to; }  // 1 = −, + and the ruler show (under the pointer, while it is changed)
   double shown() const { return fShown < 0 ? value() : fShown; }  // where the ruler stands now (it glides to the tempo)
   bool pointer(const PointerEvent& e, SkPoint p) override;
   std::function<void(SkPoint)> onMenu;  // task RST-A: right-click
@@ -134,15 +137,22 @@ class TempoLcd : public NumberField {
   double fShown = -1;   // the tempo the ruler shows; -1 = the tempo itself
   double fTickAt = -1;  // the last step's time
   double fDrawn = -1;   // where the ruler stood in the last picture
+  Glide fOpen;
+  double fNow = 0;
 };
 
 // a time in seconds as the clock shows it: hms 00:01:02.345, ms 1:02.345, tc 00:01:02:10 (30 frames a second)
 std::string clockText(double seconds, const std::string& format);
 
-// BAR position (with the sixteenths ruler) and the time, side by side (the page's .lcd.mdtk pair)
+// BAR position and the time, T+ (Ilja's picks PT4 and PT2, 23 Dec 2026). Wide: two boxes side by side, a small word under
+// every number saying what it counts (bar, beat, 16th, tick; h, min, sec, ms). A window with less room: both stacked in one
+// box, the bars on top. The tick strips at the foot of the boxes scroll with the playhead in both forms.
 class ArrClock : public View {
  public:
+  static constexpr float kBarW = 132, kTimeW = 146, kBetween = 5, kWide = kBarW + kBetween + kTimeW, kStack = 138, kTall = 32;
   ArrClock();
+  void setStacked(bool on);
+  bool stacked() const { return fStacked; }
   std::function<void()> onBar;  // a click on the BAR box
   void set(double beat, const song::Song* song);
   void paint(SkCanvas* c, const Ctx& x) override;
@@ -161,7 +171,8 @@ class ArrClock : public View {
   // roll by how far it moved, at most 3 points a frame (bigger steps would look like jitter or like running backwards)
   double fPrev = -1, fPend = 0, fPos = 0;
   float stripSpan() const { return std::max(2.5f, fCells * 2.5f); }  // one bar in points
-  float fTextEnd = 0;  // where the time's text ends (the strip fades in after it)
+  bool fStacked = false;
+  View* fBarBox = nullptr;
   void stripRects(SkRect& a, SkRect& b) const;
 };
 
