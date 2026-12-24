@@ -541,6 +541,7 @@ const BarLine kBar[] = {
 
     // ---------------------------------------------------------------- Help: learning, the performance test, repairs
     menu("Help"),
+    item("Tips…", "help.tips"),
     item("Lessons…", "help.lessons"),
     item("Guided Tour", "help.tour"),
     item("Tutorial Mode", "help.tutorial"),

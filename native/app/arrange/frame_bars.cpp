@@ -1177,12 +1177,12 @@ void ArrangeScreen::buildTopBar() {
   hp->grow();
   fHelpBtn = hp;
   hp->onFn = [this] { return tutorial() != nullptr; };
-  hp->tip = "Tutorial mode: point at any button or area and an arrow explains what it does. Right-click: lessons, tour, shortcuts, what is new";
+  hp->tip = "Tutorial mode: point at any button or area and an arrow explains what it does. Right-click: tips, lessons, tour, shortcuts, what is new";
   hp->onClick = [this] { toggleTutorial(); };
   hp->onRightClick = [this, hp] {
     SkRect r = hp->winRect();
     auto R = [this](const char* id) { return [this, id] { if (runCmd) runCmd(id); }; };
-    openMenu(*window(), menuOf({{"Lessons…", R("help.lessons")}, {"Guided tour", R("help.tour")}, {"Keyboard shortcuts", R("help.shortcuts")},
+    openMenu(*window(), menuOf({{"Tips…", R("help.tips")}, {"Lessons…", R("help.lessons")}, {"Guided tour", R("help.tour")}, {"Keyboard shortcuts", R("help.shortcuts")},
                                 {"Command palette", R("help.palette")}, {"What is new", R("help.whatsNew")}, {"Report a problem", R("help.report")}}),
              {r.right() - 180, r.bottom() + 2});
   };
