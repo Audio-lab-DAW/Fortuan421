@@ -188,6 +188,7 @@ std::vector<Pt> relayPoints(std::vector<Pt> p, const std::vector<TimeSeg>& segsI
       for (int k = 0; k <= 32; ++k) { Pt x; x.b = p[i].b + (p[i + 1].b - p[i].b) * k / 32; x.v = p[i].v + (p[i + 1].v - p[i].v) * crvF(k / 32.0, p[i].c); run.push_back(x); }
     } else run = bake({p[i], p[i + 1]});
     run.front().raw = p[i].raw;
+    run.front().r = p[i].r;
     const std::vector<Pt> flat = run;
     for (double e : in) {
       if (std::any_of(run.begin(), run.end(), [&](const Pt& x) { return std::fabs(x.b - e) < 1e-6; })) continue;
@@ -313,6 +314,7 @@ bool Song::relayTime(const std::vector<TimeSeg>& in, const char* label) {
   for (size_t i = 0; i < T.size(); ++i) {
     const std::vector<Value> cl = items(T.at(i).get("clips"));
     if (!cl.empty()) { t.set(clipsP((int)i), fm::makeArr(relayClips(cl, segs))); any = true; }
+    if (const Value tv = relayVersions(T.at(i), segs); tv.isObj()) { t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)i), Seg::key(K("tv"))}, tv); any = true; }
     const Value tk = T.at(i).get("tk");  // loop takes: the folder starts where its clips went
     if (tk.isObj() && tk.get("a").isNum())
       for (auto& [at, copy] : placesOf(segs, num(tk.get("a"))))

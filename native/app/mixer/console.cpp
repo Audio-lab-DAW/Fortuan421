@@ -343,6 +343,10 @@ void MixerStrip::placeConsole() {
   }
   // from the bottom up: the buttons, the volume as a number, the level
   constexpr float bh = 16, g = 3;
+  if (o.impact && !fShortMaster && h >= 200) {  // the performance impact, at the foot of every channel
+    fImpact = SkRect::MakeLTRB(kIn + 1, bottom - 1 - kImpactH, W - kIn - 1, bottom - 1);
+    bottom = fImpact.top() - 3;
+  }
   if (!master() && o.buttons) {
     const bool arm = t && t->kind != "group" && t->kind != "return" && !slim();
     const int n = arm ? 3 : 2;
@@ -655,7 +659,7 @@ void MixerStrip::paintConsole(SkCanvas* c, const Ctx& x, Lit& lit) {
     for (int i = 0; i < fSendRows && i < (int)rets.size(); ++i) {
       const song::Track& R = S->tracks[rets[i]];
       const SkRect r = sendRect(i);
-      const double lv = (fDrag == Send && fDragIndex == i && fLiveSend >= 0) ? fLiveSend : sendLevel(*t, R.id);
+      const double lv = sendShown(i, R.id);
       const bool pre = sendPre(*t, R.id);
       // the amount as a bar over the whole width in the return's colour, the name inside it; in the hand the amount stands in the name's place
       const SkRect bar = sendBar(r);
@@ -792,6 +796,7 @@ void MixerStrip::paintConsole(SkCanvas* c, const Ctx& x, Lit& lit) {
       drawTxt(c, x, k.t, numR - txtW(x, k.t, 9, false, true), std::min(yy + 3.2f, rail.bottom()), 9, k.db == 0 ? ink : lab, 99, false, true);
     }
   }
+  if (!fImpact.isEmpty()) paintImpact(c, x);
   if (!fNum.isEmpty()) drawTxt(c, x, dbText(gain()), fFader.centerX(), fNum.top() + 10.8f, 10, sel ? ink : lab, fNum.width(), true, true);
   if (!fOpenReads.isEmpty()) paintOpenReads(c, x);
   if (!fPeak.isEmpty()) {

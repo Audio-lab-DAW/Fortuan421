@@ -405,6 +405,9 @@ struct MenuItem {
   std::function<void(SkCanvas*, SkPoint, SkColor)> icon;  // paints it: canvas, centre, ink
   bool onOff = false;              // a switch at the right end, on when `checked`
   std::string tip;                 // what the entry does, as a tooltip
+  std::string value;               // a read-out at the right end ("12%"), plain text
+  float bar = -1;                  // 0..1: a thin bar under the words, to compare the rows of a list (-1 = none)
+  SkColor barCol = 0;
 };
 // returns the menu layer. from = the open layer it belongs to: that one stays open (default: the window just pressed)
 View* openMenu(Window& w, std::vector<MenuItem> items, SkPoint at, View* from = nullptr);

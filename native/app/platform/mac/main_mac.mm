@@ -33,6 +33,7 @@
 #include "fn_preview.h"
 #include "core/app_core.h"
 #include "core/safe_text.h"
+#include "places/scan.h"
 #include "core/sound_page.h"
 #include "frame/relaunch.h"
 #include "core/shader_cache.h"
@@ -466,6 +467,10 @@ class MacWindow : public fn::Host {
   NSRect imeRect = NSMakeRect(40, 200, 10, 20);  // view points (flipped), from the focused text field's caret
   void setTextInputRect(float x, float y, float w, float h) override { imeRect = NSMakeRect(x, y, w, h); }
   std::string ownSettings;  // the self-tests' own settings folder: they must never touch the user's settings or crash marks
+  std::string libraryDir() override {
+    const std::string home = fn::places::homeFolder();
+    return !ownSettings.empty() || home.empty() ? fn::Host::libraryDir() : home + "/Music/Fortuan/User Library";
+  }
   std::string settingsDir() override {
     if (!ownSettings.empty()) {
       [NSFileManager.defaultManager createDirectoryAtPath:@(ownSettings.c_str()) withIntermediateDirectories:YES attributes:nil error:nil];
@@ -484,6 +489,18 @@ class MacWindow : public fn::Host {
 #else
   std::string appPath() override { return installed ? std::string(NSBundle.mainBundle.bundlePath.UTF8String) : std::string(); }
 #endif
+  bool moveToTrash(const std::string& path) override {
+    @autoreleasepool {
+      NSURL* u = [NSURL fileURLWithPath:@(path.c_str())];
+      return [[[NSFileManager alloc] init] trashItemAtURL:u resultingItemURL:nil error:nil];
+    }
+  }
+  bool appRunning(const std::string& path) override {
+    NSURL* u = [NSURL fileURLWithPath:@(path.c_str())].URLByResolvingSymlinksInPath;
+    for (NSRunningApplication* a in NSWorkspace.sharedWorkspace.runningApplications)
+      if ([a.bundleURL.URLByResolvingSymlinksInPath.path isEqualToString:u.path]) return true;
+    return false;
+  }
   sk_sp<SkFontMgr> fontMgr() override { return fm; }
   std::string backendName() override { return "Metal"; }
 #ifdef FN_PREVIEW
@@ -947,6 +964,12 @@ static SEL editInSheet(fn::Command c) {
     if (SEL s = editInSheet((fn::Command)item.tag)) [NSApp sendAction:s to:nil from:item];
     return;
   }
+  // Cmd+E from the keyboard goes the way of a key: while it is held, the arrows chop (ease/holds.cpp)
+  NSEvent* e = NSApp.currentEvent;
+  if (_main && _main->core && item.tag == (NSInteger)fn::Command::SplitAtPlayhead && e.type == NSEventTypeKeyDown) {
+    _main->core->key({true, (bool)e.isARepeat, keyOf(e), modsOf(e.modifierFlags), posOf(e), padOf(e)});
+    return;
+  }
   if (_main && _main->core) _main->core->command((fn::Command)item.tag);
 }
 - (BOOL)validateMenuItem:(NSMenuItem*)item {
@@ -1242,6 +1265,11 @@ int main(int argc, const char* argv[]) {
     mw.halfRes = mw.core->frame().prefs.flag("performance.halfRes");
     mw.updateDrawableSize();
     if (!behind) [NSApp activateIgnoringOtherApps:YES];
+    // macOS keeps the release of a key to itself while Command is held: a held Cmd+E (chop) has to end there too
+    [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyUp handler:^NSEvent*(NSEvent* e) {
+      if ((e.modifierFlags & NSEventModifierFlagCommand) && e.window == mw.window) [mw.view keyUp:e];
+      return e;
+    }];
 #ifdef FN_PREVIEW
     if (selftestWindow.empty()) { noteTouches(); startFollower(); }
 #endif

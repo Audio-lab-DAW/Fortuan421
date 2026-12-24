@@ -399,6 +399,7 @@ void ArrTimeline::cutNow() {
 }
 
 bool ArrTimeline::cancelHand() {  // Esc while the scissors' line is out: nothing is cut
+  if (quickCancel()) return true;
   if (fG != G::Cut) return false;
   invalidate(cutRect().makeOutset(4, 4));
   fG = G::None;

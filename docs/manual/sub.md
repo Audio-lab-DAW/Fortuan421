@@ -11,11 +11,11 @@
 2. **Watch the live picture** on the left:
    - **Top third:** one cycle of the waveform, a dashed **start** line showing **Start phase** when **Same start** is on, and a **Peak** readout in dB at the top right (it turns red if your level is about to clip above `0 dB`).
    - **Bottom two-thirds:** bar chart of the fundamental note and each of its overtones (`2` to `9` labelled) from **20 Hz to 2 kHz**, against note names above and Hz below (with dashed guide lines at **30**, **40**, and **60 Hz**). The shaded red area below **120 Hz** is marked **Small speakers cannot play this** — any bar to the right of that zone is what phones and laptops will actually hear.
-   - **Click the picture** (or press **Play** in the title bar) at any time to hear the last played note (defaults to low **G1 / 49.0 Hz** so you hear real sub weight rather than middle C).
+   - **Click the picture** (or press **Play** in the title bar) at any time to hear the last played note (defaults to low **G0 / 49.0 Hz** so you hear real sub weight rather than middle C).
 3. **Shape the core with the top 8 knobs**: **Shape**, **2nd**, **3rd**, and **Phones** add controlled warmth and phone visibility; **Attack**, **Decay**, **Sustain**, and **Release** shape the envelope.
 4. **Switch the two lower tabs** for extra colour, drive, filters, stereo top, and kick ducking (**Tone**) or 808 pitch drops, slides, phase lock, octave shift, and equal-loudness balance (**Pitch and level**).
 
-Tip: real club sub lives around **C2 to C3** (`33` to `65 Hz`, with the sweet spot around `40` to `55 Hz`). Sub plays **one note at a time** (monophonic), so overlapping bass notes never clash into low-end mud.
+Tip: real club sub lives around **C0 to C1** (`33` to `65 Hz`, with the sweet spot around `40` to `55 Hz`). Sub plays **one note at a time** (monophonic), so overlapping bass notes never clash into low-end mud.
 
 ## What each control does, in sound terms
 
@@ -54,7 +54,7 @@ Tip: real club sub lives around **C2 to C3** (`33` to `65 Hz`, with the sweet sp
 - **Glide** *(knob, `0 ms to 1.00 s`, default `60 ms`)*: how long the pitch slide lasts when **Glide** mode is **Legato** or **Always**.
 - **Start phase** (`0° to 360°`, default `0°`): exact point on the waveform cycle where each note starts when **Same start** is **on**. `0°` starts at zero crossing going up (cleanest, click-free); `90°` starts at the waveform peak for an extra punchy click.
 - **Velocity** (`0 to 100 %`, default `30 %`): how strongly note velocity changes loudness. Set to `0 %` if you want every sub note locked to the exact same volume.
-- **Key level** (`0 to 100 %`, default `0 %`): makes lower notes louder and higher notes quieter around `G1` (`49 Hz`), by up to `10 dB` per octave (capped at `±12 dB`), compensating for how the ear hears deeper notes as quieter at club volume. Watch the **Peak** readout in the top right of the picture, as low notes rise quickly.
+- **Key level** (`0 to 100 %`, default `0 %`): makes lower notes louder and higher notes quieter around `G0` (`49 Hz`), by up to `10 dB` per octave (capped at `±12 dB`), compensating for how the ear hears deeper notes as quieter at club volume. Watch the **Peak** readout in the top right of the picture, as low notes rise quickly.
 - **Gain** *(device frame bar, `−24 to +24 dB`, default `0 dB`)*: trims or boosts Sub's overall output level (reflected live in the picture's **Peak** readout).
 
 ### Built-in presets (25)
@@ -71,7 +71,7 @@ Tip: real club sub lives around **C2 to C3** (`33` to `65 Hz`, with the sweet sp
 
 ## Four quick recipes (starting points)
 
-1. **Warm club sub that translates to laptops.** Start from **Pure sine sub** (or load **Club > Warm club sub**): set **2nd** `12 %`, **3rd** `6 %`, **Phones** `35 %`, **Drive** `15 %`, **Asymmetry** `30 %`, **Tone** `400–1200 Hz`, **Attack** `4 ms`, **Release** `60 ms`, **Velocity** `0 %`. Click **Duck to kick** if your kick hits every beat. Play sustained notes in **C2–C3**.
+1. **Warm club sub that translates to laptops.** Start from **Pure sine sub** (or load **Club > Warm club sub**): set **2nd** `12 %`, **3rd** `6 %`, **Phones** `35 %`, **Drive** `15 %`, **Asymmetry** `30 %`, **Tone** `400–1200 Hz`, **Attack** `4 ms`, **Release** `60 ms`, **Velocity** `0 %`. Click **Duck to kick** if your kick hits every beat. Play sustained notes in **C0–C1**.
 2. **Classic sliding trap 808 with knock.** Load **808 and trap > 808 long** (or **808 with knock**): **Pitch drop** `+4 st` (or `+18` to `+24 st` for a harder knock), **Drop time** `30–45 ms`, **Attack** `1 ms`, **Decay** `2.5–3.0 s`, **Sustain** `0 %`, **Release** `200 ms`, **Drive** `40 %`, **Asymmetry** `30 %`, **Tone** `800 Hz`, **Glide** set to **Always** at `80–140 ms`. Add overlapping high slide notes an octave up to bend smoothly into them.
 3. **Phone-ready mono sub with a wide top.** Load **Small speakers > Sub with a top layer** (or **Mono sub, wide top**): **Phones** `35 %`, **Top** `55 %`, **Drive** `25 %`, **Asymmetry** `20 %`, **Tone** `2500–3000 Hz`, **Width** `75 %`. The bars inside the red zone stay dead-centre mono on club subs while the harmonics above `150 Hz` open wide in stereo and stay clear on phone speakers.
 4. **Tight psytrance or trance sub layer.** Load **Psytrance > Psytrance sub layer** (or **Trance > Trance, offbeat sub**): **Same start** **on**, **Start phase** `0°`, **Glide** **Off**, **Velocity** `0 %`, **Attack** `2–3 ms`, **Decay** `120–180 ms`, **Sustain** `0 %`, **Release** `20–40 ms`. Leave **Shape** and **Drive** low so the layer sits cleanly underneath your main filtered bass without adding clutter.

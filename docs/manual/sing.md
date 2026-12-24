@@ -28,7 +28,7 @@ Tips:
 - **Existing MIDI clips still play:** Sing is a live front-end MIDI device — it passes the track's existing MIDI clips and audio through untouched.
 - **Chains with [Chord](chord.md):** in **421Thalamus**, Sing's notes pass through the track's note chain, so adding **[Chord](chord.md)** on the same track turns every sung note into a custom chord voicing, and follower tracks hear Sing's notes too.
 - **Built-in octave guard & tuning adaptation:** Sing ignores brief accidental octave jumps while scooping into notes, re-triggers repeated notes when your voice dips by `12 dB` or pauses between syllables, and gently adapts to your natural tuning bias over held notes so slightly sharp or flat singing still lands on the notes you meant.
-- **Push 1 support:** while Sing listens on a track your Push 1 is playing, the right-hand box of Push 1's 4th display line shows what Sing is playing (for example **`Sing D#4 +2`** with harmony count, or **`Sing Kick`** in Drums mode), and in **Note** mode the pads of the sung note and its harmony voices light up live.
+- **Push 1 support:** while Sing listens on a track your Push 1 is playing, the right-hand box of Push 1's 4th display line shows what Sing is playing (for example **`Sing D#3 +2`** with harmony count, or **`Sing Kick`** in Drums mode), and in **Note** mode the pads of the sung note and its harmony voices light up live.
 
 ## The live display
 
@@ -39,7 +39,7 @@ Tips:
 - **Left-edge level meter (`−70 dB` to `−4 dB`):** vertical bar that turns **green** above the **yellow `Gate` line** and stays grey below it.
 - **Pitch grid (3-second scrolling window):** automatically zooms to a `2–3` octave range around your recent singing, with faint `C` octave guide lines. When **`Stay in key`** is set to **`Project key`** (or when **`Harmony`** is active with a project key set), in-key note rows are softly shaded purple.
 - **Traces:** **thin white line** = your raw sung pitch; **thick green line** = the locked note Sing triggers; **purple lines** = active **`Harmony`** voices.
-- **Top-right pitch readout:** shows the closest note you are singing (for example **`A3`**) and how many cents sharp or flat you are (`+4 c` in green within `±15` cents, yellow outside), plus **`plays <note>`** underneath showing the octave-shifted note sent to the instrument.
+- **Top-right pitch readout:** shows the closest note you are singing (for example **`A2`**) and how many cents sharp or flat you are (`+4 c` in green within `±15` cents, yellow outside), plus **`plays <note>`** underneath showing the octave-shifted note sent to the instrument.
 - **Bottom latency line:** estimates live voice-to-sound latency in milliseconds and shows whether **421Thalamus** or the browser web preview is playing your voice.
 
 ### Live `Drums` display
@@ -67,8 +67,8 @@ Tips:
   - **`Free`**: snaps each sung note to the nearest chromatic semitone.
   - **`Project key`**: keeps every note strictly inside your song's key and scale (with subtle hysteresis so borderline notes do not flicker) and shades scale rows on the display.
 - **`Voice`** (menu, default **`Middle`**): sets the pitch tracker's frequency window:
-  - **`Low`** and **`Middle`**: detect low pitches all the way down to `~50 Hz` (`G1`) — right for low humming, bass/baritone voices, and general singing.
-  - **`High`**: narrows detection above `~150 Hz` (`D3`) for shorter analysis windows and quicker tracking on high voices, falsetto, and whistling.
+  - **`Low`** and **`Middle`**: detect low pitches all the way down to `~50 Hz` (`G0`) — right for low humming, bass/baritone voices, and general singing.
+  - **`High`**: narrows detection above `~150 Hz` (`D2`) for shorter analysis windows and quicker tracking on high voices, falsetto, and whistling.
 
 ### `Feel` column
 - **`Gate`** (`−70 dB` to `−20 dB`, default **`−48 dB`**): minimum microphone level needed to open a note or trigger a drum hit (marked by the **yellow line** on the left meter). Set it just above your room's quiet noise floor.
@@ -113,7 +113,7 @@ Tips:
 - **Clicking `Listen` says `"Sing goes on an instrument track."`:** Sing must live on an instrument track (not an audio or return track) because it plays that track's instrument. Create an instrument track, add Sing, and click **`Instrument…`** to choose what plays.
 - **I press `Listen` and hear nothing when I sing:** check that your microphone is selected in **Settings › Audio** and that macOS/Windows grants Fortuan microphone permission. Watch the vertical level bar on the left edge of Sing's display: if it stays grey below the yellow line, lower **`Gate`** (for example to `−55 dB`) or turn up your mic input gain.
 - **Background noise or speaker bleed keeps triggering random notes:** wear headphones so your instrument does not feed back into the mic, and raise **`Gate`** until the yellow threshold line sits cleanly above your idle room noise.
-- **Notes feel sluggish or laggy:** make sure **View › Play Through 421Thalamus** is enabled in the desktop app (where Sing runs directly in the native engine at `~16–28 ms` instead of the browser preview's `~40–70 ms`), switch **`Response`** to **`Fast`** or **`Instant`**, and choose **`Voice: High`** if you are whistling or singing above `D3`.
+- **Notes feel sluggish or laggy:** make sure **View › Play Through 421Thalamus** is enabled in the desktop app (where Sing runs directly in the native engine at `~16–28 ms` instead of the browser preview's `~40–70 ms`), switch **`Response`** to **`Fast`** or **`Instant`**, and choose **`Voice: High`** if you are whistling or singing above `D2`.
 - **I hear stray glitch notes or double-triggers on basslines or pads:** switch **`Response`** to **`Steady`** and raise **`Release`** (`150–250 ms`) so short breaths and pitch scoops do not chop your notes.
 - **`Glide` does not bend my instrument:** check that **`Glide`** is above **`0%`** and that **421Thalamus** is active (in the pure web preview, `Glide` pitch-bend messages are only sent when live-connected to 421Thalamus). Note also that plug-ins use `±2` semitone pitch bend by default, so make sure your plug-in's pitch-bend range is enabled.
 - **Moving `Gate` while already listening in `Drums` mode does not change trigger sensitivity:** stop **`Listen`** and turn **`Listen`** back on (or toggle **`Mode`** away and back) after adjusting **`Gate`** in **`Drums`** mode so the beatbox hit detector picks up the new threshold.

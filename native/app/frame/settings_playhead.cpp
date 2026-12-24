@@ -46,6 +46,7 @@ ph::Look playheadLook(const Prefs& p) {
   const double w = std::atof(p.text("arrange.phWidth").c_str());
   l.width = float(std::clamp(w > 0 ? w : 1.0, 1.0, 6.0));
   l.clipColor = p.flag("arrange.phClipColor");
+  l.contrast = p.flag("arrange.phContrast");
   l.levels = p.flag("arrange.phLevels");
   l.wash = p.flag("arrange.phWash");
   l.playLook = p.flag("arrange.phPlayLook");
@@ -333,7 +334,7 @@ class PlayheadPreview : public View {
       ph::streak(c, base, R, X(q.jumpFrom), X(q.jumpTo), q.jump);
       ph::streakLine(c, this, base, X(q.jumpFrom), R.h, H, q.jump);
     }
-    if (L.startMark && !q.held && std::fabs((q.start - q.beat) * ppb) > 3) ph::startMark(c, this, base, R, X(q.start));
+    if (L.startMark && !q.held && std::fabs((q.start - q.beat) * ppb) > 3) ph::startMark(c, this, base, th.lk ? th.lkRuler : pageC(0xff24262a), R, X(q.start));
     if (L.skim && q.skim >= 0) {
       const bool bar = std::fmod(q.skim, 4.0) < 1e-6;
       ph::skimLine(c, this, th, X(q.skim), R.a, R.h, true, bar);
@@ -359,6 +360,10 @@ class PlayheadPreview : public View {
           const float y = R.h + i * rowH;
           const SkColor tc = th.clipCol(kTrackCol[i]);
           if (L.clipColor && clipAt(i, q.beat) && !n.rec) ph::clipPiece(c, this, L, tc, a, px, y + 1.5f, y + rowH - 2);
+          if (L.contrast && clipAt(i, q.beat)) {  // over the clip's light head: the darker shade the app would draw
+            const SkColor own = L.clipColor && !n.rec ? ph::clipTint(tc) : col;
+            ph::line(c, this, L, ph::seenOn(own, tc, ph::seenShare(L, n)), px, y + 1.5f, y + 6);
+          }
           if (L.levels && n.play > 0.01f) ph::levelTick(c, tc, px, y + rowH / 2, levelAt(i, q.beat) * n.play);
         }
       if (L.head == "flag") n.flag = flagText(L, q.beat);
@@ -568,7 +573,7 @@ class PlayheadPage : public View {
     YGNodeStyleSetMinWidth(col->node(), 300);
     // how the view follows it stands first: it is what is changed most (it was on the Arrangement page until 24 Dec 2026)
     addStripSection(col, "arrange", "Following", {"arrange.follow", "arrange.followResume", "arrange.followMode"}, p, addRow);
-    addStripSection(col, "arrange", "Line", {"arrange.phStyle", "arrange.phWidth", "arrange.phClipColor", "arrange.phLevels", "arrange.phWash"}, p, addRow);
+    addStripSection(col, "arrange", "Line", {"arrange.phStyle", "arrange.phWidth", "arrange.phClipColor", "arrange.phContrast", "arrange.phLevels", "arrange.phWash"}, p, addRow);
     addStripSection(col, "arrange", "It shows", {"arrange.phPlayLook", "arrange.phRecLook", "arrange.phLoopLook", "arrange.phStartMark", "arrange.phCountIn", "arrange.phOffscreen"}, p, addRow);
     addStripSection(col, "arrange", "With the mouse", {"arrange.phReadout", "arrange.phSkim", "arrange.phActions", "arrange.phStreak"}, p, addRow);
     addStripSection(col, "arrange", "The flag", {"arrange.phFlag"}, p, addRow);

@@ -18,6 +18,7 @@
 #include "ctl/controllers.h"
 #include "ctl/song_model.h"
 #include "frame/frame.h"
+#include "frame/update_install.h"
 #include "ai/ai.h"
 #include "files/files.h"
 #include "platform/platform.h"
@@ -79,7 +80,11 @@ class AppCore {
   void scroll(const ScrollEvent& e);
   void pinch(const PinchEvent& e);
   void key(const KeyEvent& e);
-  void modifiers(uint32_t mods) { fUi.modifiers(mods); }  // Shift / Cmd / Alt went down or up (the pointer's shape)
+  // keys that do something while they are held (ease/holds.cpp): every key, pointer and modifier passes them first
+  std::function<bool(const KeyEvent&)> heldKey;
+  std::function<void(const PointerEvent&, bool after)> heldPointer;
+  std::function<void(uint32_t)> heldMods;
+  void modifiers(uint32_t mods) { if (heldMods) heldMods(mods); fUi.modifiers(mods); }  // Shift / Cmd / Alt went down or up (the pointer's shape)
   void capsLock(bool lit);  // the platform tells it with every key and when the app comes to the front
   void text(const TextEvent& e);
   void filesDropped(const std::vector<std::string>& paths, float x, float y);
@@ -203,6 +208,7 @@ class AppCore {
   ai::SongBridge songBridge();
   // core/app_settings.cpp: the Settings rows reach the parts of the app they are about
   void wireSettings();
+  void trashOlderCopies(const std::vector<frame::AppCopy>& old);  // and says so
   void wireUpdates();  // core/app_update.cpp: updates inside the app
   void applyRates();
   void openAudioDevice(bool say);

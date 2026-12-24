@@ -523,6 +523,11 @@ void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& 
     }
     case HpPan: {
       const float v = (float)std::clamp(s.pan, -1.0, 1.0);
+      if (s.split) {  // two places: always a slider, a dial has one hand
+        hdrWell(c, th, r);
+        SplitPan::draw(c, x, r, s.sides, s.held);
+        break;
+      }
       if (pan == 0) {
         hdrWell(c, th, r);
         const float px = cx + v * (r.width() / 2 - 4);

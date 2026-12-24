@@ -127,7 +127,7 @@ struct ConvReverb : shape::GridDevice {
         const std::string k = keyOf(s);
         const JValue& src = p.at("src"); fileIR = src.t == JValue::String && src.s == "file";
         if (first || !cv) build(s, k, false);
-        else if (k != key) { pend = s; pendKey = k; changedAt = ctx.currentFrame; }
+        else if (k != key) { pend = s; pendKey = k; changedAt = now(); }
         else changedAt = -1;
         const double m = std::min(100.0, std::max(0.0, fin(p.nnNum("mix", 30), 30))) / 100, og = fin(p.nnNum("out", 0), 0);
         tDry = std::cos(m * dsp::kPi / 2);

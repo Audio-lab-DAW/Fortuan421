@@ -9,6 +9,7 @@
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
 #include "include/effects/SkDashPathEffect.h"
+#include "song/auto_random.h"
 #include "song/env_layers.h"
 #include "song/knobs.h"
 #include "song/shape.h"
@@ -317,6 +318,12 @@ int LaneHand::dotAt(const Line& l, const Place& P, SkPoint p, float r) const {
     const float d = std::hypot(xOf(o + it->b) - p.x(), yOf(it->v, P.top, P.h, P.param) - p.y());
     if (d < bd) { bd = d; best = int(it - q->begin()); }
   }
+  if (best < 0 && l.param() && fS->song()->pass && song::anyRandom(*q)) {  // playing: a random dot stands where this pass has put it
+    const std::vector<Pt> now = shown(*q, l.key);
+    for (size_t i = 0; i < now.size(); ++i)
+      if (now[i].r > 0 && now[i].b >= b0 && now[i].b <= b1)
+        if (const float d = std::hypot(xOf(o + now[i].b) - p.x(), yOf(now[i].v, P.top, P.h, true) - p.y()); d < bd) { bd = d; best = (int)i; }
+  }
   return best;
 }
 int LaneHand::segAt(const Line& l, const Place& P, SkPoint p, float reach) const {
@@ -367,7 +374,8 @@ SkRect LaneHand::handleRect(const Line& l, const Place& P) const {
   auto hits = [&](float cx, float cy) {
     const double a = beatAt(cx - hw - 8) - o, z = beatAt(cx + hw + 8) - o;
     for (auto it = std::lower_bound(q->begin(), q->end(), a, [](const Pt& x, double b) { return x.b < b; }); it != q->end() && it->b <= z; ++it)
-      if (std::fabs(xOf(o + it->b) - cx) < hw + 5 && std::fabs(yOf(it->v, P.top, P.h, P.param) - cy) < hh + 4) return true;
+      if (it->r > 0 ? std::fabs(xOf(o + it->b) - cx) < hw + 8 && cy > yOf(song::rndHigh(*it), P.top, P.h, P.param) - hh - 3 && cy < yOf(song::rndLow(*it), P.top, P.h, P.param) + hh + 3  // its bar
+                    : std::fabs(xOf(o + it->b) - cx) < hw + 5 && std::fabs(yOf(it->v, P.top, P.h, P.param) - cy) < hh + 4) return true;
     return false;
   };
   std::vector<float> xs = {fx - 9, fx - 20};
@@ -518,6 +526,7 @@ void LaneHand::press(const PointerEvent& e, SkPoint p, const Place& P, const Lin
   };
   if (trim) { startTrim(); touch(l.track, l.key); return; }
   const int dot = dotAt(l, P, p, kDotHit + 1);
+  if (dot >= 0 && (e.mods & kPrimary) && (e.mods & kAlt)) { randomPress(dot); return; }
   if (dot >= 0) {
     if (e.clicks >= 2) {  // double-click a dot: away
       std::vector<Pt> q = fPts0;
@@ -693,6 +702,8 @@ void LaneHand::drag(const PointerEvent& e, SkPoint p) {
       boxSelect();
       return;
     }
+    case G::Shape: boxDrag(e, p); return;
+    case G::Random: randomDrag(p); return;
     case G::Env:
     case G::Edge: envDrag(e, p); return;
     default: return;
@@ -977,6 +988,11 @@ void LaneHand::release(const PointerEvent& e, SkPoint p) {
       if (P.L) touch(fPT, fPK);
       return;
     }
+    case G::Shape: boxDrop(); return;
+    case G::Random:
+      if (moved) { const std::vector<int> d = fTrIdx; commit(fLine, "Random range"); select(fLine, d); }
+      fTrIdx.clear();
+      return;
     case G::Right: rightClick(e, p); return;
     case G::Box:
       fT->invalidate(fBox.makeOutset(2, 2));
@@ -1100,6 +1116,13 @@ void LaneHand::shapeMenu(const Line& l, const Place& P, int seg, SkPoint at) {
     }
   }
   items.push_back({"-"});
+  if (l == fSelLine && !dots().empty()) {
+    MenuItem rnd;
+    rnd.label = "Random range of the selected dots";
+    rnd.kids = randomItems();
+    items.push_back(std::move(rnd));
+    if (dots().size() > 1) { MenuItem b; b.label = "Box around the selected dots"; b.run = [this] { boxSelected(); }; items.push_back(std::move(b)); }
+  }
   MenuItem ed;
   ed.label = "Automation editor\xE2\x80\xA6";
   ed.run = [S, ti = P.track, li = P.lane, id = l.clip] { S->openAutoEditor(ti, li, id); };
@@ -1543,7 +1566,12 @@ void LaneHand::draw(SkCanvas* c, const Ctx& x, int ti, int li, float y, float h,
   if (fSelLine.ok() && fSelLine.track == t.id && fSelLine.key == L.key) sel = dots();
   if (P) {
     auto it = S->pauto.find(L.key.substr(2));
-    if (it != S->pauto.end() && !it->second.empty()) line(it->second, 0, 0, 1e12, col, sel.empty() ? nullptr : &sel, !sel.empty());
+    if (it != S->pauto.end() && !it->second.empty()) {
+      const bool rnd = song::anyRandom(it->second);
+      if (rnd) randomBars(c, it->second, 0, b0 - 1, b1 + 1, col, y, h, true);
+      // held dots show where they were drawn, else random ones where this pass has put them
+      line(rnd && fG == G::None ? shown(it->second, L.key) : it->second, 0, 0, 1e12, col, sel.empty() ? nullptr : &sel, !sel.empty());
+    }
     else {  // no dots yet: a dashed line at the knob's own value
       dashed(clipR.left(), clipR.right(), Y(fS->laneRest(L)));
       textAt(c, x, "Draw here", xOf(std::max(b0, 0.0)) + 8, y + h / 2 + 4, 10, th.mut);
@@ -1570,6 +1598,7 @@ void LaneHand::draw(SkCanvas* c, const Ctx& x, int ti, int li, float y, float h,
         if (!sel.empty() && fSelLine.clip == k.id && fSelLine.layer == p.layer)
           if (const std::vector<Pt>* all = points(fSelLine))
             for (int i : sel) for (size_t j = 0; j < p.pts.size(); ++j) if (!p.pts[j].edge && p.pts[j].b == (*all)[i].b && p.pts[j].v == (*all)[i].v) { ps.push_back((int)j); break; }
+        randomBars(c, p.pts, k.start, std::max(p.as, b0 - 1), std::min(p.ae, b1 + 1), pc, y, h, false);
         line(p.pts, k.start, p.as, p.ae, pc, ps.empty() ? nullptr : &ps, !off);
         c->restore();
         // the block: a name bar to hold it by, a hairline around it; a selected one has a tab at each end
@@ -1636,6 +1665,7 @@ void LaneHand::drawOver(SkCanvas* c, const Ctx& x) {
     c->drawRect(fBox.makeInset(0.5f, 0.5f), lineP(withAlpha(th.accent, 0.8f)));
     if (fBox.width() >= 60 && fBox.height() >= 14) textAt(c, x, fBoxEnv ? "Envelopes" : "Dots", fBox.left() + 5, fBox.top() + 12, 10, th.ink);
   }
+  drawTip(c, x);
   if (fG != G::Env || fLand.r.isEmpty() || !fS->song()) return;
   // the envelope in the hand, drawn where it would land
   const SkRect r = fLand.r;

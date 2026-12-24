@@ -58,6 +58,7 @@ struct Follow {
   double ar = 0.25;
   bool vl = true;
 };
+int followC(const Follow& f, int octave);  // the C an octave of these patterns starts at (its note)
 struct Choice { const char* id; const char* name; };
 const std::vector<Choice>& followRhythms();   // chords
 const std::vector<Choice>& followPatterns();  // bass

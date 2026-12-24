@@ -351,7 +351,7 @@ void testVolumeShaper(const std::string& out) {
   check(ok && a.param(0, 0, "trig").str() == "note" && a.param(0, 0, "src").str() == "tk" && beats() == "0;1.5;3;", "Volume Shaper: Start on Notes takes the kick by itself, and the engine gets its beats: " + beats());
   check(a.song()->history().undoSteps().size() == steps + 1, "Volume Shaper: that is one step to undo");
   a.png("fx-volshape-notes.png");
-  ok = button("Note: Every note") && a.pick("C4");
+  ok = button("Note: Every note") && a.pick("C2");
   check(ok && a.param(0, 0, "nf").str() == "48" && beats() == "1.5;", "Volume Shaper: it can start from one note only: " + beats());
   ok = button("Sidechain: Kick 909") && a.pick("Pad");
   check(ok && a.param(0, 0, "src").str() == "td" && a.param(0, 0, "nf").str().empty() && beats() == "2;", "Volume Shaper: another track from its list, with all of its notes: " + beats());
@@ -1057,6 +1057,59 @@ void testFloating(const std::string& out) {
         a.settle(0.3);
         check(A->phLook.head == "shield" && differs(shield, region(hx - 8, hx + 34, ry + rowA, ry + rowB)) == 0, "and the clear shield is the standard");
       }
+      {  // it stays visible on every colour: where the line would sink into what it crosses it turns darker or lighter
+        {  // the picture in Settings: the same choice, worked out in colours
+          auto L = [](SkColor c) { return int(SkColorGetR(c) * 3 + SkColorGetG(c) * 6 + SkColorGetB(c)) / 10; };
+          const SkColor line = SkColorSetRGB(232, 234, 239), light = SkColorSetRGB(240, 200, 200), dark = SkColorSetRGB(30, 32, 38), blue = SkColorSetRGB(50, 60, 90);
+          check(L(ui::ph::seenOn(line, light, 0.9f)) < L(light) - 100 && ui::ph::seenOn(line, dark, 0.9f) == line && L(ui::ph::seenOn(blue, dark, 0.9f)) > L(dark) + 100,
+                "a light line turns dark on a light ground and stays as it is on a dark one, a dark line turns light on a dark ground");
+        }
+        const std::string wore = P.text("look.theme");
+        const float y0 = R.bottom() + 30, y1 = std::min(R.bottom() + 440, T.bottom() - 4);  // six clips, one of them selected: its name strip is light
+        for (const char* th : {"dark", "light", "studio-ableton"}) {
+          text("look.theme", th);
+          int sunk[2] = {}, hard = 0, moved = 0, points = 0;
+          for (double b : {b0 + 0.3, b0 + 1.1, b0 + 2.6, b0 + 5.2}) {
+            const float x = xOf(b);
+            A->locate(b0 + 30);
+            a.settle(0.6);
+            const auto ground = region(x - 2, x + 2, y0, y1);
+            A->locate(b);
+            a.settle(0.6);
+            const auto on = region(x - 2, x + 2, y0, y1);
+            set("arrange.phContrast", frame::Json(false));
+            const auto plain = region(x - 2, x + 2, y0, y1);
+            P.reset("arrange.phContrast");
+            a.settle(0.2);
+            auto L = [](SkColor c) { return int(SkColorGetR(c) * 3 + SkColorGetG(c) * 6 + SkColorGetB(c)) / 10; };
+            size_t col = 0;  // the line's column: where the playhead changed most
+            long most = -1;
+            for (size_t k = 0; k < 5; ++k) {
+              long sum = 0;
+              for (size_t i = k; i < ground.size(); i += 5) sum += off(ground[i], plain[i]);
+              if (sum > most) { most = sum; col = k; }
+            }
+            int last = -1;
+            for (size_t i = col; i < ground.size(); i += 5) {
+              ++points;
+              const int g = L(ground[i]), o = L(on[i]), p = L(plain[i]);
+              sunk[0] += std::abs(p - g) < 34;
+              sunk[1] += std::abs(o - g) < 34;
+              moved += std::abs(o - p) > 6;
+              hard += last >= 0 && std::abs(o - last) > 170;  // from white to black in one step, as Ableton's does
+              last = o;
+            }
+            a.png(std::string("playhead-seen-") + th + "-" + std::to_string(int(b * 10)) + ".png");
+          }
+          std::printf("     the line on %s: %d of %d points sunk in without it, %d with it, %d changed, %d hard steps\n", th, sunk[0], points, sunk[1], moved, hard);
+          check(sunk[1] * 2 <= sunk[0] && sunk[1] * 20 <= points && !hard, std::string("theme ") + th + ": the line stays visible on what it crosses, without hard steps (" + std::to_string(sunk[0]) + " -> " + std::to_string(sunk[1]) + " of " + std::to_string(points) + ")");
+        }
+        text("look.theme", wore.c_str());
+        P.reset("look.theme");
+        if (!wore.empty() && P.text("look.theme") != wore) text("look.theme", wore.c_str());
+        A->locate(b0);
+        a.settle(0.6);
+      }
       {  // stopped, playing, the start mark, the veil over what has played
         const int still = lineLum(hx, ry + rowB + 2);
         std::vector<float> ys;
@@ -1074,9 +1127,11 @@ void testFloating(const std::string& out) {
         int veil = 0;
         for (size_t i = 0; i < ys.size(); ++i) veil += played[i] > lum(hx + 8, ys[i]);
         check(veil * 10 >= (int)ys.size() * 6, "a faint veil lies over what has played, and goes with Stop (" + std::to_string(veil) + " of " + std::to_string(ys.size()) + " points)");
-        const auto mark = region(hx - 6, hx + 6, ry + rowA, ry + rowB);
+        const float low = R.bottom() - 8;  // the time's figures end above this
+        const auto mark = region(hx - 6, hx + 6, low, R.bottom() - 1), times = region(hx - 6, hx + 6, ry + rowA, low - 1);
         set("arrange.phStartMark", frame::Json(false));
-        check(xOf(A->beatNow()) > hx + 16 && differs(mark, region(hx - 6, hx + 6, ry + rowA, ry + rowB)) > 3, "a small mark stays where Play starts from");
+        const int seen = differs(mark, region(hx - 6, hx + 6, low, R.bottom() - 1)), over = differs(times, region(hx - 6, hx + 6, ry + rowA, low - 1));
+        check(xOf(A->beatNow()) > hx + 16 && seen > 12 && !over, "a small arrow stays where Play starts from, under the times and never on them (" + std::to_string(seen) + ", " + std::to_string(over) + ")");
         P.reset("arrange.phStartMark");
         a.png("playhead-stopped.png");
       }

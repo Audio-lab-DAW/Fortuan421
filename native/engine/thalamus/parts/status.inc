@@ -1,4 +1,29 @@
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone (task NUI1).
+// {"cmd":"lat"} (alengine 1.76): how late everything is, in frames. "tracks": every track, group and return, and "@master" ("id"): "inst" its instrument,
+// "fx" one number per effect of the scene's list (also for one that is off: what it would add; -1 = not built), "all" the instrument and the
+// effects that are on, "low" it is played live now and waits for nobody. "waits" = what the whole song is held back for its slowest track.
+static std::string latJson() {
+    std::string s = "\"rate\":" + jnum(E.graph ? E.graph->sr : E.rate.load());
+    BusGraph* g = E.graph;
+    if (!g) return s + ",\"waits\":0,\"tracks\":[]";
+    s += ",\"waits\":" + std::to_string(g->sourceDelay()) + ",\"tracks\":[";
+    auto row = [&](const std::string& id, int inst, Chain* c, const std::vector<int>& map, bool src, bool low) {
+        int all = inst; std::string fx;
+        for (size_t i = 0; i < map.size(); i++) {
+            int v = -1;
+            if (c && map[i] >= 0 && map[i] < (int)c->size()) {
+                ChainSlot& sl = c->slot(map[i]); const Processor& pr = sl.dev->proc();
+                v = src ? std::max(pr.maxAddedLatency(), pr.lookAhead()) : pr.lookAhead(); if (sl.on) all += v;
+            }
+            fx += (i ? "," : "") + std::to_string(v);
+        }
+        s += "{\"id\":" + jstr(id) + ",\"inst\":" + std::to_string(inst) + ",\"all\":" + std::to_string(all) + ",\"low\":" + tf(low) + ",\"fx\":[" + fx + "]},";
+    };
+    for (auto& n : g->nodes) row(n.id, n.inst ? n.inst->latency() : 0, n.chain.get(), n.fxMap, n.isSource(), n.lowShift > 0);
+    row("@master", 0, g->masterChain.get(), g->masterFxMap, false, false);
+    s.back() = ']';
+    return s;
+}
 // task NB H26: the two paths for the page (lane J's names: live_ms, playback_ms, rendered, late, liveRuns)
 static std::string tbJson() {
     static const char* sn[] = {"off", "idle", "run", "halting"};

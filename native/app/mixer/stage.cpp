@@ -1104,7 +1104,7 @@ void StagePane::dragTo(SkPoint p, uint32_t mods) {
     y = std::clamp(y, .22 * r.d / 2 * kUse, .94 * r.d / 2 * kUse);
     mixOf({x, y}, r, pan, gain);
     if (std::fabs(pan) < .02) { pan = 0; x = 0; }
-    turn(pre + "pan", (pan + 1) / 2);
+    turn(pre + "pan", (S->tracks[(size_t)t].panFor(pan) + 1) / 2);
     if (fP->opts.stCam != RoomCam::Inside) turn(pre + "vol", song::gainPos(gain));
     if (fDrag.light) fP->showLive(t, fP->opts.stCam != RoomCam::Inside ? gain : -1, pan);
   } else {
@@ -1119,7 +1119,7 @@ void StagePane::dragTo(SkPoint p, uint32_t mods) {
       turn(axisPid(*S, t, 1), al::stage::metresToLane(1, y));
       if (std::fabs(z - fDrag.z) > 1e-6 || z != fDrag.hz) turn(axisPid(*S, t, 2), al::stage::metresToLane(2, z));
       const double pan = std::clamp(x / d, -1.0, 1.0), gain = follows(*S, t) && std::fabs(d - away) > 1e-4 ? louder(fDrag.gain, away, d) : -1;
-      if (!laned("pan")) turn(pre + "pan", (pan + 1) / 2);
+      if (!laned("pan")) turn(pre + "pan", (S->tracks[(size_t)t].panFor(pan) + 1) / 2);
       if (!laned("vol") && gain >= 0) turn(pre + "vol", song::gainPos(gain));
       if (fDrag.light) fP->showLive(t, gain, pan);
     }
@@ -1375,7 +1375,7 @@ void StagePane::putIn(int track, bool in) {
   S->label(say.c_str());
   if (in && !S->trackValue(track).get("sp").get("x").isNum()) {
     // where "As mixed" would put it
-    const double pan = std::clamp(S->tracks[(size_t)track].pan, -1.0, 1.0), m = mixSpot(pan, S->tracks[(size_t)track].vol, sizeOf(fRoom)).y;
+    const double pan = std::clamp(S->tracks[(size_t)track].panMid(), -1.0, 1.0), m = mixSpot(pan, S->tracks[(size_t)track].vol, sizeOf(fRoom)).y;
     double x = m * pan, y = m * std::sqrt(std::max(0.0, 1 - pan * pan)), z = 0;
     for (const auto& a : placement(*S, kAsMixed, fRoom)) if (a.track == track) { x = a.x; y = a.y; z = a.z; }
     S->movePlace(track, x, y, z, false);

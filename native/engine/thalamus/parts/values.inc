@@ -26,6 +26,8 @@ static void pvSet(BusGraph* g, ParamTable::Ent& x, double v, uint64_t ep) {
     BusNode& nd = g->nodes[x.node];
     if (x.kind == PK_VOL) nd.vol = (float)v;
     else if (x.kind == PK_PAN) nd.pan = (float)std::max(-1.0, std::min(1.0, v));
+    else if (x.kind == PK_PANL) nd.panL = BusGraph::splitAt(v);
+    else if (x.kind == PK_PANR) nd.panR = BusGraph::splitAt(v);
     else if (x.kind == PK_SEND) { if (x.slot >= 0 && x.slot < (int)nd.in.size()) nd.in[x.slot].level = (float)std::max(0.0, std::min(4.0, v)); }
     else if (x.kind == PK_INST && nd.inst) {
         if (x.epoch != ep || !x.ref) { x.ref = nd.inst->numRef(x.key, x.lo, x.hi); x.epoch = ep; }
@@ -81,6 +83,8 @@ static std::unique_ptr<ParamTable> pmapBuild(const std::string& list, uint64_t g
         if (!fin || x.map.size() == 1) { bad(); continue; }
         if (k == "vol" && !mst) x.kind = PK_VOL;
         else if (k == "pan" && !mst) x.kind = PK_PAN;
+        else if (k == "panl" && !mst) x.kind = PK_PANL;
+        else if (k == "panr" && !mst) x.kind = PK_PANR;
         else if (k == "gain" && mst) x.kind = PK_MASTER;
         else if (k == "fx" && !x.key.empty()) {
             const std::vector<int>& mp = mst ? g->masterFxMap : g->nodes[x.node].fxMap; const int i = (int)e["i"].num(-1);

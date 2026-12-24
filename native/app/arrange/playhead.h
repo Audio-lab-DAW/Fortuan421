@@ -17,6 +17,7 @@ struct Look {
   SkColor color = 0xffe8eaef;
   float width = 1;
   bool clipColor = true;   // the line takes a light tint of the clip it crosses
+  bool contrast = true;    // it turns softly darker on light parts and lighter on dark ones, wherever it would sink in
   bool levels = true;      // a small tick on the line for every track, as long as the track is loud
   bool wash = true;        // a faint veil over what has played since Play
   bool playLook = true;    // quieter while stopped, full while playing
@@ -61,6 +62,12 @@ bool hasHead(const Look& l);
 void line(SkCanvas* c, const View* v, const Look& l, SkColor col, float px, float top, float bottom, bool dashed = false);
 // one piece of it over a clip, in a light tint of the clip's colour
 void clipPiece(SkCanvas* c, const View* v, const Look& l, SkColor clip, float alpha, float px, float top, float bottom);
+// where the line in `col` would sink into what is under it, it turns softly into a dark shade of a light ground or a light
+// one of a dark ground. Only in an overlay; `strength` 0..1. Elsewhere (the picture in Settings) seenOn() says the colour
+void keepSeen(SkCanvas* c, View* v, const Look& l, SkColor col, float strength, float px, float top, float bottom);
+SkColor seenOn(SkColor col, SkColor ground, float strength);
+float seenShare(const Look& l, const Now& n);  // the strength to give both: less while recording (red stays red)
+SkColor clipTint(SkColor clip);  // the tint clipPiece draws
 // a track's level on the line
 void levelTick(SkCanvas* c, SkColor clip, float px, float cy, float level);
 // the marker; viewW = the ruler's width (the flag turns to the left side at the right end)
@@ -68,7 +75,7 @@ void head(SkCanvas* c, const Ctx& x, const Look& l, const Now& n, const Rows& r,
 float flagWidth(const Ctx& x, const std::string& text);
 
 void wash(SkCanvas* c, const Theme& th, float x0, float x1, float top, float bottom, float amount);
-void startMark(SkCanvas* c, const View* v, SkColor col, const Rows& r, float px);
+void startMark(SkCanvas* c, const View* v, SkColor col, SkColor ground, const Rows& r, float px);  // ground = the ruler's colour
 void recStrip(SkCanvas* c, const Rows& r, float x0, float x1);
 // the loop's ghost in the tracks: a dotted line where the playhead comes back to
 void ghostLine(SkCanvas* c, const View* v, float px, float top, float bottom, float amount);

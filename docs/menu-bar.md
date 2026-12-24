@@ -73,6 +73,13 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Deactivate (Mute) the Selection (0) `edit.deactivate`
 
 - Split (Ctrl+E / Shift+S) `clip.split`
+- Chop into Equal Pieces
+  - 2 Pieces `clip.chop2`
+  - 3 Pieces `clip.chop3`
+  - 4 Pieces `clip.chop4`
+  - 6 Pieces `clip.chop6`
+  - 8 Pieces `clip.chop8`
+  - 16 Pieces `clip.chop16`
 - Join Clips and Fill the Gaps (Ctrl+J) `clip.glue`
 - Bounce (Ctrl+B) `edit.bounce`
 
@@ -107,6 +114,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Fade Tool (F) `tool.fade`
   - Marquee Tool (Time Range) (2) `tool.range`
   - Scissors Tool (5) `tool.scissors`
+  - Listen Tool (Y) `tool.listen`
   - Warp Tool (Shift+W) `wz.tool`
   - Pitch Tool `cpt.tool`
 
@@ -194,6 +202,9 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Show the Automation of the Last Knob Touched (Shift+A) `auto.lastKnob`
   - Draw over the Range (Fade, Swell, Dip, Hold) `auto.range`
   - Repeat, Stretch, Cut or Copy the Range's Piece `auto.piece`
+  - Scale, Tilt or Stretch the Range's Curve `auto.curve`
+  - Box around the Selected Dots `auto.box`
+  - Random Range of the Selected Dots `auto.random`
   - Simplify (Fewer Dots) `auto.simplify`
   - Back to Automation `auto.back`
 
@@ -355,7 +366,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 
 - Headroom Guard `mix.guardToggle`
 - Headroom Guard: Reset to 0 dB `mix.guardReset`
-- Dual Path Latency `mx.dualPath`
+- Reduced Latency When Monitoring `mx.dualPath`
 - Channel Delay
   - Selected Channel Earlier (1 ms) `lt.nudgeEarly`
   - Selected Channel Later (1 ms) `lt.nudgeLate`
@@ -486,6 +497,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Lightest: Half Resolution `bma.half`
 
 - Check for Updates… `help.checkUpdates`
+- Revert to Older Version… `help.revert`
 - Sound Card
   - Interface and DAC… `settings.audio`
   - Look for Sound Cards Again `audio.refresh`

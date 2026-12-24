@@ -21,7 +21,7 @@ Limiter sets a hard volume ceiling that peaks cannot cross, letting you make a m
 
 Tips:
 - **Pair with Clipper on loud mixes:** putting **[Clipper](clipper.md)** right before **Limiter** to shave 1–2 dB off the sharpest drum spikes lets **Limiter** do less work (**2–4 dB** of GR instead of **6–8 dB**), keeping the master cleaner and punchier.
-- **Latency and live playing:** Limiter's look-ahead introduces a small delay (`Look-ahead` in **Transparent** and **Punchy**, a quarter of `Look-ahead` in **Aggressive**, and `Look-ahead + 18 samples` — about `0.4 ms` extra at 48 kHz — in **True peak 4x**). The mixer compensates other tracks automatically. While live-playing an armed track with **Dual Path Latency** on, Limiter temporarily drops its look-ahead to `0.02 ms` for the live pass without changing your saved knob.
+- **Latency and live playing:** Limiter's look-ahead introduces a small delay (`Look-ahead` in **Transparent** and **Punchy**, a quarter of `Look-ahead` in **Aggressive**, and `Look-ahead + 18 samples` — about `0.4 ms` extra at 48 kHz — in **True peak 4x**). The mixer compensates other tracks automatically. While live-playing an armed track with **Reduced latency when monitoring** on, the track no longer waits for slower tracks; the Limiter's own look-ahead stays, because it is how it catches peaks cleanly.
 - **One-click master safety net when clipping:** if a mix clips, the **Clip** explanation card includes a **Limiter on the master** button that adds (or switches on) Limiter at the end of the master chain set to **Safety net** (`Gain 0 dB`, `Ceiling −1 dB`, `Rel 200 ms`, `Look-ahead 5 ms`, **Transparent**, **True peak** on).
 
 ## Direct picture handles

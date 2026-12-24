@@ -854,6 +854,15 @@ void installSetCommands(AppCore& app) {
   C("note.chop", "Chop the notes on the grid", "Notes", "chop slice grid steps", fx(pr::Fx::Chop));
   C("note.legato", "Legato: every note reaches the next one", "Notes", "legato connect length", fx(pr::Fx::Legato));
   C("note.strum", "Strum the chords", "Notes", "strum guitar chords", fx(pr::Fx::Strum));
+  auto moves = [N](ui::MoveEdit::Kind k, int what = 0) { return N([k, what](ui::PianoRoll* p) { p->openMoves(k, what); }); };
+  using ME = ui::MoveEdit;
+  C("note.arpeggiate", "Arpeggiate the chords", "Notes", "arpeggiate arpeggio arp chords broken", moves(ME::Arpeggio));
+  C("note.shufflePitch", "Shuffle the pitches of the notes", "Notes", "shuffle random pitches swap", moves(ME::Shuffle, ME::Pitches));
+  C("note.shuffleVel", "Shuffle the velocities of the notes", "Notes", "shuffle random velocity loudness swap", moves(ME::Shuffle, ME::Loudness));
+  C("note.shuffleLen", "Shuffle the lengths of the notes", "Notes", "shuffle random lengths swap", moves(ME::Shuffle, ME::Lengths));
+  C("note.speed", "Speed up or slow down the notes", "Notes", "speed up slow down curve accelerando ritardando warp time", moves(ME::Speed));
+  C("note.flam", "Flam and grace notes", "Notes", "flam drag grace notes ruff", moves(ME::Flam));
+  C("note.typeVelocity", "Type the velocity of the selected notes", "Notes", "velocity number type loudness", N([](ui::PianoRoll* p) { p->openTypeVelocity(); }));
   C("note.humanize", "Humanize the notes", "Notes", "humanize random timing", fx(pr::Fx::Humanize));
   C("note.flip", "Flip the notes upside down", "Notes", "flip mirror invert pitch", fx(pr::Fx::Flip));
   C("note.quantHalf", "Quantize the notes halfway", "Notes", "quantize 50 percent iterative", fx(pr::Fx::Half50));
