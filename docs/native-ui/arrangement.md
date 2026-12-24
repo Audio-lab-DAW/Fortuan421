@@ -332,6 +332,12 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   clip it takes a light tint of the clip's colour (`phClipColor`), every track has a small tick as long as it is loud
   (`phLevels`, from the meters the headers already have), and a faint veil lies over what has played since Play
   (`phWash`). The dot on each automation lane stays as it was.
+- It stays visible on every colour (`phContrast`, Ilja, 24 Dec 2026: as Ableton's, but not so jarring): where the line
+  is about as light as what it crosses, it turns into a dark shade of a light ground or a light one of a dark ground;
+  everywhere else it keeps its colour. `ph::keepSeen` draws the finished picture under the overlay once more inside the
+  line (`Window::drawUnder`) through a colour filter, three times 1.5 points apart, so it goes over in steps at an edge.
+  Nothing is read back from the screen and nothing is repainted. While recording it is weaker: red stays red. The note
+  editor, the whole-song overview, the Spectrum bar and the Mixer's Stage have it through `drawPlayheadLine`.
 - It shows (`ArrangeScreen::phNow`): quieter while the song stands (`phPlayLook`); red with a red strip in the ruler
   over a take (`phRecLook`, `takeRunning` set by files/record.cpp); yellow inside the loop and a hollow marker at the
   loop's start in the last two beats before the jump back (`phLoopLook`); a small mark where Play starts from
