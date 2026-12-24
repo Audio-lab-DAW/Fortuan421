@@ -365,8 +365,8 @@ int main(int argc, char** argv) {
     check(s.setSpace("on", Value::boolean(true)) && s.placed(1) && !s.placed(0), "the room on: that track is heard from its place, the others are not");
     {
       const Value sc = scene(), n = node(sc, "ts"), f = lastFx(n), ring = node(sc, "@space");
-      check(f.get("type").str() == "stage" && n.get("fx").size() == 3 && n.get("pan").num() == 0 && std::fabs(f.get("p").get("x").num() + 3) < 1e-9 && f.get("p").get("room").num() == 1 && f.get("p").get("out").num() == 0,
-            "its node ends with its place in the room (after its two effects), its pan rests");
+      check(f.get("type").str() == "stage" && n.get("fx").size() == 3 && std::fabs(f.get("p").get("x").num() + 3) < 1e-9 && f.get("p").get("room").num() == 1 && f.get("p").get("out").num() == 0,
+            "its node ends with its place in the room (after its two effects)");
       check(ring.get("kind").str() == "return" && ring.get("fx").at(0).get("type").str() == "stagetail" && node(sc, "tk").get("fx").size() == 0, "one hidden return carries the room's ring; a track outside the room is untouched");
       const Value in = sc.get("inputs");
       bool send = false, toMaster = false;
@@ -429,6 +429,7 @@ int main(int argc, char** argv) {
       check(g.placed(0) && !g.placed(1) && g.placed(2) && !g.placed(3) && node(sc, "a").get("fx").size() == 0 && node(sc, "a").get("pan").num() == 0.5 && lastFx(node(sc, "g1")).get("type").str() == "stage" && node(sc, "r").get("fx").size() == 0,
             "a group in the room: its tracks come from the group's place, not their own; a return stays outside");
       check(song::findKnob(g.value().get("tracks"), "t:a:sx").fx == -1 && song::findKnob(g.value().get("tracks"), "t:b:sx").fx == 0, "and their own place lanes rest meanwhile");
+      check(lastFx(node(sc, "b")).get("type").str() == "stage" && node(sc, "b").get("pan").num() == -0.5, "a placed track's pan stays in its scene: it does not turn the track there, it keeps the loudness it gave");
     }
   }
 

@@ -829,6 +829,10 @@ struct BusGraph {
     // sums the connections into L/R; returns whether the result is mono (one mono connection, or none)
     // The Stage's room: what a placed track sends to the room's ring. Its 'stage' device (core/dev_stage.h, the last one of
     // its chain) works it out from where the sound stands; a track without one sends nothing.
+    // How much louder this app's pan makes a sound whose left and right are the same: at pan p to the right it gives
+    // (cos x, 1 + sin x) of it, x = p of a quarter turn, which is the middle's power times 1 + sin x (3 dB at the end).
+    // In the room the place turns the sound and this keeps its level. (A track of one channel is taken as two alike.)
+    static float stagePanGain(float pan) { const double p = std::min(1.0, std::fabs((double)pan)); return (float)std::sqrt(1 + fdlibm::sin(p * 1.5707963267948966)); }
     static float stageLevel(BusNode& nd) {
         if (!nd.chain) return 0.f;
         for (size_t k = nd.chain->size(); k-- > 0;) { ChainSlot& s = nd.chain->slot(k); if (s.dev && s.type == "stage") return std::max(0.f, s.dev->proc().stageSend()); }
@@ -965,8 +969,16 @@ struct BusGraph {
         if (nd.volNow == nd.vol || first) { gainFixed(nd.vol, L, vL, Q); if (!mono) gainFixed(nd.vol, R, vR, Q); }
         else { gainGlide(nd.volNow, nd.vol, L, vL, Q); if (!mono) gainGlide(nd.volNow, nd.vol, R, vR, Q); }
         nd.volNow = nd.vol;
-        const float pan = nd.staged ? 0.f : nd.pan;   // the Stage's room: a placed track's place says where it is, a pan knob or lane does not
-        if (nd.panNow == pan || first) panFixed(pan, vL, vR, mono, nd.oL.data(), nd.oR.data(), Q, first);   // pan.value set at the start: the first quantum is sample-accurate
+        const float pan = nd.pan;
+        if (nd.staged) {
+            // The Stage's room: a placed track's place says where it is, so a pan knob or lane does not turn it. What the
+            // pan still gives is its loudness (stagePanGain): the song was balanced with it, and so it keeps its balance
+            // when Space goes on or off. A change glides over the quantum.
+            const float g = stagePanGain(pan), g0 = first ? g : stagePanGain(nd.panNow); const float* vr = mono ? vL : vR;
+            if (g0 == g) { gainFixed(g, vL, nd.oL.data(), Q); gainFixed(g, vr, nd.oR.data(), Q); }
+            else { gainGlide(g0, g, vL, nd.oL.data(), Q); gainGlide(g0, g, vr, nd.oR.data(), Q); }
+        }
+        else if (nd.panNow == pan || first) panFixed(pan, vL, vR, mono, nd.oL.data(), nd.oR.data(), Q, first);   // pan.value set at the start: the first quantum is sample-accurate
         else {                           // a live pan change: the old and the new pan crossfaded over the quantum, no step
             panFixed(nd.panNow, vL, vR, mono, tL, tR, Q, false);
             panFixed(pan, vL, vR, mono, nd.oL.data(), nd.oR.data(), Q, false);

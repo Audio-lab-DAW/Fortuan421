@@ -9,7 +9,7 @@
 //   the same input twice, or in blocks of 128 or 512 frames: the same bits;
 //   the lanes' travel maps to metres and back;
 //   through the bus graph (a scene as native/model/scene.h writes it): the placed track and the hidden return play, the
-//     track's pan does nothing, a live move is heard, a track without a place sends nothing to the ring.
+//     track's pan does not turn it and keeps its loudness, a live move is heard, a track without a place sends nothing to the ring.
 // Run under ASan+UBSan too. Prints one line per check.   build/alstagecheck
 #include "../engine/mix/scene_load.h"
 #include "../engine/core/dev_stage.h"
@@ -330,8 +330,21 @@ int main() {
             double ringE = 0; { std::vector<float> a(g.quantum), b(g.quantum); g.renderQuantum(N, a.data(), b.data()); for (int i = 0; i < g.quantum; i++) ringE += (double)g.nodes[1].oL[i] * g.nodes[1].oL[i]; }
             check("graph: the hidden return carries the ring", ringE > 0, db(ringE));
             check("graph: the sound stands right of the middle", energy(R) > 1.3 * energy(L), db(energy(R) / energy(L)));
+            // its pan does not turn it; it keeps the loudness the pan gives a sound with Space off (BusGraph::stagePanGain)
             BusGraph p; load(scene(0.8, placeJson(STUDIO, WOOD, 1.5, 2, 0), true, true), p, err); render(p, N, L2, R2);
-            check("graph: a placed track's pan does nothing (the same bits)", L == L2 && R == R2, 0);
+            const double G = std::sqrt(1 + std::sin(0.8 * 1.5707963267948966)); double off = 0, pk = 0;
+            for (size_t i = 0; i < L.size(); i++) { off = std::max({off, std::fabs(L2[i] - G * L[i]), std::fabs(R2[i] - G * R[i])}); pk = std::max(pk, (double)std::fabs(L2[i])); }
+            check("graph: a placed track's pan does not turn it, it only lifts it as a pan does", pk > 0 && off < 1e-4 * pk, off / std::max(pk, 1e-30));   // the ring's rounding adds up to about 2e-5
+        }
+        {
+            // Space on and off: a track panned 0.6 to the right, and the same track placed where that pan points
+            // (1.5 m right, 2 m in front: 0.6 of its distance to the right), are as loud, and lean as far to the right
+            BusGraph a, b; load(scene(0.6, "", false, false), a, err); render(a, N, L, R);
+            load(scene(0.6, placeJson(STUDIO, WOOD, 1.5, 2, 0), true, true), b, err); render(b, N, L2, R2);
+            const double dd = db((energy(L2, 48000) + energy(R2, 48000)) / (energy(L, 48000) + energy(R, 48000)));
+            check("graph: a panned track is as loud with Space on as off (within 0.5 dB)", std::fabs(dd) < 0.5, dd);
+            const double lean = db(energy(R2, 48000) / energy(L2, 48000)) - db(energy(R, 48000) / energy(L, 48000));
+            check("graph: and it leans as far to the right, less what the room spreads (0 to 4 dB)", lean < 0.2 && lean > -4, lean);
         }
         {
             BusGraph g; load(scene(0, placeJson(STUDIO, WOOD, 1.5, 2, 0), true, true), g, err);

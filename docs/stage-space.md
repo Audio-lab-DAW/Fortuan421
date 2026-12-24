@@ -22,6 +22,13 @@ its mids and its highs each come out as loud as they went in. The fader stays th
 more distant (less direct, more room), not quieter and not duller. The Mixer's "Fader moves it" is a choice of the view
 (it moves the fader when you move the sound); the engine never changes a level for distance.
 
+**The song keeps its balance when Space goes on.** This app's pan makes a sound louder towards the side (a sound whose
+left and right are the same gains 3 dB at the end of the pan), and every song is balanced with that. In the room a
+track's pan no longer turns it, its place does, but the pan still gives it that same lift. So a track is as loud with
+Space on as with Space off, wherever it is placed. Placed where its pan points (as far to the right, as a share of its
+distance, as the pan's number says), it also stands at the same spot between the loudspeakers as before: the same
+share of it left and right, with the room around it.
+
 **The bass is left alone.** Below about 100 Hz a sound goes straight to the listener, whole: no echo and no ring is
 added there, wherever the sound stands. A kick and a bass line stay as tight and as loud as they were. The echoes begin
 at 180 Hz, the ring at 100 Hz, and no wall material lets the lows ring more than 1.25 times as long as the mids (bare
@@ -79,8 +86,9 @@ and ceiling belong to the room (a carpet in the booth, seats in the hall, stone 
 The song model writes the room into the scene (native/model/scene.h); nothing else does.
 
 - A placed track's node keeps its devices, then its own Gain, Width, phase and Bass mono (as a `util` device, so they
-  come before the room), then a **`stage`** device (id `@stage`). Its pan is 0 and the engine ignores a pan knob or
-  lane on it.
+  come before the room), then a **`stage`** device (id `@stage`). Its pan stays in the scene: the engine does not turn
+  the track by it (a pan knob or lane does not move a placed sound), it only gives the track the loudness that pan
+  gives with Space off (`BusGraph::stagePanGain`, after the fader, so a frozen track follows it too).
 - One hidden return, **`@space`**, holds a **`stagetail`** device and plays into the Master (so the Master's devices
   and a limiter get the room too).
 - Each placed track sends to `@space` with `"sp": true`. The level of that send is not in the scene: the track's
@@ -189,6 +197,10 @@ moved a sound while it was silent is not heard as a slide: the next note comes f
   a hat behind the listener loses 1.2 to 1.5 dB (the highs from behind, by design), and a bell of few pure notes up to
   1.9 dB right at a wall (single notes fall into the gap an echo leaves, as in any room). The wide pad (its two sides
   0.43 alike) loses up to 1.9 dB far to one side, see above.
+- **A whole song** (seven instruments of the app at 145 BPM, each placed where its pan points, loudness after ITU-R
+  BS.1770, Space on against Space off, in the five rooms with each of the four walls and in the open air): on
+  loudspeakers -0.3 to +0.1 dB; kick and bass alone -0.2 to +0.1 dB; clap and bell alone -0.3 to -0.05 dB. On
+  headphones the song is 0.3 to 0.6 dB louder, kick and bass -0.25 to +0.05 dB.
 - **A placed sound without the ring** (direct sound and echoes), in thirds of an octave from 100 Hz to 2 kHz: within
   0.8 dB of even in the booth, 1.6 dB 2 to 3 m in front in the studio, the hall and the church, 2.7 dB right at a
   studio wall.
@@ -200,8 +212,8 @@ moved a sound while it was silent is not heard as a slide: the next note comes f
   clicks); a jump glides.
 - **Headphones**: 630 microseconds between the ears at 90 degrees; a sound straight ahead is flat up to 4 kHz and
   loses about 2 dB between 4 and 8 kHz; the ring's two ears are alike below 300 Hz (0.77) and independent above 1 kHz (0.1), as measured in real rooms.
-- **Cost** (one core, the engine's build flags, through the two devices): the ring 0.9 % for the whole song; each
-  placed sound 0.3 to 0.4 % while it stands and 0.9 to 1.7 % while it moves (headphones the upper figures); a silent
+- **Cost** (one core, the engine's build flags, through the two devices): the ring 0.9 to 1.0 % for the whole song; each
+  placed sound 0.3 to 0.4 % while it stands and 1.0 to 1.9 % while it moves (headphones the upper figures); a silent
   track costs nothing; the ring rests when it has rung out.
 
 ## Known limits

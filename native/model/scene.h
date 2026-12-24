@@ -187,7 +187,7 @@ public:
             n.set(key("kind"), Value::str(bus ? kind : (truthy(inst) ? "midi" : "audio")));
             n.set(key("vol"), Value::num(aud ? numOr0(t.get("vol")) * vcaGain(t) : 0));   // NUI8: times its VCA (ftF27G)
             const bool inRoom = room && staged(t);   // the Stage's room: this track is heard from its place in it
-            n.set(key("pan"), Value::num(inRoom ? 0 : numOr0(t.get("pan"))));   // in the room its place says where it is, not its pan
+            n.set(key("pan"), Value::num(numOr0(t.get("pan"))));   // in the room its place says where it is; its pan only keeps the loudness it gave (BusGraph::stagePanGain)
             if (inRoom) {
                 // its devices, then its own Gain, Width, phase and Bass mono (as a device, so they come before the room),
                 // then its place in the room; the room's ring gets its share through a send of its own ("sp")
