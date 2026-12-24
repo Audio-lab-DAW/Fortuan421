@@ -85,19 +85,19 @@ GS2 IC2 LB1 NU1 DN3):
 
 | What | His pick | In the app |
 | --- | --- | --- |
-| Panels | float, drawn flat | step 2 |
-| Corners | sharp: marks 1, controls 2, menus 3, windows 4 | `radius` 1, `radiusL` 3 in the flat theme; windows with step 4 |
+| Panels | float, drawn flat | built in the flat theme (step 2, "The main window" below) |
+| Corners | sharp: marks 1, controls 2, menus 3, windows 4 | `radius` 1, `radiusL` 3, `radiusW` 4 in the flat theme; windows that draw a corner of their own with step 4 |
 | Greys | medium, neutral | the flat theme |
 | Accent | the blue of Orbit night | the flat theme |
 | Track colours | vivid, as now | the flat theme keeps the song's colours (`lkBandL` 0) |
-| Setting controls | filled with the accent, tick boxes in place of switches | step 3 |
+| Setting controls | filled with the accent, tick boxes in place of switches | built, every theme (step 3, "Tick boxes, values, numbers and labels" below) |
 | Light | no glow, only the edges beside a lit button | built, every theme (materials.md) |
 | Devices | their own colours; cap and pointer as the standard dial, the others by purpose | step 5, the section below |
 | Clips | a soft title bar, selected as now | the flat theme (`lkHead` -0.38) |
-| Glass | windows only: bars and panels solid | step 2 |
+| Glass | windows only: bars and panels solid | built in the flat theme (step 2) |
 | Icons | family colours kept | no change |
-| Small labels | normal writing, no capitals | step 3 |
-| Numbers | the text typeface, digits of equal width (`fn::utf8::drawDigits`, core/safe_text.h) | the transport bar first, the rest with steps 3 and 5 |
+| Small labels | normal writing, no capitals | built, every theme (step 3); the captions inside device pictures, the Mixer and the note editors with steps 5 and 6 |
+| Numbers | the text typeface, digits of equal width (`fn::utf8::drawDigits`, core/safe_text.h) | built, every theme (step 3: `TextKit::mono()` and `Label::mono()` give it) |
 | Size | roomy | the Density setting |
 
 Kept as they are: the tempo box and the clock with ticks and T+, the loop ends' section colours, the cartouche pill, the
@@ -158,12 +158,60 @@ over the tail. How much: halfway between the two strengths he compared ("a mix b
 hardest hit 54 % white mixed into the wave's colour and an alpha of 0.89. Hit marks stand on warped clips only. The
 recipe is in the project files (design-language/wave-impact-recipe.md) and is built by its own thread.
 
+## The main window in the flat theme (step 2)
+
+Only a theme with `flat` (key `lkFlat`) does what follows; Orbit night and the other themes look as before.
+
+- **Solid panes.** `FloatHolder::collect` (arrange/float_glass.cpp) turns every pane of the window's foot into a solid
+  one: tint 1, no frost, no rim, no soft shadow, the theme's `panel` grey, one thin `line` around it (`Panel::line`),
+  corners no rounder than `radiusL`. A part names its panes as before, so the layout, what scrolls behind and the
+  pointer rules are the same: the song still goes on behind the panels. With no pane to see through no picture of what
+  is behind is taken or kept, and a change behind a pane asks for nothing (`FloatHolder::pictures` stays where it is;
+  `theme_test` scrolls the song and checks it). A flat pane costs one filled rectangle and one line.
+- **Cards that paint themselves** (a device, the Macros, the empty slot, a pinned device, the track strip) ask
+  `cardBody`, `cardEdge` and `cardCorner` (core/ui/theme.h): the panel grey, the thin line and the panel corner in the
+  flat look, their own values elsewhere. The track strip's coloured upper edge is not drawn; the dot beside the name
+  carries the colour.
+- **The top bar** is the panel grey, ended by one thin line. The ruler has the same grey.
+- **No grain, paper or bevel.** `drawTexture` draws nothing, `drawWell` and the faders' groove are the theme's `display`
+  grey and nothing else (no walls, no cast shadow, no lit lip): raised is one grey step lighter, sunk one darker.
+- **Window corners.** `Theme::radiusW` (key `lkCornerW`; 13, the pill's curve, where a theme names none; 4 in the flat
+  theme) is every window's corner: `windowCorner()` and `WinTab::corner()` read it from the theme in use. A window's Box
+  made with `kWindowCorner` follows it by itself. The pill stays round: it is the one round shape of the language. This
+  sets "a window's corner follows the pill" aside in the flat theme only.
+- Not part of step 2: the parts on the transport bar, the inside of a device (its picture, its parameter card, dials
+  and sliders: step 5), windows that draw their own body with a corner of 10 or 12 (step 4), the Mixer and the note
+  editors (step 6).
+
+## Tick boxes, values, numbers and labels (step 3, every theme)
+
+- **Tick box** (SW1): `ui::Toggle` is a box of 14 points. Off: the field's sunk grey with a thin edge; on: `accentFill`
+  with a tick in `onAccent`. The fill fades and the tick draws itself in 0.12 s through `animate()`. A press up to 4
+  points beside the box counts, as does one on its row where the row takes clicks.
+- **Chosen values** (CS2): in Settings the chosen block of a choice is solid `accentFill` with `onAccent` writing.
+  The page tabs keep their page's colour as a tint and an outline: a tab is a place, not a value.
+- **Numbers** (NU1): every value and read-out is Inter. `utf8::draw` and `utf8::width` (core/safe_text.h) set a text in
+  the number font in cells of one width, so a running number stands still. JetBrains Mono (`TextKit::typewriter()`,
+  `Label::table()`) is left for the Push's own display, the performance report, the developer read-out, and ids,
+  addresses and other code. A list of names and values that is written as text (the two CPU windows) is a
+  `ui::ValueTable` (core/ui/value_table.h).
+- **Labels** (LB1): one capital first letter, semibold, no letter spacing. Drawn labels go through `labelAt`
+  (core/ui/label_text.h), which sets a label smaller when it would leave its room; `labelCase` gives a name its first
+  capital. Units and abbreviations are written as they are: dB, dBFS, Hz, ms, LUFS, BPM, MIDI, EQ, FX, LFO, and BAR and
+  T+ on the transport bar. Never upper-case a text in code.
+- What differs from the picks: labels on the dark displays (the Map, the visualizer, the clip pictures) keep the
+  display's own colours and a size of 8 to 10 points instead of the theme's label colour and 11, because they stand
+  on a picture that is dark in every theme.
+- Not part of step 3: captions inside device pictures (step 5), the Mixer and the note editors (step 6), the Push's
+  display, the widget gallery.
+
 ## Order of the roll-out
 
 1. The base: the theme's greys, text, accent, corners and clip title bar, thin group outlines, a band for track
    colours for themes that ask for one; in every theme the light on edges only. (built)
-2. The main window: headers, devices, bar, groups.
-3. Controls and Settings: tick boxes, choices, lists, value bars, fields.
+2. The main window: headers, devices, bar, groups. (built for the flat theme: solid panes, cards, top bar, no grain,
+   window corners)
+3. Controls and Settings: tick boxes, choices, value bars, numbers and labels. (built, every theme)
 4. Windows and menus.
 5. Devices and instruments.
 6. Mixer and note editors, with the threads that redesign them.

@@ -1325,7 +1325,7 @@ void testWindows(const std::string& out) {
     std::vector<std::string> ids;
     for (const char* t : {"Parts of a channel", "Parts of the Master"})
       if (auto* m = static_cast<ui::ChannelMap*>(r.findAny(t))) for (auto& q : m->parts()) ids.push_back(q.id);
-    for (const char* q : {"mixer.meterBallistics", "mixer.peakHold", "mixer.levelWells", "mixer.pinMaster", "mixer.clipFlash", "mixer.groupBand", "mixer.picture", "mixer.stereoPicture", "mixer.fader", "mixer.panControl", "mixer.sendMode",
+    for (const char* q : {"mixer.meterBallistics", "mixer.peakHold", "mixer.levelWells", "mixer.pinMaster", "mixer.clipFlash", "mixer.groupBand", "mixer.effectSigns", "mixer.picture", "mixer.stereoPicture", "mixer.fader", "mixer.panControl", "mixer.sendMode",
                           "mixer.sendsOnOpen", "mixer.stripPx", "mixer.compact", "mixer.masterPx", "mixer.faderPx"}) ids.push_back(q);
     for (auto& t : settingsSchema())
       if (t.id == "mixer") for (auto& q : t.rows) if (q.kind != SettingRow::Header) check(std::count(ids.begin(), ids.end(), q.id) == 1, "Mixer page: shows " + q.id);
@@ -1526,6 +1526,7 @@ void testLastPage(const std::string& out) {
 // Every Settings page in pictures. Each row of each tab has its place on one of the tab's pages (a row says its whole
 // label, a choice that stands side by side "label: option"), nothing overlaps the page's width, and the pages are pictured
 // at 2x: page-<tab>-<n>.png, the pages inside a tab one after the other
+std::string gPagesTheme;  // --theme ID: the pages are pictured in this theme
 void testPages(const std::string& out) {
   const std::string dir = (fs::path(out) / "state" / "pages").string();
   fs::remove_all(dir);
@@ -1533,6 +1534,7 @@ void testPages(const std::string& out) {
   r.W = 1100; r.H = 920;
   const float k = 2;
   r.fr().prefs.set("general.splash", Json(false));
+  if (!gPagesTheme.empty()) r.fr().prefs.set("look.theme", Json(gPagesTheme));
   r.app->newSong("");
   r.settle(0.3);
   auto big = SkSurfaces::Raster(SkImageInfo::MakeN32Premul((int)(r.W * k), (int)(r.H * k), SkColorSpace::MakeSRGB()));
@@ -1844,6 +1846,7 @@ int main(int argc, char** argv) {
   bool pagesOnly = false;
   for (int i = 1; i + 1 < argc; i += 2) {
     if (std::string(argv[i]) == "--pages") pagesOnly = true;  // only the Settings pages, pictured (--pages 1)
+    else if (std::string(argv[i]) == "--theme") gPagesTheme = argv[i + 1];  // with --pages: pictured in this theme
     else (std::string(argv[i]) == "--song" ? song : out) = argv[i + 1];
   }
   std::setvbuf(stdout, nullptr, _IONBF, 0);

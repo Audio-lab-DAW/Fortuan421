@@ -187,6 +187,10 @@
    "$type": "number",
    "$value": "3"
   },
+  "lkCornerW": {
+   "$type": "number",
+   "$value": "4"
+  },
   "lkFader": {
    "$type": "number",
    "$value": "0"

@@ -27,7 +27,7 @@ Tips:
 ### Header & toolbar
 - **On / off (`⏻`):** bypasses Sidechain cleanly.
 - **Preset:** chooses from **23 built-in presets** grouped into **Pump**, **Gentle**, **Bass**, **Gate**, **Shape the sound**, and **Psytrance**.
-- **Rate** (`1/2`, `1/4`, `1/8`, `1/16`, default `1/4`): how often the volume dip repeats, locked to your song's BPM:
+- **Rate** (`1/16`, `1/8 triplet`, `1/8`, `1/8 dotted`, `1/4 triplet`, `1/4`, `1/4 dotted`, `1/2`, default `1/4`), the choice under Depth: how often the volume dip repeats, locked to your song's BPM:
   - **`1/4`** — once every beat (standard four-on-the-floor kick pump).
   - **`1/2`** — once every half bar (slow, sweeping swells for ambient and half-time pads).
   - **`1/8`** — twice per beat (moving pads, off-beat pulse, or 8th-note trance gates).

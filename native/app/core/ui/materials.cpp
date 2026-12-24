@@ -621,7 +621,7 @@ void Lit::button(const SkRect& r, Face f) {
 bool texturesOn = true;
 
 void drawTexture(SkCanvas* c, const SkRRect& rr, Texture t, float amount) {
-  if (!texturesOn) return;
+  if (!texturesOn || flatLook()) return;  // the flat look has no grain and no paper: a surface is one grey
   static sk_sp<SkImage> tiles[2] = {makeTile(Texture::Grain), makeTile(Texture::Paper)};
   const sk_sp<SkImage>& img = tiles[t == Texture::Paper ? 1 : 0];
   SkMatrix lm = SkMatrix::Scale(t == Texture::Paper ? 0.62f : 0.66f, t == Texture::Paper ? 0.62f : 0.66f);
@@ -634,6 +634,10 @@ void drawTexture(SkCanvas* c, const SkRRect& rr, Texture t, float amount) {
 
 void drawWell(SkCanvas* c, const Theme& th, const SkRRect& rr, SkColor fillC) {
   const SkRect r = rr.rect();
+  if (th.flat) {  // the flat look: sunk is one grey step darker, no walls, no cast shadow, no lit lip
+    c->drawRRect(rr, solid(th.display));
+    return;
+  }
   c->drawRRect(rr, solid(fillC));
   c->save();
   c->clipRRect(rr, true);
@@ -682,9 +686,15 @@ bool MeterView::holdPeaks = true;
 MeterView::MeterView(Kind k, float w, float h) : fKind(k) {
   width(w).height(h);
   outset = 0;
+  if (k == Sign || k == Cut) bare = true;
 }
 
 void MeterView::setLevel(float l, float r) {
+  // a sign moves in whole points of its length (a Cut in 32 steps), so one that does the same as before redraws nothing
+  if (fKind == Sign || fKind == Cut) {
+    const float steps = fKind == Cut ? 32 : std::max(8.f, std::round(bounds().width()));
+    l = std::round(std::clamp(l, 0.f, 1.f) * steps) / steps;
+  }
   fPend[0] = std::clamp(l, 0.f, 1.f);
   fPend[1] = r < 0 ? fPend[0] : std::clamp(r, 0.f, 1.f);
   fHasPend = true;
@@ -758,7 +768,7 @@ void MeterView::take(double t) {
     float pk = fPeak[ch];
     if (s >= pk) { pk = s; fPeakT[ch] = t; }
     else if (t - fPeakT[ch] > 1.2) pk = std::max(s, pk - float(1.5 / per));
-    if (fKind == Reduction) pk = s;  // no peak line
+    if (fKind == Reduction || fKind == Sign || fKind == Cut) pk = s;  // no peak line
     if (s != fShown[ch] || pk != fPeak[ch]) changed = true;
     fShown[ch] = s;
     fPeak[ch] = pk;
@@ -861,6 +871,25 @@ void MeterView::quads(const Theme& th, std::vector<SkRect>& rs, std::vector<SkCo
     rs.push_back(SkRect::MakeLTRB(b.left(), b.top(), b.right(), b.top() + fShown[0] * b.height()));
     top.push_back(0xffffb45a);
     bot.push_back(0xfff08a24);
+    return;
+  }
+  if (fKind == Sign) {
+    if (fShown[0] <= 0) return;
+    rs.push_back(SkRect::MakeLTRB(b.left(), b.top(), b.left() + fShown[0] * b.width(), b.bottom()));
+    top.push_back(fColumn);
+    bot.push_back(fColumn);
+    return;
+  }
+  if (fKind == Cut) {
+    const float y = b.bottom() - fZero * b.height(), k = fShown[0];
+    if (k > 0 && y - 1 > b.top()) {
+      rs.push_back(SkRect::MakeLTRB(b.left(), b.top(), b.right(), y - 1));
+      top.push_back(withAlpha(fColumn, 0.15f * k));
+      bot.push_back(withAlpha(fColumn, 0.6f * k));
+    }
+    rs.push_back(SkRect::MakeLTRB(b.left(), y - 1, b.right(), y + 0.5f));
+    top.push_back(withAlpha(fColumn, 0.3f + 0.7f * k));
+    bot.push_back(top.back());
     return;
   }
   if (fTint == Column) {
@@ -1399,7 +1428,7 @@ bool Glass::pointer(const PointerEvent& e, SkPoint p) {
   return false;
 }
 
-// ---- dial screens
+// ---- a row of dials (flat: it draws nothing)
 
 DialRow::DialRow() {
   row().alignItems(1).gap(6).padding(8, 10);
@@ -1409,11 +1438,8 @@ DialRow::DialRow() {
 Dial* DialRow::addDial(const std::string& name, SkColor color, float size) { return addDialIn(this, name, color, size); }
 
 Dial* DialRow::addDialIn(View* into, const std::string& name, SkColor color, float size) {
-  // the dials of a screen are bar dials (Ilja's pick, 22 Dec 2026); the small ones stay the old simple dial. A bar
-  // dial has its number inside, so it is 8 larger in the same room: nothing around it moves.
-  Dial* d = into->add<Dial>(name, size >= 28 ? size + 8 : size);
+  Dial* d = into->add<Dial>(name, size);
   d->color = color;
-  d->onLook = [this, d] { if (!d->bar()) invalidate(); };  // a bar dial is a lamp of the light engine: it relights the walls itself
   fDials.push_back({d, color});
   return d;
 }
@@ -1422,60 +1448,6 @@ SkColor DialRow::colorOf(const Dial* d) const {
   for (auto& [k, c] : fDials)
     if (k == d) return c;
   return 0;
-}
-
-void DialRow::paint(SkCanvas* c, const Ctx& x) {
-  const SkRect b = bounds();
-  const SkRRect rr = SkRRect::MakeRectXY(b, 6, 6);
-  drawWell(c, x.th, rr, x.th.light ? pageC(0xff0b0c10) : mix(x.th.display, SK_ColorBLACK, 0.35f));
-  c->save();
-  c->clipRRect(rr, true);
-  drawTexture(c, rr, Texture::Grain, 0.3f);  // the picture under the glass
-  // each dial lights the walls around it by its value, in its own colour (soft pools that reach the walls)
-  for (auto& [d, col] : fDials) {
-    if (d->hidden() || d->bar()) continue;
-    SkRect f = d->frame();
-    for (const View* v = d->parent(); v && v != this; v = v->parent()) f.offset(v->frame().left(), v->frame().top());  // a dial in a column of the screen
-    float cx = f.centerX(), cy = f.top() + 2 + d->size() / 2, R = d->size() * 1.05f + 6;
-    float a = 0.04f + 0.23f * d->value();  // 35% more, like the buttons' light (Ilja, 23 Dec 2026)
-    SkColor cc = col ? col : x.th.accent;
-    SkColor cs[3] = {withAlpha(cc, a * 0.35f), withAlpha(cc, a), withAlpha(cc, 0)};
-    float pos[3] = {0, 0.55f, 1};
-    SkPaint p;
-    p.setShader(SkGradientShader::MakeRadial({cx, cy}, R, cs, pos, 3, SkTileMode::kClamp));
-    p.setBlendMode(SkBlendMode::kPlus);
-    c->drawRect(SkRect::MakeLTRB(cx - R, cy - R, cx + R, cy + R), p);
-  }
-  if (wallShade) {  // plain gradients (blurred inset shadows cost ~15 % more raster on the page)
-    SkPoint pts[2] = {{0, b.top()}, {0, b.bottom()}};
-    SkColor cs[4] = {SkColorSetARGB(90, 0, 0, 0), SK_ColorTRANSPARENT, SK_ColorTRANSPARENT, SkColorSetARGB(40, 0, 0, 0)};
-    float pos[4] = {0, 0.3f, 0.75f, 1};
-    SkPaint p;
-    p.setShader(SkGradientShader::MakeLinear(pts, cs, pos, 4, SkTileMode::kClamp));
-    c->drawRect(b, p);
-  }
-  if (vignette) {  // fainter and more realistic than the first try (Ilja 14 Dec)
-    SkColor cs[2] = {SK_ColorTRANSPARENT, SkColorSetARGB(70, 0, 0, 0)};
-    float pos[2] = {0.55f, 1};
-    SkPaint p;
-    SkMatrix lm = SkMatrix::Scale(1, b.height() / std::max(1.f, b.width()));
-    lm.postTranslate(0, b.centerY() * (1 - b.height() / std::max(1.f, b.width())));
-    p.setShader(SkGradientShader::MakeRadial({b.centerX(), b.centerY()}, b.width() * 0.62f, cs, pos, 2,
-                                             SkTileMode::kClamp, 0, &lm));
-    c->drawRect(b, p);
-  }
-  if (glassEdge) {
-    SkPaint e = solid(SkColorSetARGB(26, 255, 255, 255));
-    e.setStyle(SkPaint::kStroke_Style);
-    e.setStrokeWidth(1);
-    c->drawRRect(inset(rr, 1.5f), e);
-  }
-  c->restore();
-  // the walls catch the light of the bar dials in the row, from the side each one shines to
-  Lit lit(this, c, x);
-  lit.ready();
-  lit.screen(b, 6);
-  if (window()) window()->materials().light.band(c, this, rr, false, 1.2f);
 }
 
 void MeterWell::paint(SkCanvas* c, const Ctx& x) {

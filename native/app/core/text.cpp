@@ -52,8 +52,16 @@ TextKit::TextKit(sk_sp<SkFontMgr> mgr) : fMgr(std::move(mgr)) {
   fFonts->setDefaultFontManager(fMgr);
   fFonts->enableFontFallback();
   fUi = SkFont(inter ? inter : firstOf(fMgr.get(), kSans, std::size(kSans), SkFontStyle::Normal()), 12);
-  fMono = SkFont(jbm ? jbm : firstOf(fMgr.get(), kMono, std::size(kMono), SkFontStyle::Normal()), 11);
-  for (SkFont* f : {&fUi, &fMono}) {
+  fType = SkFont(jbm ? jbm : firstOf(fMgr.get(), kMono, std::size(kMono), SkFontStyle::Normal()), 11);
+  // The number font: the text typeface once more, as a typeface object of its own. Its id tells fn::utf8::draw and
+  // width that a text is a number or a value, and they set its digits in cells of one width.
+  sk_sp<SkTypeface> num;
+  if (const res::Blob* b = fMgr ? res::find("fonts/Inter-Regular.ttf") : nullptr) num = fMgr->makeFromData(SkData::MakeWithoutCopy(b->data, b->size));
+  if (!num && fUi.getTypeface()) num = fUi.getTypeface()->makeClone(SkFontArguments());
+  if (num && fUi.getTypeface() && num->uniqueID() == fUi.getTypeface()->uniqueID()) num = nullptr;  // not told apart: plain text must not be set as numbers
+  fMono = SkFont(num ? num : fUi.refTypeface(), 11);
+  if (num) fn::utf8::numberFace().store(num->uniqueID());
+  for (SkFont* f : {&fUi, &fMono, &fType}) {
     f->setSubpixel(true);
     f->setEdging(SkFont::Edging::kAntiAlias);
     f->setHinting(SkFontHinting::kSlight);
@@ -86,13 +94,13 @@ std::unique_ptr<Paragraph> TextKit::layout(const std::string& utf8, const fn::Te
   ts.setColor(st.color);
   ts.setFontSize(st.size);
   std::vector<SkString> fams;
-  if (st.mono)
+  if (st.typewriter)
     for (const char* n : kMono) fams.emplace_back(n);
   else
     for (const char* n : kSans) fams.emplace_back(n);
   ts.setFontFamilies(fams);
   ts.setFontStyle(SkFontStyle((SkFontStyle::Weight)st.weight, SkFontStyle::kNormal_Width, SkFontStyle::kUpright_Slant));
-  if (st.tabular && !st.mono) ts.addFontFeature(SkString("tnum"), 1);
+  if ((st.tabular || st.mono) && !st.typewriter) ts.addFontFeature(SkString("tnum"), 1);  // a number always has digits of equal width
   ParagraphStyle ps;
   ps.setTextStyle(ts);
   ps.setTextAlign(st.align == 1 ? TextAlign::kCenter : st.align == 2 ? TextAlign::kRight : TextAlign::kLeft);

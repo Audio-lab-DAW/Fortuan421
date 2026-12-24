@@ -36,7 +36,7 @@ ACCENT_NOW = ("#4c8dff", "#2f6fe6", "#ffffff")                             # acc
 BAND = {1: (0.71, 0.082), 2: (0.735, 0.108), 3: (0, 0)}                    # lightness and strength of every track colour; 3 = the song's own vivid colours
 BODY = {1: 0.27, 2: 0.4, 3: 0.36}                                          # share of the colour in a clip's body
 PAL_NOW = ["#4874C7", "#45AB88", "#CDB107", "#E44165", "#CA8A48", "#A17FFE", "#20C3E5", "#FE73C4"]  # Orbit night's track colours
-CORNERS = {1: (1, 3, 1), 2: (3, 6, 3), 3: (4, 10, 4)}                      # buttons (a control is this + 1), menus, clips
+CORNERS = {1: (1, 3, 1, 4), 2: (3, 6, 3, 8), 3: (4, 10, 4, 13)}            # buttons (a control is this + 1), menus and panels, clips, windows
 HEAD = -0.38                                                               # a clip's title bar: the colour 38% darker, so light writing reads on every hue
 # the palette's order is Orbit night's: blue, green, yellow, red, orange, violet, teal, pink
 HUES = [254, 152, 94, 20, 56, 298, 196, 346]
@@ -84,7 +84,7 @@ def build(tone, tint, accent, clips, corners):
     rec, ok, warn = oklch(0.66, 0.185, 25), oklch(0.75, 0.125, 156), oklch(0.81, 0.125, 84)
     bL, bC = BAND[clips]
     pal = [oklch(bL + LIFT[i], bC, h) for i, h in enumerate(HUES)] if bL > 0 else [c.lower() for c in PAL_NOW]
-    rad, rad_l, rad_clip = CORNERS[corners]
+    rad, rad_l, rad_clip, rad_w = CORNERS[corners]
     color = {
         # surfaces, from sunk to raised
         "display": g["well"], "bg": g["ground"], "chrome": g["panel"], "panel": g["panel"], "panel2": mix(g["panel"], g["raised"], 0.5),
@@ -103,7 +103,7 @@ def build(tone, tint, accent, clips, corners):
     num = lambda v: {"$type": "number", "$value": str(v)}
     look = {
         "lkGridK": num(0.8), "lkMixA": num(0), "lkClipA": num(BODY[clips]), "lkRadius": num(rad_clip), "lkHead": num(HEAD), "lkDarkInk": num(0),
-        "lkCorner": num(rad), "lkCornerL": num(rad_l),
+        "lkCorner": num(rad), "lkCornerL": num(rad_l), "lkCornerW": num(rad_w),
         "lkFader": num(0), "lkSharp": num(0), "lkMeter": {"$type": "string", "$value": "classic"},
         "lkBandL": num(bL), "lkBandC": num(bC), "lkFlat": num(1),
         "lkPal": {"$type": "string", "$value": " ".join(pal)},

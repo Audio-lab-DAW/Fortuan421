@@ -367,6 +367,15 @@ void drawMixerLook(SkCanvas* c, const Ctx& x, const std::string& n, const SkRect
     c->drawCircle(cx + 15, y + 3, 2.5f, ink(k.org));
   } else if (n == "groupBand") {
     for (int i = 0; i < 3; ++i) { const float q = cx - 19 + i * 13; box(c, q, y + 2, 12, h - 4, k.face, 1.5f); box(c, q, y + 2, 12, 3, k.trk, 1); box(c, q, y + 6, 12, 3, k.org, 0); }
+  } else if (n == "effectSigns") {  // three effect tiles, each with its bar: orange, blue, yellow
+    static constexpr SkColor sign[3] = {0xffff9a3d, 0xff4c8dff, 0xfff5c84c};
+    static constexpr float len[3] = {0.7f, 0.45f, 0.9f};
+    const float th = (h - 4) / 3;
+    for (int i = 0; i < 3; ++i) {
+      const float q = y + 1 + i * (th + 1);
+      box(c, cx - 19, q, 38, th, k.face, 1.5f);
+      box(c, cx - 17, q + th - 2, 34 * len[i], 2, sign[i], 0);
+    }
   } else if (n == "clipFlash") {
     for (int i = 0; i < 3; ++i) box(c, cx - 19 + i * 13, y + 2, 12, h - 4, i == 1 ? k.rec : k.face, 1.5f);
     box(c, cx - 0.8f, y + 7, 1.6f, h * 0.35f, SK_ColorWHITE, 0.8f);

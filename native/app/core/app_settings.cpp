@@ -207,6 +207,7 @@ void AppCore::wireSettings() {
     o.reduction = p.flag("mixer.showReduction");
     o.value = p.flag("mixer.showValue");
     o.groupBand = p.flag("mixer.groupBand");
+    o.signs = p.flag("mixer.effectSigns");
     o.notes = p.flag("mixer.notes");
     o.clashMarks = p.flag("mixer.clashMarks");
     const std::string pk = p.text("mixer.panControl");

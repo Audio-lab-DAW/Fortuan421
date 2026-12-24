@@ -31,7 +31,7 @@ class RawRow : public View {
     row().alignItems(1).gap(12).padding(7, 4);
     View* left = add<View>();
     left->grow().shrink(1).gap(1);
-    left->add<Label>(id, 2, Label::Ink)->mono().lines(1);
+    left->add<Label>(id, 2, Label::Ink)->table().lines(1);  // a setting's id is code
     const Json* d = p.defaultOf(id);
     const bool kept = ownData(p, id);
     left->add<Label>(kept ? "Kept by the app, not a setting: a reset leaves it alone" : "no control in Settings · default " + (d ? settingText(id, *d) : std::string("none")), 1, Label::Mut)->lines(2);

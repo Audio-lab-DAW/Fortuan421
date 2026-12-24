@@ -3,14 +3,14 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstring>
 #include <vector>
 
 #include "core/ui/anim.h"
 #include "core/ui/resources.h"
-#include "arrange/fortuan_logo.h"
 #include "core/safe_text.h"
-#include "frame/axolotl.h"
+#include "frame/wall.h"
 #include "include/codec/SkCodec.h"
 #include "include/codec/SkJpegDecoder.h"
 #include "include/core/SkCanvas.h"
@@ -18,7 +18,6 @@
 #include "include/core/SkImage.h"
 #include "include/core/SkRRect.h"
 #include "include/core/SkTextBlob.h"
-#include "include/effects/SkGradientShader.h"
 
 namespace fn::frame {
 using namespace ui;
@@ -128,7 +127,7 @@ void drawArtTitle(SkCanvas* c, const SkRect& dst, Art art, const TextKit& text, 
 
 namespace {
 
-// the start-up splash: the whole window, the splash card in the middle (480 x 512 at most; Ilja, 23 Dec 2026: smaller)
+// the start-up splash: the whole window, the splash card in the middle
 class SplashView : public View {
  public:
   SplashView(std::function<bool()> step, std::function<void()> done) : fStep(std::move(step)), fDone(std::move(done)) { movable = false; }
@@ -145,17 +144,17 @@ class SplashView : public View {
     const SkRect b = bounds();
     const float k = fPhase >= Going ? fOut.at(x.now) : 0.f;
     SkPaint bg;
-    bg.setColor(SkColorSetARGB((U8CPU)std::lround(255 * (1 - k)), 3, 5, 7));
+    bg.setColor(SkColorSetARGB((U8CPU)std::lround(255 * (1 - k)), 5, 3, 2));
     c->drawRect(b, bg);
-    const float cw = std::max(40.f, std::min({480.f, b.width() * 0.8f, b.height() * 0.82f * 1200.f / 1279.f}));
-    const float ch = cw * 1279.f / 1200.f;
+    const float cw = std::round(std::max(40.f, std::min({kCardW, b.width() * 0.8f, b.height() * 0.82f * kCardW / kCardH})));
+    const float ch = std::round(cw * kCardH / kCardW);
     const SkRect card = SkRect::MakeXYWH(std::round(b.centerX() - cw / 2), std::round(b.centerY() - ch / 2), cw, ch);
     c->save();
-    if (k > 0) {  // dive in: grows to 1.22x while it fades (the page's fade 2)
-      const float s = 1 + 0.22f * k;
-      c->translate(card.centerX(), card.centerY());
+    if (k > 0) {  // dive into the cartouche: grows to 1.22x while it fades
+      const float s = 1 + 0.22f * k, cy = card.top() + cw / Wall::kAspect / 2;
+      c->translate(card.centerX(), cy);
       c->scale(s, s);
-      c->translate(-card.centerX(), -card.centerY());
+      c->translate(-card.centerX(), -cy);
       c->saveLayerAlphaf(nullptr, 1 - k);
     }
     c->clipRRect(SkRRect::MakeRectXY(card, 12, 12), true);
@@ -167,20 +166,23 @@ class SplashView : public View {
     if (fPhase == Shown) {
       fPhase = Loading;
       fLast = window() ? window()->now() : now;
-      animate();  // every frame: one step of the loading, and the axolotl turns
+      animate();  // every frame: one step of the loading, and the light moves
     } else if (fPhase == Staying) {
       startOut(now);
     }
   }
   bool tick(double now) override {
-    // the axolotl turns with the frames; a frame that came late (a step that took long) does not make it jump
-    if (!Tween::instant) fTurn = (float)std::fmod(fTurn + std::min(now - fLast, 0.05) * 360 / kRound, 360.0);
+    // a frame that came late (a step that took long) does not make the light jump
+    const double dt = std::clamp(now - fLast, 0.0, 0.05);
     fLast = now;
+    moveLight(dt, now);
     invalidate();
     if (fPhase == Loading) {
       if (!fStep || fStep()) {  // loaded: it stays a second
         fPhase = Staying;
-        wakeAt((window() ? window()->now() : now) + kHold);
+        fLoaded = window() ? window()->now() : now;
+        fAwakeThen = fAwake;
+        wakeAt(fLoaded + kHold);
       }
       return true;
     }
@@ -206,52 +208,55 @@ class SplashView : public View {
 
  private:
   enum Phase { Shown, Loading, Staying, Going, Gone };
-  static constexpr double kHold = 1.0;   // it stays this long once everything is loaded (Ilja, 23 Dec 2026)
-  static constexpr double kRound = 3.6;  // seconds for one turn of the axolotl
-  // Ilja's splash (23 Dec 2026, design A): the white and gold wireframe axolotl turning on the logo's navy, under it a
-  // darker band with the logo, "Fortuan" and the version at the lower left. Measures in pixels of the 1200 x 1279 design.
-  void drawCard(SkCanvas* c, const SkRect& card, const Ctx& x, const char* status) const {
-    const float u = card.width() / 1200, top = 860 * u, L = card.left(), T = card.top();
-    const SkColor band = SkColorSetRGB(8, 10, 34), pale = SkColorSetRGB(0xcd, 0xd4, 0xfa);
-    SkPaint p;
-    p.setColor(band);
-    c->drawRect(card, p);
-    {
-      const SkRect sky = SkRect::MakeXYWH(L, T, card.width(), top);
-      const SkPoint v[2] = {{0, T}, {0, T + top}};
-      const SkColor col[2] = {SkColorSetRGB(0x2c, 0x32, 0x84), SkColorSetRGB(0x0f, 0x13, 0x3d)};
-      p.setShader(SkGradientShader::MakeLinear(v, col, nullptr, 2, SkTileMode::kClamp));
-      c->drawRect(sky, p);
-      const SkColor glow[5] = {SkColorSetARGB(128, 0x4a, 0x56, 0xc8), SkColorSetARGB(72, 0x4a, 0x56, 0xc8), SkColorSetARGB(32, 0x4a, 0x56, 0xc8), SkColorSetARGB(8, 0x4a, 0x56, 0xc8), SkColorSetARGB(0, 0x4a, 0x56, 0xc8)};
-      p.setShader(SkGradientShader::MakeRadial({L + 624 * u, T + top / 2}, 840 * u, glow, nullptr, 5, SkTileMode::kClamp));
-      c->drawRect(sky, p);
-      p.setShader(nullptr);
-      AxoLook k = axoWhiteGold();
-      k.lw = k.gw = k.sil = 0.4f;   // every line a hairline, the outline too (Ilja, 23 Dec 2026)
-      c->save();
-      c->clipRect(sky);
-      // its body sits a little under the middle of the sky (Ilja, 23 Dec 2026: lower, the tail may be cut off): over a
-      // whole turn it reaches 1.31 units down from its centre, so the tail dips behind the gold line at some angles
-      drawAxolotl(c, {L + 600 * u, T + 455 * u}, 365 * u, kAngle + fTurn, k, 10, 8);
-      c->restore();
-      p.setColor(SkColorSetRGB(0xe6, 0xa7, 0x30));
-      c->drawRect(SkRect::MakeXYWH(L, T + top, card.width(), std::max(1.f, 4 * u)), p);
+  static constexpr float kCardW = 960, kCardH = 612;  // at most: the wall's pictures are 1920 wide, one to one on a retina screen
+  static constexpr double kHold = 1.0;    // it stays this long once everything is loaded (Ilja, 23 Dec 2026)
+  static constexpr double kWaking = 2.6;  // seconds the cartouche takes to wake while the loading runs (the clip's pace)
+  static constexpr double kHurry = 0.75;  // loaded sooner: it is fully awake this long after, so it is always seen lit
+
+  // the clip's light (Ilja's pick M1): the torch flickers, the cartouche wakes, its light runs through the signs, then it breathes
+  void moveLight(double dt, double now) {
+    if (Tween::instant) {
+      fAwake = 1;
+      return;
     }
-    // the logo and the name are one mark (Ilja, 23 Dec 2026): the pill is as tall as the name's capitals and stands on
-    // its baseline, the name follows right after the end line; the dots hang under the baseline
-    const float base = T + top + 200 * u, lu = 118 * u * 0.727f / 390;  // Inter's capitals are 0.727 of its size; the pill is 390 tall
-    LogoLook logo;
-    logo.cut = band;
-    logo.dots = true;
-    logo.unit = lu;
-    // in the logo's units: its leftmost dot is at 69.8, its middle at logo.mid, the pill's foot at 707, the picture's middle at 609.55
-    const SkPoint mid{L + 88 * u + (logo.mid - 69.8f) * lu, base - (707 - 609.55f) * lu};
-    drawFortuanLogo(c, SkRect::MakeLTRB(mid.fX - 1, mid.fY - 1, mid.fX + 1, mid.fY + 1), logo);
-    drawLine(c, x.text.inter(700, 118 * u), "Fortuan", L + 88 * u + (867 - 69.8f) * lu + 30 * u, base, -1.5f * u, SK_ColorWHITE, 0);
-    drawLine(c, x.text.inter(400, 36 * u), gVersionLine, L + 88 * u, T + top + 322 * u, 3.2f * u, SkColorSetA(pale, 214), 0);
-    drawLine(c, x.text.inter(400, 23 * u), status, L + 1116 * u, T + top + 322 * u, 0.4f * u, SkColorSetA(pale, 140), 1);
+    fTime += dt;
+    if (fPhase == Loading) fAwake = std::min(1.0, fAwake + dt / kWaking);
+    else if (fPhase >= Staying) fAwake = fAwakeThen + (1 - fAwakeThen) * std::clamp((now - fLoaded) / kHurry, 0.0, 1.0);
+    for (fFlickAt += dt * 24; fFlickAt >= 1; fFlickAt -= 1) {  // 24 new values a second, evened out
+      float n = -6;
+      for (int i = 0; i < 12; ++i) n += (float)((fSeed = fSeed * 1664525u + 1013904223u) >> 8) / 16777216.f;
+      fFlick[0] = fFlick[1];
+      fFlick[1] = fFlick[1] * 0.7f + 0.3f * (1 + n * 0.1f);
+    }
   }
-  static constexpr float kAngle = -38;   // the angle of the still picture Ilja picked
+  WallLight light() const {
+    WallLight l;
+    const float a = (float)fAwake, up = a * a * (3 - 2 * a);
+    l.torch = fFlick[0] + (fFlick[1] - fFlick[0]) * (float)fFlickAt;
+    l.glow = 0.08f + 0.92f * up * (1 + (Tween::instant ? 0.f : 0.06f * (float)std::sin(fTime * 2.2)));
+    l.reach = up;
+    l.time = (float)fTime;
+    return l;
+  }
+  // the wall, and under it a dark band with the name, the version and what is going on. Measures in points of the
+  // 960 wide card. The wall has the logo already, so the band has the name alone.
+  void drawCard(SkCanvas* c, const SkRect& card, const Ctx& x, const char* status) {
+    const float u = card.width() / kCardW, L = card.left(), R = card.right();
+    const float foot = std::round(card.top() + card.width() / Wall::kAspect);
+    const SkColor sand = SkColorSetRGB(0xf0, 0xd9, 0xb4);
+    fWall.draw(c, SkRect::MakeLTRB(L, card.top(), R, foot), light());
+    SkPaint p;
+    p.setColor(SkColorSetRGB(20, 12, 7));
+    c->drawRect(SkRect::MakeLTRB(L, foot, R, card.bottom()), p);
+    p.setColor(SkColorSetRGB(0xe6, 0xa7, 0x30));
+    c->drawRect(SkRect::MakeXYWH(L, foot, card.width(), 1), p);
+    const float base = foot + 46 * u;
+    const SkFont name = x.text.inter(700, 30 * u);
+    drawLine(c, name, "Fortuan", L + 28 * u, base, -0.4f * u, SK_ColorWHITE, 0);
+    const float nw = name.measureText("Fortuan", 7, SkTextEncoding::kUTF8);
+    drawLine(c, x.text.inter(400, 15 * u), gVersionLine, L + 28 * u + nw + 14 * u, base, 0.6f * u, SkColorSetA(sand, 225), 0);
+    drawLine(c, x.text.inter(400, 13 * u), status, R - 28 * u, base, 0.2f * u, SkColorSetA(sand, 170), 1);
+  }
   void startOut(double now) {
     if (fPhase != Staying) return;
     fPhase = Going;
@@ -261,11 +266,17 @@ class SplashView : public View {
   }
   std::function<bool()> fStep;
   std::function<void()> fDone;
+  Wall fWall;
   Tween fOut;
   Phase fPhase = Shown;
   bool fWaiting = false;
-  float fTurn = 0;     // degrees turned since the first frame
-  double fLast = 0;    // frame clock of the last tick
+  double fLast = 0;                       // frame clock of the last tick
+  double fTime = 0;                       // seconds of light so far
+  double fAwake = 0;                      // 0 the cartouche sleeps, 1 fully awake
+  double fAwakeThen = 0, fLoaded = 0;     // how far it was when the loading was done, and when that was
+  float fFlick[2] = {1, 1};               // the torch: the last value and the next one
+  double fFlickAt = 0;                    // how far between the two
+  uint32_t fSeed = 1;
 };
 
 }  // namespace

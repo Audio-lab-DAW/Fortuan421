@@ -157,9 +157,12 @@ struct Reson : Stft {
         // right-panned sound no longer reads as flat (the left channel is held until the right one of the same hop).
         const double av = gainToDb(nb ? sum / nb : 1), mxd = gainToDb(mx);
         if (c == 0) { grA0 = av; grM0 = mxd; }
-        else { grAvg = std::min(grA0, av); grMax = std::min(grM0, mxd); }
+        else { grAvg = std::min(grA0, av); grMax = std::min(grM0, mxd); drSeq++; }
     }
     std::vector<std::pair<std::string, double>> meters() const override { return {{"grAvgDb", grAvg}, {"grMaxDb", grMax}}; }
+    // the display report (the Mixer's live sign), one per hop: the dB it takes off the part it turns down the most, and on average
+    uint32_t drSeq = 0;
+    int drRead(float* o, uint32_t& seq) const override { seq = drSeq; o[0] = (float)grMax; o[1] = (float)grAvg; return 2; }
 };
 
 // ---------- Pitch Shifter (and, with auto, Pitch Correction) ----------

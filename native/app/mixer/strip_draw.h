@@ -131,7 +131,14 @@ inline SkRect wellRow(const SkRect& a, int i) { return SkRect::MakeXYWH(a.left()
 // One effect tile of the Console (console.cpp): a row a step lighter than the slate, the power dot, the short name and,
 // from 62 points wide, the small picture of its kind. The channels and the Add effect window draw it with this, so an
 // effect looks the same where it is picked and where it sits (Ilja, 24 Dec 2026). lit = the pointer is on it.
-void fxTile(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& type, bool on, bool lit = false);
+// picture false = the caller draws the small picture itself, into tilePicture(r) (a Pro EQ whose bands react).
+void fxTile(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& type, bool on, bool lit = false, bool picture = true);
+inline bool tileHasPicture(const SkRect& r) { return r.width() >= 62; }
+inline SkRect tilePicture(const SkRect& r) { return SkRect::MakeXYWH(r.right() - 20, r.centerY() - 4, 15, 8); }
+// The colours of the live effect signs (Ilja's pick of 23 Dec 2026): orange = the effect turns the sound down, blue = it
+// shapes the sound or adds its own, yellow = drive, red = a clipper.
+inline constexpr SkColor kSignDown = 0xffff9a3d, kSignShape = 0xff4c8dff, kSignDrive = 0xfff5c84c, kSignClip = 0xffff4b4b, kSignEq = 0xff7fb0ff;
+inline SkColor signColor(song::Sign s) { return s == song::Sign::Down ? kSignDown : s == song::Sign::Drive ? kSignDrive : s == song::Sign::Clip ? kSignClip : kSignShape; }
 inline constexpr float kTileW = 80;  // a tile's width in a channel of the standard width (84)
 
 // a level (linear) as a height of the meters: -60 dB at the bottom, +6 dB at the top

@@ -1,59 +1,81 @@
 # The universal controls (dials, sliders, faders, tempo)
 
-Ilja's picks of 22 December 2026 (thread "Design universal dials and sliders"). One design for the controls of the whole
-app. Read this before drawing a control in a device or a window: use these, do not draw an own dial or slider.
-Every control below is shown in the gallery (`core/ui/gallery.cpp`, sections DIALS and SLIDERS AND NUMBERS).
+Ilja's picks of 24 December 2026 (the dial system of `design-language.md`, "Dials, sliders and how a device is laid
+out"). They replace the bar dial, the quiet bar and the old small dial of 22 December. One design for the controls of
+the whole app, in every theme. Read this before drawing a control in a device or a window: use these, do not draw an
+own dial or slider. Every control below is shown in the gallery (`core/ui/gallery.cpp`, sections DIALS and SLIDERS).
+
+Flat: no control gives light, none has a screen behind it, none glows. Colours come from the theme's tokens only: the
+well is `display`, a cap is the one control face (`btnTop` / `btnBot`), a track is a step lighter than `line`, the value
+is the control's `color` (a device's own colour; 0 = the accent).
 
 ## Dial (`ui::Dial`, core/ui/widgets.h)
 
-| What | How |
-|---|---|
-| The bar dial: a slim bar that fills, a white line where it stands, the number inside | any dial of 36 pt or more |
-| Small dial: the old simple dial (disc, ring, pointer), number under it | under 36 pt |
-| Both ways from the top | `bipolar = true` |
-| Few states: the bar is in pieces (up to 16) and the dial stops only on its states | `steps = N` |
-| A choice: only the chosen piece is lit, its name stands inside | `steps = N; pick = true` |
-| Endless: a full ring with only the line; ticks appear around it while it is turned | `endless = true` |
-| Dry and wet: the rest of the bar is lit grey | `dryWet = true` |
-| The quiet bar: greyer, gives no light (for settings beside the sound's own dials) | `setStyle(Dial::Quiet)` |
-| The main dial of a device: larger, the bar keeps its thickness | size 56 to 60 |
-| Force the old dial | `setStyle(Dial::Old)` |
+Every shape means one thing, so a dial is read before its name.
 
-- **Room**: a bar dial of size S is S + 8 wide (the old dial is S + 16) and has no value line under its name. So a bar
-  dial 8 pt larger stands exactly in the room of the old dial. `DialRow::addDial` does this itself: sizes from 28 up
-  become a bar dial 8 larger, 24 stays the old dial. Panels built from the catalog (devices/panel.cpp) get `steps` from
-  `ParamDef::count` and `dryWet` from the label Mix.
-- **The number inside** is the dial's `format` text; what follows the last space is the unit and stands under the
-  number in the unit colour. While the hand turns the dial, how far it was turned stands in the unit's place
-  (`turnNumber`). Never a bubble, never the same number twice.
-- **Clicks**: with `steps`, drag, wheel and arrow keys go from state to state. While a dial is turned, ticks scroll in
-  the opening at the bottom, one tick a state.
-- **Light**: a bar dial is a lamp of the light engine (`Lit`, materials.h). Up to six lamps lie along its travel (eight
-  on an endless dial), each as bright as its 45 degrees of the bar are lit, in four steps. So a dial at 10 % shines only
-  from the bottom left and a full one all round, and buttons and dial screens near it catch that light like the light of
-  any lit button. The steps keep the light tiles few: the light changes 24 times over the whole travel. `Dial::lamps =
-  false` switches the dials' light off.
-- **Automation and modulators** (`Dial::setLook`, `DialLook`): a red dot at the top right when a lane rules the dial
-  (hollow when the lane is off); the modulators' range as a thin ring outside; a dot that rides on the bar where they
-  hold the dial now; their curve over one cycle in the opening at the bottom, with a dot at now.
-- **Always moving**: `song::modReach` gives `shown` and `wave` beside `live`. While the song stands the modulators are
-  read by the clock (`ArrangeScreen::knobLook`), an LFO in Hz by seconds; playing, by the song. Standing, `DevicesDock`
-  asks only the shown modulated dials, 30 times a second at most (`DevicesDock::tick`), and only those dials are drawn
-  again. Envelope followers and sidechains follow the sound, so only the engine knows them: they show the range only.
+| Face | Means | How it comes about |
+|---|---|---|
+| Cap and pointer (`Cap`) | the standard: an amount | any dial |
+| Notch and ring (`Lead`) | the control the device is played with: one for each device or group at most | size `Dial::kLead` |
+| Cap and scale (`Scale`) | fixed positions, it clicks: one mark for each, the pointer on the chosen one | `steps` 2 to 12 |
+| Number in the cap (`Count`) | whole numbers with too many steps to mark | `steps` over 12 and the read-out a bare number |
+| Cap with its bar (`Moved`) | a lane or a modulator moves it: the dial is what is set, the bar what it does now | `setLook(DialLook)` with a lane that rules or a modulator |
+| Needle (`Needle`) | a balance between two names; the hand points at the side that gets more, that name is brighter | `dryWet = true` (Dry, Wet) or `setSides("L", "R")` |
+
+- `Auto` (the default) chooses in this order: needle, scale, count, lead, moved, cap. `setStyle(face)` forces one.
+- **Three sizes only**: lead 44 (`kLead`), standard 30 (`kStd`), trim 22 (`kTrim`). The size asked for is rounded to the
+  nearest (42 and up, 27 and up, less). A trim is a standard dial for what matters less; its number is as quiet as its
+  name. A needle is never a trim.
+- **Room**: a dial is its ring, then its name, then its number: 72, 58 and 50 points high, 62, 48 and 40 wide (a needle:
+  wider by its two names, `Dial::room`). Every dial of a size is equally high whatever its face, so a dial that gets a
+  modulator moves nothing around it. `DialRow` (materials.h) is the group a row of dials stands in; it draws nothing.
+- **The number** stands under the name, in the text face. Only a count has it in its cap. While the hand turns a dial,
+  how far it was turned stands in the cap (`turnNumber`; under the hub of a needle). Never a bubble, never the same
+  number twice.
+- **Other ways to read**: `bipolar` (the arc grows from the top), `rev` (from the right end: what is cut away),
+  `endless` (a closed ring; marks appear around it while it is turned).
+- **Clicks**: with `steps`, drag, wheel and arrow keys go from state to state, and the pointer eases from mark to mark.
+- **Automation and modulators** (`Dial::setLook`, `DialLook`): a red dot at the top right when the dial has a lane
+  (hollow when the lane is off). The bar under the cap is the whole travel: a band as far as the modulators push the
+  dial, a thin line where it is set, a block where it is now. A lead keeps its ring and carries a second thin arc
+  outside it, with a dot where it is now. The curve of the modulators over one cycle (`DialLook::wave`) is not drawn
+  in a dial any more; the Modulators tab shows it.
+- **Always moving**: `song::modReach` gives `shown` beside `live`. While the song stands the modulators are read by the
+  clock (`ArrangeScreen::knobLook`), an LFO in Hz by seconds; playing, by the song. Standing, `DevicesDock` asks only
+  the shown modulated dials, 30 times a second at most (`DevicesDock::tick`), and only the bar (the dial's box of a
+  lead) is drawn again. Envelope followers and sidechains follow the sound, so only the engine knows them: they show
+  the range only.
+- **Motion**: all of it through `animate()`, only while something moves. The arc and the pointer follow the hand at
+  once; a stepped pointer eases to the next mark in 0.09 s; ticks go by in the gap of the ring while it is turned; a
+  dial that is switched off (`setEnabled(false)`) fades to grey in 0.16 s.
+
+Panels built from the catalog (devices/panel.cpp) set `steps` from `ParamDef::count`, the needle from the labels Mix,
+Wet and Dry/Wet (and L, R for a two-way Pan or Balance), and the size from the design's marks (`key!` lead, `key*`
+standard, unmarked trim).
 
 ## Slider (`ui::Slider`)
 
+One family: a bar on the well that fills in the control's `color`, the number inside at its right end.
 `setLook(look, name)`; the read-out is `format`, or `setRead(text)` when the text comes from outside.
 
-| Look | For | Height |
+| Look | Means | Height |
 |---|---|---|
-| `Plain` (the default) | little room, texts beside it: a sunk groove, the bar, a thin light line | 18 |
-| `Text` | little room: the same height, the name and the number inside | 18 |
-| `Flat` | more room: a flat bar with the name and the number inside | 24 |
-| `Sunk` | more room: the same as a well | 26 |
+| `Plain` (the default) | the bar alone, its texts stand beside it (Settings rows, tool windows) | 18 |
+| `Named` | the standard slider of a device: the name in front, the bar with the number inside | 18 |
+| `Under` | two ways from the middle: the number over a thin line that grows out of the middle mark | 18 |
+| `Blocks` | a choice: one block for each of `options`, the chosen one filled. Without options an amount in `steps` steps: the blocks fill up to the value, the number stands behind them | 18 |
+| `Text` | narrow places: the name inside the bar | 18 |
+| `Flat` | the same, taller | 24 |
 
-Used: `Text` in the note editor's Quantize and Feel windows, `Flat` in the Generate window, `Plain` everywhere else.
-The name gives way to the number: it is cut where the number begins, so the two never lie over each other.
+- **A column of sliders** shares one name width, so the bars begin on one line: `nameWidth`, from `Slider::nameRoom`.
+- `steps` makes any look click from state to state (faint marks in the bar up to 24 states).
+- `bipolar` fills from the middle. `number` (Plain only) writes the number in the bar while it is dragged.
+- **Dials to play, sliders to set**: what is turned while listening is a dial; what is set and left, and lists of the
+  same kind of value, are sliders.
+
+Used: `Text` in the note editor's Quantize and Feel windows and one Settings row, `Flat` in the Generate window and the
+note editor's bars, `Named`, `Under` and `Blocks` for a device's parameters, `Plain` everywhere else.
+A name inside gives way to the number: it is cut where the number begins, so the two never lie over each other.
 
 ## Fader
 
@@ -72,13 +94,15 @@ The switch (`ui::Toggle`) and the step chooser (the sunk-in row) stay as they ar
 
 ## Cost
 
-No control has a timer. A dial at rest draws nothing. A turned dial redraws itself; its neighbours are relit only when
-one of its six lamps changes a step. A modulated dial that is shown is asked 30 times a second while the song stands
-(knobs_test counts it).
+No control has a timer. A dial at rest draws nothing. A turned dial redraws only itself: no control is a lamp, so
+nothing near it is drawn again. A modulated dial that is shown is asked 30 times a second while the song stands
+(knobs_test counts it) and redraws only its bar.
 
 ## A slider as a device's parameter
 
-Where a row of small dials takes too much height, a parameter can be a `Slider` with `setLook(Slider::Text, name)`:
-one line of 18 pt with the name, the bar and the number. `Slider::setMarks(DialLook)` gives it the red lane dot, the
-modulators' range (a thin line along its lower edge) and the dot where they hold it now, from the same `DialLook` a dial
-gets. `onPress`, `onLetGo` and `onMenu` (right-click) are as on a dial. A slider gives no light.
+Where a row of small dials takes too much height, or a value is set once and left, a parameter is a slider
+(`key=` in the design line, `DevicePanel::wireSlider`). Its look follows what it is for: `Named` for an amount, `Under`
+for a value that goes two ways from the middle, `Blocks` for a count of two to six steps; a longer count is `Named`
+and clicks. `Slider::setMarks(DialLook)` gives it the red lane dot, the modulators' range (a thin line along its lower
+edge) and a block where they hold it now, from the same `DialLook` a dial gets. `onPress`, `onLetGo` and `onMenu`
+(right-click) are as on a dial.

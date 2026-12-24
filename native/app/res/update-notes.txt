@@ -1,3 +1,33 @@
+v1.846 The splash screen is a torch-lit wall of hieroglyphs: the Fortuan cartouche in its middle wakes while your song loads.
+v1.846 New dials: every shape means one thing. Cap and pointer is the standard, the large ring is a device's main control, a scale means steps, a needle a balance between two sides, and a bar under the cap shows a dial that is being moved.
+v1.846 Sliders are flat bars that fill, with the name in front. Choices are blocks, a pan fills from the middle.
+v1.846 Dials no longer give light.
+v1.846 Switches are tick boxes, and the chosen value in Settings is filled in the accent colour.
+v1.846 Numbers use the same typeface as the rest of the app, and they stand still while they run.
+v1.846 Labels are written normally instead of in capitals.
+v1.846 On a small screen a large window no longer hides its own name and close button.
+v1.846 Fortuan flat: the transport bar and the device panels are solid, flat panels with a thin outline. They still float over the song.
+v1.846 Fortuan flat: windows have sharp corners, and the grain is gone.
+v1.846 The Mixer shows your effects at work: a small bar on each effect moves while it compresses, gates, ducks, drives, clips or echoes. Orange turns the sound down, blue shapes or adds, yellow is drive, red is a clipper.
+v1.846 The Master's level turns red at the top while its Clipper cuts.
+v1.846 A Pro EQ with a dynamic band shows its curve moving on its tile in the Mixer.
+v1.846 Switch the Mixer's signs off under Settings, Mixer, Live effect signs.
+v1.846 Ballistic shows its wavetable in 3D: drag it to turn it, double-click for the usual view, or choose 2D for the wave that sounds alone.
+v1.846 Keystone keeps the notes of your song's key, of its own scale, the chord lane or a track. Before, it always kept C major. Its picture shows the notes: click one to choose a scale from there.
+v1.846 Notes from another track: Keystone, Comb, Resonant Matter, Filament and Lattice now list your tracks.
+v1.846 Effects added in the Mixer start with their curve or steps, as in the device area.
+v1.846 Chord works: click the keys on its picture to build the chord, or pick one of 36 chords. Before, it only passed your notes through.
+v1.846 Echo and Tape delay: choose the time as a note value under the Time dial, and switch Ping-pong on in Output.
+v1.846 Tape delay presets no longer play ping-pong by mistake.
+v1.846 Sidechain has a Rate, the Transient Shaper buttons for its three bands, and the Pitch Shifter a Mix dial.
+v1.846 17 new sounds, picked by Ilja's ratings: short bell, PWM and filtered stabs, a snapped string bass, tube basses, steel tongue drums, sync plucks and two hard techno kicks.
+v1.846 Sounds rated weak moved to the end of their lists.
+v1.846 The room of the Mixer's Stage needs less than half the processor time, with exactly the same sound.
+v1.846 Ballistic's reverb is dense from its first moment, and moving its Size no longer clicks. As loud and as long as before, for less processor time.
+v1.846 The room behind Plant and FX sounds is dense from its first moment and no longer flutters on short sounds. As loud and as long as before, and a silent Plant or FX track costs nothing.
+v1.846 The Grid's Reverb module is dense from its first moment and rings evenly instead of on a few notes of its own. As loud and as long as before.
+v1.846 Black Hole and Quasar need about 40 % less processor time, with exactly the same sound.
+v1.846 Reverb and Hall need about a fifth less processor time, with exactly the same sound.
 v1.845 The Mixer has two mixes, A and B, on its pill. The square arrow beside them opens the compare bar: how many channels differ, each mix's loudness, Copy, Match loudness, Blind test, Switch on the bar, Keep as a version.
 v1.845 Match loudness plays the louder mix quieter while you compare, so louder does not win. Your song and exports stay as they are.
 v1.845 Ref on the Mixer's pill plays your reference song in place of the mix; the channels step back and the Master names it.

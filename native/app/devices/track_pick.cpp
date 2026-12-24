@@ -68,6 +68,32 @@ std::vector<ui::MenuItem> trackPickItems(const Value& tracks, const std::string&
   return items;
 }
 
+std::vector<ui::MenuItem> noteTrackItems(const Value& tracks, const std::string& self, const std::string& current,
+                                         std::function<void(std::string)> pick) {
+  std::vector<ui::MenuItem> items;
+  auto row = [&](const std::string& label, const std::string& id) {
+    ui::MenuItem m{label, [pick, id] { pick(id); }};
+    m.check = true;
+    m.checked = id == current;
+    items.push_back(std::move(m));
+  };
+  row("No track", "");
+  items.push_back(ui::MenuItem{"-"});
+  for (size_t i = 0; i < tracks.size(); ++i) {
+    const Value t = tracks.at(i);
+    const std::string id = text(t.get("id")), kind = text(t.get("kind"));
+    if (id.empty() || id == "@master" || id == self || kind == "group" || kind == "return" || kind == "master" || !t.get("inst").isObj()) continue;
+    row(trackName(tracks, id), id);
+  }
+  if (!current.empty() && trackName(tracks, current).empty()) row("Missing track", current);
+  if (items.size() == 2) {
+    ui::MenuItem none{"No other track plays notes"};
+    none.disabled = true;
+    items.push_back(std::move(none));
+  }
+  return items;
+}
+
 bool hasSidechain(const std::string& t) {
   for (const char* k : {"comp", "gate", "duck", "ott", "mband", "trans", "reson", "ftvs", "bhole"}) if (t == k) return true;
   return false;

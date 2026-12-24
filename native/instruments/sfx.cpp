@@ -87,7 +87,6 @@ struct CurveTab {
 
 class Sfx : public Instrument {
 public:
-    bool restsExact() const override { return false; }   // its clocks run on while it is silent
     const std::vector<ParamInfo>& params() const override {
         static const std::vector<ParamInfo> P = {
             {"tone", "Tone", "%", 0, 100, 60}, {"len", "Length", "x", .25, 4, 1}, {"wob", "Wobble", "%", 0, 100, 0},
@@ -159,13 +158,20 @@ protected:
     void onAllOff() override { for (V& v : v_) if (v.on && !v.fade) v.fade = v.fadeN = std::max(1, (int)(.005 * sr_)); }
 
     void renderSpan(float* L, float* R, int n) override {
+        // the room takes its sound a piece at a time (space.h)
+        for (int m; n > 0; L += m, R += m, n -= m) { m = std::min(n, (int)SpaceRoom::kChunk); renderPiece(L, R, m); }
+    }
+    void renderPiece(float* L, float* R, int n) {
+        double send[SpaceRoom::kChunk], ret[SpaceRoom::kChunk];
         for (int i = 0; i < n; i++) {
             const double tn = tone_.tick() / 100, ln = len_.tick(), wob = wob_.tick() / 100, spc = spc_.tick(), g = gain_.tick();
             const bool coef = (k_++ & 15) == 0;
             const double pm = pitchMod(sr_);
             double out = 0;
+            bool any = false;
             for (V& v : v_) {
                 if (!v.on) continue;
+                any = true;
                 const Kind& K = *v.k;
                 const double Lsec = std::max(.01, v.base * ln);
                 const double u = v.u;
@@ -241,10 +247,11 @@ protected:
                 out += y;
             }
             out *= g;
-            double oL = out, oR = out;
-            if (spc > 1e-5 || room_.ringing()) room_.tick(out * .9, out * .9, spc / 100, oL, oR);
-            L[i] = (float)oL; R[i] = (float)oR;
+            if (!any) k_ = 0;      // no voice: the filters' clock stands at its start, so a silent instrument may sleep (restsExact)
+            send[i] = .9 * out; ret[i] = spc / 100;
+            L[i] = R[i] = (float)out;
         }
+        room_.process(send, ret, L, R, n);
     }
 
 private:

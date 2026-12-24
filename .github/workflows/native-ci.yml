@@ -78,6 +78,10 @@ jobs:
           build-asan/alringcheck > out/ring-asan.txt || { cat out/ring-asan.txt; exit 1; }
           build/alhallcheck > out/hall.txt || { cat out/hall.txt; exit 1; }; tail -1 out/hall.txt   # the Hall on the same ring
           build-asan/alhallcheck > out/hall-asan.txt || { cat out/hall-asan.txt; exit 1; }
+          build/instruments/space_check > out/space.txt || { cat out/space.txt; exit 1; }; tail -1 out/space.txt   # the room built into Plant and FX, the ring's light form: as long and as loud as the old room, any block size, sleep (docs/space-room.md)
+          build-asan/instruments/space_check > out/space-asan.txt || { cat out/space-asan.txt; exit 1; }
+          build/instruments/grid_verb_check > out/gridverb.txt || { cat out/gridverb.txt; exit 1; }; tail -1 out/gridverb.txt   # the Grid's Reverb module on the same ring, against its old eight lines
+          build-asan/instruments/grid_verb_check > out/gridverb-asan.txt || { cat out/gridverb-asan.txt; exit 1; }
           build/aldspcheck | tee out/dspcheck.json
           build-asan/aldspcheck > out/dspcheck-asan.json
           build/alrollcheck > out/roll.txt || { cat out/roll.txt; exit 1; }; tail -1 out/roll.txt   # Psy Bass's roll
@@ -314,6 +318,8 @@ jobs:
           ETAPE_CPU_SLACK=3 build/aletapecheck > out/etapecheck.txt || { cat out/etapecheck.txt; exit 1; }; tail -1 out/etapecheck.txt   # task NB H30
           build/alringcheck > out/ring.txt || { cat out/ring.txt; exit 1; }; tail -1 out/ring.txt   # the reverbs' ring, the Space reverb and the Hall on Apple's processor
           build/alhallcheck > out/hall.txt || { cat out/hall.txt; exit 1; }; tail -1 out/hall.txt
+          build/instruments/space_check > out/space.txt || { cat out/space.txt; exit 1; }; tail -1 out/space.txt   # the room built into Plant and FX
+          build/instruments/grid_verb_check > out/gridverb.txt || { cat out/gridverb.txt; exit 1; }; tail -1 out/gridverb.txt
           python3 tools/native-lab/song_check.py build/albus out/song > out/song.json || { cat out/song.json; exit 1; }
           python3 tools/native-lab/fx_check.py build/albus out/fx > out/fx.json || { cat out/fx.json; exit 1; }
           python3 tools/native-lab/fila_fx_check.py build/albus out/fila-fx
@@ -363,7 +369,7 @@ jobs:
           for t in alengine alengine_null aldoc alrender albus almix alnodes aldspcheck aletapecheck almbcheck alfx2check alfiltcheck alhallcheck alringcheck alcrkcheck alsatcheck alconvcheck alstftcheck alvoicecheck altapcheck alcldcheck aleqdyncheck aleqlincheck alduckcheck; do
             test -f $B/$t.exe && echo "built $t" || echo "MISSING $t"
           done | tee out/built.txt
-          for t in inst_check room_check; do
+          for t in inst_check room_check space_check grid_verb_check; do
             test -f build/instruments/Release/$t.exe && echo "built $t" || echo "MISSING $t"
           done | tee -a out/built.txt
           ! grep -q MISSING out/built.txt
@@ -377,6 +383,8 @@ jobs:
           ETAPE_CPU_SLACK=3 $B/aletapecheck > out/etapecheck.txt 2>&1 || fails="$fails aletapecheck"; tail -1 out/etapecheck.txt
           build/instruments/Release/inst_check > out/inst.txt 2>&1 || fails="$fails inst_check"; tail -1 out/inst.txt
           build/instruments/Release/room_check > out/room.txt 2>&1 || fails="$fails room_check"; tail -1 out/room.txt
+          build/instruments/Release/space_check > out/space.txt 2>&1 || fails="$fails space_check"; tail -1 out/space.txt
+          build/instruments/Release/grid_verb_check > out/gridverb.txt 2>&1 || fails="$fails grid_verb_check"; tail -1 out/gridverb.txt
           python tools/native-lab/song_check.py $B/albus.exe out/song > out/song.json || fails="$fails song_check"
           python tools/native-lab/fx_check.py $B/albus.exe out/fx > out/fx.json || fails="$fails fx_check"
           grep -h '^FAIL' out/*.txt out/song.json out/fx.json | head -20 || true

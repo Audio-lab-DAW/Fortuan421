@@ -33,7 +33,7 @@ You can adjust six controls — plus the three band switches — right on the ca
 ### Presets, detection focus, and switches (top of rail)
 - **Preset**: 29 built-in presets grouped into **Drums**, **Instruments**, **Creative**, **Psytrance**, and **Psytrance and EDM**.
 - **Detect from** (`Full range` *(default)*, `Low band`, `Mid band`, `High band`): chooses which part of the frequency spectrum the detector listens to. Set **Low band** on a drum bus so the kick drives the punch without hi-hats triggering false hits; set **Mid band** on a synth lead or vocal; set **High band** to lock onto hi-hat ticks. Choosing Low, Mid, or High reveals the 3-band strip so you can aim the crossovers.
-- **Split into bands** *(checkbox, default Off)*: splits the audio into **LOW**, **MID**, and **HIGH** bands and reveals the toggle dots on the 3-band strip so you can shape only the band(s) you want (for example, tightening a rolling bass in Low and Mid while leaving airy top-end highs untouched).
+- **Split into bands** *(button, default Off)*: splits the audio into **LOW**, **MID**, and **HIGH** bands; the three buttons **Low**, **Mid** and **High** under it (all on by default) choose which bands are shaped, the others pass untouched (for example, tightening a rolling bass in Low and Mid while leaving airy top-end highs untouched).
 - **Soft clip** *(checkbox, default Off)*: turns on a smooth output safety clipper at the very end of the device (soft knee starting around `−2 dB`, never exceeding `0 dBFS`). Ideal whenever strong positive **Attack** pushes drum peaks into the red.
 
 ### Main knobs

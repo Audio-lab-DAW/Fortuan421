@@ -20,6 +20,7 @@
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPath.h"
 #include "core/ui/win_tab.h"
+#include "core/ui/label_text.h"
 #include "include/core/SkRRect.h"
 
 namespace fn::clipfx {
@@ -197,13 +198,13 @@ class ClipPicture : public View {
     std::string bd;
     if (fJob.st != 0 || fJob.ct != 0) bd += fmt("%+.0f st ", fJob.st) + (fJob.ct != 0 ? fmt("%+.0f ct ", fJob.ct) : "");
     if (fJob.fm != 0) bd += fmt("formant %+.0f ", fJob.fm);
-    if (fJob.rev) bd += "REV ";
+    if (fJob.rev) bd += "Reversed ";
     if (fJob.pol) bd += "Ø ";
-    if (fJob.mono) bd += "MONO ";
+    if (fJob.mono) bd += "Mono ";
     if (fJob.swap) bd += "L↔R ";
-    if (fJob.warp.on) bd += "WARP ";
+    if (fJob.warp.on) bd += "Warp ";
     if (fJob.fxOn()) bd += "FX ";
-    if (fJob.sl.on) bd += "SLICED ";
+    if (fJob.sl.on) bd += "Sliced ";
     if (!bd.empty()) textAt(c, x, bd, r.left() + 4, r.top() + 11, 10, pageC(0xffffffff), false, true);
     textAt(c, x, fmt("%+.1f dB", fJob.gain), r.right() - 52, r.top() + 11, 10, pageC(0xffc8cbd6), true);
   }
@@ -212,14 +213,14 @@ class ClipPicture : public View {
     return pageC(0xff7a8bff);
   }
 
-  // ORIGINAL strip (the recording cut into slices, numbered) over the PLAYS AS tiles (play order)
+  // the "Original" strip (the recording cut into slices, numbered) over the "Plays as" tiles (play order)
   std::vector<SkRect> tiles;
   void paintSlices(SkCanvas* c, const Ctx& x, const SkRect& r) {
     const size_t N = fUsed.frames();
     SkRect top = SkRect::MakeLTRB(r.left(), r.top() + 12, r.right(), r.centerY() - 4);
     SkRect bot = SkRect::MakeLTRB(r.left(), r.centerY() + 10, r.right(), r.bottom());
-    textAt(c, x, "ORIGINAL", r.left(), r.top() + 9, 9, pageC(0xff9fa3b0), false, true);
-    textAt(c, x, "PLAYS AS", r.left(), r.centerY() + 7, 9, pageC(0xff9fa3b0), false, true);
+    labelAt(c, x, "Original", r.left(), r.top() + 9, 10, pageC(0xff9fa3b0));
+    labelAt(c, x, "Plays as", r.left(), r.centerY() + 7, 10, pageC(0xff9fa3b0));
     if (!N) { textAt(c, x, "No audio", r.left() + 8, r.centerY(), 11, x.th.mut); return; }
     auto drawWave = [&](const SkRect& box, size_t from, size_t n, SkColor col, bool rev) {
       auto cols = columns(fUsed, from, n, std::max(1, (int)box.width()));
@@ -498,7 +499,7 @@ class ClipPanel : public Win {
     sh->add<Button>("Shuffle", [this] { shuffle(); });
     sh->add<Button>("Reset order", [this] { SliceSet s = slices(); s.p.clear(); setSlices(s, "Reset slice order"); });
     sh->add<Button>("To drum pads", [this] { fFx.toDrumPads(fId); });
-    fSlotLabel = p->add<Label>("Click a PLAYS AS tile to change that slot", 1, Label::Mut);
+    fSlotLabel = p->add<Label>("Click a \"Plays as\" tile to change that slot", 1, Label::Mut);
     View* e = p->add<View>();
     e->row().gap(3).wrap();
     auto pad = [this](const char* label, std::function<void(SlicePad&)> f) {
@@ -541,7 +542,7 @@ class ClipPanel : public Win {
     setSlices(s, "Shuffle slices");
   }
   void syncSlot() {
-    if (fSlot < 0) { fSlotLabel->setText("Click a PLAYS AS tile to change that slot"); return; }
+    if (fSlot < 0) { fSlotLabel->setText("Click a \"Plays as\" tile to change that slot"); return; }
     SliceSet s = slices();
     std::vector<SlicePad> p = playOrder(s, sliceCount());
     if (fSlot >= (int)p.size()) { fSlot = -1; syncSlot(); return; }

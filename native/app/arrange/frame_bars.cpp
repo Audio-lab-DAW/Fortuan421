@@ -20,6 +20,7 @@
 #include "include/effects/SkGradientShader.h"
 #include "include/utils/SkParsePath.h"
 #include "core/ui/materials.h"
+#include "core/ui/label_text.h"
 #include "arrange/loudness.h"
 #include "arrange/settings_mark.h"
 #include "arrange/song_overview.h"
@@ -125,7 +126,7 @@ std::string barsText(double beat, const song::SigMap* sigs = nullptr) {
 SkColor kInkLcd = 0xffcfe6ff;
 
 }  // namespace
-// a chip of the Map's toggle rows (the page's .lfwb button: a small box with a tick and a caps label)
+// a chip of the Map's toggle rows (the page's .lfwb button: a small box with a tick and a label)
 class MapToggle : public View {
  public:
   MapToggle(std::string label, bool* v, std::function<void()> changed, std::string t) : fLabel(std::move(label)), fV(v), fChanged(std::move(changed)) {
@@ -149,10 +150,7 @@ class MapToggle : public View {
       s.setAntiAlias(true);
       c->drawPath(p, s);
     }
-    SkFont f = x.text.inter(600, 7);
-    std::string up = fLabel;
-    for (char& ch : up) ch = (char)std::toupper((unsigned char)ch);
-    utf8::draw(c, up, 14, 10, f, fillP(pageC(SkColorSetARGB(*fV ? 140 : 90, 255, 255, 255))));
+    labelAt(c, x, fLabel, 14, 10.4f, 9, pageC(SkColorSetARGB(*fV ? 140 : 90, 255, 255, 255)), b.right() - 16);
   }
   bool pointer(const PointerEvent& e, SkPoint p) override {
     if (e.kind == PointerEvent::Down) return true;
@@ -426,10 +424,8 @@ void WebButton::paint(SkCanvas* c, const Ctx& x) {
     return;
   }
   std::string t = showText ? fLabel->text() : std::string();
-  if (caps) for (char& ch : t) ch = (char)std::toupper((unsigned char)ch);
   SkFont f = x.text.inter(textWeight, textSize);
-  if (caps) f.setSize(textSize);
-  float tw = t.empty() ? 0 : utf8::width(f, t) + (caps ? 1.2f * t.size() : 0);
+  float tw = t.empty() ? 0 : utf8::width(f, t);
   const float is = fIcon ? 15.f : 0, gap = fIcon && !t.empty() ? 5.f : 0, cw = chevron ? 13.f : 0;
   float total = is + gap + tw + cw;
   float x0 = std::round(b.centerX() - total / 2);
@@ -438,12 +434,7 @@ void WebButton::paint(SkCanvas* c, const Ctx& x) {
   if (!t.empty()) {
     SkColor tc = fIcon ? calmC(pageC(textInk)) : ic;
     if (!enabled()) tc = withAlpha(tc, 0.4f);
-    if (caps) {
-      float xx = x0;
-      for (char ch : t) { utf8::draw(c, {&ch, 1}, xx, b.centerY() + textSize * 0.36f, f, fillP(on && onInk ? onCol : tc)); xx += utf8::width(f, {&ch, 1}) + 1.2f; }
-    } else {
-      utf8::draw(c, t, x0, b.centerY() + textSize * 0.36f, f, fillP(tc));
-    }
+    utf8::draw(c, t, x0, b.centerY() + textSize * 0.36f, f, fillP(tc));
     x0 += tw;
   }
   if (chevron) drawIcon(c, kChevron, SkRect::MakeXYWH(x0 + 1, b.centerY() - 6, 12, 12), ic);
@@ -857,14 +848,19 @@ void CpuMeter::sample(bool playing) {
 // ============================================================================================ the top tab bar
 
 namespace {
+// the ground of the top bar and its row; in the flat look a panel like the others: the theme's panel grey, ended by one thin line
+void topGround(SkCanvas* c, const Theme& th, const SkRect& b) {
+  SkPaint p;
+  p.setColor(shaded(th.flat ? th.panel : pageC(0xff232529)));
+  c->drawRect(b, p);
+  if (!th.flat) return;
+  p.setColor(shaded(th.line));
+  c->drawRect(SkRect::MakeLTRB(b.left(), b.bottom() - 1, b.right(), b.bottom()), p);
+}
 class TopBar : public View {
  public:
   TopBar() { movesWindow = true; row(); fit(1); alignItems(0); height(27); YGNodeStyleSetPadding(node(), YGEdgeLeft, 8); YGNodeStyleSetPadding(node(), YGEdgeRight, 10); gap(4); outset = 0; }
-  void paint(SkCanvas* c, const Ctx& x) override {
-    SkPaint p;
-    p.setColor(shaded(pageC(0xff232529)));
-    c->drawRect(bounds(), p);
-  }
+  void paint(SkCanvas* c, const Ctx& x) override { topGround(c, x.th, bounds()); }
 };
 
 // The row the top bar stands in. The window has no title bar, so its own buttons have their room here (setWindowRoom),
@@ -872,11 +868,7 @@ class TopBar : public View {
 class TopRow : public View {
  public:
   TopRow() { movesWindow = true; row(); alignItems(2); outset = 0; }
-  void paint(SkCanvas* c, const Ctx&) override {
-    SkPaint p;
-    p.setColor(shaded(pageC(0xff232529)));
-    c->drawRect(bounds(), p);
-  }
+  void paint(SkCanvas* c, const Ctx& x) override { topGround(c, x.th, bounds()); }
 };
 
 }  // namespace
@@ -1796,10 +1788,8 @@ class MapChoice : public View {
   void fit() { width(5.2f * (float)fText().size() + 18); invalidate(); }
   void paint(SkCanvas* c, const Ctx& x) override {
     c->drawRRect(SkRRect::MakeRectXY(bounds(), 3, 3), fillP(SkColorSetARGB(hovered() ? 160 : 115, 0, 0, 0)));
-    std::string up = fText();
-    for (char& ch : up) ch = (char)std::toupper((unsigned char)ch);
     const SkColor col = SkColorSetARGB(hovered() ? 220 : 140, 255, 255, 255);
-    utf8::draw(c, up, 5, 10, x.text.inter(600, 7), fillP(col));
+    labelAt(c, x, fText(), 5, 10.4f, 9, col, bounds().width() - 16);
     SkPath p;
     const float ax = bounds().width() - 9;
     p.moveTo(ax, 5.5f);

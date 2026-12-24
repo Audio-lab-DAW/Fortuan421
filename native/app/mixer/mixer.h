@@ -19,6 +19,7 @@
 #include "include/core/SkPicture.h"
 #include "core/ui/materials.h"
 #include "core/ui/widgets.h"
+#include "devices/catalog.h"
 #include "mixer/pic_view.h"
 #include "include/core/SkPath.h"
 #include "song/engine.h"
@@ -59,6 +60,7 @@ struct MixerOpts {
   int fader = 7;                             // the fader and meter design (mixer/fader_looks.h; 7 = Column, the standard)
   bool sendPre = false;                      // new sends start before the fader
   bool reduction = true;                     // a thin bar beside the fader: how far the channel's effects turn it down
+  bool signs = true;                         // live effect signs: a bar on an effect's tile for what it does right now (mixer.effectSigns)
   bool peak = true;                          // the highest peak of each channel as a small number over its level
   bool value = true;                         // the fader's setting in dB as a number under it
   bool groupBand = false;                    // a second colour band on the channels of a group
@@ -118,6 +120,14 @@ class MixerStrip : public View {
   void meter(const song::Meter& m);
   MeterView* meterView() const { return fMeter; }
   MeterView* reductionView() const { return fRed; }  // hidden when nothing on the track turns it down
+  // The live effect signs (docs/native-ui/mixer.md, "Live effect signs"): a thin bar along the lower edge of an effect's
+  // tile (in an opened channel: under the effect's name), as long as the effect does much right now, in the colour of what
+  // it does (strip::signColor). Each is a small level view drawn by the window's one meter pass.
+  MeterView* signView(int fx) const;                 // the sign of the effect at that place of the chain, null = it shows none
+  MeterView* cutView() const { return fCut && !fCut->hidden() ? fCut : nullptr; }  // the Master: where its Clipper cuts, over the top of the level
+  int liveEqs() const { return (int)fLiveEq.size(); }  // its Pro EQs with a band that reacts
+  int eqGlyphsDrawn = 0;                             // tests: how often a reacting EQ's small curve was worked out
+  int tileRedraws = 0;                               // tests: redraws that reached the effect tiles only (a sign moved)
   HistoryView* historyView() const { return fHist; }
   PicView* picView() const { return fPicView; }
   PicView* panPic() const { return fPanPic; }  // the pan screen's stereo picture when it is not dots (those: panScope)
@@ -265,6 +275,20 @@ class MixerStrip : public View {
   SkRect fLevels{0, 0, 0, 0};                     // where a design draws the two levels
   std::string fInst;                              // the instrument's type (chip), "" = none
   MeterView *fMeter = nullptr, *fPanScope = nullptr, *fRed = nullptr;
+  std::vector<MeterView*> fSigns;            // the live signs: as many as were ever needed at once, the spare ones hidden
+  std::vector<int> fSignFx;                  // the effect each stands for (its place in the chain), -1 = spare
+  MeterView* fCut = nullptr;                 // the Master's Clipper over the level
+  int fCutFx = -1;
+  float fCutTop = 1;                         // the Clipper's ceiling times its output, linear
+  float fCutAt = -1;                         // where its line stands on the level, 0..1 of the height
+  // a Pro EQ with a band that reacts: its bands, and how far they moved when its small curve and the EQ picture were last drawn
+  struct LiveEq { int fx = -1; std::string id; std::vector<dev::Band> bands; std::vector<float> shown; };
+  std::vector<LiveEq> fLiveEq;
+  void placeSigns();
+  void signsIn();                            // the signs take the screen's new values
+  const LiveEq* liveEq(int fx) const { for (const LiveEq& q : fLiveEq) if (q.fx == fx) return &q; return nullptr; }
+  void paintTiles(SkCanvas* c, const Ctx& x, SkColor col);
+  void drawLiveEq(SkCanvas* c, const SkRect& r, const LiveEq& q, bool on);  // its small curve, where the other effects have their kind's picture
   HistoryView* fHist = nullptr;
   PicView *fPicView = nullptr, *fPanPic = nullptr;
   bool fPanPlain = false;

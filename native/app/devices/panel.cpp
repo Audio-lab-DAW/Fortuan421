@@ -95,16 +95,13 @@ void IconButton::paint(SkCanvas* c, const Ctx& x) {
   }
   SkRect r = SkRect::MakeXYWH(b.centerX() - 5.5f, b.centerY() - 5.5f, 11, 11);
   if (word) {
-    const SkFont f = x.text.inter(700, 7.5f);
+    const SkFont f = x.text.inter(600, 9);
     const std::string w = word;
-    float tw = -0.7f;
-    for (char ch : w) tw += utf8::width(f, {&ch, 1}) + 0.7f;
     r.offset(0, -4.5f);
     SkPaint t;
     t.setAntiAlias(true);
     t.setColor(ink);
-    float at = b.centerX() - tw / 2;
-    for (char ch : w) { utf8::draw(c, {&ch, 1}, at, r.centerY() + 12, f, t); at += utf8::width(f, {&ch, 1}) + 0.7f; }
+    utf8::draw(c, w, b.centerX() - utf8::width(f, w) / 2, r.centerY() + 12.5f, f, t);
   }
   SkPaint p = line(ink, 1.5f);
   switch (fIcon) {
@@ -408,6 +405,7 @@ void PictureView::sent(const std::vector<std::string>& keys) {
 
 void PictureView::moveHeld(SkPoint p, float k) {
   const SkPoint d{(p.x() - fLast.x()) * k, (p.y() - fLast.y()) * k};
+  if (fHeld.view) { fHeld.set(fS, p, d); invalidate(); return; }
   const auto was = fS.v;
   const auto wasText = fS.s;
   // from the handle's own middle, so it does not jump to the pointer when it was taken at its edge
@@ -428,7 +426,13 @@ void PictureView::moveHeld(SkPoint p, float k) {
   if (!keys.empty()) sent(keys);
 }
 
+const char* PictureView::turnsAt(SkPoint p) const {
+  const SkSize z = SkSize::Make(bounds().width(), bounds().height());
+  return fInst && fInst->turns && handleAt(handles(), p) < 0 ? fInst->turns(fS, z, p) : nullptr;
+}
+
 std::string PictureView::hintAt(SkPoint p) const {
+  if (const char* t = fDrag ? nullptr : turnsAt(p)) return t;
   if (!fInst || !fInst->pads) return {};
   int part = 0;
   if (pads::hitPart(SkSize::Make(bounds().width(), bounds().height()), p, part) < 0) return {};
@@ -684,13 +688,15 @@ DevicePanel::DevicePanel(const DeviceDef& d, DeviceState s, DeviceHost* host) : 
 
 void DevicePanel::paint(SkCanvas* c, const Ctx& x) {
   // task WLP: the web device frame: a dark body, rounded 10, a hairline edge (the rail paints its own colour tint)
+  // the flat look: a panel like every other, the theme's panel grey with one thin line (cardBody, cardEdge, cardCorner)
   SkRect b = bounds();
-  SkRRect rr = SkRRect::MakeRectXY(b, 10, 10);
+  const float rad = cardCorner(10);
+  SkRRect rr = SkRRect::MakeRectXY(b, rad, rad);
   SkPaint p;
   p.setAntiAlias(true);
-  p.setColor(pageC(0xff0c0d11));
+  p.setColor(cardBody(pageC(0xff0c0d11)));
   c->drawRRect(rr, p);
-  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 10, 10), line(withAlpha(pageC(SK_ColorWHITE), fS.on ? 0.1f : 0.06f), 1));
+  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), rad, rad), line(cardEdge(withAlpha(pageC(SK_ColorWHITE), fS.on ? 0.1f : 0.06f)), 1));
 }
 
 namespace {
@@ -789,11 +795,13 @@ constexpr float kRailW = 28;  // the side rail with the name
 constexpr float kPad = 6;  // around and between the picture and the parameter card
 
 // the parameter side's card (the page's .dvface: a lighter rounded face with a hairline)
-// the title over a designed group: small capitals with a short line in the device's colour, so the eye finds the groups first
+// the title over a designed group: a short line in the device's colour and the name, so the eye finds the groups first.
+// Normal writing with one capital, semibold, the size and colour of small labels (Ilja, 24 Dec 2026, his pick LB1: no
+// capitals); an abbreviation in a name stays as it is written. The room is the one the small capitals had.
 class GroupTitle : public View {
  public:
   GroupTitle(std::string name, SkColor col) : fName(std::move(name)), fCol(col) {
-    for (char& ch : fName) ch = (char)std::toupper((unsigned char)ch);
+    if (!fName.empty() && fName[0] >= 'a' && fName[0] <= 'z') fName[0] = (char)(fName[0] - 'a' + 'A');
     height(11).width(8 + 6.6f * (float)fName.size()).shrink(0);
   }
   void paint(SkCanvas* c, const Ctx& x) override {
@@ -801,12 +809,12 @@ class GroupTitle : public View {
     p.setAntiAlias(true);
     p.setColor(withAlpha(pageC(fCol), 0.9f));
     c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(1, 2.5f, 3, 6), 1.5f, 1.5f), p);
-    const SkFont f = x.text.inter(700, 8.5f);
+    SkFont f = x.text.inter(600, x.th.fs1);
+    if (const float w = utf8::width(f, fName), room = bounds().width() - 8; w > room && w > 0) f.setSize(std::max(8.f, x.th.fs1 * room / w));  // a long name in a narrow group
     SkPaint t;
     t.setAntiAlias(true);
     t.setColor(x.th.lab);
-    float at = 8;
-    for (char ch : fName) { utf8::draw(c, {&ch, 1}, at, 9, f, t); at += utf8::width(f, {&ch, 1}) + 0.9f; }
+    utf8::draw(c, fName, 8, 9.5f, f, t);
   }
   bool hitSelf(SkPoint) const override { return false; }
   std::string describe() const override { return "group " + fName; }
@@ -858,6 +866,12 @@ std::string shortChoiceName(const std::string& label) {
   for (auto& [from, to] : k)
     if (label.rfind(from, 0) == 0) return to;
   return label.substr(0, label.find_first_of(".:,;"));
+}
+// a balance between two names: 1 = dry and wet (a mix), 2 = left and right (a pan); 0 = an amount
+int balanceParam(const ParamDef& q) {
+  if (q.label == "Mix" || q.label == "Wet" || q.label == "Dry/Wet") return 1;
+  if ((q.label == "Pan" || q.label == "Balance") && q.lo < 0 && q.hi > 0) return 2;
+  return 0;
 }
 }  // namespace
 
@@ -1035,7 +1049,9 @@ void DevicePanel::wireDial(Dial* d, const ParamDef* q) {
   d->defaultValue = (float)q->toNorm(q->def);
   d->bipolar = q->lo < 0 && q->hi > 0;
   if (q->count && q->hi - q->lo < 128) d->steps = (int)std::lround(q->hi - q->lo) + 1;  // it clicks in its states
-  d->dryWet = q->label == "Mix" || q->label == "Wet" || q->label == "Dry/Wet";
+  // a balance between two names is a needle (docs/native-ui/controls.md): dry and wet, left and right
+  d->dryWet = balanceParam(*q) == 1;
+  if (balanceParam(*q) == 2) d->setSides("L", "R");
   d->format = [q](float t) { return q->format(q->fromNorm(t)); };
   if (fD.type == "vst3") d->format = [this, q](float t) { return plugText(fS.s.count("key") ? fS.s.at("key") : "", q->k, t); };
   if (q->unit == "sdlM") d->format = [this, q](float t) { return delayText(delaySnap(q->fromNorm(t)), fS.s["u"] == "smp"); };
@@ -1051,13 +1067,20 @@ void DevicePanel::wireDial(Dial* d, const ParamDef* q) {
   d->onPress = [this, q] { if (fHost && fHost->touch) fHost->touch(fS, q->k, 0); };
   d->onRelease = [this, q] { if (fHost && fHost->touch) fHost->touch(fS, q->k, 2); };
   d->onMenu = [this, q](SkPoint at) { if (fHost && fHost->knobMenu) fHost->knobMenu(fS, q->k, at); };
+  d->refresh();  // its face follows what it is for
   fDials.push_back({q->k, d});
 }
 
-// A parameter as a one-line slider (name, bar, number: ui::Slider's Text look). It does all a dial does: the value, the
-// hand taking and letting go (automation Touch), the right-click menu, the lane dot and the modulators' range.
+// A parameter as a one-line slider: the name in front, the bar with the number inside (ui::Slider's Named look). What
+// it is for chooses its look (docs/native-ui/controls.md): a value that goes two ways from the middle is an underline, a
+// count of a few steps is a row of blocks that fills up to it, a longer count clicks. It does all a dial does: the value,
+// the hand taking and letting go (automation Touch), the right-click menu, the lane dot and the modulators' range.
 void DevicePanel::wireSlider(Slider* s, const ParamDef* q) {
-  s->setLook(Slider::Text, q->label);
+  const int states = q->count && q->hi - q->lo < 128 ? (int)std::lround(q->hi - q->lo) + 1 : 0;
+  const bool twoWay = q->lo < 0 && q->hi > 0 && !states;
+  s->setLook(twoWay ? Slider::Under : states >= 2 && states <= 6 ? Slider::Blocks : Slider::Named, q->label);
+  s->steps = states;
+  s->color = fD.color;
   s->defaultValue = (float)q->toNorm(q->def);
   s->bipolar = q->lo < 0 && q->hi > 0;
   s->format = [q](float t) { return q->format(q->fromNorm(t)); };
@@ -1101,10 +1124,18 @@ void DevicePanel::addChoice(View* cr, const ChoiceDef* ch) {
 // A designed group (design.h): its title, then columns of rows in sunk-in screens. The group's main dial is larger, fine
 // settings are small, and a choice of a few things stands side by side instead of behind a list.
 namespace {
-// room for a one-line slider: its name, a bar worth grabbing and the longest number it can show
-float sliderWidth(const ParamDef& q) {
+// room for a one-line slider's bar: worth grabbing, and the longest number it can show inside. Its name stands in front;
+// the sliders of a stack share the widest name (Slider::nameRoom), so their bars begin on one line
+float sliderBar(const ParamDef& q) {
   const size_t num = std::max(q.format(q.lo).size(), q.format(q.hi).size());
-  return std::max(104.f, 5.9f * (float)q.label.size() + 5.6f * (float)num + 44);
+  return std::max(74.f, 5.6f * (float)num + 20);
+}
+constexpr float kSliderGap = 8;  // between the name and the bar (ui::Slider)
+// how high and how wide a dial of the design stands (ui::Dial: three sizes, a balance is a needle between two names)
+float dialSize(int job) { return job == 1 ? Dial::kLead : job == 2 ? Dial::kTrim : Dial::kStd; }
+float dialHigh(const ParamDef& q, int job) { return job == 1 ? 72 : job == 2 && !balanceParam(q) ? 50 : 58; }
+float dialWide(const ParamDef& q, int job) {
+  return Dial::room(balanceParam(q) ? Dial::Needle : Dial::Cap, dialSize(job), balanceParam(q) == 2 ? 1 : 3);
 }
 }  // namespace
 
@@ -1163,7 +1194,7 @@ View* DevicePanel::buildGroup(View* page, const Section& s, bool title) {
           if (n++ != j) continue;
           const ParamDef* q = fD.param(cell.k);
           if (!q) continue;
-          const float size = cell.job == 1 ? 46 : cell.job == 2 ? 24 : 32;
+          const float size = dialSize(cell.job);
           if (s.floats) {
             if (!free) {
               free = body->add<View>();
@@ -1174,7 +1205,7 @@ View* DevicePanel::buildGroup(View* page, const Section& s, bool title) {
               stack = free->add<View>();
               stack->gap(1).alignItems(1);
             }
-            Dial* dl = stack->add<Dial>(q->label, size >= 28 ? size + 8 : size);
+            Dial* dl = stack->add<Dial>(q->label, size);
             dl->color = fD.color;
             wireDial(dl, q);
             continue;
@@ -1203,11 +1234,12 @@ View* DevicePanel::buildGroup(View* page, const Section& s, bool title) {
       }
       View* stack = host->add<View>();
       stack->gap(3).alignItems(0);
-      float w = 0;
-      for (const ParamDef* q : lines) w = std::max(w, sliderWidth(*q));
+      float nameW = 0, barW = 0;
+      for (const ParamDef* q : lines) { nameW = std::max(nameW, Slider::nameRoom(q->label)); barW = std::max(barW, sliderBar(*q)); }
       for (const ParamDef* q : lines) {
-        Slider* sl = stack->add<Slider>(w);
+        Slider* sl = stack->add<Slider>(nameW + kSliderGap + barW);
         wireSlider(sl, q);
+        sl->nameWidth = nameW;  // one stack, one line where the bars begin
       }
     }
   }
@@ -1225,7 +1257,7 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
     float w = s.name.empty() ? 0 : 6.6f * s.name.size() + 12, h = s.name.empty() ? 0 : 14, picksH = 0, dialsW = 0, dialsH = 0;
     for (auto& col : s.cols) {
       std::vector<SkSize> stack;
-      float linesW = 0, linesH = 0;  // the column's one-line sliders
+      float linesName = 0, linesBar = 0, linesH = 0;  // the column's one-line sliders: the widest name, the widest bar
       for (auto& cells : col) {
         size_t n = 0;
         float rowW = 0, rowH = 0;
@@ -1247,17 +1279,22 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
           }
           const ParamDef* q = fD.param(cell.k);
           if (!q) continue;
-          if (cell.job == 3) { linesW = std::max(linesW, sliderWidth(*q)); linesH += 18 + (linesH > 0 ? 3 : 0); continue; }
+          if (cell.job == 3) {
+            linesName = std::max(linesName, Slider::nameRoom(q->label));
+            linesBar = std::max(linesBar, sliderBar(*q));
+            linesH += 18 + (linesH > 0 ? 3 : 0);
+            continue;
+          }
           if (stack.size() <= n) stack.resize(n + 1, SkSize::Make(0, 0));
           const float lw = 5.9f * q->label.size() + 6;
-          stack[n].fWidth = std::max(stack[n].fWidth, std::max(lw, cell.job == 1 ? 62.f : cell.job == 2 ? 44.f : 48.f));
-          stack[n].fHeight += (cell.job == 1 ? 71 : 57) + (stack[n].fHeight > 0 ? 1 : 0);
+          stack[n].fWidth = std::max(stack[n].fWidth, std::max(lw, dialWide(*q, cell.job)));
+          stack[n].fHeight += dialHigh(*q, cell.job) + (stack[n].fHeight > 0 ? 1 : 0);
           ++n;
         }
         if (rowH > 0) { picksH += rowH + 4; w = std::max(w, rowW); }
       }
       for (auto& z : stack) { dialsW += z.width() + 4; dialsH = std::max(dialsH, z.height()); }
-      if (linesH > 0) { dialsW += linesW + 4; dialsH = std::max(dialsH, linesH); }
+      if (linesH > 0) { dialsW += linesName + kSliderGap + linesBar + 4; dialsH = std::max(dialsH, linesH); }
     }
     if (dialsH > 0) { w = std::max(w, dialsW + (s.floats ? 2 : 6)); h += dialsH + (s.floats ? 0 : 8); }
     return SkSize::Make(w, h + picksH);
@@ -1573,7 +1610,7 @@ void DevicePanel::build() {
         row->row().padding(4, 4).gap(2);
         for (size_t j = i; j < std::min(ps.size(), i + per); ++j) {
           const ParamDef* q = ps[j];
-          wireDial(row->addDial(q->label, fD.color, ps.size() > per ? 28 : 32), q);
+          wireDial(row->addDial(q->label, fD.color, Dial::kStd), q);
         }
       }
       if (!s.choices.empty()) {
@@ -1688,6 +1725,15 @@ std::string DevicePanel::tableId(const std::string& n) const { return fD.type ==
 
 // the list of a choice's values
 void DevicePanel::choiceMenu(const ChoiceDef* ch, SkPoint at) {
+  if (trackChoice(ch->k) && fHost && fHost->noteTracks && window()) {  // the song's tracks that play notes
+    auto now = fS.s.find(ch->k);
+    openMenu(*window(), fHost->noteTracks(now == fS.s.end() ? std::string() : now->second, fD.type == "kstone", [this, ch](std::string id) {
+      fS.s[ch->k] = std::move(id);
+      sync();
+      emit("c:" + ch->k);
+    }), at);
+    return;
+  }
   std::vector<ui::MenuItem> items;
   const bool sample = fD.inst && ch->k == "buf";
   auto opts = ch->opts;
@@ -2205,6 +2251,11 @@ void DevicePanel::sync() {
           shown = has && fS.get(fD, "morph") >= 50 ? "A/B: B" : "A/B: A";
         }
       }
+      if (trackChoice(k) && !v.empty()) {  // a track's id: its name
+        opt = fHost && fHost->trackLook ? fHost->trackLook(v).first : std::string();
+        if (opt.empty()) opt = "missing track";
+        shown = (name.empty() ? ch->label : name) + ": " + opt;
+      }
       if (shown.empty()) shown = ch->label;
       b->tip = opt.empty() ? ch->label : ch->label + ": " + opt;
       if (k == "zones") {  // lit, with how many there are
@@ -2660,12 +2711,13 @@ void AddSlot::setSketch(int kind) {
 
 void AddSlot::paint(SkCanvas* c, const Ctx& x) {
   SkRect b = bounds();
-  SkRRect rr = SkRRect::MakeRectXY(b, 10, 10);
+  const float rad = cardCorner(10);
+  SkRRect rr = SkRRect::MakeRectXY(b, rad, rad);
   SkPaint f;
   f.setAntiAlias(true);
-  f.setColor(pageC(0xff17181d));
+  f.setColor(cardBody(pageC(0xff17181d)));
   c->drawRRect(rr, f);
-  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 10, 10), line(withAlpha(pageC(SK_ColorWHITE), 0.08f), 1));
+  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), rad, rad), line(cardEdge(withAlpha(pageC(SK_ColorWHITE), 0.08f)), 1));
   if (!sketches) return;
   if (fFor != b) fPath = addSketch(fKind, b), fFor = b;  // built once; a still slot only strokes the kept path
   SkPaint q = line(withAlpha(x.th.ink, 0.11f), 1);
@@ -2697,9 +2749,10 @@ void PinnedCard::paint(SkCanvas* c, const Ctx& x) {
   SkRect b = bounds();
   SkPaint p;
   p.setAntiAlias(true);
-  p.setColor(0xff0c0d11);
-  c->drawRRect(SkRRect::MakeRectXY(b, 10, 10), p);
-  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 10, 10), line(withAlpha(hovered() ? fD.color : SK_ColorWHITE, hovered() ? 0.5f : 0.1f), 1));
+  const float rad = cardCorner(10);
+  p.setColor(cardBody(0xff0c0d11));
+  c->drawRRect(SkRRect::MakeRectXY(b, rad, rad), p);
+  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), rad, rad), line(hovered() ? withAlpha(fD.color, 0.5f) : cardEdge(withAlpha(SK_ColorWHITE, 0.1f)), 1));
 }
 
 bool PinnedCard::pointer(const PointerEvent& e, SkPoint) {

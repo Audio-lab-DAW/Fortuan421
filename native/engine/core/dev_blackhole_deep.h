@@ -12,6 +12,7 @@
 #include <vector>
 #include "../../dsp/al_dsp.h"
 #include "../../dsp/al_fft.h"
+#include "../../dsp/al_v2.h"
 
 namespace al {
 namespace bh2 {
@@ -63,10 +64,14 @@ struct BhDeep {
     int latency() const { return N; }
     // Live: the rings keep the recent sound (no transform), so switching to Deep starts from it without a step; only the
     // output is cleared (the owner holds its output down for N frames while the overlap-add fills)
-    void feed(double yl, double yr, double m, const double* a) {
-        inL[wp] = yl; inR[wp] = yr; inM[wp] = m;
-        for (int k = 0; k < kAux; k++) aux[k][wp] = (float)a[k];
-        wp = (wp + 1) & (N - 1);
+    void feed(int m, const al::dsp::V2* y, const double (*x)[2], const al::dsp::V2* a0, const al::dsp::V2* a1, const al::dsp::V2* a2, const al::dsp::V2* a3) {
+        const al::dsp::V2* const src[4] = {a0, a1, a2, a3};
+        for (int i = 0; i < m;) {
+            const int n = std::min(m - i, N - wp);   // up to the rings' end
+            for (int j = 0; j < n; j++) { inL[wp + j] = y[i + j][0]; inR[wp + j] = y[i + j][1]; inM[wp + j] = 0.5 * (x[i + j][0] + x[i + j][1]); }
+            for (int k = 0; k < 4; k++) { float *l = aux[2 * k].data() + wp, *r = aux[2 * k + 1].data() + wp; for (int j = 0; j < n; j++) { l[j] = (float)src[k][i + j][0]; r[j] = (float)src[k][i + j][1]; } }
+            wp = (wp + n) & (N - 1); i += n;
+        }
     }
     void clearOut() { std::fill(outL.begin(), outL.end(), 0.0); std::fill(outR.begin(), outR.end(), 0.0); cnt = 0; }
     // one sample: the front's kept sound (yl, yr), the untouched input's mono sum (m), the extras to delay (a); returns the kept

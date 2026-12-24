@@ -465,7 +465,7 @@ void fillOsc(AppCore& app, Sheet* sh) {
   port->step = 1;
   port->onChange = [ap](double v) { ap->frame().prefs.set("osc.port", Json(std::round(v))); };
   for (const char* l : {"/play  /stop  /record  /loop 0|1", "/tempo 128", "/track/1/volume 0..1   /track/1/mute 0|1   /track/1/solo 0|1"})
-    sh->body->add<ui::Label>(l, 1, ui::Label::Ink)->mono();
+    sh->body->add<ui::Label>(l, 1, ui::Label::Ink)->table();  // addresses to type: code
   sh->note->setText("Send OSC from a phone, a tablet or another program on the same network to this computer's address and port. "
                     "Tracks count from 1 in the arrangement's order.");
 }

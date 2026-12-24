@@ -45,7 +45,7 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   Retune speed and Correction amount; Vocoder: the voice's shape and the bands that carry it, with Formant shift and
   Band width; Drum Bus: what the bus adds over the frequencies, with points for Drive, Crunch, the Boom and its pitch, and
   a line for Damp; Prism: how much later each frequency arrives, worked out as the engine places its sections, with a
-  point for Pitch and Stages and a ring for Spread). Keystone uses the reverbs' room picture in `fx_pics.cpp`.
+  point for Pitch and Stages and a ring for Spread). Keystone uses the reverbs' room picture in `fx_pics.cpp`, with the twelve notes it keeps under it (a click on a note makes an own scale from there; docs/keystone.md, In Fortuan Native).
   **Effects whose sound is a list.** Five effects are played from a list in the song, not from numbers: the LFO
   Shaper and the Volume Shaper from a drawn curve (`p.pts`), the Multi Shaper from four (`p.pts_flt`, `pts_pan`,
   `pts_wid`, `pts_crs`), Step FX and Tape Stop from steps (`p.steps`). Black Hole keeps its second state as an object
@@ -70,6 +70,21 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   (`InstPic::Near`), so the whole picture is a place to drag as it was with `touchPair`. A grab point's values are places for the
   controls-on-the-picture view too, so a picture must be wide enough for its chips (Multiband: eight, 300 pt, as Saturate;
   `extras_test` checks that none covers another). `devices_test` moves every effect grab point both ways and checks the range.
+  **Settings the engine reads and the app lacked.** A check of every effect (24 Dec 2026: the keys its engine reads
+  against `p`, `sel` and the preset values of catalog.json) found settings no control could set:
+  the Echo's and the Tape delay's note value (`sync`) and ping-pong (`ping`), the Sidechain's rate (`sync`, `1/4` when
+  the song says nothing), the Transient Shaper's three bands (`bl`, `bm`, `bh`), the Pitch Shifter's `mix`, and
+  Chord's notes (the list `notes`, semitones from the played note in strum order; without it Chord plays the note
+  alone). `tools/native-lab/fx_controls_more.py` adds them and Chord's 36 presets to catalog.json and can be run
+  again after a merge. Chord's picture is three octaves of keys (`chordPaint`, `chordTap` in fx_pics2.cpp); the Echo
+  picture shows the note value and "left, right", and its time point steps through the note values.
+  A preset's on/off for a key that is no box went to the song as the text "0" or "1" (`Preset::text`), which
+  dev_tdelay.h reads as on whatever it says, and dev_md.h's bands as on unless it is a real false. So every Tape
+  delay preset chosen in the app played ping-pong, and the Transient Shaper's band presets shaped all three bands.
+  Both are boxes now (real on/off in the song). `DeviceState::read` shows an older song's text as it plays: the Tape
+  delay's ping-pong on, the three bands on. `inMode` (family.cpp, `kSame`) carries the note value and ping-pong
+  between the Echo's Clean and Tape modes. Before adding a preset value that is `true` or `false`, give its key a
+  box in `sel`.
 - Pictures that move with the sound (`heard.h`): the engine writes the notes of the one shown track into a lock-free ring
   (`engine/mix/note_tap.h`), `AppCore::feedNotes` hands them to the dock once a frame. `Moving` decides whether a picture moves
   (30 times a second at most, only while a note sounds or rings, never in Lightest or in the background; at rest no frame at all).
@@ -81,6 +96,8 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   the linked engine) and kept until a value changes (`memo`). No timers.
 - Kick designer: Pitch / Amp, Draw, Reset (`DeviceState::curves`, song keys `pc`, `ac`). Fractal: Draw, Reset (`fd`), live while drawing
   (`liveText`, engine `Instrument::liveText`). A click beside the points of a drum designer or the Kick plays it (`DeviceHost::hear`).
+
+**Choices that name a track** (`DevicePanel::trackChoice`: `srcT` of Keystone, `ptrk` of the Comb, `ksrcT` of Resonant Matter, Filament and Lattice) list the song's tracks that play notes (`noteTrackItems` in track_pick.cpp); their value is the track's id. **A new effect is made by `newFx`**, never from a list of numbers: only then has it its choices, curve, steps, chord and marks. The Mixer's add list does so too.
 
 - `inst_pics3.cpp`: Emit, Vector Grain, Vector FM, Orbit. `inst_pics4.cpp`: Resonant Matter, Filament, Monolith, Lattice, Topograph,
   Piano. `inst_pics5.cpp`: Quasar, Cortex, Proxima Centauri, Sing Synth, Mouth Kit (its pads and song format: `mouth_kit.h`).
@@ -360,6 +377,9 @@ Pro EQ window: the EQ's "Window" button (and its pin) opens it as a pinned devic
 
 - The id stays `venom` everywhere (song, presets, engine); only the shown name changed.
 - `inst_pics6.cpp` draws it. The picture follows the panel's tab: `DevicePanel::selectTab` calls `setPicTab(id, tab)` and the picture reads `picTab` (FX and Space share one view). A tab in catalog.json can give `w` (the page's width, sections wrap) and a section `row` (dials on one screen).
+- Tabs A and B: `wave_stack.*` is the 3D stack (pure drawing: `StackRoom` turns room coordinates into points and always fits its box, `drawStack` draws from the back to the front, `drawStackLine` the one line that moves). Use it for every other view of cycles. `StackView` (yaw, tilt, 2D or 3D, level) is kept by device id like the tab (`picView`, `setPicView`): not in the song, no undo. A press in its room gives a `PicHandle` with `view` set, which PictureView never reports; `InstPic::turns` gives the open hand and the hint.
+- The stack is drawn once per change; while notes play only the sounding line, the strips' hairline and the sight move, 30 times a second at most, none in the lightest look.
+- A recorded sound in place of a table: `sound::setOwnCasts` gives the picture its cycles, their places and curves by its song number (`CastShape`, keys `acn` / `bcn` ...); until the app sets it there is none. `castPlace` in `inst_pics6.cpp` must go the same way as the engine's. Tests make one up in `tests/cast_sample.h`.
 - The matrix lives in the state as one number a link: `ms0..15` (source), `mt0..15` (target), `ma0..15` (amount). `DeviceState::read` makes them from the song's lists `ms` / `mt` / `ma`, `instValue` writes both, and the engine takes the numbers through `Instrument::setExtra`, so a dragged amount is sent live like a dial. A number wins over the list.
 - Built-in tables 17 to 24 have the ids -1 to -8, because 16 and up are the song's own tables.
 - A preset first sets every setting back to its default (`DeviceState::apply`), so presets from before the echo and the reverb have them off.

@@ -87,7 +87,7 @@ void drawHud(SkCanvas* c, const TextKit& text, const FrameStats& s, const HudInf
   bg.setAntiAlias(true);
   c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(x0, y0, W, H), 8, 8), bg);
 
-  const SkFont& f = text.mono();
+  const SkFont& f = text.typewriter();  // numbers filled up with spaces, inside one text
   SkPaint fg;
   fg.setAntiAlias(true);
   fg.setColor(SkColorSetRGB(225, 230, 238));
