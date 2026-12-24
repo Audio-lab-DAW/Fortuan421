@@ -107,6 +107,7 @@ class Lineup : public rest::Sheet {
       if (reversed(S->clipValue(k.id))) continue;
       if (partOf(fApp, k.id, p)) fLeads.push_back(std::move(p));
     }
+    fShown = 0;  // the words where they are now
     fGo->setEnabled(false);
     if (fLeads.empty()) { fHead->setText("No lead here"); note->setText("There is no audio on \"" + fName1 + "\" where this clip plays. Pick another lead."); fWave1 = {}; fPic->invalidate(); return true; }
     fHead->setText("Listening…");
@@ -175,7 +176,7 @@ class Lineup : public rest::Sheet {
     char s[16];
     std::snprintf(s, sizeof s, "%d %%", (int)std::lround(v * 100));
     fPct->setText(s);
-    fAmount = v;
+    fAmount = fShown = v;
     fPic->invalidate();
   }
   // what this window wrote is the song's newest step and nobody changed it since
@@ -211,6 +212,7 @@ class Lineup : public rest::Sheet {
     fSteps = S->history().undoSteps().size();
     for (size_t i = 0; i < fList.size(); ++i) fNow[i] = S->clipValue(fList[i].id);
     fApp.arrangement()->edited();
+    fShown = fAmount;
     note->setText("Lined up. How tight changes it further; Undo brings the clip back as it was.");
     fPic->invalidate();
   }
@@ -218,7 +220,7 @@ class Lineup : public rest::Sheet {
   // where a second of the second clip is with the slider where it stands
   double moved(double t) const {
     if (fPulls.empty()) return t;
-    auto to = [&](const Pull& p) { return p.from + fAmount * (p.to - p.from); };
+    auto to = [&](const Pull& p) { return p.from + fShown * (p.to - p.from); };
     if (t <= fPulls.front().from) return t + to(fPulls.front()) - fPulls.front().from;
     if (t >= fPulls.back().from) return t + to(fPulls.back()) - fPulls.back().from;
     size_t i = 1;
@@ -250,7 +252,7 @@ class Lineup : public rest::Sheet {
     // every word to its twin: green where they are together
     float free = -10;
     for (const Pull& p : fPulls) {
-      const double now = p.from + fAmount * (p.to - p.from);
+      const double now = p.from + fShown * (p.to - p.from);
       const float a = X(p.to), z = X(now);
       if (std::max(a, z) < 0 || std::min(a, z) > r.width() || (!p.start && a - free < 3)) continue;
       const bool there = std::fabs(now - p.to) < .012;
@@ -316,7 +318,7 @@ class Lineup : public rest::Sheet {
   std::vector<Pull> fPulls;               // seconds of the song
   Wave fWave1, fWave2;
   SkColor fColor1 = 0, fColor2 = 0;
-  double fA = 0, fZ = 1, fV0 = 0, fV1 = 1, fAmount = 1, fPlay = 0, fPlayA = 0, fPlayZ = 0;
+  double fA = 0, fZ = 1, fV0 = 0, fV1 = 1, fAmount = 1, fShown = 0, fPlay = 0, fPlayA = 0, fPlayZ = 0;
   size_t fSteps = 0;  // the undo steps there were after this window's own one
   int fGen = 0;
   Pick* fPick;

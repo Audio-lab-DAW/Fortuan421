@@ -96,7 +96,11 @@ double seconds() { return std::chrono::duration<double>(std::chrono::steady_cloc
 
 void Canvas::paint(SkCanvas* c, const ui::Ctx& x) {
   c->drawRoundRect(bounds(), ui::ctlCorner(6), ui::ctlCorner(6), fillOf(ui::pageTheme().well));
-  if (draw) draw(c, bounds(), x);
+  if (!draw) return;
+  c->save();
+  c->clipRect(bounds());
+  draw(c, bounds(), x);
+  c->restore();
 }
 void Canvas::paintOverlay(SkCanvas* c, const ui::Ctx& x) {
   if (fHead >= 0 && fHead <= bounds().width()) c->drawRect(ui::LinePos::line(this, fHead, 1.5f, 0, bounds().height()), fillOf(x.th.ink));

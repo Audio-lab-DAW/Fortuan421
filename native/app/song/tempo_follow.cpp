@@ -154,7 +154,8 @@ Value moved(const Value& was, double dur, const Move& M) {
   Line L = lineOf(was, dur, M.from);
   if (!M.bends.empty()) {
     const Line back = turned(L);
-    for (const auto& p : M.bends) if (p.first > L.front().second + .005 && p.first < L.back().second - .005) L.push_back({along(back, p.first), p.first});
+    const double lo = L.front().second + .005, hi = L.back().second - .005;
+    for (const auto& p : M.bends) if (p.first > lo && p.first < hi) L.push_back({along(back, p.first), p.first});
     std::sort(L.begin(), L.end());
   }
   for (auto& p : L) p.second = M.sec(p.second);

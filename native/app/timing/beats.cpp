@@ -52,9 +52,9 @@ std::vector<Press> pressesIn(const float* L, const float* R, size_t n, double sr
     for (int b = 0; b < Frames::kBands; ++b) {
       const double d = std::clamp((double)F.at(z)[b] - std::max(-70.f, F.at(a)[b]), 0.0, 40.0);
       up += d;
-      if (b < 5) low += d;
+      if (b < 2 && d > 3) low = std::max(low, std::clamp((double)F.at(z)[b] + 60, 0.0, 60.0));  // how loud the bass is that comes with it
     }
-    P.push_back({t, std::max(1.0, up / Frames::kBands), low / 5});
+    P.push_back({t, std::max(1.0, up / Frames::kBands), low});
   }
   return P;
 }

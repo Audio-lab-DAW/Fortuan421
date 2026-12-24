@@ -318,6 +318,8 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note slide and pressure… |  | `note.expr` |
 | Draw automation over the range (fade, swell, dip, hold) |  | `auto.range` |
 | Repeat, stretch, cut or copy the automation piece of the range |  | `auto.piece` |
+| Make the tempo follow this clip… |  | `clip.tempoFollow` |
+| Line up with the lead… |  | `clip.lineUp` |
 | Warp tool: widen an audio clip in place and drag its hits | Shift+W (arrangement) | `wz.tool` |
 | Fair compare: the selected track's last effect off and on |  | `fx.fair` |
 | End fair compare: switch the compared device back on |  | `fx.fairOff` |
@@ -736,4 +738,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-652 commands.
+654 commands.

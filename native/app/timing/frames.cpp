@@ -26,6 +26,7 @@ Frames framesOf(const float* L, const float* R, size_t n, double sr, double hop)
     edge[(size_t)b] = std::min(N / 2, (size_t)std::lround(hz * (double)N / sr));
     if (b && edge[(size_t)b] <= edge[(size_t)b - 1]) edge[(size_t)b] = std::min(N / 2, edge[(size_t)b - 1] + 1);
   }
+  edge[0] = 1;  // a kick or a low bass note is in the lowest band too
   const int count = (int)((double)n / sr / hop) + 1;
   f.band.resize((size_t)count * Frames::kBands);
   f.level.resize((size_t)count);

@@ -50,10 +50,11 @@ void openTiming(Rig& R, const std::string& text, const std::vector<std::pair<std
   R.closeAll();
   auto s = std::make_unique<song::Song>();
   s->openValue(v, "timing test " + std::to_string(++R.songs));
-  s->writeAudio(R.dir + "/audio" + std::to_string(R.songs), err);
-  for (auto& [id, x] : sounds) if (s->addAudioAs(id, x, x, 48000, err).empty()) check(false, "the test audio: " + err);
   R.A->openSong(std::move(s));
   R.S = R.A->song();
+  if (R.S->audioDir().empty()) R.S->writeAudio(R.dir + "/audio" + std::to_string(R.songs), err);
+  for (auto& [id, x] : sounds) if (R.S->addAudioAs(id, x, x, 48000, err).empty()) check(false, "the test audio: " + err);  // into the open song's own folder: the engine warps from there
+  R.A->edited();
   R.settle();
 }
 double lineAt(const std::vector<std::pair<double, double>>& L, double x) {
@@ -70,6 +71,7 @@ files::Pcm heardFrom(Rig& R, const std::string& track, const std::string& clip) 
   p.level = false;
   const song::Clip* c = R.clip(clip);
   bool done = false;
+  if (c->warpOn) check(R.until([&] { return (R.S->playAs.count(clip) || R.S->warpWav.count(clip)) > 0; }, 60), "the warped sound of " + clip + " is made");
   rest::renderPart(*R.app, p, c->start, c->start + c->len, 0, [&](files::Pcm a) { out = std::move(a); done = true; }, [&] { done = true; });
   R.until([&] { return done; }, 60);
   return out;
@@ -134,13 +136,12 @@ void testFollow(Rig& R) {
     if (!before) R.shot("follow_after");
     if (gEngine && !before) {
       const files::Pcm b = heardFrom(R, "t1", "g1");
-      double most = 0, sum = 0;
-      const size_t n = std::min(a.L.size(), b.L.size());
-      // a sample or two of rounding at the start is no difference
-      double best = 1e9;
-      for (int d = -3; d <= 3; ++d) { double e = 0; for (size_t i = 2000; i + 2000 < n; i += 7) e += std::pow(a.L[i] - b.L[(size_t)((long)i + d)], 2); best = std::min(best, e); }
-      for (size_t i = 2000; i + 2000 < n; i += 7) { sum += std::pow(a.L[i], 2); most = std::max(most, (double)std::fabs(a.L[i])); }
-      check(n > 48000 && most > .05 && best < sum * .002, "421Thalamus plays the clip as before (difference " + std::to_string(sum > 0 ? best / sum : 1) + ")");
+      // the loudness in steps of 5 ms: the clip starts between two samples, so the samples themselves differ
+      auto steps5 = [](const std::vector<float>& x) { std::vector<double> o; for (size_t i = 0; i + 240 <= x.size(); i += 240) { double e = 0; for (size_t q = i; q < i + 240; ++q) e += x[q] * x[q]; o.push_back(std::sqrt(e / 240)); } return o; };
+      const auto p = steps5(a.L), q = steps5(b.L);
+      double sum = 0, d = 0;
+      for (size_t i = 0; i < std::min(p.size(), q.size()); ++i) { sum += p[i] * p[i]; d += (p[i] - q[i]) * (p[i] - q[i]); }
+      check(p.size() > 5000 && sum > 1 && d < sum * .001, "421Thalamus plays the clip as before (difference " + std::to_string(sum > 0 ? d / sum : 1) + ")");
     }
     const std::string saved = fm::json::toText(S->value());
     Value again;
@@ -197,10 +198,10 @@ void testLineUp(Rig& R) {
   auto open = [&](const char* tempo) {
     char s[1800];
     std::snprintf(s, sizeof s, R"({"bpm":100,%s"tracks":[
-      {"id":"t1","kind":"audio","name":"Lead","color":"#f72585","vol":0.8,"pan":0,"fx":[],"clips":[{"id":"a1","name":"Lead","buf":"b1","start":4,"len":%.4f,"off":0,"dur":%.4f}]},
-      {"id":"t2","kind":"audio","name":"Double","color":"#4cc9f0","vol":0.8,"pan":0,"fx":[],"clips":[{"id":"d1","name":"Double","buf":"b2","start":4,"len":%.4f,"off":0,"dur":%.4f}]}]})",
+      {"id":"t1","kind":"audio","name":"Lead","color":"#f72585","vol":0.8,"pan":0,"fx":[],"clips":[{"id":"a1","name":"Lead","buf":"v1","start":4,"len":%.4f,"off":0,"dur":%.4f}]},
+      {"id":"t2","kind":"audio","name":"Double","color":"#4cc9f0","vol":0.8,"pan":0,"fx":[],"clips":[{"id":"d1","name":"Double","buf":"v2","start":4,"len":%.4f,"off":0,"dur":%.4f}]}]})",
       tempo, dur * 100 / 60, dur, dur * 100 / 60, dur);
-    openTiming(R, s, {{"b1", xa}, {"b2", xb}});
+    openTiming(R, s, {{"v1", xa}, {"v2", xb}});
   };
   auto apart = [&] {
     const auto a = R.S->recordingLine("a1"), b = R.S->recordingLine("d1");
