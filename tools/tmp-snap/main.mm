@@ -40,7 +40,7 @@ static int child(const std::string& mode) { @autoreleasepool {
   }
 } fflush(stdout); _exit(0); }
 // a normal app in front, as Fortuan: who is in front while the helper runs?
-int main(int c, char** v) { if (c > 1) return child(v[1]); @autoreleasepool {
+int main(int c, char** v) { setvbuf(stdout, nullptr, _IONBF, 0); if (c > 1) return child(v[1]); @autoreleasepool {
   [NSApplication sharedApplication]; [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular]; [NSApp finishLaunching];
   NSWindow* w = [[NSWindow alloc] initWithContentRect:NSMakeRect(300, 300, 400, 300) styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
   w.releasedWhenClosed = NO; int bad = 0;

@@ -591,7 +591,7 @@ int main(int argc, char** argv) {
       gHang = true;
       if (go) r.click(go);
       run(60);
-      check(pk->taking() && pk->taken() == 1, "pictures: a plug-in that hangs holds the round up");
+      check(pk->taking() && !pk->work().idle(), "pictures: a plug-in that hangs holds the round up");
       if (go) r.click(go);
       run(60);
       check(!pk->taking() && pk->work().idle() && pk->with() == 1, "pictures: Stop ends the plug-in that is open too");
