@@ -1,7 +1,8 @@
 // Fortuan Native (task NGP, worker midiwin): Capture, the web's retrospective MIDI capture (index.html RETRO / capGroup /
 // capBuild, tools/edits/cpx_block.js takes, cpx3_block.js window). Always on: every note played (and every controller
-// move) is kept in a ring for a while, per track, even when nothing records. "Capture MIDI now" turns the last phrase (notes
-// up to a silence gap) into a clip, where it was played (when the song ran) or at the playhead, optionally quantised.
+// move) is kept in a ring for a while, per track, even when nothing records. "Capture MIDI now" turns the last phrase (the
+// notes that belong together: see Phrase) into a clip, where it was played (when the song ran) or at the playhead,
+// optionally quantised.
 // Pure logic: no window, no song. Times are seconds of any steady clock; beats are song beats (NaN = the song was stopped).
 #pragma once
 #include "song/tempo.h"
@@ -23,6 +24,7 @@ struct PlayedNote {
   double b0 = NAN, b1 = NAN;                   // song beats when the song was running
   bool used = false;                           // already placed in a clip
   double c0 = 0, c1 = 0;                       // the track's play clock (PlayClock) at press and release
+  int8_t edge = 0;                             // by hand: 1 = a phrase starts with this note, -1 = it never starts one
 };
 
 struct CtlMove {
@@ -45,7 +47,18 @@ struct PlayClock {
   }
 };
 
-// one take of the history list: events until a silence gap
+// Notes that belong together (Ilja, 24 Dec 2026): what a grab in the Capture window takes, what Capture now keeps and one
+// row of the history. A phrase ends where the playing stops for longer than it had been going (CaptureRing::pause).
+struct Phrase {
+  std::string track;                   // of its first note
+  std::vector<uint64_t> notes;         // note ids, oldest first
+  double a = 0, b = 0;                 // seconds: first press, last release
+  double c0 = 0, c1 = 0;               // the same on the track's play clock
+  int unused = 0;                      // notes not placed in a clip yet
+  uint64_t id() const { return notes.empty() ? 0 : notes.front(); }  // its first note: it names the phrase
+};
+
+// one row of the history list: a phrase with the knobs moved during it
 struct Take {
   double a = 0, b = 0;                 // seconds
   std::vector<uint64_t> notes;         // note ids, oldest first
@@ -71,7 +84,8 @@ struct CapturedClip {
 
 struct CaptureSettings {
   double lengthSec = 60;   // the Capture window's timeline width (play-clock seconds) and how long knob moves are kept: 30 s .. 5 min
-  double gapSec = 10;      // a phrase ends after a silence of (4 / 10 / 30 s)
+  bool autoPhrases = true; // phrases are found from the playing itself (CaptureRing::pause); false = split at gapSec
+  double gapSec = 10;      // with autoPhrases off: a phrase ends after a silence of (4 / 10 / 30 s)
   double lookBackMin = 5;  // look back at most (1 / 5 / 30 min)
   double quant = 0;        // 0 off, 0.25 1/16, 0.5 1/8, 1 1/4 (beats)
   bool atPlayhead = false; // Place it: false = where I played it (when the song was running), true = at the playhead
@@ -84,6 +98,7 @@ class CaptureRing {
   size_t perTrack = 1000;   // task CPH: the last 1,000 notes of each track are kept, however old
   size_t maxNotes = 64000;  // safety bound over all tracks
   double holdSec = 1.5;     // the play clock keeps running this long after the last note or knob move
+  double barSec = 2;        // one bar of the song at its tempo now, seconds (the hub keeps it up to date)
 
   // input (the MIDI input / keyboard piano / Push note path calls these)
   void noteOn(const std::string& track, int p, float v, double t, double beat = NAN);
@@ -107,9 +122,18 @@ class CaptureRing {
   std::vector<PlayedNote> openNotes(double now) const;  // the notes held now (t1 = now), for the window's picture
   double lastActivity(const std::string& track) const;  // seconds, -1 = none
 
-  // the most recent phrase of a track ("" = any): unused notes back to a silence gap, at most lookBack minutes old
+  // the notes of a track ("" = every track as one stream) in phrases, oldest first
+  std::vector<Phrase> phrases(const std::string& track) const;
+  // the silence that ends a phrase, seconds. Automatic: four times the usual distance between the notes so far (`spacing`,
+  // 0 = not known yet), and at least a bar and a quarter of the song; never under 1.5 s or over 8 s.
+  double pause(double spacing) const;
+  // by hand: a phrase starts with the first note of the track at or after this play-clock moment (false = it does already)
+  bool cutAt(const std::string& track, double clock);
+  bool joinBefore(uint64_t first);           // the phrase that starts with this note belongs to the one before it
+  void forgetNotes(const std::vector<uint64_t>& ids);
+  // the most recent phrase of a track ("" = any) with notes not placed yet: those notes, at most lookBack minutes old
   std::vector<uint64_t> phrase(const std::string& track, double now) const;
-  // the history list: takes split at the silence gap, newest first
+  // the history list: the phrases with the knobs moved during them, newest first
   std::vector<Take> takes(const std::string& track) const;
   // notes of a track whose start is inside [a, b] seconds (the window's drag selection)
   std::vector<uint64_t> between(const std::string& track, double a, double b) const;
@@ -120,6 +144,7 @@ class CaptureRing {
   std::vector<std::string> tracks() const;
 
  private:
+  PlayedNote* find(uint64_t id);
   std::vector<PlayedNote> fNotes;
   std::vector<CtlMove> fMoves;
   struct Open { double t0, b0; float v; double c0; };

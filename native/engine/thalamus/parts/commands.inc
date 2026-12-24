@@ -70,7 +70,7 @@ static void startEngine() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.71\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"ping\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.72\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"ping\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
@@ -431,6 +431,37 @@ static bool commandLine(const std::string& line) {
             if (!id) { ok = false; err = "too many previews waiting"; }
         } else if (err.empty()) err = "needs a 32-bit float WAV";
         say(re + "\"ok\":" + tf(ok) + (ok ? ",\"id\":" + std::to_string(id) : ",\"error\":" + jstr(err)) + "}");
+    }
+    else if (c == "roomtest") {   // the Stage's test sound (mix/sp_test.h)
+        thal::RoomTest t; std::string err; int ns = 0, nr = 0, nw = 0;
+        const al::stage::TestSoundInfo* TS = al::stage::testSounds(ns); const al::stage::RoomDef* RD = al::stage::rooms(nr); const al::stage::Material* WM = al::stage::wallMaterials(nw);
+        t.on = m.flag("on"); t.again = m.flag("again", false); t.round = m.flag("round", false);
+        auto number = [&](const char* key, double& v) { const std::string s = m.str(key); char* e = nullptr; v = std::strtod(s.c_str(), &e); return !s.empty() && e && *e == 0 && std::isfinite(v); };
+        // a name from the list, or its place in it
+        auto pick = [&](const char* key, int n, const std::function<const char*(int)>& idOf, int def, int& out) {
+            out = def; if (!m.has(key)) return true;
+            const std::string s = m.str(key); double v = 0;
+            for (int i = 0; i < n; i++) if (s == idOf(i)) { out = i; return true; }
+            if (number(key, v) && v >= 0 && v < n && v == std::floor(v)) { out = (int)v; return true; }
+            err = std::string(key) + " is not known"; return false;
+        };
+        auto num = [&](const char* key, double lo, double hi, double def, double& out) {
+            out = def; if (!m.has(key)) return true;
+            double v = 0;
+            if (!number(key, v) || v < lo || v > hi) { err = std::string(key) + " is " + jnum(lo) + " to " + jnum(hi); return false; }
+            out = v; return true;
+        };
+        bool ok = pick("sound", ns, [&](int i) { return TS[i].id; }, 0, t.sound) && pick("room", nr, [&](int i) { return RD[i].id; }, 1, t.room) && pick("wall", nw, [&](int i) { return WM[i].id; }, 0, t.wall);
+        if (ok && m.has("out")) { const std::string o = m.str("out"); if (o == "headphones" || o == "1") t.headphones = true; else if (o != "speakers" && o != "0") { ok = false; err = "out is speakers or headphones"; } }
+        ok = ok && num("x", -60, 60, 0, t.x) && num("y", -60, 60, 2, t.y) && num("z", -10, 40, 0, t.z) && num("turn", -120, 120, 8, t.turnSec) && num("db", -60, 6, -6, t.db)
+                && num("size", 0.5, 2, 1, t.size) && num("tail", 50, 200, 100, t.tailPct) && num("amt", -24, 12, 0, t.amtDb);
+        if (m.flag("peek", false)) {   // changes nothing: what sounds now, and where it is
+            double x = 0, y = 0, z = 0; const bool live = thal::roomTestWhere(x, y, z);
+            say(re + "\"ok\":true,\"live\":" + tf(live) + ",\"on\":" + tf(SPT.on.load()) + ",\"x\":" + jnum(x) + ",\"y\":" + jnum(y) + ",\"z\":" + jnum(z) + ",\"starts\":" + std::to_string(SPT.starts.load()) + "}");
+            return true;
+        }
+        if (ok) { err = thal::roomTest(t); ok = err.empty(); }
+        say(re + "\"ok\":" + tf(ok) + (ok ? std::string(",\"on\":") + tf(t.on) + ",\"sound\":" + jstr(TS[t.sound].id) + ",\"starts\":" + std::to_string(SPT.starts.load()) : std::string(",\"error\":") + jstr(err)) + "}");
     }
     else if (c == "quit") { say(re + "\"ok\":true}"); return false; }
     else say(re + "\"ok\":false,\"error\":\"unknown command\"}");

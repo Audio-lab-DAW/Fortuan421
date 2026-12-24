@@ -101,6 +101,100 @@ void picSpectrum(const std::vector<int8_t>& sc, float peak, float out[kPicBands]
   }
 }
 
+namespace {
+// the line's last 256 frames, one side or both (side 0 left, 1 right, 2 the two together), under a Hann window
+bool windowed(const std::vector<int8_t>& sc, int side, float* re, size_t n) {
+  const size_t frames = sc.size() / 2;
+  if (frames < n) return false;
+  const size_t f0 = frames - n;
+  for (size_t i = 0; i < n; ++i) {
+    const float w = 0.5f - 0.5f * (float)std::cos(2 * 3.14159265358979323846 * (double)i / (double)(n - 1));
+    const float l = sc[2 * (f0 + i)] / 127.f, r = sc[2 * (f0 + i) + 1] / 127.f;
+    re[i] = w * (side == 0 ? l : side == 1 ? r : (l + r) / 2);
+  }
+  return true;
+}
+al::dsp::RealFft<float>& plan(size_t n) {
+  static thread_local std::map<size_t, al::dsp::RealFft<float>> plans;
+  return plans.try_emplace(n, n).first->second;
+}
+float onScale(float amp, float floorDb) {
+  const float db = amp > 1e-6f ? 20 * std::log10(amp) : -120;
+  return std::clamp((db - floorDb) / -floorDb, 0.f, 1.f);
+}
+}  // namespace
+
+void picTone(const std::vector<int8_t>& sc, float peak, float out[3]) {
+  constexpr size_t n = 256;
+  out[0] = out[1] = out[2] = 0;
+  float re[n];
+  std::complex<float> X[n / 2 + 1];
+  if (!windowed(sc, 2, re, n)) return;
+  plan(n).forward(re, X);
+  // a part's level: the power of all its bins (the window spreads one tone over 1.5 of them)
+  static constexpr size_t kFrom[4] = {0, 3, 21, n / 2 + 1};
+  const float norm = 4.f / (float)n * peak;
+  for (int b = 0; b < 3; ++b) {
+    float e = 0;
+    for (size_t k = kFrom[b]; k < kFrom[b + 1]; ++k) e += al::dsp::power(X[k]) * (k == 0 ? 0.25f : 1.f);
+    out[b] = onScale(std::sqrt(e / 1.5f) * norm, -54);
+  }
+}
+
+void picFine(const std::vector<int8_t>& sc, float peak, float out[kPicFine]) {
+  constexpr size_t n = 256, N = 1024;  // the frames, and the same with silence after them: four times as many points to read from
+  std::fill(out, out + kPicFine, 0.f);
+  float re[N] = {};
+  std::complex<float> X[N / 2 + 1];
+  if (!windowed(sc, 2, re, n)) return;
+  plan(N).forward(re, X);
+  float mag[N / 2 + 1];
+  for (size_t k = 0; k <= N / 2; ++k) mag[k] = std::sqrt(al::dsp::power(X[k]));
+  const float norm = 4.f / (float)n * peak;
+  constexpr double b0 = 2.5, b1 = 448;  // about 120 Hz .. 21 kHz at 48 kHz
+  auto bin = [&](double row) { return b0 * std::pow(b1 / b0, row / (kPicFine - 1)); };
+  for (int r = 0; r < kPicFine; ++r) {
+    const double lo = bin(r - 0.5), hi = bin(r + 0.5), at = bin(r);
+    float m;
+    if (hi - lo < 1) {  // between two points
+      const size_t k = (size_t)at;
+      const float t = (float)(at - (double)k);
+      m = mag[k] * (1 - t) + mag[std::min(k + 1, N / 2)] * t;
+    } else {
+      m = 0;
+      for (size_t k = (size_t)std::ceil(lo); k <= (size_t)hi && k <= N / 2; ++k) m = std::max(m, mag[k]);
+    }
+    out[r] = onScale(m * norm, -72);
+  }
+}
+
+void picStereoBands(const std::vector<int8_t>& sc, float peak, int nb, float* level, float* wide, float* lean) {
+  constexpr size_t n = 256;
+  for (int b = 0; b < nb; ++b) level[b] = wide[b] = lean[b] = 0;
+  float re[n];
+  std::complex<float> L[n / 2 + 1], R[n / 2 + 1];
+  if (!windowed(sc, 0, re, n)) return;
+  plan(n).forward(re, L);
+  windowed(sc, 1, re, n);
+  plan(n).forward(re, R);
+  const float norm = 4.f / (float)n * peak;
+  for (int b = 0; b < nb; ++b) {
+    size_t lo = (size_t)std::lround(std::pow(n / 2.0, (double)b / nb)), hi = (size_t)std::lround(std::pow(n / 2.0, (double)(b + 1) / nb));
+    if (b == 0) lo = 0;
+    hi = std::max(lo + 1, std::min(hi, n / 2));
+    float el = 0, er = 0, em = 0, es = 0;
+    for (size_t k = lo; k < hi; ++k) {
+      el += al::dsp::power(L[k]);
+      er += al::dsp::power(R[k]);
+      em += al::dsp::power(L[k] + R[k]);
+      es += al::dsp::power(L[k] - R[k]);
+    }
+    level[b] = onScale(std::sqrt((el + er) / 2 / std::max<size_t>(1, std::min<size_t>(hi - lo, 2))) * norm, -60);
+    wide[b] = em + es > 1e-9f ? std::sqrt(es / (em + es)) : 0;
+    lean[b] = el + er > 1e-9f ? (er - el) / (er + el) : 0;
+  }
+}
+
 PicBands picThree(const float b[kPicBands]) {
   PicBands r;
   for (int i = 0; i < kPicBands; ++i) { float& x = i < 6 ? r.lo : i < 15 ? r.mid : r.hi; x = std::max(x, b[i]); }

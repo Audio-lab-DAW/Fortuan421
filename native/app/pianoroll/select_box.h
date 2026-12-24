@@ -26,7 +26,8 @@ class SelectBar : public View {
 
  private:
   void lay();
-  SkRect place() const;  // where the bar stands, canvas points
+  const PrCanvas* over() const;  // the canvas whose box it stands over
+  SkRect place() const;  // where the bar stands, this layer's points
   PianoRoll* fR;
   View* fBar;
   float fW = 0;

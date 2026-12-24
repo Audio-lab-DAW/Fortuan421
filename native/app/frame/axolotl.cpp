@@ -373,7 +373,7 @@ void AxolotlCard::step() {
   if (now < fLast + kStep * 0.6) return;  // another timer's call: ours comes yet
   fArmed = false;
   if (!moves()) { fLast = -1; return; }
-  fTurn = std::fmod(fTurn + (float)(std::min(now - fLast, 2 * kStep) * 360 / kRound), 360.f);
+  fTurn = std::fmod(fTurn + (float)(std::min(now - fLast, 2 * kStep) * 360 / fRound), 360.f);
   fLast = now;
   overlayMoved();
   arm();

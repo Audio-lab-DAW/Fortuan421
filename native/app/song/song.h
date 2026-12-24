@@ -23,6 +23,7 @@
 #include "value.h"
 
 namespace fn::song {
+struct RoomTest;  // song/engine.h
 
 struct Note {
   float s = 0, l = 0, v = 1;  // beats from the clip's start (after its offset), length in beats, velocity 0..1
@@ -582,6 +583,7 @@ class Song {
     bool m = false;
     double qo = 0, ql = 0;
     fm::Value raw;  // the note as read: its other keys (glide nex, chance ch, ratchet rt, condition cd) travel along
+    int part = 0;   // the note editor with several clips open: which of them it is in (never saved)
   };
   std::vector<ENote> clipNotes(const std::string& clipId) const;
   static std::vector<ENote> notesFrom(const fm::Value& list);  // the reverse of notesValue
@@ -598,6 +600,11 @@ class Song {
   bool editTrack(int track, const char* label, const std::function<bool(fm::Value&)>& f);
   void setTop(const char* key, fm::Value v, const char* label);  // a key of the song itself; null = taken out. One undo step
   bool editClip(const std::string& clipId, const char* label, const std::function<bool(fm::Value&)>& f, bool live = false);
+  // versions of a MIDI clip (song/clip_versions.cpp): their letters in order; the clip plays `now`, the others are kept in it
+  std::vector<std::string> clipVersions(const std::string& clipId, std::string* now = nullptr) const;
+  std::string newClipVersion(const std::string& clipId);  // a copy of the one that plays, which is used from now on; its letter
+  bool useClipVersion(const std::string& clipId, const std::string& name);
+  bool dropClipVersion(const std::string& clipId, const std::string& name);
   // the song's own wavetables (S.wtu) and what the instruments make of the change, as one undo step. inst: the new value of a
   // track's instrument, or null to leave it
   // a Cortex model of the song's own (S.crxModels: {name, g, b64, p64}), and the Cortex of track `ti` plays it as its model
@@ -639,6 +646,9 @@ class Song {
   bool movePlace(int track, double x, double y, double z, bool live);         // a drag in the room; puts the track into the room
   struct PlaceAt { int track = -1; bool on = true; double x = 0, y = 2, z = 0; };
   bool placeTracks(const std::vector<PlaceAt>& list, const char* label = "Place sounds");  // a ready-made placement: one step
+  // the Stage's test sound (Engine::roomTest, song/engine.h) in this song's room: its room, walls, tail length, amount and
+  // speakers or headphones as Space has them (whether Space is on or not), the sound at x, y, z or going round from there
+  RoomTest roomTest(int sound, double x, double y, double z, bool round = false) const;
   // where an audio clip's recording lies in the song (a recording that is not warped plays at its own speed)
   double recStart(const Clip& c) const;                             // the song beat its first sample would play at
   std::vector<WarpPt> plainWarp(const Clip& c) const;               // warp markers that change nothing: the recording on the song's beats

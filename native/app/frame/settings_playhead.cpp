@@ -566,6 +566,8 @@ class PlayheadPage : public View {
     col->gap(14).grow(1).shrink(1);
     YGNodeStyleSetFlexBasis(col->node(), 300);
     YGNodeStyleSetMinWidth(col->node(), 300);
+    // how the view follows it stands first: it is what is changed most (it was on the Arrangement page until 24 Dec 2026)
+    addStripSection(col, "arrange", "Following", {"arrange.follow", "arrange.followResume", "arrange.followMode"}, p, addRow);
     addStripSection(col, "arrange", "Line", {"arrange.phStyle", "arrange.phWidth", "arrange.phClipColor", "arrange.phLevels", "arrange.phWash"}, p, addRow);
     addStripSection(col, "arrange", "It shows", {"arrange.phPlayLook", "arrange.phRecLook", "arrange.phLoopLook", "arrange.phStartMark", "arrange.phCountIn", "arrange.phOffscreen"}, p, addRow);
     addStripSection(col, "arrange", "With the mouse", {"arrange.phReadout", "arrange.phSkim", "arrange.phActions", "arrange.phStreak"}, p, addRow);

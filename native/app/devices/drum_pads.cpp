@@ -1,5 +1,7 @@
 // Fortuan Native: the Drum kit's 16 pads (see drum_pads.h).
 #include "devices/drum_pads.h"
+
+#include "include/core/SkPathBuilder.h"
 #include "devices/heard.h"
 
 #include <algorithm>
@@ -72,6 +74,7 @@ SkRect cell(SkSize z, int pad) {  // the first pad is at the bottom left
   return SkRect::MakeXYWH(gap + (pad % 4) * (w + gap), gap + (3 - pad / 4) * (h + gap), w, h);
 }
 SkRect muteBox(const SkRect& c) { return SkRect::MakeXYWH(c.right() - 20, c.bottom() - 19, 16, 15); }
+SkRect swapBox(const SkRect& c) { return SkRect::MakeXYWH(c.right() - 38, c.bottom() - 19, 16, 15); }  // left of the M
 }  // namespace
 
 const Type& typeOf(const std::string& id) {
@@ -195,14 +198,41 @@ Value withKick(const Value& inst, const DeviceState& kick) {
   return fm::objWith(inst, fm::key("pads"), s.nest["pads"]);
 }
 
-int hit(SkSize z, SkPoint p, bool& mute) {
+int hitPart(SkSize z, SkPoint p, int& part) {
+  part = 0;
   for (int i = 0; i < 16; ++i) {
     const SkRect r = cell(z, i);
     if (!r.contains(p.x(), p.y())) continue;
-    mute = muteBox(r).makeOutset(2, 2).contains(p.x(), p.y());
+    if (muteBox(r).makeOutset(2, 2).contains(p.x(), p.y())) part = 1;
+    else if (swapBox(r).makeOutset(1, 2).contains(p.x(), p.y())) part = 2;
     return i;
   }
   return -1;
+}
+
+int hit(SkSize z, SkPoint p, bool& mute) {
+  int part = 0;
+  const int i = hitPart(z, p, part);
+  mute = part == 1;
+  return i;
+}
+
+// two waves, one over the other: "about the same"
+void drawSimilar(SkCanvas* c, SkRect r, SkColor ink, float width) {
+  SkPaint p;
+  p.setAntiAlias(true);
+  p.setStyle(SkPaint::kStroke_Style);
+  p.setStrokeWidth(width);
+  p.setStrokeCap(SkPaint::kRound_Cap);
+  p.setColor(ink);
+  const float w = r.width(), a = r.height() * 0.2f;
+  for (float y : {r.centerY() - r.height() * 0.2f, r.centerY() + r.height() * 0.2f}) {
+    SkPathBuilder b;
+    b.moveTo(r.left(), y + a * 0.4f);
+    b.cubicTo(r.left() + w * 0.25f, y - a * 1.6f, r.left() + w * 0.4f, y - a * 1.6f, r.centerX(), y);
+    b.cubicTo(r.left() + w * 0.6f, y + a * 1.6f, r.left() + w * 0.75f, y + a * 1.6f, r.right(), y - a * 0.4f);
+    c->drawPath(b.detach(), p);
+  }
 }
 
 void paint(SkCanvas* c, SkSize z, const PicArgs& a, int hover) {
@@ -243,6 +273,27 @@ void paint(SkCanvas* c, SkSize z, const PicArgs& a, int hover) {
       f.setColor(mu ? 0xffff9a3c : 0xff454854);
       c->drawRRect(SkRRect::MakeRectXY(m, 3, 3), f);
       a.text->paragraph("M", 9.5f, mu ? 0xff1a1206 : 0xffd5d8e0, 16)->paint(c, m.left() + 4, m.top() + 1);
+    }
+    // similar sounds: the swap box shows under the pointer; a locked pad shows a small lock in its place all the time
+    const bool locked = p.get("lock").isBool() && p.get("lock").boolean();
+    if (!off && (locked || i == hover)) {
+      const SkRect w = swapBox(r);
+      if (i == hover) {
+        f.setColor(0xff454854);
+        c->drawRRect(SkRRect::MakeRectXY(w, 3, 3), f);
+      }
+      if (locked) {
+        const SkColor ink = withAlpha(0xffd5d8e0, i == hover ? 1.f : .55f);
+        SkPaint l;
+        l.setAntiAlias(true);
+        l.setColor(ink);
+        c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(w.centerX() - 3.5f, w.centerY() - 0.5f, 7, 5.5f), 1, 1), l);
+        l.setStyle(SkPaint::kStroke_Style);
+        l.setStrokeWidth(1.2f);
+        SkPathBuilder sh;
+        sh.addArc(SkRect::MakeXYWH(w.centerX() - 2.2f, w.centerY() - 4.6f, 4.4f, 6), 180, 180);
+        c->drawPath(sh.detach(), l);
+      } else drawSimilar(c, w.makeInset(3.5f, 3.5f), 0xffd5d8e0, 1.3f);
     }
   }
 }

@@ -134,6 +134,7 @@ void IconButton::paint(SkCanvas* c, const Ctx& x) {
       c->drawPath(a.detach(), p);
       break;
     }
+    case Similar: pads::drawSimilar(c, r.makeInset(0.5f, 1.5f), ink, 1.4f); break;
     case Plus:
       c->drawLine(r.left(), r.centerY(), r.right(), r.centerY(), p);
       c->drawLine(r.centerX(), r.top(), r.centerX(), r.bottom(), p);
@@ -220,6 +221,10 @@ void IconButton::paint(SkCanvas* c, const Ctx& x) {
 }
 
 bool IconButton::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.button == 1 && onRight) {
+    if (e.kind == PointerEvent::Down) onRight();
+    return true;
+  }
   if (e.button != 0) return false;
   if (e.kind == PointerEvent::Down) { fDown = true; invalidate(); return true; }
   if (e.kind == PointerEvent::Up && fDown) {
@@ -423,15 +428,28 @@ void PictureView::moveHeld(SkPoint p, float k) {
   if (!keys.empty()) sent(keys);
 }
 
+std::string PictureView::hintAt(SkPoint p) const {
+  if (!fInst || !fInst->pads) return {};
+  int part = 0;
+  if (pads::hitPart(SkSize::Make(bounds().width(), bounds().height()), p, part) < 0) return {};
+  if (part == 1) return "Click: mute or unmute this pad";
+  if (part == 2 && onPadSwap) return "Click: swap this pad for the next similar sound · Shift click: one step back · Right-click: the most similar sounds, lock, all pads";
+  return onPadSwap ? "Click: play this pad and show its dials · Right-click: similar sounds, lock" : "Click: play this pad and show its dials";
+}
+
 // the touch engine: the nearest grab point lights up under the mouse; a drag moves its values; elsewhere a click plays
 bool PictureView::handlePointer(const PointerEvent& e, SkPoint p) {
   const SkSize z = SkSize::Make(bounds().width(), bounds().height());
   std::vector<std::string> keys;
   if (e.kind == PointerEvent::Down) pressAt = p;
   if (fInst->pads && !fHeard) {
-    bool mute = false;
-    const int i = pads::hit(z, p, mute);
+    int part = 0;
+    const int i = pads::hitPart(z, p, part);
+    const bool mute = part == 1;
     if (e.kind == PointerEvent::Move && i != fUi.hover) { fUi.hover = i; invalidate(); }
+    // similar sounds: a right click on a pad opens its menu, its swap box swaps it (Shift: one step back)
+    if (e.kind == PointerEvent::Down && e.button == 1 && i >= 0 && onPadSwap) { onPadSwap(i, 0, p); return true; }
+    if (e.kind == PointerEvent::Down && e.button == 0 && part == 2 && onPadSwap) { onPadSwap(i, e.mods & kShift ? -1 : 1, p); return true; }
     if (e.kind != PointerEvent::Down || e.button != 0 || i < 0) return false;
     if (onPad) onPad(i, mute, e.clicks);
     if (!mute && onHear) { fHeard = true; onHear(fHeardPitch = 36 + i, true); }
@@ -843,6 +861,13 @@ std::string shortChoiceName(const std::string& label) {
 }
 }  // namespace
 
+// similar sounds: the instruments that get the swap button beside their presets (the ones Fortuan can play by itself)
+static bool similarButton(const DeviceDef& d, const DeviceState& s) {
+  if (!d.inst || d.plug() || s.pad >= 0) return false;
+  for (const char* t : {"vst3", "vxsyn", "vxkit", "cortex"}) if (d.type == t) return false;
+  return true;
+}
+
 std::string DevicePanel::presetText() const {
   if (fS.preset.rfind(kOwnPreset, 0) == 0) return fS.preset.substr(kOwnPreset.size());
   for (auto& p : fD.presets)
@@ -1243,7 +1268,7 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
   std::vector<SkSize> z;
   for (auto& s : t.sections) z.push_back(size(s));
   // the presets row with what a device adds to it, and a second line of buttons under it
-  const float headW = std::max(250 + (hasSidechain(fD.type) ? 80 : 0) + (fD.type == "duck" ? 70 : 0) + fHeadMore, fHeadExtra ? 430.f : 0.f);
+  const float headW = std::max(250 + (hasSidechain(fD.type) ? 80 : 0) + (fD.type == "duck" ? 70 : 0) + fHeadMore + (similarButton(fD, fS) ? 21 : 0), fHeadExtra ? 430.f : 0.f);
   const float headH = header ? 32 + (fHeadExtra ? 30 : 0) : 0;
   float switchW = 0;
   if (const DeviceFamily* fam = familyOfType(fD.type, fD.inst)) {  // as wide as its longest text
@@ -1409,6 +1434,11 @@ void DevicePanel::build() {
       emit("psel");
     }
   };
+  fPic->onPadSwap = [this](int pad, int dir, SkPoint at) {
+    if (!fHost || !fHost->similar) return;
+    const SkRect w = fPic->winRect();
+    fHost->similar((dir ? "pad:" : "padmenu:") + std::to_string(pad), dir, {w.left() + at.x(), w.top() + at.y()});
+  };
   fPic->onSteps = [this] { fS.preset.clear(); if (fPresetLabel) fPresetLabel->setText(presetText()); emit("steps"); };
   if (wantsLive()) {  // stage 9b: a level meter at the picture's right edge (drawn in the window's one meter pass)
     fPic->live = &fLive;
@@ -1450,6 +1480,16 @@ void DevicePanel::build() {
     openMenu(*window(), presetMenu(), {r.left(), r.bottom() + 2});
   };
   top->add<IconButton>(IconButton::Next, [this] { stepPreset(1); }, "Next preset");
+  if (similarButton(fD, fS) && fHost && fHost->similar) {  // similar sounds (native/app/similar)
+    const bool kit = fD.type == "drums", smp = fD.type == "sampler" || fD.type == "emit" || fD.type == "vgrain";
+    auto* sim = top->add<IconButton>(IconButton::Similar, [] {},
+                                     kit ? "Similar sounds: swap every pad for a sound like the one it has (Shift-click goes back, right-click for more; locked pads stay)"
+                                         : smp ? "Similar sound: swap the sample for one of your samples that sounds like it (Shift-click goes back, right-click for the list)"
+                                               : "Similar sound: swap to the preset that sounds most like this one (Shift-click goes back, right-click for the list)");
+    sim->onClick = [this, sim] { fHost->similar("inst", sim->shift ? -1 : 1, {sim->winRect().left(), sim->winRect().bottom() + 2}); };
+    sim->onRight = [this, sim] { fHost->similar("menu", 0, {sim->winRect().left(), sim->winRect().bottom() + 2}); };
+    sim->cmd = "similar.next";
+  }
   fTabsBar = topRow->add<View>();
   fTabsBar->row().gap(2).shrink(0);
   if (fPic->inst() && fPic->inst()->pen) buildPen(topRow);
@@ -2231,6 +2271,13 @@ void DevicePanel::setState(const DeviceState& s) {
   if (fS.preset.rfind(kOwnPreset, 0) == 0) fOwnLast = fS.preset.substr(kOwnPreset.size());
   if (pad >= 0 && pad != pads::selected(fS)) pads::select(fS, pad);  // the pad being worked on stays (undo, another screen)
   if (fEqBox) eqBands();
+  sync();
+  invalidate();
+}
+
+void DevicePanel::showPad(int pad) {
+  if (!fPadName || pad < 0 || pad > 15 || pad == pads::selected(fS)) return;
+  pads::select(fS, pad);
   sync();
   invalidate();
 }

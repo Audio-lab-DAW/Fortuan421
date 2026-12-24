@@ -65,7 +65,7 @@ inline bool hasValue(const SettingRow& r) { return r.kind != SettingRow::Header 
 // Some rows of the schema by id, as a list view of their own (the Export window shows the Export rows this way)
 std::unique_ptr<ui::View> makeSettingsList(Prefs& p, const std::vector<std::string>& ids,
                                            std::function<void(const std::string&)> run = {}, bool withIds = false);
-std::string settingName(const std::string& id);                 // "Look › Interface size" (the id itself without a row)
+std::string settingName(const std::string& id);                 // "General › Interface size" (the id itself without a row)
 std::string settingText(const std::string& id, const Json& v);  // a value as the window shows it
 // a line under a row that is worked out when it is shown ("project.save": the song's name and file), by row id
 std::map<std::string, std::function<std::string()>>& settingNotes();

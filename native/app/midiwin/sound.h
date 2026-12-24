@@ -9,8 +9,11 @@
 #include <deque>
 #include <functional>
 #include <string>
+#include <vector>
 
 namespace fn::midiwin {
+
+struct SoundPart { double a = 0, b = 0; };  // seconds of written sound
 
 class SoundBuffer {
  public:
@@ -39,6 +42,9 @@ class SoundBuffer {
   double oldest() const { return std::max(0.0, now() - fSec); }
   bool live() const { return fLive; }                                                     // sound is coming in
   double step() const { return fRate > 0 ? fPer * 128.0 / fRate : 0.1; }                  // seconds a peak stands for
+  // the stretches of sound in the buffer, oldest first (Ilja, 24 Dec 2026: what belongs together comes as one): a stretch
+  // ends where it stays quiet for a second, quiet = 28 dB under the loudest moment kept (and under -54 dBFS at the least)
+  std::vector<SoundPart> parts() const;
   float peak(int64_t i) const { return i >= fFirst && i < fFirst + (int64_t)fPeaks.size() ? fPeaks[(size_t)(i - fFirst)] : 0; }
 
  private:

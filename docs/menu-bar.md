@@ -164,6 +164,15 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Put the Track's Effects in a Rack `fx.rack`
   - Add a Saved Rack `fx.rackPreset`
   - Chains, Devices and Macros… `fx.rackPanel`
+- Similar Sounds
+  - Swap for the Next Similar Sound `similar.next`
+  - Swap Back to the Previous Similar Sound `similar.prev`
+  - Back to the First Sound `similar.first`
+  - Keep This as the First Sound `similar.keep`
+  - Drum Kit: Swap the Selected Pad `similar.pad.next`
+  - Drum Kit: Selected Pad One Sound Back `similar.pad.prev`
+  - Drum Kit: Selected Pad Back to Its First Sound `similar.pad.first`
+  - Drum Kit: Lock the Selected Pad `similar.pad.lock`
 - Automation
   - Automation Mode (Every Track's Lanes) (A) `auto.mode`
   - Show Automation Lanes `view.automation`

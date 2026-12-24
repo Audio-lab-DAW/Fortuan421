@@ -445,6 +445,8 @@ void satHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&
 
 }  // namespace
 
+void moreFxPics(std::map<std::string, InstPic>& o);  // fx_pics2.cpp: the filters, Limiter, Gate, Glue, Drive, Chorus, Phaser
+
 const InstPic* fxPic(const std::string& type) {
   static const std::map<std::string, InstPic> m = [] {
     std::map<std::string, InstPic> o;
@@ -456,6 +458,7 @@ const InstPic* fxPic(const std::string& type) {
     o["conv"] = {300, spacePaint, spaceHandles};
     o["clip"] = {260, clipPaint, clipHandles};
     o["sat"] = {300, satPaint, satHandles};
+    moreFxPics(o);
     return o;
   }();
   auto it = m.find(type);

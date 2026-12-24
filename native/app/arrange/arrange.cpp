@@ -178,6 +178,8 @@ ArrangeScreen::~ArrangeScreen() {
 float ArrangeScreen::rowHeight(int t) const {
   if (!fSong || t < 0 || t >= (int)fSong->tracks.size()) return fV.rowH;
   if (fSong->tracks[t].hidden) return 0;
+  if (fPicMove.on && fPicMove.hs1.size() == fSong->tracks.size()) return std::round(fPicMove.hs0[(size_t)t] + (fPicMove.hs1[(size_t)t] - fPicMove.hs0[(size_t)t]) * fPicMove.k);
+  if (!fPicMove.on && rowGone(t)) return 0;
   float h = collapsed ? 24.f : fSong->tracks[t].bus ? fV.groupH : fV.rowH;  // task WLP2: collapse = thin rows
   if (!hdrShow[HdrButtons] && h > 60 && hdr.norm.classic()) h -= 19;  // task WLP: no button row under the volume: shorter tracks
   if (!collapsed) h = std::round(h * fV.scale);
@@ -187,7 +189,7 @@ float ArrangeScreen::rowHeight(int t) const {
   if (fAudioBar && t == fAudioBar->track()) return std::max(h, fAudioBar->rowH());
   if (fWarpBar && t == fWarpBar->track()) return std::max(h, wzH > 0 ? std::round(wzH * fV.scale / fWzView.scale) : 180.f);
   if (fWarpBar && wzHo > 0 && fWarpBar->hasTrack(t)) return std::round(wzHo * fV.scale / fWzView.scale);
-  if (t == pianoRow) return std::max(h, picH > 0 ? std::max(120.f, std::round(picH * fV.scale / fPicView.scale)) : 260.f);  // task WLP5b: the note editor inside this track's clip  // task WLP: the warp view's clip grows tall (the page's wzTall)
+  if (t == pianoRow || (!fPicMove.on && picRow(t))) return std::max(h, picH > 0 ? std::max(120.f, std::round(picH * fV.scale / fPicView.scale)) : 260.f);  // task WLP5b: the note editor inside this track's clip  // task WLP: the warp view's clip grows tall (the page's wzTall)
   if (autoZoom && t == selTrack) return collapsed ? fV.rowH : std::max(h, std::min(220.f, h * 2.6f));
   return h;
 }
@@ -253,7 +255,7 @@ void ArrangeScreen::updateRows() {
       fRowY.push_back(y);
       fTrackIndex[fSong->tracks[i].id] = (int)i;
       y += rowHeight((int)i);
-      if (!fSong->tracks[i].hidden) y += fSong->tracks[i].lanes.size() * fV.laneH;
+      y += lanesShown((int)i) * fV.laneH;
     }
   fRowY.push_back(y);
   const size_t n = fSong ? fSong->tracks.size() : 0;
@@ -370,32 +372,79 @@ bool ArrangeScreen::openPianoRoll(const std::string& clipId) {
   fAudioBar->close();
   if (inClip) inClip->close();
   if (tool == Tool::Warp) setTool(Tool::Pointer);  // task WLP5b: the warp view and the note editor are never open together
-  if (!fPiano->openClip(clipId)) return false;
+  // several clips picked, this one among them: all of them, each one inside its own clip
+  std::vector<std::string> ids{clipId};
+  if (sel.count(clipId))
+    for (const std::string& id : selected()) if (id != clipId) ids.push_back(id);
+  if (!fPiano->openClips(ids)) return false;
   int ti, ci;
   if (fSong->findClip(clipId, ti, ci)) { selectTrack(ti); if (!sel.count(clipId)) select({clipId}, false); }
   return true;
 }
 
-void ArrangeScreen::picFollow(int ti, const std::string& clipId) {
+bool ArrangeScreen::picHas(const std::string& id) const {
+  return picOn() && (id == picClip || std::find(picAll.begin(), picAll.end(), id) != picAll.end());
+}
+bool ArrangeScreen::picRow(int t) const {
+  auto in = [t](const std::vector<int>& r) { return std::find(r.begin(), r.end(), t) != r.end(); };
+  return t >= 0 && (t == pianoRow || in(picRows) || (fPicMove.on && (t == fPicMove.row || in(fPicMove.rows))));
+}
+bool ArrangeScreen::rowGone(int t) const {
+  if (fPicMove.on && !fPicMove.fold.empty()) return t >= 0 && t < (int)fPicMove.fold.size() && fPicMove.fold[(size_t)t];
+  return picRows.size() > 1 && t > picRows.front() && t < picRows.back() && !std::binary_search(picRows.begin(), picRows.end(), t);
+}
+bool ArrangeScreen::picSpan(int& row, double& start, double& len) const {
+  int k = -1;
+  if (!fSong || !fSong->findClip(picClip, row, k)) return false;
+  double a = fSong->tracks[row].clips[k].start, z = a + fSong->tracks[row].clips[k].len;
+  for (const std::string& id : picAll)
+    if (int t, i; fSong->findClip(id, t, i)) {
+      const song::Clip& c = fSong->tracks[t].clips[i];
+      a = std::min(a, c.start);
+      z = std::max(z, c.start + c.len);
+    }
+  start = a;
+  len = z - a;
+  return true;
+}
+
+void ArrangeScreen::picFollow(int ti, const std::string& clipId, std::vector<std::string> all) {
   int t = -1, ci = -1;
   if (fSong && !clipId.empty() && fSong->findClip(clipId, t, ci) && t != ti) t = -1;
   if (fPiano && !fPicMove.on) fPiano->alpha = 1;
   if (t < 0) {  // leave: the view, the loop and the row as they were (picLeave)
     const bool was = fPicSaved || pianoRow >= 0;
-    int row = -1, k = -1;
-    if (!fSong || !fPicSaved || !fSong->findClip(picClip, row, k) || row != pianoRow) row = -1;
-    const double start = row >= 0 ? fSong->tracks[row].clips[k].start : 0, len = row >= 0 ? fSong->tracks[row].clips[k].len : 1;
+    int row = -1;
+    double start = 0, len = 1;
+    if (!fPicSaved || !picSpan(row, start, len) || row != pianoRow) row = -1;
     const PicMove from = picWas(row, start, len);
     fPicMove.on = false;
     if (fPiano) fPiano->alpha = 1;
     if (fPicSaved) { fV = fPicView; roam(); fPicSaved = false; picLoopOn = false; hRestoreLoop(); fLoopBtn->setOn(fSong && fSong->loopOn); fRuler->invalidate(); }
-    pianoRow = -1; picH = 0; picFp = 0; picClip.clear();
+    pianoRow = -1; picH = 0; picFp = 0; picClip.clear(); picAll.clear(); picRows.clear();
     if (was) refreshRows();
     if (row >= 0) picGo(row, start, len, from, false);
     return;
   }
-  if (t == pianoRow && clipId == picClip) return;
-  const song::Clip& c = fSong->tracks[t].clips[ci];
+  if (all.size() < 2) all.clear();
+  std::vector<int> rows;
+  for (const std::string& id : all)
+    if (int a, b; fSong->findClip(id, a, b) && std::find(rows.begin(), rows.end(), a) == rows.end()) rows.push_back(a);
+  std::sort(rows.begin(), rows.end());
+  if (t == pianoRow && clipId == picClip && all == picAll && rows == picRows) return;
+  struct { double start, len; std::vector<song::Note> notes; } c;  // the open clips together
+  {
+    const song::Clip& one = fSong->tracks[t].clips[ci];
+    c = {one.start, one.len, one.notes};
+  }
+  for (const std::string& id : all)
+    if (int a, b; fSong->findClip(id, a, b)) {
+      const song::Clip& o = fSong->tracks[a].clips[b];
+      const double z = std::max(c.start + c.len, o.start + o.len);
+      c.start = std::min(c.start, o.start);
+      c.len = z - c.start;
+      if (id != clipId) c.notes.insert(c.notes.end(), o.notes.begin(), o.notes.end());
+    }
   const PicMove from = picWas(t, c.start, c.len);
   if (fPicMove.on && !fPicMove.open) picLand();  // closed a moment ago: the view to come back to is where that zoom ends
   fPicMove.on = false;
@@ -405,7 +454,7 @@ void ArrangeScreen::picFollow(int ti, const std::string& clipId) {
   fV.laneH = fPicView.laneH;
   // Ilja, 23 Dec 2026 ("it should zoom in much more, so it fills the screen more"): the clip takes the timeline's width beside
   // the keys, and the height under the buttons that float at the top (kBand)
-  const float KEYW = 54, EDGE = 10, BAR = 6;  // BAR: air under it; the editor's bar is the clip's own foot
+  const float KEYW = fPiano ? fPiano->canvas()->KEYW : PrCanvas::KEYS, EDGE = 10, BAR = 6;  // BAR: air under it; the editor's bar is the clip's own foot
   const float W = timelineWidth() > 50 ? timelineWidth() : 1000;
   const float L = fTimeline->frame().height() > 50 ? fTimeline->frame().height() : 600;
   const float w = std::max(80.f, W - KEYW - 2 * EDGE);
@@ -428,9 +477,12 @@ void ArrangeScreen::picFollow(int ti, const std::string& clipId) {
   picFp = fV.ppb;
   pianoRow = t;
   picClip = clipId;
-  picH = std::max(160.f, std::round(L - kBand - BAR - 4));
+  picAll = std::move(all);
+  picRows = std::move(rows);
+  const int many = std::max(1, (int)picRows.size());
+  picH = std::max(160.f, std::round((L - kBand - BAR - 4) / (float)many));
   updateRows();
-  fV.y0 = rowTop(t) - kBand;
+  fV.y0 = rowTop(many > 1 ? picRows.front() : t) - kBand;
   // picLoop: the loop follows the clip while it is open (the engine's loop only; the song's own loop comes back on close)
   picLoopOn = true; picLoopA = c.start; picLoopB = c.start + c.len;
   hEngineLoop(true, c.start, c.start + c.len);
@@ -451,6 +503,12 @@ ArrangeScreen::PicMove ArrangeScreen::picWas(int row, double start, double len) 
   m.w0 = float(len * fV.ppb);
   m.y0 = rowTop(row) - fV.y0;
   if (pianoRow >= 0 && pianoRow != row) { m.row2 = pianoRow; m.h20 = rowHeight(pianoRow); }
+  for (int i = 0; i < (int)fSong->tracks.size(); ++i) {
+    m.hs0.push_back(rowHeight(i));
+    m.fold.push_back(rowGone(i));
+  }
+  m.rows = picRows;
+  m.clips = picAll;
   return m;
 }
 
@@ -467,7 +525,25 @@ void ArrangeScreen::picGo(int row, double start, double len, const PicMove& was,
   m.w1 = float(len * fV.ppb);
   m.y1 = rowTop(row) - fV.y0;
   m.end = fV;
-  if (std::fabs(m.l1 - m.l0) < 1 && std::fabs(m.w1 - m.w0) < 1 && std::fabs(m.y1 - m.y0) < 1 && std::fabs(m.h1 - m.h0) < 1) return;
+  if (picRows.size() > 1 || m.rows.size() > 1) {  // several: every track on its own way; one that folds away takes its lanes with it
+    const std::vector<char> was0 = m.fold;
+    for (int i = 0; i < (int)fSong->tracks.size(); ++i) {
+      m.hs1.push_back(rowHeight(i));
+      const bool g0 = was0[(size_t)i], g1 = rowGone(i);
+      const float lanes = fSong->tracks[(size_t)i].hidden ? 0.f : float(fSong->tracks[(size_t)i].lanes.size());
+      if (g1 && !g0) m.hs0[(size_t)i] += lanes * was.from.laneH;
+      if (g0 && !g1) m.hs1.back() += lanes * m.end.laneH;
+      m.fold[(size_t)i] = g0 || g1;
+    }
+    m.rows.insert(m.rows.end(), picRows.begin(), picRows.end());
+    if (open) m.clips = picAll.empty() ? std::vector<std::string>{picClip} : picAll;
+  } else {
+    m.hs0.clear();
+    m.fold.clear();
+    m.rows.clear();
+    m.clips.clear();
+  }
+  if (std::fabs(m.l1 - m.l0) < 1 && std::fabs(m.w1 - m.w0) < 1 && std::fabs(m.y1 - m.y0) < 1 && std::fabs(m.h1 - m.h0) < 1 && m.hs1.empty()) return;
   m.on = true;
   fPicMove = m;
   if (open && fPiano) fPiano->alpha = 0;
@@ -480,7 +556,7 @@ bool ArrangeScreen::picStep(double t) {
   if (m.t0 < 0) m.t0 = t;
   constexpr double kTime = 0.26;
   const double u = (t - m.t0) / kTime;
-  if (u >= 1 || !fSong || m.row >= (int)fSong->tracks.size()) { picLand(); return false; }
+  if (u >= 1 || !fSong || m.row >= (int)fSong->tracks.size() || (!m.hs1.empty() && m.hs1.size() != fSong->tracks.size())) { picLand(); return false; }
   m.k = float(1 - std::pow(1 - std::clamp(u, 0.0, 1.0), 4));
   const float k = m.k;
   fV.scale = m.from.scale + (m.end.scale - m.from.scale) * k;
@@ -1852,7 +1928,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
   if (S)
     for (size_t i = 0; i < S->tracks.size(); ++i) {
       const float y = fS->fRowY[i] - v.y0 + fS->shiftOf((int)i);
-      if (S->tracks[i].hidden || fS->isHeld((int)i) || y > clip.bottom() || y + fS->rowHeight((int)i) < clip.top()) continue;
+      if (!fS->rowShown((int)i) || fS->isHeld((int)i) || y > clip.bottom() || y + fS->rowHeight((int)i) < clip.top()) continue;
       rowBack((int)i, y);
     }
   bool lOn = false; double lA = 0, lB = 0;
@@ -1889,7 +1965,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
   for (size_t q = 0; q < S->tracks.size(); ++q) {
     const size_t i = (size_t)fS->drawRow((int)q);
     const song::Track& t = S->tracks[i];
-    if (t.hidden) continue;
+    if (!fS->rowShown((int)i)) continue;
     SkAutoCanvasRestore moved(c, true);
     c->translate(0, fS->shiftOf((int)i));
     const SkRect clip = area.makeOffset(0, -fS->shiftOf((int)i));
@@ -1934,7 +2010,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
     const bool gone = leaving != fS->lanesLeaving.end();
     if (gone) S->tracks[i].lanes.swap(leaving->second);
     if (fS->laneSlide && !t.lanes.empty()) c->clipRect(SkRect::MakeLTRB(clip.left(), y + h, clip.right(), std::max(y + h, fS->rowEndShown((int)i) - v.y0 - fS->shiftOf((int)i))));
-    for (size_t l = 0; l < t.lanes.size(); ++l) {
+    for (size_t l = 0; l < fS->lanesShown((int)i); ++l) {
       float ly = fS->laneTop((int)i, (int)l) - v.y0;
       if (ly > clip.bottom() || ly + v.laneH < clip.top()) continue;
       if (t.lanes[l].take >= 0) drawTakeLane(c, x, (int)i, (int)l, ly, v.laneH);
@@ -1980,7 +2056,11 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
     if (m.on) open = SkRect::MakeXYWH(xOf(m.start), fS->fRowY[m.row] - v.y0, float(m.len * v.ppb), fS->rowHeight(m.row));
     else if (S->findClip(fS->picClip, ti, ci)) open = clipRect(ti, ci);
     const SkPaint p = fillP(withAlpha(SK_ColorBLACK, (th.light ? 0.12f : 0.26f) * sh));
-    if (!open.intersect(area)) c->drawRect(area, p);
+    if (const auto& many = m.on ? m.clips : fS->picAll; many.size() > 1) {  // several: around each of them
+      SkAutoCanvasRestore r(c, true);
+      for (const std::string& id : many) if (S->findClip(id, ti, ci)) c->clipRect(clipRect(ti, ci), SkClipOp::kDifference);
+      c->drawRect(area, p);
+    } else if (!open.intersect(area)) c->drawRect(area, p);
     else
       for (const SkRect& q : {SkRect::MakeLTRB(area.left(), area.top(), area.right(), open.top()), SkRect::MakeLTRB(area.left(), open.bottom(), area.right(), area.bottom()),
                               SkRect::MakeLTRB(area.left(), open.top(), open.left(), open.bottom()), SkRect::MakeLTRB(open.right(), open.top(), area.right(), open.bottom())})

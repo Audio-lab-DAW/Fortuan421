@@ -175,11 +175,11 @@ void testPictureControls(const std::string& out) {
   fs::remove_all(out + "/state");
   fs::create_directories(out + "/state");
   std::string fx;
-  for (auto* t : {"comp", "eq", "gate", "reverb"}) fx += std::string(fx.empty() ? "" : ",") + R"({"id":")" + t + R"(","type":")" + t + R"(","on":true,"p":{}})";
+  for (auto* t : {"comp", "eq", "gate", "reverb", "sdly"}) fx += std::string(fx.empty() ? "" : ",") + R"({"id":")" + t + R"(","type":")" + t + R"(","on":true,"p":{}})";
   const std::string head = R"({"bpm":120,"master":0,"tracks":[{"id":"ta","name":"Saw","kind":"inst","color":"#7a8bff","vol":0.8,"pan":0,"inst":{"preset":"saw"},"sends":{},"lanes":[],"clips":[],"fx":[)";
   seed(head + fx + "]}]}", out + "/pic0.421");
   {
-    App a(out, out + "/pic0.421", 2400);
+    App a(out, out + "/pic0.421", 3400);  // wide enough for all five devices
     auto* D = a.dock();
     a.app->arrangement()->selectTrack(0);
     a.settle();
@@ -281,8 +281,32 @@ void testPictureControls(const std::string& out) {
     check(P("eq")->state().bands.back().f > 500 && f1.left() > f0.left() + 10, "they follow it");
     a.png("pic-eq.png");
     // a click between the chips goes to the picture
+    // (the Gate has grab points of its own since fx_pics2.cpp, so its knobs have places; the Sample Delay has none)
+    a.click(twin("sdly", true), 1);
+    check(a.pick("On the picture") && !C("sdly")->onPicture(), "a device without places shows Hover reveal until then");
     a.click(twin("gate", true), 1);
-    check(a.pick("On the picture") && !C("gate")->onPicture(), "a device without places shows Hover reveal until then");
+    check(a.pick("On the picture") && C("gate")->onPicture() && !spot("gate", "thr").isEmpty(), "a picture's own grab points are places too: the Gate's threshold stands beside its dot");
+    {  // the dot itself is taken with the mouse, through the chips' layer; a press beside it takes the nearest dot along
+      auto* G = P("gate")->picture();
+      const SkRect w = G->winRect();
+      const float kx = w.width() / G->bounds().width(), ky = w.height() / G->bounds().height();
+      SkPoint dot{0, 0};
+      for (auto& h : G->handles()) if (h.id == "thr") dot = {w.left() + h.x * kx, w.top() + h.y * ky};
+      auto pull = [&](SkPoint from, float dx) {
+        to(from);
+        a.app->pointer({PointerEvent::Down, from.x(), from.y(), 0, 1, 0});
+        for (int i = 1; i <= 5; ++i) { a.app->pointer({PointerEvent::Move, from.x() + dx * i / 5, from.y(), 0, 1, 0}); a.frame(); }
+        a.app->pointer({PointerEvent::Up, from.x() + dx, from.y(), 0, 1, 0});
+        a.settle(0.3);
+      };
+      const double t0 = par(2, "thr");
+      pull(dot, 30 * kx);
+      const double t1 = par(2, "thr");
+      check(dot.x() > 0 && t1 > t0 + 8, "the Gate's threshold dot dragged to the right raises the threshold");
+      pull({w.right() - 14 * kx, w.top() + 40 * ky}, -20 * kx);
+      check(par(2, "thr") < t1 - 5, "a press beside the dots takes the nearest one along");
+      a.png("pic-gate.png");
+    }
     check(a.song()->save(out + "/pic.421", err), "saved " + err);
   }
   {

@@ -129,7 +129,7 @@ std::string ArrTimeline::hintAt(SkPoint p) const {
     default: return std::string(toolInfo(tool).name) + " · " + toolInfo(tool).what;
   }
   if (const PianoRoll* R = fS->pianoRoll(); R && tool == T::Pointer && R->canPick(h.clipId))
-    return std::string(R->isBehind(h.clipId) ? "Shift-click: no longer behind the notes" : "Shift-click: show it behind the notes") +
+    return std::string(R->canJoin(h.clipId) ? "Shift-click: edit it too · Alt+Shift-click: " : "Shift-click: ") + (R->isBehind(h.clipId) ? "no longer behind the notes" : "show it behind the notes") +
            (S->tracks[h.track].clips[h.clip].midi ? " · Click: edit its notes" : "") + " · Drag: move · Right-click: menu";
   switch (h.zone) {
     case ArrHit::Repeat: case ArrHit::RepeatL: return "Drag: repeat the clip · Alt: off the grid · Lower half: change its length";
@@ -240,8 +240,10 @@ std::string PrCanvas::hintAt(SkPoint p) const {
   if (const char k = braceAt(p)) return k == 'l' ? "Drag: where the clip starts · Alt: off the grid" : "Drag: where the clip ends and goes round · Alt: off the grid";
   if (p.y() < RUL && !keys) {
     for (const SkRect& r : fPills) if (r.contains(p.x(), p.y())) return "Click: hear the chord · Right-click: change it";
+    if (p.y() < RUL0 && part >= 0) return "Click: move the playhead · Shift-click: not this clip any more";
     return p.y() < RUL0 ? "Click: move the playhead" : "Click: move the playhead · Right-click: chords";
   }
+  if (keys && fR->drums() && p.y() < gridBottom()) return padHint(p);
   if (keys) return p.y() < gridBottom() ? "Click: hear the note · Drag sideways: zoom the rows · Drag up or down: scroll · Shift: select every note of this pitch" : "";
   if (fR->velLane && p.y() >= gridBottom()) {
     if (const int k = lineAt(p); k >= 0) return k == 2 ? "Drag: bend the line" : "Drag: this end of the line";
@@ -256,7 +258,9 @@ std::string PrCanvas::hintAt(SkPoint p) const {
   }
   using T = PianoRoll::Tool;
   const int hit = noteAt(p);
+  if (int n; glideDotAt(p, &n) >= 0) return "Drag: another row, or how long it slides · Shift: between the rows · Off the note, or right-click: remove";
   switch (fR->tool) {
+    case T::Slide: return hit < 0 ? "Draw into a note: it slides up or down to its pitch" : "Draw out of the note: it slides there · On to the next note: they join · Shift: between the rows · Double-click: a point";
     case T::Hand: if (hit < 0) return "Drag: move the view · Shift: select notes"; break;
     case T::Erase: return "Click or drag: remove notes";
     case T::Mute: return "Click or drag: mute or unmute notes";
@@ -268,9 +272,9 @@ std::string PrCanvas::hintAt(SkPoint p) const {
   }
   if (hit >= 0) {
     const SkRect r = noteRect(fR->notes[hit]);
-    if (r.width() > 14 && (p.x() > r.right() - 7 || p.x() < r.left() + 6)) return "Drag: change the note's length · Alt: off the grid";
-    if (hit < (int)fR->sel.size() && fR->sel[(size_t)hit]) return "Drag: move · Wheel: nudge it off the grid · Shift: copy, or the wheel by grid steps · Mod: off the grid · Right-click: delete or menu";
-    return "Drag: move · Shift: copy, or add to the selection · Mod: off the grid · Right-click: delete or menu";
+    if (r.width() > 14 && (p.x() > r.right() - 7 || p.x() < r.left() + 6)) return p.x() > r.right() - 7 ? "Drag: change the note's length, or on to the next note: they join · Alt: off the grid" : "Drag: change the note's length · Alt: off the grid";
+    if (hit < (int)fR->sel.size() && fR->sel[(size_t)hit]) return "Drag: move · Wheel: nudge it off the grid · Double-click: a point to slide to · Shift: copy, or the wheel by grid steps · Mod: off the grid · Right-click: delete or menu";
+    return "Drag: move · Double-click: a point to slide to · Shift: copy, or add to the selection · Mod: off the grid · Right-click: delete or menu";
   }
   if (fR->tool == T::Paint) return "Drag: paint notes · Alt: off the grid · Mod: select notes";
   if (fR->tool == T::Draw) return "Click: new note, drag to place it · Alt: off the grid · Mod: select notes · Right-drag: select";

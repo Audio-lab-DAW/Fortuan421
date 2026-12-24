@@ -182,6 +182,18 @@ int main() {
         CTL.clear(); { auto g = load(fx("nbend", "\"from\":-12,\"ms\":2000"), N(60, 0, 1)); LOG.clear(); play(*g, 0, 12800); JValue s; std::string e; parseJson("{\"from\":-12,\"ms\":2000}", s, e); g->nodes[0].chain->slot(0).on = false; play(*g, 12800, 14080); }
         ok(!CTL.empty() && CTL.back().v == 0, "a bend that is switched off leaves the pitch at 0");
     }
+    // the notes' own glides (nex.ps, the note editor): every point is reached, straight between them or eased into one with a third value
+    {   auto lane = [](const std::string& ps) {
+            const std::string n = "{\"p\":60,\"s\":0,\"l\":2,\"v\":0.8,\"nex\":{\"ps\":" + ps + "}}";
+            auto g = load("", n); std::map<long, double> v;
+            if (!g->nodes.empty() && !g->nodes[0].nx.empty()) for (auto& e : g->nodes[0].nx[0].notes) if (e.on == 2 && e.ctl == 4) v[e.frame] = e.vel;
+            return v; };
+        auto at = [](const std::map<long, double>& v, double beat) { auto i = v.lower_bound(std::lround(beat * FPB)); return i == v.end() ? 99.0 : i->second; };
+        auto v = lane("[[0,-2],[0.1,0],[0.3,0],[0.4,4],[0.5,4],[0.75,-3],[1,7]]");
+        ok(std::fabs(at(v, 0) + 2) < .02 && std::fabs(at(v, .2)) < .03 && std::fabs(at(v, .5)) < .02 && std::fabs(at(v, .8) - 4) < .06 && std::fabs(at(v, .9) - 4) < .02 && std::fabs(at(v, 1.5) + 3) < .06 && std::fabs(at(v, 2) - 7) < .02, "a note's glide passes all its points");
+        ok(std::fabs(at(v, .7) - 2) < .06, "straight between two points");
+        auto s = lane("[[0,0],[0.5,0],[1,8,1]]");
+        ok(std::fabs(at(s, 1.5) - 4) < .06 && std::fabs(at(s, 1.25) - 8 * .15625) < .06 && std::fabs(at(s, 2) - 8) < .02, "eased into a point with a third value"); }
     {   CTL.clear(); run(fx("nlfo", "\"hz\":5,\"depth\":100"), N(60, 0, 1), 6);
         double mx = 0, mn = 0; bool k = !CTL.empty(); for (auto& c : CTL) { k &= c.kind == 4; mx = std::max(mx, c.v); mn = std::min(mn, c.v); }
         ok(k && mx > 1.9 && mx <= 2.0 + 1e-9 && mn < -1.9 && CTL.back().v == 0, "note lfo on the pitch: two semitones each way while the note sounds, then 0");

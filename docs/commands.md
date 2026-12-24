@@ -355,6 +355,38 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Proxima Centauri: play the test note for a second |  | `inst.acen.preview` |
 | Add a device from a file |  | `device.import` |
 
+## Devices
+
+| Command | Key | Id |
+|---|---|---|
+| Swap for the Next Similar Sound |  | `similar.next` |
+| Swap Back to the Previous Similar Sound |  | `similar.prev` |
+| Back to the First Sound |  | `similar.first` |
+| Keep This as the First Sound |  | `similar.keep` |
+| Drum Kit: Swap the Selected Pad for a Similar Sound |  | `similar.pad.next` |
+| Drum Kit: Selected Pad One Similar Sound Back |  | `similar.pad.prev` |
+| Drum Kit: Selected Pad Back to Its First Sound |  | `similar.pad.first` |
+| Drum Kit: Lock the Selected Pad for Similar Swaps |  | `similar.pad.lock` |
+| Proxima Centauri: store the knobs as state B |  | `inst.acen.setB` |
+| Proxima Centauri: jump between A and B |  | `inst.acen.ab` |
+| Quasar: store the knobs as state B |  | `inst.quasar.setB` |
+| Quasar: jump between A and B |  | `inst.quasar.ab` |
+| Black Hole: store the knobs as state B |  | `fx.blackHole.setB` |
+| Black Hole: jump between A and B |  | `fx.blackHole.ab` |
+| Proxima Centauri: start or stop the Abduction pull |  | `inst.acen.abduct` |
+| Proxima Centauri: load a sample as the isotope |  | `inst.acen.loadSample` |
+| Filament: render a C4 note to a new audio track |  | `inst.fila.render` |
+| Resonant Matter: render a C4 note to a new audio track |  | `inst.rmat.render` |
+| Lattice: render a C4 note to a new audio track |  | `inst.latt.render` |
+| Monolith: render a C4 note to a new audio track |  | `inst.mlth.render` |
+| Topograph: render a C4 note to a new audio track |  | `inst.topo.render` |
+| Proxima Centauri: render the test note to a new audio track |  | `inst.acen.render` |
+| Cortex: render a C4 note to a new audio track |  | `inst.cortex.render` |
+| Sampler zones and round robin… |  | `smp.zones` |
+| Put the selected track’s effects in a rack |  | `fx.rack` |
+| Add a saved rack |  | `fx.rackPreset` |
+| Rack: chains, devices and macros… |  | `fx.rackPanel` |
+
 ## Transport
 
 | Command | Key | Id |
@@ -430,30 +462,6 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Nudge selected channel later (1 ms) |  | `lt.nudgeLate` |
 | Nudge reset for the selected channel |  | `lt.nudgeReset` |
 
-## Devices
-
-| Command | Key | Id |
-|---|---|---|
-| Proxima Centauri: store the knobs as state B |  | `inst.acen.setB` |
-| Proxima Centauri: jump between A and B |  | `inst.acen.ab` |
-| Quasar: store the knobs as state B |  | `inst.quasar.setB` |
-| Quasar: jump between A and B |  | `inst.quasar.ab` |
-| Black Hole: store the knobs as state B |  | `fx.blackHole.setB` |
-| Black Hole: jump between A and B |  | `fx.blackHole.ab` |
-| Proxima Centauri: start or stop the Abduction pull |  | `inst.acen.abduct` |
-| Proxima Centauri: load a sample as the isotope |  | `inst.acen.loadSample` |
-| Filament: render a C4 note to a new audio track |  | `inst.fila.render` |
-| Resonant Matter: render a C4 note to a new audio track |  | `inst.rmat.render` |
-| Lattice: render a C4 note to a new audio track |  | `inst.latt.render` |
-| Monolith: render a C4 note to a new audio track |  | `inst.mlth.render` |
-| Topograph: render a C4 note to a new audio track |  | `inst.topo.render` |
-| Proxima Centauri: render the test note to a new audio track |  | `inst.acen.render` |
-| Cortex: render a C4 note to a new audio track |  | `inst.cortex.render` |
-| Sampler zones and round robin… |  | `smp.zones` |
-| Put the selected track’s effects in a rack |  | `fx.rack` |
-| Add a saved rack |  | `fx.rackPreset` |
-| Rack: chains, devices and macros… |  | `fx.rackPanel` |
-
 ## Clips
 
 | Command | Key | Id |
@@ -516,6 +524,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Hand tool | 8 (note editor) | `note.tool8` |
 | Zoom tool | 9 (note editor) | `note.tool9` |
 | Listen tool | Y (note editor) | `note.tool10` |
+| Slide tool | G (note editor) | `note.tool11` |
 | Draw mode on / off (the note editor's Draw tool) | B (note editor) | `note.drawMode` |
 | Invert the note selection | Cmd/Ctrl+Shift+A (note editor) | `note.invert` |
 | Select the previous note | Alt+← (note editor) | `note.selPrev` |
@@ -529,4 +538,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: zoom to the selected notes | Z (note editor) | `note.zoomSel` |
 | Note editor: zoom back | X (note editor) | `note.zoomBack` |
 
-445 commands.
+454 commands.

@@ -106,6 +106,24 @@ void referencePlay(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<
 void referenceLevel(bool on, float gain);
 void previewStop();          // every preview fades out
 bool previewPlaying();       // also lets go of the samples of finished previews
+// The Stage's test sound (mix/sp_test.h, docs/stage-space.md): one of the room's own sounds (dsp/al_stage_test.h: testSounds)
+// stands in the room at x, y, z (metres from the listener's ears: right, front, up) or goes round the listener, with a room
+// of its own, so it sounds whether the song's Space is on or the song plays, past every meter and never in an export.
+// A call with on and other values moves it or changes the room while it plays (no steps); another sound, or again, starts
+// its loop from the beginning; on false fades it out and lets the room ring out. room and wall are places in
+// al_stage_room.h's lists, tailPct 50..200, amtDb the room's amount. Returns "" or what is wrong (no output is open).
+// Any thread; never waits on the command lock.
+struct RoomTest {
+    bool on = false, again = false;
+    int sound = 0;
+    double x = 0, y = 2, z = 0;
+    bool round = false; double turnSec = 8;
+    double db = -6;
+    int room = 1, wall = 0; double size = 1, tailPct = 100, amtDb = 0; bool headphones = false;
+};
+std::string roomTest(const RoomTest& t);
+// where it is now (it glides to where it is put, and moves when it goes round); false: nothing of it sounds
+bool roomTestWhere(double& x, double& y, double& z);
 // task NTE: what the microphone heard since the last call ({"cmd":"hear"} switches it on), mono, in blocks with the song beat
 // that was heard when each block's first sample came in (NAN while the song stands still). One reader; never waits.
 struct HearBlock { int frames = 0; double beat = 0; };
