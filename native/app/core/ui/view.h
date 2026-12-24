@@ -286,6 +286,7 @@ class Window {
   ~Window();
 
   void setRoot(std::unique_ptr<View> root);
+  void pointerShape() { updateCursor(); updateHint(); }  // a held key gave the pointer another use
   View* root() const { return fRoot.get(); }
 
   // ---- theme and interface size

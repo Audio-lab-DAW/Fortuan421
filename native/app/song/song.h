@@ -384,6 +384,20 @@ class Song {
   };
   bool openSlip(const std::vector<std::string>& ids, Slip& s, bool chains = true) const;  // chains: with all repeats of each; false = nothing has room
   bool slipClips(const Slip& s, double d, bool live);                                    // d beats from where it was in `was`
+  // ---- song/pieces.cpp: from how the clips were when the key or the mouse went down
+  struct Chop {
+    struct One { fm::Value clip; std::vector<std::string> now; };  // the clip as it was, and the pieces that stand for it now
+    std::vector<One> was;
+  };
+  bool openChop(const std::vector<std::string>& ids, Chop& c) const;
+  int chopMost(const Chop& c) const;                // the most pieces these clips can be cut into
+  bool chopClips(Chop& c, int n, bool live);        // each clip in n equal pieces (1 = whole again)
+  struct Copies { std::vector<fm::Value> was; int track = 0, n = 0; double a = 0, b = 0; std::vector<std::string> ids; };
+  bool openCopies(const std::string& id, Copies& c) const;  // the clip with its repeats, from a to b
+  bool layCopies(Copies& c, int n, bool live);      // n copies behind it, one after another (less than 0: in front of it); false = as before
+  bool spanClip(const std::string& id, double start, double len, bool live);  // an empty clip that is being drawn
+  std::string hearClip;                             // the Listen tool holds this clip: the live scene has only it (never saved, never exported)
+  fm::Value sceneOfClip(const std::string& id, double sampleRate, const std::string& audioDir) const;
   std::vector<std::string> chainOf(const std::string& id) const;  // the repeats in time order; a lone clip = itself
   bool unlockRepeat(const std::string& id);  // this repeat becomes a clip of its own, no longer linked
   bool repeatClip(const std::string& id, double end, bool live);                  // the chain of repeats reaches `end`

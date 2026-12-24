@@ -19,6 +19,7 @@
 #include "devices/dock.h"
 #include "ease/ease.h"
 #include "ease/daw_util.h"
+#include "ease/holds.h"
 #include "ease/key_sets.h"
 #include "pianoroll/piano_roll.h"
 #include "rest/clip_menu.h"
@@ -222,6 +223,7 @@ void hitJump(AppCore* ap, int dir, bool extend) {
 // ---------------------------------------------------------------------------------------------------- zoom
 
 void keepView(Screen* a, DawState& st) {
+  a->boxBack.on = false;
   if (st.back.on) return;
   st.back = a->viewState();
   st.back.on = true;
@@ -256,7 +258,7 @@ void zoomSelection(AppCore* ap, DawState& st) {
 
 void zoomBack(AppCore* ap, DawState& st) {
   Screen* a = ap->arrangement();
-  if (!a->song() || !st.back.on) return;
+  if (a->zoomBoxBack() || !a->song() || !st.back.on) return;
   ui::ArrView& v = a->view();
   v.x0 = st.back.x0;
   v.ppb = st.back.ppb;
@@ -600,6 +602,9 @@ void installDawCommands(AppCore& app) {
       if (a->range.on()) { if (s->splitRange(a->rangeSel())) a->edited(true); }
       else a->splitAtPlayhead();
     }), nullptr, true);
+  for (int n : {2, 3, 4, 6, 8, 16})
+    C(("clip.chop" + std::to_string(n)).c_str(), ("Chop into " + std::to_string(n) + " equal pieces (the clips, or the notes selected in the note editor)").c_str(), "Edit",
+      "chop slice divide split equal pieces parts clip notes", S([ap, n](Screen*, song::Song*) { chopInto(ap, n); }));
   C("clip.crop", "Crop the clips to the time range", "Edit", "crop trim clip range selection", S([ap](Screen* a, song::Song* s) {
       double lo, hi;
       if (!a->timeRange(lo, hi)) { say(ap, "Crop: draw a time range over the part to keep first"); return; }
@@ -637,6 +642,8 @@ void installDawCommands(AppCore& app) {
   C("tool.pointer", "Pointer tool", "Edit", "tool pointer arrow select", [A] { A->setTool(T::Pointer); }, toolOn(T::Pointer));
   C("tool.pencil", "Draw (pencil) tool on / off", "Edit", "tool pencil draw mode pen", tool(T::Pencil), toolOn(T::Pencil));
   C("tool.eraser", "Eraser tool on / off", "Edit", "tool eraser delete rubber", tool(T::Eraser), toolOn(T::Eraser));
+  C("tool.listen", "Listen tool on / off (hold Y: press on a clip to hear only it, drag on the ruler to scrub)", "Edit", "tool listen hear solo clip scrub audition ruler",
+    tool(T::Listen), toolOn(T::Listen));
   C("tool.fade", "Fade tool on / off", "Edit", "tool fade handles", tool(T::Fade), toolOn(T::Fade));
 
   // ---- view
@@ -644,9 +651,14 @@ void installDawCommands(AppCore& app) {
   C("view.zoomBack", "Zoom back (the view before Zoom to the selection)", "View", "zoom back previous view", S([ap, st](Screen*, song::Song*) { zoomBack(ap, *st); }));
   C("view.zoomToggle", "Zoom to the selection and back (nothing selected: the whole song)", "View", "zoom toggle selection fit back z", S([ap, st](Screen* a, song::Song*) {
       double lo, hi;
-      if (st->back.on) zoomBack(ap, *st);
+      if (st->back.on || a->boxBack.on) zoomBack(ap, *st);
       else if (a->timeRange(lo, hi) || !a->sel.empty()) zoomSelection(ap, *st);
       else fitWidth(ap, *st);
+    }));
+  C("view.zoomBox", "Zoom to a box: draw it over the tracks (or hold Z and drag)", "View", "zoom box rectangle drag area", S([ap](Screen* a, song::Song*) {
+      a->zoomOnce = true;
+      ap->ui().pointerShape();
+      say(ap, "Drag a box over the tracks. X zooms back.");
     }));
   C("view.zoomLoop", "Zoom to the loop", "View", "zoom loop cycle locators fit", S([ap, st](Screen* a, song::Song* s) {
       if (s->loopB <= s->loopA) { say(ap, "Set the loop first"); return; }

@@ -115,15 +115,19 @@ std::string ArrTimeline::hintAt(SkPoint p) const {
     if (S->tracks[h.track].lanes[h.lane].take >= 0) return "Click: use this take · Drag: use a part of it · Shift: off the grid · Right-click: menu";
     return "Drag: draw · Click: one dot · Double-click a dot: delete it · Mod: bend the line, or off the grid · Alt: move the line · Shift: copy dots · Right-click: shapes and menu";
   }
+  if (fS->chopDrag) return "Drag up or down, or press Up and Down: how many pieces";
+  if (fS->zoomKey || fS->zoomOnce) return "Drag a box: zoom to it, in time and height · X: zoom back";
+  if (fS->tool == T::Listen) return h.zone == ArrHit::None ? "Drag: hear the song under the pointer, both ways" : "Hold: hear only this clip, from here · On the ruler: hear the song under the pointer";
   if (h.zone != ArrHit::Lane && std::fabs(p.x() - xOf(fS->fBeat)) < 7) return "Playhead · Drag: move it · Alt: off the grid · Right-click: how the view follows";
   const T tool = fS->tool;
   if (tool == T::Marquee) return "Drag: select a time range over the tracks";
   if (tool == T::Scissors) return "Drag down over the tracks: cut every clip on the line · Alt: off the grid";
   if (h.zone == ArrHit::None) {
-    if (tool == T::Pencil) return "Click: a new MIDI clip of one bar";
+    if (tool == T::Pencil) return "Click: a new MIDI clip of one bar · Drag: a clip as long as you draw · Alt: off the grid";
     if (tool != T::Pointer) return {};
     return "Drag: move the view · Right-drag: select clips · Double-click: new clip · Right-click: menu";
   }
+  if (tool == T::Pencil) return "Drag right or left: copies of this clip, one after another";
   switch (tool) {
     case T::Pointer: case T::Warp: case T::Pitch: break;
     default: return std::string(toolInfo(tool).name) + " · " + toolInfo(tool).what;
@@ -215,6 +219,7 @@ std::string ArrRuler::hintAt(SkPoint p) const {
     const SkRect pill = actionsRect();
     if (pill.contains(p.x(), p.y())) return ph::actionName(ph::actionAt(pill, p));
   }
+  if (fS->tool == ArrangeScreen::Tool::Listen) return "Drag: hear the song under the pointer, both ways";
   if (!offRect().isEmpty() && offRect().contains(p.x(), p.y())) return "The playhead is out of sight · Click: show it";
   if (std::fabs(p.x() - x(fS->fBeat)) < 6) return "Playhead · Drag: move it · Alt: off the grid · Rest on it: quick actions · Right-click: its menu";
   if (S->loopB > S->loopA) {

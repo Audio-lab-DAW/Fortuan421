@@ -82,6 +82,9 @@ the Bitwig Studio user guide and its shortcut lists.
 | 1, 2, 4, 5 | Pointer, time range, eraser, scissors | Bitwig |
 | T | Mouse tools menu | Fortuan |
 | Shift+W | Warp tool | Fortuan (W is Fit width in Live) |
+| Hold a tool's key | That tool only while the key is down: for a short move, or longer than half a second. A tap switches | Bitwig |
+| Y | Listen tool: press on a clip to hear only it; on the ruler or empty ground, pull the song's sound back and forth | Fortuan |
+| Cmd+E held, then Up or Down (or drag) | Chop into 2, 3, 4, 6, 8 ... equal pieces | Live 12 |
 | R | Reverse the selected audio clips | Live |
 | Cmd+U (also Q) | Quantize the clip | Live (Bitwig: Q) |
 | Cmd+Shift+M | Insert an empty MIDI clip | Live |
@@ -100,6 +103,7 @@ the Bitwig Studio user guide and its shortcut lists.
 | Shift+Cmd / Ctrl and drag a clip | A linked copy (was Shift+Alt) | |
 | Cmd / Ctrl and drag a time range | Copy it (was Shift+Alt) | |
 | Z, X | Zoom to the selection, zoom back | Live |
+| Z held and a drag | Zoom to the box, in time and height. X, or a tap on Z right after it, goes back | Fortuan |
 | W, H | Fit the song's width, all tracks in the height | Live |
 | +, - | Zoom in, out on time | Live |
 | Alt++, Alt+- | Taller, lower tracks | Live |
@@ -118,6 +122,8 @@ the Bitwig Studio user guide and its shortcut lists.
 | 1, 3, 4, 5 | Select, Draw, Erase, Slice | Bitwig |
 | 2, 6, 7, 8, 9, Y | Paint, Velocity, Mute, Hand, Zoom, Listen | Fortuan |
 | P, D, C, T | Draw, Erase, Slice, Mute | Fortuan |
+| Hold a tool's key | That tool only while the key is down | Bitwig |
+| Cmd+E held, then Up or Down (or drag) | Chop the selected notes into equal pieces | Live 12 |
 | F | Fold | Bitwig |
 | W, H, Z, X | Fit width, fit height, zoom to the selected notes, zoom back | Live |
 | Cmd+Shift+A | Invert the selection | Live |

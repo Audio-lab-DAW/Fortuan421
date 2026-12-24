@@ -41,6 +41,8 @@
 
 namespace fn::ui {
 
+struct HearOne;
+struct ScrubSound;
 class ArrangeScreen;
 class FloatHolder;
 
@@ -307,8 +309,23 @@ class ArrangeScreen : public View, public ClipsHost {
   bool undoRedo(bool redo);        // one step of the song's undo history; the screen and the engine follow  // the Mixer changed the song: headers redraw, a new scene when reload
 
   // ---- editing (stage 7)
-  enum class Tool { Pointer, Scissors, Warp, Pitch, Pencil, Glue, Eraser, Mute, Fade, Marquee, Menu };  // Warp (task NGP7, W): drag an audio clip's hits; Pitch (task NGP8): retune notes
+  enum class Tool { Pointer, Scissors, Warp, Pitch, Pencil, Glue, Eraser, Mute, Fade, Marquee, Menu, Listen };  // Warp (task NGP7, W): drag an audio clip's hits; Pitch (task NGP8): retune notes
   Tool tool = Tool::Pointer;
+  // ---- quick moves that last as long as a key or the mouse is held (arrange/quick.cpp; the keys: ease/holds.cpp)
+  bool hearClip(const std::string& id, double beat);  // only this clip, from there; false = not now
+  void hearEnd();                                     // the song, its playhead and the transport as they were
+  const HearOne& hearing() const { return *fHear; }
+  void scrubStart(double beat);                       // the song's sound under the hand, and the playhead with it
+  void scrubTo(double beat);
+  void scrubEnd();
+  const ScrubSound& scrubbing() const { return *fScrub; }
+  bool zoomKey = false, zoomOnce = false;             // the next press draws a box to zoom to: the key is held, or once from the menu
+  void zoomToBox(const SkRect& r);                    // in the timeline
+  bool boxShown() const;                              // the view is still the one a box made
+  bool zoomBoxBack();                                 // the view from before the box; false = there is none
+  song::Song::Chop chop;                              // the clips that are being chopped, chopN = the number shown on them
+  int chopN = 0;
+  std::function<void(int)> chopDrag;                  // the chop key is held: a drag steps the number
   void setTool(Tool t);
   void openWarpView(const std::string& clipId);
   void refreshRows() { updateRows(); viewChanged(); }  // a row's height changed from outside (the note editor in a clip)
@@ -584,6 +601,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void playheadShown();
   bool zooming() const;                 // a wheel or pinch zoom still glides: clips stretch the note pictures they have
   struct ViewState { bool on = false; double x0 = 0, ppb = 1; float y0 = 0, scale = 1, lane = 40; };
+  ViewState boxBack, boxView;  // before and after a zoom box
   ViewState viewState() const { return {false, fV.x0, fV.ppb, fV.y0, fV.scale, fV.laneH}; }
   void fitSongToggle(const ViewState* before = nullptr);      // the whole song in the view, and back
   float trackScale() const { return fV.scale; }
@@ -964,12 +982,20 @@ class ArrangeScreen : public View, public ClipsHost {
   void hSoundStop(std::function<void(SlotSound&&)> done) override;
   void hPlayClips() override { clipOnly(); play(fCursor); }
   void hPref(const char* key, const std::string& value) override { if (onPref) onPref(key, value); }
-  void hRestoreLoop() override { bool on; double a, b; if (loopNow(on, a, b)) fEngine->setLoop(on && !fLaunch.only(), a, b); }  // clip-only play never jumps
+  void hRestoreLoop() override { bool on; double a, b; if (loopNow(on, a, b)) fEngine->setLoop(on && !fLaunch.only() && fSong->hearClip.empty(), a, b); }  // clip-only play never jumps
   void pressPlay();                                   // Play while only the dock's loops play: the song, from where it was
   void hPlayFrom(double beat) override { play(beat); }
   Window* hWindow() override { return window(); }
 
+
  private:
+  std::unique_ptr<HearOne> fHear;
+  std::unique_ptr<ScrubSound> fScrub;
+  void hearLoaded();
+  double hearBeat(double b, bool playing);
+  void placeHead(double b);
+  void scrubFill();
+  bool quickTick(double now);
   void songChanged(bool reloadEngine);
   void reloadEngine();
   void updateRows();
@@ -1275,6 +1301,7 @@ class ArrangeScreen : public View, public ClipsHost {
 };
 
 // the arrangement's tools: name and what it does, in the order of the tool lists (tools.cpp)
+void drawCount(SkCanvas* c, const Ctx& x, int n, float cx, float cy);  // the small number of a chop, around this point
 struct ToolInfo { ArrangeScreen::Tool tool; const char *id, *name, *what; };
 const std::vector<ToolInfo>& arrangeTools();
 const ToolInfo& toolInfo(ArrangeScreen::Tool t);
@@ -1315,6 +1342,7 @@ class ArrTimeline : public View {
   void wheelZoomBy(double f, float x, float y, bool tall);
   bool wheelZooms() const { return fWheel.zoom != 0 || fWheel.tall != 0; }
   void wheelHeightBy(double f, float y);
+  bool quickCancel();
   bool holding() const { return fG == G::Hand || fG == G::Pan || fVel.x() != 0 || fVel.y() != 0; }
   bool cancelHand();
   static double (*handClock)();                        // seconds; the tests put their own clock here
@@ -1408,7 +1436,16 @@ class ArrTimeline : public View {
   SkPoint fLast{0, 0};
   // the gesture in progress
   struct Orig { std::string id; double start, len, fi, fo; int track; };
-  enum class G { None, Playhead, Pan, Move, ResizeR, ResizeL, Repeat, RepeatL, ChainR, ChainL, FadeIn, FadeOut, Marquee, Range, RightPress, Warp, Hook, Take, Hand, Cut, FadeCurve, Gain, Slide, Line, WarpPiece, StretchR, StretchL, Slip } fG = G::None;
+  enum class G { None, Playhead, Pan, Move, ResizeR, ResizeL, Repeat, RepeatL, ChainR, ChainL, FadeIn, FadeOut, Marquee, Range, RightPress, Warp, Hook, Take, Hand, Cut, FadeCurve, Gain, Slide, Line, WarpPiece, StretchR, StretchL, Slip,
+                 Hear, Scrub, ZoomBox, Chop, PaintCopies, DrawClip } fG = G::None;
+  // ---- quick.cpp
+  bool quickDown(const PointerEvent& e, SkPoint p);
+  bool quickDrag(const PointerEvent& e, SkPoint p, bool free);
+  void listenDown(SkPoint p);
+  void pencilDown(const ArrHit& h, SkPoint p, bool free);
+  void paintQuick(SkCanvas* c, const Ctx& x);
+  song::Song::Copies fCopies;
+  int fQuickN = 0;
   song::Song::Repeats fRep;  // the clip or chain whose end is pulled (G::Repeat, G::RepeatL, G::ChainR, G::ChainL)
   song::Song::Repeats fRep0; // the chain as it was when its resize began
   song::Song::Stretch fStretch;              // Shift on a clip's edge: the clips as they were when the drag began
@@ -1664,6 +1701,7 @@ class ArrRuler : public View {
   bool fLoopDraw = false, fPhDrag = false;
   // what a press on the ruler became: undecided (a click locates), a new loop (sideways), a zoom (up or down), an
   // edge of the loop, the loop band (click = on/off, drag moves the loop)
+  bool fScrubs = false;  // the Listen tool pulls the sound along (quick.cpp)
   enum class D { None, Pending, NewLoop, Zoom, EdgeA, EdgeB, Band } fD = D::None;
   int fHover = 0;  // 1 / 2: the pointer is on the loop's start / end handle
   double fLoopB0 = 0, fPpb0 = 0, fBeat0 = 0, fA0 = 0, fB0 = 0;

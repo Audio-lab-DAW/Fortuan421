@@ -89,13 +89,21 @@ Cursor ArrTimeline::cursorAt(SkPoint p, uint32_t mods) const {
     case G::FadeIn: case G::FadeOut: case G::FadeCurve: return Cursor::Curve;
     case G::Cut: return Cursor::Scissors;
     case G::Gain: return Cursor::SizeV;
-    case G::Marquee: return Cursor::Cross;
+    case G::Marquee: case G::ZoomBox: return Cursor::Cross;
+    case G::Hear: return Cursor::Point;
+    case G::Scrub: return Cursor::SizeH;
+    case G::Chop: return Cursor::SizeV;
+    case G::PaintCopies: case G::DrawClip: return Cursor::Pen;
     default: break;
   }
+  if (fS->chopDrag) return Cursor::SizeV;
+  if (fS->zoomKey || fS->zoomOnce) return Cursor::Cross;
   const ArrHit h = hitAt(p);
   if (h.zone == ArrHit::Lane && h.track >= 0 && h.lane >= 0 && fS->song()->tracks[h.track].lanes[h.lane].take >= 0) return Cursor::Point;
   if (h.zone == ArrHit::Lane) return (mods & (kAlt | kPrimary)) ? Cursor::SizeV : Cursor::Pen;  // Alt moves the line, Cmd/Ctrl bends it
   if (std::fabs(p.x() - float((fS->fBeat - fS->fV.x0) * fS->fV.ppb)) < 7) return Cursor::SizeH;  // the playhead can be grabbed
+  if (fS->tool == ArrangeScreen::Tool::Listen) return h.zone == ArrHit::None ? Cursor::SizeH : Cursor::Point;
+  if (fS->tool == ArrangeScreen::Tool::Pencil) return Cursor::Pen;
   if (h.zone == ArrHit::None) return Cursor::Grab;  // empty room: drag to move around
   if (fS->tool == ArrangeScreen::Tool::Scissors) return Cursor::Scissors;
   if (fS->tool == ArrangeScreen::Tool::Warp) return Cursor::SizeH;

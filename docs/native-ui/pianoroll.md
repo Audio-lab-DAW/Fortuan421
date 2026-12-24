@@ -432,3 +432,7 @@ Code: `pianoroll/quiet_tools.cpp`, `song/clip_versions.cpp`. Checks: `tests/quie
 - **Versions of a clip**: the letter in the Clip box, in a clip More > Clip version. "New version from A" copies the notes into B, and
   a click on a letter switches, each one undo step. The clip holds the version that plays, so the engine and every other view
   know nothing about it; `ver` is its letter and `vers` keeps the others (`notes`, `cc`, `pbr`). Linked copies switch together.
+
+## Held keys (24 Dec 2026)
+A tool's key held lends the tool until it is let go, and Cmd / Ctrl+E held with Up / Down chops the selected notes into equal pieces
+(`ease/holds.cpp`; arrangement.md, "Quick moves of tools and mouse"). The plain cut of the notes happens when E is let go.

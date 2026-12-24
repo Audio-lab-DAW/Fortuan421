@@ -308,6 +308,16 @@ class Engine {
   virtual void playPreview(const std::vector<float>& L, const std::vector<float>& R, double rate, float gain) { (void)L; (void)R; (void)rate; (void)gain; }
   virtual void playPreviewFrom(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R, double rate, double at, float gain) { (void)L; (void)R; (void)rate; (void)at; (void)gain; }
   virtual void stopPreviews() {}
+  // scrubbing: a stretch of the song's sound (its first sample at `from` seconds) runs to where the hand is, both ways, and is
+  // silent while the hand rests. Counted here for the headless tests
+  void scrubSound(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R, double rate, double from) { ++scrubSounds; scrubFrom = from; playScrub(std::move(L), std::move(R), rate, from); }
+  void scrubTo(double sec) { scrubAt = sec; moveScrub(sec); }
+  void scrubStop() { ++scrubStops; endScrub(); }
+  int scrubSounds = 0, scrubStops = 0;
+  double scrubFrom = 0, scrubAt = -1;
+  virtual void playScrub(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R, double rate, double from) { (void)L; (void)R; (void)rate; (void)from; }
+  virtual void moveScrub(double sec) { (void)sec; }
+  virtual void endScrub() {}
   // the reference track (rest/references.cpp): from `at` seconds, past the meters and before the listening modes; L null = stop.
   // referenceLevel: true = the reference is heard and the mix runs on unheard
   using Samples = std::shared_ptr<const std::vector<float>>;
