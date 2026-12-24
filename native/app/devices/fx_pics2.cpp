@@ -1992,8 +1992,25 @@ void seqHandles(const DeviceDef&, const DeviceState& s, SkSize z, const PicUi&, 
     h.y1 = h.y + 3;
     h.reach = 5;
     h.part = "steps";
+    h.click = true;
     o.push_back(h);
   }
+}
+
+// a press anywhere in a lit step takes hold of its bar: pulled, the amount goes with the hand; let go at once, it is a click
+bool seqPress(const DeviceDef& d, const DeviceState& s, SkSize z, SkPoint p, PicHandle& held) {
+  int col = 0, row = 0;
+  if (!SeqBox(z).at(p, col, row) || fxSteps(s)[col].t != row + 1) return false;
+  std::vector<PicHandle> hs;
+  seqHandles(d, s, z, {}, hs);
+  for (auto& h : hs)
+    if (h.id == "s" + std::to_string(col)) {
+      const float up = h.y - p.y();
+      held = h;
+      held.set = [set = h.set, up](DeviceState& q, SkPoint to, SkPoint by) { set(q, {to.x(), to.y() + up}, by); };
+      return true;
+    }
+  return false;
 }
 
 // a click in a row: the step does that row's thing, or stops doing it
@@ -2197,6 +2214,7 @@ void moreFxPics(std::map<std::string, InstPic>& o) {
   o["shaper"] = o["ftvs"] = o["ftms"] = curve;
   InstPic seq{260, seqPaint, seqHandles};
   seq.tap = seqTap;
+  seq.press = seqPress;
   o["ftsf"] = seq;
   o["tstop"].tap = stopTap;
   o["tstop"].jump = InstPic::No;  // a press beside its one grab point is for the row of steps

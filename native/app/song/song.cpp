@@ -329,7 +329,7 @@ bool Song::saveCopyOf(const Value& v, const std::string& p, std::string& err, bo
   info.parts = fNewParts;
   addCover(info.parts);
   const fm::pf::Song* old = !fFile.bytes.empty() && !fFile.isAudiolab ? &fFile : nullptr;
-  return fm::pf::save(p, v, fFile.view, old, info, fPieces, err);
+  return fm::pf::save(p, v, fFile.view, old, info, fPieces, err, 0);
 }
 
 bool Song::save(const std::string& to, std::string& err) {
@@ -357,7 +357,8 @@ bool Song::save(const std::string& to, std::string& err) {
       else if (n.rfind("preview/", 0) == 0) info.noPictures = true;  // switched off: the old ones go too
     }
   if (beforeSave) beforeSave(p);
-  if (!fm::pf::save(p, value(), fFile.view, old, info, fPieces, err)) return false;
+  // (no backups by the file code: beforeSave keeps them in "song backups", as many as Settings says)
+  if (!fm::pf::save(p, value(), fFile.view, old, info, fPieces, err, 0)) return false;
   fSavedSeq = fStore.seq();
   fSavedRoot = fStore.root();
   fViewDirty = false;
