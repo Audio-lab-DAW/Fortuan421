@@ -28,7 +28,7 @@ inline void mixerStageChecks(MixRig& R) {
   song::Song* S = R.S;
   auto check = R.check;
   auto num = [](double v) { char b[32]; std::snprintf(b, sizeof b, "%.3f", v); return std::string(b); };
-  auto near = [](double a, double b, double e) { return std::fabs(a - b) <= e; };
+  auto nearTo = [](double a, double b, double e) { return std::fabs(a - b) <= e; };
   auto space = [&] { app.key({true, false, Key::Space, 0}); };
   auto closeAll = [&] { for (int i = 0; i < 8 && app.ui().topLayer(); ++i) { app.key({true, false, Key::Escape, 0}); R.frame(); } R.settle(0.05); };
   auto tap = [&](ui::View* v, const SkRect& r, int clicks = 1) { const SkRect w = v->winRect(); R.click(w.left() + r.centerX(), w.top() + r.centerY(), clicks, 0); R.settle(0.1); };
@@ -118,7 +118,7 @@ inline void mixerStageChecks(MixRig& R) {
     check(S->tracks[(size_t)k].pan > pan + 0.02 && S->tracks[(size_t)k].vol < vol * 0.97 && undos() == u + 1,
           "Space off: dragged to the right and away it is further right and quieter, one undo step (pan " + num(pan) + " to " + num(S->tracks[(size_t)k].pan) + ", volume " + num(vol) + " to " + num(S->tracks[(size_t)k].vol) + ")");
     undoTo(u);
-    check(near(S->tracks[(size_t)k].pan, pan, 1e-9) && near(S->tracks[(size_t)k].vol, vol, 1e-9), "undo puts both back");
+    check(nearTo(S->tracks[(size_t)k].pan, pan, 1e-9) && nearTo(S->tracks[(size_t)k].vol, vol, 1e-9), "undo puts both back");
     P->setCam(ui::RoomCam::Outside);
   }
 
@@ -135,7 +135,7 @@ inline void mixerStageChecks(MixRig& R) {
     bool same = true, dir = true;
     for (size_t i = 0; i < S->tracks.size(); ++i) {
       same = same && S->tracks[i].vol == vols[i] && S->tracks[i].pan == pans[i];
-      if (S->placed((int)i) && S->tracks[i].kind != "group") { const auto p = S->place((int)i); dir = dir && near(p.x / std::hypot(p.x, p.y), pans[i], 0.01); }
+      if (S->placed((int)i) && S->tracks[i].kind != "group") { const auto p = S->place((int)i); dir = dir && nearTo(p.x / std::hypot(p.x, p.y), pans[i], 0.01); }
     }
     check(same && dir, "no volume and no pan changed, every sound stands where its pan points");
   }
@@ -170,7 +170,7 @@ inline void mixerStageChecks(MixRig& R) {
     const auto r1 = st::sizeOf(st::roomOf(*S));
     const auto p1 = S->place(a);
     check(undos() == u + 1 && S->space().get("room").str() == "hall" && r1.w > r0.w, "another room, one undo step");
-    check(near(p1.x / r1.w, p0.x / r0.w, 0.01) && near(p1.y / r1.d, p0.y / r0.d, 0.01) && st::placeNow(*S) == st::kAround, "the sounds keep their place in it (" + num(p0.x) + " to " + num(p1.x) + " m)");
+    check(nearTo(p1.x / r1.w, p0.x / r0.w, 0.01) && nearTo(p1.y / r1.d, p0.y / r0.d, 0.01) && st::placeNow(*S) == st::kAround, "the sounds keep their place in it (" + num(p0.x) + " to " + num(p1.x) + " m)");
     for (int w = 1; w < 4; ++w) {
       tap(P, P->partRect(SP::WallB, w));
       int n;
@@ -200,30 +200,30 @@ inline void mixerStageChecks(MixRig& R) {
     const auto p = S->place(k);
     const double d1 = std::hypot(p.x, p.y);
     check(undos() == u + 1 && std::fabs(d1 - d0) > 0.05, "dragging a sound moves it, one undo step (" + num(d0) + " to " + num(d1) + " m)");
-    check(near(p.z, z0, 1e-3), "its height stays");
-    check(near(S->tracks[(size_t)k].pan, std::clamp(p.x / d1, -1.0, 1.0), 0.02), "its pan points where it stands (" + num(S->tracks[(size_t)k].pan) + ")");
-    check(near(20 * std::log10(S->tracks[(size_t)k].vol / v0), 20 * std::log10(d0 / d1), 0.15), "Fader moves it: twice as far away is 6 dB quieter (" + num(20 * std::log10(S->tracks[(size_t)k].vol / v0)) + " dB)");
+    check(nearTo(p.z, z0, 1e-3), "its height stays");
+    check(nearTo(S->tracks[(size_t)k].pan, std::clamp(p.x / d1, -1.0, 1.0), 0.02), "its pan points where it stands (" + num(S->tracks[(size_t)k].pan) + ")");
+    check(nearTo(20 * std::log10(S->tracks[(size_t)k].vol / v0), 20 * std::log10(d0 / d1), 0.15), "Fader moves it: twice as far away is 6 dB quieter (" + num(20 * std::log10(S->tracks[(size_t)k].vol / v0)) + " dB)");
     check((int)A->engine().paramsSent > sent0 + 5, "the engine hears it on the way");
     {  // meanwhile its strip and the panel follow the hand, the song is written once, at the end
       undoTo(u);
       M->selectOnly(k);
       R.settle(0.1);
       const SkPoint q = ball(k);
-      const std::string far = Q->factText(0);
+      const std::string before = Q->factText(0);
       app.pointer({PointerEvent::Move, q.x(), q.y(), 0, 1, 0});
       app.pointer({PointerEvent::Down, q.x(), q.y(), 0, 1, 0});
       for (int i = 1; i <= 6; ++i) { app.pointer({PointerEvent::Move, q.x() + 4 * i, q.y() + 5 * i, 0, 1, 0}); R.frame(); }
-      check(std::fabs(M->gainNow(k) - v0) > 0.002 && Q->factText(0) != far && S->tracks[(size_t)k].vol == v0 && undos() == u, "on the way the fader beside the room and the numbers follow the hand; the song is written when it lets go");
+      check(std::fabs(M->gainNow(k) - v0) > 0.002 && Q->factText(0) != before && S->tracks[(size_t)k].vol == v0 && undos() == u, "on the way the fader beside the room and the numbers follow the hand; the song is written when it lets go");
       app.pointer({PointerEvent::Up, q.x() + 24, q.y() + 30, 0, 1, 0});
       R.settle(0.1);
-      check(near(M->gainNow(k), S->tracks[(size_t)k].vol, 1e-9) && undos() == u + 1, "then the song has it, one undo step");
+      check(nearTo(M->gainNow(k), S->tracks[(size_t)k].vol, 1e-9) && undos() == u + 1, "then the song has it, one undo step");
     }
     undoTo(u);
-    check(near(dist(k), d0, 1e-6) && near(S->tracks[(size_t)k].vol, v0, 1e-9), "undo puts it back");
+    check(nearTo(dist(k), d0, 1e-6) && nearTo(S->tracks[(size_t)k].vol, v0, 1e-9), "undo puts it back");
     M->selectOnly(k);
     R.settle(0.1);
     dragBall(k, 0, -40, kAlt);
-    check(S->place(k).z > z0 + 0.1 && near(dist(k), d0, 1e-6) && near(S->tracks[(size_t)k].vol, v0, 1e-9) && undos() == u + 1, "Alt-drag lifts it and changes nothing else (" + num(z0) + " to " + num(S->place(k).z) + " m)");
+    check(S->place(k).z > z0 + 0.1 && nearTo(dist(k), d0, 1e-6) && nearTo(S->tracks[(size_t)k].vol, v0, 1e-9) && undos() == u + 1, "Alt-drag lifts it and changes nothing else (" + num(z0) + " to " + num(S->place(k).z) + " m)");
     R.shot("stage-picked");
     undoTo(u);
     M->selectOnly(k);
@@ -231,7 +231,7 @@ inline void mixerStageChecks(MixRig& R) {
     tap(Q, Q->partRect(PN::Follow));
     check(!st::follows(*S, k), "the tick box Fader moves it turns it off for this sound");
     dragBall(k, 24, 30);
-    check(near(S->tracks[(size_t)k].vol, v0, 1e-9) && std::fabs(dist(k) - d0) > 0.05, "then a drag leaves the volume alone");
+    check(nearTo(S->tracks[(size_t)k].vol, v0, 1e-9) && std::fabs(dist(k) - d0) > 0.05, "then a drag leaves the volume alone");
     undoTo(u);
   }
   // against a wall: it stops 15 cm before it
@@ -265,12 +265,12 @@ inline void mixerStageChecks(MixRig& R) {
     fader(k, v0 * 0.7);
     const double v1 = S->tracks[(size_t)k].vol, d1 = dist(k);
     check(v1 < v0 * 0.95 && undos() == u + 1, "the fader of the channel beside the room moves, one undo step");
-    check(near(d1 * v1, d0 * v0, 0.03 * d0 * v0), "and the sound goes further away with it (" + num(d0) + " to " + num(d1) + " m at " + num(20 * std::log10(v1 / v0)) + " dB)");
+    check(nearTo(d1 * v1, d0 * v0, 0.03 * d0 * v0), "and the sound goes further away with it (" + num(d0) + " to " + num(d1) + " m at " + num(20 * std::log10(v1 / v0)) + " dB)");
     fader(k, v0 * 0.02);
-    const double far = dist(k);
+    const double away = dist(k);
     fader(k, v0);
     const double back = d0 * v0 / S->tracks[(size_t)k].vol;
-    check(near(dist(k), back, 0.03) && far > d1, "down to nothing it stops at the wall (" + num(far) + " m), and up again it comes back to where it was (" + num(dist(k)) + ", " + num(back) + ")");
+    check(nearTo(dist(k), back, 0.03) && away > d1, "down to nothing it stops at the wall (" + num(away) + " m), and up again it comes back to where it was (" + num(dist(k)) + ", " + num(back) + ")");
     undoTo(u);
     // in the Console view too
     M->setView(MO::kConsole);
@@ -280,7 +280,7 @@ inline void mixerStageChecks(MixRig& R) {
       check(r.left() >= in.left() - 0.5f && r.right() <= in.right() + 0.5f, "back in the Console the channel picked in the room is in sight");
     }
     fader(k, v0 * 0.7);
-    check(near(dist(k) * S->tracks[(size_t)k].vol, d0 * v0, 0.03 * d0 * v0) && undos() == u + 1, "the same in the Console view (" + num(dist(k)) + " m, volume " + num(v0) + " to " + num(S->tracks[(size_t)k].vol) + ")" + last(u));
+    check(nearTo(dist(k) * S->tracks[(size_t)k].vol, d0 * v0, 0.03 * d0 * v0) && undos() == u + 1, "the same in the Console view (" + num(dist(k)) + " m, volume " + num(v0) + " to " + num(S->tracks[(size_t)k].vol) + ")" + last(u));
     undoTo(u);
     {
       const auto p0 = S->place(k);
@@ -292,7 +292,7 @@ inline void mixerStageChecks(MixRig& R) {
       R.settle(0.1);
       const auto p1 = S->place(k);
       const double pan1 = S->tracks[(size_t)k].pan;
-      check(undos() == u + 1 && std::fabs(pan1 - pan0) > 0.05 && near(p1.x / std::hypot(p1.x, p1.y), pan1, 0.02) && near(std::hypot(p1.x, p1.y), std::hypot(p0.x, p0.y), 0.05) && (p1.y >= 0) == (p0.y >= 0),
+      check(undos() == u + 1 && std::fabs(pan1 - pan0) > 0.05 && nearTo(p1.x / std::hypot(p1.x, p1.y), pan1, 0.02) && nearTo(std::hypot(p1.x, p1.y), std::hypot(p0.x, p0.y), 0.05) && (p1.y >= 0) == (p0.y >= 0),
             "the pan turns it round the listener at the same distance (pan " + num(pan0) + " to " + num(pan1) + ")");
       undoTo(u);
     }
@@ -304,13 +304,13 @@ inline void mixerStageChecks(MixRig& R) {
     for (int i = 0; i < 5; ++i) { A->turnKnob("t:" + id + ":vol", song::gainPos(v0) - 0.03 * (i + 1)); R.frame(); }
     A->holdKnob("t:" + id + ":vol", false);
     R.settle(0.1);
-    check(undos() == u + 1 && near(dist(k) * S->tracks[(size_t)k].vol, d0 * v0, 0.03 * d0 * v0) && S->tracks[(size_t)k].vol < v0, "a volume knob anywhere else moves it as well, one undo step");
+    check(undos() == u + 1 && nearTo(dist(k) * S->tracks[(size_t)k].vol, d0 * v0, 0.03 * d0 * v0) && S->tracks[(size_t)k].vol < v0, "a volume knob anywhere else moves it as well, one undo step");
     undoTo(u);
     A->touchParam(k, "vol", v0, 0);
     for (int i = 1; i <= 5; ++i) { A->touchParam(k, "vol", v0 * (1 - 0.05 * i), 1); R.frame(); }
     A->touchParam(k, "vol", v0 * 0.75, 2);
     R.settle(0.1);
-    check(undos() == u + 1 && near(dist(k) * S->tracks[(size_t)k].vol, d0 * v0, 0.03 * d0 * v0) && S->tracks[(size_t)k].vol < v0 * 0.8, "so does the volume in the track's header");
+    check(undos() == u + 1 && nearTo(dist(k) * S->tracks[(size_t)k].vol, d0 * v0, 0.03 * d0 * v0) && S->tracks[(size_t)k].vol < v0 * 0.8, "so does the volume in the track's header");
     undoTo(u);
   }
 
@@ -339,7 +339,7 @@ inline void mixerStageChecks(MixRig& R) {
       if (g == group && i != group && S->tracks[(size_t)i].kind != "group") ++inside;
     }
     check(S->placed(group) && P->sounds() == n - inside + 1, "a group in the room is one ball instead of its " + std::to_string(inside) + " channels");
-    check(near(Q->heightSlider()->value(), (S->place(group).z + 1.2 - .15) / (P->room().h - .3), 0.02), "the panel says how high it stands, not where it came from");
+    check(nearTo(Q->heightSlider()->value(), (S->place(group).z + 1.2 - .15) / (P->room().h - .3), 0.02), "the panel says how high it stands, not where it came from");
     R.shot("stage-group");
     undoTo(u);
     M->selectOnly(k);
@@ -399,7 +399,7 @@ inline void mixerStageChecks(MixRig& R) {
     {  // moved by its lanes: the fader leaves its place alone
       const double v0 = S->tracks[(size_t)k].vol;
       fader(k, v0 * 0.7);
-      check(near(dist(k), d0, 1e-9), "a sound with a move in the song is not moved by its fader");
+      check(nearTo(dist(k), d0, 1e-9), "a sound with a move in the song is not moved by its fader");
     }
     space();
     R.settle(0.6);
@@ -409,7 +409,7 @@ inline void mixerStageChecks(MixRig& R) {
       P->takeRoom("club");
       R.settle(0.5);
       const double x1 = al::stage::laneToMetres(0, S->pauto.at(st::axisPid(*S, k, 0))[2].v), w1 = st::sizeOf(st::roomOf(*S)).w;
-      check(undos() == n + 1 && near(x1 / w1, x0 / w0, 0.02), "another room takes the move along, in the same undo step (" + num(x0) + " to " + num(x1) + " m)");
+      check(undos() == n + 1 && nearTo(x1 / w1, x0 / w0, 0.02), "another room takes the move along, in the same undo step (" + num(x0) + " to " + num(x1) + " m)");
       undoTo(n);
     }
     M->selectOnly(k);
@@ -455,7 +455,7 @@ inline void mixerStageChecks(MixRig& R) {
     check(T.open(file, err), "and opens again " + err);
     const auto p = S->place(k), q = T.place(k);
     const std::string pid = st::axisPid(*S, k, 0);
-    check(T.space().get("on").boolean() && T.space().get("wall").str() == "glass" && T.placed(k) && !T.placed(dry) && near(p.x, q.x, 1e-6) && near(p.y, q.y, 1e-6) && near(p.z, q.z, 1e-6) &&
+    check(T.space().get("on").boolean() && T.space().get("wall").str() == "glass" && T.placed(k) && !T.placed(dry) && nearTo(p.x, q.x, 1e-6) && nearTo(p.y, q.y, 1e-6) && nearTo(p.z, q.z, 1e-6) &&
           T.pauto.count(pid) && T.pauto.at(pid).size() == S->pauto.at(pid).size(), "Space, the room, every place and the move are in the song file");
     undoTo(u);
     M->selectOnly(k);
@@ -508,14 +508,14 @@ inline void mixerStageChecks(MixRig& R) {
     check(M->opts.stCam == ui::RoomCam::Inside, "Inside");
     R.shot("stage-inside");
     const auto js = app.frame().prefs.get("window.mixerView");
-    check(js.get("view") == "stage" && near(js.getNum("cam", -1), 1, 0.01) && near(js.getNum("zoom", -1), M->opts.stZoom, 0.01) && near(js.getNum("yaw", -9), M->opts.stYaw, 0.01), "the settings keep the view and the camera (" + js.dump() + ")");
+    check(js.get("view") == "stage" && nearTo(js.getNum("cam", -1), 1, 0.01) && nearTo(js.getNum("zoom", -1), M->opts.stZoom, 0.01) && nearTo(js.getNum("yaw", -9), M->opts.stYaw, 0.01), "the settings keep the view and the camera (" + js.dump() + ")");
     tap(P, P->partRect(SP::CamB, 2));
     R.shot("stage-top");
     tap(P, P->partRect(SP::CamB, 0));
     R.click(w.left() + v.left() + 30, w.top() + v.bottom() - 60, 1, 0);
     R.click(w.left() + v.left() + 30, w.top() + v.bottom() - 60, 2, 0);
     R.settle(0.1);
-    check(near(M->opts.stZoom, 1, 1e-6) && near(M->opts.stYaw, MO().stYaw, 1e-6), "a double-click on the ground puts it back");
+    check(nearTo(M->opts.stZoom, 1, 1e-6) && nearTo(M->opts.stYaw, MO().stYaw, 1e-6), "a double-click on the ground puts it back");
   }
 
   // ------------------------------------------------------------------------------------------ what it costs

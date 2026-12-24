@@ -504,6 +504,23 @@ inline void mixerCompareChecks(MixRig& R) {
     check(last() == "Mix B on", "a switch to mix B is one line: \"" + last() + "\"");
     M->switchMix(0);
     check(last() == "Mix A on", "and back: \"" + last() + "\"");
+    {  // Copy takes the loudness along, and an undo takes it back (hands-on test of 1.846: B kept the copied -10.7 LUFS)
+      R.settle(1.2);
+      const int on = M->mixAB();
+      const float heardOn = M->mixLufs(on), heardOther = M->mixLufs(1 - on);
+      M->copyMix();
+      R.settle(0.2);
+      check(std::fabs(heardOn - heardOther) > 1 && std::fabs(M->mixLufs(1 - on) - heardOn) < 0.01f,
+            "a copy gives the other mix the loudness of the one that is on (" + num(heardOther) + " becomes " + num(M->mixLufs(1 - on)) + " LUFS)");
+      undo();
+      check(std::fabs(M->mixLufs(1 - on) - heardOther) < 0.01f && std::fabs(M->mixLufs(on) - heardOn) < 0.01f,
+            "an undo of the copy gives it its own loudness back (" + num(M->mixLufs(1 - on)) + " LUFS)");
+      S->redo();
+      M->songChanged();
+      R.settle(0.1);
+      check(std::fabs(M->mixLufs(1 - on) - heardOn) < 0.01f, "and a redo the copied one (" + num(M->mixLufs(1 - on)) + " LUFS)");
+      undo();
+    }
     {  // a switch to a mix that equals the other one is a line too (hands-on test of 1.845: B right after opening a song was not)
       R.settle(1.2);
       M->copyMix();
