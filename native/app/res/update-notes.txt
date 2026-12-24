@@ -1,3 +1,5 @@
+v1.852 Fortuan now starts in its flat theme. If you chose another theme yourself, it stays; Orbit night is in Settings, Look.
+v1.852 Background brightness, tint and clip transparency work in the flat theme and in the looks of other DAWs.
 v1.852 Sing works now: it turns what you sing or beatbox into notes for any instrument, in the song's key.
 v1.852 Sing and Synapse have pictures you can drag.
 v1.852 Sixteen effects show in their picture, live, what they do to the sound.
