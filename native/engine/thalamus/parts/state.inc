@@ -39,7 +39,7 @@ struct Eng {
     // notifications (one per channel element, and again when another program, such as the volume key's feedback click,
     // starts its own sound on the device). Only a real change is passed on; a repeat touches nothing (no format set, no
     // project resent). watchSame counts the repeats that were let go.
-    std::mutex watchM; double volSaid = -2; int muteSaid = -1; uint32_t bufSaid = 0; std::atomic<uint64_t> watchSame{0};
+    std::mutex watchM; double volSaid = -2; int muteSaid = -1; uint32_t bufSaid = 0; std::atomic<bool> steady{false}; std::atomic<uint64_t> watchSame{0};
     // the computer's notices about its devices, handled on a thread of the engine's own (watchWorker), equal ones once
     std::thread noteThread; std::mutex noteM; std::condition_variable noteCv; std::vector<std::string> notes; bool noteRun = false;
     std::map<uint32_t, double> ceiling;      // per device: the loudest level it has had (command thread only)

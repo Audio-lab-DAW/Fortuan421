@@ -26,8 +26,8 @@ def check(ok, what, extra=None):
 
 
 class Engine:
-    def __init__(self):
-        self.p = subprocess.Popen([exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1)
+    def __init__(self, **env):
+        self.p = subprocess.Popen([exe], env=dict(os.environ, **env), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1)
         self.cv = threading.Condition(); self.answers = []; self.events = []
         threading.Thread(target=self._read, daemon=True).start()
 
@@ -125,5 +125,23 @@ check(f is not None and f.get("restarted") is True and st3.get("formatRestarts",
 e.cmd(cmd="quit")
 try: e.p.wait(3)
 except Exception: e.p.kill()
+
+# a Bluetooth speaker: its driver holds every program up at a volume step, longer than a small buffer lasts
+b = Engine(AL_NULL_BLUETOOTH="1"); b.wait_event("ready", 5)
+buf = lambda: b.cmd(cmd="running").get("buffer")
+b.cmd(cmd="open", uid="al-null-1"); b.cmd(cmd="source", type="tone")
+check(buf() == 1024, "Bluetooth with no buffer chosen plays with 1024 frames", buf())
+b.cmd(cmd="null", change="rate", value=16000); time.sleep(0.3); call = buf()
+b.cmd(cmd="null", change="rate", value=44100); time.sleep(0.3)
+check(call == 320 and buf() == 1024, "back from its call mode (320 at most) it plays with 1024 again", [call, buf()])
+b.cmd(cmd="open", uid="al-null-1", buffer=256)
+check(buf() == 256, "a chosen buffer stays as chosen", buf())
+b.cmd(cmd="null", change="rate", value=48000); time.sleep(0.3)
+check(buf() == 256, "also after a change of rate", buf())
+b.cmd(cmd="open", uid="al-null-2")
+check(buf() == 256, "another kind of output keeps its own buffer", buf())
+b.cmd(cmd="quit")
+try: b.p.wait(3)
+except Exception: b.p.kill()
 print("%d of %d checks passed" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)

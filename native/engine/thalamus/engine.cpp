@@ -184,6 +184,8 @@
 //   track as soon as what it hears is done, with the same bits for any number of threads. "twobuf" takes "threads" (0 = automatic);
 //   status "twoBuf" says threads, threadsUsed, threadsAuto, work. A gap is told as {"ev":"dropout","n","track","share","all","live"}:
 //   the track that cost the most then, in % of the time there is. Check tools/native-lab/nb_cores_check.py.
+// alengine 1.72 (24 Dec, Ilja: still a stutter at every volume key): "open" without "buffer" gives a Bluetooth output 1024 frames, or
+//   the most it takes, also after a change of rate (steadyBuffer). A chosen buffer stays. Check volume_keys_check.py.
 // alengine 1.71 (23 Dec, Ilja: the sound still stutters when the Mac's volume changes while a song plays): the notices of a
 //   volume step are written down on Core Audio's thread and handled on the engine's own (watchWorker), equal ones once, and each
 //   reads one number of the device in use. Before, every rate and buffer notice asked every device of the computer for everything
