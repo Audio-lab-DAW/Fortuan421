@@ -306,20 +306,65 @@ int main(int argc, char** argv) {
   r.size(1920, 900);
   r.frames(30);
   r.away();
-  {  // the standard (Ilja, 24 Dec 2026): one bar again, with Loop dock, Spectrum and Low latency mode on it as icons
+  // Capture floats: alone in the free room between what is seen of the assistant and the loop start, in the middle of it
+  auto floats = [&](const std::string& name) {
+    auto* K = static_cast<ui::AskButton*>(view("transport.assistant"));
+    const SkRect c = A->findControl("transport.capture")->group->winRect(), l = view("transport.locatorLeft")->winRect();
+    const float a = K->winRect().left() + K->shown(), before = c.left() - a, after = l.left() - c.right();
+    check(B->floats() && before >= 16 && after >= 16 && std::fabs(before - after) <= 6, name + ": Capture stands in the middle between the assistant and the loop start (" + std::to_string((int)before) + " and " + std::to_string((int)after) + ")");
+  };
+  auto threeOnBar = [&](bool on) { for (const char* id : {"view.dock", "transport.spectrum"}) A->hideControl(id, !on); r.frames(20); };
+  {  // Loop dock and Spectrum have their places by what they open (Ilja, 24 Dec 2026): on the bar only when the user puts them there
+    auto& prefs = r.app->frame().prefs;
+    for (const char* id : {"view.dock", "transport.spectrum"}) {
+      const auto* k = A->findControl(id);
+      check(k && k->off && A->controlHidden(*k) && k->view->hidden(), std::string("not on the bar as built: ") + id);
+    }
+    check(!view("transport.latency")->hidden(), "Low latency mode stays on the bar");
+    floats("1920 wide");
+    r.png(out + "/capture-floats-1920.png", around(A->transportRow(), 0));
+    // an order saved before that day has Capture on the left and the two on the right: it changes neither
+    prefs.set("ui.order.transport", frame::Json(std::string("transport.logo,+transport.capture,transport.assistant,|1,transport.locatorLeft,transport.locatorRight,|2,+transport.keyboard,+view.dock,transport.performance")));
+    A->applyControls();
+    r.frames(20);
+    floats("with an older order of the bar");
+    check(view("view.dock")->hidden() && view("transport.spectrum")->hidden(), "and it does not bring the two back");
+    prefs.set("ui.order.transport", frame::Json(std::string()));
+    A->applyControls();
+    r.frames(20);
+    // put on another place it is a part like the others
+    A->setIsland("+transport.capture.free", 2);
+    r.frames(20);
+    check(!B->floats() && A->islandOf("+transport.capture.free") == 2, "Capture put on the right: it stands there");
+    A->setIsland("+transport.capture.free", 1);
+    prefs.set("ui.order.transport", frame::Json(std::string()));
+    A->applyControls();
+    r.frames(20);
+    floats("back at its place");
+    // the assistant's bubble opens into the room and moves nothing
+    auto* K = static_cast<ui::AskButton*>(view("transport.assistant"));
+    const SkRect c0 = view("transport.capture")->winRect();
+    r.rest({K->winRect().left() + 14, K->winRect().centerY()}, 40);
+    check(std::fabs(K->shown() - ui::AskButton::kOpen) < 0.5f && view("transport.capture")->winRect() == c0 && K->winRect().right() <= c0.left() + 0.5f, "the open bubble neither moves Capture nor reaches it");
+    r.away();
+    r.frames(30);
+    threeOnBar(true);
+    check(!view("view.dock")->hidden() && !view("transport.spectrum")->hidden() && prefs.text("ui.hide.view.dock") == "0", "Customise the buttons puts them on the bar");
+  }
+  {  // one bar (Ilja, 24 Dec 2026), here with Loop dock and Spectrum put on it beside Low latency mode, as icons
     auto& prefs = r.app->frame().prefs;
     check(!prefs.flag("look.barIslands") && !prefs.flag("look.barMoreTab"), "Settings > Look: the islands and the second row for the three switches are off as standard");
     const std::vector<SkRect> is = B->isles();
     check(is.size() == 1 && is[0].width() >= B->bounds().width() - 0.5f, "the bar is one bar from end to end (" + std::to_string(is.size()) + ")");
     {
-      const float x = (view("transport.assistant")->winRect().right() + view("transport.locatorLeft")->winRect().left()) / 2;
+      const float x = view("transport.locatorLeft")->winRect().left() - 10;
       const ui::View* up = r.app->ui().viewAt({x, B->winRect().centerY()});
       while (up && up != B) up = up->parent();
       check(up == B, "its free room belongs to the bar");
     }
     const float cx = (view("transport.locatorLeft")->winRect().left() + view("transport.loudness")->winRect().right()) / 2;
     check(std::fabs(cx - 960) <= 3, "its centre part is in the middle of the window (" + std::to_string(cx) + ")");
-    for (const char* id : {"view.dock", "transport.spectrum", "transport.latency"}) check(inBar(id), std::string("on the bar again: ") + id);
+    for (const char* id : {"view.dock", "transport.spectrum", "transport.latency"}) check(inBar(id), std::string("on the bar: ") + id);
     check(A->islandOf("+view.dock") == 2 && A->islandOf("+transport.keyboard") == 2 && view("transport.keyboard")->winRect().left() < view("view.dock")->winRect().left() && view("transport.latency")->winRect().right() <= view("transport.performance")->winRect().left() + 0.5f, "on the right the keyboard comes first, then the three switches, then the CPU text");
     {
       auto* L = static_cast<ui::WebButton*>(view("transport.loop"));
@@ -344,7 +389,7 @@ int main(int argc, char** argv) {
     // the picks of 23 Dec as a choice: three islands, and the three switches in a second row
     prefs.set("look.barIslands", frame::Json(true));
     r.frames(10);
-    check(B->isles().size() == 3 && inBar("view.dock"), "Transport bar as three islands: the same parts on three islands");
+    check(B->isles().size() == 4 && inBar("view.dock"), "Transport bar as three islands: the same parts on three islands, Capture on its own between two of them");
     r.png(out + "/isles-chips-1920.png", around(A->transportRow(), 0));
     prefs.set("look.barMoreTab", frame::Json(true));
     r.frames(10);
@@ -352,12 +397,13 @@ int main(int argc, char** argv) {
   }
   {  // three islands, the middle one in the middle of the window, room between them
     const std::vector<SkRect> is = B->isles();
-    check(is.size() == 3, "the bar is three islands (" + std::to_string(is.size()) + ")");
-    if (is.size() == 3) {
+    check(is.size() == 4, "the bar is three islands, and Capture's (" + std::to_string(is.size()) + ")");
+    if (is.size() == 4) {
+      check(is[3].left() - is[0].right() >= 4 && is[1].left() - is[3].right() >= 4, "Capture's stands free between the left and the centre one");
       const float x0 = B->winRect().left(), mid = x0 + is[1].centerX();
       check(std::fabs(mid - 960) <= 1.5f, "the middle island is in the middle of the window (" + std::to_string(mid) + ")");
       check(is[1].left() - is[0].right() >= 10 && is[2].left() - is[1].right() >= 10, "the islands stand apart");
-      const ui::View* at = r.app->ui().viewAt({x0 + (is[0].right() + is[1].left()) / 2, B->winRect().centerY()});
+      const ui::View* at = r.app->ui().viewAt({x0 + (is[3].right() + is[1].left()) / 2, B->winRect().centerY()});
       const ui::View* up = at;
       while (up && up != B) up = up->parent();
       check(at && up != B, "between two islands the arrangement takes the pointer");
@@ -370,8 +416,8 @@ int main(int argc, char** argv) {
     auto isle = [&](const char* id) { return B->isleOf(part(id)); };
     auto left = [&](const char* id) { return part(id)->winRect().left(); };
     auto* K = static_cast<ui::AskButton*>(view("transport.assistant"));
-    check(isle("transport.logo") == 0 && isle("transport.capture") == 0 && isle("transport.assistant") == 0, "left island: the pill, Capture and the assistant");
-    check(left("transport.capture") < left("transport.assistant") && K->grows(), "the assistant is the last there: its bubble can grow");
+    check(isle("transport.logo") == 0 && isle("transport.assistant") == 0, "left island: the pill and the assistant");
+    check(left("transport.capture") > left("transport.assistant") && left("transport.capture") < left("transport.locatorLeft") && K->grows(), "the assistant is the last there: its bubble can grow; then Capture, then the loop start");
     check(isle("transport.play") == 1 && isle("track.recordAutomation") == 1 && isle("transport.tempo") == 1 && isle("transport.clock") == 1 && isle("transport.mixer") == 1, "centre island: the transport, automation, tempo, position, Mixer");
     const SkRect rec = view("transport.record")->winRect(), au = part("track.recordAutomation")->winRect();
     check(au.left() > rec.right() && au.left() - rec.right() < 12 && au.right() < left("transport.tempo"), "the automation pill stands right beside Record");
@@ -391,7 +437,7 @@ int main(int argc, char** argv) {
     check(!K->grows() && std::fabs(K->winRect().width() - ui::AskButton::kRest) < 0.5f && left("transport.keyboard") - K->winRect().right() < 6, "with a part behind it the assistant takes its small room");
     {
       const std::vector<SkRect> is = B->isles();
-      check(is.size() == 3 && std::fabs(B->winRect().left() + is[1].centerX() - 960) <= 1.5f, "the centre island stays in the middle of the window");
+      check(is.size() == 4 && std::fabs(B->winRect().left() + is[1].centerX() - 960) <= 1.5f, "the centre island stays in the middle of the window");
       r.rest({K->winRect().left() + 14, K->winRect().centerY()}, 40);
       check(B->isles() == is && std::fabs(K->shown() - ui::AskButton::kRest) < 0.5f, "under the pointer it says Ask in the bubble and nothing moves");
       r.png(out + "/island-keyboard-left.png", around(A->transportRow(), 0));
@@ -415,7 +461,7 @@ int main(int argc, char** argv) {
       if (row.id == "transport.capture") cap = row.island;
       if (row.id == "transport.clock") clock = row.island;
     }
-    check(kb == 0 && cap == 0 && clock == 1 && kbBar == "Transport bar: left", "Customise the buttons lists the bar as left, centre and right (" + kbBar + ")");
+    check(kb == 0 && cap == 1 && clock == 1 && kbBar == "Transport bar: left", "Customise the buttons lists the bar as left, centre and right (" + kbBar + ")");
     api.island("transport.keyboard", 2);
     r.frames(20);
     check(isle("transport.keyboard") == 2 && left("transport.keyboard") > left("transport.performance"), "its Right button puts a part at the right island's end");
@@ -424,10 +470,12 @@ int main(int argc, char** argv) {
     A->setIsland("+transport.loudness", 1);
     A->setIsland("transport.performance", 1);
     r.frames(20);
-    check(B->isles().size() == 2, "an empty island is not there (" + std::to_string(B->isles().size()) + ")");
+    check(B->isles().size() == 3, "an empty island is not there (" + std::to_string(B->isles().size()) + ")");
     api.resetAll();
     r.frames(30);
-    check(prefs.isDefault("ui.order.transport") && isle("transport.keyboard") == 2 && isle("transport.loudness") == 1 && left("transport.keyboard") < left("transport.performance") && K->grows() && B->isles().size() == 3, "Bring all back: every part on its island again");
+    check(prefs.isDefault("ui.order.transport") && isle("transport.keyboard") == 2 && isle("transport.loudness") == 1 && left("transport.keyboard") < left("transport.performance") && K->grows() && B->isles().size() == 4, "Bring all back: every part on its island again");
+    check(view("view.dock")->hidden() && view("transport.spectrum")->hidden(), "and Loop dock and Spectrum are off the bar again");
+    threeOnBar(true);
   }
   {  // Settings > Look > Customise the buttons: the transport bar island by island, with Left / Centre / Right
     ui::Window& w = r.app->ui();
@@ -467,7 +515,7 @@ int main(int argc, char** argv) {
     r.rest({K->winRect().left() + 14, K->winRect().centerY()}, 40);
     check(std::fabs(K->shown() - ui::AskButton::kOpen) < 0.5f, "under the pointer it says Ask");
     const std::vector<SkRect> now = B->isles();
-    check(now.size() == 3 && was.size() == 3 && now[0].right() > was[0].right() + 20 && now[1] == was[1], "its island grows with it and nothing else moves");
+    check(now.size() == 4 && was.size() == 4 && now[3] == was[3] && now[0].right() > was[0].right() + 20 && now[1] == was[1], "its island grows with it and nothing else moves");
     r.png(out + "/ask-open.png", around(K, 8));
     r.away();
     r.frames(30);
@@ -677,31 +725,116 @@ int main(int argc, char** argv) {
     if (!was) { A->showMap(false); r.frames(20); }
     r.away();
   }
-  {  // the loop dock's grip at the song start
+  {  // the loop dock's grip: at the tracks' left edge while the dock is closed, on the dock's right edge while it is open
     ui::DockGrip* K = A->dockGrip();
     A->home();
     r.frames(20);
     r.away();
-    check(K && K->shown() && !K->isNear() && std::fabs(K->winRect().left() + ui::DockGrip::kLine - (A->timeline()->winRect().left() + A->timeline()->xOf(0))) <= 1, "a grip stands at the song start");
+    auto line = [&] { return A->timeline()->winRect().left() + A->timeline()->xOf(0); };  // the song start
+    auto shot = [&](const char* name) { const SkRect k = K->winRect(); r.png(out + "/" + name + ".png", SkRect::MakeLTRB(k.left() - 160, k.top() - 60, k.right() + 160, k.bottom() + 60)); };
+    check(K && K->shown() && !K->open() && !K->isNear() && std::fabs(K->winRect().left() + ui::DockGrip::kLine - line()) <= 1, "a thin grip stands at the song start");
     const SkRect k = K->winRect();
-    r.png(out + "/dock-grip.png", SkRect::MakeLTRB(k.left() - 60, k.top() - 40, k.right() + 80, k.bottom() + 40));
+    shot("dock-grip");
     const float start = k.left() + ui::DockGrip::kLine;
     for (float dx : {1.f, 10.f, 30.f}) {  // a clip's edge and its fade handle at bar 1
       r.rest({start + dx, k.centerY()}, 30);
       check(!K->isNear() && r.app->ui().viewAt({start + dx, k.centerY()}) != K, "right of the song start the clips keep the pointer (" + std::to_string((int)dx) + " points)");
     }
+    r.rest({k.left() - 4, k.centerY()}, 30);
+    check(K->isNear(), "beside it the Dock button shows");
     r.rest({k.left() + 2, k.centerY()}, 30);
-    check(K->isNear(), "on it the Dock button shows");
-    r.png(out + "/dock-grip-near.png", SkRect::MakeLTRB(k.left() - 60, k.top() - 40, k.right() + 80, k.bottom() + 40));
+    check(K->isNear(), "on it too");
+    shot("dock-grip-near");
+    // the click: the dock comes in one movement, the grip on its edge
+    const float x0 = line();
     r.press({k.left() + 40, k.centerY()});
+    const float x1 = line();
+    r.frames(3);
+    const float x2 = line();
     r.frames(20);
-    check(A->dockShown(), "a click on it opens the loop dock");
+    const float full = line();
+    check(x1 >= x0 && x2 > x1 && full > x2 + 1, "a click on it brings the loop dock, step by step (" + std::to_string((int)x0) + ", " + std::to_string((int)x1) + ", " + std::to_string((int)x2) + ", " + std::to_string((int)full) + ")");
+    check(A->dockShown() && K->open() && K->shown() && std::fabs(K->winRect().right() - full) <= 1, "it is open and the grip stands on its right edge");
     r.away();
-    const SkRect k3 = K->winRect();
-    r.png(out + "/dock-grip-open.png", SkRect::MakeLTRB(k3.left() - 160, k3.top() - 40, k3.right() + 80, k3.bottom() + 40));
+    check(K->shown() && !K->isNear(), "there it stays, also without the pointer");
+    shot("dock-grip-open");
+    r.rest({K->winRect().right() - 5, K->winRect().centerY()}, 30);
+    check(K->isNear(), "the pointer on it brings its word");
+    shot("dock-grip-open-near");
+    check(r.app->ui().viewAt({K->winRect().right() + 2, K->winRect().centerY()}) != K, "the clips at bar 1 keep the pointer");
+    r.press({K->winRect().right() - 5, K->winRect().centerY()});
+    r.frames(30);
+    check(!A->dockShown() && !K->open() && std::fabs(line() - x0) <= 1, "a click on the same grip closes the dock, and the song stands where it was");
+    r.away();
+    check(r.frames(120) <= 6, "then nothing moves any more");
+    // drags: out, a little back (it stays), all the way back (it goes)
+    auto drag = [&](float dx) {
+      const SkRect g = K->winRect();
+      const float x = K->open() ? g.right() - 5 : g.left() + 2, y = g.centerY();
+      PointerEvent e;
+      e.x = x; e.y = y; e.button = 0; e.clicks = 1;
+      e.kind = PointerEvent::Move; r.app->pointer(e); r.frames(2);
+      e.kind = PointerEvent::Down; r.app->pointer(e);
+      for (int i = 1; i <= 8; ++i) { e.kind = PointerEvent::Move; e.x = x + dx * i / 8; r.app->pointer(e); r.frames(1); }
+      const float at = line();
+      e.kind = PointerEvent::Up; r.app->pointer(e);
+      r.frames(30);
+      return at;
+    };
+    const float out0 = drag((full - x0) * 0.7f);
+    check(std::fabs(out0 - (x0 + (full - x0) * 0.7f)) <= 3 && A->dockShown() && std::fabs(line() - full) <= 1, "a drag pulls the dock out with the pointer, and let go it opens");
+    drag(-(full - x0) * 0.25f);
+    check(A->dockShown() && std::fabs(line() - full) <= 1, "pushed back a little it stays open");
+    drag(-(full - x0) * 0.8f);
+    check(!A->dockShown() && std::fabs(line() - x0) <= 1, "pushed back most of the way it closes");
+    r.away();
+    // scrolled into the song the grip is still at the tracks' left edge
+    {
+      ScrollEvent w;
+      const SkRect t = A->timeline()->winRect();
+      w.x = t.centerX(); w.y = t.centerY(); w.dx = -900; w.precise = true;
+      r.app->scroll(w);
+      r.frames(40);
+    }
+    check(line() < A->timeline()->winRect().left() - 20 && K->shown() && std::fabs(K->winRect().left() + ui::DockGrip::kLine - A->timeline()->winRect().left()) <= 1, "scrolled into the song: the grip stays at the tracks' left edge");
     r.press({K->winRect().left() + 2, K->winRect().centerY()});
+    r.frames(30);
+    check(A->dockShown() && std::fabs(line() - full) <= 1, "and opens the dock from there");
+    r.press({K->winRect().right() - 5, K->winRect().centerY()});
+    r.frames(30);
+    check(!A->dockShown(), "and closes it");
+    A->home();
+    r.away();
+  }
+  {  // the Spectrum's button in the Map's corner
+    const bool was = A->mapShown();
+    if (!was) { A->showMap(true); r.frames(20); }
+    ui::MapCorner* C = A->mapPanel()->specButton();
+    const SkRect m = A->mapPanel()->winRect(), c = C->winRect();
+    check(!C->hidden() && c.left() - m.left() < 24 && m.bottom() - c.bottom() < 12 && c.width() >= 24 && c.height() >= 18, "the Spectrum's button stands in the Map's lower left corner");
+    const SkRect part = SkRect::MakeLTRB(m.left(), m.top(), m.left() + 260, m.bottom());
+    r.away();
+    r.png(out + "/map-corner-rest.png", part);
+    r.rest({m.left() + 60, m.top() + 30}, 20);
+    r.png(out + "/map-corner-map.png", part);
+    r.rest(mid(C), 20);
+    r.png(out + "/map-corner-hover.png", part);
+    check(r.app->ui().viewAt({c.left() - 3, c.bottom() + 3}) == C, "a press a little beside it still takes it");
+    r.press(mid(C));
     r.frames(20);
-    check(!A->dockShown(), "a click on the grip closes it");
+    check(A->analysers.isOpen(), "a click on it opens the spectrum");
+    r.away();
+    r.png(out + "/map-corner-on.png", part);
+    r.press(mid(C));
+    r.frames(20);
+    check(!A->analysers.isOpen(), "a second click closes it");
+    r.press(mid(C), 1);
+    r.frames(20);
+    bool found = false;
+    for (const std::string& t : menuLabels()) found = found || t == "Spectrum over everything";
+    check(found, "its right-click opens the Map's menu");
+    closeMenus();
+    if (!was) { A->showMap(false); r.frames(20); }
     r.away();
   }
   r.png(out + "/window-1920.png");
@@ -723,6 +856,7 @@ int main(int argc, char** argv) {
     r.size(w, 900);
     r.frames(30);
     barParts((float)w);
+    if (B->floats() && inBar("transport.locatorLeft")) floats(std::to_string(w) + " wide");
     bar("bar-" + std::to_string(w));
   }
   {
@@ -756,7 +890,7 @@ int main(int argc, char** argv) {
                 home = view("transport.home")->winRect().left(), cpu = view("transport.performance")->winRect().left(), mx = view("transport.mixer")->winRect().left();
     check(cap < ll && ll < lr && lr < home && mx < cpu, "in the order they had");
   }
-  {  // the standard again, in narrow windows: the three switches are the first to go to the second row
+  {  // one bar, in narrow windows: the three switches are the first to go to the second row
     auto& prefs = r.app->frame().prefs;
     prefs.set("look.barIslands", frame::Json(false));
     prefs.set("look.barMoreTab", frame::Json(false));
@@ -787,6 +921,17 @@ int main(int argc, char** argv) {
     barParts(1920);
     check(B->folded() == 0 && inBar("view.dock") && A->shelfGrip()->hidden() && view("view.dock")->winRect().left() >= view("transport.keyboard")->winRect().right(), "wide again: they are back at their place and the tab is gone");
   }
+  threeOnBar(false);  // as built
+  floats("the standard, 1920 wide");
+  for (int w : {1440, 1280, 1100}) {
+    r.size(w, 900);
+    r.frames(30);
+    barParts((float)w);
+    if (B->floats() && inBar("transport.locatorLeft")) floats("the standard, " + std::to_string(w) + " wide");
+    bar("standard-" + std::to_string(w));
+  }
+  r.size(1920, 900);
+  r.frames(30);
   A->stop();
   r.frames(300);
   const int idle = r.frames(120);

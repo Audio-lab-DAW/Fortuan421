@@ -68,8 +68,8 @@ const Icon kAxolotl{20, {{"M5.3 9.6Q3.5 8.3 3.4 6.1M4.8 11.3Q2.7 10.9 1.7 9.2M5.
 const Icon kLocL{16, {{"M3 2h2v12H3zM5 2l8 0-8 6z", 0}}};
 const Icon kLocR{16, {{"M11 2h2v12h-2zM11 2H3l8 6z", 0}}};
 const Icon kHome{16, {{"M3.5 3v10M12.5 3.5 6 8l6.5 4.5z", 1.6f}}};
-// the loop as Cubase draws its cycle button (Ilja, 24 Dec 2026): two arrows that run after each other
-const Icon kCycle{16, {{"M2.1 7.4V6.3a2.5 2.5 0 0 1 2.5-2.5h9.2", 1.6f}, {"M11.4 1.4l2.5 2.4-2.5 2.4", 1.6f}, {"M13.9 8.6v1.1a2.5 2.5 0 0 1-2.5 2.5H2.2", 1.6f}, {"M4.6 9.8l-2.5 2.4 2.5 2.4", 1.6f}}};
+// the loop (Ilja, 24 Dec 2026: "like the Cubase one"): one flat, wide loop that runs into its own arrow, as in the picked drawing
+const Icon kCycle{16, {{"M10.9 4.3a3.7 3.7 0 0 1 0 7.4H5.1a3.7 3.7 0 0 1 0-7.4h3.6", 1.6f}, {"M6.7 2.1l2.3 2.2-2.3 2.2", 1.6f}}};
 const Icon kStop{16, {{"M5 4h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z", 1.8f}}};
 const Icon kPlay{16, {{"M5 3.4v9.2l7.6-4.6z", 1.6f}}};
 const Icon kRec{16, {{"M12.6 8a4.6 4.6 0 1 1-9.2 0a4.6 4.6 0 1 1 9.2 0z", 1.8f}}};
