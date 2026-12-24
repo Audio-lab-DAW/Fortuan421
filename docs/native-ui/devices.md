@@ -97,6 +97,17 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   delay's ping-pong on, the three bands on. `inMode` (family.cpp, `kSame`) carries the note value and ping-pong
   between the Echo's Clean and Tape modes. Before adding a preset value that is `true` or `false`, give its key a
   box in `sel`.
+  **The same for the instruments.** Nine of them played settings that no control could set (24 Dec 2026): FM6 showed
+  its six levels and nothing else (no algorithm, no ratios, no envelope), Plant had no dial for its filter, envelope
+  and motion, the Fractal stopped at step C, and Sub, Sampler, Growl, Acid, Percussion and the Kick designer each lacked
+  some. The presets carried the values, so they sounded right and could not be changed. Two choices had a name that no
+  engine reads and did nothing (the Kick's Click type, the Fractal's Pulse tuning).
+  `tools/native-lab/inst_controls_more.py` adds and repairs them in catalog.json (77 controls) and can be run again after a
+  merge. `native/instruments/tests/panel_check.cpp` (native-instruments.yml) holds the two sides together: every setting in an
+  engine's `params()` and every word or on/off in a preset is a control, or is named there with the reason why not (it is
+  drawn on the picture, or belongs to the old app). So: a new setting in an engine needs a control in catalog.json and a
+  place in `design.cpp`, or the check fails. A control that does nothing with the other settings as they are is drawn
+  pale: say so in `vshape::idle` (vol_shape.cpp), for example FM6's ratio of an operator whose level is 0.
 - Pictures that move with the sound (`heard.h`): the engine writes the notes of the one shown track into a lock-free ring
   (`engine/mix/note_tap.h`), `AppCore::feedNotes` hands them to the dock once a frame. `Moving` decides whether a picture moves
   (30 times a second at most, only while a note sounds or rings, never in Lightest or in the background; at rest no frame at all).

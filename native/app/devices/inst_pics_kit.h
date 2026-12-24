@@ -32,6 +32,12 @@ struct V {
   double operator()(const char* k, double dflt = 0) const {  // the value, the catalog's default, or the one given
     auto it = s.v.find(k);
     if (it != s.v.end()) return it->second;
+    if (d.choice(k))  // a choice whose names stand for numbers (FM6's Algorithm)
+      if (auto c = s.s.find(k); c != s.s.end() && !c->second.empty()) {
+        char* end = nullptr;
+        const double x = std::strtod(c->second.c_str(), &end);
+        if (end && !*end) return x;
+      }
     const ParamDef* p = d.param(k);
     return p ? p->def : dflt;
   }

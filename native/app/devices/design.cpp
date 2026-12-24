@@ -252,7 +252,7 @@ const Line kLines[] = {
      "Key: c:src / c:root / c:scale / c:srcT | Space: decay! + size* | Tone: lo [] damp | Detail: pdly= early= duck= | Harmony: strength* shimmer width | Hold: c:hold / c:freeze | ~Output: mix*"},
     // ---- drums and small instruments
     {"kick", true,
-     "Pitch: tune! + start* sweep bend | Body: len* tail | Click: c:kclk / click | Drive: drive | ~Output: gain*"},
+     "Pitch: tune! + start* sweep bend / c:kt | Body: len* tail | Click: c:ctype / click | Drive: drive | ~Output: gain*"},
     {"zsnare", true,
      "Drum: tune! + body* sweep / dec tone | Snares: snap* nd / rattle | Noise: nhp [] nlp | Hit: click drive | Detail: bl= vt= rr= | ~Output: gain*"},
     {"zclap", true,
@@ -262,29 +262,32 @@ const Line kLines[] = {
     {"ztom", true,
      "Drum: tune! + dec* body sweep | Hit: skin click noise drive | Feel: vt= rr= | ~Output: gain*"},
     {"perc", true,
-     "Body: c:rt / tune! + decay* | Material: mat* stiff / inh bright | Noise: noise | ~Output: gain*"},
+     "Body: c:rt / tune! + decay* | Hit: pos* / stiff noise | Material: mat* / inh bright | ~Output: gain*"},
     {"acid", true,
-     "Filter: cut! + res* env* / dec trk | Accent: acc* ad / slide sa | Tone: dist* sub | ~Output: gain*"},
+     "Wave: c:wave / dist* sub | Filter: cut! + res* env* / dec trk | Accent: acc* ad / slide sa | ~Output: gain*"},
     {"sfx", true,
      "Effect: c:kind / tone! + len* wob space | ~Output: gain*"},
     {"plant", true,
-     "Oscillators: c:w1 / c:w2 | Blend: morph! + det | Filter: fenv* res | Layers: sub noise fm | Detail: uni= ratio= width= | Space: space | ~Output: gain*"},
+     "Oscillators: c:w1 / c:w2 / morph* | Unison: uni= det= width= | Filter: cut! + res* fenv* | Envelope: a ^ d / s r | Motion: lamt* lfo | Layers: sub noise / fm ratio | ~Output: gain* / space"},
     {"fm6", true,
-     "Operators: l1* l2* l3* / l4* l5* l6*"},
+     "Operators > Algorithm: c:alg / fb! | 1: l1* / r1 / t1= | 2: l2* / r2 / t2= | 3: l3* / r3 / t3= | 4: l4* / r4 / t4= | 5: l5* / r5 / t5= | 6: l6* / r6 / t6="
+     " || Sound > Movement: ei! + vi* | Envelope: att ^ dec / sus rel | Pitch: cpit* cfin | ~Output: gain* / wd"},
     // ---- instruments that had the automatic tabs Main, More ...
     {"wtab", true,
      "Wave > Table: c:wt / c:tables / pos! | Scan: lamt lfoRate / penv pd | Unison: uni= det= width= | ~Output: gain*"
      " || Shape > Layers: sub= noise= | Filter: c:ftype / cut! + res* fenv* | Envelope: a ^ d / s r"},
     {"growl", true,
      "Tone > Oscillator: fm! + ratio shape / det sub | Vowel: va* vb* / q mouth | ~Output: gain* / wide tone"
-     " || Move > Move: depth! + mfm | Scrape: scr* / scrR | Squeal: sq* / sq1 sq2 | Bend: gl* / gt"
+     " || Move > Movement: c:lsh / c:rate | Reach: depth! + mfm | Scrape: scr* / scrR | Squeal: sq* / sq1 sq2 | Bend: gl* / gt"
      " || Dirt > Dirt: drive! + fold* / crush squash | Envelope: a ^ r"},
     {"psyb", true,
      "Bass > Oscillator: mix* sub* ph / bl bt | Filter: c:ft / cut! + res* fe kt | Filter shape: fa ^ fd / fs fc | Amp: aa ^ ad ar / as ac"
      " || Punch > Tick and gate: c:go / c:snap / tk* gt* | Drive: ld* drv sat | Velocity: vl= vc= | ~Output: lv* / lc"
      " || Roll > Pattern: c:pon / c:pdv / c:ppk | Accent: acc* | Pitch: c:oc / c:so / c:rt"},
     {"crk", true,
-     "Pattern: c:@tuning / spd! + ns* len* | Levels: l1= l2= l3= | Shape: shp | ~Output: mix*"},
+     "Pattern > Pattern: c:md / c:kf / spd! + ns* len* | Levels: l1 l2 l3 l4 / l5 l6 l7 l8 | Feel: shp= sm= sw= | Chance: rl= rt= seed= | ~Output: mix*"
+     " || Sound > Sound: c:wv / c:oc / c:rtg | Colour: tone! + det* sub* | Envelope: att ^ rel | Velocity: vs"
+     " || Space > 3D: spr* dep | Phaser: pha* phr phf"},
     {"rmat", true,
      "Object > Shape: c:shape / modes= size= | Material: mat! / inh + damp* / bright | Ring: bloom / mute | Ratios: free1= free2= free3= free4= + free5= free6= free7= free8="
      " || Play > Exciter: c:exc / c:mode / hard* noise bpres bspd | Where: strike= pick= pwid= | Voice: voices= glide= tune= fine= | Pitch: c:ksrc / c:knote / c:ksrcT | ~Output: lv* / mix"},
@@ -294,9 +297,10 @@ const Line kLines[] = {
     {"drums", true, "Sound: c:pad:type / c:pad:kp / c:pad:chk | Pad: pad:tune! + pad:dec* pad:tone pad:pan pad:lvl* | ~Kit: gain*"},
     {"vxkit", true, "Pad: tune! + dec lvl* | Listening: c:lat / thr= | ~Kit: gain*"},
     {"sbass", true,
-     "Tone: shp! + h2* h3* / ss | Envelope: att ^ dec / sus rel | Dirt: drv* asy | Top: oct= tp= | Range: lc [] cut | ~Output: wid"},
+     "Tone > Tone: c:wv / shp! + h2* h3* / ss | Envelope: att ^ dec / sus rel | Dirt: drv* asy | Top: oct= tp= | Range: lc [] cut | ~Output: wid"
+     " || Pitch and level > Pitch: pa! + pt* / oc | Glide: c:gm / gl* | Start: c:rt / ph | Level: vs* kt"},
     {"sampler", true,
-     "Source > Sample: c:buf / c:mode / c:zones | Range: c:rev c:loop / start [] end | Filter: c:ftype / cut! + res* fenv* | LFO: lfor / lfoa | ~Output: gain* / tune"
+     "Source > Sample: c:buf / c:mode / c:zones | Range: c:rev c:loop / start [] end | Filter: c:ftype / cut! + res* fenv* | Envelope: a ^ d / s r | LFO: lfor / lfoa | ~Output: gain* / tune"
      " || Grains > Grains: pos! + size* dens* | Motion: scan* | Scatter: spray / prand"},
     {"bball", true,
      "Ball > Ball: c:bmode / c:hold / grav! + fric* | Motion: speed* life / mass rdir | Rhythm: c:sync / c:ivl / c:auto | Height: vh"
@@ -411,13 +415,6 @@ std::vector<Tab> parse(const DeviceDef& d, const std::string& text, std::vector<
             else if (!w.empty() && w.back() == '*') { cell.job = 0; w.pop_back(); }
             else if (!w.empty() && w.back() == '=') { cell.job = 3; w.pop_back(); }  // a one-line slider
             else if (!w.empty() && w.back() == '-') w.pop_back();
-            // an old choice carries its whole tip text as the key; a line names it by a short alias
-            if (cell.choice && !w.empty() && w[0] == '@') {
-              static const std::pair<const char*, const char*> kAlias[] = {{"@tuning", "Off: Speed sets"}};
-              for (auto& [alias, start] : kAlias)
-                if (w == alias)
-                  for (auto& c : d.choices) if (c.k.rfind(start, 0) == 0) { w = c.k; break; }
-            }
             cell.k = w;
             const bool there = w == kToolsCell ? hasTools(d) : cell.choice ? d.choice(w) != nullptr : d.param(w) != nullptr;
             const std::string id = (cell.choice ? "c:" : "") + w;
