@@ -381,6 +381,7 @@ static DeviceDef readDef(const Json& j, bool inst) {
           if (d.presets[k].name == q.name && settingsText(p->a[k]) == settingsText(x)) q.twin = (int)k;
       d.presets.push_back(q);
     }
+  if (d.type == "ftrack") d.lists = {"ch", "mm", "mn"};  // its chains, what the macros move, their names: no preset has them
   makeTabs(d, j.find("tabs"), j.find("sec"));
   if (d.tabs.empty()) d.tabs.push_back(Tab{"Main", "", {}});
   applyDesign(d);
@@ -656,6 +657,11 @@ bool DeviceState::same(const DeviceState& o) const {
   return true;
 }
 
+// Numbers without a dial that a device's own picture sets: a preset sets them too (Vector Delay's range and emitter).
+static bool onPicture(const std::string& type, const std::string& key) {
+  return type == "vdelay" && (key == "x0" || key == "x1" || key == "y0" || key == "y1" || key == "ex" || key == "ey");
+}
+
 void DeviceState::apply(const DeviceDef& d, const Preset& p) {
   if (p.full.isObj()) {
     curves.clear();
@@ -674,12 +680,13 @@ void DeviceState::apply(const DeviceDef& d, const Preset& p) {
   }
   for (auto& [k, x] : p.num)
     if (auto* q = d.param(k)) v[k] = std::clamp(x, std::min(q->lo, q->hi), std::max(q->lo, q->hi));
+    else if (!inst && onPicture(type, k)) v[k] = x;
   for (auto& [k, x] : p.text) s[k] = x;
   if (p.hasBands) bands = p.bands;
   if (!p.steps.empty()) for (size_t i = 0; i < steps.size(); ++i) steps[i] = p.steps[i % p.steps.size()];
   for (auto& k : d.lists) {  // an effect's curve, steps, second state: the preset's, and none where it has none
     auto it = p.lists.find(k);
-    if (it != p.lists.end()) nest[k] = it->second; else nest.erase(k);
+    if (it != p.lists.end()) nest[k] = it->second; else if (type != "ftrack") nest.erase(k);  // (a Rack keeps its chains)
   }
   curves.clear();  // a preset forgets what was drawn (Kick designer, Fractal)
   if (type == "crk") {
@@ -704,6 +711,8 @@ std::string presetLike(const DeviceDef& d, const DeviceState& s, bool loose) {
     DeviceState t = fresh;
     t.apply(d, q);
     for (auto& [k, x] : q.text) if (!k.empty() && k[0] == '_' && !s.s.count(k)) t.s.erase(k);  // the page's own marks, never read from a song
+    for (auto& [k, x] : q.num) if (!s.v.count(k) && !d.param(k)) t.v.erase(k);  // a song from before the picture set them
+    if (auto k = s.v.find("kill"); k != s.v.end()) t.v["kill"] = k->second;  // how often Echo Tape's loop was emptied
     if (t.v != s.v || t.s != s.s || t.curves != s.curves || t.bands != s.bands || t.steps != s.steps || t.nest.size() != s.nest.size()) continue;
     for (auto a = t.nest.cbegin(), b = s.nest.cbegin(); fits && a != t.nest.cend(); ++a, ++b) fits = a->first == b->first && fm::equal(a->second, b->second);
     if (fits) { best = q.id; most = says; }

@@ -58,6 +58,26 @@ double DuckGraph::gainAfter(const DeviceState& s, const DeviceDef& d, double ms)
   return 1 - amt * std::pow(e, std::exp2(s.get(d, "cv") / 100 * 1.5));
 }
 
+void DuckGraph::lines(SkCanvas* c, const SkRect& r) const {
+  if (!fLive || !fHave) return;
+  auto y = [&](float db) { return r.top() + r.height() * std::clamp(db / kFloorDb, 0.f, 1.f); };
+  auto X = [&](int i) { return r.right() - r.width() * (fHave - 1 - i) / float(N - 1); };
+  auto at = [&](const float* v, int i) { return v[(fAtI + N - fHave + i) % N]; };
+  SkPathBuilder k, g;
+  k.moveTo(X(0), r.bottom());
+  for (int i = 0; i < fHave; ++i) {
+    k.lineTo(X(i), y(at(fK, i)));
+    i ? g.lineTo(X(i), y(at(fG, i))) : g.moveTo(X(i), y(at(fG, i)));
+  }
+  k.lineTo(X(fHave - 1), r.bottom()).close();
+  c->drawPath(k.detach(), fill(withAlpha(src.color, 0.45f)));
+  SkPath line = g.detach();
+  SkPathBuilder f(line);
+  f.lineTo(X(fHave - 1), r.top()).lineTo(X(0), r.top()).close();
+  c->drawPath(f.detach(), fill(withAlpha(own.color, 0.14f)));
+  c->drawPath(line, pen(own.color, 1.8f));
+}
+
 void DuckGraph::draw(SkCanvas* c, const SkRect& r, const PicArgs& a, float rightInset) {
   const float T = r.top() + 20, B = r.bottom() - 4, H = B - T, W = r.width();
   const SkColor ink = a.th.ink;
@@ -105,21 +125,7 @@ void DuckGraph::draw(SkCanvas* c, const SkRect& r, const PicArgs& a, float right
     return;
   }
   for (float db : {-12.f, -24.f, -36.f, -48.f}) c->drawLine(r.left(), y(db), r.right(), y(db), pen(withAlpha(ink, 0.07f), 1));
-  auto X = [&](int i) { return r.right() - W * (fHave - 1 - i) / float(N - 1); };
-  auto at = [&](const float* v, int i) { return v[(fAtI + N - fHave + i) % N]; };
-  SkPathBuilder k, g;
-  k.moveTo(X(0), B);
-  for (int i = 0; i < fHave; ++i) {
-    k.lineTo(X(i), y(at(fK, i)));
-    i ? g.lineTo(X(i), y(at(fG, i))) : g.moveTo(X(i), y(at(fG, i)));
-  }
-  k.lineTo(X(fHave - 1), B).close();
-  c->drawPath(k.detach(), fill(withAlpha(src.color, 0.45f)));
-  SkPath line = g.detach();
-  SkPathBuilder f(line);
-  f.lineTo(X(fHave - 1), T).lineTo(X(0), T).close();
-  c->drawPath(f.detach(), fill(withAlpha(own.color, 0.14f)));
-  c->drawPath(line, pen(own.color, 1.8f));
+  lines(c, SkRect::MakeLTRB(r.left(), T, r.right(), B));
   SkPaint dash = pen(withAlpha(ink, 0.55f), 1);
   const SkScalar on[] = {4, 3};
   dash.setPathEffect(SkDashPathEffect::Make(on, 0));

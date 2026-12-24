@@ -541,6 +541,9 @@ void satHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&
 
 }  // namespace
 
+void lastFxPics(std::map<std::string, InstPic>& o);  // fx_pics5.cpp: Echo Tape, Vector Delay, Voice
+void duckAndHolePics(std::map<std::string, InstPic>& o);  // fx_pics6.cpp
+void bounceAndRackPics(std::map<std::string, InstPic>& o);  // fx_pics7.cpp
 void moreFxPics(std::map<std::string, InstPic>& o);  // fx_pics2.cpp: the filters, Limiter, Gate, Glue, Drive, Chorus, Phaser
 
 const InstPic* fxPic(const std::string& type) {
@@ -558,6 +561,9 @@ const InstPic* fxPic(const std::string& type) {
     o["clip"] = {260, clipPaint, clipHandles};
     o["sat"] = {300, satPaint, satHandles};
     moreFxPics(o);
+    lastFxPics(o);
+    duckAndHolePics(o);
+    bounceAndRackPics(o);
     return o;
   }();
   auto it = m.find(type);

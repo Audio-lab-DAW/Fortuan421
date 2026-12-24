@@ -1285,6 +1285,261 @@ int main(int argc, char** argv) {
         const bool a2 = steps("arp", ar, "shl") && ar.steps[0].tr == 0 && ar.steps[7].tr == 7 && steps("arp", ar, "clr") && ar.steps[3].tr == 0 && ar.steps.size() == 16;
         check(a1 && a2, "Arpeggiator: only the steps inside the pattern's length move round");
       }
+      // Echo Tape, Vector Delay, Voice: a grab point of every way they can stand moves its value inside its dial
+      {
+        const SkSize box = SkSize::Make(300, 202);
+        auto grabs = [&](const DeviceDef& d, const DeviceState& s0, const char* how) {
+          const SkSize box = SkSize::Make(fxPic(d.type)->width, 202);
+          std::vector<PicHandle> hs;
+          fxPic(d.type)->handles(d, s0, box, PicUi{}, hs);
+          int bad = 0;
+          for (auto& h : hs) {
+            bool moved = false;
+            if (h.x < 0 || h.x > box.width() || h.y < 0 || h.y > box.height()) { ++bad; std::printf("     %s, %s: grab point %s stands at %.0f, %.0f\n", d.name.c_str(), how, h.id.c_str(), h.x, h.y); }
+            for (SkPoint by : {SkPoint{-40, 0}, SkPoint{40, 0}, SkPoint{0, -30}, SkPoint{0, 30}, SkPoint{-400, 300}, SkPoint{400, -300}}) {
+              DeviceState s = s0;
+              h.set(s, {h.x + by.x(), h.y + by.y()}, by);
+              moved = moved || !s.same(s0);
+              for (auto& [k, x] : s.v)
+                if (const ParamDef* q = d.param(k); q && (x < q->lo - 1e-9 || x > q->hi + 1e-9)) { ++bad; std::printf("     %s, %s: %s makes %s %g\n", d.name.c_str(), how, h.id.c_str(), k.c_str(), x); }
+              for (auto& [k, x] : s.s)
+                if (const ChoiceDef* c = d.choice(k); c && !c->check && x != (s0.s.count(k) ? s0.s.at(k) : x)) {
+                  bool known = false;
+                  for (auto& o : c->opts) known = known || o.first == x;
+                  if (!known) { ++bad; std::printf("     %s, %s: %s makes %s \"%s\"\n", d.name.c_str(), how, h.id.c_str(), k.c_str(), x.c_str()); }
+                }
+            }
+            if (!moved) { ++bad; std::printf("     %s, %s: grab point %s moves nothing\n", d.name.c_str(), how, h.id.c_str()); }
+          }
+          return bad ? 0 : (int)hs.size();
+        };
+        auto has = [&](const DeviceDef& d, const DeviceState& s, const char* id) {
+          std::vector<PicHandle> hs;
+          fxPic(d.type)->handles(d, s, box, PicUi{}, hs);
+          for (auto& h : hs) if (h.id == id) return std::optional<PicHandle>(h);
+          return std::optional<PicHandle>();
+        };
+        // ---- Echo Tape
+        const DeviceDef& et = *Catalog::get().fx("etape");
+        const InstPic* tape = fxPic("etape");
+        bool ok = tape && tape->twice;
+        for (const char* m : {"One", "Two", "Bounce", "Pattern"})
+          for (const char* sy : {"Free", "note", "dotted", "triplet"}) {
+            DeviceState s = DeviceState::fresh(et, "t");
+            s.s["mode"] = m; s.s["sync"] = sy; s.v["swing"] = 30; s.v["rep"] = 60;
+            ok = grabs(et, s, (std::string(m) + ", " + sy).c_str()) >= 5 && ok;
+          }
+        check(ok, "Echo Tape: every grab point works in all four modes and with every time");
+        DeviceState s = DeviceState::fresh(et, "t");
+        check(s.s["mode"] == "One" && !has(et, s, "k0") && has(et, s, "rep"), "Echo Tape: it starts with one echo");
+        s.s["mode"] = "Pattern";
+        std::vector<std::string> ks2;
+        const std::optional<PicHandle> k0 = has(et, s, "k0"), k3 = has(et, s, "k3");
+        check(k0 && k3 && !has(et, s, "k4"), "Echo Tape: a pattern starts with the engine's four echoes");
+        if (k0 && k3) {
+          const SkPoint free{(k0->x + has(et, s, "k1")->x) / 2, k0->y + 12};
+          check(tape->twice(et, s, box, free, ks2) && ks2 == std::vector<std::string>{"pat"} && s.nest["pat"].size() == 5 && s.nest["pat"].at(0).at(0).num() == 8 && s.nest["pat"].at(1).at(0).num() == 12,
+                "Echo Tape: a double-click puts an echo between two others, in order");
+          const std::optional<PicHandle> n1 = has(et, s, "k1");
+          check(n1 && tape->twice(et, s, box, {n1->x, n1->y}, ks2) && s.nest["pat"].size() == 4 && s.nest["pat"].at(1).at(0).num() == 16, "Echo Tape: a double-click on an echo takes it away");
+          for (int i = 0; i < 9; ++i) if (const auto h = has(et, s, "k0")) tape->twice(et, s, box, {h->x, h->y}, ks2);
+          check(s.nest["pat"].size() == 1, "Echo Tape: the last echo stays");
+        }
+        int sets = 0;
+        for (auto& q : et.presets) {
+          if (q.id.rfind("p-", 0) != 0) continue;
+          const DeviceState g = [&] {
+            fm::ObjBuilder t;
+            t.set(fm::key("fx"), fm::makeArr(std::vector<fm::Value>{newDevice(et, "e", q)}));
+            const auto all = devicesOfTrack(t.build());
+            return all.empty() ? DeviceState() : all[0];
+          }();
+          DeviceState emptied = g;
+          emptied.v["kill"] = 3;
+          if (g.s.count("mode") && g.s.at("mode") == "Pattern" && g.nest.count("pat") && fm::equal(g.nest.at("pat"), q.lists.at("pat")) && presetLike(et, g, false) == q.id && presetLike(et, emptied, false) == q.id) ++sets;
+          else std::printf("     Echo Tape preset %s comes back as \"%s\"\n", q.id.c_str(), presetLike(et, g, false).c_str());
+        }
+        check(sets == 6, "Echo Tape: six presets bring their own pattern, and the song keeps it");
+        DeviceState i1 = DeviceState::fresh(et, "t");
+        i1.s["mode"] = "One"; i1.s["sync"] = "Free";
+        const bool one = vshape::idle("etape", i1, "timeR") && vshape::idle("etape", i1, "patlen") && !vshape::idle("etape", i1, "time") && vshape::idle("etape", i1, "note");
+        i1.s["mode"] = "Pattern";
+        check(one && vshape::idle("etape", i1, "time") && !vshape::idle("etape", i1, "patlen"), "Echo Tape: the settings of the other modes are drawn pale");
+        // ---- Vector Delay
+        const DeviceDef& vd = *Catalog::get().fx("vdelay");
+        const InstPic* vec = fxPic("vdelay");
+        ok = vec && vec->tap && vec->twice && vec->move && vec->song;
+        for (int k = 0; k < 4; ++k) {
+          DeviceState q = DeviceState::fresh(vd, "t");
+          if (k & 1) q.s["em"] = "1";
+          if (k & 2) { q.s["sync"] = "free"; q.v["ax"] = -60; q.v["ay"] = 0; q.v["ad"] = -100; q.v["sc"] = 160; }
+          ok = grabs(vd, q, ("way " + std::to_string(k)).c_str()) >= (k & 1 ? 9 : 6) && ok;
+        }
+        check(ok, "Vector Delay: every grab point works, with the emitter and without");
+        DeviceState q = DeviceState::fresh(vd, "t");
+        const float mx = box.width() / 2;
+        ks2.clear();
+        const std::optional<PicHandle> right = has(vd, q, "ax");
+        check(right && vec->tap(vd, q, box, {box.width() - 24, right->y - 6}, ks2) && ks2 == std::vector<std::string>{"menu:tx"} && !vec->tap(vd, q, box, {mx - 40, right->y + 30}, ks2), "Vector Delay: a click on a word opens its list");
+        ks2.clear();
+        check(!has(vd, q, "gun") && vec->twice(vd, q, box, {mx - 50, right ? right->y + 24 : 90}, ks2) && has(vd, q, "gun") && q.v["ex"] < -.2 && q.v["ey"] < -.1, "Vector Delay: a double-click puts the emitter there");
+        const std::optional<PicHandle> gun = has(vd, q, "gun");
+        check(gun && std::fabs(gun->x - (mx - 50)) < 3 && vec->twice(vd, q, box, {gun->x, gun->y}, ks2) && !has(vd, q, "gun"), "Vector Delay: a double-click on the emitter takes it away");
+        q.v["x0"] = .5; q.v["x1"] = .8; q.v["num"] = 8;
+        bool in = true;
+        const auto dots = sound::echoes(q.v, q.s, 145);
+        for (auto& d : dots) in = in && d.x >= -1.01f && d.x <= 1.01f && d.start > 0 && d.start <= 4.01f && d.a >= 0;
+        check(dots.size() == 8 && in, "Vector Delay: the picture shows the echoes the effect plays");
+        q.v["mix"] = 100;
+        DeviceState still = DeviceState::fresh(vd, "t");
+        for (const char* k : {"ax", "ay", "ad", "as", "am", "flow", "grav", "mag", "fine", "glide"}) if (vd.param(k)) still.v[k] = std::max(0., vd.param(k)->lo);
+        still.s["sync"] = "1/4";
+        const auto same = sound::echoes(still.v, still.s, 120);
+        bool half = !same.empty();
+        for (auto& d : same) half = half && std::fabs(d.start - .5) < .02;
+        check(half, "Vector Delay: with no amounts every echo comes after the set time");
+        if (!vd.presets.empty()) q.apply(vd, vd.presets[0]);
+        check(q.v["x0"] == 0 && q.v["x1"] == 1 && q.v["ex"] == 0 && presetLike(vd, q, false) == vd.presets[0].id, "Vector Delay: a preset puts the range and the emitter back");
+        q.v.erase("x0"); q.v.erase("x1"); q.v.erase("y0"); q.v.erase("y1"); q.v.erase("ex"); q.v.erase("ey");
+        check(presetLike(vd, q, false) == vd.presets[0].id, "Vector Delay: a song without a range still knows its preset");
+        // ---- Voice
+        const DeviceDef& vo = *Catalog::get().fx("voice");
+        const InstPic* vox = fxPic("voice");
+        ok = vox && vox->tap;
+        int seen = 0;
+        for (auto& pr : vo.presets) {
+          DeviceState g = DeviceState::fresh(vo, "t");
+          g.apply(vo, pr);
+          const int n = grabs(vo, g, pr.id.c_str());
+          ok = ok && n >= 5;
+          seen = std::max(seen, n);
+        }
+        check(ok && seen == 8, "Voice: every grab point works in every preset, the whole choir has eight");
+        DeviceState g = DeviceState::fresh(vo, "t");
+        ks2.clear();
+        check(vox->tap(vo, g, box, {20, 9}, ks2) && vox->tap(vo, g, box, {120, 9}, ks2) && ks2 == std::vector<std::string>({"menu:ch", "menu:scaleN"}), "Voice: a click on the character or the scale opens its list");
+        g.v["corr"] = 0; g.v["pitch"] = 0;
+        const std::optional<PicHandle> pull = has(vo, g, "corr");
+        bool more = false;
+        if (pull) for (float y : {-40.f, 40.f}) { DeviceState t = g; pull->set(t, {pull->x, pull->y + y}, {0, y}); more = more || t.v["corr"] == 100; }
+        check(more, "Voice: pulling the line to the note tunes it");
+        // ---- Ducker
+        const DeviceDef& du = *Catalog::get().fx("duck");
+        const InstPic* ducks = fxPic("duck");
+        const SkSize duckBox = SkSize::Make(ducks ? ducks->width : 250, 202);
+        ok = ducks && ducks->tap && ducks->over;
+        for (auto& pr : du.presets) { DeviceState t = DeviceState::fresh(du, "t"); t.apply(du, pr); ok = grabs(du, t, pr.id.c_str()) >= 6 && ok; }
+        for (const char* fo : {"all", "low", "band", "high", "spec"})
+          for (double la : {0., 10.}) {
+            DeviceState t = DeviceState::fresh(du, "t");
+            t.s["fo"] = fo; t.v["la"] = la; t.v["at"] = la ? 0 : 50; t.v["hd"] = la ? 0 : 500; t.v["rl"] = la ? 10 : 1500; t.v["amt"] = la ? 100 : 0;
+            const bool focus = fo != std::string("all") && fo != std::string("spec");
+            ok = grabs(du, t, fo) == (focus ? 7 : 6) && ok;
+          }
+        check(ok, "Ducker: every grab point works in every preset and at both ends of its dials");
+        {
+          DeviceState t = DeviceState::fresh(du, "t");
+          std::vector<PicHandle> hs;
+          ducks->handles(du, t, duckBox, PicUi{}, hs);
+          DeviceState low = t;
+          hs[0].set(low, {hs[0].x, hs[0].y + 500}, {0, 500});
+          ks2.clear();
+          check(hs[0].id == "hd" && low.v["amt"] == 100 && low.v["hd"] == t.v["hd"] && ducks->tap(du, t, duckBox, {30, 202 - 34}, ks2) && ks2 == std::vector<std::string>{"menu:fo"},
+                "Ducker: the floor pulled down is Amount alone, a click on what it hears opens its list");
+        }
+        // ---- Black Hole
+        const DeviceDef& bh = *Catalog::get().fx("bhole");
+        const InstPic* holes = fxPic("bhole");
+        ok = holes && holes->tap;
+        for (auto& pr : bh.presets) { DeviceState t = DeviceState::fresh(bh, "t"); t.apply(bh, pr); ok = grabs(bh, t, pr.id.c_str()) >= 1 && ok; }
+        for (const char* pol : {"Black", "White"})
+          for (double mass : {0., 60., 150.}) {
+            DeviceState t = DeviceState::fresh(bh, "t");
+            t.s["pol"] = pol; t.v["mass"] = mass; t.v["orbits"] = 6; t.v["cap"] = 60; t.v["hawk"] = -20;
+            const int n = grabs(bh, t, (std::string(pol) + std::to_string((int)mass)).c_str());
+            ok = ok && (mass == 0 ? n >= 1 : pol == std::string("White") ? n >= 6 : n >= 9);
+          }
+        check(ok, "Black Hole: every grab point works in every preset, black, white, light and heavy");
+        {
+          DeviceState t = DeviceState::fresh(bh, "t");
+          t.s["hsync"] = "Note"; t.s["hnote"] = "1/8";
+          const std::optional<PicHandle> hor = has(bh, t, "hor");
+          DeviceState later = t, sooner = t;
+          if (hor) { hor->set(later, {hor->x + 60, hor->y}, {60, 0}); hor->set(sooner, {hor->x - 60, hor->y}, {-60, 0}); }
+          auto rank = [](const std::string& n) { return n == "1/1" ? 0 : n == "1/2" ? 1 : n == "1/4" ? 2 : n == "1/8" ? 3 : n == "1/16" ? 4 : n == "1/32" ? 5 : 6; };
+          ks2.clear();
+          check(hor && rank(later.s["hnote"]) < 3 && rank(sooner.s["hnote"]) > 3 && later.v["hor"] == t.v["hor"] && holes->tap(bh, t, box, {20, 9}, ks2) && ks2 == std::vector<std::string>{"menu:pol"},
+                "Black Hole: with a note value the horizon goes from note to note, a click on its name chooses black or white");
+        }
+        // ---- Bouncy Notes
+        const DeviceDef& bn = *Catalog::get().fx("bnotes");
+        const InstPic* balls = fxPic("bnotes");
+        ok = balls && balls->tap;
+        for (auto& pr : bn.presets) { DeviceState t = DeviceState::fresh(bn, "t"); t.apply(bn, pr); ok = grabs(bn, t, pr.id.c_str()) >= 4 && ok; }
+        for (const char* sy : {"off", "1/16", "1 bar"})
+          for (const char* mo : {"free", "steady", "half", "third", "round"})
+            for (const char* au : {"0", "1"}) {
+              DeviceState t = DeviceState::fresh(bn, "t");
+              t.s["sync"] = sy; t.s["bmode"] = mo; t.s["auto"] = au; t.v["rdir"] = 50;
+              ok = grabs(bn, t, (std::string(sy) + ", " + mo + ", " + au).c_str()) >= 5 && ok;
+            }
+        check(ok, "Bouncy Notes: every grab point works in every preset, free and on the song's beat");
+        {
+          DeviceState t = DeviceState::fresh(bn, "t");
+          const bool one = has(bn, t, "grav") && !has(bn, t, "sync") && !has(bn, t, "ivl") && vshape::idle("bnotes", t, "bmode") && vshape::idle("bnotes", t, "prate") && vshape::idle("bnotes", t, "r2");
+          t.s["sync"] = "1/4"; t.s["bmode"] = "steady"; t.s["auto"] = "1"; t.s["pg2"] = "4";
+          check(one && !has(bn, t, "grav") && has(bn, t, "sync") && !has(bn, t, "fric") && has(bn, t, "ivl") && vshape::idle("bnotes", t, "grav") && vshape::idle("bnotes", t, "fric") && !vshape::idle("bnotes", t, "prate") &&
+                    !vshape::idle("bnotes", t, "r2"),
+                "Bouncy Notes: what does nothing in this way of bouncing has no grab point and a pale control");
+          ks2.clear();
+          bool cells = true;
+          for (int i = 0; i < 8; ++i) cells = balls->tap(bn, t, box, {28 + i * 35.f, 202 - 16}, ks2) && ks2.back() == "menu:pg" + std::to_string(i) && bn.choice("pg" + std::to_string(i)) && cells;
+          check(cells && bn.choice("prate") && bn.choice("r2") && bn.choice("r3") && bn.choice("r4"), "Bouncy Notes: a click on a chord step opens its list, and the next balls have theirs");
+          int chords = 0;
+          for (auto& pr : bn.presets) { DeviceState u = DeviceState::fresh(bn, "t"); u.apply(bn, pr); if (presetLike(bn, u, false) == pr.id) ++chords; }
+          check(chords == (int)bn.presets.size(), "Bouncy Notes: every preset knows itself with the new choices");
+        }
+        // ---- Rack
+        const DeviceDef& ra = *Catalog::get().fx("ftrack");
+        const InstPic* rack = fxPic("ftrack");
+        {
+          DeviceState t = DeviceState::fresh(ra, "t");
+          ks2.clear();
+          check(rack && grabs(ra, t, "empty") == 0 && rack->tap(ra, t, box, {150, 112}, ks2) && ks2 == std::vector<std::string>{"open:rack"}, "Rack: an empty one has nothing to take hold of, a click opens its window");
+          auto chain = [](const char* n, double g, double pan) {
+            fm::ObjBuilder b;
+            b.set(fm::key("id"), fm::Value::str(std::string("ch") + n));
+            b.set(fm::key("n"), fm::Value::str(n));
+            b.set(fm::key("g"), fm::Value::num(g));
+            b.set(fm::key("pan"), fm::Value::num(pan));
+            b.set(fm::key("m"), fm::Value::boolean(false));
+            b.set(fm::key("s"), fm::Value::boolean(false));
+            b.set(fm::key("fx"), fm::makeArr({newFx(*Catalog::get().fx("filter"), "f1"), newFx(*Catalog::get().fx("delay"), "f2")}));
+            return b.build();
+          };
+          std::vector<fm::Value> xs;
+          for (int i = 0; i < 9; ++i) xs.push_back(chain(("Chain " + std::to_string(i + 1)).c_str(), i == 0 ? -60 : i == 1 ? 12 : -i, i == 0 ? -1 : i == 1 ? 1 : 0));
+          bool all = true;
+          for (size_t n : {1, 2, 4, 7, 9}) {
+            t.nest["ch"] = fm::makeArr(std::vector<fm::Value>(xs.begin(), xs.begin() + (long)n));
+            all = grabs(ra, t, (std::to_string(n) + " chains").c_str()) == (int)std::min<size_t>(n, 7) * 2 && all;
+          }
+          check(all, "Rack: every chain has its level and its place to take hold of");
+          t.nest["ch"] = fm::makeArr({xs[2], xs[3]});
+          const std::optional<PicHandle> g1 = has(ra, t, "g1");
+          DeviceState u = t;
+          if (g1) g1->set(u, {g1->x - 25, g1->y}, {-25, 0});
+          check(g1 && u.nest["ch"].at(1).get("g").num() < -6 && u.nest["ch"].at(0).get("g").num() == -2 && u.nest["ch"].at(1).get("fx").size() == 2, "Rack: a level moves its own chain and leaves the devices");
+          ks2.clear();
+          check(rack->tap(ra, u, box, {20, 40}, ks2) && ks2 == std::vector<std::string>{"ch"} && u.nest["ch"].at(0).get("m").boolean() && rack->tap(ra, u, box, {20, 40}, ks2) && !u.nest["ch"].at(0).get("m").boolean(),
+                "Rack: a click on M silences a chain, another brings it back");
+          check(paramsEntry("t1", 0, u, "ch").find("\"ch\":[{") != std::string::npos && liveText(u, "ch"), "Rack: a moved level is heard at once");
+          fm::ObjBuilder tr;
+          tr.set(fm::key("fx"), fm::makeArr({fxValue(fm::Value(), u)}));
+          const auto back = devicesOfTrack(tr.build());
+          check(back.size() == 1 && fm::equal(back[0].nest.at("ch"), u.nest["ch"]), "Rack: the song keeps the chains");
+        }
+      }
       const InstPic* kp = fxPic("kstone");
       DeviceState ks = kd ? DeviceState::fresh(*kd, "k2") : DeviceState();
       setPicKey(4, "dorian");

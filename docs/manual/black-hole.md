@@ -4,6 +4,13 @@ Black Hole is an effect that makes long sounds short. A pad or a long reverb tai
 
 (Source of every number below: docs/black-hole-device.md, the contract. The recipes are starting points to tune by ear, not final presets.)
 
+## In Fortuan (the native app, from 1.851)
+- The picture shows one hit and what becomes of it. Its 24 bands stand one above the other, low at the foot and high at the top. They stay for **Stable orbit**, then fall towards the dashed horizon: lower, darker and softer. The hole is as large as **Mass**: drag its top up and down.
+- Drag the horizon sideways for **Horizon** (with a note value it goes from note to note), the highest band's end for **Tilt**, the ring at the start for **Stable orbit**, the ring in the middle of the fall for **Redshift**.
+- The lower part shows how loud it is on the way. Drag the ring on the line for **Plunge** (up and down) and **Edge** (sideways), its end for **Depth**. The points at the foot are off: pull one up for **Capture** (the loop in orbit, sideways its period) or **Radiation** (what comes back). With **Orbits** the first copy of the attack can be dragged for **Gap** and **Fade**.
+- Click the words "Black hole" to turn it into a white one: the picture then runs the other way, into the next hit.
+- The rest of this guide was written for the old web app; what it says about the panel can look different here.
+
 ## The idea in one minute
 1. Each hit or note in the sound is a trigger. Black Hole listens for them.
 2. After a short moment (Stable orbit) the sound starts to fall: it fades out over a time you set (Horizon).

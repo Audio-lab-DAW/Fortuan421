@@ -79,8 +79,9 @@ bool PictureView::tick(double t) {
   if (fDuck) {
     if (t - fEqDrawn < 1 / 31.0 || !window()->beat(t)) return true;
     fEqDrawn = t;
-    invalidate();
-    return fDuck->step(t);
+    const bool more = fDuck->step(t);
+    if (fInst && fInst->over && more) View::invalidate(); else invalidate();  // what stands still is kept
+    return more;
   }
   if (!fEq) return moveTick(t);
   if (t - fEqDrawn < 1 / 31.0 || !window()->beat(t)) return true;  // at most 30 pictures a second, on the window's beat

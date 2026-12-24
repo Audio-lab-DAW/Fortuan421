@@ -81,8 +81,11 @@ struct InstPic {
   int (*pitchAt)(const DeviceState&, SkSize, SkPoint) = nullptr;  // the note a click there plays (a key, a pad), -1 = none; unset: hearPitch
   // what moves while it plays, drawn over the still picture (a.heard is set). Keep it cheap: up to 30 times a second. Null: nothing moves
   void (*move)(SkCanvas*, SkSize, const PicArgs&, const PicUi&) = nullptr;
+  bool song = false;     // an effect's: it moves while the song plays, whatever the notes are (a.heard->rep(0) = the song's place in beats)
   // a measuring device (gauge.h): what changes while sound passes, drawn over the still picture; paint() draws it too unless a.under
   void (*live)(SkCanvas*, SkSize, const PicArgs&, const PicUi&) = nullptr;
+  // the Ducker: what its reports change, drawn over the still picture while they come (a.duck); paint() is what stands still
+  void (*over)(SkCanvas*, SkSize, const PicArgs&, const PicUi&) = nullptr;
   // where the song is in what the picture shows (a curve's cycle, a row of steps), drawn over the still picture while the song
   // moves: place = that spot, 0..1, or -1 for none; head = draws it and gives the box it takes (null canvas: only the box)
   double (*place)(const DeviceDef&, const DeviceState&, const PicClock&) = nullptr;

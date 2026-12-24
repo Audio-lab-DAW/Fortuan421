@@ -38,13 +38,6 @@ float hash(int i) {
   return (h & 0xFFFF) / 65535.f;
 }
 
-double beatsOf(const std::string& s) {
-  static const struct { const char* k; double b; } N[] = {{"1/32", .125}, {"1/16", .25}, {"1/16 dotted", .375}, {"1/8 triplet", 1. / 3}, {"1/8", .5},
-      {"1/8 dotted", .75}, {"1/4 triplet", 2. / 3}, {"1/4", 1}, {"1/4 dotted", 1.5}, {"1/2", 2}, {"1 bar", 4}, {"2 bars", 8}};
-  for (const auto& n : N) if (s == n.k) return n.b;
-  return 0;
-}
-double beatSecs() { return 60 / std::max(20., picTempo()); }
 
 void bar(SkCanvas* c, float x0, float x1, float y, float h, SkColor col) {
   c->drawRoundRect(SkRect::MakeLTRB(x0, y - h / 2, std::max(x0 + 2.5f, x1), y + h / 2), 2, 2, fill(col));
@@ -67,10 +60,10 @@ struct Time {
     loMs = lo(d, "ms", 0); hiMs = hi(d, "ms", 2000);
     sync = v.text("sync", "off");
     if (const ChoiceDef* q = d.choice("sync"))
-      for (auto& o : q->opts) if (const double b = beatsOf(o.first); b > 0) notes.push_back({o.first, b * beatSecs()});
-    sec = synced() ? beatsOf(sync) * beatSecs() : v("ms", dflt) / 1000;
+      for (auto& o : q->opts) if (const double b = noteBeats(o.first); b > 0) notes.push_back({o.first, b * beatSecs()});
+    sec = synced() ? noteBeats(sync) * beatSecs() : v("ms", dflt) / 1000;
   }
-  bool synced() const { return beatsOf(sync) > 0; }
+  bool synced() const { return noteBeats(sync) > 0; }
   std::string says() const { return synced() ? sync + " note" : msText(sec); }
   std::vector<std::string> keys() const { return {"ms", "c:sync"}; }
   void set(DeviceState& s, double to) const {
@@ -90,7 +83,7 @@ struct Axis {
   void lines(SkCanvas* c, const PicArgs& a, float T, float B) const {
     float last = L + 8;
     for (const char* n : {"1/16", "1/8", "1/4", "1/2", "1 bar", "2 bars"}) {
-      const double s = beatsOf(n) * beatSecs();
+      const double s = noteBeats(n) * beatSecs();
       if (s > most || x(s) - last < 20) continue;
       last = x(s);
       vline(c, last, T, B, stroke(white(.07f), 1));
@@ -228,7 +221,7 @@ struct QuantBox {
   static constexpr double kPlayed[6] = {.42, 1.72, 2.3, 4.08, 5.45, 6.6};  // where the example notes are played, in grid steps
   QuantBox(const V& v, SkSize z) {
     L = 12; R = z.width() - 12; T = 32; B = z.height() - 34; w = (R - L) / 8;
-    amt = v("amt", 100) / 100; sw = v("swing", 0) / 100; forg = v("forg", 0) / 100; grid = std::max(.125, beatsOf(v.text("grid", "1/16")));
+    amt = v("amt", 100) / 100; sw = v("swing", 0) / 100; forg = v("forg", 0) / 100; grid = std::max(.125, noteBeats(v.text("grid", "1/16")));
   }
   double line(int i) const { return i + ((i & 1) ? sw * .5 : 0); }
   float x(double u) const { return L + w * (float)u; }
@@ -902,14 +895,14 @@ struct LfoBox {
     depth = v("depth", 50) / 100; hz = v("hz", 5.5); delay = v("delay", 0) / 1000; fade = v("fade", 0) / 1000;
     sync = v.text("sync", "off"); shape = v.text("shape", "sine"); uni = v.text("to", "pitch") != "pitch";
     if (const ChoiceDef* q = d.choice("sync"))
-      for (auto& o : q->opts) if (const double b = beatsOf(o.first); b > 0) notes.push_back({o.first, b * beatSecs()});
-    cyc = beatsOf(sync) > 0 ? beatsOf(sync) * beatSecs() : 1 / std::max(.05, hz);
+      for (auto& o : q->opts) if (const double b = noteBeats(o.first); b > 0) notes.push_back({o.first, b * beatSecs()});
+    cyc = noteBeats(sync) > 0 ? noteBeats(sync) * beatSecs() : 1 / std::max(.05, hz);
     const double need = std::max((delay + fade) * 1.15, std::min(cyc * 1.6, 8.));
     span = need <= 1.8 ? 2 : need <= 3.7 ? 4 : 9.5;
     mid = uni ? B : (T + B) / 2;
     half = uni ? B - T : (B - T) / 2;
   }
-  bool synced() const { return beatsOf(sync) > 0; }
+  bool synced() const { return noteBeats(sync) > 0; }
   float x(double s) const { return L + (R - L) * (float)clampd(s / span, 0, 1); }
   double secs(float px) const { return clampd((px - L) / (R - L), 0, 1) * span; }
   double rise(double s) const { return s < delay ? 0 : fade <= 0 ? 1 : std::min(1., (s - delay) / fade); }
@@ -1189,7 +1182,7 @@ struct ArpBox {
     oct = std::clamp((int)std::lround(v("oct", 1)), 1, 4);
     gate = v("gate", 80) / 100;
     swing = v("swing", 0) / 100;
-    rate = std::max(.125, beatsOf(v.text("rate", "1/16")));
+    rate = std::max(.125, noteBeats(v.text("rate", "1/16")));
     const std::string how = v.text("style", "up");
     std::vector<int> a;
     for (int o = 0; o < oct; ++o) for (int q : {0, 4, 7}) a.push_back(q + 12 * o);

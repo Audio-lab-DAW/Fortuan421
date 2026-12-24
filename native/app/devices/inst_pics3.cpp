@@ -5,6 +5,7 @@
 #include "../../dsp/al_fft.h"
 #include "devices/inst_pics_kit.h"
 #include "devices/inst_sound.h"
+#include "devices/pic_field.h"
 #include "include/core/SkBitmap.h"
 #include "include/core/SkImage.h"
 #include "json.h"
@@ -15,7 +16,6 @@ using fm::Value;
 
 namespace {
 std::function<std::vector<float>(const std::string&, double&)> gAudio;
-constexpr float kTwin = 26;  // the show / hide button covers this much of the picture's top right corner
 constexpr double kPi = 3.14159265358979;
 
 SkColor hsl(float h, float s, float l) {
@@ -225,14 +225,8 @@ void emitHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
   }
 }
 
-// ================================================================================================= the vector field of Vector Grain and Vector FM
-struct Field {
-  float fx0 = 22, fx1, fy0 = 10, fy1, bx = 10, by, wy0, wy1;
-  explicit Field(SkSize z) : fx1(z.width() - kTwin - 4), fy1(z.height() - 54), by(z.height() - 45), wy0(z.height() - 34), wy1(z.height() - 8) {}
-  float x(double v) const { return fx0 + (float)(v + 1) * .5f * (fx1 - fx0); }
-  float y(double v) const { return fy1 - (float)(v + 1) * .5f * (fy1 - fy0); }
-};
-struct Range { double x0, x1, y0, y1; };
+// ================================================================================================= the vector field of Vector Grain, Vector FM and Vector Delay
+}  // namespace
 Range rangeOf(const V& v) {
   Range r;
   r.x0 = clampd(v("x0", 0), 0, .96); r.x1 = clampd(v("x1", 1), r.x0 + .04, 1);
@@ -289,6 +283,7 @@ void rangeHandles(const V& v, const Field& G, SkColor ac, std::vector<PicHandle>
     o.push_back(std::move(h));
   }
 }
+namespace {
 void trails(SkCanvas* c, const Field& G, const std::vector<sound::Dot>& dots, SkColor (*col)(int)) {
   c->save();
   c->clipRect(SkRect::MakeLTRB(G.fx0 - 6, G.fy0 - 6, G.fx1 + 6, G.fy1 + 6));

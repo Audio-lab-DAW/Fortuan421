@@ -186,6 +186,7 @@ class DevicesDock : public ui::View {
   std::function<std::vector<std::pair<std::string, std::string>>()> samples;   // the Sampler: the song's own audio (id, name)
   std::function<void(std::function<void(const std::string& id)>)> loadSample;  // and a file for it
   std::function<void(const std::string& trackId)> zones, tablesEditor;         // the Sampler's Zones, Wavetable's and Ballistic's Tables
+  std::function<void(const std::string& trackId, const std::string& fxId)> rackWindow;  // a Rack's chains, devices and macros (rest/racks.cpp)
   std::function<std::vector<std::pair<std::string, std::string>>()> tables;    // the song's own wavetables (number, name)
   void tablesChanged();  // a table has another name or shape, or a cast is being made: the instrument on show says so
   // Ballistic's casts (rest/casts.cpp): the song's (number, name), what their list asks for (DeviceHost::castAsk), one from a file

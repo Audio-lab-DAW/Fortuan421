@@ -49,7 +49,7 @@ const Line kLines[] = {
      "Echo: feedback! + time* diff / c:sync | Tape: drive* wow* / rate tape | Tone: lowcut [] highcut | Stereo: width= | ~Output: mix* / duck / c:ping"},
     // ---- the large ones: tabs named after what they hold (the automatic tabs were called Main, More, Shape, Detail ...)
     {"etape", false,
-     "Echo > Machine: c:mach | Echo: c:sync / c:note / rep! + time* glide | Detail: drive= fade= tone= duck= duckr= | ~Output: blend* / level"
+     "Echo > Machine: c:mode / c:mach / c:empty | Echo: c:sync / c:note / rep! + time* glide | Detail: drive= fade= tone= duck= duckr= | ~Output: blend* / level"
      " || Tape > Warmth: c:wtype / warm* + lheat= oheat= age= | Drag: c:dshape / drag* + drate dlink | Tone: lowc [] highc"
      " || Stereo > Right side: c:noteR / timeR* offset | Width: spread* lean | Cross feed: xfeed* xbias"
      " || Pattern > Rhythm: c:patshape / c:patpan / patlen= swing= pulse= | Smear: c:splace / smear* + ssize | Lock: c:unlock"},
@@ -149,7 +149,8 @@ const Line kLines[] = {
      " || Echo > Echo: c:edel / echo! + efb* etr"},
     {"bnotes", false,
      "Bounce > Ball: c:bmode / grav! + speed* mass fric | Notes: life* len / voices | Velocity: vh vfade | Chance: rdir= rlen= range= seed="
-     " || Notes > Key: c:scale / c:tonic | Timing: c:sync / c:quant | Melody: c:walk / c:ivl | Harmony: c:harm | Play: c:auto c:thru"},
+     " || Notes > Key: c:scale / c:tonic | Timing: c:sync / c:quant | Melody: c:walk / c:ivl | Harmony: c:harm | Play: c:auto c:thru"
+     " || Chords > Chord steps: c:pg0 c:pg1 c:pg2 c:pg3 / c:pg4 c:pg5 c:pg6 c:pg7 / c:prate | Next balls: c:r2 / c:r3 / c:r4"},
     {"nrep", false,
      "Repeat: c:rate / count! + gate* | Feel: decay chance | Pattern: c:pat / steps= fills= rot="},
     {"nvel", false,

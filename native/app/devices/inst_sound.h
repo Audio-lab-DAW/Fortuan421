@@ -65,7 +65,7 @@ struct Dot {
   int slot = 0;                           // Emit: which emitter
   float x = 0, y = 0, a = 1;              // Emit: 0..1 and how loud; the others: -1..1 as they drive the sound
   float vx = 0, vy = 0, mass = .5f;       // Orbit: x, y, vx, vy as the ball flies
-  float start = 0, size = 0;              // Vector Grain: its piece of the sample
+  float start = 0, size = 0;              // Vector Grain: its piece of the sample. Vector Delay: its echo's seconds, its pan (-1..1)
   std::vector<std::pair<float, float>> trail;  // where it was, newest first
 };
 struct Operator { int slot = 0; bool heard = true; float hz = 0, index = 0; };
@@ -76,6 +76,7 @@ FmField fmField(bool orbit, const Vals& v, const Texts& s, const std::string& ba
 
 // the same, running: a held C3 whose particles go on moving. step() works out the next moment (no sound), set() takes new dials
 struct Swarm {
+  double beat = -1;                       // an effect's particles: the song's place; -1: they run by the clock
   virtual ~Swarm() = default;
   virtual void set(const Vals& v, const Texts& s) = 0;
   virtual void step(double seconds) = 0;
@@ -85,6 +86,9 @@ struct Swarm {
 std::shared_ptr<Swarm> emitSwarm(const Vals& v, const Texts& s);
 std::shared_ptr<Swarm> grainSwarm(const Vals& v, const Texts& s, double bpm);
 std::shared_ptr<Swarm> fieldSwarm(bool orbit, const Vals& v, const Texts& s, const std::string& balls, const std::string& masses);
+// Vector Delay's particles (a: how loud each one's echo is): a moment after the start, and running with the song
+std::vector<Dot> echoes(const Vals& v, const Texts& s, double bpm);
+std::shared_ptr<Swarm> echoSwarm(const Vals& v, const Texts& s, double bpm);
 // the dots of this step, each with the way it came (newest first)
 void follow(std::vector<Dot>& dots, std::map<int, Dot>& now);
 

@@ -65,6 +65,7 @@ struct DeviceHost {
   std::function<void(const DeviceState&, const std::string& key, const std::string& id)> useModel;
   // the Sampler's Zones window; the editor of the song's own wavetables, and their names (number, name)
   std::function<void()> zones, tablesEditor;
+  std::function<void(const std::string& id)> rackWindow;  // the Rack window of this Rack
   std::function<std::vector<std::pair<std::string, std::string>>()> tables;
   // Ballistic's casts (cast.h): the song's, the newest last (number, name); what the list asks for oscillator osc:
   // "own:<number>" = one of the app's own, "audio:<id>" = one from the song's audio, "file" = from a file, "blend" and "edit" = their windows; is one being made?
@@ -192,6 +193,7 @@ class PictureView : public ui::View {
   void invalidate() { fStill.stale = true; View::invalidate(); }  // the still picture too
   std::string from;                        // the name of the track the device listens to, for the picture's words
   void setClock(const PicClock& at);       // the song moved: only the strip its mark leaves and the one it reaches are drawn
+  void runs(double beat);                  // the same for a picture that moves with the song (InstPic::song)
   double place() const { return fPlace; }  // -1 = no mark
   int movePaints = 0;                      // tests: how often each was drawn
   int stillPaints() const { return fPaints + fStill.paints; }
@@ -223,7 +225,7 @@ class PictureView : public ui::View {
   Moving fMove;
   StillCopy fStill;
   int fPaints = 0;
-  double fPlace = -1;
+  double fPlace = -1, fRan = -1, fRanAt = -1;  // fRan: the song's place at the last runs(), and when that was
   PicUi fUi;
   std::string fHot;   // the grab point under the mouse
   PicHandle fHeld;    // the one in the hand, as it was at the press
@@ -375,7 +377,7 @@ class DevicePanel : public ui::View {
   void texts() { for (auto& d : fDials) d.second->refresh(); }  // the read-outs again
   bool wantsLive() const { return fD.family == Family::Analysis; }
   void setLive(float l, float r);
-  bool wantsNotes() const { return fPic && (fPic->moves() || fGrid) && !fFolded && !fPic->hidden(); }
+  bool wantsNotes() const { return fPic && ((fPic->moves() && !fPic->inst()->song) || fGrid) && !fFolded && !fPic->hidden(); }
   void heard(const std::vector<NoteIn>& in, float level, bool stopped, const std::vector<float>* report = nullptr);
   song::MeasureAsk wantsMeasure() const;  // what the picture of a measuring device needs now; id empty: nothing
   // the Pro EQ's live spectrum: what to ask 421Thalamus for ("" = nothing, "post", "prepost")

@@ -6,6 +6,15 @@ Vector Delay turns a swarm of moving particles into a living multi-tap delay: ev
 
 (Source of every name, range, and default below: `vfCore`, `vdlCore`, `VDelay` (`VDLWL`), `vdlDraw`, `vdlHnd`, `vdlInit` (`FXDEF.vdelay`, `VDLP`, `VDLTABS`), `FXSPEC.vdelay`, and `DVSTART.vdelay` in `index.html`, plus `al::dly2::VectorDelay` in `native/engine/core/dev_dly2.h`. The recipes are starting points to tune by ear.)
 
+## In Fortuan (the native app, from 1.851)
+- Every dot is one echo, as big as it is loud, in the colour of the side it plays on. They fly by the effect's own rules, and while the song plays they move with it. Echoes in the engine start from another chance, so a single dot need not stand where the sound has it.
+- The three words say what the place of a dot does: **right**, **up** and **distance**. Click a word to choose what it moves (time, pitch, pan, level, filter). Drag the point on its arrow or ring for how much; past the middle it turns round.
+- The two bars at the edge are the box the dots may fly in. Drag their ends.
+- Double-click in the field to put the **Emitter** there, double-click on it to take it away. Drag it, its white point for the angle, its ring for the spread.
+- The strip below shows the same echoes over the time, with their repeats: drag the line for **Time**, the point for **Feedback**.
+- A preset puts the box and the emitter back.
+- The rest of this guide was written for the old web app; what it says about the panel can look different here.
+
 ## The idea in one minute
 1. **Drop Vector Delay onto a track and pick a starting point.** A newly added Vector Delay loads **`Echo cloud`** (`Voices: 6`, `Scale: 100%`, `Speed: 100%`, `Mix: 35%`, `Time: 1/8 dotted`, `Feedback: 45%`, `Damp: on`, `Filter: Low pass` at `7000 Hz`, with `X > Pan +100%`, `Y > Filter +50%`, and `Dist > Time +35%`). Open the **Preset** menu in the header (or click **`‹` / `›`**) to browse **16 built-in presets** across five groups.
 2. **Read and shape the live particle field:**

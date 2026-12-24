@@ -318,6 +318,19 @@ void PictureView::setClock(const PicClock& at) {
   if (!is.isEmpty()) View::invalidate(is);
 }
 
+void PictureView::runs(double beat) {
+  const double t = now();
+  const bool plays = t - fRanAt < .25 && beat != fRan;  // twice in a row: it plays; once: it was only put there
+  fRan = beat;
+  fRanAt = t;
+  if (!plays || !window()) return;
+  const std::vector<float> at{(float)beat};
+  static const std::vector<NoteIn> begin{{60, 1}}, none;  // Moving ends by itself when nobody tells it any more
+  if (!fMove.feed(fMove.on ? none : begin, 1, false, &at, t)) return;
+  fStill.stale = true;
+  animate();
+}
+
 void PictureView::paint(SkCanvas* c, const Ctx& x) {
   PicArgs args{fD, fS, fD.color, x.th, false, voice ? voice() : nullptr, &x.text, fEq.get(), fDuck.get()};
   args.from = from.c_str();
@@ -332,6 +345,11 @@ void PictureView::paint(SkCanvas* c, const Ctx& x) {
       args.under = true;
       fStill.draw(c, z, x.th.id, [&](SkCanvas* q) { q->drawColor(0xff07080c); fInst->paint(q, z, args, fUi); });
       fInst->live(c, z, args, fUi);
+      ++movePaints;
+    } else if (fInst->over && fDuck && fDuck->live(now())) {
+      args.under = true;
+      fStill.draw(c, z, x.th.id, [&](SkCanvas* q) { q->drawColor(0xff07080c); fInst->paint(q, z, args, fUi); });
+      fInst->over(c, z, args, fUi);
       ++movePaints;
     } else if (fMove.on) {
       args.under = true;
@@ -440,6 +458,8 @@ void PictureView::moveHeld(SkPoint p, float k) {
   if (fHeld.view) { fHeld.set(fS, p, d); invalidate(); return; }
   const auto was = fS.v;
   const auto wasText = fS.s;
+  const bool lists = std::any_of(fHeld.keys.begin(), fHeld.keys.end(), [](const std::string& k) { return k.rfind("n:", 0) == 0; });
+  const auto wasList = lists ? fS.nest : std::map<std::string, fm::Value>();
   // from the handle's own middle, so it does not jump to the pointer when it was taken at its edge
   fHeld.set(fS, {fHeld.x + d.x(), (fHeld.look == PicHandle::Line ? fLast.y() : fHeld.y) + d.y()}, d);
   if (!fHeld.part.empty()) { fPart = true; invalidate(); return; }
@@ -449,6 +469,13 @@ void PictureView::moveHeld(SkPoint p, float k) {
       const auto a = wasText.find(q.substr(2));
       const auto b = fS.s.find(q.substr(2));
       if (b != fS.s.end() && (a == wasText.end() || a->second != b->second)) keys.push_back(q);
+      continue;
+    }
+    if (q.rfind("n:", 0) == 0) {  // a list of the state that is heard while it moves (a Rack's chains)
+      const std::string k = q.substr(2);
+      const auto a = wasList.find(k);
+      const auto b = fS.nest.find(k);
+      if (b != fS.nest.end() && (a == wasList.end() || !fm::equal(a->second, b->second))) keys.push_back(k);
       continue;
     }
     const auto a = was.find(q);
@@ -541,7 +568,7 @@ bool PictureView::handlePointer(const PointerEvent& e, SkPoint p) {
     fDrag = true;
     fLast = p;
     if (fD.type == "kick") fUi.span = std::max(.12, fS.get(fD, "len") * 1.08);  // the time axis stands still while a dot moves
-    if (onHold) for (auto& k : fHeld.keys) if (k.rfind("c:", 0) != 0) onHold(k, 0);
+    if (onHold) for (auto& k : fHeld.keys) if (k.rfind("c:", 0) != 0 && k.rfind("n:", 0) != 0) onHold(k, 0);
     if (beside && fInst->jump != InstPic::Near) {  // it comes to the pointer
       fLast = {fHeld.x, fInst->jump == InstPic::Across || fHeld.look == PicHandle::Line ? p.y() : fHeld.y};
       moveHeld(p, 1);
@@ -581,7 +608,7 @@ bool PictureView::handlePointer(const PointerEvent& e, SkPoint p) {
     fUi.span = 0;
     if (fHeld.button) { fHeld.set(fS, {0, 0}, {0, 0}); sent(fHeld.keys); }
     if (fHeld.look == PicHandle::Throw) { fUi.pts.clear(); fHeld.set(fS, p, {p.x() - fLast.x(), p.y() - fLast.y()}); fPart = true; }
-    if (onHold) for (auto& k : fHeld.keys) if (k.rfind("c:", 0) != 0) onHold(k, 2);
+    if (onHold) for (auto& k : fHeld.keys) if (k.rfind("c:", 0) != 0 && k.rfind("n:", 0) != 0) onHold(k, 2);
     if (fHeld.click && !fPart && fInst->tap && fInst->tap(fD, fS, z, p, keys)) sent(keys);
     if (fPart) sent({fHeld.part});
     fPart = false;
@@ -1601,6 +1628,10 @@ void DevicePanel::build() {
       else if (fD.type == "venom") linkMenu(k.substr(5), {r.left() + fPic->pressAt.x(), r.top() + fPic->pressAt.y()});
       return;
     }
+    if (k == "open:rack") {
+      if (fHost && fHost->rackWindow) fHost->rackWindow(fS.id);
+      return;
+    }
     if (fPic->inst() && !fS.preset.empty()) fS.preset.clear();
     if (fD.type == "kick" && (k == "pc" || k == "ac")) { sync(); return; }  // the pen is still down: the kick is made anew when it lifts
     sync();
@@ -2191,6 +2222,10 @@ void DevicePanel::act(const ChoiceDef& ch) {
     fS.nest["b"] = stateB(fS);
     sync();
     emit("b");
+  } else if (what == "@kill") {  // Echo Tape: each new number empties its loop
+    fS.v["kill"] = std::fmod((fS.v.count("kill") ? fS.v["kill"] : 0) + 1, 1000);
+    sync();
+    emit("kill");
   } else if (what == "@ab" && fS.nest.count("b")) {  // from one end to the other
     fS.v["morph"] = fS.get(fD, "morph") >= 50 ? 0 : 100;
     sync();
@@ -2543,7 +2578,9 @@ void DevicePanel::syncMods() {
 
 void DevicePanel::setBeat(double beat) {
   if (fModsOpen) fMods->setBeat(beat);
-  if (!fPic || fPic->hidden() || !fPic->inst() || !fPic->inst()->head) return;
+  if (!fPic || fPic->hidden() || !fPic->inst()) return;
+  if (fPic->inst()->song) { fPic->runs(beat); return; }
+  if (!fPic->inst()->head) return;
   PicClock at{beat};
   if (fD.type == "ftvs" && fHost && fHost->starts && vshape::start(fS) == vshape::Start::Notes) {
     const std::vector<double>& on = fHost->starts(fS);

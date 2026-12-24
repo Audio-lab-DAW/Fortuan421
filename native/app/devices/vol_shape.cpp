@@ -15,6 +15,7 @@ double number(const DeviceState& s, const char* k, double none) {
   const auto it = s.v.find(k);
   return it == s.v.end() || !std::isfinite(it->second) || it->second == 0 ? none : it->second;
 }
+bool ticked(const DeviceState& s, const char* k) { const std::string v = text(s, k, "0"); return !(v.empty() || v == "0" || v == "false" || v == "off"); }
 }  // namespace
 
 Start start(const DeviceState& s) {
@@ -64,6 +65,35 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
   if (type == "tstop") {  // two of its settings belong to one effect each
     if (key == "stop") return text(s, "fx", "tape") != "tape";
     if (key == "slen") return text(s, "fx", "tape") != "stutter";
+  }
+  if (type == "bnotes") {
+    const std::string sync = text(s, "sync", "off"), mode = text(s, "bmode", "free");
+    const bool tied = !sync.empty() && sync != "off", own = tied && (mode == "steady" || mode == "half" || mode == "third"), rain = ticked(s, "auto");
+    if (key == "grav") return tied;
+    if (key == "bmode") return !tied;
+    if (key == "fric") return own;
+    if (key == "ivl") return !rain;
+    if (key == "r2" || key == "r3" || key == "r4") return !rain || !tied;
+    if (key == "range" || key == "seed") return number(s, "rdir", 0) <= 0 && (key == "range" || number(s, "rlen", 0) <= 0);
+    if (key == "prate") {
+      for (int i = 0; i < 8; ++i) if (!text(s, ("pg" + std::to_string(i)).c_str(), "").empty()) return false;
+      return true;
+    }
+  }
+  if (type == "etape") {  // each way of working has its own settings
+    const std::string m = text(s, "mode", "One");
+    std::string sync = text(s, "sync", "note");
+    if (!sync.empty()) sync[0] = (char)std::tolower((unsigned char)sync[0]);
+    const bool two = m == "Two" || m == "Bounce", pat = m == "Pattern", free = sync == "free";
+    if (key == "time") return pat || !free;
+    if (key == "note") return pat || free;
+    if (key == "sync" || key == "lean") return pat;
+    if (key == "timeR") return !two || !free;
+    if (key == "noteR") return !two || free;
+    if (key == "offset") return m != "One";
+    if (key == "xfeed" || key == "xbias") return m != "Two";
+    if (key == "patshape" || key == "patpan" || key == "patlen") return !pat;
+    return false;
   }
   if (type == "shaper") {
     if (key == "rate") { const std::string v = text(s, "rsync", "free"); return !v.empty() && v != "free"; }
