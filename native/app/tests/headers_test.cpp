@@ -160,7 +160,7 @@ int main(int argc, char** argv) {
     check(corner->button(0).left() == 0 && A->archiveButton()->winRect().left() - corner->winRect().left() < 100, "no Controls button over the tracks: the small buttons start at the left");
     const ArrangeScreen::TrackMenu m = A->trackMenuFill(ti, 0, false, {300, 300});
     const std::string l = "Customise track controls…";
-    check(m.end.size() > 2 && m.end[0].label == l && m.end[1].label == "-" && std::none_of(m.top.begin(), m.top.end(), [&](const MenuItem& i) { return i.label == l; }), "the track menu has " + l + " low down, over Archive and Delete");
+    check(m.end.size() > 2 && m.end[0].label == l && m.end[1].label == "-" && std::none_of(m.top.begin(), m.top.end(), [&](const auto& i) { return i.label == l; }), "the track menu has " + l + " low down, over Archive and Delete");
     if (!m.end.empty() && m.end[0].run) { auto f = m.end[0].run; f(); }
     settle();
   }
