@@ -649,6 +649,14 @@ class MixerPanel : public View {
   double fWaitBeat = 0, fWaitLast = 0;
   song::Song* fHistSong = nullptr;
   double fMixPow[2] = {0, 0}, fMixW[2] = {0, 0};  // each mix's loudness while it played: power, and how many seconds of it were heard (up to ten)
+  // The loudness of the mix that is not on belongs to what that mix holds. A copy writes it anew and an undo or a redo of
+  // the copy puts another one there: mixHeardLook gives each its own loudness back (or none), and a new song starts with none.
+  struct MixHeard { fm::Value of; double pow = 0, w = 0; };
+  std::vector<MixHeard> fMixKept;     // what the other mix held before and after the last copies, with its loudness
+  fm::Value fMixOtherOf;              // the other mix as last seen
+  int fMixCurOf = 0;
+  const void* fMixSong = nullptr;
+  void mixHeardLook();
   double fMixSince = -1, fMixT = -9;
   bool fMatchCan = true;                     // false: nothing may stand between the Master and the converter (Settings > Audio, bit perfect)
   float fMatchDb = 0;
