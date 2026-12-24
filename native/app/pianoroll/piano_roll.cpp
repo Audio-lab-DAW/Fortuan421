@@ -1027,6 +1027,8 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
     }
   }
   drawGlideDots(c, x);
+  drawCurve(c, x, dark);
+  drawVelocity(c, x);
   c->restore();
   if (pic) drawClipTop(c, x);
   else drawOverview(c, x);
@@ -1248,6 +1250,10 @@ bool PrCanvas::press(const PointerEvent& e, SkPoint p) {
       return true;
     }
     if (R->velLane && p.y() >= gridBottom()) { laneDown(e, p); return true; }
+    if (e.button == 0 && onCurveDot(p)) {
+      if (e.clicks >= 2) R->moves().straight(); else fG = G::Speed;
+      return true;
+    }
     if (e.button == 0) if (const int h = handleAt(p)) { fG = G::Stretch; fHand = h; return true; }
     int hit = noteAt(p);
     using T = PianoRoll::Tool;
@@ -1258,6 +1264,8 @@ bool PrCanvas::press(const PointerEvent& e, SkPoint p) {
     fIdx = hit;
     fJoin = -1;
     if (e.button == 2) { fG = G::Pan; return true; }
+    fOnNote = e.button == 0 && velocityAt(hit, e.mods);
+    if (fOnNote) { fG = G::Vel; R->lastLen = N[(size_t)hit].l; return true; }  // the selection waits for what comes: a drag or a click
     if (glideDown(e, p, hit)) return true;
     if (fRight && tool != T::Erase) {  // a right-drag draws a box; a right-click (on release) deletes the note, or opens the menu
       fG = G::Box;
@@ -1467,7 +1475,9 @@ bool PrCanvas::press(const PointerEvent& e, SkPoint p) {
         invalidate();
         break;
       }
+      case G::Speed: curveTo(p, false); break;
       case G::Vel: {
+        if (fOnNote) { velocityTo(dyp); break; }
         N = fBase;
         double dv = -dyp / 120.0;
         for (size_t i = 0; i < N.size(); ++i) if (S[i]) N[i].v = std::clamp(fBase[i].v + dv, 0.05, 1.0);
@@ -1573,7 +1583,8 @@ bool PrCanvas::press(const PointerEvent& e, SkPoint p) {
         R->commit("Note pressure");
         break;
       case G::Dot: case G::Bend: fG = g; glideUp(); break;
-      case G::Vel: R->commit("Velocity"); break;
+      case G::Vel: if (fOnNote) velocityUp(); else R->commit("Velocity"); break;
+      case G::Speed: if (fMoved) curveTo(p, true); break;
       case G::VelLane: if (fLaneAt >= 0) R->commit(R->laneLabel()); break;
       case G::Box:
         fBox = SkRect::MakeEmpty();

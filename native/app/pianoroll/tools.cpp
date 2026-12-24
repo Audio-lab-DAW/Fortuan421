@@ -174,7 +174,7 @@ void PianoRoll::notesMenu(SkPoint at) {  // the old app's entries in its order (
     items.push_back(group("Velocity", {
         act("Louder", [this] { velocity(pr::Vel::Louder); }), act("Softer", [this] { velocity(pr::Vel::Softer); }), head("Set to"), chips("Set to", set),
         act("Even out", [this] { velocity(pr::Vel::Even); }, "", n < 2), act("Fade in", [this] { velocity(pr::Vel::FadeIn); }, "", n < 2),
-        act("Fade out", [this] { velocity(pr::Vel::FadeOut); }, "", n < 2), act("A little random", [this] { velocity(pr::Vel::Random); })}));
+        act("Fade out", [this] { velocity(pr::Vel::FadeOut); }, "", n < 2), act("A little random", [this] { velocity(pr::Vel::Random); }), act("Type a number...", [this] { openTypeVelocity(); }, "=note.typeVelocity")}));
   }
   items.push_back(group("Length", {
       act("One grid step", [this] { length(pr::Len::Grid); }), act("Half", [this] { noteFx(pr::Fx::Half); }), act("Double", [this] { noteFx(pr::Fx::Double); }),
@@ -214,8 +214,11 @@ void PianoRoll::notesMenu(SkPoint at) {  // the old app's entries in its order (
   items.push_back(group("Timing", {
       act("Quantize 50% (halfway to the grid)", [this] { noteFx(pr::Fx::Half50); }), act("Humanize", [this] { noteFx(pr::Fx::Humanize); }),
       act("Humanize more", [this] { noteFx(pr::Fx::HumanizeMore); })}));
-  items.push_back(group("Shape", {
-      act("Strum", [this] { noteFx(pr::Fx::Strum); }), act("Flip upside down", [this] { noteFx(pr::Fx::Flip); }), act("Reverse", [this] { noteFx(pr::Fx::Reverse); })}));
+  {
+    std::vector<MenuItem> k = {act("Strum", [this] { noteFx(pr::Fx::Strum); }), act("Flip upside down", [this] { noteFx(pr::Fx::Flip); }), act("Reverse", [this] { noteFx(pr::Fx::Reverse); }), {"-"}};
+    for (MenuItem& m : moveItems()) k.push_back(std::move(m));
+    items.push_back(group("Shape", k));
+  }
   {
     std::vector<MenuItem> k;
     for (auto [l, d] : std::vector<std::pair<const char*, double>>{{"Slide up a semitone", 1}, {"Slide up a whole tone", 2}, {"Slide down a semitone", -1}, {"Slide down a whole tone", -2}})
