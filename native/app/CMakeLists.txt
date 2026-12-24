@@ -180,6 +180,8 @@ target_sources(fn_core PRIVATE spectral/dsp.cpp spectral/repair.cpp spectral/edi
 target_sources(fn_core PRIVATE midiwin/capture.cpp midiwin/chordmatch.cpp midiwin/sinks.cpp midiwin/midiwin.cpp midiwin/sound.cpp midiwin/windows.cpp midiwin/chord_sets_page.cpp)
 # task NGP samples: sample library (listening via the engine's aj_listen.h over al::js maths), clip log, their screens
 target_sources(fn_core PRIVATE samples/library.cpp samples/cliplog.cpp samples/views.cpp samples/install.cpp)
+# the Browser's Files tab: the computer's folders, and songs that fold open into their tracks
+target_sources(fn_core PRIVATE places/scan.cpp places/files_page.cpp core/app_places.cpp)
 set_source_files_properties(samples/library.cpp PROPERTIES INCLUDE_DIRECTORIES
   "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/llvm-libc;${CMAKE_CURRENT_SOURCE_DIR}/../third_party/llvm-libc/include"
   COMPILE_DEFINITIONS "LIBC_NAMESPACE=__llvm_libc_al")
@@ -460,6 +462,9 @@ if(NOT EMSCRIPTEN)
   else()
     target_link_libraries(fortuan_native_browser_test PRIVATE fn_core)
   endif()
+  # the Browser's Files tab: folders, sounds and tracks of other songs dragged into the song, in the whole app
+  add_executable(fortuan_native_places_test tests/places_test.cpp)
+  target_link_libraries(fortuan_native_places_test PRIVATE fn_core)
   # merged devices: the mode switch in the whole app
   add_executable(fortuan_native_family_test tests/family_test.cpp)
   target_link_libraries(fortuan_native_family_test PRIVATE fn_core)

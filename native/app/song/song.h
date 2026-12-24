@@ -761,7 +761,8 @@ class Song {
   static std::function<std::vector<std::pair<std::string, std::string>>(const Song&)> previews;
   bool hasNewAudio() const { return !fNewParts.empty(); }
   // Decodes the song's audio parts (FLAC, f32z) into WAV files in dir (once per buffer); returns how many are there.
-  int writeAudio(const std::string& dir, std::string& err);
+  // want: only these sounds (the tracks taken out of another song need no more), none given = all
+  int writeAudio(const std::string& dir, std::string& err, const std::function<bool(const std::string& id)>& want = {});
   // task NGP clipfx: a buffer's WAV file ("" = none); setWav adds one made in the app (absolute path; not saved in the .421)
   // the cover picture: kept under its SHA-256, which the song's info.coverId names; saved as cover/cover.jpg or .png
   std::string keepCover(std::string bytes);

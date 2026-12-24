@@ -62,6 +62,8 @@ class SampleBrowser : public ui::View {
   // the Browser's colour tags: their menu for a sample; onMarks: a star or a colour changed here
   std::function<std::vector<ui::MenuItem>(const Sample& s)> tagMenu;
   std::function<void()> onMarks;
+  // a sample held and dragged out of the list (onto a track): 1 it moves, 2 let go; window points
+  std::function<void(const Sample& s, int phase, SkPoint win)> onDrag;
   void marked();  // a star or a colour changed
   void rowMenu(const std::string& path, SkPoint at);
   std::string lastMessage;  // the last preview / insert answer (tests)

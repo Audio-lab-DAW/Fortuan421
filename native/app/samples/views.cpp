@@ -152,10 +152,20 @@ class SampleRow : public View {
     if (fFit.ok) { p.setColor(x.th.ok); c->drawCircle(27, cy, 2.5f, p); }
   }
   bool pointer(const PointerEvent& e, SkPoint at) override {
+    if (fHeld && e.kind != PointerEvent::Down) {  // held and moved: it is dragged onto a track
+      if (e.kind == PointerEvent::Move) fMoving = fMoving || std::hypot(e.x - fDown.x(), e.y - fDown.y()) > 6;
+      const bool up = e.kind == PointerEvent::Up;
+      if (up) fHeld = false;
+      if (fMoving && fB->onDrag) fB->onDrag(fS, up ? 2 : 1, {e.x, e.y});
+      if (up) fMoving = false;
+      return true;
+    }
     if (e.kind != PointerEvent::Down) return false;
+    fHeld = fMoving = false;
     if (e.button == 1) { fB->select(fS.path); fB->rowMenu(fS.path, SkPoint{winRect().left() + at.x(), winRect().top() + at.y()}); return true; }
     if (e.button != 0) return false;
     if (at.x() < 24) { fB->select(fS.path); fB->toggleFav(fS.path); return true; }
+    if (e.clicks == 1) { fHeld = true; fDown = {e.x, e.y}; }
     fB->select(fS.path);
     if (e.clicks >= 2) fB->previewSelected();
     return true;
@@ -163,6 +173,8 @@ class SampleRow : public View {
   std::string describe() const override { return "sample " + fS.name; }
 
  private:
+  bool fHeld = false, fMoving = false;
+  SkPoint fDown{0, 0};
   Sample fS;
   SampleBrowser* fB;
   double fScore;

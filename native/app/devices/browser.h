@@ -56,13 +56,14 @@ struct BrowserSounds {
   std::function<void(int tag)> clearTag;                           // off every sample
   std::function<void()> shown;                                     // the Samples tab comes up: marks may have changed
   std::function<void(const std::string& path)> hear, add;          // add: onto the selected track, at the playhead
+  std::function<void(const std::string& path, const std::string& name, int phase, SkPoint win)> drag;  // dragged out of a list: 1 it moves, 2 let go, 3 given up
 };
 
 class BrowserDrawer : public ui::View {
  public:
   BrowserDrawer();
   // the tabs: the four plain ones, then the user's own
-  enum Tab { Instruments, Effects, Presets, Samples, Favourites, Tagged, Everything };  // (kept by number)
+  enum Tab { Instruments, Effects, Presets, Samples, Favourites, Tagged, Everything, Files };  // (kept by number)
   void showTab(Tab t, int tag = 0);  // tag: which one of Tagged, 1..8
   Tab tab() const { return fTab; }
   int tagShown() const { return fTab == Tagged ? fTag : 0; }
@@ -78,6 +79,12 @@ class BrowserDrawer : public ui::View {
   void dropSamplesView();  // the app's shutdown: the page goes before the library it points into
   void showSamples() { showTab(Samples); }
   bool samplesMode() const { return fTab == Samples; }
+  // the Files tab's page is the app's too (places/files_page.h): the computer's folders, songs that fold open into tracks
+  void setFilesView(std::unique_ptr<ui::View> v, std::function<void()> shown);
+  void dropFilesView();
+  bool hasFiles() const { return fFiles != nullptr; }
+  ui::View* filesView() const { return fFiles; }
+  bool pageMode() const { return fTab == Samples || fTab == Files; }  // a page of the app's fills the drawer
   // ---- presets and marks
   void setTags(const std::string& json);  // the prefs' browser.tags
   std::function<void(const std::string& json)> saveTags;
@@ -137,7 +144,7 @@ class BrowserDrawer : public ui::View {
   const DeviceDef* selection() const { return fSel; }
   std::vector<DeviceCard*> visibleCards() const;  // none in the tabs that are lists
   std::function<void(const DeviceDef&)> onAdd;   // live add onto the selected track
-  std::function<void(float h)> onHeight;           // the height the overview wants (0 = all there is: large pictures)
+  std::function<void(float h)> onHeight;           // the height the overview wants (0 = all there is: large pictures; -1 = the tracks keep room: Files)
   std::function<float()> onRoom;                   // the most the overview can get
   std::function<float(bool take)> onMapRoom;       // what the Map's place would add; take = the Map steps aside until the browser closes
   std::function<void()> onClose;
@@ -211,10 +218,11 @@ class BrowserDrawer : public ui::View {
   std::string fWas;
   void info();
   const DeviceDef* fSel = nullptr;
-  ui::Button *fBInst, *fBFx, *fBAll = nullptr, *fBSamples = nullptr, *fBAdd, *fBClose;
+  ui::Button *fBInst, *fBFx, *fBAll = nullptr, *fBSamples = nullptr, *fBFiles = nullptr, *fBAdd, *fBClose;
   ui::Button *fBSort = nullptr, *fBGroups = nullptr, *fBView[3] = {}, *fBFloat = nullptr;
   ui::Label* fAsk;
-  View *fBar = nullptr, *fBody = nullptr, *fSamples = nullptr;
+  View *fBar = nullptr, *fBody = nullptr, *fSamples = nullptr, *fFiles = nullptr;
+  std::function<void()> fFilesShown;
   ui::TextField* fSearch;
   View* fGrid;
   ui::ScrollView* fScroll;

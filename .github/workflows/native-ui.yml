@@ -284,6 +284,11 @@ jobs:
           build/fortuan_native_browser_test --out nui-out/browser | tee browser.txt
           build/fortuan_native_browser_test --out nui-out/browser-engine --engine | tee -a browser.txt
           { echo "### Linux Browser"; echo; echo '```'; grep -v '^ok' browser.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: The Browser's Files tab (folders, sounds onto tracks, tracks out of another song)
+        run: |
+          set -o pipefail
+          build/fortuan_native_places_test --out nui-out/places | tee places.txt
+          { echo "### Linux Files tab"; echo; echo '```'; grep -v '^ok' places.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Merged devices (mode switch, lanes and links go along)
         run: |
           set -o pipefail
@@ -376,6 +381,7 @@ jobs:
           build/Release/fortuan_native_extras_test.exe --out nui-out/extras || bad="$bad extras"
           build/Release/fortuan_native_train_test.exe --out nui-out/train || bad="$bad train"
           build/Release/fortuan_native_browser_test.exe --out nui-out/browser || bad="$bad browser"
+          build/Release/fortuan_native_places_test.exe --out nui-out/places || bad="$bad places"
           build/Release/fortuan_native_family_test.exe --out nui-out/family || bad="$bad family"
           build/Release/fortuan_native_lanes_test.exe --out nui-out/lanes || bad="$bad lanes"
           [ -z "$bad" ] || { echo "::error title=Windows app checks::failed:$bad"; exit 1; }
