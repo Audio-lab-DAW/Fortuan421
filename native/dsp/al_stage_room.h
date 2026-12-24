@@ -75,6 +75,20 @@ inline const RoomDef* rooms(int& n) {
 inline int roomIndex(const char* id) { int n; const RoomDef* R = rooms(n); for (int i = 0; i < n; i++) if (!std::strcmp(R[i].id, id)) return i; return 1; }
 inline int wallIndex(const char* id) { int n; const Material* M = wallMaterials(n); for (int i = 0; i < n; i++) if (!std::strcmp(M[i].id, id)) return i; return 0; }
 
+// Where a sound is, as an automation lane keeps it: 0..1 per axis. Left/right and front/back: the middle of the lane is the
+// listener, and the lane is finer near them (a small room uses a good part of it, the open air its whole length);
+// up/down: 0 is the floor. Metres from the listener's ears (x to the right, y to the front, z up).
+constexpr double kLaneReach = 20, kLaneUp = 16;
+inline double laneToMetres(int axis, double n) {
+    n = n < 0 ? 0 : n > 1 ? 1 : n;
+    if (axis == 2) return -kEar + kLaneUp * n * n;
+    const double u = 2 * n - 1; return kLaneReach * u * std::fabs(u);
+}
+inline double metresToLane(int axis, double m) {
+    if (axis == 2) { const double q = (m + kEar) / kLaneUp; return q <= 0 ? 0 : q >= 1 ? 1 : std::sqrt(q); }
+    const double u = std::sqrt(std::min(1.0, std::fabs(m) / kLaneReach)); return 0.5 + (m < 0 ? -0.5 : 0.5) * u;
+}
+
 // the air's own absorption in dB a metre at the octave bands (ISO 9613-1, 20 degrees C, 50 % relative humidity), and at the
 // three bands the sound is worked in: low (around 180 Hz), mid (around 1 kHz), high (around 6 kHz)
 constexpr double kAirOct[kOct] = {0.00044, 0.00131, 0.00273, 0.00466, 0.00986, 0.0294};
@@ -82,6 +96,8 @@ constexpr double kAir8k = 0.104;
 constexpr double kAir3[3] = {0.0009, 0.0058, 0.055};
 // where the three bands meet: two first-order low passes (the same pair shapes an echo, a wall, the air and the tail's decay)
 constexpr double kF1 = 400.0, kF2 = 3200.0;
+// how much longer than the mids (500 Hz and 1 kHz) the lows (125 and 250 Hz) may ring
+constexpr double kBassMax = 1.25;
 
 struct Vec { double x = 0, y = 0, z = 0; };
 inline double dot(const Vec& a, const Vec& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
@@ -141,6 +157,10 @@ struct Room {
             const double am = std::min(0.98, A / S), air = (b == kOct ? kAir8k : kAirOct[b]) / 4.343;
             t60[b] = open ? 0 : tail * 0.161 * V / (-S * std::log(1 - am) + 4 * air * V);
         }
+        // The lows never ring much longer than the mids. By the wall tables alone, curtains or bare concrete would let 125 Hz
+        // boom two to three times as long as the mids (they hardly take any bass). A room music is made in has people,
+        // furniture and bass traps that do; the halls known for a warm sound ring 1.1 to 1.25 times as long in the bass.
+        { const double top = kBassMax * 0.5 * (t60[2] + t60[3]); t60[0] = std::min(t60[0], top); t60[1] = std::min(t60[1], top); }
         for (int i = 0; i < 6; i++) for (int b = 0; b < 3; b++) {
             const double a = std::min(1.0, band3(alpha[i], b));
             refl[i][b] = (float)std::sqrt(1 - a);

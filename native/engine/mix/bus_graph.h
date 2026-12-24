@@ -78,7 +78,8 @@ struct AClip { long at = 0, off = 0, len = 0; float gain = 1; std::shared_ptr<co
 inline void gainGlide(float a, float b, const float* in, float* out, int n) { for (int i = 0; i < n; i++) out[i] = in[i] * (a + (b - a) * (float)(i + 1) / n); }
 
 struct BusConn { int from = -1; bool send = false; float level = 1; mutable float levelNow = -1.f; int aux = -1; std::string auxDev; bool pre = false;
-    int late = 0; mutable DelayRing dl; };   // late: the frames this connection waits (delay compensation, planDelays())
+    int late = 0; mutable DelayRing dl;      // late: the frames this connection waits (delay compensation, planDelays())
+    bool stage = false; };                   // the Stage's room: a send whose level the source's 'stage' device gives (BusGraph::stageLevel)
 // task NB 1.24: pre = a send taken before the fader (the source's preL/preR)   // task NB 0.84: aux >= 0: the source's second output aux[aux] (a device's, by its page fx id auxDev), not its pan   // a node's pan, directly or through a send gain
 // task NB send lanes (alengine 0.45): a send's level changed by the page or a lane glides over one quantum (levelNow: the level the
 // last quantum ended on, -1 before the first), so a throw or a drawn step never clicks
@@ -110,6 +111,7 @@ struct BusNode {
     struct KeyLine { int late = 0; DelayRing dl; std::vector<float> L, R; };
     std::vector<KeyLine> keyLines;
     float vol = 1, pan = 0;
+    bool staged = false;                     // the Stage's room: its chain ends with a 'stage' device (scene_load.h), so its pan is not used
     // task NB, live knobs: the values the last quantum played; a change (the 'params' command) glides over one quantum
     float volNow = 1, panNow = 0;
     std::vector<int> fxMap;                  // the scene's fx index -> this chain's slot (-1: left out)
@@ -825,6 +827,13 @@ struct BusGraph {
     // ---- end task NB launch ----
 
     // sums the connections into L/R; returns whether the result is mono (one mono connection, or none)
+    // The Stage's room: what a placed track sends to the room's ring. Its 'stage' device (core/dev_stage.h, the last one of
+    // its chain) works it out from where the sound stands; a track without one sends nothing.
+    static float stageLevel(BusNode& nd) {
+        if (!nd.chain) return 0.f;
+        for (size_t k = nd.chain->size(); k-- > 0;) { ChainSlot& s = nd.chain->slot(k); if (s.dev && s.type == "stage") return std::max(0.f, s.dev->proc().stageSend()); }
+        return 0.f;
+    }
     // task NB H26: srcL/srcR[i] is node i's output for this quantum (its own oL/oR, or the playback path's queue)
     bool sumInputs(const std::vector<BusConn>& in, float* L, float* R, float* tmpL, float* tmpR, int Q, bool& silentNone, const float* const* srcL, const float* const* srcR) {
         silentNone = in.empty();
@@ -839,9 +848,10 @@ struct BusGraph {
                 xl = tmpL; xr = tmpR;
             }
             if (!c.send) { cl = xl; cr = xr; return; }
-            if (c.levelNow < 0.f || c.levelNow == c.level) { gainFixed(c.level, xl, tmpL, Q); gainFixed(c.level, xr, tmpR, Q); }
-            else { gainGlide(c.levelNow, c.level, xl, tmpL, Q); gainGlide(c.levelNow, c.level, xr, tmpR, Q); }
-            c.levelNow = c.level;
+            const float lv = c.stage ? stageLevel(nodes[c.from]) : c.level;
+            if (c.levelNow < 0.f || c.levelNow == lv) { gainFixed(lv, xl, tmpL, Q); gainFixed(lv, xr, tmpR, Q); }
+            else { gainGlide(c.levelNow, lv, xl, tmpL, Q); gainGlide(c.levelNow, lv, xr, tmpR, Q); }
+            c.levelNow = lv;
             cl = tmpL; cr = tmpR;
         };
         if (in.size() == 1) { const float *cl, *cr; connOut(in[0], cl, cr); for (int i = 0; i < Q; i++) { L[i] = cl[i]; R[i] = cr[i]; } return false; }
@@ -955,13 +965,14 @@ struct BusGraph {
         if (nd.volNow == nd.vol || first) { gainFixed(nd.vol, L, vL, Q); if (!mono) gainFixed(nd.vol, R, vR, Q); }
         else { gainGlide(nd.volNow, nd.vol, L, vL, Q); if (!mono) gainGlide(nd.volNow, nd.vol, R, vR, Q); }
         nd.volNow = nd.vol;
-        if (nd.panNow == nd.pan || first) panFixed(nd.pan, vL, vR, mono, nd.oL.data(), nd.oR.data(), Q, first);   // pan.value set at the start: the first quantum is sample-accurate
+        const float pan = nd.staged ? 0.f : nd.pan;   // the Stage's room: a placed track's place says where it is, a pan knob or lane does not
+        if (nd.panNow == pan || first) panFixed(pan, vL, vR, mono, nd.oL.data(), nd.oR.data(), Q, first);   // pan.value set at the start: the first quantum is sample-accurate
         else {                           // a live pan change: the old and the new pan crossfaded over the quantum, no step
             panFixed(nd.panNow, vL, vR, mono, tL, tR, Q, false);
-            panFixed(nd.pan, vL, vR, mono, nd.oL.data(), nd.oR.data(), Q, false);
+            panFixed(pan, vL, vR, mono, nd.oL.data(), nd.oR.data(), Q, false);
             for (int i = 0; i < Q; i++) { const float k = (float)(i + 1) / Q; nd.oL[i] = tL[i] + (nd.oL[i] - tL[i]) * k; nd.oR[i] = tR[i] + (nd.oR[i] - tR[i]) * k; }
         }
-        nd.panNow = nd.pan;
+        nd.panNow = pan;
         if (nd.ovsRamp) {   // task OVS: no step where a track's state, frozen at Stop, starts to be rendered again
             nd.ovsRamp = false; const int F = std::min(Q, 64);
             for (int i = 0; i < F; i++) { const float k = (float)i / F; nd.oL[i] *= k; nd.oR[i] *= k; }

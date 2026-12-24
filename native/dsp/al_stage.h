@@ -30,6 +30,15 @@ constexpr double kDirK[3] = {0.25, 0.5, 0.62};
 // echoes that would colour the sound (see Placer::aim): how much of such an echo is scattered at most, and how soon is "soon"
 constexpr double kCombShare = 0.65, kCombTime = 0.006;
 
+// The direct sound's deepest lows stay whole from here down (a gentle shelf, fitted so that with the ring's and the
+// echoes' steeper low cuts the octaves from 31 to 250 Hz come out as loud as they went in).
+constexpr double kSubF = 90.0;
+// The echoes' own low cut (12 dB an octave). On two loudspeakers the lows of an early echo cannot be heard as space,
+// only as a colouring of the bass: so the echoes leave the bass alone, and the ring (from kTailCut up) carries the warmth.
+constexpr double kEchoCut = 180.0;
+// below this the room is left out: the deepest lows of a sound go straight to the listener and never into the echoes or the ring
+constexpr double kTailCut = 100.0;
+
 inline double dbAmp(double db) { return std::pow(10.0, db * 0.05); }
 
 // a small random number maker of its own (the same numbers on every machine and in every run)
@@ -103,6 +112,7 @@ struct TailPlan {
     double tMin = 0.015, tMax = 0.09, sr = 48000;
     double gain = 0;        // on the lines' output, at room amount 0 dB
     double energy = 0;      // the whole ring of a sound 1 m away against its direct sound (mid frequencies, room amount 0 dB)
+    double energy3[3] = {}; // the same at low, mid and high (the ring is longer or shorter there, and gets less of the highs)
     double start = 0;       // seconds after the direct sound at which the ring begins
 
     static double maxLineSec() { return 0.40; }
@@ -141,7 +151,7 @@ struct TailPlan {
     // a second of its direct sound's power and falls from there; a ring that holds the energy E sends E / (all the
     // lines' lengths together) out of each side.
     void level(const Room& rm) {
-        if (rm.open) { gain = 0; energy = 0; start = 0; return; }
+        if (rm.open) { gain = 0; energy = 0; energy3[0] = energy3[1] = energy3[2] = 0; start = 0; return; }
         long total = 0; for (int n : len) total += n;
         double first = 0; for (auto& st : dlen[0]) { double sum = 0; for (int d : st) sum += d; first += sum / kCh; }
         const double rate = 1 / rm.tAt(1000);
@@ -150,8 +160,14 @@ struct TailPlan {
         gain = std::sqrt(p0 * (double)total * 0.5 * dirPower(1)) * dbAmp(kLateDb + rm.mixDb);
         // what comes out in all: each trip through a line keeps a share of the energy, the mix spreads it evenly over
         // the lines, and each side hears a sixteenth of what passes through its sixteen lines
-        double keep = 0; for (int n : len) keep += std::exp(-13.8155 * n / sr * rate); keep /= kLines;
-        energy = gain * gain * keep / (1 - keep) / kSide;
+        // (what goes in at low and high against the mids: the ring's low cut at 180 Hz, and the highs of a facing sound)
+        static const double F[3] = {180, 1000, 6000}; const double in[3] = {1 / (1 + std::pow(kTailCut / F[0], 4)), 1, dirPower(2) / dirPower(1)};
+        for (int b = 0; b < 3; b++) {
+            const double rt = 1 / rm.tAt(F[b]);
+            double keep = 0; for (int n : len) keep += std::exp(-13.8155 * n / sr * rt); keep /= kLines;
+            energy3[b] = gain * gain * in[b] * keep / (1 - keep) / kSide;
+        }
+        energy = energy3[1];
         start = (first + tMin * sr) / sr;
     }
 };
@@ -171,16 +187,22 @@ struct Tail {
     double sr = 48000;
     Room rm; TailPlan plan;
     TailSet cur; bool made = false, open = false;
-    struct Line { Mirror m; int len = 0; Shelf1 lo, hi; float air = 0, ka = 1; };
+    // lo, hi, air, ka: what the line loses on one trip. lo0 ...: the same for the walls it had, while new walls fade in
+    struct Line { Mirror m; int len = 0; Shelf1 lo, hi; float air = 0, ka = 1; Shelf1 lo0, hi0; float air0 = 0, ka0 = 1; };
     Line line[kLines];
     struct DLine { Mirror m; int len = 0; float sign = 1; };
     DLine dif[2][kSteps][kCh];
     // the input: a low cut (second order, 100 Hz), and the highs as a sound that faces the listener sends them to the walls
     float hb0 = 1, hb1 = 0, hb2 = 0, ha1 = 0, ha2 = 0, hz1[2] = {}, hz2[2] = {}; Shelf1 inSh[2];
-    // the output: gain (glides); on headphones the lows of left and right move together, as they do at two ears
-    float gain = 0, gainTo = 0, msK = 0, msM = 0, msS = 0;
-    // changing the room's shape: fade out, rebuild, fade in
-    TailSet want; bool pending = false; float fade = 1; int fadeDir = 0;
+    // the output: gain (glides); on headphones the lows of left and right move together, as they do at two ears (hp glides too)
+    float gain = 0, gainTo = 0, gK = 0, hp = 0, hpTo = 0, msK = 0, msM = 0, msS = 0;
+    // Nothing changes in a step (a step in a ring is a click that rings):
+    //   new walls, tail length: the lines lose the old and the new for kMorph chunks (about 20 ms), the new fading in;
+    //     what is asked for meanwhile waits its turn (goal), so a slider that is dragged is a row of such fades;
+    //   another room or size (the lines get other lengths): the ring fades out (30 ms), is emptied and rebuilt, and the
+    //     sound is let in again softly, so the new room fills as if the sound had just begun.
+    static constexpr int kMorph = 16;
+    TailSet want, goal; bool pending = false; int morphLeft = 0, fadeLen = 1440, outPos = 0, inPos = 0;   // outPos: samples of the fade out still to go; inPos: of the way in
     // asleep when nothing rings
     long quiet = 0; bool asleep = true; long ringLen = 48000;
     float scr[kLines][kChunk]; float dscr[2][kCh][kChunk];
@@ -192,23 +214,34 @@ struct Tail {
         const int maxDif = (int)(TailPlan::maxDifSec() * sr) + kChunk + 8;
         for (auto& side : dif) for (auto& st : side) for (auto& d : st) d.m.init(maxDif);
         msK = (float)(1 - std::exp(-2 * kPi * 480.0 / sr));
-        const double w = std::tan(kPi * 100.0 / sr), q = 0.70710678, n = 1 / (1 + w / q + w * w);      // Butterworth high pass
+        gK = (float)(1 - std::exp(-1 / (0.006 * sr)));
+        fadeLen = std::max(kChunk, (int)(0.03 * sr / kChunk) * kChunk);
+        const double w = std::tan(kPi * kTailCut / sr), q = 0.70710678, n = 1 / (1 + w / q + w * w);      // Butterworth high pass
         hb0 = (float)n; hb1 = (float)(-2 * n); hb2 = (float)n; ha1 = (float)(2 * (w * w - 1) * n); ha2 = (float)((1 - w / q + w * w) * n);
         for (auto& sh : inSh) sh.high(std::sqrt(dirPower(2) / dirPower(1)), kF2, sr);
     }
     void clear() {
-        for (auto& l : line) { l.m.clear(); l.lo.z = l.hi.z = l.air = 0; }
+        for (auto& l : line) { l.m.clear(); l.lo.z = l.hi.z = l.air = 0; l.lo0.z = l.hi0.z = l.air0 = 0; }
+        morphLeft = 0;
         for (auto& side : dif) for (auto& st : side) for (auto& d : st) d.m.clear();
         hz1[0] = hz1[1] = hz2[0] = hz2[1] = msM = msS = 0; inSh[0].z = inSh[1].z = 0;
     }
-    // the first call sets the room at once; later ones fade to it when the room's shape changes
+    // the first call sets the room at once; later ones move to it without a step (see above)
     void set(const TailSet& s) {
-        if (!made) { build(s); made = true; gain = gainTo; return; }
+        if (!made) { build(s); made = true; goal = s; gain = gainTo; hp = hpTo; return; }
+        if (s == goal) return;
+        goal = s;
         if (pending) { want = s; return; }
-        if (s == cur) return;
-        if (s.room != cur.room || s.size != cur.size) {
-            if (asleep) { build(s); gain = gainTo; } else { want = s; pending = true; fadeDir = -1; }
-        } else build(s, false);      // walls, tail length, amount, headphones: the lines keep their lengths and what rings in them
+        if (asleep) { build(s, s.room != cur.room || s.size != cur.size); gain = gainTo; hp = hpTo; return; }
+        if (s.room != cur.room || s.size != cur.size) { want = s; pending = true; outPos = fadeLen; }
+        else if (morphLeft == 0) morph(s);       // else: when the fade that is running is done (chunk)
+    }
+    // walls, tail length, amount, headphones: the lines keep their lengths and what rings in them
+    void morph(const TailSet& s) {
+        const bool loss = s.wall != cur.wall || s.tail != cur.tail;
+        if (loss) for (auto& l : line) { l.lo0 = l.lo; l.hi0 = l.hi; l.air0 = l.air; l.ka0 = l.ka; }
+        build(s, false);
+        if (loss) morphLeft = kMorph;
     }
 
     void build(const TailSet& s, bool lengths = true) {
@@ -233,7 +266,7 @@ struct Tail {
             for (int it = 0; it < 40; it++) { const double k = 0.5 * (lo + hi), p = k * k / (1 + (1 - k) * (1 - k) - 2 * (1 - k) * std::cos(w8)); if (p < want) lo = k; else hi = k; }
             l.ka = (float)(0.5 * (lo + hi));
         }
-        gainTo = (float)(plan.gain * dbAmp(s.amtDb));
+        gainTo = (float)(plan.gain * dbAmp(s.amtDb)); hpTo = s.headphones ? 1.f : 0.f;
         ringLen = (long)((rm.tAt(100) * 1.6 + 0.3) * sr);
     }
 
@@ -248,8 +281,9 @@ struct Tail {
         float peak = 0; for (int t = 0; t < n; t++) peak = std::max(peak, std::max(std::fabs(inL[t]), std::fabs(inR[t])));
         if (peak > 1e-7f) { quiet = 0; asleep = false; }
         if (asleep || open) {
-            if (pending) { clear(); build(want); pending = false; fadeDir = 0; fade = 1; gain = gainTo; }
+            if (pending) { clear(); build(want); pending = false; outPos = inPos = 0; }
             if (!asleep) { clear(); asleep = true; }
+            gain = gainTo; hp = hpTo;
             for (int t = 0; t < n; t++) outL[t] = outR[t] = 0;
             return;
         }
@@ -262,6 +296,9 @@ struct Tail {
                 x[ch][t] = sh.tick(y);
             }
             hz1[ch] = z1; hz2[ch] = z2;
+        }
+        if (inPos > 0) {      // the way in after a new room: softly
+            for (int t = 0; t < n; t++) { const float g = inPos > 0 ? 0.5f + 0.5f * std::cos((float)kPi * (float)inPos / (float)fadeLen) : 1.f; x[0][t] *= g; x[1][t] *= g; if (inPos > 0) inPos--; }
         }
         // the diffuser, each side on its own: four channels through four steps of delays and mixes
         for (int side = 0; side < 2; side++) {
@@ -283,9 +320,20 @@ struct Tail {
             Line& l = line[i]; row[i] = scr[i];
             const float* r = l.m.past(l.len); float e = l.air; const float ka = l.ka; Shelf1 lo = l.lo, hi = l.hi;
             float* y = row[i];
-            for (int t = 0; t < n; t++) { e += ka * (r[t] - e); y[t] = hi.tick(lo.tick(e)); }
+            if (morphLeft > 0) {
+                // new walls fade in over the old ones
+                float e0 = l.air0; const float ka0 = l.ka0; Shelf1 lo0 = l.lo0, hi0 = l.hi0;
+                const float f0 = (float)(kMorph - morphLeft) / (float)kMorph, df = 1.f / (float)(kMorph * kChunk);
+                for (int t = 0; t < n; t++) {
+                    e0 += ka0 * (r[t] - e0); const float a = hi0.tick(lo0.tick(e0));
+                    e += ka * (r[t] - e); const float b = hi.tick(lo.tick(e));
+                    y[t] = a + (b - a) * (f0 + df * (float)(t + 1));
+                }
+                l.air0 = e0; l.lo0.z = lo0.z; l.hi0.z = hi0.z;
+            } else for (int t = 0; t < n; t++) { e += ka * (r[t] - e); y[t] = hi.tick(lo.tick(e)); }
             l.air = e; l.lo.z = lo.z; l.hi.z = hi.z;
         }
+        if (morphLeft > 0 && --morphLeft == 0 && !pending && !(goal == cur)) morph(goal);
         float oL[kChunk], oR[kChunk];
         for (int t = 0; t < n; t++) oL[t] = oR[t] = 0;
         for (int i = 0; i < kSide; i++) {
@@ -299,24 +347,27 @@ struct Tail {
             for (int t = 0; t < n; t++) y[t] += g * src[t];
             line[i].m.write(y, n);
         }
-        // out: the gain glides; a change of the room's shape fades out, rebuilds and fades in
-        const float gStep = (gainTo - gain) / (float)n, fStep = (float)(1.0 / (0.03 * sr)); float outPeak = 0;
+        // out: the gain glides; before another room the ring fades out
+        float outPeak = 0; const bool ears = hp > 1e-4f || hpTo > 0;
+        if (std::fabs(gainTo - gain) < 1e-7f * (1 + std::fabs(gainTo))) gain = gainTo;
+        if (std::fabs(hpTo - hp) < 1e-4f) hp = hpTo;
         for (int t = 0; t < n; t++) {
-            gain += gStep;
-            if (fadeDir < 0) fade = std::max(0.f, fade - fStep); else if (fadeDir > 0) { fade = std::min(1.f, fade + fStep); if (fade >= 1) fadeDir = 0; }
+            gain += gK * (gainTo - gain);
+            float fade = 1;
+            if (pending) { if (outPos > 0) outPos--; fade = 0.5f - 0.5f * std::cos((float)kPi * (float)outPos / (float)fadeLen); }
             float l = oL[t] * gain * fade, r = oR[t] * gain * fade;
-            if (cur.headphones) {
+            if (ears) {
                 // two ears are close together: below about 500 Hz they hear a room's ring nearly alike
+                hp += gK * (hpTo - hp);
                 const float m = 0.5f * (l + r), s = 0.5f * (l - r);
                 msM += msK * (m - msM); msS += msK * (s - msS);
-                const float m2 = m + 0.41421356f * msM, s2 = s - msS;
+                const float m2 = m + hp * 0.41421356f * msM, s2 = s - hp * msS;
                 l = m2 + s2; r = m2 - s2;
             }
             outL[t] = l; outR[t] = r; outPeak = std::max(outPeak, std::max(std::fabs(oL[t]), std::fabs(oR[t])));
         }
-        gain = gainTo;
-        if (pending && fadeDir < 0 && fade <= 0) { clear(); build(want); pending = false; fadeDir = 1; gain = gainTo; }
-        if (peak <= 1e-7f && outPeak < 1e-7f) { quiet += n; if (quiet > ringLen) { clear(); asleep = true; } } else quiet = 0;
+        if (pending && outPos <= 0) { clear(); build(want); pending = false; inPos = fadeLen; }     // want is the last room asked for
+        if (peak <= 1e-7f && outPeak < 1e-7f) { if (quiet <= ringLen) quiet += n; if (quiet > ringLen && !asleep) { clear(); asleep = true; } } else quiet = 0;
     }
 };
 
@@ -352,12 +403,18 @@ struct Placer {
     // the delay memories: the sound for the echoes whole, below 400 Hz, below 3.2 kHz, and what the walls scatter; the
     // scatter of each ear; and on headphones the sound for the ears' filters
     Mirror m0, m1, m2, md, bus[2], mm;
-    float hpZ = 0, lp1Z = 0, lp2Z = 0, hpK = 0, k1 = 0, k2 = 0;
+    float hpZ = 0, hp2Z = 0, lp1Z = 0, lp2Z = 0, hpK = 0, subK = 0, k1 = 0, k2 = 0;
+    // for the lows' balance (aim): the echoes' low cut at 100, 200, 300 and 400 Hz, as complex numbers
+    static constexpr int kProbe = 4; static constexpr double kProbeHz = 100.0;
+    double heRe[kProbe] = {}, heIm[kProbe] = {};
     struct Tap { int d = 0; float c0 = 0, c1 = 0, c2 = 0, cs = 0; bool on() const { return c0 != 0 || c1 != 0 || c2 != 0 || cs != 0; } };
     Tap now[kMaxImages][2], nxt[kMaxImages][2]; int nImg = 0;
     int velD[2][kVel] = {}; float velG[2][kVel] = {};
     // the direct sound: on speakers a 2 x 2 mix of left and right, and a shelf for the air (and for behind)
+    // Then three gentle shelves keep the sound's balance of lows, mids and highs: below 100 Hz (where no room is added)
+    // whole, the lows and the highs by as much as the room adds less or more of them than of the mids (see aim).
     float mix[4] = {1, 0, 0, 1}, mixTo[4] = {1, 0, 0, 1}, shG = 1, shGTo = 1, shZ[2] = {0, 0};
+    float subG = 1, subGTo = 1, lowG = 1, lowGTo = 1, subZ[2] = {0, 0}, lowZ[2] = {0, 0};
     // on headphones: the mid through the ears' filters, the side straight to the ears
     EarPair earNow, earNxt; bool earMove = false; float sideG = 0, sideGTo = 0, dirG = 1, dirGTo = 1;
     // what the room does with this sound (for the engine and for tests)
@@ -373,11 +430,16 @@ struct Placer {
         m0.init(n); m1.init(n); m2.init(n); md.init(n);
         const int nb = (int)(0.03 * sr) + kChunk + 16; bus[0].init(nb); bus[1].init(nb);
         mm.init((int)(0.004 * sr) + EarPair::kTaps + kChunk + 16);
-        hpK = (float)(1 - std::exp(-2 * kPi * 100.0 / sr)); k1 = (float)(1 - std::exp(-2 * kPi * kF1 / sr)); k2 = (float)(1 - std::exp(-2 * kPi * kF2 / sr));
+        hpK = (float)(1 - std::exp(-2 * kPi * kEchoCut / sr));
+        for (int k = 0; k < kProbe; k++) {      // (j f / (j f + fc)) squared
+            const double q = kProbeHz * (k + 1) / kEchoCut, re = q * q / (1 + q * q), im = q / (1 + q * q);
+            heRe[k] = re * re - im * im; heIm[k] = 2 * re * im;
+        }
+        subK = (float)(1 - std::exp(-2 * kPi * kSubF / sr)); k1 = (float)(1 - std::exp(-2 * kPi * kF1 / sr)); k2 = (float)(1 - std::exp(-2 * kPi * kF2 / sr));
         // the ball head's level over all directions, per band (so echoes on headphones are as loud as on speakers)
         for (int b = 0; b < 3; b++) { double sum = 0; const int N = 180; for (int i = 0; i < N; i++) { const double th = (i + 0.5) * kPi / N, g = ballGain(th, b); sum += g * g * std::sin(th); } headNorm[b] = 1 / std::sqrt(sum * kPi / N / 2); }
     }
-    void clear() { m0.clear(); m1.clear(); m2.clear(); md.clear(); bus[0].clear(); bus[1].clear(); mm.clear(); hpZ = lp1Z = lp2Z = shZ[0] = shZ[1] = 0; }
+    void clear() { m0.clear(); m1.clear(); m2.clear(); md.clear(); bus[0].clear(); bus[1].clear(); mm.clear(); hpZ = hp2Z = lp1Z = lp2Z = shZ[0] = shZ[1] = subZ[0] = subZ[1] = lowZ[0] = lowZ[1] = 0; }
 
     void set(const PlaceSet& s) {
         const bool first = !made, roomNew = first || !s.sameRoom(cur);
@@ -391,7 +453,11 @@ struct Placer {
         dirty = true;
     }
 
-    // in: the sound (stereo). out: the sound in the room, without the tail. Not in place.
+    // The sound is where it was put, at once and without a glide. Only for when nothing of it rings any more (after a
+    // silence longer than the echoes' memory): a lane that moved it while it was silent must not be heard as a slide.
+    void jump() { if (!made) return; pos = posTo; moving = false; aim(); now_from_next(); dirty = false; }
+
+    // in: the sound (stereo). out: the sound in the room, without the tail. May work in place.
     void process(const float* inL, const float* inR, float* outL, float* outR, int n) {
         for (int at = 0; at < n; at += kChunk) chunk(inL + at, inR + at, outL + at, outR + at, std::min((int)kChunk, n - at));
     }
@@ -409,7 +475,7 @@ struct Placer {
     void now_from_next() {
         for (int i = 0; i < kMaxImages; i++) { now[i][0] = nxt[i][0]; now[i][1] = nxt[i][1]; }
         for (int k = 0; k < 4; k++) mix[k] = mixTo[k];
-        shG = shGTo; sideG = sideGTo; dirG = dirGTo; earNow = earNxt; earMove = false;
+        shG = shGTo; subG = subGTo; lowG = lowGTo; sideG = sideGTo; dirG = dirGTo; earNow = earNxt; earMove = false;
     }
     // the scatter filter: a few taps of random sign, one in each stretch of a few milliseconds, fading; one set per ear
     void velvet() {
@@ -440,7 +506,9 @@ struct Placer {
         const Vec p = rm.inside(pos); const double r = len(p);
         Image img[kMaxImages]; nImg = rm.images(p, kMaxOrder, img);
         const double A = dbAmp(kEarlyDb + rm.mixDb + cur.roomAmtDb + cur.amtDb);
-        double eEr = 0;
+        double eEr3[3] = {0, 0, 0};
+        double sumRe[kProbe], sumIm[kProbe], pow3[kProbe];   // the lows: the sound and its echoes as waves, at the probe frequencies
+        for (int k = 0; k < kProbe; k++) { sumRe[k] = 1; sumIm[k] = 0; pow3[k] = 0; }
         struct Raw { double spec[3], scat, tau; Vec v; bool on; } raw[kMaxImages];
         for (int i = 0; i < nImg; i++) {
             const Image& im = img[i]; Raw& q = raw[i];
@@ -468,14 +536,34 @@ struct Placer {
                 const double keepAmp = 1 - kCombShare * same * soon;
                 double moved = 0;
                 for (int b = 1; b < 3; b++) { if (b == 1) moved = q.spec[b] * q.spec[b] * (1 - keepAmp * keepAmp); q.spec[b] *= keepAmp; }
-                q.spec[0] *= 0.5 + 0.5 * keepAmp;
+                q.spec[0] *= keepAmp;
                 q.scat = std::sqrt(q.scat * q.scat + moved);
             }
-            eEr += q.spec[1] * q.spec[1] + q.scat * q.scat;
+            // The lows. An echo that follows the sound within a few milliseconds does not just add its power there: its
+            // waves still line up with the sound's own and with the other early echoes (the floor under a far sound
+            // lifts it around 200 Hz, a floor 2 m under a near one takes some away). So the early ones are added as
+            // waves, at 100, 200, 300 and 400 Hz, and the later ones as power.
+            if (q.tau < 0.012) {
+                const double th = 2 * kPi * kProbeHz * q.tau, c1 = std::cos(th), s1 = std::sin(th); double c = 1, sn = 0;
+                for (int k = 0; k < kProbe; k++) {
+                    const double cn = c * c1 - sn * s1; sn = sn * c1 + c * s1; c = cn;       // cos and sin of (k + 1) th
+                    // He e^(-j (k+1) th) = (heRe + j heIm)(c - j sn)
+                    sumRe[k] += q.spec[0] * (heRe[k] * c + heIm[k] * sn); sumIm[k] += q.spec[0] * (heIm[k] * c - heRe[k] * sn);
+                }
+            } else for (int k = 0; k < kProbe; k++) pow3[k] += q.spec[0] * q.spec[0] * (heRe[k] * heRe[k] + heIm[k] * heIm[k]);
+            eEr3[1] += q.spec[1] * q.spec[1] + q.scat * q.scat;
+            eEr3[2] += q.spec[2] * q.spec[2] + q.scat * q.scat;
         }
-        // loudness: the direct sound, the echoes and the tail together stay as loud as the sound was
-        const double amt = dbAmp(cur.roomAmtDb + cur.amtDb), eLate = plan.energy * amt * amt * r * r;
-        const double D = 1 / std::sqrt(1 + eEr + eLate);
+        // Loudness and tone: the direct sound, the echoes and the tail together are as loud as the sound was, at low, mid
+        // and high each. The ring gets `late` of what this sound puts out (the engine's send), so of a band's output
+        // (1 + its echoes) it adds eLate / (1 + the mids' echoes) on top. Below 100 Hz there is no room: whole.
+        { double m = 0; for (int k = 0; k < kProbe; k++) m += sumRe[k] * sumRe[k] + sumIm[k] * sumIm[k] + pow3[k]; eEr3[0] = m / kProbe - 1; }
+        const double amt = dbAmp(cur.roomAmtDb + cur.amtDb), eEr = eEr3[1], eLate = plan.energy * amt * amt * r * r;
+        double D3[3];
+        for (int b = 0; b < 3; b++) D3[b] = 1 / std::sqrt(std::max(0.25, 1 + eEr3[b]) * (1 + plan.energy3[b] * amt * amt * r * r / (1 + eEr)));
+        const double D = D3[1];
+        // what a sound's left and right do not share has no echoes of its own: it gives up only what the ring adds to it
+        const double Dside = 1 / std::sqrt(1 + eLate / (1 + eEr));
         direct = D; early = eEr; lateE = eLate;
         late = rm.open ? 0 : r * dbAmp(cur.amtDb) / std::sqrt(1 + eEr);
         for (int i = 0; i < kMaxImages; i++) {
@@ -496,7 +584,7 @@ struct Placer {
                 dl[0] = q.tau + (q.v.x > 0 ? itd : 0); dl[1] = q.tau + (q.v.x < 0 ? itd : 0);
             }
             for (int e = 0; e < 2; e++) {
-                const double gl = D * q.spec[0] * eg[e][0], gm = D * q.spec[1] * eg[e][1], gh = D * q.spec[2] * eg[e][2];
+                const double gl = D3[0] * q.spec[0] * eg[e][0], gm = D * q.spec[1] * eg[e][1], gh = D3[2] * q.spec[2] * eg[e][2];
                 t[e].d = std::max(0, std::min(m0.size - 2 * kChunk, (int)std::lround(dl[e] * sr)));
                 t[e].c0 = (float)gh; t[e].c2 = (float)(gm - gh); t[e].c1 = (float)(gl - gm); t[e].cs = (float)(D * q.scat * eg[e][1]);
                 if (std::fabs(gl) + std::fabs(gm) + std::fabs(gh) + std::fabs(t[e].cs) < 2e-5) { t[e].c0 = t[e].c1 = t[e].c2 = t[e].cs = 0; }
@@ -505,16 +593,21 @@ struct Placer {
         // the direct sound
         const double px = p.x / r, py = p.y / r, pz = p.z / r, w = std::max(0.0, std::min(1.0, cur.width));
         const double airHigh = std::pow(10.0, -kAir3[2] * r / 20);
-        const double sideFade = std::cos(0.5 * kPi * std::min(1.0, std::fabs(px)));     // a sound's own width closes as it goes to one side
+        // A sound's own width closes as it goes to one side, with the cosine of its angle: a wide sound far to one side
+        // is a point there. What its left and right had in common keeps its loudness exactly; what they did not share
+        // folds with the width (at most 3 dB less for a sound whose sides have nothing in common, as under any pan).
+        const double sideFade = std::sqrt(std::max(0.0, 1 - px * px));
         if (!cur.headphones) {
             const double ang = (px + 1) * kPi / 4, a = 1.41421356 * std::cos(ang), c = 1.41421356 * std::sin(ang), b = w * sideFade;
-            mixTo[0] = (float)(D * (a + b) / 2); mixTo[1] = (float)(D * (a - b) / 2);      // left out: from left in, from right in
-            mixTo[2] = (float)(D * (c - b) / 2); mixTo[3] = (float)(D * (c + b) / 2);      // right out
-            shGTo = (float)(airHigh * (1 - 0.2 * std::max(0.0, -py)));
+            const double bs = b * Dside;
+            mixTo[0] = (float)((D * a + bs) / 2); mixTo[1] = (float)((D * a - bs) / 2);      // left out: from left in, from right in
+            mixTo[2] = (float)((D * c - bs) / 2); mixTo[3] = (float)((D * c + bs) / 2);      // right out
+            shGTo = (float)(D3[2] / D * airHigh * (1 - 0.2 * std::max(0.0, -py)));
         } else {
             if (ears) ears(sr, px, py, pz, earNxt); else ballEars(px, earNxt);
-            earMove = true; dirGTo = (float)D; sideGTo = (float)(D * w * sideFade); shGTo = (float)airHigh;
+            earMove = true; dirGTo = (float)D; sideGTo = (float)(Dside * w * sideFade); shGTo = (float)(D3[2] / D * airHigh);
         }
+        subGTo = (float)(1 / D); lowGTo = (float)(D3[0] / D);
     }
     // without measured ears: the ball head for the direct sound too (two taps a side: a level and a shelf)
     void ballEars(double px, EarPair& o) {
@@ -552,16 +645,18 @@ struct Placer {
         // the sound for the echoes: mono, without its deepest lows, and its bands
         float x0[kChunk], x1[kChunk], x2[kChunk], xd[kChunk], mid[kChunk], side[kChunk];
         {
-            float h = hpZ, a = lp1Z, b = lp2Z;
+            float h = hpZ, h2 = hp2Z, a = lp1Z, b = lp2Z;
             for (int t = 0; t < n; t++) {
                 const float m = 0.5f * (inL[t] + inR[t]); mid[t] = m; side[t] = 0.5f * (inL[t] - inR[t]);
-                h += hpK * (m - h); const float v = m - h;
+                h += hpK * (m - h); const float v1 = m - h;            // the echoes' low cut, twice: 12 dB an octave
+                h2 += hpK * (v1 - h2); const float v = v1 - h2;
                 a += k1 * (v - a); b += k2 * (v - b);
                 x0[t] = v; x1[t] = a; x2[t] = b; xd[t] = v - a;
             }
-            hpZ = h; lp1Z = a; lp2Z = b;
+            hpZ = h; hp2Z = h2; lp1Z = a; lp2Z = b;
         }
         m0.write(x0, n); m1.write(x1, n); m2.write(x2, n); md.write(xd, n);
+        mm.write(mid, n);      // for the ears' filters on headphones: always kept, so headphones can come in at any moment
         float acc[2][kChunk], sc[2][kChunk];
         for (int e = 0; e < 2; e++) for (int t = 0; t < n; t++) acc[e][t] = sc[e][t] = 0;
         // the echoes
@@ -597,7 +692,6 @@ struct Placer {
                 dR[t] = (mix[2] + (to[2] - mix[2]) * f) * l + (mix[3] + (to[3] - mix[3]) * f) * r;
             }
         } else {
-            mm.write(mid, n);
             for (int t = 0; t < n; t++) dL[t] = dR[t] = 0;
             const float g0 = dirG, g1 = fresh ? dirGTo : dirG;
             for (int e = 0; e < 2; e++) {
@@ -612,13 +706,18 @@ struct Placer {
             const float s0 = sideG, s1 = fresh ? sideGTo : sideG;
             for (int t = 0; t < n; t++) { const float s = (s0 + (s1 - s0) * ramp[t]) * side[t]; dL[t] += s; dR[t] -= s; }
         }
+        // the direct sound's balance: its deepest lows whole, its lows and highs as the room leaves them room (see aim);
         // the air between the sound and the listener takes a little of the highs (and so does a sound from behind, on speakers)
         {
-            const float g0 = shG, g1 = fresh ? shGTo : shG;
+            const float g0 = shG, g1 = fresh ? shGTo : shG, s0 = subG, s1 = fresh ? subGTo : subG, l0 = lowG, l1 = fresh ? lowGTo : lowG;
             for (int e = 0; e < 2; e++) {
-                float* d = e ? dR : dL; float z = shZ[e]; float* out = e ? outR : outL;
-                for (int t = 0; t < n; t++) { z += k2 * (d[t] - z); const float g = g0 + (g1 - g0) * ramp[t]; out[t] = z + g * (d[t] - z) + acc[e][t]; }
-                shZ[e] = z;
+                float* d = e ? dR : dL; float z = shZ[e], u = subZ[e], y = lowZ[e]; float* out = e ? outR : outL;
+                for (int t = 0; t < n; t++) {
+                    const float x = d[t], f = ramp[t];
+                    u += subK * (x - u); y += k1 * (x - y); z += k2 * (x - z);
+                    out[t] = (s0 + (s1 - s0) * f) * u + (l0 + (l1 - l0) * f) * (y - u) + (z - y) + (g0 + (g1 - g0) * f) * (x - z) + acc[e][t];
+                }
+                shZ[e] = z; subZ[e] = u; lowZ[e] = y;
             }
         }
         if (fresh) now_from_next();

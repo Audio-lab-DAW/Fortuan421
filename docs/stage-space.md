@@ -1,0 +1,195 @@
+# The Stage's room ("Space")
+
+Ilja, 23 Dec 2026: the Mixer gets a Stage, a 3D room in which every sound has a place. Its sound sits on the whole song,
+so it has to be a room that sounds real and expensive, never a cheap reverb. This file is the sound side: what the engine
+does, why, what was measured, and what the Mixer's views call. The look and the controls are the Mixer redesign's.
+
+Space is off in every song until somebody switches it on. A song that never used it plays bit for bit as before.
+
+## What you hear
+
+A placed sound is heard three ways at once, as in a real room:
+
+1. **The direct sound** from where the sound stands: its direction, the little the air takes from the highs over the
+   distance, and on headphones the listener's own ears.
+2. **The first echoes** of that very spot: the floor, the ceiling and the four walls, up to three bounces, each with
+   the wall's material, the way it came from and how late it is. They tell the ear how big the room is and where in it
+   the sound stands. Up to 62 of them per sound.
+3. **The room's ring**, one for the whole song: every placed sound feeds it, the further away the more.
+
+The three are balanced so that a sound is **as loud in the room as it was without it**. The fader stays the level.
+Moving a sound away makes it more distant (less direct, more room), not quieter. The Mixer's "Fader moves it" is a
+choice of the view (it moves the fader when you move the sound); the engine never changes a level for distance.
+
+## The song
+
+```
+S.space = { on, room, wall, out, amt, tail }
+    room   "booth" | "studio" | "club" | "hall" | "church" | "open"      (default "studio")
+    wall   "wood" | "concrete" | "curtains" | "glass"                    (default "wood")
+    out    "speakers" | "headphones"                                     (default "speakers")
+    amt    the room's amount in dB, -24 to +12                           (default 0)
+    tail   the ring's length in %, 50 to 200                             (default 100)
+
+t.sp = { on, x, y, z, w, amt }
+    x, y, z   metres from the listener's ears: to the right, to the front, up   (default 0, 2, 0)
+    w         how much of its own stereo width the sound keeps, 0 to 1          (default 1)
+    amt       this sound's own share of the room in dB, -24 to +12              (default 0)
+```
+
+The listener stands in the room's middle (a hand's width off it, so no two walls answer at the same moment), ears
+1.2 m above the floor, facing the front. Turning the view never changes the sound.
+
+A track is in the room when the room is on, `t.sp.on` is set, it is not a return, and no group it plays through is in
+the room itself. So **a group or its channels are placed, never both**: when a group is in the room, everything in it
+comes from the group's place. Returns stay outside. A track that is not in the room plays as it always did.
+
+The rooms (width x depth x height): booth 5 x 5 x 2.6 m, studio 8 x 9 x 3.2, club 12 x 14 x 4, hall 18 x 24 x 11,
+church 14 x 30 x 16, open air (no walls, no ring, only the ground). The wall material changes the four walls; floor
+and ceiling belong to the room (a carpet in the booth, seats in the hall, stone in the church).
+
+## What the Mixer's views call (native/app/song/song.h)
+
+- `space()`, `setSpace(key, value, live)`: the room. Every change is heard at once and is one undo step.
+- `place(track)`, `placed(track)`, `setPlace(track, key, value, live)`, `movePlace(track, x, y, z, live)` (a drag; puts
+  the track into the room), `placeTracks(list, label)` (a ready-made placement for many tracks: one undo step).
+- A place is also three knobs like any other: `t:<track>:sx`, `t:<track>:sy`, `t:<track>:sz` (left/right, front/back,
+  height). So lanes, drawing, recording a move with Touch or Latch, the value line and modulators all work through
+  the knob code that is there (`ArrangeScreen::turnKnob` and the rest). A lane's travel 0..1 is
+  `al::stage::laneToMetres(axis, n)`: the middle is the listener, 20 m to each side, finer near the listener; height
+  starts at the floor and reaches 14.8 m above the ears.
+- For drawing the room and the echoes: `native/dsp/al_stage_room.h` (numbers only, no sound code): `rooms()`,
+  `wallMaterials()`, `Room::make`, `Room::inside` (a place kept inside the walls), `Room::images` and
+  `Room::firstEcho` (where each first echo comes from and how long its way is), `Room::tAt(hz)` (how long the room
+  rings).
+
+## The engine
+
+The song model writes the room into the scene (native/model/scene.h); nothing else does.
+
+- A placed track's node keeps its devices, then its own Gain, Width, phase and Bass mono (as a `util` device, so they
+  come before the room), then a **`stage`** device (id `@stage`). Its pan is 0 and the engine ignores a pan knob or
+  lane on it.
+- One hidden return, **`@space`**, holds a **`stagetail`** device and plays into the Master (so the Master's devices
+  and a limiter get the room too).
+- Each placed track sends to `@space` with `"sp": true`. The level of that send is not in the scene: the track's
+  `stage` device works it out from where the sound stands, and the bus graph reads it every block
+  (`BusGraph::stageLevel`).
+- All settings are numbers, so a move, another room, other walls or the switch to headphones are live values: no
+  graph is rebuilt, nothing is cut off. Another room shape or the output switch fades the old out and the new in
+  (12 ms each way for a sound, 30 ms for the ring); walls, tail length, amounts and places change in what rings.
+- A lane on a place is a lane on the `stage` device's `x`, `y` or `z`.
+- Freeze, Bounce and a clip rendered on its own are made **without** the room; the recording is placed again when it
+  plays in the song. An export of the song and its stems are with the room.
+- The background freeze leaves a track alone while a lane moves it through the room (a recording could not tell the
+  ring how far away the sound is).
+
+Code: `native/dsp/al_stage_room.h` (the room's maths), `al_stage.h` (the sound: `Placer`, `Tail`), `al_stage_head.h`
+and `al_stage_ears.h` (the ears), `native/engine/core/dev_stage.h` (the two devices), `mix/bus_graph.h` and
+`mix/scene_load.h` (the send), `native/tests/stage_check.cpp` (the checks).
+
+## How it is made, and from what
+
+Everything is written here from published methods; no code or data was taken from anywhere but the ears (below).
+
+**The room's numbers.** Each room is a box with six surfaces. Every surface has an absorption in six octaves (125 Hz to
+4 kHz) and a scattering share. The figures are typical textbook values for such materials, rounded, and then tuned by
+the ring times they give. How long the room rings in each octave follows Eyring's formula with the air's own loss
+added (ISO 9613-1, 20 degrees, 50 % humidity). The moment where single echoes turn into the ring ("mixing time") is
+20 V/S + 12 ms after Lindau, Kosanke and Weinzierl. How loud the ring is against the direct sound follows the
+diffuse-field law of room acoustics (Kuttruff): 16 pi r^2 / A, with A the room's absorption.
+
+**The first echoes** are the image-source method (Allen and Berkley 1979): mirror the sound in each wall, and again in
+the next, up to three times; each mirror picture is one echo with its own way, direction and walls. Each echo loses
+what its walls take (three bands), what the air takes on its longer way, and what a sound that faces the listener
+sends less to the sides and the back. The part the walls scatter does not come as a sharp echo: it goes through a short
+sparse filter of a few taps of random sign per ear ("velvet noise", Karjalainen and Jarvelainen 2001), so it sounds
+like a rough wall, not like a second echo. An echo that arrives within a few milliseconds from the same side as the
+sound itself (the floor between a far sound and the listener, a wall right behind a sound) would only colour it like a
+comb; a good room has diffusers at those spots, and so most of such an echo is scattered here. The echoes stop where
+the ring takes over, with a smooth hand-over.
+
+**The ring** is a feedback delay network (Gerzon 1971; Stautner and Puckette 1982; Jot and Chaigne 1991) of 32 delay
+lines, 16 on each side, mixed by a Hadamard matrix, and fed through a lossless diffuser of four steps on each side, so
+that its very start is already dense. The line lengths are separate primes spread between the room's size and six
+times that. Each line loses in every trip exactly what the room loses in that time: two shelving filters set the ring
+time at low, middle and high frequencies (after Jot; with the accurate shelf design of Schlecht and Habets 2017), and
+one low pass does the air's part, which grows with the square of the frequency. The ring has no lows under 100 Hz (they
+would only blur the bass), is fed in stereo, and on headphones its lows are the same in both ears, as at a real head.
+
+**Speakers** is the default. The direct sound is placed by level alone and never delayed or filtered beyond the air,
+so the mix folds to mono without combing. Echoes reach the two channels as a pair of microphones a hand apart would
+hear them: level by direction, the far channel up to half a millisecond later.
+
+**Headphones.** The direct sound goes through a pair of short filters made from **measured ears**: the MIT KEMAR
+dummy head (Gardner and Martin, MIT Media Lab, 1994; free to use, the authors ask to be cited; see NOTICE.md and
+tools/stage/make_ears.py). 1,008 directions (every 5 degrees around, 14 rings from 40 degrees below to straight
+above), 64 samples each at 48 kHz, made minimum-phase so neighbours mix smoothly while a sound moves; the time between
+the ears is put back from the head's size (Woodworth's formula, radius 85.2 mm fitted to the same measurements). All
+directions share ONE equalisation, chosen so that a sound in the middle of the stage keeps its tone when the song is
+switched to headphones. The echoes use a plain ball for a head (Brown and Duda 1998): the far ear later and duller.
+
+**A moving sound** glides to where it is put in 40 ms and never faster than 40 m a second; every echo's delay
+crossfades from the old place to the new one, the ears' filters crossfade, and the send to the ring glides. A lane that
+moved a sound while it was silent is not heard as a slide: the next note comes from the new place at once.
+
+### Left out on purpose
+
+- The Scattering Delay Network (De Sena and others) would fit this job well, but it is patented (US 8,908,875).
+- Making the two ears' summed level flat for every direction (a common trick for natural tone on headphones) is
+  patented (US 8,885,834, US 9,635,484, US 9,918,179). One equalisation for all directions is used instead.
+- A binaural ring made from a mono downmix of the song is patented in several forms (the US 10,425,763 family). The
+  ring here is fed in stereo by each sound and is the classic network of 1991.
+- No convolution with recorded rooms: recordings cannot move a sound, cost far more, and good ones are rarely free.
+
+## Measured (48 kHz, the check programs and analysis scripts of the build)
+
+- **Ring times** (middle frequencies, wooden walls): booth 0.18 s, studio 0.40 s, club 0.60 s, hall 1.63 s,
+  church 2.78 s; church with concrete walls 5.4 s (7 s at 125 Hz); booth with curtains 0.08 s.
+- The ring made by the network against those numbers, octave by octave: studio 0.38 to 0.46 s where the room says 0.39
+  to 0.46; hall 1.51 to 1.71 s (1.15 s at 8 kHz, the room says 1.10); church with concrete 7.0 / 6.5 / 6.2 / 5.4 / 4.1 /
+  2.4 / 1.3 s where the room says 7.05 / 6.56 / 6.23 / 5.43 / 4.16 / 2.45 / 1.2.
+- The ring is as dense as noise from 30 to 60 ms on, falls in a straight line from its first moment (within 1 dB), has
+  no likeness between left and right, and its spectrum has the peaks of noise and no more (church: the loudest 0.1 % of
+  frequencies 9.1 to 9.4 dB over the average, noise itself 8.4): no ringing notes, no metallic colour. The same at 44.1
+  and 96 kHz.
+- **Loudness kept**: a sound at 2 m in front, with the room against without: -0.14 dB. Direct sound then -0.2 to -0.7 dB,
+  echoes -9 to -15 dB, ring -12 to -18 dB under it, by room. Clarity (C50) 17 to 22 dB there; 11.6 dB in a studio
+  corner, 6.5 dB at 10 m in the hall, 4.3 dB at 12 m in the church: near is clear, far is distant, as it should be.
+- **Tone**: the first 60 ms of a placed sound (direct and echoes) stay within 0.6 to 1.2 dB of flat in thirds of an
+  octave; the worst comb dip anywhere in a room is 4 dB (a far corner).
+- **Mono**: a centred sound has the same level in mono as in stereo.
+- **Moving**: a tone circling the listener at 4.7 m a second leaves 44 dB less than itself beside the tone, steadily (no
+  clicks); a jump glides.
+- **Headphones**: 630 microseconds between the ears at 90 degrees; a sound straight ahead is flat up to 4 kHz and
+  loses about 2 dB between 4 and 8 kHz; the ring's two ears are alike below 300 Hz (0.77) and independent above 1 kHz (0.1), as measured in real rooms.
+- **Cost** (one core, the engine's build flags): the ring 1.0 to 1.2 % for the whole song; each placed sound 0.3 %
+  while it stands and 0.9 % while it moves; a silent track costs nothing; the ring rests when it has rung out.
+
+## Known limits
+
+- The rooms are boxes with the listener near the middle; nothing stands between a sound and the listener.
+- On headphones the ring is fed by the sound as the ears' filters shaped it (a slight tone that depends on direction).
+- Very far sounds in the two most ringing rooms lose a little of their lows in total (church, 12 m: -3.4 dB over the
+  whole band), because the ring has no deep lows.
+- Freeze and Bounce are dry, see above. A frozen track is still placed live.
+- Windows is checked by CI only.
+
+## Reading list
+
+- J. B. Allen, D. A. Berkley: Image method for efficiently simulating small-room acoustics. J. Acoust. Soc. Am. 65 (1979).
+- C. F. Eyring: Reverberation time in "dead" rooms. J. Acoust. Soc. Am. 1 (1930).
+- ISO 9613-1 (1993): Attenuation of sound during propagation outdoors, part 1: absorption of sound by the atmosphere.
+- H. Kuttruff: Room Acoustics (the diffuse field, the reverberation distance).
+- A. Lindau, L. Kosanke, S. Weinzierl: Perceptual evaluation of model- and signal-based predictors of the mixing time
+  in binaural room impulse responses. J. Audio Eng. Soc. 60 (2012).
+- M. A. Gerzon: Synthetic stereo reverberation. Studio Sound 13 and 14 (1971, 1972).
+- J. Stautner, M. Puckette: Designing multi-channel reverberators. Computer Music Journal 6 (1982).
+- J.-M. Jot, A. Chaigne: Digital delay networks for designing artificial reverberators. AES 90th Convention (1991).
+- S. J. Schlecht, E. A. P. Habets: Accurate reverberation time control in feedback delay networks. DAFx-17 (2017).
+- M. Karjalainen, H. Jarvelainen: More about this reverberation science: perceptually good late reverberation.
+  AES 111th Convention (2001).
+- C. P. Brown, R. O. Duda: A structural model for binaural sound synthesis. IEEE Trans. Speech and Audio Processing 6 (1998).
+- R. S. Woodworth: Experimental Psychology (1938): the time between the ears for a ball-shaped head.
+- W. G. Gardner, K. D. Martin: HRTF measurements of a KEMAR. J. Acoust. Soc. Am. 97 (1995); MIT Media Lab Technical
+  Report 280 (1994).

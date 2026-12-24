@@ -9,6 +9,7 @@
 #pragma once
 #include "value.h"
 #include "json.h"
+#include "../dsp/al_stage_room.h"   // the Stage's rooms and walls by name (numbers only, no sound code)
 #include <cmath>
 #include <cstdio>
 #include <cstdint>
@@ -137,6 +138,20 @@ inline Value withoutTiming(const Value& sc) {
     return objWith(objWithout(sc, key("nudgeLeadUs")), key("nodes"), makeArr(std::move(ns)));
 }
 
+// ---- the Stage's room ("Space" on the Mixer's Stage; docs/stage-space.md) ----
+// The song keeps:  S.space {on, room, wall, out, amt, tail}   the room: "booth" "studio" "club" "hall" "church" "open"; its walls:
+//                    "wood" "concrete" "curtains" "glass"; out: "speakers" or "headphones"; amt: the room's amount in dB;
+//                    tail: its ring's length in % (50..200)
+//                  t.sp {on, x, y, z, w, amt}   a track's place: metres from the listener's ears (x right, y front, z up),
+//                    w how much of its own width it keeps (0..1), amt its own share of the room in dB
+// The scene: a placed track's node ends with a 'stage' device (pan 0), and one hidden return, '@space', carries the room's
+// ring; the engine's side is engine/core/dev_stage.h.
+constexpr const char* kStageRing = "@space";     // the hidden return's id
+constexpr const char* kStageRingFx = "@tail";
+constexpr const char* kStageFx = "@stage";       // the id of a placed track's 'stage' device in the scene
+constexpr double kStageX = 0, kStageY = 2, kStageZ = 0;   // where a sound stands before it is moved: two metres in front
+inline bool spaceOn(const Value& song) { return truthy(song.get("space").get("on")); }
+
 class Builder {
 public:
     Builder(const Value& song, Options o = {}) : S_(song), opt_(o) {
@@ -154,6 +169,8 @@ public:
             for (auto& e : inputs) if (e.first == to) { e.second.push_back(std::move(c)); return; }
             inputs.push_back({to, {std::move(c)}});
         };
+        const bool room = spaceOn(S_);          // the Stage's room (S.space, t.sp)
+        std::vector<std::string> placed;        // the tracks heard from a place in it
         // the tracks' timing (Sample Delay): an early track makes the others wait
         int nudgeLead = 0;
         std::unordered_map<std::string, int> nudge = nudgeUs(&nudgeLead);
@@ -169,7 +186,18 @@ public:
             n.set(key("id"), Value::str(id));
             n.set(key("kind"), Value::str(bus ? kind : (truthy(inst) ? "midi" : "audio")));
             n.set(key("vol"), Value::num(aud ? numOr0(t.get("vol")) * vcaGain(t) : 0));   // NUI8: times its VCA (ftF27G)
-            n.set(key("pan"), Value::num(numOr0(t.get("pan"))));
+            const bool inRoom = room && staged(t);   // the Stage's room: this track is heard from its place in it
+            n.set(key("pan"), Value::num(inRoom ? 0 : numOr0(t.get("pan"))));   // in the room its place says where it is, not its pan
+            if (inRoom) {
+                // its devices, then its own Gain, Width, phase and Bass mono (as a device, so they come before the room),
+                // then its place in the room; the room's ring gets its share through a send of its own ("sp")
+                std::vector<Value> L; const Value F = fxList(t.get("fx"), truthy(t.get("fxByp")));
+                for (size_t k = 0; k < F.size(); k++) L.push_back(F.at(k));
+                if (stageUtil(t)) L.push_back(stageUtilFx(t));
+                L.push_back(stageFx(t));
+                n.set(key("fx"), makeArr(std::move(L)));
+                placed.push_back(id);
+            } else {
             n.set(key("fx"), fxList(t.get("fx"), truthy(t.get("fxByp"))));
             // task WLP: the track's own Gain (trim dB), Width (%) and phase from the devices dock's track strip; the engine
             // puts them after the devices (scene_load.h, the track utility)
@@ -179,6 +207,7 @@ public:
             if (truthy(t.get("bmono").get("on"))) {  // Bass mono: the side goes away under this many Hz
                 const Value f = t.get("bmono").get("f");
                 n.set(key("bmono"), Value::num(f.isNum() && f.num() > 0 ? f.num() : 120));
+            }
             }
             { auto it = nudge.find(id); if (it != nudge.end() && it->second > 0) n.set(key("nudgeUs"), Value::num(it->second)); }
             if (!bus && truthy(inst)) {
@@ -229,6 +258,18 @@ public:
                 }
             }
         }
+        if (!placed.empty()) {
+            // the room's ring: one hidden return for the whole song. Each placed track sends to it what its place in the
+            // room says ("sp": the engine takes the level from the track's 'stage' device), and it plays into the Master.
+            ObjBuilder n, f;
+            f.set(key("type"), Value::str("stagetail")); f.set(key("id"), Value::str(kStageRingFx)); f.set(key("p"), stageRoom(ObjBuilder()).build());
+            n.set(key("id"), Value::str(kStageRing)); n.set(key("kind"), Value::str("return"));
+            n.set(key("vol"), Value::num(1)); n.set(key("pan"), Value::num(0));
+            n.set(key("fx"), makeArr({f.build()}));
+            nodes.push_back(n.build());
+            for (const std::string& id : placed) { ObjBuilder c; c.set(key("from"), Value::str(id)); c.set(key("sp"), Value::boolean(true)); add(kStageRing, c.build()); }
+            { ObjBuilder c; c.set(key("from"), Value::str(kStageRing)); add("@master", c.build()); }
+        }
         ObjBuilder sc;
         sc.set(key("sr"), Value::num(opt_.sampleRate));
         sc.set(key("quantum"), Value::num(128));
@@ -245,6 +286,26 @@ public:
         for (auto& e : inputs) in.set(key(e.first), makeArr(std::move(e.second)));
         sc.set(key("inputs"), in.build());
         return sc.build();
+    }
+
+    // ---- the Stage's room (S.space and t.sp; docs/stage-space.md) ----
+    // Is this track heard from a place in the room (when the room is on)? Switched on for it (t.sp.on), not a return, and no
+    // group it plays through is in the room itself: then the whole group comes from the group's place.
+    bool staged(const Value& t) const {
+        if (!truthy(t.get("sp").get("on")) || t.get("kind").str() == "return") return false;
+        const Value* d = dest(t);
+        for (int n = 0; d && n < 64; n++) { if (truthy(d->get("sp").get("on")) && d->get("kind").str() != "return") return false; d = dest(*d); }
+        return true;
+    }
+    // its own Gain, Width, phase or Bass mono is set: in the room they are a device before its place
+    static bool stageUtil(const Value& t) {
+        return (t.get("trim").isNum() && t.get("trim").num() != 0) || (t.get("width").isNum() && t.get("width").num() != 100) || truthy(t.get("phase")) || truthy(t.get("bmono").get("on"));
+    }
+    // where its 'stage' device stands in its node's fx list: the number the engine knows it by (lanes, live moves)
+    static int stageFxAt(const Value& t) {
+        int n = 0; const Value F = t.get("fx"); const bool byp = truthy(t.get("fxByp"));
+        for (size_t i = 0; i < F.size(); i++) if (fxInScene(F.at(i), byp)) n++;
+        return n + (stageUtil(t) ? 1 : 0);
     }
 
     // Per track id the delay in microseconds its timing asks for (the engine's nudgeUs; the page's ltNgPlan). A source track
@@ -373,6 +434,39 @@ private:
         }
         for (const std::string& r : modSends(tid)) if (seen.insert(r).second) o.push_back(r);
         return o;
+    }
+    // the room as both of the Stage's devices take it (numbers, so every one of them changes while it plays)
+    ObjBuilder stageRoom(ObjBuilder o) const {
+        const Value sp = S_.get("space");
+        o.set(key("room"), Value::num(al::stage::roomIndex(std::string(sp.get("room").str()).c_str())));
+        o.set(key("wall"), Value::num(al::stage::wallIndex(std::string(sp.get("wall").str()).c_str())));
+        o.set(key("size"), Value::num(1));
+        o.set(key("tail"), Value::num(sp.get("tail").isNum() ? std::max(50.0, std::min(200.0, sp.get("tail").num())) : 100));
+        o.set(key("ramt"), Value::num(sp.get("amt").isNum() ? std::max(-24.0, std::min(12.0, sp.get("amt").num())) : 0));
+        o.set(key("out"), Value::num(sp.get("out").str() == "headphones" ? 1 : 0));
+        return o;
+    }
+    Value stageFx(const Value& t) const {
+        const Value p = t.get("sp");
+        auto num = [&](const char* k, double d) { const Value v = p.get(k); return Value::num(v.isNum() && !std::isnan(v.num()) ? v.num() : d); };
+        ObjBuilder o;
+        o.set(key("x"), num("x", kStageX)); o.set(key("y"), num("y", kStageY)); o.set(key("z"), num("z", kStageZ));
+        o.set(key("w"), num("w", 1)); o.set(key("amt"), num("amt", 0));
+        ObjBuilder f;
+        f.set(key("type"), Value::str("stage")); f.set(key("id"), Value::str(kStageFx)); f.set(key("p"), stageRoom(std::move(o)).build());
+        return f.build();
+    }
+    static Value stageUtilFx(const Value& t) {
+        const bool ph = truthy(t.get("phase"));
+        ObjBuilder o;
+        o.set(key("gain"), Value::num(t.get("trim").isNum() ? t.get("trim").num() : 0));
+        o.set(key("width"), Value::num(t.get("width").isNum() ? t.get("width").num() : 100));
+        o.set(key("phl"), Value::boolean(ph)); o.set(key("phr"), Value::boolean(ph));
+        const Value f = t.get("bmono").get("f");
+        o.set(key("bmf"), Value::num(truthy(t.get("bmono").get("on")) ? (f.isNum() && f.num() > 0 ? f.num() : 120) : 0));
+        ObjBuilder u;
+        u.set(key("type"), Value::str("util")); u.set(key("id"), Value::str("@sputil")); u.set(key("p"), o.build());
+        return u.build();
     }
     Value fxList(const Value& list, bool byp = false) const {   // nbFx
         std::vector<Value> out;

@@ -625,6 +625,19 @@ class Song {
   bool freezeTrack(int track, Render mode, const std::string& buf, double gainDb, int upto = -1);
   bool unfreezeTrack(int track);
   bool placeBounce(int track, const std::string& buf, double gainDb, std::string* id = nullptr);  // the original is muted
+
+  // ---- the Stage's room ("Space" on the Mixer's Stage; docs/stage-space.md). The song keeps the room in S.space and each
+  // track's place in t.sp (native/model/scene.h); the engine hears every change at once, and each is one undo step
+  // (live: a drag, one step for all of it). A track's place is also three knobs for lanes: t:<track>:sx, sy, sz.
+  fm::Value space() const;                    // {on, room, wall, out, amt, tail} with what is not set filled in
+  bool setSpace(const char* key, fm::Value v, bool live = false);
+  struct Spot { bool on = false; double x = 0, y = 2, z = 0, w = 1, amt = 0; };   // metres from the listener's ears: right, front, up
+  Spot place(int track) const;
+  bool placed(int track) const;               // heard from its place now: the room is on, it is in it, and no group above it is
+  bool setPlace(int track, const char* key, fm::Value v, bool live = false);  // one of on, x, y, z, w, amt
+  bool movePlace(int track, double x, double y, double z, bool live);         // a drag in the room; puts the track into the room
+  struct PlaceAt { int track = -1; bool on = true; double x = 0, y = 2, z = 0; };
+  bool placeTracks(const std::vector<PlaceAt>& list, const char* label = "Place sounds");  // a ready-made placement: one step
   // where an audio clip's recording lies in the song (a recording that is not warped plays at its own speed)
   double recStart(const Clip& c) const;                             // the song beat its first sample would play at
   std::vector<WarpPt> plainWarp(const Clip& c) const;               // warp markers that change nothing: the recording on the song's beats

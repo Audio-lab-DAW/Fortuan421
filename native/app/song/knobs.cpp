@@ -59,6 +59,22 @@ Knob sendKnob(const Value& T, int ti, const std::string& id, const std::string& 
   k.value = std::max(0.0, num(T.at((size_t)ti).get("sends"), rid.c_str(), 0));
   return k;
 }
+// a track's place in the Stage's room: key "sx", "sy" or "sz". The value is metres from the listener's ears (docs/stage-space.md);
+// the lane's travel is al::stage::laneToMetres. For the engine it is a knob of the track's 'stage' device (scene.h).
+int stageAxis(const std::string& key) { return key == "x" ? 0 : key == "y" ? 1 : 2; }
+Knob stageKnob(const Value& T, const Value& t, int ti, const std::string& id, const std::string& key) {
+  Knob k;
+  if (text(t.get("kind")) == "return") return k;
+  k.kind = Knob::Stage;
+  k.pid = "t:" + id + ":" + key;
+  k.track = id; k.key = key.substr(1); k.ti = ti;
+  k.device = "Stage";
+  k.label = key == "sx" ? "Left / right" : key == "sy" ? "Front / back" : "Height";
+  k.value = num(t.get("sp"), k.key.c_str(), key == "sx" ? fm::scene::kStageX : key == "sy" ? fm::scene::kStageY : fm::scene::kStageZ);
+  const fm::scene::Builder b(fm::objWith(fm::emptyObj(), fm::key("tracks"), T));
+  k.fx = b.staged(t) ? fm::scene::Builder::stageFxAt(t) : -1;
+  return k;
+}
 Knob deviceKnob(int ti, const std::string& id, const dev::DeviceDef& d, const dev::ParamDef& q, const std::string& fxId, int fx, const Value& vals) {
   Knob k;
   k.kind = d.inst ? Knob::Inst : Knob::Fx;
@@ -129,6 +145,7 @@ double Knob::norm(double v) const {
     case Vol: return gainPos(v);
     case Pan: return std::clamp((v + 1) / 2, 0.0, 1.0);
     case Send: return std::clamp(v, 0.0, 1.0);
+    case Stage: return al::stage::metresToLane(stageAxis(key), v);
     default: return def ? std::clamp(def->toNorm(v), 0.0, 1.0) : 0;
   }
 }
@@ -138,6 +155,7 @@ double Knob::real(double n) const {
     case Vol: return n <= 0.001 ? 0 : std::pow(10, taperDb(n) / 20);
     case Pan: return n * 2 - 1;
     case Send: return n;
+    case Stage: return al::stage::laneToMetres(stageAxis(key), n);
     default: return def ? def->fromNorm(n) : n;
   }
 }
@@ -152,6 +170,13 @@ std::string Knob::text(double n) const {
     int p = (int)std::lround((n * 2 - 1) * 50);
     if (!p) return "C";
     std::snprintf(b, sizeof b, "%s%d", p < 0 ? "L" : "R", std::abs(p));
+    return b;
+  }
+  if (kind == Stage) {  // "2.4 m left", "middle", "3.0 m behind", "1.2 m high" (height: above the floor)
+    const int ax = stageAxis(key);
+    const double m = real(n) + (ax == 2 ? al::stage::kEar : 0);
+    if (ax != 2 && std::fabs(m) < 0.05) return "middle";
+    std::snprintf(b, sizeof b, "%.1f m %s", std::fabs(m), ax == 0 ? (m < 0 ? "left" : "right") : ax == 1 ? (m < 0 ? "behind" : "in front") : "high");
     return b;
   }
   if (!plug.empty()) return dev::plugText(plug, key, n);
@@ -182,6 +207,7 @@ Knob findKnob(const Value& T, const std::string& pid) {
   Value t = T.at((size_t)ti);
   if (pid[0] == 't') {
     if (rest == "vol" || rest == "pan") return trackKnob(t, ti, id, rest);
+    if (rest == "sx" || rest == "sy" || rest == "sz") return stageKnob(T, t, ti, id, rest);
     return rest.rfind("sd-", 0) == 0 ? sendKnob(T, ti, id, rest.substr(3)) : none;
   }
   if (pid[0] == 'i') {
@@ -226,6 +252,9 @@ std::vector<Knob> knobsOf(const Value& T, int ti) {
     for (size_t i = 0; i < T.size(); ++i)
       if (text(T.at(i).get("kind")) == "return")
         if (Knob k = sendKnob(T, ti, id, text(T.at(i).get("id")))) o.push_back(std::move(k));
+  if (fm::scene::truthy(t.get("sp").get("on")))  // in the Stage's room: where it stands can be drawn and recorded as lanes
+    for (const char* key : {"sx", "sy", "sz"})
+      if (Knob k = stageKnob(T, t, ti, id, key)) o.push_back(std::move(k));
   const dev::Catalog& cat = dev::Catalog::get();
   auto plugKnobs = [&](const Value& d, bool inst, const std::string& fxId, int fx) {
     if (!dev::songPlug(d).isObj()) return false;
@@ -424,7 +453,7 @@ std::string knobAddress(const Knob& k) {
     case Knob::Vol: case Knob::Pan: return "\"n\":" + jstr(k.track) + ",\"k\":\"" + k.key + "\"";
     case Knob::Send: return "\"n\":" + jstr(k.key) + ",\"k\":\"send\",\"from\":" + jstr(k.track);
     case Knob::Inst: return "\"n\":" + jstr(k.track) + ",\"k\":\"inst\",\"key\":" + jstr(k.key);
-    case Knob::Fx: return "\"n\":" + jstr(k.track) + ",\"k\":\"fx\",\"i\":" + std::to_string(k.fx) + ",\"key\":" + jstr(k.key);
+    case Knob::Fx: case Knob::Stage: return "\"n\":" + jstr(k.track) + ",\"k\":\"fx\",\"i\":" + std::to_string(k.fx) + ",\"key\":" + jstr(k.key);
     default: return "";
   }
 }
@@ -435,7 +464,7 @@ std::string knobParam(const Knob& k, double n, double gain) {
     case Knob::Vol: case Knob::Pan: return "{\"n\":" + jstr(k.track) + ",\"k\":\"" + k.key + "\",\"v\":" + v + "}";
     case Knob::Send: return "{\"n\":" + jstr(k.key) + ",\"k\":\"send\",\"from\":" + jstr(k.track) + ",\"v\":" + v + "}";
     case Knob::Inst: return "{\"n\":" + jstr(k.track) + ",\"k\":\"inst\",\"p\":{" + jstr(k.key) + ":" + v + "}}";
-    case Knob::Fx: return k.fx < 0 ? "" : "{\"n\":" + jstr(k.track) + ",\"k\":\"fx\",\"i\":" + std::to_string(k.fx) + ",\"p\":{" + jstr(k.key) + ":" + v + "}}";
+    case Knob::Fx: case Knob::Stage: return k.fx < 0 ? "" : "{\"n\":" + jstr(k.track) + ",\"k\":\"fx\",\"i\":" + std::to_string(k.fx) + ",\"p\":{" + jstr(k.key) + ":" + v + "}}";
     default: return "";
   }
 }
