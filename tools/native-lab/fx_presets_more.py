@@ -514,6 +514,57 @@ WINNERS = {
  ],
 }
 
+# After round 30: effects that move a drum loop in time. A step is (kind, amount): 1 stutter, 2 reverse, 3 gate, 4 crush; a dot does nothing
+def steps(**at):
+    """steps(s2=(1, .5)) sets step 2 (from 0) and leaves the others alone"""
+    return [{'a': at['s%d' % i][1], 't': at['s%d' % i][0]} if 's%d' % i in at else {'a': .6, 't': 0} for i in range(16)]
+
+
+def stairs(*ys):
+    """a curve of even steps, held and then jumping"""
+    n, out = len(ys), []
+    for i, y in enumerate(ys):
+        out += [{'c': 0, 'x': round(i / n, 4), 'y': y}, {'c': 0, 'x': round((i + 1) / n, 4), 'y': y}]
+    return out
+
+
+def line(*xy):
+    return [{'c': c, 'x': x, 'y': y} for x, y, c in xy]
+
+
+MOVERS = {
+ 'ftms': [
+  ('m-crush-stairs', 'Crush|Crush climbs in steps, 1/2', dict(cyc='1/2', tg='crs', on_flt=False, on_pan=False, on_wid=False, on_crs=True, pts_crs=stairs(0, .35, .55, .75), smooth=False, soft=2, depth=100)),
+  ('m-crush-332', 'Crush|Crush on a 3-3-2 rhythm', dict(cyc='1/2', tg='crs', on_flt=False, on_pan=False, on_wid=False, on_crs=True, pts_crs=stairs(0, .6, .6, 0, .6, .6, 0, .6), smooth=False, soft=2, depth=100)),
+  ('m-dip-crush', 'Combined|Filter dips on the beat, crush off it', dict(cyc='1/4', tg='flt', on_flt=True, on_pan=False, on_wid=False, on_crs=True, pts_flt=line((0, .35, .4), (.5, 1, 0), (1, 1, 0)), pts_crs=stairs(0, .5), smooth=False, soft=3, res=3, depth=100)),
+  ('m-steps-filter', 'Filter|Filter jumps in eight steps, 1 bar', dict(cyc='1', tg='flt', on_flt=True, on_pan=False, on_wid=False, on_crs=False, pts_flt=stairs(1, .55, .8, .4, 1, .65, .45, .75), smooth=False, soft=4, res=4, depth=100)),
+ ],
+ 'ftsf': [
+  ('m-shuffle-back', 'Reverse and gate|Reverse and stutter in turns', dict(div='16', mix=100, steps=steps(s3=(2, 1), s6=(1, .5), s7=(1, .5), s11=(2, 1), s13=(1, .7), s14=(1, .7), s15=(2, 1)))),
+  ('m-triplet-fill', 'Stutters|Stutters that speed up, last half', dict(div='16', mix=100, steps=steps(s8=(1, .2), s9=(1, .2), s10=(1, .4), s11=(1, .4), s12=(1, .7), s13=(1, .7), s14=(1, 1), s15=(1, 1)))),
+  ('m-crush-rev', 'Crush and mix|Crushed answers, reversed ends', dict(div='16', mix=100, steps=steps(s2=(4, .5), s3=(4, .7), s6=(4, .5), s7=(2, 1), s10=(4, .5), s11=(4, .7), s14=(4, .8), s15=(2, 1)))),
+ ],
+ 'etape': [
+  ('m-gallop-dark', 'Patterns|Gallop, dark and louder', dict(mode='Pattern', sync='note', note='1/8', patlen=2, pat=[[6, 80], [8, 100], [22, 65], [24, 85]], patpan='Pairs', mach='Worn', blend=42, highc=2600, drive=5, rep=30)),
+  ('m-ghost-hats', 'Patterns|Ghost notes between the hits', dict(mode='Pattern', sync='note', note='1/8', patlen=1, pat=[[2, 45], [6, 70], [10, 55]], patpan='Alternate', mach='Clean', blend=36, lowc=900, highc=12000, rep=10)),
+  ('m-tumble', 'Patterns|Tumbling down, 5 against 4', dict(mode='Pattern', sync='note', note='1/8', patlen=2, pat=[[6.4, 100], [12.8, 85], [19.2, 70], [25.6, 55]], patpan='Sweep right', mach='Reel', blend=38, rep=20, highc=5000)),
+ ],
+ 'tstop': [
+  ('m-rev-332', 'Reverse and stutter|Reverse on a 3-3-2 rhythm', dict(fx='rev', rate='1/16', steps=[0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 1])),
+  ('m-half-answer', 'Half and double|Half speed answers every beat', dict(fx='half', rate='1/8', steps=[0, 1] * 8)),
+  ('m-stut-pairs', 'Reverse and stutter|Stutter pairs, 1/32', dict(fx='stutter', rate='1/8', slen='1/32', steps=[0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 1])),
+ ],
+ 'shaper': [
+  ('m-filter-332', 'Filter|Filter opens on a 3-3-2 rhythm', dict(tgt='filter', rsync='1/2', depth=75, fbase=16000, smooth=True, pts=line((0, 1, .5), (.374, .1, 0), (.375, 1, .5), (.749, .1, 0), (.75, 1, .5), (.999, .1, 0), (1, 1, 0)))),
+ ],
+ 'bhole': [
+  ('m-oct-eighth', 'Pitch|Octave drop on every hit', dict(level=2, bend=0.5, dilate=60, dim=80, hold=0, hor=350, linger=1, mass=130, tex=60)),
+ ],
+ 'prism': [
+  ('m-laser-low', 'Lasers|Long laser, low with an echo', dict(amt=256, band='All', dir='Down', fb=45, mix=100, pitch=420, sdepth=2, spread=70, sync='Off', tone=9000, trans=0, xhi=3000, xlo=150)),
+ ],
+}
+
 # Resonant Matter made no sound as an effect before 1.853, so its older presets had no Level yet: at 0 dB a chord drives the body far
 # into its limiter. {type: {preset: {what it lacks}}}, only added where the preset has no such setting
 LACKS = {'rmat': {'default': dict(lv=-13.5), 'drumlooptobell': dict(lv=-11.5), 'Drum Loop to Bell': dict(lv=-11.5)}}
@@ -526,7 +577,7 @@ def main():
     assert json.dumps(cat, separators=(',', ':'), ensure_ascii=False) == text, 'catalog.json is not in its plain one-line form'
     added = filled = 0
     for d in cat['fx']:
-        more = MORE.get(d['type'], []) + WINNERS.get(d['type'], [])
+        more = MORE.get(d['type'], []) + WINNERS.get(d['type'], []) + MOVERS.get(d['type'], [])
         if not more:
             continue
         have = {p['id'] for p in d['presets']}
@@ -536,11 +587,12 @@ def main():
                     p['v'][k] = x
                     filled += 1
         base = d['presets'][0]['v'] if d['presets'] else {q['k']: q['s'][2] for q in d['p']}
+        known = set(base).union(*(p['v'] for p in d['presets']))   # an echo pattern's own hits stand only in the presets that have some
         for pid, name, diff in more:
             if pid in have:
                 continue
             for k in diff:
-                assert k in base, (d['type'], pid, k)
+                assert k in known, (d['type'], pid, k)
             v = dict(base)
             v.update(diff)
             d['presets'].append({'id': pid, 'name': name, 'v': v})
