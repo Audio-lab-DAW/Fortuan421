@@ -105,7 +105,7 @@ void snpsPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   vline(c, M.x(0), M.fT, M.fB, stroke(white(.1f), 1));
   hline(c, M.y(0), M.fL, M.fR, stroke(white(.1f), 1));
   text(c, a, "Shape 1", M.fR - 4, M.fB - 4, white(.4f), 8, 2);
-  text(c, a, "2", M.fL + 4, M.fT + 10, white(.4f), 8);
+  text(c, a, "Shape 2", M.fL + 4, M.fT + 10, white(.4f), 8);
   for (float x : {M.aL, M.bL}) {
     c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(x, M.oT, 12, M.fB - M.oT), 3, 3), fill(white(.04f)));
     hline(c, M.y(0), x, x + 12, stroke(white(.14f), 1));
@@ -202,7 +202,7 @@ void snpsHandles(const DeviceDef& d, const DeviceState& st, SkSize, const PicUi&
   g.look = PicHandle::Ring;
   g.reach = 9;
   o.push_back(std::move(g));
-  const double wet = std::max(M.out() + M.level, -84.);
+  const double wet = std::max(M.out() + M.level + toDb(M.mix), -84.);
   PicHandle l = handle("level", (M.oL + M.oR) / 2 + 5, std::max(M.ly(wet), M.oT), d.color, fmt("Level %+.1f dB", M.level), {"level"}, [M](DeviceState& s, SkPoint, SkPoint m) {
     s.v["level"] = std::round(clampd(M.level - m.y() / M.perDb(), -60, 12) * 2) / 2;
   });

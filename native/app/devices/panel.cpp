@@ -2740,6 +2740,7 @@ void DevicePanel::sync() {
   for (auto& [k, d] : fDials) pale(d, k);
   for (auto& [k, s] : fSliders) pale(s, k);
   for (auto& [k, b] : fChoices) pale(b, k);
+  for (auto& [k, b] : fStrips) pale(b, k);
   if (DuckGraph* g = fPic->duck(); g && fHost && fHost->trackLook) {
     auto [own, col] = fHost->trackLook("");
     g->own = {own, col};

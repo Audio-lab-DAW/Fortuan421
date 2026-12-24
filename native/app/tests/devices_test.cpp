@@ -1631,14 +1631,14 @@ int main(int argc, char** argv) {
           DeviceState t = DeviceState::fresh(sy, "t");
           t.apply(sy, pr);
           const int n = grabs(sy, t, pr.id.c_str());
-          if (n != 8) { ok = false; std::printf("     Synapse, %s: %d grab points\n", pr.id.c_str(), n); }
+          if (n != 9) { ok = false; std::printf("     Synapse, %s: %d grab points\n", pr.id.c_str(), n); }
         }
         for (double e : {0., 1.}) {
           DeviceState t = DeviceState::fresh(sy, "t");
           for (auto& q : sy.params) t.v[q.k] = e ? q.hi : q.lo;
-          ok = grabs(sy, t, e ? "all up" : "all down") == 8 && ok;
+          ok = grabs(sy, t, e ? "all up" : "all down") == 9 && ok;
         }
-        check(ok, "Synapse: eight grab points, all of them work in every preset and at both ends");
+        check(ok, "Synapse: nine grab points, all of them work in every preset and at both ends");
         {
           DeviceState t = DeviceState::fresh(sy, "t");
           ks2.clear();
