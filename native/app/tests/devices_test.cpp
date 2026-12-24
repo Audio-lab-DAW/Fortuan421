@@ -66,8 +66,8 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
   if (type == "deess") return {cut, quiet ? -120 : -40 + 30 * w};
   if (type == "mband" || type == "ott") return {cut, -cut / 2, cut / 3, lin, lin * .7f, lin * .4f};
   if (type == "clip") return {cut / 2, lin * 1.6f, std::min(lin * 1.6f, .9f)};
-  if (type == "drive") return {lin * 3, 1, lin};
-  if (type == "sat") return {lin * 3, 1, lin, lin * .6f, lin * .3f};
+  if (type == "drive") return {lin * 45, 1, lin * 45};  // into the curve: the Drive raises it first
+  if (type == "sat") return {lin * 45, 1, lin * 45, lin * 9, lin * .6f};
   if (type == "side") return {quiet ? 1 : .2f + .7f * w};
   if (type == "reson") return {cut, cut / 4};
   if (type == "pcorr") return {quiet ? 0 : 220 * std::pow(2.f, (.6f * w - .3f) / 12), 57, std::pow(2.f, (.3f - .6f * w) / 12)};

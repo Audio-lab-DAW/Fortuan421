@@ -9,7 +9,7 @@ Keystone runs identically in both **421Thalamus** and the **web engine**, adds *
 (Source of every name, range, default, and preset below: `task KST` in `index.html`, `tools/edits/kst/kst_core.js` and `kst_ui.js`, `docs/keystone.md`, and `al::kst::Keystone` in `native/engine/core/dev_kstone.h` + `native/engine/core/fx_defaults.h`. The recipes are starting points to tune by ear.)
 
 ## In Fortuan (the native app, from 1.852)
-- While sound passes, each of the twelve notes under the room fills up: white is what the room keeps of that note, the pale part what it takes away.
+- While sound passes, each of the twelve notes under the room has two bars: white at its left for what the room keeps of that note, amber at its right for what it takes away.
 - The rest of this guide was written for the old web app; what it says about the panel can look different here.
 
 ## The idea in one minute

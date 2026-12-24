@@ -413,14 +413,11 @@ void keyRoomMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     x.push_back({dbOf(a.heard->rep(52 + i)), 40});
   }
   const auto& q = falling(a, x);
-  for (int i = 0; i < 12; ++i) {
+  for (int i = 0; i < 12; ++i) {  // at the edges of a key, its letter stays readable
     const SkRect r = g.cell(i);
-    auto level = [&](double db, float alpha) {
-      const float h = r.height() * (float)clampd((db + 60) / 50, 0, 1);
-      if (h > .5f) c->drawRect(SkRect::MakeLTRB(r.left(), r.bottom() - h, r.right(), r.bottom()), fill(white(alpha)));
-    };
-    level(q[(size_t)i * 2 + 1], .18f);
-    level(q[(size_t)i * 2], .6f);
+    auto top = [&](double db) { return r.bottom() - r.height() * (float)clampd((db + 60) / 50, 0, 1); };
+    liveBar(c, r.left(), r.bottom(), top(q[(size_t)i * 2]), SK_ColorWHITE);
+    liveBar(c, r.right() - 3, r.bottom(), top(q[(size_t)i * 2 + 1]), kAmber);
   }
 }
 

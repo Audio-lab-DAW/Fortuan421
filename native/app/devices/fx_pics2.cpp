@@ -371,6 +371,8 @@ void drivePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     c->drawPath(p.detach(), fill(withAlpha(a.col, .14f)));
     c->drawPath(W.wave(DriveBox::kRest, false), stroke(white(.38f), 1));
     c->drawPath(W.wave(DriveBox::kRest, true), stroke(a.col, 2));
+  } else {
+    c->drawPath(W.wave(DriveBox::kRest, true), stroke(withAlpha(a.col, .3f), 1));  // the example the grab points stand on
   }
   std::string m = v.text("mode", "rational");
   if (const ChoiceDef* q = a.d.choice("mode")) for (auto& [id, name] : q->opts) if (id == m) m = name;
@@ -953,7 +955,7 @@ void ottPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   static const char* nm[3] = {"Low", "Mid", "High"};
   const float k = (float)(M.depth / 100), top = M.topY(M.dn * k), bot = M.botY(M.up * k);
   const float w = text(c, a, "Squashed", M.L, 13, a.col, 9.5f, 0, true);
-  text(c, a, fmt("down %.0f%% \xC2\xB7 up %.0f%% \xC2\xB7 depth %.0f%%", M.dn, M.up, M.depth), M.L + w + 6, 13, white(.5f), 9);
+  text(c, a, fmt("down %.0f%% \xC2\xB7 up %.0f%%", M.dn * k, M.up * k), M.L + w + 6, 13, white(.5f), 9);
   for (int i = 0; i < 3; ++i) {
     const float l = M.left(i) + 2, r = M.right(i) - 2, mid = (l + r) / 2;
     const SkColor col = M.col(i);

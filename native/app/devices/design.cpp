@@ -206,7 +206,7 @@ const Line kLines[] = {
      "Cutoff: freq! + res* / drive | Model: c:model / c:mode / vowel= | Quality: c:os | ~Output: mix* / out"},
     // ---- dirt
     {"drive", false,
-     "Drive: c:mode / drive! + bias | Tone: tone | ~Output: mix*"},
+     "Drive: c:mode / drive! + bias | ~Output: tone / mix*"},
     {"sat", false,
      "Low: c:m1 / d1* l1 | Mid: c:m2 / d2* l2 | High: c:m3 / d3* l3 | Colour: bias tone | Splits: x1= x2= | ~Output: mix* / out"},
     {"crush", false,
