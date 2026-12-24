@@ -198,7 +198,7 @@ class MixerMenu : public View {
   }
 
   void faders(View* to) {
-    addFaderTiles(section(to, "Fader design", [this] { return std::string(faderLook(fP->opts.fader).name); }), fB, 41);
+    addFaderTiles(section(to, "Fader design", [this] { return std::string(faderLook(fP->opts.fader).name); }), fB, 38);  // twelve in a row: the 24 designs stand in two rows
   }
 
   void mixes(View* to) {

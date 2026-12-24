@@ -198,3 +198,52 @@ you can pick 120 or 60 or 30 ... and it should be more hidden."
   frame whenever a frame's time falls just short of a grid line. Up to 60 a second they still wait for the window's beat.
 - Tests: mixer_test "how often the levels move" (frames in which a falling level moved on a 120 Hz screen, at each rate, and the
   same fall at every rate), settings_test (the row sets `MixerRate::hz`, Lightest and the back cap it).
+
+## The Console (24 Dec 2026, Mixer redesign part 1)
+
+Ilja's picks of 23 Dec 2026 (design base M3; hand-over in the project's mixer-redesign folder): "Let's have the names on the top.
+And let's have the columns. For the effect tiles, we'll have tiles." "I like column the most ... but I like the numbers to be on the
+bottom." "make sure the buttons that are part of the light engine don't have too much glow. And stay the same size when you turn
+them on and off." Selected channel: "like K3, the dark chip, but without the black, so just like a different color that's like a
+bit darker." This is the look of the Mixer's channels now; the Level meters view keeps its own look. Code: `mixer/console.cpp`
+(`placeConsole`, `paintConsole`, `paintConsoleOver`, `paintKey`), colours and sizes in `mixer/strip_draw.h`.
+
+- **One slate ground**, no card per channel. A channel reads from the top: its **key** (the name on the channel's solid colour, 20
+  points; the track's number left, the picture of the track only where the whole name still fits), picture, effect **tiles** (a
+  small sign of the kind of effect and the short name; an off effect is dim), sends, output, pan screen, the highest peak as a
+  number, the **level column**, the volume number under it, then M, S and record as flat buttons.
+- **Level column** (`MeterView::Column`, core/ui/materials.*): the peak in a light tone of the channel's colour, the average solid
+  in front of it (about 0.3 s), a held peak tick, and a thin line beside it for the range of the last seconds. The part over 0 dB
+  is white, its tick red. The fader's cap is **a plain line across the column** (yellow while the channel is selected), so the
+  column is the fader's groove: the level is drawn on the fader's own scale (`faderPos`, 0 dB at 0.707 of the height), so a level
+  that reaches the line of 0 dB is at 0 dB. No mark of the other mix on the fader.
+- Fader designs (⚙ menu, `mixer.fader`): 24. **Column** (7, the standard), **Twin column** (23: two slim columns, left and
+  right) and **Colour bars** (24: the earlier flat bars with the bar-and-pointer cap) are drawn by the Console itself
+  (`ownFaderLook`, `columnSize`); the others keep their groove, levels and cap from `fader_looks.cpp` in the same place.
+- **The orange bar** (what the channel's compressors, gates and limiters take away) stands right of the column, from the top.
+- **Selected**: the number moves onto a chip in a darker shade of the channel's colour (66 % colour, 34 % black), the key stays
+  solid and keeps its size, no outline. From the key down a wash of 15 % of the channel's colour that is gone by 58 % of the height,
+  and a 2 point line under the buttons, without glow.
+- **Selecting** (Ilja: "you should only be able to select multiple channels with Shift. Otherwise, it just goes from one channel
+  to the other. And you select the same channel as it's on the track."): a click on a key selects that channel alone, Shift adds or
+  removes one, a click on the only selected key clears the selection (`ArrangeScreen::selectNoTrack`). The Mixer's selection is
+  the arrangement's track selection (`selTrack`, `trackSel`), both ways. Ctrl or Cmd does not add in the Mixer.
+- **Linked faders**: with two or more channels selected, dragging one fader (or its wheel or double-click) moves the others by the
+  same dB, in one undo step (`MixerPanel::linkStart`, `linkMove`). The pill's left side then says "N linked".
+- **Groups** are thin outlines in the group's colour with the name set into the line (`StripsArea::paint`, `groupBox`); members
+  stand without a gap, a hairline between them (`setGaps`). The Master has its own outline (`paintMasterBox`).
+- **Master**: the loudness as a big number with its bar, the highest peak, then (as the ⚙ menu has them on) the headroom guard's
+  turn-down (a click puts it back), true peak, target and stereo rows; tiles, column, and Mono, Dim and L/R as lit buttons. Headroom
+  guard, Fit, VCA, snapshots, routing, mono loss and copy A/B are in the ⚙ menu only.
+- **Lit buttons** in the Mixer (M, S, record, Mono, Dim, L/R, A and B on the pill) get half the app's glow
+  (`Lit::halo(area, 0.5)`) and the same rectangle on and off; `Lit::stale` stays 0.
+- **The pill** (`WinTab`): "Picture <name>" with a small arrow opens the picture menu for all channels, then Level meters, Cables,
+  Output volume, A and B (lamp tools: `TabTool::lamp`), ⚙ and X. The arrow is drawn as a path (`TabTool::arrow`), not from a font.
+  The Mixer's pill stays out (`WinTab::stays`), because it shows states (A/B, linked, picture). The views switch (Console, Focus,
+  Stage), the compare arrow, Ref and the history come with their parts.
+- Defaults: the peak number and the volume number are on (`mixer.showPeak`, `mixer.showValue`).
+- Cost (CPU raster, 1440x900, Fractals 30 tracks, before and after): full redraw 31.4 and 27.0 ms, a playing frame (median) 4.8
+  and 3.6 ms, a frame of a fader drag 4.5 and 3.3 ms. One `MeterView` per channel as before, no new timers; the Master's loudness
+  block redraws only when a shown tenth changes.
+- Tests: mixer_test (selecting rules, linked faders in one undo, the column's average and range, 24 designs, the guard's read-out),
+  light_test (Mono, Dim, L/R, A and B light up, keep their size).

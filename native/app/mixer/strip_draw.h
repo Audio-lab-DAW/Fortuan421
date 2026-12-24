@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <vector>
 
 #include "arrange/loudness.h"
 #include "core/safe_text.h"
@@ -11,12 +12,17 @@
 #include "core/ui/widgets.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkFont.h"
+#include "include/core/SkPath.h"
 #include "mixer/mixer.h"
 #include "yoga/Yoga.h"
 
 namespace fn::ui::strip {
 
 inline constexpr SkColor kWellBlack = 0xff0a0b0e;
+// the Console (Ilja's pick of 23 Dec 2026): slate ground, rows a step lighter, wells nearly black with a thin line
+inline constexpr SkColor kSlate = 0xff15171b, kSlateLine = 0xff292d36, kRow = 0xff22252d, kWell = 0xff0b0c10, kWellLine = 0xff262a32;
+inline constexpr SkColor kKeyInk = 0xff0b0c0f, kSelLamp = 0xfff5c84c, kMasterKey = 0xffa9adb8;
+inline constexpr float kKeyH = 20, kTileH = 16, kTileStep = 18;  // a name key; an effect tile and the step from one to the next
 
 inline SkPaint fillP(SkColor c) { SkPaint p; p.setColor(c); p.setAntiAlias(true); return p; }
 inline SkPaint strokeP(SkColor c, float w = 1) { SkPaint p; p.setColor(c); p.setStroke(true); p.setStrokeWidth(w); p.setAntiAlias(true); return p; }
@@ -77,6 +83,32 @@ inline std::string peakText(float v) {  // "+1.2", "-6.0", or a dash before anyt
   std::snprintf(b, sizeof b, "%+.1f", 20 * std::log10(v));
   return b[0] == '+' && v <= 1 ? b + 1 : b;
 }
+// the return tracks a strip sends to, in song order
+inline std::vector<int> returnsFor(song::Song* S, int track) {
+  std::vector<int> o;
+  if (!S) return o;
+  for (size_t i = 0; i < S->tracks.size(); ++i)
+    if (S->tracks[i].kind == "return" && (int)i != track) o.push_back((int)i);
+  return o;
+}
+inline double sendLevel(const song::Track& t, const std::string& ret) {
+  for (auto& [k, v] : t.sends) if (k == ret) return v;
+  return 0;
+}
+inline bool sendPre(const song::Track& t, const std::string& ret) {
+  return std::find(t.sendPre.begin(), t.sendPre.end(), ret) != t.sendPre.end();
+}
+// a small filled triangle (drop-down / fold marks; the UI font has no ▾)
+inline void tri(SkCanvas* c, float cx, float cy, float s, bool down, SkColor col) {
+  SkPath p;
+  if (down) { p.moveTo(cx - s, cy - s * 0.55f); p.lineTo(cx + s, cy - s * 0.55f); p.lineTo(cx, cy + s * 0.65f); }
+  else { p.moveTo(cx - s * 0.55f, cy - s); p.lineTo(cx + s * 0.65f, cy); p.lineTo(cx - s * 0.55f, cy + s); }
+  p.close();
+  c->drawPath(p, fillP(col));
+}
+// row i of the effect tiles (row 0 is the instrument when the track has one)
+inline SkRect wellRow(const SkRect& a, int i) { return SkRect::MakeXYWH(a.left(), a.top() + i * kTileStep, a.width(), kTileH); }
+
 // a level (linear) as a height of the meters: -60 dB at the bottom, +6 dB at the top
 inline float levelPos(float v) { return v <= 1e-6f ? 0 : std::clamp((20 * std::log10(v) + 60) / 66, 0.f, 1.f); }
 
