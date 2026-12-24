@@ -40,6 +40,11 @@ void ArrangeScreen::placeBarParts() {
   const float rs = std::max(0.01f, root->winScale());
   const bool seen = inTree(this) && inTree(fTransportRow);
   const bool top = fTransportRow->parent() == fTopSlot;
+  // notices stand clear of the bar: its right end is where they stack up
+  {
+    const SkRect r = seen ? fTransportRow->winRect() : SkRect::MakeEmpty();
+    if (w->noteAvoidTop != r.top() || w->noteAvoidBottom != r.bottom()) { w->noteAvoidTop = r.top(); w->noteAvoidBottom = r.bottom(); }
+  }
 
   // the grip: in the row's free edge over the middle island
   const std::vector<SkRect> is = bar->isles();
@@ -47,6 +52,13 @@ void ArrangeScreen::placeBarParts() {
   const SkRect f = bar->frame();
   const SkRect row = fTransportRow->bounds();
   const SkRect gr = SkRect::MakeXYWH(std::round(f.left() + mid.centerX() * bar->fitScale() - ShelfGrip::kW / 2), top ? row.height() - ShelfGrip::kTall : 0, ShelfGrip::kW, ShelfGrip::kTall);
+  // The tab is there while the row holds something: the three switches (Settings > Look), or parts that a narrow window sent
+  // there. An empty row has no tab.
+  const bool tab = !fShelf->tray()->children().empty();
+  if (fShelfGrip->hidden() == tab) {
+    fShelfGrip->setHidden(!tab);
+    if (!tab && fShelf->isOpen()) { fShelf->pinned = false; openShelf(false); }
+  }
   if (gr != fPlaced.grip) { fPlaced.grip = gr; fShelfGrip->placeNow(gr); }  // the place asked for: frames are rounded to pixels
   fShelfGrip->below = top;
 
@@ -63,22 +75,32 @@ void ArrangeScreen::placeBarParts() {
     }
   }
 
-  // the Map's handle: half over the Map's edge while it shows, on the edge it comes out of while it is hidden
+  // the Map's handle: half over the Map's far edge while it shows, also while it is only up under the pointer (a click
+  // there keeps it) or slides in; on the edge it comes out of while it is hidden
   const View* home = fPeek.home ? fPeek.home : fMap ? fMap->parent() : nullptr;
-  const bool can = seen && fMap && home && inTree(home) && !fPeek.home;
+  const bool can = seen && fMap && home && inTree(home);
   if (fMapHandle->hidden() == can) fMapHandle->setHidden(!can);
   if (!can) return;
-  const bool open = mapShown();
+  const bool up = fPeek.home != nullptr;  // not in its place (yet)
+  const bool open = mapShown() || up;
   const bool mapTop = home == fTopSlot;
   float edge;
-  if (open) edge = mapTop ? fMap->winRect().bottom() : fMap->winRect().top();
-  else { atMapEdge({-1e6f, -1e6f}); edge = fPeek.y; }
-  // shown: 4 points before the Map, 7 on it. Hidden: it stands on the window's side of the edge
+  if (open) {
+    const SkRect mr = fMap->winRect();
+    edge = mr.isEmpty() ? fPeek.y : mapTop ? mr.bottom() : mr.top();  // not laid out yet: it is still behind its edge
+  } else { atMapEdge({-1e6f, -1e6f}); edge = fPeek.y; }
+  // shown: 3 points before the Map, 5 on it. Hidden: it stands on the window's side of the edge
   const float tall = open ? MapHandle::kTall : MapHandle::kTall - 2;  // hidden, it stands in the bar's free edge
-  const float y = mapTop ? (open ? edge - 7 : edge) : (open ? edge - 4 : edge - tall);
+  const float y = mapTop ? (open ? edge - MapHandle::kOnMap : edge) : (open ? edge - (MapHandle::kTall - MapHandle::kOnMap) : edge - tall);
   const SkRect hw = home->winRect();
   const SkRect hr = SkRect::MakeXYWH(std::round((hw.centerX() - MapHandle::kW / 2 - rw.left()) / rs), std::round((y - rw.top()) / rs), MapHandle::kW, tall);
-  if (fMapHandle->open != open || fMapHandle->atTop != mapTop) { fMapHandle->open = open; fMapHandle->atTop = mapTop; fMapHandle->invalidate(); }
+  const bool keep = up && !fPeek.slide;
+  if (fMapHandle->open != open || fMapHandle->atTop != mapTop || fMapHandle->keeps != keep) {
+    fMapHandle->open = open;
+    fMapHandle->atTop = mapTop;
+    fMapHandle->keeps = keep;
+    fMapHandle->invalidate();
+  }
   if (hr != fPlaced.handle) { fPlaced.handle = hr; fMapHandle->placeNow(hr); }
 }
 
@@ -152,6 +174,21 @@ void ArrangeScreen::mapMenu(SkPoint at) {
   std::vector<MenuItem> m = viz.menu();  // the Map, the Visualizer, Spectrum over everything
   addControlItems(m, "transport.map");
   openMenu(*window(), std::move(m), at);
+}
+
+void ArrangeScreen::shelfTab(bool on) {
+  if (on == fShelfTab) return;
+  fShelfTab = on;
+  if (fChips) fChips();
+  if (fShelfGrip) fShelfGrip->invalidate();
+}
+
+void ArrangeScreen::barIslands(bool on) {
+  auto* bar = static_cast<BottomBar*>(fTransport);
+  if (!bar || bar->islands == on) return;
+  bar->islands = on;
+  FloatHolder::moved(bar);  // one pane, or three
+  bar->invalidate();
 }
 
 }  // namespace fn::ui

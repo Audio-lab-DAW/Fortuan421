@@ -686,7 +686,9 @@ void Window::layoutAll() {
     for (auto& l : fLayers)
       if (l.v.get() == *it) {
         YGNodeCalculateLayout(l.v->fNode, YGUndefined, YGUndefined, YGDirectionLTR);
-        y -= YGNodeLayoutGetHeight(l.v->fNode);
+        const float h = YGNodeLayoutGetHeight(l.v->fNode);
+        y -= h;
+        if (noteAvoidBottom > noteAvoidTop && y < noteAvoidBottom + 4 && y + h > noteAvoidTop - 4) y = noteAvoidTop - 8 - h;  // over the band
         l.at = {fSize.width() - YGNodeLayoutGetWidth(l.v->fNode) - 12, y};
         y -= 8;
       }

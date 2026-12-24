@@ -559,44 +559,79 @@ Ilja, 23 Dec 2026: evenly spaced notes have to look evenly spaced at every zoom,
 - The Master row's columns count from the song's start, each with all the cells under it.
 - Test: `fortuan_native_even_test --out DIR` (16th notes from 0.8 to 30 pixels apart; `--shots 1` pictures, `--time 1` a song with 160,000 notes).
 
-## The transport bar in three islands (Ilja's picks, 23 Dec 2026)
-Ilja picked these from a page of 60 looks (codes in brackets). Code: `arrange/bar_parts.{h,cpp}` (the parts),
-`arrange/bar_place.cpp` (where the parts that lie over the bar stand, and when they come), `buildBottom()` in
-`arrange/frame_bars.cpp`. Test: `fortuan_native_bar_test` (pictures at twice the size).
-- **Three islands of smoked glass, no outline** (SH2, BG2). `BottomBar` is still one Yoga row; two gap views split it and
-  `isles()` gives the three rectangles, each one glass panel of the holder (`FloatHolder::Panel::rim = 0`: no white
-  hairline, the pane only gets darker at its very edge and has the soft shadow). Left: the Settings pill and the assistant.
-  Middle: Capture, the keyboard, the loop's ends, the transport, tempo, BAR and T+; it stands in the middle of the window
-  (`wantLeft()`). Right: automation, Mixer, loudness, CPU. Between the islands the arrangement shows and takes the pointer.
+## The transport bar (Ilja's picks, 23 and 24 Dec 2026)
+Ilja picked these from a page of 60 looks (codes in brackets) and changed some after trying them. Code:
+`arrange/bar_parts.{h,cpp}` (the parts), `arrange/bar_place.cpp` (where the parts that lie over the bar stand, and when
+they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBottom()` in `arrange/frame_bars.cpp`. Test:
+`fortuan_native_bar_test` (pictures at twice the size).
+- **One bar of smoked glass, no outline** (BG2; Ilja, 24 Dec 2026: one full bar is the standard again). `BottomBar` is one
+  Yoga row with a left, a centre and a right part; two gap views divide it, and the centre stands in the middle of the
+  window (`wantLeft()`). As they come: left the Settings pill, Capture and the assistant; centre the loop's ends, the
+  transport with the automation pill beside Record, tempo, BAR and T+, the Mixer and the loudness right beside it (they
+  belong together); right the keyboard first, then Loop dock, Spectrum and Low latency mode, CPU. The glass is one pane (`FloatHolder::Panel::rim = 0`: no white hairline, the
+  pane only gets darker at its very edge and has the soft shadow).
+- **Three islands as a choice** (SH2; Settings › Look › Bar as three islands, `look.barIslands`, off as
+  standard; `BottomBar::islands`, `ArrangeScreen::barIslands`). Then `isles()` gives three rectangles, each one pane of
+  glass, and between them the arrangement shows and takes the pointer. An island with nothing on it is not drawn. In the
+  code the three parts are "islands" in both looks.
+- **Every part can stand on another part of the bar.** The two gaps are in the bar's order (`ui.order.transport`, keys `|1`
+  and `|2` in `arrange/controls.cpp`), so a part that changes places with a gap changes sides. Settings › Look ›
+  Customise the buttons lists the bar as left, centre and right with Left / Centre / Right and ← →; a part's right-click
+  menu has "Put it" (`ArrangeScreen::setIsland`, `islandOf`).
+- **Icons with very small names** (Ilja, 24 Dec 2026; `WebButton::stacked`: a 14 point icon over its name at 7.5 points).
+  Loop dock, Spectrum, Low latency mode (a bolt) and the three parts of the automation pill are drawn so.
+- **The loop button** looks like Cubase's (Ilja, 24 Dec 2026): two arrows that follow each other round a flat loop
+  (`kCycle`); while the loop is on the button's face is violet and the sign white (`WebButton::litTop`). The loop on the
+  ruler keeps its own colour.
+- **The read-outs are set in the text typeface** (Ilja, 24 Dec 2026: "more of a normal font"): the tempo, BAR, T+ and the
+  loop's ends use Inter, not the typewriter face. Its digits are not all as wide as each other, so each digit stands
+  centred in a cell as wide as the widest (`fn::utf8::digitCell`, `digitsWidth`, `drawDigits` in `core/safe_text.h`):
+  a number that counts does not shake. The ticks, the names under the numbers and "T+" stay.
 - **Play and Stop are one button** (TR6), 38 wide beside 32: a triangle while stopped, a square on a green face while the
   song plays (`PlayStop`, a morph of a fifth of a second). There is no Stop button; `transport.stop` and the keys stay.
 - **The assistant** is a speech bubble with the axolotl (AX3), 40 wide at rest. Under the pointer it grows to 68 and says
-  "Ask"; its island grows with it, its room in the row is fixed, so nothing else moves (`AskButton`).
+  "Ask"; its island grows with it, its room in the row is fixed, so nothing else moves (`AskButton`). That works only
+  for the last part of an island: with a part behind it (`BottomBar::stretchIsLast`) the bubble keeps its 40 points and
+  the word takes the axolotl's place.
 - **Tempo** (BP5): the metronome is the left end of the tempo box (`MetroButton`; its arm swings with the beat while it is
   on and the song plays, moved by the playhead's own 30 steps a second). The number is big at rest; under the pointer it
   gets smaller and − + and the ruler come (`TempoLcd::opened()`).
 - **BAR and T+** (PT4): each number has its name under it (bar, beat, 16th, tick; h, min, sec, ms), the tick strips scroll
   while the song plays as before. Short of room they stack: BAR over T+ (PT2, `ArrClock::setStacked`).
-- **Automation** is one pill of up to three parts (AU2, `AutoPill`). A part is there only while it is needed: Back to
-  automation while a lane is off because its knob was moved by hand; "Auto" (a red ring) always, "Writing" (a red dot)
-  while it records; how it writes (Write, Touch, Latch) beside it while it records.
+- **Automation** is one pill of up to three parts (AU2, `AutoPill`), each an icon over a very small name. A part is there
+  only while it is needed: Back (the arrow back to the line) while a lane is off because its knob was moved by hand;
+  "Auto" always (a lane with a red ring at its end; a red dot and "Writing" while it records); how it writes beside it
+  while it records (a pen for Write, a fingertip for Touch, a padlock for Latch).
 - **The Mixer peeks out** (MX3): under the pointer the top edge of the Mixer window comes up 6.5 points from behind the
   button, inside the island.
 - **A second row on demand** (SH5, `BarShelf`): a solid tray beside the bar's middle, a child of the window's root (as the
   Map while it peeks), so it moves nothing. It comes when the pointer rests 0.16 s on the grip at the bar's edge
-  (`ShelfGrip`), goes 0.3 s after the pointer left it, and a click on the grip keeps it. It always holds Loop dock,
-  Spectrum and Low latency. A narrow window folds in this order: Mixer small, BAR over T+, then the CPU text, loudness,
-  the keyboard, the loop's ends and last Capture move into the row (`BottomBar::folds`; a part goes back to its place in
-  the built order).
-- **The Map's handle** (MP1, `MapHandle`): a small tab half over the Map's edge, an arrow that nods twice under the pointer
-  the way the Map will go. Click: show or hide. Drag: the Map's height. Right-click: the panels' menu, which now has
-  "Spectrum over everything" (SP3; also in the menu of the Map's spectrum). The Map and spectrum buttons left the bar.
+  (`ShelfGrip`: a place of 112 x 10 points to rest on with a faint line of 64 in it, clear only under the pointer), goes
+  0.3 s after the pointer left it, and a click on the grip keeps it. The grip is there only while the row holds something.
+  As standard it is empty: Loop dock, Spectrum and Low latency mode stand on the bar (Ilja, 24 Dec 2026). Settings › Look ›
+  Bar's hover row (`look.barMoreTab`, `ArrangeScreen::shelfTab`, `fChips`) sends the
+  three there. A narrow window folds in this order: Mixer small, BAR over T+, then the three switches, the CPU text,
+  loudness, the keyboard, the loop's ends and last Capture move into the row (`BottomBar::folds`; a part goes back to its
+  place in the built order).
+- **The Map's handle** (MP1, `MapHandle`): a small tab (30 x 8, dark with a grey arrow until the pointer is on it; it takes
+  a press 6 points around itself) half over the Map's edge, an arrow that nods twice under the pointer the way the Map
+  will go. Click: show or hide. Drag: the Map's height. Right-click: the panels' menu, which has "Spectrum over
+  everything" (SP3; also in the menu of the Map's spectrum). Easy to click (Ilja, 24 Dec 2026): on the tab and 30 points
+  to each side of it the edge brings the hidden Map up no more (`nearMapTab`), so nothing moves under a click. While the
+  Map is only up under the pointer the tab stands at its far edge as a button, and a click there keeps the Map at once
+  (`MapHandle::keeps`). Shown out of hiding by hand (the tab, the commands) the Map slides in during a sixth of a second
+  (`slideMap`, `stepMapSlide`): it stands in its own row at once, at its full height, with a negative margin and a
+  cut-off of the same size (`mapCut`), and both shrink to nothing. So the rows beside it give way step by step (below
+  the bar, the bar rises with the Map) and nothing jumps at the end. `showMap()` itself never slides (settings, songs,
+  tests). Fewer animations: no slide.
+- **Notices keep clear of the bar** (`Window::noteAvoidTop/Bottom`, set in `placeBarParts`): they stack up from the
+  window's lower right corner, where the bar's right part stands, so the stack begins above the bar.
 - **The loop dock's grip** (LD1, `DockGrip`): a slim pill just left of the song start's line, half way up the tracks. On
   it a small Dock button comes (LD2). The grip takes the pointer only left of the line, so the edge and the fade handle
-  of a clip at bar 1 stay free. The Dock button left the bar; it is also in the second row.
+  of a clip at bar 1 stay free. The Dock button is also on the bar.
 - **Low latency mode** (LL1): the old Latency switch. Off by default, a blue dot on the Settings pill while it acts (a
-  ring: on Auto and waiting), in the pill's right-click menu with Off / Auto / On, and in the second row. It only draws
-  the arrangement simply; it bypasses no plug-in.
+  ring: on Auto and waiting), in the pill's right-click menu with Off / Auto / On, and as a button on the bar. It only
+  draws the arrangement simply; it bypasses no plug-in.
 - Cost: no part owns a timer. Each moves on the window's frame clock while it changes and then asks for no frame. The
   places of the grip, the handle and the dock's grip are remembered as asked for (`fPlaced`): comparing with the pixel
   frame laid the window out again in every frame.

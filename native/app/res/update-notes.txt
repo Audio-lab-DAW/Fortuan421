@@ -1,3 +1,10 @@
+v1.844 The transport bar is one full bar again. Settings has Bar as three islands if you liked the islands.
+v1.844 Loop dock, Spectrum and Low latency mode are back on the bar, as icons with very small names. Settings has Bar's hover row to put them in the row that comes up over the bar instead.
+v1.844 The automation buttons stand beside Record and are icons with very small names. Capture is on the left by the assistant, the Mixer with the loudness at the end of the middle, the keyboard on the right.
+v1.844 Every part of the bar can stand left, in the middle or right: Settings, Customise the buttons, or right-click a part, Put it.
+v1.844 The Map's tab is smaller and easier to click: nothing moves under the pointer near it, a click keeps a Map that is only up for a look, and a hidden Map slides in.
+v1.844 The loop button looks like Cubase's and is violet while the loop is on. Tempo, BAR, T+ and the loop's ends use the normal typeface.
+v1.844 Notifications start above the transport bar.
 v1.844 Every plug-in shows a logo in the browser, never a small picture of its window and never an empty tile: its own logo when it has one, else a tile in its maker's colour with a mark of what it does (45 marks: a reverb's arcs, an equaliser's curve, drum pads, piano keys and so on).
 v1.844 Fortuan knows what about 1,700 well-known plug-ins of 120 makers do. The others are worked out from their name and their category.
 v1.844 Settings > Plug-ins > Look online for makers' logos (off until you switch it on): fetches the icon of a well-known maker's own web site once and shows it beside the mark, and gets a newer list of well-known plug-ins from GitHub once a week.
