@@ -36,6 +36,7 @@
 #include "mixer/blind.h"
 #include "mixer/mixer.h"
 #include "mixer/pic_view.h"
+#include "mixer/stage.h"
 #include "mixer/strip_draw.h"
 #include "scene.h"
 
@@ -599,6 +600,7 @@ void MixerPanel::setBlind(bool on) {
     static std::mt19937 rng{std::random_device{}()};
     fBlindSwap = (rng() & 1) != 0;
     fBlind = true;
+    fStage->close();  // the room's test sound stops, its picture is covered
     closeSettings();  // it names the mix that is on
     if (window() && fHistPop && window()->hasLayer(fHistPop)) window()->closeLayer(fHistPop);
     if (window()) window()->notify("Blind test: 1 and 2 are your two mixes. Switch it off to see which was which.", 0);

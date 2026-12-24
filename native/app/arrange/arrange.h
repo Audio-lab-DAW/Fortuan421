@@ -496,6 +496,7 @@ class ArrangeScreen : public View, public ClipsHost {
   // frame, and the whole turn is one undo step. pid as in song/knobs.h, or "ms" = the master volume. n = 0..1.
   void turnKnob(const std::string& pid, double n);
   void holdKnob(const std::string& pid, bool on);  // a touch-sensitive knob in the hand: the turn ends on release, not by itself
+  void hearKnob(const std::string& pid, double n);  // the engine alone hears it at 0..1: the song keeps its value (a move being recorded)
   // macros (devices/macros.h, macro_turn.cpp): a macro moves its knobs, a linked knob moves its macro back
   void turnMacro(int track, const std::string& item, double v, double v2, int phase);  // 0 press, 1 move, 2 let go
   void setMacro(int track, fm::Value macro, bool live);

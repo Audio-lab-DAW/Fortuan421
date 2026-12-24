@@ -46,6 +46,11 @@ void ArrangeScreen::turnKnob(const std::string& pid, double n) {
   wake();
 }
 
+void ArrangeScreen::hearKnob(const std::string& pid, double n) {
+  if (!fSong) return;
+  if (const song::Knob k = song::findKnob(song::knobTracks(fSong->value(), pid), pid)) sendKnob(k, std::clamp(n, 0.0, 1.0));
+}
+
 void ArrangeScreen::holdKnob(const std::string& pid, bool on) {
   if (on) { fHands.insert(pid); return; }
   fHands.erase(pid);
@@ -62,7 +67,10 @@ void ArrangeScreen::writeTurn(const std::string& pid, double n) {
   }
   const song::Knob k = song::findKnob(song::knobTracks(fSong->value(), pid), pid);
   if (!k) return;
+  const bool mix = k.kind == song::Knob::Vol || k.kind == song::Knob::Pan;  // a sound in the Stage's room goes along
+  if (mix) fMixer->alongBegin(k.ti);
   fSong->setKnob(pid, k.real(n), true);
+  if (mix) fMixer->along(k.ti, k.kind == song::Knob::Vol ? k.real(n) : -9, k.kind == song::Knob::Pan ? k.real(n) : -9, 1);
   // a send that was closed has no connection in the engine's scene yet
   if (k.kind == song::Knob::Send && k.value <= 0 && n > 0 && !fLinks.count(pid)) reloadEngine();
 }
@@ -76,6 +84,7 @@ void ArrangeScreen::endTurn(const std::string& pid) {
   if (pid == "ms") fMasterLive = false;
   else touchKnob(pid, t.n, 2);
   if (!fTurns.empty()) return;  // another knob is still turning: they share the undo step
+  fMixer->alongEnd(-1);
   fSong->endGesture();
   edited(false);
 }
