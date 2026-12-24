@@ -282,6 +282,30 @@ void onNotes(Rig& R) {
   R.S->undo(); R.S->undo();
   R.S->setGroove({"bass"}, nullptr, {}, false);
   check(R.stored("bass") == before, "taken off, the clip is byte for byte what it was");
+  // cut in two: both halves keep it, and taken off every note is where it was
+  {
+    R.fresh();
+    int bt = 0;
+    R.clip("bass", &bt);
+    auto places = [&] {
+      std::vector<std::pair<double, int>> v;
+      for (auto& c : R.S->tracks[(size_t)bt].clips) for (auto& n : R.S->clipNotes(c.id)) if (n.s > c.off - 1e-6 && n.s < c.off + c.len - 1e-6) v.emplace_back(c.start - c.off + n.s, (int)n.p);  // each half keeps the notes behind its edge
+      std::sort(v.begin(), v.end());
+      return v;
+    };
+    const auto was = places();
+    R.S->setGroove({"bass"}, &g, {}, false);
+    R.S->splitClips({"bass"}, 4);
+    std::vector<std::string> ids;
+    int with = 0;
+    for (auto& c : R.S->tracks[(size_t)bt].clips) { ids.push_back(c.id); with += c.groove != nullptr; }
+    check(with == 2, "split: both halves have the groove");
+    R.S->setGroove(ids, nullptr, {}, false);
+    const auto now = places();
+    bool same = now.size() == was.size();
+    for (size_t i = 0; same && i < was.size(); ++i) same = is(now[i].first, was[i].first) && now[i].second == was[i].second;
+    check(same, "and taken off, all notes are back (" + std::to_string(now.size()) + " of " + std::to_string(was.size()) + ")");
+  }
   // the first undo step brings all of it back too
   R.fresh();
   R.S->setGroove({"bass", "hats", "keys"}, &g, {}, false);
