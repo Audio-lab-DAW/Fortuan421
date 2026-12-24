@@ -196,5 +196,24 @@ split at hits and crop were already there), `window:bncWin`, `window:cdmWin`.
 - Several tracks at once: one clip on each, one undo step.
 - Test: `fortuan_native_clip_menu_test --engine --only join`.
 
+## Clips on the move (24 Dec 2026, numbers 1, 2, 8, 9, 16 and 24 of the advanced gestures)
+Test: `fortuan_native_clip_menu_test --only moves`.
+
+**Automation goes with the clip** (`song/lane_carry.cpp`). Move, copy, duplicate, cut and paste take the lanes under a clip along.
+- `carryFrom` keeps the song as it was before the drag, `carryLanes` compares the clips with it at every step and works the lanes out from that song. So nothing adds up on the way, the drag modes are covered (Shuffle pushes clips with their automation), and a drag that comes back leaves no trace. A new edit that moves clips calls both.
+- Where the clip was, the line runs straight from edge to edge. A lane whose dots all lie under the clip moves whole. Delete leaves the automation, Cut takes it out.
+- On another track volume, pan and sends go along; an empty lane there plays the track's own level around the piece. A device's lane stays, and `lanesLeft()` lets the arrangement say so.
+- "Lock automation to the song" (`auto.stay`, saved as `autoStay`) keeps every lane in place. It is off in a new song. A copied clip carries its lanes as `_a`, only on the clipboard. Copies painted with the Pencil (`song/pieces.cpp`) bring no automation yet.
+
+**Tied clips** (`song/clip_hold.cpp`): `clip.tie` is an id the clips share. `ArrangeScreen::select` adds the others, so every command on the selection works on all of them. Whatever makes copies gives them a new tie (`copied()` in edit.cpp, `put` in arrange_range.cpp, track_ops.cpp).
+
+**Locked clips**: `clip.lock`; `Clip::held` is that, or being tied to a locked one. The song's own edits refuse it (`freeOf`, `held`) and `Song::onHeld` tells the user, so a new edit that moves, trims, cuts or deletes clips must ask too. Notes, name, colour and mute stay open. Inserting or deleting time for the whole song moves locked clips with everything else.
+
+**Rotate** (`song/rotate.cpp`): notes, controllers, envelopes and the gain line go round while the hand moves. A recording is drawn in two parts meanwhile; on release its two halves are written into a new recording in their new order, with the warp markers. That recording holds only what the clip plays, so it cannot be made longer afterwards (Undo brings the old one back). Clips with pitch edits, spectral edits or slices must be bounced first. All repeats of a clip turn together.
+
+**One drag for all selected clips** (`song/clip_group.cpp`, `fGroup` in the timeline): the edge, a fade, its bend and the gain of a selected clip change all selected clips by the same amount. Every step starts from the clips as they were at the press, so a clip that reached its limit (the end of its recording, the other fade, +6 dB) is back in step when the hand comes back. A repeated clip counts as one: every repeat gets the new length and the gain, its first one fades in, its last one out. MIDI clips have only edges, locked clips stay out. Pulling a lit corner repeats only that clip, and a double-click on a handle resets only that one.
+
+**A crossfade at the border** (`arrange/clip_blend.cpp`, `song/blend.cpp`): where two audio clips touch, a dot sits on the border just under the name strip. Pulled to a side, both clips play on past the border as far as their recordings go and blend over what they share. The two ends of a crossfade make it longer or shorter on both sides, its middle moves it (on the grid, Alt: off it), its dot bends both fades, a double-click on an end removes it. Overlapping clips count as a crossfade only when both fades are as long as the overlap (`Song::blends`). A repeat that gets a crossfade becomes a clip of its own. The same without the mouse: Crossfade in the clip's menu, `clip.fade`.
+
 ## Chop, copies and hearing one clip (24 Dec 2026)
 Cmd / Ctrl+E held with Up / Down, the Pencil's drags and the Listen tool: arrangement.md, "Quick moves of tools and mouse".

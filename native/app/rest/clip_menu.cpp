@@ -765,6 +765,11 @@ void clipboardEntries(Menu& m, AppCore* ap, const std::string& id) {
     if (lane() < 0 && S->showLane(t, "vol", true)) A->edited(false);
     A->openAutoEditor(t, lane(), id);
   }, "The clip's envelopes in a window");
+  if (song::Song* S = songOf(*ap)) {
+    MenuItem& s = m.add("Lock automation to the song", [ap] { ap->frame().cmds.run("auto.stay"); }, "On: a track's automation stays in place when you move a clip. Off: it moves along", "=auto.stay");
+    s.onOff = true;
+    s.checked = S->autoStays();
+  }
 }
 
 // the old menu; `own` holds the native app's entries by their labels
@@ -804,6 +809,18 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
     for (const song::Clip& k : S->tracks[ti].clips) any |= k.midi == c.midi && k.id != id && k.start > c.start + 1e-6;
     m.add("Join with the next clip", [A, id, ti] { A->glueNext(ti, id); }, "One clip instead of two; the space between them is filled").disabled = !any;
   };
+  m.sep();
+  if (c.tied || sel.size() > 1) m.add(c.tied ? "Untie from the other clips" : "Tie the clips together", [A, S = songOf(*ap), tied = c.tied, id] {
+      if (tied) { if (S->untieClips({id})) A->edited(false); } else A->tieSelection();
+    }, c.tied ? "Each clip is on its own again" : "A click on one selects all of them: they move, copy and delete together", "=clip.tie");
+  m.add(c.held ? "Unlock" : "Lock", [ap, A, id, on = !c.held] { song::Song* S = songOf(*ap); if (S && S->lockClips(A->selected().empty() ? std::vector<std::string>{id} : A->selected(), on)) A->edited(false); },
+        c.held ? "It can be moved, cut and changed again" : "It can't be moved, trimmed, cut or deleted by accident", "=clip.lock");
+  {
+    Menu r;
+    r.add("Later by a step", [A] { A->rotateSelection(1); }, "What leaves at the end comes back at the start", "=clip.rotateLater");
+    r.add("Earlier by a step", [A] { A->rotateSelection(-1); }, "What leaves at the start comes back at the end", "=clip.rotateEarlier");
+    m.sub("Rotate what is in it", std::move(r)).tip = kPrimary == kCmd ? "Or drag the clip with ⇧⌥⌘ held" : "Or drag the clip with Ctrl+Alt+Shift held";
+  }
   m.sep();
   if (c.midi) {
     take(own, "Open in piano roll", m);
