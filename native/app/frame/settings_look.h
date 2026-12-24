@@ -45,6 +45,8 @@ class Card : public ui::View {
 
 // A choice of two to five short things side by side in one sunk-in row (the step chooser of the devices, without a title):
 // the chosen one is lit. Every option is a view of its own that says "said: Option", so a test or a screen reader finds it.
+// (sideBySide: this row's choices stand so; the effect tiles' five looks are pictures in a drop-down list instead)
+bool sideBySide(const SettingRow& r, const std::vector<std::pair<std::string, std::string>>& opts);
 class SegRow : public ui::View {
  public:
   SegRow(std::vector<std::pair<std::string, std::string>> opts, std::string said, std::function<void(const std::string&)> pick, float h = 22);

@@ -429,6 +429,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::vector<int> severalTracks(int track) const;     // the selected ones when `track` is one of two or more, else empty
   void setTrackSel(std::set<std::string> ids);
   std::function<void(int track, SkPoint at)> onTrackPresets;  // the track menu's "Track presets…" (core/track_presets.cpp)
+  std::function<void(int track, SkPoint at)> onChannelPresets;  // and "Channel presets…"
   void clipMenu(const std::string& id, SkPoint at, double marker = -1);  // marker: a warp marker under the pointer (its second)
   void renameTrack(int track);                       // a text field on its name (task W1-C, track_name.cpp)
   void endNameEdit();                                // keeps what was typed

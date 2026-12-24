@@ -1983,6 +1983,7 @@ void MixerPanel::optsChanged() {
     if (onPlace) onPlace(fX, fY, fW, fHeight);
   }
   if (opts.meters != fMetersBtn->on()) fMetersBtn->setOn(opts.meters);
+  strip::tileLook = opts.tileLook;
   placeAll();
   if (onOpts) onOpts(opts);
 }
