@@ -205,8 +205,8 @@ const std::vector<Tip>& all() {
          S->moveClips({{r, 6, kDrums}}, false, false);
          A.edited(false);
        },
-       [](Act& a) { a.to(clip(kDrums, 1, 0, 0, 0, 22)).drag(moved(24, 0), 1.4); },
-       [](Screen& A) { return clipOf(A, kDrums, 1).fi > 0; }},
+       [](Act& a) { a.to(clip(kDrums, 2, 0, 0, 0, 22)).drag(moved(24, 0), 1.4); },
+       [](Screen& A) { return clipOf(A, kDrums, 2).fi > 0; }},
       {"clip.tie", "Clips", "Tie clips together", "Select clips and press the keys: from now on they move, copy and cut as one. Again to untie.",
        {{kShift}, {0, Key::G}}, kMid, [](Screen& A) { pick(A, {{kGuitar, 1}, {kBass, 1}}); },
        [](Act& a) { a.key(Key::G, kShift, [](Screen& A) { A.tieSelection(); A.select({}, false); }).wait(0.3).to(clip(kGuitar, 1, 0.5f, 0.6f)).drag(by(4, 0), 1.4); },
