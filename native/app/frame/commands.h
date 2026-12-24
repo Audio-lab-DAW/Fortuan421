@@ -75,6 +75,7 @@ class Registry {
   const CommandDef* find(const std::string& id) const;
   bool remove(const std::string& id);  // task NGP5: a deleted macro
   bool run(const std::string& id);  // false = unknown or disabled
+  std::function<void(const std::string& id, bool after)> onRun;  // before and after every command that runs ("do that again": ease/again.cpp)
   // a key ran into this command: onKey may take it (a key that is held means more than a tap, ease/holds.h), else it runs
   bool runKey(const std::string& id);
   std::function<bool(const CommandDef&)> onKey;

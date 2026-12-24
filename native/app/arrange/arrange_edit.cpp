@@ -14,6 +14,7 @@
 
 #include "arrange/auto_editor.h"
 #include "arrange/arrange.h"
+#include "arrange/notes_mark.h"
 
 #include "devices/plug_face.h"
 #include "../../dsp/al_level.h"
@@ -958,8 +959,9 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     // the lit corner shows while the pointer is on the clip: the name steps aside for it
     const bool corners = fTabTrack == ti && fTabClip >= 0 && fTabClip < (int)t.clips.size() && (fTabClip == ci || (chained && t.clips[(size_t)fTabClip].chain == k.chain));
     const float lx = std::max(whole.left(), 0.f) + 5 + (corners && whole.left() > -5 ? std::max(0.f, cornerSize(whole) - 4) : 0), ty = r.top() + 12;
-    std::string nm = (k.mute ? "muted · " : "") + head->name;
+    std::string nm = (k.mute ? "muted · " : "") + fS->shownName(head->id, head->name);
     float end = whole.right() - 13;  // clear of the corner at the other end
+    if (const SkRect note = NoteMarks::has(*head) ? NoteMarks::clipMark(whole) : SkRect::MakeEmpty(); !note.isEmpty()) end = note.left() - 4;
     if (chained && whole.width() > 56) {
       const double n = k.rgL > 0 ? (to - from) / k.rgL : k.repN;
       char q[24];
@@ -1069,6 +1071,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
       c->drawRect(SkRect::MakeXYWH(std::floor(xOf(*it)) - 1, r.top(), 3, 5), fillP(th.rec));
   }
   drawMarks(c, k, r);
+  if (NoteMarks::has(*head)) NoteMarks::drawMark(c, NoteMarks::clipMark(whole));  // every repeat draws its piece of it
   c->restore();
   // the track plays a launched clip: its song clips are silent, drawn faded until it goes back to the song
   if (fS->fLaunch.state(t.id)) fillClip(th.flat ? CR : 4, fillP(withAlpha(th.flat ? th.lkLane : SkColor(0xff1e2023), 0.68f)));
@@ -1166,6 +1169,7 @@ void ArrTimeline::hoverChanged() {
   fHover = ArrHit();
   hoverPiece({-1, -1}, 0);
   waveTargets();
+  fS->noteMarks->leave();
 }
 
 bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
@@ -1173,11 +1177,14 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
   if (!S) return e.kind == PointerEvent::Down;
   if (e.kind == PointerEvent::Down || e.kind == PointerEvent::Up) { fHeld = e.kind == PointerEvent::Down; waveTargets(); }
   const bool free = e.mods & kAlt;  // no snap while it is held
+  if (e.kind == PointerEvent::Up) fS->noteMarks->release(this, p);  // a click on a note's corner opens it; the click still selects its clip
   if (e.kind != PointerEvent::Down && fHand->active()) return fHand->pointer(e, p, ArrHit(), nullptr);
   if (fG == G::None && dock.pointer(e, p)) return true;  // left of the song start
   if (e.kind == PointerEvent::Move && fG == G::None && (!window() || window()->captured() != this)) {
     hoverPiece(p, e.mods);
     ArrHit h = hitAt(p);
+    const bool onClip = h.clip >= 0 && h.zone != ArrHit::Lane && NoteMarks::has(S->tracks[h.track].clips[h.clip]);
+    fS->noteMarks->move(this, false, onClip ? h.clipId : "", onClip ? wholeRect(h.track, h.clip) : SkRect::MakeEmpty(), p);
     const bool take = h.zone == ArrHit::Lane && h.track >= 0 && h.lane >= 0 && S->tracks[h.track].lanes[h.lane].take >= 0;
     fHand->hover(take ? SkPoint{-1, -1} : p, take ? ArrHit() : h);
     fHand->nearFolded(p, h);  // a folded line under the pointer goes bright, the track's others faint
@@ -1225,6 +1232,10 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
       return true;
     }
     ArrHit h = hitAt(p);
+    {
+      const bool on = e.button == 0 && !e.mods && fS->tool == ArrangeScreen::Tool::Pointer && h.clip >= 0 && h.zone != ArrHit::Lane && NoteMarks::has(S->tracks[h.track].clips[h.clip]);
+      fS->noteMarks->press(this, false, on ? h.clipId : "", on ? wholeRect(h.track, h.clip) : SkRect::MakeEmpty(), p);
+    }
     // while the note editor is open inside a clip, Shift-click on another clip (notes or sound) shows it behind the notes
     fPick.clear();
     if (PianoRoll* R = fS->pianoRoll(); R && e.button == 0 && h.clip >= 0 && h.zone != ArrHit::Lane && fS->tool == ArrangeScreen::Tool::Pointer &&
@@ -2003,7 +2014,7 @@ HdrState ArrangeScreen::hdrState(int ti, int part) const {
   if (!fSong || ti < 0 || ti >= (int)fSong->tracks.size()) return s;
   const song::Track& t = fSong->tracks[ti];
   const bool bus = t.group || t.bus, ret = t.kind == "return";
-  s.name = t.name;
+  s.name = shownName(t.id, t.name);
   s.color = window() ? window()->theme().trackCol(t.color) : t.color;
   s.mute = t.mute;
   s.group = flatLook() ? t.group : bus;  // a group has its count and fold arrow where a track has its number
@@ -2126,6 +2137,15 @@ void ArrHeaders::paintThin(SkCanvas* c, const Ctx& x, int i, Lit& lit) {
 SkRect ArrHeaders::card(int t) const {
   const float up = fS->fV.y0 - fS->shiftOf(t);
   return SkRect::MakeLTRB(fS->fSong->tracks[t].depth * 14.f, fS->fRowY[t] - up + cardGap(), bounds().width(), std::max(fS->fRowY[t] - up + cardGap(), fS->rowEndShown(t) - fS->fV.y0 - cardGap()));
+}
+
+// the track whose note's corner is at this point (-1 = none)
+int ArrHeaders::noteAt(SkPoint p) const {
+  const song::Song* S = fS->fSong.get();
+  if (!S || !area().contains(p.x(), p.y())) return -1;
+  for (size_t i = 0; i < S->tracks.size(); ++i)
+    if (!S->tracks[i].note.empty() && fS->rowShown((int)i) && NoteMarks::fold(card((int)i)).contains(p.x(), p.y())) return (int)i;
+  return -1;
 }
 
 void ArrHeaders::eachCard(const std::function<void(const SkRect& r, float radius)>& f) const {
@@ -2340,7 +2360,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       nx += 15;
     }
     c->clipRect(SkRect::MakeLTRB(nx - 2, y, mb.left() - 3, y + h));
-    std::string nm = t.name;
+    std::string nm = fS->shownName(t.id, t.name);
     if (textW(x, nm, 13) > mb.left() - 5 - nx) {  // cut with an ellipsis like the web (Kick & B...)
       while (!nm.empty() && textW(x, nm + "...", 13) > mb.left() - 5 - nx) utf8::pop(nm);
       nm += "...";
@@ -2527,6 +2547,14 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       }
     }
   }
+  for (size_t i = 0; i < S->tracks.size(); ++i) {  // the folded corner of a track with a note
+    if (S->tracks[i].note.empty() || !fS->rowShown((int)i)) continue;
+    const SkRect r = card((int)i);
+    if (r.bottom() < clip.top() || r.top() > clip.bottom()) continue;
+    SkAutoCanvasRestore keep(c, true);
+    c->clipRRect(SkRRect::MakeRectXY(r, cardR(), cardR()), true);
+    NoteMarks::draw(c, r);
+  }
   // task WLP2: the Master row (the web's .mhdr): speaker column, MASTER and its level, the master gain box, FX / Mixer / Map
   {
     SkRect mr = masterRect(0);
@@ -2623,8 +2651,11 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
     const int g = edgeAt(p, &ti, &l);
     const float y = !g ? 0 : (l < 0 ? fS->fRowY[ti] + (g > 0 ? fS->rowHeight(ti) : 0) : fS->laneTop(ti, l) + (g > 0 ? fS->fV.laneH : 0)) - fS->fV.y0;
     if (g != fEdgeHover || y != fEdgeY) { fEdgeHover = g; fEdgeY = y; invalidate(); }
+    const int n = noteAt(p);
+    fS->noteMarks->move(this, true, n >= 0 ? S->tracks[n].id : "", n >= 0 ? card(n) : SkRect::MakeEmpty(), p);
     return false;
   }
+  if (e.kind == PointerEvent::Up && fNotePress) { fNotePress = false; fS->noteMarks->release(this, p); return true; }
   if (fSizeSide && e.kind == PointerEvent::Move) { sizeDrag(p); fEdgeHover = 0; return true; }
   if (fSizeSide && e.kind == PointerEvent::Up) { fSizeSide = 0; return true; }
   if (e.kind == PointerEvent::Down) {
@@ -2674,6 +2705,11 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
       }
       if (e.button == 0) fS->selectMaster();
       if (e.clicks >= 2) fS->showInMixer(-1);
+      return true;
+    }
+    if (const int n = e.button == 0 && !e.mods ? noteAt(p) : -1; n >= 0) {  // the note's corner: a click opens it
+      fS->noteMarks->press(this, true, S->tracks[n].id, card(n), p);
+      fNotePress = true;
       return true;
     }
     if (e.button == 0 && sizeDown(p)) { fP0 = p; return true; }

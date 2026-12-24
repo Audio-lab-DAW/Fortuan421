@@ -10,6 +10,8 @@
 #include "../../engine/jobs/aj_listen.h"
 #include "ai/ai.h"
 #include "arrange/arrange.h"
+#include "arrange/notes_mark.h"
+#include "arrange/rename_many.h"
 #include "clipfx/panel.h"
 #include "clipfx/tools.h"
 #include "cmds/track_menu.h"
@@ -783,7 +785,7 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
   m.head((c.name.empty() ? S->tracks[ti].name : c.name) + (c.midi ? " · MIDI clip" : " · audio clip"));
   {
     auto cell = [](I k, const char* l, const char* tip, std::function<void()> f) { MenuItem i; i.label = l; i.tip = tip; i.icon = icon(k); i.run = std::move(f); return i; };
-    MenuItem rn = cell(I::Rename, "Rename", "Rename the clip", [ap, A, id] { A->select({id}, false); ap->frame().cmds.run("clip.rename"); });
+    MenuItem rn = cell(I::Rename, "Rename", ui::clipUnits(A).size() > 1 ? "Rename the selected clips" : "Rename the clip", [ap, A, id] { if (!A->sel.count(id)) A->select({id}, false); ap->frame().cmds.run("clip.rename"); });
     MenuItem du = cell(I::Duplicate, "Duplicate", "Duplicate", [A] { A->duplicateSelection(); });
     du.shortcut = "=clip.duplicate";
     MenuItem sp = cell(I::Split, "Split", "Split at the playhead", [A] { A->splitAtPlayhead(); });
@@ -957,6 +959,7 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
   // what the native app added, after the old entries
   own.erase(std::remove_if(own.begin(), own.end(), [](auto& k) { return k.label == "-"; }), own.end());
   if (!own.empty()) m.sep();
+  m.add(c.note.empty() ? "Add a note…" : "Edit the note…", [A, id, at = ap->ui().pointerPos()] { A->noteMarks->edit(false, id, at); }, "A yellow corner on the clip shows there is one; it is saved with the song and goes with every copy", "=clip.note");
   for (auto& k : own) m.items.push_back(k);
   const song::Clip* audioClip = clipOf(songOf(*ap), id);
   if (sim::SimilarFeature* sf = audioClip && !audioClip->midi ? ap->similar() : nullptr) {  // similar sounds: the clip's audio swapped for a sample that sounds like it

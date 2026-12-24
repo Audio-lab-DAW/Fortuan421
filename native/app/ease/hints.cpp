@@ -5,6 +5,7 @@
 #include <tuple>
 
 #include "arrange/arrange.h"
+#include "arrange/notes_mark.h"
 #include "arrange/draw_util.h"
 #include "arrange/frame_bars.h"
 #include "arrange/lane_hand.h"
@@ -126,6 +127,7 @@ std::string ArrTimeline::hintAt(SkPoint p) const {
   if (fS->zoomKey || fS->zoomOnce) return "Drag a box: zoom to it, in time and height · X: zoom back";
   if (fS->tool == T::Listen) return h.zone == ArrHit::None ? "Drag: hear the song under the pointer, both ways" : "Hold: hear only this clip, from here · On the ruler: hear the song under the pointer";
   if (h.zone != ArrHit::Lane && std::fabs(p.x() - xOf(fS->fBeat)) < 7) return "Playhead · Drag: move it · Alt: off the grid · Right-click: how the view follows";
+  if (h.clip >= 0 && NoteMarks::has(S->tracks[h.track].clips[h.clip]) && NoteMarks::clipMark(wholeRect(h.track, h.clip)).contains(p.x(), p.y())) return "Your note · Click: change it";
   const T tool = fS->tool;
   if (fS->range.on() && !fS->rangeNarrow()) {
     const int z = rangeZone(p);
@@ -208,6 +210,7 @@ std::string ArrHeaders::hintAt(SkPoint p) const {
   auto in = [&](const SkRect& r) { return r.contains(p.x(), p.y()); };
   if (in(masterRect(1))) return "Master volume · Drag sideways · Shift: fine · Double-click: 0 dB";
   if (in(masterRect(0)) || in(masterRect(5))) return {};
+  if (noteAt(p) >= 0) return "Your note · Click: change it";
   if (edgeAt(p)) return "Drag: make the row taller or shorter";
   int lane = -1;
   const int t = fS->trackAtY(p.y() + fS->fV.y0, &lane);

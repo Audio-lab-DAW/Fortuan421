@@ -4,6 +4,7 @@
 #include "files/audio.h"
 #include "arrange/auto_editor.h"
 #include "arrange/arrange.h"
+#include "arrange/notes_mark.h"
 #include "arrange/bar_parts.h"
 #include "arrange/tempo_row.h"
 #include "arrange/lane_hand.h"
@@ -64,6 +65,7 @@ class Spacer : public Box {
 }  // namespace
 
 ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fHear(std::make_unique<HearOne>()), fScrub(std::make_unique<ScrubSound>()), fEngine(std::move(engine)) {
+  noteMarks = std::make_shared<NoteMarks>(this);
   fEngine->onSound = [this] { fSoundAsked = true; wake(); };
   grow();
   buildTopBar();  // task WLP: the page's tab bar (frame_bars.cpp)

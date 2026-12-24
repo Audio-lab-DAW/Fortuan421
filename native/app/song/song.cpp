@@ -440,6 +440,7 @@ Clip Song::clipFrom(const Value& c) {
   Clip x;
   x.id = text(c.get("id"));
   x.name = text(c.get("name"));
+  x.note = text(c.get("note"));
   x.start = num(c.get("start"));
   x.len = std::max(0.0625, num(c.get("len"), 4));
   x.off = num(c.get("off"));

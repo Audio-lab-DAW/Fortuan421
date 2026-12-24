@@ -67,6 +67,7 @@ struct WarpPt {
 
 struct Clip {
   std::string id, name, buf;  // buf = the audio clip's buffer id ("" for MIDI)
+  std::string note;           // a note to oneself (c.note): the clip's own, not shared with its linked copies
   double start = 0, len = 4, off = 0, dur = 0, gain = 0;
   double fi = 0, fo = 0;       // fade in / out, beats (audio clips)
   double fic = 0, foc = 0;     // fade curves (-1..1, exponent 4^-v) and S shapes (task NGP clipfx: played by the engine)

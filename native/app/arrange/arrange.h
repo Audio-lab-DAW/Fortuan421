@@ -46,6 +46,7 @@ struct HearOne;
 struct ScrubSound;
 class ArrangeScreen;
 class FloatHolder;
+class NoteMarks;
 
 // where the view is: shared by the ruler, timeline, headers and overview
 struct ArrView {
@@ -479,6 +480,15 @@ class ArrangeScreen : public View, public ClipsHost {
   void endNameEdit();                                // keeps what was typed
   void trackColor(int track, SkPoint at, bool members = false);  // the colour pop-up; members = a group and all in it
   View* nameField() const { return fNameField; }
+  // Rename several (arrange/rename_many.cpp): the names the open window would give, by track or clip id. Shown in place of the
+  // real ones while the user types; the song changes once, when the window is confirmed
+  std::map<std::string, std::string> namePreview;
+  const std::string& shownName(const std::string& id, const std::string& name) const {
+    if (namePreview.empty()) return name;
+    auto it = namePreview.find(id);
+    return it == namePreview.end() ? name : it->second;
+  }
+  std::shared_ptr<NoteMarks> noteMarks;              // the marks of tracks and clips with a note (arrange/notes_mark.h)
   void laneMenu(int track, int lane, SkPoint at);
   // task RECB: take lanes (arrange/take_lanes.cpp; the song edits are in arrange/takes.h)
   struct TakeRow {  // one take of one set, as its lane draws it
@@ -1467,6 +1477,7 @@ class ArrTimeline : public View {
   static SkColor clipBase(const Theme& th, const song::Track& t, const song::Clip& k);
   struct Ends { int first = -1, last = -1; SkRect l, r; float size = 0; };  // the end clips of a clip or a chain, and the size of its lit corners
   bool endsOf(int track, int clip, Ends& e) const;       // false: too small for lit corners
+  SkRect wholeRect(int ti, int ci) const;                // a clip's box; of a repeated clip from its first to its last repeat
   float cornerSize(const SkRect& whole) const;           // of a clip or a whole chain; 0 = none
   static constexpr float kFadeDot = 20;                  // a fade's dot sits this far inside the fade's end, clear of the lit corner
   static float fadeDotY(const SkRect& clip) { return clip.top() + (clip.height() >= 44 ? kClipHead + 7 : 5); }
@@ -1679,6 +1690,8 @@ class ArrHeaders : public View {
   SkRect buttonRect(int track, int which) const;  // 0 mute, 1 solo, 2 record, 3 e (devices), 4 R (read), 5 automation, 6 lanes
   SkRect volRect(int track) const;                 // the volume box (drag sideways)
   SkRect nameRect(int track) const;
+  int noteAt(SkPoint p) const;
+  bool fNotePress = false;
   float controlsFoot(int track) const;             // the lower end of the track's own controls (a tall row has room under them)
   float boxLeft(int track) const { return contentX(track) - 2; }
   SkRect iconRect(int track) const;                // the instrument picture box

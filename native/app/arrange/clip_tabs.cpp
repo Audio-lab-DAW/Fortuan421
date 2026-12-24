@@ -100,6 +100,12 @@ bool ArrTimeline::endsOf(int ti, int ci, Ends& e) const {
   return e.size > 0;
 }
 
+SkRect ArrTimeline::wholeRect(int ti, int ci) const {
+  Ends e;
+  endsOf(ti, ci, e);
+  return SkRect::MakeLTRB(e.l.left(), e.l.top(), e.r.right(), e.l.bottom());
+}
+
 // small on thin or narrow clips, medium otherwise, large only when zoomed in very far
 float ArrTimeline::cornerSize(const SkRect& whole) const {
   const float w = whole.width(), h = whole.height();
