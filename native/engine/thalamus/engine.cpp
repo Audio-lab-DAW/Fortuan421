@@ -571,6 +571,8 @@ static al::pv::Preview PVW;
 #include "../mix/np_reference.h"   // the reference track, before the listening stage
 static al::ref::Reference RFT;
 static std::mutex gPreviewLock;   // the previews' one writer at a time (command thread, typed calls); never the command lock
+#include "../mix/sp_test.h"   // the Stage's test sound: a sound of the room's own, past every meter (docs/stage-space.md)
+static al::sptest::Player SPT;
 #include "../mix/np_sound.h"   // Settings > Audio: the test tone, the delay measurement, the output's starting level
 static al::np::Tone NPT;
 static al::np::OutLevel NPO;
@@ -801,6 +803,26 @@ void referencePlay(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<
 }
 void referenceLevel(bool on, float gain) { RFT.gain = std::max(0.f, std::min(16.f, gain)); RFT.on = on; }
 void previewStop() { std::lock_guard<std::mutex> l(gPreviewLock); PVW.stop(); }
+static al::sptest::Want roomWant(const RoomTest& t) {
+    al::sptest::Want w; w.on = t.on; w.again = t.again; w.sound = t.sound;
+    auto in = [](double v, double lo, double hi, double def) { return std::isfinite(v) ? std::max(lo, std::min(hi, v)) : def; };
+    w.set.x = in(t.x, -60, 60, 0); w.set.y = in(t.y, -60, 60, 2); w.set.z = in(t.z, -10, 40, 0);
+    w.set.round = t.round; w.set.turnSec = in(t.turnSec, -120, 120, 8); w.set.gainDb = in(t.db, -60, 6, -6);
+    int nr = 0, nw = 0; al::stage::rooms(nr); al::stage::wallMaterials(nw);
+    w.set.room.room = std::max(0, std::min(nr - 1, t.room)); w.set.room.wall = std::max(0, std::min(nw - 1, t.wall));
+    w.set.room.size = in(t.size, 0.5, 2, 1); w.set.room.tail = in(t.tailPct, 50, 200, 100) / 100; w.set.room.amtDb = in(t.amtDb, -24, 12, 0);
+    w.set.room.headphones = t.headphones;
+    return w;
+}
+std::string roomTest(const RoomTest& t) {
+    std::lock_guard<std::mutex> l(gPreviewLock);
+    if (t.on && !E.isOpen.load()) return "no output is open";
+    return SPT.apply(roomWant(t), E.rate.load());
+}
+bool roomTestWhere(double& x, double& y, double& z) {
+    x = SPT.nowX.load(std::memory_order_relaxed); y = SPT.nowY.load(std::memory_order_relaxed); z = SPT.nowZ.load(std::memory_order_relaxed);
+    return SPT.live.load(std::memory_order_relaxed) || SPT.on.load(std::memory_order_relaxed);
+}
 bool previewPlaying() { std::lock_guard<std::mutex> l(gPreviewLock); PVW.collect(); return PVW.playing(); }
 double hearTake(std::vector<float>& mono, std::vector<HearBlock>& blocks) {
     uint64_t r = gHear.r.load(std::memory_order_relaxed), k = gHear.br.load(std::memory_order_relaxed);

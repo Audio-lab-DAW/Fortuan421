@@ -23,6 +23,7 @@
 #include "value.h"
 
 namespace fn::song {
+struct RoomTest;  // song/engine.h
 
 struct Note {
   float s = 0, l = 0, v = 1;  // beats from the clip's start (after its offset), length in beats, velocity 0..1
@@ -638,6 +639,9 @@ class Song {
   bool movePlace(int track, double x, double y, double z, bool live);         // a drag in the room; puts the track into the room
   struct PlaceAt { int track = -1; bool on = true; double x = 0, y = 2, z = 0; };
   bool placeTracks(const std::vector<PlaceAt>& list, const char* label = "Place sounds");  // a ready-made placement: one step
+  // the Stage's test sound (Engine::roomTest, song/engine.h) in this song's room: its room, walls, tail length, amount and
+  // speakers or headphones as Space has them (whether Space is on or not), the sound at x, y, z or going round from there
+  RoomTest roomTest(int sound, double x, double y, double z, bool round = false) const;
   // where an audio clip's recording lies in the song (a recording that is not warped plays at its own speed)
   double recStart(const Clip& c) const;                             // the song beat its first sample would play at
   std::vector<WarpPt> plainWarp(const Clip& c) const;               // warp markers that change nothing: the recording on the song's beats

@@ -145,6 +145,14 @@ class ThalEngine : public Engine {
   void referencePlay(Samples L, Samples R, double rate, double at) override { Engine::referencePlay(L, R, rate, at); thal::referencePlay(L, R, rate, at); }
   void referenceLevel(bool on, float gain) override { Engine::referenceLevel(on, gain); thal::referenceLevel(on, gain); }
   void stopPreviews() override { thal::previewStop(); }
+  // the Stage's test sound: on the command thread (a sound's loop is made the first time it is asked for, a few milliseconds)
+  void sendRoomTest(const RoomTest& t) override {
+    thal::RoomTest r;
+    r.on = t.on; r.again = t.again; r.sound = t.sound; r.x = t.x; r.y = t.y; r.z = t.z; r.round = t.round; r.turnSec = t.turnSec; r.db = t.db;
+    r.room = t.room; r.wall = t.wall; r.tailPct = t.tail; r.amtDb = t.amt; r.headphones = t.headphones;
+    post([r] { thal::roomTest(r); });
+  }
+  bool roomTestWhere(double& x, double& y, double& z) override { return thal::roomTestWhere(x, y, z); }
   void syncOut(bool on, bool clock, bool mtc, double fps) override { thal::syncOut(on, clock, mtc, fps); }
   size_t syncDrain(std::vector<SyncMsg>& out) override {
     std::vector<thal::SyncEvent> ev;

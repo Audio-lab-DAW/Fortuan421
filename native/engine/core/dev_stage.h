@@ -44,22 +44,14 @@ inline stage::TailSet roomOf(const Params& p) {
 }
 
 struct Place : Processor {
-    static constexpr int kBlock = 64;
     const double sr;
-    stage::Placer pl;
-    stage::PlaceSet cur, want;
-    bool dirty = true, made = false, pending = false;
-    // another room: the output fades out (fadePos runs from fadeLen to 0, an S curve), the room is changed while one block
-    // is silent (the echoes cross over to their new times in it), and the output fades in again
-    int fadeLen = 576, fadePos = 576, fadeDir = 0, hold = 0;
-    int quiet = 0, mem = 0;                     // frames of silence in (counted to just past mem), and how long the echoes remember
+    stage::PlacedSound ps;                      // the Placer, and the fades when the room changes under a sound (al_stage.h)
+    bool dirty = true;
     std::atomic<float> send{0.f};
 
     explicit Place(RenderContext& c) : sr(c.sampleRate) {
         stage::headPrepare(sr);                 // the measured ears for this rate (made once, on the loading thread)
-        pl.prepare(sr, stage::headEars);
-        mem = (int)(0.3 * sr);
-        fadeLen = fadePos = std::max(2, (int)std::lround(0.012 * sr / kBlock)) * kBlock;
+        ps.prepare(sr, stage::headEars);
     }
     stage::PlaceSet read() const {
         const stage::TailSet r = roomOf(p);
@@ -70,16 +62,7 @@ struct Place : Processor {
         s.amtDb = within(p.nnNum("amt", 0), -24, 12, 0);
         return s;
     }
-    void apply() {
-        const stage::PlaceSet s = read();
-        dirty = false;
-        if (!made) { pl.set(s); cur = s; made = true; send.store((float)pl.late, std::memory_order_relaxed); return; }
-        if (pending) { want = s; return; }
-        const bool shape = s.room != cur.room || s.size != cur.size || s.headphones != cur.headphones;
-        if (shape && quiet <= mem) { want = s; pending = true; fadeDir = -1; return; }   // something rings: out, change, in
-        pl.set(s); cur = s;
-        if (quiet > mem) pl.jump();             // nothing rings: it stands there at once (no slide into the next note)
-    }
+    void apply() { dirty = false; const bool first = !ps.made; ps.set(read()); if (first) send.store((float)ps.late(), std::memory_order_relaxed); }
     void ready() override { apply(); }
     void set(const JValue& np) override { Processor::set(np); dirty = true; }
     float stageSend() const override { return send.load(std::memory_order_relaxed); }
@@ -88,28 +71,9 @@ struct Place : Processor {
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         NodeFloatState fz;
         if (!R) R = L;
-        for (int at = 0; at < n; at += kBlock) {
-            const int m = std::min((int)kBlock, n - at);
-            if (dirty) apply();
-            float a[kBlock], b[kBlock], pk = 0;
-            for (int i = 0; i < m; i++) { a[i] = L[at + i]; b[i] = R[at + i]; pk = std::max(pk, std::max(std::fabs(a[i]), std::fabs(b[i]))); }
-            if (pk > 1e-9f) quiet = 0; else if (quiet <= mem) quiet += m;
-            float* xl = oL + at; float* xr = oR + at;
-            pl.process(a, b, xl, xr, m);
-            if (hold > 0) {                     // the silent block in which the room was changed
-                for (int i = 0; i < m; i++) xl[i] = xr[i] = 0;
-                if (--hold == 0) fadeDir = pending ? -1 : 1;
-            } else if (fadeDir != 0) {
-                for (int i = 0; i < m; i++) {
-                    fadePos = std::max(0, std::min(fadeLen, fadePos + fadeDir));
-                    const float g = 0.5f - 0.5f * std::cos(3.14159265f * (float)fadePos / (float)fadeLen);
-                    xl[i] *= g; xr[i] *= g;
-                }
-                if (fadeDir < 0 && fadePos <= 0) { pl.set(want); cur = want; pending = false; fadeDir = 0; hold = 1; }
-                else if (fadeDir > 0 && fadePos >= fadeLen) fadeDir = 0;
-            }
-        }
-        send.store((float)pl.late, std::memory_order_relaxed);
+        if (dirty) apply();
+        ps.process(L, R, oL, oR, n);
+        send.store((float)ps.late(), std::memory_order_relaxed);
     }
 };
 

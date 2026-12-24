@@ -54,6 +54,20 @@ struct LiveSpectrum {
 };
 
 struct PlayedNote { int pitch = 0; float vel = 0, seconds = 0; };  // vel 0 = the key was let go; seconds: its length when known, else 0
+// The Stage's test sound (docs/stage-space.md, "Test sounds"): one of the room's own sounds stands in the room, or goes round
+// the listener, so a room is heard without the song. Song::roomTest fills one in from the song's room.
+struct RoomTest {
+  bool on = false;
+  bool again = false;           // start the loop from its beginning (another sound always does)
+  int sound = 0;                // its place in al::stage::testSounds (dsp/al_stage_test.h): clap, beat, pluck, keys, noise, click
+  double x = 0, y = 2, z = 0;   // metres from the listener's ears: right, front, up
+  bool round = false;           // it goes round the listener, as far away and as high as it stands
+  double turnSec = 8;           // one turn (below 0: the other way)
+  double db = -6;
+  int room = 1, wall = 0;       // places in al_stage_room.h's lists
+  double tail = 100, amt = 0;   // the room's tail length in % and its amount in dB
+  bool headphones = false;
+};
 // Effects that turn the sound down (compressors, limiters, gates, duckers, de-essers).
 bool reducesGain(const std::string& fxType);
 // How far such an effect turns the sound down now, in dB (0 = not at all), from its display report v (the engine's "dr").
@@ -242,6 +256,24 @@ class Engine {
     playPreviewFrom(std::move(L), std::move(R), rate, at, gain);
   }
   void previewStop() { ++previewStops; stopPreviews(); }
+  // The Stage's test sound. It has a room of its own, so it sounds whether the song's Space is on or the song plays, past
+  // every meter and never in an export. Call it again with other values to move it or change the room while it plays
+  // (nothing changes in a step); on false fades it out and lets the room ring out. Never waits. Kept here so the
+  // headless tests see what would sound.
+  void roomTest(const RoomTest& t) {
+    lastRoomTest = t;
+    ++roomTests;
+    if (t.on && onSound) onSound();
+    sendRoomTest(t);
+  }
+  // where it is now (it glides to where it is put, and moves when it goes round); false: nothing of it sounds
+  virtual bool roomTestWhere(double& x, double& y, double& z) {
+    x = lastRoomTest.x; y = lastRoomTest.y; z = lastRoomTest.z;
+    return lastRoomTest.on;
+  }
+  RoomTest lastRoomTest;
+  int roomTests = 0;
+  virtual void sendRoomTest(const RoomTest& t) { (void)t; }
   virtual bool previewing() { return false; }  // one sounds; also lets go of the samples of finished ones
   int previewsPlayed = 0, previewStops = 0;
   int64_t previewFrames = 0;
