@@ -24,7 +24,6 @@
 #include "core/ui/win_tab.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
-#include "include/pathops/SkPathOps.h"
 #include "include/effects/SkGradientShader.h"
 #include "pianoroll/piano_roll.h"
 #include "core/ui/materials.h"
@@ -311,27 +310,32 @@ void PianoRoll::clipLine(SkCanvas* c) const {
   constexpr float r = NoteBar::kFootCorner;
   c->save();
   if (clips) c->clipRect(area());
-  SkPath line;  // round the foot and the clips that stand on it
+  std::vector<SkRect> line;  // the foot and the clips that stand on it: one line goes round them together
   SkColor col = color;
-  bool stands = false;
-  auto add = [&](const SkPath& p) { if (auto both = Op(line, p, kUnion_SkPathOp)) line = *both; };
-  auto draw = [&](const SkPath& p, SkColor of) { c->drawPath(p, edgeP(mix(of, pageC(0xffffffff), 0.45f), 1.5f)); };  // the name strip's own colour
+  bool reaches = false;  // the tools reach past a short clip
+  auto draw = [&](const SkRect& p, SkColor of) { c->drawRRect(SkRRect::MakeRectXY(p, r, r), edgeP(mix(of, pageC(0xffffffff), 0.45f), 1.5f)); };  // the name strip's own colour
   for (const PrCanvas* k : all) {
     const SkRect n = k->frame();
     if (n.width() <= k->KEYW || (several() && k->hidden())) continue;
     const SkColor own = several() ? k->own().color : color;
     if (several() && (std::fabs(n.bottom() - f.top()) > 1.5f || n.right() <= f.left() || n.left() + k->KEYW >= f.right())) {  // a clip further up, one of several: a line of its own
-      draw(SkPath::RRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(n.left() + k->KEYW, n.top(), n.right(), n.bottom()).makeInset(0.75f, 0.75f), r, r)), own);
+      draw(SkRect::MakeLTRB(n.left() + k->KEYW, n.top(), n.right(), n.bottom()).makeInset(0.75f, 0.75f), own);
       continue;
     }
     const SkRect box = SkRect::MakeLTRB(n.left() + k->KEYW, n.top(), n.right(), f.bottom()).makeInset(0.75f, 0.75f);
-    const SkPath one = SkPath::RRect(SkRRect::MakeRectXY(box, r, r));
-    if (!stands) { line = one; col = own; } else add(one);
-    stands = true;
-    if (foot.left() < box.left() - 0.5f || foot.right() > box.right() + 0.5f) add(SkPath::RRect(SkRRect::MakeRectXY(foot, r, r)));  // the tools reach past a short clip
+    if (line.empty()) col = own;
+    line.push_back(box);
+    reaches |= foot.left() < box.left() - 0.5f || foot.right() > box.right() + 0.5f;
   }
-  if (stands) draw(line, col);
-  else if (several()) draw(SkPath::RRect(SkRRect::MakeRectXY(foot, r, r)), col);  // its clips are out of view: the tools alone
+  if (line.empty()) {
+    if (several()) draw(foot, col);  // its clips are out of view: the tools alone
+  } else if (line.size() == 1 && !reaches) draw(line[0], col);
+  else {  // everything the line's outer side holds, less what its inner side holds (the web build's Skia has no SkPathOps)
+    if (reaches) line.push_back(foot);
+    auto side = [&](const SkRect& q, float by) { return SkRRect::MakeRectXY(q.makeOutset(by, by), r + by, r + by); };
+    for (const SkRect& q : line) c->clipRRect(side(q, -0.75f), SkClipOp::kDifference, true);
+    for (const SkRect& q : line) c->drawRRect(side(q, 0.75f), fillP(mix(col, pageC(0xffffffff), 0.45f)));
+  }
   c->restore();
 }
 
