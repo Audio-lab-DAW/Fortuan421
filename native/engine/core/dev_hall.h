@@ -43,7 +43,7 @@ constexpr int kOldPlate[8] = {353, 419, 503, 577, 673, 761, 853, 1013};
 
 // What the knobs ask of the ring, and how loud it must be for the old device's level
 struct HallPlan {
-    ring::Set set; double tOld = 0.07, keepOld = 0.5, trim = 1;
+    ring::Set set; double tOld = 0.07, keepOld = 0.5;
     static constexpr double kHallT = 24644 / 8.0 / 44100.0;      // the hall's mean line at Size 1 (seconds)
     void make(bool plate, bool light, double size, double decay, double damp, double diff, double mod, double rate, double shim, bool freeze) {
         const int* L = plate ? kOldPlate : kOldHall;
@@ -65,11 +65,10 @@ struct HallPlan {
         s.shim = std::asin(std::sqrt(std::min(1.0, sh * sh * tOld / kHallT))) / 1.5707963267948966;
         // measured on all presets with music's spectrum through a loudness meter's curve: the old plate rang on few
         // notes and was 1 dB louder than its lines' energy says
-        trim = plate ? 1.1220185 : 1;
     }
     // the gain on the ring's output: the old lines' energy (half an impulse into four of eight lines per side, heard
     // before their losses) over this ring's
-    double gain(const ring::Plan& p, double sr) const { return trim * std::sqrt(0.5 / std::max(1e-9, 1 - keepOld) / std::max(1e-9, p.energy(set, sr, 1))); }
+    double gain(const ring::Plan& p, double sr) const { return std::sqrt(0.5 / std::max(1e-9, 1 - keepOld) / std::max(1e-9, p.energy(set, sr, 1))); }
 };
 
 struct Hall : Processor {

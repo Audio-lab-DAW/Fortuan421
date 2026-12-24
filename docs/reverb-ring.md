@@ -33,8 +33,9 @@ of what went round on every trip. Now it is 32 lines behind the diffuser:
 - Freeze holds for as long as you like (checked for a minute: 0.01 dB);
 - **Shimmer** moves a share of four lines up an octave and loses nothing, and the knob now says how fast the sound
   climbs per second, so a Plate (whose lines are a fifth as long) climbs as slowly as a Hall and Size does not change
-  it. The preset "Shimmer plate, wide", set to 7 s, used to be gone after 2 s; now it rings and climbs the whole time. This
-  is the one place where presets sound clearly different from before, on purpose.
+  it. The preset "Shimmer plate, wide", set to 7 s, used to be gone after 2 s; now it rings and climbs the whole time, and
+  is 1 to 3 dB louder for it on noise and drums and 5 dB on held notes. This is the one place where presets sound
+  clearly different from before, on purpose.
 
 Both read the song's quality switch (`_sq`): "classic" or "eco" is the light form, 16 lines (and, in the Space
 reverb, echoes off two walls at most). Switching while it sounds fades the wet sound out and in over 64 ms.
@@ -82,15 +83,18 @@ law (dry 1 - mix/200, wet 1.4 x mix/100) are the old ones.
 Hall, 8 to 23 ms for Plate, times Size), so the sound begins when it did. The highs die as the old device made them
 die: its one-pole low pass at Damp once per trip, and what its straight-line reads between the samples lost at the
 very top (0.79 dB at 8 kHz per trip), both turned into loss per second so they hold for lines of any length. The
-output hears the lines before their losses, as the old one did. The level is the old lines' energy over this ring's;
-Plate gets 1 dB on top, measured on all its presets. Pre-delay, the one-pole Low cut, Duck, Width and the Mix
+output hears the lines before their losses, as the old one did. The level is the old lines' energy over this ring's,
+for Hall and Plate alike, with no trim: heard at its presets' Mix a Plate then reads as before on noise and drums, and
+1 to 2 dB fuller on held notes (the ring has four times the old Plate's resonances, so fewer notes fall between them;
+note by note from 55 to 880 Hz the quietest note came up by 4.6 dB and the loudest stayed). Pre-delay, the one-pole Low cut, Duck, Width and the Mix
 crossfade with the wet gain of 1.3 are the old ones.
 
 ## Measured (48 kHz, every preset the devices have, old against new)
 
 | | Reverb (41 presets) | Hall (21 presets) |
 |---|---|---|
-| Loudness on music (K-weighted) | -0.1 dB on average, worst -1.2 dB (a 0.3 s room) | 0.0 dB on average, worst -0.4 dB; the two Shimmer presets +0.4 and +2.5 dB |
+| Loudness as heard at the preset's Mix (pink noise, a drum beat, a keys phrase) | 0.0 dB on average on all three; noise and drums within 0.25 dB, keys within 1 dB | 0.0, +0.1 and +0.3 dB on average; noise and drums within 0.4 dB, keys from -1.5 to +2.0 dB (the Plates +1 to +2); "Shimmer plate, wide" aside: +1.2, +2.8 and +5.3 dB, because its Shimmer loses nothing now |
+| Loudness of the wet sound alone, on music-like noise (K-weighted) | -0.1 dB on average, worst -1.2 dB (a 0.3 s room) | Hall 0.0 dB on average, worst -0.4 dB; Plate about -1.3 dB |
 | Ring length in the mids | 0.88 to 1.01 of before | within 5 % at 125 Hz, 1, 4 and 8 kHz |
 | Tone | the top 2 to 3 dB lower at Damp 6000 (Damp works now) | Hall within 1 dB from 125 Hz to 8 kHz, 1 to 2 dB up at 16 kHz; Plate evener than before (its low octaves swung by 6 dB) |
 | Cost per instance | 0.9 % of a core (before 5 %, up to 16 %) | 0.8 % (before 0.8 %) |
