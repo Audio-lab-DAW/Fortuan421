@@ -175,7 +175,7 @@ void testPictureControls(const std::string& out) {
   fs::remove_all(out + "/state");
   fs::create_directories(out + "/state");
   std::string fx;
-  for (auto* t : {"comp", "eq", "gate", "reverb", "crush"}) fx += std::string(fx.empty() ? "" : ",") + R"({"id":")" + t + R"(","type":")" + t + R"(","on":true,"p":{}})";
+  for (auto* t : {"comp", "eq", "gate", "reverb", "sdly"}) fx += std::string(fx.empty() ? "" : ",") + R"({"id":")" + t + R"(","type":")" + t + R"(","on":true,"p":{}})";
   const std::string head = R"({"bpm":120,"master":0,"tracks":[{"id":"ta","name":"Saw","kind":"inst","color":"#7a8bff","vol":0.8,"pan":0,"inst":{"preset":"saw"},"sends":{},"lanes":[],"clips":[],"fx":[)";
   seed(head + fx + "]}]}", out + "/pic0.421");
   {
@@ -281,9 +281,9 @@ void testPictureControls(const std::string& out) {
     check(P("eq")->state().bands.back().f > 500 && f1.left() > f0.left() + 10, "they follow it");
     a.png("pic-eq.png");
     // a click between the chips goes to the picture
-    // (the Gate has grab points of its own since fx_pics2.cpp, so its knobs have places; the Bitcrusher has none)
-    a.click(twin("crush", true), 1);
-    check(a.pick("On the picture") && !C("crush")->onPicture(), "a device without places shows Hover reveal until then");
+    // (the Gate has grab points of its own since fx_pics2.cpp, so its knobs have places; the Sample Delay has none)
+    a.click(twin("sdly", true), 1);
+    check(a.pick("On the picture") && !C("sdly")->onPicture(), "a device without places shows Hover reveal until then");
     a.click(twin("gate", true), 1);
     check(a.pick("On the picture") && C("gate")->onPicture() && !spot("gate", "thr").isEmpty(), "a picture's own grab points are places too: the Gate's threshold stands beside its dot");
     {  // the dot itself is taken with the mouse, through the chips' layer; a press beside it takes the nearest dot along
