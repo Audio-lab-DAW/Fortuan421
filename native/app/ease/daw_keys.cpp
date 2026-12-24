@@ -444,9 +444,11 @@ void timeCopy(AppCore* ap, bool cut) {
   double lo, hi;
   if (!s || !timeSpan(ap, lo, hi)) return;
   const Screen::Range old = a->range;
+  const std::vector<Screen::Range> others = a->more;
   a->setRange(allRows(*s, lo, hi));
   const bool ok = a->rangeCopy(false);
   a->setRange(cut ? Screen::Range{} : old);
+  if (!cut) a->more = others;
   if (!ok) return;
   a->keepTimeMarks(lo, hi);
   if (!cut) { say(ap, "Time copied: Paste time puts it in at the playhead"); return; }
@@ -599,7 +601,7 @@ void installDawCommands(AppCore& app) {
       R.run(a->range.on() ? "range.mute" : a->sel.empty() ? "track.mute" : "clip.mute");
     }));
   C("clip.split", "Split clip at the playhead (with a time range: at its edges)", "Edit", "split cut clip playhead range", S([](Screen* a, song::Song* s) {
-      if (a->range.on()) { if (s->splitRange(a->rangeSel())) a->edited(true); }
+      if (a->range.on()) a->rangeSplit();
       else a->splitAtPlayhead();
     }), nullptr, true);
   C("clip.crop", "Crop the clips to the time range", "Edit", "crop trim clip range selection", S([ap](Screen* a, song::Song* s) {

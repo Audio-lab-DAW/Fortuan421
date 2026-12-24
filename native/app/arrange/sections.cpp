@@ -398,6 +398,7 @@ void ArrangeScreen::askInsertBars(double beat) {
 void ArrangeScreen::timeOfSection(double a, double b, const char* command) {
   if (!fSong || !runCmd) return;
   const Range old = range;
+  const std::vector<Range> others = more;
   Range r;
   for (const song::Track& t : fSong->tracks) if (!t.hidden) { r.top = t.id + "|"; break; }
   r.bottom = r.top;
@@ -405,7 +406,9 @@ void ArrangeScreen::timeOfSection(double a, double b, const char* command) {
   r.b = b;
   setRange(r);
   runCmd(command);  // it takes every track, whatever rows the range has
-  setRange(std::string(command) == "time.copy" ? old : Range{});
+  if (std::string(command) != "time.copy") { setRange({}); return; }
+  setRange(old);
+  more = others;
 }
 
 void ArrangeScreen::loopRange(double a, double b) {
