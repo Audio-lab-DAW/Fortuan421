@@ -1149,6 +1149,7 @@ class ArrangeScreen : public View, public ClipsHost {
  private:
   void refreshButtons();
   NumberField* fTempo = nullptr;
+  double fTempoGrab = -1;  // the beat the playhead was at when the tempo number was grabbed, -1 = it is not held
   MixerPanel* fMixer = nullptr;
   Button* fMixerBtn = nullptr;
   View* fTabStrip = nullptr;

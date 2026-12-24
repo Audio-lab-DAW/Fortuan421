@@ -1315,17 +1315,18 @@ void ArrangeScreen::loopTo(bool on, double a, double b) {
 }
 void ArrangeScreen::setBpm(double v) {
   if (!fSong) return;
+  const bool live = fTempoGrab >= 0;  // a drag on the number: one undo step, and the tempo change it began on
   if (playing() && fSong->tempo.on()) {  // the number shows the tempo at the playhead: change that one
     auto L = fSong->tempo.pts;
     size_t i = L.size() - 1;
-    while (i > 0 && L[i].b > fBeat) --i;
+    while (i > 0 && L[i].b > (live ? fTempoGrab : fBeat)) --i;
     if (std::fabs(L[i].bpm - v) < 1e-9) return;
     L[i].bpm = v;
-    if (fSong->setTempoMap(L, false)) songChanged(true);
+    if (fSong->setTempoMap(L, live)) songChanged(true);
     return;
   }
   if (std::fabs(v - fSong->bpm) < 1e-9) return;
-  fSong->setBpm(v);
+  fSong->setBpm(v, live);
   fOrbit->beat(fBeat, fSong.get());
   songChanged(true);  // the engine takes the tempo with the scene (seamless reload while playing)
 }
@@ -1462,7 +1463,7 @@ bool ArrangeScreen::tick(double now) {
       fClock->set(b, fSong.get());
       if (fMetro) fMetro->beatAt(b, pl && cmdOn && cmdOn("transport.metronome"));
       fTempoHead->beatTo(b);
-      if (fSong->tempo.on() && !fTempo->editing()) fTempo->setValue(tempoShown(b));
+      if (fSong->tempo.on() && !fTempo->editing() && fTempoGrab < 0) fTempo->setValue(tempoShown(b));
     }
     if (pl && !only && !fSong->liveOn) skipStep(b); else fSkipArm = false;
     if (fFlash) flashStep(b, fSong->tempo.bpmAt(b), pl);

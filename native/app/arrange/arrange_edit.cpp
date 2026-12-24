@@ -151,7 +151,7 @@ void ArrangeScreen::edited(bool reload) {
   selTrack = std::clamp(selTrack, 0, std::max(0, (int)fSong->tracks.size() - 1));
   updateRows();
   songChanged(reload);
-  fTempo->setValue(tempoShown(fBeat));
+  if (fTempoGrab < 0) fTempo->setValue(tempoShown(fBeat));
   { bool on = false; double a, b; loopNow(on, a, b); fLoopBtn->setOn(on); }
   fMixer->songChanged();
   if (fClipBar) fClipBar->sync();

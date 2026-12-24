@@ -336,6 +336,7 @@ class NumberField : public View {
   std::string fUnit, fEdit;
   int fDec;
   bool fEditing = false, fDrag = false;
+  bool fAll = false;  // the old number is still marked: the first thing typed replaces it
   float fY0 = 0;
   std::unique_ptr<skia::textlayout::Paragraph> fP;
   std::string fPKey;
