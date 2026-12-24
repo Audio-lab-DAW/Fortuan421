@@ -320,6 +320,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Repeat, stretch, cut or copy the automation piece of the range |  | `auto.piece` |
 | Warp tool: widen an audio clip in place and drag its hits | Shift+W (arrangement) | `wz.tool` |
 | Fair compare: the selected track's last effect off and on |  | `fx.fair` |
+| Difference: hear only what the selected track's last effect changes, or the song again |  | `fx.difference` |
 | End fair compare: switch the compared device back on |  | `fx.fairOff` |
 | Pitch tool: retune the notes of an audio clip right on the clip |  | `cpt.tool` |
 | Bounce | Cmd/Ctrl+B (arrangement) | `edit.bounce` |
@@ -498,6 +499,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Record | F9 / Shift+R | `transport.record` |
 | Arm the selected track for recording | C | `rec.arm` |
 | Stop recording and throw the take away |  | `rec.discard` |
+| Keep what was just played or sung (armed audio tracks) |  | `rec.keepPlayed` |
 | Disarm all tracks |  | `rec.disarmAll` |
 | Punch in and out: record only between the locators |  | `rec.punch` |
 | Fixed length recording on or off |  | `rec.fixed` |
@@ -736,4 +738,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-652 commands.
+654 commands.
