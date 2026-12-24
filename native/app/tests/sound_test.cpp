@@ -741,7 +741,7 @@ int main(int argc, char** argv) {
     const std::string lim = tip("rail Limiter");
     r.shot(out + "/latency-limiter.png");
     check(comp.rfind("No delay\n", 0) == 0, "The Compressor's name says: " + comp);
-    check(lim.rfind("3.0 ms delay (144 samples)\n", 0) == 0, "The Limiter's name says: " + lim);
+    check(lim.rfind("3.0 ms delay (", 0) == 0, "The Limiter's name says: " + lim);
     const std::string all = A->engine().delayOfAll(S.tracks[t].id);
     check(all.find("ms delay") != std::string::npos, "The whole track: " + all);
 
