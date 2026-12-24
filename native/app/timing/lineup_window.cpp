@@ -344,7 +344,7 @@ void openLineUp(AppCore& app, const std::string& id) {
   for (const std::string& s : app.arrangement()->selected()) {
     int a, b;
     if (!S->findClip(s, a, b) || S->tracks[(size_t)a].clips[(size_t)b].midi) continue;
-    if (a == t) { if (in.insert(s).second) ids.push_back(s); }
+    if (a == t) { if (!S->held(s) && in.insert(s).second) ids.push_back(s); }
     else if (lead < 0 || a < lead) lead = a;
   }
   auto plays = [&](int i) {
