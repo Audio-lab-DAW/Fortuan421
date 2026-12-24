@@ -8,13 +8,14 @@
 //     that only the detector hears; stereo linked; a key (sidechain, lane K's row) replaces the input as what it hears;
 //   - the decoupled peak smoother (release first, then attack), attack and release = the time to 95 %;
 //   - make-up plus the automatic one (0.6 of the reduction a full-scale signal gets), threshold, make-up and Mix glide 20 ms;
-//   - 6 ms look-ahead: the sound is delayed floor(0.006 sr) frames, the detector is not (the page's fxLat counts it and
-//     sends it to delay compensation, so the engine reports none); Mix (parallel) against the dry delayed alike.
+//   - Look-ahead (`look`, 0 to 10 ms, 0 unless set; it was always 6 ms before 24 Dec 2026): the sound waits that long, the
+//     detector does not, and lookAhead() tells delay compensation; Mix (parallel) against the dry delayed alike.
 // The output always has two channels (a mono input is read as both). The meter and display: the deepest reduction (dB, <= 0).
 #pragma once
 #include <cmath>
 #include <vector>
 #include "device.h"
+#include "look_ahead.h"
 
 namespace al {
 namespace comp {
@@ -37,19 +38,19 @@ struct Glide {   // one pole, 20 ms (sndKit Smooth)
 struct Comp : Processor {
     static constexpr double LOG20 = 8.685889638065035, EXP20 = 0.11512925464970229, TAU = 6.283185307179586, FLOOR = -180;
     double sr;
-    int dl, sz, w = 0;
+    LookAhead la; int sz, w = 0;
     std::vector<double> b0, b1;
     Glide T, M, X;
     double R = 4, W = 6, rms = 0, aA = 0, aR = 0, hc = 0, cm;
     double y1 = 0, ys = 0, ms = 0, lp0 = 0, lp1 = 0, mx = 0, cur = 0;
     bool first = true, sleeping = false; long quiet = 0;
     explicit Comp(RenderContext& ctx) : sr((double)ctx.sampleRate) {
-        dl = (int)std::floor(0.006 * sr + 1e-6); sz = dl + 1; b0.assign(sz, 0.0); b1.assign(sz, 0.0);
+        la.init(sr); sz = la.cap; b0.assign(sz, 0.0); b1.assign(sz, 0.0);
         T.time(20, sr); M.time(20, sr); X.time(20, sr); T.jump(-18); M.jump(0); X.jump(1);
         cm = 1 - std::exp(-1 / (0.01 * sr));
     }
     bool worklet() const override { return false; }
-    int lookAhead() const override { return dl; }
+    int lookAhead() const override { return LookAhead::frames(p.nnNum("look", 0), sr); }
 
     double val(const char* k, double d) const { const double v = p.nnNum(k, d); return std::isfinite(v) ? v : d; }
     void apply() {
@@ -70,6 +71,7 @@ struct Comp : Processor {
     void process(const float* L, const float* R0, float* oL, float* oR, int n) override {
         NodeFloatState fz;
         ensure();
+        la.to(lookAhead());
         const float* inR = (monoIn || !R0) ? L : R0;
         const float* kL = keyL ? keyL + keyPos : nullptr; const float* kR = keyR ? keyR + keyPos : kL;   // task NB FX run 53: sidechain
         monoOut = false;
@@ -91,9 +93,12 @@ struct Comp : Processor {
             double d = pp; if (rms > 0) { ms += cm * (pp * pp - ms); d = pp + rms * (std::sqrt(ms + ms) - pp); }
             const double lv = d > 1e-9 ? LOG20 * std::log(d) : FLOOR, g = reduce(lv, T.next(), R, W), q = aR * y1 + (1 - aR) * g;
             y1 = g > q ? g : q; ys = aA * ys + (1 - aA) * y1; if (ys > mx) mx = ys;
-            B0[w] = xl; B1[w] = xr; const int r = w + 1 == sz ? 0 : w + 1;
-            const double gl = std::exp((M.next() - ys) * EXP20), k = X.next(), g2 = 1 + k * (gl - 1); w = r;
-            oL[i] = (float)(B0[r] * g2); oR[i] = (float)(B1[r] * g2);
+            B0[w] = xl; B1[w] = xr; const int r = w >= la.d ? w - la.d : w - la.d + sz;
+            const double gl = std::exp((M.next() - ys) * EXP20), k = X.next(), g2 = 1 + k * (gl - 1);
+            double yl = B0[r], yr = B1[r], f;
+            if (la.fading(f)) { const int q = w >= la.was ? w - la.was : w - la.was + sz; yl = B0[q] + f * (yl - B0[q]); yr = B1[q] + f * (yr - B1[q]); }
+            w = w + 1 == sz ? 0 : w + 1;
+            oL[i] = (float)(yl * g2); oR[i] = (float)(yr * g2);
         }
         if (y1 < 1e-30) y1 = 0; if (ys < 1e-30) ys = 0; if (ms < 1e-30) ms = 0;
         if (lp0 < 1e-30 && lp0 > -1e-30) lp0 = 0; if (lp1 < 1e-30 && lp1 > -1e-30) lp1 = 0;
@@ -108,7 +113,7 @@ struct Comp : Processor {
     bool runsOnSilence() const override { return keyL != nullptr; }   // a key reads on while this track is silent
     void flushTiny() override {}
     std::vector<std::pair<std::string, double>> meters() const override {
-        return {{"reduction", -cur}, {"latency", (double)dl}};
+        return {{"reduction", -cur}, {"latency", (double)lookAhead()}};
     }
 };
 

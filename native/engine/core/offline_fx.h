@@ -32,7 +32,7 @@ inline int fxLateFrames(const std::string& type, const Processor& d, double sr) 
         else { own = (int)js::max(1, js::round(ms)); if (st == "aggressive") own = std::max(1, own >> 2); }
     }
     else if (type == "gate") own = (int)js::max(0, js::min(js::round(p.orNum("look", 0) * sr / 1000), js::ceil(sr * .02)));
-    else if (type == "trans") { const double l = p.nnNum("look", 2); own = (int)std::lround(std::min(5.0, std::max(0.0, std::isnan(l) ? 0 : l)) * sr / 1000); }
+    else if (type == "trans") { const double l = p.nnNum("look", 0); own = (int)std::lround(std::min(5.0, std::max(0.0, std::isnan(l) ? 0 : l)) * sr / 1000); }
     else if (type == "clip") {
         if (p.is("ph", "lin")) own = p.is("os", "1x") ? 0 : p.is("os", "2x") ? 35 : p.is("os", "8x") ? 43 : 41;
         if (p.notFalse("tp")) own += std::max(1, std::min((int)std::lround(.01 * sr), (int)std::lround(.5 * sr / 1000))) + 18;

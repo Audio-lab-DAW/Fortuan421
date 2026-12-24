@@ -216,17 +216,18 @@ static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool for
         st.fLast.store(f0, std::memory_order_relaxed);
         if (M.node < 0 || M.node >= N) continue;
         BusNode& nd = g->nodes[M.node]; const long long Q = g->quantum; long long at = -1;
+        const long long own = g->placeOf(M.node, (long)frame), off = frame - own;   // reduced latency: the track's own song runs a little behind
         if (playing) {
-            for (size_t k = nd.notePos; k < nd.notes.size() && nd.notes[k].frame < frame + Q; k++) if (nd.notes[k].on == 1) at = std::max<long long>(at, nd.notes[k].frame);
-            for (auto& xl : nd.nx) for (size_t k = xl.pos; k < xl.notes.size() && xl.notes[k].frame < frame + Q; k++) if (xl.notes[k].on == 1) at = std::max<long long>(at, xl.notes[k].frame);
+            for (size_t k = nd.notePos; k < nd.notes.size() && nd.notes[k].frame < own + Q; k++) if (nd.notes[k].on == 1) at = std::max<long long>(at, nd.notes[k].frame + off);
+            for (auto& xl : nd.nx) for (size_t k = xl.pos; k < xl.notes.size() && xl.notes[k].frame < own + Q; k++) if (xl.notes[k].on == 1) at = std::max<long long>(at, xl.notes[k].frame + off);
         }
         const uint32_t ons = st.ons.load(std::memory_order_relaxed);
         if (env) {
             const bool jump = playing && st.next.load(std::memory_order_relaxed) != frame;   // a jump or the loop's wrap: the clips' notes ended
             long long gate = !playing || jump ? -1 : st.gate.load(std::memory_order_relaxed);
             if (playing) {
-                for (size_t k = nd.notePos; k < nd.notes.size() && nd.notes[k].frame < frame + Q; k++) if (nd.notes[k].on == 1) gate = std::max<long long>(gate, nd.notes[k].frame + nd.notes[k].len);
-                for (auto& xl : nd.nx) for (size_t k = xl.pos; k < xl.notes.size() && xl.notes[k].frame < frame + Q; k++) if (xl.notes[k].on == 1) gate = std::max<long long>(gate, xl.notes[k].frame + xl.notes[k].len);
+                for (size_t k = nd.notePos; k < nd.notes.size() && nd.notes[k].frame < own + Q; k++) if (nd.notes[k].on == 1) gate = std::max<long long>(gate, nd.notes[k].frame + off + nd.notes[k].len);
+                for (auto& xl : nd.nx) for (size_t k = xl.pos; k < xl.notes.size() && xl.notes[k].frame < own + Q; k++) if (xl.notes[k].on == 1) gate = std::max<long long>(gate, xl.notes[k].frame + off + xl.notes[k].len);
             }
             bool held = playing && frame < gate;
             for (int k = 0; k < 128 && !held; k++) held = nd.liveHeld[k] != 0;

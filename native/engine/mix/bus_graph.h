@@ -199,10 +199,14 @@ struct BusNode {
     // task NB H29 (lane J's timing nudge, v0.471): this node's nudge in samples (the early shift plus its path's own nudges,
     // never below 0), added to the delay where the delay compensation sits; the same in playback and every render
     int nudge = 0;
-    // task NB H29 (lane J's played-track rule, LT-2): while the page names this track as played (armed, or keyed from the
-    // computer keyboard), its delay drops to its own late nudge alone (no compensation hold, no early shift), crossfaded
-    // between the two taps over 20 ms (no click, DelayRing). playedDelay: that delay
+    // while the track is played live (reduced latency, below), its delay drops to its own late nudge alone (no compensation
+    // hold, no early shift), crossfaded between the two taps over 20 ms (no click, DelayRing). playedDelay: that delay
     int playedDelay = 0;
+    // reduced latency (BusGraph::lowStep): how far this track's own song runs behind the graph's while it is on, the last jump
+    // (lowTo, and lowFrom: the loop's end it came from, -1: Play or a jump, the clips rest until the others are heard), and the
+    // frame its next quantum should start at. The thread that renders the node owns them
+    static constexpr long NO_JUMP = LONG_MIN;
+    long lowShift = 0, lowTo = NO_JUMP, lowFrom = -1, lowNext = -1; bool lowRest = false;
     // this quantum's output (after the pan): always stereo
     std::vector<float> oL, oR;
     // task NB, meters: sums since the meter thread last asked (device's thread only; engine_main.cpp publishes them)
@@ -343,7 +347,7 @@ struct BusNode {
     }
     void noteFxRun(const RenderContext& ctx, double sr, int Q, size_t pos, bool rolling) {
         if (!noteBus) return;
-        midi::NoteFx::Ctx c; c.sr = sr; c.Q = Q; c.rolling = rolling; c.bpf = std::max(1.0, (double)ctx.bpm) / (60.0 * sr); c.beat = (double)ctx.beat0 + (double)pos * c.bpf;
+        midi::NoteFx::Ctx c; c.sr = sr; c.Q = Q; c.rolling = rolling; c.bpf = std::max(1.0, (double)ctx.bpm) / (60.0 * sr); c.beat = (double)ctx.beat0 + (double)(long)pos * c.bpf;
         const midi::NoteList& o = noteFxThrough(c);
         int seen = 0;
         for (int i = 0; i < o.n; i++) {
@@ -447,8 +451,9 @@ struct BusGraph {
     std::vector<BusNode> nodes;
     std::vector<BusConn> masterIn;
     int nudgeLead = 0;                       // task NB H29: the early shift in samples (every source waits it: part of the lead)
-    // task NB H29, the played-track rule: the engine's flags by node index (null in every render: exports never see them)
-    const std::atomic<uint8_t>* played = nullptr; int playedN = 0;
+    // reduced latency: the engine's flags by node index (null in every render: exports never see them). 1: a track that may be
+    // played (selected, open in the piano roll), 2: one that is about to be (armed); lowWay 0: switched off
+    const std::atomic<uint8_t>* played = nullptr; int playedN = 0; const std::atomic<int>* lowWay = nullptr;
     std::vector<int> topo;                   // nodes in an order where every input is ready
     // ---- task NB costs (UF, FT-F37 'NB needs': costs:[{track,device,us}] in status). Only the live engine's graph times
     // (timeCosts, set by loadProject; exports and checks never do); the times never touch a sample. Per node, one writer at a
@@ -459,6 +464,7 @@ struct BusGraph {
     static uint64_t costNow() { return (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
     static void costAdd(std::atomic<uint64_t>& a, uint64_t v) { a.store(a.load(std::memory_order_relaxed) + v, std::memory_order_relaxed); }
     void costsInit() {   // after prepare(), before the graph plays (loadProject)
+        lowSay.reset(new std::atomic<uint8_t>[nodes.size() + 1]); for (size_t i = 0; i <= nodes.size(); i++) lowSay[i].store(0);
         costN = nodes.size(); costs.reset(new CostAcc[costN ? costN : 1]);
         frzSay.reset(new std::atomic<uint8_t>[costN ? costN : 1]); for (size_t i = 0; i < costN; i++) frzSay[i].store(nodes[i].frzM);
         for (auto& n : nodes) n.slotNs.assign(std::min(kCostDevs, n.chain ? n.chain->size() : (size_t)0), 0);
@@ -543,10 +549,7 @@ struct BusGraph {
         for (auto& c : masterIn) if (!visit(c.from)) return false;
         for (size_t i = 0; i < nodes.size(); i++) if (!visit((int)i)) return false;   // nodes that reach nothing still run (their devices keep time)
         // delay compensation (planDelays() below): every source is held back to the latest one, so the tracks stay in time
-        // task NB (NP 19's 'NB needs', 5 Dec): a source's grid device added none when the render started on the grid (an export
-        // from 0) while lat() counted its maxAddedLatency, so that track came out 128 frames early; its devices now hold exactly that
         for (auto& n : nodes) n.wasSource = n.isSource();   // task W2-C: as the graph was made (its clips may be swapped later)
-        for (auto& n : nodes) if (n.isSource() && n.chain) for (size_t k = 0; k < n.chain->size(); k++) n.chain->slot(k).dev->proc().gridHold = true;
         planDelays();
         startLines();
         for (auto& n : nodes) {
@@ -712,9 +715,63 @@ struct BusGraph {
         }
     }
     void startLines() { eachLine([](DelayRing& r, int d) { r.make(d); r.start(d); }); }
-    // a source played live (task NB H29) is heard at once: nothing on its way waits
-    int waitOf(int late, int from) const { return isPlayed(from) ? 0 : late; }
-    bool isPlayed(int ni) const { return played && ni < playedN && played[ni].load(std::memory_order_relaxed) && nodes[ni].isSource(); }
+    // ---- reduced latency: a track that is played or sung on is heard at once, nothing on its way waits (delay compensation makes
+    // the others wait for the latest one). Its own clips stay in time with the other tracks: they, its note effects and what its
+    // devices know of the song run lowShift frames behind the graph's place, which is what the track no longer waits. So nothing
+    // in the song moves; only a key or the input comes sooner. It goes on when the input is listened to, with a track that is
+    // armed, with the first key on one that may be played, or at Play for each of them, and stays on until the next Play or jump
+    // (switching in mid-song starts the track's sounding notes again). ----
+    std::unique_ptr<std::atomic<uint8_t>[]> lowSay;   // each node's state (only the playing project's graph has it)
+    int waitOf(int late, int from) const { return isLow(from) ? 0 : late; }
+    bool isLow(int ni) const { return lowSay && lowSay[(size_t)ni].load(std::memory_order_relaxed); }
+    // what the track does not wait while it is on: before its devices, after them and on its way to its output
+    int lowSkip(int ni) const {
+        const BusNode& n = nodes[(size_t)ni]; int late = 0; bool any = false;
+        auto way = [&](const std::vector<BusConn>& in) { for (auto& c : in) if (c.from == ni && !c.send && c.aux < 0) { late = any ? std::min(late, c.late) : c.late; any = true; } };
+        way(masterIn); for (auto& o : nodes) way(o.in);
+        return std::max(0, n.delay - n.playedDelay) + n.head + late;
+    }
+    long lowShiftOf(int ni) const { const int Q = quantum; return (long)((lowSkip(ni) + Q / 2) / Q) * Q; }   // whole quanta: at most half of one (1.3 ms) off
+    // now: as soon as it can be; else at Play or a jump
+    bool lowWanted(int ni, bool now) const {
+        if (!lowSay || !played || ni >= playedN || (lowWay && !lowWay->load(std::memory_order_relaxed))) return false;
+        const BusNode& n = nodes[(size_t)ni]; if (n.frzM != BusNode::FRZ_OFF || !n.isSource()) return false;
+        return n.monOn || (n.inst && played[ni].load(std::memory_order_relaxed) >= (now ? 2 : 1));
+    }
+    // the place of the track's own song while the graph renders `pos` (before lowTo: the end of the pass before it, or a rest)
+    static long lowPlace(const BusNode& n, long pos, bool* rest = nullptr) {
+        const long p = pos - n.lowShift; if (rest) *rest = false;
+        if (n.lowTo == BusNode::NO_JUMP || p >= n.lowTo) return p;
+        if (n.lowFrom < 0) { if (rest) *rest = true; return p; }
+        const long len = n.lowFrom - n.lowTo;
+        return len > n.lowShift ? n.lowFrom - (n.lowTo - p) : pos;   // a loop shorter than the wait: its clips play with the graph, as early as the keys
+    }
+    long placeOf(int ni, long pos) const { return isLow(ni) ? lowPlace(nodes[(size_t)ni], pos) : pos; }
+    // in mid-song: from this quantum on. What its clips hold here starts again, so nothing that sounds goes missing
+    void lowEngage(int ni, long pos) {
+        const int skip = lowSkip(ni); if (!skip && !isLow(ni)) return;
+        BusNode& n = nodes[(size_t)ni]; n.lowShift = lowShiftOf(ni); lowSay[(size_t)ni].store(1, std::memory_order_relaxed);
+        if (n.lowTo != BusNode::NO_JUMP && n.lowFrom < 0 && pos - n.lowShift < n.lowTo) n.lowTo = BusNode::NO_JUMP;
+        const long p = std::max(0L, lowPlace(n, pos)); placeNode(n, (size_t)p); holdOn(n, p);
+        for (int k = 0; k < 128; k++) if (n.inst && n.liveHeld[k]) n.nOn(0, k, 0.8, -1, quantum, sr);
+        n.lowNext = lowPlace(n, pos); n.lowRest = false;
+    }
+    void holdOn(BusNode& n, long P) {   // after placeNode: the clips' notes that sound at P (an instrument that chases has them already)
+        if (n.inst && !n.instByp && !n.inst->chases()) for (size_t i = 0; i < n.notePos; i++) { const NoteEv& e = n.notes[i];
+            if (e.on == 1 && e.len > 0 && e.frame + e.len > P) n.nOn(0, e.pitch, e.vel, e.frame + e.len - P, quantum, sr); }
+    }
+    // before the node's quantum at pos: whether it is on, and the place of its own song. The thread that renders the node
+    long lowStep(int ni, long pos) {
+        BusNode& n = nodes[(size_t)ni]; n.lowRest = false;
+        if (!isLow(ni)) { if (!lowWanted(ni, true)) return pos; lowEngage(ni, pos); if (!isLow(ni)) return pos; }
+        else if (n.lowShift != lowShiftOf(ni)) lowEngage(ni, pos);   // a device on the way changed its latency
+        const long p = lowPlace(n, pos, &n.lowRest), back = n.lowNext - p;
+        if (n.lowRest) { n.lowNext = -1; return p; }
+        if (back && !(back > 0 && back < quantum)) placeNode(n, (size_t)std::max(0L, p));   // the loop's start, or the end of the rest. A little back: the loop's end cut a quantum short
+        n.lowNext = p + quantum;
+        return p;
+    }
+    // ---- end reduced latency ----
     int fadeLen() const { return std::max(64, (int)(sr * 0.02)); }
     // ---- end delay compensation ----
     // task NB 0.91: delay compensation again after a device changed its latency with a knob (Black Hole's White look-ahead
@@ -742,6 +799,15 @@ struct BusGraph {
     void seek(size_t frame, long loopEnd = -1, bool rolling = true) { for (auto& n : nodes) jumpNode(n, frame, loopEnd, rolling); }
     void jumpNode(BusNode& n, size_t frame, long loopEnd = -1, bool rolling = true) {   // seekNode, and the note effects as they would stand there
         if (n.frzM) frzJump(n, (long)frame, loopEnd);
+        if (lowSay) {
+            const int ni = (int)(&n - nodes.data());
+            if (loopEnd >= 0) { if (isLow(ni)) { n.lowTo = (long)frame; n.lowFrom = loopEnd; return; } }   // the end of the pass is still to come
+            else {
+                const bool on = rolling && lowWanted(ni, false) && lowSkip(ni) > 0;
+                lowSay[(size_t)ni].store(on, std::memory_order_relaxed); n.lowTo = BusNode::NO_JUMP; n.lowRest = false;
+                if (on) { n.lowShift = lowShiftOf(ni); n.lowTo = (long)frame; n.lowFrom = -1; n.lowNext = -1; placeNode(n, frame, false); return; }
+            }
+        }
         placeNode(n, frame, rolling);
     }
     void placeNode(BusNode& n, size_t frame, bool rolling = true) {
@@ -979,8 +1045,12 @@ struct BusGraph {
         const bool tc = timeCosts && (size_t)ni < costN;   // task NB costs
         const uint64_t tc0 = tc ? costNow() : 0; uint64_t tcI = 0, tcD = 0;
         bool mono = false; const bool full = nd.frzM == BusNode::FRZ_OFF;
+        const long at = lowSay && !liveOnly ? lowStep(ni, (long)pos) : (long)pos;   // reduced latency: the place of the track's own song
+        if (liveOnly) nd.lowRest = false;
+        if (at != (long)pos) { ctx.currentFrame = (double)std::max(0L, at); tempoHere((size_t)std::max(0L, at)); }
         if (nd.frzM == BusNode::FRZ_ON && !liveOnly) frzRead(nd, (long)pos, L, R, Q);   // the background freeze: the recording in place of the instrument and the devices
-        else nodeSound(ni, pos, w, srcL, srcR, monIn, mono, tc, tc0, tcI, tcD);
+        else nodeSound(ni, (size_t)at, w, srcL, srcR, monIn, mono, tc, tc0, tcI, tcD);
+        if (at != (long)pos) { ctx.currentFrame = (double)pos; tempoHere(pos); }
         if (nd.frzM == BusNode::FRZ_WARM) {
             if (liveOnly) frzSet(nd, BusNode::FRZ_OFF);
             else {
@@ -998,7 +1068,7 @@ struct BusGraph {
         if (measure) measure->raw(ni, L, mono ? L : R, Q);
         // the delay after the devices: exact whole samples (DelayNode at d/sr, measured). task NB H29, the played-track rule: the
         // delay this node wants now; a change fades over 20 ms
-        if (nd.dl.cap() && !liveOnly) nd.dl.run(L, R, Q, (played && ni < playedN && played[ni].load(std::memory_order_relaxed)) ? nd.playedDelay : nd.delay, fadeLen());
+        if (nd.dl.cap() && !liveOnly) nd.dl.run(L, R, Q, isLow(ni) ? nd.playedDelay : nd.delay, fadeLen());
         if (measure) measure->pre(ni, L, mono ? L : R, Q);
         if (nd.preUsed) { for (int i = 0; i < Q; i++) { nd.preL[i] = L[i]; nd.preR[i] = mono ? L[i] : R[i]; } }   // task NB 1.24: the pre-fader tap
         if (nd.volNow == nd.vol || first) { gainFixed(nd.vol, L, vL, Q); if (!mono) gainFixed(nd.vol, R, vR, Q); }
@@ -1037,14 +1107,14 @@ struct BusGraph {
         }
     }
     void songBeat(inst::Instrument& in, size_t pos) const {
-        const double bpf = std::max(1.0, (double)ctx.bpm) / (60.0 * sr); in.songBeat((double)ctx.beat0 + (double)pos * bpf, bpf, !liveOnly);
+        const double bpf = std::max(1.0, (double)ctx.bpm) / (60.0 * sr); in.songBeat((double)ctx.beat0 + (double)(long)pos * bpf, bpf, !liveOnly);
     }
     // a node's sound before the delay compensation: its source (instrument, clips or inputs), the monitored input and the devices
     void nodeSound(int ni, size_t pos, float* const* w, const float* const* srcL, const float* const* srcR, const float* monIn, bool& mono, bool tc, uint64_t tc0, uint64_t& tcI, uint64_t& tcD) {
         const int Q = quantum; float *L = w[0], *R = w[1], *sL = w[6], *sR = w[7];
-        BusNode& nd = nodes[ni];
+        BusNode& nd = nodes[ni]; const bool rest = liveOnly || nd.lowRest;   // the track's clips stand still
         if (nd.inst) {                   // an instrument: this quantum's notes at their frames, then its block
-            while (!liveOnly && nd.notePos < nd.notes.size() && nd.notes[nd.notePos].frame < (long)(pos + Q)) {
+            while (!rest && nd.notePos < nd.notes.size() && nd.notes[nd.notePos].frame < (long)(pos + Q)) {
                 const NoteEv& e = nd.notes[nd.notePos++];
                 const int off = (int)std::max(0L, e.frame - (long)pos);
                 if (nd.instByp) continue;
@@ -1062,7 +1132,7 @@ struct BusGraph {
                     const bool k0 = nd.monC0 < monCh, k1 = nd.monC1 < monCh && nd.monC1 != nd.monC0; float* x = w[2];
                     for (int i = 0; i < Q; i++) { const float* f = monIn + (size_t)i * monStride; x[i] = k0 && k1 ? .5f * (f[nd.monC0] + f[nd.monC1]) : k0 ? f[nd.monC0] : k1 ? f[nd.monC1] : 0.f; }
                     nd.inst->inputLive(true); nd.inst->input(x, Q); nd.instIn = true;
-                } else if (!liveOnly && (nd.hasSrc || !nd.aclips.empty())) {   // ---- task NB 1.33 (PHY2's NB needs): Effect mode on an
+                } else if (!rest && (nd.hasSrc || !nd.aclips.empty())) {   // ---- task NB 1.33 (PHY2's NB needs): Effect mode on an
                     // audio track: the track's own sound (its audio clips or its buffer), mono, is the listening instrument's input
                     nbTrackAudio(nd, L, R, Q, pos); float* x = w[2];
                     for (int i = 0; i < Q; i++) { x[i] = .5f * (L[i] + R[i]); L[i] = R[i] = 0.f; }
@@ -1073,7 +1143,7 @@ struct BusGraph {
             if (!nd.nx.empty() && !nd.instByp) {   // task NP 3: the expression lanes, added to the instrument's block
                 const bool sync = (nd.nxTick++ & 3) == 0;
                 for (auto& x : nd.nx) {
-                    if (liveOnly) { if (!x.stopped) { x.inst->allNotesOff(0); x.stopped = true; } }
+                    if (rest) { if (!x.stopped) { x.inst->allNotesOff(0); x.stopped = true; } }
                     else {
                         x.stopped = false;
                         while (x.pos < x.notes.size() && x.notes[x.pos].frame < (long)(pos + Q)) {
@@ -1104,10 +1174,10 @@ struct BusGraph {
                     if (x.held || pk > 1e-5f) x.quiet = 0; else x.quiet += Q;
                 }
             }
-            if (!liveOnly && !nd.cenv.empty() && !nd.instByp) clipEnvApply(nd.cenv, L, R, Q, (long)pos);   // task NB 1.25
+            if (!rest && !nd.cenv.empty() && !nd.instByp) clipEnvApply(nd.cenv, L, R, Q, (long)pos);   // task NB 1.25
             mono = false;
             if (tc) tcI = costNow() - tc0;   // task NB costs: the instrument (and its expression lanes)
-        } else if (liveOnly && (nd.hasSrc || !nd.aclips.empty())) {   // task NB, live notes: sources stand still
+        } else if (rest && (nd.hasSrc || !nd.aclips.empty())) {   // task NB, live notes: sources stand still
             for (int i = 0; i < Q; i++) L[i] = R[i] = 0.f;
             mono = false;
         } else if (nd.hasSrc) {                 // a buffer straight into the track's input: one connection, passed on as it is
@@ -1117,7 +1187,7 @@ struct BusGraph {
             nbClips(nd, L, R, Q, pos);   // task NB 1.33: the clip summing moved into nbClips (also feeds Effect mode)
             mono = false;
         } else { bool none; mono = sumInputs(nd.in, L, R, sL, sR, Q, none, srcL, srcR); }
-        if (nd.headDl.cap() && !liveOnly) nd.headDl.run(L, R, Q, isPlayed(ni) ? 0 : nd.head, fadeLen());   // delay compensation: the track waits for a key
+        if (nd.headDl.cap() && !liveOnly) nd.headDl.run(L, R, Q, isLow(ni) ? 0 : nd.head, fadeLen());   // delay compensation: the track waits for a key
         if (auxAny && (nd.inst || nd.hasSrc || !nd.aclips.empty()))   // task NB 0.84: a source track also hears the second outputs it takes
             for (auto& c : nd.in) if (c.aux >= 0) {
                 if (mono) { for (int i = 0; i < Q; i++) R[i] = L[i]; mono = false; }

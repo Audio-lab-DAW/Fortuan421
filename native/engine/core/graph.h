@@ -205,7 +205,8 @@ private:
     static void rampEnd(ChainSlot& s) { Processor& pr = s.dev->proc(); for (int r = 0; r < s.rampN; r++) pr.setNum(s.ramp[r].idx, s.ramp[r].to); s.rampN = 0; }
     void ramped(ChainSlot& s, const float* L, const float* R, float* oL, float* oR, int n) {
         Processor& pr = s.dev->proc();
-        const int K = n >= 32 ? 4 : 1; const double f0 = ctx_.currentFrame;
+        const int K = n >= 32 && !pr.wholeBlocks() ? 4 : 1;   // a device that works in whole blocks takes the last numbers at once
+        const double f0 = ctx_.currentFrame;
         for (int j = 0, o = 0; j < K; j++) {
             const int len = j == K - 1 ? n - o : n / K;
             for (int r = 0; r < s.rampN; r++) { const auto& q = s.ramp[r]; pr.setNum(q.idx, j == K - 1 ? q.to : q.from + (q.to - q.from) * ((double)(j + 1) / K)); }
