@@ -92,7 +92,8 @@ void addMoreSettings(std::vector<SettingTab>& t) {
   });
   // Capture rows come from the Capture window (midiwin/, settings_schema.cpp); here they get the page's labels
   if (R* r = row(t, "midi.capPlace")) r->label = "Place it";
-  if (R* r = row(t, "midi.capGap")) { r->label = "A phrase ends after a silence of"; r->hint = "Capture"; }
+  if (R* r = row(t, "midi.capPhrases")) r->label = "Find phrases";
+  if (R* r = row(t, "midi.capGap")) { r->label = "A set silence is"; r->hint = "Capture, with Find phrases on After a set silence"; }
   if (R* r = row(t, "midi.capLookBack")) { r->label = "Look back at most"; r->hint = "Capture"; }
   if (R* r = row(t, "midi.capLength")) { r->label = "Sound buffer keeps"; r->hint = "Capture"; }
   // ---- Mixer (the page's MXSD defaults); the first draft's 3-step strip width becomes the page's slider
