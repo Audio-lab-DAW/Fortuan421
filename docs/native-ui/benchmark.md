@@ -46,7 +46,23 @@ One press runs the web app's Benchmark B1 in the native C++ app, so the numbers 
   device at 60 frames a second of wall time; `FN_LOOKAHEAD_MS=0` gives the numbers without look-ahead.
 - `fortuan_native_bench_test` options for looking closer: `--slow MS` prints every frame of at least MS with its parts,
   `--shot SEC` writes a picture of the window at that time, `--width` / `--height` set the window (the Mac mini's is 1768 x 1064),
-  `--hz N` steps the frames as a display of N Hz does (60).
+  `--hz N` steps the frames as a display of N Hz does (60), `--zoom 1.85` sets the interface size, `--hud 1` runs with
+  the frame-rate read-out on. **The Mac mini's window of 24 Dec 2026** is `--width 3722 --height 2054 --zoom 1.85 --hz 240`
+  (the report prints it as 2012x1110 pt at interface size 185 %): run a report from the Mac like that before reading it,
+  a size that is no whole number of pixels shows faults a 100 % window never has.
+- **Since 24 Dec 2026** the report also says: `frame-rate read-out on` in the `screen:` line; under every group of
+  "What was redrawn most" an `asked by:` line with the parts of the window that asked for a redraw in those frames and
+  in how many (`Window::onInvalid`, a part without a name goes by "in <the named part around it>", or by its place and size in the window when nothing
+  around it has a name either; a name counts once per frame; JSON `askedBy`); and
+  in the longest frames `busy before`: the UI thread's own CPU time between the frame before and this one
+  (`B1Runner::frameBegins`, `threadCpuMs`). A long frame with little UI time and little `busy before` was held up
+  outside Fortuan, by the display or by other work on the computer.
+- **The GPU backend on Linux** (`cmake -DFN_BENCH_GL=ON`, then `--gpu 1`): the bench test draws with Skia's GPU backend
+  (Ganesh on OpenGL over EGL without a display; Mesa's llvmpipe computes the pixels). The Mac draws with the same
+  backend on Metal, so `paint` here is the same work as `paint` there: recording the drawing, and turning paths into
+  masks. That part cannot be seen in CPU raster, where a path and a rectangle cost about the same. What it does not
+  measure is the GPU's own time and the flush (llvmpipe is a CPU). With `--engine 1` the sound runs too. It is off in
+  CI (it needs libEGL and Mesa).
 
 ## What the first Mac mini run found (1.833, 23 Dec 2026)
 
@@ -80,3 +96,50 @@ Fixed after it (branch bench-1833-fixes), each with its rule:
   floating panels together with the strip under them (0,664 1768x400 = 38 %). The Linux check with sound redraws that
   area twice a second while playing (the glass's rate for small changes), about 30 ms each on the CPU, and 7 % of the
   window on average. The longest-frames and redrawn-most lists above are there to name the area in the next run.
+
+## What the second Mac mini run found (1.841, 24 Dec 2026)
+
+Window 3722 x 2054 pixels at interface size 185 %, 240 Hz, the frame-rate read-out on. Against 1.833 (window 1768 x 1064 at
+100 %, so the picture is 3.9 times as many pixels):
+
+| step | 1.833 | 1.841 |
+|---|---|---|
+| Heavy, playing | 142 fps, 93 frames over 33 ms, 31 % redrawn | 199 fps, 8 over 33 ms, 4 % redrawn |
+| Heavy, Mute and Solo clicks | 144 fps, 37 over 33 ms | 223 fps, 1 over 33 ms |
+| Heavy, scroll and zoom | 65 fps | 75 fps |
+| Normal, playing | 231 fps | 238 fps |
+| Light, playing | 227 fps | 211 fps |
+| Normal / Light, scroll and zoom | 147 / 208 fps | 130 / 87 fps (bigger window; Light has the run's first zoom, 34 long frames) |
+
+Found in it, each checked on Linux as the Mac ran it (see the options above), and what was done:
+
+- **No frame at rest ('same' 0 in every step, about 2200 copy-only frames in idle, 0.44 cores instead of 0.1).** The
+  frame-rate read-out had every display frame presented (`presentNext` in `AppCore::prepare`). It asks for no frame any
+  more: it is drawn with every frame that is presented anyway, and a frame nothing changed in counts as kept up with.
+  Linux, idle with the read-out on: 238 of 241 frames were copies, as on the Mac.
+- **The transport bar's middle gap went back and forth by one point for ever** at 185 % and some window widths
+  (found on Linux at 3722 pixels; this Mac run was not in it): the islands' widths move by a pixel with the gap, the gap
+  followed every half point. A window layout and a redraw of the bar in every frame, also at rest (3527 layouts in 3885
+  frames, now 13). `BottomBar::leftOff`: the gap moves only when it is off by more than 1.5 points. Rule: a size that
+  is fed back from the layout it changes needs a tolerance bigger than a pixel's rounding.
+- **Heavy's long frames while playing redrew 93 to 100 % of the window in one area.** `Window::invalidateWin` made one
+  bounding box of everything once more than 24 areas had changed in a frame, which is what happens after any hold-up
+  with 64 tracks. Now the two areas whose box adds the least become one until the list fits. Linux, Heavy with sound
+  on a machine that is always late: 22 % of the window per frame became 8 %. The hold-ups themselves (34 to 58 ms with
+  6 to 12 ms of UI time) are not explained by this report: another task started a sound measurement on that Mac in the
+  same minute. `busy before` will say next time.
+- **The spectrum's two curves cost more than the rest of the bottom strip** (strip frames 2.2 to 3.1 ms of paint, the
+  song wave alone 0.2). An antialiased stroked path through 577 points is turned into a mask on the UI thread in every
+  frame. `ui::polyline` (arrange/polyline.h) draws the line as a band of triangles with soft edges in one draw:
+  4.8 ms became 0.4 ms per frame on the GPU backend on Linux. **Pro EQ's picture** the same (its spectrum, band curves
+  and sum curve with their shapes: `ui::areaUnder` for a shape between a curve and a level line): 4.7 ms became 0.5.
+  Rule: in a view that redraws while sound runs, a curve through many points is `ui::polyline` and the shape under it
+  `ui::areaUnder`, never `drawPath` with antialiasing. The bench test compares both with the path they stand for.
+- **The Mixer button asked for its whole area 30 times a second** for its two level lines, with the room over it for
+  the sheet that peeks out. Now the two lines only.
+- Not found here: in Heavy the frames of the bottom strip took the transport bar with them 18 times a second
+  (areas from 8,952, 12 to 13 % of the window, 5.7 to 7.4 ms of UI time). On Linux the bar is not in those frames.
+  The `asked by:` line is there to name the part in the next run.
+- Scroll and zoom is a whole-window redraw per frame: 9.1 ms of paint in Heavy, 4.5 in Normal, plus 2.3 to 4.4 ms for
+  the present. Light's 34 long frames are the first zoom of the run (presents of 85 to 98 ms: the GPU's first use of
+  its programs). Not changed in this round.

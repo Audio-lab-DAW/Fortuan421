@@ -97,6 +97,11 @@ float BottomBar::wantLeft() const {
   return std::clamp((W - w[1]) / 2 - kPad - w[0] - 2 * kRowGap, kJoin, free - kJoin);
 }
 
+// The gap moves only when it is off by more than a pixel's rounding can make it. At an interface size that is no whole
+// number of pixels (185 %) the islands' widths change by a pixel with the gap, the wish with them, and a gap that followed
+// every half point went back and forth for ever: a window layout and a redraw of the bar in every frame (24 Dec 2026).
+bool BottomBar::leftOff() const { return std::fabs(wantLeft() - fLeft) > 1.5f; }
+
 bool BottomBar::tick(double) {
   const int n = wanted();
   bool changed = false;
@@ -109,17 +114,14 @@ bool BottomBar::tick(double) {
     f.set(true);
     changed = true;
   }
-  if (gapL) {
-    const float l = std::round(wantLeft());
-    if (std::fabs(l - fLeft) > 0.5f) { fLeft = l; gapL->width(l); changed = true; }
-  }
+  if (gapL && leftOff()) { fLeft = std::round(wantLeft()); gapL->width(fLeft); changed = true; }
   if (changed) relayout();
   return false;
 }
 
 void BottomBar::paint(SkCanvas* c, const Ctx&) {
   // sizes change on the next frame, never while drawing
-  if (wanted() != folded() || (gapL && std::fabs(std::round(wantLeft()) - fLeft) > 0.5f)) animate();
+  if (wanted() != folded() || (gapL && leftOff())) animate();
   if (FloatHolder::behind(this)) return;  // the holder paints the glass
   // not floating (under the Map, or the lightest look's plain bar): solid islands, still no outline
   for (const SkRect& r : isles()) c->drawRRect(SkRRect::MakeRectXY(r, kRadius, kRadius), fillP(pageC(0xff1b1c20)));

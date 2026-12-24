@@ -1401,9 +1401,13 @@ void AppCore::noteAwake() {
 bool AppCore::needsFrame(double now) const { return fUi.needsFrame(now); }
 
 bool AppCore::prepare(int widthPx, int heightPx, float scale, double now) {
+  if (fB1) fB1->frameBegins();
   fScale = scale;
   fDrawnAt = now;
-  if (fStartup || hudVisible()) fUi.presentNext();  // the HUD shows every frame's numbers
+  // The frame-rate read-out asks for no frame of its own (until 24 Dec 2026 it had every display frame presented: on a
+  // still screen that was 240 pictures a second for its number alone, and benchmark B1 counted them). It is drawn with
+  // every frame that is presented anyway, and a frame nothing changed in is a frame kept up with.
+  if (fStartup) fUi.presentNext();
   if (fArr) fArr->stepExtras(now);
   noteAwake();
   if (fComfort) fComfort->frame();

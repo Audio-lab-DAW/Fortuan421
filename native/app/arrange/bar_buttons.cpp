@@ -79,7 +79,13 @@ void MixerButton::levels(const std::vector<song::Meter>& t, float l, float r) {
     for (size_t i = 0; i < t.size(); ++i) { float& p = pk[i * kGroups / t.size()]; p = std::max({p, t[i].l, t[i].r}); }
     for (int g = 0; g < kGroups; ++g) moved = fall(fPx[g], steps(pk[g], kH)) || moved;
   }
-  if (moved) invalidate();
+  if (!moved) return;
+  if (look != Look::Line) { invalidate(); return; }
+  // The two fine lines only. The whole button was asked for 30 times a second, and its area has the room over it for the
+  // sheet that peeks out, which reaches out of the bar (benchmark B1, 24 Dec 2026).
+  const SkRect b = bounds();
+  const float w = std::min(44.f, b.width() - 8), x0 = std::round(b.centerX() - w / 2);
+  invalidate(SkRect::MakeXYWH(x0 - 1, b.centerY() + 4.5f, w + 2, 7));
 }
 
 void MixerButton::paint(SkCanvas* c, const Ctx& x) {
