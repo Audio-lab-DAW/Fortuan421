@@ -723,6 +723,13 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Chop the notes on the grid |  | `note.chop` |
 | Legato: every note reaches the next one |  | `note.legato` |
 | Strum the chords |  | `note.strum` |
+| Arpeggiate the chords |  | `note.arpeggiate` |
+| Shuffle the pitches of the notes |  | `note.shufflePitch` |
+| Shuffle the velocities of the notes |  | `note.shuffleVel` |
+| Shuffle the lengths of the notes |  | `note.shuffleLen` |
+| Speed up or slow down the notes |  | `note.speed` |
+| Flam and grace notes |  | `note.flam` |
+| Type the velocity of the selected notes | Cmd/Ctrl+Alt+V (note editor) | `note.typeVelocity` |
 | Humanize the notes |  | `note.humanize` |
 | Flip the notes upside down |  | `note.flip` |
 | Quantize the notes halfway |  | `note.quantHalf` |
@@ -736,4 +743,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-652 commands.
+659 commands.

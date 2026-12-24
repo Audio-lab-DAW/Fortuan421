@@ -10,8 +10,8 @@
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
 #include "edits.h"
+#include "pianoroll/note_window.h"
 #include "pianoroll/piano_roll.h"
-#include "core/ui/win_tab.h"
 #include "pianoroll/pic_look.h"
 #include "pianoroll/tick_line.h"
 
@@ -22,58 +22,6 @@ namespace {
 double nowS() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 SkPoint below(View* b, float d = 2) { const SkRect r = b->winRect(); return {r.left(), r.bottom() + d}; }
 MenuItem choice(const std::string& l, bool on, std::function<void()> f) { MenuItem m; m.label = l; m.check = true; m.checked = on; m.run = std::move(f); return m; }
-
-// the frame the three windows share: title, what it works on, close
-class NoteWindow : public Box {
- public:
-  NoteWindow(PianoRoll* r, PianoRoll::Win kind, const char* title, float w) : Box(Box::Panel, 6, true), fR(r), fKind(kind) {
-    width(w).padding(10).gap(8);
-    fHead = add<View>();
-    fHead->row().alignItems(1).gap(6);
-    fCount = fHead->add<Label>("", 1, Label::Mut);
-    addWinTab(this, fHead, title, [this] { closeMe(); });
-  }
-  bool key(const KeyEvent& e) override {
-    if (e.down && e.key == Key::Escape) { closeMe(); return true; }
-    return false;
-  }
-  void closeMe() {
-    PianoRoll* r = fR;
-    const PianoRoll::Win k = fKind;
-    if (window()) window()->closeLayer(this);
-    r->toolWindowClosed(k);
-  }
-
- protected:
-  // label, slider, read-out; `set` gets the value on every move, onDone runs `done`
-  struct Row { Slider* s; Label* out; double lo, hi, step; std::string unit; };
-  Row slider(View* to, const char* name, double lo, double hi, double step, const char* unit, const char* tip, std::function<void(double)> set, std::function<void()> done, float labelW = 90) {
-    View* r = to->add<View>();
-    r->row().alignItems(1).gap(6);
-    (void)labelW;
-    // little room: the slider of the universal controls with its name and number inside
-    Slider* s = r->add<Slider>(150);
-    s->setLook(Slider::Text, name);
-    s->grow();
-    s->tip = tip;
-    Row w{s, nullptr, lo, hi, step, unit};
-    s->onChange = [w, set](float f) { const double v = std::round((w.lo + f * (w.hi - w.lo)) / w.step) * w.step; show(w, v, false); set(v); };
-    s->onDone = std::move(done);
-    return w;
-  }
-  static void show(const Row& w, double v, bool move = true) {
-    if (move) w.s->setValue(float((v - w.lo) / (w.hi - w.lo)));
-    w.s->setRead(std::to_string((int)std::lround(v)) + w.unit);
-  }
-  std::string countText(const char* none) const {
-    const int n = fR->selCount();
-    return n ? std::to_string(n) + " note" + (n == 1 ? "" : "s") + " selected" : none;
-  }
-  PianoRoll* fR;
-  PianoRoll::Win fKind;
-  View* fHead;
-  Label* fCount;
-};
 
 // ======================================================================= Feel
 class GrooveTile : public Button {
@@ -444,7 +392,7 @@ class SlideWindow : public NoteWindow {
 
 // =====================================================================================================================
 // the windows of Note tools (their keys: note_boxes.cpp)
-const char* PianoRoll::winName(int w) { return w == WFeel ? "Feel" : w == WChance ? "Chance" : w == WSlide ? "Slide" : w == WSing ? "Sing" : "Generate"; }
+const char* PianoRoll::winName(int w) { return w == WFeel ? "Feel" : w == WChance ? "Chance" : w == WSlide ? "Slide" : w == WSing ? "Sing" : w == WMoves ? "Note moves" : "Generate"; }
 const char* PianoRoll::winTip(int w) {
   return w == WFeel ? "Groove pool, humanize and the chords of the key"
        : w == WChance ? "Make a note play only sometimes, as a roll of quick hits, or on certain passes of the loop"
@@ -483,6 +431,8 @@ std::vector<MenuItem> PianoRoll::shapeItems() {
   static const std::pair<const char*, F> L[] = {{"Strum", F::Strum}, {"Flip upside down", F::Flip}, {"Reverse", F::Reverse}, {"Octave up", F::OctaveUp}, {"Octave down", F::OctaveDown}};
   std::vector<MenuItem> it;
   for (auto [l, f] : L) { MenuItem m; m.label = l; m.run = [this, f = f] { noteFx(f); }; it.push_back(m); }
+  it.push_back({"-"});
+  for (MenuItem& m : moveItems()) it.push_back(std::move(m));
   return it;
 }
 

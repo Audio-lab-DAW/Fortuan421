@@ -165,6 +165,7 @@ const KeyLine kKeys[] = {
     {"note.selDown", Key::Down, kAlt, "notes"},
     {"note.velUp", Key::Up, P, "notes"},
     {"note.velDown", Key::Down, P, "notes"},
+    {"note.typeVelocity", Key::V, PA, "notes"},
     {"note.tool1", Key::Num1, 0, "notes"},  // Select (Bitwig: 1 pointer, 3 pen, 4 eraser, 5 knife)
     {"note.tool3", Key::Num2, 0, "notes"},  // Paint
     {"note.tool2", Key::Num3, 0, "notes"},  // Draw

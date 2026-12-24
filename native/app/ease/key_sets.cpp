@@ -399,10 +399,10 @@ n note.flip              Alt+Y
 n note.chords            Alt+P
 n note.generate          Alt+E
 n note.stepIn            Mod+E
-n ?                      Alt+A = Arpeggiator window
+n note.arpeggiate        Alt+A
 n ?                      Alt+K = Limiter window
 n ?                      Alt+O = LFO window
-n ?                      Alt+F = Flam window
+n note.flam              Alt+F
 n ?                      Alt+X = Scale levels window
 n ?                      Alt+V = Ghost channels
 n ?                      Shift+D = Discard the note lengths
