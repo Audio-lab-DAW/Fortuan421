@@ -86,6 +86,18 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
     return r;
   }
   for (const char* adds : {"delay", "tdelay", "etape", "bdelay", "blur", "clouds", "reverb", "hall", "conv"}) if (type == adds) return {lin / 3, lin};  // what it adds, what goes in
+  if (type == "prism") {  // 32 delays in ms, the level before and after in dB
+    std::vector<float> r(34, quiet ? -120.f : -8 - 12 * w);
+    for (size_t i = 0; i < 32; ++i) r[i] = 1.5f * (float)i * w;
+    return r;
+  }
+  if (type == "tstop") return {quiet ? 0.f : 1.f, w * w};
+  if (type == "bhole") {  // 24 levels in dB, 24 times how far fallen, then the flash, the loop in orbit, the radiation, the hits
+    std::vector<float> r(56, 0.f);
+    for (size_t i = 0; i < 24; ++i) { r[i] = quiet ? -120.f : -6 - 40 * w; r[24 + i] = 1 - w * (float)i / 24; }
+    r[48] = 1 - w; r[50] = w; r[51] = r[52] = quiet ? -120.f : -20; r[55] = std::floor((float)t);
+    return r;
+  }
   if (type == "kstone" || type == "snps") {
     std::vector<float> r(64, 0.f);
     const bool room = type == "kstone";
@@ -227,7 +239,7 @@ void instPresets() {
       if (back.size() != 1 || !back[0].same(list[0]) || back[0].preset != p.id) { ++bad; if (first.empty()) first = d.type + "/" + p.id + " reopened"; }
     }
   }
-  check(with == 44 && n == 1861, "instrument presets: 1861 in 44 instruments");
+  check(with == 44 && n == 1948, "instrument presets: 1948 in 44 instruments");
   check(bad == 0, "instrument presets reach the song unchanged: " + first);
   // two names in one effect's list never stand for the same settings (the Clipper had lost fifteen presets' values that way)
   {
@@ -1944,7 +1956,7 @@ int main(int argc, char** argv) {
             if (out) over += " " + d.type + "/" + name;
           }
         }
-        check(shown == 29 && mute.empty(), std::to_string(shown) + " effects' pictures move while sound passes and rest without it:" + mute);
+        check(shown == 32 && mute.empty(), std::to_string(shown) + " effects' pictures move while sound passes and rest without it:" + mute);
         check(still.empty() && over.empty(), "they draw what the engine tells, inside the picture, in every preset and at both ends:" + still + over);
         {  // Echo: one hit travels through the picture and lights each repeat when it sounds, and the picture waits for the next one
           const DeviceDef& ed = *Catalog::get().fx("delay");
@@ -2774,7 +2786,7 @@ int main(int argc, char** argv) {
     auto labels = [](const std::vector<ui::MenuItem>& L) { std::string o; for (auto& m : L) o += m.label + (m.disabled || m.head ? "#;" : ";"); return o; };
     auto pick = [&](std::vector<ui::MenuItem> L, const std::string& starts) { for (auto& m : L) if (m.run && m.label.rfind(starts, 0) == 0) { m.run(); break; } r.settle(); };
     deviceClip() = fm::Value();
-    check(labels(dock->effectMenu("e1")) == "Pro EQ \xC2\xB7 Bass#;Turn off;Copy device;Paste after this#;Duplicate;-;Delete;", "effect menu: every entry, in order (" + labels(dock->effectMenu("e1")) + ")");
+    check(labels(dock->effectMenu("e1")) == "Pro EQ \xC2\xB7 Bass#;Turn off;Copy device;Paste after this#;Duplicate;-;Group;-;Delete;", "effect menu: every entry, in order (" + labels(dock->effectMenu("e1")) + ")");
     check(labels(dock->areaMenu()) == "Devices \xC2\xB7 Bass#;Add effect\xE2\x80\xA6;Paste device#;", "area menu: every entry, in order (" + labels(dock->areaMenu()) + ")");
     PointerEvent rc;
     SkRect pr = dock->chain()->panel("c1")->picture()->winRect();

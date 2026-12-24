@@ -43,7 +43,7 @@ Tips:
 ### Tone, character, and output knobs
 - **Cutoff** (`20 to 20000 Hz`, default `1200 Hz`): the main frequency point of the filter.
   - On **Low-pass**, **High-pass**, **Band-pass**, **Notch**, and **Peak**, it sets where the filter cuts or focuses.
-  - On **Comb**, it sets the resonant pitch in Hz (for example, `110 Hz` = A2, `220 Hz` = A3, `440 Hz` = A4).
+  - On **Comb**, it sets the resonant pitch in Hz (for example, `110 Hz` = A1, `220 Hz` = A2, `440 Hz` = A3).
   - On **Formant**, it shifts all five vocal formants together (`1000 Hz` is natural human voice scale; lower sounds deeper and larger, higher sounds smaller and brighter).
 - **Resonance** (`0 to 100 %`, default `25 %`): boosts and rings the frequencies right around **Cutoff**. At `0 %`, **SVF 24** rolls off cleanly with no peak; `40–80 %` adds analog bite, acid squelch, or metallic comb sustain; at `100 %`, **Ladder 24**, **Diode 24**, and **MS-20 12** whistle on their own even with quiet input. *(Has no effect on the **Formant** model.)*
 - **Drive** (`0 to 100 %`, default `0 %`): pushes the signal into smooth saturation inside the filter circuit (**Ladder 24**, **Diode 24**, **MS-20 12**) or right into the filter input (**SVF**, **Comb**, **Formant**). `0 %` is completely clean; raising **Drive** rounds loud peaks, thickens bass, and makes resonance grittier, with automatic level compensation so the filter does not suddenly drop in volume.

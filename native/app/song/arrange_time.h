@@ -16,6 +16,9 @@ constexpr double kSongEnd = 1e9;  // `b` of the last piece: everything after `a`
 // a clip value cut `loc` beats after its start: left keeps the id, right gets a new one (fades, envelopes, notes offset follow)
 void cutClipValue(const fm::Value& clip, double loc, fm::Value& left, fm::Value& right);
 fm::Value pointsValue(const std::vector<Pt>& pts);
+std::vector<Pt> pointsOf(const fm::Value& pts);  // read, in time order
+// t.tv with the clips, takes and automation of the versions that wait laid out anew; null = nothing in them (song/track_versions.cpp)
+fm::Value relayVersions(const fm::Value& track, const std::vector<TimeSeg>& segs);
 
 // one track's clips laid out as the pieces say: cut at the pieces' edges, first use of a clip keeps its id
 std::vector<fm::Value> relayClips(const std::vector<fm::Value>& clips, const std::vector<TimeSeg>& segs);

@@ -287,6 +287,7 @@ class Window {
   ~Window();
 
   void setRoot(std::unique_ptr<View> root);
+  void pointerShape() { updateCursor(); updateHint(); }  // a held key gave the pointer another use
   View* root() const { return fRoot.get(); }
 
   // ---- theme and interface size
@@ -467,6 +468,10 @@ class Window {
   void animate(View* v);
   void wakeAt(View* v, double t);
   void useOverlay(View* v);
+  // inside paintOverlay(): the finished picture under the overlays, drawn again inside `r` (the canvas's own points), dy points
+  // lower, through `p` (its colour filter makes a new colour of what is there). One small quad: nothing is read back from
+  // the screen and nothing is copied. false = not in an overlay
+  bool drawUnder(SkCanvas* c, const SkRect& r, float dy, const SkPaint& p);
   void overlayMoved(View* v);
   float pixelScale() const { return fScale * fTheme.zoom; }
   void dropOverlay(View* v);
@@ -521,6 +526,8 @@ class Window {
   void keptStale(const View* v, const SkRect& r);
   bool keepUp(SkCanvas* c, const Ctx& x);  // the finished picture of floating.kept is right again; false = there is none
   void paintOverlays(SkCanvas* target, const Ctx& x);
+  bool fInOverlays = false;
+  SkMatrix fOverlayBase;  // the target's own matrix while the overlays are painted
   bool shown(const View* v) const;
   bool step(int widthPx, int heightPx, float scale, double now);
   void setHover(View* v);

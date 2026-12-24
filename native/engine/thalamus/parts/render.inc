@@ -65,7 +65,7 @@ static bool hvoArm(BusGraph* g, long long sk, int frames) {
             E.tbNeed = hvoNeed(g, frames);
             E.tbD.store(std::min(E.tbK - 1, std::max(E.tbDSet, 2 * E.tbNeed)), std::memory_order_relaxed);
             std::fill(E.cbLive.begin(), E.cbLive.end(), (uint8_t)0);   // until the first slot says which are live, the device's thread touches none
-            E.tbStart.store(sk); E.tbW.store(0); E.tbR.store(0); E.tbPrime = true; E.tbPrimes++; E.tbRuns++;
+            E.tbStart.store(sk); E.passStart.store(E.passDev); E.tbW.store(0); E.tbR.store(0); E.tbPrime = true; E.tbPrimes++; E.tbRuns++;
             E.cuK = -1; E.cuTick = 0; E.tbRetAt.store(-1); E.tbRetOk.store(-1); E.tbRetK.store(-1); std::fill(E.cuMask.begin(), E.cuMask.end(), (uint8_t)0);
             E.tbState.store(2, std::memory_order_release); E.tbSem.post();
         }
@@ -218,7 +218,7 @@ static void renderProject(float* L, float* R, int frames) {
     if (sk >= 0) {
         if (E.wasLiveOnly) { g->liveOnly = false; E.wasLiveOnly = false; g->clearDelays(); }   // task NB, live notes
         E.liveStopped = false;
-        g->seek((size_t)sk); E.playFrame = sk; E.qRead = E.qFill = 0; E.fade = 0;
+        E.passDev = ++E.passGen; g->seek((size_t)sk); E.playFrame = sk; E.qRead = E.qFill = 0; E.fade = 0;
         for (auto& n : g->nodes) if (n.inst) for (int k = 0; k < 128; k++) if (n.liveHeld[k]) n.nOn(0, k, 0.8, -1, g->quantum, g->sr);   // a held key goes on sounding
         // task NB H26: from here the playback thread renders the playback nodes ahead (the device's thread has just set every
         // node to the jump, so both start from the same place). Live: the page's tracks, armed or listening ones, and keys
@@ -278,6 +278,7 @@ static void renderProject(float* L, float* R, int frames) {
             if (cuStep(g, r, sl)) nl--;   // task NB H26 step 3: a quiet live node on its way back plays from the catch-up ring
             E.tbLiveN.store(nl, std::memory_order_relaxed); E.tbPlayN.store((int)N - nl, std::memory_order_relaxed);
             applyLiveDeferred(g);
+            E.passDev = sl.pass;
             applyAuto(g, pf);
             applyClips(g, pf, 1, nullptr);   // task NB launch
             monFetch(g);
@@ -291,7 +292,7 @@ static void renderProject(float* L, float* R, int frames) {
         if (E.qRead >= E.qFill) {
             long long pf = E.playFrame.load(std::memory_order_relaxed);
             const long long la = E.loopA.load(std::memory_order_relaxed), lb = E.loopB.load(std::memory_order_relaxed);
-            if (la >= 0 && lb > la && pf >= lb) { g->seek((size_t)la, (long)lb); pf = la; }
+            if (la >= 0 && lb > la && pf >= lb) { g->seek((size_t)la, (long)lb); pf = la; E.passDev = ++E.passGen; }
             applyAuto(g, pf);   // task NB, automation in the engine
             applyClips(g, pf, 0, nullptr);   // task NB launch
             monFetch(g);        // task NB, input monitoring
@@ -377,6 +378,10 @@ static void render(void*, float** out, int, int frames) {
     }
     if (PVW.playing()) {   // task NGP2: previews, past every meter, whether the song plays or not; held at full scale
         PVW.mix(out[0], out[1], frames, E.rate.load());
+        for (int c = 0; c < 2; c++) for (int i = 0; i < frames; i++) out[c][i] = std::max(-1.f, std::min(1.f, out[c][i]));
+    }
+    if (SCR.active()) {   // the song under the hand, past every meter; held at full scale
+        SCR.mix(out[0], out[1], frames, E.rate.load(std::memory_order_relaxed));
         for (int c = 0; c < 2; c++) for (int i = 0; i < frames; i++) out[c][i] = std::max(-1.f, std::min(1.f, out[c][i]));
     }
     SPT.mix(out[0], out[1], frames, E.rate.load(std::memory_order_relaxed));   // the Stage's test sound, at the same point (a relaxed load when it is off)

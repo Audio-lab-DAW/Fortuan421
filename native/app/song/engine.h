@@ -130,6 +130,7 @@ class Engine {
   // The beat heard `age` seconds ago (the output's latency taken off): where a note played then belongs. NaN = not playing.
   // pass = how often the loop had come round by then (0 = the first time through) since playback started.
   virtual double heardBeat(double age, int* pass = nullptr) { (void)age; if (pass) *pass = 0; return NAN; }
+  virtual uint32_t pass() { return 0; }       // which pass of the song plays (thal::pass), for dots with a random range
   virtual void refreshLatency() {}            // a recording starts: the output's latency is read again
   // Per track id, the meters since the last call; false when nothing new arrived. The master comes as id "@master".
   virtual bool meters(std::vector<std::pair<std::string, Meter>>& out) = 0;
@@ -191,6 +192,15 @@ class Engine {
   // busier of its two threads (device, playback). -1 = nothing to measure (no engine, no output). One caller, about once a
   // second (the CPU meter); atomics only.
   virtual double engineLoad() { return -1; }
+  // The same for every channel: how much of ONE processor core each track (and "@master": its effects) needs, in %, split
+  // into its instrument, each effect (by id) and the rest. Average since the last call; false = nothing new (nothing was
+  // rendered, or the engine is busy): what was read before still holds. One caller: song::TrackLoads.
+  struct TrackLoad {
+    double pct = 0, inst = 0, rest = 0;
+    bool frozen = false;  // plays the engine's own background recording
+    std::vector<std::pair<std::string, double>> fx;
+  };
+  virtual bool trackLoads(std::map<std::string, TrackLoad>& out) { (void)out; return false; }
   virtual long long dropouts() { return 0; }  // buffers the engine was late for since the output opened
   // stage 7b: a job line (the engine's 'ajob' command, e.g. a warp render); runs on the engine's job threads, this call
   // waits for the answer (call it from a worker thread). "" = this engine runs no jobs.
@@ -329,6 +339,16 @@ class Engine {
   virtual void playPreview(const std::vector<float>& L, const std::vector<float>& R, double rate, float gain) { (void)L; (void)R; (void)rate; (void)gain; }
   virtual void playPreviewFrom(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R, double rate, double at, float gain) { (void)L; (void)R; (void)rate; (void)at; (void)gain; }
   virtual void stopPreviews() {}
+  // scrubbing: a stretch of the song's sound (its first sample at `from` seconds) runs to where the hand is, both ways, and is
+  // silent while the hand rests. Counted here for the headless tests
+  void scrubSound(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R, double rate, double from) { ++scrubSounds; scrubFrom = from; playScrub(std::move(L), std::move(R), rate, from); }
+  void scrubTo(double sec) { scrubAt = sec; moveScrub(sec); }
+  void scrubStop() { ++scrubStops; endScrub(); }
+  int scrubSounds = 0, scrubStops = 0;
+  double scrubFrom = 0, scrubAt = -1;
+  virtual void playScrub(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R, double rate, double from) { (void)L; (void)R; (void)rate; (void)from; }
+  virtual void moveScrub(double sec) { (void)sec; }
+  virtual void endScrub() {}
   // the reference track (rest/references.cpp): from `at` seconds, past the meters and before the listening modes; L null = stop.
   // referenceLevel: true = the reference is heard and the mix runs on unheard
   using Samples = std::shared_ptr<const std::vector<float>>;

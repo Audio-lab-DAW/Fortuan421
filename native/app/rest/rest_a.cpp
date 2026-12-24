@@ -234,7 +234,7 @@ bool renderTestNote(AppCore& app, int track, const std::string& name) {
     if (!ok || !S || !files::readAudio(out, pcm, err)) { ap->ui().notify(name + ": the render failed " + (ok ? err : res), 3); return; }
     std::string buf = S->addAudio(pcm.L, pcm.R, pcm.sr, err);
     int tr = -1;
-    if (buf.empty() || S->addAudioClip(-1, buf, A->cursor(), name + " C4", &tr).empty()) { ap->ui().notify(name + ": " + err, 3); return; }
+    if (buf.empty() || S->addAudioClip(-1, buf, A->cursor(), name + " middle C", &tr).empty()) { ap->ui().notify(name + ": " + err, 3); return; }
     A->edited(true);
     if (tr >= 0) A->selectTrack(tr);
     ap->ui().notify(name + ": middle C is on a new audio track", 1);
@@ -456,7 +456,7 @@ void installA(AppCore& app, Reg& C) {
   });
   for (auto& r : kRenders) {
     std::string preset = r[1], name = r[2];
-    C(r[0], (name + (preset == "acen" ? ": render the test note to a new audio track" : ": render a C4 note to a new audio track")).c_str(), "Devices",
+    C(r[0], (name + (preset == "acen" ? ": render the test note to a new audio track" : ": render middle C to a new audio track")).c_str(), "Devices",
       "render bounce test note audio", [ap, preset, name] {
         song::Song* S = songOf(*ap);
         if (!S) return needSong(*ap);

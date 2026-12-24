@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 
+#include "core/note_name.h"
 #include "core/text.h"
 #include "core/ui/theme.h"
 #include "arrange/polyline.h"
@@ -117,9 +118,7 @@ double eqAutoGain(const DeviceState& s) {
 
 std::string eqHzText(double hz) { return hz >= 1000 ? num(hz / 1000, 2) + " kHz" : num(hz, hz < 100 ? 1 : 0) + " Hz"; }
 std::string eqNoteName(double hz) {
-  static const char* n[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-  const int m = (int)std::lround(69 + 12 * std::log2(std::max(8.0, hz) / 440));
-  return std::string(n[((m % 12) + 12) % 12]) + std::to_string((int)std::floor(m / 12.0) - 1);  // A4 = 440 Hz
+  return noteName((int)std::lround(noteOfHz(std::max(8.0, hz))));
 }
 std::string eqBandText(const Band& b) {
   std::string t = std::string(bandTypeName(b.t)) + " · " + eqHzText(b.f) + " " + eqNoteName(b.f);

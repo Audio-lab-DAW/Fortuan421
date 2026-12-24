@@ -111,9 +111,10 @@ struct BusNode {
     struct KeyLine { int late = 0; DelayRing dl; std::vector<float> L, R; };
     std::vector<KeyLine> keyLines;
     float vol = 1, pan = 0;
+    float panL = -1, panR = 1;               // split stereo pan: where its left and its right channel sit (al_mix.h, splitGains); -1 and 1 = off
     bool staged = false;                     // the Stage's room: its chain ends with a 'stage' device (scene_load.h), so its pan is not used
     // task NB, live knobs: the values the last quantum played; a change (the 'params' command) glides over one quantum
-    float volNow = 1, panNow = 0;
+    float volNow = 1, panNow = 0, panLNow = -1, panRNow = 1;
     std::vector<int> fxMap;                  // the scene's fx index -> this chain's slot (-1: left out)
     std::vector<BusConn> in;                 // the connections into this node's input, in summing order
     // an instrument track (task NB): the instrument makes the source; its notes, sorted (offs before ons on one frame)
@@ -190,6 +191,7 @@ struct BusNode {
     // ---- end task NB 0.84 ----
     std::vector<AClip> aclips;               // audio clips (task NB, the bridge); the track's source when it has no instrument
     bool ara = false;                        // task ARA stage 2: an ARA plug-in on this track plays its clips (the clips command reloads instead)
+    uint32_t pass = 1;                       // which pass of the song this quantum belongs to (core/rand_range.h), set by the thread that renders the node
     std::vector<ClipEnv> cenv;               // task NB 1.25: the MIDI clips' envelopes and fades (empty when none), sorted by start
     bool isSource() const { return inst || hasSrc || !aclips.empty(); }
     uint8_t liveHeld[128] = {};              // task NB, live notes: keys held now (played live, not from clips)
@@ -428,7 +430,7 @@ struct BusGraph {
     double sr = 48000;
     int quantum = 512;
     float master = 1, masterNow = 1;         // masterNow: see BusNode::volNow
-    std::vector<int> masterFxMap;
+    std::vector<int> masterFxMap; std::vector<std::string> masterIds;   // masterIds: each slot's page id (as slotIds)
     RenderContext ctx;
     std::vector<std::unique_ptr<AppRandom>> seeded;   // an export's own random numbers, one set per device (SceneOpts::seed)
     // task NB tempo (NP 7's 'NB needs'): the song's tempo map on the engine's line (scene 'tmap'); empty: none
@@ -461,6 +463,7 @@ struct BusGraph {
     static constexpr size_t kCostDevs = 48;
     struct CostAcc { std::atomic<uint64_t> inst{0}, rest{0}, frames{0}, full{0}, fullFrames{0}; std::atomic<uint64_t> dev[kCostDevs]; CostAcc() { for (auto& d : dev) d.store(0, std::memory_order_relaxed); } };
     bool timeCosts = false; std::unique_ptr<CostAcc[]> costs; size_t costN = 0;
+    CostAcc masterCost; std::vector<uint64_t> masterNs;   // the master's own devices (Mixer > Performance impact)
     static uint64_t costNow() { return (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
     static void costAdd(std::atomic<uint64_t>& a, uint64_t v) { a.store(a.load(std::memory_order_relaxed) + v, std::memory_order_relaxed); }
     void costsInit() {   // after prepare(), before the graph plays (loadProject)
@@ -468,6 +471,7 @@ struct BusGraph {
         costN = nodes.size(); costs.reset(new CostAcc[costN ? costN : 1]);
         frzSay.reset(new std::atomic<uint8_t>[costN ? costN : 1]); for (size_t i = 0; i < costN; i++) frzSay[i].store(nodes[i].frzM);
         for (auto& n : nodes) n.slotNs.assign(std::min(kCostDevs, n.chain ? n.chain->size() : (size_t)0), 0);
+        masterNs.assign(std::min(kCostDevs, masterChain ? masterChain->size() : (size_t)0), 0);
         timeCosts = true;
     }
 
@@ -933,6 +937,7 @@ struct BusGraph {
     // How much louder this app's pan makes a sound whose left and right are the same: at pan p to the right it gives
     // (cos x, 1 + sin x) of it, x = p of a quarter turn, which is the middle's power times 1 + sin x (3 dB at the end).
     // In the room the place turns the sound and this keeps its level. (A track of one channel is taken as two alike.)
+    static float splitAt(double v) { return (float)std::max(-1.0, std::min(1.0, v)); }
     static float stagePanGain(float pan) { const double p = std::min(1.0, std::fabs((double)pan)); return (float)std::sqrt(1 + fdlibm::sin(p * 1.5707963267948966)); }
     static float stageLevel(BusNode& nd) {
         if (!nd.chain) return 0.f;
@@ -1018,7 +1023,7 @@ struct BusGraph {
                     for (int j = 0; j < m; j++) { const long f = f0 + j, k = c.off + (f - c.at);
                         if (k < 0 || k >= (long)cl.size()) { tL[j] = tR[j] = 0.f; continue; }
                         const float g = fd ? c.level(f - c.at) : c.gain; tL[j] = cl[k] * g; tR[j] = cr[k] * g; }
-                    c.env->process(tL, tR, m, f0 - c.at);
+                    c.env->process(tL, tR, m, f0 - c.at, nd.pass);
                     for (int j = 0; j < m; j++) { L[f0 + j - p0] += tL[j]; R[f0 + j - p0] += tR[j]; }
                 }
                 continue;
@@ -1074,14 +1079,21 @@ struct BusGraph {
         if (nd.volNow == nd.vol || first) { gainFixed(nd.vol, L, vL, Q); if (!mono) gainFixed(nd.vol, R, vR, Q); }
         else { gainGlide(nd.volNow, nd.vol, L, vL, Q); if (!mono) gainGlide(nd.volNow, nd.vol, R, vR, Q); }
         nd.volNow = nd.vol;
-        const float pan = nd.pan;
+        const bool split = nd.panL != -1 || nd.panR != 1 || nd.panLNow != -1 || nd.panRNow != 1;
+        // in the Stage's room only the loudness of the pan is left: a split one counts as the middle of its two channels
+        auto mid = [&](float p, float l, float r) { return split && nd.staged ? (float)((panSide(l, p) + panSide(r, p)) / 2) : p; };
+        const float pan = mid(nd.pan, nd.panL, nd.panR), panWas = mid(nd.panNow, nd.panLNow, nd.panRNow);
         if (nd.staged) {
             // The Stage's room: a placed track's place says where it is, so a pan knob or lane does not turn it. What the
             // pan still gives is its loudness (stagePanGain): the song was balanced with it, and so it keeps its balance
             // when Space goes on or off. A change glides over the quantum.
-            const float g = stagePanGain(pan), g0 = first ? g : stagePanGain(nd.panNow); const float* vr = mono ? vL : vR;
+            const float g = stagePanGain(pan), g0 = first ? g : stagePanGain(panWas); const float* vr = mono ? vL : vR;
             if (g0 == g) { gainFixed(g, vL, nd.oL.data(), Q); gainFixed(g, vr, nd.oR.data(), Q); }
             else { gainGlide(g0, g, vL, nd.oL.data(), Q); gainGlide(g0, g, vr, nd.oR.data(), Q); }
+        }
+        else if (split) {
+            const SplitGains g = splitGains(nd.panL, nd.panR, pan, mono);
+            panSplit(first ? g : splitGains(nd.panLNow, nd.panRNow, nd.panNow, mono), g, vL, vR, mono, nd.oL.data(), nd.oR.data(), (size_t)Q);
         }
         else if (nd.panNow == pan || first) panFixed(pan, vL, vR, mono, nd.oL.data(), nd.oR.data(), Q, first);   // pan.value set at the start: the first quantum is sample-accurate
         else {                           // a live pan change: the old and the new pan crossfaded over the quantum, no step
@@ -1089,7 +1101,7 @@ struct BusGraph {
             panFixed(pan, vL, vR, mono, nd.oL.data(), nd.oR.data(), Q, false);
             for (int i = 0; i < Q; i++) { const float k = (float)(i + 1) / Q; nd.oL[i] = tL[i] + (nd.oL[i] - tL[i]) * k; nd.oR[i] = tR[i] + (nd.oR[i] - tR[i]) * k; }
         }
-        nd.panNow = pan;
+        nd.panNow = nd.pan; nd.panLNow = nd.panL; nd.panRNow = nd.panR;
         if (nd.ovsRamp) {   // task OVS: no step where a track's state, frozen at Stop, starts to be rendered again
             nd.ovsRamp = false; const int F = std::min(Q, 64);
             for (int i = 0; i < F; i++) { const float k = (float)i / F; nd.oL[i] *= k; nd.oR[i] *= k; }
@@ -1174,7 +1186,7 @@ struct BusGraph {
                     if (x.held || pk > 1e-5f) x.quiet = 0; else x.quiet += Q;
                 }
             }
-            if (!rest && !nd.cenv.empty() && !nd.instByp) clipEnvApply(nd.cenv, L, R, Q, (long)pos);   // task NB 1.25
+            if (!rest && !nd.cenv.empty() && !nd.instByp) clipEnvApply(nd.cenv, L, R, Q, (long)pos, nd.pass);   // task NB 1.25
             mono = false;
             if (tc) tcI = costNow() - tc0;   // task NB costs: the instrument (and its expression lanes)
         } else if (rest && (nd.hasSrc || !nd.aclips.empty())) {   // task NB, live notes: sources stand still
@@ -1304,7 +1316,14 @@ struct BusGraph {
         if (masterNow == master || first) { gainFixed(master, L, L, Q); gainFixed(master, R, R, Q); }
         else { gainGlide(masterNow, master, L, L, Q); gainGlide(masterNow, master, R, R, Q); }
         masterNow = master;
-        if (masterChain && masterChain->size()) masterChain->process(L, R, Q);
+        if (masterChain && masterChain->size()) {
+            if (timeCosts && !masterNs.empty()) {   // each master device's time, as for the tracks
+                std::fill(masterNs.begin(), masterNs.end(), 0);
+                masterChain->process(L, R, Q, nullptr, masterNs.data(), masterNs.size());
+                for (size_t k = 0; k < masterNs.size(); k++) if (masterNs[k]) costAdd(masterCost.dev[k], masterNs[k]);
+            } else masterChain->process(L, R, Q);
+        }
+        if (timeCosts) costAdd(masterCost.frames, (uint64_t)Q);
         for (int i = 0; i < Q; i++) { outL[i] = L[i]; outR[i] = R[i]; }
     }
 

@@ -123,6 +123,7 @@ jobs:
           python3 tools/native-lab/nb_sleep_check.py build/albus out/sleep | tee out/engine-sleep.txt   # silent instruments and devices are not rendered (22 Dec)
           python3 tools/native-lab/nb_cores_check.py build/alengine build/albus out/cores | tee out/engine-cores.txt   # several processor cores: same sound, the setting, a gap names its track (22 Dec)
           python3 tools/native-lab/nb_autofreeze_check.py build/alengine build/albus out/autofreeze | tee out/engine-autofreeze.txt; grep -q ' 0 failed' out/engine-autofreeze.txt   # heavy tracks play from a recording made in the background (22 Dec)
+          python3 tools/native-lab/nb_random_check.py build/alengine build/albus out/random | tee out/engine-random.txt; grep -q 'nb_random_check: ok' out/engine-random.txt   # random ranges on automation dots: every round of a loop another value (24 Dec)
           python3 tools/native-lab/nb_mod_check.py build/alengine build/albus out/mod | tee out/engine-mod.txt   # Envelope, Sidechain, modulators without a lane (22 Dec)
           python3 tools/native-lab/nb_export_check.py build-asan/alengine build-asan/albus out/export-asan | tee out/engine-export-asan.txt
           # edits while the song plays: only what changed is made, the rest plays on sample for sample (task W2-C)

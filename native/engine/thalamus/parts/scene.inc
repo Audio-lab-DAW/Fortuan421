@@ -104,8 +104,8 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
             n.lowShift = o.lowShift; n.lowTo = o.lowTo; n.lowFrom = o.lowFrom; n.lowNext = o.lowNext; g->lowSay[(size_t)p.ni].store(1);
             n.notePos = BusGraph::firstAt(n.notes, at); for (auto& x : n.nx) x.pos = BusGraph::firstAt(x.notes, at);
         }
-        n.volNow = o.volNow; n.panNow = o.panNow; n.fresh = o.fresh; n.monG = o.monG;   // the faders glide on from where they are
-        if (again) { n.vol = o.vol; n.pan = o.pan; }
+        n.volNow = o.volNow; n.panNow = o.panNow; n.panLNow = o.panLNow; n.panRNow = o.panRNow; n.fresh = o.fresh; n.monG = o.monG;   // the faders glide on from where they are
+        if (again) { n.vol = o.vol; n.pan = o.pan; n.panL = o.panL; n.panR = o.panR; }
         const int devs = p.slot.empty() ? 0 : stDevices(*o.chain, *n.chain, p.slot, p.ni, all, again, ghost, msgs);
         k.devices += devs; if (p.chain) k.chains++;
         if (p.inst) {

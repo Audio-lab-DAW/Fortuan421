@@ -232,6 +232,8 @@ bit darker." This is the look of the Mixer's channels now; the Level meters view
   the arrangement's track selection (`selTrack`, `trackSel`), both ways. Ctrl or Cmd does not add in the Mixer.
 - **Linked faders**: with two or more channels selected, dragging one fader (or its wheel or double-click) moves the others by the
   same dB, in one undo step (`MixerPanel::linkStart`, `linkMove`). The pill's left side then says "N linked".
+  Pans and sends of the selected channels go along too, by the same way. Mute, Solo and record held and moved on over other channels
+  switch them as well, and Alt-click on Solo leaves only that channel soloed: arrangement.md, "Many tracks at once".
 - **Groups** are thin outlines in the group's colour with the name set into the line (`StripsArea::paint`, `groupBox`); members
   stand without a gap, a hairline between them (`setGaps`). The Master has its own outline (`paintMasterBox`).
 - **Master**: the loudness as a big number with its bar, the highest peak, then (as the ⚙ menu has them on) the headroom guard's
@@ -540,7 +542,7 @@ Nothing that could be set in the old menu is gone.
   Swap L/R), Tools (Mix A / B and copy, Headroom guard, Fit to headroom, VCA, Snapshots, Routing, Mono loss), Channel
   presets, All settings.
 - **Channel presets** (`core/track_presets.*`): a channel's effects, sends, pan and the modulators that move its effects, as a
-  small .421 in `<settings>/presets/channels`, so impulse responses and the like travel along. The volume, instrument, clips
+  small .421 in the user's library (`Channels`, see devices.md), so impulse responses and the like travel along. The volume, instrument, clips
   and output stay out of it. A click puts one on the selected channel, or on all selected ones: their effects are
   replaced, the sends go to the returns of the same name, one undo step (`applyChannel`). Also in a channel's right-click
   menu and as the command `mixer.channelPresets`. The Master has none.
@@ -710,3 +712,61 @@ that room was counted without the buttons between the gear and the X (A, B, the 
   (`CableLane::need`), so the height dragged by hand (`cableH`) is gone. The Mixer's lower edge does the same from below.
 - Checks: `tests/mixer_narrow_checks.h` (part of mixer_test; alone with pictures: `--only narrow`): one to six channels, five
   views, five interface sizes, every width from 900 to 240 points.
+
+## Performance impact (24 Dec 2026)
+
+Ilja asked for Ableton's performance impact in the Mixer, but better: more to see, and still simple. Off at first
+(`mixer.impact`). Three ways in: the arrow beside CPU in the transport bar (or a right-click on it), Settings > Mixer and
+the ⚙ menu's small channel, and Mix > Performance Impact in the menu bar.
+
+What a channel shows at its foot (`MixerStrip::paintImpact`, mixer/impact.cpp):
+
+- **A number**: how much of ONE processor core the channel needs. The channels run on several cores at once, so together
+  they can be more than the CPU number in the transport bar, which is how busy the busiest thread is.
+- **A name**: the device in the channel that needs the most.
+- **A bar**: it compares the channels. The heaviest one fills it (from 10 % of a core on, so a light song looks light); the
+  strong part is the instrument, the paler one the effects and the rest. Blue up to 15 %, yellow from 15 %, red from 40 %
+  of a core (`Impact::heat`).
+- A frozen track (also one that is frozen in the background) has the snowflake and says Frozen. A folded group stands for
+  everything in it and names its heaviest track. The Master shows the CPU number and, for ten seconds, "3 gaps" in red when
+  the sound came too late.
+- The thin channels of the Focus view show the number and the bar; the Level meters view has it over the buttons. A Mixer
+  too low for it grows when it is switched on.
+- **A click** lists what is in the channel from heavy to light, each with a bar; a row goes to that device. Under it Freeze
+  or Unfreeze this track. On the Master: the heaviest tracks and the Master's own effects.
+
+The arrow beside CPU (`ArrangeScreen::cpuMenu`): the load, the three heaviest tracks (a click shows the channel), the
+switch for the performance impact, Buffer, Processing threads, Low latency mode, Freeze heavy tracks in the background,
+Frame limit, Mixer levels and pictures, Lightest look, the CPU boxes, Performance settings. A click on the number itself
+still opens the CPU and frame box.
+
+How it runs: `thal::trackCosts` gives running totals of the times 421Thalamus measures anyway (new: the Master's devices);
+it never waits for the engine's lock, it skips the reading. `ThalEngine::trackLoads` makes shares of a core out of two
+readings, `Impact::step` reads at most twice a second and halves the way to the new number. `AppCore::feedDock` asks with
+the frames that are drawn anyway, so there is no timer: a standing song, a closed Mixer or the switch off read nothing. Only
+a channel whose words or bar change is drawn again.
+
+A row with a number and a thin bar is a general part of the menus now (`MenuItem::value`, `bar`, `barCol`).
+
+Checks: `mixer_test --only impact` (made-up times), `mixer_test --only impactEngine` (421Thalamus).
+
+## Split stereo pan (24 Dec 2026)
+
+Right-click a pan (track header, Mixer, Focus panel, the strip beside the devices) and choose **Split stereo pan**: the left and
+the right channel of the track each have a place of their own, as in Live and Logic. Several selected tracks go together. Also
+Edit commands "Split stereo pan on or off" (`track.splitPan`) and Track > Split Stereo Pan.
+
+- The box shows `[` for the left channel, `]` for the right one, a band between; orange while they have changed places. Drag a
+  bracket: that channel. Drag the band, or Alt anywhere: both, which is the track's `pan` (so its lanes, the controllers and the
+  Stage's "Fader moves it" work as before). Shift: fine. Double-click a bracket or the band: back. A split pan is a slider also
+  where the pan is set to a dial.
+- The menu also has Swap left and right, Both to one place, Reset pan and the automation lanes (both, left, right).
+- Switching it on or off never jumps: `Song::splitTurned` puts the two sides where the pan had them (0.4 to the right is left at
+  -0.2 and right at 1, exactly the engine's old law) and the pan to 0; off, the pan stands in their middle. A pan with a lane, an
+  envelope or a modulator stays as it is and moves the two over the whole width.
+- In the song: `split: {on, l, r}` beside `pan` (-1..1). In the engine's scene: `panl`, `panr` (`dsp/al_mix.h` splitGains,
+  `BusNode::panL/panR`); a track without them takes the old path, sample for sample. Knob ids `t:<track>:panl` and `:panr`, only
+  while the split is on; a lane rests when it is off.
+- A mono sound sits in the middle of the two. A sound in the Stage's room uses the middle too.
+- Code: `song/split_pan.cpp` (the song), `arrange/split_pan.{h,cpp}` (the box, the hand, the menu; one for all four places).
+  Test: `fortuan_native_split_pan_test`, with `--engine` for the sound.

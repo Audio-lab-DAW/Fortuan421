@@ -514,7 +514,7 @@ std::string variation(Studio& st, const std::string& clipId, const std::vector<s
     if (!room) {  // the place after the clip is taken: the same sound on a new track
       t = e.addTrack("inst", textOf(T.get("name")) + " B", textOf(T.get("color")), hint);
       e.set(t, "inst", T.get("inst"));
-      for (const char* p : {"vol", "pan", "trim", "grp"}) if (!T.get(p).isNull()) e.set(t, p, T.get(p));
+      for (const char* p : {"vol", "pan", "split", "trim", "grp"}) if (!T.get(p).isNull()) e.set(t, p, T.get(p));
       std::vector<Value> fx;
       for (auto& f : listOf(T.get("fx"))) fx.push_back(put(f, "id", vStr(hint + "f" + std::to_string(fx.size()))));
       e.set(t, "fx", fm::makeArr(std::move(fx)));

@@ -24,6 +24,7 @@
 #include "include/encode/SkPngEncoder.h"
 #include "platform/fontmgr.h"
 #include "song/engine.h"
+#include "song/fx_groups.h"
 #include "song/song.h"
 
 namespace fs = std::filesystem;
@@ -327,6 +328,21 @@ int main(int argc, char** argv) {
   ends("another track", [&] { A->selectTrack(0); }, [&] { A->selectTrack(S->trackIndex(kept)); });
   ends("folding the devices away", [&] { D->setFolded(true); }, [&] { D->setFolded(false); });
   ends("switching the effect off", [&] { effect("on", false); }, [&] { effect("on", true); });
+  S->editTrack(S->trackIndex(kept), "Group", [&](fm::Value& t) {
+    const fm::Value F = t.get("fx");
+    song::FxTag g;
+    g.id = "g1";
+    g.name = "Group";
+    t = fm::objWith(t, fm::key("fx"), fm::makeArr({song::fxTagged(F.at(0), g), song::fxTagged(F.at(1), g)}));
+    return true;
+  });
+  A->edited(true);
+  settle(0.2);
+  ends("folding the group it is in", [&] { D->foldGroup("g1"); }, [] {});
+  D->listenDifference("d2");
+  settle(0.2);
+  check(D->differs(kept, "d2") && button("d2"), "in a folded group: the group opens, so the button that ends it shows");
+  D->endDifference();
   ends("saving the song", [&] { check(fr.cmds.run("project.save"), "Save runs"); }, [] {});
   D->listenDifference("d1");
   settle(0.1);

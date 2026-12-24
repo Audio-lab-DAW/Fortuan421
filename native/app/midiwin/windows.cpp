@@ -12,6 +12,7 @@
 #include "frame/store.h"
 #include "midiwin/midiwin.h"
 #include "core/ui/win_tab.h"
+#include "core/note_name.h"
 #include "core/safe_text.h"
 
 namespace fn::midiwin {
@@ -1390,7 +1391,7 @@ class CmbBox : public Panel {
     for (int k = 0; k < 8; ++k) fMood[k]->setOn(c && c->q == fMoodId[k]);
     fType->setText((c ? std::string(chordType(c->q).name) : "–") + " ▾");
     fInv->setText((c ? invName(c->inv) : "–") + " ▾");
-    fOct->setText(c ? std::to_string(c->o) : "–");
+    fOct->setText(c ? std::to_string(noteOctave(12 * (c->o + 1))) : "–");  // the octave its root is called
     for (Button* b : {fType, fInv, fLow, fHigh, fClr}) b->setEnabled(c != nullptr);
   }
 

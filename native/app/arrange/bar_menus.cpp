@@ -7,6 +7,7 @@
 #include <cmath>
 
 #include "arrange/arrange.h"
+#include "mixer/mixer.h"
 #include "arrange/frame_bars.h"
 #include "core/ui/materials.h"
 #include "yoga/Yoga.h"
@@ -238,7 +239,7 @@ void ArrangeScreen::openBarMenu(View* at, std::vector<MenuItem> items) {
   if (!w) return;
   const SkRect r = at->winRect();
   float h = 12;
-  for (auto& m : items) h += m.label == "-" ? 9 : 24;
+  for (auto& m : items) h += m.label == "-" ? 9 : m.sub.empty() ? 24 : 36;
   const bool top = r.centerY() < w->size().height() / 2;
   openMenu(*w, std::move(items), {r.left(), top ? r.bottom() + 2 : std::max(4.f, r.top() - h - 4)});
 }
@@ -249,6 +250,47 @@ void ArrangeScreen::openBarMenu(View* at, std::vector<MenuItem> items) {
 void ArrangeScreen::addCmd(std::vector<MenuItem>& items, const char* label, const char* id, const char* key) {
   if (hasCmd && !hasCmd(id)) return;
   items.push_back(entry(label, [this, id = std::string(id)] { if (runCmd) runCmd(id); }, key));
+}
+
+// The arrow beside CPU, as in Ableton (Ilja, 24 Dec 2026): what makes the load, and what can be done about it
+void ArrangeScreen::cpuMenu() {
+  if (!fCpu || !window()) return;
+  std::vector<MenuItem> v;
+  const int all = fCpu->value();
+  v.push_back(head(all < 0 ? "CPU: nothing measured yet" : "CPU: " + std::to_string(all) + "% busy making the sound"));
+  if (fSong && fMixer) {
+    fMixer->impact.step(window()->now(), true);
+    std::vector<MenuItem> h = fMixer->heaviestItems(3);
+    if (!h.empty()) v.push_back(head("Heaviest tracks"));
+    for (MenuItem& m : h) v.push_back(std::move(m));
+    if (!h.empty()) v.push_back(line());
+  }
+  const auto ticked = [&](const char* label, const char* id) {
+    const size_t n = v.size();
+    addCmd(v, label, id);
+    if (v.size() == n) return;
+    v.back().check = true;
+    v.back().checked = cmdOn && cmdOn(id);
+  };
+  const auto setting = [&](const char* label, const char* id) { if (prefItem) v.push_back(prefItem(id, label)); };
+  ticked("Performance impact in the Mixer", "mixer.impact");
+  v.push_back(line());
+  setting("Buffer", "audio.buffer");
+  setting("Processing threads", "audio.threads");
+  MenuItem l = entry("Low latency mode", {});
+  l.kids = latencyItems();
+  for (const MenuItem& k : l.kids) if (k.checked) l.value = k.label;
+  v.push_back(std::move(l));
+  setting("Freeze heavy tracks in the background", "performance.freeze");
+  v.push_back(line());
+  setting("Frame limit", "performance.frameLimit");
+  setting("Mixer levels and pictures", "performance.mixerRate");
+  setting("Lightest look", "performance.lightest");
+  v.push_back(line());
+  addCmd(v, "CPU and frame box", "view.cpu");
+  addCmd(v, "CPU per track and device", "view.cpuPer");
+  addCmd(v, "Performance settings…", "settings.performance");
+  openBarMenu(fCpu, std::move(v));
 }
 
 void ArrangeScreen::logoMenu(View* at) {

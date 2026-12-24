@@ -257,7 +257,7 @@ int main(int argc, char** argv) {
   check(m.sent.size() == before, "nothing changed: nothing is sent again");
 
   // ---- Note mode pads
-  check(p->padPitch(0, 0) == 36 && p->padPitch(1, 0) == 38 && p->padPitch(0, 1) == 41, "in key, fourths: C2 bottom left, D next, F above");
+  check(p->padPitch(0, 0) == 36 && p->padPitch(1, 0) == 38 && p->padPitch(0, 1) == 41, "in key, fourths: C1 bottom left, D next, F above");
   check(p->pad(0) == p1::colorOf(0x3d8bff) && p->pad(1) == p1::kWhite, "root pads in the track colour, key notes white");
   m.sent.clear();
   {  // task NGP8: clock and time code go to onSync, never to the controllers
@@ -276,7 +276,7 @@ int main(int argc, char** argv) {
   }
   m.inject("in:p1", {0x90, 36, 100});
   check(!model.notes.empty() && model.notes.back().on && model.notes.back().p == 36 && model.notes.back().t == 0,
-        "pad press plays C2 on the selected instrument track");
+        "pad press plays C1 on the selected instrument track");
   check(p->pad(0) == p1::kPadGreen, "a held pad lights green");
   m.inject("in:p1", {0xA0, 36, 90});
   check(!model.press.empty() && model.press.back().first == 36 && std::fabs(model.press.back().second - 90 / 127.f) < 1e-3,
@@ -285,7 +285,7 @@ int main(int argc, char** argv) {
   check(!model.notes.back().on && model.notes.back().p == 36, "release: note off");
   m.inject("in:p1", {0xB0, p1::OctUp, 127});
   m.inject("in:p1", {0xB0, p1::OctUp, 0});
-  check(p->padPitch(0, 0) == 48, "Octave up: the bottom-left pad is C3");
+  check(p->padPitch(0, 0) == 48, "Octave up: the bottom-left pad is C2");
   m.inject("in:p1", {0xB0, p1::OctDn, 127});
 
   // ---- knobs: device params, touch read-out, one undo step per turn
@@ -384,7 +384,7 @@ int main(int argc, char** argv) {
     check(lit(num).empty() && lit(blue).size() < 20, "pads at rest");
     // octave: the number at once, the wave under it, then the pads as they were
     tap(p1::OctUp);
-    check(lit(num) == C({18, 19, 20, 28, 34, 35, 36, 44, 50, 51, 52}), "Octave Up: a 3 in the middle of the pads, in the opposite colour");
+    check(lit(num) == C({18, 19, 20, 26, 34, 35, 36, 44, 50, 51, 52}), "Octave Up: a 2 in the middle of the pads, in the opposite colour");
     const auto numPads = lit(num);
     int moved = 0, dark = 0;
     auto prev = pads();
@@ -403,7 +403,7 @@ int main(int argc, char** argv) {
     advance(1);
     check(sent > 0 && count(m, 0x90) == padMsgs, "and no pad is sent again");
     tap(p1::OctDn);
-    check(p->pad(2 * 8 + 2) == num && p->pad(3 * 8 + 2) == num && p->pad(3 * 8 + 4) != num, "Octave Down: a 2");
+    check(p->pad(2 * 8 + 2) == num && p->pad(3 * 8 + 3) == num && p->pad(3 * 8 + 2) != num, "Octave Down: a 1");
     advance(.5);
     // dim pads: the number and the waves keep their full shade
     {
@@ -451,7 +451,7 @@ int main(int argc, char** argv) {
     turn(71, -1, 3);
     advance(.5);
     turn(74, 1, 3);
-    check(lit(num) == numPads, "thirds: a 3");
+    check(lit(num) == C({18, 19, 20, 28, 34, 35, 36, 44, 50, 51, 52}), "thirds: a 3");
     turn(74, -1, 3);
     advance(.5);
     // chords

@@ -866,7 +866,7 @@ void testTemplates(const std::string& out) {
       r.shot("track-presets-empty");
       check(r.findAny("No track presets yet") != nullptr, "The menu says when there are none");
       r.closeAll();
-      const std::string own = r.host.settingsDir() + "/presets/tracks/My kick.421";
+      const std::string own = r.host.settingsDir() + "/User Library/Tracks/My kick.421";
       fs::create_directories(fs::path(own).parent_path());
       check(trackpresets::saveTrack(*q, 0, own, err), "A track of the open song is saved " + err);
       A->selTrack = 0;
@@ -910,7 +910,7 @@ void testTemplates(const std::string& out) {
       }
       {  // from the Mixer's menu: save, put on the selected channel, delete
         auto* mx = A->mixer();
-        const std::string file = r.host.settingsDir() + "/presets/channels/My chain.421";
+        const std::string file = r.host.settingsDir() + "/User Library/Channels/My chain.421";
         fs::create_directories(fs::path(file).parent_path());
         q->addFx(0, "eq", {});
         A->edited(true);

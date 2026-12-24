@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "core/note_name.h"
 #include "core/text.h"
 #include "core/ui/flat.h"
 #include "core/ui/theme.h"
@@ -63,10 +64,6 @@ inline std::string fmt(const char* f, A... a) {
 inline std::string hzText(double f) { return f >= 1000 ? fmt(f >= 10000 ? "%.1f kHz" : "%.2f kHz", f / 1000) : fmt("%.0f Hz", f); }
 inline std::string msText(double s) { return s >= 1 ? fmt("%.2f s", s) : fmt("%.0f ms", s * 1000); }
 inline std::string pct(double v) { return fmt("%.0f%%", v); }
-inline std::string noteName(int p) {  // C3 = 60, as everywhere in the app
-  static const char* N[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-  return std::string(N[((p % 12) + 12) % 12]) + std::to_string((int)std::floor(p / 12.0) - 2);
-}
 inline double noteBeats(const std::string& s) {  // a note length by its name in the engines' lists; 0: not one (free)
   static const struct { const char* k; double b; } N[] = {{"1/32", .125}, {"1/16", .25}, {"1/16 dotted", .375}, {"1/8 triplet", 1. / 3}, {"1/8", .5},
       {"1/8 dotted", .75}, {"1/4 triplet", 2. / 3}, {"1/4", 1}, {"1/4 dotted", 1.5}, {"1/2", 2}, {"1 bar", 4}, {"2 bars", 8}, {"4 bars", 16}};

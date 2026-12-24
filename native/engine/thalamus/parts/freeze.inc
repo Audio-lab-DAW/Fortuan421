@@ -25,6 +25,13 @@ static std::string frzLanes(const JValue& list, const std::string& id, bool* mod
     }
     return o;
 }
+// a dot with a random range: every pass is another one, a recording has only one of them. On its devices, or in its clips
+static bool frzRandom(const JValue& lanes, const std::string& id, const JValue& node) {
+    for (auto& e : lanes.a) { const std::string& k = e["k"].str(); if (e["n"].str() == id && (k == "fx" || k == "inst") && !e["rnd"].a.empty()) return true; }
+    for (const char* f : {"clips", "aclips"}) for (auto& c : node[f].a) if (c["env"].t == JValue::Object)
+        for (auto& kv : c["env"].o) for (auto& q : kv.second.a) if (q.a.size() > 3) return true;
+    return false;
+}
 static JValue frzAutoList() { JValue a; std::string err; if (!E.autoText.empty()) parseJson(E.autoText, a, err); return a; }
 static void frzFiles(const JValue& v, const std::string& dir, std::string& o) {   // the sound files a track names: their size and date
     if (v.t == JValue::Object) for (auto& kv : v.o) frzFiles(kv.second, dir, o);
@@ -44,7 +51,7 @@ static FrzIds frzIds(int ni, const JValue& lanes, long la, long lb) {
         if (k == "nodes" || k == "inputs" || k == "master" || k == "masterFx" || k == "masterBmono" || k == "nudgeLeadUs" || k == "frames") continue;
         o += k; o += '='; stSig(kv.second, o); }
     for (auto& kv : E.doc.nodes[(size_t)ni]->o) { const std::string& k = kv.first;
-        if (k == "vol" || k == "pan" || k == "nudgeUs" || k == "name" || k == "id") continue;
+        if (k == "vol" || k == "pan" || k == "panl" || k == "panr" || k == "nudgeUs" || k == "name" || k == "id") continue;
         o += k; o += '='; stSig(kv.second, o); }
     o += "|" + r.autoSig + "|"; frzFiles(*E.doc.nodes[(size_t)ni], E.doc.dir, o);
     uint64_t a = 1469598103934665603ULL, b = 0x9E3779B97F4A7C15ULL;   // two different hashes: the recording's name on disk
@@ -52,7 +59,7 @@ static FrzIds frzIds(int ni, const JValue& lanes, long la, long lb) {
     char h[40]; snprintf(h, sizeof h, "%016llx%016llx", (unsigned long long)a, (unsigned long long)b); r.sig = h; r.ok = true; return r;
 }
 static bool frzSameTrack(const JValue& a, const JValue& b) {   // the same track but for its fader, pan and nudge
-    auto skip = [](const std::string& k) { return k == "vol" || k == "pan" || k == "nudgeUs" || k == "name"; };
+    auto skip = [](const std::string& k) { return k == "vol" || k == "pan" || k == "panl" || k == "panr" || k == "nudgeUs" || k == "name"; };
     for (const JValue* x : {&a, &b}) for (auto& kv : x->o) if (!skip(kv.first) && !sceneEq(a[kv.first], b[kv.first])) return false;
     return true;
 }
@@ -70,6 +77,7 @@ static std::string frzWhy(int ni, const JValue& lanes) {
     if (E.pgOn) return "modulated";
     if (ni == dfNow()) return "one of its effects is listened to";
     bool mods = false; frzLanes(lanes, nd.id, &mods); if (mods) return "modulated";
+    if (frzRandom(lanes, nd.id, J)) return "a random range in its automation";
     // the Stage's room: a sound that a lane moves through the room tells the ring how far away it is while it plays
     // (dev_stage.h), and a recording could not
     for (size_t k = 0; k < J["fx"].a.size(); k++) if (J["fx"].a[k]["type"].str() == "stage")
@@ -236,7 +244,7 @@ static std::string freezeCmd(const Msg& m, const std::string& re) {
         SceneDoc d; d.dir = E.doc.dir; auto h = std::make_shared<JValue>(); h->t = JValue::Object; auto n = std::make_shared<JValue>(); n->t = JValue::Object;
         auto num = [](double v) { JValue x; x.t = JValue::Number; x.n = v; return x; };
         for (auto& kv : E.doc.head->o) if (kv.first != "nodes" && kv.first != "inputs" && kv.first != "master" && kv.first != "masterFx" && kv.first != "masterBmono" && kv.first != "nudgeLeadUs") h->o.push_back(kv);
-        for (auto& kv : E.doc.nodes[(size_t)ni]->o) if (kv.first != "vol" && kv.first != "pan" && kv.first != "nudgeUs") n->o.push_back(kv);
+        for (auto& kv : E.doc.nodes[(size_t)ni]->o) if (kv.first != "vol" && kv.first != "pan" && kv.first != "panl" && kv.first != "panr" && kv.first != "nudgeUs") n->o.push_back(kv);
         n->o.push_back({"vol", num(1)}); n->o.push_back({"pan", num(0)}); h->o.push_back({"master", num(1)});
         JValue from; from.t = JValue::Object; JValue s; s.t = JValue::String; s.s = id; from.o.push_back({"from", s}); JValue ins; ins.t = JValue::Array; ins.a.push_back(from); JValue in; in.t = JValue::Object; in.o.push_back({"@master", ins}); h->o.push_back({"inputs", in});
         d.head = h; d.nodes.push_back(n);

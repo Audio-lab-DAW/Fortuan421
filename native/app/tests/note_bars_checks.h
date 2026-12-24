@@ -29,7 +29,7 @@ inline void noteBarsReading(const std::function<void(bool, const std::string&)>&
   using namespace fn;
   const auto is = [](std::optional<double> a, double b) { return a && std::fabs(*a - b) < 1e-6; };
   const song::SigMap four;
-  check(pr::readPitch("C#5", 0) == 61 && pr::readPitch("db5", 0) == 61 && pr::readPitch("C♯5", 0) == 61 && pr::readPitch("61", 0) == 61, "a pitch is read by name, flat or sharp, or number");
+  check(pr::readPitch("C#3", 0) == 61 && pr::readPitch("db3", 0) == 61 && pr::readPitch("C♯3", 0) == 61 && pr::readPitch("A-1", 60) == 21 && pr::readPitch("61", 0) == 61, "a pitch is read by name, flat or sharp, or number");
   check(pr::readPitch("F", 62) == 65, "a name without its octave stays in the note's octave");
   check(!pr::readPitch("H3", 60) && !pr::readPitch("", 60) && !pr::readPitch("200", 60) && !pr::readPitch("C99", 60), "what is no pitch is not read");
   for (int p = 0; p < 128; ++p) if (pr::readPitch(pr::noteName(p), 0) != p) check(false, "the name " + pr::noteName(p) + " reads back");
@@ -81,9 +81,9 @@ inline void noteBarsChecks(const NoteBarsRig& t) {
   t.settle(.4);
   put();
   ui::NoteBoxes* B = R->boxes();
-  check(B->field(NoteField::Pitch)->value() == "C5 … G#5" && B->field(NoteField::Length)->value() == "1/16", "the boxes show the range of the selected notes: " + B->field(NoteField::Pitch)->value());
+  check(B->field(NoteField::Pitch)->value() == "C3 … G#3" && B->field(NoteField::Length)->value() == "1/16", "the boxes show the range of the selected notes: " + B->field(NoteField::Pitch)->value());
   uint64_t seq = S->store().seq();
-  type(NoteField::Pitch, "D5", Key::Enter);
+  type(NoteField::Pitch, "D3", Key::Enter);
   check(R->notes.size() == 3 && R->notes[0].p == 62 && R->notes[2].p == 70, "a typed pitch moves all of them, the lowest goes there");
   check(!B->field(NoteField::Pitch)->focused() && S->store().seq() > seq, "Enter gives the keyboard back to the notes");
   t.A->undo(); t.settle(.1);
@@ -105,7 +105,7 @@ inline void noteBarsChecks(const NoteBarsRig& t) {
   type(NoteField::Start, "+1/8", Key::Enter);
   check(same(R->notes[0].s, R->clipOff + .5) && same(R->notes[2].s, R->clipOff + 2.5), "+1/8 moves them later together");
   type(NoteField::Pitch, "nonsense", Key::Enter);
-  check(R->notes[0].p == 61 && B->field(NoteField::Pitch)->value() == "C#5 … A5", "what cannot be read changes nothing");
+  check(R->notes[0].p == 61 && B->field(NoteField::Pitch)->value() == "C#3 … A3", "what cannot be read changes nothing");
   t.shot2("bars-window-selected");
 
   // the clip's box

@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <map>
 
 #include "edits.h"
 
@@ -355,6 +356,29 @@ bool use(song::Song& s, int ti, const std::string& set, int k, double a, double 
     for (size_t i = 0; same && i < before.size(); ++i) same = before[i].k == T.comp[i].k && std::fabs(before[i].x0 - T.comp[i].x0) < 1e-9 && std::fabs(before[i].x1 - T.comp[i].x1) < 1e-9;
     return !same;
   });
+}
+
+int step(song::Song& s, int ti, double a, double b, int d, int* of) {
+  int no = 0;
+  for (const Takes& T : takes::of(s, ti)) {
+    const double lo = std::max(a, T.a) - T.a, hi = std::min(b, T.a + T.L) - T.a;
+    if (hi - lo < kTol) continue;
+    std::vector<int> ks;  // the lanes from top to bottom that have something here
+    for (const TakePass& p : T.P) if (p.x0 < hi - kTol && p.x1 > lo + kTol) ks.push_back(p.k);
+    std::sort(ks.rbegin(), ks.rend());
+    if (ks.empty()) continue;
+    std::map<int, double> plays;  // how much of it each take plays
+    for (const TakeSeg& g : T.comp) if (const double n = std::min(hi, g.x1) - std::max(lo, g.x0); n > 0) plays[g.k] += n;
+    int now = -1;
+    for (const auto& [k, n] : plays) if (now < 0 || n > plays[now]) now = k;
+    const auto it = std::find(ks.begin(), ks.end(), now);
+    const int n = (int)ks.size();
+    const int at = it == ks.end() ? (d > 0 ? 0 : n - 1) : ((int)(it - ks.begin()) + d % n + n) % n;
+    use(s, ti, T.id, ks[(size_t)at], T.a + lo, T.a + hi);
+    no = T.number(ks[(size_t)at]);
+    if (of) *of = (int)T.P.size();
+  }
+  return no;
 }
 
 bool drop(song::Song& s, int ti, const std::string& set, int k) {

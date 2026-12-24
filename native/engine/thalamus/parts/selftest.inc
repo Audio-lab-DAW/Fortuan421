@@ -131,6 +131,19 @@ static int selftest() {
         P.mix(L.data(), R.data(), 256, 48000); P.collect();
         check(first && faded && P.finished.load() == 2 && !P.playing() && P.play(nullptr) == 0, "one-shot previews: rate, gain, stop fade, hand-back (task NGP2)");
     }
+    {   // scrubbing: silent at rest, the sound under the hand forwards and backwards, silent again, and another stretch keeps the place
+        const double sr = 48000; auto L = std::make_shared<std::vector<float>>(96000), R = std::make_shared<std::vector<float>>(96000);
+        for (size_t i = 0; i < L->size(); i++) { (*L)[i] = (float)std::sin(i * 0.05); (*R)[i] = -(*L)[i]; }
+        al::pv::Scrub P; std::vector<float> a(480), b(480);
+        auto run = [&](int blocks) { double e = 0; bool other = true; for (int k = 0; k < blocks; k++) { std::fill(a.begin(), a.end(), 0.f); std::fill(b.begin(), b.end(), 0.f); P.mix(a.data(), b.data(), 480, sr); for (int i = 0; i < 480; i++) { e += a[i] * a[i]; other = other && std::fabs(a[i] + b[i]) < 1e-6f; } } return other ? e : -1.0; };
+        P.sound(L, R, sr, 10); P.to(11); const double rest = run(20);
+        double e1 = 0, e2 = 0; for (int k = 1; k <= 20; k++) { P.to(11 + k * 0.01); e1 += run(1); }
+        const double p1 = P.where();
+        for (int k = 1; k <= 20; k++) { P.to(11.2 - k * 0.01); e2 += run(1); }
+        const double p2 = P.where(); P.sound(L, R, sr, 10.5); run(1); const double p3 = P.where(); run(100); const double still = run(20);
+        P.stop(); run(20);
+        check(rest == 0 && e1 > 100 && e2 > 100 && p1 > 11.1 && p2 < p1 - 0.05 && std::fabs(p3 - p2) < 0.03 && still < 1e-6 && !P.active(), "scrubbing: the sound under the hand, both ways, silent at rest");
+    }
     { Msg m; check(parseMsg("{\"uid\":\"caf\\u00e9 \\ud83d\\ude00\\n\"}", m) && m.str("uid") == "caf\xc3\xa9 \xf0\x9f\x98\x80\n", "message reader: \\u escapes to UTF-8 (task NB-R4)"); }
     say(std::string("{\"re\":\"selftest\",\"ok\":") + tf(bad == 0) + ",\"failed\":" + std::to_string(bad) + ",\"notes\":" + jstr(notes) + ",\"measured\":" + jstr(notesInfo) + "}");
     return bad ? 1 : 0;

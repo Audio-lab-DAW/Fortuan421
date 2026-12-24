@@ -26,9 +26,30 @@ void DragMark::show(SkPoint at, SkRect target, bool line, SkColor col, const std
   dirty();
 }
 
+void DragMark::zone(SkRect r, bool in, const std::string& text) {
+  if (!r.isEmpty()) r.offset(-kEdge, -kEdge);
+  if (r == fZone && in == fIn && text == fZoneText) return;
+  invalidate(fZone.makeOutset(3, 3));
+  fZone = r;
+  fIn = in;
+  fZoneText = text;
+  invalidate(fZone.makeOutset(3, 3));
+}
+
 void DragMark::paint(SkCanvas* c, const Ctx& x) {
   SkPaint p;
   p.setAntiAlias(true);
+  if (!fZone.isEmpty()) {
+    p.setColor(mix(x.th.panel2, x.th.accent, fIn ? 0.55f : 0.14f));
+    c->drawRRect(cornered(fZone, 6), p);
+    p.setStyle(SkPaint::kStroke_Style);
+    p.setStrokeWidth(1);
+    p.setColor(withAlpha(x.th.accent, fIn ? 1.f : 0.6f));
+    c->drawRRect(cornered(fZone.makeInset(0.5f, 0.5f), 6), p);
+    p.setStyle(SkPaint::kFill_Style);
+    auto t = x.text.paragraph(fZoneText, x.th.fs2, x.th.ink, fZone.width(), true);
+    t->paint(c, fZone.centerX() - t->getLongestLine() / 2, fZone.centerY() - t->getHeight() / 2);
+  }
   if (!fTo.isEmpty()) {
     p.setColor(fLine ? fCol : withAlpha(fCol, 0.16f));
     c->drawRRect(cornered(fTo, 2), p);

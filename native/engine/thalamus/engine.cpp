@@ -591,6 +591,8 @@ static al::np::CountIn NPC;   // task NP 29
 static al::pv::Preview PVW;
 #include "../mix/np_reference.h"   // the reference track, before the listening stage
 static al::ref::Reference RFT;
+#include "../mix/pv_scrub.h"   // the song's sound under the hand (the Listen tool on the ruler)
+static al::pv::Scrub SCR;
 static std::mutex gPreviewLock;   // the previews' one writer at a time (command thread, typed calls); never the command lock
 #include "../mix/sp_test.h"   // the Stage's test sound: a sound of the room's own, past every meter (docs/stage-space.md)
 static al::sptest::Player SPT;
@@ -827,6 +829,12 @@ void referencePlay(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<
 }
 void referenceLevel(bool on, float gain) { RFT.gain = std::max(0.f, std::min(16.f, gain)); RFT.on = on; }
 void previewStop() { std::lock_guard<std::mutex> l(gPreviewLock); PVW.stop(); }
+void scrubSound(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R, double rate, double from) {
+    std::lock_guard<std::mutex> l(gPreviewLock);
+    SCR.sound(std::move(L), std::move(R), rate, from);
+}
+void scrubTo(double sec) { SCR.to(sec); }
+void scrubStop() { std::lock_guard<std::mutex> l(gPreviewLock); SCR.stop(); }
 static al::sptest::Want roomWant(const RoomTest& t) {
     al::sptest::Want w; w.on = t.on; w.again = t.again; w.sound = t.sound;
     auto in = [](double v, double lo, double hi, double def) { return std::isfinite(v) ? std::max(lo, std::min(hi, v)) : def; };
@@ -880,6 +888,7 @@ Position position() {
     p.framesPerBeat = E.outFpb.load(std::memory_order_relaxed);
     return p;
 }
+uint32_t pass() { return E.passHeard.load(std::memory_order_relaxed); }
 static uint32_t gTapRead = 0;
 void watchNotes(const std::string& track) {
     NOTE_TAP.want.store(NoteTap::hash(track), std::memory_order_relaxed);
@@ -900,6 +909,22 @@ Load load() {
     l.aheadNs = E.tbBusyNs.load(std::memory_order_relaxed); l.aheadFrames = E.tbBusyFrames.load(std::memory_order_relaxed);
     l.overloads = E.stream.overloads.load(std::memory_order_relaxed) + E.tbLate.load(std::memory_order_relaxed); l.rate = E.rate.load(std::memory_order_relaxed);
     return l;
+}
+bool trackCosts(TrackCosts& out) {
+    std::unique_lock<std::mutex> l(E.cmdM, std::try_to_lock);
+    if (!l.owns_lock()) return false;
+    BusGraph* g = E.graph;
+    if (!g || !g->timeCosts || !g->costs) return false;
+    out.gen = E.gen; out.rate = g->sr; out.tracks.clear(); out.tracks.reserve(g->costN + 1);
+    auto one = [&](const std::string& id, bool inst, bool frozen, BusGraph::CostAcc& c, size_t slots, const std::vector<std::string>& ids) {
+        TrackCost t; t.id = id; t.inst = inst; t.frozen = frozen;
+        t.frames = c.frames.load(std::memory_order_relaxed); t.instNs = c.inst.load(std::memory_order_relaxed); t.restNs = c.rest.load(std::memory_order_relaxed);
+        for (size_t k = 0; k < slots && k < BusGraph::kCostDevs; k++) t.devs.push_back({k < ids.size() ? ids[k] : std::string(), c.dev[k].load(std::memory_order_relaxed)});
+        out.tracks.push_back(std::move(t));
+    };
+    for (size_t i = 0; i < g->costN && i < g->nodes.size(); i++) { const BusNode& n = g->nodes[i]; one(n.id, !!n.inst, g->frzSay && g->frzSay[i].load(std::memory_order_acquire) != 0, g->costs[i], n.slotNs.size(), n.slotIds); }
+    one("@master", false, false, g->masterCost, g->masterNs.size(), g->masterIds);
+    return true;
 }
 double heardBeat(long long ns) {
     long long pub; int64_t at;

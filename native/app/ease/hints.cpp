@@ -110,20 +110,37 @@ std::string ArrTimeline::hintAt(SkPoint p) const {
   const song::Song* S = fS->song();
   if (!S || p.x() < xOf(0)) return {};  // left of the song: the loop dock
   using T = ArrangeScreen::Tool;
+  if (fS->range.on())
+    if (const int part = fHand->boxPart(p)) {
+      if (part == 4 || part == 8) return "Drag: stretch the curve in time · Alt: both sides · Shift: off the grid";
+      if (part & 12) return "Drag: tilt the curve · Alt: the other end goes the other way · Shift: fine";
+      return "Drag: make the curve stronger or weaker · Alt: both sides · Shift: fine";
+    }
   const ArrHit h = hitAt(p);
   if (h.zone == ArrHit::Lane && h.track >= 0 && h.lane >= 0) {
     if (S->tracks[h.track].lanes[h.lane].take >= 0) return "Click: use this take · Drag: use a part of it · Shift: off the grid · Right-click: menu";
+    if (fHand->onDot(p, h)) return "Drag: move the dot · Mod+Alt-drag up or down: a random range, a new value every pass · Shift: copy it · Double-click or right-click: delete it";
     return "Drag: draw · Click: one dot · Double-click a dot: delete it · Mod: bend the line, or off the grid · Alt: move the line · Shift: copy dots · Right-click: shapes and menu";
   }
+  if (fS->chopDrag) return "Drag up or down, or press Up and Down: how many pieces";
+  if (fS->zoomKey || fS->zoomOnce) return "Drag a box: zoom to it, in time and height · X: zoom back";
+  if (fS->tool == T::Listen) return h.zone == ArrHit::None ? "Drag: hear the song under the pointer, both ways" : "Hold: hear only this clip, from here · On the ruler: hear the song under the pointer";
   if (h.zone != ArrHit::Lane && std::fabs(p.x() - xOf(fS->fBeat)) < 7) return "Playhead · Drag: move it · Alt: off the grid · Right-click: how the view follows";
   const T tool = fS->tool;
-  if (tool == T::Marquee) return "Drag: select a time range over the tracks";
+  if (fS->range.on() && !fS->rangeNarrow()) {
+    const int z = rangeZone(p);
+    if (z == 1) return "Drag: move what is in the range · Mod: copy it · Shift: move and close the gap · Alt: off the grid · Shift+Alt: slip · Right-click: menu";
+    if (z & 6) return "Drag: resize the range · Shift: stretch what is in it · Shift+Mod: stretch it off the grid · Alt: off the grid";
+    if (z) return "Drag: more or fewer tracks in the range";
+  }
+  if (tool == T::Marquee) return fS->range.on() ? "Drag: select a time range over the tracks · Shift: one more, the others stay" : "Drag: select a time range over the tracks";
   if (tool == T::Scissors) return "Drag down over the tracks: cut every clip on the line · Alt: off the grid";
   if (h.zone == ArrHit::None) {
-    if (tool == T::Pencil) return "Click: a new MIDI clip of one bar";
+    if (tool == T::Pencil) return "Click: a new MIDI clip of one bar · Drag: a clip as long as you draw · Alt: off the grid";
     if (tool != T::Pointer) return {};
     return "Drag: move the view · Right-drag: select clips · Double-click: new clip · Right-click: menu";
   }
+  if (tool == T::Pencil) return "Drag right or left: copies of this clip, one after another";
   switch (tool) {
     case T::Pointer: case T::Warp: case T::Pitch: break;
     default: return std::string(toolInfo(tool).name) + " · " + toolInfo(tool).what;
@@ -132,9 +149,9 @@ std::string ArrTimeline::hintAt(SkPoint p) const {
     return std::string(R->canJoin(h.clipId) ? "Shift-click: edit it too · Alt+Shift-click: " : "Shift-click: ") + (R->isBehind(h.clipId) ? "no longer behind the notes" : "show it behind the notes") +
            (S->tracks[h.track].clips[h.clip].midi ? " · Click: edit its notes" : "") + " · Drag: move · Right-click: menu";
   switch (h.zone) {
-    case ArrHit::Repeat: case ArrHit::RepeatL: return "Drag: repeat the clip · Shift: stretch it · Shift+Mod: stretch it off the grid · Alt: off the grid · Lower half: change its length";
-    case ArrHit::ResizeR: return "Drag: change the clip's length · Shift: stretch it · Shift+Mod: stretch it off the grid · Alt: off the grid · Upper half: repeat it";
-    case ArrHit::ResizeL: return "Drag: move the clip's start, a recording also into the sound from before Record · Shift: stretch it · Shift+Mod: stretch it off the grid · Alt: off the grid · Upper half: repeat it";
+    case ArrHit::Repeat: case ArrHit::RepeatL: return "Drag: repeat the clip · Shift: stretch it · Shift+Mod: stretch it off the grid · Alt: off the grid · Edge below: change its length";
+    case ArrHit::ResizeR: return "Drag: change the clip's length · Shift: stretch it · Shift+Mod: stretch it off the grid · Alt: off the grid · Top corner: repeat it";
+    case ArrHit::ResizeL: return "Drag: move the clip's start, a recording also into the sound from before Record · Shift: stretch it · Shift+Mod: stretch it off the grid · Alt: off the grid · Top corner: repeat it";
     case ArrHit::FadeIn: return "Drag: fade in · Double-click: no fade";
     case ArrHit::FadeOut: return "Drag: fade out · Double-click: no fade";
     case ArrHit::FadeInCurve: case ArrHit::FadeOutCurve: return "Drag up or down: bend the fade · Double-click: straight";
@@ -184,13 +201,21 @@ std::string ArrHeaders::hintAt(SkPoint p) const {
     if (in(laneButton(t, lane, 1).makeOutset(2, 2))) return "Remove or archive this automation";
     return "Automation lane · Right-click: menu";
   }
-  static const char* const kWhat[] = {"Mute", "Solo", "Record arm · Armed tracks record what comes in or what you play", "Devices · Show this track's instrument and effects",
+  static const char* const kWhat[] = {"Mute · Drag over other tracks: switch them too", "Solo · Drag over other tracks: switch them too · Alt: only this track, and back", "Record arm · Armed tracks record what comes in or what you play · Drag over other tracks: switch them too", "Devices · Show this track's instrument and effects",
                                       "Read · Its automation plays, or is ignored", "Write · Record the moves of this track's controls",
                                       "Lanes · Open or close its automation lanes · Right-click: menu", "Monitor · Hear the input"};
+  if (const int v = versionAt(t, p); v >= 0) {
+    const song::Track& T = S->tracks[(size_t)t];
+    if (versionRects(t).one) return ArrangeScreen::versionName(T, T.version) + " of " + std::to_string(T.versions.size()) + " · Click: the list of this track's versions";
+    return ArrangeScreen::versionName(T, v) + (v == T.version ? " · It plays" : " · Click: play this version of the track") + " · Right-click: new, rename, delete";
+  }
   if (const int b = buttonAt(t, p); b >= 0) return kWhat[b];
   if (S->tracks[t].group && in(foldRect(t).makeOutset(3, 3))) return "Fold or unfold the group";
-  if (in(volRect(t))) return "Volume · Drag sideways · Shift: fine · Double-click: 0 dB";
-  if (in(panRect(t))) return "Pan · Drag · Double-click: centre";
+  const std::string of = fS->severalTracks(t).empty() ? "" : " of the " + std::to_string(fS->severalTracks(t).size()) + " selected tracks · Mod: only this one";
+  if (in(volRect(t))) return "Volume" + of + " · Drag sideways · Shift: fine · Double-click: 0 dB";
+  if (in(panRect(t)))
+    return "Pan" + of + (S->tracks[t].split ? " · Drag [ or ]: the left or the right channel · Between them, or Alt: both · Shift: fine · Double-click: back · Right-click: menu"
+                                            : " · Drag · Double-click: centre · Right-click: split stereo pan");
   if (fS->hdrGrid(t)) {
     static const std::pair<int, const char*> kGrid[] = {{HpFreeze, "Freeze"}, {HpByp, "Effects on or off"}, {HpOut, "Output"}, {HpSends, "Sends"},
                                                         {HpColor, "Track colour"}, {HpPhase, "Turn the phase around"}, {HpMono, "Mono"}};
@@ -215,6 +240,7 @@ std::string ArrRuler::hintAt(SkPoint p) const {
     const SkRect pill = actionsRect();
     if (pill.contains(p.x(), p.y())) return ph::actionName(ph::actionAt(pill, p));
   }
+  if (fS->tool == ArrangeScreen::Tool::Listen) return "Drag: hear the song under the pointer, both ways";
   if (!offRect().isEmpty() && offRect().contains(p.x(), p.y())) return "The playhead is out of sight · Click: show it";
   if (std::fabs(p.x() - x(fS->fBeat)) < 6) return "Playhead · Drag: move it · Alt: off the grid · Rest on it: quick actions · Right-click: its menu";
   if (S->loopB > S->loopA) {
@@ -251,6 +277,7 @@ std::string PrCanvas::hintAt(SkPoint p) const {
     return std::string(fR->laneKey == "ch" ? "Drag: how often the notes play" : fR->laneKey == "ps" ? "Drag: how far the notes slide" : fR->laneKey == "pp" ? "Drag: the notes' pressure" : "Drag: how hard the notes play") +
            " · Shift: a line across them · Double-click: back to normal";
   }
+  if (onCurveDot(p)) return "Drag: the notes get faster or slower · Double-click: as they were";
   if (const int h = handleAt(p)) {
     if (!(h & (HTop | HBottom))) return "Drag: stretch the notes in time · Shift: off the grid";
     if (!(h & (HLeft | HRight))) return "Drag: spread the pitches or bring them together · Shift: off the key";
@@ -273,8 +300,8 @@ std::string PrCanvas::hintAt(SkPoint p) const {
   if (hit >= 0) {
     const SkRect r = noteRect(fR->notes[hit]);
     if (r.width() > 14 && (p.x() > r.right() - 7 || p.x() < r.left() + 6)) return p.x() > r.right() - 7 ? "Drag: change the note's length, or on to the next note: they join · Alt: off the grid" : "Drag: change the note's length · Alt: off the grid";
-    if (hit < (int)fR->sel.size() && fR->sel[(size_t)hit]) return "Drag: move · Wheel: nudge it off the grid · Double-click: a point to slide to · Shift: copy, or the wheel by grid steps · Mod: off the grid · Right-click: delete or menu";
-    return "Drag: move · Double-click: a point to slide to · Shift: copy, or add to the selection · Mod: off the grid · Right-click: delete or menu";
+    if (hit < (int)fR->sel.size() && fR->sel[(size_t)hit]) return "Drag: move · Wheel: nudge it off the grid · Double-click: a point to slide to · Shift: copy, or the wheel by grid steps · Mod: off the grid · Mod+Alt: velocity · Right-click: delete or menu";
+    return "Drag: move · Double-click: a point to slide to · Shift: copy, or add to the selection · Mod: off the grid · Mod+Alt: velocity · Right-click: delete or menu";
   }
   if (fR->tool == T::Paint) return "Drag: paint notes · Alt: off the grid · Mod: select notes";
   if (fR->tool == T::Draw) return "Click: new note, drag to place it · Alt: off the grid · Mod: select notes · Right-drag: select";
@@ -284,12 +311,18 @@ std::string PrCanvas::hintAt(SkPoint p) const {
 // ---- the Mixer
 
 std::string MixerStrip::hintAt(SkPoint p) const {
+  const size_t n = fTrack < 0 ? 0 : fP->linkedTo(fTrack).size();
+  const std::string of = n ? " of the " + std::to_string(n + 1) + " selected channels · Mod: only this one" : "";
   switch (hit(p).part) {
-    case Fader: if (fP->opts.meters) return "Volume · Drag up or down · Shift: fine · Double-click: 0 dB";
+    case Fader: if (fP->opts.meters) return "Volume" + of + " · Drag up or down · Shift: fine · Double-click: 0 dB";
       if (slim()) return "Volume · Click: show this channel · Drag up or down · Shift: fine · Right-click: menu";
-      return "Volume · Drag up or down · Shift: fine · Double-click: 0 dB · Right-click: menu";
-    case Pan: return "Pan · Drag · Shift: fine · Double-click: centre";
-    case Send: return "Send · Drag sideways · Right-click: before or after the fader, remove";
+      return "Volume" + of + " · Drag up or down · Shift: fine · Double-click: 0 dB · Right-click: menu";
+    case Mute: return "Mute · Drag over other channels: switch them too";
+    case Solo: return "Solo · Drag over other channels: switch them too · Alt: only this one, and back";
+    case Pan:
+      return "Pan" + of + (trk() && trk()->split ? " · Drag [ or ]: the left or the right channel · Between them, or Alt: both · Shift: fine · Double-click: back · Right-click: menu"
+                                                 : " · Drag · Shift: fine · Double-click: centre · Right-click: split stereo pan");
+    case Send: return "Send" + of + " · Drag sideways · Right-click: before or after the fader, remove";
     case Grip: return "Strip width · Drag · Double-click: normal";
     case FxSlot: {
       song::Engine& e = fP->engine();
@@ -298,6 +331,7 @@ std::string MixerStrip::hintAt(SkPoint p) const {
       return "Effect · " + (d.empty() ? d : d + " · ") + "Double-click: open it · Drag: move it · Alt: copy it · Click the dot: on or off · Right-click: menu";
     }
     case Out: return "Output · Click: where the sound goes · Drag: a cable to a group or return · Alt: a send";
+    case Impact_: return impactHint();
     case Peak: return "Highest level so far · Click: start again · Shift-click: every channel";
     default: return {};
   }

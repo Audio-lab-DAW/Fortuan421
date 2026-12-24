@@ -383,6 +383,13 @@ class GenerateWindow : public ui::Box {
     View* r = p->add<View>();
     r->row().gap(4).wrap();
     for (auto& c : gen::changes()) r->add<Button>(c.name, [this, id = std::string(c.id), n = std::string(c.name)] { change(id, n); })->tip = c.tip;
+    View* m = p->add<View>();  // the moves with a window of their own in the note editor
+    m->row().gap(4).wrap();
+    auto move = [&](const char* name, const char* tip, const char* id) { m->add<Button>(name, [this, id] { fAi.frame.cmds.run(id); })->tip = tip; };
+    move("Arpeggiate...", "Selected chords become notes one after the other", "note.arpeggiate");
+    move("Shuffle...", "The selected notes swap their pitches", "note.shufflePitch");
+    move("Speed up / slow down...", "A curve over the selected notes", "note.speed");
+    move("Flam...", "Small notes just before the selected ones", "note.flam");
     whole(grid(p), "Swing", "How far the Swing button moves every second sixteenth", [this]() -> int& { return fSwing; }, 50, 75, pct);
   }
 

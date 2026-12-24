@@ -11,7 +11,7 @@ Grid is Fortuan's **modular cable synthesizer**: a virtual patchbay where you wi
 2. **Drag cables between dots.** Pull from any **coloured output dot** on the right side of a module to a **ringed input dot** on the left side of another. Try dragging the unpatched **`LFO`** output into **`Filter → cut`** (or **`Oscillator → fm`**) to hear instant wobble or vibrato.
 3. **Unplug by pulling from the input.** Grab a cable at its **input dot** and drop it on empty space to disconnect it, or drop it onto another input to re-route it.
 4. **Open the Big Editor when building larger patches.** Click **`Editor`** in the top-left toolbar to pop Grid out into a large floating window (`Grid · <track>`). While it is open, the inline device strip turns into a live zoomed-out overview map.
-5. **Click empty space to test your sound.** Every plain click on empty canvas space triggers a quick `C4` test note (and plugging in a cable auditions a note too) so you can hear each change right away.
+5. **Click empty space to test your sound.** Every plain click on empty canvas space triggers a quick `C3` test note (and plugging in a cable auditions a note too) so you can hear each change right away.
 
 ## Navigating and patching the canvas
 
@@ -30,14 +30,14 @@ Grid is Fortuan's **modular cable synthesizer**: a virtual patchbay where you wi
 - **Move modules:** drag a module by its body. Modules snap cleanly to a half-grid step; hold **`Alt`** while dragging for free placement, and drag near the canvas edge to auto-pan.
 - **Duplicate or delete:** **right-click** any module and choose **`Duplicate`** or **`Delete module`** (deleting also removes all cables attached to it).
 - **Pan & zoom:** drag **empty space** (or scroll with two fingers / wheel; **`Shift`+scroll** pans sideways) to move around; hold **`⌘` / `Ctrl` and scroll** (or pinch on a trackpad) to zoom.
-- **Test note:** **single-click empty space** (without dragging) to play a `C4` preview note.
+- **Test note:** **single-click empty space** (without dragging) to play a `C3` preview note.
 
 ## All 30 modules, grouped by colour
 
 ### I/O (gold) — 4 modules
 - **`Note in`** (`out: gate`): outputs `1` while a MIDI key is held and `0` when released (smoothed over `2 ms` in 421Thalamus). Useful for gating an **`Amp`**, triggering through a **`Slew`** limiter for simple attack/release, or driving **`Filter`**/`Pan` directly.
 - **`Velocity`** (`out: cv`): outputs the played note's MIDI velocity (`0` to `1`). Patch into **`Filter → cut`** or **`Morph osc → morph`** so harder notes sound brighter.
-- **`Keytrack`** (`out: cv`): outputs a bipolar pitch signal centred at **`C4`** (higher notes positive, lower notes negative).
+- **`Keytrack`** (`out: cv`): outputs a bipolar pitch signal centred at **`C3`** (higher notes positive, lower notes negative).
   - **`Amount`** (`0%` to `100%`, default `50%`): scales how strongly note pitch moves the destination (patch into **`Filter → cut`** so high notes open the filter cleanly).
 - **`Output`** (`in: in`): sends the patch to your track's mixer channel (mono or stereo). Every playable patch needs at least one **`Output`** module wired up.
   - **`Level`** (`0%` to `100%`, default `60%`): main output trim of the patch.

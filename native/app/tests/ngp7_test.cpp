@@ -145,7 +145,7 @@ int main(int argc, char** argv) {
     std::string v = rest::kickBassVerdict(55, 58.2705, &fix);
     check(v.rfind("Out of tune", 0) == 0 && std::fabs(fix - 1) < 0.01, "kick A1 with bass A#1: tune the kick +1 semitone (" + v + ")");
     double cents = 0;
-    check(rest::noteName(440, &cents) == "A4" && std::fabs(cents) < 0.01 && rest::noteName(32.703) == "C1", "note names");
+    check(rest::hzNoteName(440, &cents) == "A3" && std::fabs(cents) < 0.01 && rest::hzNoteName(32.703) == "C0", "note names");
     auto sine = [](double hz, double secs, double amp, double sr = 24000) {
       ai::Audio a;
       a.sr = sr;
