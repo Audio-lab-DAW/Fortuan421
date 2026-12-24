@@ -32,6 +32,7 @@
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
+#include "mixer/mixer.h"
 #include "mixer/mixer_look.h"
 #include "mixer/pic_view.h"
 #include "yoga/Yoga.h"
@@ -349,7 +350,7 @@ float controlWidth(const SettingRow& r) {
     case SettingRow::Choice: {
       if (r.id == "look.theme") return 214;
       const auto o = shortOptions(r);
-      if (!settingChoices().count(r.id) && SegRow::fits(o)) return SegRow::widthOf(o);
+      if (sideBySide(r, o)) return SegRow::widthOf(o);
       size_t longest = 8;
       for (auto& q : o) longest = std::max(longest, letters(q.second));  // the button says the short name
       return std::min(330.f, 6.6f * (float)longest + 34);
@@ -404,6 +405,8 @@ void pictogram(SkCanvas* c, const Ctx& x, const SettingRow& r, const Prefs& p, c
     std::string look;
     if (auto it = looks.find(r.id); it != looks.end()) look = it->second;
     else if (r.id == "mixer.meterBallistics") look = "speed." + p.text(r.id);
+    else if (r.id == "mixer.names") look = "names." + p.text(r.id);
+    else if (r.id == "mixer.tileLook") look = "tiles." + std::to_string(tileLookOf(p.text(r.id)));
     else if (r.id == "mixer.panControl") look = "pan." + p.text(r.id);
     else if (r.id == "mixer.stereoPicture") look = "scope." + std::to_string(PicView::scopeOf(p.text(r.id)));
     else if (r.id == "mixer.sendMode") look = "send." + p.text(r.id);
@@ -689,6 +692,9 @@ void SegRow::setValue(const std::string& v) {
   if (v == fValue) return;
   fValue = v;
   invalidate();
+}
+bool sideBySide(const SettingRow& r, const std::vector<std::pair<std::string, std::string>>& opts) {
+  return !settingChoices().count(r.id) && r.id != "mixer.tileLook" && SegRow::fits(opts);
 }
 bool SegRow::fits(const std::vector<std::pair<std::string, std::string>>& opts) {
   if (opts.size() < 2 || opts.size() > 5) return false;

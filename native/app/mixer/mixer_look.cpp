@@ -12,7 +12,10 @@
 #include "include/core/SkRRect.h"
 #include "include/effects/SkDashPathEffect.h"
 #include "core/safe_text.h"
+#include "core/ui/materials.h"
 #include "mixer/fader_looks.h"
+#include "mixer/strip_draw.h"
+#include "yoga/Yoga.h"
 
 namespace fn::ui {
 namespace {
@@ -496,6 +499,35 @@ void drawMixerLook(SkCanvas* c, const Ctx& x, const std::string& n, const SkRect
     lookText(c, x, "R", cx + 9, cy + 4.5f, 12, k.hi, 12, false, true);
     arrow(c, cx - 5, cy - 4, cx + 5, cy - 4, k.acc, 3);
     arrow(c, cx + 5, cy + 4, cx - 5, cy + 4, k.acc, 3);
+  } else if (n == "names.top" || n == "names.bottom") {  // two channels, their names on top or at the foot
+    const float ky = n == "names.top" ? y + 2 : r.bottom() - 8;
+    for (int i = 0; i < 2; ++i) {
+      const float q = cx - 15 + i * 16;
+      box(c, q, y + 2, 14, h - 4, k.face, 1.5f);
+      box(c, q, ky, 14, 6, i ? k.org : k.trk, 1.5f);
+    }
+  } else if (starts(n, "tiles.")) {  // an instrument and two effects in that look
+    if (h < 22) {  // in a list: the same, smaller
+      c->save();
+      c->translate(cx, cy);
+      c->scale(0.45f, 0.45f);
+      drawMixerLook(c, x, n, SkRect::MakeLTRB(-20, -13, 20, 13), lit);
+      c->restore();
+      return;
+    }
+    const int q = std::atoi(n.c_str() + 6);
+    const float rh = (h - 4) / 3, a = cx - 19;
+    if (q == strip::kTileWell) box(c, a - 2, y, 42, h, t.display, 3);
+    if (q == strip::kTileLine) box(c, a + 2.5f, y + rh / 2, 1, h - rh, k.trk, 0);
+    for (int i = 0; i < 3; ++i) {
+      const float e = y + i * (rh + 2);
+      const SkColor co = i ? k.ok : k.trk;
+      if (q != strip::kTileWell && q != strip::kTileLine) box(c, a, e, 38, rh, i || q == strip::kTileEdge ? k.face : k.trk, q == strip::kTileEdge ? 0 : 1.5f);
+      if (q == strip::kTileEdge) box(c, a, e, 2, rh, co, 0);
+      else if (q == strip::kTilePicture && i) c->drawLine(a + 3, e + rh - 2, a + 9, e + 2, pen(k.trk, 1.3f));
+      else if (i || q == strip::kTileLine) c->drawCircle(a + 3, e + rh / 2, i ? 1.6f : 2.4f, ink(co));
+      box(c, a + (q == strip::kTilePicture && i ? 13 : 8), e + rh / 2 - 1, i ? 15 : 20, 2, i || q == strip::kTiles || q == strip::kTilePicture ? k.hi : k.trk, 0.8f);
+    }
   } else if (n == "tool.a" || n == "tool.b") {
     lookText(c, x, n == "tool.a" ? "A" : "B", cx, cy + 7, 20, k.hi, 30, true, true);
   } else if (n == "tool.copyAB" || n == "tool.copyBA") {
@@ -584,35 +616,50 @@ namespace {
 constexpr float kMapPad = 8, kMapZone = 26;
 }
 
-ChannelMap::ChannelMap(MixBind b, bool master, float w) : fB(std::move(b)), fMaster(master) {
+ChannelMap::ChannelMap(MixBind b, bool master, float w, float tight) : fB(std::move(b)), fMaster(master) {
   if (master)
     fParts = {{"mixer.masterLoudness", "Loudness and peak", "loudness", "Short-term loudness in LUFS and the highest true peak", 22},
               {"mixer.masterTruePeak", "True peak", "truepeak", "The highest true peak, which is what streaming services check. Click it in the Mixer to reset", 22},
               {"mixer.masterTarget", "Loudness target", "target", "How far the mix is from the loudness target. Click it in the Mixer to choose another", 22},
               {"mixer.masterCorrelation", "Stereo correlation", "correlation", "+1 is mono, 0 is very wide, below 0 can vanish in mono. Needs a tall Mixer", 22}};
-  else
-    fParts = {{"mixer.channelNumber", "Channel number", "number", "The number in front of each channel name", 20},
-              {"mixer.notes", "Notes", "notes", "A line under each channel's name for a note to yourself. Click it in the Mixer to write", 16},
-              {"mixer.clashMarks", "Clash marks", "clashmark", "On every picture: the number of the channel that fights this one for the same part of the sound", 20},
-              {"mixer.showFx", "Effects", "fx", "The list of the instrument and effects on each channel", 32},
+  else  // from top to bottom as they stand in a channel (pic.on is no setting of its own: mixer.picture is 0 without a picture)
+    fParts = {{"mixer.channelNumber", "Channel number", "number", "The number in front of each channel name", 22},
+              {"mixer.notes", "Notes", "notes", "A line beside each channel's name for a note to yourself. Click it in the Mixer to write", 17},
+              {"pic.on", "Picture", "pic", "The picture of the sound over each channel's effects", 26},
+              {"mixer.clashMarks", "Clash marks", "clashmark", "On every picture: the number of the channel that fights this one for the same part of the sound", 18},
+              {"mixer.showFx", "Effects", "fx", "The list of the instrument and effects on each channel", 39},
+              {"mixer.effectSigns", "Live effect signs", "signs", "A small bar on an effect while it works: orange turns the sound down, blue shapes or adds, yellow is drive, red is a clipper", 20},
               {"mixer.showSends", "Sends", "sends", "The send amounts to return channels", 24},
               {"mixer.showOut", "Output", "out", "Where the channel goes: Master or a group", 20},
+              {"mixer.showPan", "Pan and stereo picture", "pan", "The pan screen above the fader, with the stereo picture in it", 22},
+              {"mixer.showPeak", "Highest peak", "peak", "A small number over each level. Click it to reset, Shift and click to reset all", 16},
               {"mixer.showScale", "dB scale", "scale", "The numbers beside the fader", kMapZone},
               {"mixer.showReduction", "Gain reduction", "reduction", "A thin orange bar beside the fader of a channel with a compressor, limiter, gate or ducker: how far it turns the sound down now", kMapZone},
-              {"mixer.showPeak", "Highest peak", "peak", "A small number over each level. Click it to reset, Shift and click to reset all", 18},
-              {"mixer.showValue", "Volume number", "value", "The fader setting in dB under the fader", 18},
-              {"mixer.showPan", "Pan", "pan", "The pan screen above the fader", 18},
-              {"mixer.showButtons", "Mute and solo", "buttons", "The buttons at the bottom of each channel", 20},
-              {"mixer.cables", "Cables", "cables", "Sends, group outputs and sidechains as cables under the channels. Drag from the dot under a channel to make a new one", 26}};
+              {"mixer.showValue", "Volume number", "value", "The fader setting in dB under the fader", 17},
+              {"mixer.showButtons", "Mute, solo, record", "buttons", "The buttons at the bottom of each channel", 21},
+              {"mixer.cables", "Cables", "cables", "Sends, group outputs and sidechains as cables under the channels. Drag from the dot under a channel to make a new one", 24}};
   float h = 2 * kMapPad + (master ? 14 : 0);
-  for (auto& p : fParts) h += p.h;
+  for (auto& p : fParts) { p.h = std::round(p.h * tight); h += p.h; }
   width(w).height(h);
   cursor = Cursor::Point;
 }
 
+std::vector<int> ChannelMap::order() const {
+  std::vector<int> o;
+  const bool low = !fMaster && fB.get("mixer.names") == "bottom";
+  for (int i = low ? 1 : 0; i < (int)fParts.size(); ++i) {
+    o.push_back(i);
+    if (low && fParts[i].look == "buttons") o.push_back(0);  // the name at the foot of the channel, over the cables
+  }
+  return o;
+}
+
 SkRect ChannelMap::partRect(int i) const {
   float y = kMapPad + (fMaster ? 14 : 0);
-  for (int k = 0; k < i; ++k) y += fParts[k].h;
+  for (int k : order()) {
+    if (k == i) break;
+    y += fParts[k].h;
+  }
   return SkRect::MakeXYWH(0, y, bounds().width(), fParts[i].h);
 }
 
@@ -624,28 +671,23 @@ int ChannelMap::at(SkPoint p) const {
 void ChannelMap::paint(SkCanvas* c, const Ctx& x) {
   const Theme& t = x.th;
   const SkRect b = bounds();
-  const float sw = std::min(96.f, b.width() * 0.4f), sx = 6, in = sx + 7, iw = sw - 14, tx = sx + sw + 12;
+  const SkColor lead = 0xff35c3d6;  // the channel in the picture, in a colour of its own
+  constexpr float sw = 86, sx = 4, in = sx + 6, iw = sw - 12, dot = sx + sw, kx = dot + 24, side = 13, tx = kx + side + 7;
   // the strip itself (the cables hang under it)
-  const float top = 4, bottom = fMaster ? b.bottom() - 2 : partRect((int)fParts.size() - 1).top() - 1;
-  const SkRRect body = SkRRect::MakeRectXY(SkRect::MakeLTRB(sx, top, sx + sw, bottom), 5, 5);
-  c->drawRRect(body, ink(t.strip));
-  c->drawRRect(body, pen(withAlpha(t.ink, 0.14f), 1));
-  c->save();
-  c->clipRRect(body, true);
-  c->drawRect(SkRect::MakeLTRB(sx, top, sx + sw, top + 3), ink(fMaster ? t.accent : kTrack));
-  c->restore();
-  if (fMaster) lookText(c, x, "Master", in, top + 14, 10, t.ink, iw, false, true);
-  if (!fMaster) {  // the fader and its levels: always there, across the two parts beside it
+  const float top = 2, bottom = fMaster ? b.bottom() - 2 : partRect((int)fParts.size() - 1).top() - 1;
+  const SkRRect body = SkRRect::MakeRectXY(SkRect::MakeLTRB(sx, top, sx + sw, bottom), std::min(6.f, t.radiusL), std::min(6.f, t.radiusL));
+  c->drawRRect(body, ink(pageC(strip::kSlate)));
+  c->drawRRect(body, pen(pageC(0xff2f343e), 1));
+  if (fMaster) lookText(c, x, "Master", in, top + 15, 10, t.ink, iw, false, true);
+  if (!fMaster) {  // the fader and its levels in the design in use: always there, across the two parts beside it
     int z = 0;
     while (fParts[z].look != "scale") ++z;
-    const SkRect a = partRect(z), q = SkRect::MakeLTRB(sx + sw / 2 - 7, a.top() + 3, sx + sw / 2 + 7, a.bottom() + kMapZone - 3);
-    box(c, q.left(), q.top(), 14, q.height(), t.display, 2);
-    for (int i = 0; i < 2; ++i) box(c, q.left() + 2 + i * 5.5f, q.top() + q.height() * (0.34f + 0.07f * i), 4.5f, q.height() * (0.66f - 0.07f * i) - 2, t.ok, 1);
-    box(c, q.centerX() - 11, q.top() + q.height() * 0.42f, 22, 5, t.ink, 1);
+    const SkRect a = partRect(z), q = SkRect::MakeLTRB(sx + sw / 2 - 16, a.top() + 2, sx + sw / 2 + 16, partRect(z + 1).bottom() - 2);
+    drawMixerLook(c, x, "fader." + fB.get("mixer.fader"), q, true);
     const bool sc = fB.on("mixer.showScale"), rd = fB.on("mixer.showReduction");
     static const char* db[3] = {"0", "-12", "-40"};
-    for (int i = 0; i < 3; ++i) lookText(c, x, db[i], in, q.top() + 8 + i * (q.height() - 10) / 2, 8, withAlpha(t.lab, sc ? 1 : 0.2f), 18);
-    const SkRect g = SkRect::MakeXYWH(q.right() + 9, q.top(), 4, q.height());
+    for (int i = 0; i < 3; ++i) lookText(c, x, db[i], in, q.top() + 8 + i * (q.height() - 10) / 2, 8, withAlpha(t.lab, sc ? 1 : 0.2f), 14);
+    const SkRect g = SkRect::MakeXYWH(sx + sw - 13, q.top(), 4, q.height());
     box(c, g.left(), g.top(), 4, g.height(), rd ? t.display : withAlpha(t.ink, 0.06f), 1);
     if (rd) box(c, g.left(), g.top(), 4, g.height() * 0.4f, kOrange, 1);
   }
@@ -653,27 +695,52 @@ void ChannelMap::paint(SkCanvas* c, const Ctx& x) {
     const Part& p = fParts[i];
     const SkRect r = partRect(i);
     const bool lit = fB.on(p.id), hot = i == fHot || (focused() && window() && window()->keyFocus && i == fKey);
-    if (hot) box(c, r.left() + 2, r.top(), r.width() - 4, r.height(), withAlpha(t.accent, 0.16f), 3);
+    if (hot) box(c, dot + 1, r.top() + 0.5f, r.width() - dot - 2, r.height() - 1, withAlpha(t.accent, 0.14f), 3);
     const SkRect pr = SkRect::MakeLTRB(in, r.top() + 2, in + iw, r.bottom() - 2);
     if (p.look != "scale" && p.look != "reduction") {
-      if (lit) drawMixerLook(c, x, p.look, pr, true);
-      else {  // hidden: only its place
-        if (p.look == "number") lookText(c, x, "Drums", in + 1, pr.centerY() + 3.5f, 10, t.ink, iw, false, true);
-        else {
-          SkPaint d = pen(withAlpha(t.ink, hot ? 0.45f : 0.2f), 1);
-          const SkScalar dash[2] = {3, 3};
-          d.setPathEffect(SkDashPathEffect::Make({dash, 2}, 0));
-          c->drawRRect(SkRRect::MakeRectXY(pr.makeInset(0.5f, 0.5f), 2, 2), d);
-        }
+      const bool key = p.look == "number";  // (the name is always there: only its number goes)
+      if (!lit && !key) {  // hidden: its place, and what would stand there, faint
+        SkPaint d = pen(withAlpha(t.ink, hot ? 0.5f : 0.22f), 1);
+        const SkScalar dash[2] = {3, 3};
+        d.setPathEffect(SkDashPathEffect::Make({dash, 2}, 0));
+        c->drawRRect(SkRRect::MakeRectXY(pr.makeInset(0.5f, 0.5f), 2, 2), d);
+        c->saveLayerAlphaf(&r, hot ? 0.4f : 0.16f);
       }
+      if (key) {
+        const SkRect k = pr.makeOutset(3, 0);
+        box(c, k.left(), k.top(), k.width(), k.height(), lead, 4);
+        lookText(c, x, lit ? "15  Lead" : "Lead", k.centerX(), k.centerY() + 3.8f, 10.5f, strip::kKeyInk, iw, true, true);
+      } else if (p.look == "pic") {
+        const std::string v = fB.get("mixer.picture");
+        c->save();
+        c->clipRect(pr);
+        drawMixerLook(c, x, "pic." + (v == "0" || v.empty() ? std::string("2") : v), pr, true);
+        c->restore();
+      } else if (p.look == "clashmark") lookText(c, x, "fights 17", pr.centerX(), pr.centerY() + 3.2f, 9.5f, pageC(0xffff4b6a), iw, true, true);
+      else if (p.look == "fx") {  // the instrument and one effect, in the look the tiles have
+        const SkRect a = SkRect::MakeXYWH(pr.left(), pr.centerY() - strip::kTileStep + 1, iw, 2 * strip::kTileStep - 2);
+        strip::tileGround(c, a, 2, 2, lead);
+        strip::instTile(c, x, strip::wellRow(a, 0), "acen", lead);
+        strip::fxTile(c, x, strip::wellRow(a, 1), "eq", true, false, true, lead);
+      } else if (p.look == "signs") {  // the next effect, at work
+        const SkRect a = SkRect::MakeXYWH(pr.left(), pr.centerY() - strip::kTileH / 2, iw, strip::kTileH), s = strip::tileSign(a);
+        strip::fxTile(c, x, a, "comp", true, false, true, lead);
+        c->drawRect(SkRect::MakeXYWH(s.left(), s.top(), s.width() * 0.6f, s.height()), ink(strip::kSignDown));
+      } else if (p.look == "pan") {  // the stereo picture in its screen
+        const std::string v = fB.get("mixer.stereoPicture");
+        box(c, pr.left(), pr.top(), iw, pr.height(), t.display, 2);
+        drawMixerLook(c, x, "scope." + std::to_string(PicView::scopeOf(v)), pr, true);
+      } else drawMixerLook(c, x, p.look, pr, true);
+      if (!lit && !key) c->restore();
     }
-    // a thin line to its name, then the switch
-    c->drawLine(sx + sw + 2, r.centerY(), tx - 3, r.centerY(), pen(withAlpha(t.ink, lit ? 0.35f : 0.12f), 1));
-    const float kx = b.right() - 28, ky = r.centerY() - 5.5f;
-    lookText(c, x, p.name, tx, r.centerY() + 4, 11, lit ? t.ink : t.mut, kx - tx - 6);
-    if (fB.changed && fB.changed(p.id)) c->drawCircle(kx - 5, r.centerY(), 1.8f, ink(t.unit));
-    box(c, kx, ky, 20, 11, lit ? t.accentFill : mix(t.ink, t.panel2, 0.16f), 5.5f);
-    c->drawCircle(lit ? kx + 14.5f : kx + 5.5f, ky + 5.5f, 3.8f, ink(lit ? SK_ColorWHITE : t.lab));
+    // the line to its tick box, and its name
+    const float y = std::round(r.centerY());
+    const SkColor line = lit ? t.accent : mix(t.lab, t.panel2, 0.4f);
+    c->drawRect(SkRect::MakeLTRB(dot, y - 0.5f, kx - 4, y + 0.5f), ink(line));
+    c->drawCircle(dot, y, 2.5f, ink(line));
+    drawTick(c, t, SkRect::MakeXYWH(kx, y - side / 2, side, side), lit ? 1.f : 0.f, hot);
+    lookText(c, x, p.name, tx, y + 4, 11.5f, lit || hot ? t.ink : t.mut, b.right() - tx - (fB.changed ? 10 : 2));
+    if (fB.changed && fB.changed(p.id)) c->drawCircle(b.right() - 5, y, 1.8f, ink(t.unit));
   }
 }
 
@@ -697,7 +764,13 @@ bool ChannelMap::pointer(const PointerEvent& e, SkPoint p) {
 
 bool ChannelMap::key(const KeyEvent& e) {
   const int n = (int)fParts.size();
-  if (e.key == Key::Down || e.key == Key::Up) { fKey = (fKey + (e.key == Key::Down ? 1 : n - 1)) % n; invalidate(); return true; }
+  if (e.key == Key::Down || e.key == Key::Up) {
+    const std::vector<int> o = order();
+    const int at = (int)(std::find(o.begin(), o.end(), fKey) - o.begin());
+    fKey = o[(size_t)((at + (e.key == Key::Down ? 1 : n - 1)) % n)];
+    invalidate();
+    return true;
+  }
   if (e.key == Key::Space || e.key == Key::Enter) { turn(fKey); return true; }
   return false;
 }
@@ -730,6 +803,93 @@ View* lookHead(View* to, const std::string& title, std::function<std::string()> 
     std::function<std::string()> fN;
   };
   return to->add<Head>(title, std::move(now));
+}
+
+// ============================================================================================ a drop-down, a choice of words
+
+LookDrop::LookDrop(std::string said, std::function<void()> click) : fSaid(std::move(said)), fClick(std::move(click)) { cursor = Cursor::Point; }
+
+void LookDrop::paint(SkCanvas* c, const Ctx& x) {
+  const Theme& t = x.th;
+  const SkRect b = bounds();
+  const bool lit = open && open(), pic = (bool)look;
+  const float rad = std::min(5.f, t.radiusL);
+  const SkRRect rr = SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), rad, rad);
+  c->drawRRect(rr, ink(mix(t.ink, t.panel2, hovered() || fDown ? 0.12f : 0.05f)));
+  c->drawRRect(rr, pen(lit ? t.accent : withAlpha(t.ink, hovered() ? 0.25f : 0.12f), 1));
+  float at = 9;
+  if (pic) {
+    const SkRect r = SkRect::MakeXYWH(b.left() + 8, b.top() + 5, 40, b.height() - 10);
+    drawMixerLook(c, x, look(), r, true);
+    at = r.right() + 9;
+  }
+  lookText(c, x, name ? name() : fSaid, at, b.centerY() + 4, pic ? 12 : 11, t.ink, b.right() - 20 - at, false, pic);
+  SkPathBuilder p;  // the arrow: up while it is open
+  const float ax = b.right() - 12, ay = b.centerY(), d = lit ? -1.8f : 1.8f;
+  p.moveTo(ax - 3.6f, ay - d).lineTo(ax, ay + d).lineTo(ax + 3.6f, ay - d);
+  c->drawPath(p.detach(), pen(lit ? t.accent : t.lab, 1.5f));
+}
+
+bool LookDrop::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.kind == PointerEvent::Down) { fDown = e.button != 1; invalidate(); return true; }
+  if (e.kind == PointerEvent::Up && std::exchange(fDown, false)) {
+    invalidate();
+    if (bounds().contains(p.x(), p.y()) && fClick) { auto f = fClick; f(); }
+    return true;
+  }
+  return e.kind == PointerEvent::Up;
+}
+
+bool LookDrop::key(const KeyEvent& e) {
+  if (e.key != Key::Enter && e.key != Key::Space) return false;
+  if (fClick) { auto f = fClick; f(); }
+  return true;
+}
+
+View* addSegments(View* to, const MixBind& b, const std::string& id, const std::vector<std::pair<std::string, std::string>>& options, const std::string& tip) {
+  class Word : public View {
+   public:
+    Word(MixBind b, std::string id, std::string v, std::string n) : fB(std::move(b)), fId(std::move(id)), fV(std::move(v)), fN(std::move(n)) {
+      grow(1).shrink(1).alignSelf(3);
+      YGNodeStyleSetFlexBasis(node(), std::max(1.f, 8 + 6.f * (float)fN.size()));  // a longer word gets more room
+      cursor = Cursor::Point;
+    }
+    void paint(SkCanvas* c, const Ctx& x) override {
+      const Theme& t = x.th;
+      const SkRect r = bounds();
+      const bool lit = fB.get(fId) == fV;
+      const float rad = std::min(3.5f, t.radius + 1);
+      if (lit || hovered()) c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), ink(lit ? t.accentFill : withAlpha(t.ink, 0.07f)));
+      lookText(c, x, fN, r.centerX(), r.centerY() + 3.9f, 11, lit ? t.onAccent : hovered() ? t.ink : t.lab, r.width() - 4, true, lit);
+    }
+    bool pointer(const PointerEvent& e, SkPoint p) override {
+      if (e.kind == PointerEvent::Down) { fDown = true; return true; }
+      if (e.kind == PointerEvent::Up && std::exchange(fDown, false) && bounds().contains(p.x(), p.y()) && e.button != 1) fB.set(fId, fV);
+      return e.kind == PointerEvent::Up;
+    }
+    bool key(const KeyEvent& e) override {
+      if (e.key != Key::Enter && e.key != Key::Space) return false;
+      fB.set(fId, fV);
+      return true;
+    }
+    bool canFocus() const override { return true; }
+    void hoverChanged() override { invalidate(); }
+    std::string describe() const override { return fN; }
+    MixBind fB;
+    std::string fId, fV, fN;
+    bool fDown = false;
+  };
+  class Words : public View {
+   public:
+    void paint(SkCanvas* c, const Ctx& x) override {
+      const float rad = std::min(5.f, x.th.radiusL);
+      drawWell(c, x.th, SkRRect::MakeRectXY(bounds(), rad, rad), x.th.light ? pageC(strip::kWell) : mix(x.th.display, SK_ColorBLACK, 0.35f));
+    }
+  };
+  View* w = to->add<Words>();
+  w->row().padding(2).height(25);
+  for (auto& [v, n] : options) w->add<Word>(b, id, v, n)->tip = tip;
+  return w;
 }
 
 View* tileRow(View* to) {
@@ -816,13 +976,19 @@ void addPictureTiles(View* to, const MixBind& b, const std::string& id, float w,
   if (!halves) addChoice(r, b, id, "0", "pic.0", kPics[0].name, kPics[0].tip, w);
 }
 
-void addFaderTiles(View* to, const MixBind& b, float w) {
+void addScopeTiles(View* to, const MixBind& b, float w) {
+  View* r = tileRow(to);
+  for (int k = 0; k < PicView::kScopes; ++k)
+    addChoice(r, b, "mixer.stereoPicture", PicView::scopeId(k), "scope." + std::to_string(k), PicView::scopeName(k), PicView::scopeTip(k), w);
+}
+
+void addFaderTiles(View* to, const MixBind& b, float w, bool named) {
   View* r = tileRow(to);
   r->gap(4);
   for (int i = 1; i <= kFaderLooks; ++i) {
     LookTile* q = addChoice(r, b, "mixer.fader", std::to_string(i), "fader." + std::to_string(i), faderLook(i).name, faderLook(i).name, w);
-    q->named = false;
-    q->height(46);
+    q->named = named;
+    q->height(named ? 58 : 46);
   }
 }
 

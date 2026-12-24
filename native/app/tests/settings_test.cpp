@@ -877,6 +877,61 @@ void testTemplates(const std::string& out) {
       check(q->tracks.size() == n + 1 && q->tracks[1].name == nm, "Choosing it adds the track under the selected one");
       check(q->undo() && q->tracks.size() == n, "One Undo takes it away");
       A->edited(true);
+      {  // channel presets: a channel's effects, sends, pan and the modulators of its effects, onto another channel
+        song::Song a, b;
+        a.openValue(V(R"({"bpm":120,"tracks":[
+          {"id":"k","kind":"audio","name":"Vocal","vol":0.5,"pan":-0.3,"mute":true,"sends":{"r":0.4,"x":0.2},"sendPre":{"r":true},"clips":[],"inst":{"preset":"saw"},
+           "fx":[{"id":"f1","type":"eq","on":true,"p":{"g":3}},{"id":"f2","type":"comp","on":true,"p":{}}],
+           "mods":[{"id":"m1","type":"lfo","p":{},"routes":[{"pid":"f:k:f1:g","d":0.5},{"pid":"i:k:cut","d":1}]},{"id":"m2","type":"lfo","p":{},"routes":[{"pid":"i:k:cut","d":1}]}]},
+          {"id":"r","kind":"return","name":"Echo","clips":[],"fx":[]},{"id":"x","kind":"return","name":"Not there","clips":[],"fx":[]}]})"), "a");
+        b.openValue(V(R"({"bpm":90,"tracks":[
+          {"id":"g1","kind":"audio","name":"Guitar","vol":0.9,"clips":[],"inst":{"preset":"pad"},"out":"zz2","fx":[{"id":"old","type":"gate","on":true,"p":{}}],
+           "mods":[{"id":"n1","type":"lfo","p":{},"routes":[{"pid":"f:g1:old:thr","d":1}]},{"id":"n2","type":"lfo","p":{},"routes":[{"pid":"i:g1:cut","d":1}]}]},
+          {"id":"g2","kind":"audio","name":"Bass","vol":0.7,"clips":[],"fx":[]},
+          {"id":"zz","kind":"return","name":"Echo","clips":[],"fx":[]}]})"), "b");
+        for (auto* s : {&a, &b}) { const std::string d = r.out + (s == &a ? "/chan-a" : "/chan-b"); fs::create_directories(d); s->writeAudio(d, err); }
+        const std::string f = r.out + "/Vocal chain.421";
+        err.clear();
+        check(trackpresets::saveChannel(a, 0, f, err), "A channel is saved as a preset " + err);
+        check(trackpresets::applyChannel(b, {0, 1}, f, dir, err) == 2, "and put on two channels " + err);
+        const fm::Value T = b.value().get("tracks"), g = T.at(0), h = T.at(1);
+        check(g.get("fx").size() == 2 && g.get("fx").at(0).get("p").get("g").num() == 3 && g.get("pan").num() == -0.3 && g.get("sends").get("zz").num() == 0.4 && g.get("sends").size() == 1,
+              "its effects, pan and the send to the return of the same name are there");
+        check(g.get("vol").num() == 0.9 && g.get("name").str() == "Guitar" && g.get("id").str() == "g1" && g.get("inst").get("preset").str() == "pad" && g.get("mute").isNull(), "volume, name, instrument and mute stay as they were");
+        const std::string fx0(g.get("fx").at(0).get("id").str()), hx0(h.get("fx").at(0).get("id").str());
+        check(fx0 != "f1" && fx0 != hx0, "every effect has an id of its own");
+        const fm::Value M = g.get("mods");
+        check(M.size() == 2 && M.at(0).get("id").str() == "n2" && M.at(1).get("routes").size() == 1 && M.at(1).get("routes").at(0).get("pid").str() == "f:g1:" + fx0 + ":g",
+              "a modulator of an effect comes along and moves the effect on its new channel; the instrument's own stays");
+        check(b.undo() && b.value().get("tracks").at(0).get("fx").at(0).get("id").str() == "old" && b.value().get("tracks").at(1).get("fx").size() == 0, "One Undo takes it off both");
+        check(b.value().get("tracks").at(0).get("mods").size() == 2, "with the modulators it had");
+      }
+      {  // from the Mixer's menu: save, put on the selected channel, delete
+        auto* mx = A->mixer();
+        const std::string file = r.host.settingsDir() + "/presets/channels/My chain.421";
+        fs::create_directories(fs::path(file).parent_path());
+        q->addFx(0, "eq", {});
+        A->edited(true);
+        const size_t fx0 = q->tracks[0].fx.size(), fx1 = q->tracks[1].fx.size();
+        check(trackpresets::saveChannel(*q, 0, file, err) && mx->presets.names() == std::vector<std::string>{"My chain"}, "The Mixer's menu lists the channel presets");
+        A->selectTrack(1);
+        mx->presets.apply("My chain");
+        check(q->tracks[1].fx.size() == fx0 && A->selTrack == 1, "A click puts it on the selected channel");
+        check(q->undo() && q->tracks[1].fx.size() == fx1, "and one Undo takes it off");
+        A->onChannelPresets(1, {300, 120});
+        r.settle(0.2);
+        r.shot("channel-presets");
+        check(r.findAny("My chain") != nullptr, "They are in the channel's own menu too");
+        r.closeAll();
+        mx->presets.remove("My chain");
+        r.settle(0.2);
+        if (View* d = r.findAny("Delete")) r.click(d);
+        r.settle(0.2);
+        check(mx->presets.names().empty(), "Deleted after a yes");
+        r.closeAll();
+        q->undo();
+        A->edited(true);
+      }
     }
     {  // Settings > Export: presets of your own
       auto& p = r.fr().prefs;
@@ -1274,11 +1329,14 @@ void testWindows(const std::string& out) {
     openSettings(r.win(), P, nullptr, "mixer");
     r.settle(0.3);
     r.shot("settings-mixer-top");
+    auto bring = [&](View* v) {  // into view
+      for (View* q = v; q; q = q->parent()) if (q->scrolls == 2 || q->scrolls == 3) { static_cast<ui::ScrollView*>(q)->scrollTo(std::max(0.f, static_cast<ui::ScrollView*>(q)->offset() + v->winRect().top() - q->winRect().top() - 60)); break; }
+      r.settle(0.05);
+    };
     auto tap = [&](const char* t) {
       View* v = r.findAny(t);
       if (!v) { check(false, std::string("Mixer page: ") + t + " is there"); return; }
-      for (View* q = v; q; q = q->parent()) if (q->scrolls == 2 || q->scrolls == 3) { static_cast<ui::ScrollView*>(q)->scrollTo(std::max(0.f, static_cast<ui::ScrollView*>(q)->offset() + v->winRect().top() - q->winRect().top() - 60)); break; }
-      r.settle(0.05);
+      bring(v);
       r.click(v);
     };
     tap("Level speed: Slow");
@@ -1306,6 +1364,35 @@ void testWindows(const std::string& out) {
       check(r.findAny(t) != nullptr, std::string("Mixer page: has the picture ") + t);
     if (View* it = r.findAny("Ride")) { r.click(it); r.settle(0.2); }
     check(P.text("mixer.picture") == "12", "Mixer page: a click on Ride chooses it (" + P.text("mixer.picture") + ")");
+    if (auto* m = static_cast<ui::ChannelMap*>(r.findAny("Parts of a channel"))) {  // the small channel's Picture: off is None, on brings Ride back
+      bring(m);
+      int k = -1;
+      for (int i = 0; i < (int)m->parts().size(); ++i) if (m->parts()[(size_t)i].id == "pic.on") k = i;
+      auto press = [&] {
+        const SkRect w = m->winRect(), q = m->partRect(k);
+        for (auto e : {PointerEvent::Move, PointerEvent::Down, PointerEvent::Up}) r.app->pointer({e, w.left() + q.centerX(), w.top() + q.centerY(), 0, 1, 0});
+        r.settle(0.1);
+      };
+      press();
+      const std::string off = P.text("mixer.picture");
+      press();
+      check(k >= 0 && off == "0" && P.text("mixer.picture") == "12", "Mixer page: the picture is switched in the channel, and comes back as it was");
+    }
+    tap("Names: At the bottom");
+    check(P.text("mixer.names") == "bottom", "Mixer page: the names at the bottom");
+    {
+      View* row = r.findAny("Effect tiles");
+      View* drop = row ? r.find(row, "Tiles  ▾") : nullptr;
+      check(drop != nullptr, "Mixer page: Effect tiles is a drop-down");
+      if (drop) {
+        r.click(drop);
+        r.settle(0.3);
+        r.shot("settings-mixer-tiles");
+        if (View* it = r.findAny("Edge")) r.click(it);
+        r.settle(0.3);
+        check(P.text("mixer.tileLook") == "edge", "Mixer page: a look of the effect tiles");
+      }
+    }
     {
       View* row = r.findAny("Stereo picture");
       View* drop = row ? r.find(row, "Cross  ▾") : nullptr;
@@ -1324,8 +1411,8 @@ void testWindows(const std::string& out) {
     for (const char* t : {"Strip width", "Master strip width", "Fader height"}) check(r.findAny(t) != nullptr, std::string("Mixer page: has ") + t);
     std::vector<std::string> ids;
     for (const char* t : {"Parts of a channel", "Parts of the Master"})
-      if (auto* m = static_cast<ui::ChannelMap*>(r.findAny(t))) for (auto& q : m->parts()) ids.push_back(q.id);
-    for (const char* q : {"mixer.meterBallistics", "mixer.peakHold", "mixer.levelWells", "mixer.pinMaster", "mixer.clipFlash", "mixer.groupBand", "mixer.effectSigns", "mixer.picture", "mixer.stereoPicture", "mixer.fader", "mixer.panControl", "mixer.sendMode",
+      if (auto* m = static_cast<ui::ChannelMap*>(r.findAny(t))) for (auto& q : m->parts()) if (q.id != "pic.on") ids.push_back(q.id);  // (pic.on = mixer.picture, which has its tiles)
+    for (const char* q : {"mixer.meterBallistics", "mixer.peakHold", "mixer.levelWells", "mixer.pinMaster", "mixer.clipFlash", "mixer.groupBand", "mixer.names", "mixer.tileLook", "mixer.picture", "mixer.stereoPicture", "mixer.fader", "mixer.panControl", "mixer.sendMode",
                           "mixer.sendsOnOpen", "mixer.stripPx", "mixer.compact", "mixer.masterPx", "mixer.faderPx"}) ids.push_back(q);
     for (auto& t : settingsSchema())
       if (t.id == "mixer") for (auto& q : t.rows) if (q.kind != SettingRow::Header) check(std::count(ids.begin(), ids.end(), q.id) == 1, "Mixer page: shows " + q.id);

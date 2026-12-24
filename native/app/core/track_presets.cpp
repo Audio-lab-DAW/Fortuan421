@@ -12,6 +12,7 @@
 #include "core/templates.h"
 #include "devices/track_pick.h"
 #include "edits.h"
+#include "mixer/mixer.h"
 
 namespace fn::trackpresets {
 namespace fs = std::filesystem;
@@ -246,6 +247,73 @@ std::vector<Value> loadSongTracks(song::Song& into, const std::string& file, con
 }
 
 namespace {
+// a track's modulators with only the routes that keep() wants ("f:<track>:<effect>:<setting>", "i:..." = the instrument);
+// one that is left without a route goes, unless it had none before
+Value modsWith(const Value& mods, const std::function<bool(const std::string& pid)>& keep) {
+  std::vector<Value> out;
+  for (size_t i = 0; i < mods.size(); ++i) {
+    const Value m = mods.at(i), R = m.get("routes");
+    std::vector<Value> r;
+    for (size_t q = 0; q < R.size(); ++q) if (keep(text(R.at(q).get("pid")))) r.push_back(R.at(q));
+    if (r.size() == R.size()) out.push_back(m);
+    else if (!r.empty()) out.push_back(with(m, "routes", fm::makeArr(std::move(r))));
+  }
+  return fm::makeArr(std::move(out));
+}
+bool toEffect(const std::string& pid) { return pid.rfind("f:", 0) == 0; }
+}  // namespace
+
+bool saveChannel(const song::Song& s, int track, const std::string& file, std::string& err) {
+  const Value T = s.value().get("tracks");
+  if (track < 0 || track >= (int)T.size()) { err = "no channel is selected"; return false; }
+  const Value from = T.at(track);
+  Value t = with(with(fm::emptyObj(), "id", from.get("id")), "kind", Value::str("audio"));
+  for (const char* k : {"name", "color", "fx", "sends", "sendPre", "pan"}) if (!from.get(k).isNull()) t = with(t, k, from.get(k));
+  t = with(t, "clips", fm::makeArr({}));
+  std::vector<Value> mods;  // the modulators that move its effects
+  const Value M = modsWith(from.get("mods"), toEffect);
+  for (size_t i = 0; i < M.size(); ++i) if (M.at(i).get("routes").size()) mods.push_back(M.at(i));
+  if (!mods.empty()) t = with(t, "mods", fm::makeArr(std::move(mods)));
+  Value names = fm::emptyObj();
+  for (auto& k : s.tracks) names = fm::objWith(names, fm::key(k.id), Value::str(k.name));
+  const Value root = with(with(with(fm::emptyObj(), "bpm", Value::num(s.bpm)), "tracks", fm::makeArr({t})), "trackNames", names);
+  return write(s, root, s.tracks[track].name, u8(file), err);
+}
+
+int applyChannel(song::Song& into, const std::vector<int>& tracks, const std::string& file, const std::string& tempDir, std::string& err) {
+  std::vector<std::pair<int, Value>> got;
+  for (int i : tracks) {
+    if (i < 0 || i >= (int)into.tracks.size()) continue;
+    const std::vector<Value> v = loadTracks(into, file, tempDir, err);  // read again for each: every effect has an id of its own
+    if (v.empty()) return 0;
+    got.push_back({i, v[0]});
+  }
+  if (got.empty()) { err = "no channel is selected"; return 0; }
+  fm::Tx tx = into.store().begin("Channel preset");
+  const Value T = tx.root().get("tracks");
+  std::vector<Value> out;
+  for (size_t i = 0; i < T.size(); ++i) out.push_back(T.at(i));
+  for (auto& [i, p] : got) {
+    Value t = out[(size_t)i];
+    const bool ret = text(t.get("kind")) == "return";
+    for (const char* k : {"fx", "sends", "sendPre", "pan"}) {
+      if (ret && std::string(k) != "fx" && std::string(k) != "pan") continue;  // a return sends nowhere
+      t = p.get(k).isNull() ? std::string(k) == "fx" ? with(t, k, fm::makeArr({})) : fm::objWithout(t, fm::key(k)) : with(t, k, p.get(k));
+    }
+    // the modulators of the effects that went go too, the preset's come along
+    std::vector<Value> mods;
+    const Value own = modsWith(t.get("mods"), [](const std::string& pid) { return !toEffect(pid); });
+    const Value more = reId(p.get("mods"), {{text(p.get("id")), text(t.get("id"))}});
+    for (const Value* M : {&own, &more}) for (size_t q = 0; q < M->size(); ++q) mods.push_back(M->at(q));
+    if (!mods.empty() || t.get("mods").isArr()) t = with(t, "mods", fm::makeArr(std::move(mods)));
+    out[(size_t)i] = t;
+  }
+  tx.set({fm::Seg::key(fm::key("tracks"))}, fm::makeArr(std::move(out)));
+  if (!tx.commit()) { err = "the channel could not be changed"; return 0; }
+  return (int)got.size();
+}
+
+namespace {
 fs::path root(AppCore& app) { return u8(app.host().settingsDir()) / "presets"; }
 std::vector<std::string> namesIn(const fs::path& dir) {
   std::vector<std::string> v;
@@ -273,11 +341,61 @@ void ask(AppCore& app, const std::string& title, const std::string& first, const
   });
 }
 
-void drop(AppCore& app, const fs::path& file) {
-  ui::openDialog(app.ui(), "Delete the preset “" + str(file.stem()) + "”?", "Songs that use it keep their sound.", {"Cancel", "Delete"}, [file](int i) {
+void drop(AppCore& app, const fs::path& file, std::function<void()> then = {}) {
+  ui::openDialog(app.ui(), "Delete the preset “" + str(file.stem()) + "”?", "Songs that use it keep their sound.", {"Cancel", "Delete"}, [file, then](int i) {
     std::error_code ec;
     if (i == 1) fs::remove(file, ec);
+    if (i == 1 && then) then();
   });
+}
+
+// ---- channel presets
+fs::path channelDir(AppCore& app) { return root(app) / "channels"; }
+
+void applyTo(AppCore& app, int track, const std::string& name) {
+  ui::ArrangeScreen* A = app.arrangement();
+  song::Song* S = A->song();
+  if (!S || track < 0 || track >= (int)S->tracks.size()) return;
+  std::vector<int> to = A->severalTracks(track);
+  if (to.empty()) to = {track};
+  std::string err;
+  if (!applyChannel(*S, to, str(channelDir(app) / u8(name + ".421")), str(root(app)), err)) {
+    app.ui().notify("The channel preset could not be read: " + err, 3);
+    return;
+  }
+  A->edited(true);
+}
+
+void saveFrom(AppCore& app, int track) {
+  AppCore* ap = &app;
+  song::Song* S = app.arrangement()->song();
+  if (!S || track < 0 || track >= (int)S->tracks.size()) return;
+  ask(app, "Save as a channel preset", S->tracks[track].name, channelDir(app), [ap, id = S->tracks[track].id](const fs::path& f, std::string& err) {
+    song::Song* s = ap->arrangement()->song();
+    if (!s) { err = "no song is open"; return false; }
+    const bool ok = saveChannel(*s, s->trackIndex(id), str(f), err);
+    if (auto* mx = ap->arrangement()->mixer()) mx->settingsFollow();  // the ⚙ menu lists it
+    return ok;
+  });
+}
+
+void channelMenu(AppCore& app, int track, float x, float y) {
+  AppCore* ap = &app;
+  song::Song* S = app.arrangement()->song();
+  if (!S || track < 0 || track >= (int)S->tracks.size()) return;
+  std::vector<ui::MenuItem> items;
+  const std::string id = S->tracks[track].id;
+  const auto names = namesIn(channelDir(app));
+  for (auto& n : names) items.push_back({n, [ap, id, n] { applyTo(*ap, ap->arrangement()->song()->trackIndex(id), n); }});
+  if (names.empty()) { ui::MenuItem none{"No channel presets yet"}; none.disabled = true; items.push_back(std::move(none)); }
+  items.push_back({"-"});
+  items.push_back({"Save “" + S->tracks[track].name + "” as a channel preset…", [ap, id] { saveFrom(*ap, ap->arrangement()->song()->trackIndex(id)); }});
+  if (!names.empty()) {
+    ui::MenuItem del{"Delete"};
+    for (auto& n : names) del.kids.push_back({n + "…", [ap, n] { drop(*ap, channelDir(*ap) / u8(n + ".421")); }});
+    items.push_back(std::move(del));
+  }
+  ui::openMenu(app.ui(), std::move(items), {x, y});
 }
 
 }  // namespace
@@ -379,6 +497,18 @@ void trackMenu(AppCore& app, int track, float x, float y) {
 void install(AppCore& app) {
   AppCore* ap = &app;
   app.arrangement()->onTrackPresets = [ap](int t, SkPoint at) { trackMenu(*ap, t, at.x(), at.y()); };
+  app.arrangement()->onChannelPresets = [ap](int t, SkPoint at) { channelMenu(*ap, t, at.x(), at.y()); };
+  if (auto* mx = app.arrangement()->mixer()) {
+    auto sel = [ap] { ui::ArrangeScreen* A = ap->arrangement(); return A->masterSelected() ? -1 : A->selTrack; };
+    mx->presets.names = [ap] { return namesIn(channelDir(*ap)); };
+    mx->presets.apply = [ap, sel](const std::string& n) { applyTo(*ap, sel(), n); };
+    mx->presets.remove = [ap, mx](const std::string& n) { drop(*ap, channelDir(*ap) / u8(n + ".421"), [mx] { mx->settingsFollow(); }); };
+    mx->presets.save = [ap, sel] { saveFrom(*ap, sel()); };
+  }
+  frame::CommandDef c;
+  c.id = "mixer.channelPresets"; c.title = "Channel presets…"; c.group = "Mixer"; c.keywords = "own save load channel strip effects sends pan";
+  c.run = [ap, sel = [ap] { return ap->arrangement()->selTrack; }] { channelMenu(*ap, sel(), ap->ui().size().width() / 2 - 130, 80); };
+  app.frame().cmds.add(std::move(c));
   frame::CommandDef d;
   d.id = "track.presets"; d.title = "Track presets…"; d.group = "Tracks"; d.keywords = "own save load channel strip add track";
   d.run = [ap] { trackMenu(*ap, ap->arrangement()->selTrack, ap->ui().size().width() / 2 - 130, 80); };

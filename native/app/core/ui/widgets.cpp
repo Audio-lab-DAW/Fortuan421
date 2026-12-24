@@ -285,12 +285,13 @@ bool Toggle::tick(double now) {
 }
 
 void Toggle::paint(SkCanvas* c, const Ctx& x) {
-  const Theme& t = x.th;
-  const float k = std::clamp(fKnob.at(x.now), 0.f, 1.f);  // 0 off .. 1 on
-  const SkRect r = bounds();
+  drawTick(c, x.th, bounds(), std::clamp(fKnob.at(x.now), 0.f, 1.f), hovered());
+}
+
+void drawTick(SkCanvas* c, const Theme& t, const SkRect& r, float k, bool hot) {
   const float rad = std::min(t.radius, 3.f);  // the corner of marks
-  const SkColor off = fieldBg(t), offEdge = mix(t.lab, t.line, hovered() ? 0.75f : 0.4f);
-  const SkColor on = hovered() ? mix(t.accentFill, SK_ColorWHITE, 0.88f) : t.accentFill;
+  const SkColor off = fieldBg(t), offEdge = mix(t.lab, t.line, hot ? 0.75f : 0.4f);
+  const SkColor on = hot ? mix(t.accentFill, SK_ColorWHITE, 0.88f) : t.accentFill;
   c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fill(mix(on, off, k)));
   if (k < 1) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad), stroke(withAlpha(offEdge, 1 - k), 1));
   if (k <= 0) return;

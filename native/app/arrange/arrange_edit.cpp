@@ -615,6 +615,7 @@ void ArrangeScreen::trackMenu(int ti, SkPoint at, double beat, bool single) {
     }
   }
   if (!tm.several && onTrackPresets) items.push_back({"Track presets…", [this, ti, at] { onTrackPresets(ti, at); }});
+  if (!tm.several && onChannelPresets) items.push_back({"Channel presets…", [this, ti, at] { onChannelPresets(ti, at); }});
   if (!tm.end.empty()) items.push_back({"-"});
   for (MenuItem& m : tm.end) items.push_back(std::move(m));
   openMenu(*window(), items, at);

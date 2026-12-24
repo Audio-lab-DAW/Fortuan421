@@ -100,6 +100,9 @@ class Button : public View {
   float fOutset = 3;
 };
 
+// a tick box, 0 = empty .. 1 = ticked (a Toggle's box; the Mixer's small channel draws its own)
+void drawTick(SkCanvas* c, const Theme& t, const SkRect& r, float k, bool hot);
+
 // ---- on or off: a tick box (it was a phone switch until 24 Dec 2026)
 class Toggle : public View {
  public:
