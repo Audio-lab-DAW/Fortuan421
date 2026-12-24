@@ -541,7 +541,8 @@ bool StagePane::tick(double t) {
   return more;
 }
 
-void StagePane::stilled() {  // hidden: nothing glides on behind it
+void StagePane::stilled() {  // hidden, whatever hid it: nothing glides on behind it, and the test sound stops
+  setTest(false);
   fGlide = false;
   fTestT = -1;
 }
@@ -865,14 +866,6 @@ void StagePane::paint(SkCanvas* c, const Ctx& x) {
       drawBall(c, x, it);
     }
     if (!head) drawHead(c, x);
-    if (fTest && !fTestBox.isEmpty() && !c->quickReject(fTestBox)) {
-      c->drawCircle(fTestQ, 7, fillP(pageC(kInk)));
-      c->drawCircle(fTestQ, 3, fillP(pageC(kBg)));
-      const V3 d = fTestNow - e;
-      char s[48];
-      std::snprintf(s, sizeof s, "Test sound %.1f m", length(d));
-      drawTxt(c, x, s, fTestQ.x(), fTestQ.y() - 12, kFs, pageC(kInk), 1e9f, true);
-    }
     const SkColor bg = withAlpha(pageC(kBg), .55f), mut = pageC(0xffb9bcc8);
     for (const Item& i : fBalls) {
       if (!i.seen || i.label.isEmpty() || c->quickReject(i.label)) continue;
@@ -881,6 +874,16 @@ void StagePane::paint(SkCanvas* c, const Ctx& x) {
       drawTxt(c, x, i.name, i.label.left() + 2, i.label.bottom() - 3.5f, kFs, withAlpha(picked ? pageC(kInk) : mut, i.dim ? .5f : 1.f), i.textW + .5f);
     }
     if (!fYou.isEmpty()) { c->drawRect(fYou, fillP(bg)); drawTxt(c, x, "you", fYou.left() + 2, fYou.bottom() - 3.5f, kFs, mut); }
+    if (fTest && !fTestBox.isEmpty() && !c->quickReject(fTestBox)) {
+      c->drawCircle(fTestQ, 7, fillP(pageC(kInk)));
+      c->drawCircle(fTestQ, 3, fillP(pageC(kBg)));
+      const V3 d = fTestNow - e;
+      char s[48];
+      std::snprintf(s, sizeof s, "Test sound %.1f m", length(d));
+      const float w = txtW(x, s, kFs);
+      c->drawRect(SkRect::MakeLTRB(fTestQ.x() - w / 2 - 3, fTestQ.y() - 24, fTestQ.x() + w / 2 + 3, fTestQ.y() - 9), fillP(withAlpha(pageC(kBg), .85f)));
+      drawTxt(c, x, s, fTestQ.x(), fTestQ.y() - 12, kFs, pageC(kInk), 1e9f, true);
+    }
     drawRadar(c, x);
     c->restore();
     drawBars(c, x);
@@ -1447,11 +1450,11 @@ StagePane::Facts StagePane::facts(int track) const {
   song::Song* S = fP->song();
   if (i < 0 || !S) return f;
   const Item& b = fBalls[(size_t)i];
-  const V3 p = b.at - world(0, 0, 0);
+  const V3 to = standAt(b), p = to - world(0, 0, 0);  // (while it glides: where it goes)
   f.in = b.in;
   f.metres = length(p);
   f.turn = std::atan2(p.x, p.z) * 57.29578;
-  f.height = b.at.y;
+  f.height = to.y;
   const fm::Value amt = S->space().get("amt");
   f.share = b.in ? roomShare(fRoom, f.metres, amt.isNum() ? amt.num() : 0, S->place(track).amt) : 0;
   return f;

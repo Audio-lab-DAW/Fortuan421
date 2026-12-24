@@ -240,7 +240,7 @@ bit darker." This is the look of the Mixer's channels now; the Level meters view
   (`Lit::halo(area, 0.5)`) and the same rectangle on and off; `Lit::stale` stays 0.
 - **The pill** (`WinTab`): "Picture <name>" with a small arrow opens the picture menu for all channels, then Level meters, Cables,
   Output volume, A and B (lamp tools: `TabTool::lamp`), ⚙ and X. The arrow is drawn as a path (`TabTool::arrow`), not from a font.
-  The Mixer's pill stays out (`WinTab::stays`), because it shows states (A/B, linked, picture). The views switch (Console, Focus)
+  The Mixer's pill stays out (`WinTab::stays`), because it shows states (A/B, linked, picture). The views switch (Console, Focus, Stage)
   stands beside the name, see "The Focus view"; the compare arrow, Ref and the history are described with part 3.
 - **A part redrawn equals a full redraw**: a key's round corners are straight pieces (`strip::roundBox`), because Skia draws the
   curve of a round rect that a redraw cuts through a little differently (the lit A on the pill shines on the Master's key, so such
@@ -520,15 +520,16 @@ Nothing that could be set in the old menu is gone.
 
 ## The Focus view (24 Dec 2026, Mixer redesign part 6)
 
-The Mixer has views, chosen on its pill beside the name: **Console** (everything above) and **Focus**. Stage comes as part 7
-of the redesign. The Focus view keeps the channels as thin columns and shows the selected one large. Ilja picked the view in
+The Mixer has views, chosen on its pill beside the name: **Console** (everything above), **Focus** and **Stage** (part 7,
+"The Stage view"). The Focus view keeps the channels as thin columns and shows the selected one large. Ilja picked the view in
 the design's first round; what is listed as a choice below was made while building it.
 
 **The switch.** `MixerOpts::view` (`kConsole`, `kFocus`, `kStage`), one `TabTool` for each of `MixerOpts::kViews` views
 (`MixerPanel::viewButton`), `MixerPanel::setView`; `view()` is -1 while Level meters is on. Level meters stays the switch it
 was and stands over the views: it goes off when a view is chosen, and switched off by its own button it gives the last view
 back. The view is saved (`window.mixerView`: `view`, and `picture` for a Mixer whose channels show none). Commands:
-`mix.view.console`, `mix.view.focus`.
+`mix.view.console`, `mix.view.focus`, `mix.view.stage`. A view that shows channels scrolls to the selected one when it is
+chosen (`MixerPanel::fShowTrack`, `StripsArea::laidOut`).
 
 **The thin channels** (`MixerPanel::kSlimW`, 42 points): the name key in two lines (number, name), the level with the fader,
 the volume, M and S, and the peak and turn-down bar as the settings have them. They are the same `MixerStrip`s with
@@ -564,3 +565,66 @@ parts are made again only when the channel, its list of effects or the returns c
 The picture gets the channel's meter lines from `MixerStrip::meter`. Dials that a lane or a modulator moves follow at most
 31 times a second while the song plays; a modulated one goes on moving while the song stands, as in the devices (`tick`,
 only while such a dial shows). Otherwise nothing is drawn while the song stands.
+
+## The Stage view (24 Dec 2026, Mixer redesign part 7)
+
+A room with the listener in it, and every channel as a ball where it is heard from. How it sounds is in
+[docs/stage-space.md](../stage-space.md); this is the picture and the hand. Ilja picked the view in the design's rounds; what
+is listed under "Chosen while building it" was decided here.
+
+**What stands where.** The room, the selected channel as a whole strip, a panel for that channel and for the room, the
+Master. In a narrow window the strip goes first (its fader's work is done by dragging), then the panel; a low one leaves
+out the lanes, then the test sound; the bars turn into drop-downs. Files: `mixer/stage.{h,cpp}` (`StagePane`, the room),
+`mixer/stage_panel.cpp` (`StagePanel` and what the Mixer does for the Stage), `mixer/stage_song.{h,cpp}` (places,
+placements, rooms and moves in the song, no drawing), `mixer/room_cam.h` (the camera).
+
+**Space off** is the first state of every song: the picture shows pan (sideways) and level (nearer is louder), nothing is
+added to the sound, and a dragged ball changes just these two. **Space on** puts the song into the room. The first time every
+sound is placed "As mixed", with no pan and no volume changed; kick, bass and sub stay dry and in front, as flat discs.
+
+**The bars.** Space; the rooms (Booth, Studio, Club, Hall, Church, Open air: a click turns Space on too); Outside, Inside,
+Top; zoom. Under them the walls, the ready-made placements (As mixed, Around you, Band on stage, Wall of sound, Wide open;
+the one that fits the places now is lit, else "By hand") and Echoes (where the first echoes of the picked sound meet the
+walls). Another room takes every place and every move along, scaled to its size. In the lower right corner the test sound:
+play, its sound, Goes round, and a marker that can be dragged; it stops when the Stage closes.
+
+**The hand.** A click picks a sound. A drag moves it on its own height, Alt-drag moves it up and down, from Inside a drag
+turns it round the head. It stops 15 cm before a wall. The pan follows the place (x / distance) and, while "Fader moves it"
+is on, so does the volume: twice as far away is 6 dB quieter. All of it is one undo step. While it is dragged only the engine
+hears it, the song is written when the hand lets go (`StagePane::turn`, `Drag::light`); a sound with a lane on one of these
+goes through the song at every step, because the lane has to be switched off. A drag on the ground turns the room, the wheel
+zooms, a double-click puts the camera back.
+
+**The other way round** (`MixerPanel::along...`): a volume or a pan moved anywhere in the app (any Mixer view, linked
+channels, a controller, a device's strip) moves the place in the same undo step. Distance times volume stays the same, a
+pan turns the sound round the listener. Where a wall stops it, the song keeps where the volume would have put it (`sp.fk`,
+`sp.fd`), so the same fader brings it back. A place with a lane of its own is left alone.
+
+**A move through the song** is three lanes, `t:TRACK:sx|sy|sz`, like any other automation; they show under the room and in
+the arrangement (a click on one there shows it). Draw a path: a line on the floor becomes one round of 1 to 16 bars at an
+even pace, over the loop or from the bar at the playhead, repeated to the song's end or not. Record: grab the sound and move
+it; the song starts if it stands, the loop's jump begins a new pass, letting go ends it. The app's own automation recording
+takes a drag in the room the same way. Each is one undo step, Clear takes the lanes out.
+
+**Groups and returns.** A group's channels stand in the room by themselves; "In the room" on the group makes it one sound
+and one ball. Returns have no place.
+
+**Saved with the song**: `S.space` (docs/stage-space.md, plus `pbars` and `prep`, a path's length and Repeat) and a
+track's `sp` (plus `fol`, "Fader moves it", and `fk`, `fd`). **Saved in the settings** (`window.mixerView`): the camera and
+Echoes. The test sound is not saved; it stops with the Stage, whatever hides it.
+
+**What it costs.** `StagePane` paints itself. Floor and walls are one kept picture, the lanes another; a level redraws the
+circle round its ball, and only when it changed by 1/28; the playhead is the window's overlay. Levels and moves follow the
+Mixer's meter step; it asks for frames of its own only while a room or a placement glides (0.35 s) and while the test sound
+goes round. Names that would lie on others are left out, the pointer on a ball shows its own. Measured with
+`fortuan_native_mixer_test --view 0|1|2` (CPU raster, noisy container): Console 389 ms of drawing a second while playing,
+Focus 326, Stage 232 with Space off, 258 with it on, 264 from inside. A frame while a sound is dragged: 13 ms.
+
+**Tests**: `tests/mixer_stage_checks.h`, alone with `fortuan_native_mixer_test --only stage`. Round shapes cut by the edge
+of a partial redraw may differ by a shade, so its comparison of partial and full redraws allows 24 of 255.
+
+**Chosen while building it**: "As mixed" orders the sounds by loudness as well as by dB (most channels of a song are about
+equally loud and would stand in one heap); many sounds have smaller balls; open air is drawn as 24 by 24 m; placements leave
+the pans alone; Amount and Tail are heard when the hand lets go, because the ring is built anew; Cables goes back to the
+Console, since no channels stand here for them; mix A and B share the places, a switch changes the volumes and leaves the
+sounds where they are.

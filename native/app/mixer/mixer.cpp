@@ -1597,7 +1597,7 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
                            },
                            "Mixer history: every move made on the Mixer, newest first. Click a line to go back to it."});
   fMetersBtn = tab->addTool({"Level meters", toolLevels, [this] { opts.meters = !opts.meters; optsChanged(); }, "Level meters view: every channel's level, peak and average, and the loudness of the mix"});
-  fCableBtn = tab->addTool({"Cables", tabIconCables, [this] { setCables(!opts.cables); },
+  fCableBtn = tab->addTool({"Cables", tabIconCables, [this] { if (stageView()) { setView(MixerOpts::kConsole); setCables(true); } else setCables(!opts.cables); },
                             "Cables: show the sends, group outputs and sidechains as cables under the channels. Drag from the dot under a channel to make a new one."});
   fVolBtn = tab->addTool({"Output volume", toolSpeaker, [this] { openVolume(); }, "Output volume: how loud your speakers or headphones are"});
   // At the pill's end, between the gear and the X: A and B, the square arrow that opens the compare bar, and Ref.

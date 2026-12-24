@@ -248,9 +248,14 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     char num[40];
     std::snprintf(num, sizeof num, "%.6g", live);
     fArr->engine().params("[{\"n\":\"" + tr.id + "\",\"k\":\"" + k + "\",\"v\":" + num + "}]");
+    const bool pan = std::string(k) == "pan";
+    fArr->mixer()->alongBegin(t);  // a sound in the Stage's room goes along
+    if (commit) {
+      s->label((pan ? "Pan " : "Volume ") + tr.name);
+      s->setTrackNum(t, k, v);
+    }
+    fArr->mixer()->along(t, pan ? -9 : v, pan ? v : -9, commit ? 2 : 0);
     if (!commit) return;
-    s->label(std::string(std::string(k) == "pan" ? "Pan " : "Volume ") + tr.name);
-    s->setTrackNum(t, k, v);
     fArr->edited(false);
   };
   fDevices->trackNow = [this](int t, double v, double p) {

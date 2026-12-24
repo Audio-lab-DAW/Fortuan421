@@ -501,6 +501,7 @@ class MixerPanel : public View {
   // ---- the Stage view (mixer/stage.h, docs/native-ui/mixer.md)
   bool stageView() const { return view() == MixerOpts::kStage; }
   bool wideView() const { return focusView() || stageView(); }  // one large panel fills what the channels leave: any width goes
+  Button* cablesButton() const { return fCableBtn; }
   StagePane* stagePane() const { return fStage; }
   StagePanel* stagePanel() const { return fSide; }
   int takeShown() { return std::exchange(fShowTrack, -1); }  // the channel to scroll to after another view was chosen

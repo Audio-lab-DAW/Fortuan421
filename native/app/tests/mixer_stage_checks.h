@@ -40,6 +40,8 @@ inline void mixerStageChecks(MixRig& R) {
   const MO keep = M->opts;
   const float width0 = M->savedWidth(), height0 = M->panelHeight();
   const SkPoint place0 = M->place();
+  // the history of the whole test is at its limit of 64 MB, where a new step takes an old one out: steps could not be counted
+  const_cast<fm::Store&>(S->history()).setLimits(256u << 20, 0);
   const size_t undo0 = undos();
   std::vector<bool> folds;
   for (const auto& t : S->tracks) folds.push_back(t.fold);
@@ -304,6 +306,12 @@ inline void mixerStageChecks(MixRig& R) {
     R.settle(0.1);
     check(undos() == u + 1 && near(dist(k) * S->tracks[(size_t)k].vol, d0 * v0, 0.03 * d0 * v0) && S->tracks[(size_t)k].vol < v0, "a volume knob anywhere else moves it as well, one undo step");
     undoTo(u);
+    A->touchParam(k, "vol", v0, 0);
+    for (int i = 1; i <= 5; ++i) { A->touchParam(k, "vol", v0 * (1 - 0.05 * i), 1); R.frame(); }
+    A->touchParam(k, "vol", v0 * 0.75, 2);
+    R.settle(0.1);
+    check(undos() == u + 1 && near(dist(k) * S->tracks[(size_t)k].vol, d0 * v0, 0.03 * d0 * v0) && S->tracks[(size_t)k].vol < v0 * 0.8, "so does the volume in the track's header");
+    undoTo(u);
   }
 
   std::sort(dragMs.begin(), dragMs.end());
@@ -331,6 +339,7 @@ inline void mixerStageChecks(MixRig& R) {
       if (g == group && i != group && S->tracks[(size_t)i].kind != "group") ++inside;
     }
     check(S->placed(group) && P->sounds() == n - inside + 1, "a group in the room is one ball instead of its " + std::to_string(inside) + " channels");
+    check(near(Q->heightSlider()->value(), (S->place(group).z + 1.2 - .15) / (P->room().h - .3), 0.02), "the panel says how high it stands, not where it came from");
     R.shot("stage-group");
     undoTo(u);
     M->selectOnly(k);
@@ -474,6 +483,15 @@ inline void mixerStageChecks(MixRig& R) {
     check(!P->testing() && E.roomTests == m + 1, "leaving the Stage stops it");
     M->setView(MO::kStage);
     R.settle(0.3);
+    P->setTest(true);
+    M->opts.meters = true;
+    M->optsChanged();
+    R.settle(0.2);
+    check(P->hidden() && !P->testing(), "so do the Level meters over it");
+    M->opts.meters = false;
+    M->optsChanged();
+    R.settle(0.2);
+    check(!P->hidden() && M->stageView(), "and without them the Stage is back");
   }
 
   // ------------------------------------------------------------------------------------------ the camera
@@ -583,10 +601,14 @@ inline void mixerStageChecks(MixRig& R) {
   }
 
   // ------------------------------------------------------------------------------------------ and back
-  M->setView(MO::kConsole);
+  { const SkRect r = M->cablesButton()->winRect(); R.click(r.centerX(), r.centerY(), 1, 0); }
+  R.settle(0.2);
+  check(M->view() == MO::kConsole && M->opts.cables, "Cables goes to the Console: no channels stand in the Stage for them");
+  M->setCables(false);
   R.settle(0.2);
   check(P->hidden() && Q->hidden() && (int)shown().size() == before, "back in the Console every channel shows again (" + std::to_string(shown().size()) + " of " + std::to_string(before) + ")");
   while (undos() > undo0 && S->undo()) {}
+  const_cast<fm::Store&>(S->history()).setLimits(64u << 20, 0);
   for (size_t i = 0; i < folds.size() && i < S->tracks.size(); ++i) if (S->tracks[i].fold != folds[i]) S->setFold((int)i, folds[i]);
   A->edited(true);
   M->opts = keep;
