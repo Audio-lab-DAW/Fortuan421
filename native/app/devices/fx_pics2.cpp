@@ -1918,7 +1918,9 @@ void shapePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   if (vs && vshape::start(a.s) == vshape::Start::Hits) {  // a hit counts above this level
     const float y = levelY(g, v("thr", -24));
     hline(c, y, g.L, g.R, stroke(withAlpha(kAmber, .6f), 1, true, 2, 3));
-    text(c, a, "hits above " + fmt("%.0f dB", v("thr", -24)), g.L + 3, y < g.T + 14 ? y + 10 : y - 4, withAlpha(kAmber, .85f), 8);
+    auto away = [&](double at) { return std::fabs(g.y(shapeAt(P, smooth, at)) - y); };  // its words stand at the end the curve leaves free
+    const bool right = away(.85) > away(.15);
+    text(c, a, "hits above " + fmt("%.0f dB", v("thr", -24)), right ? g.R - 8 : g.L + 3, y < g.T + 14 ? y + 10 : y - 4, withAlpha(kAmber, .85f), 8, right ? 2 : 0);
   }
 }
 
