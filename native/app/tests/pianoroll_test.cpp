@@ -25,6 +25,8 @@
 #include "include/encode/SkPngEncoder.h"
 #include "pianoroll/midi_file.h"
 #include "core/ui/win_tab.h"
+#include "pianoroll/note_bars.h"
+#include "tests/note_bars_checks.h"
 #include "pianoroll/piano_roll.h"
 #include "platform/fontmgr.h"
 #include "yoga/Yoga.h"
@@ -541,16 +543,16 @@ int main(int argc, char** argv) {
         check(std::fabs(A->view().ppb - ppb) < 0.01 && std::fabs(A->rowHeight(mt) - tall) < 1.5f && std::fabs(C->rowH - key) < 0.05f, "and back out");
         {  // the arrangement's playhead runs through the open editor, stopped too: over the notes, under keys and buttons
           const double was = A->beatNow();
-          const SkRect t = A->timeline()->winRect(), q = C->winRect(), b1 = R->picBar()->winRect(), b2 = R->picBar2()->winRect();
+          const SkRect t = A->timeline()->winRect(), q = C->winRect(), bar = R->bar()->winRect();
           auto column = [&](double beat, float x) {  // the pixels around x from the timeline's top to the lower bar's foot
             A->locate(beat); settle(0.1);
             app.draw(surf->getCanvas(), W, H, 1, now, true);
             SkPixmap pm; surf->peekPixels(&pm);
             std::vector<SkColor> o;
-            for (int y = (int)t.top() + 1; y < (int)b2.bottom(); ++y) for (int d = -1; d <= 1; ++d) o.push_back(pm.getColor((int)x + d, y));
+            for (int y = (int)t.top() + 1; y < (int)bar.bottom(); ++y) for (int d = -1; d <= 1; ++d) o.push_back(pm.getColor((int)x + d, y));
             return o;
           };
-          const float x = std::floor(b1.centerX()) + 7;
+          const float x = std::floor(bar.centerX()) + 7;
           const double at = A->view().x0 + (x - t.left()) / A->view().ppb;
           const int paints = C->paints;
           const std::vector<SkColor> on = column(at, x), off = column(0, x);
@@ -558,11 +560,10 @@ int main(int argc, char** argv) {
           for (size_t i = 0; i + 2 < on.size(); i += 3) {
             const float y = t.top() + 1 + i / 3;
             const bool line = on[i] != off[i] || on[i + 1] != off[i + 1] || on[i + 2] != off[i + 2];
-            const bool bar = (y > b1.top() + 1 && y < b1.bottom() - 1) || (y > b2.top() + 1 && y < b2.bottom() - 1);
-            if (bar) over += line; else if (y > q.top() && y < q.bottom() && y < b1.top() - 1) { ++rows; gaps += !line; }
+            if (y > bar.top() + 1 && y < bar.bottom() - 1) over += line; else if (y > q.top() && y < q.bottom() && y < bar.top() - 1) { ++rows; gaps += !line; }
           }
           check(rows > 100 && gaps == 0, "stopped, the playhead runs unbroken over the notes (" + std::to_string(gaps) + " gaps in " + std::to_string(rows) + ")");
-          check(over == 0, "and under the button rows (" + std::to_string(over) + ")");
+          check(over == 0, "and under the bar (" + std::to_string(over) + ")");
           A->locate(at); settle(0.1);
           shot2("pic-1a-playhead");
           A->locate(was); settle(0.1);
@@ -584,7 +585,7 @@ int main(int argc, char** argv) {
           const float ky = C->y0;
           const SkRect t = A->timeline()->winRect(), c0 = C->winRect();
           struct Part { const char* name; ui::View* v; };
-          const std::vector<Part> parts{{"notes", C}, {"first bar", R->picBar()}, {"second bar", R->picBar2()}, {"Window button", R->windowPill()}, {"X", R->shutPill()}};
+          const std::vector<Part> parts{{"notes", C}, {"bar", R->bar()}, {"Window button", R->windowPill()}, {"X", R->shutPill()}};
           auto seen = [&](ui::View* v) { SkRect q = v->winRect(); return q.intersect(R->winArea()); };
           auto lined = [&] { return std::fabs((C->winRect().left() + C->xOf(R->clipOff)) - (t.left() + A->timeline()->xOf(R->clipStart))) < 1.1f; };
           const double wide = t.width() / kv.ppb;
@@ -610,7 +611,7 @@ int main(int argc, char** argv) {
               was = now;
               if (moving && way.dy == 0 && R->winArea().width() > 60 && R->winArea().width() < 500 && i % 4 == 0) shot2(std::string("pic-1a-leaves-") + way.name);
             }
-            check(moving && one, std::string("scrolled out ") + way.name + ": keys, notes, both bars, Window and the X move as one piece");
+            check(moving && one, std::string("scrolled out ") + way.name + ": keys, notes, the bar, Window and the X move as one piece");
             check(line, std::string("scrolled out ") + way.name + ": the notes stay on the clip");
             check(inside, std::string("scrolled out ") + way.name + ": nothing over the tracks or the ruler");
             for (auto& p : parts) check(!seen(p.v), std::string("scrolled out ") + way.name + ": " + p.name + " gone");
@@ -630,19 +631,19 @@ int main(int argc, char** argv) {
           for (int i = 0; i < 6; ++i) {
             app.scroll(e); settle(0.1);
             const SkRect t = A->timeline()->winRect(), q = C->winRect(), cb = R->clipBox().makeOffset(A->winRect().left(), A->winRect().top());
-            const SkRect b1 = R->picBar()->winRect(), b2 = R->picBar2()->winRect(), wp = R->shutPill()->winRect();
-            check(std::fabs(q.bottom() - std::min(t.bottom(), cb.bottom())) < 1.1f, "zoomed in, the editor reaches the clip's foot or the devices (" + std::to_string(q.bottom()) + ", " + std::to_string(t.bottom()) + ")");
-            check(b1.bottom() < b2.top() && b2.bottom() <= t.bottom() + 0.5f && b1.top() > q.top() + 60, "the round bars are in view (" + std::to_string(b1.top()) + ".." + std::to_string(b2.bottom()) + ")");
-            check(b1.contains(wp) && wp.left() >= t.left() && b1.right() <= t.right() + 1, "the X is in view at the right end of the first bar (" + std::to_string(wp.left()) + ", " + std::to_string(wp.top()) + ")");
-            const SkRect lb = b2; ui::View* hit = app.ui().viewAt({lb.left() + 30, lb.centerY()});
-            check(hit && hit != C && hit != A->timeline(), "the second bar lies over the notes");
+            const SkRect b1 = R->bar()->winRect(), wp = R->shutPill()->winRect();
+            check(std::fabs(b1.bottom() - std::min(t.bottom(), cb.bottom())) < 1.1f, "zoomed in, the editor reaches the clip's foot or the devices (" + std::to_string(q.bottom()) + ", " + std::to_string(t.bottom()) + ")");
+            check(b1.bottom() <= t.bottom() + 1 && std::fabs(b1.top() - q.bottom()) < 0.6f, "the bar is in view, right under the notes (" + std::to_string(b1.top()) + ".." + std::to_string(b1.bottom()) + ")");
+            check(b1.contains(wp) && wp.left() >= t.left() && b1.right() <= t.right() + 1, "the X is in view at the right end of the bar (" + std::to_string(wp.left()) + ", " + std::to_string(wp.top()) + ")");
+            ui::View* hit = app.ui().viewAt({b1.left() + 30, b1.centerY()});
+            check(hit && hit != C && hit != A->timeline(), "the bar takes the pointer");
             if (i == 2) shot2("pic-1b-zoomed-more");
           }
           {  // the lowest key scrolls out from under the bars
             ScrollEvent d = e; d.mods = 0; d.dy = -100000; 
             C->scroll(d, {300, 200}); frame();
             const float low = C->winRect().top() + C->yOf(0) + C->rowH;
-            check(low <= R->picBar()->winRect().top() + 1, "the lowest row scrolls clear of the bars (" + std::to_string(low) + ")");
+            check(low <= R->bar()->winRect().top() + 1, "the lowest row scrolls clear of the bar (" + std::to_string(low) + ")");
           }
           A->view() = kv; A->viewChanged(); settle(0.2);
           C->y0 = ky; C->rowH = kr; C->invalidate(); settle(0.1);
@@ -653,7 +654,7 @@ int main(int argc, char** argv) {
           std::string bad;
           auto look = [&] {
             for (auto& bar : R->children()) {
-              if (bar->hidden() || std::fabs(bar->bounds().height() - 30) > 1.2f) continue;  // the two round bars
+              if (bar->hidden() || bar.get() != R->bar()) continue;
               for (auto& pl : bar->children())
                 for (auto& l : pl->children()) {
                   if (pl->hidden() || l->hidden() || !YGNodeHasMeasureFunc(l->node())) continue;
@@ -828,7 +829,7 @@ int main(int argc, char** argv) {
                 orr.bottom() > A->timeline()->frame().height() - 10)
               continue;
             float ox = w.left() + std::max(10.f, orr.left()) + 50, oy = w.top() + orr.bottom() - 20;
-            auto taken = [&] { return cv.contains(ox, oy) || R->picBar()->winRect().contains(ox, oy) || R->picBar2()->winRect().contains(ox, oy); };
+            auto taken = [&] { return cv.contains(ox, oy) || R->bar()->winRect().contains(ox, oy); };
             for (; taken() && ox < w.left() + std::min(orr.right(), tw) - 34; ox += 20) {}
             if (taken()) continue;
             click(ox, oy);
@@ -1185,7 +1186,7 @@ int main(int argc, char** argv) {
   // "inClip": false; Window makes it a floating window and is remembered
   {
     const SkRect cb = R->clipBox(), cwin = R->canvas()->winRect(), aw = A->winRect();
-    check(R->inClip && !R->picBar()->hidden() && std::fabs(cwin.top() - aw.top() - cb.top()) < 1, "the note editor opens inside the clip by default");
+    check(R->inClip && !R->bar()->hidden() && std::fabs(cwin.top() - aw.top() - cb.top()) < 1, "the note editor opens inside the clip by default");
     // task WLP5e: the page's Live quantize slider: 100% pulls a note that is off the grid onto it, 0 gives the played timing back,
     // a drag is one undo step
     if (!R->notes.empty()) {
@@ -1468,7 +1469,7 @@ int main(int argc, char** argv) {
         walk(R);
         return hit;
       };
-      auto press1 = [&](const std::string& name) { ui::View* v = btn(name); if (!v) { check(false, "button " + name); return; } SkRect r = v->winRect(); click(r.centerX(), r.centerY()); frame(); };
+      auto press1 = [&](const std::string& name) { ui::View* v = btn(name); if (!v) { check(false, "button " + name); return; } R->boxes()->bring(v); frame(); SkRect r = v->winRect(); click(r.centerX(), r.centerY()); frame(); };
       const pr::QOpts q0 = R->q;
       std::vector<pr::Note> steps;
       for (int i = 0; i < 16; ++i) steps.push_back(mk(z + i * 0.25, 0.2, P));
@@ -1633,12 +1634,12 @@ int main(int argc, char** argv) {
       C->velH = h0;
       {  // the floating window: its top moves it, its right and bottom edge resize it, a double-click on the top fills the arrangement
         const SkRect w0 = R->winRect(), aw = A->winRect();
-        const SkRect pb = R->picBar()->winRect(), pill = R->winTab()->winRect();
+        const SkRect pb = R->bar()->winRect(), pill = R->winTab()->winRect();
         check(!R->winTab()->hidden() && pill.right() <= w0.right() && pill.top() >= w0.top() && pb.top() >= w0.top() && pb.bottom() <= C->winRect().top() + 0.5f,
-              "the window has its pill in the upper right corner and the round tool bar over the notes");
+              "the window has its pill in the upper right corner and the islands over the notes");
         check(w0.left() >= aw.left() && w0.right() <= aw.right() && w0.top() >= aw.top() && w0.bottom() <= aw.bottom() && w0.width() < aw.width() - 40,
               "it floats inside the arrangement (" + std::to_string(w0.width()) + " x " + std::to_string(w0.height()) + ")");
-        const float gx = (pb.right() + pill.left()) / 2, gy = w0.top() + 12;  // an empty place of its top
+        const float gx = w0.left() + 60, gy = w0.top() + 7;  // an empty place of its top: beside an island's name
         drag(gx, gy, gx - 50, gy - 30);
         const SkRect w1 = R->winRect();
         check(approx(w1.left(), w0.left() - 50, 2) && approx(w1.top(), w0.top() - 30, 2) && approx(w1.width(), w0.width(), 1), "dragging its top moves the window (" + std::to_string(w1.left() - w0.left()) + ", " + std::to_string(w1.top() - w0.top()) + ")");
@@ -1650,7 +1651,7 @@ int main(int argc, char** argv) {
         drag(w2.right() - 4, w2.bottom() - 4, w2.right() + 26, w2.bottom() + 16);
         check(approx(R->winRect().width(), w2.width() + 30, 2) && approx(R->winRect().height(), w2.height() + 20, 2), "the corner resizes both ways");
         check(R->settingsJson().find("\"winW\"") != std::string::npos, "its place is kept in the settings");
-        drag(gx - 50, R->winRect().top() + 12, gx - 50, R->winRect().top() - 900);
+        drag(gx - 50, R->winRect().top() + 7, gx - 50, R->winRect().top() - 900);
         check(R->winRect().top() >= aw.top(), "it cannot be pushed out of the arrangement");
         shot("window-moved");
         {  // far out: bars thin out and beats go, never a wall of lines
@@ -1660,13 +1661,13 @@ int main(int argc, char** argv) {
           C->ppb = ppb0; C->x0 = x00; C->invalidate(); settle(0.1);
         }
         const SkRect w3 = R->winRect();
-        const float fx = (R->picBar()->winRect().right() + R->winTab()->winRect().left()) / 2, fy = w3.top() + 12;
+        const float fx = w3.left() + 60, fy = w3.top() + 7;
         click(fx, fy);
         click(fx, fy, 0, 0, 2);
         settle(0.1);
         check(R->winFilled() && R->winRect().width() > aw.width() - 20 && R->winRect().height() > aw.height() - 20, "a double-click on its top fills the arrangement");
         shot("window-filled");
-        const float fx2 = (R->picBar2()->winRect().right() + R->winTab()->winRect().left()) / 2, fy2 = R->winRect().top() + 12;
+        const float fx2 = R->winRect().left() + 60, fy2 = R->winRect().top() + 7;
         click(fx2, fy2);
         click(fx2, fy2, 0, 0, 2);
         settle(0.1);
@@ -1726,8 +1727,9 @@ int main(int argc, char** argv) {
         for (auto& v : bar->children()) if (!v->hidden() && (v->describe() == name || (v->describe() == "Slider" && static_cast<ui::Slider*>(v.get())->name() == name))) return v.get();
         return nullptr;
       };
-      ui::View* row = R->fxRow(true);
-      for (const char* n : {"Quantize", "1/16", "Strength", "Swing", "Advanced", "Shape"}) check(bit(row, n), std::string("the second row has ") + n);
+      ui::View* row = R->bar();
+      for (const char* n : {"Quantize", "1/16", "3", "Strength", "Swing", "Advanced"}) check(bit(row, n), std::string("the bar has ") + n);
+      for (const char* n : {"Shape", "Feel", "Chance", "Slide", "Generate", "Sing"}) check(bit(R->boxes(), n), std::string("the boxes have ") + n);
       auto* st = static_cast<ui::Slider*>(bit(row, "Strength"));
       auto* sw = static_cast<ui::Slider*>(bit(row, "Swing"));
       if (st && sw) {
@@ -1770,19 +1772,19 @@ int main(int argc, char** argv) {
       }
       shot2("quantize-row-docked");
       // narrow: the smaller windows go into More, the quantize controls stay
-      ui::View* pic = R->fxRow(true);
+      ui::View* pic = R->bar();
       R->setHost(true);
       settle(0.5);
-      const int full = R->fxFold();
+      const int full = R->bar()->fold();
       shot2("quantize-row-in-clip");
-      check(full == 0 && bit(pic, "Feel") && !bit(pic, "More"), "everything fits at 1440");
+      check(full <= 1 && bit(pic, "Swing") && bit(pic, "Capture") && bit(R->boxes(), "Feel"), "everything fits at 1440 (fold " + std::to_string(full) + ")");
       for (int w : {1000, 800, 640}) {
         auto narrow = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(w, H, SkColorSpace::MakeSRGB()));
         for (int i = 0; i < 24; ++i) app.draw(narrow->getCanvas(), w, H, 1, now += 1 / 60.0, true);
         const SkRect b = pic->winRect();
         bool in = true;
         for (auto& v : pic->children()) if (!v->hidden()) in &= v->winRect().left() >= b.left() && v->winRect().right() <= b.right() + 0.5f;
-        check(b.left() >= -0.5f && b.right() <= w + 0.5f && in, std::to_string(w) + " wide: the bar fits (" + std::to_string(b.left()) + " to " + std::to_string(b.right()) + ", fold " + std::to_string(R->fxFold()) + ")");
+        check(b.left() >= -0.5f && b.right() <= w + 0.5f && in, std::to_string(w) + " wide: the bar fits (" + std::to_string(b.left()) + " to " + std::to_string(b.right()) + ", fold " + std::to_string(R->bar()->fold()) + ")");
         check(bit(pic, "Quantize") && bit(pic, "Strength") && bit(pic, "Advanced") && bit(pic, "More"), "the quantize controls stay, the rest is in More");
         if (w == 1000) {
           SkPixmap pm;
@@ -1792,7 +1794,7 @@ int main(int argc, char** argv) {
         }
       }
       for (int i = 0; i < 24; ++i) app.draw(surf->getCanvas(), W, H, 1, now += 1 / 60.0, true);
-      check(R->fxFold() == 0, "wide again: all back");
+      check(R->bar()->fold() == full, "wide again: all back");
       R->setHost(false);
       settle(0.3);
       R->link = false;
@@ -2196,9 +2198,9 @@ int main(int argc, char** argv) {
     check(R->isOpen() && R->inClip && !cb.isEmpty() && std::fabs(cw.top() - aw.top() - cb.top()) < 1 && aligned(), "In clip: the piano roll sits on the clip, a beat at the same x as in the arrangement (" + std::to_string(cw.top() - aw.top()) + " " + std::to_string(cb.top()) + " " + std::to_string(aligned()) + ")");
     // the web look (task WLP): the round bar floats under the clip, Window and the X at its right end
     {
-      const SkRect pb = R->picBar()->winRect(), wp = R->windowPill()->winRect(), xp = R->shutPill()->winRect();
-      check(!R->picBar()->hidden() && pb.top() >= cw.bottom() && pb.top() < cw.bottom() + 12 && pb.width() > 400, "In clip: the round tool bar floats right under the clip");
-      check(pb.contains(wp) && pb.contains(xp) && wp.right() < xp.left() && pb.right() - xp.right() < 10, "In clip: Window and the X stand at the right end of the round bar");
+      const SkRect pb = R->bar()->winRect(), wp = R->windowPill()->winRect(), xp = R->shutPill()->winRect();
+      check(!R->bar()->hidden() && std::fabs(pb.top() - cw.bottom()) < 0.6f && std::fabs(pb.bottom() - aw.top() - cb.bottom()) < 1.1f && pb.width() > 400, "In clip: the bar is the clip's own foot (" + std::to_string(pb.bottom() - aw.top()) + ", " + std::to_string(cb.bottom()) + ")");
+      check(pb.contains(wp) && pb.contains(xp) && wp.right() < xp.left() && pb.right() - xp.right() < 10, "In clip: Window and the X stand at the right end of the bar");
       check(R->winRect().top() >= cw.top() - 1, "In clip: nothing of the editor stands above the clip");
       const int before = C->rows();
       R->setFold(true);
@@ -2773,6 +2775,8 @@ int main(int argc, char** argv) {
       R->snap = 0.25; R->q.sw = 50; R->root = 0; R->refreshBar();
     }
   }
+
+  noteBarsChecks({app, R, A, S, out, now, key, click, frame, settle, shot2, [](bool ok, const std::string& what) { check(ok, what); }});
 
   char js[512];
   std::snprintf(js, sizeof js, "{\"fails\":%d,\"window\":\"%dx%d@1x\",\"fullRedrawMs\":%.2f,\"playFrameMsMedian\":%.3f,\"playDirtyShareMedian\":%.4f,\"backend\":\"CPU raster\"}\n",

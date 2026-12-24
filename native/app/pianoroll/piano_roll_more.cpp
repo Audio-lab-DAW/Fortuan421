@@ -12,6 +12,7 @@
 #include "edits.h"
 #include "frame/json.h"
 #include "arrange/takes.h"
+#include "pianoroll/note_bars.h"
 #include "pianoroll/piano_roll.h"
 #include "yoga/Yoga.h"
 
@@ -123,8 +124,7 @@ void setFlow(View* v) {
   YGNodeStyleSetWidthAuto(v->node());
   YGNodeStyleSetHeightAuto(v->node());
 }
-// in clip: the gap and the two round bars under it (the page's pic.css)
-constexpr float kPicGap = 5, kPicBarH = 30, kPicH = 120, kPicBars = kPicBarH * 2 + 4;  // kPicH: the least box height (the track grows to fit)
+constexpr float kPicH = 120;  // in clip: the least box height (the track grows to fit)
 }  // namespace
 
 void PianoRoll::setHost(bool clip) {
@@ -142,6 +142,7 @@ void PianoRoll::setHost(bool clip) {
   waveTouch();
   if (window()) window()->invalidateWin(winArea().makeOutset(18, 18));  // where it was
   hostLook();
+  if (was != clip && isOpen()) startFold();
   fCanvas->foot = 0;
   fCanvas->foldCalc();
   refreshBar();
@@ -156,6 +157,7 @@ void PianoRoll::setHost(bool clip) {
 void PianoRoll::rowFollow() {
   const bool on = inClip && !clipId.empty() && !hidden();
   fS->picFollow(on ? track : -1, on ? clipId : std::string());
+  if (!on || fS->picMoving()) fTrackBoxes->setHidden(true);  // they come when the track has grown
 }
 
 void PianoRoll::coverClip(std::vector<SkRRect>& out) const {
@@ -169,11 +171,7 @@ void PianoRoll::coverClip(std::vector<SkRRect>& out) const {
     for (const SkRect& b : {fCanvas->velBtn(), fCanvas->viewBtn()})
       if (!b.isEmpty()) put(SkRect::MakeXYWH(c.left() + b.left() * s, c.top() + b.top() * s, b.width() * s, b.height() * s));
   }
-  for (const View* b : {(const View*)fPicBar, (const View*)fFx[1].bar}) {
-    if (!b || b->hidden()) continue;
-    if (clips) put(b->winRect());
-    else out.push_back(SkRRect::MakeRectXY(b->winRect(), 16 * b->winScale(), 16 * b->winScale()));
-  }
+  put(fBar->winRect());
 }
 
 void PianoRoll::roomChanged(float w) {
@@ -183,6 +181,18 @@ void PianoRoll::roomChanged(float w) {
   fRoomW = w;
   fRoomH = h;
   place();
+}
+
+// the boxes inside the open track, under its own controls. While the row is cut by the view's top they stand at its edge
+void PianoRoll::placeTrackBoxes(float keysLeft) {
+  ArrHeaders* h = fS->headers();
+  const SkRect hr = h->winRect();
+  const float top = fS->rowTop(track) - fS->view().y0, foot = std::min(top + fS->rowHeight(track), h->bounds().height());
+  const float y = std::max(h->controlsFoot(track) + 6, 4.f), x = h->boxLeft(track);
+  const float w = std::min(h->bounds().width() - 21, keysLeft - hr.left() - 4) - x, room = foot - 8 - y;
+  const float ht = w < 120 || room < 40 ? 0 : fTrackBoxes->lay(w, room);
+  fTrackBoxes->setHidden(ht <= 0);
+  if (ht > 0) setAbs(fTrackBoxes, x, y, w, ht);
 }
 
 void PianoRoll::place() {
@@ -212,22 +222,14 @@ void PianoRoll::place() {
   const float outL = std::max(b.right(), b.left() + least) - least - tlL, outR = b.left() + least - tlR;
   const float outT = b.top() + full - leastH - tlT, outB = b.top() + leastH - bottom;
   const float dx = outL < 0 ? outL : std::max(0.f, outR), dy = outT < 0 ? outT : std::max(0.f, outB);
-  // the round bars stand under the clip; without room there they float over its foot (Ilja, 23 Dec 2026), and over the
-  // velocity lane's top edge rather than the lane
-  const float under = cT + H + kPicGap, lane = velLane && !stepClip ? std::min(fCanvas->laneH(), H * 0.6f) : 0;
-  float barT = std::min(under, bottom - 6 - kPicBars);
-  barT -= lane * std::clamp((under - barT) / (kPicGap + kPicBars), 0.f, 1.f);
-  const float foot = std::max(0.f, cT + H - lane - barT + 4);
-  fCanvas->foot = foot > 4 ? foot : 0;
-  // the round bars, centred under the clip, kept inside the arrangement; with too little room for one it reaches over the
-  // tracks, since Window and the X stand at its right end
-  const float barW = fPicBarW = picBarWidth();
-  foldFx(fFx[1], std::max(cR, tlR) - std::min(tlL - KW, cL));
-  auto barX = [&](float w) { return std::max(std::min((cL + KW + cR) / 2 - w / 2, tlR - w), std::min(tlL - KW, tlR - w)); };
-  const float bx = barX(barW), barW2 = fxBarWidth(), bx2 = barX(barW2);
-  // the overlay spans the canvas and the bars; it is transparent to the pointer elsewhere (hitSelf)
-  const float L = std::min({cL, bx, bx2}), R = std::max({cR, bx + barW, bx2 + barW2}), T = std::max(0.f, cT), top = cT - T;
-  const float B = std::max(cT + H, barT + kPicBars);
+  // the bar is the clip's foot, as wide as the clip; one too narrow for its keys has them reach over its neighbours
+  const float chH = H - kClipBar;  // the notes'
+  const float barW = fBar->layClip(cR - cL - KW, std::max(cR, tlR) - std::min(tlL - KW, cL));
+  const float bx = std::max(std::min(cL + KW, std::max(cR, tlR) - barW), std::min(tlL - KW, tlR - barW));
+  fCanvas->foot = 0;
+  // the overlay spans the canvas and the bar; it is transparent to the pointer elsewhere (hitSelf)
+  const float L = std::min(cL, bx), R = std::max(cR, bx + barW), T = std::max(0.f, cT), top = cT - T;
+  const float B = cT + H;
   YGNodeStyleSetPosition(node(), YGEdgeLeft, L + dx);
   YGNodeStyleSetPosition(node(), YGEdgeTop, T + dy);
   width(R - L);
@@ -255,10 +257,10 @@ void PianoRoll::place() {
   fPlacedH = full;
   fPicCut = cut;
   fPicZoom = k;
-  setAbs(fCanvas, cL - L, top, cW, H);
-  setAbs(fSteps, cL - L, top, cW, H);
-  setAbs(fPicBar, bx - L, barT - T, -1, kPicBarH);
-  setAbs(fFx[1].bar, bx2 - L, barT - T + kPicBarH + 4, -1, kPicBarH);
+  setAbs(fCanvas, cL - L, top, cW, chH);
+  setAbs(fSteps, cL - L, top, cW, chH);
+  setAbs(fBar, bx - L, top + chH, barW, kClipBar);
+  placeTrackBoxes(cL + ar.left() + dx);
   relayout();
   // the notes line up with the arrangement: same points per beat, a song beat at the same x
   const ArrView& v = fS->view();
@@ -853,7 +855,11 @@ std::string PianoRoll::settingsJson() const {
   j.set("noteSound", noteSound);
   j.set("link", link);
   j.set("host", inClip || fInClipAfter ? "clip" : "window");  // task WLP5b: new key; the old "inClip" (false in every settings folder) is ignored
-  j.set("fold", fold);
+  j.set("fold", fWinFold > 0);
+  j.set("foldKind", fWinFold);
+  frame::Json fo = frame::Json::object();
+  for (const auto& [id, m] : fFoldOf) fo.set(id, m);
+  j.set("clipFolds", fo);
   frame::Json t = frame::Json::object();
   t.set("sliceGrid", opts.sliceGrid);
   t.set("sliceStep", opts.sliceStep);
@@ -1023,7 +1029,12 @@ void PianoRoll::applySettings(const std::string& text) {
   if (const frame::Json* qj = j.find("q"); qj && qj->type == frame::Json::Obj) { pr::QLen none; quantFrom(qj->dump(), q, none); }
   if (const frame::Json* qs = j.find("quantSlots"); qs && qs->type == frame::Json::Obj)
     for (int i = 0; i < 4; ++i) qSlots[i] = qs->get(std::string(1, char('A' + i)));
-  fold = b("fold", fold);
+  fWinFold = b("fold", fWinFold > 0) ? std::clamp((int)j.getNum("foldKind", 2), 1, 2) : 0;
+  if (const frame::Json* fj = j.find("clipFolds"); fj && fj->type == frame::Json::Obj) {
+    fFoldOf.clear();
+    for (const auto& [id, m] : fj->o) if (fFoldOf.size() < 200) fFoldOf.push_back({id, std::clamp((int)m.n, 0, 2)});
+  }
+  if (!inClip) startFold();
   const frame::Json* hj = j.find("host");
   const bool clip = hj && hj->type == frame::Json::Str ? hj->s != "window" : inClip;
   if (clip != inClip) setHost(clip); else place();

@@ -1,9 +1,10 @@
 // Fortuan Native: the note editor as a floating window (Ilja, 23 Dec 2026: "like we had it in the web version", and a
 // real floating window, not a strip docked under the tracks). The same PianoRoll, the same round bars of icon buttons
 // the editor inside a clip has, now at the top of a window that stands over the arrangement:
-//   - a solid rounded body with the corner every window has, and the window pill inside its upper right corner
-//     (name of the clip, "In clip", the window's menu, X);
-//   - the pill, the bars' empty places and the window's rim move it; the right edge, the bottom edge and the corner
+//   - on top the glass islands with the keys (note_bars.h); the last one holds the window pill (name of the clip, "In
+//     clip", the window's menu, X). Between them the arrangement shows;
+//   - under them a solid rounded body: the notes, the boxes at the right, the hint line;
+//   - the pill, the islands' empty places and the window's rim move it; the right edge, the bottom edge and the corner
 //     between them resize it; a double-click on its top fills the arrangement, again goes back;
 //   - it stays inside the part of the arrangement that is in the clear (never under the devices or the transport bar),
 //     and where it stands is kept in the settings ("winX" .. "winH").
@@ -18,13 +19,15 @@
 #include "core/ui/win_tab.h"
 #include "include/core/SkRRect.h"
 #include "pianoroll/piano_roll.h"
-#include "pianoroll/pic_look.h"
+#include "core/ui/materials.h"
+#include "pianoroll/note_bars.h"
 #include "yoga/Yoga.h"
 
 namespace fn::ui {
 
 namespace {
-constexpr float kPad = 8, kTop = 6, kBarH = 30, kRowGap = 4, kSide = 6, kFoot = 8, kMinH = 240, kKeep = 6;
+constexpr float kSide = 6, kFoot = 8, kMinH = 300, kKeep = 6, kIsleGap = 6;  // kFoot: how far up the bottom edge can be taken
+constexpr float kIn = 7, kHint = 22, kColumn = 190, kMinW = 620;           // the body: around the notes, its hint line, the boxes
 void setAbs(View* v, float l, float t, float w, float h) {
   YGNodeStyleSetPositionType(v->node(), YGPositionTypeAbsolute);
   YGNodeStyleSetPosition(v->node(), YGEdgeLeft, l);
@@ -70,18 +73,15 @@ void PianoRoll::nameWindow(const std::string& track) {
 }
 
 void PianoRoll::hostLook() {
-  for (View* v : {(View*)fWinPill, (View*)fShutPill, fEndSep}) v->setHidden(!inClip);  // the window's own pill has both
   fWinTab->setHidden(inClip);
-  fPicGhost->setHidden(inClip);
-  fPicBar->setHidden(false);
-  fFx[1].bar->setHidden(false);
-  static_cast<PicBar*>(fPicBar)->flat = !inClip;
-  static_cast<PicBar*>(fFx[1].bar)->flat = !inClip;
+  fSide->setHidden(inClip);
+  if (inClip && window()) window()->materials().forget(fBar);  // no glass in the clip
+  if (!inClip) fTrackBoxes->setHidden(true);
   outset = inClip ? 3 : 16;           // the window's drawn shadow
   coversMeters = lightRoom = !inClip;  // a solid panel over the track headers: their meters stay under it
 }
 
-float PianoRoll::winMinW() const { return picBarWidth() + (fWinTab ? fWinTab->fullWidth() + WinTab::kInset + 8 : 0) + 2 * kPad; }
+float PianoRoll::winMinW() const { return kMinW; }
 
 SkRect PianoRoll::winFit(SkRect r) const {
   const SkRect a = fS->bounds();
@@ -89,7 +89,7 @@ SkRect PianoRoll::winFit(SkRect r) const {
   const float minW = std::min(winMinW(), roomW), minH = std::min(kMinH, roomH);
   if (r.isEmpty()) {  // a new one: over the timeline (the track list stays in sight), as tall as the room there is allows
     const float tl = std::clamp(fS->timeline()->winRect().left() - fS->winRect().left(), 0.f, a.width() * 0.4f) / std::max(0.01f, fS->winScale());
-    const float w = std::clamp(std::min(1240.f, a.width() - tl - 2 * kKeep), minW, roomW), h = std::clamp(roomH * 0.86f, std::min(320.f, roomH), std::min(640.f, roomH));
+    const float w = std::clamp(std::min(1400.f, a.width() - tl - 2 * kKeep), minW, roomW), h = std::clamp(roomH * 0.9f, std::min(360.f, roomH), std::min(700.f, roomH));
     r = SkRect::MakeXYWH(std::min(tl + kKeep, a.width() - kKeep - w), a.height() - kKeep - 4 - h, w, h);
   }
   const float w = std::clamp(r.width(), minW, roomW), h = std::clamp(r.height(), minH, roomH);
@@ -130,19 +130,22 @@ void PianoRoll::placeWindow() {
   YGNodeStyleSetPosition(node(), YGEdgeTop, r.top());
   width(r.width());
   height(r.height());
-  // the top: the tools, then the quantize row beside them when both fit left of the pill, else under them
-  const float W = r.width(), H = r.height(), pillW = fWinTab->fullWidth() + WinTab::kInset + 8, picW = picBarWidth();
-  const float row1 = W - 2 * kPad - pillW;
-  FxRow& f = fFx[1];
-  const bool one = picW + kRowGap + fxWidth(f, 0) <= row1;
-  foldFx(f, one ? row1 - picW - kRowGap : W - 2 * kPad);
-  setAbs(fPicBar, kPad, kTop, -1, kBarH);
-  if (one) setAbs(f.bar, kPad + picW + kRowGap, kTop, -1, kBarH);
-  else setAbs(f.bar, kPad, kTop + kBarH + kRowGap, -1, kBarH);
-  fHeadH = kTop + (one ? kBarH : 2 * kBarH + kRowGap) + kTop;
-  const float ch = std::max(40.f, H - fHeadH - kFoot);
-  setAbs(fCanvas, kSide, fHeadH, W - 2 * kSide, ch);
-  setAbs(fSteps, kSide, fHeadH, W - 2 * kSide, ch);
+  // on top the islands; under them the body: the notes, the boxes at the right, the hint line at the foot
+  const float W = r.width(), H = r.height(), pill = fWinTab->fullWidth() + 16;
+  const float isles = fBar->layWindow(W, pill);
+  setAbs(fBar, 0, 0, W, isles);
+  YGNodeStyleSetPosition(fWinTab->node(), YGEdgeRight, 8);
+  YGNodeStyleSetPosition(fWinTab->node(), YGEdgeTop, 19);
+  fHeadH = isles + kIsleGap;
+  const float ch = std::max(40.f, H - fHeadH - kIn - kHint), cw = W - 2 * kIn - kColumn - 7;
+  setAbs(fCanvas, kIn, fHeadH + kIn, cw, ch);
+  setAbs(fSteps, kIn, fHeadH + kIn, cw, ch);
+  setAbs(fSide, W - kIn - kColumn, fHeadH + kIn, kColumn, ch);
+  fSide->content()->width(kColumn);
+  const float bh = fBoxes->lay(kColumn, 1e6f);
+  setAbs(fBoxes, 0, 0, kColumn, bh);
+  fSide->content()->height(bh);
+  fSide->scrollTo(fSide->offset());
   relayout();
   fCanvas->invalidate();
   invalidate();
@@ -157,16 +160,33 @@ void PianoRoll::placeWindow() {
 void PianoRoll::paint(SkCanvas* c, const Ctx& x) {
   if (inClip) return;
   const Theme& th = x.th;
-  const SkRRect rr = SkRRect::MakeRectXY(bounds(), kWindowCorner, kWindowCorner);
+  const SkRect b = body();
+  const SkRRect rr = SkRRect::MakeRectXY(b, kWindowCorner, kWindowCorner);
   // a soft shadow as three flat outlines (no blur: cheap on every partial frame), then the solid body
   for (int i = 3; i >= 1; --i) c->drawRRect(rr, edgeP(withAlpha(SK_ColorBLACK, i == 3 ? 0.07f : 0.1f), i * 5.f));
   c->drawRRect(rr, fillP(mix(th.panel, deep(th), 0.85f)));
+  // the hint line: the tool, what the hand and the keys do with it, and which notes are selected (left away without room)
+  const float base = b.bottom() - 8, end = b.right() - 22;
+  float from = b.left() + 14, to = end;
+  if (const std::string s = selText(); !s.empty()) {
+    const float w = textW(x, s, 10.5f, true);
+    if (w < b.width() * 0.4f) { textAt(c, x, s, end - w, base, 10.5f, pageC(0xffc5ccd9), true); to = end - w - 16; }
+  }
+  const std::string t = toolName(tool);
+  textAt(c, x, t, from, base, 10.5f, pageC(0xffe3e7f0), false, true);
+  from += textW(x, t, 10.5f) + 14;
+  for (const std::string& part : hintWords(toolHint())) {
+    const float w = textW(x, part, 10.5f);
+    if (from + w > to) break;
+    textAt(c, x, part, from, base, 10.5f, pageC(0xff98a0b0));
+    from += w + 16;
+  }
 }
 
 void PianoRoll::paintOver(SkCanvas* c, const Ctx& x) {
   if (inClip) return;
   const Theme& th = x.th;
-  const SkRect b = bounds();
+  const SkRect b = body();
   const bool sizing = fGrab == Grab::Right || fGrab == Grab::Bottom || fGrab == Grab::Corner;
   c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), kWindowCorner, kWindowCorner), edgeP(fGrab == Grab::Move && fDragged ? th.accent : th.line, 1));
   if (fFilled) return;
@@ -176,8 +196,10 @@ void PianoRoll::paintOver(SkCanvas* c, const Ctx& x) {
 
 void PianoRoll::covers(std::vector<SkRRect>& out) const {
   if (inClip) { coverClip(out); return; }
-  const float r = kWindowCorner * 0.85f * winScale();
-  out.push_back(SkRRect::MakeRectXY(winRect(), r, r));
+  const float k = winScale(), r = kWindowCorner * 0.85f * k;
+  const SkRect w = winRect(), b = body();
+  out.push_back(SkRRect::MakeRectXY(SkRect::MakeXYWH(w.left() + b.left() * k, w.top() + b.top() * k, b.width() * k, b.height() * k), r, r));
+  fBar->covers(out);
 }
 
 // ---- moving and resizing

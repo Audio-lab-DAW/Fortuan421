@@ -1,4 +1,6 @@
 // Fortuan Native (task NUI stage 10): the piano roll (see piano_roll.h).
+#include "core/ui/materials.h"
+#include "pianoroll/note_bars.h"
 #include "pianoroll/piano_roll.h"
 
 #include <algorithm>
@@ -53,16 +55,14 @@ const char* PianoRoll::toolName(Tool t) {
 
 PianoRoll::PianoRoll(ArrangeScreen* s) : fS(s) {
   // One editor, two places: inside the clip (place()) or a floating window over the arrangement (placeWindow()). Both use
-  // the same round bars of icon buttons; nothing is laid out by Yoga here, the host puts every part where it belongs.
+  // the same keys and boxes (note_bars.h); nothing is laid out by Yoga here, the host puts every part where it belongs.
   YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
   setHidden(true);
-  buildFxBar();
   fCanvas = add<PrCanvas>(this);
   fSteps = add<StepGrid>(this);
   fSteps->setHidden(true);
-  buildPicBar();
-  addChild(takeChild(fFx[1].bar));  // both round bars over the notes
-  buildWindow();                    // the window's pill, last: over everything in it
+  buildBar();
+  buildWindow();  // the window's pill, last: over everything in it
   setHost(true);  // task WLP5b: the note editor opens inside the clip (the web app's default); Window makes it a floating window
   refreshBar();
 }
@@ -86,8 +86,10 @@ void PianoRoll::setKey(int r, const std::string& name) {
 }
 
 void PianoRoll::refreshBar() {
-  refreshPicBar();
-  refreshFxBar();
+  if (!fBar) return;
+  fBar->refresh();
+  refreshBoxes(true);
+  if (!inClip) invalidate();  // the hint line names the tool
   settingsChanged();
 }
 
@@ -121,9 +123,10 @@ bool PianoRoll::openClip(const std::string& id) {
   if (fInClipBtn) fInClipBtn->setHidden(slotClip);
   const bool same = id == clipId;
   clipId = id;
-  if (!same) { sel.clear(); ghost.clear(); }
+  if (!same) { sel.clear(); ghost.clear(); startFold(); }
   loadNotes();
   setHidden(false);
+  refreshBar();
   relayout();
   rowFollow();  // task WLP5c: in the clip, zoom to the clip and grow its track first, so the notes are fitted into that box
   place();
@@ -144,6 +147,10 @@ void PianoRoll::close() {
   slotClip = false;
   ghost.clear();
   setHidden(true);
+  fTrackBoxes->setHidden(true);
+  if (window()) window()->materials().forget(fBar);  // no glass while it is closed
+  if (fNumbers && window() && window()->hasLayer(fNumbers)) window()->closeLayer(fNumbers);
+  fNumbers = nullptr;
   if (fInClipAfter) { fInClipAfter = false; setHost(true); }
   relayout();
   rowFollow();
@@ -532,7 +539,7 @@ void PianoRoll::openQuantize() {
   if (!window()) return;
   if (fQWin && window()->hasLayer(fQWin)) { window()->closeLayer(fQWin); quantizeWindowClosed(); return; }
   const SkRect r = winRect();
-  const View* b = fFx[1].adv;
+  const View* b = fBar->adv;
   fQWin = openQuantizeWindow(this, b && !b->hidden() ? b->winRect() : r);
   refreshBar();
 }
@@ -545,6 +552,8 @@ void PianoRoll::quantizeWindowClosed() {
 }
 
 void PianoRoll::notesChanged() {
+  refreshBoxes(false);
+  if (!inClip) invalidate(SkRect::MakeLTRB(0, bounds().height() - 24, bounds().width(), bounds().height()));  // the hint line counts them
   for (auto& f : fWinRefresh) if (f) f();
   if (fQuant.busy()) return;  // it tells them itself, once the notes are in
   const QuantEdit::Found f = fQuant.rebase();
@@ -564,16 +573,20 @@ void PianoRoll::preview(int p, float v, bool on) {
   fS->engine().note(trackId, on, p, v);
 }
 
-void PianoRoll::keyMenu(SkPoint at) {
+std::vector<MenuItem> PianoRoll::keyItems() {
   std::vector<MenuItem> items;
-  MenuItem rt; rt.label = "Root";
+  MenuItem rt, h; rt.label = "Root"; rt.chips = true;
+  h.label = "Root"; h.head = true;
+  items.push_back(h);
   static const char* NN[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
   for (int i = 0; i < 12; ++i) {
-    MenuItem m; m.label = NN[i]; m.check = true; m.checked = root == i;
+    MenuItem m; m.label = NN[i]; m.check = true; m.checked = scale > 0 && root == i;
     m.run = [this, i] { root = i; if (scale == 0) scale = 1; refreshBar(); fCanvas->invalidate(); keyPicked(); };
     rt.kids.push_back(m);
   }
   items.push_back(rt);
+  h.label = "Scale";
+  items.push_back(h);
   const auto& S = pr::scales();
   for (size_t i = 0; i < S.size(); ++i) {
     MenuItem m; m.label = i == 0 ? "No key (chromatic)" : S[i].name; m.check = true; m.checked = scale == (int)i;
@@ -588,10 +601,14 @@ void PianoRoll::keyMenu(SkPoint at) {
     for (int i : s) notes[i].p = pr::snapToScale(notes[i].p, root, pr::scales()[scale].mask);
     commit("Fit notes into the key");
   }});
-  MenuItem kp; kp.label = "Keyboard piano";
-  { MenuItem m; m.label = "Scale lock (keys play only notes of the key)"; m.check = true; m.checked = scaleLock; m.run = [this] { scaleLock = !scaleLock; refreshBar(); }; kp.kids.push_back(m); }
-  { MenuItem m; m.label = "Chords (one key plays a chord of the key)"; m.check = true; m.checked = chords; m.run = [this] { chords = !chords; if (chords) chordMatch = false; refreshBar(); }; kp.kids.push_back(m); }
-  items.push_back(kp);
+  return items;
+}
+
+// the keyboard piano: one key plays a chord, scale lock, Chord Match
+std::vector<MenuItem> PianoRoll::pianoItems() {
+  std::vector<MenuItem> items;
+  { MenuItem m; m.label = "Scale lock (keys play only notes of the key)"; m.check = true; m.checked = scaleLock; m.run = [this] { scaleLock = !scaleLock; refreshBar(); }; items.push_back(m); }
+  { MenuItem m; m.label = "Chords (one key plays a chord of the key)"; m.check = true; m.checked = chords; m.run = [this] { chords = !chords; if (chords) chordMatch = false; refreshBar(); }; items.push_back(m); }
   MenuItem cm; cm.label = "Chord Match";
   { MenuItem m; m.label = "On (A S D F G H J K chords, W E T Y U O P notes that fit)"; m.check = true; m.checked = chordMatch;
     m.run = [this] { chordMatch = !chordMatch; keysOn = chordMatch; if (chordMatch) { chords = false; if (scale <= 0) scale = 1; } refreshBar(); fCanvas->invalidate(); }; cm.kids.push_back(m); }
@@ -603,6 +620,14 @@ void PianoRoll::keyMenu(SkPoint at) {
     cm.kids.push_back(m);
   }
   items.push_back(cm);
+  return items;
+}
+
+void PianoRoll::keyMenu(SkPoint at) {
+  std::vector<MenuItem> items = keyItems();
+  MenuItem kp; kp.label = "Keyboard piano";
+  kp.kids = pianoItems();
+  items.push_back(kp);
   openMenu(*window(), items, at);
 }
 
@@ -748,7 +773,7 @@ bool PianoRoll::keyUp(const KeyEvent& e) {
 
 SkRect PrCanvas::noteRect(const pr::Note& n) const {
   float x = xOf(n.s), w = std::max(3.f, float(n.l * ppb) - 1);
-  const float h = fR->inClip && !folded() ? std::min(kNoteH, rowH - 2) : rowH - 2;
+  const float h = fR->inClip && !(folded() && fR->packed()) ? std::min(kNoteH, rowH - 2) : rowH - 2;
   return SkRect::MakeXYWH(x, yOf(n.p) + (rowH - h) / 2, w, h);
 }
 
@@ -778,7 +803,13 @@ void PrCanvas::fitRows() {
   float gh = std::max(60.f, gridBottom() - RUL);
   foldCalc();
   if (folded()) {
-    stretch();
+    if (fR->packed()) stretch();
+    else {  // folded to the key: the notes in sight fill the height, with a row of air; the rest scrolls
+      const int a = fFoldRow[std::clamp(hi, 0, 127)], z = fFoldRow[std::clamp(lo, 0, 127)];
+      const int top = a >= 0 ? a : 0, low = z >= 0 ? z : rows() - 1;
+      rowH = std::clamp(gh / float(std::max(8, low - top + 3)), fR->inClip ? 5.f : 9.f, kNoteH + 2);
+      y0 = std::clamp((top + low + 1) / 2.f * rowH - gh / 2, 0.f, maxY());
+    }
     if (fR->inClip) fR->place();
     return;
   }
@@ -800,7 +831,7 @@ void PrCanvas::fitRows() {
 // Fold: the rows fill the space from top to bottom, also after the editor, the velocity lane or the notes changed (Ilja, 16 Dec)
 void PrCanvas::stretch() {
   const float gh = gridBottom() - foot - RUL;
-  if (!folded() || gh < 20) return;
+  if (!folded() || !fR->packed() || gh < 20) return;
   rowH = std::max(1.5f, gh / float(rows()));
   y0 = 0;
 }
