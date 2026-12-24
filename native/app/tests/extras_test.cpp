@@ -1576,6 +1576,17 @@ void testChainPlus(const std::string& out) {
   a.song()->setChords({{0, 4, 0, "maj"}, {4, 4, 9, "min"}, {8, 2, 7, "dom7"}});
   const std::string scene = fm::json::toText(fm::scene::build(a.song()->value(), fm::scene::Options{}));
   check(scene.find("\"hcl\":\"0,4,145;4,4,529;8,2,2212\"") != std::string::npos, "the scene gives Harmonize the chord lane as beat, length and notes");
+  {
+    // it knows every kind of chord the chord window offers; one from an older song keeps its major for those it did not know
+    a.song()->setChords({{0, 4, 0, "m7b5"}, {4, 4, 9, "min"}});
+    auto laneOf = [&](const Value& song) { return std::string(fm::scene::build(song, fm::scene::Options{}).get("tracks").at(0).get("fx").at(0).get("p").get("hcl").str()); };
+    const Value now = a.song()->value(), fxs = now.get("tracks").at(0).get("fx"), h = fxs.at(0);
+    const Value older = fm::objWith(h, fm::key("p"), fm::objWithout(h.get("p"), fm::key("kv")));
+    const Value was = fm::objWith(now, fm::key("tracks"), fm::makeArr({fm::objWith(now.get("tracks").at(0), fm::key("fx"), fm::makeArr({older}))}));
+    const Value kept = dev::fxValue(older, dev::stateOf(older, false));
+    check(laneOf(now) == "0,4,1097;4,4,529" && laneOf(was) == "0,4,145;4,4,529" && !kept.get("p").find("kv"), "Harmonize knows a half-diminished chord, one from an older song keeps its sound: " + laneOf(now) + " / " + laneOf(was));
+    a.song()->setChords({{0, 4, 0, "maj"}, {4, 4, 9, "min"}, {8, 2, 7, "dom7"}});
+  }
   a.app->key({true, false, Key::Escape, 0});
   a.settle();
   press(plus("add note effect")[0]);

@@ -518,7 +518,7 @@ private:
                 p = objWith(p, key("scale"), Value::str(sc.empty() || sc == "none" || sc == "chromatic" ? "off" : sc));
                 p = objWith(p, key("root"), Value::num(numOr0(k.get("root"))));
             }
-            if (f.get("type").str() == "nharm") p = objWith(p, key("hcl"), Value::str(chordLane()));   // Harmonize: the chord lane
+            if (f.get("type").str() == "nharm") p = objWith(p, key("hcl"), Value::str(chordLane(p.get("kv").isNum() && p.get("kv").num() == 1)));   // Harmonize: the chord lane
             if (f.get("type").str() == "kstone") p = keystoneKey(p);   // Keystone: the notes its tail keeps, and when they change
             if (f.get("type").str() == "sing") p = singKey(p, track);   // Sing: the key it stays in, the chords it harmonises with
             if (f.get("type").str() == "ftvs" && p.get("trig").str() == "note") {   // Volume Shaper: the notes that start its curve (p.tb)
@@ -635,7 +635,8 @@ private:
     }
     // the chord lane (S.chords [{b,l,r,q}]) as the engine's note devices read it: "beat,length,mask;..." in song beats, bit i
     // of mask = pitch class i sounds in the chord (midi::Harmonize::readLane)
-    // every: with every kind of chord the lane can hold. Harmonize takes the kinds it does not know as major; songs keep that sound
+    // every: with every kind of chord the lane can hold. A Harmonize from before 1.852 (no "kv": 1) knew nine and played the
+    // others as major (a half-diminished one too); a saved song keeps that sound
     std::string chordLane(bool every = false) const {
         static const struct { const char* q; int iv[4]; } Q[] = {{"maj", {0, 4, 7, -1}}, {"min", {0, 3, 7, -1}}, {"dim", {0, 3, 6, -1}}, {"aug", {0, 4, 8, -1}},
             {"sus2", {0, 2, 7, -1}}, {"sus4", {0, 5, 7, -1}}, {"maj7", {0, 4, 7, 11}}, {"min7", {0, 3, 7, 10}}, {"dom7", {0, 4, 7, 10}}};
