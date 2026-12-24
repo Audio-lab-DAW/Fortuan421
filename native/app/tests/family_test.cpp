@@ -310,6 +310,22 @@ void inApp(const std::string& out) {
   check(press(a, "f3", "Saturate", "Three bands"), "Drive in three bands");
   f = T(a, 0).get("fx").at(2).get("p");
   check(nearly(f.get("d1").num(), 55) && nearly(f.get("d2").num(), 55) && nearly(f.get("d3").num(), 55), "all three bands start at the drive it had");
+  check(f.get("m1").str() == "rational" && f.get("m2").str() == "rational" && f.get("m3").str() == "rational", "and with its curve");
+  {
+    using namespace fn::dev;
+    // back and forth: the middle band's curve is the Drive's, and three different ones come back when it was not touched
+    const DeviceFamily& F = *familyOfType("sat", false);
+    auto at = [&](const char* type) { for (size_t i = 0; i < F.modes.size(); ++i) if (F.modes[i].type == type) return (int)i; return -1; };
+    DeviceState s = DeviceState::fresh(*Catalog::get().fx("sat"), "x");
+    s.s["m1"] = "fuzz"; s.s["m2"] = "tape"; s.s["m3"] = "sine";
+    const Value three = newFx(*Catalog::get().fx("sat"), "x"), bands = fxValue(three, s), one = inMode(bands, F, at("drive"), Value());
+    const Value again = inMode(one, F, at("sat"), bands).get("p");
+    DeviceState t = stateOf(one, false);
+    t.s["mode"] = "diode";
+    const Value other = inMode(fxValue(one, t), F, at("sat"), bands).get("p");
+    check(one.get("p").get("mode").str() == "tape" && again.get("m1").str() == "fuzz" && again.get("m2").str() == "tape" && again.get("m3").str() == "sine" && other.get("m1").str() == "diode" &&
+              other.get("m2").str() == "diode" && other.get("m3").str() == "diode", "Saturate, Drive and back: its curves stay, or follow the Drive's when that changed");
+  }
 
   check(press(a, "inst", "Analog", "Soft pad"), "the Saw lead becomes a Soft pad");
   check(T(a, 0).get("inst").get("preset").str() == "pad" && a.song()->value().get("pauto").find("i:ta:cutoff") && T(a, 0).get("fx").size() == 4, "same track, effects and cutoff lane");

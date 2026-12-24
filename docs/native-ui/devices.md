@@ -83,7 +83,8 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   the Echo's and the Tape delay's note value (`sync`) and ping-pong (`ping`), the Sidechain's rate (`sync`, `1/4` when
   the song says nothing), the Transient Shaper's three bands (`bl`, `bm`, `bh`), the Pitch Shifter's `mix`, and
   Chord's notes (the list `notes`, semitones from the played note in strum order; without it Chord plays the note
-  alone). `tools/native-lab/fx_controls_more.py` adds them and Chord's 36 presets to catalog.json and can be run
+  alone). later the Drive's curve (`mode`; the engine reads it through a helper,
+  so look for `modelOf(p, "key")` and the like too). `tools/native-lab/fx_controls_more.py` adds them and Chord's 36 presets to catalog.json and can be run
   again after a merge. Chord's picture is three octaves of keys (`chordPaint`, `chordTap` in fx_pics2.cpp); the Echo
   picture shows the note value and "left, right", and its time point steps through the note values.
   The same tool puts back the settings that fifteen Clipper presets had lost since the old app's Clipper was rebuilt.
@@ -103,6 +104,16 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   instrument's own report (`Heard::rep`). A painter leaves out what `move` draws when `PicArgs::under` is set. `InstPic::tail` =
   how long it goes on after a note. The Grid does the same in `GridView`. Test: `fortuan_native_inst_moves_test`
   (every instrument in the whole app; prints what one frame costs).
+- Effects' pictures that show what the effect does right now (`live_kit.h`, 24 Dec 2026): the Ducker, Synapse, Compressor,
+  Limiter, Gate, Glue, De-Esser, Clipper, Drive, Saturate, Multiband, OTT, Sidechain, Resonance Suppressor, Tuning, Vocoder,
+  Drum Bus, Keystone. Their engine writes a few numbers about 50 times a second (`Processor::drRead` in native/engine/core,
+  the meaning stands there), but only for the effects of the shown track whose picture asks: `InstPic::told(report)` says
+  whether the numbers show something (sound passes), `AppCore::feedReports` hands them over, `InstPic::move` draws them over the
+  still picture (`PicArgs::under`: leave out what `move` draws). At rest there is no frame. One look for all: white is the sound,
+  amber what is taken away, green what is open or turned up; use `liveSpot`, `liveBar`, `liveDb`, `falling` from live_kit.h.
+  A new one: `shows("type", told, move)` beside its picture, and a line in `madeReport` of devices_test.cpp, which draws every
+  live picture with every preset and at both ends of all dials and fails when something lands outside.
+  The Drive's and Saturate's ten curves are in `native/engine/core/sat_curves.h`, shared by the engine and the Drive's picture.
 - What the picture draws is computed by the engine's own code (`inst_sound.*`, built with `#define al fn_pic_al` so it never clashes with
   the linked engine) and kept until a value changes (`memo`). No timers.
 - Kick designer: Pitch / Amp, Draw, Reset (`DeviceState::curves`, song keys `pc`, `ac`). Fractal: Draw, Reset (`fd`), live while drawing
