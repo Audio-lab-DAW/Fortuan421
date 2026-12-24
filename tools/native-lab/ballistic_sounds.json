@@ -41,5 +41,9 @@
 {"k":-39,"name":"Growling string","mix":{"a":-24,"b":-27,"m":0.55,"parts":{"attack":"a","tone":"mix","timing":"a","pitch":"none","level":"a"},"deep":false},"group":"Blends"},
 {"k":-40,"name":"Sung saw","mix":{"a":-31,"b":-11,"m":0.5,"parts":{"attack":"a","tone":"mix","timing":"b","pitch":"b","level":"mix"},"deep":false},"loop":[0.4,0.5],"group":"Blends"},
 {"k":-41,"name":"Bell strings","mix":{"a":-32,"b":-12,"m":0.5,"parts":{"attack":"mix","tone":"mix","timing":"mix","pitch":"b","level":"mix"},"deep":false},"loop":[0.4,0.5],"group":"Blends"},
-{"k":-42,"name":"Growling voice","mix":{"a":-27,"b":-11,"m":0.5,"parts":{"attack":"mix","tone":"mix","timing":"mix","pitch":"mix","level":"mix"},"deep":false},"loop":[0.4,0.5],"group":"Blends"}
+{"k":-42,"name":"Growling voice","mix":{"a":-27,"b":-11,"m":0.5,"parts":{"attack":"mix","tone":"mix","timing":"mix","pitch":"mix","level":"mix"},"deep":false},"loop":[0.4,0.5],"group":"Blends"},
+{"k":-43,"name":"Sung organ","mix":{"a":-25,"b":-11,"m":0.5,"parts":{"attack":"a","tone":"mix","timing":"b","pitch":"b","level":"mix"},"deep":false},"loop":[0.4,0.5],"group":"Blends"},
+{"k":-44,"name":"Growling organ","mix":{"a":-25,"b":-27,"m":0.45,"parts":{"attack":"a","tone":"mix","timing":"b","pitch":"none","level":"mix"},"deep":false},"loop":[0.4,0.5],"group":"Blends"},
+{"k":-45,"name":"Growling saw","mix":{"a":-27,"b":-31,"m":0.5,"parts":{"attack":"mix","tone":"mix","timing":"mix","pitch":"mix","level":"mix"},"deep":false},"loop":[0.4,0.5],"group":"Blends"},
+{"k":-46,"name":"Sung horn","mix":{"a":-10,"b":-11,"m":0.5,"parts":{"attack":"mix","tone":"mix","timing":"b","pitch":"b","level":"mix"},"deep":false},"loop":[0.4,0.5],"group":"Blends"}
 ]}
