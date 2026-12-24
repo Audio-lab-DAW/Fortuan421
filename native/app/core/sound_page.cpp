@@ -841,7 +841,7 @@ bool SoundPage::volumeKey(int dir, bool fine) {
 void SoundPage::offerKeys() {
   if (fKeysOffered || !keysWanted() || fUi.now() - fHandT < 3 || !askKeys || !keysAllowed || keysAllowed()) return;
   fKeysOffered = true;
-  fUi.notify("keys", "Each volume step on " + nameOf(outputNow(), true) + " drops a bit of sound. With the Accessibility permission the volume keys move Fortuan's own level instead", 0,
+  fUi.notify("keys", "Volume keys without gaps on Bluetooth: allow Fortuan under Accessibility", 0,
              {{"Allow", [this] { askKeys(); }}, {"Don't use the keys", [this] { fFrame.prefs.set("audio.volumeKeys", frame::Json(false)); }}}, 20);
 }
 
