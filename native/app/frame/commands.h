@@ -75,6 +75,7 @@ class Registry {
   const CommandDef* find(const std::string& id) const;
   bool remove(const std::string& id);  // task NGP5: a deleted macro
   bool run(const std::string& id);  // false = unknown or disabled
+  std::function<bool(const std::string& id)> taken;  // asked first: true = something else did it (the picked devices take Copy, Group, Delete)
   std::function<bool(const CommandDef&)> allowed;  // false = not now (no song is open): it does not run and the palette leaves it out; null = all
   const std::vector<CommandDef>& all() const { return fCmds; }
   // Ranked by fuzzy match on title, group and keywords; empty query = recently run first, then the rest by group.

@@ -540,7 +540,7 @@ Nothing that could be set in the old menu is gone.
   Swap L/R), Tools (Mix A / B and copy, Headroom guard, Fit to headroom, VCA, Snapshots, Routing, Mono loss), Channel
   presets, All settings.
 - **Channel presets** (`core/track_presets.*`): a channel's effects, sends, pan and the modulators that move its effects, as a
-  small .421 in `<settings>/presets/channels`, so impulse responses and the like travel along. The volume, instrument, clips
+  small .421 in the user's library (`Channels`, see devices.md), so impulse responses and the like travel along. The volume, instrument, clips
   and output stay out of it. A click puts one on the selected channel, or on all selected ones: their effects are
   replaced, the sends go to the returns of the same name, one undo step (`applyChannel`). Also in a channel's right-click
   menu and as the command `mixer.channelPresets`. The Master has none.

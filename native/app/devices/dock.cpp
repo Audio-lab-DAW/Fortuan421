@@ -17,6 +17,7 @@
 #include "devices/mods.h"
 #include "devices/song_link.h"
 #include "scene.h"
+#include "song/fx_groups.h"
 #include "song/knobs.h"
 #include "song/song.h"
 #include "include/core/SkCanvas.h"
@@ -54,6 +55,10 @@ class OverBar : public View {
 }  // namespace
 
 DevicesDock::DevicesDock() {
+  song::fxIsNote = [](const fm::Value& f) {
+    const DeviceDef* d = Catalog::get().fx(std::string(f.get("type").str()));
+    return d && d->midi;
+  };
   clips = true;
   lightRoom = true;
   fHost.changed = [this](const DeviceState& s, const std::string& k) { changed(s, k); };
@@ -168,7 +173,8 @@ DevicesDock::DevicesDock() {
     if (const DeviceDef* d = Catalog::get().find(s.type, s.inst)) fBrowser->presetRenamed(*d, n, "");
   };
   fHost.deviceMenu = [this](const std::string& id, SkPoint at) {
-    auto items = scoped(effectMenu(id));
+    if (fTrack == cur() && fHost.pick && !fHost.picked(id)) pick({id});
+    auto items = scoped(fPicks.size() > 1 && fTrack == cur() ? pickedMenu() : id == "inst" ? areaMenu() : effectMenu(id));
     if (window() && !items.empty()) openMenu(*window(), std::move(items), at);
   };
   fHost.remotesView = [this](const std::string& id) {
@@ -230,6 +236,24 @@ DevicesDock::DevicesDock() {
     if (!same) beginChange(id);
   };
   fHost.drag = [this](const std::string& id, int phase, SkPoint win, bool copy) { dragDevice(id, phase, win, copy); };
+  fHost.pick = [this](const std::string& id, uint32_t mods) { pickDevice(id, mods); };
+  fHost.picked = [this](const std::string& id) { return std::find(fPicks.begin(), fPicks.end(), id) != fPicks.end(); };
+  fHost.pickGroup = [this](const std::string& g, uint32_t mods) {
+    const ChainGroup* k = groupOf(g);
+    if (!k) return;
+    std::vector<std::string> ids = k->ids;
+    if (mods & (kPrimary | kShift)) ids.insert(ids.end(), fPicks.begin(), fPicks.end());
+    pick(std::move(ids));
+  };
+  fHost.dragGroup = [this](const std::string& g, int phase, SkPoint win, bool copy) {
+    const ChainGroup* k = groupOf(g);
+    if (!k) { dragEnd(); return; }
+    dragSome(k->ids, k->name, phase, win, copy);
+  };
+  fHost.foldGroup = [this](const std::string& g) { foldGroup(g); };
+  fHost.switchGroup = [this](const std::string& g) { if (auto* k = groupOf(g)) switchDevices(k->ids); };
+  fHost.saveGroup = [this](const std::string& g) { if (auto* k = groupOf(g); k && saveChain) { flush(); saveChain(fTrack, k->ids, k->name); } };
+  fHost.groupMenu = [this](const std::string& g, SkPoint at) { if (window()) openMenu(*window(), groupMenu(g), at); };
   fHost.modeItems = [this](const std::string& id) { return scoped(modeItems(id)); };
   fHost.fair = [this](const std::string& id) { flush(); if (fair && fTrack >= 0) fair(fTrack, id); };
   fHost.insertAt = [this](bool note, const std::string& before, bool plug) { insertAt(note, before, plug); };
@@ -269,6 +293,20 @@ DevicesDock::DevicesDock() {
   fBrowser->onPick = [this](const DeviceDef& d) { swapDevice(d); };
   fBrowser->onPickPreset = [this](const DeviceDef& d, const std::string& p) { swapDevice(d, p); };
   fBrowser->ownNames = [this](const DeviceDef& d) { return d.plug() ? std::vector<std::string>() : fOwn.names(d.type, d.inst); };
+  fBrowser->ownMenu = [this](const DeviceDef& d, const std::string& name) {
+    const DeviceState s = DeviceState::fresh(d, "own");
+    std::vector<ui::MenuItem> v;
+    v.push_back({"Rename\xE2\x80\xA6", [this, s, name] {
+      if (askName) askName("New name", name, [this, s, name](const std::string& to) { if (!OwnPresets::clean(to).empty()) fHost.ownRename(s, name, to); });
+    }});
+    ui::MenuItem del{"Delete", [this, s, name] {
+      if (!window()) return;
+      ui::openDialog(*window(), "Delete the preset \xE2\x80\x9C" + name + "\xE2\x80\x9D?", "Songs that use it keep their sound.", {"Cancel", "Delete"}, [this, s, name](int i) { if (i == 1) fHost.ownRemove(s, name); });
+    }};
+    del.danger = true;
+    v.push_back(std::move(del));
+    return v;
+  };
   fBrowser->onClose = [this] { closeBrowser(); };
   fBrowser->onHeight = [this](float h) { browserHeight(h); };
   fBrowser->onSize = [this] { return browserSpace(); };
@@ -449,6 +487,7 @@ void DevicesDock::devicesMenu() {
   tab("Instruments", BrowserDrawer::Instruments);
   tab("Effects", BrowserDrawer::Effects);
   tab("Presets", BrowserDrawer::Presets);
+  if (fBrowser->hasLibrary()) tab("Library", BrowserDrawer::Library);
   if (fBrowser->hasSamples()) tab("Samples", BrowserDrawer::Samples);
   tab("Favourites", BrowserDrawer::Favourites);
   for (auto& d : fDrawers) {
@@ -500,17 +539,32 @@ void DevicesDock::fxOnOff() {
 
 bool DevicesDock::fxOff() const { return fTrack >= 0 && fm::scene::truthy(trackValue().get("fxByp")); }
 
-void DevicesDock::editFx(const std::function<void(std::vector<fm::Value>&)>& f) {
+void DevicesDock::editFx(const std::function<void(std::vector<fm::Value>&)>& f, const char* label) {
   if (cur() < 0) return;
   flush();
   fm::Value F = trackValue().get("fx");
   std::vector<fm::Value> xs;
   for (size_t i = 0; i < F.size(); ++i) xs.push_back(F.at(i));
   f(xs);
-  put("fx", fm::makeArr(std::move(xs)), true);
+  if (label && writeEffects) writeFx({{cur(), fm::makeArr(std::move(xs))}}, label);
+  else put("fx", fm::makeArr(std::move(xs)), true);
+}
+
+// as put(): the dock's own copy first, so what follows the change sees it already
+void DevicesDock::writeFx(std::vector<std::pair<int, fm::Value>> perTrack, const char* label) {
+  std::vector<fm::Value> xs;
+  for (size_t i = 0; i < fTracks.size(); ++i) {
+    xs.push_back(fTracks.at(i));
+    for (auto& [t, v] : perTrack) if (t == (int)i) xs.back() = fm::objWith(xs.back(), fm::key("fx"), v);
+  }
+  fTracks = fm::makeArr(std::move(xs));
+  if (shape() != fShape) later();
+  ++writes;
+  writeEffects(perTrack, label);
 }
 
 bool DevicesDock::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.kind == PointerEvent::Down && e.button == 0 && !fPicks.empty()) pick({});  // a click beside the names: none is picked
   if (e.kind != PointerEvent::Down || e.button != 1 || fTrack < 0 || fClipOn || !window() || !fMain->frame().contains(p.x(), p.y())) return false;
   openMenu(*window(), areaMenu(), {e.x, e.y});
   return true;
@@ -543,18 +597,18 @@ std::vector<ui::MenuItem> DevicesDock::effectMenu(const std::string& id) {
     flush();
     const fm::Value v = deviceValue(id);
     if (!v.isObj()) return;
-    deviceClip() = cloneFx(v);  // (a plug-in: with its settings)
+    deviceClip() = song::fxTagged(cloneFx(v), {});  // (a plug-in: with its settings)
     if (window()) window()->notify(fxTitle(v) + " copied. Right-click another track's devices or Mixer slots to paste.");
   }};
   copy.sub = "With all its settings";
   items.push_back(std::move(copy));
   ui::MenuItem paste{"Paste after this", [this, at] {
-    editFx([&](std::vector<fm::Value>& xs) { if (int i = at(xs); i >= 0) xs.insert(xs.begin() + i + 1, cloneFx(deviceClip())); });
+    editFx([&](std::vector<fm::Value>& xs) { if (int i = at(xs); i >= 0) { xs.insert(xs.begin() + i + 1, cloneFx(deviceClip())); song::fxSettle(xs, (size_t)i + 1, 1); } });
   }};
   paste.disabled = !deviceClip().isObj();
   items.push_back(std::move(paste));
   items.push_back({"Duplicate", [this, at] {
-    editFx([&](std::vector<fm::Value>& xs) { if (int i = at(xs); i >= 0) { fm::Value c = cloneFx(xs[(size_t)i]); xs.insert(xs.begin() + i + 1, c); } });
+    editFx([&](std::vector<fm::Value>& xs) { if (int i = at(xs); i >= 0) { fm::Value c = cloneFx(xs[(size_t)i]); xs.insert(xs.begin() + i + 1, c); song::fxSettle(xs, (size_t)i + 1, 1); } });
   }});
   const std::string kind(trackValue().get("kind").str());
   if (freezeUpTo && kind != "group" && kind != "return" && !trackValue().get("frz").isObj() && cur() >= 0) {
@@ -566,7 +620,7 @@ std::vector<ui::MenuItem> DevicesDock::effectMenu(const std::string& id) {
   ui::MenuItem del{"Delete", [this, id] { flush(); remove(id); }};
   del.danger = true;
   items.push_back(std::move(del));
-  return items;
+  return cur() == fTrack ? withGroup(std::move(items), id) : items;
 }
 
 std::vector<ui::MenuItem> DevicesDock::modeItems(const std::string& id) {
@@ -606,7 +660,8 @@ void DevicesDock::switchMode(const std::string& id, int mode) {
   if (!d) return;
   fModeWas[at + type] = old;
   auto was = fModeWas.find(at + to);
-  const fm::Value v = inMode(old, *f, mode, to != type && was != fModeWas.end() ? was->second : fm::Value());
+  fm::Value v = inMode(old, *f, mode, to != type && was != fModeWas.end() ? was->second : fm::Value());
+  if (!inst) v = song::fxTagged(v, song::fxTag(old));  // it stays in its group
   if (swapMode) swapMode(cur(), id, v, knobMoves(type, to, inst), d->name, f->name + ": " + f->modes[(size_t)mode].label);
   else if (inst) put("inst", v, true);
   else editFx([&](std::vector<fm::Value>& xs) { for (auto& x : xs) if (x.get("id").str() == id) x = v; });
@@ -618,11 +673,10 @@ std::vector<ui::MenuItem> DevicesDock::areaMenu() {
   head.head = true;
   items.push_back(std::move(head));
   items.push_back({"Add effect\xE2\x80\xA6", [this] { openBrowser(false); }});
-  ui::MenuItem paste{"Paste device", [this] {
-    editFx([](std::vector<fm::Value>& xs) { xs.push_back(cloneFx(deviceClip())); });
-  }};
-  paste.disabled = !deviceClip().isObj();
-  paste.sub = paste.disabled ? "Copy a device first" : fxTitle(deviceClip());
+  const auto& clip = devicesClip();
+  ui::MenuItem paste{clip.size() > 1 ? "Paste " + std::to_string(clip.size()) + " devices" : "Paste device", [this] { pasteDevices(""); }};
+  paste.disabled = clip.empty();
+  paste.sub = clip.empty() ? "Copy a device first" : clip.size() == 1 ? fxTitle(clip[0]) : "";
   items.push_back(std::move(paste));
   return items;
 }
@@ -757,6 +811,8 @@ void DevicesDock::setTracks(const fm::Value& tracks) {
   if (shape() != fShape) { later(); return; }
   if (fTrack >= 0) fStrip->setTrack(trackValue(), fTrack);
   if (fTrack < 0) return;
+  fGroups = groupsNow();
+  for (auto& g : fGroups) if (auto* h = fChain->head(g.id)) h->setOn(g.on);
   // same devices: values changed elsewhere (undo, another screen) go into the panels in place
   auto list = shownDevices(trackValue());
   for (auto& s : list)
@@ -1092,6 +1148,7 @@ void DevicesDock::setTrack(int i) {
   Scope here(this, -1);
   flush();
   if (i != fTrack && !fMods->hidden()) closeModulators();
+  if (i != fTrack) fPicks.clear(), fPickFrom.clear();
   fTrack = i;
   rebuild();
 }
@@ -1123,53 +1180,17 @@ void DevicesDock::dragEnd() {
   if (fDrag && window()) window()->closeLayer(fDrag);
   fDrag = nullptr;
   fDragOn = nullptr;
+  fLibOn = fLibIn = false;
   fChain->edge(0);
   fChain->slot(-1);
 }
 
 void DevicesDock::dragDevice(const std::string& id, int phase, SkPoint win, bool copy) {
-  if (phase == 3 || cur() < 0 || !window()) { dragEnd(); return; }
-  const fm::Value F = trackValue().get("fx");
-  int slot = -1;
-  for (size_t i = 0; i < F.size(); ++i) if (F.at(i).get("id").str() == id) slot = (int)i;
-  if (slot < 0) { dragEnd(); return; }
-  const int from = cur(), master = (int)fTracks.size() - 1;
-  const DeviceDef* d = Catalog::get().fx(std::string(F.at((size_t)slot).get("type").str()));
-  const bool note = d && d->midi;
-  int to = -2, at = -1;
-  SkRect mark = SkRect::MakeEmpty();
-  int g = landing(win, note);
-  if (overRow(win)) {  // along the chain of the track on show
-    const auto& S = fChain->spots();
-    if (g >= 0 && fTrack == from && !copy)  // where it is
-      for (size_t i = 0; i < S.size(); ++i) if (S[i].id == id && (g == (int)i || g == (int)i + 1)) { g = -1; break; }
-    if (g >= 0) {
-      to = fTrack;
-      const fm::Value L = fTracks.at((size_t)fTrack).get("fx");
-      const std::string before = fChain->gap(g)->before();
-      at = before.empty() && note ? 0 : (int)L.size();
-      for (size_t i = 0; i < L.size(); ++i) {
-        const DeviceDef* x = Catalog::get().fx(std::string(L.at(i).get("type").str()));
-        if (before.empty() ? note && x && x->midi : L.at(i).get("id").str() == before) at = (int)i + before.empty();
-      }
-    }
-  } else if (trackAt) {
-    to = trackAt(win, mark);
-    if (to == -1) to = master;
-    if (to == from && !copy) { to = -2; mark = SkRect::MakeEmpty(); }
-  }
-  if (phase == 2) {
-    dragEnd();
-    if (to < 0 || !moveDevice) return;
-    flush();
-    moveDevice(from == master ? -1 : from, slot, to == master ? -1 : to, at, copy);
+  if (cur() == fTrack && fPicks.size() > 1 && fHost.picked(id)) {
+    dragSome(fPicks, std::to_string(fPicks.size()) + " devices", phase, win, copy);
     return;
   }
-  const SkColor col = d ? d->color : 0xff4cc9f0;
-  const std::string name = fxTitle(F.at((size_t)slot));
-  fChain->slot(g, col);
-  dragMark(win, mark, false, col, to < 0 ? name : (copy ? "Copy " : "Move ") + name + (to == from ? "" : " to " + std::string(fTracks.at((size_t)to).get("name").str())));
-  fDragOn = [this, id, win, copy] { dragDevice(id, 1, win, copy); };
+  dragSome({id}, "", phase, win, copy);
 }
 
 void DevicesDock::dragNew(const DeviceDef& d, const std::string& preset, int phase, SkPoint win) {
@@ -1212,6 +1233,8 @@ void DevicesDock::rebuild() {
   if (fTrack < 0 || (size_t)fTrack >= fTracks.size()) {
     fStrip->setTrack(fm::Value(), -1);
     fShape.clear();
+    fGroups.clear();
+    fPicks.clear();
     fChain->setDevices({});
     return;
   }
@@ -1235,7 +1258,9 @@ void DevicesDock::rebuild() {
     for (auto& s : list) inst |= s.inst;
     fArrow->set(inst, list.empty() || list[0].inst ? "" : list[0].id, !list.empty());
   }
-  fChain->setDevices(list, trackId());
+  fGroups = groupsNow();
+  fChain->setDevices(list, trackId(), fGroups);
+  showPicks();
   looks();
 }
 
@@ -1336,7 +1361,7 @@ void DevicesDock::swapDevice(const DeviceDef& d, const std::string& preset) {
     if (f.get("id").str() == fChg.id) {
       found = true;
       const fm::Value on = f.get("on");
-      f = back ? made : fm::objWith(made, fm::key("on"), on);
+      f = song::fxTagged(back ? made : fm::objWith(made, fm::key("on"), on), song::fxTag(f));
       id = std::string(f.get("id").str());
     }
     xs.push_back(f);
@@ -1751,6 +1776,7 @@ std::string DevicesDock::shape() const {
   if (fTrack < 0 || (size_t)fTrack >= fTracks.size()) return sig;
   const fm::Value t = fTracks.at((size_t)fTrack);
   const std::string tid(t.get("id").str());
+  for (auto& g : groupsNow()) sig += g.id + "=" + g.name + (g.folded ? "-" : "+") + g.ids.front() + "," + g.ids.back() + ";";
   for (auto& s : shownDevices(t)) sig += s.id + "/" + s.type + (s.type == "vst3" && s.s.count("key") ? s.s.at("key") + "@" + std::to_string((uintptr_t)defOf(s)) : "") + (s.pad >= 0 ? std::to_string(s.pad) : "") + (floatOf(tid, s.id) ? "*;" : ";");
   return sig;
 }
@@ -1813,6 +1839,7 @@ void DevicesDock::addDevice(const DeviceDef& d, const std::string& preset) {
     }
     fInsert.used = true;
     xs.insert(xs.begin() + (std::ptrdiff_t)at, v);
+    song::fxSettle(xs, at, 1);  // between two devices of a group: it joins them
     put("fx", fm::makeArr(std::move(xs)), true);
     showPreset(std::string(v.get("id").str()), preset);
   }

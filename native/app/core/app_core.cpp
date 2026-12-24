@@ -8,6 +8,7 @@
 #include "core/templates.h"
 #include "core/sound_page.h"
 #include "ctl/focus_box.h"
+#include "core/library.h"
 #include "core/track_presets.h"
 #include "mixer/mixer.h"
 #include "spectral/view.h"
@@ -171,19 +172,27 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fArr->edited(reload);
   };
   fDevices->writeEffects = [this](const std::vector<std::pair<int, fm::Value>>& x, const char* label) {
-    if (song::Song* s = fArr->song(); s && s->setEffects(x, label)) fArr->edited(true);
+    auto per = x;
+    for (auto& p : per) if (isMasterAt(p.first)) p.first = -1;
+    if (song::Song* s = fArr->song(); s && s->setEffects(per, label)) fArr->edited(true);
   };
   fDevices->trackAt = [this](SkPoint w, SkRect& r) {
     if (ui::MixerPanel* m = fArr->mixer(); m && !m->hidden())
       if (const ui::View* s = m->stripAt(w)) { r = s->winRect(); return m->trackUnder(w); }
     return fArr->trackUnder(w, r);
   };
-  fDevices->moveDevice = [this](int t, int slot, int to, int at, bool copy) {
+  fDevices->onMoved = [this](int to, bool copy) {
     song::Song* s = fArr->song();
-    if (!s) return;
-    s->moveFxTo(t, slot, to, at, copy);
-    fArr->edited(true);
-    if (to != t) fUi.notify(std::string(copy ? "Copied" : "Moved") + " to " + (to < 0 ? "Master" : s->tracks[(size_t)to].name), 1);
+    if (s) fUi.notify(std::string(copy ? "Copied" : "Moved") + " to " + (isMasterAt(to) ? "Master" : s->tracks[(size_t)to].name), 1);
+  };
+  fDevices->writeDevices = [this](int t, fm::Value inst, fm::Value fx, const char* label) {
+    song::Song* s = fArr->song();
+    if (!s || t < 0 || t >= (int)s->tracks.size()) return;
+    fm::Tx tx = s->store().begin(label);
+    const fm::Path at{fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)t)};
+    tx.set({at[0], at[1], fm::Seg::key(fm::key("inst"))}, std::move(inst));
+    tx.set({at[0], at[1], fm::Seg::key(fm::key("fx"))}, std::move(fx));
+    if (tx.commit()) fArr->edited(true);
   };
   fDevices->swapMode = [this](int t, const std::string& id, fm::Value v, const std::vector<dev::KnobMove>& moves, const std::string& device, const std::string& label) {
     song::Song* s = fArr->song();
@@ -811,6 +820,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   lessons::install(*this);           // task NGP4: Lessons (help.lessons, lm.*)
   tpl::install(*this);               // templates, New song (core/templates.cpp)
   wireClipDock();
+  library::install(*this);           // the user's library (core/library.cpp)
   trackpresets::install(*this);      // your own track presets (core/track_presets.cpp)
   fComfort = std::make_unique<Comfort>(*this);
   ui::SettingsMark* mark = fArr->settingsMark();

@@ -34,6 +34,9 @@ fm::Value songPlug(const fm::Value& device);
 std::string deviceType(const fm::Value& device);  // its type in the catalog: a plug-in's own one (plugType), else what the song says
 // Copy device / Paste: one clipboard for the devices dock and the Mixer's slots (null = nothing copied)
 fm::Value& deviceClip();
+// the same clipboard with every device in it (Copy with several picked: marks of their group stay on them)
+const std::vector<fm::Value>& devicesClip();
+void setDevicesClip(std::vector<fm::Value> v);
 extern std::function<fm::Value(const fm::Value& device)> plugLeaves;  // a plug-in device with its settings inside (Song::withPlugStates)
 fm::Value cloneFx(const fm::Value& fx);         // the same device with all its settings and a new id
 std::string fxTitle(const fm::Value& fx);       // its name: "Pro EQ", a plug-in's own name

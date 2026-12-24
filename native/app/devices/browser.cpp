@@ -206,6 +206,9 @@ BrowserDrawer::BrowserDrawer() {
   gap();
   fBPresets = bar->add<FaceButton>(FaceButton::Tab, "presets", "Presets", [this] { showTab(Presets); }, kPresetCol);
   fBPresets->tip = "Every preset of every device in one list";
+  fBLib = bar->add<FaceButton>(FaceButton::Tab, "save", "Library", [this] { showTab(Library); }, kPresetCol);  // shown once the app gives it
+  fBLib->tip = "Your library: the device chains, presets, tracks and channels you saved";
+  fBLib->setHidden(true);
   fBSamples = bar->add<FaceButton>(FaceButton::Tab, "wave", "Samples", [this] { showTab(Samples); }, kSoundCol);  // shown once the app gives its page
   fBSamples->tip = "Your own samples and loops";
   fBSamples->setHidden(true);
@@ -338,6 +341,12 @@ BrowserDrawer::BrowserDrawer() {
   fList->onDrag = [this](const BrowseItem& it, int phase, SkPoint win) {
     if (it.kind == BrowseItem::Sound) {  // a sample goes onto a track
       if (sounds.drag && !fAskOn && !changing()) sounds.drag(it.path, it.name, phase, win);
+    } else if (it.kind == BrowseItem::Saved) {
+      if (!fLib.drag || fAskOn || changing()) return;
+      if (phase == 1 && !fHeld && onHush) onHush();
+      fHeld = phase == 1;
+      fLib.drag(it, phase, win);
+      if (!fHeld && fRebuild) later();
     } else if (it.def) drag(*it.def, it.kind == BrowseItem::Preset ? it.preset : "", phase, win);
   };
   fList->onStar = [this](int i) { const BrowseItem it = *fList->at(i); favItem(it, !it.fav); };
@@ -445,7 +454,7 @@ void BrowserDrawer::order(std::vector<BrowseItem>& v) const {
 void BrowserDrawer::placeTags() {
   auto wide = [](const std::string& s, int n) { return 38 + 6.9f * std::min<size_t>(s.size(), 18) + (n ? 5 + 7.5f * std::to_string(n).size() : 0); };
   const int stars = (int)(fFav.size() + fTags.favs().size()) + (sounds.count ? sounds.count(true, 0) : 0);
-  float need = fAskOn ? 200 + 30 + 150 + 330 : 478 + 8 * 5 + 218 + (fFiles ? 72 : 0);  // measured: the tabs before them, the gaps, Add and the pill
+  float need = fAskOn ? 200 + 30 + 150 + 330 : 478 + 8 * 5 + 218 + (fFiles ? 72 : 0) + (fBLib && !fBLib->hidden() ? 86 : 0);  // measured: the tabs before them, the gaps, Add and the pill
   need += wide("Favourites", stars);
   for (int i = 1; i <= kTags && !fAskOn; ++i) need += wide(fTags.name(i), fTags.count(i) + (sounds.count ? sounds.count(false, i) : 0));
   const bool two = need > space().width();
@@ -540,6 +549,32 @@ void BrowserDrawer::paint(SkCanvas* c, const Ctx& x) {
   }
 }
 
+void BrowserDrawer::setLibrary(BrowserLibrary l) {
+  fLib = std::move(l);
+  fBLib->setHidden(!fLib.list);
+}
+
+void BrowserDrawer::showSaved(const std::string& key) {
+  fSearch->setValue("");
+  fQuery.clear();
+  showTab(Library);
+  for (int i = 0; i < (int)fList->count(); ++i) {
+    if (fList->at(i)->key != key) continue;
+    fList->select(i);
+    const SkRect r = fList->row(i);
+    fListScroll->scrollTo(std::max(0.f, r.top() + fList->frame().top() - BrowseList::kHead));
+    info();
+    return;
+  }
+}
+
+void BrowserDrawer::savedRenamed(const std::string& from, const std::string& to) {
+  fTags.moved(from, to);
+  if (saveTags) saveTags(fTags.toText());
+  lightTabs();
+  libraryChanged();
+}
+
 void BrowserDrawer::setSamplesView(std::unique_ptr<View> v) {
   if (fSamples) return;
   fBSamples->setHidden(false);
@@ -580,7 +615,7 @@ void BrowserDrawer::dropSamplesView() {
 }
 
 void BrowserDrawer::showTab(Tab t, int tag) {
-  if ((t == Samples && !fSamples) || (t == Files && !fFiles)) return;
+  if ((t == Samples && !fSamples) || (t == Files && !fFiles) || (t == Library && !fLib.list)) return;
   if (t == Tagged && (tag < 1 || tag > kTags)) return;
   if (onHush && !deviceMode()) onHush();
   const bool same = t == fTab && tag == fTag;
@@ -605,7 +640,7 @@ void BrowserDrawer::showTab(Tab t, int tag) {
   fBPlug->setHidden(!dev);
   fBListen->setHidden(dev);
   kinds();
-  fSearch->setPlaceholder(dev ? "Search devices" : t == Presets ? "Search presets" : t == Everything ? "Search everything" : "Search in here");
+  fSearch->setPlaceholder(dev ? "Search devices" : t == Presets ? "Search presets" : t == Everything ? "Search everything" : t == Library ? "Search your library" : "Search in here");
   fGroup.clear();
   fSel = nullptr;
   if (t == Samples) { if (sounds.shown) sounds.shown(); fSamples->focus(); }
@@ -620,7 +655,7 @@ void BrowserDrawer::showTab(Tab t, int tag) {
 void BrowserDrawer::setLastTab(const std::string& s) {
   int t = 0, tag = 0;
   std::istringstream(s) >> t >> tag;
-  if (t < Instruments || t > Files || (t == Tagged && (tag < 1 || tag > kTags))) return;
+  if (t < Instruments || (t > Files && t != Library) || (t == Tagged && (tag < 1 || tag > kTags))) return;
   fLast = {(Tab)t, t == Tagged ? tag : 0};
 }
 
@@ -643,6 +678,7 @@ void BrowserDrawer::setChanging(const std::string& was) {
   fBFx->setHidden(!was.empty() && fInst);
   fBSamples->setHidden(!fSamples || !was.empty());
   fBFiles->setHidden(!fFiles || !was.empty());
+  fBLib->setHidden(!fLib.list || !was.empty());
   fBAll->setHidden(!was.empty());
   for (auto* c : fCardsV) {
     c->was = !was.empty() && c->def().type == was;
@@ -754,6 +790,7 @@ void BrowserDrawer::setAsk(bool newTrack) {
   fBFx->setHidden(newTrack);
   fBSamples->setHidden(!fSamples || newTrack);
   fBFiles->setHidden(!fFiles || newTrack);
+  fBLib->setHidden(!fLib.list || newTrack);
   fBAll->setHidden(newTrack);
   for (auto* t : fTagTabs) t->setHidden(newTrack);  // (the question needs its room in a small window)
   if (!newTrack) fKind = 0;
@@ -1032,6 +1069,7 @@ void BrowserDrawer::lightTabs() {
   fBPresets->setOn(fTab == Presets);
   fBSamples->setOn(fTab == Samples);
   fBFiles->setOn(fTab == Files);
+  fBLib->setOn(fTab == Library);
   fFavTab->setOn(fTab == Favourites);
   fFavTab->set("Favourites", (int)(fFav.size() + fTags.favs().size()) + (sounds.count ? sounds.count(true, 0) : 0));
   for (int i = 0; i < kTags; ++i) {
@@ -1184,10 +1222,24 @@ void BrowserDrawer::rebuildList() {
     fByDev->set(std::move(devs), fDevOn);
     fByGroup->set(std::move(groups), fGroupOn);
     none = "No preset fits. Try another word, or All on the left";
+  } else if (fTab == Library) {
+    // what the user made, by what it is: chains first, then presets, tracks and channels
+    std::vector<BrowseItem> own = fLib.list ? fLib.list() : std::vector<BrowseItem>();
+    const size_t saved = own.size();
+    for (auto& p : fAll) if (p.preset.compare(0, kOwnPreset.size(), kOwnPreset) == 0) { own.push_back(p); own.back().group = "Device presets"; }
+    for (const auto& [name, col] : {std::pair<const char*, SkColor>{"Device chains", kPresetCol}, {"Device presets", kFxCol}, {"Tracks", kInstCol}, {"Channels", kSoundCol}}) {
+      BrowseList::Section k{name, col, {}};
+      for (auto& it : own) if (it.group == name && found(it)) k.items.push_back(marked(it));
+      if (!k.items.empty()) S.push_back(std::move(k));
+    }
+    none = saved || own.size() ? "Nothing in your library with that name"
+                               : "Your library is empty. Press the floppy disk on a group of devices, or drag devices here by their name to save them";
   } else {
     const bool favs = fTab == Favourites, every = fTab == Everything;
     BrowseList::Section inst{"Instruments", 0xff7a8bff, {}}, fx{"Effects", 0xff4cc9f0, {}}, ip{"Instrument presets", 0xff7a8bff, {}}, fp{"Effect presets", 0xff4cc9f0, {}},
-        snd{"Samples", 0xff46a758, {}};
+        snd{"Samples", 0xff46a758, {}}, lib{"Your library", kPresetCol, {}};
+    if (fLib.list && !fAskOn && !changing())
+      for (auto& it : fLib.list()) if ((every || (favs ? fTags.fav(it.key) : fTags.has(it.key, fTag))) && found(it)) lib.items.push_back(marked(it));
     for (bool in : {true, false}) {
       if (!kindFits(in)) continue;
       for (auto& g : Catalog::get().groups(in))
@@ -1199,13 +1251,13 @@ void BrowserDrawer::rebuildList() {
       if (kindFits(p.def->inst) && (every || (favs ? fTags.fav(p.key) : fTags.has(p.key, fTag))) && found(p)) (p.def->inst ? ip : fp).items.push_back(marked(p));
     if (sounds.list && !fAskOn && !changing())
       for (auto& it : sounds.list(favs, fTag)) if (found(it)) snd.items.push_back(std::move(it));
-    for (auto* s : every ? std::vector<BrowseList::Section*>{&inst, &fx, &ip, &fp, &snd} : std::vector<BrowseList::Section*>{&inst, &ip, &fx, &fp, &snd}) if (!s->items.empty()) S.push_back(std::move(*s));
+    for (auto* s : every ? std::vector<BrowseList::Section*>{&inst, &fx, &lib, &ip, &fp, &snd} : std::vector<BrowseList::Section*>{&lib, &inst, &ip, &fx, &fp, &snd}) if (!s->items.empty()) S.push_back(std::move(*s));
     none = !fQuery.empty() ? "Nothing in here with that name"
            : favs ? "No favourites yet. Click the star at the right end of a device, a preset or a sample"
                   : "Nothing has the tag " + fTags.name(fTag) + " yet. Click the dot beside a star, or right-click a device, a preset or a sample";
   }
   if (!fGroups && !S.empty()) {
-    BrowseList::Section one{fTab == Presets ? "All presets" : fTab == Everything ? "Everything" : fTab == Favourites ? "All favourites" : fTags.name(fTag),
+    BrowseList::Section one{fTab == Presets ? "All presets" : fTab == Everything ? "Everything" : fTab == Library ? "Your library" : fTab == Favourites ? "All favourites" : fTags.name(fTag),
                             fTab == Tagged ? (SkColor)kTagColors[fTag - 1] : fTab == Favourites ? (SkColor)0xffffd166 : (SkColor)0xff8a93a6, {}};
     for (auto& g : S) for (auto& it : g.items) one.items.push_back(std::move(it));
     S.assign(1, std::move(one));
@@ -1251,6 +1303,10 @@ void BrowserDrawer::useItem(const BrowseItem& it, bool sure) {
   if (it.kind == BrowseItem::Sound) {
     if (sure) { if (sounds.add) sounds.add(it.path); }
     else if (fListen && sounds.hear) sounds.hear(it.path);
+    return;
+  }
+  if (it.kind == BrowseItem::Saved) {
+    if (sure && fLib.add) fLib.add(it);
     return;
   }
   const DeviceDef& d = *it.def;
@@ -1317,8 +1373,8 @@ void BrowserDrawer::tagAt(const BrowseItem& it, SkPoint at) {
 void BrowserDrawer::itemMenu(BrowseItem it, SkPoint at) {
   if (!window()) return;
   std::vector<ui::MenuItem> items;
-  items.push_back({fAskOn ? "Add a track with it" : changing() ? "Keep this one" : it.kind == BrowseItem::Sound ? "Put on the selected track" : "Add to the selected track", [this, it] { useItem(it, true); }});
-  if (it.kind == BrowseItem::Sound ? (bool)sounds.hear : it.def->inst && onHear && !it.def->plug())
+  items.push_back({fAskOn ? "Add a track with it" : changing() ? "Keep this one" : it.kind == BrowseItem::Sound ? "Put on the selected track" : it.group == "Tracks" ? "Add to the song" : "Add to the selected track", [this, it] { useItem(it, true); }});
+  if (it.kind == BrowseItem::Sound ? (bool)sounds.hear : it.kind != BrowseItem::Saved && it.def->inst && onHear && !it.def->plug())
     items.push_back({"Listen", [this, it] { if (it.kind == BrowseItem::Sound) sounds.hear(it.path); else onHear(*it.def, it.preset); }});
   items.push_back({"-"});
   ui::MenuItem f{it.fav ? "Take out of Favourites" : "Add to Favourites", [this, it] { favItem(it, !it.fav); }};
@@ -1328,6 +1384,11 @@ void BrowserDrawer::itemMenu(BrowseItem it, SkPoint at) {
   head.head = true;
   items.push_back(head);
   for (auto& m : tagItems(tagsOf(it), [this, it](unsigned t) { tagItem(it, t); })) items.push_back(std::move(m));
+  std::vector<ui::MenuItem> more;  // what is the user's own can get another name, or go
+  if (it.kind == BrowseItem::Saved && fLib.menu) more = fLib.menu(it);
+  else if (it.kind == BrowseItem::Preset && ownMenu && it.preset.compare(0, kOwnPreset.size(), kOwnPreset) == 0) more = ownMenu(*it.def, it.name);
+  if (!more.empty()) items.push_back({"-"});
+  for (auto& m : more) items.push_back(std::move(m));
   if (it.kind == BrowseItem::Preset && fTab != Presets) {
     items.push_back({"-"});
     items.push_back({"Show all presets of " + it.def->name, [this, d = it.def] {

@@ -9,20 +9,16 @@
 
 #include "clips/clips.h"
 #include "core/app_core.h"
+#include "core/library.h"
 #include "core/templates.h"
 #include "devices/track_pick.h"
 #include "edits.h"
 #include "mixer/mixer.h"
+#include "song/fx_groups.h"
 
 namespace fn::trackpresets {
 namespace fs = std::filesystem;
 using fm::Value;
-
-namespace {
-fs::path u8(const std::string& s) { return fs::u8path(s); }
-std::string str(const fs::path& p) { auto s = p.u8string(); return std::string(s.begin(), s.end()); }
-std::string text(const Value& v) { return v.isStr() ? std::string(v.str()) : std::string(); }
-Value with(const Value& o, const char* k, Value v) { return fm::objWith(o, fm::key(k), std::move(v)); }
 
 std::string safeName(std::string s) {
   while (!s.empty() && (s.back() == ' ' || s.back() == '.')) s.pop_back();
@@ -30,6 +26,12 @@ std::string safeName(std::string s) {
   for (char& c : s) if (std::string("/\\:*?\"<>|").find(c) != std::string::npos || (unsigned char)c < 32) c = '-';
   return s;
 }
+
+namespace {
+fs::path u8(const std::string& s) { return fs::u8path(s); }
+std::string str(const fs::path& p) { auto s = p.u8string(); return std::string(s.begin(), s.end()); }
+std::string text(const Value& v) { return v.isStr() ? std::string(v.str()) : std::string(); }
+Value with(const Value& o, const char* k, Value v) { return fm::objWith(o, fm::key(k), std::move(v)); }
 
 void eachId(const Value& v, std::vector<std::string>& out) {
   if (v.isArr()) for (size_t i = 0; i < v.size(); ++i) eachId(v.at(i), out);
@@ -314,8 +316,97 @@ int applyChannel(song::Song& into, const std::vector<int>& tracks, const std::st
   return (int)got.size();
 }
 
+bool saveChain(const song::Song& s, int track, const std::vector<std::string>& ids, const std::string& name, const std::string& file, std::string& err) {
+  const Value T = s.value().get("tracks");
+  const bool master = track < 0;
+  if (track >= (int)T.size()) { err = "no track is selected"; return false; }
+  const Value from = master ? fm::emptyObj() : T.at(track), F = master ? s.value().get("mfx") : from.get("fx");
+  auto has = [&](const std::string& id) { return std::find(ids.begin(), ids.end(), id) != ids.end(); };
+  const bool inst = !master && has("inst") && from.get("inst").isObj();
+  const std::string tid = master ? "master" : text(from.get("id"));
+  const song::FxTag tag{song::newFxGroup(), name, inst};
+  std::vector<Value> fx, mods;
+  for (size_t i = 0; i < F.size(); ++i)
+    if (has(text(F.at(i).get("id")))) fx.push_back(song::fxTagged(song::fxTagged(F.at(i), {}), tag));
+  if (fx.empty() && !inst) { err = "no device is picked"; return false; }
+  Value t = with(with(with(fm::emptyObj(), "id", Value::str(tid)), "kind", inst ? from.get("kind") : Value::str("audio")), "name", Value::str(name));
+  if (!from.get("color").isNull()) t = with(t, "color", from.get("color"));
+  if (inst) t = with(t, "inst", from.get("inst"));
+  t = with(with(t, "fx", fm::makeArr(std::move(fx))), "clips", fm::makeArr({}));
+  // the modulators that move these devices, with only the routes that go there
+  const Value M = modsWith(from.get("mods"), [&](const std::string& pid) {
+    if (pid.rfind("i:" + tid + ":", 0) == 0) return inst;
+    const std::string head = "f:" + tid + ":";
+    return pid.rfind(head, 0) == 0 && has(pid.substr(head.size(), pid.find(':', head.size()) - head.size()));
+  });
+  for (size_t i = 0; i < M.size(); ++i) if (M.at(i).get("routes").size()) mods.push_back(M.at(i));
+  if (!mods.empty()) t = with(t, "mods", fm::makeArr(std::move(mods)));
+  Value names = fm::emptyObj();
+  for (auto& k : s.tracks) names = fm::objWith(names, fm::key(k.id), Value::str(k.name));
+  const Value root = with(with(with(fm::emptyObj(), "bpm", Value::num(s.bpm)), "tracks", fm::makeArr({t})), "trackNames", names);
+  return write(s, root, name, u8(file), err);
+}
+
+bool addChain(song::Song& into, int track, const std::string& file, const std::string& before, const std::string& tempDir, std::vector<std::string>& ids, std::string& err) {
+  const bool master = track < 0;
+  if (track >= (int)into.tracks.size()) { err = "no track is selected"; return false; }
+  const std::vector<Value> got = loadTracks(into, file, tempDir, err);
+  if (got.empty()) { if (err.empty()) err = "it is empty"; return false; }
+  const Value C = got[0];
+  const bool inst = !master && C.get("inst").isObj();
+  std::vector<Value> mine, xs;
+  for (size_t i = 0; i < C.get("fx").size(); ++i) {
+    Value f = C.get("fx").at(i);
+    if (song::FxTag t = song::fxTag(f); t.inst != inst) { t.inst = inst; f = song::fxTagged(f, t); }
+    ids.push_back(text(f.get("id")));
+    mine.push_back(f);
+  }
+  if (mine.empty() && !inst) { err = master ? "the Master takes effects only" : "it has no devices"; return false; }
+  fm::Tx tx = into.store().begin("Add a chain from the library");
+  const Value T = tx.root().get("tracks");
+  const Value old = master ? fm::emptyObj() : T.at((size_t)track), F = master ? tx.root().get("mfx") : old.get("fx");
+  for (size_t i = 0; i < F.size(); ++i) {
+    Value f = F.at(i);
+    if (song::FxTag t = song::fxTag(f); inst && t.inst) { t.inst = false; f = song::fxTagged(f, t); }  // the instrument is this chain's now
+    xs.push_back(f);
+  }
+  auto isNote = [](const Value& f) { return song::fxIsNote && song::fxIsNote(f); };
+  if (inst) {  // around the instrument: its note effects last of theirs, the others first of theirs
+    std::vector<Value> o;
+    for (auto& f : xs) if (isNote(f)) o.push_back(f);
+    for (bool note : {true, false}) for (auto& f : mine) if (isNote(f) == note) o.push_back(f);
+    for (auto& f : xs) if (!isNote(f)) o.push_back(f);
+    xs = std::move(o);
+    ids.push_back("inst");
+  } else {
+    const bool note = std::all_of(mine.begin(), mine.end(), isNote);
+    size_t at = xs.size();
+    if (note) {
+      at = 0;
+      for (size_t i = 0; i < xs.size(); ++i) if (isNote(xs[i])) at = i + 1;
+    }
+    for (size_t i = 0; i < xs.size(); ++i) if (!before.empty() && text(xs[i].get("id")) == before) at = i;
+    xs.insert(xs.begin() + (std::ptrdiff_t)at, mine.begin(), mine.end());
+    song::fxSettle(xs, at, mine.size());
+  }
+  if (master) tx.set({fm::Seg::key(fm::key("mfx"))}, fm::makeArr(std::move(xs)));
+  else {
+    Value t = with(old, "fx", fm::makeArr(std::move(xs)));
+    if (inst) t = with(t, "inst", C.get("inst"));
+    std::vector<Value> mods;
+    const Value more = reId(C.get("mods"), {{text(C.get("id")), text(old.get("id"))}});
+    for (const Value& M : {old.get("mods"), more}) for (size_t q = 0; q < M.size(); ++q) mods.push_back(M.at(q));
+    if (more.size()) t = with(t, "mods", fm::makeArr(std::move(mods)));
+    std::vector<Value> out;
+    for (size_t i = 0; i < T.size(); ++i) out.push_back((int)i == track ? t : T.at(i));
+    tx.set({fm::Seg::key(fm::key("tracks"))}, fm::makeArr(std::move(out)));
+  }
+  if (!tx.commit()) { err = "the track could not be changed"; return false; }
+  return true;
+}
+
 namespace {
-fs::path root(AppCore& app) { return u8(app.host().settingsDir()) / "presets"; }
+fs::path root(AppCore& app) { return u8(app.host().settingsDir()) / "presets"; }  // only what is made while one is read
 std::vector<std::string> namesIn(const fs::path& dir) {
   std::vector<std::string> v;
   std::error_code ec;
@@ -324,8 +415,10 @@ std::vector<std::string> namesIn(const fs::path& dir) {
   return v;
 }
 
-// asks for a name, then writes; an existing one is only replaced after a yes
-void ask(AppCore& app, const std::string& title, const std::string& first, const fs::path& dir, std::function<bool(const fs::path&, std::string&)> write) {
+}  // namespace
+
+void ask(AppCore& app, const std::string& title, const std::string& first, const std::string& folder, std::function<bool(const std::string& file, std::string& err)> write) {
+  const fs::path dir = u8(folder);
   AppCore* ap = &app;
   ui::askText(app.ui(), title, first, [=](const std::string& typed) {
     const std::string name = safeName(typed);
@@ -333,25 +426,33 @@ void ask(AppCore& app, const std::string& title, const std::string& first, const
     const fs::path file = dir / u8(name + ".421");
     auto go = [=] {
       std::string err;
-      if (!write(file, err)) { ap->ui().notify("The preset could not be saved: " + err, 3); return; }
-      ap->ui().notify("Saved the preset “" + name + "”", 1);
+      if (!write(str(file), err)) { ap->ui().notify("It could not be saved: " + err, 3); return; }
+      library::saved(*ap, str(file));
     };
     std::error_code ec;
     if (!fs::exists(file, ec)) { go(); return; }
-    ui::openDialog(ap->ui(), "Replace the preset “" + name + "”?", "You have one with this name already.", {"Cancel", "Replace"}, [go](int i) { if (i == 1) go(); });
+    ui::openDialog(ap->ui(), "Replace “" + name + "”?", "You have one with this name already.", {"Cancel", "Replace"}, [go](int i) { if (i == 1) go(); });
   });
 }
 
-void drop(AppCore& app, const fs::path& file, std::function<void()> then = {}) {
-  ui::openDialog(app.ui(), "Delete the preset “" + str(file.stem()) + "”?", "Songs that use it keep their sound.", {"Cancel", "Delete"}, [file, then](int i) {
+void drop(AppCore& app, const std::string& path, std::function<void()> then) {
+  AppCore* ap = &app;
+  const fs::path file = u8(path);
+  ui::openDialog(app.ui(), "Delete “" + str(file.stem()) + "”?", "Songs that use it keep their sound.", {"Cancel", "Delete"}, [ap, file, then](int i) {
     std::error_code ec;
-    if (i == 1) fs::remove(file, ec);
-    if (i == 1 && then) then();
+    if (i != 1) return;
+    if (!fs::remove(file, ec)) { ap->ui().notify("It could not be deleted" + (ec ? ": " + ec.message() : std::string()), 3); return; }
+    library::moved(*ap, str(file), "");
+    if (then) then();
   });
 }
 
+namespace {
 // ---- channel presets
-fs::path channelDir(AppCore& app) { return root(app) / "channels"; }
+fs::path channelDir(AppCore& app) { return u8(library::folder(app, library::Channels)); }
+fs::path trackDir(AppCore& app) { return u8(library::folder(app, library::Tracks)); }
+
+}  // namespace
 
 void applyTo(AppCore& app, int track, const std::string& name) {
   ui::ArrangeScreen* A = app.arrangement();
@@ -367,14 +468,15 @@ void applyTo(AppCore& app, int track, const std::string& name) {
   A->edited(true);
 }
 
+namespace {
 void saveFrom(AppCore& app, int track) {
   AppCore* ap = &app;
   song::Song* S = app.arrangement()->song();
   if (!S || track < 0 || track >= (int)S->tracks.size()) return;
-  ask(app, "Save as a channel preset", S->tracks[track].name, channelDir(app), [ap, id = S->tracks[track].id](const fs::path& f, std::string& err) {
+  ask(app, "Save as a channel preset", S->tracks[track].name, str(channelDir(app)), [ap, id = S->tracks[track].id](const std::string& f, std::string& err) {
     song::Song* s = ap->arrangement()->song();
     if (!s) { err = "no song is open"; return false; }
-    const bool ok = saveChannel(*s, s->trackIndex(id), str(f), err);
+    const bool ok = saveChannel(*s, s->trackIndex(id), f, err);
     if (auto* mx = ap->arrangement()->mixer()) mx->settingsFollow();  // the ⚙ menu lists it
     return ok;
   });
@@ -393,7 +495,7 @@ void channelMenu(AppCore& app, int track, float x, float y) {
   items.push_back({"Save “" + S->tracks[track].name + "” as a channel preset…", [ap, id] { saveFrom(*ap, ap->arrangement()->song()->trackIndex(id)); }});
   if (!names.empty()) {
     ui::MenuItem del{"Delete"};
-    for (auto& n : names) del.kids.push_back({n + "…", [ap, n] { drop(*ap, channelDir(*ap) / u8(n + ".421")); }});
+    for (auto& n : names) del.kids.push_back({n + "…", [ap, n] { drop(*ap, str(channelDir(*ap) / u8(n + ".421"))); }});
     items.push_back(std::move(del));
   }
   ui::openMenu(app.ui(), std::move(items), {x, y});
@@ -470,7 +572,7 @@ int addFromSong(AppCore& app, const std::string& file, const std::vector<std::st
 
 void trackMenu(AppCore& app, int track, float x, float y) {
   AppCore* ap = &app;
-  const fs::path dir = root(app) / "tracks";
+  const fs::path dir = trackDir(app);
   std::vector<ui::MenuItem> items;
   const auto names = namesIn(dir);
   for (auto& n : names) items.push_back({n, [ap, f = dir / u8(n + ".421")] { add(*ap, str(f)); }});
@@ -480,16 +582,16 @@ void trackMenu(AppCore& app, int track, float x, float y) {
   if (S && track >= 0 && track < (int)S->tracks.size()) {
     const song::Track& t = S->tracks[track];
     items.push_back({"Save “" + t.name + "” as a track preset…", [ap, dir, id = t.id, name = t.name] {
-      ask(*ap, "Save as a track preset", name, dir, [ap, id](const fs::path& f, std::string& err) {
+      ask(*ap, "Save as a track preset", name, str(dir), [ap, id](const std::string& f, std::string& err) {
         song::Song* s = ap->arrangement()->song();
         if (!s) { err = "no song is open"; return false; }
-        return saveTrack(*s, s->trackIndex(id), str(f), err);
+        return saveTrack(*s, s->trackIndex(id), f, err);
       });
     }});
   }
   if (!names.empty()) {
     ui::MenuItem del{"Delete"};
-    for (auto& n : names) del.kids.push_back({n + "…", [ap, f = dir / u8(n + ".421")] { drop(*ap, f); }});
+    for (auto& n : names) del.kids.push_back({n + "…", [ap, f = dir / u8(n + ".421")] { drop(*ap, str(f)); }});
     items.push_back(std::move(del));
   }
   ui::openMenu(app.ui(), std::move(items), {x, y});
@@ -503,7 +605,7 @@ void install(AppCore& app) {
     auto sel = [ap] { ui::ArrangeScreen* A = ap->arrangement(); return A->masterSelected() ? -1 : A->selTrack; };
     mx->presets.names = [ap] { return namesIn(channelDir(*ap)); };
     mx->presets.apply = [ap, sel](const std::string& n) { applyTo(*ap, sel(), n); };
-    mx->presets.remove = [ap, mx](const std::string& n) { drop(*ap, channelDir(*ap) / u8(n + ".421"), [mx] { mx->settingsFollow(); }); };
+    mx->presets.remove = [ap, mx](const std::string& n) { drop(*ap, str(channelDir(*ap) / u8(n + ".421")), [mx] { mx->settingsFollow(); }); };
     mx->presets.save = [ap, sel] { saveFrom(*ap, sel()); };
   }
   frame::CommandDef c;

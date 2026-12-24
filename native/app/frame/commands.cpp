@@ -73,6 +73,7 @@ const CommandDef* Registry::find(const std::string& id) const {
 bool Registry::run(const std::string& id) {
   const CommandDef* c = find(id);
   if (!c || !c->run || (allowed && !allowed(*c)) || (c->enabled && !c->enabled())) return false;
+  if (taken && taken(id)) return true;
   auto f = c->run;  // the command may re-register commands
   f();
   return true;

@@ -12,6 +12,7 @@ class DragMark : public ui::View {
   static constexpr float kEdge = 4;  // a layer stands this far inside the window
   DragMark() { movable = false; }
   void show(SkPoint at, SkRect target, bool line, SkColor col, const std::string& text);  // window points; empty target = nowhere
+  void zone(SkRect r, bool in, const std::string& text);  // a place to let go beside the devices (empty = none); in = the pointer is on it
   bool hitSelf(SkPoint) const override { return false; }
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   std::string describe() const override { return "device drag: " + fText; }
@@ -22,7 +23,9 @@ class DragMark : public ui::View {
   SkRect fTo = SkRect::MakeEmpty();
   bool fLine = false;
   SkColor fCol = 0;
-  std::string fText;
+  std::string fText, fZoneText;
+  SkRect fZone = SkRect::MakeEmpty();
+  bool fIn = false;
 };
 
 }  // namespace fn::dev
