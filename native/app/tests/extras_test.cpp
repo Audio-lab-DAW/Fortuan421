@@ -1058,6 +1058,12 @@ void testFloating(const std::string& out) {
         check(A->phLook.head == "shield" && differs(shield, region(hx - 8, hx + 34, ry + rowA, ry + rowB)) == 0, "and the clear shield is the standard");
       }
       {  // it stays visible on every colour: where the line would sink into what it crosses it turns darker or lighter
+        {  // the picture in Settings: the same choice, worked out in colours
+          auto L = [](SkColor c) { return int(SkColorGetR(c) * 3 + SkColorGetG(c) * 6 + SkColorGetB(c)) / 10; };
+          const SkColor line = SkColorSetRGB(232, 234, 239), light = SkColorSetRGB(240, 200, 200), dark = SkColorSetRGB(30, 32, 38), blue = SkColorSetRGB(50, 60, 90);
+          check(L(ui::ph::seenOn(line, light, 0.9f)) < L(light) - 100 && ui::ph::seenOn(line, dark, 0.9f) == line && L(ui::ph::seenOn(blue, dark, 0.9f)) > L(dark) + 100,
+                "a light line turns dark on a light ground and stays as it is on a dark one, a dark line turns light on a dark ground");
+        }
         const std::string wore = P.text("look.theme");
         const float y0 = R.bottom() + 30, y1 = std::min(R.bottom() + 440, T.bottom() - 4);  // six clips, one of them selected: its name strip is light
         for (const char* th : {"dark", "light", "studio-ableton"}) {
@@ -1121,9 +1127,11 @@ void testFloating(const std::string& out) {
         int veil = 0;
         for (size_t i = 0; i < ys.size(); ++i) veil += played[i] > lum(hx + 8, ys[i]);
         check(veil * 10 >= (int)ys.size() * 6, "a faint veil lies over what has played, and goes with Stop (" + std::to_string(veil) + " of " + std::to_string(ys.size()) + " points)");
-        const auto mark = region(hx - 6, hx + 6, ry + rowA, ry + rowB);
+        const float low = R.bottom() - 8;  // the time's figures end above this
+        const auto mark = region(hx - 6, hx + 6, low, R.bottom() - 1), times = region(hx - 6, hx + 6, ry + rowA, low - 1);
         set("arrange.phStartMark", frame::Json(false));
-        check(xOf(A->beatNow()) > hx + 16 && differs(mark, region(hx - 6, hx + 6, ry + rowA, ry + rowB)) > 3, "a small mark stays where Play starts from");
+        const int seen = differs(mark, region(hx - 6, hx + 6, low, R.bottom() - 1)), over = differs(times, region(hx - 6, hx + 6, ry + rowA, low - 1));
+        check(xOf(A->beatNow()) > hx + 16 && seen > 12 && !over, "a small arrow stays where Play starts from, under the times and never on them (" + std::to_string(seen) + ", " + std::to_string(over) + ")");
         P.reset("arrange.phStartMark");
         a.png("playhead-stopped.png");
       }

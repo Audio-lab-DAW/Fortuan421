@@ -339,7 +339,7 @@ void ArrRuler::paintOverlay(SkCanvas* c, const Ctx& x) {
     if (n.rec) ph::recStrip(c, R, std::max(0.f, X(fS->phRecFrom())), std::min(W, px));  // what is recorded so far
     if (L.streak && F.jumpT >= 0) ph::streak(c, base, R, X(F.jumpFrom), X(F.jumpTo), 1 - float((x.now - F.jumpT) / ArrangeScreen::kPhStreak));
     // where Play starts from, when the playhead is somewhere else
-    if (L.startMark && !fS->fPhHeld && std::fabs((fS->fCursor - fS->fBeat) * fS->fV.ppb) > 3) ph::startMark(c, this, base, R, X(fS->fCursor));
+    if (L.startMark && !fS->fPhHeld && std::fabs((fS->fCursor - fS->fBeat) * fS->fV.ppb) > 3) ph::startMark(c, this, base, x.th.flat ? x.th.lkRuler : x.th.lk ? shade(x.th.lkRuler, -0.06f) : pageC(kBarLow), R, X(fS->fCursor));
     if (L.skim && F.skim >= 0) {
       const bool bar = fS->phOnBar(F.skim);
       const song::SigMap::Pos p = S->sigs.pos(F.skim);
