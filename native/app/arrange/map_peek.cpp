@@ -41,6 +41,7 @@ void ArrangeScreen::mapPointer(const PointerEvent& e) {
   if (!fMap || !window()) return;
   const float z = window()->zoom();
   const SkPoint p{e.x / z, e.y / z};  // window points, as winRect()
+  partsPointer(p, e.kind != PointerEvent::Leave && !hidden(), fPeek.down);
   if (e.kind != PointerEvent::Move || !fPeek.down)  // while something is dragged the Map's switches stay as they are
     fMap->pointerAt(p, e.kind != PointerEvent::Leave && !hidden() && !fMap->hidden());
   if (hidden() || (!fMap->hidden() && !fPeek.home)) return;
@@ -59,7 +60,7 @@ void ArrangeScreen::mapPointer(const PointerEvent& e) {
 }
 
 void ArrangeScreen::wake(double) {
-  if (fPeek.wait) animate();
+  if (fPeek.wait || fShelfAt.wait) animate();
 }
 
 void ArrangeScreen::stepMapPeek(double t) {

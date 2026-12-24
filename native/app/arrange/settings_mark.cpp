@@ -107,6 +107,16 @@ void SettingsMark::paintOverlay(SkCanvas* c, const Ctx&) {
   k.scale = 1 - 0.06f * press;
   k.waveWidth = 40;
   drawFortuanLogo(c, bounds(), k);
+  // Low latency mode (Ilja, 23 Dec 2026): a blue dot on the pill's upper right corner. A ring: on Auto, waiting. In a dark
+  // ring of its own, so it reads on the pill and beside it.
+  const int low = lowLatency ? lowLatency() : 0;
+  if (low == 0) return;
+  const float tall = bounds().height() - 14, wide = (773 - 131) * k.unit;  // the pill, as the logo measures it
+  const SkPoint at{1 + kNudge * h + wide - 2, bounds().centerY() - tall / 2 + 1.5f};
+  c->drawCircle(at.x(), at.y(), 4.6f, fillP(k.cut));
+  SkPaint dot = fillP(pageC(0xff4c8dff));
+  if (low == 1) { dot.setStroke(true); dot.setStrokeWidth(1.5f); }
+  c->drawCircle(at.x(), at.y(), low == 1 ? 2.4f : 3.2f, dot);
 }
 
 }  // namespace fn::ui

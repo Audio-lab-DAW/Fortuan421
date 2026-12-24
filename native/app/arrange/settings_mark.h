@@ -26,6 +26,8 @@ class SettingsMark : public WebButton {
 
   std::function<bool()> front;           // the app is in front and nobody has left it alone for long
   std::function<bool()> settingsOpen;    // the Settings window is open
+  // Low latency mode (Ilja, 23 Dec 2026): a blue dot at the pill's corner. 0 = off, 1 = on Auto and waiting, 2 = it acts now
+  std::function<int()> lowLatency;
 
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;

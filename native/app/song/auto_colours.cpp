@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <vector>
 
+#include "scene.h"
 #include "song/song.h"
 
 namespace fn::song {
@@ -27,7 +28,7 @@ std::string hex(uint32_t c) { char t[8]; std::snprintf(t, sizeof t, "#%06x", c &
 AutoColours autoColours(const Value& root) {
   const Value saved = root.get("acol"), off = root.get("pautoOff");
   std::map<std::string, std::vector<std::pair<bool, std::string>>> of;
-  eachAuto(root, [&](const std::string& id) { of[trackOf(id)].push_back({off.get(id).isBool(), id}); });
+  eachAuto(root, [&](const std::string& id) { of[trackOf(id)].push_back({fm::scene::truthy(off.get(id)), id}); });
   AutoColours out;
   for (auto& [track, ids] : of) {
     std::sort(ids.begin(), ids.end());

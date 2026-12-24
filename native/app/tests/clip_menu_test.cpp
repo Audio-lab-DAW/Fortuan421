@@ -1116,6 +1116,45 @@ void testWarpLive(Rig& R) {
     check(B->copyAB() && pts("c1").size() == 2 && R.clip("c1")->warpOn && R.clip("c1")->warpGrid == 0, "A to B: the unwarped clip again, warp stays on");
     check(R.A->undo() && pts("c1").size() == 6 && R.clip("c1")->warpGrid == .5, "one undo brings the markers back");
   }
+  // a drag away from every marker sets a new one there; the clip's ends stay
+  R.S->setWarp("c1", false, nullptr, false);
+  R.S->setWarp("c1", true, nullptr, false);
+  R.settle(.6);
+  {
+    const SkRect tl = R.A->timeline()->winRect();
+    auto X = [&](double beat) { return tl.left() + (float)((beat - R.A->view().x0) * R.A->view().ppb); };
+    const int t = R.S->trackIndex("t1");
+    const SkRect r = R.A->timeline()->clipRect(t, 0);
+    const float sy = tl.top() + r.centerY();
+    std::vector<song::WarpPt> two{pts("c1").front(), pts("c1").back()};
+    R.S->setWarp("c1", true, &two, false);
+    R.settle();
+    const double e0 = pts("c1").front().b, e1 = pts("c1").back().b;
+    before = steps();
+    R.at(PointerEvent::Down, X(5), sy);
+    R.at(PointerEvent::Up, X(5), sy);
+    R.settle();
+    check(pts("c1").size() == 2 && steps() == before, "a click on the bare wave changes nothing");
+    R.settle(1);
+    R.at(PointerEvent::Down, X(5), sy);
+    for (int i = 1; i <= 4; ++i) { R.at(PointerEvent::Move, X(5 + .1 * i), sy, 0, 1, kAlt); R.frame(); }
+    R.at(PointerEvent::Up, X(5.4), sy, 0, 1, kAlt);
+    R.settle();
+    const auto& q = pts("c1");
+    check(q.size() == 3 && q.front().b == e0 && q.back().b == e1, "a drag there keeps the clip's start and end");
+    check(q.size() == 3 && std::fabs(q[1].s - 2.5) < .02 && std::fabs(q[1].b - 5.4) < .02, "and moves the sound that was under the pointer");
+    check(R.A->warpPicks.size() == 1 && steps() == before + 1, "the new marker is picked, one undo step");
+    R.shot("warp_new_by_drag");
+    R.settle(1);
+    R.at(PointerEvent::Down, X(5.4), sy);
+    for (int i = 1; i <= 3; ++i) R.at(PointerEvent::Move, X(5.4 + .1 * i), sy, 0, 1, kAlt);
+    R.at(PointerEvent::Up, X(5.7), sy, 0, 1, kAlt);
+    R.settle();
+    check(pts("c1").size() == 3 && std::fabs(pts("c1")[1].b - 5.7) < .02, "a drag on a marker moves that one, no second one");
+    R.A->undo();
+    R.A->undo();
+    check(pts("c1").size() == 2, "undo takes the new marker away");
+  }
   R.A->wzSnap = "song";
   w = {pts("c1").front(), {.5, 1.2}, {.6, 1.3}, {.7, 1.4}, pts("c1").back()};
   R.S->setWarp("c1", true, &w, false);
@@ -1235,6 +1274,43 @@ void testWarpLive(Rig& R) {
   R.A->setTool(ui::ArrangeScreen::Tool::Pointer);
   R.settle();
   R.A->wzAmount = 1; R.A->wzSens = .5;
+}
+
+// a long clip with many hits: slices up to its end, in the picture and on the Sampler
+void testLongSlices(Rig& R) {
+  R.fresh();
+  std::string err;
+  const std::vector<float> x = hits(18, .1);
+  check(!R.S->addAudioAs("b9", x, x, 48000, err).empty(), "a 9-bar recording " + err);
+  R.S->editTrack(0, "Long clip", [](Value& v) {
+    fm::ObjBuilder c;
+    for (auto [k, s] : {std::pair{"id", "long"}, {"name", "Long"}, {"buf", "b9"}}) c.set(fm::key(k), Value::str(s));
+    for (auto [k, n] : {std::pair{"start", 0.0}, {"len", 36.0}, {"off", 0.0}, {"dur", 18.0}}) c.set(fm::key(k), Value::num(n));
+    v = fm::objWith(v, fm::key("clips"), fm::makeArr({c.build()}));
+    return true;
+  });
+  R.settle();
+  rest::SliceCuts k;
+  auto b = std::make_shared<clipfx::Buf>();
+  b->sr = 48000;
+  b->ch = {x, x};
+  if (!k.take(*R.app, "long", b)) { check(false, "the long clip is taken"); return; }
+  k.find();
+  const size_t all = k.slices().size();
+  check(all > 150 && k.cuts.back() > 17.5, "every hit of a long clip is cut: " + std::to_string(all) + ", the last at " + std::to_string(k.cuts.back()) + " s");
+  k.mode = "grid";
+  k.grid = .25;
+  k.find();
+  check(k.slices().size() == 144, "so is every 1/16: " + std::to_string(k.slices().size()));
+  k.mode = "hits";
+  k.find();
+  const std::string said = k.make(*R.app, false, true);
+  R.settle();
+  const song::Track& t = R.S->tracks[(size_t)R.A->selTrack];
+  const Value z = R.S->trackValue((int)R.A->selTrack).get("inst").get("npz");
+  check(z.size() == 128 && z.at(0).get("lo").num() == 0 && z.at(127).get("hi").num() == 127, "To Sampler: one per key, " + std::to_string(z.size()));
+  check(said.find("joined") != std::string::npos, said);
+  check(t.clips.size() == 1 && t.clips[0].notes.size() == 128 && t.clips[0].notes.back().s + t.clips[0].notes.back().l > 35.9, "its clip plays to the end");
 }
 
 // an audio clip opened in place: Clip, Warp, Pitch, Slices, Spectral under its bar; the view goes back at the end
@@ -1548,8 +1624,9 @@ int main(int argc, char** argv) {
       testWarpLive(R);
       testModes(R);
     }
+    if (only.empty() || only == "slices") testLongSlices(R);
     if (only == "warp") { testWarpTools(R); testWarpLive(R); }
-    else if (only != "generate") testDock(R);
+    else if (only != "generate" && only != "slices") testDock(R);
     if (only.empty() || only == "generate") testGenerate(R);
   }
   std::printf("%d checks, %d failed\n", gChecks, gFails);

@@ -13,6 +13,7 @@
 
 #include "core/app_core.h"
 #include "core/ui/materials.h"
+#include "arrange/bar_parts.h"
 #include "devices/dock.h"
 #include "frame/json.h"
 #include "frame/store.h"
@@ -477,7 +478,14 @@ void B1Runner::beginStep(double now) {
   // no notification per step: its fade would be measured (the idle step must draw nothing)
   if (r.key == "play") { a->follow = true; a->play(0); }
   else if (r.key == "scroll") { a->follow = false; fScrollAt = -1; if (!a->playing()) a->play(a->beatNow()); }
-  else if (r.key == "idle") { a->stop(); a->follow = true; }
+  else if (r.key == "idle") {
+    a->stop();
+    a->follow = true;
+    // the Play button's turn back into a triangle belongs to the Stop, not to the still screen that this step measures (as with
+    // the notification above): it takes its end shape at once
+    for (auto& k : a->barControls())
+      if (k.id == "transport.play" && k.view) static_cast<ui::PlayStop*>(k.view)->settle();
+  }
   else if (r.key == "mutesolo") { if (!a->playing()) a->play(a->beatNow()); }
   if (it != fPorts.end() && it->second.start) it->second.start();
   fStage = Step;

@@ -440,6 +440,7 @@ class Window {
     bool menu = false;     // a menu, opened from the layer `from` (null = the main view)
     View* from = nullptr;
     bool moved = false;  // the user put it there: `at` counts for dialogs too, and it may hang over the edge
+    View* back = nullptr;  // what had the keys when it opened: gets them again when it closes
   };
   View* hitTest(SkPoint p, View** layerOut = nullptr) const;
   View* hitIn(View* v, SkPoint p) const;

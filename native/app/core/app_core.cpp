@@ -28,6 +28,7 @@
 #include "yoga/Yoga.h"
 #include "clipfx/install.h"
 #include "devices/catalog.h"
+#include "devices/preset_wheel.h"
 #include "files/audio.h"
 #include "clips/clips.h"
 #include "cmds/arrange_commands.h"
@@ -415,6 +416,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
                                  fArr->phLook = frame::playheadLook(fFrame->prefs);
                                  fArr->playheadLookChanged();
                                }});
+  dev::pickerSettings = [this] { frame::openSettings(fFrame->window(), fFrame->prefs, [this](const std::string& id) { fFrame->cmds.run(id); }, "", "preset picker"); };
   fArr->onPlayheadLook = [this] { frame::openPlayheadSettings(fFrame->window(), fFrame->prefs, [this](const std::string& id) { fFrame->cmds.run(id); }); };
   fArr->onPlayheadSet = [this](const std::string& id, const std::string& v) { fFrame->prefs.set(id, frame::Json(v)); };  // the playhead's own menu
   // the playhead's menu and the Follow button write the settings, so the choice stays after a restart
@@ -609,6 +611,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   browserSounds();
   fArr->onOpenFile = [this] { fFrame->cmds.run("file.open"); };
   fFiles2 = std::make_unique<files::FileServices>(host, fUi, *fFrame, fArr);
+  fFiles2->onSavedAs = [this] { noteTab(); showTabs(); };
   fFiles2->addAudio = [this](std::vector<std::string> p, int track, double beat) { rest::addAudioFiles(*this, std::move(p), track, beat); };
   if (files::VoiceIn* v = fFiles2->voice()) {
     v->onChange = [this](const std::string& track) { fDevices->voiceChanged(track); };
@@ -1070,6 +1073,7 @@ void AppCore::feedNotes() {
 AppCore::~AppCore() {
   fReading.reset();  // a file still being read for the start: wait for it
   frame::axolotlHost().later = nullptr;
+  dev::pickerSettings = nullptr;
   frame::axolotlHost().front = nullptr;
   if (fKeys) fKeys->setHub(nullptr);  // the small Push listens to the controllers
   frame::settingNotes().erase("project.save");
