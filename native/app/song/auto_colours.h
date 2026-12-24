@@ -4,7 +4,7 @@
 #include <map>
 #include <string>
 
-#include "store.h"
+#include "../../model/store.h"
 
 namespace fn::song {
 using AutoColours = std::map<std::string, uint32_t>;  // the id of a parameter lane with dots -> its colour (ARGB)
