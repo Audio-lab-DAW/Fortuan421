@@ -646,7 +646,7 @@ void testPictureControls(const std::string& out) {
   }
   check(n > 40 && places >= 20 && bad.empty(), std::to_string(places) + " of " + std::to_string(n) + " effects have controls on the picture, none over another:" + bad);
   const std::string told = "," + a.app->arrangement()->engine().reportIds + ",";
-  check(told.find(",duck,") != std::string::npos && told.find(",snps,") != std::string::npos && told.find(",comp,") == std::string::npos, "the engine is asked for the reports of the effects whose picture shows them:" + told);
+  check(told.find(",duck,") != std::string::npos && told.find(",snps,") != std::string::npos && told.find(",comp,") != std::string::npos && told.find(",trans,") == std::string::npos, "the engine is asked for the reports of the effects whose picture shows them:" + told);
   a.png("pic-all.png");
   // every instrument, one per track: also clear of the picture's own grab points where there is room
   std::string tracks;
@@ -1576,6 +1576,21 @@ void testChainPlus(const std::string& out) {
   a.song()->setChords({{0, 4, 0, "maj"}, {4, 4, 9, "min"}, {8, 2, 7, "dom7"}});
   const std::string scene = fm::json::toText(fm::scene::build(a.song()->value(), fm::scene::Options{}));
   check(scene.find("\"hcl\":\"0,4,145;4,4,529;8,2,2212\"") != std::string::npos, "the scene gives Harmonize the chord lane as beat, length and notes");
+  {
+    // it knows every kind of chord the chord window offers; one from an older song keeps its major for those it did not know
+    a.song()->setChords({{0, 4, 0, "m7b5"}, {4, 4, 9, "min"}});
+    auto laneOf = [&](const Value& song) {
+      const std::string s = fm::json::toText(fm::scene::build(song, fm::scene::Options{})), k = "\"hcl\":\"";
+      const size_t i = s.find(k);
+      return i == std::string::npos ? std::string("none") : s.substr(i + k.size(), s.find('"', i + k.size()) - i - k.size());
+    };
+    const Value now = a.song()->value(), fxs = now.get("tracks").at(0).get("fx"), h = fxs.at(0);
+    const Value older = fm::objWith(h, fm::key("p"), fm::objWithout(h.get("p"), fm::key("kv")));
+    const Value was = fm::objWith(now, fm::key("tracks"), fm::makeArr({fm::objWith(now.get("tracks").at(0), fm::key("fx"), fm::makeArr({older}))}));
+    const Value kept = dev::fxValue(older, dev::stateOf(older, false));
+    check(laneOf(now) == "0,4,1097;4,4,529" && laneOf(was) == "0,4,145;4,4,529" && !kept.get("p").find("kv"), "Harmonize knows a half-diminished chord, one from an older song keeps its sound: " + laneOf(now) + " / " + laneOf(was));
+    a.song()->setChords({{0, 4, 0, "maj"}, {4, 4, 9, "min"}, {8, 2, 7, "dom7"}});
+  }
   a.app->key({true, false, Key::Escape, 0});
   a.settle();
   press(plus("add note effect")[0]);
