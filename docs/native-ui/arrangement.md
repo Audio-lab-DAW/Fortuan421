@@ -669,3 +669,13 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
 - Cost: no part owns a timer. Each moves on the window's frame clock while it changes and then asks for no frame. The
   places of the grip, the handle and the dock's grip are remembered as asked for (`fPlaced`): comparing with the pixel
   frame laid the window out again in every frame.
+
+## Song key (24 Dec 2026)
+
+`song.key` (Edit menu, command list) opens a window with one number, -12 to +12 (song/song_key.h, rest/song_key_window.cpp). While it is dragged, the notes of the ticked tracks move and are heard; a drag is one undo step.
+
+- It moves the notes everywhere they are kept: clips, their versions and takes, the other versions of a track, step clips, the Clips view, Live pages, the clip dock, archived tracks. The chord lane, the song's key and devices with a key of their own on those tracks go along.
+- Drum kits, drum tracks, casts and slices stay unless ticked; so does audio, which moves by its clips' Transpose when the hand lets go. A frozen track has to be unfrozen first.
+- The number stops before a note would leave the keyboard or audio its 24 half steps, so nothing is ever squeezed.
+- The song and each track count their half steps (`kmv`). What is not in the song (the note editor's key, the locked keyboard piano, a Chord Match set in the song's key) follows that count, also on Undo.
+- Linked copies of which one moved and another stayed are no longer linked to each other.

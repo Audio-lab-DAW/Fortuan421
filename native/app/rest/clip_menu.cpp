@@ -940,6 +940,8 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
   own.erase(std::remove_if(own.begin(), own.end(), [](auto& k) { return k.label == "-"; }), own.end());
   if (!own.empty()) m.sep();
   for (auto& k : own) m.items.push_back(k);
+  if (const song::Clip* k = clipOf(songOf(*ap), id); k && k->midi)
+    m.add("Split into tracks…", [ap] { ap->frame().cmds.run("clip.splitVoices"); }, "Chords by voice, or a drum clip by drum: each on a new track with the same instrument", "=clip.splitVoices");
   const song::Clip* audioClip = clipOf(songOf(*ap), id);
   if (sim::SimilarFeature* sf = audioClip && !audioClip->midi ? ap->similar() : nullptr) {  // similar sounds: the clip's audio swapped for a sample that sounds like it
     Menu k;

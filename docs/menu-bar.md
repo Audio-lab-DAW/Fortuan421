@@ -76,6 +76,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Join Clips and Fill the Gaps (Ctrl+J) `clip.glue`
 - Bounce (Ctrl+B) `edit.bounce`
 
+- Song Key… `song.key`
 - Time
   - Insert Time (a Gap the Size of the Range) (Ctrl+I / Ctrl+Shift+P) `time.insert`
   - Delete Time (the Range, Closing the Gap) (Ctrl+Shift+Delete / Shift+Backspace) `time.delete`
@@ -223,6 +224,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Open in the Piano Roll `view.pianoRoll`
   - Generate Notes… `note.generate`
   - Sing to Notes… `note.sing`
+  - Split into Tracks (by Voice or Drum)… `clip.splitVoices`
   - Chance, Ratchet and Condition… `note.chance`
   - Slide and Pressure… `note.expr`
   - Quantize the Notes (Ctrl+U / Q) `note.quantize`
