@@ -1567,6 +1567,62 @@ int main(int argc, char** argv) {
           const auto back = devicesOfTrack(tr.build());
           check(back.size() == 1 && fm::equal(back[0].nest.at("ch"), u.nest["ch"]), "Rack: the song keeps the chains");
         }
+        // ---- Sing: the picture of a made-up voice, and what the engine gets to stay in key
+        const DeviceDef& si = *Catalog::get().fx("sing");
+        const InstPic* sings = fxPic("sing");
+        const SkSize singBox = SkSize::Make(sings ? sings->width : 340, 202);
+        ok = sings && sings->tap;
+        for (const char* key : {"", "minor"}) {
+          setPicKey(key[0] ? 7 : -1, key);
+          for (auto& pr : si.presets) {
+            DeviceState t = DeviceState::fresh(si, "t");
+            t.apply(si, pr);
+            const int n = grabs(si, t, pr.id.c_str());
+            const bool drums = t.s["mode"] == "drums", harm = !drums && t.s["harm"] != "off";
+            if (n != (drums ? 2 : harm ? 5 : 4)) { ok = false; std::printf("     Sing, %s%s: %d grab points\n", pr.id.c_str(), key, n); }
+          }
+          for (double oct : {-2., 2.})
+            for (const char* h : {"off", "3", "35", "3dn", "8dn", "chord"}) {
+              DeviceState t = DeviceState::fresh(si, "t");
+              t.v["oct"] = oct; t.s["harm"] = h; t.s["key"] = "project"; t.v["glide"] = 100; t.v["rel"] = 300; t.v["vel"] = 0; t.v["gate"] = -70;
+              ok = grabs(si, t, h) >= 4 && ok;
+            }
+        }
+        check(ok, "Sing: every grab point works in every preset, with a key and without, in Drums mode only what it uses");
+        {
+          setPicKey(7, "minor");
+          DeviceState t = DeviceState::fresh(si, "t");
+          ks2.clear();
+          const bool three = sings->tap(si, t, singBox, {20, 9}, ks2) && sings->tap(si, t, singBox, {100, 9}, ks2) && sings->tap(si, t, singBox, {200, 9}, ks2);
+          check(three && ks2 == std::vector<std::string>({"menu:mode", "menu:key", "menu:harm"}), "Sing: a click on its words opens their lists");
+          std::vector<PicHandle> hs;
+          PicUi on;
+          on.mic = true;
+          sings->handles(si, t, singBox, on, hs);
+          check(hs.size() == 1 && hs[0].id == "gate", "Sing: while it listens the Gate is there to move, over the voice itself");
+          const auto one = sound::sungLine(t.v, t.s, 0, 0);
+          t.s["key"] = "project";
+          const auto two = sound::sungLine(t.v, t.s, fm::scene::scaleBits("minor"), 7);
+          bool in = !two.notes.empty(), free = false;
+          for (auto& n : two.notes) in = in && ((fm::scene::scaleBits("minor") >> (((n.p - 7) % 12 + 12) % 12)) & 1);
+          for (auto& n : one.notes) free = free || !((fm::scene::scaleBits("minor") >> (((n.p - 7) % 12 + 12) % 12)) & 1);
+          check(in && free && one.notes.size() >= 4, "Sing: the made-up voice stays in the song's key when Sing does, and leaves it when it is free");
+          t.v["gate"] = -20;
+          check(sound::sungLine(t.v, t.s, 0, 0).notes.size() < one.notes.size(), "Sing: a high Gate leaves the soft notes out");
+          DeviceState q = DeviceState::fresh(si, "t");
+          const bool off = vshape::idle("sing", q, "hlev") && !vshape::idle("sing", q, "glide");
+          q.s["harm"] = "3";
+          const bool with = !vshape::idle("sing", q, "hlev");
+          q.s["mode"] = "drums";
+          check(off && with && vshape::idle("sing", q, "hlev") && vshape::idle("sing", q, "glide") && vshape::idle("sing", q, "harm") && !vshape::idle("sing", q, "gate") && !vshape::idle("sing", q, "vel"),
+                "Sing: what does nothing now is drawn pale");
+          const fm::Value s0 = newFx(si, "s1"), ch = withP(s0, "harm", fm::Value::str("chord"));
+          const fm::Value plain = sceneP(s0, kE), lane = sceneP(ch, kE), none = sceneP(ch, "none");
+          check(plain.get("km").num() == 2741 && plain.get("kr").num() == 4 && plain.get("tn").str() == "a" && !plain.find("hcl"), "Sing: the engine gets the song's key and the track's name");
+          check(lane.get("hcl").str() == "8,4,2180;0,4,529;4,2,1173" && lane.get("hc").num() == 2180, "Sing: with the Chord lane harmony it gets the chords, a ninth too: " + std::string(lane.get("hcl").str()));
+          check(none.get("km").num() == 0 && none.get("kr").num() == 0, "Sing: a song without a key leaves it free");
+          setPicKey(-1, "");
+        }
       }
       const InstPic* kp = fxPic("kstone");
       DeviceState ks = kd ? DeviceState::fresh(*kd, "k2") : DeviceState();

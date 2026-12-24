@@ -95,6 +95,10 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     if (key == "patshape" || key == "patpan" || key == "patlen") return !pat;
     return false;
   }
+  if (type == "sing") {  // in Drums mode hits have no pitch and no length
+    if (text(s, "mode", "melody") == "drums") return key != "mode" && key != "resp" && key != "gate" && key != "vel";
+    return key == "hlev" && text(s, "harm", "off") == "off";
+  }
   if (type == "shaper") {
     if (key == "rate") { const std::string v = text(s, "rsync", "free"); return !v.empty() && v != "free"; }
     if (key == "fbase") return text(s, "tgt", "vol") != "filter";
