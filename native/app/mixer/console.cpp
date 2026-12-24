@@ -18,6 +18,7 @@
 #include "include/effects/SkGradientShader.h"
 #include "mixer/fader_looks.h"
 #include "mixer/mixer.h"
+#include "mixer/pic_view.h"
 #include "mixer/strip_draw.h"
 
 namespace fn::ui {
@@ -153,9 +154,11 @@ void MixerStrip::placeConsole() {
     int fxRows = o.fx ? std::min(inst + nfx + 1, 8) : 0, sendRows = o.sends ? nret : 0;
     int wellRows = master() ? fxRows : std::max(fxRows, o.fx ? fP->wellRows() : 0);
     bool out = o.out && !master(), pic = picture() >= 0, pan = !master() && o.pan;
-    const float panH = pk == 2 ? 24 : pk == 3 ? 28 : 27;
+    // the large stereoscope as the picture: the pan box under it would show the same again, so it is a plain line
+    const bool scopePic = pk == 1 && picture() == MixerOpts::kStereo;
+    auto panH = [&] { return scopePic && pic ? 13.f : pk == 2 ? 24.f : pk == 3 ? 28.f : 27.f; };
     auto need = [&] {
-      return (wellRows ? wellRows * kTileStep + 2 : 0) + (sendRows ? sendRows * 14 + 8 : 0) + (out ? 19 : 0) + (pic ? 36 : 0) + (pan ? panH + 4 : 0);
+      return (wellRows ? wellRows * kTileStep + 2 : 0) + (sendRows ? sendRows * 14 + 8 : 0) + (out ? 19 : 0) + (pic ? 36 : 0) + (pan ? panH() + 4 : 0);
     };
     const float avail = bottom - over - y;
     while (need() > avail - kMinFader) {  // short: the sends go first, then the empty tile rows, effects, the output, the picture, the pan
@@ -187,7 +190,7 @@ void MixerStrip::placeConsole() {
     else { picture(); tiles(); }
     if (sendRows) { fSendArea = SkRect::MakeLTRB(kIn, y, W - kIn, y + sendRows * 14 + 4); y = fSendArea.bottom() + 4; }
     if (out) { fOut = SkRect::MakeLTRB(kIn, y, W - kIn, y + 15); y += 19; }
-    if (pan) { fPan = SkRect::MakeLTRB(kIn + 2, y, W - kIn - 2, y + panH); y = fPan.bottom() + 4; }
+    if (pan) { fPan = SkRect::MakeLTRB(kIn + 2, y, W - kIn - 2, y + panH()); y = fPan.bottom() + 4; fPanPlain = scopePic && pic; }
     if (!pic) y += spare;
   }
   const float top = y + over, bot = std::max(top + 8, bottom - 2);
@@ -491,7 +494,22 @@ void MixerStrip::paintConsole(SkCanvas* c, const Ctx& x, Lit& lit) {
     const float pk = fP->peakOf(master() ? "@master" : t ? t->id : "");
     drawTxt(c, x, peakText(pk), fPeak.centerX(), fPeak.bottom() - 2, 7.5f, pk > 1 ? 0xffff6b6b : pageC(0xff737887), fPeak.width(), true, true);
   }
-  if (!fPan.isEmpty() && panKind() == 1) well(c, fPan, 3);  // the pan screen: the stereoscope inside is a child view
+  if (!fPan.isEmpty() && panKind() == 1) {
+    if (fPanPlain) {  // a plain line with its middle marked
+      c->drawRect(SkRect::MakeLTRB(fPan.left() + 3, fPan.centerY() - .5f, fPan.right() - 3, fPan.centerY() + .5f), fillP(pageC(0xff2a2e37)));
+      c->drawRect(SkRect::MakeXYWH(fPan.centerX() - .5f, fPan.centerY() - 2, 1, 4), fillP(pageC(0xff6f7482)));
+    } else {  // the pan screen: the stereo picture inside is a child view, its lines are drawn here (once per size, see PicView)
+      well(c, fPan, 3);
+      PicView::Look l;
+      l.scope = std::clamp(fP->opts.scope, 0, PicView::kScopes - 1);
+      l.small = true;
+      const SkRect in = fPan.makeInset(2, 2);
+      c->save();
+      c->translate(in.left(), in.top());
+      PicView::drawGround(c, x, l, in.width(), in.height());
+      c->restore();
+    }
+  }
   if (t && !fMute.isEmpty()) {
     flatBtn(lit, c, x, fMute, "M", t->mute, th.warn, SK_ColorBLACK);
     flatBtn(lit, c, x, fSolo, "S", t->solo, th.onTop, SK_ColorWHITE);

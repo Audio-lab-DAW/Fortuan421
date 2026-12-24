@@ -1301,12 +1301,31 @@ void testWindows(const std::string& out) {
         check(P.text("mixer.panControl") == "half", "Mixer page: Half dial");
       }
     }
+    // the pictures in two rows; the stereo picture is a drop-down in its line, each kind with its small picture
+    for (const char* t : {"Tone", "Clash", "Punch", "Ride", "Wave", "Spectrum", "Spectrogram", "EQ curve", "Stereoscope"})
+      check(r.findAny(t) != nullptr, std::string("Mixer page: has the picture ") + t);
+    if (View* it = r.findAny("Ride")) { r.click(it); r.settle(0.2); }
+    check(P.text("mixer.picture") == "12", "Mixer page: a click on Ride chooses it (" + P.text("mixer.picture") + ")");
+    {
+      View* row = r.findAny("Stereo picture");
+      View* drop = row ? r.find(row, "Cross  ▾") : nullptr;
+      check(P.text("mixer.stereoPicture") == "cross" && drop != nullptr, "Mixer page: Stereo picture is a drop-down that says Cross");
+      if (drop) {
+        r.click(drop);
+        r.settle(0.3);
+        r.shot("settings-mixer-stereo");
+        for (const char* t : {"Dots", "Outline", "Rays", "Bar", "Curve", "Over time", "By pitch"}) check(r.findAny(t) != nullptr, std::string("Mixer page: the stereo picture ") + t);
+        if (View* it = r.findAny("By pitch")) r.click(it);
+        r.settle(0.3);
+        check(P.text("mixer.stereoPicture") == "pitch", "Mixer page: By pitch (" + P.text("mixer.stereoPicture") + ")");
+      }
+    }
     r.shot("settings-mixer-end");
     for (const char* t : {"Strip width", "Master strip width", "Fader height"}) check(r.findAny(t) != nullptr, std::string("Mixer page: has ") + t);
     std::vector<std::string> ids;
     for (const char* t : {"Parts of a channel", "Parts of the Master"})
       if (auto* m = static_cast<ui::ChannelMap*>(r.findAny(t))) for (auto& q : m->parts()) ids.push_back(q.id);
-    for (const char* q : {"mixer.meterBallistics", "mixer.peakHold", "mixer.levelWells", "mixer.pinMaster", "mixer.clipFlash", "mixer.groupBand", "mixer.picture", "mixer.fader", "mixer.panControl", "mixer.sendMode",
+    for (const char* q : {"mixer.meterBallistics", "mixer.peakHold", "mixer.levelWells", "mixer.pinMaster", "mixer.clipFlash", "mixer.groupBand", "mixer.picture", "mixer.stereoPicture", "mixer.fader", "mixer.panControl", "mixer.sendMode",
                           "mixer.sendsOnOpen", "mixer.stripPx", "mixer.compact", "mixer.masterPx", "mixer.faderPx"}) ids.push_back(q);
     for (auto& t : settingsSchema())
       if (t.id == "mixer") for (auto& q : t.rows) if (q.kind != SettingRow::Header) check(std::count(ids.begin(), ids.end(), q.id) == 1, "Mixer page: shows " + q.id);

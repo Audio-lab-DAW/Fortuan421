@@ -31,6 +31,7 @@
 #include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
 #include "mixer/mixer_look.h"
+#include "mixer/pic_view.h"
 #include "yoga/Yoga.h"
 
 namespace fn::frame {
@@ -356,6 +357,7 @@ void pictogram(SkCanvas* c, const Ctx& x, const SettingRow& r, const Prefs& p, c
     if (auto it = looks.find(r.id); it != looks.end()) look = it->second;
     else if (r.id == "mixer.meterBallistics") look = "speed." + p.text(r.id);
     else if (r.id == "mixer.panControl") look = "pan." + p.text(r.id);
+    else if (r.id == "mixer.stereoPicture") look = "scope." + std::to_string(PicView::scopeOf(p.text(r.id)));
     else if (r.id == "mixer.sendMode") look = "send." + p.text(r.id);
     if (!look.empty()) {
       c->save();

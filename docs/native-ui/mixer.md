@@ -251,3 +251,62 @@ bit darker." This is the look of the Mixer's channels now; the Level meters view
   block redraws only when a shown tenth changes.
 - Tests: mixer_test (selecting rules, linked faders in one undo, the column's average and range, 24 designs, the guard's read-out),
   light_test (Mono, Dim, L/R, A and B light up, keep their size).
+
+## The pictures (24 Dec 2026, Mixer redesign part 2)
+
+Ilja's picks of 23 Dec 2026: nine pictures in two halves, eight stereo pictures with Cross as the standard, a finer spectrogram.
+The Fun pictures, Level meters as a picture and the scrolling stereo field are gone.
+
+- **The nine** (`MixerOpts::Pic`, order `kPicOrder`). Tell you something: **Tone** (three outlined bands: how loud the low, the
+  middle and the high part are), **Clash** (Tone plus the channel that sits in the same place: its bands as dashed lines, red
+  hatching and the channel's number where both are strong), **Punch** (the body from the left, the hit on top of it, the gap in
+  dB), **Ride** (the level of the last 8 seconds against a band of 3 dB to each side of its average; red where it leaves it).
+  Show the sound: **Wave**, **Spectrum** (one curve), **Spectrogram**, **EQ curve**, **Stereoscope**.
+  Tone, Clash, Punch, Ride, Spectrum and the Stereoscope are a `PicView` (`mixer/pic_view.*`); Wave and Spectrogram a
+  `HistoryView`; the EQ curve is drawn by the strip. Without a colour scheme a picture has the channel's colour (the Wave too:
+  its heat colours are the scheme "Temperature heat map" under Colours), the stereoscope is blue with red for out of phase.
+- **Numbers kept.** `mixer.picture` stays the picture's number + 1 and a song's own picture its old id. 2, 4 and 6 (stereo field,
+  level meters, fun) are gone: `MixerOpts::picLive` gives what stands in their place (the stereoscope, the Wave, the Wave); a
+  song's `field` is the stereoscope, `meter` and `fun` follow the Mixer again (`MixerPanel::picOf`).
+- **What is measured**, all from the 256 frames (5.3 ms) each meter line carries, in `core/ui/pic_colors.*`: `picTone` (one
+  256-point transform: up to about 470 Hz is low, to 3.8 kHz middle, above high), `picFine` (the spectrogram), `picStereoBands`
+  (By pitch). Punch and Ride use the meter's peak and average: Punch's body is the average calmed to about half a second, its
+  hit the highest peak held half a second; Ride takes one point every 0.2 s. No engine change, no new threads or timers.
+- **Clash** (`MixerPanel::clashStep`): only while a channel shows Clash (`clashLive`), every channel keeps its three bands
+  calmed to about a second (`MixerStrip::meter`). Four times a second each Clash picture gets the channel (no group, no return,
+  not the Master, audible, not its own member) whose strongest shared band is highest. They fight when both are above about
+  -30 dB there and within about 12 dB of each other; a rival is kept a little longer than it is taken, so it does not flicker.
+  Clash marks on every picture are part 3.
+- **Spectrogram** (`HistoryView`, kind Spectrum; the Map's is the same view): 64 pitches from 120 Hz to 21 kHz instead of 8
+  bands, read from the 256 frames padded to 1024 points, each column one strip of triangles with a colour per corner (smooth
+  from row to row), a column blended with the one before. The limit is the look's length: 5.3 ms holds one cycle of 190 Hz, so
+  pitches are told apart from about 400 Hz up and everything below is one soft band at the bottom. More would need a longer
+  look from the engine (its spectrum taps are for 8 channels at a time).
+- **Stereo pictures** (`PicView::Scope`, setting `mixer.stereoPicture`, standard `cross`): Dots, Outline, Rays, Cross, Bar,
+  Curve, Over time, By pitch. Small in every pan screen, large as the Stereoscope picture. In the pan screen Dots and Cross are
+  dots in the Mixer's one meter pass (`MeterView::Scope`: `folded` = Dots, `marksPhase` = Cross, 32 dots of a look, the strip
+  draws the ground with `PicView::drawGround`, kept as one picture per size); the six others are a small `PicView`
+  (`MixerStrip::panPic`). Cross: across is (right - left) / 2, up is (left + right) / 2, so a dot never leaves the diamond; red
+  dots have more difference than middle. Outline, Rays, Curve and Over time are drawn from 45 places from far left (out of
+  phase) over left, the middle and right to far right.
+- **The pan under the large stereoscope** is a plain line, 13 points high (`MixerStrip::panPlain`). Otherwise the pan's mark is
+  short and stands at the screen's foot, so it does not hide the Cross's upright line.
+- **The picture menu** (`mixer/pic_menu.cpp`, `MixerPanel::openPictures`): two halves, "Tells you something" and "Shows the
+  sound", each entry a small picture, its name and one line; under them "Colours and look" and "Stereo picture: <kind>" as
+  drop-downs (`picLookItems`, `scopeItems`, each kind with its small picture). From the pill's Picture button it sets every
+  channel (with Off), from a right-click on one channel's picture that channel's own (with "Like the Mixer").
+  `picItems` is the same as a plain list. The ⚙ menu has the ten tiles in one row and the stereo picture as a button;
+  Settings > Mixer has two rows of picture tiles, and "Stereo picture" as a drop-down line under Channels, each kind with
+  its small picture in the list (`frame/settings.cpp` `openChoices`, `settings_visual.cpp` `pictogram`).
+- **Coming to rest**: a picture moves only while there is sound and until it has fallen (`PicView::tick`), as often as the
+  Mixer's levels (`MixerRate`), and asks for a redraw only when a shown step changed (`follow`). When the sound last came is
+  counted on the tick's clock, so a first look after the app rested is not lost.
+- Cost (CPU raster, 1440x900, the Fractals test song, while playing, the whole window a frame): between 10.8 and 12.2 ms with
+  each of the nine pictures, against 11.6 ms with the pan screens off. The pan screens: Dots and Cross about 12 ms (they are
+  in the meter pass), the six other kinds 12.3 to 13.4 ms, By pitch 13 to 17 ms over three runs (it is the dearest: two
+  transforms and a filled shape for every channel). Two runs of the same thing differ by about 1 ms. Full redraw 25 ms, a playing frame (median) 3.0 ms, a frame of a
+  fader drag 3.3 ms (part 1 wrote 27.0, 3.6 and 3.3; not measured side by side on one machine).
+- Tests: mixer_test (each picture moves and rests, the measurements on sounds with a known answer, Clash finds the two channels
+  with the same sound, 64 spectrogram rows, the eight kinds large at three widths and small in the pan, the pan as a plain line,
+  the menu's two halves, settings both ways, pictures that are gone).
+
