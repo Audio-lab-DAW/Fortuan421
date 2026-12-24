@@ -1,3 +1,6 @@
+v1.852 Sing works now: it turns what you sing or beatbox into notes for any instrument, in the song's key.
+v1.852 Sing and Synapse have pictures you can drag.
+v1.852 Utility has Bass mono, Reverb a Pre-delay in note values and the Ducker a Band Q.
 v1.851 Drawn curves have small buttons to invert, reverse, double, flatten or shuffle them, and rows of steps can be moved along.
 v1.851 Echo Tape, Vector Delay, Voice, the Ducker, Black Hole, Bouncy Notes and the Rack have pictures you can drag.
 v1.851 More settings that only presets could reach have controls, among them Tape Stop's Trigger.
