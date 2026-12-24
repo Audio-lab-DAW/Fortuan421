@@ -1183,7 +1183,9 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
   const size_t n = t.sections.size();
   std::vector<SkSize> z;
   for (auto& s : t.sections) z.push_back(size(s));
-  const float headW = 250 + (hasSidechain(fD.type) ? 80 : 0) + (fD.type == "duck" ? 70 : 0), headH = header ? 32 : 0;
+  // the presets row with what a device adds to it, and a second line of buttons under it
+  const float headW = std::max(250 + (hasSidechain(fD.type) ? 80 : 0) + (fD.type == "duck" ? 70 : 0) + fHeadMore, fHeadExtra ? 430.f : 0.f);
+  const float headH = header ? 32 + (fHeadExtra ? 30 : 0) : 0;
   float switchW = 0;
   if (const DeviceFamily* fam = familyOfType(fD.type, fD.inst)) {  // as wide as its longest text
     size_t longest = 0;
@@ -1226,7 +1228,11 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
   page->row().gap(6).alignItems(0);
   View *col = page->add<View>(), *shelf = nullptr;
   col->gap(gap).alignItems(0);
-  if (header) { col->addChild(header->parent()->takeChild(header)); fHeadPacked = true; }
+  if (header) {
+    col->addChild(header->parent()->takeChild(header));
+    if (fHeadExtra) col->addChild(fHeadExtra->parent()->takeChild(fHeadExtra));  // it stays the line under the presets
+    fHeadPacked = true;
+  }
   for (size_t k = 0; k < n; ++k) {
     if (best[k] == 2) { col = page->add<View>(); col->gap(gap).alignItems(0); shelf = nullptr; }
     if (!shelf || best[k] != 0) { shelf = col->add<View>(); shelf->row().gap(6).alignItems(0); }
@@ -1384,7 +1390,7 @@ void DevicePanel::build() {
   if (fPic->inst() && fPic->inst()->pads) buildPads(topRow);
   if (fD.inst && fD.type == "vxsyn") buildVoice(topRow);
   if (fD.inst && fD.type == "vxkit") {
-    View* row = side->add<View>();
+    View* row = fHeadExtra = side->add<View>();
     row->row().gap(4).alignItems(1).shrink(0);
     buildVoice(row);
   }
@@ -1815,6 +1821,7 @@ void DevicePanel::buildPads(View* top) {
   fPadStack->tip = "Put a Kick designer on the C3 kick pad";
   auto* def = row->add<Button>("Default kit", [this] { pads::reset(fS); padsChanged("pads"); });
   def->tip = "Put the default sounds back on all 16 pads";
+  fHeadMore = 264;  // the three buttons with a short pad name
 }
 
 void DevicePanel::padsChanged(const std::string& key) {
