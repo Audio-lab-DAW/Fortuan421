@@ -4,6 +4,7 @@
 // view is saved, and that nothing of it costs anything while the song stands still.
 #pragma once
 
+#include <chrono>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -309,11 +310,17 @@ inline void mixerFocusChecks(MixRig& R) {
     R.settle(5.0);
     int drawn = 0;
     int moves = 0;
-    for (int i = 0; i < 60; ++i) {  // (the modulator goes by the computer's clock while the song stands)
-      const float was = P->dial(pid)->look().now;
-      drawn += R.frame();
-      moves += P->dial(pid)->look().now != was;
-    }
+    // The modulator goes by the computer's clock while the song stands, and 60 frames take only a moment of that: when the
+    // wave is just then beyond the end of the dial, the dial stands. So up to two seconds (four waves) for a second that moves.
+    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    do {
+      moves = 0;
+      for (int i = 0; i < 60; ++i) {
+        const float was = P->dial(pid)->look().now;
+        drawn += R.frame();
+        moves += P->dial(pid)->look().now != was;
+      }
+    } while (moves <= 5 && std::chrono::steady_clock::now() < end);
     check(moves > 5 && moves <= 32, "it goes on moving while the song stands, as in the devices, 30 times a second at most (" + std::to_string(moves) + " moves in 60 frames)");
     S->undo();
     M->songChanged();
