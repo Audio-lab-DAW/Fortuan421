@@ -245,7 +245,7 @@ Only a theme with `flat` (key `lkFlat`) does what follows; Orbit night and the o
   list (solid accent). The Files and the Samples tab use the same two.
 - **Colour tags** are boxes with one line in their own colour, filled while open; Favourites and a tag show their colour
   as the line under the tabs.
-- More in devices.md, "Browser drawer". The tests picture it with `--theme flat`.
+- More in devices.md, "Browser drawer". The tests run in both looks: `--theme flat` and `--theme orbit`.
 
 ## Order of the roll-out
 
