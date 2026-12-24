@@ -82,6 +82,8 @@ struct DeviceHost {
   std::function<bool()> plugEffects;  // this computer has effect plug-ins
   std::function<std::string(const DeviceState&)> sidechainName;  // the name of the track s.keySrc
   std::function<std::vector<ui::MenuItem>(const DeviceState&, std::function<void(std::string trackId)> pick)> sidechainMenu;
+  // a choice that names the track whose notes a device follows (trackChoice): the tracks that play notes; own = its own track too
+  std::function<std::vector<ui::MenuItem>(const std::string& current, bool own, std::function<void(std::string trackId)> pick)> noteTracks;
   // the user's own presets of this kind of device
   std::function<std::vector<std::string>(const DeviceState&)> ownNames;
   std::function<void(const std::string& id, const std::string& name)> ownApply;
@@ -398,6 +400,9 @@ class DevicePanel : public ui::View {
   TrainBox* fTrain = nullptr;
   void linkMenu(const std::string& key, SkPoint at);
   bool tableChoice(const std::string& k) const;        // a choice that also offers the song's own wavetables
+  // a choice that names the track whose notes the device follows: Keystone's Track, Notes from on the Comb and on Resonant
+  // Matter, Filament and Lattice. Its list is the song's tracks (DeviceHost::noteTracks), its value a track's id
+  static bool trackChoice(const std::string& k) { return k == "srcT" || k == "ksrcT" || k == "ptrk"; }
   std::string tableId(const std::string& n) const;     // and what it is set to for table n
   void act(const ChoiceDef& ch);
   ui::Button *fPadName = nullptr, *fPadStack = nullptr;

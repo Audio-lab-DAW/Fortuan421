@@ -15,6 +15,10 @@ namespace fn::dev {
 std::vector<ui::MenuItem> trackPickItems(const fm::Value& tracks, const std::string& self, const std::string& current,
                                          std::function<void(std::string trackId)> pick, bool noLoops = false);
 std::string trackName(const fm::Value& tracks, const std::string& id);  // "" = not in the song
+// The rows of a "notes from" picker (Keystone's Track, Notes from on the Comb and the physical instruments): "No track"
+// (pick("")), then every track that plays notes, with a tick on the current one. `self` is left out ("" leaves none out).
+std::vector<ui::MenuItem> noteTrackItems(const fm::Value& tracks, const std::string& self, const std::string& current,
+                                         std::function<void(std::string trackId)> pick);
 
 // effects that can listen to another track: p.sc = {src, tap} (tap "fx": after the source's effects, before its fader)
 bool hasSidechain(const std::string& type);

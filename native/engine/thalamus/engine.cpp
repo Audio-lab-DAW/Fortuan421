@@ -187,6 +187,7 @@
 // alengine 1.74 (24 Dec): the rings of the Stage, the Reverb and the Hall and the Black Hole and Quasar cost less, the same sound bit for bit
 //   (dsp/al_ring.h, dsp/al_stage.h, dsp/al_v2.h); the reverbs built into Ballistic, Plant, FX and the Grid stand on the Stage's ring
 //   (instruments/ring_room.h, space.h, grid_verb.h; checks room_check, space_check, grid_verb_check).
+//   New display reports of what each effect does (Clipper, Volume Shaper, Saturation, Resonance Suppressor, a chain slot's wet part): read only.
 // alengine 1.73 (24 Dec): "listen" takes "trim" (-24 to 0 dB), the Mixer's Match loudness: behind the Master and its meters, never in an export
 //   (mix/np_listen.h, check np_listen_check.py). The Reverb and the Hall are rebuilt on the Stage's ring (dsp/al_ring.h, docs/reverb-ring.md).
 // alengine 1.72 (24 Dec, Ilja: still a stutter at every volume key): "open" without "buffer" gives a Bluetooth output 1024 frames, or

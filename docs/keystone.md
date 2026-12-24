@@ -49,6 +49,17 @@ plus from the page: `kp` (12-bit key mask), `tl` (flat [beat, mask, ...], at mos
 `on`, `bpm` (the song's beat = (currentTime - at) x bpm / 60); 421Thalamus uses beat0 + currentFrame and rolling().
 Note: the pre-delay knob is `pdly` because `pre` is the preset slot of every device.
 
+## In Fortuan Native
+The scene builder works out `kp` and `tl` on every load (`keystoneKey` in native/model/scene.h; until 24 Dec 2026 nothing did, and
+every Keystone kept the notes of C major, the engine's value without `kp`):
+- Song key: `S.prKey` (root, scale); every note while the song has none. Own scale: `root` and `scale`. Chord lane: `S.chords`, every
+  chord kind the lane can hold, a gap is a step to 0. MIDI track: the notes of track `srcT` as they sound, without muted notes and
+  clips and what a clip cuts off; the track itself may be muted.
+- `kv`: 1 marks a Keystone made since then. One without it (an older song) gets no key and sounds as before; the panel shows it as
+  Own scale, C, Major, which is what it plays, and writes `kv` with the first change (devices/song_link.cpp).
+- A new key in the note editor, an edit of the chord lane or of the notes loads the scene again (`usesProjectKey` in core/app_core.cpp).
+- The picture (devices/fx_pics.cpp) shows the kept notes under the room; a click on one makes an own scale from there.
+
 ## Cost (cloud runner, 48 kHz)
 0.8 % of one core while playing, 0.02 % idle (api_fx_idle_cost); the tail sleeps to exact zeros after it ends. No loop, timer,
 canvas or light of its own: the ring is drawn by the shared device display loop from the reports (one per hop, about 47 a second).
