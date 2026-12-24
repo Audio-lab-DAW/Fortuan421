@@ -2025,17 +2025,22 @@ void prismHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicU
 // comes out at a place went in that much earlier: a hit runs along the curve as a light, from the first frequencies to the last.
 bool prismTold(const std::vector<float>& r) { return r.size() >= 34 && (r[32] > -70 || r[33] > -70); }
 void prismMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
-  const PrismBox M(a.d, V{a.d, a.s}, z);
-  constexpr int kPlaces = 32, kFine = 3;
+  const V v{a.d, a.s};
+  const PrismBox M(a.d, v, z);
+  const bool swept = v("sdepth", 0) != 0;
+  auto late = [&](int i) {
+    if (!swept) return M.late[i];  // the curve as it is drawn
+    const double at = 31. * i / PrismBox::kN;
+    const size_t j = std::min((size_t)at, (size_t)30);
+    return a.heard->rep(j) + (a.heard->rep(j + 1) - a.heard->rep(j)) * (at - (double)j);
+  };
   const Past& p = past(a, M.win / 1000 + .1, a.heard->rep(32, -120) + 6);
   SkPoint was{0, 0};
   double wasLit = 0;
-  for (int i = 0; i <= (kPlaces - 1) * kFine; ++i) {
-    const int j = std::min(i / kFine, kPlaces - 2);
-    const double u = (double)i / kFine - j, ms = a.heard->rep((size_t)j) * (1 - u) + a.heard->rep((size_t)j + 1) * u;
-    const SkPoint q{M.L + (M.R - M.L) * i / ((kPlaces - 1) * kFine), M.y(ms)};
-    const double lit = p.lit(ms / 1000);
-    if (const float now = (float)std::max(lit, wasLit); i && now > .02f) c->drawLine(was, q, stroke(white(.25f + .7f * now), 1.2f + 2.2f * now));
+  for (int i = 0; i <= PrismBox::kN; ++i) {
+    const double ms = late(i), lit = p.lit(ms / 1000);
+    const SkPoint q{M.x(PrismBox::freqAt(i)), M.y(ms)};
+    if (const float now = (float)std::max(lit, wasLit); i && now > .02f) c->drawLine(was, q, stroke(ui::mix(a.col, SK_ColorWHITE, now), 2 + 1.6f * now));
     was = q;
     wasLit = lit;
   }
