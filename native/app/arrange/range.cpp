@@ -307,6 +307,16 @@ bool ArrTimeline::rangeDown(const PointerEvent& e, SkPoint p) {
   }
   if (e.button != 0) return false;
   if (!z) { fS->setRange({}); return false; }
+  if (z == 1 && !fS->rangeNarrow() && slipKey(e.mods)) {  // what is in the clips moves, within the range only
+    fG = G::Slip;
+    fB0 = beatAt(p.x());
+    fClipId.clear();
+    fShiftOff.clear();
+    fSteps0 = fS->fSong->history().undoSteps().size();
+    fSlipRange = true;
+    fSlipOpen = false;
+    return true;
+  }
   if (z == 1) {  // a clip's own edges and handles come first
     const ArrHit h = hitAt(p);
     if (h.clip >= 0 && h.zone != ArrHit::Body && h.zone != ArrHit::Lane) return false;
@@ -332,6 +342,36 @@ SkRect ArrTimeline::ghostRect() const {
   const int k = std::clamp(int(it - open.begin()) + fRangeDt, 0, (int)open.size() - 1);
   if (it != open.end()) r.offset(0, fS->rowTop(open[k]) - fS->rowTop(*it));
   return r;
+}
+
+// Shift+Alt-drag: the clips are taken when the drag begins; a range is cut out of them first
+bool ArrTimeline::slipOpen() {
+  song::Song* S = fS->fSong.get();
+  fSlipOpen = true;
+  if (!fSlipRange) return S->openSlip(fStretchSel ? fS->selected() : std::vector<std::string>{fClipId}, fSlip);
+  const song::RangeSel r = fS->rangeSel();
+  auto inside = [&] {
+    std::vector<std::string> ids;
+    for (int t : r.tracks)
+      for (const song::Clip& c : S->tracks[(size_t)t].clips) if (c.start >= r.a - 1e-3 && c.start + c.len <= r.b + 1e-3) ids.push_back(c.id);
+    return ids;
+  };
+  S->splitRange(r);
+  return S->openSlip(inside(), fSlip, false);
+}
+
+void ArrTimeline::slipDrop() {
+  song::Song* S = fS->fSong.get();
+  S->endGesture();
+  const song::Song::Slip s = std::exchange(fSlip, {});
+  bool moved = false;
+  for (const auto& [id, v] : s.was) if (int a, b; S->findClip(id, a, b)) moved = moved || S->tracks[(size_t)a].clips[(size_t)b].off != v.get("off").num();
+  if (moved) S->squashSince(fSteps0, "Slip clips");
+  else while (S->history().undoSteps().size() > fSteps0 && S->canUndo()) S->undo();  // nothing moved: no cuts either
+  if (!fSlipRange && !fStretchSel) fS->select(S->chainOf(fClipId), false);
+  fS->edited(true);
+  if (s.from.empty() && window())
+    window()->notify(fSlipRange ? "There is nothing to slip in this range." : "This clip plays its whole recording. Make it shorter, or select a part of it, and there is room to slip.", 0);
 }
 
 bool ArrTimeline::rangeDrag(const PointerEvent& e, SkPoint p) {
@@ -361,8 +401,8 @@ bool ArrTimeline::rangeDrag(const PointerEvent& e, SkPoint p) {
     const SkRect old = ghostRect();
     if (fRangeRip) rangeLine(fRangeAt);
     fRangeAt = std::max(0.0, fS->snapBeat(fS->range.a + (b - fB0), free));
-    fRangeCopy = (e.mods & kShift) && (e.mods & kAlt);
-    fRangeRip = (e.mods & kShift) && !fRangeCopy;
+    fRangeCopy = (e.mods & kPrimary) && !(e.mods & kShift);
+    fRangeRip = e.mods & kShift;
     if (fRangeRip) rangeLine(fRangeAt);
     // tracks down or up, as far as every clip lands on a track of its kind
     const int row = fS->trackAtY(p.y() + fS->fV.y0);

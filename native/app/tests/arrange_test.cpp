@@ -1429,7 +1429,7 @@ int main(int argc, char** argv) {
       for (auto& q : S->sections) starts |= std::fabs(q.start - at1) < 1e-6;
       check(at1 > at0 && starts, "the arrow jumps to the next section");
       A->midiSeen(60);
-      check(part("midi")->text() == "C4", "the MIDI light names the note");
+      check(part("midi")->text() == "C3", "the MIDI light names the note");
       A->extraState.worked = 3725;
       A->stepExtras(app.ui().now());
       check(part("work")->text() == "1:02h", "the work timer (" + part("work")->text() + ")");
@@ -2825,7 +2825,7 @@ int main(int argc, char** argv) {
     const double at = A->beatNow();
     check(w->hasSound(at - 1) && w->hasSound(0.5) && !w->hasSound(at + 2), "Map wave: what played is kept by its place in the song");
     check(std::fabs(w->xOf(at) - w->bounds().width() * 0.93f) < 6, "Map wave: it follows, the playhead sits near the end (" + std::to_string(w->xOf(at)) + ")");
-    check(sp->spectra > 20 && !sp->peaks().empty() && std::fabs(sp->peaks()[0].hz - 220) < 3 && sp->peaks()[0].name.rfind("A3", 0) == 0,
+    check(sp->spectra > 20 && !sp->peaks().empty() && std::fabs(sp->peaks()[0].hz - 220) < 3 && sp->peaks()[0].name.rfind("A2", 0) == 0,
           "Map spectrum: it runs and names the strongest note (" + (sp->peaks().empty() ? std::string("none") : sp->peaks()[0].name) + ")");
     const int c0 = w->columnsDrawn, f0 = w->frames;
     settle(1);
@@ -3019,16 +3019,11 @@ int main(int argc, char** argv) {
     };
     auto say = [](double v) { return std::to_string(v).substr(0, 5); };
     shot("look-default");
-    const auto bright = with("look.bright", frame::Json(80), "look-bright"), dark = with("look.bright", frame::Json(5), "");
-    check(light(bright) > light(as) + 8 && light(dark) < light(as) - 4, "Background brightness: " + say(light(dark)) + " / " + say(light(as)) + " / " + say(light(bright)));
-    P.set("look.tintHue", frame::Json(0));
-    P.set("look.tint", frame::Json(100));
-    const auto red2 = pic();
-    shot("look-tint-red");
-    P.reset("look.tintHue");
-    P.reset("look.tint");
-    check(differ(pic(), as) == 0, "Tint: back to the theme's own colours");
-    check(blue(red2) < blue(as) - 5, "Background tint: red instead of blue (" + say(blue(as)) + " to " + say(blue(red2)) + ")");
+    const auto code = [](const char* c) { return frame::Json(std::string(c)); };
+    const auto bright = with("look.theme", code("FT-46.50.0.100.262"), "look-bright"), dark = with("look.theme", code("FT-4.50.0.100.262"), "");
+    check(light(bright) > light(as) + 8 && light(dark) < light(as) - 4, "Theme brightness: " + say(light(dark)) + " / " + say(light(as)) + " / " + say(light(bright)));
+    const auto warm = with("look.theme", code("FT-22.50.100.100.262"), "look-warm"), cool = with("look.theme", code("FT-22.50.-100.100.262"), "");
+    check(blue(warm) < blue(as) - 3 && blue(cool) > blue(as) + 3, "Theme warmth: amber or blue greys (" + say(blue(warm)) + " / " + say(blue(as)) + " / " + say(blue(cool)) + ")");
     const auto strong = with("look.clipAlpha", frame::Json(100), "look-clips-strong"), thin = with("look.clipAlpha", frame::Json(15), "look-clips-thin");
     check(light(strong) > light(as) + 2 && light(thin) < light(as) - 2, "Clip transparency: " + say(light(thin)) + " / " + say(light(as)) + " / " + say(light(strong)));
     const auto none = with("look.gridBright", frame::Json(0), "look-no-grid"), hard = with("look.gridBright", frame::Json(100), "look-grid-100");

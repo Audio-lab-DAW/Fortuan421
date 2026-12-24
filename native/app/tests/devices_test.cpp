@@ -570,7 +570,7 @@ int main(int argc, char** argv) {
         TestHost host;
         TextKit text(host.fm);
         ui::Window win(host, text);
-        win.setTheme("flat");
+        win.setTheme("dark");
         constexpr int W = 1500, H = 256;
         auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W * 2, H * 2, SkColorSpace::MakeSRGB()));
         auto root = std::make_unique<View>();
@@ -673,7 +673,7 @@ int main(int argc, char** argv) {
     Rig r(500, 240);
     int night = 0, moving = 0;
     std::string bad;
-    for (const char* theme : {"orbit", "flat"}) {
+    for (const char* theme : {"classic", "dark"}) {
       r.win.setTheme(theme);
       const bool flat = ui::flatLook();
       for (int inst = 0; inst < 2; ++inst) {
@@ -704,7 +704,7 @@ int main(int argc, char** argv) {
         }
       }
     }
-    r.win.setTheme("orbit");
+    r.win.setTheme("classic");
     check(night > 100 && moving > 40 && bad.empty(), "the flat look has no gradient in a device's picture (" + std::to_string(night) + " in Orbit night, " + std::to_string(moving) + " drawn while they play):" + bad);
     check(ui::flatRun(0xff000000, 0xffffffff) == 0xff808080 && ui::flatRun(0x80ff0000, 0x00000000) == 0x40ff0000, "the one colour of a run lies in the middle, and a run into nothing keeps its colour");
   }
@@ -2199,7 +2199,7 @@ int main(int argc, char** argv) {
       b = chip(p, std::to_string(i));
       if (!b || !b->on()) { bad += " " + std::to_string(i) + " is not picked"; continue; }
       ++seen;
-      for (const char* id : {"orbit", "flat", "chalk", "patent", "blueprint-light", "studio-ableton", "studio-logic"}) {
+      for (const char* id : {"classic", "dark", "light", "contrast", "stage", "chalk", "studio-ableton", "studio-logic"}) {
         const ui::Theme th = ui::Theme::load(id);
         const double k = contrast(over(b->label()->colorFn(th), th.accentFill), th.accentFill);
         worst = std::min(worst, k);
@@ -2207,7 +2207,7 @@ int main(int argc, char** argv) {
       }
     }
     check(seen == 12 && bad.empty(), "eq: a picked band's number stands out on its button, at least " + std::to_string(worst).substr(0, 4) + " to 1" + bad);
-    for (const char* id : {"orbit", "flat"}) {
+    for (const char* id : {"classic", "dark"}) {
       r.win.setTheme(id);
       if (auto* b = chip(p, "8")) r.click(b->winRect().center());
       r.settle();
@@ -2232,7 +2232,7 @@ int main(int argc, char** argv) {
         for (int x = (int)w.left(); x < (int)w.right(); ++x) { all.push_back(pm.getColor(x, y)); if (y < w.top() + 27) top.push_back(all.back()); }
       return std::pair{top, all};
     };
-    for (const char* theme : {"orbit", "flat", "chalk"}) {
+    for (const char* theme : {"classic", "dark", "light"}) {
       const auto sine = wave(0, theme, out + "/lfo-" + theme + ".png"), square = wave(4, theme, "");
       check(sine.second != square.second && sine.first == square.first, std::string("the LFO's wave keeps clear of its rate and orbit, ") + theme);
     }

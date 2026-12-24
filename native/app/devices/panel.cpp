@@ -296,6 +296,7 @@ bool GainFader::scroll(const ScrollEvent& e, SkPoint) {
 
 // ------------------------------------------------------------------------------------------------- PictureView
 PictureView::PictureView(const DeviceDef& d, DeviceState& s, float w, float h) : fD(d), fS(s), fPair(touchPair(d)) {
+  screen = true;
   width(w).height(h);
   if (d.type == "eq") fEq = std::make_unique<EqGraph>();
   if (d.type == "duck") fDuck = std::make_unique<DuckGraph>();
@@ -2409,7 +2410,7 @@ void DevicePanel::buildPads(View* top) {
   });
   fPadName->tip = "The pad the dials belong to. Click to rename it";
   fPadStack = row->add<Button>("+ Kick designer", [this] { pads::stackKick(fS); padsChanged("pads"); });
-  fPadStack->tip = "Put a Kick designer on the C3 kick pad";
+  fPadStack->tip = "Put a Kick designer on the " + pads::noteName(0) + " kick pad";
   auto* def = row->add<Button>("Default kit", [this] { pads::reset(fS); padsChanged("pads"); });
   def->tip = "Put the default sounds back on all 16 pads";
   fHeadMore = 264;  // the three buttons with a short pad name

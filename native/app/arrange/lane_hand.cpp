@@ -1453,7 +1453,7 @@ void LaneHand::draw(SkCanvas* c, const Ctx& x, int ti, int li, float y, float h,
   const song::Lane& L = t.lanes[li];
   const SkRect clipR = c->getLocalClipBounds();
   const bool P = L.param;
-  c->drawRect(SkRect::MakeLTRB(clipR.left(), y, clipR.right(), y + h), fillP(withAlpha(th.flat ? th.display : th.chrome, 0.55f)));  // flat: a well in its track
+  c->drawRect(SkRect::MakeLTRB(clipR.left(), y, clipR.right(), y + h), fillP(withAlpha(th.flat ? th.well : th.chrome, 0.55f)));  // flat: a well in its track
   const SkColor on = colour(t.id, L.key), col = L.off ? th.dis : on;
   const float r = dotR(), a = h > 18 && dotA() >= 0.5f ? 1 : 0;  // the dots are there or not: a faint one looks like a glow on the line
   auto Y = [&](double v) { return yOf(v, y, h, P); };
@@ -1526,7 +1526,7 @@ void LaneHand::draw(SkCanvas* c, const Ctx& x, int ti, int li, float y, float h,
         d.lineTo(mx, my + hs);
         d.lineTo(mx - hs, my);
         d.close();
-        c->drawPath(d, fillP(withAlpha(q.c != 0 ? k : th.flat ? th.display : 0xff0a0b0f, ha)));
+        c->drawPath(d, fillP(withAlpha(q.c != 0 ? k : th.flat ? th.well : 0xff0a0b0f, ha)));
         SkPaint o1 = lineP(withAlpha(k, ha), 1);
         o1.setAntiAlias(true);
         c->drawPath(d, o1);

@@ -26,7 +26,12 @@ class MacHttp : public Http {
           dataTaskWithRequest:q
             completionHandler:^(NSData* data, NSURLResponse* resp, NSError* err) {
               if (err) res->err = err.localizedDescription.UTF8String ?: "network error";
-              if ([resp isKindOfClass:[NSHTTPURLResponse class]]) res->status = (int)((NSHTTPURLResponse*)resp).statusCode;
+              if ([resp isKindOfClass:[NSHTTPURLResponse class]]) {
+                res->status = (int)((NSHTTPURLResponse*)resp).statusCode;
+                [((NSHTTPURLResponse*)resp).allHeaderFields enumerateKeysAndObjectsUsingBlock:^(id k, id v, BOOL*) {
+                  if ([k isKindOfClass:[NSString class]] && [v isKindOfClass:[NSString class]]) res->headers.push_back({((NSString*)k).UTF8String ?: "", ((NSString*)v).UTF8String ?: ""});
+                }];
+              }
               if (data) res->body.assign((const char*)data.bytes, data.length);
               dispatch_semaphore_signal(sem);
             }];

@@ -1,4 +1,5 @@
 #include "arrange/bar_extras.h"
+#include "core/note_name.h"
 #include "core/safe_text.h"
 #include "core/ui/label_text.h"
 
@@ -48,8 +49,7 @@ std::string hm(double s) {
   return b;
 }
 std::string noteName(int n) {
-  static const char* const k[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-  return n < 0 ? "–" : std::string(k[n % 12]) + std::to_string(n / 12 - 1);
+  return n < 0 ? "–" : fn::noteName(n);
 }
 }  // namespace
 
@@ -146,10 +146,14 @@ void BarExtra::paint(SkCanvas* c, const Ctx& x) {
   }
   if (id == "prog") {
     const SkRect r = SkRect::MakeXYWH(8, cy - 6, 110, 6);
-    c->drawRRect(SkRRect::MakeRectXY(r, markCorner(3), markCorner(3)), fillP(own(SkColorSetARGB(28, 255, 255, 255), th.display)));
+    c->drawRRect(SkRRect::MakeRectXY(r, markCorner(3), markCorner(3)), fillP(own(SkColorSetARGB(28, 255, 255, 255), th.well)));
     if (fPart > 0) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(r.left(), r.top(), std::max(3.f, r.width() * fPart), 6), markCorner(3), markCorner(3)), fillP(own(0xff4c8dff, th.accent)));
     textAt(c, x, fText, r.right() - textW(x, fText, 9), cy + 11, 9, word);
     return;
+  }
+  if (x.th.screen) {
+    const ScreenColours dark;
+    return paint(c, Ctx{*x.th.screen, x.text, x.now});
   }
   drawLcd(c, b.makeInset(0, 1), 6);
   if (id == "work") {

@@ -43,10 +43,10 @@ Tips:
 - **Echo time** *(default **`1/8`**)*: tempo-synced spacing between MIDI echo repeats — **`1/16`**, **`1/16 dotted`**, **`1/8 triplet`**, **`1/8`**, **`1/8 dotted`**, **`1/4 triplet`**, **`1/4`**, **`1/4 dotted`**, or **`1/2`**.
 
 ### Interactive display (`560 px`)
-- **6-octave keyboard (`C1–B6`, MIDI `24–95`):**
+- **6-octave keyboard (`C0–B5`, MIDI `24–95`):**
   - **Blue keys** highlight notes inside the active scale; **purple keys** show live incoming clip notes; **yellow keys** show live outgoing transformed notes; **dark dimmed keys** sit outside `Low limit`–`High limit`.
-  - **Blue triangle above `C4–B4` (`Root note`):** drag sideways to set the scale root (`C` to `B`) for fixed scales.
-  - **Two red dots below the keyboard (`Low limit` & `High limit`):** drag sideways along `C1–C7` to narrow the playable range (use the **Low limit** / **High limit** knobs to reach notes below `C1` or above `C7`).
+  - **Blue triangle above `C3–B3` (`Root note`):** drag sideways to set the scale root (`C` to `B`) for fixed scales.
+  - **Two red dots below the keyboard (`Low limit` & `High limit`):** drag sideways along `C0–C6` to narrow the playable range (use the **Low limit** / **High limit** knobs to reach notes below `C0` or above `C6`).
   - **Top-right status line:** shows the active scale and root (e.g. `C Minor`) plus quick tags whenever Transpose, Harmony, Probability, Humanize, or Strum is active.
 - **Velocity box (`VELOCITY IN → OUT`, bottom left):**
   - Displays the blue input-to-output velocity curve with white dots plotting live incoming notes. Drag the **blue dot** vertically to lift or lower **Vel offset** (`−64` to `+64`); use the **Vel compress** knob to tilt the slope.
@@ -56,7 +56,7 @@ Tips:
 ### Pitch, scale & range controls
 - **Transpose** *(knob, `−48` to `+48` semitones, default `0`)*: shifts every incoming note up or down by up to 4 octaves *before* scale lock and range folding.
 - **Root** *(slider, `0` to `11` = `C` to `B`, default `0` = `C`)*: chooses the tonic note of the active fixed scale (ignored while **Scale** is set to **Project key**).
-- **Low limit** *(knob, `0` to `127` / `C−1` to `G9`, default `0`)* & **High limit** *(knob, `0` to `127`, default `127`)*: sets the lowest and highest MIDI pitches allowed through by **Out of range**. Keep **Low limit** at or below **High limit**.
+- **Low limit** *(knob, `0` to `127` / `C-2` to `G8`, default `0`)* & **High limit** *(knob, `0` to `127`, default `127`)*: sets the lowest and highest MIDI pitches allowed through by **Out of range**. Keep **Low limit** at or below **High limit**.
 
 ### Harmony & strum controls
 - **Harmony 1** *(knob, `−24` to `+24` semitones, default `0` = off)* & **Harmony 2** *(knob, `−24` to `+24` semitones, default `0` = off)*: each adds an extra voice at that semitone interval from the transposed note. When **Scale** is active, each harmony voice snaps into the scale — so setting `Scale: Minor` with `Harmony 1: +4` and `Harmony 2: +7` automatically builds in-key minor and major triads as your melody moves!

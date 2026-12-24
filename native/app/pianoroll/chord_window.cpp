@@ -517,8 +517,8 @@ class FollowWindow : public LaneWindow {
     row("arp", "Direction", names(kDir), [this, idx] { return idx(kDir, f().ad); }, [](pr::Follow& f, int i) { f.ad = kDir[(size_t)i].id; }, "The order of the notes");
     row("arp", "Rate", {"1/16", "1/8", "1/8 triplets", "1/4"}, [this] { for (int i = 0; i < 4; ++i) if (std::fabs(f().ar - kRate[i]) < 1e-3) return i; return 0; }, [](pr::Follow& f, int i) { f.ar = kRate[i]; }, "How fast the notes come");
     row("arp", "Range", {"One octave", "Two octaves"}, [this] { return f().ao > 1 ? 1 : 0; }, [](pr::Follow& f, int i) { f.ao = i + 1; }, "How far the notes reach");
-    row("chords arp", "Octave", {"Low (3)", "Middle (4)", "High (5)"}, [this] { return f().o - 3; }, [](pr::Follow& f, int i) { f.o = i + 3; }, "Where the chords sit");
-    row("bass", "Octave", {"Deep (1)", "Bass (2)", "High (3)"}, [this] { return f().o - 1; }, [](pr::Follow& f, int i) { f.o = i + 1; }, "Where the bass sits");
+    row("chords arp", "Octave", {"Low (" + noteName(48) + ")", "Middle (" + noteName(60) + ")", "High (" + noteName(72) + ")"}, [this] { return f().o - 3; }, [](pr::Follow& f, int i) { f.o = i + 3; }, "Where the chords sit");
+    row("bass", "Octave", {"Deep (" + noteName(24) + ")", "Bass (" + noteName(36) + ")", "High (" + noteName(48) + ")"}, [this] { return f().o - 1; }, [](pr::Follow& f, int i) { f.o = i + 1; }, "Where the bass sits");
     row("chords", "Strum", {"None", "Light", "Slow"}, [this] { return f().st; }, [](pr::Follow& f, int i) { f.st = i; }, "The notes of a chord one after the other");
     row("chords arp", "Voice leading", {"Off", "Notes move as little as possible"}, [this] { return f().vl ? 1 : 0; }, [](pr::Follow& f, int i) { f.vl = i == 1; }, "Picks the inversion closest to the chord before");
     row("fit", "Fit", names(kFit), [this, idx] { return idx(kFit, f().fs); }, [](pr::Follow& f, int i) { f.fs = kFit[(size_t)i].id; }, "How your notes move onto the chords");

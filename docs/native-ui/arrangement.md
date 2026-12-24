@@ -391,7 +391,7 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
 - **Time range** (`arrange/range.cpp`, `song/arrange_range.{h,cpp}`), as the web app had it: right-drag with Ctrl / Cmd, Alt or
   Shift (live: let the key go and it is the box again), or the Marquee tool. Tracks with all their automation (a folded
   group with everything in it), or one automation lane alone. Drag inside = move (Alt = no snap, Shift = the rows close up,
-  Alt + Shift = a copy; other tracks only when every row fits), the four edges resize only the frame. Drawn straight down it
+  Cmd / Ctrl = a copy, Alt + Shift = slips what is in its clips; other tracks only when every row fits), the four edges resize only the frame. Drawn straight down it
   is a cutting line. Cut, copy, paste, duplicate, delete, arrows, loop, insert / delete time and the export range use it while
   there is one. `ArrangeScreen::timeRange(a, b)` and `rangeSel()` give it to other code. The range is never saved.
 - **Linked clips** (`song/links.cpp`), as in the web app: clips with the same `link` share notes, controllers and bend range, or gain and

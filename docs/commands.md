@@ -70,6 +70,9 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Command palette… | Cmd/Ctrl+K / Cmd/Ctrl+Enter | `app.palette` |
 | Next theme |  | `view.themeNext` |
 | Choose a theme… |  | `view.themePick` |
+| Copy the theme code |  | `theme.copyCode` |
+| Use the theme code on the clipboard |  | `theme.pasteCode` |
+| Theme from a picture… |  | `theme.fromPicture` |
 | Bigger interface | Cmd/Ctrl++ | `view.zoomIn` |
 | Smaller interface | Cmd/Ctrl+- | `view.zoomOut` |
 | Actual size | Cmd/Ctrl+0 | `view.zoomReset` |
@@ -259,7 +262,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Redo (second key) | Cmd/Ctrl+Y | `edit.redoAlt` |
 | Duplicate clip | Cmd/Ctrl+D (arrangement) | `clip.duplicate` |
 | Split clip at the playhead (with a time range: at its edges) | Cmd/Ctrl+E / Shift+S | `clip.split` |
-| Glue selected clips into one | Cmd/Ctrl+J (arrangement) | `clip.glue` |
+| Join the selected clips and fill the gaps | Cmd/Ctrl+J (arrangement) | `clip.glue` |
 | Mute / unmute the selected clip |  | `clip.mute` |
 | Rename the selected clip |  | `clip.rename` |
 | Crossfade selected clips |  | `clip.xfade` |
@@ -476,13 +479,13 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Black Hole: jump between A and B |  | `fx.blackHole.ab` |
 | Proxima Centauri: start or stop the Abduction pull |  | `inst.acen.abduct` |
 | Proxima Centauri: load a sample as the isotope |  | `inst.acen.loadSample` |
-| Filament: render a C4 note to a new audio track |  | `inst.fila.render` |
-| Resonant Matter: render a C4 note to a new audio track |  | `inst.rmat.render` |
-| Lattice: render a C4 note to a new audio track |  | `inst.latt.render` |
-| Monolith: render a C4 note to a new audio track |  | `inst.mlth.render` |
-| Topograph: render a C4 note to a new audio track |  | `inst.topo.render` |
+| Filament: render middle C to a new audio track |  | `inst.fila.render` |
+| Resonant Matter: render middle C to a new audio track |  | `inst.rmat.render` |
+| Lattice: render middle C to a new audio track |  | `inst.latt.render` |
+| Monolith: render middle C to a new audio track |  | `inst.mlth.render` |
+| Topograph: render middle C to a new audio track |  | `inst.topo.render` |
 | Proxima Centauri: render the test note to a new audio track |  | `inst.acen.render` |
-| Cortex: render a C4 note to a new audio track |  | `inst.cortex.render` |
+| Cortex: render middle C to a new audio track |  | `inst.cortex.render` |
 | Sampler zones and round robin… |  | `smp.zones` |
 | Put the selected track’s effects in a rack |  | `fx.rack` |
 | Add a saved rack |  | `fx.rackPreset` |
@@ -733,4 +736,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-649 commands.
+652 commands.

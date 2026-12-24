@@ -9,6 +9,7 @@
 #include <memory>
 #include <set>
 
+#include "core/note_name.h"
 #include "core/ui/resources.h"
 #include "devices/drum_pads.h"
 #include "devices/mouth_kit.h"
@@ -107,7 +108,8 @@ std::string ParamDef::format(double v) const {
 
 // the page's short names that are abbreviations, in capitals; whole-number controls that carry no unit
 static std::string shownLabel(std::string l) {
-  static const std::pair<const char*, const char*> kWords[] = {{"Rms", "RMS"}, {"Hpf", "HPF"}, {"Lpf", "LPF"}, {"Lfo", "LFO"}, {"Eq", "EQ"}, {"Fm", "FM"}};
+  static const std::pair<const char*, const char*> kWords[] = {{"Rms", "RMS"}, {"Hpf", "HPF"}, {"Lpf", "LPF"}, {"Lfo", "LFO"}, {"Eq", "EQ"}, {"Fm", "FM"},
+                                                                {"A4 reference", "A reference"}};  // the A of 440 Hz, whatever its octave is called
   for (auto& [from, to] : kWords) if (l == from) return to;
   return l;
 }
@@ -336,7 +338,10 @@ static DeviceDef readDef(const Json& j, bool inst) {
       }
       if (auto* o = x.find("o"))
         for (auto& v : o->a)
-          if (v.a.size() >= 2) c.opts.push_back({v.a[0].str(), v.a[1].str()});
+          if (v.a.size() >= 2) {
+            const auto note = c.k == "knote" ? readNote(v.a[0].str(), kEngineMiddleC) : std::nullopt;
+            c.opts.push_back({v.a[0].str(), note ? noteName(*note) : v.a[1].str()});
+          }
       if (c.check || !c.opts.empty()) d.choices.push_back(c);
     }
   if (auto* p = j.find("presets"))

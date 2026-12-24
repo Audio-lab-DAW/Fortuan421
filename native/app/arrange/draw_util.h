@@ -53,6 +53,8 @@ inline bool emptyLine(SkCanvas* c, const Ctx& x, const std::string& s, const SkR
   textAt(c, x, s, std::round(room.centerX() - w / 2), std::round(py), 13, x.th.lk ? x.th.lkRulerTxt : x.th.mut);
   return true;
 }
+// the shade over what is not the song (before its start, after its end); paper needs far less of it than a dark ground
+inline SkColor veilC(float alpha) { return SkColorSetARGB((U8CPU)(pageTheme().light ? alpha * 0.32f : alpha), 0, 0, 0); }
 // the Map: its sunk ground and the line between two of its pictures
 inline SkColor mapGround(const Theme& th) { return th.flat ? th.display : pageC(0xff0c0e10); }
 inline SkColor mapLine(const Theme& th) { return th.flat ? th.line : pageC(0xff1d2024); }

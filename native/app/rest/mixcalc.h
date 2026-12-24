@@ -11,7 +11,7 @@ namespace fn::rest {
 
 double hzOf(double midi);
 double midiOf(double hz);
-std::string noteText(double midi);             // "F#1 +12 c" (C4 = 60)
+std::string noteText(double midi);             // "F#1 +12 c"
 std::string hzText(double hz);                 // "80 Hz", "1.2 kHz"
 
 // ---- the steps of a track's path

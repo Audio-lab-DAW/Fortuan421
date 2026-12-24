@@ -137,7 +137,7 @@ bool ArrTimeline::tabsFor(int& ti, int& ci) const {
   const song::Song* S = fS->fSong.get();
   if (!S || fS->tool != ArrangeScreen::Tool::Pointer) return false;
   const bool pull = fG == G::Repeat || fG == G::RepeatL || fG == G::ChainR || fG == G::ChainL;
-  if (!pull && fG != G::None && fG != G::ResizeR && fG != G::ResizeL) return false;  // nothing at the ends while a clip moves
+  if (!pull && fG != G::None && fG != G::ResizeR && fG != G::ResizeL && fG != G::StretchR && fG != G::StretchL) return false;  // nothing at the ends while a clip moves
   if (!pull && (fHover.zone == ArrHit::None || fHover.zone == ArrHit::Lane)) return false;
   const std::string& id = pull && !fRep.ids.empty() ? fRep.ids.front() : fHover.clipId;
   if (id.empty() || id == fS->warpClip || fS->picHas(id)) { ti = ci = -1; return false; }
@@ -159,7 +159,7 @@ void ArrTimeline::drawTabs(SkCanvas* c, const Ctx& x, int ti, int ci) {
   const song::Track& t = fS->fSong->tracks[(size_t)ti];
   Ends e;
   if (!endsOf(ti, ci, e)) return;
-  const bool dragL = fG == G::RepeatL || fG == G::ResizeL || fG == G::ChainL, dragR = fG == G::Repeat || fG == G::ResizeR || fG == G::ChainR;
+  const bool dragL = fG == G::RepeatL || fG == G::ResizeL || fG == G::ChainL || fG == G::StretchL, dragR = fG == G::Repeat || fG == G::ResizeR || fG == G::ChainR || fG == G::StretchR;
   const bool repeats = fG == G::Repeat || fG == G::RepeatL, resizes = (dragL || dragR) && !repeats;
   for (const bool right : {true, false}) {
     const SkRect& r = right ? e.r : e.l;
@@ -176,6 +176,10 @@ void ArrTimeline::drawTabs(SkCanvas* c, const Ctx& x, int ti, int ci) {
       if (std::fabs(n - std::round(n)) < 0.03) std::snprintf(q, sizeof q, "\xC3\x97%d", (int)std::lround(n));
       else std::snprintf(q, sizeof q, "\xC3\x97%.1f", n);
       count = q;
+      out = std::max(out, textW(x, count, 9.5f) + 9 - e.out);
+    } else if (mine && fMoved && (fG == G::StretchR || fG == G::StretchL) && !fStretch.was.empty()) {  // how long it is now against before
+      const double was = fStretch.was.front().second.get("len").num();
+      if (int a, b; was > 0 && fS->fSong->findClip(fStretch.was.front().first, a, b)) count = std::to_string((int)std::lround(fS->fSong->tracks[(size_t)a].clips[(size_t)b].len / was * 100)) + "%";
       out = std::max(out, textW(x, count, 9.5f) + 9 - e.out);
     }
     // the tab: the clip's own name strip going on past its end, on an opaque piece of the lane so a clip beside it does not show through

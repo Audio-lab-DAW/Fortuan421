@@ -165,10 +165,10 @@ int main(int argc, char** argv) {
   // R (Read): its light goes when it is switched off (it stayed: the lamp followed the lanes, not the button). In the flat
   // theme R is a sign without a box: its colour says that it is on, and it lights nothing beside it.
   const std::string look = app.frame().prefs.text("look.theme");
-  for (const char* id : {"orbit", "flat"}) {
+  for (const char* id : {"classic", "dark"}) {
     app.frame().prefs.set("look.theme", frame::Json(std::string(id)));
     settle(0.6);
-    const bool flat = std::string(id) == "flat";
+    const bool flat = std::string(id) == "dark";
     const std::string in = std::string(" (") + id + ")";
     SkRect r = onTrack(1, 4), beside = onTrack(1, 3);  // the button beside it, which catches its light
     check(S->tracks[1].read, "R is on to start with" + in);

@@ -9,7 +9,7 @@ Monolith runs identically (sample-for-sample) in both **421Thalamus** and the **
 (Source of every name, range, default, template, object, and preset below: `task MLT` in `index.html`, `tools/edits/mlt/mlt_page.js`, `mlt_core.js`, `mlt_presets.json`, `docs/monolith.md`, and `al::inst::Monolith` in `native/instruments/mlth.cpp`. The recipes are starting points to tune by ear.)
 
 ## The idea in one minute
-1. **Add a Monolith track and pick a starting sound.** A fresh Monolith loads **Init > Default** (matching **Percussion > Struck Plate**): a crisp **`Metal bar`** struck over a ringing **`Plate`** in **`Parallel`**. Open **Preset** at the top of the panel for **17 entries** (**Init > Default** + **16 more in groups by kind of sound** covering struck plates, rain on a drum skin, hollow breath tubes, temple bells, glass chimes, electric tines, harps, marimbas, gong swells, rattling springs, buzzing strings, frozen pads, kalimbas, and gliding mono bass bars), or press and hold **Preview** (`▶`) on the preset bar to hear middle C (`C4`).
+1. **Add a Monolith track and pick a starting sound.** A fresh Monolith loads **Init > Default** (matching **Percussion > Struck Plate**): a crisp **`Metal bar`** struck over a ringing **`Plate`** in **`Parallel`**. Open **Preset** at the top of the panel for **17 entries** (**Init > Default** + **16 more in groups by kind of sound** covering struck plates, rain on a drum skin, hollow breath tubes, temple bells, glass chimes, electric tines, harps, marimbas, gong swells, rattling springs, buzzing strings, frozen pads, kalimbas, and gliding mono bass bars), or press and hold **Preview** (`▶`) on the preset bar to hear middle C (`C3`).
 2. **Follow the signal path:** **Exciter** (**Impact** mallet strike with **Hardness** & **Diffuse** + **Noise** `White`/`Coloured`/`Crackle`/`Pulse` with its own **Delay** & **ADSR** envelope, both scaled by **Velocity**) → **Modal** (8 tuned two-pole bands from a **Template** or your own **Custom** ratios, with **Decay**, **Tilt**, and **Pick-up**) and **Object** (`1`, `2`, or `4` phase-compensated delay loops for `String`, `Tube`, `Plate`, `Membrane`, `Box`, or `Spring`, with **Size**, 3-band **Decay**/**Low decay**/**High decay**, 4-stage **Dispersion**, orthogonal **Coupling**, **Collision** stop, **Position**, and **Pitch mod**) wired as **`Parallel`**, **`Modal → Object`**, or **`Object → Modal`** → **Mix** (**Exciter** direct level + **Modal** + **Object**, stereo **Spread**, **Release mute**) → `3.8 Hz` DC blocker → **Volume** & safety soft limiter (`0.9–1.0`).
 3. **Read the live schematic display (left):**
    - **Top-left:** shows the active **Template** and **Object** (for example `Metal bar · Plate`, or `Custom bands · Box`).
@@ -34,7 +34,7 @@ Tips:
 
 ### Preset menu & Preview (top of device)
 - **Preset**: **Init > Default** plus **47 more in groups by kind of sound** (listed below).
-- **Preview** (`▶` button on the preset bar): press and hold to strike middle C (`C4`, held for at least `0.35 s`); release to let the note ring through its **Release mute** tail.
+- **Preview** (`▶` button on the preset bar): press and hold to strike middle C (`C3`, held for at least `0.35 s`); release to let the note ring through its **Release mute** tail.
 
 ### `Exciter` tab
 
@@ -139,7 +139,7 @@ Direct access to all 8 bands of the **Modal** resonator. Selecting a **Template*
 
 #### `Output` box
 - **Volume** (`−24 to +12 dB`, default `0 dB`): master output trim before the gentle safety soft limiter (`0.9–1.0`).
-- **Render** button (also Command Palette: **`Monolith: render middle C to a new audio track`**): asks **421Thalamus** to render middle C (`C4`), trims trailing silence, and drops the audio clip onto a new audio track directly underneath. *(Requires **View > Play Through 421Thalamus** in the desktop app.)*
+- **Render** button (also Command Palette: **`Monolith: render middle C to a new audio track`**): asks **421Thalamus** to render middle C (`C3`), trims trailing silence, and drops the audio clip onto a new audio track directly underneath. *(Requires **View > Play Through 421Thalamus** in the desktop app.)*
 
 ### Built-in presets (48 menu entries: Default + 47 more in groups)
 - **Init (1):**
