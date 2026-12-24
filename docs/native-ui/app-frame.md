@@ -41,10 +41,16 @@ tools/native-app/splash-wall/README.md. The turning axolotl of the earlier splas
   opens the old app. The next start tells the result once. On Windows only the package's own entries are replaced.
 - **The window** (Ilja, 11 Dec 2026): boxes Installed, Newest and, apart, Last checked (`updates.checked`); short points of what is new; the size of the app
   (measured once on a worker when the window opens) and of the download in small print; the logo is `ui::drawFortuanLogo` (arrange/fortuan_logo.h), the one the whole app uses.
-- **Going back:** Help > Check for Updates > Revert to older version lists the builds before this one with their changes. Each goes through the same
-  download, checks and swap. The version left behind is not offered by itself again (`updates.skip`; versions from before this list only wait a day), by hand it is.
+- **Going back:** Help > Revert to Older Version (or the same button in the update window) is a menu of the builds before this one: a line each, the
+  picked one with what was new in it, and one button, "Revert to 1.845". It goes through the same download, checks and swap. The version left behind is not offered by itself again (`updates.skip`; versions from before this list only wait a day), by hand it is.
   When a new build is published, `tools/native-app/keep_older.py` moves the replaced one into the single pre-release "Older versions" (tag
   `older-versions`, the 30 newest, one build per version, from 1.811 on) and writes its list `older-versions.json`. Keep that tag: the publish job skips it.
+- **One Fortuan** (Ilja, 24 Dec 2026: "I just want one single application"): an update or a revert replaces the app, no version is kept on the disk.
+  At each start on a Mac `olderCopies()` looks in `/Applications` and the user's own Applications folder for other copies that are no newer, known by
+  bundle id: the web-based apps before this one always, native copies when the running one stands in one of the two folders itself. They go to the
+  Trash and a line says so. Never touched: a newer
+  copy, one that is open, Fortuan Preview, anything outside those two folders. What a cut-off swap left (`.update-old`, `.update-new`) is deleted.
+  On Windows, where the app is a folder the user puts anywhere, only those leftovers are cleaned.
 - **Refused in plain words:** an app that macOS runs from a protected place (opened straight from the download), a folder it may not write in.
 - **Not protected against:** the checksum comes from the same GitHub release as the zip, so it catches damage, not someone who controls the
   repository. A signing key would be the next step.

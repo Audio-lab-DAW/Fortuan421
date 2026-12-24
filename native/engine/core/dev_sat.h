@@ -89,7 +89,7 @@ struct Core : Processor {
         double d[3], l[3]; int mm[3];
         if (one) {
             nb = 1; d[0] = p.nnNum("drive", 30); mm[0] = modelOf(p, "mode", 3); l[0] = 0; d[1] = d[2] = 0; l[1] = l[2] = 0; mm[1] = mm[2] = 0;
-            mix.t = p.nnNum("mix", 100) / 100; out.t = 0;
+            mix.t = p.nnNum("mix", 100) / 100; out.t = p.nnNum("out", 0);
         } else {
             nb = 3; const char* dk[3] = {"d1", "d2", "d3"}; const char* lk[3] = {"l1", "l2", "l3"}; const char* mk[3] = {"m1", "m2", "m3"};
             for (int b = 0; b < 3; b++) { d[b] = p.nnNum(dk[b], 20); l[b] = p.nnNum(lk[b], 0); mm[b] = modelOf(p, mk[b], 0); }

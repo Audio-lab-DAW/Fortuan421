@@ -584,6 +584,7 @@ const BarLine kBar[] = {
     end(),
     line(),
     fixed("Check for Updates…", Command::CheckUpdates),
+    item("Revert to Older Version…", "help.revert"),
     sub("Sound Card"),
     item("Interface and DAC…", "settings.audio"),
     item("Look for Sound Cards Again", "audio.refresh"),
