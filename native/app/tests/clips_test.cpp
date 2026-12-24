@@ -1359,9 +1359,11 @@ int main(int argc, char** argv) {
     G->selTrack.clear();
     settle(0.4);
     const ui::Theme& th = ui::pageTheme();
+    cols = G->cols();  // the tracks have moved since the start of this test
+    const int col = colOf(tid[1]);
     int row = 0;
     for (int r : G->rows()) { if (S->ses.scenes[(size_t)r].id == sceneId) break; ++row; }
-    const SkRect cell = G->cellRect(c1, row).makeOffset(G->winRect().left(), G->winRect().top()), scene = G->sceneRect(row).makeOffset(G->winRect().left(), G->winRect().top());
+    const SkRect cell = G->cellRect(col, row).makeOffset(G->winRect().left(), G->winRect().top()), scene = G->sceneRect(row).makeOffset(G->winRect().left(), G->winRect().top());
     auto pixel = [&](float px, float py) {
       app.draw(surf->getCanvas(), W, H, 1, now, true);
       SkPixmap pm;
@@ -1374,7 +1376,7 @@ int main(int argc, char** argv) {
     const SkColor full = th.clipCol(S->tracks[(size_t)S->trackIndex(tid[1])].color);
     check(th.flat && same(pixel(cell.right() - 4, cell.bottom() - 4), ui::mix(full, th.lkLane, th.lkClipA)), "flat: a slot has the body of a clip in the arrangement");
     check(same(pixel(scene.right() - 6, scene.top() + 6), th.strip), "flat: a scene is a plain button face");
-    click(winOf(G, G->cellRect(c1, row)));
+    click(winOf(G, G->cellRect(col, row)));
     settle(0.1);
     G->selTrack.clear();
     check(L.state(tid[1]) && L.state(tid[1])->playing == sceneId && same(pixel(cell.right() - 4, cell.bottom() - 4), full), "flat: the playing clip shows in its full colour");
