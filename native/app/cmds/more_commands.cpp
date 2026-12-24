@@ -869,7 +869,7 @@ void installMoreCommands(AppCore& app) {
   C("view.lightMode", "Light mode on / off", "View", "light dark theme", [ap] {
       auto& p = ap->frame().prefs;
       const bool light = ap->ui().theme().light;
-      if (light) { std::string back = p.text("look.darkTheme"); p.set("look.theme", Json(back.empty() ? std::string("orbit") : back)); return; }
+      if (light) { std::string back = p.text("look.darkTheme"); p.set("look.theme", Json(back.empty() ? std::string(ui::Theme::kDefault) : back)); return; }
       p.set("look.darkTheme", Json(ap->ui().theme().id));
       for (auto& id : ui::Theme::ids()) if (ui::Theme::load(id).light) { p.set("look.theme", Json(id)); return; }
       ap->ui().notify("No light theme is built in", 2);
