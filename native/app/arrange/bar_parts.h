@@ -6,7 +6,7 @@
 //   - AutoPill: Back to automation, Record automation and how it writes in one pill; a part shows only while it is needed.
 //   - BarShelf / ShelfGrip: a second row that comes up on demand. It holds the switches that left the bar, and what a narrow
 //     window has no room for.
-//   - MapHandle: a small tab half over the Map's edge that shows and hides it.
+//   - MapHandle: a tab grown out of the bar's edge that shows and hides the Map.
 //   - DockGrip: a slim grip at the song start; near it a small Dock button appears.
 // Cost (docs/perf/cpu-rules.md): nothing here owns a timer. A part moves on the window's frame clock (animate, Tween) only
 // while it changes, paints its own small rectangle, and asks for no frame at rest. No light engine, no see-through faces.
@@ -177,17 +177,19 @@ class ShelfGrip : public View {
 
 class MapHandle : public View {
  public:
-  // small and quiet until the pointer is on it (Ilja, 24 Dec 2026: smaller and less obvious)
-  static constexpr float kW = 30, kTall = 8;
-  static constexpr float kOnMap = 5;  // how much of it lies on the Map while the Map shows
+  // Ilja's pick MT1 (24 Dec 2026): a taller tab in the bar's colour that grows out of the bar's edge towards the Map, and
+  // stays there whether the Map shows, is hidden or is only up under the pointer. It only clicks: the Map's height is the
+  // Map's whole edge (pick MR1, ArrMapPanel). kHid: hidden with no room beyond the bar, it stands in the bar's free edge.
+  static constexpr float kW = 36, kTall = 14, kHid = 8;
+  static constexpr float kOnEdge = 3;  // no bar beside the Map: this much of it stands before the Map's edge
   MapHandle();
   std::function<void()> onClick;
   std::function<void(SkPoint)> onMenu;
-  // dragged up or down while the Map shows: its height. phase 0 = the drag begins, 1 = it moved by dy window points, 2 = it ends
-  std::function<void(int phase, float dy)> onDrag;
-  bool open = false;   // the Map shows
-  bool atTop = false;  // the Map is above the tracks: the tab hangs under it
-  bool keeps = false;  // the Map is only up under the pointer: a click keeps it
+  bool open = false;      // the Map shows
+  bool atTop = false;     // the Map is above the tracks
+  bool keeps = false;     // the Map is only up under the pointer: a click keeps it
+  bool lowRound = false;  // it hangs down from what it belongs to: its lower corners are the free ones
+  bool inBar = false;     // it stands inside the bar's free edge
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   void hoverChanged() override;
@@ -200,8 +202,7 @@ class MapHandle : public View {
  private:
   static constexpr double kNods = 2 / 1.4;  // seconds: it nods twice, then rests
   double fT0 = -1, fNow = 0;
-  float fDownY = 0;
-  bool fDown = false, fDrag = false;
+  bool fDown = false;
 };
 
 // The loop dock's one handle (Ilja, 24 Dec 2026: "a thin grip at the left edge of the tracks", and "an easy, intuitive way to

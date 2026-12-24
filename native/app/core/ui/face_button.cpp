@@ -87,7 +87,7 @@ void FaceButton::paintOver(SkCanvas* c, const Ctx& x) {
 }
 
 void ChoiceBox::paint(SkCanvas* c, const Ctx& x) {
-  if (x.th.flat) box(c, bounds(), x.th.radius + 1, x.th.display);
+  if (x.th.flat) box(c, bounds(), x.th.radius + 1, x.th.well);
 }
 
 }  // namespace fn::ui

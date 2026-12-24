@@ -1159,7 +1159,7 @@ namespace {
 // a groove sunk into the surface: darker than what is around it, a shadow under its upper edge, light on the lower
 void groove(SkCanvas* c, const Theme& t, const SkRect& r, float rad) {
   const SkRRect rr = SkRRect::MakeRectXY(r, rad, rad);
-  if (t.flat) { c->drawRRect(rr, fill(t.display)); return; }  // the flat look: sunk = one grey step darker, nothing else
+  if (t.flat) { c->drawRRect(rr, fill(t.well)); return; }  // the flat look: sunk = one grey step darker, nothing else
   c->drawRRect(rr, fill(t.light ? shade(t.line, -0.06f) : mix(t.display, SK_ColorBLACK, 0.5f)));
   c->save();
   c->clipRRect(rr, true);

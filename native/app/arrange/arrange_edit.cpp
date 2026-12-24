@@ -513,8 +513,7 @@ void ArrangeScreen::splitAtPlayhead() {
   if (fSong->splitClips(ids, fCursor > 0 ? fCursor : fBeat)) edited();
 }
 void ArrangeScreen::glueSelection() {
-  if (!fSong || sel.size() < 2) return;
-  glueIds(selected());
+  if (fSong) glueIds(selected());
 }
 void ArrangeScreen::copySelection(bool cut) {
   if (rangeCopy(cut)) { fTimeline->hand().dropClipboard(); return; }
@@ -672,7 +671,7 @@ std::vector<MenuItem> ArrangeScreen::clipItems(const std::string& id) {
     add("Copy to the Clips view", [this, cid0] { toSlot(cid0); });
     add("Park in the loop dock", [this, cid0] { toDock(cid0); });
   }
-  if (sel.size() > 1) add("Glue", [this] { glueSelection(); }, "=clip.glue");
+  if (sel.size() > 1) add("Join clips", [this] { glueSelection(); }, "=clip.glue");
   add(c.mute ? "Unmute" : "Mute", [this] { if (fSong->muteClips(selected())) edited(); });
   if (c.chain >= 0) {
     add("Make this repeat a single clip", [this, rid = std::string(id)] {
@@ -1130,7 +1129,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
       fPickSel = fS->sel;
       fPickBehind = (e.mods & kAlt) || !R->canJoin(h.clipId);
     }
-    const int clicks = fPick.empty() ? e.clicks : 1;
+    const int clicks = fPick.empty() && !slipKey(e.mods) && !(stretchKey(e.mods) && edgeZone(h.zone)) ? e.clicks : 1;  // two quick drags are no double-click
     // beside the note editor's window Shift selects as always, and every clip picked like that gets a tab in it
     fTabPick.clear();
     if (PianoRoll* R = fS->pianoRoll(); R && e.button == 0 && h.clip >= 0 && h.zone != ArrHit::Lane && fS->tool == ArrangeScreen::Tool::Pointer && (e.mods & kShift) && !(e.mods & (kPrimary | kAlt)) &&
@@ -1275,7 +1274,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
       fG = G::Warp;
       return true;
     }
-    if (h.zone == ArrHit::WarpMarker) {
+    if (h.zone == ArrHit::WarpMarker && !slipKey(e.mods)) {
       fPickClick = -1;
       fWarp0 = c.warp;
       fDotIdx = h.marker;
@@ -1307,6 +1306,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     }
     // selection: Shift/Cmd adds or takes away; a press on an unselected clip selects only it
     fShiftOff.clear();
+    fStretchSel = fS->sel.count(c.id) > 0;
     if (e.mods & (kShift | kPrimary)) {
       // task NGP7: Shift on a selected clip waits for the release (a Shift-drag copies the selection)
       if (fS->sel.count(c.id)) { if (e.mods & kShift) fShiftOff = c.id; else { fS->sel.erase(c.id); fS->fTimeline->invalidate(); } }
@@ -1319,11 +1319,22 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     }
     fOrig.push_back({c.id, c.start, c.len, c.fi, c.fo, h.track});  // the pressed one last (edges use it)
     fRow0 = h.track;
-    fCopy = e.mods & kShift;  // Shift-drag copies, Alt+Shift links; Alt alone = no snap, or a cut when it does not move
-    fLink = (e.mods & kAlt) && (e.mods & kShift);
+    fCopy = e.mods & kShift;  // Shift-drag copies, with Cmd/Ctrl it links; Alt alone = no snap, or a cut when it does not move
+    fLink = (e.mods & kPrimary) && (e.mods & kShift);
     fCopyIds.clear();
     fCopySrc.clear();
     fSteps0 = S->history().undoSteps().size();
+    if (slipKey(e.mods)) {  // what is in it moves, the clip stays
+      fG = G::Slip;
+      fSlipRange = fSlipOpen = false;
+      return true;
+    }
+    if (stretchKey(e.mods) && edgeZone(h.zone)) {  // Shift on an edge: longer or shorter with everything in it, as in Live
+      const bool left = h.zone == ArrHit::ResizeL || h.zone == ArrHit::RepeatL;
+      fEdge0 = left ? c.start : c.start + c.len;
+      fG = S->openStretch(fStretchSel ? fS->selected() : std::vector<std::string>{c.id}, fStretch) ? left ? G::StretchL : G::StretchR : G::None;
+      return true;
+    }
     switch (h.zone) {
       case ArrHit::Repeat:
       case ArrHit::RepeatL: fG = S->openRepeats(c.id, fRep) ? h.zone == ArrHit::Repeat ? G::Repeat : G::RepeatL : G::None; break;
@@ -1441,6 +1452,21 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
         const Orig& o = fOrig.back();
         double ns = std::min(fS->snapBeat(b, free), o.start + o.len - 1 / 16.0);
         S->setClipEdges(fClipId, ns, o.start + o.len - ns, true);
+        fS->liveEdited();
+        return true;
+      }
+      case G::StretchR:
+      case G::StretchL: {
+        const bool left = fG == G::StretchL;
+        const double stay = left ? fStretch.b : fStretch.a, to = fS->snapBeat(fEdge0 + b - fB0, free || (e.mods & kPrimary));
+        S->stretchClips(fStretch, (to - stay) / (fEdge0 - stay), left, true);
+        fS->liveEdited();
+        return true;
+      }
+      case G::Slip: {
+        if (!fSlipOpen && !slipOpen()) return true;
+        const double s = fS->snapStep(), d = b - fB0;
+        S->slipClips(fSlip, (e.mods & kPrimary) || s <= 0 ? d : std::round(d / s) * s, true);
         fS->liveEdited();
         return true;
       }
@@ -1628,7 +1654,19 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
       if (dock.drop(id, p, fCopy)) S->squashSince(fSteps0, S->undoLabel());  // one undo step
       return true;
     }
-    if (g == G::Move && !fMoved && !fShiftOff.empty()) {  // Shift-click on a selected clip: it leaves the selection
+    if ((g == G::StretchR || g == G::StretchL) && fMoved) {
+      S->endGesture();
+      if (!fStretchSel) fS->select(S->chainOf(fClipId), false);
+      const song::Song::Stretch s = std::move(fStretch);
+      fStretch = {};
+      std::vector<std::string> fresh;
+      for (const std::string& id : s.fresh) if (int a, bb; S->findClip(id, a, bb) && S->tracks[a].clips[bb].warpOn) fresh.push_back(id);
+      if (!fresh.empty() && fS->onStretched) { fS->onStretched(fresh); S->squashSince(fSteps0, "Stretch clips"); }
+      fS->edited(true);
+      return true;
+    }
+    if (g == G::Slip && fMoved) { slipDrop(); return true; }
+    if ((g == G::Move || g == G::StretchR || g == G::StretchL || g == G::Slip) && !fMoved && !fShiftOff.empty()) {  // Shift-click on a selected clip: it leaves the selection
       fS->sel.erase(fShiftOff);
       fShiftOff.clear();
       fS->fTimeline->invalidate();
@@ -2250,7 +2288,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     }
     drawHdrPart(c, x, HpMon, buttonRect((int)i, 7), fS->hdrState((int)i, HpMon), 0, false, &lit);
     // the meter's well (the MeterView child draws the levels)
-    c->drawRRect(SkRRect::MakeRectXY(meterRect((int)i).makeOutset(1.5f, 1.5f), markCorner(2), markCorner(2)), fillP(th.flat ? th.display : pageC(0xff0b0c0e)));
+    c->drawRRect(SkRRect::MakeRectXY(meterRect((int)i).makeOutset(1.5f, 1.5f), markCorner(2), markCorner(2)), fillP(th.flat ? th.well : pageC(0xff0b0c0e)));
     lit.screen(meterRect((int)i).makeOutset(1.5f, 1.5f), markCorner(2));
     c->drawLine(0, std::floor(y + h) - 0.5f, w, std::floor(y + h) - 0.5f, lineP(rowLine));
     if (!fS->fMarkTrack.empty() && t.id == fS->fMarkTrack) drawMark(c, row, MarkOn);

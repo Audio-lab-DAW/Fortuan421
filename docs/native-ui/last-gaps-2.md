@@ -15,7 +15,7 @@ The 80 command ids still missing after task NGP3 (docs/native-ui/last-gaps.md), 
   each track the engine's `nudgeUs` and the song `nudgeLeadUs` (an early track makes the others wait). Own nudge only:
   a group's nudge does not add to its members (the page's path sum).
 - **Linked clips** (`clip.linkedDup`, `clip.unique`): c.link; `Song::setClipNotes` writes the same notes into every
-  linked copy (the same transaction). Alt+Shift-drag makes linked copies, Shift-drag (and Alt-drag) copies
+  linked copy (the same transaction). Shift+Cmd-drag (Ctrl on Windows; Alt+Shift until 24 Dec 2026) makes linked copies, Shift-drag (and Alt-drag) copies
   (`clip.dragCopy`, `clip.marquee` say how). Notes only: envelopes and audio edits stay per clip.
 - **MIDI clip onto an audio track** (`clip.dropToAudio`): dragging a MIDI clip onto an audio track puts it back and
   bounces it (its own instrument, only that clip) onto that track where it was dropped; the command bounces the selected

@@ -1,7 +1,7 @@
 // Fortuan Native (Ilja, 23 Dec 2026): the parts of the transport bar that lie over it or beside it, and when they come.
 //   - the second row (BarShelf): a child of the window's root, as the Map while it peeks, so it lies over everything and moves
 //     nothing. It comes while the pointer rests on its grip and goes when the pointer has left it; a click on the grip keeps it.
-//   - the Map's handle (MapHandle): also a child of the root, half over the edge the Map comes out of.
+//   - the Map's tab (MapHandle): also a child of the root, on the bar's edge that faces the Map.
 //   - the loop dock's grip (DockGrip): at the song start, on the arrangement.
 // Cost: nothing here runs by itself. Places are worked out after a layout and after a scroll; the waiting for the second row
 // is one wakeAt(), as the Map's.
@@ -75,8 +75,10 @@ void ArrangeScreen::placeBarParts() {
     }
   }
 
-  // the Map's handle: half over the Map's far edge while it shows, also while it is only up under the pointer (a click
-  // there keeps it) or slides in; on the edge it comes out of while it is hidden
+  // The Map's tab (Ilja's pick MT1, 24 Dec 2026) belongs to the bar: it grows out of the bar's edge that faces the Map and
+  // stays there in every state, so it is always in the same place to click. Shown, it lies on the Map; hidden with the
+  // window's edge behind the bar, it stands in the bar's free edge; while the Map is only up under the pointer it does
+  // not move either, and a click there keeps the Map. With no bar beside the Map it stands on the Map's own edge.
   const View* home = fPeek.home ? fPeek.home : fMap ? fMap->parent() : nullptr;
   const bool can = seen && fMap && home && inTree(home);
   if (fMapHandle->hidden() == can) fMapHandle->setHidden(!can);
@@ -84,21 +86,53 @@ void ArrangeScreen::placeBarParts() {
   const bool up = fPeek.home != nullptr;  // not in its place (yet)
   const bool open = mapShown() || up;
   const bool mapTop = home == fTopSlot;
-  float edge;
-  if (open) {
-    const SkRect mr = fMap->winRect();
-    edge = mr.isEmpty() ? fPeek.y : mapTop ? mr.bottom() : mr.top();  // not laid out yet: it is still behind its edge
-  } else { atMapEdge({-1e6f, -1e6f}); edge = fPeek.y; }
-  // shown: 3 points before the Map, 5 on it. Hidden: it stands on the window's side of the edge
-  const float tall = open ? MapHandle::kTall : MapHandle::kTall - 2;  // hidden, it stands in the bar's free edge
-  const float y = mapTop ? (open ? edge - MapHandle::kOnMap : edge) : (open ? edge - (MapHandle::kTall - MapHandle::kOnMap) : edge - tall);
+  // the bar's row next to the Map in the same holder: -1 = the bar is above the Map, 1 = below it, 0 = not beside it
+  int side = 0;
+  if (fTransportRow->parent() == home) {
+    const auto& kids = home->children();
+    const int n = (int)kids.size();
+    int bi = -1, mi = -1;
+    for (int i = 0; i < n; ++i) { if (kids[(size_t)i].get() == fTransportRow) bi = i; if (kids[(size_t)i].get() == fMap) mi = i; }
+    // lifted out of its holder while it is up: fPeek.at is the place it has there, between kids[at - 1] and kids[at]
+    const bool before = up ? bi < fPeek.at : bi < mi;
+    if (bi >= 0 && (up || mi >= 0)) {
+      side = before ? -1 : 1;
+      const int lo = before ? bi + 1 : (up ? fPeek.at : mi + 1), hi = before ? (up ? fPeek.at : mi) : bi;
+      for (int i = lo; i < hi; ++i) {
+        const View* k = kids[(size_t)i].get();
+        if (k != fMap && !k->hidden() && k->frame().height() > 0) side = 0;  // something stands between them
+      }
+    }
+  }
+  float y, tall = MapHandle::kTall;
+  bool lowRound, inBar = false;
+  if (side) {
+    const SkRect br = fTransportRow->winRect();
+    const float edge = side < 0 ? br.bottom() : br.top();
+    // hidden, or only up, with nothing but the window's edge beyond the bar: there is no room to grow into
+    const bool noRoom = (!open || up) && (side < 0 ? !mapTop : mapTop);
+    lowRound = side < 0;
+    if (noRoom) { tall = MapHandle::kHid; inBar = true; lowRound = !lowRound; y = side < 0 ? edge - tall : edge; }
+    else y = side < 0 ? edge : edge - tall;
+  } else {
+    float edge;
+    if (open) {
+      const SkRect mr = fMap->winRect();
+      edge = mr.isEmpty() ? fPeek.y : mapTop ? mr.bottom() : mr.top();  // not laid out yet: it is still behind its edge
+    } else { atMapEdge({-1e6f, -1e6f}); edge = fPeek.y; }
+    if (!open) tall = MapHandle::kHid;
+    y = mapTop ? (open ? edge - (tall - MapHandle::kOnEdge) : edge) : (open ? edge - MapHandle::kOnEdge : edge - tall);
+    lowRound = open != mapTop;
+  }
   const SkRect hw = home->winRect();
   const SkRect hr = SkRect::MakeXYWH(std::round((hw.centerX() - MapHandle::kW / 2 - rw.left()) / rs), std::round((y - rw.top()) / rs), MapHandle::kW, tall);
   const bool keep = up && !fPeek.slide;
-  if (fMapHandle->open != open || fMapHandle->atTop != mapTop || fMapHandle->keeps != keep) {
+  if (fMapHandle->open != open || fMapHandle->atTop != mapTop || fMapHandle->keeps != keep || fMapHandle->lowRound != lowRound || fMapHandle->inBar != inBar) {
     fMapHandle->open = open;
     fMapHandle->atTop = mapTop;
     fMapHandle->keeps = keep;
+    fMapHandle->lowRound = lowRound;
+    fMapHandle->inBar = inBar;
     fMapHandle->invalidate();
   }
   if (hr != fPlaced.handle) { fPlaced.handle = hr; fMapHandle->placeNow(hr); }

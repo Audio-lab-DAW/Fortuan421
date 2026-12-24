@@ -463,7 +463,7 @@ int main(int argc, char** argv) {
   SkCanvas* c = surf->getCanvas();
   c->clear(0xff1b1e26);
   c->scale(S, S);
-  const ui::Theme th = ui::Theme::load("orbit");
+  const ui::Theme th = ui::Theme::load("classic");
   float x = 10;
   for (auto& d : defs) {
     const auto st = dev::DeviceState::fresh(d, "card");

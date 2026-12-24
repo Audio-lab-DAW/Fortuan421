@@ -210,7 +210,7 @@ class VolumePop : public Box {
   void paint(SkCanvas* c, const Ctx& x) override {
     Box::paint(c, x);
     drawTxt(c, x, fNow.name, 12, 18, 12.5f, x.th.ink, kW - 24, false, false, true);
-    drawTxt(c, x, fNow.own ? "Fixed level: this moves Fortuan's own level" : "Output volume", 12, 31, 9.5f, x.th.lab, kW - 24);
+    drawTxt(c, x, fNow.bluetooth ? "Fortuan's own level: no gaps on Bluetooth" : fNow.own ? "Fixed level: this moves Fortuan's own level" : "Output volume", 12, 31, 9.5f, x.th.lab, kW - 24);
     drawIcon(c, kSpeaker, SkRect::MakeXYWH(12, 37, 14, 14), x.th.lab);
     const std::string v = std::to_string((int)std::lround(fSlide->value() * 100)) + " %";
     drawTxt(c, x, v, kW - 12 - utf8::width([&] { SkFont f = x.text.mono(); f.setSize(11); return f; }(), v), 48, 11, x.th.lab, 60, false, true);
@@ -534,7 +534,7 @@ void MixerStrip::paint(SkCanvas* c, const Ctx& x) {
   Lit lit(this, c, x);
   if (t && !fMute.isEmpty()) {
     if (t->mute) lit.lamp(fMute, th.warn);
-    if (t->solo) lit.lamp(fSolo, th.onTop);
+    if (t->solo) lit.lamp(fSolo, ui::kSoloBlue);
   }
   if (t && !fArm.isEmpty() && fP->screen()->armed(t->id)) lit.lamp(fArm, 0xffef4b4b);
   if (!fMonoR.isEmpty() && fP->checkOn) {  // the Master's listening buttons

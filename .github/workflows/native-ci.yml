@@ -91,6 +91,7 @@ jobs:
           python3 tools/native-lab/song_check.py build-asan/albus out/song-asan > out/song-asan.json || { cat out/song-asan.json; exit 1; }
           python3 tools/native-lab/fx_check.py build/albus out/fx > out/fx.json || { cat out/fx.json; exit 1; }   # filter, delay, ducker, utility (29 Nov)
           python3 tools/native-lab/fila_fx_check.py build/albus out/fila-fx   # Filament as an effect against the old web engine's samples
+          python3 tools/native-lab/body_fx_check.py build/albus out/body-fx
           # 14 Dec 2026: AL_RT=1, as fx_check.py says for a sanitizer build (it ran with the Release margin of 20 x and failed on every heavy device)
           AL_RT=1 python3 tools/native-lab/fx_check.py build-asan/albus out/fx-asan > out/fx-asan.json || { cat out/fx-asan.json; exit 1; }
       - name: The ring under two threads (Release, then sanitizers)
@@ -323,6 +324,7 @@ jobs:
           python3 tools/native-lab/song_check.py build/albus out/song > out/song.json || { cat out/song.json; exit 1; }
           python3 tools/native-lab/fx_check.py build/albus out/fx > out/fx.json || { cat out/fx.json; exit 1; }
           python3 tools/native-lab/fila_fx_check.py build/albus out/fila-fx
+          python3 tools/native-lab/body_fx_check.py build/albus out/body-fx
           head -c 600 out/song.json
       - name: 'The engine plays a project on the null device (task NB, the bridge)'
         run: |

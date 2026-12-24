@@ -29,6 +29,7 @@
 #include "core/ui/materials.h"
 #include "frame/settings.h"
 #include "frame/settings_look.h"
+#include "frame/settings_theme.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
@@ -79,10 +80,17 @@ size_t letters(const std::string& s) {
 }
 float segW(const std::string& label) { return std::max(26.f, 5.9f * (float)letters(label) + 13); }
 
+// a theme as itself, without what is laid over the one in use
 const Theme& themeOf(const std::string& id) {
   static std::map<std::string, Theme> m;
+  static Theme own;  // a code: the sliders make a new one with every move, so only the last is kept
+  if (!builtInTheme(id)) {
+    const ThemeCode c = themeCodeOf(id);
+    if (own.id != printThemeCode(c)) own = makeTheme(c);
+    return own;
+  }
   auto it = m.find(id);
-  if (it == m.end()) it = m.emplace(id, Theme::load(id)).first;
+  if (it == m.end()) it = m.emplace(id, makeTheme(themeCodeOf(id))).first;
   return it->second;
 }
 
@@ -163,14 +171,9 @@ class ThemeDrop : public View {
     shrink(0);
     cursor = Cursor::Point;
   }
-  std::string describe() const override { return "Theme: " + themeOf(fP.text("look.theme")).name; }
+  std::string describe() const override { return "Theme: " + themeName(fP, fP.text("look.theme")); }
   bool canFocus() const override { return true; }
   std::string hintAt(SkPoint) const override { return "Theme: click to choose. Each one shows on the app while the pointer is on it"; }
-  static std::string nameOf(const std::string& id) {
-    int same = 0;  // Blueprint and Patent drawing come light and dark under one name
-    for (auto& o : Theme::ids()) same += themeOf(o).name == themeOf(id).name;
-    return themeOf(id).name + (same > 1 ? (themeOf(id).light ? " light" : " dark") : "");
-  }
   void paint(SkCanvas* c, const Ctx& x) override {
     const Theme& t = x.th;
     const SkRect b = bounds();
@@ -180,7 +183,7 @@ class ThemeDrop : public View {
     c->drawRRect(rr, line);
     const std::string id = fP.text("look.theme");
     drawThemePic(c, themeOf(id), SkRect::MakeXYWH(b.left() + 4, b.top(), 52, b.height()));
-    lookText(c, x, nameOf(id), b.left() + 62, b.centerY() + 4.5f, 12.5f, t.ink, b.width() - 90, false, true);
+    lookText(c, x, themeName(fP, id), b.left() + 62, b.centerY() + 4.5f, 12.5f, t.ink, b.width() - 90, false, true);
     SkPaint v = penOf(t.lab, 1.6f);  // the arrow that says it opens
     const float cx = b.right() - 15, cy = b.centerY();
     SkPathBuilder a;
@@ -215,21 +218,25 @@ class ThemeDrop : public View {
     auto keep = std::make_shared<std::string>(fP.text("look.theme"));
     Prefs* q = &fP;
     std::vector<ui::MenuItem> items;
-    bool others = false;
-    for (auto& id : Theme::ids()) {
-      const bool daw = id.rfind("studio-", 0) == 0;
-      if (items.empty() || (daw && !others)) {
+    std::vector<std::pair<std::string, std::string>> all;  // head, id
+    const char* heads[] = {"Fortuan", "Like other software", "More"};
+    for (int g = 0; g < 3; ++g) {
+      for (auto& t : builtInThemes()) if (t.group == g) all.push_back({heads[g], t.id});
+      if (g == 0) for (auto& o : ownThemes(fP)) all.push_back({"Your own", o.code});
+    }
+    std::string head;
+    for (auto& [title, id] : all) {
+      if (title != head) {
         ui::MenuItem h;
         h.head = true;
-        h.label = daw ? "Looks of other DAWs" : "Fortuan";
+        h.label = head = title;
         items.push_back(h);
-        others = daw;
       }
       ui::MenuItem m;
-      m.label = nameOf(id);
+      m.label = themeName(fP, id);
       m.check = true;
       m.checked = id == *keep;
-      m.icon = [id](SkCanvas* c, SkPoint at, SkColor) {
+      m.icon = [id = id](SkCanvas* c, SkPoint at, SkColor) {
         c->save();
         c->translate(at.x(), at.y());
         c->scale(0.5f, 0.5f);
@@ -237,9 +244,9 @@ class ThemeDrop : public View {
         c->restore();
       };
       auto wear = [q](const std::string& v) { if (q->text("look.theme") != v) q->set("look.theme", Json(v)); };
-      m.hover = [keep, id, wear](bool on) { wear(on ? id : *keep); };
-      m.preview = [id, wear] { wear(id); };
-      m.run = [keep, id, wear] { *keep = id; wear(id); };
+      m.hover = [keep, id = id, wear](bool on) { wear(on ? id : *keep); };
+      m.preview = [id = id, wear] { wear(id); };
+      m.run = [keep, id = id, wear] { *keep = id; wear(id); };
       items.push_back(std::move(m));
     }
     const SkRect r = winRect();
@@ -263,7 +270,8 @@ struct SubDef { const char* tab; const char* name; std::vector<const char*> head
 const std::vector<SubDef>& subDefs() {
   static const std::vector<SubDef> v = {
       {"general", "", {"Size and motion", "When Fortuan starts", "Help on screen", "Notifications", "Updates", "Your settings"}},
-      {"look", "Theme and colours", {"", "Background", "Clips", "Note editor", "Arrangement grid", "Waveforms and drawings"}},
+      {"look", "Theme", {""}, true},
+      {"look", "Clips and grid", {"Clips", "Note editor", "Arrangement grid", "Waveforms and drawings"}},
       {"look", "On screen", {"Measuring", "Preset picker"}},
       {"look", "Night and focus", {"Night", "OLED care", "Focus"}},
       {"layout", "", {"", "Map", "Visualizer", "Top bar and transport bar", "Track controls", "Floating extras"}},

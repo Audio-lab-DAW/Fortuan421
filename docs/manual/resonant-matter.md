@@ -2,7 +2,7 @@
 
 Resonant Matter is a **physical modal synthesizer and resonator** built from the real vibrating frequencies (**modes**) of struck, plucked, or bowed objects — wood bars, bronze plates, church bells, singing glass bowls, drum skins, open tubes, or your own custom overtone ratios. Unlike a sample player, every strike position, listening position, velocity, material, and **Bloom** swell is calculated live from up to **64 ringing resonators per voice**. It has **zero latency**, runs in **421Thalamus** (the Fortuan desktop app's native engine), and lives under **Physical** in both the **Instruments** browser (short mixer name: **`ResMattr`**; Command Palette: **`Add a Resonant Matter track (the physical instrument)`**) and the **Effects** browser / **`＋ Add effect`** menu (short mixer name: **`ResMatr`**; Command Palette: **`Add Resonant Matter to the selected track`**).
 
-*(Resonant Matter plays in **421Thalamus** only: turn on **View > Play Through 421Thalamus** in the desktop app. When 421Thalamus is off — or in the web version — the instrument stays silent and the effect lets audio pass through untouched, with a notice at the bottom of its screen. For a lighter 7-body struck modal instrument that also runs in the web engine, see [Percussion](percussion.md); for a dual modal-plus-waveguide modelling synth that also runs in the web engine, see [Monolith](monolith.md); for mass-spring drum skins, metal sheets, and rattling snare wires/chains that also run in the web engine, see [Lattice](lattice.md); for waveguide strings, sympathetic sitars, and reed/flute tubes, see [Filament](filament.md); for dispersive laser chirps and all-pass smears, see [Prism](prism.md); for simple delay-line tuned comb and chord resonances that also run in the web engine, see [Comb and Resonator](comb.md).)*
+*(For a lighter 7-body struck modal instrument, see [Percussion](percussion.md); for a dual modal-plus-waveguide modelling synth, see [Monolith](monolith.md); for mass-spring drum skins, metal sheets, and rattling snare wires/chains, see [Lattice](lattice.md); for waveguide strings, sympathetic sitars, and reed/flute tubes, see [Filament](filament.md); for dispersive laser chirps and all-pass smears, see [Prism](prism.md); for simple delay-line tuned comb and chord resonances, see [Comb and Resonator](comb.md).)*
 
 (Source of every name, range, default, and preset below: `PHYK`, `PHYM`, `PHYMT`, `PHYMR`, `PHYPRESETS.rmat`, `phyRmatPaint`, `phiPanel`, `phiReg`, `phyReg`, `ivtReg('phi_rmat')`, and `PRZDEF.rmat` in `index.html`, `docs/physical-devices.md` sections 0 and 2, `docs/physical-dsp.md` section 2, `docs/physical-presets.json`, and `al::inst::ResonantMatter` in `native/instruments/rmat.cpp` + `native/instruments/phy_kit.h`. The recipes are starting points to tune by ear.)
 
@@ -27,7 +27,7 @@ Tips:
 ## What each control does, in sound terms
 
 ### Preset menu & Preview (top of device)
-- **Preset**: **48 instrument presets** (**Init > Default** + **47 more in groups by kind of sound** listed below), or **2 effect presets** (**Default** + **Drum Loop to Bell**).
+- **Preset**: **48 instrument presets** (**Init > Default** + **47 more in groups by kind of sound** listed below), or **24 effect presets** (listed below).
 - **Preview** (`▶` button on the instrument preset bar): press and hold to play middle C (`C3`) in 421Thalamus for at least `0.35 s`; release to let the object ring out naturally.
 
 ### `Sound` tab — `Body`
@@ -82,15 +82,19 @@ Tips:
 - **Fine** (`−100 to +100 ct`, default `0 ct`): fine-tunes in cents (`±1` semitone).
 
 ### `Playing` tab — `Output`
-- **Mix** (`0 to 100%`, default `100%`): blends the ringing body (`100%`) against the untouched dry input (`0%`) when **Mode** is **`Effect`**.
+- **Mix** (`0 to 100%`, default `100%`): blends the ringing body (`100%`) against the untouched dry input (`0%`) when **Mode** is **`Effect`**. The dry sound keeps its left and right.
 - **Mode** (`Instrument`, `Effect`; default **`Instrument`** on instrument tracks, **`Effect`** in FX slots): switches between polyphonic MIDI-played instrument behaviour and single-voice audio-excited resonator behaviour.
 - **Render** button (Instrument panel): renders middle C (`C3`) in 421Thalamus, trims below `−90 dB`, and drops the one-shot sample onto a new audio track directly below.
 
 ### `Playing` tab — `Effect pitch` *(visible when `Mode` is `Effect`)*
-- **Pitch from** (`Fixed`, `Song key`; default **`Fixed`**): chooses what tunes the body in Effect mode. *(In the current 421Thalamus engine, `Song key` falls back to **Note**; playing MIDI notes directly on the track retunes the ringing voice live.)*
-- **Note** (`C-1` to `G8`, default **`C3`**): sets the fixed tuning note when **Pitch from** is **`Fixed`**.
+- **Pitch from** (`Fixed`, `Song key`, `MIDI track`; default **`Fixed`**): chooses what tunes the body in Effect mode.
+  - **`Fixed`**: always **Note**.
+  - **`Song key`**: the root of the song's key, in the octave of **Note**. Change the key and the body moves along.
+  - **`MIDI track`**: the last note of the track picked in **Notes from**. **Glide** sets how it slides from one note to the next.
+- **Notes from** (pale unless **Pitch from** is **`MIDI track`**): the track whose notes tune the body.
+- **Note** (`C-1` to `G8`, default **`C3`**): the note in **`Fixed`**, and the octave in **`Song key`**. It is pale while the body follows a track.
 
-### Built-in presets (48 instrument + 2 effect)
+### Built-in presets (48 instrument + 24 effect)
 - **Instrument — Init (1):**
   - **Default** — `Bar`, `32 modes`, `Material 50%`, `Decay 1.50 s`, `Mallet` (`Hardness 50%`, `Strike 36%`). Clean, bright steel-like bar.
 - **Instrument — the other 13, in the groups Mallets, Pad, Bell, Percussion, Psytrance, Pluck:**
@@ -108,9 +112,15 @@ Tips:
   - **Psy Metal Tick** — `Plate`, `16 modes`, `Size 3.50 x`, `Material 80%`, `Decay 200 ms`, `Inharmonic 40%`, `Brightness 75%`, `Mallet` (`Hardness 100%`). Razor-sharp metallic tick for psytrance and techno percussion.
   - **Crystal Pluck** — `Glass bowl`, `12 modes`, `Material 100%`, `Decay 3.0 s`, `Brightness 70%`, `Pluck` (`Hardness 80%`). Sparkling plucked glass chimes.
 - **34 more, added 23 December 2026:** **Mallets**: Xylophone, Glockenspiel, Soft felt vibes, Handpan, Log drum, Buzzing balafon; **Bell**: Tubular bells, Small bell tree, Singing bowl, struck; **Keys**: Celesta, Electric tine piano, Plucked metal keys; **Pluck**: Harp, Koto bar, Palm muted pluck; **Bass**: Plucked tube bass, Skin thump bass; **Pad**: Bowed bar, Bowed plate drone, Bowed bell choir; **Organ**: Bowed pipe organ; **Strings**: Bowed string; **Lead**: Blown bottle, Bowed glass lead, gliding; **Percussion**: Timpani, Bongo, Trash can lid, Thin metal sheet crash, Anvil, Cowbell, Rim click; **FX**: Alien metal; **Texture**: Wind through a bell, Scraped plate.
-- **Effect — Basics & Starting points (2):**
+- **Effect (24).** Every one plays about as loud as the dry sound.
   - **Default** — `Bar`, `32 modes`, `Exciter: Audio`, `Mode: Effect`, `Mix 100%`. Rings incoming audio through a plain steel bar.
   - **Drum Loop to Bell** — `Bell`, `24 modes`, `Material 55%`, `Decay 5.0 s`, `Brightness 55%`, `Exciter: Audio`, `Mode: Effect`, `Pitch from: Song key`, `Note: C3`, `Mix 50%`. Turns percussive transients into a pitched bell tail.
+  - **In the song key** (they follow the key by themselves): Drums ring in the key, A minor chord in the metal, A major chord in glass, Glass halo, Low drone, root and fifth.
+  - **Drums**: Snare through a pipe, A skin under the kick, Hats on a metal sheet, A loop played on wood.
+  - **Metal**: Trash can lid, Gong that blooms on loud hits, Anvil, Loose spring.
+  - **Bells and glass**: Singing bowl under a pad, Voice inside a glass, Tiny bells above the hats.
+  - **Tubes and skins**: Organ pipe behind a voice, Short tube, robot voice, Conga skin, Timpani behind the beat.
+  - **Strange**: Alien metal, Only the ghost of the sound.
 
 ## Four quick recipes (starting points)
 
@@ -120,8 +130,8 @@ Tips:
 4. **Custom psytrance metallic percussion one-shots.** Load **Psytrance > Psy Metal Tick** (`Plate`, `Size 3.50 x`, `Decay 200 ms`, `Inharmonic 40%`). Sweep **Size** (`2.0–4.0 x`), **Inharmonic** (`20–75%`), and **Strike** until a single hit snaps cleanly in your groove, then click **Render** in the **Output** box to print the one-shot straight onto an audio track for slicing, reversing, or layering into a drum kit.
 
 ## If it does not sound right
-- **I do not hear any sound at all:** Resonant Matter runs only in **421Thalamus** (the desktop app). Turn on **View > Play Through 421Thalamus** and make sure **Mute** is not at `100%`.
-- **Adding Resonant Matter in an audio track's FX chain passes the sound through unchanged:** Resonant Matter is currently wired in 421Thalamus as a native instrument (including monitored live input when **Mode** is **`Effect`** or **Exciter** is **`Audio`**), while FX-slot hosting (`rmat` in a track's effect rack) is still pending engine registration. For an audio-track resonator effect right now, use [Comb and Resonator](comb.md) or [Prism](prism.md).
+- **I do not hear any sound at all:** make sure **Mute** is not at `100%`, and as an effect that **Mix** is not at `0%`.
+- **The effect does nothing in an older song:** until version 1.853 Resonant Matter as an effect let the sound through. A song saved then opens with **Mix** at `0%`, so that it sounds as it did. Turn **Mix** up to hear it.
 - **The lowest note seems missing when I drag `Strike` near `22%` or `78%` on `Bar`:** that is real physics — a free-free bar has its fundamental's still points (nodes) at `22.4%` and `77.6%`, so hitting there cannot excite mode 1. Move **Strike** toward **`33–50%`** (or near **`0–10%`**) to bring the fundamental straight back.
 - **Turning `Bow pressure` or `Bow speed` changes nothing:** those two controls only act when **Exciter** is set to **`Bow`**.
 - **Turning `Ratio 1`–`Ratio 8` is hidden or does nothing:** the custom **Ratios** section applies only when **Shape** is set to **`Free`**.

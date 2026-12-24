@@ -60,11 +60,13 @@ struct ChainSlot {
     // measures it for them, as the peak of what comes out minus what went in, per window of 512 frames (wetLast; wetSeq
     // counts the windows). The device is not asked and its sound is not touched. A device that hands its sound on late
     // (GridDevice off the grid) is compared with what went in that much earlier (wetRing).
-    bool wetTap = false; float wetWin = 0.f, wetLast = 0.f; int wetCnt = 0; uint32_t wetSeq = 0;
+    // inLast is the peak of what went in, falling by 3 dB a window: a picture that asks 30 times a second misses no hit.
+    bool wetTap = false; float wetWin = 0.f, wetLast = 0.f, inWin = 0.f, inLast = 0.f; int wetCnt = 0; uint32_t wetSeq = 0;
     static constexpr int kWetRing = 4096;   // frames, a power of two
     std::vector<float> wetRing; int wetW = 0;
     void wetMeasure(const float* L, const float* R, const float* oL, const float* oR, int n) {
         float pk = wetWin;
+        for (int i = 0; i < n; i++) inWin = std::max(inWin, std::max(std::fabs(L[i]), std::fabs(R[i])));
         const int lat = dev->proc().addedLatency();
         if (lat <= 0 || lat >= kWetRing) {
             for (int i = 0; i < n; i++) { const float a = std::fabs(oL[i] - L[i]), b = std::fabs(oR[i] - R[i]); if (a > pk) pk = a; if (b > pk) pk = b; }
@@ -78,7 +80,7 @@ struct ChainSlot {
             }
         }
         wetWin = pk; wetCnt += n;
-        if (wetCnt >= 512) { wetCnt = 0; wetLast = std::isfinite(pk) ? pk : 0.f; wetWin = 0.f; wetSeq++; }
+        if (wetCnt >= 512) { wetCnt = 0; wetLast = std::isfinite(pk) ? pk : 0.f; wetWin = 0.f; inLast = std::max(std::isfinite(inWin) ? inWin : 0.f, inLast * .7f); inWin = 0.f; wetSeq++; }
     }
     float ogGoal() {
         const Processor& pr = dev->proc();

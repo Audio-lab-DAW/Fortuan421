@@ -338,6 +338,12 @@ bool Song::dropClips(const std::vector<std::string>& ids, int mode) {
   return any && done(t, true);
 }
 // a recording without warp plays at its own speed, whatever the tempo does
+// where the recording ends, in beats of the clip's content: a warped one ends on its last marker
+static double contentEnd(const Value& c, double bpm) {
+  if (fm::scene::truthy(c.get("warp").get("on")))
+    if (const std::vector<WarpPt> w = Song::warpPts(c.get("warp")); w.size() > 1) return w.back().b;
+  return num(c.get("dur")) * bpm / 60;
+}
 static bool runsFree(const Value& c) { return !isMidi(c) && !fm::scene::truthy(c.get("warp").get("on")); }
 
 // Without warp the offset counts beats of the first tempo, with warp the song's: the clip keeps its place in the recording.
@@ -380,7 +386,7 @@ bool Song::setClipEdges(const std::string& id, double start, double len, bool li
   }
   len = std::max(1 / 16.0, len);
   if (!isMidi(c)) {  // nor end after it
-    double dur = num(c.get("dur")), full = dur * bpm / 60;
+    const double full = contentEnd(c, bpm);
     if (full > 0) len = std::min(len, own && tempo.on() ? tempo.unline(tempo.line(start) + full - noff) - start : full - noff);
   }
   if (const double d = start - s0; std::fabs(d) > 1e-9) c = mapEnv(c, [d](double b) { return b - d; });  // the envelopes stay where they are in the song
@@ -388,6 +394,82 @@ bool Song::setClipEdges(const std::string& id, double start, double len, bool li
   if (c.find("rg") && !live) c = unchained(c);  // a resized repeat leaves its chain
   t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips")), Seg::idx((uint32_t)ci)}, c);
   return done(t, live);
+}
+
+bool Song::openSlip(const std::vector<std::string>& ids, Slip& s, bool chains) const {
+  s = Slip();
+  std::set<std::string> in;
+  for (const std::string& id : ids)
+    for (const std::string& q : chains ? chainOf(id) : std::vector<std::string>{id}) in.insert(q);
+  struct Room { double lo = -1e9, hi = 1e9; int n = 0, all = 0; };
+  std::map<std::string, Room> room;  // the repeats of a clip have one
+  auto keyOf = [](const Value& c) { const std::string g = text(c.get("rg")); return g.empty() ? "c" + text(c.get("id")) : "r" + g; };
+  std::vector<std::pair<std::string, Value>> L;
+  for (const Track& t : tracks)
+    for (const Clip& k : t.clips) {
+      const Value c = clipValue(k.id);
+      Room& r = room[keyOf(c)];
+      ++r.all;
+      if (!in.count(k.id)) continue;
+      ++r.n;
+      L.push_back({k.id, c});
+      if (isMidi(c)) continue;
+      double full = contentEnd(c, bpm);
+      if (full <= 0)
+        if (const auto p = peaks.find(k.buf); p != peaks.end() && p->second.sr > 0) full = (double)p->second.frames / p->second.sr * bpm / 60;
+      const double off = num(c.get("off")), len = num(c.get("len"), 4), at = num(c.get("start"));
+      double hi = off, lo = full > 0 ? off + len - full : -1e9;
+      if (tempo.on() && runsFree(c)) {  // its offset counts beats of the first tempo
+        const double p = tempo.unline(tempo.line(at) - off);
+        hi = at - p;
+        if (full > 0) lo = tempo.unline(tempo.line(at + len) - full) - p;
+      }
+      r.lo = std::max(r.lo, std::min(0.0, lo));
+      r.hi = std::min(r.hi, std::max(0.0, hi));
+    }
+  std::map<std::string, std::string> own;  // repeats that move without the rest of their chain are a chain of their own
+  for (const auto& [id, v] : L) {
+    const std::string key = keyOf(v);
+    const Room& r = room[key];
+    if (r.hi - r.lo < 1e-6) continue;  // it plays its whole recording
+    s.least = std::max(s.least, r.lo);
+    s.most = std::min(s.most, r.hi);
+    Value c = v;
+    if (r.n < r.all) {
+      if (r.n < 2) c = unchained(c);
+      else {
+        std::string& g = own[key];
+        if (g.empty()) g = "rg" + rid();
+        c = with(c, "rg", Str(g));
+      }
+    }
+    s.was.push_back({id, v});
+    s.from.push_back({id, c});
+  }
+  return !s.from.empty();
+}
+
+bool Song::slipClips(const Slip& s, double d, bool live) {
+  d = std::clamp(d, s.least, s.most);
+  const bool same = std::fabs(d) < 1e-9;
+  fm::Tx t = tx("Slip clips", live);
+  bool any = false;
+  for (const auto& [id, v] : same ? s.was : s.from) {
+    int ti, ci;
+    if (!findClip(id, ti, ci)) continue;
+    Value c = v;
+    if (!same) {
+      const double off = num(c.get("off")), at = num(c.get("start"));
+      double to = off - d;
+      if (tempo.on() && runsFree(c)) to = tempo.line(at) - tempo.line(tempo.unline(tempo.line(at) - off) + d);
+      if (!isMidi(c)) to = std::max(0.0, to);
+      c = with(mapEnv(c, [d](double b) { return b + d; }), "off", N(std::round(to * 1e6) / 1e6));  // its envelopes move with what they shape
+      if (c.get("rgO").isNum()) c = with(c, "rgO", N(std::round((num(c.get("rgO")) + to - off) * 1e6) / 1e6));
+    }
+    t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips")), Seg::idx((uint32_t)ci)}, c);
+    any = true;
+  }
+  return any && done(t, live);
 }
 
 std::vector<std::string> Song::chainOf(const std::string& id) const {
@@ -483,7 +565,7 @@ bool Song::resizeRepeats(const Repeats& from, Repeats& r, double len, bool left,
   double o = from.o + (left ? from.l - len : 0);
   if (!isMidi(from.tmpl)) {  // audio neither starts before its recording nor ends after it
     if (o < 0) { len = from.l + from.o; o = 0; }
-    const double full = num(from.tmpl.get("dur")) * bpm / 60;
+    const double full = contentEnd(from.tmpl, bpm);
     if (full > 0) len = std::min(len, (runsFree(from.tmpl) && tempo.on() ? tempo.unline(tempo.line(from.a) + full - o) - from.a : full - o));
     if (len < 1 / 16.0) return false;
   }
@@ -652,54 +734,6 @@ int Song::splitClips(const std::vector<std::string>& ids, double at) {
   if (!n) return 0;
   t.commit();
   return n;
-}
-
-bool Song::glueClips(const std::vector<std::string>& ids) {
-  fm::Tx t = fStore.begin("Glue");
-  Value T = t.root().get("tracks");
-  bool any = false;
-  for (size_t i = 0; i < T.size(); ++i) {
-    std::vector<Value> cl = items(T.at(i).get("clips")), pick, rest;
-    for (Value c : cl) (std::find(ids.begin(), ids.end(), text(c.get("id"))) != ids.end() ? pick : rest).push_back(c);
-    if (pick.size() < 2) continue;
-    std::sort(pick.begin(), pick.end(), [](const Value& a, const Value& b) { return num(a.get("start")) < num(b.get("start")); });
-    bool midi = isMidi(pick[0]);
-    double s = num(pick[0].get("start")), e = s;
-    for (const Value& c : pick) e = std::max(e, num(c.get("start")) + num(c.get("len"), 4));
-    Value g = without(unchained(pick[0]), "link");  // a glued clip is its own
-    if (midi) {
-      std::vector<Value> notes;
-      for (const Value& c : pick) {
-        if (!isMidi(c)) continue;
-        double cs = num(c.get("start")), off = num(c.get("off")), len = num(c.get("len"), 4);
-        Value ns = c.get("notes");
-        for (size_t q = 0; q < ns.size(); ++q) {
-          double ls = num(ns.at(q).get("s")) - off;  // clip-local
-          if (ls < 0 || ls >= len) continue;
-          notes.push_back(with(ns.at(q), "s", N(ls + cs - s)));
-        }
-      }
-      g = with(with(with(g, "notes", fm::makeArr(std::move(notes))), "off", N(0)), "len", N(e - s));
-      g = without(g, "envL");
-      g = without(g, "env");
-    } else {
-      // audio glues only when the pieces are one recording laid end to end (the same buffer, offsets that continue)
-      bool ok = true;
-      for (size_t k = 1; k < pick.size(); ++k) {
-        const Value &a = pick[k - 1], &b = pick[k];
-        double ae = num(a.get("start")) + num(a.get("len"));
-        ok = ok && text(a.get("buf")) == text(b.get("buf")) && std::fabs(num(b.get("start")) - ae) < 0.01 &&
-             std::fabs(num(b.get("off")) - (num(a.get("off")) + num(a.get("len")))) < 0.01;
-      }
-      if (!ok) continue;
-      g = with(with(g, "len", N(e - s)), "fo", pick.back().get("fo").isNum() ? pick.back().get("fo") : N(0));
-    }
-    rest.push_back(g);
-    t.set(clipsP((int)i), fm::makeArr(std::move(rest)));
-    any = true;
-  }
-  if (!any) return false;
-  return t.commit();
 }
 
 bool Song::deleteClips(const std::vector<std::string>& ids) {

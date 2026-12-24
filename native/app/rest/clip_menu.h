@@ -17,6 +17,7 @@ namespace fn::rest {
 // ---- commands of the menu (one undo step each; false = nothing changed)
 void warpReset(AppCore& app, const std::string& id);
 bool warpAuto(AppCore& app, const std::string& id);                     // Beats for drums, Complex for everything else
+void warpFit(AppCore& app, const std::vector<std::string>& ids);         // the same mode for clips that just got their warp, without a word
 int warpToHits(AppCore& app, const std::string& id);                    // a warp marker on every hit; how many were new
 int quantizeAudio(AppCore& app, const std::string& id, double grid, double strength);  // one hit per grid line moves onto it
 bool warpToBeats(AppCore& app, const std::string& id, bool markers);    // markers on every beat, or only the tempo

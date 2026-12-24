@@ -610,7 +610,7 @@ void MixerStrip::paintConsole(SkCanvas* c, const Ctx& x, Lit& lit) {
   // the lit buttons belong to the light engine: each lamp is named from the same state its face is drawn from
   if (t && !fMute.isEmpty()) {
     if (t->mute) lit.lamp(fMute, th.warn);
-    if (t->solo) lit.lamp(fSolo, th.onTop);
+    if (t->solo) lit.lamp(fSolo, ui::kSoloBlue);
   }
   const bool armed = t && !fArm.isEmpty() && fP->screen()->armed(t->id), thrown = t && !fThrowR.isEmpty() && fP->screen()->throwing() == t->id;
   if (armed) lit.lamp(fArm, 0xffef4b4b);
@@ -816,7 +816,7 @@ void MixerStrip::paintConsole(SkCanvas* c, const Ctx& x, Lit& lit) {
   }
   if (t && !fMute.isEmpty()) {
     flatBtn(lit, c, x, fMute, "M", t->mute, th.warn, SK_ColorBLACK);
-    flatBtn(lit, c, x, fSolo, "S", t->solo, th.onTop, SK_ColorWHITE);
+    flatBtn(lit, c, x, fSolo, "S", t->solo, ui::kSoloBlue, SK_ColorWHITE);
     if (!fArm.isEmpty()) {
       flatBtn(lit, c, x, fArm, "", armed, 0xffef4b4b, SK_ColorWHITE);
       c->drawCircle(fArm.centerX(), fArm.centerY(), 3.2f, fillP(armed ? SK_ColorWHITE : 0xffc2484c));
