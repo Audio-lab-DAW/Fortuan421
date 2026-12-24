@@ -55,18 +55,10 @@ const Feat kFeats[12] = {
 SkPaint fill(SkColor c) { SkPaint p; p.setAntiAlias(true); p.setColor(c); return p; }
 SkPaint line(SkColor c, float w) { SkPaint p = fill(c); p.setStroke(true); p.setStrokeWidth(w); return p; }
 
-// one line of text on a baseline, with letter spacing; returns its width
-float draw(SkCanvas* c, const SkFont& f, const std::string& s, float x, float base, SkColor col, float ls = 0) {
-  if (ls == 0) {
-    utf8::draw(c, s, x, base, f, fill(col));
-    return utf8::width(f, s);
-  }
-  float x0 = x;
-  for (char ch : s) {  // the spaced lines are plain ASCII capitals
-    utf8::draw(c, {&ch, 1}, x, base, f, fill(col));
-    x += utf8::width(f, {&ch, 1}) + ls;
-  }
-  return x - x0;
+// one line of text on a baseline; returns its width
+float draw(SkCanvas* c, const SkFont& f, const std::string& s, float x, float base, SkColor col) {
+  utf8::draw(c, s, x, base, f, fill(col));
+  return utf8::width(f, s);
 }
 
 void place(View* v, float x, float y, float w, float h) {
@@ -90,10 +82,10 @@ class FeatView : public View {
     drawIcon(c, *fF.ic, ic.makeInset(5.5f * u, 5.5f * u), fF.soon ? SkColorSetARGB(230, 236, 200, 124) : 0xff9fd8de);
     float w = draw(c, x.text.inter(600, 13.5f * u), fF.name, 37 * u, 13 * u, 0xfff2f6f7);
     if (fF.soon) {
-      const SkFont f = x.text.inter(600, 9.5f * u);
+      const SkFont f = x.text.inter(600, 10.5f * u);
       const SkRect tag = SkRect::MakeXYWH(37 * u + w + 8 * u, 1.5f * u, 0, 14 * u);
-      const float tw = draw(c, f, "COMING SOON", tag.left() + 6 * u, 12 * u, SkColorSetARGB(242, 236, 200, 124), 1.4f * u);
-      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(tag.left(), tag.top(), tw + 11 * u, tag.height()), 5 * u, 5 * u), line(SkColorSetARGB(102, 236, 200, 124), 1));
+      const float tw = draw(c, f, "Coming soon", tag.left() + 6 * u, 12.2f * u, SkColorSetARGB(242, 236, 200, 124));
+      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(tag.left(), tag.top(), tw + 12 * u, tag.height()), 5 * u, 5 * u), line(SkColorSetARGB(102, 236, 200, 124), 1));
     }
     draw(c, x.text.inter(400, 11.3f * u), fF.what, 37 * u, 29.7f * u, SkColorSetARGB(189, 190, 215, 218));
   }
@@ -139,12 +131,12 @@ class AboutView : public View {
     Window* win = &w;
     std::string plat = i.platform.rfind("mac", 0) == 0 ? "macOS" : i.platform.rfind("win", 0) == 0 ? "Windows" : i.platform.rfind("linux", 0) == 0 ? "Linux" : i.platform;
     if (size_t d = i.platform.find('-'); d != std::string::npos) plat += " · " + i.platform.substr(d + 1);
-    if (!i.build.empty()) fFacts.push_back({"BUILD", i.build});
-    fFacts.push_back({"SOUND", i.engine});
-    if (i.instruments > 0) fFacts.push_back({"INSTRUMENTS", std::to_string(i.instruments)});
-    if (i.effects > 0) fFacts.push_back({"EFFECTS", std::to_string(i.effects)});
-    if (i.plugins >= 0) fFacts.push_back({"PLUG-INS", std::to_string(i.plugins)});
-    fFacts.push_back({"PLATFORM", plat});
+    if (!i.build.empty()) fFacts.push_back({"Build", i.build});
+    fFacts.push_back({"Sound", i.engine});
+    if (i.instruments > 0) fFacts.push_back({"Instruments", std::to_string(i.instruments)});
+    if (i.effects > 0) fFacts.push_back({"Effects", std::to_string(i.effects)});
+    if (i.plugins >= 0) fFacts.push_back({"Plug-ins", std::to_string(i.plugins)});
+    fFacts.push_back({"Platform", plat});
     const std::string info = "Fortuan " + (i.product.empty() ? i.version : i.product + " (app " + i.version + ")") + " · " + i.engine + " · " + i.platform + " · " + i.build;
     fCopy = add<CardButton>("Copy details", [win, info] { win->host().setClipboardText(info); win->notify("Copied", 1); });
     fUpd = add<CardButton>("Check for updates", [this, win, f = i.checkUpdates] { win->closeLayer(this); if (f) f(); });
@@ -184,7 +176,7 @@ class AboutView : public View {
     float fx = 52 * u;
     const float fy = b.height() - 78 * u;
     for (auto& [k, v] : fFacts) {
-      fx += draw(c, x.text.inter(400, 9.3f * u), k, fx, fy, SkColorSetARGB(140, 170, 222, 226), 1.2f * u) + 6 * u;
+      fx += draw(c, x.text.inter(600, 11 * u), k, fx, fy, SkColorSetARGB(140, 170, 222, 226)) + 6 * u;
       fx += draw(c, x.text.inter(400, 11.5f * u), v, fx, fy, SkColorSetARGB(235, 232, 240, 242)) + 20 * u;
     }
     const float by = b.height() - 41 * u;

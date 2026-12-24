@@ -26,7 +26,6 @@ dsp::Osc::Wave plWave(const std::string& v) {
 
 class Plant : public Instrument {
 public:
-    bool restsExact() const override { return false; }   // its clocks run on while it is silent
     const std::vector<ParamInfo>& params() const override {
         static const std::vector<ParamInfo> P = {
             {"cut", "Tone", "Hz", 60, 18000, 2400}, {"res", "Reso", "", .1, 15, 1.2}, {"fenv", "Bloom", "%", 0, 100, 40},
@@ -107,6 +106,11 @@ protected:
     void onAllOff() override { for (V& v : v_) if (v.on && !v.fade) v.fade = v.fadeN = std::max(1, (int)(.005 * sr_)); }
 
     void renderSpan(float* L, float* R, int n) override {
+        // the room takes its sound a piece at a time (space.h)
+        for (int m; n > 0; L += m, R += m, n -= m) { m = std::min(n, (int)SpaceRoom::kChunk); renderPiece(L, R, m); }
+    }
+    void renderPiece(float* L, float* R, int n) {
+        double send[SpaceRoom::kChunk], ret[SpaceRoom::kChunk];
         for (int i = 0; i < n; i++) {
             const double cut = cut_.tick(), res = res_.tick(), fenv = fenv_.tick(), nu = uni_.tick(), det = det_.tick();
             const double wid = wid_.tick(), mor = mor_.tick(), fm = fm_.tick(), rat = rat_.tick(), sub = sub_.tick();
@@ -121,8 +125,10 @@ protected:
             const double nTarget = std::max(1.0, std::min((double)kUni, nu));
             const int nHi = std::min(kUni, (int)std::ceil(nTarget - 1e-9));
             double outL = 0, outR = 0;
+            bool any = false;
             for (V& v : v_) {
                 if (!v.on) continue;
+                any = true;
                 // unison weights glide to the Voices knob; the spread uses the gliding count
                 double wsum = 0;
                 for (int k = 0; k < kUni; k++) { const double t = k < nHi ? 1.0 : 0.0; v.w[k] = t + (v.w[k] - t) * kW; if (v.w[k] < 1e-5 && t == 0) v.w[k] = 0; wsum += v.w[k]; }
@@ -178,10 +184,11 @@ protected:
                 outL += yl * a; outR += yr * a;
             }
             outL *= g; outR *= g;
-            double oL = outL, oR = outR;
-            if (spc > 1e-5 || room_.ringing()) room_.tick(outL * .8, outR * .8, spc / 100, oL, oR);
-            L[i] = (float)oL; R[i] = (float)oR;
+            if (!any) k_ = 0;      // no voice: the filters' clock stands at its start, so a silent instrument may sleep (restsExact)
+            send[i] = .4 * (outL + outR); ret[i] = spc / 100;      // the two sides summed, at 0.8
+            L[i] = (float)outL; R[i] = (float)outR;
         }
+        room_.process(send, ret, L, R, n);
     }
 
 private:

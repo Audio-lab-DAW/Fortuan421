@@ -557,6 +557,9 @@ DeviceState DeviceState::fresh(const DeviceDef& d, const std::string& id) {
     }
     s.nest["steps"] = fm::makeArr(std::move(st));
   }
+  if (d.type == "kstone" && !d.inst) s.v["kv"] = 1;  // its key reaches the engine (model/scene.h keystoneKey)
+  if (d.type == "chord" && !d.inst)  // a major chord (its preset Major); without the list it plays the note alone
+    s.nest["notes"] = fm::makeArr({fm::Value::num(0), fm::Value::num(4), fm::Value::num(7)});
   return s;
 }
 
@@ -569,6 +572,10 @@ void DeviceState::read(const DeviceDef& d, const fm::Value& o, std::string_view 
     if (k == skip || k.empty() || k[0] == '_') continue;
     const fm::Value& x = r->valAt(i);
     if (x.isNull() && d.choice(k)) continue;  // "its own": the default stays
+    // Two boxes that older versions wrote as the text "0" when a preset said off, which their engines take for on
+    // (dev_tdelay.h reads any text as on, dev_md.h anything but a real false): the box shows what such a song plays
+    if (!inst && x.isStr() && type == "tdelay" && k == "ping") { s[k] = x.str().empty() ? "0" : "1"; continue; }
+    if (!inst && !x.isBool() && type == "trans" && (k == "bl" || k == "bm" || k == "bh")) { s[k] = "1"; continue; }
     if (const ChoiceDef* c = d.choice(k); c && c->check) {  // an on/off box: "1" / "0" here, a bool in the song
       s[k] = (x.isBool() && x.boolean()) || (x.isNum() && x.num() != 0) || x.str() == "1" || x.str() == "true" ? "1" : "0";
       continue;

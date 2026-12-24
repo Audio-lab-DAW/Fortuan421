@@ -12,6 +12,7 @@
 //   al_dsp.h          all of the above
 // Included one by one:
 //   al_biquad.h       fixed biquads (RBJ shapes)
+//   al_v2.h           two doubles side by side in one register
 //   al_level.h        peak and power of a run of samples
 //   al_peaks.h        waveform levels: min / max pairs at every zoom
 //   al_loudness.h     LUFS (momentary, short-term, integrated, range) and true peak: the one meter

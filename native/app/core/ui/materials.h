@@ -7,8 +7,7 @@
 //   image shaders (no per-frame work).
 // - Glass: a view that blurs what is under it (backdrop filter in one saveLayer). The window widens any dirty area that
 //   touches a glass view to the whole glass plus the blur's reach, so partial frames equal a full redraw.
-// - Dial screens: one sunk-in screen per row of dials (Ilja's 14 Dec pick: vignette + wall shade + glass edge + picture
-//   under the glass), the walls lit by each dial's value in its own colour.
+// - Dial rows: the group a row of dials stands in. It draws nothing since the flat design language (24 Dec 2026).
 // - Meters: level bars, peak holds and stereoscopes never draw themselves. A painted meter hands its numbers to the
 //   window's meter pass, which draws every meter of the dirty area in ONE drawVertices call after the tree. Values are
 //   taken at most 30 times a second (one gate per window), the playhead and drags are not limited by it.
@@ -130,11 +129,12 @@ class Lit {
 
 // ----------------------------------------------------------------------------------------------------- textures
 enum class Texture { Grain, Paper };
-// draws the tile pattern over rr, `amount` 0..1 (the page's .16 Mixer paper, device grain ~.5)
+// draws the tile pattern over rr, `amount` 0..1 (the page's .16 Mixer paper, device grain ~.5); nothing in the flat look
 extern bool texturesOn;  // false = the lightest look (Settings > Performance)
 void drawTexture(SkCanvas* c, const SkRRect& rr, Texture t, float amount = 0.5f);
 
-// sunk-in well (track screens, meter wells): crisp dark top wall, short cast shadow, lit bottom lip
+// sunk-in well (track screens, meter wells): crisp dark top wall, short cast shadow, lit bottom lip; in the flat look one
+// flat grey, the theme's `display`
 void drawWell(SkCanvas* c, const Theme& th, const SkRRect& rr, SkColor fill);
 
 // ----------------------------------------------------------------------------------------------------- meters
@@ -168,7 +168,11 @@ struct MixerRate {
 
 class MeterView : public View {
  public:
-  enum Kind { Bar, StereoBar, Scope, Reduction };  // Reduction: how far the sound is turned down, from the top
+  // Reduction: how far the sound is turned down, from the top. Sign: a thin bar from the left in one colour, as long as an
+  // effect does much right now (the Mixer's live effect signs). Cut: where a clipper cuts, over the top of a level: a line
+  // at `zero` of the height (setColumn) that is always there, and a wash of its colour above it, as strong as the level
+  // given. Sign and Cut draw no ground and take their colour from setColumn.
+  enum Kind { Bar, StereoBar, Scope, Reduction, Sign, Cut };
   explicit MeterView(Kind k = Bar, float w = 6, float h = 90);
   Kind kind() const { return fKind; }
   // values from the engine; shown at most 30 times a second (the gate is the window's, so meters change together)
@@ -359,17 +363,17 @@ class Glass : public View {
   SkPoint fGrab{0, 0};
 };
 
-// one sunk-in screen behind a row of dials; walls lit by each dial's value in its colour
+// A row of dials. Until 24 Dec 2026 it was a sunk-in screen lit by its dials; in the flat design language (Ilja's
+// picks, docs/native-ui/design-language.md) dials stand on the panel and nothing glows, so it draws nothing: it is the
+// group that holds them, with the room around them it always had.
 class DialRow : public View {
  public:
   DialRow();
-  Dial* addDial(const std::string& name, SkColor color = 0, float size = 34);
-  // the same, in a view inside this screen (a column of dials): the screen still lights its walls by it
-  Dial* addDialIn(View* into, const std::string& name, SkColor color = 0, float size = 34);
+  Dial* addDial(const std::string& name, SkColor color = 0, float size = Dial::kStd);
+  // the same, in a view inside this row (a column of dials)
+  Dial* addDialIn(View* into, const std::string& name, SkColor color = 0, float size = Dial::kStd);
   SkColor colorOf(const Dial* d) const;
-  void paint(SkCanvas* c, const Ctx& x) override;
   bool hitSelf(SkPoint) const override { return false; }
-  bool vignette = true, wallShade = true, glassEdge = true;
 
  private:
   std::vector<std::pair<Dial*, SkColor>> fDials;

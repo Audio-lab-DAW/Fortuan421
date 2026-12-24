@@ -25,6 +25,7 @@
 #include "rest/rest_util.h"
 #include "spectral/view.h"
 #include "core/safe_text.h"
+#include "core/ui/label_text.h"
 
 namespace fn::rest {
 
@@ -358,7 +359,7 @@ class ArcHead : public View {
  public:
   explicit ArcHead(AppCore& app) : fApp(app) { grow(); tip = kArcTip; }
   void paint(SkCanvas* c, const Ctx& x) override {
-    drawText(c, x, "ENERGY", 10, 16, 10, x.th.lab);
+    labelAt(c, x, "Energy", 10, 16, x.th.fs1, x.th.lab, 48);
     float l = 62;
     for (auto& [s, col] : {std::pair<const char*, SkColor>{"loud", kLoudC}, {"tracks", kCountC}, {"bright", kBrightC}}) {
       c->drawRect(SkRect::MakeXYWH(l, 12, 7, 2), fillP(col));

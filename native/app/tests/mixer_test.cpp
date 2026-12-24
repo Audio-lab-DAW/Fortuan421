@@ -17,6 +17,7 @@
 #include "mixer/mixer.h"
 #include "mixer/mixer_look.h"
 #include "mixer_compare_checks.h"
+#include "mixer_sign_checks.h"
 #include "include/core/SkBitmap.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
@@ -53,12 +54,14 @@ struct TestHost : Host {
 int main(int argc, char** argv) {
   std::string out = "arrange-out", songPath = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab";
   int marks = -1;  // --marks 0: measure the playing frame without the Clash marks (they measure three bands per channel)
+  int signs = -1;  // --signs 0: measure the playing frame without the live effect signs (part 4), --signs 1: with them
   ui::WinTab::alwaysOut = true;  // the pills stay out here: their hiding is checked by wintab_test
   for (int i = 1; i + 1 < argc; i += 2) {
     std::string a = argv[i];
     if (a == "--out") out = argv[i + 1];
     else if (a == "--song") songPath = argv[i + 1];
     else if (a == "--marks") marks = std::atoi(argv[i + 1]);
+    else if (a == "--signs") signs = std::atoi(argv[i + 1]);
   }
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   fs::create_directories(out + "/state");
@@ -138,6 +141,7 @@ int main(int argc, char** argv) {
   check(M->strips().size() == S->tracks.size() && M->master(), "one strip per track (" + std::to_string(M->strips().size()) + ") and the Master");
   check(A->engine().scopesOn, "the engine sends stereo pictures while the Mixer is open");
   if (marks >= 0) { M->opts.clashMarks = marks != 0; M->optsChanged(); }
+  if (signs >= 0) { M->opts.signs = signs != 0; M->optsChanged(); }
   shot("mixer-open");
   {  // task MFL: the Mixer floats: its tab moves it, its right edge sizes it, clicks beside it reach the arrangement
     SkRect w0 = M->winRect(), tab = M->tabRect().makeOffset(w0.left(), w0.top());
@@ -2068,8 +2072,14 @@ int main(int argc, char** argv) {
         check(w.stats().framesDrawn == d0, "a change in the hidden part of the window paints nothing");
       }
       app.pointer({PointerEvent::Move, both.x(), both.y()});  // its edge under the Mixer is no place to take it by
+      std::vector<std::pair<bool, bool>> was;  // the drag lands on the Mixer, where it may meet a Mute or Solo button
+      for (auto& t : S->tracks) was.push_back({t.mute, t.solo});
       drag(m.left() + 298, both.y(), m.left() + 258, both.y() - 20, 4);
       check(std::fabs(box->winRect().left() - m.left() - 300) < 1, "its edge cannot be taken through the Mixer");
+      for (size_t i = 0; i < S->tracks.size() && i < was.size(); ++i) {  // the checks after this one expect the mix as it was
+        if (S->tracks[i].mute != was[i].first) A->toggleTrack((int)i, "mute");
+        if (S->tracks[i].solo != was[i].second) A->toggleTrack((int)i, "solo");
+      }
       drag(below.x(), below.y(), below.x() + 30, below.y() - 10, 4);
       settle(0.1);
       check(on({both.x() + 30, both.y()}, box) && !w.behindOver(box) && std::fabs(box->winRect().left() - m.left() - 330) < 1.5f, "grabbed where it is seen, it comes in front of the Mixer and moves");
@@ -2400,7 +2410,23 @@ int main(int argc, char** argv) {
     rig.click = [&](float x, float y, int clicks, int button) { click(x, y, clicks, button); };
     rig.drag = [&](float x0, float y0, float x1, float y1, int steps) { drag(x0, y0, x1, y1, steps); };
     rig.check = check;
+    rig.redrawDiff = [&] {
+      SkBitmap partial, full;
+      partial.allocPixels(surf->imageInfo());
+      surf->readPixels(partial.pixmap(), 0, 0);
+      app.draw(surf->getCanvas(), W, H, 1, now, true);
+      full.allocPixels(surf->imageInfo());
+      surf->readPixels(full.pixmap(), 0, 0);
+      int diff = 0;
+      SkIRect box = SkIRect::MakeEmpty();
+      for (int y = 0; y < H; ++y)
+        for (int x = 0; x < W; ++x)
+          if (*partial.getAddr32(x, y) != *full.getAddr32(x, y)) { ++diff; box.join(SkIRect::MakeXYWH(x, y, 1, 1)); }
+      if (diff) std::printf("     differing pixels in %d,%d - %d,%d\n", box.left(), box.top(), box.right(), box.bottom());
+      return diff;
+    };
     mixerCompareChecks(rig);
+    mixerSignChecks(rig);  // part 4: the live effect signs
   }
   // the window is as wide as its channels: no empty space between the last one and the Master, whatever changes
   {

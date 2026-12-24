@@ -13,6 +13,7 @@
 #include <cmath>
 #include <vector>
 #include <algorithm>
+#include "../../dsp/al_v2.h"
 
 namespace al {
 namespace bh2 {
@@ -28,8 +29,8 @@ struct BhSpace {
     std::vector<float> buf[N]; long nbMask = 0, wp = 0;
     std::vector<double> apb[N]; long apCap = 0; long apl[N] = {}, api[N] = {};
     double Lc[N] = {}, Lt[N] = {}, apz[N] = {}, ph[N] = {}, rate[N] = {}, depth[N] = {}, dOff[N] = {}, dInc[N] = {};
-    double g[N] = {}, FL[N][3], FH[N][3], B1[N][5], B2[N][5], zl[N] = {}, zh[N] = {}, z1[N][2] = {}, z2[N][2] = {};
-    double rr[N] = {}, f[N] = {}, s[N] = {}, hin[2][N], hout[2][N];
+    double g[N] = {}, FL[3][N], FH[3][N], B1[5][N], B2[5][N], zl[N] = {}, zh[N] = {}, z1[2][N] = {}, z2[2][N] = {};   // [coefficient][line], for two lines at a time
+    double s[N] = {}, hin[2][N], hout[N][2];
     double cL = 0; int dCnt = 0, fCnt = 0; bool gliding = false;
     // the input side
     std::vector<double> pre[2]; long preMask = 0, pw = 0; double preOld = 0, preNew = 0, preX = 1, preStep = 0, prePend = -1;
@@ -59,7 +60,7 @@ struct BhSpace {
         m = 1; while (m < (long)(3.05 * sr) + 4) m <<= 1; tapMask = m - 1; for (auto& b : tap) b.assign((size_t)m, 0.0);
         const long dmax = (long)(0.0137 * 2 * sr) + 4; for (auto& c : dbuf) for (auto& b : c) b.assign((size_t)dmax, 0.0);
         for (auto& c : dbO) for (auto& b : c) b.assign((size_t)dmax, 0.0);
-        for (int i = 0; i < N; i++) { hin[0][i] = hb(5, i) / 4.0; hin[1][i] = hb(10, i) / 4.0; hout[0][i] = hb(3, i); hout[1][i] = hb(12, i); }
+        for (int i = 0; i < N; i++) { hin[0][i] = hb(5, i) / 4.0; hin[1][i] = hb(10, i) / 4.0; hout[i][0] = hb(3, i); hout[i][1] = hb(12, i); }
         cDc = 1 - 2 * kPiS * 20 / sr; cRel = std::exp(-1 / (0.2 * sr)); c10 = 1 - std::exp(-1 / (0.010 * sr)); cGl = 1 - std::exp(-1 / (0.150 * sr));
         nHold = std::max(1.0, 0.050 * sr); nMute = std::max(1.0, 0.010 * sr); preStep = 1 / std::max(1.0, 0.030 * sr);
         design(true);
@@ -72,7 +73,7 @@ struct BhSpace {
         for (auto& b : tap) std::fill(b.begin(), b.end(), 0.0);
         for (auto& c : dbuf) for (auto& b : c) std::fill(b.begin(), b.end(), 0.0);
         dX = 1; dPend = false;
-        for (int i = 0; i < N; i++) { apz[i] = zl[i] = zh[i] = 0; z1[i][0] = z1[i][1] = z2[i][0] = z2[i][1] = 0; api[i] = 0; ph[i] = 2 * kPiS * frac(i * 0.7548776662); dOff[i] = depth[i] * std::sin(ph[i]); dInc[i] = 0; }
+        for (int i = 0; i < N; i++) { apz[i] = zl[i] = zh[i] = 0; z1[0][i] = z1[1][i] = z2[0][i] = z2[1][i] = 0; api[i] = 0; ph[i] = 2 * kPiS * frac(i * 0.7548776662); dOff[i] = depth[i] * std::sin(ph[i]); dInc[i] = 0; }
         for (int c = 0; c < 2; c++) { for (int k = 0; k < 4; k++) di[c][k] = 0; dcx[c] = dcy[c] = fb[c] = czl[c] = czh[c] = 0; }
         env = env2 = 0; dCnt = 0; quiet = 0;
     }
@@ -143,24 +144,27 @@ struct BhSpace {
     // per line: the gain and the four filters, from the current (gliding) lengths (dsp 4.4); the Loop's norm (4.6)
     void filters() {
         double Tlo = bandTime(T, lo), Thi = bandTime(T, hi); Thi = 1 / (1 / Thi + 1 / 10.0);
-        double tm = 0;
+        double tm = 0, o[5];
         for (int i = 0; i < N; i++) {
             apl[i] = std::min(apCap - 1, std::max(1L, std::lround(0.31 * Lc[i]))); if (api[i] >= apl[i]) api[i] = 0;
             const double tau = (Lc[i] + apl[i]) / sr; tm += tau;
             g[i] = std::pow(10.0, -3 * tau / T);
-            shelfLo(std::pow(10.0, -3 * tau * (1 / Tlo - 1 / T)), 350, sr, FL[i]);
-            shelfHi(std::pow(10.0, -3 * tau * (1 / Thi - 1 / T)), 2000, sr, FH[i]);
+            shelfLo(std::pow(10.0, -3 * tau * (1 / Tlo - 1 / T)), 350, sr, o); for (int k = 0; k < 3; k++) FL[k][i] = o[k];
+            shelfHi(std::pow(10.0, -3 * tau * (1 / Thi - 1 / T)), 2000, sr, o); for (int k = 0; k < 3; k++) FH[k][i] = o[k];
             const double vpk = std::pow(10.0, 3 * tau * 0.5 * (res / 100) / T);
-            bell(vpk, 350, 3, sr, B1[i]); bell(vpk, 2000, 3, sr, B2[i]);
+            bell(vpk, 350, 3, sr, o); for (int k = 0; k < 5; k++) B1[k][i] = o[k];
+            bell(vpk, 2000, 3, sr, o); for (int k = 0; k < 5; k++) B2[k][i] = o[k];
         }
         const double q = 1 - std::pow(10.0, -6 * (tm / N) / T);
         lnormT = std::sqrt(q / 2) / std::max(1e-6, koutT);
     }
     static void fwht16(double* v) {
-        for (int h = 1; h < 16; h *= 2)
-            for (int i = 0; i < 16; i += 2 * h)
-                for (int j = i; j < i + h; j++) { const double a = v[j], b = v[j + h]; v[j] = a + b; v[j + h] = a - b; }
-        for (int i = 0; i < 16; i++) v[i] *= 0.25;
+        using namespace dsp;
+        V2 a[8]; for (int i = 0; i < 8; i++) a[i] = v2(v[2 * i] + v[2 * i + 1], v[2 * i] - v[2 * i + 1]);
+        for (int h = 1; h < 8; h *= 2)
+            for (int i = 0; i < 8; i += 2 * h)
+                for (int j = i; j < i + h; j++) { const V2 x = a[j], y = a[j + h]; a[j] = x + y; a[j + h] = x - y; }
+        for (int i = 0; i < 8; i++) st2(v + 2 * i, a[i] * v2(0.25));
     }
     // one sample: x in (two channels), the wet out. loopOn: Loop and Hold only act while Space is up
     void tick(const double* x, double* y, bool live) {
@@ -222,25 +226,32 @@ struct BhSpace {
                 dInc[i] = (depth[i] * std::sin(ph[i]) - dOff[i]) / 16;
             }
         }
-        const float* bb;
-        for (int i = 0; i < N; i++) {
-            dOff[i] += dInc[i];
-            const double dd = Lc[i] + dOff[i] - 0.1; const long m = (long)std::floor(dd); const double fr = dd - m + 0.1, a = (1 - fr) / (1 + fr);
-            bb = buf[i].data();
-            double r = a * (bb[(wp - m) & nbMask] - apz[i]) + bb[(wp - m - 1) & nbMask];
-            apz[i] = r;
-            { double* A = apb[i].data(); const long idx = api[i]; const double dl = A[idx], w = r - 0.5 * dl; r = 0.5 * w + dl; A[idx] = w; api[i] = idx + 1 < apl[i] ? idx + 1 : 0; }
-            rr[i] = r;
-            double t = FL[i][0] * r + zl[i]; zl[i] = FL[i][1] * r - FL[i][2] * t;
-            double u = FH[i][0] * t + zh[i]; zh[i] = FH[i][1] * t - FH[i][2] * u;
-            t = B1[i][0] * u + z1[i][0]; z1[i][0] = B1[i][1] * u - B1[i][3] * t + z1[i][1]; z1[i][1] = B1[i][2] * u - B1[i][4] * t;
-            u = B2[i][0] * t + z2[i][0]; z2[i][0] = B2[i][1] * t - B2[i][3] * u + z2[i][1]; z2[i][1] = B2[i][2] * t - B2[i][4] * u;
-            s[i] = (1 - hg) * g[i] * u + hg * r;
+        // the 16 lines, two at a time: the drifting all-pass read, the all-pass, shelves, bells, gain
+        using namespace dsp;
+        V2 out = v2(0); const V2 vh = v2(hg), vg = v2(1 - hg), one = v2(1), half = v2(0.5);
+        for (int i = 0; i < N; i += 2) {
+            const V2 of = ld2(dOff + i) + ld2(dInc + i); st2(dOff + i, of);
+            const V2 dd = ld2(Lc + i) + of - v2(0.1); long m0 = (long)dd[0], m1 = (long)dd[1]; m0 -= dd[0] < (double)m0; m1 -= dd[1] < (double)m1;   // rounded down
+            const V2 fr = dd - v2((double)m0, (double)m1) + v2(0.1), a = (one - fr) / (one + fr);
+            const float *b0 = buf[i].data(), *b1 = buf[i + 1].data();
+            V2 r = a * (v2(b0[(wp - m0) & nbMask], b1[(wp - m1) & nbMask]) - ld2(apz + i)) + v2(b0[(wp - m0 - 1) & nbMask], b1[(wp - m1 - 1) & nbMask]);
+            st2(apz + i, r);
+            double &A0 = apb[i][(size_t)api[i]], &A1 = apb[i + 1][(size_t)api[i + 1]];
+            const V2 dl = v2(A0, A1), w = r - half * dl; r = half * w + dl; A0 = w[0]; A1 = w[1];
+            for (int j = i; j < i + 2; j++) api[j] = api[j] + 1 < apl[j] ? api[j] + 1 : 0;
+            out += ld2(hout[i]) * v2(r[0]); out += ld2(hout[i + 1]) * v2(r[1]);
+            V2 t = ld2(FL[0] + i) * r + ld2(zl + i); st2(zl + i, ld2(FL[1] + i) * r - ld2(FL[2] + i) * t);
+            V2 u = ld2(FH[0] + i) * t + ld2(zh + i); st2(zh + i, ld2(FH[1] + i) * t - ld2(FH[2] + i) * u);
+            t = ld2(B1[0] + i) * u + ld2(z1[0] + i); st2(z1[0] + i, ld2(B1[1] + i) * u - ld2(B1[3] + i) * t + ld2(z1[1] + i)); st2(z1[1] + i, ld2(B1[2] + i) * u - ld2(B1[4] + i) * t);
+            u = ld2(B2[0] + i) * t + ld2(z2[0] + i); st2(z2[0] + i, ld2(B2[1] + i) * t - ld2(B2[3] + i) * u + ld2(z2[1] + i)); st2(z2[1] + i, ld2(B2[2] + i) * t - ld2(B2[4] + i) * u);
+            st2(s + i, vg * ld2(g + i) * u + vh * r);
         }
-        double o0 = 0, o1 = 0;
-        for (int i = 0; i < N; i++) { o0 += hout[0][i] * rr[i]; o1 += hout[1][i] * rr[i]; }
+        const double o0 = out[0], o1 = out[1];
         fwht16(s);
-        for (int i = 0; i < N; i++) buf[i][wp & nbMask] = (float)(s[i] + hin[0][i] * d[0] + hin[1][i] * d[1]);
+        for (int i = 0; i < N; i += 2) {
+            const F2 q = __builtin_convertvector(ld2(s + i) + ld2(hin[0] + i) * v2(d[0]) + ld2(hin[1] + i) * v2(d[1]), F2);
+            buf[i][(size_t)(wp & nbMask)] = q[0]; buf[i + 1][(size_t)(wp & nbMask)] = q[1];
+        }
         wp++;
         const double w0 = kout * o0, w1 = kout * o1;
         // the Loop return: one turn's energy x Loop, through a limiter at -6 dB (both channels share the gain)

@@ -25,6 +25,7 @@
 #include "arrange/draw_util.h"
 #include "arrange/measure.h"
 #include "core/ui/materials.h"
+#include "core/ui/label_text.h"
 #include "mixer/mixer.h"
 #include "pianoroll/piano_roll.h"
 #include "song/shape.h"
@@ -2291,9 +2292,8 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
         c->drawArc(SkRect::MakeLTRB(cx - 7.5f, cy - 7.5f, cx + 7.5f, cy + 7.5f), 135, 90, false, sp);
         c->drawArc(SkRect::MakeLTRB(cx - 7.5f, cy - 7.5f, cx + 7.5f, cy + 7.5f), -45, 90, false, sp);
       }
-      {  // MASTER, letter-spaced like the web
-        float tx = 26;
-        for (char ch : std::string("MASTER")) { std::string q(1, ch); textAt(c, x, q, tx, mr.top() + 16, 11, pageC(0xffc9ccd3), false, true); tx += textW(x, q, 11) + 2.2f; }
+      {
+        labelAt(c, x, "Master", 26, mr.top() + 16, 12, pageC(0xffc9ccd3));
         float lv = fS->masterLv;
         char d[16];
         std::snprintf(d, sizeof d, lv > 1e-5f ? "%.1f" : "-inf", lv > 1e-5f ? 20 * std::log10(lv) : 0.f);

@@ -1328,7 +1328,7 @@ void EditorFrame::paint(SkCanvas* c, const Ctx& x) {
   SkPaint p;
   p.setAntiAlias(true);
   p.setColor(mix(x.th.chrome, x.th.bg, 0.4f));
-  c->drawRRect(SkRRect::MakeRectXY(b, kWindowCorner, kWindowCorner), p);
+  c->drawRRect(SkRRect::MakeRectXY(b, windowCorner(), windowCorner()), p);
   p.setColor(0xff000000);  // the hole the plug-in's view covers
   const SkRect hole = holeRect();
   c->drawRect(hole, p);
@@ -1421,7 +1421,7 @@ class OpenFly : public View {
     const float t = std::clamp(fAt, 0.f, 1.f), u = t - 1, e = 1 + 2.2f * u * u * u + 1.2f * u * u;  // ease out, a little past and back
     const SkRect o = winRect(), d = fTo->winRect().makeOffset(-o.left(), -o.top()), s = fFrom.makeOffset(-o.left(), -o.top());
     const SkRect r = SkRect::MakeLTRB(s.left() + (d.left() - s.left()) * e, s.top() + (d.top() - s.top()) * e, s.right() + (d.right() - s.right()) * e, s.bottom() + (d.bottom() - s.bottom()) * e);
-    const float q = 6 + (ui::kWindowCorner - 6) * t;
+    const float q = 6 + (ui::windowCorner() - 6) * t;
     SkPaint p;
     p.setAntiAlias(true);
     p.setColor(withAlpha(SK_ColorBLACK, 0.45f * (1 - t)));  // its shadow comes with it

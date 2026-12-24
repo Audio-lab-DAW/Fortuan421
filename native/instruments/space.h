@@ -1,72 +1,128 @@
-// The built-in "Space" of the Plant and FX instruments, native (task NI). In the app every Plant and FX track sends
-// into one shared room (a 3-second convolver plus a slow stereo chorus doubling); natively each instrument keeps its
-// own small one: the same chorus (12 and 17 ms taps, a 0.35 Hz drift of 3 ms, at half level) and an 8-line feedback
-// delay network (Householder matrix, damped in the loop, RT60 about 1.5 s) in place of the convolver. Written fresh
-// for AudioLab on native/dsp (the FDN is the textbook Jot / Stautner-Puckette structure). No third-party code.
+// The built-in "Space" of the Plant and FX instruments: the small room every Plant and FX sound sends into, and a slow
+// stereo chorus doubling beside it (12 and 17 ms taps, a 0.35 Hz drift of 3 ms, at half level).
 //
-// The instrument feeds its dry sound in and scales what comes back with its Space knob (a glide on the RETURN, so a
-// turned knob changes the room that already rings at once, H20). Silent input and a silent room: process() is skipped.
+// The room is the ring the Mixer's Stage taught (dsp/al_ring.h, docs/reverb-ring.md) in its light form: 16 delay lines
+// behind the lossless diffuser, mixed by a Hadamard matrix. Before, it was eight lines with a Householder mix: its
+// first tenth of a second was single echoes, and each line fed three quarters of itself back to itself, so a short
+// sound rang on eight notes of its own (a flutter on drums and zaps). Now it is a dense cloud from its first moment.
+// Kept from the old room, so every preset and every song stays what it was (docs/space-room.md has the numbers):
+//   - one fixed room: it rings 1.5 s at the bottom and the highs die as the old one made them die (its one-pole low
+//     pass at 6500 Hz once per trip, as loss per second), the lines span what the old eight spanned (24 to 53 ms),
+//     so the room begins when it did;
+//   - what goes in: both sides summed, from 120 Hz up. The top is 7 kHz now, not 9: a ring whose long lines lose
+//     more keeps more of its highest octave than the old eight lines did, and this brings the room's tone back;
+//   - how loud it is: the old lines' energy over this ring's (ring::Plan::energy), times kTrim (+1.2 dB): the old
+//     Householder room was that much louder than its lines' energy says, because the path from line i to line j and
+//     the one from j to i arrived together. Measured on noise and on every preset, not guessed;
+//   - the chorus doubling, sample for sample.
+// The instrument hands over up to kChunk samples at a time: its sound for the room and its Space knob per sample (a
+// glide on the RETURN, so a turned knob changes the room that already rings at once, H20).
+// Rest: after 100 ms of exact silence going in, the doubling is empty and starts again from its first position with
+// the next sound; half a second after the ring's sound fell under -140 dB it is put to rest. Both moments are counted
+// in samples, and the ring wakes on the very sample that brings sound, so the sound is the same bits for every block
+// size and whether or not the instrument slept in between (Instrument::restsExact). At rest it costs nothing.
+// Float ring, no allocation and no locks after prepare().
 #pragma once
+#include <algorithm>
 #include <cmath>
 #include "../dsp/al_dsp.h"
+#include "../dsp/al_ring.h"
 
 namespace al {
 namespace inst {
 
 class SpaceRoom {
 public:
+    static constexpr int kChunk = ring::Ring::kChunk;      // the most samples one process() call takes
+    // the old room's eight lines (samples at 48 kHz): the ring's span, its loudness and its damping come from them
+    static constexpr int kOld[8] = {1153, 1327, 1499, 1693, 1879, 2083, 2297, 2539};
+    static constexpr double kRt60 = 1.5, kDampHz = 6500, kIn = .35, kOut = .55, kInTop = 7000, kTrim = 1.148;
+
+    // what is asked of the ring, and (gain) how loud it must be for the old room's level
+    static ring::Set plan(double* tOld = nullptr, double* keepOld = nullptr) {
+        double t = 0, keep = 0;
+        for (int i = 0; i < 8; i++) { const double s = kOld[i] / 48000.0; t += s / 8; keep += std::exp(-13.815510557964274 * s / kRt60) / 8; }
+        ring::Set s;
+        s.lines = 16; s.seed = 27;
+        s.tMin = kOld[0] / 48000.0; s.tMax = kOld[7] / 48000.0;
+        s.dif = 0.008;
+        s.rt[0] = s.rt[1] = s.rt[2] = kRt60; s.pole = kDampHz; s.poleT = t;
+        if (tOld) *tOld = t;
+        if (keepOld) *keepOld = keep;
+        return s;
+    }
+
     void prepare(double sr) {
         sr_ = sr;
-        static const int kLen[8] = {1153, 1327, 1499, 1693, 1879, 2083, 2297, 2539};   // samples at 48 kHz, mutually prime
-        for (int i = 0; i < 8; i++) {
-            len_[i] = std::max(16, (int)std::lround(kLen[i] * sr / 48000.0));
-            line_[i].allocate((size_t)len_[i] + 4);
-            g_[i] = std::pow(10.0, -3.0 * len_[i] / (kRt60 * sr));
-            damp_[i].set(6500, sr);
-        }
+        double keepOld = 0; const ring::Set s = plan(nullptr, &keepOld);
+        rg_.prepare(sr, s.tMax + 0.004, s.dif + 0.004, 0);
+        rg_.set(s);
+        // the old room: an impulse went into all eight lines at kIn, each side heard four of them after their losses
+        // at kOut. The ring gives Plan::energy for the same sound on both of its sides.
+        gRing_ = kTrim * std::sqrt(kOut * kOut * 4 * kIn * kIn * keepOld / std::max(1e-9, 1 - keepOld) / std::max(1e-9, rg_.planOf(s).energy(s, sr, 1)));
         chL_.allocate((size_t)(.03 * sr) + 8); chR_.allocate((size_t)(.03 * sr) + 8);
         lfo_.setRate(.35, sr);
-        inLp_.set(9000, sr); inHp_.set(120, sr);
+        inLp_.set(kInTop, sr); inHp_.set(120, sr);
+        restIn_ = (long)(.1 * sr); restRing_ = (long)(.5 * sr); doorStep_ = 1 / (.02 * sr);
         reset();
     }
     void reset() {
-        for (int i = 0; i < 8; i++) { line_[i].reset(); damp_[i].reset(); }
-        chL_.reset(); chR_.reset(); lfo_.reset(0); inLp_.reset(); inHp_.reset(); energy_ = 0;
+        rg_.rest(); calm_ = 0;
+        chL_.reset(); chR_.reset(); lfo_.reset(0); inLp_.reset(); inHp_.reset(); idle_ = restIn_; door_ = 1;
     }
-    // true while the room still rings (or input arrives): the caller may skip it otherwise
-    bool ringing() const { return energy_ > 1e-12; }
-    // adds the room's answer to x (L, R) times `ret`
-    void tick(double inL, double inR, double ret, double& outL, double& outR) {
-        const double m = .5 * (inL + inR);
-        // chorus doubling: two drifting taps, one each side
-        chL_.push(m); chR_.push(m);
-        const double lf = lfo_.tick(dsp::Lfo::Sine) * .003 * sr_;
-        const double cl = chL_.read(.012 * sr_ + lf), cr = chR_.read(.017 * sr_ - lf);
-        // FDN
-        double y[8], s = 0;
-        for (int i = 0; i < 8; i++) { y[i] = damp_[i].tick(line_[i].at((size_t)len_[i])) * g_[i]; s += y[i]; }
-        const double in = inHp_.tick(inLp_.tick(m));
-        const double hs = s * (2.0 / 8.0);
-        double rl = 0, rr = 0;
-        for (int i = 0; i < 8; i++) {
-            const double fb = y[i] - hs;   // Householder reflection: energy preserving
-            line_[i].push(fb + ((i & 1) ? -in : in) * .35);
-            if (i & 1) rr += y[i]; else rl += y[i];
+    // true while the doubling or the ring still holds sound
+    bool ringing() const { return idle_ < restIn_ || !rg_.sleeping(); }
+
+    // send: the instrument's sound for the room, both sides summed (n samples, n <= kChunk). ret: its Space knob per
+    // sample (0 to 1). Adds the room's answer times ret to L and R.
+    void process(const double* send, const double* ret, float* L, float* R, int n) {
+        if (idle_ >= restIn_ && rg_.sleeping()) {      // at rest: stays there until sound comes with the knob open
+            int k = 0; while (k < n && (send[k] == 0 || ret[k] <= 1e-7)) k++;
+            if (k == n) return;
         }
-        const double e = rl * rl + rr * rr + m * m;
-        energy_ = e + (energy_ - e) * .9995;
-        outL += ret * (.5 * cl + .55 * rl);
-        outR += ret * (.5 * cr + .55 * rr);
+        double cl[kChunk], cr[kChunk]; float x[kChunk], wl[kChunk], wr[kChunk];
+        // the chorus doubling (two drifting taps, one each side) and the band that goes into the ring
+        for (int t = 0; t < n; t++) {
+            // Space at 0: nothing goes in. Opened again, the sound is let in over 20 ms (a held note would click otherwise)
+            if (ret[t] > 1e-7) { if (door_ < 1) door_ = std::min(1.0, door_ + doorStep_); } else door_ = 0;
+            const double m = send[t] * door_;
+            if (m != 0) idle_ = 0;
+            else if (idle_ >= restIn_) { cl[t] = cr[t] = 0; x[t] = 0; continue; }
+            else if (++idle_ >= restIn_) { lfo_.reset(0); inLp_.reset(); inHp_.reset(); cl[t] = cr[t] = 0; x[t] = 0; continue; }
+            chL_.push(m); chR_.push(m);
+            const double lf = lfo_.tick(dsp::Lfo::Sine) * .003 * sr_;
+            cl[t] = chL_.read(.012 * sr_ + lf); cr[t] = chR_.read(.017 * sr_ - lf);
+            inHp_.tick(inLp_.tick(m)); x[t] = (float)inHp_.hp;
+        }
+        // the ring. Put to rest by the sample: restRing_ samples after the last one that was over -140 dB going in or
+        // coming out (the ring's own, later sleep would depend on how the calls cut the time up).
+        for (int at = 0; at < n;) {
+            if (rg_.sleeping()) {
+                int k = at; while (k < n && std::fabs(x[k]) <= kQuiet) { wl[k] = wr[k] = 0; k++; }
+                if (k == n) break;
+                at = k; calm_ = 0;
+            }
+            const int m = (int)std::min<long>(n - at, restRing_ - calm_);
+            rg_.process(x + at, x + at, wl + at, wr + at, m);
+            int last = -1;
+            for (int t = 0; t < m; t++) if (std::fabs(x[at + t]) > kQuiet || std::fabs(wl[at + t]) >= kQuiet || std::fabs(wr[at + t]) >= kQuiet) last = t;
+            calm_ = last < 0 ? calm_ + m : m - 1 - last;
+            at += m;
+            if (calm_ >= restRing_) { rg_.rest(); calm_ = 0; }
+        }
+        for (int t = 0; t < n; t++) {
+            L[t] += (float)(ret[t] * (.5 * cl[t] + gRing_ * wl[t]));
+            R[t] += (float)(ret[t] * (.5 * cr[t] + gRing_ * wr[t]));
+        }
     }
 
 private:
-    static constexpr double kRt60 = 1.5;
-    double sr_ = 48000, energy_ = 0;
-    int len_[8] = {0};
-    double g_[8] = {0};
-    dsp::DelayLine line_[8], chL_, chR_;
-    dsp::OnePole damp_[8], inLp_;
-    struct Hp { dsp::OnePole p; void set(double f, double sr) { p.set(f, sr); } void reset() { p.reset(); } double tick(double x) { p.tick(x); return p.hp; } } inHp_;
+    static constexpr float kQuiet = 1e-7f;
+    double sr_ = 48000, gRing_ = 1, door_ = 1, doorStep_ = 1;
+    long idle_ = 0, restIn_ = 4800, calm_ = 0, restRing_ = 24000;
+    ring::Ring rg_;
+    dsp::DelayLine chL_, chR_;
+    dsp::OnePole inLp_, inHp_;
     dsp::Lfo lfo_;
 };
 

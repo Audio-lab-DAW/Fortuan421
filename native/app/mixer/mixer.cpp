@@ -18,6 +18,7 @@
 #include "core/ui/materials.h"
 #include "devices/pictures.h"
 #include "devices/song_link.h"
+#include "edits.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkFont.h"
 #include "include/core/SkPath.h"
@@ -379,6 +380,7 @@ void MixerStrip::place(float h) {
     fRed->setHidden(!red || fFader.isEmpty());
     if (!fRed->hidden()) placeAt(fRed, SkRect::MakeLTRB(rx, fFader.top() + 2, rx + 3, fFader.bottom() - 2));
   }
+  placeSigns();
   relayout();
   invalidate();
 }
@@ -475,8 +477,16 @@ void MixerStrip::drawEq(SkCanvas* c, const Ctx& x) {
     std::vector<dev::Band> bands;  // every Pro EQ that is on, one after the other
     fm::Value T = t ? fP->song()->trackValue(fTrack) : fm::Value();
     if (!t) { const fm::Value all = dev::tracksAndMaster(fP->song()->value()); T = all.at(all.size() - 1); }
-    for (const dev::DeviceState& d : dev::devicesOfTrack(T))
-      if (d.type == "eq" && d.on) for (const dev::Band& b : d.bands) if (b.on) bands.push_back(b);
+    for (const dev::DeviceState& d : dev::devicesOfTrack(T)) {
+      if (d.type != "eq" || !d.on) continue;
+      const LiveEq* live = nullptr;  // its reacting bands stand where they are right now
+      for (const LiveEq& q : fLiveEq) if (q.id == d.id) live = &q;
+      for (size_t i = 0; i < d.bands.size(); ++i) {
+        if (!d.bands[i].on) continue;
+        bands.push_back(d.bands[i]);
+        if (live && i < live->shown.size()) bands.back().g += live->shown[i];
+      }
+    }
     SkPictureRecorder rec;
     dev::drawEqCurve(rec.beginRecording(fPic), fPic.makeInset(2, 2), bands, mix(tint, pageC(SK_ColorWHITE), 0.8f), x.th);
     fEqPic = rec.finishRecordingAsPicture();
@@ -2262,6 +2272,8 @@ void MixerPanel::reductionsIn() {
   };
   for (size_t i = 0; i < fStrips.size() && i < S->tracks.size(); ++i) take(fStrips[i], S->tracks[i].fx);
   take(fMaster, S->masterFx);
+  for (MixerStrip* s : fStrips) if (s && !s->hidden()) s->signsIn();
+  if (fMaster) fMaster->signsIn();
 }
 
 bool MixerPanel::metersIdle() {
@@ -2467,7 +2479,9 @@ void MixerPanel::openAddEffect(int track, SkPoint at) {
       const FxInfo* f = fxInfo(t);
       if (!f || (track < 0 && t == "sdly")) continue;  // the Master has no other tracks to be early or late against
       row->add<FxTile>(f, [this, track, f] {
-        song()->addFx(track, f->type, f->defaults);
+        // as the devices dock makes it: with its choices, its curve, steps or chord, else it would do nothing or the wrong thing
+        if (const dev::DeviceDef* d = dev::Catalog::get().fx(f->type)) song()->addFx(track, dev::newFx(*d, "fx" + fm::edits::newId()));
+        else song()->addFx(track, f->type, f->defaults);
         commit(true);
         if (window() && lastLayer) window()->closeLayer(lastLayer);
         lastLayer = nullptr;

@@ -68,10 +68,22 @@ struct RoomTest {
   double tail = 100, amt = 0;   // the room's tail length in % and its amount in dB
   bool headphones = false;
 };
-// Effects that turn the sound down (compressors, limiters, gates, duckers, de-essers).
+// Effects that turn the sound down (compressors, limiters, gates, duckers, de-essers, the Sidechain's pump, the Volume
+// Shaper, the Resonance Suppressor).
 bool reducesGain(const std::string& fxType);
 // How far such an effect turns the sound down now, in dB (0 = not at all), from its display report v (the engine's "dr").
 float reductionDb(const std::string& fxType, const float* v, int n);
+// The Mixer's live sign of an effect (docs/native-ui/mixer.md, "Live effect signs"): what it does to the sound right now, as
+// one amount. Down: it turns the sound down (orange). Shape: it shapes the sound or adds its own, a Pro EQ's reacting bands,
+// a delay's echoes, a reverb's tail (blue). Drive: it pushes the sound into a curve (yellow). Clip: it cuts the peaks (red).
+enum class Sign { None, Down, Shape, Drive, Clip };
+Sign signOf(const std::string& fxType);
+// How much, 0..1, from its display report: for Down the dB it takes away (24 dB fill the bar), for Clip the dB it cuts (12),
+// for Drive how hard the sound is pushed into the curve, for Shape how far a reacting band moves (12 dB) or how loud the
+// added echoes are (-54 to -6 dB). Small amounts are drawn larger than they are (a root), so 1 dB can be seen.
+float signAmount(const std::string& fxType, const float* v, int n);
+// A song's effect {id, type, on, p}: is it a Pro EQ with a band that reacts to the sound (only such an EQ has a sign)?
+bool eqReacts(const fm::Value& fx);
 
 class Engine {
  public:
@@ -115,10 +127,14 @@ class Engine {
   virtual void refreshLatency() {}            // a recording starts: the output's latency is read again
   // Per track id, the meters since the last call; false when nothing new arrived. The master comes as id "@master".
   virtual bool meters(std::vector<std::pair<std::string, Meter>>& out) = 0;
-  // Gain reduction. watch: effect id -> type of the effects whose reduction is shown (only these reports are read).
-  // reductions: per effect id the most it turned down since the last call, in dB; ids without news are left out.
+  // Gain reduction and live signs. watch: effect id -> type of the effects whose reduction or sign is shown (only these
+  // reports are read). reductions: per effect id the most it turned down since the last call, in dB; ids without news
+  // are left out. signs: per effect id the most it did since the last call (signAmount), and for a Pro EQ how far each
+  // of its bands moves now, in dB by band.
   virtual void watchReductions(std::unordered_map<std::string, std::string> watch) { fWatch = std::move(watch); }
   virtual void reductions(std::unordered_map<std::string, float>& out) { out.clear(); }
+  struct Live { float amount = 0; std::vector<float> moves; };
+  virtual void signs(std::unordered_map<std::string, Live>& out) { out.clear(); }
   virtual void poll() = 0;                    // UI thread, every frame: runs finished load callbacks
 
   // ---- task NUI13: plug-ins (VST3) through the engine's line protocol (plugins, plugparams, plugset, plugvals,

@@ -46,7 +46,7 @@ class WebButton : public Button {
   SkColor onInk = 0;              // colour while on (0 = ink)
   SkColor litTop = 0, litBot = 0; // the face while on (0 = the page's blue)
   SkColor textInk = 0xffe8f1ff;   // a label next to an icon (the page's <b>)
-  bool chevron = false, caps = false, first = false, showText = true;
+  bool chevron = false, first = false, showText = true;
   // an icon with its name in very small text under it (Ilja, 24 Dec 2026: the bar's switches as icons, "maybe with very
   // small text"). The name is the button's text.
   bool stacked = false;

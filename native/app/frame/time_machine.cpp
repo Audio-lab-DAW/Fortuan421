@@ -890,14 +890,14 @@ void Timeline::paint(SkCanvas* c, const Ctx& x) {
     if (s.fav) put(c, "♥", p.x() + 14, p.y() - 8, x.text.inter(400, 11), withAlpha(kHeart, a), 1);
     put(c, when(s.time, "%H:%M"), p.x(), p.y() + 24, mono, sel ? 0xffe6f6ff : withAlpha(x.th.mut, a), 1);
     if (s.stars) { std::string st; for (int k = 0; k < s.stars; ++k) st += "★"; put(c, st, p.x(), p.y() + 34, x.text.inter(400, 8), withAlpha(kNamed, a), 1); }
-    if (s.head) put(c, "NOW", p.x(), p.y() - 19, small, kNow, 1);
+    if (s.head) put(c, "Now", p.x(), p.y() - 19, small, kNow, 1);
     else if (!s.label.empty() && s.kind != "save" && s.label.rfind("Snapshot ", 0) != 0) put(c, cut(s.label, 12), p.x(), p.y() - 16, x.text.inter(500, 9.5f), withAlpha(kNamed, a), 1);
   }
   // the lanes' names stay at the left edge
   for (int l = 0; l < T.lanes; ++l) {
     const float y = kTop + l * kLane;
     if (y > b.bottom()) break;
-    const std::string nm = l ? "FORK " + std::to_string(l) : "MAIN";
+    const std::string nm = l ? "Fork " + std::to_string(l) : "Main";
     c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(4, y - 8, 12 + utf8::width(small, nm), 15), 4, 4), fill(0xd012141b));
     put(c, nm, 8, y + 3.5f, small, withAlpha(l ? kLanes[l % 8] : kNow, 0.8f));
   }

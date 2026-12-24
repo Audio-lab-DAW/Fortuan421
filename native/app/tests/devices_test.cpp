@@ -14,6 +14,7 @@
 #include <sstream>
 #include <string>
 
+#include "cast_sample.h"
 #include "core/text.h"
 #include "core/ui/view.h"
 #include "core/ui/widgets.h"
@@ -177,7 +178,7 @@ void instPresets() {
       if (back.size() != 1 || !back[0].same(list[0]) || back[0].preset != p.id) { ++bad; if (first.empty()) first = d.type + "/" + p.id + " reopened"; }
     }
   }
-  check(with == 44 && n == 1814, "instrument presets: 1814 in 44 instruments");
+  check(with == 44 && n == 1831, "instrument presets: 1831 in 44 instruments");
   check(bad == 0, "instrument presets reach the song unchanged: " + first);
   std::printf("     %d presets in %d instruments, %d differences\n", n, with, bad);
 }
@@ -329,6 +330,82 @@ static void touchPictures(const std::string& out) {
   }
 }
 
+// Ballistic's stack of waves: a drag in its room turns it and the song hears nothing of it; the switches, a recorded sound
+static void turnWaves(const std::string& out) {
+  giveTestCast();
+  const DeviceDef& d = *Catalog::get().inst("venom");
+  auto run = [&](bool cast) {
+    const std::string tag = cast ? "waves of a recorded sound" : "waves of a table";
+    Rig r(1600, 240);
+    DeviceHost host;
+    int told = 0;
+    host.changed = [&](const DeviceState&, const std::string&) { ++told; };
+    host.touch = [&](const DeviceState&, const std::string&, int) { ++told; };
+    DeviceState s = DeviceState::fresh(d, cast ? "turn-cast" : "turn-table");
+    if (cast) { s.v["acn"] = 1; s.v["aco"] = 2; s.v["acb"] = .05; s.v["ace"] = .9; }
+    auto* p = r.root->add<DevicePanel>(d, s, &host);
+    r.settle();
+    PictureView* pv = p->picture();
+    const SkRect b = pv->winRect();
+    auto at = [&](float x, float y) { return SkPoint{b.left() + x, b.top() + y}; };
+    auto shot = [&](const char* n) { r.png(out + "/waves/" + (cast ? "cast-" : "table-") + n + ".png", SkIRect::MakeXYWH((int)b.left(), (int)b.top(), (int)b.width(), (int)b.height())); };
+    const StackView usual = picView(s.id);
+    const auto points = pv->handles();
+    shot("usual");
+    r.drag(at(200, 70), at(290, 100));
+    const StackView turned = picView(s.id);
+    check(turned.yaw < usual.yaw - .3f && turned.tilt > usual.tilt + .1f, tag + ": a drag turns them, the front goes with the hand");
+    check(told == 0 && p->state().same(s), tag + ": turning them changes nothing in the song");
+    check(pv->handles().size() == points.size() && pv->handles()[0].x == points[0].x, tag + ": the grab points stay where they are");
+    shot("turned");
+    for (int i = 0; i < 12; ++i) r.drag(at(60, 40), at(360, 130));
+    check(picView(s.id).yaw >= -StackView::kYawMax && picView(s.id).tilt <= StackView::kTiltMax, tag + ": never seen from behind or below");
+    shot("far");
+    r.click(at(200, 70), 2);
+    check(picView(s.id) == usual, tag + ": a double-click gives the usual view back");
+    r.click(at(384 - 33, 10));
+    check(!picView(s.id).three, tag + ": 2D shows the one that sounds");
+    r.drag(at(200, 70), at(290, 100));
+    check(picView(s.id).yaw == usual.yaw, tag + ": and that does not turn");
+    shot("flat");
+    r.click(at(384 - 11, 10));
+    check(picView(s.id).three, tag + ": and back in 3D");
+    if (cast) {
+      r.click(at(384 - 68, 10));
+      check(!picView(s.id).level, tag + ": Level evens the heights");
+      shot("even");
+      r.click(at(384 - 68, 10));
+    }
+    check(told == 0 && p->state().same(s), tag + ": the switches belong to the picture alone");
+    for (const std::string& k : cast ? std::vector<std::string>{"acb", "ace", "acj", "acz"} : std::vector<std::string>{"ap"}) {
+      const PicHandle* h = nullptr;
+      const auto hs = pv->handles();
+      for (auto& q : hs) if (q.id == k) h = &q;
+      check(h != nullptr, tag + ": " + k + " can be taken");
+      if (!h) continue;
+      const double was = p->state().v.count(k) ? p->state().v.at(k) : -1;
+      r.drag(at(h->x, h->y), at(h->x + (k == "acb" ? 30 : -30), h->y));
+      check(p->state().v.count(k) && p->state().v.at(k) != was && p->state().v.at(k) >= 0 && p->state().v.at(k) <= 1, tag + ": " + k + " follows the hand");
+    }
+    check(told > 0, tag + ": the grab points do reach the song");
+    shot("moved");
+    if (cast) {  // Hold: the Position dial picks the place
+      DeviceState hold = p->state();
+      hold.v["acm"] = 1;
+      p->setState(hold);
+      r.settle();
+      check(pv->handles()[0].id == "ap", tag + ": held, its place is the Position");
+      shot("held");
+    }
+    // what drawing it anew costs while it is turned
+    const auto t0 = std::chrono::steady_clock::now();
+    for (int i = 0; i < 20; ++i) { pv->invalidate(); r.frame(); }
+    std::printf("     %s: %.2f ms a frame while it is turned\n", tag.c_str(), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / 20);
+  };
+  run(false);
+  run(true);
+}
+
 int main(int argc, char** argv) {
   std::string out = "devices-out", ids = "";
   for (int i = 1; i + 1 < argc; ++i) {
@@ -338,7 +415,8 @@ int main(int argc, char** argv) {
   fs::create_directories(out);
   if (argc > 1 && std::string(argv[argc - 1]) == "--touch") {  // only the instrument pictures' grab points
     instPresets();
-  touchPictures(out);
+    touchPictures(out);
+    turnWaves(out);
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;
   }
@@ -476,6 +554,7 @@ int main(int argc, char** argv) {
 
   instPresets();
   touchPictures(out);
+  turnWaves(out);
 
   // ---- interaction on the Compressor
   {
@@ -503,7 +582,7 @@ int main(int argc, char** argv) {
         check(std::fabs(lc->value() - (float)hd->param("lowcut")->toNorm(was)) < 1e-4, "slider: stands at the parameter's value");
         last.clear();
         const SkRect w = lc->winRect();
-        r.drag({w.left() + 20, w.centerY()}, {w.right() - 10, w.centerY()});
+        r.drag({w.left() + lc->bar().left() + 6, w.centerY()}, {w.right() - 10, w.centerY()});  // on its bar: a press on the name moves nothing
         check(hp->state().get(*hd, "lowcut") > was && last == "lowcut", "slider: dragging it changes the value");
         check(touched == 1 && let == 1, "slider: the hand taking it and letting go is told (automation Touch)");
         r.win.pointer({PointerEvent::Down, w.centerX(), w.centerY(), 1, 1, 0});
@@ -725,6 +804,137 @@ int main(int argc, char** argv) {
         be.apply(*bh, *noB);
         check(!fxValue(bhP, be).get("p").find("b"), "Black Hole: a preset without a second state leaves none behind");
       }
+      // ---- controls the engines always read and the app never offered (tools/native-lab/fx_controls_more.py)
+      auto withP = [](const fm::Value& fx, const char* k, const fm::Value& x) { return fm::objWith(fx, fm::key("p"), fm::objWith(fx.get("p"), fm::key(k), x)); };
+      // Chord: the chord is a list of notes
+      const DeviceDef* ch = Catalog::get().fx("chord");
+      const fm::Value ch0 = ch ? newFx(*ch, "c1") : fm::Value();
+      const fm::Value chN = ch0.get("p").get("notes");
+      check(chN.size() == 3 && chN.at(0).num() == 0 && chN.at(1).num() == 4 && chN.at(2).num() == 7, "Chord: a new one plays a major chord");
+      const Preset* min7 = presetOf(ch, "min7");
+      const fm::Value chP = min7 ? newDevice(*ch, "c2", *min7).get("p").get("notes") : fm::Value();
+      check(ch && ch->presets.size() >= 36 && chP.size() == 4 && chP.at(1).num() == 3 && chP.at(3).num() == 10, "Chord: 36 presets, and a preset brings its notes");
+      const InstPic* cp = fxPic("chord");
+      DeviceState ce = ch ? DeviceState::fresh(*ch, "c3") : DeviceState();
+      const SkSize zc = SkSize::Make(cp ? cp->width : 236, 216);
+      const float ccw = (zc.width() - 10 - 34) / 12, crh = (zc.height() - 12 - 28) / 3;
+      keys.clear();
+      const bool cAdd = cp && cp->tap && cp->tap(*ch, ce, zc, {34 + .5f * ccw, 28 + .5f * crh}, keys);  // the first key of the top row: an octave up
+      const fm::Value chT = ch ? fxValue(ch0, ce).get("p").get("notes") : fm::Value();
+      check(cAdd && keys == std::vector<std::string>{"notes"} && chT.size() == 4 && chT.at(3).num() == 12, "Chord: a click on a key of the picture puts that note into the chord");
+      const bool cOut = cp && cp->tap && cp->tap(*ch, ce, zc, {34 + .5f * ccw, 28 + 1.5f * crh}, keys);  // the played note itself
+      const fm::Value chO = ch ? fxValue(ch0, ce).get("p").get("notes") : fm::Value();
+      check(cOut && chO.size() == 3 && chO.at(0).num() == 4, "Chord: a second click takes a note out, the played note too");
+      const fm::Value chBare = ch ? fm::objWith(ch0, fm::key("p"), fm::objWithout(ch0.get("p"), fm::key("notes"))) : fm::Value();
+      const DeviceState chNone = first(chBare);
+      check(chNone.type == "chord" && !chNone.nest.count("notes") && !fxValue(chBare, chNone).get("p").find("notes"), "Chord: a song saved without notes keeps none");
+      // Echo and Tape delay: the note value and ping-pong
+      for (const char* ty : {"delay", "tdelay"}) {
+        const DeviceDef* dl = Catalog::get().fx(ty);
+        const std::string nm = ty;
+        const fm::Value d0 = dl ? newFx(*dl, "d1") : fm::Value();
+        check(dl && dl->choice("sync") && dl->choice("ping") && dl->choice("ping")->check && d0.get("p").get("sync").str() == "free" && d0.get("p").get("ping").isBool() && !d0.get("p").get("ping").boolean(),
+              (nm + ": a new one has its time in milliseconds and ping-pong off").c_str());
+        const Preset* off = nullptr;
+        const Preset* on = nullptr;
+        if (dl) for (auto& q : dl->presets) {
+          auto it = q.text.find("ping");
+          if (it == q.text.end()) continue;
+          if (it->second == "0" && !off) off = &q;
+          if (it->second == "1" && !on) on = &q;
+        }
+        const fm::Value pOff = off ? newDevice(*dl, "d2", *off).get("p").get("ping") : fm::Value(), pOn = on ? newDevice(*dl, "d3", *on).get("p").get("ping") : fm::Value();
+        check(off && on && pOff.isBool() && !pOff.boolean() && pOn.isBool() && pOn.boolean(), (nm + ": a preset switches ping-pong on or off as a real on/off, not as text").c_str());
+        // a song of an older version: the text "0" from a preset. The Tape delay's engine plays that as on, the Echo's as off
+        const DeviceState old = first(withP(d0, "ping", fm::Value::str("0")));
+        const bool tape = nm == "tdelay";
+        check(old.s.count("ping") && old.s.at("ping") == (tape ? "1" : "0"), (nm + ": an older song's ping-pong shows as it plays").c_str());
+        const InstPic* ep = fxPic(ty);
+        DeviceState es = dl ? DeviceState::fresh(*dl, "d4") : DeviceState();
+        es.s["sync"] = "1/8";
+        const double t0 = es.v.count("time") ? es.v.at("time") : -1;
+        hs.clear();
+        if (ep && dl) ep->handles(*dl, es, SkSize::Make(ep->width, 216), PicUi{}, hs);
+        if (!hs.empty()) hs[0].set(es, {hs[0].x + 60, hs[0].y}, {60, 0});
+        check(!hs.empty() && es.s["sync"] != "1/8" && es.s["sync"] != "free" && es.v["time"] == t0, (nm + ": with a note value, the picture's time point steps to another note value").c_str());
+      }
+      // Sidechain: the pump's rate
+      const DeviceDef* sd = Catalog::get().fx("side");
+      const fm::Value sd0 = sd ? newFx(*sd, "s1") : fm::Value();
+      check(sd && sd->choice("sync") && sd0.get("p").get("sync").str() == "1/4", "Sidechain: a new one pumps every quarter note, as before, and the rate can be chosen");
+      // Transient Shaper: the three bands
+      const DeviceDef* tr = Catalog::get().fx("trans");
+      const fm::Value tr0 = tr ? newFx(*tr, "r1") : fm::Value();
+      check(tr && tr->choice("bl") && tr0.get("p").get("bl").boolean() && tr0.get("p").get("bm").boolean() && tr0.get("p").get("bh").boolean(), "Transient Shaper: a new one works on all three bands");
+      const Preset* lowOff = nullptr;
+      if (tr) for (auto& q : tr->presets) { auto it = q.text.find("bl"); if (it != q.text.end() && it->second == "0" && !lowOff) lowOff = &q; }
+      const fm::Value trP = lowOff ? newDevice(*tr, "r2", *lowOff).get("p").get("bl") : fm::Value();
+      check(lowOff && trP.isBool() && !trP.boolean(), "Transient Shaper: a preset that leaves the low band alone really switches it off");
+      const DeviceState trOld = first(withP(tr0, "bl", fm::Value::str("0")));
+      check(trOld.s.count("bl") && trOld.s.at("bl") == "1", "Transient Shaper: an older song's band shows as it plays (on)");
+      // Pitch Shifter: Mix
+      const DeviceDef* ps = Catalog::get().fx("pshift");
+      const Preset* half = nullptr;
+      if (ps) for (auto& q : ps->presets) { auto it = q.num.find("mix"); if (it != q.num.end() && it->second < 100 && !half) half = &q; }
+      const fm::Value ps0 = ps ? newFx(*ps, "p1") : fm::Value();
+      check(ps && ps->param("mix") && ps0.get("p").get("mix").num() == 100 && half && newDevice(*ps, "p2", *half).get("p").get("mix").num() == half->num.at("mix"),
+            "Pitch Shifter: Mix is a dial, 100 % in a new one, and a preset brings its own");
+      // Keystone: the notes its tail keeps (p.kp, and p.tl for the chord lane and a track) are worked out for the engine
+      const DeviceDef* kd = Catalog::get().fx("kstone");
+      const fm::Value k0 = kd ? newFx(*kd, "k1") : fm::Value();
+      auto sceneP = [&](const fm::Value& fx, const char* key, bool master = false) {  // what the engine gets of a Keystone in this song
+        fm::Value S;
+        std::string e;
+        fm::json::read(R"({"bpm":120,"chords":[{"b":8,"l":4,"r":7,"q":"maj"},{"b":0,"l":4,"r":9,"q":"min"},{"b":4,"l":2,"r":0,"q":"9"}],
+          "tracks":[{"id":"a","name":"Pad","kind":"audio","vol":1,"clips":[]},
+            {"id":"n","name":"Chords","kind":"inst","vol":1,"mute":true,"inst":{"preset":"saw"},"clips":[
+              {"id":"c1","start":4,"len":4,"off":0,"notes":[{"p":60,"s":0,"l":1},{"p":64,"s":0,"l":2},{"p":72,"s":1,"l":1,"m":true},{"p":67,"s":1,"l":1},{"p":61,"s":5,"l":1}]},
+              {"id":"c2","start":8,"len":4,"mute":true,"notes":[{"p":61,"s":0,"l":1}]}]}]})", S, e);
+        if (std::string(key) != "none") S = fm::objWith(S, fm::key("prKey"), [&] { fm::Value K; fm::json::read(key, K, e); return K; }());
+        if (master) S = fm::objWith(S, fm::key("mfx"), fm::makeArr({fx}));
+        else {
+          const fm::Value T = S.get("tracks");
+          S = fm::objWith(S, fm::key("tracks"), fm::makeArr({fm::objWith(T.at(0), fm::key("fx"), fm::makeArr({fx})), T.at(1)}));
+        }
+        const fm::Value sc = fm::scene::build(S);
+        return (master ? sc.get("masterFx") : sc.get("nodes").at(0).get("fx")).at(0).get("p");
+      };
+      auto steps = [](const fm::Value& tl) { std::string o; for (size_t i = 0; i < tl.size(); ++i) o += (i ? "," : "") + std::to_string((int)tl.at(i).num()); return o; };
+      const char* kE = R"({"root":4,"scale":"major"})";
+      check(kd && sceneP(k0, kE).get("kp").num() == 2906 && !sceneP(k0, kE).find("tl"), "Keystone: a new one keeps the song's key (E major)");
+      check(sceneP(k0, kE, true).get("kp").num() == 2906, "Keystone: on the Master too");
+      check(sceneP(k0, "none").get("kp").num() == 4095 && sceneP(k0, R"({"root":4,"scale":"chromatic"})").get("kp").num() == 4095, "Keystone: every note while the song has no key");
+      auto from = [&](const char* src, const char* k = nullptr, const char* v = nullptr) {
+        const fm::Value f = withP(k0, "src", fm::Value::str(src));
+        return k ? withP(f, k, fm::Value::str(v)) : f;
+      };
+      check(sceneP(withP(from("scale", "root", "2"), "scale", fm::Value::str("minor pentatonic")), kE).get("kp").num() == 677, "Keystone: its own scale (D minor pentatonic), whatever the song's key is");
+      const fm::Value kc = sceneP(from("chords"), kE), kt = sceneP(from("track", "srcT", "n"), kE), kn = sceneP(from("track"), kE);
+      check(steps(kc.get("tl")) == "0,529,4,1173,6,0,8,2180,12,0" && kc.get("kp").num() == 2906, ("Keystone: the chord lane's chords one after the other, with the gap (" + steps(kc.get("tl")) + ")").c_str());
+      check(steps(kt.get("tl")) == "4,17,5,144,6,0", ("Keystone: a track's notes as they sound, without muted notes and clips and what the clip cuts off (" + steps(kt.get("tl")) + ")").c_str());
+      check(kn.get("tl").size() == 0 && kn.get("kp").num() == 2906, "Keystone: no track picked yet: the song's key");
+      // one from a song of an older version: the engine never got a key and kept the notes of C major
+      const fm::Value kOld = kd ? fm::objWith(k0, fm::key("p"), fm::objWithout(k0.get("p"), fm::key("kv"))) : fm::Value();
+      const DeviceState ko = first(kOld);
+      check(!sceneP(kOld, kE).find("kp") && !sceneP(kOld, kE).find("tl"), "Keystone: one of an older song sounds as it did");
+      check(ko.s.count("src") && ko.s.at("src") == "scale" && ko.s.at("root") == "0" && ko.s.at("scale") == "major" && sceneP(fxValue(kOld, ko), kE).get("kp").num() == 2741, "Keystone: and shows what it plays, C major; touched, it still does");
+      const DeviceState kl = first(fm::objWith(kOld, fm::key("p"), fm::objWith(kOld.get("p"), fm::key("src"), fm::Value::str("learn"))));
+      check(kl.s.count("src") && kl.s.at("src") == "learn", "Keystone: an older one that listens goes on listening");
+      const InstPic* kp = fxPic("kstone");
+      DeviceState ks = kd ? DeviceState::fresh(*kd, "k2") : DeviceState();
+      setPicKey(4, "dorian");
+      keys.clear();
+      const SkSize zk = SkSize::Make(kp ? kp->width : 260, 216);
+      const bool kTap = kp && kp->tap && kp->tap(*kd, ks, zk, {12 + 7.5f * (zk.width() - 24) / 12, zk.height() - 15}, keys);
+      check(kTap && keys == std::vector<std::string>{"c:root"} && ks.s["src"] == "scale" && ks.s["root"] == "7" && ks.s["scale"] == "dorian", "Keystone: a click on a note of the picture makes an own scale from there, with the song's scale");
+      check(kp && kp->tap && !kp->tap(*kd, ks, zk, {60, 60}, keys), "Keystone: a click on the room changes no key");
+      setPicKey(-1, "");
+      std::string nrows;
+      fm::Value nT;
+      std::string ne;
+      fm::json::read(R"([{"id":"a","name":"Pad","kind":"audio"},{"id":"n","name":"Chords","kind":"inst","inst":{"preset":"saw"}},{"id":"g","name":"Bus","kind":"group"},{"id":"m","name":"Bass","kind":"inst","inst":{"preset":"saw"}}])", nT, ne);
+      for (auto& m : noteTrackItems(nT, "m", "n", [](std::string) {})) nrows += m.label + (m.checked ? "*;" : ";");
+      check(nrows == "No track;-;Chords*;", ("notes from: the tracks that play notes (" + nrows + ")").c_str());
     }
     r.png(out + "/comp-touched.png", SkIRect::MakeWH(1200, 260));
     // header buttons: power, Map, fold, remove

@@ -14,6 +14,7 @@
 #include <cmath>
 
 #include "devices/inst_pics_kit.h"
+#include "scene.h"
 
 namespace fn::dev {
 using namespace pic;
@@ -131,17 +132,31 @@ void compHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
 
 // ================================================================================================= Echo, Timeless delay
 
+// the note values both delays know (dev_nb.h syncBeats, dev_tdelay.h syncs), in beats; "free" and anything else: 0
+const struct { const char* name; double beats; } kEchoNotes[] = {{"1/16", .25}, {"1/8 triplet", 1. / 3}, {"1/8", .5}, {"1/8 dotted", .75},
+                                                                  {"1/4 triplet", 2. / 3}, {"1/4", 1}, {"1/4 dotted", 1.5}, {"1/2", 2}};
+double echoBeats(const std::string& s) {
+  for (auto& q : kEchoNotes) if (s == q.name) return q.beats;
+  return 0;
+}
+
 struct EchoBox {
   float L, R, T, B;      // the repeats
   float fT, fB;          // the tone band under them
-  double time, fb, lo, hi, mix, tMax;
-  bool tape;
+  double time, fb, lo, hi, mix, tMax, beat;
+  bool tape, ping;
+  std::string sync;      // the time as a note value; "free": the Time dial's milliseconds
   EchoBox(const DeviceDef& d, const V& v, SkSize z) {
     L = 12; R = z.width() - 12; T = 24; B = z.height() - 72; fT = z.height() - 42; fB = z.height() - 12;
     time = v("time", .25); fb = v("feedback", 40) / 100; lo = v("lowcut", 150); hi = v("highcut", 7000); mix = v("mix", 25) / 100;
     tMax = 2.4;
     tape = d.type == "tdelay";
+    ping = v.text("ping", "0") == "1";
+    sync = v.text("sync", "free");
+    beat = 60 / std::max(20., picTempo());
+    if (synced()) time = clampd(echoBeats(sync) * beat, .001, 4);  // as the engines do: the note value wins over Time
   }
+  bool synced() const { return echoBeats(sync) > 0; }
   float x(double s) const { return L + (R - L) * (float)std::sqrt(clampd(s, 0, tMax) / tMax); }  // short times get room
   double secs(float px) const { const double u = clampd((px - L) / (R - L), 0, 1); return u * u * tMax; }
   float y(double level) const { return B - (B - T) * (float)clampd(level, 0, 1); }
@@ -154,7 +169,7 @@ void echoPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   EchoBox E(a.d, v, z);
   const SkColor col = a.col;
   text(c, a, "REPEATS", E.L, 13, col, 8.5f, 0, true);
-  text(c, a, msText(E.time) + " \xC2\xB7 " + pct(E.fb * 100) + " back", E.L + 52, 13, white(.5f), 9);
+  text(c, a, (E.synced() ? E.sync + " note" : msText(E.time)) + " \xC2\xB7 " + pct(E.fb * 100) + " back" + (E.ping ? " \xC2\xB7 left, right" : ""), E.L + 52, 13, white(.5f), 9);
   hline(c, E.B, E.L, E.R, stroke(white(.12f), 1));
   for (double t : {.25, .5, 1., 2.}) {
     vline(c, E.x(t), E.T, E.B + 3, stroke(white(.05f), 1));
@@ -173,6 +188,7 @@ void echoPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     const float lean = (float)(wow * 3 * std::sin(n * 1.7));  // tape: the repeats do not land exactly
     c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(X - w / 2 + lean, E.y(std::min(1., level)), X + w / 2 + lean, E.B), 1.5f, 1.5f),
                  fill(withAlpha(col, (float)clampd(.95 - n * .06, .25, .95))));
+    if (E.ping && n <= 8) text(c, a, n % 2 ? "L" : "R", X + lean, E.y(std::min(1., level)) - 4, white(.45f), 7, 1);  // ping-pong: left first
   }
   // ---- the band the repeats keep
   text(c, a, "TONE", E.L, E.fT - 4, kTone, 8.5f, 0, true);
@@ -195,8 +211,16 @@ void echoHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
   EchoBox E(d, v, z);
   const double tLo = lo(d, "time", .02), tHi = hi(d, "time", 2), fbHi = hi(d, "feedback", 95);
   const double first = std::max(.08, E.mix * 1.6 + .25);
-  o.push_back(handle("time", E.x(E.time), E.y(std::min(1., first)), d.color, "Time " + msText(E.time), {"time"},
-                     [E, tLo, tHi](DeviceState& s, SkPoint p, SkPoint) { s.v["time"] = clampd(E.secs(p.x()), tLo, tHi); }));
+  // the first repeat: the time. As a note value it steps to the note nearest the pointer
+  o.push_back(handle("time", E.x(E.time), E.y(std::min(1., first)), d.color, "Time " + (E.synced() ? E.sync : msText(E.time)), {"time", "c:sync"},
+                     [E, tLo, tHi](DeviceState& s, SkPoint p, SkPoint) {
+                       if (!E.synced()) { s.v["time"] = clampd(E.secs(p.x()), tLo, tHi); return; }
+                       const char* best = kEchoNotes[0].name;
+                       float off = 1e9f;
+                       for (auto& q : kEchoNotes)
+                         if (const float d = std::fabs(E.x(q.beats * E.beat) - p.x()); d < off) { off = d; best = q.name; }
+                       s.s["sync"] = best;
+                     }));
   // the second repeat: its height against the first is the feedback
   const float x2 = E.x(std::min(E.tMax, 2 * E.time));
   o.push_back(handle("fb", x2, E.y(std::min(1., first * E.fb)), d.color, "Feedback " + pct(E.fb * 100), {"feedback"},
@@ -300,6 +324,76 @@ void spaceHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicU
                      [hz, lk, loLo, loHi](DeviceState& s, SkPoint p, SkPoint) { s.v[lk] = clampd(hz(p.x()), loLo, loHi); }));
   o.push_back(handle("hi", fx(S.hi), mid, kTone, "Damping " + hzText(S.hi), {"damp"},
                      [hz, hiLo, hiHi](DeviceState& s, SkPoint p, SkPoint) { s.v["damp"] = clampd(hz(p.x()), hiLo, hiHi); }));
+}
+
+// ================================================================================================= Keystone
+// The reverbs' room picture, and under it the twelve notes: the ones the tail keeps are lit, the root is amber. A click on
+// a note makes a scale of its own from there (Key from "Own scale", that Root); the song's scale is taken along.
+constexpr float kKeyRow = 34;
+SkSize roomOf(SkSize z) { return SkSize::Make(z.width(), z.height() - kKeyRow); }
+
+struct KeyRow {
+  float L, R, T, B, cw;
+  explicit KeyRow(SkSize z) { L = 12; R = z.width() - 12; T = z.height() - 22; B = z.height() - 8; cw = (R - L) / 12; }
+  SkRect cell(int i) const { return SkRect::MakeLTRB(L + i * cw + 1, T, L + (i + 1) * cw - 1, B); }
+};
+struct KeptKey { int bits = 4095, root = -1; std::string says; };  // bits -1: they change while the song plays
+
+KeptKey keptKey(const V& v) {
+  static const char* const kNote[12] = {"C", "C\xE2\x99\xAF", "D", "D\xE2\x99\xAF", "E", "F", "F\xE2\x99\xAF", "G", "G\xE2\x99\xAF", "A", "A\xE2\x99\xAF", "B"};
+  const std::string src = v.text("src", "song");
+  KeptKey k;
+  if (src == "scale") {
+    const std::string sc = v.text("scale", "minor");
+    const int m = fm::scene::scaleBits(sc);
+    k.root = ((std::atoi(v.text("root", "0").c_str()) % 12) + 12) % 12;
+    k.bits = fm::scene::rot12(m ? m : fm::scene::scaleBits("minor"), k.root);
+    k.says = std::string(kNote[k.root]) + " " + sc;
+  } else if (src == "song") {
+    const int m = picKeyRoot() < 0 ? 0 : fm::scene::scaleBits(picKeyScale());
+    if (!m) k.says = "every note: the song has no key yet";
+    else {
+      k.root = ((picKeyRoot() % 12) + 12) % 12;
+      k.bits = fm::scene::rot12(m, k.root);
+      k.says = std::string(kNote[k.root]) + " " + picKeyScale() + ", the song's key";
+    }
+  } else {
+    k.bits = -1;
+    k.says = src == "chords" ? "the chord lane's notes" : src == "track" ? (v.text("srcT", "").empty() ? "pick a track to follow" : "the notes of its track") : "the notes it hears";
+  }
+  return k;
+}
+
+void keyRoomPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& u) {
+  spacePaint(c, roomOf(z), a, u);
+  V v{a.d, a.s};
+  const KeyRow g(z);
+  const KeptKey k = keptKey(v);
+  const float x = g.L + text(c, a, "KEEPS", g.L, g.T - 5, a.col, 8.5f, 0, true) + 6;
+  text(c, a, k.says, x, g.T - 5, white(.6f), 9);
+  static const char* const kLetter[12] = {"C", "", "D", "", "E", "F", "", "G", "", "A", "", "B"};
+  for (int i = 0; i < 12; ++i) {
+    const SkRect r = g.cell(i);
+    const bool on = k.bits >= 0 && (k.bits >> i & 1), black = !*kLetter[i];
+    c->drawRoundRect(r, 2, 2, fill(on ? withAlpha(i == k.root ? kAmber : a.col, .85f) : white(k.bits < 0 ? .06f : black ? .03f : .075f)));
+    if (!black) text(c, a, kLetter[i], r.centerX(), r.centerY() + 3, on ? SkColorSetARGB(220, 0, 0, 0) : white(.4f), 8, 1, true);
+  }
+}
+void keyRoomHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi& u, std::vector<PicHandle>& o) { spaceHandles(d, s, roomOf(z), u, o); }
+
+bool keyRoomTap(const DeviceDef&, DeviceState& s, SkSize z, SkPoint p, std::vector<std::string>& keys) {
+  const KeyRow g(z);
+  if (p.y() < g.T - 3 || p.y() > g.B + 3 || p.x() < g.L || p.x() >= g.R) return false;
+  const std::string note = std::to_string(std::min(11, (int)((p.x() - g.L) / g.cw)));
+  auto now = [&](const char* k, const char* dflt) { auto it = s.s.find(k); return it == s.s.end() || it->second.empty() ? std::string(dflt) : it->second; };
+  if (now("src", "song") == "scale" && now("root", "0") == note) return false;
+  if (now("src", "song") != "scale") {
+    if (now("src", "song") == "song" && picKeyRoot() >= 0 && picKeyScale() != "locrian" && fm::scene::scaleBits(picKeyScale())) s.s["scale"] = picKeyScale();
+    s.s["src"] = "scale";
+  }
+  s.s["root"] = note;
+  keys.push_back("c:root");  // the whole state goes to the song with it: one step to undo
+  return true;
 }
 
 // ================================================================================================= Clipper
@@ -457,7 +551,9 @@ const InstPic* fxPic(const std::string& type) {
     o["reverb"] = {300, spacePaint, spaceHandles};
     o["hall"] = {300, spacePaint, spaceHandles};
     o["conv"] = {300, spacePaint, spaceHandles};
-    o["kstone"] = {260, spacePaint, spaceHandles};  // In key: the same room picture as the other reverbs
+    InstPic key{260, keyRoomPaint, keyRoomHandles};  // In key: the same room picture as the other reverbs, and the notes it keeps
+    key.tap = keyRoomTap;
+    o["kstone"] = key;
     o["clip"] = {260, clipPaint, clipHandles};
     o["sat"] = {300, satPaint, satHandles};
     moreFxPics(o);

@@ -35,6 +35,7 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <functional>
 
 #include "devices/inst_pics_kit.h"
 
@@ -916,7 +917,7 @@ void sidePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   }
   area(c, p, S.L, S.R, S.B, down(S.T, S.B, withAlpha(a.col, .3f), withAlpha(a.col, .03f)), stroke(a.col, 2));
   const float w = text(c, a, "PUMP", S.L, 13, a.col, 8.5f, 0, true);
-  text(c, a, "two beats \xC2\xB7 down " + pct(S.depth), S.L + w + 6, 13, white(.5f), 9);
+  text(c, a, "every " + v.text("sync", "1/4") + " note \xC2\xB7 down " + pct(S.depth), S.L + w + 6, 13, white(.5f), 9);  // two pumps are drawn
 }
 
 void sideHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
@@ -2051,6 +2052,107 @@ bool stopTap(const DeviceDef&, DeviceState& s, SkSize z, SkPoint p, std::vector<
   return false;
 }
 
+// ================================================================================================= Chord
+// The chord is the list p.notes (dev_midifx.h Chord): semitones from the played note, in the order they are strummed.
+// No list, or an empty one: the device plays the note alone. The picture is three octaves of twelve keys, the middle
+// row starts at the played note; a click puts a key into the chord or takes it out.
+std::vector<int> chordNotes(const DeviceState& s) {
+  std::vector<int> o;
+  auto it = s.nest.find("notes");
+  if (it != s.nest.end())
+    for (size_t i = 0; i < it->second.size() && o.size() < 16; ++i) {
+      const fm::Value x = it->second.at(i);
+      if (x.isNum()) o.push_back((int)std::lround(clampd(x.num(), -96, 96)));
+    }
+  return o;
+}
+
+void setChordNotes(DeviceState& s, const std::vector<int>& n) {
+  std::vector<fm::Value> xs;
+  for (int x : n) xs.push_back(fm::Value::num(x));
+  s.nest["notes"] = fm::makeArr(std::move(xs));
+}
+
+// the chord's name when its notes, folded into one octave, are a chord with a name
+const char* chordSays(const std::vector<int>& n) {
+  unsigned m = 0;
+  for (int x : n) m |= 1u << (((x % 12) + 12) % 12);
+  static const struct { unsigned m; const char* name; } kT[] = {
+      {0x091, "Major"}, {0x089, "Minor"}, {0x085, "Sus2"}, {0x0A1, "Sus4"}, {0x049, "Diminished"}, {0x111, "Augmented"},
+      {0x891, "Major 7"}, {0x489, "Minor 7"}, {0x491, "Dominant 7"}, {0x48D, "Minor 9"}, {0x895, "Major 9"}, {0x495, "Dominant 9"},
+      {0x095, "Add 9"}, {0x08D, "Minor add 9"}, {0x0B1, "Add 11"}, {0x4A9, "Minor 11"}, {0x4A1, "7 sus4"}, {0x291, "Sixth"},
+      {0x289, "Minor 6"}, {0x249, "Diminished 7"}, {0x449, "Half-diminished"}, {0x081, "Fifth"}, {0x421, "Stacked 4ths"},
+      {0x285, "Stacked 5ths"}, {0x083, "Flat 2nd"}};
+  if (n.empty()) return "the note alone";
+  if (m == 1) return n.size() > 1 ? "Octaves" : "the note alone";
+  for (auto& q : kT) if (q.m == m) return q.name;
+  return "";
+}
+
+struct ChordBox {
+  float L, R, T, B, cw, rh;
+  explicit ChordBox(SkSize z) { L = 34; R = z.width() - 10; T = 28; B = z.height() - 12; cw = (R - L) / 12; rh = (B - T) / 3; }
+  static int semi(int col, int row) { return (1 - row) * 12 + col; }  // the top row is the octave above the played note
+  SkRect cell(int col, int row) const { return SkRect::MakeLTRB(L + col * cw + 1, T + row * rh + 2, L + (col + 1) * cw - 1, T + (row + 1) * rh - 2); }
+  bool at(SkPoint p, int& col, int& row) const {
+    if (p.x() < L || p.x() >= R || p.y() < T || p.y() >= B) return false;
+    col = std::min(11, (int)((p.x() - L) / cw));
+    row = std::min(2, (int)((p.y() - T) / rh));
+    return true;
+  }
+};
+
+void chordPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  V v{a.d, a.s};
+  const ChordBox g(z);
+  const std::vector<int> n = chordNotes(a.s);
+  const bool strum = v("strum", 0) > 0 && n.size() > 1;
+  std::string list;
+  for (int x : n) list += (list.empty() ? "" : " ") + std::string(x > 0 ? "+" : "") + std::to_string(x);
+  const std::string name = chordSays(n);
+  float x = 10 + text(c, a, "CHORD", 10, 13, a.col, 8.5f, 0, true) + 6;
+  if (!name.empty()) x += text(c, a, name, x, 13, white(.85f), 9, 0, true) + 6;
+  text(c, a, n.empty() ? "click a key to add it" : list, x, 13, white(.5f), 9);
+  static const char* const kRow[3] = {"+12", "0", "-12"};
+  static const bool kBlack[12] = {false, true, false, true, false, false, true, false, true, false, true, false};
+  for (int row = 0; row < 3; ++row) {
+    text(c, a, kRow[row], g.L - 6, g.T + row * g.rh + g.rh / 2 + 3, white(row == 1 ? .6f : .34f), 7.5f, 2);
+    for (int col = 0; col < 12; ++col) {
+      const SkRect r = g.cell(col, row);
+      const int semi = ChordBox::semi(col, row);
+      const auto it = std::find(n.begin(), n.end(), semi);
+      const bool on = it != n.end(), root = semi == 0;
+      c->drawRoundRect(r, 2, 2, fill(on ? withAlpha(root ? kAmber : a.col, .85f) : white(kBlack[col] ? .03f : .075f)));
+      if (root && !on) c->drawRoundRect(r.makeInset(.5f, .5f), 2, 2, stroke(withAlpha(kAmber, .7f), 1));  // the played note, left out of the chord
+      if (on && strum) text(c, a, std::to_string((int)(it - n.begin()) + 1), r.centerX(), r.centerY() + 3, SkColorSetARGB(220, 0, 0, 0), 8, 1, true);
+    }
+  }
+}
+
+void chordHandles(const DeviceDef&, const DeviceState&, SkSize, const PicUi&, std::vector<PicHandle>&) {}
+
+// a click on a key: into the chord or out of it. The notes stay in the order the chord is strummed in: upwards, or
+// downwards when the chord already runs from the top down
+bool chordTap(const DeviceDef&, DeviceState& s, SkSize z, SkPoint p, std::vector<std::string>& keys) {
+  const ChordBox g(z);
+  int col = 0, row = 0;
+  if (!g.at(p, col, row)) return false;
+  const int semi = ChordBox::semi(col, row);
+  std::vector<int> n = chordNotes(s);
+  const auto it = std::find(n.begin(), n.end(), semi);
+  if (it != n.end()) n.erase(it);
+  else if (n.size() < 16) {
+    const bool down = n.size() > 1 && std::is_sorted(n.begin(), n.end(), std::greater<int>());
+    const bool up = std::is_sorted(n.begin(), n.end());
+    if (down) n.insert(std::upper_bound(n.begin(), n.end(), semi, std::greater<int>()), semi);
+    else if (up) n.insert(std::upper_bound(n.begin(), n.end(), semi), semi);
+    else n.push_back(semi);  // an order of its own: the new note is strummed last
+  } else return false;
+  setChordNotes(s, n);
+  keys.push_back("notes");
+  return true;
+}
+
 }  // namespace
 
 void moreFxPics(std::map<std::string, InstPic>& o) {
@@ -2098,6 +2200,9 @@ void moreFxPics(std::map<std::string, InstPic>& o) {
   o["ftsf"] = seq;
   o["tstop"].tap = stopTap;
   o["tstop"].jump = InstPic::No;  // a press beside its one grab point is for the row of steps
+  InstPic chord{236, chordPaint, chordHandles};
+  chord.tap = chordTap;
+  o["chord"] = chord;
 }
 
 }  // namespace fn::dev

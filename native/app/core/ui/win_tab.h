@@ -39,7 +39,7 @@ class WinTab : public View {
   // One pill 18 points high. kInset: its distance from the window's edge when it is inside; kGap: how far a floating one
   // stands above the edge; kSplit: between two pills. A window's corners are the pill's curve seen from inside the inset.
   static constexpr float kH = 18, kInset = 4, kGap = 3, kSplit = 4, kBand = kH + 2 * kInset, kMaxName = 260;
-  static float corner() { return kWindowCorner; }     // every window's corner radius, all four corners
+  static float corner() { return windowCorner(); }    // every window's corner radius, all four corners: the theme's
   static float lift() { return kH + kGap; }           // how far a floating pill stands above the edge
   static float firstHold;                              // a new window's floating pill stays out this many seconds
   static bool alwaysOut;                               // the floating pills never hide (tests, pictures)
@@ -79,7 +79,7 @@ class WinTab : public View {
   void covers(std::vector<SkRRect>& out) const override;  // its pills as far as they are out: a playhead stops at them
 
  private:
-  std::string shown(float* width) const;         // the name in capitals, shortened when it is very long
+  std::string shown(float* width) const;         // the name, shortened when it is very long
   View* layer() const;
   void settings(SkPoint at);
   bool nearPill(SkPoint win) const;
@@ -96,7 +96,7 @@ class WinTab : public View {
 // The pill's look for other things than a window's name: a face with a rim, round at both ends.
 void drawPillFace(SkCanvas* c, const Theme& th, const SkRect& r);
 
-// A button in the pill's look: its name in the pill's small capitals, and where it opens and closes something a small
+// A button in the pill's look: its name in the pill's writing, and where it opens and closes something a small
 // arrow at its right end. The arrow shows the state (down = open, right = closed). While the pointer is over it, it shows
 // where a click takes it: closed, it turns up; open, it stays down (the Devices button; Ilja, 23 Dec 2026).
 class PillButton : public Button {
@@ -118,7 +118,7 @@ class PillButton : public Button {
   double fLast = 0;
 };
 
-static_assert(WinTab::kH / 2 + WinTab::kInset == kWindowCorner, "a window's corner follows the pill");
+static_assert(WinTab::kH / 2 + WinTab::kInset == kWindowCorner, "a window's corner follows the pill where the theme names no other");
 
 // Puts the pill on a window. addWinTab: inside, in the upper right corner, for a window whose first row has room there:
 // `row` keeps the pill's room free at its right end (null = the window leaves that corner empty itself). addFloatPill:

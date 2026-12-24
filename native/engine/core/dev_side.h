@@ -151,9 +151,11 @@ struct Side : Processor {
                 if (rP) { a += pL[i] * pg; b += pR[i] * pg; }
                 if (rS) { a += sL[i] * sg; b += sR[i] * sg; }
                 const float gg = g[f - qs];
+                if (gg < drWin) drWin = gg;
                 oL[i] = (float)a * gg; oR[i] = (float)b * gg;
             }
             monoOut = false;
+            drStep(n);
             return;
         }
         const size_t f0 = (size_t)ctx.currentFrame;
@@ -172,10 +174,16 @@ struct Side : Processor {
             if (first || sgG != 0) add(sx * sgG, sy * sgG);
             if (!any) { a = 0; b = 0; }
             const float gg = g[f - qs];
+            if (gg < drWin) drWin = gg;
             oL[i] = a * gg; oR[i] = b * gg;
         }
         monoOut = false;
+        drStep(n);
     }
+    // the display report (the Mixer's live sign): the lowest gain of the pump over the last 512 frames
+    float drWin = 1.f, drLow = 1.f; int drCnt = 0; uint32_t drSeq = 0;
+    void drStep(int n) { if ((drCnt += n) >= 512) { drCnt = 0; drLow = drWin; drWin = 1.f; drSeq++; } }
+    int drRead(float* o, uint32_t& seq) const override { seq = drSeq; o[0] = drLow; return 1; }
     void flushTiny() override {}
     std::vector<std::pair<std::string, double>> meters() const override { return {{"gain", g.empty() ? 1.0 : (double)g[0]}}; }
 };

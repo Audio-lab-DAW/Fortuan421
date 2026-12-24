@@ -421,7 +421,7 @@ namespace {
 constexpr double kLo = 20, kHi = 20000;
 constexpr float kFloor = -240, kRange = 72, kTilt = 4.5f;
 std::string noteName(double hz) {
-  static const char* n[12] = {"C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"};
+  static const char* n[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};  // the text typeface has no ♯
   const double m = 69 + 12 * std::log2(hz / 440);
   const int r = (int)std::lround(m), c = (int)std::lround((m - r) * 100);
   return std::string(n[((r % 12) + 12) % 12]) + std::to_string((int)std::floor(r / 12.0) - 1) + (c > 0 ? " +" : " ") + std::to_string(c) + " c";

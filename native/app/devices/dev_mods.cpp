@@ -50,7 +50,7 @@ class DeviceMods::Slot : public View {
     bin->width(18).height(18);
     auto* map = add<IconButton>(IconButton::Mods, nullptr, "Map: click, then click any knob in the devices to modulate it");
     map->onClick = [this, map] { fO->map(fId, map); };
-    map->word = "MAP";
+    map->word = "Map";
     map->width(30).height(24).margin(0);
     YGNodeStyleSetMargin(map->node(), YGEdgeLeft, 16);
     map->lit = ModulatorsView::colorOf(fM);

@@ -472,6 +472,7 @@ private:
     void makeHole() {   // off the audio thread (prepare, setJson): a fresh hole on these settings, settled (no first-block jump)
         ctx_.sampleRate = sr_; ctx_.bpm = bpm_;
         hole_ = std::make_unique<bh2::BlackHole>(ctx_);
+        hole_->noOnsets = true;   // its trigger is the note
         hole_->init(holeJ_);
         zeros_.assign(8192, 0.f);
         hole_->keyL = hole_->keyR = zeros_.data(); hole_->keyPos = 0;

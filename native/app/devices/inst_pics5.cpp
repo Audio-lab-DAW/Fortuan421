@@ -807,6 +807,8 @@ bool cockpitTwice(const DeviceDef& d, DeviceState& s, SkSize z, SkPoint p, std::
 
 void setPicModel(std::function<std::string(const std::string&)> name) { gModelName = std::move(name); }
 void setPicKey(int root, const std::string& scale) { gKeyRoot = root; gKeyScale = scale; }
+int picKeyRoot() { return gKeyRoot; }
+const std::string& picKeyScale() { return gKeyScale; }
 
 void addPics5(std::map<std::string, InstPic>& o) {
   auto put = [&](const char* t, float w, auto* paint, auto* handles, int pitch) -> InstPic& {

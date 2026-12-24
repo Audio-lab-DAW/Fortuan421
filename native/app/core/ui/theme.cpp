@@ -139,7 +139,9 @@ static SkColor map(const Ramp& r, SkColor c) {
   }
   return SkColorSetA(o, SkColorGetA(c));
 }
-void setPageTheme(const Theme& t) { gRamp = rampOf(t); }
+static Theme& pageSlot() { static Theme t = Theme::load("orbit"); return t; }
+void setPageTheme(const Theme& t) { gRamp = rampOf(t); pageSlot() = t; }
+const Theme& pageTheme() { return pageSlot(); }
 SkColor pageC(SkColor c) { return map(gRamp, c); }
 
 std::vector<std::string> Theme::ids() {
@@ -239,6 +241,7 @@ Theme Theme::load(const std::string& want) {
     t.lkFader = (int)num("lkFader", 0);
     if (num("lkSharp", 0) > 0) { t.radius = 0; t.radiusL = 2; }
     if (num("lkCorner", -1) >= 0) { t.radius = num("lkCorner", t.radius); t.radiusL = num("lkCornerL", t.radiusL); }  // the corner scale of the design language
+    t.radiusW = num("lkCornerW", t.radiusW);
     const std::string mt = m["lkMeter"];
     auto set = [&](SkColor a, SkColor b, SkColor c, SkColor d) { t.meter[0] = a; t.meter[1] = b; t.meter[2] = c; t.meter[3] = d; };
     if (mt == "lime") set(0xff008c42, 0xff00ff81, 0xfff0eb46, 0xffff363c);

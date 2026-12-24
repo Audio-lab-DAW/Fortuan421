@@ -67,6 +67,9 @@ DevicesDock::DevicesDock() {
   fHost.sidechainMenu = [this](const DeviceState& s, std::function<void(std::string)> pick) {
     return trackPickItems(fTracks, trackId(), s.keySrc, std::move(pick), true);
   };
+  fHost.noteTracks = [this](const std::string& current, bool own, std::function<void(std::string)> pick) {
+    return noteTrackItems(fTracks, own ? std::string() : trackId(), current, std::move(pick));
+  };
   fHost.modulators = [this](const std::string& id) {
     if (onMaster()) { if (window()) window()->notify("Modulators work on tracks, not on the Master."); return; }
     if (modulators) modulators(id);
@@ -312,10 +315,10 @@ void DevicesDock::sideRoom() {
   for (View* v : {(View*)fBar, (View*)fBrowser, (View*)fDrawerBox, (View*)fMods}) YGNodeStyleSetMargin(v->node(), YGEdgeHorizontal, v == fBrowser && fBrowserWin ? 0 : DeviceChain::kSide);
 }
 
-static constexpr float kPanelR = kWindowCorner;  // an open browser's or drawer's corners
+static float kPanelR() { return windowCorner(); }  // an open browser's or drawer's corners
 
 void DevicesDock::eachCard(const std::function<void(const SkRect& r, float radius, bool paintsItself)>& f) const {
-  for (const View* v : {(const View*)fBrowser, (const View*)fDrawerBox, (const View*)fMods}) if (v && !v->hidden() && v->parent() == this) f(v->frame(), kPanelR, false);
+  for (const View* v : {(const View*)fBrowser, (const View*)fDrawerBox, (const View*)fMods}) if (v && !v->hidden() && v->parent() == this) f(v->frame(), kPanelR(), false);
   if (!fMain || fMain->hidden()) return;
   const std::function<void(const View*, SkRect)> in = [&](const View* v, SkRect clip) {  // clip: window points
     if (v->clips && !clip.intersect(v->winRect())) return;
@@ -325,7 +328,7 @@ void DevicesDock::eachCard(const std::function<void(const SkRect& r, float radiu
       SkRect r = k->winRect();
       if (!r.intersect(clip)) continue;
       const SkPoint a = toLocal({r.left(), r.top()}), b = toLocal({r.right(), r.bottom()});
-      f(SkRect::MakeLTRB(a.x(), a.y(), b.x(), b.y()), k->card, true);
+      f(SkRect::MakeLTRB(a.x(), a.y(), b.x(), b.y()), cardCorner(k->card), true);
     }
   };
   in(fMain, winRect());
@@ -1427,13 +1430,13 @@ class BrowserWindow : public View {
   }
   std::function<void(SkSize, bool done)> onResize;
   std::string describe() const override { return "browser window"; }
-  float cornerRadius() const override { return kWindowCorner; }
+  float cornerRadius() const override { return windowCorner(); }
   bool dragsLayer(SkPoint p) const override { return !sizer().contains(p.x(), p.y()); }
   void paint(SkCanvas* c, const Ctx&) override {
     SkPaint p;
     p.setAntiAlias(true);
     p.setColor(withAlpha(SK_ColorBLACK, 0.16f));
-    for (float o : {10.f, 6.f, 3.f}) c->drawRRect(SkRRect::MakeRectXY(bounds().makeOutset(o, o).makeOffset(0, 2), kWindowCorner + o, kWindowCorner + o), p);
+    for (float o : {10.f, 6.f, 3.f}) c->drawRRect(SkRRect::MakeRectXY(bounds().makeOutset(o, o).makeOffset(0, 2), windowCorner() + o, windowCorner() + o), p);
   }
   void paintOver(SkCanvas* c, const Ctx& x) override {
     SkPaint p;
@@ -1441,7 +1444,7 @@ class BrowserWindow : public View {
     p.setStroke(true);
     p.setStrokeWidth(1);
     p.setColor(withAlpha(x.th.ink, 0.16f));
-    c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(.5f, .5f), kWindowCorner, kWindowCorner), p);
+    c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(.5f, .5f), windowCorner(), windowCorner()), p);
     p.setColor(withAlpha(x.th.ink, 0.4f));
     const SkRect s = sizer();
     for (float k : {5.f, 9.f}) c->drawLine(s.right() - 5 - k, s.bottom() - 5, s.right() - 5, s.bottom() - 5 - k, p);
@@ -1920,6 +1923,7 @@ DeviceHost* DevicesDock::floatHost(const std::string& tid) {
   h->changed = within(tid, fHost.changed);
   h->remove = within(tid, fHost.remove);
   h->sidechainMenu = within(tid, fHost.sidechainMenu);
+  h->noteTracks = within(tid, fHost.noteTracks);
   h->touch = within(tid, fHost.touch);
   h->trainAsk = within(tid, fHost.trainAsk);
   h->useModel = within(tid, fHost.useModel);

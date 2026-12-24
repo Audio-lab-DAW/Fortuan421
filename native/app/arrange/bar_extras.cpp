@@ -1,5 +1,6 @@
 #include "arrange/bar_extras.h"
 #include "core/safe_text.h"
+#include "core/ui/label_text.h"
 
 #include <algorithm>
 #include <cmath>
@@ -80,7 +81,7 @@ void BarExtra::step(double now) {
     part = std::round((float)std::clamp(beat / end, 0.0, 1.0) * 220) / 220;  // half a point of the bar
     t = std::to_string((int)std::lround(part * 100)) + " %";
   } else if (id == "tap") {
-    t = "TAP";
+    t = "Tap";
   } else if (id == "sel" && S) {
     const double bars = S->sigs.flat() ? (S->loopB - S->loopA) / 4 : S->sigs.pos(S->loopB).bar - S->sigs.pos(S->loopA).bar + S->sigs.pos(S->loopB).in / S->sigs.pos(S->loopB).len - S->sigs.pos(S->loopA).in / S->sigs.pos(S->loopA).len;
     char b[32];
@@ -129,7 +130,7 @@ void BarExtra::paint(SkCanvas* c, const Ctx& x) {
     for (int i = 0; i < (id == "nav" ? 2 : 1); ++i) {
       const SkRect r = id == "nav" ? SkRect::MakeXYWH(i * 26.f, 1, 24, 26) : b.makeInset(0, 1);
       c->drawRRect(SkRRect::MakeRectXY(r, 6, 6), fillP(fOver == (id == "nav" ? (i ? 1 : -1) : 1) ? 0xff3a3d46 : 0xff2b2d34));
-      if (id == "tap") { textAt(c, x, "TAP", r.centerX() - textW(x, "TAP", 10) / 2, cy + 3.5f, 10, 0xffdcdee6, false, true); continue; }
+      if (id == "tap") { { const SkFont lf = labelFont(x.text, "Tap", 11); utf8::draw(c, "Tap", r.centerX() - utf8::width(lf, "Tap") / 2, cy + 4, lf, fillP(0xffdcdee6)); } continue; }
       SkPath p;
       const float d = i ? 3.5f : -3.5f;
       p.moveTo(r.centerX() + d, cy); p.lineTo(r.centerX() - d, cy - 4.5f); p.lineTo(r.centerX() - d, cy + 4.5f); p.close();

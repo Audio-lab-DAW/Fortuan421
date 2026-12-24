@@ -5,6 +5,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "core/ui/anim.h"
@@ -25,7 +26,8 @@ class Label : public View {
   void setColor(SkColor c) { fRole = Custom; fColor = c; fP.reset(); invalidate(); }
   std::function<SkColor(const Theme&)> colorFn;  // Custom colour that follows the theme / owner state
   void refresh() { fP.reset(); invalidate(); }    // the colour from colorFn changed
-  Label& mono(bool m = true) { fMono = m; fP.reset(); relayout(); return *this; }
+  Label& mono(bool m = true) { fMono = m; fP.reset(); relayout(); return *this; }    // a value or a number: digits of equal width
+  Label& table(bool m = true) { fTable = m; fP.reset(); relayout(); return *this; }  // columns made with spaces, or code: the typewriter face
   Label& center() { fAlign = 1; fP.reset(); return *this; }
   Label& lines(int n) { fMax = n; fP.reset(); relayout(); return *this; }
   // task CTX: never wraps (names, values, button and menu text): one line, and an ellipsis only when there is no room at all
@@ -46,7 +48,7 @@ class Label : public View {
   int fSize, fWeight, fAlign = 0, fMax = 0;
   Role fRole;
   SkColor fColor = 0;
-  bool fMono = false;
+  bool fMono = false, fTable = false;
   std::unique_ptr<skia::textlayout::Paragraph> fP;
   float fPW = -1;  // the width fP was laid out with
 };
@@ -58,7 +60,7 @@ class Box : public View {
   explicit Box(Fill f = None, float radius = 0, bool edge = false) : fFill(f), fRadius(radius), fEdge(edge) {}
   void paint(SkCanvas* c, const Ctx& x) override;
   bool hitSelf(SkPoint) const override { return fFill != None; }
-  float cornerRadius() const override { return fRadius; }
+  float cornerRadius() const override { return fRadius == kWindowCorner ? windowCorner() : fRadius; }  // a window's box: the theme's
   void setCornerRadius(float r) override { fRadius = r; invalidate(); }
 
  private:
@@ -98,7 +100,7 @@ class Button : public View {
   float fOutset = 3;
 };
 
-// ---- switch (Settings rows)
+// ---- on or off: a tick box (it was a phone switch until 24 Dec 2026)
 class Toggle : public View {
  public:
   Toggle(bool on, std::function<void(bool)> onChange = {});
@@ -110,10 +112,11 @@ class Toggle : public View {
   bool key(const KeyEvent& e) override;
   bool canFocus() const override { return true; }
   bool tick(double now) override;
+  static constexpr float kSide = 14;  // the box, points
 
  private:
   bool fOn;
-  Tween fKnob;
+  Tween fKnob;  // 0 off .. 1 on: the fill and the tick follow it
 };
 
 // ---- a value control's shared part: value 0..1, default, drag/keys/double-click reset, text read-out
@@ -126,7 +129,7 @@ class ValueView : public View {
   std::function<void(float)> onChange;
   std::function<void()> onDone;                        // a slider drag (or its double-click reset) ended
   std::function<std::string(float)> format;            // "−6.0 dB"; unit after the last space is drawn amber
-  std::function<void()> onLook;                        // the value's look changed (a dial screen relights its walls)
+  std::function<void()> onLook;                        // the value changed, however it was set
   bool canFocus() const override { return true; }
   bool key(const KeyEvent& e) override;
   virtual void valueChanged() {}
@@ -153,34 +156,46 @@ struct DialLook {
   float w[kWave] = {};
 };
 
-// ---- dial (shape only: ring track, value arc, pointer; the stage 5 dial screens go behind it)
+// ---- dial (Ilja's picks, 24 Dec 2026; docs/native-ui/controls.md and design-language.md). Flat: no light, no screen.
+// Every shape means one thing, so a dial is read before its name:
+//   Cap    = cap and pointer, the standard. Small it is a trim.
+//   Lead   = notch and ring: the big one, the control a device is played with (one for each device or group at most)
+//   Scale  = cap and scale: it has fixed positions and clicks from one to the next, one mark for each
+//   Count  = the number in the cap: whole numbers with too many steps to mark (a bare number; with a unit or a name it stays a cap)
+//   Moved  = cap with its bar: an automation lane or a modulator moves it. The dial is what is set, the bar what it does now
+//   Needle = a balance between two names (Dry and Wet, left and right): the hand points at the side that gets more
+// Auto chooses from what the dial knows of itself (dryWet or setSides, steps, its size, its DialLook); setStyle() forces one.
+// Three sizes only: lead 44, standard 30, trim 22 (a lead with its two lines is as high as the main dial was: 72). The size asked for is rounded to the nearest of them.
 class Dial : public ValueView {
  public:
-  explicit Dial(std::string name, float size = 34);
+  explicit Dial(std::string name, float size = 30);
   std::string hintAt(SkPoint) const override;
-  bool bipolar = false;
-  SkColor color = 0;  // value arc colour (0 = the theme's accent); a dial screen lights its walls with it
-  // ---- the universal dial (Ilja's picks, 22 Dec 2026; docs/native-ui/controls.md)
-  // Bar: a slim bar with a white line where it is turned to and the number inside. Quiet: the same with a dim bar, for
-  // dials that matter less. Old: the simple disc, ring and pointer with the number under it, for small dials.
-  // Auto = Old under 36 points, Bar from there on. A larger dial keeps the same bar width (a main dial is only bigger).
-  enum Style { Auto, Bar, Quiet, Old };
-  const std::string& read() const;  // the read-out as it stands in or under the dial
+  bool bipolar = false;  // its rest is the middle: the arc grows from the top
+  bool rev = false;      // the arc grows from the right end (a ceiling: what is cut away, not what is let through)
+  SkColor color = 0;     // value arc colour (0 = the theme's accent): a device's own colour
+  enum Style { Auto, Cap, Lead, Scale, Count, Moved, Needle };
+  static constexpr float kLead = 44, kStd = 30, kTrim = 22;
+  static constexpr int kMarks = 12;  // a scale has a mark for each position up to here; more of them is a count
+  static float sizeClass(float asked) { return asked >= 42 ? kLead : asked >= 27 ? kStd : kTrim; }
+  // how wide a dial of this face and size stands (a needle: with the room of its two names, `sideChars` letters each)
+  static float room(Style face, float size, size_t sideChars = 3);
+  const std::string& read() const;  // the read-out as it stands under the dial (in the cap of a count)
   void setStyle(Style s);
   Style style() const { return fStyle; }
-  bool bar() const { return fStyle == Bar || fStyle == Quiet || (fStyle == Auto && fSize >= 36); }
+  Style face() const;  // the face it is drawn with
   // what the dial is for, where that changes how it is read
-  int steps = 0;         // how many states it has (2 and up; 0 = smooth). It clicks from state to state; up to 16 the ring is cut in pieces
-  bool pick = false;     // a choice, not an amount: only the chosen piece is lit
-  bool endless = false;  // goes round and round: no bar and no gap, only the line
-  bool dryWet = false;   // a mix dial, both halves count (dry and effect): the rest of the ring is lit grey
-  static bool lamps;     // bar dials shine into the light engine by their value (off: the lightest look)
+  int steps = 0;         // how many states it has (2 and up; 0 = smooth). It clicks from state to state
+  bool endless = false;  // goes round and round: a closed ring, no gap
+  bool dryWet = false;   // a mix dial: a needle between Dry and Wet
+  void setSides(std::string left, std::string right);  // the two names a needle stands between
+  const std::string& side(int i) const { return fSides[i ? 1 : 0]; }
+  bool moved() const { return (fLook.lane && fLook.on) || fLook.mod; }
   float snapped(float v) const { return steps > 1 ? std::round(std::clamp(v, 0.f, 1.f) * (steps - 1)) / (steps - 1) : v; }
-  float size() const { return fSize; }
+  float size() const { return fSize; }  // the diameter of its ring (its centre: the middle of its width, top + 2 + size / 2)
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
-  void refresh();  // the read-out again (after `format` changed)
+  void refresh();  // the read-out and the face again (after `format`, `steps` or `dryWet` changed)
   void setName(const std::string& n);  // task NUI13: Remote Controls slots change what they control
   bool key(const KeyEvent& e) override;
   void setLook(const DialLook& l);
@@ -190,9 +205,10 @@ class Dial : public ValueView {
   std::string describe() const override { return "dial"; }
   std::function<void()> onPress, onRelease;            // the hand takes it / lets go (moves in between come as onChange)
   std::function<void(SkPoint at)> onMenu;              // right click, window coordinates
-  // while the hand turns it: how far the value has moved since the press, inside the ring, and ticks that scroll under
-  // the value. Both only then: an automated or modulated dial costs nothing extra.
+  // while the hand turns it: how far the value has moved since the press, written in the cap, and ticks that go by under
+  // the dial. Both only then: an automated or modulated dial costs nothing extra.
   bool tick(double now) override;
+  void themeChanged() override;  // switched off (setEnabled): it fades to grey
   const std::string& turned() const { return fTurned; }
   static bool turnNumber;  // Settings > Look: that number
   static std::string change(const std::string& from, const std::string& to);  // "1.20 kHz", "2.80 kHz" -> "+1.6k"; "" = no numbers
@@ -200,9 +216,7 @@ class Dial : public ValueView {
  private:
   void valueChanged() override;
   void turnStart();
-  void paintTurn(SkCanvas* c, const Ctx& x, float cx, float cy, float r);
-  void paintOld(SkCanvas* c, const Ctx& x);
-  void paintBar(SkCanvas* c, const Ctx& x);
+  void settle();  // the layout that belongs to its face
   Style fStyle = Auto;
   float fScrollAcc = 0;                                // wheel travel not yet turned into a click
   std::string fFrom, fTurned;                          // the read-out at the press; the change since then
@@ -212,28 +226,44 @@ class Dial : public ValueView {
   double fTurnT = 0;
   void takeShown() { fV = shown(); }                   // the hand goes on from where the lane had it
   DialLook fLook;
-  float fSize;
+  std::string fSides[2];
+  float fAsked, fSize, fCap = 0, fTop = 0, fMinW = 0;  // the size class asked for; the ring drawn; a count's larger cap; the room over the name
+  bool fLaid = false, fWasOn = true, fMovedFace = false;
+  bool fBare = false;                                  // the read-out is a bare number ("16", "â2"): it can stand in a cap
+  float fLastV = 0.5f;
+  Glide fStep, fOn;                                    // a stepped pointer on its way to the next mark; the fade to grey when switched off
   Label *fName, *fValue;
 };
 
-// ---- horizontal slider (the page's input[type=range], accent fill)
-// Four looks, one family (Ilja's picks, 22 Dec 2026): Plain = a sunk groove, its texts stand beside it (little room);
-// Text = the same height with the name and the number inside (little room); Flat and Sunk = a taller bar with the name
-// and the number inside (more room: Flat lies on the surface, Sunk is a well). A thin light line stands at the value.
+// ---- horizontal slider (Ilja's picks, 24 Dec 2026; docs/native-ui/controls.md). One family, all flat: a bar on the well
+// that fills in the control's colour, the number inside at its right end.
+//   Plain  = the bar alone; its texts stand beside it (Settings rows, tool windows)
+//   Text, Flat = the name inside the bar, for narrow places (18 and 24 points high)
+//   Named  = a device's standard slider: the name in front of the bar, the number inside
+//   Under  = a value that goes two ways from the middle: the number over a thin line that grows out of the middle mark
+//   Blocks = a choice: one block for each of `options`, the chosen one filled. Without options it is an amount in
+//            `steps` steps: the blocks fill up to the value and the number stands behind them
 class Slider : public ValueView {
  public:
   explicit Slider(float width = 120);
-  enum Look { Plain, Text, Flat, Sunk };
-  void setLook(Look l, std::string name = {});  // Text, Flat and Sunk write `name` at the left and the read-out at the right
+  enum Look { Plain, Text, Flat, Named, Under, Blocks };
+  void setLook(Look l, std::string name = {});  // every look but Plain writes `name` and the read-out
   Look look() const { return fLook; }
   void setRead(std::string s);  // the read-out of a look with text inside (without it: `format`, else percent)
   const std::string& read() const { return fRead; }
   const std::string& name() const { return fName; }
-  float pad() const { return fLook == Plain ? 7.f : 2.f; }  // the travel stops this far inside the ends
+  SkColor color = 0;                 // what it fills with (0 = the theme's accent): a device's own colour
+  int steps = 0;                     // how many states it has (2 and up; 0 = smooth): it clicks from one to the next
+  std::vector<std::string> options;  // Blocks: what stands in each block
+  float nameWidth = 0;               // Named, Under, Blocks: the room of the name in front (0 = what it needs). Sliders in one column share one
+  float numberRoom = 30;             // Blocks without options: the room of the number behind the blocks
+  static float nameRoom(std::string_view name);  // about how wide a name is written, before anything is drawn
+  float snapped(float v) const { return steps > 1 ? std::round(std::clamp(v, 0.f, 1.f) * (steps - 1)) / (steps - 1) : v; }
+  SkRect bar() const;  // where its bar (its line, its blocks) is, in its own points; the travel stops 2 points inside each end
   // a slider that is a device's parameter shows what a dial shows: the red dot of its lane (hollow when the lane is
-  // off), the modulators' range as a thin line along its lower edge and a dot where they hold it now
+  // off), the modulators' range as a thin line along its lower edge and a short block where they hold it now
   void setMarks(const DialLook& l);
-  // as on a dial: the hand takes it, lets it go (`onRelease` above is the older flag, hence the name), right-click
+  // as on a dial: the hand takes it, lets it go (`onRelease` below is the older flag, hence the name), right-click
   std::function<void()> onPress, onLetGo;
   std::function<void(SkPoint)> onMenu;  // in window points
   const DialLook& marks() const { return fMarks; }
@@ -242,19 +272,31 @@ class Slider : public ValueView {
   std::string hintAt(SkPoint) const override;
   std::function<void(float)> onDrag;
   bool dragging() const { return fDragging; }
-  bool number = false;  // no read-out next to it: a small number follows the knob while it is dragged (`format`, else percent)
+  bool number = false;  // Plain: no read-out next to it, so its number stands in the bar while it is dragged (`format`, else percent)
   bool bipolar = false;  // its rest is the middle: the bar fills from there
   std::string describe() const override { return "Slider"; }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool key(const KeyEvent& e) override;
+  bool tick(double now) override;
+  void themeChanged() override;  // switched off (setEnabled): it fades to grey
+  void hoverChanged() override { fHot = -1; invalidate(); }
 
  private:
+  void valueChanged() override;
+  float nameCol() const;
+  int blocks() const;
+  SkRect block(int k) const;
   Look fLook = Plain;
   std::string fName, fRead;
   DialLook fMarks;
+  int fHot = -1;
+  bool fWasOn = true;
+  float fLastV = 0.5f;
+  Glide fStep, fOn;  // the filled block on its way to the next one; the fade to grey when switched off
 };
 
-// A fader drawn in the family of the sliders: Narrow = a sunk groove with a thin line (F1), Bar = a flat bar that fills
+// A fader: Narrow = a sunk groove with a thin line (F1), Bar = a flat bar that fills
 // (F2). `r` is the travel, v 0..1 from the bottom, rest = where the fill starts (0 = the bottom, 0.5 = the middle).
 enum class FaderKind { Narrow, Bar };
 void drawFader(SkCanvas* c, const Theme& t, const SkRect& r, float v, float rest, FaderKind look, bool hot, bool on = true);

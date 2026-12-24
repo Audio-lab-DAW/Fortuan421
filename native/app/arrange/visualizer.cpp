@@ -479,7 +479,7 @@ void VizPanel::sound(SkCanvas* c, const Ctx& x, float w, float h) {
       last = yy;
       words(c, x, hzName(f), ax + 7, yy + 3, white(f == 100 || f == 1000 || f == 10000 ? .75f : .45f));
     }
-    words(c, x, "HZ", ax + 7, 8, kAmber, 7);
+    words(c, x, "Hz", ax + 7, 8, kAmber, 7);
     // the spectrum: loud = to the right
     const float x0 = sgW + axW, sw = sideW - 2;
     auto X = [&](float db) { return x0 + sw * std::clamp((db + R) / R, 0.f, 1.f); };
@@ -503,7 +503,7 @@ void VizPanel::sound(SkCanvas* c, const Ctx& x, float w, float h) {
       p.setStrokeWidth(1.25f);
       c->drawPath(path, p);
     }
-    wordsR(c, x, "TILT " + num(S.tilt, S.tilt == 4.5f ? 1 : 0) + (S.hold ? " \u00b7 MAX" : ""), w - 5, 10, white(.4f), 7);
+    wordsR(c, x, "Tilt " + num(S.tilt, S.tilt == 4.5f ? 1 : 0) + (S.hold ? " \u00b7 max" : ""), w - 5, 10, white(.4f));
     if (foot)
       for (int d = 0; d <= 3; ++d) {
         const std::string t = num(-R * d / 3, 0);
@@ -513,9 +513,7 @@ void VizPanel::sound(SkCanvas* c, const Ctx& x, float w, float h) {
   } else {
     for (float f : {100.f, 1000.f, 10000.f}) words(c, x, hzName(f), 4, Y(f) + 3, white(.55f));
   }
-  std::string cap = nameOf(kMaps, S.map);
-  for (char& ch : cap) if (ch >= 'a' && ch <= 'z') ch = char(ch - 32);
-  words(c, x, "SPECTROGRAM \u00b7 " + cap, 4, 10, white(.4f), 7);
+  words(c, x, "Spectrogram \u00b7 " + nameOf(kMaps, S.map), 4, 10, white(.4f));
   if (!foot) return;
   const std::string lo = num(-R, 0);
   words(c, x, lo, 3, ph + 10, white(.45f));
@@ -527,7 +525,7 @@ void VizPanel::sound(SkCanvas* c, const Ctx& x, float w, float h) {
   bar.setShader(SkGradientShader::MakeLinear(pts, cs, nullptr, 16, SkTileMode::kClamp));
   c->drawRect(SkRect::MakeXYWH(bx, ph + 5.5f, bw, 3), bar);
   words(c, x, "0", bx + bw + 3, ph + 10, white(.75f));
-  words(c, x, "DBFS", bx + bw + 11, ph + 10, kAmber);
+  words(c, x, "dBFS", bx + bw + 11, ph + 10, kAmber);
 }
 
 void VizPanel::spectrum(SkCanvas* c, const Ctx& x, float w, float h) {
@@ -547,7 +545,7 @@ void VizPanel::spectrum(SkCanvas* c, const Ctx& x, float w, float h) {
     const std::string t = hzName(f);
     words(c, x, t, X(f) - textW(x, t, 8, true) / 2, h - 4, white(f == 100 || f == 1000 || f == 10000 ? .75f : .45f));
   }
-  wordsR(c, x, "HZ", w - 5, h - 4, kAmber, 7);
+  wordsR(c, x, "Hz", w - 5, h - 4, kAmber, 7);
   if (fV.sgN && fV.live) {
     SkPathBuilder ln, hd;
     for (int i = 0; i < P; ++i) {
@@ -566,8 +564,8 @@ void VizPanel::spectrum(SkCanvas* c, const Ctx& x, float w, float h) {
     p.setStrokeWidth(1.25f);
     c->drawPath(path, p);
   }
-  words(c, x, "SPECTRUM", left + 4, y0 + 9, white(.4f), 7);
-  wordsR(c, x, "TILT " + num(S.tilt, S.tilt == 4.5f ? 1 : 0) + (S.hold ? " \u00b7 MAX" : ""), w - 9, y0 + 9, white(.4f), 7);
+  words(c, x, "Spectrum", left + 4, y0 + 9, white(.4f));
+  wordsR(c, x, "Tilt " + num(S.tilt, S.tilt == 4.5f ? 1 : 0) + (S.hold ? " \u00b7 max" : ""), w - 9, y0 + 9, white(.4f));
 }
 
 void VizPanel::wave(SkCanvas* c, const Ctx& x, float w, float h) {
@@ -597,9 +595,9 @@ void VizPanel::wave(SkCanvas* c, const Ctx& x, float w, float h) {
   }
   for (float k : {1.f, .5f}) for (float sg : {-1.f, 1.f}) c->drawRect(SkRect::MakeXYWH(0, std::round(mid + sg * a * k), k == 1 ? 5 : 3, 1), fillP(white(.4f)));
   words(c, x, "0", 7, mid - a + 7, white(.75f));
-  words(c, x, "DBFS", 14, mid - a + 7, kAmber, 7);
+  words(c, x, "dBFS", 14, mid - a + 7, kAmber, 7);
   words(c, x, "\u22126", 7, mid - a * .5f + 3, white(.45f));
-  words(c, x, "WAVEFORM \u00b7 bars and clipping", 4, h - 4, white(.35f), 8);
+  words(c, x, "Waveform \u00b7 bars and clipping", 4, h - 4, white(.35f), 8);
   if (fV.colRate > 0)  // how long a stretch of it is
     for (double d : {.25, .5, 1., 2., 5., 10.}) {
       const float len = float(fV.colRate * d);
@@ -608,7 +606,7 @@ void VizPanel::wave(SkCanvas* c, const Ctx& x, float w, float h) {
       const float x1 = w - 6, yy = std::round(h - 14);
       c->drawRect(SkRect::MakeXYWH(x1 - len, yy, len, 1), fillP(kAmber));
       for (float e : {x1 - len, x1}) c->drawRect(SkRect::MakeXYWH(e, yy - 2, 1, 5), fillP(kAmber));
-      wordsR(c, x, d >= 1 ? std::to_string((int)d) + " S" : std::to_string((int)(d * 1000)) + " MS", x1, yy - 4, white(.8f));
+      wordsR(c, x, d >= 1 ? std::to_string((int)d) + " s" : std::to_string((int)(d * 1000)) + " ms", x1, yy - 4, white(.8f));
       break;
     }
 }
@@ -650,11 +648,11 @@ void VizPanel::levels(SkCanvas* c, const Ctx& x, float w, float h) {
   if (lx + 44 >= w) return;
   const float rms = mean > 1e-9f ? 10 * std::log10(mean) : -120;
   struct Row { const char* l; bool has; float v; const char* u; };
-  const Row rows[4] = {{"SHORT-TERM", M.S > -69, M.S, "LUFS"}, {"PEAK", peak > -89, peak, "DBFS"}, {"RMS", rms > -100, rms, "DBFS"}, {"CREST", rms > -100 && peak > -89, peak - rms, "DB"}};
+  const Row rows[4] = {{"Short-term", M.S > -69, M.S, "LUFS"}, {"Peak", peak > -89, peak, "dBFS"}, {"RMS", rms > -100, rms, "dBFS"}, {"Crest", rms > -100 && peak > -89, peak - rms, "dB"}};
   float yy = top + 8;
   for (auto& r : rows) {
     if (yy + 16 > bot + 8) break;
-    words(c, x, r.l, lx, yy, white(.45f), 7);
+    words(c, x, r.l, lx, yy, white(.45f), 8.5f);
     const std::string t = r.has ? num(r.v, 1) : "\u2013";
     words(c, x, t, lx, yy + 14, 0xffeef1f6, 12, true);
     words(c, x, r.u, lx + textW(x, t, 12, true) + 5, yy + 14, kAmber, 7);

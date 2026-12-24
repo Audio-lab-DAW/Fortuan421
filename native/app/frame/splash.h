@@ -1,14 +1,15 @@
 // Fortuan Native: the start-up splash and the About picture.
-// - openSplash(): the start-up splash (Ilja, 23 Dec 2026): a full-window layer with the splash card: the white and gold
-//   wireframe axolotl (frame/axolotl.h) on the logo's navy, under it a darker band with the logo, "Fortuan" and the
-//   version at the lower left. `step` is the loading: it is called on every frame after the card is first drawn, until
-//   it returns true (so it is the real loading screen, and the axolotl turns while a step waits for another thread). Then
-//   the card stays one second and dives out; `done` runs when it is gone. A click or a key skips the wait.
+// - openSplash(): the start-up splash (Ilja, 24 Dec 2026: "the cartouche wakes"): a full-window layer with the splash
+//   card: a torch-lit wall of hieroglyphs (frame/wall.h) whose cartouche, our logo, wakes and lights the signs round it;
+//   under it a dark band with "Fortuan", the version and what is going on. `step` is the loading: it is called on every
+//   frame after the card is first drawn, until it returns true (so it is the real loading screen, and the light moves
+//   while a step waits for another thread). Then the card stays one second, in which the cartouche is fully awake at the
+//   latest after 0.75 s, and dives out; `done` runs when it is gone. A click or a key skips the wait.
 // - Art::About: Ilja's wide axolotl picture of the About window (task SPN, 21 Dec 2026), compiled in (res/about.jpg;
 //   tools/edits/spn paints the baked-in text out of his original). drawArt() fills a rectangle with it (cover) and draws
 //   "Fortuan", "4 : 2 : 1" and "v<version> · Axolotl" exactly where his picture had them: every size and position is
 //   measured on the original picture, in its pixels, so the title scales with the picture.
-// No loop or timer: it uses the window's frame clock (wakeAt while it waits, animate() only while the axolotl turns).
+// No loop or timer: it uses the window's frame clock (wakeAt while it waits, animate() only while the splash is up).
 #pragma once
 #include <functional>
 #include <string>

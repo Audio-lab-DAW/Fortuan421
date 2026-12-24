@@ -10,7 +10,7 @@
 // Mixer, Attenuvert, Slew, Delay, Chorus, Pan, Reverb, Output. Cables that close a loop read the previous sample.
 // Improvements over the web version (N6): the Comb plays in tune at any pitch (Web Audio's 128-frame minimum delay
 // in a loop made high notes flat), a Morph osc's FM moves both of its shapes, the Supersaw's five saws start at
-// spread phases, the Reverb is an 8-line FDN (RT60 about half the Size) in place of a noise convolution.
+// spread phases, the Reverb is a feedback delay network (RT60 about half the Size) in place of a noise convolution.
 //
 // Knobs: every number of every module is a knob "g<module index>_<key>" (the page sends them so: see niGridInst in
 // native/bridge/page-nb.js; the patch itself, with its texts, comes once with the structure) and glides on sounding
@@ -22,6 +22,7 @@
 #include <cstring>
 #include <memory>
 #include "../dsp/al_dsp.h"
+#include "grid_verb.h"
 #include "instrument.h"
 
 namespace al {
@@ -84,36 +85,9 @@ double oscWave(int w, double ph, double adt) {
 }
 inline double wrap1(double ph) { return ph - std::floor(ph); }
 
-// the Reverb: an 8-line feedback delay network (Householder, damped in the loop), stereo in and out. RT60 follows Size.
-class Fdn {
-public:
-    void prepare(double sr) {
-        sr_ = sr;
-        static const int kLen[8] = {1031, 1229, 1427, 1627, 1831, 2053, 2311, 2579};
-        for (int i = 0; i < 8; i++) { len_[i] = std::max(16, (int)std::lround(kLen[i] * sr / 48000.0)); line_[i].allocate((size_t)len_[i] + 4); damp_[i].set(5200, sr); }
-        inL_.set(4200, sr); inR_.set(4200, sr);
-        rt_ = -1; reset();
-    }
-    void reset() { for (int i = 0; i < 8; i++) { line_[i].reset(); damp_[i].reset(); } inL_.reset(); inR_.reset(); }
-    void tick(double xl, double xr, double size, double& ol, double& orr) {
-        const double rt = std::max(.15, .5 * size);
-        if (rt != rt_) { rt_ = rt; for (int i = 0; i < 8; i++) g_[i] = std::pow(10.0, -3.0 * len_[i] / (rt * sr_)); wg_ = .62 / std::sqrt(rt); }
-        double y[8], s = 0;
-        for (int i = 0; i < 8; i++) { y[i] = damp_[i].tick(line_[i].at((size_t)len_[i])) * g_[i]; s += y[i]; }
-        const double a = inL_.tick(xl), b = inR_.tick(xr), hs = s * .25;
-        double rl = 0, rr = 0;
-        for (int i = 0; i < 8; i++) {
-            line_[i].push(y[i] - hs + ((i & 1) ? b : a) * ((i & 2) ? -.5 : .5));
-            if (i & 1) rr += y[i]; else rl += y[i];
-        }
-        ol = rl * wg_; orr = rr * wg_;
-    }
-private:
-    double sr_ = 48000, rt_ = -1, wg_ = 1, g_[8] = {0};
-    int len_[8] = {0};
-    dsp::DelayLine line_[8];
-    dsp::OnePole damp_[8], inL_, inR_;
-};
+// the Reverb: the ring of the Mixer's Stage (grid_verb.h): 32 lines behind a diffuser where the module runs once for the
+// whole instrument, 16 where it runs in every voice. One sample in, one out, so it also sits inside a loop of cables.
+using Fdn = GridVerb;
 }  // namespace
 
 class Grid : public Instrument {
@@ -372,7 +346,7 @@ private:
         if (m.t == DELAY) { s.dl[0].allocate((size_t)(1.05 * sr_) + 8); s.dl[1].allocate((size_t)(1.05 * sr_) + 8); }
         else if (m.t == CHORUS) { s.dl[0].allocate((size_t)(.025 * sr_) + 8); s.dl[1].allocate((size_t)(.025 * sr_) + 8); }
         else if (m.t == COMB) { s.dl[0].allocate((size_t)(.26 * sr_) + 8); if (m.wide) s.dl[1].allocate((size_t)(.26 * sr_) + 8); }
-        else if (m.t == VERB) { s.verb.reset(new Fdn()); s.verb->prepare(sr_); }
+        else if (m.t == VERB) { s.verb.reset(new Fdn()); s.verb->prepare(sr_, !m.shared); }
     }
     void clearState(MS& s) {
         s.ph = s.e = s.hold = s.seed = s.sph = s.oL = s.oR = 0; s.x1[0] = s.x1[1] = s.cy[0] = s.cy[1] = 0; s.lfc = s.lq = -1; s.stage = 0;

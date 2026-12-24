@@ -9,6 +9,7 @@
 #include <memory>
 #include <sstream>
 
+#include "core/ui/value_table.h"
 #include "core/ui/win_tab.h"
 #include "core/ui/resources.h"
 
@@ -113,7 +114,7 @@ class KeysView : public PopBox {
     if (rows.empty()) c->add<Label>("No shortcut matches “" + fSearch->value() + "”.", 2, Label::Mut);
     fShown = (int)rows.size();
     char b[64];
-    std::snprintf(b, sizeof b, "%d KEYS · %d IN CONFLICT", (int)keyRows(fReg).size(), conflicts);
+    std::snprintf(b, sizeof b, "%d keys · %d in conflict", (int)keyRows(fReg).size(), conflicts);
     fCount->setText(b);
     fReset->setHidden(!fReg.keyChanged || !fReg.keyChanged(""));
     fScroll->scrollTo(fQuery == fSearch->value() ? at : 0);
@@ -144,8 +145,7 @@ class CpuView : public PopBox {
     fBar->height(8);
     fFill = fBar->add<Box>(Box::Line, 3);
     fFill->height(8);
-    fGrid = add<Label>("", 2, Label::Lab);
-    fGrid->mono().lines(12);
+    fGrid = add<ValueTable>(12);
     fNote = add<Label>("", 1, Label::Mut);
     fNote->lines(2);
     View* row = add<View>();
@@ -182,7 +182,8 @@ class CpuView : public PopBox {
   std::function<double()> fLoad;
   std::function<std::vector<std::string>()> fEng;
   std::function<std::string()> fLat;
-  Label *fBig, *fGrid, *fNote;
+  Label *fBig, *fNote;
+  ValueTable* fGrid;
   Box *fBar, *fFill;
 };
 

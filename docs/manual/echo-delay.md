@@ -30,7 +30,7 @@ Tips:
 
 ### Header
 - **Preset** (`‹` / `›` arrows and menu): 30 ready-made settings across six categories (**Slapback**, **Rhythmic**, **Ping-pong**, **Tape & dub**, **Ambient**, **Production**). Presets set timing (`Sync`/`Time`), `Ping-pong`, `Feedback`, `Mix`, `Low cut`, and `High cut`, while keeping your current **Diffusion** and **Duck** settings.
-- **Sync & Ping-pong** *(current app note)*: Echo delay supports 9 timing modes (`1/2`, `1/4`, `1/4 dotted`, `1/4 triplet`, `1/8`, `1/8 dotted`, `1/8 triplet`, `1/16`, and `free`) and stereo **Ping-pong** (alternating left/right repeats). Because the header currently shows only the **Preset** selector, change **Sync** by dragging the first echo bar sideways on the picture (or moving **Time** for `free`), and switch **Ping-pong** on or off by loading a **Ping-pong** preset versus a standard preset and adjusting from there.
+- **Time in** and **Ping-pong**: under the Time dial, **Time in** chooses `Milliseconds` (the Time dial sets the time) or a note value (`1/16`, `1/8 triplet`, `1/8`, `1/8 dotted`, `1/4 triplet`, `1/4`, `1/4 dotted`, `1/2`), which then follows the song's tempo and wins over the Time dial. **Ping-pong**, in the Output group, lets the repeats bounce left, right, left. With a note value chosen, dragging the first echo bar on the picture steps through the note values.
 
 ### Side-rail sliders (hover the bottom dock or click the eye button)
 - **Time** (`0.02 s` to `2.00 s` / `20 ms` to `2000 ms`, default `0.25 s`): space between repeats. Moving this slider switches Echo delay out of tempo sync into **free** time. Under `40 ms` acts as a doubler or stereo widener; `80–120 ms` creates slapback; `250–750 ms` gives distinct musical echoes. Adjusting **Time** glides smoothly in pitch (`60 ms` tape-like glide in 421Thalamus; `20 ms` in the web engine).
@@ -59,7 +59,7 @@ Tips:
 
 ## If it does not sound right
 - **Echoes clutter the vocal or lead:** open the side rail (click the **eye** button) and raise **Duck** (`40–70%`), raise **Low cut** (`300–500 Hz`), and lower **High cut** (`3500–5500 Hz`).
-- **I cannot find a Ping-pong checkbox or Sync dropdown in the header:** right now the header displays the **Preset** menu only. Drag the **first echo bar** sideways on the picture to snap to any synced note value (hold **Alt** for free seconds), or pick a **Ping-pong** preset (for bouncing L/R) or a **Rhythmic** preset (for normal stereo) and tweak the sliders from there.
+- **Where are Ping-pong and Sync?** **Ping-pong** is a button in the Output group and the note value is the **Time in** choice under the Time dial (since 24 Dec 2026; before that only presets could set them).
 - **Switching presets left Diffusion or Duck still turned up:** Echo delay's built-in presets do not overwrite **Diffusion** or **Duck**. Double-click **Diffusion** and **Duck** in the side rail to reset them to `0%`.
 - **The echoes sound mono in the web engine when Ping-pong is off:** in **421Thalamus** (desktop app), Echo delay keeps left and right as true independent stereo delay lines when Ping-pong is off (and adds a soft limiter inside the feedback loop); in the **web engine**, non-ping-pong repeats are summed to the centre. Switch to a **Ping-pong** preset for wide stereo repeats in both engines.
 - **Turning Mix to 100% still leaves the dry sound audible:** Echo delay adds the wet repeats on top of the dry signal rather than fading dry out. For a 100%-wet-only echo on a return track, use [Echo Tape](echo-tape.md) with **Blend** at `100%`.

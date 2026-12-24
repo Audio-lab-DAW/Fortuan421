@@ -24,6 +24,7 @@
 #include "rest/rest_util.h"
 #include "scene.h"
 #include "song/launcher.h"
+#include "core/ui/value_table.h"
 #include "core/ui/win_tab.h"
 #include "core/safe_text.h"
 
@@ -192,8 +193,7 @@ struct CpuJob {
 class CpuSheet : public Sheet {
  public:
   CpuSheet(AppCore& app) : Sheet("CPU per track and device", 420), fApp(app) {
-    fList = body->add<ui::Label>("Measuring…", 2, ui::Label::Lab);
-    fList->mono().lines(18);
+    fList = body->add<ui::ValueTable>(18);
     View* r = body->add<View>();
     r->row().gap(8);
     r->add<ui::Button>("Measure again", [this] { measure(); });
@@ -234,13 +234,13 @@ class CpuSheet : public Sheet {
     std::sort(tr.rbegin(), tr.rend());
     std::sort(devs.rbegin(), devs.rend());
     std::string t;
-    char b[160];
+    char b[48];
     if (tr.empty()) t = status.empty() ? "This engine reports no costs (no sound in this build)." : "Nothing measured yet: play the song, then Measure again.";
     else {
       t = "Tracks\n";
-      for (size_t i = 0; i < tr.size() && i < 8; ++i) { std::snprintf(b, sizeof b, "  %-28.28s %8.1f us\n", tr[i].second.c_str(), tr[i].first); t += b; }
+      for (size_t i = 0; i < tr.size() && i < 8; ++i) { std::snprintf(b, sizeof b, "  %.1f us\n", tr[i].first); t += tr[i].second + b; }
       t += "Devices\n";
-      for (size_t i = 0; i < devs.size() && i < 8; ++i) { std::snprintf(b, sizeof b, "  %-28.28s %8.1f us\n", devs[i].second.c_str(), devs[i].first); t += b; }
+      for (size_t i = 0; i < devs.size() && i < 8; ++i) { std::snprintf(b, sizeof b, "  %.1f us\n", devs[i].first); t += devs[i].second + b; }
     }
     fList->setText(t);
     shown = (int)tr.size();
@@ -255,7 +255,7 @@ class CpuSheet : public Sheet {
 
  private:
   AppCore& fApp;
-  ui::Label* fList;
+  ui::ValueTable* fList;
   std::shared_ptr<CpuJob> fJob;
 };
 }  // namespace

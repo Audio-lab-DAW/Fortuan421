@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 6): the arrangement screen (see arrange.h).
 #include "core/ui/win_tab.h"
+#include "core/ui/label_text.h"
 #include "files/audio.h"
 #include "arrange/auto_editor.h"
 #include "arrange/arrange.h"
@@ -1584,17 +1585,30 @@ bool ArrangeScreen::keyUp(const KeyEvent& e) {
 }
 
 // Gain reduction of the song's effects, on the meters' clock. True while a bar still falls after a stop.
-bool ArrangeScreen::takeReductions(double now, bool pl) {
+void ArrangeScreen::signWatch() {
   const fm::Value root = fSong->store().root();
-  if (!root.sameNode(fRedOf)) {  // the song changed: which effects to read
-    fRedOf = root;
-    std::unordered_map<std::string, std::string> w;
-    auto take = [&](const std::vector<song::Fx>& l) { for (auto& f : l) if (f.on && song::reducesGain(f.type)) w[f.id] = f.type; };
-    for (auto& t : fSong->tracks) take(t.fx);
-    take(fSong->masterFx);
-    for (auto it = fRed.begin(); it != fRed.end();) it = w.count(it->first) ? std::next(it) : fRed.erase(it);
-    fEngine->watchReductions(std::move(w));
-  }
+  if (root.sameNode(fRedOf)) return;
+  fRedOf = root;  // the song changed: which effects to read
+  std::unordered_map<std::string, std::string> w;
+  auto take = [&](const std::vector<song::Fx>& l, const fm::Value& fx) {
+    for (size_t i = 0; i < l.size(); ++i) {
+      const song::Fx& f = l[i];
+      if (!f.on || song::signOf(f.type) == song::Sign::None) continue;
+      if (f.type == "eq" && !song::eqReacts(fx.at(i))) continue;  // a Pro EQ that stands still has no sign
+      w[f.id] = f.type;
+    }
+  };
+  for (size_t i = 0; i < fSong->tracks.size(); ++i) take(fSong->tracks[i].fx, fSong->trackValue((int)i).get("fx"));
+  take(fSong->masterFx, fSong->value().get("mfx"));
+  for (auto it = fRed.begin(); it != fRed.end();) it = w.count(it->first) ? std::next(it) : fRed.erase(it);
+  for (auto it = fSign.begin(); it != fSign.end();) it = w.count(it->first) ? std::next(it) : fSign.erase(it);
+  for (auto it = fEqMoves.begin(); it != fEqMoves.end();) it = w.count(it->first) ? std::next(it) : fEqMoves.erase(it);
+  fSigned = w;
+  fEngine->watchReductions(std::move(w));
+}
+
+bool ArrangeScreen::takeReductions(double now, bool pl) {
+  signWatch();
   std::unordered_map<std::string, float> in;
   fEngine->reductions(in);
   for (auto& [id, d] : in) { fRed[id] = d; fRedAt[id] = now; }
@@ -1602,6 +1616,23 @@ bool ArrangeScreen::takeReductions(double now, bool pl) {
   for (auto& [id, d] : fRed) {
     if (d <= 0 || (pl && now - fRedAt[id] < 0.25)) continue;  // no report for a while (stopped, asleep): it falls back
     d = d * 0.6f < 0.1f ? 0 : d * 0.6f;
+    tail = true;
+  }
+  std::unordered_map<std::string, song::Engine::Live> live;
+  fEngine->signs(live);
+  for (auto& [id, l] : live) {
+    fSign[id] = l.amount;
+    fSignAt[id] = now;
+    if (!l.moves.empty()) fEqMoves[id] = std::move(l.moves);
+  }
+  for (auto& [id, a] : fSign) {
+    if (a <= 0 || (pl && now - fSignAt[id] < 0.25)) continue;  // the same fall as the bars beside the levels
+    a = a * 0.6f < 0.02f ? 0 : a * 0.6f;
+    if (auto m = fEqMoves.find(id); m != fEqMoves.end()) {  // a Pro EQ's bands go back to where they stand
+      bool any = false;
+      for (float& v : m->second) { v = std::fabs(v * 0.6f) < 0.1f ? 0 : v * 0.6f; any |= v != 0; }
+      if (!any) fEqMoves.erase(m);
+    }
     tail = true;
   }
   if (!fMixer->hidden()) fMixer->reductionsIn();
@@ -2422,10 +2453,10 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   double lb = 1;
   while (lb * 4 * v.ppb < 44) lb *= 2;
   const int hs = lb > 1 ? int(lb / 2) : 1;
-  if (S && S->skipB > S->skipA) {  // task RST-A: the skipped part, a red band with SKIP at its end
+  if (S && S->skipB > S->skipA) {  // task RST-A: the skipped part, a red band with "Skip" at its end
     const SkRect r = SkRect::MakeLTRB(xOf(S->skipA), kRowA + 1.5f, xOf(S->skipB), kRowB - 1.5f);
     c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), fillP(withAlpha(pageC(0xffc9473f), 0.6f)));
-    if (r.width() > 40) textAt(c, x, "SKIP", r.right() - 4 - textW(x, "SKIP", 9), r.centerY() + 3.2f, 9, pageC(0xffffe3e0), false, true);
+    if (r.width() > 40) { const SkFont lf = labelFont(x.text, "Skip", 9.5f); utf8::draw(c, "Skip", r.right() - 4 - utf8::width(lf, "Skip"), r.centerY() + 3.4f, lf, fillP(pageC(0xffffe3e0))); }
   }
   const bool flat = !S || S->sigs.flat();  // else other time signatures: a number on each bar's own start
   auto barStart = [&](int bar) { return flat ? bar * 4.0 : S->sigs.barStart(bar); };
@@ -2568,9 +2599,7 @@ void ArrOverview::paint(SkCanvas* c, const Ctx& x) {
       // the automation strip: every parameter lane as a thin line in its track's colour
       pc->drawRect(SkRect::MakeLTRB(0, clipsB, b.width(), b.height()), fillP(SkColorSetARGB(72, 0, 0, 0)));
       pc->drawLine(0, clipsB + 0.5f, b.width(), clipsB + 0.5f, lineP(pageC(0xff1d2024)));
-      SkFont f = x.text.mono();
-      f.setSize(7.5f);
-      pc->drawSimpleText("AUTOMATION", 10, SkTextEncoding::kUTF8, 4, clipsB + 10, f, fillP(pageC(SkColorSetARGB(110, 255, 255, 255))));
+      labelAt(pc, x, "Automation", 4, clipsB + 10, 8.5f, pageC(SkColorSetARGB(110, 255, 255, 255)));
       for (const auto& [id, pts] : S->pauto) {
         if (pts.size() < 2) continue;
         SkColor col = pageC(0xffb583ff);

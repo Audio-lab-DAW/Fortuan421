@@ -14,6 +14,7 @@
 #include <thread>
 
 #include "arrange/arrange.h"
+#include "pianoroll/piano_roll.h"
 #include "arrange/frame_bars.h"
 #include "core/app_core.h"
 #include "core/ui/widgets.h"
@@ -198,6 +199,87 @@ void testFxSteps(const std::string& out) {
   click(T, 10 + (T->bounds().width() - 20) / 16 * 2.5f, T->bounds().height() - 15);
   check(a.param(0, 1, "steps").size() == 16 && a.param(0, 1, "steps").at(2).num() == 1 && a.param(0, 1, "steps").at(3).num() == 0, "Tape Stop: a click on the third step lights it in the song");
   a.png("fx-steps.png");
+}
+
+// Chord's notes are clicked on its picture and go to the song (p.notes, what the engine plays); the Tape delay's
+// ping-pong from an older song shows as it plays
+void testChordKeys(const std::string& out) {
+  fs::remove_all(out + "/state");
+  fs::create_directories(out + "/state");
+  seed(R"({"bpm":120,"master":0,"tracks":[{"id":"ta","name":"Saw","kind":"inst","color":"#7a8bff","vol":0.8,"pan":0,"inst":{"preset":"saw"},"sends":{},"lanes":[],"clips":[],"fx":[{"id":"ch","type":"chord","on":true,"p":{"strum":0,"vel":85}},{"id":"td","type":"tdelay","on":true,"p":{"time":0.3,"sync":"1/8","ping":"0"}}]}]})",
+       out + "/chord0.421");
+  App a(out, out + "/chord0.421", 2400);
+  a.app->arrangement()->selectTrack(0);
+  a.settle();
+  auto click = [&](dev::PictureView* G, float x, float y) {
+    const SkRect w = G->winRect();
+    const SkPoint p{w.left() + x * w.width() / G->bounds().width(), w.top() + y * w.height() / G->bounds().height()};
+    a.app->pointer({PointerEvent::Move, p.x(), p.y()});
+    a.app->pointer({PointerEvent::Down, p.x(), p.y(), 0, 1, 0});
+    a.app->pointer({PointerEvent::Up, p.x(), p.y(), 0, 1, 0});
+    a.settle(0.3);
+  };
+  auto* C = a.dock()->chain()->panel("ch")->picture();
+  check(a.param(0, 0, "notes").size() == 0, "Chord: a song saved without notes opens without them");
+  const float cw = (C->bounds().width() - 10 - 34) / 12, rh = (C->bounds().height() - 12 - 28) / 3;
+  click(C, 34 + .5f * cw, 28 + 1.5f * rh);
+  C = a.dock()->chain()->panel("ch")->picture();
+  click(C, 34 + 3.5f * cw, 28 + 1.5f * rh);
+  C = a.dock()->chain()->panel("ch")->picture();
+  click(C, 34 + 7.5f * cw, 28 + 1.5f * rh);
+  const fm::Value n = a.param(0, 0, "notes");
+  check(n.size() == 3 && n.at(0).num() == 0 && n.at(1).num() == 3 && n.at(2).num() == 7, "Chord: three clicks on the picture's keys make a minor chord in the song");
+  C = a.dock()->chain()->panel("ch")->picture();
+  click(C, 34 + 3.5f * cw, 28 + 1.5f * rh);
+  check(a.param(0, 0, "notes").size() == 2, "Chord: a second click on a key takes its note out");
+  check(a.param(0, 1, "ping").isStr() && a.param(0, 1, "sync").str() == "1/8", "Tape delay: opening an older song changes nothing in it");
+  a.png("fx-chord.png");
+}
+
+// Keystone in the real app: the song's key, a click on a note of its picture and a track picked from its list reach the scene
+// (p.kp, p.tl: the notes the reverb keeps), and an effect added in the Mixer is as whole as one added in the dock
+void testKeystone(const std::string& out) {
+  fs::remove_all(out + "/state");
+  fs::create_directories(out + "/state");
+  seed(R"({"bpm":120,"master":0,"prKey":{"root":4,"scale":"major"},"tracks":[{"id":"ta","name":"Pad","kind":"inst","color":"#7a8bff","vol":0.8,"pan":0,"inst":{"preset":"saw"},"sends":{},"lanes":[],"clips":[],"fx":[{"id":"ks","type":"kstone","on":true,"p":{"kv":1,"src":"song"}}]},
+       {"id":"tb","name":"Ghost chords","kind":"inst","color":"#5fd08a","vol":0.8,"pan":0,"inst":{"preset":"saw"},"sends":{},"lanes":[],"fx":[],"clips":[{"id":"c1","start":0,"len":4,"off":0,"notes":[{"id":"n1","p":60,"s":0,"l":4,"v":0.8}]}]}]})",
+       out + "/keystone0.421");
+  App a(out, out + "/keystone0.421", 2400);
+  a.app->arrangement()->selectTrack(0);
+  a.settle();
+  auto sent = [&](const char* k) { return fm::scene::build(a.song()->value()).get("nodes").at(0).get("fx").at(0).get("p").get(k); };
+  auto click = [&](SkPoint p) {
+    a.app->pointer({PointerEvent::Move, p.x(), p.y()});
+    a.app->pointer({PointerEvent::Down, p.x(), p.y(), 0, 1, 0});
+    a.app->pointer({PointerEvent::Up, p.x(), p.y(), 0, 1, 0});
+    a.settle(0.4);
+  };
+  check(sent("kp").num() == 2906, "Keystone: the scene has the song's key (E major)");
+  const int loads = (int)a.app->arrangement()->stats.loads;
+  a.app->arrangement()->pianoRoll()->onKey(9, "minor");
+  a.settle(0.4);
+  check(sent("kp").num() == 2741 && (int)a.app->arrangement()->stats.loads > loads, "Keystone: another key for the song goes to the engine at once (A minor)");
+  a.png("fx-keystone.png");
+  auto* K = a.dock()->chain()->panel("ks")->picture();
+  const SkRect w = K->winRect();
+  const float sx = w.width() / K->bounds().width(), sy = w.height() / K->bounds().height();
+  const size_t steps = a.song()->history().undoSteps().size();
+  click({w.left() + (12 + 2.5f * (K->bounds().width() - 24) / 12) * sx, w.top() + (K->bounds().height() - 15) * sy});
+  check(a.param(0, 0, "src").str() == "scale" && a.param(0, 0, "root").str() == "2" && a.param(0, 0, "scale").str() == "minor" && sent("kp").num() == 1717, "Keystone: a click on D in its picture keeps D minor");
+  check(a.song()->history().undoSteps().size() == steps + 1, "Keystone: that click is one step to undo");
+  a.png("fx-keystone-own.png");
+  // the Mixer's "+ Add" list: the LFO Shaper needs its curve to do anything
+  auto* A = a.app->arrangement();
+  if (A->mixer()->hidden()) A->toggleMixer();
+  a.settle(0.4);
+  A->mixer()->openAddEffect(1, {500, 200});
+  a.settle(0.3);
+  ui::View* tile = nullptr;
+  std::function<void(ui::View*)> find = [&](ui::View* v) { if (v->tip == "LFO Shaper") tile = v; for (auto& k : v->children()) find(k.get()); };
+  if (A->mixer()->lastLayer) find(A->mixer()->lastLayer);
+  check(tile != nullptr, "the Mixer's add list has the LFO Shaper");
+  if (tile) click({tile->winRect().centerX(), tile->winRect().centerY()});
+  check(a.param(1, 0, "pts").size() == 3, "an LFO Shaper added in the Mixer starts with its curve, as one added in the dock");
 }
 
 // the LFO Shaper's curve is drawn on its picture and goes to the song (p.pts, what the engine plays)
@@ -1616,6 +1698,8 @@ int main(int argc, char** argv) {
     testPictureControls(out);
     testShaperCurve(out);
     testFxSteps(out);
+    testChordKeys(out);
+    testKeystone(out);
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;
   }
@@ -2676,6 +2760,8 @@ int main(int argc, char** argv) {
   if (gEngine <= 0) testPictureControls(out);
   if (gEngine <= 0) testShaperCurve(out);
   if (gEngine <= 0) testFxSteps(out);
+  if (gEngine <= 0) testChordKeys(out);
+  if (gEngine <= 0) testKeystone(out);
   // ---- an own preset of a Sampler keeps its sample, for every song
   if (gEngine <= 0) {
     fs::remove_all(out + "/state");

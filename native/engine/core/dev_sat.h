@@ -206,6 +206,7 @@ struct Core : Processor {
                 double acc[4] = {0, 0, 0, 0};
                 if (wetOn) for (int b = 0; b < nb; b++) {
                     const double u = g[b].c * xb[b] + bias.c, gn = nn[b].c * cc[b].c;
+                    if (const double au = u < 0 ? -u : u; au > drWin) drWin = au;   // the display report, read only
                     const double f = xf[b];
                     const int mb = m[b], pb = pm[b]; Ad& ad = S.ad[b]; Ad& ao = S.ao[b];
                     auto sh = [&](double v) { double q = ad.tick(mb, v); if (f > 0) q += (ao.tick(pb, v) - q) * f; return q * gn; };
@@ -238,6 +239,7 @@ struct Core : Processor {
                 (k ? oR : oL)[i] = (float)y;
             }
         }
+        if ((drCnt += n) >= 512) { drCnt = 0; drPk = std::isfinite(drWin) ? drWin : 0; drWin = 0; drSeq++; }
         if (!std::isfinite(oL[n ? n - 1 : 0]) || !std::isfinite(oR[n ? n - 1 : 0])) {   // never let a NaN stick in the state
             for (auto& c : ch) c = Chan();
             for (int b = 0; b < 3; b++) for (auto& c : ch) c.ad[b].F = FN(m[b], 0);
@@ -246,6 +248,10 @@ struct Core : Processor {
     }
     void flushTiny() override { for (auto& c : ch) c.flushAll(); }
     std::vector<std::pair<std::string, double>> meters() const override { return {{"bands", (double)nb}, {"hq", os == 4 ? 1.0 : 0.0}, {"os", (double)os}}; }
+    // the display report (the Mixer's live sign): how hard the sound is pushed into the curves (the peak going into them over the
+    // last 512 frames, of the band pushed hardest; a curve bends from about 1 on), and the Mix
+    double drWin = 0, drPk = 0; int drCnt = 0; uint32_t drSeq = 0;
+    int drRead(float* o, uint32_t& seq) const override { seq = drSeq; o[0] = (float)drPk; o[1] = (float)mix.c; return 2; }
 };
 
 struct Saturate : Core { explicit Saturate(RenderContext& c) : Core(c, false) {} };
