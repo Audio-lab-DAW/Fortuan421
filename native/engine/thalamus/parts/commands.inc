@@ -71,7 +71,7 @@ static void startEngine() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.76\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"ping\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.77\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"ping\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
@@ -230,6 +230,7 @@ static bool commandLine(const std::string& line) {
     else if (c == "hear") say(re + hearCmd(m) + "}");   // task NTE, Sing to notes
     else if (c == "monitor") say(re + monitorCmd(m) + "}");   // alengine 0.17, input monitoring
     else if (c == "vxin") say(re + monitorCmd(m, true) + "}");   // task NP 25 (alengine 0.89): monitoring with mode "add"
+    else if (c == "early") say(re + earlyCmd(m) + "}");   // sound from before Record (parts/early.inc)
     else if (c == "retro") say(re + retroCmd(m) + "}");   // task NP 26 (alengine 0.98): the Capture panel's sound buffer
     else if (c == "rectest") {   // alengine 0.16: tests only (AL_REC_TEST=1): hold the input back for holdMs (a stall)
         double ms = 0; std::string e;
@@ -328,6 +329,7 @@ static bool commandLine(const std::string& line) {
         if (m.flag("on")) { C.watch = -1; C.watchIn = 0; C.watchOut = 0; C.watch = k; say(re + "\"ok\":true}"); }
         else { const bool was = C.watch.exchange(-1) == k; say(re + "\"ok\":" + tf(was) + ",\"in\":" + jnum(was ? C.watchIn.load() : 0) + ",\"out\":" + jnum(was ? C.watchOut.load() : 0) + "}"); }
     }
+    else if (c == "difference") say(re + dfCmd(m) + "}");   // hear only what an effect changes (parts/difference.inc)
     else if (c == "params") say(re + queueParams(m.str("list"), (uint64_t)std::max(0.0, m.num("seq", 0))) + "}");   // task NB, live knobs
     else if (c == "play") {
         double beat = 0, inMs = 0; std::string e;

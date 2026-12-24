@@ -162,6 +162,11 @@ class FileServices {
   VoiceIn* voice() { return fVoice.get(); }                // Sing Synth, Mouth Kit and Cortex on the microphone
   bool punching() const;                  // Record keeps only what lies between the locators (rec.punch)
   void syncMonitor(bool force = false);   // tells the engine which tracks hear the input (sent only when it changed)
+  // ---- sound from before Record (early.cpp)
+  void syncEarly();                       // tells the engine which armed inputs to keep, and for how long (sent only when it changed)
+  void keepPlayed();                      // what the armed tracks just heard becomes clips
+  int earlySeconds() const;               // the setting rec.early, 0 = off
+  std::string earlyLine() const { return fEarlySent; }  // tests
   const NoteRec& noteTake() const { return fNotes; }
   std::string monitorLine() const { return fMonSent; }  // tests
   bool recording() const { return fRec != RecOff; }
@@ -208,6 +213,10 @@ class FileServices {
   void endRecord(int audioTakes, int firstTrack, const std::string& err);
   void placeTakes(const frame::Json& takes, int& n, int& first, std::string& err);
   void drawTake(SkCanvas* c, const SkRect& area);
+  std::string armedInputs() const;                             // the armed audio tracks as the engine's list, "" = none
+  void hideEarly(const std::string& clip, double seconds);     // the first seconds of its recording go left of the clip's start
+  std::string fEarlySent, fEarlyWhy;                           // what the engine was told; why it keeps nothing
+  double fEarly = 0; std::string fEarlyClip;                   // this recording: the most seconds from before Record, and that clip
   void resetOptions();
   void recChanged();
   std::vector<std::string> fRecAudio, fRecNotes;  // track ids of this recording ("new" = an audio track made with the take)

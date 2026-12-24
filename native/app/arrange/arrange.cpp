@@ -2085,6 +2085,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
         if (k.start + k.len < b0 || k.start > b1) continue;
         drawClip(c, x, (int)i, (int)j, y, h);
       }
+      if (!fS->sel.empty()) for (size_t j = 0; j < t.clips.size(); ++j) if (t.clips[j].early > 0) drawEarly(c, x, (int)i, (int)j, y, h);
       if ((int)i == tabTrack && !fS->isHeld((int)i)) drawTabs(c, x, tabTrack, tabClip);  // over the clips beside it
       if (!fS->isHeld((int)i)) drawBlends(c, x, (int)i);
     }

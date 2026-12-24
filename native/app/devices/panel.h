@@ -91,6 +91,8 @@ struct DeviceHost {
   std::function<void(const std::string& id)> change;       // the rail's Change button: try other devices in this place
   std::function<std::vector<ui::MenuItem>(const std::string& id)> modeItems;  // a merged device's modes (family.h)
   std::function<void(const std::string& id)> fair;           // Alt + click on an effect's on/off: fair compare
+  std::function<void(const std::string& id)> difference;     // hear only what this effect changes, or the song again (difference.cpp)
+  std::function<bool(const std::string& id)> differs;        // is it this one that is heard so?
   std::function<void(bool inst)> browse;                    // "+ Add effect" / instrument swap: open the browser
   // a "+" between two devices: choose a device for this place. note = a note effect (before the instrument); before = the
   // effect it comes in front of, "" = the end of its part of the chain; plug = only the plug-ins show
@@ -250,7 +252,7 @@ class PictureView : public ui::View {
 // a small icon button (power, Map, fold, remove, preset arrows)
 class IconButton : public ui::View {
  public:
-  enum Icon { Power, Map, Fold, Close, Prev, Next, Plus, Picture, Sliders, Trash, Pin, Mods, Change, Remotes, Similar, Save };
+  enum Icon { Power, Map, Fold, Close, Prev, Next, Plus, Picture, Sliders, Trash, Pin, Mods, Change, Remotes, Similar, Save, Difference };
   IconButton(Icon i, std::function<void()> click, std::string tip);
   bool on = false;
   bool shift = false;  // Shift was down at the click
@@ -370,6 +372,7 @@ class DevicePanel : public ui::View {
   void eachDial(const std::function<void(const std::string& key, const ui::View*)>& f) const;  // the ones that show
   GainFader* gain() const { return fGain; }  // null: a MIDI device, it has no sound of its own
   // the dials' lane dots and modulation ranges. moving: only the ones that move, on the page that shows (while the song plays)
+  void setDifference(bool on);  // its Difference button is lit
   void updateLooks(bool moving);
   bool modsMove() const { return fModsMove; }  // after updateLooks: a shown dial has a modulator whose place can be drawn
   uint64_t looksAsked = 0;
@@ -553,7 +556,7 @@ class DevicePanel : public ui::View {
   void remoteMenu(int slot, SkPoint at);
   void remotePageMenu(int page, SkPoint at);
   View* fRc = nullptr;
-  IconButton* fRcBtn = nullptr;
+  IconButton *fRcBtn = nullptr, *fDiffBtn = nullptr;
   RemoteMap* fRcOver = nullptr;
   std::vector<RemotePage> fRcFirst;             // what it starts with: the device's first dials
   std::array<ui::Dial*, 8> fRcDials{};

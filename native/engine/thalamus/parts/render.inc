@@ -204,7 +204,7 @@ static void renderProject(float* L, float* R, int frames) {
             const float tgt = audible ? 1.f : 0.f;
             for (int i = 0; i < frames; i++) {
                 if (E.qRead >= E.qFill) { monFetch(g); if (applyAutoStand(g, std::max(0LL, pf))) E.modQ++;   // task VE7: the hand's base, the macros, an idle graph's sources
-                    ovsQuantum(g, pf, keep); E.qRead = 0; E.qFill = g->quantum; if (!audible) E.keepQuanta++; }   // task OVS: the nodes that can sound
+                    ovsQuantum(g, pf, keep); dfHear(g, nullptr, g->quantum); E.qRead = 0; E.qFill = g->quantum; if (!audible) E.keepQuanta++; }   // task OVS: the nodes that can sound
                 if (E.liveGain != tgt) E.liveGain = tgt > E.liveGain ? std::min(1.f, E.liveGain + 1.f / 64) : std::max(0.f, E.liveGain - 1.f / 64);
                 L[i] = E.qL[E.qRead] * E.liveGain; R[i] = E.qR[E.qRead] * E.liveGain; E.qRead++;
             }
@@ -283,6 +283,7 @@ static void renderProject(float* L, float* R, int frames) {
             applyClips(g, pf, 1, nullptr);   // task NB launch
             monFetch(g);
             g->renderLive((size_t)pf, E.cbLive.data(), E.cbSrcL.data(), E.cbSrcR.data(), E.qL.data(), E.qR.data());
+            dfHear(g, &sl, sl.n);
             E.tbR.store(r + 1, std::memory_order_seq_cst);
             { const uint64_t nap = E.tbNap.load(std::memory_order_seq_cst); if (nap && r + 2 >= nap && E.tbNap.exchange(0, std::memory_order_seq_cst)) E.tbSem.post(); }   // enough room again: the playback thread goes on
             E.qRead = 0; E.qFill = sl.n;
@@ -295,7 +296,7 @@ static void renderProject(float* L, float* R, int frames) {
             applyAuto(g, pf);   // task NB, automation in the engine
             applyClips(g, pf, 0, nullptr);   // task NB launch
             monFetch(g);        // task NB, input monitoring
-            g->renderQuantum((size_t)pf, E.qL.data(), E.qR.data());
+            g->renderQuantum((size_t)pf, E.qL.data(), E.qR.data()); dfHear(g, nullptr, g->quantum);
             E.qRead = 0; E.qFill = g->quantum;
             if (la >= 0 && lb > la && pf < lb && pf + g->quantum > lb) E.qFill = (int)(lb - pf);   // the loop's end, to the frame
             E.playFrame.store(pf + E.qFill, std::memory_order_relaxed); E.projQuanta++; E.modQ++;

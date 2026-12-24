@@ -451,6 +451,7 @@ bool ArrangeScreen::save(std::string* errOut) {
   if (!fSong) return false;
   std::string err;
   bool ok = fSong->save("", err);
+  if (ok && onSaved) onSaved();
   if (errOut) *errOut = err;
   if (window()) window()->notify(ok ? "Saved " + fm::pf::baseOf(fSong->path) : "Could not save: " + err, ok ? 1 : 3);
   refreshButtons();

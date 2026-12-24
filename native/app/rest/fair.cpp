@@ -9,6 +9,7 @@
 
 #include "arrange/arrange.h"
 #include "devices/catalog.h"
+#include "devices/dock.h"
 #include "devices/song_link.h"
 #include "rest/mixstore.h"
 #include "rest/mixwin.h"
@@ -144,6 +145,22 @@ void installFair(AppCore& app, Reg& C) {
     const int t = ap->arrangement()->selTrack;
     if (t < 0 || t >= (int)S->tracks.size() || S->tracks[t].fx.empty()) { ap->ui().notify("The selected track has no effect to compare", 2); return; }
     fairCompare(*ap, t, S->tracks[t].fx.back().id);
+  });
+  C("fx.difference", "Difference: hear only what the selected track's last effect changes, or the song again", "Edit", "delta difference listen effect only wet dry change adds takes away", [ap] {
+    song::Song* S = songOf(*ap);
+    if (!S) return needSong(*ap);
+    dev::DevicesDock* D = ap->devicesDock();
+    if (D->differs()) { D->endDifference(); ap->ui().notify("You hear the song again", 0); return; }
+    const int t = ap->arrangement()->selTrack;
+    std::string fx;
+    if (t >= 0 && t < (int)S->tracks.size())
+      for (const auto& f : S->tracks[t].fx) if (const auto* d = dev::Catalog::get().fx(f.type); !(d && d->midi)) fx = f.id;
+    if (fx.empty()) { ap->ui().notify("The selected track has no effect to listen to", 2); return; }
+    if (D->hidden()) { ap->ui().notify("Open the arrangement first: the button that ends it is on the effect", 0); return; }
+    D->setFolded(false);
+    D->showClip(false);
+    D->setTrack(t);
+    D->listenDifference(fx);
   });
   C("fx.fairOff", "End fair compare: switch the compared device back on", "Edit", "compare bypass end", [ap] {
     song::Song* S = songOf(*ap);

@@ -98,6 +98,7 @@ struct Clip {
   bool tied = false;       // there are others with this tie in the song
   bool lock = false;       // locked by the user (c.lock)
   bool held = false;       // locked, or tied to a clip that is: nothing moves, trims, cuts or deletes it
+  double early = 0;        // recorded with sound from before Record: this many seconds at its recording's start (c.early, files/early.cpp)
   double cut = 0;          // launcher copies only: beats cut off the front (a render of the clip starts that much later)
 };
 
