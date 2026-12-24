@@ -170,6 +170,15 @@ split at hits and crop were already there), `window:bncWin`, `window:cdmWin`.
 - The selected clips are one block (from the first start to the last end). A repeated clip goes with all its repeats. Linked copies, repeats and clips warped together that are not in the block are no longer shared with it.
 - A warped clip's recording ends on its last marker: `contentEnd` in `song/edit.cpp`, for resizing.
 
+## Slipping (Shift+Alt and drag on a clip, 24 Dec 2026)
+
+- Ilja: Shift+Option and drag moves what is in a clip, as in Ableton Live, audio and MIDI; with a time range only the part inside it. The clip keeps its place and length.
+- `Song::openSlip` / `slipClips` (`song/edit.cpp`): only `off` changes (and `rgO` of repeats), always counted from the press; envelopes move with the content. Audio stays within its recording; a clip that plays all of it has no room, and a message says so. Notes go any distance, a MIDI clip's `off` may be below 0.
+- All selected clips when the pressed one is selected; all repeats of a repeated clip. It goes in grid steps from where it was; Cmd (Ctrl on Windows) held too: freely.
+- In a range (`ArrTimeline::slipOpen` in `arrange/range.cpp`) the clips are cut at its edges when the drag begins; cuts and slip are one undo step.
+- Shift+Alt was the linked copy: that is Shift+Cmd / Ctrl-drag now. Copying a time range is Cmd / Ctrl-drag.
+- Test: `fortuan_native_clip_menu_test --only slip`.
+
 ## Join clips
 
 - Two or more clips of a track picked: the clip menu's first entry is "Join 3 clips and fill the gaps" (or "into one" when they touch). The same as Cmd+J, Edit > Join Clips and Fill the Gaps, and the Glue tool (`ArrangeScreen::glueIds`). With one clip picked the menu has "Join with the next clip".
