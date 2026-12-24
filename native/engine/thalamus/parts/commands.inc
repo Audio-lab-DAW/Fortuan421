@@ -278,13 +278,15 @@ static bool commandLine(const std::string& line) {
                  ",\"ageUs\":" + std::to_string((long long)std::llround(age * 1e6)) + ",\"latencyFrames\":" + std::to_string(lat) + ",\"rate\":" + jnum(rate) + "}");
     }
     else if (c == "listen") {   // task NP 15b (alengine 0.62): the listening stage on what the project plays
-        const int md = al::np::listenMode(m.has("mode") ? m.str("mode") : std::string("stereo")); const double bal = m.num("bal", 0); double npCe = NAN;
+        const int md = al::np::listenMode(m.has("mode") ? m.str("mode") : std::string("stereo")); const double bal = m.num("bal", 0); double npCe = NAN, npTr = 0;
         if (md < 0) say(re + "\"ok\":false,\"error\":\"mode is stereo, mono, side, sub or small\"}");
         else if (!std::isfinite(bal) || bal < -100 || bal > 100) say(re + "\"ok\":false,\"error\":\"bal is -100 to 100\"}");
         else if (!al::np::ceilParse(m.has("ceil"), m.str("ceil"), npCe)) say(re + "\"ok\":false,\"error\":\"ceil is -24 to 0 dB (null or left out: off)\"}");   // task NP 18
+        else if (!al::np::trimParse(m.has("trim"), m.str("trim"), npTr)) say(re + "\"ok\":false,\"error\":\"trim is -24 to 0 dB (left out: none)\"}");   // Mixer part 3: Match loudness
         else { NPL.want.store(al::np::listenPack(md, m.flag("mono"), m.flag("swap"), m.flag("dim"), m.flag("dc"), (int)std::lround(bal)));
+               NPL.trimWant.store((int)std::lround(npTr * 100));
                NPL.ceilWant.store(std::isfinite(npCe) ? (int)std::lround(npCe * 100) : al::np::kCeilOff);   // task NP 18 (alengine 0.65): the safety ceiling
-               NPL.changes++; say(re + "\"ok\":true,\"word\":" + std::to_string(NPL.want.load()) + ",\"ceil\":" + (std::isfinite(npCe) ? jnum(npCe) : std::string("null")) + "}"); } }
+               NPL.changes++; say(re + "\"ok\":true,\"word\":" + std::to_string(NPL.want.load()) + ",\"ceil\":" + (std::isfinite(npCe) ? jnum(npCe) : std::string("null")) + ",\"trim\":" + jnum(npTr) + "}"); } }
     else if (c == "tone") {   // Settings > Audio: the test tone
         const int ty = al::np::toneType(m.has("type") ? m.str("type") : std::string("sine")); const double hz = m.num("hz", 447), db = m.num("db", -24);
         if (ty < 0) say(re + "\"ok\":false,\"error\":\"type is sine, sweep, pink, white or lr\"}");
@@ -299,7 +301,7 @@ static bool commandLine(const std::string& line) {
         const double p = m.num("pair", 0);
         if (!(p >= 0 && p <= 31)) say(re + "\"ok\":false,\"error\":\"pair is 0 to 31\"}");
         else { al::outPair() = (int)p; const int n = E.dev ? deviceInfo(E.dev).outChannels : 0; say(re + "\"ok\":true,\"pair\":" + std::to_string((int)p) + ",\"there\":" + tf(((int)p + 1) * 2 <= n || p == 0) + ",\"channels\":" + std::to_string(n) + "}"); } }
-    else if (c == "listenstate") say(re + "\"ok\":true,\"word\":" + std::to_string(NPL.want.load()) + ",\"ceil\":" + std::to_string(NPL.ceilWant.load()) + "}");   // what the listening stage was told last (checks)
+    else if (c == "listenstate") say(re + "\"ok\":true,\"word\":" + std::to_string(NPL.want.load()) + ",\"ceil\":" + std::to_string(NPL.ceilWant.load()) + ",\"trim\":" + std::to_string(NPL.trimWant.load()) + "}");   // what the listening stage was told last (checks)
     else if (c == "running") {   // Settings > Audio, "Running now": the device part of 'status' only, cheap enough for twice a second
         std::lock_guard<std::mutex> g(E.devLock); const DeviceInfo d = E.dev ? deviceInfo(E.dev) : DeviceInfo(); const int f = al::outFirst(d.outChannels);
         say(re + "\"ok\":true,\"open\":" + tf(E.isOpen.load()) + ",\"device\":" + jstr(d.name) + ",\"uid\":" + jstr(d.uid) + ",\"rate\":" + jnum(d.rate) + ",\"songRate\":" + jnum(E.graph ? E.graph->sr : 0) + ",\"buffer\":" + std::to_string(d.buffer)

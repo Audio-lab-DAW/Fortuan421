@@ -28,7 +28,8 @@ bool MixerOpts::* flagOf(const std::string& id) {
       {"mixer.cables", &MixerOpts::cables}, {"mixer.showPeak", &MixerOpts::peak}, {"mixer.showValue", &MixerOpts::value},
       {"mixer.showPan", &MixerOpts::pan}, {"mixer.showButtons", &MixerOpts::buttons}, {"mixer.showScale", &MixerOpts::scale},
       {"mixer.channelNumber", &MixerOpts::number}, {"mixer.showReduction", &MixerOpts::reduction}, {"mixer.levelWells", &MixerOpts::meters},
-      {"mixer.compact", &MixerOpts::compact}, {"mixer.peakHold", &MixerOpts::peakHold}};
+      {"mixer.compact", &MixerOpts::compact}, {"mixer.peakHold", &MixerOpts::peakHold},
+      {"mixer.notes", &MixerOpts::notes}, {"mixer.clashMarks", &MixerOpts::clashMarks}};
   auto it = m.find(id);
   return it == m.end() ? nullptr : it->second;
 }
@@ -214,7 +215,7 @@ class MixerMenu : public View {
     for (int k : {0, 1}) {
       LookTile* q = r->add<LookTile>(k ? "tool.b" : "tool.a", k ? "Mix B" : "Mix A", 52.f);
       q->tip = "Two mixes of the same song: volume, pan, mute and solo";
-      q->on = [p = fP, k] { return p->mixAB() == k; };
+      q->on = [p = fP, k] { return !p->blind() && p->mixAB() == k; };
       q->click = [this, k] { fP->switchMix(k); };
     }
     for (int k : {0, 1}) {  // the one that copies the mix that is on
