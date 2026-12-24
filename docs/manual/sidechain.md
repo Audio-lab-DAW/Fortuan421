@@ -6,6 +6,10 @@ Sidechain is Fortuan's **beat-synced pumping and volume-ducking effect** — sim
 
 (Source of every name, range, and default below: `FXDEF.side`, `FXPRE.side`, `FXSPEC.side`, `FXXTRA.side`, `mkFx2`, `vizSide`, `HND.side`, `vizHelp.side`, `DVDOCK`/`DVPIC`, `DVSTART.side`, `sbsDuck`, and `abxOpts` in `index.html`, plus `al::side::Side` in `native/engine/core/dev_side.h`. The recipes are starting points to judge by ear.)
 
+## In Fortuan (the native app, from 1.852)
+- While the song plays, a white dot runs along the curve, and the amber line above it shows how much is turned down right now, with the number in the corner.
+- The rest of this guide was written for the old web app; what it says about the panel can look different here.
+
 ## The idea in one minute
 1. **Add Sidechain and match the rhythm to your groove:**
    - **From the Devices panel or Mixer:** click **＋ Add effect** → **Dynamics** → **Sidechain**. A new Sidechain opens on **Pump > Classic pump** (`Rate 1/4`, `Depth 80 %`, `Shape 45 %`), so a four-on-the-floor kick groove starts pumping immediately.
