@@ -40,6 +40,11 @@
 #include "song/engine.h"
 #include "song/arrange_time.h"
 #include "song/knobs.h"
+#include "keyboard/key_piano.h"
+#include "midiwin/midiwin.h"
+#include "pianoroll/extras.h"
+#include "song/song_key.h"
+#include "song/voice_split.h"
 #include "song/shape.h"
 #include "ai/ai.h"
 #include "pianoroll/piano_roll.h"
@@ -1692,6 +1697,7 @@ void testPitch(Rig& R) {
   R.A->setTool(ui::ArrangeScreen::Tool::Pointer);
 }
 #include "clip_dock_checks.h"
+#include "key_voice_checks.h"
 }  // namespace
 
 #include "tests/names_notes_checks.h"  // rename several, notes, screens, do that again
@@ -2765,10 +2771,12 @@ int main(int argc, char** argv) {
     if (only.empty() || only == "ranges") testRanges(R);
     if (only.empty() || only == "versions") testVersions(R);
     if (only.empty() || only == "slices") testLongSlices(R);
+    if (only.empty() || only == "key") testKey(R);
+    if (only.empty() || only == "voices") testVoices(R);
     if (only.empty() || only == "names") testNames(R);
     if (only == "join") testJoin(R);
     else if (only == "warp") { testWarpTools(R); testWarpLive(R); }
-    else if (only != "generate" && only != "slices" && only != "stretch" && only != "slip" && only != "moves" && only != "ranges" && only != "versions" && only != "names") testDock(R);
+    else if (only != "generate" && only != "slices" && only != "stretch" && only != "slip" && only != "moves" && only != "ranges" && only != "versions" && only != "names" && only != "key" && only != "voices") testDock(R);
     if (only.empty() || only == "generate") testGenerate(R);
   }
   std::printf("%d checks, %d failed\n", gChecks, gFails);

@@ -768,6 +768,12 @@ class Song {
   std::vector<int> trackBlock(int track) const;                       // the track and, for a group, everything in it
   bool editTracks(const std::vector<int>& ts, const char* label, const std::function<void(fm::Value&)>& f);
   std::vector<std::string> duplicateTracks(const std::vector<int>& ts);  // each copy right after its track; the new ids
+  // The whole song to another key (song/song_key.h): `to` = where these tracks' count of half steps goes, `total` = the song's;
+  // other tracks stay. live = a step of a drag. apart, at its end: the tracks that moved away from the others, whose linked
+  // copies on tracks that stayed become a family of their own.
+  bool moveKey(const std::map<std::string, int>& to, int total, bool live, const std::set<std::string>* apart = nullptr);
+  // One track per voice of the picked MIDI clips (song/voice_split.h), below their tracks; the new clips' ids
+  std::vector<std::string> splitVoices(const std::vector<std::string>& ids, const struct VoiceSplit& how);
   bool groupTracks(const std::vector<int>& ts, std::string* id = nullptr);
   bool ungroup(int track);                                           // the group goes, its tracks stay
   bool leaveGroup(int track);

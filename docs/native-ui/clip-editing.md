@@ -217,3 +217,12 @@ Test: `fortuan_native_clip_menu_test --only moves`.
 
 ## Chop, copies and hearing one clip (24 Dec 2026)
 Cmd / Ctrl+E held with Up / Down, the Pencil's drags and the Listen tool: arrangement.md, "Quick moves of tools and mouse".
+
+## Split into tracks (24 Dec 2026)
+
+`clip.splitVoices`, in the right-click menu of a MIDI clip, for all selected MIDI clips (song/voice_split.h, rest/voice_window.cpp).
+
+- Per voice: the top note of what sounds goes to High, the lowest to Low, those between move as little as they can. Notes struck within 0.12 beats belong together, a shorter overlap is legato, a held note keeps its voice. As many voices as sound at once (up to 6), or fewer.
+- Per drum: a track per key, named by its pad. Offered first on drum tracks.
+- The new tracks lie below, each a copy of the track with its instrument, effects and automation. The first clips stay muted, or go; the choice is kept (`clip.splitVoices.first`).
+- Step clips become notes, linked copies are linked again voice by voice, takes and versions stay with the first track. One undo step. Frozen tracks are left out.

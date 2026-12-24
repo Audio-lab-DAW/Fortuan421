@@ -84,6 +84,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Join Clips and Fill the Gaps (Ctrl+J) `clip.glue`
 - Bounce (Ctrl+B) `edit.bounce`
 
+- Song Key… `song.key`
 - Time
   - Insert Time (a Gap the Size of the Range) (Ctrl+I / Ctrl+Shift+P) `time.insert`
   - Delete Time (the Range, Closing the Gap) (Ctrl+Shift+Delete / Shift+Backspace) `time.delete`
@@ -146,6 +147,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Rename Track `track.rename`
 - Note on the Track… `track.note`
 - Track Colour… `track.colour`
+- Split Stereo Pan `track.splitPan`
 
 - Group Tracks (Ctrl+G) `track.group`
 - Ungroup (Ctrl+Shift+G) `track.ungroup`
@@ -154,6 +156,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 
 - Mute `track.mute`
 - Solo (S) `track.solo`
+- Solo Only This, and Back `track.soloOnly`
 - Clear Every Solo `track.clearSolos`
 - Arm for Recording (C) `rec.arm`
 - Disarm All Tracks `rec.disarmAll`
@@ -237,6 +240,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Open in the Piano Roll `view.pianoRoll`
   - Generate Notes… `note.generate`
   - Sing to Notes… `note.sing`
+  - Split into Tracks (by Voice or Drum)… `clip.splitVoices`
   - Chance, Ratchet and Condition… `note.chance`
   - Slide and Pressure… `note.expr`
   - Quantize the Notes (Ctrl+U / Q) `note.quantize`
@@ -318,6 +322,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 
 - Mixer (Ctrl+Alt+M / Shift+M) `view.mixer`
 - Customise the Mixer's Channels… `mixer.customise`
+- Performance Impact `mixer.impact`
 
 - Mix Snapshots `mix.snaps`
 - VCA Faders `mix.vca`
@@ -473,6 +478,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 
 ## Help
 
+- Tips… `help.tips`
 - Lessons… `help.lessons`
 - Guided Tour `help.tour`
 - Tutorial Mode (F1) `help.tutorial`

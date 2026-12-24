@@ -183,7 +183,7 @@ std::string ArrTimeline::hintAt(SkPoint p) const {
   if (tool == T::Warp && !c.midi) return "Drag: move the warp marker under the pointer, or set a new one there · Right-drag: pick several, they slide together · Shift: slide the piece between two markers · Double-click: new marker · Alt: off the grid";
   if (tool == T::Pitch && !c.midi) return "Drag: change the clip's pitch";
   return std::string("Drag: move · Shift: copy · Shift+Alt: slip what is in it · Shift+Alt+Mod: rotate it · Shift+Mod: linked copy · Alt: click to cut, drag off the grid · Mod: add to the selection · Double-click: ") +
-         (c.midi ? "edit the notes" : "edit the audio") + " · Right-click: menu";
+         (c.midi ? "edit the notes · Right-click: menu, also Split into tracks" : "edit the audio · Right-click: menu");
 }
 
 // ---- track headers
