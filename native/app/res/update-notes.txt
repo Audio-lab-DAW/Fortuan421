@@ -13,6 +13,7 @@ v1.848 Take the missing pictures works fully out of sight.
 v1.848 Step FX: pull a step up or down anywhere in its bar. A click still switches it on and off.
 v1.848 Effects show the name of their preset again after you open a song.
 v1.848 Each save keeps one set of backups, in the “song backups” folder, as many as Settings says. The second folder (named after the song) gets no new files; you can delete it.
+v1.847 Ref pressed while the song plays is matched to the mix as it sounds. Before, a quiet mix could get a reference that was far too loud.
 v1.847 The Mixer has a Focus view: thin channels, and the selected one large, with its picture, effects, sends, pan, width and note. Switch between Console and Focus on the Mixer's pill.
 v1.847 The Mixer's settings menu is compact: click a part of the small channel to show or hide it, and pick faders and pictures from drop-downs that show them.
 v1.847 Channel names can stand at the bottom of the Mixer, and the effects in a channel have five looks.

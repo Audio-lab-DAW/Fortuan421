@@ -133,6 +133,8 @@ struct Run {
   double t0 = 0, off = 0, len = 0;                  // the sounding reference: it was at `off` at the time t0
   std::string msg;
   const void* song = nullptr;
+  double live = -99;                                // the mix as it sounded when a reference was switched on (LUFS), -99 = not known
+  double backAt = -1e9;                             // when the mix came back: the Master's short-term loudness still holds the reference for 3 s
 };
 Run& run() { static Run r; return r; }
 
@@ -169,7 +171,11 @@ FileP fileOf(const std::string& path) {
 std::string pathOf(const Value& r) { return std::string(r.get("path").str()); }
 
 // ---- the loudness they are brought to
-struct Target { double v = -14; std::string kind = "mix", text; bool unmeasured = false; };
+// The mix itself is measured by rendering it, which waits while the song plays. Until then the reference is matched to the
+// mix as it sounds (`live`: the Mixer's own measure of the mix that is on, else the Master's short-term loudness, else its
+// momentary one). Only with none of them is -14 LUFS assumed: a quiet mix then gets a reference that is far too loud
+// (hands-on test of 1.845: 17 dB).
+struct Target { double v = -14; std::string kind = "mix", text; bool unmeasured = false, live = false; };
 Target target(const song::Song& S) {
   Target t;
   const Value T = S.value().get("refT");
@@ -177,7 +183,11 @@ Target target(const song::Song& S) {
   if (t.kind == "a") { t.v = -14; t.text = "-14 LUFS"; }
   else if (t.kind == "b") { t.v = -9; t.text = "-9 LUFS"; }
   else if (T.get("mix").isNum()) { t.v = T.get("mix").num(); t.text = "the mix, " + fmt("%.1f LUFS", t.v); }
-  else { t.unmeasured = true; t.text = "-14 LUFS (the mix is not measured yet)"; }
+  else if (run().song == &S && run().live > -70) {
+    t.unmeasured = t.live = true;
+    t.v = std::round(run().live * 10) / 10;
+    t.text = "the mix as it plays, " + fmt("%.1f LUFS", t.v);
+  } else { t.unmeasured = true; t.text = "-14 LUFS (the mix is not measured yet)"; }
   return t;
 }
 void setTarget(AppCore& app, const char* k, Value v) {
@@ -265,8 +275,20 @@ void select(AppCore& app, int i, bool standing) {
   Run& r = run();
   song::Song* S = songOf(app);
   if (!S || i >= (int)refList(*S).size()) return;
+  if (r.song != S) r.live = -99;
   r.song = S;
   r.msg.clear();
+  if (i >= 0 && r.act < 0) {  // from the mix to a reference: how loud the mix sounds right now
+    ui::ArrangeScreen* A = app.arrangement();
+    const ui::MixerPanel* M = A->mixer();
+    double l = M && !M->hidden() ? M->mixLufs(M->mixAB()) : -99;
+    if (l <= -70 && A->playing() && app.ui().now() - r.backAt > 3.2) {
+      l = A->masterNow().lufsS;
+      if (l <= -70) l = A->masterNow().lufsM;  // the first seconds of playing: the short-term measure is not there yet
+    }
+    if (l > -70) r.live = l;
+  }
+  if (i < 0 && r.act >= 0) r.backAt = app.ui().now();
   if (i >= 0 && !fileOf(pathOf(refList(*S)[(size_t)i]))) { app.ui().notify("Can't read " + std::string(refList(*S)[(size_t)i].get("name").str()), 3); return; }
   if (i >= 0) r.last = i;
   r.act = i;
@@ -322,7 +344,7 @@ class RefWin : public Sheet {
     const Target t = target(*songOf(fApp));
     const std::string m = fAsk ? MixStore::of(fApp).status() : "";
     if (!m.empty()) return m;
-    return t.kind != "mix" ? "" : t.unmeasured ? "unmeasured: -14 LUFS" : fmt("%.1f LUFS", t.v);
+    return t.kind != "mix" ? "" : t.live ? fmt("as it plays: %.1f LUFS", t.v) : t.unmeasured ? "unmeasured: -14 LUFS" : fmt("%.1f LUFS", t.v);
   }
   void fill() {
     song::Song* S = songOf(fApp);
@@ -614,7 +636,7 @@ void RefWin::place(AppCore& app, const std::vector<std::string>& paths) {
     AppCore* ap = &app;
     song::Song* S = songOf(*ap);
     if (!S || paths.empty()) return;
-    if (run().song != S) { run().song = S; run().act = run().last = -1; }
+    if (run().song != S) { run().song = S; run().act = run().last = -1; run().live = -99; }
     run().msg = "Reading\xE2\x80\xA6";
     refresh();
     background(*ap, [ap, S, paths]() -> std::function<void()> {
@@ -776,7 +798,7 @@ void refFlip(AppCore& app) {
   song::Song* S = songOf(app);
   if (!S) return needSong(app);
   Run& r = run();
-  if (r.song != S) { r.song = S; r.act = r.last = -1; }
+  if (r.song != S) { r.song = S; r.act = r.last = -1; r.live = -99; }
   if (r.act >= 0) { select(app, -1, false); app.ui().notify("The mix", 0); return; }
   const auto refs = refList(*S);
   if (refs.empty()) {
@@ -795,7 +817,7 @@ void installRefs(AppCore& app, Reg& C) {
   C("ref.panel", "Reference tracks\xE2\x80\xA6", "View", "reference compare a/b loudness match", [ap] {
     song::Song* S = songOf(*ap);
     if (!S) return needSong(*ap);
-    if (run().song != S) { run().song = S; run().act = run().last = -1; }
+    if (run().song != S) { run().song = S; run().act = run().last = -1; run().live = -99; }
     static_cast<RefWin*>(openSheet(*ap, "refs", std::make_unique<RefWin>(*ap)))->begin();
   });
   C("ref.flip", "Flip between mix and reference", "Transport", "reference flip a/b compare", [ap] { refFlip(*ap); });
