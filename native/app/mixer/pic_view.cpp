@@ -214,7 +214,7 @@ void PicView::stereoStep(float pk) {
   };
   if (!fNew && !(dotted && fDots.empty())) {  // the same look again
     ease();
-    fDirty |= (!dotted && sk != Time) || (fLook.phase && !fLook.small);
+    fDirty |= (!dotted && sk != Time) || (fLook.phase && !fLook.inPan);
     return;
   }
   const size_t frames = fScope.size() / 2;
@@ -222,7 +222,7 @@ void PicView::stereoStep(float pk) {
   float hist[kPlaces] = {};
   std::vector<Dot> ds;
   const float k = std::sqrt(std::min(pk, 1.f));         // a quiet sound draws smaller, not too small
-  const size_t every = fLook.small ? 8 : 4;             // 64 dots of the 256 frames, 32 in the pan screen
+  const size_t every = fLook.inPan ? 8 : 4;             // 64 dots of the 256 frames, 32 in the pan screen
   for (size_t f = 0; f < frames; ++f) {
     const float L = fScope[2 * f] / 127.f, R = fScope[2 * f + 1] / 127.f;
     sl += L * L; sr += R * R; sc += L * R;
@@ -258,7 +258,7 @@ void PicView::stereoStep(float pk) {
   ease();
   fDirty = true;
   if (dotted) {
-    const size_t keep = fLook.small ? 3 : fLook.trail ? 9 : 5;  // without trails a short afterglow: single pictures flicker
+    const size_t keep = fLook.inPan ? 3 : fLook.trail ? 9 : 5;  // without trails a short afterglow: single pictures flicker
     if (fNew || fDots.empty()) fDots.insert(fDots.begin(), std::move(ds));
     else fDots.front() = std::move(ds);
     if (fDots.size() > keep) fDots.resize(keep);
@@ -315,7 +315,7 @@ void PicView::paint(SkCanvas* c, const Ctx& x) {
   c->clipRect(b);
   if (fKind == Stereo) paintStereo(c, x);
   else {
-    if (!fLook.small) c->drawRect(b, fill(fLook.ground));
+    if (!fLook.inPan) c->drawRect(b, fill(fLook.ground));
     if (fKind == Spectrum) paintSpectrum(c, x);
     else if (fKind == Punch) paintPunch(c, x);
     else if (fKind == Ride) paintRide(c, x);
@@ -458,7 +458,7 @@ void PicView::paintGround(SkCanvas* c, const Ctx& x, const Look& fLook, float w,
   const int sk = fLook.scope;
   const SkColor grid = withAlpha(pageC(kGrid), 0.34f), soft = withAlpha(x.th.ink, .14f), mut = withAlpha(x.th.ink, .45f);
   const StereoBox g = boxOf(sk, w, h);
-  if (!fLook.small) c->drawRect(SkRect::MakeWH(w, h), fill(fLook.ground));
+  if (!fLook.inPan) c->drawRect(SkRect::MakeWH(w, h), fill(fLook.ground));
   if (sk == Dots || sk == Outline || sk == Rays) {
     const SkRect o = SkRect::MakeLTRB(g.cx - g.rx, g.cy - g.ry, g.cx + g.rx, g.cy + g.ry);
     if (fLook.grid) {  // out of phase, and a ring every 12 dB
@@ -482,7 +482,7 @@ void PicView::paintGround(SkCanvas* c, const Ctx& x, const Look& fLook, float w,
     c->drawPath(q.detach(), p);
     c->drawLine(g.cx, g.cy - g.ry, g.cx, g.cy + g.ry, p);
     c->drawLine(g.cx - g.rx, g.cy, g.cx + g.rx, g.cy, p);
-    if (!fLook.grid || fLook.small || std::min(w, h) < 30) return;
+    if (!fLook.grid || fLook.inPan || std::min(w, h) < 30) return;
     SkFont f = x.text.mono();
     f.setSize(7);
     utf8::draw(c, "L", 2, 8, f, fill(mut));
@@ -506,7 +506,7 @@ PicView::StereoBox PicView::boxOf(int sk, float w, float h) {
 // Every channel shows the same ground, many times a second: it is drawn once per size and place within a pixel and then
 // copied as one picture. The first look at a size is drawn directly (while a width is dragged, nothing is kept).
 void PicView::drawGround(SkCanvas* c, const Ctx& x, const Look& fLook, float w, float h) {
-  if (fLook.scope == Bar || fLook.scope == Pitch) { if (!fLook.small) c->drawRect(SkRect::MakeWH(w, h), fill(fLook.ground)); return; }
+  if (fLook.scope == Bar || fLook.scope == Pitch) { if (!fLook.inPan) c->drawRect(SkRect::MakeWH(w, h), fill(fLook.ground)); return; }
   const SkMatrix m = c->getLocalToDeviceAs3x3();
   const float k = m.getScaleX();
   if (!m.isScaleTranslate() || k <= 0 || m.getScaleY() != k) { paintGround(c, x, fLook, w, h); return; }
@@ -517,7 +517,7 @@ void PicView::drawGround(SkCanvas* c, const Ctx& x, const Look& fLook, float w, 
   auto col = [](SkColor a) { return (float)(a & 0xffffff); };  // 24 bits: exact in a float
   if (kept.size() > 64) kept.clear();
   const int group = fLook.scope == Cross ? 1 : fLook.scope == Curve || fLook.scope == Time ? 2 : 0;
-  Kept& t = kept[{w, h, k, qx, qy, col(fLook.ground), col(x.th.ink), col(pageC(kGrid)), (float)(group * 4 + fLook.small * 2 + fLook.grid), 0}];
+  Kept& t = kept[{w, h, k, qx, qy, col(fLook.ground), col(x.th.ink), col(pageC(kGrid)), (float)(group * 4 + fLook.inPan * 2 + fLook.grid), 0}];
   if (!t.img && ++t.seen > 1) {
     if (auto s = SkSurfaces::Raster(SkImageInfo::MakeN32Premul((int)std::ceil(w * k + qx) + 1, (int)std::ceil(h * k + qy) + 1, c->imageInfo().refColorSpace()))) {
       SkCanvas* q = s->getCanvas();
@@ -538,7 +538,7 @@ void PicView::drawGround(SkCanvas* c, const Ctx& x, const Look& fLook, float w, 
 void PicView::paintStereo(SkCanvas* c, const Ctx& x) {
   const float W = bounds().width(), H = bounds().height();
   const int sk = fLook.scope;
-  const bool small = fLook.small, big = !small && H >= 45, readout = fLook.phase && !small && sk != Bar;
+  const bool inPan = fLook.inPan, big = !inPan && H >= 45, readout = fLook.phase && !inPan && sk != Bar;
   constexpr float kSideW = 32, kBelow = 34;  // the read-out's room beside or under the picture
   float w = W, h = H, rx = 0, ry = 0, rw = 0;
   if (readout) {
@@ -570,7 +570,7 @@ void PicView::paintStereo(SkCanvas* c, const Ctx& x) {
       for (int k = 0; k <= kSteps; ++k) {
         if (pts[k].empty()) continue;
         SkPaint p = fill(withAlpha(k == kSteps ? kOut : s == PicScheme::Default ? blue : picColor(s, (k + .5f) / kSteps, fLook.track, b3), fade));
-        p.setStrokeWidth(small ? 1.2f : 1.5f);
+        p.setStrokeWidth(inPan ? 1.2f : 1.5f);
         c->drawPoints(SkCanvas::kPoints_PointMode, {pts[k].data(), pts[k].size()}, p);
       }
     }
@@ -582,11 +582,11 @@ void PicView::paintStereo(SkCanvas* c, const Ctx& x) {
       q.close();
       const SkPath path = q.detach();
       c->drawPath(path, fill(withAlpha(blue, 0.26f)));
-      c->drawPath(path, pen(blue, small ? 1.2f : 1.5f));
+      c->drawPath(path, pen(blue, inPan ? 1.2f : 1.5f));
     }
   } else if (sk == Rays) {
-    const int n = small ? 11 : big ? 31 : 21;
-    SkPaint in = pen(blue, small ? 1.5f : 2), out = pen(kOut, small ? 1.5f : 2);
+    const int n = inPan ? 11 : big ? 31 : 21;
+    SkPaint in = pen(blue, inPan ? 1.5f : 2), out = pen(kOut, inPan ? 1.5f : 2);
     for (int k = 0; k < n && lv > 0.01f; ++k) {
       const float at = (float)k / (n - 1) * (kPlaces - 1);
       const int i = (int)at;
@@ -623,10 +623,10 @@ void PicView::paintStereo(SkCanvas* c, const Ctx& x) {
       SkPathBuilder area(line);
       area.lineTo(x0 + ww, H - 1).lineTo(x0, H - 1).close();
       c->drawPath(area.detach(), fill(withAlpha(blue, 0.2f)));
-      c->drawPath(line, pen(blue, small ? 1.2f : 1.5f));
+      c->drawPath(line, pen(blue, inPan ? 1.2f : 1.5f));
     }
   } else if (sk == Time) {  // the newest row on top
-    const float x0 = 2, ww = W - 4, rh = small ? 3 : std::max(3.f, H / 26);
+    const float x0 = 2, ww = W - 4, rh = inPan ? 3 : std::max(3.f, H / 26);
     float edge[kPlaces + 1];
     for (int i = 0; i <= kPlaces; ++i) edge[i] = x0 + ww * across(std::clamp(placeOf(i) - 0.5f / kSide, -2.f, 2.f));
     for (size_t r = 0; r < fRows.size() && r * rh < H; ++r)
@@ -655,7 +655,7 @@ void PicView::paintStereo(SkCanvas* c, const Ctx& x) {
       q.close();
       const SkPath path = q.detach();
       c->drawPath(path, fill(withAlpha(blue, 0.22f)));
-      c->drawPath(path, pen(blue, small ? 1.2f : 1.5f));
+      c->drawPath(path, pen(blue, inPan ? 1.2f : 1.5f));
     }
     if (big) {
       word(c, x, "low", x0, H - 3, mut, -1, 9);

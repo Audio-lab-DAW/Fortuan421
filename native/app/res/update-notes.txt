@@ -32,6 +32,7 @@ v1.843 Settings are in a new order. Interface size is the first thing in General
 v1.843 The tabs follow what you do: the app (General, Look, Layout), the song (Arrange, Mixer), sound (Audio, Record and MIDI, Chord sets, Plug-ins), files (Project, Export), the computer (Performance, Developer).
 v1.843 Things moved to where you look for them: keyboard shortcuts, What is new and Reset every setting are in General; the top bar and transport bar buttons in Layout; recording input and recording delay on Audio's first page; count-in and metronome at the top of Record and MIDI; Processing threads in Performance.
 v1.843 Every drop-down, switch and bar now stands right behind its name instead of at the far edge. The search in Settings shows what it finds with the same pictures.
+v1.843 The assistant has the 3D axolotl turning behind the chat. When you start chatting it glides down out of the way, and Clear brings it back.
 v1.843 Bluetooth speakers and headphones play with a larger buffer by themselves, so changing the volume should cause fewer dropouts.
 v1.842 Psy Bass plays its roll by itself: switch Roll on, on its new Roll page, and one long note plays the 16ths or triplets in time with the song. Pick a ready-made pattern, or click your own steps, accents and octaves in the picture.
 v1.842 Psy Bass has switches for Gate to the kick, Snap attack, Restart, Octave and Sub pitch.

@@ -507,7 +507,7 @@ void MixerStrip::paintConsole(SkCanvas* c, const Ctx& x, Lit& lit) {
       well(c, fPan, 3);
       PicView::Look l;
       l.scope = std::clamp(fP->opts.scope, 0, PicView::kScopes - 1);
-      l.small = true;
+      l.inPan = true;
       const SkRect in = fPan.makeInset(2, 2);
       c->save();
       c->translate(in.left(), in.top());

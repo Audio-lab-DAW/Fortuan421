@@ -34,9 +34,9 @@ class PicView : public View {
     SkColor ground = 0xff0b0c10;        // what it stands on (the picture's well)
     int scope = Cross;
     bool grid = false, trail = false, phase = false;  // Stereo: more lines, fading trails (Dots, Cross), the phase / balance / width read-out
-    bool small = false;                 // in the pan screen: fewer marks, no ground of its own, no words
+    bool inPan = false;                 // in the pan screen: fewer marks, no ground of its own, no words
     bool operator==(const Look& o) const {
-      return colors == o.colors && track == o.track && ground == o.ground && scope == o.scope && grid == o.grid && trail == o.trail && phase == o.phase && small == o.small;
+      return colors == o.colors && track == o.track && ground == o.ground && scope == o.scope && grid == o.grid && trail == o.trail && phase == o.phase && inPan == o.inPan;
     }
   };
   void set(Kind k, const Look& l);

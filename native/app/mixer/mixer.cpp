@@ -341,7 +341,7 @@ void MixerStrip::place(float h) {
   }
   if (!fPanPic->hidden()) {
     PicView::Look q = l;
-    q.small = true;
+    q.inPan = true;
     fPanPic->set(PicView::Stereo, q);
     placeAt(fPanPic, fPan.makeInset(2, 2));
   }
