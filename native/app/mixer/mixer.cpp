@@ -1755,7 +1755,7 @@ void MixerPanel::optsChanged() {
 }
 
 void MixerPanel::setPanelHeight(float h) {
-  float maxH = std::max(120.f, fS->frame().height() - fY - tabH() - 6);
+  float maxH = std::max(120.f, room().height() - fY - tabH() - 6);
   fHeight = std::clamp(h, 110.f, maxH);
   height(fHeight + tabH());
   ++resizes;
@@ -1865,8 +1865,23 @@ void MixerPanel::setPanelWidth(float w) {
   fitWidth();
 }
 
+// The Mixer's room: the arrangement screen and, below it, what the devices cover. The Mixer stands over the devices
+// (Ilja, 24 Dec 2026: "the mixer goes over everything"), so opening them neither moves it nor makes it shorter. Its room
+// ends at the transport bar: it is drawn over the bar too, but it is not sized or placed over it by itself.
+SkSize MixerPanel::room() const {
+  const SkRect f = fS->winRect(), a = fS->winArea();
+  float bottom = a.bottom();
+  if (const View* r = fS->transportRow(); r && r->window() && r->winRect().top() >= f.bottom() - 1) {
+    bool seen = true;
+    for (const View* v = r; v; v = v->parent()) seen = seen && !v->hidden();
+    if (seen) bottom = std::min(bottom, r->winRect().top());
+  }
+  const float k = std::max(0.01f, fS->winScale());
+  return {fS->frame().width(), std::max(f.height(), bottom - f.top()) / k};
+}
+
 void MixerPanel::clampPlace() {
-  const SkRect a = fS->frame();
+  const SkSize a = room();
   // keep the tab reachable: the whole tab and at least 160 points of the window inside the arrangement screen
   const float tabW = std::max(160.f, tabNeed());  // its pills stay on screen
   fX = std::clamp(fX, tabW - panelWidth(), std::max(0.f, a.width() - 160));
@@ -1891,8 +1906,8 @@ void MixerPanel::setPlace(float x, float y, float w, float h) {
 }
 
 void MixerPanel::fitArea() {
-  const SkRect a = fS->frame();
-  fFitFor = {a.width(), a.height()};
+  const SkSize a = room();
+  fFitFor = a;
   fX = fWish.x; fY = fWish.y; fW = fWish.w; fHeight = fWish.h;
   // too low: it moves up first, then it gets shorter (the strips leave out parts); too narrow: it moves left, then narrower
   fY = std::min(fY, std::max(0.f, a.height() - fHeight - 6));
@@ -1904,8 +1919,7 @@ void MixerPanel::fitArea() {
 }
 
 bool MixerPanel::tick(double) {  // asked for by paint
-  const SkRect a = fS->frame();
-  if (!fMoving && !fResizing && !fResizingW && (fFitFor != SkSize{a.width(), a.height()} || fFitTab != tabNeed())) fitArea();
+  if (!fMoving && !fResizing && !fResizingW && (fFitFor != room() || fFitTab != tabNeed())) fitArea();
   return false;
 }
 
@@ -2040,7 +2054,7 @@ bool MixerPanel::hitSelf(SkPoint p) const { return p.y() >= tabH(); }
 void MixerPanel::paint(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   SkRect b = bounds();
-  if (fFitFor != SkSize{fS->frame().width(), fS->frame().height()} || fFitTab != tabNeed()) animate();  // placed on the next frame, never while drawing
+  if (fFitFor != room() || fFitTab != tabNeed()) animate();  // placed on the next frame, never while drawing
   const SkPath win = outline(0);
   // a soft shadow (three flat outlines, no blur: cheap on every partial frame) and the floating window's body with its tab
   for (int i = 3; i >= 1; --i) c->drawPath(win, strokeP(withAlpha(SK_ColorBLACK, i == 3 ? 0.07f : 0.1f), i * 5.f));

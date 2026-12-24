@@ -1080,13 +1080,15 @@ int main(int argc, char** argv) {
     stand("low", 10, 20, aw - 20, 380, true);
     check(M->lastLayer->winRect().width() > 1000, "Mixer menu: the low shape under a Mixer as wide as the window");
     shut();
-    stand("tall-mixer", 10, 20, aw - 20, 700, true);  // it goes over the devices under the arrangement
+    // a Mixer that fills the arrangement: the menu goes under it, over the devices (the Mixer itself may stand over the devices
+    // too since 24 Dec 2026, so the place is given as it used to be fitted: down to the devices' upper edge)
+    stand("tall-mixer", 10, 0, aw - 20, 476, true);
     shut();
     {  // the Mixer grows under it: folded groups, then wide channels
       std::vector<int> folded;
       for (int i = 0; i < (int)S->tracks.size(); ++i) if (S->tracks[i].kind == "group" && S->tracks[i].depth == 0 && S->setFold(i, true)) folded.push_back(i);
       A->edited(false);
-      stand("grows", 10, 100, 0, 420, true);
+      stand("grows", 10, 74, 0, 402, true);  // (where 10, 100, 420 high used to be fitted above the devices)
       std::function<ui::View*(ui::View*, const std::string&)> in = [&](ui::View* v, const std::string& t) -> ui::View* {
         for (auto& k : v->children()) { if (k->hidden()) continue; if (k->describe() == t) return k.get(); if (ui::View* r = in(k.get(), t)) return r; }
         return nullptr;
@@ -1677,6 +1679,44 @@ int main(int argc, char** argv) {
     click(p.x(), p.y(), 2);
     settle(0.4);
     check(A->selTrack == 2 && app.devicesDock() && !app.devicesDock()->hidden(), "a double-click on an effect opens its track's devices");
+    {  // the Mixer stands over the devices and the transport bar (Ilja, 24 Dec 2026: "the mixer goes over everything")
+      auto inMixer = [&](SkPoint q) {
+        for (const ui::View* v = app.ui().viewAt(q); v; v = v->parent()) if (v == M) return true;
+        return false;
+      };
+      // made 150 points taller than the room above the devices: it is not fitted back above them
+      const SkRect f0 = M->frame();
+      const float h0 = f0.height(), body0 = h0 - M->tabRect().height();
+      M->setPlace(f0.left(), f0.top(), 0, body0 + std::max(0.f, app.devicesDock()->winRect().top() - M->winRect().bottom()) + 150);
+      settle(0.3);
+      SkRect o = M->winRect();
+      if (!o.intersect(app.devicesDock()->winRect())) o.setEmpty();
+      check(o.height() >= 100, "with the devices open the Mixer keeps its height and stands over them (" + std::to_string((int)o.height()) + " points)");
+      check(inMixer({o.centerX(), o.centerY()}) && inMixer({o.left() + 30, o.bottom() - 30}), "where they do, the pointer is on the Mixer");
+      // and it is the Mixer that is seen there: its slate ground left of the first channel, not the devices' glass
+      const float gx = st(0)->winRect().left() - 3, gy = o.bottom() - 30;
+      shot("mixer-over-devices");
+      SkPixmap pm;
+      surf->peekPixels(&pm);
+      const SkColor seen = pm.getColor((int)gx, (int)gy), want = ui::pageC(0xff15171b);
+      const int apart = std::abs((int)SkColorGetR(seen) - (int)SkColorGetR(want)) + std::abs((int)SkColorGetG(seen) - (int)SkColorGetG(want)) + std::abs((int)SkColorGetB(seen) - (int)SkColorGetB(want));
+      check(o.contains(gx, gy) && apart < 12, "and the Mixer's ground is what shows there (" + std::to_string(apart) + " apart)");
+      // a part of it drawn again there (a level moved) gives the same picture as the whole window drawn again
+      st(0)->invalidate();
+      frame();
+      surf->peekPixels(&pm);
+      const SkColor part = pm.getColor((int)gx, (int)gy);
+      check(part == seen, "a part drawn again there is the same");
+      M->height(h0 + 420);  // and down over the transport bar
+      settle(0.1);
+      SkRect ob = M->winRect();
+      const SkRect bar = app.bottomBar() ? app.bottomBar()->winRect() : SkRect::MakeEmpty();
+      check(!bar.isEmpty() && ob.intersect(bar) && ob.height() > 8 && inMixer({ob.centerX(), ob.centerY()}), "the Mixer stands over the transport bar too");
+      shot("mixer-over-bar");
+      M->setPlace(f0.left(), f0.top(), 0, body0);
+      settle(0.3);
+      check(std::fabs(M->frame().height() - h0) < 1 && std::fabs(M->frame().top() - f0.top()) < 1, "and it is back at its size and place");
+    }
 
     // drag an effect to another channel, then copy one with Alt
     const size_t a0 = S->tracks[2].fx.size(), b0 = S->tracks[1].fx.size();
