@@ -121,6 +121,7 @@ class DevicesDock : public ui::View {
   std::function<void(const std::string& pid, bool off)> laneOff;
   std::function<void(int track, fm::Value mods, bool done)> mods;  // a modulator changed: heard at once, done = one undo step ends
   void followSong(double beat, double bpm) { if (!hidden() && !fMods->hidden()) fMods->picture()->follow(beat, bpm); }  // the LFO's orbit
+  void lanesChanged();            // a lane came, went or was drawn: every dial looks at its own again
   void updateLooks(double beat);  // every frame is fine: asks at most 30 times a second, only for dials that move
   std::function<void(int track, const std::string& fx)> freezeUpTo;  // the effect menu's "Freeze up to here"; not set = no such row
   std::function<void(int track, const std::string& fx)> fair;  // Alt + click on an effect's on/off

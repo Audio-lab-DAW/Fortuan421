@@ -12,6 +12,11 @@ v1.849 The Mixer's Blind test now also covers the track headers and the track st
 v1.849 The track strip beside the devices shows the right mix after a switch between A and B.
 v1.849 The Mixer button goes out when you close the Mixer with the x on its pill.
 v1.849 The Mixer's history lists a switch to B made right after opening a song.
+v1.849 The track strip beside the devices follows the Mixer and the track headers at once: volume, pan, Mute and Solo.
+v1.849 Scrolling sideways through the devices no longer changes a preset on the way.
+v1.849 A dial shows its automation as soon as you draw it, not only after you choose the track again.
+v1.849 “+3 more” on a Mixer channel lists the effects that have no room; click one to go to it.
+v1.849 The start picture covers the whole window.
 v1.848 Coming from another DAW? Settings > General > Shortcuts like gives you the keys of Ableton Live, Bitwig, Cubase, FL Studio, Logic Pro, Pro Tools, REAPER, Reason or Studio One. Keys you set yourself stay.
 v1.848 Right-click menus show the keys that work now.
 v1.848 Ballistic plays recorded sounds: choose Cast under Source and load a sound, drop one on its picture, or send a clip there from its menu.

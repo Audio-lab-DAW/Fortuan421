@@ -263,6 +263,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     const song::Song* s = fArr->song();
     return s && t >= 0 && t < (int)s->tracks.size() ? std::pair{fArr->volNow(s->tracks[t]), fArr->panNow(s->tracks[t])} : std::pair{v, p};
   };
+  // the dock keeps the tracks it was given last: without this the strip beside the devices stood on the old volume, Mute and Solo
+  fArr->onMix = [this] { if (song::Song* s = fArr->song(); s && fDevices) fDevices->setTracks(dev::tracksAndMaster(s->value())); };
   fArr->onNumbers = [this] { fDevices->strip()->follow(); };
   fDevices->trackKey = [this](int t, const char* k, fm::Value v) {
     song::Song* s = fArr->song();
@@ -360,6 +362,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   // stage 9b: Chord sets = its own drawer in the dock (Ilja 17 Dec, task BTS), the Chord Match preset picker
   fDevices->addDrawer("Chord sets", midiwin::makeChordPicker(midiwin::hub()), "Chord Match presets: pick the chord set the pads play");
+  fArr->onAutoChanged = [this] { fDevices->lanesChanged(); };  // a dial's first lane: the song's frames only ask dials that have one
   fArr->onSongChanged = [this] {
     song::Song* s = fArr->song();
     if (!s) return;

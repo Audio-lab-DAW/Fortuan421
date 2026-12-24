@@ -718,6 +718,30 @@ static fm::Value& fxClipboard() {
   return v;
 }
 
+// "+3 more": the effects that have no room, by name; a click goes to the device. False: all of them show
+bool MixerStrip::hiddenFxMenu(SkPoint at) {
+  song::Song* S = fP->song();
+  const std::vector<song::Fx>& fx = master() ? S->masterFx : trk()->fx;
+  const int shown = std::max(0, fFxRows - fInstRow - 1), tr = fTrack;
+  if ((int)fx.size() <= shown) return false;
+  MixerPanel* P = fP;
+  std::vector<MenuItem> items;
+  for (size_t i = (size_t)shown; i < fx.size(); ++i) {
+    const FxInfo* fi = fxInfo(fx[i].type);
+    MenuItem m;
+    m.label = (fi ? std::string(fi->name) : fxShortName(fx[i].type)) + (fx[i].on ? "" : " \xC2\xB7 off");
+    m.run = [P, tr, id = fx[i].id] { if (tr < 0) P->selectOnly(-1); else if (P->goDevice) P->goDevice(tr, id); };  // (the Master: its effects show in the dock)
+    items.push_back(std::move(m));
+  }
+  items.push_back({"-"});
+  MenuItem ad;
+  ad.label = "Add effect\xE2\x80\xA6";
+  ad.run = [P, tr, at] { P->openAddEffect(tr, at); };
+  items.push_back(std::move(ad));
+  P->lastLayer = openMenu(*window(), std::move(items), at);
+  return true;
+}
+
 void MixerStrip::fxMenu(int slot, SkPoint at) {
   song::Song* S = fP->song();
   const std::vector<song::Fx>& fx = master() ? S->masterFx : trk()->fx;
@@ -1107,6 +1131,7 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
     if (h.part == More) return moreDown(e, p);
     if (e.button == 1) {  // right-click
       if (h.part == FxSlot) fxMenu(h.index, at);
+      else if (h.part == FxAdd && hiddenFxMenu(at)) {}
       else if (h.part == FxAdd) {
         if (fxClipboard().isObj()) {
           MixerPanel* P = fP;
@@ -1182,7 +1207,7 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
         fCabling = false;
         return true;
       }
-      case FxAdd: fP->openAddEffect(fTrack, at); return true;
+      case FxAdd: if (!hiddenFxMenu(at)) fP->openAddEffect(fTrack, at); return true;
       case Out: fDrag = Out; fDownAt = p; fCabling = false; return true;
       case SendPre: {
         std::vector<int> rets = returnsFor(S, fTrack);

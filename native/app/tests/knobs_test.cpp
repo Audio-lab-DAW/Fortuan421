@@ -191,6 +191,15 @@ int main(int argc, char** argv) {
   auto lanes = [&] { std::string o; for (auto& l : S->tracks[1].lanes) o += l.key + ";"; return o; };
   check(has(lanes(), "p:" + FQ), "Shift+A opens the lane of the last knob touched (" + S->tracks[1].lanes.back().label + ")");
 
+  {  // the first point drawn on a new lane (LaneHand::commit): the dial knows its lane at once, not after another track was shown
+    std::vector<song::Pt> one(1);
+    one[0].b = 0; one[0].v = 0.3;
+    S->setPoints(1, "p:" + FQ, "", one, false);
+    A->autoChanged();
+    settle();
+    check(fq->look().lane && std::fabs(fq->shown() - 0.3) < 0.01, "a line drawn on a new lane shows on its dial at once");
+  }
+
   // a line: the dial follows it, with a dot
   std::vector<song::Pt> line(2);
   line[0].b = 0; line[0].v = 0.2; line[1].b = 8; line[1].v = 0.8;
