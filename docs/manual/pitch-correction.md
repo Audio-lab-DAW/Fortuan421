@@ -6,8 +6,11 @@ Pitch Correction is a real-time auto-tuner that listens to a single voice or mon
 
 (Source of every name, range, and default below: the Pitch Correction panel, scales, presets, display, handles, and `al-pshift` worklet in `index.html`, and the native engine in `native/engine/core/dev_stft.h`. The recipes are starting points to tune by ear.)
 
-## In Fortuan (the native app, from 1.852)
+## In Fortuan (the native app)
 - While somebody sings, the last three seconds run through the picture: the thin white line is the pitch that comes in, the coloured one the pitch that comes out, over the notes of the scale.
+- **The row of twelve notes under the voice**, from C to B, shows which notes the voice may go to: lit ones are allowed. Click one to take it in or out. From then on **Own notes** is on, and the row starts from the notes of your **Key** and **Scale**.
+- **Own notes** (box, default `off`): on = the notes you clicked, off = the notes of **Key** and **Scale** again. Your own notes are kept while it is off. **Key** and **Scale** are pale while it is on, and **Key** is pale with **Chromatic**, which has every note. Loading a preset goes back to its scale. With no note lit at all the voice may go to every note.
+- **Mix** (`0 to 100%`, default `100%`): less than `100%` lets the untouched voice through beside the corrected one, in time with it. Around `50%` it sounds like two people singing the same line.
 - The rest of this guide was written for the old web app; what it says about the panel can look different here.
 
 ## The idea in one minute
