@@ -378,6 +378,7 @@ const BarLine kBar[] = {
     menu("Mix"),
     item("Mixer", "view.mixer"),
     item("Customise the Mixer's Channels…", "mixer.customise"),
+    item("Performance Impact", "mixer.impact"),
     line(),
     item("Mix Snapshots", "mix.snaps"),
     item("VCA Faders", "mix.vca"),

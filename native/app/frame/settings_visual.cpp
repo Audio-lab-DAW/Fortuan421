@@ -409,7 +409,7 @@ void pictogram(SkCanvas* c, const Ctx& x, const SettingRow& r, const Prefs& p, c
   if (r.id.rfind("mixer.", 0) == 0) {  // the Mixer's own pictures (mixer/mixer_look)
     static const std::map<std::string, std::string> looks = {
         {"mixer.peakHold", "hold"}, {"mixer.levelWells", "levels"}, {"mixer.pinMaster", "pinMaster"}, {"mixer.clipFlash", "clipFlash"},
-        {"mixer.groupBand", "groupBand"}, {"mixer.effectSigns", "effectSigns"}, {"mixer.sendsOnOpen", "sendsOnOpen"}, {"mixer.compact", "width.compact"}};
+        {"mixer.groupBand", "groupBand"}, {"mixer.effectSigns", "effectSigns"}, {"mixer.impact", "impact"}, {"mixer.sendsOnOpen", "sendsOnOpen"}, {"mixer.compact", "width.compact"}};
     std::string look;
     if (auto it = looks.find(r.id); it != looks.end()) look = it->second;
     else if (r.id == "mixer.meterBallistics") look = "speed." + p.text(r.id);

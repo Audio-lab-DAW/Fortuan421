@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -190,6 +191,15 @@ class Engine {
   // busier of its two threads (device, playback). -1 = nothing to measure (no engine, no output). One caller, about once a
   // second (the CPU meter); atomics only.
   virtual double engineLoad() { return -1; }
+  // The same for every channel: how much of ONE processor core each track (and "@master": its effects) needs, in %, split
+  // into its instrument, each effect (by id) and the rest. Average since the last call; false = nothing new (nothing was
+  // rendered, or the engine is busy): what was read before still holds. One caller: song::TrackLoads.
+  struct TrackLoad {
+    double pct = 0, inst = 0, rest = 0;
+    bool frozen = false;  // plays the engine's own background recording
+    std::vector<std::pair<std::string, double>> fx;
+  };
+  virtual bool trackLoads(std::map<std::string, TrackLoad>& out) { (void)out; return false; }
   virtual long long dropouts() { return 0; }  // buffers the engine was late for since the output opened
   // stage 7b: a job line (the engine's 'ajob' command, e.g. a warp render); runs on the engine's job threads, this call
   // waits for the answer (call it from a worker thread). "" = this engine runs no jobs.

@@ -424,7 +424,7 @@ struct BusGraph {
     double sr = 48000;
     int quantum = 512;
     float master = 1, masterNow = 1;         // masterNow: see BusNode::volNow
-    std::vector<int> masterFxMap;
+    std::vector<int> masterFxMap; std::vector<std::string> masterIds;   // masterIds: each slot's page id (as slotIds)
     RenderContext ctx;
     std::vector<std::unique_ptr<AppRandom>> seeded;   // an export's own random numbers, one set per device (SceneOpts::seed)
     // task NB tempo (NP 7's 'NB needs'): the song's tempo map on the engine's line (scene 'tmap'); empty: none
@@ -456,12 +456,14 @@ struct BusGraph {
     static constexpr size_t kCostDevs = 48;
     struct CostAcc { std::atomic<uint64_t> inst{0}, rest{0}, frames{0}, full{0}, fullFrames{0}; std::atomic<uint64_t> dev[kCostDevs]; CostAcc() { for (auto& d : dev) d.store(0, std::memory_order_relaxed); } };
     bool timeCosts = false; std::unique_ptr<CostAcc[]> costs; size_t costN = 0;
+    CostAcc masterCost; std::vector<uint64_t> masterNs;   // the master's own devices (Mixer > Performance impact)
     static uint64_t costNow() { return (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
     static void costAdd(std::atomic<uint64_t>& a, uint64_t v) { a.store(a.load(std::memory_order_relaxed) + v, std::memory_order_relaxed); }
     void costsInit() {   // after prepare(), before the graph plays (loadProject)
         costN = nodes.size(); costs.reset(new CostAcc[costN ? costN : 1]);
         frzSay.reset(new std::atomic<uint8_t>[costN ? costN : 1]); for (size_t i = 0; i < costN; i++) frzSay[i].store(nodes[i].frzM);
         for (auto& n : nodes) n.slotNs.assign(std::min(kCostDevs, n.chain ? n.chain->size() : (size_t)0), 0);
+        masterNs.assign(std::min(kCostDevs, masterChain ? masterChain->size() : (size_t)0), 0);
         timeCosts = true;
     }
 
@@ -1234,7 +1236,14 @@ struct BusGraph {
         if (masterNow == master || first) { gainFixed(master, L, L, Q); gainFixed(master, R, R, Q); }
         else { gainGlide(masterNow, master, L, L, Q); gainGlide(masterNow, master, R, R, Q); }
         masterNow = master;
-        if (masterChain && masterChain->size()) masterChain->process(L, R, Q);
+        if (masterChain && masterChain->size()) {
+            if (timeCosts && !masterNs.empty()) {   // each master device's time, as for the tracks
+                std::fill(masterNs.begin(), masterNs.end(), 0);
+                masterChain->process(L, R, Q, nullptr, masterNs.data(), masterNs.size());
+                for (size_t k = 0; k < masterNs.size(); k++) if (masterNs[k]) costAdd(masterCost.dev[k], masterNs[k]);
+            } else masterChain->process(L, R, Q);
+        }
+        if (timeCosts) costAdd(masterCost.frames, (uint64_t)Q);
         for (int i = 0; i < Q; i++) { outL[i] = L[i]; outR[i] = R[i]; }
     }
 

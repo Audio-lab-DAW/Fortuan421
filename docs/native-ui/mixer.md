@@ -710,3 +710,40 @@ that room was counted without the buttons between the gear and the X (A, B, the 
   (`CableLane::need`), so the height dragged by hand (`cableH`) is gone. The Mixer's lower edge does the same from below.
 - Checks: `tests/mixer_narrow_checks.h` (part of mixer_test; alone with pictures: `--only narrow`): one to six channels, five
   views, five interface sizes, every width from 900 to 240 points.
+
+## Performance impact (24 Dec 2026)
+
+Ilja asked for Ableton's performance impact in the Mixer, but better: more to see, and still simple. Off at first
+(`mixer.impact`). Three ways in: the arrow beside CPU in the transport bar (or a right-click on it), Settings > Mixer and
+the ⚙ menu's small channel, and Mix > Performance Impact in the menu bar.
+
+What a channel shows at its foot (`MixerStrip::paintImpact`, mixer/impact.cpp):
+
+- **A number**: how much of ONE processor core the channel needs. The channels run on several cores at once, so together
+  they can be more than the CPU number in the transport bar, which is how busy the busiest thread is.
+- **A name**: the device in the channel that needs the most.
+- **A bar**: it compares the channels. The heaviest one fills it (from 10 % of a core on, so a light song looks light); the
+  strong part is the instrument, the paler one the effects and the rest. Blue up to 15 %, yellow from 15 %, red from 40 %
+  of a core (`Impact::heat`).
+- A frozen track (also one that is frozen in the background) has the snowflake and says Frozen. A folded group stands for
+  everything in it and names its heaviest track. The Master shows the CPU number and, for ten seconds, "3 gaps" in red when
+  the sound came too late.
+- The thin channels of the Focus view show the number and the bar; the Level meters view has it over the buttons. A Mixer
+  too low for it grows when it is switched on.
+- **A click** lists what is in the channel from heavy to light, each with a bar; a row goes to that device. Under it Freeze
+  or Unfreeze this track. On the Master: the heaviest tracks and the Master's own effects.
+
+The arrow beside CPU (`ArrangeScreen::cpuMenu`): the load, the three heaviest tracks (a click shows the channel), the
+switch for the performance impact, Buffer, Processing threads, Low latency mode, Freeze heavy tracks in the background,
+Frame limit, Mixer levels and pictures, Lightest look, the CPU boxes, Performance settings. A click on the number itself
+still opens the CPU and frame box.
+
+How it runs: `thal::trackCosts` gives running totals of the times 421Thalamus measures anyway (new: the Master's devices);
+it never waits for the engine's lock, it skips the reading. `ThalEngine::trackLoads` makes shares of a core out of two
+readings, `Impact::step` reads at most twice a second and halves the way to the new number. `AppCore::feedDock` asks with
+the frames that are drawn anyway, so there is no timer: a standing song, a closed Mixer or the switch off read nothing. Only
+a channel whose words or bar change is drawn again.
+
+A row with a number and a thin bar is a general part of the menus now (`MenuItem::value`, `bar`, `barCol`).
+
+Checks: `mixer_test --only impact` (made-up times), `mixer_test --only impactEngine` (421Thalamus).

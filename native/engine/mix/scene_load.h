@@ -339,6 +339,10 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
     auto keepFrom = [&](Chain* ch, const ChainMade* made, int oi) { kf = KeepFrom(); if (!ch) return; kf.ch = ch; kf.made = made; kf.dirty = (size_t)oi < opt.keep->dirty.size() && opt.keep->dirty[(size_t)oi]; kf.used.assign(ch->size(), 0); };
     if (kg) keepFrom(kg->masterChain.get(), &kg->masterMade, (int)kg->nodes.size());
     if (!chainOf(s["masterFx"], g.masterChain, &g.masterFxMap, s["masterBmono"].num(0), g.masterMade)) return false;
+    g.masterIds.assign(g.masterChain ? g.masterChain->size() : 0, std::string());
+    if (s["masterFx"].t == JValue::Array)
+        for (size_t k = 0; k < g.masterFxMap.size() && k < s["masterFx"].a.size(); k++) { const int sl = g.masterFxMap[k]; const JValue& v = s["masterFx"].a[k]["id"];
+            if (sl >= 0 && (size_t)sl < g.masterIds.size() && v.t == JValue::String) g.masterIds[sl] = v.s; }
     g.masterNow = g.master;
     g.nudgeLead = s["nudgeLeadUs"].t == JValue::Number ? std::max(0, (int)std::lround(s["nudgeLeadUs"].num(0) * g.sr / 1e6)) : 0;   // task NB H29
     for (size_t nodeAt = 0; nodeAt < doc.nodes.size(); nodeAt++) {

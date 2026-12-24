@@ -210,6 +210,7 @@ void AppCore::wireSettings() {
     o.value = p.flag("mixer.showValue");
     o.groupBand = p.flag("mixer.groupBand");
     o.signs = p.flag("mixer.effectSigns");
+    o.impact = p.flag("mixer.impact");
     o.nameLow = p.text("mixer.names") == "bottom";
     o.tileLook = ui::tileLookOf(p.text("mixer.tileLook"));
     o.notes = p.flag("mixer.notes");
@@ -296,6 +297,7 @@ void AppCore::wireSettings() {
     p.set("mixer.showPeak", frame::Json(o.peak));
     p.set("mixer.notes", frame::Json(o.notes));
     p.set("mixer.effectSigns", frame::Json(o.signs));
+    p.set("mixer.impact", frame::Json(o.impact));
     p.set("mixer.names", frame::Json(std::string(o.nameLow ? "bottom" : "top")));
     p.set("mixer.tileLook", frame::Json(std::string(ui::kTileLookIds[std::clamp(o.tileLook, 0, 4)])));
     p.set("mixer.clashMarks", frame::Json(o.clashMarks));

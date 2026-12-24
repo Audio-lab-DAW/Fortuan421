@@ -318,7 +318,7 @@ void MixerStrip::place(float h) {
   }
   fFxRows = fSendRows = fInstRow = 0;
   fThrowR = fFxArea = fSendArea = fOut = fPan = fMute = fSolo = fArm = fLoud = fPic = fPeak = fNum = fAvg = fReads = fTruePk = fTarget = fStereo = SkRect::MakeEmpty();
-  fMonoR = fDimR = fSwapR = fGuardRst = fCol = fNote = fMore = fOpenReads = fOpenInst = fOpenAdd = fOpenList = SkRect::MakeEmpty();
+  fMonoR = fDimR = fSwapR = fGuardRst = fCol = fNote = fImpact = fMore = fOpenReads = fOpenInst = fOpenAdd = fOpenList = SkRect::MakeEmpty();
   fOpenAll = 0;
   fPanPlain = false;
   fOpen = !master() && !o.meters && fP->openTrack() == fTrack ? fP->openSec() : 0;  // the opened channel (mixer/open_strip.cpp)
@@ -446,6 +446,7 @@ MixerStrip::Hit MixerStrip::hit(SkPoint p) const {
   if (in(fThrowR)) return {Throw, -1};
   for (Part q : {Mono, Dim, Swap, GuardReset})
     if (in(toolRect(q))) return {q, -1};
+  if (in(fImpact)) return {Impact_, -1};
   if (in(fMore)) return {More, -1};
   if (in(fNote)) return {Note, -1};
   if (fFxRows && in(fFxArea)) {
@@ -580,6 +581,7 @@ void MixerStrip::paint(SkCanvas* c, const Ctx& x) {
     drawTxt(c, x, "V", fName.right() - 5, fName.centerY() + 3.2f, 9, SK_ColorBLACK, 99, true, false, true);
   }
   paintLevels(c, x, lit);
+  if (!fImpact.isEmpty()) paintImpact(c, x);
 }
 
 void MixerStrip::paintOver(SkCanvas* c, const Ctx& x) {
@@ -1131,6 +1133,10 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
       return true;
     }
     if (h.part == More) return moreDown(e, p);
+    if (h.part == Impact_) {
+      fP->impactMenu(fTrack, {wr.left() + fImpact.left(), wr.top() + fImpact.top()});
+      return true;
+    }
     if (e.button == 1) {  // right-click
       if (h.part == FxSlot) fxMenu(h.index, at);
       else if (h.part == FxAdd && hiddenFxMenu(at)) {}
@@ -2139,10 +2145,16 @@ void MixerPanel::optsChanged() {
     }
     if (onPlace) onPlace(fX, fY, fW, fHeight);
   }
+  // switched on in a very low Mixer: it grows until the channels have room for it
+  if (std::exchange(fImpactOn, opts.impact) != opts.impact && opts.impact && !hidden() && fMaster && fMaster->bounds().height() < 205) {
+    setPanelHeight(fHeight + 205 - fMaster->bounds().height());
+    if (onPlace) onPlace(fX, fY, fW, fHeight);
+  }
   if (opts.meters != fMetersBtn->on()) fMetersBtn->setOn(opts.meters);
   strip::tileLook = opts.tileLook;
   placeAll();
   if (onOpts) onOpts(opts);
+  impactStep(true);
 }
 
 void MixerPanel::setPanelHeight(float h) {
