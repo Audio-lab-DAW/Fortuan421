@@ -203,7 +203,7 @@ Test: `fortuan_native_clip_menu_test --only moves`.
 - `carryFrom` keeps the song as it was before the drag, `carryLanes` compares the clips with it at every step and works the lanes out from that song. So nothing adds up on the way, the drag modes are covered (Shuffle pushes clips with their automation), and a drag that comes back leaves no trace. A new edit that moves clips calls both.
 - Where the clip was, the line runs straight from edge to edge. A lane whose dots all lie under the clip moves whole. Delete leaves the automation, Cut takes it out.
 - On another track volume, pan and sends go along; an empty lane there plays the track's own level around the piece. A device's lane stays, and `lanesLeft()` lets the arrangement say so.
-- "Lock automation to the song" (`auto.stay`, saved as `autoStay`) keeps every lane in place. It is off in a new song. A copied clip carries its lanes as `_a`, only on the clipboard.
+- "Lock automation to the song" (`auto.stay`, saved as `autoStay`) keeps every lane in place. It is off in a new song. A copied clip carries its lanes as `_a`, only on the clipboard. Copies painted with the Pencil (`song/pieces.cpp`) bring no automation yet.
 
 **Tied clips** (`song/clip_hold.cpp`): `clip.tie` is an id the clips share. `ArrangeScreen::select` adds the others, so every command on the selection works on all of them. Whatever makes copies gives them a new tie (`copied()` in edit.cpp, `put` in arrange_range.cpp, track_ops.cpp).
 

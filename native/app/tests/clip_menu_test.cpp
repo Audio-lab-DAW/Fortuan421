@@ -2134,6 +2134,11 @@ void testMoves(Rig& R) {
     while (song() != locked && R.S->canUndo()) undo();
     check(R.S->moveRanges({r}, 16, 0, false) && same(R.clip("c3")->start, 8) && R.clip("m2")->start == 24, "a moved range leaves it where it is");
     undo();
+    song::Song::Chop ch;
+    check(!R.S->openChop({"c3"}, ch) && song() == locked, "it can't be chopped");
+    song::Song::Copies cp;
+    check(R.S->openCopies("c3", cp) && R.S->layCopies(cp, 1, false) && cp.ids.size() == 1 && !R.clip(cp.ids[0])->held, "a painted copy of it is open");
+    undo();
   }
   R.A->dragMode = 1;
   drag(at(0, 3), at(0, 9), 0);
