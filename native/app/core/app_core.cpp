@@ -611,6 +611,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   smp::SamplesFeature* smpf = fSamples = smp::installSamples(*fFrame, fUi, fArr);  // task NGP: Sample browser, Where it clipped (samples/)
   browserSounds();
+  browserFiles();
   fArr->onOpenFile = [this] { fFrame->cmds.run("file.open"); };
   fFiles2 = std::make_unique<files::FileServices>(host, fUi, *fFrame, fArr);
   fFiles2->onSavedAs = [this] { noteTab(); showTabs(); };
@@ -1092,6 +1093,7 @@ AppCore::~AppCore() {
   fDevices->setClipRow(nullptr);
   fDevices->clearDrawers();
   fDevices->browserHome();  // out of its own window: the windows go below
+  dropBrowserFiles();
   fDevices->browser()->dropSamplesView();
   dev::setPicSample({});
   dev::setPicAudio({});
@@ -1343,6 +1345,8 @@ void AppCore::browserSounds() {
   B->sounds.clearTag = [F, color](int tag) { F->lib.clearColor(color(tag)); };
   B->sounds.hear = [hear](const std::string& p) { hear(p, false); };
   B->sounds.add = [hear](const std::string& p) { hear(p, true); };
+  B->sounds.drag = [this](const std::string& p, const std::string& name, int phase, SkPoint win) { soundDrag(p, name, phase, win); };
+  P->onDrag = [this](const smp::Sample& s, int phase, SkPoint win) { soundDrag(s.path, s.name, phase, win); };
   B->sounds.shown = [P] { P->refresh(); };
   B->setSamplesView(std::move(page));
   B->marksChanged();
@@ -1352,6 +1356,7 @@ void AppCore::engineReady() {
   if (auto* a = arrangement()) { a->engine().poll(); a->stepExtras(fUi.now()); noteAwake(); }
   if (fAi) fAi->jobs.pump();  // the training helper said something
   if (fPics) fPics->pump();
+  placesPump();  // a folder is read, a song's tracks are known
 }
 
 void AppCore::noteAwake() {

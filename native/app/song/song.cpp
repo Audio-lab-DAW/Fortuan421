@@ -1075,7 +1075,7 @@ void peaksFrom(const std::vector<float>& L, const std::vector<float>& R, double 
   }
 }
 
-int Song::writeAudio(const std::string& dir, std::string& err) {
+int Song::writeAudio(const std::string& dir, std::string& err, const std::function<bool(const std::string& id)>& want) {
   // task NGP2: the first folder is the song's audio folder for good (the engine's scene and new audio use it); a later
   // call with another folder (an analysis) decodes what is missing there and keeps whole paths
   const bool own = fAudioDir.empty() || fAudioDir == dir;
@@ -1088,6 +1088,7 @@ int Song::writeAudio(const std::string& dir, std::string& err) {
   int n = 0;
   for (auto& [id, a] : audio) {
     if (fWav.count(id)) { ++n; continue; }
+    if (want && !want(id)) continue;
     std::string bytes, e;
     if (!z.get(a.part, (size_t)2 << 30, bytes, e)) { err = e; continue; }
     std::vector<float> L, R;
