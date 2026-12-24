@@ -90,7 +90,7 @@ void noteCanvasChecks(T t) {
     ui::noteContrast = was2;
     auto& prefs = app.frame().prefs;
     prefs.set("look.noteContrast", frame::Json(std::string("medium")));
-    check(ui::noteContrast == 1, "Settings > Look > Contrast of the note editor: Medium");
+    check(ui::noteContrast == 1, "Settings > Look > Note contrast: Medium");
     frame();
     shot("canvas-window-medium");
     prefs.set("look.noteContrast", frame::Json(std::string("strong")));
