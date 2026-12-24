@@ -152,9 +152,9 @@ struct App {
 };
 
 
-const char* kSong = R"({"bpm":120,"master":0.8,"mfx":[{"id":"m1","type":"comp","on":true},{"id":"m2","type":"eq8","on":true}],"tracks":[
+const char* kSong = R"({"bpm":120,"master":0.8,"mfx":[{"id":"m1","type":"comp","on":true},{"id":"m2","type":"eq","on":true}],"tracks":[
  {"id":"ta","name":"Lead","kind":"inst","color":"#7a8bff","vol":0.8,"pan":0,"inst":{"preset":"saw"},"sends":{},"lanes":[],"clips":[],
-  "fx":[{"id":"e1","type":"eq8","on":true},{"id":"e2","type":"comp","on":true},{"id":"e3","type":"delay","on":false},{"id":"e4","type":"reverb","on":true}]},
+  "fx":[{"id":"e1","type":"eq","on":true},{"id":"e2","type":"comp","on":true},{"id":"e3","type":"delay","on":false},{"id":"e4","type":"reverb","on":true}]},
  {"id":"tb","name":"Bass","kind":"inst","color":"#ff7a7a","vol":0.8,"pan":0,"inst":{"preset":"saw"},"sends":{},"lanes":[],"clips":[],"fx":[]}]})";
 
 std::string songFile(const std::string& out) {
@@ -170,7 +170,7 @@ std::string songFile(const std::string& out) {
 
 struct G : App {
   using App::App;
-  std::string fx(int t = 0) {  // "eq8 [comp delay] reverb" as it is in the song (t -1 = the Master)
+  std::string fx(int t = 0) {  // "eq [comp delay] reverb" as it is in the song (t -1 = the Master)
     const Value F = t < 0 ? song()->value().get("mfx") : track(t).get("fx");
     std::string s, open;
     for (size_t i = 0; i < F.size(); ++i) {
@@ -183,7 +183,9 @@ struct G : App {
     }
     return s + (open.empty() ? "" : "]");
   }
+  void reveal(const std::string& id) { dock()->chain()->reveal(id); settle(0.6); }  // scrolls the chain to it
   SkPoint rail(const std::string& id) {  // the name of a device in the chain
+    reveal(id);
     for (auto& s : dock()->chain()->spots()) {
       if (s.id != id) continue;
       std::function<const ui::View*(const ui::View*)> go = [&](const ui::View* v) -> const ui::View* {
@@ -229,7 +231,11 @@ struct G : App {
   }
   void selectTrack(int i) { app->arrangement()->selectTrack(i); settle(0.4); }
   dev::ChainHead* head() { auto& h = dock()->chain()->heads(); return h.empty() ? nullptr : h[0]; }
-  SkPoint mid(const ui::View* v) { const SkRect r = v->winRect(); return {r.centerX(), r.centerY()}; }
+  SkPoint mid(const ui::View* v) {
+    if (head()) reveal(head()->group().ids[0]);
+    const SkRect r = v->winRect();
+    return {r.centerX(), r.centerY()};
+  }
   SkPoint headName() { return mid(in(head(), "rail " + head()->group().name)); }
   size_t picks() { return dock()->picked().size(); }
   std::string lib(const std::string& f) { return host.libraryDir() + "/" + f; }
@@ -249,15 +255,15 @@ void groups(G& a) {
   a.png("02-picked.png");
   const std::string tracks = a.song()->value().get("tracks").at(0).get("grp").isNull() ? "" : "grouped";
   a.key(Key::G, kPrimary);
-  check(a.fx() == "[eq8 comp delay] reverb", "Cmd + G groups them: " + a.fx());
+  check(a.fx() == "[eq comp delay] reverb", "Cmd + G groups them: " + a.fx());
   check(a.song()->tracks.size() == 2 && tracks.empty(), "and no tracks");
   check(a.head() != nullptr, "the group has a head in the chain");
   if (!a.head()) return;
   a.png("03-group.png");
   a.key(Key::Z, kPrimary);
-  check(a.fx() == "eq8 comp delay reverb", "undo takes the group away: " + a.fx());
+  check(a.fx() == "eq comp delay reverb", "undo takes the group away: " + a.fx());
   a.key(Key::Z, kPrimary | kShift);
-  check(a.fx() == "[eq8 comp delay] reverb", "redo brings it back");
+  check(a.fx() == "[eq comp delay] reverb", "redo brings it back");
   // switch, fold
   a.tap(a.mid(a.head()->powerButton()));
   const Value off = a.track(0).get("fx");
@@ -274,13 +280,13 @@ void groups(G& a) {
   a.click(a.headName(), 1);
   a.png("05-group-menu.png");
   check(a.pick("Ungroup"), "its menu has Ungroup");
-  check(a.fx() == "eq8 comp delay reverb", "ungrouped: " + a.fx());
+  check(a.fx() == "eq comp delay reverb", "ungrouped: " + a.fx());
   a.tap(a.rail("e2"));
   a.tap(a.rail("e3"), kPrimary);
   a.click(a.rail("e3"), 1);
   a.png("06-picked-menu.png");
   check(a.pick("Group"), "the menu of picked devices has Group");
-  check(a.fx() == "eq8 [comp delay] reverb", "grouped by the menu: " + a.fx());
+  check(a.fx() == "eq [comp delay] reverb", "grouped by the menu: " + a.fx());
 }
 
 void saving(G& a) {
@@ -303,7 +309,7 @@ void saving(G& a) {
   a.type("Dragged in");
   a.key(Key::Enter);
   check(fs::exists(a.lib("Device chains/Dragged in.421")), "a group dragged into the library is saved");
-  check(a.fx() == "eq8 [comp delay] reverb", "and stays on its track");
+  check(a.fx() == "eq [comp delay] reverb", "and stays on its track");
   check(a.row("Dragged in") >= 0, "the open Library shows it at once");
   // onto another track
   a.selectTrack(1);
@@ -363,7 +369,7 @@ void more(G& a) {
   a.tap(a.rail("m1"));
   a.tap(a.rail("m2"), kShift);
   a.key(Key::G, kPrimary);
-  check(a.fx(-1) == "[comp eq8]", "the Master's devices group too: " + a.fx(-1));
+  check(a.fx(-1) == "[comp eq]", "the Master's devices group too: " + a.fx(-1));
   if (a.head()) {
     a.tap(a.mid(a.head()->saveButton()));
     a.key(Key::A, kPrimary);

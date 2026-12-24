@@ -3080,6 +3080,7 @@ ChainHead::ChainHead(ChainGroup g, DeviceHost* host) : fG(std::move(g)), fHost(h
   };
   fPower = button(IconButton::Power, &DeviceHost::switchGroup, "The whole group on / off");
   fPower->on = fG.on;
+  fPower->lit = 0xffe6e8ee;  // colour: the rail's writing, a group has no colour of its own
   fPower->disc = true;
   fFold = button(fG.folded ? IconButton::Next : IconButton::Prev, &DeviceHost::foldGroup, fG.folded ? "Show its devices" : "Fold its devices away");
   View* room = rail->add<View>();
@@ -3549,8 +3550,10 @@ const View* DeviceChain::spot(const std::string& id) const {
 float DeviceChain::into(const std::string& id, float x, bool middle) const {
   const View* p = spot(id);
   if (!p) return middle ? 0 : x;  // "" = the start of the chain
-  const float room = fScroll->bounds().width(), w = YGNodeLayoutGetWidth(p->node());
-  const float l = YGNodeLayoutGetLeft(fRow->node()) + YGNodeLayoutGetLeft(p->node());
+  float before = 0;  // the first of a group comes with the group's name
+  for (auto* h : fHeads) if (!h->group().folded && !h->group().ids.empty() && h->group().ids[0] == id) before = YGNodeLayoutGetLeft(p->node()) - YGNodeLayoutGetLeft(h->node());
+  const float room = fScroll->bounds().width(), w = YGNodeLayoutGetWidth(p->node()) + before;
+  const float l = YGNodeLayoutGetLeft(fRow->node()) + YGNodeLayoutGetLeft(p->node()) - before;
   if (middle && w + 16 <= room) return (room - w) / 2 - l;
   if (l + w + 8 + x > room) x = room - l - w - 8;
   if (l - 8 + x < 0 || (middle && w + 16 > room)) x = 8 - l;  // wider than the room: from its start
@@ -3604,6 +3607,7 @@ void DeviceChain::setDevices(const std::vector<DeviceState>& list, const std::st
   } else {
     for (auto& s : list)
       if (fNew.empty() && std::find(fKinds.begin(), fKinds.end(), s.id + "/" + s.type) == fKinds.end()) fNew = s.id;
+    for (auto& g : groups) if (fNew.empty() && !g.ids.empty() && std::none_of(fHeads.begin(), fHeads.end(), [&](ChainHead* h) { return h->group().id == g.id; })) fNew = g.ids[0];
   }
   fKinds.clear();
   for (auto& s : list) fKinds.push_back(s.id + "/" + s.type);

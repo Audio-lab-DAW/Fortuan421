@@ -85,7 +85,7 @@ void DevicesDock::pickDevice(const std::string& id, uint32_t mods) {
     if (in(ids, id)) ids.erase(std::find(ids.begin(), ids.end(), id));
     else ids.push_back(id);
   } else ids = {id};
-  fPickFrom = id;
+  fPickFrom = in(ids, id) || ids.empty() ? id : ids.back();  // (one that was dropped is no place to start from)
   pick(std::move(ids));
 }
 
@@ -559,7 +559,14 @@ void DevicesDock::dragChain(const ChainInfo& k, int phase, SkPoint win) {
       for (auto& s : fChain->spots()) if (s.inst && mark.isEmpty() && to >= 0) mark = s.v->winRect();
       if (!mark.intersect(fChain->winRect())) mark = SkRect::MakeEmpty();
       text = to < 0 ? "The Master takes effects only" : (mark.isEmpty() ? "Use " : "Change to ") + k.name;
-    } else if (g = landing(win, k.note); g >= 0) { to = fTrack; text = "Add " + k.name; }
+    } else {
+      g = landing(win, k.note);
+      if (g < 0) {  // where it can't stand (an effect before the instrument): the closest place that takes it
+        const int n = (int)fChain->spots().size(), want = fChain->gapAt(win.x());
+        for (int d = 1; d <= n && g < 0; ++d) for (int i : {want + d, want - d}) if (g < 0 && i >= 0 && i <= n && fChain->takes(i, k.note)) g = i;
+      }
+      if (g >= 0) { to = fTrack; text = "Add " + k.name; }
+    }
   } else {
     fChain->edge(0);
     const int t = trackAt ? trackAt(win, mark) : -2;
