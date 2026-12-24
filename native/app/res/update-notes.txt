@@ -9,6 +9,12 @@ v1.842 OTT and Multiband Dynamics are one device now, Multiband, with a switch i
 v1.842 Echo has two more modes on its switch: Machines (Echo Tape) and Bouncing (Bounce Delay). The time, feedback, mix and filters stay when you switch.
 v1.842 Reverb has two more modes: Real spaces (Convolution Reverb) and In key (Keystone).
 v1.842 LFO Shaper, Meter, Spectrum, Kick designer and Bounce Delay are a little narrower.
+v1.842 The Browser has a new tab, Files: the folders of your computer with search. One click plays a sound; drag it onto a track, or double-click to add it at the playhead.
+v1.842 A saved song folds open in Files and shows its tracks. Drag a track, a group or the whole song between your tracks: it comes with its instrument, effects, clips, notes, automation and recordings. One undo takes it back.
+v1.842 Samples can be dragged out of the Samples tab and the Browser's lists onto a track too.
+v1.842 Right-click a folder in Files to pin it to the places or to add it to your samples.
+v1.842 Auto Filter sounds cleaner on bright or driven sounds.
+v1.842 Clouds and Comb keep more of the top end and stay better in tune.
 v1.842 A song you undo back to its saved state counts as saved again: the dot on its tab goes away.
 v1.842 The keys are Ableton Live's now, with Bitwig's where Live has none: Cmd/Ctrl+E splits, Cmd/Ctrl+J joins, Cmd/Ctrl+L loops the selection, Cmd/Ctrl+T and Cmd/Ctrl+Shift+T make tracks, F9 records, Cmd/Ctrl+Alt+M opens the Mixer, 0 switches clips off, Cmd/Ctrl+R renames. Help > Keyboard Shortcuts lists them all.
 v1.842 New: Cmd/Ctrl+Alt+F makes a fade at a clip's edge, or a crossfade where two clips meet (select the clips or a range first). Cmd/Ctrl+Alt+Backspace takes the fades away.
