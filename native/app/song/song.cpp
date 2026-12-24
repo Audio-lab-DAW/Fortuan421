@@ -492,8 +492,10 @@ Clip Song::clipFrom(const Value& c) {
     if (o.s + o.l <= 0 || o.s >= x.len) continue;
     x.lo = std::min<int>(x.lo, o.p);
     x.hi = std::max<int>(x.hi, o.p);
+    if (n.find("gr")) { ENote e; e.s = num(n.get("s")); e.raw = n; o.g = (float)(e.s - ownStart(e)); }
     x.notes.push_back(o);
   }
+  readGroove(c, x);
   x.cut = num(c.get("cutF"));
   return x;
 }

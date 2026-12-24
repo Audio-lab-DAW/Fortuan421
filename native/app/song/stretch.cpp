@@ -51,8 +51,9 @@ Value dots(const Value& list, double k) { return each(list, [k](const Value& q) 
 Value played(Value c, double k) {
   if (c.get("notes").isArr()) {
     std::vector<Song::ENote> ns = Song::notesFrom(c.get("notes"));
-    for (Song::ENote& n : ns) { n.s *= k; n.l *= k; n.qo *= k; n.ql *= k; }
+    for (Song::ENote& n : ns) { n.s *= k; n.l *= k; n.qo *= k; n.ql *= k; if (n.raw.find("gr")) n.raw = without(n.raw, "gr"); }
     c = with(c, "notes", Song::notesValue(ns));
+    if (c.find("groove")) c = without(c, "groove");  // at another speed the 1/16 are others: what it moved stays where it is
   }
   if (c.get("cc").isObj()) c = with(c, "cc", eachKey(c.get("cc"), [k](const Value& l) { return dots(l, k); }));
   return c;
@@ -91,7 +92,7 @@ Value stretched(Value c, double k) {
   if (Value W = c.get("warp"); W.isObj()) {
     std::vector<WarpPt> w = Song::warpPts(W);
     for (WarpPt& q : w) { q.b *= k; q.o = NAN; }  // off the grid now: what Quantize moved stays where it is
-    c = with(c, "warp", without(without(with(W, "pts", Song::warpPtsValue(std::move(w))), "qg"), "qa"));
+    c = with(c, "warp", without(without(without(with(W, "pts", Song::warpPtsValue(std::move(w))), "qg"), "qa"), "gr"));
   }
   if (c.get("wg").isObj()) c = with(c, "wg", times(c.get("wg"), {"a"}, k));
   if (c.get("cd").isObj()) c = with(c, "cd", devices(c.get("cd"), k));

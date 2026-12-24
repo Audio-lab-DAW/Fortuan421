@@ -23,6 +23,7 @@
 #include "rest/clip_menu.h"
 #include "rest/rest.h"
 #include "rest/rest_util.h"
+#include "rest/groove_window.h"
 #include "scene.h"
 #include "song/launcher.h"
 #include "core/ui/value_table.h"
@@ -543,6 +544,19 @@ class LaunchWatch : public ui::View {
 void installClips(AppCore& app, Reg& C) {
   ui::ArrangeScreen* A = app.arrangement();
   AppCore* ap = &app;
+
+  // grooves (groove_window.h)
+  installGroove(app);
+  auto picked = [ap]() -> std::vector<std::string> {
+    if (!songOf(*ap)) { needSong(*ap); return {}; }
+    auto s = ap->arrangement()->selected();
+    if (s.empty()) ap->ui().notify("Select a clip first.", 2);
+    return s;
+  };
+  C("groove.extract", "Extract groove from the selected clip", "Edit", "groove swing feel template pool shuffle", [ap, picked] { if (const auto s = picked(); !s.empty()) extractGroove(*ap, s[0]); });
+  C("groove.window", "Groove window", "Edit", "groove pool swing feel apply shuffle", [ap] { openGroove(*ap); });
+  C("groove.onOff", "Groove on or off (selected clips)", "Edit", "groove bypass before after compare", [ap, picked] { if (const auto s = picked(); !s.empty() && !grooveOnOff(*ap, s)) ap->ui().notify("The selected clip has no groove", 0); });
+  C("groove.remove", "Take the groove off the selected clips", "Edit", "groove remove undo straight", [ap, picked] { if (const auto s = picked(); !s.empty() && !takeGrooveOff(*ap, s)) ap->ui().notify("The selected clip has no groove", 0); });
 
   // linked clips
   C("clip.linkedDup", "Duplicate as linked copy", "Edit", "linked duplicate alias ghost copy", [ap] {

@@ -21,6 +21,7 @@
 #include "rest/analysis.h"
 #include "rest/audio_notes.h"
 #include "rest/casts.h"
+#include "rest/groove_window.h"
 #include "rest/rest.h"
 #include "rest/rest_util.h"
 #include "samples/install.h"
@@ -659,6 +660,7 @@ void drop(std::vector<MenuItem>& from, const std::string& label) {
   from.erase(std::remove_if(from.begin(), from.end(), [&](auto& m) { return m.label == label; }), from.end());
 }
 
+constexpr const char* kGrooveTip = "Take how this clip swings, put it on others, and see what it changed";
 Menu warpMenu(AppCore* ap, const std::string& id) {
   song::Song* S = songOf(*ap);
   ui::ArrangeScreen* A = ap->arrangement();
@@ -829,6 +831,7 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
     w.checked = c.warpOn;
     drop(own, "Warp");
     m.sub("Warp markers and quantize", warpMenu(ap, id));
+    m.sub("Groove", Menu{grooveMenu(ap, id, sel)}).tip = kGrooveTip;
     m.sep();
     m.add("Split into stems…", [ap, id] {
       const song::Clip* c = clipOf(songOf(*ap), id);
@@ -909,6 +912,7 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
   } else {
     m.sep();
     m.add("Quantize notes (1/16)", [ap] { ap->frame().cmds.run("clip.quantize16"); });
+    m.sub("Groove", Menu{grooveMenu(ap, id, sel)}).tip = kGrooveTip;
     for (int d : {12, -12})
       m.add(d > 0 ? "Transpose +1 octave" : "Transpose −1 octave", [ap, A, sel, d] {
         song::Song* S = songOf(*ap);
