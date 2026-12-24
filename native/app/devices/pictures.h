@@ -38,6 +38,7 @@ struct PicArgs {
   const Heard* heard = nullptr;      // an instrument's moving parts: the notes it plays now
   const char* from = "";             // the name of the track it listens to or starts from ("" = none)
   const Gauge* gauge = nullptr;      // a measuring device: what it measured (gauge.h); none: nothing yet
+  bool sign = true;        // a thumbnail of an effect shows its made card picture (fx_cards.h); false: its own curve, as a preset's card does
 };
 
 // the Arpeggiator's 16 steps in its picture: loudness bars, under them the transpose numbers. They take the lower half, the
