@@ -1207,6 +1207,7 @@ std::string Song::clipScene(int ti, int ci, double sr, const std::string& audioD
   Value s = fm::objWith(S, fm::key("tracks"), fm::makeArr({t}));
   s = fm::objWith(s, fm::key("mfx"), fm::makeArr({}));
   s = fm::objWith(s, fm::key("master"), Value::num(1));
+  s = fm::objWithout(s, fm::key("space"));  // a clip on its own is not in the Stage's room
   return fm::json::toText(sceneFrom(s, sr, audioDir));
 }
 
@@ -1255,6 +1256,7 @@ std::string Song::sceneJsonPart(double sr, const std::string& audioDir, const Bo
     out.push_back(t);
   }
   S = fm::objWith(fm::objWithout(S, fm::key("mfx")), fm::key("tracks"), fm::makeArr(std::move(out)));
+  S = fm::objWithout(S, fm::key("space"));  // without the Stage's room: the part is placed in it when it plays in the song again
   if (const fm::ObjRep* o = S.get("pauto").obj()) {  // volume, pan and send lanes of a raw part do not play
     Value A = S.get("pauto");
     if (!P.fx || !P.level) for (uint32_t k = 0; k < o->size(); ++k)

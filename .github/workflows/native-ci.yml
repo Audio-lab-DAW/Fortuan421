@@ -72,6 +72,8 @@ jobs:
         run: |
           build/alnotefxcheck > out/notefx.txt || { cat out/notefx.txt; exit 1; }; tail -2 out/notefx.txt   # Arpeggiator, MIDI Toolkit, Bouncy Notes, a sidechain before the fader
           build-asan/alnotefxcheck > out/notefx-asan.txt || { cat out/notefx-asan.txt; exit 1; }
+          build/alstagecheck > out/stage.txt || { cat out/stage.txt; exit 1; }; tail -1 out/stage.txt   # the Stage's room: ring times, loudness, no clicks, the bus graph (docs/stage-space.md)
+          build-asan/alstagecheck > out/stage-asan.txt || { cat out/stage-asan.txt; exit 1; }
           build/aldspcheck | tee out/dspcheck.json
           build-asan/aldspcheck > out/dspcheck-asan.json
           build/alrollcheck > out/roll.txt || { cat out/roll.txt; exit 1; }; tail -1 out/roll.txt   # Psy Bass's roll

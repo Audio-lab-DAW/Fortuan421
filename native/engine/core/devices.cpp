@@ -40,6 +40,7 @@
 // ==== end task PHY2 ====
 #include "dev_gdb.h"     // task GDB: Glue Compressor and Drum Bus
 #include "dev_rack.h"    // task NGP8: the Rack (chains side by side)
+#include "dev_stage.h"   // the Stage's room: a placed sound and the room's ring
 
 namespace al {
 template <class T> static ProcessorFactory mk() { return [](RenderContext& c) { return std::unique_ptr<Processor>(new T(c)); }; }
@@ -47,6 +48,8 @@ void registerCoreDevices() {
     static std::once_flag once;   // also asked by a worker that renders Clip FX while a project loads (offline_fx.h)
     std::call_once(once, [] {
     deviceRegistry()["ftrack"] = mk<rack::Rack>();   // task NGP8
+    deviceRegistry()["stage"] = mk<stagedev::Place>();       // the Stage's room (the song model puts them into the scene)
+    deviceRegistry()["stagetail"] = mk<stagedev::Ring>();
     deviceRegistry()["limit"] = mk<dyn::Lim>();
     deviceRegistry()["gate"] = mk<dyn::Gate>();
     deviceRegistry()["trans"] = mk<dyn::Trn>();
