@@ -1767,9 +1767,9 @@ int main(int argc, char** argv) {
           looks.insert(std::move(px));
         }
         check(rational && looks.size() == 10, "Drive: ten curves to choose from, each with its own picture (" + std::to_string(looks.size()) + ")");
-        int changed = 0;
-        for (auto& pr : dr.presets) { DeviceState k = DeviceState::fresh(dr, "t"); k.s["mode"] = "tape"; k.apply(dr, pr); changed += k.s["mode"] != "tape"; }
-        check(!changed, "Drive: a preset leaves the chosen curve");
+        std::set<std::string> used;
+        for (auto& pr : dr.presets) { DeviceState k = DeviceState::fresh(dr, "t"); k.s["mode"] = "none"; k.apply(dr, pr); used.insert(k.s["mode"]); }
+        check(used.size() == 10 && !used.count("none"), "Drive: every preset brings its curve, and all ten are used");
       }
       const InstPic* kp = fxPic("kstone");
       DeviceState ks = kd ? DeviceState::fresh(*kd, "k2") : DeviceState();

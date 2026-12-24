@@ -15,8 +15,8 @@ Found by comparing, for every effect, the settings its engine reads with what ca
   chord           its presets: the chord itself is the list `notes` (semitones from the played note, in strum order)
   util            Bass mono: below which note of the bass the sides are taken out (the engine's `bmf`)
   reverb          Pre-delay as a note value (`psync`)
-  drive           Model: which of Saturate's ten curves bends the sound (`mode`; without it the engine takes Rational). A
-                  preset leaves it as it is, as in the old app
+  drive           Model: which of Saturate's ten curves bends the sound (`mode`; without it the engine takes Rational, so
+                  the older presets get that), and twelve presets that use the other nine
   duck            Band Q: how narrow the band is that goes down with Only this band (`bq`)
   start           the preset a new effect starts with. The app gave it the dials' middle values and every choice's first
                   entry, so about 40 of 66 started otherwise than designed (a new Transient Shaper or Pitch & Formant did
@@ -91,7 +91,7 @@ DIALS = {
 KEEPS = {'ftvs': ['thr']}
 
 # type: what every preset without it gets, so that a preset sounds the same whatever was loaded before it
-FILL = {'ftvs': dict(bnd='1'), 'util': dict(bmf='0'), 'reverb': dict(psync='free'), 'duck': dict(bq=4.3)}
+FILL = {'ftvs': dict(bnd='1'), 'util': dict(bmf='0'), 'reverb': dict(psync='free'), 'duck': dict(bq=4.3), 'drive': dict(mode='rational')}
 
 
 def curve(*pts):
@@ -127,6 +127,21 @@ def taps(patlen, *pat, **more):
 
 # type: [(id, 'Group|Name', {values})]; a preset sets every control of its effect
 PRESETS = {
+    # the settings that lie farthest from every older preset and from each other, at their loudness (fx_preset_alike.cpp)
+    'drive': [
+        ('c-warm-tube', 'Curves|Warm tube', dict(mode='tube', drive=2, tone=4000)),
+        ('c-open-tape', 'Curves|Tape, open top', dict(mode='tape', drive=2, bias=-60, mix=60)),
+        ('c-soft-lean', 'Curves|Soft and lopsided', dict(mode='soft', drive=5, bias=90, tone=9000, mix=60)),
+        ('c-sine-bloom', 'Curves|Sine bloom, dark', dict(mode='sine', drive=2, bias=35, tone=4000)),
+        ('c-diode-edge', 'Curves|Diode edge, mixed in', dict(mode='diode', drive=5, bias=35, tone=4000, mix=60)),
+        ('c-clip-peaks', 'Curves|Clipped peaks, mixed in', dict(mode='clip', drive=2, tone=9000, mix=60)),
+        ('c-bright-fuzz', 'Curves|Bright fuzz, mixed in', dict(mode='fuzz', drive=10, bias=90, mix=60)),
+        ('c-metal-folds', 'Curves|Metal folds', dict(mode='fold', drive=35)),
+        ('c-fold-bass', 'Curves|Folded bass, dark', dict(mode='fold', drive=12, tone=4000)),
+        ('c-octave-up', 'Curves|Octave up', dict(mode='rectify', drive=2)),
+        ('c-octave-torn', 'Curves|Octave up, torn', dict(mode='rectify', drive=12, bias=40, tone=9000)),
+        ('c-octave-growl', 'Curves|Octave growl', dict(mode='rectify', drive=8, bias=-60, tone=9000)),
+    ],
     'etape': [
         ('p-332', 'Patterns|Three three two', taps(2, (12, 100), (24, 80), rep=45)),
         ('p-gallop', 'Patterns|Galloping sixteenths', taps(2, (8, 65), (12, 100), (24, 50), (28, 75), rep=25, patpan='Pairs')),
