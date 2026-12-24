@@ -232,6 +232,8 @@ bit darker." This is the look of the Mixer's channels now; the Level meters view
   the arrangement's track selection (`selTrack`, `trackSel`), both ways. Ctrl or Cmd does not add in the Mixer.
 - **Linked faders**: with two or more channels selected, dragging one fader (or its wheel or double-click) moves the others by the
   same dB, in one undo step (`MixerPanel::linkStart`, `linkMove`). The pill's left side then says "N linked".
+  Pans and sends of the selected channels go along too, by the same way. Mute, Solo and record held and moved on over other channels
+  switch them as well, and Alt-click on Solo leaves only that channel soloed: arrangement.md, "Many tracks at once".
 - **Groups** are thin outlines in the group's colour with the name set into the line (`StripsArea::paint`, `groupBox`); members
   stand without a gap, a hairline between them (`setGaps`). The Master has its own outline (`paintMasterBox`).
 - **Master**: the loudness as a big number with its bar, the highest peak, then (as the ⚙ menu has them on) the headroom guard's

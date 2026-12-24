@@ -2151,6 +2151,65 @@ int main(int argc, char** argv) {
       M->songChanged();
       settle(0.1);
       check(std::fabs(S->tracks[1].vol - v1) < 1e-9 && std::fabs(S->tracks[2].vol - v2) < 1e-9, "one undo brings both faders back");
+      {  // pans and sends of linked channels, and Mute / Solo held and moved on over other channels (arrange/many_tracks.cpp)
+        auto ptr = [&](PointerEvent::Kind k, SkPoint z, uint32_t mods = 0, int clicks = 1) { app.pointer({k, z.x(), z.y(), 0, clicks, mods}); };
+        auto steps = [&] { return S->history().undoSteps().size(); };
+        auto undo = [&] { S->undo(); M->songChanged(); settle(0.1); };
+        S->setTrackNum(1, "pan", 0.2);
+        S->setTrackNum(2, "pan", -0.4);
+        M->songChanged();
+        settle(0.1);
+        size_t n = steps();
+        const SkPoint z = at(st(1), st(1)->panRect());
+        ptr(PointerEvent::Move, z);
+        ptr(PointerEvent::Down, z);
+        ptr(PointerEvent::Move, {z.x() + 8, z.y()});
+        check(S->tracks[2].pan == -0.4, "a pan in the hand writes nothing yet");
+        ptr(PointerEvent::Up, {z.x() + 8, z.y()});
+        settle(0.1);
+        const double d1 = S->tracks[1].pan - 0.2, d2 = S->tracks[2].pan + 0.4;
+        check(d1 > 0.05 && std::fabs(d1 - d2) < 1e-3 && steps() == n + 1, "linked pans move by the same way, one undo step (" + std::to_string(d1) + " and " + std::to_string(d2) + ")");
+        undo();
+        check(std::fabs(S->tracks[1].pan - 0.2) < 1e-9 && std::fabs(S->tracks[2].pan + 0.4) < 1e-9, "one undo brings both pans back");
+        ptr(PointerEvent::Down, z, 0, 2);
+        ptr(PointerEvent::Up, z, 0, 2);
+        settle(0.1);
+        check(S->tracks[1].pan == 0 && S->tracks[2].pan == 0, "a double-click: both in the centre");
+        undo();
+        // Mute, held and moved on to the next channels, and back
+        const bool m1 = S->tracks[1].mute, m2 = S->tracks[2].mute, m3 = S->tracks[3].mute;
+        S->setTrackFlag(1, "mute", false); S->setTrackFlag(2, "mute", false); S->setTrackFlag(3, "mute", false);
+        n = steps();
+        const SkPoint u1 = at(st(1), st(1)->muteRect()), u3 = at(st(3), st(3)->muteRect()), u2 = at(st(2), st(2)->muteRect());
+        ptr(PointerEvent::Move, u1);
+        ptr(PointerEvent::Down, u1);
+        check(S->tracks[1].mute && !S->tracks[2].mute, "Mute in the Mixer works at the press");
+        ptr(PointerEvent::Move, u3);
+        check(S->tracks[1].mute && S->tracks[2].mute && S->tracks[3].mute && !S->tracks[4].mute, "moved on: the channels it passes are muted too");
+        shot("mixer-swipe-mute");
+        ptr(PointerEvent::Move, u2);
+        ptr(PointerEvent::Up, u2);
+        settle(0.1);
+        check(S->tracks[2].mute && !S->tracks[3].mute && steps() == n + 1, "moved back over one: it is as it was; one undo step");
+        undo();
+        const SkPoint s2 = at(st(2), st(2)->soloRect());
+        ptr(PointerEvent::Move, s2);
+        ptr(PointerEvent::Down, at(st(4), st(4)->soloRect()));
+        ptr(PointerEvent::Up, at(st(4), st(4)->soloRect()));
+        const bool four = S->tracks[4].solo;
+        A->setTrackSel({});
+        ptr(PointerEvent::Down, s2, kAlt);
+        ptr(PointerEvent::Up, s2, kAlt);
+        check(four && S->tracks[2].solo && !S->tracks[4].solo, "Alt and a click on Solo: only this channel");
+        ptr(PointerEvent::Down, s2, kAlt);
+        ptr(PointerEvent::Up, s2, kAlt);
+        check(!S->tracks[2].solo && S->tracks[4].solo, "again: the solo from before");
+        A->clearSolos();
+        S->setTrackFlag(1, "mute", m1); S->setTrackFlag(2, "mute", m2); S->setTrackFlag(3, "mute", m3);
+        A->setTrackSel({S->tracks[1].id, S->tracks[2].id});
+        M->songChanged();
+        settle(0.1);
+      }
       name(2, kShift);
       check(M->isSelected(1) && !M->isSelected(2) && M->linked() == 0 && M->linkedMark()->hidden(), "Shift and a click on a selected one takes it away again");
       A->setTrackSel({S->tracks[1].id, S->tracks[4].id});  // as Cmd and a click on a track header does
@@ -2394,6 +2453,37 @@ int main(int argc, char** argv) {
     settle(0.1);
     check(M->strips().size() == S->tracks.size() && st(2)->sendRect(0).height() > 0 && st(2)->sendRect(0).width() > 10, "the Mixer shows it, with the send on the channel");
     shot("mixer-new-return");
+    {  // a send of one of several selected channels: the others go along by the same way, and one without that send gets it
+      const std::string rid = S->tracks.back().id;
+      auto lv = [&](int i) { return ui::strip::sendLevel(S->tracks[i], rid); };
+      A->setTrackSel({S->tracks[1].id, S->tracks[2].id, S->tracks[3].id});
+      S->setSend(2, rid, 0.3);
+      S->setSend(1, rid, 0.1);
+      M->commit(true);
+      settle(0.1);
+      const size_t n = S->history().undoSteps().size();
+      const SkRect w = st(2)->winRect(), bar = st(2)->sendRect(0);
+      const float x = w.left() + bar.left() + bar.width() * 0.45f, y = w.top() + bar.centerY();
+      app.pointer({PointerEvent::Move, x, y});
+      app.pointer({PointerEvent::Down, x, y, 0, 1, 0});
+      app.pointer({PointerEvent::Move, x + 4, y, 0, 1, 0});
+      check(lv(1) == 0.1 && lv(3) == 0, "a send in the hand writes nothing yet");
+      shot("mixer-linked-sends");
+      app.pointer({PointerEvent::Up, x + 4, y, 0, 1, 0});
+      settle(0.1);
+      const double d = lv(2) - 0.3;
+      check(d > 0.05 && std::fabs(lv(1) - 0.1 - d) < 1e-3 && std::fabs(lv(3) - d) < 1e-3 && S->history().undoSteps().size() == n + 1,
+            "linked sends move by the same way, one undo step (" + std::to_string(lv(1)) + ", " + std::to_string(lv(2)) + ", " + std::to_string(lv(3)) + ")");
+      S->undo();
+      M->songChanged();
+      settle(0.1);
+      check(lv(2) == 0.3 && lv(1) == 0.1 && lv(3) == 0, "one undo brings all three back");
+      S->undo();
+      S->undo();
+      A->setTrackSel({});
+      M->songChanged();
+      settle(0.1);
+    }
     {  // Throw: hold it on the return, the selected track sends into it
       const int rt = (int)S->tracks.size() - 1;
       const std::string rid = S->tracks[(size_t)rt].id, pid = "t:" + S->tracks[1].id + ":sd-" + rid;

@@ -655,7 +655,7 @@ void MixerStrip::paintConsole(SkCanvas* c, const Ctx& x, Lit& lit) {
     for (int i = 0; i < fSendRows && i < (int)rets.size(); ++i) {
       const song::Track& R = S->tracks[rets[i]];
       const SkRect r = sendRect(i);
-      const double lv = (fDrag == Send && fDragIndex == i && fLiveSend >= 0) ? fLiveSend : sendLevel(*t, R.id);
+      const double lv = sendShown(i, R.id);
       const bool pre = sendPre(*t, R.id);
       // the amount as a bar over the whole width in the return's colour, the name inside it; in the hand the amount stands in the name's place
       const SkRect bar = sendBar(r);

@@ -2571,22 +2571,20 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
     }
     const int hb = buttonAt(ti, p);
     const std::vector<int> several = fS->severalTracks(ti);
-    if (!several.empty() && !(e.mods & (kPrimary | kShift)))  // Mute, Solo and record on one of several selected tracks: all of them
-      for (int b : {0, 1, 2}) {
-        if (hb != b) continue;
-        if (b == 2) {
-          const bool on = !fS->armed(S->tracks[ti].id);
-          std::vector<std::string> ids;
-          for (int k : several) if (!S->tracks[k].group && !S->tracks[k].bus) ids.push_back(S->tracks[k].id);
-          for (const std::string& id : ids) fS->arm(id, on);
-          invalidate();
-          return true;
-        }
-        const char* k = b == 0 ? "mute" : "solo";
-        const bool on = b == 0 ? !S->tracks[ti].mute : !S->tracks[ti].solo;
-        if (S->editTracks(several, b == 0 ? "Mute tracks" : "Solo tracks", [&](fm::Value& t) { t = fm::objWith(t, fm::key(k), fm::Value::boolean(on)); })) fS->edited(true);
-        return true;
-      }
+    if (hb >= 0 && hb <= 2) {  // Mute, Solo and record: on one of several selected tracks all of them (Cmd or Shift: only this one)
+      using Flag = ArrangeScreen::Flag;
+      const std::vector<int> ts = several.empty() || (e.mods & (kPrimary | kShift)) ? std::vector<int>{ti} : several;
+      const Flag what = hb == 0 ? Flag::Mute : hb == 1 ? Flag::Solo : Flag::Arm;
+      if (what == Flag::Arm && (S->tracks[ti].group || S->tracks[ti].bus)) return true;
+      const bool on = !fS->flagOf(what, ti);
+      if (what == Flag::Arm && ts.size() == 1) fS->selectTrack(ti);
+      fSwipeTrack = ti;  // held and moved on, the other tracks follow (many_tracks.cpp)
+      fSwipeBtn = hb;
+      fP0 = fSwipeP = p;
+      if (what == Flag::Solo && (e.mods & kAlt)) { if (fS->soloOnly(ts, true)) fS->swipeStart(what, ts, true); }
+      else fS->swipeStart(what, ts, on);
+      return true;
+    }
     if (fS->hdrGrid(ti))  // the parts only a grid layout has
       for (int k : {HpFreeze, HpByp, HpOut, HpSends, HpColor, HpPhase, HpMono}) {
         const SkRect r = gridRect(ti, k);
@@ -2595,14 +2593,9 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
         invalidate();
         return true;
       }
-    if (hb == 0 || hb == 1) { fS->toggleTrack(ti, hb == 0 ? "mute" : "solo"); return true; }
     {  // task WLP2: record arm, e (devices), R (read automation), automation (volume lane), lanes
       const song::Track& T = S->tracks[ti];
       const bool grp = T.group || T.bus;
-      if (hb == 2) {
-        if (!grp) fS->toggleArm(ti);
-        return true;
-      }
       if (fS->onMonitor && hb == 7) { fS->onMonitor(ti); invalidate(); return true; }
       if (hb == 3) {
         fS->selectTrack(ti);
@@ -2632,7 +2625,9 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
         fVolTrack = ti;
         fP0 = p;
         fVolV0 = e.clicks >= 2 ? 1.0 : T.vol;
+        fS->withStart((e.mods & kPrimary) ? -1 : ti, "vol", T.vol);  // several selected: all of them (Cmd: only this one)
         fS->touchParam(ti, "vol", fVolV0, 0);
+        if (e.clicks >= 2) fS->withMove(fVolV0);
         return true;
       }
     }
@@ -2644,7 +2639,9 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
       fPanTrack = ti;
       fP0 = p;
       fPanV0 = e.clicks >= 2 ? 0.5 : (S->tracks[ti].pan + 1) / 2;
+      fS->withStart((e.mods & kPrimary) ? -1 : ti, "pan", (S->tracks[ti].pan + 1) / 2, e.clicks >= 2);
       fS->touchParam(ti, "pan", fPanV0, 0);
+      if (e.clicks >= 2) fS->withMove(fPanV0);
       return true;
     }
     if (e.mods & (kPrimary | kShift)) {  // several tracks, as in the web app
@@ -2700,16 +2697,23 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
   if (fVolTrack >= 0 && (e.kind == PointerEvent::Move || e.kind == PointerEvent::Up)) {
     const float span = std::max(60.f, volRect(fVolTrack).width() - 8);  // a short slider on a thin track stays easy to set
     double v = fVolV0 + ((p.x() - fP0.x()) - (p.y() - fP0.y())) / span * ((e.mods & kShift) ? 0.2 : 1.0);
+    fS->withMove(std::clamp(v, 0.0, 2.0));
     fS->touchParam(fVolTrack, "vol", v, e.kind == PointerEvent::Up ? 2 : 1);
     invalidate();
-    if (e.kind == PointerEvent::Up) { fVolTrack = -1; }
+    if (e.kind == PointerEvent::Up) { fVolTrack = -1; fS->withEnd(); }
     return true;
   }
   if (fPanTrack >= 0 && (e.kind == PointerEvent::Move || e.kind == PointerEvent::Up)) {
     double v = fPanV0 + ((p.x() - fP0.x()) - (p.y() - fP0.y())) / 120.0;
+    fS->withMove(std::clamp(v, 0.0, 1.0));
     fS->touchParam(fPanTrack, "pan", v, e.kind == PointerEvent::Up ? 2 : 1);
     invalidate();
-    if (e.kind == PointerEvent::Up) fPanTrack = -1;
+    if (e.kind == PointerEvent::Up) { fPanTrack = -1; fS->withEnd(); }
+    return true;
+  }
+  if (fSwipeTrack >= 0 && (e.kind == PointerEvent::Move || e.kind == PointerEvent::Up)) {
+    swipeAt(p);
+    if (e.kind == PointerEvent::Up) { fSwipeTrack = -1; fS->swipeEnd(); }
     return true;
   }
   if (e.kind == PointerEvent::Move && fDragTrack >= 0 && window() && window()->captured() == this) {

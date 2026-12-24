@@ -598,6 +598,9 @@ class Song {
   void endLive() { fLive = false; }  // the same, but amendNext() can still join the next edit to this step
   // a track's knob (stage 7b: "pan" -1..1, "vol" 0..1 fader position) as one undo step, or part of a drag (live)
   bool setTrackValue(int track, const char* key, double v, bool live);
+  // the same for several tracks at once (a selection moves together); lanesOff: these knobs' automation goes off with it
+  bool setTrackValues(const std::vector<std::pair<int, double>>& v, const char* key, const std::vector<std::string>& lanesOff, bool live);
+  bool setTrackFlags(const std::vector<std::pair<int, bool>>& v, const char* key, const char* label, bool live);  // "mute" | "solo"
   const std::vector<Pt>* lanePoints(int track, const std::string& key, const std::string& clipId) const;
 
   // ---- notes (stage 10): a MIDI clip's notes as the piano roll edits them. s = clip beats as stored (before the clip's

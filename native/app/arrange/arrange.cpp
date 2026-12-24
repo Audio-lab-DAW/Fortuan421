@@ -739,6 +739,10 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   fOtherSong = true;
   ++fSongsOpened;
   fOvers.clear();
+  fSoloed.clear();
+  fSoloWas.clear();
+  fSwipe = Swipe{};
+  fWith = With{};
   fLaunch.bind(fSong.get(), fEngine.get());
   fLaunch.needTransport = [this] { if (!playing()) play(fCursor); };
   fLaunch.allStopped = [this] { if (!fSlotRec.sound()) stop(); };  // a sound take has cleared its track and goes on
@@ -1339,14 +1343,7 @@ void ArrangeScreen::toggleTrack(int t, const char* key) {
   const std::vector<char> wasHeard = fSong->heard();
   const bool mute = std::string(key) == "mute";
   fSong->setTrackFlag(t, key, on);
-  // only what shows it is redrawn: the track's own header, and for Mute its clips and the thin bars it has in the rows of
-  // the groups around it (Solo changes nothing in the clips). Before, every click drew the whole arrangement again.
-  rowLookChanged(t, mute);
-  for (int g = fSong->trackIndex(fSong->tracks[t].grp), n = 0; mute && g >= 0 && g != t && n < 12; g = fSong->trackIndex(fSong->tracks[g].grp), ++n) rowLookChanged(g, true);
-  refreshButtons();
-  if (!fMixer->hidden()) fMixer->valuesChanged();
-  sendLevels(was, wasHeard);
-  if (onMix) onMix();
+  flagsChanged(was, wasHeard, {t}, mute);
 }
 
 void ArrangeScreen::rowLookChanged(int t, bool clipsToo) {

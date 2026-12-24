@@ -211,6 +211,25 @@ bool Song::setTrackValue(int track, const char* key, double v, bool live) {
   return done(t, live);
 }
 
+bool Song::setTrackValues(const std::vector<std::pair<int, double>>& v, const char* key, const std::vector<std::string>& lanesOff, bool live) {
+  fm::Tx t = tx(std::string(key) == "pan" ? "Pan" : "Volume", live);
+  for (const auto& [i, x] : v)
+    if (i >= 0 && i < (int)tracks.size()) t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)i), Seg::key(K(key))}, N(std::round(x * 1e4) / 1e4));
+  if (!lanesOff.empty()) {
+    Value O = t.root().get("pautoOff").isObj() ? t.root().get("pautoOff") : fm::emptyObj();
+    for (const std::string& id : lanesOff) O = fm::objWith(O, K(id.c_str()), Value::boolean(true));
+    t.set(rootKey("pautoOff"), O);
+  }
+  return done(t, live);
+}
+
+bool Song::setTrackFlags(const std::vector<std::pair<int, bool>>& v, const char* key, const char* label, bool live) {
+  fm::Tx t = tx(label, live);
+  for (const auto& [i, on] : v)
+    if (i >= 0 && i < (int)tracks.size()) t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)i), Seg::key(K(key))}, Value::boolean(on));
+  return done(t, live);
+}
+
 int Song::trackIndex(const std::string& id) const {
   for (size_t i = 0; i < tracks.size(); ++i) if (tracks[i].id == id) return (int)i;
   return -1;

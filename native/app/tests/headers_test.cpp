@@ -733,6 +733,180 @@ int main(int argc, char** argv) {
     settle(0.6);
   }
 
+  // ---- one hand, many tracks (many_tracks.cpp): Mute, Solo and record held and moved on, Alt-click on Solo, and the volume and
+  // pan of several selected tracks
+  {
+    int f = -1;  // four plain tracks in a row
+    for (int i = 0; f < 0 && i + 3 < (int)S->tracks.size(); ++i) {
+      f = i;
+      for (int k = i; k < i + 4; ++k) if (S->tracks[k].group || S->tracks[k].bus || S->tracks[k].hidden) f = -1;
+    }
+    check(f >= 0, "four tracks in a row");
+    if (f < 0) return 1;
+    for (int i = 0; i < (int)S->tracks.size(); ++i) { S->setTrackFlag(i, "mute", false); S->setTrackFlag(i, "solo", false); }
+    A->disarmAll();
+    A->setTrackSel({});
+    A->selectTrack(f);
+    A->edited(false);
+    A->view().y0 = A->rowTop(f);
+    A->viewChanged();
+    settle();
+    auto pe = [&](PointerEvent::Kind k, SkPoint p, uint32_t mods = 0, int clicks = 1) { PointerEvent e; e.kind = k; e.x = p.x(); e.y = p.y(); e.mods = mods; e.clicks = clicks; app->pointer(e); };
+    auto btn = [&](int t, int b) { return in(hd, mid(hd->buttonRect(t, b))); };
+    auto steps = [&] { return S->history().undoSteps().size(); };
+    auto row = [&](const char* k) {  // the four tracks and everything else: "x.x." + how many of the others
+      std::string o;
+      int rest = 0;
+      for (int i = 0; i < (int)S->tracks.size(); ++i) {
+        const bool on = k[0] == 'm' ? S->tracks[i].mute : k[0] == 's' ? S->tracks[i].solo : A->armed(S->tracks[i].id);
+        if (i >= f && i < f + 4) o += on ? 'x' : '.';
+        else rest += on;
+      }
+      return o + std::to_string(rest);
+    };
+    auto undo = [&] { A->undo(); settle(); S = A->song(); };
+    size_t st = steps();
+    pe(PointerEvent::Move, btn(f, 0));
+    pe(PointerEvent::Down, btn(f, 0));
+    check(row("mute") == "x...0", "Mute works at the press: " + row("mute"));
+    pe(PointerEvent::Move, {btn(f, 0).x(), btn(f, 0).y() + 9});
+    check(row("mute") == "x...0", "a hand that shakes takes no other track along: " + row("mute"));
+    pe(PointerEvent::Move, btn(f + 1, 0));
+    pe(PointerEvent::Move, btn(f + 3, 0));
+    check(row("mute") == "xxxx0", "moved on over three tracks: they are muted too: " + row("mute"));
+    shot("swipe-mute");
+    pe(PointerEvent::Move, btn(f + 1, 0));
+    check(row("mute") == "xx..0", "moved back: the tracks it left are as they were: " + row("mute"));
+    pe(PointerEvent::Move, {btn(f + 2, 0).x() + 90, btn(f + 2, 0).y()});
+    pe(PointerEvent::Up, {btn(f + 2, 0).x() + 90, btn(f + 2, 0).y()});
+    settle();
+    check(row("mute") == "xxx.0" && steps() == st + 1, "beside the buttons it counts too; one undo step: " + row("mute"));
+    pe(PointerEvent::Move, btn(f + 3, 0));
+    check(row("mute") == "xxx.0", "let go: the pointer moves over the others and nothing happens");
+    st = steps();
+    pe(PointerEvent::Down, btn(f + 1, 0));  // off, and a track that is off already stays off
+    pe(PointerEvent::Move, btn(f + 3, 0));
+    pe(PointerEvent::Up, btn(f + 3, 0));
+    check(row("mute") == "x...0" && steps() == st + 1, "from a muted one: they all come back: " + row("mute"));
+    undo();
+    check(row("mute") == "xxx.0", "one undo");
+    undo();
+    check(row("mute") == "....0", "and the first one");
+
+    pe(PointerEvent::Down, btn(f + 2, 1));  // upwards, Solo
+    pe(PointerEvent::Move, btn(f, 1));
+    pe(PointerEvent::Up, btn(f, 1));
+    settle();
+    check(row("solo") == "xxx.0", "Solo, upwards: " + row("solo"));
+    undo();
+    st = steps();
+    pe(PointerEvent::Down, btn(f, 2));
+    pe(PointerEvent::Move, btn(f + 1, 2));
+    pe(PointerEvent::Up, btn(f + 1, 2));
+    settle();
+    check(row("arm") == "xx..0" && steps() == st, "record: " + row("arm"));
+    A->disarmAll();
+
+    // Alt on Solo: only this one, and back
+    auto alt = [&](int t) { pe(PointerEvent::Move, btn(t, 1)); pe(PointerEvent::Down, btn(t, 1), kAlt); pe(PointerEvent::Up, btn(t, 1), kAlt); settle(); };
+    click(btn(f, 1));
+    click(btn(f + 1, 1));
+    check(row("solo") == "xx..0", "two tracks soloed");
+    st = steps();
+    alt(f + 3);
+    check(row("solo") == "...x0" && steps() == st + 1, "Alt and a click on Solo: only this one: " + row("solo"));
+    alt(f + 2);
+    check(row("solo") == "..x.0", "and on to another one: " + row("solo"));
+    alt(f + 2);
+    check(row("solo") == "xx..0", "the same again: the two from before: " + row("solo"));
+    click(btn(f + 1, 1));
+    alt(f);
+    check(row("solo") == "....0", "on the only one: nothing is soloed: " + row("solo"));
+    pe(PointerEvent::Down, btn(f, 1), kAlt);
+    pe(PointerEvent::Move, btn(f + 1, 1), kAlt);
+    pe(PointerEvent::Up, btn(f + 1, 1), kAlt);
+    check(row("solo") == "xx..0", "held and moved on: these two only: " + row("solo"));
+    app->frame().cmds.run("track.soloOnly");
+    settle();
+    check(row("solo") == "x...0", "the command: only the selected track");
+    app->frame().cmds.run("track.soloOnly");
+    settle();
+    check(row("solo") == "xx..0", "... and back");
+    app->frame().cmds.run("track.clearSolos");
+
+    // the volume and pan of several selected tracks
+    auto set = [&](std::vector<double> vol, std::vector<double> pan) {
+      for (int i = 0; i < 4; ++i) { S->setTrackNum(f + i, "vol", vol[i]); S->setTrackNum(f + i, "pan", pan[i]); }
+      A->edited(false);
+      settle();
+    };
+    set({0.8, 0.4, 0, 0.5}, {0, 0.5, -0.9, 0.2});
+    A->setTrackSel({S->tracks[f].id, S->tracks[f + 1].id, S->tracks[f + 2].id});
+    settle();
+    auto vol = [&](int i) { return S->tracks[f + i].vol; };
+    auto pan = [&](int i) { return S->tracks[f + i].pan; };
+    const SkPoint v = in(hd, mid(hd->volRect(f)));
+    st = steps();
+    pe(PointerEvent::Move, v);
+    pe(PointerEvent::Down, v);
+    pe(PointerEvent::Up, v);
+    check(vol(0) == 0.8 && vol(1) == 0.4 && vol(2) == 0, "a press on the volume moves nothing");
+    st = steps();
+    pe(PointerEvent::Down, v);
+    for (int i = 1; i <= 5; ++i) pe(PointerEvent::Move, {v.x() - 4 * i, v.y()});
+    check(vol(1) < 0.39 && std::fabs(vol(1) / 0.4 - vol(0) / 0.8) < 1e-3, "one volume dragged: the other selected ones follow in the hand, by the same dB");
+    shot("several-volume");
+    pe(PointerEvent::Up, {v.x() - 20, v.y()});
+    settle();
+    check(vol(0) < 0.79 && std::fabs(vol(1) / 0.4 - vol(0) / 0.8) < 1e-3 && vol(2) == 0 && vol(3) == 0.5, "... and stay there; the track that is not selected stands still");
+    check(steps() == st + 1, "one undo step (" + std::to_string(steps() - st) + ")");
+    undo();
+    check(vol(0) == 0.8 && vol(1) == 0.4, "one undo brings them back");
+    pe(PointerEvent::Down, v, kPrimary);
+    pe(PointerEvent::Move, {v.x() - 20, v.y()}, kPrimary);
+    pe(PointerEvent::Up, {v.x() - 20, v.y()}, kPrimary);
+    check(vol(0) < 0.79 && vol(1) == 0.4, "with Cmd or Ctrl only the one in the hand");
+    undo();
+    const SkPoint q = in(hd, mid(hd->panRect(f)));
+    st = steps();
+    pe(PointerEvent::Move, q);
+    pe(PointerEvent::Down, q);
+    pe(PointerEvent::Move, {q.x() - 12, q.y()});
+    check(std::fabs(pan(0) + 0.2) < 1e-3 && std::fabs(pan(1) - 0.3) < 1e-3 && pan(2) == -1, "pan: by the same way, as far as each one can go");
+    pe(PointerEvent::Move, {q.x() + 6, q.y()});
+    pe(PointerEvent::Up, {q.x() + 6, q.y()});
+    settle();
+    check(std::fabs(pan(0) - 0.1) < 1e-3 && std::fabs(pan(1) - 0.6) < 1e-3 && std::fabs(pan(2) + 0.8) < 1e-3 && pan(3) == 0.2 && steps() == st + 1, "back again: the distance between them is kept; one undo step");
+    st = steps();
+    pe(PointerEvent::Down, q, 0, 2);
+    pe(PointerEvent::Up, q, 0, 2);
+    settle();
+    check(pan(0) == 0 && pan(1) == 0 && pan(2) == 0 && pan(3) == 0.2 && steps() == st + 1, "a double-click puts all of them in the centre");
+
+    // a volume lane of one that goes along: it is turned off, as when its own knob is moved
+    std::vector<song::Pt> pts(2);
+    pts[0].b = 0; pts[0].v = 0.3; pts[1].b = 16; pts[1].v = 0.6;
+    const std::string pid = "t:" + S->tracks[f + 1].id + ":vol";
+    S->setPoints(f + 1, "p:" + pid, "", pts, false, "test");
+    A->edited(false);
+    A->autoChanged();
+    settle();
+    check(A->laneRuns(pid), "a volume lane on the second one");
+    st = steps();
+    const SkPoint v2 = in(hd, mid(hd->volRect(f)));
+    pe(PointerEvent::Move, v2);
+    pe(PointerEvent::Down, v2);
+    check(A->laneRuns(pid), "... plays on while nothing has moved");
+    pe(PointerEvent::Move, {v2.x() - 10, v2.y()});
+    pe(PointerEvent::Move, {v2.x() - 20, v2.y()});
+    pe(PointerEvent::Up, {v2.x() - 20, v2.y()});
+    settle();
+    check(!A->laneRuns(pid) && S->laneOff(pid) && steps() == st + 1, "... and goes off when its volume is moved along, in the same undo step");
+    undo();
+    check(A->laneRuns(pid), "one undo: it plays again");
+    A->setTrackSel({});
+  }
+
   // ---- a sound file dropped on the Master row becomes a reference song
   {
     files::Pcm p;

@@ -199,6 +199,27 @@ class ArrangeScreen : public View, public ClipsHost {
   double playBeat() const { return fBeat; }  // where the playhead is
   void setBpm(double b);
   void toggleTrack(int track, const char* key);  // "mute" | "solo"
+  // ---- many_tracks.cpp: one hand, many tracks (Ilja, 24 Dec 2026)
+  // Mute, Solo or record pressed and held: the pointer goes on over other tracks, and they get the same state. swipeOver
+  // names the tracks it has passed by now; one it has left again is as it was. From the press to the release one undo step
+  enum class Flag { Mute, Solo, Arm };
+  bool flagOf(Flag what, int track) const;
+  void swipeStart(Flag what, const std::vector<int>& first, bool on);
+  void swipeOver(const std::vector<int>& tracks);
+  void swipeEnd();
+  bool swiping() const { return !fSwipe.first.empty(); }
+  // Alt-click on Solo: only these tracks are soloed; again: the solos from before. True = they are the only ones now
+  // held: swipeEnd ends its undo step
+  bool soloOnly(const std::vector<int>& tracks, bool held = false);
+  // The volume or pan of one of several selected tracks moves all of them: a volume by the same dB, a pan by the same way.
+  // withStart: `from` = where the held one stood (a gain, or 0..1); withMove: it stands at `to` now (before the touchParam that
+  // ends its undo step); withEnd after the last. all: every one goes to the same place (a double-click on a pan)
+  static double moveWith(bool volume, double was, double from, double to);
+  void withStart(int track, const std::string& key, double from, bool all = false);
+  void withMove(double to);
+  bool writing(const std::string& pid) const;   // this knob is written as automation now, or a clip gets its moves
+  bool laneRuns(const std::string& pid) const;  // it has automation, and that is on
+  void withEnd();
   // stage 8: the Mixer floats over the arrangement (X or the top bar's Mixer button)
   MixerPanel* mixer() const { return fMixer; }
   std::function<double()> countIn;  // task NGP6: before a play from stopped: the head start in ms (it arms the clicks), 0 = none
@@ -778,6 +799,11 @@ class ArrangeScreen : public View, public ClipsHost {
   const std::map<std::string, std::vector<double>>& overs() const { return fOvers; }
   int songsOpened() const { return fSongsOpened; }  // counts up with every song that comes up
   void clearSolos();
+  struct Swipe { Flag what = Flag::Mute; bool on = false; std::vector<int> first; std::vector<char> was; } fSwipe;
+  std::set<std::string> fSoloed, fSoloWas;  // what Alt-click on Solo left soloed, and the solos before that
+  struct With { std::string id, key; double from = 0; std::vector<std::pair<int, double>> rest; bool all = false, begun = false; } fWith;
+  void setFlags(Flag what, const std::vector<std::pair<int, bool>>& to, const char* label);
+  void flagsChanged(const std::vector<double>& was, const std::vector<char>& wasHeard, const std::vector<int>& tracks, bool mute);
   void rowLookChanged(int track, bool clipsToo);  // a track's header (and its row of clips) shows something else: redraw only that
   // after Mute / Solo: the tracks' levels go to the engine as live values (was, wasHeard = Song::liveVols and heard before)
   void sendLevels(const std::vector<double>& was, const std::vector<char>& wasHeard);
@@ -1595,6 +1621,10 @@ class ArrHeaders : public View {
   bool fStep = false;
   double fScrollT = 0;
   int fDragTrack = -1, fPanTrack = -1, fVolTrack = -1;
+  int fSwipeTrack = -1, fSwipeBtn = 0;  // Mute, Solo or record held on this track (many_tracks.cpp)
+  SkPoint fSwipeP{0, 0};
+  void swipeAt(SkPoint p);
+  float edgeSpeed(float y) const;  // how fast the list runs along while something is dragged to its top or bottom edge
   // the edges of a row change the height (hands.cpp): 1 bottom, -1 top, 0 none
   int edgeAt(SkPoint p, int* track = nullptr, int* lane = nullptr) const;
   bool sizeDown(SkPoint p);
