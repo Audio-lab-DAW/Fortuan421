@@ -205,6 +205,7 @@ std::vector<DeviceState> devicesOfTrack(const Value& t) {
     } else if (const DeviceDef* d = cat.inst(type)) {
       DeviceState s = DeviceState::fresh(*d, "inst");
       s.read(*d, I, "preset");
+      if (type == "fila" && !I.get("kv").isNum() && s.s["syset"] == "Song key") s.v.erase("kv");  // an older song: its strings stay on the played note's chord
       if (auto id = s.s.find(type == "kick" ? "kp" : "ipk"); id != s.s.end()) s.preset = id->second;
       if (s.type == "kick")
         for (const char* k : {"pc", "ac"}) {
@@ -235,6 +236,14 @@ std::vector<DeviceState> devicesOfTrack(const Value& t) {
     s.nest.clear();  // only the song's own curve and steps: a song saved without them keeps none, so that it sounds as it was saved
     s.read(*d, p, p.get("bands").isArr() ? "bands" : "");  // a list of EQ bands is read below; Vocoder and Transient Shaper have a number and a switch of that name
     if (s.type == "nharm" && !p.get("kv").isNum()) s.v.erase("kv");  // an older Harmonize keeps the nine kinds of chord it knew
+    // Filament, Resonant Matter and Lattice from before the song's key and another track's notes reached them (no "kv": 1) stayed at
+    // their Note, a Resonant Matter let its track's sound through (model/scene.h bodyKey): the panel shows what such a song plays
+    if (const bool fila = s.type == "fila", rmat = s.type == "rmat"; (fila || rmat || s.type == "latt") && !p.get("kv").isNum()) {
+      if (s.s["ksrc"] == "Song key" || (fila && s.s["ksrc"] == "MIDI track")) s.s["ksrc"] = "Fixed";
+      if (fila && s.s["syset"] == "Song key") s.v.erase("kv");
+      if (rmat) s.v["mix"] = 0;
+    }
+    if ((s.type == "fila" || s.type == "latt") && !p.get("sd").isNum()) s.v.erase("sd");  // its dry sound stays in mono, as it was saved
     // a Keystone from before its key reached the engine (no "kv": 1) kept the notes of C major whatever it said, and still
     // does (model/scene.h keystoneKey): the panel shows what such a song plays. Listen never needed the key.
     if (s.type == "kstone" && !(p.get("kv").isNum() && p.get("kv").num() == 1)) {

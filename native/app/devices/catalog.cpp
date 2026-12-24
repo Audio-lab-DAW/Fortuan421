@@ -136,7 +136,7 @@ static SkColor css(const std::string& s, SkColor d) {
   return d;
 }
 
-bool silentEffect(const std::string& t) { return t == "rmat" || t == "cortex"; }
+bool silentEffect(const std::string& t) { return t == "cortex"; }
 
 Family familyOf(const std::string& t, const std::string& g, bool inst) {
   auto in = [&](std::initializer_list<const char*> l) { for (auto* x : l) if (t == x) return true; return false; };
@@ -580,6 +580,10 @@ DeviceState DeviceState::fresh(const DeviceDef& d, const std::string& id) {
     s.nest["steps"] = fm::makeArr(std::move(st));
   }
   if (d.type == "kstone" && !d.inst) s.v["kv"] = 1;  // its key reaches the engine (model/scene.h keystoneKey)
+  if (d.type == "fila" || d.type == "rmat" || d.type == "latt") {  // Filament, Resonant Matter, Lattice: the song's key and another
+    s.v["kv"] = 1;               // track's notes reach them (model/scene.h bodyKey) ...
+    if (!d.inst) s.v["sd"] = 1;  // ... and as effects they leave the dry sound in stereo and ring out (engine/core/dev_fila.h)
+  }
   if (d.type == "nharm" && !d.inst) s.v["kv"] = 1;   // it knows every kind of chord the chord lane can hold (chordLane there)
   if (d.type == "chord" && !d.inst)  // a major chord (its preset Major); without the list it plays the note alone
     s.nest["notes"] = fm::makeArr({fm::Value::num(0), fm::Value::num(4), fm::Value::num(7)});
@@ -670,6 +674,7 @@ static bool onPicture(const std::string& type, const std::string& key) {
 }
 
 void DeviceState::apply(const DeviceDef& d, const Preset& p) {
+  if (type == "fila" || type == "rmat" || type == "latt") { v["kv"] = 1; if (!inst) v["sd"] = 1; }  // a preset is a new sound: as fresh() marks it
   if (p.full.isObj()) {
     curves.clear();
     if (type == "crk") { s["fd"].clear(); v["cd"] = 0; }

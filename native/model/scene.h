@@ -519,6 +519,7 @@ private:
                 p = objWith(p, key("root"), Value::num(numOr0(k.get("root"))));
             }
             if (f.get("type").str() == "nharm") p = objWith(p, key("hcl"), Value::str(chordLane(p.get("kv").isNum() && p.get("kv").num() == 1)));   // Harmonize: the chord lane
+            if (const std::string_view ty = f.get("type").str(); ty == "fila" || ty == "rmat" || ty == "latt") p = bodyKey(p, ty, true);   // Filament, Resonant Matter, Lattice: the song's key
             if (f.get("type").str() == "kstone") p = keystoneKey(p);   // Keystone: the notes its tail keeps, and when they change
             if (f.get("type").str() == "sing") p = singKey(p, track);   // Sing: the key it stays in, the chords it harmonises with
             if (f.get("type").str() == "ftvs" && p.get("trig").str() == "note") {   // Volume Shaper: the notes that start its curve (p.tb)
@@ -672,7 +673,35 @@ private:
         if (preset == "grid") return gridInst(I);
         if (preset == "wtab" || preset == "venom") return wtuInst(I, preset);
         if (preset == "vxsyn") return singInst(I);
+        if (preset == "fila" || preset == "rmat" || preset == "latt") return bodyKey(I, preset, false);
         return I;
+    }
+    // Filament, Resonant Matter and Lattice, as effects and as instruments in Mode Effect: "Pitch from: Song key" rings at the key's
+    // note in the octave of Note. The engines read knote (a name or a number); Filament's sympathetic strings in the song's key read
+    // "kroot" (0 = C) and "kmin" (1: a minor third). "kv": 1 marks a device since the key reaches it; one from before stayed at its
+    // Note (and its strings at a major chord on the played note), and still does. A Resonant Matter from before let the sound of its
+    // track through as an effect: it does that at Mix 0 with the dry sound in stereo ("sd").
+    Value bodyKey(Value p, std::string_view type, bool fx) const {
+        if (!(p.get("kv").isNum() && p.get("kv").num() == 1)) return fx && type == "rmat" ? objWith(objWith(p, key("mix"), Value::num(0)), key("sd"), Value::num(1)) : p;
+        Value K = S_.get("prKey");
+        const int bits = K.isObj() ? scaleBits(K.get("scale").str()) : 0;
+        const bool strings = type == "fila" && p.get("syset").str() == "Song key";
+        if (!bits) return strings ? objWith(p, key("kroot"), Value::num(-1)) : p;   // a song without a key: Note, the played note
+        const int root = (((int)numOr0(K.get("root"))) % 12 + 12) % 12;
+        if (p.get("ksrc").str() == "Song key") {
+            static const char* const N[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+            const Value n = p.get("knote");
+            if (n.isNum()) p = objWith(p, key("knote"), Value::num(std::floor(n.num() / 12) * 12 + root));
+            else {
+                const std::string s(n.str()); const size_t at = s.find_first_of("-0123456789");
+                p = objWith(p, key("knote"), Value::str(N[root] + (at == std::string::npos ? std::string("3") : s.substr(at))));
+            }
+        }
+        if (strings) {
+            const bool minor = (rot12(bits, 12 - root) & 0x18) == 0x08;   // a minor third and no major one
+            p = objWith(objWith(p, key("kroot"), Value::num(root)), key("kmin"), Value::num(minor ? 1 : 0));
+        }
+        return p;
     }
     Value singInst(const Value& I) const {   // the Sing Synth's key: "kr" the root (-1 = any note), "ks" the scale; the song's own key when it says "project"
         const std::string k(I.get("key").str()); std::string sc(I.get("scale").str()); double root = -1;
