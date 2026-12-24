@@ -116,7 +116,7 @@ public:
             {"noise", "Noise", "dB", -90, 0, -90}, {"strike", "Strike", "%", 0, 100, 36}, {"pick", "Pick-up", "%", 0, 100, 50},
             {"pwid", "Width", "%", 0, 100, 50}, {"voices", "Voices", "", 1, 8, 4}, {"glide", "Glide", "ms", 0, 2000, 0},
             {"tune", "Tune", "st", -36, 36, 0}, {"fine", "Fine", "ct", -100, 100, 0}, {"knote", "Key note", "", 0, 127, 60},
-            {"mix", "Mix", "%", 0, 100, 100}};
+            {"mix", "Mix", "%", 0, 100, 100}, {"lv", "Level", "dB", -24, 12, 0}};
         return P;
     }
     // switches: by name (setText) or by index (a number: setExtra)
@@ -198,6 +198,7 @@ protected:
             double yl = oL - dcL_, yr = oR - dcR_;
             prePeak_ = std::max(prePeak_, std::max(std::fabs(yl), std::fabs(yr)));
             if (!std::isfinite(yl) || !std::isfinite(yr)) { emergency(); yl = yr = 0; }
+            yl *= lvG_; yr *= lvG_;   // Level, ahead of the limiter: chords of loud presets stay clean
             if (eff_) { const double m = mix_; yl = inx + m * (yl - inx); yr = inx + m * (yr - inx); }
             L[i] = (float)softLimit(yl, 0.9, 1.0); R[i] = (float)softLimit(yr, 0.9, 1.0);   // never above full scale (NB, 9 Dec)
             count_++;
@@ -225,6 +226,7 @@ private:
     bool effOn_ = false; int effHeld_ = -1;
     double pm_ = 1, pmUsed_ = 1;
     // display
+    double lvG_ = 1;
     float drV_[kDrN]; uint32_t drSeq_ = 0; int drBlk_ = 0; double flow8_[8] = {0}, moved_ = 0;
 
     void readAll() {
@@ -232,7 +234,7 @@ private:
         nModes_ = (int)std::lround(p("modes")); size_ = p("size"); mat_ = p("mat"); damp_ = p("damp"); inh_ = p("inh");
         bloom_ = p("bloom"); mute_ = p("mute"); bright_ = p("bright"); hard_ = p("hard"); bpres_ = p("bpres"); bspd_ = p("bspd");
         noise_ = p("noise"); strike_ = p("strike"); pick_ = p("pick"); pwid_ = p("pwid"); glideMs_ = p("glide"); tune_ = p("tune");
-        fine_ = p("fine"); mix_ = p("mix") / 100; knote_ = (int)std::lround(p("knote"));
+        fine_ = p("fine"); mix_ = p("mix") / 100; lvG_ = dbToGain(p("lv")); knote_ = (int)std::lround(p("knote"));
         tables();
     }
     double baseRatio(int k) const {

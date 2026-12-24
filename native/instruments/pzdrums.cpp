@@ -45,14 +45,19 @@ std::vector<float> renderPz(PzTy ty, const std::map<std::string, double>& P, dou
     std::vector<double> d;
     if (ty == pzSnare) {
         const double tune = g("tune") * rate, L = g("dec") * 1.3 + .06; const long n = (long)std::ceil(sr * L); d.assign(n, 0);
+        const double bl = P.count("bl") ? g("bl") / 100 : 1;   // Body length: the body alone dies sooner or later; Decay stays the length of the hit
+        // Noise top: a 12 dB low pass on the noise alone, off at 16 kHz (the noise as it always was)
+        const bool topOn = P.count("nlp") && g("nlp") < 15999; dsp::Svf top; if (topOn) top.set(std::min(g("nlp"), sr * .45), .7, sr);
         PzRng R(7 + sd * 7919); PzLp hp(g("nhp"), sr), lp(std::min(16000.0, g("nhp") * 3 + 4000), sr); PzBp bp(g("nhp") * 1.6, .9, sr);
         double p1 = 0, p2 = 0;
         for (long i = 0; i < n; i++) {
             const double t = i / sr, fm = tune * (1 + g("sweep") / 100 * 2.6 * std::exp(-t / .014));
             p1 += dsp::kTau * fm / sr; p2 += dsp::kTau * fm * 1.62 / sr;
-            const double body = (std::sin(p1) * .85 + std::sin(p2) * .3 * g("tone") / 100) * std::exp(-t / (g("dec") * .34 + .008));
+            const double body = (std::sin(p1) * .85 + std::sin(p2) * .3 * g("tone") / 100) * std::exp(-t / (g("dec") * .34 * bl + .008));
             const double nz = R.next(); const double h = nz - hp.tick(nz); const double b = lp.tick(h);
-            const double nf = (b * .7 + bp.tick(nz) * .5 * g("rattle") / 100) * std::min(1.0, t / .0006) * std::exp(-t / (g("nd") * .45 + .01));
+            double nraw = b * .7 + bp.tick(nz) * .5 * g("rattle") / 100;
+            if (topOn) nraw = top.tickMode(nraw, dsp::Svf::LP);
+            const double nf = nraw * std::min(1.0, t / .0006) * std::exp(-t / (g("nd") * .45 + .01));
             const double ck = R.next() * std::exp(-t / .0016) * g("click") / 100;
             d[i] = pzDrive(body * g("body") / 100 * 1.1 + nf * g("snap") / 100 * 1.2 + ck * .9, g("drive"));
         }
@@ -124,7 +129,7 @@ public:
             {"tone", "Overtone", "%", 0, 100, 50}, {"snap", "Snap", "%", 0, 100, 75}, {"nhp", "Noise colour", "Hz", 600, 9000, 2200},
             {"nd", "Noise decay", "s", .04, .6, .16}, {"rattle", "Rattle", "%", 0, 100, 35}, {"click", "Click", "%", 0, 100, 35},
             {"dec", "Decay", "s", .06, .8, .2}, {"drive", "Drive", "%", 0, 100, 15}, {"gain", "Level", "x%", 0, 1, .8},
-            {"vt", "Vel to tone", "%", 0, 100, 0}, {"rr", "Variation", "%", 0, 100, 0}};
+            {"vt", "Vel to tone", "%", 0, 100, 0}, {"rr", "Variation", "%", 0, 100, 0}, {"bl", "Body length", "%", 2, 200, 100}, {"nlp", "Noise top", "Hz", 2000, 16000, 16000}};
         static const std::vector<ParamInfo> C = {
             {"bursts", "Hands", "", 2, 8, 4}, {"spread", "Spread", "ms", 5, 24, 11}, {"bd", "Burst", "ms", 2, 20, 6},
             {"tail", "Tail", "s", .04, .7, .18}, {"freq", "Tone", "Hz", 600, 4000, 1500}, {"q", "Focus", "", .4, 6, 1.6},

@@ -90,7 +90,9 @@ Whole-instrument settings shared by both emitters:
 
 *(Engine & High quality note: in **421Thalamus**, Emit reads grains with **4-point cubic (Hermite)** interpolation and automatically upgrades to **band-limited windowed-sinc** interpolation on upward-pitched grains whenever `32` or fewer total particles are active; sounding grains also follow live **`Pitch`**, pitch bend, and mod wheel immediately. In the **web engine**, turn on the device's **High quality** switch for windowed-sinc grain interpolation (stepping to 4-point Hermite above `32` particles per voice) so high-pitched grains stay free of harsh aliasing.)*
 
-## Built-in presets (17)
+## Built-in presets (35)
+
+- **18 more, added 23 December 2026:** pads from two emitters a fifth or two octaves apart, grains that slide into pitch, a thin whistling band, a wall of grains, movement on the filter width and the pitch, single drips, volleys of twelve, a fast ticker, comets, a rising swarm, random bursts, a low rumble and high dust.
 
 ### Init (1)
 - **One still emitter** — Single small emitter in the centre of **`Choir "ahh"`** shooting slowly upward (`90°`, `Force 10%`, `Rate 8 Hz`, `Bounce` edges). Plain, steady starting point (`C3–C5`).

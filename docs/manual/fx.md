@@ -1,6 +1,6 @@
 # FX: a plain-language guide
 
-FX is Fortuan's **curve-driven transitions and sound-effects synthesizer**: **25 built-in sound kinds** across **6 colour-coded families** (**Risers**, **Downers**, **Sweeps**, **Lasers**, **Impacts**, and **Percussion**), plus a **Multi** keyboard mode that puts 12 essential transitions on one octave. Every sound is shaped by two live draggable curves (**pitch/filter** and **amp**), **5 straightforward knobs**, and **39 ready-to-use presets**. It runs identically in both **421Thalamus** and the **web engine**, and lives under **FX & risers** in the **Instruments** browser.
+FX is Fortuan's **curve-driven transitions and sound-effects synthesizer**: **25 built-in sound kinds** across **6 colour-coded families** (**Risers**, **Downers**, **Sweeps**, **Lasers**, **Impacts**, and **Percussion**), plus a **Multi** keyboard mode that puts 12 essential transitions on one octave. Every sound is shaped by two live draggable curves (**pitch/filter** and **amp**), **5 straightforward knobs**, and **67 ready-to-use presets**. It runs identically in both **421Thalamus** and the **web engine**, and lives under **FX & risers** in the **Instruments** browser.
 
 *(For sci-fi alien lasers and talking transmissions, see [Proxima Centauri](proxima-centauri.md); for black-hole booms, chirps, and drones, see [Quasar](quasar.md); for rhythmic noise gates and chops, see [Fractal](fractal.md).)*
 
@@ -92,10 +92,12 @@ Click **`Multi`** (or load **`Sets > By note, a different effect on each key`**)
 
 *(Engine note: in **421Thalamus**, FX runs with **8-voice polyphony**, its own per-track stereo chorus + `~1.5 s` FDN `SpaceRoom`, and click-free `6 ms` live knob glides — even moving **`Length`** or **`Space`** while a long riser or boom is sounding takes effect right away. Live-played note-length keys run `2 s × Length` and fade out over `40 ms` when you lift the key, while MIDI clip notes match their exact clip duration down to `0.15 s`. In the **web engine**, knobs are read when each note triggers and **`Space`** shares a `3 s` stereo chorus + convolver bus with Plant.)*
 
-## Built-in presets (39)
+## Built-in presets (67)
 
 ### Init (1)
 - **Noise riser** *(default)* — White noise through a rising band-pass with a soft saw layer; hold a note as long as you want the build to last.
+
+- **28 more, added 23 December 2026:** longer, shorter, darker, brighter and wobbling versions across all six families, for example a sixteen bar riser, a quick dry whoosh, a deep slow dive, a long cinematic impact and a low tom drop in a room. They sit in the same groups in the preset menu.
 
 ### Risers (5)
 - **Psy noise riser, even rise** — Even linear rise up to about `8 kHz` (`Tone 30%`, `Space 30%`); classic psytrance 8-bar build.
