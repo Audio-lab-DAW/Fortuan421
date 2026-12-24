@@ -115,7 +115,7 @@ add_library(fn_core STATIC
   arrange/tools.cpp
   arrange/master_pop.cpp arrange/tutorial.cpp
   song/live.cpp song/env_loop.cpp arrange/loop_dock.cpp arrange/live_page.cpp arrange/dock_page.cpp arrange/dock_env.cpp arrange/takes.cpp arrange/take_lanes.cpp arrange/note_art.cpp clips/slot_rec.cpp clips/slot_menu.cpp
-  song/track_ops.cpp arrange/master_map.cpp arrange/map_peek.cpp arrange/song_overview.cpp arrange/hdr_layout.cpp arrange/hdr_window.cpp
+  song/track_ops.cpp song/split_pan.cpp arrange/split_pan.cpp arrange/master_map.cpp arrange/map_peek.cpp arrange/song_overview.cpp arrange/hdr_layout.cpp arrange/hdr_window.cpp
   mixer/fader_looks.cpp mixer/levels.cpp mixer/console.cpp mixer/cables.cpp mixer/mixer_look.cpp mixer/mixer_menu.cpp
   arrange/song_grid.cpp arrange/measure.cpp
   core/ui/pic_colors.cpp mixer/pic_view.cpp mixer/pic_menu.cpp mixer/compare.cpp mixer/open_strip.cpp mixer/focus.cpp
@@ -183,6 +183,8 @@ target_sources(fn_core PRIVATE midiwin/capture.cpp midiwin/pulse.cpp midiwin/cho
 target_sources(fn_core PRIVATE samples/library.cpp samples/cliplog.cpp samples/views.cpp samples/install.cpp)
 # the Browser's Files tab: the computer's folders, and songs that fold open into their tracks
 target_sources(fn_core PRIVATE places/scan.cpp places/files_page.cpp core/app_places.cpp)
+# the Browser's Splice tab: Splice's own connection, the page, the sign-in's way back
+target_sources(fn_core PRIVATE splice/client.cpp splice/loopback.cpp splice/page.cpp core/app_splice.cpp)
 # similar sounds (Ilja, 24 Dec 2026): swap a drum pad, a kit, a preset, a sample or a clip for one that sounds alike
 target_sources(fn_core PRIVATE similar/prints.cpp similar/sounds.cpp similar/listener.cpp similar/swap.cpp similar/install.cpp)
 set_source_files_properties(samples/library.cpp PROPERTIES INCLUDE_DIRECTORIES
@@ -457,6 +459,13 @@ if(NOT EMSCRIPTEN)
   else()
     target_link_libraries(fortuan_native_knobs_test PRIVATE fn_core)
   endif()
+  add_executable(fortuan_native_split_pan_test tests/split_pan_test.cpp)
+  if(FN_ENGINE)
+    target_link_libraries(fortuan_native_split_pan_test PRIVATE fn_engine_check)
+  else()
+    target_link_libraries(fortuan_native_split_pan_test PRIVATE fn_core)
+  endif()
+  target_compile_definitions(fortuan_native_split_pan_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
   add_executable(fortuan_native_overview_test tests/overview_test.cpp)
   target_link_libraries(fortuan_native_overview_test PRIVATE fn_core)
   target_compile_definitions(fortuan_native_overview_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
@@ -482,6 +491,9 @@ if(NOT EMSCRIPTEN)
   # the Browser's Files tab: folders, sounds and tracks of other songs dragged into the song, in the whole app
   add_executable(fortuan_native_places_test tests/places_test.cpp)
   target_link_libraries(fortuan_native_places_test PRIVATE fn_core)
+  # the Browser's Splice tab, with a stand-in for Splice: sign-in, search, a sound dragged in
+  add_executable(fortuan_native_splice_test tests/splice_test.cpp tests/splice_visit.cpp)
+  target_link_libraries(fortuan_native_splice_test PRIVATE fn_core)
   # similar sounds: the swap in the whole app, with 421Thalamus listening
   add_executable(fortuan_native_similar_test tests/similar_test.cpp)
   if(FN_ENGINE)

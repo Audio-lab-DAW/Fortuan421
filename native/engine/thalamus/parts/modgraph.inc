@@ -36,6 +36,8 @@ static Eng::AutoSet* resolveAuto(const std::string& list, const BusGraph* g, std
         L.key = e["key"].str();
         if (k == "vol" && !mst) L.kind = PK_VOL;
         else if (k == "pan" && !mst) L.kind = PK_PAN;
+        else if (k == "panl" && !mst) L.kind = PK_PANL;
+        else if (k == "panr" && !mst) L.kind = PK_PANR;
         else if (k == "gain" && mst) L.kind = PK_MASTER;
         else if (k == "fx" && !L.key.empty()) {
             const std::vector<int>& mp = mst ? g->masterFxMap : g->nodes[L.node].fxMap; const int i = (int)e["i"].num(-1);
@@ -312,6 +314,8 @@ static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool for
         BusNode& nd = g->nodes[L.node];
         if (L.kind == PK_VOL) nd.vol = (float)v;
         else if (L.kind == PK_PAN) nd.pan = (float)std::max(-1.0, std::min(1.0, v));
+        else if (L.kind == PK_PANL) nd.panL = BusGraph::splitAt(v);
+        else if (L.kind == PK_PANR) nd.panR = BusGraph::splitAt(v);
         else if (L.kind == PK_FX) { Chain* c = nd.chain.get(); if (c && L.slot < (int)c->size()) { L.obj.o[0].second.n = v; c->slot(L.slot).dev->proc().set(L.obj); devLatCheck(g, L.node); } }
         else if (L.kind == PK_INST && nd.inst) nd.inst->set(L.key, v);
         else if (L.kind == PK_SEND) { if (L.slot >= 0 && L.slot < (int)nd.in.size()) nd.in[L.slot].level = (float)std::max(0.0, std::min(4.0, v)); }   // glides over the quantum (BusConn::levelNow)
@@ -425,7 +429,7 @@ static std::string autoBase(const Msg& m) {
     const std::string id = m.str("n"), k = m.str("k"), key = m.str("key"); const int node = id == "@master" ? -2 : g->find(id);
     int kind = -1, slot = -1;
     if (node == -1) return "\"ok\":false";
-    if (k == "vol") kind = PK_VOL; else if (k == "pan") kind = PK_PAN; else if (k == "gain") kind = PK_MASTER; else if (k == "inst") kind = PK_INST;
+    if (k == "vol") kind = PK_VOL; else if (k == "pan") kind = PK_PAN; else if (k == "panl") kind = PK_PANL; else if (k == "panr") kind = PK_PANR; else if (k == "gain") kind = PK_MASTER; else if (k == "inst") kind = PK_INST;
     else if (k == "send" && node >= 0) { kind = PK_SEND; slot = sendSlot(g, node, m.str("from")); }
     else if (k == "fx") { kind = PK_FX; const std::vector<int>& mp = node == -2 ? g->masterFxMap : g->nodes[node].fxMap; const int i = (int)m.num("i", -1); if (i < 0 || i >= (int)mp.size()) return "\"ok\":false"; slot = mp[i]; }
     for (size_t i = 0; i < S->lanes.size(); i++) { const ModGraph::Lane& L = S->lanes[i];

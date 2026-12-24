@@ -11,6 +11,7 @@
 #include <map>
 #include <set>
 #include <memory>
+#include <algorithm>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -111,6 +112,19 @@ struct Fx {  // one effect slot (the page's t.fx[i]: {id, type, on, p})
   bool on = true;
 };
 
+// How a pan carries a place along: to the right it closes the gap to the right speaker, to the left the one to the left
+// (the engine's law, dsp/al_mix.h panSide). panBack: the pan that carries `at` to `to`; sideBack: the place that `pan`
+// carries to `to`, `was` when the pan stands at an end and every place lands there.
+inline double panSide(double at, double pan) { return pan > 0 ? at + pan * (1 - at) : at + pan * (1 + at); }
+inline double panBack(double at, double to) {
+  const double room = to > at ? 1 - at : 1 + at;
+  return room < 1e-6 ? 0 : std::clamp((to - at) / room, -1.0, 1.0);
+}
+inline double sideBack(double to, double pan, double was) {
+  const double k = pan > 0 ? 1 - pan : 1 + pan;
+  return k < 1e-3 ? was : std::clamp((to - pan) / k, -1.0, 1.0);
+}
+
 struct Track {
   std::string id, name, kind, grp;
   std::string out;                                      // "" = its group or the master, "master", or a track id
@@ -132,6 +146,10 @@ struct Track {
   bool clipWrite = false;                               // volume and pan moves go into the playing clip's envelopes
   bool autoArm = false;                                 // the header's pencil: moves are written on this track while playing
   double vol = 0.8, pan = 0;
+  bool split = false;                                   // split stereo pan: the left and the right channel have a place each,
+  double panL = -1, panR = 1;                           // -1 left .. 1 right, and pan moves both (song/split_pan.cpp)
+  double panMid() const { return split ? panSide((panL + panR) / 2, pan) : pan; }  // where the sound sits as a whole
+  double panFor(double mid) const { return split ? panBack((panL + panR) / 2, mid) : mid; }  // the pan that puts it there
   std::vector<Clip> clips;
   std::unordered_map<std::string, std::vector<EnvPiece>> envP;  // the clip envelope lanes' visible pieces, by key, in time order
 };
@@ -597,10 +615,16 @@ class Song {
   void endGesture() { fStore.closeStep(); fLive = false; }
   void endLive() { fLive = false; }  // the same, but amendNext() can still join the next edit to this step
   // a track's knob (stage 7b: "pan" -1..1, "vol" 0..1 fader position) as one undo step, or part of a drag (live)
-  bool setTrackValue(int track, const char* key, double v, bool live);
+  bool setTrackValue(int track, const char* key, double v, bool live);  // "vol" | "pan" | "panl" | "panr" (the split's two sides)
   // the same for several tracks at once (a selection moves together); lanesOff: these knobs' automation goes off with it
   bool setTrackValues(const std::vector<std::pair<int, double>>& v, const char* key, const std::vector<std::string>& lanesOff, bool live);
   bool setTrackFlags(const std::vector<std::pair<int, bool>>& v, const char* key, const char* label, bool live);  // "mute" | "solo"
+  // split stereo pan (song/split_pan.cpp). Switching it on or off never changes what is heard: the two sides start where
+  // the pan has put them, and the pan that is left stands in their middle.
+  struct SplitAt { int track; bool on; double l, r, pan; };
+  SplitAt splitTurned(int track, bool on) const;                                // what switching it on or off makes of the track
+  bool setSplit(const std::vector<SplitAt>& to, const char* label, bool live = false);  // one undo step
+  bool panRuled(int track) const;  // a lane, a clip envelope or a modulator moves the pan
   const std::vector<Pt>* lanePoints(int track, const std::string& key, const std::string& clipId) const;
 
   // ---- notes (stage 10): a MIDI clip's notes as the piano roll edits them. s = clip beats as stored (before the clip's

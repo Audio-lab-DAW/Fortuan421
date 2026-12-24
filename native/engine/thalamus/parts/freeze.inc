@@ -44,7 +44,7 @@ static FrzIds frzIds(int ni, const JValue& lanes, long la, long lb) {
         if (k == "nodes" || k == "inputs" || k == "master" || k == "masterFx" || k == "masterBmono" || k == "nudgeLeadUs" || k == "frames") continue;
         o += k; o += '='; stSig(kv.second, o); }
     for (auto& kv : E.doc.nodes[(size_t)ni]->o) { const std::string& k = kv.first;
-        if (k == "vol" || k == "pan" || k == "nudgeUs" || k == "name" || k == "id") continue;
+        if (k == "vol" || k == "pan" || k == "panl" || k == "panr" || k == "nudgeUs" || k == "name" || k == "id") continue;
         o += k; o += '='; stSig(kv.second, o); }
     o += "|" + r.autoSig + "|"; frzFiles(*E.doc.nodes[(size_t)ni], E.doc.dir, o);
     uint64_t a = 1469598103934665603ULL, b = 0x9E3779B97F4A7C15ULL;   // two different hashes: the recording's name on disk
@@ -52,7 +52,7 @@ static FrzIds frzIds(int ni, const JValue& lanes, long la, long lb) {
     char h[40]; snprintf(h, sizeof h, "%016llx%016llx", (unsigned long long)a, (unsigned long long)b); r.sig = h; r.ok = true; return r;
 }
 static bool frzSameTrack(const JValue& a, const JValue& b) {   // the same track but for its fader, pan and nudge
-    auto skip = [](const std::string& k) { return k == "vol" || k == "pan" || k == "nudgeUs" || k == "name"; };
+    auto skip = [](const std::string& k) { return k == "vol" || k == "pan" || k == "panl" || k == "panr" || k == "nudgeUs" || k == "name"; };
     for (const JValue* x : {&a, &b}) for (auto& kv : x->o) if (!skip(kv.first) && !sceneEq(a[kv.first], b[kv.first])) return false;
     return true;
 }
@@ -235,7 +235,7 @@ static std::string freezeCmd(const Msg& m, const std::string& re) {
         SceneDoc d; d.dir = E.doc.dir; auto h = std::make_shared<JValue>(); h->t = JValue::Object; auto n = std::make_shared<JValue>(); n->t = JValue::Object;
         auto num = [](double v) { JValue x; x.t = JValue::Number; x.n = v; return x; };
         for (auto& kv : E.doc.head->o) if (kv.first != "nodes" && kv.first != "inputs" && kv.first != "master" && kv.first != "masterFx" && kv.first != "masterBmono" && kv.first != "nudgeLeadUs") h->o.push_back(kv);
-        for (auto& kv : E.doc.nodes[(size_t)ni]->o) if (kv.first != "vol" && kv.first != "pan" && kv.first != "nudgeUs") n->o.push_back(kv);
+        for (auto& kv : E.doc.nodes[(size_t)ni]->o) if (kv.first != "vol" && kv.first != "pan" && kv.first != "panl" && kv.first != "panr" && kv.first != "nudgeUs") n->o.push_back(kv);
         n->o.push_back({"vol", num(1)}); n->o.push_back({"pan", num(0)}); h->o.push_back({"master", num(1)});
         JValue from; from.t = JValue::Object; JValue s; s.t = JValue::String; s.s = id; from.o.push_back({"from", s}); JValue ins; ins.t = JValue::Array; ins.a.push_back(from); JValue in; in.t = JValue::Object; in.o.push_back({"@master", ins}); h->o.push_back({"inputs", in});
         d.head = h; d.nodes.push_back(n);

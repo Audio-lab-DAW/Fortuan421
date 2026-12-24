@@ -53,6 +53,16 @@ void AppCore::placesPump() {
   if (fPlaces) fPlaces->scan.pump();
 }
 
+// 421Thalamus's preview voice, also while the song plays; at most 60 s are read
+void AppCore::hearFile(const std::string& path) {
+  smp::Pcm p;
+  std::string err;
+  if (!smp::decodeFile(path, p, 60, &err) || p.L.empty()) { fUi.notify("That sound could not be read" + (err.empty() ? std::string() : ": " + err), 2); return; }
+  song::Engine& e = fArr->engine();
+  e.previewStop();
+  e.preview(p.L, p.ch > 1 ? p.R : std::vector<float>(), p.sr);
+}
+
 void AppCore::browserFiles() {
   fPlaces = std::make_shared<Places>([this] { fHost.wakeFromThread(); });
   smp::SamplesFeature* F = fSamples;
@@ -62,14 +72,7 @@ void AppCore::browserFiles() {
   h.recentSongs = [this] { return fFrame->session.recent; };
   h.songsFolder = [this] { return fFrame->prefs.text("project.folder"); };
   h.sampleFolders = [F] { return F->lib.folders(); };
-  h.hear = [this](const std::string& path) {  // 421Thalamus's preview voice, also while the song plays; at most 60 s are read
-    smp::Pcm p;
-    std::string err;
-    if (!smp::decodeFile(path, p, 60, &err) || p.L.empty()) { fUi.notify("That sound could not be read" + (err.empty() ? std::string() : ": " + err), 2); return; }
-    song::Engine& e = fArr->engine();
-    e.previewStop();
-    e.preview(p.L, p.ch > 1 ? p.R : std::vector<float>(), p.sr);
-  };
+  h.hear = [this](const std::string& path) { hearFile(path); };
   h.hush = [this] { if (fArr) fArr->engine().previewStop(); };
   h.listen = [this] { return fFrame->prefs.flag("browser.listen"); };
   h.setListen = [this, B](bool on) { fFrame->prefs.set("browser.listen", frame::Json(on)); B->setListen(on); };
@@ -215,7 +218,15 @@ void AppCore::placesDrag(const places::Drag& d, int phase, SkPoint win) {
   if (phase == 2) {
     end();
     if (!L.ok) return;
-    if (d.kind == places::Drag::Audio) placeSound(d.path, L.track, L.beat, L.live);
+    if (d.kind == places::Drag::Audio && d.fetch) {  // it comes from Splice first; by then the tracks may have moved
+      const std::string id = L.track >= 0 ? S->tracks[(size_t)L.track].id : std::string();
+      d.fetch(win, [this, S, id, L](const std::string& path) {
+        song::Song* now = fArr ? fArr->song() : nullptr;
+        const int t = now == S && !id.empty() ? now->trackIndex(id) : -1;
+        if (now == S && (id.empty() || t >= 0)) placeSound(path, t, L.beat, L.live);
+        else fUi.notify("The sound is on this computer now. Its place in the song is gone, so drag it in again from the Splice tab", 0);
+      });
+    } else if (d.kind == places::Drag::Audio) placeSound(d.path, L.track, L.beat, L.live);
     else placeTracks(d.path, d.tracks, L.track);
     return;
   }

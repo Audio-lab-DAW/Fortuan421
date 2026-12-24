@@ -377,7 +377,7 @@ std::string Song::trackRenderScene(int ti, Render mode, bool mixer, double sr, i
     t = without(t, "ltNg");
     if (b == ti) {
       t = with(with(t, "vol", N(1)), "pan", N(0));
-      for (const char* k : {"grp", "out", "vca", "mute", "solo"}) t = without(t, k);
+      for (const char* k : {"split", "grp", "out", "vca", "mute", "solo"}) t = without(t, k);
       if (!mixer) for (const char* k : {"trim", "width", "phase"}) t = without(t, k);
       const Value F = t.get("fx");
       const int cut = mode == Render::Post && !tracks[ti].group ? liveFxFrom(ti, mode, upto) : (int)F.size();
@@ -460,7 +460,7 @@ bool Song::placeBounce(int ti, const std::string& buf, double gainDb, std::strin
   n.set(K("mute"), Value::boolean(false));
   n.set(K("solo"), Value::boolean(false));
   n.set(K("fx"), fm::emptyArr());
-  for (const char* k : {"grp", "out", "ltNg"}) if (o.find(k)) n.set(K(k), o.get(k));  // it sits and plays where the original does
+  for (const char* k : {"split", "grp", "out", "ltNg"}) if (o.find(k)) n.set(K(k), o.get(k));  // it sits and plays where the original does
   n.set(K("clips"), fm::makeArr({recordingClip(name + " bounce", buf, beatsFor(0, secs), secs, gainDb)}));
   const int last = trackBlock(ti).back();
   std::vector<Value> out;

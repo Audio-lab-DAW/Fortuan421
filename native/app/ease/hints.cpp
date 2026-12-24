@@ -191,7 +191,9 @@ std::string ArrHeaders::hintAt(SkPoint p) const {
   if (S->tracks[t].group && in(foldRect(t).makeOutset(3, 3))) return "Fold or unfold the group";
   const std::string of = fS->severalTracks(t).empty() ? "" : " of the " + std::to_string(fS->severalTracks(t).size()) + " selected tracks · Mod: only this one";
   if (in(volRect(t))) return "Volume" + of + " · Drag sideways · Shift: fine · Double-click: 0 dB";
-  if (in(panRect(t))) return "Pan" + of + " · Drag · Double-click: centre";
+  if (in(panRect(t)))
+    return "Pan" + of + (S->tracks[t].split ? " · Drag [ or ]: the left or the right channel · Between them, or Alt: both · Shift: fine · Double-click: back · Right-click: menu"
+                                            : " · Drag · Double-click: centre · Right-click: split stereo pan");
   if (fS->hdrGrid(t)) {
     static const std::pair<int, const char*> kGrid[] = {{HpFreeze, "Freeze"}, {HpByp, "Effects on or off"}, {HpOut, "Output"}, {HpSends, "Sends"},
                                                         {HpColor, "Track colour"}, {HpPhase, "Turn the phase around"}, {HpMono, "Mono"}};
@@ -293,7 +295,9 @@ std::string MixerStrip::hintAt(SkPoint p) const {
       return "Volume" + of + " · Drag up or down · Shift: fine · Double-click: 0 dB · Right-click: menu";
     case Mute: return "Mute · Drag over other channels: switch them too";
     case Solo: return "Solo · Drag over other channels: switch them too · Alt: only this one, and back";
-    case Pan: return "Pan" + of + " · Drag · Shift: fine · Double-click: centre";
+    case Pan:
+      return "Pan" + of + (trk() && trk()->split ? " · Drag [ or ]: the left or the right channel · Between them, or Alt: both · Shift: fine · Double-click: back · Right-click: menu"
+                                                 : " · Drag · Shift: fine · Double-click: centre · Right-click: split stereo pan");
     case Send: return "Send" + of + " · Drag sideways · Right-click: before or after the fader, remove";
     case Grip: return "Strip width · Drag · Double-click: normal";
     case FxSlot: return "Effect · Double-click: open it · Drag: move it · Alt: copy it · Click the dot: on or off · Right-click: menu";

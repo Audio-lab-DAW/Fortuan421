@@ -883,6 +883,49 @@ int main(int argc, char** argv) {
     settle();
     check(pan(0) == 0 && pan(1) == 0 && pan(2) == 0 && pan(3) == 0.2 && steps() == st + 1, "a double-click puts all of them in the centre");
 
+    // split stereo pans: one side takes the same side of the other split ones along, the band between them every pan
+    {
+      set({0.8, 0.4, 0, 0.5}, {0, 0.5, 0.2, 0.2});
+      S->setSplit({{f, true, -0.8, 0.8, 0}, {f + 1, true, -0.6, 0.2, 0.5}}, "test");
+      A->edited(false);
+      settle();
+      auto l = [&](int i) { return A->sidesNow(S->tracks[f + i]).l; };
+      auto rr = [&](int i) { return A->sidesNow(S->tracks[f + i]).r; };
+      const double l1 = l(1), r1 = rr(1);
+      const SkRect box = hd->panRect(f);
+      const SkPoint a = in(hd, {SplitPan::spot(box, -0.8), box.centerY()});
+      st = steps();
+      pe(PointerEvent::Move, a);
+      pe(PointerEvent::Down, a);
+      for (int i = 1; i <= 5; ++i) pe(PointerEvent::Move, {a.x() + 2 * i, a.y()});
+      pe(PointerEvent::Up, {a.x() + 10, a.y()});
+      settle();
+      const double d = l(0) + 0.8;
+      check(d > 0.05 && std::fabs(l(1) - l1 - d) < 2e-3 && std::fabs(rr(1) - r1) < 2e-3 && std::fabs(rr(0) - 0.8) < 2e-3 && pan(2) == 0.2,
+            "split pans: the left side takes the left side of the other split one along (" + std::to_string(d) + " and " + std::to_string(l(1) - l1) + ")");
+      check(steps() == st + 1, "... in one undo step (" + std::to_string(steps() - st) + ")");
+      shot("several-split");
+      undo();
+      check(std::fabs(l(0) + 0.8) < 1e-3 && std::fabs(l(1) - l1) < 1e-3, "one undo brings both back");
+      const SkPoint b = in(hd, {SplitPan::spot(box, 0.2), box.centerY()});
+      st = steps();
+      pe(PointerEvent::Move, b);
+      pe(PointerEvent::Down, b);
+      for (int i = 1; i <= 5; ++i) pe(PointerEvent::Move, {b.x() + 2 * i, b.y()});
+      pe(PointerEvent::Up, {b.x() + 10, b.y()});
+      settle();
+      check(pan(0) > 0.05 && std::fabs(pan(1) - 0.5 - pan(0)) < 2e-3 && std::fabs(pan(2) - 0.2 - pan(0)) < 2e-3 && steps() == st + 1, "the band between them: every pan by the same way, one undo step");
+      undo();
+      pe(PointerEvent::Down, a, 0, 2);
+      pe(PointerEvent::Up, a, 0, 2);
+      settle();
+      check(std::fabs(S->tracks[f].panL + 1) < 1e-3 && std::fabs(S->tracks[f + 1].panL + 1) < 1e-3 && std::fabs(S->tracks[f + 1].panR - 0.2) < 1e-3, "a double-click on a side: that side of both");
+      undo();
+      S->setSplit({{f, false, -1, 1, 0}, {f + 1, false, -1, 1, 0.5}}, "test");
+      A->edited(false);
+      settle();
+    }
+
     // a volume lane of one that goes along: it is turned off, as when its own knob is moved
     std::vector<song::Pt> pts(2);
     pts[0].b = 0; pts[0].v = 0.3; pts[1].b = 16; pts[1].v = 0.6;

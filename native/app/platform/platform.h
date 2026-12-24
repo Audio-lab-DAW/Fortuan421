@@ -165,6 +165,8 @@ class Host {
   virtual void wakeFromThread() {}
   virtual void setClipboardText(const std::string& utf8) = 0;
   virtual std::string clipboardText() = 0;
+  // opens an https page in the user's web browser; false = it could not (tests, headless, the browser build)
+  virtual bool openUrl(const std::string& url) { return false; }
   // Opens the platform's file dialog; the callback gets the chosen paths (empty when cancelled).
   virtual void openFileDialog(std::function<void(std::vector<std::string>)> done) = 0;
   // stage 16: the platform's save dialog, starting with `suggested` (a file name, or a full path); the callback gets the

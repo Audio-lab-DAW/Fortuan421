@@ -18,6 +18,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "arrange/split_pan.h"
 #include "arrange/note_art.h"
 #include "arrange/playhead.h"
 #include "core/ui/materials.h"
@@ -501,6 +502,12 @@ class ArrangeScreen : public View, public ClipsHost {
   void setAutoRec(AutoRec m);
   // a track's own knob: key "vol" (v = its volume number, a gain) | "pan" (v = 0..1), phase 0 press, 1 move, 2 release
   void touchParam(int track, const std::string& key, double v, int phase);
+  // split stereo pan (arrange/split_pan.cpp): one side to a place -1..1 as it is heard; on or off for the track, or for all
+  // selected ones when it is one of them; the pan's right-click menu
+  void moveSide(int track, bool right, double at, int phase);
+  bool splitPan(int track, bool on);
+  bool setSplit(const std::vector<song::Song::SplitAt>& to, const char* label);
+  void panMenu(int track, SkPoint at);
   // any knob (song/knobs.h ids), n = 0..1 of its travel. phase 3 = one step without a press (wheel, keys, a preset picture).
   // Free: nothing special, the caller sets the song and the engine. Moved: a modulated knob, the engine has its new middle
   // already. Written: Touch / Latch write the lane, the song's own value stays.
@@ -752,6 +759,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void()> onHdrLayout;                // the shared layouts changed: save them
   HdrState hdrState(int track, int part) const;
   double volNow(const song::Track& t) const;    // where the track's volume (a gain) and pan (-1..1) stand at the playhead: its
+  SplitPan::Sides sidesNow(const song::Track& t) const;  // a split pan's two places as they are heard (arrange/split_pan.cpp)
   double panNow(const song::Track& t) const;    // automation's value, or its own when it has none or it is switched off
   std::function<void()> onMix;      // a fader, pan, Mute, Solo or another part of the mix was changed in the Mixer or a track header (once, on release)
   std::function<void()> onNumbers;  // the playhead moved or the song changed: volumes and pans may stand elsewhere
@@ -1146,6 +1154,8 @@ class ArrangeScreen : public View, public ClipsHost {
   void clipWriteEnd();
   void pushAuto(bool fresh = false);       // the engine's lanes and modulators, when they changed (fresh: a scene just loaded)
   void sendKnob(const song::Knob& k, double n);
+  void sendPan(int track);                          // its pan and both sides, as the song has them, to the engine
+  std::vector<int> panTracks(int track) const;      // the tracks a pan menu works on
   std::vector<std::string> fAutoPids;      // the knobs in the engine's list
   std::vector<std::string> fAutoSilent;    // volume knobs with a lane or a modulator that are not in it because their track is not heard
   std::unordered_map<std::string, std::chrono::steady_clock::time_point> fMoved;  // when each knob last moved
@@ -1566,6 +1576,7 @@ class ArrHeaders : public View {
   const std::vector<MeterView*>& meterViews() const { return fMeters; }
   SkRect foldRect(int track) const;
   SkRect panRect(int track) const;  // the pan arc (a knob: drag it)
+  SplitPan fSplit;                  // a split pan in the hand
   std::string laneName(int track, int lane) const;  // as its header shows it
   SkRect laneButton(int track, int lane, int which) const;  // 0 on/off, 1 ✕; -1 = the + of a track's first lane
   void boxMoved(int track, bool pan) { invalidate((pan ? panRect(track) : volRect(track)).makeOutset(2, 2)); }

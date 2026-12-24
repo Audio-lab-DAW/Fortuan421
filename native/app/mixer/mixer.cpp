@@ -611,6 +611,7 @@ double MixerStrip::sendShown(int i, const std::string& ret) const {
 }
 
 int MixerStrip::panKind() const {
+  if (trk() && trk()->split) return 1;  // two places need a slider
   const int k = fP->opts.panKind;
   return k == 0 ? (fW < 80 ? 2 : 1) : k;  // automatic: a slider, a half dial on a thin channel
 }
@@ -625,6 +626,12 @@ void MixerStrip::paintPan(SkCanvas* c, const Ctx& x) {
   const SkColor mark = std::fabs(fBal) < 0.05f ? th.ok : th.warn;
   const int kind = panKind();
   float textX = fPan.left() + 4;
+  if (t && t->split) {
+    SplitPan::Sides s = fP->screen() ? fP->screen()->sidesNow(*t) : SplitPan::Sides{t->panL, t->panR};
+    if (fLivePan > -2) s = {song::panSide(t->panL, fLivePan), song::panSide(t->panR, fLivePan)};
+    SplitPan::draw(c, x, fPan, s, fSplit.held(fTrack));
+    return;
+  }
   if (kind == 1) {
     const float half = fPan.width() / 2 - 4, cx = std::round(fPan.centerX() + (float)pan * half);
     // a plain line: a mark on it. A screen: a short mark at its foot, so the stereo picture behind it stays readable
@@ -710,11 +717,12 @@ void MixerStrip::setPan(double p, bool commit) {
   if (!S || master()) return;
   p = std::clamp(p, -1.0, 1.0);
   if (std::fabs(p) < 0.01) p = 0;
+  const auto mid = [&] { const song::Track& t = *trk(); return t.split ? song::panSide((t.panL + t.panR) / 2, p) : p; };  // where the sound sits then
   fP->live(trk()->id, "pan", p);
   if (touch("pan", (p + 1) / 2, commit)) { fLivePan = commit ? -9 : p; invalidate(); return; }
   fP->alongBegin(fTrack);
-  if (commit) { fLivePan = -9; S->label("Pan " + trk()->name); S->setTrackNum(fTrack, "pan", p); fP->along(fTrack, -9, p, 2); fP->commit(false); }
-  else { fLivePan = p; fP->along(fTrack, -9, p, 0); }
+  if (commit) { fLivePan = -9; S->label("Pan " + trk()->name); S->setTrackNum(fTrack, "pan", p); fP->along(fTrack, -9, mid(), 2); fP->commit(false); }
+  else { fLivePan = p; fP->along(fTrack, -9, mid(), 0); }
   invalidate();
 }
 
@@ -1137,6 +1145,7 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
     if (h.part == More) return moreDown(e, p);
     if (e.button == 1) {  // right-click
       if (h.part == FxSlot) fxMenu(h.index, at);
+      else if (h.part == Pan && !master() && fP->screen()) fP->screen()->panMenu(fTrack, at);
       else if (h.part == FxAdd && hiddenFxMenu(at)) {}
       else if (h.part == FxAdd) {
         if (fxClipboard().isObj()) {
@@ -1292,6 +1301,14 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
       fGrab = p.y(); fStartV = pos;
       return true;
     }
+    if (h.part == Pan && trk()->split && fP->screen()) {
+      MixerPanel* P = fP;
+      P->holdStrips = true;  // a double-click changes the song: keep this strip alive
+      fSplit.down(P->screen(), fTrack, fPan, p, e);
+      P->holdStrips = false;
+      invalidate();
+      return true;
+    }
     if (h.part == Pan) {
       fP->linkStart(e.mods & kPrimary ? -1 : fTrack, "pan");
       if (e.clicks >= 2) { setPan(0, true); fP->linkMove(fTrack, 0, true, true); return true; }  // all of them to the centre
@@ -1311,6 +1328,15 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
       if (std::exchange(fWasOnly, false) && !fCabling) fP->selectNone();
       else if (!fCabling && fDownPart == Pic && !master() && e.button == 0) fP->openLater(fTrack, MixerPanel::kSecPic);  // a click on the picture opens it
     }
+    return true;
+  }
+  if (fSplit.held() && e.kind != PointerEvent::Down) {  // a split pan in the hand
+    MixerPanel* P = fP;
+    P->holdStrips = true;
+    fSplit.drag(e, p);
+    P->holdStrips = false;
+    invalidate();
+    if (e.kind == PointerEvent::Up) P->valuesChanged();
     return true;
   }
   if (e.kind == PointerEvent::Move && fDrag != None) {
@@ -1885,6 +1911,7 @@ void MixerPanel::linkMove(int track, double to, bool done, bool all) {
     MixerStrip* s = fStrips[(size_t)i];
     const song::Track& t = S->tracks[(size_t)i];
     const double v = fLinkWait ? was : all ? to : vol ? ArrangeScreen::moveWith(true, was, fLinkFrom, to) : std::clamp(was + to - fLinkFrom, pan ? -1.0 : 0.0, 1.0);
+    const double mid = t.split ? song::panSide((t.panL + t.panR) / 2, v) : v;  // where the sound sits then
     if (vol) { if (audible(i)) live(t.id, "vol", v * S->vcaGain(t)); }
     else if (pan) live(t.id, "pan", v);
     else live(fLinkKey, "send", v, t.id);
@@ -1893,7 +1920,7 @@ void MixerPanel::linkMove(int track, double to, bool done, bool all) {
     shown = done ? (pan ? -9 : -1) : v;
     if (vol || pan) alongBegin(i);
     if (!done || fLinkWait) {
-      if (vol || pan) along(i, vol ? v : -9, pan ? v : -9, 0);
+      if (vol || pan) along(i, vol ? v : -9, pan ? mid : -9, 0);
       if (done) alongEnd(i);
       s->invalidate();
       continue;
@@ -1904,7 +1931,7 @@ void MixerPanel::linkMove(int track, double to, bool done, bool all) {
     join = true;
     if (vol || pan) {
       S->setTrackNum(i, fLinkKey.c_str(), v);
-      along(i, vol ? v : -9, pan ? v : -9, 2);
+      along(i, vol ? v : -9, pan ? mid : -9, 2);
       continue;
     }
     if (was <= 0 && v > 0) reload = true;  // a send that did not exist yet needs the scene again

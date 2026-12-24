@@ -343,6 +343,11 @@ class MacWindow : public fn::Host {
     [pb clearContents];
     [pb setString:nsText(s) forType:NSPasteboardTypeString];
   }
+  bool openUrl(const std::string& url) override {
+    if (url.rfind("https://", 0) != 0) return false;
+    NSURL* u = [NSURL URLWithString:nsText(url)];
+    return u && [NSWorkspace.sharedWorkspace openURL:u];
+  }
   std::string clipboardText() override {
     NSString* s = [NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString];
     return s ? std::string(s.UTF8String) : std::string();

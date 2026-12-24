@@ -3,6 +3,7 @@
 // "Many tracks at once".
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include "arrange/arrange.h"
 #include "mixer/mixer.h"
@@ -119,33 +120,49 @@ void ArrangeScreen::withStart(int track, const std::string& key, double from, bo
   fWith.key = key;
   fWith.from = from;
   fWith.all = all;
-  for (int i : severalTracks(track))
-    if (i != track) fWith.rest.push_back({i, key == "vol" ? fSong->tracks[(size_t)i].vol : (fSong->tracks[(size_t)i].pan + 1) / 2});
+  const bool side = key == "panl" || key == "panr";
+  for (int i : severalTracks(track)) {
+    const song::Track& t = fSong->tracks[(size_t)i];
+    if (i == track || (side && !t.split)) continue;  // one side of a split pan: only the other split ones have it
+    const SplitPan::Sides s = side ? sidesNow(t) : SplitPan::Sides{};
+    fWith.rest.push_back({i, key == "vol" ? t.vol : ((key == "panl" ? s.l : key == "panr" ? s.r : t.pan) + 1) / 2});
+  }
 }
 
 void ArrangeScreen::withMove(double to) {
   if (!fSong || fWith.rest.empty()) return;
   // while the held one is written as automation, or into its clip, the others wait: only one knob can be written at a time
   if (writing(fWith.id)) return;
-  const bool vol = fWith.key == "vol";
-  std::vector<std::pair<int, double>> v;
+  const bool vol = fWith.key == "vol", left = fWith.key == "panl", side = left || fWith.key == "panr";
+  auto pid = [&](int i, const std::string& k) { return "t:" + fSong->tracks[(size_t)i].id + ":" + k; };
+  std::erase_if(fWith.rest, [&](const auto& r) { return r.first >= (int)fSong->tracks.size(); });
   std::vector<std::string> off;
-  for (const auto& [i, was] : fWith.rest) {
-    if (i >= (int)fSong->tracks.size()) continue;
-    const double n = fWith.all ? to : moveWith(vol, was, fWith.from, to);
-    v.push_back({i, vol ? n : n * 2 - 1});
-    fMixer->alongBegin(i);  // a sound in the Stage's room goes along
-    if (fWith.begun) continue;
-    const std::string pid = "t:" + fSong->tracks[(size_t)i].id + ":" + fWith.key;  // as for the held one: its automation goes off
-    if (laneRuns(pid)) off.push_back(pid);
+  if (!std::exchange(fWith.begun, true)) {
+    std::vector<song::Song::SplitAt> own;
+    for (const auto& [i, was] : fWith.rest) {
+      if (laneRuns(pid(i, fWith.key))) off.push_back(pid(i, fWith.key));  // as for the held one: its automation goes off
+      const song::Track& t = fSong->tracks[(size_t)i];  // and both sides get their own places, as moveSide does it
+      if (side && t.pan != 0 && !fSong->panRuled(i) && !knobOwned(pid(i, "panl")) && !knobOwned(pid(i, "panr"))) {
+        const SplitPan::Sides s = sidesNow(t);
+        own.push_back({i, true, s.l, s.r, 0});
+      }
+    }
+    if (fSong->setSplit(own, "Pan", true)) for (const auto& a : own) sendPan(a.track);
   }
-  fWith.begun = true;
+  std::vector<std::pair<int, double>> v;
+  for (const auto& [i, was] : fWith.rest) {
+    fMixer->alongBegin(i);  // a sound in the Stage's room goes along
+    const song::Track& t = fSong->tracks[(size_t)i];
+    const double n = fWith.all ? to : moveWith(vol, was, fWith.from, to);
+    v.push_back({i, vol ? n : side ? song::sideBack(n * 2 - 1, panNow(t), left ? t.panL : t.panR) : n * 2 - 1});
+  }
   fSong->setTrackValues(v, fWith.key.c_str(), off, true);
   if (!off.empty()) { edited(false); autoChanged(); }
   const fm::Value T = fSong->value().get("tracks");
   for (const auto& [i, x] : v) {
-    fMixer->along(i, vol ? x : -9, vol ? -9 : x, 1);
-    sendKnob(song::findKnob(T, "t:" + fSong->tracks[(size_t)i].id + ":" + fWith.key), vol ? song::gainPos(x) : (x + 1) / 2);
+    fMixer->along(i, vol ? x : -9, vol ? -9 : fSong->tracks[(size_t)i].panMid(), 1);
+    sendKnob(song::findKnob(T, pid(i, fWith.key)), vol ? song::gainPos(x) : (x + 1) / 2);
+    if (!fMixer->hidden() && i < (int)fMixer->strips().size()) fMixer->strips()[(size_t)i]->invalidate();
   }
   fHeaders->invalidate();
 }

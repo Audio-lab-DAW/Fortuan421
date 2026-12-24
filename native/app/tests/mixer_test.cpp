@@ -2462,7 +2462,8 @@ int main(int argc, char** argv) {
       M->commit(true);
       settle(0.1);
       const size_t n = S->history().undoSteps().size();
-      const SkRect w = st(2)->winRect(), bar = st(2)->sendRect(0);
+      const std::vector<int> rets = ui::strip::returnsFor(S, 2);
+      const SkRect w = st(2)->winRect(), bar = st(2)->sendRect(int(std::find(rets.begin(), rets.end(), (int)S->tracks.size() - 1) - rets.begin()));
       const float x = w.left() + bar.left() + bar.width() * 0.45f, y = w.top() + bar.centerY();
       app.pointer({PointerEvent::Move, x, y});
       app.pointer({PointerEvent::Down, x, y, 0, 1, 0});

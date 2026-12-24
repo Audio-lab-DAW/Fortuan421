@@ -184,6 +184,7 @@ const BarLine kBar[] = {
     item("Duplicate Track", "track.duplicate"),
     item("Rename Track", "track.rename"),
     item("Track Colour…", "track.colour"),
+    item("Split Stereo Pan", "track.splitPan"),
     line(),
     item("Group Tracks", "track.group"),
     item("Ungroup", "track.ungroup"),

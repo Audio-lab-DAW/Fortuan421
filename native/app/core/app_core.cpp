@@ -240,10 +240,13 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     // an automated one goes on as in the track's header: it writes the lane while that records, else the lane is switched off
     const std::string pid = "t:" + tr.id + ":" + k;
     const auto lane = s->pauto.find(pid);
-    if (fStripTurns || (lane != s->pauto.end() && !lane->second.empty() && !s->laneOff(pid))) {
-      const double n = std::string(k) == "pan" ? (v + 1) / 2 : v;
+    if (fStripTurns || (lane != s->pauto.end() && !lane->second.empty() && !s->laneOff(pid)) || !fArr->severalTracks(t).empty()) {
+      const bool pan = std::string(k) == "pan";
+      const double n = pan ? (v + 1) / 2 : v;
+      if (!fStripTurns) fArr->withStart(t, k, pan ? (tr.pan + 1) / 2 : tr.vol);  // the other selected tracks go along (many_tracks.cpp)
       if (!fStripTurns || !commit) fArr->touchParam(t, k, n, fStripTurns ? 1 : 0);
-      if (commit) fArr->touchParam(t, k, n, 2);
+      fArr->withMove(n);
+      if (commit) { fArr->touchParam(t, k, n, 2); fArr->withEnd(); }
       fStripTurns = !commit;
       return;
     }
@@ -262,10 +265,11 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
       s->label((pan ? "Pan " : "Volume ") + tr.name);
       s->setTrackNum(t, k, v);
     }
-    fArr->mixer()->along(t, pan ? -9 : v, pan ? v : -9, commit ? 2 : 0);
+    fArr->mixer()->along(t, pan ? -9 : v, pan ? s->tracks[t].split ? song::panSide((s->tracks[t].panL + s->tracks[t].panR) / 2, v) : v : -9, commit ? 2 : 0);
     if (!commit) return;
     fArr->edited(false);
   };
+  fDevices->strip()->screen = fArr;
   fDevices->trackNow = [this](int t, double v, double p) {
     const song::Song* s = fArr->song();
     return s && t >= 0 && t < (int)s->tracks.size() ? std::pair{fArr->volNow(s->tracks[t]), fArr->panNow(s->tracks[t])} : std::pair{v, p};
@@ -696,6 +700,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fSimilar = sim::installSimilar(*this, *fFrame, fUi);  // similar sounds: swap a pad, a kit, a preset, a sample or a clip
   browserSounds();
   browserFiles();
+  browserSplice();
   fArr->onOpenFile = [this] { fFrame->cmds.run("file.open"); };
   fFiles2 = std::make_unique<files::FileServices>(host, fUi, *fFrame, fArr);
   fFiles2->onSavedAs = [this] { noteTab(); showTabs(); };
@@ -1212,6 +1217,7 @@ AppCore::~AppCore() {
   fDevices->setClipRow(nullptr);
   fDevices->clearDrawers();
   fDevices->browserHome();  // out of its own window: the windows go below
+  dropBrowserSplice();
   dropBrowserFiles();
   fDevices->browser()->dropSamplesView();
   dev::setPicSample({});
@@ -1489,6 +1495,7 @@ void AppCore::engineReady() {
   if (fAi) fAi->jobs.pump();  // the training helper said something
   if (fPics) fPics->pump();
   placesPump();  // a folder is read, a song's tracks are known
+  splicePump();  // Splice answered
 }
 
 void AppCore::noteAwake() {

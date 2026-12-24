@@ -190,6 +190,7 @@ static std::string queueParams(const std::string& list, uint64_t seq) {
         if (!mst) { pm.node = g->find(id); if (pm.node < 0) { miss += (miss.empty() ? "" : ",") + jstr(id); continue; } } else pm.node = -2;
         if (k == "vol" && !mst) { pm.kind = PK_VOL; pm.v = e["v"].num(1); }
         else if (k == "pan" && !mst) { pm.kind = PK_PAN; pm.v = std::max(-1.0, std::min(1.0, e["v"].num(0))); }
+        else if ((k == "panl" || k == "panr") && !mst) { pm.kind = k == "panl" ? PK_PANL : PK_PANR; pm.v = e["v"].num(k == "panl" ? -1 : 1); }   // split stereo pan
         else if (k == "gain" && mst) { pm.kind = PK_MASTER; pm.v = e["v"].num(1); }
         else if (k == "fx") {
             const std::vector<int>& mp = mst ? g->masterFxMap : g->nodes[pm.node].fxMap; const int i = (int)e["i"].num(-1);

@@ -103,7 +103,10 @@ void TrackStrip::follow() {
   if (fIndex < 0 || !autoNow) return;
   const auto [v, p] = autoNow(fVol, fPan);
   if (std::fabs(stripFaderPos(v) - stripFaderPos(fNowVol)) > 0.002) { fNowVol = v; invalidate(rect(Fader)); invalidate(rect(Readout)); }
-  if (std::fabs(p - fNowPan) > 0.01) { fNowPan = p; invalidate(rect(Pan)); }
+  if (fSplit && screen) {
+    const ui::SplitPan::Sides s = ui::SplitPan::of(*screen, fIndex);
+    if (std::fabs(s.l - fSides.l) > .01 || std::fabs(s.r - fSides.r) > .01) { fNowPan = p; invalidate(rect(Pan)); }
+  } else if (std::fabs(p - fNowPan) > 0.01) { fNowPan = p; invalidate(rect(Pan)); }
 }
 
 void TrackStrip::setTrack(const fm::Value& t, int index) {
@@ -122,6 +125,7 @@ void TrackStrip::setTrack(const fm::Value& t, int index) {
   fVol = num("vol", 0.8);
   fPan = num("pan", 0);
   std::tie(fNowVol, fNowPan) = autoNow ? autoNow(fVol, fPan) : std::pair{fVol, fPan};
+  fSplit = !fMaster && tru(t.get("split").get("on"));
   fTrim = num("trim", 0);
   fWidth = num("width", 100);
   fMute = tru(t.get("mute"));
@@ -242,6 +246,10 @@ void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
   // Pan
   SkRect pn = rect(Pan);
   well(c, pn, 3);
+  if (fSplit && screen) {
+    txt(c, x, "Pan", pn.left() + 6, pn.centerY(), 12, x.th.flat ? x.th.ink : x.th.lab);
+    ui::SplitPan::draw(c, x, splitBox(), fSides = ui::SplitPan::of(*screen, fIndex), fSplitHand.held(fIndex));
+  } else {
   float mid = pn.centerX() + (x.th.flat ? 0 : 10);
   if (x.th.flat) valueFill(c, x, pn, 0.5f, 0.5f + (float)pan() * 0.5f);
   txt(c, x, "Pan", pn.left() + 6, pn.centerY(), 12, x.th.flat ? x.th.ink : x.th.lab);
@@ -253,6 +261,7 @@ void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
     c->drawRect(SkRect::MakeLTRB(std::min(mid, px), pn.bottom() - 4, std::max(mid, px), pn.bottom() - 2), fill(x.th.accent));
   }
   txt(c, x, panText(pan()), pn.left(), pn.centerY(), 12, pageC(0xffeef0f4), true, 2, pn.width() - 8);
+  }
   // Width: label + value, then the four-part bar with its fill
   SkRect wd = rect(Width);
   txt(c, x, "Width", wd.left(), wd.top() + 6, 12, x.th.lab);
@@ -395,7 +404,7 @@ bool TrackStrip::pointer(const PointerEvent& e, SkPoint p) {
       fHot = h;
       static const char* tips[kParts] = {
           "The track whose devices show here. Right-click: show another track's", "Gain: the track's level before its fader (drag, double-click = 0 dB)",
-          "Volume (drag, double-click = 0 dB)", "Pan (drag, double-click = centre)", "Width (drag, double-click = 100 %)",
+          "Volume (drag, double-click = 0 dB)", "Pan (drag, double-click = centre). Right-click: split it into a left and a right place", "Width (drag, double-click = 100 %)",
           "Volume (drag up / down)", "Mute", "Solo", "Record (F9)", "Phase: flip the track's polarity",
           "Mono: width 0 %",
           "Bass mono: below this frequency left and right play the same bass, so the low end stays solid on a club system. Click: on / off. Right-click or click the number: the frequency",
@@ -409,6 +418,17 @@ bool TrackStrip::pointer(const PointerEvent& e, SkPoint p) {
   if (fIndex < 0) return false;
   if (e.kind == PointerEvent::Down && e.button == 1 && partAt(p) == BassMono) { bassMenu(); return true; }
   if (e.kind == PointerEvent::Down && e.button == 1 && partAt(p) == Name) { if (onPick) onPick(); return true; }
+  if (e.kind == PointerEvent::Down && e.button == 1 && partAt(p) == Pan && !fMaster && screen) {
+    const SkRect w = winRect();
+    ui::SplitPan::menu(*screen, fIndex, {w.left() + p.x() * winScale(), w.top() + p.y() * winScale()});
+    return true;
+  }
+  if (e.kind == PointerEvent::Down && e.button == 0 && fSplit && screen && partAt(p) == Pan) {
+    fSplitHand.down(screen, fIndex, splitBox(), p, e);
+    invalidate();
+    return true;
+  }
+  if (fSplitHand.held() && e.kind != PointerEvent::Down) { fSplitHand.drag(e, p); invalidate(); return true; }
   if (e.kind == PointerEvent::Down && e.button == 0) {
     Part h = partAt(p);
     if (h == None) return false;
