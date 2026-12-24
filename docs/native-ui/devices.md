@@ -414,3 +414,9 @@ A cast is a recorded sound as a wavetable that keeps how it moves: single cycles
   the packer can stand it under another group; times and cuts are pairs; Output floats last, Mix under it as a needle.
 - A choice of few short names (`ChoiceStrip`) is a row of flat blocks on one well, the chosen one filled in the
   device's colour: the look of `ui::Slider`'s blocks.
+- The synths and physical instruments follow it (24 Dec 2026): cutoff, position, material, tension or mass is the lead;
+  `a ^ d` for an envelope with sustain and release under it; voices, glide, tune and fine as sliders; lists of the same
+  kind (free ratios, band levels, where a movement goes) as sliders in one or two stacks. A device with tabs is not
+  packed: its groups stand in one row under the tabs with about 158 pt of height, so sliders there pay off from three
+  dials on, and a trim under the lead (`tens! / stiff + loss* / hiloss`) keeps the group as narrow as four small dials.
+- Remote Controls turn, follow and can be mapped to a one-line slider as to a dial (`remotes.cpp`).

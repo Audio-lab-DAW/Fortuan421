@@ -2512,9 +2512,10 @@ void DevicePanel::updateLooks(bool moving) {
       if (!s->marks().lane && !s->marks().mod) continue;
       bool shown = true;
       for (const View* v = s; v && v != this; v = v->parent()) shown = shown && !v->hidden();
-      if (!shown) continue;
+      if (!shown && fCtl->hidden()) continue;  // the controls on the picture show it too
     }
     ++looksAsked;
+    ++asked;
     s->setMarks(fHost->look(fS.id, k));
     fModsMove = fModsMove || (s->marks().mod && (s->marks().live || s->marks().shown));
   }
