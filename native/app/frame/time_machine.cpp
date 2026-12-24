@@ -344,7 +344,7 @@ bool sketchSong(const std::string& data, SongSketch& o) {
 namespace {
 constexpr float kStep = 64, kPadX = 60, kLane = 46, kTop = 52;  // the web app's timeline measures
 constexpr SkColor kLanes[] = {0xff3ecf8e, 0xffb583ff, 0xfff5c84c, 0xff4cc9f0, 0xffff7ac8, 0xffff9a3c, 0xff6fa8ff, 0xffff6b6b};
-constexpr SkColor kNow = 0xff6fe6ae, kNamed = 0xfff5c84c, kSafe = 0xffff9a3c, kPick = 0xff4cc9f0, kHeart = 0xffff5a8a;
+constexpr SkColor kNow = 0xff6fe6ae, kNamed = 0xfff5c84c, kSafe = 0xffff9a3c, kPicked = 0xff4cc9f0, kHeart = 0xffff5a8a;
 
 SkPaint fill(SkColor c) { SkPaint p; p.setAntiAlias(true); p.setColor(c); return p; }
 SkPaint line(SkColor c, float w) { SkPaint p = fill(c); p.setStyle(SkPaint::kStroke_Style); p.setStrokeWidth(w); p.setStrokeCap(SkPaint::kRound_Cap); return p; }
@@ -427,7 +427,7 @@ class DragBar : public View {  // the title row moves the window
  public:
   explicit DragBar(TmWindow* w) : fT(w) {}
   bool pointer(const PointerEvent& e, SkPoint) override;
-  float cornerRadius() const override { return 12; }  // the window's: its tab stands in this row
+  float cornerRadius() const override { return ui::winCorner(12); }  // the window's: its tab stands in this row
  private:
   TmWindow* fT;
   SkPoint fFrom{0, 0}, fAt{0, 0};
@@ -450,7 +450,7 @@ class Chip : public View {  // "Now", "Named", "Fork"
  public:
   Chip(std::string t, SkColor c) : fText(std::move(t)), fC(c) { height(17).width(10 + 6.4f * fText.size()); }
   void paint(SkCanvas* c, const Ctx& x) override {
-    c->drawRRect(SkRRect::MakeRectXY(bounds(), 5, 5), fill(withAlpha(fC, 0.2f)));
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), ui::ctlCorner(5), ui::ctlCorner(5)), fill(withAlpha(fC, 0.2f)));
     put(c, fText, bounds().centerX(), bounds().centerY() + 3.8f, x.text.inter(600, 10.5f), fC, 1);
   }
   std::string describe() const override { return fText; }
@@ -482,7 +482,7 @@ class Mark : public View {  // the heart and the five stars
 
 class TmWindow : public Box {
  public:
-  TmWindow(TimeMachine& tm, TimeMachineHooks h) : Box(Box::Panel, 12, true), fTm(tm), fH(std::move(h)) {
+  TmWindow(TimeMachine& tm, TimeMachineHooks h) : Box(Box::Panel, ui::kWindowCorner, true), fTm(tm), fH(std::move(h)) {
     outset = 16;
     DragBar* head = add<DragBar>(this);
     head->row().alignItems(1).gap(10).padding(10, 14);
@@ -819,8 +819,8 @@ bool Timeline::pointer(const PointerEvent& e, SkPoint p) {
 void Timeline::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
   const Tree& T = fT->tree;
-  c->drawRect(b, fill(0xff12141b));
-  c->drawLine(0, b.bottom() - 0.5f, b.right(), b.bottom() - 0.5f, line(0x14ffffff, 1));
+  c->drawRect(b, fill(ui::wellBody(0xff12141b)));
+  c->drawLine(0, b.bottom() - 0.5f, b.right(), b.bottom() - 0.5f, line(ui::cardEdge(0x14ffffff), 1));
   if (T.all.empty()) {
     put(c, "No versions yet. The first one is saved a moment after you change the song.", b.centerX(), b.centerY(), x.text.inter(400, 12), x.th.mut, 1);
     return;
@@ -839,7 +839,7 @@ void Timeline::paint(SkCanvas* c, const Ctx& x) {
       const SkScalar iv[] = {3, 5};
       p.setPathEffect(SkDashPathEffect::Make(SkSpan<const SkScalar>(iv, 2), 0));
       c->drawLine(lx, 8, lx, b.bottom(), p);
-      put(c, d == today ? "Today" : when(t, "%a %d %b"), lx + 6, 18, x.text.inter(700, 11), 0xff9fe6ff);
+      put(c, d == today ? "Today" : when(t, "%a %d %b"), lx + 6, 18, x.text.inter(x.th.flat ? 600 : 700, 11), x.th.flat ? x.th.ink : 0xff9fe6ff);
     } else if (h != hour) c->drawLine(lx, 24, lx, b.bottom(), line(0x0dffffff, 1));
     day = d;
     hour = h;
@@ -860,10 +860,10 @@ void Timeline::paint(SkCanvas* c, const Ctx& x) {
   }
   if (const Snapshot* s = T.find(fT->sel)) {  // the needle
     const float sx = dot(s->id).x();
-    c->drawLine(sx, 8, sx, b.bottom(), line(withAlpha(kPick, 0.45f), 2));
+    c->drawLine(sx, 8, sx, b.bottom(), line(withAlpha(ui::accentInk(kPicked), 0.45f), 2));
     SkPathBuilder q;
     q.moveTo(sx - 7, 0); q.lineTo(sx + 7, 0); q.lineTo(sx, 9); q.close();
-    c->drawPath(q.detach(), fill(kPick));
+    c->drawPath(q.detach(), fill(ui::accentInk(kPicked)));
   }
   const SkFont small = x.text.inter(700, 9), mono = x.text.inter(400, 10);
   for (int i = i0; i <= i1; ++i) {
@@ -873,7 +873,7 @@ void Timeline::paint(SkCanvas* c, const Ctx& x) {
     const float a = shown(s, fT->filter) ? 1.f : 0.25f;
     const SkColor col = withAlpha(s.kind == "manual" ? kNamed : s.kind == "before" ? kSafe : kLanes[T.lane.at(s.id) % 8], a);
     if (s.head) c->drawCircle(p, 12, line(withAlpha(kLanes[0], a), 2.5f));
-    if (sel) c->drawCircle(p, s.head ? 16 : 12, line(kPick, 2));
+    if (sel) c->drawCircle(p, s.head ? 16 : 12, line(ui::accentInk(kPicked), 2));
     if (s.kind == "manual") {
       SkPathBuilder q;
       for (int k = 0; k < 10; ++k) {
@@ -884,7 +884,7 @@ void Timeline::paint(SkCanvas* c, const Ctx& x) {
       q.close();
       c->drawPath(q.detach(), fill(col));
     } else {
-      c->drawCircle(p, fork ? 8 : 7, fill(0xff111219));
+      c->drawCircle(p, fork ? 8 : 7, fill(ui::wellBody(0xff111219)));
       c->drawCircle(p, fork ? 6 : 5, fill(col));
     }
     if (s.fav) put(c, "♥", p.x() + 14, p.y() - 8, x.text.inter(400, 11), withAlpha(kHeart, a), 1);
@@ -898,15 +898,15 @@ void Timeline::paint(SkCanvas* c, const Ctx& x) {
     const float y = kTop + l * kLane;
     if (y > b.bottom()) break;
     const std::string nm = l ? "Fork " + std::to_string(l) : "Main";
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(4, y - 8, 12 + utf8::width(small, nm), 15), 4, 4), fill(0xd012141b));
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(4, y - 8, 12 + utf8::width(small, nm), 15), ui::ctlCorner(4), ui::ctlCorner(4)), fill(ui::wellBody(0xd012141b)));
     put(c, nm, 8, y + 3.5f, small, withAlpha(l ? kLanes[l % 8] : kNow, 0.8f));
   }
 }
 
 void Picture::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
-  c->drawRRect(SkRRect::MakeRectXY(b, 8, 8), fill(0xff0c0d12));
-  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 8, 8), line(0x14ffffff, 1));
+  c->drawRRect(SkRRect::MakeRectXY(b, ui::cardCorner(8), ui::cardCorner(8)), fill(ui::wellBody(0xff0c0d12)));
+  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), ui::cardCorner(8), ui::cardCorner(8)), line(ui::cardEdge(0x14ffffff), 1));
   if (!fT->sketchOk) return;
   const SongSketch& S = fT->sketch;
   const int n = std::min(24, (int)S.tracks.size());

@@ -382,8 +382,8 @@ class RowView : public View {
       SkPaint p;
       p.setAntiAlias(true);
       if (fHot) {
-        p.setColor(withAlpha(x.th.accent, 0.13f));
-        c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(1, 0.5f), 5, 5), p);
+        p.setColor(ui::faceBody(withAlpha(x.th.accent, 0.13f)));
+        c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(1, 0.5f), ui::ctlCorner(5), ui::ctlCorner(5)), p);
       }
       if (changed()) {  // not the default: a small ↺ where the line from the picture to the name was
         const float cx = kStripW + kStripGap / 2, cy = bounds().centerY(), q = 3.6f;
@@ -481,14 +481,14 @@ class RowView : public View {
           p.setAntiAlias(true);
           const SkRect r = SkRect::MakeXYWH(at.x() - 8, at.y() - 6, 16, 12);
           p.setColor(bg);
-          cv->drawRRect(SkRRect::MakeRectXY(r, 3, 3), p);
+          cv->drawRRect(SkRRect::MakeRectXY(r, ui::ctlCorner(3), ui::ctlCorner(3)), p);
           p.setColor(ac);
-          cv->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(r.x() + 2.5f, r.y() + 3, 6, 2.5f), 1, 1), p);
+          cv->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(r.x() + 2.5f, r.y() + 3, 6, 2.5f), ui::markCorner(1), ui::markCorner(1)), p);
           p.setColor(ink);
-          cv->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(r.x() + 2.5f, r.y() + 7, 10, 2), 1, 1), p);
+          cv->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(r.x() + 2.5f, r.y() + 7, 10, 2), ui::markCorner(1), ui::markCorner(1)), p);
           p.setStyle(SkPaint::kStroke_Style);
           p.setColor(SkColorSetARGB(70, 128, 128, 128));
-          cv->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), 3, 3), p);
+          cv->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), ui::ctlCorner(3), ui::ctlCorner(3)), p);
         };
       }
       items.push_back(std::move(m));
@@ -539,8 +539,8 @@ class TabItem : public View {
     if (fOn || hovered()) {
       SkPaint p;
       p.setAntiAlias(true);
-      p.setColor(fOn ? x.th.accentFill : withAlpha(x.th.accentFill, 0.35f));
-      c->drawRRect(SkRRect::MakeRectXY(bounds(), x.th.radius, x.th.radius), p);
+      p.setColor(fOn ? x.th.accentFill : ui::faceBody(withAlpha(x.th.accentFill, 0.35f)));
+      c->drawRRect(SkRRect::MakeRectXY(bounds(), ui::ctlCorner(x.th.radius), ui::ctlCorner(x.th.radius)), p);
     }
     drawTabIcon(c, fId, SkRect::MakeXYWH(10, bounds().centerY() - 7.5f, 15, 15), fOn ? x.th.onAccent : tabColor(fId, x.th));
   }

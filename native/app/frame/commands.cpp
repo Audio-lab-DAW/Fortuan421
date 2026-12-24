@@ -341,8 +341,8 @@ class Row : public View {
     if (!fSel && !hovered()) return;
     SkPaint p;
     p.setAntiAlias(true);
-    p.setColor(fSel ? x.th.accentFill : withAlpha(x.th.accentFill, 0.4f));
-    c->drawRRect(SkRRect::MakeRectXY(bounds(), x.th.radius, x.th.radius), p);
+    p.setColor(fSel ? x.th.accentFill : ui::faceBody(withAlpha(x.th.accentFill, 0.4f)));
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), ui::ctlCorner(x.th.radius), ui::ctlCorner(x.th.radius)), p);
   }
   bool pointer(const PointerEvent& e, SkPoint) override {
     if (e.kind == PointerEvent::Up && e.button == 0 && fClick) { fClick(); return true; }
@@ -416,7 +416,7 @@ class Palette : public Box {
     SkPaint p;
     p.setAntiAlias(true);
     p.setColor(withAlpha(x.th.lab, 0.5f));
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(l.right() + 3, y, 4, h), 2, 2), p);
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(l.right() + 3, y, 4, h), ui::markCorner(2), ui::markCorner(2)), p);
   }
   std::string describe() const override { return "palette"; }
 

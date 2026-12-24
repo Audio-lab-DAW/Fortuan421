@@ -114,9 +114,9 @@ class KeyMap : public View {  // keys across, velocity up
   }
   void paint(SkCanvas* c, const Ctx& t) override {
     const SkRect b = bounds();
-    c->drawRRect(SkRRect::MakeRectXY(b, 8, 8), fillOf(t.th.panel));
+    c->drawRRect(SkRRect::MakeRectXY(b, ui::cardCorner(8), ui::cardCorner(8)), fillOf(t.th.flat ? t.th.display : t.th.panel));
     c->save();
-    c->clipRRect(SkRRect::MakeRectXY(b, 8, 8), true);
+    c->clipRRect(SkRRect::MakeRectXY(b, ui::cardCorner(8), ui::cardCorner(8)), true);
     for (int p = kLow; p <= kLow + kKeys - 1; p += 12) {
       c->drawRect(SkRect::MakeXYWH(std::round(x(p)), 0, 1, b.height()), fillOf(faded(t.th.ink, .14f)));
       drawText(c, t, pr::noteName(p), x(p) + 3, b.height() - 4, 10, faded(t.th.ink, .5f));
@@ -135,7 +135,7 @@ class KeyMap : public View {  // keys across, velocity up
       if (count > 1) drawText(c, t, "\xC3\x97" + std::to_string(count), std::max(0.f, r.left()) + 4, r.top() + 12, 10, t.th.ink);
     }
     c->restore();
-    c->drawRRect(SkRRect::MakeRectXY(b.makeInset(.5f, .5f), 8, 8), lineOf(faded(t.th.ink, .1f), 1));
+    c->drawRRect(SkRRect::MakeRectXY(b.makeInset(.5f, .5f), ui::cardCorner(8), ui::cardCorner(8)), lineOf(faded(t.th.ink, .1f), 1));
   }
   static SkColor colour(const Zone& z) {
     const float hsv[3] = {(float)((z.root * 29) % 360), .55f, .9f};
@@ -160,7 +160,7 @@ class ZoneRow : public View {
     onSelect();
     return true;
   }
-  void paint(SkCanvas* c, const Ctx&) override { if (on) c->drawRRect(SkRRect::MakeRectXY(bounds(), 6, 6), fillOf(0x1af5c84c)); }
+  void paint(SkCanvas* c, const Ctx&) override { if (on) c->drawRRect(SkRRect::MakeRectXY(bounds(), ui::ctlCorner(6), ui::ctlCorner(6)), fillOf(0x1af5c84c)); }
 };
 
 class ZonesSheet : public TrackSheet {
@@ -430,8 +430,8 @@ class TablesSheet : public TrackSheet {
     void paint(SkCanvas* c, const Ctx& x) override {
       const SkRect b = bounds();
       const float w = b.width(), h = b.height();
-      c->drawRRect(SkRRect::MakeRectXY(b, 6, 6), fillOf(x.th.panel));
-      c->drawRRect(SkRRect::MakeRectXY(b.makeInset(.5f, .5f), 6, 6), lineOf(faded(x.th.ink, .1f), 1));
+      c->drawRRect(SkRRect::MakeRectXY(b, ui::ctlCorner(6), ui::ctlCorner(6)), fillOf(x.th.flat ? x.th.display : x.th.panel));
+      c->drawRRect(SkRRect::MakeRectXY(b.makeInset(.5f, .5f), ui::ctlCorner(6), ui::ctlCorner(6)), lineOf(faded(x.th.ink, .1f), 1));
       const wave::Frame* f = fS->frame();
       if (!f) return;
       if (!fKind) {

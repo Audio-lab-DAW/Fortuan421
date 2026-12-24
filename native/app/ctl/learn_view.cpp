@@ -48,7 +48,7 @@ class Marks : public ui::View {
     SkPaint p;
     p.setAntiAlias(true);
     for (auto& m : fMarks) {
-      const SkRRect rr = SkRRect::MakeRectXY(m.r.makeOutset(1, 1), 4, 4);
+      const SkRRect rr = SkRRect::MakeRectXY(m.r.makeOutset(1, 1), ui::ctlCorner(4), ui::ctlCorner(4));
       p.setStyle(SkPaint::kFill_Style);
       p.setColor(ui::withAlpha(x.th.accent, m.chosen ? 0.3f : 0.12f));
       c->drawRRect(rr, p);

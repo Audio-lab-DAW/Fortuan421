@@ -404,8 +404,8 @@ bool VizPanel::pointer(const PointerEvent& e, SkPoint p) {
 
 void VizPanel::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
-  const float rad = floating() ? 12 : 0;
-  c->drawRRect(SkRRect::MakeRectXY(b, rad, rad), fillP(0xff14151b));
+  const float rad = floating() ? winCorner(12) : 0;
+  c->drawRRect(SkRRect::MakeRectXY(b, rad, rad), fillP(winBody(0xff14151b)));
   const SkRect bd = body();
   if (c->quickReject(bd)) return;
   ++frames;
@@ -435,9 +435,9 @@ void VizPanel::paintOver(SkCanvas* c, const Ctx&) {
                 : d == "left" ? SkRect::MakeXYWH(b.right() - 1, 0, 1, b.height()) : SkRect::MakeXYWH(0, 0, 1, b.height()), fillP(white(.1f)));
     return;
   }
-  SkPaint edge = lineP(white(.12f));
+  SkPaint edge = lineP(winEdge(white(.12f)));
   edge.setAntiAlias(true);
-  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(.5f, .5f), 12, 12), edge);
+  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(.5f, .5f), winCorner(12), winCorner(12)), edge);
   SkPathBuilder g;  // the corner that resizes
   g.moveTo(b.right() - 4, b.bottom() - 12).lineTo(b.right() - 4, b.bottom() - 4).lineTo(b.right() - 12, b.bottom() - 4).close();
   c->drawPath(g.detach(), fillP(white(.3f)));

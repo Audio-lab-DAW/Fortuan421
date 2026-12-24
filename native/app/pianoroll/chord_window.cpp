@@ -246,8 +246,8 @@ class ChordStrip : public View {
       const auto& k = fLane[i];
       const bool on = (int)i == fR->chordSel;
       const SkRect& r = fCell[i];
-      c->drawRoundRect(r, 6, 6, fillP(on ? withAlpha(x.th.accentFill, 0.32f) : 0x0affffff));
-      c->drawRoundRect(r.makeInset(.5f, .5f), 6, 6, lineP(on ? x.th.accentFill : withAlpha(x.th.line, .9f)));
+      c->drawRoundRect(r, ctlCorner(6), ctlCorner(6), fillP(on ? withAlpha(x.th.accentFill, 0.32f) : 0x0affffff));
+      c->drawRoundRect(r.makeInset(.5f, .5f), ctlCorner(6), ctlCorner(6), lineP(on ? x.th.accentFill : withAlpha(x.th.line, .9f)));
       c->save();
       c->clipRect(r.makeInset(2, 0));
       textAt(c, x, pr::chordName(k.r, k.q), r.left() + 6, 22, 13, x.th.ink, false, true);

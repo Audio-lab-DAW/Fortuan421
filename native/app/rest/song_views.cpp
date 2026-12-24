@@ -346,7 +346,7 @@ class ArcLane : public View {
     for (auto& p : parts) w += W(p.first) + 10;
     float l = at + 8;
     if (l + w > bounds().width() - 4) l = std::max(2.f, at - 8 - w);
-    c->drawRoundRect(SkRect::MakeXYWH(l, 3, w, 16), 3, 3, fillP(withAlpha(x.th.tip, .94f)));
+    c->drawRoundRect(SkRect::MakeXYWH(l, 3, w, 16), ui::ctlCorner(3), ui::ctlCorner(3), fillP(withAlpha(x.th.tip, .94f)));
     l += 8;
     for (auto& p : parts) { drawText(c, x, p.first, l, 14.5f, 10, p.second == x.th.ink || p.second == x.th.lab || p.second == x.th.mut ? x.th.tipInk : p.second); l += W(p.first) + 10; }
   }
@@ -405,7 +405,7 @@ class ArcView : public View {
   explicit ArcView(AppCore& app) : fApp(app) { height(180); }
   void paint(SkCanvas* c, const Ctx& x) override {
     SkRect r = bounds();
-    c->drawRoundRect(r, 6, 6, fillP(x.th.display));
+    c->drawRoundRect(r, ui::ctlCorner(6), ui::ctlCorner(6), fillP(x.th.display));
     song::Song* S = songOf(fApp);
     if (!S) return;
     const double end = songEndBeat(*S);
