@@ -984,7 +984,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
       c->restore();
       after += 20;
     }
-    if (k.groove && after + 14 < r.right()) after += drawGroove(c, x, k, after, r, nameInk);
+    if (k.groove && after + 14 < end) after += drawGroove(c, x, k, after, SkRect::MakeLTRB(whole.left(), r.top(), end, r.bottom()), nameInk);
     char meta[64];
     const double nb = fS->song() ? fS->song()->sigs.barsIn(from, to) : (to - from) / 4;
     const int bars = (int)std::lround(nb);

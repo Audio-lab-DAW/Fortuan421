@@ -469,7 +469,13 @@ void sound(Rig& R) {
   };
   const double a0 = swing(played("t2", "the straight loop"));
   rest::putGroove(*R.app, {"loop"}, g);
-  R.until([&] { return R.S->warpWav.count("loop") > 0; }, 60);
+  {  // the render of the warped clip that the app makes in the background
+    std::string key;
+    const std::string raw = R.dir + "/w.raw", wav = R.dir + "/w.wav", job = R.S->warpJob(*R.clip("loop"), R.S->audioDir(), raw, key);
+    const double secs = std::strtod(key.c_str() + key.rfind(',') + 1, nullptr);
+    check(!job.empty() && R.A->engine().runJob(job).find("\"ok\":true") != std::string::npos && Song::warpRawToWav(raw, wav, secs, 48000), "the grooved loop is rendered");
+    R.S->warpWav["loop"] = wav;
+  }
   const double a1 = swing(played("t2", "with the groove"));
   std::printf("     straight %.1f ms, with the groove %.1f ms\n", a0, a1);
   check(std::fabs(a0) < 4 && std::fabs(a1 - 30) < 6, "the loop's off-beats sound 30 ms later");

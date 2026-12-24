@@ -162,7 +162,7 @@ class Picture : public ui::View {
 
   struct Mark { double was, now; float v0, v1; int p; float l; };  // beats from the bar the clip starts in
   struct Row {
-    std::string id, name;
+    std::string id, name, has;  // has: its groove
     SkColor col = 0;
     double bar = 0, from = 0, to = 0;  // the song beat of that bar; the clip in it
     bool midi = false, grooved = false;
@@ -191,7 +191,7 @@ class Picture : public ui::View {
     for (const std::string& id : ids) {
       int ti = 0;
       const song::Clip* c = clipOf(S, id, &ti);
-      if (!c || (int)rows.size() == kRows) continue;
+      if (!c || (c->chain >= 0 && c->repI > 0) || (int)rows.size() == kRows) continue;  // a repeated clip is one clip
       Row r;
       r.id = id;
       r.name = c->name.empty() ? S->tracks[(size_t)ti].name : c->name;
@@ -201,6 +201,7 @@ class Picture : public ui::View {
       r.to = r.from + c->len;
       r.midi = c->midi;
       r.grooved = c->groove != nullptr;
+      if (r.grooved) r.has = c->groove->name;
       longest = std::max(longest, r.to);
       if (c->midi) {
         for (const song::Song::ENote& n : S->clipNotes(id)) {
@@ -300,7 +301,7 @@ class Picture : public ui::View {
       c->save();
       c->clipRect(r);
       if (rows[i].midi) drawNotes(c, x, rows[i], r, ink); else drawWave(c, x, rows[i], r, ink);
-      const std::string nm = rows[i].name;
+      const std::string nm = rows[i].name + (rows.size() > 1 && rows[i].grooved ? " · " + rows[i].has : "");
       const float nw = textW(x, nm, 10);
       c->drawRect(SkRect::MakeXYWH(4, r.top() + 4, nw + 8, 14), fillP(withAlpha(x.th.display, 0.85f)));
       textAt(c, x, nm, 8, r.top() + 14.5f, 10, x.th.clipCol(rows[i].col));
@@ -446,18 +447,20 @@ class GrooveWindow : public Sheet {
     const std::vector<std::string> ids = targets();
     const song::Clip* lead = nullptr;
     int n = 0, on = 0, notes = 0;
+    bool mixed = false;  // not all of them have the same one
     for (const std::string& id : ids) {
       const song::Clip* c = clipOf(S, id);
+      if (c->chain >= 0 && c->repI > 0) continue;
       ++n;
       notes += c->midi;
-      if (c->groove) { ++on; if (!lead) lead = c; }
+      if (c->groove) { ++on; if (!lead) lead = c; mixed |= c->groove->name != lead->groove->name; }
     }
     if (lead) { fPic->g = *lead->groove; fPic->set = lead->grooveSet; fShown = false; }
     else if (!fShown) { fPic->g = {}; fPic->set = {}; }
     fPic->refresh(ids);
     const song::Clip* first = ids.empty() ? nullptr : clipOf(S, ids[0]);
     const std::string name = !first ? "" : fPic->rows.empty() ? first->name : fPic->rows[0].name;
-    fFor->setText(!n ? "No clip selected" : n == 1 ? name + (on ? " has the groove \"" + lead->groove->name + "\"" : "") : plural(n, "clip") + (on == n ? " with the groove \"" + lead->groove->name + "\"" : ""));
+    fFor->setText(!n ? "No clip selected" : n == 1 ? name + (on ? " has the groove \"" + lead->groove->name + "\"" : "") : plural(n, "clip") + (on == n && mixed ? " with different grooves" : on == n ? " with the groove \"" + lead->groove->name + "\"" : ""));
     fRead->setEnabled(n == 1);
     tiles();
     if (!fTiming->dragging()) fTiming->setValue((float)fPic->set.timing);
@@ -601,11 +604,11 @@ class GrooveWindow : public Sheet {
       }
     }
     if (fPic->set.off) return "Before: as it was, without the groove. After brings it back.";
-    const char* what = midi && audio ? "note and hit" : audio ? "hit" : "note";
+    const char* what = midi && audio ? "note or hit" : audio ? "hit" : "note";
     std::string s;
     if (!moved) s = std::string("No ") + what + " moved";
     else {
-      s = plural(moved, what) + " moved: ";
+      s = (midi && audio ? std::to_string(moved) + " notes and hits" : plural(moved, what)) + " moved: ";
       if (z >= kStill) s += "up to " + song::grooveMs(z);
       if (z >= kStill && a <= -kStill) s += ", ";
       if (a <= -kStill) s += "up to " + song::grooveMs(a);
