@@ -116,7 +116,7 @@ add_library(fn_core STATIC
   arrange/master_pop.cpp arrange/tutorial.cpp
   song/live.cpp song/env_loop.cpp arrange/loop_dock.cpp arrange/live_page.cpp arrange/dock_page.cpp arrange/dock_env.cpp arrange/takes.cpp arrange/take_lanes.cpp arrange/note_art.cpp clips/slot_rec.cpp clips/slot_menu.cpp
   song/track_ops.cpp arrange/master_map.cpp arrange/map_peek.cpp arrange/song_overview.cpp arrange/hdr_layout.cpp arrange/hdr_window.cpp
-  mixer/fader_looks.cpp mixer/levels.cpp mixer/cables.cpp mixer/mixer_look.cpp mixer/mixer_menu.cpp
+  mixer/fader_looks.cpp mixer/levels.cpp mixer/console.cpp mixer/cables.cpp mixer/mixer_look.cpp mixer/mixer_menu.cpp
   arrange/song_grid.cpp arrange/measure.cpp
   core/ui/pic_colors.cpp mixer/pic_view.cpp
   arrange/analyser.cpp arrange/tempo_orbit.cpp
@@ -152,7 +152,7 @@ add_library(fn_core STATIC
   bench/b1.cpp
   pianoroll/note_ops.cpp pianoroll/midi_file.cpp pianoroll/piano_roll.cpp pianoroll/quantize_window.cpp pianoroll/quant_edit.cpp
   pianoroll/extras.cpp pianoroll/piano_roll_more.cpp pianoroll/in_clip.cpp pianoroll/window_host.cpp pianoroll/tools.cpp
-  pianoroll/wave_ghost.cpp pianoroll/canvas_look.cpp pianoroll/canvas_lane.cpp pianoroll/feel.cpp pianoroll/feel_windows.cpp pianoroll/note_bars.cpp pianoroll/note_boxes.cpp pianoroll/sing.cpp pianoroll/sing_window.cpp pianoroll/chord_lane.cpp pianoroll/chord_window.cpp keyboard/key_piano.cpp keyboard/genie.cpp keyboard/mini_push.cpp
+  pianoroll/wave_ghost.cpp pianoroll/canvas_look.cpp pianoroll/canvas_lane.cpp pianoroll/feel.cpp pianoroll/feel_windows.cpp pianoroll/note_bars.cpp pianoroll/note_boxes.cpp pianoroll/select_box.cpp pianoroll/pick_notes.cpp pianoroll/sing.cpp pianoroll/sing_window.cpp pianoroll/chord_lane.cpp pianoroll/chord_window.cpp keyboard/key_piano.cpp keyboard/genie.cpp keyboard/mini_push.cpp
   ai/net.cpp ai/audio.cpp ai/onnx.cpp ai/models.cpp ai/child.cpp ai/train.cpp ai/stems.cpp ai/voice.cpp ai/listen.cpp ai/mix.cpp ai/assistant.cpp ai/generate.cpp
   ai/gen_maker.cpp ai/generate_window.cpp
   ai/skills.cpp ai/screens.cpp ai/ai.cpp
@@ -180,6 +180,8 @@ target_sources(fn_core PRIVATE spectral/dsp.cpp spectral/repair.cpp spectral/edi
 target_sources(fn_core PRIVATE midiwin/capture.cpp midiwin/chordmatch.cpp midiwin/sinks.cpp midiwin/midiwin.cpp midiwin/sound.cpp midiwin/windows.cpp midiwin/chord_sets_page.cpp)
 # task NGP samples: sample library (listening via the engine's aj_listen.h over al::js maths), clip log, their screens
 target_sources(fn_core PRIVATE samples/library.cpp samples/cliplog.cpp samples/views.cpp samples/install.cpp)
+# the Browser's Files tab: the computer's folders, and songs that fold open into their tracks
+target_sources(fn_core PRIVATE places/scan.cpp places/files_page.cpp core/app_places.cpp)
 set_source_files_properties(samples/library.cpp PROPERTIES INCLUDE_DIRECTORIES
   "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/llvm-libc;${CMAKE_CURRENT_SOURCE_DIR}/../third_party/llvm-libc/include"
   COMPILE_DEFINITIONS "LIBC_NAMESPACE=__llvm_libc_al")
@@ -323,7 +325,7 @@ target_link_libraries(fortuan_native_headless PRIVATE fn_core)
 target_sources(fn_core PRIVATE frame/settings_more.cpp frame/windows_more.cpp)
 # task NGP3: the parity list's missing commands (one file over the app's features)
 target_sources(fn_core PRIVATE cmds/more_commands.cpp cmds/track_menu.cpp rest/spectrum_overlay.cpp)
-target_sources(fn_core PRIVATE ease/keys.cpp ease/cursors.cpp ease/hints.cpp)  # task EASE
+target_sources(fn_core PRIVATE ease/keys.cpp ease/daw_keys.cpp ease/cursors.cpp ease/hints.cpp)  # task EASE
 target_sources(fn_core PRIVATE rest/rest_a.cpp rest/rest_clips.cpp rest/clip_menu.cpp rest/bounce.cpp rest/clip_windows.cpp rest/slice_cuts.cpp rest/clip_modes.cpp rest/add_audio.cpp rest/audio_notes.cpp rest/analysis.cpp rest/listen.cpp rest/preset_listen.cpp rest/song_views.cpp rest/dawproject.cpp rest/files_c.cpp rest/racks.cpp rest/pitch_tool.cpp rest/midi_sync.cpp)
 target_sources(fn_core PRIVATE cmds/arrange_commands.cpp song/arrange_time.cpp arrange/sections.cpp arrange/swatches.cpp arrange/track_name.cpp song/arrange_range.cpp arrange/range.cpp arrange/snap.cpp song/links.cpp song/warp_group.cpp)
 target_sources(fn_core PRIVATE rest/rec_computer.cpp rest/mixfind.cpp rest/mixcalc.cpp rest/mixwin.cpp rest/fair.cpp rest/mixstore.cpp rest/autofreeze.cpp rest/mixcheck.cpp rest/references.cpp)
@@ -460,6 +462,9 @@ if(NOT EMSCRIPTEN)
   else()
     target_link_libraries(fortuan_native_browser_test PRIVATE fn_core)
   endif()
+  # the Browser's Files tab: folders, sounds and tracks of other songs dragged into the song, in the whole app
+  add_executable(fortuan_native_places_test tests/places_test.cpp)
+  target_link_libraries(fortuan_native_places_test PRIVATE fn_core)
   # merged devices: the mode switch in the whole app
   add_executable(fortuan_native_family_test tests/family_test.cpp)
   target_link_libraries(fortuan_native_family_test PRIVATE fn_core)

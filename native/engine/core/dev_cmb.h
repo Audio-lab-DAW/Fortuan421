@@ -1,7 +1,7 @@
 // task NB FX run 48: the Comb and Resonator ('comb', lane L's SND-18a, v0.552) in the native engine, written from lane L's notes
 // (tools/engine-lab/snd/snd18_src.js, sndCmbCore): per side up to four tuned delay lines (the Chord menu's notes), each a
 // feedback comb (Resonator: y = x + g LP(y[n-D])) or a feed-forward one (Notch: y = x + g LP(x[n-D])), g = 0.99 x Feedback;
-// D = sr / f minus the loop low pass's own delay (the pitch stays exact), read by 4-point Lagrange (Hi-Fi on, p._sq 'clean')
+// D = sr / f minus the loop low pass's own delay (the pitch stays exact), read by 4-point Lagrange (the standard since task SE2; p._sq 'classic' or 'eco': a straight line)
 // or linearly; Spread tunes the sides up to 20 cents apart, Motion moves D with a slow sine (opposite on the sides), Drive bends
 // the loop with tanh and leaves small signals alone; the wet sound x sqrt(1 - g^2) (Resonator) or 1 / sqrt(1 + g^2) (Notch),
 // each note at 1 / sqrt(notes). Every knob glides per sample (10 ms; the delay 20 ms), so automation and turned knobs never
@@ -40,7 +40,7 @@ struct Comb : Processor {
         static const int CH[10][4] = {{0}, {0, 12}, {0, 7}, {0, 7, 12}, {0, 4, 7}, {0, 3, 7}, {0, 5, 7}, {0, 3, 7, 10}, {0, 4, 7, 11}, {0, 7, 12, 19}};
         static const int NV[10] = {1, 2, 2, 3, 3, 3, 3, 4, 4, 4};
         const auto cl = [](double v, double a, double b, double d) { return std::isfinite(v) ? std::max(a, std::min(b, v)) : d; };
-        const JValue& q = p.at("_sq"); hq = q.t == JValue::String && q.s == "clean";   // Hi-Fi on: Lagrange (the page sends it as p._sq, as the web version reads it)
+        const JValue& q = p.at("_sq"); hq = !(q.t == JValue::String && (q.s == "classic" || q.s == "eco"));   // Lagrange is the standard (task SE2, 24 Dec 2026); a straight line only for light devices (p._sq 'classic' or 'eco')
         notch = p.is("mode", "notch");
         const int ci = chordOf(p.at("chord")), nv = NV[ci];
         const double g = cl(p.nnNum("fb", 85), -100, 100, 85) / 100 * .99, damp = cl(p.nnNum("damp", 8000), 200, 20000, 8000);

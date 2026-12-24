@@ -708,6 +708,11 @@ class ArrangeScreen : public View, public ClipsHost {
   // selTrack takes the selection from the Master
   void selectMaster(bool on = true);
   bool masterSelected() const { return fSelMaster && fSelMasterOver == selTrack; }
+  // No track shows as selected (Ilja, 23 Dec 2026: a click on the only selected channel of the Mixer deselects it). selTrack
+  // stays the track new things go to, as with the Master; the next selectTrack, of the same track too, shows it again.
+  void selectNoTrack();
+  bool noTrackSelected() const { return fSelNone; }
+  bool trackShown(int t) const { return t == selTrack && !fSelNone && !masterSelected(); }  // drawn as the selected track
   std::function<void()> onSelMaster;
   const song::Meter& masterNow() const { return fMasterNow; }  // the master's meter
   void selectTrack(int t);                          // sets selTrack and tells onSelTrack when it changed
@@ -803,6 +808,7 @@ class ArrangeScreen : public View, public ClipsHost {
   bool rangeMove(double at, int dTracks, bool copy);
   bool rangeCopy(bool cut);
   bool rangePaste();
+  double rangeClipLen() const;                   // how long the copied range is, in beats (0 = no range was copied last)
   bool rangeDelete();
   bool rangeDuplicate();
   void rangeMenu(SkPoint at);
@@ -934,7 +940,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void growRows(double factor, float yContent, float yInView);
   std::vector<song::Meter> fMeters;
   song::Meter fMasterNow;
-  bool fSelMaster = false;
+  bool fSelMaster = false, fSelNone = false;
   int fSelMasterOver = -1;
   std::unordered_map<std::string, float> fRed;  // effect id -> dB it turns down now
   std::unordered_map<std::string, double> fRedAt;

@@ -243,7 +243,7 @@ class Song {
   uint64_t keepSeq = 0;  // the state that file holds
   uint64_t versionSeq = ~0ull;  // the state the Time Machine kept last (core/song_versions.cpp), ~0 = none since the song opened
   bool versionsRead = false;    // the versions in the song's file are in the Time Machine's list
-  void setUnsaved() { fSavedSeq = ~(uint64_t)0; }  // it holds work no file has yet (a kept or imported song), until it is saved
+  void setUnsaved() { fSavedSeq = ~(uint64_t)0; fSavedRoot = fm::Value(); }  // it holds work no file has yet (a kept or imported song), until it is saved
   double bpm = 120, endBeat = 64;
   bool loopOn = false;
   double loopA = 0, loopB = 16;
@@ -284,7 +284,8 @@ class Song {
   bool canRedo() const { return fStore.canRedo(); }
   std::string undoLabel() const { return fStore.canUndo() ? fStore.undoSteps().back().label : ""; }
   std::string redoLabel() const { return fStore.canRedo() ? fStore.redoSteps().back().label : ""; }
-  bool dirty() const { return fStore.seq() != fSavedSeq || fViewDirty; }
+  // undone (or redone) back to the saved state counts as saved: the store gives back the very same root
+  bool dirty() const { return fViewDirty || (fStore.seq() != fSavedSeq && !(fSavedRoot.isObj() && fSavedRoot.sameNode(fStore.root()))); }
   // things the song keeps that are no edit (the devices floating over the arrangement): saved with it, never in the undo history
   long plugsOpened() const { return (long)fOpenNo; }  // another number for every opened song
   fm::Value viewValue(const char* key) const { return fFile.view.get(key); }
@@ -625,6 +626,19 @@ class Song {
   bool freezeTrack(int track, Render mode, const std::string& buf, double gainDb, int upto = -1);
   bool unfreezeTrack(int track);
   bool placeBounce(int track, const std::string& buf, double gainDb, std::string* id = nullptr);  // the original is muted
+
+  // ---- the Stage's room ("Space" on the Mixer's Stage; docs/stage-space.md). The song keeps the room in S.space and each
+  // track's place in t.sp (native/model/scene.h); the engine hears every change at once, and each is one undo step
+  // (live: a drag, one step for all of it). A track's place is also three knobs for lanes: t:<track>:sx, sy, sz.
+  fm::Value space() const;                    // {on, room, wall, out, amt, tail} with what is not set filled in
+  bool setSpace(const char* key, fm::Value v, bool live = false);
+  struct Spot { bool on = false; double x = 0, y = 2, z = 0, w = 1, amt = 0; };   // metres from the listener's ears: right, front, up
+  Spot place(int track) const;
+  bool placed(int track) const;               // heard from its place now: the room is on, it is in it, and no group above it is
+  bool setPlace(int track, const char* key, fm::Value v, bool live = false);  // one of on, x, y, z, w, amt
+  bool movePlace(int track, double x, double y, double z, bool live);         // a drag in the room; puts the track into the room
+  struct PlaceAt { int track = -1; bool on = true; double x = 0, y = 2, z = 0; };
+  bool placeTracks(const std::vector<PlaceAt>& list, const char* label = "Place sounds");  // a ready-made placement: one step
   // where an audio clip's recording lies in the song (a recording that is not warped plays at its own speed)
   double recStart(const Clip& c) const;                             // the song beat its first sample would play at
   std::vector<WarpPt> plainWarp(const Clip& c) const;               // warp markers that change nothing: the recording on the song's beats
@@ -747,7 +761,8 @@ class Song {
   static std::function<std::vector<std::pair<std::string, std::string>>(const Song&)> previews;
   bool hasNewAudio() const { return !fNewParts.empty(); }
   // Decodes the song's audio parts (FLAC, f32z) into WAV files in dir (once per buffer); returns how many are there.
-  int writeAudio(const std::string& dir, std::string& err);
+  // want: only these sounds (the tracks taken out of another song need no more), none given = all
+  int writeAudio(const std::string& dir, std::string& err, const std::function<bool(const std::string& id)>& want = {});
   // task NGP clipfx: a buffer's WAV file ("" = none); setWav adds one made in the app (absolute path; not saved in the .421)
   // the cover picture: kept under its SHA-256, which the song's info.coverId names; saved as cover/cover.jpg or .png
   std::string keepCover(std::string bytes);
@@ -793,6 +808,7 @@ class Song {
   mutable bool fFileIdsKnown = false;
   fm::pf::Song fFile;  // the file as read (raw copies of audio and unchanged pieces on save)
   uint64_t fSavedSeq = 0;
+  fm::Value fSavedRoot;  // the song as it was at fSavedSeq
   bool fViewDirty = false;
   void openPlugs(bool tidy);
   void settlePlugs(fm::Tx& tx);

@@ -69,6 +69,15 @@ public:
     // task NI run 6: the song's clock, called by the engine before every process(): the song frame of the block's first
     // frame and the song's beat 0 (instruments whose patterns sit on the song's grid, the Fractal, read it)
     virtual void songPos(long frame, double beat0) { (void)frame; (void)beat0; }
+    // the same clock in beats, tempo changes counted: the song beat of the block's first frame and the beats a frame lasts.
+    // rolling false: the transport stands and only keys played by hand sound (Psy Bass's roll reads it)
+    virtual void songBeat(double beat, double beatsPerFrame, bool rolling) { (void)beat; (void)beatsPerFrame; (void)rolling; }
+    // true: a note that began before a jump, the loop's wrap or an edit and is still held there is started again, so what the
+    // instrument plays by itself from a held note goes on (Psy Bass with Roll on)
+    virtual bool chases() const { return false; }
+    // an expression lane takes the switches and texts that params() does not list from the track's own instrument (the same
+    // class; audio thread, no allocation)
+    virtual void follow(const Instrument& main) { (void)main; }
     virtual void setSample(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R) { (void)L; (void)R; }
     // task NP 2: zone i's sample of the Sampler's key and velocity zones ("npz" in the project: scene_load reads zone i's
     // file "f" the same way as "sfile" and hands it here, after setJson; built-in zones "b" the Sampler makes itself)

@@ -51,11 +51,11 @@ struct MixerOpts {
   bool number = true;                        // the channel number in front of the name
   bool picture = true, pan = true, buttons = true, scale = true;  // the picture, the pan box, M / S, the dB numbers
   bool loudness = true;                      // LUFS and peak on the Master
-  int fader = 7;                             // the fader and meter design (mixer/fader_looks.h; 7 = Flat bars)
+  int fader = 7;                             // the fader and meter design (mixer/fader_looks.h; 7 = Column, the standard)
   bool sendPre = false;                      // new sends start before the fader
   bool reduction = true;                     // a thin bar beside the fader: how far the channel's effects turn it down
-  bool peak = false;                         // the highest peak of each channel as a number under its fader
-  bool value = false;                        // the fader's setting in dB as a number under it
+  bool peak = true;                          // the highest peak of each channel as a small number over its level
+  bool value = true;                         // the fader's setting in dB as a number under it
   bool groupBand = false;                    // a second colour band on the channels of a group
   int panKind = 1;                           // 0 automatic, 1 slider (the pan box), 2 half dial, 3 full dial
   float faderH = 0;                          // the faders' height, 0 = all the room there is (the picture takes the rest)
@@ -118,8 +118,9 @@ class MixerStrip : public View {
 
   // part rectangles (local points) for tests
   enum Part { None, Name, Fold, Arm, Pic, FxSlot, FxAdd, Send, SendPre, Out, Pan, Fader, Mute, Solo, Grip,
-              // the Master's tool buttons (task WLP4: the web Mixer's Master panel)
-              Guard, GuardReset, Fit, Vca, Snaps, Routing, Mono, Dim, Swap, MixA, MixB, MixCopy, Loss, Peak, Clip, TruePk, Target,
+              // the Master's listening buttons, and its read-outs (the guard, VCA, snapshots, routing, the mono map and the two
+              // mixes are in the ⚙ menu; A and B are on the pill)
+              Mono, Dim, Swap, GuardReset, Peak, Clip, TruePk, Target,
               Throw };  // a return: hold it to send the selected track into it
   struct Hit { Part part = None; int index = -1; };
   Hit hit(SkPoint p) const;
@@ -151,7 +152,7 @@ class MixerStrip : public View {
   float truePeak() const { return fTpMax; }  // the highest since its reset (linear)
   SkRect clipRect() const;  // the Master's clip light
   int eqDrawn = 0;  // tests: how often the EQ curve was worked out
-  SkRect toolRect(Part p) const;  // the Master's tool buttons (empty when the strip is too short for them)
+  SkRect toolRect(Part p) const;  // the Master's Mono, Dim, L/R and the guard's read-out (empty when it is not shown)
 
  private:
   friend class MixerPanel;
@@ -163,6 +164,17 @@ class MixerStrip : public View {
   void outMenu();
   void faderMenu(SkPoint at);  // the fader and meter designs
   // the Level meters view (mixer/levels.cpp)
+  // the Console view (mixer/console.cpp): the look Ilja picked on 23 Dec 2026
+  void placeConsole();
+  void paintConsole(SkCanvas* c, const Ctx& x, class Lit& lit);
+  void paintConsoleOver(SkCanvas* c, const Ctx& x);
+  void paintKey(SkCanvas* c, const Ctx& x, bool selected);
+  SkRect columnRect() const { return fCol; }  // the level's well (tests)
+  bool selected() const;                      // the channel is one of the selected tracks (the Master: it is the selected one)
+  SkRect fCol{0, 0, 0, 0};
+  double fColPow = 0, fColT = -1;             // the column's average: the power lately, and when it was last fed
+  float fCapW = 0;                            // the cap line's width
+  bool fHair = false;                         // a hairline at its right edge: the next channel is in the same group
   void placeLevels();
   void paintLevels(SkCanvas* c, const Ctx& x, class Lit& lit);
   void paintLevelsOver(SkCanvas* c, const Ctx& x);
@@ -188,7 +200,8 @@ class MixerStrip : public View {
   int panKind() const;
   void paintPan(SkCanvas* c, const Ctx& x);
   void targetMenu();
-  SkRect fGuardR, fGuardRst, fFitR, fVcaR, fSnapR, fRouteR, fMonoR, fDimR, fSwapR, fAR, fBR, fCopyR, fLossR;  // the Master's tool buttons
+  SkRect fMonoR{0, 0, 0, 0}, fDimR{0, 0, 0, 0}, fSwapR{0, 0, 0, 0};  // the Master's listening buttons
+  SkRect fGuardRst{0, 0, 0, 0};  // while the headroom guard is on: how far it turned the Master down; a click puts it back
   int fFxRows = 0, fSendRows = 0, fInstRow = 0;  // fInstRow 1 = the instrument chip is the first row of the inserts
   SkRect fLevels{0, 0, 0, 0};                     // where a design draws the two levels
   std::string fInst;                              // the instrument's type (chip), "" = none
@@ -223,6 +236,7 @@ class MixerStrip : public View {
   Hit fWheelOn;
   double fWheelT = -9, fWheelV = 0;
   bool fCabling = false;  // the press became a drag (a cable, an effect, or the strips themselves)
+  bool fWasOnly = false;  // the press was on the name of the only selected channel: letting go deselects it
 };
 
 class MixerPanel : public View {
@@ -248,6 +262,7 @@ class MixerPanel : public View {
   SkPath outline(float inset) const;             // the window and its tab in one shape
   // task MFL: the Mixer floats over the arrangement like the web Mixer: moved by its tab (top right), resized by its
   // bottom and right edges and the corner; place = top-left inside the arrangement screen
+  SkSize room() const;  // what it may fill: the arrangement screen and what the devices cover below it, down to the transport bar
   void moveTo(float x, float y);
   void setPlace(float x, float y, float w, float h);  // a saved place (w 0 = as wide as its channels, or as the arrangement allows)
   std::function<void(float x, float y, float w, float h)> onPlace;  // after a move or resize: AppCore saves it
@@ -288,6 +303,17 @@ class MixerPanel : public View {
   void openAddEffect(int track, SkPoint at);
   std::function<void(int track)> browsePlugins;  // the grid's VST3 tile: the browser with the plug-ins, for that track
   // A/B on the Master: two mixes (volume, pan, mute, solo) to flip between; the one you leave keeps its settings
+  // Selecting (Ilja, 23 Dec 2026): the Mixer's selection is the arrangement's track selection. A click on a name selects
+  // that channel alone, Shift adds or removes one, a click on the only selected channel deselects it.
+  bool isSelected(int track) const;
+  void selectOnly(int track);
+  void selectToggle(int track);
+  void selectNone();
+  // Two or more selected channels move their faders together, by the same share (the same dB)
+  std::vector<int> linkedTo(int track) const;         // the other selected channels when `track` is one of several
+  void linkStart(int track);                           // a fader of a selected channel is held
+  void linkMove(int track, double to, bool commit);  // the held fader stands at `to` now
+  int linked() const;                                  // how many channels move together now (0 = none)
   int mixAB() const { return fMixCur; }
   void switchMix(int to);  // 0 = A, 1 = B
   void copyMix();          // the mix that is on, into the other slot
@@ -312,6 +338,10 @@ class MixerPanel : public View {
   void outputChanged();
   View* volumeSlider() const;       // while it is open
   View* volumeButton() const { return (View*)fVolBtn; }
+  View* pictureButton() const { return (View*)fPicBtn; }    // the pill's Picture menu
+  View* mixButton(int k) const { return (View*)fMixBtn[k]; }  // A and B on the pill
+  View* linkedMark() const { return (View*)fLinkBtn; }      // "2 linked" on the pill, hidden with fewer than two
+  void paintMasterBox(SkCanvas* c, const SkRect& r) const;  // the Master's own thin outline, around its frame r
   void resetWidths();             // strips made wider or narrower by hand follow the Mixer again
   std::vector<MenuItem> faderItems();  // the fader and meter designs, a tick on the one in use
   bool audible(int track) const;
@@ -376,7 +406,11 @@ class MixerPanel : public View {
   int fSizing = -1;             // the group whose edge is held, and its channels' widths then
   std::vector<float> fSizeW;
   void setWidths(int first, const std::vector<float>& w);
-  Button* fVolBtn = nullptr;
+  Button *fVolBtn = nullptr, *fPicBtn = nullptr, *fLinkBtn = nullptr, *fMixBtn[2] = {nullptr, nullptr};
+  std::vector<std::pair<int, double>> fLink;  // the linked channels and their volume when the held fader was taken
+  int fLinkOf = -1;                           // the channel whose fader is held, and its volume then
+  double fLinkFrom = 1;
+  void setGaps();                             // the room between the channels, as the view draws its groups
   View* fVol = nullptr;
   View* fSettings = nullptr;    // the ⚙ menu, see settingsOpen()
   ArrangeScreen* fS;
@@ -394,6 +428,7 @@ class MixerPanel : public View {
   bool fResizing = false, fResizingW = false, fMoving = false;
   void clampPlace();
   float rowWidth() const;     // the channels with their gaps
+  float rowTail() const;
   template <class W> float rowOf(W width) const;
   float handWidth(int track) const;    // a channel's width in the normal view
   float levelWidth(int track) const;   // and in the Level meters view: the channels share the window

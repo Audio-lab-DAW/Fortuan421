@@ -1,0 +1,102 @@
+// Fortuan Native: the Browser's Files tab (Ilja, 24 Dec 2026: browse the computer in the Browser, and fold your own songs
+// open to drag their tracks into the song you work on, as in Ableton Live and Bitwig).
+//   At the left the places: recent songs and the folders they lie in, the computer's folders and drives, folders the user
+//   pinned, the sample folders. At the right what is in the place, as a tree: folders fold open, sounds are heard on a
+//   click and dragged onto a track, and a song (.421) folds open into its tracks, groups with their members. A track or
+//   a whole song is dragged between the tracks of the open song and comes with its devices, clips and automation.
+// The page reads nothing itself: folders, track lists and song pictures come from the Scanner's thread (scan.h). One view
+// draws only the rows in sight. It has no timer; it takes a frame when an answer came.
+#pragma once
+#include <functional>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "core/ui/widgets.h"
+#include "places/scan.h"
+
+namespace fn::places {
+
+// what is in the hand while something is dragged out of the page
+struct Drag {
+  enum Kind { Audio, Tracks } kind = Audio;
+  std::string path;                 // the sound, or the song
+  std::vector<std::string> tracks;  // Tracks: their ids; none = every track of the song
+  std::string name;                 // "kick.wav", "Bass", "Night Drive"
+  std::string from;                 // Tracks: the song's name
+  int count = 1;                    // Tracks: how many come (a group with its members; 0 = not known yet)
+  SkColor color = 0xff7a8bff;
+};
+
+// what the page asks of the app
+struct FilesHost {
+  std::function<std::vector<std::string>()> recentSongs;    // newest first
+  std::function<std::string()> songsFolder;                 // where new songs are saved, "" = no choice made
+  std::function<std::vector<std::string>()> sampleFolders;  // the sample library's
+  std::function<void(const std::string& path)> hear;
+  std::function<void()> hush;
+  std::function<bool()> listen;                             // one click plays a sound
+  std::function<void(bool)> setListen;
+  std::function<void(const std::string& path)> addAudio;    // on the selected track, at the playhead
+  std::function<void(const std::string& song, const std::vector<std::string>& tracks)> addTracks;  // under the selected track
+  std::function<void(const Drag&, int phase, SkPoint win)> drag;  // 1 it moves, 2 let go, 3 given up
+  std::function<void(const std::string& path)> openSong;
+  std::function<void(const std::string& dir)> toSamples;    // the folder joins the sample library
+  std::function<void(std::function<void(const std::string&)>)> pickFolder;
+  std::function<std::string(const std::string& type)> instName;  // an instrument's name by its type
+  std::function<std::string()> state;                       // what saveState got
+  std::function<void(const std::string&)> saveState;
+};
+
+class FileTree;
+class PlaceList;
+class Crumbs;
+
+class FilesPage : public ui::View {
+ public:
+  FilesPage(Scanner& scan, FilesHost host);
+  ~FilesPage() override;
+  void shown();                             // the tab comes up: the places and what is open are read again
+  void showPlace(const std::string& id);    // "recent", or a folder
+  const std::string& place() const { return fPlace; }
+  void setQuery(const std::string& q);
+  void pin(const std::string& dir);
+  void unpin(const std::string& dir);
+  const std::vector<std::string>& pins() const { return fPins; }
+  std::vector<Place> places() const { return fPlaces; }
+  // ---- the rows as they stand (tests, and the keys)
+  struct Row { int kind = 0; std::string name, info, path, id; int depth = 0; bool open = false, folds = false; };
+  enum { Folder, Audio, Song, Track, Note };
+  std::vector<Row> rows() const;
+  int rowOf(const std::string& name, int kind = -1) const;  // -1 = not in sight
+  SkRect rowRect(int row) const;            // window points
+  SkPoint foldAt(int row) const;            // its arrow, window points
+  void toggle(int row);
+  void select(int row);
+  int selected() const;
+  bool key(const KeyEvent& e) override;
+  bool canFocus() const override { return true; }
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  std::string describe() const override { return "files"; }
+
+ private:
+  void makePlaces();
+  void status();
+  void saveState();
+  void lightListen();
+  Scanner& fScan;
+  FilesHost fHost;
+  std::vector<Place> fPlaces;
+  std::vector<std::string> fPins;
+  std::string fPlace;
+  PlaceList* fList = nullptr;
+  FileTree* fTree = nullptr;
+  Crumbs* fCrumbs = nullptr;
+  ui::ScrollView *fPlaceScroll = nullptr, *fTreeScroll = nullptr;
+  ui::TextField* fSearch = nullptr;
+  ui::Button *fUp = nullptr, *fListen = nullptr;
+  ui::Label* fStatus = nullptr;
+  bool fFirst = true;
+};
+
+}  // namespace fn::places

@@ -193,8 +193,8 @@ void ArrTimeline::drawTabs(SkCanvas* c, const Ctx& x, int ti, int ci) {
     c->save();
     c->clipRect(show, false);  // whole pixels where it meets the name strip: no seam
     c->clipRRect(shape, true);
-    c->drawRect(tab, fillP(!th.lk ? shaded(pageC(0xff1e2023)) : ti == fS->selTrack && !fS->masterSelected() ? th.lkSel : th.lkLane));
-    if (!th.lk && ti == fS->selTrack && !fS->masterSelected()) c->drawRect(tab, fillP(withAlpha(th.accent, 0.04f)));
+    c->drawRect(tab, fillP(!th.lk ? shaded(pageC(0xff1e2023)) : fS->trackShown(ti) ? th.lkSel : th.lkLane));
+    if (!th.lk && fS->trackShown(ti)) c->drawRect(tab, fillP(withAlpha(th.accent, 0.04f)));
     const SkColor nameInk = clipFace(c, th, tab, t, k, seld);
     if (!th.lk && !seld && fS->fV.ppb >= 8)  // the clip's thin top edge goes on too
       c->drawRect(SkRect::MakeLTRB(tab.left(), tab.top(), tab.right(), tab.top() + 1), fillP(withAlpha(mix(clipBase(th, t, k), 0xff000000, 0.55f), 0.6f)));

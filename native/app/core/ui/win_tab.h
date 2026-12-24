@@ -22,6 +22,8 @@ struct TabTool {
   std::function<std::string()> live;                   // a text that follows something (a preset's name): read when it is drawn
   float wide = 0;                                      // the room of such a text; what is longer ends in …
   std::function<bool()> lit;                           // shown as on while this says so
+  SkColor lamp = 0;                                    // not 0: while on it is a lit button of the light engine in this colour, the same size on and off
+  bool arrow = false;                                  // a text that opens a menu: a small arrow at its right end
 };
 void tabIconMeters(SkCanvas* c, SkRect r, SkColor ink);
 void tabIconCables(SkCanvas* c, SkRect r, SkColor ink);
@@ -54,6 +56,7 @@ class WinTab : public View {
   std::function<void(SkPoint at)> onGear;        // a window with its own settings pop-up in place of the menu
   bool stands = false;                           // floating in room the window keeps above itself (the Mixer)
   void stand();
+  bool stays = false;                            // a floating pill that never goes behind its window: it shows states (the Mixer's A and B)
   void onlyX();                                  // a window that says what it is by itself (Settings): no name, no gear; the X stays,
                                                  // and a right-click on it still opens the window's menu
   void plain();                                  // on something that is not a window (an editor inside a clip): name and X only,

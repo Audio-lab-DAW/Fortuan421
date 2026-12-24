@@ -12,6 +12,9 @@ namespace ease {
 
 // call after every other part registered its commands and before workshop::install (own keys win over this table)
 void installKeys(AppCore& app);
+// daw_keys.cpp: the commands behind the keys of Ableton Live and Bitwig that the app did not have (fades, hits, zoom, grid);
+// installKeys calls it before it sets the keys
+void installDawCommands(AppCore& app);
 // docs/commands.md: every command by group with its key and where the key works
 std::string commandsMarkdown(const frame::Registry& r);
 

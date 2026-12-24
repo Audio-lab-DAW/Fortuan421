@@ -109,7 +109,36 @@ void drawPic(SkCanvas* c, const Theme& t, const Inks& k, int pic, const SkRect& 
   c->restore();
 }
 
+// Column, Twin column and Colour bars: the level in the channel's colour, the average solid under the lighter peak
+static void drawColumnDesign(SkCanvas* c, const Theme& t, int n, const SkRect& r, bool lit) {
+  const ColumnSize cs = columnSize(n, false);
+  c->save();
+  c->clipRect(r);
+  if (!lit) c->saveLayerAlphaf(&r, 0.6f);
+  const float s = 0.8f;
+  c->translate(r.left(), r.top());
+  c->scale(s, s);
+  const float w = r.width() / s, h = r.height() / s, mw = 2 * cs.bar + cs.gap, x0 = std::round((w - mw) / 2), y = h * 0.42f;
+  const SkColor well = mix(kTrack, t.display, 0.13f);
+  if (n == kTwinColumn) for (float x : {x0, x0 + cs.bar + cs.gap}) box(c, x, 1, cs.bar, h - 2, well, 3.5f);
+  else box(c, x0 - 1, 1, mw + 2, h - 2, well, n == kColourBars ? 2 : 4);
+  for (int i = 0; i < 2; ++i) {
+    const float x = x0 + i * (cs.bar + cs.gap), top = h * (0.34f + 0.07f * i), avg = top + h * 0.16f;
+    box(c, x, top, cs.bar, avg - top, withAlpha(kTrack, 0.34f), 0);
+    box(c, x, avg, cs.bar, h - 1 - avg, kTrack, 0);
+  }
+  if (n == kColourBars) {  // the bar with a pointer
+    box(c, x0 - 5, y - 2.5f, mw + 8, 5, 0xfff1f2f5, 1);
+    SkPathBuilder p;
+    p.moveTo(x0 + mw + 2, y).lineTo(x0 + mw + 9, y - 4.5f).lineTo(x0 + mw + 9, y + 4.5f).close();
+    c->drawPath(p.detach(), ink(0xfff1f2f5));
+  } else box(c, x0 - 8, y - 1, mw + 16, 2, 0xfff2f3f7, 0);  // a plain line
+  if (!lit) c->restore();
+  c->restore();
+}
+
 void drawFaderDesign(SkCanvas* c, const Theme& t, const Inks& k, int n, const SkRect& r, bool lit) {
+  if (ownFaderLook(n)) { drawColumnDesign(c, t, n, r, lit); return; }
   const FaderLook& l = faderLook(n);
   // drawn at 80 %, so a whole cap fits
   c->save();
@@ -436,9 +465,9 @@ ChannelMap::ChannelMap(MixBind b, bool master, float w) : fB(std::move(b)), fMas
               {"mixer.showOut", "Output", "out", "Where the channel goes: Master or a group", 20},
               {"mixer.showScale", "dB scale", "scale", "The numbers beside the fader", kMapZone},
               {"mixer.showReduction", "Gain reduction", "reduction", "A thin orange bar beside the fader of a channel with a compressor, limiter, gate or ducker: how far it turns the sound down now", kMapZone},
-              {"mixer.showPeak", "Highest peak", "peak", "A number under each fader. Click it to reset, Shift and click to reset all", 18},
+              {"mixer.showPeak", "Highest peak", "peak", "A small number over each level. Click it to reset, Shift and click to reset all", 18},
               {"mixer.showValue", "Volume number", "value", "The fader setting in dB under the fader", 18},
-              {"mixer.showPan", "Pan", "pan", "The pan control under the fader", 18},
+              {"mixer.showPan", "Pan", "pan", "The pan screen above the fader", 18},
               {"mixer.showButtons", "Mute and solo", "buttons", "The buttons at the bottom of each channel", 20},
               {"mixer.cables", "Cables", "cables", "Sends, group outputs and sidechains as cables under the channels. Drag from the dot under a channel to make a new one", 26}};
   float h = 2 * kMapPad + (master ? 14 : 0);

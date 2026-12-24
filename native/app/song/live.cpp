@@ -128,7 +128,7 @@ void Song::restate(const Value& root) {
   if (root.sameNode(fStore.root())) return;
   const bool saved = !dirty();
   fStore.restate(root);
-  if (saved) fSavedSeq = fStore.seq();
+  if (saved) fSavedSeq = fStore.seq(), fSavedRoot = fStore.root();
 }
 
 Song::LivePads Song::livePads() const {

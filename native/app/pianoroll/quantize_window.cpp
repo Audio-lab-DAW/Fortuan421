@@ -205,6 +205,53 @@ class QuantView : public View {
   double fX0 = 0;
 };
 
+// what the window and its short version show in the picture
+void picLines(QuantView* v, PianoRoll* R, const QuantEdit& E) {
+  std::vector<pr::Note> ns = E.base;  // Auto looks at the played notes
+  std::vector<int> ix;
+  for (size_t i = 0; i < ns.size(); ++i) { ns[i].s = std::max(0.0, ns[i].s + ns[i].qo); if (E.chosen[i]) ix.push_back((int)i); }
+  v->grid = pr::gridPoints(ns, ix, R->q, R->snapStep(), v->x0, v->x0 + v->span);
+}
+
+void picFill(QuantView* v, PianoRoll* R, const QuantEdit& E) {
+  const pr::QOpts& q = R->q;
+  v->was = E.base;
+  for (auto& n : v->was) { n.s = std::max(0.0, n.s + n.qo); n.l = std::max(1 / 64.0, n.l + n.ql); }
+  v->chosen = E.chosen;
+  std::vector<char> s;
+  v->now = E.result(E.str, s, E.timed);
+  v->chosenNow = QuantEdit::mask(s, v->now.size());
+  {
+    pr::QOpts o = q;
+    o.str = 100;
+    o.hum = 0;
+    s = E.baseSel;
+    v->full = pr::quantizePanel(E.base, s, o, {}, true, R->snapStep());
+  }
+  v->step = pr::gridStep(q, R->snapStep());
+  v->swing = q.sw;
+  v->swings = q.src == 0 && !(q.mod == 'a' && q.g);
+  v->stay = q.rg > 0 ? (int)std::lround(q.rg / 100.0 * v->step / 2 * 1000) : 0;
+  picLines(v, R, E);
+  v->invalidate();
+}
+
+// the picture shows the bar with the first of the notes it works on; fresh = a new clip, or the panel just opened
+void picAim(QuantView* v, PianoRoll* R, const QuantEdit& E, bool fresh) {
+  double lo = 1e9;
+  bool seen = false;
+  for (size_t i = 0; i < E.base.size(); ++i) if (E.chosen[i] && E.base[i].s + E.base[i].l > R->clipOff) {
+    lo = std::min(lo, E.base[i].s);
+    seen |= E.base[i].s >= v->x0 && E.base[i].s < v->x0 + v->span;
+  }
+  if (!fresh && seen) return;
+  const double off = R->songOff();
+  song::Song* S = R->screen()->song();
+  double at = lo > 1e8 ? R->clipOff : std::max(lo, R->clipOff), bar = 4;
+  if (S) { const auto p = S->sigs.pos(std::max(0.0, at + off) + 1e-6); at = p.start - off; bar = p.len > 0 ? p.len : 4; }
+  v->show(at, fresh ? bar : v->span);
+}
+
 // ======================================================================= ready-made settings
 struct Ready { const char *name, *tip; std::function<void(pr::QOpts&, pr::QLen&)> set; };
 const std::vector<Ready>& ready() {
@@ -394,23 +441,7 @@ class QuantizeWindow : public Box {
     return b;
   }
   void menu(Button* b, const std::vector<MenuItem>& items) { const SkRect r = b->winRect(); openMenu(*window(), items, {r.left(), r.bottom() + 2}); }
-  // the picture shows the bar with the first of the notes it works on; fresh = a new clip, or the panel just opened
-  void aim(bool fresh) {
-    double lo = 1e9;
-    bool seen = false;
-    for (size_t i = 0; i < fE.base.size(); ++i) if (fE.chosen[i] && fE.base[i].s + fE.base[i].l > fR->clipOff) {
-      lo = std::min(lo, fE.base[i].s);
-      seen |= fE.base[i].s >= fView->x0 && fE.base[i].s < fView->x0 + fView->span;
-    }
-    if (fresh || !seen) {
-      const double off = fR->songOff();
-      song::Song* S = fR->screen()->song();
-      double at = lo > 1e8 ? fR->clipOff : std::max(lo, fR->clipOff), bar = 4;
-      if (S) { const auto p = S->sigs.pos(std::max(0.0, at + off) + 1e-6); at = p.start - off; bar = p.len > 0 ? p.len : 4; }
-      fView->show(at, fresh ? bar : fView->span);
-    }
-    refresh();
-  }
+  void aim(bool fresh) { picAim(fView, fR, fE, fresh); refresh(); }
 
   // ---- presets and slots
   void presets() {
@@ -451,13 +482,7 @@ class QuantizeWindow : public Box {
   }
 
   // ---- what is shown
-  void lines() {
-    pr::QOpts o = fR->q;
-    std::vector<pr::Note> ns = fE.base;  // Auto looks at the played notes
-    std::vector<int> ix;
-    for (size_t i = 0; i < ns.size(); ++i) { ns[i].s = std::max(0.0, ns[i].s + ns[i].qo); if (fE.chosen[i]) ix.push_back((int)i); }
-    fView->grid = pr::gridPoints(ns, ix, o, fR->snapStep(), fView->x0, fView->x0 + fView->span);
-  }
+  void lines() { picLines(fView, fR, fE); }
   void refresh() {
     const pr::QOpts& q = fR->q;
     fR->prepareQuantize();
@@ -489,26 +514,8 @@ class QuantizeWindow : public Box {
     const auto& pref = fR->screen()->pref;
     fRec->setOn(pref && pref("midi.recQuantize") == "1");
     // the picture
-    fView->was = fE.base;
-    for (auto& n : fView->was) { n.s = std::max(0.0, n.s + n.qo); n.l = std::max(1 / 64.0, n.l + n.ql); }
-    fView->chosen = fE.chosen;
+    picFill(fView, fR, fE);
     const int n = (int)std::count(fE.chosen.begin(), fE.chosen.end(), 1);
-    std::vector<char> s;
-    fView->now = fE.result(fE.str, s, fE.timed);
-    fView->chosenNow = QuantEdit::mask(s, fView->now.size());
-    {
-      pr::QOpts o = q;
-      o.str = 100;
-      o.hum = 0;
-      s = fE.baseSel;
-      fView->full = pr::quantizePanel(fE.base, s, o, {}, true, fR->snapStep());
-    }
-    fView->step = pr::gridStep(q, fR->snapStep());
-    fView->swing = q.sw;
-    fView->swings = q.src == 0 && !(q.mod == 'a' && q.g);
-    fView->stay = q.rg > 0 ? (int)std::lround(q.rg / 100.0 * fView->step / 2 * 1000) : 0;
-    lines();
-    fView->invalidate();
     // in words
     int off = 0, played = 0;
     double farthest = 0;
@@ -545,7 +552,97 @@ class QuantizeWindow : public Box {
   Label* fInfo = nullptr;
   Button *fPlayed = nullptr, *fRevert = nullptr, *fPresets = nullptr, *fRec = nullptr, *fDice = nullptr, *fSlot[4] = {}, *fSrc[3] = {};
 };
+
+// ======================================================================= the short version
+// Under the arrow of a Quantize key: the picture and the few settings used most. Window = all of it.
+class QuantizeSheet : public Box {
+ public:
+  static constexpr float kWide = 340;
+  explicit QuantizeSheet(PianoRoll* r) : Box(Box::Panel, 6, true), fR(r), fE(r->quant()) {
+    width(kWide);
+    padding(kPad).gap(7);
+    View* top = add<View>();
+    top->row().alignItems(1);
+    top->height(WinTab::kH);
+    WinTab* pill = addWinTab(this, top, "Quantize", [this] { closeMe(); });
+    pill->shut->tip = "Close. The notes stay as they are now";
+    pill->addTool({"Window", nullptr, [r] { r->openQuantize(); }, "All of it in a window: grids, grooves, another track's hits, feel, lengths, ready-made settings"})->cmd = "note.quantizeWindow";
+    fView = add<QuantView>(r);
+    fView->height(112);
+    fView->onSwing = [this](int v, bool done) { fR->q.sw = v; fE.moved(done); };
+    fView->onView = [this] { picLines(fView, fR, fE); };
+    fStarts = slider("Starts", "How far every note goes from where it was played (0 %) to its place on the grid (100 %)", [this](float f) { fE.setStrength((int)std::lround(f * 100), false); });
+    fEnds = slider("Ends", "How far the ends of the notes go to the grid. 0 % leaves the lengths alone", [this](float f) {
+      const int v = (int)std::lround(f * 100);
+      fE.len.mode = v ? pr::QLen::Ends : pr::QLen::Keep;
+      fE.len.pull = v ? v : 100;
+      fE.edit(false);
+    });
+    fHuman = slider("Humanize", "Every note a little off its place, each one differently", [this](float f) { fR->q.hum = (int)std::lround(f * 40); fE.moved(false); });
+    View* row = add<View>();
+    row->row().gap(4).alignItems(1);
+    fStrum = row->add<Button>("Keep strum", [this] { fR->q.ch = !fR->q.ch; fE.moved(); });
+    fStrum->tip = "Notes that start almost together move as one and keep their spread";
+    row->add<View>()->grow();
+    fPlayed = row->add<Button>("Back to played", [this] { fR->backToPlayed(); });
+    fPlayed->tip = "Puts the notes back where they were played before they were quantized";
+    fE.rebase();
+    fE.mark();
+    picAim(fView, fR, fE, true);
+    refresh();
+    r->fQRefresh = [this](QuantEdit::Found f) { if (f != QuantEdit::Same) picAim(fView, fR, fE, f == QuantEdit::Clip); refresh(); };
+  }
+  std::string describe() const override { return "quantize sheet"; }
+  bool key(const KeyEvent& e) override {
+    if (e.down && e.key == Key::Escape) { closeMe(); return true; }
+    return false;
+  }
+
+ private:
+  Slider* slider(const char* name, const char* t, std::function<void(float)> f) {
+    Slider* s = add<Slider>(kWide - 2 * kPad);
+    s->setLook(Slider::Flat, name);
+    s->tip = t;
+    s->defaultValue = 0;
+    s->onChange = std::move(f);
+    s->onDone = [this] { fE.edit(true); };
+    return s;
+  }
+  void refresh() {
+    fR->prepareQuantize();
+    auto show = [](Slider* s, float v, const std::string& t) { s->setValue(v); s->setRead(t); };
+    show(fStarts, fE.str / 100.f, std::to_string(fE.str) + " %");
+    const int ends = fE.len.mode == pr::QLen::Ends ? fE.len.pull : 0;
+    show(fEnds, ends / 100.f, std::to_string(ends) + " %");
+    show(fHuman, fR->q.hum / 40.f, std::to_string(fR->q.hum) + " ms");
+    fStrum->setOn(fR->q.ch);
+    bool played = false;
+    for (size_t i = 0; i < fE.base.size(); ++i) if (fE.chosen[i]) played |= fE.base[i].qo != 0 || fE.base[i].ql != 0;
+    fPlayed->setEnabled(played || (fE.timed && fE.str > 0));
+    picFill(fView, fR, fE);
+  }
+  void closeMe() {
+    PianoRoll* r = fR;
+    if (window()) window()->closeLayer(this);
+    r->quantizeWindowClosed();
+    r->canvas()->invalidate();
+  }
+  PianoRoll* fR;
+  QuantEdit& fE;
+  QuantView* fView;
+  Slider *fStarts, *fEnds, *fHuman;
+  Button *fStrum, *fPlayed;
+};
 }  // namespace
+
+View* openQuantizeSheet(PianoRoll* r, const SkRect& by) {
+  Window* w = r->window();
+  if (!w) return nullptr;
+  constexpr float kH = 282;
+  const SkSize s = w->size();
+  const float y = by.bottom() + 6 + kH <= s.height() ? by.bottom() + 6 : std::max(8.f, by.top() - 6 - kH);
+  return w->openLayer(std::make_unique<QuantizeSheet>(r), {std::clamp(by.left() - 60, 8.f, std::max(8.f, s.width() - QuantizeSheet::kWide - 8)), y}, false, false);
+}
 
 // `by` = its button: the panel opens under it (docked: at the right, away from the clip's start), or right of it where there is no room below
 View* openQuantizeWindow(PianoRoll* r, const SkRect& by) {

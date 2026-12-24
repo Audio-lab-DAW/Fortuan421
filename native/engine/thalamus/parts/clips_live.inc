@@ -16,7 +16,7 @@ static void applyClips(BusGraph* g, long long P, int mode, const uint8_t* live) 
         const long long lb = E.loopB.load(std::memory_order_relaxed), la = E.loopA.load(std::memory_order_relaxed);
         if (c.at >= P + g->quantum && !(la >= 0 && lb > la && P < lb && c.at >= lb)) { pend++; continue; }
         if (!c.frz) g->frzThaw(c.node, true, E.playing.load());   // background freeze: other clips than the recorded ones
-        const int ended = BusGraph::swapClips(g->nodes[c.node], c.hasNotes ? &c.notes : nullptr, c.hasAc ? &c.ac : nullptr, (long)P, g->quantum, g->sr, c.hasNotes ? &c.cenv : nullptr, c.at);
+        const int ended = BusGraph::swapClips(g->nodes[c.node], c.hasNotes ? &c.notes : nullptr, c.hasAc ? &c.ac : nullptr, (long)P, g->quantum, g->sr, c.hasNotes ? &c.cenv : nullptr, c.at, E.playing.load());
         if (c.at >= 0 && P > c.at) E.clipLate++;
         E.clipEnded += (uint64_t)ended; E.clipApplied++; c.state = 1;
     }

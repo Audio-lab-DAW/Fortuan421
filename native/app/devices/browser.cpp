@@ -42,7 +42,7 @@ std::string joined(const std::vector<std::string>& v) {
 }
 constexpr size_t kRecents = 12;
 const auto& drawStar = drawBrowserStar;
-constexpr SkColor kInstCol = 0xff7a8bff, kFxCol = 0xff4cc9f0, kPresetCol = 0xfff29bd4, kSoundCol = 0xff46a758;
+constexpr SkColor kInstCol = 0xff7a8bff, kFxCol = 0xff4cc9f0, kPresetCol = 0xfff29bd4, kSoundCol = 0xff46a758, kFileCol = 0xffe0b25a;
 constexpr float kHeadH = OverviewPlan::kHeadH, kGap = OverviewPlan::kGap;  // a group's heading, the space under a group
 
 class PicButton : public Button {  // a small picture in front of its word, or alone
@@ -224,6 +224,9 @@ BrowserDrawer::BrowserDrawer() {
   fBSamples = bar->add<PicButton>("wave", "Samples", kSoundCol, [this] { showTab(Samples); });  // shown once the app gives its page
   fBSamples->tip = "Your own samples and loops";
   fBSamples->setHidden(true);
+  fBFiles = bar->add<PicButton>("folder", "Files", kFileCol, [this] { showTab(Files); });  // shown once the app gives its page
+  fBFiles->tip = "The folders of this computer, and your songs: fold one open and drag its tracks into this song";
+  fBFiles->setHidden(true);
   fLine = gap();
   fMarkRow = bar->add<View>();
   fMarkRow->row().alignItems(1).gap(5).shrink(1);
@@ -348,7 +351,9 @@ BrowserDrawer::BrowserDrawer() {
     addSelected();
   };
   fList->onDrag = [this](const BrowseItem& it, int phase, SkPoint win) {
-    if (it.kind != BrowseItem::Sound && it.def) drag(*it.def, it.kind == BrowseItem::Preset ? it.preset : "", phase, win);
+    if (it.kind == BrowseItem::Sound) {  // a sample goes onto a track
+      if (sounds.drag && !fAskOn && !changing()) sounds.drag(it.path, it.name, phase, win);
+    } else if (it.def) drag(*it.def, it.kind == BrowseItem::Preset ? it.preset : "", phase, win);
   };
   fList->onStar = [this](int i) { const BrowseItem it = *fList->at(i); favItem(it, !it.fav); };
   fList->onDot = [this](int i, SkPoint at) { tagAt(*fList->at(i), at); };
@@ -455,7 +460,7 @@ void BrowserDrawer::order(std::vector<BrowseItem>& v) const {
 void BrowserDrawer::placeTags() {
   auto wide = [](const std::string& s, int n) { return 38 + 6.9f * std::min<size_t>(s.size(), 18) + (n ? 5 + 7.5f * std::to_string(n).size() : 0); };
   const int stars = (int)(fFav.size() + fTags.favs().size()) + (sounds.count ? sounds.count(true, 0) : 0);
-  float need = fAskOn ? 200 + 30 + 150 + 330 : 478 + 8 * 5 + 218;  // measured: the tabs before them, the gaps, Add and the pill
+  float need = fAskOn ? 200 + 30 + 150 + 330 : 478 + 8 * 5 + 218 + (fFiles ? 72 : 0);  // measured: the tabs before them, the gaps, Add and the pill
   need += wide("Favourites", stars);
   for (int i = 1; i <= kTags && !fAskOn; ++i) need += wide(fTags.name(i), fTags.count(i) + (sounds.count ? sounds.count(false, i) : 0));
   const bool two = need > space().width();
@@ -544,6 +549,25 @@ void BrowserDrawer::setSamplesView(std::unique_ptr<View> v) {
   fSamples->setHidden(fTab != Samples);
 }
 
+void BrowserDrawer::setFilesView(std::unique_ptr<View> v, std::function<void()> shown) {
+  if (fFiles) return;
+  fFilesShown = std::move(shown);
+  fBFiles->setHidden(false);
+  fFiles = fBody->addChild(std::move(v));
+  fFiles->grow(1);
+  YGNodeStyleSetFlexBasis(fFiles->node(), 0);
+  fFiles->setHidden(fTab != Files);
+}
+
+void BrowserDrawer::dropFilesView() {
+  if (!fFiles) return;
+  if (fTab == Files) showTab(Instruments);
+  fBFiles->setHidden(true);
+  fBody->removeChild(fFiles);
+  fFiles = nullptr;
+  fFilesShown = nullptr;
+}
+
 void BrowserDrawer::dropSamplesView() {
   sounds = BrowserSounds();
   if (!fSamples) return;
@@ -554,7 +578,7 @@ void BrowserDrawer::dropSamplesView() {
 }
 
 void BrowserDrawer::showTab(Tab t, int tag) {
-  if (t == Samples && !fSamples) return;
+  if ((t == Samples && !fSamples) || (t == Files && !fFiles)) return;
   if (t == Tagged && (tag < 1 || tag > kTags)) return;
   if (onHush && !deviceMode()) onHush();
   const bool same = t == fTab && tag == fTag;
@@ -567,12 +591,14 @@ void BrowserDrawer::showTab(Tab t, int tag) {
   if (t == Instruments || t == Effects) fInst = t == Instruments;
   const bool dev = deviceMode();
   fScroll->setHidden(!dev);
-  fPage->setHidden(dev || t == Samples);
+  const bool page = t == Samples || t == Files;
+  fPage->setHidden(dev || page);
   if (fSamples) fSamples->setHidden(t != Samples);
+  if (fFiles) fFiles->setHidden(t != Files);
   fFacets->setHidden(t != Presets);
-  fTools->setHidden(t == Samples);  // that page has its own search
-  fInfo->setHidden(t == Samples);
-  fBAdd->setHidden(t == Samples);
+  fTools->setHidden(page);  // that page has its own search
+  fInfo->setHidden(page);
+  fBAdd->setHidden(page);
   fBRecent->setHidden(!dev);
   fBPlug->setHidden(!dev);
   fBListen->setHidden(dev);
@@ -581,9 +607,10 @@ void BrowserDrawer::showTab(Tab t, int tag) {
   fGroup.clear();
   fSel = nullptr;
   if (t == Samples) { if (sounds.shown) sounds.shown(); fSamples->focus(); }
+  if (t == Files) { if (fFilesShown) fFilesShown(); fFiles->focus(); }
   lightTabs();
   rebuild();
-  if (t == Samples && onHeight) onHeight(std::max(fListH, 340.f));
+  if (page && onHeight) onHeight(t == Files ? -1 : std::max(fListH, 340.f));  // Files: the tracks stay in view, things are dragged onto them
   invalidate();
   relayout();
 }
@@ -591,7 +618,7 @@ void BrowserDrawer::showTab(Tab t, int tag) {
 void BrowserDrawer::setLastTab(const std::string& s) {
   int t = 0, tag = 0;
   std::istringstream(s) >> t >> tag;
-  if (t < Instruments || t > Everything || (t == Tagged && (tag < 1 || tag > kTags))) return;
+  if (t < Instruments || t > Files || (t == Tagged && (tag < 1 || tag > kTags))) return;
   fLast = {(Tab)t, t == Tagged ? tag : 0};
 }
 
@@ -613,6 +640,7 @@ void BrowserDrawer::setChanging(const std::string& was) {
   fBInst->setHidden(!was.empty() && !fInst);  // it is this kind of device that is being changed
   fBFx->setHidden(!was.empty() && fInst);
   fBSamples->setHidden(!fSamples || !was.empty());
+  fBFiles->setHidden(!fFiles || !was.empty());
   fBAll->setHidden(!was.empty());
   for (auto* c : fCardsV) {
     c->was = !was.empty() && c->def().type == was;
@@ -664,7 +692,7 @@ void BrowserDrawer::step(int dx, int dy) {
 
 void BrowserDrawer::setQuery(const std::string& q) {
   fQuery = lower(q);
-  if (fTab != Samples) rebuild();
+  if (!pageMode()) rebuild();
 }
 
 void BrowserDrawer::setMarks(const std::string& favourites, const std::string& recents) {
@@ -723,6 +751,7 @@ void BrowserDrawer::setAsk(bool newTrack) {
   fAsk->setHidden(!newTrack);
   fBFx->setHidden(newTrack);
   fBSamples->setHidden(!fSamples || newTrack);
+  fBFiles->setHidden(!fFiles || newTrack);
   fBAll->setHidden(newTrack);
   for (auto* t : fTagTabs) t->setHidden(newTrack);  // (the question needs its room in a small window)
   if (!newTrack) fKind = 0;
@@ -818,7 +847,7 @@ void BrowserDrawer::otherKind(bool found) {
 // place are used before anything has to scroll.
 void BrowserDrawer::rebuild() {
   placeTags();
-  if (!deviceMode()) { fRebuild = false; fPlugV = Catalog::pluginsVersion(); if (fTab != Samples) rebuildList(); return; }
+  if (!deviceMode()) { fRebuild = false; fPlugV = Catalog::pluginsVersion(); if (!pageMode()) rebuildList(); return; }
   const SkSize win = space();
   fFit = win;
   fRebuild = false;
@@ -1000,6 +1029,7 @@ void BrowserDrawer::lightTabs() {
   fBFx->setOn(fTab == Effects);
   fBPresets->setOn(fTab == Presets);
   fBSamples->setOn(fTab == Samples);
+  fBFiles->setOn(fTab == Files);
   fFavTab->setOn(fTab == Favourites);
   fFavTab->set("Favourites", (int)(fFav.size() + fTags.favs().size()) + (sounds.count ? sounds.count(true, 0) : 0));
   for (int i = 0; i < kTags; ++i) {

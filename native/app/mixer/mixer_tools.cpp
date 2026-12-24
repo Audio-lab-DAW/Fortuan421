@@ -258,7 +258,7 @@ void MixerPanel::guardStep(const song::Meter& m) {
   if (pdb > thr && fGuardG > -24) {  // slowly: about 1.5 dB a second at tau 1, faster the further over
     fGuardG = (float)std::max(-24.0, fGuardG - (0.05 + 0.05 * (pdb - thr)) / tau);
     masterLive();
-    if (fMaster) fMaster->invalidate();
+    if (fMaster) fMaster->invalidate(fMaster->toolRect(MixerStrip::GuardReset));  // its read-out on the Master
   }
 }
 
@@ -472,7 +472,7 @@ void MixerPanel::switchMix(int to) {
   } else fMix[to] = fMix[1 - to];
   valuesChanged();
   settingsFollow();
-  if (fMaster) fMaster->invalidate();
+  for (Button* b : fMixBtn) if (b) b->invalidate();  // the pill's A and B
   if (window()) window()->notify(to ? "Mix B is on" : "Mix A is on", 0);
 }
 

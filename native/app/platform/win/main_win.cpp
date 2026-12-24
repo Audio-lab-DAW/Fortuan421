@@ -118,6 +118,10 @@ fn::Key keyOf(WPARAM vk) {
     case VK_F1: return fn::Key::F1;
     case VK_F6: return fn::Key::F6;
     case VK_F11: return fn::Key::F11;
+    case VK_F9: return fn::Key::F9;
+    case VK_F10: return fn::Key::F10;
+    case VK_F12: return fn::Key::F12;
+    case VK_OEM_PERIOD: case VK_DECIMAL: return fn::Key::Period;
     case VK_OEM_PLUS: case VK_ADD: return fn::Key::Plus;
     case VK_OEM_MINUS: case VK_SUBTRACT: return fn::Key::Minus;
     case VK_OEM_COMMA: return fn::Key::Comma;
@@ -947,6 +951,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       w->core->modifiers(mods());
       w->core->capsLock(GetKeyState(VK_CAPITAL) & 1);
       w->core->key({true, (lp & (1 << 30)) != 0, k, mods(), posOf(lp)});
+      if (wp == VK_F10) return 0;  // Back to Arrangement, as in Ableton Live: it does not open the menu here
       if (msg == WM_SYSKEYDOWN && wp != VK_F4) break;  // Alt opens the menu
       return 0;
     }

@@ -83,9 +83,9 @@ static void stConns(const BusGraph* old, const BusGraph* g, std::vector<BusConn>
 }
 // the numbers and on/off knobs of an instrument that differ between two scenes (all: every one)
 static JValue stInstDiff(const JValue& was, const JValue& now, bool all) {
-    JValue d; d.t = JValue::Object;
+    JValue d; d.t = JValue::Object; const std::string preset = now["preset"].str();
     for (auto& kv : now.o) {
-        if (kv.second.t != JValue::Number && kv.second.t != JValue::Bool) continue;
+        if (kv.second.t != JValue::Number && kv.second.t != JValue::Bool && !(kv.second.t == JValue::String && instTextLive(preset, kv.first))) continue;
         const JValue* ov = all ? nullptr : was.get(kv.first);
         if (!ov || !sceneEq(*ov, kv.second)) d.o.push_back(kv);
     }
@@ -107,11 +107,13 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
             std::swap(n.inst, o.inst); std::swap(n.npLv, o.npLv); n.npAge = o.npAge;
             std::memcpy(n.npMainP, o.npMainP, sizeof n.npMainP); std::memcpy(n.liveHeld, o.liveHeld, sizeof n.liveHeld);
             if (p.lanes) { std::swap(n.nx, o.nx); n.nxTick = o.nxTick; }
+            bool placed = false;
             if (p.notes) { std::swap(n.chs, o.chs); std::swap(n.noteBus, o.noteBus); n.sgHeld = o.sgHeld; n.sgBent = o.sgBent; n.sgH[0] = o.sgH[0]; n.sgH[1] = o.sgH[1]; n.fxCtl = o.fxCtl; }
             else { bool held = o.chs.nq > 0; for (auto& h : o.chs.held) if (h.n) held = true; if (held) n.inst->allNotesOff(0); }   // another chain: the chord's notes cannot be followed
             if (!p.notes && (n.noteBus || o.noteBus)) {   // a note device came, went or moved: what it played ends, held keys go through the new ones
                 n.fxCtlEnd(o.fxCtl);   // what a Bend or a Note LFO held on the instrument
-                n.inst->allNotesOff(0); for (int q = 0; q < 128; q++) if (n.liveHeld[q]) n.nOn(0, q, 0.8, -1, Q, g->sr);
+                n.inst->allNotesOff(0); if (n.inst->chases() && E.playing.load()) { g->placeNode(n, (size_t)std::max(0LL, P)); placed = true; }
+                for (int q = 0; q < 128; q++) if (n.liveHeld[q]) n.nOn(0, q, 0.8, -1, Q, g->sr);
             }
             // the instrument's knobs as the new scene has them (the numbers and on/off ones; the rest is the same, see instSig)
             JValue d = again ? JValue() : stInstDiff(o.instCfg(), n.instCfg(), all);
@@ -122,6 +124,8 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
                 const size_t e0 = BusGraph::firstAt(o.notes, (long)P);
                 for (size_t i = 0; i < e0; i++) { const NoteEv& e = o.notes[i]; if (e.on != 1 || e.len <= 0 || e.frame + e.len < (long)P) continue;
                     if (!BusGraph::holds(n.notes, e, (long)P) && !n.liveHeld[e.pitch & 127]) { n.nOff(0, e.pitch, Q); k.ended++; } }
+                if (n.inst->chases() && E.playing.load() && !placed) for (size_t i = 0; i < n.notePos; i++) { const NoteEv& e = n.notes[i];   // Psy Bass's roll: a note drawn or moved over this place plays from here
+                    if (e.on == 1 && e.len > 0 && e.frame + e.len > (long)P && !BusGraph::holds(o.notes, e, (long)P) && !n.liveHeld[e.pitch & 127]) n.nOn(0, e.pitch, e.vel, e.frame + e.len - (long)P, Q, g->sr); }
             } else n.inst->allNotesOff(0);
             k.insts++;
         }
@@ -219,7 +223,7 @@ static std::string loadDoc(const SceneDoc& doc, int how, const std::vector<uint8
     BusGraph* old = E.graph;
     std::shared_ptr<BusGraph> ghost(old);   // task SM: kept (emptied) while a chain it made plays on; else let go below
     const long long pf = E.playFrame.load();
-    g->seek((size_t)std::max(0LL, pf));
+    g->seek((size_t)std::max(0LL, pf), -1, E.playing.load());
     // task SM: the rest of the quantum that is playing was made by the old graph at the same frames: it is played out, not dropped
     if (!stOk || E.qL.size() != (size_t)g->quantum || E.qR.size() != (size_t)g->quantum) { E.qL.assign(g->quantum, 0.f); E.qR.assign(g->quantum, 0.f); E.qRead = E.qFill = 0; }
     std::vector<Eng::ParMsg> stMsgs; StKept kept;

@@ -18,7 +18,7 @@ const FaderLook kLooks[kFaderLooks] = {
     {"Dots", false, 24, 5, 4, 2, 0, 3, kGroove, kEdge, 3, .75f, L::Ball, 20, 20, 10, 0xffffffff, 0xffb9bdc7, 0xff6c707b, 0xff15171c, false},
     {"Hairline", false, 18, 2, 0, 0, 0, 1, 0x38ffffff, 0, 1, 1, L::Down, 30, 5, 2, 0xfff2f4f8, 0xfff2f4f8, 0xfff2f4f8, 0, false},
     {"Glass", false, 30, 7, 0, 0, 0, 6, 0x12ffffff, 0x14ffffff, 6, .45f, L::Down, 26, 22, 11, 0x70ffffff, 0x48ffffff, 0x30ffffff, 0xebffffff, false},
-    {"Flat bars", false, 20, 9, 0, 0, 0, 0, 0, 0, 0, 0, L::Down, 24, 5, 1, 0xfff1f2f5, 0xfff1f2f5, 0xfff1f2f5, 0, false},
+    {"Column", false, 21, 10, 0, 0, 0, 0, 0, 0, 0, 0, L::Down, 34, 2, 1, 0xfff2f3f7, 0xfff2f3f7, 0xfff2f3f7, 0, false},
     {"Zones", false, 26, 6, 0, 0, 1, 4, kGroove, kEdge, 4, .75f, L::Down, 24, 16, 2, 0xffe2e5ea, 0xffb8bcc3, 0xff8f939d, 0xff1b1d22, true},
     {"Level colour", false, 28, 7, 0, 0, 2, 4, kGroove, kEdge, 4, .75f, L::Down, 26, 16, 5, 0xff3c3f48, 0xff2c2e36, 0xff1c1e24, kTrackInk, false},
     {"Neon", false, 20, 3, 0, 0, 0, 2, 0x1fffffff, 0, 2, 1, L::Ring, 28, 12, 6, 0xe00a0b0f, 0xe00a0b0f, 0xe00a0b0f, kTrackInk, false},
@@ -33,7 +33,9 @@ const FaderLook kLooks[kFaderLooks] = {
     {"Slim bar", false, 18, 8, 0, 0, 0, 0, 0, 0, 0, 0, L::Down, 30, 4, 1, 0xfff0f0f0, 0xfff0f0f0, 0xfff0f0f0, 0, false},
     {"Ridged", true, 12, 5, 0, 0, 0, 5, 0xff050505, 0x1fffffff, 0, 0, L::Down, 18, 36, 2, 0xff9a9da3, 0xff6d7076, 0xff55585d, 0xfff4f4f4, true},
     {"Pill", true, 14, 6, 0, 0, 0, 2, 0xff1c1c1c, 0x1affffff, 2, .6f, L::Across, 14, 22, 7, 0xff8e9494, 0xffc9cfcf, 0xffabb1b1, 0, false},
-    {"Flat bars 2", false, 22, 10, 0, 0, 0, 0, 0, 0, 0, 0, L::Down, 28, 4, 1, 0xfff2f4f8, 0xfff2f4f8, 0xfff2f4f8, 0, false},
+    {"Flat bars", false, 22, 10, 0, 0, 0, 0, 0, 0, 0, 0, L::Down, 28, 4, 1, 0xfff2f4f8, 0xfff2f4f8, 0xfff2f4f8, 0, false},
+    {"Twin column", false, 18, 7, 0, 0, 0, 0, 0, 0, 0, 0, L::Down, 34, 2, 1, 0xfff2f3f7, 0xfff2f3f7, 0xfff2f3f7, 0, false},
+    {"Colour bars", false, 13, 6, 0, 0, 0, 0, 0, 0, 0, 0, L::Down, 24, 5, 1, 0xfff1f2f5, 0xfff1f2f5, 0xfff1f2f5, 0, false},
 };
 
 SkPaint ink(SkColor c) {
@@ -50,7 +52,7 @@ SkPaint edge(SkColor c, float w) {
 }
 }  // namespace
 
-const FaderLook& faderLook(int n) { return kLooks[(n < 1 || n > kFaderLooks ? kFlatBars : n) - 1]; }
+const FaderLook& faderLook(int n) { return kLooks[(n < 1 || n > kFaderLooks ? kColumn : n) - 1]; }
 
 void paintFaderGroove(SkCanvas* c, const FaderLook& l, const SkRect& lane, float y, SkColor track) {
   const float cx = lane.centerX();

@@ -57,7 +57,7 @@ def main():
         check(s0.get('frames', 0) >= 1 and not s0.get('looping', True),
               'the widget gallery draws, then the frame loop rests (%s)' % s0)
         # the page opens on the arrangement, where R records and Space plays: the text goes into the toolkit page's Name field
-        pg.keyboard.press('Control+Digit1')
+        pg.keyboard.press('Control+Alt+Shift+Digit1')
         time.sleep(1)
         pg.mouse.click(105, 67)  # its Text tab
         time.sleep(1)
@@ -68,7 +68,7 @@ def main():
         s2 = stats()
         check(s2.get('typed', 0) == before + len('Fortuan 4:2:1'), 'typed text reaches the core (%d -> %d letters)' % (before, s2.get('typed', 0)))
         pg.keyboard.press('Escape')
-        pg.keyboard.press('Control+Digit2')  # View > Shapes Test: animates every frame
+        pg.keyboard.press('Control+Alt+Shift+Digit2')  # View > Shapes Test: animates every frame
         time.sleep(3)
         s1 = stats()
         # software drawing on a slow machine can be under 10 fps: the frames must come, not within 3 s
@@ -91,7 +91,7 @@ def main():
         s4 = stats()
         check(not s4.get('animating', True) and not s4.get('looping', True) and s4['frames'] == s3['frames'],
               'paused: the frame loop stops, no frames drawn (%d -> %d)' % (s3['frames'], s4['frames']))
-        pg.keyboard.press('Control+Digit1')  # back to the gallery: one redraw
+        pg.keyboard.press('Control+Alt+Shift+Digit1')  # back to the gallery: one redraw
         time.sleep(0.3)
         s5 = stats()
         check(s5['frames'] > s4['frames'], 'input wakes the frame loop')

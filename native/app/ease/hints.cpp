@@ -249,6 +249,11 @@ std::string PrCanvas::hintAt(SkPoint p) const {
     return std::string(fR->laneKey == "ch" ? "Drag: how often the notes play" : fR->laneKey == "ps" ? "Drag: how far the notes slide" : fR->laneKey == "pp" ? "Drag: the notes' pressure" : "Drag: how hard the notes play") +
            " · Shift: a line across them · Double-click: back to normal";
   }
+  if (const int h = handleAt(p)) {
+    if (!(h & (HTop | HBottom))) return "Drag: stretch the notes in time · Shift: off the grid";
+    if (!(h & (HLeft | HRight))) return "Drag: spread the pitches or bring them together · Shift: off the key";
+    return "Drag: stretch in time and pitch · Shift: off the grid and the key";
+  }
   using T = PianoRoll::Tool;
   const int hit = noteAt(p);
   switch (fR->tool) {
@@ -264,6 +269,7 @@ std::string PrCanvas::hintAt(SkPoint p) const {
   if (hit >= 0) {
     const SkRect r = noteRect(fR->notes[hit]);
     if (r.width() > 14 && (p.x() > r.right() - 7 || p.x() < r.left() + 6)) return "Drag: change the note's length · Alt: off the grid";
+    if (hit < (int)fR->sel.size() && fR->sel[(size_t)hit]) return "Drag: move · Wheel: nudge it off the grid · Shift: copy, or the wheel by grid steps · Mod: off the grid · Right-click: delete or menu";
     return "Drag: move · Shift: copy, or add to the selection · Mod: off the grid · Right-click: delete or menu";
   }
   if (fR->tool == T::Paint) return "Drag: paint notes · Alt: off the grid · Mod: select notes";

@@ -139,6 +139,43 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   stays). About a hundred effects fit at 1440x900; at 1280x800 it scrolls.
 - Test: `fortuan_native_browser_test --out DIR`; with `--engine` it listens to one preset of every instrument.
 
+### The Files tab: the computer and your songs (`places/`, `core/app_places.cpp`, 24 Dec 2026)
+Ilja, 24 Dec: browse the computer inside the Browser as in Ableton and Bitwig, fold a saved song open, see its tracks and
+drag them into the song that is open.
+
+- Tab `Files` (number 7 of `BrowserDrawer::Tab`, after `Everything`: the tabs are kept by number). Its page is the app's,
+  given with `setFilesView` like the Samples page. It asks for height -1 (`onHeight`): the devices step aside and the
+  tracks keep about 300 points above the Browser, because things are dragged out of it onto them.
+- `places/scan.*`: `Scanner` has one thread that starts with the first job. It lists a folder (folders, sounds, `.421`
+  songs; nothing hidden, at most 4,000 entries), searches a place by name (breadth first, at most 2,000 finds), reads a
+  song's track list and fetches its picture. `peekSong` never opens the song: it reads the zip's list of contents and the
+  small track pieces straight from the file. Every answer comes in `Scanner::pump()` on the UI thread
+  (`AppCore::engineReady`, after `Host::wakeFromThread`). The thread never draws; the web build runs each job in place.
+- `places/files_page.*`: places at the left (Recent songs, the folders of the recent songs and the Projects folder, this
+  computer, pinned folders, the sample library's folders), the tree at the right. Folders and songs fold open with the
+  arrow or a double-click; a song's rows are its tracks, a group's tracks under the group. The tree paints only the rows
+  in view; song pictures are asked for when a song row is first drawn.
+- One click on a sound plays it (the Browser's Listen on click, pref `browser.listen`; 421Thalamus's preview voice, at
+  most 60 s). A double-click adds it at the playhead on the selected track. A double-click on a track adds it under the
+  selected track. Right-click: pin a folder, add it to the samples (`Library::addFolder`, the one place that analyses
+  samples), open the song, add all its tracks.
+- Dragging (`AppCore::placesDrag`, the mark is `dev::DragMark`): a sound lands on the row and the snapped beat under the
+  pointer (`midiwin::Hub::dropAt`); on an audio track it is a clip there, on any other track it gets an audio track of
+  its own right under it, below the last track a new track. It is placed at once, without the Add audio question of a
+  file dropped from outside. A track lands on the line between two tracks (the half of the row decides), never inside a
+  folded group, returns go to the returns; between the tracks of a group it joins the group. The samples of the Samples
+  tab and of the lists are dragged the same way (`BrowserSounds::drag`, `SampleBrowser::onDrag`).
+- Tracks out of another song: `trackpresets::loadSongTracks` / `addFromSong` (`core/track_presets.cpp`), the track
+  presets' machinery with the clips left in. New ids for everything, only the sounds those tracks play are decoded
+  (`Song::writeAudio(dir, err, want)`), sends go to the return of the same name here, a sidechain to the track of the same
+  name, an output or VCA that stayed behind is dropped, solo is off. Audio that is not warped keeps its length in seconds
+  when the tempos differ (len, off, fades times bpmHere / bpmThere); notes keep their beats. One undo step.
+- Kept: pref `browser.files` (the pinned folders and the place last shown).
+- Not done: the song is read on the UI thread when a track is let go (a very large song takes a moment); tempo changes
+  inside the other song are not followed; clips of its Live page do not come along; nothing can be dragged out of the
+  app to the desktop.
+- Test: `fortuan_native_places_test` (whole app, pictures).
+
 ### Instrument emblems (`emblems.h`, 23 Dec 2026)
 In the browser an instrument does not show a small copy of its device picture (they looked alike) but an emblem: its
 own logo. Ilja's brief over three rounds (23 Dec): like real VSTs; think of each device as a company with a real
@@ -161,7 +198,8 @@ The paths are parsed once; drawing is a few gradients and paths, no blur, no tim
 
 ## Merged devices: one device, several modes (`family.h`, 22 Dec 2026)
 Duck (Sidechain, Ducker, Volume Shaper), Shaper (LFO Shaper, Multi Shaper), Filter (Low-pass, Auto, models), Saturate (Drive,
-Saturate), Echo (Clean, Tape), Reverb (Room, Hall, Plate), Step FX (Steps, Tape Stop), Meter (all, Spectrum, Loudness), Analog
+Saturate), Multiband (OTT, Multiband Dynamics), Echo (Clean, Tape, Echo Tape's machines, Bounce Delay), Reverb (Room, Hall, Plate,
+Convolution, Keystone), Step FX (Steps, Tape Stop), Meter (all, Spectrum, Loudness), Analog
 (its nine sounds) and Drum designer (Kick, Snare, Clap, Hat, Tom) have a mode switch in the lower right corner of their card.
 - The song keeps the type every mode always had, so an old song has the same devices, names and sound. The browser keeps every old
   name in its place; the search finds them by the family's name too. No type is ever changed without a click on the switch.
@@ -173,6 +211,11 @@ Saturate), Echo (Clean, Tape), Reverb (Room, Hall, Plate), Step FX (Steps, Tape 
 - The modes are also in the right-click menu of a device and of a Mixer slot (Mode).
 - Not carried: a MIDI-learned control of a knob that has another key in the new mode (it works again after switching back).
 - Drive and Saturate sound different at the same drive (Saturate always splits into three bands), so neither replaces the other.
+- Two knobs with one key stand for each other only when they count the same thing (`unitStep()`): seconds and milliseconds are
+  converted (an Echo's Time of 0.5 s is 500 ms on the echo machines), a Tone in dB and a Tone in Hz are two knobs.
+- The switch's corner: `packGroups()` keeps free only what really stands under the switch, the groups at the right end of the last
+  column's bottom shelf. A short last group (Output) is the cheapest way to give a device its corner.
+- Compressor and Glue Compressor are not joined (24 Dec 2026): the switch would have made the Compressor 116 pt wider.
 - A new mode: add it to `families()`; `fortuan_native_family_test` checks every way between the modes and that the switch covers nothing.
 
 ## Dragging a device (`drag.h`, 22 Dec 2026)

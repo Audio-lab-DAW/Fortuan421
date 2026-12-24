@@ -514,7 +514,7 @@ void drawLight(SkCanvas* c, SkPoint at, const SkRect& area, LitUniforms& u) {
 }
 }  // namespace
 
-void Lit::halo(const SkRect& area) {
+void Lit::halo(const SkRect& area, float strength) {
   if (LightEngine::power <= 0 || !litEffect()) return;
   for (const auto& s : fOwn) {
     const SkRect g = s.r.makeOutset(kHalo, kHalo);
@@ -527,7 +527,7 @@ void Lit::halo(const SkRect& area) {
     u.rad = 3;
     u.mode = 2;
     u.n = 1;
-    u.pw = LightEngine::power * kGlow;
+    u.pw = LightEngine::power * kGlow * strength;
     u.lc[0] = {k.fR, k.fG, k.fB, 1};
     fC->save();
     fC->clipRect(in);
@@ -666,6 +666,19 @@ void MeterView::setLevel(float l, float r) {
   if (window()) take(now());
 }
 
+void MeterView::setAverage(float l, float r) {
+  fAvgPend[0] = std::clamp(l, 0.f, 1.f);
+  fAvgPend[1] = r < 0 ? fAvgPend[0] : std::clamp(r, 0.f, 1.f);
+}
+
+void MeterView::setColumn(SkColor colour, float lead, float zero) {
+  if (colour == fColumn && lead == fLead && zero == fZero) return;
+  fColumn = colour;
+  fLead = lead;
+  fZero = zero;
+  invalidate();
+}
+
 void MeterView::setScope(const std::vector<SkPoint>& lr) {
   if (!fClouds.empty() && !lr.empty() && lr == fClouds.front()) return;  // the same picture again: nothing to draw
   if (lr.empty() && fClouds.empty() && !fHasPend) return;
@@ -724,6 +737,24 @@ void MeterView::take(double t) {
     if (s != fShown[ch] || pk != fPeak[ch]) changed = true;
     fShown[ch] = s;
     fPeak[ch] = pk;
+    if (fTint == Column) {  // the average never stands above the level it is drawn over
+      const float a = std::min(fAvgPend[ch], s);
+      if (std::fabs(a - fAvg[ch]) > 0.002f || (a <= 0) != (fAvg[ch] <= 0)) { fAvg[ch] = a; changed = true; }
+    }
+  }
+  if (fTint == Column && fLead > 0) {  // the range of the last seconds: the loudest moment of each quarter second
+    const double q = std::floor(t * 4);
+    const float lv = std::max(fShown[0], fShown[1]);
+    if (q != fSpanAt) {
+      fSpanAt = q;
+      for (int i = kSpan - 1; i > 0; --i) fSpan[i] = fSpan[i - 1];
+      fSpan[0] = lv;
+      fSpanN = std::min(kSpan, fSpanN + 1);
+    } else fSpan[0] = std::max(fSpan[0], lv);
+    float lo = 1, hi = 0;
+    for (int i = 0; i < fSpanN; ++i) { lo = std::min(lo, fSpan[i]); hi = std::max(hi, fSpan[i]); }
+    if (hi <= 0.004f) { lo = 1; hi = 0; fSpanN = 0; }  // silence: no line, and the next sound starts a new one
+    if (std::fabs(lo - fLo) > 0.004f || std::fabs(hi - fHi) > 0.004f) { fLo = lo; fHi = hi; changed = true; }
   }
   if (fKind == Scope) {
     const bool sound = !fPendScope.empty();
@@ -755,7 +786,7 @@ void MeterView::paint(SkCanvas* c, const Ctx& x) {
     ax.setStrokeWidth(1);
     c->drawLine(b.centerX(), b.top() + 3, b.centerX(), b.bottom() - 3, ax);
     c->drawLine(b.left() + 3, b.centerY(), b.right() - 3, b.centerY(), ax);
-  } else if (fBar <= 0) {  // a fader design draws its own wells around its groove
+  } else if (fBar <= 0 && !bare) {  // a fader design draws its own wells around its groove
     c->drawRect(b, solid(mix(x.th.display, SK_ColorBLACK, 0.55f)));
   }
   if (Window* w = window()) w->materials().meters.submit(this, c);
@@ -805,6 +836,34 @@ void MeterView::quads(const Theme& th, std::vector<SkRect>& rs, std::vector<SkCo
     rs.push_back(SkRect::MakeLTRB(b.left(), b.top(), b.right(), b.top() + fShown[0] * b.height()));
     top.push_back(0xffffb45a);
     bot.push_back(0xfff08a24);
+    return;
+  }
+  if (fTint == Column) {
+    const float left = b.left() + fLead, H = b.height();
+    const float bw = std::min(fBar > 0 ? fBar : (b.right() - left - 1) / 2, (b.right() - left) / 2), gap = b.right() - left - 2 * bw;
+    const float zero = fZero;  // 0 dB: what stands above it is drawn white
+    const SkColor over = 0xffffffff;
+    auto yAt = [&](float v) { return b.bottom() - v * H; };
+    auto put = [&](float x0, float x1, float a, float z, SkColor k) {
+      if (z <= a) return;
+      rs.push_back(SkRect::MakeLTRB(x0, yAt(z), x1, yAt(a)));
+      top.push_back(k);
+      bot.push_back(k);
+    };
+    for (int ch = 0; ch < 2; ++ch) {
+      const float x0 = left + ch * (bw + gap), x1 = x0 + bw, lv = fShown[ch], av = fAvg[ch];
+      put(x0, x1, std::min(av, zero), std::min(lv, zero), withAlpha(fColumn, 0.34f));  // the peak, light, over the average
+      put(x0, x1, std::max(av, zero), lv, withAlpha(over, 0.34f));
+      put(x0, x1, 0, std::min(av, zero), fColumn);                                      // the average, solid
+      put(x0, x1, zero, av, over);
+      if (holdPeaks && fPeak[ch] > 0.01f) {
+        const float y = yAt(fPeak[ch]);
+        rs.push_back(SkRect::MakeLTRB(x0, y, x1, std::min(b.bottom(), y + 1.5f)));
+        top.push_back(fPeak[ch] > zero + 0.004f ? th.meter[3] : withAlpha(over, 0.85f));  // red once it went over 0 dB
+        bot.push_back(top.back());
+      }
+    }
+    if (fLead >= 2 && fHi > fLo) put(b.left(), b.left() + 2, fLo, fHi, withAlpha(mix(fColumn, over, 0.65f), 0.6f));
     return;
   }
   const SkColor g0 = th.meter[0], g1 = th.meter[1], y1 = th.meter[2], r1 = th.meter[3];

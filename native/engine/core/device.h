@@ -155,6 +155,9 @@ struct Processor {
     // the settings it holds now: the old app's fxLat. The bus graph's delay compensation counts it on every track, group and
     // return. A device on the grid (GridDevice) is late only where it is held (maxAddedLatency on a source track) and says 0.
     virtual int lookAhead() const { return 0; }
+    // The Stage's room (dev_stage.h): how much of this device's output the room's ring gets, 0 or more; -1: not such a device.
+    // Read by the bus graph for a scene input with "sp": true, from the thread that sums that input (so: an atomic behind it).
+    virtual float stageSend() const { return -1.f; }
     // task W2-C: a device that only stands for something that lives longer (a plug-in): which one. Null for every other device
     virtual const void* shared() const { return nullptr; }
     // task NB (NP 19's 'NB needs', 5 Dec): the bus graph counts a source track's devices at maxAddedLatency in its delay

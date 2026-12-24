@@ -1418,6 +1418,7 @@ bool Song::setWarpMode(const std::string& clipId, const std::string& mode) {
 // song stands. held: a knob in the hand while its lane is written (Touch / Latch): it follows the hand, not the lane.
 std::string Song::autoListJson(const AutoArgs& a) const {
   const Value T = value().get("tracks"), PO = value().get("pautoOff");
+  const bool room = fm::scene::spaceOn(value());  // the Stage's room
   auto kept = [&](int ti) { return a.only.empty() || std::count(a.only.begin(), a.only.end(), tracks[ti].id) > 0; };
   bool solo = false;
   if (a.only.empty()) for (const Track& t : tracks) solo = solo || t.solo;
@@ -1431,6 +1432,7 @@ std::string Song::autoListJson(const AutoArgs& a) const {
   for (const std::string& id : ids) {
     const Knob k = findKnob(T, id);
     if (!k || k.ti >= (int)tracks.size() || (k.kind == Knob::Fx && k.fx < 0)) continue;  // its device is gone or switched off
+    if (k.kind == Knob::Stage && (k.fx < 0 || !room)) continue;  // the Stage's room is off, or this track is not in it
     const Track& t = tracks[k.ti];
     if (k.kind == Knob::Vol && (!audible(k.ti, solo) || (!kept(k.ti) && !t.bus))) { if (a.silent) a.silent->push_back(id); continue; }  // a lane must not open a muted track
     const std::string mods = std::count(mod.begin(), mod.end(), id) ? modsJson(T, k.ti, id, tempo.secOf(endBeat)) : "";

@@ -52,6 +52,7 @@ bool Song::setKnob(const std::string& pid, double v, bool live) {
     return fm::objWith(o, fm::key(key), old && old->isBool() ? Value::boolean(x >= .5) : Value::num(x));
   };
   const Value t = T.at((size_t)k.ti);
+  if (k.kind == Knob::Stage) return setPlace(k.ti, k.key.c_str(), Value::num(v), live);  // its place in the Stage's room
   if (k.kind == Knob::Inst) return setTrackDevices(k.ti, "inst", with(t.get("inst"), k.key, v), live);
   if (k.kind == Knob::Send) {
     fm::Tx x = tx("Send", live);

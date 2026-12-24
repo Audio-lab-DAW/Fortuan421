@@ -1,9 +1,11 @@
 // Fortuan Native (task NUI stage 10): the piano roll (see piano_roll.h).
 #include "core/ui/materials.h"
 #include "pianoroll/note_bars.h"
+#include "pianoroll/select_box.h"
 #include "pianoroll/piano_roll.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 #include "arrange/arrange.h"
@@ -88,6 +90,7 @@ void PianoRoll::setKey(int r, const std::string& name) {
 void PianoRoll::refreshBar() {
   if (!fBar) return;
   fBar->refresh();
+  fSelBar->refresh();
   refreshBoxes(true);
   if (!inClip) invalidate();  // the hint line names the tool
   settingsChanged();
@@ -137,6 +140,7 @@ bool PianoRoll::openClip(const std::string& id) {
 }
 
 void PianoRoll::close() {
+  fCanvas->endNudge();
   closeSing();  // a running take goes into the clip first
   if (fQWin && window()) { window()->closeLayer(fQWin); fQWin = nullptr; fQRefresh = nullptr; }
   for (int i = 0; i < kWins; ++i) if (fWin[i] && window()) { window()->closeLayer(fWin[i]); fWin[i] = nullptr; fWinRefresh[i] = nullptr; }
@@ -180,6 +184,7 @@ void PianoRoll::loadNotes() {
   if (fSteps && fSteps->hidden() == stepClip) { fSteps->setHidden(!stepClip); fCanvas->setHidden(stepClip); relayout(); }
   if (fSteps && stepClip) fSteps->sync();
   ++stats.loads;
+  fCanvas->dropNudge();
   loadLane();
   if (fCanvas) fCanvas->invalidate();
   waveTouch();
@@ -197,8 +202,9 @@ std::vector<int> PianoRoll::selected() const {
   return r;
 }
 int PianoRoll::selCount() const { return (int)std::count(sel.begin(), sel.end(), 1); }
-void PianoRoll::selectAll(bool on) { sel.assign(notes.size(), on ? 1 : 0); fCanvas->invalidate(); notesChanged(); }
+void PianoRoll::selectAll(bool on) { fCanvas->oldSelection(); sel.assign(notes.size(), on ? 1 : 0); fCanvas->invalidate(); notesChanged(); }
 void PianoRoll::selectIdx(const std::vector<int>& ix, bool add) {
+  fCanvas->oldSelection();
   if (!add) sel.assign(notes.size(), 0);
   sel.resize(notes.size(), 0);
   for (int i : ix) if (i >= 0 && i < (int)sel.size()) sel[i] = 1;
@@ -214,6 +220,7 @@ void PianoRoll::commit(const char* label) {
 void PianoRoll::write(const char* label, bool live) {
   song::Song* S = fS->song();
   if (!S || clipId.empty()) return;
+  fCanvas->written(label);
   sel.resize(notes.size(), 0);
   // sort here the way the song does, carrying the selection
   std::vector<size_t> ord(notes.size());
@@ -537,10 +544,25 @@ std::string PianoRoll::exportMidi(bool whole) {
 
 void PianoRoll::openQuantize() {
   if (!window()) return;
-  if (fQWin && window()->hasLayer(fQWin)) { window()->closeLayer(fQWin); quantizeWindowClosed(); return; }
+  if (fQWin && window()->hasLayer(fQWin)) {
+    const bool brief = fQShort;
+    window()->closeLayer(fQWin);
+    quantizeWindowClosed();
+    if (!brief) return;  // the short version grows into the window
+  }
   const SkRect r = winRect();
   const View* b = fBar->adv;
   fQWin = openQuantizeWindow(this, b && !b->hidden() ? b->winRect() : r);
+  fQShort = false;
+  refreshBar();
+}
+
+void PianoRoll::openQuantSheet(const SkRect& by) {
+  if (!window()) return;
+  if (fQWin && window()->hasLayer(fQWin)) { window()->closeLayer(fQWin); quantizeWindowClosed(); return; }
+  fCanvas->endNudge();
+  fQWin = openQuantizeSheet(this, by);
+  fQShort = true;
   refreshBar();
 }
 
@@ -677,6 +699,7 @@ std::vector<int> PianoRoll::shaped(const std::vector<int>& played) const {
 
 bool PianoRoll::key(const KeyEvent& e) {
   if (!e.down || clipId.empty()) return false;
+  fCanvas->endNudge();
   const bool prim = e.mods & kPrimary, sh = e.mods & kShift, alt = e.mods & kAlt;
   if (keysOn && !prim && !alt) {  // the keyboard piano first
     if (e.key == Key::Z || e.key == Key::X) { if (!e.repeat) { octave = std::clamp(octave + (e.key == Key::X ? 1 : -1), 0, 9); refreshBar(); } return true; }
@@ -892,6 +915,7 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
     if (emptyLine(c, x, say, SkRect::MakeLTRB(std::max(KEYW, cx0), RUL, std::min(W, std::max(cx1, KEYW + 260)), gb), (RUL + gb) / 2)) emptyHint = say;
   }
   drawNotes(c, x, gb, bright);
+  drawBox(c, x, bright);
   // the quantize preview: where each note lands (dashed; orange = moves earlier, blue = later)
   if (!fR->ghost.empty() && fR->ghost.size() == N.size()) {
     const float iv[] = {3, 2};
@@ -989,7 +1013,10 @@ void PrCanvas::paintOver(SkCanvas* c, const Ctx& x) {
   }
 }
 
-bool PrCanvas::scroll(const ScrollEvent& e, SkPoint p) {
+bool PrCanvas::scroll(const ScrollEvent& e, SkPoint p) { return wheelNudge(e, p) || scrollView(e, p); }
+
+bool PrCanvas::scrollView(const ScrollEvent& e, SkPoint p) {
+  fScrolledAt = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
   if (p.x() < KEYW && (e.pinch || (e.mods & (kPrimary | kCtrl)))) {  // over the keys only the rows zoom, also in a clip (Ilja, 23 Dec 2026)
     const float d = e.dy == 0 && (e.mods & kShift) ? e.dx : e.dy;
     zoomBy(e.pinch ? std::exp(-d * 0.01f) : (float)fR->screen()->wheelZoom(d), p, false, true);
@@ -1031,6 +1058,9 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
   const bool free = e.mods & kShift && fG != G::Move;  // Shift while drawing = no snap
   if (e.kind == PointerEvent::Down) {
     focus();
+    endNudge();
+    S.resize(N.size(), 0);
+    fFresh = false;
     fP0 = p;
     fMoved = false;
     fRight = e.button == 1;
@@ -1082,6 +1112,7 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
       return true;
     }
     if (R->velLane && p.y() >= gridBottom()) { laneDown(e, p); return true; }
+    if (e.button == 0) if (const int h = handleAt(p)) { fG = G::Stretch; fHand = h; return true; }
     int hit = noteAt(p);
     using T = PianoRoll::Tool;
     const T tool = R->tool;
@@ -1165,6 +1196,7 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
         invalidate();
         break;
       case G::Over: case G::OverL: case G::OverR: overTo(p); break;
+      case G::Stretch: stretchTo(p, e.mods & kShift); break;
       case G::BraceL: case G::BraceR: braceTo(p, e.mods & (kAlt | kPrimary | kCtrl)); break;
       case G::Line: lineTo(p, e.mods & kAlt); break;
       case G::Ribbon: {
@@ -1331,6 +1363,7 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
     switch (g) {
       case G::LaneH: R->settingsChanged(); break;
       case G::Cc: R->commitLane(); break;
+      case G::Stretch: if (fMoved) stretchUp(); break;
       case G::BraceL: case G::BraceR: if (fMoved) braceUp(); break;
       case G::Line:
         if (fMoved) lineUp();

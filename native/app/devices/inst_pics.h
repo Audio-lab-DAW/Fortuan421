@@ -78,6 +78,8 @@ void addPics6(std::map<std::string, InstPic>& o);  // Ballistic (inst_pics6.cpp)
 // the tab of the parameters a device shows (by the device's id): a picture that follows the tabs draws that part
 void setPicTab(const std::string& deviceId, int tab);
 int picTab(const std::string& deviceId);
+// Psy Bass: a ready-made roll or another division was picked ("c:ppk", "c:pdv"): its steps go into the state. true: they changed
+bool psyRollPicked(DeviceState& s, const std::string& key);
 const char* ballisticSource(int i);  // the names in Ballistic's matrix
 const char* ballisticTarget(int i);
 const InstPic* instPic(const std::string& type);  // null: the device has its family's picture
