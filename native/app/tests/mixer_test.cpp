@@ -16,6 +16,7 @@
 #include "core/ui/win_tab.h"
 #include "mixer/mixer.h"
 #include "mixer/mixer_look.h"
+#include "mixer/strip_draw.h"
 #include "mixer_compare_checks.h"
 #include "mixer_sign_checks.h"
 #include "include/core/SkBitmap.h"
@@ -55,6 +56,7 @@ int main(int argc, char** argv) {
   std::string out = "arrange-out", songPath = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab";
   int marks = -1;  // --marks 0: measure the playing frame without the Clash marks (they measure three bands per channel)
   int signs = -1;  // --signs 0: measure the playing frame without the live effect signs (part 4), --signs 1: with them
+  std::string theme, tiles;  // --theme flat: the pictures in another theme; --tiles line: measure with that look of the effect tiles
   ui::WinTab::alwaysOut = true;  // the pills stay out here: their hiding is checked by wintab_test
   for (int i = 1; i + 1 < argc; i += 2) {
     std::string a = argv[i];
@@ -62,6 +64,8 @@ int main(int argc, char** argv) {
     else if (a == "--song") songPath = argv[i + 1];
     else if (a == "--marks") marks = std::atoi(argv[i + 1]);
     else if (a == "--signs") signs = std::atoi(argv[i + 1]);
+    else if (a == "--theme") theme = argv[i + 1];
+    else if (a == "--tiles") tiles = argv[i + 1];
   }
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   fs::create_directories(out + "/state");
@@ -71,6 +75,8 @@ int main(int argc, char** argv) {
   host.dir = out + "/state";
   const int W = 1440, H = 900;
   AppCore app(host, 0, false);
+  if (!theme.empty()) app.frame().prefs.set("look.theme", frame::Json(theme));
+  if (!tiles.empty()) app.frame().prefs.set("mixer.tileLook", frame::Json(tiles));
   auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H, SkColorSpace::MakeSRGB()));
   double now = 0;
   using clk = std::chrono::steady_clock;
@@ -1225,10 +1231,16 @@ int main(int argc, char** argv) {
     // The menu builds itself again when it has to step aside from the Mixer (MixerMenu::stepAside), which deletes its
     // views: the channel's picture is looked up again before every click, never kept over one.
     auto parts = [&]() -> ui::ChannelMap* { return app.ui().hasLayer(menu) ? static_cast<ui::ChannelMap*>(in(menu, "Parts of a channel")) : nullptr; };
-    check(parts() && parts()->parts().size() == 13, "Mixer menu: the channel with its parts");
+    check(parts() && parts()->parts().size() == 15, "Mixer menu: the channel with its parts");
     int turned = 0;
-    for (int i = 0; i < 13; ++i) {
-      auto n = [&] { const ui::MixerOpts& o = M->opts; return o.number | o.notes << 1 | o.clashMarks << 2 | o.fx << 3 | o.sends << 4 | o.out << 5 | o.scale << 6 | o.reduction << 7 | o.peak << 8 | o.value << 9 | o.pan << 10 | o.buttons << 11 | o.cables << 12; };
+    for (int i = 0; i < 15; ++i) {
+      auto n = [&] {
+        const ui::MixerOpts& o = M->opts;
+        const bool v[15] = {o.number, o.notes, o.picture, o.clashMarks, o.fx, o.signs, o.sends, o.out, o.pan, o.peak, o.scale, o.reduction, o.value, o.buttons, o.cables};
+        int r = 0;
+        for (int k = 0; k < 15; ++k) r |= v[k] << k;
+        return r;
+      };
       auto press = [&] {
         ui::ChannelMap* map = parts();
         if (!map || i >= (int)map->parts().size()) return;
@@ -1242,7 +1254,9 @@ int main(int argc, char** argv) {
       press();
       turned += (before ^ after) == 1 << i && n() == before;
     }
-    check(turned == 13, "Mixer menu: each part of the channel is switched by a click on it, and back");
+    check(turned == 15, "Mixer menu: each part of the channel is switched by a click on it, and back (" + std::to_string(turned) + ")");
+    tap("Level speed drop-down");
+    shot("mixer-menu-speed");
     tap("Slow");
     check(M->opts.fall == 2 && ui::MeterView::fall == 0.7f, "Mixer menu: the level speed is set at once");
     check(app.frame().prefs.text("mixer.meterBallistics") == "slow", "Mixer menu: the level speed is the one in Settings");
@@ -1250,13 +1264,16 @@ int main(int argc, char** argv) {
     tap("Hold peaks");
     check(!ui::MeterView::holdPeaks, "Mixer menu: hold peaks off");
     tap("Hold peaks");
+    tap("Big meters");
+    check(M->opts.meters, "Mixer menu: the Level meters view");
+    tap("Big meters");
+    tap("Strip width drop-down");
+    check(in(menu, "Reset widths"), "Mixer menu: has Reset widths");
     tap("Wide");
     check(M->opts.stripW == 120, "Mixer menu: strip width");
     tap("Narrow");
     check(M->opts.stripW == 64, "Mixer menu: narrow strips");
-    tap("Big meters");
-    check(M->opts.meters, "Mixer menu: the Level meters view");
-    tap("Big meters");
+    tap("Picture over the effects drop-down");
     tap("Spectrum");
     check(M->opts.picture && M->opts.pic == 5, "Mixer menu: a picture for the channels");
     tap("None");
@@ -1267,9 +1284,12 @@ int main(int argc, char** argv) {
     tap("None");
     check(S->masterMxv.empty(), "Mixer menu: none on the Master");
     tap("On the channels");
+    tap("Fader and level drop-down");
     tap("Console");
     check(M->opts.fader == 2, "Mixer menu: a fader design");
     shot("mixer-menu-changed");
+    tap("Tools drop-down");
+    shot("mixer-menu-tools");
     tap("Mix B");
     check(M->mixAB() == 1 && in(menu, "Copy B to A") && !in(menu, "Copy A to B"), "Mixer menu: mix B");
     tap("Mix A");
@@ -1277,21 +1297,52 @@ int main(int argc, char** argv) {
     tap("Headroom guard");
     check(M->guardOn() != guard, "Mixer menu: headroom guard");
     tap("Headroom guard");
-    for (const char* t : {"Mono", "Dim", "Swap L/R", "Reset widths", "Fit to headroom", "Mono loss map", "Routing map", "All Mixer settings…"}) check(in(menu, t), std::string("Mixer menu: has ") + t);
+    for (const char* t : {"Fit to headroom", "Mono loss map", "Routing map", "VCA faders", "All settings…"}) check(in(menu, t), std::string("Mixer menu: has ") + t);
+    tap("Listen drop-down");
+    for (const char* t : {"Mono", "Dim", "Swap L/R"}) check(in(menu, t), std::string("Mixer menu: has ") + t);
+    {  // where the names stand, and the looks of the effect tiles: in the Mixer at once, and kept in the settings
+      auto& P = app.frame().prefs;
+      ui::MixerStrip* s = M->strips()[1];
+      const SkRect up = s->nameRect(), fader = s->faderRect();
+      tap("At the bottom");
+      s = M->strips()[1];
+      const SkRect low = s->nameRect();
+      check(M->opts.nameLow && P.text("mixer.names") == "bottom" && up.top() < 1 && low.bottom() > s->frame().height() - 8 && low.top() > s->faderRect().bottom() && std::fabs(low.width() - up.width()) < 0.5f,
+            "Mixer menu: the names stand at the foot of the channels");
+      check(std::fabs(s->faderRect().height() - fader.height()) < 4, "and the faders keep their height");
+      check(parts() && parts()->partRect(0).top() > parts()->partRect(13).top() && parts()->partRect(0).top() < parts()->partRect(14).top(), "and the menu's own channel has its name there too");
+      settle(0.2);
+      shot("mixer-names-bottom");
+      for (auto [t, id] : {std::pair{"Well", "well"}, {"Edge", "edge"}, {"Picture", "picture"}, {"Line", "line"}}) {
+        tap(t);
+        check(P.text("mixer.tileLook") == id && ui::strip::tileLook == M->opts.tileLook, std::string("Mixer menu: effect tiles, ") + t);
+        settle(0.2);
+        shot((std::string("mixer-tiles-") + id).c_str());
+      }
+      tap("Tiles");
+      tap("On top");
+      check(!M->opts.nameLow && M->opts.tileLook == 0 && P.text("mixer.names") == "top" && P.text("mixer.tileLook") == "tiles" && M->strips()[1]->nameRect() == up, "Mixer menu: and back");
+      P.set("mixer.names", frame::Json(std::string("bottom")));
+      P.set("mixer.tileLook", frame::Json(std::string("line")));
+      check(M->opts.nameLow && M->opts.tileLook == 4, "Settings > Mixer: Names and Effect tiles reach the Mixer");
+      P.reset("mixer.names");
+      P.reset("mixer.tileLook");
+      check(!M->opts.nameLow && M->opts.tileLook == 0, "and their defaults");
+    }
     M->opts.pic = 0;
     M->opts.picture = true;
     M->optsChanged();
+    tap("Picture over the effects drop-down");
     tap("Colours and look  ▾");
     check(app.ui().topLayer() != menu && app.ui().hasLayer(menu), "Mixer menu: colours and look open beside it");
     shot("mixer-menu-colours");
     if (ui::View* reset = in(app.ui().topLayer(), "Look")) { const SkRect q = reset->winRect(); click(q.centerX(), q.centerY()); settle(0.1); }
     if (ui::View* grid = in(app.ui().topLayer(), "More lines")) { const SkRect q = grid->winRect(); click(q.centerX(), q.centerY()); settle(0.1); }
     check(M->opts.stGrid && app.ui().topLayer() == menu, "Mixer menu: a look chosen there, and the menu is still open");
-    tap("Cross  ▾");
-    check(app.ui().topLayer() != menu && app.ui().hasLayer(menu), "Mixer menu: the stereo pictures open beside it");
-    shot("mixer-menu-stereo");
-    if (ui::View* k = in(app.ui().topLayer(), "By pitch")) { const SkRect q = k->winRect(); click(q.centerX(), q.centerY()); settle(0.1); }
-    check(M->opts.scope == ui::PicView::Pitch && in(menu, "By pitch  ▾") && app.ui().topLayer() == menu, "Mixer menu: a stereo picture chosen there, and its button names it");
+    tap("Stereo picture in the pan drop-down");
+    tap("By pitch");
+    check(M->opts.scope == ui::PicView::Pitch && app.frame().prefs.text("mixer.stereoPicture") == "pitch", "Mixer menu: a stereo picture");
+    tap("Tools drop-down");
     tap("Snapshots");
     check(!app.ui().hasLayer(menu) && app.ui().topLayer(), "Mixer menu: a tool opens and the menu goes");
     app.ui().closeLayersAbove(nullptr);
@@ -1324,6 +1375,50 @@ int main(int argc, char** argv) {
     auto shut = [&] { app.ui().closeLayer(M->lastLayer); settle(0.1); };
     stand("right", 10, 100, 500, 420, true);
     check(M->lastLayer->winRect().left() > M->winRect().right(), "Mixer menu: right of a Mixer on the left");
+    {  // a drop-down opens inside the menu, one at a time, and closes with a second click
+      std::function<ui::View*(ui::View*, const std::string&)> in = [&](ui::View* v, const std::string& t) -> ui::View* {
+        for (auto& k : v->children()) { if (k->hidden()) continue; if (k->describe() == t) return k.get(); if (ui::View* q = in(k.get(), t)) return q; }
+        return nullptr;
+      };
+      ui::View* menu = M->lastLayer;
+      auto tap = [&](const char* t) {
+        ui::View* v = in(menu, t);
+        check(v != nullptr, std::string("Mixer menu: ") + t);
+        if (v) { const SkRect q = v->winRect(); click(q.centerX(), q.centerY()); }
+        settle(0.2);
+      };
+      const SkRect r0 = menu->winRect();
+      check(!in(menu, "LED ladder") && !in(menu, "Slow"), "Mixer menu: the choices stand behind their arrows");
+      tap("Fader and level drop-down");
+      check(in(menu, "LED ladder") && in(menu, "Neon") && menu->winRect().height() > r0.height() + 100 && menu->winRect().left() == r0.left() && whole() && covered() < 1, "Mixer menu: the fader designs open as pictures with names, and it grows where it stands");
+      shot("mixer-menu-faders");
+      tap("Stereo picture in the pan drop-down");
+      check(!in(menu, "LED ladder") && in(menu, "By pitch"), "Mixer menu: the stereo pictures open, the fader designs close");
+      shot("mixer-menu-scopes");
+      tap("Picture over the effects drop-down");
+      shot("mixer-menu-pictures");
+      tap("Tools drop-down");
+      shot("mixer-menu-tools-open");
+      const auto names0 = M->presets.names;
+      std::vector<std::string> mine;
+      M->presets.names = [&] { return mine; };
+      tap("Channel presets drop-down");
+      shot("mixer-menu-presets-empty");
+      mine = {"Vocal chain", "Drum bus glue", "Wide pad", "Bass, clean low end"};
+      M->settingsFollow();
+      settle(0.2);
+      check(in(menu, "Drum bus glue") && in(menu, "Wide pad"), "Mixer menu: a new channel preset stands in the list");
+      shot("mixer-menu-presets");
+      std::string put;
+      const auto apply0 = M->presets.apply;
+      M->presets.apply = [&](const std::string& n) { put = n; };
+      tap("Wide pad");
+      check(put == "Wide pad", "Mixer menu: a click puts it on the selected channel");
+      M->presets.names = names0;
+      M->presets.apply = apply0;
+      tap("Channel presets drop-down");
+      check(menu->winRect() == r0, "Mixer menu: a second click closes it, and the menu stands as before");
+    }
     shut();
     {  // beside the Mixer it stays open while one works there; its X, Escape and the gear close it
       stand("work", 10, 100, 500, 420, true);
@@ -1369,14 +1464,15 @@ int main(int argc, char** argv) {
     check(M->lastLayer->winRect().right() < M->winRect().left(), "Mixer menu: left of a Mixer on the right");
     shut();
     stand("narrow", 10, 60, 850, 420, true);
-    check(M->lastLayer->winRect().width() < 560, "Mixer menu: the narrow shape beside a wide Mixer");
+    check(M->lastLayer->winRect().width() < 570, "Mixer menu: the narrow shape beside a wide Mixer");
     shut();
     stand("low", 10, 20, aw - 20, 380, true);
-    check(M->lastLayer->winRect().width() > 1000, "Mixer menu: the low shape under a Mixer as wide as the window");
+    check(M->lastLayer->winRect().top() > M->winRect().bottom(), "Mixer menu: under a Mixer as wide as the window");
     shut();
     // a Mixer that fills the arrangement: the menu goes under it, over the devices (the Mixer itself may stand over the devices
     // too since 24 Dec 2026, so the place is given as it used to be fitted: down to the devices' upper edge)
     stand("tall-mixer", 10, 0, aw - 20, 476, true);
+    check(M->lastLayer->winRect().width() > 1000 && M->lastLayer->winRect().height() < 380, "Mixer menu: the long low shape where there is little room under the Mixer");
     shut();
     {  // the Mixer grows under it: folded groups, then wide channels
       std::vector<int> folded;
@@ -1389,6 +1485,8 @@ int main(int argc, char** argv) {
       };
       auto tap = [&](const char* t) { if (ui::View* v = in(M->lastLayer, t)) { const SkRect r = v->winRect(); click(r.centerX(), r.centerY()); } settle(0.2); };
       const float slim = M->winRect().width();
+      tap("Strip width drop-down");
+      check(whole() && covered() < 1, "Mixer menu: it stays beside the Mixer when a drop-down opens");
       const SkRect a0 = M->lastLayer->winRect();
       tap("Wide");
       const SkRect a1 = M->lastLayer->winRect();

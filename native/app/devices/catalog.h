@@ -44,6 +44,7 @@ struct Cell {
   std::string k;
   int job = 0;
   bool choice = false;
+  int pair = 0;  // with the next dial of its row it is a pair, a small picture between: 1 = two times and their curve, 2 = two cuts and the band they leave
 };
 struct Section {                  // a named group of parameters (and choices) shown together
   std::string name;

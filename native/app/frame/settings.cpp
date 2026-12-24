@@ -6,6 +6,7 @@
 #include "plugins/settings_page.h"
 #include "frame/axolotl.h"
 #include "frame/splash.h"
+#include "mixer/mixer.h"
 #include "mixer/mixer_look.h"
 #include "mixer/pic_view.h"
 
@@ -175,7 +176,7 @@ class RowView : public View {
         if (r.id == "look.theme") { addThemeDrop(ctl, fPrefs); break; }
         auto o = choices(r);
         for (auto& q : o) if (const std::string n = settingPicName(r.id + "=" + q.first); !n.empty()) q.second = n;
-        if (!settingChoices().count(r.id) && SegRow::fits(o)) {  // two to five short choices: all in sight, one click
+        if (sideBySide(r, o)) {  // two to five short choices: all in sight, one click
           fSeg = ctl->add<SegRow>(o, r.label, [this](const std::string& v) { fPrefs.set(fRow.id, Json(v)); });
           fSeg->onPoint = [this](const std::string& v) { if (fPoint && fHot) fPoint(&fRow, v); };
           fSeg->onMenu = [this](SkPoint at) { backMenu(at); };
@@ -466,8 +467,9 @@ class RowView : public View {
           cv->restore();
         };
         if (fPoint) m.hover = [this, v = c.first](bool on) { if (on) fPoint(&fRow, v); };
-      } else if (fRow.id == "mixer.stereoPicture") {  // the stereo pictures draw themselves (mixer/mixer_look)
-        m.icon = [w = window(), look = "scope." + std::to_string(ui::PicView::scopeOf(c.first))](SkCanvas* cv, SkPoint at, SkColor) {
+      } else if (fRow.id == "mixer.stereoPicture" || fRow.id == "mixer.tileLook") {  // these draw themselves (mixer/mixer_look)
+        const std::string pic = fRow.id == "mixer.tileLook" ? "tiles." + std::to_string(ui::tileLookOf(c.first)) : "scope." + std::to_string(ui::PicView::scopeOf(c.first));
+        m.icon = [w = window(), look = pic](SkCanvas* cv, SkPoint at, SkColor) {
           const Ctx x{w->theme(), w->text(), w->now()};
           ui::drawMixerLook(cv, x, look, SkRect::MakeXYWH(at.x() - 9, at.y() - 6.5f, 18, 13), true);
         };

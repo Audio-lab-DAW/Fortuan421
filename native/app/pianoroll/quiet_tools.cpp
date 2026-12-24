@@ -179,7 +179,7 @@ void PrCanvas::drawStep(SkCanvas* c, float y0, float y1) {  // where the next no
   if (!fR->stepIn() || fR->screen()->playing() || (part >= 0 && part != fR->into)) return;
   const double b = fR->stepBeat();
   const float a = std::max(KEYW, xOf(b)), z = std::min(bounds().width(), xOf(b + fR->stepLen()));
-  if (z > a) c->drawRect(SkRect::MakeLTRB(a, y0, z, y1), fillP(withAlpha(pageC(kAmber), 0.20f)));
+  if (z > a) c->drawRect(SkRect::MakeLTRB(a, y0, z, y1), fillP(withAlpha(pageTheme().accent, 0.25f)));
 }
 
 // =====================================================================================================================

@@ -1,7 +1,9 @@
-// Fortuan Native: the Mixer's ⚙ menu. One small window of pictures instead of a list of words (Ilja, 22 Dec 2026): on the
-// left a channel whose parts are clicked on and off, on the right the level speed, the strip width, the pictures and the
-// fader designs, below them the Mixer's tools. It stays open while things are switched, and it stands beside the Mixer in the shape that has
-// room there, so each change is seen in the Mixer.
+// Fortuan Native: the Mixer's ⚙ menu (Ilja, 24 Dec 2026: "more compact", the channel to click at the left stays, the fader
+// designs and the stereo pictures behind a drop-down arrow). At the left a small channel whose parts are clicked on and
+// off, at the right what is chosen now: the fader, the stereo picture, the picture, where the names stand, how the effect
+// tiles look, and under More the rest. A drop-down opens inside the menu, one at a time, and shows its choices as
+// pictures. It stays open while things are switched, and it stands beside the Mixer in the shape that has room there, so
+// each change is seen in the Mixer.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -9,6 +11,7 @@
 #include <map>
 #include <tuple>
 
+#include "arrange/arrange.h"
 #include "core/ui/materials.h"
 #include "core/ui/win_tab.h"
 #include "include/core/SkCanvas.h"
@@ -29,12 +32,54 @@ bool MixerOpts::* flagOf(const std::string& id) {
       {"mixer.showPan", &MixerOpts::pan}, {"mixer.showButtons", &MixerOpts::buttons}, {"mixer.showScale", &MixerOpts::scale},
       {"mixer.channelNumber", &MixerOpts::number}, {"mixer.showReduction", &MixerOpts::reduction}, {"mixer.levelWells", &MixerOpts::meters},
       {"mixer.compact", &MixerOpts::compact}, {"mixer.peakHold", &MixerOpts::peakHold},
-      {"mixer.notes", &MixerOpts::notes}, {"mixer.clashMarks", &MixerOpts::clashMarks}};
+      {"mixer.notes", &MixerOpts::notes}, {"mixer.clashMarks", &MixerOpts::clashMarks},
+      {"mixer.effectSigns", &MixerOpts::signs}, {"pic.on", &MixerOpts::picture}};
   auto it = m.find(id);
   return it == m.end() ? nullptr : it->second;
 }
 
 const char* const kFall[] = {"fast", "normal", "slow"};
+
+// one of your channel presets: a click puts it on the selected channel, the cross at its end deletes it
+class PresetRow : public View {
+ public:
+  PresetRow(std::string name, float w) : fName(std::move(name)) { width(w).height(24); cursor = Cursor::Point; }
+  std::function<void()> click, remove;
+  void paint(SkCanvas* c, const Ctx& x) override {
+    const Theme& t = x.th;
+    const SkRect b = bounds();
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setColor(mix(t.ink, t.panel2, hovered() ? 0.13f : 0.05f));
+    c->drawRRect(SkRRect::MakeRectXY(b, 4, 4), p);
+    lookText(c, x, fName, 8, b.centerY() + 4, 11.5f, t.ink, b.width() - 30);
+    p.setColor(hovered() ? t.lab : withAlpha(t.lab, 0.4f));
+    p.setStyle(SkPaint::kStroke_Style);
+    p.setStrokeWidth(1.3f);
+    const float cx = b.right() - 11, cy = b.centerY();
+    c->drawLine(cx - 3, cy - 3, cx + 3, cy + 3, p);
+    c->drawLine(cx - 3, cy + 3, cx + 3, cy - 3, p);
+  }
+  bool pointer(const PointerEvent& e, SkPoint p) override {
+    if (e.kind == PointerEvent::Up && bounds().contains(p.x(), p.y())) {
+      auto f = p.x() > bounds().right() - 22 ? remove : click;
+      if (f) f();
+    }
+    return e.kind == PointerEvent::Down || e.kind == PointerEvent::Up;
+  }
+  bool key(const KeyEvent& e) override {
+    if (e.key != Key::Enter && e.key != Key::Space) return false;
+    if (auto f = click) f();
+    return true;
+  }
+  bool canFocus() const override { return true; }
+  void hoverChanged() override { invalidate(); }
+  std::string hintAt(SkPoint p) const override { return p.x() > bounds().right() - 22 ? "Delete this preset" : "Put it on the selected channel"; }
+  std::string describe() const override { return fName; }
+
+ private:
+  std::string fName;
+};
 
 class MixerMenu : public View {
  public:
@@ -94,68 +139,119 @@ class MixerMenu : public View {
   std::string describe() const override { return "Mixer menu"; }
 
  private:
-  // the same sections in three shapes: the usual one, a narrow high one for beside the Mixer, a long low one for under or over it
+  // the same parts in three shapes: the usual one, a narrower one for beside a wide Mixer, a long low one for under or over
+  // it (there the open drop-down has a column of its own, so the menu never gets higher)
   enum Shape { Wide, Tall, Low };
   enum Side { Right, Left, Below, Above };
+  enum Drop { None, Fader, Scope, Pics, Speed, Width, Listen, Tools, Presets, kDrops };
 
   void build(Shape shape) {
     fShape = shape;
     clearChildren();
+    fList = nullptr;
+    for (View*& p : fPanel) p = nullptr;
+    const bool low = shape == Low;
+    fW = shape == Wide ? 330.f : shape == Tall ? 270.f : 340.f;  // how wide an open drop-down is
     View* top = add<View>();
     top->row().alignItems(1).gap(8);
     top->add<Label>("Click a part of the channel to show or hide it", 1, Label::Mut)->oneLine();
     top->add<View>()->grow();
-    if (fP->runCmd) top->add<Button>("All Mixer settings…", [this] { leave([p = fP] { p->runCmd("mixer.customise"); }); });
     addWinTab(this, top, "Mixer settings")->gear->setHidden(true);  // its name and the X
 
-    auto column = [](View* to, float w) { View* v = to->add<View>(); v->gap(10); if (w > 0) v->width(w); return v; };
-    auto line = [](View* to) { View* v = to->add<View>(); v->row().gap(16); return v; };
-    View* body = line(this);
-    View* left = column(body, 0);
-    left->add<ChannelMap>(fB, false, 236.f);
-    if (shape == Wide) {
-      listen(left);
-      View* right = column(body, 500);
-      speed(right);
-      widths(right);
-      picture(right);
-      faders(right);
-      View* foot = line(this);
-      mixes(foot);
-      tools(foot);
-    } else if (shape == Tall) {
-      View* right = column(body, 248);
-      listen(right);
-      widths(right);
-      mixes(right);
-      View* rest = column(this, 500);
-      speed(rest);
-      picture(rest);
-      faders(rest);
-      tools(rest);
-    } else {
-      View* mid = column(body, 500);
-      speed(mid);
-      widths(mid);
-      tools(mid);
-      View* right = column(body, 500);
-      picture(right);
-      faders(right);
-      View* foot = line(right);
-      listen(foot);
-      mixes(foot);
+    auto column = [](View* to, float w) { View* v = to->add<View>(); v->gap(10).width(w).shrink(0); return v; };
+    View* body = add<View>();
+    body->row().gap(16);
+    body->add<ChannelMap>(fB, false, 256.f, low ? 0.84f : 1.f);
+    View* a = column(body, low ? 236.f : fW);
+    View* b = low ? column(body, 290.f) : a;
+    fSide = low ? column(body, fW) : nullptr;
+
+    // ---- what is chosen now, each behind its arrow
+    LookDrop* f = drop(section(a, "Fader and level"), Fader, "Fader and level");
+    f->look = [this] { return "fader." + get("mixer.fader"); };
+    f->name = [this] { return std::string(faderLook(fP->opts.fader).name); };
+    if (View* p = panel(Fader, a)) addFaderTiles(p, fB, tileW(shape == Tall ? 5 : 6, 4), true);
+    View* two = a;
+    if (!low) { two = a->add<View>(); two->row().gap(10); }
+    auto half = [&](const char* title) { View* v = section(two, title); if (!low) v->grow(1).shrink(1).width(0); return v; };
+    LookDrop* st = drop(half("Stereo picture"), Scope, "Stereo picture in the pan");
+    st->look = [this] { return "scope." + std::to_string(fP->opts.scope); };
+    st->name = [this] { return std::string(PicView::scopeName(fP->opts.scope)); };
+    st->tip = "Small in every pan screen, and large as the Stereoscope picture";
+    LookDrop* pd = drop(half("Picture over the effects"), Pics, "Picture over the effects");
+    auto shows = [p = fP] { return std::to_string(p->opts.picture ? MixerOpts::picLive(p->opts.pic) + 1 : 0); };  // of the channels
+    pd->look = [shows] { return "pic." + shows(); };
+    pd->name = [shows] { return pictureName(shows()); };
+    pd->tip = "The picture over each channel's effects. A right-click on one in the Mixer gives that channel its own";
+    if (View* p = panel(Scope, a)) addScopeTiles(p, fB, tileW(4));
+    if (View* p = panel(Pics, a)) pictures(p);
+
+    // ---- words
+    addSegments(section(b, "Names"), fB, "mixer.names", {{"top", "On top"}, {"bottom", "At the bottom"}}, "Where the name of each channel stands");
+    addSegments(section(b, "Effect tiles"), fB, "mixer.tileLook", {{"tiles", "Tiles"}, {"well", "Well"}, {"edge", "Edge"}, {"picture", "Picture"}, {"line", "Line"}},
+                "How the effects look in every channel");
+
+    // ---- the rest
+    View* more = tileRow(section(b, "More"));
+    const int cols = shape == Wide ? 3 : 2;
+    const float w = std::floor(((low ? 290.f : fW) - 5 * (cols - 1)) / cols);
+    auto small = [&](Drop k, const char* name) { drop(more, k, name)->width(w).height(26); };
+    small(Speed, "Level speed");
+    small(Width, "Strip width");
+    if (fP->toggleCheck && fP->checkOn) small(Listen, "Listen");
+    small(Tools, "Tools");
+    if (fP->presets.names) small(Presets, "Channel presets");
+    if (fP->runCmd) {
+      Button* all = more->add<Button>("All settings…", [this] { leave([p = fP] { p->runCmd("mixer.customise"); }); });
+      all->width(w).height(26);
+      all->tip = "Settings > Mixer: everything here and the rest";
     }
+    if (View* p = panel(Speed, b)) addLevelTiles(p, fB, tileW(5));
+    if (View* p = panel(Width, b)) widths(p);
+    if (View* p = panel(Listen, b); p && fP->checkOn) listen(p);
+    if (View* p = panel(Tools, b)) tools(p);
+    if (View* p = panel(Presets, b)) { p->add<Label>("", 1, Label::Mut)->oneLine(); fList = p->add<View>(); fList->gap(5); }
+    fSaid.clear();
     sync();
   }
 
+  // ---- the drop-downs
+  LookDrop* drop(View* to, Drop k, const char* name) {
+    LookDrop* d = to->add<LookDrop>(name, [this, k] { toggle(k); });
+    d->height(46);
+    d->open = [this, k] { return shown() == k; };
+    return d;
+  }
+  // where the choices of a drop-down stand: under it, or in the column at the right
+  View* panel(Drop k, View* to) {
+    View* p = (fSide ? fSide : to)->add<View>();
+    p->gap(6);
+    if (fSide) {
+      static const char* const kTitle[kDrops] = {"", "Fader and level", "Stereo picture in the pan", "Picture over the effects", "Level speed", "Strip width", "Listen", "Tools", "Channel presets"};
+      lookHead(p, kTitle[k]);
+    }
+    p->setHidden(shown() != k);
+    return fPanel[k] = p;
+  }
+  Drop shown() const { return fShape == Low && fOpen == None ? Fader : fOpen; }  // the column is never empty
+  void toggle(Drop k) {
+    window()->closeLayersAbove(this);
+    fOpen = fOpen == k ? None : k;
+    for (int i = 1; i < kDrops; ++i) if (fPanel[i]) fPanel[i]->setHidden(shown() != i);
+    fGrew = true;  // the next frame looks whether it still has room where it stands
+    relayout();
+    invalidate();
+    animate();
+  }
+  float tileW(int cols, float gap = 5) const { return std::floor((fW - gap * (cols - 1)) / cols); }
+
   void listen(View* to) {
-    if (!fP->toggleCheck || !fP->checkOn) return;
-    View* r = tileRow(section(to, "Listen"));
+    View* r = tileRow(to);
     for (auto [part, look, name, tip] : std::vector<std::tuple<MixerStrip::Part, const char*, const char*, const char*>>{
              {MixerStrip::Mono, "tool.mono", "Mono", "Hear in mono. Only what you hear changes, never the export"},
              {MixerStrip::Dim, "tool.dim", "Dim", "Dim the speakers. Only what you hear changes, never the export"},
              {MixerStrip::Swap, "tool.swap", "Swap L/R", "Swap left and right. Only what you hear changes, never the export"}}) {
-      LookTile* q = r->add<LookTile>(look, name, 75.f);
+      LookTile* q = r->add<LookTile>(look, name, tileW(3));
       q->lamp = true;
       q->tip = tip;
       q->on = [p = fP, q2 = part] { return p->checkOn(q2); };
@@ -163,77 +259,51 @@ class MixerMenu : public View {
     }
   }
 
-  void speed(View* to) {  // how the levels move
-    View* s = section(to, "Level speed", [this] { return speedName(get("mixer.meterBallistics")); });
-    View* line = s->add<View>();
-    line->row().alignItems(1).gap(14);
-    View* tiles = line->add<View>();
-    addLevelTiles(tiles, fB, 60);
-  }
-
   void widths(View* to) {
-    View* s = section(to, "Strip width", [this] { return fP->opts.compact ? std::string("Compact") : get("mixer.stripPx") + " px"; });
-    View* r = tileRow(s);
+    View* r = tileRow(to);
+    const float w = tileW(5);
     for (auto [v, name] : std::vector<std::pair<const char*, const char*>>{{"64", "Narrow"}, {"84", "Normal"}, {"120", "Wide"}})
-      addChoice(r, fB, "mixer.stripPx", v, std::string("width.") + v, name, "How wide each channel is", 60);
-    if (fShape != Tall) r->add<View>()->width(4);  // there these two start a row of their own
-    addSwitch(r, fB, "mixer.compact", "width.compact", "Compact", "Narrow strips, all the same width", 60);
-    LookTile* even = r->add<LookTile>("width.reset", "Reset widths", 72.f);
+      addChoice(r, fB, "mixer.stripPx", v, std::string("width.") + v, name, "How wide each channel is", w);
+    addSwitch(r, fB, "mixer.compact", "width.compact", "Compact", "Narrow strips, all the same width", w);
+    LookTile* even = r->add<LookTile>("width.reset", "Reset widths", w);
     even->tip = "Channels you made wider or narrower by hand follow the Mixer again";
     even->click = [this] { fP->resetWidths(); };
   }
 
-  void picture(View* to) {
-    View* box = to->add<View>();
-    box->gap(5);
-    View* ph = box->add<View>();
+  void pictures(View* to) {
+    View* ph = to->add<View>();
     ph->row().alignItems(1).gap(5);
-    View* pt = ph->add<View>();
-    pt->grow();
-    lookHead(pt, "Picture", [this] { return pictureName(get("pic")); });
     for (int k : {0, 1}) {
       fWho[k] = ph->add<Button>(k ? "On the Master" : "On the channels", [this, k] { fMaster = k; sync(); });
       fWho[k]->glows = false;
     }
-    fMore = ph->add<Button>("Colours and look  ▾", [this] { more(); });
+    addPictureTiles(to, fB, "pic", tileW(5));
+    fMore = to->add<Button>("Colours and look  ▾", [this] { more(); });
     fMore->tip = "Colours of the picture, its lines and grids, and channels with a picture of their own";
-    addPictureTiles(box, fB, "pic", 45, false);  // ten in one row
-    // the stereo picture: small in every pan screen, large as the Stereoscope picture
-    View* st = box->add<View>();
-    st->row().alignItems(1).gap(6);
-    st->add<Label>("Stereo picture", 1, Label::Lab)->oneLine();
-    fScope = st->add<Button>("", [this] { scopes(); });
-    fScope->tip = "The stereo picture: small in every pan screen, and large as the Stereoscope picture";
+    fMore->alignSelf(0);
   }
 
-  void faders(View* to) {
-    addFaderTiles(section(to, "Fader design", [this] { return std::string(faderLook(fP->opts.fader).name); }), fB, 38);  // twelve in a row: the 24 designs stand in two rows
-  }
-
-  void mixes(View* to) {
-    View* r = tileRow(section(to, "Two mixes to compare"));
+  void tools(View* to) {
+    const float w = tileW(4);
+    View* m = tileRow(to);
     for (int k : {0, 1}) {
-      LookTile* q = r->add<LookTile>(k ? "tool.b" : "tool.a", k ? "Mix B" : "Mix A", 52.f);
+      LookTile* q = m->add<LookTile>(k ? "tool.b" : "tool.a", k ? "Mix B" : "Mix A", w);
       q->tip = "Two mixes of the same song: volume, pan, mute and solo";
       q->on = [p = fP, k] { return !p->blind() && p->mixAB() == k; };
       q->click = [this, k] { fP->switchMix(k); };
     }
     for (int k : {0, 1}) {  // the one that copies the mix that is on
-      fCopy[k] = r->add<LookTile>(k ? "tool.copyBA" : "tool.copyAB", k ? "Copy B to A" : "Copy A to B", 72.f);
+      fCopy[k] = m->add<LookTile>(k ? "tool.copyBA" : "tool.copyAB", k ? "Copy B to A" : "Copy A to B", w);
       fCopy[k]->tip = "Puts the mix that is on into the other slot";
       fCopy[k]->click = [this] { fP->copyMix(); };
     }
-  }
-
-  void tools(View* to) {
-    View* r = tileRow(section(to, "Tools"));
-    LookTile* g = r->add<LookTile>("tool.guard", "Headroom guard", 84.f);
+    LookTile* g = m->add<LookTile>("tool.guard", "Headroom guard", w);
     g->lamp = true;
     g->tip = "Turns the Master down slowly when it gets near the red";
     g->on = [p = fP] { return p->guardOn(); };
     g->click = [this] { fP->setGuard(!fP->guardOn()); invalidate(); };
     auto tool = [&](const char* look, const char* name, const char* tip, std::function<void()> run) {
-      LookTile* q = r->add<LookTile>(look, name, 74.f);
+      LookTile* q = m->add<LookTile>(look, name, w);
       q->tip = tip;
       q->click = [this, run] { leave(run); };
     };
@@ -242,6 +312,47 @@ class MixerMenu : public View {
     tool("tool.snapshots", "Snapshots", "Keep the mix as it is now and come back to it", [p = fP] { p->openSnapshots(); });
     tool("tool.routing", "Routing map", "Which channel goes where", [p = fP] { p->openRouting(); });
     if (fP->runCmd) tool("tool.loss", "Mono loss map", "What each track loses in mono", [p = fP] { p->runCmd("ni.monoLoss"); });
+  }
+
+  // Your channel presets, made new when a preset or another channel's name comes (Mixer redesign, idea 8: "save a whole
+  // channel, with effects, sends and pan, and drop it onto another channel")
+  void presetList() {
+    if (!fList || shown() != Presets) return;
+    const std::vector<std::string> names = fP->presets.names();
+    const song::Song* S = fP->song();
+    const ArrangeScreen* A = fP->screen();
+    const int t = S && !A->masterSelected() && A->selTrack >= 0 && A->selTrack < (int)S->tracks.size() ? A->selTrack : -1;
+    const size_t n = t < 0 ? 0 : A->severalTracks(t).size();
+    const std::string who = t < 0 ? "" : n > 1 ? std::to_string(n) + " channels" : "“" + S->tracks[(size_t)t].name + "”";
+    std::string said = who;
+    for (auto& k : names) said += "\n" + k;
+    if (said == fSaid) return;
+    fSaid = said;
+    static_cast<Label*>(fPanel[Presets]->children()[fSide ? 1 : 0].get())->setText(
+        who.empty() ? "Select a channel first" : names.empty() ? "Keeps a channel's effects, sends and pan" : "A click puts one on " + who);
+    fList->clearChildren();
+    if (!names.empty()) {
+      View* to = fList;
+      if (names.size() > 12) {
+        auto* sv = fList->add<ScrollView>();
+        sv->height(6 * 29);
+        to = sv->content();
+      }
+      View* r = tileRow(to);
+      for (auto& k : names) {
+        PresetRow* q = r->add<PresetRow>(k, tileW(2) - (names.size() > 12 ? 5 : 0));
+        q->click = [this, k] { fP->presets.apply(k); };
+        q->remove = [this, k] { fP->presets.remove(k); };
+      }
+    }
+    if (t >= 0) {
+      Button* b = fList->add<Button>("Save " + (n > 1 ? "“" + S->tracks[(size_t)t].name + "”" : who) + " as a preset…", [this] { fP->presets.save(); });
+      b->tip = "Its effects, sends and pan. The volume and the instrument stay out of it";
+      b->alignSelf(0);
+    }
+    fGrew = true;
+    relayout();
+    animate();
   }
 
   // ---- where it stands (window points)
@@ -264,6 +375,20 @@ class MixerMenu : public View {
                             std::clamp(y, edge, std::max(edge, a.height() - s.height() - edge)), s.width(), s.height());
   }
   static float shared(SkRect a, const SkRect& b) { return a.intersect(b) ? a.width() * a.height() : 0; }
+  // A drop-down opened or closed: it stays where it is, only up a little when its foot would leave the window. When it
+  // covered more of the Mixer now, it goes to another side or into another shape.
+  void grown() {
+    if (fAt.isEmpty()) return;
+    const SkSize s = measure(), a = window()->size();
+    const SkRect was = winRect();
+    auto in = [&](float x, float y) {
+      return SkRect::MakeXYWH(std::clamp(x, 4.f, std::max(4.f, a.width() - s.width() - 4)), std::clamp(y, 4.f, std::max(4.f, a.height() - s.height() - 4)), s.width(), s.height());
+    };
+    if (window()->layerMoved(this)) { const SkRect r = in(was.left(), was.top()); window()->placeLayer(this, {r.left(), r.top()}, true); return; }
+    const SkRect r = in(fAt.left(), fAt.top());
+    if (shared(r, fP->floatRect()) <= fOver + 1) put(r);
+    else settle(fFrom);
+  }
   // Beside the Mixer it stays open while one works there; where it covers some of the Mixer a press outside closes it.
   void put(const SkRect& r) {
     fAt = r;
@@ -286,8 +411,10 @@ class MixerMenu : public View {
   // on the frame after a change (see MixerPanel::settingsFollow), and not while something is still being dragged
   bool tick(double) override {
     if (window()->captured()) return true;
+    presetList();
     sync();
-    stepAside();
+    if (std::exchange(fGrew, false)) grown();
+    else stepAside();
     return false;
   }
 
@@ -303,6 +430,10 @@ class MixerMenu : public View {
     if (id == "mixer.stripPx") return std::to_string((int)std::lround(o.stripW));
     if (id == "mixer.fader") return std::to_string(o.fader);
     if (id == "mixer.meterBallistics") return kFall[std::clamp(o.fall, 0, 2)];
+    if (id == "mixer.names") return o.nameLow ? "bottom" : "top";
+    if (id == "mixer.tileLook") return kTileLookIds[std::clamp(o.tileLook, 0, 4)];
+    if (id == "mixer.stereoPicture") return PicView::scopeId(o.scope);
+    if (id == "mixer.picture") return std::to_string(MixerOpts::picLive(o.pic) + 1);
     if (id == "pic") {
       if (!fMaster) return std::to_string(o.picture ? MixerOpts::picLive(o.pic) + 1 : 0);
       const song::Song* S = fP->song();
@@ -317,6 +448,9 @@ class MixerMenu : public View {
     else if (id == "mixer.stripPx") { o.stripW = (float)std::atof(v.c_str()); o.compact = false; }  // (Compact would hide the choice)
     else if (id == "mixer.fader") o.fader = std::atoi(v.c_str());
     else if (id == "mixer.meterBallistics") { for (int i = 0; i < 3; ++i) if (v == kFall[i]) o.fall = i; }
+    else if (id == "mixer.names") o.nameLow = v == "bottom";
+    else if (id == "mixer.tileLook") o.tileLook = tileLookOf(v);
+    else if (id == "mixer.stereoPicture") o.scope = PicView::scopeOf(v);
     else if (id == "pic") {
       const int k = std::atoi(v.c_str()) - 1;
       if (fMaster) {
@@ -331,7 +465,6 @@ class MixerMenu : public View {
   }
   void sync() {
     for (int k : {0, 1}) { fWho[k]->setOn(fMaster == (k == 1)); fCopy[k]->setHidden(fP->mixAB() != k); }
-    if (fScope) fScope->setText(std::string(PicView::scopeName(fP->opts.scope)) + "  \u25BE");
     invalidate();
   }
   void leave(std::function<void()> run) {
@@ -339,20 +472,16 @@ class MixerMenu : public View {
     w->closeLayer(this);
     if (run) run();
   }
-  // what stands under the pictures: colours, looks, own pictures of channels (the stereo picture has its own button)
+  // what stands under the pictures: colours, looks, own pictures of channels (the stereo picture has its own drop-down)
   void more() {
     std::vector<MenuItem> out = fP->picLookItems(-1, !fMaster);
     out.erase(std::remove_if(out.begin(), out.end(), [](const MenuItem& m) { return m.label == "Stereo picture"; }), out.end());
-    drop(std::move(out), fMore);
-  }
-  void scopes() { drop(fP->scopeItems(), fScope); }
-  void drop(std::vector<MenuItem> out, View* under) {
     std::function<void(MenuItem&)> then = [&](MenuItem& m) {  // the tiles show what it did
       if (m.run) m.run = [this, run = m.run] { run(); sync(); };
       for (MenuItem& k : m.kids) then(k);
     };
     for (MenuItem& m : out) then(m);
-    const SkRect r = under->winRect();
+    const SkRect r = fMore->winRect();
     openMenu(*window(), std::move(out), {r.left(), r.bottom() + 2}, this);
   }
 
@@ -363,7 +492,12 @@ class MixerMenu : public View {
   SkPoint fFrom{0, 0};               // the gear, or the right-click it was opened with
   SkRect fAt = SkRect::MakeEmpty();  // where it stands
   float fOver = 0;                   // how much of the Mixer it covers there
-  Button *fWho[2] = {}, *fMore = nullptr, *fScope = nullptr;
+  Drop fOpen = None;                 // the drop-down that is open
+  bool fGrew = false;                // it opened or closed since the last frame
+  float fW = 330;
+  View *fPanel[kDrops] = {}, *fSide = nullptr, *fList = nullptr;
+  std::string fSaid;                 // what the list of presets shows
+  Button *fWho[2] = {}, *fMore = nullptr;
   LookTile* fCopy[2] = {};
 };
 

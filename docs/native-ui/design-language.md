@@ -96,7 +96,7 @@ GS2 IC2 LB1 NU1 DN3):
 | Clips | a soft title bar, selected as now | the flat theme (`lkHead` -0.38) |
 | Glass | windows only: bars and panels solid | built in the flat theme (step 2) |
 | Icons | family colours kept | no change |
-| Small labels | normal writing, no capitals | built, every theme (step 3); the captions inside device pictures, the Mixer and the note editors with steps 5 and 6 |
+| Small labels | normal writing, no capitals | built, every theme (step 3; the note editors and the captions inside device pictures after it); the Mixer with step 6 |
 | Numbers | the text typeface, digits of equal width (`fn::utf8::drawDigits`, core/safe_text.h) | built, every theme (step 3: `TextKit::mono()` and `Label::mono()` give it) |
 | Size | roomy | the Density setting |
 
@@ -202,8 +202,10 @@ Only a theme with `flat` (key `lkFlat`) does what follows; Orbit night and the o
 - What differs from the picks: labels on the dark displays (the Map, the visualizer, the clip pictures) keep the
   display's own colours and a size of 8 to 10 points instead of the theme's label colour and 11, because they stand
   on a picture that is dark in every theme.
-- Not part of step 3: captions inside device pictures (step 5), the Mixer and the note editors (step 6), the Push's
-  display, the widget gallery.
+- **Note editors**: the same, see "Flat controls" in pianoroll.md.
+- **Captions inside device pictures**: `text(..., bold)` in devices/inst_pics_kit.h is semibold; a caption is written
+  normally and one point larger than its capitals were ("Reaction", "Fire control"). They keep the picture's colours.
+- Not part of it: the Mixer (step 6), the Push's display, the widget gallery.
 
 ## Order of the roll-out
 
@@ -214,5 +216,5 @@ Only a theme with `flat` (key `lkFlat`) does what follows; Orbit night and the o
 3. Controls and Settings: tick boxes, choices, value bars, numbers and labels. (built, every theme)
 4. Windows and menus.
 5. Devices and instruments.
-6. Mixer and note editors, with the threads that redesign them.
+6. Mixer and note editors, with the threads that redesign them. (note editors built, every theme)
 7. The clean-up: literal colours into the theme, and a check in the build that refuses new ones.

@@ -69,7 +69,7 @@ void basicPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     };
     if (fs > fc * 1.05) c->drawPath(line(fs, q).detach(), stroke(withAlpha(kGreen, .3f), 1, true));
     area(c, line(fc, q), G.L, G.R, G.B, down(G.T, G.B, withAlpha(kGreen, .34f), withAlpha(kGreen, .02f)), stroke(kGreen, 1.8f));
-    text(c, a, "FILTER", 8, 12, kGreen, 8.5f, 0, true);
+    text(c, a, "Filter", 8, 12, kGreen, 9.5f, 0, true);
   }
   EnvBox E(v, z);
   c->drawLine(6, z.height() / 2 + .5f, W - 6, z.height() / 2 + .5f, stroke(white(.07f), 1));
@@ -77,7 +77,7 @@ void basicPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   p.moveTo(E.L, E.B).lineTo(E.xa, E.T).quadTo(E.xa + (E.xd - E.xa) * .25f, E.ys, E.xd, E.ys).lineTo(E.xh, E.ys)
       .quadTo(E.xh + (E.R - E.xh) * .25f, E.B, E.R, E.B);
   area(c, p, E.L, E.R, E.B, down(E.T, E.B, 0x5c4c8dff, 0x084c8dff), stroke(kBlue, 1.8f));
-  text(c, a, "ENVELOPE", 8, z.height() / 2 + 12, kBlue, 8.5f, 0, true);
+  text(c, a, "Envelope", 8, z.height() / 2 + 12, kBlue, 9.5f, 0, true);
   text(c, a, msText(E.a) + " up, " + msText(E.r) + " down", W - 8, z.height() / 2 + 12, white(.5f), 9, 2);
 }
 
@@ -565,7 +565,7 @@ void kickPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& u) {
       text(c, a, hzText(f), 14, std::max(24.f, G.y(f) + 4), SK_ColorWHITE, 10, 0, true);
     }
   } else text(c, a, msText(G.len), std::min(G.pw - 44, G.x(G.len) - 44), h - KickBox::kBot - 6, SK_ColorWHITE, 10, 0, true);
-  text(c, a, u.amp ? "AMP" : "PITCH", 6, h - 4, white(.4f), 9);
+  text(c, a, u.amp ? "Amp" : "Pitch", 6, h - 4, white(.4f), 10);
 }
 void kickMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& u) {
   V v{a.d, a.s};

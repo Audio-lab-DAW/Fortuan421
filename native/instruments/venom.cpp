@@ -19,6 +19,9 @@
 // about 2 ms, so Unison and Level never click); the envelopes' times, the selectors and Octave/Semi reach the next
 // sample as the app does. Pitch bend and the mod wheel as the other built-in instruments; velocity as the app's.
 // The user's own tables (SND-10b, aw/bw 16 and up; NI run 5): the page sends the project's record as "_wtua"/"_wtub".
+// Casts (acn/bcn, the song's own; docs/native-ui/devices.md): an oscillator plays a recorded sound as single cycles at
+//   their own places in it, with its pitch curve, its level curve and its attack as samples in front. The scene sends the
+//   song's record as "_casta"/"_castb". Warp, FM, unison and the filter work on it as on a table.
 #include <cmath>
 #include <cstring>
 #include <functional>
@@ -26,8 +29,11 @@
 #include <map>
 #include <mutex>
 #include <vector>
+#include "../dsp/al_base64.h"
 #include "../dsp/al_dsp.h"
 #include "../dsp/al_fft.h"
+#include "../dsp/al_resample.h"
+#include "../dsp/cast_place.h"
 #include "instrument.h"
 #include "ring_room.h"
 
@@ -101,12 +107,12 @@ void hWave(int t, double fr, int n, int fi, double& A, double& ph) {
 bool isTime(int t) { return t == 0 || t == 1 || t == 4 || t == 5 || t == 6 || t == 9 || t == 12 || t == 14 || (t >= 19 && t <= 22); }
 // ti >= 0: built-in table ti; ti < 0: harmonics from uh(f, n, A, ph) (task NI run 5: the user's own tables)
 using HarmFn = std::function<void(int, int, double&, double&)>;
-std::vector<float> buildTable(int ti, const HarmFn& uh = nullptr) {
-    std::vector<float> out((size_t)NF * NM * TW, 0.f);
+std::vector<float> buildTable(int ti, const HarmFn& uh = nullptr, int frames = NF) {
+    std::vector<float> out((size_t)frames * NM * TW, 0.f);
     const int N = TS;
     std::vector<double> re(N), im(N), r2(N), i2(N);
     al::dsp::ComplexFft<double> fft(N);
-    for (int f = 0; f < NF; f++) {
+    for (int f = 0; f < frames; f++) {
         const double fr = f / (double)(NF - 1);
         std::fill(re.begin(), re.end(), 0.0); std::fill(im.begin(), im.end(), 0.0);
         if (ti >= 0 && isTime(ti)) { for (int k = 0; k < N; k++) re[k] = tWave(ti, fr, k / (double)N); fft.run(re.data(), im.data(), false); }
@@ -154,6 +160,78 @@ std::shared_ptr<const std::vector<float>> userTable(const JValue& R) {
         a = std::sqrt(x * x + y * y); ph = std::atan2(y, x);
     }));
 }
+// ---------------- a cast (the song's S.casts record, made by native/app/devices/cast.cpp) ----------------
+struct Cast {
+    static constexpr int kPlaces = 256;
+    int n = 0;                              // cycles
+    std::vector<float> tab, pos;            // each cycle's band-limited levels as a table's frames; its place, 0 to 1
+    float pitch[kPlaces + 1], level[kPlaces + 1];   // the curves at even places: semitones; octaves of level (dB / 6.02)
+    double len = 1, root = 60;              // seconds; MIDI note with its cents
+    std::vector<float> att, raw;            // the attack at this rate with two silent samples on each side; as recorded
+    double ate = 0, atx = 0, rate = 0, rawRate = 0;   // where the body takes over and how long that takes, in samples of att
+    double ateSec = 0, atxSec = 0;
+    void setRate(double sr) {
+        rate = sr; ate = ateSec * sr; atx = atxSec * sr; att.clear();
+        if (raw.empty()) return;
+        const size_t m = (size_t)std::ceil((double)raw.size() * sr / rawRate);
+        att.assign(m + 4, 0.f);
+        if (std::fabs(sr - rawRate) < 1e-6) std::copy(raw.begin(), raw.end(), att.begin() + 2);
+        else al::dsp::Resampler(rawRate, sr).run(raw.data(), raw.size(), 1, att.data() + 2, m);
+    }
+    static double at(const float* c, double place) {
+        const double x = std::max(0.0, std::min(1.0, place)) * kPlaces; const int i = std::min(kPlaces - 1, (int)x);
+        return c[i] + (c[i + 1] - c[i]) * (x - i);
+    }
+};
+using CastPtr = std::shared_ptr<const Cast>;
+// Null when the record holds no cycle. Off the audio thread (about 15 ms for 64 cycles), and only once while any
+// instrument still plays the same record.
+CastPtr readCast(const JValue& R, double sr) {
+    if (R.t != JValue::Object || R["h16"].t != JValue::String || R["pos"].t != JValue::Array) return nullptr;
+    const std::string &h16 = R["h16"].s, at16 = R["at16"].t == JValue::String ? R["at16"].s : std::string();
+    const std::vector<JValue>& pos = R["pos"].a;
+    uint64_t id = 1469598103934665603ull;
+    auto mix = [&](const void* p, size_t n) { const unsigned char* c = (const unsigned char*)p; for (size_t i = 0; i < n; i++) id = (id ^ c[i]) * 1099511628211ull; };
+    auto num = [&](const JValue& v, double none) { const double x = v.num(none), y = std::isfinite(x) ? x : none; mix(&y, sizeof y); return y; };
+    auto curve = [&](const JValue& v, float* out, double scale) {
+        std::vector<std::pair<double, double>> p;
+        if (v.t == JValue::Array) for (size_t i = 0; i + 1 < v.a.size(); i += 2) { const double x = num(v.a[i], 0), y = num(v.a[i + 1], 0); p.push_back({x, y}); }
+        std::stable_sort(p.begin(), p.end(), [](const std::pair<double, double>& a, const std::pair<double, double>& b) { return a.first < b.first; });
+        for (int i = 0; i <= Cast::kPlaces; i++) {
+            const double x = i / (double)Cast::kPlaces; size_t k = 0;
+            while (k < p.size() && p[k].first <= x) k++;
+            double y = 0;
+            if (!p.empty()) y = k == 0 ? p.front().second : k == p.size() ? p.back().second : p[k - 1].second + (p[k].second - p[k - 1].second) * (x - p[k - 1].first) / (p[k].first - p[k - 1].first);
+            out[i] = (float)(y * scale);
+        }
+    };
+    auto C = std::make_shared<Cast>();
+    mix(h16.data(), h16.size()); mix(at16.data(), at16.size()); mix(&sr, sizeof sr);
+    curve(R["pc"], C->pitch, 1); curve(R["lc"], C->level, 1 / 6.020599913279624);
+    C->len = std::max(1e-3, num(R["len"], 1)); C->root = num(R["root"], 60) + num(R["cents"], 0) / 100;
+    C->ateSec = std::max(0.0, num(R["ate"], 0)); C->atxSec = std::max(0.0, num(R["atx"], 0));
+    C->rawRate = std::max(8000.0, std::min(768000.0, num(R["atr"], 44100))); const double atg = num(R["atg"], 1);
+    for (const JValue& v : pos) C->pos.push_back((float)std::max(C->pos.empty() ? 0.0 : (double)C->pos.back(), std::min(1.0, num(v, 0))));
+    static std::mutex mx; static std::map<uint64_t, std::weak_ptr<const Cast>> made;
+    std::lock_guard<std::mutex> lock(mx);
+    for (auto it = made.begin(); it != made.end();) if (it->second.expired()) it = made.erase(it); else ++it;
+    if (auto it = made.find(id); it != made.end()) if (CastPtr old = it->second.lock()) return old;
+    const std::vector<int16_t> h = al::dsp::unpackInt16(h16);
+    constexpr int H = 255;
+    C->n = (int)std::min({C->pos.size(), h.size() / (2 * H), (size_t)64});
+    if (C->n < 1) return nullptr;
+    C->pos.resize((size_t)C->n);
+    C->tab = buildTable(-1, [&](int f, int k, double& a, double& ph) {
+        a = ph = 0;
+        if (k > H) return;
+        const double x = h[(size_t)(f * 2 * H + k - 1)] / 32767.0, y = h[(size_t)(f * 2 * H + H + k - 1)] / 32767.0;
+        a = std::sqrt(x * x + y * y); ph = a > 0 ? std::atan2(y, x) : 0;
+    }, C->n);
+    for (int16_t v : al::dsp::unpackInt16(at16)) C->raw.push_back((float)(v / 32767.0 * atg * .92));   // as loud as the cycles
+    C->setRate(sr);
+    made[id] = C;
+    return C;
+}
 // all 24, once per process (about 25 MB), made off the audio thread (the first Ballistic's constructor)
 const std::vector<std::vector<float>>& tables() {
     static std::vector<std::vector<float>> T;
@@ -188,11 +266,15 @@ enum K {
     a1, d1, s1, r1, a2, d2, s2, r2, l1r, l2r, l1p, l2p, l1f, l2f, l1sm, l2sm, dd, dm, dn, cm, cr, cd, cf, wd, mb, gl, maxv, vol,
     m1, m2, m3, m4, a3, d3, s3, r3, a4, d4, s4, r4, mgt, mgs, fma, fmb, aw, bw, aph, bph, arn, brn, awm, bwm, sw, nt, fa, fb, fs, fn,
     fo, ft, l1s, l2s, l1i, l2i, l1y, l2y, l1m, l2m, mono, dt, mgl, mgy, mgi, og,
-    dlm, dlt, dlf, dlc, dly, dli, dlp, rvm, rvs, rvd, NK
+    dlm, dlt, dlf, dlc, dly, dli, dlp, rvm, rvs, rvd,
+    // the casts: A's fifteen, then B's in the same order (cast() below counts on that)
+    acn, acm, acs, acp, acl, acb, ace, aco, acj, acz, aca, acv, ack, acr, aci,
+    bcn, bcm, bcs, bcp, bcl, bcb, bce, bco, bcj, bcz, bca, bcv, bck, bcr, bci, NK
 };
 // gliding knobs (5 ms on every sample)
 const int kSmooth[] = {ap, bp, al_, bl, afi, bfi, aud, bud, abl, bbl, awa, bwa, sl, nl, fc, fr, fd, fk, fe, s1, s2, s3, s4, l1sm, l2sm,
-                       dd, dm, dn, cm, cd, cf, wd, mb, vol, m1, m2, m3, m4, fma, fmb, fa, fb, fs, fn, og, dlm, dlf, dlc, rvm, rvd};
+                       dd, dm, dn, cm, cd, cf, wd, mb, vol, m1, m2, m3, m4, fma, fmb, fa, fb, fs, fn, og, dlm, dlf, dlc, rvm, rvd,
+                       acs, acp, acl, acv, bcs, bcp, bcl, bcv};
 const std::vector<ParamInfo>& vnParams() {
     // order = enum K. main: acts on the default patch by itself (inst_check moves it alone)
     static const std::vector<ParamInfo> P = {
@@ -228,7 +310,17 @@ const std::vector<ParamInfo>& vnParams() {
         {"dlm", "Delay", "x%", 0, 1, 0, false}, {"dlt", "Delay time", "s", .01, 2, .3, false}, {"dlf", "Delay feedback", "x%", 0, .95, .35, false},
         {"dlc", "Delay tone", "x%", 0, 1, .6, false}, {"dly", "Delay synced", "", 0, 1, 1, false}, {"dli", "Delay sync", "", 0, 11, 7, false},
         {"dlp", "Delay ping-pong", "", 0, 1, 1, false},
-        {"rvm", "Reverb", "x%", 0, 1, 0, false}, {"rvs", "Reverb size", "x%", 0, 1, .5, false}, {"rvd", "Reverb damping", "x%", 0, 1, .5, false}};
+        {"rvm", "Reverb", "x%", 0, 1, 0, false}, {"rvs", "Reverb size", "x%", 0, 1, .5, false}, {"rvd", "Reverb damping", "x%", 0, 1, .5, false},
+        // a cast on A and on B: which one (0 none), Through or Hold, how fast it travels, how much of its curves, its loop
+        // (0 off, 1 forward, 2 back and forth), its attack (follows the keys or not, before the body or over it)
+        {"acn", "A cast", "", 0, 1e12, 0, false}, {"acm", "A cast hold", "", 0, 1, 0, false}, {"acs", "A cast speed", "x", .1, 4, 1, false}, {"acp", "A cast pitch curve", "x%", -1, 2, 1, false},
+        {"acl", "A cast level curve", "x%", 0, 1, 1, false}, {"acb", "A cast start", "x%", 0, 1, 0, false}, {"ace", "A cast end", "x%", 0, 1, 1, false}, {"aco", "A cast loop", "", 0, 2, 0, false},
+        {"acj", "A cast loop start", "x%", 0, 1, .45, false}, {"acz", "A cast loop size", "x%", 0, 1, .3, false}, {"aca", "A cast attack", "", 0, 1, 1, false}, {"acv", "A cast attack level", "x%", 0, 2, 1, false},
+        {"ack", "A cast attack on keys", "", 0, 1, 1, false}, {"acr", "A cast attack over body", "", 0, 1, 0, false}, {"aci", "A cast steps", "", 0, 1, 0, false},
+        {"bcn", "B cast", "", 0, 1e12, 0, false}, {"bcm", "B cast hold", "", 0, 1, 0, false}, {"bcs", "B cast speed", "x", .1, 4, 1, false}, {"bcp", "B cast pitch curve", "x%", -1, 2, 1, false},
+        {"bcl", "B cast level curve", "x%", 0, 1, 1, false}, {"bcb", "B cast start", "x%", 0, 1, 0, false}, {"bce", "B cast end", "x%", 0, 1, 1, false}, {"bco", "B cast loop", "", 0, 2, 0, false},
+        {"bcj", "B cast loop start", "x%", 0, 1, .45, false}, {"bcz", "B cast loop size", "x%", 0, 1, .3, false}, {"bca", "B cast attack", "", 0, 1, 1, false}, {"bcv", "B cast attack level", "x%", 0, 2, 1, false},
+        {"bck", "B cast attack on keys", "", 0, 1, 1, false}, {"bcr", "B cast attack over body", "", 0, 1, 0, false}, {"bci", "B cast steps", "", 0, 1, 0, false}};
     return P;
 }
 const std::map<std::string, int>& keyIndex() {
@@ -244,7 +336,7 @@ public:
     bool restsExact() const override { return false; }   // its clocks run on while it is silent
     Ballistic() {
         tables(); keyIndex();
-        static_assert(NK == 110, "the knob list and enum K must match");
+        static_assert(NK == 140, "the knob list and enum K must match");
         for (int i = 0; i < NK; i++) { tgt_[i] = cur_[i] = vnParams()[i].def; isSm_[i] = false; }
         for (int k : kSmooth) isSm_[k] = true;
         tgt_[fc] = cur_[fc] = std::log(2000.0); tgt_[og] = cur_[og] = 1;
@@ -276,6 +368,14 @@ public:
             std::atomic_store(&dst, t);
         };
         user("aw", "_wtua", uA_); user("bw", "_wtub", uB_);
+        // the casts; the one before stays held here until the next change, so the audio thread never frees one
+        for (int c = 0; c < 2; c++) {
+            const JValue& R = o[c ? "_castb" : "_casta"]; const double k = o[c ? "bcn" : "acn"].num(0);
+            CastPtr t;
+            if (k > 0 && R.t == JValue::Object && R["k"].num(-1) == k) t = readCast(R, sr_);
+            castNow_[c].swap(castWas_[c]); castNow_[c] = t;
+            std::atomic_store(&cast_[c], t);
+        }
         inJson_ = true;
         Instrument::setJson(o);
         inJson_ = false;
@@ -284,6 +384,12 @@ public:
     void prepare(double sampleRate) override {   // the echo's and the room's lines, made off the audio thread
         dN_ = (int)(2.05 * sampleRate) + 8; dbL_.assign((size_t)dN_, 0.f); dbR_.assign((size_t)dN_, 0.f);
         room_.prepare(sampleRate, .102, .016); rSize_ = rDamp_ = -1;
+        for (int c = 0; c < 2; c++) if (castNow_[c] && castNow_[c]->rate != sampleRate) {   // its attack at the new rate
+            auto t = std::make_shared<Cast>(*castNow_[c]);
+            t->setRate(sampleRate);
+            castNow_[c].swap(castWas_[c]); castNow_[c] = t;
+            std::atomic_store(&cast_[c], CastPtr(t));
+        }
         Instrument::prepare(sampleRate);
     }
 
@@ -301,6 +407,14 @@ protected:
     }
     // the user's own tables on A and B (null: the built-in table aw/bw); a live change of the table knob drops them
     std::shared_ptr<const std::vector<float>> uA_, uB_, uAp_, uBp_; bool inJson_ = false;   // uAp_/uBp_: this block's (audio thread)
+    CastPtr cast_[2], castP_[2], castNow_[2], castWas_[2];   // A's and B's cast: handed over, this block's, held by the control side
+    struct CV {   // a voice's way through one oscillator's cast
+        const Cast* of = nullptr;
+        al::dsp::CastTravel go; int i = 0; double place = 0, st = 0, lev = 0, gain = 0, t = 0;   // the cycle before the place, the curves there
+        size_t o0 = 0, o1 = 0; double ff = 0;                          // what the table read takes
+        size_t w0 = 0, w1 = 0; double wf = 0, was = 0;                 // what it took before a jump, and how much of it is still heard
+        bool jump = false, att = false, after = false; double ap = 0, as = 1, ag = 0, agT = 0;   // the attack: it runs, the body waits for it, where, how fast, how loud
+    };
     struct V {
         bool on = false; int note = 60; double vel = 1; long age = 0;
         bool rel = false, fast = false; int es1 = 0, es2 = 0, es3 = 0, es4 = 0; double e1 = 0, e2 = 0, e3 = 0, e4 = 0;
@@ -312,6 +426,7 @@ protected:
         double posA = 0, posB = 0; int mipA = 0, mipB = 0; double lvA = 0, lvB = 0, lvS = 0, lvN = 0, amp = 1, pnL = 1, pnR = 1, wa = 0, wb = 0, isub = 0;
         double g = .1, H = .1, H4 = 0, k4 = 0, k = 1, a1 = 1, a2 = 0, a3 = 0, cd = 100, res = 0, drv = 1, kk = 1, g1 = .1, g2 = .1, b1 = 1, b2 = 1;
         int aun = 1, bun = 1;
+        CV cv[2];
     };
 
     void reset() override {
@@ -321,7 +436,7 @@ protected:
         ol_.init(); or_.init(); dl_ = dr_ = sl_ = 0;
         std::memset(cl_, 0, sizeof cl_); std::memset(cr_, 0, sizeof cr_); cw_ = 0; cph_ = 0; hl_ = hr_ = 0;
         clearSpace();
-        smC_ = std::exp(-1.0 / (.005 * sr_)); gC_ = 1 - std::exp(-1.0 / (.002 * sr_)); cFast_ = 1 - std::exp(-3 / (.006 * sr_));
+        smC_ = std::exp(-1.0 / (.005 * sr_)); gC_ = 1 - std::exp(-1.0 / (.002 * sr_)); cFast_ = 1 - std::exp(-3 / (.006 * sr_)); wasC_ = 1 / (.003 * sr_);
         pitchModReset();
         settle();
     }
@@ -329,6 +444,7 @@ protected:
     void changed(const std::string& key) override {
         if (!inJson_ && key == "aw") std::atomic_store(&uA_, std::shared_ptr<const std::vector<float>>());
         if (!inJson_ && key == "bw") std::atomic_store(&uB_, std::shared_ptr<const std::vector<float>>());
+        if (!inJson_ && (key == "acn" || key == "bcn")) std::atomic_store(&cast_[key == "bcn"], CastPtr());
         auto it = keyIndex().find(key);
         if (it == keyIndex().end()) return;
         const int i = it->second;
@@ -344,6 +460,7 @@ protected:
 
     void renderSpan(float* L, float* R, int n) override {
         uAp_ = std::atomic_load(&uA_); uBp_ = std::atomic_load(&uB_);
+        castP_[0] = std::atomic_load(&cast_[0]); castP_[1] = std::atomic_load(&cast_[1]);
         for (int at = 0; at < n; at += kChunk) {   // the room works on pieces, all the rest sample by sample
             const int m = std::min((int)kChunk, n - at);
             double l[kChunk], r[kChunk], wdv[kChunk], mbv[kChunk], g[kChunk], rm[kChunk];
@@ -382,9 +499,9 @@ private:
     void buildMatrix() {
         nmx_ = 0; int u = 0;
         for (int k = 0; k < 16; k++) {
-            if (ms_[k] < 1 || ms_[k] > 14 || mt_[k] < 1 || mt_[k] > 20 || ma_[k] == 0) continue;
+            if (ms_[k] < 1 || ms_[k] > 20 || mt_[k] < 1 || mt_[k] > 22 || ma_[k] == 0) continue;
             mx_[nmx_][0] = ms_[k]; mx_[nmx_][1] = mt_[k]; mxa_[nmx_] = ma_[k]; nmx_++;
-            if (ms_[k] == 11) u |= 1; else if (ms_[k] == 12) u |= 2; else if (ms_[k] == 13) u |= 4;
+            if (ms_[k] == 11) u |= 1; else if (ms_[k] == 12) u |= 2; else if (ms_[k] == 13) u |= 4; else if (ms_[k] > 14) u |= 8;
         }
         us_ = u;
     }
@@ -413,7 +530,7 @@ private:
         V& v = *vp;
         v.on = true; v.note = note; v.vel = vel; v.age = 0; v.rel = v.fast = false;
         v.es1 = v.es2 = v.es3 = v.es4 = 0; v.e1 = v.e2 = v.e3 = v.e4 = 0; v.mgi = 0; v.ac = 0; v.fmA = v.fmB = 0; v.cn = 0;
-        v.fq = (mono_ && P(gl) > 0) ? last_ : note; v.ps = 0; v.first = true;
+        v.fq = (mono_ && P(gl) > 0) ? last_ : note; v.ps = 0; v.first = true; v.cv[0] = v.cv[1] = CV();
         v.os[0].init(); v.os[1].init(); std::memset(v.s, 0, sizeof v.s); std::memset(v.cbL, 0, sizeof v.cbL); std::memset(v.cbR, 0, sizeof v.cbR); v.cw = 0;
         const double T = (double)t_ / sr_;
         v.lp1 = Pi(l1m) ? fr1(T * lr(1)) : P(l1p) / 360; v.lp2 = Pi(l2m) ? fr1(T * lr(2)) : P(l2p) / 360;
@@ -497,6 +614,59 @@ private:
     }
     static double sd(Os& q, double x, double d) { q.up(x); return q.down(std::tanh(q.o0 * d), std::tanh(q.o1 * d)); }
 
+    // every 8 samples, for oscillator c with a cast: where it is in the sound, the two cycles around that, the curves there.
+    // mv: the matrix on Position, ms: on Speed (1 = two octaves), attSt: the attack's distance from its own note.
+    void cast(V& v, int c, const Cast& C, double mv, double ms, double attSt) {
+        CV& s = v.cv[c]; const int b = c * (bcn - acn); const double sr = sr_;
+        const bool begins = !s.of;
+        if (begins) {
+            const bool a = v.first && !C.att.empty() && Pi(aca + b) != 0;
+            s = CV(); s.att = a; s.after = a && Pi(acr + b) == 0;
+            s.go.begin(s.after ? std::max(P(acb + b), C.ateSec / C.len) : P(acb + b));
+        } else if (s.of != &C) s.att = s.after = false;   // another cast under a held note: it goes on from the same place
+        s.of = &C;
+        // the attack; the body waits until it has reached its end, then fades in under it
+        s.as = Pi(ack + b) ? std::exp2(attSt / 12) * pm_ : 1;
+        s.agT = P(acv + b);
+        double in;
+        bool runs = true;
+        if (s.after) {
+            const double x = (s.ap - C.ate) / std::max(1.0, C.atx);
+            runs = x > 0; in = x <= 0 ? 0 : x >= 1 ? 1 : .5 - .5 * std::cos(PI * x);
+            if (x >= 1) s.after = false;
+            if (!s.att && x < 1) s.ap += 8 * s.as;         // the sample is shorter than its times say
+        } else { s.t += 8; in = std::min(1.0, s.t / (.002 * sr)); }
+        if (in >= 1) s.t = sr;
+        bool jumped = false;
+        if (Pi(acm + b)) s.place = std::max(0.0, std::min(1.0, P(c ? bp : ap) + mv));
+        else {
+            s.place = s.go.u;
+            if (runs) jumped = s.go.step(8 * P(acs + b) * std::exp2(2 * ms) / (C.len * sr), P(ace + b), Pi(aco + b), P(acj + b), P(acz + b));
+        }
+        const bool steps = Pi(aci + b) != 0;
+        int i = std::min(s.i, C.n - 1);
+        if (begins || !steps || s.was <= 0) {                // in steps the next one waits until the last has crossed over
+            while (i + 1 < C.n && C.pos[(size_t)i + 1] <= s.place) i++;
+            while (i > 0 && C.pos[(size_t)i] > s.place) i--;
+        }
+        const int j = std::min(C.n - 1, i + 1), mp = c ? v.mipB : v.mipA;
+        const double d = C.pos[(size_t)j] - C.pos[(size_t)i], x = steps || d <= 0 ? 0 : std::max(0.0, std::min(1.0, (s.place - C.pos[(size_t)i]) / d));
+        if (!begins && s.was <= 0 && (s.jump || (steps && i != s.i))) { s.w0 = s.o0; s.w1 = s.o1; s.wf = s.ff; s.was = 1; }   // 3 ms from one to the other
+        s.jump = jumped; s.i = i; s.ff = x;
+        s.o0 = (size_t)(i * NM + mp) * TW; s.o1 = (size_t)(j * NM + mp) * TW;
+        s.st = Cast::at(C.pitch, s.place); const double oct = Cast::at(C.level, s.place);
+        s.lev = std::exp2(oct); s.gain = in * std::exp2(oct * P(acl + b));
+    }
+    // the attack's next sample
+    double attack(CV& s, const Cast& C) {
+        s.ag += (s.agT - s.ag) * gC_;
+        const size_t i = (size_t)s.ap;
+        if (i + 5 > C.att.size()) { s.att = false; return 0; }
+        const float* x = &C.att[i + 1]; const double f = s.ap - (double)i;   // x[1] is the attack's sample i
+        s.ap += s.as;
+        return s.ag * (x[1] + .5 * f * (x[2] - x[0] + f * (2 * x[0] - 5 * x[1] + 4 * x[2] - x[3] + f * (3 * (x[1] - x[2]) + x[3] - x[0]))));
+    }
+
     void runSample(V& v, double& outL, double& outR) {
         const double sr = sr_;
         // envelopes (times reach the next sample; Sustain glides)
@@ -517,24 +687,30 @@ private:
         if (P(l1f) > 0) l1 *= std::min(1.0, age / (P(l1f) * sr));
         if (P(l2f) > 0) l2 *= std::min(1.0, age / (P(l2f) * sr));
         // the matrix
-        double sv[15];
+        double sv[21];
         sv[0] = 0; sv[1] = l1; sv[2] = l2; sv[3] = v.e2; sv[4] = v.vel; sv[5] = std::max(-1.0, std::min(1.0, (v.note - 60) / 36.0));
         sv[6] = P(m1); sv[7] = P(m2); sv[8] = P(m3); sv[9] = P(m4); sv[10] = v.e1; sv[11] = v.e3; sv[12] = v.e4; sv[13] = (us_ & 4) ? mgv(v) : 0; sv[14] = v.rv;
+        if (us_ & 8) for (int c = 0; c < 2; c++) { const CV& s = v.cv[c]; sv[15 + c * 3] = std::max(-1.0, std::min(1.0, s.st)); sv[16 + c * 3] = s.lev; sv[17 + c * 3] = s.place; }
         double mo[24];
         for (int k = 0; k < 24; k++) mo[k] = 0;
         for (int k = 0; k < nmx_; k++) mo[mx_[k][1]] += sv[mx_[k][0]] * mxa_[k];
         const int ft_ = Pi(ft), wA = Pi(awm), wB = Pi(bwm);
         const bool fo_ = Pi(fo) != 0;
+        const Cast *cA = castP_[0].get(), *cB = castP_[1].get();
         // every 8 samples: pitch, unison spread, levels, filter coefficients (as the app)
         if ((v.cn++ & 7) == 0) {
             const double gcf = P(gl) > 0 ? 1 - std::exp(-3 / (P(gl) * sr)) : 1;
             v.fq += (v.note - v.fq) * gcf;
-            const double base = v.fq, pAll = mo[10] * 24, pA = mo[8] * 24 + pAll, pB = mo[9] * 24 + pAll;
+            const double base = v.fq, pAll = mo[10] * 24; double pA = mo[8] * 24 + pAll, pB = mo[9] * 24 + pAll;
+            if (cA) { cast(v, 0, *cA, mo[4], mo[21], base + Pi(aoc) * 12 + Pi(ase) + P(afi) / 100 + pA - cA->root); pA += v.cv[0].st * P(acp); } else if (v.cv[0].of) v.cv[0] = CV();
+            if (cB) { cast(v, 1, *cB, mo[5], mo[22], base + Pi(boc) * 12 + Pi(bse) + P(bfi) / 100 + pB - cB->root); pB += v.cv[1].st * P(bcp); } else if (v.cv[1].of) v.cv[1] = CV();
             const double fA = 440 * std::exp2((base - 69 + Pi(aoc) * 12 + Pi(ase) + P(afi) / 100 + pA) / 12) * pm_;
             const double fB = 440 * std::exp2((base - 69 + Pi(boc) * 12 + Pi(bse) + P(bfi) / 100 + pB) / 12) * pm_;
             const double dA = std::max(0.0, std::min(1.0, P(aud) + mo[13])) * 70, dB = std::max(0.0, std::min(1.0, P(bud) + mo[13])) * 70;
             const double blA = std::max(0.0, std::min(1.0, P(abl) + mo[18])), blB = std::max(0.0, std::min(1.0, P(bbl) + mo[18]));
-            const double lA = std::max(0.0, P(al_) + mo[11]), lB = std::max(0.0, P(bl) + mo[12]);
+            double lA = std::max(0.0, P(al_) + mo[11]), lB = std::max(0.0, P(bl) + mo[12]);
+            if (cA) { v.cv[0].agT *= lA; lA *= v.cv[0].gain; if (v.first) v.cv[0].ag = v.cv[0].agT; }
+            if (cB) { v.cv[1].agT *= lB; lB *= v.cv[1].gain; if (v.first) v.cv[1].ag = v.cv[1].agT; }
             v.lvA = lA; v.lvB = lB;
             const int aunN = std::max(1, std::min(16, Pi(aun))), bunN = std::max(1, std::min(16, Pi(bun)));
             for (int k = 0; k < 16; k++) {
@@ -560,6 +736,7 @@ private:
             v.fmB = P(fmb) + mo[20] > 0 ? std::min(1.0, P(fmb) + mo[20]) * 3 : 0;
             const double exA = wA == 2 ? 1 + v.wa * 6 : wA == 1 ? 2.5 : 1, exB = wB == 2 ? 1 + v.wb * 6 : 1;
             v.mipA = mip(fA * (1 + dA / 600) * exA); v.mipB = mip(fB * (1 + dB / 600) * exB);
+            for (int c = 0; c < 2; c++) if (v.cv[c].of) { CV& s = v.cv[c]; const size_t mp = (size_t)(c ? v.mipB : v.mipA); s.o0 = (s.o0 / TW / NM * NM + mp) * TW; s.o1 = (s.o1 / TW / NM * NM + mp) * TW; }
             const double cutOct = mo[1] * 5 + P(fe) * v.e2 * 5 + P(fk) * (v.fq - 60) / 12;
             const double fcv = std::max(20.0, std::min(sr * .45, std::exp(P(fc)) * std::exp2(cutOct)));
             v.g = std::tan(PI * fcv / sr);
@@ -588,38 +765,46 @@ private:
         for (int k = 0; k < v.bun * 2; k++) v.gb[k] += (v.gbT[k] - v.gb[k]) * gC_;
         const double pA2 = std::max(0.0, std::min(1.0, P(ap) + mo[4])), pB2 = std::max(0.0, std::min(1.0, P(bp) + mo[5]));
         double bL = 0, bR = 0, bc = 0, aL = 0, aR = 0;
-        const float* tB = uBp_ ? uBp_->data() : tab(Pi(bw));
-        const float* tA = uAp_ ? uAp_->data() : tab(Pi(aw));
+        const float* tB = cB ? cB->tab.data() : uBp_ ? uBp_->data() : tab(Pi(bw));
+        const float* tA = cA ? cA->tab.data() : uAp_ ? uAp_->data() : tab(Pi(aw));
         bool bAny = false; for (int k = 0; k < v.bun * 2; k++) if (v.gb[k] != 0) { bAny = true; break; }
         if (v.lvB > 0 || bAny || wA == 1 || v.fmA > 0) {
-            const double f = pB2 * (NF - 1); const int f0i = (int)f, f1i = std::min(NF - 1, f0i + 1); const double ff = f - f0i;
-            const size_t o0 = (size_t)(f0i * NM + v.mipB) * TW, o1 = (size_t)(f1i * NM + v.mipB) * TW;
+            const double f = pB2 * (NF - 1); const int f0i = (int)f, f1i = std::min(NF - 1, f0i + 1); double ff = f - f0i;
+            size_t o0 = (size_t)(f0i * NM + v.mipB) * TW, o1 = (size_t)(f1i * NM + v.mipB) * TW;
+            CV& cv = v.cv[1]; if (cB) { o0 = cv.o0; o1 = cv.o1; ff = cv.ff; }
             for (int k = 0; k < v.bun; k++) {
                 double ph = v.pb[k] + v.ib[k]; ph -= std::floor(ph); v.pb[k] = ph;
                 double q = warp(wB, v.wb, ph, 0); const double fl = (wB == 7 && ph > 1 - v.wb) ? -1 : 1;
                 if (v.fmB > 0) q += v.ac * v.fmB;
                 q -= std::floor(q);
                 const double p = q * TS; const int ix = std::min(TS - 1, (int)p); const double fx = p - ix;
-                const double s = (ff > 0 ? cu(tB, o0, ix, fx) * (1 - ff) + cu(tB, o1, ix, fx) * ff : cu(tB, o0, ix, fx)) * fl;
+                double s = (ff > 0 ? cu(tB, o0, ix, fx) * (1 - ff) + cu(tB, o1, ix, fx) * ff : cu(tB, o0, ix, fx)) * fl;
+                if (cv.was > 0) s += ((cu(tB, cv.w0, ix, fx) * (1 - cv.wf) + cu(tB, cv.w1, ix, fx) * cv.wf) * fl - s) * cv.was;
                 bL += s * v.gb[k * 2]; bR += s * v.gb[k * 2 + 1];
                 if (k == 0) bc = s;
             }
+            if (cv.was > 0) cv.was -= wasC_;
         }
         bool aAny = false; for (int k = 0; k < v.aun * 2; k++) if (v.ga[k] != 0) { aAny = true; break; }
         if (v.lvA > 0 || aAny || v.fmB > 0) {
-            const double f = pA2 * (NF - 1); const int f0i = (int)f, f1i = std::min(NF - 1, f0i + 1); const double ff = f - f0i;
-            const size_t o0 = (size_t)(f0i * NM + v.mipA) * TW, o1 = (size_t)(f1i * NM + v.mipA) * TW;
+            const double f = pA2 * (NF - 1); const int f0i = (int)f, f1i = std::min(NF - 1, f0i + 1); double ff = f - f0i;
+            size_t o0 = (size_t)(f0i * NM + v.mipA) * TW, o1 = (size_t)(f1i * NM + v.mipA) * TW;
+            CV& cv = v.cv[0]; if (cA) { o0 = cv.o0; o1 = cv.o1; ff = cv.ff; }
             for (int k = 0; k < v.aun; k++) {
                 double ph = v.pa[k] + v.ia[k]; ph -= std::floor(ph); v.pa[k] = ph;
                 double q = warp(wA, v.wa, ph, bc); const double fl = (wA == 7 && ph > 1 - v.wa) ? -1 : 1;
                 if (v.fmA > 0) q += bc * v.fmA;
                 q -= std::floor(q);
                 const double p = q * TS; const int ix = std::min(TS - 1, (int)p); const double fx = p - ix;
-                const double s = (ff > 0 ? cu(tA, o0, ix, fx) * (1 - ff) + cu(tA, o1, ix, fx) * ff : cu(tA, o0, ix, fx)) * fl;
+                double s = (ff > 0 ? cu(tA, o0, ix, fx) * (1 - ff) + cu(tA, o1, ix, fx) * ff : cu(tA, o0, ix, fx)) * fl;
+                if (cv.was > 0) s += ((cu(tA, cv.w0, ix, fx) * (1 - cv.wf) + cu(tA, cv.w1, ix, fx) * cv.wf) * fl - s) * cv.was;
                 aL += s * v.ga[k * 2]; aR += s * v.ga[k * 2 + 1];
                 if (k == 0) v.ac = s;
             }
+            if (cv.was > 0) cv.was -= wasC_;
         }
+        if (cA && v.cv[0].att) { const double s = attack(v.cv[0], *cA); aL += s; aR += s; }
+        if (cB && v.cv[1].att) { const double s = attack(v.cv[1], *cB); bL += s; bR += s; }
         double sub = 0;
         if (v.lvS > 0) {
             v.ps += v.isub; v.ps -= std::floor(v.ps); const double x = v.ps; const int sw_ = Pi(sw);
@@ -797,7 +982,7 @@ private:
     static constexpr int kChunk = 64; RingRoom room_; double rSize_ = -1, rDamp_ = -1, rIn_ = 1;
 
     double tgt_[NK], cur_[NK]; bool isSm_[NK];
-    double smC_ = 0, gC_ = 0, cFast_ = 0, pm_ = 1;
+    double smC_ = 0, gC_ = 0, cFast_ = 0, wasC_ = 1, pm_ = 1;
     int ms_[16], mt_[16]; double ma_[16]; int mx_[16][2]; double mxa_[16]; int nmx_ = 0, us_ = 0;
     double mg_[kMg * 3]; int mgN_ = 0;
     V pool_[kPool];

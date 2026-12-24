@@ -72,13 +72,13 @@ void compPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   c->clipRect(SkRect::MakeXYWH(B.L, B.T, B.S, B.S));
   area(c, made, B.L, B.L + B.S, B.T + B.S, down(B.T, B.T + B.S, withAlpha(col, .30f), withAlpha(col, .02f)), stroke(col, 2));
   c->restore();
-  text(c, a, "LEVEL", B.L, 13, col, 8.5f, 0, true);
+  text(c, a, "Level", B.L, 13, col, 9.5f, 0, true);
   text(c, a, "in \xE2\x86\x92", B.L + B.S, B.T + B.S + 10, white(.32f), 8, 2);
   text(c, a, "\xE2\x86\x91 out", B.L + 3, B.T + 10, white(.32f), 8);
   text(c, a, fmt("%.1f : 1", B.ratio), B.L + B.S, 13, white(.5f), 9, 2);
   // ---- how it reacts to a hit: the gain it takes away over time
   const float mid = B.tT + 16, floor = B.tB - 4;
-  text(c, a, "REACTION", B.tL, 13, kAmber, 8.5f, 0, true);
+  text(c, a, "Reaction", B.tL, 13, kAmber, 9.5f, 0, true);
   hline(c, mid, B.tL, B.tR, stroke(white(.12f), 1));
   for (double t : {10., 100., 1000.}) {
     vline(c, B.tx(t), mid, floor + 4, stroke(white(.05f), 1));
@@ -168,7 +168,7 @@ void echoPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   V v{a.d, a.s};
   EchoBox E(a.d, v, z);
   const SkColor col = a.col;
-  text(c, a, "REPEATS", E.L, 13, col, 8.5f, 0, true);
+  text(c, a, "Repeats", E.L, 13, col, 9.5f, 0, true);
   text(c, a, (E.synced() ? E.sync + " note" : msText(E.time)) + " \xC2\xB7 " + pct(E.fb * 100) + " back" + (E.ping ? " \xC2\xB7 left, right" : ""), E.L + 52, 13, white(.5f), 9);
   hline(c, E.B, E.L, E.R, stroke(white(.12f), 1));
   for (double t : {.25, .5, 1., 2.}) {
@@ -191,7 +191,7 @@ void echoPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     if (E.ping && n <= 8) text(c, a, n % 2 ? "L" : "R", X + lean, E.y(std::min(1., level)) - 4, white(.45f), 7, 1);  // ping-pong: left first
   }
   // ---- the band the repeats keep
-  text(c, a, "TONE", E.L, E.fT - 4, kTone, 8.5f, 0, true);
+  text(c, a, "Tone", E.L, E.fT - 4, kTone, 9.5f, 0, true);
   text(c, a, hzText(E.lo) + " to " + hzText(E.hi), E.R, E.fT - 4, white(.5f), 9, 2);
   c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(E.L, E.fT, E.R, E.fB), 3, 3), fill(white(.04f)));
   SkPathBuilder p;
@@ -260,7 +260,7 @@ struct SpaceBox {
 };
 
 void toneBand(SkCanvas* c, const PicArgs& a, float L, float R, float fT, float fB, double lo, double hi, const char* name) {
-  text(c, a, name, L, fT - 4, kTone, 8.5f, 0, true);
+  text(c, a, name, L, fT - 4, kTone, 9.5f, 0, true);
   text(c, a, hzText(lo) + " to " + hzText(hi), R, fT - 4, white(.5f), 9, 2);
   c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(L, fT, R, fB), 3, 3), fill(white(.04f)));
   SkPathBuilder p;
@@ -279,7 +279,7 @@ void spacePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   V v{a.d, a.s};
   SpaceBox S(a.d, v, z);
   const SkColor col = a.col;
-  text(c, a, "TAIL", S.L, 13, col, 8.5f, 0, true);
+  text(c, a, "Tail", S.L, 13, col, 9.5f, 0, true);
   text(c, a, S.frozen ? std::string("held") : msText(S.decay) + " \xC2\xB7 after " + msText(S.pre), S.L + 30, 13, white(.5f), 9);
   hline(c, S.B, S.L, S.R, stroke(white(.12f), 1));
   for (double t : {.1, 1., 10.}) {
@@ -304,7 +304,7 @@ void spacePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     p.lineTo(S.x(t), S.y(S.frozen ? -3 : -3 - 57 * u));
   }
   area(c, p, x0, x1, S.B, down(S.T, S.B, withAlpha(col, .34f), withAlpha(col, .03f)), stroke(col, 2));
-  toneBand(c, a, S.L, S.R, S.fT, S.fB, S.lo, S.hi, "TAIL TONE");
+  toneBand(c, a, S.L, S.R, S.fT, S.fB, S.lo, S.hi, "Tail tone");
 }
 
 void spaceHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
@@ -369,7 +369,7 @@ void keyRoomPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& u) {
   V v{a.d, a.s};
   const KeyRow g(z);
   const KeptKey k = keptKey(v);
-  const float x = g.L + text(c, a, "KEEPS", g.L, g.T - 5, a.col, 8.5f, 0, true) + 6;
+  const float x = g.L + text(c, a, "Keeps", g.L, g.T - 5, a.col, 9.5f, 0, true) + 6;
   text(c, a, k.says, x, g.T - 5, white(.6f), 9);
   static const char* const kLetter[12] = {"C", "", "D", "", "E", "F", "", "G", "", "A", "", "B"};
   for (int i = 0; i < 12; ++i) {
@@ -443,7 +443,7 @@ void clipPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   hline(c, B.y(B.ceil), B.L, B.L + B.W, stroke(withAlpha(kAmber, .6f), 1, true, 3, 3));
   area(c, line, B.L, B.L + B.W, B.T + B.H, down(B.T, B.T + B.H, withAlpha(col, .28f), withAlpha(col, .02f)), stroke(col, 2));
   c->restore();
-  text(c, a, "LEVEL", B.L, 13, col, 8.5f, 0, true);
+  text(c, a, "Level", B.L, 13, col, 9.5f, 0, true);
   text(c, a, fmt("+%.1f dB into %.1f dB", B.gain, B.ceil), B.L + 38, 13, white(.5f), 9);
   text(c, a, "in \xE2\x86\x92", B.L + B.W, B.T + B.H + 11, white(.32f), 8, 2);
   text(c, a, "cut", B.x(-2), B.y(std::min(6., B.ceil + 4)) + 3, withAlpha(kAmber, B.gain > .5 ? .7f : 0), 8, 2);
@@ -489,9 +489,9 @@ struct SatBox {
 void satPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   V v{a.d, a.s};
   SatBox S(v, z);
-  static const char* nm[3] = {"LOW", "MID", "HIGH"};
+  static const char* nm[3] = {"Low", "Mid", "High"};
   static const char* mk[3] = {"m1", "m2", "m3"};
-  text(c, a, "DRIVE PER BAND", S.L, 13, a.col, 8.5f, 0, true);
+  text(c, a, "Drive per band", S.L, 13, a.col, 9.5f, 0, true);
   hline(c, S.B, S.L, S.R, stroke(white(.12f), 1));
   for (int i = 0; i < 3; ++i) {
     const float l = S.left(i) + 2, r = S.right(i) - 2, mid = (l + r) / 2;
@@ -501,7 +501,7 @@ void satPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     hline(c, top, l, r, stroke(kBand[i], 2));
     hline(c, S.ly(S.lv[i]), mid - 9, mid + 9, stroke(white(.75f), 1.5f));
     if (r - l > 30) {
-      text(c, a, nm[i], mid, S.T - 5, kBand[i], 8, 1, true);
+      text(c, a, nm[i], mid, S.T - 5, kBand[i], 9, 1, true);
       std::string m = v.text(mk[i], "tube");
       if (!m.empty()) m[0] = (char)std::toupper((unsigned char)m[0]);
       text(c, a, m, mid, S.B + 11, white(.45f), 8.5f, 1);

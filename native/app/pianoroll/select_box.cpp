@@ -33,9 +33,10 @@ struct BarSlider : Slider {
 struct BarFace : View {
   void paint(SkCanvas* c, const Ctx&) override {
     const SkRect b = bounds();
-    c->drawRRect(SkRRect::MakeRectXY(b.makeOffset(0, 2), 9, 9), fillP(0x4d000000));
-    c->drawRRect(SkRRect::MakeRectXY(b, 9, 9), fillP(pageC(0xff15181f)));
-    c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 8.5f, 8.5f), picStroke(pageC(0x33ffffff), 1));
+    const float r = cardCorner(9);
+    c->drawRRect(SkRRect::MakeRectXY(b.makeOffset(0, 2), r, r), fillP(0x4d000000));
+    c->drawRRect(SkRRect::MakeRectXY(b, r, r), fillP(pageC(0xff15181f)));
+    c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), r - 0.5f, r - 0.5f), picStroke(pageC(0x33ffffff), 1));
     for (float x : lines) c->drawRect(SkRect::MakeXYWH(x, 8, 1, b.height() - 16), fillP(pageC(0x24ffffff)));
   }
   bool pointer(const PointerEvent& e, SkPoint) override { return e.kind == PointerEvent::Down; }
@@ -64,7 +65,7 @@ SelectBar::SelectBar(PianoRoll* r) : fR(r) {
     k->tip = t;
     return k;
   };
-  quant = key(Ic::Quantize, "Quantize", "Quantize the selected notes with the grid, strength and swing of TIMING", [r] { r->quantize(); });
+  quant = key(Ic::Quantize, "Quantize", "Quantize the selected notes with the grid, strength and swing of Timing", [r] { r->quantize(); });
   quant->bare(false);
   quant->cmd = "note.quantize";
   quant->join = NoteKey::Left;

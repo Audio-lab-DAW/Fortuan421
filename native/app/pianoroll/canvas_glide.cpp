@@ -190,7 +190,7 @@ void PrCanvas::meshGlide(NoteMesh& m, const pr::Note& n, SkColor fill, SkColor e
       const float cx = std::clamp(x, l, q), my = (t + bt) / 2;
       et = lit(edge, lamp, std::min(1.f, lightAt(lamps, lampsN, cx, t, 0, -1, kReach) * 1.6f));
       eb = lit(edge, lamp, std::min(1.f, lightAt(lamps, lampsN, cx, bt, 0, 1, kReach) * 1.6f));
-      in = cap ? lit(edge, lamp, std::min(1.f, lightAt(lamps, lampsN, cx, my, x < (l + q) / 2 ? -1.f : 1.f, 0, kReach) * 1.6f)) : lit(fill, lamp, lightAt(lamps, lampsN, cx, my, 0, 0, kReach * 0.75f) * kBodyLight);
+      in = cap ? lit(edge, lamp, std::min(1.f, lightAt(lamps, lampsN, cx, my, x < (l + q) / 2 ? -1.f : 1.f, 0, kReach) * 1.6f)) : fill;
     }
     const SkColor cs[8] = {SkColorSetA(et, 0), et, et, in, in, eb, eb, SkColorSetA(eb, 0)};
     for (int j = 0; j < 8; ++j) {
@@ -264,14 +264,14 @@ void PrCanvas::drawGlideDots(SkCanvas* c, const Ctx& x) {
       c->drawCircle(p, R, ring);
     }
     if (i != one) continue;
-    const SkFont f = x.text.inter(700, 9.5f);
+    const SkFont f = x.text.inter(600, 9.5f);
     SkRect before = SkRect::MakeEmpty();
     for (int k = 0; k < (int)g.size(); ++k) {
       const double v = g[(size_t)k].v, prev = k ? g[(size_t)k - 1].v : 0;
       if (v == prev || v == 0) continue;
       const std::string s = semis(v);
       const SkPoint p = glideDot(n, k);
-      const float w = utf8::width(f, s) + 10, h = 14, H = noteRect(n).height() / 2, away = std::max(H, R + 1) + 4;
+      const float w = utf8::digitsWidth(f, s) + 10, h = 14, H = noteRect(n).height() / 2, away = std::max(H, R + 1) + 4;
       const bool up = k ? v > prev : g.size() > 1 && v > g[1].v;  // on the outer side of the bend
       float y = up ? p.y() - away - h : p.y() + away;
       if (y < RUL + 1) y = p.y() + away;
@@ -282,7 +282,7 @@ void PrCanvas::drawGlideDots(SkCanvas* c, const Ctx& x) {
       SkPaint face = fillP(amber);
       face.setAntiAlias(true);
       c->drawRoundRect(b, h / 2, h / 2, face);
-      utf8::draw(c, s, b.left() + 5, b.centerY() + 3.4f, f, fillP(!fR->inClip && x.th.light ? SK_ColorWHITE : 0xff1d1604));
+      utf8::drawDigits(c, s, b.left() + 5, b.centerY() + 3.4f, f, fillP(!fR->inClip && x.th.light ? SK_ColorWHITE : 0xff1d1604));
     }
   }
   if (fG == G::Bend && fIdx < 0 && fMoved) {  // drawn towards a note, not there yet

@@ -57,10 +57,12 @@ class LookTile : public View {
   float fLevel = -1;  // where it stands (-1 = no demo)
 };
 
-// a channel strip (or the Master) as a picture with a name beside each part: a click shows or hides that part
+// a channel strip (or the Master) as a picture; a thin line leads from each part to its tick box and its name: a click
+// anywhere on that line shows or hides the part. The channel is drawn as the Mixer shows it now (its picture, stereo
+// picture, fader design, effect tiles, the name on top or at the foot).
 class ChannelMap : public View {
  public:
-  ChannelMap(MixBind b, bool master, float w);
+  ChannelMap(MixBind b, bool master, float w, float tight = 1);  // tight < 1: lower rows
   struct Part { std::string id, name, look, tip; float h; };
   const std::vector<Part>& parts() const { return fParts; }
   SkRect partRect(int i) const;  // local
@@ -74,6 +76,7 @@ class ChannelMap : public View {
 
  private:
   int at(SkPoint p) const;
+  std::vector<int> order() const;  // from top to bottom
   void turn(int i) { fB.set(fParts[i].id, fB.on(fParts[i].id) ? "0" : "1"); invalidate(); }
   MixBind fB;
   bool fMaster;
@@ -84,13 +87,37 @@ class ChannelMap : public View {
 // a section's title, with what is chosen now on its right
 View* lookHead(View* to, const std::string& title, std::function<std::string()> now = {});
 
+// a drop-down: what is chosen as a picture and a name, and an arrow. It opens a part of the window it is in, it is no menu
+// of its own. Without a look it is a small one, only its name and the arrow.
+class LookDrop : public View {
+ public:
+  LookDrop(std::string said, std::function<void()> click);
+  std::function<std::string()> look, name;  // name: empty = what it is called itself
+  std::function<bool()> open;
+  void paint(SkCanvas* c, const Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool key(const KeyEvent& e) override;
+  bool canFocus() const override { return true; }
+  void hoverChanged() override { invalidate(); }
+  std::string describe() const override { return fSaid + " drop-down"; }
+
+ private:
+  std::string fSaid;
+  std::function<void()> fClick;
+  bool fDown = false;
+};
+
+// a choice of a few short words side by side, the chosen one filled; every word is a view that says its name
+View* addSegments(View* to, const MixBind& b, const std::string& id, const std::vector<std::pair<std::string, std::string>>& options, const std::string& tip);
+
 // rows of tiles, the same in both places
 View* tileRow(View* to);
 LookTile* addSwitch(View* row, const MixBind& b, const std::string& id, const std::string& look, const std::string& name, const std::string& tip, float w = 74);
 LookTile* addChoice(View* row, const MixBind& b, const std::string& id, const std::string& value, const std::string& look, const std::string& name, const std::string& tip, float w = 74);
 void addLevelTiles(View* to, const MixBind& b, float w = 74);    // the speed, peak hold, the Level meters view
 void addPictureTiles(View* to, const MixBind& b, const std::string& id, float w = 62, bool halves = true);
-void addFaderTiles(View* to, const MixBind& b, float w = 36);
+void addFaderTiles(View* to, const MixBind& b, float w = 36, bool named = false);
+void addScopeTiles(View* to, const MixBind& b, float w);         // the eight stereo pictures
 std::string pictureName(const std::string& value);   // of mixer.picture
 std::string speedName(const std::string& value);     // of mixer.meterBallistics
 

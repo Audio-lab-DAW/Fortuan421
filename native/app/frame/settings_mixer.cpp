@@ -19,17 +19,24 @@ class MixerPage : public View {
   MixerPage(Prefs& p, const std::function<View*(View*, const SettingRow&)>& addRow) : fP(p) {
     gap(14);
     MixBind b;
-    b.get = [&p](const std::string& id) {
+    b.get = [this, &p](const std::string& id) {
+      if (id == "pic.on") {  // the small channel's Picture: None is the picture switched off
+        const std::string v = p.text("mixer.picture");
+        if (v != "0") fPic = v;
+        return std::string(v == "0" ? "0" : "1");
+      }
       const Json v = p.get(id);
       if (v.type == Json::Bool) return std::string(v.boolean() ? "1" : "0");
       return v.type == Json::Str ? v.str() : v.dump();
     };
-    b.set = [&p](const std::string& id, const std::string& v) {
+    b.set = [this, &p](const std::string& id, const std::string& v) {
+      if (id == "pic.on") { p.set("mixer.picture", Json(v == "1" ? fPic : std::string("0"))); return; }
       const Json was = p.get(id);
       p.set(id, was.type == Json::Bool ? Json(v == "1") : was.type == Json::Str ? Json(v) : Json(std::atof(v.c_str())));
     };
-    b.changed = [&p](const std::string& id) { return !p.isDefault(id); };
-    b.menu = [this](const std::string& id, SkPoint at) {
+    b.changed = [&p](const std::string& id) { return id == "pic.on" ? p.text("mixer.picture") == "0" : !p.isDefault(id); };
+    b.menu = [this](const std::string& part, SkPoint at) {
+      const std::string id = part == "pic.on" ? "mixer.picture" : part;
       ui::MenuItem m;
       m.label = "Put back to the default";
       m.disabled = fP.isDefault(id);
@@ -47,16 +54,16 @@ class MixerPage : public View {
     left->gap(14);
     View* c = card("A channel shows", {}, left);
     c->tip = "Click a part to show or hide it";
-    c->add<ChannelMap>(b, false, 250.f);
+    c->add<ChannelMap>(b, false, 262.f);
     c = card("The Master shows", {}, left);
-    c->add<ChannelMap>(b, true, 250.f);
+    c->add<ChannelMap>(b, true, 262.f);
     View* col = two->add<View>();
     col->gap(14).grow(1).shrink(1);
     YGNodeStyleSetFlexBasis(col->node(), 330);
     YGNodeStyleSetMinWidth(col->node(), 330);
     addStripSection(col, "mixer", "Levels", {"mixer.meterBallistics", "mixer.peakHold", "mixer.levelWells"}, p, addRow);
     addStripSection(col, "mixer", "Channels",
-                    {"mixer.pinMaster", "mixer.clipFlash", "mixer.groupBand", "mixer.effectSigns", "mixer.panControl", "mixer.stereoPicture", "mixer.compact", "mixer.stripPx", "mixer.masterPx", "mixer.faderPx"}, p, addRow);
+                    {"mixer.pinMaster", "mixer.clipFlash", "mixer.groupBand", "mixer.names", "mixer.tileLook", "mixer.panControl", "mixer.stereoPicture", "mixer.compact", "mixer.stripPx", "mixer.masterPx", "mixer.faderPx"}, p, addRow);
     addStripSection(col, "mixer", "Sends", {"mixer.sendMode", "mixer.sendsOnOpen"}, p, addRow);
     c = card("Picture above the fader", [text] { return pictureName(text("mixer.picture")); }, col);
     addPictureTiles(c, b, "mixer.picture", 58);
@@ -79,6 +86,7 @@ class MixerPage : public View {
   }
   Prefs& fP;
   int fObs = 0;
+  std::string fPic = "2";  // the picture that comes back when the small channel's Picture is switched on again
 };
 
 }  // namespace
