@@ -159,7 +159,7 @@ class PictureView : public ui::View {
   PicUi& ui() { return fUi; }
   std::function<void()> onSteps;  // Arpeggiator: a step's bar (loudness) or its transpose under it was dragged
   void paint(SkCanvas* c, const ui::Ctx& x) override;
-  Cursor cursorAt(SkPoint, uint32_t) const override { return fDrag ? Cursor::Grabbing : fD.type == "eq" || fPair.x || fPair.y ? Cursor::Cross : Cursor::None; }
+  Cursor cursorAt(SkPoint p, uint32_t) const override { return fDrag ? Cursor::Grabbing : turnsAt(p) ? Cursor::Grab : fD.type == "eq" || fPair.x || fPair.y ? Cursor::Cross : Cursor::None; }
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void hoverChanged() override;
@@ -199,6 +199,7 @@ class PictureView : public ui::View {
   void sent(const std::vector<std::string>& keys);
   const InstPic* fInst = nullptr;
   double tail() const;
+  const char* turnsAt(SkPoint p) const;  // a drag there turns the picture itself
   Moving fMove;
   StillCopy fStill;
   int fPaints = 0;

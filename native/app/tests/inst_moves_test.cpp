@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "arrange/arrange.h"
+#include "cast_sample.h"
 #include "core/app_core.h"
 #include "devices/catalog.h"
 #include "devices/dock.h"
@@ -123,7 +124,16 @@ int main(int argc, char** argv) {
   int at = 0, moved = 0;
   double worst = 0;
   std::string worstOf;
+  // Ballistic twice: with a table, then with a recorded sound of 64 cycles that it travels through
+  giveTestCast();
+  std::vector<std::pair<const dev::DeviceDef*, bool>> all;
   for (auto& d : dev::Catalog::get().instruments()) {
+    all.push_back({&d, false});
+    if (d.type == "venom") all.push_back({&d, true});
+  }
+  for (auto& [def, cast] : all) {
+    const dev::DeviceDef& d = *def;
+    const std::string name = cast ? d.type + "-cast" : d.type;
     const dev::InstPic* ip = dev::instPic(d.type);
     if (!ip && d.type != "grid") continue;
     if (at++ % parts != part || (!only.empty() && only != d.type)) continue;
@@ -133,49 +143,51 @@ int main(int argc, char** argv) {
     for (int i = 0; i < 8; ++i) notes += std::string(i ? "," : "") + "{\"s\":" + std::to_string(i * .5) + ",\"l\":0.4,\"p\":" + std::to_string(low + (i * 5) % 12) + ",\"v\":0.9}";
     Value t = parse("{\"id\":\"t1\",\"name\":\"T\",\"kind\":\"inst\",\"color\":\"#7a8bff\",\"vol\":0.8,\"pan\":0,\"fx\":[],\"sends\":{},\"lanes\":[],"
                     "\"clips\":[{\"id\":\"c1\",\"name\":\"C\",\"start\":0,\"len\":4,\"off\":0,\"notes\":[" + notes + "]}]}");
-    const std::string file = out + "/m-" + d.type + ".421";
+    const std::string file = out + "/m-" + name + ".421";
+    Value inst = dev::newInst(d);
+    if (cast) for (auto& [k, x] : {std::pair<const char*, double>{"acn", 1}, {"aco", 2}}) inst = fm::objWith(inst, fm::key(k), Value::num(x));
     {
       song::Song s;
-      s.openValue(fm::objWith(parse("{\"bpm\":120,\"master\":0}"), fm::key("tracks"), fm::makeArr({fm::objWith(t, fm::key("inst"), dev::newInst(d))})), "Moves");
+      s.openValue(fm::objWith(parse("{\"bpm\":120,\"master\":0}"), fm::key("tracks"), fm::makeArr({fm::objWith(t, fm::key("inst"), inst)})), "Moves");
       std::string err;
-      check(s.save(file, err), d.type + ": the song is saved " + err);
+      check(s.save(file, err), name + ": the song is saved " + err);
     }
     const bool ok = app->openSong(file);
     while (ok && app->tabCount() > 1 && app->closeTab(app->tab() ? 0 : 1)) {}
-    check(ok, d.type + ": opens");
+    check(ok, name + ": opens");
     app->showArrangement(true);
     app->showDevices(true);
     app->arrangement()->selectTrack(0);
     settle(.6);
     dev::DevicePanel* p = app->devicesDock()->chain()->panel("inst");
-    check(p != nullptr, d.type + ": its panel shows");
+    check(p != nullptr, name + ": its panel shows");
     if (!p) continue;
     dev::PictureView* pic = p->picture();
     dev::GridView* grid = p->grid();
     auto moves = [&] { return grid ? grid->movePaints : pic->movePaints; };
     auto stills = [&] { return grid ? grid->stillPaints() : pic->stillPaints(); };
     auto moving = [&] { return grid ? grid->moving() : pic->moving(); };
-    check(!moving() && moves() == 0, d.type + ": still before the song plays");
-    shot(pic, d.type + "-still");
+    check(!moving() && (cast || moves() == 0), name + ": still before the song plays");
+    shot(pic, name + "-still");
     const auto rest = look(pic);
-    check(inked(rest) > (d.type == "drums" ? .01 : .004), d.type + ": something is on the resting picture");
+    check(inked(rest) > (d.type == "drums" ? .01 : .004), name + ": something is on the resting picture");
     if (d.type == "perc") check(SkColorGetG(rest.getColor(rest.width() / 2, (int)(rest.height() * .55f))) > 90, "perc: its bar is there at rest");
     auto* arr = app->arrangement();
     arr->play(0);
     const bool began = settle(3, moving);
-    check(began, d.type + ": begins to move when its notes sound");
-    check(settle(1, [&] { return !same(rest, look(pic)); }), d.type + ": what one sees changes");
+    check(began, name + ": begins to move when its notes sound");
+    check(settle(1, [&] { return !same(rest, look(pic)); }), name + ": what one sees changes");
     settle(.2);
     const int s0 = stills(), m0 = moves();
     const double a = clock();
     settle(.55);
-    shot(pic, d.type + "-moving");
+    shot(pic, name + "-moving");
     settle(.12);
-    shot(pic, d.type + "-moving2");
+    shot(pic, name + "-moving2");
     settle(.43);
     const double fps = (moves() - m0) / (clock() - a);
-    check(moves() - m0 >= 8 && fps < 32, d.type + ": moves up to 30 times a second (" + std::to_string(fps) + ")");
-    check(stills() == s0, d.type + ": the parts that stand still are painted once (" + std::to_string(stills() - s0) + " more)");
+    check(moves() - m0 >= 8 && fps < 32, name + ": moves up to 30 times a second (" + std::to_string(fps) + ")");
+    check(stills() == s0, name + ": the parts that stand still are painted once (" + std::to_string(stills() - s0) + " more)");
     // what one frame of the picture alone costs, drawn by the processor at twice the points
     auto big = SkSurfaces::Raster(SkImageInfo::MakeN32Premul((int)pic->bounds().width() * 2, (int)pic->bounds().height() * 2, SkColorSpace::MakeSRGB()));
     big->getCanvas()->scale(2, 2);
@@ -188,27 +200,27 @@ int main(int argc, char** argv) {
     };
     cost(1);
     const double ms = moving() ? cost(20) : 0;
-    if (ms > worst) { worst = ms; worstOf = d.type; }
+    if (ms > worst) { worst = ms; worstOf = name; }
     // stop: it rings out, then nothing is drawn any more
     if (arr->playing()) arr->togglePlay();
     const bool ends = settle(8, [&] { return !moving(); });
-    check(ends, d.type + ": stands still after the song stopped");
+    check(ends, name + ": stands still after the song stopped");
     settle(.1);
     const int m1 = moves(), s1 = stills();
     settle(.3);
-    check(moves() == m1 && stills() == s1, d.type + ": and draws nothing then");
+    check(moves() == m1 && stills() == s1, name + ": and draws nothing then");
     if (!moved) {  // the lightest look: nothing moves
       dev::Heard::motion = false;
       const int m2 = moves();
       arr->play(0);
       settle(.8);
-      check(!moving() && moves() == m2, d.type + ": stays still in the lightest look");
+      check(!moving() && moves() == m2, name + ": stays still in the lightest look");
       if (arr->playing()) arr->togglePlay();
       settle(.3);
       dev::Heard::motion = true;
     }
-    if (began) check(same(rest, look(pic)), d.type + ": and looks as before the song");
-    std::printf("%-9s moving %.2f ms  still %.2f ms  %.0f a second\n", d.type.c_str(), ms, cost(5), fps);
+    if (began) check(same(rest, look(pic)), name + ": and looks as before the song");
+    std::printf("%-10s moving %.2f ms  still %.2f ms  %.0f a second\n", name.c_str(), ms, cost(5), fps);
     std::fflush(stdout);
     ++moved;
   }
