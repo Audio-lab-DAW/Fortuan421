@@ -1300,6 +1300,21 @@ void stopHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
                      [S](DeviceState& s, SkPoint p, SkPoint) { s.v["stop"] = clampd(std::round(S.ms(p.x())), S.lo_, S.hi_); }));
 }
 
+// the engine tells {is it on now, the tape's speed}: the dot runs down the curve with the tape, amber is the speed it has lost
+bool stopTold(const std::vector<float>& r) { return r.size() >= 2 && r[0] > .5f && r[1] != 0; }
+void stopMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  const StopBox S(a.d, V{a.d, a.s}, z);
+  LiveKept& k = liveKept(a);
+  if (k.v.empty() || a.heard->now - k.t > .2) k.v = {a.heard->now};  // when it came on
+  k.t = a.heard->now;
+  const double speed = a.heard->rep(1);
+  if (S.fx == "tape") return liveSpot(c, S.x(S.stop * (1 - std::sqrt(clampd(speed, 0, 1)))), S.y(1), S.y(speed));
+  float x = S.x(std::fmod((a.heard->now - k.v[0]) * 1000, 2200));
+  if (speed < 0) x = S.L + S.R - x;  // backwards
+  const float y = S.y(std::fabs(speed));
+  liveSpot(c, x, std::min(y, S.y(1)) == y ? y : S.y(1), y);
+}
+
 // ================================================================================================= Bounce Delay
 // Every bounce at its real time and level (dev_dly2.h, BounceDelay::taps): the gaps shrink like a falling ball's,
 // the Fade lowers each one a little more, the pan sweep carries them from one side to the other.
@@ -2005,6 +2020,27 @@ void prismHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicU
   h.reach = 9;
   o.push_back(h);
 }
+
+// The engine tells how late each of 32 places is right now (the Sweep moves them), then how loud it is before and after. What
+// comes out at a place went in that much earlier: a hit runs along the curve as a light, from the first frequencies to the last.
+bool prismTold(const std::vector<float>& r) { return r.size() >= 34 && (r[32] > -70 || r[33] > -70); }
+void prismMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  const PrismBox M(a.d, V{a.d, a.s}, z);
+  constexpr int kPlaces = 32, kFine = 3;
+  const Past& p = past(a, M.win / 1000 + .1, a.heard->rep(32, -120) + 6);
+  SkPoint was{0, 0};
+  double wasLit = 0;
+  for (int i = 0; i <= (kPlaces - 1) * kFine; ++i) {
+    const int j = std::min(i / kFine, kPlaces - 2);
+    const double u = (double)i / kFine - j, ms = a.heard->rep((size_t)j) * (1 - u) + a.heard->rep((size_t)j + 1) * u;
+    const SkPoint q{M.L + (M.R - M.L) * i / ((kPlaces - 1) * kFine), M.y(ms)};
+    const double lit = p.lit(ms / 1000);
+    if (const float now = (float)std::max(lit, wasLit); i && now > .02f) c->drawLine(was, q, stroke(white(.25f + .7f * now), 1.2f + 2.2f * now));
+    was = q;
+    wasLit = lit;
+  }
+}
+double prismWaits(const DeviceDef& d, const DeviceState& s) { return PrismBox(d, V{d, s}, SkSize::Make(236, 202)).most / 1000 + .1; }
 
 // ================================================================================================= Drawn curves
 // LFO Shaper, Volume Shaper and Multi Shaper: the curve itself, one cycle wide, as the engines read it (dev_lfosh.h
@@ -2758,6 +2794,9 @@ void moreFxPics(std::map<std::string, InstPic>& o) {
   o["blur"].waits = blurWaits;
   o["clouds"].waits = cloudWaits;
   shows("dbus", busTold, busMove);
+  shows("prism", prismTold, prismMove);
+  o["prism"].waits = prismWaits;
+  shows("tstop", stopTold, stopMove);
   InstPic curve{236, shapePaint, shapeHandles};  // an editor: a press beside a point takes nothing along
   curve.twice = shapeTwice;
   curve.tap = stripTap;

@@ -86,6 +86,18 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
     return r;
   }
   for (const char* adds : {"delay", "tdelay", "etape", "bdelay", "blur", "clouds", "reverb", "hall", "conv"}) if (type == adds) return {lin / 3, lin};  // what it adds, what goes in
+  if (type == "prism") {  // 32 delays in ms, the level before and after in dB
+    std::vector<float> r(34, quiet ? -120.f : -8 - 12 * w);
+    for (size_t i = 0; i < 32; ++i) r[i] = 1.5f * (float)i * w;
+    return r;
+  }
+  if (type == "tstop") return {quiet ? 0.f : 1.f, w * w};
+  if (type == "bhole") {  // 24 levels in dB, 24 times how far fallen, then the flash, the loop in orbit, the radiation, the hits
+    std::vector<float> r(56, 0.f);
+    for (size_t i = 0; i < 24; ++i) { r[i] = quiet ? -120.f : -6 - 40 * w; r[24 + i] = 1 - w * (float)i / 24; }
+    r[48] = 1 - w; r[50] = w; r[51] = r[52] = quiet ? -120.f : -20; r[55] = std::floor((float)t);
+    return r;
+  }
   if (type == "kstone" || type == "snps") {
     std::vector<float> r(64, 0.f);
     const bool room = type == "kstone";

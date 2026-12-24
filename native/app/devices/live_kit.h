@@ -68,16 +68,17 @@ inline void liveBar(SkCanvas* c, float x, float base, float y, SkColor col) {
 }
 
 inline double litOf(double lin) { return clampd((dbOf(lin) + 48) / 48, 0, 1); }
-// once a frame; `keep`: as many seconds as the picture shows
-inline const Past& past(const PicArgs& a, double keep) {
+// once a frame; `keep`: as many seconds as the picture shows; `in`: how loud it is now, in dB
+inline const Past& past(const PicArgs& a, double keep, double in) {
   Past& p = liveKept(a).past;
   p.now = a.heard->now;
-  if (p.v.empty() || p.now > p.v.back().t) p.v.push_back({p.now, (float)dbOf(a.heard->rep(1))});
+  if (p.v.empty() || p.now > p.v.back().t) p.v.push_back({p.now, (float)in});
   size_t old = 0;
   while (old + 1 < p.v.size() && p.v[old + 1].t < p.now - keep) ++old;
   p.v.erase(p.v.begin(), p.v.begin() + (long)old);
   return p;
 }
+inline const Past& past(const PicArgs& a, double keep) { return past(a, keep, dbOf(a.heard->rep(1))); }
 inline bool addsTold(const std::vector<float>& r) { return r.size() >= 2 && (r[0] > kQuiet || r[1] > kQuiet); }
 // an echo's bar `r`, lit from its foot as far as the sound of `ago` seconds ago was loud
 inline void liveLight(SkCanvas* c, const Past& p, const SkRect& r, double ago, float alpha = .9f) {
