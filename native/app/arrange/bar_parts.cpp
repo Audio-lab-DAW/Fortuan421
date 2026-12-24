@@ -16,7 +16,6 @@ namespace fn::ui {
 namespace {
 constexpr float kRowGap = 4;  // between two parts of the bar
 constexpr float kFloat = 14;  // the least room between the floating part and the centre
-constexpr SkColor kGill = 0xfff2a7bd;  // the axolotl's gills
 float smooth(float t) { t = std::clamp(t, 0.f, 1.f); return t * t * (3 - 2 * t); }
 SkColor blend(SkColor a, SkColor b, float t) {
   auto m = [t](int x, int y) { return (int)std::lround(x + (y - x) * t); };
@@ -330,7 +329,7 @@ void AskButton::paint(SkCanvas* c, const Ctx& x) {
   c->drawPath(SkPath::Polygon({tail, 3}, true), fillP(face));
   SkColor ink = calmC(pageC(blend(0xffaab0c0, 0xfff4f6ff, t)));
   if (!enabled()) ink = withAlpha(ink, 0.4f);
-  const SkColor animal = x.th.flat && enabled() ? kGill : ink;  // the flat look: the axolotl in its own pink
+  const SkColor animal = x.th.flat && enabled() ? x.th.ink : ink;  // white (Ilja, 24 Dec 2026), the theme's writing colour: dark on a light theme
   const float cy = (top + bottom) / 2;
   const SkFont f = x.text.inter(600, 11.5f);
   if (!fGrows) {  // the word takes the axolotl's place
