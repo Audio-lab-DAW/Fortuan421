@@ -382,7 +382,16 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
 - **Markers**: `S.markers` = [{id, name, b, color}], flags above the sections; the row grows only when there are some.
 - **Lay out as a song** (`Song::layOutScenes`): Clips view button, `ses.layOut`. Every scene with loops, behind the song's
   end, each 4 / 8 / 16 / 32 bars (longer when a loop is), loops as repeat chains, a section per scene. Dock scenes stay out.
-- Insert several bars: `arr.insertSeveral`, or right-click the ruler.
+- **Insert silence** (`arrange/silence.{h,cpp}`, as Live's Create > Insert Silence): `time.silence` (menu Create), "Insert silence
+  here / before / after" on the ruler and on a section, `arr.insertSeveral`. How much: a number in bars, beats or seconds
+  (1:30 too), or as long as the range, the selected clips or the loop. Where: the playhead (the ruler's bar, the section's
+  edge), the range or the song's start. Every track moves (`editTime(0, ...)`). The gap has the time signature and tempo of
+  what comes before it, and seconds are counted at that tempo. `time.insert` (Cmd/Ctrl+I) with a range inserts at once, as
+  long as the range; without one it opens the window (it no longer falls back to the loop).
+- **A section's time** (its right-click menu): Cut, Copy, Duplicate, Delete time, Paste time after it; on an empty place Paste
+  time here. `ArrangeScreen::timeOfSection` runs `time.cut` / `time.copy` for the section. Cut and Copy time also keep the
+  sections, chords and markers in it (`Song::copyMarks`), Paste time puts them back (`pasteMarks`); tempo and time signature
+  changes stay out of the copy (Duplicate time takes them along).
 - Colours: `openSwatches` (`arrange/swatches.h`).
 - Test: `fortuan_native_arrtime_test` (ctest `arrtime`).
 - **Track name and colour** (`arrange/track_name.cpp`): Alt + double click the name in the header, the track menu, or `track.rename` /

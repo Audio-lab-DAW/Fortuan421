@@ -423,6 +423,54 @@ bool Song::moveBlock(double a, double b, double to, bool copy) {
   return relayTime(blockSegs(a, b, to, copy), copy ? "Copy section" : "Move section");
 }
 
+// Cut, copy and paste time: what lies on the song's own rows. Kept with beats from the start of the copied time
+TimeMarks Song::copyMarks(double a, double b) const {
+  TimeMarks m;
+  const Value R = value();
+  m.len = b - a;
+  auto spans = [&](const char* list, const char* sk, const char* lk, std::vector<Value>& out) {
+    for (const Value& v : items(R.get(list))) {
+      const double s = num(v.get(sk)), lo = std::max(s, a), hi = std::min(s + num(v.get(lk), 4), b);
+      if (hi - lo > 0.01) out.push_back(with(with(v, sk, N(r6(lo - a))), lk, N(r6(hi - lo))));
+    }
+  };
+  spans("sections", "start", "len", m.sections);
+  spans("chords", "b", "l", m.chords);
+  for (const Value& v : items(R.get("markers"))) if (const double x = num(v.get("b")); x >= a - 1e-6 && x < b - 1e-6) m.markers.push_back(with(v, "b", N(r6(x - a))));
+  return m;
+}
+
+// into empty time at..at + len that was made for it: a section that runs over that time ends there and goes on behind it
+bool Song::pasteMarks(const TimeMarks& m, double at) {
+  if (m.sections.empty() && m.chords.empty() && m.markers.empty()) return false;
+  fm::Tx t = tx("Paste time", false);
+  const Value R = t.root();
+  auto put = [&](const char* list, const char* sk, const char* lk, const std::vector<Value>& in) {
+    if (in.empty()) return;
+    std::vector<Value> out;
+    for (const Value& v : items(R.get(list))) {
+      const double s = num(v.get(sk)), e = lk ? s + num(v.get(lk), 4) : s;
+      if (!lk || e <= at + 1e-6 || s >= at + m.len - 1e-6) { out.push_back(v); continue; }
+      if (at - s > 0.01) out.push_back(with(v, lk, N(r6(at - s))));
+      if (e - at - m.len > 0.01) {
+        Value r = with(with(v, sk, N(r6(at + m.len))), lk, N(r6(e - at - m.len)));
+        if (at - s > 0.01 && r.find("id")) r = with(r, "id", Str(rid()));
+        out.push_back(r);
+      }
+    }
+    for (const Value& v : in) {
+      Value n = with(v, sk, N(r6(num(v.get(sk)) + at)));
+      out.push_back(v.find("id") ? with(n, "id", Str(rid())) : n);
+    }
+    std::stable_sort(out.begin(), out.end(), [&](const Value& x, const Value& y) { return num(x.get(sk)) < num(y.get(sk)); });
+    t.set(rootKey(list), fm::makeArr(std::move(out)));
+  };
+  put("sections", "start", "len", m.sections);
+  put("chords", "b", "l", m.chords);
+  put("markers", "b", nullptr, m.markers);
+  return t.commit();
+}
+
 // ------------------------------------------------------------------------------------------------ sections
 
 int Song::sectionAt(double beat) const {

@@ -270,7 +270,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Move clips later by a bigger step (4 times) |  | `clip.nudgeBig` |
 | Move clips later by the finest step (1/64 note) |  | `clip.nudgeFine` |
 | Move selected clips to the track below |  | `clip.moveToTrack` |
-| Insert time (empty gap the size of the range) | Cmd/Ctrl+I / Cmd/Ctrl+Shift+P (arrangement) | `time.insert` |
+| Insert silence (as long as the time range, else it asks how much) | Cmd/Ctrl+I / Cmd/Ctrl+Shift+P (arrangement) | `time.insert` |
 | Delete time (the range, closing the gap) | Cmd/Ctrl+Shift+Delete / Shift+Backspace (arrangement) | `time.delete` |
 | Duplicate time (the range, on every track) | Cmd/Ctrl+Shift+D (arrangement) | `time.duplicate` |
 | Insert an empty bar at the playhead |  | `arr.insertBars` |
@@ -294,6 +294,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Rename the section at the playhead… |  | `arr.secRename` |
 | Add a marker at the playhead |  | `arr.marker` |
 | Insert several bars at the playhead… |  | `arr.insertSeveral` |
+| Insert silence… |  | `time.silence` |
 | Rename the selected track |  | `track.rename` |
 | Colour of the selected track… |  | `track.colour` |
 | Marquee tool (time range) | 2 (arrangement) | `tool.range` |
@@ -736,4 +737,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-652 commands.
+653 commands.

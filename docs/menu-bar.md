@@ -77,7 +77,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Bounce (Ctrl+B) `edit.bounce`
 
 - Time
-  - Insert Time (a Gap the Size of the Range) (Ctrl+I / Ctrl+Shift+P) `time.insert`
+  - Insert Silence (as Long as the Range) (Ctrl+I / Ctrl+Shift+P) `time.insert`
   - Delete Time (the Range, Closing the Gap) (Ctrl+Shift+Delete / Shift+Backspace) `time.delete`
   - Duplicate Time (the Range, on Every Track) (Ctrl+Shift+D) `time.duplicate`
   - Cut Time (Ctrl+Shift+X) `time.cut`
@@ -116,6 +116,21 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Stop All Controllers `ctl.stopAll`
   - MPE Input `midi.mpe`
   - Pad and Key Pressure `midi.pressure`
+
+## Create
+
+- New Audio Track (Ctrl+T / Ctrl+Shift+A) `track.newAudio`
+- New Instrument Track (Ctrl+Shift+T / Ctrl+Shift+I) `track.newInstrument`
+- New Return Track (Ctrl+Alt+T) `track.newReturn`
+
+- Insert Silence… `time.silence`
+- Insert an Empty Bar at the Playhead `arr.insertBars`
+- Insert an Empty MIDI Clip (Ctrl+Shift+M) `clip.newMidi`
+- Audio File at the Playhead… `arr.placeAudio`
+
+- Add a Marker at the Playhead `arr.marker`
+- Add a Section at the Playhead… `arr.secAdd`
+- Add a Tempo Change at the Playhead `arrange.addTempo`
 
 ## Track
 

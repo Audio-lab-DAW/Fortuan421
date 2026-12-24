@@ -1253,7 +1253,7 @@ void testKeyWindow(Rig& r) {
   bool gone = false;
   for (auto& it : AppCore::menuItems(r.app->menusNow())) if (it.cmd == Command::Export) gone = it.key == Key::Unknown;
   check(gone, "Shortcuts: the menu bar follows");
-  // the menu bar: File, Edit, Track, Clip, Transport, Mix, View, Window, Help, the same list on the Mac and on Windows
+  // the menu bar: File, Edit, Create, Track, Clip, Transport, Mix, View, Window, Help, the same list on the Mac and on Windows
   int byId = 0, dead = 0, dead2 = 0, twice = 0, taken = 0;
   Command mixerItem = Command::None;
   const std::vector<Menu> bar = AppCore::menus(), now = r.app->menusNow();
@@ -1280,8 +1280,8 @@ void testKeyWindow(Rig& r) {
   }
   std::vector<std::string> titles;
   for (auto& m : bar) titles.push_back(m.title);
-  check(titles == std::vector<std::string>{"File", "Edit", "Track", "Clip", "Transport", "Mix", "View", "Window", "Help"},
-        "Menu bar: File, Edit, Track, Clip, Transport, Mix, View, Window, Help");
+  check(titles == std::vector<std::string>{"File", "Edit", "Create", "Track", "Clip", "Transport", "Mix", "View", "Window", "Help"},
+        "Menu bar: File, Edit, Create, Track, Clip, Transport, Mix, View, Window, Help");
   const bool mixer = R.find("view.mixer")->checked && R.find("view.mixer")->checked();
   r.app->command(mixerItem);  // Mix > Mixer
   r.settle();

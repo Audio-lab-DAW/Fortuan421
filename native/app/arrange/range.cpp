@@ -145,9 +145,13 @@ bool ArrangeScreen::rangeCopy(bool cut) {
   fRangeClip = std::make_unique<song::RangeData>(fSong->copyRange(rangeSel()));
   fRangeClipTop = rangeRows().front().track;
   fRangeClipAt = a;
+  fTimeMarks = {};
   if (cut && fSong->clearRange(rangeSel(), "Cut range")) edited(true);
   return true;
 }
+
+void ArrangeScreen::keepTimeMarks(double a, double b) { if (fSong) fTimeMarks = fSong->copyMarks(a, b); }
+bool ArrangeScreen::pasteTimeMarks(double at) { return fSong && fSong->pasteMarks(fTimeMarks, at); }
 
 double ArrangeScreen::rangeClipLen() const { return fRangeClip && !fRangeClip->empty() ? fRangeClip->len : 0; }
 
@@ -235,7 +239,9 @@ void ArrangeScreen::rangeMenu(SkPoint at) {
   MenuItem all;
   all.label = "On every track";
   auto kid = [&](const char* l, std::function<void()> f, bool danger = false) { MenuItem m; m.label = l; m.run = std::move(f); m.danger = danger; all.kids.push_back(std::move(m)); };
-  kid("Insert empty time here", [this, a, b] { if (fSong->editTime(0, a, b)) edited(true); });
+  kid("Cut this time", [this] { if (runCmd) runCmd("time.cut"); });
+  kid("Copy this time", [this] { if (runCmd) runCmd("time.copy"); });
+  kid("Insert silence here", [this, a, b] { if (fSong->editTime(0, a, b)) edited(true); });
   kid("Duplicate this time", [this, a, b] { if (fSong->editTime(2, a, b)) edited(true); });
   kid("Make it a section…", [this, a, b] {
     askText(*window(), "New section", "Section " + std::to_string(fSong->sections.size() + 1), [this, a, b](const std::string& n) {
