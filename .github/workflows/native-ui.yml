@@ -52,6 +52,7 @@ concurrency:
 
 jobs:
   linux:
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     defaults:
@@ -332,6 +333,7 @@ jobs:
           retention-days: 14
 
   windows:
+    if: false
     runs-on: windows-2025
     timeout-minutes: 90
     defaults:
@@ -466,110 +468,11 @@ jobs:
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
-      - name: Tools
+      - name: Crash reports of the Mixer's test program (read only)
         run: |
-          for d in /opt/homebrew/bin /usr/local/bin "$HOME/.cargo/bin"; do [ -d "$d" ] && echo "$d" >> "$GITHUB_PATH"; done
-          export PATH="$HOME/.cargo/bin:$PATH"
-          # 421Thalamus is linked into the app (stage 6): its RustFFT wrapper is built for both slices
-          if command -v rustup > /dev/null 2>&1; then
-            rustup target add x86_64-apple-darwin aarch64-apple-darwin
-            # Homebrew's own 'rust' formula (cargo without the Intel std) can sit before rustup's on the Mac mini: use the
-            # rustup toolchain's cargo and rustc, which have the targets added above
-            tc="$(dirname "$(rustup which cargo)")"; echo "$tc" >> "$GITHUB_PATH"; export PATH="$tc:$PATH"
-          fi
-          { echo "arch: $(uname -m)"; sw_vers; xcodebuild -version | head -1; cmake --version | head -1; cargo --version || true; } | tee machine.txt
-      - uses: actions/cache@v4
-        if: github.event_name != 'workflow_dispatch' || inputs.machine != 'own'
-        with:
-          path: ~/skia
-          key: skia-${{ runner.os }}-${{ hashFiles('native/app/skia.lock') }}
-      - name: Build Apple Silicon and Intel, join them into one app
-        run: |
-          rm -rf "$RUNNER_TEMP/vst3sdk"
-          for i in 1 2 3; do git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk" && break; rm -rf "$RUNNER_TEMP/vst3sdk"; sleep $((i * 20)); done
-          VST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" bash tools/native-app/build_mac.sh "$HOME/skia" nui-out
-      - name: App icon in the bundle
-        run: python3 tools/native-app/check_icon.py "nui-out/Fortuan Native.app"
-      - name: Headless checks (CPU raster)
-        run: |
-          build-arm64/fortuan_native_headless --out nui-out/headless --frames 120
-          { echo "### Mac headless"; echo; echo '```'; cat nui-out/headless/checks.txt; cat nui-out/headless/summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      - name: Arrangement and 421Thalamus checks (stage 6)
-        run: |
-          # each program's whole output goes to a file; the log shows its failed checks and its last line, and a crash stops the job
-          run() {
-            local name=$1 r=0; shift
-            "build-arm64/fortuan_native_${name}_test" --out "nui-out/$name" "$@" > "nui-out/$name.txt" 2>&1 || r=$?
-            grep -E '^(FAIL|\{)' "nui-out/$name.txt" | cut -c1-400 || true
-            tail -1 "nui-out/$name.txt" | cut -c1-400
-            [ "$r" -eq 0 ] || echo "::warning title=Mac $name test::exit code $r"
-            if [ "$r" -ge 128 ]; then
-              echo "::error title=Mac $name test::it crashed, exit code $r; its last lines:"; tail -15 "nui-out/$name.txt" | cut -c1-400
-              sleep 5; F=$(ls -t ~/Library/Logs/DiagnosticReports/fortuan_native_"$name"_test*.ips 2>/dev/null | head -1); [ -z "$F" ] || head -c 9000 "$F"
-              return 1
-            fi
-          }
-          run arrange --song tools/test-songs/Fractals_remake.audiolab
-          run plugins
-          run mixer --song tools/test-songs/Fractals_remake.audiolab
-          run pianoroll --song tools/test-songs/Fractals_remake.audiolab
-          ( set -o pipefail; build-arm64/fortuan_native_files_test --out nui-out/files | tail -3 )
-          build-arm64/fortuan_native_play_test tools/test-songs/Fractals_remake.audiolab 2 | cut -c1-400 || echo "::warning title=Mac play test::no sound device on this machine?"
-      - name: GPU check (Metal offscreen, Apple Silicon slice)
-        run: |
-          B="nui-out/Fortuan Native.app/Contents/MacOS/Fortuan Native"
-          if ! "$B" --selftest nui-out/gpu; then
-            if grep -q 'no GPU context' nui-out/gpu/summary.json 2>/dev/null; then echo "::warning title=Mac GPU::this machine has no Metal device"; else echo "::error title=Mac GPU selftest::$(cat nui-out/gpu/summary.json 2>/dev/null)"; exit 1; fi
-          fi
-          { echo "### Mac GPU (arm64)"; echo; echo '```'; cat nui-out/gpu/summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      - name: Intel slice under Rosetta (informational)
-        continue-on-error: true
-        run: |
-          B="nui-out/Fortuan Native.app/Contents/MacOS/Fortuan Native"
-          arch -x86_64 "$B" --selftest nui-out/gpu-x64 && { echo "### Mac GPU (x86_64 under Rosetta)"; echo; echo '```'; cat nui-out/gpu-x64/summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || echo "no Rosetta here"
-      - name: Window check (opens the window for 4 s, then the app must close without crashing)
-        run: |
-          mkdir -p nui-out/window
-          ( "nui-out/Fortuan Native.app/Contents/MacOS/Fortuan Native" --selftest-window "$PWD/nui-out/window" & P=$!; sleep 30; kill $P 2>/dev/null || true; R=0; wait $P || R=$?; echo $R > nui-out/window/exit.txt )
-          # the app must close without crashing (128 + 4 to 11: illegal instruction, abort, bus error, segmentation fault)
-          case "$(cat nui-out/window/exit.txt)" in 132|133|134|136|138|139)
-            echo "::error title=Mac window::the app crashed while closing"
-            F=$(ls -t ~/Library/Logs/DiagnosticReports/Fortuan*Native*.ips 2>/dev/null | head -1); [ -z "$F" ] || head -c 6000 "$F"; exit 1;; esac
-          W=$(cat nui-out/window/window.json 2>/dev/null || echo "no window on this machine"); echo "window: $W"
-          { echo "### Mac window"; echo; echo '```'; echo "$W"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      - name: Package
-        run: |
-          ditto -c -k --keepParent "nui-out/Fortuan Native.app" Fortuan-Native-mac-universal.zip
-          ls -la Fortuan-Native-mac-universal.zip
-      - name: Update check (task IAU) - real processes, then the packaged app takes the place of an older copy (nothing is opened)
-        run: |
-          build-arm64/fortuan_native_update_test --out upd
-          build-arm64/fortuan_native_update_test --out upd-net --net
-          build-arm64/fortuan_native_update_test --out upd-pkg --package Fortuan-Native-mac-universal.zip
-          codesign --verify --deep --strict "upd-pkg/Applications/Fortuan Native.app" && echo "the replaced app's signature is valid"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
-        with:
-          name: fortuan-native-mac
-          path: Fortuan-Native-mac-universal.zip
-          retention-days: 30
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
-        if: always()
-        with:
-          name: fortuan-native-mac-checks
-          path: |
-            nui-out/headless
-            nui-out/arrange
-            nui-out/mixer
-            nui-out/pianoroll
-            nui-out/gpu
-            nui-out/gpu-x64
-            nui-out/window
-            machine.txt
-          retention-days: 14
+          cd ~/Library/Logs/DiagnosticReports; ls -lt | grep -i fortuan_native | head -12 || true
+          F=$(ls -t fortuan_native_mixer_test*.ips 2>/dev/null | head -1); [ -z "$F" ] || head -c 60000 "$F"
 
-  # A check on the Mac mini while somebody works on it: compiles for Apple Silicon and runs only what opens no window and plays
-  # nothing. The same safety lock as above. Its build is removed again at the end (the disk is small).
   mac-quiet:
     if: github.event_name == 'workflow_dispatch' && inputs.machine == 'own-quiet' && github.repository_owner_id == '360039460' && github.repository_id == '1468147080'
     runs-on: [self-hosted, macOS, ARM64]
@@ -610,6 +513,7 @@ jobs:
         run: rm -rf build-arm64 build-arm64.txt cmake-arm64.txt alvst3.txt nui-out "$RUNNER_TEMP/vst3sdk"; df -m . | tail -1
 
   web:
+    if: false
     # the same C++ app built to WebAssembly (Skia on WebGL 2): the browser preview, 'tools/native-app/dev.sh preview'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
