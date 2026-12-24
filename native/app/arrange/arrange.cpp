@@ -167,6 +167,7 @@ void ArrangeScreen::soundChanged(bool reload) {
     if (onSound) onSound();
     if (onSettle) onSettle();
   }
+  if (onMix) onMix();
 }
 
 ArrangeScreen::~ArrangeScreen() {
@@ -1342,6 +1343,7 @@ void ArrangeScreen::toggleTrack(int t, const char* key) {
   refreshButtons();
   if (!fMixer->hidden()) fMixer->valuesChanged();
   sendLevels(was, wasHeard);
+  if (onMix) onMix();
 }
 
 void ArrangeScreen::rowLookChanged(int t, bool clipsToo) {
@@ -1372,6 +1374,7 @@ void ArrangeScreen::clearSolos() {
   refreshButtons();
   if (!fMixer->hidden()) fMixer->valuesChanged();
   sendLevels(was, wasHeard);
+  if (onMix) onMix();
 }
 
 // Mute and Solo change only how loud tracks are, so the engine gets those levels as live values, like a fader in the hand.

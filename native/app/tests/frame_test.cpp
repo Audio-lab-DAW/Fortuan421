@@ -605,6 +605,11 @@ void testUpdater(const std::string& out) {
   s.settle(0.5);
   s.app->appShown(true);
   check(s.fr().updater.state() == Updater::Idle && s.findAny("Splash") != nullptr, "At the start it does not look before the splash is gone");
+  if (View* v = s.findAny("Splash")) {
+    const SkRect r = v->winRect();
+    const SkSize w = v->window()->size();
+    check(r.left() <= 0 && r.top() <= 0 && r.right() >= w.width() && r.bottom() >= w.height(), "The splash covers the window from edge to edge");
+  }
   s.settle(5);
   check(s.findAny("updates") != nullptr, "After the splash it looks, and the window opens");
   s.closeAll();

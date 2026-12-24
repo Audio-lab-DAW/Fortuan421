@@ -631,13 +631,15 @@ void Window::layoutLayer(Layer& l) {
   float w = px.width(), h = px.height();
   // task CTX: a window bigger than the screen it is on is drawn smaller as a whole: no text or button falls off the edge,
   // nor do the name, gear and X that stand above it (headRoom)
-  v->fScale = v->ownSize ? 1.f : std::min({1.f, std::max(50.f, fSize.width() - 8) / std::max(1.f, w), std::max(50.f, fSize.height() - 8) / std::max(1.f, h + v->headRoom)});
+  v->fScale = v->ownSize || v->wholeWindow ? 1.f : std::min({1.f, std::max(50.f, fSize.width() - 8) / std::max(1.f, w), std::max(50.f, fSize.height() - 8) / std::max(1.f, h + v->headRoom)});
   w *= v->fScale;
   h *= v->fScale;
   float x = std::clamp(l.at.x(), 4.f, std::max(4.f, fSize.width() - w - 4));
   const float top = 4 + v->headRoom * v->fScale;  // its pill stays on the screen
   float y = std::clamp(l.at.y(), top, std::max(top, fSize.height() - h - 4));
-  if (l.moved && l.modal) {  // a question that was moved: all of it stays on the screen, its buttons too (Ilja, 13 Dec)
+  if (v->wholeWindow) {
+    x = y = 0;
+  } else if (l.moved && l.modal) {  // a question that was moved: all of it stays on the screen, its buttons too (Ilja, 13 Dec)
   } else if (l.moved) {  // where the user left it; it may hang over an edge as long as a piece stays to grab
     x = std::clamp(l.at.x(), std::min(4.f, 90 - w), std::max(4.f, fSize.width() - 90));
     y = std::clamp(l.at.y(), top, std::max(top, fSize.height() - 40));

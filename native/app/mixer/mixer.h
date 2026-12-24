@@ -221,6 +221,7 @@ class MixerStrip : public View {
   void setGain(double g, bool commit);
   void setPan(double p, bool commit);
   void fxMenu(int slot, SkPoint at);
+  bool hiddenFxMenu(SkPoint at);
   void outMenu(const SkPoint* at = nullptr);  // null = under its output
   bool slim() const;                          // a thin channel of the Focus view
   const MixerOpts& opt() const;               // what this channel shows: the Mixer's options, or the slim ones

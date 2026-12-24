@@ -967,6 +967,11 @@ void DevicesDock::looks() {
   modsMoving();
 }
 
+void DevicesDock::lanesChanged() {
+  Scope here(this, -1);
+  looks();
+}
+
 // Modulated dials go on moving while the song stands (Ilja, 22 Dec 2026). While it plays, every frame brings a new
 // beat (updateLooks below); standing, the dock asks for frames itself, 30 times a second, and only while a shown dial
 // has such a modulator. Only those dials are drawn again.

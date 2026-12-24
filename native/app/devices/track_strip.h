@@ -44,6 +44,7 @@ class TrackStrip : public ui::View {
   Part partAt(SkPoint p) const;
   // shown values
   double vol() const { return fLiveVol >= 0 ? fLiveVol : fNowVol; }
+  bool muted() const { return fMute; }
   double pan() const { return fLivePan > -2 ? fLivePan : fNowPan; }
   double trim() const { return fLiveTrim > -99 ? fLiveTrim : fTrim; }
   double widthPct() const { return fLiveWidth >= 0 ? fLiveWidth : fWidth; }

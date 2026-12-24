@@ -184,6 +184,7 @@ void ArrangeScreen::autoChanged() {
   pushAuto();
   updateLiveValues(fBeat);
   if (autoEd) autoEd->songEdited();
+  if (onAutoChanged) onAutoChanged();
 }
 
 void ArrangeScreen::laneHeld() {
@@ -2775,7 +2776,7 @@ void ArrangeScreen::touchParam(int ti, const std::string& k, double v, int phase
   fHeaders->invalidate();
   if (onNumbers) onNumbers();  // the track strip beside the devices
   if (vol && masterTop() - fV.y0 < fTimeline->area().height()) fTimeline->invalidate(SkRect::MakeXYWH(fTimeline->area().left(), masterTop() - fV.y0 + kAddH, fTimeline->area().width(), fV.masterH - kAddH));  // the Master lane follows the fader
-  if (phase == 2) { fSong->endGesture(); refreshButtons(); pushAuto(); }
+  if (phase == 2) { fSong->endGesture(); refreshButtons(); pushAuto(); if (onMix) onMix(); }
 }
 
 ArrangeScreen::Touched ArrangeScreen::touchKnob(const std::string& id, double v, int phase) {

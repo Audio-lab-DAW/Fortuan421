@@ -130,7 +130,7 @@ namespace {
 // the start-up splash: the whole window, the splash card in the middle
 class SplashView : public View {
  public:
-  SplashView(std::function<bool()> step, std::function<void()> done) : fStep(std::move(step)), fDone(std::move(done)) { movable = false; }
+  SplashView(std::function<bool()> step, std::function<void()> done) : fStep(std::move(step)), fDone(std::move(done)) { movable = false; wholeWindow = true; }
   void paint(SkCanvas* c, const Ctx& x) override {
     SkSize ws = window() ? window()->size() : SkSize{0, 0};
     if (ws.width() > 0 && (std::fabs(ws.width() - bounds().width()) > 0.5f || std::fabs(ws.height() - bounds().height()) > 0.5f)) {
