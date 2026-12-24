@@ -124,13 +124,13 @@ the old lines gave. A preset with Reverb at 0 is the same bit for bit (91 of 121
 | Size is dragged | -21 dB | -76 dB |
 | Reverb goes from 0 up under a held note | -37 dB | -64 dB |
 | Damping jumps | -103 dB | -73 dB |
-| Cost inside the instrument (clang) | 0.42 % of a core | 0.41 % |
-| The same while Size moves in every block | 0.50 % | 1.01 % (two rings while one fades into the other) |
+| Cost inside the instrument (clang) | 0.42 % of a core | 0.29 % |
+| The same while Size moves in every block | 0.42 % | 0.59 % (two rings while one fades into the other) |
 
 The reverb begins 2 to 4 ms later than before.
 
-The Sing Synth (`vx_synth.cpp`) was tried the same way and left as it is: the ring costs about twice its old reverb
-(0.30 against 0.14 % of a core) and was not clearly better.
+The Sing Synth (`vx_synth.cpp`) was tried the same way and left as it is: the ring costs more than its old reverb
+(0.25 against 0.18 % of a core) and was not clearly better: on a clap its echoes stand further apart.
 
 ## Checks
 
