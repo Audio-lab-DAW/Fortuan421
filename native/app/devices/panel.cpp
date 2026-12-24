@@ -870,7 +870,8 @@ std::string shortChoiceName(const std::string& label) {
 }
 // a balance between two names: 1 = dry and wet (a mix), 2 = left and right (a pan); 0 = an amount
 int balanceParam(const ParamDef& q) {
-  if (q.label == "Mix" || q.label == "Wet" || q.label == "Dry/Wet") return 1;
+  // the names a balance of dry and wet goes by (Keystone and Drum Bus write "Dry/wet", Echo Tape "Blend")
+  if (q.label == "Mix" || q.label == "Wet" || q.label == "Dry/Wet" || q.label == "Dry/wet" || q.label == "Blend") return 1;
   if ((q.label == "Pan" || q.label == "Balance") && q.lo < 0 && q.hi > 0) return 2;
   return 0;
 }
@@ -1178,8 +1179,23 @@ constexpr float kSliderGap = 8;  // between the name and the bar (ui::Slider)
 // how high and how wide a dial of the design stands (ui::Dial: three sizes, a balance is a needle between two names)
 float dialSize(int job) { return job == 1 ? Dial::kLead : job == 2 ? Dial::kTrim : Dial::kStd; }
 float dialHigh(const ParamDef& q, int job) { return job == 1 ? 72 : job == 2 && !balanceParam(q) ? 50 : 58; }
+// a dial is as wide as its longest number (ui::Dial::refresh measures it; here it is counted from the letters, rather
+// too much than too little): its width never follows its value
+float valueRoom(const ParamDef& q, int job) {
+  auto letters = [](const std::string& s) {
+    float n = 0;
+    for (unsigned char ch : s) {
+      if ((ch & 0xC0) == 0x80) continue;
+      n += ch == '.' || ch == ' ' || ch == ':' || ch == ',' || ch == '\'' ? 0.5f : 1;
+    }
+    return n;
+  };
+  float most = letters(q.format(q.def));
+  for (int i = 0; i <= 8; ++i) most = std::max(most, letters(q.format(q.fromNorm(i / 8.0))));
+  return std::min(std::ceil(most * (job == 1 ? 8.3f : 7.3f)), Dial::room(Dial::Cap, dialSize(job)) + 4) + 4;
+}
 float dialWide(const ParamDef& q, int job) {
-  return Dial::room(balanceParam(q) ? Dial::Needle : Dial::Cap, dialSize(job), balanceParam(q) == 2 ? 1 : 3);
+  return std::max(Dial::room(balanceParam(q) ? Dial::Needle : Dial::Cap, dialSize(job), balanceParam(q) == 2 ? 1 : 3), valueRoom(q, job));
 }
 }  // namespace
 
