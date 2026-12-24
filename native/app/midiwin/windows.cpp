@@ -178,12 +178,15 @@ class OutDrag {
 };
 
 // the notes as they will lie in the clip: timing from the first one, the drop says where
-CapturedClip dragClip(Hub& h, const std::vector<uint64_t>& ids) {
-  const bool keep = h.ring.set.atPlayhead;
-  h.ring.set.atPlayhead = true;
-  CapturedClip C = h.ring.build(ids, h.sink ? h.sink->bpm() : 120);
-  h.ring.set.atPlayhead = keep;
-  return C;
+CapturedClip dragClip(Hub& h, const std::vector<uint64_t>& ids) { return h.clipOf(ids, true); }
+
+// task CPT: the tempo found in notes played with the song stopped, for the line at the window's top ("" = none)
+std::string tempoText(Hub& h, const std::vector<uint64_t>& ids) {
+  const Hub::Tempo T = h.tempoOf(ids);
+  if (!T.free || !T.found) return "";
+  char b[32];
+  snprintf(b, sizeof b, "%.0f", T.bpm);
+  return " · about " + std::string(b) + (T.pick == Hub::Beat::AsPlayed ? " bpm, not used" : " bpm");
 }
 
 // ---- phrases as blocks (Ilja, 24 Dec 2026: grab without choosing first, and what belongs together comes as one)
@@ -313,7 +316,7 @@ class CapLanes : public View {
   std::string about(const Phrase& P, double now) const {
     const CapturedClip C = dragClip(fH, P.notes);
     const song::SigMap bars = fH.sink && fH.sink->sigs() ? *fH.sink->sigs() : song::SigMap();
-    return trackLabel(fH, P.track) + " · " + noteCount(P.notes.size()) + " · " + barsText(C.len, bars.at(0).barLen()) + " · " + ago(now - P.b) +
+    return trackLabel(fH, P.track) + " · " + noteCount(P.notes.size()) + " · " + barsText(C.len, bars.at(0).barLen()) + tempoText(fH, P.notes) + " · " + ago(now - P.b) +
            (P.unused ? "" : " · placed");
   }
   // one line: the phrase under the pointer, else the choice, else how it works
@@ -636,6 +639,28 @@ class CapLanes : public View {
     item("Listen", [hp, take] { hp->listen(take); });
     item("Keep where I played it", [hp, win, take, track] { win->notify(hp->place(take, false, track), 1); });
     item("Keep at the playhead", [hp, win, take, track] { win->notify(hp->place(take, true, track), 1); });
+    // task CPT: played with the song stopped and a beat was found: which tempo it counts as
+    if (const Hub::Tempo T = fH.tempoOf(take); T.free && T.found) {
+      const double found = T.pick == Hub::Beat::Half ? T.bpm * 2 : T.pick == Hub::Beat::Double ? T.bpm / 2 : T.bpm;
+      auto whole = [](double bpm) { char t[24]; snprintf(t, sizeof t, "%.0f", bpm); return std::string(t); };
+      auto tempo = [&](Hub::Beat b, const std::string& label) {
+        ui::MenuItem i;
+        i.label = label;
+        i.check = true;
+        i.checked = T.pick == b;
+        i.run = [hp, take, b] { hp->pickTempo(take, b); };
+        m.push_back(std::move(i));
+      };
+      m.push_back({"-"});
+      ui::MenuItem th;
+      th.label = T.blank ? "The tempo you played: the song takes it" : "The tempo you played: laid onto the song's beat";
+      th.head = true;
+      m.push_back(th);
+      tempo(Hub::Beat::Auto, "About " + whole(found) + " bpm");
+      if (T.blank && found / 2 >= 30) tempo(Hub::Beat::Half, "Half: " + whole(found / 2) + " bpm");
+      if (T.blank && found * 2 <= 300) tempo(Hub::Beat::Double, "Twice: " + whole(found * 2) + " bpm");
+      tempo(Hub::Beat::AsPlayed, "Not used: as played, at the song's " + whole(T.song) + " bpm");
+    }
     m.push_back({"-"});
     item("Join with the phrase before", [hp, id = P.id()] { if (hp->ring.joinBefore(id)) hp->changed(); }, h.ph == 0);
     const double clock = h.clock;
@@ -1681,6 +1706,9 @@ std::vector<ui::MenuItem> captureItems(Window& w, Hub& h) {
       setP("midi.capPhrases", frame::Json("gap"));
       hp->changed();
     }));
+  m.push_back(head("Played with the song stopped"));
+  m.push_back(chk("Find my tempo", h.ring.set.findTempo, [hp, setP] { hp->ring.set.findTempo = true; setP("midi.capTempo", frame::Json("find")); hp->changed(); }));
+  m.push_back(chk("Keep the song's tempo", !h.ring.set.findTempo, [hp, setP] { hp->ring.set.findTempo = false; setP("midi.capTempo", frame::Json("song")); hp->changed(); }));
   m.push_back(head("Look back at most"));
   for (double v : {1.0, 5.0, 30.0})
     m.push_back(chk(v == 1 ? "1 minute" : std::to_string((int)v) + " minutes", std::fabs(h.ring.set.lookBackMin - v) < 0.01,

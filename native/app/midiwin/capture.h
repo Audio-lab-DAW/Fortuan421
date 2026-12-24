@@ -5,6 +5,7 @@
 // optionally quantised.
 // Pure logic: no window, no song. Times are seconds of any steady clock; beats are song beats (NaN = the song was stopped).
 #pragma once
+#include "midiwin/pulse.h"
 #include "song/tempo.h"
 #include <cmath>
 #include <algorithm>
@@ -80,6 +81,10 @@ struct CapturedClip {
   double at = NAN;                     // song beat it belongs at ("where I played it"), NaN = place at the playhead
   bool timed = false;
   std::string track;                   // the track the last note was played on
+  // task CPT: played with the song stopped and a beat was found in it: the notes stand on that beat, not on seconds
+  bool onBeat = false;
+  double played = NAN;                 // the tempo found in the playing, bpm
+  double setBpm = NAN;                 // the song takes this tempo with the clip (an empty song only), NaN = it keeps its own
 };
 
 struct CaptureSettings {
@@ -89,6 +94,7 @@ struct CaptureSettings {
   double lookBackMin = 5;  // look back at most (1 / 5 / 30 min)
   double quant = 0;        // 0 off, 0.25 1/16, 0.5 1/8, 1 1/4 (beats)
   bool atPlayhead = false; // Place it: false = where I played it (when the song was running), true = at the playhead
+  bool findTempo = true;   // task CPT: played with the song stopped, the beat is looked for in the playing itself
 };
 double clampLength(double sec);  // 30 .. 300
 
@@ -138,7 +144,12 @@ class CaptureRing {
   // notes of a track whose start is inside [a, b] seconds (the window's drag selection)
   std::vector<uint64_t> between(const std::string& track, double a, double b) const;
   // notes -> clip (the web's capBuild): timed when every note has beats and Place it = where I played it
-  CapturedClip build(const std::vector<uint64_t>& ids, double bpm, const song::SigMap* sigs = nullptr) const;
+  // pulse (task CPT): the beat found in these notes (CaptureRing::pulse); with one, notes without song beats stand on it
+  CapturedClip build(const std::vector<uint64_t>& ids, double bpm, const song::SigMap* sigs = nullptr, const Pulse* pulse = nullptr) const;
+  // task CPT: were these notes played with the song stopped (any of them without a song beat)?
+  bool playedFree(const std::vector<uint64_t>& ids) const;
+  // the beat in them (findPulse over their presses, oldest first: Pulse::at is in that order, as build() takes the notes)
+  Pulse pulse(const std::vector<uint64_t>& ids, const PulseRange& r = {}) const;
   void markUsed(const std::vector<uint64_t>& ids);
   // tracks that have notes or moves in the ring, most recent first
   std::vector<std::string> tracks() const;

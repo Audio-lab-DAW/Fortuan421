@@ -166,12 +166,42 @@ struct ClAllpass {   // a chain of first-order all-passes y = c (x - y1) + x1
 };
 inline double clI0(double x) { double s = 1, t = 1; for (int k = 1; k < 40; k++) { t *= x / (2 * k); t *= x / (2 * k); s += t; } return s; }
 
+// Task SE3 (24 Dec 2026), the linear-phase stages, three quarters of the Clipper's time before: the same filters, summed
+// another way. Each history is written twice, M apart, so a tap is read straight from memory (no ring arithmetic per
+// tap); the taps are symmetric and evenly spaced, so each pair of samples is added first and multiplied once (half the
+// multiplies, two pointers walking apart); and the sum runs on two accumulators (half the chain of additions). A stage
+// whose history holds only zeros returns 0 without summing (the clipped-off part, see Clip::one). The result differs
+// from the old sum only in the last bits of a double (about 1e-16 of full scale).
+struct ClFold {   // a symmetric, evenly spaced tap list: (mid ? gm x[-om] : 0) + sum of g[i] (x[-(oa + i st)] + x[-(ob - i st)])
+    std::vector<double> g; int oa = 0, ob = 0, st = 1; double gm = 0; int om = 0; bool mid = false, ok = false;
+    void make(const std::vector<std::pair<double, int>>& t) {
+        g.clear(); mid = false; ok = true;
+        const int n = (int)t.size(), h = n / 2;
+        if (n & 1) { mid = true; gm = t[h].first; om = t[h].second; }
+        if (h > 0) { oa = t[0].second; ob = t[n - 1].second; st = h > 1 ? t[1].second - t[0].second : 1; }
+        for (int i = 0; i < h; i++) {
+            g.push_back(t[i].first);
+            if (t[i].first != t[n - 1 - i].first || t[i].second != oa + i * st || t[n - 1 - i].second != ob - i * st) ok = false;
+        }
+        if (st != 1 && st != 2) ok = false;
+    }
+    template <int ST> double run(const double* x) const {
+        const double* a = x - oa; const double* b = x - ob; const double* gg = g.data();
+        double y0 = mid ? gm * x[-om] : 0.0, y1 = 0; const int n = (int)g.size(); int i = 0;
+        for (; i + 1 < n; i += 2) { y0 += gg[i] * (a[-i * ST] + b[i * ST]); y1 += gg[i + 1] * (a[-(i + 1) * ST] + b[(i + 1) * ST]); }
+        if (i < n) y0 += gg[i] * (a[-i * ST] + b[i * ST]);
+        return y0 + y1;
+    }
+    double sum(const double* x) const { return st == 1 ? run<1>(x) : run<2>(x); }   // x: the newest sample; older ones below it
+};
 struct ClStage {   // one 2x stage, up or down, linear phase or minimum phase
     bool lin = false;
     ClAllpass a, b;                        // minimum phase
     int c = 0, M = 64, wpos = 0, vpos = 0; // linear phase
     std::vector<std::pair<double, int>> P[2], Dn;
-    std::vector<double> h, d;
+    ClFold fP[2], fD; bool fold = false;
+    std::vector<double> h, d;              // each 2 M long: sample i also at i + M
+    int liveD = 0;                         // down: how many more pairs until the history holds only zeros
     void init(int stage, bool linear) {
         lin = linear;
         if (!lin) {
@@ -190,17 +220,26 @@ struct ClStage {   // one 2x stage, up or down, linear phase or minimum phase
             P[j & 1].push_back({2 * g, j >> 1}); Dn.push_back({g, j});
         }
         M = 64; while (M < 2 * c + 4) M *= 2;
-        h.assign(M, 0.0); d.assign(M, 0.0); wpos = vpos = 0;
+        h.assign(2 * (size_t)M, 0.0); d.assign(2 * (size_t)M, 0.0); wpos = vpos = 0;
+        fP[0].make(P[0]); fP[1].make(P[1]); fD.make(Dn);
+        fold = fP[0].ok && fP[1].ok && fD.ok;   // always so for these windows; else the plain sums
+        liveD = 0;
     }
     void up(double x, double* O) {
         if (!lin) { O[0] = a.t(x); O[1] = b.t(x); return; }
-        const int mk = M - 1; wpos = (wpos + 1) & mk; h[wpos] = x;
-        for (int f = 0; f < 2; f++) { double y = 0; for (auto& t : P[f]) y += t.first * h[(wpos - t.second) & mk]; O[f] = y; }
+        const int mk = M - 1; wpos = (wpos + 1) & mk; h[wpos] = h[wpos + M] = x;
+        const double* q = h.data() + wpos + M;
+        if (fold) { O[0] = fP[0].sum(q); O[1] = fP[1].sum(q); return; }
+        for (int f = 0; f < 2; f++) { double y = 0; for (auto& t : P[f]) y += t.first * q[-t.second]; O[f] = y; }
     }
     double down(double p0, double q0) {
         if (!lin) return .5 * (a.t(q0) + b.t(p0));
-        const int mk = M - 1; vpos = (vpos + 1) & mk; d[vpos] = p0; const int at = vpos; vpos = (vpos + 1) & mk; d[vpos] = q0;
-        double y = 0; for (auto& t : Dn) y += t.first * d[(at - t.second) & mk];
+        const int mk = M - 1; vpos = (vpos + 1) & mk; d[vpos] = d[vpos + M] = p0; const int at = vpos; vpos = (vpos + 1) & mk; d[vpos] = d[vpos + M] = q0;
+        if (p0 != 0 || q0 != 0) liveD = c + 2; else if (liveD > 0) liveD--;
+        if (liveD == 0) return 0;   // 2 c + 1 taps reach back over c + 1 pairs: nothing but zeros in reach
+        const double* q = d.data() + at + M;
+        if (fold) return fD.sum(q);
+        double y = 0; for (auto& t : Dn) y += t.first * q[-t.second];
         return y;
     }
     void flushAll() { a.flushAll(); b.flushAll(); for (double& v : h) v = flush(v); for (double& v : d) v = flush(v); }
@@ -256,6 +295,7 @@ struct Clip : Processor {
     RenderContext& c; double sr;
     ClChan ch[2]; int N = 0, ns = 0; std::string key;
     Glide2 d, cc, kn, m, og; double pi = 0, po = 0, pr = 0, lastI = 0, lastO = 0, lastR = 0; int cnt = 0; bool u = false;
+    double knLast = -1e300, knPow = 1;   // task SE3: 10^(-knee x 0.006) only when the knee has moved (was a pow per sample)
     ClTp tp; bool tpOn = false;
     std::vector<double> zl, zr; int zw = 0;   // the delta waits as long as the true-peak stage
     explicit Clip(RenderContext& cx) : c(cx), sr(cx.sampleRate) { tp.init(sr); zl.assign(2048, 0.0); zr.assign(2048, 0.0); }
@@ -268,13 +308,16 @@ struct Clip : Processor {
         N = n; ns = n == 8 ? 3 : n == 4 ? 2 : n == 2 ? 1 : 0;
         for (auto& c2 : ch) for (int i = 0; i < 3; i++) { c2.up[i] = ClStage(); c2.dw[i] = ClStage(); c2.dt[i] = ClStage(); if (i < ns) { c2.up[i].init(i, lin); c2.dw[i].init(i, lin); c2.dt[i].init(i, lin); } }
     }
-    // one base-rate sample through the oversampled curve; dry: the same sample through the same filters
+    // one base-rate sample through the oversampled curve; dry: the same sample through the same filters. Returns what the
+    // curve took off (clipped minus dry). Task SE3: the filters are linear, so the dry sound and the part taken off come
+    // down on their own and add up to the clipped sound; while nothing is clipped that part is exactly 0 and its
+    // linear-phase filters rest (ClStage::down)
     double one(double x, ClChan& k, double T, double C, double& dry) {
-        if (N == 1) { dry = x; return clCurve(x, T, C); }
+        if (N == 1) { dry = x; return clCurve(x, T, C) - x; }
         double A[8], B[8]; int n = 1; A[0] = x;
-        for (int s = 0; s < ns; s++) { for (int j = 0; j < n; j++) k.up[s].up(A[j], B + 2 * j); n *= 2; std::copy(B, B + n, A); }
+        for (int s = 0; s < ns; s++) { for (int j = 0; j < n; j++) k.up[s].up(A[j], B + 2 * j); n *= 2; for (int j = 0; j < n; j++) A[j] = B[j]; }
         double Wv[8], Tv[8];
-        for (int j = 0; j < n; j++) { Tv[j] = A[j]; Wv[j] = clCurve(A[j], T, C); }
+        for (int j = 0; j < n; j++) { Tv[j] = A[j]; Wv[j] = clCurve(A[j], T, C) - A[j]; }
         for (int s = ns - 1; s >= 0; s--) { n >>= 1; for (int j = 0; j < n; j++) { Wv[j] = k.dw[s].down(Wv[2 * j], Wv[2 * j + 1]); Tv[j] = k.dt[s].down(Tv[2 * j], Tv[2 * j + 1]); } }
         dry = Tv[0]; return Wv[0];
     }
@@ -294,13 +337,14 @@ struct Clip : Processor {
         const int la = tpo ? tp.la : 0;
         for (int i = 0; i < n; i++) {
             const double dv = d.tick(Dt, ks), cv = cc.tick(Ct, ks), kv2 = kn.tick(Kt, ks), mv = m.tick(Mt, ks), ov = og.tick(Ot, ks);
-            const double T = cv * std::pow(10.0, -kv2 * .006);
+            if (kv2 != knLast) { knLast = kv2; knPow = std::pow(10.0, -kv2 * .006); }
+            const double T = cv * knPow;
             const double ul = L[i] * dv, ur = R[i] * dv;
             double tl, tr;
-            const double wl = one(ul, ch[0], T, cv, tl), wr = one(ur, ch[1], T, cv, tr);
-            double vl = tl + (wl - tl) * mv, vr = tr + (wr - tr) * mv;
+            const double wl = one(ul, ch[0], T, cv, tl), wr = one(ur, ch[1], T, cv, tr);   // wl, wr: what the curve took off
+            double vl = tl + wl * mv, vr = tr + wr * mv;
             pi = std::max(pi, std::max(std::fabs(ul), std::fabs(ur)));
-            { const double aa = std::max(std::fabs(tl), std::fabs(tr)), bb = std::max(std::fabs(vl), std::fabs(vr)); if (aa > 1e-6) { const double rr = lgd(aa) - lgd(bb); if (rr > pr) pr = rr; } }
+            { const double aa = std::max(std::fabs(tl), std::fabs(tr)), bb = std::max(std::fabs(vl), std::fabs(vr)); if (aa > 1e-6 && (bb < aa || pr < 0)) { const double rr = lgd(aa) - lgd(bb); if (rr > pr) pr = rr; } }   // SE3: two logs only where the level fell
             const double cutL = tl - vl, cutR = tr - vr;
             if (tpo) { tp.C = cv; tp.run(vl, vr); }
             zl[zw] = cutL; zr[zw] = cutR;

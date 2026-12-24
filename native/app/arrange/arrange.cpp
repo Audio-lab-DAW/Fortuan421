@@ -1420,6 +1420,7 @@ bool ArrangeScreen::tick(double now) {
   ++stats.ticks;
   const bool onBeat = !window() || window()->beat(now);  // levels and numbers change with everything else that moves
   stepMapPeek(now);
+  stepMapSlide(now);
   stepShelf(now);
   const bool wasLoading = fEngine->loading();  // before poll(): a load that finishes right after it is answered next frame
   fEngine->poll();
@@ -1570,6 +1571,7 @@ bool ArrangeScreen::tick(double now) {
     fTimeline->invalidate();
   }
   if (mapRendering) return true;  // task WLP: the map's offline render answers through poll()
+  if (fPeek.slide) return true;   // the Map slides in: a sixth of a second
   wakeAt(now + 0.25);  // a finished load that came between frames
   return false;
 }

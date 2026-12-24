@@ -376,6 +376,9 @@ class Window {
   View* tooltip() const { return fTip; }  // the tooltip layer showing now (or null)
   bool keyCapture = false;  // the top window waits for a new shortcut: menu keys go to it too
   void notify(const std::string& text, int kind = 0);  // 0 info, 1 ok, 2 warning, 3 error
+  // Notices stack up from the bottom right, and never lie on this band of the window (top and bottom, window points; both 0 =
+  // none): the transport bar, whose right end is there. A notice that would touch it stands above it.
+  float noteAvoidTop = 0, noteAvoidBottom = 0;
   // a notice with buttons. With `seconds` it is one small line that goes by itself (not while the pointer is on it): the
   // rule for everything that can also be done later. Without, it stays until one is clicked (or the notice itself, which
   // only closes it): only for a question that has stopped something. The same key again takes the place of the notice before
@@ -421,6 +424,9 @@ class Window {
   std::function<void()> onLaidOut;  // after every layout, frames are set
   sk_sp<SkPicture> picture(View* v);  // how v looks now, in device pixels (v.outset around it), for an animation after it is gone
   bool drawingAll() const { return fDrawAll; }  // this draw paints the whole window
+
+  // benchmark B1: every redraw a view asks for, as it asks (the report names who made the screen change); null = nobody listens
+  std::function<void(const View*, const SkRect&)> onInvalid;
 
   // ---- used by View
   void invalidateFrom(const View* v, const SkRect& r);

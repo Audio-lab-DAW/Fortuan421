@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <limits>
 
 #include "core/ui/materials.h"
 #include "core/ui/widgets.h"
@@ -321,6 +322,7 @@ void Window::fitZoom() {
 }
 
 void Window::invalidateFrom(const View* v, const SkRect& r) {
+  if (onInvalid) onInvalid(v, r);
   bool hit = false;
   keptStale(v, r);
   if (floating.main) for (const SkRect& f : floating.rects) hit |= SkRect::Intersects(f, r);
@@ -422,6 +424,8 @@ void Window::takeSheet(SkCanvas* c, const Ctx& x) {
   fSheetTaken = fNow;
 }
 
+static constexpr size_t kMaxDirty = 24;  // changed areas kept apart in one frame
+
 void Window::invalidateWin(const SkRect& r) {
   if (fAllDirty || r.isEmpty()) return;
   SkRect u = r;
@@ -436,32 +440,48 @@ void Window::invalidateWin(const SkRect& r) {
   };
   glass(u);
   // merge with any rectangle it touches, or a close neighbour of the same height in the same row (a row of meters
-  // becomes one band instead of collapsing the whole window into one box); past 24 rectangles, one bounding box
+  // becomes one band instead of collapsing the whole window into one box)
   auto area = [](const SkRect& a) { return a.width() * a.height(); };
-  for (size_t i = 0; i < fDirty.size();) {
-    SkRect j = u;
-    j.join(fDirty[i]);
-    const SkRect& d = fDirty[i];
-    bool sameRow = std::fabs(d.top() - u.top()) < 1 && std::fabs(d.bottom() - u.bottom()) < 1 &&
-                   SkRect::Intersects(d, u.makeOutset(16, 0));
-    // rectangles that only touch stay apart when their box would hold much more than they do: the gaps between the floating
-    // devices are redrawn without the devices
-    const bool over = SkRect::Intersects(d, u), near = !over && SkRect::Intersects(d, u.makeOutset(2, 2)) && area(j) <= 1.3f * (area(u) + area(d));
-    if (over || near || (sameRow && area(j) <= 1.8f * (area(u) + area(d)))) {
-      u = j;
-      fDirty.erase(fDirty.begin() + i);
-      i = 0;
-    } else {
-      ++i;
+  auto add = [&](SkRect n) {
+    for (size_t i = 0; i < fDirty.size();) {
+      SkRect j = n;
+      j.join(fDirty[i]);
+      const SkRect& d = fDirty[i];
+      bool sameRow = std::fabs(d.top() - n.top()) < 1 && std::fabs(d.bottom() - n.bottom()) < 1 &&
+                     SkRect::Intersects(d, n.makeOutset(16, 0));
+      // rectangles that only touch stay apart when their box would hold much more than they do: the gaps between the floating
+      // devices are redrawn without the devices
+      const bool over = SkRect::Intersects(d, n), near = !over && SkRect::Intersects(d, n.makeOutset(2, 2)) && area(j) <= 1.3f * (area(n) + area(d));
+      if (over || near || (sameRow && area(j) <= 1.8f * (area(n) + area(d)))) {
+        n = j;
+        fDirty.erase(fDirty.begin() + i);
+        i = 0;
+      } else {
+        ++i;
+      }
     }
-  }
-  glass(u);
-  fDirty.push_back(u);
-  if (fDirty.size() > 24) {
-    SkRect b = fDirty[0];
-    for (auto& d : fDirty) b.join(d);
-    glass(b);  // the bounding box may now cut through a glass
-    fDirty = {b};
+    glass(n);
+    fDirty.push_back(n);
+  };
+  add(u);
+  // Past kMaxDirty rectangles the two whose box adds the least area become one, until the list fits. (Until 24 Dec 2026
+  // all of them became one bounding box: a top bar number, a track's level and the bottom strip in one frame then redrew
+  // the whole window. Benchmark B1 on the Mac mini, Heavy: the eight long frames while playing were all such frames.)
+  while (fDirty.size() > kMaxDirty) {
+    size_t bi = 0, bj = 1;
+    float best = std::numeric_limits<float>::max();
+    for (size_t i = 0; i < fDirty.size(); ++i)
+      for (size_t j = i + 1; j < fDirty.size(); ++j) {
+        SkRect q = fDirty[i];
+        q.join(fDirty[j]);
+        const float more = area(q) - area(fDirty[i]) - area(fDirty[j]);
+        if (more < best) { best = more; bi = i; bj = j; }
+      }
+    SkRect q = fDirty[bi];
+    q.join(fDirty[bj]);
+    fDirty.erase(fDirty.begin() + bj);
+    fDirty.erase(fDirty.begin() + bi);
+    add(q);  // takes in what the box now touches; the glass rule holds for it too
   }
   fHost.requestFrame();
 }
@@ -666,7 +686,9 @@ void Window::layoutAll() {
     for (auto& l : fLayers)
       if (l.v.get() == *it) {
         YGNodeCalculateLayout(l.v->fNode, YGUndefined, YGUndefined, YGDirectionLTR);
-        y -= YGNodeLayoutGetHeight(l.v->fNode);
+        const float h = YGNodeLayoutGetHeight(l.v->fNode);
+        y -= h;
+        if (noteAvoidBottom > noteAvoidTop && y < noteAvoidBottom + 4 && y + h > noteAvoidTop - 4) y = noteAvoidTop - 8 - h;  // over the band
         l.at = {fSize.width() - YGNodeLayoutGetWidth(l.v->fNode) - 12, y};
         y -= 8;
       }

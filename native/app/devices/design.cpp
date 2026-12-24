@@ -226,7 +226,7 @@ const Line kLines[] = {
     {"prism", false,
      "Sweep: c:dir / c:sync / c:band | Prism: amt! + pitch* spread* / fb tone | Detail: sdepth= trans= / xlo= xhi= | ~Output: mix*"},
     {"tstop", false,
-     "Effect: c:fx / c:rate / c:slen | Stop: stop!"},
+     "Effect: c:fx | ~Stop: stop* | Steps: c:rate | Stutter: c:slen"},
     // ---- stereo and tools
     {"imager", false,
      "Width: w1* w2* w3* w4* | Splits: x1= x2= x3= | Mid and side: mg= sg= | Listen: c:bmono / c:solo | ~Output: out"},

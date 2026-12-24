@@ -47,6 +47,7 @@ BottomBar::BottomBar() {
 }
 
 std::vector<SkRect> BottomBar::isles() const {
+  if (!islands) return {SkRect::MakeWH(bounds().width(), bounds().height())};
   SkRect r[3] = {SkRect::MakeEmpty(), SkRect::MakeEmpty(), SkRect::MakeEmpty()};
   int at = 0;
   for (auto& k : children()) {
@@ -59,6 +60,26 @@ std::vector<SkRect> BottomBar::isles() const {
   std::vector<SkRect> out;
   for (const SkRect& q : r) if (!q.isEmpty()) out.push_back(SkRect::MakeLTRB(q.left() - kPad, 0, q.right() + kPad, bounds().height()));
   return out;
+}
+
+int BottomBar::isleOf(const View* part) const {
+  int at = 0;
+  for (auto& k : children()) {
+    if (k.get() == part) return at;
+    if (k.get() == gapL || k.get() == gapR) at = std::min(at + 1, 2);
+  }
+  return -1;
+}
+
+bool BottomBar::stretchIsLast() const {
+  bool after = false;
+  for (auto& k : children()) {
+    if (k.get() == stretchy) { after = true; continue; }
+    if (!after) continue;
+    if (k.get() == gapL || k.get() == gapR) return true;
+    if (!k->hidden()) return false;
+  }
+  return true;
 }
 
 int BottomBar::wanted() const {
@@ -97,6 +118,11 @@ float BottomBar::wantLeft() const {
   return std::clamp((W - w[1]) / 2 - kPad - w[0] - 2 * kRowGap, kJoin, free - kJoin);
 }
 
+// The gap moves only when it is off by more than a pixel's rounding can make it. At an interface size that is no whole
+// number of pixels (185 %) the islands' widths change by a pixel with the gap, the wish with them, and a gap that followed
+// every half point went back and forth for ever: a window layout and a redraw of the bar in every frame (24 Dec 2026).
+bool BottomBar::leftOff() const { return std::fabs(wantLeft() - fLeft) > 1.5f; }
+
 bool BottomBar::tick(double) {
   const int n = wanted();
   bool changed = false;
@@ -109,23 +135,26 @@ bool BottomBar::tick(double) {
     f.set(true);
     changed = true;
   }
-  if (gapL) {
-    const float l = std::round(wantLeft());
-    if (std::fabs(l - fLeft) > 0.5f) { fLeft = l; gapL->width(l); changed = true; }
+  if (stretchy && stretchLast && stretchIsLast() != fStretchLast) {
+    fStretchLast = !fStretchLast;
+    stretchLast(fStretchLast);
+    changed = true;
   }
+  if (gapL && leftOff()) { fLeft = std::round(wantLeft()); gapL->width(fLeft); changed = true; }
   if (changed) relayout();
   return false;
 }
 
 void BottomBar::paint(SkCanvas* c, const Ctx&) {
   // sizes change on the next frame, never while drawing
-  if (wanted() != folded() || (gapL && std::fabs(std::round(wantLeft()) - fLeft) > 0.5f)) animate();
+  if (wanted() != folded() || (gapL && leftOff()) || (stretchy && stretchLast && stretchIsLast() != fStretchLast)) animate();
   if (FloatHolder::behind(this)) return;  // the holder paints the glass
   // not floating (under the Map, or the lightest look's plain bar): solid islands, still no outline
   for (const SkRect& r : isles()) c->drawRRect(SkRRect::MakeRectXY(r, kRadius, kRadius), fillP(pageC(0xff1b1c20)));
 }
 
 bool BottomBar::hitSelf(SkPoint p) const {
+  if (!islands) return true;
   for (const SkRect& r : isles()) if (r.contains(p.x(), p.y())) return true;
   return false;  // between the islands the arrangement takes the pointer
 }
@@ -221,7 +250,14 @@ AskButton::AskButton(const Icon* axolotl, std::function<void()> click) : WebButt
   width(kOpen);
 }
 
-float AskButton::shown() const { return kRest + (kOpen - kRest) * smooth(fOpen.at(fNow)); }
+float AskButton::shown() const { return fGrows ? kRest + (kOpen - kRest) * smooth(fOpen.at(fNow)) : kRest; }
+
+void AskButton::setGrows(bool on) {
+  if (on == fGrows) return;
+  fGrows = on;
+  width(on ? kOpen : kRest);
+  invalidate();
+}
 
 void AskButton::hoverChanged() {
   if (fOpen.aim(hovered() ? 1.f : 0.f, hovered() ? 0.18 : 0.24)) animate();
@@ -232,7 +268,7 @@ bool AskButton::tick(double now) {
   fNow = now;
   const bool run = fOpen.step(now);
   invalidate();
-  if (moved) moved();
+  if (moved && fGrows) moved();  // only a bubble that grows changes its island
   return run;
 }
 
@@ -252,11 +288,17 @@ void AskButton::paint(SkCanvas* c, const Ctx& x) {
   SkColor ink = calmC(pageC(blend(0xffaab0c0, 0xfff4f6ff, t)));
   if (!enabled()) ink = withAlpha(ink, 0.4f);
   const float cy = (top + bottom) / 2;
+  const SkFont f = x.text.inter(600, 11.5f);
+  if (!fGrows) {  // the word takes the axolotl's place
+    if (fIcon && t < 0.98f) drawIcon(c, *fIcon, SkRect::MakeXYWH((kRest - 23) / 2, cy - 12, 23, 23), withAlpha(ink, 1 - t));
+    if (t > 0.02f) utf8::draw(c, "Ask", std::round((kRest - utf8::width(f, "Ask")) / 2), cy + 4, f, fillP(withAlpha(pageC(0xfff4f6ff), t)));
+    return;
+  }
   if (fIcon) drawIcon(c, *fIcon, SkRect::MakeXYWH((kRest - 23) / 2, cy - 12, 23, 23), ink);  // its drawing sits a little low in its box
   if (t > 0.02f) {
     c->save();
     c->clipRect(SkRect::MakeLTRB(0, top, w - 4, bottom));
-    utf8::draw(c, "Ask", kRest - 5, cy + 4, x.text.inter(600, 11.5f), fillP(withAlpha(pageC(0xfff4f6ff), t)));
+    utf8::draw(c, "Ask", kRest - 5, cy + 4, f, fillP(withAlpha(pageC(0xfff4f6ff), t)));
     c->restore();
   }
 }
@@ -270,7 +312,7 @@ void AutoPill::sync(bool force) {
   const bool on = armed && armed();
   auto hid = [&](const char* id) { return userHides && userHides(id); };
   const bool b = off > 0 && !hid("top.backToAutomation"), a = !hid("track.recordAutomation"), m = on && a;
-  if (back) back->setText(off > 0 ? std::to_string(off) : "");
+  if (back) back->setText(off > 1 ? "Back " + std::to_string(off) : "Back");
   float w = 0;
   bool first = true;
   auto part = [&](WebButton* p, bool show, float pw) {
@@ -282,9 +324,9 @@ void AutoPill::sync(bool force) {
     first = false;
     w += pw;
   };
-  part(back, b, off > 9 ? 48 : 42);
-  part(arm, a, on ? 78 : 62);
-  part(mode, m, 64);
+  part(back, b, 42);
+  part(arm, a, 46);
+  part(mode, m, 42);
   if (w != fW || force) {
     fW = w;
     setHidden(w <= 0);
@@ -356,16 +398,17 @@ bool BarShelf::tick(double now) {
 
 ShelfGrip::ShelfGrip() {
   cursor = Cursor::Point;
-  hitPad = 3;
+  hitPad = 2;
   outset = 0;
   // no tip: the row itself comes up where a tip would stand
 }
 
 void ShelfGrip::paint(SkCanvas* c, const Ctx&) {
+  // a long, faint line in the row's free edge; under the pointer it shows clearly, and blue while the row is up
   const SkRect b = bounds();
-  const float w = 22, h = 3;
+  const float w = kLine, h = 3;
   c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(std::round(b.centerX() - w / 2), below ? b.bottom() - h - 0.5f : 0.5f, w, h), h / 2, h / 2),
-               fillP(pageC(lit ? 0xff4c8dff : SkColorSetARGB(hovered() ? 170 : 84, 255, 255, 255))));
+               fillP(pageC(lit ? SkColorSetARGB(hovered() ? 255 : 190, 76, 141, 255) : SkColorSetARGB(hovered() ? 150 : 34, 255, 255, 255))));
 }
 
 bool ShelfGrip::pointer(const PointerEvent& e, SkPoint p) {
@@ -378,7 +421,7 @@ bool ShelfGrip::pointer(const PointerEvent& e, SkPoint p) {
 
 MapHandle::MapHandle() {
   cursor = Cursor::Point;
-  hitPad = 3;
+  hitPad = 6;  // small to look at, easy to hit
   outset = 1;
   coversMeters = true;
   YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
@@ -403,21 +446,24 @@ bool MapHandle::tick(double now) {
 
 void MapHandle::paint(SkCanvas* c, const Ctx&) {
   const SkRect b = bounds();
-  const bool hot = hovered();
+  const bool hot = hovered() || keeps;  // on a Map that is only up it is a button: one click keeps the Map
   // the tab hangs from the edge it belongs to: its far corners are round
   const bool roundLow = open != atTop;  // the Map shows below the bar, or is hidden above
   SkRRect rr;
-  const SkVector soft{7, 7}, hard{2, 2};
+  const SkVector soft{5, 5}, hard{1.5f, 1.5f};
   const SkVector rad[4] = {roundLow ? hard : soft, roundLow ? hard : soft, roundLow ? soft : hard, roundLow ? soft : hard};
   rr.setRectRadii(b, rad);
-  c->drawRRect(rr, fillP(pageC(hot ? 0xff2e3038 : 0xff202227)));
-  SkPaint e = lineP(SkColorSetARGB(130, 0, 0, 0), 1);
-  e.setAntiAlias(true);
-  c->drawRRect(rr, e);
+  // at rest: the colour of what it stands on, so only its small arrow says it is there. Under the pointer: a button
+  c->drawRRect(rr, fillP(pageC(hot ? 0xff2e3038 : 0xff17181c)));
+  if (hot) {
+    SkPaint e = lineP(SkColorSetARGB(130, 0, 0, 0), 1);
+    e.setAntiAlias(true);
+    c->drawRRect(rr, e);
+  }
   // the arrow says where the Map goes on a click; under the pointer it nods that way
-  const int dir = (open ? 1 : -1) * (atTop ? -1 : 1);
+  const int dir = (open && !keeps ? 1 : -1) * (atTop ? -1 : 1);
   const float nod = hot && fT0 >= 0 ? (float)(0.5 - 0.5 * std::cos((fNow - fT0) * 2 * 3.14159265 * 1.4)) * 1.6f : 0;
-  chevron(c, b.centerX(), b.centerY() + dir * (nod - 0.3f), 5, 3.4f, dir, pageC(hot ? 0xffffffff : 0xff9da1ad));
+  chevron(c, b.centerX(), b.centerY() + dir * (nod * 0.7f - 0.2f), 3.6f, 2.4f, dir, pageC(hot ? 0xffffffff : 0xff6f7380), hot ? 1.4f : 1.2f);
 }
 
 bool MapHandle::pointer(const PointerEvent& e, SkPoint p) {
@@ -429,7 +475,7 @@ bool MapHandle::pointer(const PointerEvent& e, SkPoint p) {
   const float wy = winRect().top() + p.y() * winScale();  // the handle goes with the Map's edge while it is dragged
   if (e.kind == PointerEvent::Down) { fDown = true; fDrag = false; fDownY = wy; return true; }
   if (e.kind == PointerEvent::Move && fDown) {
-    if (!fDrag && open && onDrag && std::fabs(wy - fDownY) > 3) { fDrag = true; onDrag(0, 0); }
+    if (!fDrag && open && !keeps && onDrag && std::fabs(wy - fDownY) > 3) { fDrag = true; onDrag(0, 0); }
     if (fDrag) onDrag(1, wy - fDownY);
     return true;
   }

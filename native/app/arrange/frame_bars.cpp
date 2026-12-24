@@ -67,7 +67,8 @@ const Icon kAxolotl{20, {{"M5.3 9.6Q3.5 8.3 3.4 6.1M4.8 11.3Q2.7 10.9 1.7 9.2M5.
 const Icon kLocL{16, {{"M3 2h2v12H3zM5 2l8 0-8 6z", 0}}};
 const Icon kLocR{16, {{"M11 2h2v12h-2zM11 2H3l8 6z", 0}}};
 const Icon kHome{16, {{"M3.5 3v10M12.5 3.5 6 8l6.5 4.5z", 1.6f}}};
-const Icon kCycle{16, {{"M2.5 12.5h9.2a2.3 2.3 0 0 0 2.3-2.3V7.6a2.3 2.3 0 0 0-2.3-2.3H4.6a2.3 2.3 0 0 0-2.3 2.3v1.6", 1.7f}, {"M9.6 3.2l2.3 2.1-2.3 2.1", 1.7f}}};
+// the loop as Cubase draws its cycle button (Ilja, 24 Dec 2026): two arrows that run after each other
+const Icon kCycle{16, {{"M2.1 7.4V6.3a2.5 2.5 0 0 1 2.5-2.5h9.2", 1.6f}, {"M11.4 1.4l2.5 2.4-2.5 2.4", 1.6f}, {"M13.9 8.6v1.1a2.5 2.5 0 0 1-2.5 2.5H2.2", 1.6f}, {"M4.6 9.8l-2.5 2.4 2.5 2.4", 1.6f}}};
 const Icon kStop{16, {{"M5 4h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z", 1.8f}}};
 const Icon kPlay{16, {{"M5 3.4v9.2l7.6-4.6z", 1.6f}}};
 const Icon kRec{16, {{"M12.6 8a4.6 4.6 0 1 1-9.2 0a4.6 4.6 0 1 1 9.2 0z", 1.8f}}};
@@ -80,6 +81,12 @@ const Icon kFollow{16, {{"M2.4 2.6h5L4.9 5.8zM4.9 5.8v7.8M8.4 9h5.2M11.2 6.6l2.4
 const Icon kSpectrum{20, {{"M2 15c3 0 3-10 6-10s3 7 6 7 2-3 4-3", 1.7f}}};
 const Icon kScope{24, {{"M5.5 4h13a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-13a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z", 2, 0.55f}, {"M5 16c2 0 2.5-7 5-7s2.5 5 4.5 5 2-3 4.5-3", 2}}};
 const Icon kDock{16, {{"M2.5 3.5h11v9h-11zM6 3.5v9", 1.4f}}};
+// the bar's switches as icons (Ilja, 24 Dec 2026)
+const Icon kBolt{16, {{"M9.3 1.8 3.8 9h3.9l-1 5.2L12.2 7H8.3z", 1.4f}}};                                   // Low latency mode
+const Icon kAutoCurve{16, {{"M1.6 11.2c2.6 0 2.8-6.6 5.4-6.6 1.5 0 2.1 1.5 2.8 2.9", 1.6f}}};             // Record automation: a lane; its red ring is drawn on it
+const Icon kModeWrite{16, {{"M3 13l.9-3.3 6.9-6.9 2.4 2.4-6.9 6.9z", 1.4f}, {"M9.4 4.2l2.4 2.4", 1.4f}}};  // a pen: it writes all the time
+const Icon kModeTouch{16, {{"M9.6 8a1.6 1.6 0 1 1-3.2 0a1.6 1.6 0 1 1 3.2 0z", 0}, {"M4.6 11.6a5 5 0 0 1 0-7.2M11.4 4.4a5 5 0 0 1 0 7.2", 1.4f}}};  // a touch: only while held
+const Icon kModeLatch{16, {{"M4.3 7.4h7.4v5.6H4.3z", 1.4f}, {"M5.9 7.4V5.5a2.1 2.1 0 0 1 4.2 0v1.9", 1.4f}}};  // a lock: it keeps the last value
 
 const SkPath& parsed(const char* d) {
   static std::unordered_map<const char*, SkPath> cache;
@@ -406,6 +413,18 @@ void WebButton::paint(SkCanvas* c, const Ctx& x) {
   const SkColor onCol = onInk && SkColorGetA(litTop) == 255 ? onInk : pageC(onInk);  // an ink on its own lamp stays
   SkColor ic = calmC(on && onInk ? onCol : pageC(ink));
   if (!enabled()) ic = withAlpha(ic, 0.4f);
+  if (stacked && fIcon) {
+    if (extra) extra(c, x, b);
+    const float cx = b.centerX();
+    drawIcon(c, *fIcon, SkRect::MakeXYWH(std::round(cx - 7), b.centerY() - 12, 14, 14), ic);
+    if (const std::string& name = fLabel->text(); !name.empty()) {
+      const SkFont tf = x.text.inter(600, 7.5f);
+      SkColor tc = on && onInk ? onCol : calmC(pageC(tinyInk));
+      if (!enabled()) tc = withAlpha(tc, 0.4f);
+      utf8::draw(c, name, std::round(cx - utf8::width(tf, name) / 2), b.centerY() + 10.4f, tf, fillP(tc));
+    }
+    return;
+  }
   std::string t = showText ? fLabel->text() : std::string();
   if (caps) for (char& ch : t) ch = (char)std::toupper((unsigned char)ch);
   SkFont f = x.text.inter(textWeight, textSize);
@@ -493,16 +512,15 @@ void LocatorLcd::paint(SkCanvas* c, const Ctx& x) {
   drawIcon(c, fEnd ? kLocR : kLocL, SkRect::MakeXYWH(left, b.centerY() - 6, 12, 12), sec && look == Flag ? sec->color : withAlpha(grey, live ? 1.f : 0.7f));
   const float textX = left + 18;
   std::string t = barsText(beat(), S ? &S->sigs : nullptr);
-  SkFont f = x.text.mono();
+  // the text typeface, every digit in a cell of one width (Ilja, 24 Dec 2026: a normal typeface on all the read-outs)
   const float size = sec ? 10.5f : 11.5f;
-  f.setSize(size);
-  f.setEmbolden(true);
-  float w = utf8::width(f, t);
+  SkFont f = x.text.inter(600, size);
+  float w = utf8::digitsWidth(f, t);
   if (const float room = right - textX; w > room) {  // the small form in a narrow window
     f.setSize(size * room / w);
     w = room;
   }
-  utf8::draw(c, t, right - w, sec ? b.bottom() - 4.5f : b.centerY() + 4.3f, f, fillP(withAlpha(pageC(kInkLcd), live ? 1.f : 0.8f)));
+  utf8::drawDigits(c, t, right - w, sec ? b.bottom() - 4.5f : b.centerY() + 4.3f, f, fillP(withAlpha(pageC(kInkLcd), live ? 1.f : 0.8f)));
   if (!sec) return;
   float nx = textX;
   if (look == Dot) {  // one small dot in its colour before the name
@@ -589,13 +607,11 @@ void TempoLcd::paint(SkCanvas* c, const Ctx& x) {
   const double at = fShown < 0 ? v : fShown;
   fDrawn = at;
   if (std::fabs(v - std::round(v)) < 1e-6) std::snprintf(t, sizeof t, "%d", (int)std::lround(v)); else std::snprintf(t, sizeof t, "%.2f", v);
-  SkFont f = x.text.mono();
-  f.setSize(14.5f - 3.5f * open);
-  f.setEmbolden(true);
+  const SkFont f = x.text.inter(700, 15 - 3.5f * open);
   // the number with a small BPM beside it; the two together stand in the middle
   SkFont u = x.text.inter(600, 6.5f);
-  const float w = utf8::width(f, t), uw = utf8::width(u, "BPM"), x0 = b.centerX() - (w + 3 + uw) / 2, base = b.centerY() + 5 - 4.5f * open;
-  utf8::draw(c, t, x0, base, f, fillP(kInkLcd));
+  const float w = utf8::digitsWidth(f, t), uw = utf8::width(u, "BPM"), x0 = b.centerX() - (w + 3 + uw) / 2, base = b.centerY() + 5 - 4.5f * open;
+  utf8::drawDigits(c, t, x0, base, f, fillP(kInkLcd));
   utf8::draw(c, "BPM", x0 + w + 3, base, u, fillP(withAlpha(pageC(0xff8fa3bd), 0.8f)));
   if (open <= 0.01f) return;
   // the ruler under the number (Ilja's pick T3, 22 Dec 2026): one tick a BPM, a taller one every five; it scrolls as
@@ -758,18 +774,15 @@ void ArrClock::paint(SkCanvas* c, const Ctx& x) {
   if (fBars.empty()) set(0, nullptr);
   const SkRect b = bounds();
   const SkColor amber = pageC(0xfff5a742), word = pageC(0xff7c8190), mark = pageC(0xff5d6270);
-  SkFont num = x.text.mono();
-  num.setSize(12);
-  num.setEmbolden(true);
+  const SkFont num = x.text.inter(600, 12.5f);
   if (fStacked) {  // PT2: one box, the bars on top and the time under them
     drawLcd(c, SkRect::MakeWH(kStack, b.height()));
     const SkFont lab = x.text.inter(700, 7.5f);
     utf8::draw(c, "BAR", 8, 12, lab, fillP(amber));
     utf8::draw(c, "T+", 8, 22.5f, lab, fillP(amber));
-    utf8::draw(c, fBars, kStack - 9 - utf8::width(num, fBars), 12.5f, num, fillP(kInkLcd));
-    SkFont tf = x.text.mono();
-    tf.setSize(9.5f);
-    utf8::draw(c, fTime, kStack - 9 - utf8::width(tf, fTime), 22.5f, tf, fillP(pageC(0xffa9bdd6)));
+    utf8::drawDigits(c, fBars, kStack - 9 - utf8::digitsWidth(num, fBars), 12.5f, num, fillP(kInkLcd));
+    const SkFont tf = x.text.inter(600, 10);
+    utf8::drawDigits(c, fTime, kStack - 9 - utf8::digitsWidth(tf, fTime), 22.5f, tf, fillP(pageC(0xffa9bdd6)));
   } else {  // PT4: two boxes, a word under every number
     const SkRect bar = SkRect::MakeXYWH(0, 0, kBarW, b.height()), tm = SkRect::MakeLTRB(kBarW + kBetween, 0, kWide, b.height());
     drawLcd(c, bar);
@@ -782,8 +795,8 @@ void ArrClock::paint(SkCanvas* c, const Ctx& x) {
       float px = x0;
       for (int i = 0; i < n && i < (int)f.size(); ++i) {
         const float w = widths[i];
-        utf8::draw(c, f[(size_t)i], px + w - utf8::width(num, f[(size_t)i]), 14, num, fillP(kInkLcd));
-        const float nw = utf8::width(num, f[(size_t)i]), cw = utf8::width(cap, words[i]);  // the word under the middle of its number
+        const float nw = utf8::digitsWidth(num, f[(size_t)i]), cw = utf8::width(cap, words[i]);  // the word under the middle of its number
+        utf8::drawDigits(c, f[(size_t)i], px + w - nw, 14, num, fillP(kInkLcd));
         utf8::draw(c, words[i], std::clamp(px + w - nw / 2 - cw / 2, px - 3, px + w - cw + 1), 22.5f, cap, fillP(word));
         px += w;
         if (i + 1 < n && i < (int)marks.size()) { utf8::draw(c, std::string(1, marks[(size_t)i]), px + 1.5f, 14, num, fillP(mark)); px += 7; }
@@ -1176,11 +1189,11 @@ void ArrangeScreen::buildFloats() {
   for (auto& k : fBarControls) if (k.id == "top.drag" || k.id == "top.archive") k.rename = false;  // their text is a state
 }
 
-// The transport bar (Ilja's picks from the proposal page, 23 Dec 2026): three islands of smoked glass with no outline.
-// Left: the app's pill and the assistant. Middle: playing (Capture, the keyboard, the loop's ends, the transport, tempo with
-// the metronome in it, BAR and T+). Right: what is seen and heard (automation, Mixer, loudness, CPU). The switches that left
-// the bar (loop dock, spectrum, Low latency mode) wait in a second row that comes up over the left island, together with
-// whatever a narrow window has no room for.
+// The transport bar (Ilja's picks of 23 and 24 Dec 2026): one bar of smoked glass with no outline, in three parts with free
+// room between them; Settings > Look shows them as three islands. Left: the app's pill, Capture and the assistant. Centre:
+// playing (the loop's ends, the transport with the automation pill, tempo with the metronome in it, BAR and T+, the Mixer).
+// Right: Loop dock, Spectrum and Low latency mode, the keyboard, loudness, CPU. What a narrow window has no room for waits
+// in a second row that comes up over the bar's middle.
 void ArrangeScreen::buildBottom() {
   auto holder = std::make_unique<FloatHolder>();  // transport bar + Map, under the devices dock
   FloatHolder* h = fFoot = holder.get();
@@ -1192,7 +1205,8 @@ void ArrangeScreen::buildBottom() {
   outer->padding(4, 10);  // 50 high with the bar, less when the bar is drawn smaller
   auto* bar = outer->add<BottomBar>();
   fTransport = bar;
-  // smoked glass: a black tint one sees through; no rim of light, a dark edge and a soft shadow instead
+  // smoked glass: a black tint one sees through; no rim of light, a dark edge and a soft shadow instead. One pane from
+  // edge to edge, or one for each island (Settings > Look > Bar as three islands)
   h->floats(outer, [bar](auto& panels, auto&) {
     const SkRect f = bar->frame();
     const float s = bar->fitScale();
@@ -1223,10 +1237,11 @@ void ArrangeScreen::buildBottom() {
   ai->moved = [ai] { FloatHolder::moved(ai); };  // the island grows with it: no layout, its neighbours never move
   bar->stretchy = ai;
   bar->stretchW = [ai] { return ai->shown(); };
+  bar->stretchLast = [ai](bool last) { ai->setGrows(last); };  // with a part behind it, the bubble keeps its size
   bar->gapL = bar->add<View>();
   bar->gapL->width(BottomBar::kJoin);
   bar->gapL->shrink(0);
-  // ---- the middle island: playing
+  // ---- the parts; the islands they stand on are set below, once all of them are there
   // capture and the keyboard piano
   WebGroup* gc = group(76);
   auto* cap = gc->add<CaptureButton>([this] { if (runCmd) runCmd("capture.window"); });
@@ -1275,7 +1290,9 @@ void ArrangeScreen::buildBottom() {
   home->cmd = "transport.home";
   auto* loop = tbtn(&kCycle, 0xffc9ccd4, [this] { toggleLoop(); });
   fLoopBtn = loop;
-  loop->onInk = ArrRuler::kLoopHi;  // as the loop on the ruler
+  // on: the whole face lit in violet with a white sign, as Cubase's cycle button
+  loop->litTop = 0xff8a6cf0;
+  loop->onInk = 0xffffffff;
   loop->tip = "Cycle: loop the loop range";
   loop->cmd = "transport.loop";
   // stopped: a green triangle. Playing: the square, dark on a green face. Stopped, pressed twice quickly: back to the start
@@ -1361,31 +1378,28 @@ void ArrangeScreen::buildBottom() {
   bar->gapR = bar->add<View>();
   bar->gapR->grow();
   bar->gapR->minWidth(BottomBar::kJoin);
-  // ---- the right island: what is seen and heard
   // Back to automation, Record automation and how it writes, in one pill (pick AU2). A part is there only while it is
   // needed: Back while a lane is off because its knob was moved by hand, the mode while it records.
   auto* ga = bar->add<AutoPill>();
-  auto* back = ga->back = ga->add<WebButton>("", &kBackAuto, [this] { backToAutomation(); });
+  // Each part is an icon with its name in very small text under it (Ilja, 24 Dec 2026).
+  auto* back = ga->back = ga->add<WebButton>("Back", &kBackAuto, [this] { backToAutomation(); });
   fBackBtn = back;
+  back->stacked = true;
   back->onFn = [] { return true; };  // it only shows while it has something to bring back
   back->litTop = 0xffffaa3c;
   back->ink = back->onInk = back->textInk = 0xff17120a;
-  back->textWeight = 700;
-  back->textSize = 10;
-  auto* ar = ga->arm = ga->add<WebButton>("Auto", nullptr, [this] { setAutoRec(autoRec == AutoRec::Off ? autoMode : AutoRec::Off); });
+  auto* ar = ga->arm = ga->add<WebButton>("Auto", &kAutoCurve, [this] { setAutoRec(autoRec == AutoRec::Off ? autoMode : AutoRec::Off); });
   fRecBtn = ar;
-  ar->showText = false;
+  ar->stacked = true;
+  ar->ink = 0xffdcdee6;
+  ar->onInk = 0xffffb3b3;
   ar->litTop = SkColorSetARGB(60, 255, 90, 90);
-  // a red ring: ready. A red dot and "Writing": every control moved while the song plays is written down
-  ar->extra = [this](SkCanvas* c, const Ctx& x, const SkRect& b) {
+  // a lane with a red ring at its end: ready. A red dot and "Writing": every control moved while the song plays is written down
+  ar->extra = [this](SkCanvas* c, const Ctx&, const SkRect& b) {
     const bool on = autoRec != AutoRec::Off;
-    const std::string t = on ? "Writing" : "Auto";
-    const SkFont f = x.text.inter(600, 11);
-    const float x0 = std::round(b.centerX() - (14 + utf8::width(f, t)) / 2), cy = b.centerY();
     SkPaint dot = fillP(calmC(pageC(0xffff5a5a)));
-    if (!on) { dot.setStroke(true); dot.setStrokeWidth(1.6f); }
-    c->drawCircle(x0 + 4, cy, on ? 4 : 3.2f, dot);
-    utf8::draw(c, t, x0 + 14, cy + 4, f, fillP(pageC(on ? 0xffffb3b3 : 0xffdcdee6)));
+    if (!on) { dot.setStroke(true); dot.setStrokeWidth(1.4f); }
+    c->drawCircle(std::round(b.centerX() - 7) + 11.4f, b.centerY() - 12 + 9.6f, on ? 2.9f : 2.3f, dot);
   };
   ar->tip = "Record automation. When on, moving any control while the song plays writes a lane for it on its track. Right-click: Write, Touch or Latch, and the glide back time";
   ar->onRightClick = [this, ar] {
@@ -1393,12 +1407,10 @@ void ArrangeScreen::buildBottom() {
     addControlItems(items, "track.recordAutomation");
     openBarMenu(ar, std::move(items));
   };
-  auto* am = ga->mode = ga->add<WebButton>("Touch", nullptr, nullptr);
+  auto* am = ga->mode = ga->add<WebButton>("Touch", &kModeTouch, nullptr);
   fAutoMode = am;
-  am->chevron = true;
+  am->stacked = true;
   am->ink = 0xffc9ccd4;
-  am->textSize = 10.5f;
-  am->menuMark = false;
   am->tip = "How automation is written: Write, Touch or Latch, and the glide back time";
   am->onClick = [this, am] { openBarMenu(am, autoMenuItems()); };
   ga->lanesOff = [this] { return fSong ? std::max(0, fLanesOff) : 0; };
@@ -1431,36 +1443,36 @@ void ArrangeScreen::buildBottom() {
   lb->menuMark = fCpu->menuMark = false;  // plain text on the bar: no corner marks beside it, the tips name the right-click
   fCpu->onRightClick = [this] { if (runCmd) runCmd("settings.performance"); };
   // ---- the second row (pick SH5): it comes up beside the bar's middle while the pointer rests on its grip, and stays after
-  // a click on the grip. The switches that left the bar live here.
+  // a click on the grip. It holds what a narrow window has no room for and, as a Settings choice, the three switches below.
   fShelfOwn = std::make_unique<BarShelf>();
-  auto* shelf = fShelf = static_cast<BarShelf*>(fShelfOwn.get());
+  fShelf = static_cast<BarShelf*>(fShelfOwn.get());
   auto* grip = fShelfGrip = outer->add<ShelfGrip>();
   grip->onClick = [this] { fShelf->pinned = !fShelf->pinned; openShelf(fShelf->pinned); };
   grip->placeNow(SkRect::MakeXYWH(0, 0, ShelfGrip::kW, ShelfGrip::kTall));
-  WebGroup* gs = shelf->tray()->add<WebGroup>(false);
-  gs->height(28);
+  // Loop dock, Spectrum and Low latency mode: icons with their names in very small text. They stand on the bar again
+  // (Ilja, 24 Dec 2026); Settings > Look can send them to the second row.
+  WebGroup* gs = group(40 + 50 + 64 + 2);
   auto chip = [&](const char* text, const Icon* ic, float w, std::function<void()> f) {
     auto* b = gs->add<WebButton>(text, ic, std::move(f));
+    b->stacked = true;
     b->width(w);
     b->height(26);
-    b->textSize = 10.5f;
     b->ink = 0xffaeb3bf;
     b->onInk = 0xff8fb8ff;
-    b->textInk = 0xffdcdee6;
     return b;
   };
-  auto* dk = chip("Loop dock", &kDock, 92, [this] { setDock(!fDockOpen); });
+  auto* dk = chip("Dock", &kDock, 40, [this] { setDock(!fDockOpen); });
   fDockBtn = dk;
   dk->first = true;
   dk->tip = "The loop dock left of the song start: loops that play on their own. It stays off until you switch it on. Also: the grip at the song start";
-  auto* sp = chip("Spectrum", &kSpectrum, 92, [this] { toggleSpectrum(); });
+  auto* sp = chip("Spectrum", &kSpectrum, 50, [this] { toggleSpectrum(); });
   fSpecBtn = sp;
   analysers.button = sp;
   sp->onFn = [this] { return analysers.isOpen(); };
   sp->tip = "Spectrum: a see-through spectrum of the master (and the selected track) that floats over everything. Also in the Map's menu";
-  auto* lat = chip("Low latency", nullptr, 112, nullptr);
+  auto* lat = chip("Low latency", &kBolt, 64, nullptr);
   fLatBtn = lat;
-  lat->ink = 0xffdcdee6;
+  lat->menuMark = false;  // its name takes the corner; the tip tells of the right-click
   lat->tip = "Low latency mode, for playing live: the arrangement is drawn simply, meters are never slowed. Also in the Settings pill's right-click menu. Right-click: Off, Auto or On";
   lat->onClick = [this] { setLatency(latency == 0 ? 2 : 0); };
   lat->onRightClick = [this, lat] {
@@ -1468,11 +1480,32 @@ void ArrangeScreen::buildBottom() {
     addControlItems(items, "transport.latency");
     openBarMenu(lat, std::move(items));
   };
-  gs->width(92 + 92 + 112 + 2);
+  // on the bar, or in the second row: there while the setting says so, or while a narrow window has no room for them
+  fChips = [this, bar, gs] {
+    const bool row = fShelfTab || fChipsFolded;
+    View* to = row ? fShelf->tray() : static_cast<View*>(bar);
+    View* from = gs->parent();
+    if (from != to) {
+      if (row && pref && fRows.empty()) orderControls();  // the bar's order as built, before a part leaves it
+      if (std::unique_ptr<View> own = from->takeChild(gs)) to->addChild(std::move(own));
+      if (row) {  // first in the row
+        std::vector<View*> order{gs};
+        for (auto& k : to->children()) if (k.get() != gs) order.push_back(k.get());
+        to->orderChildren(order);
+      } else {    // back at its place
+        std::vector<View*> order;
+        for (View* v : fBarBuilt) if (v->parent() == bar) order.push_back(v);
+        bar->orderChildren(order);
+        if (pref) orderControls();
+      }
+      bar->relayout();
+    }
+    placeBarParts();
+  };
   // ---- the Map's handle (pick MP1): a small tab half over the Map's edge; its menu holds the Map's other pictures
   fHandleOwn = std::make_unique<MapHandle>();
   auto* mh = fMapHandle = static_cast<MapHandle*>(fHandleOwn.get());
-  mh->onClick = [this] { toggleMap(); };
+  mh->onClick = [this] { toggleMap(true); };
   mh->onMenu = [this](SkPoint at) { mapMenu(at); };
   mh->onDrag = [this, mh](int phase, float dy) {  // the handle stands on the edge that sizes the Map: a drag does that
     if (!fMap || !mapShown()) return;
@@ -1480,7 +1513,7 @@ void ArrangeScreen::buildBottom() {
     else if (phase == 1) fMap->setPanelHeight(fMapH0 + (mh->atTop ? dy : -dy));
     else if (fMap->onHeight) fMap->onHeight(fMap->panelHeight);
   };
-  mh->tip = "Show or hide the Map: stereo picture, spectrum, the song's wave, levels and the song overview. Drag: its height. Right-click: Spectrum, Visualizer";
+  mh->tip = "Show or hide the Map: stereo picture, spectrum, the song's wave, levels and the song overview. While the Map is only up under the pointer, a click keeps it. Drag: its height. Right-click: Spectrum, Visualizer";
   mh->cmd = "view.map";
   // ---- a narrow window: these take their small form or go to the second row, one after the other, until the bar fits
   const size_t mixFold = bar->folds.size();
@@ -1519,11 +1552,22 @@ void ArrangeScreen::buildBottom() {
     f.measure = room(vs);
     bar->folds.push_back(std::move(f));
   };
+  {
+    BottomBar::Fold f{160, [this](bool on) { fChipsFolded = on; fChips(); }};
+    f.measure = [bar, gs] { return gs->parent() == bar && !gs->hidden() ? gs->frame().width() + 4 : 0.f; };
+    bar->folds.push_back(std::move(f));
+  }
   away({fCpu}, 68);
   away({gl}, 54);
   away({gk}, 62);
   away({fLocL, fLocR}, 256);
   away({gc}, 80);
+  // ---- the islands as they come (Ilja, 24 Dec 2026). Settings > Look > Customise the buttons puts a part on another one.
+  //   left: the app, Capture, the assistant (last: its bubble grows into the free room)
+  //   centre: the loop's ends, the transport with the automation beside Play and Record, tempo, position, the Mixer and
+  //           beside it the loudness, which belongs to it (Ilja, 24 Dec 2026)
+  //   right: the keyboard piano first, then Loop dock, Spectrum and Low latency mode, CPU
+  bar->orderChildren({logo, gc, ai, bar->gapL, fLocL, fLocR, gt, ga, tbox, fClock, gx, gl, bar->gapR, gk, gs, fCpu});
   for (auto& k : bar->children()) fBarBuilt.push_back(k.get());
   // what can be hidden and renamed, by the old app's names (bar_menus.cpp)
   barControl("transport.logo", "Fortuan menu button", logo, 36, true, logo);
@@ -1544,19 +1588,20 @@ void ArrangeScreen::buildBottom() {
       openBarMenu(b, std::move(items));
     };
   }
-  barControl("transport.metronome", "Metronome button", click, 26, false, click);
-  barControl("transport.tempo", "tempo box", fTempo, 86);
+  // the two stand in one box, which moves as a button group does (and so can be put on another island)
+  barControl("transport.metronome", "Metronome button", click, 26, false, click, true);
+  barControl("transport.tempo", "tempo box", fTempo, 84, false, nullptr, true);
   barControl("transport.mixer", "Mixer button", mx, 76, false, mx, true);
   barControl("transport.performance", "performance meter", fCpu, 64, true, fCpu);
   barControl("transport.clock", "position and clock", fClock, ArrClock::kWide);
   barControl("top.backToAutomation", "Back to automation button", back, 42, false, back, true);
   barControl("track.recordAutomation", "Record automation button", ar, 62, false, ar, true);
-  barControl("view.dock", "Loop dock button", fDockBtn, 92, false, fDockBtn, true);
-  barControl("transport.spectrum", "Spectrum button", sp, 92, false, sp, true);
-  barControl("transport.latency", "Low latency mode button", lat, 112, false, lat, true);
+  barControl("view.dock", "Loop dock button", fDockBtn, 40, false, fDockBtn, true);
+  barControl("transport.spectrum", "Spectrum button", sp, 50, false, sp, true);
+  barControl("transport.latency", "Low latency mode button", lat, 64, false, lat, true);
   barControl("transport.map", "Map handle", mh, MapHandle::kW);
   barControl("transport.loudness", "loudness box", lb, 48, true, nullptr, true);
-  for (auto& k : fBarControls) if (k.id == "transport.play" || k.id == "top.backToAutomation" || k.id == "track.recordAutomation" || k.id == "transport.latency") k.rename = false;  // their text is a state
+  for (auto& k : fBarControls) if (k.id == "transport.play" || k.id == "top.backToAutomation" || k.id == "track.recordAutomation" || k.id == "transport.latency" || k.id == "view.dock" || k.id == "transport.spectrum") k.rename = false;  // their text is a state, or the very small name under an icon
   ga->sync(true);
   // the Map
   fMap = h->add<ArrMapPanel>(this);
@@ -1582,7 +1627,7 @@ void ArrangeScreen::buildBottom() {
     m.sub = "the small picture of the whole song";
     m.check = true;
     m.checked = mapShown();
-    m.run = [this] { toggleMap(); };
+    m.run = [this] { toggleMap(true); };
     return m;
   };
   auto track = [this](const std::string& id) -> const song::Track* {
@@ -1691,14 +1736,15 @@ void ArrangeScreen::setFoot(float h) {
   for (View* v : {(View*)fRuler, (View*)fTempoRow, (View*)sectionRow, (View*)chordRow, arcRow, (View*)fLive}) v->setUnder(0, l, r);
 }
 
-void ArrangeScreen::toggleMap() {
+void ArrangeScreen::toggleMap(bool slide) {
   if (!fMap) return;
-  showMap(!mapShown());
+  // up under the pointer already: it only stays, nothing moves. Out of hiding: it slides in
+  if (slide && !mapShown() && !fPeek.home) slideMap(); else showMap(!mapShown());
   if (onMapShown) onMapShown(mapShown());
 }
 
 void ArrangeScreen::showMap(bool on) {
-  if (!fMap || (on == mapShown() && !fPeek.home)) return;
+  if (!fMap || (on == mapShown() && (!fPeek.home || fPeek.slide))) return;  // on its way in already: it goes on
   if (!on) fPeek.armed = false;
   dockMap(on);
   frameStateChanged();
@@ -1727,8 +1773,11 @@ void ArrangeScreen::modesScroll() {
 void ArrangeScreen::frameStateChanged() {
   if (fTopBar) fTopBar->invalidate();
   if (fTransport) fTransport->invalidate();
-  if (fRecBtn) fRecBtn->setText(autoRec == AutoRec::Off ? "Read" : autoRec == AutoRec::Touch ? "Touch" : autoRec == AutoRec::Latch ? "Latch" : "Write");
-  if (fAutoMode) fAutoMode->setText(autoMode == AutoRec::Touch ? "Touch" : autoMode == AutoRec::Latch ? "Latch" : "Write");
+  if (fRecBtn) fRecBtn->setText(autoRec == AutoRec::Off ? "Auto" : "Writing");
+  if (fAutoMode) {
+    fAutoMode->setText(autoMode == AutoRec::Touch ? "Touch" : autoMode == AutoRec::Latch ? "Latch" : "Write");
+    static_cast<WebButton*>(fAutoMode)->setIcon(autoMode == AutoRec::Touch ? &kModeTouch : autoMode == AutoRec::Latch ? &kModeLatch : &kModeWrite);
+  }
   if (fAutoSync) fAutoSync(false);
   if (onState) onState();
 }
@@ -2165,10 +2214,11 @@ void ArrMapPanel::songChanged() {
 }
 
 void ArrMapPanel::paint(SkCanvas* c, const Ctx& x) {
-  c->drawRect(bounds(), fillP(pageC(0xff0c0e10)));
-  c->drawRect(SkRect::MakeWH(bounds().width(), 3), fillP(pageC(0xff15171a)));
+  c->drawRect(area(), fillP(pageC(0xff0c0e10)));  // while it slides in, area() is the part that is out of its edge
+  const float top = area().top();
+  c->drawRect(SkRect::MakeXYWH(0, top, bounds().width(), 3), fillP(pageC(0xff15171a)));
   const float cx = bounds().centerX();
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(cx - 20, 1, 40, 2), 1, 1), fillP(pageC(SkColorSetARGB(hovered() ? 90 : 40, 255, 255, 255))));
+  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(cx - 20, top + 1, 40, 2), 1, 1), fillP(pageC(SkColorSetARGB(hovered() ? 90 : 40, 255, 255, 255))));
 }
 
 void ArrMapPanel::paintOver(SkCanvas* c, const Ctx& x) {}

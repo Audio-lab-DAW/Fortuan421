@@ -225,7 +225,7 @@ private:
     };
     // a module's state in one voice (or the shared one)
     struct MS {
-        double ph = 0, ph5[5] = {0}, e = 0, hold = 0, seed = 0, sph = 0, x1[2] = {0, 0}, lfc = -1, lq = -1, oL = 0, oR = 0;
+        double ph = 0, ph5[5] = {0}, e = 0, hold = 0, seed = 0, sph = 0, x1[2] = {0, 0}, cy[2] = {0, 0}, lfc = -1, lq = -1, oL = 0, oR = 0;
         int stage = 0;
         dsp::Svf f[6];
         dsp::DelayLine dl[2];
@@ -375,7 +375,7 @@ private:
         else if (m.t == VERB) { s.verb.reset(new Fdn()); s.verb->prepare(sr_); }
     }
     void clearState(MS& s) {
-        s.ph = s.e = s.hold = s.seed = s.sph = s.oL = s.oR = 0; s.x1[0] = s.x1[1] = 0; s.lfc = s.lq = -1; s.stage = 0;
+        s.ph = s.e = s.hold = s.seed = s.sph = s.oL = s.oR = 0; s.x1[0] = s.x1[1] = s.cy[0] = s.cy[1] = 0; s.lfc = s.lq = -1; s.stage = 0;
         for (double& p : s.ph5) p = 0;
         for (dsp::Svf& f : s.f) f.reset();
         for (dsp::DelayLine& d : s.dl) if (!d.buf.empty()) d.reset();
@@ -524,6 +524,12 @@ private:
                 return;
             }
             case FOLD: case DRIVE: {   // the app's curves (input range +-4), first-order antiderivative anti-aliasing
+                // Task SE4 (Ilja, 24 Dec 2026: "Yes, you can"): that anti-aliasing is a two-point average, so both modules
+                // were 5 dB down at 15 kHz and 12 dB at 20 kHz. y = 1.5 x - 0.5 y takes most of it back (1 dB down at
+                // 15 kHz, 4 dB at 20 kHz). Together the two never pass more than 1, at any frequency, so a patch that feeds
+                // back gains nothing. Milder than dsp::AdaaFlat on purpose: these run at the sample rate with no filter
+                // after them, and the full cure would lift what folds back near half the rate. No delay, so cables that
+                // run beside the module still line up.
                 const bool fold = m.t == FOLD;
                 const double gk = fold ? 1 + P[0] / 100 * 6 : 1 + P[0] / 100 * 20;
                 for (int c = 0; c < (m.wide ? 2 : 1); c++) {
@@ -537,6 +543,7 @@ private:
                         y = std::fabs(x - x1) < 1e-6 ? std::tanh(.5 * (x + x1) * gk) : (dsp::sat::tanhAD(x * gk) - dsp::sat::tanhAD(x1 * gk)) / (gk * (x - x1));
                         y /= std::tanh(gk);
                     }
+                    y = 1.5 * y - .5 * s.cy[c]; s.cy[c] = y;
                     (c ? yr : yl) = y;
                 }
                 if (!m.wide) yr = yl;

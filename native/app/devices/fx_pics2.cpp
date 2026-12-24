@@ -15,17 +15,27 @@
 //   Utility          the sound as a beam: reach is gain, direction pan, fan width
 //   Comb             the pitches it rings at: the first one, their height, where they fade
 //   Multiband, Stereo Imager, OTT   the spectrum in parts, the lines between them, a bar and a mark per part
+//   Sidechain        the level over two beats: how far it drops, how soon it is back
+//   Frequency Shifter  a sound's partials, all moved by the same number of Hz
+//   Pitch & Formant  a voice's partials under the shape of the mouth: each moves by itself
+//   Resonance Suppressor  peaks pressed towards the smooth line between two limits
+//   Tape Stop        the tape's speed falling to a stop
+//   Bounce Delay     every bounce at its time and level, and the side it stands on
+//   Blur             one hit, its four copies and how they go round again
+//   Clouds           two seconds of sound with the grains read from it: where, how long, how high
+//   Pitch Correction a voice a little off and where the correction takes it, over the notes of the scale
+//   Vocoder          the voice's shape and the bands that carry it
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 #include "devices/inst_pics_kit.h"
 
 namespace fn::dev {
 using namespace pic;
+using namespace pic::fxc;
 
 namespace {
-
-constexpr SkColor kAmber = 0xffffb454, kSoft = 0xff8fb4ff;
 
 // ================================================================================================= Filters
 struct FiltBox {
@@ -679,7 +689,6 @@ void combHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
 
 // ================================================================================================= bands
 // The spectrum in parts with lines between them that can be moved (Multiband Dynamics, Stereo Imager, OTT's fixed three).
-constexpr SkColor kBands[4] = {0xffff7b6b, 0xfff5c84c, 0xff59d98e, 0xff4cc9f0};
 struct Bands {
   float L, R, T, B;
   int n = 3;
@@ -690,7 +699,7 @@ struct Bands {
   float left(int i) const { return i == 0 ? L : x(xs[i - 1]); }
   float right(int i) const { return i == n - 1 ? R : x(xs[i]); }
   float mid(int i) const { return (left(i) + right(i)) / 2; }
-  SkColor col(int i) const { return kBands[n == 4 ? i : i == 2 ? 3 : i]; }
+  SkColor col(int i) const { return n == 4 ? (i < 2 ? kBand[i] : i == 2 ? kTone : kBand[2]) : kBand[i]; }  // four parts: a green one between
 };
 void splitLines(const DeviceDef& d, const Bands& G, const char* const* keys, const char* const* names, std::vector<PicHandle>& o) {
   for (int i = 0; i + 1 < G.n; ++i) {
@@ -870,6 +879,662 @@ void ottHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&
   }
 }
 
+// ================================================================================================= Sidechain
+// The level over two beats: it drops on the beat by the Depth and comes back as fast as the Shape says.
+struct SideBox {
+  float L, R, T, B;
+  double depth, shape, sLo, sHi;
+  SideBox(const DeviceDef& d, const V& v, SkSize z) {
+    L = 10; R = z.width() - 10; T = 28; B = z.height() - 14;
+    depth = v("depth", 80); shape = v("shape", 45);
+    sLo = lo(d, "shape", 5); sHi = hi(d, "shape", 100);
+  }
+  double back() const { return .15 + (shape - sLo) / std::max(1., sHi - sLo) * .7; }  // the part of a beat until it is back
+  double level(double ph) const { return 1 - depth / 100 * (1 - std::pow(std::min(1., ph / back()), .6)); }
+  float x(double beats) const { return L + (R - L) * (float)(beats / 2); }
+  float y(double lv) const { return B - (B - T) * .94f * (float)clampd(lv, 0, 1); }
+};
+
+void sidePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  V v{a.d, a.s};
+  SideBox S(a.d, v, z);
+  hline(c, S.B, S.L, S.R, stroke(white(.12f), 1));
+  hline(c, S.y(1), S.L, S.R, stroke(white(.14f), 1, true, 2, 3));
+  for (int b = 0; b <= 2; ++b) vline(c, S.x(b), S.T, S.B, stroke(white(b == 1 ? .1f : .05f), 1));
+  SkPathBuilder p;
+  for (int i = 0; i <= 200; ++i) {
+    const double t = i / 100., ph = t >= 2 ? 1 : t - std::floor(t);
+    if (i && ph == 0) p.lineTo(S.x(t), S.y(S.level(1)));  // the end of the beat before the drop
+    if (i) p.lineTo(S.x(t), S.y(S.level(ph))); else p.moveTo(S.x(t), S.y(S.level(ph)));
+  }
+  area(c, p, S.L, S.R, S.B, down(S.T, S.B, withAlpha(a.col, .3f), withAlpha(a.col, .03f)), stroke(a.col, 2));
+  const float w = text(c, a, "PUMP", S.L, 13, a.col, 8.5f, 0, true);
+  text(c, a, "two beats \xC2\xB7 down " + pct(S.depth), S.L + w + 6, 13, white(.5f), 9);
+}
+
+void sideHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
+  V v{d, s};
+  SideBox S(d, v, z);
+  const double dLo = lo(d, "depth", 0), dHi = hi(d, "depth", 100);
+  o.push_back(handle("depth", S.x(0) + 4, S.y(1 - S.depth / 100), d.color, "Depth " + pct(S.depth), {"depth"},
+                     [S, dLo, dHi](DeviceState& s, SkPoint p, SkPoint) { s.v["depth"] = clampd((1 - (S.B - p.y()) / ((S.B - S.T) * .94f)) * 100, dLo, dHi); }));
+  PicHandle h = handle("shape", S.x(S.back()), S.y(1), kSoft, "Shape " + pct(S.shape) + ": back after this part of the beat", {"shape"},
+                       [S](DeviceState& s, SkPoint p, SkPoint) { s.v["shape"] = clampd(S.sLo + ((p.x() - S.L) / (S.R - S.L) * 2 - .15) / .7 * (S.sHi - S.sLo), S.sLo, S.sHi); });
+  h.look = PicHandle::Ring;
+  h.reach = 9;
+  o.push_back(h);
+}
+
+// ================================================================================================= Frequency Shifter
+// A sound's partials, thin where they were and bold where they go: every one moves by the same number of Hz.
+struct FshBox {
+  float L, R, T, B;
+  double shift, lfo, moved, sLo, sHi, lHi;
+  bool down;
+  FshBox(const DeviceDef& d, const V& v, SkSize z) {
+    L = 10; R = z.width() - 10; T = 28; B = z.height() - 20;
+    shift = v("shift", 0); lfo = v("lfoDepth", 0);
+    sLo = lo(d, "shift", -2000); sHi = hi(d, "shift", 2000); lHi = hi(d, "lfoDepth", 1000);
+    down = v.text("dir", "up") == "down";
+    moved = down ? -shift : shift;
+  }
+  float x(double hz) const { return L + (R - L) * (float)clampd(hz / 4400, 0, 1); }
+  double hz(float px) const { return clampd((px - L) / (R - L), 0, 1) * 4400; }
+  float y(double h) const { return B - (B - T) * (float)clampd(h, 0, 1); }
+  static double tall(int k) { return .92 / std::sqrt((double)k); }
+};
+
+void fshPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  V v{a.d, a.s};
+  FshBox F(a.d, v, z);
+  hline(c, F.B, F.L, F.R, stroke(white(.12f), 1));
+  for (double hz : {1000., 2000., 3000., 4000.}) {
+    vline(c, F.x(hz), F.B, F.B + 3, stroke(white(.2f), 1));
+    text(c, a, fmt("%.0fk", hz / 1000), F.x(hz), F.B + 12, white(.24f), 8, 1);
+  }
+  if (F.lfo > 1) c->drawRect(SkRect::MakeLTRB(F.x(400 + F.moved - F.lfo), F.T, F.x(400 + F.moved + F.lfo), F.B), fill(withAlpha(kSoft, .12f)));
+  for (int k = 1; k <= 9; ++k) {
+    const double f = 400. * k, to = f + F.moved;
+    c->drawLine(F.x(f), F.B, F.x(f), F.y(F.tall(k)), stroke(white(.2f), 1));
+    if (to > 0 && to < 4400) c->drawLine(F.x(to), F.B, F.x(to), F.y(F.tall(k)), stroke(withAlpha(a.col, k == 1 ? 1.f : .75f), k == 1 ? 2.5f : 1.5f));
+    else if (to <= 0 && -to < 4400) c->drawLine(F.x(-to), F.B, F.x(-to), F.y(F.tall(k) * .6), stroke(withAlpha(a.col, .35f), 1.5f, true, 2, 2));  // through zero: it comes back mirrored
+  }
+  const float w = text(c, a, "MOVES BY", F.L, 13, a.col, 8.5f, 0, true);
+  text(c, a, fmt("%+.0f Hz", F.moved) + (F.lfo > 1 ? fmt(" \xC2\xB1 %.0f Hz", F.lfo) : std::string()), F.L + w + 6, 13, white(.5f), 9);
+}
+
+void fshHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
+  V v{d, s};
+  FshBox F(d, v, z);
+  const double sign = F.down ? -1 : 1;
+  const double at = clampd(400 + F.moved, 30, 4370);
+  o.push_back(handle("shift", F.x(at), F.y(FshBox::tall(1)), d.color, fmt("Shift %+.0f Hz", F.shift), {"shift"},
+                     [F, sign](DeviceState& s, SkPoint, SkPoint by) { s.v["shift"] = clampd(F.shift + sign * by.x() / (F.R - F.L) * 4400, F.sLo, F.sHi); }));
+  PicHandle h = handle("lfo", F.x(clampd(at + std::max(40., F.lfo), 0, 4400)), F.B - 3, kSoft, fmt("LFO depth %.0f Hz", F.lfo), {"lfoDepth"},
+                       [F](DeviceState& s, SkPoint, SkPoint by) { s.v["lfoDepth"] = clampd(F.lfo + by.x() / (F.R - F.L) * 4400, 0, F.lHi); });
+  h.look = PicHandle::Ring;
+  h.reach = 9;
+  o.push_back(h);
+}
+
+// ================================================================================================= Pitch & Formant
+// A voice: its partials (the pitch) under the shape of the mouth (the formants). Each can move without the other.
+struct PshBox {
+  float L, R, T, B;
+  double pitch, fine, formant;
+  bool keep;
+  PshBox(const V& v, SkSize z) {
+    L = 10; R = z.width() - 10; T = 28; B = z.height() - 20;
+    pitch = v("pitch", 0); fine = v("fine", 0); formant = v("formant", 0);
+    const std::string k = v.text("keep", "0");
+    keep = k == "1" || k == "true";
+  }
+  float x(double hz) const { return L + (R - L) * (float)(std::log(clampd(hz, 60, 12000) / 60) / std::log(200.)); }
+  double hz(float px) const { return 60 * std::pow(200., clampd((px - L) / (R - L), 0, 1)); }
+  float y(double h) const { return B - (B - T) * (float)clampd(h, 0, 1); }
+  double f0() const { return 150 * std::pow(2., (pitch + fine / 100) / 12); }
+  double mouth() const { return std::pow(2., (formant + (keep ? 0 : pitch + fine / 100)) / 12); }  // not kept: the mouth moves with the pitch
+  static double shape(double hz, double k) {  // two formants
+    auto bump = [&](double f, double w, double g) { const double o = std::log2(hz / (f * k)) / w; return g * std::exp(-o * o); };
+    return clampd(.12 + bump(700, .55, .8) + bump(2400, .45, .55), 0, 1);
+  }
+};
+
+void pshPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  V v{a.d, a.s};
+  PshBox P(v, z);
+  hline(c, P.B, P.L, P.R, stroke(white(.12f), 1));
+  for (double hz : {100., 1000., 10000.}) {
+    vline(c, P.x(hz), P.B, P.B + 3, stroke(white(.2f), 1));
+    text(c, a, hz < 1000 ? "100" : hz < 10000 ? "1k" : "10k", P.x(hz) + 2, P.B + 11, white(.24f), 8);
+  }
+  SkPathBuilder was, now;
+  for (int i = 0; i <= 120; ++i) {
+    const double hz = 60 * std::pow(200., i / 120.);
+    if (i) { was.lineTo(P.x(hz), P.y(PshBox::shape(hz, 1))); now.lineTo(P.x(hz), P.y(PshBox::shape(hz, P.mouth()))); }
+    else { was.moveTo(P.x(hz), P.y(PshBox::shape(hz, 1))); now.moveTo(P.x(hz), P.y(PshBox::shape(hz, P.mouth()))); }
+  }
+  c->drawPath(was.detach(), stroke(white(.2f), 1, true, 2, 3));
+  int n = 0;
+  for (double f = P.f0(); f < 12000 && n < 80; f += P.f0(), ++n) {
+    if (f < 60) continue;
+    c->drawLine(P.x(f), P.B, P.x(f), P.y(PshBox::shape(f, P.mouth())), stroke(withAlpha(a.col, n == 0 ? 1.f : .6f), n == 0 ? 2.5f : 1.2f));
+  }
+  c->drawPath(now.detach(), stroke(kSoft, 1.5f));
+  const float w = text(c, a, "VOICE", P.L, 13, a.col, 8.5f, 0, true);
+  text(c, a, fmt("pitch %+.0f \xC2\xB7 formant %+.0f", P.pitch, P.formant), P.L + w + 6, 13, white(.5f), 9);
+}
+
+void pshHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
+  V v{d, s};
+  PshBox P(v, z);
+  const double pLo = lo(d, "pitch", -24), pHi = hi(d, "pitch", 24), fLo = lo(d, "formant", -12), fHi = hi(d, "formant", 12);
+  o.push_back(handle("pitch", P.x(P.f0()), P.y(PshBox::shape(P.f0(), P.mouth())), d.color, fmt("Pitch %+.0f semitones", P.pitch), {"pitch"},
+                     [P, pLo, pHi](DeviceState& s, SkPoint p, SkPoint) { s.v["pitch"] = clampd(std::round(12 * std::log2(P.hz(p.x()) / 150) - P.fine / 100), pLo, pHi); }));
+  const double peak = 700 * P.mouth(), follow = P.keep ? 0 : P.pitch + P.fine / 100;
+  PicHandle h = handle("formant", P.x(peak), P.y(PshBox::shape(peak, P.mouth())), kSoft, fmt("Formant %+.0f", P.formant), {"formant"},
+                       [P, follow, fLo, fHi](DeviceState& s, SkPoint p, SkPoint) { s.v["formant"] = clampd(std::round(12 * std::log2(P.hz(p.x()) / 700) - follow), fLo, fHi); });
+  h.look = PicHandle::Ring;
+  h.reach = 9;
+  o.push_back(h);
+}
+
+// ================================================================================================= Resonance Suppressor
+// A sound with peaks that stick out, thin as it came in and bold as it goes out: between the two limits the peaks are
+// pressed towards the smooth line, further with more Depth.
+struct ResBox {
+  float L, R, T, B;
+  double depth, lo_, hi_, a1, b1, a2, b2;
+  ResBox(const DeviceDef& d, const V& v, SkSize z) {
+    L = 10; R = z.width() - 10; T = 28; B = z.height() - 20;
+    depth = v("depth", 50); lo_ = v("lo", 80); hi_ = v("hi", 12000);
+    a1 = lo(d, "lo", 20); b1 = hi(d, "lo", 2000); a2 = lo(d, "hi", 1000); b2 = hi(d, "hi", 20000);
+  }
+  float x(double hz) const { return L + (R - L) * (float)(std::log(clampd(hz, 20, 20000) / 20) / std::log(1000.)); }
+  double hz(float px) const { return 20 * std::pow(1000., clampd((px - L) / (R - L), 0, 1)); }
+  float y(double h) const { return B - (B - T) * (float)clampd(h, 0, 1); }
+  static double smooth(double hz) { return .62 - .11 * std::log2(std::max(20., hz) / 100) / 3; }
+  static double peaks(double hz) {  // what sticks out of the smooth line
+    static const double f[6] = {180, 420, 950, 2100, 3600, 7000}, g[6] = {.16, .3, .2, .34, .22, .18};
+    double s = 0;
+    for (int i = 0; i < 6; ++i) { const double o = std::log2(hz / f[i]) / .1; s += g[i] * std::exp(-o * o); }
+    return s;
+  }
+  double out(double hz) const { return smooth(hz) + peaks(hz) * (hz >= lo_ && hz <= hi_ ? 1 - depth / 100 * .9 : 1); }
+  float depthY() const { return y(.98) + (y(ResBox::smooth(1000)) - y(.98)) * (float)(depth / 100); }  // from the top down to the smooth line
+};
+
+void resPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  V v{a.d, a.s};
+  ResBox M(a.d, v, z);
+  for (double hz : {100., 1000., 10000.}) {
+    vline(c, M.x(hz), M.T, M.B + 3, stroke(white(.05f), 1));
+    text(c, a, hz < 1000 ? "100" : hz < 10000 ? "1k" : "10k", M.x(hz) + 2, M.B + 11, white(.24f), 8);
+  }
+  hline(c, M.B, M.L, M.R, stroke(white(.12f), 1));
+  c->drawRect(SkRect::MakeLTRB(M.x(M.lo_), M.T, M.x(M.hi_), M.B), fill(withAlpha(a.col, .06f)));
+  SkPathBuilder was, now;
+  for (int i = 0; i <= 240; ++i) {
+    const double hz = 20 * std::pow(1000., i / 240.);
+    const float X = M.x(hz);
+    if (i) { was.lineTo(X, M.y(ResBox::smooth(hz) + ResBox::peaks(hz))); now.lineTo(X, M.y(M.out(hz))); }
+    else { was.moveTo(X, M.y(ResBox::smooth(hz) + ResBox::peaks(hz))); now.moveTo(X, M.y(M.out(hz))); }
+  }
+  c->drawPath(was.detach(), stroke(white(.25f), 1));
+  area(c, now, M.L, M.R, M.B, down(M.T, M.B, withAlpha(a.col, .25f), withAlpha(a.col, .03f)), stroke(a.col, 2));
+  hline(c, M.depthY(), M.x(M.lo_), M.x(M.hi_), stroke(withAlpha(kAmber, .7f), 1, true, 3, 3));
+  const float w = text(c, a, "PEAKS PRESSED", M.L, 13, a.col, 8.5f, 0, true);
+  text(c, a, pct(M.depth), M.L + w + 6, 13, white(.5f), 9);
+}
+
+void resHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
+  V v{d, s};
+  ResBox M(d, v, z);
+  const float top = M.y(.98), span = M.y(ResBox::smooth(1000)) - top;
+  o.push_back(handle("depth", (M.x(M.lo_) + M.x(M.hi_)) / 2, M.depthY(), kAmber, "Depth " + pct(M.depth), {"depth"},
+                     [top, span](DeviceState& s, SkPoint p, SkPoint) { s.v["depth"] = clampd((p.y() - top) / span * 100, 0, 100); }));
+  PicHandle l = handle("lo", M.x(M.lo_), M.B, SK_ColorWHITE, "Low limit " + hzText(M.lo_), {"lo"},
+                       [M](DeviceState& s, SkPoint p, SkPoint) { s.v["lo"] = clampd(M.hz(p.x()), M.a1, M.b1); });
+  l.look = PicHandle::Line; l.y1 = M.T;
+  o.push_back(l);
+  PicHandle h = handle("hi", M.x(M.hi_), M.B, SK_ColorWHITE, "High limit " + hzText(M.hi_), {"hi"},
+                       [M](DeviceState& s, SkPoint p, SkPoint) { s.v["hi"] = clampd(M.hz(p.x()), M.a2, M.b2); });
+  h.look = PicHandle::Line; h.y1 = M.T;
+  o.push_back(h);
+}
+
+// ================================================================================================= Tape Stop
+// The tape's speed over time once it is switched on: it falls to a stop within the Stop time (dev_modulation.h: the
+// square of what is left). The other effects of this device have no time to set, so they show their speed only.
+struct StopBox {
+  float L, R, T, B;
+  double stop, lo_, hi_;
+  std::string fx;
+  StopBox(const DeviceDef& d, const V& v, SkSize z) {
+    L = 10; R = z.width() - 10; T = 28; B = z.height() - 20;
+    stop = v("stop", 400); lo_ = lo(d, "stop", 40); hi_ = hi(d, "stop", 2000);
+    fx = v.text("fx", "tape");
+  }
+  float x(double ms) const { return L + (R - L) * (float)clampd(ms / 2200, 0, 1); }
+  double ms(float px) const { return clampd((px - L) / (R - L), 0, 1) * 2200; }
+  float y(double speed) const { return B - (B - T) * .46f * (float)clampd(speed, 0, 2); }  // normal speed in the middle, double at the top
+};
+
+void stopPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  V v{a.d, a.s};
+  StopBox S(a.d, v, z);
+  hline(c, S.B, S.L, S.R, stroke(white(.12f), 1));
+  hline(c, S.y(1), S.L, S.R, stroke(white(.14f), 1, true, 2, 3));
+  text(c, a, "1\xC3\x97", S.R, S.y(1) - 3, white(.28f), 8, 2);
+  for (double t : {500., 1000., 1500., 2000.}) {
+    vline(c, S.x(t), S.B, S.B + 3, stroke(white(.2f), 1));
+    text(c, a, fmt("%.1f s", t / 1000), S.x(t), S.B + 12, white(.24f), 8, 1);
+  }
+  SkPathBuilder p;
+  std::string says;
+  if (S.fx == "tape") {
+    for (int i = 0; i <= 80; ++i) {
+      const double t = S.stop * i / 80., left = 1 - i / 80.;
+      if (i) p.lineTo(S.x(t), S.y(left * left)); else p.moveTo(S.x(t), S.y(1));
+    }
+    p.lineTo(S.R, S.y(0));
+    says = "stops in " + msText(S.stop / 1000);
+  } else {
+    const double sp = S.fx == "half" ? .5 : S.fx == "double" ? 2 : 1;
+    if (S.fx == "stutter") {
+      for (int i = 0; i < 8; ++i) { const float x0 = S.L + (S.R - S.L) * i / 8.f, x1 = x0 + (S.R - S.L) / 8.f - 4; p.moveTo(x0, S.y(1)); p.lineTo(x1, S.y(1)); }
+    } else { p.moveTo(S.L, S.y(sp)); p.lineTo(S.R, S.y(sp)); }
+    says = S.fx == "half" ? "half speed" : S.fx == "double" ? "double speed" : S.fx == "rev" ? "backwards" : "the same piece again and again";
+  }
+  c->drawPath(p.detach(), stroke(a.col, 2));
+  const float w = text(c, a, "SPEED", S.L, 13, a.col, 8.5f, 0, true);
+  text(c, a, says, S.L + w + 6, 13, white(.5f), 9);
+}
+
+void stopHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
+  V v{d, s};
+  StopBox S(d, v, z);
+  if (S.fx != "tape") return;
+  o.push_back(handle("stop", S.x(S.stop), S.y(0), d.color, "Stop time " + msText(S.stop / 1000), {"stop"},
+                     [S](DeviceState& s, SkPoint p, SkPoint) { s.v["stop"] = clampd(std::round(S.ms(p.x())), S.lo_, S.hi_); }));
+}
+
+// ================================================================================================= Bounce Delay
+// Every bounce at its real time and level (dev_dly2.h, BounceDelay::taps): the gaps shrink like a falling ball's,
+// the Fade lowers each one a little more, the pan sweep carries them from one side to the other.
+double noteBeats(const std::string& s) {
+  static const struct { const char* k; double b; } N[] = {{"1/32", .125}, {"1/16", .25}, {"1/16 dotted", .375}, {"1/8 triplet", 1. / 3}, {"1/8", .5},
+      {"1/8 dotted", .75}, {"1/4 triplet", 2. / 3}, {"1/4", 1}, {"1/4 dotted", 1.5}, {"1/2", 2}, {"1 bar", 4}, {"2 bars", 8}, {"4 bars", 16}};
+  for (const auto& n : N) if (s == n.k) return n.b;
+  return 0;
+}
+
+struct BounceBox {
+  float L, R, T, B, pC;
+  int n = 2, quiet = 0, lead = 0;  // the bounce the Fade lowers most, and the loudest one
+  double t[24], g[24], pan[24];
+  double time, bounce, decay, win = .25, tLo, tHi, bLo, bHi, dHi;
+  bool freeTime, steady;
+  BounceBox(const DeviceDef& d, const V& v, SkSize z) {
+    L = 10; R = z.width() - 10; T = 28; pC = z.height() - 30; B = pC - 14;
+    time = v("time", 500); bounce = v("bounce", 70); decay = v("decay", 22);
+    tLo = lo(d, "time", 20); tHi = hi(d, "time", 2000); bLo = lo(d, "bounce", 30); bHi = hi(d, "bounce", 95); dHi = hi(d, "decay", 60);
+    n = (int)std::lround(clampd(v("taps", 10), 2, 24));
+    const std::string shape = v.text("shape", "faster"), sync = v.text("sync", "free"), fit = v.text("fit", "first");
+    steady = shape == "steady";
+    const double beats = noteBeats(sync);
+    freeTime = beats <= 0;
+    const double e = steady ? 1 : clampd(bounce / 100, .2, .97);
+    const double T0 = clampd(freeTime ? time / 1000 : beats * 60 / std::max(20., picTempo()), .01, 6);
+    double d0 = T0, gaps[24];
+    if (fit == "round") { double sum = 0; for (int k = 0; k < n; ++k) sum += std::pow(e, k); d0 = T0 / sum; }
+    for (int k = 0; k < n; ++k) gaps[k] = d0 * std::pow(e, k);
+    const bool slower = shape == "slower";
+    if (slower) for (int k = 0; k < n / 2; ++k) std::swap(gaps[k], gaps[n - 1 - k]);
+    const double dec = clampd(decay, 0, 60) / 100, ps = clampd(v("pan", 60), -100, 100) / 100;
+    double at = 0;
+    for (int k = 0; k < n; ++k) {
+      at += gaps[k];
+      t[k] = at; g[k] = std::pow(1 - dec * .9, slower ? n - 1 - k : k); pan[k] = ps * ((double)k / (n - 1) * 2 - 1);
+    }
+    quiet = slower ? 0 : n - 1; lead = slower ? n - 1 : 0;
+    while (win < t[n - 1] * 1.04 && win < 200) win *= 2;
+  }
+  float x(double s) const { return L + (R - L) * (float)(s / win); }
+  float y(double lv) const { return B - (B - T) * .92f * (float)clampd(lv, 0, 1); }
+};
+
+void bouncePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  V v{a.d, a.s};
+  BounceBox M(a.d, v, z);
+  hline(c, M.B, M.L, M.R, stroke(white(.12f), 1));
+  for (int i = 1; i <= 3; ++i) {
+    const double s = M.win * i / 4;
+    vline(c, M.x(s), M.T, M.B + 3, stroke(white(.05f), 1));
+    text(c, a, msText(s), M.x(s) + 2, z.height() - 6, white(.24f), 8);
+  }
+  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(M.L - 1, M.y(1), M.L + 3, M.B), 2, 2), fill(white(.85f)));  // the sound itself
+  hline(c, M.pC, M.L, M.R, stroke(white(.08f), 1));  // under it: where each bounce stands, left above the line, right below
+  text(c, a, "L", M.R - 1, M.pC - 3, white(.24f), 7, 2);
+  text(c, a, "R", M.R - 1, M.pC + 9, white(.24f), 7, 2);
+  for (int k = 0; k < M.n; ++k) {
+    const float X = M.x(M.t[k]);
+    c->drawRect(SkRect::MakeLTRB(X - 1.5f, M.y(M.g[k]), X + 1.5f, M.B), fill(withAlpha(a.col, .35f + .6f * (float)M.g[k])));
+    c->drawCircle(X, M.pC + 7 * (float)M.pan[k], 1.8f, fill(withAlpha(a.col, .8f)));
+  }
+  const float w = text(c, a, "BOUNCES", M.L, 13, a.col, 8.5f, 0, true);
+  text(c, a, fmt("%d \xC2\xB7 over ", M.n) + msText(M.t[M.n - 1]), M.L + w + 6, 13, white(.5f), 9);
+}
+
+void bounceHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
+  V v{d, s};
+  BounceBox M(d, v, z);
+  if (M.freeTime) {  // every bounce's time grows with the Time, so the grabbed one follows the pointer
+    const float x0 = std::max(M.L + 3, M.x(M.t[M.lead]));
+    o.push_back(handle("time", M.x(M.t[M.lead]), M.y(M.g[M.lead]), d.color, "Time " + msText(M.time / 1000), {"time"},
+                       [M, x0](DeviceState& s, SkPoint p, SkPoint) { s.v["time"] = clampd(M.time * (p.x() - M.L) / (x0 - M.L), M.tLo, M.tHi); }));
+  }
+  std::vector<std::string> keys{"decay"};
+  if (!M.steady) keys.push_back("bounce");
+  PicHandle h = handle("fade", M.x(M.t[M.quiet]), M.y(M.g[M.quiet]), kSoft,
+                       "Fade " + pct(M.decay) + (M.steady ? "" : " \xC2\xB7 bounciness " + pct(M.bounce)), keys,
+                       [M](DeviceState& s, SkPoint p, SkPoint mv) {
+                         const double lv = clampd((M.B - p.y()) / ((M.B - M.T) * .92f), .001, 1);  // the level this bounce should have
+                         s.v["decay"] = clampd((1 - std::pow(lv, 1. / (M.n - 1))) / .9 * 100, 0, M.dHi);
+                         if (!M.steady) s.v["bounce"] = clampd(M.bounce + mv.x() * .35, M.bLo, M.bHi);
+                       });
+  h.look = PicHandle::Ring;
+  h.reach = 9;
+  o.push_back(h);
+}
+
+// ================================================================================================= Blur
+// One hit and its copies (dev_fx2.h, Blur): four lines play it again after the Size, spread apart by the Blur, and
+// what they give goes round again as loud as the Hold says.
+struct BlurBox {
+  float L, R, T, B;
+  double size, blur, hold, sp, win = .25, sLo, sHi;
+  static constexpr double kLine[4] = {1, 1.31, 1.73, 2.07};
+  BlurBox(const DeviceDef& d, const V& v, SkSize z) {
+    L = 10; R = z.width() - 10; T = 28; B = z.height() - 20;
+    size = v("size", .35); blur = v("blur", 70); hold = v("hold", 40);
+    sLo = lo(d, "size", .03); sHi = hi(d, "size", 1.5);
+    sp = .25 + clampd(blur, 0, 100) / 100 * .75;
+    while (win < size * (1 + 1.07 * sp) * 2.05 && win < 16) win *= 2;
+  }
+  double at(int j) const { return size * (1 + (kLine[j] - 1) * sp); }
+  float x(double s) const { return L + (R - L) * (float)clampd(s / win, 0, 1); }
+  float y(double lv) const { return B - (B - T) * .92f * (float)clampd(lv, 0, 1); }
+  double again() const { return .78 * hold / 99; }  // how high the second round stands
+};
+
+void blurPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  V v{a.d, a.s};
+  BlurBox M(a.d, v, z);
+  hline(c, M.B, M.L, M.R, stroke(white(.12f), 1));
+  for (int i = 1; i <= 3; ++i) {
+    const double s = M.win * i / 4;
+    vline(c, M.x(s), M.T, M.B + 3, stroke(white(.05f), 1));
+    text(c, a, msText(s), M.x(s) + 2, M.B + 11, white(.24f), 8);
+  }
+  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(M.L - 1, M.y(1), M.L + 3, M.B), 2, 2), fill(white(.85f)));
+  auto bar = [&](double s, double lv, float half, float al) {
+    if (s > M.win || lv < .01) return;
+    c->drawRect(SkRect::MakeLTRB(M.x(s) - half, M.y(lv), M.x(s) + half, M.B), fill(withAlpha(a.col, al)));
+  };
+  const double h = M.hold / 99;
+  for (int i = 0; i < 4; ++i)
+    for (int j = i; j < 4; ++j) {
+      for (int k = j; k < 4; ++k) bar(M.at(i) + M.at(j) + M.at(k), .78 * h * h, .75f, .3f);  // the third round
+      bar(M.at(i) + M.at(j), .78 * h, 1, .55f);
+    }
+  for (int j = 0; j < 4; ++j) bar(M.at(j), .78, 1.5f, .95f);
+  const float w = text(c, a, "SMEAR", M.L, 13, a.col, 8.5f, 0, true);
+  text(c, a, "after " + msText(M.size) + " \xC2\xB7 held " + pct(M.hold), M.L + w + 6, 13, white(.5f), 9);
+}
+
+void blurHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
+  V v{d, s};
+  BlurBox M(d, v, z);
+  const float x0 = std::max(M.L + 3, M.x(M.at(0)));
+  o.push_back(handle("size", M.x(M.at(0)), M.y(.78), d.color, "Size " + msText(M.size), {"size"},
+                     [M, x0](DeviceState& s, SkPoint p, SkPoint) { s.v["size"] = clampd(M.size * (p.x() - M.L) / (x0 - M.L), M.sLo, M.sHi); }));
+  PicHandle b = handle("blur", M.x(M.at(3)), M.y(.78), kSoft, "Blur " + pct(M.blur) + ": how far apart the copies are", {"blur"},
+                       [M](DeviceState& s, SkPoint p, SkPoint) {
+                         const double part = ((p.x() - M.L) / (M.R - M.L) * M.win / M.size - 1) / 1.07;
+                         s.v["blur"] = clampd((part - .25) / .75 * 100, 0, 100);
+                       });
+  b.look = PicHandle::Ring;
+  b.reach = 9;
+  o.push_back(b);
+  o.push_back(handle("hold", M.x(2 * M.at(0)), M.y(M.again()), kAmber, "Hold " + pct(M.hold) + ": how loud it goes round again", {"hold"},
+                     [M](DeviceState& s, SkPoint p, SkPoint) { s.v["hold"] = clampd((M.B - p.y()) / ((M.B - M.T) * .92f) / .78 * 99, 0, 99); }));
+}
+
+// ================================================================================================= Clouds
+// The last two seconds of sound, the newest at the right. Every dash is a grain: where it is read (Position, spread
+// out by the Scatter), how long it is (Size), how high it plays (Pitch, spread out by Pitch random). The places are
+// made up the same way every time, so the picture stands still (dev_cld.h: Scatter is half a second each way at
+// 100 %, Pitch random an octave). Grains at one pitch stand in five rows close together, only to be seen apart.
+struct CloudBox {
+  float L, R, T, B;
+  double pos, size, pitch, scat, pj, rev, dens;
+  CloudBox(const V& v, SkSize z) {
+    L = 10; R = z.width() - 10; T = 26; B = z.height() - 20;
+    pos = v("pos", 400); size = v("size", 120); pitch = v("pitch", 0); dens = v("dens", 20);
+    scat = clampd(v("scat", 30), 0, 100); pj = clampd(v("pj", 0), 0, 100) / 100; rev = clampd(v("rev", 0), 0, 100) / 100;
+  }
+  float x(double msBack) const { return R - (R - L) * (float)(clampd(msBack, 0, 2000) / 2000); }
+  double ms(float px) const { return clampd((R - px) / (R - L), 0, 1) * 2000; }
+  float y(double st) const { return (T + B) / 2 - (B - T) / 2 * .92f * (float)(clampd(st, -24, 24) / 24); }
+  double st(float py) const { return ((T + B) / 2 - py) / ((B - T) / 2 * .92f) * 24; }
+  float len() const { return std::max(2.f, (R - L) * (float)(size / 2000)); }
+};
+
+void cloudPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  V v{a.d, a.s};
+  CloudBox M(v, z);
+  hline(c, M.y(0), M.L, M.R, stroke(white(.1f), 1));
+  for (int st : {-12, 12}) hline(c, M.y(st), M.L, M.R, stroke(white(.04f), 1));
+  hline(c, M.B, M.L, M.R, stroke(white(.12f), 1));
+  text(c, a, "2 s ago", M.L, M.B + 11, white(.24f), 8);
+  text(c, a, "now", M.R, M.B + 11, white(.24f), 8, 2);
+  const float half = (M.R - M.L) * (float)(M.scat * 5 / 2000);  // Scatter: half a second each way at 100 %
+  c->drawRect(SkRect::MakeLTRB(std::max(M.L, M.x(M.pos) - half), M.T, std::min(M.R, M.x(M.pos) + half), M.B), fill(withAlpha(a.col, .07f)));
+  auto rnd = [](int i, double k) { const double s = std::sin(i * 12.9898 + k) * 43758.5453; return s - std::floor(s); };
+  const int n = (int)clampd(std::lround(6 + M.dens * .3), 6, 36);
+  SkPaint dash = stroke(a.col, 2.5f);
+  dash.setStrokeCap(SkPaint::kRound_Cap);
+  for (int i = 0; i < n; ++i) {
+    const double at = clampd(M.pos + (rnd(i, 1.7) * 2 - 1) * M.scat * 5, 0, 2000), st = M.pitch + (rnd(i, 4.1) * 2 - 1) * M.pj * 12;
+    const bool back = rnd(i, 7.3) < M.rev;  // read backwards
+    const float X = M.x(at), Y = M.y(st) + (float)((i % 5) - 2) * 4;  // five rows, so that grains at one pitch do not hide each other
+    dash.setColor(withAlpha(back ? kSoft : a.col, .3f + .4f * (float)rnd(i, 9.9)));
+    c->drawLine(X, Y, std::min(M.R, X + M.len()), Y, dash);
+  }
+  dash.setColor(white(.9f));  // the grain you hold
+  c->drawLine(M.x(M.pos), M.y(M.pitch), std::min(M.R, M.x(M.pos) + M.len()), M.y(M.pitch), dash);
+  const float w = text(c, a, "GRAINS", M.L, 13, a.col, 8.5f, 0, true);
+  const std::string fz = v.text("freeze", "");
+  text(c, a, fz == "1" || fz == "true" ? std::string("held") : fmt("%.0f a second \xC2\xB7 ", M.dens) + msText(M.pos / 1000) + " back", M.L + w + 6, 13, white(.5f), 9);
+}
+
+void cloudHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
+  V v{d, s};
+  CloudBox M(v, z);
+  const double zLo = lo(d, "size", 10), zHi = hi(d, "size", 500), pHi = hi(d, "pos", 2000);
+  const float xp = M.x(M.pos);
+  o.push_back(handle("grain", xp, M.y(M.pitch), d.color, "Position " + msText(M.pos / 1000) + fmt(" \xC2\xB7 pitch %+.0f", M.pitch), {"pos", "pitch"},
+                     [M, pHi](DeviceState& s, SkPoint p, SkPoint) {
+                       s.v["pos"] = clampd(std::round(M.ms(p.x())), 0, pHi);
+                       s.v["pitch"] = clampd(std::round(M.st(p.y())), -24, 24);
+                     }));
+  PicHandle g = handle("size", std::min(M.R, xp + M.len()), M.y(M.pitch), SK_ColorWHITE, "Size " + msText(M.size / 1000), {"size"},
+                       [M, xp, zLo, zHi](DeviceState& s, SkPoint p, SkPoint) { s.v["size"] = clampd((p.x() - xp) / (M.R - M.L) * 2000, zLo, zHi); });
+  g.look = PicHandle::Ring;
+  g.reach = 8;
+  o.push_back(g);
+  PicHandle e = handle("scat", std::max(M.L, xp - (M.R - M.L) * (float)(M.scat * 5 / 2000)), M.B, kSoft, "Scatter " + pct(M.scat), {"scat"},
+                       [M, xp](DeviceState& s, SkPoint p, SkPoint) { s.v["scat"] = clampd((xp - p.x()) / (M.R - M.L) * 2000 / 5, 0, 100); });
+  e.look = PicHandle::Line;
+  e.y1 = M.T;
+  o.push_back(e);
+}
+
+// ================================================================================================= Pitch Correction
+// A voice that sings two notes a little off (thin), and where the correction takes it (bold). The lines across are
+// the notes of the scale: the voice is pulled to the nearest one, as fast as the Retune speed says (dev_stft.h:
+// each moment it closes the part 1 - exp(-time / speed) of what is left) and as far as the Correction amount.
+struct TuneBox {
+  float L, R, T, B;
+  double speed, amount, tune, sLo, sHi;
+  int key = 0, mask = 0xfff;
+  static constexpr int kN = 180;
+  static constexpr double kLen = .6, kTurn = .25;  // seconds shown, and when the second note starts
+  double out[kN + 1];
+  TuneBox(const DeviceDef& d, const V& v, SkSize z) {
+    L = 10; R = z.width() - 10; T = 26; B = z.height() - 12;
+    speed = v("speed", 20); amount = v("amount", 100); tune = v("tune", 0);
+    sLo = lo(d, "speed", 1); sHi = hi(d, "speed", 200);
+    key = std::atoi(v.text("key", "0").c_str());
+    static const struct { const char* k; int m; } S[] = {{"major", 0xab5}, {"minor", 0x5ad}, {"pentmaj", 0x295}, {"pentmin", 0x4a9},
+        {"harm", 0x9ad}, {"dorian", 0x6ad}, {"blues", 0x4e9}};
+    const std::string sc = v.text("scaleN", "chrom");
+    for (const auto& e : S) if (sc == e.k) mask = e.m;
+    double shift = 0;
+    for (int i = 0; i <= kN; ++i) {  // the same small steps the engine takes
+      const double t = kLen * i / kN, want = (goal(sung(t)) - sung(t)) * amount / 100;
+      shift += (want - shift) * (speed <= 1 ? 1 : 1 - std::exp(-kLen / kN * 1000 / speed));
+      out[i] = sung(t) + shift;
+    }
+  }
+  static double sung(double t) {
+    const double u = clampd((t - kTurn) / .03, 0, 1), g = u * u * (3 - 2 * u);  // a short slide into the second note
+    return 60.36 + (62.38 - 60.36) * g + .09 * std::sin(t * 38);  // never across the middle between two notes
+  }
+  bool in(int note) const { return (mask >> (((note - key) % 12 + 12) % 12)) & 1; }
+  double goal(double st) const {  // the nearest note of the scale, moved by the tuning offset
+    const double s = st - tune / 100;
+    double best = std::round(s);
+    for (int k = 0; k <= 6; ++k) {
+      const int dn = (int)std::floor(s) - k, up = (int)std::ceil(s) + k;
+      const bool a = in(dn), b = in(up);
+      if (a || b) { best = a && b ? (s - dn <= up - s ? dn : up) : a ? dn : up; break; }
+    }
+    return best + tune / 100;
+  }
+  float x(double t) const { return L + 18 + (R - L - 18) * (float)(clampd(t, 0, kLen) / kLen); }  // the note names stand left of it
+  double secs(float px) const { return clampd((px - L - 18) / (R - L - 18), 0, 1) * kLen; }
+  float y(double st) const { return B - (B - T) * (float)((clampd(st, 58.6, 64.4) - 58.6) / 5.8); }
+  double at(double t) const { return out[(int)std::lround(clampd(t, 0, kLen) / kLen * kN)]; }
+};
+
+void tunePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  V v{a.d, a.s};
+  TuneBox M(a.d, v, z);
+  static const char* const kName[12] = {"C", "C\xE2\x99\xAF", "D", "D\xE2\x99\xAF", "E", "F", "F\xE2\x99\xAF", "G", "G\xE2\x99\xAF", "A", "A\xE2\x99\xAF", "B"};
+  for (int n = 59; n <= 64; ++n) {
+    const bool on = M.in(n);
+    hline(c, M.y(n + M.tune / 100), M.L + (on ? 15 : 0), M.R, stroke(white(on ? .17f : .04f), 1));
+    if (on) text(c, a, kName[n % 12], M.L, M.y(n + M.tune / 100) + 3, white(.34f), 8);
+  }
+  SkPathBuilder was, now;
+  for (int i = 0; i <= TuneBox::kN; ++i) {
+    const double t = TuneBox::kLen * i / TuneBox::kN;
+    if (i) { was.lineTo(M.x(t), M.y(TuneBox::sung(t))); now.lineTo(M.x(t), M.y(M.out[i])); }
+    else { was.moveTo(M.x(t), M.y(TuneBox::sung(t))); now.moveTo(M.x(t), M.y(M.out[i])); }
+  }
+  c->drawPath(was.detach(), stroke(white(.32f), 1));
+  c->drawPath(now.detach(), stroke(a.col, 2));
+  const float w = text(c, a, "IN TUNE", M.L, 13, a.col, 8.5f, 0, true);
+  text(c, a, pct(M.amount) + " \xC2\xB7 within " + msText(M.speed / 1000), M.L + w + 6, 13, white(.5f), 9);
+}
+
+void tuneHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
+  V v{d, s};
+  TuneBox M(d, v, z);
+  const double ts = TuneBox::kTurn + .03 + M.speed / 1000;
+  o.push_back(handle("speed", M.x(ts), M.y(M.at(ts)), d.color, "Retune speed " + msText(M.speed / 1000), {"speed"},
+                     [M](DeviceState& s, SkPoint p, SkPoint) { s.v["speed"] = clampd((M.secs(p.x()) - TuneBox::kTurn - .03) * 1000, M.sLo, M.sHi); }));
+  const double te = TuneBox::kLen * .96, sign = M.goal(TuneBox::sung(te)) < TuneBox::sung(te) ? 1 : -1;  // towards the note is more
+  PicHandle h = handle("amount", M.x(te), M.y(M.at(te)), kSoft, "Correction amount " + pct(M.amount), {"amount"},
+                       [M, sign](DeviceState& s, SkPoint, SkPoint mv) { s.v["amount"] = clampd(M.amount + sign * mv.y() * 2.5, 0, 100); });
+  h.look = PicHandle::Ring;
+  h.reach = 9;
+  o.push_back(h);
+}
+
+// ================================================================================================= Vocoder
+// The voice's shape (thin) and the bands that carry it: each band takes the level the voice has at its own place and
+// plays it where the Formant shift puts it (dev_modulation.h: 90 Hz to 12 kHz, evenly in pitch; a wider Band width
+// makes every band broader).
+struct VocBox {
+  float L, R, T, B;
+  int nb = 16, top = 0;
+  double formant, bw, q, bLo, bHi;
+  VocBox(const DeviceDef& d, const V& v, SkSize z) {
+    L = 10; R = z.width() - 10; T = 28; B = z.height() - 20;
+    nb = (int)clampd(std::lround(v("bands", 16)), 4, 32);
+    formant = v("formant", 0); bw = std::max(.1, v("bw", 1.2));
+    bLo = lo(d, "bw", .4); bHi = hi(d, "bw", 3);
+    q = std::max(.5, nb * .24 / bw);
+    for (int i = 1; i < nb; ++i) if (voice(fc(i)) > voice(fc(top))) top = i;
+  }
+  double fc(int i) const { return 90 * std::pow(12000. / 90, (double)i / (nb - 1)); }
+  double moved(int i) const { return fc(i) * std::pow(2., formant / 12); }
+  double wide() const { return clampd(.72 / q, .02, 1.2); }  // a band's half width in octaves
+  static double voice(double hz) {
+    const double a = std::log2(hz / 620) / .75, b = std::log2(hz / 2500) / .5, s = std::log2(hz / 7000) / .6;
+    return clampd(.12 + .8 * std::exp(-a * a) + .5 * std::exp(-b * b) + .22 * std::exp(-s * s), 0, 1);
+  }
+  float x(double hz) const { return L + (R - L) * (float)(std::log(clampd(hz, 40, 20000) / 40) / std::log(500.)); }
+  double hz(float px) const { return 40 * std::pow(500., clampd((px - L) / (R - L), 0, 1)); }
+  float y(double lv) const { return B - (B - T) * .94f * (float)clampd(lv, 0, 1); }
+};
+
+void vocPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  V v{a.d, a.s};
+  VocBox M(a.d, v, z);
+  for (double hz : {100., 1000., 10000.}) {
+    vline(c, M.x(hz), M.T, M.B + 3, stroke(white(.05f), 1));
+    text(c, a, hz < 1000 ? "100" : hz < 10000 ? "1k" : "10k", M.x(hz) + 2, M.B + 11, white(.24f), 8);
+  }
+  hline(c, M.B, M.L, M.R, stroke(white(.12f), 1));
+  const double wd = M.wide();
+  for (int i = 0; i < M.nb; ++i) {
+    const double mid = M.moved(i), lv = VocBox::voice(M.fc(i));
+    SkPathBuilder p;
+    for (int k = -12; k <= 12; ++k) {
+      const double o = k / 12. * 2.2, hz = mid * std::pow(2., o * wd);
+      const float X = M.x(hz), Y = M.y(lv * std::exp(-o * o));
+      if (k == -12) p.moveTo(X, Y); else p.lineTo(X, Y);
+    }
+    area(c, p, M.x(mid * std::pow(2., -2.2 * wd)), M.x(mid * std::pow(2., 2.2 * wd)), M.B, fill(withAlpha(a.col, i == M.top ? .3f : .14f)),
+         stroke(withAlpha(a.col, i == M.top ? 1.f : .7f), 1.2f));
+  }
+  SkPathBuilder was;
+  for (int i = 0; i <= 120; ++i) {
+    const double hz = 60 * std::pow(16000. / 60, i / 120.);
+    if (i) was.lineTo(M.x(hz), M.y(VocBox::voice(hz))); else was.moveTo(M.x(hz), M.y(VocBox::voice(hz)));
+  }
+  c->drawPath(was.detach(), stroke(white(.32f), 1));
+  const float w = text(c, a, "BANDS", M.L, 13, a.col, 8.5f, 0, true);
+  text(c, a, fmt("%d \xC2\xB7 moved %+.0f", M.nb, M.formant), M.L + w + 6, 13, white(.5f), 9);
+}
+
+void vocHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
+  V v{d, s};
+  VocBox M(d, v, z);
+  const double f0 = M.fc(M.top), lv = VocBox::voice(f0), fLo = lo(d, "formant", -12), fHi = hi(d, "formant", 12);
+  o.push_back(handle("formant", M.x(M.moved(M.top)), M.y(lv), d.color, fmt("Formant shift %+.0f", M.formant), {"formant"},
+                     [M, f0, fLo, fHi](DeviceState& s, SkPoint p, SkPoint) { s.v["formant"] = clampd(std::round(12 * std::log2(M.hz(p.x()) / f0)), fLo, fHi); }));
+  PicHandle h = handle("bw", M.x(M.moved(M.top) * std::pow(2., M.wide())), M.y(lv * std::exp(-1.)), kSoft, fmt("Band width %.1f", M.bw), {"bw"},
+                       [M](DeviceState& s, SkPoint, SkPoint mv) { s.v["bw"] = clampd(M.bw + mv.x() * .03, M.bLo, M.bHi); });
+  h.look = PicHandle::Ring;
+  h.reach = 8;
+  o.push_back(h);
+}
+
 }  // namespace
 
 void moreFxPics(std::map<std::string, InstPic>& o) {
@@ -897,6 +1562,16 @@ void moreFxPics(std::map<std::string, InstPic>& o) {
   add("mband", 300, mbandPaint, mbandHandles);  // as wide as Saturate: eight controls stand on it without covering one another
   add("imager", 260, imagerPaint, imagerHandles);
   add("ott", 216, ottPaint, ottHandles);
+  add("side", 196, sidePaint, sideHandles);
+  add("fshift", 216, fshPaint, fshHandles);
+  add("pshift", 216, pshPaint, pshHandles);
+  add("reson", 236, resPaint, resHandles);
+  add("tstop", 196, stopPaint, stopHandles);
+  add("bdelay", 236, bouncePaint, bounceHandles);
+  add("blur", 216, blurPaint, blurHandles);
+  add("clouds", 236, cloudPaint, cloudHandles);
+  add("pcorr", 216, tunePaint, tuneHandles);
+  add("vocoder", 236, vocPaint, vocHandles);
 }
 
 }  // namespace fn::dev

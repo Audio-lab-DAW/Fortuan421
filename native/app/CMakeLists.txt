@@ -78,6 +78,7 @@ foreach(f ${_themes})
   list(APPEND _embed "themes/${_n}" "${f}")
 endforeach()
 list(APPEND _embed "notes/update-notes.txt" "${CMAKE_CURRENT_SOURCE_DIR}/res/update-notes.txt")  # task NGP: What is new
+list(APPEND _embed "plugins/plug_catalog.txt" "${CMAKE_CURRENT_SOURCE_DIR}/plugins/plug_catalog.txt")  # well-known plug-ins and what they do (devices/plug_marks.h)
 list(APPEND _embed "devices/catalog.json" "${CMAKE_CURRENT_SOURCE_DIR}/devices/catalog.json")  # stage 9 device catalog
 list(APPEND _embed "devices/inst_presets.json" "${CMAKE_CURRENT_SOURCE_DIR}/devices/inst_presets.json")  # the instruments' presets and start values
 # similar sounds: what the app's own presets and drum sounds sound like (made by fortuan_native_similar_test --prints)
@@ -145,7 +146,7 @@ add_library(fn_core STATIC
   plugins/plugins.cpp
   plugins/settings_page.cpp
   plugins/faces.cpp
-  plugins/pics.cpp plugins/pic_keeper.cpp devices/plug_pics.cpp
+  plugins/pics.cpp plugins/pic_keeper.cpp plugins/logo_net.cpp devices/plug_pics.cpp devices/plug_marks.cpp
   devices/plug_face.cpp
   plugins/ara_host.cpp
   bench/b1.cpp
@@ -176,7 +177,7 @@ target_link_libraries(fn_core PUBLIC ${CMAKE_DL_LIBS})
 # task NGP spectral: repair devices + spectral editor of audio clips (native/app/spectral/)
 target_sources(fn_core PRIVATE spectral/dsp.cpp spectral/repair.cpp spectral/edits.cpp spectral/view.cpp spectral/song_model.cpp)
 # task NGP (midiwin): Capture and Chord Match
-target_sources(fn_core PRIVATE midiwin/capture.cpp midiwin/chordmatch.cpp midiwin/sinks.cpp midiwin/midiwin.cpp midiwin/sound.cpp midiwin/windows.cpp midiwin/chord_sets_page.cpp)
+target_sources(fn_core PRIVATE midiwin/capture.cpp midiwin/pulse.cpp midiwin/chordmatch.cpp midiwin/sinks.cpp midiwin/midiwin.cpp midiwin/sound.cpp midiwin/windows.cpp midiwin/chord_sets_page.cpp)
 # task NGP samples: sample library (listening via the engine's aj_listen.h over al::js maths), clip log, their screens
 target_sources(fn_core PRIVATE samples/library.cpp samples/cliplog.cpp samples/views.cpp samples/install.cpp)
 # the Browser's Files tab: the computer's folders, and songs that fold open into their tracks
@@ -380,6 +381,12 @@ if(NOT EMSCRIPTEN)
   # task NBM: the benchmark B1 run on the test clock (songs from bench/b1)
   add_executable(fortuan_native_bench_test tests/bench_test.cpp)
   target_link_libraries(fortuan_native_bench_test PRIVATE fn_core)
+  # --gpu 1: the benchmark on Skia's GPU backend without a display (docs/native-ui/benchmark.md, "The GPU backend on Linux")
+  option(FN_BENCH_GL "bench test: --gpu 1 draws with Skia's GPU backend over EGL" OFF)
+  if(FN_BENCH_GL)
+    target_compile_definitions(fortuan_native_bench_test PRIVATE FN_BENCH_GL)
+    target_link_libraries(fortuan_native_bench_test PRIVATE -Wl,--no-as-needed EGL GL -Wl,--as-needed)  # Skia is static and comes later in the line
+  endif()
   if(FN_ENGINE)  # task SPB: --engine 1 measures with the real 421Thalamus
     target_link_libraries(fortuan_native_bench_test PRIVATE fn_engine_check)
   endif()

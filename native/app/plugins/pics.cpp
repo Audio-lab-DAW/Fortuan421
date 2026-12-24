@@ -326,6 +326,9 @@ std::string audioUnitIcon(const std::string&) { return ""; }
 #endif
 
 // ================================================================================================= the worker
+sk_sp<SkImage> fitPic(const sk_sp<SkImage>& im, int w, int h) { return fit(trimmed(im), w, h); }
+bool writePicPng(const std::string& file, const SkImage* im) { return writePng(u8(file), im); }
+
 struct PicWork::Shared {
   std::string dir;
   std::function<void()> wake;  // empty once the owner is gone

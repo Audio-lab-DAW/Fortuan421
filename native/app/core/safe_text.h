@@ -6,6 +6,7 @@
 //   - draw and measure with draw() and width(), never with SkCanvas/SkFont directly: they repair broken text first and
 //     count it, and the tests check that count is 0.
 #pragma once
+#include <algorithm>
 #include <atomic>
 #include <string>
 #include <string_view>
@@ -70,5 +71,29 @@ inline void draw(SkCanvas* c, std::string_view s, float x, float y, const SkFont
   ++broken();
   const std::string t = fix(s);
   c->drawSimpleText(t.data(), t.size(), SkTextEncoding::kUTF8, x, y, f, p);
+}
+
+// Numbers that count (a clock, a tempo, a position) in the text typeface: every digit and every space stands in a cell
+// of one width, the widest digit's, so a number that runs does not shake. Other signs keep their own width.
+inline float digitCell(const SkFont& f) {
+  float w = 0;
+  for (char d = '0'; d <= '9'; ++d) w = std::max(w, f.measureText(&d, 1, SkTextEncoding::kUTF8));
+  return w;
+}
+inline float digitsWidth(const SkFont& f, std::string_view s) {
+  const float cell = digitCell(f);
+  float w = 0;
+  for (char ch : s) w += (ch >= '0' && ch <= '9') || ch == ' ' ? cell : f.measureText(&ch, 1, SkTextEncoding::kUTF8);
+  return w;
+}
+inline void drawDigits(SkCanvas* c, std::string_view s, float x, float y, const SkFont& f, const SkPaint& p) {
+  const float cell = digitCell(f);
+  for (char ch : s) {
+    if (ch == ' ') { x += cell; continue; }
+    const float w = f.measureText(&ch, 1, SkTextEncoding::kUTF8);
+    const bool digit = ch >= '0' && ch <= '9';
+    c->drawSimpleText(&ch, 1, SkTextEncoding::kUTF8, digit ? x + (cell - w) / 2 : x, y, f, p);
+    x += digit ? cell : w;
+  }
 }
 }  // namespace fn::utf8

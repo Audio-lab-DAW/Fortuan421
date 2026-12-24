@@ -30,9 +30,10 @@ class NoteSink {
   virtual double bpm() const = 0;              // at the playhead
   virtual const song::SigMap* sigs() const { return nullptr; }  // the song's bars (null = 4/4)
   virtual bool songRunning() const { return false; }
+  virtual bool blank() const { return false; }  // task CPT: no clip anywhere and one tempo: the song can take a played tempo
   // the song beat heard `age` seconds ago, NaN = the song stands; pass = the loop's pass by then
   virtual double heard(double age, int* pass) const { (void)age; if (pass) *pass = 0; return songRunning() ? playhead() : NAN; }
-  // places the clip; returns the new clip id ("" = could not)
+  // places the clip; returns the new clip id ("" = could not). With c.setBpm the song takes that tempo in the same step.
   virtual std::string place(int track, double beat, const CapturedClip& c) = 0;
   int indexOf(const std::string& id) const {
     for (int i = 0; i < trackCount(); ++i) if (trackId(i) == id) return i;
@@ -60,6 +61,7 @@ class SongSink : public NoteSink {
   double bpm() const override;
   const song::SigMap* sigs() const override;
   bool songRunning() const override { return running && running(); }
+  bool blank() const override;
   double heard(double age, int* pass) const override { return heardAt ? heardAt(age, pass) : NoteSink::heard(age, pass); }
   std::string place(int track, double beat, const CapturedClip& c) override;
 };

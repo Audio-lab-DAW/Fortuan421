@@ -35,7 +35,15 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   down the bit depth, left and right the downsampling; De-Esser: the dip at its band with cutoff, most reduction and band width;
   Transient Shaper: one hit with its spike and its ring; Utility: a beam whose reach is the gain, direction the pan and fan the
   width; Comb: its teeth with pitch, feedback and damping; Multiband Dynamics, Stereo Imager and OTT: the spectrum in parts
-  (`Bands`), split lines to move, per part a bar and a mark). A picture draws what the engine does with
+  (`Bands`), split lines to move, per part a bar and a mark; Sidechain: the level over two beats with depth and shape; Frequency
+  Shifter: partials moved by the same number of Hz, with the LFO's span; Pitch & Formant: a voice's partials under its two
+  formants, each moved by itself; Resonance Suppressor: peaks pressed between two limit lines; Tape Stop: the tape's speed
+  falling to a stop, no grab point in its other effects; Bounce Delay: every bounce at its time and level, take the loudest
+  for the Time and the quietest for Fade and Bounciness; Blur: one hit and its four copies, with points for Size, Blur and
+  Hold; Clouds: two seconds of sound with its grains, a point for Position and Pitch, a ring for Size, a line for
+  Scatter; Pitch Correction: a voice a little off over the notes of the scale and where the correction takes it, with
+  Retune speed and Correction amount; Vocoder: the voice's shape and the bands that carry it, with Formant shift and
+  Band width). Keystone uses the reverbs' room picture in `fx_pics.cpp`. A picture draws what the engine does with
   the values (the Gate's floor and ratio as in `dev_dynamics.h`, the Auto Filter's sweep of four octaves as in `dev_filt.h`), is a
   pure function of the values, and has no timer. In `fx_pics2.cpp` a press beside the dots takes the nearest one along
   (`InstPic::Near`), so the whole picture is a place to drag as it was with `touchPair`. A grab point's values are places for the

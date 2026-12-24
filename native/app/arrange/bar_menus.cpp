@@ -208,6 +208,21 @@ void ArrangeScreen::addControlItems(std::vector<MenuItem>& items, const std::str
   MenuItem h = entry("Hide the " + k->name, [this, id] { hideControl(id, true); });
   h.disabled = k->keep;
   items.push_back(h);
+  // a part of the transport bar: the island it stands on
+  std::string part = id;
+  if (k->group) part = orderKey(k->group);
+  if (const int at = islandOf(part); at >= 0) {
+    MenuItem to;
+    to.label = "Put it";
+    static const char* const names[3] = {"On the left of the bar", "In the centre", "On the right of the bar"};
+    for (int i = 0; i < 3; ++i) {
+      MenuItem m = entry(names[i], [this, part, i] { setIsland(part, i); });
+      m.check = true;
+      m.checked = i == at;
+      to.kids.push_back(std::move(m));
+    }
+    items.push_back(std::move(to));
+  }
   items.push_back(entry("Customise the " + k->name + "…", [this, id] { customiseControl(id); }));
 }
 
