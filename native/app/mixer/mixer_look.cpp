@@ -412,8 +412,8 @@ void drawMixerLook(SkCanvas* c, const Ctx& x, const std::string& n, const SkRect
   } else if (n == "number") {
     lookText(c, x, "1", l + 1, cy + 3.5f, 10, k.unit, 8, false, true);
     lookText(c, x, "Drums", l + 11, cy + 3.5f, 10, withAlpha(t.ink, 1), w - 12, false, true);
-  } else if (n == "notes") {  // a line of small yellow writing
-    lookText(c, x, "More click at 3 kHz?", l + 1, cy + 3, 8.5f, withAlpha(0xfff5c84c, lit ? 1.f : 0.4f), w - 2);
+  } else if (n == "notes") {  // a line of small writing
+    lookText(c, x, "More click at 3 kHz?", l + 1, cy + 3, 8.5f, k.hi, w - 2);
   } else if (n == "clashmark") {  // a picture with the rival's number in its corner
     box(c, l, y, w, h, t.display, 2);
     SkPathBuilder p;
@@ -549,9 +549,10 @@ void LookTile::paint(SkCanvas* c, const Ctx& x) {
   const Theme& t = x.th;
   const SkRect b = bounds();
   const bool lit = on && on();
-  const SkRRect rr = SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 5, 5);
+  const float rad = strip::corner(5, strip::kCtlR);
+  const SkRRect rr = SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), rad, rad);
   c->drawRRect(rr, ink(lit ? mix(t.accentFill, t.panel2, 0.34f) : mix(t.ink, t.panel2, hovered() ? 0.12f : 0.05f)));
-  c->drawRRect(rr, pen(lit ? t.accent : withAlpha(t.ink, hovered() ? 0.25f : 0.1f), lit ? 1.5f : 1));
+  c->drawRRect(rr, pen(lit ? t.accent : withAlpha(t.ink, hovered() ? 0.25f : 0.1f), 1));
   const SkRect pic = SkRect::MakeLTRB(b.left() + 4, b.top() + 5, b.right() - 4, named ? b.bottom() - 19 : b.bottom() - 4);
   if (fLevel >= 0) {  // the speed's demo: a level that falls
     const SkRect m = SkRect::MakeXYWH(pic.centerX() - 7, pic.top(), 14, pic.height());
@@ -561,10 +562,7 @@ void LookTile::paint(SkCanvas* c, const Ctx& x) {
   } else if (draw) draw(c, x, pic, lit || !on || hovered());
   else drawMixerLook(c, x, fLook, pic, lit || !on || hovered());
   if (named) lookText(c, x, name(), b.centerX(), b.bottom() - 6.5f, 10.5f, lit || !on ? t.ink : t.lab, b.width() - 6, true);
-  if (lamp) {
-    c->drawCircle(b.right() - 7, b.top() + 7, 2.6f, ink(lit ? t.accent : withAlpha(t.ink, 0.12f)));
-    if (!lit) c->drawCircle(b.right() - 7, b.top() + 7, 2.6f, pen(withAlpha(t.ink, 0.35f), 1));
-  }
+  if (lamp) drawTick(c, t, SkRect::MakeXYWH(b.right() - 14, b.top() + 4, 10, 10), lit ? 1.f : 0.f, hovered());  // a switch: its tick box
   if (changed && changed()) c->drawCircle(b.left() + 6, b.top() + 6, 1.8f, ink(t.unit));
 }
 
@@ -686,7 +684,7 @@ void ChannelMap::paint(SkCanvas* c, const Ctx& x) {
     drawMixerLook(c, x, "fader." + fB.get("mixer.fader"), q, true);
     const bool sc = fB.on("mixer.showScale"), rd = fB.on("mixer.showReduction");
     static const char* db[3] = {"0", "-12", "-40"};
-    for (int i = 0; i < 3; ++i) lookText(c, x, db[i], in, q.top() + 8 + i * (q.height() - 10) / 2, 8, withAlpha(t.lab, sc ? 1 : 0.2f), 14);
+    for (int i = 0; i < 3; ++i) lookText(c, x, db[i], in, q.top() + 8 + i * (q.height() - 10) / 2, 9, withAlpha(t.lab, sc ? 1 : 0.2f), 16);
     const SkRect g = SkRect::MakeXYWH(sx + sw - 13, q.top(), 4, q.height());
     box(c, g.left(), g.top(), 4, g.height(), rd ? t.display : withAlpha(t.ink, 0.06f), 1);
     if (rd) box(c, g.left(), g.top(), 4, g.height() * 0.4f, kOrange, 1);
@@ -739,7 +737,7 @@ void ChannelMap::paint(SkCanvas* c, const Ctx& x) {
     c->drawRect(SkRect::MakeLTRB(dot, y - 0.5f, kx - 4, y + 0.5f), ink(line));
     c->drawCircle(dot, y, 2.5f, ink(line));
     drawTick(c, t, SkRect::MakeXYWH(kx, y - side / 2, side, side), lit ? 1.f : 0.f, hot);
-    lookText(c, x, p.name, tx, y + 4, 11.5f, lit || hot ? t.ink : t.mut, b.right() - tx - (fB.changed ? 10 : 2));
+    lookText(c, x, p.name, tx, y + 4, 11.5f, lit || hot ? t.ink : t.lab, b.right() - tx - (fB.changed ? 10 : 2));
     if (fB.changed && fB.changed(p.id)) c->drawCircle(b.right() - 5, y, 1.8f, ink(t.unit));
   }
 }

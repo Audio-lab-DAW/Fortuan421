@@ -265,6 +265,7 @@ class MixerStrip : public View {
   int fDialFx = -1, fDialK = -1;
   double fDialN = 0;
   bool fSendDial = false;                           // the send in the hand is taken by its dial (it turns up and down)
+  bool fSendName = false;                           // pressed on a send's name: a click opens the sends, a drag sets the amount
   Part fDownPart = None;                            // what the press that may open a section was on
   double fOpenT = -9, fOpenMT = -1, fOpenPow = 0;
   float fOpenPk = -99, fOpenAvg = -99, fOpenRange = 0, fOpenComp = 0, fOpenHi = -99, fOpenLo = 99;  // as shown (dB)

@@ -869,8 +869,8 @@ void MeterView::quads(const Theme& th, std::vector<SkRect>& rs, std::vector<SkCo
   if (fKind == Reduction) {
     if (fShown[0] <= 0.004f) return;
     rs.push_back(SkRect::MakeLTRB(b.left(), b.top(), b.right(), b.top() + fShown[0] * b.height()));
-    top.push_back(0xffffb45a);
-    bot.push_back(0xfff08a24);
+    top.push_back(th.flat ? 0xfff79f3f : 0xffffb45a);  // one even colour in the flat look
+    bot.push_back(th.flat ? 0xfff79f3f : 0xfff08a24);
     return;
   }
   if (fKind == Sign) {
@@ -884,8 +884,8 @@ void MeterView::quads(const Theme& th, std::vector<SkRect>& rs, std::vector<SkCo
     const float y = b.bottom() - fZero * b.height(), k = fShown[0];
     if (k > 0 && y - 1 > b.top()) {
       rs.push_back(SkRect::MakeLTRB(b.left(), b.top(), b.right(), y - 1));
-      top.push_back(withAlpha(fColumn, 0.15f * k));
-      bot.push_back(withAlpha(fColumn, 0.6f * k));
+      top.push_back(withAlpha(fColumn, (th.flat ? 0.35f : 0.15f) * k));
+      bot.push_back(withAlpha(fColumn, (th.flat ? 0.35f : 0.6f) * k));
     }
     rs.push_back(SkRect::MakeLTRB(b.left(), y - 1, b.right(), y + 0.5f));
     top.push_back(withAlpha(fColumn, 0.3f + 0.7f * k));
