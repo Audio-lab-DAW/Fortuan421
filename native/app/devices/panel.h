@@ -387,6 +387,7 @@ class DevicePanel : public ui::View {
   View* buildGroup(View* page, const Section& s, bool title);  // a designed group (design.h)
   void packGroups(View* page, const Tab& t, View* header);     // the groups in columns as high as the card
   std::vector<std::pair<std::string, class ChoiceStrip*>> fStrips;
+  std::vector<std::function<void()>> fPairChecks;  // the small pictures between two dials look whether their dials moved
   void buildGrid();
   void buildPen(View* row);  // Kick designer, Fractal: Pitch / Amp, Draw, Reset
   void buildPads(View* top);  // Drum kit: + Kick designer, Default kit; the selected pad's name

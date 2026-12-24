@@ -1,13 +1,13 @@
 // The note editor's keys (see note_bars.h). Where every control of the two round bars of 1.839 went:
-//   tools, Capture             TOOLS            clip: the bar's left end
-//   Snap (with a triplet key)  GRID             clip: the bar
+//   tools, Capture             Tools            clip: the bar's left end
+//   Snap (with a triplet key)  Grid             clip: the bar
 //   root and scale (one key), scale lock, chords (the keyboard piano's and what Draw writes), Fold
-//                              KEY              clip: the KEY box in the track
+//                              Key              clip: the Key box in the track
 //   Quantize (its own grid: right-click), Advanced (the arrow joined to it), Strength, Swing
-//                              TIMING           clip: the bar
-//   velocity lane, Ghosts, Link, note sound     SHOW; clip: the bar, Link in More (it is always on there)
-//   Shape, Feel, Chance, Slide, Generate, Sing  the NOTE TOOLS box
-//   name, In clip, gear, X     WINDOW           clip: Window and X at the bar's right end
+//                              Timing           clip: the bar
+//   velocity lane, Ghosts, Link, note sound     Show; clip: the bar, Link in More (it is always on there)
+//   Shape, Feel, Chance, Slide, Generate, Sing  the Note tools box
+//   name, In clip, gear, X     Window           clip: Window and X at the bar's right end
 #include "pianoroll/note_bars.h"
 
 #include "pianoroll/select_box.h"
@@ -16,11 +16,11 @@
 #include <cmath>
 
 #include "arrange/arrange.h"
+#include "core/ui/label_text.h"
 #include "core/ui/materials.h"
 #include "core/ui/win_tab.h"
 #include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
-#include "include/effects/SkGradientShader.h"
 
 namespace fn::ui {
 
@@ -47,7 +47,7 @@ constexpr int kSeldom = 5;  // from here on the tools go into More when the clip
 NoteKey::NoteKey(Ic ic, std::string name, bool drop, std::function<void()> click) : PicPill(ic, std::move(name), drop, std::move(click)) {
   glows = false;
   outset = 2;
-  fLabel->colorFn = [this](const Theme& t) { return !enabled() ? t.dis : fOn ? 0xff1d1604 : danger && hovered() ? pageC(0xffffd9d9) : pageC(0xffe3e7f0); };
+  fLabel->colorFn = [this](const Theme& t) { return !enabled() ? t.dis : fOn || (danger && hovered()) ? t.onAccent : t.btnInk; };
 }
 
 NoteKey* NoteKey::bare(bool on) {
@@ -69,27 +69,27 @@ float NoteKey::keyW() const {
   return std::max(minW, std::ceil(padL + fLabel->measure(1e4f, false, 1e4f, false).width() + padR));
 }
 
+// flat like every button of the app (Ilja's picks AC0, CS2 and LI4): the accent while on, and the edges of the keys beside it
+// catch its light. No gradient, no shadow under it
 void NoteKey::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
-  const float r = 5.5f, l = join == Right ? 0.f : r, q = join == Left ? 0.f : r;
-  const SkVector v[4] = {{l, l}, {q, q}, {q, q}, {l, l}};
-  SkRRect face;
-  face.setRectRadii(b.makeInset(0.5f, 0.5f), v);
-  const bool hot = hovered() && enabled(), down = fPressed && hovered();
-  SkColor hi = fOn ? 0xffffd96b : pageC(0xff363c4a), lo = fOn ? 0xffe9b93f : pageC(0xff272c38);
-  if (danger && hot) { hi = 0xff8a3b42; lo = 0xff6c2b32; }
-  if (!enabled()) hi = lo = pageC(0xff20242e);
-  if (hot) { hi = shade(hi, 0.09f); lo = shade(lo, 0.09f); }
-  if (down) std::swap(hi, lo);
-  c->drawRRect(face.makeOffset(0, 1), fillP(0x59000000));
-  const SkPoint at[2] = {{0, b.top()}, {0, b.bottom()}};
-  const SkColor col[2] = {hi, lo};
-  SkPaint p;
-  p.setAntiAlias(true);
-  p.setShader(SkGradientShader::MakeLinear(at, col, nullptr, 2, SkTileMode::kClamp));
-  c->drawRRect(face, p);
-  c->drawRRect(face, picStroke(fOn ? 0x66fff1c0 : pageC(0x1fffffff), 1));
-  const SkColor ink = fLabel->colorFn(x.th);
+  const Theme& th = x.th;
+  const bool hot = hovered() && enabled(), warn = danger && hot;
+  Lit light(this, c, x);
+  if (fOn && enabled()) light.lamp(b, th.onTop);
+  light.ready();
+  Face f{fOn || warn, hot, fPressed && hovered(), !enabled()};
+  if (warn) f.onColor = mix(th.rec, th.btnBot, 0.6f);
+  if (join == Alone) light.button(b, f);
+  else {  // the side it shares with the other key: no corners, one line between the two
+    const float more = 2 * (th.radius + 1);
+    c->save();
+    c->clipRect(b);
+    light.button(SkRect::MakeLTRB(b.left() - (join == Right ? more : 0), b.top(), b.right() + (join == Left ? more : 0), b.bottom()), f);
+    if (join == Right) c->drawRect(SkRect::MakeXYWH(b.left(), b.top() + 1, 1, b.height() - 2), fillP(withAlpha(SK_ColorBLACK, th.light ? 0.2f : 0.4f)));
+    c->restore();
+  }
+  const SkColor ink = fLabel->colorFn(th);
   if (fIc != Ic::None) picIcon(c, fIc, fBare ? (fDrop ? b.left() + 13 : b.centerX()) : b.left() + 13, b.centerY(), ink);
   if (fDrop) {
     SkPathBuilder d;
@@ -196,7 +196,7 @@ float NoteBar::layWindow(float w, float winW) {
     for (int g = 0; g < Win; ++g) all += need[g] + (g ? kGap : 0);
     if (all <= room) break;
   }
-  static const char* kNames[] = {"TOOLS", "GRID", "KEY", "TIMING", "SHOW"};
+  static const char* kNames[] = {"Tools", "Grid", "Key", "Timing", "Show"};
   fIsles.clear();
   fNames.clear();
   fLines.clear();
@@ -231,7 +231,7 @@ std::vector<View*> NoteBar::clipRow() const {  // null = a hairline; what is aft
 void NoteBar::clipFold(int f) {
   fFold = f;
   for (Item& i : fItems) {
-    bool in = i.v != ghost && i.v != link && i.group != Key;  // Shift-click on a clip is Ghosts here, Link is always on, the KEY box is in the track
+    bool in = i.v != ghost && i.v != link && i.group != Key;  // Shift-click on a clip is Ghosts here, Link is always on, the Key box is in the track
     if (i.v == capture || i.v == sound || i.v == step) in = f < 2;
     if (i.v == swing) in = f < 4;
     if (i.v == strength) i.w = f < 1 ? 118 : f < 5 ? 98 : 86;
@@ -358,7 +358,7 @@ void NoteBar::paint(SkCanvas* c, const Ctx& x) {
   const SkColor name = x.th.light ? x.th.lab : pageC(0xffb4bccb), line = withAlpha(x.th.light ? SK_ColorBLACK : SK_ColorWHITE, 0.16f);
   for (size_t i = 0; i < fIsles.size(); ++i) {
     const SkRect r = fIsles[i];
-    utf8::draw(c, fNames[i], r.left(), r.top() + 11, x.text.inter(600, 8.5f), fillP(name));
+    labelAt(c, x, fNames[i], r.left(), r.top() + 11, 10, name, r.width());
     if (i && fIsles[i - 1].top() == r.top()) c->drawRect(SkRect::MakeXYWH(std::round(r.left() - kGap / 2), r.top() + 5, 1, kIsleH - 9), fillP(line));
   }
   for (float at : fLines) c->drawRect(SkRect::MakeXYWH(std::round(at), fIsles[0].top() + kTitleH + 3, 1, kKeyH - 6), fillP(line));

@@ -4,6 +4,7 @@
 #include <cstdlib>
 
 #include "arrange/arrange.h"
+#include "core/ui/label_text.h"
 #include "include/core/SkRRect.h"
 #include "pianoroll/note_bars.h"
 
@@ -217,7 +218,7 @@ bool NoteField::key(const KeyEvent& e) {
 void NoteField::paint(SkCanvas* c, const Ctx& x) {
   if (focused()) { TextField::paint(c, x); return; }
   const SkRect b = bounds();
-  const SkRRect rr = SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 5, 5);
+  const SkRRect rr = SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), cardCorner(5), cardCorner(5));
   c->drawRRect(rr, fillP(pageC(0xff0c0e14)));
   c->save();
   c->clipRRect(rr, true);
@@ -366,7 +367,7 @@ void NoteBoxes::refresh() {
 void NoteBoxes::refreshNotes() {
   const Range r = rangeOf(fR);
   const int n = fR->selCount();
-  const std::string t = n ? "SELECTED · " + std::to_string(n) + (n == 1 ? " NOTE" : " NOTES") : "SELECTED · NONE";
+  const std::string t = n ? "Selected · " + std::to_string(n) + (n == 1 ? " note" : " notes") : "Selected · none";
   if (t != fTitle) { fTitle = t; invalidate(); }
   if (!r.any) { for (int i = 0; i < 4; ++i) fField[i]->show("", false); return; }
   const song::SigMap flat, &sig = fR->screen()->song() ? fR->screen()->song()->sigs : flat;
@@ -443,14 +444,14 @@ void NoteBoxes::take(NoteField* f, const std::string& text) {
 }
 
 void NoteBoxes::paint(SkCanvas* c, const Ctx& x) {
-  static const char* kTitles[] = {"CLIP", "KEY", "", "NOTE TOOLS"};
-  if (fHost == Pop) c->drawRRect(SkRRect::MakeRectXY(bounds(), 10, 10), fillP(pageC(0xff1a1e28)));
+  static const char* kTitles[] = {"Clip", "Key", "", "Note tools"};
+  if (fHost == Pop) c->drawRRect(SkRRect::MakeRectXY(bounds(), cardCorner(10), cardCorner(10)), fillP(pageC(0xff1a1e28)));
   for (int i = 0; i < kBoxes; ++i) {
     if (!fOn[i]) continue;
-    const SkRRect rr = SkRRect::MakeRectXY(fBox[i].makeInset(0.5f, 0.5f), 9, 9);
+    const SkRRect rr = SkRRect::MakeRectXY(fBox[i].makeInset(0.5f, 0.5f), cardCorner(9), cardCorner(9));
     c->drawRRect(rr, fillP(pageC(0x0effffff)));
     c->drawRRect(rr, picStroke(pageC(0x16ffffff), 1));
-    utf8::draw(c, i == Selected ? fTitle : kTitles[i], fBox[i].left() + kIn, fBox[i].top() + 15, x.text.inter(600, 8.5f), fillP(pageC(0xffa0a8b8)));
+    labelAt(c, x, i == Selected ? fTitle : kTitles[i], fBox[i].left() + kIn, fBox[i].top() + 15, 10, pageC(0xffa0a8b8), fBox[i].width() - 2 * kIn);
   }
   if (fOn[Clip]) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(kIn, fField[NoteField::Name]->frame().centerY() - 6, 12, 12), 3, 3), fillP(fR->color));
 }

@@ -136,21 +136,20 @@ void PrCanvas::meshNote(NoteMesh& m, const SkRect& r0, SkColor fill, SkColor edg
     if (q == r.right()) m.rect(q - e, t + e, q, b - e, edge, edge);
     return;
   }
-  // lit: the side that faces a selected note catches its light, the edge more than the body
+  // lit: the edges that face a selected note catch its light, the body stays as it is
   auto at = [&](float px, float py, float nx, float ny, float reach) { return lightAt(lamps, lampsN, px, py, nx, ny, reach); };
   const int n = std::clamp((int)std::ceil((q - l) / 9), 1, 96);
   const float cy = (t + b) / 2, st = (q - l) / n;
-  auto body = [&](float px) { return lit(fill, lamp, at(px, cy, 0, 0, kReach * 0.75f) * kBodyLight); };
   auto rim = [&](float px, float py, float nx, float ny) { return lit(edge, lamp, std::min(1.f, at(px, py, nx, ny, kReach) * 1.6f)); };
-  SkColor f0 = body(l), t0 = rim(l, t, 0, -1), b0 = rim(l, b, 0, 1);
+  SkColor t0 = rim(l, t, 0, -1), b0 = rim(l, b, 0, 1);
+  m.quad(l + e / 2, q - e / 2, t + e, b - e, fill, fill, fill, fill);
   for (int i = 0; i < n; ++i) {
     const float x0 = l + i * st, x1 = i + 1 == n ? q : l + (i + 1) * st;
-    const SkColor f1 = body(x1), t1 = rim(x1, t, 0, -1), b1 = rim(x1, b, 0, 1);
-    m.quad(i ? x0 : x0 + e / 2, i + 1 == n ? x1 - e / 2 : x1, t + e, b - e, f0, f1, f0, f1);
+    const SkColor t1 = rim(x1, t, 0, -1), b1 = rim(x1, b, 0, 1);
     const float a0 = i ? x0 : x0 + cut, a1 = i + 1 == n ? x1 - cut : x1;
     m.quad(a0, a1, t, t + e, t0, t1, t0, t1);
     m.quad(a0, a1, b - e, b, b0, b1, b0, b1);
-    f0 = f1; t0 = t1; b0 = b1;
+    t0 = t1; b0 = b1;
   }
   if (l == r.left()) { const SkColor k = rim(l, cy, -1, 0); m.rect(l, t + e, l + e, b - e, k, k); }
   if (q == r.right()) { const SkColor k = rim(q, cy, 1, 0); m.rect(q - e, t + e, q, b - e, k, k); }
@@ -355,14 +354,14 @@ void PrCanvas::drawKeys(SkCanvas* c, const Ctx& x, float gb) {
   c->drawRect(SkRect::MakeLTRB(0, 0, KEYW, RUL), fillP(ground));
   {  // Fold, at the top left over the keys as in Live
     const SkRect f = foldCorner();
-    c->drawRoundRect(f, 5, 5, fillP(fR->foldOn() ? withAlpha(amber, 0.2f) : withAlpha(ink, 0.08f)));
-    say(c, x, "Fold", f.centerX() - widthOf(x, "Fold", 10, 600) / 2, f.centerY() + 3.6f, 10, 600, fR->foldOn() ? amber : withAlpha(ink, 0.8f));
+    c->drawRoundRect(f, 5, 5, fillP(fR->foldOn() ? th.accentFill : withAlpha(ink, 0.08f)));
+    say(c, x, "Fold", f.centerX() - widthOf(x, "Fold", 10, 600) / 2, f.centerY() + 3.6f, 10, 600, fR->foldOn() ? th.onAccent : withAlpha(ink, 0.8f));
   }
   if (const SkRect b = waveBtn(); !b.isEmpty()) {
     const bool on = fR->waveMode != 0;
-    c->drawRoundRect(b, 5, 5, fillP(on ? withAlpha(amber, 0.2f) : withAlpha(ink, 0.08f)));
+    c->drawRoundRect(b, 5, 5, fillP(on ? th.accentFill : withAlpha(ink, 0.08f)));
     static constexpr float H[] = {1, 3, 5, 2.4f, 4, 1.6f, 3.4f, 1.2f};
-    SkPaint p = lineP(on ? amber : withAlpha(ink, 0.8f), 1.2f);
+    SkPaint p = lineP(on ? th.onAccent : withAlpha(ink, 0.8f), 1.2f);
     p.setAntiAlias(true);
     for (int i = 0; i < 8; ++i) { const float px = b.centerX() - 8.75f + i * 2.5f; c->drawLine(px, b.centerY() - H[i], px, b.centerY() + H[i], p); }
   }

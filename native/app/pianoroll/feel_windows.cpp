@@ -13,6 +13,7 @@
 #include "pianoroll/piano_roll.h"
 #include "core/ui/win_tab.h"
 #include "pianoroll/pic_look.h"
+#include "pianoroll/tick_line.h"
 
 namespace fn::ui {
 using fm::Value;
@@ -175,7 +176,7 @@ class FeelWindow : public NoteWindow {
       View* row = fBody->add<View>();
       row->row().gap(6);
       row->add<Button>("New variation", [this] { ++feelState().h.seed; apply(true); })->tip = "The same spread, other notes";
-      Button* k = row->add<Button>("Keep notes on the beat tight");
+      TickLine* k = row->add<TickLine>("Keep notes on the beat tight");
       k->setOn(f.h.tight);
       k->onClick = [this, k] { bool& t = feelState().h.tight; t = !t; k->setOn(t); apply(true); };
     } else {
@@ -440,7 +441,7 @@ class SlideWindow : public NoteWindow {
 }  // namespace
 
 // =====================================================================================================================
-// the windows of NOTE TOOLS (their keys: note_boxes.cpp)
+// the windows of Note tools (their keys: note_boxes.cpp)
 const char* PianoRoll::winName(int w) { return w == WFeel ? "Feel" : w == WChance ? "Chance" : w == WSlide ? "Slide" : w == WSing ? "Sing" : "Generate"; }
 const char* PianoRoll::winTip(int w) {
   return w == WFeel ? "Groove pool, humanize and the chords of the key"

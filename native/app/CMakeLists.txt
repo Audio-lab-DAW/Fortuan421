@@ -145,7 +145,7 @@ add_library(fn_core STATIC
   arrange/playhead.cpp arrange/playhead_live.cpp frame/settings_playhead.cpp
   song/vector_map.cpp devices/vector_map.cpp
   devices/pic_controls.cpp
-  devices/wave_table.cpp devices/train_box.cpp core/app_train.cpp
+  devices/wave_table.cpp devices/cast.cpp devices/train_box.cpp core/app_train.cpp
   devices/heard.cpp
   plugins/plugins.cpp
   plugins/settings_page.cpp
@@ -441,6 +441,8 @@ if(NOT EMSCRIPTEN)
     target_link_libraries(fortuan_native_grid_test PRIVATE fn_engine_check)
     add_executable(fortuan_native_inst_windows_test tests/inst_windows_test.cpp)  # the Sampler's Zones and the wavetable editor, with real clicks
     target_link_libraries(fortuan_native_inst_windows_test PRIVATE fn_engine_check)
+    add_executable(fortuan_native_cast_test tests/cast_test.cpp)  # casts: sounds heard, blended, kept in the song, played by Ballistic
+    target_link_libraries(fortuan_native_cast_test PRIVATE fn_engine_check)
     add_executable(fortuan_native_inst_moves_test tests/inst_moves_test.cpp)  # the pictures move while the song plays, and stand still after
     target_link_libraries(fortuan_native_inst_moves_test PRIVATE fn_engine_check)
   endif()

@@ -19,6 +19,7 @@
 #include "core/ui/win_tab.h"
 #include "include/core/SkPath.h"
 #include "pianoroll/piano_roll.h"
+#include "pianoroll/tick_line.h"
 
 namespace fn::ui {
 
@@ -357,7 +358,7 @@ class QuantizeWindow : public Box {
     slider(a, "Leave close notes", 0, 90, " %", &q.rg, 0, true, "Notes this close to the grid stay where they are (the green zones in the picture)");
     slider(a, "Looser off-beats", 0, 100, " %", &q.ob, 0, true, "Notes between the beats move less");
     toggle(a, "Keep strums together", &q.ch, true, "Notes that start almost together move as one and keep their spread");
-    fRec = a->add<Button>("Quantize while recording", [this] { fR->runCommand("rec.quantize"); refresh(); });
+    fRec = a->add<TickLine>("Quantize while recording", [this] { fR->runCommand("rec.quantize"); refresh(); });
     fRec->tip = "New notes are quantized with these settings as you record them. Back to played undoes it";
     View* f = column(cols, "Feel");
     slider(f, "Keep my feel", 0, 100, " %", &q.kf, 0, true, "Keeps how early or late you play on average, and takes out the wobble");
@@ -383,10 +384,10 @@ class QuantizeWindow : public Box {
     slider(l, "Length", 10, 200, " %", &fE.len.scale, 100, false, "Shorter or longer: 50 % is half, 200 % double");
     fGap = slider(l, "Gap", -50, 100, " ms", &fE.len.gap, 0, false, "Legato: the silence before the next note. Below 0 they overlap");
     View* t = l->add<View>();
-    t->row().gap(3);
-    toggle(t, "Chop", &fE.len.chop, false, "Cuts long notes into grid steps")->padding(0, 2).width(50);
-    toggle(t, "Glue", &fE.len.glue, false, "Touching notes of the same pitch become one")->padding(0, 2).width(50);
-    toggle(t, "No overlap", &fE.len.trim, false, "A note ends where the next one of the same pitch begins")->padding(0, 2).width(94);
+    t->row().gap(10);
+    toggle(t, "Chop", &fE.len.chop, false, "Cuts long notes into grid steps");
+    toggle(t, "Glue", &fE.len.glue, false, "Touching notes of the same pitch become one");
+    toggle(t, "No overlap", &fE.len.trim, false, "A note ends where the next one of the same pitch begins");
     // ---- what it did
     View* bt = add<View>();
     bt->row().gap(6).alignItems(1);
@@ -433,8 +434,8 @@ class QuantizeWindow : public Box {
     s->onDone = [this] { fE.edit(true); };
     return s;
   }
-  Button* toggle(View* to, const char* name, bool* val, bool timing, const char* tip) {
-    Button* b = to->add<Button>(name);
+  TickLine* toggle(View* to, const char* name, bool* val, bool timing, const char* tip) {
+    TickLine* b = to->add<TickLine>(name);
     b->tip = tip;
     b->onClick = [this, val, timing] { *val = !*val; if (timing) fE.moved(); else fE.edit(true); };
     fToggles.push_back({b, val});
@@ -547,10 +548,11 @@ class QuantizeWindow : public Box {
   std::vector<std::pair<int, Button*>> fGrid, fMode;
   std::vector<std::pair<char, Button*>> fMod;
   std::vector<SliderRow> fSliders;
-  std::vector<std::pair<Button*, bool*>> fToggles;
+  std::vector<std::pair<TickLine*, bool*>> fToggles;
   Slider *fStrength = nullptr, *fAccents = nullptr, *fPull = nullptr, *fGap = nullptr;
   Label* fInfo = nullptr;
-  Button *fPlayed = nullptr, *fRevert = nullptr, *fPresets = nullptr, *fRec = nullptr, *fDice = nullptr, *fSlot[4] = {}, *fSrc[3] = {};
+  TickLine* fRec = nullptr;
+  Button *fPlayed = nullptr, *fRevert = nullptr, *fPresets = nullptr, *fDice = nullptr, *fSlot[4] = {}, *fSrc[3] = {};
 };
 
 // ======================================================================= the short version
@@ -581,7 +583,7 @@ class QuantizeSheet : public Box {
     fHuman = slider("Humanize", "Every note a little off its place, each one differently", [this](float f) { fR->q.hum = (int)std::lround(f * 40); fE.moved(false); });
     View* row = add<View>();
     row->row().gap(4).alignItems(1);
-    fStrum = row->add<Button>("Keep strum", [this] { fR->q.ch = !fR->q.ch; fE.moved(); });
+    fStrum = row->add<TickLine>("Keep strum", [this] { fR->q.ch = !fR->q.ch; fE.moved(); });
     fStrum->tip = "Notes that start almost together move as one and keep their spread";
     row->add<View>()->grow();
     fPlayed = row->add<Button>("Back to played", [this] { fR->backToPlayed(); });
@@ -631,7 +633,8 @@ class QuantizeSheet : public Box {
   QuantEdit& fE;
   QuantView* fView;
   Slider *fStarts, *fEnds, *fHuman;
-  Button *fStrum, *fPlayed;
+  TickLine* fStrum;
+  Button* fPlayed;
 };
 }  // namespace
 

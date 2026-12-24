@@ -566,7 +566,7 @@ void orbitPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& u) {
   c->drawCircle(G.cx, G.cy, sr, fill(0xffffe2b4));
   c->drawCircle(G.cx, G.cy, sr + 3, stroke(0x80ffd6a0, 1));
 
-  text(c, a, fmt("ORBIT  N %d  GM %.2f", (int)F.dots.size(), gm), 12, 16, 0x9ec8d6ff, 8);
+  text(c, a, fmt("Orbit  N %d  GM %.2f", (int)F.dots.size(), gm), 12, 16, 0x9ec8d6ff, 8);
   static const float col[4] = {20, 34, 62, 90};
   static const char* head[4] = {"#", "a", "e", "T"};
   for (int i = 0; i < 4; ++i) text(c, a, head[i], col[i], 27, 0x4dc8d6ff, 8);

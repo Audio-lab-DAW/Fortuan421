@@ -169,13 +169,12 @@ void PrCanvas::drawPads(SkCanvas* c, const Ctx& x, float gb, SkColor ink) {
         name(pr::kitGroupName(first.group), kBarW + 6, top + rowH / 2, KEYW - kBarW - 10, 700, ink);
       } else {
         std::string s = pr::kitGroupName(first.group);
-        for (char& ch : s) ch = (char)std::toupper((unsigned char)ch);
         const float seen0 = std::max(bar.top(), RUL), seen1 = std::min(bar.bottom(), gb), room = seen1 - seen0 - 4;  // it stays in sight while its rows scroll
-        float fs = 8.5f;
-        SkFont f = x.text.inter(800, fs);
+        float fs = 9.5f;
+        SkFont f = x.text.inter(700, fs);
         float w = utf8::width(f, s);
-        if (w * 6 / fs > room && first.group == pr::KitGroup::Percussion) w = utf8::width(f, s = "PERC");
-        if (w > room) f = x.text.inter(800, fs *= room / w);
+        if (w * 6 / fs > room && first.group == pr::KitGroup::Percussion) w = utf8::width(f, s = "Perc");
+        if (w > room) f = x.text.inter(700, fs *= room / w);
         if (fs >= 6) {
           c->save();
           c->translate(bar.centerX() + fs * 0.36f, (seen0 + seen1) / 2 + utf8::width(f, s) / 2);
