@@ -668,6 +668,27 @@ void DeviceState::apply(const DeviceDef& d, const Preset& p) {
   preset = p.id;
 }
 
+std::string presetLike(const DeviceDef& d, const DeviceState& s, bool loose) {
+  if (d.presets.empty()) return "";
+  const DeviceState fresh = loose ? s : DeviceState::fresh(d, s.id);
+  std::string best;
+  size_t most = 0;
+  for (auto& q : d.presets) {
+    bool fits = true;  // most presets are out at their first dial, without a copy of the settings
+    for (auto& [k, x] : q.num)
+      if (auto* p = d.param(k)) if (auto it = s.v.find(k); it != s.v.end() && it->second != std::clamp(x, std::min(p->lo, p->hi), std::max(p->lo, p->hi))) { fits = false; break; }
+    const size_t says = q.num.size() + q.text.size() + q.lists.size() + 1;
+    if (!fits || says <= most) continue;  // of two that fit, the one that says more
+    DeviceState t = fresh;
+    t.apply(d, q);
+    for (auto& [k, x] : q.text) if (!k.empty() && k[0] == '_' && !s.s.count(k)) t.s.erase(k);  // the page's own marks, never read from a song
+    if (t.v != s.v || t.s != s.s || t.curves != s.curves || t.bands != s.bands || t.steps != s.steps || t.nest.size() != s.nest.size()) continue;
+    for (auto a = t.nest.cbegin(), b = s.nest.cbegin(); fits && a != t.nest.cend(); ++a, ++b) fits = a->first == b->first && fm::equal(a->second, b->second);
+    if (fits) { best = q.id; most = says; }
+  }
+  return best;
+}
+
 const std::vector<std::string> kBandTypes = {"peaking", "lowshelf", "highshelf", "highpass", "lowpass", "notch", "bandpass", "tilt"};
 
 const char* bandTypeName(const std::string& t) {

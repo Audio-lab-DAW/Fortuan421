@@ -1,3 +1,6 @@
+v1.848 Step FX: pull a step up or down anywhere in its bar. A click still switches it on and off.
+v1.848 Effects show the name of their preset again after you open a song.
+v1.848 Each save keeps one set of backups, in the “song backups” folder, as many as Settings says. The second folder (named after the song) gets no new files; you can delete it.
 v1.845 The Mixer has two mixes, A and B, on its pill. The square arrow beside them opens the compare bar: how many channels differ, each mix's loudness, Copy, Match loudness, Blind test, Switch on the bar, Keep as a version.
 v1.845 Match loudness plays the louder mix quieter while you compare, so louder does not win. Your song and exports stay as they are.
 v1.845 Ref on the Mixer's pill plays your reference song in place of the mix; the channels step back and the Master names it.

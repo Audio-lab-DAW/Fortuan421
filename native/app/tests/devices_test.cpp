@@ -698,6 +698,48 @@ int main(int argc, char** argv) {
       const double amt = sf ? fxValue(sf0, se).get("p").get("steps").at(4).get("a").num() : 0;
       const bool again = sp && sp->tap && sp->tap(*sf, se, zs, cell, keys);
       check(amt > .7 && again && fxValue(sf0, se).get("p").get("steps").at(4).get("t").num() == 0, "Step FX: the bar pulled up is more of it, and a second click takes the effect away");
+      {  // a press in the middle of a lit step's bar takes hold of it
+        DeviceState q = sf ? DeviceState::fresh(*sf, "f4") : DeviceState();
+        keys.clear();
+        if (sp && sp->tap) sp->tap(*sf, q, zs, cell, keys);
+        PicHandle held;
+        const bool took = sp && sp->press && sp->press(*sf, q, zs, {cell.x(), cell.y() + 6}, held);
+        if (took) held.set(q, {cell.x(), cell.y() + 6 - 9}, {0, -9});
+        const fm::Value st = sf ? fxValue(sf0, q).get("p").get("steps").at(4) : fm::Value();
+        PicHandle none_;
+        check(took && held.click && st.get("t").num() == 3 && st.get("a").num() > .75 && st.get("a").num() < 1 && !sp->press(*sf, q, zs, {cell.x() + cw, cell.y()}, none_),
+              "Step FX: a press inside a lit step's bar pulls it from where it stands, and the step stays; an unlit step is a click");
+      }
+      {  // "bands" is a list in the EQ, but a number and a switch here
+        const DeviceDef *vd = Catalog::get().fx("vocoder"), *td = Catalog::get().fx("trans");
+        DeviceState vs = vd ? DeviceState::fresh(*vd, "v1") : DeviceState(), tr = td ? DeviceState::fresh(*td, "t1") : DeviceState();
+        vs.v["bands"] = 12;
+        tr.s["bands"] = "1";
+        const DeviceState v2 = vd ? first(fxValue(newFx(*vd, "v1"), vs)) : vs, t2 = td ? first(fxValue(newFx(*td, "t1"), tr)) : tr;
+        check(vd && td && v2.v.at("bands") == 12 && t2.s.count("bands") && t2.s.at("bands") == "1", "Vocoder and Transient Shaper: Bands comes back from the song");
+      }
+      {  // the song keeps no preset name for an effect: it is found again by the settings
+        int all = 0, found = 0, other = 0, own = 0;
+        std::string lost;
+        for (auto& d : Catalog::get().effects()) {
+          if (d.inst || d.plug()) continue;
+          for (auto& q : d.presets) {
+            ++all;
+            const DeviceState back = first(newDevice(d, "p1", q));
+            std::string n = presetLike(d, back);
+            for (auto& e : d.presets) if (e.id == n && (e.name == q.name || (e.num == q.num && e.text == q.text))) n = q.id;  // listed twice: either one
+            if (n == q.id) ++found;
+            else if (!n.empty()) ++other, lost += " " + d.type + ":" + q.id + "=" + n;
+            else lost += " " + d.type + ":" + q.id;
+          }
+          if (!d.presets.empty() && !d.params.empty()) {
+            DeviceState s = first(newDevice(d, "p1", d.presets[0]));
+            for (auto& p : d.params) if (d.presets[0].num.count(p.k)) { s.v[p.k] = s.get(d, p.k) == p.hi ? p.lo : p.hi; if (presetLike(d, s) == d.presets[0].id) ++own; break; }
+          }
+        }
+        std::printf("presets found by their settings: %d of %d, %d under another name;%s\n", found, all, other, lost.c_str());
+        check(all > 1000 && found + other == all && other <= 4 && own == 0, "an effect's preset name is found again from the song, and goes when a dial of it is turned");
+      }
       fm::Value bare = sf ? fm::objWith(sf0, fm::key("p"), fm::objWithout(sf0.get("p"), fm::key("steps"))) : fm::Value();
       const DeviceState none = first(bare);
       check(none.type == "ftsf" && !none.nest.count("steps") && !fxValue(bare, none).get("p").find("steps"), "Step FX: a song saved without steps keeps none");

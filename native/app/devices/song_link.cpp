@@ -233,7 +233,7 @@ std::vector<DeviceState> devicesOfTrack(const Value& t) {
     s.on = !(on.isBool() && !on.boolean());
     Value p = f.get("p");
     s.nest.clear();  // only the song's own curve and steps: a song saved without them keeps none, so that it sounds as it was saved
-    s.read(*d, p, "bands");
+    s.read(*d, p, p.get("bands").isArr() ? "bands" : "");  // a list of EQ bands is read below; Vocoder and Transient Shaper have a number and a switch of that name
     s.rc = remotesOf(f.get("rc"));
     if (Value S = p.get("steps"); s.type == "arp" && S.size())
       for (size_t j = 0; j < s.steps.size(); ++j) {

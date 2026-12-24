@@ -736,11 +736,7 @@ void DevicesDock::setTracks(const fm::Value& tracks) {
     if (DevicePanel* p = fChain->panel(s.id))
       if (!p->state().same(s) || !(p->state().rc == s.rc) || p->state().on != s.on) {
         if (!s.inst && s.preset.empty())  // the song keeps no preset name for an effect: undo back to a preset shows it again
-          for (auto& q : p->def().presets) {
-            DeviceState t = s;
-            t.apply(p->def(), q);
-            if (t.same(s)) { s.preset = q.id; break; }
-          }
+          s.preset = presetLike(p->def(), s, true);
         p->setState(s);
       }
   if (!fMods->hidden() && fTrack >= 0 && !trackValue().get("mods").sameNode(fMods->mods())) {  // changed elsewhere (undo)
@@ -1182,9 +1178,12 @@ void DevicesDock::rebuild() {
   fStrip->setTrack(t, fTrack);
   auto list = shownDevices(t);
   fInfo->setText(!list.empty() ? "" : onMaster() ? "No effects on the Master. Press \xEF\xBC\x8B Add effect to choose one" : "No devices on this track. Press \xEF\xBC\x8B Add effect to choose one");
-  for (auto& s : list)  // a device added or removed beside it: this one still shows its preset's name
-    if (DevicePanel* p = fChain->panel(s.id))
-      if (s.type != "vst3" && p->state().type == s.type && p->state().v == s.v && p->state().s == s.s) s.preset = p->state().preset;
+  for (auto& s : list) {
+    DevicePanel* p = fChain->panel(s.id);
+    if (p && s.type != "vst3" && p->state().type == s.type && p->state().v == s.v && p->state().s == s.s) s.preset = p->state().preset;  // a device added or removed beside it: this one still shows its preset's name
+    else if (!s.inst && s.preset.empty() && s.pad < 0)  // a song just opened, another track: the name comes from the settings
+      if (const DeviceDef* d = Catalog::get().fx(s.type)) s.preset = presetLike(*d, s);
+  }
   for (auto& s : list)
     for (auto& b : fBack) if (b.id == s.id && b.type == s.type && b.v == s.v && b.s == s.s) s.preset = b.preset;
   fBack.clear();

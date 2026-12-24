@@ -192,6 +192,20 @@ void testFxSteps(const std::string& out) {
   click(F, 56 + 4.5f * cw, 26 + 1.5f * rh);
   check(a.param(0, 0, "steps").size() == 16 && a.param(0, 0, "steps").at(4).get("t").num() == 2, "Step FX: a click in the second row makes the step play backwards, and the song has it");
   F = a.dock()->chain()->panel("sf")->picture();
+  {
+    const SkRect w = F->winRect();
+    const float x = w.left() + (56 + 4.5f * cw) * w.width() / F->bounds().width(), ky = w.height() / F->bounds().height();
+    const float y = w.top() + (26 + 1.5f * rh + rh * .3f) * ky;
+    a.app->pointer({PointerEvent::Move, x, y});
+    a.app->pointer({PointerEvent::Down, x, y, 0, 1, 0});
+    a.app->pointer({PointerEvent::Move, x, y - rh * .15f * ky, 0, 1, 0});
+    a.app->pointer({PointerEvent::Move, x, y - rh * .3f * ky, 0, 1, 0});
+    a.app->pointer({PointerEvent::Up, x, y - rh * .3f * ky, 0, 1, 0});
+    a.settle(0.3);
+    const fm::Value q = a.param(0, 0, "steps").at(4);
+    check(q.get("t").num() == 2 && q.get("a").num() > .75, "Step FX: pulled inside its bar, the step gets more of its effect and stays on: " + fm::json::toText(q));
+  }
+  F = a.dock()->chain()->panel("sf")->picture();
   click(F, 56 + 4.5f * cw, 26 + 1.5f * rh + rh * .3f);
   check(a.param(0, 0, "steps").at(4).get("t").num() == 0, "Step FX: a second click on the step takes the effect away");
   auto* T = a.dock()->chain()->panel("ts")->picture();
