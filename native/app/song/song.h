@@ -835,6 +835,7 @@ class Song {
   std::set<std::string> fPlugKeys;
   std::map<std::string, std::string> fPlugFrom;  // a copy -> the key it was made from, until its settings are known
   bool fLive = false;
+  std::string named(const char* own) { return fLabel.empty() ? std::string(own) : std::exchange(fLabel, {}); }  // label()'s name for the next step, else its own
   fm::Tx tx(const char* label, bool live);
   bool done(fm::Tx& t, bool live);
   std::unordered_map<std::string, std::string> fWav;  // buffer id -> wav file name in the audio dir (or an absolute path)

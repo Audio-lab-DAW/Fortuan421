@@ -123,6 +123,7 @@ add_library(fn_core STATIC
   mixer/fader_looks.cpp mixer/levels.cpp mixer/console.cpp mixer/cables.cpp mixer/mixer_look.cpp mixer/mixer_menu.cpp
   arrange/song_grid.cpp arrange/measure.cpp
   core/ui/pic_colors.cpp mixer/pic_view.cpp mixer/pic_menu.cpp mixer/compare.cpp mixer/open_strip.cpp mixer/focus.cpp
+  mixer/stage.cpp mixer/stage_panel.cpp mixer/stage_song.cpp
   arrange/analyser.cpp arrange/tempo_orbit.cpp
   arrange/throw.cpp
   arrange/visualizer.cpp

@@ -511,7 +511,7 @@ RoomTest Song::roomTest(int sound, double x, double y, double z, bool round) con
 }
 
 bool Song::setSpace(const char* key, Value v, bool live) {
-  fm::Tx t = tx("Stage", live);
+  fm::Tx t = tx(named("Stage").c_str(), live);
   Value s = t.root().get("space");
   if (!s.isObj()) s = fm::emptyObj();
   if (v.isNum()) v = N(r4(v.num()));
@@ -539,7 +539,8 @@ bool Song::placed(int ti) const {
 
 bool Song::setPlace(int ti, const char* key, Value v, bool live) {
   if (ti < 0 || ti >= (int)tracks.size()) return false;
-  fm::Tx t = tx("Stage", live);
+  const std::string w = key;
+  fm::Tx t = tx(named(w == "w" ? "Width in the room" : w == "amt" ? "Share of the room" : w == "x" || w == "y" || w == "z" ? "Move in the room" : "Stage").c_str(), live);
   Value s = t.root().get("tracks").at((size_t)ti).get("sp");
   if (!s.isObj()) s = fm::emptyObj();
   if (v.isNum()) v = N(r4(v.num()));
@@ -549,7 +550,7 @@ bool Song::setPlace(int ti, const char* key, Value v, bool live) {
 
 bool Song::movePlace(int ti, double x, double y, double z, bool live) {
   if (ti < 0 || ti >= (int)tracks.size() || !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)) return false;
-  fm::Tx t = tx("Move in the room", live);
+  fm::Tx t = tx(named("Move in the room").c_str(), live);
   Value s = t.root().get("tracks").at((size_t)ti).get("sp");
   if (!s.isObj()) s = fm::emptyObj();
   s = with(with(with(with(s, "on", Value::boolean(true)), "x", N(r4(x))), "y", N(r4(y))), "z", N(r4(z)));
@@ -559,7 +560,7 @@ bool Song::movePlace(int ti, double x, double y, double z, bool live) {
 
 bool Song::placeTracks(const std::vector<PlaceAt>& list, const char* label) {
   if (list.empty()) return false;
-  fm::Tx t = fStore.begin(label);
+  fm::Tx t = tx(named(label).c_str(), false);
   const Value T = t.root().get("tracks");
   std::vector<Value> out = items(T);
   bool any = false;
@@ -573,7 +574,7 @@ bool Song::placeTracks(const std::vector<PlaceAt>& list, const char* label) {
   }
   if (!any) return false;
   t.set(tracksP(), fm::makeArr(std::move(out)));
-  return t.commit();
+  return done(t, false);
 }
 
 }  // namespace fn::song

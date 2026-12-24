@@ -1,6 +1,7 @@
 // Fortuan Native: the Mixer's Focus view (see focus.h; docs/native-ui/mixer.md, "The Focus view"): the panel, and what the
 // Mixer needs for it (which view is on, how wide the slim channels and the panel are, the menus the panel opens).
 #include "mixer/focus.h"
+#include "mixer/stage.h"
 
 #include <algorithm>
 #include <cmath>
@@ -921,10 +922,11 @@ void MixerPanel::setView(int v) {
   if (v == view()) return;
   opts.view = v;
   opts.meters = false;  // the Level meters view stands over the views: choosing one leaves it
-  if (v != MixerOpts::kConsole && !fOpenId.empty()) openSection(-1, kSecNone);
+  if (!fOpenId.empty()) openSection(-1, kSecNone);
+  if (v != MixerOpts::kStage) fStage->close();  // the test sound stops, a drag ends
+  fShowTrack = stageView() ? -1 : pickedSound();
   optsChanged();
   fitWidth();
-  if (focusView() && fPane->track() >= 0) showStrips(fPane->track(), fPane->track());
 }
 
 // The slim channels of the Focus view: the name, the level with its fader, the volume, M and S. The rest of a channel is

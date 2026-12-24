@@ -30,17 +30,24 @@ namespace fn::ui {
 class ArrangeScreen;
 class CableLane;
 class FocusPane;
+class StagePane;
+class StagePanel;
 class MixerPanel;
 
 struct MixerOpts {
   // The views of the Mixer, chosen on its pill (docs/native-ui/mixer.md, "The Focus view"). kViews is how many the pill
-  // offers: the Stage view gets its button when it is built. The Level meters view (`meters`) is a switch over all of them.
+  // offers. The Level meters view (`meters`) is a switch over all of them.
   enum View { kConsole = 0, kFocus = 1, kStage = 2 };
-  static constexpr int kViews = 2;
+  static constexpr int kViews = 3;
   static const char* viewId(int v);    // as the settings keep it
   static const char* viewName(int v);
   static int viewOf(const std::string& id);
   int view = kConsole;
+  // the Stage view: from where one looks at the room (RoomCam::View), how it is turned, how large it is, and whether the
+  // first echoes of the picked sound are drawn (mixer/stage.h)
+  int stCam = 0;
+  float stYaw = 0.62f, stPitch = 0.46f, stZoom = 1;
+  bool stEcho = true;
   bool fx = true, sends = false, out = true;  // sections shown in the strips (task WLP4: sends off by default, Settings > Sends)
   bool meters = false;                       // Level meters view: big meters and their numbers, every channel in view (mixer/levels.cpp)
   bool compact = false;                      // narrow strips, per-strip widths ignored
@@ -491,11 +498,31 @@ class MixerPanel : public View {
   void effectMenu(int track, int slot, SkPoint at);          // the menus a channel has, opened from the panel (window points)
   void outputMenu(int track, SkPoint at);
   void sendMenu(int track, const std::string& ret, SkPoint at);
+  // ---- the Stage view (mixer/stage.h, docs/native-ui/mixer.md)
+  bool stageView() const { return view() == MixerOpts::kStage; }
+  bool wideView() const { return focusView() || stageView(); }  // one large panel fills what the channels leave: any width goes
+  StagePane* stagePane() const { return fStage; }
+  StagePanel* stagePanel() const { return fSide; }
+  int takeShown() { return std::exchange(fShowTrack, -1); }  // the channel to scroll to after another view was chosen
+  int pickedSound() const;                                   // the channel beside the room: the selected one, else the last one (-1 = none)
+  void stageFacts();                                         // the panel beside the room shows what changed in it
+  double gainNow(int track) const;                           // a channel's volume and pan as its strip shows them, in the hand too
+  double panNow(int track) const;
+  void showLive(int track, double gain, double pan);         // a drag in the room: what its strip shows meanwhile (-1 and -9: the song's again)
+  float levelNow(int track) const;                           // its level (linear)
+  void playheadMoved();                                      // the arrangement's playhead stands somewhere else
+  // "Fader moves it": while Space is on, a channel's volume moves its place nearer or further away and its pan turns it round
+  // the listener, in the undo step of the fader. to: gain and pan (-9 = not this one); how: 0 = heard only, 1 = into the song
+  // while the hand still moves, 2 = into the song, done
+  void alongBegin(int track);
+  void along(int track, double gain, double pan, int how);
+  void alongEnd(int track);
+  bool alongAt(int track, double& x, double& y) const;       // where it is meanwhile (metres from the ears)
   void clashCheck();                                         // the picture in the panel changed: who measures, who fights whom
   // one opened channel: its section shows more (mixer/open_strip.cpp)
   enum Sec { kSecNone = 0, kSecPic, kSecFx, kSecSends, kSecLevel };
   void openSection(int track, int sec, int fx = -1);  // the same again, or sec 0, closes it; fx = the effect that was clicked
-  int openTrack() const { return view() == MixerOpts::kConsole ? fOpenAt : -1; }  // -1 = none
+  int openTrack() const { return view() == MixerOpts::kConsole || stageView() ? fOpenAt : -1; }  // -1 = none
   int openSec() const { return openTrack() < 0 ? 0 : fOpenSec; }
   int openFx() const { return fOpenFxAt; }
   bool openedJustNow() const { return window() && now() - fOpenedT < 0.6; }  // by the click before this one
@@ -595,6 +622,17 @@ class MixerPanel : public View {
  private:
   friend class MixerStrip;
   FocusPane* fPane = nullptr;
+  StagePane* fStage = nullptr;
+  StagePanel* fSide = nullptr;
+  std::string fSoundId;                      // the channel beside the room
+  bool fStripThere = true;                   // it has room there
+  float fStageW = 0;
+  int fShowTrack = -1;                       // a channel to scroll to, once it is laid out
+  struct Along { int track; double x, y, z, k, x1, y1; bool vol, pan, stop; };  // k: distance times volume, which stays the same
+  std::vector<Along> fAlong;
+  void placeStage(float bodyH);
+  void showChannels();                       // which channels show in this view
+  float sideWidth() const;
   Button* fViewBtn[MixerOpts::kViews] = {};
   MixerOpts fSlim;                           // opts as the slim channels show them (slimOpts)
   void slimOpts();

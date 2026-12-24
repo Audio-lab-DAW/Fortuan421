@@ -20,6 +20,7 @@
 #include "mixer_compare_checks.h"
 #include "mixer_focus_checks.h"
 #include "mixer_sign_checks.h"
+#include "mixer_stage_checks.h"
 #include "include/core/SkBitmap.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
@@ -58,6 +59,7 @@ int main(int argc, char** argv) {
   int marks = -1;  // --marks 0: measure the playing frame without the Clash marks (they measure three bands per channel)
   int view = -1;   // --view 1: measure the playing frame in the Focus view (part 6), --view 0: in the Console view
   int signs = -1;  // --signs 0: measure the playing frame without the live effect signs (part 4), --signs 1: with them
+  std::string only;          // --only stage: the checks of the Stage view alone
   std::string theme, tiles;  // --theme flat: the pictures in another theme; --tiles line: measure with that look of the effect tiles
   ui::WinTab::alwaysOut = true;  // the pills stay out here: their hiding is checked by wintab_test
   for (int i = 1; i + 1 < argc; i += 2) {
@@ -69,6 +71,7 @@ int main(int argc, char** argv) {
     else if (a == "--view") view = std::atoi(argv[i + 1]);
     else if (a == "--theme") theme = argv[i + 1];
     else if (a == "--tiles") tiles = argv[i + 1];
+    else if (a == "--only") only = argv[i + 1];
   }
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   fs::create_directories(out + "/state");
@@ -151,19 +154,59 @@ int main(int argc, char** argv) {
   check(A->engine().scopesOn, "the engine sends stereo pictures while the Mixer is open");
   if (marks >= 0) { M->opts.clashMarks = marks != 0; M->optsChanged(); }
   if (signs >= 0) { M->opts.signs = signs != 0; M->optsChanged(); }
+  // what the parts of the new Mixer are checked with (mixer_*_checks.h)
+  MixRig rig{app, A, M, S, out};
+  rig.frame = [&] { return frame(); };
+  rig.settle = [&](double s) { settle(s); };
+  rig.step = [&](double dt) { now += dt; app.draw(surf->getCanvas(), W, H, 1, now); };
+  rig.shot = shot;
+  rig.px = [&](int x, int y) { SkPixmap pm; surf->peekPixels(&pm); return x >= 0 && y >= 0 && x < W && y < H ? pm.getColor(x, y) : SK_ColorBLACK; };
+  rig.click = [&](float x, float y, int clicks, int button) { click(x, y, clicks, button); };
+  rig.drag = [&](float x0, float y0, float x1, float y1, int steps) { drag(x0, y0, x1, y1, steps); };
+  rig.check = check;
+  rig.redrawDiff = [&] {
+    SkBitmap partial, full;
+    partial.allocPixels(surf->imageInfo());
+    surf->readPixels(partial.pixmap(), 0, 0);
+    app.draw(surf->getCanvas(), W, H, 1, now, true);
+    full.allocPixels(surf->imageInfo());
+    surf->readPixels(full.pixmap(), 0, 0);
+    int diff = 0;
+    SkIRect box = SkIRect::MakeEmpty();
+    for (int y = 0; y < H; ++y)
+      for (int x = 0; x < W; ++x)
+        if (*partial.getAddr32(x, y) != *full.getAddr32(x, y)) { ++diff; box.join(SkIRect::MakeXYWH(x, y, 1, 1)); }
+    if (diff) std::printf("     differing pixels in %d,%d - %d,%d\n", box.left(), box.top(), box.right(), box.bottom());
+    return diff;
+  };
+  if (only == "stage") {
+    mixerStageChecks(rig);
+    std::printf("%s: %d failed\n", gFails ? "FAIL" : "ok", gFails);
+    return gFails ? 1 : 0;
+  }
   if (view >= 0) {  // only for the timing: the checks after it expect the Console view
     M->setView(view);
     settle(0.3);
     app.key({true, false, Key::Space, 0});
-    settle(1.0);
-    playMs.clear();
-    recording = true;
-    for (int i = 0; i < 180; ++i) frame();
-    recording = false;
-    double sum = 0;
-    for (double v : playMs) sum += v;
-    std::printf("%s view: %.2f ms a second of playing\n", ui::MixerOpts::viewName(view), sum / 3);
+    auto timed = [&](const std::string& what) {
+      settle(1.0);
+      playMs.clear();
+      recording = true;
+      for (int i = 0; i < 180; ++i) frame();
+      recording = false;
+      double sum = 0;
+      for (double v : playMs) sum += v;
+      std::printf("%s: %.2f ms a second of playing\n", what.c_str(), sum / 3);
+    };
+    timed(std::string(ui::MixerOpts::viewName(view)) + " view");
     shot(std::string("mixer-timed-") + ui::MixerOpts::viewId(view));
+    if (M->stageView()) {
+      M->stagePane()->space(true);
+      M->stagePane()->takePlace(ui::stage::kAround);
+      timed("  with Space on");
+      M->stagePane()->setCam(ui::RoomCam::Inside);
+      timed("  looked at from inside");
+    }
     return 0;
   }
   shot("mixer-open");
@@ -2517,33 +2560,10 @@ int main(int argc, char** argv) {
   }
   // part 3 of the new Mixer: A and B, the compare bar, Ref, the history, notes, Clash marks, opened channels
   {
-    MixRig rig{app, A, M, S, out};
-    rig.frame = [&] { return frame(); };
-    rig.settle = [&](double s) { settle(s); };
-    rig.step = [&](double dt) { now += dt; app.draw(surf->getCanvas(), W, H, 1, now); };
-    rig.shot = shot;
-    rig.px = [&](int x, int y) { SkPixmap pm; surf->peekPixels(&pm); return x >= 0 && y >= 0 && x < W && y < H ? pm.getColor(x, y) : SK_ColorBLACK; };
-    rig.click = [&](float x, float y, int clicks, int button) { click(x, y, clicks, button); };
-    rig.drag = [&](float x0, float y0, float x1, float y1, int steps) { drag(x0, y0, x1, y1, steps); };
-    rig.check = check;
-    rig.redrawDiff = [&] {
-      SkBitmap partial, full;
-      partial.allocPixels(surf->imageInfo());
-      surf->readPixels(partial.pixmap(), 0, 0);
-      app.draw(surf->getCanvas(), W, H, 1, now, true);
-      full.allocPixels(surf->imageInfo());
-      surf->readPixels(full.pixmap(), 0, 0);
-      int diff = 0;
-      SkIRect box = SkIRect::MakeEmpty();
-      for (int y = 0; y < H; ++y)
-        for (int x = 0; x < W; ++x)
-          if (*partial.getAddr32(x, y) != *full.getAddr32(x, y)) { ++diff; box.join(SkIRect::MakeXYWH(x, y, 1, 1)); }
-      if (diff) std::printf("     differing pixels in %d,%d - %d,%d\n", box.left(), box.top(), box.right(), box.bottom());
-      return diff;
-    };
     mixerCompareChecks(rig);
     mixerSignChecks(rig);  // part 4: the live effect signs
     mixerFocusChecks(rig);  // part 6: the views on the pill, the Focus view
+    mixerStageChecks(rig);  // part 7: the Stage view
   }
   // the window is as wide as its channels: no empty space between the last one and the Master, whatever changes
   {

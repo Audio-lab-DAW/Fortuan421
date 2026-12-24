@@ -44,7 +44,7 @@ void MixerPanel::openSection(int track, int sec, int fx) {
   song::Song* S = song();
   const std::string id = S && track >= 0 && track < (int)S->tracks.size() ? S->tracks[track].id : std::string();
   const bool same = !id.empty() && id == fOpenId && sec == fOpenSec && (sec != kSecFx || fx < 0 || fx == fOpenFxAt);
-  if (id.empty() || sec == kSecNone || same || view() != MixerOpts::kConsole) {
+  if (id.empty() || sec == kSecNone || same || (view() != MixerOpts::kConsole && !stageView())) {
     fOpenId.clear();
     fOpenSec = 0;
     fOpenFxAt = fOpenAt = -1;
