@@ -383,6 +383,11 @@ Ilja's picks of 23 Dec 2026 (rounds 4 to 6). Code: `mixer/compare.cpp`; the pill
 - **Ref** runs the command `ref.flip` (the reference song in place of the mix, `rest/references.cpp`); a right-click opens
   the reference songs (`ref.panel`). While the reference sounds (`ArrangeScreen::refIsOn`) the channels are dimmed and the
   Master's key reads "Ref · name" (`MixerPanel::refName`), because only the Master carries what you hear.
+  The reference is brought to the mix's loudness, which is measured by rendering the mix once the song stands still.
+  Pressed while the song plays before that, it is matched to the mix as it sounds (`Run::live` in `references.cpp`: the
+  Mixer's measure of the mix that is on, `mixLufs`, else the Master's short-term loudness, else its momentary one, not
+  within 3.2 s after a reference sounded); the stopped measurement replaces it. Only with neither is -14 LUFS assumed (in 1.845 it always was:
+  a mix at -31 LUFS got a reference 17 dB too loud).
 - **The Mixer's own history** (`MixerPanel::history`, the pill's clock button): a list of the Mixer's moves, newest first,
   each as a line that says what moved ("Kick -1.9 → -2.9 dB", "Bass muted", "3 faders together +1.5 dB", "Mix B on"). It
   follows volume, pan, mute, solo, sends, send before/after the fader and effects on/off, not effect settings. The same

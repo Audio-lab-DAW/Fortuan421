@@ -35,6 +35,7 @@ struct PicHandle {
   bool now = false;                // press() found it: the press itself already moves it to the pointer
   bool view = false;               // it only changes how the picture is looked at: the song and the sound hear nothing of it
   bool button = false;             // it works while it is held: set() with p = (1, 0) on the press, p = (0, 0) when it is let go
+  bool click = false;              // let go without a pull, it is a click on the picture there (InstPic::tap)
 };
 
 // what the picture's own buttons and the pen keep between two paints (not in the song)

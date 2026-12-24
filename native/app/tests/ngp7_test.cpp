@@ -447,6 +447,28 @@ int main(int argc, char** argv) {
       app->key(k);
       check(!E.refOn, "Shift+X flips back");
     }
+    {  // Flipped while the song plays, before the mix was measured (hands-on test of 1.845: the reference came 17 dB too loud,
+       // matched to an assumed -14 LUFS): it is matched to the mix as the Master's meter hears it.
+      const fm::Value keepT = S->value().get("refT");
+      S->setSongKey("refT", fm::objWith(fm::ObjBuilder().build(), fm::key("t"), fm::Value::str("mix")));
+      song::setSimMeters(true);  // the stand-in engine's Master then reads -14.5 LUFS short-term
+      R.run("transport.play");
+      A->toggleTrack(0, "mute");  // the mix changed while it plays: the last measurement no longer counts, a new one waits for Stop
+      S->setSongKey("refT", fm::objWith(fm::ObjBuilder().build(), fm::key("t"), fm::Value::str("mix")));
+      waitFor([&] { return false; }, 300);  // 5 s: what the meter shows right after a reference sounded is not taken
+      const float live = A->masterNow().lufsS;
+      R.run("ref.flip");
+      check(A->playing() && live > -70 && std::fabs(live + 14) > 0.2 && E.refOn && gainIs(std::round(live * 10) / 10 - lufs),
+            "flipped while the song plays and the mix is not measured: matched to the mix as it sounds (" + std::to_string(live) + " LUFS, gain " +
+                std::to_string(20 * std::log10(std::max(1e-6f, E.refGain))) + " dB)");
+      R.run("ref.flip");
+      R.run("transport.stop");
+      song::setSimMeters(false);
+      A->toggleTrack(0, "mute");
+      waitFor([&] { return false; }, 20);
+      S->setSongKey("refT", keepT);
+      check(!E.refOn && !A->playing(), "back to the mix, stopped");
+    }
     const int p0 = E.refPlays;
     A->locate(8);
     R.run("ref.flip");

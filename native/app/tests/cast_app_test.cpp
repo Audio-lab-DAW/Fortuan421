@@ -332,6 +332,218 @@ int main(int argc, char** argv) {
     check(l > .003f, "and is heard (" + std::to_string(l) + ")");
     png("opened.png");
   }
+
+  // ================================================================================ the Blend window
+  auto dial = [&]() -> ui::Dial* { return static_cast<ui::Dial*>(find("dial")); };
+  auto sheet = [&](const char* id) { return rest::findSheet(id); };
+  auto part = [&](const char* k) { return std::string(casts().at(casts().size() - 1).get("mix").get("parts").get(k).str()); };
+  auto mixOf = [&] { return casts().at(casts().size() - 1).get("mix"); };
+  auto recordOf = [&](long long n) { for (size_t i = 0; i < casts().size(); ++i) if (number((int)i) == n) return casts().at(i); return Value(); };
+  auto drag = [&](SkPoint a, SkPoint b, bool let = true, uint32_t mods = 0) {
+    app->pointer({PointerEvent::Move, a.x(), a.y(), 0, 1, mods});
+    app->pointer({PointerEvent::Down, a.x(), a.y(), 0, 1, mods});
+    for (int i = 1; i <= 8; ++i) { const SkPoint p = a + (b - a) * (i / 8.f); app->pointer({PointerEvent::Move, p.x(), p.y(), 0, 1, mods}); settle(1 / 60.); }
+    if (let) { app->pointer({PointerEvent::Up, b.x(), b.y(), 0, 1, mods}); settle(.12); }
+  };
+  auto twice = [&](SkPoint a) { for (int n = 1; n <= 2; ++n) { app->pointer({PointerEvent::Move, a.x(), a.y()}); app->pointer({PointerEvent::Down, a.x(), a.y(), 0, n, 0}); app->pointer({PointerEvent::Up, a.x(), a.y(), 0, n, 0}); } settle(.12); };
+  auto spot = [&](const std::string& what, float u, float v) { ui::View* q = find(what); check(q != nullptr, "'" + what + "' is there"); const SkRect r = q ? q->winRect() : SkRect(); return SkPoint{r.left() + u * r.width(), r.top() + v * r.height()}; };
+  if (panel()) panel()->selectTab(0);
+  settle(.1);
+  const long long pluckN = number(0), voiceN = number(1);
+  {
+    clickOn("Pluck \xE2\x96\xBE");
+    check(find("Blend two\xE2\x80\xA6") && find("Edit\xE2\x80\xA6"), "the list leads to both windows");
+    clickOn("Blend two\xE2\x80\xA6");
+    check(sheet("cast-blend") && find("waves of A") && find("waves of the blend"), "the Blend window opens");
+    const Value before = S()->value();
+    check(casts().size() == 4 && dial() && !dial()->enabled(), "opening it changes nothing; there is nothing to mix yet");
+    png("blend-empty.png");
+    clickOn("Choose \xE2\x96\xBE");
+    clickOn("Voice");
+    ready();
+    check(casts().size() == 5 && casts().at(4).get("name").str() == "Pluck \xC3\x97 Voice 50" && cast::playing(inst(0)) == number(4), "two sounds chosen: their blend is in the song and plays");
+    check(inst(0).get("acs").num() == 4 && inst(0).get("aco").num() == 2, "the oscillator's dials stay");
+    check((long long)mixOf().get("a").num() == pluckN && (long long)mixOf().get("b").num() == voiceN, "it knows its sources");
+    png("blend.png");
+    quiet();
+    E.note("t1", true, 57, .8f);
+    const float l = level("t1");
+    E.note("t1", false, 57, 0);
+    check(l > .003f, "and is heard (" + std::to_string(l) + ")");
+    // Mix: the picture at once, the song when the hand lets go
+    const long long at50 = number(4);
+    if (ui::Dial* m = dial()) {
+      const SkRect r = m->winRect();
+      const SkPoint a{r.centerX(), r.top() + 24};
+      const size_t steps = S()->history().undoSteps().size();
+      double made = 0, painted = 0;
+      app->pointer({PointerEvent::Move, a.x(), a.y()});
+      app->pointer({PointerEvent::Down, a.x(), a.y(), 0, 1, 0});
+      for (int i = 1; i <= 45; ++i) {
+        app->pointer({PointerEvent::Move, a.x(), a.y() - (float)i, 0, 1, 0});
+        settle(1 / 60.);
+        made = std::max(made, app->ui().stats().tickMs);
+        painted = std::max(painted, app->ui().stats().paintMs);
+      }
+      check(find("Pluck \xC3\x97 Voice 80") != nullptr, "the result follows the hand");
+      check(number(4) == at50 && S()->history().undoSteps().size() == steps, "the song does not, until the hand lets go");
+      png("blend-80.png");
+      app->pointer({PointerEvent::Up, a.x(), a.y() - 45, 0, 1, 0});
+      settle(.12);
+      check(S()->history().undoSteps().size() == steps + 1 && casts().size() == 5 && std::fabs(mixOf().get("m").num() - .8) < 1e-3 && cast::playing(inst(0)) == number(4) && number(4) != at50, "then it is one undo step, in the place of the one before");
+      std::printf("Mix dragged: at most %.2f ms a frame for the blend and its waves, %.2f ms to paint (without a graphics card)\n", made, painted);
+    }
+    undo();
+    check(number(4) == at50 && cast::playing(inst(0)) == at50 && dial() && std::fabs(dial()->value() - .5) < 1e-3, "undo: the blend before, in the window too");
+    A->redo();
+    settle(.12);
+    check(dial() && std::fabs(dial()->value() - .8) < 1e-3 && std::fabs(mixOf().get("m").num() - .8) < 1e-3, "redo");
+    // the parts
+    block("Attack", 100);
+    check(part("attack") == "none" && !casts().at(4).get("at16").isStr(), "no attack");
+    block("Tone", 12);
+    check(part("tone") == "a", "the tone of A alone");
+    block("Tone", 44);
+    block("Pitch curve", 72);
+    check(part("tone") == "mix" && part("pitch") == "b" && part("level") == "mix", "the pitch curve of B alone, the tone mixed again");
+    block("Overtones", 60);
+    check(mixOf().get("deep").boolean(), "Deep");
+    block("Over time", 60);
+    check(mixOf().get("time").size() == 4 && dial() && !dial()->enabled(), "from A to B over the sound: Mix rests");
+    block("Over time", 165);
+    check(find("mix over time") != nullptr, "drawn: its curve opens");
+    twice(spot("mix over time", .5f, .25f));
+    check(mixOf().get("time").size() == 6, "a point more");
+    png("blend-drawn.png");
+    block("Over time", 18);
+    check(mixOf().get("time").size() == 0 && !find("mix over time") && dial() && dial()->enabled(), "even again");
+    const long long kept = number(4);
+    clickOn("Done");
+    check(!sheet("cast-blend") && cast::playing(inst(0)) == kept && casts().size() == 5, "Done keeps it");
+    // opened again where it was left, and left with Cancel
+    D->castAsk("t1", 0, "blend");
+    settle(.12);
+    check(sheet("cast-blend") && dial() && std::fabs(dial()->value() - .8) < 1e-3 && find("Pluck \xE2\x96\xBE") && find("Voice \xE2\x96\xBE"), "it opens where it was left");
+    if (ui::Dial* m = dial()) { const SkRect r = m->winRect(); drag({r.centerX(), r.top() + 24}, {r.centerX(), r.top() + 69}); }
+    check(std::fabs(mixOf().get("m").num() - .5) < 1e-3 && number(4) != kept, "Mix back to the middle");
+    clickOn("Cancel");
+    check(!sheet("cast-blend") && casts().size() == 5 && number(4) == kept && cast::playing(inst(0)) == kept, "Cancel puts back the blend before");
+    // a new one that is not wanted after all; its second sound from a file
+    show(1);
+    const Value was = inst(1);
+    host.files = {wav("Reed.wav", sound(262, 1.2, false))};
+    D->castAsk("t2", 0, "blend");
+    settle(.12);
+    clickOn("Choose \xE2\x96\xBE");
+    ui::View* from = find("From a sound\xE2\x80\xA6");
+    check(from != nullptr, "a sound can come from a file");
+    if (from) { const SkRect r = from->winRect(); app->pointer({PointerEvent::Move, r.centerX(), r.centerY()}); settle(.5); }
+    clickOn("Load a file\xE2\x80\xA6");
+    for (int i = 0; i < 400 && casts().size() < 7; ++i) settle(.02);
+    ready();
+    check(casts().size() == 7 && casts().at(5).get("name").str() == "Reed" && cast::playing(inst(1)) == number(6) && number(6) > number(5), "it is listened to and blended");
+    clickOn("Cancel");
+    check(casts().size() == 6 && casts().at(5).get("name").str() == "Reed" && cast::playing(inst(1)) == cast::playing(was) && inst(1).get("al").num() == was.get("al").num() && inst(1).get("aco").num() == was.get("aco").num(),
+          "Cancel: the oscillator plays what it played, the new sound stays in the song");
+  }
+
+  // ================================================================================ the Edit window
+  {
+    show(0);
+    panel()->selectTab(1);
+    settle(.1);
+    clickOn("Voice \xE2\x96\xBE");
+    clickOn("Edit\xE2\x80\xA6");
+    check(sheet("cast-edit") && find("cycles") && find("pitch curve") && find("level curve") && find("waves"), "the Edit window opens");
+    png("edit.png");
+    auto voice = [&] { return cast::read(recordOf(cast::playing(inst(0), 1))); };
+    auto plays = [&] { return cast::playing(inst(0), 1); };
+    const cast::Cast c0 = voice();
+    check(c0.cycles.size() > 4, "it has cycles (" + std::to_string(c0.cycles.size()) + ")");
+    auto mark = [&](double u) { ui::View* v = find("cycles"); const SkRect r = v ? v->winRect() : SkRect(); const float k = v ? r.width() / v->bounds().width() : 1; return SkPoint{r.left() + (14 + (float)u * (v->bounds().width() - 28)) * k, r.bottom() - 20}; };
+    // a mark is moved: a new number, the blend made of it goes on knowing it
+    const size_t last = c0.pos.size() - 1;
+    const double to = (c0.pos[last - 1] + c0.pos[last]) / 2;
+    drag(mark(c0.pos[last]), mark(to));
+    cast::Cast c1 = voice();
+    check(plays() != voiceN && std::fabs(c1.pos[last] - to) < .01 && casts().size() == 6, "a mark drags its cycle to another place, in the same cast");
+    check((long long)recordOf(cast::playing(inst(0))).get("mix").get("b").num() == plays(), "a blend made of it still finds it");
+    undo();
+    check(plays() == voiceN && std::fabs(voice().pos[last] - c0.pos[last]) < 1e-5, "undo");
+    // some chosen by dragging above them, then a tool
+    { const SkPoint a = mark(-.01), b = mark((c0.pos[2] + c0.pos[3]) / 2); const float up = find("cycles")->winRect().top() + 6; drag({a.x(), up}, {b.x(), up}); }
+    check(find("3 of " + std::to_string(c0.cycles.size()) + " cycles") != nullptr, "three cycles chosen");
+    png("edit-chosen.png");
+    clickOn("Odd only");
+    c1 = voice();
+    auto even = [](const cast::Cast& c, size_t i) { double s = 0; for (size_t h = 2; h < c.cycles[i].a.size(); h += 2) s += std::hypot(c.cycles[i].a[h], c.cycles[i].b[h]); return s; };
+    check(even(c1, 0) < .02 && even(c1, 2) < .02 && even(c1, 3) > .02, "the tool changed those three only");
+    undo();
+    clickOn("Halve");
+    check(voice().cycles.size() == c0.cycles.size() - 1 && find("All " + std::to_string(c0.cycles.size() - 1) + " cycles"), "of three every second one goes; all count again");
+    undo();
+    for (const char* t : {"Normalize", "Line up", "Even only", "No fundamental", "Spread evenly", "Reverse", "Shuffle"}) { const long long n = plays(); clickOn(t); check(plays() != n && voice().cycles.size() == c0.cycles.size(), std::string(t) + " works"); }
+    for (int i = 0; i < 7; ++i) undo();
+    check(plays() == voiceN, "seven undo steps back");
+    auto smoothed = [](const cast::Curve& now, const cast::Curve& was) {
+      double d = 0;
+      for (size_t i = 0; i < std::min(now.size(), was.size()); ++i) d += std::fabs(now[i].v - was[i].v);
+      return now.size() == was.size() && d > .01;
+    };
+    // the curves
+    clickOn("Flat");
+    check(voice().pitch.size() == 2 && voice().pitch[0].v == 0 && voice().pitch[1].v == 0, "a flat pitch curve");
+    twice(spot("pitch curve", .5f, .25f));
+    check(voice().pitch.size() == 3 && voice().pitch[1].v > .1, "a double-click adds a point");
+    drag(spot("pitch curve", .5f, .25f), spot("pitch curve", .6f, .75f));
+    check(voice().pitch.size() == 3 && voice().pitch[1].v < -.1 && std::fabs(voice().pitch[1].at - .6) < .02, "it can be dragged");
+    twice(spot("pitch curve", .6f, .75f));
+    check(voice().pitch.size() == 2, "and taken away");
+    clickOn("Full level");
+    check(voice().level.size() == 2 && voice().level[0].v == 0, "full level");
+    undo();
+    clickOn("Smooth", 1);
+    check(smoothed(voice().level, c0.level), "smooth");
+    // listened to again with other settings
+    if (auto* most = static_cast<ui::Slider*>(find("Slider"))) most->setValue(0, true);
+    clickOn("Listen again");
+    for (int i = 0; i < 400 && (voice().cycles.size() > 8 || !find("Listen again")); ++i) settle(.02);
+    check(voice().cycles.size() <= 8 && voice().pitch.size() > 2 && voice().name == "Voice", "listened to again: eight cycles at most, its own curves back, its name kept");
+    png("edit-again.png");
+    // the 3D picture turns
+    { const SkPoint a = spot("waves", .5f, .5f); drag(a, {a.x() + 60, a.y() + 30}); }
+    png("edit-turned.png");
+    const long long gone = plays();
+    clickOn("Delete");
+    check(plays() == 0 && !recordOf(gone).isObj(), "deleted: the oscillator plays its table again");
+    png("edit-none.png");
+    undo();
+    check(plays() == gone && find("cycles"), "undo brings it back into the window");
+    if (sheet("cast-edit")) sheet("cast-edit")->close();
+    settle(.1);
+  }
+  {  // the blend's sources come through saving
+    std::string err;
+    check(S()->save(out + "/blend.421", err) && app->openSong(out + "/blend.421"), "saved and opened " + err);
+    show(0);
+    D->castAsk("t1", 0, "blend");
+    settle(.12);
+    check(dial() && std::fabs(dial()->value() - .8) < 1e-3 && dial()->enabled() && find("Pluck \xE2\x96\xBE") && find("Voice \xE2\x96\xBE"), "the Blend window opens with its sources and its Mix");
+    // on a small screen both windows stand in sight as a whole
+    const int w = 1280, h = 720;
+    auto small = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(w, h, SkColorSpace::MakeSRGB()));
+    for (const char* id : {"cast-blend", "cast-edit"}) {
+      if (!sheet(id)) { D->castAsk("t1", 0, "edit"); }
+      for (int i = 0; i < 12; ++i) { now += 1 / 60.; app->draw(small->getCanvas(), w, h, 1, now); }
+      const SkRect r = sheet(id) ? sheet(id)->winRect() : SkRect::MakeXYWH(-1, -1, 1, 1);
+      check(r.left() >= 0 && r.top() >= 0 && r.right() <= w && r.bottom() <= h, std::string(id) + " fits a small screen (" + std::to_string((int)r.left()) + ", " + std::to_string((int)r.top()) + " to " + std::to_string((int)r.right()) + ", " + std::to_string((int)r.bottom()) + ")");
+      SkPixmap pm;
+      SkFILEWStream f((out + "/small-" + id + ".png").c_str());
+      if (small->peekPixels(&pm)) SkPngEncoder::Encode(&f, pm, {});
+      if (sheet(id)) sheet(id)->close();
+    }
+    settle(.1);
+  }
   // ---- a preset from before has no cast
   if (auto* p = panel()) {
     p->applyPreset(1);

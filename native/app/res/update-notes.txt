@@ -2,11 +2,18 @@ v1.848 Coming from another DAW? Settings > General > Shortcuts like gives you th
 v1.848 Right-click menus show the keys that work now.
 v1.848 Ballistic plays recorded sounds: choose Cast under Source and load a sound, drop one on its picture, or send a clip there from its menu.
 v1.848 Its attack, speed, loop, pitch curve and level curve have their own controls.
+v1.848 Blend two sounds into a third in Ballistic: open Blend two… from the sound's name and turn Mix. Attack, tone, timing, pitch curve and level curve can each come from one of them.
+v1.848 Edit… opens a recorded sound: move its cycles, draw its pitch and level curve, and turn its waves in 3D.
 v1.848 Every device is laid out with the new dials. The main dial comes first, attack and decay stand either side of their curve, low and high cut either side of their band, and values you set once are sliders.
 v1.848 Echoes lead with Feedback and reverbs with Decay.
+v1.848 Counts such as Octaves, Steps and Voices click from one to the next, with a notch for each.
 v1.848 Remote Controls also turn settings that are sliders.
 v1.848 Presets play about equally loud, so you compare sounds and not levels. Before, some instruments were 12 dB louder than others. Songs you saved keep their sound.
 v1.848 Take the missing pictures works fully out of sight.
+v1.848 Step FX: pull a step up or down anywhere in its bar. A click still switches it on and off.
+v1.848 Effects show the name of their preset again after you open a song.
+v1.848 Each save keeps one set of backups, in the “song backups” folder, as many as Settings says. The second folder (named after the song) gets no new files; you can delete it.
+v1.847 Ref pressed while the song plays is matched to the mix as it sounds. Before, a quiet mix could get a reference that was far too loud.
 v1.847 The Mixer has a Focus view: thin channels, and the selected one large, with its picture, effects, sends, pan, width and note. Switch between Console and Focus on the Mixer's pill.
 v1.847 The Mixer's settings menu is compact: click a part of the small channel to show or hide it, and pick faders and pictures from drop-downs that show them.
 v1.847 Channel names can stand at the bottom of the Mixer, and the effects in a channel have five looks.
