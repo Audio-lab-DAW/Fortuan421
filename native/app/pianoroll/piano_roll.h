@@ -19,6 +19,8 @@
 #include "pianoroll/chord_lane.h"
 #include "pianoroll/extras.h"
 #include "pianoroll/feel.h"
+#include "pianoroll/drum_rows.h"
+#include "pianoroll/glide.h"
 #include "pianoroll/note_ops.h"
 #include "pianoroll/pick_notes.h"
 #include "pianoroll/quant_edit.h"
@@ -373,7 +375,19 @@ class PianoRoll : public View {
   // or as it was left (remembered for the last 200 clips); the window has a state of its own
   int foldKind = 1;
   void setFoldMode(int mode);                // 0 = every row
-  bool packed() const { return fold && (foldKind == 2 || scale <= 0); }  // the rows fill the height
+  bool packed() const { return !drums() && fold && (foldKind == 2 || scale <= 0); }  // the rows fill the height
+  // ---- drum mode (canvas_drums.cpp): on a drum kit the rows are its pads, in groups
+  std::vector<pr::DrumPad> pads;             // empty = the track plays no kit
+  bool drums() const { return !pads.empty(); }
+  bool padsHide = false;                     // only pads with notes; Fold does this on a kit
+  std::set<int> kitClosed;                   // pr::KitGroup: folded into one row
+  bool foldOn() const { return drums() ? padsHide : fold; }  // what the Fold keys show
+  void loadPads();
+  const pr::DrumPad* padAt(int pitch) const;
+  std::string pitchName(int pitch) const;    // the pad's name, else the note's
+  void closeKitGroup(int group, bool on);
+  std::vector<MenuItem> kitItems();
+  unsigned keyMask() const { return drums() || scale <= 0 ? 0xFFF : pr::scales()[(size_t)scale].mask; }  // the key the rows show
   std::vector<MenuItem> foldItems(), chordItems(), keyItems(), pianoItems(), lengthItems(), moreItems(), gridItems();
   std::string snapName() const, keyShort() const, toolHint() const;
   bool isTriplet() const;
@@ -497,7 +511,9 @@ class PrCanvas : public View {
   int playPx() const { return fPlay.px; }  // the device pixel the playhead was moved to last (tests)
 
   // geometry (local points)
-  static constexpr float KEYW = 54, RUL0 = 18, RUL = 38;  // 0..RUL0 the overview (in a clip its name strip), RUL0..RUL the ruler
+  static constexpr float KEYS = 54, PADS = 90;  // the key column; on a drum kit it holds the pads' names
+  float KEYW = KEYS;
+  static constexpr float RUL0 = 18, RUL = 38;  // 0..RUL0 the overview (in a clip its name strip), RUL0..RUL the ruler
   static constexpr bool kFoldCorner = false;  // Fold stands in the KEY group and box, not over the keys
   float rowH = 12, velH = 88;
   double x0 = 0, ppb = 40;          // clip beat at the grid's left edge, points per beat
@@ -505,7 +521,7 @@ class PrCanvas : public View {
   float xOf(double b) const { return KEYW + float((b - x0) * ppb); }
   double beatAt(float x) const { return x0 + (x - KEYW) / ppb; }
   // Fold: only the pitches that hold notes get a row, highest first, stretched over the whole height
-  bool folded() const { return fR->fold && !fFoldP.empty(); }
+  bool folded() const { return (fR->fold || fR->drums()) && !fFoldP.empty(); }
   int rows() const { return folded() ? (int)fFoldP.size() : 128; }
   float yOf(int p) const { return RUL + (folded() ? (float)fFoldRow[std::clamp(p, 0, 127)] : float(127 - p)) * rowH - y0; }
   int pitchAt(float y) const {
@@ -515,6 +531,17 @@ class PrCanvas : public View {
   void fitRows();                   // the rows only: the notes in sight, the time stays
   void stretch();
   void foldCalc();                  // the folded rows from the notes (kept while a drag is on)
+  // ---- a drum kit's rows
+  float padFoot() const { return fR->drums() && !fR->velLane ? 24.f : 0; }  // the closed lane's name stands under the kick, not on it
+  int rowOf(float y) const;
+  int rowStep(int pitch, int down) const;   // the pad this many rows further down
+  bool sameRow(int pitchA, int pitchB) const;
+  bool stepSel(int down);
+  SkColor padColor(int pitch) const;
+  int kitGroupAt(SkPoint p) const;          // the pointer is on a group's bar or its folded row
+  std::string padHint(SkPoint p) const;
+  const std::vector<pr::DrumRow>& padRows() const { return fPadRows; }
+  bool bent(const pr::Note& n) const { return !fR->drums() && pr::hasGlide(n); }  // drawn as a glide
   // the lane keeps its height, but always leaves 60 points of notes
   float laneH() const { return std::clamp(velH, 32.f, std::max(32.f, bounds().height() - RUL - 60)); }
   float gridBottom() const { return bounds().height() - (fR->velLane ? laneH() : 0); }
@@ -660,6 +687,12 @@ class PrCanvas : public View {
   void drawClipTop(SkCanvas* c, const Ctx& x);   // in clip: the clip's name strip
   std::vector<int> fChordHeld;
   std::vector<int> fFoldP;
+  std::vector<pr::DrumRow> fPadRows;
+  bool fPadFit = true;              // the pads fill the height; false = zoomed by hand
+  void padCalc();
+  void padStretch();
+  void drawPadRows(SkCanvas* c, float gb, SkColor line, bool dark);
+  void drawPads(SkCanvas* c, const Ctx& x, float gb, SkColor ink);
   std::array<int, 128> fFoldRow{};
   PianoRoll* fR;
   enum class G { None, LaneH, DockH, Cc, Press, Slide, Move, ResizeR, ResizeL, Box, Paint, Erase, Vel, VelLane, Pan, Key, KeyZoom, Slice, Zoom, Listen, Mute, Over, OverL, OverR, BraceL, BraceR, Line, Ribbon, Stretch, Dot, Bend } fG = G::None;
@@ -678,7 +711,7 @@ class PrCanvas : public View {
   void muteAt(SkPoint p);
   void listenAt(SkPoint p);
   void drawToolMarks(SkCanvas* c, const Ctx& x);  // the Slice line with its cuts, the Listen line
-  float maxY() const { return std::max(0.f, float(rows()) * rowH - (gridBottom() - foot - RUL)); }
+  float maxY() const { return std::max(0.f, float(rows()) * rowH - (gridBottom() - foot - padFoot() - RUL)); }
   SkPoint fP1{0, 0};            // the Slice line's end; KeyZoom: the last point
   bool fFlip = false;           // Slice: Alt is held; Zoom: Alt = out
   bool fToggled = false, fWasSel = false, fPlaced = false;

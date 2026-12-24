@@ -359,6 +359,7 @@ void singChecks() {
 #include "note_canvas_checks.h"
 #include "note_select_checks.h"
 #include "glide_checks.h"
+#include "drum_checks.h"
 
 int main(int argc, char** argv) {
   std::string only, out = "pianoroll-out", songPath = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab";
@@ -427,14 +428,14 @@ int main(int argc, char** argv) {
   settle(0.5);
   ui::PianoRoll* R = A->pianoRoll();
   check(R && !R->isOpen(), "the piano roll starts closed");
-  if (only == "canvas" || only == "select" || only == "glides") {  // glides: those of glide_checks.h
+  if (only == "canvas" || only == "select" || only == "glides" || only == "drums") {  // those of note_canvas_checks.h, note_select_checks.h, glide_checks.h, drum_checks.h
     for (const song::Track& t : S->tracks) if (t.name == "Pad") {
       const Rig rig{app, A, S, R, t.clips[0].id, check, frame, settle, shot2, press, release, click, drag, key};
 #ifdef GLIDE_BEFORE  // compiled against an earlier version: its pictures
       A->openPianoRoll(rig.id); settle(0.4); glidePictures(rig);
       return 0;
 #endif
-      if (only == "canvas") noteCanvasChecks(rig); else if (only == "select") noteSelectChecks(rig); else noteGlideChecks(rig);
+      if (only == "canvas") noteCanvasChecks(rig); else if (only == "select") noteSelectChecks(rig); else if (only == "drums") drumChecks(rig); else noteGlideChecks(rig);
       break;
     }
     std::printf("%d failed\n", gFails);
@@ -625,7 +626,7 @@ int main(int argc, char** argv) {
               if (R->clips) {
                 moving = true;
                 const SkRect a = R->winArea();
-                inside = inside && (a.isEmpty() || (a.left() >= t.left() - ui::PrCanvas::KEYW - 1 && a.right() <= t.right() + 1 && a.top() >= t.top() - 1));
+                inside = inside && (a.isEmpty() || (a.left() >= t.left() - R->canvas()->KEYW - 1 && a.right() <= t.right() + 1 && a.top() >= t.top() - 1));
               }
               was = now;
               if (moving && way.dy == 0 && R->winArea().width() > 60 && R->winArea().width() < 500 && i % 4 == 0) shot2(std::string("pic-1a-leaves-") + way.name);
@@ -1453,7 +1454,7 @@ int main(int argc, char** argv) {
     check(approx(C->ppb, 80, 0.5), "Zoom: Alt-click zooms out");
     a = at(z + 1, P + 3); b = at(z + 3, P - 3);
     drag(a.x(), a.y(), b.x(), b.y());
-    check(C->ppb > 200 && approx(C->beatAt(ui::PrCanvas::KEYW), z + 1, 0.1), "Zoom: a box fills the view (" + std::to_string(C->ppb) + ")");
+    check(C->ppb > 200 && approx(C->beatAt(R->canvas()->KEYW), z + 1, 0.1), "Zoom: a box fills the view (" + std::to_string(C->ppb) + ")");
     // Listen: sounds the notes under the pointer, changes nothing
     put({mk(z + 1, 1, P), mk(z + 1, 1, P + 4)});
     R->setTool(T::Listen);
@@ -1950,7 +1951,7 @@ int main(int argc, char** argv) {
     size_t layers = app.ui().layers().size();
     SkRect cr = C->winRect();
     float cy = cr.top() + (ui::PrCanvas::RUL0 + ui::PrCanvas::RUL) / 2;
-    click(cr.left() + ui::PrCanvas::KEYW + 30, cy, 1);
+    click(cr.left() + R->canvas()->KEYW + 30, cy, 1);
     check(app.ui().layers().size() == layers + 1, "right-click on the chord lane opens its menu");
     key(Key::Escape);
     int on0 = A->engine().notesOn;
@@ -2287,7 +2288,7 @@ int main(int argc, char** argv) {
       const size_t before = S->clipNotes(cid).size();
       SkRect w = C->winRect();
       C->y0 = std::max(0.f, (127 - 100) * C->rowH - 60); C->invalidate(); frame();
-      click(w.left() + ui::PrCanvas::KEYW + 40, w.top() + C->yOf(100) + C->rowH / 2);
+      click(w.left() + R->canvas()->KEYW + 40, w.top() + C->yOf(100) + C->rowH / 2);
       check(S->clipNotes(cid).size() == before + 1, "In clip: drawing a note works inside the clip");
       R->setTool(ui::PianoRoll::Tool::Select);
     }
@@ -2650,6 +2651,7 @@ int main(int argc, char** argv) {
     noteSelectChecks(Rig{app, A, S, R, cid, check, frame, settle, shot2, press, release, click, drag, key});
 #ifndef GLIDE_BEFORE
     noteGlideChecks(Rig{app, A, S, R, cid, check, frame, settle, shot2, press, release, click, drag, key});
+    drumChecks(Rig{app, A, S, R, cid, check, frame, settle, shot2, press, release, click, drag, key});
 #endif
     // ---- how velocity is shown, and the wave ghost (part 7)
     {
@@ -2669,7 +2671,7 @@ int main(int argc, char** argv) {
       auto canvas = [&] { return C->winRect(); };
       check(R->velView == ui::PianoRoll::kFlags && R->noteView == 0 && R->waveMode == 0, "velocity starts as flags, plain notes, no wave");
       const SkRect vb = C->viewBtn(), wb = C->waveBtn();
-      check(!vb.isEmpty() && !SkRect::Intersects(vb, wb) && vb.right() <= ui::PrCanvas::KEYW, "the lane's arrow and the wave button sit in the key column");
+      check(!vb.isEmpty() && !SkRect::Intersects(vb, wb) && vb.right() <= R->canvas()->KEYW, "the lane's arrow and the wave button sit in the key column");
       // a flag is as long as its note: a press in its middle takes it, and selects it
       R->selectIdx({0}, false);
       const float mx = canvas().left() + C->xOf(z + 2.2), my = canvas().top() + C->gridBottom() + 6 + (C->laneH() - 12) * 0.5f;
@@ -2766,7 +2768,7 @@ int main(int argc, char** argv) {
       settle(0.2);
       check(C->waveBtn().isEmpty() && C->waveDrawn == 0, "in the clip the wave button stays in the window");
       {
-        const float KW = ui::PrCanvas::KEYW;
+        const float KW = R->canvas()->KEYW;
         const SkRect o = C->laneNameRect("vel"), vb2 = C->viewBtn(), cw2 = C->winRect();
         check(C->velBtn().isEmpty() && o.contains(vb2) && o.right() <= KW && o.top() > C->gridBottom() + 5, "in the clip the lane's name sits in the key column, over no note");
         shot2("in-clip-velocity-open");

@@ -410,7 +410,7 @@ void installKeys(AppCore& app) {
   C("note.quantizeWindow", "Quantize window…", "Notes", "grid timing swing feel", N([](ui::PianoRoll* p) { p->openQuantize(); }));
   C("note.duplicate", "Duplicate the notes", "Notes", "copy repeat", N([](ui::PianoRoll* p) { p->duplicateSel(); }));
   C("note.mute", "Mute the selected notes", "Notes", "silence", N([](ui::PianoRoll* p) { p->muteSel(); }));
-  C("note.fold", "Fold: only the key's rows and the rows that hold notes", "Notes", "fold rows pitches ableton", N([](ui::PianoRoll* p) { p->setFold(!p->fold); }), [A] { return A->pianoRoll()->isOpen() && A->pianoRoll()->fold; });
+  C("note.fold", "Fold: only the key's rows and the rows that hold notes", "Notes", "fold rows pitches ableton", N([](ui::PianoRoll* p) { p->setFold(!p->foldOn()); }), [A] { return A->pianoRoll()->isOpen() && A->pianoRoll()->foldOn(); });
   for (int i = 0; i < ui::PianoRoll::kTools; ++i) {
     const std::string name = ui::PianoRoll::toolName((ui::PianoRoll::Tool)i);
     C(("note.tool" + std::to_string(i + 1)).c_str(), (name + " tool").c_str(), "Notes", "tool", N([i](ui::PianoRoll* p) { p->setTool((ui::PianoRoll::Tool)i); }));

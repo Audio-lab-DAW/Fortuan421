@@ -288,6 +288,7 @@ void PrCanvas::drawPickedWaves(SkCanvas* c, const Ctx& x, float gb) {  // the ar
 
 void PrCanvas::foldCalc() {
   fFoldP.clear();
+  if (fR->drums()) { padCalc(); return; }
   if (!fR->fold) return;
   bool has[128] = {};
   if (!fR->packed())  // the rows of the key, plus every row that holds a note

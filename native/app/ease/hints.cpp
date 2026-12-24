@@ -242,6 +242,7 @@ std::string PrCanvas::hintAt(SkPoint p) const {
     for (const SkRect& r : fPills) if (r.contains(p.x(), p.y())) return "Click: hear the chord · Right-click: change it";
     return p.y() < RUL0 ? "Click: move the playhead" : "Click: move the playhead · Right-click: chords";
   }
+  if (keys && fR->drums() && p.y() < gridBottom()) return padHint(p);
   if (keys) return p.y() < gridBottom() ? "Click: hear the note · Drag sideways: zoom the rows · Drag up or down: scroll · Shift: select every note of this pitch" : "";
   if (fR->velLane && p.y() >= gridBottom()) {
     if (const int k = lineAt(p); k >= 0) return k == 2 ? "Drag: bend the line" : "Drag: this end of the line";

@@ -133,7 +133,7 @@ NoteBar::NoteBar(PianoRoll* r) : fR(r) {
   lock = make(Key, Ic::Lock, "Scale lock", false, true, [r] { r->scaleLock = !r->scaleLock; r->refreshBar(); }, "Scale lock: the keyboard piano plays only notes of the key");
   chord = make(Key, Ic::Chord, "Chords", true, true, nullptr, "Chords: Draw and Paint write a whole chord, or one key of the keyboard piano plays one");
   chord->onClick = [this] { openMenu(*window(), fR->chordItems(), under(chord)); };
-  foldKey = make(Key, Ic::Fold, "Fold", false, true, [r] { r->setFold(!r->fold); }, "Fold: only the rows of the key and the rows that hold notes. Right-click: which rows");
+  foldKey = make(Key, Ic::Fold, "Fold", false, true, [r] { r->setFold(!r->foldOn()); }, "Fold: only the rows of the key and the rows that hold notes. Right-click: which rows");
   foldKey->onRightClick = [this] { openMenu(*window(), fR->foldItems(), under(foldKey)); };
   foldKey->cmd = "note.fold";
 
@@ -298,7 +298,7 @@ void NoteBar::refresh() {
   say(key, R->keyShort());
   lock->setOn(R->scaleLock);
   chord->setOn(R->chords || R->chordMatch || R->opts.stamp > 0);
-  foldKey->setOn(R->fold);
+  foldKey->setOn(R->foldOn());
   const pr::QOpts& q = R->q;
   const std::string g = pr::gridName(q, R->snapStep());
   pr::QOpts same = q;
@@ -418,6 +418,15 @@ std::string PianoRoll::keyShort() const {
 void PianoRoll::setFold(bool on) { setFoldMode(!on ? 0 : scale > 0 ? 1 : 2); }
 
 void PianoRoll::setFoldMode(int m) {
+  if (drums()) {  // on a kit: the pads without notes
+    padsHide = m > 0;
+    fCanvas->foldCalc();
+    fCanvas->fitRows();
+    fCanvas->invalidate();
+    refreshBar();
+    settingsChanged();
+    return;
+  }
   fold = m > 0;
   if (m) foldKind = m;
   if (!inClip) fWinFold = m;
@@ -444,6 +453,7 @@ void PianoRoll::startFold() {  // a clip opens folded to its key, unless it was 
 }
 
 std::vector<MenuItem> PianoRoll::foldItems() {
+  if (drums()) return kitItems();
   MenuItem k = pickItem("Fold to the key: its rows, and every row that holds a note", fold && foldKind == 1, [this] { setFoldMode(1); });
   k.disabled = scale <= 0;
   return {k, pickItem("Only the rows that hold notes", fold && foldKind == 2, [this] { setFoldMode(2); }), pickItem("Every row", !fold, [this] { setFoldMode(0); })};
@@ -574,13 +584,14 @@ std::string PianoRoll::selText() const {
     if (sel[i]) { ++n; lo = std::min(lo, notes[i].p); hi = std::max(hi, notes[i].p); a = std::min(a, notes[i].s); }
   if (!n) return {};
   const song::SigMap flat, &sig = fS->song() ? fS->song()->sigs : flat;
-  return std::to_string(n) + (n == 1 ? " note · " : " notes · ") + pr::noteName(lo) + (hi > lo ? " … " + pr::noteName(hi) : "") + " · " + pr::startText(a - clipOff, clipStart, sig);
+  return std::to_string(n) + (n == 1 ? " note · " : " notes · ") + pitchName(lo) + (hi > lo ? " … " + pitchName(hi) : "") + " · " + pr::startText(a - clipOff, clipStart, sig);
 }
 
 // ---- the hint line at the window's foot: what the tool does, and which notes are selected
 std::string PianoRoll::toolHint() const {
   switch (tool) {
-    case Tool::Select: return "Drag: select · Drag a note: move it · Wheel on a selected note: nudge it · Shift: copy · Double-click: new note, or a point on a note";
+    case Tool::Select: if (drums()) return "Drag: select · Drag a hit: move it · Wheel on a selected hit: nudge it · Shift: copy · Double-click: new hit";
+      return "Drag: select · Drag a note: move it · Wheel on a selected note: nudge it · Shift: copy · Double-click: new note, or a point on a note";
     case Tool::Draw: return "Click: new note · Alt: off the grid · Mod: select notes";
     case Tool::Paint: return "Drag: paint notes · Alt: off the grid · Mod: select notes";
     case Tool::Velocity: return "Drag up or down: how hard a note plays · Shift: slide · Alt: pressure";

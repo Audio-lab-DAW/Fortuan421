@@ -72,7 +72,7 @@ void noteSelectChecks(T t) {
   check(C->handles().size() == 8 && B->shown(), "a box with eight handles stands around the selected notes, its bar over it (" + std::to_string(C->handles().size()) + ")");
   {
     const SkRect b = B->barRect(), box = C->boxRect().makeOffset(org().left(), org().top());
-    check(b.bottom() < box.top() && b.left() >= org().left() + PrCanvas::KEYW && b.right() <= org().right(), "the bar is over the box, right of the keys");
+    check(b.bottom() < box.top() && b.left() >= org().left() + C->KEYW && b.right() <= org().right(), "the bar is over the box, right of the keys");
     check(!B->quant->hidden() && !B->strength->hidden(), "in the window it begins with Quantize and Strength");
     check(app.ui().viewAt({b.left() + 2, b.top() + 2}) && app.ui().viewAt({box.centerX(), box.centerY()}) == C, "beside the bar the pointer reaches the notes");
   }

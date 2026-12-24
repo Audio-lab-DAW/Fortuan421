@@ -106,7 +106,8 @@ void SelectBar::lay() {
     one(strength, 104);
     line();
   }
-  for (NoteKey* k : {mirror, reverse, legato, longer, shorter}) one(k, k->keyW());
+  mirror->setHidden(fR->drums());  // upside down makes no sense among pads
+  for (NoteKey* k : {mirror, reverse, legato, longer, shorter}) if (!k->hidden()) one(k, k->keyW());
   line();
   one(dots, dots->keyW());
   fW = x - kGap + kPad;
@@ -116,8 +117,9 @@ void SelectBar::lay() {
 
 void SelectBar::refresh() {
   const NoteBar* b = fR->bar();
-  bool wide = fHost != (int)fR->inClip;
-  fHost = fR->inClip;
+  const int host = fR->inClip + 2 * fR->drums();
+  bool wide = fHost != host;
+  fHost = host;
   if (const std::string& t = b->quant->label()->text(); quant->label()->text() != t) { quant->setText(t); wide = true; }
   strength->setValue(b->strength->value());
   strength->setRead(b->strength->read());
@@ -130,7 +132,7 @@ SkRect SelectBar::place() const {
   const SkRect b = C->barAnchor();
   if (b.isEmpty()) return b;
   const float W = bounds().width(), foot = C->gridBottom();
-  const float x = std::round(std::clamp(b.centerX() - fW / 2, PrCanvas::KEYW + 3, std::max(PrCanvas::KEYW + 3, W - fW - 3)));
+  const float x = std::round(std::clamp(b.centerX() - fW / 2, C->KEYW + 3, std::max(C->KEYW + 3, W - fW - 3)));
   float y = b.top() - kDot / 2 - 5 - kH;
   if (y < (fR->inClip ? 1.f : PrCanvas::RUL0)) {  // no room over it: under it, or at the top of the notes
     y = b.bottom() + kDot / 2 + 5;
@@ -281,10 +283,12 @@ void PrCanvas::stretchTo(SkPoint p, bool free) {
     const bool top = fHand & HTop;
     auto rowOf = [&](int q) { return folded() ? fFoldRow[(size_t)q] : 127 - q; };
     auto pitchOf = [&](int r) { r = std::clamp(r, 0, rows() - 1); return folded() ? fFoldP[(size_t)r] : 127 - r; };
-    const int stay = rowOf(top ? lo : hi), edge = rowOf(top ? hi : lo), was = std::abs(stay - edge);
+    int up = rows(), down = 0;  // on a kit the rows are pads, not in the order of their pitches
+    for (size_t i = 0; i < N.size(); ++i) if (fSel0[i]) { const int r = rowOf(N[i].p); up = std::min(up, r); down = std::max(down, r); }
+    const int stay = top ? down : up, edge = top ? up : down, was = std::abs(stay - edge);
     const int moved = (int)std::lround((p.y() - fP0.y()) / rowH) * (top ? -1 : 1);
     const int now = std::clamp(was + moved, 1, std::max(1, top ? stay : rows() - 1 - stay));
-    const unsigned mask = !free && fR->scaleLock && fR->scale > 0 ? pr::scales()[(size_t)fR->scale].mask : 0;
+    const unsigned mask = !free && !fR->drums() && fR->scaleLock && fR->scale > 0 ? pr::scales()[(size_t)fR->scale].mask : 0;
     if (was > 0 && now != was)
       for (size_t i = 0; i < N.size(); ++i)
         if (fSel0[i]) N[i].p = pr::lockPitch(pitchOf(stay + (int)std::lround((rowOf(N[i].p) - stay) * (double)now / was)), fR->root, mask);

@@ -168,7 +168,7 @@ void PianoRoll::coverClip(std::vector<SkRRect>& out) const {
   if (!fCanvas->hidden()) {
     const SkRect c = fCanvas->winRect();
     const float s = fCanvas->winScale();
-    put(SkRect::MakeXYWH(c.left(), c.top(), PrCanvas::KEYW * s, c.height()));
+    put(SkRect::MakeXYWH(c.left(), c.top(), fCanvas->KEYW * s, c.height()));
     if (const SkRect b = fCanvas->velBtn(); !b.isEmpty()) put(SkRect::MakeXYWH(c.left() + b.left() * s, c.top() + b.top() * s, b.width() * s, b.height() * s));
   }
   if (const SkRect b = fSelBar->barRect(); !b.isEmpty()) put(b);
@@ -204,7 +204,7 @@ void PianoRoll::place() {
   const float tlL = tl.left() - ar.left(), tlR = tl.right() - ar.left(), tlT = tl.top() - ar.top();
   if (b.isEmpty()) b = SkRect::MakeXYWH(tlL + 40, tlT + 40, 400, 46);
   // the canvas: keys just left of the clip start (never left of the timeline), the clip's width (room for short clips)
-  const float KW = PrCanvas::KEYW;
+  const float KW = fCanvas->KEYW;
   float cL = std::max(tlL - KW, b.left() - KW);
   float cR = std::min(tlR, std::max(b.right(), cL + KW + 240));
   if (cR - cL < KW + 240) cL = std::max(tlL - KW, cR - KW - 240);
@@ -860,6 +860,10 @@ std::string PianoRoll::settingsJson() const {
   j.set("host", inClip || fInClipAfter ? "clip" : "window");  // task WLP5b: new key; the old "inClip" (false in every settings folder) is ignored
   j.set("fold", fWinFold > 0);
   j.set("foldKind", fWinFold);
+  j.set("padsHide", padsHide);
+  int shut = 0;
+  for (int g : kitClosed) shut |= 1 << g;
+  j.set("kitClosed", shut);
   frame::Json fo = frame::Json::object();
   for (const auto& [id, m] : fFoldOf) fo.set(id, m);
   j.set("clipFolds", fo);
@@ -1036,6 +1040,8 @@ void PianoRoll::applySettings(const std::string& text) {
   if (const frame::Json* qj = j.find("q"); qj && qj->type == frame::Json::Obj) { pr::QLen none; quantFrom(qj->dump(), q, none); }
   if (const frame::Json* qs = j.find("quantSlots"); qs && qs->type == frame::Json::Obj)
     for (int i = 0; i < 4; ++i) qSlots[i] = qs->get(std::string(1, char('A' + i)));
+  padsHide = b("padsHide", padsHide);
+  if (const int shut = (int)j.getNum("kitClosed", -1); shut >= 0) { kitClosed.clear(); for (int g = 0; g < 5; ++g) if (shut >> g & 1) kitClosed.insert(g); }
   fWinFold = b("fold", fWinFold > 0) ? std::clamp((int)j.getNum("foldKind", 2), 1, 2) : 0;
   if (const frame::Json* fj = j.find("clipFolds"); fj && fj->type == frame::Json::Obj) {
     fFoldOf.clear();
