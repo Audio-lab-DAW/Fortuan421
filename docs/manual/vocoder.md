@@ -6,6 +6,10 @@ Vocoder is a classic channel vocoder that listens to your voice — or any spoke
 
 (Source of every name, range, and default below: the Vocoder panel, chords, presets, display, handles, and `al-voc` worklet in `index.html`, and the native engine in `native/engine/core/dev_modulation.h`. The recipes are starting points to tune by ear.)
 
+## In Fortuan (the native app, from 1.852)
+- While a voice comes in, a bar in each band shows how loud the voice is there. That is what the synth sound gets shaped by.
+- The rest of this guide was written for the old web app; what it says about the panel can look different here.
+
 ## The idea in one minute
 1. **Put Vocoder on a voice, spoken sample, or rhythmic loop and pick a preset.** A newly added Vocoder starts on **Classic > Classic robot** (`Carrier: Sawtooth`, `Chord: Single note`, `Bands: 16`, `Carrier note: A2`, `Detune: 8 ct`, `Noise carrier: 12%`, `Sibilance: 40%`, `Formant shift: 0`, `Band width: 1.2`, `Attack: 3.0 ms`, `Release: 40 ms`, `Mix: 100%`, `Output: +12.0 dB`). Open **Preset** for **18 starting points** across **Classic**, **Character**, **Mix**, and **Psytrance**.
 2. **Read the live display:**

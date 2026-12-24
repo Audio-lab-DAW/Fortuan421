@@ -6,6 +6,10 @@ Compressor evens out the volume of a track by gently (or firmly) turning down th
 
 (Source of every name, range, and default below: the Compressor panel, presets, display, and `al-snd-comp` core in `index.html`, and the native engine in `native/engine/core/dev_comp.h`. The recipes are starting points to tune by ear.)
 
+## In Fortuan (the native app, from 1.852)
+- While sound passes, a white dot shows how loud it is on the curve, and the amber line above it how much the Compressor turns it down right now, with the number in the corner.
+- The rest of this guide was written for the old web app; what it says about the panel can look different here.
+
 ## The idea in one minute
 1. **Pick a preset or drag right on the picture.** Open **Preset** for 39 level-matched starting points across **Init**, **Drums**, **Bass**, **Vocals**, **Synths and keys**, **Bus and master**, **Psytrance**, and **Creative** — or drag the colour-coded dots directly on the display.
 2. **Read the three parts of the display left to right:**

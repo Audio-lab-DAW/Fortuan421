@@ -3301,7 +3301,7 @@ int main(int argc, char** argv) {
     app.pointer({PointerEvent::Move, 5, 5});  // any move brings the pills out
     settle(0.5);
     const SkRect m = M->winRect();
-    const float t0 = A->timeline()->winRect().left(), body = m.top() + 24, tab = m.left() + M->tabRect().left();
+    const float t0 = A->timeline()->winRect().left(), body = m.top() + ui::WinTab::lift() + (ui::windowCorner() > 8 ? 3 : 1) /* its round corner starts lower */, tab = m.left() + M->tabRect().left();
     auto lineAt = [&](float want, float edge, bool corner, const char* what) {
       A->locate(A->view().x0 + (want - t0) / A->view().ppb);
       settle(0.1);

@@ -1105,7 +1105,7 @@ void AppCore::feedReports() {
   if (ids != e.reportIds) e.wantReports(ids);
   if (ids.empty() || !e.deviceReports(fReports)) return;
   fDevices->eachTelling([&](const std::string& id, const auto& take) {
-    for (auto& r : fReports) if (r.id == id && r.v.size() >= 2) take(r.count, r.v);
+    for (auto& r : fReports) if (r.id == id && !r.v.empty()) take(r.count, r.v);
   });
 }
 

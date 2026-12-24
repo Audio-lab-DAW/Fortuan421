@@ -8,6 +8,10 @@ Keystone runs identically in both **421Thalamus** and the **web engine**, adds *
 
 (Source of every name, range, default, and preset below: `task KST` in `index.html`, `tools/edits/kst/kst_core.js` and `kst_ui.js`, `docs/keystone.md`, and `al::kst::Keystone` in `native/engine/core/dev_kstone.h` + `native/engine/core/fx_defaults.h`. The recipes are starting points to tune by ear.)
 
+## In Fortuan (the native app, from 1.852)
+- While sound passes, each of the twelve notes under the room has two bars: white at its left for what the room keeps of that note, amber at its right for what it takes away.
+- The rest of this guide was written for the old web app; what it says about the panel can look different here.
+
 ## The idea in one minute
 1. **Drop Keystone on a vocal, lead, piano, pad, synth, or send bus.** A freshly added Keystone opens on **Vocals & leads > In-key vocal hall** (`Size 70%`, `Decay 3.2 s`, `Pre-delay 40 ms`, `Damping 8000 Hz`, `Low cut 180 Hz`, `Early 20%`, `Strength 85%`, `Width 30 ct`, `Duck 35%`, `Dry/wet 28%`, `Key from: Song key`). Open **Preset** at the top of the right-hand panel for **12 built-in starting points** across **Vocals & leads**, **Pads & ambient**, and **Rooms & mixes**.
 2. **Follow the signal path:** `Input` → **Pre-delay** (glides smoothly without clicks) → splits into two parallel wet paths:

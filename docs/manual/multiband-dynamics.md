@@ -6,6 +6,10 @@ Multiband Dynamics is a **three-band frequency-split or Mid / Side compressor** 
 
 (Source of every name, range, and default below: the Multiband Dynamics panel, presets, display, handles, and `al-snd-mb` worklet in `index.html`, and the native engine in `native/engine/core/dev_mb.h`. The recipes are starting points to tune by ear.)
 
+## In Fortuan (the native app, from 1.852)
+- While sound passes, each band has a white bar for its level, and a second one that shows how far the band is turned down (amber) or up (green) right now.
+- The rest of this guide was written for the old web app; what it says about the panel can look different here.
+
 ## The idea in one minute
 1. **Pick a preset or drag right on the display.** A newly added Multiband Dynamics loads **Mastering > Master glue (gentle)** (`3-band`, crossovers at `150 Hz` and `3 kHz`, gentle `1.4:1–1.6:1` ratios, `Output: −2.0 dB`). Open **Preset** for 17 level-matched starting points across four groups, or drag the threshold, ratio, and crossover dots straight on the picture.
 2. **Read the split display and `GR dB` meters:**
