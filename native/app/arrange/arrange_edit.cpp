@@ -1832,7 +1832,7 @@ HdrState ArrangeScreen::hdrState(int ti, int part) const {
   s.name = t.name;
   s.color = window() ? window()->theme().trackCol(t.color) : t.color;
   s.mute = t.mute;
-  s.group = bus;
+  s.group = flatLook() ? t.group : bus;  // a group has its count and fold arrow where a track has its number
   s.frozen = t.frozen;
   s.lanes = (int)t.lanes.size();
   auto raw = [&] { return fSong->value().get("tracks").at((size_t)ti); };
@@ -1905,7 +1905,7 @@ void ArrHeaders::paintGridRow(SkCanvas* c, const Ctx& x, int i, const HdrLayout&
     const float in = !x.th.flat ? 0 : g.side == 'R' ? -1.5f : 1.5f;  // clear of the flat look's thin bar
     if (!t.group && !t.bus) { if (h >= 40) drawKind(c, t.kind == "audio", r.left() + 3 + in, y + 20, ink); continue; }
     if (h < 40) continue;
-    if (!x.th.flat || !t.group) drawTrackIcon(c, t, SkRect::MakeXYWH(r.left() + 1 + in, y + 3, 16, 14), ink);
+    if (!x.th.flat) drawTrackIcon(c, t, SkRect::MakeXYWH(r.left() + 1, y + 3, 16, 14), ink);
     if (!t.group) continue;
     int n = 0;
     const auto& T = fS->fSong->tracks;
@@ -2107,7 +2107,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     if (th.flat) col.offset(1.5f, 0);
     if (grp) {
       SkRect ic = SkRect::MakeXYWH(col.left() + 1, y + 3, 16, 14);
-      if (th.flat ? !t.group : h >= 38 || !t.group) drawTrackIcon(c, t, ic, colInk);  // a thin group shows its arrow only
+      if (!th.flat && (h >= 38 || !t.group)) drawTrackIcon(c, t, ic, colInk);  // a thin group shows its arrow only
       if (t.group) {
         SkRect f = foldRect((int)i);
         SkPath arrow = t.fold ? tri({f.left() + 5, f.top() + 3}, {f.right() - 4, f.centerY()}, {f.left() + 5, f.bottom() - 3})
@@ -2120,10 +2120,11 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
         if (th.flat) { if (h >= 38) textAt(c, x, cs, col.centerX() - textW(x, cs, 11) / 2, y + 14, 11, colInk, false, true); }  // where a track has its number
         else if (h >= 52) textAt(c, x, cs, col.centerX() - textW(x, cs, 12) / 2, y + h - 7, 12, colInk, false, true);
       }
-    } else {
+    }
+    if (!grp || (th.flat && !t.group)) {  // the flat look numbers a return too: its picture stands in the box beside it
       std::string num = std::to_string(i + 1);
       textAt(c, x, num, col.centerX() - textW(x, num, 11) / 2, h < 34 ? y + h / 2 + 3.5f : y + 14, 11, colInk, false, true);
-      if (h >= 34) drawKind(c, t.kind == "audio", col.left() + 3, y + 20, colInk);  // MIDI keys / audio wave under the number
+      if (h >= 34 && !grp) drawKind(c, t.kind == "audio", col.left() + 3, y + 20, colInk);  // MIDI keys / audio wave under the number
     }
     if (isThin((int)i)) {
       paintThin(c, x, (int)i, lit);
@@ -2166,7 +2167,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       while (!nm.empty() && textW(x, nm + "...", 13) > mb.left() - 5 - nx) utf8::pop(nm);
       nm += "...";
     }
-    textAt(c, x, nm, nx, y + 19, 13, t.mute ? th.dis : pageC(0xfff1f2f5), false, true);
+    textAt(c, x, nm, nx, y + 19, 13, t.mute ? (th.flat ? th.lab : th.dis) : pageC(0xfff1f2f5), false, true);
     c->restore();
     // M S record
     hdrButton(lit, c, x, buttonRect((int)i, 0), "M", t.mute, kMuteLit, 0xff101114);

@@ -187,6 +187,28 @@ Only a theme with `flat` (key `lkFlat`) does what follows; Orbit night and the o
   and sliders: step 5), windows that draw their own body with a corner of 10 or 12 (step 4), the Mixer and the note
   editors (step 6).
 
+## The tracks and the clips in the flat theme
+
+As in the drawing Ilja picked from. Everything below is `Theme::flat` only; every other theme is drawn as before.
+
+- **A track's header** is one surface: the panel grey with 28 % of the track's colour (`ArrHeaders::rowGround`), groups and
+  tracks alike. The rows stand edge to edge with a thin dark line between them. The 18 wide colour block is a 3 wide bar;
+  the number, the kind and a group's count and fold arrow stand beside it in the label grey.
+- **What has a box:** the picture, M, S and record (the raised grey, corner 2, no rim), volume and pan (the well grey, no rim).
+  **What has none:** e, R, the lanes button, and in a layout of its own Output, Sends, Mono and Track colour. On, such a sign
+  takes a colour (R green, the others the accent). `hdrBare()` decides, for the face and for the lamp. Writing automation, a
+  heard input, Effects off, Phase and Freeze are a solid button while they are on, because they have to be seen at once.
+- The same parts draw the normal look, a layout of its own and the thin rows (`drawHdrPart`); `hdrWell()` is every sunk field.
+- **Lane heads:** the panel grey, the track's bar runs on, the line's own colour beside it, a green dot for on and an empty
+  ring for off, plus and cross without a box.
+- **The row above the tracks, + Audio / + Instrument and the Master row** are plain raised buttons. Letters (M, S) and signs
+  are label grey, words are in the text colour. The Master's level is a solid bar in the accent's fill.
+- **One blue:** `litColor()` turns every blue that a part names itself into the accent's fill, in `flatFace` and in the light
+  of `Lit`. The old blues (`#3b6fd8`, `#4c6fd8`, `#4c7fe0`) looked violet on the Mac's screen.
+- **Clips:** a body of 36 % colour, a darker header of the same colour, and a line of the ground's grey just inside the edge
+  (`ArrTimeline::clipEdge`). A selected clip has its light header and no frame. A group's row in the song has 10 % of its
+  colour, and the bars in it are solid.
+
 ## Tick boxes, values, numbers and labels (step 3, every theme)
 
 - **Tick box** (SW1): `ui::Toggle` is a box of 14 points. Off: the field's sunk grey with a thin edge; on: `accentFill`
@@ -217,7 +239,7 @@ Only a theme with `flat` (key `lkFlat`) does what follows; Orbit night and the o
 1. The base: the theme's greys, text, accent, corners and clip title bar, thin group outlines, a band for track
    colours for themes that ask for one; in every theme the light on edges only. (built)
 2. The main window: headers, devices, bar, groups. (built for the flat theme: solid panes, cards, top bar, no grain,
-   window corners)
+   window corners, track headers, clips)
 3. Controls and Settings: tick boxes, choices, value bars, numbers and labels. (built, every theme)
 4. Windows and menus.
 5. Devices and instruments.

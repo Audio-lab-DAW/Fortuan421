@@ -431,10 +431,12 @@ bool HdrWindow::key(const KeyEvent& e) {
 void HdrWindow::paint(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   const SkRect b = bounds();
-  c->drawRRect(SkRRect::MakeRectXY(b, 10, 10), fillP(pageC(0xff17191d)));
-  SkPaint rim = lineP(pageC(0xff3a3e46));
+  const SkColor blue = th.flat ? th.accent : kBlue;
+  const float wc = winCorner(10);
+  c->drawRRect(SkRRect::MakeRectXY(b, wc, wc), fillP(winBody(pageC(0xff17191d))));
+  SkPaint rim = lineP(winEdge(pageC(0xff3a3e46)));
   rim.setAntiAlias(true);
-  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 10, 10), rim);
+  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), wc, wc), rim);
   const song::Song* S = fS->song();
   const int ti = fS->selTrack;
   const bool have = S && ti >= 0 && ti < (int)S->tracks.size();
@@ -453,7 +455,7 @@ void HdrWindow::paint(SkCanvas* c, const Ctx& x) {
   auto squareAt = [&](SkRect r) {
     SkPaint sp = lineP(0x14ffffff);
     sp.setAntiAlias(true);
-    c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), 3, 3), sp);
+    c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), ctlCorner(3), ctlCorner(3)), sp);
   };
   for (int y = 0; y < HdrLayout::kRows; ++y) for (int q = 0; q < HdrLayout::kCols; ++q) squareAt(g.cell(q, y, 1, 1));
   const bool dragging = fD == D::Part;
@@ -469,7 +471,7 @@ void HdrWindow::paint(SkCanvas* c, const Ctx& x) {
     else if (hdrBare(x.th, k, s.on)) c->drawRRect(SkRRect::MakeRectXY(r, ctlCorner(4), ctlCorner(4)), fillP(x.th.strip));  // a sign without a box still shows here what can be taken hold of
     if (k == HpStrip && r.width() > 10 && r.height() > 20 && have) drawHdrPart(c, x, k, r, s, L.pan, false);
     if (k != HpStrip) {
-      if (k == HpTitle || (k == HpPan && L.pan)) c->drawRRect(SkRRect::MakeRectXY(r, 4, 4), fillP(pageC(0xff1f2229)));
+      if (k == HpTitle || (k == HpPan && L.pan)) c->drawRRect(SkRRect::MakeRectXY(r, ctlCorner(4), ctlCorner(4)), fillP(th.flat ? th.strip : pageC(0xff1f2229)));
       drawHdrPart(c, x, k, r, s, L.pan, false);
     }
     if (k == HpLevel) {  // two still bars
@@ -481,13 +483,13 @@ void HdrWindow::paint(SkCanvas* c, const Ctx& x) {
   };
   if (!usable()) c->saveLayerAlphaf(nullptr, 0.35f);
   for (int k = 0; k < HpCount; ++k) if (L.on[k]) part(k, g.rect(L, k), dragging && k == fPart ? 0.3f : 1);
-  auto frameOf = [&](SkRect r, SkColor col, float w) { SkPaint p = lineP(col, w); p.setAntiAlias(true); c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), 4, 4), p); };
+  auto frameOf = [&](SkRect r, SkColor col, float w) { SkPaint p = lineP(col, w); p.setAntiAlias(true); c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), ctlCorner(4), ctlCorner(4)), p); };
   if (fKeys >= 0 && L.on[fKeys] && focused() && !dragging) frameOf(partRect(fKeys), 0xb0ffffff, 1);
   if (!dragging)
     for (int k = 0; k < HpCount; ++k) {
       const SkRect q = cornerRect(k);
       if (q.isEmpty()) continue;
-      SkPaint cp = lineP(kBlue, 2);
+      SkPaint cp = lineP(blue, 2);
       cp.setAntiAlias(true);
       const SkRect r = partRect(k);
       c->drawLine(r.right() - 6, r.bottom() - 1, r.right() - 0.5f, r.bottom() - 1, cp);
@@ -497,7 +499,7 @@ void HdrWindow::paint(SkCanvas* c, const Ctx& x) {
   // the tray
   const bool toTray = dragging && !fFromTray && !bx.makeOutset(6, 6).contains(fP.x(), fP.y());
   textAt(c, x, "Not shown: drag onto the track, or click", kPad, tr.top() - 6, 11, th.lab);
-  c->drawRRect(SkRRect::MakeRectXY(tr, 8, 8), fillP(toTray ? SkColor(0x24e5484d) : SkColor(0x48000000)));
+  c->drawRRect(SkRRect::MakeRectXY(tr, cardCorner(8), cardCorner(8)), fillP(toTray ? SkColor(0x24e5484d) : th.flat ? th.display : SkColor(0x48000000)));
   const auto T = tray();
   if (T.empty()) textAt(c, x, "Every control is on the track.", tr.left() + 10, tr.top() + 20, 11, th.lab);
   c->save();
@@ -518,6 +520,11 @@ void HdrWindow::paint(SkCanvas* c, const Ctx& x) {
   for (auto& q : buttons()) {
     const bool tab = q.a == Normal || q.a == Compact;
     if (q.a == Per) {  // a switch and its name
+      if (th.flat) {  // the same tick box as everywhere else
+        drawTick(c, th, SkRect::MakeXYWH(q.r.left(), q.r.centerY() - 7, 14, 14), q.on ? 1.f : 0.f, false);
+        textAt(c, x, q.label, q.r.left() + 21, q.r.centerY() + 4, 11.5f, th.ink, false, true);
+        continue;
+      }
       const SkRect k = SkRect::MakeXYWH(q.r.left(), q.r.centerY() - 7, 26, 14);
       c->drawRRect(SkRRect::MakeRectXY(k, 7, 7), fillP(q.on ? pageC(0xff1f6f8b) : pageC(0xff2b2d36)));
       c->drawCircle(q.on ? k.right() - 7 : k.left() + 7, k.centerY(), 5, fillP(q.on ? pageC(0xffffffff) : pageC(0xff9aa0ad)));
@@ -526,7 +533,7 @@ void HdrWindow::paint(SkCanvas* c, const Ctx& x) {
     }
     if (tab) {
       c->drawRect(q.r, fillP(q.on ? pageC(0xff0e0f13) : pageC(0xff1d1f24)));
-      if (q.on) c->drawRect(SkRect::MakeXYWH(q.r.left(), q.r.top(), q.r.width(), 2), fillP(kBlue));
+      if (q.on) c->drawRect(SkRect::MakeXYWH(q.r.left(), q.r.top(), q.r.width(), 2), fillP(blue));
     } else flatFace(c, th, q.r, {.on = q.on, .onColor = 0xff3b6fd8, .radius = 5});
     const bool menu = q.a == PanStyle || q.a == VolSize;
     const float size = 11;
@@ -557,19 +564,19 @@ void HdrWindow::paint(SkCanvas* c, const Ctx& x) {
         const SkRect in = bx.makeInset(1, 1);
         const SkRect r = n.side == 'L' ? SkRect::MakeXYWH(in.left(), in.top(), 18, in.height()) : n.side == 'R' ? SkRect::MakeXYWH(in.right() - 18, in.top(), 18, in.height())
                        : n.side == 'T' ? SkRect::MakeXYWH(in.left(), in.top(), in.width(), 6) : SkRect::MakeXYWH(in.left(), in.bottom() - 6, in.width(), 6);
-        c->drawRect(r, fillP(withAlpha(kBlue, 0.5f)));
+        c->drawRect(r, fillP(withAlpha(blue, 0.5f)));
       } else {
         auto q = cellAt(fP);
         q = {std::clamp(q.x, 0, HdrLayout::kCols - L.w(fPart)), std::clamp(q.y, 0, HdrLayout::kRows - L.h(fPart))};
         const SkRect r = g.cell(q.x, q.y, L.w(fPart), L.h(fPart));
-        c->drawRRect(SkRRect::MakeRectXY(r, 4, 4), fillP(withAlpha(fOk ? kBlue : kRed, 0.28f)));
-        frameOf(r, fOk ? kBlue : kRed, 1.5f);
+        c->drawRRect(SkRRect::MakeRectXY(r, ctlCorner(4), ctlCorner(4)), fillP(withAlpha(fOk ? blue : kRed, 0.28f)));
+        frameOf(r, fOk ? blue : kRed, 1.5f);
       }
     }
     const SkRect at = fPart == HpStrip ? SkRect::MakeXYWH(fP.x() - 3, fP.y() - 14, 6, 28)
                                        : SkRect::MakeXYWH(fP.x() - fGrab.x(), fP.y() - fGrab.y(), L.w(fPart) * (g.cw + g.gx) - g.gx, L.h(fPart) * (g.rh + g.gy) - g.gy);
     part(fPart, at, 0.85f);
-    frameOf(at, fOk ? kBlue : kRed, 1.5f);
+    frameOf(at, fOk ? blue : kRed, 1.5f);
   }
 }
 

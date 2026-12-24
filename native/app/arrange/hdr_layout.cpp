@@ -432,7 +432,7 @@ void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& 
   auto face = [&](SkColor onFace, bool on) { if (bare) return; const Face f{.on = on && !s.na, .onColor = onFace, .radius = 3}; if (lit) lit->button(r, f); else flatFace(c, th, r, f); };
   // the flat look: signs in the label grey; one without a box shows that it is on by its colour
   const SkColor off = s.na ? th.dis : th.lab;
-  const SkColor ink = !th.flat ? (s.na ? 0xff55585f : 0xffd9dce2) : !lit1 ? off : !bare ? SkColor(0xffffffff) : part == HpRead ? th.ok : th.accent;
+  const SkColor ink = !th.flat ? (s.na ? 0xff55585f : 0xffd9dce2) : !lit1 ? off : !bare ? SkColor(0xffffffff) : part == HpRead ? th.ok : mix(th.accent, SK_ColorWHITE, 0.75f);  // a lighter accent: it stands on the track's own colour
   SkPaint lp = lineP(ink, small ? 1.1f : 1.3f);
   lp.setAntiAlias(true);
   lp.setStrokeCap(SkPaint::kRound_Cap);
@@ -494,7 +494,7 @@ void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& 
       }
       c->save();
       c->clipRect(r);
-      textAt(c, x, n, l, cy + size * 0.36f, size, s.mute ? th.dis : pageC(0xfff1f2f5), false, true);
+      textAt(c, x, n, l, cy + size * 0.36f, size, s.mute ? (th.flat ? th.lab : th.dis) : pageC(0xfff1f2f5), false, true);
       c->restore();
       break;
     }
