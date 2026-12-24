@@ -21,6 +21,7 @@
 #include "pianoroll/piano_roll.h"
 #include "core/ui/materials.h"
 #include "pianoroll/note_bars.h"
+#include "pianoroll/select_box.h"
 #include "yoga/Yoga.h"
 
 namespace fn::ui {
@@ -139,6 +140,7 @@ void PianoRoll::placeWindow() {
   fHeadH = isles + kIsleGap;
   const float ch = std::max(40.f, H - fHeadH - kIn - kHint), cw = W - 2 * kIn - kColumn - 7;
   setAbs(fCanvas, kIn, fHeadH + kIn, cw, ch);
+  setAbs(fSelBar, kIn, fHeadH + kIn, cw, ch);
   setAbs(fSteps, kIn, fHeadH + kIn, cw, ch);
   setAbs(fSide, W - kIn - kColumn, fHeadH + kIn, kColumn, ch);
   fSide->content()->width(kColumn);

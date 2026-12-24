@@ -84,15 +84,17 @@ void PianoRoll::nudgeNotes(pr::Nudge how, int dir, bool fine) {
   commit(how == pr::Nudge::Length ? "Note length" : "Move notes");
 }
 
-void PianoRoll::noteFx(pr::Fx how) {
+void PianoRoll::noteFx(pr::Fx how, bool say) {
   static const char* kDone[] = {"Quantize 50%", "Quantize ends", "Humanize", "Humanize more", "Legato", "Chop", "Glue", "Half length", "Double length",
                                 "Strum", "Flip", "Reverse", "Octave up", "Octave down"};
   if (notes.empty()) return;
   const bool some = selCount() > 0;
   pr::noteFx(notes, sel, how, snapStep());
+  if (how == pr::Fx::Flip && scaleLock && scale > 0)
+    for (size_t i = 0; i < notes.size(); ++i) if (!some || sel[i]) notes[i].p = pr::lockPitch(notes[i].p, root, pr::scales()[(size_t)scale].mask);
   ghost.clear();
   commit(kDone[(int)how]);
-  if (window()) window()->notify(std::string(kDone[(int)how]) + (some ? " applied to the selected notes." : " applied to all notes."), 1);
+  if (say && window()) window()->notify(std::string(kDone[(int)how]) + (some ? " applied to the selected notes." : " applied to all notes."), 1);
 }
 
 void PianoRoll::quantizeTo(int g, char mod) {
@@ -315,6 +317,8 @@ void PianoRoll::toolMenu(Tool t, SkPoint at) {
       flip("Whole height (every pitch in the box's time)", o.selectTall);
       items.push_back(act("Select all", [this] { selectAll(); }, "⌘A"));
       items.push_back(act("Invert selection", [this] { sel.resize(notes.size(), 0); for (auto& s : sel) s = !s; fCanvas->invalidate(); }));
+      items.push_back({"-"});
+      for (MenuItem& m : pickItems()) items.push_back(std::move(m));
       break;
     case Tool::Hand:
       items.push_back(head("Hand: drag direction"));
@@ -457,6 +461,7 @@ void PrCanvas::stampAt(double beat, int pitch, bool paint) {
     N.push_back(n);
     S.push_back(1);
   }
+  fFresh = true;
   if (o.hear) fR->hear(ps, (float)v);
   invalidate();
 }

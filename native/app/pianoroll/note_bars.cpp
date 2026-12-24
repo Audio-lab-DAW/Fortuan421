@@ -10,6 +10,8 @@
 //   name, In clip, gear, X     WINDOW           clip: Window and X at the bar's right end
 #include "pianoroll/note_bars.h"
 
+#include "pianoroll/select_box.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -140,8 +142,7 @@ NoteBar::NoteBar(PianoRoll* r) : fR(r) {
   quant->join = NoteKey::Left;
   quant->onRightClick = [this] { openMenu(*window(), fR->gridItems(), under(quant)); };
   quant->menuMark = false;
-  adv = make(Timing, Ic::Down, "Advanced", false, true, [r] { r->openQuantize(); }, "Advanced: a picture of what quantizing does, grooves, feel, lengths and ready-made settings");
-  adv->cmd = "note.quantizeWindow";
+  adv = make(Timing, Ic::Down, "Advanced", false, true, [this] { fR->openQuantSheet(adv->winRect()); }, "Advanced: a picture of what quantizing does, the ends, a human touch. Its Window key has the rest");
   adv->join = NoteKey::Right;
   auto slider = [&](const char* name, float w, const char* t) {
     Slider* s = add<Slider>(w);
@@ -369,6 +370,7 @@ void NoteBar::paint(SkCanvas* c, const Ctx& x) {
 // =====================================================================================================================
 // the editor's side of it
 void PianoRoll::buildBar() {
+  fSelBar = add<SelectBar>(this);
   fBar = add<NoteBar>(this);
   fSide = add<ScrollView>();
   YGNodeStyleSetPositionType(fSide->node(), YGPositionTypeAbsolute);
@@ -535,7 +537,7 @@ void PianoRoll::openNumbers() {  // the SELECTED box on its own, where the track
 }
 
 void PianoRoll::refreshQuant() {  // the quantize keys follow the panel, and the panel them
-  if (fBar) fBar->refresh();
+  if (fBar) { fBar->refresh(); fSelBar->refresh(); }
 }
 
 void PianoRoll::refreshBoxes(bool all) {
@@ -578,7 +580,7 @@ std::string PianoRoll::selText() const {
 // ---- the hint line at the window's foot: what the tool does, and which notes are selected
 std::string PianoRoll::toolHint() const {
   switch (tool) {
-    case Tool::Select: return "Drag: select · Drag a note: move it · Shift: copy · Double-click: new note";
+    case Tool::Select: return "Drag: select · Drag a note: move it · Wheel on a selected note: nudge it · Shift: copy · Double-click: new note";
     case Tool::Draw: return "Click: new note · Alt: off the grid · Mod: select notes";
     case Tool::Paint: return "Drag: paint notes · Alt: off the grid · Mod: select notes";
     case Tool::Velocity: return "Drag up or down: how hard a note plays · Shift: slide · Alt: pressure";

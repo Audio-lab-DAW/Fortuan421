@@ -143,6 +143,7 @@ Glyph menuGlyph(const std::string& label) {
     else if (ch >= 0x80 || std::isdigit(ch)) break;  // "1/16", "+ Add": no word in front, no picture
   }
   auto& t = table();
+  if (label.rfind("Off-beat", 0) == 0) w.clear();  // a place in the bar, not a switch
   auto it = t.byWord.find(w);
   Glyph g = it == t.byWord.end() ? Glyph{} : it->second;
   if (seen.size() < 4000) seen[label] = g;
