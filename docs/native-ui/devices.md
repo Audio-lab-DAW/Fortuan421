@@ -284,6 +284,22 @@ drag them into the song that is open.
   app to the desktop.
 - Test: `fortuan_native_places_test` (whole app, pictures).
 
+### Effect cards (`fx_cards.h`, 24 Dec 2026)
+Ilja: the effects' small pictures looked alike (Compressor, OTT, Gate, De-Esser and Glue were one bent line, the delays
+the same bars); he wants "a functional representation of what each effect does", "simple and flat", and "a logo per
+effect, as if it's a company". So in the Browser every effect shows a made picture of what it does and, before its name,
+a logo of its own. His pick of the styles: the engineer's curve as the base (level curve, frequency curve, decay tail),
+and "in and out" where that says more (the delays, the note effects): grey is the sound going in, the effect's colour
+what comes out, white the first hit, a threshold or a ceiling.
+- `drawPicture` with `thumb` draws `drawFxPicture` for an effect; `PicArgs::sign = false` keeps the device's own curve
+  (a preset's card). `drawFxLogo` draws the logo on its plate (dark, the solid colour, or warm white).
+- The drawings live in `tools/native-app/make_fx_cards.py` (pictures on 104 x 60, logos on 24 x 24, a few paths each);
+  it writes `devices/fx_cards.inc` and, with `--sheet F`, a page of all of them. No gradient, no blur, parsed once.
+- A new effect needs a picture and a logo there: `devices_test` fails without (an instrument that is also listed as an
+  effect shows its emblem).
+- Sizes (his pick): cards 100 x 82 (Small) and 124 x 100 (Large), rows with a picture of 52 x 30, the same for an
+  instrument's emblem; logos 16 on a card, 18 in a row.
+
 ### Instrument emblems (`emblems.h`, 23 Dec 2026)
 In the browser an instrument does not show a small copy of its device picture (they looked alike) but an emblem: its
 own logo. Ilja's brief over three rounds (23 Dec): like real VSTs; think of each device as a company with a real

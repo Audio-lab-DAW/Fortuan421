@@ -189,11 +189,11 @@ void looks(App& a) {
   a.press("No groups");
   a.press("Large pictures");
   a.settle();
-  check(B->visibleCards()[0]->bounds().height() > 100 && a.dock()->chain()->parent()->hidden(), "large pictures take the devices' place");
+  check(B->visibleCards()[0]->bounds().height() > 90 && a.dock()->chain()->parent()->hidden(), "large pictures take the devices' place");
   a.png("22-effects-large.png");
   a.press("Presets");
   a.settle();
-  check(B->list()->view() == dev::BrowseView::Large && B->list()->row(0).height() > 100, "presets as large pictures too");
+  check(B->list()->view() == dev::BrowseView::Large && B->list()->row(0).height() > 90, "presets as large pictures too");
   a.png("23-presets-large.png");
   const SkRect one = B->list()->row(1);
   a.click(a.at(one));
