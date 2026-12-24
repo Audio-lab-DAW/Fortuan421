@@ -268,7 +268,7 @@ void tapeHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
                            });
     o.push_back(end);
   } else {
-    auto at = [&](DeviceState& s, double sec, const char* ms, const char* note) {
+    auto at = [E](DeviceState& s, double sec, const char* ms, const char* note) {  // E as a copy: the grab points keep this after the function has ended
       if (E.free) s.v[ms] = clampd(sec * 1000, 1.5, 3000); else tapeStep(s, E, note, sec);
     };
     // the first echo is the time, the second its strength against the first
