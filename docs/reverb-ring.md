@@ -103,6 +103,32 @@ crossfade with the wet gain of 1.3 are the old ones.
 
 The old Hall must have sounded for six seconds before it is measured, or its lines are still on their way.
 
+## Ballistic's own reverb (native/instruments/ring_room.h, venom.cpp)
+
+The reverb at the end of Ballistic (Reverb, Size, Damping) was four lines and two all-passes. It is the ring with 16
+lines now, through `ring_room.h`, which any instrument can use. The three knobs mean what they meant: Size sets the
+lines and the ring length (0.4 to 7.4 s), Damping the loss of highs per trip, and the loudness follows from the energy
+the old lines gave. A preset with Reverb at 0 is the same bit for bit (91 of 121).
+
+| | Before | Now |
+|---|---|---|
+| Echo density in the first tens of milliseconds (1 = like noise) | 0.1 to 0.6 | 0.9 to 1.0 |
+| Quiet gaps between the echoes of a clap | -5 to -10 dB | -1.7 to -2.7 dB |
+| Loudness of the reverb alone, five settings | | within 0.1 dB of before |
+| Ring length | | within 2 % (6 % at Size 0, 10 % at Damping 100) |
+| The 30 presets with Reverb, whole sound (LUFS) | | a chord phrase 0.0 dB on average (-0.8 to +0.5), a line +0.1 dB (-0.7 to +1.5) |
+| Size jumps under a held note (over 6 kHz) | -26 dB | -82 dB |
+| Size is dragged | -21 dB | -76 dB |
+| Reverb goes from 0 up under a held note | -37 dB | -64 dB |
+| Damping jumps | -103 dB | -73 dB |
+| Cost inside the instrument (clang) | 0.42 % of a core | 0.41 % |
+| The same while Size moves in every block | 0.50 % | 1.01 % (two rings while one fades into the other) |
+
+The reverb begins 2 to 4 ms later than before.
+
+The Sing Synth (`vx_synth.cpp`) was tried the same way and left as it is: the ring costs about twice its old reverb
+(0.30 against 0.14 % of a core) and was not clearly better.
+
 ## Checks
 
 - `native/tests/ring_check.cpp` (`alringcheck`, 44 checks): the ring alone (loudness against its formula, ring length
@@ -112,7 +138,10 @@ The old Hall must have sounded for six seconds before it is measured, or its lin
   quality switch, sleep, any block size, two runs bit for bit).
 - `native/tests/hall_check.cpp` (`alhallcheck`, 28 checks): as before, plus the quality switch, no pitch bend on a Size
   move, the shimmering plate, a minute of Freeze, a second note like the first, 96 kHz, any block size.
-- Both run in `native-ci.yml` on Linux (Release and with the address and undefined-behaviour sanitizers), on the Mac
+- `native/instruments/tests/room_check.cpp` (`room_check`, 40 checks): Ballistic's reverb (loudness and ring length
+  against the old one, density, knob moves without a click, any block size, sample rates, sleep). Runs in
+  `native-instruments.yml` (Linux, with the sanitizers, Mac) and in `native-ci.yml` on Windows.
+- The first two run in `native-ci.yml` on Linux (Release and with the address and undefined-behaviour sanitizers), on the Mac
   and on Windows. `tools/native-lab/fx_check.py` plays both devices through the bus graph as before.
 
 ## Known limits, and what is left
@@ -122,5 +151,5 @@ The old Hall must have sounded for six seconds before it is measured, or its lin
 - Strong Shimmer drains the ring: what climbs past a fifth of the sample rate is gone. That is how a shimmer ends.
 - A steady single note can hit one of a short Plate's own notes and ring a few dB louder than noise does. The old
   Plate did this far more (it had eight lines).
-- The reverbs built into instruments (`instruments/space.h` for Plant and FX, the Grid's Reverb module, Venom, the
-  vector synth) are still their own small networks. They are the next candidates for a light ring.
+- The reverbs built into instruments (`instruments/space.h` for Plant and FX, the Grid's Reverb module) are
+  still their own small networks and the next candidates for a light ring. The Sing Synth keeps its own on purpose.

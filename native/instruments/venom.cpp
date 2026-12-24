@@ -29,6 +29,7 @@
 #include "../dsp/al_dsp.h"
 #include "../dsp/al_fft.h"
 #include "instrument.h"
+#include "ring_room.h"
 
 namespace al {
 namespace inst {
@@ -282,9 +283,7 @@ public:
 
     void prepare(double sampleRate) override {   // the echo's and the room's lines, made off the audio thread
         dN_ = (int)(2.05 * sampleRate) + 8; dbL_.assign((size_t)dN_, 0.f); dbR_.assign((size_t)dN_, 0.f);
-        const int an = (int)(.006 * sampleRate) + 4, rn = (int)(.07 * sampleRate) + 8;
-        for (auto& b : rap_) b.assign((size_t)an, 0.f);
-        for (auto& b : rdl_) b.assign((size_t)rn, 0.f);
+        room_.prepare(sampleRate, .102, .016); rSize_ = rDamp_ = -1;
         Instrument::prepare(sampleRate);
     }
 
@@ -345,14 +344,25 @@ protected:
 
     void renderSpan(float* L, float* R, int n) override {
         uAp_ = std::atomic_load(&uA_); uBp_ = std::atomic_load(&uB_);
-        for (int i = 0; i < n; i++) {
-            for (int k : kSmooth) { const double d = cur_[k] - tgt_[k]; cur_[k] = std::fabs(d) < 1e-12 ? tgt_[k] : tgt_[k] + d * smC_; }
-            pm_ = pitchMod(sr_);
-            double l = 0, r = 0;
-            for (V& v : pool_) if (v.on) runSample(v, l, r);
-            fx(l, r);
-            L[i] = (float)l; R[i] = (float)r;
-            t_++;
+        for (int at = 0; at < n; at += kChunk) {   // the room works on pieces, all the rest sample by sample
+            const int m = std::min((int)kChunk, n - at);
+            double l[kChunk], r[kChunk], wdv[kChunk], mbv[kChunk], g[kChunk], rm[kChunk];
+            bool room = false;
+            for (int i = 0; i < m; i++) {
+                for (int k : kSmooth) { const double d = cur_[k] - tgt_[k]; cur_[k] = std::fabs(d) < 1e-12 ? tgt_[k] : tgt_[k] + d * smC_; }
+                pm_ = pitchMod(sr_);
+                l[i] = r[i] = 0;
+                for (V& v : pool_) if (v.on) runSample(v, l[i], r[i]);
+                fx(l[i], r[i]);
+                wdv[i] = P(wd); mbv[i] = P(mb); g[i] = P(vol) * 2 * 1.4142135623730951 /* the page's x sqrt 2 */ * P(og);
+                rm[i] = P(rvm); if (rm[i] > 1e-6 || tgt_[rvm] > 0) room = true;
+                t_++;
+            }
+            if (room) addRoom(l, r, rm, m); else { room_.rest(); rIn_ = 0; }
+            for (int i = 0; i < m; i++) {
+                out(l[i], r[i], wdv[i], mbv[i], g[i]);
+                L[at + i] = (float)l[i]; R[at + i] = (float)r[i];
+            }
         }
         // tiny numbers once the sound has died (Intel and AMD slow down on them)
         ol_.fl(); or_.fl(); dl_ = dsp::flush(dl_); dr_ = dsp::flush(dr_); sl_ = dsp::flush(sl_); hl_ = dsp::flush(hl_); hr_ = dsp::flush(hr_); hd_ = dsp::flush(hd_);
@@ -700,7 +710,7 @@ private:
     }
     void fx(double& l, double& r) {
         const double sr = sr_; const int dt_ = Pi(dt);
-        const double ddv = P(dd), dmv = P(dm), volv = P(vol) * 2 * 1.4142135623730951 /* the page's x sqrt 2 */, cmv = P(cm), wdv = P(wd), mbv = P(mb);
+        const double ddv = P(dd), dmv = P(dm), cmv = P(cm);
         if (dt_ > 0) {
             const double dk = 1 + ddv * ddv * 30, dlp = 1 - std::exp(-TWO * std::max(500.0, P(dn) * 18000) / sr);
             const double l0 = l, r0 = r;
@@ -722,25 +732,25 @@ private:
             hl_ = c1; hr_ = c2; cw_ = (w + 1) & m;
             l = l * (1 - cmv * .5) + c1 * cmv * .7; r = r * (1 - cmv * .5) + c2 * cmv * .7;
         }
-        space(l, r);
-        const double m2 = (l + r) * .5; double s = (l - r) * .5 * wdv;
+        echo(l, r);
+    }
+    // the last step: Width, Mono bass, the level, the ceiling
+    void out(double& l, double& r, double wdv, double mbv, double g) {
+        const double sr = sr_, m2 = (l + r) * .5; double s = (l - r) * .5 * wdv;
         if (mbv > 1e-3) { const double mbc = 1 - std::exp(-TWO * mbv / sr); sl_ += (s - sl_) * mbc; s -= sl_; }
         else sl_ = 0;
-        const double g = volv * P(og);
         l = (m2 + s) * g; r = (m2 - s) * g;
         auto ceil = [](double x) { return (x > 1.2 || x < -1.2) ? (x > 0 ? 1 : -1) * (1.2 + std::tanh(std::fabs(x) - 1.2) * .3) : x; };
         l = ceil(l); r = ceil(r);
     }
 
-    // the echo (in time with the song or in seconds, ping-pong, a darker tone on every repeat) and the room (four lines
-    // that feed each other, two all-passes in front). Neither runs while its Mix is 0.
+    // the echo (in time with the song or in seconds, ping-pong, a darker tone on every repeat) and the room (the reverbs'
+    // ring in its light form, ring_room.h). Neither runs while its Mix is 0.
     void clearSpace() {
         std::fill(dbL_.begin(), dbL_.end(), 0.f); std::fill(dbR_.begin(), dbR_.end(), 0.f); dw_ = 0; dLen_ = 0; dfl_ = dfr_ = 0; dUsed_ = false;
-        for (auto& b : rap_) std::fill(b.begin(), b.end(), 0.f);
-        for (auto& b : rdl_) std::fill(b.begin(), b.end(), 0.f);
-        for (int i = 0; i < 4; i++) { rw_[i] = 0; rlp_[i] = 0; } raw_[0] = raw_[1] = 0; rUsed_ = false;
+        room_.rest(); rIn_ = 1;
     }
-    void space(double& l, double& r) {
+    void echo(double& l, double& r) {
         const double sr = sr_;
         const double dmix = P(dlm);
         if ((dmix > 1e-6 || tgt_[dlm] > 0) && dN_ > 16) {
@@ -758,41 +768,33 @@ private:
             dw_ = (dw_ + 1) % dN_;
             l += yl * dmix; r += (Pi(dlp) ? dfl_ : yr) * dmix;
         } else if (dUsed_) { std::fill(dbL_.begin(), dbL_.end(), 0.f); std::fill(dbR_.begin(), dbR_.end(), 0.f); dfl_ = dfr_ = 0; dUsed_ = false; }
-        const double rmix = P(rvm);
-        if ((rmix > 1e-6 || tgt_[rvm] > 0) && !rdl_[0].empty()) {
-            rUsed_ = true;
-            static const double apMs[2] = {4.77, 3.59}, lnMs[4] = {31.71, 37.11, 40.23, 44.14};
-            const double size = P(rvs), sc = .6 + size * .9, t60 = .4 + size * size * 7, dmp = .1 + P(rvd) * .75;
-            double x = (l + r) * .5;
-            for (int i = 0; i < 2; i++) {
-                auto& b = rap_[i]; const int n = std::max(2, std::min((int)b.size(), (int)(apMs[i] * .001 * sr)));
-                if (raw_[i] >= n) raw_[i] = 0;
-                const double d = b[(size_t)raw_[i]], y = d - x * .6;
-                b[(size_t)raw_[i]] = (float)(x + y * .6); raw_[i] = (raw_[i] + 1) % n; x = y;
-            }
-            double o[4], sum = 0;
-            for (int i = 0; i < 4; i++) {
-                const int n = std::max(2, std::min((int)rdl_[i].size(), (int)(lnMs[i] * sc * .001 * sr)));
-                if (rw_[i] >= n) rw_[i] = 0;
-                rlp_[i] += (rdl_[i][(size_t)rw_[i]] - rlp_[i]) * (1 - dmp);
-                o[i] = rlp_[i]; sum += o[i];
-            }
-            sum *= .5;
-            for (int i = 0; i < 4; i++) {
-                const int n = std::max(2, std::min((int)rdl_[i].size(), (int)(lnMs[i] * sc * .001 * sr)));
-                const double g = std::pow(10.0, -3 * (lnMs[i] * sc * .001) / t60);
-                rdl_[i][(size_t)rw_[i]] = (float)(x + (o[i] - sum) * g); rw_[i] = (rw_[i] + 1) % n;
-            }
-            l += (o[0] + o[2] * .6) * rmix * .9; r += (o[1] + o[3] * .6) * rmix * .9;
-        } else if (rUsed_) {
-            for (auto& b : rap_) std::fill(b.begin(), b.end(), 0.f);
-            for (auto& b : rdl_) std::fill(b.begin(), b.end(), 0.f);
-            for (int i = 0; i < 4; i++) rlp_[i] = 0;
-            rUsed_ = false;
-        }
+    }
+    // The room. Until 24 Dec 2026 it was four lines behind two all-passes: a third of a real room's density in its first
+    // tenth of a second (one heard single echoes) and few notes of its own. The ring keeps what the old one gave at every
+    // setting: when the sound begins (the shortest line), how long it rings at every frequency (Size from 0.4 to 7.4 s,
+    // Damping as a one-pole low pass on each trip round lines of 38 ms on average) and how loud it is.
+    void setRoom(double size, double damp) {
+        static const double lnMs[4] = {31.71, 37.11, 40.23, 44.14};   // the old lines
+        const double sc = .6 + size * .9, t60 = .4 + size * size * 7; double keep = 0, mean = 0;
+        for (double ms : lnMs) { mean += ms * sc * .001 / 4; keep += std::pow(10.0, -6 * ms * sc * .001 / t60) / 4; }
+        ring::Set s;
+        s.lines = 16; s.seed = 13;      // the evenest of sixty layouts (every octave from 125 Hz to 8 kHz within 0.7 dB of the old room's)
+        s.tMin = lnMs[0] * sc * .001; s.tMax = .066 * sc; s.dif = .010 * sc;
+        s.rt[0] = s.rt[1] = s.rt[2] = t60; s.pole = poleOfKeep(.1 + damp * .75); s.poleT = mean;
+        // the old lines' energy over this ring's; the last term is measured (0.2 to 0.4 dB: a short ring's first trip)
+        const double small = 1 - size, db = 1.5 - .64 * small * small * small * small;
+        room_.set(s, std::sqrt(std::pow(10.0, db / 10) / (1 - keep) / room_.planOf(s).energy(s, sr_, 1)));
+    }
+    void addRoom(double* l, double* r, const double* mix, int n) {
+        if ((rSize_ != tgt_[rvs] || rDamp_ != tgt_[rvd]) && !room_.busy()) { rSize_ = tgt_[rvs]; rDamp_ = tgt_[rvd]; setRoom(rSize_, rDamp_); }
+        float x[kChunk], wl[kChunk], wr[kChunk];
+        for (int i = 0; i < n; i++) x[i] = (float)((l[i] + r[i]) * .5);
+        if (rIn_ < 1) for (int i = 0; i < n; i++) { rIn_ = std::min(1.0, rIn_ + 1 / (.02 * sr_)); x[i] *= (float)(rIn_ * rIn_ * (3 - 2 * rIn_)); }   // turned up from 0 under a held note: the note is let in over 20 ms, not cut in
+        room_.process(x, wl, wr, n);
+        for (int i = 0; i < n; i++) { l[i] += wl[i] * mix[i]; r[i] += wr[i] * mix[i]; }
     }
     std::vector<float> dbL_, dbR_; int dN_ = 0, dw_ = 0; double dLen_ = 0, dfl_ = 0, dfr_ = 0; bool dUsed_ = false;
-    std::vector<float> rap_[2], rdl_[4]; int raw_[2] = {0, 0}, rw_[4] = {0, 0, 0, 0}; double rlp_[4] = {0, 0, 0, 0}; bool rUsed_ = false;
+    static constexpr int kChunk = 64; RingRoom room_; double rSize_ = -1, rDamp_ = -1, rIn_ = 1;
 
     double tgt_[NK], cur_[NK]; bool isSm_[NK];
     double smC_ = 0, gC_ = 0, cFast_ = 0, pm_ = 1;
