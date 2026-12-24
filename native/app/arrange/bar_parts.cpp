@@ -274,7 +274,7 @@ void LoopButton::passAt(double pass, int turns) {
   if (fill == fFill && (turn == fTurn || (turn != 0 && std::min(d, 1 - d) < 0.012f))) return;
   fFill = fill;
   fTurn = turn;
-  invalidate();
+  invalidate(bounds().makeOutset(0, 1));  // the flat face is as high as its group, a point more on both sides
 }
 
 void LoopButton::paint(SkCanvas* c, const Ctx& x) {
@@ -299,9 +299,12 @@ void LoopButton::paint(SkCanvas* c, const Ctx& x) {
   if (from < len) way->getSegment(from, len, &p, true);
   if (from < len) { if (tip > 0) way->getSegment(0, tip, &p, false); }
   else way->getSegment(from - len, tip, &p, true);
-  SkPoint at;
+  // the arrow lies along the last piece of the line, not along the way in its point: in the bends it would stand crooked
+  SkPoint at, tail;
   SkVector to;
-  if (way->getPosTan(tip, &at, &to)) {
+  if (way->getPosTan(tip, &at, &to) && way->getPosTan(tip < 2.6f ? tip + len - 2.6f : tip - 2.6f, &tail, &to)) {
+    to = at - tail;
+    to.normalize();
     const float s = 2.25f;
     const SkVector back{-to.fX * s, -to.fY * s}, side{-to.fY * s, to.fX * s};
     p.moveTo(at + back + side);

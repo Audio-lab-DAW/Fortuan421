@@ -682,7 +682,7 @@ int main(int argc, char** argv) {
       if (t < turnLast - 0.5f) ++turns;
       last = f; turnLast = t;
       most = std::max(most, f);
-      if (i == 40 || i == 110) r.png(out + "/loop-playing-" + std::to_string(i) + ".png", part);
+      if (i == 40 || i == 70 || i == 85 || i == 110 || i == 140) r.png(out + "/loop-playing-" + std::to_string(i) + ".png", part);
     }
     check(most > K->winRect().width() * 0.9f && back == 2, "while the song loops the face fills from the left and starts again (" + std::to_string((int)most) + " points, " + std::to_string(frames) + " frames)");
     check(turns >= 3 && turns <= 5 && seam, "the arrow goes round once a bar and is back when the song jumps (" + std::to_string(turns) + " turns in two passes of two bars)");
