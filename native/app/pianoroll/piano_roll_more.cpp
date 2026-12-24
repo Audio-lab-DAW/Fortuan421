@@ -57,13 +57,22 @@ void PianoRoll::prepareQuantize() {
   if (q.src != 2 || !S) return;
   int ti = S->trackIndex(q.tk);
   if (ti < 0) { auto h = hitTracks(); if (h.empty()) return; q.tk = h[0].first; ti = S->trackIndex(q.tk); }
-  for (const auto& c : S->tracks[ti].clips) {
+  q.hits = hitsOf(q.tk);
+}
+
+std::vector<double> PianoRoll::hitsOf(const std::string& id) const {  // where the notes of a track start, in the beats of `notes`
+  std::vector<double> r;
+  const song::Song* S = fS->song();
+  const int ti = S ? S->trackIndex(id) : -1;
+  if (ti < 0) return r;
+  for (const auto& c : S->tracks[(size_t)ti].clips) {
     if (!c.midi) continue;
     const double og = c.start - c.off;
     for (const auto& n : S->clipNotes(c.id))
-      if (!n.m && n.s >= c.off - 1e-6 && n.s < c.off + c.len) q.hits.push_back(og + n.s - q.base);
+      if (!n.m && n.s >= c.off - 1e-6 && n.s < c.off + c.len) r.push_back(og + n.s - songOff());
   }
-  std::sort(q.hits.begin(), q.hits.end());
+  std::sort(r.begin(), r.end());
+  return r;
 }
 
 // =====================================================================================================================

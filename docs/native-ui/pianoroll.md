@@ -293,3 +293,22 @@ Checks: `tests/several_clips_checks.h` (`fortuan_native_pianoroll_test --only se
   edited clips (pencil) and the ghosts (ghost), also those of the Ghosts menu. Click = only this one, the others become ghosts;
   Shift-click = edit it too, or back to a ghost; right-click has the same in words and takes the tab away. Beside the window,
   Shift-click on a clip selects it as always and gives it a ghost tab.
+
+## The quieter tools (stage 6 of the new note editor, 24 Dec 2026)
+
+Code: `pianoroll/quiet_tools.cpp`, `song/clip_versions.cpp`. Checks: `tests/quiet_tools_checks.h` (`--only quiet`).
+
+- **Snap to another track's hits**: the last line of the Grid menu, with the tracks that have notes. The starts of that track's notes
+  stand under the notes as lines in its colour, and drawing, moving, resizing, painting, pasting and the left and right arrows
+  lock to the nearest one (`snapB`, `PrCanvas::gridDrag`) instead of the grid. Cmd (Ctrl) moves freely, as with the grid. The
+  Grid button says "To Kick". The choice is kept with the song (view value `noteSnapHits`) and is off in that track's own clips. The
+  hits come from `hitsOf`, as in Quantize to: Track, and are read again only when the song changed.
+- **Step input**: the keyboard key beside Capture (in More when the clip's bar has no room). While the song stands still, a note
+  from the letters, the keyboard piano or a controller goes in at the playhead, one grid step long (or the length set for Draw),
+  and the playhead steps on when the last key is let go; keys held together are one chord and one undo step. With nothing
+  selected Right leaves a rest, Left steps back, Backspace takes the last step's notes away. At the clip's end the clip grows by a
+  bar, as when drawing. Esc switches it off. A lit column shows where the next note goes. While the song plays it does
+  nothing: Record is for that.
+- **Versions of a clip**: the letter in the CLIP box, in a clip More > Clip version. "New version from A" copies the notes into B, and
+  a click on a letter switches, each one undo step. The clip holds the version that plays, so the engine and every other view
+  know nothing about it; `ver` is its letter and `vers` keeps the others (`notes`, `cc`, `pbr`). Linked copies switch together.

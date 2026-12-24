@@ -46,6 +46,8 @@ void PianoRoll::setSnap(double v) {
 std::vector<MenuItem> PianoRoll::snapItems() {
   std::vector<MenuItem> it;
   for (auto [l, v] : snaps()) it.push_back(tickItem(l, same(snap, v), [this, v = v] { setSnap(v); }));
+  it.push_back({"-"});
+  it.push_back(hitsItem());
   return it;
 }
 

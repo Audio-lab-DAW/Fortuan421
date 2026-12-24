@@ -176,6 +176,18 @@ class PianoRoll : public View {
   void quantizeEnds() { noteFx(pr::Fx::Ends); }
   void selectSamePitch();
   void setSnap(double beats);
+  // ---- the quieter tools (quiet_tools.cpp)
+  std::string snapTrack() const;                 // notes snap to this track's hits; empty = to the grid
+  void setSnapTrack(const std::string& trackId);
+  const std::vector<double>& snapHits() const;   // its hits in the beats of `notes`, sorted; empty = the grid
+  double nearestHit(double b) const;
+  MenuItem hitsItem();
+  bool stepIn() const { return fStepIn; }        // step input: played notes go in where the playhead stands
+  void setStepIn(bool on);
+  double stepBeat() const;                       // where the next one goes
+  double stepLen() const;
+  std::string versionNow() const;                // the clip's version that plays: "A"
+  std::vector<MenuItem> versionItems();
   // sounds `ps` until the next hear() or hearOff(); silent when "note sound" is off, unless `always`
   void hear(const std::vector<int>& ps, float vel, bool always = false);
   void hearOff() { hear({}, 0); }
@@ -426,6 +438,15 @@ class PianoRoll : public View {
   void loopClip();
 
  private:
+  std::vector<double> hitsOf(const std::string& trackId) const;
+  void stepNote(int p, float v, bool on);
+  bool stepKey(const KeyEvent& e);
+  void stepTo(double b);
+  struct Hits { uint64_t version = ~0ull; std::string track; double off = 0; std::vector<double> at; };
+  mutable Hits fHits;
+  bool fStepIn = false;
+  std::set<int> fStepDown;                              // the keys of this step that are still held
+  double fStepAt = 0;
   void loadParts(const std::vector<std::string>& ids);  // the clips and their notes
   std::vector<std::string> partIds() const;
   bool fits(const std::string& id) const;               // a MIDI clip of the song, no step clip
@@ -595,7 +616,12 @@ class PrCanvas : public View {
   void drawPickedWaves(SkCanvas* c, const Ctx& x, float gb);
   SkRect waveBtn() const;           // the wave ghost's button (empty in the clip)
 
+  int hitsDrawn = 0;                // hits of the track notes snap to (tests)
+
  private:
+  void drawHits(SkCanvas* c, float y0, float y1);
+  void drawStep(SkCanvas* c, float y0, float y1);
+  double gridDrag(double from, double by) const;  // how far a drag by `by` moves what stood at `from`
   bool press(const PointerEvent& e, SkPoint p);
   void drawKeys(SkCanvas* c, const Ctx& x, float gb);
   struct NoteInk { SkColor body, edge, lamp, text, onLamp, mute; };

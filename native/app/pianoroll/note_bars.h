@@ -50,7 +50,7 @@ class NoteBar : public View {
   bool pointer(const PointerEvent& e, SkPoint) override { return e.kind == PointerEvent::Down; }
   const std::vector<SkRect>& isles() const { return fIsles; }
 
-  NoteKey *tool[PianoRoll::kTools] = {}, *capture, *snap, *triplet, *key, *lock, *chord, *foldKey, *quant, *adv, *ghost, *link, *sound,
+  NoteKey *tool[PianoRoll::kTools] = {}, *capture, *step, *snap, *triplet, *key, *lock, *chord, *foldKey, *quant, *adv, *ghost, *link, *sound,
       *more, *window_, *shut;
   Slider *strength, *swing;
 
@@ -110,7 +110,7 @@ class NoteBoxes : public View {
   PianoRoll* roll() const { return fR; }
   NoteField* field(NoteField::What w) const { return fField[w]; }
   NoteKey* note(int win) const;  // a key of NOTE TOOLS, -1 = Generate, -2 = Shape
-  NoteKey *key = nullptr, *lock = nullptr, *chord = nullptr, *foldKey = nullptr, *loop = nullptr, *bars = nullptr;
+  NoteKey *key = nullptr, *lock = nullptr, *chord = nullptr, *foldKey = nullptr, *loop = nullptr, *bars = nullptr, *version = nullptr;
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint) override { return fHost != Pop && e.kind == PointerEvent::Down; }
   std::string describe() const override { return "Selected notes"; }

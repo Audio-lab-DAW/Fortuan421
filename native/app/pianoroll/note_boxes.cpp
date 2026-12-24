@@ -246,6 +246,9 @@ NoteBoxes::NoteBoxes(PianoRoll* r, Host h) : fR(r), fHost(h) {
   outset = 2;
   if (h == Window) {
     fField[NoteField::Name] = add<NoteField>(this, NoteField::Name);
+    version = make(Ic::None, "A", false, false, [this] { openMenu(*window(), fR->versionItems(), under(version)); }, "The clip's version: keep other notes for it and switch between them");
+    YGNodeStyleSetPadding(version->node(), YGEdgeLeft, 2);
+    YGNodeStyleSetPadding(version->node(), YGEdgeRight, 2);
     loop = make(Ic::Loop, "Loop", false, false, [this] { fR->loopClip(); }, "Loop: the song's loop goes around this clip; again switches it off");
     bars = make(Ic::None, "4 bars", true, false, [this] { openMenu(*window(), fR->lengthItems(), under(bars)); }, "How long the clip is");
   }
@@ -307,7 +310,9 @@ float NoteBoxes::lay(float w, float room) {
   const float in = w - 2 * kIn;
   if (fHost == Window) {
     const float t = fBox[Clip].top() + head, lw = loop->keyW();
-    put(fField[NoteField::Name], kIn + 18, t, in - 18, kRow - 2);
+    put(fField[NoteField::Name], kIn + 18, t, in - 18 - 28, kRow - 2);
+    version->label()->center();
+    put(version, w - kIn - 24, t, 24, kRow - 2);
     put(loop, kIn, t + row + gap, lw, kKeyH);
     put(bars, kIn + lw + 4, t + row + gap, std::min(in - lw - 4, bars->keyW()), kKeyH);
   }
@@ -350,6 +355,8 @@ void NoteBoxes::refresh() {
     fField[NoteField::Name]->show(fR->clipName(), !fR->clipId.empty());
     loop->setOn(fR->clipLoops());
     loop->setEnabled(!fR->slotClip);
+    say(version, fR->versionNow());
+    version->setEnabled(!fR->stepClip);
     say(bars, pr::barsName(fR->clipBars()));
   }
   for (auto [w, b] : fTools) if (w >= 0) b->setOn(fR->toolWindow((PianoRoll::Win)w));
