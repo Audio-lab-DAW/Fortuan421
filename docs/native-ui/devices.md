@@ -46,6 +46,16 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   Band width; Drum Bus: what the bus adds over the frequencies, with points for Drive, Crunch, the Boom and its pitch, and
   a line for Damp; Prism: how much later each frequency arrives, worked out as the engine places its sections, with a
   point for Pitch and Stages and a ring for Spread). Keystone uses the reverbs' room picture in `fx_pics.cpp`, with the twelve notes it keeps under it (a click on a note makes an own scale from there; docs/keystone.md, In Fortuan Native).
+  `fx_pics3.cpp`: the note effects and two small tools. Grey is what was played, the device's colour what the instrument
+  gets. Note Delay, Note Length, Bend and Strum: the time itself on an axis with the song's note values (drag a synced one
+  and it takes the nearest note value, `Time`); Quantize: how far notes are pulled, the swung line, the zone left alone;
+  Velocity: played against sounding, two corners and the bend; Note Filter: a box over the keyboard; Latch and Mono: every
+  way they can work one under the other, a click picks it (`tap`, no grab points); Randomize: the band notes land in; Note
+  Repeats and Accent: the row of hits with length, fade, end, the Euclid rhythm's steps, hits and turn, or the accent's
+  depth, lift and width; Harmonize: how loud the added notes are; Step Sequencer: the row to draw, pitches above, levels
+  under them (`press`, a fast move fills the steps it jumped over, a double-click puts a step back); Note LFO: delay, fade,
+  depth and the length of one wave; MIDI Toolkit: the keys that pass, the note, two more notes and the echoes; Phase
+  Rotate: the wave before and after and the lag over the frequencies; Sample Delay: a hit before or after "in time".
   **Effects whose sound is a list.** Five effects are played from a list in the song, not from numbers: the LFO
   Shaper and the Volume Shaper from a drawn curve (`p.pts`), the Multi Shaper from four (`p.pts_flt`, `pts_pan`,
   `pts_wid`, `pts_crs`), Step FX and Tape Stop from steps (`p.steps`). Black Hole keeps its second state as an object
@@ -78,6 +88,9 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   alone). `tools/native-lab/fx_controls_more.py` adds them and Chord's 36 presets to catalog.json and can be run
   again after a merge. Chord's picture is three octaves of keys (`chordPaint`, `chordTap` in fx_pics2.cpp); the Echo
   picture shows the note value and "left, right", and its time point steps through the note values.
+  The same tool puts back the settings that fifteen Clipper presets had lost since the old app's Clipper was rebuilt.
+  An effect preset with the name and the settings of an earlier one of its effect is its `Preset::twin`: the lists show
+  the earlier one, the id still loads. `devices_test` fails when two names in one effect's list hold the same settings.
   A preset's on/off for a key that is no box went to the song as the text "0" or "1" (`Preset::text`), which
   dev_tdelay.h reads as on whatever it says, and dev_md.h's bands as on unless it is a real false. So every Tape
   delay preset chosen in the app played ping-pong, and the Transient Shaper's band presets shaped all three bands.

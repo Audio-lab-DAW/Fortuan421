@@ -7,13 +7,15 @@ Found by comparing, for every effect, the settings its engine reads with what ca
   trans           Low, Mid, High: the three bands that Split into bands works on
   pshift          Mix (the engine's own default is 100 %)
   chord           its presets: the chord itself is the list `notes` (semitones from the played note, in strum order)
+  clip            fifteen presets whose settings were lost when the old app's Clipper was rebuilt (2 Dec 2026): all of
+                  them stood at Drive 1 dB, Ceiling -0.3 dB, Shape 40 %, so nine of them sounded the same
 
   python3 tools/native-lab/fx_controls_more.py            adds what native/app/devices/catalog.json lacks
   python3 tools/native-lab/fx_controls_more.py --check    says what it would add, writes nothing
 
 catalog.json is one line, so two branches that change it always conflict: take the other side's file, then run this
-again (and fx_presets_more.py). It never changes or removes a control or a preset that is there, and it keeps every
-other byte of the file."""
+again (and fx_presets_more.py). It never changes or removes a control or a preset that is there (but for the lost
+Clipper values, and only while they are the lost ones), and it keeps every other byte of the file."""
 import json, os, sys
 
 PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'native', 'app', 'devices', 'catalog.json')
@@ -96,6 +98,23 @@ PRESETS = {
     ],
 }
 
+# type: (the values the lost presets stand at, {id: the values they had}). From the old page of 26 Nov 2026 (v0.217), its
+# threshold, curve and ceiling turned into the Shape the way the old app itself did: Shape = (ceiling - threshold) / 0.12 dB,
+# a hard curve = 0. Output: the mastering ones as they were (they are meant to be louder), the others as loud as the sound
+# that comes in (K-weighted, on a kick, a bass, a snare and a loop that peak at -3 to -6 dB).
+LOST = {
+    'clip': (dict(gain=1, ceil=-.3, knee=40), {
+        'gentle': dict(gain=1, ceil=-.3, knee=23), 'safe': dict(gain=0, ceil=-.2, knee=15),
+        'master3': dict(gain=3, ceil=-.3, knee=31), 'sine': dict(gain=4, ceil=-.5, knee=62),
+        'edm': dict(gain=6, ceil=-.3, knee=48),
+        'kick': dict(gain=5, ceil=-1, knee=0, out=-4.5), 'snare': dict(gain=6, ceil=-1.5, knee=54, out=-5.5),
+        'drumbus': dict(gain=4, ceil=-1, knee=42, mix=80, out=-4), 'sub': dict(gain=8, ceil=-2, knee=100, mix=60, out=-6.5),
+        'bass': dict(gain=9, ceil=-2, knee=83, mix=55, out=-8), 'warm': dict(gain=6, ceil=-3, knee=92, mix=60, out=-5.5),
+        'tube': dict(gain=8, ceil=-3, knee=100, mix=50, out=-7), 'fold': dict(gain=12, ceil=-3, knee=100, mix=45, out=-10.5),
+        'fuzz': dict(gain=18, ceil=-4, knee=0, os='2x', out=-10), 'lofi': dict(gain=10, ceil=-4, knee=100, os='1x', out=-7),
+    }),
+}
+
 
 def main():
     check = '--check' in sys.argv
@@ -121,7 +140,12 @@ def main():
             v.update(diff)
             d['presets'].append({'id': pid, 'name': name, 'v': v})
             added += 1
-    print(('would add' if check else 'added'), added, 'controls and presets')
+        lost, had = LOST.get(t, ({}, {}))
+        for q in d['presets']:
+            if q['id'] in had and all(q['v'].get(k) == x for k, x in lost.items()):
+                q['v'].update(had[q['id']])
+                added += 1
+    print(('would add or repair' if check else 'added or repaired'), added, 'controls and presets')
     if added and not check:
         open(PATH, 'w', encoding='utf-8').write(json.dumps(cat, separators=(',', ':'), ensure_ascii=False))
 

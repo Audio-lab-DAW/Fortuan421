@@ -2172,6 +2172,8 @@ bool chordTap(const DeviceDef&, DeviceState& s, SkSize z, SkPoint p, std::vector
 
 }  // namespace
 
+void noteFxPics(std::map<std::string, InstPic>& o);  // fx_pics3.cpp: the note effects, Phase Rotate, Sample Delay
+
 void moreFxPics(std::map<std::string, InstPic>& o) {
   // a press beside the grab points takes the nearest one, which then moves with the pointer: the whole picture is a
   // place to drag, as it was with the family's picture
@@ -2221,6 +2223,7 @@ void moreFxPics(std::map<std::string, InstPic>& o) {
   InstPic chord{236, chordPaint, chordHandles};
   chord.tap = chordTap;
   o["chord"] = chord;
+  noteFxPics(o);
 }
 
 }  // namespace fn::dev

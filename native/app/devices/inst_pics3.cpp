@@ -105,7 +105,7 @@ void emitDots(SkCanvas* c, const EmitBox& G, const std::vector<sound::Dot>& dots
   for (auto& d : dots) {
     const float x = d.x * G.W, y = G.H - d.y * G.H, al = std::min(1.f, d.a) * loud;
     if (al <= .01f) continue;
-    c->drawCircle(x, y, 6, add(fill(withAlpha(d.slot ? 0xffff5fa2 : 0xffffaa50, al * .22f))));
+    if (!ui::flatLook()) c->drawCircle(x, y, 6, add(fill(withAlpha(d.slot ? 0xffff5fa2 : 0xffffaa50, al * .22f))));
     c->drawCircle(x, y, 2, add(fill(withAlpha(0xffffecd6, al * .95f))));
   }
   c->restore();
@@ -302,7 +302,7 @@ void trails(SkCanvas* c, const Field& G, const std::vector<sound::Dot>& dots, Sk
       px = nx;
       py = ny;
     }
-    c->drawCircle(x, y, r * 3.2f, add(fill(withAlpha(col(d.slot), .16f))));
+    if (!ui::flatLook()) c->drawCircle(x, y, r * 3.2f, add(fill(withAlpha(col(d.slot), .16f))));
     c->drawCircle(x, y, r, add(fill(withAlpha(col(d.slot), .8f))));
   }
   c->restore();
@@ -561,8 +561,10 @@ void orbitPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& u) {
   text(c, a, "270°", G.cx + 3, G.cy + G.R - 8, 0x57bed0ff, 8);
   if (const double t = v("trn", 0) / 100; t > 0) c->drawLine(G.cx, G.cy, G.cx + G.R, G.cy, stroke(withAlpha(0xffffb347, (float)(.3 + .4 * t)), 1, true, 2, 3));
   const float sr = G.star(v);
-  c->drawCircle(G.cx, G.cy, sr * 3, fill(0x14ffba68));
-  c->drawCircle(G.cx, G.cy, sr * 1.9f, fill(0x24ffba68));
+  if (!ui::flatLook()) {  // its light
+    c->drawCircle(G.cx, G.cy, sr * 3, fill(0x14ffba68));
+    c->drawCircle(G.cx, G.cy, sr * 1.9f, fill(0x24ffba68));
+  }
   c->drawCircle(G.cx, G.cy, sr, fill(0xffffe2b4));
   c->drawCircle(G.cx, G.cy, sr + 3, stroke(0x80ffd6a0, 1));
 

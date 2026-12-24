@@ -34,6 +34,10 @@ wave). The language changes how things are drawn, never what they do.
    Solo, Record) is a solid colour and throws no glow on the panel around it; only the edges of the buttons beside it
    catch its light, as one sharp line whose strength follows how real light falls off (Ilja, 24 December; `Lit`,
    docs/native-ui/materials.md, "Light on edges only"). No new glow, grain, vignette, gradient or inner shadow.
+   The device pictures, the browser's device marks and the plug-in tiles follow it in this theme: where another theme
+   runs from one colour to another they take the one in the middle (`ui::flatRun`), a soft light is left out, and every
+   moving part stays. The helpers of `devices/inst_pics_kit.h` (`down`, `glowLine`, `spot`) do it by themselves;
+   `devices_test` looks at every paint of every picture.
 8. **Glass only where something is behind it.** A window that floats over the song may be glass. The bars and panels
    are solid.
 9. **One face per kind of control.** One button (`ui::flatFace`), one choice (`SegRow`), one list, one tick box or

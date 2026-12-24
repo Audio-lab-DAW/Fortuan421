@@ -88,7 +88,8 @@ void curve(SkCanvas* c, const SkRect& b, SkColor col, int n, const std::function
     SkColor cs[2] = {withAlpha(col, 0.32f), withAlpha(col, 0.02f)};
     SkPaint p;
     p.setAntiAlias(true);
-    p.setShader(SkGradientShader::MakeLinear(pts, cs, nullptr, 2, SkTileMode::kClamp));
+    if (ui::flatLook()) p.setColor(ui::flatRun(cs[0], cs[1]));
+    else p.setShader(SkGradientShader::MakeLinear(pts, cs, nullptr, 2, SkTileMode::kClamp));
     c->drawPath(pb.detach(), p);
   }
   c->drawPath(line, stroke(col, w));
@@ -243,8 +244,9 @@ void space(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
     float pos[3] = {0, 0.72f + 0.2f * hor, 1};
     SkPaint d;
     d.setAntiAlias(true);
-    d.setShader(SkGradientShader::MakeRadial(m, R * 1.25f, cs, pos, 3, SkTileMode::kClamp));
-    c->drawCircle(m, R * 1.25f, d);
+    if (ui::flatLook()) d.setColor(SK_ColorBLACK);
+    else d.setShader(SkGradientShader::MakeRadial(m, R * 1.25f, cs, pos, 3, SkTileMode::kClamp));
+    c->drawCircle(m, R * (ui::flatLook() ? 1.f : 1.25f), d);
     c->drawCircle(m, R, stroke(withAlpha(mix(a.col, SK_ColorWHITE, 0.5f), 0.9f), 1.6f));
     return;
   }
@@ -994,8 +996,9 @@ void proxima(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
   SkColor sc[2] = {SkColorSetRGB(255, 120, 80), withAlpha(SkColorSetRGB(255, 80, 40), 0)};
   SkPaint g;
   g.setAntiAlias(true);
-  g.setShader(SkGradientShader::MakeRadial(star, 26, sc, nullptr, 2, SkTileMode::kClamp));
-  c->drawCircle(star, 26, g);
+  if (ui::flatLook()) g.setColor(sc[0]);
+  else g.setShader(SkGradientShader::MakeRadial(star, 26, sc, nullptr, 2, SkTileMode::kClamp));
+  c->drawCircle(star, ui::flatLook() ? 11 : 26, g);
   float charge = p.n({"charge", "drift", "len"}, 0.5f);
   SkPoint s{b.left() + b.width() * 0.38f, b.top() + b.height() * 0.58f};
   SkPathBuilder ship;
@@ -1125,19 +1128,21 @@ void plugin(SkCanvas* c, const SkRect& b, const PicArgs& a, const P&) {
 }
 }  // namespace
 
+void drawNotePicture(SkCanvas* c, const SkRect& b, const PicArgs& a) { notePicture(c, b, a); }
+
 void drawPicture(SkCanvas* c, const SkRect& r, const PicArgs& args) {
   PicArgs a = args;
   a.r = r;
   // in the browser an instrument shows its emblem, not a small copy of its picture
   if (a.thumb && a.d.inst && drawEmblem(c, r, a.d.type)) return;
   if (a.thumb && a.d.plug()) { drawPlugPic(c, r, a.d, 6, PlugTile::Logo); return; }  // a plug-in: its logo, or the mark of what it does
-  // the screen: dark sunk-in glass, the device colour as a faint glow from below
+  // the screen: dark sunk-in glass, the device colour as a faint glow from below; in the flat look one dark surface
   SkRRect rr = SkRRect::MakeRectXY(r, 6, 6);
   c->save();
   c->clipRRect(rr, true);
   SkColor base = a.th.light ? ui::pageC(0xff0b0c10) : mix(a.th.display, SK_ColorBLACK, 0.45f);
   c->drawColor(base);
-  {
+  if (!ui::flatLook()) {
     SkColor cs[2] = {withAlpha(a.col, 0.14f), withAlpha(a.col, 0)};
     SkPaint g;
     g.setShader(SkGradientShader::MakeRadial({r.centerX(), r.bottom()}, r.width() * 0.75f, cs, nullptr, 2, SkTileMode::kClamp));
@@ -1164,6 +1169,7 @@ void drawPicture(SkCanvas* c, const SkRect& r, const PicArgs& args) {
       break;
     case Family::Plugin: plugin(c, in, a, p); break;
   }
+  if (ui::flatLook()) { c->restore(); return; }  // no glass over it
   // glass: top sheen and an inner edge
   SkPoint pts[2] = {{0, r.top()}, {0, r.top() + r.height() * 0.35f}};
   SkColor sh[2] = {SkColorSetARGB(a.th.light ? 40 : 22, 255, 255, 255), SK_ColorTRANSPARENT};

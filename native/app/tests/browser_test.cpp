@@ -292,7 +292,8 @@ void whole(const std::string& out) {
     // ---- every preset in one list
     check(a.press("Presets"), "the Presets tab");
     size_t all = 0;
-    for (bool inst : {true, false}) for (auto& g : dev::Catalog::get().groups(inst)) for (auto* d : g.items) all += d->presets.size();
+    for (bool inst : {true, false}) for (auto& g : dev::Catalog::get().groups(inst)) for (auto* d : g.items)
+      for (auto& p : d->presets) all += p.twin < 0;  // a preset that stands twice is shown once
     check(a.B()->list()->count() == all && all > 2000, "all presets of all devices together: " + std::to_string(a.B()->list()->count()) + " of " + std::to_string(all));
     a.png("2-presets.png");
     a.B()->setKind(1);

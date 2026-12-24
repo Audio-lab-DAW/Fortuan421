@@ -78,6 +78,8 @@ void setPageTheme(const Theme& t);  // Window::setTheme calls it
 const Theme& pageTheme();
 inline float windowCorner() { return pageTheme().radiusW; }  // every window's corner radius in the theme in use
 inline bool flatLook() { return pageTheme().flat; }           // the flat design language is on (docs/native-ui/design-language.md)
+// What the flat look draws where the other themes run from one colour to another: the one colour in the middle of the two.
+SkColor flatRun(SkColor a, SkColor b);
 // A floating card of the window's foot (a device, the Macros, the track strip) in the flat look: the theme's panel grey with
 // one thin line and the corners of menus and panels. In every other theme what the part names itself.
 inline float cardCorner(float own) { const Theme& t = pageTheme(); return t.flat && t.radiusL < own ? t.radiusL : own; }

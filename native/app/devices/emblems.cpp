@@ -68,13 +68,15 @@ bool drawEmblem(SkCanvas* c, const SkRect& r, const std::string& type, float rou
     g0 = shade(e.hue, 0.20f), g1 = shade(e.hue, 0.07f), i0 = shade(e.hue, 1.92f), i1 = shade(e.hue, 1.30f);
     cut = shade(e.hue, 0.09f), hc = e.hue;
   }
+  const bool flat = ui::flatLook();  // one colour for the plate and one for the mark
+  if (flat) g0 = ui::flatRun(g0, g1), i0 = ui::flatRun(i0, i1);
   c->save();
   c->clipRRect(SkRRect::MakeRectXY(r, round, round), true);
   {
     SkPoint pts[2] = {{r.left(), r.top()}, {r.left(), r.bottom()}};
     SkColor cs[2] = {g0, g1};
     SkPaint g;
-    g.setShader(SkGradientShader::MakeLinear(pts, cs, nullptr, 2, SkTileMode::kClamp));
+    if (flat) g.setColor(g0); else g.setShader(SkGradientShader::MakeLinear(pts, cs, nullptr, 2, SkTileMode::kClamp));
     c->drawRect(r, g);
   }
   const float k = std::min(r.width() / kW, r.height() / kH);
@@ -89,7 +91,7 @@ bool drawEmblem(SkCanvas* c, const SkRect& r, const std::string& type, float rou
     SkPaint p;
     p.setAntiAlias(true);
     if (l.w < 0) {  // a glow: only the dark plates glow
-      if (e.plate != 0) continue;
+      if (e.plate != 0 || flat) continue;
       const SkRect b = l.path.getBounds();
       SkColor gc[2] = {ui::withAlpha(cols[l.col], l.alpha), ui::withAlpha(cols[l.col], 0)};
       SkMatrix m = SkMatrix::Translate(b.centerX(), b.centerY());
@@ -103,7 +105,7 @@ bool drawEmblem(SkCanvas* c, const SkRect& r, const std::string& type, float rou
     p.setStyle(l.w > 0 ? SkPaint::kStroke_Style : SkPaint::kFill_Style);
     p.setStrokeWidth(l.w);
     if (l.col == 0) {
-      p.setShader(ink);
+      if (flat) p.setColor(i0); else p.setShader(ink);
       p.setAlphaf(l.alpha);
     } else {
       p.setColor(ui::withAlpha(cols[l.col], l.alpha));

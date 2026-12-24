@@ -1123,7 +1123,7 @@ void BrowserDrawer::makePresets() {
           fAll.push_back(std::move(it));
         };
         if (ownNames) for (auto& n : ownNames(*d)) put(kOwnPreset + n, n, "My presets");
-        for (auto& p : d->presets) put(p.id, p.name, group(p.folder));
+        for (auto& p : d->presets) if (p.twin < 0) put(p.id, p.name, group(p.folder));
       }
 }
 
