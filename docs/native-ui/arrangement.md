@@ -734,3 +734,13 @@ drags), `ease/holds.{h,cpp}` (keys that act while they are held), `song/pieces.c
 - **Scrub.** With the Listen tool on the ruler, the playhead or empty ground. The song is rendered in the background in stretches of
   10 s around the hand; the engine's voice reads them at the hand's speed, both ways, and is silent when the hand stands still. The first
   sound waits for the first stretch. Option-drag on the playhead stays "off the grid".
+
+## Song key (24 Dec 2026)
+
+`song.key` (Edit menu, command list) opens a window with one number, -12 to +12 (song/song_key.h, rest/song_key_window.cpp). While it is dragged, the notes of the ticked tracks move and are heard; a drag is one undo step.
+
+- It moves the notes everywhere they are kept: clips, their versions and takes, the other versions of a track, step clips, the Clips view, Live pages, the clip dock, archived tracks. The chord lane, the song's key and devices with a key of their own on those tracks go along.
+- Drum kits, drum tracks, casts and slices stay unless ticked; so does audio, which moves by its clips' Transpose when the hand lets go. A frozen track has to be unfrozen first.
+- The number stops before a note would leave the keyboard or audio its 24 half steps, so nothing is ever squeezed.
+- The song and each track count their half steps (`kmv`). What is not in the song (the note editor's key, the locked keyboard piano, a Chord Match set in the song's key) follows that count, also on Undo.
+- Linked copies of which one moved and another stayed are no longer linked to each other.

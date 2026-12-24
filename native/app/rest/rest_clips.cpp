@@ -650,7 +650,7 @@ const std::vector<std::string>& ids() {
     "inst.quasar.ab", "fx.blackHole.setB", "fx.blackHole.ab", "inst.acen.abduct", "inst.acen.loadSample", "inst.fila.render",
     "inst.rmat.render", "inst.latt.render", "inst.mlth.render", "inst.topo.render", "inst.acen.render", "inst.cortex.render",
     "export.groupStems", "clip.linkedDup", "clip.unique", "clip.dragCopy", "clip.marquee", "clip.dropToAudio", "edit.bounce", "edit.pasteAudio", "note.chance", "note.expr",
-    "auto.range", "auto.piece", "auto.curve", "auto.box", "auto.random", "fx.fair", "fx.fairOff", "ses.record",
+    "auto.range", "auto.piece", "auto.curve", "auto.box", "auto.random", "song.key", "clip.splitVoices", "fx.fair", "fx.fairOff", "ses.record",
     // part B
     "ref.panel", "ref.flip", "ref.mode", "ref.loopLoud", "album.page", "album.export", "mix.mfit", "arr.phrases", "arr.build",
     "ni.energyArc", "ni.drawArc", "ni.mixCheck", "ni.gainStaging", "ni.clashes", "ni.monoLoss", "ni.hpHints", "ni.freqMap", "ni.kickBass", "ni.levelJourney", "ni.clipExplain", "ni.harmonicRuler", "help.tour",
@@ -685,6 +685,8 @@ void install(AppCore& app) {
   installPitch(app, C);
   installClipMenu(app);
   installBounce(app, C);
+  installSongKey(app, C);
+  installVoices(app, C);
   installSync(app, C);
   installRecComputer(app, C);
 }

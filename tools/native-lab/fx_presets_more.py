@@ -485,6 +485,34 @@ MORE = {
  ],
 }
 
+# Around the presets that Ilja rated great on 24 Dec 2026 (rounds 22 to 25), a few of each. Every one names its Output, because the
+# first preset's own is set by fx_preset_loudness.py.
+WINNERS = {
+ 'sat': [
+  ('m-blown', 'Creative|Blown speaker', dict(m1='clip', m2='fold', m3='tube', d1=85, d2=35, d3=0, l1=0, l2=-3, l3=-24, x1=220, x2=2200, bias=20, tone=2800, mix=100, out=-8)),
+ ],
+ 'dbus': [
+  ('m-break-tight', 'Drums|Breakbeat, crushed and short', dict(drive=90, crunch=45, damp=9000, trans=45, boom=0, comp=True, shape='hard', mix=100, out=-1)),
+  ('m-rumble-long', 'Drums|Techno rumble, longer and darker', dict(drive=75, crunch=0, damp=3000, trans=-80, boom=65, freq=45, decay=100, comp=False, shape='medium', mix=100, out=-2)),
+  ('m-smash-boom', 'Drums|Smashed underneath, with a boom', dict(drive=100, crunch=60, damp=16000, trans=50, boom=55, freq=52, decay=35, comp=True, shape='hard', mix=50, out=-2.5)),
+ ],
+ 'crush': [
+  ('m-1bit-hot', 'Destruction|One bit, driven hot', dict(bits=1, rate=3, jit=0, dith=0, aa=20000, post=3500, drive=18, mix=55, shape='round', out=-11)),
+  ('m-jitter-slow', 'Destruction|Broken clock, slower', dict(bits=8, rate=24, jit=100, dith=0, aa=20000, post=6000, drive=0, mix=70, shape='round', out=0)),
+ ],
+ 'prism': [
+  ('m-snare-spring', 'Drums|Snare, spring drop', dict(amt=150, band='Mid', dir='Down', fb=60, mix=60, pitch=700, sdepth=2, spread=50, sync='Off', tone=9000, trans=30, xhi=5000, xlo=250)),
+  ('m-kick-rise', 'Drums|Kick, rising tail', dict(amt=120, band='Lo', dir='Up', fb=20, mix=80, pitch=80, sdepth=2, spread=30, sync='Off', tone=8000, trans=100, xhi=3000, xlo=300)),
+ ],
+ 'comb': [
+  ('m-notes-major', 'Played|Major chord follows your notes', dict(psrc='notes', chord='maj', mode='res', fb=92, damp=5000, spread=40, mod=0, drive=0, mix=45, out=0)),
+  ('m-notes-min7', 'Played|Minor seventh follows your notes', dict(psrc='notes', chord='min7', mode='res', fb=94, damp=2800, spread=70, mod=8, rate=.3, drive=0, mix=50, out=0)),
+  ('m-notes-power', 'Played|Driven fifth follows your notes', dict(psrc='notes', chord='power', mode='res', fb=88, damp=7000, spread=30, mod=0, drive=45, mix=40, out=-2)),
+ ],
+ 'filter2': [
+  ('m-comb-deep', 'Comb and vowels|Comb, very low and hard', dict(model='comb', mode='lp', freq=48, res=70, drive=75, vowel=0, mix=100, out=1)),
+ ],
+}
 
 # Resonant Matter made no sound as an effect before 1.853, so its older presets had no Level yet: at 0 dB a chord drives the body far
 # into its limiter. {type: {preset: {what it lacks}}}, only added where the preset has no such setting
@@ -498,7 +526,7 @@ def main():
     assert json.dumps(cat, separators=(',', ':'), ensure_ascii=False) == text, 'catalog.json is not in its plain one-line form'
     added = filled = 0
     for d in cat['fx']:
-        more = MORE.get(d['type'])
+        more = MORE.get(d['type'], []) + WINNERS.get(d['type'], [])
         if not more:
             continue
         have = {p['id'] for p in d['presets']}
