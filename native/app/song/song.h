@@ -158,6 +158,22 @@ struct Track {
   std::unordered_map<std::string, std::vector<EnvPiece>> envP;  // the clip envelope lanes' visible pieces, by key, in time order
 };
 
+// "Make the tempo follow this clip": the beats in it, in seconds of the song as it is now
+struct FollowAsk {
+  std::vector<std::string> stay;  // the clips that keep sounding as they do (the clip itself, recordings made with it)
+  std::vector<double> beats;
+  int one = 0;        // which of them is beat 1 of a bar
+  double unit = 1;    // how long one is, in quarter notes (1.5 in 6/8)
+  bool bars = false;  // the tempo changes on bar lines only
+};
+struct FollowPlan {
+  bool ok = false;
+  std::vector<TempoPt> tempo;  // [0] = the first tempo
+  double first = 0, one = 0;   // the song beats of the first beat and of beat 1
+  double shift = 0;            // how much later the staying clips are, in seconds
+  double slow = 0, fast = 0, average = 0;
+};
+
 struct Section {
   std::string name, mix;  // mix: the snapshot it plays with (song/section_mix.h), "" = the song's own mix
   double start = 0, len = 4;
@@ -281,6 +297,15 @@ class Song {
   double barBeats(double beat = 0) const { return sigs.at(beat).barLen(); }  // how long a bar is there
   double skipA = 0, skipB = 0;
   bool setTempoMap(const std::vector<TempoPt>& L, bool live, const char* label = "Tempo change");  // [0] = the first tempo
+  // ---- song/tempo_follow.cpp: the tempo follows a recording, a second voice goes onto the lead (docs/native-ui/tempo-lineup.md)
+  FollowPlan followPlan(const FollowAsk& q) const;  // what followClip would write
+  bool followClip(const FollowAsk& q);              // one undo step: the tempo map, and the clips that keep their seconds
+  // ties = (second of the song where a word is, where the lead has it), rising; amount 0..1; `was` = the clip before any of it
+  fm::Value linedUp(const fm::Value& was, const std::vector<std::pair<double, double>>& ties, double amount) const;
+  struct LineUp { std::string id; fm::Value was; std::vector<std::pair<double, double>> ties; };
+  bool lineUpClips(const std::vector<LineUp>& list, double amount);  // one undo step (after amendNext() part of the newest)
+  std::vector<std::pair<double, double>> recordingLine(const std::string& id) const;  // (second of its recording, second of the song)
+  double recordingLength(const Clip& c) const;      // seconds, 0 = not known
   bool setSigMap(const std::vector<SigPt>& L, bool live, const char* label = "Time signature");
   bool addSig(double beat, int n, int d);  // from the bar line nearest to the beat
   bool setSkip(double a, double b);        // b <= a: nothing is skipped
@@ -710,6 +735,12 @@ class Song {
   std::vector<int> trackBlock(int track) const;                       // the track and, for a group, everything in it
   bool editTracks(const std::vector<int>& ts, const char* label, const std::function<void(fm::Value&)>& f);
   std::vector<std::string> duplicateTracks(const std::vector<int>& ts);  // each copy right after its track; the new ids
+  // The whole song to another key (song/song_key.h): `to` = where these tracks' count of half steps goes, `total` = the song's;
+  // other tracks stay. live = a step of a drag. apart, at its end: the tracks that moved away from the others, whose linked
+  // copies on tracks that stayed become a family of their own.
+  bool moveKey(const std::map<std::string, int>& to, int total, bool live, const std::set<std::string>* apart = nullptr);
+  // One track per voice of the picked MIDI clips (song/voice_split.h), below their tracks; the new clips' ids
+  std::vector<std::string> splitVoices(const std::vector<std::string>& ids, const struct VoiceSplit& how);
   bool groupTracks(const std::vector<int>& ts, std::string* id = nullptr);
   bool ungroup(int track);                                           // the group goes, its tracks stay
   bool leaveGroup(int track);

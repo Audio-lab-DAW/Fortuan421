@@ -60,6 +60,7 @@ You can shape the main filter and modulation settings right on the display:
   - **Negative (`−1` to `−100 %`):** louder notes push the filter **closed**, and the filter opens back up as the sound decays (dubby ducked chords and breathing pads).
 - **Env speed** (`10 to 1000 ms`, default `120 ms`): how quickly the envelope follower reacts to volume changes. Short values (`10–80 ms`) track fast 16th-note hits tightly; `100–200 ms` give classic groovy wah bounce; `300–1000 ms` swell smoothly over long notes.
 - **Mix** (`0 to 100 %`, default `100 %`): blends the filtered sound against the untouched dry audio. Great for keeping solid dry bass underneath a resonant **Band-pass**, **Comb**, or **Formant / vowel** sweep.
+- **Output** (`-24 to +24 dB`, default `0 dB`): the level after the blend, as in [Filter](filter.md). The presets with a high **Resonance** or **Drive** turn it down, so that none is more than 2.5 dB louder than what goes in.
 - **Vowel** (`0.0 to 4.0`, default `1.0`): used only when **Type** is **Formant / vowel**. Smoothly morphs across the five vocal shapes: `0.0` = **A**, `1.0` = **E**, `2.0` = **I**, `3.0` = **O**, `4.0` = **U**.
 
 ### Presets (40 built-in)

@@ -9,6 +9,7 @@
 #include <thread>
 
 #include "frame/json.h"
+#include "frame/updater.h"
 
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
@@ -284,6 +285,61 @@ bool startFinish(const std::string& payload, const std::string& app, const std::
   if (run({programIn(payload), "--update-finish", std::to_string(ownPid()), payload, app, resultFile, label}, 0, U(P(payload).parent_path())) == 0) return true;
   writeResult(resultFile, false, label, "The new version could not be started.");
   return false;
+}
+
+namespace {
+// a text value of an Info.plist in its XML form, "" = not there
+std::string plistText(const std::string& s, const std::string& key) {
+  size_t i = s.find("<key>" + key + "</key>");
+  if (i == std::string::npos) return "";
+  i += key.size() + 11;
+  const size_t a = s.find("<string>", i), next = s.find("<key>", i);
+  if (a == std::string::npos || a > next) return "";
+  const size_t b = s.find("</string>", a);
+  return b == std::string::npos ? "" : s.substr(a + 8, b - a - 8);
+}
+}  // namespace
+
+std::vector<AppCopy> olderCopies(const std::string& app, const std::vector<std::string>& dirs, const std::string& version, int build) {
+  std::vector<AppCopy> r;
+  std::error_code ec;
+  const fs::path me = fs::canonical(P(app), ec);
+  if (ec || me.extension() != ".app") return r;
+  bool home = false;
+  for (auto& d : dirs) home |= fs::equivalent(P(d), me.parent_path(), ec);
+  for (auto& d : dirs)
+    for (fs::directory_iterator it(P(d), ec), end; !ec && it != end; it.increment(ec)) {
+      std::error_code e2;
+      const fs::path p = it->path();
+      if (p.extension() != ".app" || it->is_symlink(e2) || !it->is_directory(e2) || fs::equivalent(p, me, e2)) continue;
+      std::ifstream f(p / "Contents" / "Info.plist", std::ios::binary);
+      const std::string s((std::istreambuf_iterator<char>(f)), {});
+      const std::string id = plistText(s, "CFBundleIdentifier"), v = plistText(s, "CFBundleShortVersionString");
+      if (id == "com.fortuan.421.native") {
+        if (!home) continue;  // this one was opened from somewhere else: the copy in Applications may be the user's real one
+        const int c = compareVersions(v, version);
+        if (v.empty() || c > 0 || (c == 0 && std::atoi(plistText(s, "CFBundleVersion").c_str()) > build)) continue;
+      } else if (id != "com.fortuan.421" && id != "com.audiolab.nativetest") {  // the web-based apps before the native one
+        continue;
+      }
+      r.push_back({U(p), v});
+    }
+  return r;
+}
+
+void removeSwapLeftovers(const std::string& app) {
+  std::vector<fs::path> gone;
+  std::error_code ec;
+  auto add = [&](const fs::path& p) { if (fs::exists(fs::symlink_status(p, ec))) gone.push_back(p); };
+  if (P(app).extension() == ".app") {
+    for (const char* e : {".update-new", ".update-old"}) add(P(app + e));
+  } else {  // Windows: beside each of the package's own entries
+    for (fs::directory_iterator it(P(app), ec), end; !ec && it != end; it.increment(ec)) {
+      const auto e = it->path().extension();
+      if (e == ".update-new" || e == ".update-old") gone.push_back(it->path());
+    }
+  }
+  for (auto& p : gone) fs::remove_all(p, ec);
 }
 
 UpdateResult takeUpdateResult(const std::string& file) {

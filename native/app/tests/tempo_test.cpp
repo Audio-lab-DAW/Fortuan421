@@ -91,6 +91,13 @@ void maps() {
   // line: w(4)=4, w(8)=6, w(12)=14; dur 4 s at 120 = 8 beats: 4..12 = 1 s + 4 s
   check(sc.find("\"tmap\":[[0,0,120]") != std::string::npos && sc.find("\"dur\":5") != std::string::npos, "the scene carries the tempo map, audio lengths are its seconds");
   check(sc.find("62") == std::string::npos && sc.find("{\"p\":64,\"s\":2,\"l\":2}") != std::string::npos, "notes sit on the engine's line, the ones before the clip's start are left out");
+  {  // a clip's envelopes: [[beat from the clip's start, value, bend], ...] (beat 6 is 5 on the line, beat 10 is 10)
+    fm::Value e;
+    std::string bad;
+    fm::json::read(song::lineScene("{\"bpm\":120,\"nodes\":[{\"id\":\"a\",\"aclips\":[{\"at\":6,\"dur\":4,\"env\":{\"vol\":[[0,0.2,0],[4,0.8,0.5]]}}],\"clips\":[{\"s\":6,\"l\":8,\"off\":0,\"notes\":[],\"env\":{\"pan\":[[4,1,0]]}}]}]}", m), e, bad);
+    const fm::Value n = e.get("nodes").at(0), v = n.get("aclips").at(0).get("env").get("vol"), q = n.get("clips").at(0).get("env").get("pan");
+    check(v.size() == 2 && v.at(1).size() == 3 && about(v.at(1).at(0).num(), 5) && about(v.at(1).at(1).num(), 0.8) && about(v.at(1).at(2).num(), 0.5) && q.size() == 1 && about(q.at(0).at(0).num(), 5), "clip envelopes go onto the line with their clip, audio and MIDI");
+  }
   check(song::lineScene("{\"x\":1}", song::TempoMap{}) == "{\"x\":1}", "a song without changes: the scene goes out untouched");
   check(g.barBeat(12) == "4.2" && g.bar(15) == "5" && about(g.barAt(12), 11.5) && about(g.barEnd(12), 15) && about(g.barEnd(15), 15), "bar and beat as text (eighths in 7/8), the next bar line");
   check(about(g.barsIn(8, 15), 2) && about(g.barsIn(4, 9.75), 1.5), "lengths in bars");

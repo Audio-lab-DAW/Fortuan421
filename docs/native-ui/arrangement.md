@@ -352,8 +352,8 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   editor, the whole-song overview, the Spectrum bar and the Mixer's Stage have it through `drawPlayheadLine`.
 - It shows (`ArrangeScreen::phNow`): quieter while the song stands (`phPlayLook`); red with a red strip in the ruler
   over a take (`phRecLook`, `takeRunning` set by files/record.cpp); yellow inside the loop and a hollow marker at the
-  loop's start in the last two beats before the jump back (`phLoopLook`); a small mark where Play starts from
-  (`phStartMark`); the count-in's beats over the marker and a dashed line (`phCountIn`); a pointer at the ruler's edge
+  loop's start in the last two beats before the jump back (`phLoopLook`); a small solid arrow where Play starts
+  from, on the ruler's lower edge under the times, never on them (`phStartMark`); the count-in's beats over the marker and a dashed line (`phCountIn`); a pointer at the ruler's edge
   with the bars to it when it is out of sight, a click shows it (`phOffscreen`).
 - The mouse: bar and time while it is dragged (`phReadout`); a faint line and its bar where a click in the ruler would
   put it (`phSkim`); the pointer resting 0.3 s on the marker brings four quick actions, split / new song part / loop
@@ -735,3 +735,13 @@ drags), `ease/holds.{h,cpp}` (keys that act while they are held), `song/pieces.c
 - **Scrub.** With the Listen tool on the ruler, the playhead or empty ground. The song is rendered in the background in stretches of
   10 s around the hand; the engine's voice reads them at the hand's speed, both ways, and is silent when the hand stands still. The first
   sound waits for the first stretch. Option-drag on the playhead stays "off the grid".
+
+## Song key (24 Dec 2026)
+
+`song.key` (Edit menu, command list) opens a window with one number, -12 to +12 (song/song_key.h, rest/song_key_window.cpp). While it is dragged, the notes of the ticked tracks move and are heard; a drag is one undo step.
+
+- It moves the notes everywhere they are kept: clips, their versions and takes, the other versions of a track, step clips, the Clips view, Live pages, the clip dock, archived tracks. The chord lane, the song's key and devices with a key of their own on those tracks go along.
+- Drum kits, drum tracks, casts and slices stay unless ticked; so does audio, which moves by its clips' Transpose when the hand lets go. A frozen track has to be unfrozen first.
+- The number stops before a note would leave the keyboard or audio its 24 half steps, so nothing is ever squeezed.
+- The song and each track count their half steps (`kmv`). What is not in the song (the note editor's key, the locked keyboard piano, a Chord Match set in the song's key) follows that count, also on Undo.
+- Linked copies of which one moved and another stayed are no longer linked to each other.

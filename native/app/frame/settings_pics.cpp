@@ -265,7 +265,7 @@ void phPart(const P& p, int k) {
     case 13:  // light on a dark ground, dark on a light one
       p.box(-14, -1, 32, 11, p.dim(w, 0.9f), 1);
       p.line(2, -12, 2, -1, w, 1.5f);
-      p.line(2, -1, 2, 10, mix(w, SK_ColorBLACK, 0.84f), 1.5f);
+      p.line(2, -1, 2, 10, mix(w, SK_ColorBLACK, 0.16f), 1.5f);
       break;
     case 1:  // level ticks
       p.line(2, -12, 2, 12, w, 1);

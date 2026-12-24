@@ -25,6 +25,7 @@
 #include "json.h"
 #include "pianoroll/piano_roll.h"
 #include "rest/rest_util.h"
+#include "timing/timing_util.h"
 #include "scene.h"
 #include "song/launcher.h"
 #include "song/song.h"
@@ -473,6 +474,7 @@ void installA(AppCore& app, Reg& C) {
   });
 
   installClips(app, C);
+  timing::install(app, C);  // the tempo follows a clip, line up with the lead
 }
 
 }  // namespace fn::rest
