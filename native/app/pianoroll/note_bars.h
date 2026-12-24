@@ -1,8 +1,8 @@
 // Fortuan Native: the note editor's controls (Ilja's picks of 23 Dec 2026: islands on top, boxes at the right, one bar at
 // the clip's foot with the boxes inside its track). One set of controls, two places for each:
-//   NoteBar    the keys. In the window: named groups TOOLS, GRID, KEY, TIMING and SHOW along its top, beside the pill. In
+//   NoteBar    the keys. In the window: named groups Tools, Grid, Key, Timing and Show along its top, beside the pill. In
 //              the clip: one bar that is the clip's own foot; what it has no room for goes into More.
-//   NoteBoxes  CLIP, KEY, SELECTED (typed numbers) and NOTE TOOLS. In the window: the column at the right. In the clip:
+//   NoteBoxes  Clip, Key, Selected (typed numbers) and Note tools. In the window: the column at the right. In the clip:
 //              inside the open track's own header; what does not fit goes into the bar's More, from the bottom up.
 // Laid out by hand from the host (window_host.cpp, place()); painted on changes only (docs/perf/cpu-rules.md).
 #pragma once
@@ -17,7 +17,7 @@
 
 namespace fn::ui {
 
-// a raised key: opaque, amber while on ("keys with lamps"). Its name is always there (tests, screen readers); `bare` shows
+// a key: a flat button, in the accent colour while on. Its name is always there (tests, screen readers); `bare` shows
 // the icon only.
 class NoteKey : public PicPill {
  public:
@@ -110,7 +110,7 @@ class NoteBoxes : public View {
   void bring(View* v);  // scrolls the column until all of v is in sight
   PianoRoll* roll() const { return fR; }
   NoteField* field(NoteField::What w) const { return fField[w]; }
-  NoteKey* note(int win) const;  // a key of NOTE TOOLS, -1 = Generate, -2 = Shape
+  NoteKey* note(int win) const;  // a key of Note tools, -1 = Generate, -2 = Shape
   NoteKey *key = nullptr, *lock = nullptr, *chord = nullptr, *foldKey = nullptr, *loop = nullptr, *bars = nullptr, *version = nullptr;
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint) override { return fHost != Pop && e.kind == PointerEvent::Down; }
@@ -126,7 +126,7 @@ class NoteBoxes : public View {
   Label* fNames[4] = {};
   Label* fClipName = nullptr;
   std::vector<std::pair<int, NoteKey*>> fTools;
-  std::string fTitle;  // "SELECTED · 3 NOTES"
+  std::string fTitle;  // "Selected · 3 notes"
 };
 
 }  // namespace fn::ui

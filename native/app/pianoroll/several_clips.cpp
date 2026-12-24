@@ -405,7 +405,7 @@ void ClipTabs::paint(SkCanvas* c, const Ctx& x) {
     c->drawRoundRect(r.makeInset(0.5f, 0.5f), 6, 6, fillP(t.edited ? mix(t.color, th.panel, 0.34f) : withAlpha(line, 0.05f)));
     c->drawRoundRect(r.makeInset(0.5f, 0.5f), 6, 6, picStroke(t.edited ? withAlpha(t.color, 0.9f) : withAlpha(line, 0.12f), 1));
     c->drawCircle(r.left() + 11, r.centerY(), 3.5f, fillP(withAlpha(t.color, t.edited ? 1 : 0.6f)));
-    picIcon(c, t.edited ? Ic::Pencil : Ic::Ghost, r.right() - 13, r.centerY(), t.edited ? (th.light ? mix(kAmber, SK_ColorBLACK, 0.55f) : (SkColor)kAmber) : quiet);
+    picIcon(c, t.edited ? Ic::Pencil : Ic::Ghost, r.right() - 13, r.centerY(), t.edited ? ink : quiet);
     std::string s = t.name;
     const float room = r.width() - kRest + 1;
     if (utf8::width(f, s) > room) {

@@ -11,18 +11,17 @@ namespace fn::ui {
 
 inline constexpr float kReach = 150;    // how far a selected note's light goes
 inline constexpr float kLight = 0.6f;   // how strong it is on a note right beside it
-inline constexpr float kBodyLight = 0.3f;  // the share of it a note's body takes: the light is mostly on the edges
 
 inline float lightFall(float d, float reach) { const float t = 1 - d / reach; return t <= 0 ? 0 : t * std::sqrt(t); }
 
-// the light at a point of a note; nx, ny = where its edge faces (0, 0 = its body)
+// the light at a point of a note; nx, ny = where its edge faces. Only edges take it (pick LI4)
 inline float lightAt(const SkRect* lamps, int n, float px, float py, float nx, float ny, float reach) {
   float best = 0;
   for (int i = 0; i < n; ++i) {
     const SkRect& L = lamps[i];
     const float dx = std::clamp(px, L.left(), L.right()) - px, dy = std::clamp(py, L.top(), L.bottom()) - py, d = std::hypot(dx, dy);
     const float f = d < 0.5f ? 1 : std::max(0.f, (dx * nx + dy * ny) / d);
-    best = std::max(best, lightFall(d, reach) * (nx == 0 && ny == 0 ? 1 : 0.3f + 0.7f * f));
+    best = std::max(best, lightFall(d, reach) * (0.3f + 0.7f * f));
   }
   return best * kLight;
 }

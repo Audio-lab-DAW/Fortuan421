@@ -155,8 +155,8 @@ void PrCanvas::drawLaneNames(SkCanvas* c, const Ctx& x) {
     float fs = std::min(9.5f, n.r.height() - 3);
     SkFont f = x.text.inter(600, fs);
     if (const float w = utf8::width(f, s), room = n.r.width() - 3 - (on || more ? 11 : 2); w > room) f = x.text.inter(600, fs *= room / w);
-    if (on) c->drawRoundRect(n.r, 4, 4, fillP(kAmber));
-    const SkColor k = on ? 0xff1a1406 : ink;
+    if (on) c->drawRoundRect(n.r, std::min(th.radius + 1, 4.f), std::min(th.radius + 1, 4.f), fillP(th.accentFill));
+    const SkColor k = on ? th.onAccent : ink;
     utf8::draw(c, s, n.r.left() + 3, n.r.centerY() + fs * 0.36f, f, fillP(k));
     if (on || more) chevron(c, n.r.right() - 6, n.r.centerY(), 1.4f, withAlpha(k, 0.8f));
   }
@@ -280,14 +280,13 @@ void PrCanvas::drawVelBars(SkCanvas* c, const Ctx& x, bool bright) {
       const float ty = b.y + 11;
       if (b.w < 30 || base - b.y < 14 || std::any_of(txt.begin(), txt.end(), [&](SkPoint q) { return std::fabs(q.x() - b.x) < 30 && std::fabs(q.y() - ty) < 11; })) continue;
       txt.push_back({b.x, ty});
-      utf8::draw(c, fR->laneText(b.v), b.x + 4, ty, x.text.inter(500, 9), fillP(b.sel ? K.lamp : K.text));
+      textAt(c, x, fR->laneText(b.v), b.x + 4, ty, 9, b.sel ? K.lamp : K.text, true);
     }
   } else if ((fG == G::VelLane || fG == G::Ribbon) && fMoved && fLaneAt >= 0 && fLaneAt < (int)N.size()) {  // the dragged one says its value, quietly
     const pr::Note& n = N[(size_t)fLaneAt];
     const std::string s = fR->laneText(fR->laneVal(n));
-    const SkFont f = x.text.inter(500, 9);
-    const float w = utf8::width(f, s), y = laneY(fR->laneVal(n));
-    utf8::draw(c, s, std::clamp(xOf(n.s) + 5, KEYW + 2, W - w - 3), y - gridBottom() > 18 ? y - 5 : y + 12, f, fillP(withAlpha(K.text, 0.8f)));
+    const float w = textW(x, s, 9, true), y = laneY(fR->laneVal(n));
+    textAt(c, x, s, std::clamp(xOf(n.s) + 5, KEYW + 2, W - w - 3), y - gridBottom() > 18 ? y - 5 : y + 12, 9, withAlpha(K.text, 0.8f), true);
   }
 }
 

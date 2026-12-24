@@ -448,7 +448,7 @@ class PianoRoll : public View {
   static std::vector<std::string> hintWords(const std::string& hint);  // its parts, with this computer's key names
   std::string selText() const;               // "3 notes · C6 … F6 · 3.1.1"
   bool hiddenOn() const;                     // something in More is on
-  void openFx(int win);                      // opens or closes a window of NOTE TOOLS; -1 = Generate
+  void openFx(int win);                      // opens or closes a window of Note tools; -1 = Generate
   static const char* winName(int win);
   static const char* winTip(int win);
   void openNumbers();
@@ -549,7 +549,7 @@ class PianoRoll : public View {
   void waveRun();
   void loadLane();
   void refreshQuant();
-  View* fxAnchor(int win) const;             // where a window of NOTE TOOLS opens: its key, or More while that is folded
+  View* fxAnchor(int win) const;             // where a window of Note tools opens: its key, or More while that is folded
   QuantEdit fQuant{this};
   View* fWin[kWins] = {};
   std::string fLiveLabel;

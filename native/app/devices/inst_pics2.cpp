@@ -23,7 +23,7 @@ void card(SkCanvas* c, const PicArgs& a, SkRect r, SkColor col, const char* name
   c->drawRect(r, down(r.top(), r.bottom(), withAlpha(col, .035f), 0));
   for (int i = 1; i < 8; ++i) vline(c, r.left() + r.width() * i / 8, r.top(), r.bottom(), stroke(white(.04f), 1));
   hline(c, r.centerY(), r.left(), r.right(), stroke(white(.04f), 1));
-  text(c, a, name, r.left() + 6, r.top() + 11, col, 8.5f, 0, true);
+  text(c, a, name, r.left() + 6, r.top() + 11, col, 9.5f, 0, true);
   if (!sub.empty()) text(c, a, sub, r.right() - right, r.top() + 11, white(.45f), 8.5f, 2);
 }
 void glow(SkCanvas* c, const SkPath& p, SkColor col, float w) {  // a line with a soft edge, without a blur
@@ -254,7 +254,7 @@ void envMove(SkCanvas* c, const PicArgs& a, SkRect q) {  // where each note is o
 void envPaint(SkCanvas* c, const PicArgs& a, SkRect q) {
   V v{a.d, a.s};
   Env P(v, q);
-  card(c, a, q, kYellow, "AMP", "A" + msText(P.a) + " D" + msText(P.d) + " S" + pct(P.s * 100) + " R" + msText(P.r), kTwin);
+  card(c, a, q, kYellow, "Amp", "A" + msText(P.a) + " D" + msText(P.d) + " S" + pct(P.s * 100) + " R" + msText(P.r), kTwin);
   SkPathBuilder p;
   p.moveTo(P.x0, P.yb).cubicTo(P.x0 + (P.ax - P.x0) * .6f, P.yb, P.ax - (P.ax - P.x0) * .1f, P.yt, P.ax, P.yt)
       .cubicTo(P.ax + (P.dx - P.ax) * .15f, P.sy, P.ax + (P.dx - P.ax) * .4f, P.sy, P.dx, P.sy).lineTo(P.sx, P.sy)
@@ -305,7 +305,7 @@ void plantPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     const SkColor col = k ? kPink : kCyan;
     const double lv = k ? morph : 1 - morph;
     const std::string wv = v.text(k ? "w2" : "w1", "sawtooth");
-    card(c, a, r, col, k ? "OSC B" : "OSC A", (wv == "sawtooth" ? "saw" : wv) + "  " + pct(lv * 100));
+    card(c, a, r, col, k ? "Osc B" : "Osc A", (wv == "sawtooth" ? "saw" : wv) + "  " + pct(lv * 100));
     const float A = r.height() * .3f * (.25f + .75f * (float)lv), yc = r.top() + r.height() * .58f;
     for (int u = nv - 1; u >= 0; --u) {
       const double off = nv == 1 ? 0 : (u / (nv - 1.) * 2 - 1) * det / 60 * .12;
@@ -320,7 +320,7 @@ void plantPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     c->drawRect(SkRect::MakeLTRB(r.right() - 4, r.bottom() - (r.height() - 16) * (float)lv, r.right() - 1, r.bottom()), fill(withAlpha(col, .85f)));
   }
   {
-    card(c, a, G.f, kGreen, "FILTER", hzText(cut) + " · Q " + fmt("%.1f", res));
+    card(c, a, G.f, kGreen, "Filter", hzText(cut) + " · Q " + fmt("%.1f", res));
     c->save();
     c->clipRect(G.f);
     auto line = [&](double fc) {
@@ -342,7 +342,7 @@ void plantPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   }
   {
     const double rate = v("lfo", .3), amt = v("lamt", 15);
-    card(c, a, G.l, kViolet, "LFO > TONE", fmt("%.2f Hz · ", rate) + pct(amt));
+    card(c, a, G.l, kViolet, "LFO to tone", fmt("%.2f Hz · ", rate) + pct(amt));
     SkPathBuilder p;
     const float yc = G.l.top() + G.l.height() * .62f, A = (float)amt / 100 * G.l.height() * .3f;
     for (float x = 0; x <= G.l.width(); x += 1.5f) {
@@ -489,7 +489,7 @@ void samplerPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
       const double r = std::fmod(std::fabs(std::sin(i * 12.9898 + 4.1) * 43758.5453), 1.);
       c->drawCircle((float)clampd(x + (r - .5) * sw, G.x(0), G.x(1)), G.w.height() * (.18f + std::fmod(i * .37f, .66f)), 1.5f + (float)v("size", .09) * 14, fill(withAlpha(0xff8fe3ff, .35f + .4f * (float)r)));
     }
-    text(c, a, "position · spray", 8, 12, kCyan, 9, 0, true);
+    text(c, a, "Position · spray", 8, 12, kCyan, 9, 0, true);
   } else {
     const float x0 = G.x(std::min(v("start", 0), v("end", 1))), x1 = G.x(std::max(v("start", 0), v("end", 1)));
     c->drawRect(SkRect::MakeLTRB(0, 0, x0, G.w.height()), fill(0x8c000000));
@@ -614,7 +614,7 @@ void wavePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   if (!a.under) glow(c, wavePath(now, rx, G.H0 + 28, rw, 24).detach(), kCyan, 2);
   const float top = G.H0 + 64, room = G.Hb - top - 14;
   c->drawRect(SkRect::MakeLTRB(rx + .5f, top + .5f, rx + rw, G.Hb), stroke(white(.1f), 1));
-  text(c, a, "HARMONICS", rx + 3, top + 10, white(.35f), 8);
+  text(c, a, "Harmonics", rx + 3, top + 10, white(.35f), 9);
   for (int n = 1; n <= 28; ++n) {
     const float A = std::fabs(T.a[i0][n]) * (1 - fr) + std::fabs(T.a[i1][n]) * fr, hh = std::min(1.f, A * 2.6f) * room;
     const float hsv[3] = {200.f + n * 3, .65f, .9f};
