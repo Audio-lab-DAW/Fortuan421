@@ -333,6 +333,9 @@ static DeviceDef readDef(const Json& j, bool inst) {
       if (auto* v = x.find("v"); v && v->find("steps") && v->find("steps")->type == Json::Arr)
         for (auto& s : v->find("steps")->a)
           if (s.find("v") && q.steps.size() < 16) q.steps.push_back(Step{s.find("v")->num(), s.find("tr") ? (int)s.find("tr")->num() : 0});
+      if (auto* v = x.find("v"); v && d.type == "shaper" && v->find("pts") && v->find("pts")->type == Json::Arr)
+        for (auto& s : v->find("pts")->a)
+          if (s.find("x") && s.find("y")) q.shape.push_back({s.find("x")->num(), s.find("y")->num(), s.find("c") ? s.find("c")->num() : 0});
       if (auto* v = x.find("v"))
         for (auto& [k, val] : v->o) {
           if (val.type == Json::Num) q.num[k] = val.n;
@@ -510,6 +513,7 @@ DeviceState DeviceState::fresh(const DeviceDef& d, const std::string& id) {
     s.s["an"] = "post";
   }
   if (d.type == "arp") s.steps.assign(16, Step());
+  if (d.type == "shaper" && !d.inst) s.shape = {{0, 0, 0}, {.5, 1, 0}, {1, 0, 0}};  // up and down once a cycle, until one is drawn
   return s;
 }
 
@@ -555,7 +559,7 @@ void DeviceState::read(const DeviceDef& d, const fm::Value& o, std::string_view 
 }
 
 bool DeviceState::same(const DeviceState& o) const {
-  if (pad != o.pad || (pad >= 0 && on != o.on) || v != o.v || s != o.s || curves != o.curves || nest.size() != o.nest.size()) return false;
+  if (pad != o.pad || (pad >= 0 && on != o.on) || v != o.v || s != o.s || curves != o.curves || shape != o.shape || nest.size() != o.nest.size()) return false;
   for (auto a = nest.begin(), b = o.nest.begin(); a != nest.end(); ++a, ++b)
     if (a->first != b->first || !a->second.sameNode(b->second)) return false;
   return true;
@@ -582,6 +586,7 @@ void DeviceState::apply(const DeviceDef& d, const Preset& p) {
   for (auto& [k, x] : p.text) s[k] = x;
   if (p.hasBands) bands = p.bands;
   if (!p.steps.empty()) for (size_t i = 0; i < steps.size(); ++i) steps[i] = p.steps[i % p.steps.size()];
+  if (p.shape.size() >= 2) shape = p.shape;
   curves.clear();  // a preset forgets what was drawn (Kick designer, Fractal)
   if (type == "crk") {
     if (s.count("fd") && !p.text.count("fd")) s["fd"].clear();

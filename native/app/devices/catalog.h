@@ -88,6 +88,7 @@ struct Preset {
   std::vector<Band> bands;  // Pro EQ presets
   bool hasBands = false;
   std::vector<Step> steps;  // Arpeggiator presets
+  std::vector<std::array<double, 3>> shape;  // LFO Shaper presets: the curve (DeviceState::shape)
   fm::Value full;           // an instrument's preset: its settings as the song keeps them (drum pads, Grid patch...)
 };
 
@@ -171,6 +172,9 @@ struct DeviceState {
   std::vector<Band> bands;  // Pro EQ
   std::map<std::string, std::string> eqs;  // Pro EQ: how its spectrum is drawn (EqDisplay, eq.h)
   std::vector<Step> steps;  // Arpeggiator: always 16
+  // LFO Shaper: its drawn curve over one cycle, points {x 0..1, y 0..1, bend -1..1 of the piece after it} (the song's
+  // p.pts). Empty: no curve, the sound goes through as it is (a song saved before the app could draw one)
+  std::vector<std::array<double, 3>> shape;
   std::map<std::string, std::vector<std::pair<double, double>>> curves;  // Kick designer: drawn pitch "pc" and level "ac"
   std::map<std::string, fm::Value> nest;  // an instrument's parts that are no number or text (pads, vp, g, loop)
   std::set<std::string> bools;            // keys the song keeps as true / false

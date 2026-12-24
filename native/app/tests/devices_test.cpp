@@ -586,6 +586,7 @@ int main(int argc, char** argv) {
           for (SkPoint by : {SkPoint{-25, 0}, SkPoint{25, 0}, SkPoint{0, -25}, SkPoint{0, 25}}) {
             DeviceState s = s0;
             h.set(s, {h.x + by.x(), h.y + by.y()}, by);
+            if (!h.part.empty() && s.shape != s0.shape) moved = true;  // the LFO Shaper's points move its curve, not a number
             for (auto& k : h.keys) {
               const ParamDef* q = fx.param(k);
               if (!q) continue;
@@ -599,6 +600,38 @@ int main(int argc, char** argv) {
       }
       std::printf("     %d effect pictures of their own, %d grab points\n", pics, grabs);
       check(pics >= 8 && dead == 0 && out == 0, "effect pictures: every grab point moves its value and stays in range");
+    }
+    {  // the LFO Shaper's curve: a new device has one, a preset brings its own, the song keeps it, and a song without one stays so
+      const DeviceDef* sh = Catalog::get().fx("shaper");
+      const fm::Value made = sh ? newFx(*sh, "s1") : fm::Value();
+      check(made.get("p").get("pts").size() == 3, "LFO Shaper: a new one has a curve the engine can play");
+      const Preset* gate = nullptr;
+      if (sh) for (auto& q : sh->presets) if (q.id == "g4") gate = &q;
+      const fm::Value preset = gate ? newDevice(*sh, "s2", *gate) : fm::Value();
+      check(gate && gate->shape.size() >= 16 && preset.get("p").get("pts").size() == gate->shape.size(), "LFO Shaper: a preset brings its own curve");
+      auto shaperOf = [](const fm::Value& fx) {
+        fm::ObjBuilder t;
+        t.set(fm::key("fx"), fm::makeArr(std::vector<fm::Value>{fx}));
+        for (auto& st : devicesOfTrack(t.build())) if (st.type == "shaper") return st;
+        return DeviceState();
+      };
+      const DeviceState back = shaperOf(preset);
+      check(gate && back.shape == gate->shape && fxValue(preset, back).get("p").get("pts").size() == gate->shape.size(), "LFO Shaper: the curve comes back from the song as it went in");
+      const fm::Value bare = fm::objWith(made, fm::key("p"), fm::objWithout(made.get("p"), fm::key("pts")));
+      const DeviceState none = shaperOf(bare);
+      check(none.type == "shaper" && none.shape.empty() && !fxValue(bare, none).get("p").find("pts"), "LFO Shaper: a song saved without a curve keeps none, so it sounds as it did");
+      const InstPic* ip = fxPic("shaper");
+      DeviceState e = sh ? DeviceState::fresh(*sh, "s3") : DeviceState();
+      std::vector<std::string> keys;
+      const SkSize z = SkSize::Make(ip ? ip->width : 236, 216);
+      const bool added = ip && ip->twice && ip->twice(*sh, e, z, {70, 150}, keys);
+      check(added && e.shape.size() == 4 && keys == std::vector<std::string>{"pts"}, "LFO Shaper: a double-click sets a new point");
+      std::vector<PicHandle> hs;
+      if (ip) ip->handles(*sh, e, z, PicUi{}, hs);
+      const bool parts = !hs.empty() && std::all_of(hs.begin(), hs.end(), [](const PicHandle& h) { return h.part == "pts"; });
+      keys.clear();
+      const bool gone = ip && ip->twice && ip->twice(*sh, e, z, {70, 150}, keys);
+      check(parts && gone && e.shape.size() == 3, "LFO Shaper: every point is a grab point of the curve, and a double-click on one takes it away");
     }
     r.png(out + "/comp-touched.png", SkIRect::MakeWH(1200, 260));
     // header buttons: power, Map, fold, remove

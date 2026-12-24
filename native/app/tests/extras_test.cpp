@@ -169,6 +169,40 @@ void seed(const std::string& json, const std::string& file) {
   check(s.openValue(v, "Extras") && s.save(file, err), "the test song saves " + err);
 }
 
+// the LFO Shaper's curve is drawn on its picture and goes to the song (p.pts, what the engine plays)
+void testShaperCurve(const std::string& out) {
+  fs::remove_all(out + "/state");
+  fs::create_directories(out + "/state");
+  seed(R"({"bpm":120,"master":0,"tracks":[{"id":"ta","name":"Saw","kind":"inst","color":"#7a8bff","vol":0.8,"pan":0,"inst":{"preset":"saw"},"sends":{},"lanes":[],"clips":[],"fx":[{"id":"sh","type":"shaper","on":true,"p":{}}]}]})",
+       out + "/shaper0.421");
+  App a(out, out + "/shaper0.421", 1400);
+  a.app->arrangement()->selectTrack(0);
+  a.settle();
+  auto* G = a.dock()->chain()->panel("sh")->picture();
+  const SkRect w = G->winRect();
+  const float kx = w.width() / G->bounds().width(), ky = w.height() / G->bounds().height();
+  auto at = [&](float x, float y) { return SkPoint{w.left() + x * kx, w.top() + y * ky}; };
+  auto pts = [&] { return a.param(0, 0, "pts"); };
+  check(G->handles().empty() && pts().size() == 0, "LFO Shaper: a song saved without a curve opens without one");
+  const SkPoint mid = at(G->bounds().width() / 2, 60);
+  a.app->pointer({PointerEvent::Move, mid.x(), mid.y()});
+  a.app->pointer({PointerEvent::Down, mid.x(), mid.y(), 0, 2, 0});
+  a.app->pointer({PointerEvent::Up, mid.x(), mid.y(), 0, 2, 0});
+  a.settle(0.3);
+  check(pts().size() == 3 && G->handles().size() >= 3, "LFO Shaper: a double-click starts a curve, and the song has it");
+  SkPoint dot{0, 0};
+  for (auto& h : G->handles()) if (h.id == "p1") dot = at(h.x, h.y);
+  const double y0 = pts().at(1).get("y").num();
+  a.app->pointer({PointerEvent::Move, dot.x(), dot.y()});
+  a.app->pointer({PointerEvent::Down, dot.x(), dot.y(), 0, 1, 0});
+  for (int i = 1; i <= 5; ++i) { a.app->pointer({PointerEvent::Move, dot.x(), dot.y() + 40 * ky * i / 5, 0, 1, 0}); a.frame(); }
+  check(pts().at(1).get("y").num() == y0, "LFO Shaper: while a point is held only the picture follows");
+  a.app->pointer({PointerEvent::Up, dot.x(), dot.y() + 40 * ky, 0, 1, 0});
+  a.settle(0.3);
+  check(dot.x() > 0 && pts().at(1).get("y").num() < y0 - .1, "LFO Shaper: a point dragged down lowers the curve in the song once it is let go");
+  a.png("shaper-curve.png");
+}
+
 // the picture button's menu: Hover reveal and On the picture
 void testPictureControls(const std::string& out) {
   std::string err;
@@ -1542,6 +1576,7 @@ int main(int argc, char** argv) {
   }
   if (pictures) {
     testPictureControls(out);
+    testShaperCurve(out);
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;
   }
@@ -2600,6 +2635,7 @@ int main(int argc, char** argv) {
     check(b.open(out + "/vmap.421", err) && song::isVm(b.value().get("tracks").at(0).get("mods").at(0)), "and opens again with it " + err);
   }
   if (gEngine <= 0) testPictureControls(out);
+  if (gEngine <= 0) testShaperCurve(out);
   // ---- an own preset of a Sampler keeps its sample, for every song
   if (gEngine <= 0) {
     fs::remove_all(out + "/state");

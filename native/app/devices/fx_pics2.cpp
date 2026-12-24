@@ -27,7 +27,9 @@
 //   Vocoder          the voice's shape and the bands that carry it
 //   Drum Bus         what the bus adds over the frequencies: body, crunch, boom, and where the top is cut
 //   Prism            how much later each frequency arrives
+//   LFO Shaper       its curve, to draw: points to move, rings that bend a piece, a double-click for a new point
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 
@@ -1693,6 +1695,136 @@ void prismHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicU
   o.push_back(h);
 }
 
+// ================================================================================================= LFO Shaper
+// The curve itself, one cycle wide, as the engine reads it (dev_lfosh.h, shEval): straight pieces between the points,
+// each bent by its own amount, rounded when Smooth segments is on. Every point is a grab point; a ring in the middle
+// of a piece bends it; a double-click sets a new point or takes one away. The top of the picture is the sound left
+// alone, and the bottom is as far as the Depth reaches.
+using Shape = std::vector<std::array<double, 3>>;
+
+double shapeAt(const Shape& P, bool smooth, double x) {
+  const size_t n = P.size();
+  if (n < 2) return 1;
+  size_t i = 0;
+  while (i + 2 < n && P[i + 1][0] <= x) ++i;
+  const auto& a = P[i];
+  const auto& b = P[std::min(n - 1, i + 1)];
+  double t = clampd((x - a[0]) / std::max(1e-6, b[0] - a[0]), 0, 1);
+  if (smooth) t = (1 - std::cos(3.14159265358979323846 * t)) / 2;
+  t = a[2] >= 0 ? std::pow(t, 1 + a[2] * 3) : 1 - std::pow(1 - t, 1 - a[2] * 3);
+  return a[1] + (b[1] - a[1]) * t;
+}
+
+struct ShapeGeo {
+  float L, R, T, B;
+  explicit ShapeGeo(SkSize z) { L = 10; R = z.width() - 10; T = 28; B = z.height() - 14; }
+  float x(double u) const { return L + (R - L) * (float)clampd(u, 0, 1); }
+  float y(double v) const { return B - (B - T) * (float)clampd(v, 0, 1); }
+  double u(float px) const { return clampd((px - L) / (R - L), 0, 1); }
+  double v(float py) const { return clampd((B - py) / (B - T), 0, 1); }
+};
+
+bool shapeSmooth(const V& v) { const std::string s = v.text("smooth", ""); return s == "1" || s == "true"; }
+
+void shapePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  V v{a.d, a.s};
+  ShapeGeo g(z);
+  const Shape& P = a.s.shape;
+  const bool smooth = shapeSmooth(v);
+  for (int i = 0; i <= 16; ++i) vline(c, g.x(i / 16.), g.T, g.B, stroke(white(i % 4 ? .035f : .09f), 1));
+  hline(c, g.T, g.L, g.R, stroke(white(.14f), 1, true, 2, 3));
+  hline(c, g.B, g.L, g.R, stroke(white(.12f), 1));
+  const double depth = clampd(v("depth", 100), 0, 100), phase = clampd(v("phase", 0), 0, 100) / 100;
+  const std::string tgt = v.text("tgt", "vol");
+  const float w = text(c, a, "CURVE", g.L, 13, a.col, 8.5f, 0, true);
+  std::string what = tgt == "filter" ? "filter, down to " + hzText(v("fbase", 16000) * std::pow(2., -6 * depth / 100))
+                     : tgt == "pan" ? "pan, " + pct(depth) + " each way" : "volume, down to " + pct(100 - depth);
+  if (P.size() < 2) {
+    text(c, a, "none yet", g.L + w + 6, 13, white(.5f), 9);
+    text(c, a, "double-click to set a point", (g.L + g.R) / 2, (g.T + g.B) / 2, white(.4f), 9, 1);
+    return;
+  }
+  text(c, a, what, g.L + w + 6, 13, white(.5f), 9);
+  SkPathBuilder p;
+  p.moveTo(g.x(0), g.y(shapeAt(P, smooth, 0)));
+  const int steps = (int)(g.R - g.L);
+  size_t next = 0;
+  for (int i = 1; i <= steps; ++i) {
+    const double u = (double)i / steps;
+    for (; next < P.size() && P[next][0] <= u; ++next) {  // through every point itself, so that a step stays upright
+      if (next + 1 < P.size() && P[next][0] > 0) p.lineTo(g.x(P[next][0]), g.y(shapeAt(P, smooth, std::max(0., P[next][0] - 1e-7))));
+      p.lineTo(g.x(P[next][0]), g.y(P[next][1]));
+    }
+    p.lineTo(g.x(u), g.y(shapeAt(P, smooth, std::min(u, 1 - 1e-9))));
+  }
+  area(c, p, g.L, g.R, g.B, down(g.T, g.B, withAlpha(a.col, .3f), withAlpha(a.col, .03f)), stroke(a.col, 2));
+  if (phase > 0) {  // where the song's bar starts in the curve
+    vline(c, g.x(phase), g.T, g.B, stroke(withAlpha(kAmber, .7f), 1, true, 3, 3));
+    text(c, a, "start", g.x(phase) + 3, g.B - 4, withAlpha(kAmber, .8f), 8);
+  }
+}
+
+void shapeHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
+  V v{d, s};
+  const ShapeGeo g(z);
+  const Shape& P = s.shape;
+  const size_t n = P.size();
+  if (n < 2 || n > 160) return;
+  const bool smooth = shapeSmooth(v);
+  for (size_t i = 0; i < n; ++i) {
+    const double from = i ? P[i - 1][0] : 0, to = i + 1 < n ? P[i + 1][0] : 1;
+    PicHandle h = handle("p" + std::to_string(i), g.x(P[i][0]), g.y(P[i][1]), d.color, pct(P[i][1] * 100) + fmt(" at %.0f%% of the cycle", P[i][0] * 100), {},
+                         [i, g, from, to](DeviceState& s, SkPoint p, SkPoint) {
+                           if (i >= s.shape.size()) return;
+                           double x = clampd(g.u(p.x()), from, to), y = g.v(p.y());
+                           const double grid = std::round(x * 16) / 16;  // the sixteenths hold a point that comes close
+                           if (std::fabs(x - grid) * (g.R - g.L) < 4 && grid >= from && grid <= to) x = grid;
+                           s.shape[i][0] = x;
+                           s.shape[i][1] = y < .03 ? 0 : y > .97 ? 1 : y;
+                         });
+    h.part = "pts";
+    h.reach = n > 40 ? 5 : 8;
+    o.push_back(h);
+  }
+  if (n > 24) return;
+  for (size_t i = 0; i + 1 < n; ++i) {  // a ring in the middle of a piece bends it
+    const double x0 = P[i][0], x1 = P[i + 1][0], rise = P[i + 1][1] - P[i][1];
+    if (g.x(x1) - g.x(x0) < 18 || std::fabs(rise) < .05) continue;
+    const double mid = (x0 + x1) / 2, bend = P[i][2], dir = rise < 0 ? 1 : -1;
+    PicHandle h = handle("b" + std::to_string(i), g.x(mid), g.y(shapeAt(P, smooth, mid)), kSoft, fmt("Bend %+.0f%%", bend * 100), {},
+                         [i, bend, dir](DeviceState& s, SkPoint, SkPoint mv) {  // towards the piece's start is a later turn
+                           if (i < s.shape.size()) s.shape[i][2] = clampd(bend - mv.y() * .012 * dir, -1, 1);
+                         });
+    h.look = PicHandle::Ring;
+    h.reach = 7;
+    h.part = "pts";
+    o.push_back(h);
+  }
+}
+
+// a double-click: on a point it goes (two stay), elsewhere a new one stands there
+bool shapeTwice(const DeviceDef&, DeviceState& s, SkSize z, SkPoint p, std::vector<std::string>& keys) {
+  const ShapeGeo g(z);
+  if (p.x() < g.L - 6 || p.x() > g.R + 6 || p.y() < g.T - 6 || p.y() > g.B + 6) return false;
+  Shape& P = s.shape;
+  for (size_t i = 0; i < P.size(); ++i) {
+    const float dx = g.x(P[i][0]) - p.x(), dy = g.y(P[i][1]) - p.y();
+    if (dx * dx + dy * dy > 64) continue;
+    if (P.size() <= 2) return false;
+    P.erase(P.begin() + (long)i);
+    keys.push_back("pts");
+    return true;
+  }
+  if (P.size() >= 512) return false;
+  if (P.size() < 2) P = {{0, 1, 0}, {1, 1, 0}};  // no curve yet: the sound left alone, and the new point in it
+  const double x = g.u(p.x()), y = g.v(p.y());
+  size_t at = 0;
+  while (at < P.size() && P[at][0] <= x) ++at;
+  P.insert(P.begin() + (long)at, {x, y < .03 ? 0 : y > .97 ? 1 : y, 0});
+  keys.push_back("pts");
+  return true;
+}
+
 }  // namespace
 
 void moreFxPics(std::map<std::string, InstPic>& o) {
@@ -1732,6 +1864,9 @@ void moreFxPics(std::map<std::string, InstPic>& o) {
   add("vocoder", 236, vocPaint, vocHandles);
   add("dbus", 236, busPaint, busHandles);
   add("prism", 236, prismPaint, prismHandles);
+  InstPic curve{236, shapePaint, shapeHandles};  // an editor: a press beside a point takes nothing along
+  curve.twice = shapeTwice;
+  o["shaper"] = curve;
 }
 
 }  // namespace fn::dev
