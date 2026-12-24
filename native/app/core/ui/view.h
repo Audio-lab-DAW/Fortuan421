@@ -407,6 +407,9 @@ class Window {
   sk_sp<SkPicture> picture(View* v);  // how v looks now, in device pixels (v.outset around it), for an animation after it is gone
   bool drawingAll() const { return fDrawAll; }  // this draw paints the whole window
 
+  // benchmark B1: every redraw a view asks for, as it asks (the report names who made the screen change); null = nobody listens
+  std::function<void(const View*, const SkRect&)> onInvalid;
+
   // ---- used by View
   void invalidateFrom(const View* v, const SkRect& r);
   void invalidateWin(const SkRect& r);

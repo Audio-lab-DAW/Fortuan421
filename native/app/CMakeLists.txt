@@ -377,6 +377,12 @@ if(NOT EMSCRIPTEN)
   # task NBM: the benchmark B1 run on the test clock (songs from bench/b1)
   add_executable(fortuan_native_bench_test tests/bench_test.cpp)
   target_link_libraries(fortuan_native_bench_test PRIVATE fn_core)
+  # --gpu 1: the benchmark on Skia's GPU backend without a display (docs/native-ui/benchmark.md, "The GPU backend on Linux")
+  option(FN_BENCH_GL "bench test: --gpu 1 draws with Skia's GPU backend over EGL" OFF)
+  if(FN_BENCH_GL)
+    target_compile_definitions(fortuan_native_bench_test PRIVATE FN_BENCH_GL)
+    target_link_libraries(fortuan_native_bench_test PRIVATE -Wl,--no-as-needed EGL GL -Wl,--as-needed)  # Skia is static and comes later in the line
+  endif()
   if(FN_ENGINE)  # task SPB: --engine 1 measures with the real 421Thalamus
     target_link_libraries(fortuan_native_bench_test PRIVATE fn_engine_check)
   endif()

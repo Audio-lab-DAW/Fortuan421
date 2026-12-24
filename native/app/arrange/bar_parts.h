@@ -43,6 +43,7 @@ class BottomBar : public View {
 
  private:
   float wantLeft() const;  // the left gap's width that puts the middle island in the middle of the window
+  bool leftOff() const;    // the left gap is not where it should be
   float fLeft = -1;
 };
 

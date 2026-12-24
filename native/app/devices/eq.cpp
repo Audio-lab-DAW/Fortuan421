@@ -7,6 +7,7 @@
 
 #include "core/text.h"
 #include "core/ui/theme.h"
+#include "arrange/polyline.h"
 #include "devices/pictures.h"
 #include "core/safe_text.h"
 #include "include/core/SkCanvas.h"
@@ -382,42 +383,55 @@ void EqGraph::draw(SkCanvas* c, const SkRect& in, const PicArgs& a) {
     return std::clamp(in.bottom() - (float)(v + d.tilt * std::log2(hz / 1000) + d.range) * in.height() / (d.range - 6), in.top(), in.bottom());
   };
   if (mode != "off" && fLast >= 0) {
-    auto path = [&](const Curve& v, bool close) {
-      SkPathBuilder pb;
-      bool first = true, over = false;
-      float last = in.left();
+    // Every curve here is a band of triangles and every shape under one a fan to the bottom line (arrange/polyline.h),
+    // not a path: with sound running this picture is drawn 30 times a second, and its stroked and filled paths were most
+    // of what the picture cost the UI thread (benchmark B1, 24 Dec 2026).
+    auto points = [&](const Curve& v) {
+      std::vector<SkPoint> o;
+      bool over = false;
       for (int i = 0; i < P; ++i) {
         const double hz = pointHz(i);
         if (hz < 19 || hz > 20600) continue;
         const float x = in.left() + in.width() * (float)(std::log(hz / 20) / std::log(1000.0));
         const float y = specY(v[i], hz);
         if (y < in.bottom() - .5f) over = true;
-        if (first) { if (close) { pb.moveTo(x, in.bottom()); pb.lineTo(x, y); } else pb.moveTo(x, y); first = false; }
-        else pb.lineTo(x, y);
-        last = x;
+        o.push_back({x, y});
       }
-      if (close) { pb.lineTo(last, in.bottom()); pb.close(); }
-      return std::make_pair(pb.detach(), over);
+      return std::make_pair(std::move(o), over);
+    };
+    // the outline of the shape: the curve, down to the bottom line at both ends and along it
+    auto outline = [&](std::vector<SkPoint> o) {
+      if (o.empty()) return o;
+      const float x0 = o.front().x(), x1 = o.back().x();
+      o.insert(o.begin(), {x0, in.bottom()});
+      o.push_back({x1, in.bottom()});
+      o.push_back({x0, in.bottom()});
+      return o;
     };
     const bool both = mode == "prepost";
     if (both) {
-      auto [p, over] = path(fPre.now, true);
-      if (over) { fShows = true; c->drawPath(p, fill(0x33969baa)); c->drawPath(p, stroke(0x52bec3d2, .5f)); }
+      auto [p, over] = points(fPre.now);
+      if (over) {
+        fShows = true;
+        ui::areaUnder(c, p.data(), p.size(), in.bottom(), [](float) { return (SkColor)0x33969baa; });
+        ui::polyline(c, outline(p), .5f, 0x52bec3d2);
+      }
     }
-    auto [p, over] = path(fPost.now, true);
+    auto [p, over] = points(fPost.now);
     if (over) {
       fShows = true;
-      const SkPoint at[2] = {{0, in.top()}, {0, in.bottom()}};
-      const SkColor cs[2] = {SkColorSetARGB(both ? 71 : 120, 76, 201, 240), SkColorSetARGB(14, 76, 141, 255)};
-      SkPaint g;
-      g.setAntiAlias(true);
-      g.setShader(SkGradientShader::MakeLinear(at, cs, nullptr, 2, SkTileMode::kClamp));
-      c->drawPath(p, g);
-      c->drawPath(p, stroke(0xd296d7ff, 1.1f));
+      const SkColor top = SkColorSetARGB(both ? 71 : 120, 76, 201, 240), low = SkColorSetARGB(14, 76, 141, 255);
+      auto mix = [&](float y) {  // the up-down gradient of before, from the picture's top to its bottom
+        const float t = std::clamp((y - in.top()) / std::max(1.f, in.height()), 0.f, 1.f);
+        auto m = [t](U8CPU a, U8CPU b) { return (U8CPU)std::lround(a + (b - (float)a) * t); };
+        return SkColorSetARGB(m(SkColorGetA(top), SkColorGetA(low)), m(SkColorGetR(top), SkColorGetR(low)), m(SkColorGetG(top), SkColorGetG(low)), m(SkColorGetB(top), SkColorGetB(low)));
+      };
+      ui::areaUnder(c, p.data(), p.size(), in.bottom(), mix);
+      ui::polyline(c, outline(p), 1.1f, 0xd296d7ff);
     }
     if (fPeakOn) {
-      auto [k, up] = path(fPeak, false);
-      if (up) { fShows = true; c->drawPath(k, stroke(0xbfffd68c, .8f)); }
+      auto [k, up] = points(fPeak);
+      if (up) { fShows = true; ui::polyline(c, k, .8f, 0xbfffd68c); }
     }
   }
 
@@ -425,48 +439,43 @@ void EqGraph::draw(SkCanvas* c, const SkRect& in, const PicArgs& a) {
   const int n = (int)fSum.size();
   auto xOf = [&](int k) { return in.left() + in.width() * k / (n - 1); };
   auto line = [&](const std::vector<float>& v, float add) {
-    SkPathBuilder pb;
-    for (int k = 0; k < n; ++k) k ? pb.lineTo(xOf(k), eqmap::yFree(in, v[k] + add, H)) : pb.moveTo(xOf(k), eqmap::yFree(in, v[k] + add, H));
-    return pb;
-  };
-  auto area = [&](SkPathBuilder pb) {
-    pb.lineTo(in.right(), zero);
-    pb.lineTo(in.left(), zero);
-    pb.close();
-    return pb.detach();
+    std::vector<SkPoint> o((size_t)std::max(n, 0));
+    for (int k = 0; k < n; ++k) o[(size_t)k] = {xOf(k), eqmap::yFree(in, v[k] + add, H)};
+    return o;
   };
   for (int pass = 0; pass < 2; ++pass)  // the ones in hand over the others
     for (int i = 0; i < (int)fBand.size(); ++i) {
       const bool hot = sel.count(i) || hover == i;
       if (fBand[i].empty() || hot != (pass == 1)) continue;
       const SkColor col = eqmap::bandColor(i);
-      SkPathBuilder pb = line(fBand[i], 0);
-      const SkPath curve = pb.snapshot();
-      if (hot || !lean) c->drawPath(area(pb), fill(withAlpha(col, hot ? .26f : .1f)));
-      c->drawPath(curve, stroke(withAlpha(col, hot ? .95f : .45f), hot ? 1.5f : 1));
+      const std::vector<SkPoint> curve = line(fBand[i], 0);
+      if (hot || !lean) ui::areaUnder(c, curve.data(), curve.size(), zero, [&](float) { return withAlpha(col, hot ? .26f : .1f); });
+      ui::polyline(c, curve, hot ? 1.5f : 1, withAlpha(col, hot ? .95f : .45f));
       if (!fDyn[i].empty()) {  // a reacting band: where it goes, dashed
         SkPaint away = stroke(withAlpha(col, hot ? .8f : .45f), 1);
         const float dash[2] = {3, 3};
         away.setPathEffect(SkDashPathEffect::Make(dash, 0));
-        c->drawPath(line(fDyn[i], 0).detach(), away);
+        SkPathBuilder pb;
+        const std::vector<SkPoint> dyn = line(fDyn[i], 0);
+        for (size_t k = 0; k < dyn.size(); ++k) k ? pb.lineTo(dyn[k]) : pb.moveTo(dyn[k]);
+        c->drawPath(pb.detach(), away);
       }
     }
   // the sum with the output gain: what the sound gets
   const float out = (float)(s.get(a.d, "out"));
   {
-    SkPathBuilder pb = line(fSum, out);
-    const SkPath sum = pb.snapshot();
-    const SkPoint at[2] = {{0, in.top()}, {0, in.bottom()}};
-    const SkColor cs[3] = {withAlpha(0xffffd27a, .14f), withAlpha(0xffffd27a, .01f), withAlpha(0xffffd27a, .14f)};
-    const float where[3] = {0, (zero - in.top()) / in.height(), 1};
-    SkPaint g;
-    g.setAntiAlias(true);
-    g.setShader(SkGradientShader::MakeLinear(at, cs, where, 3, SkTileMode::kClamp));
+    const std::vector<SkPoint> sum = line(fSum, out);
     if (!lean) {
-      c->drawPath(area(pb), g);
-      c->drawPath(sum, stroke(withAlpha(0xffffd27a, .2f), 5));
+      // light at the picture's top and bottom, nearly none at the middle line
+      auto glow = [&](float y) {
+        const float span = y < zero ? zero - in.top() : in.bottom() - zero;
+        const float t = std::clamp(std::fabs(y - zero) / std::max(1.f, span), 0.f, 1.f);
+        return withAlpha(0xffffd27a, .01f + .13f * t);
+      };
+      ui::areaUnder(c, sum.data(), sum.size(), zero, glow);
+      ui::polyline(c, sum, 5, withAlpha(0xffffd27a, .2f));
     }
-    c->drawPath(sum, stroke(0xffffd27a, 2));
+    ui::polyline(c, sum, 2, 0xffffd27a);
   }
 
   // the dots: the range of a reacting band, off = hollow, M / S and the solo mark beside them
