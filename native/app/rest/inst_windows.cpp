@@ -20,6 +20,7 @@
 #include "pianoroll/note_ops.h"
 #include "rest/rest.h"
 #include "rest/rest_util.h"
+#include "rest/track_sheet.h"
 #include "song/engine.h"
 
 namespace fn::rest {
@@ -41,71 +42,6 @@ std::string trimmed(const std::string& s) {
   const size_t a = s.find_first_not_of(" \t"), b = s.find_last_not_of(" \t");
   return a == std::string::npos ? "" : s.substr(a, b - a + 1);
 }
-
-// text that counts when Enter is pressed or the field is left
-class Entry : public ui::TextField {
- public:
-  Entry(const std::string& text, const std::string& name, float w) : TextField(text, name, w), fWas(text) { onEnter = [this](const std::string&) { take(); }; }
-  std::function<void(const std::string&)> onDone;
-  void focusChanged() override { TextField::focusChanged(); if (!focused()) take(); }
- private:
-  void take() {
-    if (value() == fWas) return;
-    fWas = value();
-    if (onDone) onDone(fWas);
-  }
-  std::string fWas;
-};
-
-// a sheet of one track's instrument: made anew at the next frame after a change, never inside a click
-class TrackSheet : public Sheet {
- public:
-  TrackSheet(AppCore& app, const std::string& title, float w, std::string track) : Sheet(title, w), fApp(app), fTrack(std::move(track)) { note->setHidden(true); }
-  void later() { fFill = true; wakeAt(now()); }
-  virtual void songChanged() = 0;
-  int track() const { song::Song* S = songOf(fApp); return S ? S->trackIndex(fTrack) : -1; }
-  Value inst() const { const int t = track(); return t < 0 ? Value() : songOf(fApp)->trackValue(t).get("inst"); }
-
- protected:
-  virtual void fill() = 0;
-  // the instrument plays a note for a moment (after: seconds to wait, while the engine takes a new sound)
-  void hear(int pitch, double vel, double after = 0) {
-    quiet();
-    fNote = pitch;
-    fVel = vel;
-    fAt = -1;
-    fWait = after;
-    wakeAt(now());
-  }
-  void quiet() {
-    if (fOn) if (auto* A = fApp.arrangement()) A->engine().note(fTrack, false, fNote, 0);
-    fOn = false;
-    fNote = -1;
-  }
-  void wake(double t) override {
-    if (fFill) { fFill = false; fill(); relayout(); invalidate(); }
-    if (fNote < 0) return;
-    if (fAt < 0) fAt = t + fWait;  // counted from the first frame after the click
-    if (t >= fAt && !fOn) {
-      fOn = true;
-      fApp.arrangement()->engine().note(fTrack, true, fNote, (float)fVel);
-      fAt = t + 1.2;
-    } else if (t >= fAt) {
-      quiet();
-      return;
-    }
-    wakeAt(fAt);
-  }
-  // what the dock still holds of a dial move goes first, or it would write over the edit
-  song::Song* ready() { fApp.devicesDock()->flush(); return songOf(fApp); }
-  AppCore& fApp;
-  std::string fTrack;
-
- private:
-  bool fFill = false, fOn = false;
-  int fNote = -1;
-  double fVel = .8, fAt = -1, fWait = 0;
-};
 
 // ================================================================================================= the Sampler's zones
 struct Zone { std::string name, file, builtIn; int lo = 0, hi = 127, root = 60, vlo = 1, vhi = 127; };
@@ -722,12 +658,6 @@ class TablesSheet : public TrackSheet {
   Draw *fWave = nullptr, *fBars = nullptr;
 };
 
-template <class S> void show(AppCore& app, const char* id, std::unique_ptr<S> s) {
-  S* p = s.get();
-  openSheet(app, id, std::move(s));
-  p->start();
-  p->focus();
-}
 }  // namespace
 
 int noteFromText(const std::string& s) {
@@ -762,7 +692,7 @@ void openZones(AppCore& app, const std::string& track) {
   song::Song* S = songOf(app);
   const int t = S ? S->trackIndex(track) : -1;
   if (t < 0 || S->trackValue(t).get("inst").get("preset").str() != "sampler") { app.ui().notify("Select a Sampler track first, then open Zones.", 0); return; }
-  show(app, "zones", std::make_unique<ZonesSheet>(app, track));
+  showSheet(app, "zones", std::make_unique<ZonesSheet>(app, track));
 }
 
 void openTables(AppCore& app, const std::string& track) {
@@ -770,7 +700,7 @@ void openTables(AppCore& app, const std::string& track) {
   const int t = S ? S->trackIndex(track) : -1;
   const std::string type = t < 0 ? "" : std::string(S->trackValue(t).get("inst").get("preset").str());
   if (type != "wtab" && type != "venom") return;
-  show(app, "tables", std::make_unique<TablesSheet>(app, track, std::string(S->trackValue(t).get("name").str())));
+  showSheet(app, "tables", std::make_unique<TablesSheet>(app, track, std::string(S->trackValue(t).get("name").str())));
 }
 
 void installInstWindows(AppCore& app) {
@@ -802,7 +732,7 @@ void installInstWindows(AppCore& app) {
   auto before = app.arrangement()->onSongChanged;
   app.arrangement()->onSongChanged = [before] {
     if (before) before();
-    for (const char* id : {"zones", "tables"}) if (auto* s = static_cast<TrackSheet*>(findSheet(id))) s->songChanged();
+    for (const char* id : {"zones", "tables", "cast-edit", "cast-blend"}) if (auto* s = static_cast<TrackSheet*>(findSheet(id))) s->songChanged();
   };
 }
 
