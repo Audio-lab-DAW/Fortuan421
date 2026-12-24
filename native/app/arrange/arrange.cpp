@@ -2155,7 +2155,7 @@ void ArrTimeline::paintOver(SkCanvas* c, const Ctx& x) {
   fHand->drawOver(c, x);
   if (fS->autoEd) fS->autoEd->paintLane(c, x);
   dock.paintOver(c, x);
-  if (fS->range.on()) paintRange(c, x);
+  if (fS->range.on() || !fS->more.empty()) paintRange(c, x);
   if (fS->dropB > fS->dropA) {  // a section block in the hand (task W1-C): what comes along, and where it would go
     c->drawRect(SkRect::MakeLTRB(xOf(fS->dropA), 0, xOf(fS->dropB), area().height()), fillP(withAlpha(x.th.accent, 0.10f)));
     if (fS->dropBeat >= 0) c->drawRect(SkRect::MakeXYWH(xOf(fS->dropBeat) - 1, 0, 2, area().height()), fillP(x.th.accent));

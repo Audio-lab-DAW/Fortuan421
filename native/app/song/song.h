@@ -152,6 +152,7 @@ const std::vector<SkColor>& sectionColors();  // the colours offered for section
 struct TimeSeg;                               // song/arrange_time.h
 struct RangeSel;                              // song/arrange_range.h
 struct RangeData;
+struct RangeStretch;
 
 // a waveform overview: N min/max pairs over the whole buffer (the .421's peaks/<id>.pk, or made from decoded audio)
 struct Peaks {
@@ -373,8 +374,9 @@ class Song {
     std::vector<std::string> fresh;
     double a = 0, b = 0, least = 1 / 64.0, most = 64;
   };
-  bool openStretch(const std::vector<std::string>& ids, Stretch& s) const;  // with all repeats of each; false = nothing to stretch
+  bool openStretch(const std::vector<std::string>& ids, Stretch& s, bool chains = true) const;  // with all repeats of each; false = nothing to stretch
   double stretchBy(const Stretch& s, double k, bool left) const;            // k within what these clips allow
+  std::map<std::string, fm::Value> stretchedClips(const Stretch& s, double k, bool left) const;  // by id, k as stretchBy gave it
   bool stretchClips(const Stretch& s, double k, bool left, bool live);      // k times as long as in `was`; left: their end stays
   // ---- what is in the clips moves, the clips stay (Shift+Alt-drag, as in Live). from = the clips that have room for it, least
   // and most = how far (beats, + = later): audio stays within its recording, notes go as far as you like
@@ -425,6 +427,16 @@ class Song {
   bool cutAcross(const std::vector<int>& tracks, double at);
   bool splitRange(const RangeSel& r);
   bool muteRange(const RangeSel& r);                         // the clips' parts inside: muted, or all heard again when all were
+  // the same for several ranges in one step (rangesApart)
+  std::vector<RangeData> copyRanges(const std::vector<RangeSel>& r) const;
+  bool clearRanges(const std::vector<RangeSel>& r, const char* label = "Delete range");
+  bool pasteRanges(const std::vector<RangeData>& d, double at, int dTracks, const char* label = "Paste range");
+  bool moveRanges(const std::vector<RangeSel>& r, double by, int dTracks, bool copy);
+  bool splitRanges(const std::vector<RangeSel>& r);
+  bool muteRanges(const std::vector<RangeSel>& r);
+  // a range stretched with its clips, notes and automation: split it first, then live from what openRangeStretch kept
+  bool openRangeStretch(const RangeSel& r, RangeStretch& s) const;
+  bool stretchRange(const RangeStretch& s, double k, bool left, bool live);
   bool rangeFits(const RangeData& d, int dTracks) const;     // every clip lands on a track of its kind
   int sectionAt(double beat) const;                          // -1 = none
   int addSection(const std::string& name, double start, double len, SkColor color = 0);  // returns its index

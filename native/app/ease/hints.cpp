@@ -117,7 +117,13 @@ std::string ArrTimeline::hintAt(SkPoint p) const {
   }
   if (h.zone != ArrHit::Lane && std::fabs(p.x() - xOf(fS->fBeat)) < 7) return "Playhead · Drag: move it · Alt: off the grid · Right-click: how the view follows";
   const T tool = fS->tool;
-  if (tool == T::Marquee) return "Drag: select a time range over the tracks";
+  if (fS->range.on() && !fS->rangeNarrow()) {
+    const int z = rangeZone(p);
+    if (z == 1) return "Drag: move what is in the range · Mod: copy it · Shift: move and close the gap · Alt: off the grid · Shift+Alt: slip · Right-click: menu";
+    if (z & 6) return "Drag: resize the range · Shift: stretch what is in it · Shift+Mod: stretch it off the grid · Alt: off the grid";
+    if (z) return "Drag: more or fewer tracks in the range";
+  }
+  if (tool == T::Marquee) return fS->range.on() ? "Drag: select a time range over the tracks · Shift: one more, the others stay" : "Drag: select a time range over the tracks";
   if (tool == T::Scissors) return "Drag down over the tracks: cut every clip on the line · Alt: off the grid";
   if (h.zone == ArrHit::None) {
     if (tool == T::Pencil) return "Click: a new MIDI clip of one bar";
