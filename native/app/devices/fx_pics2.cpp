@@ -22,10 +22,9 @@
 
 namespace fn::dev {
 using namespace pic;
+using namespace pic::fxc;
 
 namespace {
-
-constexpr SkColor kAmber = 0xffffb454, kSoft = 0xff8fb4ff;
 
 // ================================================================================================= Filters
 struct FiltBox {
@@ -679,7 +678,6 @@ void combHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
 
 // ================================================================================================= bands
 // The spectrum in parts with lines between them that can be moved (Multiband Dynamics, Stereo Imager, OTT's fixed three).
-constexpr SkColor kBands[4] = {0xffff7b6b, 0xfff5c84c, 0xff59d98e, 0xff4cc9f0};
 struct Bands {
   float L, R, T, B;
   int n = 3;
@@ -690,7 +688,7 @@ struct Bands {
   float left(int i) const { return i == 0 ? L : x(xs[i - 1]); }
   float right(int i) const { return i == n - 1 ? R : x(xs[i]); }
   float mid(int i) const { return (left(i) + right(i)) / 2; }
-  SkColor col(int i) const { return kBands[n == 4 ? i : i == 2 ? 3 : i]; }
+  SkColor col(int i) const { return n == 4 ? (i < 2 ? kBand[i] : i == 2 ? kTone : kBand[2]) : kBand[i]; }  // four parts: a green one between
 };
 void splitLines(const DeviceDef& d, const Bands& G, const char* const* keys, const char* const* names, std::vector<PicHandle>& o) {
   for (int i = 0; i + 1 < G.n; ++i) {
