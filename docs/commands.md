@@ -231,6 +231,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Lesson: Sidechain kick and bass |  | `lm.sidechain` |
 | Lesson: A build with a filter sweep |  | `lm.filterBuild` |
 | Lesson: Mixing a drop |  | `lm.mixDrop` |
+| Tips… |  | `help.tips` |
 | Tutorial mode | F1 | `help.tutorial` |
 
 ## Edit
@@ -738,4 +739,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-654 commands.
+655 commands.
