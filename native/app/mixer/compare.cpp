@@ -517,6 +517,7 @@ void MixerPanel::doSwitch(int to) {
   fWaitMix = -1;
   if (!S || to == mixAB()) { compareChanged(); return; }
   noteStep(nullptr, true);  // the history has the mixer as it stood before: a first switch in a song just opened is a line too
+  mixHeardLook();
   const Value ab = abOf(S), now = mixCapture(S);
   const Value other = ab.get("other").isObj() ? ab.get("other") : now;  // the first time, B starts as a copy of A
   Value next = abWith(abWith(ab, "cur", Value::num(to)), "other", now);
@@ -527,6 +528,8 @@ void MixerPanel::doSwitch(int to) {
   commit(true);
   fHistBusy = false;
   if (onRecall) onRecall();
+  fMixOtherOf = abOf(S).get("other");  // the mix that was on is the other one now, with the loudness it was heard at
+  fMixCurOf = to;
   noteStep(fBlind ? "Mix switched" : to ? "Mix B on" : "Mix A on");
   valuesChanged();
   compareChanged();
@@ -555,14 +558,44 @@ void MixerPanel::pickMix(int pos) {
   doSwitch(to);
 }
 
+// Called where the song may have changed under the Mixer (an undo, a redo, another song) and before a copy.
+void MixerPanel::mixHeardLook() {
+  song::Song* S = song();
+  const Value other = abOf(S).get("other");
+  const int cur = mixAB();
+  bool changed = false;
+  if (S != fMixSong) {  // another song: nothing of it was heard yet
+    changed = fMixW[0] > 0 || fMixW[1] > 0;
+    fMixSong = S;
+    fMixPow[0] = fMixPow[1] = fMixW[0] = fMixW[1] = 0;
+    fMixKept.clear();
+  } else if (cur == fMixCurOf && !other.sameNode(fMixOtherOf) && !fm::equal(other, fMixOtherOf)) {
+    // the same mix is on and the other one holds something else: not a switch, the stored mix was written
+    double pow = 0, w = 0;
+    for (auto it = fMixKept.rbegin(); it != fMixKept.rend(); ++it)
+      if (fm::equal(it->of, other)) { pow = it->pow; w = it->w; break; }
+    changed = pow != fMixPow[1 - cur] || w != fMixW[1 - cur];
+    fMixPow[1 - cur] = pow;
+    fMixW[1 - cur] = w;
+  }
+  fMixOtherOf = other;
+  fMixCurOf = cur;
+  if (changed && fCmpBar) fCmpBar->invalidate();
+}
+
 void MixerPanel::copyMix() {
   song::Song* S = song();
   if (!S) return;
   const int cur = mixAB();
+  mixHeardLook();
+  fMixKept.push_back({abOf(S).get("other"), fMixPow[1 - cur], fMixW[1 - cur]});  // an undo of the copy brings this mix and its loudness back
   S->label(cur ? "Copy mix B to A" : "Copy mix A to B");
   S->setSongKey("mxab", abWith(abWith(abOf(S), "cur", Value::num(cur)), "other", mixCapture(S)));
   fMixPow[1 - cur] = fMixPow[cur];
   fMixW[1 - cur] = fMixW[cur];
+  fMixOtherOf = abOf(S).get("other");
+  fMixKept.push_back({fMixOtherOf, fMixPow[cur], fMixW[cur]});  // and a redo this one
+  if (fMixKept.size() > 8) fMixKept.erase(fMixKept.begin(), fMixKept.end() - 8);
   commit(false);
   compareChanged();
   if (window()) window()->notify(cur ? "Copied B to A" : "Copied A to B", 1);
@@ -627,6 +660,7 @@ void MixerPanel::setBlind(bool on) {
 void MixerPanel::mixLoudnessIn(float ls, bool playing) {
   song::Song* S = song();
   if (!S || !window()) return;
+  if (S != fMixSong) mixHeardLook();  // another song: its mixes were not heard yet
   const double t = now();
   if (!playing || fRefShown) fMixSince = -1;
   else if (fMixSince < 0) fMixSince = t;

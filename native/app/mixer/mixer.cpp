@@ -1941,6 +1941,7 @@ void MixerPanel::foldLater(int track) {
   wakeAt(now());
 }
 void MixerPanel::songChanged() {
+  mixHeardLook();  // an undo of Copy takes the copied loudness back too
   if (hidden()) return;
   if (holdStrips) { valuesChanged(); return; }
   rebuild();

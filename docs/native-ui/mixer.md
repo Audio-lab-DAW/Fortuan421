@@ -402,6 +402,9 @@ Ilja's picks of 23 Dec 2026 (rounds 4 to 6). Code: `mixer/compare.cpp`; the pill
   still equal (B right after a song is opened: in 1.845 that switch left no line).
 - The x on the pill closes the Mixer through `ArrangeScreen::toggleMixer`, like the Mixer button in the transport bar,
   so that button goes out.
+- The loudness of the mix that is not on belongs to what that mix holds (`MixerPanel::mixHeardLook`): Copy takes the
+  loudness of the mix that is on along, an undo of the copy gives the other mix its own loudness back (or none), a redo
+  the copied one, and another song starts with none. In 1.846 the numbers stayed as they were through undo and a new song.
 - After a switch of the mix or a click on a history line, `MixerPanel::onRecall` has AppCore give the devices the song's
   tracks again: the strip beside the devices kept showing the mix from before. Still open (read in the code, not tried):
   a fader, mute or solo moved in the Mixer or in a track header reaches that strip only with the next change of the song,
