@@ -4,11 +4,10 @@ One look for the whole app: flat, uniform, less busy, easier to look at. Ilja as
 ("it looks a lot like a mobile app"). This page is the reference for everyone who draws something in `native/app/`.
 The review page with the live picture and the dials is linked from project memory `design-language.md`.
 
-State: the language ships as a theme of its own, **Fortuan flat** (`themes/flat.tokens.json`, id `flat`, Settings >
-Look > Theme). Orbit night stays the default and its colours are not changed, so nothing moves for anyone until the
-theme is picked. The one part that already applies to every theme is the light: no glow, only edges (rule 7). The
-app's parts take the look one after another (the list at the end); a part that has not been done yet looks in Fortuan
-flat as it does in any other dark theme.
+State: the language is a theme, **Fortuan flat** (`themes/flat.tokens.json`, id `flat`), and since 24 December 2026 the
+theme the app starts in (Ilja's choice; `Theme::kDefault`). Whoever picked another theme keeps it. Orbit night stays in
+Settings > Look > Theme with its colours unchanged. The light (no glow, only edges, rule 7), the tick boxes, the numbers
+and the labels are the same in every theme. The app's parts take the look one after another (the list at the end).
 
 ## The rules
 

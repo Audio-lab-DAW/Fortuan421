@@ -8,6 +8,10 @@ Drive runs on the exact same zero-latency saturation core as [Saturate](saturate
 
 (Source of every name, range, and default below: `FXDEF.drive`, `HND.drive`, `vizDrive`, `FXPRE.drive`/`FXSPEC.drive`, `sndSatCore`, `SNDS_MODELS`, `SNDS_TIP`, `sndSatSel`, `sndSatDefs`, `SQ_HOOKS.reg('drive', ...)`, and `DVANC.drive` in `index.html`, plus `sat::Drive` in `native/engine/core/dev_sat.h` and `native/engine/core/fx_defaults.h`. The recipes are starting points to tune by ear.)
 
+## In Fortuan (the native app, from 1.852)
+- The picture is one wave: thin as it comes in, bold as it leaves, bent through the curve the engine uses. Drag its side for **Drive** and the ring for **Bias**. **Model**, at the top of the dials, chooses one of the ten curves below; a preset brings its own, and the group **Curves** has presets that use the other nine. While sound passes, the wave is as high as the sound is loud, so you see how hard the curve bends it.
+- The rest of this guide was written for the old web app; what it says about the panel can look different here.
+
 ## The idea in one minute
 1. **Drop Drive onto a track and drag the orange dot.** A new Drive starts at **`Init > Default settings`** (`Model: Rational`, `Drive: 30%`, `Mix: 100%`, `Tone: 20000 Hz`, `Bias: 0%`) in display-first mode (controls fold cleanly until you hover the picture or click the **Eye** button).
 2. **Read the transfer-curve display:**

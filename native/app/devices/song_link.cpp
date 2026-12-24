@@ -234,6 +234,7 @@ std::vector<DeviceState> devicesOfTrack(const Value& t) {
     Value p = f.get("p");
     s.nest.clear();  // only the song's own curve and steps: a song saved without them keeps none, so that it sounds as it was saved
     s.read(*d, p, p.get("bands").isArr() ? "bands" : "");  // a list of EQ bands is read below; Vocoder and Transient Shaper have a number and a switch of that name
+    if (s.type == "nharm" && !p.get("kv").isNum()) s.v.erase("kv");  // an older Harmonize keeps the nine kinds of chord it knew
     // a Keystone from before its key reached the engine (no "kv": 1) kept the notes of C major whatever it said, and still
     // does (model/scene.h keystoneKey): the panel shows what such a song plays. Listen never needed the key.
     if (s.type == "kstone" && !(p.get("kv").isNum() && p.get("kv").num() == 1)) {

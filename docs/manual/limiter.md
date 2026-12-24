@@ -6,6 +6,10 @@ Limiter sets a hard volume ceiling that peaks cannot cross, letting you make a m
 
 (Source of every name, range, and default below: the Limiter panel, presets, display, `al-limit` worklet, and `SQTP` true-peak core in `index.html`, and the native engine in `native/engine/core/dev_dynamics.h`. The recipes are starting points to tune by ear.)
 
+## In Fortuan (the native app, from 1.852)
+- While sound passes, a white dot shows how loud it is on the curve, and the amber line above it how much the Limiter takes away right now, with the number in the corner.
+- The rest of this guide was written for the old web app; what it says about the panel can look different here.
+
 ## The idea in one minute
 1. **Pick a preset or drag right on the picture.** A newly added Limiter loads **Master > Transparent master** (`Gain +3 dB`, `Ceiling −0.3 dB`, `Rel 150 ms`, `Look-ahead 3 ms`, **Transparent** style, **True peak** on) so you hear gentle mastering lift right away. Open **Preset** for 18 starting points across **Master**, **Bus and source**, and **Psytrance** — or drag the three handles directly on the display.
 2. **Read the live 4-second display (`−30` to `+3 dBFS`):**

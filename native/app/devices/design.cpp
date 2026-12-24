@@ -73,7 +73,7 @@ const Line kLines[] = {
      "Steps > Pattern: c:md / spd! + ns* len* | Levels: l1 l2 l3 l4 / l5 l6 l7 l8 | Feel: shp= sm= sw= | Chance: rl= rt= seed= | ~Output: mix*"
      " || Space > 3D: spr* dep | Phaser: pha* phr phf"},
     {"snps", false,
-     "Model: c:m / in! | Shapes: s1= s2= s3= s4= | Colour: width= noise= gate= | ~Output: mix* / level"},
+     "Model: c:m / in! mix* level | Shapes: s1= s2= s3= s4= | Colour: width= noise= gate="},
     {"sing", false,
      "Voice: c:mode / c:range | Pitch: c:key / c:resp / glide* oct | Notes: gate= vel= rel= | Harmony: c:harm / hlev"},
     {"fila", false,
@@ -206,7 +206,7 @@ const Line kLines[] = {
      "Cutoff: freq! + res* / drive | Model: c:model / c:mode / vowel= | Quality: c:os | ~Output: mix* / out"},
     // ---- dirt
     {"drive", false,
-     "Drive: drive! + bias | Tone: tone | ~Output: mix*"},
+     "Drive: c:mode / drive! + bias | ~Output: tone / mix*"},
     {"sat", false,
      "Low: c:m1 / d1* l1 | Mid: c:m2 / d2* l2 | High: c:m3 / d3* l3 | Colour: bias tone | Splits: x1= x2= | ~Output: mix* / out"},
     {"crush", false,

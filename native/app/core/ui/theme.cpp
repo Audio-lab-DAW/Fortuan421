@@ -240,6 +240,13 @@ Theme Theme::load(const std::string& want) {
     t.lkPlay = hex(m, "lkPlay", t.ink);
     t.lkGrid = hex(m, "lkGrid", SK_ColorWHITE);
     t.lkMix = hex(m, "lkMix", 0xff808080);
+    if (!pageShade.plain()) {  // Settings > Look > Background: the lanes as in Orbit night, the ruler as far as its numbers stay readable
+      for (SkColor* s : {&t.lkPage, &t.lkLane, &t.lkSel, &t.lkSep}) *s = shaded(*s);
+      const float want = std::min(4.5f, contrast(t.lkRulerTxt, t.lkRuler));
+      float k = 1;
+      while (k > 0.01f && contrast(t.lkRulerTxt, shaded(t.lkRuler, k)) < want - 0.01f) k /= 2;
+      if (k > 0.01f) for (SkColor* s : {&t.lkRuler, &t.lkRulerLine}) *s = shaded(*s, k);
+    }
     t.lkGridK = num("lkGridK", 1);
     t.lkMixA = num("lkMixA", 0);
     t.lkClipA = num("lkClipA", 1);

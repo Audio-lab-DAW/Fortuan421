@@ -6,6 +6,10 @@ Glue Compressor is a **classic console-style bus compressor** built to make a gr
 
 (Source of every name, range, and default below: `GDB`, `ND('glue')`, `gdbGlueCore`, `gdbGlueDraw`, `gdbGlueHnd`, and `FXMETA.glue` in `index.html`, plus `al::gdb::Glue` in `native/engine/core/dev_gdb.h` and `fx_defaults.h`. The recipes are starting points to tune by ear.)
 
+## In Fortuan (the native app, from 1.852)
+- While sound passes, a white dot shows how loud it is on the curve, and the amber line above it how much the Glue Compressor turns it down right now, with the number in the corner.
+- The rest of this guide was written for the old web app; what it says about the panel can look different here.
+
 ## The idea in one minute
 1. **Drop Glue Compressor on a group bus, drum bus, or the master channel.** A fresh Glue Compressor opens on **Bus > Gentle mix glue** (`Threshold −10 dB`, `Ratio 2:1`, `Attack 30 ms`, `Release Auto`, `Make-up +1 dB`) so it is ready for subtle mix cohesion right away. Open **Preset** at the top of the right panel for **8 starting points** across **Bus** and **Master**.
 2. **Read the display from left to right:**

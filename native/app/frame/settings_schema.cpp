@@ -79,7 +79,7 @@ std::vector<SettingTab> build() {
     A("help.resetAll", "Reset every setting…"),
   }});
   t.push_back({"look", "Look", {
-    C("look.theme", "Theme", "orbit", {}, "Colours of the whole app"),
+    C("look.theme", "Theme", ui::Theme::kDefault, {}, "Colours of the whole app"),
     T("look.follow", "Follow system appearance", true, "Blueprint and Patent drawing have a light and a dark half: switch with the computer's setting", "automatic night day dark light mode"),
     T("look.recolourTracks", "Also recolour the tracks in this project", false, "When you pick the look of another DAW", "daw style colours"),
     H("Background"),
