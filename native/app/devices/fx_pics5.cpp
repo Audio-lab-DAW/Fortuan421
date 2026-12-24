@@ -166,11 +166,13 @@ void tapePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   if (E.pattern) {
     const int per = E.len > 4 ? 2 : 4;  // sixteenths, or eighths in a long one
     for (int i = 0; i <= (int)std::floor(E.len * per + 1e-6); ++i) vline(c, E.x((double)i / per), E.T, E.B, stroke(white(i % per ? .035f : .1f), 1));
-  } else
+  } else {
+    float room = 0;  // a time is written where the one before it ended
     for (double t : {.1, .25, .5, 1., 2.}) {
       vline(c, E.x(t), E.T, E.B, stroke(white(.05f), 1));
-      text(c, a, t < 1 ? fmt("%.0f ms", t * 1000) : fmt("%.0f s", t), E.x(t) + 3, E.B, white(.22f), 8);
+      if (E.x(t) >= room) room = E.x(t) + 9 + text(c, a, t < 1 ? fmt("%.0f ms", t * 1000) : fmt("%.0f s", t), E.x(t) + 3, E.B, white(.22f), 8);
     }
+  }
   hline(c, E.mid, E.L, E.R, stroke(white(.14f), 1));
   text(c, a, "L", E.R, E.T + 28, white(.3f), 8, 2);
   text(c, a, "R", E.R, E.B, white(.3f), 8, 2);
@@ -364,7 +366,7 @@ struct VecBox : Field {
   // the emitter's place as the field shows it (Scale draws the whole flight wider or narrower)
   SkPoint gun() const { return {x(clampd(ex * sc, -1, 1)), y(clampd(ey * sc, -1, 1))}; }
   SkRect name(int i) const {  // where the three words stand: right of the X axis, over the Y axis, in the corner for the distance
-    return i == 0 ? SkRect::MakeLTRB(fx1 - 62, cy - 14, fx1, cy - 1) : i == 1 ? SkRect::MakeLTRB(cx + 3, fy0 - 2, cx + 70, fy0 + 11) : SkRect::MakeLTRB(fx1 - 84, fy1 - 13, fx1, fy1);
+    return i == 0 ? SkRect::MakeLTRB(fx1 - 70, cy - 20, fx1 - 6, cy - 6) : i == 1 ? SkRect::MakeLTRB(cx + 3, fy0, cx + 70, fy0 + 14) : SkRect::MakeLTRB(fx1 - 84, fy1 - 13, fx1, fy1);
   }
 };
 constexpr const char* kVecTo[3] = {"tx", "ty", "td"};
@@ -434,9 +436,10 @@ void vecPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   }
   // ---- the time
   c->drawRect(SkRect::MakeLTRB(E.fx0, E.wy0, E.fx1, E.wy1), fill(white(.035f)));
+  float room = 0;  // a time is written where the one before it ended
   for (double t : {.1, .25, .5, 1., 2.}) {
     vline(c, E.at(t), E.wy0, E.wy1, stroke(white(.06f), 1));
-    text(c, a, t < 1 ? fmt("%.0f ms", t * 1000) : fmt("%.0f s", t), E.at(t) + 3, E.wy0 + 8, white(.28f), 8);
+    if (E.at(t) >= room) room = E.at(t) + 9 + text(c, a, t < 1 ? fmt("%.0f ms", t * 1000) : fmt("%.0f s", t), E.at(t) + 3, E.wy0 + 8, white(.28f), 8);
   }
   if (!a.under) vecDots(c, E, memo<std::vector<sound::Dot>>(keyOf(a.s, fmt("|%g", picTempo())), [&] { return sound::echoes(a.s.v, a.s.s, picTempo()); }));
 }

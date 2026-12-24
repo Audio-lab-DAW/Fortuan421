@@ -5,6 +5,7 @@
 
 #include "devices/duck.h"
 #include "devices/inst_pics_kit.h"
+#include "devices/pic_field.h"
 
 namespace fn::dev {
 using namespace pic;
@@ -91,7 +92,7 @@ void duckPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     c->drawPath(f.detach(), down(M.T, M.B, withAlpha(col, .06f), withAlpha(col, .24f)));
   }
   c->drawPath(p.detach(), stroke(col, 2));
-  text(c, a, M.amt >= .999 ? "silent" : fmt("%.1f dB", 20 * std::log10(1 - M.amt)), M.R, M.T - 5, withAlpha(col, .9f), 9, 2);
+  text(c, a, M.amt >= .999 ? "silent" : fmt("%.1f dB", 20 * std::log10(1 - M.amt)), z.width() - kTwin - 6, M.T - 5, withAlpha(col, .9f), 9, 2);
   // ---- the trigger against its line
   c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(M.L, M.bT, M.R, M.bB), 3, 3), fill(white(.04f)));
   text(c, a, "Trigger", M.L, M.bT - 5, key, 9.5f, 0, true);
@@ -382,9 +383,10 @@ void holeHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
         const double t = std::max(1e-4, H.sec(x + m.x()) - H.hold);
         s.v["tilt"] = std::round(clampd(-std::log2(t / H.horizon) * 2 / H.stretch, -1, 1) * 100);
       }));
-    ringed(handle("hold", H.at(H.hold), H.y(H.fc[2]), col, "Stable orbit " + msText(v("hold", 20) / 1000), {"hold"}, [H, x = H.at(H.hold)](DeviceState& s, SkPoint, SkPoint m) {
-      if (H.over < 1) s.v["hold"] = std::round(clampd(H.sec(x + m.x()) / (1 - H.over) * 1000, 0, 500));
-    }));
+    if (H.over < 1)  // the heaviest hole has no stable orbit left
+      ringed(handle("hold", H.at(H.hold), H.y(H.fc[2]), col, "Stable orbit " + msText(v("hold", 20) / 1000), {"hold"}, [H, x = H.at(H.hold)](DeviceState& s, SkPoint, SkPoint m) {
+        s.v["hold"] = std::round(clampd(H.sec(x + m.x()) / (1 - H.over) * 1000, 0, 500));
+      }));
     const int b = 17;  // where a band arrives is how far it bends
     const double w = std::pow(H.m, H.bend);
     ringed(handle("shift", H.at(H.hold + H.fall(b) * .94), H.y(H.fc[b] * std::exp2((H.blue ? 1 : -1) * H.shift * w / 12)), H.blue ? kBand[2] : kBand[0], fmt(H.blue ? "Blueshift %.3g st" : "Redshift %.3g st", H.shift), {"shift"},
