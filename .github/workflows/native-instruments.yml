@@ -40,12 +40,14 @@ jobs:
           build/rest_check | tail -60   # a silent instrument is not rendered: not one bit changes (22 Dec)
           build/room_check               # the small reverbs built into instruments (24 Dec)
           build/piano_check
+          build/space_check > space.txt || { cat space.txt; exit 1; }; tail -1 space.txt   # the room built into Plant and FX (docs/space-room.md)
           build/inst_check
       - name: AddressSanitizer + UndefinedBehaviorSanitizer
         run: |
           cmake -S native/instruments -B build-san -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-O1 -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined"
           cmake --build build-san -j4
           build-san/room_check
+          build-san/space_check > space-san.txt || { cat space-san.txt; exit 1; }; tail -1 space-san.txt
           build-san/inst_check
   mac:
     if: github.event_name == 'workflow_dispatch' && inputs.mac
@@ -58,4 +60,5 @@ jobs:
           cmake -S native/instruments -B build -DCMAKE_BUILD_TYPE=Release
           cmake --build build -j3
           build/room_check
+          build/space_check > space.txt || { cat space.txt; exit 1; }; tail -1 space.txt
           build/inst_check
