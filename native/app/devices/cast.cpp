@@ -721,6 +721,23 @@ std::vector<Cast> readAll(const Value& casts) {
   for (size_t i = 0; i < casts.size(); ++i) o.push_back(read(casts.at(i)));
   return o;
 }
+bool shape(const Value& casts, long long n, sound::CastShape& out) {
+  for (size_t i = 0; i < casts.size(); ++i) {
+    if ((long long)number(casts.at(i).get("k")) != n) continue;
+    const Cast c = read(casts.at(i));
+    if (c.cycles.empty()) return false;
+    out.name = c.name;
+    for (const wave::Frame& f : c.cycles) out.w.push_back(wave::synth(f, 128));
+    out.pos.assign(c.pos.begin(), c.pos.end());
+    for (const Point& p : c.pitch) out.pitch.push_back({(float)p.at, (float)p.v});
+    for (const Point& p : c.level) out.level.push_back({(float)p.at, (float)p.v});
+    out.root = c.root;
+    out.attack = c.attack.empty() ? 0.f : (float)c.attackEnd;
+    out.len = (float)c.len;
+    return true;
+  }
+  return false;
+}
 long long newNumber(const Value& casts) { return wave::newNumber(casts); }
 
 long long playing(const Value& inst, int osc) {

@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "devices/inst_sound.h"
 #include "devices/wave_table.h"
 #include "value.h"
 
@@ -91,6 +92,7 @@ wave::Cycle waveOf(const Cast& c, double place, int points);
 Cast read(const fm::Value& record);
 fm::Value write(const Cast& c);
 std::vector<Cast> readAll(const fm::Value& casts);
+bool shape(const fm::Value& casts, long long number, sound::CastShape& out);  // for Ballistic's picture; false: the song has none with it
 long long newNumber(const fm::Value& casts);                    // higher than any the song has
 // which cast a Ballistic plays (osc 1: oscillator B); 0: none, it plays its table
 long long playing(const fm::Value& inst, int osc = 0);

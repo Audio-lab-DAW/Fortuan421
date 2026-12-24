@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "../../dsp/cast_place.h"
 #include "devices/inst_pics_kit.h"
 #include "devices/inst_sound.h"
 #include "devices/wave_stack.h"
@@ -230,16 +231,6 @@ Source sourceOf(const V& v, int osc) {
   for (size_t i = 0; i < T.w.size(); ++i) q.c.pos.push_back(T.w.size() > 1 ? (float)i / (T.w.size() - 1) : 0.f);
   return q;
 }
-// where a recorded sound is `t` seconds into its body, as the engine travels (0..1). A loop goes on for ever inside itself
-double castPlace(double t, double speed, double len, double start, double end, int loop, double loopStart, double loopSize) {
-  const double u = start + std::max(0., t) * speed / std::max(.001, len);
-  const double le = std::min(1., loopStart + loopSize), span = le - loopStart;
-  if (!loop || span < 1e-4) return clampd(std::min(u, end), 0, 1);
-  if (u <= le) return clampd(u, 0, 1);
-  if (loop == 1) return loopStart + std::fmod(u - loopStart, span);
-  const double w = std::fmod(u - le, 2 * span);
-  return w < span ? le - w : loopStart + (w - span);
-}
 // the place a note reads now
 double placeOf(const Source& q, const V& v, int osc, const Heard& h, const Heard::Note& n) {
   if (!q.cast || !q.through) return q.rest;
@@ -252,7 +243,7 @@ double placeOf(const Source& q, const V& v, int osc, const Heard& h, const Heard
     t -= first;
     from = std::max(from, q.attack);
   }
-  const double u = castPlace(t, q.speed, len, from, q.end, q.loop, q.loop0, q.loop1 - q.loop0);
+  const double u = al::dsp::castPlace(t, q.speed, len, from, q.end, q.loop, q.loop0, q.loop1 - q.loop0);
   if (num(v, o + "ci", 0) < .5) return u;
   size_t i, j;  // in steps: the cycle before it
   float f;

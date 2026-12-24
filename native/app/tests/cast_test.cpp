@@ -411,6 +411,10 @@ int main(int argc, char** argv) {
     std::printf("     a cast in the song: %.0f kB (pluck), %.0f kB (voice); the file %.0f kB\n", fm::json::toText(cast::write(P)).size() / 1e3, fm::json::toText(cast::write(V)).size() / 1e3, (double)fs::file_size(out + "/casts.421") / 1e3);
     check(cast::readAll(parse("[5,{},{\"k\":4,\"h16\":\"???\",\"pos\":[0,0.5]},{\"k\":5,\"pos\":\"x\",\"len\":-1}]")).size() <= 4, "broken records do no harm");
 
+    fn::dev::sound::CastShape pic;
+    check(cast::shape(r.value().get("casts"), 2, pic) && pic.w.size() == V.cycles.size() && pic.pos.size() == pic.w.size() && pic.name == "voice" && pic.root == 57 && std::fabs(pic.attack - V.attackEnd) < 1e-5 && pic.pitch.size() == V.pitch.size(), "Ballistic's picture gets the same cast");
+    check(!cast::shape(r.value().get("casts"), 7, pic), "and none for a number the song does not have");
+
     const std::string scene = fm::json::toText(r.sceneLive(48000, out));
     check(scene.find("\"_casta\"") != std::string::npos && scene.find("\"_castb\"") != std::string::npos, "the engine gets the casts that are played");
     check(scene.find("\"quiet\"") == std::string::npos, "and only those");
