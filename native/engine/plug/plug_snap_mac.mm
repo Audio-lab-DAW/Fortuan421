@@ -49,7 +49,9 @@ void answer(Class c, SEL s, id block) {
     if (Method m = class_getInstanceMethod(c, s)) class_replaceMethod(c, s, imp_implementationWithBlock(block), method_getTypeEncoding(m));
 }
 
-const NSInteger kUnder = CGWindowLevelForKey(kCGDesktopWindowLevelKey) - 1;   // under the desktop picture
+// Under the desktop picture. macOS puts that one step below kCGDesktopWindowLevel, so one step is not enough (Mac mini,
+// 24 Dec 2026: the windows showed beside Fortuan).
+const NSInteger kUnder = CGWindowLevelForKey(kCGDesktopWindowLevelKey) - 10;
 void (*gLevel)(id, SEL, NSInteger) = nullptr;                                 // NSWindow's own setLevel:
 void under(NSWindow* w) {
     if (w.level != kUnder) gLevel(w, @selector(setLevel:), kUnder);
