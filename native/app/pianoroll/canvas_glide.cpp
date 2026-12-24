@@ -58,7 +58,7 @@ int PrCanvas::glidePitch(float y, bool free, double* v) const {
 std::vector<PrCanvas::Part> PrCanvas::partsOf(const pr::Note& n) const {
   const SkRect r = noteRect(n);
   pr::Glide g = pr::glideOf(n);
-  if (g.empty()) return {{r, 0, true}};
+  if (g.empty() || fR->drums()) return {{r, 0, true}};
   const float H = r.height() / 2;
   std::vector<Part> out;
   auto add = [&](double t0, double t1, double v0, double v1) {
@@ -82,7 +82,7 @@ std::vector<PrCanvas::Part> PrCanvas::partsOf(const pr::Note& n) const {
 
 SkRect PrCanvas::noteBox(const pr::Note& n) const {
   SkRect b = noteRect(n);
-  if (!pr::hasGlide(n)) return b;
+  if (!bent(n)) return b;
   const float H = b.height() / 2, l = b.left(), r = b.right();
   float t = 1e9f, f = -1e9f;
   for (const pr::GlidePt& q : pr::glideOf(n)) { const float y = pitchY(n.p + q.v); t = std::min(t, y - H); f = std::max(f, y + H); }
@@ -111,7 +111,7 @@ SkPoint PrCanvas::glideDot(const pr::Note& n, int k) const {
 
 bool PrCanvas::dotsShown(int i) const {
   if (i < 0 || i >= (int)fR->notes.size() || rowH < 6) return false;
-  if (!pr::hasGlide(fR->notes[(size_t)i])) return false;
+  if (!bent(fR->notes[(size_t)i])) return false;
   if (fG == G::Dot || fG == G::Bend) return i == fIdx;
   using T = PianoRoll::Tool;
   return fR->tool == T::Slide || ((fR->tool == T::Select || fR->tool == T::Draw) && i < (int)fR->sel.size() && fR->sel[(size_t)i]);
@@ -299,6 +299,12 @@ bool PrCanvas::glideDown(const PointerEvent& e, SkPoint p, int hit) {
   const T tool = R->tool;
   if (tool != T::Select && tool != T::Draw && tool != T::Slide) return false;
   const bool prim = e.mods & (kPrimary | kCtrl);
+  if (R->drums()) {  // hits do not slide
+    if (tool != T::Slide || e.button != 0 || prim) return false;
+    if (hit >= 0) R->selectIdx({hit}, false);
+    if (R->window()) R->window()->notify("The hits of a drum kit do not slide.", 0);
+    return true;
+  }
   fDotTime = fDotGone = fDotNew = fBent = false;
   fInto = -1;
   int note = -1;
@@ -432,10 +438,10 @@ void PrCanvas::bendTo(SkPoint p, uint32_t mods) {
 // slide: beats, 0 = by the settings, below 0 = from where the hand went down
 bool PrCanvas::joinAt(SkPoint p, double slide) {
   fJoin = -1;
-  if (fIdx < 0 || fIdx >= (int)fBase.size() || std::count(fSel0.begin(), fSel0.end(), 1) != 1 || !fSel0[(size_t)fIdx] || fInto >= 0) return false;
+  if (fIdx < 0 || fIdx >= (int)fBase.size() || std::count(fSel0.begin(), fSel0.end(), 1) != 1 || !fSel0[(size_t)fIdx] || fInto >= 0 || fR->drums()) return false;
   int j = -1;  // under the pointer, not the note itself
   for (int i = (int)fBase.size() - 1; i >= 0 && j < 0; --i)
-    if (i != fIdx && (pr::hasGlide(fBase[(size_t)i]) ? overNote(fBase[(size_t)i], p) : noteRect(fBase[(size_t)i]).makeOutset(0, 1).contains(p.x(), p.y()))) j = i;
+    if (i != fIdx && (bent(fBase[(size_t)i]) ? overNote(fBase[(size_t)i], p) : noteRect(fBase[(size_t)i]).makeOutset(0, 1).contains(p.x(), p.y()))) j = i;
   if (j < 0) return false;
   pr::Note a = fBase[(size_t)fIdx];
   const pr::Note& b = fBase[(size_t)j];

@@ -394,7 +394,7 @@ void ArrangeScreen::picFollow(int ti, const std::string& clipId) {
   fV.laneH = fPicView.laneH;
   // Ilja, 23 Dec 2026 ("it should zoom in much more, so it fills the screen more"): the clip takes the timeline's width beside
   // the keys, and the height under the buttons that float at the top (kBand)
-  const float KEYW = 54, EDGE = 10, BAR = 6;  // BAR: air under it; the editor's bar is the clip's own foot
+  const float KEYW = fPiano ? fPiano->canvas()->KEYW : PrCanvas::KEYS, EDGE = 10, BAR = 6;  // BAR: air under it; the editor's bar is the clip's own foot
   const float W = timelineWidth() > 50 ? timelineWidth() : 1000;
   const float L = fTimeline->frame().height() > 50 ? fTimeline->frame().height() : 600;
   const float w = std::max(80.f, W - KEYW - 2 * EDGE);

@@ -293,3 +293,20 @@ the hand), `note_light.h` (the light of selected notes, shared with plain notes)
 - The Slide lane makes a drawn glide wider or narrower and keeps its shape.
 - What does not sound: a plug-in instrument, a track with a note device, a clip with its own pitch bend or modulation lane. The
   editor says so once per opened clip (`glideMute`).
+
+## Drum mode (stage 4 of the new note editor, 24 Dec 2026)
+Ilja's pick D3, kit groups (23 Dec). Code: `pianoroll/drum_rows.{h,cpp}` (which pads, groups and rows; pure),
+`pianoroll/canvas_drums.cpp` (drawing, menu, steps). Checks: `tests/drum_checks.h` (`fortuan_native_pianoroll_test --only drums`).
+- On the Drum kit and the Mouth Kit the key column is the kit's pads by itself, in both hosts: a dot in the pad's colour and its
+  name. `PianoRoll::pads` (read with the notes, `loadPads`) is empty on every other instrument, and then nothing here runs.
+  The column is `PrCanvas::KEYW` wide: `KEYS` for a piano, `PADS` for a kit.
+- Groups from the top: Other notes (notes beside the pads, so none is ever out of sight), Cymbals, Percussion, Slices, Drums with
+  the kick lowest. A recording on a pad goes by its name ("Kick 03"), else to Slices. A click on a group's bar folds it into one
+  row, a click on that row opens it; its hits stay and keep their pads when they move sideways. A new hit there plays its lowest pad.
+- Fold means "only pads with notes" here (`padsHide`; `fold` itself stays as it was for the other tracks). A right-click on the
+  pads has the same as a menu, and the groups. Both are saved with the editor's settings.
+- The rows are a kind of Fold (`fFoldP`, `fFoldRow`), so every tool works on them. Moving goes by rows, not semitones
+  (`rowStep`, `stepSel`); scale lock, stamps and key shading are off. All 16 pads fill the height; a drag on the names or a zoom
+  makes them taller. A closed lane's name stands under the kick (`padFoot`), not on its hits.
+- Hits are the same outlined notes in their pad's colour and keep their length. They do not slide: a double-click on one adds no
+  point, the Slide tool says so.

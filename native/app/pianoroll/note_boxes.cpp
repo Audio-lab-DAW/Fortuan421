@@ -253,7 +253,7 @@ NoteBoxes::NoteBoxes(PianoRoll* r, Host h) : fR(r), fHost(h) {
     key = make(Ic::Keys, "No key", true, false, [this] { fR->keyMenu(under(key)); }, "The song's key: rows outside it are darker, notes outside it get a mark");
     lock = make(Ic::Lock, "Scale lock", false, true, [this] { fR->scaleLock = !fR->scaleLock; fR->refreshBar(); }, "Scale lock: the keyboard piano plays only notes of the key");
     chord = make(Ic::Chord, "Chords", true, true, [this] { openMenu(*window(), fR->chordItems(), under(chord)); }, "Chords: Draw and Paint write a whole chord, or one key of the keyboard piano plays one");
-    foldKey = make(Ic::Fold, "Fold", false, false, [this] { fR->setFold(!fR->fold); }, "Fold: only the rows of the key and the rows that hold notes. Right-click: which rows");
+    foldKey = make(Ic::Fold, "Fold", false, false, [this] { fR->setFold(!fR->foldOn()); }, "Fold: only the rows of the key and the rows that hold notes. Right-click: which rows");
     foldKey->onRightClick = [this] { openMenu(*window(), fR->foldItems(), under(foldKey)); };
     foldKey->cmd = "note.fold";
   }
@@ -344,7 +344,7 @@ void NoteBoxes::refresh() {
     say(key, fR->keyShort());
     lock->setOn(fR->scaleLock);
     chord->setOn(fR->chords || fR->chordMatch || fR->opts.stamp > 0);
-    foldKey->setOn(fR->fold);
+    foldKey->setOn(fR->foldOn());
   }
   if (loop) {
     fField[NoteField::Name]->show(fR->clipName(), !fR->clipId.empty());

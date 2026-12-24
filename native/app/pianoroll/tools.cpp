@@ -372,6 +372,7 @@ void PrCanvas::zoomBy(float f, SkPoint at, bool time, bool tall) {
     x0 = b - (px - KEYW) / ppb;
   }
   if (tall && !(folded() && fR->packed())) {
+    fPadFit = false;
     const float row = (at.y() - RUL + y0) / rowH;
     rowH = std::clamp(rowH * f, 4.f, maxRow());
     y0 = std::clamp(row * rowH - (at.y() - RUL), 0.f, maxY());
@@ -394,7 +395,8 @@ void PrCanvas::fitNotes(bool onlySel) {
   if (!some || z < a) { a = std::min(a, fR->clipOff); z = std::max(z, fR->clipOff + fR->clipLen); }
   ppb = std::clamp((bounds().width() - KEYW - 24) / std::max(0.25, z - a), 8.0, 1200.0);
   x0 = a - 12 / ppb;
-  if (lo <= hi) {
+  if (fR->drums()) { fPadFit = true; }
+  else if (lo <= hi) {
     const float gh = gridBottom() - RUL;
     const int n = folded() ? int((pitchY(lo) - pitchY(hi)) / rowH) : hi - lo;
     rowH = std::clamp(gh / float(std::max(8, n + 3)), 5.f, 40.f);
@@ -414,7 +416,7 @@ std::vector<pr::Cut> PrCanvas::cutsOf(SkPoint a, SkPoint b, bool flip) const {
   std::vector<pr::Cut> out;
   for (int i = 0; i < (int)N.size(); ++i) {
     const pr::Note& n = N[i];
-    const bool bent = pr::hasGlide(n);
+    const bool bent = this->bent(n);
     const float top = yOf(n.p), bot = top + rowH, l = xOf(n.s), r = l + std::max(3.f, float(n.l * ppb));
     float xa, xb;  // the part of the line inside the note's row
     if (bent) {  // where the line runs over its body
@@ -471,8 +473,8 @@ void PrCanvas::stampAt(double beat, int pitch, bool paint) {
   if (paint && o.paintReplace)
     for (int i = (int)N.size() - 1; i >= 0; --i)
       if (N[i].s < beat + len - 1e-6 && N[i].s + N[i].l > beat + 1e-6) { N.erase(N.begin() + i); S.erase(S.begin() + i); }
-  const unsigned mask = fR->scale > 0 ? pr::scales()[fR->scale].mask : 0xFFF;
-  const std::vector<int> ps = pr::stampPitches(pitch, o.stamp, fR->scaleLock, fR->root, mask);
+  const unsigned mask = fR->keyMask();
+  const std::vector<int> ps = fR->drums() ? std::vector<int>{pitch} : pr::stampPitches(pitch, o.stamp, fR->scaleLock, fR->root, mask);
   for (int p : ps) {
     pr::Note n;
     n.s = beat; n.l = len; n.p = p; n.v = std::clamp(v, 0.05, 1.0);
@@ -514,7 +516,7 @@ void PrCanvas::listenAt(SkPoint p) {
   for (int i = 0; i < (int)fR->notes.size(); ++i) {
     const pr::Note& n = fR->notes[i];
     if (n.m || b < n.s || b >= n.s + n.l) continue;
-    if ((fR->opts.listen == 1 && n.p != row) || (fR->opts.listen == 2 && !fR->sel[i])) continue;
+    if ((fR->opts.listen == 1 && !sameRow(n.p, row)) || (fR->opts.listen == 2 && !fR->sel[i])) continue;
     ps.push_back(n.p);
     v = std::max(v, n.v);
   }

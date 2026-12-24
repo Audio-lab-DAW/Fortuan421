@@ -169,6 +169,7 @@ void PianoRoll::loadNotes() {
   trackId = S->tracks[ti].id;
   color = S->tracks[ti].color;
   clipStart = c.start; clipLen = c.len; clipOff = c.off;
+  loadPads();
   const size_t n0 = notes.size();
   notes = S->clipNotes(clipId);
   lane = S->chords();
@@ -335,7 +336,8 @@ void PianoRoll::paste() {
 void PianoRoll::transposeSel(int d) {
   std::vector<int> s = selected();
   if (s.empty()) return;
-  pr::transpose(notes, s, d);
+  if (drums() && std::abs(d) == 1) { if (!fCanvas->stepSel(-d)) return; }  // on a kit: to the next pad's row
+  else pr::transpose(notes, s, d);
   commit("Transpose notes");
   if (noteSound) { preview(notes[s[0]].p, (float)notes[s[0]].v, true); preview(notes[s[0]].p, 0, false); }
 }
@@ -386,7 +388,7 @@ void PianoRoll::syncFromArrange() {
   if (!link || !isOpen()) return;
   const ArrView& v = fS->view();
   const double songOff = clipStart - clipOff;
-  float shift = fS->timeline()->winRect().left() - fCanvas->winRect().left() - PrCanvas::KEYW;
+  float shift = fS->timeline()->winRect().left() - fCanvas->winRect().left() - fCanvas->KEYW;
   fCanvas->ppb = v.ppb;
   fCanvas->x0 = v.x0 - songOff - shift / v.ppb;
   fCanvas->invalidate();
@@ -396,7 +398,7 @@ void PianoRoll::pushToArrange() {
   if ((!link && !inClip) || !isOpen()) return;
   ArrView& v = fS->view();
   const double songOff = clipStart - clipOff;
-  float shift = fS->timeline()->winRect().left() - fCanvas->winRect().left() - PrCanvas::KEYW;
+  float shift = fS->timeline()->winRect().left() - fCanvas->winRect().left() - fCanvas->KEYW;
   v.ppb = fCanvas->ppb;
   v.x0 = fCanvas->x0 + songOff + shift / v.ppb;
   fS->viewChanged();
@@ -767,13 +769,13 @@ bool PianoRoll::keyUp(const KeyEvent& e) {
 
 SkRect PrCanvas::noteRect(const pr::Note& n) const {
   float x = xOf(n.s), w = std::max(3.f, float(n.l * ppb) - 1);
-  const float h = fR->inClip && !(folded() && fR->packed()) ? std::min(kNoteH, rowH - 2) : rowH - 2;
+  const float h = (fR->inClip || fR->drums()) && !(folded() && fR->packed()) ? std::min(kNoteH, rowH - 2) : rowH - 2;
   return SkRect::MakeXYWH(x, yOf(n.p) + (rowH - h) / 2, w, h);
 }
 
 int PrCanvas::noteIn(const std::vector<pr::Note>& ns, SkPoint p) const {
   for (int i = (int)ns.size() - 1; i >= 0; --i)
-    if (pr::hasGlide(ns[i]) ? overNote(ns[i], p) : noteRect(ns[i]).makeOutset(0, 1).contains(p.x(), p.y())) return i;
+    if (bent(ns[i]) ? overNote(ns[i], p) : noteRect(ns[i]).makeOutset(0, 1).contains(p.x(), p.y())) return i;
   return -1;
 }
 
@@ -796,6 +798,12 @@ void PrCanvas::fitRows() {
   if (lo > hi) { lo = 55; hi = 72; }
   float gh = std::max(60.f, gridBottom() - RUL);
   foldCalc();
+  if (fR->drums()) {
+    fPadFit = true;
+    padStretch();
+    if (fR->inClip) fR->place();
+    return;
+  }
   if (folded()) {
     if (fR->packed()) stretch();
     else {  // folded to the key: the notes in sight fill the height, with a row of air; the rest scrolls
@@ -846,7 +854,8 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
   ++paints;
   if (needFit && bounds().width() > 100 && bounds().height() > 80) { needFit = false; fit(); }
   if (fG == G::None) foldCalc();
-  if (folded()) stretch();
+  if (fR->drums()) padStretch();
+  else if (folded()) stretch();
   c->clipRect(bounds());
   const Theme& th = x.th;
   const SkRect b = bounds();
@@ -857,12 +866,13 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
   else c->drawRect(b, fillP(withAlpha(th.light ? SK_ColorWHITE : 0xff06080e, th.light ? 0.4f : 0.5f)));
   const bool dark = pic ? !bright : !th.light;
   const SkColor line = dark ? SK_ColorWHITE : SK_ColorBLACK;
-  const unsigned mask = fR->scale > 0 ? pr::scales()[fR->scale].mask : 0xFFF;
+  const unsigned mask = fR->keyMask();
   // rows
   c->save();
   c->clipRect(SkRect::MakeLTRB(KEYW, RUL, W, gb));
   int pTop = pitchAt(RUL), pBot = pitchAt(gb - 1);
-  for (int p = pBot; p <= pTop; ++p) {
+  if (fR->drums()) drawPadRows(c, gb, line, dark);
+  else for (int p = pBot; p <= pTop; ++p) {
     float y = yOf(p);
     if (y + rowH < RUL || y > gb) continue;
     // the key's rows stay clear, its root a touch lighter, the others darker; with no key the black keys' rows are
@@ -1032,12 +1042,14 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
     if (laneNameDown(e, p)) { fRight = false; return true; }
     if (!(R->velLane && p.y() >= gridBottom())) dropLine();
     if (const SkRect b = waveBtn(); b.contains(p.x(), p.y())) { fRight = false; R->waveMenu({winRect().left() + b.left(), winRect().top() + b.bottom() + 2}); return true; }
-    if (foldCorner().contains(p.x(), p.y()) && e.button == 0) { R->setFold(!R->fold); return true; }
+    if (foldCorner().contains(p.x(), p.y()) && e.button == 0) { R->setFold(!R->foldOn()); return true; }
     if (p.x() < KEYW && (p.y() < RUL || p.y() >= gridBottom())) { fRight = false; return true; }
     // keys: play the note (Shift = select every note of that pitch)
     if (p.x() < KEYW && p.y() > RUL && p.y() < gridBottom()) {
+      if (R->drums() && fRight) { fRight = false; openMenu(*R->window(), R->kitItems(), {winRect().left() + p.x(), winRect().top() + p.y()}); return true; }
+      if (const int g = kitGroupAt(p); g >= 0 && !(e.mods & kShift)) { R->closeKitGroup(g, !R->kitClosed.count(g)); return true; }
       int k = pitchAt(p.y());
-      if (e.mods & kShift) { std::vector<int> ix; for (size_t i = 0; i < N.size(); ++i) if (N[i].p == k) ix.push_back((int)i); R->selectIdx(ix, e.mods & kPrimary); return true; }
+      if (e.mods & kShift) { std::vector<int> ix; for (size_t i = 0; i < N.size(); ++i) if (sameRow(N[i].p, k)) ix.push_back((int)i); R->selectIdx(ix, e.mods & kPrimary); return true; }
       pressedKey = k;
       fLastPitch = k;
       R->preview(k, 0.8f, true);
@@ -1188,12 +1200,19 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
         // steps of the grid from where the note was (a note off the grid keeps its offset); Alt (unless it copies), Cmd = free
         const bool offGrid = ((e.mods & kAlt) && !fCopy) || (e.mods & (kPrimary | kCtrl)) || R->snap <= 0;
         double d = offGrid ? db : std::round(db / R->snap) * R->snap;
-        const int dp = pitchAt(p.y()) - fPitch0;
+        int dp = pitchAt(p.y()) - fPitch0, down = 0;
+        const bool kit = R->drums();
+        if (kit) {  // rows, not semitones; the outermost note stops them all
+          int hi = 1 << 20, lo2 = -1;
+          for (size_t i = 0; i < fBase.size(); ++i) if (fSel0[i]) { const int r = fFoldRow[(size_t)std::clamp(fBase[i].p, 0, 127)]; hi = std::min(hi, r); lo2 = std::max(lo2, r); }
+          down = std::clamp(rowOf(p.y()) - rowOf(fP0.y()), -std::max(0, hi), std::max(0, rows() - 1 - lo2));
+          dp = 0;
+        }
         double lo = 1e9;
         for (size_t i = 0; i < fBase.size(); ++i) if (fSel0[i]) lo = std::min(lo, fBase[i].s);
         d = std::max(d, -lo);
-        const unsigned mask = R->scaleLock && R->scale > 0 ? pr::scales()[R->scale].mask : 0;
-        auto put = [&](pr::Note& n) { n.s += d; if (dp) n.p = pr::lockPitch(std::clamp(n.p + dp, 0, 127), R->root, mask); };
+        const unsigned mask = R->scaleLock && R->scale > 0 && !kit ? pr::scales()[R->scale].mask : 0;
+        auto put = [&](pr::Note& n) { n.s += d; if (down) n.p = rowStep(n.p, down); if (dp) n.p = pr::lockPitch(std::clamp(n.p + dp, 0, 127), R->root, mask); };
         N = fBase;
         S = fSel0;
         if (fCopy) {  // Shift or Alt: the originals stay, copies move
@@ -1202,7 +1221,7 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
         } else {
           for (size_t i = 0; i < N.size(); ++i) if (S[i]) put(N[i]);
         }
-        const int np = std::clamp(fBase[fIdx].p + dp, 0, 127);
+        const int np = kit ? rowStep(fBase[fIdx].p, down) : std::clamp(fBase[fIdx].p + dp, 0, 127);
         if (pitchAt(p.y()) != fLastPitch) { fLastPitch = pitchAt(p.y()); R->hear({np}, (float)fBase[fIdx].v); }
         invalidate();
         break;
@@ -1364,7 +1383,7 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
         const int hi = pitchAt(z.top()), lo = pitchAt(z.bottom());
         ppb = std::clamp((bounds().width() - KEYW) / std::max(0.25, w), 8.0, 1200.0);
         x0 = a;
-        if (!R->opts.zoomTimeOnly) {
+        if (!R->opts.zoomTimeOnly && !R->drums()) {
           rowH = std::clamp((gridBottom() - RUL) / float(std::max(3, hi - lo + 1)), 5.f, 40.f);
           y0 = 0;
           y0 = std::clamp(yOf(hi) - RUL, 0.f, maxY());

@@ -177,7 +177,7 @@ void PrCanvas::drawNotes(SkCanvas* c, const Ctx& x, float gb, bool bright) {
   const float W = bounds().width();
   const NoteInk K = noteInk(th, bright);
   const auto& N = fR->notes;
-  const unsigned mask = fR->scale > 0 ? pr::scales()[fR->scale].mask : 0xFFF;
+  const unsigned mask = fR->keyMask();
   NoteMesh m(c);
   // other tracks' notes (in the clip: the picked clips'), in song time
   ghostsDrawn = 0;
@@ -202,7 +202,7 @@ void PrCanvas::drawNotes(SkCanvas* c, const Ctx& x, float gb, bool bright) {
   lamps.cols.resize((size_t)(W / kReach) + 6);
   notesDrawn = namesDrawn = 0;
   for (size_t i = 0; i < N.size(); ++i) {
-    const bool s = i < fR->sel.size() && fR->sel[i], bent = pr::hasGlide(N[i]);
+    const bool s = i < fR->sel.size() && fR->sel[i], bent = this->bent(N[i]);
     const SkRect r = bent ? noteBox(N[i]) : noteRect(N[i]);
     if (s && !N[i].m && bent) { for (const Part& q : partsOf(N[i])) if (q.r.right() > -kReach && q.r.left() < W + kReach) lamps.add(q.r); }
     else if (s && !N[i].m && r.right() > -kReach && r.left() < W + kReach && r.bottom() > RUL - kReach && r.top() < gb + kReach) lamps.add(r);
@@ -219,6 +219,7 @@ void PrCanvas::drawNotes(SkCanvas* c, const Ctx& x, float gb, bool bright) {
       continue;
     }
     SkColor body = K.body, edge = K.edge;
+    if (fR->drums()) { body = padColor(n.p); edge = mix(K.lamp, body, 0.45f); }
     float f = 0.12f + 0.42f * (float)n.v;
     if (fR->noteView == 1) f = 0.03f + 0.9f * (float)n.v * (float)n.v;
     if (fR->noteView == 3) { body = velHeat(n.v); edge = mix(K.lamp, body, 0.35f); f = 0.75f; }
@@ -275,8 +276,8 @@ void PrCanvas::drawNotes(SkCanvas* c, const Ctx& x, float gb, bool bright) {
       if (const std::string cd = pr::condOf(n); !cd.empty()) more += (more.empty() ? "" : " ") + (cd == "first" ? std::string("1st") : cd == "!first" ? std::string("not 1st") : cd);
       const float ms = std::min(8.5f, fs);
       if (const float mw = more.empty() ? 0 : widthOf(x, more, ms, 600); mw > 0 && mw <= to - from + 1) { say(c, x, more, to - mw, a.r.centerY() + ms * 0.36f, ms, 600, ink); to -= mw + 4; }
-      const std::string nm = pr::noteName(n.p);
-      if (const float nw = widthOf(x, nm, fs, 600); nw <= to - from) { say(c, x, nm, from, base, fs, 600, ink); from += nw + 4; ++namesDrawn; }
+      const std::string nm = fR->drums() ? "" : pr::noteName(n.p);  // a hit's pad stands at the left
+      if (const float nw = widthOf(x, nm, fs, 600); nw > 0 && nw <= to - from) { say(c, x, nm, from, base, fs, 600, ink); from += nw + 4; ++namesDrawn; }
     }
     if (outside && rowH >= 6) {  // out of the key: a dot
       const float cx = from > l + 5 ? from + d : a.r.centerX();
@@ -290,7 +291,7 @@ void PrCanvas::drawNotes(SkCanvas* c, const Ctx& x, float gb, bool bright) {
 
 void PrCanvas::drawKeys(SkCanvas* c, const Ctx& x, float gb) {
   const Theme& th = x.th;
-  const unsigned mask = fR->scale > 0 ? pr::scales()[fR->scale].mask : 0xFFF;
+  const unsigned mask = fR->keyMask();
   const bool keyed = mask != 0xFFF, pic = fR->inClip, light = !pic && th.light;
   constexpr float PW = 14;  // the little piano; the names are right of it, the key's lamps at the notes' edge
   const SkColor ground = pic ? pageC(0xff15171e) : withAlpha(light ? SK_ColorWHITE : SK_ColorBLACK, 0.2f);
@@ -303,7 +304,8 @@ void PrCanvas::drawKeys(SkCanvas* c, const Ctx& x, float gb) {
   const std::vector<int> held = fR->heldPitches();
   NoteMesh m(c);
   keyNames = 0;
-  for (int p = pBot; p <= pTop; ++p) {
+  if (fR->drums()) drawPads(c, x, gb, ink);
+  else for (int p = pBot; p <= pTop; ++p) {
     if (folded() && fFoldRow[(size_t)p] < 0) continue;
     const float y = yOf(p), t = m.y(y), b = m.y(y + rowH);
     if (y + rowH < RUL || y > gb) continue;
@@ -327,8 +329,8 @@ void PrCanvas::drawKeys(SkCanvas* c, const Ctx& x, float gb) {
   c->drawRect(SkRect::MakeLTRB(0, 0, KEYW, RUL), fillP(ground));
   if (kFoldCorner) {
     const SkRect f = foldCorner();
-    c->drawRoundRect(f, 5, 5, fillP(fR->fold ? withAlpha(amber, 0.2f) : withAlpha(ink, 0.08f)));
-    say(c, x, "Fold", f.centerX() - widthOf(x, "Fold", 10, 600) / 2, f.centerY() + 3.6f, 10, 600, fR->fold ? amber : withAlpha(ink, 0.8f));
+    c->drawRoundRect(f, 5, 5, fillP(fR->foldOn() ? withAlpha(amber, 0.2f) : withAlpha(ink, 0.08f)));
+    say(c, x, "Fold", f.centerX() - widthOf(x, "Fold", 10, 600) / 2, f.centerY() + 3.6f, 10, 600, fR->foldOn() ? amber : withAlpha(ink, 0.8f));
   }
   if (const SkRect b = waveBtn(); !b.isEmpty()) {
     const bool on = fR->waveMode != 0;
