@@ -10,6 +10,7 @@
 
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
+#include "arrange/lane_hand.h"
 
 namespace fn::ui {
 
@@ -87,7 +88,7 @@ void ArrangeScreen::rangeRedraw() {
   for (const Range& r : ranges()) {
     SkRect q = rangeRect(r);
     if (q.isEmpty()) continue;
-    q.outset(3, 3);
+    q.outset(6, 6);  // the handles of an automation curve's box stand on its sides
     if (rangeNarrow()) q.fRight += 80;  // its label
     fTimeline->invalidate(q);
   }
@@ -285,6 +286,13 @@ bool ArrangeScreen::rangeNext() {
   return true;
 }
 
+std::vector<MenuItem> ArrangeScreen::curveItems() {
+  static const char* const k[][2] = {{"stronger", "Stronger"}, {"weaker", "Weaker"}, {"tiltUp", "Tilt up"}, {"tiltDown", "Tilt down"}, {"longer", "Twice as long"}, {"shorter", "Half as long"}};
+  std::vector<MenuItem> r;
+  for (const auto& o : k) { MenuItem m; m.label = o[1]; m.run = [this, op = std::string(o[0])] { fTimeline->hand().boxDo(op); }; r.push_back(std::move(m)); }
+  return r;
+}
+
 void ArrangeScreen::rangeMenu(SkPoint at) {
   double a, b;
   if (!timeRange(a, b) || !window()) return;
@@ -313,6 +321,13 @@ void ArrangeScreen::rangeMenu(SkPoint at) {
       setRange({});
       select(ids, false);
     });
+  }
+  if (!fTimeline->hand().boxRect().isEmpty()) {
+    items.push_back({"-"});
+    MenuItem m;
+    m.label = "Scale, tilt or stretch the curve";
+    m.kids = curveItems();
+    items.push_back(std::move(m));
   }
   if (takesInRanges()) {
     items.push_back({"-"});
@@ -575,7 +590,10 @@ void ArrTimeline::paintRange(SkCanvas* c, const Ctx& x) {
     for (float ex : {r.left(), r.right() - 2}) c->drawRect(SkRect::MakeXYWH(ex, r.top(), 2, r.height()), fillP(a));  // the edges to grab
     if (active && fRangeStr) paintRangeStretch(c, x, r);
   }
-  if (fRangeG != 1 || !fMoved || fRangeStr) return;
+  if (fRangeG != 1 || !fMoved || fRangeStr) {
+    if (!fRangeStr) fHand->drawBox(c, x);
+    return;
+  }
   // in the hand: its clips where they would land
   for (const ArrangeScreen::Range& q : all) {
     if (fRangeRip && &q != &all.back()) continue;  // only the one in the hand closes up

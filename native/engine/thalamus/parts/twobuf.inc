@@ -33,7 +33,7 @@ static void tbPoolGroup(uint32_t dev, double periodSec) {
 static int tbMaxThreads() { const int s = E.tbThreads.load(); return s > 0 ? std::min(s, al::NodePool::MAXT) : al::autoThreads(); }
 static void tbWorker() {
     std::vector<uint8_t> want(Eng::TBN, 0), clo(Eng::TBN, 0), live(Eng::TBN, 0);
-    long long pos = 0; bool started = false, full = false; WorkgroupJoin wj; uint64_t wgTick = 0, run = 0; float work = 0; int sortTick = 0;
+    long long pos = 0; bool started = false, full = false; WorkgroupJoin wj; uint64_t wgTick = 0, run = 0; uint32_t pass = 1; float work = 0; int sortTick = 0;
     while (E.tbThRun.load()) {
         const int st = E.tbState.load(std::memory_order_acquire);
         if (st == 3) { tbWgLeave(wj); E.autoWUse.store(nullptr); int x = 3; E.tbState.compare_exchange_strong(x, 1, std::memory_order_acq_rel); started = false; continue; }
@@ -45,7 +45,7 @@ static void tbWorker() {
         if (!g || E.tbK == 0) { std::this_thread::sleep_for(std::chrono::microseconds(500)); continue; }
         const int Q = g->quantum; const size_t N = std::min<size_t>(g->nodes.size(), Eng::TBN);
         const uint64_t rn = E.tbRuns.load(std::memory_order_relaxed);   // task W2-C: another run than the one it knows: a swap can be over while this thread naps, so the state alone does not tell
-        if (!started || rn != run) { pos = E.tbStart.load(); std::fill(live.begin(), live.end(), (uint8_t)0); started = true; full = false; run = rn; tbWgJoin(wj, Q / std::max(1.0, (double)g->sr)); }
+        if (!started || rn != run) { pos = E.tbStart.load(); pass = E.passStart.load(); std::fill(live.begin(), live.end(), (uint8_t)0); started = true; full = false; run = rn; tbWgJoin(wj, Q / std::max(1.0, (double)g->sr)); }
         else if (wj.joined && (++wgTick & 63) == 0 && (workgroupCancelled(wj) || wj.dev != E.dev.load())) { E.wgCancels++; tbWgJoin(wj, Q / std::max(1.0, (double)g->sr)); }
         const uint64_t w = E.tbW.load(std::memory_order_relaxed), r = E.tbR.load(std::memory_order_acquire);
         // the queue is full: sleep until a few slots are free, then render them in one go (fewer wake-ups; the queue stays at least 3/4 full)
@@ -59,7 +59,7 @@ static void tbWorker() {
         }
         const auto busy0 = std::chrono::steady_clock::now();
         const long long la = E.loopA.load(std::memory_order_relaxed), lb = E.loopB.load(std::memory_order_relaxed);
-        if (la >= 0 && lb > la && pos >= lb) { g->seekSome((size_t)la, live.data(), 0, (long)pos); pos = la; }
+        if (la >= 0 && lb > la && pos >= lb) { g->seekSome((size_t)la, live.data(), 0, (long)pos); pos = la; pass = ++E.passGen; }
         for (size_t k = 0; k < N; k++) want[k] = (uint8_t)(E.tbDecl[k].load(std::memory_order_relaxed) | E.tbDyn[k].load(std::memory_order_relaxed));
         g->liveClosure(want.data(), clo.data());
         {   // a modulator that reads another track's sound or notes: both on one path (ModGraph::ties)
@@ -83,9 +83,10 @@ static void tbWorker() {
         applyParamsOwn(g, true, live.data());
         pvApplyOwn(g, true, live.data());   // task VE3
         mgTag = mgTagOf(run, w); mgStep = (uint32_t)std::max(1, (E.tbD.load(std::memory_order_relaxed) + 5) / 6); mgPlayed = (uint32_t)(E.tbR.load(std::memory_order_acquire) & 0xFFFFFFu);   // task VE8: this slot's values are reported when it plays
+        stampPass(g, 2, live.data(), pass);
         {   // its own automation lanes (hazard pointer: the command thread frees a set only when this one has let it go)
             Eng::AutoSet* S = E.autoW.load(std::memory_order_acquire); E.autoWUse.store(S);
-            if (S == E.autoW.load(std::memory_order_acquire) && S) applyAutoSet(S, g, pos, false, 2, live.data(), (double)(E.modQ.load(std::memory_order_relaxed) + (w - r)) * Q / g->sr);   // task SLF: the slot plays w - r quanta from now
+            if (S == E.autoW.load(std::memory_order_acquire) && S) applyAutoSet(S, g, pos, false, 2, live.data(), (double)(E.modQ.load(std::memory_order_relaxed) + (w - r)) * Q / g->sr, true, pass);   // task SLF: the slot plays w - r quanta from now
         }
         applyClips(g, pos, 2, live.data());   // task NB launch
         {   // as many threads as this song needs (see tbThreads)
@@ -104,7 +105,7 @@ static void tbWorker() {
         { const uint32_t tk = E.mtTick.load(std::memory_order_acquire);   // 14 Dec 2026: its own tracks' display reports, once per meter period
           if (tk != E.drSeen2) { E.drSeen2 = tk; E.drN2.store(drCollect(g, (int)std::min<size_t>(N, Eng::MTN), E.dr2, true, live.data()), std::memory_order_relaxed); } }
         Eng::TbSlot& sl = E.tbQ[w % (uint64_t)E.tbK];
-        sl.frame = pos; sl.n = Q; if (la >= 0 && lb > la && pos < lb && pos + Q > lb) sl.n = (int)(lb - pos);   // the loop's end, to the frame
+        sl.frame = pos; sl.n = Q; sl.pass = pass; if (la >= 0 && lb > la && pos < lb && pos + Q > lb) sl.n = (int)(lb - pos);   // the loop's end, to the frame
         std::memcpy(sl.live.data(), live.data(), N);
         for (size_t k = 0; k < N; k++) if (!live[k]) { float* d = sl.data.data() + k * 2 * (size_t)Q; std::memcpy(d, g->nodes[k].oL.data(), sizeof(float) * Q); std::memcpy(d + Q, g->nodes[k].oR.data(), sizeof(float) * Q); }
         pos += sl.n;

@@ -223,6 +223,7 @@ class ThalEngine : public Engine {
     if (pass) *pass = k;
     return b;
   }
+  uint32_t pass() override { return thal::pass(); }
   void refreshLatency() override { post([] { thal::latencyRefresh(); }); }
   double bpm() const override { return fBpm; }
   static float averageOf(const double (&pw)[2], size_t lines) { return lines ? float(std::sqrt(std::max(pw[0], pw[1]) / double(lines))) : 0; }

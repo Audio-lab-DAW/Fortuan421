@@ -130,6 +130,7 @@ class Engine {
   // The beat heard `age` seconds ago (the output's latency taken off): where a note played then belongs. NaN = not playing.
   // pass = how often the loop had come round by then (0 = the first time through) since playback started.
   virtual double heardBeat(double age, int* pass = nullptr) { (void)age; if (pass) *pass = 0; return NAN; }
+  virtual uint32_t pass() { return 0; }       // which pass of the song plays (thal::pass), for dots with a random range
   virtual void refreshLatency() {}            // a recording starts: the output's latency is read again
   // Per track id, the meters since the last call; false when nothing new arrived. The master comes as id "@master".
   virtual bool meters(std::vector<std::pair<std::string, Meter>>& out) = 0;

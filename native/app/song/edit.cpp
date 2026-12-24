@@ -17,6 +17,7 @@
 #include "song/knobs.h"
 #include "song/song.h"
 #include "song/env_layers.h"
+#include "song/auto_random.h"
 #include "song/shape.h"
 
 namespace fn::song {
@@ -56,6 +57,8 @@ Value ptsValue(const std::vector<Pt>& pts) {
     if (p.c != 0 || q.find("c")) q = with(q, "c", N(p.c));
     if (!p.s.empty()) q = with(q, "s", fm::Value::str(p.s));
     else if (q.find("s")) q = fm::objWithout(q, K("s"));
+    if (p.r > 0) q = with(q, "r", N(std::round(std::min(p.r, 1.0) * 1e4) / 1e4));
+    else if (q.find("r")) q = fm::objWithout(q, K("r"));
     r.push_back(q);
   }
   return fm::makeArr(std::move(r));
@@ -127,7 +130,7 @@ void splitEnv(Value& a, Value& b, double at) {
       std::string k = fm::Keys::get().text(o->keyAt(i));
       std::vector<Pt> p;
       Value arr = o->valAt(i);
-      for (size_t j = 0; j < arr.size(); ++j) p.push_back({num(arr.at(j).get("b")), num(arr.at(j).get("v")), num(arr.at(j).get("c")), arr.at(j)}), p.back().s = std::string(arr.at(j).get("s").str());
+      for (size_t j = 0; j < arr.size(); ++j) p.push_back({num(arr.at(j).get("b")), num(arr.at(j).get("v")), num(arr.at(j).get("c")), arr.at(j)}), p.back().s = std::string(arr.at(j).get("s").str()), p.back().r = std::clamp(num(arr.at(j).get("r")), 0.0, 1.0);
       if (p.empty()) { ea.set(o->keyAt(i), arr); eb.set(o->keyAt(i), arr); continue; }
       double v = envAt(p, at, envDef(k));
       std::vector<Pt> pa, pb;
@@ -1497,7 +1500,8 @@ std::string Song::autoListJson(const AutoArgs& a) const {
     const bool held = a.held == id;
     auto pa = pauto.find(id);
     std::vector<Pt> pts;
-    if (!held && t.read && pa != pauto.end() && !fm::scene::truthy(PO.get(id))) pts = bake(pa->second);
+    std::vector<al::RandPt> rnd;
+    if (!held && t.read && pa != pauto.end() && !fm::scene::truthy(PO.get(id))) pts = bakeRandom(pa->second, rnd);
     if (pts.empty() && (mods.empty() || (!k.known && !held))) continue;  // a modulator on a plug-in waits until it is known what it moves around
     if (o.size() > 1) o += ',';
     o += "{" + knobAddress(k) + ",\"pts\":[";
@@ -1507,6 +1511,14 @@ std::string Song::autoListJson(const AutoArgs& a) const {
       num(pts[i].b); o += ','; num(pts[i].v); o += ','; num(pts[i].c);
     }
     o += "]";
+    if (!rnd.empty()) {  // random ranges: [dot, which random dot, weight, ...]
+      o += ",\"rs\":" + std::to_string(rndSalt(id)) + ",\"rnd\":[";
+      bool first = true;
+      for (size_t i = 0; i < rnd.size(); ++i)
+        for (int j = 0; j < 2; ++j)
+          if (rnd[i].w[j] > 0) { o += (first ? "" : ",") + std::to_string(i) + "," + std::to_string(rnd[i].n[j]) + "," + sig7(rnd[i].w[j]); first = false; }
+      o += "]";
+    }
     if (pts.empty()) { o += ",\"b\":"; num(held ? a.heldV : k.base()); }
     if (!mods.empty()) o += ",\"mods\":[" + mods + "]";
     if (k.kind != Knob::Send) {  // a send is 0..1 as it is

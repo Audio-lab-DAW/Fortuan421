@@ -906,6 +906,7 @@ class ArrangeScreen : public View, public ClipsHost {
   song::RangeSel rangeSel() const { return rangeSel(range); }
   song::RangeSel rangeSel(const Range& r) const;
   std::vector<song::RangeSel> rangeSels() const;
+  std::vector<MenuItem> curveItems();            // scale, tilt or stretch the automation curve in the range (lane_box.cpp)
   bool rangeSpan(double& a, double& b) const;    // from the first one's start to the last one's end
   SkRect rangeRect() const { return rangeRect(range); }  // in the timeline
   SkRect rangeRect(const Range& r) const;

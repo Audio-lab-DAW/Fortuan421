@@ -80,7 +80,7 @@ namespace ui {
 // ---- the arrangement
 
 Cursor ArrTimeline::cursorAt(SkPoint p, uint32_t mods) const {
-  if (fHand->active()) return fHand->upDown() ? Cursor::SizeV : Cursor::Pen;
+  if (fHand->active()) return fHand->sideways() ? Cursor::Stretch : fHand->upDown() ? Cursor::SizeV : Cursor::Pen;
   switch (fG) {
     case G::Pan: case G::Hand: return Cursor::Grabbing;
     case G::Move: return fCopy ? Cursor::Copy : Cursor::Move;
@@ -98,6 +98,8 @@ Cursor ArrTimeline::cursorAt(SkPoint p, uint32_t mods) const {
   }
   if (fS->chopDrag) return Cursor::SizeV;
   if (fS->zoomKey || fS->zoomOnce) return Cursor::Cross;
+  if (fS->range.on())
+    if (const int part = fHand->boxPart(p)) return part & 3 ? Cursor::SizeV : Cursor::Stretch;
   if (fRangeStr) return Cursor::Stretch;
   if (fS->range.on() && !fS->rangeNarrow() && stretchKey(mods) && (rangeZone(p) & 6)) return Cursor::Stretch;  // the range's edge
   const ArrHit h = hitAt(p);

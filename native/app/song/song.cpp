@@ -6,6 +6,7 @@
 #include "song/fx_groups.h"
 #include "song/knobs.h"
 #include "song/env_layers.h"
+#include "song/auto_random.h"
 #include "song/shape.h"
 
 #include <algorithm>
@@ -74,6 +75,7 @@ std::vector<Pt> readPts(const Value& a) {
     p.v = std::clamp(num(q.get("v")), 0.0, 1.0);
     p.c = num(q.get("c"));
     p.s = std::string(q.get("s").str());
+    p.r = std::clamp(num(q.get("r")), 0.0, 1.0);
     p.raw = q;
     r.push_back(p);
   }
@@ -1433,7 +1435,15 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
       const std::vector<Pt> pts = envPlay(t, (int)(&c - t.clips.data()), k);
       if (pts.empty()) continue;
       std::vector<Value> ps;
-      for (const Pt& p : bake(pts)) ps.push_back(fm::makeArr({Value::num(p.b), Value::num(p.v), Value::num(p.c)}));
+      std::vector<al::RandPt> rnd;
+      const std::vector<Pt> plain = bakeRandom(pts, rnd);
+      for (size_t i = 0; i < plain.size(); ++i) {
+        std::vector<Value> q = {Value::num(plain[i].b), Value::num(plain[i].v), Value::num(plain[i].c)};
+        if (!rnd.empty())
+          for (int j = 0; j < 2; ++j)
+            if (rnd[i].w[j] > 0) { q.push_back(Value::num(rnd[i].n[j])); q.push_back(Value::num(rnd[i].w[j])); }
+        ps.push_back(fm::makeArr(std::move(q)));
+      }
       E.set(fm::key(k), fm::makeArr(std::move(ps)));
       any = true;
     }
