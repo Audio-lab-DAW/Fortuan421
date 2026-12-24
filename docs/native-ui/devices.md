@@ -64,9 +64,7 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   names the keys an effect's presets carry as a list or an object, `Preset::lists` keeps them whole, and a state keeps
   them in `DeviceState::nest` as the song has them: `devicesOfTrack` reads them, `fxValue` writes them (and takes away
   one the state no longer has), a preset brings its own and leaves none behind that it does not have. A new device of
-  these starts with a list so that it is heard at once (`DeviceState::fresh`: the LFO Shaper up and down once a cycle,
-  the Volume Shaper a duck on every beat, the Multi Shaper a filter closing over a bar, Step FX a stutter on the bar's
-  last step, Tape Stop over the bar's last beat). A song saved without a list keeps none, so that it sounds as it was
+  these starts with a list so that it is heard at once: its start preset's. A song saved without a list keeps none, so that it sounds as it was
   saved. The pictures are the editors (`fx_pics2.cpp`): the three shapers share the curve editor (`curveOf` and
   `setCurve` in catalog.h; every point is a grab point, a ring in the middle of a piece bends it, a double-click sets a
   new point or takes one away, two stay; the Snap choice holds a point at the grid; the Multi Shaper shows the curve
@@ -345,13 +343,38 @@ device goes to another track.
   `onSelTrack`; AppCore moves the dock there. Song changes still re-read the tracks through `onSongChanged`.
 - Live levels: AppCore's `frameDone` hands the shown track's meter (`ArrangeScreen::meters()`) to `DevicesDock::setLive`
   (skips unchanged values and chains without an analysis device). Analysis panels (Spectrum, Loudness, Meter, Tuner) get a
-  stereo `MeterView` at the picture's right edge (the window's one meter pass) and their picture draws `LiveLevels`
-  (level history for Loudness / Meter, correlation dot for Meter, a 32-band DFT of the scope frames for Spectrum when the
-  engine sends scopes, else level-scaled bars, the Tuner needle leans with the balance). Pictures redraw at most 30/s.
+  stereo `MeterView` at the picture's right edge (the window's one meter pass). What their pictures say comes from the
+  device's own place in the chain, see "Measuring devices" below.
 - Own drawers (Chord sets; Samples is a tab of the Browser again since 23 Dec 2026): `DevicesDock::addDrawer(name, page)`
   puts a button in the dock's bar and the page where the browser opens; one drawer at a time, the device browser and a
   drawer close each other. Pages are plugged in from AppCore: Chord sets = `midiwin::makeChordPicker(hub())` (PR 1067 picker, docked: stays open).
 - Test: `fortuan_native_devices_test` writes dock-live.png and dock-drawer.png.
+
+### Measuring devices (Spectrum, Loudness, Meter, Tuner; 24 Dec 2026)
+- The way of a reading: the device's ring in the engine (`engine/core/dev_tap.h`) -> the meter thread's `MeterFrame::taps`
+  -> `song::Engine::measured()` (`song/measure.h`) -> `AppCore::feedMeasures` -> one `dev::Gauge` per device id
+  (`gauge.h`, `gauges()`) -> the picture's `InstPic::live` (`fx_pics4.cpp`). Nothing of it is written into the song, and
+  the sound passes these devices unchanged.
+- Loudness and Meter are measured all the time (100 ms readings: momentary, short-term, integrated, range, true peak,
+  correlation), so the integrated value is right also when nobody looked. Samples cross to the app only for the devices
+  whose picture shows, and `song::SoundReader` works out only what that picture draws (`gaugeAsk`: the spectrum and its
+  length, the four bands, the stereo points, the pitch). A folded or hidden device asks for nothing.
+- Without a name in the scene a device measures nothing: `model/scene.h` gives `loud`, `spec`, `tuner` and `measure` their id as
+  `p._nbid`. A new measuring device needs that line too.
+- A measuring picture has two parts: `paint` (grid, names, target lines; kept as a still) and `live` over it. The gauge steps on
+  the window's beat, at most 30 times a second, and rests when nothing sounds. No timer, no thread of its own.
+- Words that change go through `says()` in `fx_pics4.cpp` (a font run, digits in cells of one width), never through a paragraph.
+- What a click does without the song hearing of it: Reset (also in the engine: `{"cmd":"tap","id":"..."}`), Keep line and Clear
+  line (the curve to compare with, `Gauge::keep`). Opening another song clears all gauges.
+- The test engine makes up readings while its meters run (`song/engine.cpp`), so tests see moving pictures without the engine.
+
+### How a new effect starts (24 Dec 2026)
+- `newFx` gives a new effect the preset named by `start` in catalog.json (`DeviceDef::startId`), as the web app did: 61 effects.
+  The note effects, Pro EQ, Phase Rotate and MIDI Toolkit have none and start on their dials' own values. Before, every
+  choice of a new effect stood on its first entry and every dial on its middle value, so about 40 effects did not start as
+  designed: a new Transient Shaper or Pitch & Formant changed nothing, a new Resonant Matter waited for notes.
+- The table is `START` in `tools/native-lab/fx_controls_more.py`. A new effect with presets gets a line there.
+- Code that adds an effect and then sets some of its values must set every value it depends on (`core/templates.cpp`).
 
 ## Note devices, sidechain, Utility (22 Dec 2026)
 - Arpeggiator, MIDI Toolkit, Bouncy Notes and Chord change the notes inside 421Thalamus (`native/engine/core/dev_midifx.h`, one class `NoteFx`), so clips, live keys and Push all go through them in chain order. The scene keeps the clip's own notes. Check: `alnotefxcheck`.

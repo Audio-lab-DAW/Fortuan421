@@ -11,6 +11,7 @@
 //   Note Repeats, Accent      the row of hits: how long, how they fade, where the loud ones stand
 //   Harmonize                 the chord's notes and how loud the added ones are
 //   Step Sequencer            the row to draw: a pitch and a level for every step
+//   Arpeggiator               the notes a held chord becomes, over the steps that shape them (panel.cpp draws those with the pointer)
 //   Bend, Note LFO            the pitch over the time of one note
 //   MIDI Toolkit              the played note, what it becomes, and the keys that may pass
 //   Phase Rotate, Sample Delay   the wave before and after
@@ -1143,6 +1144,109 @@ void sdlyHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
                      [g](DeviceState& s, SkPoint p, SkPoint) { s.v["ms"] = g.back(p.x()); }));
 }
 
+// ================================================================================================= Arpeggiator
+// what the engine plays for a held C major chord (dev_midifx.h Arp::pick), step by step, over the pattern's bars
+uint32_t arpDice(uint32_t k) {  // its NoteRnd(k, 99, 0), the first number
+  uint32_t s = k * 2654435761u ^ (99 + 0x9E3779B9u) * 2246822519u ^ (0 + 0x85EBCA6Bu) * 3266489917u, r = 0;
+  for (int i = 0; i < 3; ++i) { s += 0x6D2B79F5u; uint32_t t = s; t = (t ^ (t >> 15)) * (t | 1u); t ^= t + (t ^ (t >> 7)) * (t | 61u); r = t ^ (t >> 14); }
+  return r;
+}
+struct ArpBox {
+  SkRect in, br;           // the steps (stepmap)
+  float T = 26, B = 92;    // the notes
+  int len, oct;
+  double gate, swing, rate;
+  struct Note { int step, pitch; float v; };
+  std::vector<Note> notes;
+  int lo = 0, hi = 12, top = 7;  // half tones over the chord's lowest note; top: the pattern's own highest, without the steps' transpose
+  ArpBox(const DeviceDef& d, const DeviceState& s, SkSize z) {
+    V v{d, s};
+    in = stepmap::inner(SkRect::MakeSize(z));
+    br = stepmap::bars(in);
+    B = in.top() - 9;
+    len = std::clamp((int)std::lround(v("len", 16)), 1, 16);
+    oct = std::clamp((int)std::lround(v("oct", 1)), 1, 4);
+    gate = v("gate", 80) / 100;
+    swing = v("swing", 0) / 100;
+    rate = std::max(.125, beatsOf(v.text("rate", "1/16")));
+    const std::string how = v.text("style", "up");
+    std::vector<int> a;
+    for (int o = 0; o < oct; ++o) for (int q : {0, 4, 7}) a.push_back(q + 12 * o);
+    top = a.back();
+    const int M = (int)a.size();
+    for (int k = 0; k < len; ++k) {
+      const Step st = s.steps.size() == 16 ? s.steps[(size_t)k] : Step();
+      if (!(st.v > .01)) continue;
+      auto put = [&](int q) { notes.push_back({k, q + st.tr, (float)st.v}); };
+      if (how == "chord") { for (int q : {0, 4, 7}) put(q); top = 7; continue; }
+      const int two = k % (2 * M), one = k % M, round = k % (2 * M - 2);
+      auto cross = [&](int i) { return a[(size_t)(i & 1 ? M - 1 - i / 2 : i / 2)]; };
+      put(how == "down" ? a[(size_t)(M - 1 - one)] : how == "updown" ? a[(size_t)(two < M ? two : 2 * M - 1 - two)]
+          : how == "downup" ? a[(size_t)(two < M ? M - 1 - two : two - M)] : how == "updownx" ? a[(size_t)(round < M ? round : 2 * M - 2 - round)]
+          : how == "conv" ? cross(one) : how == "div" ? cross(M - 1 - one) : how == "rand" ? a[(size_t)std::min<double>(M - 1, arpDice((uint32_t)k) / 4294967296. * M)]
+          : how == "thumb" ? (round & 1 ? a[(size_t)(1 + round / 2)] : a[0]) : how == "pinky" ? (round & 1 ? a[(size_t)M - 1] : a[(size_t)(round / 2)]) : a[(size_t)one]);
+    }
+    lo = 0;
+    hi = std::max(12, top);
+    for (auto& n : notes) { lo = std::min(lo, n.pitch); hi = std::max(hi, n.pitch); }
+  }
+  float sw() const { return in.width() / 16; }
+  float x(int k) const { return in.left() + k * sw() + (k & 1 ? (float)swing * sw() / 2 : 0); }
+  float y(double pitch) const { return B - 4 - (B - T - 8) * (float)((pitch - lo) / (hi - lo)); }
+  float topY() const { return y(std::min(hi, top)); }
+};
+void arpPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  const ArpBox g(a.d, a.s, z);
+  const float end = g.in.left() + g.len * g.sw();
+  // the notes
+  text(c, a, "C E G held", 10, 14, white(.55f), 9.5f);
+  const double beats = g.len * g.rate;
+  text(c, a, "repeats after " + (std::fabs(beats - std::round(beats)) < .01 ? fmt("%.0f", beats) : fmt("%.2f", beats)) + (std::fabs(beats - 1) < .01 ? " beat" : " beats"), 68, 14, white(.35f), 9.5f);
+  const double steps = 1 / g.rate;  // in a beat
+  for (int k = 0; k <= 16; ++k) {
+    const double b = k / steps;
+    if (std::fabs(b - std::round(b)) < .01) vline(c, g.in.left() + k * g.sw(), g.T, g.B, stroke(white(.09f), 1));
+  }
+  for (int p = 0; p <= g.hi; p += 12) hline(c, g.y(p), g.in.left(), g.in.right(), stroke(white(.06f), 1));
+  for (auto& n : g.notes) {
+    const float y = g.y(n.pitch), x = g.x(n.step);
+    bar(c, x + 1, std::min(g.in.right() + 6, x + (float)g.gate * g.sw() - 1), y, 5, withAlpha(a.col, .35f + .65f * n.v));
+  }
+  hline(c, g.topY(), g.in.right() - 12, g.in.right(), stroke(withAlpha(kSoft, .5f), 1));
+  if (g.swing > 0) for (int k = 1; k < g.len; k += 2) vline(c, g.x(k), g.B - 5, g.B, stroke(withAlpha(kAmber, .8f), 1));
+  // the steps
+  for (int i = 0; i < 16 && a.s.steps.size() == 16; ++i) {
+    const Step& st = a.s.steps[(size_t)i];
+    const bool on = i < g.len;  // the steps past the pattern's length are not played
+    const float x = g.in.left() + i * g.sw(), w = g.sw() - 2, h = std::max(1.5f, g.br.height() * (float)st.v);
+    c->drawRoundRect(SkRect::MakeXYWH(x + 1, g.br.top(), w, g.br.height()), 2, 2, fill(white(!on ? .02f : i % 4 ? .045f : .08f)));
+    c->drawRoundRect(SkRect::MakeXYWH(x + 1, g.br.bottom() - h, w, h), 2, 2, fill(withAlpha(a.col, on ? .9f : .2f)));
+    const float my = (g.br.bottom() + g.in.bottom()) / 2 + 1, dy = std::clamp(-st.tr * .25f, -5.f, 5.f);
+    if (st.tr) text(c, a, fmt("%+d", st.tr), x + g.sw() / 2, my + dy + 3, white(on ? .9f : .35f), 8, 1);
+    else { hline(c, my, x + 3, x + w - 1, stroke(white(.12f), 1)); c->drawCircle(x + g.sw() / 2, my, 1.6f, fill(withAlpha(a.col, on ? .7f : .25f))); }
+  }
+  if (g.len < 16) c->drawRect(SkRect::MakeLTRB(end, g.T, g.in.right(), g.B), fill(white(.02f)));
+  vline(c, end, g.T, g.br.bottom(), stroke(white(.45f), 1));
+}
+void arpHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
+  const ArpBox g(d, s, z);
+  o.push_back(handle("len", g.in.left() + g.len * g.sw(), g.br.top() - 4, SK_ColorWHITE, fmt("%d steps", g.len), {"len"}, [g](DeviceState& s, SkPoint p, SkPoint) {
+    s.v["len"] = std::clamp(std::round((p.x() - g.in.left()) / g.sw()), 1.f, 16.f);
+  }));
+  // the first note that sounds: its end is the gate
+  const int first = g.notes.empty() ? 0 : g.notes[0].step, at = g.notes.empty() ? 0 : g.notes[0].pitch;
+  o.push_back(handle("gate", g.x(first) + (float)g.gate * g.sw(), g.y(at), SK_ColorWHITE, fmt("Gate %.0f %%", g.gate * 100), {"gate"}, [g, first](DeviceState& s, SkPoint p, SkPoint) {
+    s.v["gate"] = std::clamp((p.x() - g.x(first)) / g.sw() * 100, 5.f, 200.f);
+  }));
+  // a late step's line at the foot of the notes: how far every other step waits; half a step of way is not much, so it moves twice as fast
+  o.push_back(handle("swing", g.x(5), g.B, kAmber, fmt("Swing %.0f %%", g.swing * 100), {"swing"}, [was = g.swing * 100](DeviceState& s, SkPoint, SkPoint d) {
+    s.v["swing"] = std::clamp(was + d.x() * 2, 0., 75.);
+  }));
+  o.push_back(handle("oct", g.in.right() - 6, g.topY(), kSoft, g.oct == 1 ? "1 octave" : fmt("%d octaves", g.oct), {"oct"}, [was = g.oct](DeviceState& s, SkPoint, SkPoint d) {
+    s.v["oct"] = std::clamp((int)std::lround(was - d.y() / 14), 1, 4);
+  }));
+}
+
 }  // namespace
 
 void noteFxPics(std::map<std::string, InstPic>& o) {
@@ -1177,6 +1281,7 @@ void noteFxPics(std::map<std::string, InstPic>& o) {
   row.press = nseqPress;
   row.twice = nseqTwice;
   o["nseq"] = row;
+  o["arp"] = InstPic{300, arpPaint, arpHandles};  // beside the grab points PictureView::stepPointer draws the steps
 }
 
 }  // namespace fn::dev

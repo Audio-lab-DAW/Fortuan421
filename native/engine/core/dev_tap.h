@@ -6,17 +6,21 @@
 //     correlation, goniometer points; the Meter's extended ones too: block true peaks, mean squares, waveform min/max), so
 //     the page's device code draws them unchanged (page-nb.js, block 'task NB FX run 47');
 //   - Spectrum, Tuner and Meter: the samples (16-bit, as the master's), which the page's analysers answer from.
+// Fortuan Native gets the same as plain numbers (thal::MeterFrame::Tap): every device's readings, so that the integrated
+// loudness is right also when nobody looked, but the samples only of the ones whose picture shows (Registry::want).
 // Written fresh from the page's Met worklet (BS.1770-5 K-weighting, 400 ms / 3 s windows on 100 ms hops, gated integrated
 // loudness and LRA from 0.1 LU histograms, true peak with the Annex 2 interpolator). The device thread only copies; it never
 // waits or allocates. An export's graph has no taps (RenderContext::taps false): nothing is measured there, the sound is the
 // same. A device with no id (an old page) measures nothing and still passes the sound.
 #pragma once
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <string>
 #include <vector>
 #include "device.h"
@@ -37,7 +41,8 @@ struct Ring {
 struct Registry {
     std::mutex m;
     std::vector<std::weak_ptr<Ring>> list;   // newest last: while a project loads, its devices replace the playing ones by id
-    std::vector<std::string> resets;   // ids whose integrated readings start again (the page's Reset buttons)
+    std::vector<std::string> resets;   // ids whose integrated readings start again (the Reset buttons); "*" = all of them
+    std::set<std::string> want;        // the app: whose samples it draws now ({"cmd":"tap","want":"a,b"})
 };
 inline Registry& registry() { static Registry r; return r; }
 
@@ -72,6 +77,12 @@ struct Measure : Tap { explicit Measure(RenderContext& c) : Tap(c, MEASURE) {} }
 // ---- the readings (meter thread only) ----
 inline double lgdb(double x) { return 20 * std::log10(std::max(1e-9, x)); }
 
+// one reading, of 100 ms: levels in dB, loudness in LUFS, LRA in LU
+struct Reading {
+    double M = -90, S = -90, I = -70, LRA = 0, tpL = -180, tpR = -180, pkL = -180, pkR = -180, corr = 0, btL = -180, btR = -180, msL = 0, msR = 0;
+    float gp[192], wv[20]; int gc = 0, wc = 0;   // goniometer points (L, R), waveform (lowest, highest): gc and wc pairs
+};
+
 struct Meter {
     double fs = 48000;
     int hop = 4800, ws = 480;
@@ -80,6 +91,7 @@ struct Meter {
     float wv[20]; int wc = 0, wk = 0; float wmn = 0, wmx = 0;
     float gp[192]; int gc = 0, gs = 0;
     std::string out;   // the messages of this line, as JSON objects separated by commas
+    std::vector<Reading>* to = nullptr;   // the app: the readings go here as they are, no text is made
 
     void setRate(double r) {
         fs = r; lu.setRate(r); tq[0].reset(); tq[1].reset();
@@ -111,6 +123,12 @@ struct Meter {
         const double M = lu.blocks() >= 4 ? std::max(-90.0, lu.momentary()) : -90, S = lu.blocks() >= 30 ? std::max(-90.0, lu.shortTerm()) : -90;
         if (++n % 5 == 0) { const double i = lu.integrated(); if (i > dsp::kNoLoudness) I = i; LRA = lu.range(); }
         const double corr = sLR / std::sqrt(sLL * sRR + 1e-12);
+        if (to) {
+            Reading r; r.M = M; r.S = S; r.I = I; r.LRA = LRA; r.tpL = lgdb(tpL); r.tpR = lgdb(tpR); r.pkL = lgdb(pkL); r.pkR = lgdb(pkR); r.corr = corr;
+            r.btL = lgdb(btL); r.btR = lgdb(btR); r.msL = qL / hop; r.msR = qR / hop; r.gc = gc; r.wc = wc;
+            std::copy(gp, gp + gc * 2, r.gp); std::copy(wv, wv + wc * 2, r.wv);
+            to->push_back(r); next(); return;
+        }
         std::string m = "{\"M\":" + num(M) + ",\"S\":" + num(S) + ",\"I\":" + num(I) + ",\"LRA\":" + num(LRA) + ",\"tpL\":" + num(lgdb(tpL)) + ",\"tpR\":" + num(lgdb(tpR)) +
             ",\"pkL\":" + num(lgdb(pkL)) + ",\"pkR\":" + num(lgdb(pkR)) + ",\"corr\":" + num(corr, 3) + ",\"btL\":" + num(lgdb(btL)) + ",\"btR\":" + num(lgdb(btR)) +
             ",\"msL\":" + num(qL / hop, 9) + ",\"msR\":" + num(qR / hop, 9) + ",\"pts\":[";
@@ -120,8 +138,9 @@ struct Meter {
         m += "]}";
         if (!out.empty()) out += ",";
         out += m;
-        pkL = pkR = btL = btR = 0; gc = 0; qL = qR = 0; wc = 0; wk = 0;
+        next();
     }
+    void next() { pkL = pkR = btL = btR = 0; gc = 0; qL = qR = 0; wc = 0; wk = 0; }
 };
 
 }  // namespace tap

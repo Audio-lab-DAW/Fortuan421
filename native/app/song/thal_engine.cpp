@@ -375,6 +375,24 @@ class ThalEngine : public Engine {
     out.swap(fReports);
     return !out.empty();
   }
+  void measureFor(const std::vector<MeasureAsk>& shown) override {
+    { std::lock_guard<std::mutex> g(fM); measuring = shown; ++fMeasureVer; }
+    std::string q;
+    for (const MeasureAsk& a : shown) if (a.fft || a.bands || a.dots || a.pitch) q += (q.empty() ? "" : ",") + esc(a.id);
+    if (q == fMeasureIds) return;
+    fMeasureIds = q;
+    post([q] { thal::command("{\"cmd\":\"tap\",\"want\":\"" + q + "\"}"); });
+  }
+  bool measured(std::vector<DeviceMeasure>& out) override {
+    std::lock_guard<std::mutex> g(fM);
+    out.clear();
+    out.swap(fMeasured);
+    return !out.empty();
+  }
+  void measureReset(const std::string& id) override {
+    { std::lock_guard<std::mutex> g(fM); fMeasured.clear(); }
+    post([id] { thal::command("{\"cmd\":\"tap\",\"id\":\"" + esc(id) + "\"}"); });
+  }
   void watch(const std::vector<std::string>& ids) override {
     if (ids == watching) return;
     watching = ids;
@@ -674,6 +692,35 @@ class ThalEngine : public Engine {
       return;
     }
   }
+  // the measuring devices' readings and sound (the engine's meter thread): the spectrum, the pitch and the stereo picture are
+  // worked out here, outside the lock, and only for the devices that show
+  void measure(thal::MeterFrame& f) {
+    { std::lock_guard<std::mutex> g(fM);
+      if (fMeasureVer != fMeasureSeen) { fMeasureSeen = fMeasureVer; fMeasureNow = measuring; } }
+    for (auto it = fReaders.begin(); it != fReaders.end();)
+      it = std::any_of(fMeasureNow.begin(), fMeasureNow.end(), [&](const MeasureAsk& a) { return a.id == it->first; }) ? std::next(it) : fReaders.erase(it);
+    std::vector<DeviceMeasure> got;
+    for (auto& t : f.taps) {
+      DeviceMeasure m;
+      m.id = t.id;
+      for (auto& r : t.readings)
+        m.readings.push_back({r.M, r.S, r.I, r.LRA, r.tpL, r.tpR, r.pkL, r.pkR, r.corr, r.btL, r.btR, r.msL, r.msR, std::move(r.wave), std::move(r.dots)});
+      if (!t.lr.empty())
+        for (const MeasureAsk& a : fMeasureNow)
+          if (a.id == t.id) { SoundReader& s = fReaders[a.id]; s.ask(a); s.feed(t.lr.data(), t.lr.size() / 2, f.rate, m); break; }
+      if (m.sound || !m.readings.empty()) got.push_back(std::move(m));
+    }
+    std::lock_guard<std::mutex> g(fM);
+    for (DeviceMeasure& m : got) {  // one report per device waits for the UI: the newest picture, every reading
+      auto was = std::find_if(fMeasured.begin(), fMeasured.end(), [&](const DeviceMeasure& q) { return q.id == m.id; });
+      if (was == fMeasured.end()) { fMeasured.push_back(std::move(m)); continue; }
+      std::vector<LoudReading> all = std::move(was->readings);
+      if (all.size() > 6000) all.erase(all.begin(), all.end() - 3000);  // ten minutes without a look
+      all.insert(all.end(), std::make_move_iterator(m.readings.begin()), std::make_move_iterator(m.readings.end()));
+      if (m.sound) *was = std::move(m);
+      was->readings = std::move(all);
+    }
+  }
   // one measurement of the engine (its meter thread, about 60 a second): kept until the UI looks (meters())
   void meterFrame(thal::MeterFrame& f) {
     Line ln;
@@ -686,6 +733,7 @@ class ThalEngine : public Engine {
       ln.pcm = std::move(f.pcm);
       for (auto& w : f.watched) ln.wa.push_back({std::move(w.id), std::move(w.mono)});
     }
+    if (!f.taps.empty()) measure(f);
     std::lock_guard<std::mutex> g(fM);
     for (auto& e : f.eqs) {
       if (e.id.rfind("trk:", 0) == 0) {  // task RST-A: a track's spectrum overlay
@@ -765,6 +813,12 @@ class ThalEngine : public Engine {
   struct Line { std::vector<float> t, m5; std::unordered_map<int, std::vector<int8_t>> scope; std::vector<float> li;
                 std::vector<int16_t> pcm; std::vector<std::pair<std::string, std::vector<int16_t>>> wa; double rate = 48000; };
   std::vector<DeviceReport> fReports;
+  std::vector<DeviceMeasure> fMeasured;  // the measuring devices, since the UI last looked
+  uint64_t fMeasureVer = 0;
+  std::string fMeasureIds;               // UI thread: the ids the engine was told
+  uint64_t fMeasureSeen = 0;             // the engine's meter thread, down to the readers
+  std::vector<MeasureAsk> fMeasureNow;
+  std::map<std::string, SoundReader> fReaders;
   std::vector<EqSpectrum> fEqs;  // the Pro EQs' spectra since the UI last looked
   std::deque<Line> fLines;  // meter lines since the UI last looked (task NPF: every one becomes a scrolling column)
   std::unordered_map<std::string, Spectrum> fSpec;  // task RST-A: the newest spectrum per shown track

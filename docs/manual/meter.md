@@ -6,6 +6,14 @@ Meter is an **all-in-one measuring suite** that puts nine studio meters into a s
 
 (Source of every name, range, and default below: `ND('measure')`, `MSUW`, `MSUV`, `MSUT`, `MSUB`, `msuNode`, `msuDraw`, `msuHist` (`INS.lhist`), `scsPm`/`scsDraw`, `DVSTART.measure`, and `NBTP` in `index.html`, plus `al::tap::Measure` / `al::tap::Meter` in `native/engine/core/dev_tap.h`. The recipes are starting points to judge by ear.)
 
+## In the app (what you see and what you can drag)
+- **Overview** shows everything at once. **Click a part of it** to open its own view, and **Overview** at the top left of a view to go back. **Show** beside the picture has all nine.
+- **Drag the green dot** at the loudness graph to set the target, and the red one in **Levels** and **Waveform** to set the peak limit. A ready-made target such as Spotify becomes your own one as soon as you drag it.
+- In **Spectrum** the bar under the curve is the range (**Low** and **High**), the dashed line's dot the **Slope**, the dot at the right edge how fast the held peak falls. **Low end** has the slope too.
+- **Keep line** keeps the curve to compare with, **Clear line** takes it away. **Reset** starts loudness, range and highest values again.
+- Move the pointer over a spectrum to read the frequency, the note and the level.
+- The parts below describe the same settings as they looked in the earlier web version.
+
 ## The idea in one minute
 1. **Drop Meter at the end of your Master chain and pick your goal.** A newly added Meter opens on **Mastering > Mastering for club** (**Overview** view, **Club and DJ (−9 LUFS)** target, `4.5 dB/oct` spectrum slope). Use **Target** in the toolbar to match where your track is headed — **Club and DJ (−9)**, **Psytrance master (−7)**, **Spotify (−14)**, **Apple Music (−16)**, **YouTube / Tidal / SoundCloud (−14)**, **Broadcast EBU R128 (−23)**, or **Own (knobs)**.
 2. **Watch plain-English verdicts instead of guessing numbers:**

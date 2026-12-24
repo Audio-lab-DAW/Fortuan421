@@ -48,6 +48,7 @@ struct PicUi {
   std::vector<float> cols;             // Kick designer: the curve under the pen, one height per point
   std::string base;                    // Fractal: the drawing before this stroke
   bool busy[2] = {false, false};       // Ballistic: a sound is being listened to for oscillator A, B
+  SkPoint at{-1, -1};                  // a measuring device: the pointer over it, for the reading under it (-1 = not there)
 };
 
 struct InstPic {
@@ -73,6 +74,8 @@ struct InstPic {
   int (*pitchAt)(const DeviceState&, SkSize, SkPoint) = nullptr;  // the note a click there plays (a key, a pad), -1 = none; unset: hearPitch
   // what moves while it plays, drawn over the still picture (a.heard is set). Keep it cheap: up to 30 times a second. Null: nothing moves
   void (*move)(SkCanvas*, SkSize, const PicArgs&, const PicUi&) = nullptr;
+  // a measuring device (gauge.h): what changes while sound passes, drawn over the still picture; paint() draws it too unless a.under
+  void (*live)(SkCanvas*, SkSize, const PicArgs&, const PicUi&) = nullptr;
   double (*tail)(const DeviceDef&, const DeviceState&) = nullptr;  // seconds it goes on moving after a note's end; null: its release
 };
 void addPics2(std::map<std::string, InstPic>& o);  // FX, Percussion, Plant, Sampler, Wavetable, Bounce (inst_pics2.cpp)

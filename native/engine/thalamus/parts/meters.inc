@@ -6,12 +6,15 @@
 struct TapRead {
     struct St { std::weak_ptr<tap::Ring> ring; uint64_t rd = 0; tap::Meter met; double rate = 0; int kind = 0; std::chrono::steady_clock::time_point seen; };
     std::map<std::string, St> st; std::vector<int16_t> pcm;
-    std::string line(double rate) {
-        std::vector<std::shared_ptr<tap::Ring>> live; std::vector<std::string> resets;
+    // what passed through each device since the last call: to(id, its state, frames that passed). text: the readings as JSON (st.met.out)
+    // and the samples in pcm; else the readings in got, and in lr the samples of the devices the app asked for
+    std::vector<tap::Reading> got; std::vector<float> lr;
+    template <class To> void each(double rate, bool text, To to) {
+        std::vector<std::shared_ptr<tap::Ring>> live; std::vector<std::string> resets; std::set<std::string> want;
         { auto& g = tap::registry(); std::lock_guard<std::mutex> l(g.m);
           for (auto& w : g.list) if (auto r = w.lock()) live.push_back(r);
-          resets.swap(g.resets); }
-        if (live.empty() && st.empty()) return "";
+          resets.swap(g.resets); if (!text) want = g.want; }
+        if (live.empty() && st.empty()) return;
         const auto now = std::chrono::steady_clock::now();
         for (auto& r : live) {   // newest last: a project being loaded takes over its ids
             St& s = st[r->id];
@@ -19,8 +22,7 @@ struct TapRead {
             if (s.kind != r->kind) { s.kind = r->kind; s.rate = 0; }
             s.seen = now;
         }
-        for (auto& id : resets) { auto it = st.find(id); if (it != st.end()) it->second.met.reset(); }
-        std::string out;
+        for (auto& id : resets) { if (id == "*") for (auto& q : st) q.second.met.reset(); else if (auto it = st.find(id); it != st.end()) it->second.met.reset(); }
         for (auto it = st.begin(); it != st.end();) {
             St& s = it->second;
             if (now - s.seen > std::chrono::seconds(10)) { it = st.erase(it); continue; }   // the device was removed
@@ -28,26 +30,44 @@ struct TapRead {
             tap::Ring& r = *rp; const uint64_t w = r.w.load(std::memory_order_acquire);
             if (w - s.rd > tap::Ring::N / 2) s.rd = w - tap::Ring::N / 2;
             const uint64_t n = w - s.rd;
-            const bool meas = s.kind == tap::LOUD || s.kind == tap::MEASURE, smp = s.kind != tap::LOUD;
+            const bool meas = s.kind == tap::LOUD || s.kind == tap::MEASURE, smp = s.kind != tap::LOUD && (text || want.count(it->first));
             if (meas && s.rate != rate) { s.met.setRate(rate); s.rate = rate; }
-            s.met.out.clear();
+            s.met.out.clear(); got.clear(); s.met.to = text ? nullptr : &got;
             const uint64_t from = n > 8192 ? w - 8192 : s.rd;
-            pcm.clear();
-            for (uint64_t f = s.rd; f < w; f++) {
+            pcm.clear(); lr.clear();
+            if (meas || smp) for (uint64_t f = s.rd; f < w; f++) {
                 const size_t k = (size_t)f & (tap::Ring::N - 1); const float l = r.L[k], rr = r.R[k];
                 if (meas) s.met.push(l, rr);
-                if (smp && f >= from) { pcm.push_back((int16_t)std::lrint(std::max(-1.f, std::min(1.f, l)) * 32767.f)); pcm.push_back((int16_t)std::lrint(std::max(-1.f, std::min(1.f, rr)) * 32767.f)); }
+                if (!smp || f < from) continue;
+                if (!text) { lr.push_back(l); lr.push_back(rr); continue; }
+                pcm.push_back((int16_t)std::lrint(std::max(-1.f, std::min(1.f, l)) * 32767.f)); pcm.push_back((int16_t)std::lrint(std::max(-1.f, std::min(1.f, rr)) * 32767.f));
             }
             s.rd = w;
-            if (n > 0 || !s.met.out.empty()) {
-                out += (out.empty() ? "" : ",") + jstr(it->first) + ":{\"k\":" + std::to_string(s.kind) + ",\"n\":" + std::to_string(n);
-                if (!s.met.out.empty()) out += ",\"m\":[" + s.met.out + "]";
-                if (!pcm.empty()) out += ",\"s\":\"" + base64((const uint8_t*)pcm.data(), pcm.size() * sizeof(int16_t)) + "\"";
-                out += "}";
-            }
+            to(it->first, s, n);
             ++it;
         }
+    }
+    std::string line(double rate) {
+        std::string out;
+        each(rate, true, [&](const std::string& id, St& s, uint64_t n) {
+            if (!n && s.met.out.empty()) return;
+            out += (out.empty() ? "" : ",") + jstr(id) + ":{\"k\":" + std::to_string(s.kind) + ",\"n\":" + std::to_string(n);
+            if (!s.met.out.empty()) out += ",\"m\":[" + s.met.out + "]";
+            if (!pcm.empty()) out += ",\"s\":\"" + base64((const uint8_t*)pcm.data(), pcm.size() * sizeof(int16_t)) + "\"";
+            out += "}";
+        });
         return out.empty() ? "" : ",\"tap\":{" + out + "}";
+    }
+    // the same for the app
+    void read(double rate, std::vector<thal::MeterFrame::Tap>& out) {
+        each(rate, false, [&](const std::string& id, St&, uint64_t) {
+            if (got.empty() && lr.empty()) return;
+            thal::MeterFrame::Tap t; t.id = id; t.lr = lr;
+            for (const tap::Reading& q : got)
+                t.readings.push_back({(float)q.M, (float)q.S, (float)q.I, (float)q.LRA, (float)q.tpL, (float)q.tpR, (float)q.pkL, (float)q.pkR, (float)q.corr, (float)q.btL, (float)q.btR,
+                                      (float)q.msL, (float)q.msR, {q.gp, q.gp + q.gc * 2}, {q.wv, q.wv + q.wc * 2}});
+            out.push_back(std::move(t));
+        });
     }
 };
 
@@ -97,7 +117,7 @@ static void meterLoop() {
         const uint64_t pg = E.mtPubGen.load(std::memory_order_acquire); const uint32_t nn = E.mtNodes.load(std::memory_order_relaxed);
         std::string ids; uint64_t gen;
         { std::lock_guard<std::mutex> l(E.mtIdM); gen = E.mtGen; if (gen != sentGen || now - idT > std::chrono::seconds(2)) { ids = E.mtIds; if (typed) F.ids = E.mtIdL; } }
-        F.newIds = typed && !ids.empty(); F.t.clear(); F.scopes.clear(); F.watched.clear(); F.eqs.clear(); F.spectra.clear(); F.reports.clear();
+        F.newIds = typed && !ids.empty(); F.t.clear(); F.scopes.clear(); F.watched.clear(); F.eqs.clear(); F.spectra.clear(); F.reports.clear(); F.taps.clear();
         if (const uint64_t dn = E.dropN.load(std::memory_order_acquire); dn != dropSeen && now - dropT > std::chrono::milliseconds(500)) {   // at most two lines a second
             const uint64_t k = dn - std::min(dn, dropSeen); dropSeen = dn; dropT = now;
             std::string id; { std::lock_guard<std::mutex> l(E.mtIdM); if (E.dropGen.load(std::memory_order_relaxed) == E.mtGen) id = nthId(E.mtIds, E.dropNode.load(std::memory_order_relaxed)); }
@@ -188,6 +208,7 @@ static void meterLoop() {
             if (!wa.empty()) line += ",\"wa\":[" + wa + "]";
         }
         if (typed) {
+            taps.read(rate, F.taps);   // the measuring devices
             for (auto& r : al::eqs::reader().read(rate)) F.eqs.push_back({std::move(r.id), std::move(r.post), std::move(r.pre)});
             for (auto& r : al::sptap::reader().read(rate)) { thal::MeterFrame::Spectrum p{std::move(r.id), std::move(r.spec), r.scale, std::move(r.frames), r.corr, {}}; std::copy(std::begin(r.col), std::end(r.col), p.col); F.spectra.push_back(std::move(p)); }
         } else {

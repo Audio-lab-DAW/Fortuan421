@@ -29,6 +29,7 @@
 #include "yoga/Yoga.h"
 #include "clipfx/install.h"
 #include "devices/catalog.h"
+#include "devices/gauge.h"
 #include "devices/preset_wheel.h"
 #include "files/audio.h"
 #include "clips/clips.h"
@@ -847,6 +848,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fArr->orbit()->onCorner = [this](const std::string& c) { fFrame->prefs.set("look.tempoOrbitCorner", frame::Json(c)); };
   fArr->orbit()->onHide = [this] { fFrame->prefs.set("look.tempoOrbit", frame::Json(false)); };
   fArr->loud.onReset = [this] { fArr->engine().loudnessReset(); };
+  dev::gauges().onReset = [this](const std::string& id) { fArr->engine().measureReset(id); };
   {
     frame::CommandDef d;
     d.id = "view.loudness"; d.title = "Master loudness"; d.group = "View"; d.keywords = "lufs true peak integrated target streaming spotify meter";
@@ -1057,23 +1059,21 @@ bool AppCore::isMasterAt(int t) const { return fArr->song() && t == (int)fArr->s
 void AppCore::feedDock() {
   trainHold();
   if (auto* cpu = fArr->cpuMeter()) cpu->sample(fArr->playing());  // the sound engine's load, at most once a second
-  // stage 9b: the shown track's levels into the dock's analysis pictures (the dock skips unchanged values)
+  // stage 9b: the shown track's levels into the meters of the dock's analysis devices (the dock skips unchanged values)
   auto meterOf = [this](int t) -> const song::Meter* {
     if (isMasterAt(t)) return &fArr->masterNow();
     return t >= 0 && (size_t)t < fArr->meters().size() ? &fArr->meters()[(size_t)t] : nullptr;
   };
   if (const song::Meter* mp = !fDevices->shows() ? nullptr : meterOf(fDevices->track())) {
-    const song::Meter& m = *mp;
-    fDevices->setLive(m.l, m.r, m.corr, m.scope.empty() ? nullptr : &m.scope);
+    fDevices->setLive(mp->l, mp->r);
   }
   fDevices->eachFloat([&](int t, dev::DevicePanel& p) {
     const song::Meter* mp = p.wantsLive() ? meterOf(t) : nullptr;
-    if (!mp) return;
-    const auto& m = *mp;
-    p.setLive(m.l, m.r, m.corr, m.scope.empty() ? nullptr : &m.scope);
+    if (mp) p.setLive(mp->l, mp->r);
   });
   fDevices->setReductions([this](const std::string& id) { return fArr->reduction(id); });
   feedEqs();
+  feedMeasures();
   feedDucks();
   feedNotes();
   if (fArr->song()) fDevices->followSong(fArr->beatNow(), fArr->song()->tempo.bpmAt(fArr->beatNow()));
@@ -1117,6 +1117,29 @@ void AppCore::feedEqs() {
       if (fEqGot[i].id == p->state().id) { p->picture()->setSpectrum(fEqGot[i].post, fEqGot[i].pre, fEqGot[i].moves); break; }
 }
 
+// Loudness, Meter, Spectrum and Tuner: the engine is asked for what their pictures show now, and every report goes to the
+// device's gauge (devices/gauge.h), also the loudness of the ones that do not show
+void AppCore::feedMeasures() {
+  std::vector<song::MeasureAsk> want;
+  std::vector<dev::DevicePanel*> shown;
+  auto look = [&](dev::DevicePanel& p) {
+    song::MeasureAsk a = p.wantsMeasure();
+    if (a.id.empty()) return;
+    auto view = p.state().s.find("view");
+    dev::gauges().of(a.id).wantGram(view != p.state().s.end() && view->second == "sgram");
+    want.push_back(std::move(a));
+    shown.push_back(&p);
+  };
+  if (fDevices->shows()) for (dev::DevicePanel* p : fDevices->chain()->panels()) look(*p);
+  fDevices->eachFloat([&](int, dev::DevicePanel& p) { look(p); });
+  song::Engine& e = fArr->engine();
+  if (want != e.measuring) e.measureFor(want);
+  if (!e.measured(fMeasures)) return;
+  for (auto& m : fMeasures) dev::gauges().of(m.id).put(m, fUi.now());
+  for (dev::DevicePanel* p : shown)
+    if (std::any_of(fMeasures.begin(), fMeasures.end(), [&](const song::DeviceMeasure& m) { return m.id == p->state().id; })) p->picture()->measured();
+}
+
 // the notes the shown instrument plays: its picture moves with them. The engine writes down only this one track's
 void AppCore::feedNotes() {
   song::Engine* e = &fArr->engine();
@@ -1145,6 +1168,7 @@ AppCore::~AppCore() {
   fReading.reset();  // a file still being read for the start: wait for it
   frame::axolotlHost().later = nullptr;
   dev::pickerSettings = nullptr;
+  dev::gauges().onReset = nullptr;
   frame::axolotlHost().front = nullptr;
   if (fKeys) fKeys->setHub(nullptr);  // the small Push listens to the controllers
   frame::settingNotes().erase("project.save");

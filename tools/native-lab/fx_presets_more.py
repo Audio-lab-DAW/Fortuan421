@@ -2,7 +2,8 @@
 """More effect presets (Ilja, 23 Dec 2026: more presets with more variation, in tidy groups).
 Each one moves controls that the effect's older presets all left alone (found with fx_preset_alike.cpp and a count of
 the values every control takes over an effect's presets). A preset here names only what differs from the effect's first
-preset; the script writes the full set of values, so a preset always sets every control.
+preset (in an effect without any: from its dials' own start); the script writes the full set of values, so a preset always
+sets every control.
 
   python3 tools/native-lab/fx_presets_more.py            adds the presets that native/app/devices/catalog.json lacks
   python3 tools/native-lab/fx_presets_more.py --check    says what it would add, writes nothing
@@ -443,6 +444,21 @@ MORE = {
   ('m-breathy', 'Mix|Breathy, half noise', dict(noise=50, sib=70, chord=[7], chordName='fifth', pitch=50, mix=70)),
   ('m-under', 'Mix|Under the voice, 30 %', dict(mix=30, chord=[4, 7], chordName='maj', pitch=48, detune=20)),
  ],
+ # Phase Rotate had none (24 Dec 2026): the usual kick notes and the usual turns, to start from and pull by ear
+ 'ftrot': [
+  ('m-straight', 'Kick and bass|Straight', dict(deg=0, hz=50)),
+  ('m-half-f', 'Kick and bass|Turned over at F (44 Hz)', dict(deg=180, hz=44)),
+  ('m-half-g', 'Kick and bass|Turned over at G (49 Hz)', dict(deg=180, hz=49)),
+  ('m-half-a', 'Kick and bass|Turned over at A (55 Hz)', dict(deg=180, hz=55)),
+  ('m-quarter-f', 'Kick and bass|A quarter later at F (44 Hz)', dict(deg=90, hz=44)),
+  ('m-quarter-g', 'Kick and bass|A quarter later at G (49 Hz)', dict(deg=90, hz=49)),
+  ('m-quarter-a', 'Kick and bass|A quarter later at A (55 Hz)', dict(deg=90, hz=55)),
+  ('m-three-g', 'Kick and bass|Three quarters later at G (49 Hz)', dict(deg=270, hz=49)),
+  ('m-layer', 'Layers|Mid bass over a sub, turned over (100 Hz)', dict(deg=180, hz=100)),
+  ('m-layer-q', 'Layers|Mid bass over a sub, a quarter (120 Hz)', dict(deg=90, hz=120)),
+  ('m-voice', 'Lopsided waves|Voice, a quarter (180 Hz)', dict(deg=90, hz=180)),
+  ('m-brass', 'Lopsided waves|Brass and leads, a third (250 Hz)', dict(deg=120, hz=250)),
+ ],
 }
 
 
@@ -457,7 +473,7 @@ def main():
         if not more:
             continue
         have = {p['id'] for p in d['presets']}
-        base = d['presets'][0]['v']
+        base = d['presets'][0]['v'] if d['presets'] else {q['k']: q['s'][2] for q in d['p']}
         for pid, name, diff in more:
             if pid in have:
                 continue

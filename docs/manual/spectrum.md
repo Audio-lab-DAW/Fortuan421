@@ -6,6 +6,14 @@ Spectrum is a real-time **bench-style frequency analyser** that shows how loud e
 
 (Source of every name, range, and default below: `ND('spec')`, `FXSPEC.spec`, `INS.spec`, `NI_hrDraw`/`NI_hrWrap`, `INB` (Band Listen), `DVSTART.spec`, and `NBTP` in `index.html`, plus `al::tap::Spec` in `native/engine/core/dev_tap.h`. The recipes are starting points to judge by ear.)
 
+## In the app (what you see and what you can drag)
+- **The curve** is what passes through the device now, the thin line over it the **peak hold**. At the top left stands the loudest pitch with its note and level. Move the pointer over the curve to read the frequency, the note and the level there.
+- **Drag the bar under the curve** to zoom into a range: the left end is **Low**, the right end **High**. **Drag the bar at the left** for the levels: **Top** and **Floor**.
+- **Drag the dot on the dashed line** up or down for the **Slope**, and the dot at the right edge for how fast the held peak falls (at the top it stays where it is).
+- **Keep line** at the top right keeps the curve as a dashed line, to compare a change with. **Clear line** takes it away. It is not saved with the song.
+- **Smooth**, **FFT** and **Peak hold** are beside the picture. The sound is measured only while the device shows.
+- The parts below describe the same settings as they looked in the earlier web version; the harmonic ruler, the second marker and Band Listen are not in the app.
+
 ## The idea in one minute
 1. **Drop Spectrum after any sound or EQ and pick a view.** A newly added Spectrum starts on **Mix > Full range** (`20 Hz–20 kHz`, `FFT 8192`, `Slope 3.0 dB/oct`, `Smooth 55%`, `Top −6 dB`, `Floor −96 dB`, `Peak hold` on). Open **Preset** in the header for **12 views** across **Mix** (full-range balance and response speeds) and **Focus** (zoomed into sub/kick, bass, vocals, highs, or psytrance low end).
 2. **Read the bench-style display:**

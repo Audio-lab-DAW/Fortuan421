@@ -7,6 +7,9 @@ Found by comparing, for every effect, the settings its engine reads with what ca
   trans           Low, Mid, High: the three bands that Split into bands works on
   pshift          Mix (the engine's own default is 100 %)
   chord           its presets: the chord itself is the list `notes` (semitones from the played note, in strum order)
+  start           the preset a new effect starts with. The app gave it the dials' middle values and every choice's first
+                  entry, so about 40 of 66 started otherwise than designed (a new Transient Shaper or Pitch & Formant did
+                  nothing). MIDI Toolkit keeps its neutral start: C minor would be wrong in most songs
   clip            fifteen presets whose settings were lost when the old app's Clipper was rebuilt (2 Dec 2026): all of
                   them stood at Drive 1 dB, Ceiling -0.3 dB, Shape 40 %, so nine of them sounded the same
 
@@ -115,6 +118,17 @@ LOST = {
     }),
 }
 
+# the preset a newly added effect starts with, as mkFx() of the web app gave it (read from the page itself)
+START = dict(q.split('=') for q in '''
+    comp=init delay=init reverb=init drive=init filter=init chord=major side=pump ott=classic
+    tdelay=tape2 blur=smear phaser=init bnotes=one spec=full loud=spot limit=trans clip=gentle
+    afilt=lpslow filter2=init hall=init sat=init comb=init clouds=init chorus=classic crush=8bit
+    gate=kick shaper=g4 arp=up16 ftvs=k4 ftms=fup ftsf=st1 tuner=a440 imager=nat mband=glue
+    trans=punch deess=voc vocoder=robot fshift=barber pshift=up12 pcorr=subtle conv=small reson=voc
+    tstop=end vdelay=cloud bdelay=ball measure=club crk=draw voice=natural duck=kick etape=plain
+    bhole=default prism=default rmat=default fila=default latt=default sdly=zero glue=gentle dbus=warm
+    kstone=vocal cortex=default snps=default sing=default'''.split())
+
 
 def main():
     check = '--check' in sys.argv
@@ -133,6 +147,9 @@ def main():
                 d['p'].append(q)
                 added += 1
         have = {p['id'] for p in d['presets']}
+        if t in START and START[t] in have and d.get('start') != START[t]:
+            d['start'] = START[t]
+            added += 1
         for pid, name, diff in PRESETS.get(t, []):
             if pid in have:
                 continue
@@ -145,7 +162,7 @@ def main():
             if q['id'] in had and all(q['v'].get(k) == x for k, x in lost.items()):
                 q['v'].update(had[q['id']])
                 added += 1
-    print(('would add or repair' if check else 'added or repaired'), added, 'controls and presets')
+    print(('would add or repair' if check else 'added or repaired'), added, 'controls, presets and starts')
     if added and not check:
         open(PATH, 'w', encoding='utf-8').write(json.dumps(cat, separators=(',', ':'), ensure_ascii=False))
 

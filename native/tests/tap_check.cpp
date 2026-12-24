@@ -100,6 +100,21 @@ int main() {
         sine(L, R, 48000, 1000, -20, 20); r = feed(m, L, R, r);
         check("two levels 10 dB apart: loudness range about 10 LU", r.LRA > 8 && r.LRA < 10.5, r.LRA);
     }
+    {   // the app's way (Meter::to): the same readings as the text says, as plain numbers, and no text at all
+        std::vector<float> L, R; sine(L, R, 48000, 440, -12, 6, 0, .5);
+        tap::Meter a, b; a.setRate(48000); b.setRate(48000);
+        std::vector<tap::Reading> got; b.to = &got;
+        std::vector<JValue> said;
+        for (size_t i = 0; i < L.size(); i++) { a.push(L[i], R[i]); b.push(L[i], R[i]); if (!a.out.empty()) { said.push_back(jv(a.out)); a.out.clear(); } }
+        double worst = 0; bool sizes = got.size() == said.size() && !got.empty();
+        for (size_t i = 0; sizes && i < got.size(); i++) {
+            const tap::Reading& q = got[i]; const JValue& v = said[i];
+            const std::pair<const char*, double> all[] = {{"M", q.M}, {"S", q.S}, {"I", q.I}, {"LRA", q.LRA}, {"tpL", q.tpL}, {"tpR", q.tpR}, {"pkL", q.pkL}, {"pkR", q.pkR}, {"corr", q.corr}, {"btL", q.btL}, {"btR", q.btR}, {"msL", q.msL}, {"msR", q.msR}};
+            for (auto& [k, x] : all) worst = std::max(worst, std::fabs(v[k].n - x));
+            sizes = q.gc > 90 && q.wc == 10;
+        }
+        check("the app's readings are the page's, with ten waveform pairs and the stereo points each", sizes && worst < 0.011 && b.out.empty(), worst);
+    }
     printf("altapcheck: %d of %d\n", total - fails, total);
     return fails ? 1 : 0;
 }

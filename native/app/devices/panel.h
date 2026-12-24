@@ -19,6 +19,7 @@
 #include "devices/inst_pics.h"
 #include "devices/pictures.h"
 #include "devices/train.h"
+#include "song/measure.h"
 #include "value.h"
 
 namespace fn::dev {
@@ -152,6 +153,7 @@ class PictureView : public ui::View {
   void setDuck(int count, float key, float gain);  // a report of the Ducker
   // a report of the live spectrum (the EQ's picture then moves until it has fallen away)
   void setSpectrum(const std::vector<float>& post, const std::vector<float>& pre, const std::vector<float>& moves);
+  void measured();  // a measuring device: its gauge has something new (gauge.h)
   bool tick(double now) override;
   int addBand(double hz, double db, std::string type = "", double q = 0);  // its number, -1 = there are 12 already
   SkPoint pressAt{0, 0};  // the last press, where a menu opens
@@ -175,7 +177,6 @@ class PictureView : public ui::View {
   std::string describe() const override { return "picture " + fD.type; }
   TouchPair pair() const { return fPair; }
   std::function<const VoiceLive*()> voice;
-  const LiveLevels* live = nullptr;  // analysis devices: the track's live levels (owned by the panel)
   // instruments that move while they play: the notes since the last call (level: how loud the track is now)
   bool moves() const { return fInst && fInst->move; }
   void heard(const std::vector<NoteIn>& in, float level, bool stopped, const std::vector<float>* report);
@@ -201,6 +202,8 @@ class PictureView : public ui::View {
   double fEqDrawn = -1, fSlope = 0;
   bool fBoxing = false, fMoved = false;
   bool stepPointer(const PointerEvent& e, SkPoint p);
+  bool gaugeTick(double now);
+  uint64_t fSeen = 0;  // the gauge's reading that is drawn
   void moveHeld(SkPoint p, float k);
   bool fPart = false;  // the held point changed a part of the instrument
   bool handlePointer(const PointerEvent& e, SkPoint p);
@@ -361,10 +364,10 @@ class DevicePanel : public ui::View {
   // other families ignore it. Redraws the picture at most 30 times a second.
   void texts() { for (auto& d : fDials) d.second->refresh(); }  // the read-outs again
   bool wantsLive() const { return fD.family == Family::Analysis; }
-  void setLive(float l, float r, float corr, const std::vector<int8_t>* scope);
+  void setLive(float l, float r);
   bool wantsNotes() const { return fPic && (fPic->moves() || fGrid) && !fFolded && !fPic->hidden(); }
   void heard(const std::vector<NoteIn>& in, float level, bool stopped, const std::vector<float>* report = nullptr);
-  const LiveLevels& live() const { return fLive; }
+  song::MeasureAsk wantsMeasure() const;  // what the picture of a measuring device needs now; id empty: nothing
   // the Pro EQ's live spectrum: what to ask 421Thalamus for ("" = nothing, "post", "prepost")
   std::string wantsSpectrum() const;
   ui::MeterView* meter() const { return fMeter; }
@@ -476,8 +479,6 @@ class DevicePanel : public ui::View {
   GainFader* fGain = nullptr;
   PictureView* fPic = nullptr;
   ui::MeterView *fMeter = nullptr, *fRed = nullptr;
-  LiveLevels fLive;
-  double fLiveT = -1;
   std::vector<View*> fPages;
   std::vector<ui::Button*> fTabBtns;
   std::vector<std::pair<std::string, ui::Dial*>> fDials;
