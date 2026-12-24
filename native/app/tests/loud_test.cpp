@@ -14,6 +14,7 @@
 #include "../../engine/core/spec_taps.h"
 #include "../../engine/mix/meters.h"
 #include "../../dsp/al_loudness.h"
+#include "arrange/bar_parts.h"
 #include "arrange/loudness.h"
 #include "core/app_core.h"
 #include "include/core/SkCanvas.h"
@@ -265,14 +266,25 @@ void visual(Rig& r, ui::ArrangeScreen* A, const std::string& out) {
   V.show(false);
   r.frames(120);
 }
+// the Spectrum button is in the transport bar's second row (Ilja, 23 Dec 2026): the row comes up, the button is pressed, the
+// row goes again
+void pressSpectrum(Rig& r, ui::ArrangeScreen* A) {
+  A->shelf()->pinned = true;
+  A->openShelf(true);
+  r.frames(30);
+  r.press(mid(A->spectrumButton()));
+  A->shelf()->pinned = false;
+  A->openShelf(false);
+  r.frames(30);
+}
 void analyser(Rig& r, ui::ArrangeScreen* A, const std::string& out) {
   ui::Analysers& N = A->analysers;
   ui::WebButton* B = A->spectrumButton();
-  check(B && B->winRect().right() <= A->loudButton()->parent()->winRect().left() + 1, "the Spectrum button sits left of the Mixer group");
+  check(B && B->parent() && A->shelf() && B->parent()->parent() == A->shelf()->tray(), "the Spectrum button is in the bar's second row");
   A->selTrack = 1;
   const std::string track = A->song()->tracks[1].id;
   const double before = drawMs(r, 120);
-  r.press(mid(B));
+  pressSpectrum(r, A);
   ui::AnalyserView* v = N.view("main");
   check(v && N.list().size() == 1 && N.list()[0]->src == std::vector<std::string>({"@master", track}), "it opens the master and the selected track");
   if (!v) return;
@@ -472,7 +484,7 @@ int main(int argc, char** argv) {
     r.png(out + "/loud-engine.png");
     A->selTrack = 1;
     r.press({900, 20});
-    r.press(mid(A->spectrumButton()));
+    pressSpectrum(r, A);
     ui::AnaState& s = *A->analysers.list()[0];
     for (auto& m : s.mods) m.second = true;
     s.w = 760; s.h = 300; s.x = 500;
@@ -547,7 +559,7 @@ int main(int argc, char** argv) {
   r.press(mid(B));
   r.press(mid(find(L.window, "Spectrum overlay")));
   check(!L.window && A->analysers.isOpen(), "Spectrum overlay closes the loudness window and opens the analyser");
-  r.press(mid(A->spectrumButton()));
+  pressSpectrum(r, A);
   check(!A->analysers.isOpen() && !A->analysers.view("main") && A->engine().spectrumIds.empty(), "the Spectrum button closes it, and the engine stops reporting");
   visual(r, A, out);
   analyser(r, A, out);

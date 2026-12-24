@@ -208,6 +208,11 @@ std::string encodeFlac(const Pcm& in, const WriteOpts& o) {
   b.put((uint32_t)((uint64_t)frames >> 32), 4);
   b.put((uint32_t)frames, 32);
   for (int i = 0; i < 4; ++i) b.put(0, 32);  // MD5 unknown
+  // the sample rate in every block, not only at the top of the file: macOS decodes nothing without it (hands-on test, 23 Dec 2026)
+  static constexpr int kRates[] = {0, 88200, 176400, 192000, 8000, 16000, 22050, 24000, 32000, 44100, 48000, 96000};
+  uint32_t rateCode = 0;
+  for (uint32_t i = 1; i < 12; ++i) if (std::lround(in.sr) == kRates[i]) rateCode = i;
+  if (!rateCode && in.sr > 0 && in.sr < 65535.5) rateCode = 13;  // another one: in Hz, at the end of the header
   uint32_t num = 0;
   for (size_t at = 0; at < frames; at += block, ++num) {
     const size_t n = std::min<size_t>(block, frames - at);
@@ -233,12 +238,13 @@ std::string encodeFlac(const Pcm& in, const WriteOpts& o) {
     const size_t start = b.out.size();
     b.put(0xFFF8, 16);                   // sync, fixed block size
     b.put(0x7, 4);                       // block size: 16 bits at the end of the header
-    b.put(0x0, 4);                       // sample rate: from STREAMINFO
+    b.put(rateCode, 4);
     b.put((uint32_t)how, 4);
     b.put(bits == 16 ? 4 : 6, 3);
     b.put(0, 1);
     utf8Num(b, num);
     b.put((uint32_t)(n - 1), 16);
+    if (rateCode == 13) b.put((uint32_t)std::lround(in.sr), 16);
     b.put(crc8((const uint8_t*)b.out.data() + start, b.out.size() - start), 8);
     for (int c = 0; c < ch; ++c) b.add(sub[c]);
     b.align();

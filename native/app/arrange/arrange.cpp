@@ -3,6 +3,7 @@
 #include "files/audio.h"
 #include "arrange/auto_editor.h"
 #include "arrange/arrange.h"
+#include "arrange/bar_parts.h"
 #include "arrange/tempo_row.h"
 #include "arrange/lane_hand.h"
 #include "arrange/song_overview.h"
@@ -660,6 +661,8 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   float w = timelineWidth() > 50 ? timelineWidth() : 1000;
   fV.ppb = std::clamp(w / std::min(fSong->endBeat + 8, 256.0), 2.0, 60.0);
   fCursor = fBeat = 0;
+  liveValues.clear();
+  fHdrDrawn.clear();
   sel.clear();
   fArmed.clear();
   fInLive = false;
@@ -744,6 +747,7 @@ void ArrangeScreen::songChanged(bool reload) {
   if (fPiano) fPiano->songChanged();
   updateChordRow();
   fTempoHead->beatTo(fBeat);
+  updateLiveValues(fBeat);
   syncSectionRow();
   refreshButtons();
   if (reload) reloadEngine();
@@ -844,6 +848,7 @@ void ArrangeScreen::viewChanged() {
   // no layout: the timeline and the headers under them are drawn again below
   fRoamX0 = std::min(0.0, fV.x0);
   fDockOn = fDockOpen && fV.x0 < -1e-6;
+  placeDockGrip();
   fTimeline->invalidate();
   fRuler->invalidate();
   fHeaders->invalidate();
@@ -1090,7 +1095,7 @@ void ArrangeScreen::locate(double b) {
   fTimeline->stopGlide();
   fCursor = std::max(0.0, b);
   if (playing()) { fEngine->play(fCursor); fLaunch.jumped(fCursor); }
-  else { fBeat = fCursor; fTimeline->playheadTo(fBeat); fRuler->playheadTo(fBeat); fOverview->playheadTo(fBeat); fSongOv->playheadTo(fBeat); fClock->set(fBeat, fSong.get()); fTempoHead->beatTo(fBeat); fOrbit->beat(fBeat, fSong.get()); }
+  else { fBeat = fCursor; fTimeline->playheadTo(fBeat); fRuler->playheadTo(fBeat); fOverview->playheadTo(fBeat); fSongOv->playheadTo(fBeat); fClock->set(fBeat, fSong.get()); fTempoHead->beatTo(fBeat); fOrbit->beat(fBeat, fSong.get()); updateLiveValues(fBeat); }
   if (autoEd && !playing()) autoEd->playheadTo(fBeat, true);
   wake();
   if (onPlace) onPlace();
@@ -1301,6 +1306,7 @@ bool ArrangeScreen::tick(double now) {
   ++stats.ticks;
   const bool onBeat = !window() || window()->beat(now);  // levels and numbers change with everything else that moves
   stepMapPeek(now);
+  stepShelf(now);
   const bool wasLoading = fEngine->loading();  // before poll(): a load that finishes right after it is answered next frame
   fEngine->poll();
   analysers.settle();
@@ -1333,6 +1339,7 @@ bool ArrangeScreen::tick(double now) {
     const bool numbers = !pl || (now - fLastMeterT >= 1 / 30.0 && onBeat);
     if (numbers) {
       fClock->set(b, fSong.get());
+      if (fMetro) fMetro->beatAt(b, pl && cmdOn && cmdOn("transport.metronome"));
       fTempoHead->beatTo(b);
       if (fSong->tempo.on() && !fTempo->editing()) fTempo->setValue(tempoShown(b));
     }
@@ -2381,7 +2388,7 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
 }
 
 // the playhead in every view (task PHL, the web app's phDraw): its line in the chosen look; "logic" also draws the
-// marker in the ruler's time row (a small plain white shield)
+// marker in the ruler's time row (a small shield, see-through in the middle with a clear rim)
 void drawPlayheadLine(SkCanvas* c, const View* v, const ArrangeScreen* A, const Theme& th, float px, float top, float bottom) {
   const SkColor col = th.lk ? th.lkPlay : pageC(A->phColor);  // a look of another DAW brings its own
   const float k = v->pixelScale(), lw = 1 / k + (A->phWidth - 1);
@@ -2411,9 +2418,14 @@ void ArrRuler::paintOverlay(SkCanvas* c, const Ctx& x) {
   m.lineTo(px - hw, y + 1.5f);
   m.quadTo(px - hw, y, px - hw + 1.5f, y);
   m.close();
-  SkPaint f = fillP(x.th.lk ? x.th.lkPlay : pageC(SK_ColorWHITE));  // plain, nothing drawn in it (Ilja, 23 Dec 2026)
+  // see-through in the middle with a clear rim, so the ruler's numbers and the top of the hairline show through it
+  // (Ilja, 23 Dec 2026, 21:18Z: "right now it's completely full"); nothing else is drawn in it (Ilja, 23 Dec 2026)
+  SkPaint f = fillP(x.th.lk ? withAlpha(x.th.lkPlay, 0.26f) : pageC(SkColorSetARGB(66, 225, 228, 236)));
   f.setAntiAlias(true);
   c->drawPath(m, f);
+  SkPaint st = lineP(x.th.lk ? withAlpha(x.th.lkPlay, 0.85f) : pageC(SkColorSetARGB(204, 255, 255, 255)), 1);
+  st.setAntiAlias(true);
+  c->drawPath(m, st);
 }
 
 void ArrRuler::playheadTo(double beat) {

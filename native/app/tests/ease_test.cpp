@@ -150,6 +150,12 @@ void testKeys(Rig& r) {
   check(A->mode() == ui::ArrangeScreen::Mode::Clips, "Keys: Tab shows the Clips view");
   r.key(Key::Tab);
   check(A->mode() == ui::ArrangeScreen::Mode::Arrangement, "Keys: Tab again shows the arrangement");
+  r.key(Key::K, kPrimary);
+  r.key(Key::Escape);
+  r.key(Key::Tab);
+  check(A->mode() == ui::ArrangeScreen::Mode::Clips, "Keys: the first Tab after Cmd+K and Esc shows the Clips view");
+  r.key(Key::Tab);
+  check(A->mode() == ui::ArrangeScreen::Mode::Arrangement, "Keys: and the next one goes back");
   // the second keys everybody knows, and every key the menus show
   A->locate(2);
   A->select({"c1"}, false);
