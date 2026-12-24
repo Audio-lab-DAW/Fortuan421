@@ -341,9 +341,10 @@ static void render(void*, float** out, int, int frames) {
     for (int c = 0; c < 2; c++) { float* o = out[c]; for (int i = 0; i < frames; i++) { float x = o[i]; if (!std::isfinite(x)) { o[i] = 0.f; nf++; } else if (x > 1.f) { o[i] = 1.f; cl++; } else if (x < -1.f) { o[i] = -1.f; cl++; } } }
     if (nf) E.nonFinite += nf;
     if (cl) E.clipped += cl;
-    float pk = E.peak.load();
+    float pk = 0;
     for (int i = 0; i < frames; i++) { float a = std::fabs(out[0][i]), b = std::fabs(out[1][i]); if (a > pk) pk = a; if (b > pk) pk = b; }
-    E.peak.store(pk);
+    if (pk > 3e-4f) E.loudNs.store(E.cbInNs.load(std::memory_order_relaxed), std::memory_order_relaxed);
+    if (pk > E.peak.load()) E.peak.store(pk);
     if (src == 4) {   // task NB, meters: what the device plays, for the master's meters and views
         uint64_t w = E.mrW.load(std::memory_order_relaxed);
         for (int i = 0; i < frames; i++) { const size_t k = (size_t)(w + i) & (Eng::MRN - 1); E.mrL[k] = out[0][i]; E.mrR[k] = out[1][i]; }

@@ -190,7 +190,8 @@
 // alengine 1.75 (24 Dec): every voice of the Grid runs at twice the song's rate, 4x with "High quality everywhere", 1x (the old sound bit for
 //   bit) with "High quality off everywhere"; the halfband filters stand in dsp/al_halfband.h (check inst_check, section SE6).
 // alengine 1.76 (24 Dec): lowest latency by itself. The track that is played or sung on skips delay compensation while its own clips
-//   stay in time (see 0.25 above); 'monitor' and 'lowbuf' take a small buffer while nothing sounds; 'lat' says how late every device
+//   stay in time (see 0.25 above); with it on, the sound card's buffer is small while a track is armed, monitored or played
+//   (parts/low_buffer.inc, status and 'running' "lowBuffer"); 'lat' says how late every device
 //   is; the Compressor, OTT, Multiband Dynamics and the Transient Shaper look ahead only when told to; Timeless delay, the Convolution
 //   Reverb and the user's own devices no longer hold a block back.
 // alengine 1.74 (24 Dec): the rings of the Stage, the Reverb and the Hall and the Black Hole and Quasar cost less, the same sound bit for bit
@@ -653,6 +654,7 @@ using namespace al;
 #include "parts/socket.inc"
 #include "parts/device_args.inc"
 #include "parts/record.inc"
+#include "parts/low_buffer.inc"
 #include "parts/status.inc"
 #include "parts/device.inc"
 #include "parts/commands.inc"
