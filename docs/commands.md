@@ -322,7 +322,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Bounce the selected track to a new audio track |  | `track.bounce` |
 | MPE input on or off |  | `midi.mpe` |
 | Loop recording of notes: take lanes or one take |  | `rec.midiTakes` |
-| Dual Path Latency on or off |  | `mx.dualPath` |
+| Reduced latency on or off |  | `mx.dualPath` |
 | Add a tempo change at the playhead |  | `arrange.addTempo` |
 | High quality everywhere in this song |  | `sq.cleanAll` |
 | High quality off everywhere in this song |  | `sq.classicAll` |

@@ -352,6 +352,7 @@ std::string nullExternal(const std::string& what, double value, uint32_t dev) {
       // task VKS: the system's repeats with nothing changed (one per channel element on a volume step; rate, buffer and
       // format again when another program, such as the volume key's feedback click, starts its own sound on the device)
       else if (what == "clock-jump") { gClockJump = (int)value; return ""; }   // the device's clock starts over or leaves time out
+      else if (what == "overload") { std::lock_guard<std::mutex> sg(gStreamLock); for (auto& x : gStreams) if (x.first->dev == dev) x.first->overloads += (uint64_t)value; return ""; }   // the card dropped out that many times
       else if (what == "repeat-volume") ev = "volume";
       else if (what == "repeat-rate") ev = "rate";
       else if (what == "repeat-buffer") ev = "buffer";

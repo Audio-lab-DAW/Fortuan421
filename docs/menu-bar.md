@@ -351,7 +351,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 
 - Headroom Guard `mix.guardToggle`
 - Headroom Guard: Reset to 0 dB `mix.guardReset`
-- Dual Path Latency `mx.dualPath`
+- Reduced Latency When Monitoring `mx.dualPath`
 - Channel Delay
   - Selected Channel Earlier (1 ms) `lt.nudgeEarly`
   - Selected Channel Later (1 ms) `lt.nudgeLate`

@@ -85,9 +85,9 @@
 //   one of the page's live tracks, its inputs on the playback path) goes back to the playback path: the device's thread
 //   renders it ahead two extra quanta per quantum up to the queue's frontier, where the playback thread takes it over.
 //   Sample-exact (same render, made earlier). status twoBuf: returns, returnStops, returning.
-// alengine 0.25 (task NB H29, lane J's played-track rule): {"cmd":"played","ids":"[ids]"} names the tracks the page plays
-//   (armed, or the computer keyboard's track). While named, a track's delay drops to its own late nudge alone (no
-//   compensation hold, no early shift), crossfaded over 20 ms; renders and exports never see it.
+// alengine 0.25, new rule 1.76: {"cmd":"played","ids":"[ids]","now":"[ids]","on":bool} names the tracks that may be played live
+//   and those about to be (armed). While such a track is played or sung on it waits for nobody (no compensation hold, no early
+//   shift), and its own clips stay in time with the others: BusGraph::lowStep. Renders and exports never see it.
 // alengine 0.26 (task NB H30 step 1): the effect 'etape' (Echo Tape, core/dev_echotape.h), native only.
 // alengine 0.27 (task NB H30 step 2): Echo Tape's Swing, Pulse, Pattern's tap swing and pan shapes (patpan).
 //   Also Acid v2 (lane L's SND-7): a diode-style ladder with the drive in the loop, the accent capacitor, Accent decay,
@@ -189,6 +189,11 @@
 //   the track that cost the most then, in % of the time there is. Check tools/native-lab/nb_cores_check.py.
 // alengine 1.75 (24 Dec): every voice of the Grid runs at twice the song's rate, 4x with "High quality everywhere", 1x (the old sound bit for
 //   bit) with "High quality off everywhere"; the halfband filters stand in dsp/al_halfband.h (check inst_check, section SE6).
+// alengine 1.76 (24 Dec): lowest latency by itself. The track that is played or sung on skips delay compensation while its own clips
+//   stay in time (see 0.25 above); with it on, the sound card's buffer is small while a track is armed, monitored or played
+//   (parts/low_buffer.inc, status and 'running' "lowBuffer"); 'lat' says how late every device
+//   is (status.inc); the Compressor, OTT, Multiband Dynamics and the Transient Shaper look ahead only when told to; Timeless delay, the Convolution
+//   Reverb and the user's own devices no longer hold a block back.
 // alengine 1.74 (24 Dec): the rings of the Stage, the Reverb and the Hall and the Black Hole and Quasar cost less, the same sound bit for bit
 //   (dsp/al_ring.h, dsp/al_stage.h, dsp/al_v2.h); the reverbs built into Ballistic, Plant, FX and the Grid stand on the Stage's ring
 //   (instruments/ring_room.h, space.h, grid_verb.h; checks room_check, space_check, grid_verb_check).
@@ -651,6 +656,7 @@ using namespace al;
 #include "parts/socket.inc"
 #include "parts/device_args.inc"
 #include "parts/record.inc"
+#include "parts/low_buffer.inc"
 #include "parts/status.inc"
 #include "parts/device.inc"
 #include "parts/commands.inc"

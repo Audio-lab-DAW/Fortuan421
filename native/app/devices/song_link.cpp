@@ -234,6 +234,12 @@ std::vector<DeviceState> devicesOfTrack(const Value& t) {
     s.on = !(on.isBool() && !on.boolean());
     Value p = f.get("p");
     s.nest.clear();  // only the song's own curve and steps: a song saved without them keeps none, so that it sounds as it was saved
+    // From before 24 Dec 2026, when these always looked ahead: the engine keeps that wait (core/look_ahead.h), and the dial shows it
+    if (!p.get("look").isNum()) {
+      if (s.type == "comp" || s.type == "ott") s.v["look"] = 6;
+      if (s.type == "mband") s.v["look"] = 6.2;
+      if (s.type == "trans") s.v["look"] = 2;
+    }
     s.read(*d, p, p.get("bands").isArr() ? "bands" : "");  // a list of EQ bands is read below; Vocoder and Transient Shaper have a number and a switch of that name
     if (s.type == "nharm" && !p.get("kv").isNum()) s.v.erase("kv");  // an older Harmonize keeps the nine kinds of chord it knew
     // Filament, Resonant Matter and Lattice from before the song's key and another track's notes reached them (no "kv": 1) stayed at

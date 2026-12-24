@@ -324,7 +324,12 @@ std::string MixerStrip::hintAt(SkPoint p) const {
                                                  : " · Drag · Shift: fine · Double-click: centre · Right-click: split stereo pan");
     case Send: return "Send" + of + " · Drag sideways · Right-click: before or after the fader, remove";
     case Grip: return "Strip width · Drag · Double-click: normal";
-    case FxSlot: return "Effect · Double-click: open it · Drag: move it · Alt: copy it · Click the dot: on or off · Right-click: menu";
+    case FxSlot: {
+      song::Engine& e = fP->engine();
+      e.askLatencies();
+      const std::string d = e.delayOf(master() ? "@master" : fP->song()->tracks[(size_t)fTrack].id, hit(p).index);
+      return "Effect · " + (d.empty() ? d : d + " · ") + "Double-click: open it · Drag: move it · Alt: copy it · Click the dot: on or off · Right-click: menu";
+    }
     case Out: return "Output · Click: where the sound goes · Drag: a cable to a group or return · Alt: a send";
     case Impact_: return impactHint();
     case Peak: return "Highest level so far · Click: start again · Shift-click: every channel";

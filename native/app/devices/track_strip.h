@@ -37,7 +37,8 @@ class TrackStrip : public ui::View {
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
-  void hoverChanged() override { fHot = -1; invalidate(); }
+  void hoverChanged() override { fHot = -1; if (hovered() && delay) delay(); invalidate(); }
+  std::function<std::string()> delay;  // how late the whole track is, for the tip of its name
   std::string describe() const override { return "track strip " + fName; }
 
   // the parts (local rects; tests click them)

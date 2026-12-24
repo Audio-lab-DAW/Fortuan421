@@ -1391,6 +1391,15 @@ int main(int argc, char** argv) {
       check(ko.s.count("src") && ko.s.at("src") == "scale" && ko.s.at("root") == "0" && ko.s.at("scale") == "major" && sceneP(fxValue(kOld, ko), kE).get("kp").num() == 2741, "Keystone: and shows what it plays, C major; touched, it still does");
       const DeviceState kl = first(fm::objWith(kOld, fm::key("p"), fm::objWith(kOld.get("p"), fm::key("src"), fm::Value::str("learn"))));
       check(kl.s.count("src") && kl.s.at("src") == "learn", "Keystone: an older one that listens goes on listening");
+      // Look-ahead: a new one has none and says so in the song; one of an older song, which does not name it, shows the wait it keeps
+      for (auto [t, ms] : {std::pair{"comp", 6.0}, {"ott", 6.0}, {"mband", 6.2}, {"trans", 2.0}}) {
+        const DeviceDef* ld = Catalog::get().fx(t);
+        const fm::Value l0 = ld ? newFx(*ld, "l1") : fm::Value();
+        const fm::Value lo = fm::objWith(l0, fm::key("p"), fm::objWithout(l0.get("p"), fm::key("look")));
+        const DeviceState ls = first(lo);
+        check(ld && l0.get("p").get("look").isNum() && l0.get("p").get("look").num() == 0 && first(l0).get(*ld, "look") == 0, (std::string(t) + ": a new one looks ahead 0 ms").c_str());
+        check(ld && ls.get(*ld, "look") == ms && fxValue(lo, ls).get("p").get("look").num() == ms, (std::string(t) + ": one of an older song keeps its look-ahead, also when it is saved again").c_str());
+      }
       // Filament, Resonant Matter and Lattice: Pitch from "Song key", in the octave of Note; a song of an older version sounds as it did
       for (const char* t : {"fila", "rmat", "latt"}) {
         const DeviceDef* bd = Catalog::get().fx(t);

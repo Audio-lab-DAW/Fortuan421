@@ -120,3 +120,28 @@ that nothing names, and a plain archive link drops them (every instrument then c
   `thal::setValues`. The UI thread takes no engine lock for knobs, scopes, spectra or the loudness reset any more.
 - Measured (Linux, B1): meter thread 209 -> 114 us a tick at 24 tracks, 311 -> 166 at 64, and the app no longer parses the text; a fader
   moved during an edit costs the window 0.03 ms at most.
+
+## Lowest latency while you play or sing (24 Dec 2026, alengine 1.76)
+
+Ilja: "so the user always has the best latency", and "our own devices and effects don't introduce latency, like Ableton". Setting
+`audio.lowMonitor` ("Reduced latency when monitoring", Settings > Audio, on as it comes; command `mx.dualPath`). Three parts:
+
+- **The played track waits for nobody.** `Engine::liveTracks(ids, armed)` sends `{"cmd":"played","ids","now","on"}`: ids = may be played (selected,
+  armed, open in the note editor), now = armed. A track in it, or one that listens to an input, skips the wait of delay compensation from its first
+  key (or at once when armed). Its own clips, note effects and song-clocked devices then run `BusNode::lowShift` behind the graph, so
+  nothing in the song moves. `mix/bus_graph.h` (lowSkip ... lowStep). Exports never do this. Check: `nb_played_check.py`.
+- **A small buffer meanwhile.** `thalamus/parts/low_buffer.inc`: with the buffer on Automatic, 128 frames while a track is armed, listens or was
+  played in the last ten minutes; changed only while the song stands. Not on Bluetooth or AirPlay. Three dropouts give the next larger size
+  for the session. `running` says `lowBuffer`. The input keeps less in hand then, too (`lowMargin`). Check: `nb_lowbuffer_check.py`.
+- **Own devices have no delay as they come.** Compressor, OTT, Multiband Dynamics and Transient Shaper look ahead only when `look` is turned up
+  (`core/look_ahead.h`; presets leave it alone); the devices that worked on a grid (Timeless delay, Convolution Reverb, user devices) run the graph's whole blocks. A
+  new one is saved with `look` 0. One without `look` is from a song made before 24 Dec 2026 and keeps the wait it always had (6 ms, Multiband 6.2,
+  Transient Shaper 2), in the engine and on its dial (`devices/song_link.cpp`), so old songs sound as they did. Check: `nb_oldlook_check.py`.
+  Without look-ahead OTT holds back a hit's lift and its bands' own gain at once (dev_mb.h), so a hit leaves it no louder than it came in. A new device
+  must not add a delay at its start settings; one that has to must say so in `lookAhead()`. `alrender latency devices/catalog.json` lists them all.
+  Left on 24 Dec: Limiter, Vocoder, Pitch & Formant, Pitch Correction, Resonance Suppressor, Voice, Synapse, the Fractal effect. The Frequency
+  Shifter's shifted sound is 31 frames late beside its own dry sound; that is part of its sound and not declared.
+
+**Where the delay shows.** `{"cmd":"lat"}` gives every device's delay in frames; `Engine::askLatencies` asks when the pointer comes over a device (at
+most twice a second), and `View::tipFirst` puts "3.0 ms delay (144 samples)" above the tip of a device's name strip, of the track's name in the
+Devices panel (the whole track; for the Master its effects), and into the hint line over an effect in the Mixer.

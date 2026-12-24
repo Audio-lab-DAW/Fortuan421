@@ -14,9 +14,10 @@ static void applyClips(BusGraph* g, long long P, int mode, const uint8_t* live) 
         // task SPB (22 Dec 2026): the new list starts at 'at', so the old one plays on until the quantum that holds it (before, a clip
         // launched for the next bar silenced the track until then). A point past the loop's end never comes: at once, as before.
         const long long lb = E.loopB.load(std::memory_order_relaxed), la = E.loopA.load(std::memory_order_relaxed);
-        if (c.at >= P + g->quantum && !(la >= 0 && lb > la && P < lb && c.at >= lb)) { pend++; continue; }
+        const long long at = g->placeOf(c.node, (long)P);   // reduced latency: the track's own song runs a little behind
+        if (c.at >= at + g->quantum && !(la >= 0 && lb > la && P < lb && c.at >= lb)) { pend++; continue; }
         if (!c.frz) g->frzThaw(c.node, true, E.playing.load());   // background freeze: other clips than the recorded ones
-        const int ended = BusGraph::swapClips(g->nodes[c.node], c.hasNotes ? &c.notes : nullptr, c.hasAc ? &c.ac : nullptr, (long)P, g->quantum, g->sr, c.hasNotes ? &c.cenv : nullptr, c.at, E.playing.load());
+        const int ended = BusGraph::swapClips(g->nodes[c.node], c.hasNotes ? &c.notes : nullptr, c.hasAc ? &c.ac : nullptr, (long)at, g->quantum, g->sr, c.hasNotes ? &c.cenv : nullptr, c.at, E.playing.load());
         if (c.at >= 0 && P > c.at) E.clipLate++;
         E.clipEnded += (uint64_t)ended; E.clipApplied++; c.state = 1;
     }
@@ -128,6 +129,7 @@ static void applyLiveDeferred(BusGraph* g) {
 }
 static void applyLiveOne(BusGraph* g, int ni, const Eng::LiveEv& e, int64_t now) {
     g->frzThaw(ni, true, E.playing.load());   // background freeze: a key
+    if ((e.kind == LV_ON || e.kind == LV_MON) && E.playing.load() && !g->liveOnly && !g->isLow(ni) && g->lowWanted(ni, false)) g->lowEngage(ni, (long)E.playFrame.load());   // reduced latency: from its first key on
     {
         const uint64_t us = (uint64_t)std::max<int64_t>(0, (now - e.ns) / 1000);
         E.liveWaitSumUs += us; if (us > E.liveWaitMaxUs.load(std::memory_order_relaxed)) E.liveWaitMaxUs.store(us, std::memory_order_relaxed);

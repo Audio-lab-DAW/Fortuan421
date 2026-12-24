@@ -24,7 +24,7 @@ struct Eng {
     int listenFd = -1; std::thread sockThread; std::atomic<bool> sockRun{false}; std::atomic<uint64_t> sockFrames{0}; std::atomic<bool> sockClient{false};
     std::mutex clientLock; int clientFd = -1;   // task NB-R3: the connected sender, so stopSocket can end a read that would never return
     std::string sockPath;
-    std::atomic<float> peak{0};
+    std::atomic<float> peak{0}; std::atomic<int64_t> loudNs{0};   // when something last sounded
     std::atomic<uint64_t> worstGapUs{0};   // task NB-R5: the longest wait between two arrivals on the socket since the last reset
     // task NB-R4: output protection (C6), the stream restarted on a format change (C7), the device volume's ramp and ceiling
     std::atomic<uint64_t> nonFinite{0}, clipped{0}, formatRestarts{0};
@@ -210,7 +210,8 @@ struct Eng {
     std::mutex tbDeclM; std::string tbDeclIds = "[]";
     // task NB H29, lane J's played-track rule (LT-2): the tracks the page says are played (armed, or the computer keyboard's
     // track); their delay drops to their own late nudge (BusGraph::played reads these flags by node index)
-    std::atomic<uint8_t> plFlag[TBN] = {}; std::mutex plM; std::string plIds = "[]"; std::atomic<int> plN{0};
+    std::atomic<uint8_t> plFlag[TBN] = {}; std::mutex plM; std::string plIds = "[]", plNow = "[]"; std::atomic<int> plN{0};
+    std::atomic<int> lowWay{1};   // reduced latency while a track is played or sung on (BusGraph::lowStep); 0: off
     std::atomic<uint64_t> tbLate{0}, tbPrimes{0}, tbPrimeFrames{0}, tbHandovers{0}, tbQuanta{0}, tbDeferred{0}, tbRuns{0};
     // The playback path over all cores (mix/node_pool.h). tbThreads: the setting "Processing threads" (0 = automatic); tbPool: that many
     // threads less one, made by tbAlloc (command thread, the playback path stopped). How many of them a quantum uses follows the

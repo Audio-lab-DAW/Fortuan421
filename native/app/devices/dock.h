@@ -124,6 +124,8 @@ class DevicesDock : public ui::View {
   void lanesChanged();            // a lane came, went or was drawn: every dial looks at its own again
   void updateLooks(double beat);  // every frame is fine: asks at most 30 times a second, only for dials that move
   std::function<void(int track, const std::string& fx)> freezeUpTo;  // the effect menu's "Freeze up to here"; not set = no such row
+  // how late a device is, as words: fx = its place in the track, -1 = the instrument, -2 = the whole track; "" = not known
+  std::function<std::string(const std::string& track, int fx)> delay;
   std::function<void(int track, const std::string& fx)> fair;  // Alt + click on an effect's on/off
   std::function<void(const DeviceState& plugin)> openPlugin;  // a VST3 slot's Open button
   std::function<void(const DeviceState& plugin)> openPluginWindow;  // and its picture, the door to its window

@@ -256,6 +256,18 @@ DevicesDock::DevicesDock() {
   fHost.groupMenu = [this](const std::string& g, SkPoint at) { if (window()) openMenu(*window(), groupMenu(g), at); };
   fHost.modeItems = [this](const std::string& id) { return scoped(modeItems(id)); };
   fHost.fair = [this](const std::string& id) { flush(); if (fair && fTrack >= 0) fair(fTrack, id); };
+  fHost.delay = [this](const std::string& id) -> std::string {
+    if (!delay) return "";
+    int at = -1;
+    if (id != "inst") {
+      const fm::Value fx = trackValue().get("fx");
+      for (size_t i = 0; i < fx.size(); ++i) if (fx.at(i).get("id").str() == id) at = (int)i;
+      if (at < 0) return "";
+    }
+    const DeviceState s = stateOf(deviceValue(id), id == "inst");
+    const std::string d = delay(trackId(), at);
+    return s.on ? d : "Off: no delay";
+  };
   fHost.insertAt = [this](bool note, const std::string& before, bool plug) { insertAt(note, before, plug); };
   fHost.plugEffects = [] { return Catalog::plugins(false) > 0; };
   fHost.browse = [this](bool inst) { browserOpen() && fBrowser->tab() == (inst ? BrowserDrawer::Instruments : BrowserDrawer::Effects) ? closeBrowser() : openBrowser(inst); };
@@ -336,6 +348,7 @@ DevicesDock::DevicesDock() {
   fChain->height(214).grow(1).shrink(1);
   fStrip = fChain->lead()->add<TrackStrip>();
   fStrip->onPick = [this] { pickTrack(); };
+  fStrip->delay = [this] { return delay && !trackId().empty() ? delay(trackId(), -2) : std::string(); };
   fStrip->onNum = [this](const char* k, double v, bool commit) { if (fTrack >= 0 && trackNum) trackNum(fTrack, k, v, commit); };
   fStrip->onKey = [this](const char* k, fm::Value v) { if (fTrack >= 0 && trackKey) trackKey(fTrack, k, std::move(v)); };
   fStrip->autoNow = [this](double v, double p) { return fTrack >= 0 && trackNow ? trackNow(fTrack, v, p) : std::pair{v, p}; };

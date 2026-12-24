@@ -272,28 +272,9 @@ void installA(AppCore& app, Reg& C) {
       "MIDI In / Out display is on", "MIDI In / Out display is off");
   tog("rec.midiTakes", "Loop recording of notes: take lanes or one take", "Edit", "takes loop overdub comp", "midi.takesOverdub", false,
       "Loop recording of notes: every pass goes into one take (overdub)", "Loop recording of notes: every pass becomes its own take lane");
-  // Dual Path Latency: the selected track is the played one (the engine's 'played' list: no compensation hold on it)
-  auto played = [ap, pp] {
-    ui::ArrangeScreen* a = ap->arrangement();
-    if (!a) return;
-    std::string ids = "[]";
-    if (pp->flag("audio.dualPath") && a->song() && a->selTrack >= 0 && a->selTrack < (int)a->song()->tracks.size())
-      ids = "[\"" + a->song()->tracks[a->selTrack].id + "\"]";
-    std::string q;
-    fm::json::writeString(q, ids);
-    a->engine().send("{\"cmd\":\"played\",\"ids\":" + q + "}", nullptr);
-  };
-  tog("mx.dualPath", "Dual Path Latency on or off", "Edit", "dual path latency monitoring live slow devices", "audio.dualPath", false,
-      "Dual Path Latency is on: the track you play sounds at once, slow devices join in time", "Dual Path Latency is off",
-      [played](bool) { played(); });
-  {
-    auto prev = A->onSelTrack;
-    A->onSelTrack = [prev, played, pp, A](int t) {
-      if (prev) prev(t);
-      if (pp->flag("audio.dualPath")) played();
-      (void)A;
-    };
-  }
+  // core/app_settings.cpp tells the engine
+  tog("mx.dualPath", "Reduced latency on or off", "Edit", "reduced latency when monitoring low delay live play sing record dual path", "audio.lowMonitor", true,
+      "Reduced latency is on: the track you play or sing on answers as fast as it can", "Reduced latency is off: the track you play or sing on waits for the slowest track");
   tog("view.autozoom", "Auto track zoom (selected track opens tall)", "View", "zoom track height tall selected", "arrange.autozoom", false,
       "Auto track zoom is on: the selected track opens tall", "Auto track zoom is off", [A](bool on) { A->setAutoZoom(on); });
   A->setAutoZoom(P.flag("arrange.autozoom"));

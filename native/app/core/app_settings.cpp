@@ -447,9 +447,11 @@ void AppCore::wireSettings() {
     song::setHeadroomDb(p.flag("audio.bitPerfect") ? 0 : std::atof(p.text("audio.headroom").c_str()));
   };
   headroom();
+  fArr->engine().reducedLatency(p.flag("audio.lowMonitor"));
   p.observe([this, wheel, undoFile, inputs, arming, headroom](const std::string& id) {
     auto& p = fFrame->prefs;
     fSound->changed(id);
+    if (id == "audio.lowMonitor") fArr->engine().reducedLatency(p.flag(id));
     if (id == "export.seedOn") song::fixedSeed = p.flag(id);
     if (id == "audio.output" || id == "audio.sampleRate" || id == "audio.buffer") openAudioDevice(!fSound->switching());
     else if (id == "audio.swapLR" || id == "audio.monoCheck" || id == "audio.limiter" ||

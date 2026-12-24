@@ -228,7 +228,10 @@ const std::vector<FxInfo>& fxCatalogue() {
     std::vector<FxInfo> o;
     for (const FxDef& d : kFxDefs) {
       FxInfo f{d.type, d.name, d.shortName, {}};
-      for (auto& [k, v] : d.p) f.defaults.push_back({k, v});
+      const std::string t = d.type;
+      const bool waits = t == "comp" || t == "ott" || t == "mband" || t == "trans";  // a new one looks ahead only when told to (song_link.cpp)
+      for (auto& [k, v] : d.p) if (!waits || std::string(k) != "look") f.defaults.push_back({k, v});
+      if (waits) f.defaults.push_back({"look", 0});
       o.push_back(std::move(f));
     }
     return o;

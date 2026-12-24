@@ -44,6 +44,7 @@ struct PresetGroup {
 struct DeviceHost {
   std::function<void(const DeviceState&, const std::string& key)> changed;  // key: param, choice, "on" or "preset"
   std::function<void(const std::string& id)> remove;
+  std::function<std::string(const std::string& id)> delay;  // "Limiter: 3.0 ms delay (144 samples)"; "" = not known. Asks for it, too
   // an effect is dragged by its name: 1 it moves (window point), 2 let go, 3 given up; copy = Alt or Shift
   std::function<void(const std::string& id, int phase, SkPoint win, bool copy)> drag;
   // devices picked in the chain (Cmd or Ctrl + click: one more or less, Shift + click: up to there), and their groups

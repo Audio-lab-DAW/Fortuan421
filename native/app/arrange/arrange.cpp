@@ -333,13 +333,13 @@ void ArrangeScreen::selectMaster(bool on) {
 
 void ArrangeScreen::syncLiveTracks() {
   if (!fSong) return;
-  std::vector<std::string> ids;
+  std::vector<std::string> ids, armed;
   if (selTrack >= 0 && selTrack < (int)fSong->tracks.size()) ids.push_back(fSong->tracks[selTrack].id);
-  for (const std::string& id : fArmed) if (fTrackIndex.count(id)) ids.push_back(id);
+  for (const std::string& id : fArmed) if (fTrackIndex.count(id)) { ids.push_back(id); armed.push_back(id); }
   int ti, ci;
   if (fPiano && fPiano->isOpen() && fSong->findClip(fPiano->clipId, ti, ci)) ids.push_back(fSong->tracks[ti].id);
   const int sent = fEngine->liveSent;
-  fEngine->liveTracks(std::move(ids));
+  fEngine->liveTracks(std::move(ids), std::move(armed));
   if (sent != fEngine->liveSent && onSettle) onSettle();
 }
 

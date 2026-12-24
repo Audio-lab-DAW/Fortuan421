@@ -18,7 +18,7 @@ Compressor evens out the volume of a track by gently (or firmly) turning down th
    - **History graph (right):** scrolls the input level, output level, and gain reduction over time so you can see how fast the compressor grabs and lets go.
 3. **Keep the view compact or open the side rail:** a fresh Compressor opens in display-first mode with the side rail closed. Move your pointer over the display to reveal the compact **bottom dock** with all controls, switch to **On the picture** (via the **eye** menu) to place the main five controls as chips right next to their handles, or click the **eye** button on the right edge to open the full side rail (which also holds the **Sidechain** selector).
 
-Tip: Compressor has a built-in **6 ms look-ahead** (it listens 6 ms ahead of the audio so fast drum transients are caught cleanly without clicks; the mixer compensates the 6 ms automatically across other tracks) and a gentle built-in automatic make-up lift so turning up compression keeps the volume in a usable range right away.
+Tip: Compressor answers at once (**no delay**). Turn up **Look-ahead** (`0 to 10 ms`, default `0 ms`; `6 ms` is a good start, and what a Compressor in a song from before update 1.854 stands at) when the very first milliseconds of a drum hit should be caught too: the sound then waits that long and the other tracks are kept in time with it. Compressor also has a gentle built-in automatic make-up lift so turning up compression keeps the volume in a usable range right away.
 
 ## Direct picture handles
 You can shape the main five controls directly on the display without opening the side rail:
@@ -44,7 +44,7 @@ You can shape the main five controls directly on the display without opening the
 - **Hpf** *(Sidechain high-pass, `20 to 500 Hz`, default `20 Hz`)*: removes low frequencies from what the detector listens to — **not** from the audio you hear. Raise it to **80–150 Hz** on a drum bus or full mix so heavy kick and sub notes don't make the highs and cymbals pump.
 - **Mix** (`0 to 100 %`, default `100 %`): blends the compressed sound with the untouched original. Lowering **Mix** below **100 %** gives instant built-in **parallel compression** (keeping natural punch while adding dense sustain underneath). The dry path is delayed by the same 6 ms as the wet path so they stay cleanly in phase.
 
-*(Engine note: every knob, **Sidechain**, the automatic make-up and the 6 ms look-ahead work in both 421Thalamus and the web engine; 421Thalamus has **Knee**, **Rms**, **Hpf** and **Mix** since alengine 1.17.)*
+*(Engine note: every knob, **Sidechain**, the automatic make-up and **Look-ahead** work in both 421Thalamus and the web engine; 421Thalamus has **Knee**, **Rms**, **Hpf** and **Mix** since alengine 1.17.)*
 
 ### Presets and Sidechain
 - **Preset**: 39 ready-made settings grouped into **Init**, **Drums**, **Bass**, **Vocals**, **Synths and keys**, **Bus and master**, **Psytrance**, and **Creative**.

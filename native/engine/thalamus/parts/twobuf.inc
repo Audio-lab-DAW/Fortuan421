@@ -150,15 +150,16 @@ static int tbResolveDecl() {
     return n;
 }
 
-// task NB H29: the page's played tracks by id, against the playing graph (command thread)
+// reduced latency: the app's tracks by id, against the playing graph (command thread): 1 = may be played, 2 = about to be
 static int plResolve() {
     BusGraph* g = E.graph; int n = 0;
     uint8_t want[Eng::TBN] = {};
     if (g) {
-        JValue v; std::string ids; { std::lock_guard<std::mutex> l(E.plM); ids = E.plIds; }
-        std::string perr;
-        if (parseJson(ids, v, perr) && v.t == JValue::Array)
-            for (auto& x : v.a) if (x.t == JValue::String) { const int k = g->find(x.str()); if (k >= 0 && k < Eng::TBN && !want[k]) { want[k] = 1; n++; } }
+        std::string ids[2]; { std::lock_guard<std::mutex> l(E.plM); ids[0] = E.plIds; ids[1] = E.plNow; }
+        for (int w = 0; w < 2; w++) {
+            JValue v; std::string perr; if (!parseJson(ids[w], v, perr) || v.t != JValue::Array) continue;
+            for (auto& x : v.a) if (x.t == JValue::String) { const int k = g->find(x.str()); if (k >= 0 && k < Eng::TBN) { n += !want[k]; want[k] = (uint8_t)(w + 1); } }
+        }
     }
     for (int i = 0; i < Eng::TBN; i++) E.plFlag[i].store(want[i], std::memory_order_relaxed);
     E.plN = n;
