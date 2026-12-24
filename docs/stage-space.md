@@ -263,7 +263,9 @@ moved a sound while it was silent is not heard as a slide: the next note comes f
   ring is 19 dB more of what is heard than from 1 m; going round, the sound stays within 5 mm of its circle and the
   near loudspeaker is 9 dB louder at each side; stopping, starting again and another sound never make a step larger
   than the sound's own; blocks of 128 and 512 frames give the same bits, 441 frames the same sound.
-- **Cost** (one core, the engine's build flags, through the two devices): the ring 0.9 to 1.0 % for the whole song; each
+- **Cost** (one core, the engine's build flags, through the two devices): the ring 0.3 to 0.4 % for the whole song
+  (0.9 to 1.0 % until 24 Dec 2026: its lines' losses are now worked out eight lines side by side, the mix takes two steps per
+  pass, the delays are written once instead of twice; the output is the same bit for bit); each
   placed sound 0.3 to 0.4 % while it stands and 1.0 to 1.9 % while it moves (headphones the upper figures); a silent
   track costs nothing; the ring rests when it has rung out.
 

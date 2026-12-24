@@ -1420,6 +1420,7 @@ bool ArrangeScreen::tick(double now) {
   ++stats.ticks;
   const bool onBeat = !window() || window()->beat(now);  // levels and numbers change with everything else that moves
   stepMapPeek(now);
+  stepMapSlide(now);
   stepShelf(now);
   const bool wasLoading = fEngine->loading();  // before poll(): a load that finishes right after it is answered next frame
   fEngine->poll();
@@ -1570,6 +1571,7 @@ bool ArrangeScreen::tick(double now) {
     fTimeline->invalidate();
   }
   if (mapRendering) return true;  // task WLP: the map's offline render answers through poll()
+  if (fPeek.slide) return true;   // the Map slides in: a sixth of a second
   wakeAt(now + 0.25);  // a finished load that came between frames
   return false;
 }
@@ -1677,6 +1679,10 @@ bool ArrangeScreen::key(const KeyEvent& e) {
 SkColor ArrTimeline::clipInk(SkColor color, const Theme& th, bool mute) {
   if (mute) return withAlpha(th.lab, 0.55f);
   return th.lk ? shade(th.clipCol(color), th.lkDarkInk ? -0.74f : 0.42f) : mix(color, pageC(0xffffffff), 0.58f);
+}
+
+SkColor ArrTimeline::waveBright(SkColor ink, const Theme& th) {
+  return withAlpha(!th.lk ? pageC(0xffffffff) : th.lkDarkInk ? SK_ColorBLACK : SK_ColorWHITE, SkColorGetA(ink) / 255.f);
 }
 
 SkColor ArrTimeline::rowColor(const Theme& th, bool selected) {
@@ -1796,6 +1802,7 @@ sk_sp<SkPicture> ArrTimeline::clipPicture(const song::Clip& c, SkColor color, co
 // An audio clip's waveform, from the level with about one pair per screen pixel. The picture covers the stretch on screen
 // rounded out to 1024 pairs, so scrolling and small zooms reuse it.
 static constexpr float kPeakAlpha = 0.45f;
+WaveLook waveLook;
 sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float pxPerPoint) {
   const song::Track& t = fS->fSong->tracks[ti];
   const song::Clip& c = t.clips[ci];
@@ -1814,8 +1821,9 @@ sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float
   };
   const int16_t* mm = nullptr;
   const uint16_t* loud = nullptr;
+  const al::dsp::PeakLevels* hits = nullptr;
   int n = 0, i0 = 0, i1 = 0;
-  double bpb = 1, spp = 1;  // beats and seconds per pair
+  double bpb = 1, spp = 1, fpp = 1;  // beats, seconds and frames per pair
   auto pk = fS->fSong->peaks.find(c.buf);
   if (pk != fS->fSong->peaks.end() && pk->second.n() > 0) {
     const song::Peaks& P = pk->second;
@@ -1825,9 +1833,11 @@ sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float
     const al::dsp::PeakLevels::Level* l = P.levels ? P.levels->pick(1 / (fastest / 60 / P.sr * fS->fV.ppb * std::max(0.1f, pxPerPoint))) : nullptr;
     mm = l ? l->mm.data() : P.mm.data();  // audio that could not be read: the file's overview, peaks only
     loud = l ? l->loud.data() : nullptr;
+    hits = l ? P.levels.get() : nullptr;
     n = l ? l->n() : P.n();
     bpb = (l ? l->frames : P.frames / P.n()) * beatsPerFrame;
     spp = bpb / bps;
+    fpp = l ? l->frames : 1;
     // the pair at a beat of the clip
     auto pairAt = [&](double beat) { return W ? along(c.off + beat, &song::WarpPt::b, &song::WarpPt::s) / spp : lineAt(beat) / bpb; };
     const double v0 = std::max(0.0, beatAt(area().left()) - c.start), v1 = std::min(c.len, beatAt(area().right()) - c.start);
@@ -1842,6 +1852,8 @@ sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float
   std::snprintf(kb, sizeof kb, "|%.6f|%.6f|%u|%.9g|%d|%d|%d", c.len, c.off, (unsigned)ink, bpb, i0, i1, thin);
   WavePic& w = fWavePics[c.id];
   std::string key = c.buf + kb;
+  std::snprintf(kb, sizeof kb, "|%g|%g", waveLook.white, waveLook.solid);
+  key += kb;
   if (tm.on()) {
     std::snprintf(kb, sizeof kb, "|%.6f", c.start);
     key += kb;
@@ -1876,10 +1888,21 @@ sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float
     std::vector<SkPoint> p;
     p.reserve(2 * xs.size());
     // Ilja's pick (13 and 16 Dec): the solid wave is the loudness, the peaks stand faintly behind it, so every hit still shows.
-    // The peaks are a strip of triangles, which costs the graphics chip next to nothing beside a second path
+    // The peaks are a strip of triangles, which costs the graphics chip next to nothing beside a second path. Where a hit lands they
+    // are a little brighter and more solid (24 Dec, his WV4 "a little bit more subtle"): a colour per point in the same one draw
     if (loud) {
-      for (int i = i0; i <= i1; ++i) for (int s : {1, 0}) p.push_back({xs[(size_t)(i - i0)], peak(i, s)});
-      pc->drawVertices(SkVertices::MakeCopy(SkVertices::kTriangleStrip_VertexMode, (int)p.size(), p.data(), nullptr, nullptr), SkBlendMode::kDst, fillP(withAlpha(ink, SkColorGetA(ink) / 255.f * kPeakAlpha)));
+      const float a = SkColorGetA(ink) / 255.f;
+      const SkColor bright = waveBright(ink, th), plain = withAlpha(ink, a * kPeakAlpha);
+      std::vector<SkColor> col;
+      col.reserve(2 * xs.size());
+      bool any = false;
+      for (int i = i0; i <= i1; ++i) {
+        const float t = hits->impact((i - wide) * fpp, (i + wide) * fpp);
+        const SkColor q = t > 0 ? withAlpha(mix(bright, ink, waveLook.white * t), a * (kPeakAlpha + (waveLook.solid - kPeakAlpha) * t)) : plain;
+        any |= q != plain;
+        for (int s : {1, 0}) { p.push_back({xs[(size_t)(i - i0)], peak(i, s)}); col.push_back(q); }
+      }
+      pc->drawVertices(SkVertices::MakeCopy(SkVertices::kTriangleStrip_VertexMode, (int)p.size(), p.data(), nullptr, any ? col.data() : nullptr), SkBlendMode::kDst, fillP(any ? SK_ColorBLACK : plain));
       p.clear();
     }
     auto cut = [&](int i, int s) {  // the wave, cut at how loud it is there

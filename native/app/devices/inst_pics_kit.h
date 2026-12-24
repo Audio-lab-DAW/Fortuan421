@@ -159,4 +159,11 @@ inline PicHandle handle(std::string id, float x, float y, SkColor c, std::string
   return h;
 }
 
+// The effect pictures' colours beside the device's own, in one place (fx_pics.cpp, fx_pics2.cpp), so that a theme can
+// take them over later: a second and a third grab point, a tone line, the bands of a split spectrum.
+namespace fxc {
+constexpr SkColor kAmber = 0xffffb454, kSoft = 0xff8fb4ff, kTone = 0xff3ecf8e;
+constexpr SkColor kBand[3] = {0xffff7b6b, 0xfff5c84c, 0xff4cc9f0};
+}  // namespace fxc
+
 }  // namespace fn::dev::pic

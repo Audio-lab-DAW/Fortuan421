@@ -1,10 +1,14 @@
 // Fortuan Native (task RST-B): moving the buttons of the bars, and picking one on the screen (the old app's Workshop > Controls).
 // A button changes places inside its own button group; a whole group, or a control that stands alone, inside its bar. The order
 // is a setting (ui.order.<bar or group>: the ids, one after the other), so "What is changed", backups and resets know it.
+// The transport bar has a left, a centre and a right part, which Settings can show as three islands (Ilja, 24 Dec 2026:
+// every part can be put on another one). The two free rooms between them stand in its order as "|1" and "|2", so a part
+// that changes places with one of them changes its part of the bar. In the code the three are "islands" in both looks.
 #include <algorithm>
 #include <sstream>
 
 #include "arrange/arrange.h"
+#include "arrange/bar_parts.h"
 #include "arrange/draw_util.h"
 #include "arrange/frame_bars.h"
 #include "frame/controls.h"
@@ -19,6 +23,8 @@ std::vector<std::string> parts(const std::string& s) {
   for (std::string t; std::getline(in, t, ',');) if (!t.empty()) v.push_back(t);
   return v;
 }
+const char kGap1[] = "|1", kGap2[] = "|2";  // the free room after the left island, and after the centre one
+bool isGap(const std::string& k) { return !k.empty() && k[0] == '|'; }
 std::string joined(const std::vector<std::string>& v) {
   std::string s;
   for (auto& t : v) s += (s.empty() ? "" : ",") + t;
@@ -82,6 +88,11 @@ class PickLayer : public View {
 
 // the name a view of a bar has in the order: a control its id, a button group "+" and the id of its first button as built
 std::string ArrangeScreen::orderKey(const View* v) const {
+  if (fTransport && v && v->parent() == fTransport) {
+    auto* b = static_cast<const BottomBar*>(fTransport);
+    if (v == b->gapL) return kGap1;
+    if (v == b->gapR) return kGap2;
+  }
   for (auto& k : fBarControls) {
     if (k.group == v) return "+" + k.id;
     if (k.view == v) return k.id;
@@ -121,6 +132,8 @@ void ArrangeScreen::orderControls() {
       auto at = i ? std::find(want.begin(), want.end(), own[i - 1]) + 1 : want.begin();
       want.insert(at, own[i]);
     }
+    // the left island's end comes before the centre one's, whatever a setting written by hand says
+    if (auto a = std::find(want.begin(), want.end(), kGap1), b = std::find(want.begin(), want.end(), kGap2); a != want.end() && b != want.end() && b < a) std::iter_swap(a, b);
     std::vector<View*> now;
     size_t n = 0;
     for (View* v : r.built) {
@@ -188,6 +201,28 @@ void ArrangeScreen::resetControl(const std::string& key) {
   if (orderNow(key, nullptr, true) == built) setPref(orderPref(row), "");
 }
 
+// the island a part of the transport bar stands on: a control that stands alone, or a button group ("+id"). A button inside
+// a group has none of its own (-1), and neither has a part that a narrow window sent to the second row.
+int ArrangeScreen::islandOf(const std::string& key) const {
+  if (!fTransport || key.empty() || isGap(key)) return -1;
+  for (auto& c : fTransport->children())
+    if (orderKey(c.get()) == key) return static_cast<const BottomBar*>(fTransport)->isleOf(c.get());
+  return -1;
+}
+
+// to the end of another island (or of its own)
+void ArrangeScreen::setIsland(const std::string& key, int island) {
+  const View* row = nullptr;
+  std::vector<std::string> all = orderNow(key, &row, true);
+  if (!setPref || row != fTransport || isGap(key) || island < 0 || island > 2) return;
+  if (!std::count(all.begin(), all.end(), kGap1) || !std::count(all.begin(), all.end(), kGap2)) return;
+  all.erase(std::find(all.begin(), all.end(), key));
+  all.insert(island == 2 ? all.end() : std::find(all.begin(), all.end(), island == 0 ? kGap1 : kGap2), key);
+  std::vector<std::string> built;
+  for (auto& r : fRows) if (r.row == row) for (View* v : r.built) if (const std::string k = orderKey(v); !k.empty()) built.push_back(k);
+  setPref(orderPref(row), all == built ? "" : joined(all));
+}
+
 std::string ArrangeScreen::controlAt(const View* v) const {
   for (; v; v = v->parent()) for (auto& k : fBarControls) if (k.view == v) return k.id;
   return "";
@@ -210,6 +245,10 @@ void ArrangeScreen::controlsPage() {
         r.bar = title;
         r.first = now.empty() || now.front() == key;
         r.last = now.empty() || now.back() == key;
+        if (bar == fTransport) {
+          r.island = islandOf(key);
+          if (r.island >= 0) r.bar = std::string("Transport bar: ") + (r.island == 0 ? "left" : r.island == 1 ? "centre" : "right");
+        }
         const std::vector<std::string> saved = parts(pref(orderPref(row)));
         if (!saved.empty())  // it stands between other neighbours than as built
           for (auto& q : fRows) if (q.row == row) {
@@ -235,19 +274,24 @@ void ArrangeScreen::controlsPage() {
       };
       for (auto& c : bar->children()) {
         const std::string key = orderKey(c.get());
-        if (key.empty()) continue;
+        if (key.empty() || isGap(key)) continue;
         if (key[0] != '+') { one(*findControl(key), bar); continue; }
         std::vector<const BarControl*> in;
         for (auto& v : c->children()) if (const BarControl* k = findControl(orderKey(v.get()))) in.push_back(k);
-        frame::ControlRow g = put(key, bar, in.size() == 1 ? in[0]->name : "Group: " + in[0]->name + " to " + in.back()->name);
+        // the transport bar's groups by what they are; any other by its first and last button
+        static const std::pair<const char*, const char*> known[] = {{"+transport.home", "Transport buttons: start, loop, play, record"}, {"+top.backToAutomation", "Automation buttons"}, {"+transport.metronome", "Tempo box with the metronome"}};
+        std::string groupName = "Group: " + in[0]->name + " to " + in.back()->name;
+        for (auto& [k, n] : known) if (key == k) groupName = n;
+        frame::ControlRow g = put(key, bar, in.size() == 1 ? in[0]->name : groupName);
         if (in.size() == 1) {  // a group of one moves as that button does
           const BarControl& k = *in[0];
           one(k, c.get());
           out.back().first = g.first; out.back().last = g.last; out.back().moved = g.moved;
+          out.back().island = g.island; out.back().bar = g.bar;
         } else {
           g.group = true;
           out.push_back(g);
-          for (auto* k : in) one(*k, c.get());
+          for (auto* k : in) { one(*k, c.get()); out.back().bar = g.bar; }
         }
       }
     }
@@ -264,6 +308,7 @@ void ArrangeScreen::controlsPage() {
   api.hide = [this](const std::string& id, bool h) { hideControl(id, h); };
   api.rename = [this](const std::string& id) { askControlName(id); };
   api.move = [this, mover](const std::string& id, int d) { moveControl(mover(id), d); };
+  api.island = [this, mover](const std::string& id, int n) { setIsland(mover(id), n); };
   api.reset = [this, mover](const std::string& id) { resetControl(id); if (mover(id) != id) resetControl(mover(id)); };
   api.resetAll = [this] {
     for (auto& k : fBarControls) { setPref("ui.hide." + k.id, ""); setPref("ui.name." + k.id, ""); }

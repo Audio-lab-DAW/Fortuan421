@@ -91,6 +91,10 @@ class ArrTimeline;
 class LaneHand;
 class ArrHeaders;
 class ArrRuler;
+// How a hit shows in the faint part of a sound wave, at the hardest hit: the share of white mixed in, and how solid it gets (0.45
+// where nothing hits). Ilja, 24 Dec: "a mix between soft and strong", so halfway between 0.20 / 0.78 (soft) and 0.88 / 1.0 (strong)
+struct WaveLook { float white = 0.54f, solid = 0.89f; };
+extern WaveLook waveLook;
 extern float clipTint;  // the strength of a clip's body colour, 1 = the usual (look.clipAlpha)
 class ArrOverview;
 class SongOverview;
@@ -217,13 +221,15 @@ class ArrangeScreen : public View, public ClipsHost {
   FloatHolder* foot() const { return fFoot; }
   void placeFloats();
   ArrMapPanel* mapPanel() const { return fMap; }
-  void toggleMap();
+  // slide: shown out of hiding by hand, the Map comes in with a short slide (the tab, the commands)
+  void toggleMap(bool slide = false);
   void showMap(bool on);
   bool mapShown() const;                 // in its place (not hidden, not only up while the pointer is there)
   // the hidden Map comes up at its edge (map_peek.cpp)
   bool mapPeeks = true;                  // Settings > Layout
   void mapPointer(const PointerEvent& e);  // every pointer event of the window
   bool mapUp() const { return fPeek.home != nullptr; }
+  bool mapSliding() const { return fPeek.slide; }  // shown by hand a moment ago: it slides into its place
   // the transport bar's parts that lie over it (bar_place.cpp): the second row with its grip, the Map's handle, the loop
   // dock's grip at the song start
   BarShelf* shelf() const { return fShelf; }
@@ -269,6 +275,9 @@ class ArrangeScreen : public View, public ClipsHost {
   std::string controlAt(const View* v) const;             // the control a view belongs to ("" = none)
   void moveControl(const std::string& key, int dir);      // one place earlier (-1) or later (1)
   void resetControl(const std::string& key);
+  // the transport bar's islands (0 left, 1 centre, 2 right): a part stands in one, and can be sent to the end of another
+  int islandOf(const std::string& key) const;             // -1: no part of the transport bar
+  void setIsland(const std::string& key, int island);
   void pickControl(std::function<void(const std::string&)> done);
   // the extra parts of the transport bar (bar_extras.cpp)
   ExtraState extraState;
@@ -282,6 +291,8 @@ class ArrangeScreen : public View, public ClipsHost {
   CaptureButton* captureButton() const { return fCapture; }
   void partsMenu(LocatorLcd* l, SkPoint at);
   void shrinkBar(bool on);                                // Settings > Layout > Shrink the transport bar
+  void shelfTab(bool on);                                 // Settings > Layout > Bar's hover row
+  void barIslands(bool on);                               // Settings > Layout > Bar as three islands
   void midiSeen(int note);                                // a note came in from a keyboard or controller
   std::function<void()> wakeApp;                          // any thread: AppCore looks again soon (Host::wakeFromThread)
   const std::vector<BarExtra*>& extras() const { return fExtras; }
@@ -1191,11 +1202,27 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void(bool)> fAutoSync;             // the automation pill shows the parts that are needed now
   std::vector<View*> fBarBuilt;                    // the transport bar's parts in the order they were built
   struct { bool wait = false, want = false, over = false; double since = -1; int layers = 0; } fShelfAt;
+  bool fShelfTab = false;       // Settings: Loop dock, Spectrum and Low latency live in the second row, not on the bar
+  bool fChipsFolded = false;    // a narrow window sent them there
+  std::function<void()> fChips;  // puts them where they belong now
   ArrMapPanel* fMap = nullptr;
-  struct Peek { View* home = nullptr; int at = 0, layers = 0; bool armed = true, down = false, wait = false, top = false; double since = -1; float y = 0; };
+  struct Peek {
+    View* home = nullptr;
+    int at = 0, layers = 0;
+    bool armed = true, down = false, wait = false, top = false;
+    double since = -1;
+    float y = 0;
+    bool slide = false;   // in its place and sliding in (a click on its tab while it was hidden)
+    double slideT0 = -1;
+    float cut = 0;        // how much of it is still behind the edge it comes out of, points
+  };
   mutable Peek fPeek;  // home = the row holder the Map was lifted out of while it is up
   bool atMapEdge(SkPoint p) const;
   void stepMapPeek(double t);
+  void slideMap();
+  void stepMapSlide(double t);
+  void mapCut(float cut);
+  bool nearMapTab(SkPoint p) const;
   void liftMap();
   void dockMap(bool show);
   CpuMeter* fCpu = nullptr;
@@ -1268,6 +1295,7 @@ class ArrTimeline : public View {
   static SkRect clipBody(const SkRect& r) { return SkRect::MakeLTRB(r.left(), r.top() + 16, r.right(), r.bottom() - 3); }  // under the name
   static SkColor clipFace(SkCanvas* c, const Theme& th, const SkRect& r, const song::Track& t, const song::Clip& k, bool seld);  // body and name strip; the name's ink
   static SkColor clipInk(SkColor color, const Theme& th, bool mute);  // the notes and waves in a clip
+  static SkColor waveBright(SkColor ink, const Theme& th);            // where a wave's ink goes at a hit: white, or black in a look with dark ink
   static SkColor rowColor(const Theme& th, bool selected);            // a track's row behind its clips
   // Where the notes of a clip stand: its lowest note at the foot, its highest at the top. Fewer than 8 rows: those 8 rows around
   // them, so that two neighbouring notes stay neighbours. The note editor in the clip uses the same places.
@@ -1277,7 +1305,7 @@ class ArrTimeline : public View {
   float xOf(double beat) const { return float((beat - fS->fV.x0) * fS->fV.ppb); }
   double beatAt(float x) const { return fS->fV.x0 + x / fS->fV.ppb; }
   std::string emptyHint;  // the line an empty song shows now
-  int picturesBuilt = 0, clipsDrawn = 0;
+  int picturesBuilt = 0, clipsDrawn = 0, warpMarks = 0;  // counted for the checks
   void paintPads(SkCanvas* c, const Ctx& x, const std::function<float(double beat)>& at);  // a Live page's pad slots
   LoopDock dock;                  // the space outside the song (loop_dock.h)
   // an audio clip's waveform in clip beats x 0..1, recorded once
@@ -1309,7 +1337,7 @@ class ArrTimeline : public View {
   bool tabsFor(int& track, int& clip) const;             // whose tabs show now
   void drawTabs(SkCanvas* c, const Ctx& x, int track, int clip);
   void hoverBox(int track, int clip);                    // redraws what the pointer on a clip changes: the clip, or its whole chain with the tabs
-  void drawWarp(SkCanvas* c, const Ctx& x, const song::Clip& k, const SkRect& r, const SkRect& top);  // warp_bar_draw.cpp
+  void drawWarp(SkCanvas* c, const Ctx& x, const song::Clip& k, const SkRect& r, const SkRect& top, SkColor ink);  // warp_bar_draw.cpp; ink = the wave's colour
   using Pads = song::Song::LivePads;                         // one Live pad, and how many the page has
   Pads livePads() const;
   bool padsShown() const;

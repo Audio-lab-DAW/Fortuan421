@@ -3149,6 +3149,75 @@ int main(int argc, char** argv) {
     }
     check(hits > 10 && right == hits, "a tempo change stretches the waveform under it (" + std::to_string(right) + " of " + std::to_string(hits) + " hits in place)");
     N->tempo = flat;
+
+    // Ilja, 24 Dec: how hard a hit lands shows in the faint part of the wave
+    auto rowPx = [&](const ui::WaveLook& l) {
+      ui::waveLook = l;
+      A->timeline()->invalidate();
+      settle(0.1);
+      const SkRect q = A->timeline()->clipRect(wt, wc);
+      std::vector<SkColor> v;
+      SkPixmap pm;
+      surf->peekPixels(&pm);
+      for (int y = (int)((tl.top() + q.top()) * gScale); y < (int)((tl.top() + q.bottom()) * gScale); ++y)
+        for (int x = (int)(tl.left() * gScale); x < (int)(tl.right() * gScale); ++x) v.push_back(pm.getColor(x, y));
+      return v;
+    };
+    const ui::WaveLook soft = ui::waveLook, none{0, 0.45f};
+    wave("wave-impact", 40, 60);
+    const auto hitOn = rowPx(soft), hitOff = rowPx(none);
+    int up = 0, down = 0;
+    for (size_t i = 0; i < hitOn.size(); ++i) { const int d = (int)SkColorGetG(hitOn[i]) - (int)SkColorGetG(hitOff[i]); up += d > 8; down += d < -2; }
+    check(up > 200 && down == 0, "a hit makes the faint part of the wave brighter, nothing gets darker (" + std::to_string(up) + " pixels)");
+    std::vector<float> tone((size_t)sr * 60);
+    for (size_t i = 0; i < tone.size(); ++i) tone[i] = float((0.3 + 0.1 * std::sin(i / (double)sr)) * std::sin(2 * 3.14159265 * 220 * i / sr));
+    const std::string steady = N->addAudio(tone, tone, sr, e);
+    const auto was = N->peaks[buf];
+    N->peaks[buf] = N->peaks[steady];
+    A->view().ppb = 41;  // another picture
+    A->viewChanged();
+    rowPx(soft);
+    const auto toneOn = rowPx(soft), toneOff = rowPx(none);
+    size_t other = 0;
+    for (size_t i = 0; i < std::min(toneOn.size(), toneOff.size()); ++i) other += toneOn[i] != toneOff[i];
+    check(toneOn.size() == toneOff.size() && other == 0, "a steady tone's wave is drawn exactly as without the impact (" + std::to_string(other) + " pixels differ)");
+    N->peaks[buf] = was;
+    ui::waveLook = soft;
+    A->view().ppb = 40;
+    A->viewChanged();
+
+    // hit marks: on a warped clip only
+    auto marks = [&] {
+      settle(0.1);
+      const int m0 = A->timeline()->warpMarks;
+      fullMs(1);
+      return A->timeline()->warpMarks - m0;
+    };
+    app.pointer({PointerEvent::Move, 5, 5});
+    check(marks() == 0, "a clip that is not warped shows no hit marks");
+    std::vector<song::WarpPt> wp{{0, 0}};
+    const double spb = 60 / N->bpm;
+    for (int i = 0; i < 6; ++i) { song::WarpPt q{(64 + 2 * i) * spb, 64.0 + 2 * i}; q.hit = i != 3; wp.push_back(q); }
+    wp.push_back({(double)secs, secs / spb});
+    N->setWarp(clip, true, &wp, false);
+    A->edited(true);
+    settle(0.2);
+    N->findClip(clip, wt, wc);
+    check(marks() == 6, "a warped clip shows a mark at each of its markers, none at its two ends (" + std::to_string(marks()) + ")");
+    auto part = pixels();
+    app.draw(surf->getCanvas(), int(W * gScale), int(H * gScale), gScale, now, true);
+    const std::string md = diff(part, pixels());
+    check(md.empty(), "with hit marks a redrawn part equals a full redraw " + md);
+    shot("wave-hit-marks");
+    A->warpClip = clip;
+    A->select({clip}, false);
+    A->setTool(ui::ArrangeScreen::Tool::Warp);
+    settle(0.3);
+    check(A->warpBar() && A->warpBar()->has(clip) && marks() == 0, "the warp view draws its own markers, no hit marks under them");
+    A->setTool(ui::ArrangeScreen::Tool::Pointer);
+    N->setWarp(clip, false, nullptr, false);
+    A->edited(true);
+    check(marks() == 0, "with warp off the marks are gone");
   }
   {  // beside its tab the Mixer starts lower: the playhead goes on down to the window itself, also at its round corners
     auto* M = A->mixer();

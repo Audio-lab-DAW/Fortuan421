@@ -47,6 +47,11 @@ class WebButton : public Button {
   SkColor litTop = 0, litBot = 0; // the face while on (0 = the page's blue)
   SkColor textInk = 0xffe8f1ff;   // a label next to an icon (the page's <b>)
   bool chevron = false, caps = false, first = false, showText = true;
+  // an icon with its name in very small text under it (Ilja, 24 Dec 2026: the bar's switches as icons, "maybe with very
+  // small text"). The name is the button's text.
+  bool stacked = false;
+  SkColor tinyInk = 0xffa3a7b3;
+  void setIcon(const Icon* i) { if (i != fIcon) { fIcon = i; invalidate(); } }
   float textSize = 11;
   int textWeight = 600;
   std::function<bool()> onFn;     // on/off read when drawn (a command's checked state)

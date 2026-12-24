@@ -52,6 +52,9 @@ struct FrameRec {
   int areas = 0;                      // areas redrawn
   SkRect big = SkRect::MakeEmpty();   // the biggest of them (window points)
   bool sentSong = false, laidOut = false;  // the song went to the engine again / the whole window was laid out, since the frame before
+  // The UI thread's own work between the frame before and this one (ms of its CPU time: timers, input, song work; -1 = not
+  // measured). A long frame with little UI time and little of this was held up outside Fortuan: the display or the system.
+  float busyMs = -1;
 };
 
 struct StepResult {
@@ -72,7 +75,8 @@ struct StepResult {
   int layouts = 0, songsSent = 0;     // whole-window layouts; times the whole song went to the engine
   std::vector<FrameRec> worst;        // the frames that took longest (frame interval), longest first; t = seconds into the step
   // what was redrawn most: frames grouped by their biggest area (to 8 points), the group that took the most UI time in all first
-  struct Area { SkRect r = SkRect::MakeEmpty(); int frames = 0; double paintMs = 0, uiMs = 0; };
+  // askedBy: the parts of the window that asked for a redraw in those frames, the most frequent first (name, frames)
+  struct Area { SkRect r = SkRect::MakeEmpty(); int frames = 0; double paintMs = 0, uiMs = 0; std::vector<std::pair<std::string, int>> askedBy; };
   std::vector<Area> areas;
 };
 
@@ -92,6 +96,7 @@ class B1Runner : public ui::View {
   bool running() const { return fRunning; }
   void port(const std::string& key, StepPort p) { fPorts[key] = std::move(p); }
   void frame(const FrameTiming& t, double dirtyShare);  // AppCore::frameDone, every presented frame
+  void frameBegins();  // AppCore::prepare, before a frame's first work
   // where the B1 songs are (bundle Resources/bench, bench/ next to the program, $FN_BENCH_DIR, the source tree)
   static std::string songDir();
   static std::string reportDir();  // ~/Downloads/Fortuan performance reports (made when missing)
@@ -132,11 +137,19 @@ class B1Runner : public ui::View {
   bool fRunning = false, fTrace = false, fQuit = false;
   uint64_t fLoads0 = 0, fBlit = 0, fSeenLoads = 0, fSeenLayouts = 0;
   double fScrollAt = -1;
+  double fCpuEnd = -1, fBusy = -1;  // the UI thread's CPU time at the last frame's end; its work since then, at this frame's start
+  // who asked for a redraw: the views of this frame, and per area group (its rectangle rounded to 8 points) how often each
+  std::vector<const ui::View*> fAsked;
+  std::unordered_map<const ui::View*, int> fNameOf;
+  std::vector<std::string> fNames;
+  struct RectKey { int l, t, r, b; bool operator==(const RectKey& o) const { return l == o.l && t == o.t && r == o.r && b == o.b; } };
+  std::vector<std::pair<RectKey, std::vector<int>>> fAskBy;  // per group: frames each name asked in, by name number
   std::string fStamp, fTracePath, fLastReport, fLastPath;
 };
 
 // ---- probes (bench/b1.cpp, per platform)
 double processCpuSeconds();  // user + system time of the whole process
+double threadCpuMs();        // CPU time of the calling thread so far (-1 = this system does not say)
 double processMemoryMB();    // physical footprint (Mac), private bytes (Windows), resident (Linux)
 std::string machineLine();   // "Mac16,10, Apple M4, 10 cores, 16 GB"
 // signposts (os_signpost on Apple, nothing elsewhere)

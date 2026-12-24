@@ -6,6 +6,7 @@
 #include "core/ui/materials.h"
 #include "core/ui/widgets.h"
 #include "devices/catalog.h"
+#include "devices/plug_marks.h"
 #include "frame/panels.h"
 #include "frame/settings_look.h"
 #include "mixer/mixer_look.h"
@@ -19,8 +20,8 @@ constexpr int kShotSeconds = 25;
 }  // namespace
 PicKeeper* PicKeeper::current() { return gKeeper; }
 
-PicKeeper::PicKeeper(PluginHost& h, const std::string& dir, std::function<void()> wakeApp)
-    : fH(h), fDir(dir), fTaker(h.engine().windowPicture()), fWork(dir, std::move(wakeApp)) {
+PicKeeper::PicKeeper(PluginHost& h, const std::string& dir, std::function<void()> wakeApp, LogoNet::MakeHttp http)
+    : fH(h), fDir(dir), fTaker(h.engine().windowPicture()), fLogos(dir, wakeApp, std::move(http)), fWork(dir, wakeApp) {
   gKeeper = this;
   YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
   width(0).height(0);
@@ -95,11 +96,29 @@ void PicKeeper::list() {
     v.push_back(std::move(w));
   }
   fWork.look(std::move(v));
+  // the makers of what is installed: their logos, kept ones always, new ones from their sites when the user allows it
+  std::vector<LogoWant> makers;
+  std::set<std::string> had;
+  for (auto& p : L.plugins) {
+    const dev::PlugMaker m = dev::plugMakerOf(p.vendor, p.name);
+    if (!m.key.empty() && had.insert(m.key).second) makers.push_back({m.key, m.site});
+  }
+  fLogos.look(std::move(makers), online && online() && !fH.safeMode(), dev::plugCatalogueNumber());
 }
 
 void PicKeeper::pump() {
+  bool logos = false;
+  for (auto& g : fLogos.take()) { dev::setMakerLogo(g.key, std::move(g.logo)); logos = true; }
+  if (const std::string list = fLogos.takeList(); !list.empty() && dev::setPlugCatalogue(list)) {  // a newer list: other kinds, more makers
+    logos = true;
+    fList = true;
+    wakeAt(now());
+  }
   auto got = fWork.take();
-  if (got.empty()) return;
+  if (got.empty()) {
+    if (logos) { dev::plugPicsMoved(); if (onMoved) onMoved(); if (onProgress) onProgress(); }
+    return;
+  }
   bool ended = false;
   for (auto& g : got) {
     ended = ended || g.ended;
@@ -178,6 +197,8 @@ class PicturesCard : public frame::Card {
     });
     fGo->tip = "Opens each plug-in without a picture for a few seconds, out of sight and in a process of its own, and pictures its window. "
                "A plug-in may show a question of its own meanwhile. It waits while a song plays";
+    fNet = add<Label>("", 1, Label::Mut);
+    fNet->lines(2);
     if (auto* k = PicKeeper::current()) k->onProgress = [this] { sync(); };
     sync();
   }
@@ -191,15 +212,21 @@ class PicturesCard : public frame::Card {
     std::string t;
     if (k && k->taking()) t = std::to_string(std::min(k->taken() + 1, k->toTake())) + " of " + std::to_string(k->toTake()) + "  \xC2\xB7  " + k->takingName();
     else {
-      t = n == 1 ? "1 plug-in has a picture." : std::to_string(n) + " plug-ins have a picture.";
+      t = "Every plug-in shows a logo: its own, or the mark of what it does in its maker's colour. ";
+      t += n == 1 ? "1 also has a picture of its window." : std::to_string(n) + " also have a picture of their window.";
       if (miss) t += " The others get one the first time you open their window";
     }
     fText->setText(t);
     fGo->setText(k && k->taking() ? "Stop" : "Take the missing pictures");
     fGo->setHidden(!k || !k->canTakeAll());
     fGo->setEnabled(k && (k->taking() || miss));
+    const int logos = k ? k->makerLogos() : 0;
+    const bool on = k && k->online && k->online();
+    fNet->setText(std::string(on ? "Makers' logos are looked for on their web sites" : "Makers' logos from their web sites: switched off (\"Look online for makers' logos\" below)") +
+                  (logos ? "  \xC2\xB7  " + std::to_string(logos) + (logos == 1 ? " logo kept" : " logos kept") : ""));
   }
   Label* fText;
+  Label* fNet = nullptr;
   Button* fGo;
 };
 }  // namespace

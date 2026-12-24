@@ -147,6 +147,10 @@ bool MixerPanel::dropAt(SkPoint win, int from, int slot, bool copy, int& track, 
   if (win.y() < w.top() + a.top() - 24 || win.y() > w.top() + s->fxRect(std::max(n, wellRows())).bottom()) return false;
   track = s->track();
   at = std::clamp((int)std::floor((win.y() - w.top() - a.top()) / 17 + 0.5f), 0, n);
+  if (s->openSec() == kSecFx) {  // an opened channel: its effects stand further apart
+    at = 0;
+    while (at < n && win.y() > w.top() + s->fxRect(at).centerY()) ++at;
+  }
   if (track == from && !copy && (at == slot || at == slot + 1)) at = slot;  // back where it was
   const SkRect r = s->fxRect(at).makeOffset(w.left(), w.top());
   line = SkRect::MakeXYWH(r.left(), r.top() - 1.5f, r.width(), 2);
@@ -416,7 +420,9 @@ namespace {
 struct SnapOpts { bool lv = true, pn = true, ms = true, sd = true, fx = true; };
 SnapOpts gSnap;
 
-Value capture(song::Song* S) {
+}  // namespace
+
+Value mixCapture(song::Song* S, bool settings) {
   fm::ObjBuilder tr;
   Value T = S->value().get("tracks");
   for (size_t i = 0; i < T.size(); ++i) {
@@ -435,7 +441,7 @@ Value capture(song::Song* S) {
       fm::ObjBuilder q;
       Value on = f.get("on");
       q.set(fm::key("on"), Value::boolean(!(on.isBool() && !on.boolean())));
-      q.set(fm::key("p"), f.get("p").isObj() ? f.get("p") : fm::emptyObj());
+      if (settings) q.set(fm::key("p"), f.get("p").isObj() ? f.get("p") : fm::emptyObj());
       std::string fid = idText(f.get("id"));
       if (!fid.empty()) fx.set(fm::key(fid), q.build());
     }
@@ -449,6 +455,9 @@ Value capture(song::Song* S) {
   return d.build();
 }
 
+namespace {
+Value capture(song::Song* S) { return mixCapture(S); }
+
 std::string ago(double at) {
   double s = std::max(0.0, nowSec() - at / 1000);
   char b[32];
@@ -459,28 +468,6 @@ std::string ago(double at) {
   return b;
 }
 }  // namespace
-
-void MixerPanel::switchMix(int to) {
-  if (!song() || to == fMixCur) return;
-  fMix[fMixCur] = capture(song());
-  fMixCur = to;
-  if (fMix[to].isObj()) {
-    Value d = fMix[to];
-    song()->label(to ? "Mix B" : "Mix A");
-    song()->recallMix(d.get("tracks"), d.get("master"), true, true, true, false, false);
-    commit(true);
-  } else fMix[to] = fMix[1 - to];
-  valuesChanged();
-  settingsFollow();
-  for (Button* b : fMixBtn) if (b) b->invalidate();  // the pill's A and B
-  if (window()) window()->notify(to ? "Mix B is on" : "Mix A is on", 0);
-}
-
-void MixerPanel::copyMix() {
-  if (!song()) return;
-  fMix[0] = fMix[1] = capture(song());
-  if (window()) window()->notify(fMixCur ? "Copied B to A" : "Copied A to B", 1);
-}
 
 View* MixerPanel::openSnapshots() {
   if (!window() || !song()) return nullptr;

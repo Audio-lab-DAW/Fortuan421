@@ -486,6 +486,7 @@ std::vector<MenuItem> PianoRoll::shapeItems() {
 void PianoRoll::runCommand(const char* id) { if (fS->runCmd) fS->runCmd(id); }
 
 void PianoRoll::openFeel(int tab) {
+  if (fWin[WFeel] && window() && window()->bringBack(fWin[WFeel])) return;
   if (fWin[WFeel]) { static_cast<FeelWindow*>(fWin[WFeel])->closeMe(); return; }
   if (!window() || clipId.empty()) return;
   const SkRect r = winRect();
@@ -493,12 +494,14 @@ void PianoRoll::openFeel(int tab) {
   refreshBar();
 }
 void PianoRoll::openChance() {
+  if (fWin[WChance] && window() && window()->bringBack(fWin[WChance])) return;
   if (fWin[WChance]) { static_cast<ChanceWindow*>(fWin[WChance])->closeMe(); return; }
   if (!window() || clipId.empty()) return;
   fWin[WChance] = window()->openLayer(std::make_unique<ChanceWindow>(this), below(fxAnchor(WChance), 6), false, false);
   refreshBar();
 }
 void PianoRoll::openSlide() {
+  if (fWin[WSlide] && window() && window()->bringBack(fWin[WSlide])) return;
   if (fWin[WSlide]) { static_cast<SlideWindow*>(fWin[WSlide])->closeMe(); return; }
   if (!window() || clipId.empty()) return;
   fWin[WSlide] = window()->openLayer(std::make_unique<SlideWindow>(this), below(fxAnchor(WSlide), 6), false, false);

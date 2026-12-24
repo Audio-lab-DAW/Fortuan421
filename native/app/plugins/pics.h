@@ -62,7 +62,9 @@ std::string plainName(const std::string& s);                                    
 std::string bundleIcon(const std::string& bundle);                                      // the bytes of a bundle's icon file
 sk_sp<SkImage> decodePic(const std::string& bytes);                                     // png, jpeg, webp, ico, icns; null = not a picture
 sk_sp<SkImage> readRaw(const std::string& file);                                        // "FNPX", width, height (uint32), then RGBA rows
-bool plainImage(const SkImage* im);                                                     // one colour, or nothing at all
+bool plainImage(const SkImage* im);
+sk_sp<SkImage> fitPic(const sk_sp<SkImage>& im, int w, int h);                          // without its empty margin, whole inside w x h, never larger
+bool writePicPng(const std::string& file, const SkImage* im);                                                     // one colour, or nothing at all
 // the icon macOS has for an Audio Unit ("au:" and its codes) as PNG bytes; "" = none (icon_mac.mm)
 std::string audioUnitIcon(const std::string& path);
 

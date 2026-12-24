@@ -823,6 +823,7 @@ View* openClipLog(Window& w, ClipLog& log, ClipLogHost& host) {
   Window* win = &w;
   b->winId = "Where it clipped";
   buildClipLog(b, log, host, [win, b] { win->closeLayer(b); });
+  box->onTop = true;  // its rows open the Mixer and it steps aside from the channel: it is not to go behind it
   return w.openLayer(std::move(box), {80, 70}, false, false);
 }
 

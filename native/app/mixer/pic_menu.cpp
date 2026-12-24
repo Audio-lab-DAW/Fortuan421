@@ -13,6 +13,7 @@
 #include "mixer/mixer.h"
 #include "mixer/mixer_look.h"
 #include "mixer/pic_view.h"
+#include "yoga/Yoga.h"
 
 namespace fn::ui {
 namespace {
@@ -115,6 +116,15 @@ class PicMenu : public View {
       like->click = [this] { choose(-1); };
       fRows.push_back(like);
     }
+    // under the first half: the Clash mark on every other picture (the number of the channel that fights this one)
+    fMarks = left->add<Button>("Clash marks on every picture", [this] {
+      fP->opts.clashMarks = !fP->opts.clashMarks;
+      fP->optsChanged();
+      fMarks->setOn(fP->opts.clashMarks);
+    });
+    fMarks->setOn(fP->opts.clashMarks);
+    fMarks->tip = "On every picture: the number of the channel that fights this one for the same part of the sound, in red";
+    YGNodeStyleSetMargin(fMarks->node(), YGEdgeTop, 4);
     View* foot = add<View>();
     foot->row().alignItems(1).gap(6);
     fLook = foot->add<Button>("Colours and look  \u25BE", [this] { more(false); });
@@ -181,7 +191,7 @@ class PicMenu : public View {
   MixerPanel* fP;
   int fTrack;
   std::vector<PicRow*> fRows;
-  Button *fLook = nullptr, *fScope = nullptr;
+  Button *fLook = nullptr, *fScope = nullptr, *fMarks = nullptr;
 };
 
 }  // namespace

@@ -385,6 +385,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fOver = over;
   fOver->setHidden(true);
   fOver->addChild(fArr->takeChild(fArr->mixer()));
+  fUi.over = over;  // and it takes part in the order of the floating windows
   wireWindowTop(root.get());
   fUi.setRoot(std::move(root));
   if (fG.themeBtn) fG.themeBtn->onClick = [this] { fFrame->cmds.run("view.themePick"); };
@@ -713,6 +714,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fDevices->showDevice(fx);
   };
   fArr->mixer()->openDuck = [this](const std::string& track, const std::string& fx) { fDevices->openDuck(track, fx); };
+  fArr->mixer()->sendListen = [this] { sendListen(); return !fFrame->prefs.flag("audio.bitPerfect"); };
   fArr->mixer()->checkOn = [this](ui::MixerStrip::Part p) {
     return p == ui::MixerStrip::Dim ? fDim : fFrame->prefs.flag(p == ui::MixerStrip::Mono ? "audio.monoCheck" : "audio.swapLR");
   };
@@ -1174,6 +1176,11 @@ void AppCore::plugCovered() {
     std::vector<SkRect> over;
     for (size_t k = i + 1; k < L.size(); ++k)
       if (L[k] != fUi.tooltip() && L[k]->describe() != "plug-in opening" && SkRect::Intersects(L[i]->winRect(), L[k]->winRect())) over.push_back(L[k]->winRect());
+    if (fUi.behindOver(L[i])) {  // the Mixer stands in front of it
+      std::vector<SkRRect> mixer;
+      fUi.over->covers(mixer);
+      for (const SkRRect& m : mixer) if (SkRect::Intersects(L[i]->winRect(), m.rect())) over.push_back(m.rect());
+    }
     static_cast<plug::EditorFrame*>(L[i])->setOver(std::move(over));
   }
 }
@@ -1401,9 +1408,13 @@ void AppCore::noteAwake() {
 bool AppCore::needsFrame(double now) const { return fUi.needsFrame(now); }
 
 bool AppCore::prepare(int widthPx, int heightPx, float scale, double now) {
+  if (fB1) fB1->frameBegins();
   fScale = scale;
   fDrawnAt = now;
-  if (fStartup || hudVisible()) fUi.presentNext();  // the HUD shows every frame's numbers
+  // The frame-rate read-out asks for no frame of its own (until 24 Dec 2026 it had every display frame presented: on a
+  // still screen that was 240 pictures a second for its number alone, and benchmark B1 counted them). It is drawn with
+  // every frame that is presented anyway, and a frame nothing changed in is a frame kept up with.
+  if (fStartup) fUi.presentNext();
   if (fArr) fArr->stepExtras(now);
   noteAwake();
   if (fComfort) fComfort->frame();

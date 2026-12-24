@@ -1,3 +1,50 @@
+v1.845 The Mixer has two mixes, A and B, on its pill. The square arrow beside them opens the compare bar: how many channels differ, each mix's loudness, Copy, Match loudness, Blind test, Switch on the bar, Keep as a version.
+v1.845 Match loudness plays the louder mix quieter while you compare, so louder does not win. Your song and exports stay as they are.
+v1.845 Ref on the Mixer's pill plays your reference song in place of the mix; the channels step back and the Master names it.
+v1.845 The Mixer has its own history (the clock on its pill): every move as a line, click one to go back.
+v1.845 Click a channel's picture, an effect, a send's name or the dB numbers to open that channel wider with larger controls: dials for each effect, send dials, the level's numbers.
+v1.845 Clash marks: on every picture, the number of the channel that fights this one, in red. The switch is in the picture menu.
+v1.845 Notes on channels: switch them on in Settings, Mixer, then click the line under a channel's name.
+v1.845 Reverb is a real room now: Decay sets how large it is, you hear its first echoes, Damp really shortens the highs, and a sound on the left rings in the whole room. As loud as before on every preset, at a fifth of the processor cost.
+v1.845 Hall is dense from its first moment, a Size move no longer bends the pitch, and Freeze holds as long as you like.
+v1.845 Shimmer in the Hall no longer loses half the sound on every trip: a shimmering plate now climbs and rings for its whole Decay.
+v1.845 Sound waves show how hard a hit lands: the faint outer part gets a little brighter at each hit and fades back.
+v1.845 Warped clips show a short mark at each hit, and a longer one with a head where you set a marker by hand.
+v1.845 Lit buttons no longer glow. Only the edges of the buttons beside a lit button catch its light, as real light would fall.
+v1.845 New theme Fortuan flat in Settings, Look: neutral greys, sharp corners and thin group outlines. Orbit night stays the default.
+v1.845 The Mixer and the floating windows: the one you touched last is in front. Grab a plug-in window to put it over the Mixer, click the Mixer to bring it back in front.
+v1.845 Settings always stays in front of the Mixer.
+v1.845 The LFO Shaper works: draw its curve on the picture. Drag a point, pull the ring in the middle of a piece to bend it, double-click for a new point or to take one away.
+v1.845 Its presets now bring their own curve, and a new LFO Shaper starts with one. A song that already has an LFO Shaper sounds as it did until you draw or choose a preset.
+v1.845 Drum Bus and Prism have a picture you can take hold of.
+v1.845 Volume Shaper, Multi Shaper, Step FX and Tape Stop work: before, the app gave them no curve and no steps, so they and their presets did nothing.
+v1.845 Volume Shaper and Multi Shaper: draw the curve on the picture, as on the LFO Shaper. The Multi Shaper shows the curve you choose beside the picture.
+v1.845 Step FX: click a step in the row of an effect to switch it on, pull its bar for the amount. Tape Stop: click the steps under the curve to say when the tape stops.
+v1.845 Black Hole presets that morph now have their second state.
+v1.844 The transport bar is one full bar again. Settings has Bar as three islands if you liked the islands.
+v1.844 Loop dock, Spectrum and Low latency mode are back on the bar, as icons with very small names. Settings has Bar's hover row to put them in the row that comes up over the bar instead.
+v1.844 The automation buttons stand beside Record and are icons with very small names. Capture is on the left by the assistant, the Mixer with the loudness at the end of the middle, the keyboard on the right.
+v1.844 Every part of the bar can stand left, in the middle or right: Settings, Customise the buttons, or right-click a part, Put it.
+v1.844 The Map's tab is smaller and easier to click: nothing moves under the pointer near it, a click keeps a Map that is only up for a look, and a hidden Map slides in.
+v1.844 The loop button looks like Cubase's and is violet while the loop is on. Tempo, BAR, T+ and the loop's ends use the normal typeface.
+v1.844 Notifications start above the transport bar.
+v1.844 Every plug-in shows a logo in the browser, never a small picture of its window and never an empty tile: its own logo when it has one, else a tile in its maker's colour with a mark of what it does (45 marks: a reverb's arcs, an equaliser's curve, drum pads, piano keys and so on).
+v1.844 Fortuan knows what about 1,700 well-known plug-ins of 120 makers do. The others are worked out from their name and their category.
+v1.844 Fortuan looks online for the logos of well-known makers: it fetches the icon of the maker's own web site once and shows it beside the mark, and gets a newer list of well-known plug-ins from GitHub once a week. Settings > Plug-ins > Look online for makers' logos switches it off.
+v1.844 Capture finds your tempo. Play with the song stopped: in an empty song the song takes the tempo you played, and your notes land on its bars.
+v1.844 In a song that already has clips the tempo stays, and a phrase played a little faster or slower is laid onto the song's beat. Playing without a steady beat is kept as you played it.
+v1.844 Right-click a phrase in the Capture window to count its tempo at half or twice, or not to use it. Settings, Record and MIDI, Capture, Song stopped switches it off.
+v1.844 Eleven more effects have a picture you can take hold of: Sidechain, Frequency Shifter, Pitch & Formant, Resonance Suppressor, Tape Stop, Bounce Delay, Blur, Clouds, Pitch Correction, Vocoder and Keystone.
+v1.844 Tape Stop's panel is narrower.
+v1.844 The frame-rate read-out no longer makes the app draw every display frame, so with it on the app rests again when nothing moves.
+v1.844 At interface sizes like 185 % the transport bar no longer redraws itself all the time.
+v1.844 Many small changes in one frame no longer redraw the whole window, which made big songs stutter after any hold-up.
+v1.844 The spectrum under the song and Pro EQ's picture draw about ten times cheaper.
+v1.844 Drum Bus sounds cleaner on bright or driven sounds.
+v1.844 The Glue's soft clip folds back far less.
+v1.844 Drive and Saturate keep the top end: they were 1 dB down at 15 kHz.
+v1.844 Grid's Drive and Wavefolder keep the top end: they were 5 dB down at 15 kHz.
+v1.844 The Clipper needs less of the processor.
 v1.843 The note window can stand anywhere now: over the devices, over the Map, partly past the edge. Its tools and its pill are one strip in one window.
 v1.843 The note window is smoked glass: you see the arrangement through it, also behind the notes.
 v1.843 A clip opens in the note window. If you last used the editor in the clip, it opens there, always folded to the rows you need. Fold stands over the keys, at the top left.

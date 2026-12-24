@@ -2066,6 +2066,11 @@ int main(int argc, char** argv) {
     check(sn.size() == 2 && sn[0].raw.get("nex").get("ps").size() == 3, "a slide is stored in the page's n.nex.ps");
     // Shift-drag with the Velocity tool draws a slide
     R->setTool(ui::PianoRoll::Tool::Velocity);
+    // the note is in the top row, half under the ruler when the window is a point or two lower (the transport bar's height
+    // goes with what it holds): four rows of room above it for a drag of three
+    C->y0 = std::max(0.f, C->y0 - C->rowH * 4);
+    C->invalidate();
+    frame();
     SkPoint sp0 = at(sn[1].s + 0.05, P + 5);
     drag(sp0.x(), sp0.y(), sp0.x(), sp0.y() - C->rowH * 3, 0, kShift);
     auto sn2 = findP(P + 5);

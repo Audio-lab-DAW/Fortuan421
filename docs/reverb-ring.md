@@ -64,8 +64,11 @@ asked, `ring::Plan` what that means in samples and how loud the ring will be.
 - It sleeps (exact silence, no work) once it has rung out, and wakes on the very sample that brings sound. From there
   it counts its own time in knots of 64 samples, where the swinging lines and the shimmer's share turn, so the sound
   is exactly the same whatever block size the engine calls it with.
-- Speed: the losses of four lines are worked out side by side, the mixing takes two steps per pass, the swinging read
-  is sixteen plain multiplications per sample. 32 lines cost 0.6 % of a core, 0.8 % with swing, 1 % with shimmer.
+- Speed: the losses of eight lines are worked out side by side, the mixing takes two steps per pass, the swinging read
+  is sixteen plain multiplications per sample, and a line keeps only the longest run it is read in twice
+  (`stage::LineMem`), not all of itself. On one and the same machine 32 lines cost 0.25 % of a core (0.48 % with four side
+  by side and everything kept twice), 0.45 % with swing (0.70 %), 0.37 % with shimmer (0.61 %), 16 lines 0.14 % (0.18 %);
+  a whole Reverb or Hall 17 to 25 % less than before. The output is the same bit for bit.
 
 ## How each device uses it
 
