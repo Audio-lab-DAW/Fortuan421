@@ -1374,7 +1374,7 @@ bool Glass::pointer(const PointerEvent& e, SkPoint p) {
   return false;
 }
 
-// ---- dial screens
+// ---- a row of dials (flat: it draws nothing)
 
 DialRow::DialRow() {
   row().alignItems(1).gap(6).padding(8, 10);
@@ -1384,11 +1384,8 @@ DialRow::DialRow() {
 Dial* DialRow::addDial(const std::string& name, SkColor color, float size) { return addDialIn(this, name, color, size); }
 
 Dial* DialRow::addDialIn(View* into, const std::string& name, SkColor color, float size) {
-  // the dials of a screen are bar dials (Ilja's pick, 22 Dec 2026); the small ones stay the old simple dial. A bar
-  // dial has its number inside, so it is 8 larger in the same room: nothing around it moves.
-  Dial* d = into->add<Dial>(name, size >= 28 ? size + 8 : size);
+  Dial* d = into->add<Dial>(name, size);
   d->color = color;
-  d->onLook = [this, d] { if (!d->bar()) invalidate(); };  // a bar dial is a lamp of the light engine: it relights the walls itself
   fDials.push_back({d, color});
   return d;
 }
@@ -1397,60 +1394,6 @@ SkColor DialRow::colorOf(const Dial* d) const {
   for (auto& [k, c] : fDials)
     if (k == d) return c;
   return 0;
-}
-
-void DialRow::paint(SkCanvas* c, const Ctx& x) {
-  const SkRect b = bounds();
-  const SkRRect rr = SkRRect::MakeRectXY(b, 6, 6);
-  drawWell(c, x.th, rr, x.th.light ? pageC(0xff0b0c10) : mix(x.th.display, SK_ColorBLACK, 0.35f));
-  c->save();
-  c->clipRRect(rr, true);
-  drawTexture(c, rr, Texture::Grain, 0.3f);  // the picture under the glass
-  // each dial lights the walls around it by its value, in its own colour (soft pools that reach the walls)
-  for (auto& [d, col] : fDials) {
-    if (d->hidden() || d->bar()) continue;
-    SkRect f = d->frame();
-    for (const View* v = d->parent(); v && v != this; v = v->parent()) f.offset(v->frame().left(), v->frame().top());  // a dial in a column of the screen
-    float cx = f.centerX(), cy = f.top() + 2 + d->size() / 2, R = d->size() * 1.05f + 6;
-    float a = 0.04f + 0.23f * d->value();  // 35% more, like the buttons' light (Ilja, 23 Dec 2026)
-    SkColor cc = col ? col : x.th.accent;
-    SkColor cs[3] = {withAlpha(cc, a * 0.35f), withAlpha(cc, a), withAlpha(cc, 0)};
-    float pos[3] = {0, 0.55f, 1};
-    SkPaint p;
-    p.setShader(SkGradientShader::MakeRadial({cx, cy}, R, cs, pos, 3, SkTileMode::kClamp));
-    p.setBlendMode(SkBlendMode::kPlus);
-    c->drawRect(SkRect::MakeLTRB(cx - R, cy - R, cx + R, cy + R), p);
-  }
-  if (wallShade) {  // plain gradients (blurred inset shadows cost ~15 % more raster on the page)
-    SkPoint pts[2] = {{0, b.top()}, {0, b.bottom()}};
-    SkColor cs[4] = {SkColorSetARGB(90, 0, 0, 0), SK_ColorTRANSPARENT, SK_ColorTRANSPARENT, SkColorSetARGB(40, 0, 0, 0)};
-    float pos[4] = {0, 0.3f, 0.75f, 1};
-    SkPaint p;
-    p.setShader(SkGradientShader::MakeLinear(pts, cs, pos, 4, SkTileMode::kClamp));
-    c->drawRect(b, p);
-  }
-  if (vignette) {  // fainter and more realistic than the first try (Ilja 14 Dec)
-    SkColor cs[2] = {SK_ColorTRANSPARENT, SkColorSetARGB(70, 0, 0, 0)};
-    float pos[2] = {0.55f, 1};
-    SkPaint p;
-    SkMatrix lm = SkMatrix::Scale(1, b.height() / std::max(1.f, b.width()));
-    lm.postTranslate(0, b.centerY() * (1 - b.height() / std::max(1.f, b.width())));
-    p.setShader(SkGradientShader::MakeRadial({b.centerX(), b.centerY()}, b.width() * 0.62f, cs, pos, 2,
-                                             SkTileMode::kClamp, 0, &lm));
-    c->drawRect(b, p);
-  }
-  if (glassEdge) {
-    SkPaint e = solid(SkColorSetARGB(26, 255, 255, 255));
-    e.setStyle(SkPaint::kStroke_Style);
-    e.setStrokeWidth(1);
-    c->drawRRect(inset(rr, 1.5f), e);
-  }
-  c->restore();
-  // the walls catch the light of the bar dials in the row, from the side each one shines to
-  Lit lit(this, c, x);
-  lit.ready();
-  lit.screen(b, 6);
-  if (window()) window()->materials().light.band(c, this, rr, false, 1.2f);
 }
 
 void MeterWell::paint(SkCanvas* c, const Ctx& x) {

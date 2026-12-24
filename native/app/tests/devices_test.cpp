@@ -503,7 +503,7 @@ int main(int argc, char** argv) {
         check(std::fabs(lc->value() - (float)hd->param("lowcut")->toNorm(was)) < 1e-4, "slider: stands at the parameter's value");
         last.clear();
         const SkRect w = lc->winRect();
-        r.drag({w.left() + 20, w.centerY()}, {w.right() - 10, w.centerY()});
+        r.drag({w.left() + lc->bar().left() + 6, w.centerY()}, {w.right() - 10, w.centerY()});  // on its bar: a press on the name moves nothing
         check(hp->state().get(*hd, "lowcut") > was && last == "lowcut", "slider: dragging it changes the value");
         check(touched == 1 && let == 1, "slider: the hand taking it and letting go is told (automation Touch)");
         r.win.pointer({PointerEvent::Down, w.centerX(), w.centerY(), 1, 1, 0});

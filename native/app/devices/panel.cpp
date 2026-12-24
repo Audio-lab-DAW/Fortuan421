@@ -859,6 +859,12 @@ std::string shortChoiceName(const std::string& label) {
     if (label.rfind(from, 0) == 0) return to;
   return label.substr(0, label.find_first_of(".:,;"));
 }
+// a balance between two names: 1 = dry and wet (a mix), 2 = left and right (a pan); 0 = an amount
+int balanceParam(const ParamDef& q) {
+  if (q.label == "Mix" || q.label == "Wet" || q.label == "Dry/Wet") return 1;
+  if ((q.label == "Pan" || q.label == "Balance") && q.lo < 0 && q.hi > 0) return 2;
+  return 0;
+}
 }  // namespace
 
 // similar sounds: the instruments that get the swap button beside their presets (the ones Fortuan can play by itself)
@@ -1035,7 +1041,9 @@ void DevicePanel::wireDial(Dial* d, const ParamDef* q) {
   d->defaultValue = (float)q->toNorm(q->def);
   d->bipolar = q->lo < 0 && q->hi > 0;
   if (q->count && q->hi - q->lo < 128) d->steps = (int)std::lround(q->hi - q->lo) + 1;  // it clicks in its states
-  d->dryWet = q->label == "Mix" || q->label == "Wet" || q->label == "Dry/Wet";
+  // a balance between two names is a needle (docs/native-ui/controls.md): dry and wet, left and right
+  d->dryWet = balanceParam(*q) == 1;
+  if (balanceParam(*q) == 2) d->setSides("L", "R");
   d->format = [q](float t) { return q->format(q->fromNorm(t)); };
   if (fD.type == "vst3") d->format = [this, q](float t) { return plugText(fS.s.count("key") ? fS.s.at("key") : "", q->k, t); };
   if (q->unit == "sdlM") d->format = [this, q](float t) { return delayText(delaySnap(q->fromNorm(t)), fS.s["u"] == "smp"); };
@@ -1051,13 +1059,20 @@ void DevicePanel::wireDial(Dial* d, const ParamDef* q) {
   d->onPress = [this, q] { if (fHost && fHost->touch) fHost->touch(fS, q->k, 0); };
   d->onRelease = [this, q] { if (fHost && fHost->touch) fHost->touch(fS, q->k, 2); };
   d->onMenu = [this, q](SkPoint at) { if (fHost && fHost->knobMenu) fHost->knobMenu(fS, q->k, at); };
+  d->refresh();  // its face follows what it is for
   fDials.push_back({q->k, d});
 }
 
-// A parameter as a one-line slider (name, bar, number: ui::Slider's Text look). It does all a dial does: the value, the
-// hand taking and letting go (automation Touch), the right-click menu, the lane dot and the modulators' range.
+// A parameter as a one-line slider: the name in front, the bar with the number inside (ui::Slider's Named look). What
+// it is for chooses its look (docs/native-ui/controls.md): a value that goes two ways from the middle is an underline, a
+// count of a few steps is a row of blocks that fills up to it, a longer count clicks. It does all a dial does: the value,
+// the hand taking and letting go (automation Touch), the right-click menu, the lane dot and the modulators' range.
 void DevicePanel::wireSlider(Slider* s, const ParamDef* q) {
-  s->setLook(Slider::Text, q->label);
+  const int states = q->count && q->hi - q->lo < 128 ? (int)std::lround(q->hi - q->lo) + 1 : 0;
+  const bool twoWay = q->lo < 0 && q->hi > 0 && !states;
+  s->setLook(twoWay ? Slider::Under : states >= 2 && states <= 6 ? Slider::Blocks : Slider::Named, q->label);
+  s->steps = states;
+  s->color = fD.color;
   s->defaultValue = (float)q->toNorm(q->def);
   s->bipolar = q->lo < 0 && q->hi > 0;
   s->format = [q](float t) { return q->format(q->fromNorm(t)); };
@@ -1101,10 +1116,18 @@ void DevicePanel::addChoice(View* cr, const ChoiceDef* ch) {
 // A designed group (design.h): its title, then columns of rows in sunk-in screens. The group's main dial is larger, fine
 // settings are small, and a choice of a few things stands side by side instead of behind a list.
 namespace {
-// room for a one-line slider: its name, a bar worth grabbing and the longest number it can show
-float sliderWidth(const ParamDef& q) {
+// room for a one-line slider's bar: worth grabbing, and the longest number it can show inside. Its name stands in front;
+// the sliders of a stack share the widest name (Slider::nameRoom), so their bars begin on one line
+float sliderBar(const ParamDef& q) {
   const size_t num = std::max(q.format(q.lo).size(), q.format(q.hi).size());
-  return std::max(104.f, 5.9f * (float)q.label.size() + 5.6f * (float)num + 44);
+  return std::max(74.f, 5.6f * (float)num + 20);
+}
+constexpr float kSliderGap = 8;  // between the name and the bar (ui::Slider)
+// how high and how wide a dial of the design stands (ui::Dial: three sizes, a balance is a needle between two names)
+float dialSize(int job) { return job == 1 ? Dial::kLead : job == 2 ? Dial::kTrim : Dial::kStd; }
+float dialHigh(const ParamDef& q, int job) { return job == 1 ? 72 : job == 2 && !balanceParam(q) ? 50 : 58; }
+float dialWide(const ParamDef& q, int job) {
+  return Dial::room(balanceParam(q) ? Dial::Needle : Dial::Cap, dialSize(job), balanceParam(q) == 2 ? 1 : 3);
 }
 }  // namespace
 
@@ -1163,7 +1186,7 @@ View* DevicePanel::buildGroup(View* page, const Section& s, bool title) {
           if (n++ != j) continue;
           const ParamDef* q = fD.param(cell.k);
           if (!q) continue;
-          const float size = cell.job == 1 ? 46 : cell.job == 2 ? 24 : 32;
+          const float size = dialSize(cell.job);
           if (s.floats) {
             if (!free) {
               free = body->add<View>();
@@ -1174,7 +1197,7 @@ View* DevicePanel::buildGroup(View* page, const Section& s, bool title) {
               stack = free->add<View>();
               stack->gap(1).alignItems(1);
             }
-            Dial* dl = stack->add<Dial>(q->label, size >= 28 ? size + 8 : size);
+            Dial* dl = stack->add<Dial>(q->label, size);
             dl->color = fD.color;
             wireDial(dl, q);
             continue;
@@ -1203,11 +1226,12 @@ View* DevicePanel::buildGroup(View* page, const Section& s, bool title) {
       }
       View* stack = host->add<View>();
       stack->gap(3).alignItems(0);
-      float w = 0;
-      for (const ParamDef* q : lines) w = std::max(w, sliderWidth(*q));
+      float nameW = 0, barW = 0;
+      for (const ParamDef* q : lines) { nameW = std::max(nameW, Slider::nameRoom(q->label)); barW = std::max(barW, sliderBar(*q)); }
       for (const ParamDef* q : lines) {
-        Slider* sl = stack->add<Slider>(w);
+        Slider* sl = stack->add<Slider>(nameW + kSliderGap + barW);
         wireSlider(sl, q);
+        sl->nameWidth = nameW;  // one stack, one line where the bars begin
       }
     }
   }
@@ -1225,7 +1249,7 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
     float w = s.name.empty() ? 0 : 6.6f * s.name.size() + 12, h = s.name.empty() ? 0 : 14, picksH = 0, dialsW = 0, dialsH = 0;
     for (auto& col : s.cols) {
       std::vector<SkSize> stack;
-      float linesW = 0, linesH = 0;  // the column's one-line sliders
+      float linesName = 0, linesBar = 0, linesH = 0;  // the column's one-line sliders: the widest name, the widest bar
       for (auto& cells : col) {
         size_t n = 0;
         float rowW = 0, rowH = 0;
@@ -1247,17 +1271,22 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
           }
           const ParamDef* q = fD.param(cell.k);
           if (!q) continue;
-          if (cell.job == 3) { linesW = std::max(linesW, sliderWidth(*q)); linesH += 18 + (linesH > 0 ? 3 : 0); continue; }
+          if (cell.job == 3) {
+            linesName = std::max(linesName, Slider::nameRoom(q->label));
+            linesBar = std::max(linesBar, sliderBar(*q));
+            linesH += 18 + (linesH > 0 ? 3 : 0);
+            continue;
+          }
           if (stack.size() <= n) stack.resize(n + 1, SkSize::Make(0, 0));
           const float lw = 5.9f * q->label.size() + 6;
-          stack[n].fWidth = std::max(stack[n].fWidth, std::max(lw, cell.job == 1 ? 62.f : cell.job == 2 ? 44.f : 48.f));
-          stack[n].fHeight += (cell.job == 1 ? 71 : 57) + (stack[n].fHeight > 0 ? 1 : 0);
+          stack[n].fWidth = std::max(stack[n].fWidth, std::max(lw, dialWide(*q, cell.job)));
+          stack[n].fHeight += dialHigh(*q, cell.job) + (stack[n].fHeight > 0 ? 1 : 0);
           ++n;
         }
         if (rowH > 0) { picksH += rowH + 4; w = std::max(w, rowW); }
       }
       for (auto& z : stack) { dialsW += z.width() + 4; dialsH = std::max(dialsH, z.height()); }
-      if (linesH > 0) { dialsW += linesW + 4; dialsH = std::max(dialsH, linesH); }
+      if (linesH > 0) { dialsW += linesName + kSliderGap + linesBar + 4; dialsH = std::max(dialsH, linesH); }
     }
     if (dialsH > 0) { w = std::max(w, dialsW + (s.floats ? 2 : 6)); h += dialsH + (s.floats ? 0 : 8); }
     return SkSize::Make(w, h + picksH);
@@ -1573,7 +1602,7 @@ void DevicePanel::build() {
         row->row().padding(4, 4).gap(2);
         for (size_t j = i; j < std::min(ps.size(), i + per); ++j) {
           const ParamDef* q = ps[j];
-          wireDial(row->addDial(q->label, fD.color, ps.size() > per ? 28 : 32), q);
+          wireDial(row->addDial(q->label, fD.color, Dial::kStd), q);
         }
       }
       if (!s.choices.empty()) {
