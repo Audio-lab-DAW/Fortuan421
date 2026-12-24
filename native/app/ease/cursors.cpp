@@ -130,14 +130,19 @@ Cursor PrCanvas::cursorAt(SkPoint p, uint32_t mods) const {
     case G::Pan: return Cursor::Grabbing;
     case G::Move: return fCopy ? Cursor::Copy : Cursor::Move;
     case G::ResizeL: case G::ResizeR: return Cursor::SizeH;
-    case G::Vel: case G::VelLane: case G::Slide: return Cursor::SizeV;
+    case G::Vel: case G::VelLane: case G::Slide: case G::Ribbon: return Cursor::SizeV;
+    case G::Over: return Cursor::Grabbing;
+    case G::OverL: case G::OverR: case G::BraceL: case G::BraceR: return Cursor::SizeH;
     case G::Key: return Cursor::Point;
     case G::KeyZoom: return Cursor::Grabbing;
     case G::Erase: return Cursor::No;
     case G::Box: case G::Paint: case G::Slice: case G::Zoom: return Cursor::Cross;
     default: break;
   }
-  if (p.x() < KEYW || p.y() < RUL || (fR->velLane && p.y() >= gridBottom())) return Cursor::Point;
+  if (const char o = overAt(p)) return o == 'l' || o == 'r' ? Cursor::SizeH : o == 'c' ? Cursor::Grab : Cursor::Point;
+  if (braceAt(p)) return Cursor::SizeH;
+  if (fR->velLane && p.x() >= KEYW && lineAt(p) >= 0) return Cursor::Move;
+  if (p.x() < KEYW || p.y() < RUL || velBtn().contains(p.x(), p.y()) || (fR->velLane && p.y() >= gridBottom())) return Cursor::Point;
   using T = PianoRoll::Tool;
   const int hit = noteAt(p);
   switch (fR->tool) {

@@ -393,8 +393,8 @@ void ArrangeScreen::picFollow(int ti, const std::string& clipId) {
   fV.scale = fPicView.scale;  // every fit starts from the heights from before
   fV.laneH = fPicView.laneH;
   // Ilja, 23 Dec 2026 ("it should zoom in much more, so it fills the screen more"): the clip takes the timeline's width beside
-  // the keys, and the height between the buttons that float at the top (kBand) and the editor's two round bars
-  const float KEYW = 54, EDGE = 10, BAR = 78;  // BAR: the gap, both round bars and a margin (kPicGap + kPicBars)
+  // the keys, and the height under the buttons that float at the top (kBand)
+  const float KEYW = 54, EDGE = 10, BAR = 6;  // BAR: air under it; the editor's bar is the clip's own foot
   const float W = timelineWidth() > 50 ? timelineWidth() : 1000;
   const float L = fTimeline->frame().height() > 50 ? fTimeline->frame().height() : 600;
   const float w = std::max(80.f, W - KEYW - 2 * EDGE);
@@ -1203,6 +1203,19 @@ void ArrangeScreen::toggleLoop() {
   fSong->setLoop(!fSong->loopOn, a, b);
   hRestoreLoop();
   fLoopBtn->setOn(fSong->loopOn);
+  if (onSound) onSound();
+  if (onSettle) onSettle();
+  refreshButtons();
+  fTimeline->invalidate();
+  fRuler->invalidate();
+}
+void ArrangeScreen::loopTo(bool on, double a, double b) {
+  if (!fSong || !(b > a) || fSong->liveOn) return;
+  fSong->setLoop(on, a, b);
+  hRestoreLoop();
+  bool now = false;
+  loopNow(now, a, b);
+  fLoopBtn->setOn(now);
   if (onSound) onSound();
   if (onSettle) onSettle();
   refreshButtons();
@@ -2037,6 +2050,18 @@ SkRect ArrHeaders::nameRect(int t) const {
   const float y = fS->fRowY[t] - fS->fV.y0, nx = fS->hdrShow[ArrangeScreen::HdrPicture] ? iconRect(t).right() + 6 : contentX(t) + 4;
   return SkRect::MakeLTRB(nx - 2, y + 3, buttonRect(t, 0).left() - 3, y + std::min(fS->rowHeight(t), 25.f));
 }
+float ArrHeaders::controlsFoot(int t) const {
+  float y = fS->fRowY[t] - fS->fV.y0;
+  const float top = y, foot = y + fS->rowHeight(t);
+  auto see = [&](const SkRect& r) { if (!r.isEmpty() && r.left() >= 0 && r.top() >= top - 1 && r.bottom() <= foot + 1) y = std::max(y, r.bottom()); };
+  if (const HdrLayout* L = fS->hdrGrid(t)) {
+    for (int p = 0; p < HpCount; ++p) if (p != HpStrip && p != HpLevel && L->on[p]) see(gridRect(t, p));
+  } else {
+    for (int b = 0; b < 8; ++b) see(buttonRect(t, b));
+    see(volRect(t)); see(panRect(t)); see(iconRect(t));
+  }
+  return y;
+}
 float ArrHeaders::contentX(int t) const { return fS->fSong->tracks[t].depth * 14.f + 22; }
 // a part the Controls menu hides sits far outside the headers: it is neither seen nor hit
 static constexpr float kHdrAway = -4000;
@@ -2170,7 +2195,7 @@ void ArrHeaders::metersChanged(const std::vector<song::Meter>& old) {
 void ArrHeaders::placeMeters() {
   const size_t n = fS->fSong ? fS->fSong->tracks.size() : 0;
   if (fMeters.size() != n) {
-    clearChildren();
+    if (fMeterBox) removeChild(fMeterBox);  // only its own: the note editor's boxes stand here too
     fMeters.clear();
     fMeterBox = add<MeterBox>();
     YGNodeStyleSetPositionType(fMeterBox->node(), YGPositionTypeAbsolute);

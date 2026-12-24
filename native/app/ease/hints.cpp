@@ -230,13 +230,25 @@ std::string ArrRuler::hintAt(SkPoint p) const {
 
 std::string PrCanvas::hintAt(SkPoint p) const {
   const bool keys = p.x() < KEYW;
-  if (keys && fR->inClip && p.y() < RUL) return "Fold: only the rows that hold notes";
-  if (velBtn().contains(p.x(), p.y())) return std::string(fR->velLane ? "Click: hide the lane" : "Click: show how hard the notes play") + " · Right-click: how velocity is shown";
-  if (p.y() < RUL0) return "Click: move the playhead";
-  if (p.y() < RUL) return "Chords · Click: hear one · Right-click: menu";
+  if (foldCorner().contains(p.x(), p.y())) return "Fold: only the rows that hold notes";
+  if (waveBtn().contains(p.x(), p.y())) return "See how the clip sounds, behind or inside its notes";
+  if (velBtn().contains(p.x(), p.y())) return "Click: show the lane · Right-click: how it is shown";
+  for (const LaneName& n : laneNames())
+    if (n.r.contains(p.x(), p.y()))
+      return n.key.empty() ? "Every lane and controller" : n.key == fR->laneKey ? "Click: close the lane · Arrow or right-click: how it is shown" : "Click: show this lane · Right-click: how it is shown";
+  if (const char o = overAt(p)) return o == 'l' || o == 'r' ? "Drag: zoom" : o == 'c' ? "The whole clip · Drag: move the view · Double-click: see all of it" : "The whole clip · Click: go there · Double-click: see all of it";
+  if (const char k = braceAt(p)) return k == 'l' ? "Drag: where the clip starts · Alt: off the grid" : "Drag: where the clip ends and goes round · Alt: off the grid";
+  if (p.y() < RUL && !keys) {
+    for (const SkRect& r : fPills) if (r.contains(p.x(), p.y())) return "Click: hear the chord · Right-click: change it";
+    return p.y() < RUL0 ? "Click: move the playhead" : "Click: move the playhead · Right-click: chords";
+  }
   if (keys) return p.y() < gridBottom() ? "Click: hear the note · Drag sideways: zoom the rows · Drag up or down: scroll · Shift: select every note of this pitch" : "";
-  if (fR->velLane && p.y() >= gridBottom())
-    return fR->laneKey == "vel" ? "Drag: how hard the notes play · Double-click: back to normal" : "Drag: draw · Alt: erase";
+  if (fR->velLane && p.y() >= gridBottom()) {
+    if (const int k = lineAt(p); k >= 0) return k == 2 ? "Drag: bend the line" : "Drag: this end of the line";
+    if (!fR->noteLane()) return "Drag: draw · Shift: a straight line · Alt: erase";
+    return std::string(fR->laneKey == "ch" ? "Drag: how often the notes play" : fR->laneKey == "ps" ? "Drag: how far the notes slide" : fR->laneKey == "pp" ? "Drag: the notes' pressure" : "Drag: how hard the notes play") +
+           " · Shift: a line across them · Double-click: back to normal";
+  }
   using T = PianoRoll::Tool;
   const int hit = noteAt(p);
   switch (fR->tool) {

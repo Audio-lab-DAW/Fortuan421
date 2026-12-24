@@ -924,10 +924,10 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   if (linesBehind) fHand->drawFolded(c, ti, ci, body, 1);
   if (body.height() > 3 && r.width() > 2 && !fS->latencyActive()) {   // Latency: no waveform / note pictures
     if (k.midi) {  // the page's miniNotes area: 2 pt in from the sides, 3 pt from top and bottom
-      // beside the open note editor the notes stand as in it: under its bar ruler, and as tall
+      // beside the open note editor the notes stand as in it: under its bar ruler, and as tall (over its bar)
       const bool pic = fS->picRow(ti);
       const float grown = !pic ? 0.f : fS->fPicMove.on ? fS->picShade() : 1.f;
-      SkRect nb = SkRect::MakeLTRB(r.left() + 2, r.top() + 19 + 13.5f * grown, r.right() - 2, r.bottom() - 3 + 4.5f * grown);
+      SkRect nb = SkRect::MakeLTRB(r.left() + 2, r.top() + 19 + 13.5f * grown, r.right() - 2, r.bottom() - 3 + (4.5f - PianoRoll::kClipBar) * grown);
       if (nb.height() > 2) {
         c->save();
         c->clipRect(nb);

@@ -1,5 +1,5 @@
 // Fortuan Native (task NTE): what the note editor shows at its bottom left, as in the old web app (its task PRV): how
-// velocity looks (in its lane: tabs, lines, stems, heat; on the notes: plain, brightness, level line, heat colour) and the
+// velocity looks (in its lane, canvas_lane.cpp; on the notes: plain, brightness, level line, heat colour) and the
 // wave ghost, a picture of how the clip sounds drawn behind or inside the notes.
 // The wave is one background render of this clip alone by 421Thalamus, half a second after the last change and only while
 // the song stands (Engine::BounceJob::background: play or a reload cancels it). It is measured on a worker thread and kept
@@ -27,22 +27,22 @@ MenuItem headline(const char* l) { MenuItem m; m.label = l; m.head = true; retur
 // =====================================================================================================================
 // menus
 std::vector<MenuItem> PianoRoll::viewItems() {
-  auto row = [this](const std::vector<const char*>& names, int* field) {
+  auto row = [this](const std::vector<std::pair<int, const char*>>& names, int* field) {
     MenuItem r;
-    r.label = names[0];
+    r.label = names[0].second;
     r.chips = true;
-    for (int i = 0; i < (int)names.size(); ++i) {
+    for (auto [i, name] : names) {
       MenuItem k;
-      k.label = names[i];
+      k.label = name;
       k.check = k.keep = true;
       k.checked = *field == i;
-      k.run = [this, field, i] { *field = i; settingsChanged(); fCanvas->invalidate(); };
+      k.run = [this, field, i = i] { *field = i; settingsChanged(); fCanvas->invalidate(); };
       r.kids.push_back(k);
     }
     return r;
   };
-  return {headline("Velocity lane"), row({"Tabs", "Lines", "Stems", "Heat"}, &velView),
-          headline("Notes show velocity"), row({"Plain", "Brightness", "Level line", "Heat colour"}, &noteView)};
+  return {headline("The lane shows"), row({{4, "Flags"}, {5, "Ribbon"}, {6, "Dots"}, {0, "Bars"}, {1, "Lines"}, {2, "Stems"}, {3, "Heat"}}, &velView),
+          headline("Notes show velocity"), row({{0, "Plain"}, {1, "Brightness"}, {2, "Level line"}, {3, "Heat colour"}}, &noteView)};
 }
 
 void PianoRoll::viewMenu(SkPoint at) { openMenu(*window(), viewItems(), at); }
@@ -197,65 +197,6 @@ SkColor velHeat(double v) {  // blue (soft) to red (loud)
   return SkHSVToColor(hsv);
 }
 
-SkRect PrCanvas::viewBtn() const {
-  if (!fR->velLane || fR->laneKey != "vel" || laneH() < 50) return SkRect::MakeEmpty();
-  if (const SkRect v = velBtn(); !v.isEmpty()) return SkRect::MakeXYWH(v.right() + 4, v.top(), KEYW - 6, 16);
-  return SkRect::MakeXYWH(3, bounds().height() - 20, KEYW - 6, 16);
-}
-SkRect PrCanvas::velBtn() const {
-  if (!fR->inClip) return SkRect::MakeEmpty();
-  // in the lane only its arrow: the lane's name is written over the keys column
-  return fR->velLane ? SkRect::MakeXYWH(KEYW + 5, gridBottom() + 7, 20, 16) : SkRect::MakeXYWH(KEYW + 5, gridBottom() - 21, 64, 16);
-}
-SkRect PrCanvas::waveBtn() const {
-  if (fR->inClip) return SkRect::MakeEmpty();
-  // with the lane hidden it stays at the bottom left, over the notes
-  return fR->velLane ? SkRect::MakeXYWH(3, gridBottom() + 17, 22, 14) : SkRect::MakeXYWH(KEYW + 4, gridBottom() - 19, 22, 15);
-}
-
-void PrCanvas::drawViewBtns(SkCanvas* c, const Ctx& x) {
-  const Theme& th = x.th;
-  const SkColor over = mix(th.panel, th.ink, 0.88f);  // over notes or bars: solid
-  if (const SkRect b = velBtn(); !b.isEmpty()) {
-    c->drawRoundRect(b, 5, 5, fillP(over));
-    const float cx = b.left() + 10, cy = b.centerY(), d = fR->velLane ? 1.5f : -1.5f;
-    SkPath v;
-    v.moveTo(cx - 3, cy - d); v.lineTo(cx, cy + d); v.lineTo(cx + 3, cy - d);
-    SkPaint p = lineP(th.lab, 1.2f);
-    p.setAntiAlias(true);
-    c->drawPath(v, p);
-    if (!fR->velLane) textAt(c, x, "Velocity", b.left() + 18, b.bottom() - 4.5f, 9.5f, th.lab, false, true);
-  }
-  if (const SkRect b = waveBtn(); !b.isEmpty()) {
-    const bool on = fR->waveMode != 0;
-    c->drawRoundRect(b, 4, 4, fillP(on ? withAlpha(th.accent, 0.35f) : fR->velLane ? withAlpha(th.ink, 0.08f) : mix(th.panel, th.ink, 0.88f)));
-    static constexpr float H[] = {1, 3, 5, 2.4f, 4, 1.6f};
-    SkPaint p = lineP(on ? th.ink : th.lab, 1.2f);
-    p.setAntiAlias(true);
-    for (int i = 0; i < 6; ++i) {
-      const float px = b.centerX() - 6.25f + i * 2.5f;
-      c->drawLine(px, b.centerY() - H[i], px, b.centerY() + H[i], p);
-    }
-  }
-  if (const SkRect b = viewBtn(); !b.isEmpty()) {
-    static const char* N[] = {"Tabs", "Lines", "Stems", "Heat"};
-    c->drawRoundRect(b, fR->inClip ? 5 : 4, fR->inClip ? 5 : 4, fillP(fR->inClip ? over : withAlpha(th.ink, 0.08f)));
-    textAt(c, x, N[fR->velView], b.left() + 5, b.bottom() - 4.5f, 9.5f, th.lab);
-    SkPath v;
-    v.moveTo(b.right() - 11, b.centerY() - 1.5f); v.lineTo(b.right() - 8, b.centerY() + 1.5f); v.lineTo(b.right() - 5, b.centerY() - 1.5f);
-    SkPaint p = lineP(th.lab, 1.2f);
-    p.setAntiAlias(true);
-    c->drawPath(v, p);
-  }
-}
-
-bool PrCanvas::viewBtnDown(SkPoint p) {
-  const SkRect o = winRect();
-  if (const SkRect b = viewBtn(); b.contains(p.x(), p.y())) { fR->viewMenu({o.left() + b.left(), o.top() + b.bottom() + 2}); return true; }
-  if (const SkRect b = waveBtn(); b.contains(p.x(), p.y())) { fR->waveMenu({o.left() + b.left(), o.top() + b.bottom() + 2}); return true; }
-  return false;
-}
-
 void PrCanvas::drawWaveBehind(SkCanvas* c, float gb) {
   waveDrawn = 0;
   if ((fR->waveNow() != 1 && fR->waveNow() != 2) || !fR->waveReady()) return;
@@ -297,7 +238,7 @@ void PrCanvas::drawWaveBehind(SkCanvas* c, float gb) {
   c->drawPath(path, p);
 }
 
-void PrCanvas::drawWaveIn(SkCanvas* c, const SkRect& r) {  // the loudness while the note sounds, rising from its bottom
+void PrCanvas::drawWaveIn(SkCanvas* c, const SkRect& r, SkColor ink) {  // the loudness while the note sounds, rising from its bottom
   if (fR->waveNow() != 3 || !fR->waveReady() || rowH < 8 || r.width() < 4) return;
   const float x0 = std::max(KEYW, std::ceil(r.left())), x1 = std::min(bounds().width(), r.right());
   if (x1 - x0 < 1) return;
@@ -310,7 +251,7 @@ void PrCanvas::drawWaveIn(SkCanvas* c, const SkRect& r) {  // the loudness while
   }
   p.lineTo(x1, r.bottom());
   p.close();
-  c->drawPath(p, fillP(0x6b000000));
+  c->drawPath(p, fillP(ink));
   ++waveDrawn;
 }
 
@@ -319,83 +260,6 @@ void PrCanvas::drawLevelLine(SkCanvas* c, const SkRect& r, double v) {
   const float y = std::round(r.bottom() - 3);
   c->drawRect(SkRect::MakeXYWH(r.left() + 2, y, r.width() - 4, 2), fillP(0x8c000000));
   c->drawRect(SkRect::MakeXYWH(r.left() + 2, y, std::max(1.f, (r.width() - 4) * (float)v), 2), fillP(0xe6ffffff));
-}
-
-// the notes of the velocity lane at x: the ones starting there, or (the looks as wide as the note) the last one started
-std::vector<int> PrCanvas::velHits(float px) const {
-  const auto& N = fR->notes;
-  std::vector<int> h;
-  for (int i = 0; i < (int)N.size(); ++i) if (std::fabs(xOf(N[i].s) - px) < 5) h.push_back(i);
-  if (!h.empty() || fR->velView == 2) return h;
-  const double b = beatAt(px);
-  double last = -1e9;
-  for (const auto& n : N) if (b >= n.s && b < n.s + n.l) last = std::max(last, n.s);
-  for (int i = 0; i < (int)N.size(); ++i) if (N[i].s == last && b < N[i].s + N[i].l) h.push_back(i);
-  return h;
-}
-
-void PrCanvas::drawVelBars(SkCanvas* c, const Ctx& x) {
-  const float top = gridBottom(), bot = bounds().height() - 4, W = bounds().width(), H = laneH() - 12;
-  const int m = fR->velView;
-  const SkColor acc = x.th.accent;
-  struct Bar { int i; float x, w, top; bool sel; };
-  std::vector<Bar> B;
-  const auto& N = fR->notes;
-  for (int i = 0; i < (int)N.size(); ++i) {
-    const float bx = xOf(N[i].s) + 1, bw = std::max(3.f, float(N[i].l * ppb) - 3);
-    if (bx > W || bx + bw < KEYW) continue;
-    B.push_back({i, bx, bw, std::round(top + 6 + float(1 - N[i].v) * H), i < (int)fR->sel.size() && fR->sel[i] != 0});
-  }
-  // loud ones first, so soft ones stay in sight; the selected ones on top
-  std::stable_sort(B.begin(), B.end(), [&](const Bar& a, const Bar& b) { return a.sel != b.sel ? b.sel : N[a.i].v > N[b.i].v; });
-  std::vector<float> lamps;  // selected velocities light the ones within 160 points
-  for (const Bar& b : B) if (b.sel) lamps.push_back(b.x + b.w / 2);
-  std::sort(lamps.begin(), lamps.end());
-  auto lit = [&](const Bar& b) {
-    if (lamps.empty() || lamps.size() > 64 || b.sel) return 0.f;
-    const float cx = b.x + b.w / 2;
-    auto it = std::lower_bound(lamps.begin(), lamps.end(), cx);
-    float d = 1e9f;
-    if (it != lamps.end()) d = *it - cx;
-    if (it != lamps.begin()) d = std::min(d, cx - *std::prev(it));
-    return d < 160 ? 1 - d / 160 : 0.f;
-  };
-  std::vector<SkPoint> txt;
-  const auto R = [&](float l, float t, float w, float h, SkColor col, float a) { if (h > 0) c->drawRect(SkRect::MakeXYWH(l, t, w, h), fillP(withAlpha(col, a))); };
-  auto dot = [&](float cx, float cy, float r, SkColor col, float a) { SkPaint p = fillP(withAlpha(col, a)); p.setAntiAlias(true); c->drawCircle(cx, cy, r, p); };
-  for (const Bar& b : B) {
-    const pr::Note& n = N[b.i];
-    const float bh = bot - b.top, a = n.m ? 0.35f : 1.f, li = lit(b);
-    const SkColor col = m == 3 ? velHeat(n.v) : b.sel ? acc : fR->color;
-    if (b.sel && lamps.size() <= 64) {  // a soft light around the selected ones
-      if (m == 2) { dot(b.x + 0.75f, b.top, 8, acc, 0.08f); dot(b.x + 0.75f, b.top, 5.5f, acc, 0.16f); }
-      else if (m == 1) { R(b.x - 3, b.top - 5, b.w + 6, 10, acc, 0.07f); R(b.x - 1, b.top - 3, b.w + 2, 6, acc, 0.14f); }
-      else { R(b.x - 4, b.top - 4, b.w + 8, bh + 4, acc, 0.06f); R(b.x - 2, b.top - 2, b.w + 4, bh + 2, acc, 0.11f); }
-    }
-    switch (m) {
-      case 1: R(b.x, b.top - 1, b.w, 2, col, a); R(b.x, b.top + 1, 1, bh - 1, col, a * (0.35f + 0.3f * li)); break;
-      case 2: { const float q = a * (b.sel ? 1 : 0.8f + 0.2f * li); R(b.x, b.top, 1.5f, bh, col, q); dot(b.x + 0.75f, b.top, 3, col, q); break; }
-      case 3:
-        R(b.x, b.top, b.w, bh, col, a * 0.85f);
-        if (b.sel && bh > 1) c->drawRect(SkRect::MakeXYWH(b.x + 0.5f, b.top + 0.5f, b.w - 1, bh - 1), lineP(withAlpha(acc, a)));
-        break;
-      default:
-        R(b.x, b.top, b.w, bh, col, a * (b.sel ? 0.3f : 0.22f + 0.12f * li));
-        if (bh > 1) c->drawRect(SkRect::MakeXYWH(b.x + 0.5f, b.top + 0.5f, b.w - 1, bh - 1), lineP(withAlpha(col, a * 0.8f)));
-        R(b.x, b.top, b.w, 1.5f, col, a);
-        if (b.w >= 30 && bh >= 14) {  // its value, where there is room
-          const float ty = b.top + 11;
-          if (b.sel || std::none_of(txt.begin(), txt.end(), [&](SkPoint q) { return std::fabs(q.x() - b.x) < 30 && std::fabs(q.y() - ty) < 11; })) {
-            txt.push_back({b.x, ty});
-            textAt(c, x, std::to_string((int)std::lround(n.v * 127)), b.x + 3, ty, 9.5f, x.th.ink);
-          }
-        }
-    }
-    if (li > 0.02f) {
-      if (m == 2) dot(b.x + 0.75f, b.top, 3, acc, a * 0.7f * li);
-      else { if (m != 1) R(b.x, b.top, b.w, bh, acc, a * 0.14f * li); R(b.x, b.top - 1, b.w, 1.5f, acc, a * 0.85f * li); }
-    }
-  }
 }
 
 }  // namespace fn::ui

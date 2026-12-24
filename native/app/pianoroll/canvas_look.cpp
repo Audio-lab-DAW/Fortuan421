@@ -1,0 +1,560 @@
+// Fortuan Native: the look of the note editor's canvas, in a clip and in the window alike (Ilja's picks of 23 Dec 2026,
+// boards F1 and F2 of the note editor redesign): outlined notes with their names, selected notes plain white that light only
+// the edges of the notes around them, a key column with every name and the key's rows lit, the ruler with chord names and the
+// clip's brace, the overview strip, and the lane names in the key column.
+// Every note and every ghost is one mesh (docs/perf/cpu-rules.md): no layers, no blur, built only when the canvas paints.
+#include <algorithm>
+#include <cmath>
+
+#include "arrange/arrange.h"
+#include "arrange/draw_util.h"
+#include "include/core/SkPath.h"
+#include "include/core/SkRRect.h"
+#include "include/core/SkVertices.h"
+#include "pianoroll/pic_look.h"
+#include "pianoroll/piano_roll.h"
+
+namespace fn::ui {
+
+// =====================================================================================================================
+// the mesh
+
+NoteMesh::NoteMesh(SkCanvas* c) {
+  const SkMatrix m = c->getLocalToDeviceAs3x3();
+  kx = std::max(0.1f, m.getScaleX());
+  ky = std::max(0.1f, m.getScaleY());
+  ty = m.getTranslateY();
+  h = 0.5f / kx;
+}
+
+void NoteMesh::quad(float x0, float x1, float y0, float y1, SkColor tl, SkColor tr, SkColor bl, SkColor br) {
+  if (x1 <= x0 || y1 <= y0) return;
+  p.insert(p.end(), {{x0, y0}, {x1, y0}, {x0, y1}, {x1, y0}, {x1, y1}, {x0, y1}});
+  k.insert(k.end(), {tl, tr, bl, tr, br, bl});
+}
+
+// from l to r, each pixel at the ends with the share of it that is covered: notes keep their place at every zoom
+void NoteMesh::rect(float l, float t, float r, float b, SkColor c0, SkColor c1) {
+  if (r <= l || b <= t) return;
+  const SkColor z0 = SkColorSetA(c0, 0), z1 = SkColorSetA(c1, 0);
+  if (r - l < 2 * h) {  // thinner than a pixel
+    const float s = (r - l) / (2 * h), m = (l + r) / 2;
+    const SkColor q = SkColorSetA(c0, (U8CPU)std::lround(SkColorGetA(c0) * s));
+    quad(m - 2 * h, m, t, b, z0, q, z0, q);
+    quad(m, m + 2 * h, t, b, q, z0, q, z0);
+    return;
+  }
+  quad(l - h, l + h, t, b, z0, c0, z0, c0);
+  quad(l + h, r - h, t, b, c0, c1, c0, c1);
+  quad(r - h, r + h, t, b, c1, z1, c1, z1);
+}
+
+void NoteMesh::draw(SkCanvas* c) {
+  if (p.size() >= 3) c->drawVertices(SkVertices::MakeCopy(SkVertices::kTriangles_VertexMode, (int)p.size(), p.data(), nullptr, k.data()), SkBlendMode::kDst, SkPaint());
+  p.clear();
+  k.clear();
+}
+
+namespace {
+constexpr float kReach = 150;    // how far a selected note's light goes
+constexpr float kLight = 0.6f;   // how strong it is on a note right beside it
+
+float fall(float d, float reach) { const float t = 1 - d / reach; return t <= 0 ? 0 : t * std::sqrt(t); }
+float apart(const SkRect& a, const SkRect& b) {
+  const float dx = std::max({b.left() - a.right(), a.left() - b.right(), 0.f}), dy = std::max({b.top() - a.bottom(), a.top() - b.bottom(), 0.f});
+  return std::hypot(dx, dy);
+}
+SkColor over(SkColor under, SkColor light, float w) {  // light with strength w over a see-through colour
+  if (w <= 0.004f) return under;
+  const float a = SkColorGetA(under) / 255.f, o = w + a * (1 - w), u = a * (1 - w) / o;
+  auto one = [&](unsigned x, unsigned y) { return (U8CPU)std::lround(y * (1 - u) + x * u); };
+  return SkColorSetARGB((U8CPU)std::lround(o * 255), one(SkColorGetR(under), SkColorGetR(light)), one(SkColorGetG(under), SkColorGetG(light)), one(SkColorGetB(under), SkColorGetB(light)));
+}
+void say(SkCanvas* c, const Ctx& x, const std::string& s, float px, float py, float size, int weight, SkColor col) {
+  utf8::draw(c, s, px, py, x.text.inter(weight, size), fillP(col));
+}
+float widthOf(const Ctx& x, const std::string& s, float size, int weight) { return utf8::width(x.text.inter(weight, size), s); }
+bool blackKey(int p) { const int k = ((p % 12) + 12) % 12; return k == 1 || k == 3 || k == 6 || k == 8 || k == 10; }
+bool readsLight(SkColor c) { return 0.299f * SkColorGetR(c) + 0.587f * SkColorGetG(c) + 0.114f * SkColorGetB(c) > 118; }
+}  // namespace
+
+// =====================================================================================================================
+// the notes
+
+// the selected notes near a note, the nearest first: at most six count
+void PrCanvas::Lamps::add(const SkRect& r) {
+  const int a = (int)std::floor(r.left() / kReach), z = (int)std::floor(r.right() / kReach);
+  for (int i = std::max(-2, a); i <= std::min(z, (int)cols.size() - 3); ++i) cols[(size_t)(i + 2)].push_back(r);
+  any = true;
+}
+int PrCanvas::Lamps::nearest(const SkRect& r, SkRect* out) const {
+  float d[6];
+  int n = 0;
+  const int a = std::max(-2, (int)std::floor(r.left() / kReach) - 1), z = std::min((int)cols.size() - 3, (int)std::floor(r.right() / kReach) + 1);
+  for (int i = a; i <= z; ++i)
+    for (const SkRect& q : cols[(size_t)(i + 2)]) {
+      const float g = apart(r, q);
+      if (g >= kReach || (n == 6 && g >= d[5]) || std::find(out, out + n, q) != out + n) continue;
+      int at = n < 6 ? n++ : 5;
+      for (; at > 0 && d[at - 1] > g; --at) { d[at] = d[at - 1]; out[at] = out[at - 1]; }
+      d[at] = g;
+      out[at] = q;
+    }
+  return n;
+}
+
+PrCanvas::NoteInk PrCanvas::noteInk(const Theme& th, bool bright) const {
+  NoteInk k;
+  const bool dark = fR->inClip ? !bright : !th.light;
+  k.body = th.lk ? th.clipCol(fR->color) : fR->color;
+  k.lamp = dark ? SK_ColorWHITE : 0xff14161d;
+  k.edge = mix(k.lamp, k.body, dark ? 0.62f : 0.5f);
+  k.text = dark ? 0xffeef0ff : 0xff14161d;
+  k.onLamp = dark ? 0xff141722 : SK_ColorWHITE;
+  k.mute = withAlpha(dark ? 0xffc8cdde : 0xff3a3e4a, 0.6f);
+  return k;
+}
+
+void PrCanvas::meshNote(NoteMesh& m, const SkRect& r0, SkColor fill, SkColor edge, SkColor lamp, const SkRect* lamps, int lampsN) const {
+  const float W = bounds().width();
+  // rows on whole pixels, the time to a part of one
+  SkRect r = SkRect::MakeLTRB(r0.left(), m.y(r0.top()), r0.right(), m.y(r0.bottom()));
+  if (r.height() < 1 / m.ky) r.fBottom = r.fTop + 1 / m.ky;
+  const float e = std::max(1.f / m.ky, r.height() >= 6 ? std::round(m.ky) / m.ky : 1.f / m.ky);
+  // too small for an outline: only its colour
+  if (r.width() < 4 * e + 1 || r.height() < 3 * e) { m.rect(r.left(), r.top(), r.right(), r.bottom(), edge, edge); return; }
+  const float l = std::max(r.left(), KEYW - 8), q = std::min(r.right(), W + 8), t = r.top(), b = r.bottom(), cut = std::min(0.75f, r.width() / 6);
+  if (!lampsN) {
+    m.quad(l + e / 2, q - e / 2, t + e, b - e, fill, fill, fill, fill);
+    m.rect(l + (l == r.left() ? cut : 0), t, q - (q == r.right() ? cut : 0), t + e, edge, edge);
+    m.rect(l + (l == r.left() ? cut : 0), b - e, q - (q == r.right() ? cut : 0), b, edge, edge);
+    if (l == r.left()) m.rect(l, t + e, l + e, b - e, edge, edge);
+    if (q == r.right()) m.rect(q - e, t + e, q, b - e, edge, edge);
+    return;
+  }
+  // lit: the side that faces a selected note catches its light, the edge more than the body
+  auto at = [&](float px, float py, float nx, float ny, float reach) {
+    float best = 0;
+    for (int i = 0; i < lampsN; ++i) {
+      const SkRect& L = lamps[i];
+      const float dx = std::clamp(px, L.left(), L.right()) - px, dy = std::clamp(py, L.top(), L.bottom()) - py, d = std::hypot(dx, dy);
+      const float f = d < 0.5f ? 1 : std::max(0.f, (dx * nx + dy * ny) / d);
+      best = std::max(best, fall(d, reach) * (nx == 0 && ny == 0 ? 1 : 0.3f + 0.7f * f));
+    }
+    return best * kLight;
+  };
+  const int n = std::clamp((int)std::ceil((q - l) / 9), 1, 96);
+  const float cy = (t + b) / 2, st = (q - l) / n;
+  auto body = [&](float px) { return over(fill, lamp, at(px, cy, 0, 0, kReach * 0.75f) * 0.75f); };
+  auto rim = [&](float px, float py, float nx, float ny) { return over(edge, lamp, std::min(1.f, at(px, py, nx, ny, kReach) * 1.6f)); };
+  SkColor f0 = body(l), t0 = rim(l, t, 0, -1), b0 = rim(l, b, 0, 1);
+  for (int i = 0; i < n; ++i) {
+    const float x0 = l + i * st, x1 = i + 1 == n ? q : l + (i + 1) * st;
+    const SkColor f1 = body(x1), t1 = rim(x1, t, 0, -1), b1 = rim(x1, b, 0, 1);
+    m.quad(i ? x0 : x0 + e / 2, i + 1 == n ? x1 - e / 2 : x1, t + e, b - e, f0, f1, f0, f1);
+    const float a0 = i ? x0 : x0 + cut, a1 = i + 1 == n ? x1 - cut : x1;
+    m.quad(a0, a1, t, t + e, t0, t1, t0, t1);
+    m.quad(a0, a1, b - e, b, b0, b1, b0, b1);
+    f0 = f1; t0 = t1; b0 = b1;
+  }
+  if (l == r.left()) { const SkColor k = rim(l, cy, -1, 0); m.rect(l, t + e, l + e, b - e, k, k); }
+  if (q == r.right()) { const SkColor k = rim(q, cy, 1, 0); m.rect(q - e, t + e, q, b - e, k, k); }
+}
+
+void PrCanvas::meshMuted(NoteMesh& m, const SkRect& r0, SkColor col) const {  // only a dashed outline
+  const float t = m.y(r0.top()), b = std::max(m.y(r0.bottom()), t + 1 / m.ky), e = std::max(1.f, std::round(m.ky)) / m.ky;
+  if (b - t < 3 * e || r0.width() < 5) { m.rect(r0.left(), t, r0.right(), b, withAlpha(col, 0.3f), withAlpha(col, 0.3f)); return; }
+  for (float px = r0.left() + std::max(0.f, std::floor((KEYW - r0.left()) / 5)) * 5; px < std::min(r0.right(), bounds().width()); px += 5) {
+    const float z = std::min(px + 3, r0.right());
+    m.rect(px, t, z, t + e, col, col);
+    m.rect(px, b - e, z, b, col, col);
+  }
+  for (float py = t; py < b; py += 5)
+    for (float px : {r0.left(), r0.right() - e}) m.rect(px, py, px + e, std::min(py + 3, b), col, col);
+}
+
+void PrCanvas::meshHatch(NoteMesh& m, const SkRect& r, SkColor col) const {  // a note that does not always play
+  const float l = std::max(r.left() + 1, KEYW - 4), q = std::min(r.right() - 1, bounds().width() + 4), t = m.y(r.top()) + 1, b = m.y(r.bottom()) - 1, H = b - t;
+  if (H < 3 || q <= l) return;
+  for (float s = std::floor((l - r.left()) / 5) * 5 + r.left(); s < q + H; s += 5) {  // a stripe leans from (s, top) to (s - H, foot)
+    auto edge = [&](float x0, float px) { return std::clamp(t + (x0 - px), t, b); };  // where the slanted side meets an upright line
+    const float a = std::max(l, s - H), z = std::min(q, s + 2);
+    for (float px = a; px < z - 0.01f;) {  // cut upright at its corners, so it ends flush with the note
+      float nx = z;
+      for (float k : {s, s + 2 - H}) if (k > px + 0.01f) nx = std::min(nx, k);
+      m.p.insert(m.p.end(), {{px, edge(s, px)}, {nx, edge(s, nx)}, {px, edge(s + 2, px)}, {nx, edge(s, nx)}, {nx, edge(s + 2, nx)}, {px, edge(s + 2, px)}});
+      m.k.insert(m.k.end(), 6, col);
+      px = nx;
+    }
+  }
+}
+
+void PrCanvas::drawNotes(SkCanvas* c, const Ctx& x, float gb, bool bright) {
+  const Theme& th = x.th;
+  const float W = bounds().width();
+  const NoteInk K = noteInk(th, bright);
+  const auto& N = fR->notes;
+  const unsigned mask = fR->scale > 0 ? pr::scales()[fR->scale].mask : 0xFFF;
+  NoteMesh m(c);
+  // other tracks' notes (in the clip: the picked clips'), in song time
+  ghostsDrawn = 0;
+  if (song::Song* S = fR->screen()->song(); S && !(fR->inClip ? fR->behind : fR->ghostTracks).empty()) {
+    const double off = fR->songOff(), b0 = beatAt(KEYW), b1 = beatAt(W);
+    for (const song::Track& t : S->tracks)
+      for (const song::Clip& g : t.clips) {
+        if (!fR->ghosted(t.id, g) || g.start + g.len - off < b0 || g.start - off > b1) continue;
+        for (const song::Note& n : g.notes) {  // typed notes: s is after the clip's offset
+          const float l = xOf(g.start + n.s - off), y = yOf(n.p) + 1;
+          const SkRect r = SkRect::MakeXYWH(l, y, std::max(3.f, float(n.l * ppb) - 1), rowH - 2);
+          if (r.right() < KEYW || r.left() > W || r.bottom() < RUL || r.top() > gb) continue;
+          meshNote(m, r, withAlpha(t.color, 0.16f), withAlpha(t.color, 0.5f), 0, nullptr, 0);
+          ++ghostsDrawn;
+        }
+      }
+  }
+  struct Seen { int i; SkRect r; bool sel; };
+  static thread_local std::vector<Seen> seen;
+  seen.clear();
+  Lamps lamps;
+  lamps.cols.resize((size_t)(W / kReach) + 6);
+  notesDrawn = namesDrawn = 0;
+  for (size_t i = 0; i < N.size(); ++i) {
+    const SkRect r = noteRect(N[i]);
+    const bool s = i < fR->sel.size() && fR->sel[i];
+    if (s && !N[i].m && r.right() > -kReach && r.left() < W + kReach && r.bottom() > RUL - kReach && r.top() < gb + kReach) lamps.add(r);
+    if (r.right() < KEYW || r.left() > W || r.bottom() < RUL || r.top() > gb) continue;
+    ++notesDrawn;
+    seen.push_back({(int)i, r, s});
+  }
+  std::stable_partition(seen.begin(), seen.end(), [](const Seen& a) { return !a.sel; });  // the selected ones on top
+  for (const Seen& a : seen) {
+    const pr::Note& n = N[(size_t)a.i];
+    if (n.m && !a.sel) { meshMuted(m, a.r, K.mute); continue; }
+    SkColor body = K.body, edge = K.edge;
+    float f = 0.12f + 0.42f * (float)n.v;
+    if (fR->noteView == 1) f = 0.03f + 0.9f * (float)n.v * (float)n.v;
+    if (fR->noteView == 3) { body = velHeat(n.v); edge = mix(K.lamp, body, 0.35f); f = 0.75f; }
+    if (a.sel) meshNote(m, a.r, withAlpha(K.lamp, n.m ? 0.45f : 1), withAlpha(K.lamp, n.m ? 0.6f : 1), 0, nullptr, 0);
+    else {
+      SkRect L[6];
+      const int k = lamps.any ? lamps.nearest(a.r, L) : 0;
+      meshNote(m, a.r, withAlpha(body, f), edge, K.lamp, L, k);
+    }
+    if (pr::chanceOf(n) < 1) meshHatch(m, a.r, withAlpha(a.sel ? K.onLamp : SK_ColorBLACK, a.sel ? 0.12f : 0.34f));
+  }
+  m.draw(c);
+  // what is written on them
+  for (const Seen& a : seen) {
+    const pr::Note& n = N[(size_t)a.i];
+    const SkColor ink = a.sel ? K.onLamp : n.m ? K.mute : K.text;
+    drawWaveIn(c, a.r, a.sel ? 0x6b000000 : withAlpha(K.edge, 0.5f));
+    if (fR->noteView == 2) drawLevelLine(c, a.r, n.v);
+    drawMarks(c, n, a.r, ink);
+    const bool outside = mask != 0xFFF && !pr::inScale(n.p, fR->root, mask);
+    const float l = std::max(a.r.left(), KEYW), w = std::min(a.r.right(), W) - l, fs = std::min(10.f, a.r.height() - 3), base = a.r.centerY() + fs * 0.36f;
+    const float d = std::min(2.5f, a.r.height() / 4);
+    float from = l + 4, to = l + w - 3 - (outside ? 2 * d + 2 : 0);  // the dot of a note out of the key keeps its place
+    if (fs >= 7 && w > 14) {  // chance and condition at the right end, the name at the left; with no room for both the name goes
+      std::string more;
+      if (const double ch = pr::chanceOf(n); ch < 1) more = std::to_string((int)std::lround(ch * 100)) + "%";
+      if (const std::string cd = pr::condOf(n); !cd.empty()) more += (more.empty() ? "" : " ") + (cd == "first" ? std::string("1st") : cd == "!first" ? std::string("not 1st") : cd);
+      const float ms = std::min(8.5f, fs);
+      if (const float mw = more.empty() ? 0 : widthOf(x, more, ms, 600); mw > 0 && mw <= to - from + 1) { say(c, x, more, to - mw, a.r.centerY() + ms * 0.36f, ms, 600, ink); to -= mw + 4; }
+      const std::string nm = pr::noteName(n.p);
+      if (const float nw = widthOf(x, nm, fs, 600); nw <= to - from) { say(c, x, nm, from, base, fs, 600, ink); from += nw + 4; ++namesDrawn; }
+    }
+    if (outside && rowH >= 6) {  // out of the key: a dot
+      const float cx = from > l + 5 ? from + d : a.r.centerX();
+      if (cx + d <= a.r.right()) { SkPaint q = fillP(ink); q.setAntiAlias(true); c->drawCircle(cx, a.r.centerY(), d, q); }
+    }
+  }
+}
+
+// =====================================================================================================================
+// the key column
+
+void PrCanvas::drawKeys(SkCanvas* c, const Ctx& x, float gb) {
+  const Theme& th = x.th;
+  const unsigned mask = fR->scale > 0 ? pr::scales()[fR->scale].mask : 0xFFF;
+  const bool keyed = mask != 0xFFF, pic = fR->inClip, light = !pic && th.light;
+  constexpr float PW = 14;  // the little piano; the names are right of it, the key's lamps at the notes' edge
+  const SkColor ground = pic ? pageC(0xff15171e) : withAlpha(light ? SK_ColorWHITE : SK_ColorBLACK, 0.2f);
+  const SkColor ink = light ? th.lab : pageC(0xffdfe3ee), amber = light ? mix(kAmber, SK_ColorBLACK, 0.55f) : (SkColor)kAmber;
+  c->save();
+  c->clipRect(SkRect::MakeLTRB(0, RUL, KEYW, gb));
+  c->drawRect(SkRect::MakeLTRB(0, RUL, KEYW, gb), fillP(ground));
+  int pTop = pitchAt(RUL), pBot = pitchAt(gb - 1);
+  if (pBot > pTop) std::swap(pBot, pTop);
+  const std::vector<int> held = fR->heldPitches();
+  NoteMesh m(c);
+  keyNames = 0;
+  for (int p = pBot; p <= pTop; ++p) {
+    if (folded() && fFoldRow[(size_t)p] < 0) continue;
+    const float y = yOf(p), t = m.y(y), b = m.y(y + rowH);
+    if (y + rowH < RUL || y > gb) continue;
+    const bool blk = blackKey(p), down = p == pressedKey || std::find(held.begin(), held.end(), p) != held.end();
+    const bool in = pr::inScale(p, fR->root, mask), root = keyed && ((p - fR->root) % 12 + 12) % 12 == 0;
+    const float line = rowH >= 4 ? 1 / m.ky : 0;
+    m.quad(0, PW, t, b - line, down ? th.accent : blk ? 0xff17181d : 0xffd9dce5, down ? th.accent : blk ? 0xff17181d : 0xffd9dce5, down ? th.accent : blk ? 0xff17181d : 0xffd9dce5,
+           down ? th.accent : blk ? 0xff17181d : 0xffd9dce5);
+    if (keyed && in) { const SkColor k = root ? amber : withAlpha(ink, 0.8f); m.quad(KEYW - 4, KEYW - 1, t + 1, std::max(t + 1.5f, b - 1), k, k, k, k); }
+    // every row says its name; rows too low for that leave it to the root (the C when there is no key)
+    if (rowH >= 8.5f || (rowH >= 3 && (keyed ? root : p % 12 == 0))) {
+      const float fs = std::clamp(rowH - 1.5f, 8.f, 10.f);
+      const std::string nm = pr::noteName(p);
+      say(c, x, nm, KEYW - 8 - widthOf(x, nm, fs, root ? 700 : 600), y + rowH / 2 + fs * 0.36f, fs, root ? 700 : 600, root ? amber : withAlpha(ink, keyed ? (in ? 1 : 0.42f) : blk ? 0.55f : 0.95f));
+      ++keyNames;
+    }
+  }
+  m.draw(c);
+  c->restore();
+  // the corner over the keys
+  c->drawRect(SkRect::MakeLTRB(0, 0, KEYW, RUL), fillP(ground));
+  if (kFoldCorner) {
+    const SkRect f = foldCorner();
+    c->drawRoundRect(f, 5, 5, fillP(fR->fold ? withAlpha(amber, 0.2f) : withAlpha(ink, 0.08f)));
+    say(c, x, "Fold", f.centerX() - widthOf(x, "Fold", 10, 600) / 2, f.centerY() + 3.6f, 10, 600, fR->fold ? amber : withAlpha(ink, 0.8f));
+  }
+  if (const SkRect b = waveBtn(); !b.isEmpty()) {
+    const bool on = fR->waveMode != 0;
+    c->drawRoundRect(b, 5, 5, fillP(on ? withAlpha(amber, 0.2f) : withAlpha(ink, 0.08f)));
+    static constexpr float H[] = {1, 3, 5, 2.4f, 4, 1.6f, 3.4f, 1.2f};
+    SkPaint p = lineP(on ? amber : withAlpha(ink, 0.8f), 1.2f);
+    p.setAntiAlias(true);
+    for (int i = 0; i < 8; ++i) { const float px = b.centerX() - 8.75f + i * 2.5f; c->drawLine(px, b.centerY() - H[i], px, b.centerY() + H[i], p); }
+  }
+  c->drawLine(KEYW - 0.5f, 0, KEYW - 0.5f, bounds().height(), lineP(withAlpha(light ? SK_ColorBLACK : SK_ColorWHITE, 0.08f)));
+}
+
+SkRect PrCanvas::foldCorner() const {
+  return !kFoldCorner ? SkRect::MakeEmpty() : fR->inClip ? SkRect::MakeLTRB(4, 9, KEYW - 5, RUL - 9) : SkRect::MakeLTRB(3, 2, KEYW - 4, RUL0);
+}
+SkRect PrCanvas::waveBtn() const { return fR->inClip ? SkRect::MakeEmpty() : SkRect::MakeLTRB(3, RUL0 + 2, KEYW - 4, RUL - 2); }
+
+// =====================================================================================================================
+// the ruler: bar numbers, the chord lane's names, and the clip's brace (drag its ends)
+
+void PrCanvas::drawRuler(SkCanvas* c, const Ctx& x) {
+  const Theme& th = x.th;
+  const bool pic = fR->inClip, light = !pic && th.light;
+  const float W = bounds().width();
+  const SkRect rul = SkRect::MakeLTRB(KEYW, RUL0, W, RUL);
+  const SkColor ink = light ? th.lab : pageC(0xffdfe3ee), line = light ? SK_ColorBLACK : SK_ColorWHITE, amber = light ? mix(kAmber, SK_ColorBLACK, 0.8f) : (SkColor)kAmber;
+  c->save();
+  c->clipRect(rul);
+  c->drawRect(rul, fillP(pic ? withAlpha(pageC(0xff12141b), 0.62f) : withAlpha(light ? SK_ColorWHITE : SK_ColorBLACK, 0.2f)));
+  const song::SigMap flat, &sigs = fR->screen()->song() ? fR->screen()->song()->sigs : flat;
+  const double b0 = beatAt(KEYW), b1 = beatAt(W), off = fR->songOff();
+  const float foot = RUL - 5.5f;
+  auto number = [&](int n, double beat) {
+    const float gx = std::floor(xOf(beat)) + 0.5f;
+    if (gx < KEYW - 1) return;
+    c->drawLine(gx, RUL0 + 4, gx, RUL, lineP(withAlpha(line, 0.16f)));
+    say(c, x, std::to_string(n), gx + 5, foot, 10, 500, ink);
+    fNumbers.push_back({gx, widthOf(x, std::to_string(n), 10, 500)});
+  };
+  fNumbers.clear();
+  if (pic) {  // in a clip the bars count from its start; a clip that starts inside a bar counts from there
+    const song::SigMap::Pos first = sigs.pos(std::max(0.0, fR->clipStart) + 1e-6);
+    const bool onBar = first.in < 1e-4;
+    auto barAt = [&](int k) { return onBar ? sigs.barStart(first.bar + k) - fR->clipStart : k * first.len; };
+    int step = 1;
+    while (step * first.len * ppb < 36) step *= 2;
+    int from = 0;
+    if (const double b = b0 - fR->clipOff; b > 0) from = (onBar ? sigs.pos(fR->clipStart + b).bar - first.bar : (int)std::floor(b / first.len)) / step * step;
+    for (int k = from; barAt(k) + fR->clipOff <= b1; k += step) number(k + 1, barAt(k) + fR->clipOff);
+  } else {
+    int step = 1;
+    while (step * sigs.at(b0 + off).barLen() * ppb < 44) step *= 2;
+    for (int bar = sigs.pos(b0 + off).bar / step * step - (b0 + off < 0 ? step : 0);; bar += step) {
+      const double g = sigs.barStart(bar);
+      if (g > b1 + off) break;
+      number(bar + 1, g - off);
+    }
+  }
+  chordsDrawn = 0;
+  fPills.assign(fR->lane.size(), SkRect::MakeEmpty());
+  for (size_t i = 0; i < fR->lane.size(); ++i) {  // a chord's name at its start, right of a bar number that stands there
+    const auto& k = fR->lane[i];
+    const float a = std::max(KEYW, xOf(k.b - off)), z = std::min(W, xOf(k.b + k.l - off));
+    if (z < KEYW || a > W) continue;
+    float l = a + 5;
+    for (auto [nx, nw] : fNumbers) if (l < nx + nw + 9 && nx < l + 16) l = nx + nw + 11;
+    const SkRect r = SkRect::MakeLTRB(l, RUL0 + 4.5f, l + widthOf(x, pr::chordName(k.r, k.q), 10, 600) + 12, RUL - 1.5f);
+    if (r.right() > z) continue;  // no room for all of it
+    fPills[i] = r;
+    ++chordsDrawn;
+    c->drawRoundRect(r, r.height() / 2, r.height() / 2, fillP(withAlpha(amber, fR->chordSel == (int)i ? 0.32f : 0.16f)));
+    say(c, x, pr::chordName(k.r, k.q), r.left() + 6, r.centerY() + 3.6f, 10, 600, light ? th.ink : (SkColor)kOnInk);
+  }
+  // the brace: what of the notes the clip plays. Bright while it goes round
+  bool on = false;
+  double la = 0, lb = 0;
+  if (fR->screen()->loopNow(on, la, lb)) on = on && std::fabs(la - fR->clipStart) < 1e-6 && std::fabs(lb - fR->clipStart - fR->clipLen) < 1e-6;
+  if (fR->slotClip) on = true;
+  const auto [a, z] = brace();
+  const float xa = xOf(a), xz = xOf(z);
+  NoteMesh m(c);
+  const SkColor k = withAlpha(amber, on || fG == G::BraceL || fG == G::BraceR ? 1 : 0.55f);
+  m.rect(std::max(xa, KEYW - 4), m.y(RUL0), std::min(xz, W + 4), m.y(RUL0 + 3), k, k);
+  m.rect(xa, m.y(RUL0), xa + 2, m.y(RUL), k, k);
+  m.rect(xz - 2, m.y(RUL0), xz, m.y(RUL), k, k);
+  m.draw(c);
+  c->restore();
+  c->drawLine(KEYW, RUL - 0.5f, W, RUL - 0.5f, lineP(withAlpha(SK_ColorBLACK, light ? 0.15f : 0.5f)));
+}
+
+std::pair<double, double> PrCanvas::brace() const {
+  if (fSlotLen > 0) return {fR->clipOff, fR->clipOff + fSlotLen};  // a loop of the launcher gets its new length on release
+  return {fR->clipOff, fR->clipOff + fR->clipLen};
+}
+
+char PrCanvas::braceAt(SkPoint p) const {
+  if (p.x() < KEYW || p.y() < RUL0 || p.y() >= RUL) return 0;
+  const auto [a, z] = brace();
+  const float da = std::fabs(p.x() - xOf(a) - 1), dz = std::fabs(p.x() - xOf(z) + 1);
+  if (std::min(da, dz) > 5) return 0;
+  return dz <= da ? 'r' : fR->slotClip ? 0 : 'l';
+}
+
+void PrCanvas::braceDown() {
+  song::Song* S = fR->screen()->song();
+  fRep = {};
+  fChained = false;
+  int t, k;
+  if (S && S->findClip(fR->clipId, t, k) && S->tracks[(size_t)t].clips[(size_t)k].chain >= 0) fChained = S->openRepeats(fR->clipId, fRep);
+  fRep0 = fRep;
+  fBraceA = fR->clipStart;
+  fBraceB = fR->clipStart + fR->clipLen;
+}
+
+void PrCanvas::braceTo(SkPoint p, bool free) {
+  PianoRoll* R = fR;
+  ArrangeScreen* A = R->screen();
+  song::Song* S = A->song();
+  if (!S) return;
+  // the song beat under the pointer; in a clip the arrangement's time counts, as the canvas moves with the clip's edge
+  const double raw = R->inClip ? A->view().x0 + (winRect().left() + p.x() - A->timeline()->winRect().left()) / A->view().ppb : beatAt(p.x()) + R->songOff();
+  const double sb = R->snapB(raw - R->songOff(), free) + R->songOff(), least = free ? 1 / 16.0 : std::max(R->snapStep(), 1 / 16.0);
+  if (R->slotClip) { fSlotLen = std::max(0.25, sb - R->clipStart); invalidate(); return; }
+  if (fChained) {  // every repeat of the clip gets the new length, as at the clip's edge in the arrangement
+    const double d = fG == G::BraceL ? fBraceB - sb : sb - fBraceA;
+    S->resizeRepeats(fRep0, fRep, std::max(least, d), fG == G::BraceL, true);
+  } else if (fG == G::BraceL) {
+    const double a = std::clamp(sb, 0.0, fBraceB - least);
+    S->setClipEdges(R->clipId, a, fBraceB - a, true);
+  } else S->setClipEdges(R->clipId, fBraceA, std::max(least, sb - fBraceA), true);
+  A->liveEdited();
+  R->clipMoved();
+}
+
+void PrCanvas::braceUp() {
+  PianoRoll* R = fR;
+  ArrangeScreen* A = R->screen();
+  song::Song* S = A->song();
+  if (!S) return;
+  if (R->slotClip) {
+    const double len = fSlotLen;
+    fSlotLen = 0;
+    if (len > 0 && S->setSlotLen(R->slotTrack, R->slotScene, len)) { A->edited(false); R->loadNotes(); }
+    return;
+  }
+  S->endGesture();
+  A->edited(true);
+  R->loadNotes();
+  if (R->inClip && A->picLoopOn) {  // the loop follows the clip while it is open
+    A->picLoopA = R->clipStart;
+    A->picLoopB = R->clipStart + R->clipLen;
+    A->hEngineLoop(true, A->picLoopA, A->picLoopB);
+  }
+  R->place();
+}
+
+void PianoRoll::clipMoved() {  // a drag changes the clip's ends: only its place, the notes are the same
+  const song::Song* S = fS->song();
+  const song::Clip* k = S ? S->anyClip(clipId) : nullptr;
+  if (!k) return;
+  clipStart = k->start;
+  clipLen = k->len;
+  clipOff = k->off;
+  if (inClip) place();
+  fCanvas->invalidate();
+}
+
+// =====================================================================================================================
+// the overview strip (the window's top row): the whole clip small, the part in view as a frame
+
+SkRect PrCanvas::overRect() const { return fR->inClip ? SkRect::MakeEmpty() : SkRect::MakeLTRB(KEYW, 1, bounds().width() - 3, RUL0 - 1); }
+double PrCanvas::overBeat(float px) const {
+  const SkRect r = overRect();
+  return fR->clipOff + (px - r.left()) / std::max(1.f, r.width()) * std::max(0.25, fR->clipLen);
+}
+SkRect PrCanvas::overFrame() const {
+  const SkRect r = overRect();
+  if (r.isEmpty()) return r;
+  const double k = r.width() / std::max(0.25, fR->clipLen);
+  float a = std::clamp(r.left() + float((beatAt(KEYW) - fR->clipOff) * k), r.left(), r.right()), z = std::clamp(r.left() + float((beatAt(bounds().width()) - fR->clipOff) * k), r.left(), r.right());
+  if (z - a < 14) { a = std::clamp((a + z) / 2 - 7, r.left(), r.right() - 14); z = a + 14; }  // always wide enough to take
+  return SkRect::MakeLTRB(a, r.top(), z, r.bottom());
+}
+
+void PrCanvas::drawOverview(SkCanvas* c, const Ctx& x) {
+  const SkRect r = overRect(), f = overFrame();
+  const bool light = x.th.light;
+  const NoteInk K = noteInk(x.th, light);
+  c->save();
+  c->clipRect(SkRect::MakeLTRB(KEYW, 0, bounds().width(), RUL0));
+  c->drawRect(SkRect::MakeLTRB(KEYW, 0, bounds().width(), RUL0), fillP(withAlpha(light ? SK_ColorWHITE : SK_ColorBLACK, 0.3f)));
+  const double k = r.width() / std::max(0.25, fR->clipLen);
+  int lo = 127, hi = 0;
+  for (const pr::Note& n : fR->notes) { lo = std::min(lo, n.p); hi = std::max(hi, n.p); }
+  NoteMesh m(c);
+  if (lo <= hi) {
+    const float room = r.height() - 5, st = room / std::max(8, hi - lo + 1), nh = std::max(1 / m.ky, std::min(2.f, st)), top = r.top() + 2.5f + (room - st * float(hi - lo + 1)) / 2;
+    const SkColor ink = withAlpha(mix(K.lamp, K.body, 0.35f), 0.8f);
+    for (int pass = 0; pass < 2; ++pass)
+      for (size_t i = 0; i < fR->notes.size(); ++i) {
+        const pr::Note& n = fR->notes[i];
+        const bool s = i < fR->sel.size() && fR->sel[i];
+        if (s != (pass == 1)) continue;
+        const float a = r.left() + float((n.s - fR->clipOff) * k), w = std::max(1.f, float(n.l * k) - 0.5f), y = m.y(top + (hi - n.p) * st);
+        if (a + w < r.left() || a > r.right()) continue;
+        const SkColor q = s ? K.lamp : n.m ? withAlpha(ink, 0.3f) : ink;
+        m.rect(a, y, a + w, y + nh, q, q);
+      }
+  }
+  const SkColor dim = withAlpha(light ? SK_ColorWHITE : SK_ColorBLACK, 0.3f);
+  m.quad(r.left(), f.left(), r.top(), r.bottom(), dim, dim, dim, dim);
+  m.quad(f.right(), r.right(), r.top(), r.bottom(), dim, dim, dim, dim);
+  m.draw(c);
+  const SkColor amber = light ? mix(kAmber, SK_ColorBLACK, 0.8f) : (SkColor)kAmber;
+  c->drawRoundRect(f.makeInset(0.5f, 0.5f), 3, 3, fillP(withAlpha(amber, 0.07f)));
+  c->drawRoundRect(f.makeInset(0.5f, 0.5f), 3, 3, picStroke(withAlpha(amber, 0.9f), 1));
+  for (float px : {f.left() + 1, f.right() - 3}) c->drawRoundRect(SkRect::MakeXYWH(px, f.centerY() - 3.5f, 2, 7), 1, 1, fillP(amber));  // its ends zoom
+  c->restore();
+}
+
+char PrCanvas::overAt(SkPoint p) const {  // 'l' 'r' the frame's ends, 'c' in it, 'o' beside it
+  const SkRect r = overRect(), f = overFrame();
+  if (r.isEmpty() || p.x() < KEYW || p.y() >= RUL0) return 0;
+  if (std::fabs(p.x() - f.left()) < 5) return 'l';
+  if (std::fabs(p.x() - f.right()) < 5) return 'r';
+  return p.x() > f.left() && p.x() < f.right() ? 'c' : 'o';
+}
+
+void PrCanvas::overTo(SkPoint p) {
+  const double w = bounds().width() - KEYW, b = overBeat(p.x()), end = fR->clipOff + fR->clipLen;
+  if (fG == G::Over) {
+    const double span = w / ppb;
+    x0 = std::clamp(b - fOverGrab, fR->clipOff - 0.25, std::max(fR->clipOff - 0.25, end + 0.25 - span));
+  } else if (fG == G::OverR) ppb = std::clamp(w / std::max(0.05, std::min(b, end + 0.25) - x0), 4.0, 1200.0);
+  else {
+    const double z = fOverGrab;  // the right end stays
+    ppb = std::clamp(w / std::max(0.05, z - std::max(b, fR->clipOff - 0.25)), 4.0, 1200.0);
+    x0 = z - w / ppb;
+  }
+  invalidate();
+  fR->pushToArrange();
+}
+
+}  // namespace fn::ui
