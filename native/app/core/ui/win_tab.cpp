@@ -530,7 +530,7 @@ WinTab* put(View* win, View* row, bool inside, const std::string& name, std::fun
   if (!close) close = [win] { if (win->window()) win->window()->closeLayer(win); };
   WinTab* t = win->add<WinTab>(name, std::move(close), std::move(own), inside);
   if (win->winId.empty() && win->describe().empty()) win->winId = name;  // its remembered place keeps the name it had
-  win->setCornerRadius(WinTab::corner());  // every window has the pill's curve on all four corners
+  win->setCornerRadius(kWindowCorner);  // every window has the theme's window corner on all four corners (the pill's curve unless the theme names another)
   if (inside) {
     if (row) t->rowRoom = row->add<TabRoom>(t, win);
   } else {

@@ -621,7 +621,7 @@ void Lit::button(const SkRect& r, Face f) {
 bool texturesOn = true;
 
 void drawTexture(SkCanvas* c, const SkRRect& rr, Texture t, float amount) {
-  if (!texturesOn) return;
+  if (!texturesOn || flatLook()) return;  // the flat look has no grain and no paper: a surface is one grey
   static sk_sp<SkImage> tiles[2] = {makeTile(Texture::Grain), makeTile(Texture::Paper)};
   const sk_sp<SkImage>& img = tiles[t == Texture::Paper ? 1 : 0];
   SkMatrix lm = SkMatrix::Scale(t == Texture::Paper ? 0.62f : 0.66f, t == Texture::Paper ? 0.62f : 0.66f);
@@ -634,6 +634,10 @@ void drawTexture(SkCanvas* c, const SkRRect& rr, Texture t, float amount) {
 
 void drawWell(SkCanvas* c, const Theme& th, const SkRRect& rr, SkColor fillC) {
   const SkRect r = rr.rect();
+  if (th.flat) {  // the flat look: sunk is one grey step darker, no walls, no cast shadow, no lit lip
+    c->drawRRect(rr, solid(th.display));
+    return;
+  }
   c->drawRRect(rr, solid(fillC));
   c->save();
   c->clipRRect(rr, true);

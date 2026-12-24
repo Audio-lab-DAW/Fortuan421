@@ -2,6 +2,7 @@
 // goes on behind them as in the old web app. FloatHolder is the column at the window's foot that holds them: from the top,
 // as long as its parts float, it paints frosted glass behind each panel and lets everything beside the panels through (to
 // the eye and to the pointer). From the first part that does not float (the Map) on it is solid.
+// In the flat look no pane is see-through: no picture is taken at all, and a pane costs one filled rectangle and one line.
 // Cost: the glass is a kept picture, a quarter of the size. What moves in the arrangement under a panel paints nothing
 // (Window::floating); the panels take a new picture in every frame of a scroll (at most 60 a second), 20 times a second for small changes such as
 // meters, and never while nothing changes. The lightest look (Settings > Performance) has plain panels.
@@ -29,7 +30,11 @@ class FloatHolder : public View {
   // in the part's own points; tint 1 = not see-through; color 0 = the part paints it itself; frost = real frosted glass (the
   // transport bar, see float_glass.cpp)
   // rim = the white hairline on a frosted pane's upper edge (Ilja, 23 Dec 2026: the bar has none; a soft shadow shows it)
-  struct Panel { SkRect r; float radius; SkColor color; float tint; bool frost = false; bool shade = false; float rim = 0; };  // shade = a soft shadow around it
+  // line = a thin outline in this colour (0 = none)
+  // The flat look (a theme with `flat`, docs/native-ui/design-language.md; Ilja, 24 Dec 2026: panels float, drawn flat, glass
+  // on windows only) makes every pane solid by itself: the theme's panel grey with one thin line, no frost, no rim and no
+  // soft shadow, corners from the theme. A part names its panes as before.
+  struct Panel { SkRect r; float radius; SkColor color; float tint; bool frost = false; bool shade = false; float rim = 0; SkColor line = 0; };  // shade = a soft shadow around it
   using Panels = std::function<void(std::vector<Panel>& panels, std::vector<SkRect>& extras)>;  // extras: small things beside the panels
   FloatHolder() { coversMeters = true; }  // the levels behind the panels are drawn before them, and are in the glass
   void floats(View* part, Panels f);

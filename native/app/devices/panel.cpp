@@ -684,13 +684,15 @@ DevicePanel::DevicePanel(const DeviceDef& d, DeviceState s, DeviceHost* host) : 
 
 void DevicePanel::paint(SkCanvas* c, const Ctx& x) {
   // task WLP: the web device frame: a dark body, rounded 10, a hairline edge (the rail paints its own colour tint)
+  // the flat look: a panel like every other, the theme's panel grey with one thin line (cardBody, cardEdge, cardCorner)
   SkRect b = bounds();
-  SkRRect rr = SkRRect::MakeRectXY(b, 10, 10);
+  const float rad = cardCorner(10);
+  SkRRect rr = SkRRect::MakeRectXY(b, rad, rad);
   SkPaint p;
   p.setAntiAlias(true);
-  p.setColor(pageC(0xff0c0d11));
+  p.setColor(cardBody(pageC(0xff0c0d11)));
   c->drawRRect(rr, p);
-  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 10, 10), line(withAlpha(pageC(SK_ColorWHITE), fS.on ? 0.1f : 0.06f), 1));
+  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), rad, rad), line(cardEdge(withAlpha(pageC(SK_ColorWHITE), fS.on ? 0.1f : 0.06f)), 1));
 }
 
 namespace {
@@ -2660,12 +2662,13 @@ void AddSlot::setSketch(int kind) {
 
 void AddSlot::paint(SkCanvas* c, const Ctx& x) {
   SkRect b = bounds();
-  SkRRect rr = SkRRect::MakeRectXY(b, 10, 10);
+  const float rad = cardCorner(10);
+  SkRRect rr = SkRRect::MakeRectXY(b, rad, rad);
   SkPaint f;
   f.setAntiAlias(true);
-  f.setColor(pageC(0xff17181d));
+  f.setColor(cardBody(pageC(0xff17181d)));
   c->drawRRect(rr, f);
-  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 10, 10), line(withAlpha(pageC(SK_ColorWHITE), 0.08f), 1));
+  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), rad, rad), line(cardEdge(withAlpha(pageC(SK_ColorWHITE), 0.08f)), 1));
   if (!sketches) return;
   if (fFor != b) fPath = addSketch(fKind, b), fFor = b;  // built once; a still slot only strokes the kept path
   SkPaint q = line(withAlpha(x.th.ink, 0.11f), 1);
@@ -2697,9 +2700,10 @@ void PinnedCard::paint(SkCanvas* c, const Ctx& x) {
   SkRect b = bounds();
   SkPaint p;
   p.setAntiAlias(true);
-  p.setColor(0xff0c0d11);
-  c->drawRRect(SkRRect::MakeRectXY(b, 10, 10), p);
-  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 10, 10), line(withAlpha(hovered() ? fD.color : SK_ColorWHITE, hovered() ? 0.5f : 0.1f), 1));
+  const float rad = cardCorner(10);
+  p.setColor(cardBody(0xff0c0d11));
+  c->drawRRect(SkRRect::MakeRectXY(b, rad, rad), p);
+  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), rad, rad), line(hovered() ? withAlpha(fD.color, 0.5f) : cardEdge(withAlpha(SK_ColorWHITE, 0.1f)), 1));
 }
 
 bool PinnedCard::pointer(const PointerEvent& e, SkPoint) {

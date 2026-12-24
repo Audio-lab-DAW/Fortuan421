@@ -150,14 +150,18 @@ TrackStrip::Part TrackStrip::partAt(SkPoint p) const {
 
 void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
   SkRect b = bounds();
-  SkRRect rr = SkRRect::MakeRectXY(b, 12, 12);
-  c->drawRRect(rr, fill(pageC(0xff1a1c22)));
-  // the track colour along the top edge (follows the rounding)
-  c->save();
-  c->clipRRect(rr, true);
-  c->drawRect(SkRect::MakeXYWH(0, 0, b.width(), 2.5f), fill(fIndex >= 0 ? fColor : x.th.dis));
-  c->restore();
-  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 12, 12), stroke(pageC(0x16ffffff), 1));
+  const float rad = cardCorner(12);
+  SkRRect rr = SkRRect::MakeRectXY(b, rad, rad);
+  c->drawRRect(rr, fill(cardBody(pageC(0xff1a1c22))));
+  // the track colour along the top edge (follows the rounding); the flat look has no coloured strips on panels, the dot
+  // beside the name carries the colour
+  if (!x.th.flat) {
+    c->save();
+    c->clipRRect(rr, true);
+    c->drawRect(SkRect::MakeXYWH(0, 0, b.width(), 2.5f), fill(fIndex >= 0 ? fColor : x.th.dis));
+    c->restore();
+  }
+  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), rad, rad), stroke(cardEdge(pageC(0x16ffffff)), 1));
   const bool live = fIndex >= 0;
   auto hot = [&](Part p) { return fHot == p || fDrag == p; };
   Lit lit(this, c, x);

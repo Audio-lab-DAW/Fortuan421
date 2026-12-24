@@ -857,14 +857,19 @@ void CpuMeter::sample(bool playing) {
 // ============================================================================================ the top tab bar
 
 namespace {
+// the ground of the top bar and its row; in the flat look a panel like the others: the theme's panel grey, ended by one thin line
+void topGround(SkCanvas* c, const Theme& th, const SkRect& b) {
+  SkPaint p;
+  p.setColor(shaded(th.flat ? th.panel : pageC(0xff232529)));
+  c->drawRect(b, p);
+  if (!th.flat) return;
+  p.setColor(shaded(th.line));
+  c->drawRect(SkRect::MakeLTRB(b.left(), b.bottom() - 1, b.right(), b.bottom()), p);
+}
 class TopBar : public View {
  public:
   TopBar() { movesWindow = true; row(); fit(1); alignItems(0); height(27); YGNodeStyleSetPadding(node(), YGEdgeLeft, 8); YGNodeStyleSetPadding(node(), YGEdgeRight, 10); gap(4); outset = 0; }
-  void paint(SkCanvas* c, const Ctx& x) override {
-    SkPaint p;
-    p.setColor(shaded(pageC(0xff232529)));
-    c->drawRect(bounds(), p);
-  }
+  void paint(SkCanvas* c, const Ctx& x) override { topGround(c, x.th, bounds()); }
 };
 
 // The row the top bar stands in. The window has no title bar, so its own buttons have their room here (setWindowRoom),
@@ -872,11 +877,7 @@ class TopBar : public View {
 class TopRow : public View {
  public:
   TopRow() { movesWindow = true; row(); alignItems(2); outset = 0; }
-  void paint(SkCanvas* c, const Ctx&) override {
-    SkPaint p;
-    p.setColor(shaded(pageC(0xff232529)));
-    c->drawRect(bounds(), p);
-  }
+  void paint(SkCanvas* c, const Ctx& x) override { topGround(c, x.th, bounds()); }
 };
 
 }  // namespace

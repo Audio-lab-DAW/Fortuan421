@@ -524,14 +524,14 @@ void BrowserDrawer::paint(SkCanvas* c, const Ctx& x) {
   SkPaint p;
   p.setAntiAlias(true);
   p.setColor(mix(x.th.chrome, x.th.bg, 0.5f));
-  c->drawRRect(SkRRect::MakeRectXY(b, kWindowCorner, kWindowCorner), p);
+  c->drawRRect(SkRRect::MakeRectXY(b, windowCorner(), windowCorner()), p);
   p.setColor(withAlpha(SK_ColorWHITE, x.th.light ? 0.5f : 0.06f));
-  c->drawRect(SkRect::MakeXYWH(kWindowCorner, 0.5f, b.width() - 2 * kWindowCorner, 1), p);
+  c->drawRect(SkRect::MakeXYWH(windowCorner(), 0.5f, b.width() - 2 * windowCorner(), 1), p);
   if (fTab == Favourites || fTab == Tagged) {  // the user's own tabs stand on their colour, so it is plain that this is not the whole browser
     const SkColor col = fTab == Favourites ? 0xffffd166 : kTagColors[fTag - 1];
     const float y = (fTwoRows ? fMarkRow : fBar)->frame().bottom() + 2;
     c->save();
-    c->clipRRect(SkRRect::MakeRectXY(b, kWindowCorner, kWindowCorner), true);
+    c->clipRRect(SkRRect::MakeRectXY(b, windowCorner(), windowCorner()), true);
     p.setColor(withAlpha(col, 0.07f));
     c->drawRect(SkRect::MakeLTRB(0, y, b.width(), b.height()), p);
     p.setColor(withAlpha(col, 0.9f));

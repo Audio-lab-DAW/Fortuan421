@@ -130,11 +130,12 @@ class Lit {
 
 // ----------------------------------------------------------------------------------------------------- textures
 enum class Texture { Grain, Paper };
-// draws the tile pattern over rr, `amount` 0..1 (the page's .16 Mixer paper, device grain ~.5)
+// draws the tile pattern over rr, `amount` 0..1 (the page's .16 Mixer paper, device grain ~.5); nothing in the flat look
 extern bool texturesOn;  // false = the lightest look (Settings > Performance)
 void drawTexture(SkCanvas* c, const SkRRect& rr, Texture t, float amount = 0.5f);
 
-// sunk-in well (track screens, meter wells): crisp dark top wall, short cast shadow, lit bottom lip
+// sunk-in well (track screens, meter wells): crisp dark top wall, short cast shadow, lit bottom lip; in the flat look one
+// flat grey, the theme's `display`
 void drawWell(SkCanvas* c, const Theme& th, const SkRRect& rr, SkColor fill);
 
 // ----------------------------------------------------------------------------------------------------- meters

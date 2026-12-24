@@ -2,10 +2,11 @@
 // the gear and the X: inside its upper right corner with nothing under it, or floating above its upper edge, where it goes
 // behind the window while the pointer is away and comes out when it is near. Then each one is used: the gear and a
 // right-click open the window's menu, a drag by the name moves it, so do the few points around its edge, the X closes it.
-//   fortuan_native_wintab_test --out DIR [--song FILE] [--only COMMAND,COMMAND] [--design 1] [--scan 1]
+//   fortuan_native_wintab_test --out DIR [--song FILE] [--only COMMAND,COMMAND] [--design 1] [--scan 1] [--theme ID]
 // --scan 1: runs every command first to find the ones that open a window (slow; names the windows without a pill).
 // --design 1: pictures: twice as sharp, a small song, the pills always out, and the Mixer's pill with the speaker button
 // another task is adding.
+// --theme ID: the whole run in that theme (flat: the windows have the flat look's corners).
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -146,7 +147,7 @@ std::string under(View* v, const ui::WinTab* tab, const SkRect& at) {
 }  // namespace
 
 int main(int argc, char** argv) {
-  std::string out = "wintab-out", song, only;
+  std::string out = "wintab-out", song, only, theme;
   bool design = false, scan = false;
   for (int i = 1; i + 1 < argc; i += 2) {
     if (!std::strcmp(argv[i], "--out")) out = argv[i + 1];
@@ -154,6 +155,7 @@ int main(int argc, char** argv) {
     if (!std::strcmp(argv[i], "--only")) only = argv[i + 1];
     if (!std::strcmp(argv[i], "--design")) design = std::atoi(argv[i + 1]) != 0;
     if (!std::strcmp(argv[i], "--scan")) scan = std::atoi(argv[i + 1]) != 0;
+    if (!std::strcmp(argv[i], "--theme")) theme = argv[i + 1];
   }
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   out = fs::absolute(out).string();
@@ -204,6 +206,7 @@ int main(int argc, char** argv) {
   ui::WinTab::firstHold = 0.3f;  // a new window's pill stays out this long: short here, the checks wait for it
   if (!song.empty()) check(r.app->openSong(song), "the song opens");
   else r.app->newSong(design ? "" : "beat");
+  if (!theme.empty()) r.app->frame().prefs.set("look.theme", frame::Json(theme));
   r.settle(0.4);
   const auto mid = [](View* v) { const SkRect q = v->winRect(); return SkPoint{q.centerX(), q.centerY()}; };
 

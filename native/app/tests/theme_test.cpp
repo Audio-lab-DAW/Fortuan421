@@ -1,5 +1,6 @@
 // Fortuan Native: every theme over the whole main window (feature audit, "Themes reach every bar").
-//   fortuan_native_theme_test --out DIR [--song FILE] [--only ID]   writes theme-<id>.png (Mixer open) and theme-<id>-arr.png
+//   fortuan_native_theme_test --out DIR [--song FILE] [--only ID] [--scale N]   writes theme-<id>.png, theme-<id>-mixer.png (Mixer
+//   open) and theme-<id>-levels.png; --scale 2 makes the pictures twice as sharp (for a before and after)
 // A bar that keeps Orbit night's dark colours shows as a dark strip in a light theme: every bar must be light there, and a
 // change back to Orbit night must give the first picture again.
 #include <cmath>
@@ -15,6 +16,7 @@
 #include "core/text.h"
 #include "core/ui/theme.h"
 #include "core/ui/view.h"
+#include "core/ui/win_tab.h"
 #include "frame/frame.h"
 #include "mixer/mixer.h"
 #include "include/core/SkBitmap.h"
@@ -56,30 +58,32 @@ float lum(SkColor c) { return (0.299f * SkColorGetR(c) + 0.587f * SkColorGetG(c)
 
 int main(int argc, char** argv) {
   std::string out = "theme-out", song, only;
+  int S = 1;  // device pixels to a point in the pictures
   for (int i = 1; i + 1 < argc; i += 2) {
     std::string a = argv[i];
     if (a == "--out") out = argv[i + 1];
     else if (a == "--song") song = argv[i + 1];
     else if (a == "--only") only = argv[i + 1];
+    else if (a == "--scale") S = std::max(1, std::atoi(argv[i + 1]));
   }
   fs::create_directories(out + "/state");
   TestHost host;
   host.dir = out + "/state";
   const int W = 1440, H = 900;
   auto app = std::make_unique<AppCore>(host, 0, false);
-  auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H, SkColorSpace::MakeSRGB()));
+  auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W * S, H * S, SkColorSpace::MakeSRGB()));
   double now = 0;
   auto frames = [&](int n) {
     for (int i = 0; i < n; ++i) {
       now += 1 / 60.0;
       if (!app->needsFrame(now)) continue;
-      app->draw(surf->getCanvas(), W, H, 1, now);
+      app->draw(surf->getCanvas(), W * S, H * S, (float)S, now);
       app->frameDone({2.0, -1, 16.7});
     }
   };
   auto shot = [&](const std::string& name) {
     SkBitmap bm;
-    bm.allocN32Pixels(W, H);
+    bm.allocN32Pixels(W * S, H * S);
     surf->readPixels(bm, 0, 0);
     SkFILEWStream f((out + "/" + name + ".png").c_str());
     SkPngEncoder::Encode(&f, bm.pixmap(), {});
@@ -89,9 +93,9 @@ int main(int argc, char** argv) {
   if (!song.empty()) app->openSong(song);
   frames(60);
   auto& prefs = app->frame().prefs;
-  auto same = [](const SkBitmap& a, const SkBitmap& b) {
+  auto same = [S](const SkBitmap& a, const SkBitmap& b) {
     int n = 0;
-    for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) n += a.getColor(x, y) != b.getColor(x, y);
+    for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) n += a.getColor(x * S, y * S) != b.getColor(x * S, y * S);
     return n;
   };
   auto mixer = [&](bool on) {
@@ -113,7 +117,7 @@ int main(int argc, char** argv) {
     int dark = 0, bright = 0;
     for (int y = 0; y < H - 110; y += 2) {  // the Map's scopes at the bottom are dark screens in every theme
       int d = 0;
-      for (int x = 0; x < W; x += 4) d += lum(a.getColor(x, y)) < 0.35f;
+      for (int x = 0; x < W; x += 4) d += lum(a.getColor(x * S, y * S)) < 0.35f;
       dark += d > W / 4 * 6 / 10;
       bright += d < W / 4 * 4 / 10;
     }
@@ -135,6 +139,19 @@ int main(int argc, char** argv) {
               "a band of track colours: a loud red and a dark blue come out equally light, each in its hue");
         check(std::abs((int)SkColorGetR(grey) - (int)SkColorGetB(grey)) < 3, "a band of track colours: a grey track stays grey");
         check(b.clipCol(0xffff0000) == red && b.trackCol(0x80ff0000) >> 24 == 0x80, "a band of track colours: clips and headers share the colour, and it keeps its alpha");
+        // step 2 of the flat look: a window's corner is the theme's (4 here, the pill's curve elsewhere), and no pane of
+        // the window's foot is glass: nothing is seen through
+        check(t.radiusW == 4 && o.radiusW == ui::kWindowCorner && ui::windowCorner() == 4 && ui::WinTab::corner() == 4, id + ": windows have the sharp corner, Orbit night the pill's");
+        ui::ArrangeScreen* A = app->arrangement();
+        check(app->ui().floating.panes && app->ui().floating.panes().empty(), id + ": no pane of the window's foot is glass");
+        // the transport bar's pane: the theme's panel grey with one thin line around it
+        if (ui::View* bar = A->transportRow() && !A->transportRow()->children().empty() ? A->transportRow()->children()[0].get() : nullptr) {
+          const SkRect r = bar->winRect();
+          auto at = [&](float x, float y) { return a.getColor((int)std::floor(x * S), (int)std::floor(y * S)); };
+          const float my = std::floor(r.centerY());
+          check(at(r.left() + 0.5f, my) == t.line && at(r.right() - 0.5f, my) == t.line && at(r.left() + 2.5f, my) == t.panel,
+                id + ": the transport bar is a solid panel with one thin line");
+        }
       }
       if (id == "studio-protools" && !song.empty()) check(bright > 100, id + ": a light arrangement (" + std::to_string(bright) + " light rows)");
     } else if (t.light) check(dark < 12, id + ": no dark bar left (" + std::to_string(dark) + " dark rows)");
@@ -157,6 +174,23 @@ int main(int argc, char** argv) {
   check(prefs.text("mixer.fader") == "7", "back to Orbit night: the usual faders");
   const int diff = same(first, shot("theme-orbit-again"));
   check(diff < 400, "back to Orbit night gives the same picture (" + std::to_string(diff) + " pixels differ)");
+  // the flat look takes no picture of what is behind its panes, also while the song scrolls behind them; Orbit night's
+  // glass does (the same scroll, as the proof that the check sees it)
+  if (only.empty() || only == "flat") {
+    ui::ArrangeScreen* A = app->arrangement();
+    auto scrolled = [&] {
+      frames(30);
+      const int pics = A->foot()->pictures;
+      for (int k = 0; k < 6; ++k) { A->scrollBy(k < 3 ? 2.0 : -2.0, 0); frames(4); }
+      return A->foot()->pictures - pics;
+    };
+    const int glass = scrolled();
+    prefs.set("look.theme", frame::Json(std::string("flat")));
+    const int flat = scrolled();
+    prefs.set("look.theme", frame::Json(std::string("orbit")));
+    frames(30);
+    check(flat == 0 && glass > 0, "flat: a scroll behind the panes takes no picture of it (" + std::to_string(flat) + "; Orbit night's glass " + std::to_string(glass) + ")");
+  }
   // "Also recolour the tracks": only with the look of another DAW
   if (song::Song* sg = app->arrangement()->song(); sg && !sg->tracks.empty()) {
     const SkColor c0 = sg->tracks[0].color;
