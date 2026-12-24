@@ -1859,9 +1859,10 @@ void testSlip(Rig& R) {
     return SkPoint{w.left() + (float)((beat - R.A->view().x0) * R.A->view().ppb), w.top() + R.A->rowTop(t) - R.A->view().y0 + R.A->rowHeight(t) * .6f};
   };
   auto drag = [&](SkPoint p, double beats, uint32_t mods) {
+    const uint32_t press = mods & kAlt ? mods & ~kPrimary : mods;  // a slip gets Cmd / Ctrl on the way: with it at the press it rotates
     const float d = (float)(beats * R.A->view().ppb);
-    R.at(PointerEvent::Move, p.x(), p.y(), 0, 0, mods);
-    R.at(PointerEvent::Down, p.x(), p.y(), 0, 1, mods);
+    R.at(PointerEvent::Move, p.x(), p.y(), 0, 0, press);
+    R.at(PointerEvent::Down, p.x(), p.y(), 0, 1, press);
     for (float k : {.3f, 1.3f, .8f, 1.f}) { R.at(PointerEvent::Move, p.x() + d * k, p.y(), 0, 0, mods); R.frame(); }
     R.at(PointerEvent::Up, p.x() + d, p.y(), 0, 1, mods);
     R.settle(.2);

@@ -311,6 +311,11 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | High quality off everywhere in this song |  | `sq.classicAll` |
 | Duplicate as linked copy |  | `clip.linkedDup` |
 | Make unique (break the link) |  | `clip.unique` |
+| Tie the selected clips together (again: untie) | Shift+G (arrangement) | `clip.tie` |
+| Lock the selected clips (again: unlock) |  | `clip.lock` |
+| Rotate what is in the clip later by a step |  | `clip.rotateLater` |
+| Rotate what is in the clip earlier by a step |  | `clip.rotateEarlier` |
+| Lock automation to the song (moving a clip leaves it in place) |  | `auto.stay` |
 | Duplicate clips: start dragging with Shift held |  | `clip.dragCopy` |
 | Select clips with a rectangle |  | `clip.marquee` |
 | Drop, copy or paste a MIDI clip on an audio track: it is bounced to audio |  | `clip.dropToAudio` |
@@ -736,4 +741,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-652 commands.
+657 commands.
