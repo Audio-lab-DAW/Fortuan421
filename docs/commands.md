@@ -173,6 +173,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Browser on / off | Cmd/Ctrl+Alt+B / Cmd/Ctrl+Alt+5 | `view.browser` |
 | Samples on / off |  | `view.samples` |
 | All presets on / off |  | `view.presets` |
+| Your library on / off |  | `view.library` |
 | Favourites on / off |  | `view.favourites` |
 | Note editor on / off (selected clip) | E / Cmd/Ctrl+Alt+3 / P / E (arrangement) | `view.noteEditor` |
 | Automation mode: every track's automation lanes on / off | A | `auto.mode` |
@@ -736,4 +737,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-652 commands.
+653 commands.
