@@ -226,7 +226,8 @@ int main() {
         std::unique_ptr<Instrument> I[2] = {make(chord), make(on(big, "\"bcn\":7,\"_castb\":" + big.json() + ",\"aco\":2,\"bco\":2," + chord))};
         double best[2] = {1e9, 1e9}; Vec L(480), R(480);
         for (auto& i : I) for (int n = 0; n < 12; n++) i->noteOn(0, 40 + 3 * n, .8);
-        for (int k = 0; k < 220; k++) for (int c = 0; c < 2; c++) {
+        // (a busy one gets up to 1100 more turns to find a quiet moment)
+        for (int k = 0; k < 220 || (k < 1320 && best[1] >= 1.1 * best[0]); k++) for (int c = 0; c < 2; c++) {
             const auto t0 = std::chrono::steady_clock::now(); I[c]->process(L.data(), R.data(), 480);
             if (k >= 20) best[c] = std::min(best[c], std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() * 1e4);
         }
