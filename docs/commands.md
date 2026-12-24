@@ -298,6 +298,8 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Clip launcher: capture the selection as a scene |  | `ses.capture` |
 | Add a section at the playhead… |  | `arr.secAdd` |
 | Rename the section at the playhead… |  | `arr.secRename` |
+| Mix of its own in the section at the playhead, as it is now |  | `arr.secMix` |
+| Mix of the song again in the section at the playhead |  | `arr.secMixOff` |
 | Add a marker at the playhead |  | `arr.marker` |
 | Insert several bars at the playhead… |  | `arr.insertSeveral` |
 | Rename the selected track |  | `track.rename` |

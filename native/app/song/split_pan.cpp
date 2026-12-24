@@ -27,7 +27,7 @@ Song::SplitAt Song::splitTurned(int ti, bool on) const {
   const bool ruled = panRuled(ti);
   if (on) {
     if (ruled) { a.l = -1; a.r = 1; return a; }  // the pan goes on moving, over the whole width
-    const bool had = value().get("tracks").at((size_t)ti).get("split").isObj();
+    const bool had = shown().get("tracks").at((size_t)ti).get("split").isObj();
     if (!had || std::fabs((t.panL + t.panR) / 2 - t.pan) > .005) { a.l = panSide(-1, t.pan); a.r = panSide(1, t.pan); }  // else: as it was split last
     a.pan = 0;
   } else if (!ruled) {
@@ -48,9 +48,8 @@ bool Song::setSplit(const std::vector<SplitAt>& to, const char* label, bool live
     o.set(fm::key("on"), Value::boolean(a.on));
     o.set(fm::key("l"), n(a.l));
     o.set(fm::key("r"), n(a.r));
-    const Seg T = Seg::key(fm::key("tracks")), i = Seg::idx((uint32_t)a.track);
-    x.set({T, i, Seg::key(fm::key("split"))}, o.build());
-    x.set({T, i, Seg::key(fm::key("pan"))}, n(a.pan));
+    putMix(x, a.track, "split", o.build());
+    putMix(x, a.track, "pan", n(a.pan));
   }
   return done(x, live);
 }

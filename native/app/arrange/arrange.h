@@ -332,6 +332,15 @@ class ArrangeScreen : public View, public ClipsHost {
   float playFlash() const { return fPlayFlash; }
   std::function<void()> onSamples;                       // the Browser button: the devices dock's browser
   void soundChanged(bool reload);
+  // sections.cpp / section_mixes.cpp
+  void useMixHere(int section);            // the mix as it is becomes this section's own
+  void tieMix(int section, const std::string& snapshot);  // "" = no mix of its own
+  std::vector<MenuItem> sectionMixItems(int section);
+  bool ownMix(int section) const;
+  void refreshMaster();                    // its window, when it is open
+  void holdMaster(double gain, bool stay = false);  // the Master's fader is in the hand: the sections leave it alone
+  bool guardMoved();                       // the headroom guard turned the Master down: true = the sections' steps take it along
+  double mixValue(const std::string& pid, double stored) const;  // the knob where the sections have it now, fades too
   bool undoRedo(bool redo);        // one step of the song's undo history; the screen and the engine follow  // the Mixer changed the song: headers redraw, a new scene when reload
 
   // ---- editing (stage 7)
@@ -1227,6 +1236,15 @@ class ArrangeScreen : public View, public ClipsHost {
   bool clipWrite(int track, const std::string& k, double v, int phase);
   void clipWritePut();
   void clipWriteEnd();
+  // a mix of its own for a section (section_mixes.cpp): the screen, the faders and a standing engine follow the playhead
+  void mixFollows();                       // the playhead or the song moved
+  void mixGlide();                         // the faders between two mixes, while the song plays
+  void sendSectionMix(bool again = false); // a standing song's lanes rest: its mix goes as plain values
+  void holdMix(const std::string& pid, double v);  // a knob the sections move is in the hand: they leave it alone
+  std::string fMixHeld, fMixSent, fMixTold;        // that knob; what the engine has; the mix a notice named already
+  double fMixHeldV = 0, fMixHeldAt = 0;
+  unsigned fMixWrites = 0;
+  bool fMixPush = false, fMixGlides = false;
   void pushAuto(bool fresh = false);       // the engine's lanes and modulators, when they changed (fresh: a scene just loaded)
   void sendKnob(const song::Knob& k, double n);
   void sendPan(int track);                          // its pan and both sides, as the song has them, to the engine

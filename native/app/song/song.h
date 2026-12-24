@@ -181,7 +181,7 @@ struct FollowPlan {
 };
 
 struct Section {
-  std::string name;
+  std::string name, mix;  // mix: the snapshot it plays with (song/section_mix.h), "" = the song's own mix
   double start = 0, len = 4;
   SkColor color = 0xff4cc9f0;
 };
@@ -196,6 +196,8 @@ const std::vector<SkColor>& sectionColors();  // the colours offered for section
 struct TimeSeg;                               // song/arrange_time.h
 struct RangeSel;                              // song/arrange_range.h
 struct RangeData;
+struct MixPlan;                               // song/section_mix.h
+struct Knob;                                  // song/knobs.h
 struct RangeStretch;
 
 // a waveform overview: N min/max pairs over the whole buffer (the .421's peaks/<id>.pk, or made from decoded audio)
@@ -387,7 +389,7 @@ class Song {
   // tracks (sceneJsonOnly); held, heldV: the knob in the hand while its lane is written; pids: which knobs are in the list;
   // live: with the fair matches, for what plays
   // silent: the volume knobs left out because their track is not heard (a lane must not open a muted track)
-  struct AutoArgs { std::vector<std::string> only; std::string held; double heldV = 0; std::vector<std::string>* pids = nullptr; bool live = false; std::vector<std::string>* silent = nullptr; };
+  struct AutoArgs { std::vector<std::string> only; std::string held; double heldV = 0; std::vector<std::string>* pids = nullptr; bool live = false; std::vector<std::string>* silent = nullptr; bool sections = true; };  // sections false: without the sections' mixes
   std::string autoListJson() const { return autoListJson(AutoArgs()); }
   std::string autoListJson(const AutoArgs& a) const;
   double liveGain(int track) const;
@@ -971,6 +973,29 @@ class Song {
   // (the clip devices' cached render of the clip's used audio). Read by sceneJson.
   std::unordered_map<std::string, std::string> playAs;
   const fm::Value& value() const { return fStore.root(); }
+
+  // ---- a mix of its own for a section (song/section_mix.h). The typed copy above (tracks' volume, pan, sends, Mute, Solo,
+  // effects on or off, masterDb) is the mix that shows: the one of the section the playhead is in, else the song's own.
+  const fm::Value& shown() const;                        // the song value with that mix over it (never saved)
+  const std::string& shownMix() const { return fMixId; }  // its snapshot, "" = the song's own
+  bool showMixAt(double beat);                           // the playhead is here; true = another mix shows now
+  std::string sectionMix(int section) const;             // the snapshot it plays with, "" = none (or it was deleted)
+  std::string mixName(const std::string& id) const;
+  bool setSectionMix(const std::vector<int>& sections, const std::string& snapshot);  // "" = the song's own again
+  std::string newSectionMix(int section);                // keeps the mix that shows as a snapshot named after the section and uses it there
+  double mixFade() const;                                // bars, 0..1
+  bool setMixFade(double bars);
+  const MixPlan& mixPlan() const;                        // all of it, worked out (empty: no section has a mix)
+  bool sectionRuled(const std::string& pid) const;       // the sections move this knob ("ms" = the Master's level) and no lane does
+  bool sectionValue(const std::string& pid, double beat, double& real) const;  // where it stands there, with the fade
+  std::string sectionParams() const;                     // those knobs as the shown mix has them, for the engine while the song stands
+  fm::Value captureMix(bool settings = true) const;      // the mix that shows, as a snapshot holds it
+  bool addSnap(fm::Value snapshot);
+  double masterGainNow(double db, bool live) const;      // the Master's gain at this level, with the headroom guard
+  bool mixesOn() const;                                  // some section has a mix (and the song plays with them)
+  unsigned mixWrites = 0;                                // counts the moves that went into a section's mix
+  std::string keepMix(const std::string& name);          // a new snapshot of it; its id
+  double guardLive = std::numeric_limits<double>::quiet_NaN();  // the headroom guard's turn-down now (dB), not a number = as saved
   // ---- warp (stage 7b): a warped audio clip plays from a render 421Thalamus makes (its 'ajob' warp / cx kinds).
   // warpJob: the job line for a clip (kind, mode, pts as seconds in the recording -> seconds of song time from the clip's
   // audio start), with key = what the render depends on; "" when the clip has nothing to render.
@@ -995,6 +1020,23 @@ class Song {
   void readSes();
   void readShelf();
   void setTrackKey(int track, const char* key, fm::Value v);
+  // section mixes (song/section_mix.cpp)
+  void putMix(fm::Tx& x, int track, const char* key, fm::Value v);
+  void markSwitched(fm::Tx& x) const;
+  std::string mixUnder(double beat) const;
+  fm::Value mixedSong(const fm::Value& root, const std::string& id) const;
+  void takeMix();
+  bool audibleWith(int track, bool anySolo, const std::vector<char>& mute, const std::vector<char>& solo) const;
+  std::vector<char> heardIn(int track, const std::vector<std::string>& only) const;  // per mix
+  std::vector<Pt> sectionSteps(const std::string& pid, const Knob& k) const;
+  std::vector<Pt> mutedLane(const std::vector<Pt>& lane, const std::vector<char>& heard) const;
+  void sectionList(const AutoArgs& a, const std::vector<std::string>& listed, std::string& out) const;
+  static Knob gateKnob(const fm::Value& tracks, const std::string& pid);
+  std::string fMixId;
+  double fMixBeat = 0;
+  mutable fm::Value fPlanOf, fShownOf, fShown;
+  mutable std::string fShownId;
+  mutable std::shared_ptr<const MixPlan> fPlan;
   void mixSet(const char* label, int track, const char* key, fm::Value v);  // track -1: a top-level key; null v erases
   void editFx(const char* label, int track, const std::function<void(std::vector<fm::Value>&)>& f);
   fm::Store fStore;

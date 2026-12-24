@@ -158,7 +158,8 @@ void ArrangeScreen::withMove(double to) {
   }
   fSong->setTrackValues(v, fWith.key.c_str(), off, true);
   if (!off.empty()) { edited(false); autoChanged(); }
-  const fm::Value T = fSong->value().get("tracks");
+  else for (const auto& [i, x] : v) if (fSong->sectionRuled(pid(i, fWith.key))) { laneHeld(); break; }  // the sections' steps bring them along
+  const fm::Value T = fSong->shown().get("tracks");
   for (const auto& [i, x] : v) {
     fMixer->along(i, vol ? x : -9, vol ? -9 : fSong->tracks[(size_t)i].panMid(), 1);
     sendKnob(song::findKnob(T, pid(i, fWith.key)), vol ? song::gainPos(x) : (x + 1) / 2);

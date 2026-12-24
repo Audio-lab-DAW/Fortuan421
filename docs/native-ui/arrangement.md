@@ -398,6 +398,7 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   after the section under the pointer, on whole bars in empty places. A click loops a section, the next one ends that. Edges resize (a longer one pushes its neighbour). A drag in the empty strip draws one. Double
   click renames, or adds on an empty place. Right-click (also on the ruler) has the rest. While dragging only a line and a
   tint are drawn; the song changes and the engine loads once, on release.
+  Three small faders at its end = the section has a mix of its own (mixer.md); a click on them opens the section's menu.
 - **Markers**: `S.markers` = [{id, name, b, color}], flags above the sections; the row grows only when there are some.
 - **Lay out as a song** (`Song::layOutScenes`): Clips view button, `ses.layOut`. Every scene with loops, behind the song's
   end, each 4 / 8 / 16 / 32 bars (longer when a loop is), loops as repeat chains, a section per scene. Dock scenes stay out.
