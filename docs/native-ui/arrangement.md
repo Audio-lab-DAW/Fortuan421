@@ -484,7 +484,7 @@ The window behind the Controls button over the track headers (`arrange/hdr_windo
   song's end. Before, it stopped 16 bars after the end, so a song that fitted the window could not be moved at all.
 - To the left, while the loop dock is closed, there is empty space before bar 1: a hand (wheel, trackpad, arrows, dragging, a throw) moves the
   view there until bar 1 is near the right edge. `ArrangeScreen::roam()` before `viewChanged` marks such a move; everything that places the view
-  by itself (opening a clip, following, the Map) still stops at bar 1. Nothing can be put there, and only the dock's button opens the loop dock
+  by itself (opening a clip, following, the Map) still stops at bar 1. Nothing can be put there, and only the dock's grip (or a command) opens the loop dock
   (`LoopDock::open()` is asked by all it draws and takes). With the dock open that space is the dock, as before.
 - The Map still shows the song alone. Past its end the box waits at the right edge, and dragging it brings the view back at once.
 - Down, the last track and the Master row scroll clear of the floating panels. The Live page keeps its own limits.
@@ -570,10 +570,19 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
 `fortuan_native_bar_test` (pictures at twice the size).
 - **One bar of smoked glass, no outline** (BG2; Ilja, 24 Dec 2026: one full bar is the standard again). `BottomBar` is one
   Yoga row with a left, a centre and a right part; two gap views divide it, and the centre stands in the middle of the
-  window (`wantLeft()`). As they come: left the Settings pill, Capture and the assistant; centre the loop's ends, the
+  window (`wantRoom()`). As they come: left the Settings pill and the assistant; alone between left and centre, Capture;
+  centre the loop's ends, the
   transport with the automation pill beside Record, tempo, BAR and T+, the Mixer and the loudness right beside it (they
-  belong together); right the keyboard first, then Loop dock, Spectrum and Low latency mode, CPU. The glass is one pane (`FloatHolder::Panel::rim = 0`: no white hairline, the
+  belong together); right the keyboard first, then Low latency mode, CPU. The glass is one pane (`FloatHolder::Panel::rim = 0`: no white hairline, the
   pane only gets darker at its very edge and has the soft shadow).
+- **Capture floats** (Ilja, 24 Dec 2026): `BottomBar::floater` is the first part after the left gap and stands in the
+  middle of the free room between what is seen of the assistant at rest and the loop start, 14 points or more from each
+  (`wantRoom()` gives the gap's width and the margin on its other side). The centre is measured without it. Put anywhere
+  else it is a part like the others. Its name in the saved order is `+transport.capture.free`, so an order saved before
+  that day does not hold it on the left. With three islands it has a pane of its own (the last of `isles()`).
+- **Loop dock and Spectrum are not on the bar as built** (Ilja, 24 Dec 2026: "too much out in the open"): `BarControl::off`.
+  They have their places by what they open, the dock's grip and the Map's corner (below). Customise the buttons can put
+  both on the bar; then `ui.hide.<id>` is "0". Every reader of that setting asks `controlHidden()`.
 - **Three islands as a choice** (SH2; Settings › Look › Bar as three islands, `look.barIslands`, off as
   standard; `BottomBar::islands`, `ArrangeScreen::barIslands`). Then `isles()` gives three rectangles, each one pane of
   glass, and between them the arrangement shows and takes the pointer. An island with nothing on it is not drawn. In the
@@ -584,7 +593,7 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
   menu has "Put it" (`ArrangeScreen::setIsland`, `islandOf`).
 - **Icons with very small names** (Ilja, 24 Dec 2026; `WebButton::stacked`: a 14 point icon over its name at 7.5 points).
   Loop dock, Spectrum, Low latency mode (a bolt) and the three parts of the automation pill are drawn so.
-- **The loop button** looks like Cubase's (Ilja, 24 Dec 2026): two arrows that follow each other round a flat loop
+- **The loop button** goes after Cubase's (Ilja, 24 Dec 2026): one flat, wide loop that runs into its own arrow
   (`kCycle`); while the loop is on the button's face is violet and the sign white (`WebButton::litTop`). The loop on the
   ruler keeps its own colour.
 - **The read-outs are set in the text typeface** (Ilja, 24 Dec 2026: "more of a normal font"): the tempo, BAR, T+ and the
@@ -612,9 +621,9 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
   Map while it peeks), so it moves nothing. It comes when the pointer rests 0.16 s on the grip at the bar's edge
   (`ShelfGrip`: a place of 112 x 10 points to rest on with a faint line of 64 in it, clear only under the pointer), goes
   0.3 s after the pointer left it, and a click on the grip keeps it. The grip is there only while the row holds something.
-  As standard it is empty: Loop dock, Spectrum and Low latency mode stand on the bar (Ilja, 24 Dec 2026). Settings › Look ›
+  As standard it is empty: Low latency mode stands on the bar (Ilja, 24 Dec 2026). Settings › Look ›
   Bar's hover row (`look.barMoreTab`, `ArrangeScreen::shelfTab`, `fChips`) sends the
-  three there. A narrow window folds in this order: Mixer small, BAR over T+, then the three switches, the CPU text,
+  three switches there (the two that are off the bar only once they are put on it). A narrow window folds in this order: Mixer small, BAR over T+, then the three switches, the CPU text,
   loudness, the keyboard, the loop's ends and last Capture move into the row (`BottomBar::folds`; a part goes back to its
   place in the built order).
 - **The Map's handle** (MP1, `MapHandle`): a small tab (30 x 8, dark with a grey arrow until the pointer is on it; it takes
@@ -630,9 +639,19 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
   tests). Fewer animations: no slide.
 - **Notices keep clear of the bar** (`Window::noteAvoidTop/Bottom`, set in `placeBarParts`): they stack up from the
   window's lower right corner, where the bar's right part stands, so the stack begins above the bar.
-- **The loop dock's grip** (LD1, `DockGrip`): a slim pill just left of the song start's line, half way up the tracks. On
-  it a small Dock button comes (LD2). The grip takes the pointer only left of the line, so the edge and the fade handle
-  of a clip at bar 1 stay free. The Dock button is also on the bar.
+- **The loop dock's grip** (LD1, `DockGrip`; Ilja, 24 Dec 2026: "a thin grip at the left edge of the tracks", with "an
+  easy, intuitive way to close it again") opens the dock and closes it. Closed: a thin line, 3 x 40, just left of the song
+  start's line, half way up the tracks, also while the song is scrolled. The pointer on it, or up to 6 points beside it on
+  the headers' side, brings a small Dock button. It takes the pointer only left of the line, so the edge and the fade
+  handle of a clip at bar 1 stay free. Open: a tab 13 wide on the dock's right edge with an arrow that points back, there
+  without the pointer too; under the pointer it says "Close dock". A click opens or closes, a drag pulls the dock out or
+  pushes it back (past half way it opens, short of that it closes). The dock is a place left of bar 1, so the view glides
+  there in a fifth of a second and the grip goes with the dock's edge (`slideDock`, `stepDockSlide`, `dragDock`). Fewer
+  animations: no glide. Scrolling never opens it.
+- **The Spectrum's button** (`MapCorner`; Ilja, 24 Dec 2026: "a small icon in the corner of the map ... easy to find and
+  click"): 26 x 20 in the Map's lower left corner, away from the Map's tab and the playhead. Faint at rest, clear while the
+  pointer is over the Map, blue while the spectrum is open; the whole corner takes the click. A right-click opens the
+  Map's menu. While the Map is hidden: the menu of the Map's tab, and the command.
 - **Low latency mode** (LL1): the old Latency switch. Off by default, a blue dot on the Settings pill while it acts (a
   ring: on Auto and waiting), in the pill's right-click menu with Off / Auto / On, and as a button on the bar. It only
   draws the arrangement simply; it bypasses no plug-in.

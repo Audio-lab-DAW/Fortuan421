@@ -1597,7 +1597,7 @@ void ArrangeScreen::buildBottom() {
     b->onInk = 0xff8fb8ff;
     return b;
   };
-  auto* dk = chip("Dock", &kDock, 40, [this] { setDock(!fDockOpen); });
+  auto* dk = chip("Dock", &kDock, 40, [this] { slideDock(!fDockOpen); });
   fDockBtn = dk;
   dk->first = true;
   dk->tip = "The loop dock left of the song start: loops that play on their own. It stays off until you switch it on. Also: the grip at the song start";
