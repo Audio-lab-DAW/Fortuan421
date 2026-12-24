@@ -1599,8 +1599,7 @@ void ArrangeScreen::signWatch() {
     for (size_t i = 0; i < l.size(); ++i) {
       const song::Fx& f = l[i];
       if (!f.on || song::signOf(f.type) == song::Sign::None) continue;
-      if (f.type == "eq" && !song::eqReacts(fx.at(i))) continue;  // a Pro EQ that stands still has no sign
-      w[f.id] = f.type;
+      if (std::string ty = song::signType(fx.at(i)); !ty.empty()) w[f.id] = std::move(ty);  // a Pro EQ that stands still has no sign
     }
   };
   for (size_t i = 0; i < fSong->tracks.size(); ++i) take(fSong->tracks[i].fx, fSong->trackValue((int)i).get("fx"));

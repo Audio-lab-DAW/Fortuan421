@@ -79,8 +79,14 @@ struct MultiShaper : Processor {
             if (on[2]) { const double w = cl(sv[2] * 2, 0, 2), m = (l + r) * .5, s = (l - r) * .5 * w; l = m + s; r = m - s; }
             if (on[1]) { const double pn = cl((sv[1] - .5) * 2, -1, 1), z = (pn + 1) * M_PI / 4; l *= std::cos(z) * M_SQRT2; r *= std::sin(z) * M_SQRT2; }
             oL[i] = (float)l; oR[i] = (float)r;
+            for (int j = 0; j < 4; j++) if (on[j]) { const double m = std::fabs(sv[j] - base(j)) * (j == 1 || j == 2 ? 2 : 1); if (m > drMove) drMove = m; }
         }
+        if ((drCnt += n) >= 512) { drCnt = 0; drFar = drMove; drMove = 0; drSeq++; }
     }
+    // the display report (the Mixer's live sign): how far the curve that is furthest from rest was from it in the last 512
+    // frames, 0 to 1. None of the four turns the sound down.
+    double drMove = 0, drFar = 0; int drCnt = 0; uint32_t drSeq = 0;
+    int drRead(float* o, uint32_t& seq) const override { seq = drSeq; o[0] = (float)drFar; return 1; }
     void flushTiny() override { for (double& v : st) z(v); z(hl); z(hr); }
 };
 
@@ -123,7 +129,7 @@ struct StepFx : Processor {
             }
             double l = l0, r = r0;
             if (cur && (tgt || w > 0)) {
-                double fl = l0, fr = r0;
+                double fl = l0, fr = r0; const int kind = cur;
                 if (cur == 1) { if (c0 >= ll) { const unsigned j = ws0 + (unsigned)(c0 % ll); fl = rl[j & RM]; fr = rr[j & RM]; } }          // Stutter: repeat the step's start
                 else if (cur == 2) { const unsigned j = ws0 - 1 - (unsigned)(c0 % ll); fl = rl[j & RM]; fr = rr[j & RM]; }                  // Reverse: what came just before, backwards
                 else if (cur == 3) { const double op = std::max(.06, 1 - am * .94), pos = std::min(1.0, c0 / std::max(1.0, sps)), g = pos < op ? 1 : 0;
@@ -133,10 +139,17 @@ struct StepFx : Processor {
                 w += ((tgt ? 1.0 : 0.0) - w) * (1 / XF);
                 if (!tgt && w < 1e-3) { w = 0; cur = 0; }
                 const double wm = w * mix; l = l0 + (fl - l0) * wm; r = r0 + (fr - r0) * wm; c0++;
+                if (kind == 3) { const double g = 1 + (ga - 1) * wm; if (g < drWin) drWin = g; }
+                else if (wm > drMove) drMove = wm;
             }
             wp++; oL[i] = (float)l; oR[i] = (float)r;
         }
+        if ((drCnt += n) >= 512) { drCnt = 0; drLow = drWin; drFar = drMove; drWin = 1; drMove = 0; drSeq++; }
     }
+    // the display report (the Mixer's live sign), of the last 512 frames: the lowest gain of the Gate steps, and how much of a
+    // Stutter, Reverse or Crush step was heard, 0 to 1
+    double drWin = 1, drLow = 1, drMove = 0, drFar = 0; int drCnt = 0; uint32_t drSeq = 0;
+    int drRead(float* o, uint32_t& seq) const override { seq = drSeq; o[0] = (float)drLow; o[1] = (float)drFar; return 2; }
     void flushTiny() override { z(w); z(ga); z(hl); z(hr); }
 };
 

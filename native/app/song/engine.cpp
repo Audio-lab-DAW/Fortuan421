@@ -70,7 +70,7 @@ double sceneBpm(const std::string& s) {
 void Engine::loadScene(const fm::Value& scene, const std::string& workDir, bool, std::function<void(bool, std::string)> done) { load(fm::json::toText(scene), workDir, std::move(done)); }
 
 bool reducesGain(const std::string& t) {
-  static const char* kTypes[] = {"comp", "limit", "gate", "duck", "glue", "dbus", "ott", "mband", "deess", "side", "ftvs", "reson"};
+  static const char* kTypes[] = {"comp", "limit", "gate", "duck", "glue", "dbus", "ott", "mband", "deess", "side", "ftvs", "reson", "shaper", "ftsf"};
   for (const char* k : kTypes) if (t == k) return true;
   return false;
 }
@@ -79,7 +79,8 @@ Sign signOf(const std::string& t) {
   if (reducesGain(t)) return Sign::Down;
   if (t == "clip") return Sign::Clip;
   if (t == "drive" || t == "sat") return Sign::Drive;
-  static const char* kShape[] = {"eq", "delay", "tdelay", "bdelay", "vdelay", "etape", "reverb", "hall", "conv", "clouds", "blur"};  // the engine's Chain::addsSound, and the Pro EQ
+  static const char* kShape[] = {"eq", "delay", "tdelay", "bdelay", "vdelay", "etape", "reverb", "hall", "conv", "clouds", "blur",  // the engine's Chain::addsSound, and the Pro EQ
+                                 "ftms", "shaper.move", "ftsf.move"};         // curves and steps that move the sound without turning it down (signType)
   for (const char* k : kShape) if (t == k) return Sign::Shape;
   return Sign::None;
 }
@@ -93,6 +94,8 @@ float signAmount(const std::string& t, const float* v, int n) {
     case Sign::Clip: return root(at(0) / 12);  // the dB the curve took off
     case Sign::Drive: return std::clamp((db(at(0)) + 6) / 42, 0.f, 1.f) * std::clamp(at(1), 0.f, 1.f);  // the peak into the curve (it bends from about 1 on), times the Mix
     case Sign::Shape: {
+      if (t == "ftms") return std::clamp(at(0), 0.f, 1.f);                          // how far its curves are from rest
+      if (t == "shaper.move" || t == "ftsf.move") return std::clamp(at(1), 0.f, 1.f);  // the same; how much of a step is heard
       if (t != "eq") return std::clamp((db(at(0)) + 54) / 48, 0.f, 1.f);  // what it adds: the peak of out minus in
       float most = 0;  // how far its reacting bands move, dB by band
       for (int i = 0; i < n; ++i) most = std::max(most, std::fabs(at(i)));
@@ -114,6 +117,21 @@ bool eqReacts(const fm::Value& fx) {
   return false;
 }
 
+std::string signType(const fm::Value& fx) {
+  const std::string t(fx.get("type").str());
+  if (signOf(t) == Sign::None || (t == "eq" && !eqReacts(fx))) return {};
+  if (t == "shaper") {  // it moves the volume (also when nothing is set), the filter or the pan
+    const fm::Value to = fx.get("p").get("tgt");
+    if (to.isStr() && (to.str() == "filter" || to.str() == "pan")) return "shaper.move";
+  } else if (t == "ftsf") {  // only a Gate step turns the sound down
+    const fm::Value st = fx.get("p").get("steps");
+    bool gate = false;
+    for (size_t i = 0; i < st.size() && i < 16; ++i) gate |= st.at(i).get("t").num() == 3;
+    if (!gate) return "ftsf.move";
+  }
+  return t;
+}
+
 float reductionDb(const std::string& t, const float* v, int n) {
   auto at = [&](int i) { return i < n && std::isfinite(v[i]) ? v[i] : 0.f; };
   auto gain = [&](int i) { return i < n && std::isfinite(v[i]) ? -20 * std::log10(std::clamp(v[i], 1e-4f, 1.f)) : 0.f; };  // a linear gain
@@ -123,7 +141,7 @@ float reductionDb(const std::string& t, const float* v, int n) {
   else if (t == "dbus") d = -at(5);
   else if (t == "ott" || t == "mband") d = -std::min({at(0), at(1), at(2)});  // the band turned down the most
   else if (t == "comp" || t == "glue" || t == "deess" || t == "reson") d = -at(0);
-  else if (t == "side" || t == "ftvs") d = gain(0);  // the lowest gain of the pump
+  else if (t == "side" || t == "ftvs" || t == "shaper" || t == "ftsf") d = gain(0);  // the lowest gain of the pump, the curve or a Gate step
   return std::clamp(d, 0.f, 80.f);
 }
 
