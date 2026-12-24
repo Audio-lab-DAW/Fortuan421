@@ -91,10 +91,10 @@ SkPoint mid(const ui::View* v) { SkRect r = v->winRect(); return {r.centerX(), r
 }  // namespace
 
 int main(int argc, char** argv) {
-  std::string out = "bar-out", song = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab";
+  std::string theme, out = "bar-out", song = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab";
   for (int i = 1; i + 1 < argc; i += 2) {
     const std::string a = argv[i];
-    if (a == "--out") out = argv[i + 1]; else if (a == "--song") song = argv[i + 1];
+    if (a == "--out") out = argv[i + 1]; else if (a == "--song") song = argv[i + 1]; else if (a == "--theme") theme = argv[i + 1];  // the same checks in another theme
   }
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   fs::remove_all(out + "/state");
@@ -104,6 +104,7 @@ int main(int argc, char** argv) {
   r.host.dir = out + "/state";
   r.size(1920, 900);
   r.app = std::make_unique<AppCore>(r.host, 0, false);
+  if (!theme.empty()) r.app->frame().prefs.set("look.theme", frame::Json(theme));
   r.frames(10);
   check(r.app->openSong(song), "the song opens");
   r.frames(20);
