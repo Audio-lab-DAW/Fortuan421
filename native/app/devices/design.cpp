@@ -244,7 +244,7 @@ const Line kLines[] = {
     {"comb", false,
      "Type: c:mode / c:chord / c:psrc / c:ptrk | Pitch: freq! + fb* / damp | Motion: mod rate | Colour: spread drive | ~Output: mix* / out"},
     {"bdelay", false,
-     "Bounce: c:shape / c:sync / c:fit | Ball: time! + bounce* taps* / decay | Colour: pan fb / tone | ~Output: mix*"},
+     "Bounce: c:shape / c:sync / c:fit | Ball: time! + bounce* taps* / decay tone | Stereo: pan fb | ~Output: mix*"},
     {"kstone", false,
      "Key: c:src / c:root / c:scale / c:srcT | Space: decay! + size* pdly / early | Tone: lo damp | Harmony: strength* shimmer / width duck | Hold: c:hold / c:freeze | ~Output: mix*"},
     // ---- drums and small instruments
