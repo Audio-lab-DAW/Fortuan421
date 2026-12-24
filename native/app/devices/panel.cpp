@@ -2210,6 +2210,7 @@ void DevicePanel::sync() {
 }
 
 void DevicePanel::emit(const std::string& k) {
+  if (fD.inst && fD.type == "psyb" && psyRollPicked(fS, k)) sync();  // a ready-made roll brings its steps
   syncRemotes();
   if (fHost && fHost->changed) fHost->changed(fS, k);
 }

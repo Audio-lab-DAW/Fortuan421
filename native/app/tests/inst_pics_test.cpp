@@ -206,6 +206,94 @@ int main(int argc, char** argv) {
       SkFILEWStream f((out + "/app-" + d.type + ".png").c_str());
       if (surf->peekPixels(&pm)) SkPngEncoder::Encode(&f, pm, {});
     }
+    if (only.empty()) {  // Psy Bass's roll: the switch, the ready-made patterns, triplets, the step grid; a held note is heard step by step
+      const std::string file = out + "/roll.421";
+      {
+        song::Song s;
+        s.openValue(songWith(dev::newInst(*cat.inst("psyb")), 33), "Roll");
+        std::string err;
+        check(s.save(file, err), "roll: saved " + err);
+      }
+      check(openSong(file), "roll: opens");
+      app->showArrangement(true);
+      app->showDevices(true);
+      app->arrangement()->selectTrack(0);
+      settle(0.5);
+      auto inst = [&] { return app->arrangement()->song()->value().get("tracks").at(0).get("inst"); };
+      auto text = [&](const char* k) { return std::string(inst().get(k).str()); };
+      auto* panel = app->devicesDock()->chain()->panel("inst");
+      auto click = [&](SkPoint q) {
+        app->pointer({PointerEvent::Move, q.x(), q.y()});
+        app->pointer({PointerEvent::Down, q.x(), q.y(), 0, 1, 0});
+        app->pointer({PointerEvent::Up, q.x(), q.y(), 0, 1, 0});
+        settle(0.4);
+      };
+      auto press = [&](const std::string& what) {
+        std::function<ui::View*(ui::View*)> find = [&](ui::View* v) -> ui::View* {
+          if (v->hidden()) return nullptr;
+          if (v->describe() == what && v->canFocus()) return v;
+          for (auto& k : v->children()) if (auto* f = find(k.get())) return f;
+          return nullptr;
+        };
+        ui::View* b = find(panel);
+        check(b != nullptr, "roll: there is a button " + what);
+        if (b) click({b->winRect().centerX(), b->winRect().centerY()});
+      };
+      auto png = [&](const char* n) { SkPixmap pm; SkFILEWStream f((out + "/" + n).c_str()); if (surf->peekPixels(&pm)) SkPngEncoder::Encode(&f, pm, {}); };
+      check(!inst().get("pon").boolean(), "roll: off in a new Psy Bass");
+      press("Roll");
+      press("Roll on");
+      check(inst().get("pon").isBool() && inst().get("pon").boolean(), "roll: switched on");
+      const SkRect r = panel->picture()->winRect();
+      auto cell = [&](int i, bool oct, int bar = 16) { return SkPoint{r.left() + 14 + (r.width() - 28) * (i + .5f) / bar, oct ? r.bottom() - 26 : r.top() + std::round(r.height() * .56f) + 32}; };
+      click(cell(0, false));
+      check(text("pat") == "1111011101110111" && text("ppk") == "own", "roll: a click turns a step on " + text("pat") + " " + text("ppk"));
+      click(cell(2, false));
+      click(cell(3, true));
+      check(text("pat") == "1121011101110111" && text("poc") == "000+000000000000", "roll: a click on a step that is on accents it, one below it moves it an octave up " + text("pat") + " " + text("poc"));
+      settle(0.5);
+      png("app-roll-own.png");
+      click(cell(2, false));
+      click(cell(2, false));
+      click(cell(3, true));
+      click(cell(3, true));
+      click(cell(0, false));
+      click(cell(0, false));
+      check(text("pat") == "0111011101110111" && text("poc") == "0000000000000000" && text("ppk") == "kbbb", "roll: the steps of a ready-made roll carry its name again " + text("pat") + " " + text("poc") + " " + text("ppk"));
+      check(panel->picture()->handles().size() == 1, "roll: the Gate can still be dragged in the picture");
+      dev::DeviceState st = panel->state();
+      st.s["ppk"] = "trip";
+      check(dev::psyRollPicked(st, "c:ppk") && st.s["pat"] == "011011011011" && st.s["pdv"] == "3", "roll: Triplet brings its steps");
+      st.s["pdv"] = "4";
+      check(dev::psyRollPicked(st, "c:pdv") && st.s["ppk"] == "kbbb" && st.s["pat"] == "0111011101110111", "roll: back to 16ths");
+      check(!dev::psyRollPicked(st, "c:pdv") && !dev::psyRollPicked(st, "c:rt"), "roll: nothing else moves the steps");
+      {  // the note lasts two beats: without the roll it is over long before the second beat's steps
+        auto& E = app->arrangement()->engine();
+        for (int i = 0; i < 400 && E.loading(); ++i) settle(0.02);
+        auto later = [&] {
+          E.play(0);
+          const auto t0 = std::chrono::steady_clock::now();
+          float peak = 0;
+          bool first = true;
+          std::vector<std::pair<std::string, song::Meter>> m;
+          for (double t = 0; t < 0.95; t = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count()) {
+            settle(0.016);
+            m.clear();
+            if (t < 0.7 || !E.meters(m)) continue;
+            if (!first) for (auto& [id, k] : m) if (id == "t1") peak = std::max({peak, (float)k.l, (float)k.r});
+            first = false;  // the first one still holds everything since the last look
+          }
+          E.stop();
+          settle(0.3);
+          return peak;
+        };
+        const float with = later();
+        press("Roll on");
+        check(!inst().get("pon").boolean(), "roll: switched off");
+        const float without = later();
+        check(with > 0.02f && without < 0.002f, "roll: a held note is heard as steps (" + std::to_string(with) + ", " + std::to_string(without) + " without)");
+      }
+    }
     if (only.empty()) {  // Orbit: a click drops a ball, a drag throws it, the wheel changes its mass, the right button takes it away
       const std::string file = out + "/orbit.421";
       {

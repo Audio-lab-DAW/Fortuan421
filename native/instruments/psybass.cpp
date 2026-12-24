@@ -12,8 +12,13 @@
 // stages at gain 3 x knob; glides like the others), Blip and Blip time (bl st, bt s: each note starts bl semitones high
 // and falls back exponentially, pitch factor exp(0.0577623 * bl * e), e falling by exp(-1/(bt fs)) a sample), Snap
 // attack (snap: a 0.3 ms smoothstep attack in place of Attack).
-// Not yet (next week, N9): the roll pattern (pon, pat, poc, pdv). Licences: no third-party code.
+// The roll (pon): a held note plays the steps of one bar, pdv to a beat (4 = 16ths, 3 = triplets), on the song's grid.
+// pat has a character for each step (0 silent, 1 on, 2 accent: Accent dB louder and as much brighter), poc its octave
+// (0, + up, - down). Without the gate a step lasts until the next sounding step or beat, with it Gate % of that. The
+// newest held key plays; when it is let go the one before goes on. While the transport stands, the pattern begins at its
+// first sounding step with the first key, so a tap is heard at once. Licences: no third-party code.
 #include <cmath>
+#include <cstring>
 #include "inst_dsp.h"
 #include "instrument.h"
 
@@ -41,6 +46,22 @@ public:
     }
     void setText(const std::string& key, const std::string& v) override {
         if (key == "ft") ft12_ = v == "12";
+        else if (key == "pat") steps(pat_, v, "012");
+        else if (key == "poc") steps(poc_, v, "0+-");
+        else if (!v.empty()) setExtra(key, v == "true" ? 1 : std::atof(v.c_str()));   // a switch kept as a text
+    }
+    bool liveText(const std::string& key, const std::string&) const override { return key == "ft" || key == "pat" || key == "poc"; }
+    void songBeat(double beat, double beatsPerFrame, bool rolling) override {
+        base_ = rolling ? beat : base_ + at_ * bpf_;   // standing: the roll's own clock runs on
+        at_ = 0; bpf_ = beatsPerFrame;
+        if (rolling != rolling_) { rolling_ = rolling; next_ = NONE; }
+    }
+    bool chases() const override { return pon_; }
+    void follow(const Instrument& main) override {
+        const PsyBass& m = static_cast<const PsyBass&>(main);
+        ft12_ = m.ft12_; rt_ = m.rt_; go_ = m.go_; so_ = m.so_; snap_ = m.snap_; oc_ = m.oc_;
+        std::memcpy(pat_, m.pat_, STEPS); std::memcpy(poc_, m.poc_, STEPS);
+        roll(m.pon_, m.pdv_);
     }
     int latency() const override { return 20; }   // the halfband: 19.5 frames
 
@@ -52,11 +73,14 @@ protected:
         else if (key == "rt") rt_ = v >= .5;
         else if (key == "go") go_ = v >= .5;
         else if (key == "snap") snap_ = v >= .5;
+        else if (key == "pon") roll(v >= .5, pdv_);
+        else if (key == "pdv") roll(pon_, std::lround(v) == 3 ? 3 : 4);
     }
     void reset() override {
         for (V& v : v_) v.on = false;
         hb_.reset();
         phase_ = 0;
+        nKeys_ = 0; next_ = NONE;
         const double fs = 2 * sr_;
         Smooth* S[] = {&cutS_, &resS_, &mixS_, &subS_, &lvS_, &drvS_, &satS_, &ldS_};
         const char* K[] = {"cut", "res", "mix", "sub", "lv", "drv", "sat", "ld"};
@@ -76,6 +100,16 @@ protected:
     }
     void onNoteOn(int pitch, double vel) override { onNoteOnLen(pitch, vel, -1); }
     void onNoteOnLen(int pitch, double vel, long len) override {
+        const bool first = nKeys_ == 0;
+        letGo(pitch);
+        if (nKeys_ == KEYS) { std::copy(keys_ + 1, keys_ + KEYS, keys_); nKeys_--; }
+        keys_[nKeys_++] = {pitch, vel};
+        if (!pon_) { begin(pitch, vel, len, sr_ * 60.0 / bpm_ / 4); return; }
+        if (!rolling_ && first) { base_ = (double)firstStep() / pdv_; at_ = 0; }
+        next_ = NONE;   // from the step that begins here, or the next one
+    }
+    // one note, or one step of the roll; step: a 16th (or the roll's step) in output frames
+    void begin(int pitch, double vel, long len, double step, bool accent = false, int key = -1) {
         const double fs = 2 * sr_;
         V* v = nullptr;
         for (V& u : v_) if (!u.on) { v = &u; break; }
@@ -84,7 +118,7 @@ protected:
         V& s = *v;
         const double prevPh = s.on ? s.o.ph : phase_;
         s = V();
-        s.on = true; s.pitch = pitch;
+        s.on = true; s.pitch = pitch; s.key = key;
         const double f = dsp::mtof(pitch + 12.0 * oc_);
         s.o.setFreq(f, fs);
         s.o.ph = rt_ ? std::fmod(p("ph") / 360.0 + .5, 1.0) : prevPh;
@@ -93,6 +127,7 @@ protected:
         vel = std::min(1.5, vel);
         s.lev = 1.18 * (1 - p("vl") / 100 + p("vl") / 100 * vel);   // x Level (glides)
         s.cut = std::pow(f / 55, p("kt") / 100) * std::pow(2.0, p("vc") * (vel - 1));   // x Cutoff (glides)
+        if (accent) { s.lev *= std::pow(10.0, p("acc") / 20); s.cut *= std::pow(2.0, p("acc") / 12); }
         s.fe = p("fe"); s.tk6 = p("tk") / 100 * 6;
         s.ladder = !ft12_;
         s.lc.set(p("lc"), .7071, fs);
@@ -102,20 +137,68 @@ protected:
         s.F.start(p("fa") * fs, p("fd") * fs, p("fs"), p("fc") / 100 * 8);
         s.T.start(0, .003 * fs, 0, 4);
         s.rel = p("ar") * fs;
-        s.step = sr_ * 60.0 / bpm_ / 4;   // a 16th, in output frames
+        s.step = step;
         s.endN = -1; s.maxN = -1;
         if (len >= 0) gateTo(s, std::max(1L, len));
     }
     void onNoteOff(int pitch) override {
+        letGo(pitch);
         for (V& s : v_) {
+            if (s.key >= 0) {   // a step of the roll
+                if (!s.on || s.key != pitch) continue;
+                if (s.n <= 2 * SLACK) { s.on = false; next_ = NONE; }   // its key ends where the step begins (rounding): not a step
+                else if (!go_) s.endN = std::min(s.endN, s.n);          // with the gate it plays out its gate
+                continue;
+            }
             if (!s.on || s.pitch != pitch || s.A.st >= dsp::Adsr::Rel) continue;
             const long held = std::max(1L, s.n / 2);
             if (s.endN < 0) gateTo(s, held);
             else s.endN = std::min(s.endN, std::max(s.n, 2 * held));
         }
     }
-    void onAllOff() override { for (V& s : v_) if (s.on && !s.fade) { s.fade = (long)(.005 * 2 * sr_); s.fi = 0; } }
+    void onAllOff() override { nKeys_ = 0; next_ = NONE; for (V& s : v_) if (s.on && !s.fade) { s.fade = (long)(.005 * 2 * sr_); s.fi = 0; } }
     void renderSpan(float* L, float* R, int n) override {
+        int i = 0;
+        while (pon_ && nKeys_ > 0 && i < n) {
+            const double now = (base_ + at_ * bpf_) * pdv_, tol = SLACK * bpf_ * pdv_;
+            if (next_ == NONE || (double)next_ < now - tol || (double)next_ > now + 1.01) next_ = (long long)std::ceil(now - tol);
+            const long to = std::max(0L, std::lround(((double)next_ / pdv_ - base_) / bpf_) - at_);
+            if (to >= n - i) break;
+            sound(L + i, R + i, (int)to); i += (int)to; at_ += to;
+            step(next_++);
+        }
+        sound(L + i, R + i, n - i); at_ += n - i;
+    }
+
+private:
+    // ---- the roll ----
+    static constexpr int STEPS = 16, KEYS = 16;
+    static constexpr long SLACK = 2;   // frames: a note's start and end and the step's are each rounded to a frame
+    static constexpr long long NONE = INT64_MIN;
+    struct Key { int pitch; double vel; };
+    Key keys_[KEYS]; int nKeys_ = 0;                 // the held keys, the newest last
+    char pat_[STEPS + 1] = "0111011101110111", poc_[STEPS + 1] = "0000000000000000";
+    bool pon_ = false, rolling_ = false; int pdv_ = 4;
+    double base_ = 0, bpf_ = 120 / (60 * 48000.0); long at_ = 0;   // the beat of the block's first frame, beats a frame, frames since
+    long long next_ = NONE;                          // the step that comes next, counted from the song's start
+    static void steps(char* to, const std::string& v, const char* ok) {
+        for (int i = 0; i < STEPS; i++) to[i] = i < (int)v.size() && v[i] && std::strchr(ok, v[i]) ? v[i] : '0';
+    }
+    void roll(bool on, int pdv) { if (on != pon_ || pdv != pdv_) next_ = NONE; pon_ = on; pdv_ = pdv; }
+    void letGo(int pitch) {
+        int k = 0; for (int i = 0; i < nKeys_; i++) if (keys_[i].pitch != pitch) keys_[k++] = keys_[i];
+        nKeys_ = k;
+    }
+    int firstStep() const { for (int i = 0; i < pdv_ * 4; i++) if (pat_[i] != '0') return i; return 0; }
+    void step(long long j) {
+        const int N = pdv_ * 4, x = (int)(((j % N) + N) % N);
+        if (pat_[x] == '0') return;
+        int d = 1; while (d < N && pat_[(x + d) % N] == '0' && (x + d) % pdv_) d++;
+        const double len = 1 / (bpf_ * pdv_);   // a step, in frames
+        const Key& k = keys_[nKeys_ - 1];
+        begin(k.pitch + (poc_[x] == '+' ? 12 : poc_[x] == '-' ? -12 : 0), k.vel, std::max(1L, std::lround(len * d)), len, pat_[x] == '2', k.pitch);
+    }
+    void sound(float* L, float* R, int n) {
         const double fs = 2 * sr_;
         for (int i = 0; i < n; i++) {
             for (int o = 0; o < 2; o++) {
@@ -130,7 +213,6 @@ protected:
         }
     }
 
-private:
     using Smooth = dsp::Smooth;
     // the knobs that glide, at the oversampled rate, and what follows from them (shared by the two voices)
     static constexpr int NS = 8;
@@ -151,7 +233,7 @@ private:
         G_.sk = 1 + 9 * sat * sat; G_.sn = 1 / std::tanh(G_.sk); G_.sw = std::min(1.0, sat * 10);
     }
     struct V {
-        bool on = false, ladder = true, snp = false; int pitch = 0;
+        bool on = false, ladder = true, snp = false; int pitch = 0, key = -1;   // key: the held key whose step this is, -1 a note
         double bl = 0, be = 1, rb = 0;   // the blip
         dsp::Osc o; double subPh = 0, subInc = 0, dt0 = 0, sub0 = 0;
         double lev = 1, cut = 1, fe = 2, tk6 = 1.5, lastFc = -1, lastKr = -1, g = 0;
