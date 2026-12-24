@@ -353,8 +353,7 @@ class Song {
   struct ClipMove { std::string id; double start = 0; int track = -1; };
   bool moveClips(const std::vector<ClipMove>& m, bool copy, bool live, std::vector<std::string>* newIds = nullptr);
   bool setClipEdges(const std::string& id, double start, double len, bool live);  // resize; the left edge moves the offset
-  // repeats, as the page's crpStart / crpLay: openRepeats reads a clip (or the chain it is in), layRepeats fills a..b with whole
-  // and cut repeats, in step with where they were; what was opened stays the template for the whole drag
+  fm::Value edged(fm::Value c, double start, double len, bool keepEnd = false) const;  // the same for a clip value; keepEnd: a left edge that stops at the recording's start
   struct Repeats {
     int track = -1;
     double a = 0, b = 0;          // where the chain is now
@@ -365,6 +364,34 @@ class Song {
     std::vector<std::string> ids; // in time order; reused, so a repeat keeps its id
     int n = 1;
   };
+  // ---- one amount for several clips (song/clip_group.cpp): `was` = the clips as they were when the drag began, each stops at its
+  // own limit. A repeated clip counts as one: its first repeat fades in, its last one out, all get the gain and the new length
+  struct Group {
+    std::vector<std::pair<std::string, fm::Value>> was, reps;  // the clips without repeats · every repeat of the others
+    struct Chain { Repeats from, now; };
+    std::vector<Chain> chains;
+    std::set<std::string> in, out, bodies;               // who fades in, who fades out, who gets the gain
+    size_t size() const { return was.size() + chains.size(); }
+  };
+  bool openGroup(const std::vector<std::string>& ids, const std::string& pressed, Group& g) const;  // locked ones stay out; false = fewer than two
+  bool groupEdges(Group& g, double d, bool left, bool live);
+  bool groupFades(const Group& g, double d, bool in, bool live);   // d beats longer
+  bool groupCurve(const Group& g, double d, bool in, bool live);
+  bool groupGain(const Group& g, double d, bool live);             // d dB louder
+  bool eachWas(const Group& g, const std::set<std::string>* who, const char* label, bool live, const std::function<fm::Value(const fm::Value&)>& f);
+  // ---- a crossfade over the border of two audio clips (song/blend.cpp): a ends where b begins, or they overlap by it already
+  struct Blend {
+    std::string a, b;
+    fm::Value was[2];
+    double at = 0, w = 0;                 // the middle, and how many beats they overlap
+    double lo = 0, hi = 0, before = 0, after = 0;  // how far b can start and a can end · where a's own fade in ends, b's fade out begins
+  };
+  static bool blends(const Clip& a, const Clip& b);                    // b follows a on one track: they touch, or share a crossfade
+  bool openBlend(const std::string& a, const std::string& b, Blend& x) const;  // false: they don't touch, or one is locked or MIDI
+  bool setBlend(const Blend& x, double at, double left, double right, bool live);  // from at - left to at + right; 0 and 0 = none
+  bool blendCurve(const Blend& x, double curve, bool live);
+  // repeats, as the page's crpStart / crpLay: openRepeats reads a clip (or the chain it is in), layRepeats fills a..b with whole
+  // and cut repeats, in step with where they were; what was opened stays the template for the whole drag
   bool openRepeats(const std::string& id, Repeats& r) const;
   bool layRepeats(Repeats& r, double a, double b, bool live, const char* name = "Repeat clip");
   // every repeat of the chain gets `len` beats, their number stays; from = the chain when the drag began, r = the same, for its

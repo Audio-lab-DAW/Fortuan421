@@ -1104,6 +1104,7 @@ ArrHit ArrTimeline::hitAt(SkPoint p) const {
   }
   // the lit corners repeat a clip: they go first
   if (tabAt(ti, p, &h)) return h;
+  if (blendAt(ti, p, &h)) return h;  // the border of two audio clips, or their crossfade
   // the topmost clip (drawn last) under the pointer
   for (int j = (int)S->tracks[ti].clips.size() - 1; j >= 0; --j) {
     SkRect r = clipRect(ti, j);
@@ -1216,6 +1217,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
       return true;
     }
     fHover = h;
+    fGroupOn = false;
     const bool rangePress = e.button == 1 && (e.mods & (kCtrl | kPrimary | kShift | kAlt));  // right-drag with a key: a time range, over lanes too
     if (h.clip >= 0 && h.zone != ArrHit::Lane && fPick.empty()) {  // the background never selects a track
       fS->selectTrack(h.track); fS->fHeaders->invalidate(); }
@@ -1409,7 +1411,12 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
       fG = S->openStretch(fStretchSel ? fS->selected() : std::vector<std::string>{c.id}, fStretch) ? left ? G::StretchL : G::StretchR : G::None;
       return true;
     }
+    if (h.zone != ArrHit::Repeat && h.zone != ArrHit::RepeatL && h.zone != ArrHit::Body) groupOpen(c.id);
+    fGain0 = c.gain;
     switch (h.zone) {
+      case ArrHit::Blend: case ArrHit::BlendL: case ArrHit::BlendR: case ArrHit::BlendMid: case ArrHit::BlendCurve:
+        fG = h.zone == ArrHit::BlendMid && (e.mods & (kShift | kPrimary)) ? G::Move : blendDown(h) ? G::Blend : G::None;  // with a key it is the clip's body
+        break;
       case ArrHit::Repeat:
       case ArrHit::RepeatL: fG = S->openRepeats(c.id, fRep) ? h.zone == ArrHit::Repeat ? G::Repeat : G::RepeatL : G::None; break;
       case ArrHit::ResizeR:
@@ -1521,12 +1528,14 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
       }
       case G::ResizeR: {
         const Orig& o = fOrig.back();
+        if (fGroupOn) { S->groupEdges(fGroup, fS->snapBeat(b, free) - o.start - o.len, false, true); fS->liveEdited(); return true; }
         S->setClipEdges(fClipId, o.start, std::max(free ? 1 / 16.0 : std::max(fS->snapStep(), 1 / 16.0), fS->snapBeat(b, free) - o.start), true);
         fS->liveEdited();
         return true;
       }
       case G::ResizeL: {
         const Orig& o = fOrig.back();
+        if (fGroupOn) { S->groupEdges(fGroup, fS->snapBeat(b, free) - o.start, true, true); fS->liveEdited(); return true; }
         double ns = std::min(fS->snapBeat(b, free), o.start + o.len - 1 / 16.0);
         S->setClipEdges(fClipId, ns, o.start + o.len - ns, true);
         fS->liveEdited();
@@ -1548,13 +1557,15 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
         return true;
       }
       case G::Turn: turnTo(b - fB0); return true;
+      case G::Blend: blendDrag(p, free); return true;
       case G::ChainR:
       case G::ChainL: {
         const bool left = fG == G::ChainL;
         const double n = (fRep0.b - fRep0.a) / fRep0.l, d = b - fB0;  // how many repeats: stays
         double L = left ? (fRep0.b - (fRep0.a + d)) / n : (fRep0.b + d - fRep0.a) / n;  // one repeat's length, on the grid
         L = left ? fRep0.b - fS->snapBeat(fRep0.b - L, free) : fS->snapBeat(fRep0.a + L, free) - fRep0.a;
-        S->resizeRepeats(fRep0, fRep, std::max(free ? 1 / 16.0 : std::max(fS->snapStep(), 1 / 16.0), L), left, true);
+        if (fGroupOn) S->groupEdges(fGroup, (left ? fRep0.l - L : L - fRep0.l) * n, left, true);
+        else S->resizeRepeats(fRep0, fRep, std::max(free ? 1 / 16.0 : std::max(fS->snapStep(), 1 / 16.0), L), left, true);
         fS->liveEdited();
         return true;
       }
@@ -1574,21 +1585,25 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
         const double dot = kFadeDot / fS->fV.ppb;  // the dot sits that far inside the fade's end
         if (fG == G::FadeIn) fi = std::max(0.0, b - dot - o.start);
         else fo = std::max(0.0, o.start + o.len - (b + dot));
-        S->setFades(fClipId, fi, fo, true);
+        if (fGroupOn) S->groupFades(fGroup, fG == G::FadeIn ? fi - o.fi : fo - o.fo, fG == G::FadeIn, true);
+        else S->setFades(fClipId, fi, fo, true);
         fS->liveEdited();
         return true;
       }
       case G::FadeCurve: {
         double v = std::clamp(fCurve0 + (fP0.y() - p.y()) / 45, -1.0, 1.0);
         if (std::fabs(v) < 0.06) v = 0;  // straight again
-        S->setFadeCurve(fClipId, fCurveIn, v, true);
+        if (fGroupOn) S->groupCurve(fGroup, v - fCurve0, fCurveIn, true);
+        else S->setFadeCurve(fClipId, fCurveIn, v, true);
         fS->liveEdited();
         return true;
       }
       case G::Gain: {
         int a, bb;
         if (!S->findClip(fClipId, a, bb)) return true;
-        S->setClipGain(fClipId, gainAt(clipRect(a, bb), p.y()), true);
+        const double db = gainAt(clipRect(a, bb), p.y());
+        if (fGroupOn) S->groupGain(fGroup, db - fGain0, true);
+        else S->setClipGain(fClipId, db, true);
         fS->liveEdited();
         return true;
       }
@@ -1658,6 +1673,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     G g = fG;
     fG = G::None;
     if (g == G::WarpPiece) hoverPiece(p, e.mods);
+    if (g == G::Blend && !fMoved && fBlendZone == ArrHit::BlendMid) g = G::Move;  // a click there is a click on the clip
     if (g == G::Line) { fS->clipDraw(2, fClipId, p, {}, e.mods, 0); return true; }
     if (g == G::Pan || g == G::Hand) { handUp(); return true; }
     if (g == G::Cut) { invalidate(cutRect().makeOutset(4, 4)); cutNow(); return true; }
@@ -1810,7 +1826,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
       fS->edited(true);
       return true;
     }
-    if ((g == G::Repeat || g == G::RepeatL || g == G::ChainR || g == G::ChainL) && fMoved) {  // the whole chain is selected
+    if (!fGroupOn && (g == G::Repeat || g == G::RepeatL || g == G::ChainR || g == G::ChainL) && fMoved) {  // the whole chain is selected
       const std::vector<std::string> ids(fRep.ids.begin(), fRep.ids.begin() + std::min<long>(fRep.n, (long)fRep.ids.size()));
       fS->select(ids, false);
       static bool told = false;

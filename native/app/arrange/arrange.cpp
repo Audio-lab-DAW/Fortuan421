@@ -2075,6 +2075,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
         drawClip(c, x, (int)i, (int)j, y, h);
       }
       if ((int)i == tabTrack && !fS->isHeld((int)i)) drawTabs(c, x, tabTrack, tabClip);  // over the clips beside it
+      if (!fS->isHeld((int)i)) drawBlends(c, x, (int)i);
     }
     auto leaving = fS->lanesLeaving.find(t.id);  // just closed: they show until the rows below cover them
     const bool gone = leaving != fS->lanesLeaving.end();

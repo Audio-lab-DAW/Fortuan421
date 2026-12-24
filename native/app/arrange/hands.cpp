@@ -355,6 +355,7 @@ bool ArrTimeline::resetHandle(const ArrHit& h) {
   const song::Clip c = S->tracks[h.track].clips[h.clip];
   bool ok = false;
   switch (h.zone) {
+    case ArrHit::Blend: case ArrHit::BlendL: case ArrHit::BlendR: case ArrHit::BlendMid: case ArrHit::BlendCurve: return blendReset(h);
     case ArrHit::Gain: ok = S->setClipGain(c.id, 0); break;
     case ArrHit::FadeIn: ok = S->setFades(c.id, 0, c.fo, false); break;
     case ArrHit::FadeOut: ok = S->setFades(c.id, c.fi, 0, false); break;

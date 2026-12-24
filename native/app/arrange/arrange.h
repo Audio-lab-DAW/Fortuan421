@@ -56,9 +56,10 @@ struct ArrView {
 
 // what the pointer is over in the timeline (stage 7)
 struct ArrHit {
-  enum Zone { None, Body, Repeat, RepeatL, ResizeR, ResizeL, FadeIn, FadeOut, WarpMarker, Lane, FadeInCurve, FadeOutCurve, Gain } zone = None;
+  enum Zone { None, Body, Repeat, RepeatL, ResizeR, ResizeL, FadeIn, FadeOut, WarpMarker, Lane, FadeInCurve, FadeOutCurve, Gain, Blend, BlendL, BlendR, BlendMid, BlendCurve } zone = None;
   int track = -1, clip = -1, lane = -1, marker = -1;
   std::string clipId;
+  std::string blend[2];  // Blend...: the two clips at the border
 };
 
 class ArrangeScreen;
@@ -1421,7 +1422,7 @@ class ArrTimeline : public View {
   SkPoint fLast{0, 0};
   // the gesture in progress
   struct Orig { std::string id; double start, len, fi, fo; int track; };
-  enum class G { None, Playhead, Pan, Move, ResizeR, ResizeL, Repeat, RepeatL, ChainR, ChainL, FadeIn, FadeOut, Marquee, Range, RightPress, Warp, Hook, Take, Hand, Cut, FadeCurve, Gain, Slide, Line, WarpPiece, StretchR, StretchL, Slip, Turn, Held } fG = G::None;
+  enum class G { None, Playhead, Pan, Move, ResizeR, ResizeL, Repeat, RepeatL, ChainR, ChainL, FadeIn, FadeOut, Marquee, Range, RightPress, Warp, Hook, Take, Hand, Cut, FadeCurve, Gain, Slide, Line, WarpPiece, StretchR, StretchL, Slip, Turn, Held, Blend } fG = G::None;
   song::Song::Repeats fRep;  // the clip or chain whose end is pulled (G::Repeat, G::RepeatL, G::ChainR, G::ChainL)
   song::Song::Repeats fRep0; // the chain as it was when its resize began
   song::Song::Stretch fStretch;              // Shift on a clip's edge: the clips as they were when the drag began
@@ -1440,6 +1441,22 @@ class ArrTimeline : public View {
   void landed();
   void copiesOfHeld(std::vector<song::Song::ClipMove>& m);
   void drawMarks(SkCanvas* c, const song::Clip& k, const SkRect& r) const;
+  // ---- clip_blend.cpp: one drag for all selected clips, and the crossfade at the border of two
+  song::Song::Group fGroup;
+  bool fGroupOn = false;                     // the edge, fade, bend or gain in the hand counts for all of fGroup
+  double fGain0 = 0;
+  bool groupOpen(const std::string& id);
+  song::Song::Blend fBlend;
+  ArrHit::Zone fBlendZone = ArrHit::None;
+  bool fBlendTold = false;
+  struct BlendPlace { float l = 0, r = 0, top = 0, bottom = 0; SkPoint dot{0, 0}; };  // l = r: a border without a crossfade
+  BlendPlace blendPlace(int track, int a, int b) const;
+  void eachBlend(int track, float x, const std::string& only, const std::function<void(int, int)>& f) const;
+  bool blendAt(int track, SkPoint p, ArrHit* h) const;
+  bool blendDown(const ArrHit& h);
+  void blendDrag(SkPoint p, bool free);
+  bool blendReset(const ArrHit& h);
+  void drawBlends(SkCanvas* c, const Ctx& x, int track) const;
   double fEdge0 = 0;                         // where the pulled edge was
   bool fStretchSel = false;                  // the pressed clip was selected: all selected ones are stretched
   int fSegIdx = -1;

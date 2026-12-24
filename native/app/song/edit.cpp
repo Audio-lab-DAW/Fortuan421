@@ -394,13 +394,9 @@ std::vector<WarpPt> Song::plainWarp(const Clip& c) const {
   return w;
 }
 
-bool Song::setClipEdges(const std::string& id, double start, double len, bool live) {
-  int ti, ci;
-  if (!findClip(id, ti, ci)) return false;
-  if (tracks[(size_t)ti].clips[(size_t)ci].held) { if (!live && onHeld) onHeld(); return false; }
-  fm::Tx t = tx("Resize clip", live);
-  Value c = t.root().get("tracks").at(ti).get("clips").at(ci);
-  double s0 = num(c.get("start")), off = num(c.get("off"));
+// a clip value with its edges somewhere else: audio stays inside its recording
+Value Song::edged(Value c, double start, double len, bool keepEnd) const {
+  const double s0 = num(c.get("start")), off = num(c.get("off")), end = start + len;
   start = std::max(0.0, start);
   const bool own = runsFree(c);  // tempo changes: its offset and length count beats of the first tempo
   double noff = off + (own ? tempo.line(start) - tempo.line(s0) : start - s0);
@@ -408,13 +404,21 @@ bool Song::setClipEdges(const std::string& id, double start, double len, bool li
     noff = 0;
     start = own && tempo.on() ? tempo.unline(tempo.line(s0) - off) : s0 - off;
   }
+  if (keepEnd) len = end - start;
   len = std::max(1 / 16.0, len);
   if (!isMidi(c)) {  // nor end after it
     const double full = contentEnd(c, bpm);
     if (full > 0) len = std::min(len, own && tempo.on() ? tempo.unline(tempo.line(start) + full - noff) - start : full - noff);
   }
   if (const double d = start - s0; std::fabs(d) > 1e-9) c = mapEnv(c, [d](double b) { return b - d; });  // the envelopes stay where they are in the song
-  c = with(with(with(c, "start", N(start)), "len", N(len)), "off", N(noff));
+  return with(with(with(c, "start", N(start)), "len", N(len)), "off", N(noff));
+}
+bool Song::setClipEdges(const std::string& id, double start, double len, bool live) {
+  int ti, ci;
+  if (!findClip(id, ti, ci)) return false;
+  if (tracks[(size_t)ti].clips[(size_t)ci].held) { if (!live && onHeld) onHeld(); return false; }
+  fm::Tx t = tx("Resize clip", live);
+  Value c = edged(t.root().get("tracks").at(ti).get("clips").at(ci), start, len);
   if (c.find("rg") && !live) c = unchained(c);  // a resized repeat leaves its chain
   t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips")), Seg::idx((uint32_t)ci)}, c);
   return done(t, live);

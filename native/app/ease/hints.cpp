@@ -132,6 +132,23 @@ std::string ArrTimeline::hintAt(SkPoint p) const {
     return std::string(R->canJoin(h.clipId) ? "Shift-click: edit it too · Alt+Shift-click: " : "Shift-click: ") + (R->isBehind(h.clipId) ? "no longer behind the notes" : "show it behind the notes") +
            (S->tracks[h.track].clips[h.clip].midi ? " · Click: edit its notes" : "") + " · Drag: move · Right-click: menu";
   if (S->tracks[h.track].clips[h.clip].held && tool == T::Pointer) return "Locked: it can't be moved, cut or changed by accident · Shift: drag out a copy · Right-click: unlock it";
+  if (h.zone >= ArrHit::Blend) switch (h.zone) {
+    case ArrHit::Blend: return "Drag to a side: crossfade these two clips";
+    case ArrHit::BlendL: case ArrHit::BlendR: return "Drag: a longer or shorter crossfade · Double-click: no crossfade";
+    case ArrHit::BlendCurve: return "Drag up or down: bend the crossfade · Double-click: its usual curve";
+    default: return "Drag: move the crossfade · Alt: off the grid · Shift: copy the clip · Double-click: edit the audio";
+  }
+  // on one of several selected clips the same drag changes all of them
+  const bool many = fS->sel.size() > 1 && fS->sel.count(h.clipId) && [&] { song::Song::Group g; return S->openGroup({fS->sel.begin(), fS->sel.end()}, h.clipId, g); }();
+  if (many) switch (h.zone) {
+    case ArrHit::ResizeR: return "Drag: change the length of all selected clips · Shift: stretch them · Alt: off the grid · Top corner: repeat this one";
+    case ArrHit::ResizeL: return "Drag: move the start of all selected clips · Shift: stretch them · Alt: off the grid · Top corner: repeat this one";
+    case ArrHit::FadeIn: return "Drag: fade in all selected clips · Double-click: no fade on this one";
+    case ArrHit::FadeOut: return "Drag: fade out all selected clips · Double-click: no fade on this one";
+    case ArrHit::FadeInCurve: case ArrHit::FadeOutCurve: return "Drag up or down: bend the fades of all selected clips · Double-click: straight";
+    case ArrHit::Gain: return "Drag up or down: the gain of all selected clips · Double-click: 0 dB for this one";
+    default: break;
+  }
   switch (h.zone) {
     case ArrHit::Repeat: case ArrHit::RepeatL: return "Drag: repeat the clip · Shift: stretch it · Shift+Mod: stretch it off the grid · Alt: off the grid · Edge below: change its length";
     case ArrHit::ResizeR: return "Drag: change the clip's length · Shift: stretch it · Shift+Mod: stretch it off the grid · Alt: off the grid · Top corner: repeat it";

@@ -191,6 +191,8 @@ bool ArrTimeline::toolDown(const PointerEvent& e, SkPoint p, const ArrHit& h, bo
       const SkRect r = clipRect(h.track, h.clip);
       fClipId = id;
       fOrig = {{id, c.start, c.len, c.fi, c.fo, h.track}};
+      fStretchSel = fS->sel.count(id) > 0;
+      groupOpen(id);
       fG = p.x() < r.centerX() ? G::FadeIn : G::FadeOut;
       return true;
     }

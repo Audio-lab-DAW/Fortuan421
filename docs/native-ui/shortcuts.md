@@ -99,6 +99,8 @@ the Bitwig Studio user guide and its shortcut lists.
 | Shift and drag a clip's edge | Stretch it with everything in it, audio and MIDI on the grid (all selected clips as one block; Cmd / Ctrl with it: off the grid) | Live |
 | Shift+Alt and drag on a clip | Slip: what is in it moves in grid steps, the clip stays, audio and MIDI (with a time range: only the part in it; Cmd / Ctrl added on the way: off the grid) | Live |
 | Shift+Alt+Cmd / Ctrl held at the press, and drag on a clip | Rotate: what leaves it on one side comes back on the other, audio and MIDI (with a time range: only the part in it) | - |
+| Drag an edge, a fade, its bend or the gain of one of several selected clips | The same change on all of them, each up to its own limit | Live, Pro Tools |
+| Drag the dot on the border of two audio clips | Crossfade over the border; its ends, middle and dot change it, a double-click on an end removes it | Live, Bitwig |
 | Shift+Cmd / Ctrl and drag a clip | A linked copy (was Shift+Alt) | |
 | Cmd / Ctrl and drag a time range | Copy it (was Shift+Alt) | |
 | Z, X | Zoom to the selection, zoom back | Live |

@@ -29,6 +29,7 @@
 #include "rest/audio_notes.h"
 #include "clipfx/dock.h"
 #include "clipfx/pipeline.h"
+#include "clipfx/tools.h"
 #include "rest/clip_menu.h"
 #include "rest/clip_modes.h"
 #include "rest/pitch_bar.h"
@@ -2237,6 +2238,140 @@ void testMoves(Rig& R) {
   check(R.findTop("Tie the clips together") && R.findTop("Lock") && R.findTop("Rotate what is in it") && R.findTop("Lock automation to the song"), "the clip's menu has all of them");
   R.shot("moves_menu");
   R.closeAll();
+
+  // ---- 2: one drag for all selected clips
+  start();
+  auto rect = [&](const std::string& id) { int t = 0, i = 0; R.S->findClip(id, t, i); return R.A->timeline()->clipWinRect(t, i); };
+  auto len = [&](const char* id) { return R.clip(id)->len; };
+  const std::string fresh = song();
+  auto back = [&](const std::string& what) { undo(); check(song() == fresh, what + ": one undo step"); };
+  auto edge = [&](const char* id, bool right) { const SkRect r = rect(id); return SkPoint{right ? r.right() - 2 : r.left() + 2, r.bottom() - 8}; };
+  const float beat = 40;
+  R.A->select({"c3", "m2"}, false);
+  SkPoint q = edge("c3", true);
+  R.at(PointerEvent::Move, q.x(), q.y());
+  check(R.A->timeline()->hintAt({q.x() - R.A->timeline()->winRect().left(), q.y() - R.A->timeline()->winRect().top()}).find("all selected clips") != std::string::npos, "the hint says the edge counts for all selected clips");
+  drag(q, {q.x() + 1 * beat, q.y()}, 0);
+  check(same(len("c3"), 5) && same(len("m2"), 5), "the right edge of both clips moves by a beat");
+  back("both edges");
+  R.A->select({"c3", "m2"}, false);
+  drag(q, {q.x() + 4 * beat, q.y()}, 0);
+  check(same(len("c3"), 6) && same(len("m2"), 8), "each stops at its own limit: the recording ends after 6 beats, the notes go on (" + std::to_string(len("c3")) + ", " + std::to_string(len("m2")) + ")");
+  back("the limits");
+  R.A->select({"c3", "m2"}, false);
+  q = edge("m2", false);
+  drag(q, {q.x() - 4 * beat, q.y()}, 0);
+  check(same(R.clip("c3")->start, 6) && same(len("c3"), 6) && same(R.clip("c3")->off, 0) && same(R.clip("m2")->start, 4) && same(len("m2"), 8), "the left edge too: the audio stops where its recording begins, its end stays");
+  back("the left edges");
+  R.A->select({"c3"}, false);
+  q = edge("c3", true);
+  R.A->select({"m2"}, false);
+  drag(q, {q.x() + 1 * beat, q.y()}, 0);
+  check(same(len("c3"), 5) && same(len("m2"), 4), "a clip outside the selection changes alone");
+  undo();
+  R.A->select({"c3", "c4", "m2"}, false);
+  q = {rect("c4").left() + 20, rect("c4").top() + 22};
+  drag(q, {q.x() + 2 * beat, q.y()}, 0);
+  check(std::fabs(R.clip("c4")->fi - 2) < .05 && same(R.clip("c3")->fi, R.clip("c4")->fi) && R.val("m2").get("fi").num() == 0, "a fade in on both audio clips, none on the notes (" + std::to_string(R.clip("c4")->fi) + ")");
+  R.shot("moves_group_fade");
+  q = {rect("c4").left() + R.clip("c4")->fi * beat / 2, 0};
+  {
+    const SkRect r = rect("c4");
+    q.fY = r.bottom() - .5f * (r.height() - 16);
+    drag(q, {q.x(), q.y() - 22}, 0);
+    check(R.clip("c4")->fic > .3 && same(R.clip("c3")->fic, R.clip("c4")->fic), "and the same bend (" + std::to_string(R.clip("c4")->fic) + ", " + std::to_string(R.clip("c3")->fic) + ")");
+  }
+  undo();
+  back("the fades");
+  R.S->setClipGain("c3", 4);
+  R.A->edited(true);
+  R.A->select({"c3", "c4"}, false);
+  {
+    const SkRect r = rect("c4");
+    const float y = ui::ArrTimeline::gainY(r, 0);
+    drag({r.centerX(), y}, {r.centerX(), ui::ArrTimeline::gainY(r, 5)}, 0);
+    const double g = R.clip("c4")->gain;
+    check(g > 3.5 && same(R.clip("c3")->gain, 6), "gain: both louder, one stops at its top (" + std::to_string(g) + ", " + std::to_string(R.clip("c3")->gain) + ")");
+    undo();
+    drag({r.centerX(), y}, {r.centerX(), ui::ArrTimeline::gainY(r, -6)}, 0);
+    check(R.clip("c4")->gain < -5 && std::fabs(R.clip("c3")->gain - R.clip("c4")->gain - 4) < .02, "the difference between them stays");
+    undo();
+  }
+  back("the gain");
+  {  // a repeated clip in the selection counts as one
+    song::Song::Repeats r;
+    R.S->openRepeats("m2", r);
+    R.S->layRepeats(r, 8, 16, false);
+    R.A->edited(true);
+    R.A->select({"c3", "m2"}, false);
+    q = edge("c3", true);
+    drag(q, {q.x() + 2 * beat, q.y()}, 0);
+    const auto ch = R.S->chainOf("m2");
+    check(same(len("c3"), 6) && ch.size() == 2 && same(R.clip(ch[0])->len, 5) && same(R.clip(ch[1])->start + R.clip(ch[1])->len, 18), "a repeated clip counts as one: its end moves by the same two beats");
+    undo();
+    undo();
+    check(song() == fresh, "undone");
+  }
+
+  // ---- 8: a crossfade pulled over the border
+  R.S->setClipEdges("c1", 0, 6, false);
+  R.S->moveClips({{"c3", 6, 0}}, false, false);
+  R.A->edited(true);
+  R.A->select({}, false);
+  R.settle();
+  const std::string touch = song();
+  auto over = [&] { return R.clip("c1")->start + len("c1") - R.clip("c3")->start; };
+  q = {rect("c1").right(), rect("c1").top() + 20};
+  R.at(PointerEvent::Move, q.x(), q.y());
+  R.shot("moves_border");
+  drag(q, {q.x() + beat, q.y()}, 0);
+  check(same(len("c1"), 7) && same(R.clip("c3")->start, 5) && same(R.clip("c3")->off, 1) && same(len("c3"), 5) && same(R.clip("c1")->fo, 2) && same(R.clip("c3")->fi, 2) && same(R.clip("c1")->foc, .5) && same(R.clip("c3")->fic, .5),
+        "pulled a beat to the side: both clips play a beat past the border and blend over two (" + std::to_string(len("c1")) + ", " + std::to_string(R.clip("c3")->start) + ")");
+  R.at(PointerEvent::Move, rect("c3").left() + 20, rect("c3").bottom() - 8);
+  R.shot("moves_crossfade");
+  const std::string blended = song();
+  auto on = [&](double b) { return SkPoint{R.A->timeline()->winRect().left() + (float)b * beat, rect("c1").bottom() - 8}; };
+  drag(on(5.6), on(4.6), 0);
+  check(same(over(), 2) && same(R.clip("c3")->start, 4) && same(R.clip("c3")->off, 0) && same(len("c3"), 6), "its middle moves the blend, as long as before");
+  undo();
+  drag(on(5.6), on(2.6), 0);
+  check(same(over(), 2) && same(R.clip("c3")->start, 4), "it stops where the second recording begins");
+  undo();
+  drag(on(7), on(6.5), 0);
+  check(same(over(), 1) && same(R.clip("c1")->fo, 1) && same(R.clip("c3")->start, 5.5), "an end makes it shorter on both sides");
+  undo();
+  check(song() == blended, "one undo step each");
+  {
+    const SkRect r = rect("c3");
+    const SkPoint m{on(6).x(), r.bottom() - float(clipfx::fadeShape(.5, .5, false)) * (r.height() - 16)};
+    drag(m, {m.x(), m.y() + 22}, 0);
+    check(R.clip("c1")->foc < .2 && same(R.clip("c1")->foc, R.clip("c3")->fic) && same(over(), 2), "its dot bends both fades (" + std::to_string(R.clip("c1")->foc) + ")");
+    undo();
+  }
+  drag(on(5), on(6.5), 0);
+  check(same(over(), 0) && R.clip("c1")->fo == 0 && R.clip("c3")->fi == 0 && song() == touch, "pulled together: the border as it was, no trace of the crossfade");
+  undo();
+  undo();
+  check(song() == touch, "undone");
+  // a double-click takes it away
+  q = {rect("c1").right(), rect("c1").top() + 20};
+  drag(q, {q.x() + beat, q.y()}, 0);
+  R.settle(.6);
+  q = on(5);
+  for (int n : {1, 2}) { R.at(PointerEvent::Move, q.x(), q.y()); R.at(PointerEvent::Down, q.x(), q.y(), 0, n); R.at(PointerEvent::Up, q.x(), q.y(), 0, n); }
+  R.settle(.2);
+  check(same(over(), 0) && same(len("c1"), 6), "a double-click on its end: no crossfade");
+  while (song() != fresh && R.S->canUndo()) undo();
+  // no sound past the border: c1 plays its whole recording, c3 starts at its beginning
+  R.S->setClipEdges("c3", 6, 6, false);
+  R.S->moveClips({{"c3", 8, 0}}, false, false);
+  R.A->edited(true);
+  R.settle();
+  const std::string full = song();
+  q = {rect("c1").right(), rect("c1").top() + 20};
+  drag(q, {q.x() + beat, q.y()}, 0);
+  check(song() == full, "without sound past the border nothing changes");
+  R.shot("moves_no_sound");
 }
 
 int main(int argc, char** argv) {
