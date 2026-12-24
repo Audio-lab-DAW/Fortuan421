@@ -1735,10 +1735,12 @@ void DevicePanel::build() {
       emit("og");
     };
   }
-  if (fRc) {  // the first 8 dials; the panel remembers whether it was open
+  if (fRc) {  // the first 8 dials, then the sliders if there is room; the panel remembers whether it was open
     fRcFirst = {RemotePage{"Page 1", {}}};
-    for (size_t i = 0; i < std::min<size_t>(8, fDials.size()); ++i) fRcFirst[0].s[i] = fDials[i].first;
-    if (fDials.empty()) fRcBtn->setHidden(true);
+    size_t at = 0;
+    for (auto& [k, d] : fDials) if (at < 8) fRcFirst[0].s[at++] = k;
+    for (auto& [k, sl] : fSliders) if (at < 8) fRcFirst[0].s[at++] = k;
+    if (!at) fRcBtn->setHidden(true);
     else std::tie(fRcOpen, fRcPage) = fHost->remotesView(fS.id);
   }
   if (fD.type == "sdly") buildDelay(side);
@@ -2095,6 +2097,7 @@ void DevicePanel::buildPen(View* top) {
     emit("drawn");
   });
   fPenReset->tip = "Forget what was drawn: the dials set the curve again";
+  if (fPic->inst()->modes) fHeadMore = 200;  // the kick's four buttons: its groups use the room under them
 }
 
 std::vector<ui::MenuItem> DevicePanel::pictureMenu() {

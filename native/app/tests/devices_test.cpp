@@ -546,7 +546,29 @@ int main(int argc, char** argv) {
       std::string bad;
       check(p->remoteDial(0) && p->picture()->hidden() && inside(p, p->winRect(), bad), tag + ": Remote Controls fit, 8 pages too " + bad);
       p->remoteDial(0)->setValue(0.8f, true);
-      check(p->dial(first) && std::fabs(p->dial(first)->value() - p->remoteDial(0)->value()) < 1e-5, tag + ": a remote turns the device's " + first);
+      const ui::ValueView* own = p->dial(first);
+      if (!own) own = p->slider(first);
+      check(own && std::fabs(own->value() - p->remoteDial(0)->value()) < 1e-5, tag + ": a remote turns the device's " + first);
+      {  // a value the layout made a one-line slider is remote-controlled like a dial (24 Dec 2026)
+        std::string dead;
+        int lines = 0;
+        for (auto& q : d.params) {
+          const ui::Slider* sl = p->slider(q.k);
+          if (!sl) continue;
+          ++lines;
+          auto one = p->state();
+          one.rc.assign(1, {"Lines", {}});
+          one.rc[0].s[0] = q.k;
+          p->setState(one);
+          r.settle(2);
+          ui::Dial* rd = p->remoteDial(0);
+          const float to = sl->value() > .5f ? 0.f : 1.f;
+          if (rd) rd->setValue(to, true);
+          sl = p->slider(q.k);
+          if (!rd || !sl || std::fabs(sl->value() - to) > 1e-5 || std::fabs(p->state().get(d, q.k) - q.fromNorm(to)) > 1e-3 * (q.hi - q.lo)) dead += " " + q.k;
+        }
+        if (lines) check(dead.empty(), tag + ": its " + std::to_string(lines) + " sliders answer a remote" + dead);
+      }
       if (d.type == "eq" || d.type == "comp") r.png(out + "/devices/" + tag + "-remotes.png", SkIRect::MakeXYWH(0, 0, 1200, 240));
     }
   }
@@ -614,6 +636,15 @@ int main(int argc, char** argv) {
         check(hp->remotes()[0].s[1] == "diff", "slider: a click maps a Remote Control to it");
       }
       r.root->removeChild(hp);
+      {
+        const DeviceDef* ld = cat.fx("limit");  // three dials and two sliders
+        auto* lp = r.root->add<DevicePanel>(*ld, DeviceState::fresh(*ld, "h3"), &host);
+        const auto pages = lp->remotes();
+        int onPage = 0;
+        for (auto& k : pages[0].s) onPage += !k.empty() && lp->slider(k);
+        check(onPage == 2 && lp->dial(pages[0].s[0]), "remotes: the first page holds the dials, then the sliders (" + std::to_string(onPage) + ")");
+        r.root->removeChild(lp);
+      }
       host.touch = oldTouch;
       host.knobMenu = oldMenu;
       host.remotesView = nullptr;
