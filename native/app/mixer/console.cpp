@@ -470,7 +470,7 @@ void MixerStrip::paintConsole(SkCanvas* c, const Ctx& x, Lit& lit) {
     const SkRect rail = fFader;
     const FaderLook* l = look();
     const float y0 = rail.bottom() - faderPos(1.0) * rail.height();
-    const bool small = rail.height() < 190, tiny = rail.height() < 64;  // small: 24 and 40 would stand on each other
+    const bool brief = rail.height() < 190, tiny = rail.height() < 64;  // brief: 24 and 40 would stand on each other
     const float numR = l ? rail.left() - 7 : rail.left() - 12;  // the numbers end here (the range line and the cap's end stand between them and the level)
     const bool nums = o.scale && !fShortMaster && !tiny && numR >= 13;
     if (!l) c->drawRect(SkRect::MakeLTRB(nums ? numR + 2 : 4, y0 - 0.5f, b.right() - 5, y0 + 0.5f), fillP(pageC(0xff30353f)));
@@ -489,7 +489,7 @@ void MixerStrip::paintConsole(SkCanvas* c, const Ctx& x, Lit& lit) {
     }
     struct Tick { double db; const char* t; };
     for (Tick k : {Tick{6, "+6"}, Tick{0, "0"}, Tick{-12, "12"}, Tick{-24, "24"}, Tick{-40, "40"}}) {
-      if (!nums || (small && k.db == -40)) continue;
+      if (!nums || (brief && k.db == -40)) continue;
       const float yy = rail.bottom() - faderPos(std::pow(10, k.db / 20)) * rail.height();
       drawTxt(c, x, k.t, numR - txtW(x, k.t, 7.5f, false, true), std::min(yy + 2.7f, rail.bottom()), 7.5f, pageC(k.db == 0 ? 0xff8a8e9b : 0xff666b79), 99, false, true);
     }

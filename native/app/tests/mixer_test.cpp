@@ -726,7 +726,7 @@ int main(int argc, char** argv) {
       ui::PicView* pp = s0->panPic();
       const int f0 = pp->frames;
       for (int i = 0; i < 60; ++i) frame();
-      check(pan->hidden() && !pp->hidden() && pp->kind() == ui::PicView::Stereo && pp->look().scope == kind && pp->look().small && pp->frames > f0,
+      check(pan->hidden() && !pp->hidden() && pp->kind() == ui::PicView::Stereo && pp->look().scope == kind && pp->look().inPan && pp->frames > f0,
             std::string(ui::PicView::scopeName(kind)) + " in the pan screens moves (" + std::to_string(pp->frames - f0) + " frames in a second)");
       shot(std::string("mixer-pan-") + ui::PicView::scopeId(kind));
     }
