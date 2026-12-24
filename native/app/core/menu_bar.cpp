@@ -252,6 +252,8 @@ const BarLine kBar[] = {
     item("Join Clips and Fill the Gaps", "clip.glue"),
     line(),
     item("Quantize (1/16)", "clip.quantize16"),
+    item("Make the Tempo Follow This Clip…", "clip.tempoFollow"),
+    item("Line Up with the Lead…", "clip.lineUp"),
     item("Create Fade or Crossfade", "clip.fade"),
     item("Delete Fades", "clip.fadesOff"),
     item("Crossfade Selected Clips", "clip.xfade"),

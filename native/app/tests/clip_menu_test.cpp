@@ -279,13 +279,13 @@ void testMenus(Rig& R) {
   R.menu("m1");
   if (R.app->ui().layers().empty()) { check(false, "a right-click on the clip opens its menu"); return; }
   sameList(labels(R.app->ui().layers().back()), {"Notes · MIDI clip", "[Rename]", "[Duplicate]", "[Split]", "[Mute]", "[Delete]", "Open in piano roll", "Make step sequencer clip",
-    "Chords from this clip → chord lane", "Duplicate as linked copy", "Link with its 1 copy", "Quantize notes (1/16)", "Transpose +1 octave", "Transpose −1 octave", "Join with the next clip", "Bounce to audio",
+    "Chords from this clip → chord lane", "Make the tempo follow this clip…", "Duplicate as linked copy", "Link with its 1 copy", "Quantize notes (1/16)", "Transpose +1 octave", "Transpose −1 octave", "Join with the next clip", "Bounce to audio",
     "Export as MIDI file…", "Pitch bend range: 2 semitones", "Copy", "Copy to the Clips view", "Cut", "Paste at playhead", "Automation editor…", "Show envelope"}, "the MIDI clip's menu has every old entry in the old order");
   R.shot("menu_midi");
   R.A->select({"c1"}, false);
   R.menu("c1");
   sameList(labels(R.app->ui().layers().back()), {"Loop · audio clip", "[Rename]", "[Duplicate]", "[Split]", "[Mute]", "[Delete]", "Chords from this clip → chord lane", "Duplicate as linked copy",
-    "Warp", "Warp markers and quantize", "Split into stems…", "Convert to MIDI…", "Slice…", "Find similar samples", "Edit audio", "Consolidate", "Bounce in place", "Pitch on the clip", "Normalize", "Reverse",
+    "Warp", "Warp markers and quantize", "Make the tempo follow this clip…", "Line up with the lead…", "Split into stems…", "Convert to MIDI…", "Slice…", "Find similar samples", "Edit audio", "Consolidate", "Bounce in place", "Pitch on the clip", "Normalize", "Reverse",
     "Remove fades", "Crossfade with next clip", "Crossfade (linear)", "Join with the next clip", "Reset clip gain", "Copy", "Copy to the Clips view", "Cut", "Paste at playhead", "Automation editor…", "Show envelope"},
     "the audio clip's menu has every old entry in the old order");
   R.shot("menu_audio");
@@ -1949,6 +1949,8 @@ void testSlip(Rig& R) {
   check(!link.empty() && R.S->tracks[2].clips.size() == 3, "Shift+Cmd / Ctrl-drag makes a linked copy");
 }
 
+#include "timing_checks.h"
+
 int main(int argc, char** argv) {
   gOut = "clip-menu-out";
   std::string only;  // dock: just the clip devices in the dock
@@ -1988,9 +1990,10 @@ int main(int argc, char** argv) {
     if (only.empty() || only == "stretch") testStretch(R);
     if (only.empty() || only == "slip") testSlip(R);
     if (only.empty() || only == "slices") testLongSlices(R);
+    if (only.empty() || only == "timing") { testFollow(R); testLineUp(R); }
     if (only == "join") testJoin(R);
     else if (only == "warp") { testWarpTools(R); testWarpLive(R); }
-    else if (only != "generate" && only != "slices" && only != "stretch" && only != "slip") testDock(R);
+    else if (only != "generate" && only != "slices" && only != "stretch" && only != "slip" && only != "timing") testDock(R);
     if (only.empty() || only == "generate") testGenerate(R);
   }
   std::printf("%d checks, %d failed\n", gChecks, gFails);
