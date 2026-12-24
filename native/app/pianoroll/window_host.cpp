@@ -24,7 +24,7 @@
 #include "core/ui/win_tab.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
-#include "include/pathops/SkPathOps.h"
+#include "include/core/SkPathBuilder.h"
 #include "include/effects/SkGradientShader.h"
 #include "pianoroll/piano_roll.h"
 #include "core/ui/materials.h"
@@ -304,9 +304,26 @@ void PianoRoll::clipLine(SkCanvas* c) const {
   if (clips) c->clipRect(area());
   constexpr float r = NoteBar::kFootCorner;
   const SkRect all = SkRect::MakeLTRB(n.left() + PrCanvas::KEYW, n.top(), n.right(), f.bottom()).makeInset(0.75f, 0.75f), foot = f.makeInset(0.75f, 0.75f);
-  SkPath line = SkPath::RRect(SkRRect::MakeRectXY(all, r, r));
-  if (foot.left() < all.left() - 0.5f || foot.right() > all.right() + 0.5f)  // the tools reach past a short clip
-    if (auto both = Op(line, SkPath::RRect(SkRRect::MakeRectXY(foot, r, r)), kUnion_SkPathOp)) line = *both;
+  // Clockwise from the top left. The tools can reach past a short clip on either side: the line steps out over them.
+  // Written by hand: the web build's Skia has no path operations (SkPathOps).
+  const float outL = std::max(0.f, all.left() - foot.left()), outR = std::max(0.f, foot.right() - all.right());
+  const float L = all.left() - outL, R = all.right() + outR, T = all.top(), B = all.bottom(), F = foot.top();
+  SkPathBuilder p;
+  p.moveTo(all.left() + r, T);
+  p.arcTo({all.right(), T}, {all.right(), F}, r);
+  if (outR > 0.5f) {
+    p.lineTo(all.right(), F);
+    p.arcTo({R, F}, {R, B}, std::min(r, outR));
+  }
+  p.arcTo({R, B}, {L, B}, r);
+  p.arcTo({L, B}, {L, F}, r);
+  if (outL > 0.5f) {
+    p.arcTo({L, F}, {all.left(), F}, std::min(r, outL));
+    p.lineTo(all.left(), F);
+  }
+  p.arcTo({all.left(), T}, {all.left() + r, T}, r);
+  p.close();
+  const SkPath line = p.detach();
   c->drawPath(line, edgeP(mix(color, pageC(0xffffffff), 0.45f), 1.5f));  // the name strip's own colour
   c->restore();
 }
