@@ -621,8 +621,9 @@ inline void mixerCompareChecks(MixRig& R) {
       check(M->rivalName(b) == std::to_string(b + 1), "a channel is named by its number (\"" + M->rivalName(b) + "\")");
       R.shot("mixer-clash-marks");
       auto mark = [&](int t) { const SkRect w = st(t)->winRect(), r = st(t)->clashMarkRect(); return SkRect::MakeXYWH(w.left() + r.left(), w.top() + r.top(), r.width(), r.height()); };
+      // a small digit: 11 full red pixels with the fonts of Linux and Windows, 5 or 6 with the thinner one of some Macs
       const int ra = reds(mark(a)), rb = reds(mark(b)), rc = reds(mark(c));
-      check(ra > 6 && rb > 6 && rc == 0, "the Wave pictures of the two carry the other's number in red at the upper right, the third none (" + std::to_string(ra) + ", " + std::to_string(rb) + ", " + std::to_string(rc) + " red pixels)");
+      check(ra > 3 && rb > 3 && rc == 0, "the Wave pictures of the two carry the other's number in red at the upper right, the third none (" + std::to_string(ra) + ", " + std::to_string(rb) + ", " + std::to_string(rc) + " red pixels)");
       // the switch: under the picture menu's left half
       ui::View* menu = M->openPictures(-2, {300, 120});
       R.settle(0.2);

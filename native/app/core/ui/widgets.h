@@ -32,6 +32,8 @@ class Label : public View {
   Label& lines(int n) { fMax = n; fP.reset(); relayout(); return *this; }
   // task CTX: never wraps (names, values, button and menu text): one line, and an ellipsis only when there is no room at all
   Label& oneLine() { return lines(1); }
+  // one line that has to be read whole (a dial's number): where it misses a little room it is set smaller, down to 80 %
+  Label& snug() { fSnug = true; return lines(1); }
   int lineCount() const;     // lines of the last layout (tests)
   bool cut() const;          // the last layout ended in an ellipsis (tests)
   SkSize measure(float maxW, bool, float, bool) override;
@@ -48,7 +50,7 @@ class Label : public View {
   int fSize, fWeight, fAlign = 0, fMax = 0;
   Role fRole;
   SkColor fColor = 0;
-  bool fMono = false, fTable = false;
+  bool fMono = false, fTable = false, fSnug = false;
   std::unique_ptr<skia::textlayout::Paragraph> fP;
   float fPW = -1;  // the width fP was laid out with
 };

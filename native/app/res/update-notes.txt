@@ -5,6 +5,8 @@ v1.850 The Arpeggiator's picture shows the notes it plays.
 v1.850 12 new Phase Rotate presets.
 v1.850 LFO Shaper, Multi Shaper and Step FX show in the Mixer what they do right now, like the other effects.
 v1.850 An opened channel in the Mixer shows all of its effects: scroll with the wheel when there are more than fit.
+v1.850 The Volume Shaper can start from the notes or hits of another track, and shape only the bands you click.
+v1.850 The pictures of Volume Shaper, LFO Shaper, Multi Shaper, Step FX and Tape Stop show where the song is.
 v1.849 The Mixer has a Stage view: every channel stands in a room where you hear it from. Drag a sound to move it, and its pan and volume follow.
 v1.849 Switch Space on to put the song into a booth, studio, club, hall, church or the open air, with four kinds of walls, for speakers or headphones.
 v1.849 Draw a path or record a move, and a sound travels through the room while the song plays.

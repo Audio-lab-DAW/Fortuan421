@@ -612,6 +612,28 @@ int main(int argc, char** argv) {
           r.png(out + "/devices/" + tag + (t ? "-tab" + std::to_string(t + 1) : "") + ".png",
                 SkIRect::MakeXYWH(0, 0, std::min(1600, (int)box.right() + 10), 240));
       }
+      {  // no dial cuts its number short, wherever it stands
+        std::string cut;
+        std::function<void(View*)> go = [&](View* v) {
+          if (v->hidden()) return;
+          if (v->describe().rfind("dial", 0) == 0 && !v->children().empty()) {
+            const ui::Label* said = v->children()[0]->asLabel();
+            const std::string name = " " + (said ? said->text() : "?") + " (";
+            for (auto& k : v->children())
+              if (const ui::Label* l = k->asLabel(); l && !k->hidden() && l->cut() && cut.find(name) == std::string::npos) cut += name + l->text() + ", " + std::to_string((int)k->bounds().width()) + " wide)";
+          } else for (auto& k : v->children()) go(k.get());
+        };
+        const DeviceState was = p->state();
+        for (int i = 0; i <= 8; ++i) {
+          DeviceState s = was;
+          for (auto& q : d.params) s.v[q.k] = q.fromNorm(i / 8.f);
+          p->setState(s);
+          for (int t = 0; t < p->tabCount(); ++t) { p->selectTab(t); r.settle(1); go(p); }
+        }
+        p->setState(was);
+        if (!cut.empty()) std::printf("     %s cuts%s\n", tag.c_str(), cut.c_str());
+        check(cut.empty(), tag + ": every dial shows its whole number");
+      }
       p->selectTab(0);
       check(ok, tag + ": every tab fits inside the panel");
       check(box.width() < 1500, tag + ": panel width " + std::to_string((int)box.width()));
