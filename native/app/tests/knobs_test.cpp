@@ -500,8 +500,9 @@ int main(int argc, char** argv) {
       { song::Song s; fresh(s); s.setSpace("on", Value::boolean(true)); s.movePlace(1, 2.5, 2.5, 0, false); both(s, L, R);
         const double all = std::sqrt((rms(L, 1, 7) * rms(L, 1, 7) + rms(R, 1, 7) * rms(R, 1, 7)) / (rms(L0, 1, 7) * rms(L0, 1, 7) + rms(R0, 1, 7) * rms(R0, 1, 7)));
         check(rms(R, 1, 7) > 1.5 * rms(L, 1, 7) && has(answer, "\"autoMissing\":[]"), "Stage: a sound placed to the right is heard on the right (" + std::to_string(rms(R, 1, 7) / std::max(1e-9, rms(L, 1, 7))) + ")");
-        // (the saw is wide stereo: half way to one side it has folded a little, so a little under 1)
-        check(all > 0.8 && all < 1.25, "Stage: in the room the song is as loud as without it (" + std::to_string(all) + ")"); }
+        // (one held note of six partials: each meets a peak or a gap of the echoes, so a little more or less than 1;
+        // native/tests/stage_check.cpp measures the loudness itself, with noise, to 1.5 dB)
+        check(all > 0.7 && all < 1.4, "Stage: in the room the song is as loud as without it (" + std::to_string(all) + ")"); }
       { song::Song s; fresh(s); s.setSpace("on", Value::boolean(true)); s.movePlace(1, 0, 2, 0, false);
         std::vector<song::Pt> sweep(2);
         sweep[0].b = 0; sweep[0].v = 0.25; sweep[1].b = 8; sweep[1].v = 0.75;

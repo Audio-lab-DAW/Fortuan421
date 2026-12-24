@@ -28,7 +28,7 @@ constexpr double kLateDb = -7.0;       // the tail (the same: the room's first 3
 // how much of a sound goes sideways and backwards at low, mid, high: 1 - k + k cos(angle); 0 = the same everywhere
 constexpr double kDirK[3] = {0.25, 0.5, 0.62};
 // echoes that would colour the sound (see Placer::aim): how much of such an echo is scattered at most, and how soon is "soon"
-constexpr double kCombShare = 0.65, kCombTime = 0.006;
+constexpr double kCombShare = 0.65, kCombTime = 0.006, kLowTame = 0.8;
 
 // The direct sound's deepest lows stay whole from here down (a gentle shelf, fitted so that with the ring's and the
 // echoes' steeper low cuts the octaves from 31 to 250 Hz come out as loud as they went in).
@@ -404,8 +404,8 @@ struct Placer {
     // scatter of each ear; and on headphones the sound for the ears' filters
     Mirror m0, m1, m2, md, bus[2], mm;
     float hpZ = 0, hp2Z = 0, lp1Z = 0, lp2Z = 0, hpK = 0, subK = 0, k1 = 0, k2 = 0;
-    // for the lows' balance (aim): the echoes' low cut at 100, 200, 300 and 400 Hz, as complex numbers
-    static constexpr int kProbe = 4; static constexpr double kProbeHz = 100.0;
+    // for the lows' balance (aim): the echoes' low cut at 100, 125 ... 400 Hz, as complex numbers
+    static constexpr int kProbe = 13; static constexpr double kProbeHz = 100.0, kProbeStep = 25.0;
     double heRe[kProbe] = {}, heIm[kProbe] = {};
     struct Tap { int d = 0; float c0 = 0, c1 = 0, c2 = 0, cs = 0; bool on() const { return c0 != 0 || c1 != 0 || c2 != 0 || cs != 0; } };
     Tap now[kMaxImages][2], nxt[kMaxImages][2]; int nImg = 0;
@@ -421,6 +421,7 @@ struct Placer {
     double late = 0;        // how much of this sound's output the tail gets (the engine's send level)
     double direct = 1;      // the direct sound's gain
     double early = 0, lateE = 0;   // the first echoes' and the tail's energy against the direct sound
+    double early3[3] = {0, 0, 0};  // the echoes' at low, mid, high (the lows' can be below 0: echoes that take away)
     float ramp[kChunk]; int rampN = 0;
     double headNorm[3] = {1, 1, 1};
 
@@ -432,7 +433,7 @@ struct Placer {
         mm.init((int)(0.004 * sr) + EarPair::kTaps + kChunk + 16);
         hpK = (float)(1 - std::exp(-2 * kPi * kEchoCut / sr));
         for (int k = 0; k < kProbe; k++) {      // (j f / (j f + fc)) squared
-            const double q = kProbeHz * (k + 1) / kEchoCut, re = q * q / (1 + q * q), im = q / (1 + q * q);
+            const double q = (kProbeHz + kProbeStep * k) / kEchoCut, re = q * q / (1 + q * q), im = q / (1 + q * q);
             heRe[k] = re * re - im * im; heIm[k] = 2 * re * im;
         }
         subK = (float)(1 - std::exp(-2 * kPi * kSubF / sr)); k1 = (float)(1 - std::exp(-2 * kPi * kF1 / sr)); k2 = (float)(1 - std::exp(-2 * kPi * kF2 / sr));
@@ -507,9 +508,20 @@ struct Placer {
         Image img[kMaxImages]; nImg = rm.images(p, kMaxOrder, img);
         const double A = dbAmp(kEarlyDb + rm.mixDb + cur.roomAmtDb + cur.amtDb);
         double eEr3[3] = {0, 0, 0};
-        double sumRe[kProbe], sumIm[kProbe], pow3[kProbe];   // the lows: the sound and its echoes as waves, at the probe frequencies
-        for (int k = 0; k < kProbe; k++) { sumRe[k] = 1; sumIm[k] = 0; pow3[k] = 0; }
-        struct Raw { double spec[3], scat, tau; Vec v; bool on; } raw[kMaxImages];
+        // the lows: the sound and its echoes as waves in each channel (or ear), at the probe frequencies; the direct sound
+        // is there with its channel's level (and on headphones the far ear's delay)
+        double sumRe[2][kProbe], sumIm[2][kProbe], powLate = 0, dE[2], dDl[2] = {0, 0};
+        {
+            const double px = p.x / r;
+            if (!cur.headphones) { const double ang = (px + 1) * kPi / 4; dE[0] = 1.41421356 * std::cos(ang); dE[1] = 1.41421356 * std::sin(ang); }
+            else {
+                const double th = std::asin(std::max(-1.0, std::min(1.0, px))), itd = kHead / kSpeed * (std::fabs(th) + std::sin(std::fabs(th)));
+                dE[0] = ballGain(std::acos(std::max(-1.0, std::min(1.0, -px))), 0) * headNorm[0]; dE[1] = ballGain(std::acos(std::max(-1.0, std::min(1.0, px))), 0) * headNorm[0];
+                dDl[0] = px > 0 ? itd : 0; dDl[1] = px < 0 ? itd : 0;
+            }
+            for (int e = 0; e < 2; e++) for (int k = 0; k < kProbe; k++) { sumRe[e][k] = dE[e]; sumIm[e][k] = 0; }
+        }
+        struct Raw { double spec[3], scat, tau, eg[2][3], dl[2]; Vec v; bool on; } raw[kMaxImages];
         for (int i = 0; i < nImg; i++) {
             const Image& im = img[i]; Raw& q = raw[i];
             q.tau = (im.dist - r) / kSpeed; const double win = window(q.tau);
@@ -536,57 +548,70 @@ struct Placer {
                 const double keepAmp = 1 - kCombShare * same * soon;
                 double moved = 0;
                 for (int b = 1; b < 3; b++) { if (b == 1) moved = q.spec[b] * q.spec[b] * (1 - keepAmp * keepAmp); q.spec[b] *= keepAmp; }
-                q.spec[0] *= keepAmp;
                 q.scat = std::sqrt(q.scat * q.scat + moved);
+                // The lows cannot be scattered (long waves do not see a rough wall). But an echo within a few
+                // milliseconds, from whichever side, digs wide holes into the lows of the sound (a wall 15 cm behind it:
+                // 6 dB at 280 Hz), which is heard as a hollow tone, not as a room. Such echoes keep little of their
+                // lows; from 10 ms on, where the holes are too narrow to hear as a colour, they keep them.
+                q.spec[0] *= 1 - kLowTame * std::exp(-q.tau / kCombTime);
+            }
+            // how each channel (or ear) gets it
+            if (!cur.headphones) {
+                // two channels as a pair of microphones a hand apart would hear it: level by direction, the far one a touch later
+                const double ang = (q.v.x + 1) * kPi / 4, rear = std::max(0.0, -q.v.y);
+                const double g[2] = {1.41421356 * std::cos(ang), 1.41421356 * std::sin(ang)};
+                for (int e = 0; e < 2; e++) { q.eg[e][0] = g[e]; q.eg[e][1] = g[e] * (1 - 0.12 * rear); q.eg[e][2] = g[e] * (1 - 0.30 * rear); }
+                q.dl[0] = q.tau + kPairGap * std::max(0.0, q.v.x); q.dl[1] = q.tau + kPairGap * std::max(0.0, -q.v.x);
+            } else {
+                // two ears on a ball: the far ear later (Woodworth) and duller (Brown and Duda)
+                const double th = std::asin(std::max(-1.0, std::min(1.0, q.v.x))), itd = kHead / kSpeed * (std::fabs(th) + std::sin(std::fabs(th)));
+                const double toEar[2] = {std::acos(std::max(-1.0, std::min(1.0, -q.v.x))), std::acos(std::max(-1.0, std::min(1.0, q.v.x)))};
+                for (int e = 0; e < 2; e++) for (int b = 0; b < 3; b++) q.eg[e][b] = ballGain(toEar[e], b) * headNorm[b];
+                q.dl[0] = q.tau + (q.v.x > 0 ? itd : 0); q.dl[1] = q.tau + (q.v.x < 0 ? itd : 0);
             }
             // The lows. An echo that follows the sound within a few milliseconds does not just add its power there: its
             // waves still line up with the sound's own and with the other early echoes (the floor under a far sound
             // lifts it around 200 Hz, a floor 2 m under a near one takes some away). So the early ones are added as
-            // waves, at 100, 200, 300 and 400 Hz, and the later ones as power.
-            if (q.tau < 0.012) {
-                const double th = 2 * kPi * kProbeHz * q.tau, c1 = std::cos(th), s1 = std::sin(th); double c = 1, sn = 0;
-                for (int k = 0; k < kProbe; k++) {
-                    const double cn = c * c1 - sn * s1; sn = sn * c1 + c * s1; c = cn;       // cos and sin of (k + 1) th
-                    // He e^(-j (k+1) th) = (heRe + j heIm)(c - j sn)
-                    sumRe[k] += q.spec[0] * (heRe[k] * c + heIm[k] * sn); sumIm[k] += q.spec[0] * (heIm[k] * c - heRe[k] * sn);
-                }
-            } else for (int k = 0; k < kProbe; k++) pow3[k] += q.spec[0] * q.spec[0] * (heRe[k] * heRe[k] + heIm[k] * heIm[k]);
+            // waves, in each channel, at thirteen frequencies from 100 to 400 Hz, and the later ones as power.
+            for (int e = 0; e < 2; e++) {
+                const double g = q.spec[0] * q.eg[e][0];
+                if (q.tau < 0.012) {
+                    // the echo's turn at the first probe frequency, and by how much it turns on from one to the next
+                    const double t = q.dl[e] - dDl[e], th0 = 2 * kPi * kProbeHz * t, th1 = 2 * kPi * kProbeStep * t;
+                    const double c1 = std::cos(th1), s1 = std::sin(th1); double c = std::cos(th0), sn = std::sin(th0);
+                    for (int k = 0; k < kProbe; k++) {
+                        // He e^(-j th) = (heRe + j heIm)(c - j sn)
+                        sumRe[e][k] += g * (heRe[k] * c + heIm[k] * sn); sumIm[e][k] += g * (heIm[k] * c - heRe[k] * sn);
+                        const double cn = c * c1 - sn * s1; sn = sn * c1 + c * s1; c = cn;
+                    }
+                } else for (int k = 0; k < kProbe; k++) powLate += g * g * (heRe[k] * heRe[k] + heIm[k] * heIm[k]);
+            }
             eEr3[1] += q.spec[1] * q.spec[1] + q.scat * q.scat;
             eEr3[2] += q.spec[2] * q.spec[2] + q.scat * q.scat;
         }
         // Loudness and tone: the direct sound, the echoes and the tail together are as loud as the sound was, at low, mid
         // and high each. The ring gets `late` of what this sound puts out (the engine's send), so of a band's output
         // (1 + its echoes) it adds eLate / (1 + the mids' echoes) on top. Below 100 Hz there is no room: whole.
-        { double m = 0; for (int k = 0; k < kProbe; k++) m += sumRe[k] * sumRe[k] + sumIm[k] * sumIm[k] + pow3[k]; eEr3[0] = m / kProbe - 1; }
+        {
+            double m = powLate; for (int e = 0; e < 2; e++) for (int k = 0; k < kProbe; k++) m += sumRe[e][k] * sumRe[e][k] + sumIm[e][k] * sumIm[e][k];
+            eEr3[0] = m / (kProbe * (dE[0] * dE[0] + dE[1] * dE[1])) - 1;
+        }
         const double amt = dbAmp(cur.roomAmtDb + cur.amtDb), eEr = eEr3[1], eLate = plan.energy * amt * amt * r * r;
         double D3[3];
         for (int b = 0; b < 3; b++) D3[b] = 1 / std::sqrt(std::max(0.25, 1 + eEr3[b]) * (1 + plan.energy3[b] * amt * amt * r * r / (1 + eEr)));
         const double D = D3[1];
         // what a sound's left and right do not share has no echoes of its own: it gives up only what the ring adds to it
         const double Dside = 1 / std::sqrt(1 + eLate / (1 + eEr));
-        direct = D; early = eEr; lateE = eLate;
+        direct = D; early = eEr; lateE = eLate; for (int b = 0; b < 3; b++) early3[b] = eEr3[b];
         late = rm.open ? 0 : r * dbAmp(cur.amtDb) / std::sqrt(1 + eEr);
         for (int i = 0; i < kMaxImages; i++) {
             Tap* t = nxt[i];
             if (i >= nImg || !raw[i].on) { t[0] = Tap(); t[1] = Tap(); t[0].d = now[i][0].d; t[1].d = now[i][1].d; continue; }
-            const Raw& q = raw[i]; double eg[2][3], dl[2];
-            if (!cur.headphones) {
-                // two channels as a pair of microphones a hand apart would hear it: level by direction, the far one a touch later
-                const double ang = (q.v.x + 1) * kPi / 4, rear = std::max(0.0, -q.v.y);
-                const double g[2] = {1.41421356 * std::cos(ang), 1.41421356 * std::sin(ang)};
-                for (int e = 0; e < 2; e++) { eg[e][0] = g[e]; eg[e][1] = g[e] * (1 - 0.12 * rear); eg[e][2] = g[e] * (1 - 0.30 * rear); }
-                dl[0] = q.tau + kPairGap * std::max(0.0, q.v.x); dl[1] = q.tau + kPairGap * std::max(0.0, -q.v.x);
-            } else {
-                // two ears on a ball: the far ear later (Woodworth) and duller (Brown and Duda)
-                const double th = std::asin(std::max(-1.0, std::min(1.0, q.v.x))), itd = kHead / kSpeed * (std::fabs(th) + std::sin(std::fabs(th)));
-                const double toEar[2] = {std::acos(std::max(-1.0, std::min(1.0, -q.v.x))), std::acos(std::max(-1.0, std::min(1.0, q.v.x)))};
-                for (int e = 0; e < 2; e++) for (int b = 0; b < 3; b++) eg[e][b] = ballGain(toEar[e], b) * headNorm[b];
-                dl[0] = q.tau + (q.v.x > 0 ? itd : 0); dl[1] = q.tau + (q.v.x < 0 ? itd : 0);
-            }
+            const Raw& q = raw[i];
             for (int e = 0; e < 2; e++) {
-                const double gl = D3[0] * q.spec[0] * eg[e][0], gm = D * q.spec[1] * eg[e][1], gh = D3[2] * q.spec[2] * eg[e][2];
-                t[e].d = std::max(0, std::min(m0.size - 2 * kChunk, (int)std::lround(dl[e] * sr)));
-                t[e].c0 = (float)gh; t[e].c2 = (float)(gm - gh); t[e].c1 = (float)(gl - gm); t[e].cs = (float)(D * q.scat * eg[e][1]);
+                const double gl = D3[0] * q.spec[0] * q.eg[e][0], gm = D * q.spec[1] * q.eg[e][1], gh = D3[2] * q.spec[2] * q.eg[e][2];
+                t[e].d = std::max(0, std::min(m0.size - 2 * kChunk, (int)std::lround(q.dl[e] * sr)));
+                t[e].c0 = (float)gh; t[e].c2 = (float)(gm - gh); t[e].c1 = (float)(gl - gm); t[e].cs = (float)(D * q.scat * q.eg[e][1]);
                 if (std::fabs(gl) + std::fabs(gm) + std::fabs(gh) + std::fabs(t[e].cs) < 2e-5) { t[e].c0 = t[e].c1 = t[e].c2 = t[e].cs = 0; }
             }
         }

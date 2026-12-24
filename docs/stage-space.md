@@ -17,9 +17,20 @@ A placed sound is heard three ways at once, as in a real room:
    the sound stands. Up to 62 of them per sound.
 3. **The room's ring**, one for the whole song: every placed sound feeds it, the further away the more.
 
-The three are balanced so that a sound is **as loud in the room as it was without it**. The fader stays the level.
-Moving a sound away makes it more distant (less direct, more room), not quieter. The Mixer's "Fader moves it" is a
-choice of the view (it moves the fader when you move the sound); the engine never changes a level for distance.
+The three are balanced so that a sound is **as loud in the room as it was without it, and keeps its tone**: its lows,
+its mids and its highs each come out as loud as they went in. The fader stays the level. Moving a sound away makes it
+more distant (less direct, more room), not quieter and not duller. The Mixer's "Fader moves it" is a choice of the view
+(it moves the fader when you move the sound); the engine never changes a level for distance.
+
+**The bass is left alone.** Below about 100 Hz a sound goes straight to the listener, whole: no echo and no ring is
+added there, wherever the sound stands. A kick and a bass line stay as tight and as loud as they were. The echoes begin
+at 180 Hz, the ring at 100 Hz, and no wall material lets the lows ring more than 1.25 times as long as the mids (bare
+concrete and curtains would, by their tables, boom two to three times as long; a room music is made in has bass traps).
+
+**A wide stereo sound** keeps its whole width in the middle. Towards one side its width closes with the cosine of the
+angle, until far to one side it is a point there. What its left and right had in common keeps its loudness exactly;
+the part they did not share folds with the width, so a sound whose two sides have nothing in common is up to 3 dB
+quieter far to one side (as under any pan). `t.sp.w` narrows a sound on purpose.
 
 ## The song
 
@@ -76,8 +87,10 @@ The song model writes the room into the scene (native/model/scene.h); nothing el
   `stage` device works it out from where the sound stands, and the bus graph reads it every block
   (`BusGraph::stageLevel`).
 - All settings are numbers, so a move, another room, other walls or the switch to headphones are live values: no
-  graph is rebuilt, nothing is cut off. Another room shape or the output switch fades the old out and the new in
-  (12 ms each way for a sound, 30 ms for the ring); walls, tail length, amounts and places change in what rings.
+  graph is rebuilt, nothing is cut off, and **nothing changes in a step**. A place glides. Other walls, another tail
+  length or amount fade over in what rings (about 20 ms; a slider that is dragged is a row of such fades). Another
+  room, size or the switch between speakers and headphones fades a sound out and in again (12 ms each way, an S
+  curve) and lets the ring run out in 30 ms and fill again softly, as if the sound had just begun in the new room.
 - A lane on a place is a lane on the `stage` device's `x`, `y` or `z`.
 - Freeze, Bounce and a clip rendered on its own are made **without** the room; the recording is placed again when it
   plays in the song. An export of the song and its stems are with the room.
@@ -107,7 +120,15 @@ sparse filter of a few taps of random sign per ear ("velvet noise", Karjalainen 
 like a rough wall, not like a second echo. An echo that arrives within a few milliseconds from the same side as the
 sound itself (the floor between a far sound and the listener, a wall right behind a sound) would only colour it like a
 comb; a good room has diffusers at those spots, and so most of such an echo is scattered here. The echoes stop where
-the ring takes over, with a smooth hand-over.
+the ring takes over, with a smooth hand-over. Echoes have no bass (12 dB an octave below 180 Hz): on two loudspeakers
+the lows of an early echo cannot be heard as space, only as a colouring of the bass.
+
+**Loudness and tone kept.** For where a sound stands, the engine adds up what the room will add: the echoes' power and
+the ring's, at low, middle and high frequencies each. In the lows the first echoes are added as waves, not as power,
+because within a few milliseconds they still line up with the sound itself (the floor under a far sound lifts it around
+200 Hz, a floor 2 m under a near one takes some away). The direct sound is then turned down by just that much in each of
+the three bands (three gentle first-order shelves, no delay), and its deepest lows not at all. What a wide sound's left
+and right do not share has no echoes; it gives up only what the ring adds to it.
 
 **The ring** is a feedback delay network (Gerzon 1971; Stautner and Puckette 1982; Jot and Chaigne 1991) of 32 delay
 lines, 16 on each side, mixed by a Hadamard matrix, and fed through a lossless diffuser of four steps on each side, so
@@ -117,8 +138,8 @@ time at low, middle and high frequencies (after Jot; with the accurate shelf des
 one low pass does the air's part, which grows with the square of the frequency. The ring has no lows under 100 Hz (they
 would only blur the bass), is fed in stereo, and on headphones its lows are the same in both ears, as at a real head.
 
-**Speakers** is the default. The direct sound is placed by level alone and never delayed or filtered beyond the air,
-so the mix folds to mono without combing. Echoes reach the two channels as a pair of microphones a hand apart would
+**Speakers** is the default. The direct sound is placed by level alone and never delayed; beyond the air's loss it
+passes only the gentle shelves that keep its tone, the same on both channels, so the mix folds to mono without combing. Echoes reach the two channels as a pair of microphones a hand apart would
 hear them: level by direction, the far channel up to half a millisecond later.
 
 **Headphones.** The direct sound goes through a pair of short filters made from **measured ears**: the MIT KEMAR
@@ -145,7 +166,7 @@ moved a sound while it was silent is not heard as a slide: the next note comes f
 ## Measured (48 kHz, the check programs and analysis scripts of the build)
 
 - **Ring times** (middle frequencies, wooden walls): booth 0.18 s, studio 0.40 s, club 0.60 s, hall 1.63 s,
-  church 2.78 s; church with concrete walls 5.4 s (7 s at 125 Hz); booth with curtains 0.08 s.
+  church 2.78 s; church with concrete walls 5.4 s (7 s at 125 Hz); booth with curtains 0.08 s (0.12 s at 125 Hz).
 - The ring made by the network against those numbers, octave by octave: studio 0.38 to 0.46 s where the room says 0.39
   to 0.46; hall 1.51 to 1.71 s (1.15 s at 8 kHz, the room says 1.10); church with concrete 7.0 / 6.5 / 6.2 / 5.4 / 4.1 /
   2.4 / 1.3 s where the room says 7.05 / 6.56 / 6.23 / 5.43 / 4.16 / 2.45 / 1.2.
@@ -153,25 +174,46 @@ moved a sound while it was silent is not heard as a slide: the next note comes f
   no likeness between left and right, and its spectrum has the peaks of noise and no more (church: the loudest 0.1 % of
   frequencies 9.1 to 9.4 dB over the average, noise itself 8.4): no ringing notes, no metallic colour. The same at 44.1
   and 96 kHz.
-- **Loudness kept**: a sound at 2 m in front, with the room against without: -0.14 dB. Direct sound then -0.2 to -0.7 dB,
-  echoes -9 to -15 dB, ring -12 to -18 dB under it, by room. Clarity (C50) 17 to 22 dB there; 11.6 dB in a studio
-  corner, 6.5 dB at 10 m in the hall, 4.3 dB at 12 m in the church: near is clear, far is distant, as it should be.
-- **Tone**: the first 60 ms of a placed sound (direct and echoes) stay within 0.6 to 1.2 dB of flat in thirds of an
-  octave; the worst comb dip anywhere in a room is 4 dB (a far corner).
+- **Loudness kept**: noise 2 to 3 m in front, with the room against without: -0.1 dB in the studio, -0.2 in the hall,
+  -0.3 in the church with concrete walls. Direct sound then -0.2 to -0.7 dB, echoes -9 to -15 dB, ring -12 to -18 dB
+  under it, by room. Clarity (C50) 17 to 22 dB there; 11.6 dB in a studio corner, 6.5 dB at 10 m in the hall, 4.3 dB at
+  12 m in the church: near is clear, far is distant, as it should be.
+- **Tone kept**: noise through the room at 12 places in five rooms, each octave from 31 Hz to 16 kHz against the same
+  octave without the room. At 2 to 3 m in front every octave is within 0.4 dB in every room. In the studio every
+  octave is within 0.5 dB at every place, also right at a wall. Over all places the octaves from 31 Hz to 4 kHz stay
+  within 0.8 dB, but for a sound 8 to 12 m away in the church (up to 1.3 dB around 250 Hz); far sounds there lose up
+  to 1.7 dB from 8 kHz up, to the air and the dark ring, as they would.
+- **Real instruments** (a kick, a bass, a hat, a clap, a pluck, a pad and a bell of the app, each alone, loudness
+  after ITU-R BS.1770, at five places in the studio, the hall and the church): kick and bass within 0.3 dB at every
+  place in the studio and the hall and within 0.5 dB in the church. The other mono sounds within 1 dB at most places;
+  a hat behind the listener loses 1.2 to 1.5 dB (the highs from behind, by design), and a bell of few pure notes up to
+  1.9 dB right at a wall (single notes fall into the gap an echo leaves, as in any room). The wide pad (its two sides
+  0.43 alike) loses up to 1.9 dB far to one side, see above.
+- **A placed sound without the ring** (direct sound and echoes), in thirds of an octave from 100 Hz to 2 kHz: within
+  0.8 dB of even in the booth, 1.6 dB 2 to 3 m in front in the studio, the hall and the church, 2.7 dB right at a
+  studio wall.
+- **No steps**: a 440 Hz tone, while the room, the walls, the tail length, the room's amount or speakers/headphones are
+  changed, a slider is dragged for half a second, or three rooms are asked for faster than one change takes: no sample
+  further from a clean tone than 1.5 times the tone's own curve (3 would be a step of one hundredth of the tone).
 - **Mono**: a centred sound has the same level in mono as in stereo.
 - **Moving**: a tone circling the listener at 4.7 m a second leaves 44 dB less than itself beside the tone, steadily (no
   clicks); a jump glides.
 - **Headphones**: 630 microseconds between the ears at 90 degrees; a sound straight ahead is flat up to 4 kHz and
   loses about 2 dB between 4 and 8 kHz; the ring's two ears are alike below 300 Hz (0.77) and independent above 1 kHz (0.1), as measured in real rooms.
-- **Cost** (one core, the engine's build flags): the ring 1.0 to 1.2 % for the whole song; each placed sound 0.3 %
-  while it stands and 0.9 % while it moves; a silent track costs nothing; the ring rests when it has rung out.
+- **Cost** (one core, the engine's build flags, through the two devices): the ring 0.9 % for the whole song; each
+  placed sound 0.3 to 0.4 % while it stands and 0.9 to 1.7 % while it moves (headphones the upper figures); a silent
+  track costs nothing; the ring rests when it has rung out.
 
 ## Known limits
 
 - The rooms are boxes with the listener near the middle; nothing stands between a sound and the listener.
 - On headphones the ring is fed by the sound as the ears' filters shaped it (a slight tone that depends on direction).
-- Very far sounds in the two most ringing rooms lose a little of their lows in total (church, 12 m: -3.4 dB over the
-  whole band), because the ring has no deep lows.
+- A wide stereo sound far to one side is a point there and up to 3 dB quieter (see "A wide stereo sound"). Keeping
+  that power would need the folded part to go to the ring alone, which the send from a track cannot carry yet.
+- The tone is kept on the whole in three bands, not at every single frequency: where a sound stands close to a wall its
+  echoes still shape it a little, as a wall does (within the figures under Measured).
+- On headphones a sound far to one side is 1 to 1.5 dB louder and brighter around 8 kHz than in front: that is the
+  measured ear, and equalising it away per direction is patented (see above).
 - Freeze and Bounce are dry, see above. A frozen track is still placed live.
 - Windows is checked by CI only.
 
