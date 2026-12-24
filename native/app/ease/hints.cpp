@@ -151,7 +151,7 @@ std::string ArrTimeline::hintAt(SkPoint p) const {
   switch (h.zone) {
     case ArrHit::Repeat: case ArrHit::RepeatL: return "Drag: repeat the clip · Shift: stretch it · Shift+Mod: stretch it off the grid · Alt: off the grid · Edge below: change its length";
     case ArrHit::ResizeR: return "Drag: change the clip's length · Shift: stretch it · Shift+Mod: stretch it off the grid · Alt: off the grid · Top corner: repeat it";
-    case ArrHit::ResizeL: return "Drag: move the clip's start · Shift: stretch it · Shift+Mod: stretch it off the grid · Alt: off the grid · Top corner: repeat it";
+    case ArrHit::ResizeL: return "Drag: move the clip's start, a recording also into the sound from before Record · Shift: stretch it · Shift+Mod: stretch it off the grid · Alt: off the grid · Top corner: repeat it";
     case ArrHit::FadeIn: return "Drag: fade in · Double-click: no fade";
     case ArrHit::FadeOut: return "Drag: fade out · Double-click: no fade";
     case ArrHit::FadeInCurve: case ArrHit::FadeOutCurve: return "Drag up or down: bend the fade · Double-click: straight";

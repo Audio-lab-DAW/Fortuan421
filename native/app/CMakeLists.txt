@@ -127,7 +127,7 @@ add_library(fn_core STATIC
   arrange/bar_buttons.cpp arrange/bar_extras.cpp arrange/bar_parts.cpp arrange/bar_place.cpp
   song/song.cpp song/edit.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/knob_turn.cpp
   ctl/hub.cpp ctl/maps.cpp ctl/follow.cpp ctl/templates.cpp ctl/mackie.cpp ctl/grid.cpp ctl/learn_view.cpp ctl/ctl_panel.cpp ctl/push1.cpp ctl/arp.cpp ctl/push_view.cpp ctl/controllers.cpp ctl/song_model.cpp
-  devices/catalog.cpp devices/pictures.cpp devices/emblems.cpp devices/fx_cards.cpp devices/panel.cpp devices/add_sketch.cpp devices/preset_wheel.cpp devices/eq.cpp devices/eq_panel.cpp devices/remotes.cpp devices/dev_mods.cpp devices/duck.cpp devices/browser.cpp devices/browser_list.cpp devices/overview_plan.cpp devices/tags.cpp
+  files/early.cpp arrange/early_sound.cpp devices/difference.cpp devices/catalog.cpp devices/pictures.cpp devices/emblems.cpp devices/fx_cards.cpp devices/panel.cpp devices/add_sketch.cpp devices/preset_wheel.cpp devices/eq.cpp devices/eq_panel.cpp devices/remotes.cpp devices/dev_mods.cpp devices/duck.cpp devices/browser.cpp devices/browser_list.cpp devices/overview_plan.cpp devices/tags.cpp
   song/devices_edit.cpp song/fx_groups.cpp song/double_clip.cpp song/join.cpp song/knobs.cpp song/plugs.cpp devices/song_link.cpp devices/own_presets.cpp devices/macros.cpp arrange/macro_turn.cpp devices/track_pick.cpp devices/dock.cpp devices/dock_groups.cpp devices/mods.cpp devices/track_strip.cpp  # stage 9 part 2
   devices/family.cpp devices/drag.cpp  # task W2-A
   devices/design.cpp devices/fx_pics.cpp devices/fx_pics2.cpp devices/fx_pics3.cpp devices/fx_pics4.cpp devices/fx_pics5.cpp devices/fx_pics6.cpp devices/fx_pics7.cpp devices/fx_pics8.cpp devices/fx_pics9.cpp devices/gauge.cpp devices/choice_strip.cpp devices/vol_shape.cpp devices/pic_tools.cpp  # the redesigned devices
@@ -608,6 +608,10 @@ if(NOT EMSCRIPTEN)
     add_executable(fortuan_native_sound_test tests/sound_test.cpp)
     target_link_libraries(fortuan_native_sound_test PRIVATE fn_engine_check)
   endif()
+  # recordings that start before Record, and hearing only what an effect changes (test clock)
+  add_executable(fortuan_native_early_test tests/early_test.cpp)
+  target_compile_definitions(fortuan_native_early_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+  target_link_libraries(fortuan_native_early_test PRIVATE fn_core)
   # stage 16: codecs, loudness, export window, stems, Save As, new audio, recording, Electron hand-over
   add_executable(fortuan_native_files_test tests/files_test.cpp)
   target_compile_definitions(fortuan_native_files_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
@@ -662,6 +666,7 @@ if(NOT EMSCRIPTEN)
   add_test(NAME trackmenu COMMAND fortuan_native_trackmenu_test --out ${CMAKE_BINARY_DIR}/trackmenu-out)
   add_test(NAME headers COMMAND fortuan_native_headers_test --out ${CMAKE_BINARY_DIR}/headers-out)
   add_test(NAME ngp3 COMMAND fortuan_native_ngp3_test --out ${CMAKE_BINARY_DIR}/ngp3-out)
+  add_test(NAME early COMMAND fortuan_native_early_test --out ${CMAKE_BINARY_DIR}/early-out)
   add_test(NAME ease COMMAND fortuan_native_ease_test --out ${CMAKE_BINARY_DIR}/ease-out)
   add_test(NAME keysets COMMAND fortuan_native_keysets_test --out ${CMAKE_BINARY_DIR}/keysets-out)
   add_test(NAME mix COMMAND fortuan_native_mix_test --out ${CMAKE_BINARY_DIR}/mix-out)

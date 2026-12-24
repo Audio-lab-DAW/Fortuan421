@@ -94,6 +94,7 @@ class Hub {
   void listenTick();                      // sends the notes that are due and asks for the next wake
   std::function<void(const std::string& track, int pitch, float vel, bool on)> listenOut;  // install(): the engine's live notes
   std::function<void(double inSec)> listenWake;  // one call of listenTick() after this time
+  std::function<void()> keepInput;        // the armed audio tracks' last seconds become clips (files/early.cpp)
   std::function<void()> onListen;         // it started or stopped (the open window's button)
 
   // ---- Chord Match: pad press/release from the window or the Push, notes to noteOut, lights to the Push

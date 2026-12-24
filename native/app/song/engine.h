@@ -441,6 +441,7 @@ class ScopeHold {
 
 // tests: the test clock makes up meters (and scopes) for every track while it plays
 void setSimMeters(bool on);
+void setSimEarly(double seconds, std::function<void(const std::string& line)> lines = nullptr);  // sound from before Record in the takes that ask for it; the "early" and "difference" lines the app sends
 void setSimTakeSeconds(double s);  // the length of the test clock's recorded takes (1 s)
 // tests: what the test clock's measuring passes find (null = a tone per track)
 void setSimMeasure(std::function<void(const std::string& scene, double seconds, al::mm::Result&)> f);

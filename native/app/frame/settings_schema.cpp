@@ -165,6 +165,7 @@ std::vector<SettingTab> build() {
     A("audio.refresh", "Look for devices again", "New sound cards show up by themselves; this asks the computer once more", "", "refresh find"),
     T("audio.checkDevice", "Check the output device", true, "Says so once when the sound goes through Bluetooth, another program such as eqMac or BlackHole, or a headset in call mode, and offers a better output"),
     H("Recording input"),
+    C("rec.early", "Keep sound before Record", "30", {"0|Off", "10|10 seconds", "30|30 seconds", "60|1 minute"}, "Armed audio tracks always keep their last seconds. After a recording, pull the clip's left edge to bring them in", "early pre record buffer retroactive missed take"),
     T("audio.hearInput", "Hear yourself", false, "Armed tracks play their input. Leave it off with direct monitoring; near speakers it can howl", "input monitoring microphone"),
     A("audio.testInput", "Test the input", "Shows for 8 seconds how loud it is. Nothing is recorded"),
     H("Recording delay"),

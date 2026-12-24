@@ -752,6 +752,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void(const std::string& track, std::function<void(bool)> started)> soundStart;
   std::function<void(std::function<void(SlotSound&&)>)> soundStop;
   std::function<void(int track, SkPoint at)> onArmMenu;     // right-click on a record button
+  std::function<void()> onSaved;  // the user saved the song
   std::function<void(SkCanvas*, const SkRect& area)> recordOver;  // the running take, over the timeline
   // a note was played (MIDI keyboard, Push, keyboard piano), `age` seconds ago: Capture and Record hear it
   void played(const std::string& track, int p, float v, bool on, double age);
@@ -1451,6 +1452,8 @@ class ArrTimeline : public View {
   bool warpView(const song::Clip& k) const;  // the Warp tool shows this clip's markers and grid
   sk_sp<SkPicture> wavePicture(int track, int clip, const Theme& th, float pxPerPoint);  // an audio clip on its track, for the zoom on screen
   void drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, float h);
+  bool earlySpan(int ti, int ci, double& a, double& b) const;  // sound from before Record that shows left of a clip (early_sound.cpp)
+  void drawEarly(SkCanvas* c, const Ctx& x, int ti, int ci, float y, float h);
   // Shift in the warp view (Ilja, 13 Dec): the piece between two markers lights up under the pointer and slides with both of them
   struct WarpPiece { std::string clipId; int k = -1; bool operator==(const WarpPiece&) const = default; } fPiece;  // k = its left marker
   WarpPiece warpPieceAt(SkPoint p, uint32_t mods) const;
