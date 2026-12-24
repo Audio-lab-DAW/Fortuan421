@@ -175,7 +175,7 @@ class CurveEdit : public View {
   bool pointer(const PointerEvent& e, SkPoint p) override {
     if (e.kind == PointerEvent::Down && e.button == 0) {
       fMoved = false;
-      fHeld = near(p);
+      fHeld = pointAt(p);
       if (e.clicks < 2) { invalidate(); return true; }
       if (fHeld >= 0) {
         if (value.size() > 1) value.erase(value.begin() + fHeld);
@@ -248,7 +248,7 @@ class CurveEdit : public View {
     const double u = (p.x() - kIn) / std::max(1.f, bounds().width() - 2 * kIn), v = (p.y() - kIn) / std::max(1.f, bounds().height() - 2 * kIn);
     return {std::clamp(u, 0., 1.), fTop + (fFoot - fTop) * std::clamp(v, 0., 1.)};
   }
-  int near(SkPoint p) const {
+  int pointAt(SkPoint p) const {
     int best = -1;
     float d = 8;
     for (size_t i = 0; i < value.size(); ++i) if (const float q = SkPoint::Distance(p, where(value[i])); q < d) { d = q; best = (int)i; }
