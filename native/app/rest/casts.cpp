@@ -94,6 +94,16 @@ void listenToSound(AppCore& app, CastSource from, cast::Settings how, std::funct
   });
 }
 
+Value playedFresh(const Value& inst, long long n, int osc, bool back, double loopStart, double loopSize) {
+  const std::string o = osc ? "bc" : "ac";
+  Value v = cast::play(inst, n, osc);
+  for (auto& [key, x] : {std::pair<const char*, double>{"b", 0}, {"e", 1}, {"o", back ? 2 : 0}, {"j", loopStart}, {"z", loopSize}})
+    v = fm::objWith(v, fm::key(o + key), Value::num(x));
+  const char* lev = osc ? "bl" : "al";
+  if (const Value l = v.get(lev); osc ? !l.isNum() || l.num() <= 0 : l.isNum() && l.num() <= 0) v = fm::objWith(v, fm::key(lev), Value::num(.8));
+  return v;
+}
+
 long long playCast(AppCore& app, const std::string& track, int osc, CastMade made, const char* label) {
   app.devicesDock()->flush();  // a dial that was just turned goes first
   song::Song* S = songOf(app);
@@ -106,16 +116,9 @@ long long playCast(AppCore& app, const std::string& track, int osc, CastMade mad
   list.push_back(cast::write(made.cast));
   int nth = 0;  // setCasts asks for every track that has an instrument, in their order
   for (int i = 0; i < at; ++i) nth += S->trackValue(i).get("inst").isObj();
-  const std::string o = osc ? "bc" : "ac";
   S->setCasts(fm::makeArr(std::move(list)), label, [&, k = 0](const Value& I) mutable {
     if (k++ != nth) return Value();
-    Value v = cast::play(I, n, osc);
-    // the whole sound, and round and round where it does not die away by itself
-    for (auto& [key, x] : {std::pair<const char*, double>{"b", 0}, {"e", 1}, {"o", made.heard.loops ? 2 : 0}, {"j", made.heard.loopStart}, {"z", made.heard.loopSize}})
-      v = fm::objWith(v, fm::key(o + key), Value::num(x));
-    const char* lev = osc ? "bl" : "al";  // brought in for an oscillator that is down: it is to be heard
-    if (const Value l = v.get(lev); osc ? !l.isNum() || l.num() <= 0 : l.isNum() && l.num() <= 0) v = fm::objWith(v, fm::key(lev), Value::num(.8));
-    return v;
+    return playedFresh(I, n, osc, made.heard.loops, made.heard.loopStart, made.heard.loopSize);
   });
   app.arrangement()->edited(true);
   app.devicesDock()->tablesChanged();
@@ -178,8 +181,10 @@ void installCasts(AppCore& app) {
       ap->host().openFileDialog([ap, track, osc](std::vector<std::string> p) {
         if (!p.empty()) ap->devicesDock()->castFile(track, osc, p[0]);
       });
-    }
+    } else if (what == "edit") editCast(*ap, track, osc);
+    else if (what == "blend") blendCasts(*ap, track, osc);
   };
+  D->castCan = [](const std::string& what) { return what == "edit" || what == "blend"; };
 }
 
 }  // namespace fn::rest
