@@ -46,6 +46,13 @@ struct DeviceHost {
   std::function<void(const std::string& id)> remove;
   // an effect is dragged by its name: 1 it moves (window point), 2 let go, 3 given up; copy = Alt or Shift
   std::function<void(const std::string& id, int phase, SkPoint win, bool copy)> drag;
+  // devices picked in the chain (Cmd or Ctrl + click: one more or less, Shift + click: up to there), and their groups
+  std::function<void(const std::string& id, uint32_t mods)> pick;
+  std::function<bool(const std::string& id)> picked;
+  std::function<void(const std::string& group, uint32_t mods)> pickGroup;
+  std::function<void(const std::string& group, int phase, SkPoint win, bool copy)> dragGroup;
+  std::function<void(const std::string& group)> foldGroup, switchGroup, saveGroup;
+  std::function<void(const std::string& group, SkPoint at)> groupMenu;
   std::function<void(const std::string& id)> modulators;  // the Map button: open the device's modulators
   // a knob's lane and modulators: the hand takes a dial (0) or lets go (2); right click; what its dial draws
   std::function<void(const DeviceState&, const std::string& key, int phase)> touch;
@@ -242,7 +249,7 @@ class PictureView : public ui::View {
 // a small icon button (power, Map, fold, remove, preset arrows)
 class IconButton : public ui::View {
  public:
-  enum Icon { Power, Map, Fold, Close, Prev, Next, Plus, Picture, Sliders, Trash, Pin, Mods, Change, Remotes, Similar };
+  enum Icon { Power, Map, Fold, Close, Prev, Next, Plus, Picture, Sliders, Trash, Pin, Mods, Change, Remotes, Similar, Save };
   IconButton(Icon i, std::function<void()> click, std::string tip);
   bool on = false;
   bool shift = false;  // Shift was down at the click
@@ -307,6 +314,15 @@ class PresetButton : public ui::Button {
   float fAcc = 0;
 };
 
+// A device held by its name: a click picks it, held and moved it is dragged. A press on one that is picked already keeps the
+// others until it is let go in its place, so that they can be dragged together.
+struct RailGrab {
+  bool held = false, moving = false, late = false;
+  SkPoint at{0, 0};
+  bool pointer(const PointerEvent& e, bool on, bool picked, const std::function<void(uint32_t mods)>& pick,
+               const std::function<void(int phase, SkPoint win, bool copy)>& drag);
+};
+
 class DevicePanel : public ui::View {
  public:
   static inline SkSize bigEq{900, 380};  // the Pro EQ's graph in its own window; the dock fits it to the app window before it opens one
@@ -340,6 +356,8 @@ class DevicePanel : public ui::View {
   void hoverWithin(bool in) override;
   void setFolded(bool f);  // both halves hidden: only the side rail with the title shows
   bool folded() const { return fFolded; }
+  void setPicked(bool on);  // its side rail stands on a tint of the accent
+  bool picked() const;
   // the twin button (left of the presets, split in half over the border between picture and parameters) hides the
   // picture or the parameters; both hidden = folded, with the twin button in the side rail
   void showVisual(bool on);
@@ -508,8 +526,8 @@ class DevicePanel : public ui::View {
   std::vector<std::pair<std::string, ui::Slider*>> fSliders;  // parameters a designed layout shows as one-line sliders
   std::vector<std::pair<std::string, ui::Button*>> fChoices;
   ui::Button *fKeyBtn = nullptr, *fPenReset = nullptr, *fModeBtn = nullptr;
-  SkPoint fGrab{0, 0};
-  bool fGrabbed = false, fDragging = false;  // its name is held; far enough: the device is being dragged
+  class DeviceRail* fRail = nullptr;
+  RailGrab fRailGrab;
   void sidechainMenu(const SkPoint* at = nullptr);  // null = under its button
   // Pro EQ (eq_panel.cpp)
   void buildEq(View* side);
@@ -555,6 +573,8 @@ class ChainGap : public ui::View {
   static constexpr float kGap = 8;
   explicit ChainGap(float h) { width(kGap).height(h).shrink(0); }
   bool hitSelf(SkPoint) const override { return false; }
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  bool joined = false;  // inside a group: the devices beside it hang together
 };
 // The gap as a place to add a device (Ilja, 23 Dec 2026): at rest a small "+" floats in it. When the pointer rests near the
 // seam the devices glide apart, to both sides, and a slim card with a faint "New effect" grows out of it; a click opens the
@@ -573,6 +593,7 @@ class ChainPlus : public ui::View {
   const std::string& before() const { return fBefore; }
   float left() const { return std::min(kLeft, fExtra / 2); }  // the row goes this far to the left while it is open
   std::function<void()> onSlide;
+  bool joined = false;  // as ChainGap's
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool hitSelf(SkPoint p) const override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
@@ -649,13 +670,45 @@ class FloatWindow : public ui::View {
 
 // a track's device chain: instrument first, then the effects, then "+ Add effect", in one scrolling row.
 // Track tabs above the devices are off by default (Ilja).
+// Devices in a group (song/fx_groups.h): the group's name on a rail before the first of them, with its switch, the floppy disk
+// that keeps the whole chain in the user's library, and folding. Folded, the names of the devices stand in their place.
+struct ChainGroup {
+  std::string id, name;
+  std::vector<std::string> ids, names;  // its devices in the order they show, next to each other
+  bool folded = false, on = true, inst = false, note = false;  // note: only note effects
+};
+class ChainHead : public ui::View {
+ public:
+  ChainHead(ChainGroup g, DeviceHost* host);
+  const ChainGroup& group() const { return fG; }
+  void setOn(bool on);
+  void setPicked(bool on);
+  bool picked() const;
+  IconButton* saveButton() const { return fSave; }
+  IconButton* foldButton() const { return fFold; }
+  IconButton* powerButton() const { return fPower; }
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  std::string describe() const override { return "device group " + fG.name; }
+
+ private:
+  ChainGroup fG;
+  DeviceHost* fHost;
+  IconButton *fPower = nullptr, *fFold = nullptr, *fSave = nullptr;
+  class DeviceRail* fRail = nullptr;
+  RailGrab fGrab;
+};
+
 class DeviceChain : public ui::View {
  public:
   static constexpr float kSide = 10;  // free before the first card and after the last; between them the row reaches the window's edges
   explicit DeviceChain(DeviceHost* host);
   bool hitSelf(SkPoint) const override { return false; }
   // track: another one opens at the start of its chain; on the same one a device that is new comes into view
-  void setDevices(const std::vector<DeviceState>& list, const std::string& track = "");
+  void setDevices(const std::vector<DeviceState>& list, const std::string& track = "", const std::vector<ChainGroup>& groups = {});
+  const std::vector<ChainHead*>& heads() const { return fHeads; }
+  ChainHead* head(const std::string& group) const;
+  void showPicked(const std::vector<std::string>& ids);  // these devices are picked
   std::vector<DevicePanel*> panels() const { return fPanels; }
   DevicePanel* panel(const std::string& id) const;
   void reveal(const std::string& id);  // scrolls until the device is in the middle; "" = the start of the chain
@@ -689,6 +742,8 @@ class DeviceChain : public ui::View {
   bool fRevealOn = false, fShowOn = false;
   std::vector<DevicePanel*> fPanels;
   std::vector<Spot> fSpots;
+  std::vector<ChainHead*> fHeads;
+  std::vector<std::pair<std::string, View*>> fPlugCards;  // the slim cards of plug-ins that are not read yet
   std::vector<ChainPlus*> fGaps;  // the one before each spot (null = nothing goes there), then the one after the last
   ChainPlus* fFirst = nullptr;
   struct Hold { bool on = false, note = false, plug = false; std::string before; } fHold;

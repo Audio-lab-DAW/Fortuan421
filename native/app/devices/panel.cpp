@@ -175,6 +175,16 @@ void IconButton::paint(SkCanvas* c, const Ctx& x) {
       c->drawLine(cx, r.top() + 6.8f, cx, r.bottom() + 0.5f, q);
       break;
     }
+    case Save: {  // a floppy disk
+      const SkPaint q = line(ink, 1.3f);
+      SkPathBuilder a;
+      a.moveTo(r.left(), r.top()).lineTo(r.right() - 2.5f, r.top()).lineTo(r.right(), r.top() + 2.5f).lineTo(r.right(), r.bottom())
+          .lineTo(r.left(), r.bottom()).close();
+      a.moveTo(r.left() + 3, r.top()).lineTo(r.left() + 3, r.top() + 3.5f).lineTo(r.right() - 3.5f, r.top() + 3.5f).lineTo(r.right() - 3.5f, r.top());
+      a.moveTo(r.left() + 2.5f, r.bottom()).lineTo(r.left() + 2.5f, r.top() + 6.5f).lineTo(r.right() - 2.5f, r.top() + 6.5f).lineTo(r.right() - 2.5f, r.bottom());
+      c->drawPath(a.detach(), q);
+      break;
+    }
     case Trash: {
       SkPaint q = line(ink, 1.3f);
       c->drawLine(r.left(), r.top() + 2, r.right(), r.top() + 2, q);
@@ -795,6 +805,37 @@ void DevicePanel::paint(SkCanvas* c, const Ctx& x) {
   c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), rad, rad), line(cardEdge(withAlpha(pageC(SK_ColorWHITE), fS.on ? 0.1f : 0.06f)), 1));
 }
 
+// what is picked in the chain: the rail on a tint of the accent, no line around the device (Ilja, 23 Dec 2026)
+static void pickedRail(SkCanvas* c, const Ctx& x, const SkRect& r) {
+  SkPaint p;
+  p.setAntiAlias(true);
+  p.setColor(withAlpha(x.th.accent, 0.34f));
+  const float rad = cardCorner(10);
+  c->save();
+  c->clipRect(r);
+  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(r.left() + 1, r.top() + 1, r.right() + 12, r.bottom() - 1), rad, rad), p);
+  c->restore();
+}
+
+bool RailGrab::pointer(const PointerEvent& e, bool on, bool picked, const std::function<void(uint32_t)>& pick,
+                       const std::function<void(int, SkPoint, bool)>& drag) {
+  if (e.kind == PointerEvent::Down && e.button == 0 && on) {
+    held = true;
+    moving = false;
+    at = {e.x, e.y};
+    late = picked && !(e.mods & (kPrimary | kShift));
+    if (!late && pick) pick(e.mods);
+    return true;
+  }
+  if (!held || (e.kind != PointerEvent::Move && e.kind != PointerEvent::Up)) return false;
+  const bool up = e.kind == PointerEvent::Up;
+  if (!moving && !up) moving = std::hypot(e.x - at.x(), e.y - at.y()) > 5;
+  if (up) held = false;
+  if (moving) { if (drag) drag(up ? 2 : 1, {e.x, e.y}, (e.mods & (kAlt | kShift)) != 0); }
+  else if (up && late && pick) pick(0);
+  return true;
+}
+
 namespace {
 // Fractal's own title (Ilja, 7 Dec 2026): heavy italic letters cut into five thin slices, every other one moved a little, over a
 // measuring scale with a longer tick every fifth; no glow, a darker blue. The letters are Inter Black Italic (OFL) as a path.
@@ -843,6 +884,7 @@ void fractalTitle(SkCanvas* c, float cx, float cy, float room, SkColor col, floa
 
 // the side rail: the device colour faintly behind, a hairline at its right, the name sideways (read bottom to top)
 // in the room between the top and bottom buttons
+}  // namespace
 class DeviceRail : public View {
  public:
   DeviceRail(std::string name, SkColor col, const bool* on) : fName(std::move(name)), fCol(col), fOn(on) {}
@@ -859,6 +901,7 @@ class DeviceRail : public View {
     }
     p.setColor(boxEdge(withAlpha(pageC(SK_ColorWHITE), 0.07f)));
     c->drawRect(SkRect::MakeXYWH(b.right() - 1, x.th.flat ? 1 : 0, 1, b.height() - (x.th.flat ? 2 : 0)), p);
+    if (picked) pickedRail(c, x, b);
     // the free room: the grow spacer between the top and the bottom buttons
     if (!room) return;
     SkRect fr = room->frame();
@@ -882,12 +925,15 @@ class DeviceRail : public View {
   std::string describe() const override { return "rail " + fName; }
   const View* room = nullptr;  // the spacer the name stands in
   bool wordmark = false;  // Fractal: its own title
+  bool picked = false;
+  void pick(bool on) { if (on != picked) { picked = on; invalidate(); } }
 
  private:
   std::string fName;
   SkColor fCol;
   const bool* fOn;
 };
+namespace {
 
 
 // the parameter side's card (the page's .dvface: a lighter rounded face with a hairline)
@@ -1587,7 +1633,8 @@ void DevicePanel::build() {
   const bool fractal = fS.type == "crk" && fS.pad < 0;
   auto* rail = add<DeviceRail>(fS.pad >= 0 ? "Kick in " + pads::noteName(fS.pad) : fD.name, fractal ? kFractalBlue : fD.color, &fS.on);
   rail->width(kRailW).alignItems(1).padding(5, 0).gap(2);
-  if (!fS.inst && fHost && fHost->drag) rail->tip = "Drag to move this device along the chain, or onto another track's header or Mixer strip. Alt or Shift: a copy";
+  fRail = rail;
+  if (!fS.inst && fHost && fHost->drag) rail->tip = "Drag to move this device along the chain, or onto another track's header or Mixer strip. Alt or Shift: a copy. Cmd / Ctrl or Shift + click: pick several, to group them";
   fPower = rail->add<IconButton>(IconButton::Power, [this] {
     fS.on = !fS.on;
     fPower->on = fS.on;
@@ -2927,23 +2974,16 @@ void DevicePanel::updateLooks(bool moving) {
 }
 
 bool DevicePanel::pointer(const PointerEvent& e, SkPoint p) {
-  if (e.kind == PointerEvent::Down && e.button == 0 && !fS.inst && fS.pad < 0 && fHost && fHost->drag && p.x() < kRailW) {
-    fGrabbed = true;
-    fDragging = false;
-    fGrab = {e.x, e.y};
-    return true;
-  }
-  if (fGrabbed && (e.kind == PointerEvent::Move || e.kind == PointerEvent::Up)) {
-    const bool copy = (e.mods & (kAlt | kShift)) != 0, up = e.kind == PointerEvent::Up;
-    if (!fDragging && !up) fDragging = std::hypot(e.x - fGrab.x(), e.y - fGrab.y()) > 5;
-    if (up) fGrabbed = false;
-    if (fDragging) fHost->drag(fS.id, up ? 2 : 1, {e.x, e.y}, copy);
-    return true;
-  }
-  if (e.kind != PointerEvent::Down || e.button != 1 || fS.inst || !fHost || !fHost->deviceMenu) return false;
+  if (fHost && fS.pad < 0 && (fHost->drag || fHost->pick) &&
+      fRailGrab.pointer(e, p.x() < kRailW, picked(), [this](uint32_t m) { if (fHost->pick) fHost->pick(fS.id, m); },
+                        [this](int phase, SkPoint win, bool copy) { if (fHost->drag) fHost->drag(fS.id, phase, win, copy); })) return true;
+  if (e.kind != PointerEvent::Down || e.button != 1 || fS.pad >= 0 || !fHost || !fHost->deviceMenu || (fS.inst && !fHost->pick)) return false;
   fHost->deviceMenu(fS.id, {e.x, e.y});
   return true;
 }
+
+void DevicePanel::setPicked(bool on) { if (fRail) fRail->pick(on); }
+bool DevicePanel::picked() const { return fRail && fRail->picked; }
 
 Dial* DevicePanel::dial(const std::string& k) const {
   for (auto& [kk, d] : fDials) if (kk == k && !parted(d)) return d;  // the one that shows, where a group stands in for another
@@ -2994,7 +3034,14 @@ class ChainRow : public View {  // scrolls sideways with the wheel / trackpad
 class PluginCard : public View {
  public:
   PluginCard(DeviceHost* h, std::string id) : fHost(h), fId(std::move(id)) { card = 10; }
+  void pick(bool on) { if (on != fPicked) { fPicked = on; invalidate(); } }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    View::paint(c, x);
+    if (fPicked) pickedRail(c, x, SkRect::MakeXYWH(0, 0, 8, bounds().height()));
+  }
   bool pointer(const PointerEvent& e, SkPoint) override {
+    if (fHost && fHost->pick && fGrab.pointer(e, true, fPicked, [this](uint32_t m) { fHost->pick(fId, m); },
+                                              [this](int phase, SkPoint win, bool copy) { if (fHost->drag) fHost->drag(fId, phase, win, copy); })) return true;
     if (e.kind != PointerEvent::Down || e.button != 1 || !fHost || !fHost->deviceMenu) return false;
     fHost->deviceMenu(fId, {e.x, e.y});
     return true;
@@ -3003,8 +3050,102 @@ class PluginCard : public View {
  private:
   DeviceHost* fHost;
   std::string fId;
+  bool fPicked = false;
+  RailGrab fGrab;
 };
+
+// between two devices of a group: a band that joins them, in the colour of the group's rail
+constexpr float kBand = 0.2f;
+void joint(SkCanvas* c, const Ctx& x, const SkRect& b) {
+  SkPaint p;
+  p.setColor(cardBody(pageC(0xff17181d)));
+  const SkRect r = SkRect::MakeLTRB(b.left() - 1, b.top() + 12, b.right() + 1, b.bottom() - 12);
+  c->drawRect(r, p);
+  p.setColor(withAlpha(x.th.ink, kBand));
+  c->drawRect(r, p);
+}
 }  // namespace
+
+void ChainGap::paint(SkCanvas* c, const Ctx& x) { if (joined) joint(c, x, bounds()); }
+
+ChainHead::ChainHead(ChainGroup g, DeviceHost* host) : fG(std::move(g)), fHost(host) {
+  row().alignItems(3).width(fG.folded ? 28 + 118 : 28).height(kPanelH).shrink(0);
+  card = 10;
+  auto* rail = fRail = add<DeviceRail>(fG.name, SK_ColorGRAY, &fG.on);
+  rail->width(28).alignItems(1).padding(5, 0).gap(2);
+  rail->tip = "Click: pick the whole group. Drag it along the chain, onto another track or into your library. Double-click: fold it";
+  auto button = [&](IconButton::Icon i, std::function<void(const std::string&)> DeviceHost::*what, std::string text) {
+    auto* b = rail->add<IconButton>(i, [this, what] { if (fHost && fHost->*what) (fHost->*what)(fG.id); }, std::move(text));
+    b->width(22).height(22);
+    return b;
+  };
+  fPower = button(IconButton::Power, &DeviceHost::switchGroup, "The whole group on / off");
+  fPower->on = fG.on;
+  fPower->lit = 0xffe6e8ee;  // colour: the rail's writing, a group has no colour of its own
+  fPower->disc = true;
+  fFold = button(fG.folded ? IconButton::Next : IconButton::Prev, &DeviceHost::foldGroup, fG.folded ? "Show its devices" : "Fold its devices away");
+  View* room = rail->add<View>();
+  room->grow(1);
+  rail->room = room;
+  fSave = button(IconButton::Save, &DeviceHost::saveGroup, "Save this chain in your library");
+  if (!fG.folded) return;
+  View* list = add<View>();
+  list->grow(1).shrink(1).padding(9, 9).gap(4);
+  const size_t most = 9, n = fG.names.size();
+  for (size_t i = 0; i < n && i < (n > most ? most - 1 : most); ++i) {
+    auto* l = list->add<Label>(fG.names[i], 1, Label::Ink);
+    l->oneLine();
+  }
+  if (n > most) list->add<Label>("and " + std::to_string(n - most + 1) + " more", 1, Label::Lab);
+}
+
+void ChainHead::setOn(bool on) {
+  if (on == fG.on) return;
+  fG.on = fPower->on = on;
+  invalidate();
+}
+void ChainHead::setPicked(bool on) { fRail->pick(on); }
+bool ChainHead::picked() const { return fRail->picked; }
+
+void ChainHead::paint(SkCanvas* c, const Ctx& x) {
+  const SkRect b = bounds();
+  const float rad = cardCorner(10);
+  SkPaint p;
+  p.setAntiAlias(true);
+  p.setColor(cardBody(pageC(0xff17181d)));
+  c->drawRRect(SkRRect::MakeRectXY(b, rad, rad), p);
+  p.setColor(withAlpha(x.th.ink, kBand));  // the rail is lighter than a device's: the group is told from its devices
+  c->save();
+  c->clipRect(SkRect::MakeWH(28, b.height()));
+  c->drawRRect(SkRRect::MakeRectXY(b, rad, rad), p);
+  c->restore();
+  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), rad, rad), line(cardEdge(withAlpha(pageC(SK_ColorWHITE), 0.1f)), 1));
+}
+
+bool ChainHead::pointer(const PointerEvent& e, SkPoint) {
+  if (!fHost) return false;
+  if (e.kind == PointerEvent::Down && e.button == 0 && e.clicks == 2 && !(e.mods & (kPrimary | kShift))) {
+    if (fHost->foldGroup) fHost->foldGroup(fG.id);
+    return true;
+  }
+  if (fGrab.pointer(e, true, picked(), [this](uint32_t m) { if (fHost->pickGroup) fHost->pickGroup(fG.id, m); },
+                    [this](int phase, SkPoint win, bool copy) { if (fHost->dragGroup) fHost->dragGroup(fG.id, phase, win, copy); })) return true;
+  if (e.kind != PointerEvent::Down || e.button != 1 || !fHost->groupMenu) return false;
+  fHost->groupMenu(fG.id, {e.x, e.y});
+  return true;
+}
+
+ChainHead* DeviceChain::head(const std::string& group) const {
+  for (auto* h : fHeads) if (h->group().id == group) return h;
+  return nullptr;
+}
+
+void DeviceChain::showPicked(const std::vector<std::string>& ids) {
+  auto on = [&](const std::string& id) { return std::find(ids.begin(), ids.end(), id) != ids.end(); };
+  for (auto* p : fPanels) p->setPicked(p->state().pad < 0 && on(p->state().id));
+  for (auto& [id, v] : fPlugCards) static_cast<PluginCard*>(v)->pick(on(id));
+  for (auto* h : fHeads) h->setPicked(std::all_of(h->group().ids.begin(), h->group().ids.end(), on));
+}
 
 ChainPlus::ChainPlus(DeviceHost* host, bool note, std::string before) : fHost(host) {
   width(ChainGap::kGap).height(kPanelH).shrink(0);
@@ -3026,6 +3167,7 @@ bool ChainPlus::hitSelf(SkPoint p) const { return fOn && area().contains(p.x(), 
 
 void ChainPlus::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
+  if (joined) joint(c, x, b);
   const float cx = b.centerX(), cy = b.centerY(), e = std::min(1.f, fExtra / (kOpen - ChainGap::kGap));
   const SkColor ink = x.th.light ? x.th.ink : SkColor(0xfff4f5f8);  // one colour on every track and for every kind (Ilja, 23 Dec 2026)
   auto plus = [&](float y, float k, SkColor col, float w) {
@@ -3401,6 +3543,7 @@ void DeviceChain::showPanel(const std::string& id) {
 
 const View* DeviceChain::spot(const std::string& id) const {
   for (auto& s : fSpots) if (s.id == id) return s.v;
+  for (auto* h : fHeads) if (h->group().folded && std::find(h->group().ids.begin(), h->group().ids.end(), id) != h->group().ids.end()) return h;
   return nullptr;
 }
 
@@ -3408,8 +3551,10 @@ const View* DeviceChain::spot(const std::string& id) const {
 float DeviceChain::into(const std::string& id, float x, bool middle) const {
   const View* p = spot(id);
   if (!p) return middle ? 0 : x;  // "" = the start of the chain
-  const float room = fScroll->bounds().width(), w = YGNodeLayoutGetWidth(p->node());
-  const float l = YGNodeLayoutGetLeft(fRow->node()) + YGNodeLayoutGetLeft(p->node());
+  float before = 0;  // the first of a group comes with the group's name
+  for (auto* h : fHeads) if (!h->group().folded && !h->group().ids.empty() && h->group().ids[0] == id) before = YGNodeLayoutGetLeft(p->node()) - YGNodeLayoutGetLeft(h->node());
+  const float room = fScroll->bounds().width(), w = YGNodeLayoutGetWidth(p->node()) + before;
+  const float l = YGNodeLayoutGetLeft(fRow->node()) + YGNodeLayoutGetLeft(p->node()) - before;
   if (middle && w + 16 <= room) return (room - w) / 2 - l;
   if (l + w + 8 + x > room) x = room - l - w - 8;
   if (l - 8 + x < 0 || (middle && w + 16 > room)) x = 8 - l;  // wider than the room: from its start
@@ -3454,7 +3599,7 @@ void DeviceChain::reveal(const std::string& id) {
   wakeAt(now() + 0.03);  // after the dock has opened and laid out
 }
 
-void DeviceChain::setDevices(const std::vector<DeviceState>& list, const std::string& track) {
+void DeviceChain::setDevices(const std::vector<DeviceState>& list, const std::string& track, const std::vector<ChainGroup>& groups) {
   fNew.clear();
   if (track != fTrack) {
     fTrack = track;
@@ -3463,6 +3608,7 @@ void DeviceChain::setDevices(const std::vector<DeviceState>& list, const std::st
   } else {
     for (auto& s : list)
       if (fNew.empty() && std::find(fKinds.begin(), fKinds.end(), s.id + "/" + s.type) == fKinds.end()) fNew = s.id;
+    for (auto& g : groups) if (fNew.empty() && !g.ids.empty() && std::none_of(fHeads.begin(), fHeads.end(), [&](ChainHead* h) { return h->group().id == g.id; })) fNew = g.ids[0];
   }
   fKinds.clear();
   for (auto& s : list) fKinds.push_back(s.id + "/" + s.type);
@@ -3470,20 +3616,41 @@ void DeviceChain::setDevices(const std::vector<DeviceState>& list, const std::st
   fPanels.clear();
   fSpots.clear();
   fGaps.clear();
+  fHeads.clear();
+  fPlugCards.clear();
   if (fFirst) fFirst->close();
+  std::string in;  // the group of the device before
   for (auto& s : list) {
     ChainPlus* g = fRow->children().empty() ? fFirst : nullptr;
     const DeviceDef* own = defOf(s);
+    const ChainGroup* G = nullptr;
+    for (auto& k : groups) if (std::find(k.ids.begin(), k.ids.end(), s.id) != k.ids.end()) G = &k;
+    const bool first = G && G->id != in, inside = G && !first;
+    in = G ? G->id : "";
+    if (inside && G->folded) continue;
     auto spotOf = [&](const View* v) { fGaps.push_back(g); fSpots.push_back({s.id, s.inst, v, !s.inst && own && own->midi}); };
     if (!fRow->children().empty()) {  // between two devices: a place to add one (a drum kit's own kick stays with its kit)
       const bool pad = s.inst && s.pad >= 0, note = s.inst || (own && own->midi);
-      if (pad) fRow->add<ChainGap>(kPanelH);
-      else (g = fRow->add<ChainPlus>(fHost, note, s.inst ? "" : s.id))->onSlide = [this] { slid(); };
+      if (pad) fRow->add<ChainGap>(kPanelH)->joined = inside;
+      else {
+        (g = fRow->add<ChainPlus>(fHost, note, s.inst ? "" : s.id))->onSlide = [this] { slid(); };
+        g->joined = inside;
+      }
+    }
+    if (first) {
+      fHeads.push_back(fRow->add<ChainHead>(*G, fHost));
+      if (G->folded) {  // one place in the chain for all of them
+        fGaps.push_back(g);
+        fSpots.push_back({s.id, G->inst, fHeads.back(), G->note});
+        continue;
+      }
+      fRow->add<ChainGap>(kPanelH)->joined = true;
     }
     const std::string plug = s.type == "vst3" && s.s.count("key") ? s.s.at("key") : "";
     if (!plug.empty() && !plugFace(plug) && plugWanted) plugWanted(plug);
     if (s.type == "vst3" && !defOf(s)) {  // a plug-in that is not read (yet): a slim card
       View* card = fRow->add<PluginCard>(fHost, s.id);
+      fPlugCards.push_back({s.id, card});
       card->width(150).height(214).padding(8).gap(6);
       spotOf(card);
       auto nm = s.s.count("name") ? s.s.at("name") : std::string("Plug-in");

@@ -408,6 +408,18 @@ Value& deviceClip() {
   return v;
 }
 
+static std::vector<Value> gClip;
+void setDevicesClip(std::vector<Value> v) {
+  gClip = std::move(v);
+  deviceClip() = gClip.empty() ? Value() : gClip[0];
+}
+const std::vector<Value>& devicesClip() {  // one put into deviceClip() alone (the Mixer's Copy) counts as newer
+  const Value& one = deviceClip();
+  if (!one.isObj()) gClip.clear();
+  else if (gClip.empty() || !gClip[0].sameNode(one)) gClip = {one};
+  return gClip;
+}
+
 Value cloneFx(const Value& v) {
   const Value fx = plugLeaves && songPlug(v).isObj() && !songPlug(v).get("state").isStr() ? plugLeaves(v) : v;
   return fx.isObj() ? fm::objWith(fx, fm::key("id"), Value::str("fx" + fm::edits::newId())) : fx;

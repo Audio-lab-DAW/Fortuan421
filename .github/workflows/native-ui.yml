@@ -305,6 +305,11 @@ jobs:
           build/fortuan_native_browser_test --out nui-out/browser-engine --engine | tee -a browser.txt
           build/fortuan_native_browser_test --out nui-out/browser-orbit --theme orbit | tee -a browser.txt
           { echo "### Linux Browser"; echo; echo '```'; grep -v '^ok' browser.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Groups of devices and the user's library
+        run: |
+          set -o pipefail
+          build/fortuan_native_groups_test --out nui-out/groups | tee groups.txt
+          { echo "### Linux device groups"; echo; echo '```'; grep -v '^ok' groups.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: The Browser's Files tab (folders, sounds onto tracks, tracks out of another song)
         run: |
           set -o pipefail
@@ -419,6 +424,7 @@ jobs:
           build/Release/fortuan_native_extras_test.exe --out nui-out/extras || bad="$bad extras"
           build/Release/fortuan_native_train_test.exe --out nui-out/train || bad="$bad train"
           build/Release/fortuan_native_browser_test.exe --out nui-out/browser || bad="$bad browser"
+          build/Release/fortuan_native_groups_test.exe --out nui-out/groups || bad="$bad groups"
           build/Release/fortuan_native_places_test.exe --out nui-out/places || bad="$bad places"
           build/Release/fortuan_native_splice_test.exe --out nui-out/splice || bad="$bad splice"
           build/Release/fortuan_native_similar_test.exe --out nui-out/similar || bad="$bad similar"

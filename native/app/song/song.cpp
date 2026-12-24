@@ -3,6 +3,7 @@
 #include "song/song.h"
 
 #include "song/auto_colours.h"
+#include "song/fx_groups.h"
 #include "song/knobs.h"
 #include "song/env_layers.h"
 #include "song/shape.h"
@@ -955,7 +956,9 @@ void Song::moveFx(int t, int from, int to) {
     if (from < 0 || from >= (int)xs.size()) return;
     Value v = xs[from];
     xs.erase(xs.begin() + from);
-    xs.insert(xs.begin() + std::clamp(to, 0, (int)xs.size()), v);
+    const int at = std::clamp(to, 0, (int)xs.size());
+    xs.insert(xs.begin() + at, v);
+    fxSettle(xs, (size_t)at, 1);
   });
 }
 
@@ -984,8 +987,12 @@ Value Song::fxValue(int t, int slot) const {
 }
 void Song::insertFx(int t, const Value& fx, int at) {
   if (!fx.isObj()) return;
-  Value n = freshFx(fx);
-  editFx("Paste effect", t, [&](std::vector<Value>& xs) { xs.insert(at < 0 || at > (int)xs.size() ? xs.end() : xs.begin() + at, n); });
+  Value n = fxTagged(freshFx(fx), {});
+  editFx("Paste effect", t, [&](std::vector<Value>& xs) {
+    const int i = at < 0 || at > (int)xs.size() ? (int)xs.size() : at;
+    xs.insert(xs.begin() + i, n);
+    fxSettle(xs, (size_t)i, 1);
+  });
 }
 void Song::moveFxTo(int t, int slot, int to, int at, bool copy) {
   Value v = fxValue(t, slot);
@@ -997,7 +1004,11 @@ void Song::moveFxTo(int t, int slot, int to, int at, bool copy) {
   editFx("Move effect", t, [&](std::vector<Value>& xs) { xs.erase(xs.begin() + slot); });
   amendNext();
   label(l);
-  editFx("Move effect", to, [&](std::vector<Value>& xs) { xs.insert(at < 0 || at > (int)xs.size() ? xs.end() : xs.begin() + at, v); });
+  editFx("Move effect", to, [&](std::vector<Value>& xs) {
+    const int i = at < 0 || at > (int)xs.size() ? (int)xs.size() : at;
+    xs.insert(xs.begin() + i, fxTagged(v, {}));
+    fxSettle(xs, (size_t)i, 1);
+  });
 }
 
 int Song::addReturn(const std::string& type, const std::vector<std::pair<std::string, double>>& defs, int from) {

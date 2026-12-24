@@ -224,6 +224,25 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   is missing is downloaded once.
 - Check: `fortuan_native_train_test` (whole app and engine, with a pretend helper; `FN_REAL_HELPER` and `FN_REAL_WAV` run the real one).
 
+## Groups of devices, and the user's library (Ilja, 24 Dec 2026)
+- Pick devices by their name on the rail: click, Cmd/Ctrl + click (one more or less), Shift + click (up to there). While the keyboard is
+  with the devices, the editing commands mean the picked ones: `frame::Registry::taken` asks `DevicesDock::runCommand` first (Group,
+  Ungroup, Copy, Cut, Paste, Delete, Duplicate, Rename, on / off, Select all). A click elsewhere gives the keys back to the tracks.
+- A group is a mark on its effects (`song/fx_groups.h`: `dg {id, name, inst, w}`), side by side in the track's list. The engine knows
+  nothing of it, so knob ids, automation and sound stay as they are, and the Master has groups too. `inst`: the instrument is in it.
+  An effect put between two of a group joins it (`fxSettle`). `ChainHead` (panel.h) is its name in the chain: switch, fold, floppy disk.
+- Which groups are folded is in the song's view (`devGroups`), no undo step.
+- The library (`core/library.h`) is a folder, `Host::libraryDir()`: `Music/Fortuan/User Library` on Mac and Windows, `User Library` in the
+  settings in tests and on the web. `Device chains`, `Tracks` and `Channels` hold small .421 songs with their sounds inside, so a file
+  put there by hand is in it too. Track and channel presets of earlier versions are copied there once. Presets of a single device
+  stay in the settings (`own_presets.h`); the Library tab lists them with the rest.
+- Ways in: the floppy disk of a group, the menu of picked devices, or a drag onto the open Browser or onto the pill that shows in the
+  dock's bar while something is dragged. One device alone is saved as a preset of that device. Ways out: double-click or Add (the
+  selected track), or a drag onto the devices or a track. A chain with an instrument takes the place of the track's.
+- `trackpresets::saveChain` / `addChain` write and read them: modulators that move those devices come along, new ids, one undo step.
+- Tab `Library` is number 9 of `BrowserDrawer::Tab`. Stars and tags are kept under `lib:<folder>/<name>`.
+- Test: `fortuan_native_groups_test --out DIR`.
+
 ## Browser drawer (`browser.h`)
 - A search also looks at the other kind: "synapse" in Instruments says that it is an effect, with a button that shows it there (`otherKind`).
 - The Browser button at the top left (`ArrangeScreen::onSamples`, bar control id `top.samples`) opens it at the tab it was left at
