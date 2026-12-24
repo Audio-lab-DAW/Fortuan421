@@ -87,7 +87,16 @@ struct MixerOpts {
   int fall = 0;                              // how fast the levels fall: 0 at once, 1 normal, 2 slow
   bool peakHold = true;                      // a line at the highest level of the last moment
   float cableH = 0;                          // the lane's height, 0 = as tall as the cables need
+  bool nameLow = false;                      // the name keys at the foot of the channels instead of on top (mixer.names)
+  int tileLook = 0;                          // how the effect tiles look (strip::TileLook, mixer.tileLook)
 };
+
+// the effect tiles' five looks as the settings name them (mixer.tileLook), in strip::TileLook's order
+inline constexpr const char* kTileLookIds[5] = {"tiles", "well", "edge", "picture", "line"};
+inline int tileLookOf(const std::string& id) {
+  for (int i = 0; i < 5; ++i) if (id == kTileLookIds[i]) return i;
+  return 0;
+}
 
 // effects the add-effect grid offers (made from the page's tables, mixer/fx_table.inc)
 struct FxInfo {
@@ -493,6 +502,13 @@ class MixerPanel : public View {
   void openLater(int track, int sec, int fx = -1);  // from a click on a channel: after the click, because the widths change
   std::string rivalName(int track) const;           // how a Clash picture and a Clash mark name a channel: its number, or the start of its name
   std::vector<MenuItem> newReturnItems(int track);  // "New reverb return, send this track" and the same with a delay
+  // your own channel presets: a channel's effects, sends and pan, put onto another one (core/track_presets.cpp)
+  struct ChannelPresets {
+    std::function<std::vector<std::string>()> names;
+    std::function<void(const std::string& name)> apply, remove;  // apply: onto the selected channels, one undo step
+    std::function<void()> save;                                  // asks for a name
+  };
+  ChannelPresets presets;
   void openSettings(SkPoint at);  // the ⚙ menu (mixer_menu.cpp): beside the Mixer it stays open while one works here
   bool settingsOpen() const;
   void closeSettings();

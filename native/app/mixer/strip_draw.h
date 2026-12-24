@@ -132,9 +132,20 @@ inline SkRect wellRow(const SkRect& a, int i) { return SkRect::MakeXYWH(a.left()
 // from 62 points wide, the small picture of its kind. The channels and the Add effect window draw it with this, so an
 // effect looks the same where it is picked and where it sits (Ilja, 24 Dec 2026). lit = the pointer is on it.
 // picture false = the caller draws the small picture itself, into tilePicture(r) (a Pro EQ whose bands react).
-void fxTile(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& type, bool on, bool lit = false, bool picture = true);
-inline bool tileHasPicture(const SkRect& r) { return r.width() >= 62; }
-inline SkRect tilePicture(const SkRect& r) { return SkRect::MakeXYWH(r.right() - 20, r.centerY() - 4, 15, 8); }
+// col = the channel's colour, which some of the looks use (0 = a neutral one).
+void fxTile(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& type, bool on, bool lit = false, bool picture = true, SkColor col = 0);
+// the instrument's tile, the first of a channel
+void instTile(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& type, SkColor col);
+// what the rows stand on in two of the looks: one well around all of them, or the line they hang on (n = rows with something in them)
+void tileGround(SkCanvas* c, const SkRect& area, int rows, int n, SkColor col);
+// How the tiles look, one choice for every channel (Settings > Mixer > Effect tiles, MixerOpts::tileLook): a tile each,
+// one well with thin lines, a coloured edge, the small picture in front, or a line with a dot for every effect.
+enum TileLook { kTiles = 0, kTileWell, kTileEdge, kTilePicture, kTileLine, kTileLooks };
+inline int tileLook = kTiles;  // MixerPanel::optsChanged and core/app_settings.cpp keep it in step
+inline bool tileHasPicture(const SkRect& r) { return r.width() >= (tileLook == kTilePicture ? 40 : 62); }
+inline SkRect tilePicture(const SkRect& r) { return SkRect::MakeXYWH(tileLook == kTilePicture ? r.left() + 5 : r.right() - 20, r.centerY() - 4, 15, 8); }
+// where a live sign stands: along the lower edge of its tile, between the round corners
+inline SkRect tileSign(const SkRect& r) { return SkRect::MakeLTRB(r.left() + (tileLook == kTileLine ? 12 : 4), r.bottom() - 2, r.right() - 4, r.bottom()); }
 // The curve of a Pro EQ as small as a tile's picture, its bands where they stand now (`moves` dB from where they are set)
 void drawBands(SkCanvas* c, const SkRect& r, const std::vector<dev::Band>& bands, const std::vector<float>& moves, bool on);
 // The colours of the live effect signs (Ilja's pick of 23 Dec 2026): orange = the effect turns the sound down, blue = it

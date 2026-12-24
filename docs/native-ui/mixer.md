@@ -119,7 +119,8 @@ tiles for the level speed, the pictures and the fader designs. They read and wri
   checks that every row of the "mixer" tab is on it.
 - Since 23 Dec 2026 (Ilja: fewer squares in Settings) the page keeps the pictures that are to be clicked (the channel and the
   Master with their parts, the pictures above the fader, the fader designs) and shows every plain switch, choice and size as one
-  line in a strip beside the channel (`addStripSection`, docs/native-ui/ui-toolkit.md, last section). The ⚙ menu is unchanged.
+  line in a strip beside the channel (`addStripSection`, docs/native-ui/ui-toolkit.md, last section).
+- The menu was made new on 24 Dec 2026: see "The ⚙ menu, compact" at the end.
 
 ## As wide as its channels (22 Dec 2026)
 
@@ -168,8 +169,8 @@ Code: `mixer/levels.cpp` (layout, numbers, drawing) and the widths in `mixer.cpp
 ## Where the ⚙ menu stands (23 Dec 2026)
 
 Ilja: the settings stand next to the Mixer when there is room, so everything one changes is seen on it.
-- `MixerMenu::settle` tries three shapes of the same sections on each side of the Mixer and takes the first that covers none of it:
-  `Wide` (776 x 527) and `Tall` (524 x 756) right or left, then `Wide` and `Low` (1292 x 357) under or over it. It may cover the
+- `MixerMenu::settle` tries three shapes of the same parts on each side of the Mixer and takes the first that covers none of it:
+  `Wide` and `Tall` (narrower) right or left, then `Wide` and `Low` (long) under or over it. It may cover the
   devices and the transport bar. With no room anywhere it stands where it covers the least of the Mixer.
 - A choice that makes the Mixer bigger moves the menu out of its way (`stepAside`): to another side, or in another shape on the next
   frame. Otherwise it stays where it is, under the pointer.
@@ -178,7 +179,7 @@ Ilja: the settings stand next to the Mixer when there is room, so everything one
 - `MixerPanel::settingsFollow()` runs after a change of an option, place or size; the menu follows on the next frame, once nothing is
   being dragged. Dragged by hand it stays where it was put.
 - `MixerPanel::floatRect()` is the Mixer's place right after a change, before the next layout.
-- A new section goes into `build()` for all three shapes.
+- A new part goes into `build()`, which makes all three shapes.
 
 ## How often the Mixer moves (23 Dec 2026)
 
@@ -335,7 +336,7 @@ The Fun pictures, Level meters as a picture and the scrolling stereo field are g
   sound", each entry a small picture, its name and one line; under them "Colours and look" and "Stereo picture: <kind>" as
   drop-downs (`picLookItems`, `scopeItems`, each kind with its small picture). From the pill's Picture button it sets every
   channel (with Off), from a right-click on one channel's picture that channel's own (with "Like the Mixer").
-  `picItems` is the same as a plain list. The ⚙ menu has the ten tiles in one row and the stereo picture as a button;
+  `picItems` is the same as a plain list. The ⚙ menu has the pictures and the stereo pictures behind a drop-down arrow each;
   Settings > Mixer has two rows of picture tiles, and "Stereo picture" as a drop-down line under Channels, each kind with
   its small picture in the list (`frame/settings.cpp` `openChoices`, `settings_visual.cpp` `pictogram`).
 - **Coming to rest**: a picture moves only while there is sound and until it has fallen (`PicView::tick`), as often as the
@@ -452,7 +453,7 @@ the Mixer shows that it compresses. The design (round 6, "likes all seven") give
 - **A Pro EQ with a band that reacts** draws its real curve on its tile instead of the kind's picture, with the bands where
   they stand right now (`MixerStrip::drawLiveEq`, straight pieces), and the EQ curve picture above the channel follows
   too. Both are drawn again only when a band has moved by half a dB.
-- **Off switch**: Settings > Mixer > Channels > Live effect signs (`mixer.effectSigns`, on). The bar beside the level
+- **Off switch**: Live effect signs in the small channel of Settings > Mixer and of the ⚙ menu (`mixer.effectSigns`, on). The bar beside the level
   (`mixer.showReduction`) is its own thing and stays.
 
 How it runs:
@@ -479,6 +480,43 @@ Suppressor, since they report how far they turn the sound down.
 
 Not done: a sign on effects inside a plug-in (a plug-in does not say what it does), and a sign on the Level meters view,
 which shows no effects.
+
+## The ⚙ menu, compact (24 Dec 2026, Mixer redesign part 5)
+
+Ilja's words for it: compact, the channel with all its parts to click stays at the left, the fader designs behind a
+drop-down that shows them all as pictures, the stereo pictures behind a drop-down arrow, the channel presets a bit hidden.
+Nothing that could be set in the old menu is gone.
+
+- **At the left the small channel** (`ChannelMap`, also in Settings > Mixer), drawn as the Mixer shows it now: its picture,
+  its stereo picture, its fader design, the look of its effect tiles, the name on top or at the foot. From each part a dot
+  and a line lead to a tick box (`drawTick`, the one of a `Toggle`), right before the part's name. A part that is off is a
+  dashed place with a faint picture. Fifteen parts: channel number, notes, picture, clash marks, effects, live effect signs,
+  sends, output, pan and stereo picture, highest peak, dB scale, gain reduction, volume number, mute / solo / record, cables.
+  Picture is no setting of its own (`pic.on`): off is `mixer.picture` 0, on brings the last picture back.
+- **At the right what is chosen now** (`LookDrop`): Fader and level, Stereo picture, Picture over the effects. A click opens
+  the choices inside the menu as pictures, one drop-down at a time; a second click closes them. It stays open while one
+  tries several.
+- **Names** (`mixer.names`, `MixerOpts::nameLow`): On top or At the bottom. At the bottom the name key is the last thing of a
+  channel, under M / S / record; the note's line and the group's band stand over it, the wash of a selected channel comes up
+  from it, and a group's own name stays on its outline (`placeConsole`). The Level meters view keeps its names on top.
+- **Effect tiles** (`mixer.tileLook`, `strip::TileLook`): Tiles (as before), Well (one well with thin lines), Edge (a coloured
+  left edge says on or off), Picture (the small picture in front, in the channel's colour), Line (a line from the instrument
+  with a dot for every effect). `strip::fxTile`, `instTile` and `tileGround` draw all five for the channels, the Add effect
+  window and the small channel; `tilePicture` and `tileSign` say where the live curve and the live sign stand in each.
+- **More**: Level speed (with Hold peaks and Big meters), Strip width (with Compact and Reset widths), Listen (Mono, Dim,
+  Swap L/R), Tools (Mix A / B and copy, Headroom guard, Fit to headroom, VCA, Snapshots, Routing, Mono loss), Channel
+  presets, All settings.
+- **Channel presets** (`core/track_presets.*`): a channel's effects, sends, pan and the modulators that move its effects, as a
+  small .421 in `<settings>/presets/channels`, so impulse responses and the like travel along. The volume, instrument, clips
+  and output stay out of it. A click puts one on the selected channel, or on all selected ones: their effects are
+  replaced, the sends go to the returns of the same name, one undo step (`applyChannel`). Also in a channel's right-click
+  menu and as the command `mixer.channelPresets`. The Master has none.
+- **Shapes**: `Wide`, `Tall` and `Low`; in `Low` the open drop-down has a column of its own at the right (the faders when
+  none was opened), so a menu under the Mixer never gets higher. A drop-down that opens lets the menu grow where it stands;
+  when it would cover more of the Mixer it goes to another side or shape (`grown`).
+- Nothing in it moves by itself and nothing has a timer; the list of presets is read from the folder only while it is open.
+- Tests: mixer_test (every part, every drop-down, names and tile looks both ways, where it stands), settings_test (the page,
+  channel presets with sends, ids, modulators and undo).
 
 ## The Focus view (24 Dec 2026, Mixer redesign part 6)
 
