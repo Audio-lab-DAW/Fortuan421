@@ -12,9 +12,9 @@ The retained view system every later screen is built from. Code: `native/app/cor
 | Dirty areas | `Window::draw` | Invalidated rectangles (merged, max 24) are redrawn into one retained backing surface, clipped and snapped to device pixels; the backing is then copied to the window's GPU surface. Layout changes dirty only views whose window rectangle moved. |
 | Moving lines | `View::paintOverlay`, `overlayMoved` | A playhead or progress line is drawn on the window's surface after the copy, on each presented frame, clipped to what is visible of its view (the Mixer, bars, menus and dialogs stay on top, a dialog dims it). A view on top that is not a plain rectangle gives its real shape in `View::covers` (the Mixer with its tab, the floating panels), so the line runs down to its edge. Moving it paints no view. Use `LinePos` to ask for a frame only when the line lands on another device pixel. |
 | Unchanged frames | `Window::prepare` | The first half of a frame (wakes, ticks, layout). false = nothing changed: the platform takes no drawable, copies nothing and presents nothing (`DrawStats::framesSkipped`). |
-| Text | `core/text.*` | Inter 400/600/700 + JetBrains Mono compiled into the program (`cmake/Embed.cmake`, fonts from `tools/native-app/fetch_fonts.sh`), Skia paragraph + HarfBuzz + ICU, system fonts as fallback (CJK, Arabic, emoji). `Label` caches its paragraph. |
+| Text | `core/text.*` | Inter 400/600/700 (words and numbers) + JetBrains Mono (tables made with spaces, code) compiled into the program (`cmake/Embed.cmake`, fonts from `tools/native-app/fetch_fonts.sh`), Skia paragraph + HarfBuzz + ICU, system fonts as fallback (CJK, Arabic, emoji). `Label` caches its paragraph. |
 | Theme | `theme.*` | The page's `themes/*.tokens.json` compiled in; Orbit night default; page sizes `--fs1..4`, button literals (`button`, `button.on`). `Window::setTheme(id)`, `setZoom(0.75..1.5)` (Cmd/Ctrl + = / - / 0). |
-| Widgets | `widgets.*` | `Label`, `Box`, `Button` (+ toggling), `Toggle`, `Dial` (shape only), `Slider`, `NumberField` (unit in amber, drag / arrows / type), `TextField` (caret, selection, word moves, clipboard, IME composing + caret rect to the platform), `openMenu` (checks, shortcuts, danger, disabled, hover submenus, keyboard), `ScrollView`, `Tabs`, `openDialog` (modal), notifications (`Window::notify`), tooltips. |
+| Widgets | `widgets.*` | `Label`, `Box`, `Button` (+ toggling), `Toggle` (a tick box of 14 points), `Dial` (shape only), `Slider`, `NumberField` (unit in amber, drag / arrows / type), `TextField` (caret, selection, word moves, clipboard, IME composing + caret rect to the platform), `openMenu` (checks, shortcuts, danger, disabled, hover submenus, keyboard), `ScrollView`, `Tabs`, `openDialog` (modal), notifications (`Window::notify`), tooltips. |
 | Animation | `anim.h` | `Tween` + easing read with the frame time. |
 | Gallery | `gallery.*` | The app's window content for now: every widget, a Text tab, a 60-row list, and stage 3's shape test as a tab (View > Shapes Test, Cmd/Ctrl+Alt+Shift+2 in test builds). |
 
@@ -27,12 +27,25 @@ modal dialog, notification fade, text editing with IME and UTF-8 selection, scro
 the window after hundreds of partial frames equals a full redraw. Golden PNGs (1x, Latin text only) are compared on
 Linux CI, where Skia and the embedded fonts make them stable. Screenshots of every step are written at 2x.
 
+## Numbers, tables and labels (24 Dec 2026)
+
+- **A number or a value**: `Label::mono()`, `TextStyle::mono`, `TextKit::mono()`. It is Inter under a typeface id of its
+  own; `utf8::draw()` and `utf8::width()` see the id and give every digit, and every space before the first sign, the
+  width of the widest digit. Always measure and draw it with those two, never with `SkFont::measureText`, and never
+  count signs to know a width.
+- **Columns made with spaces in one text, and code**: `Label::table()`, `TextStyle::typewriter`, `TextKit::typewriter()`
+  (JetBrains Mono). New tables are laid out in views and do not need it.
+- **Names and values as lines of text** (a report that is also copied): `ui::ValueTable` in `core/ui/value_table.h` makes a
+  row of each line; the value stands after two or more spaces.
+- **A small label that is drawn**: `labelAt()` and `labelFont()` in `core/ui/label_text.h`. No capitals, no letter spacing.
+- The looks behind this are in design-language.md, "Tick boxes, values, numbers and labels".
+
 ## Text and room (task CTX)
 
 - A one-line text in a control is a `Label` with `oneLine()`: its box is rounded up to whole pixels, so it never wraps.
 - `view->fit(1)` on a row: when its children need more width than there is, the whole row is drawn smaller. `fit(2)` on a bar
   directly in the window's root: the bars together are drawn smaller when they would leave the main view under 130 points.
-  A window (layer) bigger than the screen is always drawn smaller as a whole. Give a pane that may shrink a `minWidth`.
+  A window (layer) bigger than the screen is always drawn smaller as a whole, with the pill above it (`View::headRoom`) counted in. Give a pane that may shrink a `minWidth`.
 - `view->scrolls` (1 sideways, 2 up and down, 4 names may be shortened) tells the layout test what may leave its box.
 - `fortuan_native_layout_test --out DIR [--part controls|app|devices] [--only NAME] [--png 1]` opens every command's window,
   menu and device at three window sizes and 50 to 200 %, and fails on text that is cut, breaks, overlaps or is shortened.

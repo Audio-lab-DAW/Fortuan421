@@ -354,11 +354,11 @@ std::vector<std::pair<std::string, std::string>> songPreviews(const song::Song& 
     p.text("BPM", 22 + bw + 6, base, 700, 13, kYellow);
     struct Col { std::string label, value, small; bool keys = false; };
     std::vector<Col> cols;
-    if (!key.name.empty()) cols.push_back({"KEY", key.name, "", true});
-    cols.push_back({"LENGTH", clock(endBeat > 0 ? s.tempo.secOf(endBeat) : 0), ""});
-    cols.push_back({"BARS", std::to_string(std::max(0, bars)), std::to_string((int)s.sigs.at(0).n) + "/" + std::to_string((int)s.sigs.at(0).d)});
-    cols.push_back({"TRACKS", std::to_string(tracks), wide && audio ? std::to_string(audio) + " audio" : ""});
-    if (wide && !date.empty()) cols.push_back({"SAVED", date, ""});
+    if (!key.name.empty()) cols.push_back({"Key", key.name, "", true});
+    cols.push_back({"Length", clock(endBeat > 0 ? s.tempo.secOf(endBeat) : 0), ""});
+    cols.push_back({"Bars", std::to_string(std::max(0, bars)), std::to_string((int)s.sigs.at(0).n) + "/" + std::to_string((int)s.sigs.at(0).d)});
+    cols.push_back({"Tracks", std::to_string(tracks), wide && audio ? std::to_string(audio) + " audio" : ""});
+    if (wide && !date.empty()) cols.push_back({"Saved", date, ""});
     const float x0 = 22 + bw + 6 + p.width("BPM", 700, 13) + (wide ? 26 : 18), avail = W - 24 - x0;
     float vs = wide ? 21 : 22, all = 0;
     std::vector<float> ws;
@@ -367,7 +367,7 @@ std::vector<std::pair<std::string, std::string>> songPreviews(const song::Song& 
       all = 0;
       for (auto& q : cols) {
         const float v = (q.keys ? vs * 1.9f + 8 : 0) + p.width(q.value, 700, vs) + (q.small.empty() ? 0 : 5 + p.width(q.small, 600, vs * 0.6f));
-        ws.push_back(std::max(p.width(q.label, 700, 10.5f), v));
+        ws.push_back(std::max(p.width(q.label, 600, 12), v));
         all += ws.back();
       }
       return all + 14 * (float)(cols.size() - 1);
@@ -378,7 +378,7 @@ std::vector<std::pair<std::string, std::string>> songPreviews(const song::Song& 
     float x = x0;
     for (size_t i = 0; i < cols.size(); ++i) {
       const Col& q = cols[i];
-      p.text(q.label, x, base - vs - 9, 700, 10.5f, kLabel);
+      p.text(q.label, x, base - vs - 9, 600, 12, kLabel);
       float vx = x;
       if (q.keys) { miniKeys(c, x, base - vs * 0.86f, vs * 1.9f, vs * 0.98f, key); vx += vs * 1.9f + 8; }
       p.text(q.value, vx, base, 700, vs, kInk);

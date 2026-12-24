@@ -1,4 +1,5 @@
-// Fortuan Native (task SOV): the song overview (see song_overview.h).
+
+#include "core/ui/label_text.h"// Fortuan Native (task SOV): the song overview (see song_overview.h).
 #include "arrange/song_overview.h"
 
 #include <algorithm>
@@ -817,8 +818,7 @@ void SongOverview::paint(SkCanvas* c, const Ctx& x) {
     c->drawRect(SkRect::MakeLTRB(0, bot, W, bot + 1), fillP(withAlpha(white, 0.16f)));
     fS->master.paintSimple(c, SkRect::MakeLTRB(pl, bot + 1, pr, std::max(bot + 2, g.low)), dirty, x0, ppb, masterGainOf(*S));
     const float nx = right ? pr : 0;
-    SkFont f = x.text.inter(700, 9);
-    utf8::draw(c, "MASTER", nx + 9, bot + 14, f, fillP(withAlpha(white, 0.75f * text)));
+    labelAt(c, x, "Master", nx + 9, bot + 14, 10, withAlpha(white, 0.75f * text));
     SkFont sm = x.text.inter(500, 8.5f);
     utf8::draw(c, "Loudness", nx + 9, bot + 26, sm, fillP(withAlpha(white, 0.45f * text)));
   }

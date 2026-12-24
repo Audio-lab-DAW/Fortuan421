@@ -1,4 +1,5 @@
-// Fortuan Native (task RST-A): see tempo_row.h.
+
+#include "core/ui/label_text.h"// Fortuan Native (task RST-A): see tempo_row.h.
 #include "arrange/tempo_row.h"
 
 #include <algorithm>
@@ -302,7 +303,7 @@ void ArrTempoHead::paint(SkCanvas* c, const Ctx& x) {
   SkPaint card = fillP(x.th.panel2);
   card.setAntiAlias(true);
   c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(0, ArrHeaders::kCardGap), ArrHeaders::kCardR, ArrHeaders::kCardR), card);
-  textAt(c, x, "TEMPO", 10, 26, 10, x.th.lab, false, true);
+  labelAt(c, x, "Tempo", 10, 26.5f, x.th.fs1, x.th.lab, 48);
   textAt(c, x, fBpm, 62, 27, 13, kTempo, true, true);
   textAt(c, x, fSig, bounds().width() - 12 - textW(x, fSig, 12, true), 27, 12, kSig, true, true);
 }

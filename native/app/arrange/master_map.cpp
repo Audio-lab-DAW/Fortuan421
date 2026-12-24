@@ -314,7 +314,7 @@ void MasterMap::paint(SkCanvas* c, const Ctx& x, const SkRect& row, const SkRect
   }
   if (H >= 30) {
     const int known = N - count(Estimated);
-    std::string s = std::string("MASTER · ") + label(view);
+    std::string s = std::string("Master · ") + label(view);
     if (rendering) s += " · analysing…";
     else if (N && known < N) s += known ? " · partly measured" : " · estimated from the clips";
     textAt(c, x, s, std::max(0.f, start) + 10, y + 11, 9, withAlpha(pageC(0xffffffff), 0.3f), false, true);
