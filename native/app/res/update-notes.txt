@@ -1,3 +1,12 @@
+v1.845 Sound waves show how hard a hit lands: the faint outer part gets a little brighter at each hit and fades back.
+v1.845 Warped clips show a short mark at each hit, and a longer one with a head where you set a marker by hand.
+v1.845 Lit buttons no longer glow. Only the edges of the buttons beside a lit button catch its light, as real light would fall.
+v1.845 New theme Fortuan flat in Settings, Look: neutral greys, sharp corners and thin group outlines. Orbit night stays the default.
+v1.845 The Mixer and the floating windows: the one you touched last is in front. Grab a plug-in window to put it over the Mixer, click the Mixer to bring it back in front.
+v1.845 Settings always stays in front of the Mixer.
+v1.845 The LFO Shaper works: draw its curve on the picture. Drag a point, pull the ring in the middle of a piece to bend it, double-click for a new point or to take one away.
+v1.845 Its presets now bring their own curve, and a new LFO Shaper starts with one. A song that already has an LFO Shaper sounds as it did until you draw or choose a preset.
+v1.845 Drum Bus and Prism have a picture you can take hold of.
 v1.844 The transport bar is one full bar again. Settings has Bar as three islands if you liked the islands.
 v1.844 Loop dock, Spectrum and Low latency mode are back on the bar, as icons with very small names. Settings has Bar's hover row to put them in the row that comes up over the bar instead.
 v1.844 The automation buttons stand beside Record and are icons with very small names. Capture is on the left by the assistant, the Mixer with the loudness at the end of the middle, the keyboard on the right.
