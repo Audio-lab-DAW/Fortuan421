@@ -1,6 +1,6 @@
 // Fortuan Native (task NUI stage 4): theme tokens. The colours come from the page's theme files (themes/<id>.tokens.json,
 // the same values tmApply writes as --tm-* on the page), embedded in the program; sizes from the page's :root (--fs1..4)
-// and LOOK. The default is Orbit night (the page's A1). Interface size (Settings > Look) is `zoom`.
+// and LOOK. The default is Orbit night (the page's A1). Interface size (Settings > General) is `zoom`.
 #pragma once
 #include <string>
 #include <vector>

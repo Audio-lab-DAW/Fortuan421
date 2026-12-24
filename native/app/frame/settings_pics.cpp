@@ -649,16 +649,40 @@ const std::map<std::string, Entry>& table() {
       {"cmb.padPage=grid", {"Everything", [](const P& p) { p.pads(-17, -10, 6, 3, 4.6f, 1.4f, [&](int i, int j) { return p.dim((i + j) % 3 == 0 ? kViolet : (i + j) % 3 == 1 ? kTrack : kOrange, 0.9f); }); }}},
       {"cmb.hint", {"Next chords", [](const P& p) { p.pads(-17, -10, 6, 3, 4.6f, 1.4f, [&](int i, int j) { return (i * 2 + j * 3) % 5 == 0 ? p.ok : i == 2 && j == 1 ? p.hi : p.dim(p.lo, 0.5f); }); }}},
       // ------------------------------------------------------------------------------------------------ Developer
-      {"look.systemMotion", {"Follow system", [](const P& p) { p.box(-16, -11, 22, 15, p.face, 2.5f); p.line(-9, 8, -1, 8, p.lo, 1.6f); for (int i = 0; i < 3; ++i) p.line(10, -6 + i * 5, 18 - i * 2, -6 + i * 5, p.acc, 1.5f); }}},
+      {"look.systemMotion", {"Computer's Reduce motion", [](const P& p) { p.box(-16, -11, 22, 15, p.face, 2.5f); p.line(-9, 8, -1, 8, p.lo, 1.6f); for (int i = 0; i < 3; ++i) p.line(10, -6 + i * 5, 18 - i * 2, -6 + i * 5, p.acc, 1.5f); }}},
       {"view.commandsTab", {"Commands…", [](const P& p) { p.box(-18, -10, 36, 20, p.dsp, 3); p.poly({{-13, -4}, {-8, 0}, {-13, 4}}, p.ok, 1.6f); p.line(-4, 4, 6, 4, p.hi, 1.6f); }}},
       {"view.workshop", {"All settings…", [](const P& p) { for (int i = 0; i < 4; ++i) { p.dot(-15, -8 + i * 5.4f, 1.4f, p.acc); p.line(-10, -8 + i * 5.4f, 4 + (i * 5) % 9, -8 + i * 5.4f, p.lo, 1.5f); } }}},
       {"view.whatIsChanged", {"What is changed", [](const P& p) { for (int i = 0; i < 3; ++i) { p.line(-16, -7 + i * 7, 6, -7 + i * 7, p.lo, 1.5f); p.dot(13, -7 + i * 7, 2.2f, i == 1 ? p.dim(p.lo, 0.6f) : p.unit); } }}},
       {"help.safeMode", {"Safe mode", [](const P& p) { p.poly({{0, -11}, {11, -7}, {10, 3}, {0, 11}, {-10, 3}, {-11, -7}}, p.face, 1, true); p.check(0, 0, 4.5f, p.ok); }}},
       {"help.showFolder", {"Settings folder", [](const P& p) { p.folder(-13, -8, 26, 18); p.ring(0, 2.5f, 3.4f, p.t.bg, 1.6f); }}},
-      {"help.resetAll", {"Reset all…", [](const P& p) { p.turn(0, 0, 9, p.rec, 1.8f); }}},
-      {"help.shortcuts", {"Shortcuts", [](const P& p) { p.key(-18, -7, 15, 15, p.face); p.key(1, -7, 17, 15, p.face); p.text("⌘", -10.5f, 3, 9, p.hi); p.text("K", 9.5f, 3, 9, p.hi, true); }}},
+      {"help.resetAll", {"Reset every setting…", [](const P& p) { p.turn(0, 0, 9, p.rec, 1.8f); }}},
+      {"help.shortcuts", {"Keyboard shortcuts", [](const P& p) { p.key(-18, -7, 15, 15, p.face); p.key(1, -7, 17, 15, p.face); p.text("⌘", -10.5f, 3, 9, p.hi); p.text("K", 9.5f, 3, 9, p.hi, true); }}},
       {"help.whatsNew", {"What is new", [](const P& p) { for (int i = 0; i < 4; ++i) { const float a = i * 0.7854f; p.line(-std::cos(a) * (i % 2 ? 5 : 10), -std::sin(a) * (i % 2 ? 5 : 10), std::cos(a) * (i % 2 ? 5 : 10), std::sin(a) * (i % 2 ? 5 : 10), p.unit, 1.6f); } p.dot(13, -8, 1.6f, p.unit); }}},
       {"view.cpu", {"CPU box", [](const P& p) { p.box(-8, -8, 16, 16, p.face, 2.5f); p.box(-4, -4, 8, 8, p.acc, 1.5f); for (int i = 0; i < 3; ++i) for (float s : {-1.f, 1.f}) { p.line(-5 + i * 5, s * 8, -5 + i * 5, s * 11.5f, p.lo, 1.3f); p.line(s * 8, -5 + i * 5, s * 11.5f, -5 + i * 5, p.lo, 1.3f); } }}},
+  };
+  return m;
+}
+
+// Short names of rows that keep the picture of their kind (or of the chosen option). A name on a row stays on one line
+// and keeps the column of names narrow, so every control stands close to its name (Ilja, 24 Dec 2026); the whole label
+// stands in the foot of the window while the pointer is on the row, and the search finds both.
+const std::map<std::string, std::string>& briefs() {
+  static const std::map<std::string, std::string> m = {
+      {"look.bright", "Brightness"},
+      {"look.gridBright", "Line brightness"},
+      {"arrange.clock", "Shows"},
+      {"audio.armSetup", "Recording when I arm"},
+      {"audio.setupAuto", "Fill Recording setup"},
+      {"audio.unplug", "When unplugged"},
+      {"audio.ceiling", "Limiter holds at"},
+      {"midi.capGap", "Phrase ends after"},
+      {"midi.pushHold", "Push hold time"},
+      {"ctl.mappings", "MIDI mappings…"},
+      {"export.tail", "Tail"},
+      {"export.deletePreset", "Delete preset"},
+      {"file.exportStemsOnly", "Export stems"},
+      {"mixer.sendsOnOpen", "Sends open with Mixer"},
+      {"mixer.clipFlash", "Flash red on clipping"},
   };
   return m;
 }
@@ -668,8 +692,9 @@ const std::map<std::string, Entry>& table() {
 bool hasSettingPic(const std::string& key) { return table().count(key) != 0; }
 
 std::string settingPicName(const std::string& key) {
-  auto it = table().find(key);
-  return it == table().end() ? std::string() : it->second.name;
+  if (auto it = table().find(key); it != table().end()) return it->second.name;
+  auto b = briefs().find(key);
+  return b == briefs().end() ? std::string() : b->second;
 }
 
 void drawSettingPic(SkCanvas* c, const Ctx& x, const std::string& key, const SkRect& r, bool lit) {

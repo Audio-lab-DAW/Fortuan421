@@ -19,8 +19,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <functional>
 #include <map>
 #include <memory>
+#include <set>
 #include <utility>
 
 #include "core/safe_text.h"
@@ -35,6 +37,23 @@
 
 namespace fn::frame {
 using namespace ui;
+
+// ---- the name column. The width is worked out when the page is laid out (a row made before its window is there has no
+// font yet) and kept until a name comes or goes or the theme changes: one measuring of each name, not one per row.
+struct NameGroup {
+  std::vector<NameLabel*> names;
+  float w = -1, fs = 0;
+  float width() {
+    const Window* win = nullptr;
+    for (NameLabel* n : names) if ((win = n->window())) break;
+    if (!win) return 0;
+    if (w >= 0 && fs == win->theme().fs2) return w;
+    float most = 0;
+    for (NameLabel* n : names) most = std::max(most, n->Label::measure(4000, false, 0, false).width());
+    fs = win->theme().fs2;
+    return w = std::min(kNameMost, most);
+  }
+};
 namespace {
 
 SkPaint inkOf(SkColor col) {
@@ -223,21 +242,35 @@ class ThemeDrop : public View {
   bool fDown = false;
 };
 
-// ---- the pages inside the tabs. A page is a list of the schema's section titles ("" = the rows before the first title).
-// A section nobody lists here goes onto the last page of its tab, so a new section shows without a line in this table.
+// ---- the pages of the tabs, and the order of the sections on each: THE place that says where a section stands (Ilja,
+// 24 Dec 2026: "go through everything ... rearrange a lot of things to make more sense"; Live's and Bitwig's settings were
+// looked at for it). A page is a list of the schema's section titles ("" = the rows before the first title), drawn in this
+// order whatever the order of the rows in the schema is; two blocks of rows under the same title are one section. A tab
+// with one line here is one page. A section nobody lists goes to the end of the last page of its tab, so a new section
+// shows without a line in this table.
 // own = a page that a part of the app draws itself (the playhead): only the sections named here are on it.
+// What goes where: the size of everything is the first thing of the first tab; Look holds colours and what is drawn; a
+// thing that a bar or a view of the window shows or hides is in Layout; what the sound card needs is on one page, what is
+// set once and left alone comes after it.
 struct SubDef { const char* tab; const char* name; std::vector<const char*> heads; bool own = false; };
 const std::vector<SubDef>& subDefs() {
   static const std::vector<SubDef> v = {
-      {"look", "Theme and size", {"", "Background", "Arrangement grid", "Clips", "Size and motion", "Buttons"}},
-      {"look", "On screen and night", {"Measuring", "Waveforms and drawings", "Night", "OLED care", "Focus"}},
-      {"audio", "Sound card", {"Sound card", "Running now"}},
+      {"general", "", {"Size and motion", "When Fortuan starts", "Help on screen", "Notifications", "Updates", "Your settings"}},
+      {"look", "Theme and colours", {"", "Background", "Clips", "Arrangement grid", "Waveforms and drawings"}},
+      {"look", "On screen", {"Measuring", "Preset picker"}},
+      {"look", "Night and focus", {"Night", "OLED care", "Focus"}},
+      {"layout", "", {"", "Map", "Visualizer", "Top bar and transport bar", "Track controls", "Floating extras"}},
+      {"arrange", "Arrangement", {"Grid", "Zoom and scroll", "Time clock"}},
+      {"arrange", "Playhead", {"Following the playhead", "Playhead marker", "Playhead line", "The playhead shows", "Playhead and mouse"}, true},
+      {"audio", "Sound card", {"Sound card", "Recording input", "Recording delay", "Running now"}},
       {"audio", "Setups", {"Listening and Recording", "Interface and DAC"}},
-      {"audio", "Listening and test", {"Listening", "Safe volume", "Test tone", "Recording delay", "Plug-ins"}},
-      {"arrange", "Arrangement", {}},
-      {"arrange", "Playhead", {"Playhead marker", "Playhead line", "The playhead shows", "Playhead and mouse"}, true},
+      {"audio", "Listening and test", {"Listening", "Safe volume", "Test tone"}},
+      {"midi", "", {"Count-in and metronome", "Recording notes", "Capture", "Controllers"}},
+      {"project", "", {"Current project", "Autosave and backups", "Files", "Time Machine"}},
       {"export", "File", {"Preset", "File", "What to export"}},
       {"export", "Loudness and extras", {"Loudness", "The same file every time", "Extra files and name"}},
+      {"performance", "", {"Drawing", "Sound engine", "Measure"}},
+      {"developer", "", {"Workshop", "Help and repair"}},
   };
   return v;
 }
@@ -268,9 +301,14 @@ std::vector<Sec> sectionsOf(const SettingTab& t, int sub) {
   const auto subs = subsOf(t.id);
   std::vector<Sec> all;
   all.push_back({});
+  size_t cur = 0;  // the section the next rows belong to: a title met a second time goes on with its first block
   for (auto& r : t.rows) {
-    if (r.kind == SettingRow::Header) { all.push_back({r.label, {}, 0}); continue; }
-    if (shownRow(t, r)) all.back().rows.push_back(&r);
+    if (r.kind == SettingRow::Header) {
+      for (cur = 1; cur < all.size() && all[cur].title != r.label;) ++cur;
+      if (cur == all.size()) all.push_back({r.label, {}, 0});
+      continue;
+    }
+    if (shownRow(t, r)) all[cur].rows.push_back(&r);
   }
   std::vector<Sec> out;
   int n = 0;
@@ -310,7 +348,7 @@ float controlWidth(const SettingRow& r) {
       for (auto& q : o) longest = std::max(longest, letters(q.second));  // the button says the short name
       return std::min(330.f, 6.6f * (float)longest + 34);
     }
-    case SettingRow::Slider: return 150;
+    case SettingRow::Slider: return r.id == "look.zoom" ? 230 : 150;
     case SettingRow::Number: return 84;
     case SettingRow::Text: return 150;
     case SettingRow::Action: return 6.8f * (float)letters(r.options.empty() ? std::string("Open…") : r.options[0]) + 24;
@@ -472,8 +510,19 @@ class Section : public View {
       YGNodeStyleSetPadding(h->node(), YGEdgeLeft, 2);
       if (!more) h->add<Label>(title, 2, Label::Lab, 600)->lines(1);
     }
+    live().insert(this);
   }
-  void took(View* row, const SettingRow* r) { fRows.push_back({row, r}); }
+  ~Section() override { live().erase(this); }
+  static std::set<const View*>& live() { static std::set<const View*> s; return s; }  // see liveNames()
+  // the row's name joins the name column of the sections that stand in this column of the page
+  void took(View* row, const SettingRow* r) {
+    fRows.push_back({row, r});
+    if (!fNames && parent())
+      for (auto& k : parent()->children())
+        if (Section* q = live().count(k.get()) ? static_cast<Section*>(k.get()) : nullptr; q && q != this && q->fNames) { fNames = q->fNames; break; }
+    if (!fNames) fNames = std::make_shared<NameGroup>();
+    if (NameLabel* n = nameOfRow(row)) n->join(fNames);
+  }
   bool empty() const { return fRows.empty(); }
   std::string describe() const override { return fTitle.empty() ? std::string("Settings section") : "Section " + fTitle + (fMore ? ", more" : ""); }
   bool hitSelf(SkPoint) const override { return false; }
@@ -503,6 +552,7 @@ class Section : public View {
   Prefs& fP;
   bool fMore;
   std::vector<std::pair<View*, const SettingRow*>> fRows;
+  std::shared_ptr<NameGroup> fNames;
 };
 
 // ---- the page
@@ -581,6 +631,45 @@ class VisualPage : public View {
 
 }  // namespace
 
+// the program is built without run-time type information: a view is known to be a name (or a section) by its address
+// among the live ones, which each of them enters when it is made and leaves when it goes
+static std::set<const View*>& liveNames() { static std::set<const View*> s; return s; }
+NameLabel::NameLabel(std::string text, int size, Role role) : Label(std::move(text), size, role) { liveNames().insert(this); }
+NameLabel::~NameLabel() {
+  liveNames().erase(this);
+  if (!fGroup) return;
+  auto& v = fGroup->names;
+  v.erase(std::remove(v.begin(), v.end(), this), v.end());
+  fGroup->w = -1;
+}
+void NameLabel::join(std::shared_ptr<NameGroup> g) {
+  if (g == fGroup) return;
+  if (fGroup) { auto& v = fGroup->names; v.erase(std::remove(v.begin(), v.end(), this), v.end()); fGroup->w = -1; }
+  fGroup = std::move(g);
+  if (fGroup) { fGroup->names.push_back(this); fGroup->w = -1; }
+}
+void NameLabel::themeChanged() {
+  Label::themeChanged();
+  if (fGroup) fGroup->w = -1;
+}
+SkSize NameLabel::measure(float maxW, bool wExact, float maxH, bool hExact) {
+  if (!fGroup || wExact) return Label::measure(maxW, wExact, maxH, hExact);
+  const float col = fGroup->width();
+  if (col <= 0) return Label::measure(maxW, wExact, maxH, hExact);
+  const float w = std::min(maxW, col);  // a narrow window squeezes the column: the name breaks then
+  return {w, Label::measure(w, true, maxH, hExact).height()};
+}
+NameLabel* nameOfRow(View* row) {
+  std::function<NameLabel*(View*, int)> in = [&](View* v, int deep) -> NameLabel* {
+    for (auto& k : v->children()) {
+      if (liveNames().count(k.get())) return static_cast<NameLabel*>(k.get());
+      if (deep > 0) if (NameLabel* n = in(k.get(), deep - 1)) return n;
+    }
+    return nullptr;
+  };
+  return in(row, 2);
+}
+
 // ---- SegRow
 SegRow::SegRow(std::vector<std::pair<std::string, std::string>> opts, std::string said, std::function<void(const std::string&)> pick, float h)
     : fSaid(std::move(said)), fPick(std::move(pick)) {
@@ -615,12 +704,13 @@ void SegRow::paint(SkCanvas* c, const Ctx& x) {
 
 std::vector<std::string> settingSubPages(const std::string& tab) {
   std::vector<std::string> v;
-  for (const SubDef* s : subsOf(tab)) v.push_back(s->name);
+  const auto subs = subsOf(tab);
+  if (subs.size() > 1) for (const SubDef* s : subs) v.push_back(s->name);  // one line in the table: the tab is one page
   return v;
 }
 int settingSubPage(const std::string& tab, const std::string& rowId) {
   const auto subs = subsOf(tab);
-  if (subs.empty()) return 0;
+  if (subs.size() < 2) return 0;
   for (auto& t : settingsSchema()) {
     if (t.id != tab) continue;
     std::string head;

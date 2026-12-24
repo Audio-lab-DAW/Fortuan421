@@ -275,11 +275,11 @@ class ArrangeScreen : public View, public ClipsHost {
   void buildExtras();                                     // the bar follows the setting ui.extras
   void acted(double now) { fActedAt = now; }              // a click, a key, a wheel turn: the work timer counts a minute from it
   void stepExtras(double now);                            // once a frame: what they show, and the song's work timer
-  void mixerLook(const std::string& id);                  // Settings > Look > Mixer button
+  void mixerLook(const std::string& id);                  // Settings > Layout > Mixer button
   void captureChanged();                                  // a note came in, or was captured
   CaptureButton* captureButton() const { return fCapture; }
   void partsMenu(LocatorLcd* l, SkPoint at);
-  void shrinkBar(bool on);                                // Settings > Look > Shrink the transport bar
+  void shrinkBar(bool on);                                // Settings > Layout > Shrink the transport bar
   void midiSeen(int note);                                // a note came in from a keyboard or controller
   std::function<void()> wakeApp;                          // any thread: AppCore looks again soon (Host::wakeFromThread)
   const std::vector<BarExtra*>& extras() const { return fExtras; }

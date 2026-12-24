@@ -1,5 +1,5 @@
 // Fortuan Native (task RST-B): the Controls page of the Workshop: every button of the bars can be hidden, renamed and moved
-// (Settings > Look > Buttons, or right-click a button > Customise). The page (settings_tools.cpp) only draws the list;
+// (Settings > Layout > Top bar and transport bar, or right-click a button > Customise). The page (settings_tools.cpp) only draws the list;
 // who owns the buttons (arrange/controls.cpp) fills this in.
 #pragma once
 #include <functional>
