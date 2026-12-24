@@ -51,6 +51,7 @@ class WebButton : public Button {
   // small text"). The name is the button's text.
   bool stacked = false;
   SkColor tinyInk = 0xffa3a7b3;
+  const Icon* icon() const { return fIcon; }
   void setIcon(const Icon* i) { if (i != fIcon) { fIcon = i; invalidate(); } }
   float textSize = 11;
   int textWeight = 600;
@@ -61,8 +62,17 @@ class WebButton : public Button {
   // takes part in the light engine: shines while on, catches the light of its neighbours. Off on the top bar, the tools over
   // the tracks and the bottom bar: flat faces only (Ilja, 22 and 23 Dec 2026)
   bool lit = false;
+  // where it stands in the flat look: on its group's control grey (Own), on a bar with no face until the pointer is over it
+  // (Ghost), or in a sunk row where the chosen one is a solid block (Well)
+  enum Ground { Own, Ghost, Well };
+  Ground ground = Own;
+  // the flat look: the edge that faces a lit neighbour catches its light, as one sharp line (the transport's group)
+  bool catches = false;
 
  private:
+  void flatPaint(SkCanvas* c, const Theme& th, bool on);
+  SkColor flatOn(const Theme& th) const;  // its solid colour while on
+  void content(SkCanvas* c, const Ctx& x, bool on);
   void light(SkCanvas* c, const Ctx& x, bool on, float rad);
   const Icon* fIcon;
 };
@@ -72,6 +82,7 @@ class WebGroup : public View {
  public:
   explicit WebGroup(bool top) : fTop(top) { row(); padding(1); clips = false; card = top ? 5 : 4; }
   void paint(SkCanvas* c, const Ctx& x) override;
+  WebButton::Ground ground = WebButton::Own;  // the flat look: what its buttons stand on
   bool hitSelf(SkPoint) const override { return false; }
   bool bare = false;  // no face: what is in it stands on the bar itself
 
@@ -104,7 +115,9 @@ void drawLcd(SkCanvas* c, const SkRect& r, float radius = 9);
 // loop start / end read-out (bars. beats. sixteenths. ticks)
 class LocatorLcd : public View {
  public:
-  LocatorLcd(ArrangeScreen* s, bool end) : fS(s), fEnd(end) { width(124); height(28); cursor = Cursor::SizeV; card = 9; }
+  LocatorLcd(ArrangeScreen* s, bool end) : fS(s), fEnd(end) { height(28); cursor = Cursor::SizeV; card = 9; themeChanged(); }
+  void themeChanged() override { width(flatLook() ? kFlatW : kW); }
+  static constexpr float kW = 124, kFlatW = 92;  // the flat look has no box around it
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;  // drag up/down: whole bars
   std::string describe() const override { return fEnd ? "loop end" : "loop start"; }
@@ -116,6 +129,7 @@ class LocatorLcd : public View {
   static int look;
 
  private:
+  void paintFlat(SkCanvas* c, const Ctx& x);
   ArrangeScreen* fS;
   bool fEnd;
   float fY0 = 0;
@@ -231,6 +245,20 @@ class MapChips : public View {
   const View* fMenu = nullptr;
 };
 
+// The Spectrum's button in the Map's lower left corner (Ilja, 24 Dec 2026: "a small icon in the corner of the map ... easy to
+// find and click"): quiet until the pointer is over the Map, blue while the spectrum is open. The whole corner takes the click.
+class MapCorner : public WebButton {
+ public:
+  static constexpr float kW = 26, kTall = 20, kIn = 4;
+  MapCorner(const Icon* icon, std::function<void()> click);
+  void setClear(bool on) { if (on != fClear) { fClear = on; invalidate(); } }
+  void paint(SkCanvas* c, const Ctx& x) override;
+  std::string describe() const override { return "Spectrum in the Map"; }
+
+ private:
+  bool fClear = false;
+};
+
 // the bottom Map panel (the page's #mapw)
 class ArrMapPanel : public View {
  public:
@@ -244,6 +272,7 @@ class ArrMapPanel : public View {
   std::string hintAt(SkPoint p) const override { return p.y() < 4 ? "Drag: make the Map taller or shorter · Double-click: normal height" : ""; }
   bool pointer(const PointerEvent& e, SkPoint p) override;  // the top edge: drag to make it taller or shorter
   View* overviewPane() const { return fOvPane; }
+  MapCorner* specButton() const { return fCorner; }
   bool heatStereo = true, gridStereo = true, numsStereo = true;
   bool trackSpec = true, scrollSpec = false;  // task MWV: the selected tracks over the master; the scrolling picture instead of the line
   MapWave* wave() const { return fWaveV; }
@@ -268,6 +297,7 @@ class ArrMapPanel : public View {
   MapWave* fWaveV = nullptr;
   MapSpectrum* fSpecV = nullptr;
   std::vector<MapChips*> fChips;
+  MapCorner* fCorner = nullptr;
   View *fPlaceBtn = nullptr, *fStyleBtn = nullptr;
   void sync(bool keep);
   std::vector<MenuItem> placeItems(), styleItems();

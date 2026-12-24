@@ -881,7 +881,7 @@ void testFloating(const std::string& out) {
   check(std::fabs(A->timeline()->winArea().bottom() - a.H) < 1 && W.floating.rects.size() == 1, "without the Map the tracks reach the window's foot behind the transport bar");
   a.app->frame().prefs.set("look.barIslands", frame::Json(true));
   a.settle(0.5);
-  check(W.floating.rects.size() == 3, "Transport bar as three islands: three panes of glass");
+  check(W.floating.rects.size() == 4, "Transport bar as three islands: three panes of glass, and Capture's between two of them");
   a.png("float-bar-islands.png");
   a.app->frame().prefs.reset("look.barIslands");
   a.settle(0.5);

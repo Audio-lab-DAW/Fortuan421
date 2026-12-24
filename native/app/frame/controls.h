@@ -12,13 +12,14 @@ struct ControlRow {
   std::string id, name, bar;  // "transport.loop", "Loop button", "Transport bar"
   std::string shown;          // its new name ("" = its own)
   bool hidden = false, moved = false;
+  bool off = false;  // as built it is not on the bar
   bool keep = false;          // Fortuan always shows it
   bool rename = true;
   bool extra = false;         // added by the user: it can be taken away again
   bool group = false;         // several buttons that move together
   bool first = false, last = false;  // nothing before / after it to change places with
   int island = -1;            // a part of the transport bar: 0 left, 1 centre, 2 right island. Its buttons: -1
-  bool changed() const { return hidden || moved || !shown.empty(); }
+  bool changed() const { return hidden != off || moved || !shown.empty(); }
 };
 struct ControlsApi {
   std::function<std::vector<ControlRow>()> rows;  // in the order they stand on the screen

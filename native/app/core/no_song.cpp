@@ -16,7 +16,7 @@ class EmptyWindow : public ui::View {
   std::function<void()> start;
   void paint(SkCanvas* c, const ui::Ctx& x) override {
     SkPaint p;
-    p.setColor(x.th.light ? 0xffb6b6b8 : 0xff3d3d3f);
+    p.setColor(x.th.flat ? x.th.strip : x.th.light ? 0xffb6b6b8 : 0xff3d3d3f);
     c->drawRect(bounds(), p);
   }
   bool pointer(const PointerEvent& e, SkPoint) override {
