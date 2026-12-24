@@ -1,3 +1,16 @@
+v1.844 Capture finds your tempo. Play with the song stopped: in an empty song the song takes the tempo you played, and your notes land on its bars.
+v1.844 In a song that already has clips the tempo stays, and a phrase played a little faster or slower is laid onto the song's beat. Playing without a steady beat is kept as you played it.
+v1.844 Right-click a phrase in the Capture window to count its tempo at half or twice, or not to use it. Settings, Record and MIDI, Capture, Song stopped switches it off.
+v1.844 Five more effects have a picture you can take hold of: Sidechain, Frequency Shifter, Pitch & Formant, Resonance Suppressor and Tape Stop.
+v1.844 Tape Stop's panel is narrower.
+v1.844 The frame-rate read-out no longer makes the app draw every display frame, so with it on the app rests again when nothing moves.
+v1.844 At interface sizes like 185 % the transport bar no longer redraws itself all the time.
+v1.844 Many small changes in one frame no longer redraw the whole window, which made big songs stutter after any hold-up.
+v1.844 The spectrum under the song and Pro EQ's picture draw about ten times cheaper.
+v1.844 Drum Bus sounds cleaner on bright or driven sounds.
+v1.844 The Glue's soft clip folds back far less.
+v1.844 Drive and Saturate keep the top end: they were 1 dB down at 15 kHz.
+v1.844 The Clipper needs less of the processor.
 v1.843 The note window can stand anywhere now: over the devices, over the Map, partly past the edge. Its tools and its pill are one strip in one window.
 v1.843 The note window is smoked glass: you see the arrangement through it, also behind the notes.
 v1.843 A clip opens in the note window. If you last used the editor in the clip, it opens there, always folded to the rows you need. Fold stands over the keys, at the top left.
