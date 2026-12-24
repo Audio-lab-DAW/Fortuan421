@@ -60,6 +60,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 
 - Undo (Ctrl+Z) `edit.undo`
 - Redo (Ctrl+Shift+Z) `edit.redo`
+- Do That Again (Alt+R) `edit.again`
 - Undo History… `edit.undoHistory`
 
 - Cut
@@ -135,6 +136,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 
 - Duplicate Track `track.duplicate`
 - Rename Track `track.rename`
+- Note on the Track… `track.note`
 - Track Colour… `track.colour`
 
 - Group Tracks (Ctrl+G) `track.group`
@@ -187,6 +189,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 ## Clip
 
 - Rename Clip `clip.rename`
+- Note on the Clip… `clip.note`
 - Mute or Unmute Clip `clip.mute`
 
 - Double the Clip `clip.double`
@@ -395,6 +398,17 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Zoom Out on Time (-) `view.zoomTimeOut`
   - Taller Tracks (Alt++) `track.taller`
   - Lower Tracks (Alt+-) `track.lower`
+- Screens
+  - Screen 1 (Alt+1) `view.screen1`
+  - Screen 2 (Alt+2) `view.screen2`
+  - Screen 3 (Alt+3) `view.screen3`
+  - Screen 4 (Alt+4) `view.screen4`
+  - Screen 5 (Alt+5) `view.screen5`
+  - Screen 6 (Alt+6) `view.screen6`
+  - Screen 7 (Alt+7) `view.screen7`
+  - Screen 8 (Alt+8) `view.screen8`
+  - Screen 9 (Alt+9) `view.screen9`
+  - Keep, Name or Remove a Screen… `view.screens`
 - Follow the Playhead (Ctrl+Shift+F) `view.follow`
 - Auto Track Zoom `view.autozoom`
 

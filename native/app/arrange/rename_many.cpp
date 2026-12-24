@@ -74,6 +74,7 @@ class RenameBox : public Box {
     fName = add<TextField>(common(), "Name", 290);
     fNumbers = add<Button>("Numbers behind the name", [this] { fPlan.numbers = !fPlan.numbers; fNumbers->setOn(fPlan.numbers); show(); });
     fNumbers->setOn(true);
+    fNumbers->alignSelf(0);
     fNumbers->tip = "Vocal 1, Vocal 2 … A name that ends in a number goes on from there";
     fFind = add<TextField>("", "Find", 290);
     fWith = add<TextField>("", "Replace with (nothing takes it out)", 290);
@@ -92,8 +93,15 @@ class RenameBox : public Box {
   ~RenameBox() override { clear(); }
   bool key(const KeyEvent& e) override {
     if (e.down && e.key == Key::Escape) { close(); return true; }
+    if (e.down && e.key == Key::Tab && fPlan.replace) {  // between the two fields; Tab alone is a key of the arrangement
+      TextField* f = fFind->focused() ? fWith : fFind;
+      f->focus();
+      f->selectAll();
+      return true;
+    }
     return Box::key(e);
   }
+  const std::vector<Named>& things() const { return fThings; }
   void begin() { fName->focus(); fName->selectAll(); show(); }
 
  private:
@@ -143,7 +151,9 @@ class RenameBox : public Box {
       if (!n++) first = fThings[i].name + " → " + v[i];
       for (const std::string& id : fThings[i].ids) m[id] = v[i];
     }
-    fSays->setText(!n ? (fPlan.replace && !fPlan.find.empty() ? "No name has this word" : "No name changes") : n == 1 ? first : std::to_string(n) + " names change: " + first);
+    bool has = false;
+    for (const Named& t : fThings) has |= !fPlan.find.empty() && lower(t.name).find(lower(fPlan.find)) != std::string::npos;
+    fSays->setText(!n ? (!fPlan.replace || fPlan.find.empty() ? "No name changes" : has ? "Now type what stands there instead" : "No name has this word") : n == 1 ? first : std::to_string(n) + " names change: " + first);
     fOk->setEnabled(n > 0);
     put(std::move(m));
   }
@@ -195,8 +205,21 @@ View* openBox(ArrangeScreen* a, bool clips, std::vector<Named> things) {
   a->endNameEdit();
   auto box = std::make_unique<RenameBox>(a, clips, std::move(things));
   RenameBox* b = box.get();
-  const SkRect h = a->headers()->winRect();  // beside the headers: the names in the list stay in sight
-  w->openLayer(std::move(box), {h.right() + 16, h.top() + 40}, false, true);
+  // the names that change stay in sight: beside the headers for tracks, under the lowest clip for clips
+  const SkRect h = a->headers()->winRect();
+  float y = h.top() + 40;
+  if (clips) {
+    const song::Song* S = a->song();
+    float low = 0;
+    for (const Named& n : b->things()) for (const std::string& id : n.ids) {
+      int t, c;
+      if (!S->findClip(id, t, c)) continue;
+      const SkRect r = a->timeline()->clipWinRect(t, c);
+      if (r.top() < h.bottom()) low = std::max(low, r.bottom());
+    }
+    if (low > 0) y = std::max(h.top() + 8, low + 8);  // the window keeps it on the screen
+  }
+  w->openLayer(std::move(box), {h.right() + 16, y}, false, true);
   b->begin();
   return b;
 }

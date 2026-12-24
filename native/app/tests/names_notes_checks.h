@@ -56,9 +56,10 @@ void testRenameMany(Rig& R) {
   check(R.findTop("Rename 3 clips") != nullptr, "three clips: the window for clips");
   R.click("Replace a word");
   typeText(R, "loop");
-  check(R.A->namePreview.empty() == false && R.A->namePreview.count("c2") == 0, "only the clips with the word get another name");
+  check(R.A->namePreview.empty(), "a name that is only this word waits for what stands there instead");
   R.app->key({true, false, Key::Tab, 0});
   typeText(R, "Beat");
+  check(R.A->shownName("c1", "") == "Beat" && R.A->namePreview.count("c2") == 0, "only the clips with the word get another name");
   R.shot("rename_clips");
   R.app->key({true, false, Key::Enter, 0});
   R.settle(.1);
