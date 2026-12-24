@@ -305,7 +305,7 @@ class WorkshopView : public ui::Box {
       auto* names = row->add<ui::View>();
       names->grow().shrink(1);
       names->add<ui::Label>(c.title, 2, ui::Label::Ink)->lines(1);
-      names->add<ui::Label>(c.id, 1, ui::Label::Mut)->mono().lines(1);
+      names->add<ui::Label>(c.id, 1, ui::Label::Mut)->table().lines(1);  // a command's id is code
       const bool own = d.keys.count(c.id) > 0;
       auto* k = row->add<ui::Label>(c.key != Key::Unknown ? frame::Registry::shortcutText(c.key, c.mods) : "no key", 1, own ? ui::Label::Accent : ui::Label::Mut);
       k->minWidth(70);

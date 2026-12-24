@@ -997,8 +997,8 @@ void AnalyserView::stereo(SkCanvas* c, const Ctx& x, const SkRect& b, bool act) 
   double ll = 0, rr = 0;
   const auto& d = s.dots[0];
   for (size_t i = 0; i + 1 < d.v.size(); i += 2) { ll += d.v[i] * d.v[i]; rr += d.v[i + 1] * d.v[i + 1]; }
-  words(c, x, "CORR " + fmt("%+.2f", s.corr), 4, h - 16, white(.55f));
-  words(c, x, "BAL " + (ll + rr > 0 ? fmt("%.1f dB", 10 * std::log10((rr + 1e-9) / (ll + 1e-9))) : std::string("\u2013")), 4, h - 5, white(.55f));
+  words(c, x, "Corr " + fmt("%+.2f", s.corr), 4, h - 16, white(.55f));
+  words(c, x, "Bal " + (ll + rr > 0 ? fmt("%.1f dB", 10 * std::log10((rr + 1e-9) / (ll + 1e-9))) : std::string("\u2013")), 4, h - 5, white(.55f));
 }
 
 void AnalyserView::wave(SkCanvas* c, const Ctx& x, const SkRect& r, bool) {

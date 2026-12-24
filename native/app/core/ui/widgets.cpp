@@ -128,6 +128,7 @@ void Label::build(const Ctx* x, float w) {
   st.size = fsOf(t, fSize);
   st.weight = fWeight;
   st.mono = fMono;
+  st.typewriter = fTable;
   st.align = fAlign;
   st.maxLines = fMax;
   st.color = colorFn ? colorFn(t) : fRole == Ink ? t.ink : fRole == Lab ? t.lab : fRole == Mut ? t.mut : fRole == Dis ? t.dis : fRole == Unit ? t.unit
@@ -256,9 +257,13 @@ bool Button::key(const KeyEvent& e) {
 
 // ======================================================================= Toggle
 
+// A tick box (Ilja, 24 Dec 2026, his pick SW1: a tick box in place of the phone switch, which looked like a mobile app).
+// Off: a sunk box with a thin outline. On: filled with the accent, a tick on it. The change is animated on the frame
+// clock for 0.12 s: the fill fades in while the tick draws itself, and both go back the same way.
 Toggle::Toggle(bool on, std::function<void(bool)> cb) : onChange(std::move(cb)), fOn(on) {
   cursor = Cursor::Point;
-  width(30).height(16);
+  width(kSide).height(kSide).shrink(0);
+  hitPad = 4;  // a small box: a press a little beside it counts
   fKnob.jump(on ? 1 : 0);
 }
 
@@ -266,7 +271,7 @@ void Toggle::setOn(bool on, bool anim) {
   if (on == fOn) return;
   fOn = on;
   if (anim && window()) {
-    fKnob.start(fKnob.at(now()), on ? 1 : 0, now(), 0.14);
+    fKnob.start(fKnob.at(now()), on ? 1 : 0, now(), 0.12);
     animate();
   } else {
     fKnob.jump(on ? 1 : 0);
@@ -281,14 +286,26 @@ bool Toggle::tick(double now) {
 
 void Toggle::paint(SkCanvas* c, const Ctx& x) {
   const Theme& t = x.th;
-  float k = fKnob.at(x.now);
-  SkRect r = bounds();
-  SkRRect track = SkRRect::MakeRectXY(r, r.height() / 2, r.height() / 2);
-  c->drawRRect(track, fill(mix(t.accentFill, t.line, k)));
-  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), r.height() / 2, r.height() / 2),
-               stroke(mix(t.onEdge, t.btnEdge, k), 1));
-  float d = r.height() - 4, cx = r.left() + 2 + d / 2 + (r.width() - 4 - d) * k;
-  c->drawCircle(cx, r.centerY(), d / 2, fill(hovered() ? 0xffffffff : mix(0xffffffff, t.lab, 0.25f + 0.75f * k)));
+  const float k = std::clamp(fKnob.at(x.now), 0.f, 1.f);  // 0 off .. 1 on
+  const SkRect r = bounds();
+  const float rad = std::min(t.radius, 3.f);  // the corner of marks
+  const SkColor off = fieldBg(t), offEdge = mix(t.lab, t.line, hovered() ? 0.75f : 0.4f);
+  const SkColor on = hovered() ? mix(t.accentFill, SK_ColorWHITE, 0.88f) : t.accentFill;
+  c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fill(mix(on, off, k)));
+  if (k < 1) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad), stroke(withAlpha(offEdge, 1 - k), 1));
+  if (k <= 0) return;
+  // the tick: two strokes, drawn as far as the change has come
+  const float w = r.width(), h = r.height();
+  const SkPoint a{r.left() + w * 0.24f, r.top() + h * 0.53f}, b{r.left() + w * 0.43f, r.top() + h * 0.71f}, e{r.left() + w * 0.77f, r.top() + h * 0.30f};
+  const float l1 = SkPoint::Distance(a, b), l2 = SkPoint::Distance(b, e), go = (l1 + l2) * k;
+  SkPathBuilder pb;
+  pb.moveTo(a);
+  if (go <= l1) pb.lineTo(a + (b - a) * (go / l1));
+  else { pb.lineTo(b); pb.lineTo(b + (e - b) * ((go - l1) / l2)); }
+  SkPaint tick = stroke(t.onAccent, 1.8f);
+  tick.setStrokeCap(SkPaint::kRound_Cap);
+  tick.setStrokeJoin(SkPaint::kRound_Join);
+  c->drawPath(pb.detach(), tick);
 }
 
 bool Toggle::pointer(const PointerEvent& e, SkPoint p) {

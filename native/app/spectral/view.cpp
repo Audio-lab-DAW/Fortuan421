@@ -775,7 +775,7 @@ void EditorBox::build() {
 
   View* tools = add<View>();
   tools->row().alignItems(1).gap(6);
-  tools->add<Label>("SELECT", 1, Label::Mut, 600);
+  tools->add<Label>("Select", 1, Label::Lab, 600);
   for (auto [k, n, tp] : {std::tuple{"time", "Time", "Every frequency in a time range"}, {"freq", "Frequency", "A band over the whole clip"}, {"box", "Box", "Drag a box around a sound"},
                           {"lasso", "Lasso", "Draw around a sound"}, {"harm", "Harmonics", "Drag along a tone: picks the tone and its overtones"}, {"brush", "Brush", "Paint over a sound"}}) {
     std::string key = k;
@@ -814,7 +814,7 @@ void EditorBox::build() {
   View* more = add<View>();
   more->row().alignItems(1).gap(6);
   auto btn = [&](const char* n, const char* tp, std::function<void()> run) { Button* b = more->add<Button>(n, std::move(run)); b->tip = tp; return b; };
-  more->add<Label>("VIEW", 1, Label::Mut, 600);
+  more->add<Label>("View", 1, Label::Lab, 600);
   fWaveBtn = btn("Wave", "The clip’s waveform", [this] { setWave(true); });
   Button* notes = btn("Notes", notesHook() ? "The clip’s notes in the Pitch Editor" : "Notes of audio clips are in the Pitch Editor", [this] {
     auto go = notesHook();
@@ -826,7 +826,7 @@ void EditorBox::build() {
   fSpecBtn = btn("Spectrum", "The clip’s frequencies: select and paint sounds out", [this] { setWave(false); });
   btn("Axis ▾", "Frequency axis and the quietest level drawn", [this] { viewMenu(); });
   more->add<View>()->width(8);
-  more->add<Label>("DO", 1, Label::Mut, 600);
+  more->add<Label>("Do", 1, Label::Lab, 600);
   sel(more, "Attenuate", "Turn the selection down by Depth", [this] { apply("att"); });
   sel(more, "Erase", "Take the selection out", [this] { apply("erase"); });
   sel(more, "Hear without", "Hear the clip without the selection", [this] { hear(true); });
@@ -849,14 +849,14 @@ void EditorBox::build() {
   low->row().gap(12);
   View* left = low->add<View>();
   left->width(330).gap(4);
-  left->add<Label>("EDITS · KEPT AS SHAPES", 1, Label::Mut, 600);
+  left->add<Label>("Edits · kept as shapes", 1, Label::Lab, 600);
   ScrollView* sv = left->add<ScrollView>();
   sv->height(190);
   fEditList = sv->content();
   fEditList->gap(2);
   View* right = low->add<View>();
   right->width(610).gap(4);
-  right->add<Label>("REPAIR", 1, Label::Mut, 600);
+  right->add<Label>("Repair", 1, Label::Lab, 600);
   fRepair = right->add<View>();
   fRepair->gap(3);
   setTool("box");

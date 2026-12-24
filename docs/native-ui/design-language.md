@@ -90,14 +90,14 @@ GS2 IC2 LB1 NU1 DN3):
 | Greys | medium, neutral | the flat theme |
 | Accent | the blue of Orbit night | the flat theme |
 | Track colours | vivid, as now | the flat theme keeps the song's colours (`lkBandL` 0) |
-| Setting controls | filled with the accent, tick boxes in place of switches | step 3 |
+| Setting controls | filled with the accent, tick boxes in place of switches | built, every theme (step 3, "Tick boxes, values, numbers and labels" below) |
 | Light | no glow, only the edges beside a lit button | built, every theme (materials.md) |
 | Devices | their own colours; cap and pointer as the standard dial, the others by purpose | step 5, the section below |
 | Clips | a soft title bar, selected as now | the flat theme (`lkHead` -0.38) |
 | Glass | windows only: bars and panels solid | built in the flat theme (step 2) |
 | Icons | family colours kept | no change |
-| Small labels | normal writing, no capitals | step 3 |
-| Numbers | the text typeface, digits of equal width (`fn::utf8::drawDigits`, core/safe_text.h) | the transport bar first, the rest with steps 3 and 5 |
+| Small labels | normal writing, no capitals | built, every theme (step 3); the captions inside device pictures, the Mixer and the note editors with steps 5 and 6 |
+| Numbers | the text typeface, digits of equal width (`fn::utf8::drawDigits`, core/safe_text.h) | built, every theme (step 3: `TextKit::mono()` and `Label::mono()` give it) |
 | Size | roomy | the Density setting |
 
 Kept as they are: the tempo box and the clock with ticks and T+, the loop ends' section colours, the cartouche pill, the
@@ -183,13 +183,35 @@ Only a theme with `flat` (key `lkFlat`) does what follows; Orbit night and the o
   and sliders: step 5), windows that draw their own body with a corner of 10 or 12 (step 4), the Mixer and the note
   editors (step 6).
 
+## Tick boxes, values, numbers and labels (step 3, every theme)
+
+- **Tick box** (SW1): `ui::Toggle` is a box of 14 points. Off: the field's sunk grey with a thin edge; on: `accentFill`
+  with a tick in `onAccent`. The fill fades and the tick draws itself in 0.12 s through `animate()`. A press up to 4
+  points beside the box counts, as does one on its row where the row takes clicks.
+- **Chosen values** (CS2): in Settings the chosen block of a choice is solid `accentFill` with `onAccent` writing.
+  The page tabs keep their page's colour as a tint and an outline: a tab is a place, not a value.
+- **Numbers** (NU1): every value and read-out is Inter. `utf8::draw` and `utf8::width` (core/safe_text.h) set a text in
+  the number font in cells of one width, so a running number stands still. JetBrains Mono (`TextKit::typewriter()`,
+  `Label::table()`) is left for the Push's own display, the performance report, the developer read-out, and ids,
+  addresses and other code. A list of names and values that is written as text (the two CPU windows) is a
+  `ui::ValueTable` (core/ui/value_table.h).
+- **Labels** (LB1): one capital first letter, semibold, no letter spacing. Drawn labels go through `labelAt`
+  (core/ui/label_text.h), which sets a label smaller when it would leave its room; `labelCase` gives a name its first
+  capital. Units and abbreviations are written as they are: dB, dBFS, Hz, ms, LUFS, BPM, MIDI, EQ, FX, LFO, and BAR and
+  T+ on the transport bar. Never upper-case a text in code.
+- What differs from the picks: labels on the dark displays (the Map, the visualizer, the clip pictures) keep the
+  display's own colours and a size of 8 to 10 points instead of the theme's label colour and 11, because they stand
+  on a picture that is dark in every theme.
+- Not part of step 3: captions inside device pictures (step 5), the Mixer and the note editors (step 6), the Push's
+  display, the widget gallery.
+
 ## Order of the roll-out
 
 1. The base: the theme's greys, text, accent, corners and clip title bar, thin group outlines, a band for track
    colours for themes that ask for one; in every theme the light on edges only. (built)
 2. The main window: headers, devices, bar, groups. (built for the flat theme: solid panes, cards, top bar, no grain,
    window corners)
-3. Controls and Settings: tick boxes, choices, lists, value bars, fields.
+3. Controls and Settings: tick boxes, choices, value bars, numbers and labels. (built, every theme)
 4. Windows and menus.
 5. Devices and instruments.
 6. Mixer and note editors, with the threads that redesign them.

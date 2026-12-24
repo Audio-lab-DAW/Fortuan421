@@ -7,6 +7,7 @@
 
 #include "core/text.h"
 #include "core/ui/widgets.h"
+#include "core/ui/label_text.h"
 #include "include/core/SkBlurTypes.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkImage.h"
@@ -52,11 +53,6 @@ float spring(float k) {
   if (k < 0.5f) { const float u = 1 - k / 0.5f; return -0.11f + 1.11f * u * u; }
   if (k < 0.78f) return -0.11f + 0.145f * ease((k - 0.5f) / 0.28f);
   return 0.035f * (1 - ease((k - 0.78f) / 0.22f));
-}
-
-std::string caps(std::string s) {
-  for (char& ch : s) if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 'a' + 'A');
-  return s;
 }
 
 // a laid-out text drawn in any colour, strength and softness: the paragraph and its glyphs are kept, only the paint differs
@@ -755,7 +751,7 @@ void PresetWheel::paint(SkCanvas* c, const Ctx& x) {
     const bool over = hovered() && (fHot == Hit{Group, k} || (fHot.part == Row && fHot.col == k));
     const float lift = over ? 1.35f : 1.f;
     if (hot(Group, k)) wash(ownRect(cx, 0, kRowW * h.s, kCardH * h.s), 6 * h.s, down(Group, k));
-    text(caps(o.name) + "  \xC2\xB7  " + std::to_string(m), cx, -11 * h.s, kRowW - 8, 10.5f, 600, label, h.o * lift, h.s, h.soft, false);
+    text(labelCase(o.name) + "  \xC2\xB7  " + std::to_string(m), cx, -11 * h.s, kRowW - 8, x.th.fs1, 600, label, h.o * lift, h.s, h.soft, false);
     text(o.names[0], cx, 7 * h.s, kRowW - 8, 14, 600, t.ink, h.o * lift, h.s, h.soft, o.at[0] == plays);
     int a, b;
     span(m, sideUp, sideDown, a, b);
@@ -814,7 +810,7 @@ void PresetWheel::paint(SkCanvas* c, const Ctx& x) {
     c->drawLine(card.left() + 8, card.top() + 1.5f, card.right() - 8, card.top() + 1.5f, stroke(withAlpha(glass, 0.08f), 1));
     if (down(Row)) wash(card, 8, true);
     const float sc = 1 + 0.035f * bump;
-    text(caps(g.name) + "  \xC2\xB7  " + std::to_string(fPi + 1) + " / " + std::to_string(n), 0, -12, kCardW - 24, 10.5f, 600, label, 1, 1, 0, false);
+    text(labelCase(g.name) + "  \xC2\xB7  " + std::to_string(fPi + 1) + " / " + std::to_string(n), 0, -12, kCardW - 24, x.th.fs1, 600, label, 1, 1, 0, false);
     text(g.names[(size_t)fPi], 0, 8, kCardW - 28, 16.5f, 600, t.ink, 1, sc, 0, g.at[(size_t)fPi] == plays);
   }
 

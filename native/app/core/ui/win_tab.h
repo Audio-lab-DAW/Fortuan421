@@ -79,7 +79,7 @@ class WinTab : public View {
   void covers(std::vector<SkRRect>& out) const override;  // its pills as far as they are out: a playhead stops at them
 
  private:
-  std::string shown(float* width) const;         // the name in capitals, shortened when it is very long
+  std::string shown(float* width) const;         // the name, shortened when it is very long
   View* layer() const;
   void settings(SkPoint at);
   bool nearPill(SkPoint win) const;
@@ -96,7 +96,7 @@ class WinTab : public View {
 // The pill's look for other things than a window's name: a face with a rim, round at both ends.
 void drawPillFace(SkCanvas* c, const Theme& th, const SkRect& r);
 
-// A button in the pill's look: its name in the pill's small capitals, and where it opens and closes something a small
+// A button in the pill's look: its name in the pill's writing, and where it opens and closes something a small
 // arrow at its right end. The arrow shows the state (down = open, right = closed). While the pointer is over it, it shows
 // where a click takes it: closed, it turns up; open, it stays down (the Devices button; Ilja, 23 Dec 2026).
 class PillButton : public Button {

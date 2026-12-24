@@ -59,7 +59,7 @@ void paintPushScreen(SkCanvas* c, const SkRect& lcd, const Push1* ps, const ui::
   p.setColor(SkColorSetRGB(24, 20, 10));
   c->drawRRect(SkRRect::MakeRectXY(lcd, 4, 4), p);
   const float cw = lcd.width() / 68.f;
-  SkFont f = x.text.mono();
+  SkFont f = x.text.typewriter();  // the display's own cells: a typewriter face
   f.setSize(std::min(13.f, lh * .72f));
   for (int l = 0; l < 4; l++) {
     const std::string s = ps ? ps->lcd()[l] : (l == 1 ? std::string("                  No Push 1 connected") : std::string());

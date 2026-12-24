@@ -466,7 +466,7 @@ void MacroPanel::paintItem(SkCanvas* c, const Ctx& x, int i) {
     const bool lit = t.v > .5;
     if (t.kind == "btn" || (t.tog && (t.kind == "hs" || t.kind == "vs"))) {
       flatFace(c, x.th, b, {lit, fHot == Hit{Body, i}, false, false, lit, t.col, 5});
-      word(c, x, lit ? "ON" : "OFF", b, 10.5f, lit ? 0xff111111 : 0xffa9adba, true, true);
+      word(c, x, lit ? "On" : "Off", b, 10.5f, lit ? 0xff111111 : 0xffa9adba, true, true);
     } else if (t.kind == "dial") {
       const float R = std::min(b.width(), b.height()) / 2 - 2;
       const SkPoint m{b.centerX(), b.centerY()};
@@ -475,7 +475,7 @@ void MacroPanel::paintItem(SkCanvas* c, const Ctx& x, int i) {
       if (t.tog) {
         c->drawCircle(m, R, fill(lit ? withAlpha(t.col, 0.22f) : 0xff12141b));
         c->drawCircle(m, R, stroke(lit ? t.col : withAlpha(SK_ColorWHITE, 0.12f), w));
-        word(c, x, lit ? "ON" : "OFF", a, 9.5f, lit ? SK_ColorWHITE : 0xff7d8394, true, true);
+        word(c, x, lit ? "On" : "Off", a, 9.5f, lit ? SK_ColorWHITE : 0xff7d8394, true, true);
       } else {
         c->drawCircle(m, R, fill(0xff12141b));
         c->drawArc(a, 135, 270, false, stroke(withAlpha(SK_ColorWHITE, 0.12f), w));

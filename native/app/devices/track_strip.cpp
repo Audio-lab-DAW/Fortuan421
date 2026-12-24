@@ -187,7 +187,7 @@ void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
   txt(c, x, "Gain", g.left() + 5, g.centerY(), 11, x.th.lab);
   c->drawRect(SkRect::MakeXYWH(g.left() + 32, g.top() + 3, 2, g.height() - 6), fill(pageC(0xffdcdee6)));
   std::snprintf(buf, sizeof buf, "%.1f", std::fabs(trim()) < 0.05 ? 0.0 : trim());
-  numUnit(c, x, buf, "DB", g.left() + 36, g.right() - 4, g.centerY(), 11, pageC(0xffeef0f4), false);
+  numUnit(c, x, buf, "dB", g.left() + 36, g.right() - 4, g.centerY(), 11, pageC(0xffeef0f4), false);
   }
   // fader: travel line in the track colour, ticks, the cap
   float fx = 20;
@@ -234,7 +234,7 @@ void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
   lit.screen(ro, 5);
   double v = vol();
   std::string dbs = v < 0.001 ? "-inf" : (std::snprintf(buf, sizeof buf, "%.1f", std::fabs(20 * std::log10(v)) < 0.05 ? 0.0 : 20 * std::log10(v)), buf);
-  numUnit(c, x, dbs, "DB", ro.left(), ro.right(), ro.centerY(), 14, pageC(0xffeef0f4), true);
+  numUnit(c, x, dbs, "dB", ro.left(), ro.right(), ro.centerY(), 14, pageC(0xffeef0f4), true);
   if (!fMaster) {
   // M S record phase
   pill(lit, c, x, rect(Mute), "M", fMute, hot(Mute), !live, 0xffd9a52b);
@@ -250,7 +250,7 @@ void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
   SkRect bm = rect(BassMono);
   if (fBassMono || hot(BassMono)) pill(lit, c, x, bm, "", fBassMono, hot(BassMono), !live);
   txt(c, x, "Bass mono", bm.left() + 4, bm.centerY(), 12, fBassMono ? SK_ColorWHITE : x.th.lab);
-  numUnit(c, x, std::to_string((int)std::lround(fBassHz)), "HZ", bm.left() + 66, bm.left() + 120, bm.centerY(), 12, fBassMono ? SK_ColorWHITE : x.th.ink, false, false);
+  numUnit(c, x, std::to_string((int)std::lround(fBassHz)), "Hz", bm.left() + 66, bm.left() + 120, bm.centerY(), 12, fBassMono ? SK_ColorWHITE : x.th.ink, false, false);
   if (fMaster) return;
   pill(lit, c, x, rect(FxOn), fHasFx ? (fFxOn ? "FX on" : "FX off") : "FX on", false, hot(FxOn), !live || !fHasFx);
   // A / B: two versions of this track's devices

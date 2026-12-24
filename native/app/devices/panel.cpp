@@ -95,16 +95,13 @@ void IconButton::paint(SkCanvas* c, const Ctx& x) {
   }
   SkRect r = SkRect::MakeXYWH(b.centerX() - 5.5f, b.centerY() - 5.5f, 11, 11);
   if (word) {
-    const SkFont f = x.text.inter(700, 7.5f);
+    const SkFont f = x.text.inter(600, 9);
     const std::string w = word;
-    float tw = -0.7f;
-    for (char ch : w) tw += utf8::width(f, {&ch, 1}) + 0.7f;
     r.offset(0, -4.5f);
     SkPaint t;
     t.setAntiAlias(true);
     t.setColor(ink);
-    float at = b.centerX() - tw / 2;
-    for (char ch : w) { utf8::draw(c, {&ch, 1}, at, r.centerY() + 12, f, t); at += utf8::width(f, {&ch, 1}) + 0.7f; }
+    utf8::draw(c, w, b.centerX() - utf8::width(f, w) / 2, r.centerY() + 12.5f, f, t);
   }
   SkPaint p = line(ink, 1.5f);
   switch (fIcon) {
@@ -791,11 +788,13 @@ constexpr float kRailW = 28;  // the side rail with the name
 constexpr float kPad = 6;  // around and between the picture and the parameter card
 
 // the parameter side's card (the page's .dvface: a lighter rounded face with a hairline)
-// the title over a designed group: small capitals with a short line in the device's colour, so the eye finds the groups first
+// the title over a designed group: a short line in the device's colour and the name, so the eye finds the groups first.
+// Normal writing with one capital, semibold, the size and colour of small labels (Ilja, 24 Dec 2026, his pick LB1: no
+// capitals); an abbreviation in a name stays as it is written. The room is the one the small capitals had.
 class GroupTitle : public View {
  public:
   GroupTitle(std::string name, SkColor col) : fName(std::move(name)), fCol(col) {
-    for (char& ch : fName) ch = (char)std::toupper((unsigned char)ch);
+    if (!fName.empty() && fName[0] >= 'a' && fName[0] <= 'z') fName[0] = (char)(fName[0] - 'a' + 'A');
     height(11).width(8 + 6.6f * (float)fName.size()).shrink(0);
   }
   void paint(SkCanvas* c, const Ctx& x) override {
@@ -803,12 +802,12 @@ class GroupTitle : public View {
     p.setAntiAlias(true);
     p.setColor(withAlpha(pageC(fCol), 0.9f));
     c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(1, 2.5f, 3, 6), 1.5f, 1.5f), p);
-    const SkFont f = x.text.inter(700, 8.5f);
+    SkFont f = x.text.inter(600, x.th.fs1);
+    if (const float w = utf8::width(f, fName), room = bounds().width() - 8; w > room && w > 0) f.setSize(std::max(8.f, x.th.fs1 * room / w));  // a long name in a narrow group
     SkPaint t;
     t.setAntiAlias(true);
     t.setColor(x.th.lab);
-    float at = 8;
-    for (char ch : fName) { utf8::draw(c, {&ch, 1}, at, 9, f, t); at += utf8::width(f, {&ch, 1}) + 0.9f; }
+    utf8::draw(c, fName, 8, 9.5f, f, t);
   }
   bool hitSelf(SkPoint) const override { return false; }
   std::string describe() const override { return "group " + fName; }

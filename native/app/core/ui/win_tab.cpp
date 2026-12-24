@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "core/safe_text.h"
+#include "core/ui/label_text.h"
 #include "core/ui/materials.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
@@ -19,7 +20,7 @@ float WinTab::firstHold = 1.6f;
 
 namespace {
 constexpr SkColor kRed = 0xffff6a6a;
-constexpr float kBox = 14, kGlyph = 17, kPad = 7, kFont = 10, kTrack = .8f, kNameL = 3, kNameR = 6, kArrow = 9;
+constexpr float kBox = 14, kGlyph = 17, kPad = 7, kFont = 10, kName = 11, kNameL = 3, kNameR = 6, kArrow = 9;
 
 SkPaint solid(SkColor c) { SkPaint p; p.setAntiAlias(true); p.setColor(c); return p; }
 SkPaint line(SkColor c, float w) { SkPaint p = solid(c); p.setStroke(true); p.setStrokeWidth(w); p.setStrokeCap(SkPaint::kRound_Cap); return p; }
@@ -41,19 +42,6 @@ SkPath pillOutline(const SkRect& q) {
     }
   o.close();
   return o.detach();
-}
-
-// capitals with room between them, one character at a time (a font has no letter spacing of its own)
-float spaced(SkCanvas* c, const SkFont& f, const std::string& s, float x, float y, const SkPaint& p) {
-  const float x0 = x;
-  for (size_t i = 0; i < s.size();) {
-    const size_t n = std::max<size_t>(1, utf8::charLen(s, i));
-    const std::string_view ch(s.data() + i, n);
-    if (c) utf8::draw(c, ch, x, y, f, p);
-    x += utf8::width(f, ch) + kTrack;
-    i += n;
-  }
-  return std::max(0.f, x - x0 - kTrack);
 }
 
 class Piece : public Button {  // the gear, the X or a window's own button: only its sign, the pill is drawn by the tab
@@ -343,13 +331,12 @@ Button* WinTab::addTool(TabTool t) {
 }
 
 std::string WinTab::shown(float* w) const {
-  std::string s;
-  for (char ch : fName) s += ch >= 'a' && ch <= 'z' ? char(ch - 32) : ch;  // other letters stay as they are
-  if (!window()) { if (w) *w = .75f * kFont * (float)s.size(); return s; }
-  const SkFont f = window()->text().inter(600, kFont);
-  float n = spaced(nullptr, f, s, 0, 0, {});
+  std::string s = labelCase(fName);
+  if (!window()) { if (w) *w = .62f * kName * (float)s.size(); return s; }
+  const SkFont f = window()->text().inter(600, kName);
+  float n = utf8::width(f, s);
   if (n > kMaxName) {
-    while (!s.empty() && n > kMaxName) { utf8::pop(s); n = spaced(nullptr, f, s + "…", 0, 0, {}); }
+    while (!s.empty() && n > kMaxName) { utf8::pop(s); n = utf8::width(f, s + "…"); }
     s += "…";
   }
   if (w) *w = n;
@@ -478,8 +465,7 @@ void WinTab::paint(SkCanvas* c, const Ctx& x) {
   }
   if (fOnlyX) { c->restore(); return; }
   const SkRect N = fNameRoom->frame().makeOffset(fNameSeg->frame().left(), fNameSeg->frame().top());
-  const SkFont f = x.text.inter(600, kFont);
-  spaced(c, f, shown(nullptr), N.left() + kNameL, N.centerY() + kFont * .363f, solid(hovered() ? th.ink : th.lab));
+  utf8::draw(c, shown(nullptr), N.left() + kNameL, N.centerY() + kName * .363f, x.text.inter(600, kName), solid(hovered() ? th.ink : th.lab));
   c->restore();
 }
 
@@ -566,9 +552,8 @@ PillButton::PillButton(std::string name, std::function<void()> click, bool arrow
 }
 
 float PillButton::wide(const TextKit* text) const {
-  std::string s;
-  for (char ch : fName) s += ch >= 'a' && ch <= 'z' ? char(ch - 32) : ch;
-  const float w = text ? spaced(nullptr, text->inter(600, kFont), s, 0, 0, {}) : .75f * kFont * (float)s.size();
+  const std::string s = labelCase(fName);
+  const float w = text ? utf8::width(text->inter(600, kName), s) : .62f * kName * (float)s.size();
   return std::ceil(kPad + kNameL + w + (fArrow ? 15 : kNameL) + kPad);
 }
 
@@ -606,9 +591,7 @@ void PillButton::paint(SkCanvas* c, const Ctx& x) {
   const SkColor bright = th.light ? th.ink : SK_ColorWHITE;
   if (hovered()) c->drawRRect(SkRRect::MakeRectXY(b.makeInset(1, 1), b.height() / 2, b.height() / 2), solid(withAlpha(bright, fPressed ? .16f : .08f)));
   const SkColor ink = hovered() ? bright : th.lab;
-  std::string s;
-  for (char ch : fName) s += ch >= 'a' && ch <= 'z' ? char(ch - 32) : ch;
-  spaced(c, x.text.inter(600, kFont), s, b.left() + kPad + kNameL, b.centerY() + kFont * .363f, solid(ink));
+  utf8::draw(c, labelCase(fName), b.left() + kPad + kNameL, b.centerY() + kName * .363f, x.text.inter(600, kName), solid(ink));
   if (!fArrow) return;
   // down = open, right = closed. Over it the arrow shows where a click takes it: closed, it turns up (the click opens
   // it upwards); open, it stays down (the click folds it away downwards)   (Ilja, 23 Dec 2026)

@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 6): the arrangement screen (see arrange.h).
 #include "core/ui/win_tab.h"
+#include "core/ui/label_text.h"
 #include "files/audio.h"
 #include "arrange/auto_editor.h"
 #include "arrange/arrange.h"
@@ -2422,10 +2423,10 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   double lb = 1;
   while (lb * 4 * v.ppb < 44) lb *= 2;
   const int hs = lb > 1 ? int(lb / 2) : 1;
-  if (S && S->skipB > S->skipA) {  // task RST-A: the skipped part, a red band with SKIP at its end
+  if (S && S->skipB > S->skipA) {  // task RST-A: the skipped part, a red band with "Skip" at its end
     const SkRect r = SkRect::MakeLTRB(xOf(S->skipA), kRowA + 1.5f, xOf(S->skipB), kRowB - 1.5f);
     c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), fillP(withAlpha(pageC(0xffc9473f), 0.6f)));
-    if (r.width() > 40) textAt(c, x, "SKIP", r.right() - 4 - textW(x, "SKIP", 9), r.centerY() + 3.2f, 9, pageC(0xffffe3e0), false, true);
+    if (r.width() > 40) { const SkFont lf = labelFont(x.text, "Skip", 9.5f); utf8::draw(c, "Skip", r.right() - 4 - utf8::width(lf, "Skip"), r.centerY() + 3.4f, lf, fillP(pageC(0xffffe3e0))); }
   }
   const bool flat = !S || S->sigs.flat();  // else other time signatures: a number on each bar's own start
   auto barStart = [&](int bar) { return flat ? bar * 4.0 : S->sigs.barStart(bar); };
@@ -2568,9 +2569,7 @@ void ArrOverview::paint(SkCanvas* c, const Ctx& x) {
       // the automation strip: every parameter lane as a thin line in its track's colour
       pc->drawRect(SkRect::MakeLTRB(0, clipsB, b.width(), b.height()), fillP(SkColorSetARGB(72, 0, 0, 0)));
       pc->drawLine(0, clipsB + 0.5f, b.width(), clipsB + 0.5f, lineP(pageC(0xff1d2024)));
-      SkFont f = x.text.mono();
-      f.setSize(7.5f);
-      pc->drawSimpleText("AUTOMATION", 10, SkTextEncoding::kUTF8, 4, clipsB + 10, f, fillP(pageC(SkColorSetARGB(110, 255, 255, 255))));
+      labelAt(pc, x, "Automation", 4, clipsB + 10, 8.5f, pageC(SkColorSetARGB(110, 255, 255, 255)));
       for (const auto& [id, pts] : S->pauto) {
         if (pts.size() < 2) continue;
         SkColor col = pageC(0xffb583ff);

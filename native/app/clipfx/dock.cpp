@@ -464,7 +464,7 @@ class Builder {
     dial(r, "Fine", -100, 100, 1, 0, unit("%+.0f", "ct"), [d] { return d->job().ct; }, [d](double v) { d->cd({{"ct", some(v)}}, "Fine tune", true); });
     dial(r, "Formant", -12, 12, .5, 0, unit("%+.1f", "st"), [d] { return d->job().fm; }, [d](double v) { d->cd({{"fm", some(v)}}, "Formant", true); })->tip =
         "Formant: moves the voice character up or down without changing the notes";
-    s->add<Label>("DIRECTION AND CHANNELS", 1, Label::Mut, 600);
+    s->add<Label>("Direction and channels", 1, Label::Lab, 600);
     View* b = line(s);
     toggle(b, "◀ Reverse", "rev", "Play the clip backwards (switch it off any time)", "Reverse");
     toggle(b, "Ø Polarity", "pol", "Flip the polarity (phase) of the clip", "Polarity");
@@ -486,7 +486,7 @@ class Builder {
     View* b = line(s, 5);
     for (int k = 0; k < 2; ++k) {
       const bool out = k == 1;
-      b->add<Label>(out ? "OUT" : "IN", 1, Label::Mut, 600);
+      b->add<Label>(out ? "Out" : "In", 1, Label::Lab, 600);
       const char* names[] = {"straight", "slow start", "fast start", "S-curve: slow start and slow end"};
       for (int q = 0; q < 4; ++q) {
         const double v = q == 1 ? -.5 : q == 2 ? .5 : 0;  // the exponent is 4^-v: below 0 the fade stays low first

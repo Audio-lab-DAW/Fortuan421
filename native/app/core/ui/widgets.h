@@ -25,7 +25,8 @@ class Label : public View {
   void setColor(SkColor c) { fRole = Custom; fColor = c; fP.reset(); invalidate(); }
   std::function<SkColor(const Theme&)> colorFn;  // Custom colour that follows the theme / owner state
   void refresh() { fP.reset(); invalidate(); }    // the colour from colorFn changed
-  Label& mono(bool m = true) { fMono = m; fP.reset(); relayout(); return *this; }
+  Label& mono(bool m = true) { fMono = m; fP.reset(); relayout(); return *this; }    // a value or a number: digits of equal width
+  Label& table(bool m = true) { fTable = m; fP.reset(); relayout(); return *this; }  // columns made with spaces, or code: the typewriter face
   Label& center() { fAlign = 1; fP.reset(); return *this; }
   Label& lines(int n) { fMax = n; fP.reset(); relayout(); return *this; }
   // task CTX: never wraps (names, values, button and menu text): one line, and an ellipsis only when there is no room at all
@@ -46,7 +47,7 @@ class Label : public View {
   int fSize, fWeight, fAlign = 0, fMax = 0;
   Role fRole;
   SkColor fColor = 0;
-  bool fMono = false;
+  bool fMono = false, fTable = false;
   std::unique_ptr<skia::textlayout::Paragraph> fP;
   float fPW = -1;  // the width fP was laid out with
 };
@@ -98,7 +99,7 @@ class Button : public View {
   float fOutset = 3;
 };
 
-// ---- switch (Settings rows)
+// ---- on or off: a tick box (it was a phone switch until 24 Dec 2026)
 class Toggle : public View {
  public:
   Toggle(bool on, std::function<void(bool)> onChange = {});
@@ -110,10 +111,11 @@ class Toggle : public View {
   bool key(const KeyEvent& e) override;
   bool canFocus() const override { return true; }
   bool tick(double now) override;
+  static constexpr float kSide = 14;  // the box, points
 
  private:
   bool fOn;
-  Tween fKnob;
+  Tween fKnob;  // 0 off .. 1 on: the fill and the tick follow it
 };
 
 // ---- a value control's shared part: value 0..1, default, drag/keys/double-click reset, text read-out

@@ -6,6 +6,7 @@
 
 #include "../../engine/jobs/aj_pitch.h"
 #include "core/safe_text.h"
+#include "core/ui/label_text.h"
 #include "arrange/draw_util.h"
 #include "clipfx/dock.h"
 #include "clipfx/gain_edit.h"
@@ -179,11 +180,11 @@ class ClipPic : public Pic {
       textAt(c, x, t, bx + 5, a.top() + 16, 9.5f, kDark, false, true);
       bx -= 4;
     };
-    if (j.mono) badge("MONO", kLilac);
+    if (j.mono) badge("Mono", kLilac);
     if (j.swap) badge("L⇄R", kLilac);
     if (j.pol) badge("Ø", kLilac);
     if (st != 0) badge(sign(st, j.ct != 0 ? "%.2f" : "%.0f") + " st", kBlue);
-    if (j.rev) badge("REVERSED", kWarm);
+    if (j.rev) badge("Reversed", kWarm);
     if (std::fabs(j.gain) > .05) badge(sign(j.gain, "%.1f") + " dB", D.color());
   }
 
@@ -799,8 +800,8 @@ class SlicePic : public Pic {
 
   void paint(SkCanvas* c, const Ctx& x) override {
     back(c);
-    textAt(c, x, "ORIGINAL", 6, kO - 5, 8.5f, 0x66ffffff, false, true);
-    textAt(c, x, "PLAYS AS", 6, kP - 12, 8.5f, 0x66ffffff, false, true);
+    labelAt(c, x, "Original", 6, kO - 5, 9.5f, 0x66ffffff);
+    labelAt(c, x, "Plays as", 6, kP - 12, 9.5f, 0x66ffffff);
     if (!D.sound() || !D.sound()->used || !D.sound()->used->frames()) { wait(c, x); return; }
     const std::vector<size_t> C = D.cuts();
     const std::vector<SlicePad> p = pads(D);

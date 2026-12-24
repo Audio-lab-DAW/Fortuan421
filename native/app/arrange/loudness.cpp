@@ -230,7 +230,7 @@ void drawLoudHistory(SkCanvas* c, const Ctx& x, const LoudModel& m, const SkRect
     c->drawLine(r.left(), y, r.right(), y, p);
   }
   float lx = r.left() + 4;
-  const std::pair<const char*, SkColor> legend[] = {{"S", kCyan}, {"M", pageC(SkColorSetARGB(128, 255, 255, 255))}, {"I", kAmber}, {"TARGET \u00b11 LU", withAlpha(kGreen, 0.9f)}};
+  const std::pair<const char*, SkColor> legend[] = {{"S", kCyan}, {"M", pageC(SkColorSetARGB(128, 255, 255, 255))}, {"I", kAmber}, {"Target \u00b11 LU", withAlpha(kGreen, 0.9f)}};
   for (auto& [t, col] : legend) { text(t, lx, r.top() + 9, col); lx += width(t) + 7; }
 }
 

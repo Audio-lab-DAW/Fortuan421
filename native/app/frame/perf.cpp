@@ -161,7 +161,7 @@ class PerfView : public Box {
     outset = 14;
     addFloatPill(this, "Performance");
     fText = add<Label>("", 2, Label::Lab);
-    fText->mono();
+    fText->table();  // a report in columns made with spaces
     View* row = add<View>();
     row->row().gap(8).justify(2);
     row->add<Button>("Copy report", [this] { window()->host().setClipboardText(makeReport(fHdr(), fRec)); window()->notify("Report copied", 1); });
