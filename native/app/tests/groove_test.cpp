@@ -412,6 +412,10 @@ void windowAndMenu(Rig& R) {
   check(R.S->save(file, err), "saved " + err);
   auto s = std::make_unique<Song>();
   check(s->open(file, err) && fm::json::toText(s->clipValue("bass")) == was && s->ownGrooves().size() == 1, "saved and opened: the same groove, and its way back");
+  R.app->frame().cmds.run("view.lightMode");
+  R.settle(1);
+  R.shot("9-light");
+  R.app->frame().cmds.run("view.lightMode");
   // idle: nothing is drawn
   R.settle(1);
   int drawn = 0;
