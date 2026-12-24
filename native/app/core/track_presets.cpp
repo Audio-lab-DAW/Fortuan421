@@ -195,7 +195,7 @@ bool saveTrack(const song::Song& s, int track, const std::string& file, std::str
     Value t = T.at(i);
     if ((int)i != track && !in.count(text(t.get("grp")))) continue;
     in.insert(text(t.get("id")));
-    t = with(t, "clips", fm::makeArr({}));
+    t = fm::objWithout(with(t, "clips", fm::makeArr({})), fm::key("tv"));
     if ((int)i == track) t = fm::objWithout(t, fm::key("grp"));
     out.push_back(with(with(t, "mute", Value::boolean(false)), "solo", Value::boolean(false)));
   }

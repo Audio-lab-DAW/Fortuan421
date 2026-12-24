@@ -1714,7 +1714,7 @@ bool Song::addStems(const std::string& clip, const std::vector<Stem>& stems, int
 bool Song::onlyClips(int track) const {
   const Value T = value().get("tracks"), t = T.at((size_t)track);
   const std::string id = text(t.get("id"));
-  if (text(t.get("kind")) != "audio" || t.get("fx").size() || t.find("tk")) return false;
+  if (text(t.get("kind")) != "audio" || t.get("fx").size() || t.find("tk") || t.find("tv")) return false;
   if (const fm::ObjRep* o = value().get("pauto").obj())
     for (uint32_t i = 0; i < o->size(); ++i) if (pidUses(fm::Keys::get().text(o->keyAt(i)), id)) return false;
   if (const Value sl = value().get("ses").get("sl").get(id.c_str()); sl.isObj() && sl.obj()->size()) return false;

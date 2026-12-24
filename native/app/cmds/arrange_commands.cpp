@@ -97,6 +97,16 @@ void installArrangeCommands(AppCore& app) {
       f(a, s);
     });
   };
+  C("track.versionNew", "New empty version of the track", "Edit", "track version playlist alternative new", S([](ui::ArrangeScreen* a, song::Song*) { a->newVersion(a->selTrack, false); }));
+  C("track.versionCopy", "New version of the track as a copy", "Edit", "track version playlist alternative duplicate", S([](ui::ArrangeScreen* a, song::Song*) { a->newVersion(a->selTrack, true); }));
+  C("track.versionNext", "Next version of the track", "Edit", "track version switch compare", S([](ui::ArrangeScreen* a, song::Song*) { a->stepVersion(a->selTrack, 1); }));
+  C("track.versionPrev", "Previous version of the track", "Edit", "track version switch compare back", S([](ui::ArrangeScreen* a, song::Song*) { a->stepVersion(a->selTrack, -1); }));
+  C("track.versionRename", "Rename this version of the track…", "Edit", "track version name", S([](ui::ArrangeScreen* a, song::Song* s) {
+      if (a->selTrack >= 0 && a->selTrack < (int)s->tracks.size()) a->askVersionName(a->selTrack, s->tracks[(size_t)a->selTrack].version);
+    }));
+  C("track.versionDelete", "Delete this version of the track", "Edit", "track version remove", S([](ui::ArrangeScreen* a, song::Song* s) {
+      if (a->selTrack >= 0 && a->selTrack < (int)s->tracks.size()) a->deleteVersion(a->selTrack, s->tracks[(size_t)a->selTrack].version);
+    }));
   C("range.mute", "Mute or unmute inside the range", "Edit", "time range mute", rng([](ui::ArrangeScreen* a, song::Song*) { a->rangeMute(); }));
   C("range.split", "Split clips at the range's edges", "Edit", "time range cut", rng([](ui::ArrangeScreen* a, song::Song*) { a->rangeSplit(); }));
   C("range.addNext", "Another range after this one", "Edit", "time range several second add", rng([](ui::ArrangeScreen* a, song::Song*) { a->rangeNext(); }));

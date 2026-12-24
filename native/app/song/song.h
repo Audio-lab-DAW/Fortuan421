@@ -128,6 +128,8 @@ struct Track {
   bool frozen = false;  // task RST-A: plays its recording (t.frz keeps the clips and effects it was made from)
   fm::Value hczd;       // task RST-A: this track's own moves in the header layout (arrange/hdr_layout.h), null = none
   std::vector<Lane> lanes;
+  std::vector<std::string> versions;                    // t.tv: the versions' own names ("" = none), empty = the track has just one
+  int version = 0;                                      // the one that plays (song/track_versions.cpp)
   bool read = true;                                     // off: the track's lanes and envelopes are kept, not played
   bool clipWrite = false;                               // volume and pan moves go into the playing clip's envelopes
   bool autoArm = false;                                 // the header's pencil: moves are written on this track while playing
@@ -434,6 +436,13 @@ class Song {
   bool moveRanges(const std::vector<RangeSel>& r, double by, int dTracks, bool copy);
   bool splitRanges(const std::vector<RangeSel>& r);
   bool muteRanges(const std::vector<RangeSel>& r);
+  // ---- versions of a whole track (song/track_versions.cpp): clips, takes and automation, each one undo step
+  const char* noVersions(int track) const;          // why this track's versions cannot be changed now, null = they can
+  bool addVersion(int track, bool copy, const std::string& name = "");  // a new one, empty or as the one that plays, and it plays
+  bool useVersion(int track, int i);
+  bool renameVersion(int track, int i, const std::string& name);
+  bool deleteVersion(int track, int i);
+  static void readVersions(const fm::Value& track, Track& k);
   // a range stretched with its clips, notes and automation: split it first, then live from what openRangeStretch kept
   bool openRangeStretch(const RangeSel& r, RangeStretch& s) const;
   bool stretchRange(const RangeStretch& s, double k, bool left, bool live);

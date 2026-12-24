@@ -860,6 +860,14 @@ class ArrangeScreen : public View, public ClipsHost {
   bool rangeStretch(double k);                   // k times as long, from its start; the frame goes with it
   void askRangeStretch();                        // by how many percent
   bool rangeNext();                              // one more range of the same length after this one (Shift by hand)
+  // ---- versions of a track (arrange/track_versions.cpp); on one of several selected tracks: all of them
+  void newVersion(int track, bool copy);
+  void useVersion(int track, int i);
+  void stepVersion(int track, int d);
+  void askVersionName(int track, int i);
+  void deleteVersion(int track, int i);
+  void versionsMenu(int track, std::vector<MenuItem>& out);    // the entries of the track menu's list
+  static std::string versionName(const song::Track& t, int i);
   bool stepTake(int d);                          // the take lane below (1) or above (-1) plays inside the ranges
   bool rangeNarrow() const;                      // a line, not a box: it cuts the clips it crosses
   bool rangeCut();
@@ -1563,6 +1571,12 @@ class ArrHeaders : public View {
   void placeMeters();  // one MeterView per track (the window's one meter pass draws them), kept beside its row
   const std::vector<MeterView*>& meterViews() const { return fMeters; }
   SkRect foldRect(int track) const;
+  // the versions' numbers (arrange/track_versions.cpp): in the row of the small buttons, where they do not fit one sign "2/5"
+  struct Versions { std::vector<SkRect> chip; bool one = false; };
+  Versions versionRects(int track) const;
+  int versionAt(int track, SkPoint p) const;   // -1 = none; the one sign counts as 0
+  void paintVersions(SkCanvas* c, const Ctx& x, int track, Lit& lit);
+  float versionRoom(int track) const;          // what the sign takes off the name's right end in a thin row or a layout of one's own
   SkRect panRect(int track) const;  // the pan arc (a knob: drag it)
   std::string laneName(int track, int lane) const;  // as its header shows it
   SkRect laneButton(int track, int lane, int which) const;  // 0 on/off, 1 ✕; -1 = the + of a track's first lane

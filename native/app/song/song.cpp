@@ -1,4 +1,5 @@
 // Fortuan Native (task NUI stage 6): see song.h.
+#include "song/arrange_time.h"
 #include "song/song.h"
 
 #include "song/auto_colours.h"
@@ -163,6 +164,7 @@ bool decodePart(const std::string& bytes, const Audio& a, std::vector<float>& L,
   return true;
 }
 }  // namespace
+std::vector<Pt> pointsOf(const Value& a) { return readPts(a); }
 
 Song::Song() {
   fStore.listen([this](fm::Store::Cause, const Value&, const Value&, const std::vector<fm::Op>& ops) { if (!onlyFlags(ops)) rebuild(); });
@@ -561,6 +563,7 @@ void Song::rebuild() {
     k.fold = truthy(t.get("fold"));
     k.frozen = t.get("frz").isObj();
     k.hczd = t.get("hczd");
+    readVersions(t, k);
     Value La = t.get("lanes");
     for (size_t q = 0; q < La.size(); ++q) {
       std::string key = text(La.at(q));

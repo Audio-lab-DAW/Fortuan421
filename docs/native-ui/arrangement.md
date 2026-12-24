@@ -669,3 +669,11 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
 - Cost: no part owns a timer. Each moves on the window's frame clock while it changes and then asks for no frame. The
   places of the grip, the handle and the dock's grip are remembered as asked for (`fPlaced`): comparing with the pixel
   frame laid the window out again in every frame.
+
+## Versions of a track (24 Dec 2026, number 15 of Ilja's picks)
+
+- A track's menu > Track versions: new empty version, new version as a copy, rename, delete; also as commands (`track.version...`). Once there are two, the header shows their numbers beside the lanes button (`arrange/track_versions.cpp`): a click plays that version, a right-click opens the list. Where they do not fit, in thin rows and in a layout of one's own there is one sign such as "2/5" that opens the list. With several tracks selected, new and switch act on all of them in one undo step.
+- A version holds clips, takes, shown lanes and the track's automation. Devices, mixer, sends and the clip launcher belong to the track.
+- Data (`song/track_versions.cpp`): `t.tv = {cur, list}`. The version that plays lives where clips and automation always are, its entry holds only id and name; the others wait in their entries. So nothing else has to know about versions, except what walks over ALL the clips of a song: edits of the time line (`relayTime` moves what waits too) and copies of a track (`duplicateTracks` gives it ids of its own). A new key of a track that belongs to a version must be added to `stash` and `load`.
+- Switching is an ordinary edit: the engine swaps the clips, the song plays on (`fortuan_native_edits_test`). Not possible while the track is frozen or a Live page is shown, a message says so. Swapping a device moves only the automation of the version that plays.
+- Test: `fortuan_native_clip_menu_test --only versions`.
