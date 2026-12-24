@@ -5,7 +5,7 @@
 // hard to a full Hann (Smooth); grains start at Density per second, evenly (Timing 0) to at random (Timing 100 %). Freeze stops
 // the writing (30 ms fade) and the grains go on playing the ring; Feedback sends tanh(grain sound) back into the ring. A grain
 // never reads closer to the write head than its own length x speed. Level: grains x (overlap x 0.45)^-(0.5 .. 1).
-// Hermite reading with Hi-Fi on (p._sq 'clean'), linear off. Feedback, mix, output, level and the window edge glide per sample
+// Hermite reading (the standard since task SE2; linear for light devices, p._sq 'classic' or 'eco'). Feedback, mix, output, level and the window edge glide per sample
 // (10 ms); position, size, pitch, scatter and spread take effect on the next grain (grains already sounding keep theirs), so a
 // turned knob never clicks. One random stream per device, seeded from the page's device id (p._nbid): playback and bounce of the
 // same song make the same grains. The cloud goes on after the input stops; unfrozen, after a ring length (about 5 s) of silence in and out the device
@@ -51,7 +51,7 @@ struct Clouds : Processor {
     }
     void targets() {
         const auto cl = [](double v, double a, double b, double d) { return std::isfinite(v) ? std::max(a, std::min(b, v)) : d; };
-        const JValue& q = p.at("_sq"); hq = q.t == JValue::String && q.s == "clean";   // Hi-Fi on: Hermite (p._sq, as the worklet's hq)
+        const JValue& q = p.at("_sq"); hq = !(q.t == JValue::String && (q.s == "classic" || q.s == "eco"));   // Hermite is the standard (task SE2, 24 Dec 2026); a straight line only for light devices (p._sq 'classic' or 'eco')
         T.pos = cl(p.nnNum("pos", 400), 0, 2000, 400); T.size = cl(p.nnNum("size", 120), 10, 500, 120); T.dens = cl(p.nnNum("dens", 20), 1, 100, 20);
         T.pitch = cl(p.nnNum("pitch", 0), -24, 24, 0); T.scat = cl(p.nnNum("scat", 30), 0, 100, 30) / 100; T.pj = cl(p.nnNum("pj", 0), 0, 100, 0) / 100;
         T.rev = cl(p.nnNum("rev", 0), 0, 100, 0) / 100; T.edge = .02 + .48 * cl(p.nnNum("smooth", 80), 0, 100, 80) / 100;
