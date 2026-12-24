@@ -103,7 +103,9 @@ Controls the physics engine shared by all particles (the simulation resets to it
 
 *(Engine & High quality note: in **421Thalamus**, Vector Grain glides every knob smoothly (`6 ms`), follows live **`Pitch`**, pitch bend, and mod wheel immediately on sounding loops, and reads samples with **4-point cubic (Hermite)** interpolation — automatically upgrading to **band-limited windowed-sinc** interpolation on upward-pitched grains whenever `32` or fewer total grains are active. In the **web engine**, turn on the device's **High quality** switch for windowed-sinc grain interpolation (stepping to 4-point Hermite above `32` total grains) so pitched-up grains keep a clean top end without harsh aliasing.)*
 
-## Built-in presets (16)
+## Built-in presets (38)
+
+- **22 more, added 23 December 2026:** pads (rain as a pad, choir in fifths, glass backwards, one long still grain, two octaves down, a five second swell), textures that use Mass, the push away from the middle, slow and wild currents and a narrow part of the sample, keys (glass bell, choir, stab, hard left and right pluck), tempo chops in eighths and triplets, a backwards stutter, and effects two octaves up, as dust and with falling pitch.
 
 ### Init (1)
 - **One still loop** — Single frozen particle (`Grains 1`, `Speed 0%`, `Size 300 ms`, `Fade 50%`) looping **`Choir "ahh"`** with no modulation: a clean starting point (`C3–C5`).

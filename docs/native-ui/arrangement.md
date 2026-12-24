@@ -81,7 +81,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   covered. It starts by itself whenever lanes appear at or go from the end of a track's list (button, Lanes for all, undo). The
   arrow of the lanes button (`laneArrow`, `drawArrow`) points right when closed and down when open, in all three header looks.
   A move starts with the first frame that shows it (`Glide::t0` < 0), because `now()` is the time of the last frame drawn.
-- No lanes open: the automation is drawn as hairlines over the clips (`LaneHand::drawFolded`), on the clip under the pointer behind its notes and wave (they stay, the notes read in front).
+- No lanes open: the automation is drawn as hairlines over the clips (`LaneHand::drawFolded`), on the clip under the pointer behind its notes and wave (they stay, the notes read in front). The line within 5 points of the pointer (`LaneHand::nearFolded`) is drawn lighter, two device pixels wide and in front of the notes; the track's other lines are faint (28 %) on all its clips until the pointer leaves the line.
 - Every automation has one colour (`song/auto_colours`, saved in S.acol by `keepAutoColours` as part of the edit that adds it, so others never change; older songs keep the palette by id order): folded over the clips, in its open lane, as a stripe
   in the lane's header, in the Automation editor and in the overview. Lines are drawn with `hairPath` (arrange/draw_util.h): one device pixel,
   no halo, level parts and steps on whole pixels. Two dots on one beat are a step in 421Thalamus and in every drawing.
@@ -307,11 +307,46 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   overview (6 points). The song pauses while it is held and plays on from where it is let go
   (`ArrangeScreen::grabPlayhead/dragPlayhead/dropPlayhead`); it snaps to the grid, Shift or Alt = free.
   A double-click on the Map's playhead plays from there.
-- Right-click on the marker, the line or the Follow button: `followMenu` with the web app's choices. `followMode`
+- Right-click on the Follow button: `followMenu` with the web app's choices (`followItems()`). `followMode`
   center / stay / lead / page / edge, `follow` off, `followResume` (scrolling or zooming while playing pauses follow
   for 3 s; off = until the next Play), Jump to playhead. Kept in Settings › Arrange (arrange.followMode,
   arrange.followResume). Every mode but "page" scrolls every frame while playing (a full redraw each frame); "page"
   stays the default.
+- Right-click on the marker or the line: `playheadMenu` (below), which holds the follow choices as "The view follows".
+
+## The playhead's look (Ilja's pick of 23 Dec 2026; the designs: project memory playhead-designs.md)
+
+- Three files. `arrange/playhead.{h,cpp}` (namespace `ui::ph`): the drawing parts and `ph::Look`, what Settings choose.
+  `arrange/playhead_live.cpp`: the overlays of the tracks and the ruler, the ruler's small motions, the mouse, the
+  menu. `frame/settings_playhead.{h,cpp}`: Settings › Arrange › Playhead. The page's small playhead is drawn with the
+  same `ph::` parts as the arrangement, so it shows what the app does.
+- Marker (`arrange.phHead`): shield = the clear shield (the standard: 26 % fill, a rim, the ruler shows through),
+  outline, tint, slim, flag, none. The flag says (`arrange.phFlag`) bar and beat, time, both, the song's part, the
+  tempo, or the bars to go to the loop's end or the next part (`ArrangeScreen::phFlagText`).
+- Line (`arrange.phStyle` logic = hairline / hair = bold / glow, `arrange.phWidth`, `arrange.phColor`, 8 colours). On a
+  clip it takes a light tint of the clip's colour (`phClipColor`), every track has a small tick as long as it is loud
+  (`phLevels`, from the meters the headers already have), and a faint veil lies over what has played since Play
+  (`phWash`). The dot on each automation lane stays as it was.
+- It shows (`ArrangeScreen::phNow`): quieter while the song stands (`phPlayLook`); red with a red strip in the ruler
+  over a take (`phRecLook`, `takeRunning` set by files/record.cpp); yellow inside the loop and a hollow marker at the
+  loop's start in the last two beats before the jump back (`phLoopLook`); a small mark where Play starts from
+  (`phStartMark`); the count-in's beats over the marker and a dashed line (`phCountIn`); a pointer at the ruler's edge
+  with the bars to it when it is out of sight, a click shows it (`phOffscreen`).
+- The mouse: bar and time while it is dragged (`phReadout`); a faint line and its bar where a click in the ruler would
+  put it (`phSkim`); the pointer resting 0.3 s on the marker brings four quick actions, split / new song part / loop
+  starts here / loop ends here (`phActions`, `ArrangeScreen::phAction`); a jump of 36 points or more leaves a streak
+  for 0.36 s (`phStreak`). Right-click on the marker or the line: `playheadMenu` with the quick actions by name, New
+  marker here, Go to the song's start, Show the playhead, The view follows, Marker, The flag says, the colours, and
+  Playhead settings… (`onPlayheadSet` writes the setting, `onPlayheadLook` opens the page).
+- Cost (docs/perf/cpu-rules.md): everything is drawn in `paintOverlay`, nothing under the playhead is painted again.
+  The overlay of the tracks is a strip of 10 points round the line; it is the whole area only while the veil, the
+  loop's ghost, the streak or the hover line is on. The eased numbers (`ArrangeScreen::PhFx`) move in
+  `ArrRuler::tick`, which runs only while one of them is on its way; the quick actions wait with `wakeAt`. What the
+  line crosses is looked up once per clip edge (`ArrTimeline::phRows`, renewed by `phEpoch`). Measured without a
+  graphics card (arrange_test, 1440 x 900): a play frame 0.97 ms without the veil, 1.9 ms with a veil across the whole
+  view (one blended rectangle); on Metal or Direct3D that rectangle is one quad. The Settings picture plays one scene
+  and then rests; `settings_test --pages 1` checks that the page asks for no frame at rest.
+- Checks: `fortuan_native_extras_test` ("the playhead's parts": 18 checks and playhead-*.png).
 
 ## Tempo changes, time signatures, skipped part, clock (task RST-A, 22 Dec 2026)
 - The song keeps them in the web app's keys: `S.tempo [{b,bpm,ramp}]`, `S.tempoRamp0`, `S.sigN/sigD`, `S.sigs [{b,n,d}]`, `S.skipR {a,b}`. `song/tempo.{h,cpp}`: `TempoMap` (beats and seconds), `SigMap` (bars), and the song's edits, one undo step each.

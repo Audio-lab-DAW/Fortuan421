@@ -331,7 +331,7 @@ struct PicWork::Shared {
   std::function<void()> wake;  // empty once the owner is gone
   mutable std::mutex m;
   std::condition_variable cv;
-  struct Job { enum K { Look, Large, Shot } k; std::vector<PicWant> all; std::string type, file; std::function<bool()> take; };
+  struct Job { enum K { Look, Large, Shot } k; std::vector<PicWant> all; std::string type, file; std::function<bool()> take; std::shared_ptr<std::atomic<bool>> stop; };
   std::deque<Job> jobs;
   std::vector<PicGot> got;
   bool running = false, quit = false, taking = false;
@@ -528,7 +528,10 @@ struct PicWork::Shared {
         }
         const bool gave = ok;
         ok = ok && shot(j.type, j.file);
-        if (!ok && j.take) failed(j.type, j.file, gave);
+        if (!ok && j.stop && *j.stop) {
+          std::error_code ec;
+          for (const char* e : {"", ".txt"}) fs::remove(u8(j.file + e), ec);
+        } else if (!ok && j.take) failed(j.type, j.file, gave);
         if (!ok && !j.take) continue;
         PicGot g = load(j.type, ok);
         g.ended = (bool)j.take;
@@ -555,10 +558,12 @@ PicWork::~PicWork() {
   fS->wake = nullptr;
   fS->cv.wait_for(l, std::chrono::seconds(2), [&] { return !fS->running || fS->taking; });
 }
-void PicWork::look(std::vector<PicWant> all) { Shared::add(fS, {Shared::Job::Look, std::move(all), "", "", {}}); }
-void PicWork::large(const std::string& type) { Shared::add(fS, {Shared::Job::Large, {}, type, "", {}}); }
-void PicWork::shot(const std::string& type, const std::string& f) { Shared::add(fS, {Shared::Job::Shot, {}, type, f, {}}); }
-void PicWork::picture(const std::string& type, const std::string& f, std::function<bool()> take) { Shared::add(fS, {Shared::Job::Shot, {}, type, f, std::move(take)}); }
+void PicWork::look(std::vector<PicWant> all) { Shared::add(fS, {Shared::Job::Look, std::move(all), "", "", {}, {}}); }
+void PicWork::large(const std::string& type) { Shared::add(fS, {Shared::Job::Large, {}, type, "", {}, {}}); }
+void PicWork::shot(const std::string& type, const std::string& f) { Shared::add(fS, {Shared::Job::Shot, {}, type, f, {}, {}}); }
+void PicWork::picture(const std::string& type, const std::string& f, std::function<bool()> take, std::shared_ptr<std::atomic<bool>> stop) {
+  Shared::add(fS, {Shared::Job::Shot, {}, type, f, std::move(take), std::move(stop)});
+}
 std::vector<PicGot> PicWork::take() {
   std::lock_guard<std::mutex> g(fS->m);
   return std::exchange(fS->got, {});

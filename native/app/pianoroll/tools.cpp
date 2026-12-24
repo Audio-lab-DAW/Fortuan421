@@ -14,7 +14,7 @@ namespace fn::ui {
 
 namespace {
 const std::vector<std::pair<const char*, double>>& snaps() {
-  static const std::vector<std::pair<const char*, double>> s = {{"Off", 0}, {"1 bar", 4}, {"1/4", 1}, {"1/8", 0.5}, {"1/16", 0.25}, {"1/32", 0.125}, {"1/64", 1 / 16.0}, {"1/8 T", 1 / 3.0}, {"1/16 T", 1 / 6.0}};
+  static const std::vector<std::pair<const char*, double>> s = {{"Off", 0}, {"1 bar", 4}, {"1/4", 1}, {"1/8", 0.5}, {"1/16", 0.25}, {"1/32", 0.125}, {"1/64", 1 / 16.0}, {"1/4 T", 2 / 3.0}, {"1/8 T", 1 / 3.0}, {"1/16 T", 1 / 6.0}, {"1/32 T", 1 / 12.0}};
   return s;
 }
 const std::vector<std::pair<const char*, double>> kSteps = {{"1/4", 1}, {"1/8", 0.5}, {"1/16", 0.25}, {"1/32", 0.125}, {"1/8 T", 1 / 3.0}, {"1/16 T", 1 / 6.0}};
@@ -358,7 +358,7 @@ void PrCanvas::zoomBy(float f, SkPoint at, bool time, bool tall) {
     ppb = std::clamp(ppb * f, 2.0, 1200.0);
     x0 = b - (px - KEYW) / ppb;
   }
-  if (tall && !folded()) {
+  if (tall && !(folded() && fR->packed())) {
     const float row = (at.y() - RUL + y0) / rowH;
     rowH = std::clamp(rowH * f, 4.f, maxRow());
     y0 = std::clamp(row * rowH - (at.y() - RUL), 0.f, maxY());
@@ -383,7 +383,8 @@ void PrCanvas::fitNotes(bool onlySel) {
   x0 = a - 12 / ppb;
   if (lo <= hi) {
     const float gh = gridBottom() - RUL;
-    rowH = std::clamp(gh / float(std::max(8, hi - lo + 3)), 5.f, 40.f);
+    const int n = folded() ? fFoldRow[lo] - fFoldRow[hi] : hi - lo;
+    rowH = std::clamp(gh / float(std::max(8, n + 3)), 5.f, 40.f);
     y0 = 0;
     y0 = std::clamp((yOf(hi) + yOf(lo) + rowH) / 2 - RUL - gh / 2, 0.f, maxY());
   }

@@ -3,6 +3,7 @@
 // screen-recording permission. A view drawn by Metal or OpenGL may come out empty; the app drops an empty picture.
 #import <Cocoa/Cocoa.h>
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
+#import <objc/runtime.h>
 #include "plug_snap.h"
 #include <algorithm>
 #include <cmath>
@@ -42,6 +43,23 @@ struct Grab {
     dispatch_semaphore_t done = dispatch_semaphore_create(0);
     ~Grab() { if (image) CGImageRelease(image); }
 };
+
+// the class answers this message with `block` from now on (one it doesn't know stays unknown)
+void answer(Class c, SEL s, id block) {
+    if (Method m = class_getInstanceMethod(c, s)) class_replaceMethod(c, s, imp_implementationWithBlock(block), method_getTypeEncoding(m));
+}
+
+const NSInteger kUnder = CGWindowLevelForKey(kCGDesktopWindowLevelKey) - 1;   // under the desktop picture
+void (*gLevel)(id, SEL, NSInteger) = nullptr;                                 // NSWindow's own setLevel:
+void under(NSWindow* w) {
+    if (w.level != kUnder) gLevel(w, @selector(setLevel:), kUnder);
+    w.ignoresMouseEvents = YES;
+}
+// this way of showing a window (it takes the sender, or nothing) puts it under the desktop picture first
+void lieUnder(SEL s) {
+    auto was = (void (*)(id, SEL, void*))method_getImplementation(class_getInstanceMethod(NSWindow.class, s));
+    answer(NSWindow.class, s, ^(NSWindow* w, void* sender) { under(w); was(w, s, sender); });   // void*: with none it is anything
+}
 }  // namespace
 
 bool plugSnapWindow(const PlugSnapSpot& s, const std::string& file, std::string& err) {
@@ -87,8 +105,35 @@ bool plugSnapView(void* view, int, int, const std::string& file, std::string& er
 }
 
 void plugShotStart() {
+    // The helper runs from the app's own bundle, so macOS would start it as a second Fortuan: with a Dock icon and in front
+    // of the one the user works in. It must be a background program before it first speaks to the window server.
+    NSDictionary* plist = NSBundle.mainBundle.infoDictionary;
+    if ([plist isKindOfClass:NSMutableDictionary.class]) ((NSMutableDictionary*)plist)[@"LSBackgroundOnly"] = @"1";
     [NSApplication sharedApplication];
-    [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+    [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
+    // ... and stays one, also when the plug-in asks to come to the front as it opens
+    answer(NSApplication.class, @selector(setActivationPolicy:), ^BOOL(id, NSInteger) { return NO; });
+    answer(NSApplication.class, @selector(activateIgnoringOtherApps:), ^(id, BOOL) {});
+    answer(NSApplication.class, NSSelectorFromString(@"activate"), ^(id) {});
+    answer(NSRunningApplication.class, @selector(activateWithOptions:), ^BOOL(id, NSUInteger) { return NO; });
+    // No window of it is ever seen, also none that the plug-in opens itself (a welcome, a sign-in): all lie under the desktop
+    // picture. There they are on a screen, unlike beside it, where many plug-ins do not draw at all.
+    lieUnder(@selector(orderFront:));
+    lieUnder(@selector(makeKeyAndOrderFront:));
+    lieUnder(@selector(orderFrontRegardless));
+    Method order = class_getInstanceMethod(NSWindow.class, @selector(orderWindow:relativeTo:));
+    auto order0 = (void (*)(id, SEL, NSInteger, NSInteger))method_getImplementation(order);
+    answer(NSWindow.class, @selector(orderWindow:relativeTo:), ^(NSWindow* w, NSInteger place, NSInteger other) {
+        if (place != NSWindowOut) under(w);
+        order0(w, @selector(orderWindow:relativeTo:), place, other);
+    });
+    gLevel = (void (*)(id, SEL, NSInteger))method_getImplementation(class_getInstanceMethod(NSWindow.class, @selector(setLevel:)));
+    answer(NSWindow.class, @selector(setLevel:), ^(NSWindow* w, NSInteger) { gLevel(w, @selector(setLevel:), kUnder); });
+    answer(NSWindow.class, @selector(occlusionState), ^NSUInteger(id) { return NSWindowOcclusionStateVisible; });   // so that it draws
+    // a question that would wait for an answer is taken back at once: nobody sees it
+    answer(NSApplication.class, @selector(runModalForWindow:), ^NSInteger(id, NSWindow*) { return NSModalResponseAbort; });
+    static id busy = [NSProcessInfo.processInfo beginActivityWithOptions:NSActivityUserInitiatedAllowingIdleSystemSleep reason:@"plug-in picture"];
+    (void)busy;   // no nap for a program without a window to see
     [NSApp finishLaunching];
 }
 

@@ -142,6 +142,7 @@ void ArrangeScreen::refreshButtons() {
 
 void ArrangeScreen::edited(bool reload) {
   if (!fSong) return;
+  ++phEpoch;
   syncLive();
   // drop selected clips that are gone
   for (auto it = sel.begin(); it != sel.end();) { int a, b; it = fSong->findClip(*it, a, b) ? std::next(it) : sel.erase(it); }
@@ -920,13 +921,13 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   SkRect body = clipBody(r);
   // the folded automation lines: over the notes and the wave, but behind them on the clip under the pointer, so both read there
   const bool linesBehind = fHover.clipId == k.id;
-  if (linesBehind) fHand->drawFolded(c, ti, ci, body);
+  if (linesBehind) fHand->drawFolded(c, ti, ci, body, 1);
   if (body.height() > 3 && r.width() > 2 && !fS->latencyActive()) {   // Latency: no waveform / note pictures
     if (k.midi) {  // the page's miniNotes area: 2 pt in from the sides, 3 pt from top and bottom
-      // beside the open note editor the notes stand as in it: under its bar ruler, and as tall
+      // beside the open note editor the notes stand as in it: under its bar ruler, and as tall (over its bar)
       const bool pic = fS->picRow(ti);
       const float grown = !pic ? 0.f : fS->fPicMove.on ? fS->picShade() : 1.f;
-      SkRect nb = SkRect::MakeLTRB(r.left() + 2, r.top() + 19 + 13.5f * grown, r.right() - 2, r.bottom() - 3 + 4.5f * grown);
+      SkRect nb = SkRect::MakeLTRB(r.left() + 2, r.top() + 19 + 13.5f * grown, r.right() - 2, r.bottom() - 3 + (4.5f - PianoRoll::kClipBar) * grown);
       if (nb.height() > 2) {
         c->save();
         c->clipRect(nb);
@@ -965,6 +966,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     paintWaveScale(c, x, *fS->fSong, k, body, fS->fV.ppb, bounds().width(), true);
   if (!k.midi && fS->clipDecor) fS->clipDecor(c, x, k.id, body, xOf(k.start), (float)fS->fV.ppb);  // task NGP clipfx: the gain line
   if (!linesBehind) fHand->drawFolded(c, ti, ci, body);
+  else fHand->drawFolded(c, ti, ci, body, 2);  // the line under the pointer: bright, in front of the notes
   if (auto ov = fS->fOvers.find(t.id); ov != fS->fOvers.end()) {  // where it clipped
     const auto& B = ov->second;
     for (auto it = std::lower_bound(B.begin(), B.end(), k.start); it != B.end() && *it < k.start + k.len; ++it)
@@ -1059,6 +1061,7 @@ ArrTimeline::~ArrTimeline() = default;
 void ArrTimeline::hoverChanged() {
   if (hovered()) return;
   fHand->hover({-1, -1}, ArrHit());
+  fHand->nearFolded({-1, -1}, ArrHit());
   int a, b;  // the clip the pointer was on: its edge marks go, its automation lines come back
   if (!fHover.clipId.empty() && fS->fSong && fS->fSong->findClip(fHover.clipId, a, b)) hoverBox(a, b);
   fHover = ArrHit();
@@ -1078,6 +1081,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     ArrHit h = hitAt(p);
     const bool take = h.zone == ArrHit::Lane && h.track >= 0 && h.lane >= 0 && S->tracks[h.track].lanes[h.lane].take >= 0;
     fHand->hover(take ? SkPoint{-1, -1} : p, take ? ArrHit() : h);
+    fHand->nearFolded(p, h);  // a folded line under the pointer goes bright, the track's others faint
     if (h.zone != fHover.zone || h.clipId != fHover.clipId || h.marker != fHover.marker) {
       // the clip that was under the pointer may be gone (Delete with the pointer on it)
       auto inval = [&](const ArrHit& x) { if (x.track >= 0 && x.track < (int)S->tracks.size() && x.clip >= 0 && x.clip < (int)S->tracks[(size_t)x.track].clips.size() && x.zone != ArrHit::Lane) hoverBox(x.track, x.clip); };
@@ -1153,7 +1157,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     }
     if (e.button == 1 && !rangePress) {  // right-click on the playhead's line (on a clip: right on it)
       const float d = std::fabs(p.x() - float((fS->fBeat - fS->fV.x0) * fS->fV.ppb));
-      if (d < (h.clip >= 0 ? 3.f : 6.f)) { fS->followMenu({winRect().left() + p.x(), winRect().top() + p.y()}); return true; }
+      if (d < (h.clip >= 0 ? 3.f : 6.f)) { fS->playheadMenu({winRect().left() + p.x(), winRect().top() + p.y()}); return true; }
     }
     if (toolDown(e, p, h, free)) return true;
     if (e.button == 1) {  // right: a press, then a marquee if it moves, else the menu
@@ -2599,9 +2603,11 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
   // the web app's ruler (tasks LPD, LGL, MPH): over the playhead you grab it; a loop edge (8 points) moves that edge;
   // the loop band (top half) is a button (click = looping on / off) and moves the loop when dragged; anywhere else a
   // sideways drag draws a new loop (after 2 points, the snap step at least), up or down zooms around that spot, a click
-  // locates and a double-click plays from there. Right-click: on the playhead how the view follows, on the band loop off
+  // locates and a double-click plays from there. Right-click: on the playhead its menu (quick actions, how the view follows,
+  // its look), on the band loop off
   // (again: the loop is removed), elsewhere the Snap menu. Shift or Alt = no snap.
   song::Song* S = fS->fSong.get();
+  if (phPointer(e, p)) return true;  // the quick actions beside the marker, the pointer to a playhead out of sight
   if (S && !fPhDrag && fD == D::None && std::fabs(p.x() - float((fS->fBeat - fS->fV.x0) * fS->fV.ppb)) >= 6 && fS->dock()->rulerPointer(e, p)) return true;
   ArrView& v = fS->fV;
   const double b = v.x0 + p.x() / v.ppb;
@@ -2629,7 +2635,7 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
     if (!S) return true;
     const bool onPh = std::fabs(p.x() - phx) < 6;
     if (e.button == 1) {
-      if (onPh) { fS->followMenu({winRect().left() + p.x(), winRect().top() + p.y()}); return true; }
+      if (onPh) { fS->playheadMenu({winRect().left() + p.x(), winRect().top() + p.y()}); return true; }
       if (p.y() >= kRowB) { fS->sectionMenu(S->sectionAt(b), b, {winRect().left() + p.x(), winRect().top() + p.y()}); return true; }  // the coloured section lines
       if (hasLoop && p.y() < kRowA + 2 && p.x() > lx1 && p.x() < lx2) {  // the band: off, then removed
         if (S->loopOn) setLoopTo(false, S->loopA, S->loopB);

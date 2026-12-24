@@ -440,72 +440,14 @@ class SlideWindow : public NoteWindow {
 }  // namespace
 
 // =====================================================================================================================
-// the buttons
-void PianoRoll::buildFxBar() {
-  buildFxRow(true);
-}
-
-namespace {
-constexpr int kWinOrder[] = {PianoRoll::WFeel, PianoRoll::WChance, PianoRoll::WSlide, -1, PianoRoll::WSing};  // -1 = Generate
-const char* winName(int w) { return w == PianoRoll::WFeel ? "Feel" : w == PianoRoll::WChance ? "Chance" : w == PianoRoll::WSlide ? "Slide" : w == PianoRoll::WSing ? "Sing" : "Generate"; }
-const char* winTip(int w) {
-  return w == PianoRoll::WFeel ? "Groove pool, humanize and the chords of the key"
-       : w == PianoRoll::WChance ? "Make a note play only sometimes, as a roll of quick hits, or on certain passes of the loop"
-       : w == PianoRoll::WSlide ? "Glide the pitch and shape the loudness of the selected notes"
-       : w == PianoRoll::WSing ? "Sing to notes: hum a melody or chord, or beatbox a rhythm, and it is written into this clip"
-                               : "Make drums, melodies, chords and basses";
-}
-}  // namespace
-
-void PianoRoll::buildFxRow(bool pic) {
-  FxRow& f = fFx[pic];
-  f.bar = add<PicBar>();
-  YGNodeStyleSetPositionType(f.bar->node(), YGPositionTypeAbsolute);
-  auto button = [&](const char* text, bool drop, int fold, std::function<void()> run, const char* tip) {
-    Button* b = pic ? f.bar->add<PicPill>(Ic::None, text, drop, std::move(run)) : f.bar->add<Button>(std::string(text) + (drop ? " ▾" : ""), std::move(run));
-    b->tip = tip;
-    f.items.push_back({b, 0, fold});
-    return b;
-  };
-  auto space = [&](int fold) {
-    View* v = pic ? f.bar->add<PicSep>() : f.bar->add<View>();
-    if (!pic) v->width(8);
-    f.items.push_back({v, pic ? 7.f : 8.f, fold});
-  };
-  auto slider = [&](const char* name, float w, int fold, const char* tip) {
-    Slider* s = f.bar->add<Slider>(w);
-    s->setLook(Slider::Flat, name);
-    s->tip = tip;
-    s->defaultValue = 0;
-    s->onDone = [this] { fQuant.edit(true); };
-    f.items.push_back({s, w, fold});
-    return s;
-  };
-  // ---- quantize: always there
-  f.go = button("Quantize", false, 0, [this] { quantize(); }, "Quantize the selected notes, or all, with the grid, strength and swing beside it");
-  f.go->cmd = "note.quantize";
-  f.grid = button("1/16", true, 0, nullptr, "The grid the notes go to");
-  f.grid->onClick = [this, &f, pic] { openMenu(*window(), gridItems(), below(f.grid, pic ? 4 : 2)); };
-  f.strength = slider("Strength", 150, 0, "How far the notes go from where they were played (0 %) to the grid (100 %). You hear it while you drag");
-  f.strength->onChange = [this](float v) { fQuant.setStrength((int)std::lround(v * 100), false); };
-  f.swing = slider("Swing", 110, 3, "Every second grid line comes later: 50 % is straight, 67 % a triplet shuffle");
-  f.swing->onChange = [this](float v) { q.sw = 50 + (int)std::lround(v * 25); fQuant.moved(false); };
-  f.adv = button("Advanced", false, 0, [this] { openQuantize(); }, "Everything else for quantizing: a picture of what happens, grooves, feel, lengths and ready-made settings");
-  f.adv->cmd = "note.quantizeWindow";
-  space(0);
-  // ---- the rest
-  Button* sh = button("Shape", true, 2, nullptr, "Strum chords, flip pitches, reverse, or move an octave up or down");
-  sh->onClick = [this, sh, pic] { openMenu(*window(), shapeItems(), below(sh, pic ? 4 : 2)); };
-  f.stamp = button("Chord: none", pic, 2, nullptr, "Chord: Draw and Paint write a whole chord with one click");
-  f.stamp->onClick = [this, &f, pic] { openMenu(*window(), stampItems(), below(f.stamp, pic ? 4 : 2)); };
-  space(1);
-  for (int w : kWinOrder) {
-    Button* b = button(winName(w), false, 1, [this, w] { openFx(w); }, winTip(w));
-    if (w >= 0) f.win[w] = b;
-  }
-  f.more = button("More", true, 0, nullptr, "The tools there is no room for here");
-  f.more->onClick = [this, &f, pic] { openMenu(*window(), moreItems(), below(f.more, pic ? 4 : 2)); };
-  f.more->setHidden(true);
+// the windows of NOTE TOOLS (their keys: note_boxes.cpp)
+const char* PianoRoll::winName(int w) { return w == WFeel ? "Feel" : w == WChance ? "Chance" : w == WSlide ? "Slide" : w == WSing ? "Sing" : "Generate"; }
+const char* PianoRoll::winTip(int w) {
+  return w == WFeel ? "Groove pool, humanize and the chords of the key"
+       : w == WChance ? "Make a note play only sometimes, as a roll of quick hits, or on certain passes of the loop"
+       : w == WSlide ? "Glide the pitch and shape the loudness of the selected notes"
+       : w == WSing ? "Sing to notes: hum a melody or chord, or beatbox a rhythm, and it is written into this clip"
+                    : "Make drums, melodies, chords and basses";
 }
 
 void PianoRoll::openFx(int w) {
@@ -514,45 +456,6 @@ void PianoRoll::openFx(int w) {
   else if (w == WSlide) openSlide();
   else if (w == WSing) openSing();
   else runCommand("note.generate");
-}
-
-float PianoRoll::fxWidth(const FxRow& f, int fold) const {
-  const bool pic = &f == &fFx[1];
-  float w = pic ? 13 : 16;
-  int n = 0;
-  for (const auto& i : f.items) {
-    if (i.v == f.more ? !fold : i.fold && i.fold <= fold) continue;
-    w += i.w > 0 ? i.w : pic ? static_cast<PicPill*>(i.v)->wantW() : static_cast<Button*>(i.v)->label()->measure(1e4f, false, 1e4f, false).width() + 18;
-    ++n;
-  }
-  return w + (pic ? 4.f : 3.f) * std::max(0, n - 1);
-}
-void PianoRoll::foldFx(FxRow& f, float room) {
-  int fold = 0;
-  while (fold < 3 && fxWidth(f, fold) > room) ++fold;
-  if (fold == f.fold) return;
-  f.fold = fold;
-  for (const auto& i : f.items) i.v->setHidden(i.v == f.more ? !fold : i.fold && i.fold <= fold);
-  refreshFxBar();
-}
-float PianoRoll::fxBarWidth() const { return fxWidth(fFx[1], fFx[1].fold); }
-View* PianoRoll::fxAnchor(int w) const { const FxRow& f = fFx[1]; return f.win[w]->hidden() ? f.more : f.win[w]; }
-
-std::vector<MenuItem> PianoRoll::moreItems() {
-  std::vector<MenuItem> it;
-  if (fFx[1].fold >= 2) {
-    MenuItem a, b, c;
-    a.label = "Shape"; a.kids = shapeItems();
-    b.label = std::string("Chord: ") + pr::stampNames()[opts.stamp]; b.kids = stampItems();
-    c.label = "Scale lock"; c.check = true; c.checked = scaleLock; c.run = [this] { scaleLock = !scaleLock; refreshBar(); };
-    it = {a, b, c};
-  }
-  for (int w : kWinOrder) {
-    MenuItem m; m.label = winName(w); m.sub = winTip(w); m.check = w >= 0; m.checked = w >= 0 && fWin[w];
-    m.run = [this, w] { openFx(w); };
-    it.push_back(m);
-  }
-  return it;
 }
 
 std::vector<MenuItem> PianoRoll::gridItems() {
@@ -570,35 +473,6 @@ std::vector<MenuItem> PianoRoll::gridItems() {
     it.push_back(m);
   }
   return it;
-}
-
-void PianoRoll::refreshQuant() {
-  std::string g = q.src == 1 ? std::string(pr::grooves()[std::clamp(q.gv, 0, (int)pr::grooves().size() - 1)].name) : q.src == 2 ? std::string("Track") : pr::gridName(q, snapStep());
-  const int str = fQuant.str;
-  const bool open = fQWin && window() && window()->hasLayer(fQWin);
-  for (FxRow& f : fFx) {
-    if (!f.bar) continue;
-    f.grid->setText(f.bar == fFx[0].bar ? g + " ▾" : g);
-    f.strength->setValue(str / 100.f);
-    f.strength->setRead(std::to_string(str) + " %");
-    f.swing->setValue((q.sw - 50) / 25.f);
-    f.swing->setRead(std::to_string(q.sw) + " %");
-    f.adv->setOn(open);
-  }
-}
-
-void PianoRoll::refreshFxBar() {
-  if (!fFx[1].bar) return;
-  refreshQuant();
-  const std::string st = std::string("Chord: ") + pr::stampNames()[opts.stamp];
-  for (FxRow& f : fFx) {
-    if (!f.bar) continue;
-    f.stamp->setText(st);
-    f.stamp->setOn(opts.stamp > 0);
-    bool in = f.fold >= 2 && opts.stamp > 0;  // something on behind More
-    for (int i = 0; i < kWins; ++i) { f.win[i]->setOn(fWin[i]); in |= f.fold >= 1 && fWin[i]; }
-    f.more->setOn(in);
-  }
 }
 
 std::vector<MenuItem> PianoRoll::shapeItems() {
@@ -693,14 +567,14 @@ void PianoRoll::loadLane() {
   const int l = lq.isNum() ? std::clamp((int)lq.num(), 0, 100) : 0;
   bendRange = br.isNum() && br.num() > 0 ? (int)br.num() : 2;
   ccPts.clear();
-  if (laneKey != "vel") {
+  if (!noteLane()) {
     const Value p = c.get("cc").get(laneKey.c_str());
     for (size_t i = 0; i < p.size(); ++i) {
       const Value b = p.at(i).get("b"), v = p.at(i).get("v");
       if (b.isNum() && v.isNum()) ccPts.push_back({b.num(), std::clamp(v.num(), 0.0, 1.0)});
     }
   }
-  if (l != liveQuant) { liveQuant = l; refreshFxBar(); }
+  if (l != liveQuant) { liveQuant = l; refreshBar(); }
 }
 
 void PianoRoll::setLane(const std::string& k) {
@@ -735,7 +609,7 @@ void PianoRoll::laneMenu(SkPoint at) {
     a.kids.push_back(m);
   }
   it.push_back(a);
-  if (laneKey != "vel" && !ccPts.empty()) {
+  if (!noteLane() && !ccPts.empty()) {
     it.push_back({"-"});
     MenuItem m;
     m.label = "Clear this lane";
@@ -748,7 +622,7 @@ void PianoRoll::laneMenu(SkPoint at) {
 
 void PianoRoll::commitLane() {
   song::Song* S = fS->song();
-  if (!S || clipId.empty() || laneKey == "vel") return;
+  if (!S || clipId.empty() || noteLane()) return;
   std::vector<Value> p;
   for (auto [b, v] : ccPts) {
     fm::ObjBuilder o;
@@ -769,15 +643,11 @@ void PianoRoll::commitLane() {
   fCanvas->invalidate();
 }
 
-SkRect PrCanvas::laneBtn() const { return SkRect::MakeXYWH(bounds().width() - 158, gridBottom() + 6, 148, 18); }
-
-void PrCanvas::drawCc(SkCanvas* c, const Ctx& x) {
+void PrCanvas::drawCc(SkCanvas* c, const Ctx& x) {  // inside the lane
   const float top = gridBottom(), W = bounds().width(), h = laneH();
   const SkColor col = pr::ccColor(fR->laneKey);
   const auto& P = fR->ccPts;
-  auto Y = [&](double v) { return top + 6 + float(1 - v) * (h - 12); };
-  c->save();
-  c->clipRect(SkRect::MakeLTRB(KEYW, top + 1, W, bounds().height()));
+  auto Y = [&](double v) { return laneY(v); };
   const double rest = pr::ccRest(fR->laneKey);
   if (rest == 0.5) c->drawRect(SkRect::MakeXYWH(KEYW, std::round(Y(0.5)), W - KEYW, 1), fillP(0x1fffffff));
   SkPaint line = lineP(col, 2);
@@ -801,7 +671,6 @@ void PrCanvas::drawCc(SkCanvas* c, const Ctx& x) {
     textAt(c, x, "+" + std::to_string(fR->bendRange) + " st", KEYW + 4, top + 14, 9, 0x73ffffff);
     textAt(c, x, "-" + std::to_string(fR->bendRange) + " st", KEYW + 4, top + h - 6, 9, 0x73ffffff);
   }
-  c->restore();
 }
 
 }  // namespace fn::ui

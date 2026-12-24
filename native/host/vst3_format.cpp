@@ -51,7 +51,7 @@ static HostApplication& hostApp() {
 }
 
 // What the plug-in tells the host: a control was moved in its own window, or it must be restarted.
-struct Handler : public IComponentHandler {
+struct Handler : public IComponentHandler, public IComponentHandler2 {
     ParameterChangeTransfer* transfer = nullptr;
     std::mutex* lock = nullptr;
     std::atomic<bool>* unheard = nullptr;
@@ -80,7 +80,13 @@ struct Handler : public IComponentHandler {
         if (onEvent) onEvent(evRestart, (uint32_t)flags);
         return kResultOk;
     }
+    // something no parameter shows was changed (VST3's own word for it)
+    tresult PLUGIN_API setDirty(TBool state) override { if (state && onEvent) onEvent(evGestureEnd, kNoParamId); return kResultOk; }
+    tresult PLUGIN_API requestOpenEditor(FIDString) override { return kNotImplemented; }
+    tresult PLUGIN_API startGroupEdit() override { return kResultOk; }
+    tresult PLUGIN_API finishGroupEdit() override { return kResultOk; }
     tresult PLUGIN_API queryInterface(const TUID iid, void** obj) override {
+        if (FUnknownPrivate::iidEqual(iid, IComponentHandler2::iid)) { *obj = static_cast<IComponentHandler2*>(this); return kResultOk; }
         if (FUnknownPrivate::iidEqual(iid, IComponentHandler::iid) || FUnknownPrivate::iidEqual(iid, FUnknown::iid)) { *obj = static_cast<IComponentHandler*>(this); return kResultOk; }
         *obj = nullptr; return kNoInterface;
     }

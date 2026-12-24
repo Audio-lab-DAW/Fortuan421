@@ -1,3 +1,26 @@
+v1.841 Take the missing pictures leaves you the keyboard and works out of sight. Stop ends the plug-in it has open.
+v1.841 The note editor's window has its tools in glass islands on top: Tools, Grid, Key, Timing, Show and Window. Boxes at the right hold the clip (name, Loop, length), the selected notes and the note tools.
+v1.841 Type the pitch, start, length and velocity of the selected notes: C#5, 1/8, 100, or +2 and -1/16 to change them all together. Tab goes to the next one, the Up and Down arrows step.
+v1.841 In a clip there is one bar now, the clip's own foot. The key, the typed numbers and the note tools stand in the open track at the left. What has no room is in More.
+v1.841 The note editor in a clip opens folded to the song's key: the rows of the key, and every row that holds a note. A clip you unfold stays unfolded. Right-click Fold for the choices.
+v1.841 What moved in the note editor: Shape, Feel, Chance, Slide, Generate and Sing are in the Note tools box. Fold is with the key. The arrow on Quantize opens the big Quantize window. The Velocity button is the lane's name, left of the lane. In a clip, Shift-click another clip to see its notes behind (the Ghosts button is in the window).
+v1.841 The note editor has a new look: notes are outlined in the clip's colour with their names on them, every key says its name, and the rows of the song's key are lit. Selected notes are plain white and light the edges of the notes around them.
+v1.841 Loudness shows as flags, as long as the notes. The arrow on Velocity, or a right-click on it, offers Ribbon, Dots, Bars, Lines, Stems and Heat.
+v1.841 Velocity, Chance, Slide, Pressure and the controllers are lanes you pick by name, left of the lane. A click on the lit name closes the lane. These names replace the menus that lay over the lane.
+v1.841 Hold Shift and drag across a lane to pull a line: the notes under it follow. Drag its middle dot to bend it.
+v1.841 The note editor's ruler shows the chord names and a yellow bracket whose ends you drag to change where the clip starts and ends. The window has the whole clip in a strip on top, to move around in and to zoom.
+v1.841 The playhead: choose its marker (the clear shield, three other shields, a flag that says the bar, the time, the song's part, the tempo or the bars to go, or none) and its colour.
+v1.841 The playhead shows more: quieter while stopped, red while recording, yellow in the loop, a mark where Play starts, the count-in, and a pointer at the edge when it is out of sight.
+v1.841 Rest the pointer on the playhead's marker for quick actions (split, song part, loop start, loop end); right-click the playhead for its menu.
+v1.841 Settings > Arrange > Playhead shows every playhead setting on a small moving playhead.
+v1.841 Point at an automation line on a clip and it goes bright, in front of the notes, while the track's other lines go faint. That makes one line easy to follow among many.
+v1.841 The picture of a saved song is new: the tempo as one big number, the key with a small keyboard that lights the notes the song uses, length, bars and tracks as labelled numbers, a strip with the song's parts, every track's name beside its row, and the logo at the top right. A song gets it the next time it is saved.
+v1.841 Chorus, Flanger and Ensemble keep a clear, steady top end while they sweep, and use about half the processor.
+v1.841 Drive and Saturate sound cleaner: far less harsh fold-back on bright or loud sounds.
+v1.841 High quality everywhere now really switches the devices to their best quality.
+v1.841 A Tom played on a new key no longer makes the sound skip.
+v1.841 A knob turned inside a plug-in now counts as a change to the song, also in plug-ins that don't report it, such as Phase Plant.
+v1.841 A plug-in's window can no longer fill the whole app.
 v1.840 New transport bar: three islands of smoked glass without the outline. Play and Stop are one button, the assistant is a speech bubble that says Ask, the metronome sits in the tempo box, BAR and T+ have names under their numbers.
 v1.840 Loop dock, Spectrum and Low latency mode (was Latency, off by default, a blue dot on the Settings pill) are in a second row of the transport bar that comes up from its small grip. The Map has a handle on its edge and the loop dock a grip at the song start.
 v1.840 New preset picker: no box, the list fades into the distance, the groups stand beside it as columns, group tabs on top, and every step clicks into place. Settings > Look > Preset picker has a smaller version and more.

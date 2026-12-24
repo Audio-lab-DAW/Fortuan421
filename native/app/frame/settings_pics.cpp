@@ -235,6 +235,97 @@ void playheadLook(const P& p, SkColor col, float w, int style = 1) {
     p.poly({{-2.5f, -12}, {6.5f, -12}, {6.5f, -8.5f}, {2, -5}, {-2.5f, -8.5f}}, col, 1, false, true);
   }
 }
+// the playhead's parts (Settings > Arrange > Playhead), one small picture each
+void phBase(const P& p, bool rows = true) {
+  p.box(-20, -12, 40, 24, p.face, 3);
+  p.box(-20, -12, 40, 5, p.dim(p.lo, 0.5f), 2);
+  if (rows) p.rows(-18, -4.5f, 36, 3, 4, 1.5f, false);
+}
+void phShield(const P& p, float X, SkColor col) {
+  p.poly({{X - 4.5f, -12}, {X + 4.5f, -12}, {X + 4.5f, -8.5f}, {X, -5}, {X - 4.5f, -8.5f}}, withAlpha(col, 0.26f), 1, true);
+  p.poly({{X - 4.5f, -12}, {X + 4.5f, -12}, {X + 4.5f, -8.5f}, {X, -5}, {X - 4.5f, -8.5f}}, col, 1, false, true);
+}
+void phPart(const P& p, int k) {
+  const SkColor w = p.hi;
+  phBase(p, k != 3 && k != 7);
+  switch (k) {
+    case 0:  // the line takes the clips' colours
+      p.line(2, -12, 2, 12, w, 1);
+      p.line(2, -4.5f, 2, -0.5f, mix(kTrack, SK_ColorWHITE, 0.5f), 2.4f);
+      p.line(2, 6.5f, 2, 10.5f, mix(kGreen, SK_ColorWHITE, 0.5f), 2.4f);
+      break;
+    case 1:  // level ticks
+      p.line(2, -12, 2, 12, w, 1);
+      p.line(2, -2.5f, 9, -2.5f, w, 1.8f);
+      p.line(2, 3, 5.5f, 3, w, 1.8f);
+      p.line(2, 8.5f, 12, 8.5f, w, 1.8f);
+      break;
+    case 2:  // the veil over what has played
+      p.box(-14, -7, 16, 19, withAlpha(SK_ColorWHITE, 0.2f), 0);
+      p.line(2, -12, 2, 12, w, 1.3f);
+      break;
+    case 3:  // stopped, playing
+      p.line(-9, -12, -9, 12, withAlpha(w, 0.45f), 1.2f);
+      p.box(-12, 2, 6, 6, withAlpha(w, 0.45f), 1);
+      p.line(9, -12, 9, 12, w, 1.6f);
+      p.poly({{12, 1}, {18, 5}, {12, 9}}, p.ok, 1, true);
+      break;
+    case 4:  // recording
+      p.box(-12, -7.5f, 14, 2.5f, p.rec, 1);
+      p.line(2, -12, 2, 12, p.rec, 1.6f);
+      p.dot(11, -1, 3.2f, p.rec);
+      break;
+    case 5:  // the loop: the marker shows up at its start
+      p.box(-12, -12, 22, 4.5f, 0xffd6a92e, 2);
+      p.line(7, -12, 7, 12, 0xffecc95c, 1.5f);
+      for (float y = -7; y < 11; y += 4) p.line(-12, y, -12, y + 2, withAlpha(0xffecc95c, 0.8f), 1.3f);
+      p.arrow(4, 9, -9, 9, p.acc);
+      break;
+    case 6:  // the start mark
+      p.line(9, -12, 9, 12, w, 1.4f);
+      p.poly({{-13, -7}, {-7, -7}, {-10, -3}}, w, 1, true);
+      p.arrow(6, 9, -8, 9, p.acc);
+      break;
+    case 7:  // the count-in
+      for (float y = -6; y < 11; y += 4.5f) p.line(0, y, 0, y + 2.4f, w, 1.4f);
+      for (int i = 0; i < 4; ++i) p.dot(-7.5f + i * 5, -9.5f, 1.7f, i < 2 ? w : withAlpha(w, 0.35f));
+      p.metro(12, 3, p.dim(p.lo, 0.9f), w);
+      break;
+    case 8:  // out of sight: a pointer at the edge
+      p.box(6, -11.5f, 13, 6.5f, w, 3.2f);
+      p.poly({{13.5f, -10}, {16.5f, -8.2f}, {13.5f, -6.4f}}, p.t.bg, 1.4f);
+      p.line(8.5f, -8.2f, 11.5f, -8.2f, p.t.bg, 1.3f);
+      break;
+    case 9:  // the read-out while it is dragged
+      p.line(-8, -7, -8, 12, w, 1.3f);
+      phShield(p, -8, w);
+      p.box(-2, -12, 20, 8, w, 2.5f);
+      p.text("5.3", 8, -5.6f, 6.5f, p.t.bg, true);
+      break;
+    case 10:  // a faint line under the pointer
+      p.line(-10, -12, -10, 12, w, 1.4f);
+      p.line(6, -12, 6, 12, withAlpha(w, 0.35f), 1);
+      p.pointer(7, -4, w);
+      break;
+    case 11:  // quick actions beside the marker
+      p.line(-12, -7, -12, 12, w, 1.3f);
+      phShield(p, -12, w);
+      p.box(-5, -12.5f, 24, 8, w, 4);
+      for (int i = 0; i < 4; ++i) p.dot(-1 + i * 5.3f, -8.5f, 1.5f, p.t.bg);
+      break;
+    case 12:  // the streak after a jump
+      for (int i = 0; i < 6; ++i) p.box(-14 + i * 4, -7.6f, 4, 1.6f, withAlpha(w, 0.1f + i * 0.14f), 0);
+      p.line(10, -12, 10, 12, w, 1.5f);
+      p.line(-14, -7, -14, 12, withAlpha(w, 0.25f), 1);
+      break;
+  }
+}
+void phFlag(const P& p, const char* says) {
+  phBase(p);
+  p.line(-13, -12, -13, 12, p.hi, 1.2f);
+  p.box(-13, -12, 27, 8.5f, p.hi, 2);
+  p.text(says, 0.5f, -5.4f, 6.5f, p.t.bg, true);
+}
 void click(const P& p, int with) {  // the metronome, with what it plays along to
   p.metro(-7, 0, p.face, p.hi);
   if (with == 0) p.poly({{7, -5}, {16, 0}, {7, 5}}, p.ok, 1, true);
@@ -409,14 +500,36 @@ const std::map<std::string, Entry>& table() {
       {"arrange.followMode=page", {"Page by page", [](const P& p) { follow(p, 0.92f, 3); }}},
       {"arrange.followMode=edge", {"Push at the edge", [](const P& p) { follow(p, 0.9f, 4); }}},
       {"arrange.followResume", {"Follow again", [](const P& p) { p.clock(-9, 0, 8, p.lo); p.text("3", -9, 12.5f, 7, p.lo); p.playhead(12, -11, 11, p.hi); p.arrow(1, 0, 9, 0, p.acc, 2.6f); }}},
-      {"arrange.phStyle=logic", {"Ruler marker", [](const P& p) { playheadLook(p, p.hi, 1.3f, 0); }}},
-      {"arrange.phStyle=hair", {"Hairline", [](const P& p) { playheadLook(p, p.hi, 1, 1); }}},
+      {"arrange.phStyle=logic", {"Hairline", [](const P& p) { playheadLook(p, p.hi, 1, 0); }}},
+      {"arrange.phStyle=hair", {"Bold", [](const P& p) { playheadLook(p, p.hi, 2.4f, 0); }}},
       {"arrange.phStyle=glow", {"Glow", [](const P& p) { playheadLook(p, p.hi, 1.3f, 2); }}},
-      {"arrange.phColor=white", {"White", [](const P& p) { playheadLook(p, p.dim(SK_ColorWHITE, 1), 2.2f); }}},
-      {"arrange.phColor=green", {"Green", [](const P& p) { playheadLook(p, p.dim(0xff3ddc84, 1), 2.2f); }}},
+      {"arrange.phColor=white", {"White", [](const P& p) { playheadLook(p, p.dim(0xffe8eaef, 1), 2.2f); }}},
+      {"arrange.phColor=green", {"Green", [](const P& p) { playheadLook(p, p.dim(0xff3ecf8e, 1), 2.2f); }}},
       {"arrange.phColor=blue", {"Blue", [](const P& p) { playheadLook(p, p.dim(0xff4c8dff, 1), 2.2f); }}},
       {"arrange.phColor=yellow", {"Yellow", [](const P& p) { playheadLook(p, p.dim(0xfff5c84c, 1), 2.2f); }}},
-      {"arrange.phColor=red", {"Red", [](const P& p) { playheadLook(p, p.dim(0xffef4b4b, 1), 2.2f); }}},
+      {"arrange.phColor=orange", {"Orange", [](const P& p) { playheadLook(p, p.dim(0xffff9f43, 1), 2.2f); }}},
+      {"arrange.phColor=red", {"Red", [](const P& p) { playheadLook(p, p.dim(0xffff5a5a, 1), 2.2f); }}},
+      {"arrange.phColor=pink", {"Pink", [](const P& p) { playheadLook(p, p.dim(0xffff7ab8, 1), 2.2f); }}},
+      {"arrange.phColor=violet", {"Violet", [](const P& p) { playheadLook(p, p.dim(0xffa78bfa, 1), 2.2f); }}},
+      {"arrange.phFlag=bar", {"Bar and beat", [](const P& p) { phFlag(p, "5.3"); }}},
+      {"arrange.phFlag=time", {"Time", [](const P& p) { phFlag(p, "0:12"); }}},
+      {"arrange.phFlag=both", {"Bar and time", [](const P& p) { phFlag(p, "5 0:12"); }}},
+      {"arrange.phFlag=part", {"Song part", [](const P& p) { phFlag(p, "Verse"); }}},
+      {"arrange.phFlag=tempo", {"Tempo", [](const P& p) { phFlag(p, "120"); }}},
+      {"arrange.phFlag=left", {"Bars to go", [](const P& p) { phFlag(p, "-2.1"); }}},
+      {"arrange.phClipColor", {"Clip colour", [](const P& p) { phPart(p, 0); }}},
+      {"arrange.phLevels", {"Level ticks", [](const P& p) { phPart(p, 1); }}},
+      {"arrange.phWash", {"Played veil", [](const P& p) { phPart(p, 2); }}},
+      {"arrange.phPlayLook", {"Stop and play", [](const P& p) { phPart(p, 3); }}},
+      {"arrange.phRecLook", {"Recording", [](const P& p) { phPart(p, 4); }}},
+      {"arrange.phLoopLook", {"Loop", [](const P& p) { phPart(p, 5); }}},
+      {"arrange.phStartMark", {"Start mark", [](const P& p) { phPart(p, 6); }}},
+      {"arrange.phCountIn", {"Count-in", [](const P& p) { phPart(p, 7); }}},
+      {"arrange.phOffscreen", {"Out of sight", [](const P& p) { phPart(p, 8); }}},
+      {"arrange.phReadout", {"Read-out", [](const P& p) { phPart(p, 9); }}},
+      {"arrange.phSkim", {"Hover line", [](const P& p) { phPart(p, 10); }}},
+      {"arrange.phActions", {"Quick actions", [](const P& p) { phPart(p, 11); }}},
+      {"arrange.phStreak", {"Jump streak", [](const P& p) { phPart(p, 12); }}},
       {"arrange.phWidth=1", {"Hairline", [](const P& p) { playheadLook(p, p.hi, 1); }}},
       {"arrange.phWidth=2", {"2 points", [](const P& p) { playheadLook(p, p.hi, 2); }}},
       {"arrange.phWidth=3", {"3 points", [](const P& p) { playheadLook(p, p.hi, 3); }}},
