@@ -28,9 +28,11 @@ std::vector<char> QuantEdit::mask(std::vector<char> sel, size_t n) {
 }
 
 QuantEdit::Found QuantEdit::rebase() {
-  const bool clip = fClip != fR->clipId;
+  std::string open;
+  for (const auto& p : fR->parts) open += p.clipId + " ";
+  const bool clip = fClip != open;
   if (!clip && !fStale && fR->sel == fLastSel && same(fR->notes, fLast)) return Same;
-  if (clip) { fClip = fR->clipId; mark(); }
+  if (clip) { fClip = open; mark(); }
   base = fLast = fR->notes;
   baseSel = fLastSel = fR->sel;
   baseSel.resize(base.size(), 0);
@@ -59,7 +61,9 @@ std::vector<pr::Note> QuantEdit::result(int strength, std::vector<char>& sel, bo
   pr::QOpts o = fR->q;
   o.str = strength;
   sel = baseSel;
-  return pr::quantizePanel(base, sel, o, len, timing, fR->snapStep(), &fR->quantizeStrums);
+  std::vector<pr::Note> r = base;
+  pr::eachPart(r, sel, [&](std::vector<pr::Note>& ns, std::vector<char>& s) { ns = pr::quantizePanel(ns, s, o, len, timing, fR->snapStep(), &fR->quantizeStrums); });
+  return r;
 }
 
 void QuantEdit::edit(bool done) {

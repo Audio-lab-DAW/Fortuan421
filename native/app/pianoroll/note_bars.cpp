@@ -259,6 +259,7 @@ float NoteBar::clipNeed(int f) {
   return w;
 }
 
+static constexpr float kPartsW = 176;
 float NoteBar::layClip(float clipW, float room) {
   fClip = true;
   fIsles.clear();
@@ -269,6 +270,7 @@ float NoteBar::layClip(float clipW, float room) {
   float need = clipNeed(0);
   if (need > clipW) need = clipNeed(++f);  // nothing goes: the bar stays the clip's foot a little longer
   while (f < 5 && need > most) need = clipNeed(++f);
+  if (fR->several() && need + kPartsW <= most) need += kPartsW;  // "2 clips · 5 notes selected"
   const float w = std::max(clipW, need), y = (PianoRoll::kClipBar - kKeyH) / 2;
   float x = 8, end = 0;
   for (View* v : {(View*)window_, (View*)shut}) end += static_cast<NoteKey*>(v)->keyW() + kBetween;
@@ -276,7 +278,7 @@ float NoteBar::layClip(float clipW, float room) {
   for (View* v : clipRow()) {
     if (!v) { line = true; continue; }
     if (v->hidden()) continue;
-    if (v == window_) { x = w - 8 - end + kBetween; right = true; }
+    if (v == window_) { fFree = {x, w - 8 - end}; x = w - 8 - end + kBetween; right = true; }
     if (line && !right) { fLines.push_back(x + kLineW / 2 - kBetween / 2); x += kLineW; }
     line = false;
     if (v == adv) x -= kBetween;
@@ -311,7 +313,7 @@ void NoteBar::refresh() {
   swing->setValue((q.sw - 50) / 25.f);
   swing->setRead(std::to_string(q.sw) + " %");
   adv->setOn(R->quantizeWindow() && window() && window()->hasLayer(R->quantizeWindow()));
-  ghost->setOn(!R->ghostTracks.empty());
+  ghost->setOn(R->anyGhosts());
   link->setOn(R->link);
   sound->setOn(R->noteSound);
   more->setOn(R->inClip && R->hiddenOn());
@@ -334,6 +336,11 @@ void NoteBar::paint(SkCanvas* c, const Ctx& x) {
     c->drawRRect(foot, fillP(pageC(0xff10131b)));
     c->drawRRect(foot, picStroke(mix(fR->color, pageC(0xffffffff), 0.3f), 1));
     for (float at : fLines) c->drawRect(SkRect::MakeXYWH(std::round(at), 10, 1, b.height() - 20), fillP(pageC(0x24ffffff)));
+    if (fR->several()) {  // which clips it serves, where there is room
+      const std::string s = fR->partsText();
+      const SkFont f = x.text.inter(500, 10.5f);
+      if (const float tw = utf8::width(f, s); tw + 24 < fFree.second - fFree.first) utf8::draw(c, s, fFree.second - tw - 10, b.centerY() + 3.8f, f, fillP(pageC(0xff98a0b0)));
+    }
     return;
   }
   // the islands: one pane of frosted glass, cut into pieces. What is behind them is painted anyway only when it changes
@@ -420,9 +427,7 @@ void PianoRoll::setFold(bool on) { setFoldMode(!on ? 0 : scale > 0 ? 1 : 2); }
 void PianoRoll::setFoldMode(int m) {
   if (drums()) {  // on a kit: the pads without notes
     padsHide = m > 0;
-    fCanvas->foldCalc();
-    fCanvas->fitRows();
-    fCanvas->invalidate();
+    for (PrCanvas* c : canvases()) { c->foldCalc(); c->fitRows(); c->invalidate(); }
     refreshBar();
     settingsChanged();
     return;
@@ -436,8 +441,7 @@ void PianoRoll::setFoldMode(int m) {
     f.push_back({clipId, m});
     if (f.size() > 200) f.erase(f.begin());
   }
-  fCanvas->foldCalc();
-  fCanvas->fitRows();
+  for (PrCanvas* c : canvases()) { c->foldCalc(); c->fitRows(); }
   fCanvas->invalidate();
   refreshBar();
 }
@@ -584,7 +588,7 @@ std::string PianoRoll::selText() const {
     if (sel[i]) { ++n; lo = std::min(lo, notes[i].p); hi = std::max(hi, notes[i].p); a = std::min(a, notes[i].s); }
   if (!n) return {};
   const song::SigMap flat, &sig = fS->song() ? fS->song()->sigs : flat;
-  return std::to_string(n) + (n == 1 ? " note · " : " notes · ") + pitchName(lo) + (hi > lo ? " … " + pitchName(hi) : "") + " · " + pr::startText(a - clipOff, clipStart, sig);
+  return std::to_string(n) + (n == 1 ? " note · " : " notes · ") + pitchName(lo) + (hi > lo ? " … " + pitchName(hi) : "") + " · " + pr::startText(a - selPart().from(), selPart().start, sig);
 }
 
 // ---- the hint line at the window's foot: what the tool does, and which notes are selected

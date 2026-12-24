@@ -138,26 +138,30 @@ void PianoRoll::setHost(bool clip) {
     clips = false;
     setUnder(0);
     if (was) { link = false; velLane = true; }  // the window has its own zoom, and room for the velocity lane
-    if (!behind.empty()) { behind.clear(); fS->timeline()->invalidate(); }
+    if (!behind.empty()) {  // notes shown behind get a tab; a sound has no place in the window
+      std::erase_if(behind, [&](const std::string& id) { return !fits(id); });
+      fS->timeline()->invalidate();
+    }
   }
   waveTouch();
   if (window()) window()->invalidateWin(winArea().makeOutset(18, 18));  // where it was
   hostLook();
   if (was != clip && isOpen()) startFold();
+  if (isOpen()) useCanvases();
   fCanvas->foot = 0;
   fCanvas->foldCalc();
   refreshBar();
   if (inClip && isOpen() && window()) { relayout(); window()->layoutNow(); }  // the zoom fits the room there is now
   rowFollow();
   place();
-  if (isOpen()) { fCanvas->needFit = true; fCanvas->invalidate(); }
+  if (isOpen()) for (PrCanvas* c : canvases()) { c->needFit = true; c->invalidate(); }
   relayout();
   settingsChanged();
 }
 
 void PianoRoll::rowFollow() {
   const bool on = inClip && !clipId.empty() && !hidden();
-  fS->picFollow(on ? track : -1, on ? clipId : std::string());
+  fS->picFollow(on ? track : -1, on ? clipId : std::string(), on ? partIds() : std::vector<std::string>{});
   if (!on || fS->picMoving()) fTrackBoxes->setHidden(true);  // they come when the track has grown
 }
 
@@ -165,11 +169,12 @@ void PianoRoll::coverClip(std::vector<SkRRect>& out) const {
   const SkRect all = winArea();
   auto put = [&](SkRect r) { if (!clips || r.intersect(all)) out.push_back(SkRRect::MakeRect(r)); };
   if (!fSteps->hidden()) put(fSteps->winRect());  // a step clip's columns are not the arrangement's time
-  if (!fCanvas->hidden()) {
-    const SkRect c = fCanvas->winRect();
-    const float s = fCanvas->winScale();
-    put(SkRect::MakeXYWH(c.left(), c.top(), fCanvas->KEYW * s, c.height()));
-    if (const SkRect b = fCanvas->velBtn(); !b.isEmpty()) put(SkRect::MakeXYWH(c.left() + b.left() * s, c.top() + b.top() * s, b.width() * s, b.height() * s));
+  for (const PrCanvas* k : canvases()) {
+    if (k->hidden()) continue;
+    const SkRect c = k->winRect();
+    const float s = k->winScale();
+    put(SkRect::MakeXYWH(c.left(), c.top(), k->KEYW * s, c.height()));
+    if (const SkRect b = k->velBtn(); !b.isEmpty()) put(SkRect::MakeXYWH(c.left() + b.left() * s, c.top() + b.top() * s, b.width() * s, b.height() * s));
   }
   if (const SkRect b = fSelBar->barRect(); !b.isEmpty()) put(b);
   put(fBar->winRect());
@@ -199,6 +204,7 @@ void PianoRoll::placeTrackBoxes(float keysLeft) {
 void PianoRoll::place() {
   if (!inClip) { placeWindow(); return; }
   if (clipId.empty() || hidden() || fS->picMoving()) return;  // on its way there: it is laid out for the end already
+  if (several()) { placeSeveral(); return; }
   SkRect b = clipBox();
   const SkRect ar = fS->winRect(), tl = fS->timeline()->winRect();
   const float tlL = tl.left() - ar.left(), tlR = tl.right() - ar.left(), tlT = tl.top() - ar.top();

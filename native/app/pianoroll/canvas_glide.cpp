@@ -3,6 +3,7 @@
 // light, at the real pitch, in the same mesh as every other note. The path itself: glide.h.
 #include <algorithm>
 #include <cmath>
+#include <map>
 
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
@@ -111,7 +112,7 @@ SkPoint PrCanvas::glideDot(const pr::Note& n, int k) const {
 
 bool PrCanvas::dotsShown(int i) const {
   if (i < 0 || i >= (int)fR->notes.size() || rowH < 6) return false;
-  if (!bent(fR->notes[(size_t)i])) return false;
+  if (!mine(fR->notes[(size_t)i]) || !bent(fR->notes[(size_t)i])) return false;
   if (fG == G::Dot || fG == G::Bend) return i == fIdx;
   using T = PianoRoll::Tool;
   return fR->tool == T::Slide || ((fR->tool == T::Select || fR->tool == T::Draw) && i < (int)fR->sel.size() && fR->sel[(size_t)i]);
@@ -425,7 +426,7 @@ void PrCanvas::bendTo(SkPoint p, uint32_t mods) {
   pr::Note& n = R->notes[(size_t)fIdx];
   const int now = glidePitch(into ? fP0.y() : p.y(), free, &v);  // where the line is outside the note
   v = std::clamp(v - n.p, -pr::kGlideMost, pr::kGlideMost);
-  const double b = std::max(0.0, beatAt(p.x())), a = into ? fB0 : b, in = into ? b : fB0;  // its outer and its inner end
+  const double b = std::max(R->partAt(n.part).shift, beatAt(p.x())), a = into ? fB0 : b, in = into ? b : fB0;  // its outer and its inner end
   if (v != pr::glideAt(pr::glideOf(n), std::clamp((in - n.s) / n.l, 0.0, 1.0))) {
     if (a < in) pr::scoop(n, a, v, in, R->opts.slideSoft);
     else pr::fall(n, in, v, a, R->opts.slideSoft);
@@ -441,7 +442,7 @@ bool PrCanvas::joinAt(SkPoint p, double slide) {
   if (fIdx < 0 || fIdx >= (int)fBase.size() || std::count(fSel0.begin(), fSel0.end(), 1) != 1 || !fSel0[(size_t)fIdx] || fInto >= 0 || fR->drums()) return false;
   int j = -1;  // under the pointer, not the note itself
   for (int i = (int)fBase.size() - 1; i >= 0 && j < 0; --i)
-    if (i != fIdx && (bent(fBase[(size_t)i]) ? overNote(fBase[(size_t)i], p) : noteRect(fBase[(size_t)i]).makeOutset(0, 1).contains(p.x(), p.y()))) j = i;
+    if (i != fIdx && mine(fBase[(size_t)i]) && fBase[(size_t)i].part == fBase[(size_t)fIdx].part && (bent(fBase[(size_t)i]) ? overNote(fBase[(size_t)i], p) : noteRect(fBase[(size_t)i]).makeOutset(0, 1).contains(p.x(), p.y()))) j = i;
   if (j < 0) return false;
   pr::Note a = fBase[(size_t)fIdx];
   const pr::Note& b = fBase[(size_t)j];
@@ -480,11 +481,12 @@ int PianoRoll::joinSel() {
   std::vector<int> ix = selected();
   std::stable_sort(ix.begin(), ix.end(), [&](int a, int b) { return notes[(size_t)a].s < notes[(size_t)b].s; });
   std::vector<int> gone;
-  int at = -1;
+  std::map<int, int> last;  // each clip joins its own
   for (int i : ix) {
-    pr::Note* a = at < 0 ? nullptr : &notes[(size_t)at];
+    const auto k = last.find(notes[(size_t)i].part);
+    pr::Note* a = k == last.end() ? nullptr : &notes[(size_t)k->second];
     if (a && pr::joinNotes(*a, notes[(size_t)i], slideLen(*a), opts.slideSoft)) gone.push_back(i);
-    else at = i;
+    else last[notes[(size_t)i].part] = i;
   }
   if (gone.empty()) return 0;
   std::sort(gone.begin(), gone.end(), std::greater<int>());

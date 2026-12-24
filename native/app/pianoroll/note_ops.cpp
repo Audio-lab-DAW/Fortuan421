@@ -14,6 +14,44 @@
 
 namespace fn::pr {
 
+void eachPart(std::vector<Note>& ns, std::vector<char>& sel, const std::function<void(std::vector<Note>&, std::vector<char>&)>& f) {
+  sel.resize(ns.size(), 0);
+  std::vector<int> parts;
+  for (const Note& n : ns) if (std::find(parts.begin(), parts.end(), n.part) == parts.end()) parts.push_back(n.part);
+  if (parts.size() < 2) { f(ns, sel); return; }
+  const bool some = std::find(sel.begin(), sel.end(), 1) != sel.end();
+  std::vector<Note> all = ns;
+  std::vector<char> on = sel;
+  bool sized = true;  // every clip kept its number of notes: they stay in their places
+  std::vector<std::pair<std::vector<Note>, std::vector<char>>> out;
+  for (int p : parts) {
+    std::vector<Note> n;
+    std::vector<char> s;
+    for (size_t i = 0; i < all.size(); ++i) if (all[i].part == p) { n.push_back(all[i]); s.push_back(on[i]); }
+    const size_t was = n.size();
+    if (!some || std::find(s.begin(), s.end(), 1) != s.end()) f(n, s);
+    s.resize(n.size(), 0);
+    for (Note& x : n) x.part = p;
+    sized &= n.size() == was;
+    out.push_back({std::move(n), std::move(s)});
+  }
+  if (sized) {
+    std::vector<size_t> at(parts.size(), 0);
+    for (size_t i = 0; i < all.size(); ++i) {
+      const size_t k = (size_t)(std::find(parts.begin(), parts.end(), all[i].part) - parts.begin());
+      ns[i] = out[k].first[at[k]];
+      sel[i] = out[k].second[at[k]++];
+    }
+    return;
+  }
+  ns.clear();
+  sel.clear();
+  for (auto& [n, s] : out) {
+    ns.insert(ns.end(), n.begin(), n.end());
+    sel.insert(sel.end(), s.begin(), s.end());
+  }
+}
+
 namespace {
 std::vector<int> pick(const std::vector<Note>& ns, const std::vector<int>& which) {
   if (!which.empty()) return which;

@@ -360,6 +360,7 @@ void singChecks() {
 #include "note_select_checks.h"
 #include "glide_checks.h"
 #include "drum_checks.h"
+#include "several_clips_checks.h"
 
 int main(int argc, char** argv) {
   std::string only, out = "pianoroll-out", songPath = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab";
@@ -367,7 +368,7 @@ int main(int argc, char** argv) {
     std::string a = argv[i];
     if (a == "--out") out = argv[i + 1];
     else if (a == "--song") songPath = argv[i + 1];
-    else if (a == "--only") only = argv[i + 1];  // canvas, select: just the checks of note_canvas_checks.h, note_select_checks.h
+    else if (a == "--only") only = argv[i + 1];  // canvas, select, glides, drums, several: just the checks of that file (note_canvas_checks.h ...)
   }
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   fs::create_directories(out + "/state");
@@ -438,6 +439,11 @@ int main(int argc, char** argv) {
       if (only == "canvas") noteCanvasChecks(rig); else if (only == "select") noteSelectChecks(rig); else if (only == "drums") drumChecks(rig); else noteGlideChecks(rig);
       break;
     }
+    std::printf("%d failed\n", gFails);
+    return gFails ? 1 : 0;
+  }
+  if (only == "several") {  // several_clips_checks.h
+    severalClipsChecks(Rig{app, A, S, R, {}, check, frame, settle, shot2, press, release, click, drag, key});
     std::printf("%d failed\n", gFails);
     return gFails ? 1 : 0;
   }
@@ -751,12 +757,12 @@ int main(int argc, char** argv) {
         const std::set<std::string> sel0 = A->sel;
         const int steps0 = (int)S->history().undoSteps().size(), selT = A->selTrack;
         std::string m1, m2, a1, a2;
-        auto pick = [&](std::pair<int, int> tc, int clicks = 1) {
+        auto pick = [&](std::pair<int, int> tc, int clicks = 1) {  // Alt+Shift: behind the notes; on a sound Shift is enough
           if (tc.first < 0) return std::string();
           const std::string pid = S->tracks[tc.first].clips[tc.second].id;
           const SkPoint p = spot(tc.first, tc.second);
           if (p.x() < 0) { std::printf("  no free point on %s\n", pid.c_str()); return std::string(); }
-          click(p.x(), p.y(), 0, kShift, clicks);
+          click(p.x(), p.y(), 0, S->tracks[tc.first].clips[tc.second].midi ? kShift | kAlt : kShift, clicks);
           settle(0.1);
           return pid;
         };
@@ -769,7 +775,7 @@ int main(int argc, char** argv) {
         }
         open.resize(2, {-1, -1});
         m1 = pick(open[0]);
-        check(!m1.empty() && R->isBehind(m1) && C->ghostsDrawn > 0, "Shift-click on a MIDI clip: its notes are behind these (" + std::to_string(C->ghostsDrawn) + ")");
+        check(!m1.empty() && R->isBehind(m1) && C->ghostsDrawn > 0, "Alt+Shift-click on a MIDI clip: its notes are behind these (" + std::to_string(C->ghostsDrawn) + ")");
         check(R->isOpen() && R->clipId == id, "the editor stays on its clip");
         check(A->sel == sel0 && A->selTrack == selT && (int)S->history().undoSteps().size() == steps0, "the selection, the track and the undo list stay as they were");
         const int g1 = C->ghostsDrawn;
@@ -791,7 +797,7 @@ int main(int argc, char** argv) {
         check(A->timeline()->hintAt({hp.x() - tw3.left(), hp.y() - tw3.top()}).rfind("Shift-click", 0) == 0, "the hint line says what Shift-click does");
         shot2("pic-1d-picked-clip");
         pick(M2);
-        check(!R->isBehind(m2) && R->isBehind(m1), "Shift-click again takes that one away");
+        check(!R->isBehind(m2) && R->isBehind(m1), "Alt+Shift-click again takes that one away");
         const auto away = find(true, false, 0);
         if (away.first >= 0) {
           const size_t n = R->behind.size();
@@ -818,10 +824,13 @@ int main(int argc, char** argv) {
         R->setFold(false);
         while ((int)S->history().undoSteps().size() > steps00) A->undo();
         settle(0.1);
-        // the window has its own Ghosts button; what was picked here is forgotten
+        // the window: a MIDI clip that was behind the notes gets a ghost tab, the sounds are forgotten (it has its own buttons)
         R->setHost(false);
         settle(0.1);
-        check(R->behind.empty() && C->ghostsDrawn == 0 && C->wavesBehind == 0 && !C->waveBtn().isEmpty(), "Window: nothing picked, its own buttons are there");
+        check(R->behind == std::set<std::string>{m1} && C->ghostsDrawn > 0 && C->wavesBehind == 0 && !C->waveBtn().isEmpty(), "Window: the clip behind the notes is a ghost tab, the sounds are gone, its own buttons are there");
+        R->addTab(m1);
+        settle(0.1);
+        check(R->behind.empty() && C->ghostsDrawn == 0, "and taken away nothing is behind the notes");
         R->setHost(true);
         settle(0.1);
         check(C->waveBtn().isEmpty(), "back in the clip: no wave button");
@@ -2807,6 +2816,7 @@ int main(int argc, char** argv) {
   }
 
   noteBarsChecks({app, R, A, S, out, now, key, click, frame, settle, shot2, [](bool ok, const std::string& what) { check(ok, what); }});
+  severalClipsChecks(Rig{app, A, S, R, {}, check, frame, settle, shot2, press, release, click, drag, key});
 
   char js[512];
   std::snprintf(js, sizeof js, "{\"fails\":%d,\"window\":\"%dx%d@1x\",\"fullRedrawMs\":%.2f,\"playFrameMsMedian\":%.3f,\"playDirtyShareMedian\":%.4f,\"backend\":\"CPU raster\"}\n",

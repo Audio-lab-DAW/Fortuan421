@@ -96,7 +96,7 @@ bool ArrTimeline::tabAt(int ti, SkPoint p, ArrHit* h) const {
     const bool isL = (k.chain < 0 || k.repI == 0) && std::fabs(b - k.start) < reach;
     const bool isR = (k.chain < 0 || k.repI + 1 == k.repN) && std::fabs(b - (k.start + k.len)) < reach;
     if (!isL && !isR) continue;
-    if (k.id == fS->warpClip || (fS->picOn() && k.id == fS->picClip)) continue;  // open in its editor
+    if (k.id == fS->warpClip || fS->picHas(k.id)) continue;  // open in its editor
     Ends e;
     if (!endsOf(ti, (int)j, e)) continue;
     const bool seld = fS->sel.count(k.id) > 0;
@@ -126,7 +126,7 @@ bool ArrTimeline::tabsFor(int& ti, int& ci) const {
   if (!pull && fG != G::None && fG != G::ResizeR && fG != G::ResizeL) return false;  // nothing at the ends while a clip moves
   if (!pull && (fHover.zone == ArrHit::None || fHover.zone == ArrHit::Lane)) return false;
   const std::string& id = pull && !fRep.ids.empty() ? fRep.ids.front() : fHover.clipId;
-  if (id.empty() || id == fS->warpClip || (fS->picOn() && id == fS->picClip)) { ti = ci = -1; return false; }
+  if (id.empty() || id == fS->warpClip || fS->picHas(id)) { ti = ci = -1; return false; }
   if (S->findClip(id, ti, ci)) return true;
   ti = ci = -1;
   return false;

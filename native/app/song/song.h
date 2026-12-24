@@ -583,6 +583,7 @@ class Song {
     bool m = false;
     double qo = 0, ql = 0;
     fm::Value raw;  // the note as read: its other keys (glide nex, chance ch, ratchet rt, condition cd) travel along
+    int part = 0;   // the note editor with several clips open: which of them it is in (never saved)
   };
   std::vector<ENote> clipNotes(const std::string& clipId) const;
   static std::vector<ENote> notesFrom(const fm::Value& list);  // the reverse of notesValue

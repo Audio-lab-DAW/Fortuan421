@@ -129,7 +129,7 @@ std::string ArrTimeline::hintAt(SkPoint p) const {
     default: return std::string(toolInfo(tool).name) + " · " + toolInfo(tool).what;
   }
   if (const PianoRoll* R = fS->pianoRoll(); R && tool == T::Pointer && R->canPick(h.clipId))
-    return std::string(R->isBehind(h.clipId) ? "Shift-click: no longer behind the notes" : "Shift-click: show it behind the notes") +
+    return std::string(R->canJoin(h.clipId) ? "Shift-click: edit it too · Alt+Shift-click: " : "Shift-click: ") + (R->isBehind(h.clipId) ? "no longer behind the notes" : "show it behind the notes") +
            (S->tracks[h.track].clips[h.clip].midi ? " · Click: edit its notes" : "") + " · Drag: move · Right-click: menu";
   switch (h.zone) {
     case ArrHit::Repeat: case ArrHit::RepeatL: return "Drag: repeat the clip · Alt: off the grid · Lower half: change its length";
@@ -240,6 +240,7 @@ std::string PrCanvas::hintAt(SkPoint p) const {
   if (const char k = braceAt(p)) return k == 'l' ? "Drag: where the clip starts · Alt: off the grid" : "Drag: where the clip ends and goes round · Alt: off the grid";
   if (p.y() < RUL && !keys) {
     for (const SkRect& r : fPills) if (r.contains(p.x(), p.y())) return "Click: hear the chord · Right-click: change it";
+    if (p.y() < RUL0 && part >= 0) return "Click: move the playhead · Shift-click: not this clip any more";
     return p.y() < RUL0 ? "Click: move the playhead" : "Click: move the playhead · Right-click: chords";
   }
   if (keys && fR->drums() && p.y() < gridBottom()) return padHint(p);

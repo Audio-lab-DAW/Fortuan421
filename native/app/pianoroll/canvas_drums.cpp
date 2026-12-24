@@ -22,10 +22,12 @@ constexpr float kLeastRow = 10.5f;
 void PianoRoll::loadPads() {
   const song::Song* S = fS->song();
   const bool was = drums();
-  pads = S && track >= 0 && track < (int)S->tracks.size() ? pr::padsOf(S->trackValue(track).get("inst")) : std::vector<pr::DrumPad>{};
+  const bool one = std::all_of(parts.begin(), parts.end(), [&](const Part& p) { return p.track == track; });  // clips of several tracks: keys
+  pads = S && one && track >= 0 && track < (int)S->tracks.size() ? pr::padsOf(S->trackValue(track).get("inst")) : std::vector<pr::DrumPad>{};
   fCanvas->KEYW = drums() ? PrCanvas::PADS : PrCanvas::KEYS;
+  for (PrCanvas* c : fMore) c->KEYW = fCanvas->KEYW;
   if (was == drums()) return;
-  fCanvas->needFit = true;
+  for (PrCanvas* c : canvases()) c->needFit = true;
   if (isOpen()) place();
 }
 
@@ -42,9 +44,7 @@ std::string PianoRoll::pitchName(int pitch) const {
 void PianoRoll::closeKitGroup(int g, bool on) {
   if (on) kitClosed.insert(g);
   else kitClosed.erase(g);
-  fCanvas->foldCalc();
-  fCanvas->fitRows();
-  fCanvas->invalidate();
+  for (PrCanvas* c : canvases()) { c->foldCalc(); c->fitRows(); c->invalidate(); }
   settingsChanged();
 }
 
@@ -67,7 +67,7 @@ std::vector<MenuItem> PianoRoll::kitItems() {
 // the rows
 void PrCanvas::padCalc() {
   std::array<bool, 128> has{};
-  for (const pr::Note& n : fR->notes) has[(size_t)std::clamp(n.p, 0, 127)] = true;
+  for (const pr::Note& n : fR->notes) if (rowMine(n)) has[(size_t)std::clamp(n.p, 0, 127)] = true;
   fPadRows = pr::drumRows(fR->pads, has, fR->kitClosed, fR->padsHide);
   fFoldRow.fill(-10000);
   fFoldP.clear();
@@ -98,6 +98,7 @@ bool PrCanvas::sameRow(int a, int b) const { return a == b || (fR->drums() && fF
 // the selected notes a row up or down, all or none; false: one of them stands at the edge
 bool PrCanvas::stepSel(int down) {
   if (fG == G::None) foldCalc();
+  // clips on one track share their rows
   for (int i : fR->selected()) if (const int r = fFoldRow[(size_t)fR->notes[(size_t)i].p]; r < 0 || r + down < 0 || r + down >= rows()) return false;
   for (int i : fR->selected()) fR->notes[(size_t)i].p = rowStep(fR->notes[(size_t)i].p, down);
   return true;

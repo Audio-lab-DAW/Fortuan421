@@ -38,7 +38,7 @@ float LaneHand::dotA() const { return std::clamp((float(fS->view().ppb) - 4) / 4
 LaneHand::Place LaneHand::place(int ti, int li) const {
   Place P;
   song::Song* S = fS->song();
-  if (!S || ti < 0 || ti >= (int)S->tracks.size() || li < 0 || li >= (int)S->tracks[ti].lanes.size() || S->tracks[ti].hidden) return P;
+  if (!S || ti < 0 || ti >= (int)S->tracks.size() || li < 0 || li >= (int)S->tracks[ti].lanes.size() || S->tracks[ti].hidden || fS->rowGone(ti)) return P;
   if (S->tracks[ti].lanes[li].take >= 0) return P;  // a take lane: arrange/take_lanes.cpp
   P.track = ti;
   P.lane = li;

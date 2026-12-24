@@ -512,6 +512,7 @@ void PianoRoll::commitLive(const char* label, bool done) {
   if (!S || clipId.empty()) return;
   if (fLiveLabel != label || S->store().seq() != fLiveSeq) { S->endGesture(); fLiveLabel = label; fLiveAt = 0; }
   fCanvas->invalidate();
+  drawAll();
   if (!done && nowS() - fLiveAt < 0.15) return;  // drawn now, heard with the next one
   write(label, true);
   fLiveAt = nowS();
@@ -531,7 +532,8 @@ void PianoRoll::setLiveQuant(int v, bool done) {
     pr::QOpts o = q;
     o.str = v;
     o.st = true;
-    notes = pr::quantize(notes, {}, o, snapStep(), &quantizeStrums);
+    std::vector<char> all;
+    pr::eachPart(notes, all, [&](std::vector<pr::Note>& ns, std::vector<char>&) { ns = pr::quantize(ns, {}, o, snapStep(), &quantizeStrums); });
     q.str = v;  // what Q uses
   }
   commitQuant("Live quantize", v, done);
@@ -549,7 +551,7 @@ void PianoRoll::commitQuant(const char* label, int amount, bool done) {
     if (stats.commits == stats0) write(label, true);
     if (amount >= 0) {
       fCommitting = true;
-      S->editClip(clipId, label, [v](Value& c) { c = v ? fm::objWith(c, fm::key("lq"), Value::num(v)) : fm::objWithout(c, fm::key("lq")); return true; }, true);
+      for (const Part& p : parts) S->editClip(p.clipId, label, [v](Value& c) { c = v ? fm::objWith(c, fm::key("lq"), Value::num(v)) : fm::objWithout(c, fm::key("lq")); return true; }, true);
       fCommitting = false;
     }
     fLiveSeq = S->store().seq();
@@ -571,7 +573,7 @@ void PianoRoll::loadLane() {
     const Value p = c.get("cc").get(laneKey.c_str());
     for (size_t i = 0; i < p.size(); ++i) {
       const Value b = p.at(i).get("b"), v = p.at(i).get("v");
-      if (b.isNum() && v.isNum()) ccPts.push_back({b.num(), std::clamp(v.num(), 0.0, 1.0)});
+      if (b.isNum() && v.isNum()) ccPts.push_back({b.num() + fFrame, std::clamp(v.num(), 0.0, 1.0)});
     }
   }
   if (l != liveQuant) { liveQuant = l; refreshBar(); }
@@ -626,7 +628,7 @@ void PianoRoll::commitLane() {
   std::vector<Value> p;
   for (auto [b, v] : ccPts) {
     fm::ObjBuilder o;
-    o.set(fm::key("b"), Value::num(std::round(b * 1e5) / 1e5));
+    o.set(fm::key("b"), Value::num(std::round((b - fFrame) * 1e5) / 1e5));
     o.set(fm::key("v"), Value::num(std::round(v * 1e4) / 1e4));
     p.push_back(o.build());
   }

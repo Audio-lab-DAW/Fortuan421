@@ -299,14 +299,20 @@ class ArrangeScreen : public View, public ClipsHost {
   void refreshRows() { updateRows(); viewChanged(); }  // a row's height changed from outside (the note editor in a clip)
   // task WLP5c: the note editor inside a clip zooms the arrangement to the clip and grows its track (the page's picFit), loops
   // the clip, and puts the view back on close. clipId empty = leave.
-  void picFollow(int track, const std::string& clipId);
+  // several clips (all, the first is clipId): they are zoomed to together and stand above each other, each in its own track;
+  // the tracks between them fold away meanwhile
+  void picFollow(int track, const std::string& clipId, std::vector<std::string> all = {});
   bool picOn() const { return fPicSaved; }
+  bool picHas(const std::string& id) const;  // the note editor is open in this clip
+  bool rowGone(int t) const;                 // a track between the open clips
+  bool rowShown(int t) const { return !fSong->tracks[(size_t)t].hidden && !(rowGone(t) && rowHeight(t) < 8); }
+  size_t lanesShown(int t) const { return fSong->tracks[(size_t)t].hidden || rowGone(t) ? 0 : fSong->tracks[(size_t)t].lanes.size(); }
   // Ilja, 23 Dec 2026: opening the note editor zooms into the clip and closing it zooms back out: the clip's rectangle grows
   // from where it is to where it goes, fast at first with a soft landing. A press, a key or the wheel lands it at once.
   bool picMoving() const { return fPicMove.on; }
   bool picStep(double t);   // one frame of it; true = goes on
   void picLand();
-  bool picRow(int t) const { return t >= 0 && (t == pianoRow || (fPicMove.on && t == fPicMove.row)); }  // its clips are drawn as tall as the editor
+  bool picRow(int t) const;  // its clips are drawn as tall as the editor
   float picShade() const;   // 0..1: how far the surroundings of the open clip are darkened now
   void wzFollow(const std::string& clipId);  // the warp view: same, without zoom (Ilja 15 Dec: it only scrolls the clip into view)
   bool fWzSaved = false;
@@ -337,6 +343,8 @@ class ArrangeScreen : public View, public ClipsHost {
   double picFp = 0;   // the ppb of the fit: zoom stays within 0.45x..8x of it while the editor is in the clip (picZoomF)
   float picH = 0;     // the open track's height
   std::string picClip;
+  std::vector<std::string> picAll;  // several open clips; empty = one
+  std::vector<int> picRows;         // and their tracks, from the top
   bool fPicSaved = false;
   ArrView fPicView;
   struct PicMove {
@@ -349,7 +357,13 @@ class ArrangeScreen : public View, public ClipsHost {
     float l0 = 0, w0 = 1, y0 = 0;   // the clip's left edge, width and top in the timeline at the start
     float l1 = 0, w1 = 1, y1 = 0;   // and at the end
     ArrView from, end;
+    // several clips at one of its ends: every track's height, from and to; fold = a track that goes away or comes back
+    std::vector<float> hs0, hs1;
+    std::vector<char> fold;
+    std::vector<int> rows;              // the tracks of the open clips
+    std::vector<std::string> clips;
   } fPicMove;
+  bool picSpan(int& row, double& start, double& len) const;  // the open clips together
   void picGo(int row, double start, double len, const PicMove& was, bool open);
   PicMove picWas(int row, double start, double len) const;
   int pianoRow = -1;  // task WLP5b: the track whose clip has the note editor open inside it: that row grows (the page's PIC)  // task WLP5b: the Warp tool on that clip (row grows, round bar under it)
@@ -1349,7 +1363,10 @@ class ArrTimeline : public View {
   int fLaneTrack = -1, fLaneIdx = -1;      // the take lane under the press
   bool fMoved = false, fCopy = false, fCopied = false;
   bool fLink = false;                       // task NGP7: Alt+Shift-drag = linked copies
-  std::string fPick;                        // Shift on another clip while a note editor is open in a clip: a click puts it behind the notes
+  bool fPickBehind = false;                 // with Alt, or on a sound: shown behind the notes instead
+  std::string fTabPick;                     // Shift on a clip beside the note window: its tab, on release
+  std::set<std::string> fPickedAll;         // the clips that were selected when one of them was pressed: a double-click opens them all
+  std::string fPick;                        // Shift on another clip while a note editor is open in a clip: a click edits it too
   std::set<std::string> fPickSel;           // the selection from before that press
   std::string fShiftOff;                    // Shift on a selected clip: deselected on release when it did not move
   std::vector<std::string> fCopyIds, fCopySrc;

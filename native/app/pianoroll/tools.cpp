@@ -90,8 +90,8 @@ void PianoRoll::noteFx(pr::Fx how, bool say) {
                                 "Strum", "Flip", "Reverse", "Octave up", "Octave down"};
   if (notes.empty()) return;
   const bool some = selCount() > 0;
-  pr::noteFx(notes, sel, how, snapStep());
-  if (how == pr::Fx::Flip && scaleLock && scale > 0)
+  pr::eachPart(notes, sel, [&](std::vector<pr::Note>& ns, std::vector<char>& s) { pr::noteFx(ns, s, how, snapStep()); });
+  if (how == pr::Fx::Flip && scaleLock && scale > 0 && !drums())
     for (size_t i = 0; i < notes.size(); ++i) if (!some || sel[i]) notes[i].p = pr::lockPitch(notes[i].p, root, pr::scales()[(size_t)scale].mask);
   ghost.clear();
   commit(kDone[(int)how]);
@@ -382,7 +382,8 @@ void PrCanvas::zoomBy(float f, SkPoint at, bool time, bool tall) {
     y0 = std::clamp(row * rowH - (at.y() - RUL), 0.f, maxY());
   }
   invalidate();
-  if (time) fR->pushToArrange();
+  fR->shareRows(this);
+  if (time) fR->pushToArrange(this);
   fR->settingsChanged();
 }
 
@@ -392,11 +393,11 @@ void PrCanvas::fitNotes(bool onlySel) {
   double a = 1e9, z = -1e9;
   int lo = 127, hi = 0;
   for (size_t i = 0; i < N.size(); ++i) {
-    if (some && !(i < fR->sel.size() && fR->sel[i])) continue;
+    if (!mine(N[i]) || (some && !(i < fR->sel.size() && fR->sel[i]))) continue;
     a = std::min(a, N[i].s); z = std::max(z, N[i].s + N[i].l);
     pr::glideSpan(N[i], lo, hi);
   }
-  if (!some || z < a) { a = std::min(a, fR->clipOff); z = std::max(z, fR->clipOff + fR->clipLen); }
+  if (!some || z < a) { a = std::min(a, shown().first); z = std::max(z, shown().second); }
   ppb = std::clamp((bounds().width() - KEYW - 24) / std::max(0.25, z - a), 8.0, 1200.0);
   x0 = a - 12 / ppb;
   if (fR->drums()) { fPadFit = true; }
@@ -408,7 +409,7 @@ void PrCanvas::fitNotes(bool onlySel) {
     y0 = std::clamp((pitchY(hi) + pitchY(lo)) / 2 - RUL - gh / 2, 0.f, maxY());
   }
   invalidate();
-  fR->pushToArrange();
+  fR->pushToArrange(this);
 }
 
 std::vector<pr::Cut> PrCanvas::cutsOf(SkPoint a, SkPoint b, bool flip) const {
@@ -420,6 +421,7 @@ std::vector<pr::Cut> PrCanvas::cutsOf(SkPoint a, SkPoint b, bool flip) const {
   std::vector<pr::Cut> out;
   for (int i = 0; i < (int)N.size(); ++i) {
     const pr::Note& n = N[i];
+    if (!mine(n)) continue;
     const bool bent = this->bent(n);
     const float top = yOf(n.p), bot = top + rowH, l = xOf(n.s), r = l + std::max(3.f, float(n.l * ppb));
     float xa, xb;  // the part of the line inside the note's row
@@ -474,14 +476,17 @@ void PrCanvas::stampAt(double beat, int pitch, bool paint) {
   const double len = paint && o.paintStep > 0 ? o.paintStep : fR->drawLen > 0 ? fR->drawLen : fR->drawLen < 0 ? fR->snapStep() : fR->lastLen;
   double v = o.velFixed ? o.vel : fR->lastVel;
   if (o.humanize) v *= std::uniform_real_distribution<double>(0.9, 1.1)(rng);
+  int to = fR->into;  // the window with several clips: into the one clicked last, or the one that plays there
+  if (auto in = [&](int i) { const auto& q = fR->partAt(i); return beat >= q.from() - 1e-6 && beat < q.from() + q.len; }; part < 0 && fR->several() && !in(to))
+    for (int i = 0; i < (int)fR->parts.size(); ++i) if (in(i)) { to = i; break; }
   if (paint && o.paintReplace)
     for (int i = (int)N.size() - 1; i >= 0; --i)
-      if (N[i].s < beat + len - 1e-6 && N[i].s + N[i].l > beat + 1e-6) { N.erase(N.begin() + i); S.erase(S.begin() + i); }
+      if (N[i].part == to && N[i].s < beat + len - 1e-6 && N[i].s + N[i].l > beat + 1e-6) { N.erase(N.begin() + i); S.erase(S.begin() + i); }
   const unsigned mask = fR->keyMask();
   const std::vector<int> ps = fR->drums() ? std::vector<int>{pitch} : pr::stampPitches(pitch, o.stamp, fR->scaleLock, fR->root, mask);
   for (int p : ps) {
     pr::Note n;
-    n.s = beat; n.l = len; n.p = p; n.v = std::clamp(v, 0.05, 1.0);
+    n.s = beat; n.l = len; n.p = p; n.v = std::clamp(v, 0.05, 1.0); n.part = to;
     N.push_back(n);
     S.push_back(1);
   }
@@ -509,7 +514,7 @@ void PrCanvas::muteAt(SkPoint p) {
   auto& N = fR->notes;
   if (fMuteTo < 0) fMuteTo = fR->opts.mute == 1 ? 1 : fR->opts.mute == 2 ? 0 : !N[h].m;  // the first note decides for the drag
   for (int i = 0; i < (int)N.size(); ++i)
-    if (i == h || (fR->opts.muteChord && std::fabs(N[i].s - N[h].s) < 1 / 64.0)) N[i].m = fMuteTo;
+    if (i == h || (fR->opts.muteChord && mine(N[i]) && std::fabs(N[i].s - N[h].s) < 1 / 64.0)) N[i].m = fMuteTo;
   invalidate();
 }
 
@@ -520,7 +525,7 @@ void PrCanvas::listenAt(SkPoint p) {
   double v = 0;
   for (int i = 0; i < (int)fR->notes.size(); ++i) {
     const pr::Note& n = fR->notes[i];
-    if (n.m || b < n.s || b >= n.s + n.l) continue;
+    if (!mine(n) || n.m || b < n.s || b >= n.s + n.l) continue;
     if ((fR->opts.listen == 1 && !sameRow(n.p, row)) || (fR->opts.listen == 2 && !fR->sel[i])) continue;
     ps.push_back(n.p);
     v = std::max(v, n.v);
