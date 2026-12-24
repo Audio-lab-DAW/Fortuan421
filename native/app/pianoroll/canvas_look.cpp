@@ -310,7 +310,7 @@ void PrCanvas::drawKeys(SkCanvas* c, const Ctx& x, float gb) {
   c->restore();
   // the corner over the keys
   c->drawRect(SkRect::MakeLTRB(0, 0, KEYW, RUL), fillP(ground));
-  if (kFoldCorner) {
+  {  // Fold, at the top left over the keys as in Live
     const SkRect f = foldCorner();
     c->drawRoundRect(f, 5, 5, fillP(fR->fold ? withAlpha(amber, 0.2f) : withAlpha(ink, 0.08f)));
     say(c, x, "Fold", f.centerX() - widthOf(x, "Fold", 10, 600) / 2, f.centerY() + 3.6f, 10, 600, fR->fold ? amber : withAlpha(ink, 0.8f));
@@ -327,7 +327,7 @@ void PrCanvas::drawKeys(SkCanvas* c, const Ctx& x, float gb) {
 }
 
 SkRect PrCanvas::foldCorner() const {
-  return !kFoldCorner ? SkRect::MakeEmpty() : fR->inClip ? SkRect::MakeLTRB(4, 9, KEYW - 5, RUL - 9) : SkRect::MakeLTRB(3, 2, KEYW - 4, RUL0);
+  return fR->inClip ? SkRect::MakeLTRB(4, 9, KEYW - 5, RUL - 9) : SkRect::MakeLTRB(3, 2, KEYW - 4, RUL0);
 }
 SkRect PrCanvas::waveBtn() const { return fR->inClip ? SkRect::MakeEmpty() : SkRect::MakeLTRB(3, RUL0 + 2, KEYW - 4, RUL - 2); }
 
