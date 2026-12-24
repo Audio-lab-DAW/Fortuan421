@@ -10,7 +10,7 @@
 //     mirrored upward one (lifts quiet parts by (1 - 1/ratio) of the distance, capped at mu dB, faded out under
 //     -80 dBFS so the noise floor is never lifted); the net gain smoothed by a branching one-pole (attack falling,
 //     release rising, both the time to 95 %); band gain plus the automatic make-up (0.6 of the reduction at 0 dBFS).
-//   - Look-ahead (`look`, 0 to 10 ms, 0 unless set; it was always 6 ms before 24 Dec 2026): the audio waits that long behind
+//   - Look-ahead (`look`, 0 to 10 ms, 0 in a new one; when it is not there, as in songs from before 24 Dec 2026, OTT 6, Multiband 6.2): the audio waits that long behind
 //     the detectors, and lookAhead() tells delay compensation.
 //   - mix (OTT depth) against the dry sound delayed alike, output gain, Listen (solo) of one band (faded over 8 ms).
 //   - a key (sidechain, p.sc.src, lane K's row) is split like the sound and read by the detectors.
@@ -83,7 +83,7 @@ struct Dyn : Processor {
         for (Smoother* s : {&x1s, &x2s, &mixS, &outS}) s->setTime(8, sr);
         for (int b = 0; b < 3; b++) for (Smoother* s : {&soS[b], &gS[b], &tS[b], &rS[b], &tuS[b], &ruS[b], &muS[b]}) s->setTime(8, sr);
     }
-    int lookAhead() const override { return LookAhead::frames(p.nnNum("look", 0), sr); }
+    int lookAhead() const override { return LookAhead::frames(p.nnNum("look", ott ? LookAhead::kCompMs : LookAhead::kMbandMs), sr, !ott); }
     bool runsOnSilence() const override { return keyL != nullptr; }   // a key reads on while this track is silent
 
     // the device's knobs as the gain computer's targets (sndMbMap in the app)
@@ -160,7 +160,12 @@ struct Dyn : Processor {
                 const double eb = env[b] * rc, en = d[b] > eb ? d[b] : eb; env[b] = en;
                 const double x = en > 1e-9 ? 20.0 * std::log10(en) : -180.0;
                 const double net = lift(x, TU, RU, W[b], MU) - reduce(x, T, Rr, W[b]);
-                double yy = y[b]; yy = net < yy ? aA[b] * yy + (1 - aA[b]) * net : aR[b] * yy + (1 - aR[b]) * net; y[b] = yy;
+                double yy = y[b]; yy = net < yy ? aA[b] * yy + (1 - aA[b]) * net : aR[b] * yy + (1 - aR[b]) * net;
+                // without look-ahead a hit arrives together with its detector: what lifts the quiet moment before it lets go at once, so
+                // the hit is not lifted too. OTT, whose attack is no setting, also holds back its bands' own gain (up to 10 dB) then: a hit
+                // never leaves it louder than it came in. In Multiband Dynamics the front of a hit passes until its attack has turned it down.
+                if (la.d == 0) yy = std::min(yy, std::max(net, ott ? std::min(0.0, -G) : 0.0));
+                y[b] = yy;
                 sumG[b] += yy; if (d[b] > pk[b]) pk[b] = d[b];
                 gl[b] = std::pow(10.0, (yy + G) * 0.05);
             }

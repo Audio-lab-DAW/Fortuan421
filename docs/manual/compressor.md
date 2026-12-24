@@ -18,7 +18,7 @@ Compressor evens out the volume of a track by gently (or firmly) turning down th
    - **History graph (right):** scrolls the input level, output level, and gain reduction over time so you can see how fast the compressor grabs and lets go.
 3. **Keep the view compact or open the side rail:** a fresh Compressor opens in display-first mode with the side rail closed. Move your pointer over the display to reveal the compact **bottom dock** with all controls, switch to **On the picture** (via the **eye** menu) to place the main five controls as chips right next to their handles, or click the **eye** button on the right edge to open the full side rail (which also holds the **Sidechain** selector).
 
-Tip: Compressor answers at once (**no delay**). Turn up **Look-ahead** (`0 to 10 ms`, default `0 ms`; `6 ms` is a good start) when the very first milliseconds of a drum hit should be caught too: the sound then waits that long and the other tracks are kept in time with it. Compressor also has a gentle built-in automatic make-up lift so turning up compression keeps the volume in a usable range right away.
+Tip: Compressor answers at once (**no delay**). Turn up **Look-ahead** (`0 to 10 ms`, default `0 ms`; `6 ms` is a good start, and what a Compressor in a song from before update 1.854 stands at) when the very first milliseconds of a drum hit should be caught too: the sound then waits that long and the other tracks are kept in time with it. Compressor also has a gentle built-in automatic make-up lift so turning up compression keeps the volume in a usable range right away.
 
 ## Direct picture handles
 You can shape the main five controls directly on the display without opening the side rail:

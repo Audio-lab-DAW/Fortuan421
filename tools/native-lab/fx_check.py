@@ -244,12 +244,14 @@ def clicks(x, ref):   # the biggest sample-to-sample step against the input's ow
     st = lambda y: max(abs(y[i + 1] - y[i]) for i in range(len(y) - 1))
     return st(x) / max(1e-9, st(ref))
 mix_db = db(rms(mixL))
-for kind, pres in (("ott", OTT_PRE), ("mband", MB_PRE)):
+# 24 Dec 2026: they look ahead only when told to. OTT still lets no hit out louder than it came in; in Multiband Dynamics the front of a hit
+# passes with the bands' gain until the attack has turned it down, a larger step than the dry sound's (with 'look' 6 it is not there)
+for kind, pres, look, most in (("ott", OTT_PRE, 0, 2), ("mband", MB_PRE, 0, 10), ("mband", MB_PRE, 6, 4)):
     for nm, pp in pres.items():
-        L, R, info = render([track("a", "mix.wav", [{"type": kind, "p": dict(pp)}])], 2 * SR)
+        L, R, info = render([track("a", "mix.wav", [{"type": kind, "p": dict(pp, look=look)}])], 2 * SR)
         lv = db(rms(L)) - mix_db; pk = max(abs(v) for v in L + R)
-        good = all(math.isfinite(v) for v in L + R) and rms(L) > 1e-3 and -12 < lv < 12 and pk < 2.0 and clicks(L, mixL) < 4 and info["timesRealTime"] > AL_RT
-        check("%s_preset_%s_works (level dB vs dry)" % (kind, nm), good, lv)
+        good = all(math.isfinite(v) for v in L + R) and rms(L) > 1e-3 and -12 < lv < 12 and pk < 2.0 and clicks(L, mixL) < most and (kind != "ott" or pk <= max(abs(v) for v in mixL + mixR)) and info["timesRealTime"] > AL_RT
+        check("%s_preset_%s_look_%d_works (level dB vs dry)" % (kind, nm, look), good, lv)
 # OTT knobs act as named
 wav_write(os.path.join(OUT, 'quiet1k.wav'), sine(1000, 2, 10 ** (-50 / 20)))
 wav_write(os.path.join(OUT, 'loud1k.wav'), sine(1000, 2, 0.9))

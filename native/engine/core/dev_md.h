@@ -67,7 +67,7 @@ struct Trn : Processor {
     int N, w = 0;
     std::vector<double> D;   // per frame: dry L, R, then the three bands of L and of R
     explicit Trn(RenderContext& cx) : c(cx), sr(cx.sampleRate) { N = (int)std::ceil(.0055 * sr) + 2; D.assign((size_t)N * 8, 0.0); }
-    int look() const { const double l = p.nnNum("look", 0); return (int)std::lround(std::min(5.0, std::max(0.0, std::isnan(l) ? 0 : l)) * sr / 1000); }
+    int look() const { const double l = p.nnNum("look", 2); return (int)std::lround(std::min(5.0, std::max(0.0, std::isnan(l) ? 0 : l)) * sr / 1000); }
     int lookAhead() const override { return std::min(N - 1, look()); }
     void split(double x, double* st, double* q) {
         const double lo = trLr(C[0], st, x), hi = trLr(C[1], st + 4, x);
