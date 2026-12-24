@@ -1,6 +1,7 @@
 // Fortuan Native (task NUI stage 4): see gallery.h.
 #include "core/ui/gallery.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 
@@ -140,111 +141,7 @@ Gallery buildGallery(Window& w, int shapes) {
     r->add<Label>(tnames[i], 2, Label::Lab);
   }
 
-  s = section(pw, "DIALS (SHAPE ONLY; MATERIALS IN STAGE 5)");
-  r = line(s, 6);
-  g.dial = r->add<Dial>("Volume", 42.f);
-  g.dial->defaultValue = 0.75f;
-  g.dial->format = [](float v) {
-    double db = v <= 0 ? -INFINITY : 40 * std::log10(v / 0.75);
-    char b[32];
-    if (std::isinf(db)) return std::string("−∞ dB");
-    std::snprintf(b, sizeof b, "%+.1f dB", db);
-    std::string t = b;
-    if (t[0] == '-') t = "\xE2\x88\x92" + t.substr(1);
-    return t;
-  };
-  g.dial->setValue(0.75f);
-  Dial* pan = r->add<Dial>("Pan", 42.f);
-  pan->bipolar = true;
-  g.pan = pan;
-  pan->format = [](float v) {
-    int p = (int)std::lround((v - 0.5f) * 200);
-    return p == 0 ? std::string("C") : std::to_string(std::abs(p)) + (p < 0 ? " L" : " R");
-  };
-  pan->setValue(0.49f);
-  pan->setValue(0.5f);
-  Dial* cut = r->add<Dial>("Cutoff", 42.f);
-  cut->format = [](float v) {
-    double hz = 20 * std::pow(1000.0, v);
-    char b[32];
-    if (hz >= 1000) std::snprintf(b, sizeof b, "%.2f kHz", hz / 1000);
-    else std::snprintf(b, sizeof b, "%.0f Hz", hz);
-    return std::string(b);
-  };
-  cut->setValue(0.62f);
-  r->add<Dial>("Res", 28.f)->setValue(0.3f);
-  // a dial for each job (Ilja's picks, 22 Dec 2026): the same bar, drawn by what the dial does
-  r = line(s, 6);
-  {
-    auto pct = [](float v) { return std::to_string((int)std::lround(v * 100)) + " %"; };
-    Dial* d = r->add<Dial>("Voices", 42.f);  // few states: the bar is in pieces and it clicks
-    d->steps = 8;
-    g.voices = d;
-    d->format = [](float v) { return std::to_string(1 + (int)std::lround(v * 7)); };
-    d->setValue(4 / 7.f);
-    d = r->add<Dial>("Wave", 42.f);  // a choice: only the chosen piece is lit
-    d->steps = 5;
-    d->pick = true;
-    d->format = [](float v) { static const char* n[] = {"Sine", "Tri", "Saw", "Sqr", "Noise"}; return std::string(n[std::clamp((int)std::lround(v * 4), 0, 4)]); };
-    d->setValue(0.5f);
-    d->refresh();
-    d = r->add<Dial>("Phase", 42.f);  // endless: a full ring, only the line
-    d->endless = true;
-    d->format = [](float v) { return std::to_string((int)std::lround(v * 360)) + " \xC2\xB0"; };
-    d->setValue(0.3f);
-    d = r->add<Dial>("Mix", 42.f);  // dry and wet: the rest of the bar is the dry part
-    d->dryWet = true;
-    d->format = pct;
-    d->setValue(0.35f);
-    d = r->add<Dial>("Drive", 60.f);  // the main dial of a device: larger, the same bar
-    d->color = 0xffef4b4b;
-    d->format = pct;
-    d->setValue(0.7f);
-    d = r->add<Dial>("Trim", 42.f);  // the quiet bar: gives no light
-    d->setStyle(Dial::Quiet);
-    d->format = pct;
-    d->setValue(0.55f);
-    d = r->add<Dial>("Rate", 42.f);  // automated (the red dot) and moved by an LFO (its curve and the dot on the bar)
-    d->format = pct;
-    d->setValue(0.5f);
-    d->refresh();
-    DialLook k;
-    k.lane = k.on = true;
-    k.v = 0.5f;
-    k.mod = k.live = k.shown = k.wave = true;
-    k.lo = -0.2f; k.hi = 0.2f; k.now = 0.14f;
-    for (int i = 0; i < DialLook::kWave; ++i) k.w[i] = 0.2f * std::sin((i - 12) * 6.2831853f / 24 + 0.78f);
-    d->setLook(k);
-  }
-
-  s = section(pw, "SLIDERS AND NUMBERS", 330);
-  r = line(s);
-  r->add<Label>("Send A", 2, Label::Lab)->width(64);
-  Slider* sl = r->add<Slider>(140.f);
-  sl->setValue(0.4f);
-  Label* slv = r->add<Label>("40 %", 2, Label::Ink);
-  slv->mono();
-  sl->onChange = [slv](float v) { slv->setText(std::to_string((int)std::lround(v * 100)) + " %"); };
-  // the three looks with the name and the number inside: little room, more room flat, more room sunk in
-  r = line(s);
-  Slider* s2 = r->add<Slider>(150.f);
-  s2->setLook(Slider::Text, "Send B");
-  s2->setValue(0.55f);
-  {
-    DialLook k;  // automated and moved by a modulator, as on a dial
-    k.lane = k.on = k.mod = k.live = k.shown = true;
-    k.lo = -0.15f; k.hi = 0.15f; k.now = 0.1f;
-    s2->setMarks(k);
-  }
-  Slider* s3 = r->add<Slider>(150.f);
-  s3->setLook(Slider::Flat, "Width");
-  s3->setValue(0.7f);
-  r = line(s);
-  Slider* s4 = r->add<Slider>(150.f);
-  s4->setLook(Slider::Sunk, "Pan");
-  s4->bipolar = true;
-  s4->format = [](float v) { const int p = (int)std::lround((v - 0.5f) * 200); return p == 0 ? std::string("C") : std::to_string(std::abs(p)) + (p < 0 ? " L" : " R"); };
-  s4->setValue(0.32f);
+  s = section(pw, "NUMBERS", 330);
   r = line(s);
   r->add<Label>("Tempo", 2, Label::Lab)->width(64);
   g.tempo = r->add<NumberField>(120.0, 20, 999, "BPM", 2);
@@ -257,6 +154,171 @@ Gallery buildGallery(Window& w, int shapes) {
   NumberField* dl = r->add<NumberField>(250, 0, 2000, "ms", 0);
   dl->step = 1;
 
+  // ---- the dial system (Ilja's picks, 24 Dec 2026; docs/native-ui/controls.md): every shape means one thing
+  s = section(pw, "DIALS: EVERY SHAPE MEANS ONE THING");
+  r = line(s, 6);
+  auto pct = [](float v) { return std::to_string((int)std::lround(v * 100)) + " %"; };
+  auto hz = [](float v) {
+    double f = 20 * std::pow(1000.0, v);
+    char b[32];
+    if (f >= 1000) std::snprintf(b, sizeof b, "%.2f kHz", f / 1000);
+    else std::snprintf(b, sizeof b, "%.0f Hz", f);
+    return std::string(b);
+  };
+  g.dial = r->add<Dial>("Volume", Dial::kStd);  // cap and pointer: the standard
+  g.dial->defaultValue = 0.75f;
+  g.dial->format = [](float v) {
+    double db = v <= 0 ? -INFINITY : 40 * std::log10(v / 0.75);
+    char b[32];
+    if (std::isinf(db)) return std::string("−∞ dB");
+    std::snprintf(b, sizeof b, "%+.1f dB", db);
+    std::string t = b;
+    if (t[0] == '-') t = "\xE2\x88\x92" + t.substr(1);
+    return t;
+  };
+  g.dial->setValue(0.75f);
+  Dial* pan = r->add<Dial>("Pan", Dial::kStd);  // a balance between two names: the needle
+  pan->bipolar = true;
+  pan->setSides("L", "R");
+  g.pan = pan;
+  pan->format = [](float v) {
+    int p = (int)std::lround((v - 0.5f) * 200);
+    return p == 0 ? std::string("C") : std::to_string(std::abs(p)) + (p < 0 ? " L" : " R");
+  };
+  pan->setValue(0.49f);
+  pan->setValue(0.5f);
+  Dial* cut = r->add<Dial>("Cutoff", Dial::kLead);  // the lead: notch and ring
+  cut->format = hz;
+  cut->setValue(0.62f);
+  r->add<Dial>("Res", Dial::kTrim)->setValue(0.3f);  // a trim
+  {
+    Dial* d = r->add<Dial>("Voices", Dial::kStd);  // few states: a mark for each, and it clicks
+    d->steps = 8;
+    g.voices = d;
+    d->format = [](float v) { return std::to_string(1 + (int)std::lround(v * 7)); };
+    d->setValue(4 / 7.f);
+    d->refresh();
+    d = r->add<Dial>("Phase", Dial::kStd);  // endless: a closed ring
+    d->endless = true;
+    d->format = [](float v) { return std::to_string((int)std::lround(v * 360)) + " \xC2\xB0"; };
+    d->setValue(0.3f);
+    d = r->add<Dial>("Detune", Dial::kStd);  // two ways: the arc grows from the top
+    d->bipolar = true;
+    d->format = [](float v) { return std::to_string((int)std::lround((v - 0.5f) * 100)) + " ct"; };
+    d->setValue(0.7f);
+    d = r->add<Dial>("Ceiling", Dial::kStd);  // what is cut away: the arc grows from the right end
+    d->rev = true;
+    d->color = 0xffef4b4b;
+    d->format = hz;
+    d->setValue(0.75f);
+    d = r->add<Dial>("Bypassed", Dial::kStd);  // switched off: grey
+    d->format = pct;
+    d->setValue(0.6f);
+    d->setEnabled(false);
+  }
+  // every face at the three sizes: lead, standard, trim
+  {
+    struct Face { const char* name; Dial::Style st; };
+    const Face faces[] = {{"Cap and pointer", Dial::Cap}, {"Notch and ring", Dial::Lead}, {"Cap and scale", Dial::Scale},
+                          {"Number in the cap", Dial::Count}, {"Cap with its bar", Dial::Moved}, {"Needle", Dial::Needle}};
+    View* grid = s->add<View>();
+    grid->row().wrap().gap(14);
+    int n = 0;
+    for (const Face& f : faces) {
+      View* cell = grid->add<View>();
+      cell->gap(4).minWidth(214);
+      cell->add<Label>(f.name, 1, Label::Mut);
+      View* ln = line(cell, 6);
+      ln->alignItems(2);  // on one base line
+      for (float size : {Dial::kLead, Dial::kStd, Dial::kTrim}) {
+        Dial* d = ln->add<Dial>(f.st == Dial::Scale ? "Wave" : f.st == Dial::Count ? "Steps" : f.st == Dial::Needle ? "Mix" : f.st == Dial::Moved ? "Rate" : "Tone", size);
+        d->format = pct;
+        if (f.st == Dial::Scale) {
+          d->steps = 5;
+          d->format = [](float v) { static const char* w[] = {"Sine", "Tri", "Saw", "Sqr", "Noise"}; return std::string(w[std::clamp((int)std::lround(v * 4), 0, 4)]); };
+        }
+        if (f.st == Dial::Count) {
+          d->steps = 32;
+          d->format = [](float v) { return std::to_string(1 + (int)std::lround(v * 31)); };
+        }
+        if (f.st == Dial::Needle) d->dryWet = true;
+        d->setStyle(f.st);
+        d->setValue(f.st == Dial::Scale ? 0.5f : f.st == Dial::Count ? 15 / 31.f : 0.35f + 0.1f * (float)(n % 3));
+        d->refresh();
+        if (f.st == Dial::Moved) {  // automated (the red dot) and moved by an LFO: its range and where it is now
+          DialLook k;
+          k.lane = true;
+          k.on = size == Dial::kTrim;  // the trim's lane rules it; the others' lanes are off (a hollow dot)
+          k.v = 0.5f;
+          k.mod = size != Dial::kTrim;
+          k.live = k.shown = k.mod;
+          k.lo = -0.2f; k.hi = 0.2f; k.now = 0.14f;
+          d->setLook(k);
+        }
+        ++n;
+      }
+    }
+    // a lead that is moved carries a second thin arc: how far it is pushed, and a dot where it is now
+    View* cell = grid->add<View>();
+    cell->gap(4).minWidth(214);
+    cell->add<Label>("A lead that is moved", 1, Label::Mut);
+    View* ln = line(cell, 6);
+    Dial* d = ln->add<Dial>("Cutoff", Dial::kLead);
+    d->format = hz;
+    d->setValue(0.5f);
+    DialLook k;
+    k.mod = k.live = k.shown = true;
+    k.lo = -0.18f; k.hi = 0.18f; k.now = 0.11f;
+    d->setLook(k);
+  }
+
+  s = section(pw, "SLIDERS", 330);
+  r = line(s);
+  r->add<Label>("Send A", 2, Label::Lab)->width(64);
+  Slider* sl = r->add<Slider>(140.f);  // Plain: the bar alone, its texts beside it
+  sl->setValue(0.4f);
+  Label* slv = r->add<Label>("40 %", 2, Label::Ink);
+  sl->onChange = [slv](float v) { slv->setText(std::to_string((int)std::lround(v * 100)) + " %"); };
+  // a device's sliders: the name in front, the bar with the number inside. A column shares one name width
+  {
+    View* col = s->add<View>();
+    col->gap(3);
+    const float nameW = std::max({Slider::nameRoom("Knee"), Slider::nameRoom("Lookahead"), Slider::nameRoom("Pan"), Slider::nameRoom("Detect"), Slider::nameRoom("Quality")});
+    auto named = [&](const char* name, Slider::Look look, float v) {
+      Slider* x = col->add<Slider>(230.f);
+      x->setLook(look, name);
+      x->nameWidth = nameW;
+      x->setValue(v);
+      return x;
+    };
+    named("Knee", Slider::Named, 0.3f)->format = [](float v) { char b[24]; std::snprintf(b, sizeof b, "%.1f dB", v * 24); return std::string(b); };
+    Slider* la = named("Lookahead", Slider::Named, 0.18f);
+    la->format = [](float v) { char b[24]; std::snprintf(b, sizeof b, "%.1f ms", v * 20); return std::string(b); };
+    {
+      DialLook k;  // automated and moved by a modulator, as on a dial
+      k.lane = k.on = k.mod = k.live = k.shown = true;
+      k.lo = -0.15f; k.hi = 0.15f; k.now = 0.1f;
+      la->setMarks(k);
+    }
+    Slider* pn = named("Pan", Slider::Under, 0.32f);  // two ways from the middle
+    pn->format = [](float v) { const int q = (int)std::lround((v - 0.5f) * 200); return q == 0 ? std::string("C") : std::to_string(std::abs(q)) + (q < 0 ? " L" : " R"); };
+    Slider* dt = named("Detect", Slider::Blocks, 1);  // a choice: one block for each option
+    dt->options = {"Peak", "RMS", "Feed"};
+    dt->setValue(0.5f);
+    Slider* q = named("Quality", Slider::Blocks, 2 / 3.f);  // an amount in steps: the blocks fill up to it
+    q->steps = 4;
+    q->format = [](float v) { return std::to_string(1 + (int)std::lround(v * 3)); };
+    Slider* off = named("Bypassed", Slider::Named, 0.6f);
+    off->setEnabled(false);
+  }
+  // the name inside the bar, for narrow places: 18 and 24 points high
+  r = line(s);
+  Slider* s2 = r->add<Slider>(150.f);
+  s2->setLook(Slider::Text, "Send B");
+  s2->setValue(0.55f);
+  Slider* s3 = r->add<Slider>(150.f);
+  s3->setLook(Slider::Flat, "Width");
+  s3->setValue(0.7f);
   s = section(pw, "MENUS, NOTIFICATIONS, DIALOGS", 330);
   r = line(s);
   g.menuBtn = r->add<Button>("Clip menu \xE2\x96\xBE");
