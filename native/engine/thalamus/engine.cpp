@@ -180,6 +180,9 @@
 //   knob (Instrument::process); not one bit of the sound changes (instruments/tests/rest_check.cpp; five instruments whose clocks
 //   run on stay awake, and every plug-in). The Delay sleeps when its repeats are over, the Ducker when its trigger is silent too.
 //   AL_REST_OFF=1: nothing sleeps (tools/native-lab/nb_sleep_check.py compares the two).
+// 24 Dec 2026, Sing plays: a track whose Sing effect hears the microphone gets its notes in the engine (BusGraph::singRun), in Drums
+//   mode the hits by their sound (instruments/vx_hits.h, shared with the Mouth Kit). It tells {"ev":"vxp"} about 50 times a second
+//   while a voice is there. The null input can play hits: AL_NULL_INPUT_HITS=milliseconds. Check tools/native-lab/sing_plays_check.py.
 // 22 Dec 2026, several processor cores: the playback path and exports render the tracks on a pool of threads (mix/node_pool.h), a
 //   track as soon as what it hears is done, with the same bits for any number of threads. "twobuf" takes "threads" (0 = automatic);
 //   status "twoBuf" says threads, threadsUsed, threadsAuto, work. A gap is told as {"ev":"dropout","n","track","share","all","live"}:

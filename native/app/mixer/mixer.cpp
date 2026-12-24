@@ -1591,46 +1591,88 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
                                          "Stage: every channel in a room, where you hear it from. Drag them, choose the room, let them move"};
     TabTool t{MixerOpts::viewName(v)};
     t.wide = kWide[v];
+    t.goes = 2;  // in a narrow Mixer one button that says which view is on, and opens the three
+    t.folds = true;
     t.lit = [this, v] { return view() == v; };
     t.run = [this, v] { setView(v); };
     t.tip = kTip[v];
     fViewBtn[v] = tab->addSideTool(std::move(t));
+  }
+  {
+    TabTool one{"View"};
+    one.live = [this] { return std::string(MixerOpts::viewName(view())); };
+    one.wide = 56;
+    one.arrow = true;
+    one.comes = 2;
+    one.tip = "The Mixer's view: Console, Focus or Stage";
+    one.run = [this] {
+      if (!window() || !fOneView) return;
+      std::vector<MenuItem> m;
+      for (int v = 0; v < MixerOpts::kViews; ++v) {
+        MenuItem i{MixerOpts::viewName(v), [this, v] { setView(v); }};
+        i.check = true;
+        i.checked = view() == v;
+        i.tip = fViewBtn[v]->tip;
+        m.push_back(std::move(i));
+      }
+      const SkRect r = fOneView->winRect();
+      openMenu(*window(), std::move(m), {r.left(), r.bottom() + 6});
+    };
+    fOneView = tab->addSideTool(std::move(one));
   }
   // then how many channels move together, only while two or more are selected
   {
     TabTool link{"Linked"};
     link.live = [this] { return std::to_string(linked()) + " linked"; };
     link.wide = 58;
+    link.there = [this] { return linked() > 0; };
+    link.goes = 8;
+    link.say = "Unlink the selected channels";
     link.run = [this] { selectOnly(fS->selTrack); };
     link.tip = "Linked faders: the selected channels move together, by the same dB. Click: only the first stays selected.";
     fLinkBtn = tab->addSideTool(std::move(link));
-    fLinkBtn->setHidden(true);
   }
   // the picture every channel shows, as a menu
   {
     TabTool pic{"Picture"};
     pic.live = [this] { return std::string("Picture  ") + (opts.picture ? picName(opts.pic) : "None"); };
     pic.wide = 124;
+    pic.briefLive = [this] { return std::string(opts.picture ? picName(opts.pic) : "No picture"); };
+    pic.brief = 88;
+    pic.briefAt = 1;
+    pic.goes = 5;
+    pic.say = "Picture\xE2\x80\xA6";
     pic.arrow = true;
     pic.run = [this] {
       if (!window() || !fPicBtn) return;
-      const SkRect r = fPicBtn->winRect();
+      const SkRect r = toolRect(fPicBtn);
       openPictures(-2, {r.left(), r.bottom() + 4});
     };
     pic.tip = "Picture: what every channel shows over its effects (a right-click on one channel's picture gives it its own)";
     fPicBtn = tab->addTool(std::move(pic));
   }
   // the Mixer's own history: every move made here, newest first
-  fHistBtn = tab->addTool({"History", toolHistory, [this] {
-                             if (!window() || !fHistBtn) return;
-                             const SkRect r = fHistBtn->winRect();
-                             openHistory({r.left() - 100, r.bottom() + 6});
-                           },
-                           "Mixer history: every move made on the Mixer, newest first. Click a line to go back to it."});
-  fMetersBtn = tab->addTool({"Level meters", toolLevels, [this] { opts.meters = !opts.meters; optsChanged(); }, "Level meters view: every channel's level, peak and average, and the loudness of the mix"});
-  fCableBtn = tab->addTool({"Cables", tabIconCables, [this] { if (stageView()) { setView(MixerOpts::kConsole); setCables(true); } else setCables(!opts.cables); },
-                            "Cables: show the sends, group outputs and sidechains as cables under the channels. Drag from the dot under a channel to make a new one."});
-  fVolBtn = tab->addTool({"Output volume", toolSpeaker, [this] { openVolume(); }, "Output volume: how loud your speakers or headphones are"});
+  // The steps in which the pills let go of buttons in a narrow Mixer (WinTab::fit): 1 the word "Picture", 2 the three views
+  // become one button, 3 history and volume, 4 level meters and cables, 5 the picture, 6 the name, 7 Ref, 8 "2 linked",
+  // 9 the compare arrow. They stand in the "…" menu then. A, B, the gear and the X never go.
+  const auto addTool = [&](TabTool t, int goes, std::function<bool()> lit = {}) {
+    t.goes = goes;
+    t.lit = std::move(lit);
+    return tab->addTool(std::move(t));
+  };
+  fHistBtn = addTool({"History", toolHistory, [this] {
+                        if (!window() || !fHistBtn) return;
+                        const SkRect r = toolRect(fHistBtn);
+                        openHistory({r.left() - 100, r.bottom() + 6});
+                      },
+                      "Mixer history: every move made on the Mixer, newest first. Click a line to go back to it."}, 3);
+  fMetersBtn = addTool({"Level meters", toolLevels, [this] { opts.meters = !opts.meters; optsChanged(); }, "Level meters view: every channel's level, peak and average, and the loudness of the mix"},
+                       4, [this] { return opts.meters; });
+  fCableBtn = addTool({"Cables", tabIconCables, [this] { if (stageView()) { setView(MixerOpts::kConsole); setCables(true); } else setCables(!opts.cables); },
+                       "Cables: show the sends, group outputs and sidechains as cables under the channels. Drag from the dot under a channel to make a new one."},
+                      4, [this] { return opts.cables && !stageView(); });
+  fVolBtn = addTool({"Output volume", toolSpeaker, [this] { openVolume(); }, "Output volume: how loud your speakers or headphones are"}, 3);
+  tab->nameGoes = 6;
   // At the pill's end, between the gear and the X: A and B, the square arrow that opens the compare bar, and Ref.
   // A and B are lit buttons of the light engine, the same size on and off. In a blind test they are 1 and 2.
   for (int k : {0, 1}) {
@@ -1648,12 +1690,17 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
     TabTool cmp{"Compare"};
     cmp.square = [this] { return fCmpOpen; };
     cmp.run = [this] { setCompare(!fCmpOpen); };
+    cmp.goes = 9;
+    cmp.say = "Compare A and B";
     cmp.tip = "Compare: the two mixes side by side, with their loudness, Match loudness, Blind test and Switch on the bar";
     fCmpBtn = tab->addEndTool(std::move(cmp));
     TabTool ref{"Ref"};
     ref.wide = 30;
     ref.lit = [this] { return fRefShown; };
     ref.run = [this] { if (runCmd) runCmd("ref.flip"); refChanged(); };
+    ref.goes = 7;
+    ref.say = "Hear the reference song";
+    ref.also = [this] { return std::vector<MenuItem>{{"Reference songs\xE2\x80\xA6", [this] { if (runCmd) runCmd("ref.panel"); }}}; };
     ref.tip = "Ref: hear your reference song in place of the mix, at the same loudness. Right-click: the reference songs.";
     fRefBtn = tab->addEndTool(std::move(ref));
     fRefBtn->menuMark = false;
@@ -1969,7 +2016,7 @@ void MixerPanel::setWidths(int first, const std::vector<float>& w) {  // one und
 void MixerPanel::openVolume() {
   if (!window()) return;
   if (askOutput) askOutput();  // as the computer has it now
-  const SkRect w = winRect(), b = fVolBtn->winRect();
+  const SkRect w = winRect(), b = toolRect(fVolBtn);
   const float x = std::max(4.f, b.centerX() - VolumePop::kW / 2), above = w.top() - VolumePop::kH - 6;
   fVol = window()->openLayer(std::make_unique<VolumePop>(this), {x, above >= 4 ? above : w.top() + tabH() + 4}, false, true);
 }
@@ -2005,11 +2052,7 @@ void MixerPanel::valuesChanged() {
   if (opts.cables) fLane->refresh();
   if (fMixSeen != mixAB() || (fCmpOpen && fDifferSeen != mixDiffer())) compareChanged();  // an undo took a switch back; a fader moved
   if (fLinkBtn) {  // "2 linked" beside the name, only while it is true
-    const bool on = linked() > 0;
-    if (on == fLinkBtn->hidden()) {
-      fLinkBtn->setHidden(!on);
-      fHeader->relayout();
-    }
+    fHeader->asWinTab()->refit();
     fLinkBtn->invalidate();
   }
   if (focusView()) fPane->sync();  // another channel is selected, or a value moved
@@ -2025,7 +2068,8 @@ void MixerPanel::placeAll() {
   setGaps();
   if (fMaster && masterPinned() != fPinned) { rebuild(); return; }
   float bodyH = std::max(40.f, fHeight - 8 - kStripTop - 6);
-  if (fCmpOpen) bodyH = std::max(40.f, bodyH - 36);  // the compare bar takes its room from the channels
+  fCmpTook = compareTakes();
+  bodyH = std::max(40.f, bodyH - fCmpTook);  // the compare bar takes its room from the channels
   const bool cables = opts.cables && !stageView();  // no channels stand there for them
   fLane->setHidden(!cables || fBlind);
   fCableBtn->setOn(cables);
@@ -2043,6 +2087,7 @@ void MixerPanel::placeAll() {
       bool inst = t.kind != "group" && t.kind != "return" && S->trackValue((int)i).get("inst").get("preset").isStr();
       fWellRows = std::max(fWellRows, std::min(6, (int)t.fx.size() + (inst ? 1 : 0) + 1));
     }
+  fBodyH = bodyH;
   for (MixerStrip* s : fStrips) s->place(bodyH);
   if (fMaster) fMaster->place(bodyH);
   if (fS->frame().width() > 0) clampPlace();  // the width follows the channels, the tab stays in reach
@@ -2150,32 +2195,35 @@ float MixerPanel::levelWidth(int track) const {
   return w + (at < int(room - w * n) ? 1 : 0);  // whole points, so every bar is as sharp as the next
 }
 
-float MixerPanel::tabNeed() const {  // its pills side by side (the tab itself is as wide as the Mixer)
-  WinTab* t = fHeader ? fHeader->asWinTab() : nullptr;
-  return std::max(240.f, t ? t->fullWidth() + 2 * WinTab::kInset + 12 : 0.f);
-}
-
-// the few channels of a small song are narrower than the tab: the Master fills the rest
+// The window follows its channels, and the pills above it follow the window: what they have no room for goes into their "…"
+// menu. (Until 1.851 the Master stretched to hold the whole row of pills, five times as wide as a channel in a song with
+// two; Ilja, 24 Dec 2026: "why is the master channel so wide? That's unnecessary.") kLeastW holds the pills at their
+// shortest; only a song with one channel, or with none, is narrower than that, and the Master takes those few points.
 float MixerPanel::masterWidth() const {
   if (opts.meters) return levelsMaster();
   const float w = opts.compact ? 64 : opts.masterW;
   if (wideView()) return w;  // the panel fills the window
-  if (!opts.pinMaster) return std::max(w, tabNeed() - 2 * kEdge - kMasterGap - kRowEnd - (rowWidth() - rowTail()));
-  return std::max(w, tabNeed() - 2 * kEdge - 2 * kMasterGap - rowWidth());
+  if (!opts.pinMaster) return std::max(w, kLeastW - 2 * kEdge - kMasterGap - kRowEnd - (rowWidth() - rowTail()));
+  return std::max(w, kLeastW - 2 * kEdge - 2 * kMasterGap - rowWidth());
+}
+
+SkRect MixerPanel::toolRect(const View* b) const {
+  const WinTab* t = fHeader ? fHeader->asWinTab() : nullptr;
+  return (t ? t->standIn(b) : b)->winRect();
 }
 
 float MixerPanel::fullWidth() const {
   if (opts.meters)  // as in the normal view, with room for the Master's read-outs
-    return std::max(tabNeed(), 2 * kEdge + rowOf([this](const MixerStrip& m) { return handWidth(m.track()); }) + 2 * kMasterGap + kLevelMaster);
+    return std::max(kLeastW, 2 * kEdge + rowOf([this](const MixerStrip& m) { return handWidth(m.track()); }) + 2 * kMasterGap + kLevelMaster);
   if (focusView()) {  // as wide as in the Console view, so that switching keeps the window; at least the thin channels and the panel
     const float ends = 2 * kEdge + 2 * kMasterGap + masterWidth();
-    return std::max({tabNeed(), ends + rowOf([this](const MixerStrip& m) { return handWidth(m.track()); }), ends + rowWidth() + FocusPane::kLeast});
+    return std::max({kLeastW, ends + rowOf([this](const MixerStrip& m) { return handWidth(m.track()); }), ends + rowWidth() + FocusPane::kLeast});
   }
   if (stageView()) {  // the same: the Console's width, at least the room with the channel and the panel beside it
     const float ends = 2 * kEdge + 2 * kMasterGap + masterWidth();
     float all = 0;
     if (song::Song* S = song()) for (size_t i = 0; i < S->tracks.size(); ++i) if (!S->tracks[i].hidden) all += handWidth((int)i) + 6;
-    return std::max({tabNeed(), ends + all, ends + 900.f});
+    return std::max({kLeastW, ends + all, ends + 900.f});
   }
   // not kept in view, the Master ends the scrolling row, which keeps a little more room at its end
   return 2 * kEdge + rowWidth() + 2 * kMasterGap + masterWidth() + (opts.pinMaster ? 0 : kRowEnd - kMasterGap - rowTail());
@@ -2192,7 +2240,7 @@ void MixerPanel::clampScroll() {
 }
 
 float MixerPanel::panelWidth() const {
-  const float room = std::max(240.f, fS->frame().width() - fX - 10);
+  const float room = std::max(kLeastW, fS->frame().width() - fX - 10);
   if ((opts.meters || wideView()) && fW > 0) return std::min(fW, room);  // these fill any width: the channels or the panel grow
   const float maxW = std::min(fullWidth(), room);
   return fW > 0 ? std::min(fW, maxW) : maxW;
@@ -2206,15 +2254,22 @@ SkRect MixerPanel::floatRect() const {
 
 void MixerPanel::fitWidth() {
   if (window()) window()->invalidateWin(winRect().makeOutset(outset, outset));  // where it was
-  width(panelWidth());
+  setWidth();
   relayout();
   invalidate();
   settingsFollow();
 }
 
+void MixerPanel::setWidth() {
+  const float w = panelWidth();
+  width(w);
+  if (fHeader) fHeader->asWinTab()->fit(w - 2 * WinTab::kInset);  // the pills in the same layout as the window
+  if (compareTakes() != fCmpTook) { fCmpTook = compareTakes(); placeAll(); }  // the compare bar needs a second row now, or no longer
+}
+
 void MixerPanel::setPanelWidth(float w) {
-  const float full = fullWidth(), maxW = std::max(240.f, fS->frame().width() - fX - 4);
-  fW = (opts.meters || wideView() ? std::fabs(w - full) < 3 : w >= full - 0.5f) && full <= maxW ? 0 : std::clamp(w, 240.f, maxW);  // as wide as it goes = it follows the channels
+  const float full = fullWidth(), maxW = std::max(kLeastW, fS->frame().width() - fX - 4);
+  fW = (opts.meters || wideView() ? std::fabs(w - full) < 3 : w >= full - 0.5f) && full <= maxW ? 0 : std::clamp(w, kLeastW, maxW);  // as wide as it goes = it follows the channels
   ++resizes;
   if (fMaster && masterPinned() != fPinned) rebuild();
   else if (opts.meters || wideView()) placeAll();  // the channels share the new width, the panel takes it
@@ -2239,19 +2294,21 @@ SkSize MixerPanel::room() const {
 
 void MixerPanel::clampPlace() {
   const SkSize a = room();
-  // keep the tab reachable: the whole tab and at least 160 points of the window inside the arrangement screen
-  const float tabW = std::max(160.f, tabNeed());  // its pills stay on screen
-  fX = std::clamp(fX, tabW - panelWidth(), std::max(0.f, a.width() - 160));
+  // The X stays in view: to the left the window may leave the screen as far as its right end still holds the pills, to
+  // the right it gets narrower down to its least width and goes no further.
+  const WinTab* t = fHeader ? fHeader->asWinTab() : nullptr;
+  const float w = panelWidth(), pills = std::max(kLeastW, t ? t->fullWidth() + 2 * WinTab::kInset : 0.f);
+  fX = std::clamp(fX, std::min(0.f, pills - w), std::max(0.f, a.width() - kLeastW - 10));
   fY = std::clamp(fY, 0.f, std::max(0.f, a.height() - tabH() - 8));
   YGNodeStyleSetPosition(node(), YGEdgeLeft, fX);
   YGNodeStyleSetPosition(node(), YGEdgeTop, fY);
-  width(panelWidth());
+  setWidth();
 }
 
 void MixerPanel::setPlace(float x, float y, float w, float h) {
   fX = x;
   fY = y;
-  fW = w > 0 ? std::max(240.f, w) : 0;
+  fW = w > 0 ? std::max(kLeastW, w) : 0;
   fHeight = std::max(110.f, h);
   fCablesShown = opts.cables;  // the saved height has the lane in it
   YGNodeStyleSetPosition(node(), YGEdgeLeft, fX);
@@ -2268,7 +2325,6 @@ void MixerPanel::fitArea() {
   fX = fWish.x; fY = fWish.y; fW = fWish.w; fHeight = fWish.h;
   // too low: it moves up first, then it gets shorter (the strips leave out parts); too narrow: it moves left, then narrower
   fY = std::min(fY, std::max(0.f, a.height() - fHeight - 6));
-  fFitTab = tabNeed();
   if (const float full = fullWidth(), want = fW > 0 ? (opts.meters || wideView() ? fW : std::min(fW, full)) : full; fW > 0 || want <= a.width() - 20)
     fX = std::min(fX, std::max(10.f, a.width() - want - 10));
   clampPlace();
@@ -2276,7 +2332,7 @@ void MixerPanel::fitArea() {
 }
 
 bool MixerPanel::tick(double) {  // asked for by paint
-  if (!fMoving && !fResizing && !fResizingW && (fFitFor != room() || fFitTab != tabNeed())) fitArea();
+  if (!fMoving && !fResizing && !fResizingW && fFitFor != room()) fitArea();
   return false;
 }
 
@@ -2444,7 +2500,7 @@ bool MixerPanel::hitSelf(SkPoint p) const { return p.y() >= tabH(); }
 void MixerPanel::paint(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   SkRect b = bounds();
-  if (fFitFor != room() || fFitTab != tabNeed()) animate();  // placed on the next frame, never while drawing
+  if (fFitFor != room()) animate();  // placed on the next frame, never while drawing
   const SkPath win = outline(0);
   // a soft shadow (three flat outlines, no blur: cheap on every partial frame; none in the flat look) and the floating window's body with its tab
   for (int i = th.flat ? 0 : 3; i >= 1; --i) c->drawPath(win, strokeP(withAlpha(SK_ColorBLACK, i == 3 ? 0.07f : 0.1f), i * 5.f));
@@ -2493,7 +2549,7 @@ void MixerPanel::paintOver(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   // the window's edge over everything inside it (the strips area is square, the window round)
   c->drawPath(outline(0.5f), strokeP(fMoving ? th.accent : th.line, 1));
-  if (fCmpOpen && fCmpBtn && fCmpBar && !fCmpBar->hidden()) {  // the open bar is joined to the square arrow that opened it
+  if (fCmpOpen && fCmpBtn && !fCmpBtn->hidden() && fCmpBar && !fCmpBar->hidden()) {  // the open bar is joined to the square arrow that opened it
     const SkRect w = winRect(), a = fCmpBtn->winRect().makeOffset(-w.left(), -w.top()), bar = fCmpBar->frame();
     const SkRect neck = SkRect::MakeLTRB(a.left() + 1, a.bottom() - 2, a.right() - 1, bar.top() + 6);
     c->drawRect(neck, fillP(pageC(0xff191c21)));

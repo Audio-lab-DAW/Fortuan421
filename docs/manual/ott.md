@@ -6,6 +6,10 @@ OTT ("Over The Top") is a three-band **upward and downward** dynamics processor 
 
 (Source of every name, range, and default below: the OTT panel, presets, display, handles, and `al-snd-mb` worklet in `index.html`, and the native engine in `native/engine/core/dev_mb.h`. The recipes are starting points to tune by ear.)
 
+## In Fortuan (the native app, from 1.852)
+- While sound passes, each band has a white bar for its level, and a second one that shows how far the band is turned down (amber) or up (green) right now.
+- The rest of this guide was written for the old web app; what it says about the panel can look different here.
+
 ## The idea in one minute
 1. **Pick a preset or drag right on the display.** A newly added OTT loads **Basics > Classic OTT** (`Depth: 100%`, `Time: 120 ms`, `Upward: 70%`, `Downward: 75%`, `Low / Mid / High / Output: 0 dB`) — the full signature squash. Open **Preset** for 22 level-matched starting points across eight groups, or drag the five dots (and the background) right on the canvas.
 2. **Read the three-band meter display:**

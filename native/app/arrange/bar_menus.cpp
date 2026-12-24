@@ -116,7 +116,7 @@ void ArrangeScreen::applyControls() {
   buildExtras();
   std::vector<std::pair<View*, float>> groups;  // a button group is as wide as the buttons it still shows
   for (auto& k : fBarControls) {
-    const bool hide = !k.keep && pref("ui.hide." + k.id) == "1";
+    const bool hide = controlHidden(k);
     const std::string name = pref("ui.name." + k.id);
     k.view->setHidden(hide);
     float w = k.width;
@@ -145,10 +145,16 @@ void ArrangeScreen::applyControls() {
   frameStateChanged();
 }
 
+bool ArrangeScreen::controlHidden(const BarControl& k) const {
+  if (k.keep || !pref) return false;
+  const std::string v = pref("ui.hide." + k.id);
+  return v == "1" || (k.off && v != "0");
+}
+
 void ArrangeScreen::hideControl(const std::string& id, bool hide) {
   const BarControl* k = findControl(id);
   if (!k || k->keep || !setPref) return;
-  setPref("ui.hide." + id, hide ? "1" : "");
+  setPref("ui.hide." + id, hide == k->off ? "" : hide ? "1" : "0");
   if (hide && window()) window()->notify("The " + k->name + " is hidden. Its key and command still work. To bring it back: right-click the Fortuan button, Show again");
 }
 
@@ -170,10 +176,10 @@ void ArrangeScreen::askControlName(const std::string& id) {
 void ArrangeScreen::customiseControl(const std::string& id) {
   const BarControl* k = findControl(id);
   if (!k || !pref || !window()) return;
-  const bool hidden = pref("ui.hide." + id) == "1";
+  const bool hidden = controlHidden(*k);
   const std::string name = pref("ui.name." + id);
   std::vector<std::string> buttons{"Cancel"};
-  if (hidden || !name.empty()) buttons.push_back("Put it back as it came");
+  if (hidden != k->off || !name.empty()) buttons.push_back("Put it back as it came");
   if (!k->keep) buttons.push_back(hidden ? "Show it again" : "Hide it");
   buttons.push_back("Move it…");
   if (k->rename) buttons.push_back("Rename…");
@@ -304,7 +310,7 @@ void ArrangeScreen::logoMenu(View* at) {
   addControlItems(v, "transport.logo");
   MenuItem back = entry("Show again", {});
   for (auto& k : fBarControls)
-    if (!k.keep && pref && pref("ui.hide." + k.id) == "1") back.kids.push_back(entry("The " + k.name, [this, id = k.id] { hideControl(id, false); }));
+    if (controlHidden(k)) back.kids.push_back(entry("The " + k.name, [this, id = k.id] { hideControl(id, false); }));
   if (!back.kids.empty()) v.push_back(back);
   addCmd(v, "Customise the buttons…", "view.controls");
   openBarMenu(at, std::move(v));

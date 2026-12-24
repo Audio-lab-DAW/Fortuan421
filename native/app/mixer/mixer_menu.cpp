@@ -51,7 +51,7 @@ class PresetRow : public View {
     SkPaint p;
     p.setAntiAlias(true);
     p.setColor(mix(t.ink, t.panel2, hovered() ? 0.13f : 0.05f));
-    c->drawRRect(SkRRect::MakeRectXY(b, 4, 4), p);
+    c->drawRRect(SkRRect::MakeRectXY(b, ctlCorner(4), ctlCorner(4)), p);
     lookText(c, x, fName, 8, b.centerY() + 4, 11.5f, t.ink, b.width() - 30);
     p.setColor(hovered() ? t.lab : withAlpha(t.lab, 0.4f));
     p.setStyle(SkPaint::kStroke_Style);
@@ -121,9 +121,9 @@ class MixerMenu : public View {
     p.setAntiAlias(true);
     p.setColor(SkColorSetARGB(70, 0, 0, 0));
     c->drawRRect(SkRRect::MakeRectXY(r.makeOffset(0, 3).makeOutset(1, 1), q + 1, q + 1), p);
-    p.setColor(mix(t.panel2, t.glass, 0.5f));
+    p.setColor(winBody(mix(t.panel2, t.glass, 0.5f)));
     c->drawRRect(SkRRect::MakeRectXY(r, q, q), p);
-    p.setColor(withAlpha(t.ink, 0.16f));
+    p.setColor(winEdge(withAlpha(t.ink, 0.16f)));
     p.setStyle(SkPaint::kStroke_Style);
     c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), q, q), p);
   }

@@ -193,6 +193,7 @@ class PictureView : public ui::View {
   void invalidate() { fStill.stale = true; View::invalidate(); }  // the still picture too
   std::string from;                        // the name of the track the device listens to, for the picture's words
   void setClock(const PicClock& at);       // the song moved: only the strip its mark leaves and the one it reaches are drawn
+  void told(const std::vector<float>& report);  // the effect's own report (InstPic::told): it moves while they come
   void runs(double beat);                  // the same for a picture that moves with the song (InstPic::song)
   double place() const { return fPlace; }  // -1 = no mark
   int movePaints = 0;                      // tests: how often each was drawn
@@ -377,7 +378,7 @@ class DevicePanel : public ui::View {
   void texts() { for (auto& d : fDials) d.second->refresh(); }  // the read-outs again
   bool wantsLive() const { return fD.family == Family::Analysis; }
   void setLive(float l, float r);
-  bool wantsNotes() const { return fPic && ((fPic->moves() && !fPic->inst()->song) || fGrid) && !fFolded && !fPic->hidden(); }
+  bool wantsNotes() const { return fPic && ((fPic->moves() && !fPic->inst()->song && !fPic->inst()->told) || fGrid) && !fFolded && !fPic->hidden(); }
   void heard(const std::vector<NoteIn>& in, float level, bool stopped, const std::vector<float>* report = nullptr);
   song::MeasureAsk wantsMeasure() const;  // what the picture of a measuring device needs now; id empty: nothing
   // the Pro EQ's live spectrum: what to ask 421Thalamus for ("" = nothing, "post", "prepost")
@@ -415,7 +416,7 @@ class DevicePanel : public ui::View {
   void padsChanged(const std::string& key);
   const VoiceLive* voiceNow() const { return fHost && fHost->voice ? fHost->voice(fS) : nullptr; }
   ui::Button* addVoice(View* to, VoiceAsk what, const char* text, const char* tip);
-  void buildVoice(View* row);  // Sing Synth, Mouth Kit
+  void buildVoice(View* row);  // Sing Synth, Mouth Kit, Sing
   void buildMic(View* page);   // Cortex's Microphone box
   void choiceMenu(const ChoiceDef* ch, SkPoint at);
   bool modelChoice(const std::string& k) const { return fD.inst && fD.type == "cortex" && k.size() == 2 && k[0] == 'm' && k[1] >= 'a' && k[1] <= 'd'; }

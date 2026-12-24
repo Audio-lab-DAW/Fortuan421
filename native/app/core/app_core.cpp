@@ -1091,21 +1091,21 @@ void AppCore::feedDock() {
   fDevices->setReductions([this](const std::string& id) { return fArr->reduction(id); });
   feedEqs();
   feedMeasures();
-  feedDucks();
+  feedReports();
   feedNotes();
   if (fArr->song()) fDevices->followSong(fArr->beatNow(), fArr->song()->tempo.bpmAt(fArr->beatNow()));
   if ((fDevices->shows() || fDevices->floats()) && fArr->song()) fDevices->updateLooks(fArr->beatNow());  // automated and modulated dials
 }
 
-// the Duckers whose picture shows: the engine's own reports of them
-void AppCore::feedDucks() {
+// the devices whose picture shows what their engine tells of them (the Ducker, Synapse): asked for only while it can be seen
+void AppCore::feedReports() {
   std::string ids;
-  fDevices->eachDuck([&](const std::string& id, const auto&) { if (("," + ids + ",").find("," + id + ",") == std::string::npos) ids += (ids.empty() ? "" : ",") + id; });
+  fDevices->eachTelling([&](const std::string& id, const auto&) { if (("," + ids + ",").find("," + id + ",") == std::string::npos) ids += (ids.empty() ? "" : ",") + id; });
   song::Engine& e = fArr->engine();
   if (ids != e.reportIds) e.wantReports(ids);
   if (ids.empty() || !e.deviceReports(fReports)) return;
-  fDevices->eachDuck([&](const std::string& id, const auto& put) {
-    for (auto& r : fReports) if (r.id == id && r.v.size() >= 2) put(r.count, r.v[0], r.v[1]);
+  fDevices->eachTelling([&](const std::string& id, const auto& take) {
+    for (auto& r : fReports) if (r.id == id && !r.v.empty()) take(r.count, r.v);
   });
 }
 

@@ -2,12 +2,19 @@
 // task NB, the bridge: the project on the device's thread, quantum by quantum (128 frames) through a small buffer
 // task NB, input monitoring (alengine 0.17): which nodes listen to the input now (device's thread, every callback).
 // 'in' always; 'auto' (tape style) when the track is armed and the transport stands or records, so playback plays the take
+// An instrument that played what it heard stops listening: like after a key it is rendered for ten more seconds, so that its last
+// note ends and rings out, and what listened says that it is over (before, with the transport standing, it stood still in mid-note).
+static void monRing(const BusNode& nd, int k) {
+    if (!nd.monOn || !nd.inst) return;
+    if (k < Eng::TBN) E.tbLastNote[k] = steadyNs();
+    E.liveIdle = (long long)(E.rate.load() * 10);
+}
 static void monApply(BusGraph* g) {
     if (!g) { E.monLive.store(false, std::memory_order_relaxed); return; }
     const uint32_t gen = E.monGen.load(std::memory_order_acquire);
     if (gen != E.monSeen || (const void*)g != E.monGraph) {
         E.monSeen = gen; E.monGraph = g;
-        for (size_t k = 0; k < g->nodes.size(); k++) if (cbOwns((int)k)) g->nodes[k].monOn = false;
+        for (size_t k = 0; k < g->nodes.size(); k++) if (cbOwns((int)k)) { monRing(g->nodes[k], (int)k); g->nodes[k].monOn = false; }
         const int b = (int)(gen & 1); E.monMapN = std::min(E.monCnt[b], 64);
         for (int i = 0; i < E.monMapN; i++) { E.monMap[i] = -1; for (size_t k = 0; k < g->nodes.size(); k++) if (g->nodes[k].id == E.monCfg[b][i].id) { E.monMap[i] = (int)k; break; } }
         E.monAck.store(gen, std::memory_order_release);
@@ -20,6 +27,7 @@ static void monApply(BusGraph* g) {
         const bool on = in && (m.mode == 1 || m.mode == 3 || (m.mode == 2 && m.armed && (!play || rec)));   // task NP 25: 3 = "add"
         if (k < Eng::TBN && (on || m.armed)) E.tbDyn[k].store(1, std::memory_order_relaxed);   // task NB H26: armed or listening: the live path
         if (!cbOwns(k)) continue;
+        if (!on) monRing(nd, k);
         nd.monOn = on; nd.monC0 = m.c0; nd.monC1 = m.c1;
         if (on) { nd.monAdd = m.mode == 3; nd.monGain = m.gain; }   // task NP 25 (kept while fading out)
         any = any || nd.monOn || nd.monG > 0.f;

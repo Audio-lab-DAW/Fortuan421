@@ -27,6 +27,11 @@ constexpr float kOverlap = 4;  // the tab runs this far under the clip's rounded
 constexpr float kShade = 12;   // the shadow of a tab reaches this far onto the next clip
 }  // namespace
 
+// the share of the clip's colour in its body, in a theme with an arrangement of its own (Settings > Look > Clip transparency)
+float ArrTimeline::clipFill(const Theme& th, bool dim, bool seld) {
+  return std::min(1.f, (dim ? 0.8f : std::min(1.f, th.lkClipA + (seld ? 0.15f : 0))) * clipTint);
+}
+
 SkColor ArrTimeline::clipBase(const Theme& th, const song::Track& t, const song::Clip& k) {
   if ((t.mute && !mixHidden()) || k.mute) return th.lk ? mix(th.lkLane, 0xff808080, 0.75f) : pageC(0xff5b5f66);
   return th.clipCol(t.color);
@@ -39,7 +44,7 @@ SkColor ArrTimeline::clipFace(SkCanvas* c, const Theme& th, const SkRect& r, con
   const SkColor base = clipBase(th, t, k);
   const SkRect top = SkRect::MakeLTRB(r.left(), r.top(), r.right(), std::min(r.bottom(), r.top() + kClipHead));
   if (th.lk) {  // a look of another DAW: a filled body, its title bar (none for some), white on the selected clip, the name in what reads on it
-    const SkColor body = mix(base, th.lkLane, dim ? 0.8f : std::min(1.f, th.lkClipA + (seld ? 0.15f : 0)) * (later ? 0.92f : 1.f));
+    const SkColor body = mix(base, th.lkLane, clipFill(th, dim, seld) * (later ? 0.92f : 1.f));
     c->drawRect(r, fillP(body));
     const SkColor head = seld ? mix(base, SK_ColorWHITE, 0.35f) : th.lkHead > 8 ? body : shade(base, th.lkHead);
     if (seld || (th.lkHead < 8 && !dim)) c->drawRect(top, fillP(head));
@@ -64,6 +69,14 @@ SkColor ArrTimeline::clipFace(SkCanvas* c, const Theme& th, const SkRect& r, con
   }
   c->drawRect(SkRect::MakeXYWH(r.left(), r.top(), r.width(), 1.5f), fillP(withAlpha(base, dim ? 0.5f : 1.f)));
   return dim ? pageC(0xffa9adb5) : mix(base, pageC(0xffffffff), 0.58f);  // shade(col, .42)
+}
+
+void ArrTimeline::clipEdge(SkCanvas* c, const Theme& th, const SkRect& r, SkColor base, bool seld) {
+  if (th.flat && seld) return;  // its light name strip shows it, no frame (Ilja's pick SE2)
+  // the flat look: a line of the ground's grey just inside the clip, so clips side by side stay apart without a frame around each
+  SkPaint p = lineP(th.flat ? withAlpha(th.lkLane, 0.55f) : seld ? SK_ColorWHITE : shade(base, th.lkClipA < 0.5f ? 0.15f : -0.45f));
+  p.setAntiAlias(true);
+  c->drawRRect(SkRRect::MakeRectXY(th.flat ? r.makeInset(0.5f, 0.5f) : r, th.lkRadius, th.lkRadius), p);
 }
 
 bool ArrTimeline::endsOf(int ti, int ci, Ends& e) const {
@@ -199,7 +212,7 @@ void ArrTimeline::drawTabs(SkCanvas* c, const Ctx& x, int ti, int ci) {
     const SkColor nameInk = clipFace(c, th, tab, t, k, seld);
     if (!th.lk && !seld && fS->fV.ppb >= 8)  // the clip's thin top edge goes on too
       c->drawRect(SkRect::MakeLTRB(tab.left(), tab.top(), tab.right(), tab.top() + 1), fillP(withAlpha(mix(clipBase(th, t, k), 0xff000000, 0.55f), 0.6f)));
-    if (fS->fLaunch.state(t.id)) c->drawRect(tab, fillP(withAlpha(0xff1e2023, 0.68f)));
+    if (fS->fLaunch.state(t.id)) c->drawRect(tab, fillP(withAlpha(th.flat ? th.lkLane : SkColor(0xff1e2023), 0.68f)));
     c->restore();
     // the arrow (or the count) in the ink of "14 notes · 8 bars", half on the clip, half on the part that sticks out
     const SkColor full = seld || th.lk ? nameInk : 0xffffffff;

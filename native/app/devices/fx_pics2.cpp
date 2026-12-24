@@ -39,8 +39,13 @@
 #include <set>
 
 #include "devices/inst_pics_kit.h"
+#include "devices/live_kit.h"
 #include "devices/pic_tools.h"
 #include "devices/vol_shape.h"
+
+#define al fn_pic_al  // the engine's own curves, under the app's own names (see inst_sound.cpp)
+#include "../../engine/core/sat_curves.h"
+#undef al
 
 namespace fn::dev {
 using namespace pic;
@@ -101,7 +106,7 @@ void filtPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   hline(c, F.B, F.L, F.R, stroke(white(.12f), 1));
   if (F.sweep > .5) {  // how far the LFO carries the cutoff: up to four octaves each way (dev_filt.h: 4800 cents)
     const double oct = F.sweep / 100 * 4;
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(F.x(F.f / std::pow(2., oct)), F.B - 4, F.x(F.f * std::pow(2., oct)), F.B - 1), 1.5f, 1.5f), fill(withAlpha(kSoft, .55f)));
+    c->drawRRect(cornered(SkRect::MakeLTRB(F.x(F.f / std::pow(2., oct)), F.B - 4, F.x(F.f * std::pow(2., oct)), F.B - 1), 1.5f), fill(withAlpha(kSoft, .55f)));
   }
   SkPathBuilder p;
   for (int i = 0; i <= 160; ++i) {
@@ -207,6 +212,15 @@ void limHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&
                      [B, at, gLo, gHi](DeviceState& s, SkPoint p, SkPoint) { s.v["gain"] = clampd(B.atY(p.y()) - at, gLo, gHi); }));
 }
 
+// the engine tells {the peak behind the gain, the peak that comes out, the lowest gain}
+bool limTold(const std::vector<float>& r) { return r.size() >= 3 && r[0] > kQuiet; }
+void limMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  const LimBox B(V{a.d, a.s}, z);
+  const auto& q = falling(a, {{dbOf(a.heard->rep(0)), 40}, {-dbOf(a.heard->rep(2, 1)), 40}});
+  liveSpot(c, B.x(q[0] - B.gain), B.y(q[0]), B.y(q[0] - q[1]));
+  liveDb(c, a, q[1], B.L + B.S - 4, B.T + B.S - 6);
+}
+
 // ---- Gate
 struct GateBox : LevBox {
   double thr, hyst, floor, ratio;
@@ -255,6 +269,16 @@ void gateHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
   o.push_back(h);
 }
 
+// the engine tells {the level it listens to in dB, the lowest gain, whether it was open}: green while it lets the sound through
+bool gateTold(const std::vector<float>& r) { return r.size() >= 3 && r[0] > -79; }
+void gateMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  const GateBox B(V{a.d, a.s}, z);
+  const bool open = a.heard->rep(2) > .5;
+  const auto& q = falling(a, {{a.heard->rep(0), 60}, {open ? 0. : -dbOf(a.heard->rep(1, 1)), 400}});
+  liveSpot(c, B.x(q[0]), B.y(q[0]), B.y(q[0] - q[1]), open ? kTone : SK_ColorWHITE);
+  text(c, a, open ? "open" : fmt("%.0f dB", -q[1]), B.L + B.S - 4, B.T + B.S - 6, open ? kTone : kAmber, 9.5f, 2, true);
+}
+
 // ---- Glue Compressor
 struct GlueBox : LevBox {
   double thr, ratio, makeup, range;
@@ -290,58 +314,92 @@ void glueHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
   o.push_back(h);
 }
 
+// the engine tells {what it turns down in dB (0 or below), the peak in, the peak out}
+bool glueTold(const std::vector<float>& r) { return r.size() >= 3 && r[1] > kQuiet; }
+void glueMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  const GlueBox B(V{a.d, a.s}, z);
+  const auto& q = falling(a, {{dbOf(a.heard->rep(1)), 40}, {-a.heard->rep(0), 40}});
+  liveSpot(c, B.x(q[0]), B.y(q[0] + B.makeup), B.y(q[0] - q[1] + B.makeup));
+  liveDb(c, a, q[1], B.L + B.S - 4, B.T + B.S - 6);
+}
+
 // ================================================================================================= Drive
-// The bend every sample goes through: straight in the middle when the drive is low, flat at the ends when it is high.
+// One wave as it comes in (thin) and as it leaves (bold), bent by the engine's own curve with its own make-up (sat_curves.h):
+// the Drive makes its sides steeper, the Bias treats its halves differently, each Curve bends in its own way. What the engine
+// takes off again for the louder sound is not drawn. While sound passes the wave is as high as the sound is.
 struct DriveBox {
-  float L, T, S;
-  double drive, bias, k, b;
+  float L, R, T, B;
+  double drive, bias, gain, push, up;
+  int curve;
+  static constexpr double kRest = .5;  // the example's peak: -6 dB
   DriveBox(const V& v, SkSize z) {
-    S = std::min(z.width() - 20, z.height() - 22 - 16);
-    L = (z.width() - S) / 2; T = 22;
-    drive = v("drive", 30); bias = v("bias", 0);
-    k = 1 + drive / 100 * 9; b = bias / 100 * .5;
+    L = 10; R = z.width() - 10; T = 24; B = z.height() - 12;
+    drive = clampd(v("drive", 30), 0, 100); bias = clampd(v("bias", 0), -100, 100);
+    static const char* const N[10] = {"tube", "tape", "soft", "rational", "fuzz", "diode", "sine", "clip", "fold", "rectify"};
+    const std::string m = v.text("mode", "rational");
+    curve = 3;
+    for (int i = 0; i < 10; ++i) if (m == N[i]) curve = i;
+    gain = .05 + 1.5 * drive; push = 2 * bias / 100; up = fn_pic_al::sat::norm(curve, gain);
   }
-  float x(double in) const { return L + S * (float)((clampd(in, -1, 1) + 1) / 2); }
-  float y(double out) const { return T + S * (float)((1 - clampd(out, -1, 1)) / 2); }
-  double inAt(float px) const { return clampd((px - L) / S, 0, 1) * 2 - 1; }
-  double out(double in) const { return (std::tanh(k * (in + b)) - std::tanh(k * b)) / std::tanh(k); }
+  double out(double in) const { return (fn_pic_al::sat::fN(curve, gain * in + push) - fn_pic_al::sat::fN(curve, push)) * up; }
+  float x(double t) const { return L + (R - L) * (float)t; }  // t 0..1: one wave
+  float y(double v) const { return (T + B) / 2 - (B - T) / 2 * .92f * (float)clampd(v, -1.08, 1.08); }
+  double side() const {  // where the wave going up has come to seven tenths of its height
+    const double most = std::fabs(out(kRest));
+    for (int i = 1; i < 250; ++i) if (std::fabs(out(kRest * std::sin(i / 1000. * 6.283185307))) >= .7 * most) return i / 1000.;
+    return .125;
+  }
+  SkPath wave(double peak, bool bent) const {
+    SkPathBuilder p;
+    const int n = bent && curve == 8 ? 720 : 240;  // the Fold turns many times
+    for (int i = 0; i <= n; ++i) {
+      const double t = (double)i / n, in = peak * std::sin(t * 6.283185307);
+      if (i) p.lineTo(x(t), y(bent ? out(in) : in)); else p.moveTo(x(t), y(bent ? out(in) : in));
+    }
+    return p.detach();
+  }
 };
 
 void drivePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   V v{a.d, a.s};
-  DriveBox B(v, z);
-  const SkColor col = a.col;
-  c->drawRect(SkRect::MakeXYWH(B.L, B.T, B.S, B.S), stroke(white(.1f), 1));
-  vline(c, B.x(0), B.T, B.T + B.S, stroke(white(.06f), 1));
-  hline(c, B.y(0), B.L, B.L + B.S, stroke(white(.06f), 1));
-  c->drawLine(B.x(-1), B.y(-1), B.x(1), B.y(1), stroke(white(.16f), 1, true, 2, 3));  // no change
-  SkPathBuilder p;
-  for (int i = 0; i <= 120; ++i) {
-    const double in = -1 + i / 60.;
-    if (i) p.lineTo(B.x(in), B.y(B.out(in))); else p.moveTo(B.x(in), B.y(B.out(in)));
+  DriveBox W(v, z);
+  hline(c, W.y(0), W.L, W.R, stroke(white(.14f), 1));
+  for (double e : {-1., 1.}) hline(c, W.y(e), W.L, W.R, stroke(white(.08f), 1, true, 2, 3));  // full scale
+  if (!a.under) {
+    SkPathBuilder p(W.wave(DriveBox::kRest, true));
+    p.lineTo(W.R, W.y(0)).lineTo(W.L, W.y(0)).close();
+    c->drawPath(p.detach(), fill(withAlpha(a.col, .14f)));
+    c->drawPath(W.wave(DriveBox::kRest, false), stroke(white(.38f), 1));
+    c->drawPath(W.wave(DriveBox::kRest, true), stroke(a.col, 2));
+  } else {
+    c->drawPath(W.wave(DriveBox::kRest, true), stroke(withAlpha(a.col, .3f), 1));  // the example the grab points stand on
   }
-  c->save();
-  c->clipRect(SkRect::MakeXYWH(B.L, B.T, B.S, B.S));
-  c->drawPath(p.detach(), stroke(col, 2));
-  c->restore();
-  const float w = text(c, a, "Bend", B.L, 13, col, 9.5f, 0, true);
-  text(c, a, pct(B.drive) + (std::fabs(B.bias) > .5 ? fmt(" \xC2\xB7 bias %+.0f%%", B.bias) : std::string()), B.L + w + 6, 13, white(.5f), 9);
-  text(c, a, "in \xE2\x86\x92", B.L + B.S, B.T + B.S + 11, white(.32f), 8, 2);
+  std::string m = v.text("mode", "rational");
+  if (const ChoiceDef* q = a.d.choice("mode")) for (auto& [id, name] : q->opts) if (id == m) m = name;
+  const float w = text(c, a, "One wave", W.L, 13, a.col, 9.5f, 0, true);
+  text(c, a, m + " " + pct(W.drive), W.L + w + 6, 13, white(.5f), 9);
 }
 
 void driveHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
-  DriveBox B(v, z);
+  DriveBox W(v, z);
   const double dLo = lo(d, "drive", 0), dHi = hi(d, "drive", 100), bLo = lo(d, "bias", -100), bHi = hi(d, "bias", 100);
-  const double at = .35;  // a point on the rising part: lifting it is more drive
-  o.push_back(handle("drive", B.x(at), B.y(B.out(at)), d.color, "Drive " + pct(B.drive), {"drive"},
-                     [B, dLo, dHi](DeviceState& s, SkPoint, SkPoint by) { s.v["drive"] = clampd(B.drive - by.y() / B.S * 220, dLo, dHi); }));
-  // the middle of the bend: where the wave is treated the same up and down. Left and right moves it off centre
-  PicHandle h = handle("bias", B.x(-B.b), B.y(B.out(-B.b)), kSoft, fmt("Bias %+.0f%%", B.bias), {"bias"},
-                       [B, bLo, bHi](DeviceState& s, SkPoint p, SkPoint) { s.v["bias"] = clampd(-B.inAt(p.x()) / .5 * 100, bLo, bHi); });
+  const double at = W.side();  // on the wave's side: up or to the left makes it steeper
+  o.push_back(handle("drive", W.x(at), W.y(W.out(DriveBox::kRest * std::sin(at * 6.283185307))), d.color, "Drive " + pct(W.drive), {"drive"},
+                     [W, dLo, dHi](DeviceState& s, SkPoint, SkPoint by) { s.v["drive"] = clampd(W.drive - (by.y() + by.x()) / (W.B - W.T) * 160, dLo, dHi); }));
+  PicHandle h = handle("bias", W.x(.5 + W.bias / 100 * .2), W.y(0), kSoft, fmt("Bias %+.0f%%", W.bias), {"bias"},
+                       [W, bLo, bHi](DeviceState& s, SkPoint, SkPoint by) { s.v["bias"] = clampd(W.bias + by.x() / (W.R - W.L) / .2 * 100, bLo, bHi); });
   h.look = PicHandle::Ring;
   h.reach = 9;
   o.push_back(h);
+}
+// the engine tells {.., .., the peak of the sound that goes into the curve}: the wave at the height the sound has now
+bool driveTold(const std::vector<float>& r) { return r.size() >= 3 && r[2] > .001f; }
+void driveMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  const DriveBox W(V{a.d, a.s}, z);
+  const double peak = std::min(1.08, std::pow(10, falling(a, {{dbOf(a.heard->rep(2) / W.gain), 40}})[0] / 20));
+  c->drawPath(W.wave(peak, false), stroke(white(.45f), 1));
+  c->drawPath(W.wave(peak, true), stroke(a.col, 2));
 }
 
 // ================================================================================================= Chorus, Phaser
@@ -517,6 +575,22 @@ void deessHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicU
   o.push_back(h);
 }
 
+// the engine tells {what it turns down in dB (0 or below), the level of the band it listens to in dB}: the dip as deep as it is now
+bool deessTold(const std::vector<float>& r) { return r.size() >= 2 && r[1] > -90; }
+void deessMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  const DeessBox D(a.d, V{a.d, a.s}, z);
+  const double now = falling(a, {{-a.heard->rep(0), 60}})[0];
+  if (now < .05) return;
+  SkPathBuilder p;
+  for (int i = 0; i <= 80; ++i) {
+    const double hz = 1000 * std::pow(20., i / 80.);
+    const float X = D.x(hz), Y = D.y(-now * (D.split ? D.bell(hz) : 1));
+    if (i) p.lineTo(X, Y); else p.moveTo(X, Y);
+  }
+  area(c, p, D.L, D.R, D.y(0), fill(withAlpha(kAmber, .3f)), stroke(kAmber, 1.5f));
+  liveDb(c, a, now, D.R - 2, D.B - 6);
+}
+
 // ================================================================================================= Transient Shaper
 // One hit: its first spike (Attack) and what rings after it (Sustain), thin as it came in, bold as it goes out.
 struct TransBox {
@@ -609,6 +683,11 @@ void utilPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   c->drawPath(beam, fill(withAlpha(a.col, .22f)));
   c->drawPath(beam, stroke(a.col, 1.5f));
   c->restore();
+  if (const int low = std::atoi(v.text("bmf", "0").c_str()); low > 0 && !mono) {  // the bass stays one narrow beam
+    const SkPoint q = U.at(U.aim(), r * .45f);
+    c->drawLine(U.cx, U.by, q.x(), q.y(), stroke(kTone, 4));
+    text(c, a, fmt("mono below %d Hz", low), U.cx, U.by + 11, withAlpha(kTone, .9f), 8.5f, 1);
+  }
   const float w = text(c, a, "Beam", 10, 13, a.col, 9.5f, 0, true);
   text(c, a, fmt("%+.1f dB \xC2\xB7 ", U.gain) + (std::fabs(U.pan) < .005 ? std::string("centre") : fmt("%.0f%% %s", std::fabs(U.pan) * 100, U.pan < 0 ? "left" : "right")) + " \xC2\xB7 " + pct(U.width), 10 + w + 6, 13, white(.5f), 9);
 }
@@ -752,7 +831,7 @@ void mbandPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   for (int i = 0; i < M.n; ++i) {
     const float l = M.left(i) + 2, r = M.right(i) - 2, mid = (l + r) / 2, top = M.ty(M.t[i]);
     const SkColor col = M.col(i);
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l, M.T, r, M.B), 3, 3), fill(withAlpha(col, .05f)));
+    c->drawRRect(cornered(SkRect::MakeLTRB(l, M.T, r, M.B), 3), fill(withAlpha(col, .05f)));
     c->drawRect(SkRect::MakeLTRB(l, M.T, r, top), fill(withAlpha(col, .08f + .3f * (float)(1 - 1 / std::max(1., M.r[i])))));
     hline(c, top, l, r, stroke(col, 2));
     hline(c, M.gy(M.g[i]), mid + 3, mid + 21, stroke(white(.75f), 1.5f));
@@ -786,6 +865,24 @@ void mbandHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicU
 }
 
 // ---- Stereo Imager: four parts, each as wide as its box is tall (the thin line is 100 %, as it came in).
+// Multiband and OTT: the engine tells {each band's gain change in dB, each band's peak}. A bar for the sound at the band's left
+// edge; from the band's gain mark the way it is moved now, amber down and green up
+bool bandsTold(const std::vector<float>& r) { return r.size() >= 6 && std::max({r[3], r[4], r[5]}) > kQuiet; }
+template <class Box>
+void bandsMove(SkCanvas* c, const PicArgs& a, const Box& M, float markX) {
+  const Heard& h = *a.heard;
+  const auto& q = falling(a, {{dbOf(h.rep(3)), 40}, {dbOf(h.rep(4)), 40}, {dbOf(h.rep(5)), 40}});
+  for (int i = 0; i < M.n; ++i) {
+    const float l = M.left(i) + 4, mid = (M.left(i) + M.right(i)) / 2 + markX;
+    liveBar(c, l, M.B, M.B - (M.B - M.T) * (float)((clampd(q[(size_t)i], -60, 0) + 60) / 60), white(.85f));
+    const double by = h.rep((size_t)i);
+    const float y0 = M.gy(M.g[i]), y1 = std::clamp(M.gy(M.g[i] + by), M.T, M.B);
+    if (std::fabs(y1 - y0) < 1) continue;
+    c->drawRect(SkRect::MakeLTRB(mid - 4, std::min(y0, y1), mid + 4, std::max(y0, y1)), fill(withAlpha(by < 0 ? kAmber : kTone, .85f)));
+  }
+}
+void mbandMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) { bandsMove(c, a, MbandBox(V{a.d, a.s}, z), 12); }
+
 struct ImagerBox : Bands {
   double w[4];
   bool bmono;
@@ -812,8 +909,8 @@ void imagerPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   for (int i = 0; i < 4; ++i) {
     const float l = M.left(i) + 2, r = M.right(i) - 2, mid = (l + r) / 2, h = std::max(1.f, M.half(M.shown(i)));
     const SkColor col = M.col(i);
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l, M.T, r, M.B), 3, 3), fill(withAlpha(col, .04f)));
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l, M.cy() - h, r, M.cy() + h), 3, 3), fill(withAlpha(col, .3f)));
+    c->drawRRect(cornered(SkRect::MakeLTRB(l, M.T, r, M.B), 3), fill(withAlpha(col, .04f)));
+    c->drawRRect(cornered(SkRect::MakeLTRB(l, M.cy() - h, r, M.cy() + h), 3), fill(withAlpha(col, .3f)));
     hline(c, M.cy() - h, l, r, stroke(col, 2));
     hline(c, M.cy() + h, l, r, stroke(withAlpha(col, .6f), 1.5f));
     if (r - l > 40) text(c, a, nm[i], mid, M.T - 5, col, 9, 1, true);
@@ -858,12 +955,12 @@ void ottPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   static const char* nm[3] = {"Low", "Mid", "High"};
   const float k = (float)(M.depth / 100), top = M.topY(M.dn * k), bot = M.botY(M.up * k);
   const float w = text(c, a, "Squashed", M.L, 13, a.col, 9.5f, 0, true);
-  text(c, a, fmt("down %.0f%% \xC2\xB7 up %.0f%% \xC2\xB7 depth %.0f%%", M.dn, M.up, M.depth), M.L + w + 6, 13, white(.5f), 9);
+  text(c, a, fmt("down %.0f%% \xC2\xB7 up %.0f%%", M.dn * k, M.up * k), M.L + w + 6, 13, white(.5f), 9);
   for (int i = 0; i < 3; ++i) {
     const float l = M.left(i) + 2, r = M.right(i) - 2, mid = (l + r) / 2;
     const SkColor col = M.col(i);
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l, M.T, r, M.B), 3, 3), fill(withAlpha(col, .05f)));
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l, top, r, bot), 3, 3), fill(withAlpha(col, .28f)));
+    c->drawRRect(cornered(SkRect::MakeLTRB(l, M.T, r, M.B), 3), fill(withAlpha(col, .05f)));
+    c->drawRRect(cornered(SkRect::MakeLTRB(l, top, r, bot), 3), fill(withAlpha(col, .28f)));
     hline(c, M.gy(M.g[i]), mid - 10, mid + 10, stroke(white(.8f), 1.5f));
     if (r - l > 30) text(c, a, nm[i], mid, M.T - 5, col, 9, 1, true);
   }
@@ -890,8 +987,10 @@ void ottHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&
   }
 }
 
+void ottMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) { bandsMove(c, a, OttBox(V{a.d, a.s}, z), 0); }
+
 // ================================================================================================= Sidechain
-// The level over two beats: it drops on the beat by the Depth and comes back as fast as the Shape says.
+// The level over two pumps: it drops on the beat by the Depth and is back after the Shape's part of the note (dev_side.h's curve).
 struct SideBox {
   float L, R, T, B;
   double depth, shape, sLo, sHi;
@@ -900,8 +999,8 @@ struct SideBox {
     depth = v("depth", 80); shape = v("shape", 45);
     sLo = lo(d, "shape", 5); sHi = hi(d, "shape", 100);
   }
-  double back() const { return .15 + (shape - sLo) / std::max(1., sHi - sLo) * .7; }  // the part of a beat until it is back
-  double level(double ph) const { return 1 - depth / 100 * (1 - std::pow(std::min(1., ph / back()), .6)); }
+  double back() const { return clampd(shape / 100, .05, 1); }  // the part of a pump until it is back
+  double level(double ph) const { const double u = ph < back() ? 1 - ph / back() : 0; return 1 - depth / 100 * u * u; }
   float x(double beats) const { return L + (R - L) * (float)(beats / 2); }
   float y(double lv) const { return B - (B - T) * .94f * (float)clampd(lv, 0, 1); }
 };
@@ -930,10 +1029,20 @@ void sideHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
   o.push_back(handle("depth", S.x(0) + 4, S.y(1 - S.depth / 100), d.color, "Depth " + pct(S.depth), {"depth"},
                      [S, dLo, dHi](DeviceState& s, SkPoint p, SkPoint) { s.v["depth"] = clampd((1 - (S.B - p.y()) / ((S.B - S.T) * .94f)) * 100, dLo, dHi); }));
   PicHandle h = handle("shape", S.x(S.back()), S.y(1), kSoft, "Shape " + pct(S.shape) + ": back after this part of the beat", {"shape"},
-                       [S](DeviceState& s, SkPoint p, SkPoint) { s.v["shape"] = clampd(S.sLo + ((p.x() - S.L) / (S.R - S.L) * 2 - .15) / .7 * (S.sHi - S.sLo), S.sLo, S.sHi); });
+                       [S](DeviceState& s, SkPoint p, SkPoint) { s.v["shape"] = clampd((p.x() - S.L) / (S.R - S.L) * 200, S.sLo, S.sHi); });
   h.look = PicHandle::Ring;
   h.reach = 9;
   o.push_back(h);
+}
+
+// the engine tells the lowest gain of the last moment: that place on the way back up of the first pump
+bool sideTold(const std::vector<float>& r) { return !r.empty() && r[0] < .995f; }
+void sideMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  const SideBox S(a.d, V{a.d, a.s}, z);
+  const double gone = 1 - clampd(a.heard->rep(0, 1), 0, 1), depth = std::max(.01, S.depth / 100);
+  const double ph = gone < .005 ? 1 : S.back() * (1 - std::sqrt(clampd(gone / depth, 0, 1)));
+  liveSpot(c, S.x(ph), S.y(1), S.y(1 - gone));
+  liveDb(c, a, -dbOf(1 - gone), S.R - 2, S.B - 6);
 }
 
 // ================================================================================================= Frequency Shifter
@@ -1114,6 +1223,20 @@ void resHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&
   o.push_back(h);
 }
 
+// the engine tells {the peak pressed most, all of them on average} in dB: how far down they are pressed now, the smooth line = by
+// the most that Max allows
+bool resTold(const std::vector<float>& r) { return r.size() >= 2 && r[0] < -.1f; }
+void resMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  const V v{a.d, a.s};
+  const ResBox M(a.d, v, z);
+  const double now = falling(a, {{-a.heard->rep(0), 40}})[0];
+  if (now < .1) return;
+  const float top = M.y(.98), y = top + (M.y(ResBox::smooth(1000)) - top) * (float)clampd(now / std::max(1., v("max", 18)), 0, 1);
+  c->drawRect(SkRect::MakeLTRB(M.x(M.lo_), top, M.x(M.hi_), y), fill(withAlpha(kAmber, .16f)));
+  hline(c, y, M.x(M.lo_), M.x(M.hi_), stroke(kAmber, 2));
+  liveDb(c, a, now, M.x(M.hi_) - 4, M.B - 6);
+}
+
 // ================================================================================================= Tape Stop
 // The tape's speed over time once it is switched on: it falls to a stop within the Stop time (dev_modulation.h: the
 // square of what is left). The other effects of this device have no time to set, so they show their speed only.
@@ -1224,7 +1347,7 @@ void bouncePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     vline(c, M.x(s), M.T, M.B + 3, stroke(white(.05f), 1));
     text(c, a, msText(s), M.x(s) + 2, z.height() - 6, white(.24f), 8);
   }
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(M.L - 1, M.y(1), M.L + 3, M.B), 2, 2), fill(white(.85f)));  // the sound itself
+  c->drawRRect(cornered(SkRect::MakeLTRB(M.L - 1, M.y(1), M.L + 3, M.B), 2), fill(white(.85f)));  // the sound itself
   hline(c, M.pC, M.L, M.R, stroke(white(.08f), 1));  // under it: where each bounce stands, left above the line, right below
   text(c, a, "L", M.R - 1, M.pC - 3, white(.24f), 7, 2);
   text(c, a, "R", M.R - 1, M.pC + 9, white(.24f), 7, 2);
@@ -1288,7 +1411,7 @@ void blurPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     vline(c, M.x(s), M.T, M.B + 3, stroke(white(.05f), 1));
     text(c, a, msText(s), M.x(s) + 2, M.B + 11, white(.24f), 8);
   }
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(M.L - 1, M.y(1), M.L + 3, M.B), 2, 2), fill(white(.85f)));
+  c->drawRRect(cornered(SkRect::MakeLTRB(M.L - 1, M.y(1), M.L + 3, M.B), 2), fill(white(.85f)));
   auto bar = [&](double s, double lv, float half, float al) {
     if (s > M.win || lv < .01) return;
     c->drawRect(SkRect::MakeLTRB(M.x(s) - half, M.y(lv), M.x(s) + half, M.B), fill(withAlpha(a.col, al)));
@@ -1426,9 +1549,15 @@ struct TuneBox {
   double at(double t) const { return out[(int)std::lround(clampd(t, 0, kLen) / kLen * kN)]; }
 };
 
+void tuneTitle(SkCanvas* c, const PicArgs& a, const TuneBox& M) {
+  const float w = text(c, a, "In tune", M.L, 13, a.col, 9.5f, 0, true);
+  text(c, a, pct(M.amount) + " \xC2\xB7 within " + msText(M.speed / 1000), M.L + w + 6, 13, white(.5f), 9);
+}
+
 void tunePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   V v{a.d, a.s};
   TuneBox M(a.d, v, z);
+  if (a.under) { tuneTitle(c, a, M); return; }  // a voice is heard: it takes the example's place
   for (int n = 59; n <= 64; ++n) {
     const bool on = M.notes.in(n);
     hline(c, M.y(n + M.tune / 100), M.L + (on ? 15 : 0), M.R, stroke(white(on ? .17f : .04f), 1));
@@ -1442,8 +1571,7 @@ void tunePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   }
   c->drawPath(was.detach(), stroke(white(.32f), 1));
   c->drawPath(now.detach(), stroke(a.col, 2));
-  const float w = text(c, a, "In tune", M.L, 13, a.col, 9.5f, 0, true);
-  text(c, a, pct(M.amount) + " \xC2\xB7 within " + msText(M.speed / 1000), M.L + w + 6, 13, white(.5f), 9);
+  tuneTitle(c, a, M);
 }
 
 void tuneHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
@@ -1458,6 +1586,50 @@ void tuneHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
   h.look = PicHandle::Ring;
   h.reach = 9;
   o.push_back(h);
+}
+
+// the engine tells {the pitch it hears in Hz (0 = none), the note it goes to, how much higher it plays it}: the last three seconds,
+// the voice thin and what comes out bold, over the notes of the scale. The rows follow the voice.
+bool tuneTold(const std::vector<float>& r) { return r.size() >= 3 && r[0] > 20; }
+void tuneMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  struct At { double t, sung, out; };
+  struct Voice { std::vector<At> q; double mid = 0; };
+  const TuneBox M(a.d, V{a.d, a.s}, z);
+  if (!a.heard->kept) a.heard->kept = std::make_shared<Voice>();
+  Voice& W = *std::static_pointer_cast<Voice>(a.heard->kept);
+  const double now = a.heard->now, hz = a.heard->rep(0), kShown = 3, kHalf = 2.9;
+  const double dt = W.q.empty() ? 0 : now - W.q.back().t;
+  if (W.q.empty() || dt > 0) {
+    const double sung = hz > 20 ? 69 + 12 * std::log2(hz / 440) : 0;
+    W.q.push_back({now, sung, sung > 0 ? sung + 12 * std::log2(clampd(a.heard->rep(2, 1), .25, 4)) : 0});
+    if (sung > 0) W.mid = W.mid <= 0 ? sung : W.mid + (sung - W.mid) * (std::fabs(sung - W.mid) > 2 ? 1 - std::exp(-dt / .12) : 0);
+  }
+  while (!W.q.empty() && W.q.front().t < now - kShown) W.q.erase(W.q.begin());
+  auto y = [&](double st) { return M.B - (M.B - M.T) * (float)((st - W.mid + kHalf) / (2 * kHalf)); };
+  auto x = [&](double t) { return M.R - (M.R - M.L - 24) * (float)((now - t) / kShown); };
+  for (int n = (int)std::ceil(W.mid - kHalf); n <= W.mid + kHalf; ++n) {
+    const float Y = y(n + M.tune / 100);
+    if (Y < M.T || Y > M.B) continue;
+    const bool on = M.notes.in(n);
+    hline(c, Y, M.L + (on ? 21 : 0), M.R, stroke(white(on ? .17f : .04f), 1));
+    if (on) text(c, a, noteName(n), M.L, Y + 3, white(.4f), 8);
+  }
+  c->save();
+  c->clipRect(SkRect::MakeLTRB(M.L + 22, M.T, M.R + 4, M.B));
+  auto line = [&](auto&& of) {
+    SkPathBuilder p;
+    bool down = false;
+    for (const At& q : W.q) {
+      if (q.sung <= 0) { down = false; continue; }
+      if (down) p.lineTo(x(q.t), y(of(q))); else p.moveTo(x(q.t), y(of(q)));
+      down = true;
+    }
+    return p.detach();
+  };
+  c->drawPath(line([](const At& q) { return q.sung; }), stroke(white(.5f), 1.2f));
+  c->drawPath(line([](const At& q) { return q.out; }), stroke(a.col, 2));
+  if (W.q.back().sung > 0) c->drawCircle(M.R, y(W.q.back().out), 3, fill(SK_ColorWHITE));
+  c->restore();
 }
 
 // ================================================================================================= Vocoder
@@ -1492,6 +1664,9 @@ void vocPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     text(c, a, hz < 1000 ? "100" : hz < 10000 ? "1k" : "10k", M.x(hz) + 2, M.B + 11, white(.24f), 8);
   }
   hline(c, M.B, M.L, M.R, stroke(white(.12f), 1));
+  const float w = text(c, a, "Bands", M.L, 13, a.col, 9.5f, 0, true);
+  text(c, a, fmt("%d \xC2\xB7 moved %+.0f", M.nb, M.formant), M.L + w + 6, 13, white(.5f), 9);
+  if (a.under) return;  // a voice is heard: its own bands take the example's place
   const double wd = M.wide();
   for (int i = 0; i < M.nb; ++i) {
     const double mid = M.moved(i), lv = throat(M.fc(i));
@@ -1510,8 +1685,6 @@ void vocPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     if (i) was.lineTo(M.x(hz), M.y(throat(hz))); else was.moveTo(M.x(hz), M.y(throat(hz)));
   }
   c->drawPath(was.detach(), stroke(white(.32f), 1));
-  const float w = text(c, a, "Bands", M.L, 13, a.col, 9.5f, 0, true);
-  text(c, a, fmt("%d \xC2\xB7 moved %+.0f", M.nb, M.formant), M.L + w + 6, 13, white(.5f), 9);
 }
 
 void vocHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
@@ -1525,6 +1698,24 @@ void vocHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&
   h.look = PicHandle::Ring;
   h.reach = 8;
   o.push_back(h);
+}
+
+// the engine tells how loud the voice is in each band: bars where the bands play
+bool vocTold(const std::vector<float>& r) { return r.size() >= 4 && *std::max_element(r.begin(), r.end()) > kQuiet / 3; }
+void vocMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  const VocBox M(a.d, V{a.d, a.s}, z);
+  const int n = std::min(M.nb, (int)a.heard->report.size());
+  std::vector<Drop> x;
+  for (int i = 0; i < n; ++i) x.push_back({dbOf(a.heard->rep((size_t)i) * 3.2), 60});  // 3.2: the engine's own lift
+  const auto& q = falling(a, x);
+  const float half = std::max(1.5f, (M.x(M.moved(1)) - M.x(M.moved(0))) * .36f);
+  for (int i = 0; i < n; ++i) {
+    const float X = M.x(M.moved(i)), Y = M.y((q[(size_t)i] + 60) / 60);
+    const float l = std::max(X - half, M.L), r = std::min(X + half, M.R);  // Formant can move a band out of the picture
+    if (Y >= M.B - .5f || l >= r) continue;
+    c->drawRect(SkRect::MakeLTRB(l, Y, r, M.B), fill(withAlpha(a.col, .5f)));
+    c->drawRect(SkRect::MakeLTRB(l, Y, r, Y + 2), fill(a.col));
+  }
 }
 
 // ================================================================================================= Drum Bus
@@ -1596,6 +1787,28 @@ void busHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&
   l.look = PicHandle::Line;
   l.y1 = M.T;
   o.push_back(l);
+}
+
+// the engine tells {the peaks in and out, the Boom's peak, how far the Transients went down and up in dB, what the compressor takes
+// in dB (0 or below)}: the Boom's hill lights up as it rings, at the left the sound in and out
+bool busTold(const std::vector<float>& r) { return r.size() >= 6 && std::max(r[0], r[2]) > kQuiet; }
+void busMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  const BusBox M(a.d, V{a.d, a.s}, z);
+  const Heard& h = *a.heard;
+  const auto& q = falling(a, {{dbOf(h.rep(0)), 40}, {dbOf(h.rep(1)), 40}, {dbOf(h.rep(2)), 60}, {-h.rep(5), 40}});
+  const float ring = (float)clampd((q[2] + 48) / 42, 0, 1);
+  if (ring > .02f && M.boom > .5) {
+    SkPathBuilder p;
+    for (int i = 0; i <= 40; ++i) {
+      const double hz = M.freq * std::pow(2., (i / 40. - .5) * 1.6);
+      if (i) p.lineTo(M.x(hz), M.y(M.top(hz))); else p.moveTo(M.x(hz), M.y(M.top(hz)));
+    }
+    area(c, p, M.x(M.freq * std::pow(2., -.8)), M.x(M.freq * std::pow(2., .8)), M.B, fill(withAlpha(a.col, .65f * ring)), stroke(white(.9f * ring), 2));
+  }
+  auto y = [&](double db) { return M.B - (M.B - M.T) * (float)((clampd(db, -60, 6) + 60) / 66); };
+  liveBar(c, M.L, M.B, y(q[0]), white(.45f));
+  liveBar(c, M.L + 4, M.B, y(q[1]), SK_ColorWHITE);
+  liveDb(c, a, q[3], M.R - 2, M.B - 6);
 }
 
 // ================================================================================================= Prism
@@ -2402,6 +2615,23 @@ void moreFxPics(std::map<std::string, InstPic>& o) {
   add("vocoder", 236, vocPaint, vocHandles);
   add("dbus", 236, busPaint, busHandles);
   add("prism", 236, prismPaint, prismHandles);
+  // what they show while sound passes (live_kit.h)
+  auto shows = [&](const char* type, bool (*told)(const std::vector<float>&), void (*move)(SkCanvas*, SkSize, const PicArgs&, const PicUi&)) {
+    o[type].told = told;
+    o[type].move = move;
+  };
+  shows("limit", limTold, limMove);
+  shows("gate", gateTold, gateMove);
+  shows("glue", glueTold, glueMove);
+  shows("drive", driveTold, driveMove);
+  shows("deess", deessTold, deessMove);
+  shows("mband", bandsTold, mbandMove);
+  shows("ott", bandsTold, ottMove);
+  shows("side", sideTold, sideMove);
+  shows("reson", resTold, resMove);
+  shows("pcorr", tuneTold, tuneMove);
+  shows("vocoder", vocTold, vocMove);
+  shows("dbus", busTold, busMove);
   InstPic curve{236, shapePaint, shapeHandles};  // an editor: a press beside a point takes nothing along
   curve.twice = shapeTwice;
   curve.tap = stripTap;

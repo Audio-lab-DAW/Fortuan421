@@ -515,7 +515,7 @@ inline bool pack(const Value& song, const Value& view, const Song* old, const Sa
     if (haveOld) { std::string it, e3; if (oz.get("info.json", 16384, it, e3)) json::read(it, infoV, e3, fileJson()); }
     if (!infoV.isObj()) infoV = emptyObj();
     infoV = objWith(infoV, kName, Value::str(info.name));
-    infoV = objWith(infoV, key("bpm"), Value::num(std::round(song.get("bpm").num() * 100) / 100));
+    infoV = objWith(infoV, key("bpm"), Value::num(std::round(song.get("bpm").num() * 1000) / 1000));
     infoV = objWith(infoV, kTracks, Value::num((double)tracks.size()));
     infoV = objWith(infoV, key("saved"), Value::str(isoTime(now)));
     infoV = objWith(infoV, key("app"), Value::str("Fortuan " + info.version));

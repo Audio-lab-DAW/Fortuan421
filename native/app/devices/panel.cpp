@@ -43,6 +43,7 @@
 #include "include/utils/SkParsePath.h"
 #include "modules/skparagraph/include/Paragraph.h"
 #include "song/engine.h"
+#include "core/ui/flat.h"
 #include "core/ui/win_tab.h"
 #include "yoga/Yoga.h"
 
@@ -90,9 +91,9 @@ void IconButton::paint(SkCanvas* c, const Ctx& x) {
     SkPaint bg;
     bg.setAntiAlias(true);
     bg.setColor(withAlpha(x.th.ink, fDown ? 0.16f : 0.08f));
-    if (!disc) c->drawRRect(SkRRect::MakeRectXY(b, 3, 3), bg);
+    if (!disc || x.th.flat) c->drawRRect(cornered(b, 3), bg);
   }
-  if (disc) {  // the web rail's round buttons: a dark face with a hairline, lighter on hover
+  if (disc && !x.th.flat) {  // the web rail's round buttons: a dark face with a hairline, lighter on hover (the flat look: the sign alone)
     SkPaint f;
     f.setAntiAlias(true);
     f.setColor(fDown ? pageC(0xff3a3d47) : hovered() ? pageC(0xff33363f) : pageC(0xff272930));
@@ -117,7 +118,7 @@ void IconButton::paint(SkCanvas* c, const Ctx& x) {
       a.addArc(r, -60, 300);
       c->drawPath(a.detach(), p);
       c->drawLine(r.centerX(), r.top() - 1, r.centerX(), r.centerY(), p);
-      if (on && lit) {
+      if (on && lit && !x.th.flat) {
         SkPaint g;
         g.setAntiAlias(true);
         g.setColor(withAlpha(lit, 0.25f));
@@ -331,34 +332,48 @@ void PictureView::runs(double beat) {
   animate();
 }
 
+void PictureView::told(const std::vector<float>& report) {
+  if (!moves() || !fInst->told || !window()) return;
+  if (!fInst->told(report)) {  // nothing to show any more: Moving ends by itself, and shows that until then
+    if (fMove.on) fMove.notes.report = report;
+    return;
+  }
+  static const std::vector<NoteIn> begin{{60, 1}}, none;
+  if (!fMove.feed(fMove.on ? none : begin, 1, false, &report, now())) return;
+  fStill.stale = true;
+  animate();
+}
+
 void PictureView::paint(SkCanvas* c, const Ctx& x) {
   PicArgs args{fD, fS, fD.color, x.th, false, voice ? voice() : nullptr, &x.text, fEq.get(), fDuck.get()};
+  fUi.mic = args.voice && args.voice->on;
   args.from = from.c_str();
   if (fInst) {
-    SkRRect rr = SkRRect::MakeRectXY(bounds(), 6, 6);
+    const SkColor ground = wellGround(0xff07080c);
+    SkRRect rr = x.th.flat ? SkRRect::MakeRect(bounds()) : SkRRect::MakeRectXY(bounds(), 6, 6);  // flat: it lies in the panel's well (DevicePanel::paint)
     c->save();
-    c->clipRRect(rr, true);
-    c->drawColor(0xff07080c);
+    c->clipRRect(rr, !x.th.flat);
+    c->drawColor(ground);
     const SkSize z = SkSize::Make(bounds().width(), bounds().height());
     if (fInst->live) {  // a measuring device: its scales stand still, the values move
       args.gauge = gauges().find(fS.id);
       args.under = true;
-      fStill.draw(c, z, x.th.id, [&](SkCanvas* q) { q->drawColor(0xff07080c); fInst->paint(q, z, args, fUi); });
+      fStill.draw(c, z, x.th.id, [&](SkCanvas* q) { q->drawColor(ground); fInst->paint(q, z, args, fUi); });
       fInst->live(c, z, args, fUi);
       ++movePaints;
     } else if (fInst->over && fDuck && fDuck->live(now())) {
       args.under = true;
-      fStill.draw(c, z, x.th.id, [&](SkCanvas* q) { q->drawColor(0xff07080c); fInst->paint(q, z, args, fUi); });
+      fStill.draw(c, z, x.th.id, [&](SkCanvas* q) { q->drawColor(ground); fInst->paint(q, z, args, fUi); });
       fInst->over(c, z, args, fUi);
       ++movePaints;
     } else if (fMove.on) {
       args.under = true;
-      fStill.draw(c, z, x.th.id, [&](SkCanvas* q) { q->drawColor(0xff07080c); fInst->paint(q, z, args, fUi); });
+      fStill.draw(c, z, x.th.id, [&](SkCanvas* q) { q->drawColor(ground); fInst->paint(q, z, args, fUi); });
       args.heard = &fMove.notes;
       fInst->move(c, z, args, fUi);
       ++movePaints;
     } else if (fPlace >= 0) {  // the song's place moves over it
-      fStill.draw(c, z, x.th.id, [&](SkCanvas* q) { q->drawColor(0xff07080c); fInst->paint(q, z, args, fUi); });
+      fStill.draw(c, z, x.th.id, [&](SkCanvas* q) { q->drawColor(ground); fInst->paint(q, z, args, fUi); });
       fInst->head(c, z, args, fPlace);
       ++movePaints;
     } else {
@@ -367,7 +382,7 @@ void PictureView::paint(SkCanvas* c, const Ctx& x) {
     }
     paintHandles(c, z, args, handles(), fHot, fDrag);
     c->restore();
-    c->drawRRect(rr, line(0x8c000000, 1));
+    if (!x.th.flat) c->drawRRect(rr, line(0x8c000000, 1));
     return;
   }
   if (fD.type == "grid" && fD.inst) return;  // the patch lies over it (GridView)
@@ -715,20 +730,20 @@ class PlugDoor : public View {
     const bool open = fOpen && fOpen();
     SkPaint p;
     p.setAntiAlias(true);
-    if (fDown) { p.setColor(withAlpha(SK_ColorBLACK, 0.28f)); c->drawRRect(SkRRect::MakeRectXY(b, 6, 6), p); }  // pressed in
-    else if (hovered()) { p.setColor(withAlpha(SK_ColorWHITE, 0.07f)); c->drawRRect(SkRRect::MakeRectXY(b, 6, 6), p); }
+    if (fDown) { p.setColor(withAlpha(SK_ColorBLACK, 0.28f)); c->drawRRect(cornered(b, 6), p); }  // pressed in
+    else if (hovered()) { p.setColor(withAlpha(SK_ColorWHITE, 0.07f)); c->drawRRect(cornered(b, 6), p); }
     if (open || hovered()) {
       p.setStyle(SkPaint::kStroke_Style);
       p.setStrokeWidth(open ? 1.5f : 1);
       p.setColor(withAlpha(open ? x.th.accent : x.th.ink, open ? 0.95f : 0.35f));
-      c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 6, 6), p);
+      c->drawRRect(cornered(b.makeInset(0.5f, 0.5f), 6), p);
     }
     if (!hovered() && !open) return;
     // the sign: a small window, with an arrow out of it while it is closed
     const SkRect s = SkRect::MakeXYWH(b.right() - 21, b.top() + 5, 16, 16);
     p.setStyle(SkPaint::kFill_Style);
     p.setColor(withAlpha(SK_ColorBLACK, 0.55f));
-    c->drawRRect(SkRRect::MakeRectXY(s, 8, 8), p);
+    c->drawRRect(cornered(s, x.th.flat ? 4 : 8), p);
     p.setStyle(SkPaint::kStroke_Style);
     p.setStrokeWidth(1.2f);
     p.setStrokeCap(SkPaint::kRound_Cap);
@@ -752,6 +767,11 @@ DevicePanel::DevicePanel(const DeviceDef& d, DeviceState s, DeviceHost* host) : 
   build();
 }
 
+namespace {
+constexpr float kRailW = 28;  // the side rail with the name
+constexpr float kPad = 6;  // around and between the picture and the parameter card
+}  // namespace
+
 void DevicePanel::paint(SkCanvas* c, const Ctx& x) {
   // task WLP: the web device frame: a dark body, rounded 10, a hairline edge (the rail paints its own colour tint)
   // the flat look: a panel like every other, the theme's panel grey with one thin line (cardBody, cardEdge, cardCorner)
@@ -762,6 +782,12 @@ void DevicePanel::paint(SkCanvas* c, const Ctx& x) {
   p.setAntiAlias(true);
   p.setColor(cardBody(pageC(0xff0c0d11)));
   c->drawRRect(rr, p);
+  // the picture is one well from the rail to the controls, over the whole height; the controls stand on the panel itself
+  if (x.th.flat && fPic && !fPic->hidden()) {
+    const SkRect at = fPic->frame().makeOffset(fBody->frame().left(), fBody->frame().top()).makeOutset(kPad, 0);
+    p.setColor(withAlpha(x.th.display, fPic->alpha));
+    c->drawRect(SkRect::MakeLTRB(std::max(at.left(), kRailW), 1, std::min(fBig ? b.right() - 1 : at.right(), b.right() - 1), fBig ? at.bottom() + kPad : b.bottom() - 1), p);
+  }
   c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), rad, rad), line(cardEdge(withAlpha(pageC(SK_ColorWHITE), fS.on ? 0.1f : 0.06f)), 1));
 }
 
@@ -820,13 +846,15 @@ class DeviceRail : public View {
     SkRect b = bounds();
     SkPaint p;
     p.setAntiAlias(true);
-    p.setColor(mix(fCol, pageC(0xff1b1d24), 0.09f));
-    c->save();
-    c->clipRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(0, 0, b.right() + 12, b.bottom()), 10, 10), true);
-    c->drawRect(b, p);
-    c->restore();
-    p.setColor(withAlpha(pageC(SK_ColorWHITE), 0.07f));
-    c->drawRect(SkRect::MakeXYWH(b.right() - 1, 0, 1, b.height()), p);
+    if (!x.th.flat) {  // the flat look: the panel's own grey, the device's colour stays on its controls and its picture
+      p.setColor(mix(fCol, pageC(0xff1b1d24), 0.09f));
+      c->save();
+      c->clipRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(0, 0, b.right() + 12, b.bottom()), 10, 10), true);
+      c->drawRect(b, p);
+      c->restore();
+    }
+    p.setColor(boxEdge(withAlpha(pageC(SK_ColorWHITE), 0.07f)));
+    c->drawRect(SkRect::MakeXYWH(b.right() - 1, x.th.flat ? 1 : 0, 1, b.height() - (x.th.flat ? 2 : 0)), p);
     // the free room: the grow spacer between the top and the bottom buttons
     if (!room) return;
     SkRect fr = room->frame();
@@ -857,8 +885,6 @@ class DeviceRail : public View {
   const bool* fOn;
 };
 
-constexpr float kRailW = 28;  // the side rail with the name
-constexpr float kPad = 6;  // around and between the picture and the parameter card
 
 // the parameter side's card (the page's .dvface: a lighter rounded face with a hairline)
 // the title over a designed group: a short line in the device's colour and the name, so the eye finds the groups first.
@@ -874,13 +900,13 @@ class GroupTitle : public View {
     SkPaint p;
     p.setAntiAlias(true);
     p.setColor(withAlpha(pageC(fCol), 0.9f));
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(1, 2.5f, 3, 6), 1.5f, 1.5f), p);
+    if (!x.th.flat) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(1, 2.5f, 3, 6), 1.5f, 1.5f), p);  // the flat look: the name alone
     SkFont f = x.text.inter(600, x.th.fs1);
     if (const float w = utf8::width(f, fName), room = bounds().width() - 8; w > room && w > 0) f.setSize(std::max(8.f, x.th.fs1 * room / w));  // a long name in a narrow group
     SkPaint t;
     t.setAntiAlias(true);
     t.setColor(x.th.lab);
-    utf8::draw(c, fName, 8, 9.5f, f, t);
+    utf8::draw(c, fName, x.th.flat ? 1 : 8, 9.5f, f, t);
   }
   bool hitSelf(SkPoint) const override { return false; }
   std::string describe() const override { return "group " + fName; }
@@ -892,7 +918,8 @@ class GroupTitle : public View {
 
 class ParamCard : public View {
  public:
-  void paint(SkCanvas* c, const Ctx&) override {
+  void paint(SkCanvas* c, const Ctx& x) override {
+    if (x.th.flat) return;  // no box in the box: the controls stand on the device's panel
     SkRect b = bounds();
     SkPaint p;
     p.setAntiAlias(true);
@@ -905,7 +932,8 @@ class ParamCard : public View {
 // the preset group (‹ name ›) on its own dark pill
 class PresetPill : public View {
  public:
-  void paint(SkCanvas* c, const Ctx&) override {
+  void paint(SkCanvas* c, const Ctx& x) override {
+    if (x.th.flat) return;
     SkRect b = bounds();
     SkPaint p;
     p.setAntiAlias(true);
@@ -1640,7 +1668,7 @@ void DevicePanel::build() {
   fPic->onTools = [this](SkPoint at) { toolsMenu(at); };
   fPic->onHold = [this](const std::string& k, int phase) { if (fHost && fHost->touch) fHost->touch(fS, k, phase); };
   fPic->onHear = [this](int pitch, bool on) { if (fHost && fHost->hear) fHost->hear(fS.pad >= 0 ? 36 + fS.pad : pitch, on); };
-  if (fD.inst && hearsVoice(fD.type)) fPic->voice = [this] { return voiceNow(); };
+  if ((fD.inst && hearsVoice(fD.type)) || fD.type == "sing") fPic->voice = [this] { return voiceNow(); };
   fPic->onPad = [this](int pad, bool mute, int clicks) {
     if (mute) {
       pads::setMuted(fS, pad, !pads::muted(fS, pad));
@@ -1710,7 +1738,7 @@ void DevicePanel::build() {
   fTabsBar->row().gap(2).shrink(0);
   if (fPic->inst() && fPic->inst()->pen) buildPen(topRow);
   if (fPic->inst() && fPic->inst()->pads) buildPads(topRow);
-  if (fD.inst && fD.type == "vxsyn") buildVoice(topRow);
+  if (fD.type == "vxsyn" || fD.type == "sing") buildVoice(topRow);
   if (fD.inst && fD.type == "vxkit") {
     View* row = fHeadExtra = side->add<View>();
     row->row().gap(4).alignItems(1).shrink(0);
@@ -2252,15 +2280,16 @@ class DevicePanel::MicLevel : public View {
   }
   void paint(SkCanvas* c, const Ctx&) override {
     const SkRect r = bounds();
+    const float k = flatCorner(2);
     SkPaint p;
     p.setAntiAlias(true);
-    p.setColor(0xff0a0b0e);
-    c->drawRoundRect(r, 3, 3, p);
+    p.setColor(wellGround(0xff0a0b0e));
+    c->drawRoundRect(r, flatLook() ? k : 3, flatLook() ? k : 3, p);
     if (fV <= 0) return;
     c->save();
     c->clipRect(SkRect::MakeWH(r.width() * fV, r.height()));
     p.setColor(fV > .94f ? 0xffff5a50 : fV > .8f ? 0xfff5c84c : 0xff3ecf8e);
-    c->drawRoundRect(r, 3, 3, p);
+    c->drawRoundRect(r, flatLook() ? k : 3, flatLook() ? k : 3, p);
     c->restore();
   }
   std::string describe() const override { return "microphone level"; }
@@ -2288,6 +2317,10 @@ Button* DevicePanel::voiceButton(VoiceAsk what) const {
 }
 
 void DevicePanel::buildVoice(View* row) {
+  if (fD.type == "sing") {
+    addVoice(row, VoiceAsk::Listen, "Listen", "Turn the microphone on and play this track's instrument with your voice, or by beatboxing with Mode at Drums. The input comes from Settings > Audio. Use headphones");
+    return;
+  }
   if (fD.type == "vxsyn") {
     addVoice(row, VoiceAsk::Listen, "Listen", "Turn the microphone on and play the synth with your voice. The input comes from Settings > Audio. Use headphones");
     return;
@@ -2727,6 +2760,7 @@ void DevicePanel::sync() {
   for (auto& [k, d] : fDials) pale(d, k);
   for (auto& [k, s] : fSliders) pale(s, k);
   for (auto& [k, b] : fChoices) pale(b, k);
+  for (auto& [k, b] : fStrips) pale(b, k);
   if (DuckGraph* g = fPic->duck(); g && fHost && fHost->trackLook) {
     auto [own, col] = fHost->trackLook("");
     g->own = {own, col};
@@ -3008,7 +3042,7 @@ void ChainPlus::paint(SkCanvas* c, const Ctx& x) {
     return;
   }
   // the card grows out of the seam, to the height of the devices, 3 points of air to them; two kinds = two cards
-  const float w = b.width() - 6, h = b.height() * (0.62f + 0.38f * e), r = std::min(10.f, w / 2);
+  const float w = b.width() - 6, h = b.height() * (0.62f + 0.38f * e), r = std::min(cardCorner(10), w / 2);
   const int n = fBoth && !fCol ? 2 : 1;
   for (int i = 0; i < n; ++i) {
     const bool lit = (n == 2 && fPart == i && hovered()) || (fHeld && i == std::min(fHeldPart, n - 1));
@@ -3257,17 +3291,19 @@ void FloatWindow::paint(SkCanvas* c, const Ctx& x) {
   SkRect b = bounds();
   SkPaint p;
   p.setAntiAlias(true);
+  const float rad = winCorner(12);
   p.setColor(SkColorSetARGB(80, 0, 0, 0));
-  c->drawRRect(SkRRect::MakeRectXY(b.makeOffset(0, 3).makeOutset(2, 2), 13, 13), p);
-  p.setColor(0xff1b1d24);
-  c->drawRRect(SkRRect::MakeRectXY(b, 12, 12), p);
+  if (!x.th.flat) c->drawRRect(SkRRect::MakeRectXY(b.makeOffset(0, 3).makeOutset(2, 2), 13, 13), p);
+  p.setColor(winBody(0xff1b1d24));
+  c->drawRRect(SkRRect::MakeRectXY(b, rad, rad), p);
   const SkRect t = fTrack->frame(), h = fTrack->parent()->frame();
   p.setColor(fCol);
   c->drawCircle(h.left() + t.left() - 10, h.centerY(), 3.5f, p);
 }
 
 void FloatWindow::paintOver(SkCanvas* c, const Ctx& x) {
-  c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), 12, 12), line(fFlash ? fCol : withAlpha(SK_ColorWHITE, 0.16f), fFlash ? 2 : 1));
+  const float rad = winCorner(12);
+  c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), rad, rad), line(fFlash ? fCol : winEdge(withAlpha(SK_ColorWHITE, 0.16f)), fFlash ? 2 : 1));
 }
 
 DeviceChain::DeviceChain(DeviceHost* host) : fHost(host) {

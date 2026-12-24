@@ -40,7 +40,7 @@ class Canvas : public ui::View {
   std::function<bool(const PointerEvent&, SkPoint)> press;
   std::function<bool()> step;  // while animate() runs; false = done
   void paint(SkCanvas* c, const Ctx& x) override {
-    c->drawRoundRect(bounds(), 6, 6, fillOf(0xff0b0c10));
+    c->drawRoundRect(bounds(), ui::ctlCorner(6), ui::ctlCorner(6), fillOf(ui::wellBody(0xff0b0c10)));
     if (draw) draw(c, bounds(), x);
   }
   bool pointer(const PointerEvent& e, SkPoint p) override { return press && press(e, p); }
@@ -416,7 +416,7 @@ class AudioToMidi : public Sheet {
     }
     for (auto& n : fN) {
       const float hsv[3] = {(float)(150 - n.v * 120), .75f, (float)(.65 + n.v * .3)};
-      cv->drawRoundRect(SkRect::MakeXYWH(px(n.s), y(n.p) + 1, std::max(2.f, px(n.l)), std::max(2.f, rh - 2)), 2, 2, fillOf(SkHSVToColor(hsv)));
+      cv->drawRoundRect(SkRect::MakeXYWH(px(n.s), y(n.p) + 1, std::max(2.f, px(n.l)), std::max(2.f, rh - 2)), ui::markCorner(2), ui::markCorner(2), fillOf(SkHSVToColor(hsv)));
     }
     if (fPlay > 0) cv->drawRect(SkRect::MakeXYWH(px((now() - fPlay) / fH.spb), 0, 1.5f, r.height()), fillOf(0xffffffff));
   }

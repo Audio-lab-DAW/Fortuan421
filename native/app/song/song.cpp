@@ -714,10 +714,11 @@ bool Song::clearSolos() {
     if (tracks[i].solo) t.set({fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)i), fm::Seg::key(fm::key("solo"))}, Value::boolean(false));
   return t.commit();
 }
-void Song::setBpm(double b) {
-  fm::Tx t = fStore.begin("Tempo");
+void Song::setBpm(double b, bool live) {
+  fm::Tx t = live && fLive ? fStore.amend() : fStore.begin("Tempo");
   t.set({fm::Seg::key(fm::key("bpm"))}, Value::num(std::clamp(b, 20.0, 999.0)));
   t.commit();
+  if (live) fLive = true;
 }
 void Song::setLoop(bool on, double a, double b, bool live) {
   if (liveOn) return;  // the Live page is the loop

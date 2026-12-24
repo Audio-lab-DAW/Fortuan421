@@ -13,7 +13,7 @@ The retained view system every later screen is built from. Code: `native/app/cor
 | Moving lines | `View::paintOverlay`, `overlayMoved` | A playhead or progress line is drawn on the window's surface after the copy, on each presented frame, clipped to what is visible of its view (the Mixer, bars, menus and dialogs stay on top, a dialog dims it). A view on top that is not a plain rectangle gives its real shape in `View::covers` (the Mixer with its tab, the floating panels), so the line runs down to its edge. Moving it paints no view. Use `LinePos` to ask for a frame only when the line lands on another device pixel. |
 | Unchanged frames | `Window::prepare` | The first half of a frame (wakes, ticks, layout). false = nothing changed: the platform takes no drawable, copies nothing and presents nothing (`DrawStats::framesSkipped`). |
 | Text | `core/text.*` | Inter 400/600/700 (words and numbers) + JetBrains Mono (tables made with spaces, code) compiled into the program (`cmake/Embed.cmake`, fonts from `tools/native-app/fetch_fonts.sh`), Skia paragraph + HarfBuzz + ICU, system fonts as fallback (CJK, Arabic, emoji). `Label` caches its paragraph. |
-| Theme | `theme.*` | The page's `themes/*.tokens.json` compiled in; Orbit night default; page sizes `--fs1..4`, button literals (`button`, `button.on`). `Window::setTheme(id)`, `setZoom(0.75..1.5)` (Cmd/Ctrl + = / - / 0). |
+| Theme | `theme.*` | The page's `themes/*.tokens.json` compiled in; `Theme::kDefault` (Fortuan flat) is the one the app starts in, Orbit night the one a file falls back to; page sizes `--fs1..4`, button literals (`button`, `button.on`). `Window::setTheme(id)`, `setZoom(0.75..1.5)` (Cmd/Ctrl + = / - / 0). |
 | Widgets | `widgets.*` | `Label`, `Box`, `Button` (+ toggling), `Toggle` (a tick box of 14 points), `Dial` (shape only), `Slider`, `NumberField` (unit in amber, drag / arrows / type), `TextField` (caret, selection, word moves, clipboard, IME composing + caret rect to the platform), `openMenu` (checks, shortcuts, danger, disabled, hover submenus, keyboard), `ScrollView`, `Tabs`, `openDialog` (modal), notifications (`Window::notify`), tooltips. |
 | Animation | `anim.h` | `Tween` + easing read with the frame time. |
 | Gallery | `gallery.*` | The app's window content for now: every widget, a Text tab, a 60-row list, and stage 3's shape test as a tab (View > Shapes Test, Cmd/Ctrl+Alt+Shift+2 in test builds). |
@@ -79,6 +79,8 @@ One design language for every window (Ilja, 22 Dec 2026). `core/ui/win_tab.h`.
   another (key `lkCornerW`; the flat look has 4, and the pill stays round). `addWinTab` and `addFloatPill` set it: a Box
   given `kWindowCorner` follows the theme by itself; a window drawn by hand asks `windowCorner()` when it paints, never
   the constant.
+- A window narrower than its floating pills: `WinTab::fit` (by itself in every layout) shortens the name; tools with a step
+  (`TabTool::goes`, `comes`, `briefAt`) go into a "…" menu first. The gear and the X always stay. The Mixer is the example.
 - The gear, and a right-click on a pill, open the window's menu: its own entries, then "Back to its first place",
   "Close the other windows", "Close". A window with a settings pop-up of its own sets `WinTab::onGear`.
 - Moving: a press no control uses moves the window (every empty place), a pill does, and so do the 6 points around the

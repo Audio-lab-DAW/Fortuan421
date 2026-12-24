@@ -96,4 +96,15 @@ void follow(std::vector<Dot>& dots, std::map<int, Dot>& now);
 std::vector<double> landscape(const std::string& name, double detail);
 std::vector<std::pair<double, double>> orbitPath(const std::string& shape, const std::string& ratio, double squash, double chaos);
 
+// Sing: a made-up voice of three seconds, and the notes the engine's own note finder hears in it. mask: the song's key as 12 bits
+// from its root, 0 = none
+struct SungLine {
+  static constexpr double kStep = .004;   // seconds a frame
+  std::vector<float> pitch, level;        // the voice: its pitch (0 = none), its level in dB
+  struct Note { double t0 = 0, t1 = 0; int p = 0; double vel = .8, voiceEnd = 0; };  // seconds; p without the Octave; where the voice left it
+  std::vector<Note> notes;
+  std::vector<float> bend;                // what Glide adds to the note that sounds, in semitones
+};
+SungLine sungLine(const Vals& v, const Texts& s, int mask, int root);
+
 }  // namespace fn::dev::sound

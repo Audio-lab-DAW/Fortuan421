@@ -59,7 +59,7 @@ void PushListColumn::paint(SkCanvas* c, const ui::Ctx& x) {
     const bool on = i == fSel;
     if (on) {
       p.setColor(fActive ? x.th.accentFill : ui::withAlpha(x.th.accent, .3f));
-      c->drawRRect(SkRRect::MakeRectXY(r.makeInset(2, 1), 4, 4), p);
+      c->drawRRect(SkRRect::MakeRectXY(r.makeInset(2, 1), ui::ctlCorner(4), ui::ctlCorner(4)), p);
     }
     float tx = 10;
     if (i < (int)fColors.size()) {

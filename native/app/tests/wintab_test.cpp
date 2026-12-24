@@ -314,6 +314,8 @@ int main(int argc, char** argv) {
       if (const std::string u = under(l, t, T); !u.empty()) bad += " \"" + u + "\" lies under it;";
     }
     if (T.left() < L.left() - .5f) bad += " wider than the window;";
+    if (t->shut->winRect().right() > L.right() - 10 || t->shut->winRect().left() < L.left()) bad += " its X is cut off;";
+    if (!t->gear->hidden() && t->gear->winRect().right() > t->shut->winRect().left() + .5f) bad += " the gear lies under the X;";
     // the gear, and a right-click on the name
     const auto tab = [&]() -> ui::WinTab* {  // a window that rebuilt itself has a new pill, or is a new layer of the same name
       if (!r.win().hasLayer(l))

@@ -8,6 +8,7 @@
 #include <memory>
 #include <sstream>
 
+#include "core/ui/face_button.h"
 #include "core/ui/menu_icons.h"
 #include "devices/family.h"
 #include "devices/own_presets.h"
@@ -44,28 +45,6 @@ constexpr size_t kRecents = 12;
 const auto& drawStar = drawBrowserStar;
 constexpr SkColor kInstCol = 0xff7a8bff, kFxCol = 0xff4cc9f0, kPresetCol = 0xfff29bd4, kSoundCol = 0xff46a758, kFileCol = 0xffe0b25a;
 constexpr float kHeadH = OverviewPlan::kHeadH, kGap = OverviewPlan::kGap;  // a group's heading, the space under a group
-
-class PicButton : public Button {  // a small picture in front of its word, or alone
- public:
-  PicButton(const char* pic, const std::string& text, SkColor col, std::function<void()> click, const std::string& name = "")
-      : Button(text, std::move(click)), fG(glyphNamed(pic)), fCol(col), fName(name.empty() ? text : name), fBare(text.empty()) {
-    if (fBare) { fLabel->setHidden(true); padding(0); width(28); }
-    else YGNodeStyleSetPadding(node(), YGEdgeLeft, 27);
-    shrink(0);
-  }
-  std::string describe() const override { return fName; }
-  void paint(SkCanvas* c, const Ctx& x) override {
-    Button::paint(c, x);
-    const SkColor ink = !enabled() ? x.th.dis : fOn ? SK_ColorWHITE : fCol ? mix(fCol, x.th.btnInk, 0.8f) : x.th.btnInk;
-    drawGlyph(c, fG, {fBare ? bounds().centerX() : 16.f, bounds().centerY()}, ink, 14);
-  }
-
- private:
-  Glyph fG;
-  SkColor fCol;
-  std::string fName;
-  bool fBare;
-};
 
 void floatIcon(SkCanvas* c, SkRect r, SkColor ink) { drawGlyph(c, glyphNamed("window"), r.center(), ink, 12); }
 const char* const kSortNames[] = {"Usual", "Name", "Last used", "Favourites", "Colour", "Kind", "Maker"};
@@ -134,23 +113,21 @@ void DeviceCard::paint(SkCanvas* c, const Ctx& x) {
       q.setAntiAlias(true);
       q.setColor(withAlpha(SK_ColorBLACK, x.th.light ? 0.4f : 0.55f));
       const float left = tags || hovered() ? dot().left() + 2 : star().left() + 2;
-      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(left, star().top() + 2, star().right() - 1, star().bottom() - 2), 8, 8), q);
+      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(left, star().top() + 2, star().right() - 1, star().bottom() - 2), markCorner(8), markCorner(8)), q);
     }
     if (tags) drawTagDots(c, o, 4.5f, tags);
     else if (hovered()) drawTagDot(c, o, 4.5f, withAlpha(x.th.ink, 0.5f), false);
     if (starred) drawStar(c, star().center(), 5.5f, fav ? 0xffffd166 : withAlpha(x.th.ink, 0.6f), fav);
   };
-  SkRRect rr = SkRRect::MakeRectXY(b, 6, 6);
+  const float rad = ctlCorner(6);
+  SkRRect rr = SkRRect::MakeRectXY(b, rad, rad);
   SkPaint p;
   p.setAntiAlias(true);
   if (fRow) {  // the overview: a small picture, the name beside it
-    if (selected || hovered()) {
-      p.setColor(selected ? withAlpha(x.th.accent, 0.24f) : withAlpha(x.th.ink, 0.07f));
-      c->drawRRect(SkRRect::MakeRectXY(b, 5, 5), p);
-    }
+    drawBrowseRow(c, x.th, b, selected, hovered());
     const float ph = b.height() - 4, pw = std::min(ph * 1.7f, b.width() * 0.19f);  // (in a slim column the name keeps its room)
     c->save();
-    c->clipRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(3, 2, pw, ph), 3, 3), true);
+    c->clipRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(3, 2, pw, ph), markCorner(3), markCorner(3)), true);
     // drawn at twice the size and scaled down, so lines and dots get smaller with the picture
     c->translate(3, 2);
     c->scale(0.5f, 0.5f);
@@ -163,8 +140,9 @@ void DeviceCard::paint(SkCanvas* c, const Ctx& x) {
     star1();
     return;
   }
-  p.setColor(mix(x.th.panel, x.th.bg, hovered() ? 0.6f : 0.85f));
+  p.setColor(x.th.flat ? x.th.strip : mix(x.th.panel, x.th.bg, hovered() ? 0.6f : 0.85f));
   c->drawRRect(rr, p);
+  if (x.th.flat) drawBrowseRow(c, x.th, b, selected, hovered());
   drawPicture(c, SkRect::MakeXYWH(5, 5, b.width() - 10, b.height() - 30), PicArgs{fD, fS, fD.color, x.th, true});
   TextStyle one;  // one line, up to the colour mark
   one.size = x.th.fs1;
@@ -173,10 +151,12 @@ void DeviceCard::paint(SkCanvas* c, const Ctx& x) {
   one.maxLines = 1;
   auto t = x.text.layout(fD.name, one, b.width() - 23);
   t->paint(c, 6, b.height() - 21);
-  p.setStyle(SkPaint::kStroke_Style);
-  p.setStrokeWidth(selected ? 2 : 1);
-  p.setColor(selected ? x.th.accent : was ? 0xffffd166 : withAlpha(SK_ColorBLACK, 0.5f));
-  c->drawRRect(rr, p);
+  if (!x.th.flat || (was && !selected)) {
+    p.setStyle(SkPaint::kStroke_Style);
+    p.setStrokeWidth(selected ? 2 : 1);
+    p.setColor(selected ? x.th.accent : was ? 0xffffd166 : withAlpha(SK_ColorBLACK, 0.5f));
+    c->drawRRect(x.th.flat ? SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), rad, rad) : rr, p);
+  }
   p.setStyle(SkPaint::kFill_Style);
   p.setColor(fD.color);
   c->drawRect(SkRect::MakeXYWH(b.width() - 14, b.height() - 15, 8, 3), p);
@@ -214,17 +194,17 @@ BrowserDrawer::BrowserDrawer() {
     YGNodeStyleSetMargin(l->node(), YGEdgeHorizontal, 5);
     return l;
   };
-  fBAll = bar->add<PicButton>("all", "All", 0, [this] { showTab(Everything); });
+  fBAll = bar->add<FaceButton>(FaceButton::Tab, "all", "All", [this] { showTab(Everything); }, 0);
   fBAll->tip = "Instruments, effects, presets and samples together";
-  fBInst = bar->add<PicButton>("keys", "Instruments", kInstCol, [this] { showTab(Instruments); });
-  fBFx = bar->add<PicButton>("knob", "Effects", kFxCol, [this] { showTab(Effects); });
+  fBInst = bar->add<FaceButton>(FaceButton::Tab, "keys", "Instruments", [this] { showTab(Instruments); }, kInstCol);
+  fBFx = bar->add<FaceButton>(FaceButton::Tab, "knob", "Effects", [this] { showTab(Effects); }, kFxCol);
   gap();
-  fBPresets = bar->add<PicButton>("presets", "Presets", kPresetCol, [this] { showTab(Presets); });
+  fBPresets = bar->add<FaceButton>(FaceButton::Tab, "presets", "Presets", [this] { showTab(Presets); }, kPresetCol);
   fBPresets->tip = "Every preset of every device in one list";
-  fBSamples = bar->add<PicButton>("wave", "Samples", kSoundCol, [this] { showTab(Samples); });  // shown once the app gives its page
+  fBSamples = bar->add<FaceButton>(FaceButton::Tab, "wave", "Samples", [this] { showTab(Samples); }, kSoundCol);  // shown once the app gives its page
   fBSamples->tip = "Your own samples and loops";
   fBSamples->setHidden(true);
-  fBFiles = bar->add<PicButton>("folder", "Files", kFileCol, [this] { showTab(Files); });  // shown once the app gives its page
+  fBFiles = bar->add<FaceButton>(FaceButton::Tab, "folder", "Files", [this] { showTab(Files); }, kFileCol);  // shown once the app gives its page
   fBFiles->tip = "The folders of this computer, and your songs: fold one open and drag its tracks into this song";
   fBFiles->setHidden(true);
   fLine = gap();
@@ -247,7 +227,7 @@ BrowserDrawer::BrowserDrawer() {
   fAsk->setHidden(true);
   View* spacer = bar->add<View>();
   spacer->grow(1);
-  fBAdd = bar->add<Button>("Add", [this] { addSelected(); });
+  fBAdd = bar->add<FaceButton>(FaceButton::Main, "", "Add", [this] { addSelected(); });
   fBClose = bar->add<Button>("Cancel", [this] { if (onClose) onClose(); });
   fBClose->tip = "Close without adding a track";
   fBClose->setHidden(true);
@@ -293,26 +273,26 @@ BrowserDrawer::BrowserDrawer() {
     if (fSel) addSelected();
     else if (!v.empty() && onAdd) { const DeviceDef& d = v[0]->def(); used(d); onAdd(d); }
   };
-  fBRecent = tools->add<PicButton>("clock", "Recent", 0, [this] { setOnly(Recents); });
+  fBRecent = tools->add<FaceButton>(FaceButton::Key, "clock", "Recent", [this] { setOnly(Recents); });
   fBRecent->tip = "Show only the devices you added last, the newest first";
-  fBPlug = tools->add<PicButton>("plug", "Plug-ins", 0, [this] { setOnly(Plugins); });
+  fBPlug = tools->add<FaceButton>(FaceButton::Key, "plug", "Plug-ins", [this] { setOnly(Plugins); });
   fBPlug->tip = "Show only the plug-ins of this computer (VST3, CLAP, AU)";
   const char* kinds[3] = {"All devices", "Of instruments", "Of effects"};
   const char* kindPics[3] = {"all", "keys", "knob"};
-  for (int k = 0; k < 3; ++k) fBKind[k] = tools->add<PicButton>(kindPics[k], kinds[k], k == 1 ? kInstCol : k == 2 ? kFxCol : 0, [this, k] { setKind(k); });
+  fKinds = tools->add<ChoiceBox>(6);
+  for (int k = 0; k < 3; ++k) fBKind[k] = fKinds->add<FaceButton>(FaceButton::Choice, kindPics[k], kinds[k], [this, k] { setKind(k); });
   tools->add<View>()->grow(1);
-  fBListen = tools->add<PicButton>("speaker", "Listen on click", 0, [this] { setListen(!fListen); });
+  fBListen = tools->add<FaceButton>(FaceButton::Tick, "speaker", "Listen on click", [this] { setListen(!fListen); });
   fBListen->tip = "One click plays an instrument's preset or a sample, while the song stands still. Your song stays as it is";
-  fBSort = tools->add<PicButton>("sort", "Sort", 0, [this] { sortMenu(); }, "Sort");
+  fBSort = tools->add<FaceButton>(FaceButton::Drop, "sort", "Sort", [this] { sortMenu(); }, 0, "Sort");
   fBSort->tip = "The order: by name, last used, favourites, colour, kind or maker";
-  fBGroups = tools->add<PicButton>("fill", "No groups", 0, [this] { setGroups(!fGroups); });
+  fBGroups = tools->add<FaceButton>(FaceButton::Tick, "fill", "No groups", [this] { setGroups(!fGroups); });
   fBGroups->tip = "Everything in one single list";
-  View* seg = tools->add<View>();
-  seg->row().gap(2).shrink(0);
+  View* seg = tools->add<ChoiceBox>(2);
   const char* pics[3] = {"rows", "tiles", "cards"};
   const char* names[3] = {"List", "Small pictures", "Large pictures"};
   for (int v = 0; v < 3; ++v) {
-    fBView[v] = seg->add<PicButton>(pics[v], "", 0, [this, v] { setView((BrowseView)v); }, names[v]);
+    fBView[v] = seg->add<FaceButton>(FaceButton::Choice, pics[v], "", [this, v] { setView((BrowseView)v); }, 0, names[v]);
     fBView[v]->tip = names[v];
   }
   // ---- the pages
@@ -523,17 +503,32 @@ void BrowserDrawer::paint(SkCanvas* c, const Ctx& x) {
   SkRect b = bounds();
   SkPaint p;
   p.setAntiAlias(true);
-  p.setColor(mix(x.th.chrome, x.th.bg, 0.5f));
-  c->drawRRect(SkRRect::MakeRectXY(b, windowCorner(), windowCorner()), p);
-  p.setColor(withAlpha(SK_ColorWHITE, x.th.light ? 0.5f : 0.06f));
-  c->drawRect(SkRect::MakeXYWH(windowCorner(), 0.5f, b.width() - 2 * windowCorner(), 1), p);
+  if (x.th.flat) {  // a panel: one grey, one thin line around it (a window of its own draws its line itself), one under the tabs
+    p.setColor(x.th.panel);
+    c->drawRRect(SkRRect::MakeRectXY(b, windowCorner(), windowCorner()), p);
+    p.setColor(x.th.line);
+    c->drawRect(SkRect::MakeXYWH(b.left() + 1, fBar->frame().bottom() + kTabLine - 0.5f, b.width() - 2, 1), p);
+    if (!fFloating) {
+      p.setStyle(SkPaint::kStroke_Style);
+      p.setStrokeWidth(1);
+      c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), windowCorner(), windowCorner()), p);
+      p.setStyle(SkPaint::kFill_Style);
+    }
+  } else {
+    p.setColor(mix(x.th.chrome, x.th.bg, 0.5f));
+    c->drawRRect(SkRRect::MakeRectXY(b, windowCorner(), windowCorner()), p);
+    p.setColor(withAlpha(SK_ColorWHITE, x.th.light ? 0.5f : 0.06f));
+    c->drawRect(SkRect::MakeXYWH(windowCorner(), 0.5f, b.width() - 2 * windowCorner(), 1), p);
+  }
   if (fTab == Favourites || fTab == Tagged) {  // the user's own tabs stand on their colour, so it is plain that this is not the whole browser
     const SkColor col = fTab == Favourites ? 0xffffd166 : kTagColors[fTag - 1];
     const float y = (fTwoRows ? fMarkRow : fBar)->frame().bottom() + 2;
     c->save();
     c->clipRRect(SkRRect::MakeRectXY(b, windowCorner(), windowCorner()), true);
-    p.setColor(withAlpha(col, 0.07f));
-    c->drawRect(SkRect::MakeLTRB(0, y, b.width(), b.height()), p);
+    if (!x.th.flat) {  // (the flat look keeps the panel's grey: the line and the filled tab carry the colour)
+      p.setColor(withAlpha(col, 0.07f));
+      c->drawRect(SkRect::MakeLTRB(0, y, b.width(), b.height()), p);
+    }
     p.setColor(withAlpha(col, 0.9f));
     c->drawRect(SkRect::MakeXYWH(0, y, b.width(), 2), p);
     c->restore();
@@ -629,7 +624,7 @@ void BrowserDrawer::setMode(bool inst) { showTab(inst ? Instruments : Effects); 
 // a new track wants an instrument, a device in exchange its own kind: then only that kind is offered
 void BrowserDrawer::kinds() {
   const bool bound = fAskOn || changing();
-  for (auto* b : fBKind) b->setHidden(fTab != Presets || bound);
+  fKinds->setHidden(fTab != Presets || bound);
   if (!bound) return;
   const int k = fInst ? 1 : 2;
   if (fKind != k) { fKind = k; fDevOn.clear(); fGroupOn.clear(); }

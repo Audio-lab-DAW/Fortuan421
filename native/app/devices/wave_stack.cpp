@@ -107,7 +107,8 @@ void drawStack(SkCanvas* c, const StackRoom& r, const StackCycles& s, const Stac
   // from the back to the front (yaw stays under a right angle, so the last place is always the farthest)
   const size_t points = n > 24 ? 64 : 128;
   // what stands in front hides what is behind: a solid wall under each line, its hard edge lies under the line itself
-  SkPaint wall = fill(ui::mix(k.colour, kRoom, .055f * k.dim)), litWall = fill(ui::mix(k.colour, kRoom, .26f * k.dim));
+  const SkColor room = ui::wellBody(kRoom);
+  SkPaint wall = fill(ui::mix(k.colour, room, .055f * k.dim)), litWall = fill(ui::mix(k.colour, room, .26f * k.dim));
   wall.setAntiAlias(false);
   litWall.setAntiAlias(false);
   auto sounding = [&] {

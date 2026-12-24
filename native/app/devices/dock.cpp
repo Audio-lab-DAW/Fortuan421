@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 9): the devices dock (dock.h).
 #include "core/ui/win_tab.h"
+#include "core/ui/flat.h"
 #include "devices/pic_controls.h"
 #include "devices/dock.h"
 
@@ -45,7 +46,7 @@ class OverBar : public View {
       p.setAntiAlias(true);
       p.setColor(pageC(0xff17181d));
       const SkRect r = l || k->children().size() > 1 ? k->frame().makeOutset(6, 3) : k->frame();
-      c->drawRRect(SkRRect::MakeRectXY(r, 6, 6), p);
+      c->drawRRect(cornered(r, 6), p);
     }
   }
   bool hitSelf(SkPoint) const override { return false; }
@@ -125,7 +126,7 @@ DevicesDock::DevicesDock() {
     return !r.isEmpty();
   };
   fHost.gridLook = [this] { return &fGridLooks[trackId()]; };
-  fHost.voice = [this](const DeviceState& s) { return voice && s.inst && s.pad < 0 && fTrack >= 0 ? voice(trackId()) : nullptr; };
+  fHost.voice = [this](const DeviceState& s) { return voice && ((s.inst && s.pad < 0) || s.type == "sing") && fTrack >= 0 ? voice(trackId()) : nullptr; };
   fHost.voiceAsk = [this](const DeviceState&, VoiceAsk what, SkPoint at) {
     flush();  // a dial that was just turned goes into the song first
     if (voiceAsk && fTrack >= 0) voiceAsk(trackId(), what, at);
@@ -364,7 +365,7 @@ bool DevicesDock::hitSelf(SkPoint p) const {
 }
 
 void DevicesDock::floatPanels(std::vector<FloatHolder::Panel>& panels, std::vector<SkRect>& extras) const {
-  eachCard([&](const SkRect& r, float radius, bool own) { panels.push_back({r, radius, own ? SkColor(0) : pageC(0xff111217), 1.f, false, true}); });
+  eachCard([&](const SkRect& r, float radius, bool own) { panels.push_back({r, radius, own ? SkColor(0) : cardBody(pageC(0xff111217)), 1.f, false, true}); });
   for (auto& k : fBar->children())
     if (!k->hidden() && k->frame().width() > 1) extras.push_back(k->frame().makeOffset(fBar->frame().left(), fBar->frame().top()));
 }
@@ -375,11 +376,11 @@ void DevicesDock::paint(SkCanvas* c, const Ctx& x) {
     if (own) return;
     SkPaint p;
     p.setAntiAlias(true);
-    p.setColor(pageC(0xff111217));
+    p.setColor(cardBody(pageC(0xff111217)));
     if (!FloatHolder::behind(this)) c->drawRRect(SkRRect::MakeRectXY(r, radius, radius), p);
     p.setStyle(SkPaint::kStroke_Style);
     p.setStrokeWidth(1);
-    p.setColor(withAlpha(pageC(SK_ColorWHITE), 0.09f));
+    p.setColor(cardEdge(withAlpha(pageC(SK_ColorWHITE), 0.09f)));
     c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), radius, radius), p);
   });
 }
@@ -949,6 +950,7 @@ std::string DevicesDock::pidOf(const std::string& id, const std::string& key) co
 void DevicesDock::voiceChanged(const std::string& id) {
   if (id != trackId()) return;
   if (DevicePanel* p = fChain->panel("inst")) p->voiceChanged(!hidden());
+  for (DevicePanel* p : fChain->panels()) if (p->def().type == "sing") p->voiceChanged(!hidden());
 }
 
 void DevicesDock::modelsChanged() {
@@ -1480,7 +1482,7 @@ class BrowserWindow : public View {
     p.setAntiAlias(true);
     p.setStroke(true);
     p.setStrokeWidth(1);
-    p.setColor(withAlpha(x.th.ink, 0.16f));
+    p.setColor(winEdge(withAlpha(x.th.ink, 0.16f)));
     c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(.5f, .5f), windowCorner(), windowCorner()), p);
     p.setColor(withAlpha(x.th.ink, 0.4f));
     const SkRect s = sizer();
@@ -2284,13 +2286,15 @@ void DevicesDock::swapDuck(const std::string& id) {
   window()->notify(says);
 }
 
-void DevicesDock::eachDuck(const std::function<void(const std::string&, const std::function<void(int, float, float)>&)>& f) {
+void DevicesDock::eachTelling(const std::function<void(const std::string&, const TakeReport&)>& f) {
   auto panel = [&](DevicePanel& p) {
-    if (p.def().type == "duck" && p.state().on && p.visualShown()) f(p.state().id, [&p](int n, float k, float g) { p.picture()->setDuck(n, k, g); });
+    if (!p.state().on || !p.visualShown()) return;
+    if (p.def().type == "duck") f(p.state().id, [&p](int n, const std::vector<float>& v) { if (v.size() > 1) p.picture()->setDuck(n, v[0], v[1]); });
+    else if (p.picture()->inst() && p.picture()->inst()->told) f(p.state().id, [&p](int, const std::vector<float>& v) { p.picture()->told(v); });
   };
   if (!hidden()) for (DevicePanel* p : fChain->panels()) panel(*p);
   eachFloat([&](int, DevicePanel& p) { panel(p); });
-  for (auto& d : fDucks) if (d.win && d.win->state().on) f(d.fid, [w = d.win](int n, float k, float g) { w->put(n, k, g); });
+  for (auto& d : fDucks) if (d.win && d.win->state().on) f(d.fid, [w = d.win](int n, const std::vector<float>& v) { if (v.size() > 1) w->put(n, v[0], v[1]); });
 }
 
 }  // namespace fn::dev

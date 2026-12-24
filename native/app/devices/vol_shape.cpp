@@ -62,6 +62,9 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
   // a note value sets the time, the dial waits until it is Milliseconds (or Free) again
   if (key == "time" && (type == "delay" || type == "tdelay")) { const std::string v = text(s, "sync", "free"); return !v.empty() && v != "free"; }
   if (key == "time" && (type == "bdelay" || type == "vdelay")) return text(s, "sync", "1/4") != "free";
+  if (key == "predelay" && type == "reverb") { const std::string v = text(s, "psync", "free"); return !v.empty() && v != "free"; }
+  if (type == "util") return (key == "bmf" || key == "width") && ticked(s, "mono");          // nothing is left at the sides
+  if (type == "duck" && key == "bq") return !ticked(s, "bd") || text(s, "fo", "all") == "spec";
   if (type == "tstop") {  // two of its settings belong to one effect each
     if (key == "stop") return text(s, "fx", "tape") != "tape";
     if (key == "slen") return text(s, "fx", "tape") != "stutter";
@@ -94,6 +97,10 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     if (key == "xfeed" || key == "xbias") return m != "Two";
     if (key == "patshape" || key == "patpan" || key == "patlen") return !pat;
     return false;
+  }
+  if (type == "sing") {  // in Drums mode hits have no pitch and no length
+    if (text(s, "mode", "melody") == "drums") return key != "mode" && key != "resp" && key != "gate" && key != "vel";
+    return key == "hlev" && text(s, "harm", "off") == "off";
   }
   if (type == "shaper") {
     if (key == "rate") { const std::string v = text(s, "rsync", "free"); return !v.empty() && v != "free"; }

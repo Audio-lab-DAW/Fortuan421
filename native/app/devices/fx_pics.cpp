@@ -14,6 +14,7 @@
 #include <cmath>
 
 #include "devices/inst_pics_kit.h"
+#include "devices/live_kit.h"
 #include "scene.h"
 
 namespace fn::dev {
@@ -131,6 +132,15 @@ void compHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
                      [B](DeviceState& s, SkPoint p, SkPoint) { s.v["release"] = clampd(B.ms(p.x()) - B.att, 20, 1000); }));
 }
 
+// the engine tells {what it turns down in dB (0 or below), the input's peak}: where that peak stands on the curve
+bool compTold(const std::vector<float>& r) { return r.size() >= 2 && (r[1] > kQuiet || r[0] < -.1f); }
+void compMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  const CompBox B(V{a.d, a.s}, z);
+  const auto& q = falling(a, {{dbOf(a.heard->rep(1)), 40}, {-a.heard->rep(0), 40}});
+  liveSpot(c, B.x(q[0]), B.y(q[0] + B.makeup), B.y(q[0] - q[1] + B.makeup));
+  liveDb(c, a, q[1], B.L + B.S - 4, B.T + B.S - 6);
+}
+
 // ================================================================================================= Echo, Timeless delay
 
 // the note values both delays know (dev_nb.h syncBeats, dev_tdelay.h syncs), in beats; "free" and anything else: 0
@@ -177,7 +187,7 @@ void echoPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     text(c, a, t < 1 ? fmt("%.0f ms", t * 1000) : fmt("%.0f s", t), E.x(t) + 2, E.B + 10, white(.24f), 8);
   }
   // the sound itself, then every repeat: lower by the feedback, duller by the cuts
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(E.x(0) - 2, E.y(1), E.x(0) + 2, E.B), 2, 2), fill(white(.85f)));
+  c->drawRRect(cornered(SkRect::MakeLTRB(E.x(0) - 2, E.y(1), E.x(0) + 2, E.B), 2), fill(white(.85f)));
   const double wow = E.tape ? v("wow", 0) / 100 : 0;
   double level = 1;
   for (int n = 1; n <= 24; ++n) {
@@ -187,14 +197,14 @@ void echoPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     if (n > 1 && level < .02) break;
     const float X = E.x(t), w = std::max(2.f, 5 - n * .35f);
     const float lean = (float)(wow * 3 * std::sin(n * 1.7));  // tape: the repeats do not land exactly
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(X - w / 2 + lean, E.y(std::min(1., level)), X + w / 2 + lean, E.B), 1.5f, 1.5f),
+    c->drawRRect(cornered(SkRect::MakeLTRB(X - w / 2 + lean, E.y(std::min(1., level)), X + w / 2 + lean, E.B), 1.5f),
                  fill(withAlpha(col, (float)clampd(.95 - n * .06, .25, .95))));
     if (E.ping && n <= 8) text(c, a, n % 2 ? "L" : "R", X + lean, E.y(std::min(1., level)) - 4, white(.45f), 7, 1);  // ping-pong: left first
   }
   // ---- the band the repeats keep
   text(c, a, "Tone", E.L, E.fT - 4, kTone, 9.5f, 0, true);
   text(c, a, hzText(E.lo) + " to " + hzText(E.hi), E.R, E.fT - 4, white(.5f), 9, 2);
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(E.L, E.fT, E.R, E.fB), 3, 3), fill(white(.04f)));
+  c->drawRRect(cornered(SkRect::MakeLTRB(E.L, E.fT, E.R, E.fB), 3), fill(white(.04f)));
   SkPathBuilder p;
   const float top = E.fT + 4, base = E.fB;
   for (int i = 0; i <= 96; ++i) {
@@ -244,13 +254,16 @@ struct SpaceBox {
   const char* preK;
   const char* loK;  // Keystone calls its low cut "lo" and its pre-delay "pdly"
   double pre, decay, lo, hi, tMax, preHi, decLo, decHi;
-  bool frozen;
+  bool frozen, synced;  // synced: the wait is a note value (the engine waits a second at most)
   SpaceBox(const DeviceDef& d, const V& v, SkSize z) {
     L = 12; R = z.width() - 12; T = 24; B = z.height() - 72; fT = z.height() - 42; fB = z.height() - 12;
     preK = d.param("predelay") ? "predelay" : d.param("pdl") ? "pdl" : d.param("pdly") ? "pdly" : "pdel";
     loK = d.param("lowcut") ? "lowcut" : "lo";
     pre = v(preK, 10) / 1000; decay = v("decay", 2); lo = v(loK, 120); hi = v("damp", 6000);
     preHi = pic::hi(d, preK, 200) / 1000; decLo = pic::lo(d, "decay", .2); decHi = pic::hi(d, "decay", 8);
+    const double beats = d.choice("psync") ? noteBeats(v.text("psync", "free")) : 0;
+    synced = beats > 0;
+    if (synced) { pre = std::min(1., beats * beatSecs()); preHi = std::max(preHi, pre); }
     tMax = decHi + preHi;
     frozen = v.text("freeze", "") == "1" || v.text("freeze", "") == "true";
   }
@@ -263,7 +276,7 @@ struct SpaceBox {
 void toneBand(SkCanvas* c, const PicArgs& a, float L, float R, float fT, float fB, double lo, double hi, const char* name) {
   text(c, a, name, L, fT - 4, kTone, 9.5f, 0, true);
   text(c, a, hzText(lo) + " to " + hzText(hi), R, fT - 4, white(.5f), 9, 2);
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(L, fT, R, fB), 3, 3), fill(white(.04f)));
+  c->drawRRect(cornered(SkRect::MakeLTRB(L, fT, R, fB), 3), fill(white(.04f)));
   SkPathBuilder p;
   const float top = fT + 4, base = fB;
   for (int i = 0; i <= 96; ++i) {
@@ -281,7 +294,7 @@ void spacePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   SpaceBox S(a.d, v, z);
   const SkColor col = a.col;
   text(c, a, "Tail", S.L, 13, col, 9.5f, 0, true);
-  text(c, a, S.frozen ? std::string("held") : msText(S.decay) + " \xC2\xB7 after " + msText(S.pre), S.L + 30, 13, white(.5f), 9);
+  text(c, a, S.frozen ? std::string("held") : msText(S.decay) + " \xC2\xB7 after " + (S.synced ? v.text("psync", "") : msText(S.pre)), S.L + 30, 13, white(.5f), 9);
   hline(c, S.B, S.L, S.R, stroke(white(.12f), 1));
   for (double t : {.1, 1., 10.}) {
     if (t > S.tMax) break;
@@ -289,7 +302,7 @@ void spacePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     text(c, a, t < 1 ? "100 ms" : fmt("%.0f s", t), S.x(t) + 2, S.B + 10, white(.24f), 8);
   }
   // the sound itself
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(S.x(0) - 1, S.y(0), S.x(0) + 3, S.B), 2, 2), fill(white(.85f)));
+  c->drawRRect(cornered(SkRect::MakeLTRB(S.x(0) - 1, S.y(0), S.x(0) + 3, S.B), 2), fill(white(.85f)));
   // the room's first answers: a few single echoes at the start of the tail, closer together in a small room
   const double size = a.d.param("size") ? (v("size", 1) - lo(a.d, "size", 0)) / std::max(1e-9, hi(a.d, "size", 1) - lo(a.d, "size", 0)) : .5;
   const float x0 = S.x(S.pre), x1 = S.x(S.pre + (S.frozen ? S.tMax : S.decay));
@@ -312,7 +325,12 @@ void spaceHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicU
   V v{d, s};
   SpaceBox S(d, v, z);
   const std::string pk = S.preK;
-  o.push_back(handle("pre", S.x(S.pre), S.y(-3), d.color, "Pre-delay " + msText(S.pre), {pk},
+  if (S.synced) o.push_back(handle("pre", S.x(S.pre), S.y(-3), d.color, "Pre-delay " + v.text("psync", "") + ", " + msText(S.pre), {"c:psync"}, [S, c = d.choice("psync")](DeviceState& s, SkPoint p, SkPoint) {
+    double least = 1e9;  // the note value whose time is closest to the pointer, as the picture is stretched
+    for (auto& [id, name] : c->opts) if (const double b = noteBeats(id); b > 0 && b * beatSecs() <= 1)
+      if (const double off = std::fabs(S.x(b * beatSecs()) - p.x()); off < least) { least = off; s.s["psync"] = id; }
+  }));
+  else o.push_back(handle("pre", S.x(S.pre), S.y(-3), d.color, "Pre-delay " + msText(S.pre), {pk},
                      [S, pk](DeviceState& s, SkPoint p, SkPoint) { s.v[pk] = clampd(S.secs(p.x()), 0, S.preHi) * 1000; }));
   o.push_back(handle("decay", S.x(S.pre + S.decay), S.B, d.color, "Decay " + msText(S.decay), {"decay"},
                      [S](DeviceState& s, SkPoint p, SkPoint) { s.v["decay"] = clampd(S.secs(p.x()) - S.pre, S.decLo, S.decHi); }));
@@ -382,6 +400,27 @@ void keyRoomPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& u) {
 }
 void keyRoomHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi& u, std::vector<PicHandle>& o) { spaceHandles(d, s, roomOf(z), u, o); }
 
+// the engine tells, for each hop, {the notes of the chord as bits, the peaks in and out, Freeze, how loud each of 48 notes is that
+// it keeps, how loud each of the 12 notes is that it takes away}: they stand in the keys, white what stays, dim what goes
+bool keyRoomTold(const std::vector<float>& r) { return r.size() >= 64 && (r[1] > kQuiet || r[2] > kQuiet); }
+void keyRoomMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  const KeyRow g(z);
+  std::vector<Drop> x;
+  for (size_t i = 0; i < 12; ++i) {
+    double kept = 0;
+    for (size_t o = 0; o < 4; ++o) kept += a.heard->rep(4 + o * 12 + i) * a.heard->rep(4 + o * 12 + i);
+    x.push_back({dbOf(std::sqrt(kept)), 40});
+    x.push_back({dbOf(a.heard->rep(52 + i)), 40});
+  }
+  const auto& q = falling(a, x);
+  for (int i = 0; i < 12; ++i) {  // at the edges of a key, its letter stays readable
+    const SkRect r = g.cell(i);
+    auto top = [&](double db) { return r.bottom() - r.height() * (float)clampd((db + 60) / 50, 0, 1); };
+    liveBar(c, r.left(), r.bottom(), top(q[(size_t)i * 2]), SK_ColorWHITE);
+    liveBar(c, r.right() - 3, r.bottom(), top(q[(size_t)i * 2 + 1]), kAmber);
+  }
+}
+
 bool keyRoomTap(const DeviceDef&, DeviceState& s, SkSize z, SkPoint p, std::vector<std::string>& keys) {
   const KeyRow g(z);
   if (p.y() < g.T - 3 || p.y() > g.B + 3 || p.x() < g.L || p.x() >= g.R) return false;
@@ -450,6 +489,15 @@ void clipPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   text(c, a, "cut", B.x(-2), B.y(std::min(6., B.ceil + 4)) + 3, withAlpha(kAmber, B.gain > .5 ? .7f : 0), 8, 2);
 }
 
+// the engine tells {the most it cut in dB, the peak behind the drive, the peak that comes out}
+bool clipTold(const std::vector<float>& r) { return r.size() >= 3 && r[1] > kQuiet; }
+void clipMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  const ClipBox B(V{a.d, a.s}, z);
+  const auto& q = falling(a, {{dbOf(a.heard->rep(1)), 40}, {std::max(0., a.heard->rep(0)), 40}});
+  liveSpot(c, B.x(q[0] - B.gain), B.y(q[0]), B.y(q[0] - q[1]));
+  liveDb(c, a, q[1], B.L + B.W - 4, B.T + B.H - 6);
+}
+
 void clipHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
   ClipBox B(v, z);
@@ -496,9 +544,9 @@ void satPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   hline(c, S.B, S.L, S.R, stroke(white(.12f), 1));
   for (int i = 0; i < 3; ++i) {
     const float l = S.left(i) + 2, r = S.right(i) - 2, mid = (l + r) / 2;
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l, S.T, r, S.B), 3, 3), fill(withAlpha(kBand[i], .05f)));
+    c->drawRRect(cornered(SkRect::MakeLTRB(l, S.T, r, S.B), 3), fill(withAlpha(kBand[i], .05f)));
     const float top = S.y(S.dr[i]);
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l, top, r, S.B), 3, 3), down(top, S.B, withAlpha(kBand[i], .5f), withAlpha(kBand[i], .08f)));
+    c->drawRRect(cornered(SkRect::MakeLTRB(l, top, r, S.B), 3), down(top, S.B, withAlpha(kBand[i], .5f), withAlpha(kBand[i], .08f)));
     hline(c, top, l, r, stroke(kBand[i], 2));
     hline(c, S.ly(S.lv[i]), mid - 9, mid + 9, stroke(white(.75f), 1.5f));
     if (r - l > 30) {
@@ -508,6 +556,20 @@ void satPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
       text(c, a, m, mid, S.B + 11, white(.45f), 8.5f, 1);
       text(c, a, pct(S.dr[i]), mid, S.B + 22, white(.3f), 8, 1);
     }
+  }
+}
+
+// the engine tells {.., .., for each band the peak that goes into its curve}: a bar at the band's left edge, amber from where the
+// curves begin to bend (1)
+bool satTold(const std::vector<float>& r) { return r.size() >= 5 && r[0] > kQuiet; }
+void satMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  const SatBox S(V{a.d, a.s}, z);
+  const auto& q = falling(a, {{dbOf(a.heard->rep(2)), 40}, {dbOf(a.heard->rep(3)), 40}, {dbOf(a.heard->rep(4)), 40}});
+  auto y = [&](double db) { return S.B - (S.B - S.T) * (float)clampd((db + 24) / 66, 0, 1); };
+  for (int i = 0; i < 3; ++i) {
+    const float x = S.left(i) + 4;
+    liveBar(c, x, S.B, std::max(y(q[(size_t)i]), y(0)), SK_ColorWHITE);
+    liveBar(c, x, y(0), y(q[(size_t)i]), kAmber);
   }
 }
 
@@ -544,12 +606,19 @@ void satHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&
 void lastFxPics(std::map<std::string, InstPic>& o);  // fx_pics5.cpp: Echo Tape, Vector Delay, Voice
 void duckAndHolePics(std::map<std::string, InstPic>& o);  // fx_pics6.cpp
 void bounceAndRackPics(std::map<std::string, InstPic>& o);  // fx_pics7.cpp
+void singPics(std::map<std::string, InstPic>& o);  // fx_pics8.cpp
+void synapsePics(std::map<std::string, InstPic>& o);  // fx_pics9.cpp
 void moreFxPics(std::map<std::string, InstPic>& o);  // fx_pics2.cpp: the filters, Limiter, Gate, Glue, Drive, Chorus, Phaser
 
 const InstPic* fxPic(const std::string& type) {
   static const std::map<std::string, InstPic> m = [] {
     std::map<std::string, InstPic> o;
+    auto shows = [&](const char* type, bool (*told)(const std::vector<float>&), void (*move)(SkCanvas*, SkSize, const PicArgs&, const PicUi&)) {
+      o[type].told = told;
+      o[type].move = move;
+    };
     o["comp"] = {330, compPaint, compHandles};
+    shows("comp", compTold, compMove);
     o["delay"] = {300, echoPaint, echoHandles};
     o["tdelay"] = {300, echoPaint, echoHandles};
     o["reverb"] = {300, spacePaint, spaceHandles};
@@ -558,12 +627,17 @@ const InstPic* fxPic(const std::string& type) {
     InstPic key{260, keyRoomPaint, keyRoomHandles};  // In key: the same room picture as the other reverbs, and the notes it keeps
     key.tap = keyRoomTap;
     o["kstone"] = key;
+    shows("kstone", keyRoomTold, keyRoomMove);
     o["clip"] = {260, clipPaint, clipHandles};
+    shows("clip", clipTold, clipMove);
     o["sat"] = {300, satPaint, satHandles};
+    shows("sat", satTold, satMove);
     moreFxPics(o);
     lastFxPics(o);
     duckAndHolePics(o);
     bounceAndRackPics(o);
+    singPics(o);
+    synapsePics(o);
     return o;
   }();
   auto it = m.find(type);

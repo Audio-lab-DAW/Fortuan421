@@ -101,6 +101,7 @@ struct App {
     app->showDevices(true);
     settle(0.4);
   }
+  void glass() { app->frame().prefs.set("look.theme", frame::Json(std::string("orbit"))); settle(0.3); }  // the flat look, the default, has no glass and no soft shadow
   void frame() {
     now += 1 / 60.0;
     if (!app->needsFrame(now)) return;
@@ -645,6 +646,8 @@ void testPictureControls(const std::string& out) {
     }
   }
   check(n > 40 && places >= 20 && bad.empty(), std::to_string(places) + " of " + std::to_string(n) + " effects have controls on the picture, none over another:" + bad);
+  const std::string told = "," + a.app->arrangement()->engine().reportIds + ",";
+  check(told.find(",duck,") != std::string::npos && told.find(",snps,") != std::string::npos && told.find(",comp,") != std::string::npos && told.find(",trans,") == std::string::npos, "the engine is asked for the reports of the effects whose picture shows them:" + told);
   a.png("pic-all.png");
   // every instrument, one per track: also clear of the picture's own grab points where there is room
   std::string tracks;
@@ -696,6 +699,7 @@ void testFloating(const std::string& out) {
   }
   seed(R"({"bpm":120,"master":0,"tracks":[)" + tr + "]}", out + "/float.421");
   App a(out, out + "/float.421", 2300);  // wide enough for the glass right of the last card (the designed panels are wider)
+  a.glass();
   auto* D = a.dock();
   auto* A = a.app->arrangement();
   auto& W = a.app->ui();
@@ -877,7 +881,7 @@ void testFloating(const std::string& out) {
   check(std::fabs(A->timeline()->winArea().bottom() - a.H) < 1 && W.floating.rects.size() == 1, "without the Map the tracks reach the window's foot behind the transport bar");
   a.app->frame().prefs.set("look.barIslands", frame::Json(true));
   a.settle(0.5);
-  check(W.floating.rects.size() == 3, "Transport bar as three islands: three panes of glass");
+  check(W.floating.rects.size() == 4, "Transport bar as three islands: three panes of glass, and Capture's between two of them");
   a.png("float-bar-islands.png");
   a.app->frame().prefs.reset("look.barIslands");
   a.settle(0.5);
@@ -1386,6 +1390,7 @@ void testFloating(const std::string& out) {
   {  // a dark, nearly empty song: the frosted bar is still seen as a pane of its own, lighter than what is behind it
     seed(R"({"bpm":120,"master":0,"tracks":[{"id":"t0","name":"T0","kind":"inst","color":"#3ecf8e","vol":0.8,"pan":0,"inst":{"preset":"saw"},"sends":{},"lanes":[],"fx":[],"clips":[]}]})", out + "/float-empty.421");
     App e(out, out + "/float-empty.421", 1900);
+    e.glass();
     e.app->showDevices(false);
     e.app->arrangement()->showMap(false);
     e.settle(0.5);
@@ -1574,6 +1579,21 @@ void testChainPlus(const std::string& out) {
   a.song()->setChords({{0, 4, 0, "maj"}, {4, 4, 9, "min"}, {8, 2, 7, "dom7"}});
   const std::string scene = fm::json::toText(fm::scene::build(a.song()->value(), fm::scene::Options{}));
   check(scene.find("\"hcl\":\"0,4,145;4,4,529;8,2,2212\"") != std::string::npos, "the scene gives Harmonize the chord lane as beat, length and notes");
+  {
+    // it knows every kind of chord the chord window offers; one from an older song keeps its major for those it did not know
+    a.song()->setChords({{0, 4, 0, "m7b5"}, {4, 4, 9, "min"}});
+    auto laneOf = [&](const Value& song) {
+      const std::string s = fm::json::toText(fm::scene::build(song, fm::scene::Options{})), k = "\"hcl\":\"";
+      const size_t i = s.find(k);
+      return i == std::string::npos ? std::string("none") : s.substr(i + k.size(), s.find('"', i + k.size()) - i - k.size());
+    };
+    const Value now = a.song()->value(), fxs = now.get("tracks").at(0).get("fx"), h = fxs.at(0);
+    const Value older = fm::objWith(h, fm::key("p"), fm::objWithout(h.get("p"), fm::key("kv")));
+    const Value was = fm::objWith(now, fm::key("tracks"), fm::makeArr({fm::objWith(now.get("tracks").at(0), fm::key("fx"), fm::makeArr({older}))}));
+    const Value kept = dev::fxValue(older, dev::stateOf(older, false));
+    check(laneOf(now) == "0,4,1097;4,4,529" && laneOf(was) == "0,4,145;4,4,529" && !kept.get("p").find("kv"), "Harmonize knows a half-diminished chord, one from an older song keeps its sound: " + laneOf(now) + " / " + laneOf(was));
+    a.song()->setChords({{0, 4, 0, "maj"}, {4, 4, 9, "min"}, {8, 2, 7, "dom7"}});
+  }
   a.app->key({true, false, Key::Escape, 0});
   a.settle();
   press(plus("add note effect")[0]);

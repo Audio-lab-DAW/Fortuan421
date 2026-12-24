@@ -455,6 +455,7 @@ void Lit::ready() {
   Window* w = fV->window();
   if (!w) return;
   if (LightEngine::power <= 0) fOwn.clear();
+  for (auto& s : fOwn) s.color = litColor(fX.th, s.color);  // the light has the colour of the button's face
   const SkRect wr = fV->winRect();
   w->materials().light.setSpecs(fV, fOwn, fC->getLocalClipBounds().makeOffset(wr.x(), wr.y()));
 }
@@ -1291,6 +1292,11 @@ LitButton::LitButton(std::string text, std::function<void()> onClick, SkColor la
     : Button(std::move(text), std::move(onClick)), fLampColor(lampColor) {
   outset = 4;
   glows = false;
+  fLabel->colorFn = [this](const Theme& t) {
+    if (!enabled()) return t.dis;
+    if (!fOn) return t.btnInk;
+    return t.flat ? inkOn(fLampColor) : SK_ColorWHITE;  // the whole face is the lamp's colour there: dark writing on a light one
+  };
 }
 
 LitButton::~LitButton() {
@@ -1330,6 +1336,12 @@ bool LitButton::tick(double t) {
 
 void LitButton::paint(SkCanvas* c, const Ctx& x) {
   placeLamp();
+  if (x.th.flat) {  // the flat look: a solid face in the lamp's colour, no shadow, no run of colours, no glow inside
+    flatFace(c, x.th, bounds(), {fOn, hovered() && enabled(), fPressed && hovered(), !enabled(), fOn, fLampColor});
+    const float q = x.th.radius + 1;
+    if (Window* w = window()) w->materials().light.band(c, this, SkRRect::MakeRectXY(bounds(), q, q), true, 1.4f, fLamp);
+    return;
+  }
   const SkRRect rr = SkRRect::MakeRectXY(bounds(), x.th.radius, x.th.radius);
   // thrown shadow (no blur: a soft offset shape)
   c->drawRRect(rr.makeOffset(0, 1.5f), solid(SkColorSetARGB(70, 0, 0, 0)));

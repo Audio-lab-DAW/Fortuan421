@@ -57,7 +57,7 @@ void paintPushScreen(SkCanvas* c, const SkRect& lcd, const Push1* ps, const ui::
   SkPaint p;
   p.setAntiAlias(true);
   p.setColor(SkColorSetRGB(24, 20, 10));
-  c->drawRRect(SkRRect::MakeRectXY(lcd, 4, 4), p);
+  c->drawRRect(SkRRect::MakeRectXY(lcd, ui::ctlCorner(4), ui::ctlCorner(4)), p);
   const float cw = lcd.width() / 68.f;
   SkFont f = x.text.typewriter();  // the display's own cells: a typewriter face
   f.setSize(std::min(13.f, lh * .72f));
@@ -114,7 +114,7 @@ void PushView::paint(SkCanvas* c, const ui::Ctx& x) {
   SkPaint p;
   p.setAntiAlias(true);
   p.setColor(SkColorSetRGB(17, 17, 19));
-  c->drawRRect(SkRRect::MakeRectXY(bounds(), 10, 10), p);
+  c->drawRRect(SkRRect::MakeRectXY(bounds(), ui::winCorner(10), ui::winCorner(10)), p);
   Push1* ps = push();
   c->save();
   c->translate(0, kTop);
@@ -125,10 +125,10 @@ void PushView::paint(SkCanvas* c, const ui::Ctx& x) {
   auto key = [&](const SkRect& r, int cc, const char* label) {
     const uint8_t v = ps ? ps->button(cc) : 0;
     p.setColor(SkColorSetRGB(36, 36, 40));
-    c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), p);
+    c->drawRRect(SkRRect::MakeRectXY(r, ui::ctlCorner(3), ui::ctlCorner(3)), p);
     p.setColor(pushButtonColor(cc, v));
     if (label) utf8::draw(c, label, r.left() + 4, r.bottom() - 5, small, p);
-    else c->drawRRect(SkRRect::MakeRectXY(r.makeInset(3, 4), 2, 2), p);
+    else c->drawRRect(SkRRect::MakeRectXY(r.makeInset(3, 4), ui::markCorner(2), ui::markCorner(2)), p);
   };
   for (int i = 0; i < 8; i++) {
     const float bx = kPadX + i * (kPad + kGap);
@@ -142,10 +142,10 @@ void PushView::paint(SkCanvas* c, const ui::Ctx& x) {
       const SkRect r = SkRect::MakeXYWH(kPadX + xx * (kPad + kGap), kPadY + (7 - y) * (kPadH + kGap), kPad, kPadH);
       const uint8_t v = ps ? ps->pad(y * 8 + xx) : 0;
       p.setColor(SkColorSetRGB(40, 40, 44));
-      c->drawRRect(SkRRect::MakeRectXY(r, 4, 4), p);
+      c->drawRRect(SkRRect::MakeRectXY(r, ui::ctlCorner(4), ui::ctlCorner(4)), p);
       if (v && v != 255) {
         p.setColor(rgbColor(p1::rgbOf(v)));
-        c->drawRRect(SkRRect::MakeRectXY(r.makeInset(2, 2), 3, 3), p);
+        c->drawRRect(SkRRect::MakeRectXY(r.makeInset(2, 2), ui::ctlCorner(3), ui::ctlCorner(3)), p);
       }
       if (const std::string& t = texts[y * 8 + xx]; !t.empty()) {
         const uint32_t rgb = v && v != 255 ? p1::rgbOf(v) : 0;

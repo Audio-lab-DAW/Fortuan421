@@ -868,6 +868,95 @@ int main(int argc, char** argv) {
       settle(0.1);
       check(!V.listens(kit) && V.listens(sing), "a deleted track no longer listens");
       V.listen(sing, false);
+
+      // Sing, an effect: it plays the instrument of its track with the voice
+      const std::string saw = mk("track.newInstrument");
+      give(saw, "saw");
+      check(V.kind(*A->song(), A->song()->trackIndex(saw)).empty() && !V.live(saw), "a track without Sing has nothing to listen with");
+      auto singWith = [&](std::vector<std::pair<const char*, fm::Value>> p) {
+        S = A->song();
+        S->editTrack(S->trackIndex(saw), "Sing", [&](fm::Value& t) {
+          fm::Value f = dev::newFx(*dev::Catalog::get().fx("sing"), "sng1"), P = f.get("p");
+          for (auto& [k, v] : p) P = fm::objWith(P, fm::key(k), v);
+          t = fm::objWith(t, fm::key("fx"), fm::makeArr({fm::objWith(f, fm::key("p"), P)}));
+          return true;
+        });
+        A->edited(true);
+        settle(0.2);
+      };
+      singWith({{"harm", fm::Value::str("35")}, {"hlev", fm::Value::num(50)}});
+      check(V.kind(*A->song(), A->song()->trackIndex(saw)) == "sing" && V.live(saw) && !V.listens(saw), "with Sing it can listen, and waits for the button");
+      app->showDevices(true);
+      A->selectTrack(A->song()->trackIndex(saw));
+      settle(0.2);
+      auto* sp = app->devicesDock()->chain()->panel("sng1");
+      check(sp && sp->voiceButton(dev::VoiceAsk::Listen) && !app->devicesDock()->chain()->panel("inst")->voiceButton(dev::VoiceAsk::Listen), "the button stands on Sing, not on the instrument");
+      A->locate(260);
+      A->arm(saw, true);
+      settle(0.1);
+      check(V.listens(saw) && V.sings() && FS.monitorLine().find("\"id\":\"" + saw + "\"") != std::string::npos, "arming its track turns Listen on: " + FS.monitorLine());
+      auto heard = [&](int note, int count, const char* with, double vel = 0.8) {
+        E.onVoice("{\"ev\":\"vxp\",\"n\":\"" + saw + "\",\"r\":" + (note ? fmt(note + 0.1) : "0") + ",\"c\":" + std::to_string(note) + ",\"k\":" + std::to_string(count) + ",\"v\":" + fmt(vel) + ",\"h\":[" + with + "],\"m\":-20,\"ago\":0}", 0);
+      };
+      const size_t before = clips(saw).size();
+      fr.cmds.run("transport.record");
+      until([&] { return FS.recording() && A->playing(); }, 2);
+      settle(0.5);
+      for (int i = 0; i < 5; ++i) { heard(57, 1, "60,64"); settle(0.1); }  // one long note is told many times
+      heard(57, 2, "60,64", 0.4);                                         // the same note sung again
+      settle(0.5);
+      heard(0, 2, "");
+      settle(0.3);
+      fr.cmds.run("transport.record");
+      settle(0.2);
+      S = A->song();
+      {
+        auto n = clips(saw).size() == before + 1 ? S->clipNotes(clips(saw).back().id) : std::vector<song::Song::ENote>();
+        int lead = 0, with = 0;
+        bool loud = true, length = true;
+        for (auto& q : n) {
+          (q.p == 57 ? lead : with)++;
+          loud = loud && (q.p == 57 ? q.v > 0.35 : q.v < 0.45);
+          length = length && std::fabs(q.l - 1) < 0.2;
+        }
+        check(n.size() == 6 && lead == 2 && with == 4 && loud && length, "two sung notes with third and fifth, these half as loud (" + std::to_string(n.size()) + " notes)");
+      }
+      check(V.live(saw)->sung.size() >= 7 && V.live(saw)->note == 0, "the picture has the voice of the last seconds");
+      for (int i = 0; i < 60; ++i) {
+        const int q = i < 25 ? 57 : i < 40 ? 60 : 64;
+        heard(i % 20 == 19 ? 0 : q, 3 + i / 20, i < 25 ? "60,64" : "64,67");
+        settle(0.02);
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+      }
+      shot("voice-sing-fx");
+      // its Drums mode: hits come as the Mouth Kit's do and are recorded on the pads of the drum instruments
+      singWith({{"mode", fm::Value::str("drums")}, {"vel", fm::Value::num(0)}, {"gate", fm::Value::num(-40)}});
+      check(V.listens(saw) && V.sentKit().find(saw) == 0 && V.sentKit().find("\"thr\":-40") != std::string::npos && V.sentKit().find("\"play\":1") != std::string::npos, "Drums: the ear gets Sing's Gate: " + V.sentKit().substr(0, 90));
+      A->locate(280);
+      fr.cmds.run("transport.record");
+      until([&] { return FS.recording() && A->playing(); }, 2);
+      settle(0.5);
+      auto mouth = [&](int id, const char* cls, double vel) {
+        E.onVoice("{\"ev\":\"vxk\",\"n\":\"" + saw + "\",\"h\":" + std::to_string(id) + ",\"pk\":-14,\"ago\":0,\"cls\":\"" + cls + "\",\"conf\":0.9,\"v\":" + fmt(vel) + ",\"played\":true}", 0);
+      };
+      mouth(1, "kick", 0.9);
+      settle(0.4);
+      mouth(2, "snare", 0.35);
+      settle(0.3);
+      fr.cmds.run("transport.record");
+      settle(0.2);
+      S = A->song();
+      {
+        auto n = clips(saw).size() == before + 2 ? S->clipNotes(clips(saw).back().id) : std::vector<song::Song::ENote>();
+        check(n.size() == 2 && n[0].p == dev::mouth::kNotes[0] && n[1].p == dev::mouth::kNotes[1] && std::fabs(n[0].v - 0.85) < 0.02 && std::fabs(n[1].v - 0.85) < 0.02,
+              "a kick and a snare are recorded, equally loud with Loudness 0 (" + std::to_string(n.size()) + ")");
+      }
+      shot("voice-sing-drums");
+      A->arm(saw, false);
+      S->editTrack(S->trackIndex(saw), "No Sing", [&](fm::Value& t) { t = fm::objWith(t, fm::key("fx"), fm::emptyArr()); return true; });
+      A->edited(true);
+      settle(0.2);
+      check(!V.listens(saw), "without Sing the track no longer listens");
       check(FS.monitorLine().empty(), "nothing listens at the end: " + FS.monitorLine());
       app->showDevices(false);
       fr.prefs.set("midi.takesOverdub", frame::Json(false));

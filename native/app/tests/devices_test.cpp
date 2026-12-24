@@ -55,6 +55,39 @@ void check(bool ok, const std::string& what) {
   if (!ok) ++gFails;
 }
 
+// What the engine tells of an effect while a loud sound passes it, `t` seconds in, and (quiet) while none does: the numbers of
+// Processor::drRead in native/engine/core. Empty: this effect tells nothing that its picture shows.
+std::vector<float> madeReport(const std::string& type, double t, bool quiet = false) {
+  const float w = .5f + .5f * (float)std::sin(t * 9), lin = quiet ? 0 : .3f + .5f * w, cut = quiet ? 0 : -3 - 9 * w;
+  if (type == "comp") return {cut, lin};
+  if (type == "limit") return {lin * 2, std::min(lin * 2, .98f), quiet ? 1 : 1 - .5f * w};
+  if (type == "gate") return {quiet ? -120 : -30 + 26 * w, quiet ? 0 : w, quiet || w < .5f ? 0.f : 1.f};
+  if (type == "glue") return {cut / 3, lin, lin * .8f};
+  if (type == "deess") return {cut, quiet ? -120 : -40 + 30 * w};
+  if (type == "mband" || type == "ott") return {cut, -cut / 2, cut / 3, lin, lin * .7f, lin * .4f};
+  if (type == "clip") return {cut / 2, lin * 1.6f, std::min(lin * 1.6f, .9f)};
+  if (type == "drive") return {lin * 45, 1, lin * 45};  // into the curve: the Drive raises it first
+  if (type == "sat") return {lin * 45, 1, lin * 45, lin * 9, lin * .6f};
+  if (type == "side") return {quiet ? 1 : .2f + .7f * w};
+  if (type == "reson") return {cut, cut / 4};
+  if (type == "pcorr") return {quiet ? 0 : 220 * std::pow(2.f, (.6f * w - .3f) / 12), 57, std::pow(2.f, (.3f - .6f * w) / 12)};
+  if (type == "dbus") return {lin, lin, lin * w, w * 3, 0, cut / 3};
+  if (type == "vocoder") {
+    std::vector<float> r(16);
+    for (size_t i = 0; i < r.size(); ++i) r[i] = quiet ? 0 : .02f + .2f * std::fabs((float)std::sin(t * 7 + (double)i));
+    return r;
+  }
+  if (type == "kstone" || type == "snps") {
+    std::vector<float> r(64, 0.f);
+    const bool room = type == "kstone";
+    r[1] = room ? lin : 1;
+    for (size_t i = 4; i < 64 && room; ++i) r[i] = lin * (i % 3 ? .02f : .3f);
+    r[7] = !room ? !quiet : r[7];
+    return r;
+  }
+  return {};
+}
+
 struct TestHost : Host {
   std::string clip;
   sk_sp<SkFontMgr> fm = makeSystemFontMgr();
@@ -86,6 +119,7 @@ struct Rig {
     r->padding(10).alignItems(0);
     root = r.get();
     win.setRoot(std::move(r));
+    if (const char* t = std::getenv("FN_TEST_THEME")) win.setTheme(t);  // pictures of every part in another theme
   }
   void frame(bool full = false) {
     now += 1 / 60.0;
@@ -455,6 +489,31 @@ int main(int argc, char** argv) {
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;
   }
+  if (argc > 1 && std::string(argv[argc - 1]) == "--flat") {  // only pictures: every device in the flat theme, two pixels per point
+    for (int inst = 0; inst < 2; ++inst)
+      for (auto& d : inst ? Catalog::get().instruments() : Catalog::get().effects()) {
+        TestHost host;
+        TextKit text(host.fm);
+        ui::Window win(host, text);
+        win.setTheme("flat");
+        constexpr int W = 1500, H = 256;
+        auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W * 2, H * 2, SkColorSpace::MakeSRGB()));
+        auto root = std::make_unique<View>();
+        root->padding(10).alignItems(0);
+        DeviceHost dev;
+        dev.remotesView = [](const std::string&) { return std::pair<bool, int>(false, 0); };
+        dev.setRemotesView = [](const std::string&, bool, int) {};
+        auto* p = root->add<DevicePanel>(d, DeviceState::fresh(d, "d1"), &dev);
+        win.setRoot(std::move(root));
+        for (int i = 1; i < 9; ++i) win.draw(surf->getCanvas(), W * 2, H * 2, 2, i / 60.0, i == 8);
+        SkPixmap pm;
+        surf->peekPixels(&pm);
+        pm.extractSubset(&pm, SkIRect::MakeWH(std::min(W * 2, (int)(p->frame().width() + 20) * 2), H * 2));
+        SkFILEWStream file((out + (inst ? "/inst-" : "/fx-") + d.type + ".png").c_str());
+        SkPngEncoder::Encode(&file, pm, {});
+      }
+    return 0;
+  }
   const Catalog& cat = Catalog::get();
   check(cat.effects().size() >= 60, "catalog has the page's effects (" + std::to_string(cat.effects().size()) + ")");
   check(cat.instruments().size() >= 40, "catalog has the page's instruments (" + std::to_string(cat.instruments().size()) + ")");
@@ -556,6 +615,7 @@ int main(int argc, char** argv) {
               Heard h;
               h.add({{48, .9f, .5f}}, 0);
               h.now = .08;
+              h.report = madeReport(d.type, 0);
               a.heard = &h;
               own->move(&c, z, a, PicUi());
               ++moving;
@@ -1567,6 +1627,175 @@ int main(int argc, char** argv) {
           const auto back = devicesOfTrack(tr.build());
           check(back.size() == 1 && fm::equal(back[0].nest.at("ch"), u.nest["ch"]), "Rack: the song keeps the chains");
         }
+        // ---- Sing: the picture of a made-up voice, and what the engine gets to stay in key
+        const DeviceDef& si = *Catalog::get().fx("sing");
+        const InstPic* sings = fxPic("sing");
+        const SkSize singBox = SkSize::Make(sings ? sings->width : 340, 202);
+        ok = sings && sings->tap;
+        for (const char* key : {"", "minor"}) {
+          setPicKey(key[0] ? 7 : -1, key);
+          for (auto& pr : si.presets) {
+            DeviceState t = DeviceState::fresh(si, "t");
+            t.apply(si, pr);
+            const int n = grabs(si, t, pr.id.c_str());
+            const bool drums = t.s["mode"] == "drums", harm = !drums && t.s["harm"] != "off";
+            if (n != (drums ? 2 : harm ? 5 : 4)) { ok = false; std::printf("     Sing, %s%s: %d grab points\n", pr.id.c_str(), key, n); }
+          }
+          for (double oct : {-2., 2.})
+            for (const char* h : {"off", "3", "35", "3dn", "8dn", "chord"}) {
+              DeviceState t = DeviceState::fresh(si, "t");
+              t.v["oct"] = oct; t.s["harm"] = h; t.s["key"] = "project"; t.v["glide"] = 100; t.v["rel"] = 300; t.v["vel"] = 0; t.v["gate"] = -70;
+              ok = grabs(si, t, h) >= 4 && ok;
+            }
+        }
+        check(ok, "Sing: every grab point works in every preset, with a key and without, in Drums mode only what it uses");
+        {
+          setPicKey(7, "minor");
+          DeviceState t = DeviceState::fresh(si, "t");
+          ks2.clear();
+          const bool three = sings->tap(si, t, singBox, {20, 9}, ks2) && sings->tap(si, t, singBox, {100, 9}, ks2) && sings->tap(si, t, singBox, {200, 9}, ks2);
+          check(three && ks2 == std::vector<std::string>({"menu:mode", "menu:key", "menu:harm"}), "Sing: a click on its words opens their lists");
+          std::vector<PicHandle> hs;
+          PicUi on;
+          on.mic = true;
+          sings->handles(si, t, singBox, on, hs);
+          check(hs.size() == 1 && hs[0].id == "gate", "Sing: while it listens the Gate is there to move, over the voice itself");
+          const auto one = sound::sungLine(t.v, t.s, 0, 0);
+          t.s["key"] = "project";
+          const auto two = sound::sungLine(t.v, t.s, fm::scene::scaleBits("minor"), 7);
+          bool in = !two.notes.empty(), free = false;
+          for (auto& n : two.notes) in = in && ((fm::scene::scaleBits("minor") >> (((n.p - 7) % 12 + 12) % 12)) & 1);
+          for (auto& n : one.notes) free = free || !((fm::scene::scaleBits("minor") >> (((n.p - 7) % 12 + 12) % 12)) & 1);
+          check(in && free && one.notes.size() >= 4, "Sing: the made-up voice stays in the song's key when Sing does, and leaves it when it is free");
+          t.v["gate"] = -20;
+          check(sound::sungLine(t.v, t.s, 0, 0).notes.size() < one.notes.size(), "Sing: a high Gate leaves the soft notes out");
+          DeviceState q = DeviceState::fresh(si, "t");
+          const bool off = vshape::idle("sing", q, "hlev") && !vshape::idle("sing", q, "glide");
+          q.s["harm"] = "3";
+          const bool with = !vshape::idle("sing", q, "hlev");
+          q.s["mode"] = "drums";
+          check(off && with && vshape::idle("sing", q, "hlev") && vshape::idle("sing", q, "glide") && vshape::idle("sing", q, "harm") && !vshape::idle("sing", q, "gate") && !vshape::idle("sing", q, "vel"),
+                "Sing: what does nothing now is drawn pale");
+          const fm::Value s0 = newFx(si, "s1"), ch = withP(s0, "harm", fm::Value::str("chord"));
+          const fm::Value plain = sceneP(s0, kE), lane = sceneP(ch, kE), none = sceneP(ch, "none");
+          check(plain.get("km").num() == 2741 && plain.get("kr").num() == 4 && plain.get("tn").str() == "a" && !plain.find("hcl"), "Sing: the engine gets the song's key and the track's name");
+          check(lane.get("hcl").str() == "8,4,2180;0,4,529;4,2,1173" && lane.get("hc").num() == 2180, "Sing: with the Chord lane harmony it gets the chords, a ninth too: " + std::string(lane.get("hcl").str()));
+          check(none.get("km").num() == 0 && none.get("kr").num() == 0, "Sing: a song without a key leaves it free");
+          setPicKey(-1, "");
+        }
+        // ---- Synapse: where the sound is between its shapes, at rest for a made-up beat, with the engine's report while it plays
+        const DeviceDef& sy = *Catalog::get().fx("snps");
+        const InstPic* syn = fxPic("snps");
+        ok = syn && syn->tap && syn->move && syn->told;
+        for (auto& pr : sy.presets) {
+          DeviceState t = DeviceState::fresh(sy, "t");
+          t.apply(sy, pr);
+          const int n = grabs(sy, t, pr.id.c_str());
+          if (n != 9) { ok = false; std::printf("     Synapse, %s: %d grab points\n", pr.id.c_str(), n); }
+        }
+        for (double e : {0., 1.}) {
+          DeviceState t = DeviceState::fresh(sy, "t");
+          for (auto& q : sy.params) t.v[q.k] = e ? q.hi : q.lo;
+          ok = grabs(sy, t, e ? "all up" : "all down") == 9 && ok;
+        }
+        check(ok, "Synapse: nine grab points, all of them work in every preset and at both ends");
+        {
+          DeviceState t = DeviceState::fresh(sy, "t");
+          ks2.clear();
+          check(syn->tap(sy, t, SkSize::Make(syn->width, 202), {30, 9}, ks2) && ks2 == std::vector<std::string>({"menu:m"}), "Synapse: a click on its model's name opens the list");
+          std::vector<float> r(64, 0.f);
+          for (size_t i = 16; i < 32; ++i) r[i] = -40 - (float)i;
+          r[2] = -18; r[3] = -20;
+          const bool rests = !syn->told(r) && !syn->told({.5f, .5f});
+          r[7] = 1;
+          check(rests && syn->told(r), "Synapse: its picture moves while the engine says that it runs, not by a report without its numbers");
+        }
+        // ---- the settings the engines always had
+        {
+          const DeviceDef &rv = *Catalog::get().fx("reverb"), &ut = *Catalog::get().fx("util"), &du = *Catalog::get().fx("duck");
+          DeviceState r = DeviceState::fresh(rv, "t"), u = DeviceState::fresh(ut, "t"), d = DeviceState::fresh(du, "t");
+          const bool free = !vshape::idle("reverb", r, "predelay") && r.s["psync"] == "free";
+          r.s["psync"] = "1/8";
+          std::vector<PicHandle> hs;
+          fxPic("reverb")->handles(rv, r, SkSize::Make(fxPic("reverb")->width, 202), PicUi{}, hs);
+          bool moved = false;
+          for (auto& h : hs) if (h.id == "pre") { DeviceState q = r; h.set(q, {h.x - 60, h.y}, {-60, 0}); moved = h.keys == std::vector<std::string>({"c:psync"}) && q.s["psync"] == "1/16" && q.v["predelay"] == r.v["predelay"]; }
+          check(free && vshape::idle("reverb", r, "predelay") && moved, "Reverb: Pre-delay as a note value, and its grab point goes from one to the next");
+          const bool side = !vshape::idle("util", u, "bmf") && u.s["bmf"] == "0" && ut.choice("bmf")->opts.size() == 8;
+          u.s["mono"] = "1";
+          check(side && vshape::idle("util", u, "bmf") && vshape::idle("util", u, "width"), "Utility: Bass mono, which rests like Width while everything is mono");
+          const bool rests = vshape::idle("duck", d, "bq") && std::fabs(d.v["bq"] - 4.3) < 1e-6;
+          d.s["bd"] = "1";
+          const bool on = !vshape::idle("duck", d, "bq");
+          d.s["fo"] = "spec";
+          check(rests && on && vshape::idle("duck", d, "bq"), "Ducker: Band Q counts with Only this band");
+          int lacks = 0;
+          for (auto* q : {&rv, &ut, &du}) for (auto& pr : q->presets) { DeviceState t = DeviceState::fresh(*q, "t"); t.s["psync"] = "1/4"; t.s["bmf"] = "200"; t.v["bq"] = 9; t.apply(*q, pr); lacks += q == &rv ? t.s["psync"] != "free" : q == &ut ? t.s["bmf"] != "0" : std::fabs(t.v["bq"] - 4.3) > 1e-6; }
+          check(!lacks, "their presets sound as they did, whatever was set before");
+        }
+      }
+      // ---- pictures that show what the effect does to the sound right now (devices/live_kit.h)
+      {
+        int shown = 0;
+        std::string mute, still, over;
+        for (auto& d : Catalog::get().effects()) {
+          const InstPic* pic = fxPic(d.type);
+          if (!pic || !pic->told || d.type == "duck") continue;  // the Ducker's own curve: above
+          ++shown;
+          if (pic->told({}) || pic->told(madeReport(d.type, 0, true)) || !pic->told(madeReport(d.type, .1))) mute += " " + d.type;
+          std::vector<std::pair<std::string, DeviceState>> S = {{"new", DeviceState::fresh(d, "t")}};
+          for (auto& pr : d.presets) { S.push_back({pr.id, S[0].second}); S.back().second.apply(d, pr); }
+          for (double e : {0., 1.}) { S.push_back({e ? "all up" : "all down", S[0].second}); for (auto& q : d.params) S.back().second.v[q.k] = e ? q.hi : q.lo; }
+          constexpr int kRim = 30;
+          const int w = (int)pic->width + 2 * kRim, h = 202 + 2 * kRim;
+          auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(w, h));
+          surf->getCanvas()->translate(kRim, kRim);
+          Heard hd;
+          for (auto& [name, st] : S) {
+            PicArgs a{d, st, d.color, r.win.theme()};
+            a.text = &r.text;
+            a.heard = &hd;
+            hd.kept.reset();
+            surf->getCanvas()->clear(SK_ColorTRANSPARENT);
+            // the engine sends whatever it has in the moment a preset is chosen: also a report without its numbers
+            hd.report = {};
+            pic->move(surf->getCanvas(), SkSize::Make(pic->width, 202), a, PicUi{});
+            for (int f = 0; f < 8; ++f) {
+              hd.now += 1 / 30.;
+              hd.report = madeReport(d.type, hd.now);
+              pic->move(surf->getCanvas(), SkSize::Make(pic->width, 202), a, PicUi{});
+            }
+            SkPixmap pm;
+            surf->peekPixels(&pm);
+            int in = 0, out = 0;
+            for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) if (*pm.addr32(x, y) >> 24) ++(x >= kRim && x < w - kRim && y >= kRim && y < h - kRim ? in : out);
+            if (!in && name == "new") still += " " + d.type;
+            if (out) over += " " + d.type + "/" + name;
+          }
+        }
+        check(shown == 17 && mute.empty(), std::to_string(shown) + " effects' pictures move while sound passes and rest without it:" + mute);
+        check(still.empty() && over.empty(), "they draw what the engine tells, inside the picture, in every preset and at both ends:" + still + over);
+        // the Drive's picture bends its wave through the curve the engine uses
+        const DeviceDef& dr = *Catalog::get().fx("drive");
+        DeviceState s = DeviceState::fresh(dr, "t");
+        const bool rational = s.s["mode"] == "rational";
+        std::set<std::vector<uint32_t>> looks;
+        for (auto& [id, name] : dr.choice("mode")->opts) {
+          s.s["mode"] = id;
+          auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul((int)fxPic("drive")->width, 202));
+          surf->getCanvas()->clear(SK_ColorBLACK);
+          PicArgs a{dr, s, dr.color, r.win.theme()};
+          fxPic("drive")->paint(surf->getCanvas(), SkSize::Make(fxPic("drive")->width, 202), a, PicUi{});
+          SkPixmap pm;
+          surf->peekPixels(&pm);
+          std::vector<uint32_t> px;
+          for (int y = 0; y < pm.height(); ++y) px.insert(px.end(), pm.addr32(0, y), pm.addr32(0, y) + pm.width());
+          looks.insert(std::move(px));
+        }
+        check(rational && looks.size() == 10, "Drive: ten curves to choose from, each with its own picture (" + std::to_string(looks.size()) + ")");
+        std::set<std::string> used;
+        for (auto& pr : dr.presets) { DeviceState k = DeviceState::fresh(dr, "t"); k.s["mode"] = "none"; k.apply(dr, pr); used.insert(k.s["mode"]); }
+        check(used.size() == 10 && !used.count("none"), "Drive: every preset brings its curve, and all ten are used");
       }
       const InstPic* kp = fxPic("kstone");
       DeviceState ks = kd ? DeviceState::fresh(*kd, "k2") : DeviceState();

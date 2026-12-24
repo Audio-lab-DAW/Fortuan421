@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <memory>
 
+#include "core/ui/face_button.h"
 #include "core/ui/menu_icons.h"
 #include "devices/browser_list.h"
 #include "frame/json.h"
@@ -78,20 +79,15 @@ std::string parentOf(const std::string& dir) {
 }
 std::string many(int n, const char* one, const char* more) { return std::to_string(n) + " " + (n == 1 ? one : more); }
 
-class GlyphButton : public Button {  // a small picture in front of its word, or alone
+class GlyphButton : public FaceButton {  // a small picture in front of its word, or alone; "up" = an arrow of its own
  public:
-  GlyphButton(const char* pic, const std::string& text, std::function<void()> click, const std::string& name = "")
-      : Button(text, std::move(click)), fG(glyphNamed(pic)), fName(name.empty() ? text : name), fBare(text.empty()), fUp(std::string(pic) == "up") {
-    if (fBare) { fLabel->setHidden(true); padding(0); width(28); }
-    else YGNodeStyleSetPadding(node(), YGEdgeLeft, 27);
-    shrink(0);
-  }
-  std::string describe() const override { return fName; }
-  void paint(SkCanvas* c, const Ctx& x) override {
-    Button::paint(c, x);
-    const SkColor col = !enabled() ? x.th.dis : fOn ? SK_ColorWHITE : x.th.btnInk;
-    if (!fUp) { drawGlyph(c, fG, {fBare ? bounds().centerX() : 16.f, bounds().centerY()}, col, 14); return; }
-    const float cx = bounds().centerX(), cy = bounds().centerY();  // an arrow up: the folder above
+  GlyphButton(Face f, const char* pic, const std::string& text, std::function<void()> click, const std::string& name = "")
+      : FaceButton(f, pic, text, std::move(click), 0, name), fUp(std::string(pic) == "up") {}
+
+ private:
+  void picture(SkCanvas* c, SkPoint centre, SkColor col) override {
+    if (!fUp) { FaceButton::picture(c, centre, col); return; }
+    const float cx = centre.x(), cy = centre.y();  // an arrow up: the folder above
     SkPathBuilder a;
     a.moveTo(cx - 4.5f, cy - 0.5f);
     a.lineTo(cx, cy - 5);
@@ -106,10 +102,7 @@ class GlyphButton : public Button {  // a small picture in front of its word, or
     c->drawPath(a.detach(), p);
   }
 
- private:
-  Glyph fG;
-  std::string fName;
-  bool fBare, fUp;
+  bool fUp;
 };
 }  // namespace
 
@@ -330,14 +323,14 @@ class FileTree : public View {
       const Node* n = node(ref.node);
       const int depth = (n ? n->depth : -1) + (ref.note ? 1 : 0);
       const bool inSong = n && (n->kind == FilesPage::Track || (ref.note && n->kind == FilesPage::Song));
-      if (inSong) c->drawRect(SkRect::MakeLTRB(kPad + (depth - (n->kind == FilesPage::Track ? n->depth - songDepth(*n) - 1 : 0)) * kStep - 4, b.top(), W - 4, b.bottom() + 1), fillP(withAlpha(kSongCol, 0.05f)));
+      if (inSong) c->drawRect(SkRect::MakeLTRB(kPad + (depth - (n->kind == FilesPage::Track ? n->depth - songDepth(*n) - 1 : 0)) * kStep - 4, b.top(), W - 4, b.bottom() + 1), fillP(x.th.flat ? withAlpha(x.th.ink, 0.025f) : withAlpha(kSongCol, 0.05f)));
       for (int d = 0; d < depth; ++d) c->drawRect(SkRect::MakeXYWH(kPad + d * kStep + 6.5f, b.top(), 1, kRow), fillP(withAlpha(x.th.ink, 0.07f)));
       if (ref.note) {
         words(c, x, noteText(ref), x0 + kFold + 2, cy, W - x0 - kFold - 10, x.th.fs1, ref.note == 3 ? x.th.warn : x.th.mut);
         continue;
       }
       const bool sel = ref.node == fSel, hot = r == fHot;
-      if (sel || hot) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(2, b.top(), W - 4, b.bottom()), 5, 5), fillP(sel ? withAlpha(x.th.accent, 0.24f) : withAlpha(x.th.ink, 0.07f)));
+      dev::drawBrowseRow(c, x.th, SkRect::MakeLTRB(2, b.top(), W - 4, b.bottom()), sel, hot);
       if (n->folds()) {  // the arrow: to the right when shut, down when open
         SkPathBuilder a;
         const float ax = x0 + 7, k = 3.6f;
@@ -355,25 +348,26 @@ class FileTree : public View {
         tx += 23;
       } else if (n->kind == FilesPage::Song) {  // its own picture, small; without one the mark of a song
         const SkRect pic = SkRect::MakeXYWH(tx, cy - 9, 32, 18);
+        const float rad = markCorner(3);
         auto it = fPics.find(n->path);
         if (it == fPics.end()) { fWant.push_back(n->path); wakeAt(now()); }
         if (it != fPics.end() && it->second) {
           c->save();
-          c->clipRRect(SkRRect::MakeRectXY(pic, 3, 3), true);
+          c->clipRRect(SkRRect::MakeRectXY(pic, rad, rad), true);
           c->drawImageRect(it->second, pic, SkSamplingOptions(SkFilterMode::kLinear, SkMipmapMode::kLinear));
           c->restore();
         } else {
-          c->drawRRect(SkRRect::MakeRectXY(pic, 3, 3), fillP(withAlpha(kSongCol, 0.22f)));
+          c->drawRRect(SkRRect::MakeRectXY(pic, rad, rad), fillP(withAlpha(kSongCol, 0.22f)));
           drawGlyph(c, glyphNamed("note"), pic.center(), mix(kSongCol, x.th.ink, 0.7f), 13);
         }
         SkPaint edge = fillP(withAlpha(x.th.ink, 0.16f));
         edge.setStyle(SkPaint::kStroke_Style);
         edge.setStrokeWidth(1);
-        c->drawRRect(SkRRect::MakeRectXY(pic.makeInset(0.5f, 0.5f), 3, 3), edge);
+        c->drawRRect(SkRRect::MakeRectXY(pic.makeInset(0.5f, 0.5f), rad, rad), edge);
         tx += 39;
       } else {  // a track: a chip in its colour with its kind's picture
         const SkRect chip = SkRect::MakeXYWH(tx, cy - 8, 22, 16);
-        c->drawRRect(SkRRect::MakeRectXY(chip, 4, 4), fillP(n->color));
+        c->drawRRect(SkRRect::MakeRectXY(chip, markCorner(4), markCorner(4)), fillP(n->color));
         const float lum = 0.299f * SkColorGetR(n->color) + 0.587f * SkColorGetG(n->color) + 0.114f * SkColorGetB(n->color);
         drawGlyph(c, glyphNamed(n->glyph), chip.center(), lum > 140 ? 0xe614151a : 0xf2ffffff, 12);
         tx += 29;
@@ -644,12 +638,12 @@ class PlaceList : public View {
       const SkRect b = SkRect::MakeXYWH(0, l.y, W - 6, l.h - 1);
       if (l.place == -1) { words(c, x, l.text, 8, b.centerY() + 1, W - 16, x.th.fs1, x.th.mut, 600); continue; }
       const bool on = l.place >= 0 && fP[(size_t)l.place].id == fOn, hot = i == fHot;
-      if (on || hot) c->drawRRect(SkRRect::MakeRectXY(b, 5, 5), fillP(on ? withAlpha(x.th.accent, 0.26f) : withAlpha(x.th.ink, 0.07f)));
+      dev::drawBrowsePlace(c, x.th, b, on, hot);
       const Glyph g = glyphNamed(l.place == -2 ? "plus" : fP[(size_t)l.place].glyph);
       const int group = l.place >= 0 ? fP[(size_t)l.place].group : 2;
       const SkColor tint = group == 0 ? kSongCol : group == 3 ? kSoundCol : kFolderCol;
-      drawGlyph(c, g, {17, b.centerY()}, l.place == -2 ? x.th.mut : mix(tint, x.th.ink, on ? 0.9f : 0.65f), 14);
-      words(c, x, l.text, 30, b.centerY(), W - 40, x.th.fs2, l.place == -2 ? x.th.lab : x.th.ink, on ? 600 : 400);
+      drawGlyph(c, g, {17, b.centerY()}, l.place == -2 ? x.th.mut : on && x.th.flat ? x.th.onAccent : mix(tint, x.th.ink, on ? 0.9f : 0.65f), 14);
+      words(c, x, l.text, 30, b.centerY(), W - 40, x.th.fs2, dev::browsePlaceInk(x.th, on, l.place == -2 ? x.th.lab : x.th.ink), on ? 600 : 400);
     }
   }
   bool pointer(const PointerEvent& e, SkPoint p) override {
@@ -720,7 +714,7 @@ class Crumbs : public View {
     TextStyle st;
     st.size = x.th.fs2;
     st.maxLines = 1;
-    for (size_t i = 0; i < fParts.size(); ++i) w[i] = std::min(180.f, x.text.layout(fParts[i].name, st, 400)->getLongestLine() + 2);
+    for (size_t i = 0; i < fParts.size(); ++i) w[i] = std::clamp(x.text.layout(fParts[i].name, st, 400)->getLongestLine() + 2, 12.f, 180.f);  // a one-letter folder still shows its name
     size_t from = fParts.size();
     float need = 0;
     while (from > 0 && need + w[from - 1] + 18 <= W - (from > 1 ? 20 : 0)) { need += w[from - 1] + 18; --from; }
@@ -731,7 +725,7 @@ class Crumbs : public View {
       const bool last = i + 1 == fParts.size(), hot = (int)i == fHot && !fParts[i].dir.empty() && !last;
       const float room = std::min(w[i], W - px - 4);
       fBoxes[i] = SkRect::MakeXYWH(px - 4, 3, room + 8, bounds().height() - 6);
-      if (hot) c->drawRRect(SkRRect::MakeRectXY(fBoxes[i], 4, 4), fillP(withAlpha(x.th.ink, 0.08f)));
+      if (hot) c->drawRRect(SkRRect::MakeRectXY(fBoxes[i], ctlCorner(4), ctlCorner(4)), fillP(withAlpha(x.th.ink, 0.08f)));
       words(c, x, fParts[i].name, px, cy, room, x.th.fs2, last ? x.th.ink : x.th.lab, last ? 600 : 400);
       px += room + 6;
       if (!last) {
@@ -778,7 +772,7 @@ FilesPage::FilesPage(Scanner& scan, FilesHost host) : fScan(scan), fHost(std::mo
   clips = true;
   View* bar = add<View>();
   bar->row().alignItems(1).gap(6).height(26);
-  fUp = bar->add<GlyphButton>("up", "", [this] {
+  fUp = bar->add<GlyphButton>(FaceButton::Key, "up", "", [this] {
     const std::string up = fTree->root().empty() ? std::string() : parentOf(fTree->root());
     if (!up.empty()) showPlace(up);
   }, "Up");
@@ -791,7 +785,7 @@ FilesPage::FilesPage(Scanner& scan, FilesHost host) : fScan(scan), fHost(std::mo
   fSearch->tip = "Folders, sounds and songs in this place and in every folder inside it, by name";
   fSearch->onChange = [this](const std::string& q) { setQuery(q); };
   fSearch->onEnter = [this](const std::string&) { if (fTree->selNode() < 0) fTree->select(0, true); fTree->use(fTree->rowOfNode(fTree->selNode())); };
-  fListen = bar->add<GlyphButton>("speaker", "Listen on click", [this] {
+  fListen = bar->add<GlyphButton>(FaceButton::Tick, "speaker", "Listen on click", [this] {
     if (fHost.setListen) fHost.setListen(!(fHost.listen && fHost.listen()));
     if (fHost.hush && !(fHost.listen && fHost.listen())) fHost.hush();
     lightListen();
@@ -843,7 +837,7 @@ void FilesPage::lightListen() { fListen->setOn(fHost.listen && fHost.listen()); 
 
 void FilesPage::paint(SkCanvas* c, const Ctx& x) {  // a line between the places and what is in them
   const SkRect p = fPlaceScroll->frame(), body = fPlaceScroll->parent()->frame();
-  c->drawRect(SkRect::MakeXYWH(body.left() + p.right() + 4.5f, body.top(), 1, body.height()), fillP(withAlpha(x.th.ink, 0.08f)));
+  c->drawRect(SkRect::MakeXYWH(body.left() + p.right() + 4.5f, body.top(), 1, body.height()), fillP(x.th.flat ? x.th.line : withAlpha(x.th.ink, 0.08f)));
 }
 
 void FilesPage::makePlaces() {

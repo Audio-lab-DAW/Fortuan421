@@ -48,6 +48,7 @@ struct PicUi {
   std::vector<float> cols;             // Kick designer: the curve under the pen, one height per point
   std::string base;                    // Fractal: the drawing before this stroke
   bool busy[2] = {false, false};       // Ballistic: a sound is being listened to for oscillator A, B
+  bool mic = false;                    // Sing: it listens, so the picture shows the voice in place of its example
   SkPoint at{-1, -1};                  // a measuring device: the pointer over it, for the reading under it (-1 = not there)
 };
 
@@ -82,6 +83,9 @@ struct InstPic {
   // what moves while it plays, drawn over the still picture (a.heard is set). Keep it cheap: up to 30 times a second. Null: nothing moves
   void (*move)(SkCanvas*, SkSize, const PicArgs&, const PicUi&) = nullptr;
   bool song = false;     // an effect's: it moves while the song plays, whatever the notes are (a.heard->rep(0) = the song's place in beats)
+  // an effect that tells of its own state while sound passes (its display report, a.heard->report): whether this report has
+  // something to show. While it has, move() draws it; for nobody else does the engine send reports
+  bool (*told)(const std::vector<float>& report) = nullptr;
   // a measuring device (gauge.h): what changes while sound passes, drawn over the still picture; paint() draws it too unless a.under
   void (*live)(SkCanvas*, SkSize, const PicArgs&, const PicUi&) = nullptr;
   // the Ducker: what its reports change, drawn over the still picture while they come (a.duck); paint() is what stands still

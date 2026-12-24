@@ -345,7 +345,7 @@ class AppCore {
   void araTick(double now);
   void feedDock();
   bool isMasterAt(int t) const;  // the dock counts the Master as one more track behind the song's
-  void feedDucks();
+  void feedReports();
   std::vector<song::Engine::DeviceReport> fReports;
   void feedEqs();
   void feedMeasures();

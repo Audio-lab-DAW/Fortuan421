@@ -6,6 +6,10 @@ Drum Bus is an **all-in-one drum character and weight processor** built to make 
 
 (Source of every name, range, and default below: `GDB`, `ND('dbus')`, `gdbBusCore`, `gdbBusDraw`, `gdbBusHnd`, and `FXMETA.dbus` in `index.html`, plus `al::gdb::Bus` in `native/engine/core/dev_gdb.h` and `fx_defaults.h`. The recipes are starting points to tune by ear.)
 
+## In Fortuan (the native app, from 1.852)
+- While drums pass, two bars at the left show the level before and after the effect, the Boom's hill lights up when it rings, and the number in the corner is what the compressor takes away.
+- The rest of this guide was written for the old web app; what it says about the panel can look different here.
+
 ## The idea in one minute
 1. **Drop Drum Bus on a drum group or single drum track.** A fresh Drum Bus opens on **Drums > Warm bus** (`Drive 20%`, `Soft` shape, everything else off or neutral) for immediate gentle kit warmth. Open **Preset** at the top of the right panel for **9 starting points** across **Drums** and **Single drums**.
 2. **Understand the signal flow:** audio runs in order through optional **Compressor** (`−16 dB`, `3:1`, `3 ms` / `120 ms`, `+3 dB`) → **Drive** (level-matched at `−12 dBFS`) → **Crunch** (highs above `1.5 kHz`) → **Damp** (`12 dB/oct` low-pass) → **Transients** → **＋ Boom** (tapped from the **dry mono input**, so heavy Drive or Damp never starves or distorts your sub ring) → **Output** → **Dry/wet**.

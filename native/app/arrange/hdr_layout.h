@@ -100,6 +100,7 @@ struct HdrState {
   bool gone = false;              // this track has no such part (the input monitor of an instrument track)
   bool half = false;              // the input monitor on Auto
   bool on = false, na = false, mute = false, group = false, frozen = false;
+  bool right = false;             // the colour strip stands at the right edge
   double vol = 0.8, pan = 0;
   int lanes = 0;
   float arrow = 0;                // the lanes button's arrow: 0 right (closed), 1 down (open)
@@ -110,5 +111,10 @@ void drawArrow(SkCanvas* c, SkPoint at, float size, float down, const SkPaint& l
 void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& s, int panStyle, bool small, class Lit* lit = nullptr);
 // the extra buttons of a grid layout that shine while on (freeze, FX off, output, sends, phase, mono), and their colour; 0 = not one
 SkColor hdrOnColor(int part);
+// The flat look (docs/native-ui/design-language.md): e, R, the lanes and the other small signs have no box. Switched on, a sign
+// takes a colour; what has to be seen at once (automation being written, a heard input, a bypass, phase, freeze) is a solid
+// button. true = no box now, so no lamp either.
+bool hdrBare(const Theme& th, int part, bool on);
+void hdrWell(SkCanvas* c, const Theme& th, const SkRect& r);  // the sunk field of a volume, a pan or the Master's level
 
 }  // namespace fn::ui

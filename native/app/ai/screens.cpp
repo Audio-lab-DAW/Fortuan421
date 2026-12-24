@@ -64,8 +64,12 @@ class Panel : public Box {
     if (!fBg) { Box::paint(c, x); return; }
     SkPaint p;
     p.setAntiAlias(true);
-    p.setColor(fBg);
-    c->drawRRect(SkRRect::MakeRectXY(bounds(), 8, 8), p);
+    p.setColor(ui::winBody(fBg));
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), ui::winCorner(8), ui::winCorner(8)), p);
+    if (!x.th.flat) return;
+    p.setColor(x.th.tipEdge);
+    p.setStyle(SkPaint::kStroke_Style);
+    c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), x.th.radiusW, x.th.radiusW), p);
   }
   bool key(const KeyEvent& e) override {
     if (e.key == fn::Key::Escape) { window()->closeLayer(this); return true; }
@@ -78,30 +82,50 @@ class Panel : public Box {
   std::shared_ptr<int> fLife = std::make_shared<int>(0);
 };
 
+// who speaks in the chat: the person, the assistant (in full or quiet writing), what a tool did, an error
+enum class Said { Mine, Answer, Quiet, Did, Error };
+struct SaidLook { SkColor ground, ink; };
+SaidLook saidLook(Said s, const ui::Theme& t) {
+  if (t.flat) switch (s) {
+    case Said::Mine: return {t.accentFill, t.onAccent};
+    case Said::Answer: return {t.strip, t.ink};
+    case Said::Quiet: return {t.strip, t.lab};
+    case Said::Did: return {t.display, t.lab};
+    case Said::Error: return {ui::mix(t.rec, t.panel, 0.2f), t.ink};
+  }
+  switch (s) {
+    case Said::Mine: return {0xff2c4a7a, 0xffffffff};
+    case Said::Answer: return {0xff1c1f28, 0xffe8eaf0};
+    case Said::Quiet: return {0xff1c1f28, 0xffb8bcc8};
+    case Said::Did: return {0xff16241f, 0xffbfe8d4};
+    case Said::Error: break;
+  }
+  return {0xff3a1c1f, 0xffffc4c4};
+}
+
 // a chat bubble / card: rounded fill with wrapped text
 class Bubble : public View {
  public:
-  Bubble(const std::string& text, SkColor bg, SkColor ink, const std::string& tag = "") : fBg(bg) {
+  Bubble(const std::string& text, Said who, const std::string& tag = "") : fWho(who) {
     padding(7, 10).gap(3);
-    if (!tag.empty()) add<Label>(tag, 1, Label::Custom, 600)->setColor(0xff8fd3ff);
-    auto* l = add<Label>(text, 2, Label::Custom);
-    l->setColor(ink);
+    if (!tag.empty()) add<Label>(tag, 1, Label::Custom, 600)->colorFn = [](const ui::Theme& t) { return t.flat ? t.ink : 0xff8fd3ff; };
+    add<Label>(text, 2, Label::Custom)->colorFn = [who](const ui::Theme& t) { return saidLook(who, t).ink; };
     fText = text;
   }
-  void paint(SkCanvas* c, const ui::Ctx&) override {
+  void paint(SkCanvas* c, const ui::Ctx& x) override {
     SkPaint p;
     p.setAntiAlias(true);
-    p.setColor(fBg);
-    c->drawRRect(SkRRect::MakeRectXY(bounds(), 8, 8), p);
+    p.setColor(saidLook(fWho, x.th).ground);
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), ui::cardCorner(8), ui::cardCorner(8)), p);
   }
   void covers(std::vector<SkRRect>& out) const override {
-    const float q = 8 * winScale();
+    const float q = ui::cardCorner(8) * winScale();
     out.push_back(SkRRect::MakeRectXY(winRect(), q, q));
   }
   std::string describe() const override { return fText; }
 
  private:
-  SkColor fBg;
+  Said fWho;
   std::string fText;
 };
 
@@ -114,9 +138,9 @@ class Bar : public View {
     SkPaint p;
     p.setAntiAlias(true);
     p.setColor(x.th.display);
-    c->drawRRect(SkRRect::MakeRectXY(bounds(), 3, 3), p);
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), ui::ctlCorner(3), ui::ctlCorner(3)), p);
     p.setColor(x.th.accent);
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeWH(bounds().width() * (float)fF, bounds().height()), 3, 3), p);
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeWH(bounds().width() * (float)fF, bounds().height()), ui::ctlCorner(3), ui::ctlCorner(3)), p);
   }
 
  private:
@@ -215,7 +239,7 @@ class AxoBehind : public frame::AxolotlCard {
       fImg = fSurf->makeImageSnapshot();
     }
     c->save();
-    c->clipRRect(SkRRect::MakeRectXY(bounds(), 8, 8), true);
+    c->clipRRect(SkRRect::MakeRectXY(bounds(), ui::cardCorner(8), ui::cardCorner(8)), true);
     // on whole pixels, or its hairlines blur
     const SkMatrix m = c->getTotalMatrix();
     const SkRect to = boxOf(p.mid);
@@ -265,7 +289,7 @@ class AssistantView : public Panel {
  public:
   explicit AssistantView(AiServices& ai) : Panel(430, "axolotl", 0xff101116), fAi(ai) {
     fProv = head()->add<Label>("", 1, Label::Custom);
-    fProv->setColor(0xff9aa0b0);
+    fProv->colorFn = [](const ui::Theme& t) { return t.flat ? t.lab : 0xff9aa0b0; };
     auto* gear = head()->add<Button>("⚙", [this] { fSettings->setHidden(!fSettings->hidden()); relayout(); });
     gear->tip = "Assistant settings";
     fUndo = head()->add<Button>("↶", [this] { fAi.assistant.undoLast(); });
@@ -334,17 +358,17 @@ class AssistantView : public Panel {
     fList->clearChildren();
     const auto& m = fAi.assistant.messages();
     if (m.empty()) {
-      fList->add<Bubble>("Hi, I'm axolotl.", 0xff1c1f28, 0xffe8eaf0);
+      fList->add<Bubble>("Hi, I'm axolotl.", Said::Answer);
       fList->add<Bubble>("I measure and change your song: levels, clashes, mono, chords, beats, melodies, and every command in the app. "
-                         "Mix analysis only runs when you ask.", 0xff1c1f28, 0xffb8bcc8);
+                         "Mix analysis only runs when you ask.", Said::Quiet);
     }
     for (auto& x : m) {
-      if (x.role == "user") fList->add<Bubble>(x.text, 0xff2c4a7a, 0xffffffff)->alignSelf(2);
-      else if (x.role == "assistant") fList->add<Bubble>(x.text + (x.usd > 0 ? "\n$" + f1(x.usd * 100) + "¢" : ""), 0xff1c1f28, 0xffe8eaf0);
-      else if (x.role == "tool") fList->add<Bubble>(utf8::cut(x.text, 700), 0xff16241f, 0xffbfe8d4, x.tool);
-      else fList->add<Bubble>(x.text, 0xff3a1c1f, 0xffffc4c4);
+      if (x.role == "user") fList->add<Bubble>(x.text, Said::Mine)->alignSelf(2);
+      else if (x.role == "assistant") fList->add<Bubble>(x.text + (x.usd > 0 ? "\n$" + f1(x.usd * 100) + "¢" : ""), Said::Answer);
+      else if (x.role == "tool") fList->add<Bubble>(utf8::cut(x.text, 700), Said::Did, x.tool);
+      else fList->add<Bubble>(x.text, Said::Error);
     }
-    if (fAi.assistant.busy()) fList->add<Bubble>("thinking…", 0xff1c1f28, 0xff9aa0b0);
+    if (fAi.assistant.busy()) fList->add<Bubble>("thinking…", Said::Quiet);
     fAxo->aside(!m.empty());
     fUndo->alpha = fAi.assistant.canUndo() ? 1.f : .45f;
     showVersions();
@@ -420,7 +444,7 @@ class AssistantView : public Panel {
     auto& st = fAi.assistant.settings;
     View* r1 = fSettings->add<View>();
     r1->row().gap(6).alignItems(1);
-    r1->add<Label>("AI", 2, Label::Custom)->setColor(0xffb8bcc8);
+    r1->add<Label>("AI", 2, Label::Custom)->colorFn = [](const ui::Theme& t) { return t.flat ? t.lab : 0xffb8bcc8; };
     fProvBtn = r1->add<Button>("", [this] {
       std::vector<ui::MenuItem> items;
       for (auto& p : providers())
@@ -453,11 +477,11 @@ class AssistantView : public Panel {
     });
     View* r3 = fSettings->add<View>();
     r3->row().gap(6).alignItems(1);
-    r3->add<Label>("Monthly stop", 2, Label::Custom)->setColor(0xffb8bcc8);
+    r3->add<Label>("Monthly stop", 2, Label::Custom)->colorFn = [](const ui::Theme& t) { return t.flat ? t.lab : 0xffb8bcc8; };
     auto* stop = r3->add<ui::NumberField>(st.stopUsd, 0, 5000, "$", 0);
     stop->onChange = [this](double v) { fAi.assistant.settings.stopUsd = v; fAi.frame.prefs.set("assistant.stopUsd", Json(v)); };
     fSpend = r3->add<Label>("", 1, Label::Custom);
-    fSpend->setColor(0xff9aa0b0);
+    fSpend->colorFn = [](const ui::Theme& t) { return t.flat ? t.lab : 0xff9aa0b0; };
     refreshSettings();
   }
   void refreshSettings() {
@@ -544,7 +568,7 @@ class StemLane : public View {
     SkPaint p;
     p.setAntiAlias(true);
     p.setColor(x.th.display);
-    c->drawRRect(SkRRect::MakeRectXY(bounds(), 4, 4), p);
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), ui::ctlCorner(4), ui::ctlCorner(4)), p);
     p.setAntiAlias(false);
     p.setColor(SkColorSetA(fH.part.color, fDim ? 0x55 : 0xe6));
     const SkRect clip = c->getLocalClipBounds();

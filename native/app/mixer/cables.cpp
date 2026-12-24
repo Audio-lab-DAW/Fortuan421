@@ -21,6 +21,7 @@ using fm::Value;
 
 namespace {
 constexpr float kDotY = 8, kLegendH = 18;
+constexpr float kHandleH = 4;  // along the upper edge the handle has the pointer, also over a dot
 struct KindInfo { const char *name, *line, *tip; float w; float dash[2]; };
 const KindInfo kKinds[3] = {
     {"Send", "Send", "Send: a copy of the sound goes to a return channel", 1.5f, {0, 0}},
@@ -65,7 +66,7 @@ std::string sourceOf(const Value& f) {
 // the legend's buttons: a sample of the line and its name; a click shows or hides that kind
 class LegendKey : public View {
  public:
-  LegendKey(int kind, std::string text, std::function<void()> run) : fKind(kind), fText(std::move(text)), fRun(std::move(run)) {
+  LegendKey(int kind, std::string text, std::string brief, std::function<void()> run) : fKind(kind), fText(std::move(text)), fBrief(std::move(brief)), fRun(std::move(run)) {
     outset = 0;
     height(kLegendH);
     shrink(0);
@@ -73,24 +74,28 @@ class LegendKey : public View {
   }
   bool on = true;
   void setText(const std::string& t) { if (t != fText) { fText = t; relayout(); } }
-  SkSize measure(float, bool, float, bool) override {
-    float w = 6.f * fText.size();
-    if (window()) { SkFont f = window()->text().ui(); f.setSize(10); w = utf8::width(f, fText); }
-    return {w + (fKind >= 0 ? 30 : 0) + 12, kLegendH};
+  // in a narrow Mixer: 1 a short name after a short sample, 2 only the sample (its tip has the name)
+  void setTight(int t) { if (t != fTight) { fTight = t; relayout(); invalidate(); } }
+  float wide(int tight) const {
+    const std::string s = shown(tight);
+    float w = 6.f * s.size();
+    if (window()) { SkFont f = window()->text().ui(); f.setSize(10); w = utf8::width(f, s); }
+    return w + (fKind < 0 ? 0 : sample(tight) + (s.empty() ? 0 : 6)) + (tight ? 10 : 12);
   }
+  SkSize measure(float, bool, float, bool) override { return {wide(fTight), kLegendH}; }
   void paint(SkCanvas* c, const Ctx& x) override {
     const SkRect b = bounds().makeInset(1, 1.5f);
     const Theme& th = x.th;
     if (on || hovered()) c->drawRRect(SkRRect::MakeRectXY(b, 4, 4), fillP(withAlpha(th.ink, hovered() ? 0.14f : 0.08f)));
-    float tx = b.left() + 5;
+    float tx = b.left() + (fTight ? 4 : 5);
     if (fKind >= 0) {
       SkPath p;
       p.moveTo(tx, b.centerY());
-      p.lineTo(tx + 24, b.centerY());
+      p.lineTo(tx + sample(fTight), b.centerY());
       c->drawPath(p, cableP(on ? th.ink : th.dis, (Cable::Kind)fKind));
-      tx += 30;
+      tx += sample(fTight) + 6;
     }
-    txt(c, x, fText, tx, b.centerY() + 3.6f, 10, on ? th.ink : th.lab);
+    txt(c, x, shown(fTight), tx, b.centerY() + 3.6f, 10, on ? th.ink : th.lab);
   }
   bool pointer(const PointerEvent& e, SkPoint p) override {
     if (e.kind == PointerEvent::Down && e.button == 0) return true;
@@ -100,8 +105,10 @@ class LegendKey : public View {
   std::string describe() const override { return fText; }
 
  private:
-  int fKind;
-  std::string fText;
+  float sample(int tight) const { return tight == 1 ? 14.f : 24.f; }
+  std::string shown(int tight) const { return !tight || fBrief.empty() ? fText : tight > 1 && fKind >= 0 ? std::string() : fBrief; }
+  int fKind, fTight = 0;
+  std::string fText, fBrief;
   std::function<void()> fRun;
 };
 }  // namespace
@@ -114,11 +121,11 @@ CableLane::CableLane(MixerPanel* p) : fP(p) {
   fLegend = add<View>();
   fLegend->row().alignItems(1).gap(2).height(kLegendH);
   for (int k = 0; k < 3; ++k)
-    fLegend->add<LegendKey>(k, kKinds[k].name, [this, k] { fP->opts.cableHide ^= 1 << k; fP->optsChanged(); })->tip =
+    fLegend->add<LegendKey>(k, kKinds[k].name, k == Cable::Out ? "Output" : kKinds[k].name, [this, k] { fP->opts.cableHide ^= 1 << k; fP->optsChanged(); })->tip =
         std::string(kKinds[k].tip) + ". Click to show or hide these cables.";
-  fLegend->add<LegendKey>(-1, "Selected only", [this] { fP->opts.cableSel = !fP->opts.cableSel; fP->optsChanged(); })->tip =
+  fLegend->add<LegendKey>(-1, "Selected only", "Selected", [this] { fP->opts.cableSel = !fP->opts.cableSel; fP->optsChanged(); })->tip =
       "Show just the cables that start or end at the selected channel";
-  fLegend->add<LegendKey>(-1, "Tidy", [this] { fP->opts.cableCurved = !fP->opts.cableCurved; fP->optsChanged(); })->tip =
+  fLegend->add<LegendKey>(-1, "Tidy", "", [this] { fP->opts.cableCurved = !fP->opts.cableCurved; fP->optsChanged(); })->tip =
       "Tidy: cables into the same channel share one straight line. Curved: every cable hangs loose. Click to switch.";
   fLegend->add<Label>("", 1, Label::Lab);
 }
@@ -130,8 +137,21 @@ void CableLane::refresh() {
   static_cast<LegendKey*>(k[3].get())->on = o.cableSel;
   static_cast<LegendKey*>(k[4].get())->setText(o.cableCurved ? "Curved" : "Tidy");
   static_cast<Label*>(k[5].get())->setText(cables().empty() ? "Drag from a dot under a channel to connect it" : "Click a cable to change it");
+  fitLegend();
   hover(-1);
   invalidate();
+}
+
+// The legend in the Mixer's width: without the hint at its end, then with short names, then the samples alone.
+void CableLane::fitLegend() {
+  const float room = bounds().width();
+  if (room <= 0) return;
+  const auto& k = fLegend->children();
+  auto need = [&](int tight) { float w = 0; for (int i = 0; i < 5; ++i) w += static_cast<LegendKey*>(k[i].get())->wide(tight) + 2; return w; };
+  const int tight = need(0) <= room ? 0 : need(1) <= room ? 1 : 2;
+  for (int i = 0; i < 5; ++i) static_cast<LegendKey*>(k[i].get())->setTight(tight);
+  const bool hint = need(0) + 210 <= room;
+  if (k[5]->hidden() == hint) k[5]->setHidden(!hint);
 }
 
 // ============================================================================================ what the song holds
@@ -193,14 +213,14 @@ std::vector<CableLane::Group> CableLane::plan(const std::vector<Cable>& L, X xf,
   return G;
 }
 
-float CableLane::wantedHeight(float bodyH) const {
-  if (fP->opts.cableH > 0) return std::clamp(fP->opts.cableH, kMin, kMax);
+float CableLane::need() const {
   if (fP->opts.cableCurved) return kMin;
   int n = 0;
   plan(cables(), [](int t) { return t * 100.f; }, n);
-  // by itself never so tall that the channels get squeezed
-  return std::clamp(kMin + 12 * std::max(0, n - 1), kMin, std::max(kMin, std::min(168.f, bodyH - 300)));
+  return std::min(kMax, kMin + 12 * std::max(0, n - 1));
 }
+constexpr float kChannelsKeep = 300;  // the lane takes more than its least height only from what the channels have over this
+float CableLane::wantedHeight(float bodyH) const { return std::clamp(need(), kMin, std::max(kMin, bodyH - kChannelsKeep)); }
 
 // ============================================================================================ geometry
 
@@ -219,7 +239,7 @@ SkPoint CableLane::dot(int t) const {
   return {xOf(t), kDotY};
 }
 int CableLane::dotAt(SkPoint p) const {
-  if (std::fabs(p.y() - kDotY) > 8) return -1;
+  if (std::fabs(p.y() - kDotY) > 8 || p.y() < kHandleH) return -1;
   const SkRect a = fP->stripsArea()->winRect();
   if (p.x() + winRect().left() > a.right()) return -1;
   for (int i = 0; i < (int)fP->strips().size(); ++i)
@@ -400,6 +420,9 @@ void CableLane::hover(int i) {
 
 void CableLane::hoverChanged() { if (!hovered() && fDragFrom < 0) hover(-1); }
 
+Cursor CableLane::cursorAt(SkPoint p, uint32_t) const { return fSizing || (fDragFrom < 0 && p.y() < 7 && dotAt(p) < 0) ? Cursor::SizeV : Cursor::None; }
+std::string CableLane::hintAt(SkPoint p) const { return p.y() < 7 && dotAt(p) < 0 ? "Channels' height \xC2\xB7 Drag: the levels, faders and pictures get taller or shorter" : ""; }
+
 bool CableLane::scroll(const ScrollEvent& e, SkPoint) {
   fP->scrollStrips(std::fabs(e.dx) > std::fabs(e.dy) ? e.dx : e.dy);
   return true;
@@ -414,19 +437,22 @@ bool CableLane::pointer(const PointerEvent& e, SkPoint p) {
     fMoved = false;
     if (int d = dotAt(p); d >= 0) { hover(-1); fDragFrom = d; return true; }
     if (int i = cableAt(p); i >= 0) { openCable(Cable(fDrawn[i].c), win); return true; }
-    if (p.y() < 7) {  // the top edge: the lane's height; double-click = as tall as the cables need
-      if (e.clicks >= 2) { fP->opts.cableH = 0; fP->optsChanged(); return true; }
+    if (p.y() < 7) {  // the handle between the channels and the lane: the channels' height
       fSizing = true;
-      fH0 = bounds().height();
       fPanelH0 = fP->panelHeight();
+      fBody0 = fP->channelsHeight();
+      fLane0 = bounds().height();
       invalidate();
     }
     return true;
   }
-  if (fSizing) {  // the Mixer grows with the lane, so the channels keep their size while there is room
+  if (fSizing) {
+    // Ilja, 24 Dec 2026: this handle resizes "the levels and everything", not the cables. The channels' foot follows the
+    // pointer, the Mixer grows or shrinks with it, and the lane under them stays as tall as its cables need.
     if (e.kind == PointerEvent::Move) {
-      const float h = std::clamp(std::round(fH0 + fDown.y() - win.y()), kMin, std::min(kMax, fPanelH0 - 120));
-      if (h != bounds().height()) { fP->opts.cableH = h; fP->setPanelHeight(fPanelH0 + h - fH0); }
+      const float to = std::max(60.f, fBody0 + std::round(win.y() - fDown.y()));
+      const float around = fPanelH0 - fBody0 - fLane0;  // what is neither channels nor lane
+      fP->setPanelHeight(to + around + (to >= kChannelsKeep ? need() : kMin));
     } else {
       fSizing = false;
       fP->optsChanged();

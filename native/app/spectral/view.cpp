@@ -440,7 +440,7 @@ class EditRow : public View {
     SkPaint p;
     p.setAntiAlias(true);
     p.setColor(withAlpha(x.th.ink, fI == fEd->fSelE ? .14f : .06f));
-    c->drawRoundRect(bounds(), 6, 6, p);
+    c->drawRoundRect(bounds(), ctlCorner(6), ctlCorner(6), p);
   }
   bool pointer(const PointerEvent& e, SkPoint) override {
     if (e.kind != PointerEvent::Down || e.button != 0) return false;
@@ -618,13 +618,13 @@ void SpecCanvas::paint(SkCanvas* c, const Ctx& x) {
     const std::string s = e.op == "heal" ? "healed" : e.op == "erase" ? "erased" : fmt("\u2212%.0f dB", e.db);
     const float X = std::max(P.left(), bx(b0)), Y = std::max(P.top() + 12, hy(h1) - 4), w = utf8::width(f, s);
     SkPaint q;
-    q.setColor(0xc00a0c13);
+    q.setColor(x.th.flat ? withAlpha(x.th.display, .75f) : 0xc00a0c13);
     c->drawRect(SkRect::MakeXYWH(X, Y - 11, w + 8, 14), q);
     q.setAntiAlias(true);
     q.setColor(k);
     utf8::draw(c, s, X + 4, Y, f, q);
   }
-  if (E.fHasSel) shape(E.fSel, E.fSel.k == "harm" ? 0xff63ccff : 0xffffffff, true, E.fSel.k != "harm", 1.5f);
+  if (E.fHasSel) shape(E.fSel, E.fSel.k == "harm" ? (x.th.flat ? x.th.accent : 0xff63ccff) : 0xffffffff, true, E.fSel.k != "harm", 1.5f);
   if (!fHoverText.empty() && bare) {
     t.setColor(withAlpha(x.th.ink, .8f));
     utf8::draw(c, fHoverText, P.right() - 8 - utf8::width(f, fHoverText), P.top() + 14, f, t);

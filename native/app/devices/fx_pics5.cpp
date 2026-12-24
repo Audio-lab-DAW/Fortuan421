@@ -213,7 +213,7 @@ void tapePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     g += M->scoop / (1 + std::pow((f / 500 - 500 / f) * .8, 2)) + tone * .5 * (shelf(3000) - (1 - shelf(300))) - fade * shelf(4000);
     return g * pass;
   };
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(E.L, E.fT, E.R, E.fB), 3, 3), fill(white(.04f)));
+  c->drawRRect(cornered(SkRect::MakeLTRB(E.L, E.fT, E.R, E.fB), 3), fill(white(.04f)));
   text(c, a, "Tone", E.L, E.fT - 4, kTone, 9.5f, 0, true);
   text(c, a, "first and fourth echo \xC2\xB7 " + hzText(lo) + " to " + hzText(hi), E.R, E.fT - 4, white(.5f), 9, 2);
   for (int pass : {4, 1}) {
@@ -670,7 +670,7 @@ void voxPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   line(M.sung_, 0, 0, stroke(white(.36f), 1));
   line(M.lead, M.all[0].step, 0, stroke(a.col, 2.2f));
   // ---- the throat
-  auto card = [&](const SkRect& r) { c->drawRRect(SkRRect::MakeRectXY(r, 4, 4), fill(white(.035f))); };
+  auto card = [&](const SkRect& r) { c->drawRRect(cornered(r, 4), fill(white(.035f))); };
   card(SkRect::MakeLTRB(M.L, M.bT, M.fR, M.bB));
   float w = text(c, a, "Throat", M.L, M.bT - 5, kTone, 9.5f, 0, true);
   text(c, a, M.moved() == 0 ? "as it is" : M.moved() < 0 ? fmt("larger by %.3g st", -M.moved()) : fmt("smaller by %.3g st", M.moved()), M.L + w + 6, M.bT - 5, white(.5f), 9);

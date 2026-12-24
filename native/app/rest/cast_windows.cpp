@@ -42,7 +42,7 @@ constexpr double kDeepest = 60;  // decibels: the foot of a level curve
 SkPaint fillOf(SkColor c) { SkPaint p; p.setAntiAlias(true); p.setColor(c); return p; }
 SkPaint lineOf(SkColor c, float w) { SkPaint p = fillOf(c); p.setStyle(SkPaint::kStroke_Style); p.setStrokeWidth(w); return p; }
 void well(SkCanvas* c, const Ctx& x, const SkRect& r) {
-  c->drawRRect(SkRRect::MakeRectXY(r, 4, 4), fillOf(x.th.light ? ui::shade(x.th.line, -.06f) : x.th.display));
+  c->drawRRect(SkRRect::MakeRectXY(r, ui::ctlCorner(4), ui::ctlCorner(4)), fillOf(x.th.light ? ui::shade(x.th.line, -.06f) : x.th.display));
 }
 std::string word() {  // the shown name inside a sentence
   std::string s = cast::kShownName;

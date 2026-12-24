@@ -99,7 +99,7 @@ void SettingsMark::paintOverlay(SkCanvas* c, const Ctx&) {
   LogoLook k;
   k.pill = blend(rest, bright, h);
   k.bar = SkColorSetA(gold, (U8CPU)std::lround(255 * h));
-  k.cut = pageC(0xff17191c);
+  k.cut = flatLook() ? shaded(pageTheme().panel) : pageC(0xff17191c);
   k.barOut = -kLineFrom * (1 - h);                 // the line comes out from the pill's end
   k.unit = (bounds().height() - 14) / kPillTall;   // the pill: about half of the bar's height
   // the pill stands at the button's left end and goes a little to the right under the pointer

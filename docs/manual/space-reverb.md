@@ -6,6 +6,9 @@ Space reverb is an all-purpose stereo reverb covering everything from tight room
 
 (Source of every name, range, and default below: `FXDEF.reverb`, `FXPRE.reverb`/`FXSPEC.reverb`, `vizRev`, `HND.reverb`, `DVSTART.reverb`/`DVDOCK`/`DVPIC.reverb`, and `SND-15` (`sndRvIr`/`sndRvPre`/`sndRvSel`/`sndRvDefs`) in `index.html`, plus `rvb::SpaceReverb` in `native/engine/core/dev_reverb.h`. The recipes are starting points to tune by ear.)
 
+## In Fortuan (the native app)
+- **Pre-delay in** sets the wait before the room answers as a note value of the song's tempo, a second at most. The Pre-delay dial rests then, and the point on the picture goes from one note value to the next.
+
 ## The idea in one minute
 1. **Drop Space reverb onto a track (or a return track) and pick a space.** A newly added Space reverb opens on **Init > Default settings** (`Decay: 2.2 s`, `Pre-delay: 15 ms`, `Damping: 6000 Hz`, `Low cut: 120 Hz`, `Mix: 25%`, `Duck: 0%`). Open the **Preset** menu in the header (or click **`‹` / `›`**) to browse **36 built-in presets** across eight styles.
 2. **Read the live display:**

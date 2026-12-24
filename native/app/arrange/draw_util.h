@@ -53,6 +53,9 @@ inline bool emptyLine(SkCanvas* c, const Ctx& x, const std::string& s, const SkR
   textAt(c, x, s, std::round(room.centerX() - w / 2), std::round(py), 13, x.th.lk ? x.th.lkRulerTxt : x.th.mut);
   return true;
 }
+// the Map: its sunk ground and the line between two of its pictures
+inline SkColor mapGround(const Theme& th) { return th.flat ? th.display : pageC(0xff0c0e10); }
+inline SkColor mapLine(const Theme& th) { return th.flat ? th.line : pageC(0xff1d2024); }
 // the beat step between drawn lines so they stay at least minPx apart (16ths, beats, bars, 2/4/8/16... bars)
 inline double gridStep(double ppb, double minPx) {
   for (double s : {0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0, 128.0, 256.0})

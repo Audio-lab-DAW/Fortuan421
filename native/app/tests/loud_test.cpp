@@ -268,18 +268,11 @@ void visual(Rig& r, ui::ArrangeScreen* A, const std::string& out) {
 }
 // the Spectrum button is on the transport bar (Ilja, 24 Dec 2026); where a narrow window or the setting put it in the bar's
 // second row, the row comes up, the button is pressed, the row goes again
-void pressSpectrum(Rig& r, ui::ArrangeScreen* A) {
-  const bool row = A->spectrumButton()->parent()->parent() == A->shelf()->tray();
-  if (row) {
-    A->shelf()->pinned = true;
-    A->openShelf(true);
-    r.frames(30);
-  }
-  r.press(mid(A->spectrumButton()));
-  if (row) {
-    A->shelf()->pinned = false;
-    A->openShelf(false);
-  }
+void pressSpectrum(Rig& r, ui::ArrangeScreen* A) {  // the button in the Map's corner
+  const bool was = A->mapShown();
+  if (!was) { A->showMap(true); r.frames(20); }
+  r.press(mid(A->mapPanel()->specButton()));
+  if (!was) A->showMap(false);
   r.frames(30);
 }
 void analyser(Rig& r, ui::ArrangeScreen* A, const std::string& out) {

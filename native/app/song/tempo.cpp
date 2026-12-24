@@ -326,12 +326,12 @@ bool Song::setTempoMap(const std::vector<TempoPt>& L, bool live, const char* lab
   for (size_t i = 1; i < L.size(); ++i) {
     fm::ObjBuilder o;
     o.set(fm::key("b"), N(r6(L[i].b)));
-    o.set(fm::key("bpm"), N(std::clamp(std::round(L[i].bpm * 100) / 100, 20.0, 999.0)));
+    o.set(fm::key("bpm"), N(std::clamp(r6(L[i].bpm), 20.0, 999.0)));
     o.set(fm::key("ramp"), Value::boolean(L[i].ramp));
     out.push_back(o.build());
   }
   fm::Tx t = tx(label, live);
-  t.set({fm::Seg::key(fm::key("bpm"))}, N(std::clamp(std::round(L[0].bpm * 100) / 100, 20.0, 999.0)));
+  t.set({fm::Seg::key(fm::key("bpm"))}, N(std::clamp(r6(L[0].bpm), 20.0, 999.0)));
   t.set({fm::Seg::key(fm::key("tempoRamp0"))}, Value::boolean(L[0].ramp));
   t.set({fm::Seg::key(fm::key("tempo"))}, fm::makeArr(std::move(out)));
   return done(t, live);
