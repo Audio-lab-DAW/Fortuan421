@@ -75,14 +75,14 @@ double roomShare(const al::stage::Room& r, double metres, double amtDb, double t
 }
 
 Spot2 mixSpot(double pan, double gain, const RoomSize& r) {
-  const double far = std::clamp((kLoud - dbOf(gain)) / (kLoud - kQuiet), 0.0, 1.0);
-  return {std::clamp(pan, -1.0, 1.0) * r.w / 2 * kUse, r.d / 2 * kUse * (0.22 + 0.72 * far)};
+  const double away = std::clamp((kLoud - dbOf(gain)) / (kLoud - kQuiet), 0.0, 1.0);
+  return {std::clamp(pan, -1.0, 1.0) * r.w / 2 * kUse, r.d / 2 * kUse * (0.22 + 0.72 * away)};
 }
 
 void mixOf(Spot2 p, const RoomSize& r, double& pan, double& gain) {
   pan = std::clamp(p.x / (r.w / 2 * kUse), -1.0, 1.0);
-  const double far = std::clamp((p.y / (r.d / 2 * kUse) - 0.22) / 0.72, 0.0, 1.0);
-  gain = std::pow(10, (kLoud - far * (kLoud - kQuiet)) / 20);
+  const double away = std::clamp((p.y / (r.d / 2 * kUse) - 0.22) / 0.72, 0.0, 1.0);
+  gain = std::pow(10, (kLoud - away * (kLoud - kQuiet)) / 20);
 }
 
 // ============================================================================================ placements

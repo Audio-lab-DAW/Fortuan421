@@ -263,7 +263,7 @@ void StagePane::project() {
     SkPath p;
     return fCam.face(p, RoomCam::ring(c, r, 16)) ? p.getBounds() : SkRect::MakeEmpty();
   };
-  struct Lab { int i; float x, y, alt, w; int first; float near; bool you; };
+  struct Lab { int i; float x, y, alt, w; int first; float dist; bool you; };
   std::vector<Lab> labs;
   for (int i = 0; i < (int)fBalls.size(); ++i) {
     Item& b = fBalls[(size_t)i];
@@ -305,7 +305,7 @@ void StagePane::project() {
   }
   // the names stand clear of each other: the picked one first, the one under the pointer, the listener's, then the near ones.
   // One that finds no free place is not written: the pointer on its ball shows it
-  std::stable_sort(labs.begin(), labs.end(), [](const Lab& a, const Lab& b) { return a.first != b.first ? a.first < b.first : a.near < b.near; });
+  std::stable_sort(labs.begin(), labs.end(), [](const Lab& a, const Lab& b) { return a.first != b.first ? a.first < b.first : a.dist < b.dist; });
   constexpr float lh = 14;
   std::vector<SkRect> placed;
   for (Lab& l : labs) {
@@ -583,12 +583,12 @@ void StagePane::drawBack(SkCanvas* c) const {
     std::sort(order, order + 4, [&](int a, int b) { return depth(a) > depth(b); });
     for (int i : order) {
       const V3 a = wl[i][0], b = wl[i][1];
-      const bool far = inside || depth(i) > mid;
+      const bool behind = inside || depth(i) > mid;
       SkPath p;
       if (!fCam.face(p, {a, b, b + up, a + up})) continue;
-      if (far) c->drawPath(p, fillP(m.fill));
-      c->drawPath(p, strokeP(withAlpha(line, far ? 1.f : .35f)));
-      if (!far) continue;
+      if (behind) c->drawPath(p, fillP(m.fill));
+      c->drawPath(p, strokeP(withAlpha(line, behind ? 1.f : .35f)));
+      if (!behind) continue;
       const float len = length(b - a), st = std::max(m.step, len / 30);
       SkPath q;
       if (m.kind != 'd') for (float s = st / 2; s < len; s += st) { const V3 o = between(a, b, s / len); fCam.line(q, o, o + up); }
@@ -1076,12 +1076,12 @@ void StagePane::dragTo(SkPoint p, uint32_t mods) {
   double x = fDrag.hx, y = fDrag.hy, z = fDrag.hz;
   if (test) { x = fTestX; y = fTestY; z = fTestZ; }
   const V3 from = world(fDrag.x, fDrag.y, flat ? .04 - al::stage::kEar : fDrag.z);
-  const double far = std::hypot(fDrag.x, fDrag.y);
+  const double away = std::hypot(fDrag.x, fDrag.y);
   if (fP->opts.stCam == RoomCam::Inside) {  // from one's own head: sideways it goes round, up and down it is lifted
     const double a = std::atan2(fDrag.x, fDrag.y) + dx / fCam.s * 1.1;
-    x = far * std::sin(a);
-    y = far * std::cos(a);
-    if (!flat) z = fDrag.z - dy / fCam.s * std::hypot(far, fDrag.z);
+    x = away * std::sin(a);
+    y = away * std::cos(a);
+    if (!flat) z = fDrag.z - dy / fCam.s * std::hypot(away, fDrag.z);
   } else if ((mods & kAlt) && !flat && fP->opts.stCam == RoomCam::Outside) {  // straight up and down
     const float depth = std::max(RoomCam::kNear, fCam.cam(from).z);
     z = fDrag.z - dy * depth / fCam.s / std::max(.25f, fCam.U.y);
@@ -1118,7 +1118,7 @@ void StagePane::dragTo(SkPoint p, uint32_t mods) {
       turn(axisPid(*S, t, 0), al::stage::metresToLane(0, x));
       turn(axisPid(*S, t, 1), al::stage::metresToLane(1, y));
       if (std::fabs(z - fDrag.z) > 1e-6 || z != fDrag.hz) turn(axisPid(*S, t, 2), al::stage::metresToLane(2, z));
-      const double pan = std::clamp(x / d, -1.0, 1.0), gain = follows(*S, t) && std::fabs(d - far) > 1e-4 ? louder(fDrag.gain, far, d) : -1;
+      const double pan = std::clamp(x / d, -1.0, 1.0), gain = follows(*S, t) && std::fabs(d - away) > 1e-4 ? louder(fDrag.gain, away, d) : -1;
       if (!laned("pan")) turn(pre + "pan", (pan + 1) / 2);
       if (!laned("vol") && gain >= 0) turn(pre + "vol", song::gainPos(gain));
       if (fDrag.light) fP->showLive(t, gain, pan);
