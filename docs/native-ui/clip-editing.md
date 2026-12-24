@@ -163,7 +163,7 @@ split at hits and crop were already there), `window:bncWin`, `window:cdmWin`.
 
 ## Stretching clips (Shift and drag on an edge, 24 Dec 2026)
 
-- Ilja: hold Shift and drag to stretch samples and clips, just like in Ableton, MIDI clips too. Any edge zone does it (upper and lower half, also the repeat tab); Shift on the clip's body still copies. The edge snaps to the grid; Cmd (Ctrl on Windows) held as well, also in the middle of a drag, lets it move freely (Ilja, 24 Dec).
+- Ilja: hold Shift and drag to stretch samples and clips, just like in Ableton, MIDI clips too. Any edge zone does it (upper and lower half, also the lit repeat corner); Shift on the clip's body still copies. The edge snaps to the grid; Cmd (Ctrl on Windows) held as well, also in the middle of a drag, lets it move freely (Ilja, 24 Dec).
 - `song/stretch.cpp`: `openStretch` takes the clips as they are at the press, `stretchClips(k)` writes them k times as long, always from those, so a drag loses nothing and k = 1 gives back the very same clips.
 - In a clip these grow with it: notes (their start, length and what Quantize moved), controllers, the other versions, envelopes and their windows, fades, warp markers, the gain line, spectral edits, the Pitch Editor's notes. A new key of a clip that holds beats must be added to `stretched()`.
 - An unwarped recording gets markers that keep its own speed first, then they are stretched; its mode is picked when it is let go (`rest::warpFit`: Beats for drums, Complex for the rest). A mode the clip already has stays. Audio: 1/8 to 8 times per drag.
@@ -179,6 +179,14 @@ split at hits and crop were already there), `window:bncWin`, `window:cdmWin`.
 - Shift+Alt was the linked copy: that is Shift+Cmd / Ctrl-drag now. Copying a time range is Cmd / Ctrl-drag.
 - Test: `fortuan_native_clip_menu_test --only slip`.
 
+## Several ranges, a stretched range, the next take (24 Dec 2026, numbers 13, 14 and 17 of Ilja's picks)
+
+- **Several time ranges**: Shift held when the next one is drawn (Range tool, or right-drag with Shift), or the command "Another range after this one". `ArrangeScreen::range` is the one drawn or touched last, `more` holds the others, `ranges()` all. Delete, cut, copy, paste, duplicate, mute, split, move and take steps act on all of them in one undo step; moving, they keep their distances. Resize, stretch, slip, loop and "close the gap" (Shift inside) act on the one under the pointer. A press on another range makes it the active one. A range drawn without Shift, a click outside or Escape takes them all away.
+- The song's side is `Song::clearRanges`, `moveRanges`, `copyRanges`, `pasteRanges`, `splitRanges`, `muteRanges` (`song/arrange_range.cpp`). `rangesApart` joins ranges that overlap on a track, so nothing counts twice. Everything is lifted before anything is laid down.
+- **Stretch a range** (`arrange/range_stretch.cpp`): Shift and drag its left or right edge, Cmd / Ctrl too = off the grid. The clips are cut at the range when the drag begins, then clips, notes and automation of all its tracks get longer or shorter together (`openRangeStretch` / `stretchRange`, always from how it was at the press). Longer covers what lies there, shorter leaves the rest empty. Commands: half, twice, percent. Let go where it began: no cuts either.
+- **Next take** (Cmd / Ctrl+Down, Up as in Live; `takes::step`, `ArrangeScreen::stepTake`): in the ranges the take of the lane below or above plays, round and round. Takes with nothing in the range are left out. Without a range: all of the takes at the cursor on the selected track.
+- Test: `fortuan_native_clip_menu_test --only ranges`.
+
 ## Join clips
 
 - Two or more clips of a track picked: the clip menu's first entry is "Join 3 clips and fill the gaps" (or "into one" when they touch). The same as Cmd+J, Edit > Join Clips and Fill the Gaps, and the Glue tool (`ArrangeScreen::glueIds`). With one clip picked the menu has "Join with the next clip".
@@ -187,3 +195,6 @@ split at hits and crop were already there), `window:bncWin`, `window:cdmWin`.
 - Audio cut from one recording and lying end to end stays that recording. Anything else is rendered into one new recording with silence in the gaps (`joinAudio` in `rest/bounce.cpp`), without the track's devices; muted clips are silent in it.
 - Several tracks at once: one clip on each, one undo step.
 - Test: `fortuan_native_clip_menu_test --engine --only join`.
+
+## Chop, copies and hearing one clip (24 Dec 2026)
+Cmd / Ctrl+E held with Up / Down, the Pencil's drags and the Listen tool: arrangement.md, "Quick moves of tools and mouse".

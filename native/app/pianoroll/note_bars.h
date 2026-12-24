@@ -133,7 +133,7 @@ class NoteBoxes : public View {
 
 namespace fn::pr {
 // what the fields show and read; empty = not readable
-std::optional<int> readPitch(const std::string& text, int now);              // "C#5", "Db5", "F" (the octave stays), "61"
+std::optional<int> readPitch(const std::string& text, int now);              // "C#3", "Db3", "F" (the octave stays), "61"
 std::string lengthText(double beats);                                          // "1/8", "3/16", "1/8T", "2 bars", "0.37"
 std::optional<double> readLength(const std::string& text);                     // the same, and "1/8t", "1/4d", a number = beats
 std::string startText(double beat, double clipStart, const song::SigMap& s);   // bar.beat.sixteenth from the clip's start

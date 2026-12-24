@@ -102,7 +102,7 @@ struct Rig {
   }
   void frame() { now += 1 / 60.0; if (app->needsFrame(now)) app->draw(surf->getCanvas(), W, H, 1, now); }
   void settle(double s = 0.3) { for (double t = 0; t < s; t += 1 / 60.0) frame(); }
-  void key(Key k, uint32_t m = 0) { app->key({true, false, k, m}); frame(); }
+  void key(Key k, uint32_t m = 0) { app->key({true, false, k, m}); app->key({false, false, k, m}); frame(); }
   void type(const std::string& s) { app->text({s, false}); frame(); }
   void shot(const std::string& name) {
     settle();
@@ -326,7 +326,7 @@ void testDawKeys(Rig& r) {
       {"browser.search", "Ctrl+F"}, {"app.palette", "Ctrl+K"}, {"nav.hitPrev", "Alt+←"}, {"nav.hitNext", "Alt+→"},
       {"nav.hitPrevSel", "Alt+Shift+←"}, {"nav.hitNextSel", "Alt+Shift+→"}, {"track.selPrev", "↑"}, {"track.selNext", "↓"},
       {"note.mute", "0"}, {"note.fold", "F"}, {"note.invert", "Ctrl+Shift+A"}, {"note.selPrev", "Alt+←"}, {"note.selNext", "Alt+→"},
-      {"note.velUp", "Ctrl+↑"}, {"note.velDown", "Ctrl+↓"},
+      {"note.velUp", "Ctrl+↑"}, {"note.velDown", "Ctrl+↓"}, {"note.typeVelocity", "Ctrl+Alt+V"},
 #if !defined(__APPLE__)
       {"view.follow", "Ctrl+Shift+F"}, {"view.fullScreen", "F11"},
 #endif
@@ -722,7 +722,7 @@ void testHints(Rig& r) {
   at(in(T, {c.right() - 2, c.bottom() - 6}));
   check(hint("length"), "Hints: a clip's lower edge changes its length");
   at(in(T, {c.right() - 2, c.top() + 20}));
-  check(hint("repeat"), "Hints: a clip's upper edge repeats it");
+  check(hint("repeat"), "Hints: a clip's top corner repeats it");
   // the song's setting row switches it off
   r.app->frame().prefs.set("general.hints", frame::Json(false));
   at(in(T, {c.centerX(), c.bottom() - 12}));

@@ -43,7 +43,7 @@ std::vector<Pt> loopEnvWindow(const std::vector<Pt>& shaped, double L, double ph
   for (double o = -ph; o < len - 1e-6 && r.size() < 20000; o += L) {
     const double lo = std::max(0.0, -o), hi = std::min(L, len - o);
     dot(o + lo, ptsAt(P, lo, 0.5));
-    for (const Pt& q : P) if (q.b > lo + E && q.b < hi - E) dot(o + q.b, q.v, q.c);
+    for (const Pt& q : P) if (q.b > lo + E && q.b < hi - E) { dot(o + q.b, q.v, q.c); r.back().r = q.r; }
     dot(o + hi - E, ptsAt(P, hi - E, 0.5));
   }
   return r;

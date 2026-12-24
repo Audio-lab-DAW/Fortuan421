@@ -536,6 +536,7 @@ bool placeAudio(AppCore& app, const files::Pcm& a, const Placed& p, const char* 
     if (from.get("grp").isStr()) n.set(fm::key("grp"), from.get("grp"));
     n.set(fm::key("vol"), p.keepLevel && from.get("vol").isNum() ? from.get("vol") : Value::num(1));
     n.set(fm::key("pan"), p.keepLevel && from.get("pan").isNum() ? from.get("pan") : Value::num(0));
+    if (p.keepLevel && from.get("split").isObj()) n.set(fm::key("split"), from.get("split"));
     n.set(fm::key("mute"), Value::boolean(false));
     n.set(fm::key("solo"), Value::boolean(false));
     n.set(fm::key("fx"), fm::emptyArr());

@@ -50,7 +50,7 @@ You can adjust four main settings straight on the display:
   - **`Open stack`** (4 lines: root, `+7`, `+12`, `+19 st`)
 
 ### Core pitch, ring, and colour
-- **Pitch** (`20 Hz` to `5000 Hz`, default `220 Hz` = A3): fundamental frequency the comb rings at (or notches around). Low values (`40–120 Hz`) create deep robotic buzzes and sub-metallic drones; mid values (`110–440 Hz`) work for musical chords, plucks, and vocals; high values (`800–5000 Hz`) add glassy chimes and sharp metallic sheen.
+- **Pitch** (`20 Hz` to `5000 Hz`, default `220 Hz` = A2): fundamental frequency the comb rings at (or notches around). Low values (`40–120 Hz`) create deep robotic buzzes and sub-metallic drones; mid values (`110–440 Hz`) work for musical chords, plucks, and vocals; high values (`800–5000 Hz`) add glassy chimes and sharp metallic sheen.
 - **Feedback** (`−100%` to `+100%`, default `+85%`):
   - In **Resonator** mode: controls how long the note rings. Around `0%` there is no resonance; `+60%` to `+90%` gives tight tonal colour; `+92%` to `+100%` gives long musical sustain. Negative values (`−60%` to `−100%`) flip the loop polarity for a hollow, woody, odd-harmonic ring an octave lower.
   - In **Notch** mode: controls notch depth (`±100%` cuts deepest). Positive cuts the odd half-harmonics (`f/2`, `3f/2`, …); negative cuts the fundamental and its integer harmonics (`f`, `2f`, …).

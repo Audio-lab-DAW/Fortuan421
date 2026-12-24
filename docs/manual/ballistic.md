@@ -22,7 +22,7 @@ A cast is a recorded sound taken apart so that Ballistic can play it on every ke
 
 **Get one.** On tab A or B click `Cast` under **Source**, or the name under it, for the list:
 
-- `From Fortuan`: twelve sounds made with Fortuan's own instruments (Nylon string, Steel string, Bass string, Clav, Marimba, Cello, Violin, Flute, Reed, Horn, Voice, Strings) and, under the line, six blends of them (Plucked voice, Nasal clav, Fingered horn, Blown marimba, String that sings, Bowed choir).
+- `From Fortuan`: 49 sounds made with Fortuan's own instruments, sorted into Strings (Nylon string, Cello, Pizzicato …), Bells and keys (Marimba, Celesta, Kalimba …), Winds and voice (Flute, Horn, Voice …), Synths (Rave organ, Growl, Full-on saw …) and Blends, 23 sounds that are each made of two of the others (Plucked voice, Sung saw, Growling voice …).
 - `From a sound…`: a sound that is in the song, or `Load a file…`. You can also drop a file on the picture, or right-click an audio clip and choose "To a Ballistic cast". One steady note works best; chords, drums and noise have no single pitch to follow. Up to 12 seconds are used.
 
 `Table` brings the wavetable back; the cast is remembered.
@@ -34,7 +34,7 @@ A cast is a recorded sound taken apart so that Ballistic can play it on every ke
 - **Body**: `Through` plays from start to end, and Speed says how fast without changing the pitch. `Hold` stops at one place, which you or the matrix move.
 - **Loop**: what happens while a key is held longer than the sound. `Both ways` is the smoothest.
 
-In the matrix, A speed, B speed, A position and B position are targets, and the pitch curve, the level curve and the place of each cast are sources: in the preset "Voice to Reed" the place of the voice brings in the reed.
+In the matrix, A speed, B speed, A position and B position are targets, and the pitch curve, the level curve and the place of each cast are sources.
 
 **Blend two.** Choose `Blend two…` in the same list, pick a sound for A and one for B, and turn **Mix**. This is not two sounds on top of each other: the waves, the timing, the pitch and the level each meet in between, so you hear one new instrument. Then choose for Attack, Tone, Timing, Pitch curve and Level curve whether they come from A, from B or from the mix. Two good starts: Attack and Level curve from a plucked string, Tone from a voice gives a plucked voice. **Over time** `A to B` begins as one sound and ends as the other. `Deep` lets overtones that only one of the two has disappear sooner. `Done` keeps the blend, `Cancel` puts back what you had.
 
@@ -42,7 +42,15 @@ In the matrix, A speed, B speed, A position and B position are targets, and the 
 
 The song keeps your own casts and their recordings, so it opens the same on another computer.
 
-**Presets that use them** (17): Nylon String, Plucked Voice, Muted Steel, Steel and Glass, Nasal Clav, Blown Marimba, Marimba Stab, Living Reed, String That Sings, Solo Violin, Voice to Reed, Bowed Choir, Slow Cello, Held Voice, Fingered Horn, Picked String and Voice Slowing Down.
+**Presets that use them** (73):
+
+- Pad: Bowed Choir; Slow Cello; Held Voice; Held Choir; Held Voice and Bells; Held Sung Saw; Held Voice, Low and Dark; Held Growl; Vowel Choir, Sung; Supersaw Choir; Bell Strings; Choir Saw; Vowel Choir Bells; Held Sung Organ; Held Voice and Strings; Held Voice, High and Soft; Held Voice, Wide; Held Sung Horn; Held Flute and Voice; Held Growl, Low; Held Growl and Bells; Held Growl, Opening; Held Growling Organ; Choir Saw, Dark; Choir Saw, Quick; Organ Choir; Growling Choir Saw; Held Growl, Deep; Held Growl, Slow; Held Growling Cello; Choir Saw, Deep; Growling Choir Saw, Dark; Organ Choir, Dark; Growling Strings; Growling Choir Saw, Low.
+- Chord: Marimba Stab; Voice Stab; Bell Organ Stab; House Bell; Tine Organ Stab; Filtered Organ Stab; Filtered Organ Stab, Short; Filtered Sung Organ; Filtered Growling Organ; Filtered House Organ; Filtered Organ, Ringing; Filtered Saw Stab; Filtered Organ, Octave Under; Filtered Growling Organ, Short; Filtered Growling House Organ; Filtered Growling Organ, Dark; Filtered Organ Stab, Short and Dark; Filtered Organ Stab, Short and Low; Growling Saw Stab, Short.
+- Pluck: Nylon String; Plucked Voice; Muted Steel; Steel and Glass; Glass Pizzicato; Tongue Bell; Zap Kalimba; Singing Kalimba; Supersaw Tine.
+- Keys: Nasal Clav; Blown Marimba; Tine Marimba Keys.
+- Lead: Reed Full-on; Violin Supersaw; Full-on Sung Saw.
+- Bass: Fingered Horn; Picked String; Growling String.
+- FX: Choir Slowing Down.
 
 ## What is new since Venom
 
@@ -50,7 +58,7 @@ The song keeps your own casts and their recordings, so it opens the same on anot
 
 - 8 more wavetables: Organ Bars, Hollow Reed, Spectral Sweep, Phase Bend, Octave Stack, Harmonic Drive, Pulse Train, Dispersion.
 - Two steeper filters, an echo (free or synced, ping-pong), a reverb, and the Random source.
-- 66 more presets (138 in all), in the groups Bass, Lead, Pluck, Keys, Pad, Chord and FX.
+- 122 more presets (194 in all), in the groups Bass, Lead, Pluck, Keys, Pad, Chord and FX.
 - The matrix, the flight plan and all pictures above.
 
 `Tables…` on tab A still opens the editor for your own wavetables, shared with [Wavetable](wavetable.md).

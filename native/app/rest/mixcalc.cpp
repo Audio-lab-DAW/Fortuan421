@@ -1,6 +1,8 @@
 // Fortuan Native (task W1-E): the sums behind the mix windows, see mixcalc.h.
 #include "rest/mixcalc.h"
 
+#include "core/note_name.h"
+
 #include <algorithm>
 #include <cmath>
 #include <complex>
@@ -32,11 +34,10 @@ bool feelsLevel(const std::string& n) {
 double hzOf(double m) { return 440 * std::pow(2, (m - 69) / 12); }
 double midiOf(double hz) { return 69 + 12 * std::log2(hz / 440); }
 std::string noteText(double m) {
-  static const char* n[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
   if (!(m > 0)) return "";
   const int r = (int)std::lround(m), c = (int)std::lround((m - r) * 100);
   char b[32];
-  std::snprintf(b, sizeof b, c ? "%s%d %+d c" : "%s%d", n[r % 12], r / 12 - 1, c);
+  std::snprintf(b, sizeof b, c ? "%s %+d c" : "%s", noteName(r).c_str(), c);
   return b;
 }
 std::string hzText(double f) {

@@ -60,6 +60,7 @@ inline std::vector<Pt> bake(const std::vector<Pt>& P) {
     if (a.s.empty() || i + 1 >= P.size()) { Pt q = a; q.s.clear(); r.push_back(q); continue; }
     const Pt& z = P[i + 1];
     push(a.b, a.v);
+    r.back().r = a.r;
     const double L = z.b - a.b;
     if (L <= 1e-9) continue;
     auto at = [&](double t) { return a.v + (z.v - a.v) * shapeF(t, a.s, a.c); };
@@ -90,7 +91,8 @@ inline std::vector<Pt> simplifyPts(const std::vector<Pt>& p, double tol) {
   if (p.size() < 3) return p;
   std::vector<bool> keep(p.size(), false);
   keep.front() = keep.back() = true;
-  rdpPts(p, 0, p.size() - 1, tol, keep);
+  for (size_t i = 0; i < p.size(); ++i) if (p[i].r > 0) keep[i] = true;  // a random range is never thinned away
+  for (size_t a = 0, i = 1; i < p.size(); ++i) if (keep[i]) { rdpPts(p, a, i, tol, keep); a = i; }
   std::vector<Pt> o;
   for (size_t i = 0; i < p.size(); ++i) if (keep[i]) o.push_back(p[i]);
   return o;
@@ -138,8 +140,8 @@ inline std::vector<Pt> fitPts(const std::vector<Pt>& P, double a, double b, doub
   std::vector<Pt> out(P.begin(), P.begin() + (long)i0);
   size_t i = i0;
   while (i + 1 < i1) {
-    // a jump, a bent or a shaped line is a line of its own
-    auto fixed = [&](size_t k) { return !P[k].s.empty() || P[k].c != 0 || P[k + 1].b - P[k].b < 1e-7; };
+    // a jump, a bent or a shaped line is a line of its own, and so is one from a random dot
+    auto fixed = [&](size_t k) { return !P[k].s.empty() || P[k].c != 0 || P[k].r > 0 || P[k + 1].b - P[k].b < 1e-7; };
     Pt q = P[i];
     if (fixed(i)) { out.push_back(q); ++i; continue; }
     size_t end = i + 1;

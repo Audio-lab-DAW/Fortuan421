@@ -55,32 +55,39 @@ struct GridDevice : Processor {
     virtual void ensure() = 0;
     virtual bool keepsMono() const { return true; }
     int addedLatency() const override { return mode == 2 ? (int)sub : 0; }
-    int maxAddedLatency() const override { return (int)sub; }
+    int maxAddedLatency() const override { return mode != 2 && ctx.quantum % (int)sub == 0 ? 0 : (int)sub; }
+    bool wholeBlocks() const override { return true; }
+    // the frame the next sub-block starts at, on the device's own clock: it starts where the song is and then only runs on.
+    // What a device times against its blocks (a glide, a wait) is asked here, not of the song's place, which jumps.
+    double now() const { return mode ? gridFrame_ : std::floor((double)ctx.currentFrame / sub) * sub; }
 
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         NodeFloatState fz;   // Chromium's audio nodes run with denormals flushed
         ensure();
         const double f0 = ctx.currentFrame;
         if (!mode) {
-            mode = (!gridHold && std::fmod(f0, (double)sub) == 0 && n % (int)sub == 0) ? 1 : 2;   // gridHold: task NB, bus graph sources
+            // Whole blocks run at once, with nothing added, wherever in the song they start: every track, group and return
+            // calls its devices with whole quanta, so only a block of another size has to be held.
+            mode = n % (int)sub == 0 ? 1 : 2;
+            gridFrame_ = std::floor(f0 / sub) * sub;
             if (mode == 2) {   // the frames of the first sub-block before f0 are silence; the output starts sub later
                 const int pre = (int)std::fmod(f0, (double)sub);
                 inL_.assign(pre, 0.f); inR_.assign(pre, 0.f);
                 outL_.assign(sub - pre, 0.f); outR_.assign(sub - pre, 0.f); outPos_ = 0;
-                gridFrame_ = f0 - pre;
             }
         }
-        if (mode == 1 && (std::fmod(f0, (double)sub) != 0 || n % (int)sub != 0)) {
-            // a call off the grid after calls on it: hold a sub-block from here on (the latency changes once)
+        if (mode == 1 && n % (int)sub != 0) {
+            // a part of a block after whole ones: hold a sub-block from here on (the latency changes once)
             mode = 2; lateSwitch_ = true;
-            inL_.clear(); inR_.clear(); outL_.assign(sub, 0.f); outR_.assign(sub, 0.f); outPos_ = 0; gridFrame_ = f0;
+            inL_.clear(); inR_.clear(); outL_.assign(sub, 0.f); outR_.assign(sub, 0.f); outPos_ = 0;
         }
         const bool mono = monoIn;
         if (mode == 1) {
             for (int done = 0; done < n; done += (int)sub) {
                 std::copy(L + done, L + done + sub, oL + done);
                 if (mono) std::copy(L + done, L + done + sub, oR + done); else std::copy(R + done, R + done + sub, oR + done);
-                block(oL + done, oR + done, f0 + done);
+                block(oL + done, oR + done, gridFrame_);
+                gridFrame_ += sub;
             }
         } else {
             for (int i = 0; i < n; i++) {

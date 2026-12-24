@@ -38,7 +38,7 @@ The `80 Hz – 8 kHz` frequency display on the left visualizes Growl's formant m
 - **`Reese`** (`0 ct` to `60 ct`, default `0 ct`): adds a second slightly detuned voice (`+1` to `+60` cents) that beats against the first — the classic pulsing **Reese** bass of drum and bass and midtempo.
 - **`Sub`** (`0%` to `100%`, default `45%`): mixes a **pure, undistorted mono sine wave** underneath the growl.
   - Whenever **`Sub`** is above `0%`, the distorted growl body is automatically high-passed at **`95 Hz`** (instead of `30 Hz`) so the clean sub never clashes with the dirt.
-  - Above **`135 Hz`** (`~C#3` and higher), the sub automatically drops **one octave** so mid-range notes keep deep weight; on low bass notes (`C1–C3`), it plays at the exact played pitch so it stays audible and tight.
+  - Above **`135 Hz`** (`~C#2` and higher), the sub automatically drops **one octave** so mid-range notes keep deep weight; on low bass notes (`C1–C3`), it plays at the exact played pitch so it stays audible and tight.
   - Set **`Sub`** to **`0%`** when using Growl as a mid-range talking layer over a separate bass track (as in all four **Psytrance** presets).
 
 ### Mouth

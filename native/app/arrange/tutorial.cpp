@@ -75,7 +75,7 @@ class HelpCard : public Box {
 
 class HelpBar : public Box {
  public:
-  HelpBar(std::function<void()> learn, std::function<void()> done) : Box(Box::None) {
+  HelpBar(std::function<void()> tips, std::function<void()> learn, std::function<void()> done) : Box(Box::None) {
     row().alignItems(1).gap(12);
     padding(8, 12);
     auto* t = add<Label>("Tutorial mode", 2, Label::Custom, 600);
@@ -85,6 +85,9 @@ class HelpBar : public Box {
     t->shrink(0);
     s->shrink(1);  // a narrow window: the text breaks over lines, the buttons stay whole
     s->minWidth(0);
+    auto* q = add<Button>("Tips", std::move(tips));
+    q->tip = "";
+    q->shrink(0);
     auto* l = add<Button>("Learn", std::move(learn));
     l->tip = "";
     l->shrink(0);
@@ -112,7 +115,8 @@ class TutorialLayer : public View {
     top->row().justify(1);
     top->widthPct(100);
     top->padding(44, 0);
-    fBar = top->add<HelpBar>([this] { auto run = fS->runCmd; window()->closeLayer(this); if (run) run("help.lessons"); },
+    auto leave = [this](const char* cmd) { return [this, cmd] { auto run = fS->runCmd; window()->closeLayer(this); if (run) run(cmd); }; };
+    fBar = top->add<HelpBar>(leave("help.tips"), leave("help.lessons"),
                              [this] { window()->closeLayer(this); });
     fBar->shrink(1);
     fBar->minWidth(0);
@@ -329,6 +333,7 @@ std::string MixerStrip::helpAt(SkPoint p, SkRect* area) const {
       *area = faderRect();
       if (slim()) return "Volume|Drag up or down. A click shows this channel large.";
       return "Volume|Drag the fader. Double-click for 0 dB.";
+    case Impact_: *area = impactRect(); return "Performance impact|How much of the processor this channel needs, and the device in it that needs the most. Click it for the whole list.";
     case Mute: return "Mute|Silences this track.";
     case Solo: return "Solo|Only soloed tracks are heard. Click again to bring everything back.";
     case Grip: return "Strip width|Drag to make the strip wider or narrower.";

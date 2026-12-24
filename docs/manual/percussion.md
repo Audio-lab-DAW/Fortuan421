@@ -7,7 +7,7 @@ Percussion is Fortuan's **modal physical-modelling instrument** for struck bars,
 (Source of every name, range, default, body ratio table, canvas gesture, engine detail, and preset below: `PCT`, `PCN`, `PCP`, `PCL`, `PCPRE`, `percParams`, `percModes`, `percPlay`, `PRESETS.perc`, `percDev`, `drawIV` (`k==='perc'`), `fxin` pointer/click handlers, `PC` / `PCOLD` / `PS2_LEVELS().perc`, `IVT.reg.perc`, and `PRZDEF.perc` in `index.html`, plus `al::inst::Percussion` in `native/instruments/perc.cpp`. The recipes are starting points to tune by ear.)
 
 ## The idea in one minute
-1. **Click straight on the body to hear it vibrate.** Adding Percussion loads **`Marimba`** with a live animated body picture and a hovering mallet head. Click anywhere along the body to move **`Hit point`** and strike a preview note (`C4`) — watch the bar flex or the drumhead ripple as it rings.
+1. **Click straight on the body to hear it vibrate.** Adding Percussion loads **`Marimba`** with a live animated body picture and a hovering mallet head. Click anywhere along the body to move **`Hit point`** and strike a preview note (`C3`) — watch the bar flex or the drumhead ripple as it rings.
 2. **Switch the struck body along the bottom of the picture.** The 7 buttons (`Beam`, `Marimba`, `String`, `Membrane`, `Plate`, `Pipe`, `Tube`) change the overtone spacing of the object — from harmonic harp strings and tubular bells to woody arch-cut marimbas, hollow pipes, circular drumheads, and glassy plates.
 3. **Drag the mallet head to sculpt the hit.** Drag left/right on the mallet head to move **`Hit point`** (centre = hollow and woody, edge = bright and overtone-rich) and up/down to change **`Mallet`** hardness (soft felt to hard steel).
 4. **Move from wood to metal with `Material` and `Decay`.** Low **`Material`** (`0–35%`) damps high overtones quickly like rosewood or drum skin; high **`Material`** (`75–100%`) lets upper harmonics ring almost as long as the fundamental like bronze, steel, or crystal.
@@ -19,8 +19,8 @@ The display shows the vibrating object in real time (shifting colour from warm a
 
 - **Body buttons (bottom of the picture):** click **`Beam`**, **`Marimba`**, **`String`**, **`Membrane`**, **`Plate`**, **`Pipe`**, or **`Tube`** to switch resonator shapes and hear an instant preview strike.
 - **Drag the mallet head left / right:** moves **`Hit point`** (`3%` to `97%`) — where along the body the strike lands. Hovering over the mallet highlights it and shows `Hit point <X>% · hardness <Y>%`.
-- **Drag the mallet head up / down:** adjusts **`Mallet`** hardness (`0%` to `100%`). Releasing the drag strikes a `C4` preview hit.
-- **Click anywhere else on the body:** jumps **`Hit point`** straight to that position and strikes a `C4` preview hit.
+- **Drag the mallet head up / down:** adjusts **`Mallet`** hardness (`0%` to `100%`). Releasing the drag strikes a `C3` preview hit.
+- **Click anywhere else on the body:** jumps **`Hit point`** straight to that position and strikes a `C3` preview hit.
 
 ## What each control does, in sound terms
 

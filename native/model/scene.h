@@ -224,6 +224,10 @@ public:
             n.set(key("vol"), Value::num(aud ? numOr0(t.get("vol")) * vcaGain(t) : 0));   // NUI8: times its VCA (ftF27G)
             const bool inRoom = room && staged(t);   // the Stage's room: this track is heard from its place in it
             n.set(key("pan"), Value::num(numOr0(t.get("pan"))));   // in the room its place says where it is; its pan only keeps the loudness it gave (BusGraph::stagePanGain)
+            if (truthy(t.get("split").get("on"))) {   // split stereo pan: where its left and its right channel sit; pan moves both
+                const Value l = t.get("split").get("l"), r = t.get("split").get("r");
+                n.set(key("panl"), Value::num(l.isNum() ? l.num() : -1)); n.set(key("panr"), Value::num(r.isNum() ? r.num() : 1));
+            }
             if (inRoom) {
                 // its devices, then its own Gain, Width, phase and Bass mono (as a device, so they come before the room),
                 // then its place in the room; the room's ring gets its share through a send of its own ("sp")

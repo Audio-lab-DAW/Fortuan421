@@ -22,7 +22,7 @@ inline constexpr SkColor kWellBlack = 0xff0a0b0e;
 // the Console (Ilja's pick of 23 Dec 2026): slate ground, rows a step lighter, wells nearly black with a thin line
 inline constexpr SkColor kSlate = 0xff15171b, kSlateLine = 0xff292d36, kRow = 0xff22252d, kWell = 0xff0b0c10, kWellLine = 0xff262a32;
 inline constexpr SkColor kKeyInk = 0xff0b0c0f, kSelLamp = 0xfff5c84c, kMasterKey = 0xffa9adb8;
-inline constexpr float kKeyH = 20, kTileH = 16, kTileStep = 18;  // a name key; an effect tile and the step from one to the next
+inline constexpr float kKeyH = 20, kTileH = 16, kTileStep = 18, kImpactH = 21;  // a name key; an effect tile and the step from one to the next
 
 // The flat look (docs/native-ui/design-language.md). Its corners are sharp: 1 on a mark, 2 on a control, 3 on a box that
 // holds others; the other themes keep the corner a part always had.

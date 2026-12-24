@@ -262,6 +262,11 @@ void phPart(const P& p, int k) {
       p.line(2, -4.5f, 2, -0.5f, mix(kTrack, SK_ColorWHITE, 0.5f), 2.4f);
       p.line(2, 6.5f, 2, 10.5f, mix(kGreen, SK_ColorWHITE, 0.5f), 2.4f);
       break;
+    case 13:  // light on a dark ground, dark on a light one
+      p.box(-14, -1, 32, 11, p.dim(w, 0.9f), 1);
+      p.line(2, -12, 2, -1, w, 1.5f);
+      p.line(2, -1, 2, 10, mix(w, SK_ColorBLACK, 0.84f), 1.5f);
+      break;
     case 1:  // level ticks
       p.line(2, -12, 2, 12, w, 1);
       p.line(2, -2.5f, 9, -2.5f, w, 1.8f);
@@ -446,6 +451,7 @@ const std::map<std::string, Entry>& table() {
       {"audio.buffer=256", {"", [](const P& p) { p.num("256", "samples"); }}},
       {"audio.buffer=512", {"", [](const P& p) { p.num("512", "samples"); }}},
       {"audio.buffer=1024", {"", [](const P& p) { p.num("1024", "samples"); }}},
+      {"audio.lowMonitor", {"Reduced latency", [](const P& p) { p.mic(-14, 0, 9, p.hi); p.arrow(-7, -3, 3, -3, p.acc, 2.4f); p.arrow(-7, 3, 3, 3, p.acc, 2.4f); p.phones(13, 1, 6.5f, p.hi); }}},
       {"audio.checkDevice", {"Check the output", [](const P& p) { p.speaker(-14, 0, 16, p.hi); p.check(9, 0, 6, p.ok); }}},
       {"audio.setup=listen", {"Listening", [](const P& p) { p.phones(0, 2, 10, p.hi); }}},
       {"audio.setup=rec", {"Recording", [](const P& p) { p.mic(-4, -1, 11, p.hi); p.dot(11, -7, 3.5f, p.rec); }}},
@@ -533,6 +539,7 @@ const std::map<std::string, Entry>& table() {
       {"arrange.phFlag=tempo", {"Tempo", [](const P& p) { phFlag(p, "120"); }}},
       {"arrange.phFlag=left", {"Bars to go", [](const P& p) { phFlag(p, "-2.1"); }}},
       {"arrange.phClipColor", {"Clip colour", [](const P& p) { phPart(p, 0); }}},
+      {"arrange.phContrast", {"On every colour", [](const P& p) { phPart(p, 13); }}},
       {"arrange.phLevels", {"Level ticks", [](const P& p) { phPart(p, 1); }}},
       {"arrange.phWash", {"Played veil", [](const P& p) { phPart(p, 2); }}},
       {"arrange.phPlayLook", {"Stop and play", [](const P& p) { phPart(p, 3); }}},
