@@ -867,8 +867,8 @@ void testPanels(const std::string& out) {
   r.fr().shutdown();
 }
 
-// The splash is the loading screen: the loading runs in steps and the axolotl turns while a step waits (a song file
-// being read on another thread), then the card stays a second and goes (Ilja, 23 Dec 2026).
+// The splash is the loading screen: the loading runs in steps and the cartouche of the wall wakes while a step waits (a
+// song file being read on another thread), then the card stays a second and goes (Ilja, 23 and 24 Dec 2026).
 void testSplashLoading(const std::string& out) {
   Rig r(dirFor("splash-loading"), out);
   r.settle(0.3);
@@ -881,18 +881,45 @@ void testSplashLoading(const std::string& out) {
     r.surf->peekPixels(&pm);
     return std::string((const char*)pm.addr(), pm.computeByteSize());
   };
+  // how bright the wall is beside the cartouche and in it (the window is 1280 wide or so, the card in its middle)
+  auto light = [&] {
+    picture();
+    SkPixmap pm;
+    r.surf->peekPixels(&pm);
+    double pill = 0, beside = 0;
+    for (int i = -30; i <= 30; i += 3) {
+      const SkColor p = pm.getColor(r.W / 2 - 90 + i, r.H / 2 - 95), b = pm.getColor(r.W / 2 + i, r.H / 2 - 122);
+      pill += SkColorGetG(p) / 21.0;
+      beside += SkColorGetG(b) / 21.0;
+    }
+    return std::pair<double, double>(pill, beside);
+  };
+  auto keep = [&](const char* name) {
+    picture();
+    SkPixmap pm;
+    r.surf->peekPixels(&pm);
+    SkFILEWStream f((out + "/" + name + ".png").c_str());
+    SkPngEncoder::Encode(&f, pm, {});
+  };
   r.settle(0.2);
   const std::string a = picture();
+  const auto asleep = light();
+  keep("splash-asleep");
   const int c0 = calls;
   r.settle(0.5);
   check(calls > c0 + 20 && r.findAny("Splash") != nullptr && !gone, "Splash: the loading is asked on every frame until it is done");
-  check(picture() != a, "Splash: the axolotl turns while the loading runs");
+  check(picture() != a, "Splash: the light moves while the loading runs");
   r.app->pointer({PointerEvent::Down, 600, 400, 0, 1, 0});
   r.settle(1.5);
   check(r.findAny("Splash") != nullptr && !gone, "Splash: it stays while the loading runs, a click does not end it");
   loaded = true;
   r.settle(0.9);
   check(r.findAny("Splash") != nullptr && !gone, "Splash: loaded, it stays for a second");
+  const auto awake = light();
+  keep("splash-awake");
+  check(awake.first > 225 && awake.first > asleep.first + 25 && awake.second > asleep.second + 25,
+        "Splash: the cartouche is awake by then and lights the wall (" + std::to_string((int)asleep.first) + " to " + std::to_string((int)awake.first) + ", beside it " +
+            std::to_string((int)asleep.second) + " to " + std::to_string((int)awake.second) + ")");
   r.settle(1.2);
   check(r.findAny("Splash") == nullptr && gone, "Splash: then it goes away");
   r.fr().shutdown();
@@ -904,7 +931,7 @@ void testStartup(const std::string& out) {
   {
     Rig r(d, out, true);
     r.settle(0.3);
-    // the splash shows first (the start-up work runs under it): Ilja's two-band card with the turning axolotl (23 Dec 2026)
+    // the splash shows first (the start-up work runs under it): Ilja's wall whose cartouche wakes (24 Dec 2026)
     check(r.findAny("Splash") != nullptr && r.findAny("New project") == nullptr, "Start-up: the splash shows first");
     {
       r.app->draw(r.surf->getCanvas(), r.W, r.H, 1, r.now, true);
@@ -913,13 +940,13 @@ void testStartup(const std::string& out) {
       SkBitmap first;
       first.allocPixels(a.info());
       a.readPixels(first.pixmap());
-      int white = 0, gold = 0;
-      for (int y = 100; y < 500; y += 2) for (int x = 380; x < 900; x += 2) { const SkColor c = first.getColor(x, y); white += SkColorGetR(c) > 200 && SkColorGetB(c) > 220; gold += SkColorGetR(c) > 200 && SkColorGetB(c) < 170; }
-      check(white > 150 && gold > 20, "Splash: the white and gold wireframe axolotl is drawn (" + std::to_string(white) + ", " + std::to_string(gold) + ")");
+      int stone = 0, all = 0;
+      for (int y = r.H / 2 - 200; y < r.H / 2 + 200; y += 4) for (int x = r.W / 2 - 300; x < r.W / 2 + 300; x += 4) { const SkColor c = first.getColor(x, y); ++all; stone += SkColorGetR(c) > SkColorGetB(c) + 25; }
+      check(stone > all * 7 / 10, "Splash: the torch-lit wall is drawn (" + std::to_string(stone) + " of " + std::to_string(all) + ")");
       r.shot("splash");
       SkPixmap b;
       r.surf->peekPixels(&b);
-      check(r.findAny("Splash") != nullptr && std::memcmp(first.getPixels(), b.addr(), b.computeByteSize()) != 0, "Splash: the axolotl turns while the card stays");
+      check(r.findAny("Splash") != nullptr && std::memcmp(first.getPixels(), b.addr(), b.computeByteSize()) != 0, "Splash: its light moves while the card stays");
     }
     check(r.findAny("Fortuan 4:2:1 " + fn::frame::artVersionLine()) == nullptr, "Start-up: the splash is one view (no labels)");
     r.settle(1.6);
