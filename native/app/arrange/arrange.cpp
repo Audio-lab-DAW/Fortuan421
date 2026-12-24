@@ -2028,7 +2028,8 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
   if (S->liveOn) paintLiveUnder(c, x);
   // clips, then each track's lanes
   clipsDrawn = 0;
-  int tabTrack = -1, tabClip = -1;
+  int &tabTrack = fTabTrack, &tabClip = fTabClip;
+  tabTrack = tabClip = -1;
   tabsFor(tabTrack, tabClip);
   const SkRect area = clip;
   for (size_t q = 0; q < S->tracks.size(); ++q) {

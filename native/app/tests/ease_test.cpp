@@ -722,7 +722,7 @@ void testHints(Rig& r) {
   at(in(T, {c.right() - 2, c.bottom() - 6}));
   check(hint("length"), "Hints: a clip's lower edge changes its length");
   at(in(T, {c.right() - 2, c.top() + 20}));
-  check(hint("repeat"), "Hints: a clip's upper edge repeats it");
+  check(hint("repeat"), "Hints: a clip's top corner repeats it");
   // the song's setting row switches it off
   r.app->frame().prefs.set("general.hints", frame::Json(false));
   at(in(T, {c.centerX(), c.bottom() - 12}));

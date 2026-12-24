@@ -632,7 +632,12 @@ void Song::rebuild() {
     deriveEnv(k);
     tracks.push_back(std::move(k));
   }
-  for (const auto& [l, cs] : links) if (cs.size() > 1) for (auto [ti, ci] : cs) tracks[ti].clips[ci].linked = true;
+  for (const auto& [l, cs] : links) {  // the mark is for copies elsewhere: repeats of one clip are one clip
+    if (cs.size() < 2) continue;
+    const int chain = tracks[(size_t)cs[0].first].clips[(size_t)cs[0].second].chain;
+    if (chain >= 0 && std::all_of(cs.begin(), cs.end(), [&](const auto& q) { return tracks[(size_t)q.first].clips[(size_t)q.second].chain == chain; })) continue;
+    for (auto [ti, ci] : cs) tracks[ti].clips[ci].linked = true;
+  }
   holdFlags();
   fAutoStays = truthy(S.get("autoStay"));
   std::unordered_map<std::string, bool> folded;

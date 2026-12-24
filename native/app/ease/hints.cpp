@@ -133,9 +133,9 @@ std::string ArrTimeline::hintAt(SkPoint p) const {
            (S->tracks[h.track].clips[h.clip].midi ? " · Click: edit its notes" : "") + " · Drag: move · Right-click: menu";
   if (S->tracks[h.track].clips[h.clip].held && tool == T::Pointer) return "Locked: it can't be moved, cut or changed by accident · Shift: drag out a copy · Right-click: unlock it";
   switch (h.zone) {
-    case ArrHit::Repeat: case ArrHit::RepeatL: return "Drag: repeat the clip · Shift: stretch it · Shift+Mod: stretch it off the grid · Alt: off the grid · Lower half: change its length";
-    case ArrHit::ResizeR: return "Drag: change the clip's length · Shift: stretch it · Shift+Mod: stretch it off the grid · Alt: off the grid · Upper half: repeat it";
-    case ArrHit::ResizeL: return "Drag: move the clip's start · Shift: stretch it · Shift+Mod: stretch it off the grid · Alt: off the grid · Upper half: repeat it";
+    case ArrHit::Repeat: case ArrHit::RepeatL: return "Drag: repeat the clip · Shift: stretch it · Shift+Mod: stretch it off the grid · Alt: off the grid · Edge below: change its length";
+    case ArrHit::ResizeR: return "Drag: change the clip's length · Shift: stretch it · Shift+Mod: stretch it off the grid · Alt: off the grid · Top corner: repeat it";
+    case ArrHit::ResizeL: return "Drag: move the clip's start · Shift: stretch it · Shift+Mod: stretch it off the grid · Alt: off the grid · Top corner: repeat it";
     case ArrHit::FadeIn: return "Drag: fade in · Double-click: no fade";
     case ArrHit::FadeOut: return "Drag: fade out · Double-click: no fade";
     case ArrHit::FadeInCurve: case ArrHit::FadeOutCurve: return "Drag up or down: bend the fade · Double-click: straight";

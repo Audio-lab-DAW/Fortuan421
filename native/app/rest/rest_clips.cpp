@@ -589,7 +589,7 @@ void installClips(AppCore& app, Reg& C) {
     ap->ui().notify(S->autoStays() ? "Automation is locked to the song: it stays in place when clips move." : "Automation follows the clips: it moves, copies and pastes with them.", 0);
   }, [ap] { song::Song* S = songOf(*ap); return S && S->autoStays(); });
   C("clip.dragCopy", "Duplicate clips: start dragging with Shift held", "Edit", "copy drag shift alt duplicate",
-    [ap] { ap->ui().notify("Shift-drag (or Alt-drag) a clip to copy it; with Cmd (Ctrl on Windows) held too it makes a linked copy. Shift+Alt-drag slips what is in the clip, with Cmd too it goes round.", 0); });
+    [ap] { ap->ui().notify("Shift-drag (or Alt-drag) a clip to copy it; Shift+Cmd/Ctrl-drag makes a linked copy.", 0); });
   C("clip.marquee", "Select clips with a rectangle", "Edit", "marquee box select rectangle",
     [ap] { ap->ui().notify("Drag on an empty part of the arrangement (or right-drag anywhere) to select the clips in the box.", 0); });
   C("clip.dropToAudio", "Drop, copy or paste a MIDI clip on an audio track: it is bounced to audio", "Edit", "bounce midi audio render",
