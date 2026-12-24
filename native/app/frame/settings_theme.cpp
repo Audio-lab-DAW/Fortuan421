@@ -199,8 +199,8 @@ class ThemeChip : public View {
     Prefs* p = &fP;
     Window* w = window();
     const std::string id = fId, name = fName;
-    std::vector<MenuItem> m;
-    auto item = [&](const char* label, std::function<void()> run) { MenuItem i; i.label = label; i.run = std::move(run); m.push_back(std::move(i)); };
+    std::vector<ui::MenuItem> m;
+    auto item = [&](const char* label, std::function<void()> run) { ui::MenuItem i; i.label = label; i.run = std::move(run); m.push_back(std::move(i)); };
     item("Copy its code", [w, id] { w->host().setClipboardText(printThemeCode(themeCodeOf(id))); w->notify("Theme code copied", 1); });
     if (fOwn) {
       item("Rename…", [p, w, id, name] {

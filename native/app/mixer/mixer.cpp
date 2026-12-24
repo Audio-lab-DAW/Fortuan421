@@ -534,7 +534,7 @@ void MixerStrip::paint(SkCanvas* c, const Ctx& x) {
   Lit lit(this, c, x);
   if (t && !fMute.isEmpty()) {
     if (t->mute) lit.lamp(fMute, th.warn);
-    if (t->solo) lit.lamp(fSolo, th.onTop);
+    if (t->solo) lit.lamp(fSolo, ui::kSoloBlue);
   }
   if (t && !fArm.isEmpty() && fP->screen()->armed(t->id)) lit.lamp(fArm, 0xffef4b4b);
   if (!fMonoR.isEmpty() && fP->checkOn) {  // the Master's listening buttons

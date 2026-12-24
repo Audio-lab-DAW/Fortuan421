@@ -2250,7 +2250,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     }
     drawHdrPart(c, x, HpMon, buttonRect((int)i, 7), fS->hdrState((int)i, HpMon), 0, false, &lit);
     // the meter's well (the MeterView child draws the levels)
-    c->drawRRect(SkRRect::MakeRectXY(meterRect((int)i).makeOutset(1.5f, 1.5f), markCorner(2), markCorner(2)), fillP(th.flat ? th.display : pageC(0xff0b0c0e)));
+    c->drawRRect(SkRRect::MakeRectXY(meterRect((int)i).makeOutset(1.5f, 1.5f), markCorner(2), markCorner(2)), fillP(th.flat ? th.well : pageC(0xff0b0c0e)));
     lit.screen(meterRect((int)i).makeOutset(1.5f, 1.5f), markCorner(2));
     c->drawLine(0, std::floor(y + h) - 0.5f, w, std::floor(y + h) - 0.5f, lineP(rowLine));
     if (!fS->fMarkTrack.empty() && t.id == fS->fMarkTrack) drawMark(c, row, MarkOn);

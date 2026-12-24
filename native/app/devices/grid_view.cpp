@@ -300,6 +300,7 @@ const char* kHelp = "How the Grid works";
 
 // ------------------------------------------------------------------------------------------------- GridView
 GridView::GridView(GridHost host, bool big, GridLook look) : fHost(std::move(host)), fBig(big), fLook(look), fFit(look.z <= 0) {
+  screen = true;
   clips = true;
   if (big) return;
   auto below = [this](ui::View* v) { const SkRect r = v->winRect(); return SkPoint{r.left(), r.bottom() + 2}; };

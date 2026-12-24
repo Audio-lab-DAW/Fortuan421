@@ -63,6 +63,11 @@ static float contrast(SkColor a, SkColor b) { const float x = luma(a), y = luma(
 SkColor litColor(const Theme& t, SkColor own) {
   if (!t.flat) return own;
   const int r = SkColorGetR(own), g = SkColorGetG(own), b = SkColorGetB(own);
+  if (t.safe) {
+    if (own == kSoloBlue) return 0xff2f8fd6;
+    if (own == 0xffe0a03b) return 0xffedc82f;                      // Mute, and bypass
+    if (own == 0xffd8404a || own == 0xffef4b4b) return t.rec;  // Record in the track headers and in the Mixer
+  }
   return own == 0 || (r <= 100 && b > r + 90 && b > g + 50) ? t.accentFill : own;
 }
 SkColor inkOn(SkColor face) { return contrast(SK_ColorWHITE, face) >= 3 ? SK_ColorWHITE : 0xff0b0c0f; }
@@ -70,7 +75,8 @@ SkColor inkOn(SkColor face) { return contrast(SK_ColorWHITE, face) >= 3 ? SK_Col
 // the theme's greys, by how light the page's grey is (Orbit night's own tokens sit at these places)
 struct Stop { float l; SkColor c; };
 struct Ramp { bool on = false, light = false; SkColor accent = 0; Stop stop[11]; };
-static Ramp gRamp;
+static Ramp gRamp, gScreenRamp;
+static int gScreen = 0;  // > 0: a dark screen is being painted
 static float lum(SkColor c) { return (0.299f * SkColorGetR(c) + 0.587f * SkColorGetG(c) + 0.114f * SkColorGetB(c)) / 255; }
 
 static Ramp rampOf(const Theme& t) {
@@ -78,7 +84,7 @@ static Ramp rampOf(const Theme& t) {
   r.on = t.id != "classic";
   r.light = t.light;
   r.accent = t.accent;
-  const SkColor well = t.display;
+  const SkColor well = t.well;
   const SkColor top = t.light ? mix(t.ink, SK_ColorBLACK, 0.7f) : mix(t.ink, SK_ColorWHITE, 0.4f);
   const Stop s[] = {{0, well}, {0.045f, well}, {0.07f, t.bg}, {0.098f, t.chrome}, {0.153f, t.strip}, {0.26f, t.line},
                                        {0.49f, t.dis}, {0.625f, t.mut}, {0.735f, t.lab}, {0.925f, t.ink}, {1, top}};
@@ -105,14 +111,23 @@ static SkColor map(const Ramp& r, SkColor c) {
 }
 ThemeFlags themeFlags;
 static Theme& pageSlot() { static Theme t = Theme::load(Theme::kDefault); return t; }
-void setPageTheme(const Theme& t) { gRamp = rampOf(t); pageSlot() = t; }
-const Theme& pageTheme() { return pageSlot(); }
+void setPageTheme(const Theme& t) {
+  gRamp = rampOf(t);
+  if (t.screen) gScreenRamp = rampOf(*t.screen);
+  pageSlot() = t;
+}
+const Theme& pageTheme() {
+  const Theme& t = pageSlot();
+  return gScreen && t.screen ? *t.screen : t;
+}
+ScreenColours::ScreenColours() { ++gScreen; }
+ScreenColours::~ScreenColours() { --gScreen; }
 SkColor flatRun(SkColor a, SkColor b) {  // each counts by how solid it is: a run into nothing keeps its colour
   const float x = (float)SkColorGetA(a), y = (float)SkColorGetA(b), sum = x + y;
   auto ch = [&](unsigned p, unsigned q) { return sum > 0 ? (U8CPU)std::lround((p * x + q * y) / sum) : 0u; };
   return SkColorSetARGB((U8CPU)std::lround(sum / 2), ch(SkColorGetR(a), SkColorGetR(b)), ch(SkColorGetG(a), SkColorGetG(b)), ch(SkColorGetB(a), SkColorGetB(b)));
 }
-SkColor pageC(SkColor c) { return map(gRamp, c); }
+SkColor pageC(SkColor c) { return map(gScreen && pageSlot().screen ? gScreenRamp : gRamp, c); }
 
 std::vector<std::string> Theme::ids() {
   std::vector<std::string> v;

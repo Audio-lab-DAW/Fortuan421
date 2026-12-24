@@ -401,7 +401,7 @@ bool hdrBare(const Theme& th, int part, bool on) {
 }
 
 void hdrWell(SkCanvas* c, const Theme& th, const SkRect& r) {
-  if (th.flat) { c->drawRect(r, fillP(th.display)); return; }  // the 1 px corner of a mark is not seen on a field, and a plain rect costs least
+  if (th.flat) { c->drawRect(r, fillP(th.well)); return; }  // the 1 px corner of a mark is not seen on a field, and a plain rect costs least
   c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), fillP(pageC(0xff0d0e10)));
   SkPaint rim = lineP(pageC(0xff2b2e34));
   rim.setAntiAlias(true);
@@ -498,7 +498,7 @@ void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& 
       c->restore();
       break;
     }
-    case HpLevel: c->drawRRect(SkRRect::MakeRectXY(r, markCorner(2), markCorner(2)), fillP(th.flat ? th.display : pageC(0xff0b0c0e))); break;  // the levels are a MeterView's
+    case HpLevel: c->drawRRect(SkRRect::MakeRectXY(r, markCorner(2), markCorner(2)), fillP(th.flat ? th.well : pageC(0xff0b0c0e))); break;  // the levels are a MeterView's
     case HpMute: face(0xffe0a03b, s.on); mid(c, x, "M", r, fs, s.on ? 0xff101114 : ink); break;
     case HpSolo: face(0xff3b78e0, s.on); mid(c, x, "S", r, fs, s.on ? 0xffffffff : ink); break;
     case HpVol: {

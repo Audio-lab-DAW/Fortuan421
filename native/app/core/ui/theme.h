@@ -2,6 +2,7 @@
 // colours that the theme maker computes from five numbers (core/ui/theme_maker.h, docs/native-ui/themes.md). Interface size
 // (Settings > General) is `zoom`.
 #pragma once
+#include <memory>
 #include <algorithm>
 #include <string>
 #include <vector>
@@ -15,6 +16,7 @@ struct Theme {
   bool light = false;
   // surfaces
   SkColor bg, chrome, panel, panel2, strip, display, glass, line;
+  SkColor well = 0xff0b0c10;  // something sunk in: a value's field, a list. In a dark theme the same as `display`, the ground of a small screen
   // text
   SkColor ink, lab, mut, dis;
   // accents and states
@@ -33,7 +35,7 @@ struct Theme {
   // 0 = colours as they are. lkBandMix = how far they have moved there.
   float lkBandL = 0, lkBandC = 0, lkBandMix = 1;
   bool flat = false;             // the flat design language: true in every theme but Classic
-  bool safe = false;             // Settings > Look > Theme: colours that stay apart for colour-blind eyes (muteLit and its like)
+  bool safe = false;             // Settings > Look > Theme: colours that stay apart for colour-blind eyes (litColor too)
   std::vector<SkColor> palette;  // colours for new tracks, empty = the usual ones
   SkColor meter[4] = {0xff1d7a45, 0xff2fd06a, 0xfff2c94c, 0xffef4b4b};  // level colours: bottom, 70 %, 90 %, top
   SkColor clipCol(SkColor c) const;  // a track's colour as this look shows it on clips
@@ -44,6 +46,9 @@ struct Theme {
   float radiusL = 6;  // menus, panels, dialogs
   float radiusW = 13; // windows: the pill's curve seen from its inset (win_tab.h); the flat look has 4
   float zoom = 1;     // interface size, 0.75 .. 1.5
+  // A light theme's dark twin (same accent, same track colours): what a small screen is painted with (View::screen), so a device
+  // picture, a read-out or a scope is the same dark screen in every theme and its light writing can be read. Null in a dark theme.
+  std::shared_ptr<Theme> screen;
 
   // A built-in saved theme by its id, or any theme by its code ("FT-22.50.0.100.262"), with the flags in use (themeFlags).
   // Unknown = the default. "classic" is Orbit night as it was drawn before the flat look: in no list, for the checks of the
@@ -59,7 +64,9 @@ SkColor mix(SkColor a, SkColor b, float t);   // t = share of a
 SkColor withAlpha(SkColor c, float a);
 SkColor shade(SkColor c, float f);            // towards black (f < 0) or white, by |f|
 // The colour of a switched-on button, for its face and its lamp. The flat look has one blue: every blue a part names itself
-// becomes the theme's accent fill, every other colour stays (violet is no blue: the loop button keeps its own).
+// becomes the theme's accent fill, every other colour stays (violet is no blue: the loop button keeps its own). With colours
+// for colour-blind eyes Mute is a light yellow, Solo (kSoloBlue) a clear blue whatever the accent, and Record a magenta.
+inline constexpr SkColor kSoloBlue = 0xff3b78e0;
 SkColor litColor(const Theme& t, SkColor own);
 SkColor inkOn(SkColor face);                  // white or black writing on a solid colour, whichever can be read there
 
@@ -83,14 +90,19 @@ void setPageTheme(const Theme& t);  // Window::setTheme calls it
 // The theme in use, for code that has no Ctx at hand (a constructor, a layout, a helper that only gets a canvas). Painting
 // code takes x.th.
 const Theme& pageTheme();
+// While it lives, pageC(), pageTheme() and what reads them answer for the theme's dark screens (Theme::screen).
+class ScreenColours {
+ public:
+  ScreenColours();
+  ~ScreenColours();
+  ScreenColours(const ScreenColours&) = delete;
+  ScreenColours& operator=(const ScreenColours&) = delete;
+};
 inline float windowCorner() { return pageTheme().radiusW; }  // every window's corner radius in the theme in use
 inline bool flatLook() { return pageTheme().flat; }           // the flat design language is on (docs/native-ui/design-language.md)
 // What the flat look draws where the other themes run from one colour to another: the one colour in the middle of the two.
 SkColor flatRun(SkColor a, SkColor b);
 // The lit colours of Mute, Solo and Record: the part's own, or the ones that stay apart for colour-blind eyes.
-inline SkColor muteLit(SkColor own) { return pageTheme().safe ? 0xffedc82f : own; }
-inline SkColor soloLit(SkColor own) { return pageTheme().safe ? 0xff2f8fd6 : own; }
-inline SkColor recLit(SkColor own) { return pageTheme().safe ? pageTheme().rec : own; }
 // A floating card of the window's foot (a device, the Macros, the track strip) in the flat look: the theme's panel grey with
 // one thin line and the corners of menus and panels. In every other theme what the part names itself.
 inline float cardCorner(float own) { const Theme& t = pageTheme(); return t.flat && t.radiusL < own ? t.radiusL : own; }
@@ -106,7 +118,7 @@ inline SkColor winBody(SkColor own) { const Theme& t = pageTheme(); return t.fla
 inline SkColor winEdge(SkColor own) { const Theme& t = pageTheme(); return t.flat ? t.tipEdge : own; }
 // The other colours a part of the app names itself and the flat look takes from the theme: a sunk ground (a picture, a list, a
 // value's field), a raised face, and the one accent as a line or writing and as a fill (writing on that: onAccent).
-inline SkColor wellBody(SkColor own) { const Theme& t = pageTheme(); return t.flat ? t.display : own; }
+inline SkColor wellBody(SkColor own) { const Theme& t = pageTheme(); return t.flat ? t.well : own; }
 inline SkColor faceBody(SkColor own) { const Theme& t = pageTheme(); return t.flat ? t.strip : own; }
 inline SkColor accentInk(SkColor own) { const Theme& t = pageTheme(); return t.flat ? t.accent : own; }
 inline SkColor accentBody(SkColor own) { const Theme& t = pageTheme(); return t.flat ? t.accentFill : own; }

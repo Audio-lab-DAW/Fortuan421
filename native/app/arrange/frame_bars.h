@@ -104,7 +104,7 @@ void drawLcd(SkCanvas* c, const SkRect& r, float radius = 9);
 // loop start / end read-out (bars. beats. sixteenths. ticks)
 class LocatorLcd : public View {
  public:
-  LocatorLcd(ArrangeScreen* s, bool end) : fS(s), fEnd(end) { width(124); height(28); cursor = Cursor::SizeV; card = 9; }
+  LocatorLcd(ArrangeScreen* s, bool end) : fS(s), fEnd(end) { screen = true; width(124); height(28); cursor = Cursor::SizeV; card = 9; }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;  // drag up/down: whole bars
   std::string describe() const override { return fEnd ? "loop end" : "loop start"; }
@@ -126,7 +126,7 @@ class LocatorLcd : public View {
 class TempoLcd : public NumberField {
  public:
   // the web app's tempo box with − and + beside the number (one BPM a click; the middle drags or types as before)
-  TempoLcd() : NumberField(120, 20, 999, "BPM", 2) { width(86); height(32); }
+  TempoLcd() : NumberField(120, 20, 999, "BPM", 2) { screen = true; width(86); height(32); }
   bool boxed = false;  // it stands in a box that draws the screen (with the metronome beside it)
   void paint(SkCanvas* c, const Ctx& x) override;
   bool tick(double now) override;

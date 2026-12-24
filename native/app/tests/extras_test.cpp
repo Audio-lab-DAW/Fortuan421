@@ -101,7 +101,7 @@ struct App {
     app->showDevices(true);
     settle(0.4);
   }
-  void glass() { app->frame().prefs.set("look.theme", frame::Json(std::string("orbit"))); settle(0.3); }  // the flat look, the default, has no glass and no soft shadow
+  void glass() { app->frame().prefs.set("look.theme", frame::Json(std::string("classic"))); settle(0.3); }  // the flat look, the default, has no glass and no soft shadow
   void frame() {
     now += 1 / 60.0;
     if (!app->needsFrame(now)) return;

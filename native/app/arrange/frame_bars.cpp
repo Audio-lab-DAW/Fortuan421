@@ -388,6 +388,10 @@ void WebButton::paint(SkCanvas* c, const Ctx& x) {
   const bool on = onFn ? onFn() : fOn;
   const bool hot = hovered() && enabled(), down = fPressed && hovered();
   const float rad = style == Lcd ? 9 : style == Plain ? 4 : 0;
+  if (style == Lcd && x.th.screen) {  // a read-out is a dark screen in a light theme too
+    const ScreenColours dark;
+    return paint(c, Ctx{*x.th.screen, x.text, x.now});
+  }
   if (style == Lcd) {
     drawLcd(c, b, 6);
   } else if (style == Plain) {
@@ -653,7 +657,7 @@ class BarBox : public View {
 
 }  // namespace
 
-ArrClock::ArrClock() { width(kWide); height(kTall); outset = 0; card = 9; fBarBox = add<BarBox>(this); }
+ArrClock::ArrClock() { screen = true; width(kWide); height(kTall); outset = 0; card = 9; fBarBox = add<BarBox>(this); }
 
 void ArrClock::setStacked(bool on) {
   if (on == fStacked) return;
@@ -1811,7 +1815,7 @@ class MapChoice : public View {
 
 class MapPane : public View {  // one pane of the Map: its own dark face; a hairline on its right
  public:
-  explicit MapPane(bool line = true) : fLine(line) { clips = true; outset = 0; }
+  explicit MapPane(bool line = true) : fLine(line) { screen = clips = true; outset = 0; }
   void paint(SkCanvas* c, const Ctx& x) override {
     c->drawRect(bounds(), fillP(pageC(0xff0c0e10)));
     if (fLine) c->drawRect(SkRect::MakeLTRB(bounds().right() - 1, 0, bounds().right(), bounds().height()), fillP(pageC(0xff1d2024)));

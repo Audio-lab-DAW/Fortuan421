@@ -148,7 +148,7 @@ void MixerStrip::paintLevels(SkCanvas* c, const Ctx& x, Lit& lit) {
   number(fNum, "Volume", dbText(gain()), fDrag == Fader ? th.accent : th.lab);
   if (t && !fMute.isEmpty()) {
     flatBtn(lit, c, x, fMute, "M", t->mute, th.warn, SK_ColorBLACK);
-    flatBtn(lit, c, x, fSolo, "S", t->solo, th.onTop, SK_ColorWHITE);
+    flatBtn(lit, c, x, fSolo, "S", t->solo, ui::kSoloBlue, SK_ColorWHITE);
     if (!fArm.isEmpty()) {
       const bool on = fP->screen()->armed(t->id);
       flatBtn(lit, c, x, fArm, "", on, 0xffef4b4b, SK_ColorWHITE);

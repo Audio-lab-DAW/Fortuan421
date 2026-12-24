@@ -137,7 +137,7 @@ Theme makeTheme(const ThemeCode& code, const ThemeFlags& flags) {
       line = grey(p - 0.13f * k);
       line2 = grey(p - 0.23f * k);
     }
-    if (contrastOf(light ? SK_ColorBLACK : SK_ColorWHITE, control) >= 7.3f) break;
+    if (contrastOf(light ? SK_ColorBLACK : SK_ColorWHITE, control) >= 7.3f && (!light || contrastOf(SK_ColorBLACK, ground) >= 7.6f)) break;
     L += light ? 0.006f : -0.006f;
   }
 
@@ -155,7 +155,7 @@ Theme makeTheme(const ThemeCode& code, const ThemeFlags& flags) {
   // writing: from the contrast setting, then further until it reads
   float il = light ? 0.27f - 0.14f * (k - 1.05f) : 0.92f + 0.07f * (k - 1.05f);
   SkColor ink = grey(il, 0.6f);
-  for (int i = 0; i < 80 && contrastOf(ink, control) < 7.05f; ++i) { il = std::clamp(il + (light ? -0.01f : 0.01f), 0.f, 1.f); ink = grey(il, 0.6f); }
+  for (int i = 0; i < 80 && std::min(contrastOf(ink, control), contrastOf(ink, ground)) < 7.05f; ++i) { il = std::clamp(il + (light ? -0.01f : 0.01f), 0.f, 1.f); ink = grey(il, 0.6f); }
   const float soft = std::pow(k / 1.05f, -0.6f);
   auto quiet = [&](float share, float least) {  // the writing mixed towards the panel, never below `least` : 1 on it
     share *= soft;
@@ -163,7 +163,7 @@ Theme makeTheme(const ThemeCode& code, const ThemeFlags& flags) {
     while (share > 0.02f && contrastOf(c, panel) < least) { share *= 0.94f; c = mix(panel, ink, share); }
     return c;
   };
-  t.display = well;
+  t.well = t.display = well;
   t.bg = ground;
   t.chrome = t.panel = t.glass = panel;
   t.strip = control;
@@ -251,6 +251,12 @@ Theme makeTheme(const ThemeCode& code, const ThemeFlags& flags) {
   t.radius = 1;
   t.radiusL = 3;
   t.radiusW = 4;
+  if (light) {  // its small screens are dark, a touch darker than the Dark theme so that they read as screens on paper
+    ThemeCode d = code;
+    d.b = 20;
+    t.screen = std::make_shared<Theme>(makeTheme(d, flags));
+    t.display = t.screen->display;
+  }
   return t;
 }
 

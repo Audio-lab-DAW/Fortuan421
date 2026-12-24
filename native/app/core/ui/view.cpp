@@ -291,6 +291,8 @@ void Window::setRoot(std::unique_ptr<View> r) {
 }
 
 static void themeWalk(View* v, bool sizes) {
+  std::optional<ScreenColours> dark;
+  if (v->screen) dark.emplace();
   v->themeChanged();
   if (sizes) v->relayout();
   for (auto& k : v->children()) themeWalk(k.get(), sizes);
@@ -301,6 +303,7 @@ void Window::setTheme(const std::string& id) {
   fTheme = Theme::load(id);
   setPageTheme(fTheme);
   fTheme.zoom = was.zoom;
+  if (fTheme.screen) fTheme.screen->zoom = was.zoom;
   // themes differ in their colours: nothing changes its size, so a drag on a theme slider lays nothing out
   const bool sizes = fTheme.fs1 != was.fs1 || fTheme.fs2 != was.fs2 || fTheme.fs3 != was.fs3 || fTheme.fs4 != was.fs4 || fTheme.radius != was.radius ||
                      fTheme.radiusL != was.radiusL || fTheme.radiusW != was.radiusW || fTheme.flat != was.flat;
@@ -320,6 +323,7 @@ void Window::fitZoom() {
   if (fPtsW > 0 && z > 1) z = std::clamp(std::min(fPtsW / 480, fPtsH / 300), 1.f, z);
   if (z == fTheme.zoom) return;
   fTheme.zoom = z;
+  if (fTheme.screen) fTheme.screen->zoom = z;
   invalidateAll();
   layoutDirty();
 }
@@ -746,6 +750,10 @@ void View::drawMark(SkCanvas* c, const SkRect& b, uint8_t mark) {
 
 void Window::paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip) {
   if (v->fHidden || v == fSkip) return;
+  if (v->screen && x.th.screen) {
+    const ScreenColours dark;
+    return paintTree(v, c, Ctx{*x.th.screen, x.text, x.now}, clip);
+  }
   if (fSheetWay && v == sheet.v) {
     fSheetWay = false;
     if (fMat) fMat->meters.flush(c, fTheme);
@@ -937,7 +945,12 @@ void Window::paintOverlays(SkCanvas* c, const Ctx& x) {
     const SkRect r = v->winRect();
     c->translate(r.x(), r.y());
     if (const float ws = v->winScale(); ws != 1) c->scale(ws, ws);
-    v->paintOverlay(c, x);
+    bool screen = false;
+    for (const View* k = v; k && x.th.screen && !screen; k = k->fParent) screen = k->screen;
+    if (screen) {
+      const ScreenColours dark;
+      v->paintOverlay(c, Ctx{*x.th.screen, x.text, x.now});
+    } else v->paintOverlay(c, x);
     if (layer) c->restore();
     c->restore();
   }

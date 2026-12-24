@@ -175,7 +175,7 @@ void SpectrumOverlay::paint(SkCanvas* c, const ui::Ctx& x) {
   fNameW = w;
   c->save();
   c->clipRRect(SkRRect::MakeRectXY(b, ui::winCorner(12), ui::winCorner(12)), true);
-  c->drawRect(b, fillOf(x.th.flat ? ui::withAlpha(x.th.display, 0.72f) : 0x8c0a0b10));
+  c->drawRect(b, fillOf(x.th.flat ? ui::withAlpha(x.th.well, 0.72f) : 0x8c0a0b10));
   const bool small = bare();
   const float y0 = small ? 0 : kBar, h = fH - y0, W = fW;
   auto X = [&](double hz) { return float(std::log(hz / kShow0) / std::log(kShow1 / kShow0) * W); };

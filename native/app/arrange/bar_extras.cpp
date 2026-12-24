@@ -147,6 +147,10 @@ void BarExtra::paint(SkCanvas* c, const Ctx& x) {
     textAt(c, x, fText, r.right() - textW(x, fText, 9), cy + 11, 9, 0xff7d8292);
     return;
   }
+  if (x.th.screen) {
+    const ScreenColours dark;
+    return paint(c, Ctx{*x.th.screen, x.text, x.now});
+  }
   drawLcd(c, b.makeInset(0, 1), 6);
   if (id == "work") {
     const float w = textW(x, fText, 11, true);
