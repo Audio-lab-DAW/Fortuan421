@@ -681,10 +681,10 @@ void PresetWheel::paint(SkCanvas* c, const Ctx& x) {
   auto own = [&](const SkRect& r) {
     return SkRect::MakeLTRB((r.left() - fAnchor.x()) / fZoom, (r.top() - fAnchor.y()) / fZoom, (r.right() - fAnchor.x()) / fZoom, (r.bottom() - fAnchor.y()) / fZoom);
   };
-  auto wash = [&](const SkRect& r, float rad, bool pressed) { c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fill(withAlpha(glass, pressed ? 0.12f : 0.06f))); };
+  auto wash = [&](const SkRect& r, float rad, bool pressed) { c->drawRRect(cornered(r, rad), fill(withAlpha(glass, pressed ? 0.12f : 0.06f))); };
   auto pane = [&](const SkRect& r, float rad, float rim) {  // the quiet glass box
-    c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fill(withAlpha(glass, 0.045f)));
-    c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad - 0.5f, rad - 0.5f), stroke(withAlpha(glass, rim), 1));
+    c->drawRRect(cornered(r, rad), fill(withAlpha(glass, 0.045f)));
+    c->drawRRect(t.flat ? cornered(r.makeInset(0.5f, 0.5f), rad) : SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad - 0.5f, rad - 0.5f), stroke(withAlpha(glass, rim), 1));
   };
 
   // ---- the tabs on their ruler
@@ -808,7 +808,7 @@ void PresetWheel::paint(SkCanvas* c, const Ctx& x) {
     const float wink = stepping ? (1 - ph) * (1 - ph) : 0, bump = stepping ? std::sin(3.14159f * std::min(1.f, ph * 1.6f)) * (1 - ph) : 0;
     c->drawRRect(cornered(card, 8), fill(withAlpha(night, 0.8f)));  // dark glass: the preset name under it stays out of the words
     pane(card, 8, 0.2f + 0.22f * wink + (hot(Row) ? 0.1f : 0.f));
-    c->drawLine(card.left() + 8, card.top() + 1.5f, card.right() - 8, card.top() + 1.5f, stroke(withAlpha(glass, 0.08f), 1));
+    if (!t.flat) c->drawLine(card.left() + 8, card.top() + 1.5f, card.right() - 8, card.top() + 1.5f, stroke(withAlpha(glass, 0.08f), 1));
     if (down(Row)) wash(card, 8, true);
     const float sc = 1 + 0.035f * bump;
     text(labelCase(g.name) + "  \xC2\xB7  " + std::to_string(fPi + 1) + " / " + std::to_string(n), 0, -12, kCardW - 24, x.th.fs1, 600, label, 1, 1, 0, false);

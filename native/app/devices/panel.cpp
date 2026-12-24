@@ -767,6 +767,11 @@ DevicePanel::DevicePanel(const DeviceDef& d, DeviceState s, DeviceHost* host) : 
   build();
 }
 
+namespace {
+constexpr float kRailW = 28;  // the side rail with the name
+constexpr float kPad = 6;  // around and between the picture and the parameter card
+}  // namespace
+
 void DevicePanel::paint(SkCanvas* c, const Ctx& x) {
   // task WLP: the web device frame: a dark body, rounded 10, a hairline edge (the rail paints its own colour tint)
   // the flat look: a panel like every other, the theme's panel grey with one thin line (cardBody, cardEdge, cardCorner)
@@ -880,8 +885,6 @@ class DeviceRail : public View {
   const bool* fOn;
 };
 
-constexpr float kRailW = 28;  // the side rail with the name
-constexpr float kPad = 6;  // around and between the picture and the parameter card
 
 // the parameter side's card (the page's .dvface: a lighter rounded face with a hairline)
 // the title over a designed group: a short line in the device's colour and the name, so the eye finds the groups first.
@@ -3288,10 +3291,10 @@ void FloatWindow::paint(SkCanvas* c, const Ctx& x) {
   SkRect b = bounds();
   SkPaint p;
   p.setAntiAlias(true);
-  const float rad = std::min(12.f, windowCorner());
+  const float rad = winCorner(12);
   p.setColor(SkColorSetARGB(80, 0, 0, 0));
   if (!x.th.flat) c->drawRRect(SkRRect::MakeRectXY(b.makeOffset(0, 3).makeOutset(2, 2), 13, 13), p);
-  p.setColor(cardBody(0xff1b1d24));
+  p.setColor(winBody(0xff1b1d24));
   c->drawRRect(SkRRect::MakeRectXY(b, rad, rad), p);
   const SkRect t = fTrack->frame(), h = fTrack->parent()->frame();
   p.setColor(fCol);
@@ -3299,8 +3302,8 @@ void FloatWindow::paint(SkCanvas* c, const Ctx& x) {
 }
 
 void FloatWindow::paintOver(SkCanvas* c, const Ctx& x) {
-  const float rad = std::min(12.f, windowCorner());
-  c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), rad, rad), line(fFlash ? fCol : cardEdge(withAlpha(SK_ColorWHITE, 0.16f)), fFlash ? 2 : 1));
+  const float rad = winCorner(12);
+  c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), rad, rad), line(fFlash ? fCol : winEdge(withAlpha(SK_ColorWHITE, 0.16f)), fFlash ? 2 : 1));
 }
 
 DeviceChain::DeviceChain(DeviceHost* host) : fHost(host) {

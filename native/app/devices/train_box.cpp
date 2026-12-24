@@ -11,6 +11,7 @@
 namespace fn::dev {
 
 using ui::Button;
+using ui::cornered;
 using ui::Label;
 using ui::View;
 

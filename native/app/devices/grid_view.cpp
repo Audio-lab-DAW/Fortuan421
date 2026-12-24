@@ -673,8 +673,8 @@ void GridView::drawModule(SkCanvas* c, const ui::Ctx& x, const Mod& m, const Kin
   const SkRect T = L.box;
   const SkColor col = cats()[k.cat].color;
   const bool sel = fSel == m.id;
-  c->drawRRect(round(SkRect::MakeXYWH(T.left() - 1, T.top() + 1, T.width() + 2, T.height() + 2.5f), 5), fill(SkColorSetARGB(140, 0, 0, 0)));
-  c->drawRRect(round(T, 4), pic::down(T.top(), T.bottom(), 0xff1c1e23, 0xff141519));
+  c->drawRRect(round(SkRect::MakeXYWH(T.left() - 1, T.top() + 1, T.width() + 2, T.height() + 2.5f), 5), fill(SkColorSetARGB(x.th.flat ? 0 : 140, 0, 0, 0)));
+  c->drawRRect(round(T, 4), x.th.flat ? fill(x.th.panel) : pic::down(T.top(), T.bottom(), 0xff1c1e23, 0xff141519));
   c->drawRect(SkRect::MakeXYWH(T.left() + 4, T.top(), T.width() - 8, 1.5f), fill(withAlpha(col, .85f)));
   c->drawRRect(round(T.makeInset(.5f, .5f), 4), stroke(sel ? SkColorSetARGB(191, 230, 232, 240) : white(.07f), sel ? 1.5f : 1));
   const SkFont f6 = x.text.inter(400, 6), f7 = x.text.inter(400, 7), f75 = x.text.inter(600, 7.5f), f8 = x.text.inter(600, 8.5f);
@@ -698,7 +698,7 @@ void GridView::drawModule(SkCanvas* c, const ui::Ctx& x, const Mod& m, const Kin
     const ParamDef& P = q.k->p;
     if (q.what == Ctl::Opt) {
       const bool on = m.word(*q.k) == q.word;
-      c->drawRRect(round(q.hit, 2), fill(on ? col : 0xff24262c));
+      c->drawRRect(round(q.hit, 2), fill(on ? col : flatPage(0xff24262c)));
       if (P.k == "wave") {
         SkPathBuilder b;
         for (int j = 0; j <= 20; ++j) {
@@ -715,7 +715,7 @@ void GridView::drawModule(SkCanvas* c, const ui::Ctx& x, const Mod& m, const Kin
     const float t = std::clamp((float)P.toNorm(v), 0.f, 1.f);
     const bool hot = fDrag == Turn ? fHeldId == m.id && fHeld.ctl == (int)i : fHot.mod == index && fHot.ctl == (int)i;
     if (q.what == Ctl::Text) {
-      c->drawRRect(round(q.hit, 2), fill(hot ? 0xff2c2f37 : 0xff1f2126));
+      c->drawRRect(round(q.hit, 2), fill(hot ? flatPage(0xff2c2f37) : flatPage(0xff1f2126)));
       c->drawRRect(round(SkRect::MakeXYWH(q.hit.left(), q.hit.top(), q.hit.width() * t, q.hit.height()), 2), fill(withAlpha(col, .25f)));
       say(c, P.label, q.hit.left() + 3, q.y + 2.5f, f7, SkColorSetARGB(150, 200, 202, 212));
       say(c, P.format(v), q.hit.right() - 3, q.y + 2.6f, f75, 0xffeef0f4, 2);
@@ -724,7 +724,7 @@ void GridView::drawModule(SkCanvas* c, const ui::Ctx& x, const Mod& m, const Kin
     const SkRect o = SkRect::MakeLTRB(q.x - q.r, q.y - q.r, q.x + q.r, q.y + q.r);
     const bool both = P.lo < 0 && P.hi > 0;
     const float a0 = 135, a1 = 135 + 270 * t, from = both ? 270 : a0;
-    c->drawArc(o, a0, 270, false, stroke(0xff33363e, 2.4f));
+    c->drawArc(o, a0, 270, false, stroke(flatPage(0xff33363e), 2.4f));
     c->drawArc(o, std::min(from, a1), std::fabs(a1 - from), false, stroke(hot ? SK_ColorWHITE : col, 2.4f));
     const float an = a1 * 3.14159265f / 180;
     c->drawLine(q.x + std::cos(an) * (q.r - 5.5f), q.y + std::sin(an) * (q.r - 5.5f), q.x + std::cos(an) * (q.r + 1.2f), q.y + std::sin(an) * (q.r + 1.2f),
@@ -774,7 +774,7 @@ float GridView::loud() const {  // full while a note is held and .3 s after it, 
 // the ground and its grid of cells; the cables lie on it, under the modules
 void GridView::paintGround(SkCanvas* c) {
   const float W = bounds().width(), H = bounds().height();
-  c->drawColor(0xff060708);
+  c->drawColor(ui::wellGround(0xff060708));
   const SkRect seen = SkRect::MakeXYWH(fLook.x, fLook.y, W / fLook.z, H / fLook.z);
   std::vector<SkPoint> thin, thick;
   for (int i = (int)std::floor(seen.left() / kCell); i * kCell < seen.right(); ++i) {
@@ -875,7 +875,7 @@ void GridView::paint(SkCanvas* c, const ui::Ctx& x) {
       if (runs(p.mods[i].type) && !L[i].screen.isEmpty()) screen(c, p.mods[i], *k, L[i].screen, col, tm);
       if (act > .05f && lights(p.mods[i].type, *k)) {
         const SkRRect box = round(L[i].box.makeInset(.5f, .5f), 4);
-        c->drawRRect(box, stroke(withAlpha(col, .16f * act), 7));
+        if (!x.th.flat) c->drawRRect(box, stroke(withAlpha(col, .16f * act), 7));  // the flat look lights the edge alone
         c->drawRRect(box, stroke(withAlpha(col, .85f * act), 1.5f));
       }
     }
@@ -907,7 +907,7 @@ void GridView::paint(SkCanvas* c, const ui::Ctx& x) {
     c->drawRect(part, stroke(white(.22f), 1 / fLook.z));
   }
   c->restore();
-  c->drawRRect(round(bounds(), 6), stroke(0x8c000000, 1));
+  if (!x.th.flat) c->drawRRect(round(bounds(), 6), stroke(0x8c000000, 1));
   c->restore();
 }
 

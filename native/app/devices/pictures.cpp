@@ -1080,10 +1080,11 @@ void drawPicture(SkCanvas* c, const SkRect& r, const PicArgs& args) {
   if (a.thumb && a.d.inst && drawEmblem(c, r, a.d.type)) return;
   if (a.thumb && a.d.plug()) { drawPlugPic(c, r, a.d, 6, PlugTile::Logo); return; }  // a plug-in: its logo, or the mark of what it does
   // the screen: dark sunk-in glass, the device colour as a faint glow from below; in the flat look one dark surface
-  SkRRect rr = cornered(r, 6);
+  const bool flat = ui::flatLook();
+  SkRRect rr = flat && !a.thumb ? SkRRect::MakeRect(r) : cornered(r, 6);  // flat: it lies in the panel's well
   c->save();
   c->clipRRect(rr, true);
-  SkColor base = a.th.light ? ui::pageC(0xff0b0c10) : mix(a.th.display, SK_ColorBLACK, 0.45f);
+  SkColor base = flat ? a.th.display : a.th.light ? ui::pageC(0xff0b0c10) : mix(a.th.display, SK_ColorBLACK, 0.45f);
   c->drawColor(base);
   if (!ui::flatLook()) {
     SkColor cs[2] = {withAlpha(a.col, 0.14f), withAlpha(a.col, 0)};

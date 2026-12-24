@@ -474,7 +474,7 @@ void EqGraph::draw(SkCanvas* c, const SkRect& in, const PicArgs& a) {
         return withAlpha(0xffffd27a, .01f + .13f * t);
       };
       ui::areaUnder(c, sum.data(), sum.size(), zero, glow);
-      ui::polyline(c, sum, 5, withAlpha(0xffffd27a, .2f));
+      if (!ui::flatLook()) ui::polyline(c, sum, 5, withAlpha(0xffffd27a, .2f));
     }
     ui::polyline(c, sum, 2, 0xffffd27a);
   }

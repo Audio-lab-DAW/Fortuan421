@@ -8,6 +8,7 @@
 #include <cmath>
 
 #include "devices/panel.h"
+#include "mixer/strip_draw.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
@@ -74,7 +75,7 @@ void word(SkCanvas* c, const Ctx& x, const std::string& s, SkRect r, float size,
 }
 
 void sideways(SkCanvas* c, const Ctx& x, const std::string& s, SkRect r) {
-  auto p = x.text.paragraph(s, x.th.fs2, 0xffc9ccd6, 1000, true);
+  auto p = x.text.paragraph(s, x.th.fs2, flatPage(0xffc9ccd6), 1000, true);
   const float w = std::min(p->getMaxIntrinsicWidth(), r.height()), h = p->getHeight();
   c->save();
   c->translate(r.centerX() - h / 2, r.centerY() + w / 2);
@@ -404,13 +405,13 @@ void MacroPanel::paint(SkCanvas* c, const Ctx& x) {
   const float rad = cardCorner(10);
   c->drawRRect(SkRRect::MakeRectXY(b, rad, rad), fill(cardBody(0xff15171d)));
   c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), rad, rad), stroke(cardEdge(withAlpha(SK_ColorWHITE, 0.1f)), 1));
-  const SkColor ink = 0xffe6e8ee;
+  const SkColor ink = flatPage(0xffe6e8ee);
   if (fClosed) {
-    chevron(c, SkRect::MakeXYWH(5, 6, 20, 18), true, hovered() ? SK_ColorWHITE : 0xffa9adba);
+    chevron(c, SkRect::MakeXYWH(5, 6, 20, 18), true, hovered() ? SK_ColorWHITE : flatPage(0xffa9adba));
     sideways(c, x, "Macros \xC2\xB7 " + std::to_string(fItems.size()), SkRect::MakeLTRB(0, 28, b.right(), b.bottom() - 8));
     return;
   }
-  chevron(c, rect({Close}), false, fHot.part == Close ? SK_ColorWHITE : 0xffa9adba);
+  chevron(c, rect({Close}), false, fHot.part == Close ? SK_ColorWHITE : flatPage(0xffa9adba));
   word(c, x, "Macros", rect({Title}), 12.5f, ink, true, false);
   if (fEdit) {
     static const char* names[] = {"Dial", "Hor", "Vert", "XY", "Btn", "Text"};
@@ -424,7 +425,7 @@ void MacroPanel::paint(SkCanvas* c, const Ctx& x) {
   flatFace(c, x.th, d, {fEdit, fHot.part == Design, false, false, false, 0, 4});
   word(c, x, fEdit ? "Done" : "Design", d, 11, ink, false, true);
   flatFace(c, x.th, rm, {false, fHot.part == Remove, false, false, false, 0, 4});
-  const SkPaint q = stroke(0xffa9adba, 1.4f);
+  const SkPaint q = stroke(flatPage(0xffa9adba), 1.4f);
   c->drawLine(rm.centerX() - 3.5f, rm.centerY() - 3.5f, rm.centerX() + 3.5f, rm.centerY() + 3.5f, q);
   c->drawLine(rm.centerX() + 3.5f, rm.centerY() - 3.5f, rm.centerX() - 3.5f, rm.centerY() + 3.5f, q);
   if (fEdit) {  // the grid shows while designing
@@ -439,13 +440,13 @@ void MacroPanel::paint(SkCanvas* c, const Ctx& x) {
 void MacroPanel::paintItem(SkCanvas* c, const Ctx& x, int i) {
   const It& t = fItems[(size_t)i];
   const SkRect r = cell(t);
-  const SkColor ink = 0xffd9dce6;
+  const SkColor ink = flatPage(0xffd9dce6);
   if (t.kind == "label") {
     word(c, x, t.name, r.makeInset(3, 0), 12, t.col, true, false);
     c->drawRect(SkRect::MakeLTRB(r.left(), r.bottom() - 3, r.right(), r.bottom() - 1), fill(t.col));
   } else {
-    c->drawRRect(cornered(r, 7), fill(withAlpha(SK_ColorWHITE, 0.035f)));
-    c->drawRRect(cornered(r.makeInset(0.5f, 0.5f), 7), stroke(fEdit ? withAlpha(t.col, 0.5f) : withAlpha(SK_ColorWHITE, 0.07f), 1));
+    if (!x.th.flat) c->drawRRect(cornered(r, 7), fill(withAlpha(SK_ColorWHITE, 0.035f)));  // the flat look: no box in the box
+    if (!x.th.flat || fEdit) c->drawRRect(cornered(r.makeInset(0.5f, 0.5f), 7), stroke(fEdit ? withAlpha(t.col, 0.5f) : withAlpha(SK_ColorWHITE, 0.07f), 1));
     SkRect nm = rect({Name, i});
     if (t.routes) {  // how many knobs it moves
       const SkRect k = SkRect::MakeXYWH(nm.right() - 11, nm.top() + 1, 11, 10);
@@ -457,7 +458,7 @@ void MacroPanel::paintItem(SkCanvas* c, const Ctx& x, int i) {
     const SkRect ln = rect({Link, i});
     const bool on = fLearn == t.id;
     if (on) c->drawRRect(cornered(ln, 3), fill(0xffe5484d));
-    const SkPaint lp = stroke(on ? SK_ColorWHITE : fHot == Hit{Link, i} ? SK_ColorWHITE : 0xff8d92a3, 1.3f);
+    const SkPaint lp = stroke(on ? SK_ColorWHITE : fHot == Hit{Link, i} ? SK_ColorWHITE : flatPage(0xff8d92a3), 1.3f);
     c->save();
     c->rotate(-45, ln.centerX(), ln.centerY());
     c->drawRRect(cornered(SkRect::MakeXYWH(ln.centerX() - 5, ln.centerY() - 2, 5.5f, 4), 2), lp);
@@ -467,18 +468,20 @@ void MacroPanel::paintItem(SkCanvas* c, const Ctx& x, int i) {
     const bool lit = t.v > .5;
     if (t.kind == "btn" || (t.tog && (t.kind == "hs" || t.kind == "vs"))) {
       flatFace(c, x.th, b, {lit, fHot == Hit{Body, i}, false, false, lit, t.col, 5});
-      word(c, x, lit ? "On" : "Off", b, 10.5f, lit ? 0xff111111 : 0xffa9adba, true, true);
+      word(c, x, lit ? "On" : "Off", b, 10.5f, lit ? 0xff111111 : flatPage(0xffa9adba), true, true);
     } else if (t.kind == "dial") {
       const float R = std::min(b.width(), b.height()) / 2 - 2;
       const SkPoint m{b.centerX(), b.centerY()};
       const SkRect a = SkRect::MakeXYWH(m.x() - R, m.y() - R, 2 * R, 2 * R);
       const float w = std::max(2.5f, R * 0.22f);
       if (t.tog) {
-        c->drawCircle(m, R, fill(lit ? withAlpha(t.col, 0.22f) : 0xff12141b));
+        c->drawCircle(m, R, fill(lit ? withAlpha(t.col, 0.22f) : wellGround(0xff12141b)));
         c->drawCircle(m, R, stroke(lit ? t.col : withAlpha(SK_ColorWHITE, 0.12f), w));
-        word(c, x, lit ? "On" : "Off", a, 9.5f, lit ? SK_ColorWHITE : 0xff7d8394, true, true);
+        word(c, x, lit ? "On" : "Off", a, 9.5f, lit ? SK_ColorWHITE : flatPage(0xff7d8394), true, true);
+      } else if (x.th.flat) {  // the dial system's cap and pointer
+        mix::strip::capDial(c, x.th, m, std::min(44.f, (R + 2) * 2), t.v, 135, 405, 0, t.col, x.th.ink);
       } else {
-        c->drawCircle(m, R, fill(0xff12141b));
+        c->drawCircle(m, R, fill(wellGround(0xff12141b)));
         c->drawArc(a, 135, 270, false, stroke(withAlpha(SK_ColorWHITE, 0.12f), w));
         SkPaint v = stroke(t.col, w);
         v.setStrokeCap(SkPaint::kRound_Cap);
@@ -491,17 +494,17 @@ void MacroPanel::paintItem(SkCanvas* c, const Ctx& x, int i) {
     } else if (t.kind == "hs") {
       const SkRect s = SkRect::MakeXYWH(b.left(), b.centerY() - 3, b.width(), 6);
       const float px = s.left() + s.width() * (float)t.v;
-      c->drawRRect(cornered(s, 3), fill(0xff0c0d12));
+      c->drawRRect(cornered(s, 3), fill(wellGround(0xff0c0d12)));
       c->drawRRect(cornered(SkRect::MakeLTRB(s.left(), s.top(), px, s.bottom()), 3), fill(t.col));
-      c->drawRRect(cornered(SkRect::MakeXYWH(std::clamp(px - 4, s.left(), s.right() - 8), b.centerY() - 6, 8, 12), 3), fill(0xffe8ecf4));
+      c->drawRRect(cornered(SkRect::MakeXYWH(std::clamp(px - 4, s.left(), s.right() - 8), b.centerY() - 6, 8, 12), 3), fill(flatPage(0xffe8ecf4)));
     } else if (t.kind == "vs") {
       const SkRect s = SkRect::MakeXYWH(b.centerX() - 4, b.top() + 1, 8, b.height() - 2);
       const float py = s.bottom() - s.height() * (float)t.v;
-      c->drawRRect(cornered(s, 4), fill(0xff0c0d12));
+      c->drawRRect(cornered(s, 4), fill(wellGround(0xff0c0d12)));
       c->drawRRect(cornered(SkRect::MakeLTRB(s.left(), py, s.right(), s.bottom()), 4), fill(t.col));
-      c->drawRRect(cornered(SkRect::MakeXYWH(s.centerX() - 8, std::clamp(py - 4, s.top(), s.bottom() - 8), 16, 8), 3), fill(0xffe8ecf4));
+      c->drawRRect(cornered(SkRect::MakeXYWH(s.centerX() - 8, std::clamp(py - 4, s.top(), s.bottom() - 8), 16, 8), 3), fill(flatPage(0xffe8ecf4)));
     } else {  // XY pad
-      c->drawRRect(cornered(b, 5), fill(0xff0d0e13));
+      c->drawRRect(cornered(b, 5), fill(wellGround(0xff0d0e13)));
       const SkPaint g = stroke(withAlpha(SK_ColorWHITE, 0.05f), 1);
       for (int k = 1; k < 4; ++k) {
         c->drawLine(b.left() + b.width() * k / 4, b.top(), b.left() + b.width() * k / 4, b.bottom(), g);
@@ -511,14 +514,14 @@ void MacroPanel::paintItem(SkCanvas* c, const Ctx& x, int i) {
       const SkPoint m{b.left() + b.width() * (float)t.v, b.bottom() - b.height() * (float)t.v2};
       c->save();
       c->clipRect(b);
-      c->drawCircle(m, 10, fill(withAlpha(t.col, 0.25f)));
+      if (!x.th.flat) c->drawCircle(m, 10, fill(withAlpha(t.col, 0.25f)));
       c->drawCircle(m, 6, fill(t.col));
       c->restore();
     }
     if (t.h >= 2 && t.kind != "btn") {
       std::string s = std::to_string((int)std::lround(t.v * 100));
       if (t.kind == "xy") s += " \xC2\xB7 " + std::to_string((int)std::lround(t.v2 * 100));
-      word(c, x, s, SkRect::MakeLTRB(r.left() + 2, r.bottom() - 13, r.right() - 2, r.bottom() - 1), 10, 0xff9fb4d6, true, true);
+      word(c, x, s, SkRect::MakeLTRB(r.left() + 2, r.bottom() - 13, r.right() - 2, r.bottom() - 1), 10, flatPage(0xff9fb4d6), true, true);
     }
   }
   if (!fEdit) return;

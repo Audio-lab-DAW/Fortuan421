@@ -137,7 +137,7 @@ void VectorField::paint(SkCanvas* c, const Ctx& x) {
   ++drawn;
   SkPaint p;
   p.setAntiAlias(true);
-  p.setColor(0xff04060a);
+  p.setColor(wellGround(0xff04060a));
   c->drawRRect(cornered(bounds(), 6), p);
   const SkRect sq = square();
   p.setStyle(SkPaint::kStroke_Style);
