@@ -13,6 +13,7 @@
 #include "include/core/SkBitmap.h"
 #include "include/core/SkImage.h"
 #include "include/core/SkSamplingOptions.h"
+#include "scene.h"
 
 namespace fn::dev {
 using namespace pic;
@@ -183,6 +184,32 @@ void specLive(SkCanvas* c, const PicArgs& a, const Gauge& g, const SpecBox& S, b
   c->restore();
 }
 
+// the names of the strongest peaks over the curve, with the cents they are off: green = in the song's key, amber = outside
+void specNotes(SkCanvas* c, const PicArgs& a, const Gauge& g, const SpecBox& S) {
+  const int key = picKeyRoot() < 0 ? 0 : fm::scene::rot12(fm::scene::scaleBits(picKeyScale()), picKeyRoot());
+  std::vector<Gauge::Top> all = g.tops;
+  std::sort(all.begin(), all.end(), [](const Gauge::Top& x, const Gauge::Top& y) { return x.age > y.age; });  // the one that is there longest keeps its place
+  std::vector<SkRect> taken;
+  int said = 0;
+  for (const Gauge::Top& t : all) {
+    if (t.age < .15f || t.hz < S.lo || t.hz > S.hi || said == 5) continue;
+    const int cents = (int)std::lround((69 + 12 * std::log2(t.hz / 440) - t.note) * 100);
+    const float x = S.x(t.hz);
+    float y = std::max(S.T + 10, S.y(t.db + S.slope * std::log2(t.hz / 1000)) - 7);
+    const std::string more = std::abs(cents) < 10 ? "" : fmt("%+d", cents);
+    const float w = 13 + (more.empty() ? 0 : 15.f);
+    if (std::fabs(S.handX() - (x + w / 2 - 6)) < w / 2 + 12 && std::fabs(S.handY() - (y - 4)) < 14) y = std::max(S.T + 10, S.handY() - 10);  // over the slope's dot
+    const SkRect r = SkRect::MakeLTRB(x - 9, y - 9, x - 9 + w + 5, y + 2);
+    if (r.right() > S.R || std::any_of(taken.begin(), taken.end(), [&](const SkRect& q) { return SkRect::Intersects(q, r); })) continue;
+    taken.push_back(r);
+    ++said;
+    const float see = std::min(1.f, (t.age - .15f) / .2f) * std::clamp(1 - t.gone / .35f, 0.f, 1.f);
+    const SkColor col = !key ? SK_ColorWHITE : key >> (((t.note % 12) + 12) % 12) & 1 ? kGood : kHigh;
+    const float at = x - 7 + says(c, a, noteName(t.note), x - 7, y, withAlpha(col, .95f * see), 9, 0, 600);
+    if (!more.empty()) says(c, a, more, at + 2, y, white(.5f * see), 7.5f);
+  }
+}
+
 std::string pitchText(double hz) {  // "55.0 Hz · A0", the note named as in the piano roll
   const int n = (int)std::lround(69 + 12 * std::log2(hz / 440));
   return (hz >= 1000 ? fmt("%.2f kHz", hz / 1000) : fmt("%.1f Hz", hz)) + " \xC2\xB7 " + noteName(n);
@@ -242,6 +269,7 @@ void specLiveAll(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& u) {
   const SpecBox S = specBox(v, z);
   const Gauge& g = gaugeOf(a);
   specLive(c, a, g, S, peakOn(v, "peak"));
+  specNotes(c, a, g, S);
   if (g.db.empty()) waiting(c, a, (S.L + S.R) / 2, (S.T + S.B) / 2);
   specReading(c, a, u, g, S, 8, 16);
   if (!g.db.empty()) chip(c, a, u, keepChip(&g, z.width() - 54), kAmber);
@@ -629,6 +657,7 @@ void meterLive(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& u) {
   if (view == "spec" || view == "low") {
     const SpecBox S = meterSpec(v, z, view);
     specLive(c, a, g, S, peakOn(v, "hold"));
+    specNotes(c, a, g, S);
     if (g.db.empty()) waiting(c, a, (S.L + S.R) / 2, (S.T + S.B) / 2);
     specReading(c, a, u, g, S, 74, kTitleY);
     if (!g.db.empty()) chip(c, a, u, keepChip(&g, z.width() - 54), kAmber);

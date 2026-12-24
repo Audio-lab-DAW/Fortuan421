@@ -92,6 +92,39 @@ void SoundReader::spectrum(double rate, DeviceMeasure& out) {
     }
     out.db[(size_t)i] = std::max(-200.f, v);
   }
+  peaks(rate, out);
+}
+
+// The peaks stand 6 dB above what lies within half an octave on both sides. Which one is strong is judged with 3 dB more for
+// every octave, as music falls off. Three points of a Hann window's peak in dB give its place to about a fiftieth of a bin;
+// the first bins are left out, there a peak has no two sides.
+void SoundReader::peaks(double rate, DeviceMeasure& out) {
+  out.tops.clear();
+  const double bin = rate / fAsk.fft;
+  const int first = std::max(4, (int)std::ceil(std::max(30., fAsk.lo) / bin)), last = std::min((int)fDb.size() - 3, (int)(std::min(4000., fAsk.hi) / bin));
+  auto up = [&](int k) { return fDb[(size_t)k] + 3 * (float)std::log2(k * bin / 1000); };
+  float best = -200;
+  for (int k = first; k <= last; ++k) best = std::max(best, up(k));
+  if (best < -90) return;
+  struct Found { float v; int k; };
+  std::vector<Found> all;
+  for (int k = first; k <= last; ++k) {
+    const float v = fDb[(size_t)k];
+    if (v < -75 || v <= fDb[(size_t)k - 1] || v < fDb[(size_t)k + 1] || up(k) < best - 30) continue;
+    float left = v, right = v;
+    bool top = true;
+    const int a = std::max(1, (int)(k / 1.41)), b = std::min((int)fDb.size() - 1, (int)(k * 1.41)), next = std::max(3, k / 12);  // no higher one within about a tone and a half
+    for (int i = k - 1; i >= a; --i) { left = std::min(left, fDb[(size_t)i]); if (k - i <= next && fDb[(size_t)i] > v) top = false; }
+    for (int i = k + 1; i <= b; ++i) { right = std::min(right, fDb[(size_t)i]); if (i - k <= next && fDb[(size_t)i] > v) top = false; }
+    if (top && v - left >= 6 && v - right >= 6) all.push_back({up(k), k});
+  }
+  std::sort(all.begin(), all.end(), [](const Found& x, const Found& y) { return x.v > y.v; });
+  if (all.size() > 5) all.resize(5);
+  for (const Found& f : all) {
+    const double p = fDb[(size_t)f.k - 1], q = fDb[(size_t)f.k], s = fDb[(size_t)f.k + 1], bend = p - 2 * q + s;
+    const double off = bend < -1e-6 ? std::clamp(.5 * (p - s) / bend, -.5, .5) : 0;
+    out.tops.push_back({(f.k + off) * bin, float(q - .25 * (p - s) * off)});
+  }
 }
 
 void SoundReader::bands(double rate, DeviceMeasure& out) {

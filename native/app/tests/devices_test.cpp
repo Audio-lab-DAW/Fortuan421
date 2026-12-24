@@ -1075,8 +1075,8 @@ int main(int argc, char** argv) {
         const DeviceDef* dl = Catalog::get().fx(ty);
         const std::string nm = ty;
         const fm::Value d0 = dl ? newFx(*dl, "d1") : fm::Value();
-        check(dl && dl->choice("sync") && dl->choice("ping") && dl->choice("ping")->check && d0.get("p").get("sync").str() == "free" && d0.get("p").get("ping").isBool() && !d0.get("p").get("ping").boolean(),
-              (nm + ": a new one has its time in milliseconds and ping-pong off").c_str());
+        check(dl && dl->choice("sync") && dl->choice("ping") && dl->choice("ping")->check && d0.get("p").get("sync").str() == (nm == "delay" ? "1/8" : "1/4 dotted") && d0.get("p").get("ping").isBool() && !d0.get("p").get("ping").boolean(),
+              (nm + ": a new one starts on the beat as it was designed, with ping-pong off").c_str());
         const Preset* off = nullptr;
         const Preset* on = nullptr;
         if (dl) for (auto& q : dl->presets) {
@@ -2114,6 +2114,8 @@ int main(int argc, char** argv) {
     const float top = *std::max_element(g2.db.begin(), g2.db.end());
     check(std::fabs(g2.loudestHz() - 1000) < 12 && std::fabs(top + 6.02f) < 1 && std::fabs(monoBand - 1) < .02f && std::fabs(monoAll - 1) < .05f,
           "measuring: a sine at -6 dB reads " + std::to_string(top) + " dB at " + std::to_string(g2.loudestHz()) + " Hz, its band is mono");
+    check(g2.tops.size() == 1 && g2.tops[0].note == 83 && std::fabs(g2.tops[0].hz - 1000) < 1.5 && g2.tops[0].age > .5f,
+          "measuring: the peak of that sine has one name, the B under 1 kHz, and keeps it");
     r.png(out + "/dock-live.png");
     // clicks and drags on the pictures
     auto pic = [&](int i) { return dock->chain()->panels()[(size_t)i]->picture(); };

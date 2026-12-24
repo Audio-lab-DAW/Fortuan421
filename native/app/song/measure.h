@@ -40,12 +40,15 @@ struct LoudReading {
   std::vector<float> dots;       // points of the stereo picture, L R L R ...
 };
 
+struct Partial { double hz; float db; };  // a peak of the spectrum, found between the bins
+
 struct DeviceMeasure {
   std::string id;
   std::vector<LoudReading> readings;  // Loudness, Meter: since the last report, oldest first
   bool sound = false;                 // the numbers below are new
   std::vector<float> db;              // MeasureAsk::points levels; a sine at full scale reads 0 dB
   double lo = 20, hi = 20000;         // of db
+  std::vector<Partial> tops;          // the spectrum's strongest peaks from 30 Hz to 4 kHz, the strongest first, at most five
   float mid[4] = {0, 0, 0, 0}, side[4] = {0, 0, 0, 0};  // energy: 20 to 150, 150 to 1000, 1000 to 5000, 5000 to 20000 Hz
   std::vector<float> dots;            // L R L R ...
   double hz = 0, clear = 0;           // the pitch (0 = none) and how sure it is, 0..1
@@ -65,6 +68,7 @@ class SoundReader {
 
  private:
   void spectrum(double rate, DeviceMeasure& out);
+  void peaks(double rate, DeviceMeasure& out);
   void bands(double rate, DeviceMeasure& out);
   MeasureAsk fAsk;
   std::vector<float> fL = std::vector<float>(kLongest), fR = std::vector<float>(kLongest);  // the last sound, a ring

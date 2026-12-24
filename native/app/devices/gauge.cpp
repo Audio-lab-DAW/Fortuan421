@@ -69,6 +69,7 @@ void Gauge::put(const song::DeviceMeasure& m, double now) {
       held.assign(m.db.size(), kNone);
     }
     fTo = m.db;
+    fTops = m.tops;
     if (fGramOn) {
       uint8_t* q = &fGram[size_t(cols % kCols) * kRows];
       const int n = (int)m.db.size();
@@ -165,6 +166,7 @@ bool Gauge::step(const GaugeMotion& how, double now) {
     held[i] = std::max(db[i], held[i] - drop);
     if (!heard && how.fall > 0 && held[i] > -150) moves = true;
   }
+  follow(dt, heard);
   for (int b = 0; b < 4; ++b) {
     const float k = heard ? 1 - (float)std::pow(.8, dt * 60) : 1 - away;
     mid[b] += ((heard ? fMidTo[b] : 0) - mid[b]) * k;
@@ -186,6 +188,28 @@ bool Gauge::step(const GaugeMotion& how, double now) {
   if (now - fDotT > .35 && (!fDots[0].empty() || !fDots[1].empty() || !fDots[2].empty())) { for (auto& q : fDots) q.clear(); moves = true; }
   if (!heard && hz > 0) { hz = 0; fClear = 0; moves = true; }
   return moves || live;
+}
+
+void Gauge::follow(double dt, bool heard) {
+  auto noteAt = [](double hz) { return (int)std::lround(69 + 12 * std::log2(hz / 440)); };
+  for (Top& t : tops) t.gone += (float)dt;
+  if (heard)
+    for (const song::Partial& f : fTops) {
+      auto it = std::find_if(tops.begin(), tops.end(), [&](const Top& t) { return std::fabs(12 * std::log2(f.hz / t.hz)) < .8; });
+      if (it == tops.end()) { tops.push_back({noteAt(f.hz), f.hz, f.db, 0, 0}); continue; }
+      it->db = f.db;
+      it->gone = 0;
+      if (std::fabs(12 * std::log2(f.hz / it->hz)) > .35) {  // it glides (a kick, a sweep): no name until it stands
+        it->hz = f.hz;
+        it->note = noteAt(f.hz);
+        it->age = 0;
+        continue;
+      }
+      it->hz *= std::pow(f.hz / it->hz, 1 - std::pow(.8, dt * 60));
+      it->age += (float)dt;
+      if (std::fabs(69 + 12 * std::log2(it->hz / 440) - it->note) > .6) it->note = noteAt(it->hz);  // between two notes it keeps its name
+    }
+  tops.erase(std::remove_if(tops.begin(), tops.end(), [&](const Top& t) { return t.gone > .35f || (t.gone > 0 && t.age < .15f); }), tops.end());
 }
 
 void Gauge::reset() {

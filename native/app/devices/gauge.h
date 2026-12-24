@@ -67,6 +67,9 @@ class Gauge {
   double hzAt(int i) const;
   int loudest() const;                            // its index, -1 = nothing sounds
   double loudestHz() const;                       // between the points too, 0 = nothing sounds
+  // the strongest peaks (song::Partial), each with a name that stays with it while it moves a little
+  struct Top { int note; double hz; float db, age, gone; };  // age: seconds it is there, gone: seconds it is missing
+  std::vector<Top> tops;
   float mid[4] = {}, side[4] = {};                // energy in four bands
   float bandCorr(int band, float* sidePart = nullptr) const;  // 2 = nothing there
 
@@ -91,12 +94,14 @@ class Gauge {
   uint64_t readings = 0, sounded = 0;             // counters: a picture sees by them what is new
 
  private:
+  void follow(double dt, bool heard);
   float at(const std::vector<float>& r, int back) const { return r.empty() ? -90 : r[(size_t)((fAtH + kHistory - 1 - back) % kHistory)]; }
   void loud(const song::LoudReading& r, double now);
   void points(const std::vector<float>& lr, double now);
   std::vector<float> fM, fS;
   int fAtH = 0;
   std::vector<float> fTo;                         // the newest spectrum
+  std::vector<song::Partial> fTops;               // and its strongest peaks
   std::vector<float> fDots[kTrail];
   int fDotAt = 0;
   double fDotT = -1e9, fDotFine = -1e9;

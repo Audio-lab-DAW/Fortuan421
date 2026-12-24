@@ -11,7 +11,7 @@ Meter is an **all-in-one measuring suite** that puts nine studio meters into a s
 - **Drag the green dot** at the loudness graph to set the target, and the red one in **Levels** and **Waveform** to set the peak limit. A ready-made target such as Spotify becomes your own one as soon as you drag it.
 - In **Spectrum** the bar under the curve is the range (**Low** and **High**), the dashed line's dot the **Slope**, the dot at the right edge how fast the held peak falls. **Low end** has the slope too.
 - **Keep line** keeps the curve to compare with, **Clear line** takes it away. **Reset** starts loudness, range and highest values again.
-- Move the pointer over a spectrum to read the frequency, the note and the level.
+- Move the pointer over a spectrum to read the frequency, the note and the level. The names over its peaks are their notes: green in the song's key, amber outside it.
 - The parts below describe the same settings as they looked in the earlier web version.
 
 ## The idea in one minute

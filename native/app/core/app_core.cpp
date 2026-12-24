@@ -377,7 +377,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (keyWas != dev::picKeyRoot() || scaleWas != dev::picKeyScale()) fDevices->invalidate();  // Keystone and the Sing Synth draw the song's key
     if (fm::Value k = s->value().get("prKey"); k.isObj()) fArr->pianoRoll()->setKey((int)k.get("root").num(), std::string(k.get("scale").str()));
     const int show = fArr->masterSelected() ? (int)s->tracks.size() : fArr->selTrack;
-    if (show != fDevTrack) { fDevTrack = show; fDevices->setTrack(fDevTrack); }
+    // (a new track can be selected before the dock knows it: then the dock took the Master, which stood there until now)
+    if (show != fDevTrack || show != fDevices->track()) { fDevTrack = show; fDevices->setTrack(fDevTrack); }
     syncClipDock();
     plugWindowsFollow();
   };

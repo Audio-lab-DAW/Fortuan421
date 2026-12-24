@@ -8,6 +8,7 @@ Spectrum is a real-time **bench-style frequency analyser** that shows how loud e
 
 ## In the app (what you see and what you can drag)
 - **The curve** is what passes through the device now, the thin line over it the **peak hold**. At the top left stands the loudest pitch with its note and level. Move the pointer over the curve to read the frequency, the note and the level there.
+- **The names over the peaks** are the notes of up to five of the strongest peaks between 30 Hz and 4 kHz, with the cents they are off when it is ten or more. When the song has a key, a name is **green** if the note belongs to it and **amber** if it does not. A longer **FFT** names lower notes: `8192` from about 32 Hz, `2048` from about 100 Hz.
 - **Drag the bar under the curve** to zoom into a range: the left end is **Low**, the right end **High**. **Drag the bar at the left** for the levels: **Top** and **Floor**.
 - **Drag the dot on the dashed line** up or down for the **Slope**, and the dot at the right edge for how fast the held peak falls (at the top it stays where it is).
 - **Keep line** at the top right keeps the curve as a dashed line, to compare a change with. **Clear line** takes it away. It is not saved with the song.

@@ -3,6 +3,7 @@
 //   fortuan_native_sound_test --out DIR   (exit code 0 = every check passed; PNGs of the page go to DIR)
 #include <atomic>
 #include <chrono>
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -560,6 +561,8 @@ int main(int argc, char** argv) {
       return l.history >= 32 && l.last.I > -60 && m.history >= 32 && m.loudest() >= 0 && G.of(id["spec"]).loudest() >= 0 && G.of(id["tuner"]).heldHz > 0;
     });
     r.shot(out + "/measuring.png");
+    const auto& tops = G.of(id["spec"]).tops;
+    check(std::any_of(tops.begin(), tops.end(), [](const dev::Gauge::Top& q) { return q.note == 45 && std::fabs(q.hz - 110) < 1; }), "the Spectrum names the A of that tone");
     const dev::Gauge &sp = G.of(id["spec"]), &lo = G.of(id["loud"]), &tu = G.of(id["tuner"]), &me = G.of(id["measure"]);
     char b[200];
     std::snprintf(b, sizeof b, "loudest %.1f Hz, integrated %.1f LUFS, peak %.1f dB, the Tuner reads %.2f Hz, %d readings", sp.loudestHz(), lo.last.I, lo.maxPeak, tu.heldHz, lo.history);

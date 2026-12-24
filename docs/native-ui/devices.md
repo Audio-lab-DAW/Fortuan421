@@ -363,6 +363,9 @@ device goes to another track.
   `p._nbid`. A new measuring device needs that line too.
 - A measuring picture has two parts: `paint` (grid, names, target lines; kept as a still) and `live` over it. The gauge steps on
   the window's beat, at most 30 times a second, and rests when nothing sounds. No timer, no thread of its own.
+- The names over a spectrum's peaks: `SoundReader::peaks` finds at most five peaks between the bins (a steady tone to 8 cents with
+  every FFT length, lengths from 8192 on to 5), `Gauge::follow` keeps a name on its peak (it shows after 0.15 s and goes 0.35 s
+  after the peak), `specNotes` in `fx_pics4.cpp` draws them, coloured by the song's key (`picKeyRoot`, `picKeyScale`).
 - Words that change go through `says()` in `fx_pics4.cpp` (a font run, digits in cells of one width), never through a paragraph.
 - What a click does without the song hearing of it: Reset (also in the engine: `{"cmd":"tap","id":"..."}`), Keep line and Clear
   line (the curve to compare with, `Gauge::keep`). Opening another song clears all gauges.
