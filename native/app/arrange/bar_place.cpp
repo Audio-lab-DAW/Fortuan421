@@ -109,12 +109,14 @@ void ArrangeScreen::placeDockGrip() {
   if (!fDockGrip) return;
   const SkRect t = fTimeline->frame();
   const float x = fTimeline->xOf(0);
-  const bool can = fSong && fMode == Mode::Arrangement && !fRightV->hidden() && x > -1.5f && x < t.width() - 24 && t.height() > 3 * DockGrip::kTall;
+  const bool can = fSong && !fSong->liveOn && fMode == Mode::Arrangement && !fRightV->hidden() && x < t.width() - 24 && t.height() > 3 * DockGrip::kTall;
   fDockGrip->show(can);
   if (!can) return;
-  // left of the line; where nothing of the arrangement shows left of the timeline (the headers on the right), inside it
+  // Closed: left of the song start's line, and at the tracks' left edge while the song is scrolled past it; where nothing of the
+  // arrangement shows left of the timeline (the headers on the right), inside it. Open: on the dock's right edge.
   const float least = fHdrRight ? 0 : -DockGrip::kLine;
-  const SkRect r = SkRect::MakeXYWH(std::round(t.left() + std::max(least, x - DockGrip::kLine)), std::round(t.top() + (t.height() - DockGrip::kTall) / 2), DockGrip::kW, DockGrip::kTall);
+  const float at = fDockOn ? x - DockGrip::kW : std::max(least, x - DockGrip::kLine);
+  const SkRect r = SkRect::MakeXYWH(std::round(t.left() + at), std::round(t.top() + (t.height() - DockGrip::kTall) / 2), DockGrip::kW, DockGrip::kTall);
   if (r != fPlaced.dock) { fPlaced.dock = r; fDockGrip->placeNow(r); }
 }
 
@@ -131,6 +133,48 @@ void ArrangeScreen::openShelf(bool on) {
   }
 }
 
+// The grip's click and drag: the dock comes out of the tracks' left edge and goes back into it, in one movement. The dock is a
+// place left of bar 1, so the view glides there and the grip goes with the dock's edge.
+void ArrangeScreen::slideDock(bool on) {
+  if (!fSong) return;
+  const double from = on ? std::min(fV.x0, 0.0) : fV.x0;
+  if (Tween::instant || (!on && fV.x0 >= 0)) { fDockSlide.on = false; setDock(on); return; }
+  if (on) setDock(true);
+  fDockSlide = {true, on, from, on ? dock()->openBeat() : 0.0, -1};
+  if (on) { fV.x0 = from; viewChanged(); }
+  animate();
+}
+
+void ArrangeScreen::stepDockSlide(double t) {
+  if (!fDockSlide.on) return;
+  if (!fSong) { fDockSlide.on = false; return; }
+  if (fDockSlide.t0 < 0) fDockSlide.t0 = t;
+  const double u = std::clamp((t - fDockSlide.t0) / 0.2, 0.0, 1.0);
+  if (u >= 1) {
+    fDockSlide.on = false;
+    if (!fDockSlide.open) { setDock(false); return; }
+  }
+  fV.x0 = fDockSlide.from + (fDockSlide.to - fDockSlide.from) * easeOut((float)u);
+  viewChanged();
+}
+
+void ArrangeScreen::dragDock(int phase, float dx) {
+  if (!fSong) return;
+  if (phase == 0) {
+    fDockSlide.on = false;
+    fDockDrag = std::min(fV.x0, 0.0);
+    if (!fDockOpen) { fDockOpen = true; fDockBtn->setOn(true); }
+    return;
+  }
+  const double out = dock()->openBeat();
+  if (phase == 1) {
+    fV.x0 = std::clamp(fDockDrag - dx / std::max(0.01f, fTimeline->winScale()) / fV.ppb, std::min(out, fDockDrag), 0.0);
+    viewChanged();
+  } else {
+    slideDock(fV.x0 < out / 2);  // more than half of it is out: it comes, else it goes
+  }
+}
+
 // every move of the pointer, in window points
 void ArrangeScreen::partsPointer(SkPoint p, bool inside, bool down) {
   Window* w = window();
@@ -138,7 +182,8 @@ void ArrangeScreen::partsPointer(SkPoint p, bool inside, bool down) {
   // the loop dock's grip: near it the Dock button shows
   if (fDockGrip) {
     // on the grip it comes; then it stays while the pointer is on the button too
-    const SkRect at = fDockGrip->isNear() ? fDockGrip->winRect().makeOutset(6, 8) : fDockGrip->gripRect().makeOutset(1, 6);
+    SkRect at = fDockGrip->isNear() ? fDockGrip->winRect().makeOutset(6, 8) : fDockGrip->gripRect().makeOutset(0, 8);
+    if (!fDockGrip->isNear()) at.fLeft -= 6;  // from the headers' side a little earlier; on the song's side the clips keep the pointer
     const bool by = inside && fDockGrip->shown() && inTree(fDockGrip) && at.contains(p.x(), p.y()) && !covered(w, p);
     fDockGrip->setNear(fDockGrip->isNear() ? by || down : by && !down);  // a press that began on it keeps it
   }

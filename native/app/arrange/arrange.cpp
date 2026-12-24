@@ -776,6 +776,7 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   dock()->page = !fSong->ses.anyDock() || !fSong->livePageClips.empty();
   // a song with loops opens with them in view, unless the dock was switched off in it
   fDockOpen = false;
+  fDockSlide.on = false;
   fDockBtn->setOn(false);
   if (fSong->ses.anyDock() && fSong->viewValue("dock").num() >= 0) openDock(true);
   fOrbit->beat(0, fSong.get());
@@ -1428,6 +1429,7 @@ bool ArrangeScreen::tick(double now) {
   stepMapPeek(now);
   stepMapSlide(now);
   stepShelf(now);
+  stepDockSlide(now);
   const bool wasLoading = fEngine->loading();  // before poll(): a load that finishes right after it is answered next frame
   fEngine->poll();
   analysers.settle();
@@ -1578,6 +1580,7 @@ bool ArrangeScreen::tick(double now) {
   }
   if (mapRendering) return true;  // task WLP: the map's offline render answers through poll()
   if (fPeek.slide) return true;   // the Map slides in: a sixth of a second
+  if (fDockSlide.on) return true;  // the loop dock comes or goes: a fifth of a second
   wakeAt(now + 0.25);  // a finished load that came between frames
   return false;
 }

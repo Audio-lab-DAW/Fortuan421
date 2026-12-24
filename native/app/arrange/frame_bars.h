@@ -51,6 +51,7 @@ class WebButton : public Button {
   // small text"). The name is the button's text.
   bool stacked = false;
   SkColor tinyInk = 0xffa3a7b3;
+  const Icon* icon() const { return fIcon; }
   void setIcon(const Icon* i) { if (i != fIcon) { fIcon = i; invalidate(); } }
   float textSize = 11;
   int textWeight = 600;
@@ -231,6 +232,20 @@ class MapChips : public View {
   const View* fMenu = nullptr;
 };
 
+// The Spectrum's button in the Map's lower left corner (Ilja, 24 Dec 2026: "a small icon in the corner of the map ... easy to
+// find and click"): quiet until the pointer is over the Map, blue while the spectrum is open. The whole corner takes the click.
+class MapCorner : public WebButton {
+ public:
+  static constexpr float kW = 26, kTall = 20, kIn = 4;
+  MapCorner(const Icon* icon, std::function<void()> click);
+  void setClear(bool on) { if (on != fClear) { fClear = on; invalidate(); } }
+  void paint(SkCanvas* c, const Ctx& x) override;
+  std::string describe() const override { return "Spectrum in the Map"; }
+
+ private:
+  bool fClear = false;
+};
+
 // the bottom Map panel (the page's #mapw)
 class ArrMapPanel : public View {
  public:
@@ -244,6 +259,7 @@ class ArrMapPanel : public View {
   std::string hintAt(SkPoint p) const override { return p.y() < 4 ? "Drag: make the Map taller or shorter · Double-click: normal height" : ""; }
   bool pointer(const PointerEvent& e, SkPoint p) override;  // the top edge: drag to make it taller or shorter
   View* overviewPane() const { return fOvPane; }
+  MapCorner* specButton() const { return fCorner; }
   bool heatStereo = true, gridStereo = true, numsStereo = true;
   bool trackSpec = true, scrollSpec = false;  // task MWV: the selected tracks over the master; the scrolling picture instead of the line
   MapWave* wave() const { return fWaveV; }
@@ -268,6 +284,7 @@ class ArrMapPanel : public View {
   MapWave* fWaveV = nullptr;
   MapSpectrum* fSpecV = nullptr;
   std::vector<MapChips*> fChips;
+  MapCorner* fCorner = nullptr;
   View *fPlaceBtn = nullptr, *fStyleBtn = nullptr;
   void sync(bool keep);
   std::vector<MenuItem> placeItems(), styleItems();

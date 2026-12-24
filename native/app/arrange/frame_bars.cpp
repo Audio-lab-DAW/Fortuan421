@@ -1197,8 +1197,9 @@ void ArrangeScreen::buildFloats() {
   fHeadTools->gap(4).padding(4, 0);
   // the loop dock's grip at the song start (Ilja's pick LD1): near it a small Dock button shows
   fDockGrip = fTimeline->parent()->add<DockGrip>(&kDock);
-  fDockGrip->onClick = [this] { setDock(!fDockOpen); };
-  fDockGrip->isOpen = [this] { return fDockOpen; };
+  fDockGrip->onClick = [this] { slideDock(!fDockOn); };
+  fDockGrip->onDrag = [this](int phase, float dx) { dragDock(phase, dx); };
+  fDockGrip->isOpen = [this] { return fDockOn; };
   fTools = fTimeline->parent()->add<FloatTools>();
   fTools->justify(2).gap(5).padding(6, 8);
   fModeTools = fLeftV->parent()->parent()->add<FloatTools>();
@@ -1322,7 +1323,7 @@ void ArrangeScreen::buildFloats() {
 // The transport bar (Ilja's picks of 23 and 24 Dec 2026): one bar of smoked glass with no outline, in three parts with free
 // room between them; Settings > Look shows them as three islands. Left: the app's pill, Capture and the assistant. Centre:
 // playing (the loop's ends, the transport with the automation pill, tempo with the metronome in it, BAR and T+, the Mixer).
-// Right: Loop dock, Spectrum and Low latency mode, the keyboard, loudness, CPU. What a narrow window has no room for waits
+// Right: Low latency mode, the keyboard, loudness, CPU. Capture stands alone between left and centre. What a narrow window has no room for waits
 // in a second row that comes up over the bar's middle.
 void ArrangeScreen::buildBottom() {
   auto holder = std::make_unique<FloatHolder>();  // transport bar + Map, under the devices dock
@@ -1367,6 +1368,7 @@ void ArrangeScreen::buildBottom() {
   ai->moved = [ai] { FloatHolder::moved(ai); };  // the island grows with it: no layout, its neighbours never move
   bar->stretchy = ai;
   bar->stretchW = [ai] { return ai->shown(); };
+  bar->stretchRest = AskButton::kRest;
   bar->stretchLast = [ai](bool last) { ai->setGrows(last); };  // with a part behind it, the bubble keeps its size
   bar->gapL = bar->add<View>();
   bar->gapL->width(BottomBar::kJoin);
@@ -1374,6 +1376,7 @@ void ArrangeScreen::buildBottom() {
   // ---- the parts; the islands they stand on are set below, once all of them are there
   // capture and the keyboard piano
   WebGroup* gc = group(76);
+  bar->floater = gc;
   auto* cap = gc->add<CaptureButton>([this] { if (runCmd) runCmd("capture.window"); });
   fCapture = cap;
   cap->first = true;
@@ -1600,7 +1603,6 @@ void ArrangeScreen::buildBottom() {
   dk->tip = "The loop dock left of the song start: loops that play on their own. It stays off until you switch it on. Also: the grip at the song start";
   auto* sp = chip("Spectrum", &kSpectrum, 50, [this] { toggleSpectrum(); });
   fSpecBtn = sp;
-  analysers.button = sp;
   sp->onFn = [this] { return analysers.isOpen(); };
   sp->tip = "Spectrum: a see-through spectrum of the master (and the selected track) that floats over everything. Also in the Map's menu";
   auto* lat = chip("Low latency", &kBolt, 64, nullptr);
@@ -1695,12 +1697,14 @@ void ArrangeScreen::buildBottom() {
   away({gk}, 62);
   away({fLocL, fLocR}, 256);
   away({gc}, 80);
+  bar->folds.back().measure = [bar, gc] { return gc->parent() == bar && !gc->hidden() ? gc->frame().width() + 4 + (bar->floats() ? 14.f : 0.f) : 0.f; };
   // ---- the islands as they come (Ilja, 24 Dec 2026). Settings > Look > Customise the buttons puts a part on another one.
-  //   left: the app, Capture, the assistant (last: its bubble grows into the free room)
+  //   left: the app, the assistant (last: its bubble grows into the free room)
+  //   between left and centre, alone in the middle of the free room: Capture (Ilja, 24 Dec 2026)
   //   centre: the loop's ends, the transport with the automation beside Play and Record, tempo, position, the Mixer and
   //           beside it the loudness, which belongs to it (Ilja, 24 Dec 2026)
   //   right: the keyboard piano first, then Loop dock, Spectrum and Low latency mode, CPU
-  bar->orderChildren({logo, gc, ai, bar->gapL, fLocL, fLocR, gt, ga, tbox, fClock, gx, gl, bar->gapR, gk, gs, fCpu});
+  bar->orderChildren({logo, ai, bar->gapL, gc, fLocL, fLocR, gt, ga, tbox, fClock, gx, gl, bar->gapR, gk, gs, fCpu});
   for (auto& k : bar->children()) fBarBuilt.push_back(k.get());
   // what can be hidden and renamed, by the old app's names (bar_menus.cpp)
   barControl("transport.logo", "Fortuan menu button", logo, 36, true, logo);
@@ -1721,6 +1725,8 @@ void ArrangeScreen::buildBottom() {
       openBarMenu(b, std::move(items));
     };
   }
+  // The loop dock has its grip at the tracks' left edge and the Spectrum its button in the Map's corner (Ilja, 24 Dec 2026: "too
+  // much out in the open" on the bar). Customise the buttons can put both on the bar.
   // the two stand in one box, which moves as a button group does (and so can be put on another island)
   barControl("transport.metronome", "Metronome button", click, 26, false, click, true);
   barControl("transport.tempo", "tempo box", fTempo, 84, false, nullptr, true);
@@ -1735,9 +1741,13 @@ void ArrangeScreen::buildBottom() {
   barControl("transport.map", "Map handle", mh, MapHandle::kW);
   barControl("transport.loudness", "loudness box", lb, 48, true, nullptr, true);
   for (auto& k : fBarControls) if (k.id == "transport.play" || k.id == "top.backToAutomation" || k.id == "track.recordAutomation" || k.id == "transport.latency" || k.id == "view.dock" || k.id == "transport.spectrum") k.rename = false;  // their text is a state, or the very small name under an icon
+  for (auto& k : fBarControls) if (k.id == "view.dock" || k.id == "transport.spectrum") { k.off = true; k.view->setHidden(true); }
+  gs->width(64 + 2);
+  lat->first = true;
   ga->sync(true);
   // the Map
   fMap = h->add<ArrMapPanel>(this);
+  analysers.opened = [this] { fSpecBtn->invalidate(); fMap->specButton()->invalidate(); };
   fBottom = h;
   analysers.window = [this] { return window(); };
   analysers.engine = [this] { return fEngine.get(); };
@@ -1972,6 +1982,31 @@ float levelY(float db, float top, float bot) { return bot - (std::clamp(db, -60.
 float meterPos(float lin) { return std::clamp((dbOf(lin) + 60) / 63, 0.f, 1.f); }
 }  // namespace
 
+MapCorner::MapCorner(const Icon* icon, std::function<void()> click) : WebButton("", icon, std::move(click)) {
+  style = Plain;
+  ground = Ghost;
+  menuMark = false;
+  coversMeters = true;
+  hitPad = kIn + 2;
+  width(kW);
+  height(kTall);
+  YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
+  YGNodeStyleSetPosition(node(), YGEdgeLeft, kIn);
+  YGNodeStyleSetPosition(node(), YGEdgeBottom, kIn);
+  tip = "Spectrum: a see-through spectrum of the master (and the selected track) that floats over everything. Right-click: what the Map can show";
+}
+
+void MapCorner::paint(SkCanvas* c, const Ctx& x) {
+  const Theme& th = x.th;
+  const SkRect b = bounds();
+  const bool on = onFn && onFn(), hot = hovered();
+  if (on || hot) {
+    const float q = ctlCorner(4);
+    c->drawRRect(SkRRect::MakeRectXY(b, q, q), fillP(on ? (hot ? mix(th.accentFill, SK_ColorWHITE, 0.92f) : th.accentFill) : th.flat ? th.strip : pageC(0xff30313a)));
+  }
+  drawIcon(c, *icon(), SkRect::MakeXYWH(b.centerX() - 8, b.centerY() - 8, 16, 16), on ? th.onAccent : hot ? th.ink : fClear ? th.lab : withAlpha(th.lab, 0.5f));
+}
+
 void MapChips::show(bool on) {
   if (on == fOn) return;
   fOn = on;
@@ -1989,6 +2024,7 @@ bool MapChips::tick(double now) {
 
 void ArrMapPanel::pointerAt(SkPoint p, bool inside) {
   constexpr float kNear = 24;  // points around the row
+  fCorner->setClear(inside && winRect().contains(p.x(), p.y()));
   for (MapChips* r : fChips) {
     bool on = inside && r->winRect().makeOutset(kNear, kNear).contains(p.x(), p.y());
     if (on) {  // not through a window, a menu or the Mixer that lies over the Map
@@ -2065,6 +2101,9 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
       utf8::draw(c, t, b.right() - 30, b.bottom() - 4, f, fillP(fCorr < 0 ? pageC(0xffff6b6b) : pageC(SkColorSetARGB(130, 255, 255, 255))));
     }
   };
+  fCorner = st->add<MapCorner>(&kSpectrum, [this] { fS->toggleSpectrum(); });
+  fCorner->onFn = [this] { return fS->analysers.isOpen(); };
+  fCorner->onRightClick = [this] { const SkRect r = fCorner->winRect(); fS->mapMenu({r.left(), r.top() - 4}); };
   // spectrum: the line (task MWV: as in the web app), or the scrolling picture
   auto* sp = add<MapPane>();
   fSpec = sp;

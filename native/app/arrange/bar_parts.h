@@ -37,6 +37,12 @@ class BottomBar : public View {
   // that changes (the user moved a part behind it, or away again).
   std::function<void(bool last)> stretchLast;
   bool stretchIsLast() const;
+  float stretchRest = 0;                  // how wide it shows at rest
+  // A part that stands alone in the free room between the left part of the bar and the centre, in the middle of it (Capture:
+  // Ilja, 24 Dec 2026, "let's have it floating ... in the middle"). Only while its place is the first after that gap: moved
+  // anywhere else in "Customise the buttons" it is a part like the others.
+  View* floater = nullptr;
+  bool floats() const;
   int isleOf(const View* part) const;     // 0 left, 1 centre, 2 right; -1: not on the bar
   bool mayFold = true;                    // Settings > Look > Shrink the transport bar
   // Settings > Look > Bar as three islands. Off (the standard, Ilja 24 Dec 2026): one bar from edge to edge; its
@@ -50,9 +56,10 @@ class BottomBar : public View {
   bool hitSelf(SkPoint p) const override;
 
  private:
-  float wantLeft() const;  // the left gap's width that puts the middle island in the middle of the window
+  struct Room { float left, after; };  // the left gap, and the room between the floating part and the centre
+  Room wantRoom() const;   // the widths that put the middle island in the middle of the window
   bool leftOff() const;    // the left gap is not where it should be
-  float fLeft = -1;
+  Room fRoom{-1, 0};
   bool fStretchLast = true;
 };
 
@@ -197,15 +204,21 @@ class MapHandle : public View {
   bool fDown = false, fDrag = false;
 };
 
-// It stands just left of the song start's line (in the gap beside the track headers while the view is at bar 1), and the grip
-// itself takes a press only there: the edge and the handles of a clip that starts at bar 1 stay free. The Dock button comes
-// when the pointer is on the grip.
+// The loop dock's one handle (Ilja, 24 Dec 2026: "a thin grip at the left edge of the tracks", and "an easy, intuitive way to
+// close it again"). Closed, it is a thin line in the gap beside the track headers, always there, also while the song is
+// scrolled; the pointer by it brings its Dock button. Open, it stands on the dock's right edge as a tab with an arrow that
+// points back: the same handle closes what it opened. A drag pulls the dock out or pushes it away.
+// It never lies on the song: closed, the grip is left of the song start's line and only its button, which comes and goes with
+// the pointer, stands over the clips; open, it is on the dock's side of that line.
 class DockGrip : public View {
  public:
-  static constexpr float kW = 78, kTall = 26, kLine = 5;  // kLine: where the song start is in it
+  static constexpr float kW = 88, kTall = 44, kLine = 5, kTab = 13;  // kLine: the thin grip's room, kTab: the open one's
   explicit DockGrip(const Icon* dock);
   std::function<void()> onClick;
+  std::function<void(int phase, float dx)> onDrag;  // 0 begins, 1 moves (window points from where it began), 2 lets go
   std::function<bool()> isOpen;
+  bool open() const { return isOpen && isOpen(); }
+  bool dragged() const { return fDrag; }
   void show(bool on);     // off: the song start is out of view. Nothing is laid out for it
   bool shown() const { return fShown; }
   void setNear(bool on);  // the pointer is on the grip: the button shows
@@ -215,13 +228,14 @@ class DockGrip : public View {
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool tick(double now) override;
   void stilled() override { fShow.end(); }
-  bool hitSelf(SkPoint p) const override { return fShown && (fNear || p.x() < kLine); }
+  bool hitSelf(SkPoint p) const override { return fShown && (fNear || (open() ? p.x() >= kW - kTab : p.x() < kLine)); }
   std::string describe() const override { return "loop dock grip"; }
   void covers(std::vector<SkRRect>& out) const override;
 
  private:
   const Icon* fIcon;
-  bool fNear = false, fShown = false;
+  bool fNear = false, fShown = false, fDown = false, fDrag = false;
+  float fDownX = 0;
   Glide fShow;
   double fNow = 0;
 };

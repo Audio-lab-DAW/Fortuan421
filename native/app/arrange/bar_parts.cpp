@@ -15,6 +15,7 @@ namespace fn::ui {
 
 namespace {
 constexpr float kRowGap = 4;  // between two parts of the bar
+constexpr float kFloat = 14;  // the least room between the floating part and the centre
 constexpr SkColor kGill = 0xfff2a7bd;  // the axolotl's gills
 float smooth(float t) { t = std::clamp(t, 0.f, 1.f); return t * t * (3 - 2 * t); }
 SkColor blend(SkColor a, SkColor b, float t) {
@@ -51,15 +52,17 @@ std::vector<SkRect> BottomBar::isles() const {
   if (!islands) return {SkRect::MakeWH(bounds().width(), bounds().height())};
   SkRect r[3] = {SkRect::MakeEmpty(), SkRect::MakeEmpty(), SkRect::MakeEmpty()};
   int at = 0;
+  const bool alone = floats();
   for (auto& k : children()) {
     if (k.get() == gapL || k.get() == gapR) { at = std::min(at + 1, 2); continue; }
-    if (k->hidden() || k->frame().width() < 0.5f) continue;
+    if (k->hidden() || k->frame().width() < 0.5f || (alone && k.get() == floater)) continue;
     SkRect f = k->frame();
     if (k.get() == stretchy && stretchW) f.fRight = f.fLeft + stretchW();
     if (r[at].isEmpty()) r[at] = f; else r[at].join(f);
   }
   std::vector<SkRect> out;
   for (const SkRect& q : r) if (!q.isEmpty()) out.push_back(SkRect::MakeLTRB(q.left() - kPad, 0, q.right() + kPad, bounds().height()));
+  if (alone) out.push_back(SkRect::MakeLTRB(floater->frame().left() - kPad, 0, floater->frame().right() + kPad, bounds().height()));  // its own, after the three
   return out;
 }
 
@@ -70,6 +73,12 @@ int BottomBar::isleOf(const View* part) const {
     if (k.get() == gapL || k.get() == gapR) at = std::min(at + 1, 2);
   }
   return -1;
+}
+
+bool BottomBar::floats() const {
+  if (!floater || floater->parent() != this || floater->hidden()) return false;
+  for (size_t i = 1; i < children().size(); ++i) if (children()[i].get() == floater) return children()[i - 1].get() == gapL;
+  return false;
 }
 
 bool BottomBar::stretchIsLast() const {
@@ -93,6 +102,7 @@ int BottomBar::wanted() const {
     need += k.get() == gapL || k.get() == gapR ? kJoin : k->frame().width();
   }
   need += kRowGap * std::max(0, n - 1);
+  if (floats()) need += kFloat;
   for (auto& f : folds) if (f.on) need += f.saves;
   int c = 0;
   for (; c < (int)folds.size() && need > frame().width() + 0.5f; ++c) {
@@ -103,26 +113,36 @@ int BottomBar::wanted() const {
 }
 
 // The middle island stands in the middle of the window while there is room for that: the left gap is given its width, the
-// right one takes the rest.
-float BottomBar::wantLeft() const {
+// right one takes the rest. A part that floats stands in the middle of the left room, between what is seen on both sides of
+// it: the assistant's bubble counts as wide as it is at rest, but the room it opens into stays free.
+BottomBar::Room BottomBar::wantRoom() const {
+  const bool alone = floats();
   float w[3] = {0, 0, 0};
   int n[3] = {0, 0, 0}, at = 0;
   for (auto& k : children()) {
     if (k.get() == gapL || k.get() == gapR) { at = std::min(at + 1, 2); continue; }
-    if (k->hidden()) continue;
+    if (k->hidden() || (alone && k.get() == floater)) continue;
     w[at] += k->frame().width();
     ++n[at];
   }
   for (int i = 0; i < 3; ++i) if (n[i] > 1) w[i] += kRowGap * (n[i] - 1);
-  const float W = bounds().width(), free = W - 2 * kPad - w[0] - w[1] - w[2] - 4 * kRowGap;
-  if (free <= 2 * kJoin) return kJoin;
-  return std::clamp((W - w[1]) / 2 - kPad - w[0] - 2 * kRowGap, kJoin, free - kJoin);
+  const float own = alone ? floater->frame().width() + kRowGap : 0, after = alone ? kFloat : 0;
+  const float W = bounds().width(), free = W - 2 * kPad - w[0] - w[1] - w[2] - own - 4 * kRowGap;
+  if (free <= 2 * kJoin + after) return {kJoin, after};
+  const float room = std::clamp((W - w[1]) / 2 - kPad - w[0] - own - 2 * kRowGap, kJoin + after, free - kJoin);
+  if (!alone) return {room, 0};
+  const float slack = stretchy && stretchRest > 0 && stretchIsLast() ? std::max(0.f, stretchy->frame().width() - stretchRest) : 0;
+  const float left = std::clamp((room - slack) / 2, kJoin, room - after);
+  return {left, room - left};
 }
 
 // The gap moves only when it is off by more than a pixel's rounding can make it. At an interface size that is no whole
 // number of pixels (185 %) the islands' widths change by a pixel with the gap, the wish with them, and a gap that followed
 // every half point went back and forth for ever: a window layout and a redraw of the bar in every frame (24 Dec 2026).
-bool BottomBar::leftOff() const { return std::fabs(wantLeft() - fLeft) > 1.5f; }
+bool BottomBar::leftOff() const {
+  const Room r = wantRoom();
+  return std::fabs(r.left - fRoom.left) > 1.5f || std::fabs(r.after - fRoom.after) > 1.5f;
+}
 
 bool BottomBar::tick(double) {
   const int n = wanted();
@@ -141,7 +161,13 @@ bool BottomBar::tick(double) {
     stretchLast(fStretchLast);
     changed = true;
   }
-  if (gapL && leftOff()) { fLeft = std::round(wantLeft()); gapL->width(fLeft); changed = true; }
+  if (gapL && leftOff()) {
+    const Room r = wantRoom();
+    fRoom = {std::round(r.left), std::round(r.after)};
+    gapL->width(fRoom.left);
+    if (floater) YGNodeStyleSetMargin(floater->node(), YGEdgeRight, fRoom.after);
+    changed = true;
+  }
   if (changed) relayout();
   return false;
 }
@@ -517,7 +543,7 @@ DockGrip::DockGrip(const Icon* dock) : fIcon(dock) {
   YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
   width(kW);
   height(kTall);
-  tip = "The loop dock, left of the song start: loops that play on their own. Click to open or close it";
+  tip = "The loop dock, left of the song start: loops that play on their own. Click to open or close it, or drag it out and back";
 }
 
 void DockGrip::show(bool on) {
@@ -548,46 +574,81 @@ bool DockGrip::tick(double now) {
 SkRect DockGrip::gripRect() const {
   const SkRect w = winRect();
   const float s = winScale();
-  return SkRect::MakeXYWH(w.left(), w.top(), kLine * s, w.height());
+  return open() ? SkRect::MakeLTRB(w.right() - kTab * s, w.top(), w.right(), w.bottom()) : SkRect::MakeXYWH(w.left(), w.top(), kLine * s, w.height());
 }
 
 void DockGrip::covers(std::vector<SkRRect>& out) const {
   if (!fShown) return;
-  const SkRect w = winRect();
+  const SkRect w = winRect(), g = gripRect();
   const float s = winScale();
-  out.push_back(SkRRect::MakeRect(SkRect::MakeXYWH(w.left() + s, w.top() + 2 * s, 3 * s, w.height() - 4 * s)));
-  if (fShow.at(fNow) > 0.5f) out.push_back(SkRRect::MakeRectXY(SkRect::MakeLTRB(w.left() + (kLine + 5) * s, w.top() + 2 * s, w.right() - s, w.bottom() - 2 * s), 6 * s, 6 * s));
+  out.push_back(SkRRect::MakeRect(open() ? g : SkRect::MakeXYWH(w.left() + s, w.top() + 2 * s, 3 * s, w.height() - 4 * s)));
+  if (fShow.at(fNow) > 0.5f) out.push_back(SkRRect::MakeRectXY(open() ? w : SkRect::MakeLTRB(w.left() + (kLine + 4) * s, w.top() + 9 * s, w.right(), w.bottom() - 9 * s), 6 * s, 6 * s));
 }
 
 void DockGrip::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
-  const bool on = isOpen && isOpen(), hot = hovered();
-  const float t = smooth(fShow.at(fNow));
-  // the grip: a slim pill on the line of the song start
-  const SkColor grip = pageC(on || fNear ? 0xff4c8dff : 0xff6a6e7a);
   const bool flat = x.th.flat;
-  if (!flat) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(0.5f, 2, 4, b.height() - 4), 2, 2), fillP(SkColorSetARGB(150, 0, 0, 0)));
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(1.25f, 2.5f, 2.5f, b.height() - 5), markCorner(1.25f), markCorner(1.25f)), fillP(grip));
-  if (t <= 0.02f) return;
-  // on it: a small Dock button (a solid face; it lies over the clips)
-  c->saveLayerAlphaf(nullptr, t);
-  const SkRect r = SkRect::MakeLTRB(kLine + 5 - 4 * (1 - t), 2, b.right() - 1 - 4 * (1 - t), b.bottom() - 2);
-  const float q = ctlCorner(6);
-  c->drawRRect(SkRRect::MakeRectXY(r, q, q), fillP(!flat ? pageC(hot ? 0xff3a3c46 : 0xff30313a) : on ? x.th.accentFill : hot ? mix(x.th.strip, SK_ColorWHITE, 0.94f) : x.th.strip));
-  if (on && !flat) c->drawRRect(SkRRect::MakeRectXY(r, 6, 6), fillP(pageC(SkColorSetARGB(56, 76, 141, 255))));
-  SkPaint e = lineP(flat ? x.th.line : SkColorSetARGB(130, 0, 0, 0), 1);  // it lies over the clips: one line around it
+  const float t = smooth(fShow.at(fNow)), q = ctlCorner(6);
+  const SkColor face = flat ? (hovered() ? mix(x.th.strip, SK_ColorWHITE, 0.94f) : x.th.strip) : pageC(hovered() ? 0xff3a3c46 : 0xff30313a);
+  const SkColor ink = flat ? x.th.ink : pageC(0xffdcdee6), quiet = flat ? x.th.lab : pageC(0xffa3a7b3);
+  SkPaint e = lineP(flat ? x.th.line : SkColorSetARGB(130, 0, 0, 0), 1);  // it lies over loops and clips: one line around it
   e.setAntiAlias(true);
-  if (!flat || !on) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), q - 0.5f, q - 0.5f), e);
-  const SkColor ink = flat ? (on ? x.th.onAccent : x.th.ink) : pageC(on ? 0xff8fb8ff : 0xffdcdee6);
+  const SkFont f = x.text.inter(flat ? 400 : 600, 10.5f);
+  auto arrow = [&](float cx, int dir, SkColor col) {  // dir -1: back into the edge, 1: out of it
+    SkPaint p = lineP(col, 1.5f);
+    p.setAntiAlias(true);
+    p.setStrokeCap(SkPaint::kRound_Cap);
+    p.setStrokeJoin(SkPaint::kRound_Join);
+    const SkPoint pts[3] = {{cx - dir * 1.6f, b.centerY() - 3.4f}, {cx + dir * 1.6f, b.centerY()}, {cx - dir * 1.6f, b.centerY() + 3.4f}};
+    c->drawPath(SkPath::Polygon({pts, 3}, false), p);
+  };
+  if (open()) {  // a tab on the dock's right edge; the pointer on it brings its word
+    const float w = kTab + (kW - 1 - kTab) * t;
+    const SkRect r = SkRect::MakeLTRB(b.right() - w, b.top(), b.right() + (flat ? 0 : q), b.bottom());
+    c->save();
+    c->clipRect(b);
+    c->drawRRect(SkRRect::MakeRectXY(r, q, q), fillP(face));
+    c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), std::max(0.f, q - 0.5f), std::max(0.f, q - 0.5f)), e);
+    arrow(r.left() + kTab / 2 + 2 * t, -1, mix(ink, quiet, t));
+    if (t > 0.05f) {
+      c->clipRect(SkRect::MakeLTRB(r.left(), r.top(), b.right() - 3, r.bottom()));
+      utf8::draw(c, "Close dock", r.left() + kTab + 5, b.centerY() + 3.8f, f, fillP(withAlpha(ink, t)));
+    }
+    c->restore();
+    return;
+  }
+  // the thin grip on the line of the song start
+  if (!flat) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(0.5f, 2, 4, b.height() - 4), 2, 2), fillP(SkColorSetARGB(150, 0, 0, 0)));
+  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(1, 2.5f, 3, b.height() - 5), markCorner(1.5f), markCorner(1.5f)),
+               fillP(fNear ? x.th.accent : flat ? x.th.mut : pageC(0xff7d818d)));
+  if (t <= 0.02f) return;
+  // by it: a small Dock button (a solid face; it lies over the clips)
+  c->saveLayerAlphaf(nullptr, t);
+  const SkRect r = SkRect::MakeLTRB(kLine + 4 - 4 * (1 - t), 9, b.right() - 4 * (1 - t), b.bottom() - 9);
+  c->drawRRect(SkRRect::MakeRectXY(r, q, q), fillP(face));
+  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), std::max(0.f, q - 0.5f), std::max(0.f, q - 0.5f)), e);
   if (fIcon) drawIcon(c, *fIcon, SkRect::MakeXYWH(r.left() + 7, r.centerY() - 7, 14, 14), ink);
-  utf8::draw(c, "Dock", r.left() + 26, r.centerY() + 3.8f, x.text.inter(flat && !on ? 400 : 600, 10.5f), fillP(ink));
+  utf8::draw(c, "Dock", r.left() + 26, r.centerY() + 3.8f, f, fillP(ink));
+  arrow(r.right() - 9, 1, quiet);
   c->restore();
 }
 
 bool DockGrip::pointer(const PointerEvent& e, SkPoint p) {
-  if (e.button != 0) return false;
-  if (e.kind == PointerEvent::Up && bounds().makeOutset(3, 3).contains(p.x(), p.y()) && onClick) onClick();
-  return e.kind == PointerEvent::Down || e.kind == PointerEvent::Up;
+  const float wx = winRect().left() + p.x() * winScale();  // the grip goes with the dock while it is dragged
+  if (e.kind == PointerEvent::Down && e.button == 0) { fDown = true; fDrag = false; fDownX = wx; return true; }
+  if (e.kind == PointerEvent::Move && fDown) {
+    if (!fDrag && onDrag && std::fabs(wx - fDownX) > 4) { fDrag = true; onDrag(0, 0); }
+    if (fDrag) onDrag(1, wx - fDownX);
+    return true;
+  }
+  if (e.kind == PointerEvent::Up && fDown) {
+    const bool drag = fDrag;
+    fDown = fDrag = false;
+    if (drag) onDrag(2, wx - fDownX);
+    else if (bounds().makeOutset(3, 3).contains(p.x(), p.y()) && onClick) onClick();
+    return true;
+  }
+  return false;
 }
 
 }  // namespace fn::ui
