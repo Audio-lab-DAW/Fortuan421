@@ -87,9 +87,11 @@ class GrooveTile : public Button {
   void paint(SkCanvas* c, const Ctx& x) override {
     Button::paint(c, x);
     const float L = 7, B = bounds().bottom() - 7, st = (bounds().width() - 14) / 16;
+    const bool lit = on() && flatLook();  // the picked card is solid blue there: blue bars would drown in it
+    const SkColor beat = lit ? x.th.onAccent : 0xff4cc9f0, step = lit ? withAlpha(x.th.onAccent, 0.6f) : 0xff4c6a8f;
     for (int i = 0; i < 16; ++i) {
       const float h = 3 + float(fG.v[i]) * 20, px = L + i * st;
-      c->drawRect(SkRect::MakeXYWH(px, B - h, std::max(2.f, st * 0.55f), h), fillP(i % 4 == 0 ? 0xff4cc9f0 : 0xff4c6a8f));
+      c->drawRect(SkRect::MakeXYWH(px, B - h, std::max(2.f, st * 0.55f), h), fillP(i % 4 == 0 ? beat : step));
       if (std::fabs(fG.t[i]) > 0.01) c->drawCircle(px + 1.7f + float(fG.t[i]) * st, B + 3, 1.6f, fillP(0xfff5c84c));
     }
   }
