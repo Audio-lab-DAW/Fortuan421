@@ -86,6 +86,10 @@ int main(int argc, char** argv) {
             if (type == "fila" || type == "rmat" || type == "latt") for (const char* k : {"kv", "sd"}) { JValue one; one.t = JValue::Number; one.n = 1; put(p, k, one); }   // as the app marks a new one (dev_fila.h)
             for (auto& kv : v->o) put(p, kv.first, kv.second);
             if (const JValue* b = get(pv, "bands")) put(p, "bands", *b);
+            if (type == "ftvs" && p["bnd"].t == JValue::String && p["bnd"].s == "2") {   // two bands: the scene hands the engine the marks of the lower and the upper one (model/scene.h)
+                const std::string m = p["bs"].t == JValue::String ? p["bs"].s : "100";
+                JValue two; two.t = JValue::String; two.s = {m[0], m.size() > 2 && (m[1] == '1' || m[2] == '1') ? '1' : '0'}; put(p, "bs", two);
+            }
             RenderContext c; c.sampleRate = sr; c.bpm = 120;
             auto proc = deviceRegistry()[type](c); proc->init(p); proc->ready();
             WorkletShell dev(std::move(proc), c);
