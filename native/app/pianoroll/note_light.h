@@ -11,6 +11,7 @@ namespace fn::ui {
 
 inline constexpr float kReach = 150;    // how far a selected note's light goes
 inline constexpr float kLight = 0.6f;   // how strong it is on a note right beside it
+inline constexpr float kBodyLight = 0.3f;  // the share of it a note's body takes: the light is mostly on the edges
 
 inline float lightFall(float d, float reach) { const float t = 1 - d / reach; return t <= 0 ? 0 : t * std::sqrt(t); }
 

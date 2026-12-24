@@ -242,12 +242,12 @@ clip. This section wins over older ones on notes, keys, the ruler, the chord lan
 - `pianoroll/canvas_look.cpp`: notes, keys, ruler, overview. `pianoroll/canvas_lane.cpp`: the lane under the notes.
 - `NoteMesh`: notes, ghosts, lane marks and lamps are one mesh with soft ends (`SkBlendMode::kDst`, or the vertex colours are
   not used). Rows stand on whole device pixels. No layer, no blur, no timer.
-- Notes: an outline in the clip's colour with a quiet fill that grows with the velocity, the name where it fits. Muted =
+- Notes: a filled body and a hairline, both from the clip's colour (`note_calm.cpp`, next section), the name where it fits. Muted =
   dashed, chance below 100 % = hatched with its number, out of the key = a dot. A note under 5 points is only its colour.
 - Light: selected notes are plain white and do not glow. A note within 150 points catches their light on the side that
   faces them (`Lamps::nearest`, at most the six nearest count). Nothing but notes is lit.
-- Keys: every row says its name from 8.5 points on, lower rows only the root (C without a key). In a key: its rows have a lamp
-  at the right edge, the root is amber, the others are dim.
+- Keys: the white keys and the key's own rows say their names from 8.5 points on, lower rows only the root (C without a key).
+  In a key: its rows have a lamp at the right edge, the root is amber, the others are dim.
 - Ruler (`RUL0`..`RUL`): bar numbers, chord names (click = hear it, right-click = the chord menu), and the brace = what of
   the notes the clip plays. Its ends drag the clip's end and start (`Song::setClipEdges`, repeats together, a launcher loop
   only its end), one undo step, Alt = off the grid. It is bright while the song loops over this clip.
@@ -266,6 +266,20 @@ clip. This section wins over older ones on notes, keys, the ruler, the chord lan
   name, the wave button to the corner over the keys, the chord lane's row into the ruler. In the window a click in the
   ruler sets the playhead, as before; the row above it is the overview now.
 - Test: `tests/note_canvas_checks.h` (alone: `fortuan_native_pianoroll_test --only canvas`).
+
+## The calm look (24 Dec 2026)
+Ilja's picks of 24 Dec 2026 (boards F3 and F4, codes GD3, GR3 + GR4, NT2, KC1, CT1, CL0): "less contrasty and easy to look at".
+This section wins over older ones on the canvas's colours.
+- `pianoroll/note_calm.{h,cpp}` holds every colour. The numbers were chosen for the Pad's blue; `atLum` moves another clip
+  colour in lightness until it stands out from its ground as much as the blue does, on light themes the other way round.
+- A note is carried by its filled body (2.1 to 2.7 to 1 against the ground), its hairline is a little lighter (about 5 to 1) and never
+  near white. Selected notes are a soft white. Louder = a little lighter.
+- Ground: in the window the clip's colour, dark (`calmGround`); `PrCanvas::onGlass` lets half of the glass through. In a clip the
+  clip's own face, read from one pixel painted by `ArrTimeline::clipFace` (`clipGround`).
+- Grid (`drawGrid`, one mesh): every second bar a touch lighter, counted from the clip's first bar, and a hairline between all rows.
+  No row is shaded by the black keys or the key; the key column says which rows are in the key.
+- Settings > Look > Note editor, `look.noteContrast`: Soft (the standard), Medium, Strong (`noteContrast`).
+- Test: `tests/note_canvas_checks.h` measures the contrast for eight clip colours.
 
 ## Bars and boxes (stage 1a of the new note editor, 24 Dec 2026)
 Ilja's picks of 23 Dec 2026 (boards F1 and F2, codes A1, TB1, B1, L6, T4, I1, I16). This section wins over older ones on the

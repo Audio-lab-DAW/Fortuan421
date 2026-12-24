@@ -3,6 +3,7 @@
 #include "pianoroll/clip_tabs.h"
 #include "pianoroll/note_bars.h"
 #include "pianoroll/select_box.h"
+#include "pianoroll/note_calm.h"
 #include "pianoroll/piano_roll.h"
 #include "pianoroll/glide.h"
 
@@ -40,7 +41,6 @@ const char* PianoRoll::toolTip(Tool t) {
   return kToolTip[(int)t];
 }
 namespace {
-bool isBlack(int p) { int k = ((p % 12) + 12) % 12; return k == 1 || k == 3 || k == 6 || k == 8 || k == 10; }
 // QWERTY piano: the page's keyboard layout (A = C, W = C#, ... K = C an octave up)
 int qwertyOffset(Key k) {
   switch (k) {
@@ -969,7 +969,7 @@ void PrCanvas::playheadTo(double cb) {
 void PrCanvas::paintOverlay(SkCanvas* c, const Ctx& x) {
   if (fR->inClip) return;  // the arrangement's own line runs through (PianoRoll::covers)
   const float px = xOf(fPlayB);
-  if (fPlayOn && px >= KEYW && px <= bounds().width()) c->drawRect(LinePos::line(this, px, 1.5f, 0, bounds().height()), fillP(x.th.ink));
+  if (fPlayOn && px >= KEYW && px <= bounds().width()) c->drawRect(LinePos::line(this, px, 1.5f, 0, bounds().height()), fillP(withAlpha(x.th.ink, 0.72f)));
 }
 
 void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
@@ -985,29 +985,20 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
   const bool pic = fR->inClip;  // in clip: the web app's PIC look (in_clip.cpp)
   bool bright = false;  // a clip body that reads as light: its lines are dark
   if (pic) bright = drawClipBack(c, x);
-  else c->drawRect(b, fillP(withAlpha(th.light ? SK_ColorWHITE : mix(fR->color, 0xff14161e, 0.15f), onGlass ? (th.light ? 0.35f : 0.5f) : 0.9f)));
+  else {
+    fGround = calmGround(th.lk ? th.clipCol(fR->color) : fR->color, th.light);
+    c->drawRect(SkRect::MakeLTRB(KEYW, RUL, W, gb), fillP(withAlpha(fGround, onGlass ? 0.5f : 0.92f)));
+  }
   const bool dark = pic ? !bright : !th.light;
   const SkColor line = dark ? SK_ColorWHITE : SK_ColorBLACK;
-  const unsigned mask = fR->keyMask();
-  // rows
   c->save();
   c->clipRect(SkRect::MakeLTRB(KEYW, RUL, W, gb));
-  int pTop = pitchAt(RUL), pBot = pitchAt(gb - 1);
-  if (fR->drums()) drawPadRows(c, gb, line, dark);
-  else for (int p = pBot; p <= pTop; ++p) {
-    float y = yOf(p);
-    if (y + rowH < RUL || y > gb) continue;
-    // the key's rows stay clear, its root a touch lighter, the others darker; with no key the black keys' rows are
-    const bool keyed = mask != 0xFFF, root = keyed && ((p - fR->root) % 12 + 12) % 12 == 0;
-    if (keyed ? !pr::inScale(p, fR->root, mask) : isBlack(p)) c->drawRect(SkRect::MakeLTRB(KEYW, y, W, y + rowH), fillP(withAlpha(SK_ColorBLACK, dark ? (keyed ? 0.2f : 0.13f) : 0.06f)));
-    else if (root) c->drawRect(SkRect::MakeLTRB(KEYW, y, W, y + rowH), fillP(withAlpha(line, 0.06f)));
-    if (p % 12 == 0 || folded()) c->drawLine(KEYW, y + rowH - 0.5f, W, y + rowH - 0.5f, lineP(withAlpha(line, 0.09f)));
-  }
+  if (fR->drums()) drawPadRows(c, gb, line);
   // outside the clip: dimmer
   const auto [from, till] = shown();
   float cx0 = xOf(from), cx1 = xOf(till);
-  if (cx0 > KEYW) c->drawRect(SkRect::MakeLTRB(KEYW, RUL, cx0, gb), fillP(withAlpha(0xff000000, 0.35f)));
-  if (cx1 < W) c->drawRect(SkRect::MakeLTRB(std::max(KEYW, cx1), RUL, W, gb), fillP(withAlpha(0xff000000, 0.35f)));
+  if (cx0 > KEYW) c->drawRect(SkRect::MakeLTRB(KEYW, RUL, cx0, gb), fillP(withAlpha(0xff000000, dark ? 0.25f : 0.1f)));
+  if (cx1 < W) c->drawRect(SkRect::MakeLTRB(std::max(KEYW, cx1), RUL, W, gb), fillP(withAlpha(0xff000000, dark ? 0.25f : 0.1f)));
   drawGlideRows(c, x);
   drawGrid(c, RUL, gb, line, false);
   drawHits(c, RUL, gb);
@@ -1045,33 +1036,52 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
   drawLaneNames(c, x);
 }
 
-// bars (counted in song beats), beats and snap steps, each fainter. It stays calm when zoomed out: a kind of line that would
-// come closer than 9 points is left out, and bars thin out to every 2nd, 4th... (Ilja, 23 Dec 2026: no wall of lines).
-// lane: the lane under the notes has only bars and beats, and quieter
+// Every second bar a touch lighter, a hairline between all rows, then bars (counted in song beats), beats and snap steps, each
+// fainter (Ilja's pick of 24 Dec 2026; no rows shaded by the black keys). It stays calm when zoomed out: a kind of line that
+// would come closer than 9 points is left out, and bars thin out to every 2nd, 4th... (Ilja, 23 Dec 2026: no wall of lines).
+// lane: the lane under the notes has only bars and beats, and quieter. All of it is one mesh
 void PrCanvas::drawGrid(SkCanvas* c, float y0, float y1, SkColor ink, bool lane) {
   const bool pic = fR->inClip;
   const float W = bounds().width();
+  const CalmGrid g = calmGrid(pic);
+  const float k = lane ? 0.6f : 1;
+  const SkColor fine = withAlpha(ink, g.fine), beatC = withAlpha(ink, g.beat * k), barC = withAlpha(ink, g.bar * k), band = withAlpha(ink, g.band), row = withAlpha(ink, g.row);
   const double b0 = beatAt(KEYW), b1 = beatAt(W), off = fR->songOff();
   double minor = fR->snapStep();
   while (minor * ppb < (pic ? 6 : 9)) minor *= 2;
-  const float k = lane ? 0.6f : 1;
-  const SkPaint pm = lineP(withAlpha(ink, 0.045f)), pb = lineP(withAlpha(ink, 0.10f * k)), pB = lineP(withAlpha(ink, 0.24f * k));
   const song::SigMap flat, &sigs = fR->screen()->song() ? fR->screen()->song()->sigs : flat;
   const double barPx = sigs.at(b0 + off).barLen() * ppb;
   int barStep = 1, barStrong = 1;  // which bars get a line at all, and which of those the strong one
-  if (!pic) {
-    while (barStep * barPx < 12) barStep *= 2;
-    while (barStrong * barPx < 44) barStrong *= 2;  // the bars the ruler numbers
+  if (!pic) while (barStep * barPx < 12) barStep *= 2;
+  while (barStrong * barPx < 44) barStrong *= 2;  // the bars the ruler numbers
+  NoteMesh m(c);
+  if (!lane) {
+    const int first = sigs.pos(std::max(0.0, own().start) + 1e-6).bar;  // the clip's second bar is the light one
+    auto group = [&](int bar) { return (int)std::floor(double(bar - first) / barStrong); };
+    for (int q = group(sigs.pos(b0 + off + 1e-6).bar);; ++q) {
+      const float l = xOf(sigs.barStart(first + q * barStrong) - off);
+      if (l >= W) break;
+      if (q & 1) m.rect(std::max(KEYW, l), y0, std::min(W, xOf(sigs.barStart(first + (q + 1) * barStrong) - off)), y1, band, band);
+    }
+    if (rowH >= 5 && !fR->drums())  // a kit's rows: drawPadRows
+      for (int p = pitchAt(y1 - 1), top = pitchAt(y0); p <= top; ++p) {
+        if (folded() && fFoldRow[(size_t)p] < 0) continue;
+        const float y = m.y(yOf(p) + rowH) - 1;
+        if (y > y0 && y < y1) m.quad(KEYW, W, y, y + 1, row, row, row, row);
+      }
   }
   const bool beats = pic || barPx / std::max(1, sigs.at(b0 + off).n) >= 9;
-  for (double g = std::floor(b0 / minor) * minor; g <= b1; g += minor) {
-    const float gx = std::floor(xOf(g)) + 0.5f;
-    const song::SigMap::Pos at = sigs.pos(g + off + 1e-6);
+  for (double at0 = std::floor(b0 / minor) * minor; at0 <= b1; at0 += minor) {
+    const song::SigMap::Pos at = sigs.pos(at0 + off + 1e-6);
     const double part = at.in * at.sig->d / 4.0;  // the signature's own beats: eighths in 7/8
     const bool bar = std::fabs(at.in) < 3e-6, beat = std::fabs(part - std::round(part)) < 6e-6;
     if (bar ? at.bar % barStep != 0 : !beats || (lane && !beat)) continue;
-    c->drawLine(gx, y0, gx, y1, bar ? (at.bar % barStrong == 0 ? pB : barPx < 24 ? pm : pb) : beat ? pb : pm);
+    const float gx = std::floor(xOf(at0));
+    if (gx < KEYW - 1) continue;
+    const SkColor q = bar ? (pic || at.bar % barStrong == 0 ? barC : barPx < 24 ? fine : beatC) : beat ? beatC : fine;
+    m.quad(gx, gx + 1, y0, y1, q, q, q, q);
   }
+  m.draw(c);
 }
 
 // pressure (n.nex) and ratchet cuts, in the note's ink; a slide is the note's own shape (canvas_glide.cpp)

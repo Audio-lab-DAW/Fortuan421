@@ -709,8 +709,10 @@ class PrCanvas : public View {
   double gridDrag(double from, double by) const;  // how far a drag by `by` moves what stood at `from`
   bool press(const PointerEvent& e, SkPoint p);
   void drawKeys(SkCanvas* c, const Ctx& x, float gb);
-  struct NoteInk { SkColor body, edge, lamp, text, onLamp, mute; };
-  NoteInk noteInk(const Theme& th, bool bright, int of = -1) const;  // of: the clip whose colour  // bright: a clip body that reads as light
+  struct NoteInk { SkColor body, edge, lamp, text, onLamp, mute, soft, loud, flag; };  // soft, loud: the fill at velocity 0 and 1
+  SkColor fGround = 0xff1e2138;                         // what the notes stand on (set by paint)
+  NoteInk noteInk(const Theme& th, bool bright, int of = -1) const;  // of: the clip whose colour; bright: a clip body that reads as light
+  NoteInk calmInk(const Theme& th, SkColor color, bool bright) const;  // any colour on this canvas's ground
   struct Lamps {                                        // the selected notes, by where they stand
     std::vector<std::vector<SkRect>> cols;
     bool any = false;
@@ -791,7 +793,7 @@ class PrCanvas : public View {
   bool fPadFit = true;              // the pads fill the height; false = zoomed by hand
   void padCalc();
   void padStretch();
-  void drawPadRows(SkCanvas* c, float gb, SkColor line, bool dark);
+  void drawPadRows(SkCanvas* c, float gb, SkColor line);
   void drawPads(SkCanvas* c, const Ctx& x, float gb, SkColor ink);
   std::array<int, 128> fFoldRow{};
   PianoRoll* fR;

@@ -257,7 +257,7 @@ struct SubDef { const char* tab; const char* name; std::vector<const char*> head
 const std::vector<SubDef>& subDefs() {
   static const std::vector<SubDef> v = {
       {"general", "", {"Size and motion", "When Fortuan starts", "Help on screen", "Notifications", "Updates", "Your settings"}},
-      {"look", "Theme and colours", {"", "Background", "Clips", "Arrangement grid", "Waveforms and drawings"}},
+      {"look", "Theme and colours", {"", "Background", "Clips", "Note editor", "Arrangement grid", "Waveforms and drawings"}},
       {"look", "On screen", {"Measuring", "Preset picker"}},
       {"look", "Night and focus", {"Night", "OLED care", "Focus"}},
       {"layout", "", {"", "Map", "Visualizer", "Top bar and transport bar", "Track controls", "Floating extras"}},

@@ -5,6 +5,7 @@
 // Every note and every ghost is one mesh (docs/perf/cpu-rules.md): no layers, no blur, built only when the canvas paints.
 #include <algorithm>
 #include <cmath>
+#include <map>
 
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
@@ -13,6 +14,7 @@
 #include "include/core/SkVertices.h"
 #include "pianoroll/glide.h"
 #include "pianoroll/note_light.h"
+#include "pianoroll/note_calm.h"
 #include "pianoroll/pic_look.h"
 #include "pianoroll/piano_roll.h"
 
@@ -96,15 +98,24 @@ int PrCanvas::Lamps::nearest(const SkRect& r, SkRect* out) const {
 }
 
 PrCanvas::NoteInk PrCanvas::noteInk(const Theme& th, bool bright, int of) const {
-  NoteInk k;
   const SkColor color = fR->partAt(of < 0 ? std::max(0, part) : of).color;
+  return calmInk(th, th.lk ? th.clipCol(color) : color, bright);
+}
+
+PrCanvas::NoteInk PrCanvas::calmInk(const Theme& th, SkColor color, bool bright) const {
+  NoteInk k;
   const bool dark = fR->inClip ? !bright : !th.light;
-  k.body = th.lk ? th.clipCol(color) : color;
-  k.lamp = dark ? SK_ColorWHITE : 0xff14161d;
-  k.edge = mix(k.lamp, k.body, dark ? 0.62f : 0.5f);
-  k.text = dark ? 0xffeef0ff : 0xff14161d;
-  k.onLamp = dark ? 0xff141722 : SK_ColorWHITE;
-  k.mute = withAlpha(dark ? 0xffc8cdde : 0xff3a3e4a, 0.6f);
+  const SkColor under = fR->inClip ? fGround : calmGround(th.lk ? th.clipCol(fR->color) : fR->color, th.light);  // several clips in the window share one ground
+  const CalmNotes q = calmNotes(color, under, fR->inClip, !dark);
+  k.body = color;
+  k.lamp = q.picked;
+  k.edge = q.edge;
+  k.text = q.text;
+  k.onLamp = q.onPicked;
+  k.mute = withAlpha(dark ? 0xffc8cdde : 0xff3a3e4a, 0.45f);
+  k.soft = q.body0;
+  k.loud = q.body1;
+  k.flag = q.flag;
   return k;
 }
 
@@ -129,7 +140,7 @@ void PrCanvas::meshNote(NoteMesh& m, const SkRect& r0, SkColor fill, SkColor edg
   auto at = [&](float px, float py, float nx, float ny, float reach) { return lightAt(lamps, lampsN, px, py, nx, ny, reach); };
   const int n = std::clamp((int)std::ceil((q - l) / 9), 1, 96);
   const float cy = (t + b) / 2, st = (q - l) / n;
-  auto body = [&](float px) { return lit(fill, lamp, at(px, cy, 0, 0, kReach * 0.75f) * 0.75f); };
+  auto body = [&](float px) { return lit(fill, lamp, at(px, cy, 0, 0, kReach * 0.75f) * kBodyLight); };
   auto rim = [&](float px, float py, float nx, float ny) { return lit(edge, lamp, std::min(1.f, at(px, py, nx, ny, kReach) * 1.6f)); };
   SkColor f0 = body(l), t0 = rim(l, t, 0, -1), b0 = rim(l, b, 0, 1);
   for (int i = 0; i < n; ++i) {
@@ -179,6 +190,12 @@ void PrCanvas::drawNotes(SkCanvas* c, const Ctx& x, float gb, bool bright) {
   NoteInk K = noteInk(th, bright);
   std::vector<NoteInk> inks;  // each clip's notes in its own colour
   if (part < 0 && fR->several()) for (int i = 0; i < (int)fR->parts.size(); ++i) inks.push_back(noteInk(th, bright, i));
+  std::map<int, NoteInk> pads;  // a kit's hits: each pad's colour, as calm as a clip's
+  auto padInk = [&](int pitch) -> const NoteInk& {
+    auto [at, fresh] = pads.try_emplace(pitch);
+    if (fresh) at->second = calmInk(th, th.lk ? th.clipCol(padColor(pitch)) : padColor(pitch), bright);
+    return at->second;
+  };
   const auto& N = fR->notes;
   const unsigned mask = fR->keyMask();
   NoteMesh m(c);
@@ -225,10 +242,12 @@ void PrCanvas::drawNotes(SkCanvas* c, const Ctx& x, float gb, bool bright) {
       continue;
     }
     SkColor body = K.body, edge = K.edge;
-    if (fR->drums()) { body = padColor(n.p); edge = mix(K.lamp, body, 0.45f); }
-    float f = 0.12f + 0.42f * (float)n.v;
-    if (fR->noteView == 1) f = 0.03f + 0.9f * (float)n.v * (float)n.v;
-    if (fR->noteView == 3) { body = velHeat(n.v); edge = mix(K.lamp, body, 0.35f); f = 0.75f; }
+    float f = 1;
+    SkColor soft = K.soft, loud = K.loud;
+    if (fR->drums()) { const NoteInk& D = padInk(n.p); soft = D.soft; loud = D.loud; edge = D.edge; }
+    body = mix(loud, soft, (float)n.v);
+    if (fR->noteView == 1) { body = mix(edge, soft, (float)n.v * (float)n.v); f = 0.3f + 0.7f * (float)n.v; }
+    if (fR->noteView == 3) { body = velHeat(n.v); edge = mix(K.lamp, body, 0.25f); f = 0.8f; }
     if (a.sel) {
       const SkColor f1 = withAlpha(K.lamp, n.m ? 0.45f : 1), e1 = withAlpha(K.lamp, n.m ? 0.6f : 1);
       if (a.bent) meshGlide(m, n, f1, e1, 0, nullptr, 0);
@@ -240,7 +259,7 @@ void PrCanvas::drawNotes(SkCanvas* c, const Ctx& x, float gb, bool bright) {
       else meshNote(m, a.r, withAlpha(body, f), edge, K.lamp, L, k);
     }
     if (pr::chanceOf(n) < 1) {
-      const SkColor h = withAlpha(a.sel ? K.onLamp : SK_ColorBLACK, a.sel ? 0.12f : 0.34f);
+      const SkColor h = withAlpha(a.sel ? K.onLamp : SK_ColorBLACK, a.sel ? 0.12f : 0.26f);
       if (!a.bent) meshHatch(m, a.r, h);
       else for (const Part& q : partsOf(n)) if (q.flat) meshHatch(m, q.r, h);
     }
@@ -300,9 +319,9 @@ void PrCanvas::drawKeys(SkCanvas* c, const Ctx& x, float gb) {
   const Theme& th = x.th;
   const unsigned mask = fR->keyMask();
   const bool keyed = mask != 0xFFF, pic = fR->inClip, light = !pic && th.light;
-  constexpr float PW = 14;  // the little piano; the names are right of it, the key's lamps at the notes' edge
-  const SkColor ground = pic ? pageC(0xff15171e) : withAlpha(light ? SK_ColorWHITE : SK_ColorBLACK, 0.2f);
-  const SkColor ink = light ? th.lab : pageC(0xffdfe3ee), amber = light ? mix(kAmber, SK_ColorBLACK, 0.55f) : (SkColor)kAmber;
+  constexpr float PW = 11;  // the little piano; the names are right of it, the key's lamps at the notes' edge
+  const CalmKeys K = calmKeys(th, pic);
+  const SkColor ground = K.ground, ink = K.c, amber = K.root;
   c->save();
   c->clipRect(SkRect::MakeLTRB(0, RUL, KEYW, gb));
   c->drawRect(SkRect::MakeLTRB(0, RUL, KEYW, gb), fillP(ground));
@@ -319,14 +338,14 @@ void PrCanvas::drawKeys(SkCanvas* c, const Ctx& x, float gb) {
     const bool blk = blackKey(p), down = p == pressedKey || std::find(held.begin(), held.end(), p) != held.end();
     const bool in = pr::inScale(p, fR->root, mask), root = keyed && ((p - fR->root) % 12 + 12) % 12 == 0;
     const float line = rowH >= 4 ? 1 / m.ky : 0;
-    m.quad(0, PW, t, b - line, down ? th.accent : blk ? 0xff17181d : 0xffd9dce5, down ? th.accent : blk ? 0xff17181d : 0xffd9dce5, down ? th.accent : blk ? 0xff17181d : 0xffd9dce5,
-           down ? th.accent : blk ? 0xff17181d : 0xffd9dce5);
-    if (keyed && in) { const SkColor k = root ? amber : withAlpha(ink, 0.8f); m.quad(KEYW - 4, KEYW - 1, t + 1, std::max(t + 1.5f, b - 1), k, k, k, k); }
-    // every row says its name; rows too low for that leave it to the root (the C when there is no key)
-    if (rowH >= 8.5f || (rowH >= 3 && (keyed ? root : p % 12 == 0))) {
+    const SkColor face = down ? th.accent : blk ? K.black : K.white;
+    m.quad(0, PW, t, b - line, face, face, face, face);
+    if (keyed && in) { const SkColor k = root ? amber : K.lamp; m.quad(KEYW - 4, KEYW - 1, t + 1, std::max(t + 1.5f, b - 1), k, k, k, k); }
+    // the white keys and the key's own rows say their names; rows too low for that leave it to the root (the C without a key)
+    if ((rowH >= 8.5f && (!blk || (keyed && in))) || (rowH >= 3 && (keyed ? root : p % 12 == 0))) {
       const float fs = std::clamp(rowH - 1.5f, 8.f, 10.f);
       const std::string nm = pr::noteName(p);
-      say(c, x, nm, KEYW - 8 - widthOf(x, nm, fs, root ? 700 : 600), y + rowH / 2 + fs * 0.36f, fs, root ? 700 : 600, root ? amber : withAlpha(ink, keyed ? (in ? 1 : 0.42f) : blk ? 0.55f : 0.95f));
+      say(c, x, nm, KEYW - 8 - widthOf(x, nm, fs, 500), y + rowH / 2 + fs * 0.36f, fs, 500, root ? amber : withAlpha(p % 12 == 0 ? K.c : K.name, in ? 1 : 0.55f));
       ++keyNames;
     }
   }
@@ -363,10 +382,10 @@ void PrCanvas::drawRuler(SkCanvas* c, const Ctx& x) {
   const bool pic = fR->inClip, light = !pic && th.light;
   const float W = bounds().width();
   const SkRect rul = SkRect::MakeLTRB(KEYW, RUL0, W, RUL);
-  const SkColor ink = light ? th.lab : pageC(0xffdfe3ee), line = light ? SK_ColorBLACK : SK_ColorWHITE, amber = light ? mix(kAmber, SK_ColorBLACK, 0.8f) : (SkColor)kAmber;
+  const SkColor ink = calmKeys(th, pic).c, line = light ? SK_ColorBLACK : SK_ColorWHITE, amber = calmAmber(light);
   c->save();
   c->clipRect(rul);
-  c->drawRect(rul, fillP(pic ? withAlpha(pageC(0xff12141b), 0.62f) : withAlpha(light ? SK_ColorWHITE : SK_ColorBLACK, 0.2f)));
+  c->drawRect(rul, fillP(pic ? withAlpha(SK_ColorBLACK, th.light ? 0.08f : 0.27f) : light ? withAlpha(SK_ColorWHITE, 0.3f) : withAlpha(0xff0a0c12, 0.33f)));
   const song::SigMap flat, &sigs = fR->screen()->song() ? fR->screen()->song()->sigs : flat;
   const double b0 = beatAt(KEYW), b1 = beatAt(W), off = fR->songOff();
   const float foot = RUL - 5.5f;
@@ -410,8 +429,8 @@ void PrCanvas::drawRuler(SkCanvas* c, const Ctx& x) {
     if (r.right() > z) continue;  // no room for all of it
     fPills[i] = r;
     ++chordsDrawn;
-    c->drawRoundRect(r, r.height() / 2, r.height() / 2, fillP(withAlpha(amber, fR->chordSel == (int)i ? 0.32f : 0.16f)));
-    say(c, x, pr::chordName(k.r, k.q), r.left() + 6, r.centerY() + 3.6f, 10, 600, light ? th.ink : (SkColor)kOnInk);
+    c->drawRoundRect(r, r.height() / 2, r.height() / 2, fillP(withAlpha(amber, fR->chordSel == (int)i ? 0.3f : 0.13f)));
+    say(c, x, pr::chordName(k.r, k.q), r.left() + 6, r.centerY() + 3.6f, 10, 600, light ? th.ink : mix(amber, SK_ColorWHITE, 0.85f));
   }
   // the brace: what of the notes the clip plays. Bright while it goes round
   bool on = false;
@@ -543,7 +562,7 @@ void PrCanvas::drawOverview(SkCanvas* c, const Ctx& x) {
   if (lo <= hi) {
     const float room = r.height() - 5, st = room / std::max(8, hi - lo + 1), nh = std::max(1 / m.ky, std::min(2.f, st)), top = r.top() + 2.5f + (room - st * float(hi - lo + 1)) / 2;
     std::vector<SkColor> inks;
-    for (int i = 0; i < std::max(1, (int)fR->parts.size()); ++i) { const NoteInk Q = noteInk(x.th, light, i); inks.push_back(withAlpha(mix(Q.lamp, Q.body, 0.35f), 0.8f)); }
+    for (int i = 0; i < std::max(1, (int)fR->parts.size()); ++i) inks.push_back(withAlpha(noteInk(x.th, light, i).edge, 0.8f));
     for (int pass = 0; pass < 2; ++pass)
       for (size_t i = 0; i < fR->notes.size(); ++i) {
         const pr::Note& n = fR->notes[i];
@@ -560,7 +579,7 @@ void PrCanvas::drawOverview(SkCanvas* c, const Ctx& x) {
   m.quad(r.left(), f.left(), r.top(), r.bottom(), dim, dim, dim, dim);
   m.quad(f.right(), r.right(), r.top(), r.bottom(), dim, dim, dim, dim);
   m.draw(c);
-  const SkColor amber = light ? mix(kAmber, SK_ColorBLACK, 0.8f) : (SkColor)kAmber;
+  const SkColor amber = calmAmber(light);
   c->drawRoundRect(f.makeInset(0.5f, 0.5f), 3, 3, fillP(withAlpha(amber, 0.07f)));
   c->drawRoundRect(f.makeInset(0.5f, 0.5f), 3, 3, picStroke(withAlpha(amber, 0.9f), 1));
   for (float px : {f.left() + 1, f.right() - 3}) c->drawRoundRect(SkRect::MakeXYWH(px, f.centerY() - 3.5f, 2, 7), 1, 1, fillP(amber));  // its ends zoom

@@ -190,7 +190,7 @@ void PrCanvas::meshGlide(NoteMesh& m, const pr::Note& n, SkColor fill, SkColor e
       const float cx = std::clamp(x, l, q), my = (t + bt) / 2;
       et = lit(edge, lamp, std::min(1.f, lightAt(lamps, lampsN, cx, t, 0, -1, kReach) * 1.6f));
       eb = lit(edge, lamp, std::min(1.f, lightAt(lamps, lampsN, cx, bt, 0, 1, kReach) * 1.6f));
-      in = cap ? lit(edge, lamp, std::min(1.f, lightAt(lamps, lampsN, cx, my, x < (l + q) / 2 ? -1.f : 1.f, 0, kReach) * 1.6f)) : lit(fill, lamp, lightAt(lamps, lampsN, cx, my, 0, 0, kReach * 0.75f) * 0.75f);
+      in = cap ? lit(edge, lamp, std::min(1.f, lightAt(lamps, lampsN, cx, my, x < (l + q) / 2 ? -1.f : 1.f, 0, kReach) * 1.6f)) : lit(fill, lamp, lightAt(lamps, lampsN, cx, my, 0, 0, kReach * 0.75f) * kBodyLight);
     }
     const SkColor cs[8] = {SkColorSetA(et, 0), et, et, in, in, eb, eb, SkColorSetA(eb, 0)};
     for (int j = 0; j < 8; ++j) {

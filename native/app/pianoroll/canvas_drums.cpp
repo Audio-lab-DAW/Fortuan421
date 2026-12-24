@@ -7,6 +7,7 @@
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
 #include "pianoroll/glide.h"
+#include "pianoroll/note_calm.h"
 #include "pianoroll/pic_look.h"
 #include "pianoroll/piano_roll.h"
 
@@ -123,15 +124,15 @@ std::string PrCanvas::padHint(SkPoint p) const {
 
 // =====================================================================================================================
 // drawing
-void PrCanvas::drawPadRows(SkCanvas* c, float gb, SkColor line, bool dark) {
+void PrCanvas::drawPadRows(SkCanvas* c, float gb, SkColor line) {
+  const CalmGrid g = calmGrid(fR->inClip);
   const float W = bounds().width();
   for (size_t i = 0; i < fPadRows.size(); ++i) {
     const float y = RUL + (float)i * rowH - y0;
     if (y + rowH < RUL || y > gb) continue;
     if (fPadRows[i].closed) c->drawRect(SkRect::MakeLTRB(KEYW, y, W, y + rowH), fillP(withAlpha(line, 0.05f)));
-    else if (i % 2) c->drawRect(SkRect::MakeLTRB(KEYW, y, W, y + rowH), fillP(withAlpha(SK_ColorBLACK, dark ? 0.12f : 0.05f)));
     const bool last = i + 1 < fPadRows.size() && fPadRows[i + 1].group != fPadRows[i].group;
-    c->drawLine(KEYW, y + rowH - 0.5f, W, y + rowH - 0.5f, lineP(withAlpha(line, last ? 0.26f : 0.1f)));
+    c->drawLine(KEYW, y + rowH - 0.5f, W, y + rowH - 0.5f, lineP(withAlpha(line, last ? g.bar * 1.5f : g.row)));
   }
 }
 

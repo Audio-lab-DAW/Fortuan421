@@ -8,6 +8,7 @@
 #include "arrange/draw_util.h"
 #include "include/core/SkPath.h"
 #include "pianoroll/feel.h"
+#include "pianoroll/note_calm.h"
 #include "pianoroll/pic_look.h"
 #include "pianoroll/glide.h"
 #include "pianoroll/piano_roll.h"
@@ -204,14 +205,14 @@ void PrCanvas::drawVel(SkCanvas* c, const Ctx& x, bool bright) {
   const SkColor line = light ? SK_ColorBLACK : SK_ColorWHITE;
   c->save();
   c->clipRect(SkRect::MakeLTRB(KEYW, top, W, H));
-  c->drawRect(SkRect::MakeLTRB(KEYW, top, W, H), fillP(withAlpha(light && !fR->inClip ? SK_ColorWHITE : SK_ColorBLACK, 0.24f)));
+  c->drawRect(SkRect::MakeLTRB(KEYW, top, W, H), fillP(fR->inClip ? withAlpha(SK_ColorBLACK, light ? 0.06f : 0.15f) : light ? withAlpha(SK_ColorWHITE, 0.3f) : withAlpha(0xff0a0c12, 0.33f)));
   drawGrid(c, top, H, line, true);
   if (fR->laneKey == "ps") c->drawRect(SkRect::MakeLTRB(KEYW, std::round(laneY(0.5)), W, std::round(laneY(0.5)) + 1), fillP(withAlpha(line, 0.16f)));
   if (fR->noteLane()) drawVelBars(c, x, bright);
   else if (part <= 0) drawCc(c, x);
   drawLine(c, light);
   c->restore();
-  const SkColor ground = fR->inClip ? pageC(0xff15171e) : withAlpha(light ? SK_ColorWHITE : SK_ColorBLACK, 0.2f);
+  const SkColor ground = calmKeys(th, fR->inClip).ground;
   c->drawRect(SkRect::MakeLTRB(0, top, KEYW, H), fillP(ground));
   c->drawLine(0, top + 0.5f, W, top + 0.5f, lineP(withAlpha(line, 0.16f)));
   c->drawRect(SkRect::MakeXYWH(std::round(W / 2) - 14, top + 2, 28, 2), fillP(withAlpha(line, 0.22f)));  // the grip: drag to resize
@@ -221,9 +222,9 @@ void PrCanvas::drawVelBars(SkCanvas* c, const Ctx& x, bool bright) {
   const float W = bounds().width(), base = fR->laneKey == "ps" ? laneY(0.5) : bounds().height() - 5;
   const int look = fR->velView;
   const NoteInk K = noteInk(x.th, bright);
-  const SkColor ink = mix(K.lamp, K.body, 0.36f);  // clearly the clip's colour beside the white of the selected ones
+  const SkColor ink = K.flag;  // clearly the clip's colour beside the white of the selected ones
   std::vector<SkColor> inks;  // the window with several clips: each in its own
-  if (part < 0 && fR->several()) for (int i = 0; i < (int)fR->parts.size(); ++i) inks.push_back(mix(K.lamp, noteInk(x.th, bright, i).body, 0.36f));
+  if (part < 0 && fR->several()) for (int i = 0; i < (int)fR->parts.size(); ++i) inks.push_back(noteInk(x.th, bright, i).flag);
   const auto& N = fR->notes;
   struct Mark { int i; float x, w, y; double v; SkColor k; bool sel; };
   static thread_local std::vector<Mark> M;
