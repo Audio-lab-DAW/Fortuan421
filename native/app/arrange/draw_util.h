@@ -12,7 +12,7 @@ namespace fn::ui {
 inline SkPaint fillP(SkColor c) { SkPaint p; p.setColor(c); p.setAntiAlias(true); return p; }
 // an automation line: always one device pixel, no halo. Its level parts and its steps go on whole pixels, or they would be
 // smeared over two; slopes and bends stay as they are. The path holds straight pieces only.
-inline void hairPath(SkCanvas* c, const SkPath& p, SkColor col) {
+inline void hairPath(SkCanvas* c, const SkPath& p, SkColor col, int px = 1) {  // px: its width in device pixels
   static thread_local std::vector<SkPoint> was, to;
   was.resize((size_t)p.countPoints());
   if (was.size() < 2) return;
@@ -20,15 +20,16 @@ inline void hairPath(SkCanvas* c, const SkPath& p, SkColor col) {
   to = was;
   const SkMatrix m = c->getLocalToDeviceAs3x3();
   const float kx = m.getScaleX(), ky = m.getScaleY(), tx = m.getTranslateX(), ty = m.getTranslateY();
+  const float mid = px % 2 ? 0.5f : 0.f;  // an even width lies on a pixel edge
   if (kx > 0 && ky > 0)
     for (size_t i = 0; i + 1 < was.size(); ++i) {
-      if (std::fabs(was[i].fY - was[i + 1].fY) * ky < 0.01f) to[i].fY = to[i + 1].fY = (std::floor(was[i].fY * ky + ty) + 0.5f - ty) / ky;
-      if (std::fabs(was[i].fX - was[i + 1].fX) * kx < 0.01f) to[i].fX = to[i + 1].fX = (std::floor(was[i].fX * kx + tx) + 0.5f - tx) / kx;
+      if (std::fabs(was[i].fY - was[i + 1].fY) * ky < 0.01f) to[i].fY = to[i + 1].fY = (std::floor(was[i].fY * ky + ty) + mid - ty) / ky;
+      if (std::fabs(was[i].fX - was[i + 1].fX) * kx < 0.01f) to[i].fX = to[i + 1].fX = (std::floor(was[i].fX * kx + tx) + mid - tx) / kx;
     }
   SkPaint q;
   q.setColor(col);
   q.setStroke(true);
-  q.setStrokeWidth(0);
+  q.setStrokeWidth(px > 1 && kx > 0 ? px / kx : 0);
   q.setAntiAlias(true);
   c->drawPath(SkPath::Polygon({to.data(), to.size()}, false), q);
 }
