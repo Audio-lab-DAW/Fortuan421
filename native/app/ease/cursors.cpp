@@ -139,7 +139,7 @@ Cursor ArrHeaders::cursorAt(SkPoint p, uint32_t) const {
 Cursor ArrRuler::cursorAt(SkPoint, uint32_t) const { return fLoopDraw ? Cursor::SizeH : Cursor::Point; }
 
 Cursor ArrCorner::cursorAt(SkPoint p, uint32_t) const {
-  for (const SkRect& r : {button(0), button(1), controls()}) if (r.contains(p.x(), p.y())) return Cursor::Point;
+  for (const SkRect& r : {button(0), button(1), button(2)}) if (r.contains(p.x(), p.y())) return Cursor::Point;
   return Cursor::None;
 }
 

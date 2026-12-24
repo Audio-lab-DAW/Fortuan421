@@ -229,7 +229,7 @@ std::string ArrCorner::hintAt(SkPoint p) const {
   if (in(button(0).makeOutset(2, 2))) return "The selected track is taller than the others";
   if (in(button(1).makeOutset(2, 2))) return "All tracks small, or back";
   if (in(button(2).makeOutset(2, 2))) return "Show the song's sections";
-  return in(controls()) ? "What every track header shows · Right-click: quick switches" : "";
+  return {};
 }
 
 std::string ArrRuler::hintAt(SkPoint p) const {

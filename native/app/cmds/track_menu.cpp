@@ -483,6 +483,15 @@ struct Menu {
     return v;
   }
 
+  // the way to the Track controls window (Ilja, 24 Dec 2026: no button over the tracks), low in the menu, over Archive and Delete
+  void customise(std::vector<MenuItem>& v) const {
+    v.push_back(item("Customise track controls…", [m = *this] {
+      m.A()->hdrPerTrack = false;
+      if (!m.A()->hdrWindow()) m.A()->toggleHdrWindow();
+    }, "All tracks at once; the switch at the top of the window is for one track only"));
+    v.push_back({"-"});
+  }
+
   ui::ArrangeScreen::TrackMenu several(const std::vector<int>& ts, int ti, double beat, SkPoint where) const {
     ui::ArrangeScreen::TrackMenu r;
     r.several = true;
@@ -513,6 +522,7 @@ struct Menu {
     r.top.push_back(item("Group the " + std::to_string(ts.size()) + " selected tracks", [m = *this] { m.ap->frame().cmds.run("track.group"); }, "", "=track.group"));
     r.top.push_back(item("Only " + t.name + "…", on(t.id, [m = *this, where, beat](int t) { m.A()->trackMenu(t, where, beat, true); }), "The menu for this track alone"));
     r.top.push_back(item("Clear the selection", [m = *this] { m.A()->setTrackSel({}); }));
+    customise(r.end);
     r.end.push_back(item("Archive " + n, [m = *this, ids] {
       const int k = m.each(ids, "Archive tracks", [&](int t) { return m.S()->archiveTrack(t); });
       if (k) m.ap->ui().notify("The tracks are archived. Bring them back with the Archive button at the top.", 1);
@@ -531,10 +541,6 @@ struct Menu {
     const bool ret = t.kind == "return", inst = !t.group && !ret && t.kind != "audio";
     std::vector<MenuItem>& v = r.top;
     v.push_back(head(t.name + (t.group ? " · group" : ret ? " · return track" : inst ? " · instrument track" : " · audio track")));
-    v.push_back(item("Customise track controls…", [m = *this] {
-      m.A()->hdrPerTrack = false;
-      if (!m.A()->hdrWindow()) m.A()->toggleHdrWindow();
-    }, "All tracks at once; the switch at the top of the window is for one track only"));
     v.push_back(item("Rename…", on(id, [m = *this](int t) { m.rename(t); })));
     MenuItem sw;
     sw.label = "Colour";
@@ -608,6 +614,7 @@ struct Menu {
       un.danger = true;
       v.push_back(un);
     }
+    customise(r.end);
     r.end.push_back(item(t.group ? "Archive group (with its tracks)" : "Archive track", on(id, [m = *this](int t) {
       if (!m.S()->archiveTrack(t)) return;
       m.A()->edited(true);

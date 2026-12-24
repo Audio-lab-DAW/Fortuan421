@@ -6,7 +6,7 @@
 47 arrange/analyser.cpp
 4 arrange/arrange.cpp
 5 arrange/arrange.h
-17 arrange/arrange_edit.cpp
+15 arrange/arrange_edit.cpp
 1 arrange/audio_bar.cpp
 1 arrange/auto_editor.cpp
 3 arrange/bar_buttons.cpp
@@ -69,7 +69,7 @@
 1 devices/browser_list.h
 1 devices/catalog.cpp
 1 devices/catalog.h
-4 devices/dock.cpp
+3 devices/dock.cpp
 16 devices/drum_pads.cpp
 1 devices/duck.h
 3 devices/emblems.cpp

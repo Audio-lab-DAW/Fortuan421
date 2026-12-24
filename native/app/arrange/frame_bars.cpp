@@ -1256,7 +1256,7 @@ class FloatTools : public View {
 }  // namespace
 
 // Over the arrangement (Ilja, 23 Dec 2026). On the left, scrolling with the tracks and going over the time ruler: Arrange / Clips /
-// Live, which stand over the ruler from the start, and Controls and the archive on top of the first track. Always in reach at the
+// Live, which stand over the ruler from the start, and the header buttons and the archive on top of the first track. Always in reach at the
 // right end, under the ruler, while the tracks scroll beneath them: Grid, Overlap, the two tools and Follow. The view switch is a
 // layer of its own over all three views, so it stands in the same place in each.
 void ArrangeScreen::buildFloats() {

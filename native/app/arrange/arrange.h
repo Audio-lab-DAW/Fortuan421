@@ -463,7 +463,6 @@ class ArrangeScreen : public View, public ClipsHost {
   // play position), `single` = this track alone although several are selected. emptyMenu: under the last track
   void trackMenu(int track, SkPoint at, double beat = -1, bool single = false);
   void emptyMenu(SkPoint at);
-  void controlsMenu(SkPoint at);                       // which parts every track header shows
   struct TrackMenu { std::vector<MenuItem> top, end; bool several = false; };
   std::function<TrackMenu(int track, double beat, bool single, SkPoint at)> trackMenuFill;
   std::function<std::vector<MenuItem>()> emptyMenuFill;
@@ -762,7 +761,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void(const std::string& id)> onCommand;  // task WLP2: runs an app command (the + Audio / + Instrument buttons)
   bool collapsed = false;                           // task WLP2: every row thin (the corner's collapse button)
   void setCollapsed(bool on);
-  // task WLP: what the track headers show (the corner's Controls menu; prefs arrange.hdr.*)
+  // task WLP: what the track headers show (the commands hdr.*; prefs arrange.hdr.*)
   enum Hdr { HdrPicture, HdrVolume, HdrPan, HdrButtons, HdrCount };
   bool hdrShow[HdrCount] = {true, true, true, true};
   void setHdr(int part, bool on);
@@ -1738,15 +1737,14 @@ class ArrHeaders : public View {
 // task WLP2: the corner over the headers (the web's .cap): auto track zoom and collapse-all buttons
 class ArrCorner : public View {
  public:
-  explicit ArrCorner(ArrangeScreen* s) : fS(s) { width(168); height(24); }
+  explicit ArrCorner(ArrangeScreen* s) : fS(s) { width(86); height(24); }
   bool hitSelf(SkPoint p) const override;  // beside the buttons: what is behind them
   void covers(std::vector<SkRRect>& out) const override;
   void paint(SkCanvas* c, const Ctx& x) override;
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
   std::string hintAt(SkPoint p) const override;              // ease/hints.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
-  SkRect button(int which) const { return SkRect::MakeXYWH(82 + which * 28.f, 2, 26, 20); }  // 0 auto zoom, 1 collapse, 2 sections
-  SkRect controls() const { return SkRect::MakeXYWH(0, 2, 76, 20); }  // which parts the headers show
+  SkRect button(int which) const { return SkRect::MakeXYWH(which * 28.f, 2, 26, 20); }  // 0 auto zoom, 1 collapse, 2 sections
 
  private:
   ArrangeScreen* fS;

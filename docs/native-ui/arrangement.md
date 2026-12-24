@@ -292,11 +292,11 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
     `card()`); between them `hitSelf` is false. The timeline, the ruler and the rows over the tracks go on behind the headers:
     `area()` reaches sideways too (`View::setUnder(h, left, right)`), x < 0 lies behind them. A clip rectangle wholly under a header
     is not painted (`ArrHeaders::hides`), so levels and buttons cost what they did.
-  - `ArrangeScreen::kBand` lies over the first track, inside the scrolled content: `buildFloats()` puts Controls, the header buttons
+  - `ArrangeScreen::kBand` lies over the first track, inside the scrolled content: `buildFloats()` puts the header buttons
     and the archive there on the left (`fHeadTools`), and at the right end Grid, Overlap, the two mouse tools and Follow (`fTools`).
     Those at the right end stay under the ruler, always in reach, and the tracks scroll beneath them. Use `rowTop()`, never 0, for
     the first row.
-  - The time ruler lies behind the left column (Ilja, 23 Dec 2026, evening): scrolled up, the track headers and Controls go over the
+  - The time ruler lies behind the left column (Ilja, 23 Dec 2026, evening): scrolled up, the track headers and their buttons go over the
     ruler and the rows under it, up to the top bar (the `over` of `View::setUnder`, set in `setFoot`; in Live they end under its bar).
     So y < 0 in `ArrHeaders` is in view: use `area().top()`, never 0. Over the clips the ruler stays.
   - Arrange / Clips / Live float over the ruler's left end, in the same place in the window in all three views (`fModeTools`, a layer
@@ -448,7 +448,8 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
 
 ## Track controls (task RST-A)
 
-The window behind the Controls button over the track headers (`arrange/hdr_window.*`), as in the web app's `#hczEd`. The model is
+The window behind "Customise track controls…" in a track's right-click menu, low down over Archive and Delete (Ilja, 24 Dec 2026:
+no Controls button over the tracks any more) (`arrange/hdr_window.*`), as in the web app's `#hczEd`. The model is
 `arrange/hdr_layout.*` and draws nothing per frame.
 
 - Every part of a header sits on a grid of 10 x 5 squares; the colour strip snaps to a side. A part dropped on others moves them out
@@ -460,12 +461,12 @@ The window behind the Controls button over the track headers (`arrange/hdr_windo
   layout (`ArrangeScreen::hdrReset`; a track's own moves and the Custom layout stay).
 - In the starting look a track too low for its three lines uses `ArrHeaders::thin(track)` (22 Dec 2026): one line (24 to 31 points) with
   name, volume, Mute, Solo, record; two lines (from 32) also with pan, input monitor, devices and lanes; from 46 also the picture. Read and
-  Write need a tall track. What Controls hides stays hidden, and a deep group indent drops the least used part first. `buttonRect`,
+  Write need a tall track. What the layout hides stays hidden, and a deep group indent drops the least used part first. `buttonRect`,
   `volRect`, `panRect`, `iconRect` and `nameRect` follow it, `paintThin` draws it with `drawHdrPart`. A layout of one's own or a Compact
   layout wins.
 - A track shows the rows that fit. Under 69 points it uses the small set, and the Compact layout if there is one.
-- Shared layouts are the setting `arrange.hdr.layout`. The four switches `arrange.hdr.*` follow the normal one. A right-click on Controls
-  opens these switches.
+- Shared layouts are the setting `arrange.hdr.layout`. The four switches `arrange.hdr.*` follow the normal one. They are in the command
+  search only.
 - Per track keeps only the difference from the shared layout in the song, `track.hczd = {norm, cmp}`, one undo step per change.
 - A new header button needs an entry in `HdrPart` and `kInfo`, a picture in `drawHdrPart`, a state in `ArrangeScreen::hdrState` and an
   action in `cmds/track_menu.cpp` (`headerPart`).
