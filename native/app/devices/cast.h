@@ -104,5 +104,7 @@ fm::Value repoint(const fm::Value& inst, long long from, long long to);  // null
 // changed or taken out once it was released, and an edit makes the song's own copy
 const fm::Value& builtIns();                                    // the recorded ones, then the blends of them (with "mix")
 fm::Value builtIn(long long number);                            // null: there is none
+struct Shelf { std::string name; std::vector<std::pair<long long, std::string>> sounds; };  // number and name
+const std::vector<Shelf>& shelves();                            // the same by kind (their "group"), as the menus list them
 
 }  // namespace fn::dev::cast

@@ -2048,16 +2048,17 @@ void DevicePanel::castMenu(const ChoiceDef* ch, SkPoint at) {
     }
   if (fHost && fHost->castAsk) {
     auto ask = [this, osc](std::string what) { return [this, osc, what = std::move(what)] { if (fHost && fHost->castAsk) fHost->castAsk(fS, osc, what); }; };
-    ui::MenuItem own{"From Fortuan", {}};  // the app's own, the blends of them under a line
-    bool blends = false;
-    for (size_t i = 0; i < cast::builtIns().size(); ++i) {
-      const fm::Value r = cast::builtIns().at(i);
-      const std::string n = std::to_string((long long)r.get("k").num());
-      if (r.get("mix").isObj() && !blends) { blends = true; own.kids.push_back({"-"}); }
-      ui::MenuItem m{std::string(r.get("name").str()), ask("own:" + n)};
-      m.check = true;
-      m.checked = fS.s[ch->k] == n;
-      own.kids.push_back(std::move(m));
+    ui::MenuItem own{"From Fortuan", {}};  // the app's own, by kind
+    for (const cast::Shelf& shelf : cast::shelves()) {
+      ui::MenuItem kind{shelf.name, {}};
+      for (const auto& [k, name] : shelf.sounds) {
+        const std::string n = std::to_string(k);
+        ui::MenuItem m{name, ask("own:" + n)};
+        m.check = true;
+        m.checked = fS.s[ch->k] == n;
+        kind.kids.push_back(std::move(m));
+      }
+      own.kids.push_back(std::move(kind));
     }
     items.push_back(std::move(own));
     ui::MenuItem from{"From a sound\xE2\x80\xA6", {}};

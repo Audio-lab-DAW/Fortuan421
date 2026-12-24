@@ -773,14 +773,15 @@ class BlendSheet : public CastSheet {
       m.push_back(std::move(q));
     }
     ui::MenuItem own{"From Fortuan", {}};
-    for (size_t k = 0; k < cast::builtIns().size(); ++k) {
-      const Value r = cast::builtIns().at(k);
-      const long long n = (long long)r.get("k").num();
-      if (k && r.get("mix").isObj() && !cast::builtIns().at(k - 1).get("mix").isObj()) own.kids.push_back({"-"});
-      ui::MenuItem q{std::string(r.get("name").str()), [this, i, n] { choose(i, n); }};
-      q.check = true;
-      q.checked = n == fSide[i].number;
-      own.kids.push_back(std::move(q));
+    for (const cast::Shelf& shelf : cast::shelves()) {
+      ui::MenuItem kind{shelf.name, {}};
+      for (const auto& [k, name] : shelf.sounds) {
+        ui::MenuItem q{name, [this, i, n = k] { choose(i, n); }};
+        q.check = true;
+        q.checked = k == fSide[i].number;
+        kind.kids.push_back(std::move(q));
+      }
+      own.kids.push_back(std::move(kind));
     }
     m.push_back(std::move(own));
     ui::MenuItem from{"From a sound\xE2\x80\xA6", {}};
