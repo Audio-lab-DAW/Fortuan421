@@ -16,7 +16,6 @@
 namespace fn::timing {
 using fm::Value;
 using rest::drawText;
-using rest::songOf;
 using ui::Ctx;
 using ui::Label;
 using ui::View;
@@ -29,7 +28,7 @@ bool reversed(const Value& c) { const Value v = c.get("cd").get("rev"); return v
 
 class Lineup : public rest::Sheet {
  public:
-  Lineup(AppCore& app, std::vector<std::string> ids, const std::string& lead) : Sheet("Line up with the lead", kW + 28), fApp(app), fIds(std::move(ids)), fLead(lead) {
+  Lineup(ui::ArrangeScreen* a, std::vector<std::string> ids, const std::string& lead, Hooks h) : Sheet("Line up with the lead", kW + 28), fScreen(a), fHooks(std::move(h)), fIds(std::move(ids)), fLead(lead) {
     View* top = body->add<View>();
     top->row().alignItems(1).gap(10);
     fPick = top->add<Pick>("Lead", [this] { return leads(); }, fLead, [this](const std::string& k) { again(k); });
@@ -63,11 +62,11 @@ class Lineup : public rest::Sheet {
     fGo->setOn(true);
     fGo->setEnabled(false);
   }
-  ~Lineup() override { if (fPlay > 0) if (ui::ArrangeScreen* A = fApp.arrangement()) A->engine().previewStop(); }
+  ~Lineup() override { if (fPlay > 0 && ui::View::alive(fScreen)) fScreen->engine().previewStop(); }
   std::string describe() const override { return "Line up with the lead"; }
 
   bool load() {
-    song::Song* S = songOf(fApp);
+    song::Song* S = songIn(fScreen);
     if (!S) return false;
     fSecond.clear();
     fList.clear();
@@ -79,7 +78,7 @@ class Lineup : public rest::Sheet {
       Part p;
       int t, c;
       if (!S->findClip(id, t, c)) continue;
-      if (!partOf(fApp, id, p)) { fApp.ui().notify("This clip's audio is not loaded", 2); return false; }
+      if (!partOf(*S, id, p)) { say(fHooks, "This clip's audio is not loaded", 2); return false; }
       own.insert(id);
       fTrack = S->tracks[(size_t)t].id;
       fColor2 = S->tracks[(size_t)t].color;
@@ -105,7 +104,7 @@ class Lineup : public rest::Sheet {
       Part p;
       if (k.midi || k.mute || own.count(k.id) || S->tempo.secOf(k.start) > fZ || S->tempo.secOf(k.start + k.len) < fA) continue;
       if (reversed(S->clipValue(k.id))) continue;
-      if (partOf(fApp, k.id, p)) fLeads.push_back(std::move(p));
+      if (partOf(*S, k.id, p)) fLeads.push_back(std::move(p));
     }
     fShown = 0;  // the words where they are now
     fGo->setEnabled(false);
@@ -114,7 +113,7 @@ class Lineup : public rest::Sheet {
     note->setText("");
     ui::View* me = this;
     const int gen = ++fGen;
-    rest::background(fApp, [this, me, gen, L = fLeads, R = fSecond, a = fA, z = fZ]() -> std::function<void()> {
+    work(fHooks, [this, me, gen, L = fLeads, R = fSecond, a = fA, z = fZ]() -> std::function<void()> {
       struct Heard { Wave w1, w2; std::vector<Pull> pulls; };
       auto H = std::make_shared<Heard>();
       H->pulls = lineUp(framesIn(L, a, z), framesIn(R, a, z), kReach);
@@ -134,7 +133,7 @@ class Lineup : public rest::Sheet {
   float X(double t) const { return (float)((t - fV0) / (fV1 - fV0) * kW); }
   Pick::Items leads() const {
     Pick::Items o;
-    song::Song* S = songOf(fApp);
+    song::Song* S = songIn(fScreen);
     if (!S) return o;
     for (const song::Track& t : S->tracks) {
       if (t.id == fTrack || (fTrack.empty() && !fIds.empty() && std::any_of(t.clips.begin(), t.clips.end(), [&](const song::Clip& c) { return c.id == fIds[0]; }))) continue;
@@ -144,10 +143,10 @@ class Lineup : public rest::Sheet {
   }
   void again(const std::string& lead) {
     if (applied()) {  // another lead: from the clip as it was before
-      song::Song* S = songOf(fApp);
+      song::Song* S = songIn(fScreen);
       S->amendNext();
       S->lineUpClips(fList, 0);
-      fApp.arrangement()->edited();
+      fScreen->edited();
       fSteps = 0;
     }
     fLead = lead;
@@ -181,17 +180,17 @@ class Lineup : public rest::Sheet {
   }
   // what this window wrote is the song's newest step and nobody changed it since
   bool applied() const {
-    song::Song* S = songOf(fApp);
+    song::Song* S = songIn(fScreen);
     return S && fSteps && S->history().undoSteps().size() == fSteps && S->undoLabel() == "Line up with the lead" && same();
   }
   bool same() const {
-    song::Song* S = songOf(fApp);
+    song::Song* S = songIn(fScreen);
     for (size_t i = 0; S && i < fList.size(); ++i) if (!fm::equal(S->clipValue(fList[i].id), fNow[i])) return false;
     return S != nullptr;
   }
   void go() {
     if (!applied()) {
-      song::Song* S = songOf(fApp);
+      song::Song* S = songIn(fScreen);
       bool before = S != nullptr;
       for (const auto& u : fList) before = before && fm::equal(S->clipValue(u.id), u.was);
       if (!before) {  // changed meanwhile: what is shown here is not in the song any more
@@ -205,13 +204,13 @@ class Lineup : public rest::Sheet {
     write();
   }
   void write() {
-    song::Song* S = songOf(fApp);
+    song::Song* S = songIn(fScreen);
     const bool amend = applied();
     if (amend) S->amendNext();
     if (!S->lineUpClips(fList, fAmount)) { S->amendNext(false); if (!amend) note->setText("They are together already."); return; }
     fSteps = S->history().undoSteps().size();
     for (size_t i = 0; i < fList.size(); ++i) fNow[i] = S->clipValue(fList[i].id);
-    fApp.arrangement()->edited();
+    fScreen->edited();
     fShown = fAmount;
     note->setText("Lined up. How tight changes it further; Undo brings the clip back as it was.");
     fPic->invalidate();
@@ -284,7 +283,7 @@ class Lineup : public rest::Sheet {
 
   void stopped() { if (fPlay > 0) { fPlay = 0; fListen->setText("▶ Both"); } }
   void listen() {
-    song::Engine& en = fApp.arrangement()->engine();
+    song::Engine& en = fScreen->engine();
     en.previewStop();
     if (fPlay > 0) { stopped(); return; }
     fPlayA = fV0;
@@ -301,7 +300,7 @@ class Lineup : public rest::Sheet {
     };
     one(fLeads, L);
     std::vector<Part> now;
-    for (const Part& q : fSecond) { Part p; if (partOf(fApp, q.id, p)) now.push_back(std::move(p)); }
+    if (song::Song* S = songIn(fScreen)) for (const Part& q : fSecond) { Part p; if (partOf(*S, q.id, p)) now.push_back(std::move(p)); }
     one(now, R);
     en.preview(L, R, sr);
     fPlay = seconds();
@@ -309,7 +308,8 @@ class Lineup : public rest::Sheet {
     fPic->play();
   }
 
-  AppCore& fApp;
+  ui::ArrangeScreen* fScreen;
+  Hooks fHooks;
   std::vector<std::string> fIds;
   std::string fLead, fTrack, fName1, fName2;
   std::vector<Part> fLeads, fSecond;
@@ -329,22 +329,22 @@ class Lineup : public rest::Sheet {
 };
 }  // namespace
 
-void openLineUp(AppCore& app, const std::string& id) {
-  song::Song* S = songOf(app);
+std::unique_ptr<rest::Sheet> lineUpWindow(ui::ArrangeScreen* a, const std::string& id, Hooks h) {
+  song::Song* S = songIn(a);
   int t, c;
-  if (!S || !S->findClip(id, t, c)) return;
+  if (!S || !S->findClip(id, t, c)) return nullptr;
   const song::Track& T = S->tracks[(size_t)t];
   const song::Clip& k = T.clips[(size_t)c];
-  if (k.midi) { app.ui().notify("Line up works on audio clips", 2); return; }
+  if (k.midi) { say(h, "Line up works on audio clips", 2); return nullptr; }
   // the clips that move: this one, its repeats, and what else is picked on its track. The lead: another picked clip's track
   std::vector<std::string> ids = S->chainOf(id);
   std::set<std::string> in(ids.begin(), ids.end());
   int lead = -1;
-  for (const std::string& s : app.arrangement()->selected()) {
-    int a, b;
-    if (!S->findClip(s, a, b) || S->tracks[(size_t)a].clips[(size_t)b].midi) continue;
-    if (a == t) { if (in.insert(s).second) ids.push_back(s); }
-    else if (lead < 0 || a < lead) lead = a;
+  for (const std::string& s : a->selected()) {
+    int i, k2;
+    if (!S->findClip(s, i, k2) || S->tracks[(size_t)i].clips[(size_t)k2].midi) continue;
+    if (i == t) { if (in.insert(s).second) ids.push_back(s); }
+    else if (lead < 0 || i < lead) lead = i;
   }
   auto plays = [&](int i) {
     for (const song::Clip& q : S->tracks[(size_t)i].clips) if (!q.midi && !q.mute && q.start < k.start + k.len - 1e-6 && q.start + q.len > k.start + 1e-6) return true;
@@ -355,18 +355,30 @@ void openLineUp(AppCore& app, const std::string& id) {
     if (t - d >= 0 && plays(t - d)) lead = t - d;
     else if (t + d < n && plays(t + d)) lead = t + d;
   }
-  if (lead < 0) { app.ui().notify("No other audio plays at this moment: put the lead on a track of its own", 2); return; }
-  for (const std::string& s : ids) if (reversed(S->clipValue(s))) { app.ui().notify("Turn Reverse off first: the words are matched in the recording as it was sung or played", 2); return; }
-  auto w = std::make_unique<Lineup>(app, ids, S->tracks[(size_t)lead].id);
-  Lineup* p = w.get();
-  rest::openSheet(app, "lineUp", std::move(w));
-  if (!p->load()) p->close();
+  if (lead < 0) { say(h, "No other audio plays at this moment: put the lead on a track of its own", 2); return nullptr; }
+  for (const std::string& s : ids) if (reversed(S->clipValue(s))) { say(h, "Turn Reverse off first: the words are matched in the recording as it was sung or played", 2); return nullptr; }
+  auto w = std::make_unique<Lineup>(a, ids, S->tracks[(size_t)lead].id, std::move(h));
+  if (!w->load()) return nullptr;
+  return w;
+}
+
+namespace {
+Hooks hooksOf(AppCore& app) {
+  AppCore* ap = &app;
+  return {[ap](const std::string& text, int kind) { ap->ui().notify(text, kind); }, [ap](std::function<std::function<void()>()> w) { rest::background(*ap, std::move(w)); }};
+}
+}  // namespace
+void openFollow(AppCore& app, const std::string& id) {
+  if (auto w = followWindow(app.arrangement(), id, hooksOf(app))) rest::openSheet(app, "tempoFollow", std::move(w));
+}
+void openLineUp(AppCore& app, const std::string& id) {
+  if (auto w = lineUpWindow(app.arrangement(), id, hooksOf(app))) rest::openSheet(app, "lineUp", std::move(w));
 }
 
 void install(AppCore& app, rest::Reg& C) {
   AppCore* ap = &app;
   auto one = [ap](bool audio) -> std::string {  // the picked clip the command means
-    song::Song* S = songOf(*ap);
+    song::Song* S = rest::songOf(*ap);
     if (!S) { rest::needSong(*ap); return ""; }
     std::string best;
     int low = -1;

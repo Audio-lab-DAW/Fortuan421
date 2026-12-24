@@ -9,6 +9,7 @@ Numbers 39 and 40 of the advanced gestures. Both are in the clip's right-click m
 | `timing/lineup.*` | which moment of a second voice is which moment of the lead. Pure logic |
 | `timing/frames.*` | a sound as 5 ms frames of band levels, for both |
 | `timing/timing_util.*` | a clip's sound where it plays in the song, the picture view, the choice button |
+| `timing/windows.h` | both windows made from an arrangement screen alone, without the app around it (for the Tips) |
 | `timing/follow_window.cpp`, `timing/lineup_window.cpp` | the two windows; the second one also adds the commands |
 | `song/tempo_follow.cpp` | the edits: `followPlan`, `followClip`, `lineUpClips` |
 | `tools/native-app/timing_eval.cpp` | a bench with made-up players and singers |
@@ -33,6 +34,7 @@ Numbers 39 and 40 of the advanced gestures. Both are in the clip's right-click m
   Spectrum shapes are scaled with it).
 - A staying clip is on its own afterwards: no longer a linked copy, warped together or part of a chain of repeats.
 - One undo step.
+- A recording trimmed to its first hit starts with a beat; a clip cut out of a sound that goes on does not.
 
 ## Line up with the lead
 

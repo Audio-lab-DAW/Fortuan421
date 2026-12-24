@@ -2325,7 +2325,7 @@ int main(int argc, char** argv) {
     if (only.empty() || only == "ranges") testRanges(R);
     if (only.empty() || only == "versions") testVersions(R);
     if (only.empty() || only == "slices") testLongSlices(R);
-    if (only.empty() || only == "timing") { testFollow(R); testLineUp(R); }
+    if (only.empty() || only == "timing") { testFollow(R); testLineUp(R); testTimingAlone(R); }
     if (only == "join") testJoin(R);
     else if (only == "warp") { testWarpTools(R); testWarpLive(R); }
     else if (only != "generate" && only != "slices" && only != "stretch" && only != "slip" && only != "ranges" && only != "versions" && only != "timing") testDock(R);
