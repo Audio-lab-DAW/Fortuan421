@@ -390,7 +390,8 @@ class ThalEngine : public Engine {
     return !out.empty();
   }
   void measureReset(const std::string& id) override {
-    { std::lock_guard<std::mutex> g(fM); fMeasured.clear(); }
+    { std::lock_guard<std::mutex> g(fM);
+      fMeasured.erase(std::remove_if(fMeasured.begin(), fMeasured.end(), [&](const DeviceMeasure& m) { return id == "*" || m.id == id; }), fMeasured.end()); }
     post([id] { thal::command("{\"cmd\":\"tap\",\"id\":\"" + esc(id) + "\"}"); });
   }
   void watch(const std::vector<std::string>& ids) override {
