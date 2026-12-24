@@ -517,10 +517,10 @@ void ArrangeScreen::glueSelection() {
 }
 void ArrangeScreen::copySelection(bool cut) {
   if (rangeCopy(cut)) { fTimeline->hand().dropClipboard(); return; }
-  if (fSong && fTimeline->hand().copyDots()) { fRangeClip.reset(); if (cut) fTimeline->hand().deleteSelected(); return; }
+  if (fSong && fTimeline->hand().copyDots()) { fRangeClip.clear(); if (cut) fTimeline->hand().deleteSelected(); return; }
   if (!fSong || sel.empty()) return;
   fTimeline->hand().dropClipboard();  // Paste pastes what was copied last
-  fRangeClip.reset();
+  fRangeClip.clear();
   double first;
   int ft;
   fClipboard = fSong->copyClips(selected(), first, ft);
@@ -1119,7 +1119,12 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     if (e.button == 2) { fG = G::Pan; handDown(p); return true; }  // the middle button grabs the arrangement anywhere
     if (fS->range.on() && rangeDown(e, p)) return true;  // task W1-C
     if (e.button == 0 && (fMasterEdge = fS->masterEdge(p.y()))) { fS->masterDrag(0, fMasterEdge, p.y()); return true; }
-    if (fS->tool == ArrangeScreen::Tool::Marquee && e.button == 0) { fS->select({}, false); fG = G::Range; return true; }
+    if (fS->tool == ArrangeScreen::Tool::Marquee && e.button == 0) {
+      fRangeAdd = (e.mods & kShift) && fS->addRange();  // Shift: one more beside the ranges there are
+      fS->select({}, false);
+      fG = G::Range;
+      return true;
+    }
     ArrHit h = hitAt(p);
     // while the note editor is open inside a clip, Shift-click on another clip (notes or sound) shows it behind the notes
     fPick.clear();
@@ -1385,8 +1390,8 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     if (fG == G::RightPress) fRight = true;
     if (fRight && (fG == G::RightPress || fG == G::Marquee || fG == G::Range)) {  // the right drag: the key decides, live
       const bool rg = e.mods & (kCtrl | kPrimary | kShift | kAlt);
-      if (rg && fG != G::Range) { invalidate(fBox.makeOutset(2, 2)); fBox = SkRect::MakeEmpty(); fS->select({}, false); fG = G::Range; }
-      if (!rg && fG == G::Range) { fS->setRange({}); fG = G::Marquee; }
+      if (rg && fG != G::Range) { invalidate(fBox.makeOutset(2, 2)); fBox = SkRect::MakeEmpty(); fS->select({}, false); fG = G::Range; fRangeAdd = (e.mods & kShift) && fS->addRange(); if (!fRangeAdd) fS->setRange({}); }
+      if (!rg && fG == G::Range) { if (std::exchange(fRangeAdd, false)) fS->dropRange(); else fS->setRange({}); fG = G::Marquee; }
     }
     if (fG == G::Range) { drawRange(p, e.mods); return true; }
     switch (fG) {
@@ -1604,7 +1609,9 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
       }
     }
     if (g == G::Range) {  // a click with the Range tool: no range
-      if (!fMoved) fS->setRange({});
+      const bool added = std::exchange(fRangeAdd, false);
+      if (added && (!fMoved || !fS->range.on() || fS->rangeNarrow())) fS->dropRange();  // nothing drawn: the others stay as they were
+      else if (!fMoved) fS->setRange({});
       else if (fS->rangeNarrow()) fS->rangeCut();  // drawn straight down: a cutting line
       return true;
     }

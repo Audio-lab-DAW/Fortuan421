@@ -3,6 +3,7 @@
 // Drawn with the timeline from what updateRows' song holds; the rows are read again only when the track's takes change.
 #include <algorithm>
 #include <cmath>
+#include <set>
 
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
@@ -58,6 +59,57 @@ bool ArrangeScreen::useTake(int ti, int k, double beat, double a, double b) {
   const std::string set = r->set;
   if (!takes::use(*fSong, ti, set, k, a, b)) return false;
   edited();
+  return true;
+}
+
+// the tracks a range touches, also one drawn in a take lane only
+static std::set<int> tracksIn(const ArrangeScreen& s, const ArrangeScreen::Range& r) {
+  std::set<int> in;
+  for (const ArrangeScreen::RowRef& w : s.rangeRows(r)) in.insert(w.track);
+  for (int t : s.rangeSel(r).tracks) in.insert(t);
+  return in;
+}
+
+bool ArrangeScreen::takesInRanges() const {
+  for (const Range& r : ranges())
+    for (int t : tracksIn(*this, r))
+      for (const pr::Takes& T : takes::of(*fSong, t)) if (T.a < r.b && T.a + T.L > r.a) return true;
+  return false;
+}
+
+bool ArrangeScreen::stepTake(int d) {
+  if (!fSong) return false;
+  const size_t steps = fSong->history().undoSteps().size();
+  int no = 0, of = 0;
+  std::string where;
+  bool several = false;
+  auto one = [&](int t, double a, double b) {
+    int m = 0;
+    const int n = takes::step(*fSong, t, a, b, d, &m);
+    if (!n) return;
+    several = several || (no && !where.empty() && where != fSong->tracks[(size_t)t].id);
+    no = n;
+    of = m;
+    where = fSong->tracks[(size_t)t].id;
+  };
+  if (const std::vector<Range> rs = ranges(); !rs.empty()) {
+    for (const Range& r : rs) for (int t : tracksIn(*this, r)) one(t, r.a, r.b);
+  } else if (selTrack >= 0 && selTrack < (int)fSong->tracks.size()) {  // no range: all of the set at the cursor
+    const pr::Takes* best = nullptr;
+    const std::vector<pr::Takes> sets = takes::of(*fSong, selTrack);
+    auto off = [&](const pr::Takes& T) { return fCursor < T.a ? T.a - fCursor : std::max(0.0, fCursor - T.a - T.L); };
+    for (const pr::Takes& T : sets) if (!best || off(T) < off(*best)) best = &T;
+    if (best) one(selTrack, best->a, best->a + best->L);
+  }
+  if (!no) {
+    if (window()) window()->notify(ranges().empty() ? "This track has no takes." : "There are no takes in this range.", 0);
+    return false;
+  }
+  if (fSong->history().undoSteps().size() > steps) {
+    if (fSong->history().undoSteps().size() > steps + 1) fSong->squashSince(steps, "Use take");
+    edited();
+  }
+  if (window()) window()->notify(several ? (d > 0 ? "The next take on every track here" : "The take before on every track here") : "Take " + std::to_string(no) + " of " + std::to_string(of), 0);
   return true;
 }
 

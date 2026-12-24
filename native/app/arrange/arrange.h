@@ -839,13 +839,28 @@ class ArrangeScreen : public View, public ClipsHost {
   void updateChordRow();
   // task W1-C: the time range over tracks and lanes (arrange/range.cpp). top / bottom = "track id|lane key" ("" = the clips)
   struct Range { double a = 0, b = 0; std::string top, bottom; bool on() const { return b > a && !top.empty(); } };
-  Range range;
-  void setRange(const Range& r);                  // {} = none
+  Range range;                                   // the one drawn or touched last
+  std::vector<Range> more;                       // the ones drawn before it with Shift held; what is done, is done in all
+  void setRange(const Range& r, bool keep = false);  // {} = none. keep: the others stay
+  std::vector<Range> ranges() const;             // all, `range` last
+  bool addRange();                               // the next one is drawn beside it. false = there is none yet
+  void dropRange();                              // the newest goes, the one before it is the active one again
   bool timeRange(double& a, double& b) const;    // its beats; false = there is none
   struct RowRef { int track, lane; };            // lane -1 = the track's clips
-  std::vector<RowRef> rangeRows() const;
-  song::RangeSel rangeSel() const;
-  SkRect rangeRect() const;                      // in the timeline
+  std::vector<RowRef> rangeRows() const { return rangeRows(range); }
+  std::vector<RowRef> rangeRows(const Range& r) const;
+  song::RangeSel rangeSel() const { return rangeSel(range); }
+  song::RangeSel rangeSel(const Range& r) const;
+  std::vector<song::RangeSel> rangeSels() const;
+  bool rangeSpan(double& a, double& b) const;    // from the first one's start to the last one's end
+  SkRect rangeRect() const { return rangeRect(range); }  // in the timeline
+  SkRect rangeRect(const Range& r) const;
+  bool rangeMute();
+  bool rangeSplit();
+  bool rangeStretch(double k);                   // k times as long, from its start; the frame goes with it
+  void askRangeStretch();                        // by how many percent
+  bool rangeNext();                              // one more range of the same length after this one (Shift by hand)
+  bool stepTake(int d);                          // the take lane below (1) or above (-1) plays inside the ranges
   bool rangeNarrow() const;                      // a line, not a box: it cuts the clips it crosses
   bool rangeCut();
   bool rangeRipple(double at);
@@ -1060,10 +1075,13 @@ class ArrangeScreen : public View, public ClipsHost {
   float fRoamLo = 0, fRoamHi = 0;       // ... and how far that was
   View *fLeftV = nullptr, *fLineV = nullptr, *fRightV = nullptr, *fChordSpacer = nullptr, *fSectionSpacer = nullptr;
   void syncSectionRow();
-  std::unique_ptr<song::RangeData> fRangeClip;  // the copied range; null = clips were copied last
+  std::vector<song::RangeData> fRangeClip;  // the copied ranges; empty = clips were copied last
   int fRangeClipTop = 0;
   double fRangeClipAt = 0;                       // the beat it was copied from
   void rangeShift(int dTracks);
+  void rangeRedraw();
+  void stretchMenu(std::vector<MenuItem>& out);
+  bool takesInRanges() const;
   bool snapMagnet(double b, double* to) const;
   std::vector<double> snapEdges() const;
   std::vector<double> fSnapEdges;
@@ -1384,14 +1402,20 @@ class ArrTimeline : public View {
   int rangeZone(SkPoint p) const;            // 0 outside, 1 inside, bits 2 left, 4 right, 8 top, 16 bottom edge
   bool rangeDown(const PointerEvent& e, SkPoint p);
   bool rangeDrag(const PointerEvent& e, SkPoint p);
-  SkRect ghostRect() const;
+  SkRect ghostRect(const ArrangeScreen::Range& r) const;
+  void ghostRedraw();
+  int rangeOthers(SkPoint p);                // the pointer is on another range: that one is the active one now
+  bool rangeStretchDrag(const PointerEvent& e, SkPoint p);
   void paintRange(SkCanvas* c, const Ctx& x);
+  void paintRangeStretch(SkCanvas* c, const Ctx& x, const SkRect& r);  // how long it is now
   int fRangeG = 0, fRangeDt = 0;
   double fRangeAt = 0;
   bool fRangeCopy = false, fRangeRip = false;
   std::string rowKey(float y, bool top) const;
   void rangeLine(double b);  // redraws one upright line
-  std::unique_ptr<song::RangeData> fRangeData;
+  std::vector<song::RangeData> fRangeData;
+  std::unique_ptr<song::RangeStretch> fRangeStr;  // Shift on its left or right edge (range_stretch.cpp)
+  bool fRangeAdd = false;                         // Shift: this one is drawn beside the others
   ArrangeScreen* fS;
   std::unique_ptr<LaneHand> fHand;
   std::unordered_map<std::string, sk_sp<SkPicture>> fPics;

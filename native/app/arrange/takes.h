@@ -26,6 +26,9 @@ int recorded(song::Song& s, int track, const std::string& clipId, bool loop, dou
 bool stacks(const song::Song& s, int track, double a, double b, bool notes);  // there is something under a..b to keep as a take
 // the comp plays take k over song beats a..b
 bool use(song::Song& s, int track, const std::string& set, int k, double a = -1e9, double b = 1e9);
+// over song beats a..b the comp plays the take in the lane below (d 1) or above (-1) the one it plays there now, round and
+// round. 0 = no takes there, else the new take's number (its place in the names); of = how many takes the set has
+int step(song::Song& s, int track, double a, double b, int d, int* of = nullptr);
 bool flatten(song::Song& s, int track);                                       // keep the comp, drop the takes
 bool drop(song::Song& s, int track, const std::string& set, int k);           // delete one take (another fills its parts)
 bool shown(const song::Song& s, int track);
