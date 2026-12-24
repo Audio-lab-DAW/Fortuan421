@@ -36,7 +36,7 @@ void put(View* v, float l, float t, float w, float h) {
 MenuItem pickItem(const std::string& l, bool on, std::function<void()> f) { MenuItem m; m.label = l; m.check = true; m.checked = on; m.run = std::move(f); return m; }
 const std::pair<PianoRoll::Tool, Ic> kToolKeys[] = {
     {PianoRoll::Tool::Select, Ic::Select}, {PianoRoll::Tool::Draw, Ic::Pencil}, {PianoRoll::Tool::Paint, Ic::Brush}, {PianoRoll::Tool::Erase, Ic::Eraser},
-    {PianoRoll::Tool::Slice, Ic::Scissors}, {PianoRoll::Tool::Mute, Ic::Mute}, {PianoRoll::Tool::Velocity, Ic::Velocity}, {PianoRoll::Tool::Zoom, Ic::Zoom},
+    {PianoRoll::Tool::Slice, Ic::Scissors}, {PianoRoll::Tool::Mute, Ic::Mute}, {PianoRoll::Tool::Velocity, Ic::Velocity}, {PianoRoll::Tool::Slide, Ic::Glide}, {PianoRoll::Tool::Zoom, Ic::Zoom},
     {PianoRoll::Tool::Listen, Ic::Speaker}, {PianoRoll::Tool::Hand, Ic::Hand}};
 constexpr int kSeldom = 5;  // from here on the tools go into More when the clip's bar is short
 }  // namespace
@@ -578,7 +578,7 @@ std::string PianoRoll::selText() const {
 // ---- the hint line at the window's foot: what the tool does, and which notes are selected
 std::string PianoRoll::toolHint() const {
   switch (tool) {
-    case Tool::Select: return "Drag: select · Drag a note: move it · Shift: copy · Double-click: new note";
+    case Tool::Select: return "Drag: select · Drag a note: move it · Shift: copy · Double-click: new note, or a point on a note";
     case Tool::Draw: return "Click: new note · Alt: off the grid · Mod: select notes";
     case Tool::Paint: return "Drag: paint notes · Alt: off the grid · Mod: select notes";
     case Tool::Velocity: return "Drag up or down: how hard a note plays · Shift: slide · Alt: pressure";
@@ -588,6 +588,7 @@ std::string PianoRoll::toolHint() const {
     case Tool::Hand: return "Drag: move the view · Shift: select notes";
     case Tool::Zoom: return "Click: zoom in · Drag: zoom to a box · Alt: zoom out";
     case Tool::Listen: return "Drag over the notes: hear them";
+    case Tool::Slide: return "Draw into a note or out of it: it slides · On to the next note: they join · Shift: between the rows";
   }
   return {};
 }

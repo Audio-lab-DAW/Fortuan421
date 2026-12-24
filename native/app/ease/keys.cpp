@@ -96,6 +96,7 @@ const KeyLine kKeys[] = {
     {"note.tool8", Key::H, 0, "notes"},  // Hand
     {"note.tool9", Key::Z, 0, "notes"},  // Zoom
     {"note.tool10", Key::Y, 0, "notes"},  // Listen
+    {"note.tool11", Key::Num9, 0, "notes"},  // Slide: new in this app
 };
 
 // more keys of the same commands: the ones Fortuan Native added

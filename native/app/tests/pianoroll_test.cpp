@@ -27,6 +27,7 @@
 #include "core/ui/win_tab.h"
 #include "pianoroll/note_bars.h"
 #include "tests/note_bars_checks.h"
+#include "pianoroll/glide.h"
 #include "pianoroll/piano_roll.h"
 #include "platform/fontmgr.h"
 #include "yoga/Yoga.h"
@@ -356,6 +357,7 @@ void singChecks() {
 }
 
 #include "note_canvas_checks.h"
+#include "glide_checks.h"
 
 int main(int argc, char** argv) {
   std::string only, out = "pianoroll-out", songPath = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab";
@@ -424,8 +426,12 @@ int main(int argc, char** argv) {
   settle(0.5);
   ui::PianoRoll* R = A->pianoRoll();
   check(R && !R->isOpen(), "the piano roll starts closed");
-  if (only == "canvas") {
-    for (const song::Track& t : S->tracks) if (t.name == "Pad") { noteCanvasChecks(Rig{app, A, S, R, t.clips[0].id, check, frame, settle, shot2, press, release, click, drag, key}); break; }
+  if (only == "canvas" || only == "glides") {  // glides: those of glide_checks.h
+#ifdef GLIDE_BEFORE  // compiled against an earlier version: its pictures
+    for (const song::Track& t : S->tracks) if (t.name == "Pad") { Rig r{app, A, S, R, t.clips[0].id, check, frame, settle, shot2, press, release, click, drag, key}; A->openPianoRoll(r.id); settle(0.4); glidePictures(r); break; }
+    return 0;
+#endif
+    for (const song::Track& t : S->tracks) if (t.name == "Pad") { const Rig r{app, A, S, R, t.clips[0].id, check, frame, settle, shot2, press, release, click, drag, key}; if (only == "canvas") noteCanvasChecks(r); else noteGlideChecks(r); break; }
     std::printf("%d failed\n", gFails);
     return gFails ? 1 : 0;
   }
@@ -2636,6 +2642,9 @@ int main(int argc, char** argv) {
       }
     }
     noteCanvasChecks(Rig{app, A, S, R, cid, check, frame, settle, shot2, press, release, click, drag, key});
+#ifndef GLIDE_BEFORE
+    noteGlideChecks(Rig{app, A, S, R, cid, check, frame, settle, shot2, press, release, click, drag, key});
+#endif
     // ---- how velocity is shown, and the wave ghost (part 7)
     {
       auto popups = [&] { return app.ui().layers().size(); };

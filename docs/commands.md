@@ -474,5 +474,6 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Hand tool | H / 8 (note editor) | `note.tool8` |
 | Zoom tool | Z (note editor) | `note.tool9` |
 | Listen tool | Y (note editor) | `note.tool10` |
+| Slide tool | 9 (note editor) | `note.tool11` |
 
-391 commands.
+392 commands.

@@ -882,6 +882,8 @@ std::string PianoRoll::settingsJson() const {
   t.set("zoomTimeOnly", opts.zoomTimeOnly);
   t.set("listen", opts.listen);
   t.set("listenVel", opts.listenVel);
+  t.set("slideSoft", opts.slideSoft);
+  t.set("slideLen", opts.slideLen);
   t.set("nudgeFine", opts.nudgeFine);
   t.set("stamp", opts.stamp);
   j.set("tools", t);
@@ -999,11 +1001,12 @@ void PianoRoll::applySettings(const std::string& text) {
     auto ti = [&](const char* k, int& v, int hi) { v = std::clamp((int)t->getNum(k, v), 0, hi); };
     tb("sliceGrid", opts.sliceGrid); tb("sliceUpright", opts.sliceUpright); tb("velFixed", opts.velFixed); tb("humanize", opts.humanize);
     tb("hear", opts.hear); tb("paintFollow", opts.paintFollow); tb("paintReplace", opts.paintReplace); tb("muteChord", opts.muteChord);
-    tb("selectInside", opts.selectInside); tb("selectTall", opts.selectTall); tb("zoomTimeOnly", opts.zoomTimeOnly); tb("listenVel", opts.listenVel);
+    tb("selectInside", opts.selectInside); tb("selectTall", opts.selectTall); tb("zoomTimeOnly", opts.zoomTimeOnly); tb("listenVel", opts.listenVel); tb("slideSoft", opts.slideSoft);
     ti("sliceSel", opts.sliceSel, 2); ti("erase", opts.erase, 3); ti("mute", opts.mute, 2); ti("hand", opts.hand, 2); ti("listen", opts.listen, 2);
     ti("nudgeFine", opts.nudgeFine, 4); ti("stamp", opts.stamp, (int)pr::stampNames().size() - 1);
     opts.sliceStep = std::clamp(t->getNum("sliceStep", 0), 0.0, 4.0);
     opts.paintStep = std::clamp(t->getNum("paintStep", 0), 0.0, 4.0);
+    opts.slideLen = std::clamp(t->getNum("slideLen", 0), 0.0, 4.0);
     opts.vel = std::clamp(t->getNum("vel", opts.vel), 0.05, 1.0);
     opts.zoom = std::clamp(t->getNum("zoom", opts.zoom), 1.05, 4.0);
   }

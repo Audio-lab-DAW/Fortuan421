@@ -425,7 +425,7 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
             const bool npOk = b.inst && preset != "vst3" && !noteFx;
             sceneClipNotes(n["clips"], fpb, npOk, b.notes, &npX, &b.cenv, g.sr);   // task NB 1.25: &b.cenv
             // ---- task NP 3: the expression lanes (see BusNode::NxLane). A path [[t, v], ...] (t 0..1 along the note) is read with
-            // straight lines between its points, as the page's ftxAt; the bend is sent every 64 frames (the instrument glides 5 ms)
+            // straight lines between its points, or eased into one that has a third value; the bend is sent every 64 frames (the instrument glides 5 ms)
             if (!npX.empty()) {
                 std::stable_sort(npX.begin(), npX.end(), [](const SceneNpX& a, const SceneNpX& z) { return a.on < z.on; });
                 auto at = [](const JValue& P, double t, double def) {
@@ -433,7 +433,11 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
                     auto T = [&](size_t i) { return P.a[i].a.size() > 0 ? P.a[i].a[0].num(0) : 0.0; };
                     auto V = [&](size_t i) { return P.a[i].a.size() > 1 ? P.a[i].a[1].num(def) : def; };
                     if (t <= T(0)) return V(0);
-                    for (size_t i = 1; i < P.a.size(); i++) if (t < T(i)) { const double a0 = T(i - 1), z0 = T(i); return V(i - 1) + (V(i) - V(i - 1)) * ((t - a0) / std::max(1e-6, z0 - a0)); }
+                    for (size_t i = 1; i < P.a.size(); i++) if (t < T(i)) {
+                        const double a0 = T(i - 1); double f = (t - a0) / std::max(1e-6, T(i) - a0);
+                        if (P.a[i].a.size() > 2 && P.a[i].a[2].num(0) != 0) f = f * f * (3 - 2 * f);   // [t, v, 1]: eased into this point (the native note editor's glides)
+                        return V(i - 1) + (V(i) - V(i - 1)) * f;
+                    }
                     return V(P.a.size() - 1);
                 };
                 std::vector<long> ends;

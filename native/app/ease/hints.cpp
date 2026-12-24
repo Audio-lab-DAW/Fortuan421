@@ -251,7 +251,9 @@ std::string PrCanvas::hintAt(SkPoint p) const {
   }
   using T = PianoRoll::Tool;
   const int hit = noteAt(p);
+  if (int n; glideDotAt(p, &n) >= 0) return "Drag: another row, or how long it slides · Shift: between the rows · Off the note, or right-click: remove";
   switch (fR->tool) {
+    case T::Slide: return hit < 0 ? "Draw into a note: it slides up or down to its pitch" : "Draw out of the note: it slides there · On to the next note: they join · Shift: between the rows · Double-click: a point";
     case T::Hand: if (hit < 0) return "Drag: move the view · Shift: select notes"; break;
     case T::Erase: return "Click or drag: remove notes";
     case T::Mute: return "Click or drag: mute or unmute notes";
@@ -263,8 +265,8 @@ std::string PrCanvas::hintAt(SkPoint p) const {
   }
   if (hit >= 0) {
     const SkRect r = noteRect(fR->notes[hit]);
-    if (r.width() > 14 && (p.x() > r.right() - 7 || p.x() < r.left() + 6)) return "Drag: change the note's length · Alt: off the grid";
-    return "Drag: move · Shift: copy, or add to the selection · Mod: off the grid · Right-click: delete or menu";
+    if (r.width() > 14 && (p.x() > r.right() - 7 || p.x() < r.left() + 6)) return p.x() > r.right() - 7 ? "Drag: change the note's length, or on to the next note: they join · Alt: off the grid" : "Drag: change the note's length · Alt: off the grid";
+    return "Drag: move · Double-click: a point to slide to · Shift: copy, or add to the selection · Mod: off the grid · Right-click: delete or menu";
   }
   if (fR->tool == T::Paint) return "Drag: paint notes · Alt: off the grid · Mod: select notes";
   if (fR->tool == T::Draw) return "Click: new note, drag to place it · Alt: off the grid · Mod: select notes · Right-drag: select";
