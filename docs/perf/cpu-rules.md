@@ -7,6 +7,7 @@ lagging, that's going to be a problem." Read this before you add anything that d
 **Ilja's answers (11 Dec 16:38 Brussels):**
 - If a feature cannot be built cheaply inside an engine, do not pick for him: ask first, with two or three concrete ways to build it and what each costs.
 - Rates: ambient effects 30/s, meters and scopes 30/s. The playhead, dragging and moving around run at the screen's full rate (240 Hz or more, never capped).
+  - The Mixer's own levels and pictures are the exception (Ilja, 23 Dec 2026: "it should probably be at maximum frame rate, unless you want it lower"): with every frame the screen shows, or 120 / 60 / 30 a second by Settings > Performance > "Mixer levels and pictures" (`ui::MixerRate`, docs/native-ui/mixer.md). Meters outside the Mixer keep 30/s on the window's beat.
 - What matters most: stable, smooth and snappy.
 - Latency (was "Live mode"; renamed 16 Dec because Live is now the clip/pad view; ids `UI.lvm`, `LVM_HOOKS`, `body.lvmL` unchanged): task LVM, manual only since 13 Dec (small LATENCY button on the transport bar: click = on/off, right-click = CPU saving slider Gentle / Balanced / Strong / Very strong / Maximum; also in Settings > Performance).
 

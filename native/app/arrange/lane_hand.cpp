@@ -1331,12 +1331,52 @@ void LaneHand::foldTrack(int ti) {
   fFold.clear();
   fFoldOn = t.lanes.empty();
   if (!fFoldOn || S->pauto.empty()) return;
-  const fm::Value off = S->value().get("pautoOff");
   for (const std::string& id : idsOf(t.id))
-    if (!off.get(id).isBool()) fFold.push_back({&S->pauto.at(id), colour(t.id, "p:" + id)});
+    if (!S->laneOff(id)) fFold.push_back({&S->pauto.at(id), colour(t.id, "p:" + id), "p:" + id});
 }
 
-void LaneHand::drawFolded(SkCanvas* c, int ti, int ci, const SkRect& body) {
+static const char* const kEnvKeys[] = {"vol", "pan", "cut", "res"};
+static float foldY(const SkRect& body, double v) { return body.top() + 3 + float(1 - v) * (body.height() - 6); }
+
+bool LaneHand::nearFolded(SkPoint p, const ArrHit& h) {
+  song::Song* S = fS->song();
+  std::string track, key;
+  if (S && h.zone != ArrHit::None && h.zone != ArrHit::Lane && h.track >= 0 && h.track < (int)S->tracks.size() && h.clip >= 0 &&
+      h.clip < (int)S->tracks[(size_t)h.track].clips.size() && S->tracks[(size_t)h.track].lanes.empty()) {
+    const song::Track& t = S->tracks[(size_t)h.track];
+    const song::Clip& k = t.clips[(size_t)h.clip];
+    const SkRect body = ArrTimeline::clipBody(fT->clipRect(h.track, h.clip));
+    if (body.height() >= 16 && body.width() >= 6 && body.contains(p.x(), p.y())) {
+      const double b = beatAt(p.x());
+      float best = 5.5f;  // points: how close the pointer has to be
+      auto see = [&](const std::vector<Pt>& q, double o, const std::string& name) {
+        if (q.empty()) return;
+        const float d = std::fabs(foldY(body, song::ptsAt(q, b - o, q[0].v)) - p.y());
+        if (d < best) { best = d; key = name; }
+      };
+      for (const char* e : kEnvKeys) {
+        auto it = k.env.find(e);
+        if (it != k.env.end() && !k.envOff.count(e)) see(it->second, k.start, e);
+      }
+      if (!S->pauto.empty()) {
+        for (const std::string& id : idsOf(t.id))
+          if (!S->laneOff(id)) see(S->pauto.at(id), 0, "p:" + id);
+      }
+      if (!key.empty()) track = t.id;
+    }
+  }
+  if (track == fNearTrack && key == fNearKey) return false;
+  auto row = [&](const std::string& id) {
+    const int ti = id.empty() ? -1 : S->trackIndex(id);
+    if (ti >= 0) fT->invalidate(SkRect::MakeXYWH(fT->area().left(), fS->rowTop(ti) - float(fS->view().y0) - 1, fT->area().width(), fS->rowHeight(ti) + 2));
+  };
+  if (S) { row(fNearTrack); if (track != fNearTrack) row(track); }
+  fNearTrack = track;
+  fNearKey = key;
+  return true;
+}
+
+void LaneHand::drawFolded(SkCanvas* c, int ti, int ci, const SkRect& body, int which) {
   song::Song* S = fS->song();
   const song::Track& t = S->tracks[ti];
   const song::Clip& k = t.clips[ci];
@@ -1344,9 +1384,15 @@ void LaneHand::drawFolded(SkCanvas* c, int ti, int ci, const SkRect& body) {
   const SkRect seen = c->getLocalClipBounds();
   const float xa = std::max(body.left(), seen.left() - 2), xb = std::min(body.right(), seen.right() + 2);
   if (xb <= xa) return;
-  std::vector<std::pair<SkPath, SkColor>> lines;
-  auto add = [&](const std::vector<Pt>& p, double o, SkColor col) {
-    auto Y = [&](double v) { return body.top() + 3 + float(1 - v) * (body.height() - 6); };
+  // the line under the pointer is bright and in front, the track's others faint, so one line can be followed among many
+  const bool pick = fNearTrack == t.id && !fNearKey.empty();
+  if (which == 2 && !pick) return;
+  struct Drawn { SkPath path; SkColor col; bool hot; };
+  std::vector<Drawn> lines;
+  auto add = [&](const std::vector<Pt>& p, double o, SkColor col, const std::string& name) {
+    const bool hot = pick && name == fNearKey;
+    if (p.empty() || (which == 1 && hot) || (which == 2 && !hot)) return;
+    auto Y = [&](double v) { return foldY(body, v); };
     const double A = beatAt(xa) - o, B = beatAt(xb) - o;
     SkPath path;
     path.moveTo(xa, Y(song::ptsAt(p, A, p[0].v)));
@@ -1380,19 +1426,20 @@ void LaneHand::drawFolded(SkCanvas* c, int ti, int ci, const SkRect& body) {
     }
     rest();
     path.lineTo(xb, Y(song::ptsAt(p, B, p.back().v)));
-    lines.push_back({std::move(path), col});
+    lines.push_back({std::move(path), col, hot});
   };
   if (!k.env.empty()) {
-    for (const char* key : {"vol", "pan", "cut", "res"}) {
+    for (const char* key : kEnvKeys) {
       auto e = k.env.find(key);
-      if (e != k.env.end() && !e->second.empty() && !k.envOff.count(key)) add(e->second, k.start, colour(t.id, key));
+      if (e != k.env.end() && !e->second.empty() && !k.envOff.count(key)) add(e->second, k.start, colour(t.id, key), key);
     }
   }
-  for (const auto& [p, col] : fFold) add(*p, 0, col);
+  for (const Fold& f : fFold) add(*f.p, 0, f.col, f.key);
   if (lines.empty()) return;
   c->save();
   c->clipRect(body.makeInset(1, 0));
-  for (const auto& l : lines) hairPath(c, l.first, l.second);
+  for (const Drawn& l : lines) if (!l.hot) hairPath(c, l.path, pick ? withAlpha(l.col, 0.28f) : l.col);
+  for (const Drawn& l : lines) if (l.hot) hairPath(c, l.path, mix(l.col, 0xffffffff, 0.7f), 2);  // two device pixels, lighter, no glow
   c->restore();
 }
 

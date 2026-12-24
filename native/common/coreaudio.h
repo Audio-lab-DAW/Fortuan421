@@ -55,6 +55,13 @@ bool getMute(uint32_t dev, bool& m);
 bool setMute(uint32_t dev, bool m);
 uint32_t deviceByUid(const std::string& uid);
 DeviceInfo deviceInfo(uint32_t dev);
+// one number of one device, for the listeners: a volume step brings a burst of notices, and each of them must stay cheap
+double deviceRate(uint32_t dev);       // 0: not there
+uint32_t deviceBuffer(uint32_t dev);
+int deviceOwner(uint32_t dev);         // who holds it for itself, -1 = nobody
+bool deviceThere(uint32_t dev);
+// how often every device of the computer was looked through (listDevices): slow with virtual and Bluetooth devices (status, checks)
+inline std::atomic<uint64_t>& deviceScans() { static std::atomic<uint64_t> n{0}; return n; }
 std::string virtualFormatText(uint32_t dev);
 
 // Tells the caller when something changes outside the program: a device comes or goes, the default output
@@ -84,6 +91,14 @@ struct OutputStream {
     std::atomic<uint64_t> callbacks{0}, framesTotal{0}, overloads{0};
     std::atomic<uint32_t> minFrames{0xffffffffu}, maxFrames{0};
     std::atomic<uint64_t> worstNs{0}, sumNs{0};   // time spent inside the render function
+    // the device's own clock left out or repeated time between two calls (a virtual device that starts over, a Bluetooth link):
+    // heard as a skip although the song was ready. Counted on the device's thread
+    std::atomic<uint64_t> clockSkips{0};
+    double nextSample = -1;
+    void clock(double sampleTime, uint32_t frames) {
+        if (nextSample >= 0 && (sampleTime - nextSample > 0.5 || nextSample - sampleTime > 0.5)) clockSkips.fetch_add(1, std::memory_order_relaxed);
+        nextSample = sampleTime + frames;
+    }
     std::vector<float> scratch[2];
     bool running = false;
     // the format the system hands this program for the device: float when the system mixes, the device's own

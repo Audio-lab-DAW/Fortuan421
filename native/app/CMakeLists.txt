@@ -123,7 +123,7 @@ add_library(fn_core STATIC
   arrange/throw.cpp
   arrange/visualizer.cpp
   arrange/controls.cpp
-  arrange/bar_buttons.cpp arrange/bar_extras.cpp
+  arrange/bar_buttons.cpp arrange/bar_extras.cpp arrange/bar_parts.cpp arrange/bar_place.cpp
   song/song.cpp song/edit.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/knob_turn.cpp
   ctl/hub.cpp ctl/maps.cpp ctl/follow.cpp ctl/templates.cpp ctl/mackie.cpp ctl/grid.cpp ctl/learn_view.cpp ctl/ctl_panel.cpp ctl/push1.cpp ctl/arp.cpp ctl/push_view.cpp ctl/controllers.cpp ctl/song_model.cpp
   devices/catalog.cpp devices/pictures.cpp devices/emblems.cpp devices/panel.cpp devices/add_sketch.cpp devices/preset_wheel.cpp devices/eq.cpp devices/eq_panel.cpp devices/remotes.cpp devices/dev_mods.cpp devices/duck.cpp devices/browser.cpp devices/browser_list.cpp devices/overview_plan.cpp devices/tags.cpp
@@ -138,6 +138,7 @@ add_library(fn_core STATIC
   ctl/push_list.cpp ctl/focus_box.cpp
   arrange/audio_bar.cpp
   arrange/map_wave.cpp
+  arrange/playhead.cpp arrange/playhead_live.cpp frame/settings_playhead.cpp
   song/vector_map.cpp devices/vector_map.cpp
   devices/pic_controls.cpp
   devices/wave_table.cpp devices/train_box.cpp core/app_train.cpp
@@ -151,7 +152,7 @@ add_library(fn_core STATIC
   bench/b1.cpp
   pianoroll/note_ops.cpp pianoroll/midi_file.cpp pianoroll/piano_roll.cpp pianoroll/quantize_window.cpp pianoroll/quant_edit.cpp
   pianoroll/extras.cpp pianoroll/piano_roll_more.cpp pianoroll/in_clip.cpp pianoroll/window_host.cpp pianoroll/tools.cpp
-  pianoroll/wave_ghost.cpp pianoroll/feel.cpp pianoroll/feel_windows.cpp pianoroll/sing.cpp pianoroll/sing_window.cpp pianoroll/chord_lane.cpp pianoroll/chord_window.cpp keyboard/key_piano.cpp keyboard/genie.cpp keyboard/mini_push.cpp
+  pianoroll/wave_ghost.cpp pianoroll/canvas_look.cpp pianoroll/canvas_lane.cpp pianoroll/feel.cpp pianoroll/feel_windows.cpp pianoroll/note_bars.cpp pianoroll/note_boxes.cpp pianoroll/sing.cpp pianoroll/sing_window.cpp pianoroll/chord_lane.cpp pianoroll/chord_window.cpp keyboard/key_piano.cpp keyboard/genie.cpp keyboard/mini_push.cpp
   ai/net.cpp ai/audio.cpp ai/onnx.cpp ai/models.cpp ai/child.cpp ai/train.cpp ai/stems.cpp ai/voice.cpp ai/listen.cpp ai/mix.cpp ai/assistant.cpp ai/generate.cpp
   ai/gen_maker.cpp ai/generate_window.cpp
   ai/skills.cpp ai/screens.cpp ai/ai.cpp
@@ -229,6 +230,17 @@ if(FN_BUILD_NUMBER)
   set(_bundlev "${FN_BUILD_NUMBER}")
 else()
   set(_bundlev "${_dawv}")
+endif()
+# the same version in the four numbers of a Windows version resource (platform/win/app.rc): major, minor, build, 0
+if("${_dawv}" MATCHES "^([0-9]+)\\.([0-9]+)")
+  set(_rcv "${CMAKE_MATCH_1},${CMAKE_MATCH_2}")
+else()
+  set(_rcv "0,0")
+endif()
+if("${FN_BUILD_NUMBER}" MATCHES "^[0-9]+$")
+  string(APPEND _rcv ",${FN_BUILD_NUMBER},0")
+else()
+  string(APPEND _rcv ",0,0")
 endif()
 # task NBM: the benchmark B1 songs (bench/b1) are found here when running from the build tree
 target_compile_definitions(fn_core PRIVATE FN_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")

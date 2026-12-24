@@ -197,6 +197,40 @@ int main(int argc, char** argv) {
     check(a.size() == 1 && p.size() == 1, "folded: the same colours, one pixel thin (" + std::to_string(a.size()) + ", " + std::to_string(p.size()) + ")");
     check(!a.empty() && up == a, "folded: after a step the line is where it plays, not on a slope");
     check(!a.empty() && (low.empty() || low[0] > a[0] + 10), "folded: and low between the steps");
+    {  // under the pointer the lines stay, behind the clip's notes
+      auto count = [&](std::vector<std::pair<int, int>>* at) {
+        int n = 0;
+        for (int x = int(X(o) * 2) + 4; x < int(X(o + 16) * 2); ++x)
+          for (int y = int(t0 * 2); y < int(t1 * 2); ++y) if (pm.getColor(x, y) == cv) { ++n; if (at) at->push_back({x, y}); }
+        return n;
+      };
+      std::vector<std::pair<int, int>> away;
+      const int n0 = count(&away);
+      move(X(o + 3), t1 - 12);  // on the clip, away from its lines
+      shot2("own-colours-folded-pointer");
+      std::vector<std::pair<int, int>> over;
+      const int n1 = count(&over);
+      bool same = true;
+      for (auto& q : over) same &= std::find(away.begin(), away.end(), q) != away.end();
+      check(n1 > n0 / 2 && n1 <= n0 && same, "folded: the lines stay on the clip under the pointer, behind its notes (" + std::to_string(n1) + " of " + std::to_string(n0) + " pixels)");
+      // the line under the pointer goes bright (lighter, two pixels, in front of the notes), the track's others faint
+      const SkColor lit = fn::ui::mix(cv, 0xffffffff, 0.7f);
+      move(X(o + 3), a[0] / 2.f + 1);
+      shot2("own-colours-folded-bright");
+      check(hand.nearKey() == key, "folded: the pointer on a line picks it (" + hand.nearKey() + ")");
+      const auto b3 = rows(3, t0, t1, lit);
+      check(b3.size() == 2 && !a.empty() && std::abs(b3[0] - a[0]) <= 1, "folded: the line under the pointer is lighter and two pixels (" + std::to_string(b3.size()) + " rows)");
+      check(rows(3, t0, t1, cp).empty() && rows(3, t0, t1, cv).empty(), "folded: the other line is faint");
+      int plain = 0, farLit = 0;  // the same on the track's next clip
+      for (int x = int(X(o + 40) * 2); x < int(X(o + 56) * 2); ++x)
+        for (int y = int(t0 * 2); y < int(t1 * 2); ++y) { plain += pm.getColor(x, y) == cp; farLit += pm.getColor(x, y) == lit; }
+      check(plain == 0 && farLit > 0, "folded: bright and faint along the whole track (" + std::to_string(farLit) + " bright pixels further on)");
+      move(X(o + 3), t1 - 12);
+      shot2("own-colours-folded-between");
+      check(hand.nearKey().empty() && rows(3, t0, t1, lit).empty() && rows(44, t0, t1, cp).size() == 1, "folded: away from the lines they are all as before (" + hand.nearKey() + ")");
+      move(X(o + 3), tw.top() - 4);
+      shot2("own-colours-folded");
+    }
     // the colours stay when another automation comes, goes or is switched off, and after saving and opening
     const std::string third = "p:s:" + tid + ":aaa";  // sorts before both
     const fm::Value two = S->value();

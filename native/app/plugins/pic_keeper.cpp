@@ -31,6 +31,7 @@ PicKeeper::PicKeeper(PluginHost& h, const std::string& dir, std::function<void()
 
 PicKeeper::~PicKeeper() {
   if (gKeeper == this) gKeeper = nullptr;
+  if (fStop) *fStop = true;
   if (PluginHost::current() == &fH) { fH.unwatch(this); fH.onWindow = nullptr; }
   dev::askLargePlugPic = nullptr;
 }
@@ -52,8 +53,9 @@ void PicKeeper::wake(double t) {
     it = fOpen.erase(it);
     if (type.empty() || !fWant.count(type)) continue;
     const Has& h = fHas[type];
-    // two pictures of a version at most: the first may show a welcome page. An empty one does not count, but ends after three
-    if (!h.wantsShot || h.shots >= 2 || ++fTries[type] > 3) continue;
+    // three pictures of a version at most, each in place of the last: the first ones may show a welcome or a sign-in page, above
+    // all the one that "Take the missing pictures" took. An empty one does not count, but ends after three
+    if (!h.wantsShot || h.shots >= 3 || ++fTries[type] > 3) continue;
     const std::string file = fDir + "/window-" + type.substr(type.find('~') + 1) + ".raw";
     frame::Json a = frame::Json::object();
     a.set("file", frame::Json(file));
@@ -108,7 +110,7 @@ void PicKeeper::pump() {
   if (onMoved) onMoved();
   if (ended && fBusy) {
     fBusy = false;
-    ++fDone;
+    fDone += !*fStop;  // (one that Stop ended is not one of a new round)
     if (fQueue.empty()) stopTaking(); else wakeAt(now());
   }
   if (onProgress) onProgress();
@@ -138,6 +140,7 @@ void PicKeeper::takeAll() {
 }
 
 void PicKeeper::stopTaking() {
+  if (fStop) *fStop = true;
   fQueue.clear();
   fAll = fDone = 0;
   fName.clear();
@@ -149,9 +152,12 @@ void PicKeeper::next() {
   fQueue.pop_front();
   const PicWant w = fWant[type];
   fBusy = true;
+  fStop = std::make_shared<std::atomic<bool>>(false);
   fName = w.name;
   const std::string file = fDir + "/child-" + type.substr(type.find('~') + 1) + ".raw";
-  fWork.picture(type, file, [take = fTaker, w, file] { return take(w.path, w.uid, file, kShotSeconds); });
+  fWork.picture(type, file, [take = fTaker, w, file, stop = fStop] {
+    return take(w.path, w.uid, file, kShotSeconds, [stop] { return stop->load(); });
+  }, fStop);
   if (onProgress) onProgress();
 }
 

@@ -10,7 +10,8 @@ format again (the device starts over, an audible skip) and every repeat went to 
 
 Checks, while a tone plays with "bits":"deepest":
   60 volume steps, each with two element repeats and a rate, buffer and format repeat: one volume event per step,
-  no rate, buffer, format or deepest event, no stream restart, the device's thread never stops, no overload;
+  no rate, buffer, format or deepest event, no stream restart, the device's thread never stops, no overload, and no look
+  through all devices of the computer (slow with virtual and Bluetooth ones; it was done for every notice until 23 Dec);
   a real rate change and a real format change are still reported (and the format one still restarts the stream).
 """
 import json, os, subprocess, sys, threading, time
@@ -96,7 +97,15 @@ check(not any(quiet.values()), "repeats with nothing changed give no rate, buffe
 check(st1.get("formatRestarts") == st0.get("formatRestarts"), "the stream is never started again (format restarts %s -> %s)" % (st0.get("formatRestarts"), st1.get("formatRestarts")))
 check(st1.get("watchRepeatsIgnored", 0) - st0.get("watchRepeatsIgnored", 0) >= steps * 5, "repeats counted as let go: %d" % (st1.get("watchRepeatsIgnored", 0) - st0.get("watchRepeatsIgnored", 0)))
 check(stalls == 0 and st1.get("open") is True and st1.get("callbacks", 0) > st0.get("callbacks", 0), "the device's thread kept playing all along (callbacks %s)" % cb_seen, cb_seen)
+check(st1.get("deviceScans") == st0.get("deviceScans"), "no notice looks through every device of the computer (%s -> %s)" % (st0.get("deviceScans"), st1.get("deviceScans")))
+check(st1.get("deviceSkips") == 0, "the device's clock ran on without a skip", st1.get("deviceSkips"))
 check(st1.get("overloads", 0) == st0.get("overloads", 0), "no overloads while the volume moved", [st0.get("overloads"), st1.get("overloads")])
+
+# a device whose own clock leaves time out (a virtual device that starts over): counted apart from the engine's overloads
+e.cmd(cmd="null", change="clock-jump", value=700); time.sleep(0.2)
+sj = e.cmd(cmd="status")
+check(sj.get("deviceSkips") == 1 and sj.get("overloads", 0) == st1.get("overloads", 0), "a jump of the device's clock is counted once, as the device's own", [sj.get("deviceSkips"), sj.get("overloads")])
+check(e.cmd(cmd="running").get("deviceSkips") == 1, "Settings > Audio gets it too")
 
 # real changes still count
 with e.cv: n1 = len(e.events)

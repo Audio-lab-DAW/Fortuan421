@@ -25,6 +25,7 @@
 #include "json.h"
 #include "devices/mods.h"
 #include "devices/panel.h"
+#include "devices/preset_wheel.h"
 #include "mixer/mixer.h"
 #include "rest/autofreeze.h"
 #include "sha256.h"
@@ -110,9 +111,10 @@ void AppCore::openAudioDevice(bool say) {
 void AppCore::applyRates() {
   auto& p = fFrame->prefs;
   const bool light = p.flag("performance.lightest"), back = fInBack && p.flag("performance.backgroundRest");
-  const double r = p.number("performance.meterRate");
-  const double cap = back ? 8 : light ? 15 : 60;
-  ui::MeterView::rate = std::min(cap, r > 0 ? std::clamp(r, 10.0, 60.0) : 30.0);
+  const double slow = back ? 8 : light ? 15 : 0;  // resting in the back, or the lightest look: everything that follows the sound
+  ui::MeterView::rate = slow > 0 ? slow : 30;
+  // the Mixer: with every frame the screen shows, or as often as chosen ("display" reads as 0 = every frame)
+  ui::MixerRate::hz = slow > 0 ? slow : std::max(0.0, std::atof(p.text("performance.mixerRate").c_str()));
   ui::MeterView::maxGhosts = light ? 2 : 6;
   ui::HistoryView::fps = back ? 8 : light ? 20 : 60;
   fFrameLimit = std::atof(p.text("performance.frameLimit").c_str());  // "display" = 0
@@ -240,7 +242,6 @@ void AppCore::wireSettings() {
     const std::string f = p.text("mixer.meterBallistics");
     o.fall = f == "slow" ? 2 : f == "normal" ? 1 : 0;
     o.peakHold = p.flag("mixer.peakHold");
-    o.rate = (int)std::lround(p.number("performance.meterRate"));
     levels(o);
   };
   toMixer();
@@ -280,7 +281,6 @@ void AppCore::wireSettings() {
     p.set("mixer.showReduction", frame::Json(o.reduction));
     p.set("mixer.peakHold", frame::Json(o.peakHold));
     p.set("mixer.meterBallistics", frame::Json(std::string(o.fall == 2 ? "slow" : o.fall == 1 ? "normal" : "fast")));
-    p.set("performance.meterRate", frame::Json((double)o.rate));
     levels(o);
     p.set("mixer.showValue", frame::Json(o.value));
     if (p.get("loud.target").str() != o.loudTarget) p.set("loud.target", frame::Json(o.loudTarget));
@@ -304,7 +304,7 @@ void AppCore::wireSettings() {
   p.observe([this, &p, mx, toMixer, busy](const std::string& id) {
     if (id == "look.theme" && fFrame->prefs.flag("look.recolourTracks") && fUi.theme().lk && fArr->song()) fFrame->cmds.run("track.lookColors");
     if (id == "loud.target") fArr->loud.setTarget(p.text("loud.target"));  // the loudness window and the Mixer share it
-    if (*busy || (id.rfind("mixer.", 0) != 0 && id != "loud.target" && id != "performance.meterRate")) return;
+    if (*busy || (id.rfind("mixer.", 0) != 0 && id != "loud.target")) return;
     toMixer();
     *busy = true;
     mx->optsChanged();
@@ -347,6 +347,8 @@ void AppCore::wireSettings() {
     ui::waveHover = p.flag("look.waveHover");
     dev::sketches = p.flag("look.sketches");
     dev::ModPicture::orbit = p.flag("look.lfoOrbit");
+    dev::pickerLook = {p.text("picker.size") == "compact", p.flag("picker.columns"), p.flag("picker.soft") && !p.flag("performance.lightest"), p.flag("picker.ticks"),
+                       p.flag("picker.bounce"), (float)p.number("picker.dim") / 100};
     ui::LoudModel::settle = p.flag("look.loudSettle");
     fArr->shrinkBar(p.flag("look.barShrink"));
     fArr->mixerLook(p.text("look.mixerButton"));
@@ -354,7 +356,7 @@ void AppCore::wireSettings() {
   };
   look();
   p.observe([this, look](const std::string& id) {
-    if (id != "look.density" && id != "look.clipAlpha" && id != "look.caliper" && id != "look.waveScale" && id != "look.waveTone" && id != "look.waveHover" && id != "look.sketches" && id != "look.lfoOrbit" && id != "look.loudSettle" && id != "look.barShrink" && id != "look.mixerButton" && id.rfind("look.grid", 0) != 0) return;
+    if (id != "look.density" && id != "look.clipAlpha" && id != "look.caliper" && id != "look.waveScale" && id != "look.waveTone" && id != "look.waveHover" && id != "look.sketches" && id != "look.lfoOrbit" && id != "look.loudSettle" && id != "look.barShrink" && id != "look.mixerButton" && id.rfind("look.grid", 0) != 0 && id.rfind("picker.", 0) != 0 && id != "performance.lightest") return;
     look();
     fUi.invalidateAll();
   });

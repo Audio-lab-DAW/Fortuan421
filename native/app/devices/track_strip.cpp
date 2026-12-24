@@ -59,6 +59,7 @@ void well(SkCanvas* c, const SkRect& r, float rad = 5) {
   c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fill(pageC(kWell)));
   c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad), stroke(pageC(0x14ffffff), 1));
 }
+constexpr SkColor kRecLit = 0xffd8404a;  // record: the red of the track headers' record button
 void pill(Lit& lit, SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& label, bool on, bool hot, bool dim, SkColor onCol = 0) {
   lit.button(r, {.on = on, .hot = hot, .onColor = onCol, .radius = 3});
   SkColor ink = dim ? withAlpha(x.th.ink, 0.35f) : on ? pageC(SK_ColorWHITE) : pageC(0xffdcdee6);
@@ -162,6 +163,8 @@ void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
   Lit lit(this, c, x);
   if (fMute) lit.lamp(rect(Mute), 0xffd9a52b);
   if (fSolo) lit.lamp(rect(Solo), 0xff3b9be0);
+  const bool arm = !fMaster && armed && armed();  // the lamp and the face read the same state
+  if (arm) lit.lamp(rect(Rec), kRecLit);
   if (fPhase) lit.lamp(rect(Phase), x.th.onTop);
   if (!fMaster && widthPct() < 0.5) lit.lamp(rect(Mono), x.th.onTop);
   if (fBassMono) lit.lamp(rect(BassMono), x.th.onTop);
@@ -234,7 +237,7 @@ void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
   pill(lit, c, x, rect(Solo), "S", fSolo, hot(Solo), !live, 0xff3b9be0);
   {
     SkRect r = rect(Rec);
-    pill(lit, c, x, r, "", armed && armed(), hot(Rec), !live, 0xffd8404a);
+    pill(lit, c, x, r, "", arm, hot(Rec), !live, kRecLit);
     c->drawCircle(r.centerX(), r.centerY(), 4, fill(live ? pageC(0xffe6e8ee) : x.th.dis));
   }
   pill(lit, c, x, rect(Phase), "\xC3\x98", fPhase, hot(Phase), !live);

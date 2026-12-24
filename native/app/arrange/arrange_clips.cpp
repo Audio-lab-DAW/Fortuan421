@@ -2,6 +2,8 @@
 // the Latency switch. The views themselves are in clips/clips.cpp; this file only wires them to the screen.
 #include "arrange/arrange.h"
 #include "arrange/audio_bar.h"
+#include "arrange/bar_parts.h"
+#include "arrange/settings_mark.h"
 #include "arrange/song_overview.h"
 
 #include <algorithm>
@@ -23,6 +25,8 @@ void ArrangeScreen::layoutMode() {
   for (int i = 0; i < 3; ++i) fModeBtn[i]->setOn((int)fMode == i);
   fDockBtn->setOn(fDockOpen);
   fLatBtn->setOn(latencyActive());
+  if (fDockGrip) fDockGrip->invalidate();
+  if (fMark) fMark->overlayMoved();  // its blue dot: Low latency mode
   frameStateChanged();
 }
 
@@ -50,6 +54,7 @@ void ArrangeScreen::openDock(bool on) {
   if (on && fMode != Mode::Arrangement) setMode(Mode::Arrangement);
   fDockOpen = on;
   fDockBtn->setOn(on);
+  if (fDockGrip) fDockGrip->invalidate();
   fV.x0 = on ? dock()->openBeat() : std::max(0.0, fV.x0);
   if (!on) { fV.y0 = std::max(0.f, fV.y0); fSongView.x0 = std::max(0.0, fSongView.x0); }
   viewChanged();
@@ -67,9 +72,26 @@ void ArrangeScreen::setGridStyle(bool left, const std::string& id) {
   if (onPref) onPref(left ? "arrange.gridDock" : "arrange.gridAfter", id);
 }
 
-// a narrow bar has room for "Lat" alone; whether it acts is its lit face
+// Low latency mode (Ilja, 23 Dec 2026: off by default, and that is its name). Whether it acts now is the button's lit face
+// and the blue dot on the Settings pill.
 void ArrangeScreen::latencyText() {
-  if (fLatBtn) fLatBtn->setText(fLatSmall ? "Lat" : latency == 1 ? "Latency auto" : "Latency");
+  if (fLatBtn) fLatBtn->setText(latency == 1 ? "Low latency auto" : "Low latency");
+}
+
+std::vector<MenuItem> ArrangeScreen::latencyItems() {
+  std::vector<MenuItem> items;
+  const char* nm[3] = {"Off", "Auto", "On"};
+  const char* sub[3] = {"", "in the clip and Live views, and while loops play", "always"};
+  for (int i = 0; i < 3; ++i) {
+    MenuItem m;
+    m.label = nm[i];
+    m.sub = sub[i];
+    m.check = true;
+    m.checked = latency == i;
+    m.run = [this, i] { setLatency(i); };
+    items.push_back(std::move(m));
+  }
+  return items;
 }
 
 void ArrangeScreen::setLatency(int m) {

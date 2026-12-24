@@ -6,6 +6,7 @@
 #include "devices/song_link.h"
 #include "devices/catalog.h"
 #include "devices/plug_face.h"
+#include "devices/plug_pics.h"
 #include "song/knobs.h"
 #include "plugins/faces.h"
 #include "plugins/pic_keeper.h"
@@ -193,6 +194,8 @@ void AppCore::wirePlugs(bool atStart) {
   fPlug->keepZoom = [this](const std::string& key, double z) {
     if (song::Song* s = fArr->song(); s && s->knowsPlug(key)) s->setPlugZoom(key, z);
   };
+  fPlug->onOf = [this](const std::string& key) { return fArr->song() ? fArr->song()->plugOn(key) : -1; };
+  fPlug->setOn = [this](const std::string& key, bool on) { if (song::Song* s = fArr->song()) s->setPlugOn(key, on); };
   prefs.define("plugwin.looks", frame::Json(std::string()));  // {"Kick 3":{"z":1.5,"drag":"zoom"}}
   fPlug->lookOf = [this](const std::string& name) {
     const auto all = frame::Json::parse(fFrame->prefs.text("plugwin.looks"));
@@ -291,6 +294,73 @@ void AppCore::settlePlugs() {
   fSettling = true;  // (an answer that arrives meanwhile may want to save, too)
   fPlug->settle();
   fSettling = false;
+}
+
+// ---- a plug-in's window and its device (Ilja, 23 Dec 2026) ----------------------------------------------------------
+// The picture in the device is the door: a click opens the window, the next one closes it. On the track that is shown the
+// windows of its plug-ins open by themselves; one that was closed by hand stays closed (the song keeps that), and the
+// windows go away with their track and are back with it.
+ui::View* AppCore::plugWindowOf(const std::string& key) const {
+  for (ui::View* l : fUi.layers())
+    if (l->describe().compare(0, 7, "editor ") == 0 && static_cast<plug::EditorFrame*>(l)->key() == key) return l;
+  return nullptr;
+}
+
+void AppCore::openPlugWindow(const dev::DeviceState& s, bool byHand) {
+  auto get = [&](const char* k) { auto it = s.s.find(k); return it == s.s.end() ? std::string() : it->second; };
+  const std::string key = get("key");
+  if (key.empty() || !fPlug || fPlugAsked.count(key)) return;
+  if (ui::View* w = plugWindowOf(key)) {
+    if (byHand) static_cast<plug::EditorFrame*>(w)->close();
+    return;
+  }
+  song::Song* song = fArr ? fArr->song() : nullptr;
+  if (byHand && song && song->knowsPlug(key)) song->setPlugShut(key, false);
+  fPlugAsked.insert(key);
+  const SkRect from = fDevices ? fDevices->plugPicRect(s.id) : SkRect::MakeEmpty();
+  const std::string kind = dev::plugKind(s);
+  const bool inst = s.inst;
+  plug::openPluginEditor(fUi, *fPlug, plug::Loaded{key, get("name"), "", s.inst},
+    [this, key, from, kind, inst, byHand](plug::EditorFrame* f) {
+      fPlugAsked.erase(key);
+      if (!byHand) fPlug->quietWindow(key);
+      f->follows = true;
+      f->onShut = [this, key] { if (song::Song* s2 = fArr ? fArr->song() : nullptr; s2 && s2->knowsPlug(key)) s2->setPlugShut(key, true); };
+      f->onClosed = [this, key, f] {
+        if (ui::View::alive(f)) fPlugAt[key] = {f->winRect().left(), f->winRect().top()};
+        if (fDevices) fDevices->invalidate();
+      };
+      if (auto at = fPlugAt.find(key); at != fPlugAt.end()) fUi.placeLayer(f, at->second);
+      if (fDevices) fDevices->invalidate();
+      plug::flyOpen(fUi, from, f, [kind, inst](SkCanvas* c, const SkRect& r) {
+        if (const dev::DeviceDef* d = dev::Catalog::get().find(kind, inst)) dev::drawPlugPic(c, r, *d, 0);
+      });
+    },
+    [this, key, byHand] { fPlugAsked.erase(key); if (!byHand) fPlugFailed.insert(key); });
+}
+
+void AppCore::plugWindowsFollow() {
+  song::Song* s = fArr ? fArr->song() : nullptr;
+  if (!s || !fPlug || !fFrame || !fFrame->prefs.flag("plugins.windowsFollow")) return;
+  const fm::Value all = dev::tracksAndMaster(s->value());
+  std::vector<dev::DeviceState> here;
+  std::string seen = std::to_string(s->plugsOpened()) + ":" + std::to_string(fDevTrack);
+  if (fDevTrack >= 0 && (size_t)fDevTrack < all.size())
+    for (dev::DeviceState& d : dev::devicesOfTrack(all.at((size_t)fDevTrack)))
+      if (d.type == "vst3" && d.s.count("key")) { seen += " " + d.s["key"]; here.push_back(std::move(d)); }
+  if (seen == fPlugSeen) return;  // the same track with the same plug-ins: nothing comes or goes
+  fPlugSeen = seen;
+  for (ui::View* l : fUi.layers()) {
+    if (l->describe().compare(0, 7, "editor ") != 0) continue;
+    auto* f = static_cast<plug::EditorFrame*>(l);
+    bool stays = !f->follows;
+    for (const dev::DeviceState& d : here) stays = stays || d.s.at("key") == f->key();
+    if (!stays) f->hideAway();
+  }
+  for (const dev::DeviceState& d : here) {
+    const std::string& key = d.s.at("key");
+    if (!s->plugShut(key) && !fPlugFailed.count(key) && !plugWindowOf(key)) openPlugWindow(d, false);
+  }
 }
 
 }  // namespace fn

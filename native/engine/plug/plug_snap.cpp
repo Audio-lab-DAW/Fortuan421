@@ -34,6 +34,22 @@ bool plugSnapWrite(const std::string& file, int w, int h, const std::vector<unsi
     return (bool)f.flush();
 }
 
+bool plugSnapOpen(const std::string& key, const std::string& file, std::string& err, const std::function<void(const std::function<void()>&)>& onMain) {
+    PlugSnapSpot s;
+    bool ok = false;
+    onMain([&] { ok = plugUiSnapSpot(key, s, err); });
+    if (!ok) return false;
+    if (s.window && plugSnapWindow(s, file, err)) return true;
+    err.clear();
+    onMain([&] { ok = plugUiSnap(key, file, err); });
+    return ok;
+}
+
+#ifdef __APPLE__
+constexpr int kShotX = 0;        // under the desktop picture (plugShotStart)
+#else
+constexpr int kShotX = -20000;   // off every screen
+#endif
 bool plugShotChild(int argc, char** argv, int& code) {
     if (argc < 5 || strcmp(argv[1], "--al-shot-one")) return false;
     const int secs = argc > 5 ? atoi(argv[5]) : 25;
@@ -53,20 +69,25 @@ bool plugShotChild(int argc, char** argv, int& code) {
     std::shared_ptr<PluginInstance> p(formatOf(info.path)->create(info, err).release());
     int w = 0, h = 0;
     if (p && p->prepare(48000, 512, false, err) && plugUiOpen("shot", "Plug-in", p, [] {}, w, h, err, true)) {
-        PlugFrame f; f.x = -20000; f.y = 100; f.w = w > 0 ? w : 600; f.h = h > 0 ? h : 400;   // off every screen
+        PlugFrame f; f.x = kShotX; f.y = 100; f.w = w > 0 ? w : 600; f.h = h > 0 ? h : 400;
         plugUiFrame("shot", f, w, h, err);
-        plugShotRun(2.5);   // most draw a moment after they open, some load their pictures first
-        if (plugUiSnap("shot", argv[4], err)) code = 0;
+        for (int i = 0; i < 3 && code; ++i) {
+            plugShotRun(2.5);   // most draw a moment after they open, some load their pictures first
+            if (plugSnapOpen("shot", argv[4], err, [](const std::function<void()>& f) { f(); })) code = 0;
+        }
     }
-    if (code) fprintf(stderr, "%s\n", err.c_str());
+    if (code) {   // why, for the app's list of pictures
+        fprintf(stderr, "%s\n", err.c_str());
+        std::ofstream(std::filesystem::u8path(std::string(argv[4]) + ".txt"), std::ios::binary) << err;
+    }
     fflush(stderr);
     _exit(code);   // without the plug-in's unload code, as the scanner
     return true;
 }
 
-bool plugShot(const std::string& self, const std::string& path, const std::string& uid, const std::string& file, int secs) {
+bool plugShot(const std::string& self, const std::string& path, const std::string& uid, const std::string& file, int secs, const std::function<bool()>& stopped) {
 #ifdef _WIN32
-    const auto c = alwinproc::run(self, {"--al-shot-one", path, uid, file, std::to_string(secs)}, secs, false);
+    const auto c = alwinproc::run(self, {"--al-shot-one", path, uid, file, std::to_string(secs)}, secs, false, stopped);
     return c.started && !c.timedOut && !c.crashed && c.exitCode == 0;
 #else
     const std::string t = std::to_string(secs);
@@ -91,13 +112,16 @@ bool plugShot(const std::string& self, const std::string& path, const std::strin
     int st = 0;
     for (pid_t r; (r = waitpid(pid, &st, WNOHANG)) != pid;) {
         if (r < 0) return false;
-        if (std::chrono::steady_clock::now() > end) { kill(pid, SIGKILL); waitpid(pid, &st, 0); return false; }
+        if (std::chrono::steady_clock::now() > end || (stopped && stopped())) { kill(pid, SIGKILL); waitpid(pid, &st, 0); return false; }
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
     return WIFEXITED(st) && WEXITSTATUS(st) == 0;
 #endif
 }
 
+#ifndef __APPLE__
+bool plugSnapWindow(const PlugSnapSpot&, const std::string&, std::string& err) { err = "only on the Mac"; return false; }
+#endif
 #if !defined(__APPLE__) && !defined(_WIN32)
 bool plugSnapView(void*, int, int, const std::string&, std::string& err) { err = "no plug-in windows here"; return false; }
 void plugShotStart() {}

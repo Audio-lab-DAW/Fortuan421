@@ -121,6 +121,11 @@ class PluginHost {
   std::function<double(const std::string& key)> zoomOf;             // the size its window had last (the song keeps it), 0 = its own
   std::function<void(const std::string& key, double z)> keepZoom;
   // how the user wants a plug-in's window, by its name, in every song: {z: zoom, drag: "zoom", w, h: its size at 100 %}
+  // A window the app opened by itself (it follows its track) is no hand on the plug-in: what the plug-in reports while it
+  // loads stays no edit of the song, and so does the window going away with its track.
+  void quietWindow(const std::string& key) { if (fWindows.count(key)) fQuiet.insert(key); }
+  std::function<int(const std::string& key)> onOf;                  // its device in the song: 1 on, 0 off, -1 none
+  std::function<void(const std::string& key, bool on)> setOn;
   std::function<Json(const std::string& name)> lookOf;
   std::function<void(const std::string& name, const Json& look)> keepLook;
   void state(const std::string& key, std::function<void(std::string)> done);  // "" = could not be read
@@ -175,7 +180,10 @@ class PluginHost {
   std::string fLast;
   std::set<std::string> fTouched, fWindows;  // changed since the last read; windows open now
   std::set<std::string> fItself;             // of fTouched: only by the plug-in itself, while it was loading
-  bool byItself(const std::string& key) const { return !fWindows.count(key) && (!fTouched.count(key) || fItself.count(key)); }
+  std::set<std::string> fQuiet;              // of fWindows: opened by the app itself with its track, not by a hand
+  bool handOn(const std::string& key) const { return fWindows.count(key) && !fQuiet.count(key); }
+  void windowGone(const std::string& key);
+  bool byItself(const std::string& key) const { return !handOn(key) && (!fTouched.count(key) || fItself.count(key)); }
   int fReading = 0;
   void readState(const std::string& key);
   struct L { std::string key; void* owner; Listener l; };
@@ -267,10 +275,15 @@ class EditorFrame : public ui::View {
   void setHoleSize(int w, int h);    // the plug-in resized itself, or answered a size
   void place();                       // tell the engine where the hole is now (after a move / layout)
   void setOver(std::vector<SkRect> over);  // what lies over it (menus, windows): there the plug-in's own window lets the app show
-  void close();
+  void close();                       // by hand (the X, its picture in the device): onShut, then it goes
+  void hideAway();                    // it goes without a word: its track is not shown now
   std::function<void()> onClosed;
+  std::function<void()> onShut;
+  bool follows = false;               // opened from its device: it comes and goes with its track
+  void fly(bool on);                  // while the opening animation runs the plug-in's own view waits
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   void paintOver(SkCanvas* c, const ui::Ctx& x) override;
+  void wake(double now) override;
   Cursor cursorAt(SkPoint p, uint32_t) const override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   std::string describe() const override { return "editor " + fName; }
@@ -280,10 +293,19 @@ class EditorFrame : public ui::View {
   PluginHost& fH;
   std::string fKey, fName;
   int fPW, fPH;
-  bool fRoom, fDragZooms = false;
+  bool fRoom, fDragZooms = false, fFly = false;
   void keepLook();
+  bool addPresets();   // the preset arrows in the pill, once the plug-in is read and has presets
+  void stepPreset(int d);
+  int fPresetTries = 0;
+  bool fPresets = false;
   void keepSize();
   void opened();                      // the next step of begin(), after each answer
+  SkSize mostInApp() const;           // the biggest view a window of the app can hold, in the screen's points
+  void refit();
+  void tuckIn();
+  std::pair<SkSize, SkSize> fRefitted{{0, 0}, {0, 0}};  // the view and the app's window it was last fitted for
+  SkSize fAppSize{0, 0};
   SkSize roomInApp() const;           // the biggest view that fits in the app from where the window stands, in the screen's points
   double fLookZ = 0, fKeptW = 0, fKeptH = 0;
   int fOpening = 0;
@@ -329,7 +351,9 @@ class PluginsWindow : public ui::View {
 
 // opens the windows above as layers of the app window
 ui::View* openPluginsWindow(ui::Window& w, PluginHost& h, std::function<void(const Found&)> add = {});
-void openPluginEditor(ui::Window& w, PluginHost& h, const Loaded& who);  // the plug-in's own window in the app
+void openPluginEditor(ui::Window& w, PluginHost& h, const Loaded& who, std::function<void(EditorFrame*)> opened = {}, std::function<void()> failed = {});
+// The window grows out of `from` (its device's picture) to where it stands; pic draws the plug-in into a rectangle.
+void flyOpen(ui::Window& w, SkRect from, EditorFrame* to, std::function<void(SkCanvas*, const SkRect&)> pic);  // the plug-in's own window in the app
 ui::View* openPluginDevice(ui::Window& w, PluginHost& h, const Loaded& who);
 
 }  // namespace fn::plug

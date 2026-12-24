@@ -98,8 +98,12 @@ int main() {
     // Mix 0: the dry sound (Hi-Fi off: untouched; Hi-Fi on: through the halfband pair, same level)
     run<sat::Saturate>(SP("\"mix\":0,\"_sq\":\"classic\",\"x1\":40,\"x2\":12000"), L, R, in, 128);
     { const double d = db(rms(L, a0)) - inDb; check("sat_mix_0_classic_is_the_dry_sound_through_the_crossover (level dB)", std::fabs(d) < .5 && finite(L), d); }
+    // (task SE1: the standard is 2x, so at Mix 0 the dry sound runs through the halfband pair as with Hi-Fi: same level;
+    //  with light devices, p._sq 'classic', it is the input itself)
+    run<sat::Drive>("{\"drive\":80,\"mix\":0,\"_sq\":\"classic\"}", L, R, in, 128);
+    { double e = 0; for (size_t i = 0; i < in.size(); i++) e = std::max(e, (double)std::fabs(L[i] - in[i])); check("drive_mix_0_light_is_the_input (max diff)", e < 1e-6, e); }
     run<sat::Drive>("{\"drive\":80,\"mix\":0}", L, R, in, 128);
-    { double e = 0; for (size_t i = 0; i < in.size(); i++) e = std::max(e, (double)std::fabs(L[i] - in[i])); check("drive_mix_0_is_the_input (max diff)", e < 1e-6, e); }
+    { const double d = db(rms(L, a0)) - inDb; check("drive_mix_0_is_the_dry_sound_at_the_same_level (dB)", std::fabs(d) < .05 && finite(L), d); }
     // the bands add back flat: Soft at drive 0 on a quiet input is nearly linear
     const auto q = chord(1, .01);
     run<sat::Saturate>(SP("\"m1\":\"soft\",\"m2\":\"soft\",\"m3\":\"soft\",\"d1\":0,\"d2\":0,\"d3\":0"), L, R, q, 128);
@@ -117,11 +121,19 @@ int main() {
     const auto s4 = sine(4000, 1, .3);
     run<sat::Drive>("{\"drive\":20,\"mix\":100,\"mode\":\"tube\"}", L, R, s4, 128); run<sat::Drive>("{\"drive\":20,\"mix\":100,\"mode\":\"tube\",\"tone\":1000}", L2, R2, s4, 128);
     check("tone_1kHz_darkens_a_4kHz_sine (dB)", db(rms(L2, a0)) - db(rms(L, a0)) < -9, db(rms(L2, a0)) - db(rms(L, a0)));
-    // Hi-Fi: less aliasing for a hard Clip on a 7 kHz sine (the alias of the 3rd harmonic lands at 48-21 = 27 -> folded 21 kHz... use 5th: 35 kHz -> 13 kHz)
+    // Less fold-back for a hard Clip on a 7 kHz sine (task SE1). The standard is 2x: the 5th harmonic (35 kHz) folds to
+    // 13 kHz at the sample rate (light devices, p._sq 'classic') and is filtered away at 2x. High quality is 4x: the 11th
+    // (77 kHz) still folds to 19 kHz at 2x and no longer at 4x.
     const auto s7 = sine(7000, 1, .8);
+    std::vector<float> L3, R3;
+    run<sat::Drive>("{\"drive\":80,\"mix\":100,\"mode\":\"clip\",\"_sq\":\"classic\"}", L3, R3, s7, 128);
     run<sat::Drive>("{\"drive\":80,\"mix\":100,\"mode\":\"clip\"}", L, R, s7, 128); run<sat::Drive>("{\"drive\":80,\"mix\":100,\"mode\":\"clip\",\"_sq\":\"clean\"}", L2, R2, s7, 128);
-    { const double a1 = harm(L, 13000, a0, s7.size()), a2 = harm(L2, 13000, a0, s7.size());
-      check("hifi_cuts_the_alias_at_13kHz_of_a_clipped_7kHz_sine (dB)", db(a2) - db(a1) < -10, db(a2) - db(a1)); }
+    { const double a1 = harm(L3, 13000, a0, s7.size()), a2 = harm(L, 13000, a0, s7.size());
+      check("the_standard_2x_cuts_the_alias_at_13kHz_of_a_clipped_7kHz_sine (dB vs light)", db(a2) - db(a1) < -20, db(a2) - db(a1)); }
+    { const double a1 = harm(L, 19000, a0, s7.size()), a2 = harm(L2, 19000, a0, s7.size());
+      check("high_quality_4x_cuts_the_alias_at_19kHz_of_a_clipped_7kHz_sine (dB vs the standard)", db(a2) - db(a1) < -10, db(a2) - db(a1)); }
+    { const double f1 = harm(L3, 7000, a0, s7.size()), f2 = harm(L, 7000, a0, s7.size()), f3 = harm(L2, 7000, a0, s7.size());
+      check("light_standard_and_high_quality_keep_the_level_of_the_tone (dB apart)", std::fabs(db(f2) - db(f1)) < .5 && std::fabs(db(f3) - db(f1)) < .5, std::max(std::fabs(db(f2) - db(f1)), std::fabs(db(f3) - db(f1)))); }
     // knobs turned while the chord plays: no click
     const std::string base = SP("\"m1\":\"tube\",\"m2\":\"tube\",\"m3\":\"tube\",\"d1\":30,\"d2\":30,\"d3\":30,\"mix\":80");
     run<sat::Saturate>(base, L2, R2, in, 128);

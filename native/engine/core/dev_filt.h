@@ -37,10 +37,20 @@ struct Half {
                                        0.6531485656966076, 0.7399029427099999, 0.8126528761623639, 0.873903643889726, 0.9270206247169374, 0.9758592958305158};
         for (int i = 0; i < 12; i++) { ApChain& a = i & 1 ? a1 : a0; a.c[a.n++] = HB2[i]; }
     }
+    Half(const double* co, int nco) { for (int i = 0; i < nco && i < 12; i++) { ApChain& a = i & 1 ? a1 : a0; a.c[a.n++] = co[i]; } }
     void up(double x, double& o0, double& o1) { o0 = a0.tick(x); o1 = a1.tick(x); }
     double down(double a, double b) { return 0.5 * (a0.tick(b) + a1.tick(a)); }
     void reset() { a0.reset(); a1.reset(); }
     void flushAll() { a0.flushAll(); a1.flushAll(); }
+};
+
+// The halfband for the outer stage of 4x (task SE1, 23 Dec 2026): between 2x and 4x the sound sits in the lowest quarter
+// of the band, so the filter may take half the band to fall: four all-passes in place of twelve, 116 dB down from 0.375 of
+// the 4x rate (the part that would fold onto the sound), flat below 0.125. An elliptic polyphase pair after Valenzuela
+// and Constantinides (1983), transition width 0.25.
+struct HalfLite : Half {
+    static const double* co() { static const double c[4] = {0.042454709865, 0.170739850497, 0.39331989319, 0.74571358872}; return c; }
+    HalfLite() : Half(co(), 4) {}
 };
 
 // ---- Diode 24: four TPT one-poles, the feedback taken one sample late through a high pass and an asymmetric shaper ----

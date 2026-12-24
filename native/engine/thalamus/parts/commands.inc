@@ -59,6 +59,8 @@ static void startEngine() {
     { std::lock_guard<std::mutex> g(E.fmtM); E.fmtRun = true; }
     E.fmtThread = std::thread(formatWorker);
     { std::lock_guard<std::mutex> g(E.pendLock); E.pendRun = true; } E.pendThread = std::thread(nbPendWorker);   // task NB 1.03
+    { std::lock_guard<std::mutex> g(E.noteM); E.noteRun = true; E.notes.clear(); }
+    E.noteThread = std::thread(watchWorker);
     E.watcher.start(onWatch, nullptr);
     E.mtRun = true; E.mtThread = std::thread(meterLoop);   // task NB, meters
 #ifdef __APPLE__
@@ -68,7 +70,7 @@ static void startEngine() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.70\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"ping\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.71\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"ping\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
@@ -302,7 +304,7 @@ static bool commandLine(const std::string& line) {
         std::lock_guard<std::mutex> g(E.devLock); const DeviceInfo d = E.dev ? deviceInfo(E.dev) : DeviceInfo(); const int f = al::outFirst(d.outChannels);
         say(re + "\"ok\":true,\"open\":" + tf(E.isOpen.load()) + ",\"device\":" + jstr(d.name) + ",\"uid\":" + jstr(d.uid) + ",\"rate\":" + jnum(d.rate) + ",\"songRate\":" + jnum(E.graph ? E.graph->sr : 0) + ",\"buffer\":" + std::to_string(d.buffer)
             + ",\"latencyFrames\":" + std::to_string(d.latency + d.safetyOffset + d.streamLatency + d.buffer) + ",\"outChannels\":" + std::to_string(d.outChannels) + ",\"outFirst\":" + std::to_string(f + 1)
-            + ",\"overloads\":" + std::to_string(E.stream.overloads.load()) + ",\"onTheWire\":" + jstr(d.physicalFormat) + "}"); }
+            + ",\"overloads\":" + std::to_string(E.stream.overloads.load()) + ",\"deviceSkips\":" + std::to_string(E.stream.clockSkips.load()) + ",\"onTheWire\":" + jstr(d.physicalFormat) + "}"); }
     else if (c == "recoffset") {
         const double v = m.num("ms", 0);
         if (!(v >= -1000 && v <= 1000)) say(re + "\"ok\":false,\"error\":\"ms is -1000 to 1000\"}");
@@ -457,6 +459,8 @@ static void shutdownEngine() {
     stopRamp();
     stopSocket();
     E.watcher.stop();
+    { std::lock_guard<std::mutex> g(E.noteM); E.noteRun = false; } E.noteCv.notify_all();
+    if (E.noteThread.joinable()) E.noteThread.join();
     { std::lock_guard<std::mutex> g(E.pendLock); E.pendRun = false; E.pending = false; } E.pendCv.notify_all();   // task NB 1.03
     if (E.pendThread.joinable()) E.pendThread.join();
     { std::lock_guard<std::mutex> g(E.fmtM); E.fmtRun = false; } E.fmtCv.notify_all();

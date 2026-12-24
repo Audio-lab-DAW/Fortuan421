@@ -237,6 +237,12 @@ void FileServices::installRecord() {
   fArr->soundStart = [this](const std::string& t, std::function<void(bool)> f) { slotSoundStart(t, std::move(f)); };
   fArr->soundStop = [this](std::function<void(ui::SlotSound&&)> f) { slotSoundStop(std::move(f)); };
   fArr->recordOver = [this](SkCanvas* c, const SkRect& r) { drawTake(c, r); };
+  fArr->takeRunning = [this](double& from) {  // the playhead is red over a take, and the ruler shows how far it reaches
+    if (fRec != RecOn || fArr->song() != fRecSong || !fRecSong) return false;
+    from = fPass > 0 && fRecSong->loopOn ? fRecSong->loopA : fNotes.from();
+    if (fPunch) from = std::max(from, fLoopA);
+    return true;
+  };
   fArr->takeMenuExtra = [this](std::vector<MenuItem>& out) {
     MenuItem m;
     m.label = "Loop recording of notes: one take lane per pass";
@@ -312,6 +318,7 @@ void FileServices::uninstallRecord() {
   fArr->onArmed = nullptr;
   fArr->onArmMenu = nullptr;
   fArr->recordOver = nullptr;
+  fArr->takeRunning = nullptr;
   fArr->soundStart = nullptr;
   fArr->soundStop = nullptr;
   fArr->takeMenuExtra = nullptr;

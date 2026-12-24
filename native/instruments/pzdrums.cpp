@@ -10,6 +10,13 @@
 // four takes of the hit (other noise, a pitch 0.2 to 0.4 % off) chosen per hit, never the same take twice in a row.
 // A hat chokes the hat before it in 4 ms. H20: Level glides (5 ms); a sound knob turned while a hit sounds renders the
 // new hit and crossfades the sounding one into it at the same place (6 ms, at most every 25 ms), as the Kick does.
+//
+// Where a hit is made (task SE1, 23 Dec 2026). A hit used to be rendered whole at the note that first needed it, in the
+// middle of the sound: a Tom on a new key cost 14 ms in one block of 2.7 ms. Now:
+//   - the Tom renders only as far as it plays (TomGen). The level needs the hit's peak: the start is rendered until the
+//     rest provably stays under the peak found (every part of the Tom only falls), a few ms of sound; same samples as before;
+//   - with Variation on, the four takes of Snare, Clap and Hat are made when the settings arrive (the control side);
+//   - a setting is looked up once per hit, not by name for every sample (PzPar).
 #include <cmath>
 #include <map>
 #include <memory>
@@ -22,7 +29,6 @@ namespace inst {
 
 namespace {
 enum PzTy { pzSnare, pzClap, pzHat, pzTom };
-using HitBuf = std::shared_ptr<const std::vector<float>>;
 
 // the app's pzRng (xorshift32, output in [-1, 1))
 struct PzRng {
@@ -40,8 +46,80 @@ struct PzBp {   // band pass with 0 dB at the centre (the app's pzSVF)
 };
 inline double pzDrive(double x, double k) { if (k <= 0) return x; const double g = 1 + k / 22; return std::tanh(x * g) / std::tanh(g); }
 
+// a setting by name, looked up in the map once per place in the code that asks for it (the same text in the code is the
+// same address every time, so the address is the key), not for every sample
+struct PzPar {
+    const std::map<std::string, double>& P;
+    mutable const char* k[40]; mutable double v[40]; mutable int n = 0;
+    explicit PzPar(const std::map<std::string, double>& p) : P(p) {}
+    double operator()(const char* key) const {
+        for (int i = 0; i < n; i++) if (k[i] == key) return v[i];
+        const auto it = P.find(key); const double x = it == P.end() ? 0.0 : it->second;
+        if (n < 40) { k[n] = key; v[n] = x; n++; }
+        return x;
+    }
+};
+
+// The Tom, one sample at a time: a sine with a pitch drop, a fifth (Skin), a click and noise.
+struct TomGen {
+    double sr, tune, sweep, body, skin, click, noise, dec, drive; long n, i = 0;
+    PzRng R; PzLp hp; double p1 = 0, p2 = 0;
+    TomGen(const std::map<std::string, double>& P, double sr_, int sd, double rate) : sr(sr_), R(17 + sd * 7919), hp(2500, sr_) {
+        const PzPar g(P);
+        tune = g("tune") * rate; sweep = g("sweep"); body = g("body"); skin = g("skin"); click = g("click"); noise = g("noise"); dec = g("dec"); drive = g("drive");
+        n = (long)std::ceil(sr * (dec * 1.3 + .06));
+    }
+    double one() {
+        const double t = i++ / sr, fm = tune * (1 + sweep / 100 * 1.8 * std::exp(-t / (.03 + sweep / 100 * .03)));
+        p1 += dsp::kTau * fm / sr; p2 += dsp::kTau * fm * 1.5 / sr;
+        const double e = std::exp(-t / (dec * .4 + .01)), nz = R.next(); const double h = nz - hp.tick(nz);
+        const double ck = h * std::exp(-t / .004) * click / 100;
+        return pzDrive(std::sin(p1) * e * body / 100 + std::sin(p2) * e * e * .25 * skin / 100 + ck * .6 + R.next() * .1 * noise / 100 * std::exp(-t / (dec * .2 + .01)), drive);
+    }
+    // no sample from number j on is louder than this: each part at its envelope (the sines at most 1, the high-passed noise
+    // at most 2, the noise at most 1); the envelopes only fall and the drive keeps the order
+    double ceilFrom(long j) const {
+        const double t = j / sr, e = std::exp(-t / (dec * .4 + .01));
+        return pzDrive(e * body / 100 + e * e * .25 * skin / 100 + 2 * std::exp(-t / .004) * click / 100 * .6 + .1 * noise / 100 * std::exp(-t / (dec * .2 + .01)), drive);
+    }
+};
+
+// A rendered hit. Whole (Snare, Clap, Hat) or made as far as it is played (the Tom): need() before reading.
+struct Hit {
+    std::vector<float> whole; std::unique_ptr<float[]> part; const float* d = nullptr; size_t n = 0, done = 0;
+    std::unique_ptr<TomGen> gen; double nm = 1; long fd = 0;
+    explicit Hit(std::vector<float>&& w) : whole(std::move(w)), d(whole.data()), n(whole.size()), done(whole.size()) {}
+    Hit(const std::map<std::string, double>& P, double sr, int sd, double rate) : gen(new TomGen(P, sr, sd, rate)) {
+        TomGen& G = *gen; n = (size_t)std::max(0L, G.n); part.reset(new float[n + 1]); d = part.get();
+        fd = std::min((long)n, (long)std::floor(sr * .004));
+        // the start, until the rest cannot hold the peak (asked every 32 samples; a silent Tom ends at once)
+        std::vector<double> head; head.reserve(4096); double pk = 0;
+        while ((size_t)G.i < n) {
+            if (!(G.i & 31) && G.i) { const double c = G.ceilFrom(G.i); if (c * 1.000001 < pk || c == 0) break; }
+            const double x = G.one(); head.push_back(x); pk = std::max(pk, std::fabs(x));
+        }
+        nm = pk > 0 ? .95 / pk : 1;
+        for (size_t k = 0; k < head.size(); k++) put(k, head[k]);
+        done = head.size();
+        if (done >= n) gen.reset();
+    }
+    void put(size_t k, double x) {   // normalised to 0.95, the last 4 ms faded (the app's pzBuf)
+        float o = (float)(x * nm);
+        if (k + (size_t)fd >= n) o *= (float)(long)(n - 1 - k) / fd;
+        part[k] = o;
+    }
+    void need(size_t upto) {
+        if (done >= n) return;
+        upto = std::min(n, upto);
+        while (done < upto) { put(done, gen->one()); done++; }
+        if (done >= n) gen.reset();
+    }
+    size_t size() const { return n; }
+};
+using HitBuf = std::shared_ptr<Hit>;
+
 std::vector<float> renderPz(PzTy ty, const std::map<std::string, double>& P, double sr, int sd, double rate) {
-    auto g = [&](const char* k) { auto it = P.find(k); return it == P.end() ? 0.0 : it->second; };
+    const PzPar g(P);
     std::vector<double> d;
     if (ty == pzSnare) {
         const double tune = g("tune") * rate, L = g("dec") * 1.3 + .06; const long n = (long)std::ceil(sr * L); d.assign(n, 0);
@@ -99,16 +177,8 @@ std::vector<float> renderPz(PzTy ty, const std::map<std::string, double>& P, dou
             else d[i] = x * env;
         }
     } else {
-        const double tune = g("tune") * rate, L = g("dec") * 1.3 + .06; const long n = (long)std::ceil(sr * L); d.assign(n, 0);
-        PzRng R(17 + sd * 7919); PzLp hp(2500, sr);
-        double p1 = 0, p2 = 0;
-        for (long i = 0; i < n; i++) {
-            const double t = i / sr, fm = tune * (1 + g("sweep") / 100 * 1.8 * std::exp(-t / (.03 + g("sweep") / 100 * .03)));
-            p1 += dsp::kTau * fm / sr; p2 += dsp::kTau * fm * 1.5 / sr;
-            const double e = std::exp(-t / (g("dec") * .4 + .01)), nz = R.next(); const double h = nz - hp.tick(nz);
-            const double ck = h * std::exp(-t / .004) * g("click") / 100;
-            d[i] = pzDrive(std::sin(p1) * e * g("body") / 100 + std::sin(p2) * e * e * .25 * g("skin") / 100 + ck * .6 + R.next() * .1 * g("noise") / 100 * std::exp(-t / (g("dec") * .2 + .01)), g("drive"));
-        }
+        TomGen G(P, sr, sd, rate); d.assign(std::max(0L, G.n), 0);
+        for (double& x : d) x = G.one();
     }
     // normalise to 0.95 and fade the last 4 ms (the app's pzBuf)
     double pk = 0; for (double x : d) pk = std::max(pk, std::fabs(x));
@@ -146,13 +216,13 @@ public:
             {"vt", "Vel to tone", "%", 0, 100, 0}, {"rr", "Variation", "%", 0, 100, 0}};
         return ty_ == pzSnare ? S : ty_ == pzClap ? C : ty_ == pzHat ? H : T;
     }
-    void setJson(const JValue& o) override { Instrument::setJson(o); cache_.clear(); hitFor(0, 0); }   // control side: render now
+    void setJson(const JValue& o) override { Instrument::setJson(o); cache_.clear(); warm(); }   // control side: render now
 
 protected:
     void reset() override {
         for (V& v : v_) v.on = false;
         gS_.setTime(5, sr_); gS_.snap(p("gain")); morph_ = false; since_ = 1L << 30; hits_ = 0; lastSd_ = -1; cache_.clear();
-        hitFor(0, 0);
+        warm();
     }
     void settle() override { gS_.snap(p("gain")); morph_ = false; }
     void changed(const std::string& key) override {
@@ -194,13 +264,14 @@ protected:
             if (any) { remorph(); since_ = 0; }
         }
         since_ += n;
+        for (V& v : v_) if (v.on) v.buf->need((size_t)(v.pos + v.rate * n) + 3);   // the Tom: made as far as this block reads
         for (int i = 0; i < n; i++) {
             double s = 0;
             for (V& v : v_) {
                 if (!v.on) continue;
-                const std::vector<float>& b = *v.buf;
+                const float* b = v.buf->d;
                 // Variation's take plays a little off speed (linear read)
-                const size_t i0 = (size_t)v.pos; if (i0 + 1 >= b.size()) { v.on = false; v.buf.reset(); continue; }
+                const size_t i0 = (size_t)v.pos; if (i0 + 1 >= v.buf->size()) { v.on = false; v.buf.reset(); continue; }
                 const double f = v.pos - (double)i0;
                 double x = b[i0] + (b[i0 + 1] - b[i0]) * f;
                 // Vel to tone: the low pass blends in and its corner moves in about 6 ms (a knob turned while it sounds)
@@ -237,13 +308,18 @@ private:
         if (!v.on || v.buf == nullptr || v.pos == 0) { v.fq = v.fqT; v.w = v.lpOn ? 1 : 0; v.lp.set(v.fq, .5, sr_); }   // a new hit: at once (Q 0.5, the app's)
     }
     std::map<std::string, double> vals() const { std::map<std::string, double> m; for (const ParamInfo& pi : params()) m[pi.key] = p(pi.key); return m; }
+    // the hits a note can ask for without a new key: the plain one, with Variation on its four takes (the Tom makes its own
+    // as it plays)
+    void warm() { hitFor(0, 0); if (ty_ != pzTom && p("rr") > 0) for (int sd = 1; sd < 4; sd++) hitFor(0, sd); }
     HitBuf hitFor(int semis, int sd) {
         if (dirty_) { cache_.clear(); dirty_ = false; }
         const int key = semis * 4 + sd;
         auto it = cache_.find(key);
         if (it != cache_.end()) return it->second;
         if (cache_.size() > 64) cache_.clear();
-        return cache_[key] = std::make_shared<const std::vector<float>>(renderPz(ty_, vals(), sr_, sd, std::exp2(semis / 12.0)));
+        const double rate = std::exp2(semis / 12.0);
+        if (ty_ == pzTom) return cache_[key] = std::make_shared<Hit>(vals(), sr_, sd, rate);
+        return cache_[key] = std::make_shared<Hit>(renderPz(ty_, vals(), sr_, sd, rate));
     }
     // a sound knob moved while hits sound: each goes on in the new hit from the same place, crossfaded in 6 ms
     void remorph() {
@@ -255,7 +331,7 @@ private:
             V* slot = nullptr;
             for (V& y : v_) if (!y.on) { slot = &y; break; }
             if (!slot) continue;
-            *slot = x; slot->buf = h; slot->fin = slot->finN = xf; slot->fade = 0; slot->on = slot->pos + 1 < h->size();
+            *slot = x; slot->buf = h; slot->fin = slot->finN = xf; slot->fade = 0; slot->on = slot->pos + 1 < (double)h->size();
             x.fade = x.fadeN = xf;
         }
     }

@@ -97,70 +97,81 @@ uint32_t defaultOutputDevice() {
     return d;
 }
 
-std::vector<DeviceInfo> listDevices() {
-    std::vector<DeviceInfo> out;
-    auto b = getBytes(kAudioObjectSystemObject, addr(kAudioHardwarePropertyDevices));
-    AudioObjectID defOut = defaultOutputDevice(), defIn = kAudioObjectUnknown;
-    get(kAudioObjectSystemObject, addr(kAudioHardwarePropertyDefaultInputDevice), defIn);
-    size_t n = b.size() / sizeof(AudioObjectID);
-    const AudioObjectID* ids = (const AudioObjectID*)b.data();
-    for (size_t i = 0; i < n; i++) {
-        AudioObjectID id = ids[i];
-        DeviceInfo d;
-        d.id = id;
-        d.name = str(id, addr(kAudioObjectPropertyName));
-        d.manufacturer = str(id, addr(kAudioObjectPropertyManufacturer));
-        d.uid = str(id, addr(kAudioDevicePropertyDeviceUID));
-        UInt32 t = 0; get(id, addr(kAudioDevicePropertyTransportType), t); d.transport = transportName(t);
-        const AudioObjectPropertyScope O = kAudioObjectPropertyScopeOutput, I = kAudioObjectPropertyScopeInput;
-        d.outChannels = channels(id, O); d.inChannels = channels(id, I);
-        Float64 r = 0; get(id, addr(kAudioDevicePropertyNominalSampleRate), r); d.rate = r;
-        d.rateSettable = settable(id, addr(kAudioDevicePropertyNominalSampleRate));
-        auto rb = getBytes(id, addr(kAudioDevicePropertyAvailableNominalSampleRates));
-        const AudioValueRange* vr = (const AudioValueRange*)rb.data();
-        for (size_t k = 0; k < rb.size() / sizeof(AudioValueRange); k++) {
-            if (vr[k].mMinimum == vr[k].mMaximum) d.rates.push_back(vr[k].mMinimum);
-            else d.rateRanges.push_back({vr[k].mMinimum, vr[k].mMaximum});
-        }
-        UInt32 u = 0;
-        if (get(id, addr(kAudioDevicePropertyBufferFrameSize), u)) d.buffer = u;
-        d.bufferSettable = settable(id, addr(kAudioDevicePropertyBufferFrameSize));
-        AudioValueRange br = {0, 0};
-        if (get(id, addr(kAudioDevicePropertyBufferFrameSizeRange), br)) { d.bufferMin = (uint32_t)br.mMinimum; d.bufferMax = (uint32_t)br.mMaximum; }
-        const AudioObjectPropertyScope S = d.outChannels ? O : I;
-        if (get(id, addr(kAudioDevicePropertyLatency, S), u)) d.latency = u;
-        if (get(id, addr(kAudioDevicePropertySafetyOffset, S), u)) d.safetyOffset = u;
-        // volume: on the main element, or per channel (1 and 2)
-        if (d.outChannels) {
-            Float32 v = 0;
-            if (has(id, addr(kAudioDevicePropertyVolumeScalar, O, kAudioObjectPropertyElementMain))) {
-                d.hasVolume = true; d.volumeWhere = "main";
-                d.volumeSettable = settable(id, addr(kAudioDevicePropertyVolumeScalar, O, kAudioObjectPropertyElementMain));
-                if (get(id, addr(kAudioDevicePropertyVolumeScalar, O, kAudioObjectPropertyElementMain), v)) d.volume = v;
-            } else if (has(id, addr(kAudioDevicePropertyVolumeScalar, O, 1))) {
-                d.hasVolume = true; d.volumeWhere = "channels 1+2";
-                d.volumeSettable = settable(id, addr(kAudioDevicePropertyVolumeScalar, O, 1));
-                if (get(id, addr(kAudioDevicePropertyVolumeScalar, O, 1), v)) d.volume = v;
-            }
-            d.hasMute = has(id, addr(kAudioDevicePropertyMute, O, kAudioObjectPropertyElementMain)) || has(id, addr(kAudioDevicePropertyMute, O, 1));
-            auto sb = getBytes(id, addr(kAudioDevicePropertyStreams, O));
-            if (sb.size() >= sizeof(AudioStreamID)) {
-                AudioStreamID st = *(const AudioStreamID*)sb.data();
-                AudioStreamBasicDescription f = {};
-                if (get(st, addr(kAudioStreamPropertyPhysicalFormat), f)) d.physicalFormat = fmtName(f);
-                auto fb = getBytes(st, addr(kAudioStreamPropertyAvailablePhysicalFormats));
-                d.physicalFormats = (int)(fb.size() / sizeof(AudioStreamRangedDescription));
-                if (get(st, addr(kAudioStreamPropertyLatency), u)) d.streamLatency = u;
-            }
-        }
-        pid_t hp = -1;
-        if (get(id, addr(kAudioDevicePropertyHogMode), hp)) d.hogPid = (int)hp;
-        d.hogSettable = settable(id, addr(kAudioDevicePropertyHogMode));
-        d.isDefaultOutput = id == defOut; d.isDefaultInput = id == defIn;
-        out.push_back(d);
+// everything about one device
+static DeviceInfo infoOf(AudioObjectID id, AudioObjectID defOut, AudioObjectID defIn) {
+    DeviceInfo d;
+    d.id = id;
+    d.name = str(id, addr(kAudioObjectPropertyName));
+    d.manufacturer = str(id, addr(kAudioObjectPropertyManufacturer));
+    d.uid = str(id, addr(kAudioDevicePropertyDeviceUID));
+    UInt32 t = 0; get(id, addr(kAudioDevicePropertyTransportType), t); d.transport = transportName(t);
+    const AudioObjectPropertyScope O = kAudioObjectPropertyScopeOutput, I = kAudioObjectPropertyScopeInput;
+    d.outChannels = channels(id, O); d.inChannels = channels(id, I);
+    Float64 r = 0; get(id, addr(kAudioDevicePropertyNominalSampleRate), r); d.rate = r;
+    d.rateSettable = settable(id, addr(kAudioDevicePropertyNominalSampleRate));
+    auto rb = getBytes(id, addr(kAudioDevicePropertyAvailableNominalSampleRates));
+    const AudioValueRange* vr = (const AudioValueRange*)rb.data();
+    for (size_t k = 0; k < rb.size() / sizeof(AudioValueRange); k++) {
+        if (vr[k].mMinimum == vr[k].mMaximum) d.rates.push_back(vr[k].mMinimum);
+        else d.rateRanges.push_back({vr[k].mMinimum, vr[k].mMaximum});
     }
+    UInt32 u = 0;
+    if (get(id, addr(kAudioDevicePropertyBufferFrameSize), u)) d.buffer = u;
+    d.bufferSettable = settable(id, addr(kAudioDevicePropertyBufferFrameSize));
+    AudioValueRange br = {0, 0};
+    if (get(id, addr(kAudioDevicePropertyBufferFrameSizeRange), br)) { d.bufferMin = (uint32_t)br.mMinimum; d.bufferMax = (uint32_t)br.mMaximum; }
+    const AudioObjectPropertyScope S = d.outChannels ? O : I;
+    if (get(id, addr(kAudioDevicePropertyLatency, S), u)) d.latency = u;
+    if (get(id, addr(kAudioDevicePropertySafetyOffset, S), u)) d.safetyOffset = u;
+    // volume: on the main element, or per channel (1 and 2)
+    if (d.outChannels) {
+        Float32 v = 0;
+        if (has(id, addr(kAudioDevicePropertyVolumeScalar, O, kAudioObjectPropertyElementMain))) {
+            d.hasVolume = true; d.volumeWhere = "main";
+            d.volumeSettable = settable(id, addr(kAudioDevicePropertyVolumeScalar, O, kAudioObjectPropertyElementMain));
+            if (get(id, addr(kAudioDevicePropertyVolumeScalar, O, kAudioObjectPropertyElementMain), v)) d.volume = v;
+        } else if (has(id, addr(kAudioDevicePropertyVolumeScalar, O, 1))) {
+            d.hasVolume = true; d.volumeWhere = "channels 1+2";
+            d.volumeSettable = settable(id, addr(kAudioDevicePropertyVolumeScalar, O, 1));
+            if (get(id, addr(kAudioDevicePropertyVolumeScalar, O, 1), v)) d.volume = v;
+        }
+        d.hasMute = has(id, addr(kAudioDevicePropertyMute, O, kAudioObjectPropertyElementMain)) || has(id, addr(kAudioDevicePropertyMute, O, 1));
+        auto sb = getBytes(id, addr(kAudioDevicePropertyStreams, O));
+        if (sb.size() >= sizeof(AudioStreamID)) {
+            AudioStreamID st = *(const AudioStreamID*)sb.data();
+            AudioStreamBasicDescription f = {};
+            if (get(st, addr(kAudioStreamPropertyPhysicalFormat), f)) d.physicalFormat = fmtName(f);
+            auto fb = getBytes(st, addr(kAudioStreamPropertyAvailablePhysicalFormats));
+            d.physicalFormats = (int)(fb.size() / sizeof(AudioStreamRangedDescription));
+            if (get(st, addr(kAudioStreamPropertyLatency), u)) d.streamLatency = u;
+        }
+    }
+    pid_t hp = -1;
+    if (get(id, addr(kAudioDevicePropertyHogMode), hp)) d.hogPid = (int)hp;
+    d.hogSettable = settable(id, addr(kAudioDevicePropertyHogMode));
+    d.isDefaultOutput = id == defOut; d.isDefaultInput = id == defIn;
+    return d;
+}
+static std::vector<AudioObjectID> deviceIds() {
+    auto b = getBytes(kAudioObjectSystemObject, addr(kAudioHardwarePropertyDevices));
+    const AudioObjectID* ids = (const AudioObjectID*)b.data();
+    return std::vector<AudioObjectID>(ids, ids + b.size() / sizeof(AudioObjectID));
+}
+static AudioObjectID defaultIn() { AudioObjectID d = kAudioObjectUnknown; get(kAudioObjectSystemObject, addr(kAudioHardwarePropertyDefaultInputDevice), d); return d; }
+
+std::vector<DeviceInfo> listDevices() {
+    deviceScans()++;
+    std::vector<DeviceInfo> out;
+    const AudioObjectID defOut = defaultOutputDevice(), defIn = defaultIn();
+    for (AudioObjectID id : deviceIds()) out.push_back(infoOf(id, defOut, defIn));
     return out;
 }
+bool deviceThere(uint32_t dev) { for (AudioObjectID id : deviceIds()) if (id == dev) return true; return false; }
+// only the device asked for: the others (virtual and Bluetooth ones answer slowly) are left alone
+DeviceInfo deviceInfo(uint32_t dev) { return dev && deviceThere(dev) ? infoOf(dev, defaultOutputDevice(), defaultIn()) : DeviceInfo(); }
+double deviceRate(uint32_t dev) { Float64 r = 0; return get(dev, addr(kAudioDevicePropertyNominalSampleRate), r) ? r : 0; }
+uint32_t deviceBuffer(uint32_t dev) { UInt32 f = 0; return get(dev, addr(kAudioDevicePropertyBufferFrameSize), f) ? f : 0; }
+int deviceOwner(uint32_t dev) { pid_t p = -1; return get(dev, addr(kAudioDevicePropertyHogMode), p) ? (int)p : -1; }
 
 std::string deviceJson(const DeviceInfo& d) {
     std::string s = "{";
@@ -222,13 +233,14 @@ bool setHog(uint32_t dev, bool take, int& ownerPid, std::string& err) {
     return e == noErr && (take ? g == getpid() : g == -1);
 }
 
-static OSStatus ioProc(AudioObjectID, const AudioTimeStamp*, const AudioBufferList*, const AudioTimeStamp*, AudioBufferList* out, const AudioTimeStamp*, void* ctx) {
+static OSStatus ioProc(AudioObjectID, const AudioTimeStamp*, const AudioBufferList*, const AudioTimeStamp*, AudioBufferList* out, const AudioTimeStamp* outTime, void* ctx) {
     OutputStream* s = (OutputStream*)ctx;
     if (!out || !out->mNumberBuffers) return noErr;
     // frames in this cycle, from the first buffer
     const AudioBuffer& b0 = out->mBuffers[0];
     UInt32 nch0 = b0.mNumberChannels ? b0.mNumberChannels : 1;
     UInt32 frames = b0.mDataByteSize / ((s->vFloat ? (UInt32)sizeof(Float32) : (UInt32)s->vBytes) * nch0);
+    if (outTime && (outTime->mFlags & kAudioTimeStampSampleTimeValid)) s->clock(outTime->mSampleTime, frames);
     if (frames > s->scratch[0].size()) frames = (UInt32)s->scratch[0].size();
     float* ch[2] = {s->scratch[0].data(), s->scratch[1].data()};
     uint64_t t0 = mach_absolute_time();
@@ -280,7 +292,7 @@ static OSStatus overloadListener(AudioObjectID, UInt32, const AudioObjectPropert
 }
 
 bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err) {
-    dev = device; fn = f; user = u;
+    dev = device; fn = f; user = u; nextSample = -1;
     scratch[0].assign(16384, 0.f); scratch[1].assign(16384, 0.f);
     {   // which format does the system hand us for this device?
         vFloat = true; vBits = 32; vBytes = 4; vAlignedHigh = true; vBigEndian = false; formatText = "32-bit float";
@@ -446,8 +458,7 @@ bool setMute(uint32_t dev, bool m) {
     }
     return any;
 }
-uint32_t deviceByUid(const std::string& uid) { for (auto& d : listDevices()) if (d.uid == uid) return d.id; return 0; }
-DeviceInfo deviceInfo(uint32_t dev) { for (auto& d : listDevices()) if (d.id == dev) return d; return DeviceInfo(); }
+uint32_t deviceByUid(const std::string& uid) { for (AudioObjectID id : deviceIds()) if (str(id, addr(kAudioDevicePropertyDeviceUID)) == uid) return id; return 0; }
 std::string virtualFormatText(uint32_t dev) {
     AudioStreamID st = firstOutStream(dev); AudioStreamBasicDescription f = {};
     if (st && get(st, addr(kAudioStreamPropertyVirtualFormat), f)) return fmtName(f);

@@ -131,8 +131,9 @@ LRESULT CALLBACK plugProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             if (cb) cb();
             return 0;
         }
-        case WM_MOUSEACTIVATE: {
+        case WM_MOUSEACTIVATE: {   // every click into a window that is not the active one, also on the plug-in's own child windows
             OpenWin* o = findWin(h);
+            if (o) if (const std::string* k = keyOf(h)) { const std::string key = *k; al::plugUiHand(key); }
             if (o && o->panel) return MA_NOACTIVATE;   // a click on a knob keeps the app in front with the keyboard
             break;
         }
@@ -469,6 +470,13 @@ bool plugUiZoom(const std::string& key, double zoom, int& w, int& h, std::string
 double plugUiZoomOf(const std::string& key) {
     auto it = gOpen.find(key);
     return it != gOpen.end() ? it->second.zoom : 1;
+}
+
+bool plugUiSnapSpot(const std::string& key, PlugSnapSpot&, std::string& err) {
+    auto it = gOpen.find(key);
+    if (it == gOpen.end() || !it->second.win || !IsWindowVisible(it->second.win)) { err = "this plug-in's window is not in view"; return false; }
+    if (!it->second.cuts.empty()) { err = kPlugCovered; return false; }
+    return true;   // no window server to ask: plugUiSnap
 }
 
 bool plugUiSnap(const std::string& key, const std::string& file, std::string& err) {

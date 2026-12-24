@@ -6,7 +6,7 @@ static void closeDeviceLocked(bool releaseHog) {
     if (releaseHog && E.hog && E.dev) { int o; std::string e; setHog(E.dev, false, o, e); E.hog = false; }
 }
 static void resetCounters() {
-    E.stream.callbacks = 0; E.stream.framesTotal = 0; E.stream.overloads = 0; E.stream.minFrames = 0xffffffffu; E.stream.maxFrames = 0; E.stream.worstNs = 0; E.stream.sumNs = 0; E.peak = 0;
+    E.stream.callbacks = 0; E.stream.framesTotal = 0; E.stream.overloads = 0; E.stream.clockSkips = 0; E.stream.minFrames = 0xffffffffu; E.stream.maxFrames = 0; E.stream.worstNs = 0; E.stream.sumNs = 0; E.peak = 0;
     E.worstGapUs = 0; E.ring.fillMinResetReq = true;   // task NB-R5
 }
 // task NB-N1c: the user's reports 6 and 7 found the iFi Gryphon at 16-bit integer on the wire (set so in Audio MIDI
@@ -118,7 +118,7 @@ static std::string openDevice(const Msg& m) {
     bool ok = E.stream.start(want, render, nullptr, err);
     E.isOpen = ok;
     E.watcher.watchDevice(want);
-    { std::lock_guard<std::mutex> g(E.watchM); E.volSaid = -2; E.muteSaid = -1; E.bufSaid = deviceInfo(want).buffer; }   // task VKS: a new device says its first real change
+    { std::lock_guard<std::mutex> g(E.watchM); E.volSaid = -2; E.muteSaid = -1; E.bufSaid = deviceBuffer(want); }   // task VKS: a new device says its first real change
     double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     return std::string("\"ok\":") + tf(ok) + ",\"error\":" + jstr(err) + ",\"notes\":" + jstr(notes) + ",\"tookMilliseconds\":" + jnum(ms) + "," + statusJson();
 }
@@ -195,8 +195,7 @@ static void nbPendWorker() {
     }
 }
 
-static void onWatch(void*, const char* what, uint32_t dev) {
-    std::string w = what;
+static void watched(const std::string& w) {
     if (w == "devices" || w == "alive" || w == "default-output") {   // task NB 1.03: the waiting open looks again (not on this thread)
         { std::lock_guard<std::mutex> g(E.pendLock); if (E.pending) E.pendWake = true; } E.pendCv.notify_all();
     }
@@ -221,26 +220,41 @@ static void onWatch(void*, const char* what, uint32_t dev) {
         // task NB-R2: the device changed rate (the user, Audio MIDI Setup, another program). While the page sends at the
         // old rate the device plays silence; the page is told to make its context again at the new rate and send
         // "source" again. If the device comes back to the page's rate, sound resumes by itself.
-        DeviceInfo d = deviceInfo(E.dev);
-        if (d.rate > 0 && d.rate == E.rate.load()) { E.watchSame++; return; }   // task VKS: a repeat at the same rate changes nothing
-        E.rate = d.rate;
+        const double r = deviceRate(E.dev);
+        if (r > 0 && r == E.rate.load()) { E.watchSame++; return; }   // task VKS: a repeat at the same rate changes nothing
+        E.rate = r;
         if (E.wantDeepest.load()) { { std::lock_guard<std::mutex> g(E.fmtM); E.deepReq = true; } E.fmtCv.notify_one(); }   // task NB-N1c, not on this thread
-        else E.deepBits = deepestIntegerBits(E.dev, d.rate, E.deepMixable.load());
-        bool sock = E.source.load() == 3; double pr = E.pageRate.load(); bool ok = !sock || pr == d.rate; bool was = E.rateOk.exchange(ok);
-        say("{\"ev\":\"rate\",\"value\":" + jnum(d.rate) + (sock ? ",\"pageRate\":" + jnum(pr) + ",\"soundPaused\":" + tf(!ok) + ",\"resumed\":" + tf(ok && !was) : std::string()) + "}");
+        else E.deepBits = deepestIntegerBits(E.dev, r, E.deepMixable.load());
+        bool sock = E.source.load() == 3; double pr = E.pageRate.load(); bool ok = !sock || pr == r; bool was = E.rateOk.exchange(ok);
+        say("{\"ev\":\"rate\",\"value\":" + jnum(r) + (sock ? ",\"pageRate\":" + jnum(pr) + ",\"soundPaused\":" + tf(!ok) + ",\"resumed\":" + tf(ok && !was) : std::string()) + "}");
     }
     else if (w == "buffer") {   // task VKS: said only when the size really changed
-        const uint32_t b = deviceInfo(E.dev).buffer;
+        const uint32_t b = deviceBuffer(E.dev);
         { std::lock_guard<std::mutex> g(E.watchM); if (b == E.bufSaid) { E.watchSame++; return; } E.bufSaid = b; }
         say("{\"ev\":\"buffer\",\"value\":" + std::to_string(b) + "}");
     }
-    else if (w == "exclusive") { say("{\"ev\":\"exclusive\",\"owner\":" + std::to_string(deviceInfo(E.dev).hogPid) + "}"); }
+    else if (w == "exclusive") { say("{\"ev\":\"exclusive\",\"owner\":" + std::to_string(deviceOwner(E.dev)) + "}"); }
     else if (w == "default-output") { say("{\"ev\":\"default-output\",\"id\":" + std::to_string(defaultOutputDevice()) + ",\"name\":" + jstr(deviceInfo(defaultOutputDevice()).name) + "}"); }
     else if (w == "devices" || w == "alive") {
-        bool here = false; for (auto& d : listDevices()) if (d.id == E.dev) here = true;
+        const bool here = deviceThere(E.dev);
         E.devGone = !here && E.dev != 0;
         say(std::string("{\"ev\":\"devices\",\"ourDeviceStillThere\":") + tf(here || !E.dev) + "}");
     }
-    (void)dev;
+}
+// The computer's notices come on Core Audio's own thread, several for each volume step (Ilja, 23 Dec: the sound still stuttered
+// when the Mac's volume changed). Nothing is asked of the devices there: the notice is only written down, and this thread
+// looks once for equal ones that wait.
+static void watchWorker() {
+    std::unique_lock<std::mutex> lk(E.noteM);
+    for (;;) {
+        E.noteCv.wait(lk, [] { return !E.noteRun || !E.notes.empty(); });
+        if (!E.noteRun) return;
+        const std::string w = E.notes.front(); E.notes.erase(E.notes.begin());
+        lk.unlock(); watched(w); lk.lock();
+    }
+}
+static void onWatch(void*, const char* what, uint32_t) {
+    { std::lock_guard<std::mutex> g(E.noteM); if (std::find(E.notes.begin(), E.notes.end(), what) != E.notes.end()) { E.watchSame++; return; } E.notes.push_back(what); }
+    E.noteCv.notify_one();
 }
 

@@ -28,6 +28,7 @@
 #include "yoga/Yoga.h"
 #include "clipfx/install.h"
 #include "devices/catalog.h"
+#include "devices/preset_wheel.h"
 #include "files/audio.h"
 #include "clips/clips.h"
 #include "cmds/arrange_commands.h"
@@ -40,6 +41,7 @@
 #include "lessons/lessons.h"
 #include "workshop/workshop.h"
 #include "include/core/SkCanvas.h"
+#include "frame/settings_playhead.h"
 #include "frame/windows_more.h"  // task NGP settings
 #include "frame/axolotl.h"
 #include "frame/settings.h"
@@ -295,10 +297,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     auto get = [&](const char* k) { auto it = s.s.find(k); return it == s.s.end() ? std::string() : it->second; };
     plug::openPluginDevice(fUi, plugins(), plug::Loaded{get("key"), get("name"), "", s.inst});
   };
-  fDevices->openPluginWindow = [this](const dev::DeviceState& s) {
-    auto get = [&](const char* k) { auto it = s.s.find(k); return it == s.s.end() ? std::string() : it->second; };
-    plug::openPluginEditor(fUi, plugins(), plug::Loaded{get("key"), get("name"), "", s.inst});
-  };
+  fDevices->openPluginWindow = [this](const dev::DeviceState& s) { openPlugWindow(s, true); };
+  fDevices->pluginWindowOpen = [this](const dev::DeviceState& s) { auto it = s.s.find("key"); return it != s.s.end() && plugWindowOf(it->second) != nullptr; };
   fDevices->askName = [this](const std::string& title, const std::string& first, std::function<void(const std::string&)> done) {
     ui::askText(fUi, title, first, std::move(done));
   };
@@ -320,6 +320,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     const int show = fArr->masterSelected() ? (int)s->tracks.size() : fArr->selTrack;
     if (show != fDevTrack) { fDevTrack = show; fDevices->setTrack(fDevTrack); }
     syncClipDock();
+    plugWindowsFollow();
   };
   fArr->engine().onNote = [this] { fArr->animate(); };  // a key played while the song stands: the pictures look at once
   // stage 9b: the dock follows the selected track (header and clip clicks), not only song changes
@@ -331,6 +332,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fDevTrack = t;
     fDevices->setTrack(t);
     if (fKeys) fKeys->refresh();  // its name in the keyboard's head
+    plugWindowsFollow();
   };
   // the Master row, its FX button or the Mixer's Master strip: the Master's effects show
   fArr->onSelMaster = [this] {
@@ -339,6 +341,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fDevices->setTracks(dev::tracksAndMaster(s->value()));  // (its level may have moved since)
     fDevTrack = (int)s->tracks.size();
     fDevices->setTrack(fDevTrack);
+    plugWindowsFollow();
   };
   // task WLP: the web app's transport bar and Map go under the devices dock (the screen made them)
   if (auto bottom = fArr->takeBottom()) { fArrBottom = root->addChild(std::move(bottom)); fArrBottom->setHidden(true); fArrBottom->fit(2); }
@@ -409,15 +412,13 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   // task NGP settings: more Settings rows, keyboard shortcuts, CPU box, What is new; Snap and Follow reach the arrangement
   frame::installMore(*fFrame, {[this](const std::string& s) { fArr->snap = s; fArr->snapChanged(); }, [this](bool on) { fArr->follow = on; fArr->frameStateChanged(); },
                                [this](const std::string& m, bool resume) { if (!m.empty()) fArr->followMode = m; fArr->followResume = resume; },
-                               [this](const std::string& st, const std::string& col, double w) {
-                                 static const std::map<std::string, SkColor> kC = {{"white", 0xffe8eaef}, {"green", 0xff3ecf8e}, {"blue", 0xff4c8dff}, {"yellow", 0xfff5c84c}, {"red", 0xffff5a5a}};
-                                 if (!st.empty()) fArr->phStyle = st;
-                                 auto it = kC.find(col);
-                                 fArr->phColor = it != kC.end() ? it->second : 0xffe8eaef;
-                                 fArr->phWidth = float(std::clamp(w > 0 ? w : 1.0, 1.0, 6.0));
+                               [this] {
+                                 fArr->phLook = frame::playheadLook(fFrame->prefs);
                                  fArr->playheadLookChanged();
                                }});
-  fArr->onPlayheadLook = [this] { frame::openSettings(fFrame->window(), fFrame->prefs, [this](const std::string& id) { fFrame->cmds.run(id); }, "", "Playhead"); };
+  dev::pickerSettings = [this] { frame::openSettings(fFrame->window(), fFrame->prefs, [this](const std::string& id) { fFrame->cmds.run(id); }, "", "preset picker"); };
+  fArr->onPlayheadLook = [this] { frame::openPlayheadSettings(fFrame->window(), fFrame->prefs, [this](const std::string& id) { fFrame->cmds.run(id); }); };
+  fArr->onPlayheadSet = [this](const std::string& id, const std::string& v) { fFrame->prefs.set(id, frame::Json(v)); };  // the playhead's own menu
   // the playhead's menu and the Follow button write the settings, so the choice stays after a restart
   fArr->onFollowChanged = [this] {
     auto& P = fFrame->prefs;
@@ -610,6 +611,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   browserSounds();
   fArr->onOpenFile = [this] { fFrame->cmds.run("file.open"); };
   fFiles2 = std::make_unique<files::FileServices>(host, fUi, *fFrame, fArr);
+  fFiles2->onSavedAs = [this] { noteTab(); showTabs(); };
   fFiles2->addAudio = [this](std::vector<std::string> p, int track, double beat) { rest::addAudioFiles(*this, std::move(p), track, beat); };
   if (files::VoiceIn* v = fFiles2->voice()) {
     v->onChange = [this](const std::string& track) { fDevices->voiceChanged(track); };
@@ -1071,6 +1073,7 @@ void AppCore::feedNotes() {
 AppCore::~AppCore() {
   fReading.reset();  // a file still being read for the start: wait for it
   frame::axolotlHost().later = nullptr;
+  dev::pickerSettings = nullptr;
   frame::axolotlHost().front = nullptr;
   if (fKeys) fKeys->setHub(nullptr);  // the small Push listens to the controllers
   frame::settingNotes().erase("project.save");
@@ -1133,7 +1136,7 @@ void AppCore::plugCovered() {
     if (L[i]->describe().compare(0, 7, "editor ") != 0) continue;
     std::vector<SkRect> over;
     for (size_t k = i + 1; k < L.size(); ++k)
-      if (L[k] != fUi.tooltip() && SkRect::Intersects(L[i]->winRect(), L[k]->winRect())) over.push_back(L[k]->winRect());
+      if (L[k] != fUi.tooltip() && L[k]->describe() != "plug-in opening" && SkRect::Intersects(L[i]->winRect(), L[k]->winRect())) over.push_back(L[k]->winRect());
     static_cast<plug::EditorFrame*>(L[i])->setOver(std::move(over));
   }
 }

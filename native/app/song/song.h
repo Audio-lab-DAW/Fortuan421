@@ -288,7 +288,7 @@ class Song {
   // things the song keeps that are no edit (the devices floating over the arrangement): saved with it, never in the undo history
   long plugsOpened() const { return (long)fOpenNo; }  // another number for every opened song
   fm::Value viewValue(const char* key) const { return fFile.view.get(key); }
-  void setViewValue(const char* key, fm::Value v);
+  void setViewValue(const char* key, fm::Value v, bool unsaved = true);  // unsaved false: goes along with the next save, asks for none
   // ---- the settings of the song's VST3 plug-ins (song/plugs.cpp), by the plug-in's key; they are no undo steps
   std::string plugState(const std::string& key) const;                  // base64, "" = as the plug-in starts
   bool setPlugState(const std::string& key, const std::string& state, bool byItself = false);  // false = it is that already
@@ -296,6 +296,10 @@ class Song {
   fm::Value plugBases(const std::string& key) const { return fFile.view.get("plugs").get(key).get("b"); }  // {"p7": 0.5}: where the knobs stand that a modulator moves
   void setPlugBases(const std::string& key, const std::map<std::string, double>& b);
   double plugZoom(const std::string& key) const;           // the size of its window, 0 = never changed
+  bool plugShut(const std::string& key) const;             // its window was closed by hand: it does not open by itself
+  void setPlugShut(const std::string& key, bool shut);
+  int plugOn(const std::string& key) const;                // the device of that plug-in: 1 on, 0 off, -1 not on a track
+  void setPlugOn(const std::string& key, bool on);         // (its window's on/off switch)
   void setPlugZoom(const std::string& key, double z);
   bool knowsPlug(const std::string& key) const { return fPlugKeys.count(key) > 0; }  // a plug-in of this song, or of its undo steps
   fm::Value withPlugStates(const fm::Value& v) const;                    // a song value or a device that leaves this song
@@ -449,6 +453,7 @@ class Song {
   bool setEnvLayers(const std::vector<EnvEdit>& e, const char* label);
   bool setEnvOff(const std::vector<std::pair<std::string, std::string>>& clipKeys, bool off);  // bypass: (clip, key)
   bool setLaneOff(int track, const std::string& key, bool off);
+  bool laneOff(const std::string& pid) const;  // the knob's automation is switched off (true, or 1 in songs of the old app)
   int lanesOff() const;  // how many parameter lanes with a line on them are off (by their switch, or a knob moved by hand)
   bool lanesOn();        // every one on again, one undo step
   bool removeLane(int track, const std::string& key, bool archive);
