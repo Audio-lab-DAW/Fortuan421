@@ -253,7 +253,7 @@ const BarLine kBar[] = {
     line(),
     item("Quantize the Notes", "note.quantize"),
     item("Quantize Window…", "note.quantizeWindow"),
-    item("Fold: Only the Rows That Hold Notes", "note.fold"),
+    item("Fold: Only the Key's Rows and the Rows That Hold Notes", "note.fold"),
     end(),
     sub("Step Sequencer"),
     item("New Step Sequencer Clip", "clip.newSteps"),

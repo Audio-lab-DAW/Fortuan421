@@ -157,9 +157,6 @@ NoteBar::NoteBar(PianoRoll* r) : fR(r) {
   swing = slider("Swing", 98, "Every second grid line comes later: 50 % is straight, 67 % a triplet shuffle");
   swing->onChange = [r](float v) { r->q.sw = 50 + (int)std::lround(v * 25); r->quant().moved(false); };
 
-  vel = make(Show, Ic::Bars, "Velocity lane", false, true, [r] { r->velLane = !r->velLane; r->refreshBar(); r->canvas()->needFit |= r->fold; r->canvas()->invalidate(); },
-             "Show the lane under the notes. Right-click: how velocity is shown");
-  vel->onRightClick = [this] { fR->viewMenu(under(vel)); };
   ghost = make(Show, Ic::Ghost, "Ghosts", false, true, [this] { fR->ghostMenu(under(ghost)); }, "Ghosts: show other tracks' notes faintly behind these, to compare");
   link = make(Show, Ic::Link, "Link", false, true, [r] { r->link = !r->link; r->refreshBar(); if (r->link) r->syncFromArrange(); }, "Link: line the notes up with the arrangement");
   sound = make(Show, Ic::Phones, "Note sound", false, true, [r] { r->noteSound = !r->noteSound; r->refreshBar(); }, "Hear notes while you draw and move them");
@@ -227,17 +224,17 @@ float NoteBar::layWindow(float w, float winW) {
 std::vector<View*> NoteBar::clipRow() const {  // null = a hairline; what is after `more` stands at the right end
   std::vector<View*> v;
   for (auto [t, ic] : kToolKeys) v.push_back(tool[(int)t]);
-  v.insert(v.end(), {capture, nullptr, snap, triplet, nullptr, quant, adv, strength, swing, nullptr, vel, sound, more, nullptr, window_, shut});
+  v.insert(v.end(), {capture, nullptr, snap, triplet, nullptr, quant, adv, strength, swing, nullptr, sound, more, nullptr, window_, shut});
   return v;
 }
 
-// 1: shorter sliders, Window without its name; 2: Capture, lane and sound into More; 3: the seldom used tools; 4: Swing;
+// 1: shorter sliders, Window without its name; 2: Capture and note sound into More; 3: the seldom used tools; 4: Swing;
 // 5: Quantize and More without their names. Quantize, its arrow, Strength, Window and the X always stay.
 void NoteBar::clipFold(int f) {
   fFold = f;
   for (Item& i : fItems) {
     bool in = i.v != ghost && i.v != link && i.group != Key;  // Shift-click on a clip is Ghosts here, Link is always on, the KEY box is in the track
-    if (i.v == capture || i.v == vel || i.v == sound) in = f < 2;
+    if (i.v == capture || i.v == sound) in = f < 2;
     if (i.v == swing) in = f < 4;
     if (i.v == strength) i.w = f < 1 ? 118 : f < 5 ? 98 : 86;
     if (i.v == swing) i.w = f < 1 ? 98 : 88;
@@ -313,7 +310,6 @@ void NoteBar::refresh() {
   swing->setValue((q.sw - 50) / 25.f);
   swing->setRead(std::to_string(q.sw) + " %");
   adv->setOn(R->quantizeWindow() && window() && window()->hasLayer(R->quantizeWindow()));
-  vel->setOn(R->velLane);
   ghost->setOn(!R->ghostTracks.empty());
   link->setOn(R->link);
   sound->setOn(R->noteSound);
@@ -496,8 +492,6 @@ std::vector<MenuItem> PianoRoll::moreItems() {
   if (f >= 2) {
     it.push_back({"Capture what you just played", [this] { capture(); }});
     it.push_back({"Capture settings…", [this] { captureMenu(under(fBar->more)); }});
-    it.push_back(pickItem("Velocity lane", velLane, [this] { fBar->vel->onClick(); }));
-    it.push_back({"How velocity is shown…", [this] { viewMenu(under(fBar->more)); }});
     it.push_back(pickItem("Hear notes while you draw", noteSound, [this] { noteSound = !noteSound; refreshBar(); }));
   }
   MenuItem lk = pickItem("Lined up with the arrangement (always, in a clip)", true, nullptr);

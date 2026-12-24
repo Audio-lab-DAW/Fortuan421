@@ -50,7 +50,7 @@ class NoteBar : public View {
   bool pointer(const PointerEvent& e, SkPoint) override { return e.kind == PointerEvent::Down; }
   const std::vector<SkRect>& isles() const { return fIsles; }
 
-  NoteKey *tool[PianoRoll::kTools] = {}, *capture, *snap, *triplet, *key, *lock, *chord, *foldKey, *quant, *adv, *vel, *ghost, *link, *sound,
+  NoteKey *tool[PianoRoll::kTools] = {}, *capture, *snap, *triplet, *key, *lock, *chord, *foldKey, *quant, *adv, *ghost, *link, *sound,
       *more, *window_, *shut;
   Slider *strength, *swing;
 

@@ -463,7 +463,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Quantize window… | Shift+Q (note editor) | `note.quantizeWindow` |
 | Duplicate the notes | Cmd/Ctrl+B (note editor) | `note.duplicate` |
 | Mute the selected notes | M (note editor) | `note.mute` |
-| Fold: only the rows that hold notes |  | `note.fold` |
+| Fold: only the key's rows and the rows that hold notes |  | `note.fold` |
 | Select tool | E / 1 (note editor) | `note.tool1` |
 | Draw tool | P / 2 (note editor) | `note.tool2` |
 | Paint tool | B / 3 (note editor) | `note.tool3` |

@@ -860,7 +860,9 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
   const bool pic = fR->inClip;  // in clip: the web app's PIC look (in_clip.cpp)
   bool bright = false;  // a clip body that reads as light: its lines are dark
   if (pic) bright = drawClipBack(c, x);
-  else c->drawRect(b, fillP(mix(th.bg, deep(th), 0.85f)));
+  else c->drawRect(b, fillP(withAlpha(th.light ? SK_ColorWHITE : 0xff06080e, th.light ? 0.4f : 0.5f)));
+  const bool dark = pic ? !bright : !th.light;
+  const SkColor line = dark ? SK_ColorWHITE : SK_ColorBLACK;
   const unsigned mask = fR->scale > 0 ? pr::scales()[fR->scale].mask : 0xFFF;
   // rows
   c->save();
@@ -869,71 +871,19 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
   for (int p = pBot; p <= pTop; ++p) {
     float y = yOf(p);
     if (y + rowH < RUL || y > gb) continue;
-    if (pic) {  // the clip's own colour; the black keys' rows a breath darker
-      const float d = (isBlack(p) ? (bright ? 0.06f : 0.13f) : 0.f) + (mask != 0xFFF && !pr::inScale(p, fR->root, mask) ? 0.16f : 0.f);
-      if (d > 0) c->drawRect(SkRect::MakeLTRB(KEYW, y, W, y + rowH), fillP(withAlpha(SK_ColorBLACK, d)));
-      if (p % 12 == 0 || folded()) c->drawLine(KEYW, y + rowH - 0.5f, W, y + rowH - 0.5f, lineP(withAlpha(bright ? SK_ColorBLACK : SK_ColorWHITE, 0.12f)));
-      continue;
-    }
-    SkColor rc = isBlack(p) ? mix(th.bg, deep(th), 0.6f) : th.bg;
-    if (mask != 0xFFF && !pr::inScale(p, fR->root, mask)) rc = mix(rc, deep(th), 0.55f);
-    c->drawRect(SkRect::MakeLTRB(KEYW, y, W, y + rowH), fillP(rc));
-    if (p % 12 == 0 || folded()) c->drawLine(KEYW, y + rowH - 0.5f, W, y + rowH - 0.5f, lineP(withAlpha(th.line, folded() ? 0.5f : 0.9f)));
+    // the key's rows stay clear, its root a touch lighter, the others darker; with no key the black keys' rows are
+    const bool keyed = mask != 0xFFF, root = keyed && ((p - fR->root) % 12 + 12) % 12 == 0;
+    if (keyed ? !pr::inScale(p, fR->root, mask) : isBlack(p)) c->drawRect(SkRect::MakeLTRB(KEYW, y, W, y + rowH), fillP(withAlpha(SK_ColorBLACK, dark ? (keyed ? 0.2f : 0.13f) : 0.06f)));
+    else if (root) c->drawRect(SkRect::MakeLTRB(KEYW, y, W, y + rowH), fillP(withAlpha(line, 0.06f)));
+    if (p % 12 == 0 || folded()) c->drawLine(KEYW, y + rowH - 0.5f, W, y + rowH - 0.5f, lineP(withAlpha(line, 0.09f)));
   }
   // outside the clip: dimmer
   float cx0 = xOf(fR->clipOff), cx1 = xOf(fR->clipOff + fR->clipLen);
   if (cx0 > KEYW) c->drawRect(SkRect::MakeLTRB(KEYW, RUL, cx0, gb), fillP(withAlpha(0xff000000, 0.35f)));
   if (cx1 < W) c->drawRect(SkRect::MakeLTRB(std::max(KEYW, cx1), RUL, W, gb), fillP(withAlpha(0xff000000, 0.35f)));
-  // grid: snap steps faint, beats, bars strong (bars counted in song beats). In the window it stays calm when zoomed out:
-  // a kind of line that would come closer than 9 points is left out, and bars thin out to every 2nd, 4th... (the old one
-  // drew every beat at full strength: a wall of lines; Ilja, 23 Dec 2026)
-  const double b0 = beatAt(KEYW), b1 = beatAt(W);
-  double minor = fR->snapStep();
-  while (minor * ppb < (pic ? 6 : 9)) minor *= 2;
-  const double songOff = fR->clipStart - fR->clipOff;  // song beat = clip beat + songOff
-  SkPaint pm = lineP(withAlpha(th.line, 0.30f)), pb = lineP(withAlpha(th.line, 0.62f)), pB = lineP(mix(th.line, th.ink, 0.5f));
-  if (pic) { const SkColor k = bright ? SK_ColorBLACK : SK_ColorWHITE; pm = lineP(withAlpha(k, 0.05f)); pb = lineP(withAlpha(k, 0.10f)); pB = lineP(withAlpha(k, 0.24f)); }
-  const song::SigMap flat, &sigs = fR->screen()->song() ? fR->screen()->song()->sigs : flat;
-  const double barPx = sigs.at(b0 + songOff).barLen() * ppb;
-  int barStep = 1, barStrong = 1;  // which bars get a line at all, and which of those the strong one
-  if (!pic) {
-    while (barStep * barPx < 12) barStep *= 2;
-    while (barStrong * barPx < 44) barStrong *= 2;  // the bars the ruler numbers
-  }
-  const bool beats = pic || barPx / std::max(1, sigs.at(b0 + songOff).n) >= 9;
-  for (double g = std::floor(b0 / minor) * minor; g <= b1; g += minor) {
-    float gx = std::floor(xOf(g)) + 0.5f;
-    double sb = g + songOff;
-    const song::SigMap::Pos at = sigs.pos(sb + 1e-6);
-    const double part = at.in * at.sig->d / 4.0;  // the signature's own beats: eighths in 7/8
-    const bool bar = std::fabs(at.in) < 3e-6, beat = std::fabs(part - std::round(part)) < 6e-6;
-    if (bar ? at.bar % barStep != 0 : !beats) continue;
-    c->drawLine(gx, RUL, gx, gb, bar ? (at.bar % barStrong == 0 ? pB : barPx < 24 ? pm : pb) : beat ? pb : pm);
-  }
+  drawGrid(c, RUL, gb, line, false);
   drawWaveBehind(c, gb);
   drawPickedWaves(c, x, gb);
-  // ghost notes of the picked tracks (in the clip: of the picked clips) (song time mapped into this clip's beats)
-  ghostsDrawn = 0;
-  if (song::Song* S = fR->screen()->song(); S && !(pic ? fR->behind : fR->ghostTracks).empty()) {
-    const double songOff0 = fR->clipStart - fR->clipOff;
-    for (const song::Track& t : S->tracks) {
-      for (const song::Clip& gc : t.clips) {
-        if (!fR->ghosted(t.id, gc)) continue;
-        double a = gc.start - songOff0, z = gc.start + gc.len - songOff0;
-        if (z < b0 || a > b1) continue;
-        for (const song::Note& n : gc.notes) {  // typed notes: s is after the clip's offset
-          double s0 = gc.start + n.s - songOff0;
-          SkRect r = SkRect::MakeXYWH(xOf(s0), yOf(n.p) + 1, std::max(3.f, float(n.l * ppb) - 1), rowH - 2);
-          if (r.right() < KEYW || r.left() > W) continue;
-          c->drawRect(r, fillP(withAlpha(t.color, 0.22f)));
-          c->drawRect(r.makeInset(0.5f, 0.5f), lineP(withAlpha(t.color, 0.5f)));
-          ++ghostsDrawn;
-        }
-      }
-    }
-  }
-  // notes
-  notesDrawn = 0;
   const auto& N = fR->notes;
   emptyHint.clear();
   if (N.empty() && fG == G::None) {  // what to do first (task EASE)
@@ -941,43 +891,7 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
     const std::string say = fR->tool == T::Draw ? "Click to make a note" : fR->tool == T::Paint ? "Drag to paint notes" : "Double-click to make a note";
     if (emptyLine(c, x, say, SkRect::MakeLTRB(std::max(KEYW, cx0), RUL, std::min(W, std::max(cx1, KEYW + 260)), gb), (RUL + gb) / 2)) emptyHint = say;
   }
-  for (size_t i = 0; i < N.size(); ++i) {
-    const pr::Note& n = N[i];
-    SkRect r = noteRect(n);
-    if (r.right() < KEYW || r.left() > W || r.bottom() < RUL || r.top() > gb) continue;
-    ++notesDrawn;
-    const bool s = i < fR->sel.size() && fR->sel[i];
-    SkColor base = n.m ? pageC(0xff6b6e78) : fR->color;
-    SkColor fill = mix(base, pageC(0xff101014), float(0.45 + 0.55 * n.v));
-    if (fR->noteView == 1) fill = mix(base, pageC(0xff101014), float(0.28 + 0.72 * n.v));
-    if (fR->noteView == 3 && !n.m) fill = base = velHeat(n.v);
-    if (s) fill = mix(fill, pageC(0xffffffff), 0.72f);
-    if (pic) {  // the page's notes in the clip: bright, slightly rounded, no velocity bar
-      // mix(a, b, t): t = share of a
-      if (fR->noteView != 3) base = ArrTimeline::clipInk(fR->color, th, n.m);  // the colour the notes have in the clip on its track
-      SkColor pf = n.m ? base : s ? pageC(0xffffffff) : mix(base, pageC(0xff101014), fR->noteView == 1 ? float(0.28 + 0.72 * n.v) : float(0.7 + 0.3 * n.v));
-      c->drawRoundRect(r, 1.5f, 1.5f, fillP(pf));
-      drawWaveIn(c, r);
-      if (fR->noteView == 2) drawLevelLine(c, r, n.v);
-      if (s) c->drawRoundRect(r.makeInset(0.5f, 0.5f), 1.5f, 1.5f, [] { SkPaint q = lineP(pageC(0xffffffff), 1.2f); q.setAntiAlias(true); return q; }());
-      if (mask != 0xFFF && !pr::inScale(n.p, fR->root, mask)) c->drawCircle(r.left() + 3.5f, r.centerY(), 2.2f, fillP(th.rec));
-      drawMarks(c, x, n, r, s);
-      continue;
-    }
-    c->drawRect(r, fillP(n.m ? withAlpha(fill, 0.35f) : fill));
-    drawWaveIn(c, r);
-    if (fR->noteView == 2) drawLevelLine(c, r, n.v);
-    // velocity as a bar along the top
-    c->drawRect(SkRect::MakeXYWH(r.left(), r.top(), r.width() * float(n.v), 1.5f), fillP(withAlpha(pageC(0xffffffff), 0.55f)));
-    if (s) c->drawRect(r.makeInset(0.5f, 0.5f), lineP(pageC(0xffffffff), 1.2f));  // the selection light
-    else c->drawRect(r.makeInset(0.5f, 0.5f), lineP(withAlpha(0xff000000, 0.5f)));
-    drawMarks(c, x, n, r, s);
-    if (mask != 0xFFF && !pr::inScale(n.p, fR->root, mask))  // out of the key: a mark at the start
-      c->drawCircle(r.left() + 3.5f, r.centerY(), 2.2f, fillP(th.rec));
-    if (r.width() > 30 && rowH >= 10)
-      textAt(c, x, pr::noteName(n.p), r.left() + (mask != 0xFFF && !pr::inScale(n.p, fR->root, mask) ? 8 : 3), r.bottom() - 2, std::min(10.f, rowH - 2),
-             withAlpha(s ? pageC(0xff101014) : pageC(0xffffffff), 0.85f));
-  }
+  drawNotes(c, x, gb, bright);
   // the quantize preview: where each note lands (dashed; orange = moves earlier, blue = later)
   if (!fR->ghost.empty() && fR->ghost.size() == N.size()) {
     const float iv[] = {3, 2};
@@ -990,38 +904,45 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
     }
   }
   c->restore();
-  if (pic) {
-    drawClipTop(c, x);
-    if (fR->velLane) drawVel(c, x);
-    drawClipKeys(c, x, gb);  // after the lane, so its label is over the keys column
-    drawViewBtns(c, x);
-    return;
-  }
-  // ruler
-  c->drawRect(SkRect::MakeLTRB(KEYW, 0, W, RUL0), fillP(th.panel));
-  {
-    int step = 1;
-    while (step * sigs.at(b0 + songOff).barLen() * ppb < 44) step *= 2;
-    for (int bar = sigs.pos(b0 + songOff).bar / step * step - (b0 + songOff < 0 ? step : 0);; bar += step) {
-      const double g = sigs.barStart(bar);
-      if (g > b1 + songOff) break;
-      float gx = xOf(g - songOff);
-      if (gx < KEYW) continue;
-      c->drawLine(gx + 0.5f, RUL0 - 6, gx + 0.5f, RUL0, lineP(th.mut));
-      textAt(c, x, std::to_string(bar + 1), gx + 3, RUL0 - 5, 10, th.lab);
-    }
-    // the clip's ends
-    c->drawRect(SkRect::MakeLTRB(std::max(KEYW, cx0), RUL0 - 3, std::min(W, cx1), RUL0), fillP(withAlpha(fR->color, 0.8f)));
-  }
-  drawChords(c, x);
-  c->drawLine(KEYW, RUL - 0.5f, W, RUL - 0.5f, lineP(th.line));
+  if (pic) drawClipTop(c, x);
+  else drawOverview(c, x);
+  drawRuler(c, x);
+  if (fR->velLane) drawVel(c, x, bright);
   drawKeys(c, x, gb);
-  if (fR->velLane) drawVel(c, x);
-  drawViewBtns(c, x);
+  drawLaneNames(c, x);
 }
 
-// slide and pressure (n.nex), ratchet cuts, chance (a dotted top edge with its percentage) and condition
-void PrCanvas::drawMarks(SkCanvas* c, const Ctx& x, const pr::Note& n, const SkRect& r, bool selected) {
+// bars (counted in song beats), beats and snap steps, each fainter. It stays calm when zoomed out: a kind of line that would
+// come closer than 9 points is left out, and bars thin out to every 2nd, 4th... (Ilja, 23 Dec 2026: no wall of lines).
+// lane: the lane under the notes has only bars and beats, and quieter
+void PrCanvas::drawGrid(SkCanvas* c, float y0, float y1, SkColor ink, bool lane) {
+  const bool pic = fR->inClip;
+  const float W = bounds().width();
+  const double b0 = beatAt(KEYW), b1 = beatAt(W), off = fR->songOff();
+  double minor = fR->snapStep();
+  while (minor * ppb < (pic ? 6 : 9)) minor *= 2;
+  const float k = lane ? 0.6f : 1;
+  const SkPaint pm = lineP(withAlpha(ink, 0.045f)), pb = lineP(withAlpha(ink, 0.10f * k)), pB = lineP(withAlpha(ink, 0.24f * k));
+  const song::SigMap flat, &sigs = fR->screen()->song() ? fR->screen()->song()->sigs : flat;
+  const double barPx = sigs.at(b0 + off).barLen() * ppb;
+  int barStep = 1, barStrong = 1;  // which bars get a line at all, and which of those the strong one
+  if (!pic) {
+    while (barStep * barPx < 12) barStep *= 2;
+    while (barStrong * barPx < 44) barStrong *= 2;  // the bars the ruler numbers
+  }
+  const bool beats = pic || barPx / std::max(1, sigs.at(b0 + off).n) >= 9;
+  for (double g = std::floor(b0 / minor) * minor; g <= b1; g += minor) {
+    const float gx = std::floor(xOf(g)) + 0.5f;
+    const song::SigMap::Pos at = sigs.pos(g + off + 1e-6);
+    const double part = at.in * at.sig->d / 4.0;  // the signature's own beats: eighths in 7/8
+    const bool bar = std::fabs(at.in) < 3e-6, beat = std::fabs(part - std::round(part)) < 6e-6;
+    if (bar ? at.bar % barStep != 0 : !beats || (lane && !beat)) continue;
+    c->drawLine(gx, y0, gx, y1, bar ? (at.bar % barStrong == 0 ? pB : barPx < 24 ? pm : pb) : beat ? pb : pm);
+  }
+}
+
+// slide and pressure (n.nex) and ratchet cuts, in the note's ink
+void PrCanvas::drawMarks(SkCanvas* c, const pr::Note& n, const SkRect& r, SkColor ink) {
   if (!n.raw.isObj()) return;
   if (n.raw.isObj() && n.raw.get("nex").isObj()) {  // slide (a line from the note's middle) and pressure (bars at the bottom)
     fm::Value nx = n.raw.get("nex");
@@ -1042,7 +963,7 @@ void PrCanvas::drawMarks(SkCanvas* c, const Ctx& x, const pr::Note& n, const SkR
         float px = r.left() + float(t) * r.width(), py = r.centerY() - float(at(ps, t, 0)) * rowH;
         k ? path.lineTo(px, py) : path.moveTo(px, py);
       }
-      SkPaint sp = lineP(selected ? 0xff101014 : 0xffffffff, 1.5f);
+      SkPaint sp = lineP(ink, 1.5f);
       sp.setAntiAlias(true);
       c->drawPath(path, sp);
     }
@@ -1050,110 +971,13 @@ void PrCanvas::drawMarks(SkCanvas* c, const Ctx& x, const pr::Note& n, const SkR
       int bars = std::max(1, (int)(r.width() / 3));
       for (int k = 0; k < bars; ++k) {
         float hh = float(at(pp, (k + 0.5) / bars, 1)) * (rowH - 3);
-        c->drawRect(SkRect::MakeXYWH(r.left() + k * 3, r.bottom() - hh, 2, hh), fillP(withAlpha(0xff000000, 0.45f)));
+        c->drawRect(SkRect::MakeXYWH(r.left() + k * 3, r.bottom() - hh, 2, hh), fillP(withAlpha(ink, 0.22f)));
       }
     }
   }
   const int rt = pr::ratchetOf(n);
-  const double ch = pr::chanceOf(n);
-  const std::string cd = pr::condOf(n);
   if (rt > 1 && r.width() > rt * 3)
-    for (int k = 1; k < rt; ++k) c->drawRect(SkRect::MakeXYWH(std::round(r.left() + r.width() * k / rt), r.top() + 1, 1, r.height() - 2), fillP(0x8c000000));
-  if (ch < 1) {
-    const float iv[] = {2, 2};
-    SkPaint p = lineP(0x99000000, 1.5f);
-    p.setPathEffect(SkDashPathEffect::Make(iv, 0));
-    c->drawLine(r.left() + 1, r.top() + 1, r.right() - 1, r.top() + 1, p);
-    const std::string t = std::to_string((int)std::lround(ch * 100)) + "%";
-    if (r.width() > 30 && rowH >= 12) textAt(c, x, t, r.right() - textW(x, t, 8) - 3, r.bottom() - 2, 8, 0xbf000000);
-  }
-  if (!cd.empty() && r.width() > 20 && rowH >= 12)
-    textAt(c, x, cd == "first" ? "1st" : cd == "!first" ? "not 1st" : cd, r.left() + 3, r.bottom() - 2, 8, 0xbf000000);
-}
-
-void PrCanvas::drawKeys(SkCanvas* c, const Ctx& x, float gb) {
-  const Theme& th = x.th;
-  c->save();
-  c->clipRect(SkRect::MakeLTRB(0, RUL, KEYW, gb));
-  int pTop = pitchAt(RUL), pBot = pitchAt(gb - 1);
-  std::vector<int> held = fR->heldPitches();
-  for (int p = pBot; p <= pTop; ++p) {
-    float y = yOf(p);
-    if (y + rowH < RUL || y > gb) continue;
-    bool blk = isBlack(p), down = p == pressedKey || std::find(held.begin(), held.end(), p) != held.end();
-    SkColor k = blk ? 0xff1b1c22 : 0xffe4e6ee;
-    if (down) k = th.accent;
-    c->drawRect(SkRect::MakeLTRB(0, y, blk ? KEYW * 0.62f : KEYW, y + rowH), fillP(k));
-    c->drawLine(0, y + rowH - 0.5f, KEYW, y + rowH - 0.5f, lineP(0xff8a8d99, 0.5f));
-    if (folded() && rowH >= 8) {  // no octaves to count by: every row says its name
-      const std::string nm = pr::noteName(p);
-      textAt(c, x, nm, blk && !down ? 4 : KEYW - 5 - textW(x, nm, 10), y + rowH / 2 + 3.5f, std::min(10.f, rowH - 1), blk && !down ? 0xffc9ced9 : 0xff30323a);
-    } else if (p % 12 == 0 && rowH >= 8) textAt(c, x, pr::noteName(p), KEYW - 24, y + rowH - 2, std::min(10.f, rowH - 1), 0xff30323a);
-  }
-  c->restore();
-  c->drawRect(SkRect::MakeLTRB(0, 0, KEYW, RUL), fillP(th.panel));
-  {  // Fold over the keys, as in the clip
-    Face f;
-    f.on = f.lamp = fR->fold;
-    flatFace(c, th, SkRect::MakeLTRB(3, 2, KEYW - 4, RUL0), f);
-    textAt(c, x, "Fold", (KEYW - 1 - textW(x, "Fold", 10)) / 2, RUL0 - 4.5f, 10, fR->fold ? th.onAccent : th.lab);
-  }
-  textAt(c, x, "Chords", 6, RUL - 5, 10, th.mut);
-  c->drawLine(KEYW - 0.5f, 0, KEYW - 0.5f, bounds().height(), lineP(th.line));
-}
-
-void PrCanvas::drawChords(SkCanvas* c, const Ctx& x) {
-  const Theme& th = x.th;
-  const float W = bounds().width();
-  c->drawRect(SkRect::MakeLTRB(KEYW, RUL0, W, RUL), fillP(mix(th.panel, deep(th), 0.25f)));
-  c->drawLine(KEYW, RUL0 + 0.5f, W, RUL0 + 0.5f, lineP(withAlpha(th.line, 0.6f)));
-  const double off = fR->songOff();
-  chordsDrawn = 0;
-  for (const auto& k : fR->lane) {
-    float a = std::max(KEYW, xOf(k.b - off)), z = std::min(W, xOf(k.b + k.l - off));
-    if (z <= a + 1) continue;
-    ++chordsDrawn;
-    SkRect r = SkRect::MakeLTRB(a + 1, RUL0 + 2, z - 1, RUL - 2);
-    c->drawRoundRect(r, 3, 3, fillP(withAlpha(th.accent, 0.28f)));
-    c->drawRoundRect(r.makeInset(0.5f, 0.5f), 3, 3, lineP(withAlpha(th.accent, 0.7f)));
-    if (r.width() > 18) {
-      c->save(); c->clipRect(r);
-      textAt(c, x, pr::chordName(k.r, k.q), r.left() + 4, RUL - 5, 10, th.ink);
-      c->restore();
-    }
-  }
-  if (fR->lane.empty()) textAt(c, x, "Chord lane: right-click to add chords or read them from this clip", KEYW + 6, RUL - 5, 10, th.mut);
-}
-
-// the lane's short name over the keys column
-static std::string laneTitle(const std::string& k) {
-  if (k.empty() || k == "vel") return "Velocity";
-  return k == "pb" ? "Bend" : "CC " + k.substr(k.find_first_of("0123456789") == std::string::npos ? 0 : k.find_first_of("0123456789"));
-}
-
-void PrCanvas::drawVel(SkCanvas* c, const Ctx& x) {
-  const Theme& th = x.th;
-  const float top = gridBottom(), W = bounds().width();
-  c->drawRect(SkRect::MakeLTRB(0, top, W, bounds().height()), fillP(th.panel));
-  c->drawLine(0, top + 0.5f, W, top + 0.5f, lineP(th.line));
-  textAt(c, x, laneTitle(fR->laneKey), 6, top + 14, 10, th.mut);
-  c->drawRect(SkRect::MakeXYWH(std::round(W / 2) - 14, top + 2, 28, 2), fillP(withAlpha(th.ink, 0.22f)));  // the grip: drag to resize
-  {  // which controller the lane edits
-    const SkRect b = laneBtn();
-    const std::string nm = pr::ccName(fR->laneKey);
-    c->drawRoundRect(b, 4, 4, fillP(withAlpha(th.ink, 0.08f)));
-    textAt(c, x, nm, b.left() + 7, b.bottom() - 5, 10, th.lab);
-    SkPath v;
-    v.moveTo(b.right() - 12, b.centerY() - 1.5f); v.lineTo(b.right() - 9, b.centerY() + 1.5f); v.lineTo(b.right() - 6, b.centerY() - 1.5f);
-    SkPaint p = lineP(th.lab, 1.2f);
-    p.setAntiAlias(true);
-    c->drawPath(v, p);
-  }
-  if (fR->laneKey != "vel") { drawCc(c, x); return; }
-  c->save();
-  c->clipRect(SkRect::MakeLTRB(KEYW, top + 1, W, bounds().height()));
-  drawVelBars(c, x);
-  c->restore();
+    for (int k = 1; k < rt; ++k) c->drawRect(SkRect::MakeXYWH(std::round(r.left() + r.width() * k / rt), r.top() + 1, 1, r.height() - 2), fillP(withAlpha(ink, 0.8f)));
 }
 
 void PrCanvas::paintOver(SkCanvas* c, const Ctx& x) {
@@ -1216,23 +1040,13 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
     fSel0 = S;
     fIdx = -1;
     fG = G::None;
-    const bool lane = R->velLane;
-    if (velBtn().contains(p.x(), p.y())) {  // right-click: how velocity is shown, as on the bar's button
-      if (e.button == 1) { fRight = false; R->viewMenu({winRect().left() + p.x(), winRect().top() + p.y()}); return true; }
-      R->velLane = !R->velLane;
-      R->refreshBar();
-      needFit = R->fold;
-      invalidate();
-      return true;
-    }
-    if (viewBtnDown(p)) return true;
-    if (lane && e.button == 0 && laneBtn().contains(p.x(), p.y())) { const SkRect b = laneBtn(); R->laneMenu({winRect().left() + b.left(), winRect().top() + b.bottom() + 2}); return true; }
-    if (lane && e.button == 0 && std::fabs(p.y() - gridBottom()) < 5 && !(R->inClip && p.x() < KEYW)) { fG = G::LaneH; fH0 = laneH(); return true; }
-    if (!R->inClip && e.button == 0 && p.x() < KEYW && p.y() < RUL0) { R->setFold(!R->fold); return true; }
-    // in clip: Fold over the keys
-    if (R->inClip && p.x() < KEYW && e.button == 0) {
-      if (p.y() < RUL) { R->setFold(!R->fold); return true; }
-    }
+    fLaneAt = -1;
+    if (R->velLane && e.button == 0 && std::fabs(p.y() - gridBottom()) < 5 && !(R->inClip && p.x() < KEYW)) { fG = G::LaneH; fH0 = laneH(); return true; }
+    if (laneNameDown(e, p)) { fRight = false; return true; }
+    if (!(R->velLane && p.y() >= gridBottom())) dropLine();
+    if (const SkRect b = waveBtn(); b.contains(p.x(), p.y())) { fRight = false; R->waveMenu({winRect().left() + b.left(), winRect().top() + b.bottom() + 2}); return true; }
+    if (foldCorner().contains(p.x(), p.y()) && e.button == 0) { R->setFold(!R->fold); return true; }
+    if (p.x() < KEYW && (p.y() < RUL || p.y() >= gridBottom())) { fRight = false; return true; }
     // keys: play the note (Shift = select every note of that pitch)
     if (p.x() < KEYW && p.y() > RUL && p.y() < gridBottom()) {
       int k = pitchAt(p.y());
@@ -1244,43 +1058,30 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
       invalidate();
       return true;
     }
-    if (p.y() < RUL0) {  // the ruler: move the play position there
+    if (const char o = overAt(p)) {  // the overview: drag the frame or its ends; beside it: the view goes there
+      if (e.button != 0) { fRight = false; return true; }
+      if (e.clicks >= 2) { fit(); invalidate(); R->pushToArrange(); return true; }
+      if (o == 'o') { x0 = overBeat(p.x()) - (bounds().width() - KEYW) / ppb / 2; }
+      fG = o == 'l' ? G::OverL : o == 'r' ? G::OverR : G::Over;
+      fOverGrab = o == 'l' ? beatAt(bounds().width()) : overBeat(p.x()) - x0;
+      if (o == 'o') overTo(p);
+      return true;
+    }
+    if (const char k = braceAt(p); k && e.button == 0) { fG = k == 'l' ? G::BraceL : G::BraceR; braceDown(); return true; }
+    if (p.y() >= RUL0 && p.y() < RUL) {  // a chord's name: hear it; right-click = the chord lane's menu
+      if (fRight) { R->chordMenu({winRect().left() + p.x(), winRect().top() + p.y()}, fB0 + R->songOff()); fRight = false; fMoved = true; return true; }
+      for (size_t i = 0; i < std::min(fPills.size(), R->lane.size()); ++i)
+        if (fPills[i].contains(p.x(), p.y())) {
+          fChordHeld = pr::chordPitches(R->lane[i].r, R->lane[i].q, 48);
+          for (int q : fChordHeld) R->preview(q, 0.75f, true);
+          return true;
+        }
+    }
+    if (p.y() < RUL) {  // move the play position there
       R->screen()->locate(std::max(0.0, fB0 - R->clipOff + R->clipStart));
       return true;
     }
-    if (p.y() < RUL) {  // the chord lane: hear a chord; right-click = the chord lane menu
-      const double sb = fB0 + R->songOff();
-      if (fRight) { R->chordMenu({winRect().left() + p.x(), winRect().top() + p.y()}, sb); fRight = false; fMoved = true; return true; }
-      if (const auto* k = pr::chordAt(R->lane, sb)) {
-        fChordHeld = pr::chordPitches(k->r, k->q, 48);
-        for (int q : fChordHeld) R->preview(q, 0.75f, true);
-      }
-      return true;
-    }
-    // the velocity lane
-    if (R->velLane && p.y() >= gridBottom() && R->laneKey != "vel") {  // a controller: draw it; right button or Alt erases
-      if (p.x() < KEYW) return true;
-      fG = G::Cc;
-      fFlip = e.button == 1 || (e.mods & kAlt);
-      fCcLast = pr::ccDraw(R->ccPts, std::max(R->clipOff, beatAt(p.x())), 1 - (p.y() - gridBottom() - 6) / (laneH() - 12), fFlip, nullptr);
-      invalidate();
-      return true;
-    }
-    if (R->velLane && p.y() >= gridBottom()) {
-      if (e.clicks >= 2) {  // a double-click: back to the default velocity
-        N = fBase;
-        bool any = false;
-        for (int i : velHits(p.x())) if (std::fabs(N[i].v - 0.8) > 1e-6) { N[i].v = 0.8; any = true; }
-        if (any) R->commit("Velocity");
-        return true;
-      }
-      // a press on a velocity selects its note (Shift adds it); a selected one keeps the selection
-      if (const std::vector<int> ix = velHits(p.x()); !ix.empty() && std::none_of(ix.begin(), ix.end(), [&](int i) { return S[i] != 0; }))
-        R->selectIdx(ix, e.mods & kShift);
-      fG = G::VelLane;
-      pointer({PointerEvent::Move, e.x, e.y, e.button, e.clicks, e.mods}, p);
-      return true;
-    }
+    if (R->velLane && p.y() >= gridBottom()) { laneDown(e, p); return true; }
     int hit = noteAt(p);
     using T = PianoRoll::Tool;
     const T tool = R->tool;
@@ -1360,9 +1161,19 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
         invalidate();
         break;
       case G::Cc:
-        fCcLast = pr::ccDraw(R->ccPts, std::max(R->clipOff, beatAt(p.x())), 1 - (p.y() - gridBottom() - 6) / (laneH() - 12), fFlip, &fCcLast);
+        fCcLast = pr::ccDraw(R->ccPts, std::max(R->clipOff, beatAt(p.x())), laneV(p.y()), fFlip, &fCcLast);
         invalidate();
         break;
+      case G::Over: case G::OverL: case G::OverR: overTo(p); break;
+      case G::BraceL: case G::BraceR: braceTo(p, e.mods & (kAlt | kPrimary | kCtrl)); break;
+      case G::Line: lineTo(p, e.mods & kAlt); break;
+      case G::Ribbon: {
+        N = fBase;
+        const double dv = laneV(p.y()) - laneV(fP0.y());
+        for (int i : fRibbon) R->setLaneVal(N[(size_t)i], R->laneVal(fBase[(size_t)i]) + dv, e.mods & kAlt);
+        invalidate();
+        break;
+      }
       case G::Pan:
         if (R->opts.hand != 2) x0 -= (p.x() - fP0.x()) / ppb;
         if (R->opts.hand != 1) y0 = std::clamp(y0 - (p.y() - fP0.y()), 0.f, maxY());
@@ -1481,15 +1292,7 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
         invalidate();
         break;
       }
-      case G::VelLane: {
-        // the notes under the pointer take its height; with selected ones among them, only those
-        const double v = std::clamp(1.0 - (p.y() - gridBottom() - 6) / (laneH() - 12), 0.02, 1.0);
-        const std::vector<int> h = velHits(p.x());
-        const bool anySel = std::any_of(h.begin(), h.end(), [&](int i) { return S[i] != 0; });
-        for (int i : h) if (!anySel || S[i]) N[i].v = v;
-        if (!h.empty()) { R->lastVel = v; invalidate(); }
-        break;
-      }
+      case G::VelLane: laneTo(p, e.mods & kAlt); break;
       case G::Box: {
         fBox = SkRect::MakeLTRB(std::min(fP0.x(), p.x()), std::min(fP0.y(), p.y()), std::max(fP0.x(), p.x()), std::max(fP0.y(), p.y()));
         S = fSel0;
@@ -1528,6 +1331,13 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
     switch (g) {
       case G::LaneH: R->settingsChanged(); break;
       case G::Cc: R->commitLane(); break;
+      case G::BraceL: case G::BraceR: if (fMoved) braceUp(); break;
+      case G::Line:
+        if (fMoved) lineUp();
+        else if (fRight) R->viewMenu({winRect().left() + p.x(), winRect().top() + p.y()});
+        else if (R->noteLane() && fLineEnd < 0) R->selectIdx(velHits(p.x()), true);  // Shift-click: its note joins the selection
+        break;
+      case G::Ribbon: if (fMoved) R->commit(R->laneLabel()); break;
       case G::Move:
         if (fPlaced) R->commit("Draw note");
         else if (fMoved) R->commit(fCopy ? "Copy notes" : "Move notes");
@@ -1575,10 +1385,8 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
       case G::Press:
         R->commit("Note pressure");
         break;
-      case G::Vel:
-      case G::VelLane:
-        R->commit("Velocity");
-        break;
+      case G::Vel: R->commit("Velocity"); break;
+      case G::VelLane: if (fLaneAt >= 0) R->commit(R->laneLabel()); break;
       case G::Box:
         fBox = SkRect::MakeEmpty();
         invalidate();

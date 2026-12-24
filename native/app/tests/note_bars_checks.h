@@ -162,7 +162,7 @@ inline void noteBarsChecks(const NoteBarsRig& t) {
       return in(R->moreItems());
     };
     ui::NoteBar* b = R->bar();
-    for (auto [v, n] : std::vector<std::pair<ui::View*, std::string>>{{b->capture, "Capture"}, {b->vel, "Velocity"}, {b->sound, "Hear notes"}, {b->swing, "Swing"}, {b->tool[(int)ui::PianoRoll::Tool::Mute], "Mute"},
+    for (auto [v, n] : std::vector<std::pair<ui::View*, std::string>>{{b->capture, "Capture"}, {b->sound, "Hear notes"}, {b->swing, "Swing"}, {b->tool[(int)ui::PianoRoll::Tool::Mute], "Mute"},
                                                                        {b->tool[(int)ui::PianoRoll::Tool::Hand], "Hand"}, {b->tool[(int)ui::PianoRoll::Tool::Zoom], "Zoom"}})
       if (v->hidden() && !inMore(n)) missing += n + " ";
     check(missing.empty(), std::to_string(w) + " wide: what is not on the bar is in More " + missing);

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "arrange/arrange.h"
+#include "pianoroll/piano_roll.h"
 #include "core/app_core.h"
 #include "core/text.h"
 #include "core/ui/theme.h"
@@ -179,6 +180,11 @@ int main(int argc, char** argv) {
       prefs.set("look.theme", frame::Json(std::string(id)));
       frames(60);
       shot(std::string("theme-") + id + "-notes");
+      app->arrangement()->pianoRoll()->setHost(false);
+      frames(60);
+      shot(std::string("theme-") + id + "-notes-window");
+      app->arrangement()->pianoRoll()->setHost(true);
+      frames(60);
     }
   std::printf("%d failed\n", fails);
   return fails ? 1 : 0;
