@@ -686,9 +686,15 @@ bool MeterView::holdPeaks = true;
 MeterView::MeterView(Kind k, float w, float h) : fKind(k) {
   width(w).height(h);
   outset = 0;
+  if (k == Sign || k == Cut) bare = true;
 }
 
 void MeterView::setLevel(float l, float r) {
+  // a sign moves in whole points of its length (a Cut in 32 steps), so one that does the same as before redraws nothing
+  if (fKind == Sign || fKind == Cut) {
+    const float steps = fKind == Cut ? 32 : std::max(8.f, std::round(bounds().width()));
+    l = std::round(std::clamp(l, 0.f, 1.f) * steps) / steps;
+  }
   fPend[0] = std::clamp(l, 0.f, 1.f);
   fPend[1] = r < 0 ? fPend[0] : std::clamp(r, 0.f, 1.f);
   fHasPend = true;
@@ -762,7 +768,7 @@ void MeterView::take(double t) {
     float pk = fPeak[ch];
     if (s >= pk) { pk = s; fPeakT[ch] = t; }
     else if (t - fPeakT[ch] > 1.2) pk = std::max(s, pk - float(1.5 / per));
-    if (fKind == Reduction) pk = s;  // no peak line
+    if (fKind == Reduction || fKind == Sign || fKind == Cut) pk = s;  // no peak line
     if (s != fShown[ch] || pk != fPeak[ch]) changed = true;
     fShown[ch] = s;
     fPeak[ch] = pk;
@@ -865,6 +871,25 @@ void MeterView::quads(const Theme& th, std::vector<SkRect>& rs, std::vector<SkCo
     rs.push_back(SkRect::MakeLTRB(b.left(), b.top(), b.right(), b.top() + fShown[0] * b.height()));
     top.push_back(0xffffb45a);
     bot.push_back(0xfff08a24);
+    return;
+  }
+  if (fKind == Sign) {
+    if (fShown[0] <= 0) return;
+    rs.push_back(SkRect::MakeLTRB(b.left(), b.top(), b.left() + fShown[0] * b.width(), b.bottom()));
+    top.push_back(fColumn);
+    bot.push_back(fColumn);
+    return;
+  }
+  if (fKind == Cut) {
+    const float y = b.bottom() - fZero * b.height(), k = fShown[0];
+    if (k > 0 && y - 1 > b.top()) {
+      rs.push_back(SkRect::MakeLTRB(b.left(), b.top(), b.right(), y - 1));
+      top.push_back(withAlpha(fColumn, 0.15f * k));
+      bot.push_back(withAlpha(fColumn, 0.6f * k));
+    }
+    rs.push_back(SkRect::MakeLTRB(b.left(), y - 1, b.right(), y + 0.5f));
+    top.push_back(withAlpha(fColumn, 0.3f + 0.7f * k));
+    bot.push_back(top.back());
     return;
   }
   if (fTint == Column) {

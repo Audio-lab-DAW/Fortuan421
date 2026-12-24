@@ -29,6 +29,7 @@ struct MixRig {
   std::function<void(float, float, int, int)> click;           // x, y, clicks, button
   std::function<void(float, float, float, float, int)> drag;   // from, to, steps
   std::function<void(bool, const std::string&)> check;
+  std::function<int()> redrawDiff;                             // pixels in which a full redraw differs from what the frames so far drew
 };
 
 inline void mixerCompareChecks(MixRig& R) {
@@ -446,7 +447,9 @@ inline void mixerCompareChecks(MixRig& R) {
     M->optsChanged();
     std::vector<int> leaves;
     for (size_t i = 0; i < S->tracks.size(); ++i) if (S->tracks[i].kind != "group" && S->tracks[i].kind != "return" && M->audible((int)i)) leaves.push_back((int)i);
-    check(leaves.size() >= 3 && M->clashLive, "with the marks on, the channels are compared under any picture");
+    std::string muted;
+    for (auto& t : S->tracks) if (t.mute || t.solo) muted += std::string(t.mute ? ", muted " : ", solo ") + t.name;
+    check(leaves.size() >= 3 && M->clashLive, "with the marks on, the channels are compared under any picture (" + std::to_string(leaves.size()) + " sounding channels, comparing " + std::to_string(M->clashLive) + muted + ")");
     if (leaves.size() >= 3) {
       auto sine = [](double hz) { std::vector<int8_t> sc; for (int i = 0; i < 256; ++i) { const int v = (int)std::lround(std::sin(i * 2 * 3.14159265 * hz / 48000) * 127); sc.push_back((int8_t)v); sc.push_back((int8_t)v); } return sc; };
       const int a = leaves[0], b = leaves[1], c = leaves[2];

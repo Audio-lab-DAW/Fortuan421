@@ -235,7 +235,8 @@ void MixerStrip::paintOpen(SkCanvas* c, const Ctx& x) {
       const FxInfo* info = fxInfo(f.type);
       c->drawCircle(h.left() + 6, h.centerY(), 2.2f, fillP(f.on ? th.ok : th.dis));
       drawTxt(c, x, info ? std::string(info->name) : f.type, h.left() + 13, h.centerY() + 3.8f, 10.5f, f.on ? ink : mut, h.width() - 13 - 22, false, false, true);
-      glyph(c, f.type, SkRect::MakeXYWH(h.right() - 18, h.centerY() - 4, 15, 8), withAlpha(mut, f.on ? 1.f : 0.5f));
+      if (const LiveEq* q = liveEq(i)) drawLiveEq(c, SkRect::MakeXYWH(h.right() - 18, h.centerY() - 4, 15, 8), *q, f.on);  // a Pro EQ whose bands react: its real curve, live
+      else glyph(c, f.type, SkRect::MakeXYWH(h.right() - 18, h.centerY() - 4, 15, 8), withAlpha(mut, f.on ? 1.f : 0.5f));
       for (int k = 0; k < (int)fOpenFx[i].dials.size(); ++k) {
         const bool held = fDrag == More && fDialFx == i && fDialK == k;
         const std::string& pid = fOpenFx[i].pids[k];

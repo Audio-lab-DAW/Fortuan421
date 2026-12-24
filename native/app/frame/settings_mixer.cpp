@@ -56,7 +56,7 @@ class MixerPage : public View {
     YGNodeStyleSetMinWidth(col->node(), 330);
     addStripSection(col, "mixer", "Levels", {"mixer.meterBallistics", "mixer.peakHold", "mixer.levelWells"}, p, addRow);
     addStripSection(col, "mixer", "Channels",
-                    {"mixer.pinMaster", "mixer.clipFlash", "mixer.groupBand", "mixer.panControl", "mixer.stereoPicture", "mixer.compact", "mixer.stripPx", "mixer.masterPx", "mixer.faderPx"}, p, addRow);
+                    {"mixer.pinMaster", "mixer.clipFlash", "mixer.groupBand", "mixer.effectSigns", "mixer.panControl", "mixer.stereoPicture", "mixer.compact", "mixer.stripPx", "mixer.masterPx", "mixer.faderPx"}, p, addRow);
     addStripSection(col, "mixer", "Sends", {"mixer.sendMode", "mixer.sendsOnOpen"}, p, addRow);
     c = card("Picture above the fader", [text] { return pictureName(text("mixer.picture")); }, col);
     addPictureTiles(c, b, "mixer.picture", 58);

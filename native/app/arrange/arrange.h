@@ -786,6 +786,11 @@ class ArrangeScreen : public View, public ClipsHost {
   const std::vector<song::Meter>& meters() const { return fMeters; }
   // how far an effect turns its track down now, in dB (0 = not at all, or not an effect that does)
   float reduction(const std::string& fxId) const { auto it = fRed.find(fxId); return it == fRed.end() ? 0 : it->second; }
+  // the Mixer's live signs (song::Sign): how much an effect does right now, 0..1; whether it shows a sign at all (it is on,
+  // its kind has one, and a Pro EQ only with a band that reacts); how far a Pro EQ's bands move now (dB by band, null = not)
+  float sign(const std::string& fxId) const { auto it = fSign.find(fxId); return it == fSign.end() ? 0 : it->second; }
+  bool signed_(const std::string& fxId) { signWatch(); return fSigned.count(fxId) > 0; }
+  const std::vector<float>* eqMoves(const std::string& fxId) const { auto it = fEqMoves.find(fxId); return it == fEqMoves.end() ? nullptr : &it->second; }
   // task NGP samples: every meter step (30 a second while the screen ticks): beat, playing, the engine's new meters (or null)
   std::function<void(double, bool, const std::vector<std::pair<std::string, song::Meter>>*)> onMeters;
   // stats for tests and the PR: frames ticked, playhead strips invalidated
@@ -970,6 +975,11 @@ class ArrangeScreen : public View, public ClipsHost {
   bool fSelMaster = false, fSelNone = false;
   int fSelMasterOver = -1;
   std::unordered_map<std::string, float> fRed;  // effect id -> dB it turns down now
+  std::unordered_map<std::string, float> fSign;  // effect id -> its live sign, 0..1
+  std::unordered_map<std::string, double> fSignAt;
+  std::unordered_map<std::string, std::vector<float>> fEqMoves;  // a Pro EQ's bands: dB each moves now
+  std::unordered_map<std::string, std::string> fSigned;          // the effects that show a sign: id -> type (the engine's watch list)
+  void signWatch();  // the watch list for the song as it is now
   std::unordered_map<std::string, double> fRedAt;
   fm::Value fRedOf;  // the song the watch list was made for
   bool takeReductions(double now, bool playing);

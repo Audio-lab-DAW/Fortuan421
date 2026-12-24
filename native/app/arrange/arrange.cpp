@@ -1585,17 +1585,30 @@ bool ArrangeScreen::keyUp(const KeyEvent& e) {
 }
 
 // Gain reduction of the song's effects, on the meters' clock. True while a bar still falls after a stop.
-bool ArrangeScreen::takeReductions(double now, bool pl) {
+void ArrangeScreen::signWatch() {
   const fm::Value root = fSong->store().root();
-  if (!root.sameNode(fRedOf)) {  // the song changed: which effects to read
-    fRedOf = root;
-    std::unordered_map<std::string, std::string> w;
-    auto take = [&](const std::vector<song::Fx>& l) { for (auto& f : l) if (f.on && song::reducesGain(f.type)) w[f.id] = f.type; };
-    for (auto& t : fSong->tracks) take(t.fx);
-    take(fSong->masterFx);
-    for (auto it = fRed.begin(); it != fRed.end();) it = w.count(it->first) ? std::next(it) : fRed.erase(it);
-    fEngine->watchReductions(std::move(w));
-  }
+  if (root.sameNode(fRedOf)) return;
+  fRedOf = root;  // the song changed: which effects to read
+  std::unordered_map<std::string, std::string> w;
+  auto take = [&](const std::vector<song::Fx>& l, const fm::Value& fx) {
+    for (size_t i = 0; i < l.size(); ++i) {
+      const song::Fx& f = l[i];
+      if (!f.on || song::signOf(f.type) == song::Sign::None) continue;
+      if (f.type == "eq" && !song::eqReacts(fx.at(i))) continue;  // a Pro EQ that stands still has no sign
+      w[f.id] = f.type;
+    }
+  };
+  for (size_t i = 0; i < fSong->tracks.size(); ++i) take(fSong->tracks[i].fx, fSong->trackValue((int)i).get("fx"));
+  take(fSong->masterFx, fSong->value().get("mfx"));
+  for (auto it = fRed.begin(); it != fRed.end();) it = w.count(it->first) ? std::next(it) : fRed.erase(it);
+  for (auto it = fSign.begin(); it != fSign.end();) it = w.count(it->first) ? std::next(it) : fSign.erase(it);
+  for (auto it = fEqMoves.begin(); it != fEqMoves.end();) it = w.count(it->first) ? std::next(it) : fEqMoves.erase(it);
+  fSigned = w;
+  fEngine->watchReductions(std::move(w));
+}
+
+bool ArrangeScreen::takeReductions(double now, bool pl) {
+  signWatch();
   std::unordered_map<std::string, float> in;
   fEngine->reductions(in);
   for (auto& [id, d] : in) { fRed[id] = d; fRedAt[id] = now; }
@@ -1603,6 +1616,23 @@ bool ArrangeScreen::takeReductions(double now, bool pl) {
   for (auto& [id, d] : fRed) {
     if (d <= 0 || (pl && now - fRedAt[id] < 0.25)) continue;  // no report for a while (stopped, asleep): it falls back
     d = d * 0.6f < 0.1f ? 0 : d * 0.6f;
+    tail = true;
+  }
+  std::unordered_map<std::string, song::Engine::Live> live;
+  fEngine->signs(live);
+  for (auto& [id, l] : live) {
+    fSign[id] = l.amount;
+    fSignAt[id] = now;
+    if (!l.moves.empty()) fEqMoves[id] = std::move(l.moves);
+  }
+  for (auto& [id, a] : fSign) {
+    if (a <= 0 || (pl && now - fSignAt[id] < 0.25)) continue;  // the same fall as the bars beside the levels
+    a = a * 0.6f < 0.02f ? 0 : a * 0.6f;
+    if (auto m = fEqMoves.find(id); m != fEqMoves.end()) {  // a Pro EQ's bands go back to where they stand
+      bool any = false;
+      for (float& v : m->second) { v = std::fabs(v * 0.6f) < 0.1f ? 0 : v * 0.6f; any |= v != 0; }
+      if (!any) fEqMoves.erase(m);
+    }
     tail = true;
   }
   if (!fMixer->hidden()) fMixer->reductionsIn();
