@@ -355,8 +355,9 @@ void tailMove(SkCanvas* c, SkSize z, const PicArgs& a, double heldDb) {
     const double t = S.secs(X), db = S.frozen ? heldDb : p.db(t) - 3 - 57 * std::max(0., t - S.pre) / S.decay;
     const float Y = S.y(clampd(db, -60, 0));
     under.lineTo(X, Y);
-    if (db > -60 && rings) line.lineTo(X, Y);
-    else if (db > -60) line.moveTo(X, Y);
+    if (db > -60 && !rings) line.moveTo(i ? X - (x1 - x0) / n : X, i ? S.B : Y);  // each hit in the tail is a closed hill
+    if (db > -60) line.lineTo(X, Y);
+    else if (rings) line.lineTo(X, S.B);
     rings = db > -60;
     any = any || rings;
   }
