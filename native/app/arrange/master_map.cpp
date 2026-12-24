@@ -1,4 +1,5 @@
 #include "arrange/master_map.h"
+#include "core/ui/flat.h"
 
 #include "../../dsp/al_loudness.h"
 
@@ -251,7 +252,7 @@ std::vector<MasterMap::Cell> MasterMap::analyse(const std::string& wav, const so
 void MasterMap::paint(SkCanvas* c, const Ctx& x, const SkRect& row, const SkRect& clip, const song::Song& S, double x0, double ppb, double mg, bool rendering) const {
   const float y = row.top(), H = row.height(), start = std::max(row.left(), float(-x0 * ppb));  // the lane begins at the song's start
   auto fill = [](SkColor k) { SkPaint p; p.setColor(k); return p; };
-  c->drawRect(SkRect::MakeLTRB(clip.left(), y, clip.right(), y + H), fill(0xff141618));
+  c->drawRect(SkRect::MakeLTRB(clip.left(), y, clip.right(), y + H), fill(ui::wellGround(0xff141618)));
   c->drawRect(SkRect::MakeLTRB(clip.left(), std::floor(y), clip.right(), std::floor(y) + 1), fill(0x4ccfd3db));
   const float pad = std::max(3.f, std::round(H * 0.08f)), mid = y + H / 2, hh = H / 2 - pad, base = y + H - pad, amp = std::max(6.f, H - pad * 2 - 8);
   const float L = std::max(start, clip.left()), R = clip.right();

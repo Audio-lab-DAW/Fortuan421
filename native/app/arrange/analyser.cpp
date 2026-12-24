@@ -940,7 +940,7 @@ void AnalyserView::sgram(SkCanvas* c, const Ctx& x, const SkRect& r, bool) {
   const AnaSource& s = fA.source(fS.src[0]);
   const SkColor col = fA.color(fS.src[0]);
   constexpr int R = AnaSource::kRows;
-  if (!floating()) c->drawRect(r, fillP(0xff07080b));
+  if (!floating()) c->drawRect(r, fillP(ui::wellGround(0xff07080b)));
   fSg.paint(c, r, s.sgN, AnaSource::kSg, fS.col + std::to_string(col) + fS.src[0], [&](SkCanvas* to, uint64_t first, int n, float x0, float k, float H) {
     SkBitmap bm;  // a pixel per value, stretched to the picture's height
     bm.allocN32Pixels(n, R);

@@ -314,7 +314,7 @@ void ClipsCanvas::lines(const std::function<void(const SkRect&)>& f) const {
 
 void ClipsCanvas::paintOverlay(SkCanvas* c, const Ctx& x) {
   c->clipRect(SkRect::MakeLTRB(kSceneW, kHeadH, bounds().width(), area().height()));
-  lines([&](const SkRect& r) { c->drawRect(r, fillP(0xff0b0c10)); });
+  lines([&](const SkRect& r) { c->drawRect(r, fillP(0xff0b0c10)); });  // colour: dark on the bright cell that plays
 }
 
 void ClipsCanvas::beatTo(double) {
