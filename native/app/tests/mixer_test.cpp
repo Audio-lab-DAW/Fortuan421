@@ -949,17 +949,24 @@ int main(int argc, char** argv) {
     app.pointer({PointerEvent::Move, 2, 2});
     settle(0.1);
     shot("mixer-menu");
-    auto* map = static_cast<ui::ChannelMap*>(in(menu, "Parts of a channel"));
-    check(map && map->parts().size() == 11, "Mixer menu: the channel with its parts");
+    // The menu builds itself again when it has to step aside from the Mixer (MixerMenu::stepAside), which deletes its
+    // views: the channel's picture is looked up again before every click, never kept over one.
+    auto parts = [&]() -> ui::ChannelMap* { return app.ui().hasLayer(menu) ? static_cast<ui::ChannelMap*>(in(menu, "Parts of a channel")) : nullptr; };
+    check(parts() && parts()->parts().size() == 11, "Mixer menu: the channel with its parts");
     int turned = 0;
-    for (int i = 0; map && i < (int)map->parts().size(); ++i) {
+    for (int i = 0; i < 11; ++i) {
       auto n = [&] { const ui::MixerOpts& o = M->opts; return o.number | o.fx << 1 | o.sends << 2 | o.out << 3 | o.scale << 4 | o.reduction << 5 | o.peak << 6 | o.value << 7 | o.pan << 8 | o.buttons << 9 | o.cables << 10; };
+      auto press = [&] {
+        ui::ChannelMap* map = parts();
+        if (!map || i >= (int)map->parts().size()) return;
+        const SkRect r = map->partRect(i), w = map->winRect();
+        const float k = w.width() / map->bounds().width();
+        click(w.left() + r.centerX() * k, w.top() + r.centerY() * k);
+      };
       const int before = n();
-      const SkRect r = map->partRect(i), w = map->winRect();
-      const float k = w.width() / map->bounds().width();
-      click(w.left() + r.centerX() * k, w.top() + r.centerY() * k);
+      press();
       const int after = n();
-      click(w.left() + r.centerX() * k, w.top() + r.centerY() * k);
+      press();
       turned += (before ^ after) == 1 << i && n() == before;
     }
     check(turned == 11, "Mixer menu: each part of the channel is switched by a click on it, and back");
