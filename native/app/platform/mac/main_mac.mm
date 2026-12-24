@@ -238,7 +238,7 @@ class MacWindow : public fn::Host {
       case fn::Cursor::Cross: cursor = NSCursor.crosshairCursor; break;
       case fn::Cursor::Copy: cursor = NSCursor.dragCopyCursor; break;
       case fn::Cursor::No: cursor = NSCursor.operationNotAllowedCursor; break;
-      case fn::Cursor::Pen: case fn::Cursor::Curve: case fn::Cursor::Scissors: cursor = picture(c); break;
+      case fn::Cursor::Pen: case fn::Cursor::Curve: case fn::Cursor::Scissors: case fn::Cursor::Stretch: cursor = picture(c); break;
       default: cursor = NSCursor.arrowCursor;
     }
     [cursor set];
