@@ -345,7 +345,7 @@ void Analysers::changed(bool rebuild) {
   save();
   if (!rebuild) return;
   fPlace = true;
-  if (button) button->invalidate();
+  if (opened) opened();
   if (wakeUp) wakeUp();
 }
 
@@ -396,7 +396,7 @@ void Analysers::restore(const std::string& text) {
   }
   if (fList.empty() && fViews.empty()) return;  // nothing kept: the start stays without extra frames
   fPlace = true;
-  if (button) button->invalidate();
+  if (opened) opened();
   if (wakeUp) wakeUp();
 }
 

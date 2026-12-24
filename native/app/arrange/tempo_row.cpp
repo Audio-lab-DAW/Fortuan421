@@ -49,7 +49,7 @@ void askBpm(ArrangeScreen* s, int i) {
 
 std::string bpmText(double v) {
   char t[32];
-  std::snprintf(t, sizeof t, "%.2f", v);
+  std::snprintf(t, sizeof t, "%.3f", v);
   std::string s = t;
   while (s.back() == '0') s.pop_back();
   if (s.back() == '.') s.pop_back();
@@ -336,7 +336,7 @@ void ArrangeScreen::tempoLive() {
   fTempoHead->beatTo(fBeat);
   fTimeline->invalidate();
   fRuler->invalidate();
-  if (!playing()) fTempo->setValue(fSong->bpm);
+  if (!playing() && fTempoGrab < 0) fTempo->setValue(fSong->bpm);
 }
 
 void ArrangeScreen::addTempoChange(double beat) {
@@ -346,7 +346,7 @@ void ArrangeScreen::addTempoChange(double beat) {
   for (const song::TempoPt& q : L) if (std::fabs(q.b - beat) < 1e-6) return;
   song::TempoPt p;
   p.b = beat;
-  p.bpm = std::round(fSong->tempo.bpmAt(beat) * 100) / 100;
+  p.bpm = std::round(fSong->tempo.bpmAt(beat) * 1000) / 1000;
   L.push_back(p);
   std::stable_sort(L.begin(), L.end(), [](const song::TempoPt& a, const song::TempoPt& b) { return a.b < b.b; });
   if (fSong->setTempoMap(L, false, "Add tempo change")) edited(true);

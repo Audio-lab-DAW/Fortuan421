@@ -22,6 +22,7 @@
 #include "devices/browser.h"
 #include "devices/design.h"
 #include "devices/emblems.h"
+#include "devices/fx_cards.h"
 #include "devices/gauge.h"
 #include "devices/heard.h"
 #include "devices/inst_pics.h"
@@ -2162,6 +2163,11 @@ int main(int argc, char** argv) {
       std::string none;
       for (auto& d : cat.instruments()) if (!hasEmblem(d.type)) none += d.type + " ";
       check(none.empty(), "browser: every instrument has an emblem " + none);
+    }
+    {  // every effect has its card (devices/fx_cards.h): a new effect needs a picture and a logo in make_fx_cards.py
+      std::string none;
+      for (auto& d : cat.effects()) if (!d.plug() && !hasFxCard(d.type) && !hasEmblem(d.type)) none += d.type + " ";
+      check(none.empty(), "browser: every effect has a card picture and a logo " + none);
     }
     // every effect searched for in Instruments: the browser says where it is and goes there (Ilja looked for Synapse)
     std::function<View*(View*, const std::string&)> button = [&](View* v, const std::string& t) -> View* {

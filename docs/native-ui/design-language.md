@@ -208,6 +208,29 @@ As in the drawing Ilja picked from. Everything below is `Theme::flat` only; ever
   (`ArrTimeline::clipEdge`). A selected clip has its light header and no frame. A group's row in the song has 10 % of its
   colour, and the bars in it are solid.
 
+## The top row, the ruler, the transport bar and the Map in the flat theme
+
+Built 24 December from the drawing on the review page. Other themes keep their shapes. Nothing was taken away.
+
+- **Song tabs** (`SongTab`, arrange/frame_bars.cpp): as high as the row and square. The song that shows is a piece of
+  the song ground (`bg`) between two thin lines, its name in the text colour and semibold. The others stand on the bar
+  in the label grey. No blue line.
+- **`WebButton::ground`** says what a bar's button stands on. `Ghost` (top row): nothing until the pointer is over it.
+  `Well` (Arrange / Clips / Live, the loudness): a sunk row, the chosen one a solid block. `Own` (everything else): the
+  control grey of its group, one line of the panel between two buttons. On is a solid colour in all three:
+  `litColor(theme, litTop)`, with `inkOn` for the writing, so an old blue is the accent and the loop stays violet.
+- **Light**: only the transport's own buttons (`WebButton::catches`) catch the light of a lit neighbour, on the edge that
+  faces it, as in the drawing. The top row and the tools over the tracks stay plain (Ilja, 23 December).
+- **Ruler**: one even grey, no dark line between bars and time; in-between bar numbers are dimmer. The yellow loop with
+  the diagonal lines beside it stays; while looping is off it is a quiet grey.
+- **Loop ends**: no box. The part's name in its own colour with the mark chosen in Settings, the position under it;
+  "Loop start" and "Loop end" where the loop begins or ends outside every part.
+- **Read-outs** (`drawLcd`): the `display` grey and nothing else. Numbers in the text colour, words in the muted grey,
+  T+ in `warn`. The ticks, the tempo's ruler and its gliding stay.
+- **Metronome**: no face; a solid accent block while it is on. **Assistant**: the same bubble and movement, one grey, the
+  axolotl in pink.
+- **Map**: `mapGround` and `mapLine` (arrange/draw_util.h), its switches with the app's own tick (`drawTick`).
+
 ## Tick boxes, values, numbers and labels (step 3, every theme)
 
 - **Tick box** (SW1): `ui::Toggle` is a box of 14 points. Off: the field's sunk grey with a thin edge; on: `accentFill`

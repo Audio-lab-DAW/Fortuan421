@@ -556,7 +556,7 @@ void testTabs(const std::string& out) {
       SkPixmap pm;
       r.surf->peekPixels(&pm);
       const SkColor c = pm.getColor(r.W / 2, r.H / 2);
-      bool same = SkColorGetR(c) == SkColorGetG(c);
+      bool same = std::abs((int)SkColorGetR(c) - (int)SkColorGetB(c)) <= 4;  // the flat theme's greys have a breath of blue
       for (int y = 2; y < r.H; y += 7) for (int x = 2; x < r.W; x += 7) same &= pm.getColor(x, y) == c;
       return same;
     };

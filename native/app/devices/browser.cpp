@@ -1,6 +1,8 @@
 // Fortuan Native (task NUI stage 9): the device browser drawer (see browser.h).
 #include "devices/browser.h"
 
+#include "devices/fx_cards.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cctype>
@@ -125,7 +127,7 @@ void DeviceCard::paint(SkCanvas* c, const Ctx& x) {
   p.setAntiAlias(true);
   if (fRow) {  // the overview: a small picture, the name beside it
     drawBrowseRow(c, x.th, b, selected, hovered());
-    const float ph = b.height() - 4, pw = std::min(ph * 1.7f, b.width() * 0.19f);  // (in a slim column the name keeps its room)
+    const float ph = b.height() - 4, pw = std::min(std::round(ph * 1.733f), b.width() * 0.31f);  // (in a slim column the name keeps its room)
     c->save();
     c->clipRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(3, 2, pw, ph), markCorner(3), markCorner(3)), true);
     // drawn at twice the size and scaled down, so lines and dots get smaller with the picture
@@ -133,10 +135,12 @@ void DeviceCard::paint(SkCanvas* c, const Ctx& x) {
     c->scale(0.5f, 0.5f);
     drawPicture(c, SkRect::MakeWH(pw * 2, ph * 2), PicArgs{fD, fS, fD.color, x.th, true});
     c->restore();
-    const float tw = b.width() - pw - 14 - (tags || hovered() ? 40 + tagDotsWidth(tags) : starred ? 20 : 0);
+    const float ls = std::min(18.f, ph - 6);  // an effect's logo, before its name
+    const float lg = !fD.inst && drawFxLogo(c, SkRect::MakeXYWH(pw + 9, std::round(b.centerY() - ls / 2), ls, ls), fD.type, fD.color) ? ls + 6 : 0;
+    const float tw = b.width() - pw - lg - 14 - (tags || hovered() ? 40 + tagDotsWidth(tags) : starred ? 20 : 0);
     auto t = x.text.paragraph(fD.name, x.th.fs2, x.th.ink, tw, selected);
     if (t->getMaxIntrinsicWidth() > tw) t = x.text.paragraph(fD.name, x.th.fs1, x.th.ink, tw, selected);  // a long name a size smaller
-    t->paint(c, pw + 11, b.centerY() - t->getHeight() / 2);
+    t->paint(c, pw + 11 + lg, b.centerY() - t->getHeight() / 2);
     star1();
     return;
   }
@@ -149,8 +153,9 @@ void DeviceCard::paint(SkCanvas* c, const Ctx& x) {
   one.color = x.th.ink;
   one.weight = 600;
   one.maxLines = 1;
-  auto t = x.text.layout(fD.name, one, b.width() - 23);
-  t->paint(c, 6, b.height() - 21);
+  const float lg = !fD.inst && drawFxLogo(c, SkRect::MakeXYWH(5, b.height() - 21, 16, 16), fD.type, fD.color) ? 20 : 0;
+  auto t = x.text.layout(fD.name, one, b.width() - 23 - lg);
+  t->paint(c, 6 + lg, b.height() - 21);
   if (!x.th.flat || (was && !selected)) {
     p.setStyle(SkPaint::kStroke_Style);
     p.setStrokeWidth(selected ? 2 : 1);

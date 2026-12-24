@@ -229,7 +229,6 @@ void AppCore::wireSettings() {
       o.cableHide = (int)k.getNum("hide");
       o.cableSel = k.getNum("sel") > 0;
       o.cableCurved = k.getNum("curved") > 0;
-      o.cableH = (float)k.getNum("h");
     }
     if (frame::Json k = p.get("window.mixerPics"); k.type == frame::Json::Obj) {
       for (int i : ui::MixerOpts::kPicOrder) o.picCol[i] = ui::picScheme(k.get(std::string("c.") + ui::MixerPanel::picId(i)));
@@ -312,7 +311,7 @@ void AppCore::wireSettings() {
     if (p.get("loud.target").str() != o.loudTarget) p.set("loud.target", frame::Json(o.loudTarget));
     p.set("mixer.cables", frame::Json(o.cables));
     frame::Json k = frame::Json::object();
-    k.set("hide", frame::Json(o.cableHide)).set("sel", frame::Json(o.cableSel ? 1 : 0)).set("curved", frame::Json(o.cableCurved ? 1 : 0)).set("h", frame::Json((double)o.cableH));
+    k.set("hide", frame::Json(o.cableHide)).set("sel", frame::Json(o.cableSel ? 1 : 0)).set("curved", frame::Json(o.cableCurved ? 1 : 0));
     p.set("window.mixerCables", k);
     frame::Json q = frame::Json::object();
     for (int i : ui::MixerOpts::kPicOrder) q.set(std::string("c.") + ui::MixerPanel::picId(i), frame::Json(std::string(ui::picSchemeId(o.picCol[i]))));

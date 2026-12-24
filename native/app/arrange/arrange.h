@@ -123,6 +123,7 @@ struct BarControl {
   bool keep = false;    // Fortuan always shows it
   bool rename = true;   // its text is a name (not a state such as "Read")
   bool named = false;   // it shows a name of the user's
+  bool off = false;     // not on the bar until the user puts it there (ui.hide.<id> = 0)
 };
 
 // an editor inside an audio clip that comes from outside the arrangement: its track grows, it draws on the clip and gets the
@@ -211,6 +212,7 @@ class ArrangeScreen : public View, public ClipsHost {
   Analysers analysers{loud};
   Visualizer viz{analysers};  // the master's pictures (Settings > Layout, right-click the Map)
   WebButton* spectrumButton() const { return fSpecBtn; }
+  bool controlHidden(const BarControl& k) const;
   void toggleSpectrum();
   TempoOrbit* orbit() const { return fOrbit; }  // Settings > Look > Tempo orbit
   // ---- task WLP (stream 1): the web app's frame. The transport bar and the Map go under the devices dock: AppCore
@@ -1150,6 +1152,7 @@ class ArrangeScreen : public View, public ClipsHost {
  private:
   void refreshButtons();
   NumberField* fTempo = nullptr;
+  double fTempoGrab = -1;  // the beat the playhead was at when the tempo number was grabbed, -1 = it is not held
   MixerPanel* fMixer = nullptr;
   Button* fMixerBtn = nullptr;
   View* fTabStrip = nullptr;
@@ -1210,6 +1213,11 @@ class ArrangeScreen : public View, public ClipsHost {
   void placeDockGrip();                            // after a layout, a scroll or a zoom
   void partsPointer(SkPoint p, bool inside, bool down);  // every move of the pointer: the second row and the dock's grip come and go
   void stepShelf(double t);
+  void slideDock(bool on);                         // the grip's click: the dock comes or goes in one movement
+  void dragDock(int phase, float dx);
+  void stepDockSlide(double t);
+  struct { bool on = false, open = false; double from = 0, to = 0, t0 = -1; } fDockSlide;
+  double fDockDrag = 0;                            // where the view stood when the drag on the grip began
   std::unique_ptr<View> fShelfOwn, fHandleOwn;      // until the window's root takes them (placeBarParts)
   BarShelf* fShelf = nullptr;
   ShelfGrip* fShelfGrip = nullptr;
@@ -1652,7 +1660,7 @@ void drawPlayheadLine(SkCanvas* c, const View* v, const ArrangeScreen* A, const 
 
 class ArrOverview : public View {
  public:
-  explicit ArrOverview(ArrangeScreen* s) : fS(s) { cursor = Cursor::Grab; grow(); clips = true; outset = 0; }
+  explicit ArrOverview(ArrangeScreen* s) : fS(s) { screen = true; cursor = Cursor::Grab; grow(); clips = true; outset = 0; }
   std::string helpAt(SkPoint p, SkRect* area) const override;  // tutorial.cpp
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead (task SPB)

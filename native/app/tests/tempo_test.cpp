@@ -188,6 +188,28 @@ void engine(const std::string& dir) {
   song::useThalamus();
   auto e = song::makeEngine();
   auto wait = [&](bool& d, double s) { for (int i = 0; i < s * 50 && !d; ++i) { e->poll(); std::this_thread::sleep_for(std::chrono::milliseconds(20)); } };
+  {  // the tempo's thousandths are heard: at 133.376 a click on beat 128 comes 1.7 ms (83 samples) later than at 133.38
+    const std::string fine = "{\"sr\":48000,\"quantum\":128,\"bpm\":133.376,\"master\":1,\"masterFx\":[],\"nodes\":[{\"id\":\"t1\",\"kind\":\"audio\",\"vol\":1,\"pan\":0,\"fx\":[],\"aclips\":[" +
+                             clip("a", 0) + "," + clip("b", 128) + "]}],\"inputs\":{\"@master\":[{\"from\":\"t1\"}]}}";
+    song::Engine::BounceJob j;
+    j.scene = fine; j.out = dir + "/fine.wav"; j.from = 0; j.to = 129; j.rate = 48000;
+    bool done = false, ok = false;
+    std::string res;
+    e->bounce(j, dir, [&](bool o, std::string r) { done = true; ok = o; res = r; });
+    wait(done, 60);
+    std::ifstream in(j.out, std::ios::binary);
+    const std::string b((std::istreambuf_iterator<char>(in)), {});
+    const size_t d = b.find("data");
+    std::vector<size_t> hits;
+    if (ok && d != std::string::npos)
+      for (size_t i = 0; d + 8 + i * 8 + 4 <= b.size(); ++i) {
+        float v;
+        std::memcpy(&v, b.data() + d + 8 + i * 8, 4);
+        if (std::fabs(v) > 0.05f && (hits.empty() || i - hits.back() > 9600)) hits.push_back(i);
+      }
+    const double want = 128 * 60 / 133.376 * 48000;
+    check(hits.size() == 2 && std::fabs(double(hits[1] - hits[0]) - want) <= 2, "421Thalamus plays a tempo to its thousandth (133.376 BPM: " + (hits.size() == 2 ? n2(double(hits[1] - hits[0]) - want) + " samples off after 128 beats" : std::to_string(hits.size()) + " hits, " + res.substr(0, 160)) + ")");
+  }
   song::TempoMap m;
   m.set(120, false, {pt(4, 240)});
   e->setTempo(m);
@@ -384,9 +406,10 @@ int main(int argc, char** argv) {
     // saved and opened again
     std::string err;
     const std::string file = out + "/t.421";
+    { auto L = S->tempo.pts; L[0].bpm = 145.127; L[1].bpm = 133.376; S->setTempoMap(L, false); }
     check(S->save(file, err), "saves " + err);
     song::Song Q;
-    check(Q.open(file, err) && Q.tempo == S->tempo && Q.sigs.list.size() == S->sigs.list.size() && about(Q.skipB, 8), "tempo changes, signatures and the skipped part are in the file");
+    check(Q.open(file, err) && Q.tempo == S->tempo && Q.sigs.list.size() == S->sigs.list.size() && about(Q.skipB, 8) && std::fabs(Q.bpm - 145.127) < 1e-9 && std::fabs(Q.tempo.pts[1].bpm - 133.376) < 1e-9, "tempo changes to the thousandth, signatures and the skipped part are in the file");
     R.run("arrange.skip");
     check(!(S->skipB > S->skipA), "the same command plays it again");
     R.run("view.tempoLane");

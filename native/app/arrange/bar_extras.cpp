@@ -119,8 +119,12 @@ void BarExtra::paint(SkCanvas* c, const Ctx& x) {
   const std::string id = fKind.id;
   const SkRect b = bounds();
   const float cy = b.centerY();
+  // the flat look has its own greys and one blue; the other themes keep these colours as they are
+  const Theme& th = x.th;
+  auto own = [&](SkColor other, SkColor flat) { return th.flat ? flat : other; };
+  const SkColor word = own(0xff7d8292, th.mut), value = own(0xff9fb4d6, th.ink);
   if (id == "gap" || id == "space") return;
-  if (id == "line") { c->drawLine(std::floor(b.centerX()) + 0.5f, 5, std::floor(b.centerX()) + 0.5f, b.bottom() - 5, lineP(SkColorSetARGB(40, 255, 255, 255))); return; }
+  if (id == "line") { c->drawLine(std::floor(b.centerX()) + 0.5f, 5, std::floor(b.centerX()) + 0.5f, b.bottom() - 5, lineP(own(SkColorSetARGB(40, 255, 255, 255), th.line))); return; }
   auto fit = [&](std::string t, float size, float room) {
     if (textW(x, t, size) <= room) return t;
     while (!t.empty() && textW(x, t + "…", size) > room) utf8::pop(t);
@@ -129,12 +133,12 @@ void BarExtra::paint(SkCanvas* c, const Ctx& x) {
   if (id == "tap" || id == "nav") {
     for (int i = 0; i < (id == "nav" ? 2 : 1); ++i) {
       const SkRect r = id == "nav" ? SkRect::MakeXYWH(i * 26.f, 1, 24, 26) : b.makeInset(0, 1);
-      c->drawRRect(SkRRect::MakeRectXY(r, 6, 6), fillP(fOver == (id == "nav" ? (i ? 1 : -1) : 1) ? 0xff3a3d46 : 0xff2b2d34));
-      if (id == "tap") { { const SkFont lf = labelFont(x.text, "Tap", 11); utf8::draw(c, "Tap", r.centerX() - utf8::width(lf, "Tap") / 2, cy + 4, lf, fillP(0xffdcdee6)); } continue; }
+      c->drawRRect(SkRRect::MakeRectXY(r, ctlCorner(6), ctlCorner(6)), fillP(fOver == (id == "nav" ? (i ? 1 : -1) : 1) ? own(0xff3a3d46, mix(th.strip, SK_ColorWHITE, 0.94f)) : own(0xff2b2d34, th.strip)));
+      if (id == "tap") { { const SkFont lf = labelFont(x.text, "Tap", 11); utf8::draw(c, "Tap", r.centerX() - utf8::width(lf, "Tap") / 2, cy + 4, lf, fillP(own(0xffdcdee6, th.ink))); } continue; }
       SkPath p;
       const float d = i ? 3.5f : -3.5f;
       p.moveTo(r.centerX() + d, cy); p.lineTo(r.centerX() - d, cy - 4.5f); p.lineTo(r.centerX() - d, cy + 4.5f); p.close();
-      SkPaint q = fillP(0xffc9ccd4);
+      SkPaint q = fillP(own(0xffc9ccd4, th.lab));
       q.setAntiAlias(true);
       c->drawPath(p, q);
     }
@@ -142,9 +146,9 @@ void BarExtra::paint(SkCanvas* c, const Ctx& x) {
   }
   if (id == "prog") {
     const SkRect r = SkRect::MakeXYWH(8, cy - 6, 110, 6);
-    c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), fillP(SkColorSetARGB(28, 255, 255, 255)));
-    if (fPart > 0) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(r.left(), r.top(), std::max(3.f, r.width() * fPart), 6), 3, 3), fillP(0xff4c8dff));
-    textAt(c, x, fText, r.right() - textW(x, fText, 9), cy + 11, 9, 0xff7d8292);
+    c->drawRRect(SkRRect::MakeRectXY(r, markCorner(3), markCorner(3)), fillP(own(SkColorSetARGB(28, 255, 255, 255), th.well)));
+    if (fPart > 0) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(r.left(), r.top(), std::max(3.f, r.width() * fPart), 6), markCorner(3), markCorner(3)), fillP(own(0xff4c8dff, th.accent)));
+    textAt(c, x, fText, r.right() - textW(x, fText, 9), cy + 11, 9, word);
     return;
   }
   if (x.th.screen) {
@@ -154,23 +158,23 @@ void BarExtra::paint(SkCanvas* c, const Ctx& x) {
   drawLcd(c, b.makeInset(0, 1), 6);
   if (id == "work") {
     const float w = textW(x, fText, 11, true);
-    textAt(c, x, fText, 8, cy + 4, 11, 0xff9fe0c0, true);
-    textAt(c, x, "worked", 11 + w, cy + 4, 9, 0xff7d8292);
+    textAt(c, x, fText, 8, cy + 4, 11, own(0xff9fe0c0, th.ink), true);
+    textAt(c, x, "worked", 11 + w, cy + 4, 9, word);
     if (!fSub.empty()) {
       const float x2 = 92, w2 = textW(x, fSub, 11, true);
-      textAt(c, x, fSub, x2, cy + 4, 11, 0xff9fb4d6, true);
-      textAt(c, x, "open", x2 + 3 + w2, cy + 4, 9, 0xff7d8292);
+      textAt(c, x, fSub, x2, cy + 4, 11, value, true);
+      textAt(c, x, "open", x2 + 3 + w2, cy + 4, 9, word);
     }
   } else if (id == "sect") {
-    textAt(c, x, fit(fText, 11, b.width() - 14), 7, fSub.empty() ? cy + 4 : cy - 1, 11, fInk ? fInk : 0xffdcdee6, false, true);
-    if (!fSub.empty()) textAt(c, x, fit(fSub, 9, b.width() - 14), 7, cy + 9, 9, 0xff7d8292);
+    textAt(c, x, fit(fText, 11, b.width() - 14), 7, fSub.empty() ? cy + 4 : cy - 1, 11, fInk ? fInk : own(0xffdcdee6, th.ink), false, true);
+    if (!fSub.empty()) textAt(c, x, fit(fSub, 9, b.width() - 14), 7, cy + 9, 9, word);
   } else if (id == "midi" || id == "clip") {
-    SkPaint p = fillP(fHot ? (id == "midi" ? 0xff3ecf8e : 0xffff5a6e) : 0xff34363f);
+    SkPaint p = fillP(fHot ? (id == "midi" ? 0xff3ecf8e : 0xffff5a6e) : own(0xff34363f, th.strip));
     p.setAntiAlias(true);
     c->drawCircle(12, cy, 4, p);
-    textAt(c, x, fit(fText, 11, b.width() - 26), 21, cy + 4, 11, fHot && id == "clip" ? 0xffff5a6e : 0xff9aa0ad);
+    textAt(c, x, fit(fText, 11, b.width() - 26), 21, cy + 4, 11, fHot && id == "clip" ? 0xffff5a6e : own(0xff9aa0ad, th.lab));
   } else {
-    textAt(c, x, fText, b.centerX() - textW(x, fText, 11, id == "tod") / 2, cy + 4, 11, 0xff9fb4d6, id == "tod");
+    textAt(c, x, fText, b.centerX() - textW(x, fText, 11, id == "tod") / 2, cy + 4, 11, value, id == "tod");
   }
 }
 
