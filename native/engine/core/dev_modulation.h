@@ -241,7 +241,6 @@ struct FSh : Processor {
         }
         buf[0].assign(N * 2, 0); buf[1].assign(N * 2, 0);
     }
-    int lookAhead() const override { return p.is("mode", "ring") ? 0 : (N - 1) / 2; }   // the filter's own delay, 0.6 ms
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         const double mixT = p.nnNum("mix", 100) / 100, fbT = p.orNum("fb", 0) / 100;   // task NB knob glides
         const bool ring = p.is("mode", "ring"), both = p.is("mode", "both"), down = p.is("dir", "down");

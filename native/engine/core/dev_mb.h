@@ -160,7 +160,12 @@ struct Dyn : Processor {
                 const double eb = env[b] * rc, en = d[b] > eb ? d[b] : eb; env[b] = en;
                 const double x = en > 1e-9 ? 20.0 * std::log10(en) : -180.0;
                 const double net = lift(x, TU, RU, W[b], MU) - reduce(x, T, Rr, W[b]);
-                double yy = y[b]; yy = net < yy ? aA[b] * yy + (1 - aA[b]) * net : aR[b] * yy + (1 - aR[b]) * net; y[b] = yy;
+                double yy = y[b]; yy = net < yy ? aA[b] * yy + (1 - aA[b]) * net : aR[b] * yy + (1 - aR[b]) * net;
+                // without look-ahead a hit arrives together with its detector: what lifts the quiet moment before it lets go at once, so
+                // the hit is not lifted too. OTT, whose attack is no setting, also holds back its bands' own gain (up to 10 dB) then: a hit
+                // never leaves it louder than it came in. In Multiband Dynamics the front of a hit passes until its attack has turned it down.
+                if (la.d == 0) yy = std::min(yy, std::max(net, ott ? std::min(0.0, -G) : 0.0));
+                y[b] = yy;
                 sumG[b] += yy; if (d[b] > pk[b]) pk[b] = d[b];
                 gl[b] = std::pow(10.0, (yy + G) * 0.05);
             }

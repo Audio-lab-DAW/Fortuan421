@@ -135,8 +135,10 @@ Ilja: "so the user always has the best latency", and "our own devices and effect
   for the session. `running` says `lowBuffer`. The input keeps less in hand then, too (`lowMargin`). Check: `nb_lowbuffer_check.py`.
 - **Own devices have no delay as they come.** Compressor, OTT, Multiband Dynamics and Transient Shaper look ahead only when `look` is turned up
   (`core/look_ahead.h`; presets leave it alone); the devices that worked on a grid (Timeless delay, Convolution Reverb, user devices) run the graph's whole blocks. A new device
+  Without look-ahead OTT holds back a hit's lift and its bands' own gain at once (dev_mb.h), so a hit leaves it no louder than it came in. A new device
   must not add a delay at its start settings; one that has to must say so in `lookAhead()`. `alrender latency devices/catalog.json` lists them all.
-  Left on 24 Dec: Limiter, Vocoder, Pitch & Formant, Pitch Correction, Resonance Suppressor, Voice, Synapse, the Fractal effect, Frequency Shifter.
+  Left on 24 Dec: Limiter, Vocoder, Pitch & Formant, Pitch Correction, Resonance Suppressor, Voice, Synapse, the Fractal effect. The Frequency
+  Shifter's shifted sound is 31 frames late beside its own dry sound; that is part of its sound and not declared.
 
 **Where the delay shows.** `{"cmd":"lat"}` gives every device's delay in frames; `Engine::askLatencies` asks when the pointer comes over a device (at
 most twice a second), and `View::tipFirst` puts "3.0 ms delay (144 samples)" above the tip of a device's name strip, of the track's name in the
