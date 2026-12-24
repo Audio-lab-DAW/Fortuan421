@@ -179,7 +179,7 @@ class ToolsView : public Box {
     const std::vector<ControlRow> rows = api.rows();
     size_t n = 0;
     for (auto& r : rows) n += r.changed();
-    fAbout->setText("Every button of the two bars. A hidden one keeps its key and its command. " + (n ? count(n, "button") + " changed." : std::string("All as they came.")));
+    fAbout->setText("Every button of the two bars. A hidden one keeps its key and its command. The transport bar has a left, a centre and a right part: Left, Centre and Right put a button there. " + (n ? count(n, "button") + " changed." : std::string("All as they came.")));
     bar("Pick one on the screen", "Point at a button of the bars and click it", [this] { pick(fF, fHost); });
     if (n) bar("Bring all back", "Every button as it came: shown, with its own name, in its old place", [] { controlsApi().resetAll(); });
     if (!api.kinds.empty()) {
@@ -209,9 +209,17 @@ class ToolsView : public Box {
         h->tip = r.keep ? "Fortuan always shows this one" : r.hidden ? "Back on the bar" : "Off the bar. Its key and command still work";
         if (r.rename) b->add<Button>("Rename…", [id = r.id] { controlsApi().rename(id); });
       }
+      if (r.island >= 0 && api.island) {  // a part of the transport bar: which of its three islands it stands on
+        static const char* const names[3] = {"Left", "Centre", "Right"};
+        for (int i = 0; i < 3; ++i) {
+          Button* m = b->add<Button>(names[i], [this, id = r.id, i] { later([id, i] { controlsApi().island(id, i); }); });
+          m->tip = i == r.island ? "It stands there" : std::string("To the end of the bar's ") + (i == 0 ? "left" : i == 1 ? "centre" : "right") + " part";
+          m->setEnabled(i != r.island);
+        }
+      }
       for (int d : {-1, 1}) {
         Button* m = b->add<Button>(d < 0 ? "←" : "→", [this, id = r.id, d] { later([id, d] { controlsApi().move(id, d); }); });
-        m->tip = d < 0 ? "One place earlier" : "One place later";
+        m->tip = d < 0 ? (r.island >= 0 ? "One place earlier; from the first place of the centre or the right to the part before it" : "One place earlier") : (r.island >= 0 ? "One place later; from the last place of the left or the centre to the part after it" : "One place later");
         m->setEnabled(d < 0 ? !r.first : !r.last);
       }
       Button* back = b->add<Button>("↺", [this, id = r.id] { later([id] { controlsApi().reset(id); }); });

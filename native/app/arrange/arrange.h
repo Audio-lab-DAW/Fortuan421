@@ -217,13 +217,15 @@ class ArrangeScreen : public View, public ClipsHost {
   FloatHolder* foot() const { return fFoot; }
   void placeFloats();
   ArrMapPanel* mapPanel() const { return fMap; }
-  void toggleMap();
+  // slide: shown out of hiding by hand, the Map comes in with a short slide (the tab, the commands)
+  void toggleMap(bool slide = false);
   void showMap(bool on);
   bool mapShown() const;                 // in its place (not hidden, not only up while the pointer is there)
   // the hidden Map comes up at its edge (map_peek.cpp)
   bool mapPeeks = true;                  // Settings > Layout
   void mapPointer(const PointerEvent& e);  // every pointer event of the window
   bool mapUp() const { return fPeek.home != nullptr; }
+  bool mapSliding() const { return fPeek.slide; }  // shown by hand a moment ago: it slides into its place
   // the transport bar's parts that lie over it (bar_place.cpp): the second row with its grip, the Map's handle, the loop
   // dock's grip at the song start
   BarShelf* shelf() const { return fShelf; }
@@ -267,6 +269,9 @@ class ArrangeScreen : public View, public ClipsHost {
   std::string controlAt(const View* v) const;             // the control a view belongs to ("" = none)
   void moveControl(const std::string& key, int dir);      // one place earlier (-1) or later (1)
   void resetControl(const std::string& key);
+  // the transport bar's islands (0 left, 1 centre, 2 right): a part stands in one, and can be sent to the end of another
+  int islandOf(const std::string& key) const;             // -1: no part of the transport bar
+  void setIsland(const std::string& key, int island);
   void pickControl(std::function<void(const std::string&)> done);
   // the extra parts of the transport bar (bar_extras.cpp)
   ExtraState extraState;
@@ -280,6 +285,8 @@ class ArrangeScreen : public View, public ClipsHost {
   CaptureButton* captureButton() const { return fCapture; }
   void partsMenu(LocatorLcd* l, SkPoint at);
   void shrinkBar(bool on);                                // Settings > Look > Shrink the transport bar
+  void shelfTab(bool on);                                 // Settings > Look > Bar's hover row
+  void barIslands(bool on);                               // Settings > Look > Bar as three islands
   void midiSeen(int note);                                // a note came in from a keyboard or controller
   std::function<void()> wakeApp;                          // any thread: AppCore looks again soon (Host::wakeFromThread)
   const std::vector<BarExtra*>& extras() const { return fExtras; }
@@ -1169,11 +1176,27 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void(bool)> fAutoSync;             // the automation pill shows the parts that are needed now
   std::vector<View*> fBarBuilt;                    // the transport bar's parts in the order they were built
   struct { bool wait = false, want = false, over = false; double since = -1; int layers = 0; } fShelfAt;
+  bool fShelfTab = false;       // Settings: Loop dock, Spectrum and Low latency live in the second row, not on the bar
+  bool fChipsFolded = false;    // a narrow window sent them there
+  std::function<void()> fChips;  // puts them where they belong now
   ArrMapPanel* fMap = nullptr;
-  struct Peek { View* home = nullptr; int at = 0, layers = 0; bool armed = true, down = false, wait = false, top = false; double since = -1; float y = 0; };
+  struct Peek {
+    View* home = nullptr;
+    int at = 0, layers = 0;
+    bool armed = true, down = false, wait = false, top = false;
+    double since = -1;
+    float y = 0;
+    bool slide = false;   // in its place and sliding in (a click on its tab while it was hidden)
+    double slideT0 = -1;
+    float cut = 0;        // how much of it is still behind the edge it comes out of, points
+  };
   mutable Peek fPeek;  // home = the row holder the Map was lifted out of while it is up
   bool atMapEdge(SkPoint p) const;
   void stepMapPeek(double t);
+  void slideMap();
+  void stepMapSlide(double t);
+  void mapCut(float cut);
+  bool nearMapTab(SkPoint p) const;
   void liftMap();
   void dockMap(bool show);
   CpuMeter* fCpu = nullptr;

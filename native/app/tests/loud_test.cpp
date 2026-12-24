@@ -266,21 +266,26 @@ void visual(Rig& r, ui::ArrangeScreen* A, const std::string& out) {
   V.show(false);
   r.frames(120);
 }
-// the Spectrum button is in the transport bar's second row (Ilja, 23 Dec 2026): the row comes up, the button is pressed, the
-// row goes again
+// the Spectrum button is on the transport bar (Ilja, 24 Dec 2026); where a narrow window or the setting put it in the bar's
+// second row, the row comes up, the button is pressed, the row goes again
 void pressSpectrum(Rig& r, ui::ArrangeScreen* A) {
-  A->shelf()->pinned = true;
-  A->openShelf(true);
-  r.frames(30);
+  const bool row = A->spectrumButton()->parent()->parent() == A->shelf()->tray();
+  if (row) {
+    A->shelf()->pinned = true;
+    A->openShelf(true);
+    r.frames(30);
+  }
   r.press(mid(A->spectrumButton()));
-  A->shelf()->pinned = false;
-  A->openShelf(false);
+  if (row) {
+    A->shelf()->pinned = false;
+    A->openShelf(false);
+  }
   r.frames(30);
 }
 void analyser(Rig& r, ui::ArrangeScreen* A, const std::string& out) {
   ui::Analysers& N = A->analysers;
   ui::WebButton* B = A->spectrumButton();
-  check(B && B->parent() && A->shelf() && B->parent()->parent() == A->shelf()->tray(), "the Spectrum button is in the bar's second row");
+  check(B && B->parent() && A->shelf() && (B->parent()->parent() == A->transportRow()->children()[0].get() || B->parent()->parent() == A->shelf()->tray()), "the Spectrum button is on the transport bar, or in its second row in a narrow window");
   A->selTrack = 1;
   const std::string track = A->song()->tracks[1].id;
   const double before = drawMs(r, 120);

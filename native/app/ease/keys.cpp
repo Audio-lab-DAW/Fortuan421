@@ -279,7 +279,7 @@ void installKeys(AppCore& app) {
       ap->showArrangement(true);
       A->setMode(A->mode() == M::Live ? M::Arrangement : M::Live);
     }, [A] { return A->mode() == M::Live; });
-  C("view.map", "Map on / off", "View", "bottom panel stereo spectrum wave levels overview", [A] { A->toggleMap(); },
+  C("view.map", "Map on / off", "View", "bottom panel stereo spectrum wave levels overview", [A] { A->toggleMap(true); },
     [A] { return A->mapPanel() && !A->mapPanel()->hidden(); });
   C("view.nextArea", "Next area: tracks, note editor, Mixer, devices, transport", "View", "jump focus keyboard", [ap] { ap->ui().nextArea(false); });
   C("view.prevArea", "Previous area", "View", "jump focus keyboard back", [ap] { ap->ui().nextArea(true); });

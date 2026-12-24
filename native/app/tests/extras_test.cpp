@@ -547,7 +547,14 @@ void testFloating(const std::string& out) {
   a.app->showDevices(false);
   A->showMap(false);
   a.settle(0.5);
-  check(std::fabs(A->timeline()->winArea().bottom() - a.H) < 1 && W.floating.rects.size() == 3, "without the Map the tracks reach the window's foot behind the transport bar's three islands");
+  check(std::fabs(A->timeline()->winArea().bottom() - a.H) < 1 && W.floating.rects.size() == 1, "without the Map the tracks reach the window's foot behind the transport bar");
+  a.app->frame().prefs.set("look.barIslands", frame::Json(true));
+  a.settle(0.5);
+  check(W.floating.rects.size() == 3, "Transport bar as three islands: three panes of glass");
+  a.png("float-bar-islands.png");
+  a.app->frame().prefs.reset("look.barIslands");
+  a.settle(0.5);
+  check(W.floating.rects.size() == 1, "and one again");
   a.png("float-bar.png");
   {  // the bar is frosted glass (grain, colour split, bevelled rim): what a repaint of the whole bar costs beside the plain soft glass
     const SkRect bar2 = A->transportRow()->children()[0]->winRect();
@@ -1046,7 +1053,7 @@ void testFloating(const std::string& out) {
   // Settings > Layout with the devices over the tracks: a row of its own as before, nothing goes on behind it
   a.app->frame().prefs.set("layout.order", frame::Json(std::string("fx,arr,tr,map")));
   a.settle(0.5);
-  if (D->winRect().top() < A->timeline()->winRect().top()) check(W.floating.rects.size() == 3, "devices above the tracks do not float: the bar's three islands alone");
+  if (D->winRect().top() < A->timeline()->winRect().top()) check(W.floating.rects.size() == 1, "devices above the tracks do not float: the bar alone");
   a.png("float-top.png");
   a.app->frame().prefs.reset("layout.order");
   {  // a dark, nearly empty song: the frosted bar is still seen as a pane of its own, lighter than what is behind it

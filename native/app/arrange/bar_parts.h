@@ -1,6 +1,6 @@
 // Fortuan Native (Ilja, 23 Dec 2026): the transport bar after his picks from the proposal page.
-//   - BottomBar: one row that shows as three islands of smoked glass with no outline (the app and the assistant; playing;
-//     what is seen and heard). The arrangement shows and takes the pointer between them.
+//   - BottomBar: one row of smoked glass with no outline, with a left, a centre and a right part. As a Settings choice it
+//     shows as three islands; the arrangement then shows and takes the pointer between them.
 //   - PlayStop: Play and Stop in one button; the triangle turns into a square while the song plays.
 //   - AskButton: the assistant as a speech bubble that says "Ask" under the pointer.
 //   - AutoPill: Back to automation, Record automation and how it writes in one pill; a part shows only while it is needed.
@@ -33,8 +33,16 @@ class BottomBar : public View {
   View *gapL = nullptr, *gapR = nullptr;  // the free room between the islands
   View* stretchy = nullptr;               // a part whose room is wider than what it shows at rest (the assistant)
   std::function<float()> stretchW;        // how wide it shows now
+  // The stretchy part grows into the free room after its island, so only while it is the island's last part. Told when
+  // that changes (the user moved a part behind it, or away again).
+  std::function<void(bool last)> stretchLast;
+  bool stretchIsLast() const;
+  int isleOf(const View* part) const;     // 0 left, 1 centre, 2 right; -1: not on the bar
   bool mayFold = true;                    // Settings > Look > Shrink the transport bar
-  std::vector<SkRect> isles() const;      // the islands, own points
+  // Settings > Look > Bar as three islands. Off (the standard, Ilja 24 Dec 2026): one bar from edge to edge; its
+  // left, centre and right part stand as on the islands, with free room between them.
+  bool islands = false;
+  std::vector<SkRect> isles() const;      // the glass panes, own points: the three islands, or the one bar
   int wanted() const;                     // how many folds the bar needs at its width
   int folded() const { int n = 0; for (auto& f : folds) n += f.on; return n; }
   bool tick(double) override;
@@ -44,6 +52,7 @@ class BottomBar : public View {
  private:
   float wantLeft() const;  // the left gap's width that puts the middle island in the middle of the window
   float fLeft = -1;
+  bool fStretchLast = true;
 };
 
 class PlayStop : public WebButton {
@@ -85,9 +94,13 @@ class TempoBox : public View {
 
 class AskButton : public WebButton {
  public:
-  static constexpr float kRest = 40, kOpen = 68;  // its width at rest and under the pointer; its room is always kOpen
+  static constexpr float kRest = 40, kOpen = 68;  // its width at rest and under the pointer
   AskButton(const Icon* axolotl, std::function<void()> click);
   float shown() const;  // the width it shows now
+  // The last part of its island: its room is kOpen and the bubble grows into it under the pointer. With a part behind it:
+  // its room is kRest, the bubble keeps its size and the word takes the axolotl's place (no layout, nothing moves).
+  void setGrows(bool on);
+  bool grows() const { return fGrows; }
   std::function<void()> moved;  // its width changed: the island follows
   void paint(SkCanvas* c, const Ctx& x) override;
   void hoverChanged() override;
@@ -100,6 +113,7 @@ class AskButton : public WebButton {
   const Icon* fIcon;
   Glide fOpen;
   double fNow = 0;
+  bool fGrows = true;
 };
 
 // Back | arm | mode. Back shows while a lane is off (a knob was moved by hand); the mode shows while it records.
@@ -141,19 +155,23 @@ class BarShelf : public View {
 
 class ShelfGrip : public View {
  public:
-  static constexpr float kW = 44, kTall = 9;
+  // a wide place to rest the pointer on, and a faint line in it (Ilja, 24 Dec 2026: bigger, but less visible)
+  static constexpr float kW = 112, kTall = 10, kLine = 64;
   ShelfGrip();
   std::function<void()> onClick;
   bool lit = false;    // the row is up
   bool below = false;  // the bar is above the tracks: the grip is at its lower edge
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
+  void hoverChanged() override { invalidate(); }
   std::string describe() const override { return "more buttons"; }
 };
 
 class MapHandle : public View {
  public:
-  static constexpr float kW = 46, kTall = 11;
+  // small and quiet until the pointer is on it (Ilja, 24 Dec 2026: smaller and less obvious)
+  static constexpr float kW = 30, kTall = 8;
+  static constexpr float kOnMap = 5;  // how much of it lies on the Map while the Map shows
   MapHandle();
   std::function<void()> onClick;
   std::function<void(SkPoint)> onMenu;
@@ -161,14 +179,15 @@ class MapHandle : public View {
   std::function<void(int phase, float dy)> onDrag;
   bool open = false;   // the Map shows
   bool atTop = false;  // the Map is above the tracks: the tab hangs under it
+  bool keeps = false;  // the Map is only up under the pointer: a click keeps it
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   void hoverChanged() override;
   bool tick(double now) override;
   void stilled() override { fT0 = -1; }
   bool nodding() const { return fT0 >= 0; }
-  std::string describe() const override { return open ? "hide the Map" : "show the Map"; }
-  void covers(std::vector<SkRRect>& out) const override { out.push_back(SkRRect::MakeRectXY(winRect(), 6, 6)); }
+  std::string describe() const override { return keeps ? "keep the Map" : open ? "hide the Map" : "show the Map"; }
+  void covers(std::vector<SkRRect>& out) const override { out.push_back(SkRRect::MakeRectXY(winRect(), 5, 5)); }
 
  private:
   static constexpr double kNods = 2 / 1.4;  // seconds: it nods twice, then rests

@@ -75,7 +75,7 @@ void ArrangeScreen::setGridStyle(bool left, const std::string& id) {
 // Low latency mode (Ilja, 23 Dec 2026: off by default, and that is its name). Whether it acts now is the button's lit face
 // and the blue dot on the Settings pill.
 void ArrangeScreen::latencyText() {
-  if (fLatBtn) fLatBtn->setText(latency == 1 ? "Low latency auto" : "Low latency");
+  if (fLatBtn) fLatBtn->setText(latency == 1 ? "Low lat. auto" : "Low latency");  // the very small name under its icon
 }
 
 std::vector<MenuItem> ArrangeScreen::latencyItems() {
