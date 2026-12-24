@@ -419,4 +419,11 @@ A cast is a recorded sound as a wavetable that keeps how it moves: single cycles
   kind (free ratios, band levels, where a movement goes) as sliders in one or two stacks. A device with tabs is not
   packed: its groups stand in one row under the tabs with about 158 pt of height, so sliders there pay off from three
   dials on, and a trim under the lead (`tens! / stiff + loss* / hiloss`) keeps the group as narrow as four small dials.
-- Remote Controls turn, follow and can be mapped to a one-line slider as to a dial (`remotes.cpp`).
+- Remote Controls turn, follow and can be mapped to a one-line slider as to a dial (`remotes.cpp`). The first page holds the
+  first eight dials, then sliders while there is room, so a device of sliders only (Tuner) has remotes too.
+- Drums, note effects and meters follow it (part D). The drum designers have one order: the drum with its lead and Decay
+  or Body first, the hit after it, "Feel" (set once) as sliders under the hit, Level last. A range of keys, velocities or
+  frequencies is a `[]` pair; seeds, step counts and other settings that are made once are sliders. An analyser has no
+  lead: only how high it reads and its range are dials.
+- `fHeadMore`: buttons a device adds to its presets row must be counted there (Drum kit, the kick's Pitch, Amp, Draw,
+  Reset), or the packer leaves the room under them empty.
