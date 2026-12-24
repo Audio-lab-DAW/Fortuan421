@@ -434,6 +434,11 @@ bool Catalog::loadInstPresets(std::string_view text) {
       p.full = x.get("p");
       d.presets.push_back(std::move(p));
     }
+    for (auto& c : d.choices) {  // FM6's Algorithm, the Fractal's Octave: what the presets hold as a number goes to the song as one
+      size_t num = 0, other = 0;
+      for (auto& p : d.presets) if (const fm::Value* x = c.check ? nullptr : p.full.find(c.k)) ++(x->isNum() ? num : other);
+      c.number = num && !other;
+    }
   }
   return true;
 }

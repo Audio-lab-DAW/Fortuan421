@@ -108,6 +108,8 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     return key == "hlev" && text(s, "harm", "off") == "off";
   }
   // the instruments
+  if ((type == "sampler" || type == "plant") && key == "d") return value(s, "s", type == "plant" ? .7 : 1) >= 1;  // a full Sustain: nothing to fall to
+  if ((type == "fm6" || type == "sbass") && key == "dec") return value(s, "sus", type == "fm6" ? .6 : 1) >= 1;
   if (type == "fm6") {
     static const int kHeard[8] = {1, 3, 2, 5, 1, 6, 2, 4};
     const int alg = std::clamp(std::atoi(text(s, "alg", "0").c_str()), 0, 7);

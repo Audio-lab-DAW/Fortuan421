@@ -268,9 +268,9 @@ const Line kLines[] = {
     {"sfx", true,
      "Effect: c:kind / tone! + len* wob space | ~Output: gain*"},
     {"plant", true,
-     "Oscillators: c:w1 / c:w2 / morph* | Unison: uni= det= width= | Filter: cut! + res* fenv* | Envelope: a ^ d / s r | Motion: lamt* lfo | Layers: sub noise / fm ratio | ~Output: gain* / space"},
+     "Oscillators: c:w1 / c:w2 + morph* | Unison: uni= det= width= | Filter: cut! + res* fenv* | Envelope: a ^ d s r | Motion: lamt* lfo | Layers: sub noise fm ratio | ~Output: gain* / space"},
     {"fm6", true,
-     "Operators > Algorithm: c:alg / fb! | 1: l1* / r1 / t1= | 2: l2* / r2 / t2= | 3: l3* / r3 / t3= | 4: l4* / r4 / t4= | 5: l5* / r5 / t5= | 6: l6* / r6 / t6="
+     "Operators > Algorithm: c:alg / fb! | Operators: l1* l2* l3* l4* l5* l6* / r1 r2 r3 r4 r5 r6 | Fine tuning: t1= t2= t3= t4= t5= t6="
      " || Sound > Movement: ei! + vi* | Envelope: att ^ dec / sus rel | Pitch: cpit* cfin | ~Output: gain* / wd"},
     // ---- instruments that had the automatic tabs Main, More ...
     {"wtab", true,
@@ -286,8 +286,7 @@ const Line kLines[] = {
      " || Roll > Pattern: c:pon / c:pdv / c:ppk | Accent: acc* | Pitch: c:oc / c:so / c:rt"},
     {"crk", true,
      "Pattern > Pattern: c:md / c:kf / spd! + ns* len* | Levels: l1 l2 l3 l4 / l5 l6 l7 l8 | Feel: shp= sm= sw= | Chance: rl= rt= seed= | ~Output: mix*"
-     " || Sound > Sound: c:wv / c:oc / c:rtg | Colour: tone! + det* sub* | Envelope: att ^ rel | Velocity: vs"
-     " || Space > 3D: spr* dep | Phaser: pha* phr phf"},
+     " || Sound > Sound: c:wv / c:oc / c:rtg | Colour: tone! + det* / sub* | Envelope: att ^ rel vs | Phaser: pha phr phf | 3D: spr* / dep"},
     {"rmat", true,
      "Object > Shape: c:shape / modes= size= | Material: mat! / inh + damp* / bright | Ring: bloom / mute | Ratios: free1= free2= free3= free4= + free5= free6= free7= free8="
      " || Play > Exciter: c:exc / c:mode / hard* noise bpres bspd | Where: strike= pick= pwid= | Voice: voices= glide= tune= fine= | Pitch: c:ksrc / c:knote / c:ksrcT | ~Output: lv* / mix"},
@@ -297,7 +296,7 @@ const Line kLines[] = {
     {"drums", true, "Sound: c:pad:type / c:pad:kp / c:pad:chk | Pad: pad:tune! + pad:dec* pad:tone pad:pan pad:lvl* | ~Kit: gain*"},
     {"vxkit", true, "Pad: tune! + dec lvl* | Listening: c:lat / thr= | ~Kit: gain*"},
     {"sbass", true,
-     "Tone > Tone: c:wv / shp! + h2* h3* / ss | Envelope: att ^ dec / sus rel | Dirt: drv* asy | Top: oct= tp= | Range: lc [] cut | ~Output: wid"
+     "Tone > Tone: c:wv / shp! + h2* h3* | Envelope: att ^ dec / sus rel | Dirt: drv* asy | Top: oct= tp= ss= | Range: lc [] cut | ~Output: wid"
      " || Pitch and level > Pitch: pa! + pt* / oc | Glide: c:gm / gl* | Start: c:rt / ph | Level: vs* kt"},
     {"sampler", true,
      "Source > Sample: c:buf / c:mode / c:zones | Range: c:rev c:loop / start [] end | Filter: c:ftype / cut! + res* fenv* | Envelope: a ^ d / s r | LFO: lfor / lfoa | ~Output: gain* / tune"

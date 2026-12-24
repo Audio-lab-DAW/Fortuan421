@@ -2737,7 +2737,7 @@ void DevicePanel::sync() {
   }
   auto pale = [&](View* v, const std::string& k) {  // it does nothing as the device stands now
     const float a = vshape::idle(fD.type, fS, k) ? .45f : 1;
-    if (fD.inst || v->alpha == a) return;
+    if (v->alpha == a) return;
     v->alpha = a;
     v->invalidate();
   };

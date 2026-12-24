@@ -57,7 +57,7 @@ Value writeFlat(Value o, const DeviceState& s) {
     const ChoiceDef* c = d ? d->choice(k) : nullptr;
     // the Sampler's Loop stays unset while it is what the mode does by itself
     if (s.type == "sampler" && k == "loop" && !o.get("loop").isBool() && (x == "1") == (s.s.count("mode") && s.s.at("mode") == "classic")) continue;
-    o = fm::objWith(o, fm::key(k), c && c->check ? Value::boolean(x == "1" || x == "true") : (s.nums.count(k) || s.type == "venom") && k != "ipk" && isNumber(x) ? Value::num(std::atof(x.c_str())) : Value::str(x));
+    o = fm::objWith(o, fm::key(k), c && c->check ? Value::boolean(x == "1" || x == "true") : (s.nums.count(k) || (c && c->number) || s.type == "venom") && k != "ipk" && isNumber(x) ? Value::num(std::atof(x.c_str())) : Value::str(x));
   }
   return o;
 }
