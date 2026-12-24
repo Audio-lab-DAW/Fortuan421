@@ -792,12 +792,19 @@ void midi(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
   const auto& t = a.d.type;
   int sd = seedOf(t);
   if (t == "chord") {
+    // the chord's own notes (the list p.notes, semitones from the played note in strum order); none: the note alone
     float strum = p.n({"strum"}, 0);
-    int notes[4] = {0, 4, 7, 11};
-    for (int i = 0; i < 4; ++i) {
-      float y = b.bottom() - b.height() * (0.15f + notes[i] / 16.f);
-      float x0 = b.left() + b.width() * (0.12f + strum * 0.08f * i);
-      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(x0, y - 4, b.left() + b.width() * 0.8f, y + 4), 2, 2), fill(a.col));
+    std::vector<int> notes;
+    if (auto it = a.s.nest.find("notes"); it != a.s.nest.end())
+      for (size_t i = 0; i < it->second.size() && notes.size() < 16; ++i)
+        if (it->second.at(i).isNum()) notes.push_back((int)std::lround(std::clamp(it->second.at(i).num(), -96.0, 96.0)));
+    if (notes.empty()) notes.push_back(0);
+    const auto [lo, hi] = std::minmax_element(notes.begin(), notes.end());
+    const float span = std::max(12, *hi - *lo), step = strum * 0.5f / std::max<size_t>(1, notes.size() - 1);
+    for (size_t i = 0; i < notes.size(); ++i) {
+      float y = b.bottom() - b.height() * (0.15f + 0.7f * (notes[i] - *lo) / span);
+      float x0 = b.left() + b.width() * (0.12f + step * i);
+      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(x0, y - 3, b.left() + b.width() * 0.8f, y + 3), 2, 2), fill(withAlpha(a.col, notes[i] == 0 ? 1 : .8f)));
     }
     return;
   }

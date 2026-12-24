@@ -152,6 +152,14 @@ fm::Value inMode(const fm::Value& old, const DeviceFamily& f, int mode, const fm
     s.preset.clear();
     if (o.type == "drive" && x.to == "d2") s.v["d1"] = s.v["d3"] = s.v["d2"];
   }
+  // choices that mean the same in both modes go along, as the knobs above do: the Echo's note value and ping-pong
+  static const struct { const char* a; const char* b; const char* key; } kSame[] = {{"delay", "tdelay", "sync"}, {"delay", "tdelay", "ping"}};
+  for (auto& q : kSame) {
+    if (!((o.type == q.a && m.type == q.b) || (o.type == q.b && m.type == q.a)) || !d->choice(q.key)) continue;
+    const auto it = o.s.find(q.key);
+    if (it == o.s.end()) continue;
+    if (const auto mine = s.s.find(q.key); mine == s.s.end() || mine->second != it->second) { s.s[q.key] = it->second; s.preset.clear(); }
+  }
   fm::Value out = fxValue(base, s);
   if (const fm::ObjRep* r = old.obj())  // what else the slot keeps
     for (uint32_t i = 0; i < r->size(); ++i) {

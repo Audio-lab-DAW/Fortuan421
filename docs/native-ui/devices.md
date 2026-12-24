@@ -70,6 +70,21 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   (`InstPic::Near`), so the whole picture is a place to drag as it was with `touchPair`. A grab point's values are places for the
   controls-on-the-picture view too, so a picture must be wide enough for its chips (Multiband: eight, 300 pt, as Saturate;
   `extras_test` checks that none covers another). `devices_test` moves every effect grab point both ways and checks the range.
+  **Settings the engine reads and the app lacked.** A check of every effect (24 Dec 2026: the keys its engine reads
+  against `p`, `sel` and the preset values of catalog.json) found settings no control could set:
+  the Echo's and the Tape delay's note value (`sync`) and ping-pong (`ping`), the Sidechain's rate (`sync`, `1/4` when
+  the song says nothing), the Transient Shaper's three bands (`bl`, `bm`, `bh`), the Pitch Shifter's `mix`, and
+  Chord's notes (the list `notes`, semitones from the played note in strum order; without it Chord plays the note
+  alone). `tools/native-lab/fx_controls_more.py` adds them and Chord's 36 presets to catalog.json and can be run
+  again after a merge. Chord's picture is three octaves of keys (`chordPaint`, `chordTap` in fx_pics2.cpp); the Echo
+  picture shows the note value and "left, right", and its time point steps through the note values.
+  A preset's on/off for a key that is no box went to the song as the text "0" or "1" (`Preset::text`), which
+  dev_tdelay.h reads as on whatever it says, and dev_md.h's bands as on unless it is a real false. So every Tape
+  delay preset chosen in the app played ping-pong, and the Transient Shaper's band presets shaped all three bands.
+  Both are boxes now (real on/off in the song). `DeviceState::read` shows an older song's text as it plays: the Tape
+  delay's ping-pong on, the three bands on. `inMode` (family.cpp, `kSame`) carries the note value and ping-pong
+  between the Echo's Clean and Tape modes. Before adding a preset value that is `true` or `false`, give its key a
+  box in `sel`.
 - Pictures that move with the sound (`heard.h`): the engine writes the notes of the one shown track into a lock-free ring
   (`engine/mix/note_tap.h`), `AppCore::feedNotes` hands them to the dock once a frame. `Moving` decides whether a picture moves
   (30 times a second at most, only while a note sounds or rings, never in Lightest or in the background; at rest no frame at all).

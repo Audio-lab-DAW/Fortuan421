@@ -27,11 +27,11 @@ Tips:
 
 ### Header & preset picker
 - **On / off (`⏻`):** bypasses Chord cleanly so single notes pass straight to the instrument.
-- **Chord shape** *(default **Major**)*: chooses from **28 built-in shapes** in four groups (**Triads**, **Sevenths and more**, **Stacks**, **Psytrance**), plus **Custom** whenever you edit keys by hand. Selecting a shape immediately previews it on middle C (`C4`).
+- **Presets** *(a new Chord starts with **Major**)*: **36 shapes** in five groups (**Triads**, **Sevenths and more**, **Stacks**, **Psytrance**, **Strummed**). The 28 below are the shapes Chord always had; added are **Octave above**, **Octave below**, **Fifth**, **Stacked 4ths** and four strummed chords. Change a key by hand and the preset name goes away.
 - **Remove (`✕`):** removes Chord from the track.
 
 ### 3-octave interval keyboard (`−12` to `+24` semitones)
-- Shows **37 clickable keys** spanning one full octave below the incoming note (`−12`) up to two full octaves above (`+24`).
+- Shows **36 clickable keys** in three rows of twelve: the octave above the note you play (`+12` to `+23`), the octave that starts at the note you play (`0` to `+11`), and the octave below (`−12` to `−1`). The picture's header names the chord when it has a name.
 - **`●` (`0` semitones, red bottom edge):** the note you play or draw. Lit by default, and clickable like any other key (if you click off the last remaining key, Chord resets to `[0]` so the track never goes completely mute).
 - **Lit gold keys:** the active chord intervals. Notes fire in order from lowest semitone to highest; any note pushed outside the MIDI range (`0–127`) is skipped cleanly. In **421Thalamus**, up to **16 simultaneous chord notes** are supported per incoming note.
 

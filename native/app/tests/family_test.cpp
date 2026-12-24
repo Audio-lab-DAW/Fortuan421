@@ -172,6 +172,18 @@ void pure() {
         if (!dev::stateOf(again, false).same(s)) { back = false; std::printf("     %s -> %s -> back differs\n", A.type.c_str(), B.type.c_str()); }
       }
   }
+  {  // the Echo's note value and ping-pong are the same choice in Clean and Tape: a switch keeps them
+    const dev::DeviceFamily* ef = nullptr;
+    for (auto& f : dev::families()) for (auto& m : f.modes) if (m.type == "tdelay") ef = &f;
+    int tape = -1;
+    if (ef) for (int i = 0; i < (int)ef->modes.size(); ++i) if (ef->modes[(size_t)i].type == "tdelay") tape = i;
+    const dev::DeviceDef* D = cat.find("delay", false);
+    dev::DeviceState s = D ? dev::stateOf(dev::newFx(*D, "e1"), false) : dev::DeviceState();
+    s.s["sync"] = "1/8 dotted";
+    s.s["ping"] = "1";
+    const Value v = ef && D ? dev::inMode(dev::fxValue(dev::newFx(*D, "e1"), s), *ef, tape, Value()) : Value();
+    check(v.get("type").str() == "tdelay" && v.get("p").get("sync").str() == "1/8 dotted" && v.get("p").get("ping").boolean(), "Echo to Tape keeps the note value and ping-pong");
+  }
   check(types && once, "every mode is a device of the catalog, in one family only");
   check(slot, "the slot's id, on / off and level stay in all " + std::to_string(ways) + " switches");
   check(kept, "knobs both modes have keep their value; an instrument starts as the new sound does");
