@@ -197,14 +197,14 @@ const std::vector<Tip>& all() {
        [](Screen& A) {  // both recordings go on past the border: only then is there something to blend
          A.setTrackScale(1.4f);
          song::Song* S = A.song();
-         const std::string l = clipOf(A, kGuitar, 0).id, r = clipOf(A, kGuitar, 1).id;
-         S->setClipEdges(l, 8, 6, false);
-         S->setClipEdges(r, 18, 6, false);
-         S->moveClips({{r, 14, kGuitar}}, false, false);
+         const std::string l = clipOf(A, kDrums, 0).id, r = clipOf(A, kDrums, 1).id;
+         S->setClipEdges(l, 0, 6, false);
+         S->setClipEdges(r, 10, 6, false);
+         S->moveClips({{r, 6, kDrums}}, false, false);
          A.edited(false);
        },
-       [](Act& a) { a.to(clip(kGuitar, 1, 0, 0, 0, 22)).drag(moved(24, 0), 1.4); },
-       [](Screen& A) { return clipOf(A, kGuitar, 1).fi > 0; }},
+       [](Act& a) { a.to(clip(kDrums, 1, 0, 0, 0, 22)).drag(moved(24, 0), 1.4); },
+       [](Screen& A) { return clipOf(A, kDrums, 1).fi > 0; }},
       {"clip.tie", "Clips", "Tie clips together", "Select clips and press the keys: from now on they move, copy and cut as one. Again to untie.",
        {{kShift}, {0, Key::G}}, kMid, [](Screen& A) { pick(A, {{kGuitar, 1}, {kBass, 1}}); },
        [](Act& a) { a.key(Key::G, kShift, [](Screen& A) { A.tieSelection(); A.select({}, false); }).wait(0.3).to(clip(kGuitar, 1, 0.5f, 0.6f)).drag(by(4, 0), 1.4); },
