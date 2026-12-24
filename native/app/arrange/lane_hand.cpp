@@ -1331,9 +1331,8 @@ void LaneHand::foldTrack(int ti) {
   fFold.clear();
   fFoldOn = t.lanes.empty();
   if (!fFoldOn || S->pauto.empty()) return;
-  const fm::Value off = S->value().get("pautoOff");
   for (const std::string& id : idsOf(t.id))
-    if (!off.get(id).isBool()) fFold.push_back({&S->pauto.at(id), colour(t.id, "p:" + id), "p:" + id});
+    if (!S->laneOff(id)) fFold.push_back({&S->pauto.at(id), colour(t.id, "p:" + id), "p:" + id});
 }
 
 static const char* const kEnvKeys[] = {"vol", "pan", "cut", "res"};
@@ -1360,9 +1359,8 @@ bool LaneHand::nearFolded(SkPoint p, const ArrHit& h) {
         if (it != k.env.end() && !k.envOff.count(e)) see(it->second, k.start, e);
       }
       if (!S->pauto.empty()) {
-        const fm::Value off = S->value().get("pautoOff");
         for (const std::string& id : idsOf(t.id))
-          if (!off.get(id).isBool()) see(S->pauto.at(id), 0, "p:" + id);
+          if (!S->laneOff(id)) see(S->pauto.at(id), 0, "p:" + id);
       }
       if (!key.empty()) track = t.id;
     }

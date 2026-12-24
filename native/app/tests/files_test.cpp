@@ -120,6 +120,15 @@ int main(int argc, char** argv) {
       files::encodeAudio(a, wo, wav, err);
       check(flac.size() < wav.size() * 0.8, "FLAC " + std::to_string(bits) + " bit is smaller than WAV (" + std::to_string(flac.size()) + " vs " + std::to_string(wav.size()) + ")");
     }
+    for (double sr : {8000., 22050., 44100., 48000., 96000., 192000., 37800.}) {  // macOS decodes nothing when the blocks don't say the rate
+      files::Pcm r = a, b;
+      r.sr = sr;
+      std::string err;
+      const std::string f = files::encodeFlac(r, 24);
+      const size_t at = 4 + 4 + 34;  // the first block, after the file's head
+      check((uint8_t)f[at] == 0xFF && (f[at + 2] & 15) != 0 && files::readAudioBytes(f, b, err) && b.sr == sr && b.frames() == r.frames(),
+            "FLAC at " + std::to_string((int)sr) + " Hz: every block says the rate, and it reads back");
+    }
     {  // Best: smaller than Fast, the same samples; odd lengths, two channels alike, two that differ, a loud one that jumps
       std::mt19937 g(7);
       std::uniform_real_distribution<float> n(-1, 1);
@@ -316,6 +325,12 @@ int main(int argc, char** argv) {
   host.nextSave = out + "/Saved As.421";
   check(fr.cmds.run("file.saveAs"), "Save As runs");
   check(fs::exists(out + "/Saved As.421") && S->path == out + "/Saved As.421", "Save As wrote the .421 and the song now lives there");
+  check(A->tabText() == "Saved As", "the window and its tab say the new name, without the unsaved dot (" + A->tabText() + ")");
+  {  // the work timer writes the time into the song every minute
+    const double open = S->viewValue("work").get("o").num();
+    A->stepExtras(app->ui().now() + 130);
+    check(S->viewValue("work").get("o").num() >= open + 60 && !S->dirty(), "a saved song that only stays open for two minutes is still saved");
+  }
   {
     std::ifstream f(out + "/Saved As.421", std::ios::binary);
     std::string bytes((std::istreambuf_iterator<char>(f)), {}), e;

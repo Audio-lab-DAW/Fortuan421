@@ -272,6 +272,16 @@ void ArrangeScreen::logoMenu(View* at) {
   v.push_back(r);
   addCmd(v, "Song overview", "view.overview", "⇧O");
   state("Performance mode", "xlt.toggle");
+  {  // Low latency mode lives here; the pill shows a blue dot while it is on (Ilja, 23 Dec 2026)
+    MenuItem l = entry(latency == 0 ? "Low latency mode: off" : latency == 1 ? "Low latency mode: auto" : "Low latency mode: on", [this] { setLatency(latency == 0 ? 2 : 0); });
+    l.sub = "for playing live: the arrangement is drawn simply";
+    l.check = true;
+    l.checked = latency != 0;
+    v.push_back(l);
+    MenuItem when = entry("Low latency mode acts", {});
+    when.kids = latencyItems();
+    v.push_back(when);
+  }
   v.push_back(line());
   addCmd(v, "Interface and DAC…", "settings.audio");
   addCmd(v, "Workshop…", "view.commandsTab");
