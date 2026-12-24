@@ -1,0 +1,225 @@
+{
+ "$description": "Fortuan flat: the theme of the design language (docs/native-ui/design-language.md). Written by tools/native-app/make_flat_theme.py --tone 2 --tint 1 --accent 0 --clips 3 --corners 1, never typed by hand",
+ "color": {
+  "display": {
+   "$type": "color",
+   "$value": "#0e0f10"
+  },
+  "bg": {
+   "$type": "color",
+   "$value": "#161618"
+  },
+  "chrome": {
+   "$type": "color",
+   "$value": "#1e1f20"
+  },
+  "panel": {
+   "$type": "color",
+   "$value": "#1e1f20"
+  },
+  "panel2": {
+   "$type": "color",
+   "$value": "#242526"
+  },
+  "strip": {
+   "$type": "color",
+   "$value": "#292a2c"
+  },
+  "glass": {
+   "$type": "color",
+   "$value": "#1e1f20"
+  },
+  "line": {
+   "$type": "color",
+   "$value": "#2d2e2f"
+  },
+  "ruler": {
+   "$type": "color",
+   "$value": "#1e1f20"
+  },
+  "ink": {
+   "$type": "color",
+   "$value": "#e4e4e6"
+  },
+  "lab": {
+   "$type": "color",
+   "$value": "#acacad"
+  },
+  "mut": {
+   "$type": "color",
+   "$value": "#828384"
+  },
+  "dis": {
+   "$type": "color",
+   "$value": "#5c5d5e"
+  },
+  "rulerTxt": {
+   "$type": "color",
+   "$value": "#acacad"
+  },
+  "accent": {
+   "$type": "color",
+   "$value": "#4c8dff"
+  },
+  "onAccent": {
+   "$type": "color",
+   "$value": "#ffffff"
+  },
+  "accentFill": {
+   "$type": "color",
+   "$value": "#2f6fe6"
+  },
+  "sel": {
+   "$type": "color",
+   "$value": "#4c8dff"
+  },
+  "unit": {
+   "$type": "color",
+   "$value": "#acacad"
+  },
+  "rec": {
+   "$type": "color",
+   "$value": "#ee5955"
+  },
+  "over": {
+   "$type": "color",
+   "$value": "#ee5955"
+  },
+  "warn": {
+   "$type": "color",
+   "$value": "#e7ba5a"
+  },
+  "ok": {
+   "$type": "color",
+   "$value": "#64c58c"
+  },
+  "focusIn": {
+   "$type": "color",
+   "$value": "#414243"
+  },
+  "focusOut": {
+   "$type": "color",
+   "$value": "#0e0f10"
+  },
+  "tip": {
+   "$type": "color",
+   "$value": "#292a2c"
+  },
+  "tipInk": {
+   "$type": "color",
+   "$value": "#e4e4e6"
+  },
+  "tipEdge": {
+   "$type": "color",
+   "$value": "#414243"
+  },
+  "lkPage": {
+   "$type": "color",
+   "$value": "#161618"
+  },
+  "lkLane": {
+   "$type": "color",
+   "$value": "#161618"
+  },
+  "lkSel": {
+   "$type": "color",
+   "$value": "#1b1b1d"
+  },
+  "lkSep": {
+   "$type": "color",
+   "$value": "#232325"
+  },
+  "lkRuler": {
+   "$type": "color",
+   "$value": "#1e1f20"
+  },
+  "lkRulerLine": {
+   "$type": "color",
+   "$value": "#414243"
+  },
+  "lkRulerTxt": {
+   "$type": "color",
+   "$value": "#acacad"
+  },
+  "lkHint": {
+   "$type": "color",
+   "$value": "#5c5d5e"
+  },
+  "lkPlay": {
+   "$type": "color",
+   "$value": "#e4e4e6"
+  },
+  "lkGrid": {
+   "$type": "color",
+   "$value": "#ffffff"
+  }
+ },
+ "look": {
+  "lkGridK": {
+   "$type": "number",
+   "$value": "0.8"
+  },
+  "lkMixA": {
+   "$type": "number",
+   "$value": "0"
+  },
+  "lkClipA": {
+   "$type": "number",
+   "$value": "0.36"
+  },
+  "lkRadius": {
+   "$type": "number",
+   "$value": "1"
+  },
+  "lkHead": {
+   "$type": "number",
+   "$value": "-0.38"
+  },
+  "lkDarkInk": {
+   "$type": "number",
+   "$value": "0"
+  },
+  "lkCorner": {
+   "$type": "number",
+   "$value": "1"
+  },
+  "lkCornerL": {
+   "$type": "number",
+   "$value": "3"
+  },
+  "lkFader": {
+   "$type": "number",
+   "$value": "0"
+  },
+  "lkSharp": {
+   "$type": "number",
+   "$value": "0"
+  },
+  "lkMeter": {
+   "$type": "string",
+   "$value": "classic"
+  },
+  "lkBandL": {
+   "$type": "number",
+   "$value": "0"
+  },
+  "lkBandC": {
+   "$type": "number",
+   "$value": "0"
+  },
+  "lkFlat": {
+   "$type": "number",
+   "$value": "1"
+  },
+  "lkPal": {
+   "$type": "string",
+   "$value": "#4874c7 #45ab88 #cdb107 #e44165 #ca8a48 #a17ffe #20c3e5 #fe73c4"
+  }
+ },
+ "$extensions": {
+  "audiolab": {
+   "name": "Fortuan flat",
+   "mode": "dark"
+  }
+ }
+}

@@ -107,6 +107,23 @@ uniform float pw;
 uniform float px;
 uniform float4 lr[8];  // lamp l t r b
 uniform float4 lc[8];  // lamp colour, spread
+// How much of the half circle in front of an edge one side of a lit button (a to b) fills, seen from the point p on
+// that edge: (sin tb - sin ta) / 2, the angles taken from the edge's normal. This is the exact light a flat, evenly
+// shining strip throws on a matte wall (Lambert's cosine law, summed over the strip): 1 when the strip fills the
+// whole view, the cosine when it is small and off to one side, nothing when it is behind the edge.
+float side(float2 p, float2 nrm, float2 a, float2 b) {
+  float2 va = a - p, vb = b - p;
+  float da = dot(nrm, va), db = dot(nrm, vb);
+  if (da <= 0.0 && db <= 0.0) return 0.0;
+  float sa = (nrm.x * va.y - nrm.y * va.x) / max(length(va), 0.0001);
+  float sb = (nrm.x * vb.y - nrm.y * vb.x) / max(length(vb), 0.0001);
+  if (da < 0.0 || db < 0.0) {  // the strip dips behind the edge: it ends at the horizon, where the sine is 1 or -1
+    float2 x = va + (vb - va) * (da / (da - db));
+    float sx = sign(nrm.x * x.y - nrm.y * x.x);
+    if (da < 0.0) sa = sx; else sb = sx;
+  }
+  return 0.5 * abs(sb - sa);
+}
 half4 main(float2 p) {
   float2 c = (rc.xy + rc.zw) * 0.5;
   float2 h = (rc.zw - rc.xy) * 0.5;
@@ -121,24 +138,32 @@ half4 main(float2 p) {
     float a = clamp(pw * e * win, 0.0, 1.0);
     return half4(half3(lc[0].rgb * a), half(a));
   }
+  // only the edge itself: one line of even width, sharp on both sides, with no fade into the face
   float ins = -d;
-  float m = clamp(ins / px + 0.5, 0.0, 1.0) * (1.0 - smoothstep(0.4 * bw, bw, ins));
+  float m = clamp(ins / px + 0.5, 0.0, 1.0) * clamp((bw - ins) / px + 0.5, 0.0, 1.0);
   if (m <= 0.0) return half4(0.0);
   float2 s = sign(p - c);
   float2 nrm = q.x > 0.0 && q.y > 0.0 ? normalize(q) * s : (q.x > q.y ? float2(s.x, 0.0) : float2(0.0, s.y));
+  if (mode > 0.5) nrm = -nrm;  // a sunk-in box: the wall looks into the box
+  const float cap = 4.0;       // how high a lit cap stands over the panel, points
   float3 acc = float3(0.0);
   float al = 0.0;
   for (int i = 0; i < 8; i++) {
     if (float(i) < n) {
-      float2 dl = clamp(p, lr[i].xy, lr[i].zw) - p;
-      float dd = length(dl);
-      float face = dot(nrm, dl / max(dd, 0.001));
-      if (mode > 0.5) face = -face;
-      face = clamp(face, 0.0, 1.0);
-      float x = dd / lc[i].w;
-      float t = clamp(x / 2.6, 0.0, 1.0);
-      float win = 1.0 - t * t * t * t;
-      float a = pw * face * win * win / (1.0 + x * x);
+      float4 L = lr[i];
+      // the sides of the lamp that look at this point (none when the point is inside the lamp)
+      float e = 0.0;
+      if (p.x < L.x) e += side(p, nrm, float2(L.x, L.y), float2(L.x, L.w));
+      if (p.x > L.z) e += side(p, nrm, float2(L.z, L.y), float2(L.z, L.w));
+      if (p.y < L.y) e += side(p, nrm, float2(L.x, L.y), float2(L.z, L.y));
+      if (p.y > L.w) e += side(p, nrm, float2(L.x, L.w), float2(L.z, L.w));
+      // the cap is low: from further away it fills less of the view upwards (cap / distance), which with the
+      // width above gives the inverse square law far away and an even light close by
+      float dd = length(clamp(p, L.xy, L.zw) - p);
+      float up = cap / sqrt(cap * cap + dd * dd);
+      float t = clamp(dd / (lc[i].w * 2.6), 0.0, 1.0);
+      float win = 1.0 - t * t * t * t;  // a soft end at the reach, where the light is under 3% anyway
+      float a = pw * e * up * win * win;
       acc += lc[i].rgb * a;
       al += a;
     }
@@ -515,7 +540,7 @@ void drawLight(SkCanvas* c, SkPoint at, const SkRect& area, LitUniforms& u) {
 }  // namespace
 
 void Lit::halo(const SkRect& area, float strength) {
-  if (LightEngine::power <= 0 || !litEffect()) return;
+  if (kGlow <= 0 || LightEngine::power <= 0 || !litEffect()) return;  // no glow around a lit button (kGlow, materials.h)
   for (const auto& s : fOwn) {
     const SkRect g = s.r.makeOutset(kHalo, kHalo);
     SkRect in = g;
@@ -562,7 +587,7 @@ void Lit::draw(const SkRect& r, float radius, int mode, float reflects) {
   u.w = r.width();
   u.h = r.height();
   u.rad = radius;
-  u.bw = mode ? 1.3f : std::clamp(std::min(r.width(), r.height()) * 0.085f, 1.2f, 1.8f);
+  u.bw = kEdge;
   u.mode = (float)mode;
   u.n = (float)n;
   u.pw = LightEngine::power * kCast * reflects;

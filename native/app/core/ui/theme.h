@@ -29,10 +29,15 @@ struct Theme {
   SkColor lkPage = 0, lkLane = 0, lkSel = 0, lkSep = 0, lkRuler = 0, lkRulerLine = 0, lkRulerTxt = 0, lkHint = 0, lkPlay = 0, lkGrid = 0, lkMix = 0;
   float lkGridK = 1, lkMixA = 0, lkClipA = 1, lkRadius = 4, lkHead = 0;  // lkHead: how much darker the title bar is (9 = none)
   bool lkDarkInk = false;
+  // the flat design language (themes/flat.tokens.json, docs/native-ui/design-language.md): every track colour is shown at one
+  // lightness and strength (OKLCH), so no track shouts. 0 = colours as they are. flat = drawing code may take its quiet branch.
+  float lkBandL = 0, lkBandC = 0;
+  bool flat = false;
   int lkFader = 0;               // the Mixer's fader design that belongs to it (mixer/fader_looks.h)
   std::vector<SkColor> palette;  // colours for new tracks, empty = the usual ones
   SkColor meter[4] = {0xff1d7a45, 0xff2fd06a, 0xfff2c94c, 0xffef4b4b};  // level colours: bottom, 70 %, 90 %, top
-  SkColor clipCol(SkColor c) const;  // a track's colour as this look shows it
+  SkColor clipCol(SkColor c) const;  // a track's colour as this look shows it on clips
+  SkColor trackCol(SkColor c) const;  // a track's colour as this look shows it everywhere else (header mark, group outline): inside the band, or as it is
   // type sizes (points) and weights: the page's --fs1..--fs4 and --fw4/5/6
   float fs1 = 11, fs2 = 12, fs3 = 13, fs4 = 15;
   float radius = 3;   // buttons (the page's 3px)
