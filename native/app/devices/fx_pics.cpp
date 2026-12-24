@@ -162,6 +162,7 @@ struct EchoBox {
     time = v("time", .25); fb = v("feedback", 40) / 100; lo = v("lowcut", 150); hi = v("highcut", 7000); mix = v("mix", 25) / 100;
     tMax = 2.4;
     tape = d.type == "tdelay";
+    wow = tape ? v("wow", 0) / 100 : 0;
     ping = v.text("ping", "0") == "1";
     sync = v.text("sync", "free");
     beat = 60 / std::max(20., picTempo());
@@ -173,6 +174,21 @@ struct EchoBox {
   float y(double level) const { return B - (B - T) * (float)clampd(level, 0, 1); }
   float fx(double hz) const { return L + (R - L) * (float)(std::log(clampd(hz, 20, 20000) / 20) / std::log(1000.)); }
   double hz(float px) const { return 20 * std::pow(1000., clampd((px - L) / (R - L), 0, 1)); }
+  // each repeat that the picture shows: its number, when it comes and how loud it is against the sound (1)
+  template <class F>
+  void repeats(F&& f) const {
+    double level = 1;
+    for (int n = 1; n <= 24 && n * time <= tMax; ++n) {
+      level = n == 1 ? std::max(.08, mix * 1.6 + .25) : level * fb;
+      if (n > 1 && level < .02) break;
+      f(n, n * time, std::min(1., level));
+    }
+  }
+  double wow = 0;
+  SkRect bar(int n, double t, double level) const {
+    const float w = std::max(2.f, 5 - n * .35f), X = x(t) + (float)(wow * 3 * std::sin(n * 1.7));  // tape: the repeats do not land exactly
+    return SkRect::MakeLTRB(X - w / 2, y(level), X + w / 2, B);
+  }
 };
 
 void echoPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
@@ -187,20 +203,12 @@ void echoPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     text(c, a, t < 1 ? fmt("%.0f ms", t * 1000) : fmt("%.0f s", t), E.x(t) + 2, E.B + 10, white(.24f), 8);
   }
   // the sound itself, then every repeat: lower by the feedback, duller by the cuts
-  c->drawRRect(cornered(SkRect::MakeLTRB(E.x(0) - 2, E.y(1), E.x(0) + 2, E.B), 2), fill(white(.85f)));
-  const double wow = E.tape ? v("wow", 0) / 100 : 0;
-  double level = 1;
-  for (int n = 1; n <= 24; ++n) {
-    const double t = n * E.time;
-    if (t > E.tMax) break;
-    level = n == 1 ? std::max(.08, E.mix * 1.6 + .25) : level * E.fb;
-    if (n > 1 && level < .02) break;
-    const float X = E.x(t), w = std::max(2.f, 5 - n * .35f);
-    const float lean = (float)(wow * 3 * std::sin(n * 1.7));  // tape: the repeats do not land exactly
-    c->drawRRect(cornered(SkRect::MakeLTRB(X - w / 2 + lean, E.y(std::min(1., level)), X + w / 2 + lean, E.B), 1.5f),
-                 fill(withAlpha(col, (float)clampd(.95 - n * .06, .25, .95))));
-    if (E.ping && n <= 8) text(c, a, n % 2 ? "L" : "R", X + lean, E.y(std::min(1., level)) - 4, white(.45f), 7, 1);  // ping-pong: left first
-  }
+  c->drawRRect(cornered(SkRect::MakeLTRB(E.x(0) - 2, E.y(1), E.x(0) + 2, E.B), 2), fill(white(a.under ? .25f : .85f)));
+  E.repeats([&](int n, double t, double level) {
+    const SkRect r = E.bar(n, t, level);
+    c->drawRRect(cornered(r, 1.5f), fill(withAlpha(col, (float)clampd(.95 - n * .06, .25, .95))));
+    if (E.ping && n <= 8) text(c, a, n % 2 ? "L" : "R", r.centerX(), r.top() - 4, white(.45f), 7, 1);  // ping-pong: left first
+  });
   // ---- the band the repeats keep
   text(c, a, "Tone", E.L, E.fT - 4, kTone, 9.5f, 0, true);
   text(c, a, hzText(E.lo) + " to " + hzText(E.hi), E.R, E.fT - 4, white(.5f), 9, 2);
@@ -245,6 +253,16 @@ void echoHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
   o.push_back(handle("hi", E.fx(E.hi), mid, kTone, "High cut " + hzText(E.hi), {"highcut"},
                      [E, hiLo, hiHi](DeviceState& s, SkPoint p, SkPoint) { s.v["highcut"] = clampd(E.hz(p.x()), hiLo, hiHi); }));
 }
+
+// while it sounds: what went in travels along the time and lights every repeat it comes to, as loud as that repeat sounds now
+void echoMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  const EchoBox E(a.d, V{a.d, a.s}, z);
+  const Past& p = past(a, E.tMax + .1);
+  liveTrail(c, p, E.x(0), E.R, E.B, 11, false, [&](float px) { return E.secs(px); });
+  liveLight(c, p, SkRect::MakeLTRB(E.x(0) - 2, E.y(1), E.x(0) + 2, E.B), 0);
+  E.repeats([&](int n, double t, double level) { liveLight(c, p, E.bar(n, t, level), t); });
+}
+double echoWaits(const DeviceDef& d, const DeviceState& s) { return EchoBox(d, V{d, s}, SkSize::Make(300, 202)).time + .5; }
 
 // ================================================================================================= the reverbs
 // Space reverb, Hall, Convolution: the sound, the wait before the room answers, the tail down to silence; under it the band
@@ -302,7 +320,7 @@ void spacePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     text(c, a, t < 1 ? "100 ms" : fmt("%.0f s", t), S.x(t) + 2, S.B + 10, white(.24f), 8);
   }
   // the sound itself
-  c->drawRRect(cornered(SkRect::MakeLTRB(S.x(0) - 1, S.y(0), S.x(0) + 3, S.B), 2), fill(white(.85f)));
+  c->drawRRect(cornered(SkRect::MakeLTRB(S.x(0) - 1, S.y(0), S.x(0) + 3, S.B), 2), fill(white(a.under ? .25f : .85f)));
   // the room's first answers: a few single echoes at the start of the tail, closer together in a small room
   const double size = a.d.param("size") ? (v("size", 1) - lo(a.d, "size", 0)) / std::max(1e-9, hi(a.d, "size", 1) - lo(a.d, "size", 0)) : .5;
   const float x0 = S.x(S.pre), x1 = S.x(S.pre + (S.frozen ? S.tMax : S.decay));
@@ -320,6 +338,35 @@ void spacePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   area(c, p, x0, x1, S.B, down(S.T, S.B, withAlpha(col, .34f), withAlpha(col, .03f)), stroke(col, 2));
   toneBand(c, a, S.L, S.R, S.fT, S.fB, S.lo, S.hi, "Tail tone");
 }
+
+// while it sounds: what went in rides down the tail. The white line is how loud the sound of each moment still rings; with
+// Freeze no moment is left to tell, so it stands as high as the held sound is loud
+void tailMove(SkCanvas* c, SkSize z, const PicArgs& a, double heldDb) {
+  const SpaceBox S(a.d, V{a.d, a.s}, z);
+  const Past& p = past(a, S.pre + S.decay + .1);
+  const float x0 = S.x(S.pre), x1 = S.x(S.pre + (S.frozen ? S.tMax : S.decay)), top = S.y(clampd(p.db(0), -60, 0));
+  if (top < S.B - .5f) c->drawRect(SkRect::MakeLTRB(S.x(0) - 1, top, S.x(0) + 3, S.B), fill(white(.9f)));
+  SkPathBuilder under, line;
+  under.moveTo(x0, S.B);
+  const int n = std::max(2, (int)((x1 - x0) / 3));
+  bool rings = false, any = false;
+  for (int i = 0; i <= n; ++i) {
+    const float X = x0 + (x1 - x0) * i / n;
+    const double t = S.secs(X), db = S.frozen ? heldDb : p.db(t) - 3 - 57 * std::max(0., t - S.pre) / S.decay;
+    const float Y = S.y(clampd(db, -60, 0));
+    under.lineTo(X, Y);
+    if (db > -60 && rings) line.lineTo(X, Y);
+    else if (db > -60) line.moveTo(X, Y);
+    rings = db > -60;
+    any = any || rings;
+  }
+  if (!any) return;
+  under.lineTo(x1, S.B).close();
+  c->drawPath(under.detach(), fill(white(.18f)));
+  c->drawPath(line.detach(), stroke(white(.9f), 1.4f));
+}
+void spaceMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) { tailMove(c, z, a, dbOf(a.heard->rep(0))); }
+double spaceWaits(const DeviceDef& d, const DeviceState& s) { return SpaceBox(d, V{d, s}, SkSize::Make(300, 202)).pre + .5; }
 
 void spaceHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
@@ -419,6 +466,7 @@ void keyRoomMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     liveBar(c, r.left(), r.bottom(), top(q[(size_t)i * 2]), SK_ColorWHITE);
     liveBar(c, r.right() - 3, r.bottom(), top(q[(size_t)i * 2 + 1]), kAmber);
   }
+  tailMove(c, roomOf(z), a, dbOf(a.heard->rep(2)));
 }
 
 bool keyRoomTap(const DeviceDef&, DeviceState& s, SkSize z, SkPoint p, std::vector<std::string>& keys) {
@@ -625,6 +673,8 @@ const InstPic* fxPic(const std::string& type) {
     o["reverb"] = {300, spacePaint, spaceHandles};
     o["hall"] = {300, spacePaint, spaceHandles};
     o["conv"] = {300, spacePaint, spaceHandles};
+    for (const char* type : {"delay", "tdelay"}) { shows(type, addsTold, echoMove); o[type].waits = echoWaits; }
+    for (const char* type : {"reverb", "hall", "conv"}) { shows(type, addsTold, spaceMove); o[type].waits = spaceWaits; }
     InstPic key{260, keyRoomPaint, keyRoomHandles};  // In key: the same room picture as the other reverbs, and the notes it keeps
     key.tap = keyRoomTap;
     o["kstone"] = key;

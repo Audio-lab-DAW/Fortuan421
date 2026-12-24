@@ -334,7 +334,9 @@ void PictureView::runs(double beat) {
 
 void PictureView::told(const std::vector<float>& report) {
   if (!moves() || !fInst->told || !window()) return;
-  if (!fInst->told(report)) {  // nothing to show any more: Moving ends by itself, and shows that until then
+  const bool shows = fInst->told(report);
+  if (shows) fToldAt = now();
+  if (!shows && !(fMove.on && fInst->waits && now() - fToldAt < fInst->waits(fD, fS))) {  // nothing to show any more: Moving ends by itself, and shows that until then
     if (fMove.on) fMove.notes.report = report;
     return;
   }
