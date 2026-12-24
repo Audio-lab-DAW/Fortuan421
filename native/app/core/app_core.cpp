@@ -56,6 +56,27 @@
 namespace fn {
 
 namespace {
+// What stands over the whole frame: the Mixer (Ilja, 24 Dec 2026: "the mixer goes over everything", only Settings stays in
+// front). It is the window's last view, after the devices and the transport bar; as large as the window, it takes no
+// pointer itself and hides only what the Mixer hides.
+class OverFrame : public ui::View {
+ public:
+  OverFrame() {
+    YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
+    YGNodeStyleSetPosition(node(), YGEdgeLeft, 0);
+    YGNodeStyleSetPosition(node(), YGEdgeTop, 0);
+    YGNodeStyleSetWidthPercent(node(), 100);
+    YGNodeStyleSetHeightPercent(node(), 100);
+  }
+  bool hitSelf(SkPoint) const override { return false; }
+  void covers(std::vector<SkRRect>& out) const override {
+    for (auto& k : children()) if (!k->hidden() && k->alpha > 0.004f) k->covers(out);
+  }
+  // a key the Mixer does not use goes on to the arrangement, as when the Mixer was one of its views
+  ui::View* keys = nullptr;
+  bool key(const KeyEvent& e) override { return keys && !keys->hidden() && keys->key(e); }
+  bool keyUp(const KeyEvent& e) override { return keys && !keys->hidden() && keys->keyUp(e); }
+};
 // the undo history window (stage 14) over the open song's store (stage 2)
 class SongHistory : public frame::HistoryModel {
  public:
@@ -348,12 +369,22 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   if (auto bottom = fArr->takeBottom()) { fArrBottom = root->addChild(std::move(bottom)); fArrBottom->setHidden(true); fArrBottom->fit(2); }
   // the devices and the transport bar float over the arrangement, which goes on behind them
   fArr->foot()->floats(fDevices, [this](auto& panels, auto& extras) { fDevices->floatPanels(panels, extras); });
-  fUi.onLaidOut = [this] { fArr->placeFloats(); };
+  fUi.onLaidOut = [this] {
+    fArr->placeFloats();
+    // the bar's second row and the Map's handle join the window's views at the first layout: the Mixer stays the last one
+    if (ui::View* r = fUi.root(); r && fOver && r->children().back().get() != fOver) r->addChild(r->takeChild(fOver));
+  };
   fArr->onSamples = [this] {
     if (fDevices->hidden() && fArr->song()) { fDevicesOn = true; showArrangement(true); }
     fDevices->toggleBrowser();
   };
   fB1 = root->add<bench::B1Runner>(*this);  // task NBM: hidden, ticks only while a benchmark runs
+  // the Mixer stands over the devices and the transport bar too: it moves from the screen to the end of the window's views
+  auto* over = root->add<OverFrame>();
+  over->keys = fArr;
+  fOver = over;
+  fOver->setHidden(true);
+  fOver->addChild(fArr->takeChild(fArr->mixer()));
   wireWindowTop(root.get());
   fUi.setRoot(std::move(root));
   if (fG.themeBtn) fG.themeBtn->onClick = [this] { fFrame->cmds.run("view.themePick"); };
@@ -1232,6 +1263,7 @@ void AppCore::showArrangement(bool on) {
   if (fNoSong) on = false;
   fArr->setHidden(!on);
   if (fArrBottom) fArrBottom->setHidden(!on);
+  if (fOver) fOver->setHidden(!on);
   fDevices->setHidden(!on || !fDevicesOn);
   if (fDevices->mapIsAside()) placeMap();
   if (fGalleryRoot) fGalleryRoot->setHidden(on || fNoSong);

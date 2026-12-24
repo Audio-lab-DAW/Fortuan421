@@ -295,6 +295,7 @@ class AppCore {
   WindowTop fTop;
   float fTopH = 0, fTopZoom = 0;
   ui::View *fTopMenu = nullptr, *fTopButtons = nullptr;
+  ui::View* fOver = nullptr;       // the Mixer's place over the whole frame, the window's last view
   ui::View* fArrBottom = nullptr;  // task WLP: the arrangement's transport bar + Map (under the dock)
   int fDevTrack = -1;
   void feedNotes();
