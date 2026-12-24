@@ -2,12 +2,14 @@
 // every note of the ticked tracks moves with it, the chord lane and the song's key too, and what follows the song's key: the
 // note editor, the keyboard piano and Chord Match. Drums, casts, slices and audio stay unless they are ticked.
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <map>
 #include <memory>
 #include <set>
 
 #include "arrange/arrange.h"
+#include "core/note_name.h"
 #include "ctl/hub.h"
 #include "include/core/SkCanvas.h"
 #include "keyboard/key_piano.h"
@@ -16,7 +18,7 @@
 #include "pianoroll/note_ops.h"
 #include "pianoroll/piano_roll.h"
 #include "pianoroll/tick_line.h"
-#include "rest/rest_util.h"
+#include "rest/key_voice_windows.h"
 #include "song/song_key.h"
 
 namespace fn::rest {
@@ -27,7 +29,6 @@ namespace {
 int pc(int p) { return ((p % 12) + 12) % 12; }
 std::string str(const Value& v) { return v.isStr() ? std::string(v.str()) : std::string(); }
 std::string steps(int n) { return std::to_string(std::abs(n)) + (std::abs(n) == 1 ? " half step" : " half steps"); }
-std::string pitchClass(int p) { std::string s = pr::noteName(60 + pc(p)); while (!s.empty() && (s.back() == '-' || (s.back() >= '0' && s.back() <= '9'))) s.pop_back(); return s; }
 
 // The number itself: drag it up, down or sideways, the arrow keys, a double-click for 0
 class BigNumber : public ui::View {
@@ -85,11 +86,11 @@ struct Follow {
   bool hold = false;
 };
 
-class KeySheet : public Sheet {
+class KeySheet : public SongKeyWindow {
  public:
-  KeySheet(AppCore& app, std::shared_ptr<Follow> f) : Sheet("Song key", 380), fApp(app), fFollow(std::move(f)) {
-    fSong = songOf(app)->plugsOpened();
-    fBase = song::keyMoved(songOf(app)->value());
+  KeySheet(ui::ArrangeScreen* a, std::function<void(bool)> hold) : SongKeyWindow("Song key", 380), fA(a), fHold(std::move(hold)) {
+    fSong = a->song()->plugsOpened();
+    fBase = song::keyMoved(a->song()->value());
     View* r = body->add<View>();
     r->row().alignItems(1).gap(8);
     fLess = r->add<ui::Button>("\xE2\x88\x92", [this] { set(fNumber->value - 1, false); });
@@ -107,15 +108,15 @@ class KeySheet : public Sheet {
     changed();
     build();
   }
-  ~KeySheet() override { if (fLive) fFollow->hold = false; }
+  ~KeySheet() override { if (fLive) hold(false); }
   std::string describe() const override { return "Song key"; }
   bool key(const KeyEvent& e) override {
     if (e.key == Key::Escape) settle();  // in the middle of a drag: what was moved so far is the step
     return Sheet::key(e);
   }
 
-  void changed() {  // the song changed: also by Undo, or by a new track
-    song::Song* S = songOf(fApp);
+  void changed() override {
+    song::Song* S = song();
     if (!S || S->plugsOpened() != fSong) { fGone = true; wakeAt(now()); return; }
     const Value R = S->value(), T = R.get("tracks");
     const int v = song::keyMoved(R) - fBase;
@@ -145,7 +146,7 @@ class KeySheet : public Sheet {
     show();
   }
   void set(int v, bool live) {
-    song::Song* S = songOf(fApp);
+    song::Song* S = song();
     if (!S || (live && v == fAsked)) return;  // the pointer moved within the same half step
     fAsked = live ? v : kNoAsk;
     const song::KeyRoom room = song::keyRoom(*S, ticked());
@@ -155,38 +156,41 @@ class KeySheet : public Sheet {
     if (v < to && lo > -12) why = "No lower: \"" + room.low + "\" has no room below.";
     fWhy = why;
     if (to != is) {
-      fFollow->hold = true;
+      hold(true);
       fLive = true;
       S->moveKey(targets(to), fBase + to, true);
       // the notes are heard at once; an audio clip is worked out anew, so that waits for the end of the drag
       bool audio = false;
       for (auto& [id, q] : fRows) audio |= q.on && q.audio;
-      if (audio && live) { fNumber->value = to; fNumber->invalidate(); fApp.arrangement()->liveEdited(); }
-      else fApp.arrangement()->edited(true);
+      if (audio && live) { fNumber->value = to; fNumber->invalidate(); fA->liveEdited(); }
+      else { fA->edited(true); changed(); }
     }
     show();
     if (!live) settle();
   }
 
  private:
+  song::Song* song() const { return fA->song() && !fA->song()->empty() ? fA->song() : nullptr; }
+  void hold(bool on) { if (fHold) fHold(on); }
   struct Row { int base = 0; bool on = false, offer = true, audio = false; std::string name, why; ui::TickLine* line = nullptr; };
 
   std::set<std::string> ticked() const { std::set<std::string> o; for (auto& id : fOrder) if (fRows.at(id).on) o.insert(id); return o; }
   std::map<std::string, int> targets(int v) const { std::map<std::string, int> o; for (auto& id : fOrder) if (const Row& q = fRows.at(id); q.offer) o[id] = q.base + (q.on ? v : 0); return o; }
   // the end of a move: one undo step
   void settle() {
-    song::Song* S = songOf(fApp);
+    song::Song* S = song();
     if (!S || !fLive) return;
     fLive = false;
     const int v = fNumber->value;
     const std::set<std::string> on = ticked();
     if (v) S->moveKey(targets(v), fBase + v, true, &on);
     S->endGesture();
-    fFollow->hold = false;
-    fApp.arrangement()->edited(true);
+    hold(false);
+    fA->edited(true);
+    changed();  // (where nobody tells it)
   }
   void pick(const std::string& id) {
-    song::Song* S = songOf(fApp);
+    song::Song* S = song();
     Row& q = fRows[id];
     if (!S || !q.offer) return;
     const int v = fNumber->value, d = q.on ? -v : v;
@@ -199,20 +203,25 @@ class KeySheet : public Sheet {
     if (d) {
       const std::set<std::string> on = ticked();
       S->moveKey(targets(v), fBase + v, false, &on);
-      fApp.arrangement()->edited(true);
+      fA->edited(true);
     }
     show();
   }
   void show() {
-    song::Song* S = songOf(fApp);
+    song::Song* S = song();
     if (!S) return;
     const int v = fNumber->value;
-    const ui::PianoRoll* P = fApp.arrangement()->pianoRoll();
+    const ui::PianoRoll* P = fA->pianoRoll();
     const Value k = S->value().get("prKey");
     const int root = k.isObj() ? (int)k.get("root").num() : P->root;
-    std::string scale;
-    if (P->scale > 0 && P->scale < (int)pr::scales().size()) scale = pr::scales()[(size_t)P->scale].name;
-    const std::string is = pitchClass(root) + " " + scale, was = pitchClass(root - v) + " " + scale;
+    std::string scale;  // as the song writes it, in small letters; the first one means none
+    const std::string id = k.isObj() ? str(k.get("scale")) : P->scaleKey();
+    for (size_t i = 1; i < pr::scales().size(); ++i) {
+      std::string low = pr::scales()[i].name;
+      for (char& c : low) c = (char)std::tolower((unsigned char)c);
+      if (low == id) scale = low;
+    }
+    const std::string is = std::string(noteClass(root)) + " " + scale, was = std::string(noteClass(root - v)) + " " + scale;
     fKey->setText(scale.empty() ? (v ? "Every note " + steps(v) + (v > 0 ? " higher" : " lower") : "Drag the number") : v ? was + " to " + is : is);
     for (auto& id : fOrder) if (Row& q = fRows.at(id); q.line) q.line->setOn(q.on);
     note->setText(fWhy);
@@ -240,8 +249,8 @@ class KeySheet : public Sheet {
     if (fBuilt != fSig) { fBuilt = fSig; build(); }
   }
 
-  AppCore& fApp;
-  std::shared_ptr<Follow> fFollow;
+  ui::ArrangeScreen* fA;
+  std::function<void(bool)> fHold;
   long fSong = 0;
   static constexpr int kNoAsk = 1 << 20;
   int fBase = 0, fAsked = kNoAsk;  // fAsked: where the drag wanted to go last
@@ -289,18 +298,20 @@ void follow(AppCore& app, Follow& f) {
 }
 }  // namespace
 
+std::unique_ptr<SongKeyWindow> songKeyWindow(ui::ArrangeScreen* a, std::function<void(bool)> hold) { return std::make_unique<KeySheet>(a, std::move(hold)); }
+
 void installSongKey(AppCore& app, Reg& C) {
   AppCore* ap = &app;
   auto f = std::make_shared<Follow>();
   C("song.key", "Move the whole song to another key…", "Edit", "song key transpose pitch semitones half steps up down all tracks chords", [ap, f] {
     if (!songOf(*ap)) { needSong(*ap); return; }
-    openSheet(*ap, "song-key", std::make_unique<KeySheet>(*ap, f));
+    openSheet(*ap, "song-key", songKeyWindow(ap->arrangement(), [f](bool on) { f->hold = on; }));
   });
   auto before = app.arrangement()->onSongChanged;
   app.arrangement()->onSongChanged = [ap, f, before] {
     if (before) before();
     follow(*ap, *f);
-    if (auto* s = static_cast<KeySheet*>(findSheet("song-key"))) s->changed();
+    if (auto* s = static_cast<SongKeyWindow*>(findSheet("song-key"))) s->changed();
   };
 }
 

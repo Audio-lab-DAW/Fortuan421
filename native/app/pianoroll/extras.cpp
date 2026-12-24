@@ -422,10 +422,12 @@ Value followValue(const Follow& f) {
   return v;
 }
 
+int followC(const Follow& f, int octave) { return !f.rh.empty() ? 12 * (octave + 1) : 12 * (octave + (f.m == "bass" ? 0 : 2)); }
+
 std::vector<Note> followNotes(const std::vector<LaneChord>& lane, const Follow& f, double from) {
   if (!f.rh.empty()) return followPattern(lane, f, from);
   std::vector<Note> out;
-  const int low = 12 * (f.o + 2);  // octave 3 = middle C (60)
+  const int low = 12 * (f.o + 2);
   for (const auto& k : lane) {
     const double b = k.b - from;
     if (b + k.l <= 0) continue;

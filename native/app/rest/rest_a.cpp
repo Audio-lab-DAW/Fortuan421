@@ -234,7 +234,7 @@ bool renderTestNote(AppCore& app, int track, const std::string& name) {
     if (!ok || !S || !files::readAudio(out, pcm, err)) { ap->ui().notify(name + ": the render failed " + (ok ? err : res), 3); return; }
     std::string buf = S->addAudio(pcm.L, pcm.R, pcm.sr, err);
     int tr = -1;
-    if (buf.empty() || S->addAudioClip(-1, buf, A->cursor(), name + " C4", &tr).empty()) { ap->ui().notify(name + ": " + err, 3); return; }
+    if (buf.empty() || S->addAudioClip(-1, buf, A->cursor(), name + " middle C", &tr).empty()) { ap->ui().notify(name + ": " + err, 3); return; }
     A->edited(true);
     if (tr >= 0) A->selectTrack(tr);
     ap->ui().notify(name + ": middle C is on a new audio track", 1);
@@ -272,28 +272,9 @@ void installA(AppCore& app, Reg& C) {
       "MIDI In / Out display is on", "MIDI In / Out display is off");
   tog("rec.midiTakes", "Loop recording of notes: take lanes or one take", "Edit", "takes loop overdub comp", "midi.takesOverdub", false,
       "Loop recording of notes: every pass goes into one take (overdub)", "Loop recording of notes: every pass becomes its own take lane");
-  // Dual Path Latency: the selected track is the played one (the engine's 'played' list: no compensation hold on it)
-  auto played = [ap, pp] {
-    ui::ArrangeScreen* a = ap->arrangement();
-    if (!a) return;
-    std::string ids = "[]";
-    if (pp->flag("audio.dualPath") && a->song() && a->selTrack >= 0 && a->selTrack < (int)a->song()->tracks.size())
-      ids = "[\"" + a->song()->tracks[a->selTrack].id + "\"]";
-    std::string q;
-    fm::json::writeString(q, ids);
-    a->engine().send("{\"cmd\":\"played\",\"ids\":" + q + "}", nullptr);
-  };
-  tog("mx.dualPath", "Dual Path Latency on or off", "Edit", "dual path latency monitoring live slow devices", "audio.dualPath", false,
-      "Dual Path Latency is on: the track you play sounds at once, slow devices join in time", "Dual Path Latency is off",
-      [played](bool) { played(); });
-  {
-    auto prev = A->onSelTrack;
-    A->onSelTrack = [prev, played, pp, A](int t) {
-      if (prev) prev(t);
-      if (pp->flag("audio.dualPath")) played();
-      (void)A;
-    };
-  }
+  // core/app_settings.cpp tells the engine
+  tog("mx.dualPath", "Reduced latency on or off", "Edit", "reduced latency when monitoring low delay live play sing record dual path", "audio.lowMonitor", true,
+      "Reduced latency is on: the track you play or sing on answers as fast as it can", "Reduced latency is off: the track you play or sing on waits for the slowest track");
   tog("view.autozoom", "Auto track zoom (selected track opens tall)", "View", "zoom track height tall selected", "arrange.autozoom", false,
       "Auto track zoom is on: the selected track opens tall", "Auto track zoom is off", [A](bool on) { A->setAutoZoom(on); });
   A->setAutoZoom(P.flag("arrange.autozoom"));
@@ -475,7 +456,7 @@ void installA(AppCore& app, Reg& C) {
   });
   for (auto& r : kRenders) {
     std::string preset = r[1], name = r[2];
-    C(r[0], (name + (preset == "acen" ? ": render the test note to a new audio track" : ": render a C4 note to a new audio track")).c_str(), "Devices",
+    C(r[0], (name + (preset == "acen" ? ": render the test note to a new audio track" : ": render middle C to a new audio track")).c_str(), "Devices",
       "render bounce test note audio", [ap, preset, name] {
         song::Song* S = songOf(*ap);
         if (!S) return needSong(*ap);

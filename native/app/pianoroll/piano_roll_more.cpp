@@ -789,7 +789,7 @@ void PianoRoll::trackMenuMore(int ti, std::vector<MenuItem>& out, double beat) {
     }
     fo.kids.push_back(rh);
     MenuItem oc; oc.label = "Octave"; oc.disabled = !on;
-    for (int o = 1; o <= 5; ++o) { MenuItem x; x.label = "C" + std::to_string(o); x.check = true; x.checked = on && f.o == o; x.run = [setF, f, o] { pr::Follow g = f; g.o = o; setF(g, "Follow octave"); }; oc.kids.push_back(x); }
+    for (int o = 1; o <= 5; ++o) { MenuItem x; x.label = noteName(pr::followC(f, o)); x.check = true; x.checked = on && f.o == o; x.run = [setF, f, o] { pr::Follow g = f; g.o = o; setF(g, "Follow octave"); }; oc.kids.push_back(x); }
     fo.kids.push_back(oc);
     MenuItem rb; rb.label = f.p ? "Rebuild (paused: edited by hand)" : "Rebuild"; rb.disabled = !on;
     MenuItem fw; fw.label = "All settings…"; fw.sub = "Rhythms, bass patterns, arpeggio, voice leading, or fit this track's own notes";

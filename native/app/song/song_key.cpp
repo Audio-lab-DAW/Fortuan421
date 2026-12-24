@@ -6,10 +6,10 @@
 #include <vector>
 
 #include "ai/studio.h"
+#include "core/note_name.h"
 #include "edits.h"
 #include "pianoroll/drum_rows.h"
 #include "pianoroll/extras.h"
-#include "pianoroll/note_ops.h"
 #include "scene.h"
 #include "song/song.h"
 
@@ -22,6 +22,13 @@ std::string text(const Value& v) { return v.isStr() ? std::string(v.str()) : std
 double num(const Value& v, double d = 0) { return v.isNum() && std::isfinite(v.num()) ? v.num() : d; }
 Value with(const Value& o, const char* k, Value v) { return fm::objWith(o, fm::key(k), std::move(v)); }
 int pc(int p) { return ((p % 12) + 12) % 12; }
+
+// a name such as "C#3" of this note; the octave does not count: songs from before 1.854 have another middle C in it
+bool namesNote(const std::string& name, int note) {
+  size_t used = 0;
+  const auto n = readNote(name, kMiddleC, &used);
+  return n && used == name.size() && pc(*n) == pc(note);
+}
 
 struct Span {
   int lo = 127, hi = 0;      // the notes
@@ -47,7 +54,7 @@ Value moveNotes(const Value& list, int d, Span* sp) {
     if (sp) { sp->lo = std::min(sp->lo, v); sp->hi = std::max(sp->hi, v); sp->notes = true; }
     if (!d) return n;
     Value o = with(n, "p", Value::num(std::clamp(v + d, 0, 127)));
-    if (const Value nm = n.get("nm"); nm.isStr() && text(nm) == pr::noteName(v)) o = with(o, "nm", Value::str(pr::noteName(v + d)));  // a step clip's row
+    if (const Value nm = n.get("nm"); nm.isStr() && namesNote(text(nm), v)) o = with(o, "nm", Value::str(noteName(v + d)));  // a step clip's row
     return o;
   });
 }

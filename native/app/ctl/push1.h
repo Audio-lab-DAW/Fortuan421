@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "core/note_name.h"
 #include "ctl/arp.h"
 #include "ctl/hub.h"
 #include "ctl/push_map.h"
@@ -81,6 +82,7 @@ class Push1 : public Surface {
   Arp& arp() { return fArp; }
   std::array<std::string, 64> padTexts() const;  // chord, note and preset names on the pads (the Push window)
   int octave() const { return fOct; }
+  int shownOct() const { return noteOctave(12 * (fOct + 1)); }  // what the C at the bottom of the pads is called
   int firstTrack() const { return fTrackBank; }  // Session mode: what the top left pad stands for
   int firstScene() const { return fScene; }
   std::set<int> heldNotes() const;               // the notes the held pads play

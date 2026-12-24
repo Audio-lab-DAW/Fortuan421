@@ -14,6 +14,7 @@
 #include "arrange/arrange.h"
 #include "ai/ai.h"
 #include "core/app_core.h"
+#include "core/note_name.h"
 #include "json.h"
 #include "rest/rest_util.h"
 #include "song/song.h"
@@ -146,13 +147,12 @@ double loudestStart(const ai::Audio& a, double win) {
   return bi * 0.1;
 }
 
-std::string noteName(double hz, double* cents) {
-  static const char* N[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+std::string hzNoteName(double hz, double* cents) {
   if (hz <= 0) { if (cents) *cents = 0; return "-"; }
-  const double m = 69 + 12 * std::log2(hz / 440);
+  const double m = noteOfHz(hz);
   const int r = (int)std::lround(m);
   if (cents) *cents = (m - r) * 100;
-  return std::string(N[((r % 12) + 12) % 12]) + std::to_string(r / 12 - 1);
+  return noteName(r);
 }
 
 std::vector<PhraseCheck> phraseChecks(const song::Song& s, int len, int off) {

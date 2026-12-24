@@ -8,9 +8,9 @@
 #include <set>
 
 #include "ai/studio.h"
+#include "core/note_name.h"
 #include "edits.h"
 #include "pianoroll/drum_rows.h"
-#include "pianoroll/note_ops.h"
 
 namespace fn::song {
 using fm::Value;
@@ -157,7 +157,7 @@ VoicePlan voicePlan(const Song& s, const std::vector<std::string>& ids, const Vo
       const auto pads = pr::padsOf(s.trackValue(t).get("inst"));
       std::map<std::string, int> twice;
       for (int p : keys) {
-        std::string nm = pr::noteName(p);
+        std::string nm = noteName(p);
         for (const auto& d : pads) if (d.p == p && !d.name.empty()) nm = d.name;
         if (const int k = ++twice[nm]; k > 1) nm += " " + std::to_string(k);
         o.names.push_back(nm);

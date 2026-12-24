@@ -289,7 +289,7 @@ void save(AppCore& app, const std::string& typed, bool clips) {
     if (!clips) {  // the web app's "Tracks, devices and mixer": no clips, automation, sections or loop
       Value v = s->value(), T = v.get("tracks");
       std::vector<Value> out;
-      for (size_t i = 0; i < T.size(); ++i) out.push_back(with(with(T.at(i), "clips", fm::makeArr({})), "lanes", fm::makeArr({})));
+      for (size_t i = 0; i < T.size(); ++i) out.push_back(fm::objWithout(with(with(T.at(i), "clips", fm::makeArr({})), "lanes", fm::makeArr({})), fm::key("tv")));
       v = with(with(v, "tracks", fm::makeArr(std::move(out))), "sections", fm::makeArr({}));
       for (const char* k : {"pauto", "pautoL", "loopRange", "ses", "arch"}) v = fm::objWithout(v, fm::key(k));
       if (!setup.openValue(s->withPlugStates(v), name)) return;

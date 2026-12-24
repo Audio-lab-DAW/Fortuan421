@@ -65,13 +65,15 @@ static std::string applyScene(const SceneDoc& d, bool fresh) {
         if (graph) continue;
         for (const JValue* x : {&a, &b}) for (auto& kv : x->o) {
             const std::string& k = kv.first;
-            if (k == "vol" || k == "pan" || k == "fx" || k == "inst" || k == "clips" || k == "aclips") continue;
+            if (k == "vol" || k == "pan" || k == "panl" || k == "panr" || k == "fx" || k == "inst" || k == "clips" || k == "aclips") continue;
             if (!sceneEq(a[k], b[k])) graph = true;
         }
         if (graph) continue;
         BusNode& nd = g->nodes[i];
         if ((dt & DT_MIX) || !sceneEq(a["vol"], b["vol"])) num((int)i, PK_VOL, b["vol"].num(1));
         if ((dt & DT_MIX) || !sceneEq(a["pan"], b["pan"])) num((int)i, PK_PAN, std::max(-1.0, std::min(1.0, b["pan"].num(0))));
+        if ((dt & DT_MIX) || !sceneEq(a["panl"], b["panl"])) num((int)i, PK_PANL, b["panl"].num(-1));   // not there: the split is off
+        if ((dt & DT_MIX) || !sceneEq(a["panr"], b["panr"])) num((int)i, PK_PANR, b["panr"].num(1));
         if (!editFx(a["fx"], b["fx"], nd.fxMap, nd.chain.get(), (int)i, dt & DT_DEV, live, q, slots)) { graph = true; continue; }
         const JValue &ia = a["inst"], &ib = b["inst"]; const bool iq = sceneEq(ia, ib);
         if (!iq || (dt & DT_DEV)) {

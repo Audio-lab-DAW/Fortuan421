@@ -19,6 +19,7 @@
 #include "include/core/SkPaint.h"
 #include "json.h"
 #include "pianoroll/piano_roll.h"
+#include "arrange/lane_hand.h"
 #include "rest/clip_menu.h"
 #include "rest/rest.h"
 #include "rest/rest_util.h"
@@ -603,6 +604,17 @@ void installClips(AppCore& app, Reg& C) {
     ui::openMenu(ap->ui(), items, {240, 80});
   });
 
+  // the box around a piece of a curve, and random dots (arrange/lane_box.cpp)
+  C("auto.curve", "Scale, tilt or stretch the automation curve in the range", "Edit", "automation curve box stronger weaker tilt stretch longer shorter", [ap] {
+    if (ui::ArrangeScreen* a = ap->arrangement()) ui::openMenu(ap->ui(), a->curveItems(), {240, 80});
+  });
+  C("auto.box", "Put a box around the selected automation dots", "Edit", "automation box dots scale tilt stretch range", [ap] {
+    if (ui::ArrangeScreen* a = ap->arrangement()) a->timeline()->hand().boxSelected();
+  });
+  C("auto.random", "Random range of the selected automation dots", "Edit", "automation random range dot chance variation every pass", [ap] {
+    if (ui::ArrangeScreen* a = ap->arrangement()) ui::openMenu(ap->ui(), a->timeline()->hand().randomItems(), {240, 80});
+  });
+
   // record the launcher to the arrangement
   auto rec = std::make_shared<LaunchRec>();
   LaunchWatch* watch = app.ui().root()->add<LaunchWatch>(app, rec);
@@ -637,8 +649,8 @@ const std::vector<std::string>& ids() {
     "sq.cleanAll", "sq.classicAll", "lt.nudgeEarly", "lt.nudgeLate", "lt.nudgeReset", "inst.acen.setB", "inst.acen.ab", "inst.quasar.setB",
     "inst.quasar.ab", "fx.blackHole.setB", "fx.blackHole.ab", "inst.acen.abduct", "inst.acen.loadSample", "inst.fila.render",
     "inst.rmat.render", "inst.latt.render", "inst.mlth.render", "inst.topo.render", "inst.acen.render", "inst.cortex.render",
-    "export.groupStems", "clip.linkedDup", "clip.unique", "clip.dragCopy", "clip.marquee", "clip.dropToAudio", "edit.bounce", "edit.pasteAudio", "song.key", "clip.splitVoices", "note.chance", "note.expr",
-    "auto.range", "auto.piece", "fx.fair", "fx.fairOff", "ses.record",
+    "export.groupStems", "clip.linkedDup", "clip.unique", "clip.dragCopy", "clip.marquee", "clip.dropToAudio", "edit.bounce", "edit.pasteAudio", "note.chance", "note.expr",
+    "auto.range", "auto.piece", "auto.curve", "auto.box", "auto.random", "song.key", "clip.splitVoices", "fx.fair", "fx.fairOff", "ses.record",
     // part B
     "ref.panel", "ref.flip", "ref.mode", "ref.loopLoud", "album.page", "album.export", "mix.mfit", "arr.phrases", "arr.build",
     "ni.energyArc", "ni.drawArc", "ni.mixCheck", "ni.gainStaging", "ni.clashes", "ni.monoLoss", "ni.hpHints", "ni.freqMap", "ni.kickBass", "ni.levelJourney", "ni.clipExplain", "ni.harmonicRuler", "help.tour",

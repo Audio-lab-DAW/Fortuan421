@@ -379,6 +379,17 @@ void drawMixerLook(SkCanvas* c, const Ctx& x, const std::string& n, const SkRect
       box(c, cx - 19, q, 38, th, k.face, 1.5f);
       box(c, cx - 17, q + th - 2, 34 * len[i], 2, sign[i], 0);
     }
+  } else if (n == "impact") {  // the bars of three channels, the heavy one in red, the instrument's part stronger
+    static constexpr float len[3] = {0.35f, 1, 0.6f};
+    const SkColor col[3] = {strip::kSignShape, strip::kSignClip, strip::kSignDrive};
+    const int n3 = h > 22 ? 3 : 2;
+    const float bh = 4, step = (h - 2 - bh) / (n3 - 1), bw = std::min(w, 38.f);
+    for (int i = 0; i < n3; ++i) {
+      const float q = y + 1 + i * step;
+      box(c, cx - bw / 2, q, bw, bh, k.face, 0);
+      box(c, cx - bw / 2, q, bw * len[i], bh, withAlpha(col[i], 0.55f), 0);
+      box(c, cx - bw / 2, q, bw * len[i] * 0.6f, bh, col[i], 0);
+    }
   } else if (n == "clipFlash") {
     for (int i = 0; i < 3; ++i) box(c, cx - 19 + i * 13, y + 2, 12, h - 4, i == 1 ? k.rec : k.face, 1.5f);
     box(c, cx - 0.8f, y + 7, 1.6f, h * 0.35f, SK_ColorWHITE, 0.8f);
@@ -635,6 +646,7 @@ ChannelMap::ChannelMap(MixBind b, bool master, float w, float tight) : fB(std::m
               {"mixer.showReduction", "Gain reduction", "reduction", "A thin orange bar beside the fader of a channel with a compressor, limiter, gate or ducker: how far it turns the sound down now", kMapZone},
               {"mixer.showValue", "Volume number", "value", "The fader setting in dB under the fader", 17},
               {"mixer.showButtons", "Mute, solo, record", "buttons", "The buttons at the bottom of each channel", 21},
+              {"mixer.impact", "Performance impact", "impact", "How much of the processor each channel needs, which device in it needs the most, and a bar to compare the channels. Click it in the Mixer for the whole list", 22},
               {"mixer.cables", "Cables", "cables", "Sends, group outputs and sidechains as cables under the channels. Drag from the dot under a channel to make a new one", 24}};
   float h = 2 * kMapPad + (master ? 14 : 0);
   for (auto& p : fParts) { p.h = std::round(p.h * tight); h += p.h; }
@@ -647,7 +659,7 @@ std::vector<int> ChannelMap::order() const {
   const bool low = !fMaster && fB.get("mixer.names") == "bottom";
   for (int i = low ? 1 : 0; i < (int)fParts.size(); ++i) {
     o.push_back(i);
-    if (low && fParts[i].look == "buttons") o.push_back(0);  // the name at the foot of the channel, over the cables
+    if (low && fParts[i].look == "impact") o.push_back(0);  // the name at the foot of the channel, over the cables
   }
   return o;
 }

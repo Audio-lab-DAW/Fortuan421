@@ -467,7 +467,7 @@ int main(int argc, char** argv) {
       menu("Hats only");
       ready();
       check(!pad(2).get("chk").isStr() && pad(2).get("name").str() == "Snare", "kit: Hats only leaves nothing behind in the song");
-      press("Snare  D3");  // rename it
+      press("Snare  D1");  // rename it
       { TextEvent te; te.utf8 = "Boom"; app->text(te); }
       app->key({true, false, Key::Enter, 0});
       ready();

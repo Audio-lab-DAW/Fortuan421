@@ -6,6 +6,7 @@
 #include <filesystem>
 
 #include "arrange/arrange.h"
+#include "core/note_name.h"
 #include "devices/cast.h"
 #include "devices/catalog.h"
 #include "devices/dock.h"
@@ -76,22 +77,6 @@ Value zonesValue(const std::vector<Zone>& zs) {
 bool sameRange(const Zone& a, const Zone& b) { return a.lo == b.lo && a.hi == b.hi && a.vlo == b.vlo && a.vhi == b.vhi; }
 bool isDigit(char c) { return c >= '0' && c <= '9'; }
 bool isAlpha(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
-// a note name at s[i] ("C#3"): its class and octave; returns how many characters, 0 = none
-size_t noteAt(const std::string& s, size_t i, int& pc, int& oct) {
-  static const int kPc[7] = {9, 11, 0, 2, 4, 5, 7};
-  const size_t from = i;
-  if (i >= s.size()) return 0;
-  const char c = s[i] >= 'a' ? (char)(s[i] - 32) : s[i];
-  if (c < 'A' || c > 'G') return 0;
-  pc = kPc[c - 'A'];
-  if (++i < s.size() && (s[i] == '#' || s[i] == 'b')) pc += s[i++] == '#' ? 1 : -1;
-  const bool minus = i < s.size() && s[i] == '-';
-  if (minus) ++i;
-  if (i >= s.size() || !isDigit(s[i])) return 0;
-  oct = (s[i] - '0') * (minus ? -1 : 1);
-  return i + 1 - from;
-}
-
 class KeyMap : public View {  // keys across, velocity up
  public:
   KeyMap() { height(130); tip = "Keys across, velocity up. Click a zone to select it and hear it."; }
@@ -292,12 +277,12 @@ class ZonesSheet : public TrackSheet {
     if (!fMsg.empty()) body->add<ui::Label>(fMsg, 1, ui::Label::Mut)->lines(2);
     if (zs.empty())
       body->add<ui::Label>("No zones yet. Add samples: each plays on its own keys and velocities, and the same range twice takes turns (round robin). "
-                           "Note names follow the piano roll (" + pr::noteName(60) + " is the note 60).", 1, ui::Label::Mut)->lines(3);
+                           "Note names follow the piano roll (" + pr::noteName(60) + " is the note 60); in file names C" + std::to_string(kSampleMiddleC) + " is, as most sample packs write it.", 1, ui::Label::Mut)->lines(3);
     else rows(zs, at);
     View* foot = body->add<View>();
     foot->row().alignItems(1).gap(8);
     auto btn = [&](const char* t, const char* tip, std::function<void()> f) { auto* b = foot->add<ui::Button>(t, std::move(f)); b->tip = tip; b->shrink(0); return b; };
-    btn("Add samples\xE2\x80\xA6", "Add samples. A note name in the file name (C#3, or a MIDI number) sets the root", [this] {
+    btn("Add samples\xE2\x80\xA6", ("Add samples. A note name in the file name (C#3, or a MIDI number) sets the root; middle C is C" + std::to_string(kSampleMiddleC) + " there").c_str(), [this] {
       fApp.host().openFileDialog([id = fTrack](std::vector<std::string> p) {  // the dialog can outlive the window
         auto* s = static_cast<ZonesSheet*>(findSheet("zones"));
         if (s && s->fTrack == id) s->addFiles(std::move(p));
@@ -663,18 +648,18 @@ class TablesSheet : public TrackSheet {
 int noteFromText(const std::string& s) {
   if (s.empty()) return -1;
   if (std::all_of(s.begin(), s.end(), isDigit)) return std::clamp(std::atoi(s.c_str()), 0, 127);
-  int pc = 0, oct = 0;
-  return noteAt(s, 0, pc, oct) == s.size() ? std::clamp(pc + 12 * oct, 0, 127) : -1;  // the piano roll's own numbering
+  size_t used = 0;
+  const auto p = readNote(s, kMiddleC, &used);
+  return p && used == s.size() ? std::clamp(*p, 0, 127) : -1;
 }
 
 int zoneRootFromName(const std::string& s) {
-  for (size_t i = 0; i < s.size(); ++i) {  // a note name, C4 = 60 as usual in sample packs
-    int pc = 0, oct = 0;
+  for (size_t i = 0; i < s.size(); ++i) {  // a note name, as sample packs write it
     if (i && isAlpha(s[i - 1])) continue;
-    const size_t n = noteAt(s, i, pc, oct);
-    if (!n || (i + n < s.size() && (isDigit(s[i + n]) || isAlpha(s[i + n])))) continue;
-    const int p = pc + 12 * (oct + 1);
-    if (p >= 0 && p <= 127) return p;
+    size_t n = 0;
+    const auto p = readNote(std::string_view(s).substr(i), kSampleMiddleC, &n);
+    if (!p || (i + n < s.size() && (isDigit(s[i + n]) || isAlpha(s[i + n])))) continue;
+    if (*p >= 0 && *p <= 127) return *p;
     break;
   }
   for (size_t i = 0; i < s.size(); ++i) {  // else a MIDI number

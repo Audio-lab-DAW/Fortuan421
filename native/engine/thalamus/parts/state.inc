@@ -24,7 +24,7 @@ struct Eng {
     int listenFd = -1; std::thread sockThread; std::atomic<bool> sockRun{false}; std::atomic<uint64_t> sockFrames{0}; std::atomic<bool> sockClient{false};
     std::mutex clientLock; int clientFd = -1;   // task NB-R3: the connected sender, so stopSocket can end a read that would never return
     std::string sockPath;
-    std::atomic<float> peak{0};
+    std::atomic<float> peak{0}; std::atomic<int64_t> loudNs{0};   // when something last sounded
     std::atomic<uint64_t> worstGapUs{0};   // task NB-R5: the longest wait between two arrivals on the socket since the last reset
     // task NB-R4: output protection (C6), the stream restarted on a format change (C7), the device volume's ramp and ceiling
     std::atomic<uint64_t> nonFinite{0}, clipped{0}, formatRestarts{0};
@@ -101,6 +101,9 @@ struct Eng {
     AutoSet* mgLast = nullptr; bool pgOn = false; std::string pgText, pmapText; uint64_t pmapGen = 0;
     std::atomic<uint64_t> pgSets{0}, pxIn{0}, pxVals{0}, pxUnknown{0}, pxStale{0}, mgNoBase{0}, mgHeldQ{0}, mgStandQ{0};
     std::atomic<bool> autoDirty{false}; std::atomic<uint64_t> autoQuanta{0}, autoSets{0}; std::atomic<int> autoLanes{0};
+    // random ranges on automation dots (core/rand_range.h): the pass numbers. Play, a jump and each round of the loop take a new one.
+    // passDev: the device's thread; the playback path starts from passStart and its slots carry theirs. passHeard: for the screen
+    std::atomic<uint32_t> passGen{(uint32_t)std::chrono::steady_clock::now().time_since_epoch().count()}, passStart{1}, passHeard{1}; uint32_t passDev = 1;
     std::atomic<uint64_t> modQ{0};   // task SLF: quanta played since the last Play (the Free clock of the lanes' modulators)
     std::string selfExe;   // task NB, N4: the scanner child is this program
     std::mutex cmdM;       // task NB, 0.9: one command at a time, and the latency watcher's project reload between them
@@ -198,7 +201,7 @@ struct Eng {
     std::atomic<double> tbAheadMs{40}; std::atomic<int> tbD{8}; int tbK = 0; int tbNodes = 0;
     int tbDSet = 8, tbNeed = 2;   // task SPB: the depth aheadMs asks for; the quanta one device callback takes (device's thread, hvoArm)
     int startOff = -1; long long startFrame = 0;   // task SPB, device's thread: the queue filled inside this block: the graph frame at that sample (MIDI clock)
-    struct TbSlot { long long frame = 0; int n = 0; std::vector<uint8_t> live; std::vector<float> data; };
+    struct TbSlot { long long frame = 0; int n = 0; std::vector<uint8_t> live; std::vector<float> data; uint32_t pass = 1; };
     std::vector<TbSlot> tbQ; std::atomic<uint64_t> tbW{0}, tbR{0}; std::atomic<long long> tbStart{0};
     std::atomic<uint8_t> tbDecl[TBN] = {}, tbDyn[TBN] = {};          // the page's live tracks; the device's thread's (keys, monitoring)
     int64_t tbLastNote[TBN] = {};                                    // device's thread: the last key per node (ns)
@@ -207,7 +210,8 @@ struct Eng {
     std::mutex tbDeclM; std::string tbDeclIds = "[]";
     // task NB H29, lane J's played-track rule (LT-2): the tracks the page says are played (armed, or the computer keyboard's
     // track); their delay drops to their own late nudge (BusGraph::played reads these flags by node index)
-    std::atomic<uint8_t> plFlag[TBN] = {}; std::mutex plM; std::string plIds = "[]"; std::atomic<int> plN{0};
+    std::atomic<uint8_t> plFlag[TBN] = {}; std::mutex plM; std::string plIds = "[]", plNow = "[]"; std::atomic<int> plN{0};
+    std::atomic<int> lowWay{1};   // reduced latency while a track is played or sung on (BusGraph::lowStep); 0: off
     std::atomic<uint64_t> tbLate{0}, tbPrimes{0}, tbPrimeFrames{0}, tbHandovers{0}, tbQuanta{0}, tbDeferred{0}, tbRuns{0};
     // The playback path over all cores (mix/node_pool.h). tbThreads: the setting "Processing threads" (0 = automatic); tbPool: that many
     // threads less one, made by tbAlloc (command thread, the playback path stopped). How many of them a quantum uses follows the
@@ -252,14 +256,15 @@ struct Eng {
 };
 static Eng E;
 static int64_t steadyNs();
-static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool force, int own = 0, const uint8_t* live = nullptr, double fsec = -1, bool playing = true);   // task NB H26: own, live; task SLF: fsec; task VE7: playing
+static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool force, int own = 0, const uint8_t* live = nullptr, double fsec = -1, bool playing = true, uint32_t pass = 1);   // task NB H26: own, live; task SLF: fsec; task VE7: playing
+static void stampPass(BusGraph* g, int own, const uint8_t* live, uint32_t pass);   // this quantum's pass for the clip envelopes' random dots
 // task NB H26: whether the device's thread may touch node i now (every node unless the playback path runs)
 static bool cuStep(BusGraph* g, uint64_t r, const Eng::TbSlot& sl);   // task NB H26 step 3
 static inline bool cbOwns(int i) { const int st = E.tbState.load(std::memory_order_acquire); return (st != 2 && st != 3) || (i >= 0 && i < (int)E.cbLive.size() && E.cbLive[i]); }
 
 // task NB, live knobs: the queued values into the playing project (on the device's thread; try_lock, so a command
 // that is queueing never makes the sound wait: the values then come one callback later)
-enum { PK_VOL, PK_PAN, PK_FX, PK_INST, PK_MASTER, PK_SEND, PK_CTL, PK_FRZ };   // PK_FRZ: a recording for a track, or back to its instrument (parts/freeze.inc). PK_CTL (task VE7): a control (a macro), ParamTable::CTL
+enum { PK_VOL, PK_PAN, PK_FX, PK_INST, PK_MASTER, PK_SEND, PK_CTL, PK_FRZ, PK_PANL, PK_PANR };   // PK_FRZ: a recording for a track, or back to its instrument (parts/freeze.inc). PK_CTL (task VE7): a control (a macro), ParamTable::CTL
 // task NB send lanes: the send from node "from" into node t (its place in t's inputs), -1 when the project has none
 static int sendSlot(const BusGraph* g, int t, const std::string& from) {
     if (!g || t < 0 || t >= (int)g->nodes.size()) return -1;
@@ -293,6 +298,8 @@ static bool parApply(BusGraph* g, Eng::ParMsg& m) {
     if (nd.frzM && (m.kind == PK_FX || m.kind == PK_INST)) g->frzThaw(m.node, true, E.playing.load());   // a knob: the track plays itself again
     if (m.kind == PK_VOL) nd.vol = (float)m.v;
     else if (m.kind == PK_PAN) nd.pan = (float)m.v;
+    else if (m.kind == PK_PANL) nd.panL = BusGraph::splitAt(m.v);
+    else if (m.kind == PK_PANR) nd.panR = BusGraph::splitAt(m.v);
     else if (m.kind == PK_SEND) { if (m.slot >= 0 && m.slot < (int)nd.in.size()) nd.in[m.slot].level = (float)m.v; else return false; }
     else if (m.kind == PK_FX) { Chain* c = nd.chain.get(); if (c && m.slot >= 0 && m.slot < (int)c->size()) { c->slot(m.slot).dev->proc().set(m.p); devLatCheck(g, m.node); } else return false; }
     else if (m.kind == PK_INST && nd.inst) {   // numbers and on/off by key: the instruments' own set(), as automation does

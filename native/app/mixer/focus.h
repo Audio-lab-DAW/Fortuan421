@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "arrange/split_pan.h"
 #include "core/ui/materials.h"
 #include "core/ui/widgets.h"
 #include "devices/catalog.h"
@@ -20,6 +21,26 @@
 
 namespace fn::ui {
 class MixerPanel;
+
+// a split pan where the pan dial stands (arrange/split_pan.h)
+class SplitPanBox : public View {
+ public:
+  SplitPanBox(MixerPanel* p, int track) : fP(p), fTrack(track) {}
+  void paint(SkCanvas* c, const Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  Cursor cursorAt(SkPoint, uint32_t) const override { return Cursor::SizeH; }
+  std::string describe() const override { return "split pan"; }
+  void follow();  // a lane moved it: painted when its places changed
+  bool held() const { return fHand.held(); }
+  SkRect box() const;
+
+ private:
+  SplitPan::Sides sides() const;
+  MixerPanel* fP;
+  int fTrack;
+  SplitPan fHand;
+  SplitPan::Sides fSeen;
+};
 
 class FocusPane : public View {
  public:
@@ -57,6 +78,7 @@ class FocusPane : public View {
   SkRect noteRect() const { return fNote; }
   SkRect addRect() const { return fAdd; }
   int effects() const { return (int)fFx.size(); }
+  SplitPanBox* splitBox() const { return fSplit; }
   Dial* dial(const std::string& pid) const;  // a shown dial by its knob's id; "width" = the channel's width
   int dialsOf(int fx) const;                 // how many dials of that effect are shown
   MeterView* signView(int fx) const;
@@ -105,6 +127,7 @@ class FocusPane : public View {
   std::vector<Fx> fFx;
   std::vector<Knob> fSends;
   Knob fPan;
+  SplitPanBox* fSplit = nullptr;    // its pan is split: this stands in the dial's place
   Dial* fWide = nullptr;
   float fWideTo = -1;               // turned and not in the song yet, 0..1
   double fWideAt = 0;

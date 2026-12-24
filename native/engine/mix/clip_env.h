@@ -4,9 +4,10 @@
 // The scene: "env":{"vol":[[b,v,c],...],"pan":...,"cut":...,"res":...} on a clip of "clips" or "aclips": b in beats from the
 // clip's start, v the drawn value 0..1, c the curve (the page's crvF); the page leaves out lanes that are off. MIDI clips
 // also take "fi"/"fo" (beats), "gain" (dB) and "ki"/"ko" (curve exponents, the page's fadeK), as the web engine only when a
-// fade is set. A MIDI clip's values hold for a release tail after its end (until the next clip starts).
+// fade is set. A dot with a random range has more numbers: [b,v,c,n,w(,n,w)], v its lowest value (core/rand_range.h). A MIDI clip's values hold for a release tail after its end (until the next clip starts).
 #pragma once
 #include "../core/json_value.h"
+#include "../core/rand_range.h"
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -14,9 +15,10 @@
 namespace al {
 
 struct ClipEnv {
-    struct Pt { double f; float v, c; };          // f: frames from the clip's start
+    struct Pt { double f; float v, c; RandPt r; };   // f: frames from the clip's start; r: its random range
     long at = 0, len = 0, tail = 0;               // frames on the line clock; tail: MIDI clips' release hold
     std::vector<Pt> P[4];                         // vol, pan, cut, res
+    bool rnd = false;                             // a dot has a random range
     bool fade = false; float gain = 1.f; double fi = 0, fo = 0; float ki = 1.f, ko = 1.f;
     double sr = 48000;
     // state (the render thread)
@@ -25,12 +27,15 @@ struct ClipEnv {
     bool active() const { return fade || !P[0].empty() || !P[1].empty() || !P[2].empty() || !P[3].empty(); }
     bool filt() const { return !P[2].empty() || !P[3].empty(); }
     static float crv(float t, float c) { if (c == 0.f) return t; const float pw = 1.f + std::fabs(c) * 4.f; return c > 0 ? std::pow(t, pw) : 1.f - std::pow(1.f - t, pw); }
-    static float envAt(const std::vector<Pt>& p, double f, float def) {
+    float envAt(int k, double f, float def, uint32_t pass) const {
+        const std::vector<Pt>& p = P[k];
         if (p.empty()) return def;
-        if (f <= p[0].f) return p[0].v;
+        const uint32_t salt = (uint32_t)at * 4u + (uint32_t)k;   // every clip and every repeat of it picks for itself
+        auto val = [&](const Pt& q) { return rnd ? q.v + (float)q.r.at(pass, salt) : q.v; };
+        if (f <= p[0].f) return val(p[0]);
         for (size_t i = 1; i < p.size(); i++) { const Pt& a = p[i - 1]; const Pt& z = p[i];
-            if (f <= z.f) return a.v + (z.v - a.v) * crv((float)((f - a.f) / std::max(1e-9, z.f - a.f)), a.c); }
-        return p.back().v;
+            if (f <= z.f) { const float va = val(a); return va + (val(z) - va) * crv((float)((f - a.f) / std::max(1e-9, z.f - a.f)), a.c); } }
+        return val(p.back());
     }
     float fadeAt(double r) const {
         if (!fade) return 1.f;
@@ -39,24 +44,24 @@ struct ClipEnv {
         if (fo > 0) g = std::min(g, std::pow((float)std::max(0.0, std::min(1.0, (len - r) / fo)), ko));
         return g * gain;
     }
-    float volAt(double r) const { const float v = envAt(P[0], r, .75f) / .75f; return v * v * fadeAt(r); }
-    // L/R: n frames whose first is r0 frames from the clip's start; changed in place
-    void process(float* L, float* R, int n, long r0) {
+    float volAt(double r, uint32_t pass) const { const float v = envAt(0, r, .75f, pass) / .75f; return v * v * fadeAt(r); }
+    // L/R: n frames whose first is r0 frames from the clip's start; changed in place. pass: BusNode::pass
+    void process(float* L, float* R, int n, long r0, uint32_t pass) {
         if (r0 != next) { zL1 = zL2 = zR1 = zR2 = 0; gPrev = -1.f; }
         next = r0 + n;
         const bool fl = filt(), pn = !P[1].empty();
         const float nyq = (float)(sr * 0.45);
         for (int i0 = 0; i0 < n; i0 += 16) {
             const int m = std::min(16, n - i0); const double r = (double)(r0 + i0);
-            const float g1 = volAt(r + m), g0 = gPrev < 0 ? volAt(r) : gPrev; gPrev = g1;
+            const float g1 = volAt(r + m, pass), g0 = gPrev < 0 ? volAt(r, pass) : gPrev; gPrev = g1;
             float pl = 1, pr = 1, xl = 0, xr = 0; int side = 0;   // the Web Audio stereo panner
-            if (pn) { const float p = std::max(-1.f, std::min(1.f, envAt(P[1], r + m * .5, .5f) * 2.f - 1.f));
+            if (pn) { const float p = std::max(-1.f, std::min(1.f, envAt(1, r + m * .5, .5f, pass) * 2.f - 1.f));
                 if (p <= 0) { const float x = (p + 1.f) * 1.5707963f; xl = std::cos(x); pr = std::sin(x); side = -1; }
                 else { const float x = p * 1.5707963f; pl = std::cos(x); xr = std::sin(x); side = 1; } }
             float b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
             if (fl) {
-                const float fc = std::min(nyq, 30.f * std::pow(20000.f / 30.f, envAt(P[2], r, 1.f)));
-                const float rv = envAt(P[3], r, 0.f), qdb = P[3].empty() ? .9f : .7f + rv * rv * 17.f;
+                const float fc = std::min(nyq, 30.f * std::pow(20000.f / 30.f, envAt(2, r, 1.f, pass)));
+                const float rv = envAt(3, r, 0.f, pass), qdb = P[3].empty() ? .9f : .7f + rv * rv * 17.f;
                 const float w = 2.f * 3.14159265f * fc / (float)sr, cw = std::cos(w), al = std::sin(w) / (2.f * std::pow(10.f, qdb / 20.f)), a0 = 1.f + al;
                 b0 = (1.f - cw) * .5f / a0; b1 = (1.f - cw) / a0; b2 = b0; a1 = -2.f * cw / a0; a2 = (1.f - al) / a0;
             }
@@ -87,7 +92,8 @@ struct ClipEnv {
                 if (q.t != JValue::Array || q.a.size() < 2) continue;
                 const double b = q.a[0].num(0), v = q.a[1].num(0), cv = q.a.size() > 2 ? q.a[2].num(0) : 0;
                 if (!std::isfinite(b) || !std::isfinite(v)) continue;
-                P[k].push_back({b * fpb, (float)std::max(0.0, std::min(1.0, v)), (float)(std::isfinite(cv) ? std::max(-1.0, std::min(1.0, cv)) : 0)});
+                P[k].push_back({b * fpb, (float)std::max(0.0, std::min(1.0, v)), (float)(std::isfinite(cv) ? std::max(-1.0, std::min(1.0, cv)) : 0), {}});
+                for (size_t i = 3; i + 1 < q.a.size() && i < 7; i += 2) { const double w = q.a[i + 1].num(0); if (std::isfinite(w) && w > 0) { P[k].back().r.add((uint32_t)std::max(0.0, q.a[i].num(0)), std::min(1.0, w)); rnd = true; } }
             }
             std::stable_sort(P[k].begin(), P[k].end(), [](const Pt& x, const Pt& y) { return x.f < y.f; });
         }
@@ -102,7 +108,7 @@ struct ClipEnv {
 
 // a MIDI track's clip envelopes (sorted by start; one entry per clip once any clip has one): the latest-starting clip whose
 // span (with its tail) holds a frame shapes it. Render thread, no allocation.
-inline void clipEnvApply(std::vector<ClipEnv>& v, float* L, float* R, int Q, long pos) {
+inline void clipEnvApply(std::vector<ClipEnv>& v, float* L, float* R, int Q, long pos, uint32_t pass) {
     int i = 0;
     while (i < Q) {
         const long f = pos + i;
@@ -115,7 +121,7 @@ inline void clipEnvApply(std::vector<ClipEnv>& v, float* L, float* R, int Q, lon
         if (f >= stop) { i = (int)(end - pos); continue; }
         end = std::min(end, stop);
         const int n = (int)(end - f);
-        if (e.active()) e.process(L + i, R + i, n, f - e.at);
+        if (e.active()) e.process(L + i, R + i, n, f - e.at, pass);
         i += n;
     }
 }

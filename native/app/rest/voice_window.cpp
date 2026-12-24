@@ -4,7 +4,7 @@
 #include <memory>
 
 #include "arrange/arrange.h"
-#include "rest/rest_util.h"
+#include "rest/key_voice_windows.h"
 #include "song/voice_split.h"
 
 namespace fn::rest {
@@ -15,13 +15,13 @@ constexpr const char* kPref = "clip.splitVoices.first";
 
 class VoiceSheet : public Sheet {
  public:
-  VoiceSheet(AppCore& app, std::vector<std::string> ids) : Sheet("Split into tracks", 380), fApp(app), fIds(std::move(ids)) {
-    song::Song* S = songOf(app);
+  VoiceSheet(ui::ArrangeScreen* a, std::vector<std::string> ids, VoiceHooks h) : Sheet("Split into tracks", 380), fA(a), fHooks(std::move(h)), fIds(std::move(ids)) {
+    song::Song* S = a->song();
     fHow.drums = song::drumClips(*S, fIds);
-    fHow.remove = app.frame().prefs.text(kPref) == "remove";
-    View* a = line("One track");
-    fVoice = a->add<ui::Button>("Per voice", [this] { fHow.drums = false; show(); });
-    fDrum = a->add<ui::Button>("Per drum", [this] { fHow.drums = true; show(); });
+    fHow.remove = fHooks.remove;
+    View* o = line("One track");
+    fVoice = o->add<ui::Button>("Per voice", [this] { fHow.drums = false; show(); });
+    fDrum = o->add<ui::Button>("Per drum", [this] { fHow.drums = true; show(); });
     fVoice->tip = "The highest note of each chord on the first track, the lowest on the last";
     fDrum->tip = "Every key on a track of its own";
     song::VoiceSplit v;
@@ -52,11 +52,11 @@ class VoiceSheet : public Sheet {
   }
   void first(bool remove) {
     fHow.remove = remove;
-    fApp.frame().prefs.set(kPref, frame::Json(std::string(remove ? "remove" : "mute")));
+    if (fHooks.remember) fHooks.remember(remove);
     show();
   }
   void show() {
-    song::Song* S = songOf(fApp);
+    song::Song* S = fA->song();
     if (!S) return;
     const song::VoicePlan P = song::voicePlan(*S, fIds, fHow);
     fVoice->setOn(!fHow.drums);
@@ -82,19 +82,21 @@ class VoiceSheet : public Sheet {
     relayout();
   }
   void go() {
-    AppCore* ap = &fApp;
-    song::Song* S = songOf(*ap);
+    ui::ArrangeScreen* A = fA;
+    song::Song* S = A->song();
     if (!S) return;
+    const auto say = fHooks.say;
     const song::VoiceSplit how = fHow;
     const song::VoicePlan P = song::voicePlan(*S, fIds, how);
     const auto made = S->splitVoices(fIds, how);
     close();
     if (made.empty()) return;
-    ap->arrangement()->edited(true);
-    ap->arrangement()->select(made, false);
-    ap->ui().notify("Split into " + std::to_string(P.tracks) + " tracks" + (how.remove ? "" : P.clips == 1 ? ". The first clip is muted." : ". The first clips are muted."), 1);
+    A->edited(true);
+    A->select(made, false);
+    if (say) say("Split into " + std::to_string(P.tracks) + " tracks" + (how.remove ? "" : P.clips == 1 ? ". The first clip is muted." : ". The first clips are muted."));
   }
-  AppCore& fApp;
+  ui::ArrangeScreen* fA;
+  VoiceHooks fHooks;
   std::vector<std::string> fIds;
   song::VoiceSplit fHow;
   int fMost = 1;
@@ -104,6 +106,8 @@ class VoiceSheet : public Sheet {
   Label* fText;
 };
 }  // namespace
+
+std::unique_ptr<Sheet> voiceWindow(ui::ArrangeScreen* a, std::vector<std::string> ids, VoiceHooks h) { return std::make_unique<VoiceSheet>(a, std::move(ids), std::move(h)); }
 
 void installVoices(AppCore& app, Reg& C) {
   AppCore* ap = &app;
@@ -120,7 +124,11 @@ void installVoices(AppCore& app, Reg& C) {
       else ids.push_back(id);
     }
     if (ids.empty()) { ap->ui().notify(frozen ? "Unfreeze the track first" : "Select one or more MIDI clips first", 0); return; }
-    openSheet(*ap, "split-voices", std::make_unique<VoiceSheet>(*ap, std::move(ids)));
+    VoiceHooks h;
+    h.remove = ap->frame().prefs.text(kPref) == "remove";
+    h.remember = [ap](bool remove) { ap->frame().prefs.set(kPref, frame::Json(std::string(remove ? "remove" : "mute"))); };
+    h.say = [ap](const std::string& text) { ap->ui().notify(text, 1); };
+    openSheet(*ap, "split-voices", voiceWindow(ap->arrangement(), std::move(ids), std::move(h)));
   });
 }
 

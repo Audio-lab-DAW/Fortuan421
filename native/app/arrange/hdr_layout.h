@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "arrange/split_pan.h"
 #include "core/ui/view.h"
 #include "value.h"
 #include "frame/json.h"
@@ -102,6 +103,9 @@ struct HdrState {
   bool on = false, na = false, mute = false, group = false, frozen = false;
   bool right = false;             // the colour strip stands at the right edge
   double vol = 0.8, pan = 0;
+  bool split = false;             // split stereo pan: its two sides, and the one in the hand
+  SplitPan::Sides sides;
+  SplitPan::Part held = SplitPan::None;
   int lanes = 0;
   float arrow = 0;                // the lanes button's arrow: 0 right (closed), 1 down (open)
   float indent = 0;               // room left of the name (a group's fold arrow)

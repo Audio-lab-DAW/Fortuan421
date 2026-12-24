@@ -89,7 +89,7 @@ class EqGraph {
 
 double eqScale(const DeviceState& s);           // the Scale dial, 1 = 100 %
 double eqAutoGain(const DeviceState& s);        // what Auto adds, dB (as 421Thalamus works it out)
-std::string eqBandText(const Band& b);          // "Bell · 1.00 kHz B5 · +3.0 dB · Q 1.00"
+std::string eqBandText(const Band& b);          // "Bell · 1.00 kHz B4 · +3.0 dB · Q 1.00"
 std::string eqHzText(double hz);
 void eqShapeIcon(SkCanvas* c, const SkRect& r, const std::string& type, SkColor col, float w = 1.4f);  // a band type as a small curve
 std::string eqNoteName(double hz);

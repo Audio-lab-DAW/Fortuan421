@@ -19,7 +19,7 @@ struct Line {
 const Line kLines[] = {
     // ---- dynamics
     {"comp", false,
-     "Level: threshold! + ratio* | Times: attack ^ release | Detail: knee= rms= hpf= | ~Output: makeup* / mix"},
+     "Level: threshold! + ratio* | Times: attack ^ release | Detail: knee= rms= hpf= look= | ~Output: makeup* / mix"},
     {"limit", false,
      "Limit: gain! + ceil* | Style: c:style / c:tp | Timing: rel= look= | ~Output: out"},
     {"gate", false,
@@ -27,9 +27,9 @@ const Line kLines[] = {
     {"glue", false,
      "Squeeze: thr! + range* | Character: c:ratio / c:att / c:rel | Detector: c:clip / hpf= | ~Output: makeup* / mix"},
     {"ott", false,
-     "Amount: depth! + time | Direction: up* down* | Bands: lo= mid= hi= | ~Output: out"},
+     "Amount: depth! + time | Direction: up* down* | Bands: lo= mid= hi= | Detail: look= | ~Output: out"},
     {"mband", false,
-     "Bands: c:mode / c:solo / x1= x2= | Low: t1* r1 / a1 ^ l1 | Mid: t2* r2 / a2 ^ l2 | High: t3* r3 / a3 ^ l3 | Gains: g1= g2= g3= | ~Output: out"},
+     "Bands: c:mode / c:solo / x1= x2= | Low: t1* r1 / a1 ^ l1 | Mid: t2* r2 / a2 ^ l2 | High: t3* r3 / a3 ^ l3 | Gains: g1= g2= g3= | Detail: look= | ~Output: out"},
     {"trans", false,
      "Shape: attack! + sustain! | Detection: c:focus / speed= sens= look= | Times: atime= rtime= | Bands: c:bands / c:bl c:bm c:bh / x1= x2= | ~Output: c:clip / mix* out"},
     {"deess", false,

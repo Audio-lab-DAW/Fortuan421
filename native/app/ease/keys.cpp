@@ -11,6 +11,7 @@
 #include "devices/catalog.h"
 #include "devices/dock.h"
 #include "ease/ease.h"
+#include "ease/holds.h"
 #include "ease/key_sets.h"
 #include "frame/settings.h"
 #include "mixer/mixer.h"
@@ -123,6 +124,8 @@ const KeyLine kKeys[] = {
     {"track.foldAll", Key::U, kAlt, "arrange"},
     {"track.selPrev", Key::Up, 0, "arrange"},
     {"track.selNext", Key::Down, 0, "arrange"},
+    {"take.prev", Key::Up, kPrimary, "arrange"},  // the take lane above or below, as in Live
+    {"take.next", Key::Down, kPrimary, "arrange"},
     {"clip.trackUp", Key::Up, kAlt, "arrange"},
     {"clip.trackDown", Key::Down, kAlt, "arrange"},
     {"nav.hitPrev", Key::Left, kAlt, "arrange"},
@@ -143,6 +146,7 @@ const KeyLine kKeys[] = {
     {"tool.eraser", Key::Num4, 0, "arrange"},
     {"tool.scissors", Key::Num5, 0, "arrange"},
     {"tool.fade", Key::F, 0, "arrange"},
+    {"tool.listen", Key::Y, 0, "arrange"},  // the note editor's Listen key
     {"tools.menu", Key::T, 0, "arrange"},
     {"wz.tool", Key::W, kShift, "arrange"},
     {"view.noteEditor", Key::E, 0, "arrange"},
@@ -165,6 +169,7 @@ const KeyLine kKeys[] = {
     {"note.selDown", Key::Down, kAlt, "notes"},
     {"note.velUp", Key::Up, P, "notes"},
     {"note.velDown", Key::Down, P, "notes"},
+    {"note.typeVelocity", Key::V, PA, "notes"},
     {"note.tool1", Key::Num1, 0, "notes"},  // Select (Bitwig: 1 pointer, 3 pen, 4 eraser, 5 knife)
     {"note.tool3", Key::Num2, 0, "notes"},  // Paint
     {"note.tool2", Key::Num3, 0, "notes"},  // Draw
@@ -393,6 +398,8 @@ void installKeys(AppCore& app) {
     [ap, browsing] { return browsing() && ap->devicesDock()->browser()->samplesMode(); });
   C("view.presets", "All presets on / off", "View", "preset browser search sounds", [ap] { ap->showBrowserTab(dev::BrowserDrawer::Presets); },
     [ap, browsing] { return browsing() && ap->devicesDock()->browser()->tab() == dev::BrowserDrawer::Presets; });
+  C("view.library", "Your library on / off", "View", "user library saved device chains presets tracks browser", [ap] { ap->showBrowserTab(dev::BrowserDrawer::Library); },
+    [ap, browsing] { return browsing() && ap->devicesDock()->browser()->tab() == dev::BrowserDrawer::Library; });
   C("view.favourites", "Favourites on / off", "View", "starred star browser tags", [ap] { ap->showBrowserTab(dev::BrowserDrawer::Favourites); },
     [ap, browsing] { return browsing() && ap->devicesDock()->browser()->tab() == dev::BrowserDrawer::Favourites; });
   C("view.noteEditor", "Note editor on / off (selected clip)", "View", "piano roll notes midi", [A] {
@@ -418,6 +425,7 @@ void installKeys(AppCore& app) {
   }
   installDawCommands(app);
   installSetCommands(app);
+  installHolds(app);
   for (const char* id : kNoKey) R.setKey(id, Key::Unknown, 0);
   for (const KeyLine& k : kKeys) R.setKey(k.id, k.key, k.mods, k.where);
   R.second.clear();
@@ -430,7 +438,7 @@ void installKeys(AppCore& app) {
     return [ap, &R, where](const KeyEvent& e) {
       if (!keySetOn(*ap)) {
         const CommandDef* c = R.hit(where, e);
-        return c && R.run(c->id);
+        return c && R.runKey(c->id);
       }
       // the shortcuts of another DAW: they come before the keys the views have of their own (Cmd+D in the note editor),
       // also the ones that work everywhere; and while the note editor has the keyboard no key reaches the clips behind it
@@ -440,6 +448,13 @@ void installKeys(AppCore& app) {
   };
   A->areaKey = area("arrange");
   A->pianoRoll()->areaKey = area("notes");
+  // the devices picked in the chain take Group, Copy, Delete ... while the keyboard is with them
+  R.taken = [ap](const std::string& id) { return ap->devicesDock() && ap->devicesDock()->runCommand(id); };
+  if (dev::DevicesDock* D = ap->devicesDock()) D->areaKey = [D, &R](const KeyEvent& e) {
+    const CommandDef* c = R.hit("arrange", e);
+    if (!c || !D->takesCommand(c->id)) c = R.hit("", e);
+    return c && D->takesCommand(c->id) && R.run(c->id);
+  };
   A->keyTaken = [&R](const KeyEvent& e) { return R.keyed("arrange", e.key, e.mods) || R.keyed("", e.key, e.mods); };
 
   // the hint line, the keys in tooltips, the areas of the window
