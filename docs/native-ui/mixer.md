@@ -239,8 +239,8 @@ bit darker." This is the look of the Mixer's channels now; the Level meters view
   (`Lit::halo(area, 0.5)`) and the same rectangle on and off; `Lit::stale` stays 0.
 - **The pill** (`WinTab`): "Picture <name>" with a small arrow opens the picture menu for all channels, then Level meters, Cables,
   Output volume, A and B (lamp tools: `TabTool::lamp`), ⚙ and X. The arrow is drawn as a path (`TabTool::arrow`), not from a font.
-  The Mixer's pill stays out (`WinTab::stays`), because it shows states (A/B, linked, picture). The views switch (Console, Focus,
-  Stage), the compare arrow, Ref and the history come with their parts.
+  The Mixer's pill stays out (`WinTab::stays`), because it shows states (A/B, linked, picture). The views switch (Console, Focus)
+  stands beside the name, see "The Focus view"; the compare arrow, Ref and the history are described with part 3.
 - **A part redrawn equals a full redraw**: a key's round corners are straight pieces (`strip::roundBox`), because Skia draws the
   curve of a round rect that a redraw cuts through a little differently (the lit A on the pill shines on the Master's key, so such
   a redraw happens). The Master's loudness block is drawn from the values as shown, to one decimal, and redrawn only when one
@@ -479,3 +479,50 @@ Suppressor, since they report how far they turn the sound down.
 
 Not done: a sign on effects inside a plug-in (a plug-in does not say what it does), and a sign on the Level meters view,
 which shows no effects.
+
+## The Focus view (24 Dec 2026, Mixer redesign part 6)
+
+The Mixer has views, chosen on its pill beside the name: **Console** (everything above) and **Focus**. Stage comes as part 7
+of the redesign. The Focus view keeps the channels as thin columns and shows the selected one large. Ilja picked the view in
+the design's first round; what is listed as a choice below was made while building it.
+
+**The switch.** `MixerOpts::view` (`kConsole`, `kFocus`, `kStage`), one `TabTool` for each of `MixerOpts::kViews` views
+(`MixerPanel::viewButton`), `MixerPanel::setView`; `view()` is -1 while Level meters is on. Level meters stays the switch it
+was and stands over the views: it goes off when a view is chosen, and switched off by its own button it gives the last view
+back. The view is saved (`window.mixerView`: `view`, and `picture` for a Mixer whose channels show none). Commands:
+`mix.view.console`, `mix.view.focus`.
+
+**The thin channels** (`MixerPanel::kSlimW`, 42 points): the name key in two lines (number, name), the level with the fader,
+the volume, M and S, and the peak and turn-down bar as the settings have them. They are the same `MixerStrip`s with
+`MixerPanel::fSlim` for their options (`MixerStrip::opt`), so everything that moves a fader works as before. A click on a
+name or on a level selects the channel; a drag on the level moves the volume from where it is, without a jump. Record,
+pan, effects and sends are not on a thin channel. Widths set by hand and Compact are ignored here and come back with
+Console. No channel opens in this view. The Master keeps its place and its look.
+
+**The panel** (`FocusPane`, `mixer/focus.h`, `mixer/focus.cpp`) stands between the channels and the Master and takes the
+rest of the window, at least 580 points while there is room (`MixerPanel::focusWidth`); with many channels they scroll.
+It shows the selected channel, the Master and groups too; with nothing selected it keeps the last one.
+
+- Head: the number, the name, and where the channel goes ("to Drums"; a click opens the outputs). A group says how many
+  channels it has.
+- The picture, large, and the nine pictures as buttons under it. A button changes the picture of the whole Mixer, so the
+  picture stays while one goes from channel to channel; a channel with a picture of its own changes that one. A right-click
+  opens the picture menu. The Clash mark says "fights 5" here.
+- Effects: each with its dot, its whole name, its small picture (a Pro EQ with a reacting band: its live curve) and its live
+  sign; up to six dials, as many as fit in one row, for as many effects as the height holds, the one clicked last first.
+  Drag a name to move the effect, double-click it for the device, right-click for its menu, "+ effect" adds one.
+- Sends as dials in their return's colour (right-click: before or after the fader, remove), "+ return" makes a new one.
+- Place: Pan and Width (0 to 200 %, the track's `width`; it goes into the song when the turn is over, because the engine
+  reads it with the scene).
+- Note: a click writes it.
+
+What a small window leaves out: three columns from 470 points of room, two from 300 (the sends and the rest under the
+effects), below that the picture alone. A low window drops the picker, then the note, the sends' dials and Pan and Width.
+Nothing scrolls inside the panel, since the wheel over a dial turns it.
+
+How it runs: the panel paints itself; dials are `ui::Dial`, turned through `ArrangeScreen::turnKnob` (lanes, modulators
+and recording as everywhere, one undo step for a turn). `sync()` follows every change of the selection and the values; the
+parts are made again only when the channel, its list of effects or the returns change (`plan()`), never while a dial is held.
+The picture gets the channel's meter lines from `MixerStrip::meter`. Dials that a lane or a modulator moves follow at most
+31 times a second while the song plays; a modulated one goes on moving while the song stands, as in the devices (`tick`,
+only while such a dial shows). Otherwise nothing is drawn while the song stands.

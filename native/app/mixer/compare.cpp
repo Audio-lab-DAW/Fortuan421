@@ -765,12 +765,12 @@ View* MixerPanel::openHistory(SkPoint at) {
 
 // ============================================================================================ notes
 
-void MixerPanel::editNote(int track) {
+void MixerPanel::editNote(int track, const SkPoint* at) {
   song::Song* S = song();
   if (!S || !window() || track < 0 || track >= (int)S->tracks.size() || track >= (int)fStrips.size()) return;
   const std::string id = S->tracks[track].id, name = S->tracks[track].name;
   const SkRect w = fStrips[track]->winRect(), n = fStrips[track]->noteRect();
-  fTextPop = askLine(*window(), "Note on " + name, S->tracks[track].note, "A note to yourself", {w.left() + n.left(), w.top() + n.bottom() + 4},
+  fTextPop = askLine(*window(), "Note on " + name, S->tracks[track].note, "A note to yourself", at ? *at : SkPoint{w.left() + n.left(), w.top() + n.bottom() + 4},
                      [this, id, name](const std::string& text) {
                        song::Song* S = song();
                        const int i = S ? S->trackIndex(id) : -1;

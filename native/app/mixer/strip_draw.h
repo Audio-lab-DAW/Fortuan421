@@ -135,6 +135,8 @@ inline SkRect wellRow(const SkRect& a, int i) { return SkRect::MakeXYWH(a.left()
 void fxTile(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& type, bool on, bool lit = false, bool picture = true);
 inline bool tileHasPicture(const SkRect& r) { return r.width() >= 62; }
 inline SkRect tilePicture(const SkRect& r) { return SkRect::MakeXYWH(r.right() - 20, r.centerY() - 4, 15, 8); }
+// The curve of a Pro EQ as small as a tile's picture, its bands where they stand now (`moves` dB from where they are set)
+void drawBands(SkCanvas* c, const SkRect& r, const std::vector<dev::Band>& bands, const std::vector<float>& moves, bool on);
 // The colours of the live effect signs (Ilja's pick of 23 Dec 2026): orange = the effect turns the sound down, blue = it
 // shapes the sound or adds its own, yellow = drive, red = a clipper.
 inline constexpr SkColor kSignDown = 0xffff9a3d, kSignShape = 0xff4c8dff, kSignDrive = 0xfff5c84c, kSignClip = 0xffff4b4b, kSignEq = 0xff7fb0ff;

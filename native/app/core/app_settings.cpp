@@ -237,6 +237,10 @@ void AppCore::wireSettings() {
       o.stTrail = k.getNum("trail") > 0;
       o.stPhase = k.getNum("phase") > 0;
     }
+    if (frame::Json k = p.get("window.mixerView"); k.type == frame::Json::Obj) {  // Console or Focus, and Focus' picture while the channels show none
+      o.view = ui::MixerOpts::viewOf(k.get("view"));
+      if (const int q = ui::MixerPanel::picOf(k.get("picture")); q >= 0 && !o.picture) o.pic = q;
+    }
     o.meters = p.flag("mixer.levelWells");
     o.compact = p.flag("mixer.compact");
     o.stripW = (float)p.number("mixer.stripPx");
@@ -301,6 +305,7 @@ void AppCore::wireSettings() {
     q.set("hits", frame::Json(o.waveHits ? 1 : 0)).set("clip", frame::Json(o.waveClip ? 1 : 0)).set("centre", frame::Json(o.waveCentre ? 1 : 0));
     q.set("grid", frame::Json(o.stGrid ? 1 : 0)).set("trail", frame::Json(o.stTrail ? 1 : 0)).set("phase", frame::Json(o.stPhase ? 1 : 0));
     p.set("window.mixerPics", q);
+    p.set("window.mixerView", frame::Json::object().set("view", frame::Json(std::string(ui::MixerOpts::viewId(o.view)))).set("picture", frame::Json(std::string(ui::MixerPanel::picId(o.pic)))));
     p.set("mixer.levelWells", frame::Json(o.meters));
     p.set("mixer.compact", frame::Json(o.compact));
     p.set("mixer.stripPx", frame::Json((double)o.stripW));

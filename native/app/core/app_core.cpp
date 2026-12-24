@@ -714,6 +714,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     d.checked = [this] { return fArr->mixer() && !fArr->mixer()->hidden(); };
     fFrame->cmds.add(std::move(d));
   }
+  for (int v = 0; v < ui::MixerOpts::kViews; ++v)
+    C((std::string("mix.view.") + ui::MixerOpts::viewId(v)).c_str(), (std::string("Mixer view: ") + ui::MixerOpts::viewName(v)).c_str(), "View", mx([v](ui::MixerPanel* m) { m->setView(v); }));
   C("mix.vca", "VCA faders", "View", mx([](ui::MixerPanel* m) { m->openVca(); }));
   C("mix.snaps", "Mix snapshots", "View", mx([](ui::MixerPanel* m) { m->openSnapshots(); }));
   C("mix.routing", "Routing map", "View", mx([](ui::MixerPanel* m) { m->openRouting(); }));

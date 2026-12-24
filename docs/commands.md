@@ -101,6 +101,8 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Chord Match presets |  | `browser.chords` |
 | Hint the next chords |  | `chordMatch.hints` |
 | Mixer window | Cmd/Ctrl+Alt+M / Shift+M | `view.mixer` |
+| Mixer view: Console |  | `mix.view.console` |
+| Mixer view: Focus |  | `mix.view.focus` |
 | VCA faders |  | `mix.vca` |
 | Mix snapshots |  | `mix.snaps` |
 | Routing map |  | `mix.routing` |
@@ -538,4 +540,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: zoom to the selected notes | Z (note editor) | `note.zoomSel` |
 | Note editor: zoom back | X (note editor) | `note.zoomBack` |
 
-454 commands.
+456 commands.

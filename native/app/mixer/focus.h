@@ -1,0 +1,130 @@
+// Fortuan Native: the Mixer's Focus view (Mixer redesign part 6; docs/native-ui/mixer.md, "The Focus view"). The channels
+// stay as slim columns at the left; this panel shows the one that is selected: its name and where it goes, a large picture
+// with a picker for the nine pictures, its effects with their dials, its sends, pan and width, and its note.
+//
+// The panel paints itself; its dials are the app's own (ui::Dial), turned through ArrangeScreen::turnKnob, so a lane, a
+// modulator or a recording has its say as everywhere. The picture and the live effect signs move with the Mixer's levels
+// (ui::MixerRate); nothing here owns a timer, and while the song stands nothing is drawn but dials that a
+// modulator moves (docs/perf/cpu-rules.md).
+#pragma once
+#include <string>
+#include <vector>
+
+#include "core/ui/materials.h"
+#include "core/ui/widgets.h"
+#include "devices/catalog.h"
+#include "include/core/SkPicture.h"
+#include "mixer/pic_view.h"
+#include "song/engine.h"
+#include "song/knobs.h"
+
+namespace fn::ui {
+class MixerPanel;
+
+class FocusPane : public View {
+ public:
+  static constexpr float kLeast = 580;  // its width while the window has room for it
+  explicit FocusPane(MixerPanel* p);
+  std::string describe() const override { return "Focus"; }
+  void place(float w, float h);         // its size; then sync()
+  void sync();                          // the channel, its parts and the values as they are now
+  void meter(int track, const song::Meter& m);  // a channel's meter line (only the shown one's is used); -1 = the Master
+  void signsIn();                       // the live effect signs take the screen's new values
+  void stopped();                       // the song stands: the dials show the lanes where it stopped
+  int track() const { return fTrack; }  // -1 = the Master, -2 = nothing to show
+  int picture() const;                  // MixerOpts::Pic
+  void pick(int pic);                   // one of the picker's nine
+  void setRival(const PicView::Rival& r, int fights);  // Clash: who sits in the same place, and the channel that fights this one (-1)
+  int rival() const { return fRival; }
+
+  void paint(SkCanvas* c, const Ctx& x) override;
+  void paintOver(SkCanvas* c, const Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  void hoverChanged() override;
+  void wake(double now) override;
+  bool tick(double now) override;       // modulated dials while the song stands
+  Cursor cursorAt(SkPoint p, uint32_t) const override;
+  std::string hintAt(SkPoint p) const override;
+  std::string helpAt(SkPoint p, SkRect* area) const override;
+  void knobSpots(std::vector<KnobSpot>& out) const override;
+  void themeChanged() override { fEqPic = nullptr; }
+
+  // tests (local rectangles, empty = not shown)
+  SkRect picRect() const { return fPic; }
+  SkRect pickRect(int i) const { return i >= 0 && i < (int)fPick.size() ? fPick[(size_t)i] : SkRect::MakeEmpty(); }
+  SkRect headRect(int fx) const { return fx >= 0 && fx < (int)fFx.size() ? fFx[(size_t)fx].head : SkRect::MakeEmpty(); }
+  SkRect outRect() const { return fOutR; }
+  SkRect noteRect() const { return fNote; }
+  SkRect addRect() const { return fAdd; }
+  int effects() const { return (int)fFx.size(); }
+  Dial* dial(const std::string& pid) const;  // a shown dial by its knob's id; "width" = the channel's width
+  int dialsOf(int fx) const;                 // how many dials of that effect are shown
+  MeterView* signView(int fx) const;
+  PicView* picView() const { return fPicView; }
+  HistoryView* historyView() const { return fHist; }
+  int builds = 0, eqDrawn = 0;
+
+ private:
+  static constexpr int kMost = 6;  // dials an effect shows at most
+  enum What { Nothing, Pic, Pick, Out, FxDot, FxHead, AddFx, Note, AddReturn };
+  struct Hit { What what = Nothing; int i = -1; bool operator==(const Hit& o) const { return what == o.what && i == o.i; } };
+  struct Knob { Dial* d = nullptr; song::Knob k; float w = 48; };
+  struct Fx {
+    std::string id, type;
+    SkRect head = SkRect::MakeEmpty();
+    std::vector<Knob> knobs;
+    MeterView* sign = nullptr;
+    std::vector<dev::Band> bands;  // a Pro EQ: its bands, and how far the reacting ones moved when they were last drawn
+    std::vector<float> moves;
+  };
+  int choose() const;               // the channel to show
+  std::string plan() const;         // what the parts are made for: when this changes they are made again
+  void build();
+  void layout();
+  void placePicture(bool fresh);
+  void values();
+  void looks(bool all);
+  Dial* wire(const song::Knob& k, SkColor col, const std::string& name);
+  bool held() const;
+  void setWidth(bool now);          // the channel's width goes into the song
+  Hit hit(SkPoint p) const;
+  SkRect rectOf(const Hit& h) const;
+  void hot(const Hit& h);
+  int gapAt(float y) const;         // an effect in the hand: the place it lands
+  void drawEq(SkCanvas* c, const Ctx& x);
+  MixerPanel* fP;
+  int fTrack = -2;
+  std::string fId, fMade, fOpenFx;  // the channel, plan() of the parts as they stand, the effect clicked last (its dials come first)
+  float fW = 0, fH = 0;
+  // the parts
+  SkRect fPic = SkRect::MakeEmpty(), fAdd = SkRect::MakeEmpty(), fNote = SkRect::MakeEmpty(), fAddRet = SkRect::MakeEmpty(), fOutR = SkRect::MakeEmpty();
+  std::vector<SkRect> fPick;
+  SkPoint fFxAt{0, 0}, fSendAt{0, 0}, fPlaceAt{0, 0}, fNoteAt{0, 0};  // the headings; x 0 = that part is not shown
+  float fFxW = 0, fSideW = 0;
+  int fFxShown = 0, fSendShown = 0;
+  std::vector<Fx> fFx;
+  std::vector<Knob> fSends;
+  Knob fPan;
+  Dial* fWide = nullptr;
+  float fWideTo = -1;               // turned and not in the song yet, 0..1
+  double fWideAt = 0;
+  bool fSyncing = false, fLate = false;
+  // the picture
+  PicView* fPicView = nullptr;
+  HistoryView* fHist = nullptr;
+  bool fEqOn = false;
+  sk_sp<SkPicture> fEqPic;
+  fm::Value fFxOf;                  // the effects the bands were read from
+  int fRival = -1, fHitGap = 0;
+  float fHitAvg = 0;
+  double fLookT = -1;
+  bool fMoving = false;             // a shown dial has a modulator whose place can be drawn
+  bool fPlayed = false;             // the dials followed the song since the last stop
+  Hit fHot;
+  // an effect's name in the hand
+  int fDragFx = -1, fGap = -1;
+  bool fDragging = false;
+  SkPoint fDown{0, 0};
+};
+
+}  // namespace fn::ui
