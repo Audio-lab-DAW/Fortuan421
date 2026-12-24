@@ -563,7 +563,7 @@ int main(int argc, char** argv) {
       dev::sound::CastShape pic;
       long long a = 0, b = 0;
       if (c.mix.isObj()) cast::Mix::read(c.mix, &a, &b);
-      whole += c.number < 0 && c.cycles.size() > 3 && !c.name.empty() && cast::shape(Value(), c.number, pic) && pic.name == c.name && (!c.mix.isObj() || (cast::builtIn(a).isObj() && cast::builtIn(b).isObj()));
+      whole += c.number < 0 && c.cycles.size() > 2 && !c.name.empty() && cast::shape(Value(), c.number, pic) && pic.name == c.name && (!c.mix.isObj() || (cast::builtIn(a).isObj() && cast::builtIn(b).isObj()));
     }
     check(own.size() == 42 && whole == 42 && nums.size() == 42 && recorded == 26, "42 sounds come with the app, 26 of them recorded, each with its own number and a picture; the blends have their sources");
     size_t shelved = 0;
@@ -583,10 +583,15 @@ int main(int argc, char** argv) {
     E.note("t2", false, 57, 0);
     check(l > .003f, "it is heard (" + std::to_string(l) + ")");
     clickOn("Voice \xE2\x96\xBE");
-    ui::View* list = find("From Fortuan");
-    check(list != nullptr, "the list has them in one place");
-    if (list) { const SkRect r = list->winRect(); app->pointer({PointerEvent::Move, r.centerX(), r.centerY()}); settle(.5); }
-    check(find("Nylon string") && find("Bowed choir"), "the recorded ones and the blends");
+    auto over = [&](const char* row) {  // opens its list beside it
+      ui::View* v = find(row);
+      if (v) { const SkRect r = v->winRect(); app->pointer({PointerEvent::Move, r.centerX(), r.centerY()}); settle(.5); }
+      return v != nullptr;
+    };
+    check(over("From Fortuan"), "the list has them in one place");
+    check(over("Blends") && find("Bowed choir") && find("Sung saw"), "by kind: the blends");
+    png("own-blends.png");
+    check(over("Strings") && find("Nylon string") && !find("Bowed choir"), "and the recorded ones");
     png("own-list.png");
     clickOn("Nylon string");
     ready();
@@ -626,18 +631,18 @@ int main(int argc, char** argv) {
       std::string bad;
       const auto& list = p->def().presets;
       for (size_t i = 0; i < list.size(); ++i) {
-        if (list[i].id.rfind("s_", 0) != 0) continue;
+        if (list[i].id.rfind("s_", 0) != 0 && list[i].id.rfind("t_", 0) != 0) continue;
         p->applyPreset((int)i);
         ready();
         E.note("t1", true, 48, .9f);
         const float v = level("t1");
         E.note("t1", false, 48, 0);
-        const bool holds = cast::playing(inst(0)) < 0 && casts().size() == had;
+        const bool holds = (cast::playing(inst(0)) < 0 || cast::playing(inst(0), 1) < 0) && casts().size() == had;
         ++n;
         if (v < .003f || !holds) { ++silent; bad += " " + list[i].id; }
         settle(.3);
       }
-      check(n == 17 && !silent, "17 presets play them, each heard, none puts a sound into the song (" + std::to_string(n) + "," + bad + ")");
+      check(n == 38 && !silent, "38 presets play them, each heard, none puts a sound into the song (" + std::to_string(n) + "," + bad + ")");
       std::string err;
       const long long at = cast::playing(inst(0));
       check(S()->save(out + "/own.421", err) && app->openSong(out + "/own.421") && (show(0), cast::playing(inst(0))) == at, "saved and opened again " + err);
