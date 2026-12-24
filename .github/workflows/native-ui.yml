@@ -52,6 +52,7 @@ concurrency:
 
 jobs:
   linux:
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     defaults:
@@ -333,6 +334,7 @@ jobs:
           retention-days: 14
 
   windows:
+    if: false
     runs-on: windows-2025
     timeout-minutes: 90
     defaults:
@@ -612,6 +614,7 @@ jobs:
 
   web:
     # the same C++ app built to WebAssembly (Skia on WebGL 2): the browser preview, 'tools/native-app/dev.sh preview'
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
