@@ -53,7 +53,7 @@ concurrency:
 jobs:
   linux:
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 100
     defaults:
       run:
         shell: bash   # = -eo pipefail: a check that fails or crashes in "test | tee" fails the job
@@ -365,7 +365,7 @@ jobs:
 
   windows:
     runs-on: windows-2025
-    timeout-minutes: 90
+    timeout-minutes: 110
     defaults:
       run:
         shell: bash

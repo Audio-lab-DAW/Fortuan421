@@ -110,6 +110,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | VCA faders |  | `mix.vca` |
 | Mix snapshots |  | `mix.snaps` |
 | Routing map |  | `mix.routing` |
+| Performance impact in the Mixer |  | `mixer.impact` |
 | Cortex models (download real instruments)… |  | `inst.cortex.models` |
 | Follow the playhead | Cmd/Ctrl+Shift+F | `view.follow` |
 | Song overview | Cmd/Ctrl+Alt+O / Shift+O | `view.overview` |
@@ -204,6 +205,25 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | A page on |  | `view.pageRight` |
 | Tall tracks and back |  | `view.tracksTall` |
 | Low tracks and back |  | `view.tracksSmall` |
+| Screen 1 | Alt+1 | `view.screen1` |
+| Keep what is shown now as screen 1 | Alt+Shift+1 | `view.screenKeep1` |
+| Screen 2 | Alt+2 | `view.screen2` |
+| Keep what is shown now as screen 2 | Alt+Shift+2 | `view.screenKeep2` |
+| Screen 3 | Alt+3 | `view.screen3` |
+| Keep what is shown now as screen 3 | Alt+Shift+3 | `view.screenKeep3` |
+| Screen 4 | Alt+4 | `view.screen4` |
+| Keep what is shown now as screen 4 | Alt+Shift+4 | `view.screenKeep4` |
+| Screen 5 | Alt+5 | `view.screen5` |
+| Keep what is shown now as screen 5 | Alt+Shift+5 | `view.screenKeep5` |
+| Screen 6 | Alt+6 | `view.screen6` |
+| Keep what is shown now as screen 6 | Alt+Shift+6 | `view.screenKeep6` |
+| Screen 7 | Alt+7 | `view.screen7` |
+| Keep what is shown now as screen 7 | Alt+Shift+7 | `view.screenKeep7` |
+| Screen 8 | Alt+8 | `view.screen8` |
+| Keep what is shown now as screen 8 | Alt+Shift+8 | `view.screenKeep8` |
+| Screen 9 | Alt+9 | `view.screen9` |
+| Keep what is shown now as screen 9 | Alt+Shift+9 | `view.screenKeep9` |
+| Screens: keep, name or remove |  | `view.screens` |
 | Workshop: commands, macros and my toolbar |  | `view.commandsTab` |
 
 ## Help
@@ -268,6 +288,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Join the selected clips and fill the gaps | Cmd/Ctrl+J (arrangement) | `clip.glue` |
 | Mute / unmute the selected clip |  | `clip.mute` |
 | Rename the selected clip |  | `clip.rename` |
+| Note on the selected clip |  | `clip.note` |
 | Crossfade selected clips |  | `clip.xfade` |
 | Move selected clips later by a step (the step follows the zoom) |  | `clip.nudge` |
 | Move clips later by a bigger step (4 times) |  | `clip.nudgeBig` |
@@ -320,6 +341,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Duplicate the selected track |  | `track.duplicate` |
 | Freeze or unfreeze the selected track | Cmd/Ctrl+Alt+Shift+F | `track.freeze` |
 | Bounce the selected track to a new audio track |  | `track.bounce` |
+| Note on the selected track |  | `track.note` |
 | MPE input on or off |  | `midi.mpe` |
 | Loop recording of notes: take lanes or one take |  | `rec.midiTakes` |
 | Reduced latency on or off |  | `mx.dualPath` |
@@ -466,6 +488,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Next tool |  | `tool.next` |
 | Previous tool |  | `tool.prev` |
 | Tool menu: press a letter to pick the tool |  | `tools.letters` |
+| Do that again: the last edit on what is selected now | Alt+R | `edit.again` |
 
 ## Insert
 
@@ -775,4 +798,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-664 commands.
+714 commands.

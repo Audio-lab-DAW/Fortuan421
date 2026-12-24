@@ -146,6 +146,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Rename Track `track.rename`
 - Note on the Track… `track.note`
 - Track Colour… `track.colour`
+- Split Stereo Pan `track.splitPan`
 
 - Group Tracks (Ctrl+G) `track.group`
 - Ungroup (Ctrl+Shift+G) `track.ungroup`
@@ -154,6 +155,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 
 - Mute `track.mute`
 - Solo (S) `track.solo`
+- Solo Only This, and Back `track.soloOnly`
 - Clear Every Solo `track.clearSolos`
 - Arm for Recording (C) `rec.arm`
 - Disarm All Tracks `rec.disarmAll`
@@ -193,6 +195,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Box around the Selected Dots `auto.box`
   - Random Range of the Selected Dots `auto.random`
   - Simplify (Fewer Dots) `auto.simplify`
+  - Lock Automation to the Song `auto.stay`
   - Back to Automation `auto.back`
 
 - Colour the Tracks with the Theme's Colours `track.lookColors`
@@ -207,6 +210,8 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Duplicate as Linked Copy `clip.linkedDup`
 - Make Unique (Break the Link) `clip.unique`
 - Join Clips and Fill the Gaps (Ctrl+J) `clip.glue`
+- Tie Clips Together or Untie (Shift+G) `clip.tie`
+- Lock or Unlock Clip `clip.lock`
 
 - Quantize (1/16) (Ctrl+U / Q) `clip.quantize16`
 - Create Fade or Crossfade (Ctrl+Alt+F) `clip.fade`
@@ -221,6 +226,8 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Later by the Finest Step `clip.nudgeFine`
   - To the Track Above (Alt+↑) `clip.trackUp`
   - To the Track Below (Alt+↓) `clip.trackDown`
+  - Rotate Its Content Later `clip.rotateLater`
+  - Rotate Its Content Earlier `clip.rotateEarlier`
 
 - Audio
   - Audio Clip Device `clip.device`
@@ -318,6 +325,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 
 - Mixer (Ctrl+Alt+M / Shift+M) `view.mixer`
 - Customise the Mixer's Channels… `mixer.customise`
+- Performance Impact `mixer.impact`
 
 - Mix Snapshots `mix.snaps`
 - VCA Faders `mix.vca`
@@ -473,6 +481,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 
 ## Help
 
+- Tips… `help.tips`
 - Lessons… `help.lessons`
 - Guided Tour `help.tour`
 - Tutorial Mode (F1) `help.tutorial`

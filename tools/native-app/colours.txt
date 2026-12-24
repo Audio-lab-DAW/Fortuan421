@@ -69,7 +69,7 @@
 1 devices/browser_list.h
 1 devices/catalog.cpp
 1 devices/catalog.h
-4 devices/dock.cpp
+3 devices/dock.cpp
 16 devices/drum_pads.cpp
 1 devices/duck.h
 3 devices/emblems.cpp
