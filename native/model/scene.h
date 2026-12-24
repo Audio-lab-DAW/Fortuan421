@@ -698,7 +698,7 @@ private:
             }
         }
         if (strings) {
-            const bool minor = (rot12(bits, 12 - root) & 0x18) == 0x08;   // a minor third and no major one
+            const bool minor = (bits & 0x18) == 0x08;   // a minor third and no major one
             p = objWith(objWith(p, key("kroot"), Value::num(root)), key("kmin"), Value::num(minor ? 1 : 0));
         }
         return p;
