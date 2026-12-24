@@ -147,7 +147,7 @@ std::vector<SettingTab> build() {
     T("audio.hearInput", "Hear yourself", false, "Armed tracks play their input. Leave it off with direct monitoring; near speakers it can howl", "input monitoring microphone"),
     A("audio.testInput", "Test the input", "Shows for 8 seconds how loud it is. Nothing is recorded"),
     C("audio.sampleRate", "Sample rate", "auto", {"auto|Follow the device", "44100|44.1 kHz", "48000|48 kHz", "96000|96 kHz"}),
-    C("audio.buffer", "Buffer", "auto", {"auto|Automatic", "64|64", "128|128", "256|256", "512|512", "1024|1024"}, "Samples; smaller = lower latency"),
+    C("audio.buffer", "Buffer", "auto", {"auto|Automatic", "64|64", "128|128", "256|256", "512|512", "1024|1024"}, "Samples; smaller = lower latency. Automatic takes 1024 for Bluetooth"),
     C("audio.outPair", "Output channels", "0", {"0|1 + 2"}, "Which two outputs of the sound card play", "pair headphones 3 4"),
     A("audio.refresh", "Look for devices again", "New sound cards show up by themselves; this asks the computer once more", "", "refresh find"),
     T("audio.checkDevice", "Check the output device", true, "Says so once when the sound goes through Bluetooth, another program such as eqMac or BlackHole, or a headset in call mode, and offers a better output"),

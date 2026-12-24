@@ -55,6 +55,16 @@ static uint32_t nbChosenNow(const Msg& m) {
     return d;
 }
 static thread_local bool nbRetrying = false;   // the waiting thread's own open: keeps the first deadline
+// Bluetooth speakers and headphones when no buffer was chosen (Ilja, 24 Dec: a stutter at every press of the volume keys). While the
+// Mac sends a new volume to his speaker, its driver keeps every program waiting, measured 13 to 27 ms: longer than the usual 512
+// samples (11.6 ms) last, so a turn was missed each time. 1024 (or the most the device takes) adds 12 ms to a delay of 150 ms or more.
+static void steadyBuffer(uint32_t dev) {
+    const DeviceInfo d = deviceInfo(dev);
+    if (d.transport.rfind("Bluetooth", 0) != 0 || !d.bufferMax) return;
+    const uint32_t want = std::min<uint32_t>(1024, d.bufferMax);
+    if (d.buffer >= want) return;
+    uint32_t now = 0; std::string e; setDeviceBuffer(dev, want, now, e);
+}
 static std::string openDevice(const Msg& m) {
     auto t0 = std::chrono::steady_clock::now();
     if (!nbRetrying) { std::lock_guard<std::mutex> g(E.pendLock); E.pending = false; E.pendGen++; }   // task NB 1.03: any new open ends a wait
@@ -106,7 +116,9 @@ static std::string openDevice(const Msg& m) {
         if (!setPhysicalFormat(want, r2, (int)m.num("bits"), !m.flag("integer"), now, e)) notes += "format not set, the device runs " + now + (e.empty() ? "" : " (" + e + ")") + "; ";
     }
     E.deepBits = deepestIntegerBits(want, deviceInfo(want).rate, E.deepMixable.load());
-    if (m.has("buffer")) { uint32_t now = 0; std::string e; if (!setDeviceBuffer(want, (uint32_t)m.num("buffer"), now, e)) notes += "buffer not set, the device runs " + std::to_string(now) + " frames; "; }
+    E.steady = !m.has("buffer");
+    if (E.steady) steadyBuffer(want);
+    else { uint32_t now = 0; std::string e; if (!setDeviceBuffer(want, (uint32_t)m.num("buffer"), now, e)) notes += "buffer not set, the device runs " + std::to_string(now) + " frames; "; }
     E.rate = deviceInfo(want).rate;
     if (NPR.sec() > 0 && NPR.from.load() == 0) NPR.set(NPR.sec(), E.rate.load());   // task RECB: the sound buffer at the device's rate
     if (E.source.load() == 3) E.rateOk = E.pageRate.load() == E.rate.load();   // another device or rate: the contract is checked again
@@ -223,6 +235,7 @@ static void watched(const std::string& w) {
         const double r = deviceRate(E.dev);
         if (r > 0 && r == E.rate.load()) { E.watchSame++; return; }   // task VKS: a repeat at the same rate changes nothing
         E.rate = r;
+        if (E.steady.load()) steadyBuffer(E.dev);   // a headset back from its call mode had a smaller buffer there
         if (E.wantDeepest.load()) { { std::lock_guard<std::mutex> g(E.fmtM); E.deepReq = true; } E.fmtCv.notify_one(); }   // task NB-N1c, not on this thread
         else E.deepBits = deepestIntegerBits(E.dev, r, E.deepMixable.load());
         bool sock = E.source.load() == 3; double pr = E.pageRate.load(); bool ok = !sock || pr == r; bool was = E.rateOk.exchange(ok);
