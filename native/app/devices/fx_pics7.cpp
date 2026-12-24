@@ -377,6 +377,12 @@ void rackPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     for (size_t k = 0; k < fx.size() && X < RackBox::gL; ++k) {
       const fm::Value d = fx.at(k);
       const bool runs = !(d.get("on").isBool() && !d.get("on").boolean());
+      if (k && a.text) {  // the ones that have no room are counted
+        fn::TextStyle st;
+        st.size = 9;
+        const float w = a.text->layout(fxName(d), st, 1000)->getMaxIntrinsicWidth() + 8, more = k + 1 < fx.size() ? 16 : 0;
+        if (X + w + more > RackBox::gL - 8) { text(c, a, fmt("+%zu", fx.size() - k), X, Y, white(.5f * lit), 9); break; }
+      }
       if (k) X += text(c, a, "\xE2\x80\xBA", X, Y, white(.3f * lit), 9) + 4;
       X += text(c, a, fxName(d), X, Y, runs ? withAlpha(col, .95f * lit) : white(.28f * lit), 9);
       if (const std::string m = macroOf(std::string(d.get("id").str())); !m.empty()) X += 1.5f + text(c, a, m, X + 1.5f, Y - 3, kAmber, 7, 0, true);
@@ -422,7 +428,7 @@ void rackPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
       x += text(c, a, std::to_string(m), x, z.height() - 8, kAmber, 9, 0, true) + 3;
       x += text(c, a, what, x, z.height() - 8, white(.6f), 9) + 10;
     }
-  if (!any) text(c, a, "Click a chain to add devices and give the macros something to move", 10, z.height() - 8, white(.4f), 9);
+  if (!any) text(c, a, "Click a chain: its devices, and what the macros move", 10, z.height() - 8, white(.4f), 9);
   c->restore();
 }
 void rackHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
