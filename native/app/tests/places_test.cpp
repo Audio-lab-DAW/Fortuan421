@@ -1,0 +1,424 @@
+// Fortuan Native: the Browser's Files tab in the whole app: the folders of the computer, sounds dragged onto tracks, and
+// songs that fold open into their tracks, which are dragged into the open song. Pictures at retina size.
+//   fortuan_native_places_test --out DIR     (exit 0 = every check passed)
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <string>
+
+#include "arrange/arrange.h"
+#include "core/app_core.h"
+#include "core/ui/widgets.h"
+#include "devices/dock.h"
+#include "frame/frame.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkStream.h"
+#include "include/core/SkSurface.h"
+#include "include/encode/SkPngEncoder.h"
+#include "json.h"
+#include "places/files_page.h"
+#include "places/scan.h"
+#include "samples/install.h"
+#include "platform/fontmgr.h"
+#include "song/engine.h"
+#include "song/song.h"
+
+namespace fs = std::filesystem;
+using namespace fn;
+using fm::Value;
+using places::FilesPage;
+
+namespace {
+int gFails = 0, gChecks = 0;
+void check(bool ok, const std::string& what) {
+  ++gChecks;
+  std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
+  if (!ok) ++gFails;
+}
+struct TestHost : Host {
+  std::string dir;
+  sk_sp<SkFontMgr> fm = makeSystemFontMgr();
+  void requestFrame() override {}
+  void setClipboardText(const std::string&) override {}
+  std::string clipboardText() override { return {}; }
+  void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({}); }
+  void saveFileDialog(const std::string& s, std::function<void(std::string)> done) override { done(dir + "/" + fs::path(s).filename().string()); }
+  void toggleFullScreen() override {}
+  void minimize() override {}
+  void quit() override {}
+  std::string settingsDir() override { return dir; }
+  sk_sp<SkFontMgr> fontMgr() override { return fm; }
+  std::string backendName() override { return "CPU raster"; }
+  double displayHz() override { return 60; }
+};
+
+std::string text(const Value& v) { return v.isStr() ? std::string(v.str()) : std::string(); }
+
+struct App {
+  TestHost host;
+  std::unique_ptr<AppCore> app;
+  sk_sp<SkSurface> surf;
+  std::string out;
+  double now = 0;
+  const int W = 1500, H = 1240;
+  App(const std::string& o, const std::string& file) : out(o) {
+    host.dir = o + "/state";
+    app = std::make_unique<AppCore>(host, 0, false);
+    surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W * 2, H * 2, SkColorSpace::MakeSRGB()));
+    settle(0.2);
+    check(app->openSong(file), "the app opens the song");
+    app->frame().session.addRecent(file);
+    app->showArrangement(true);
+    app->showDevices(true);
+    settle(0.4);
+  }
+  void frame() {
+    now += 1 / 60.0;
+    if (!app->needsFrame(now)) return;
+    app->draw(surf->getCanvas(), W * 2, H * 2, 2, now);
+    app->frameDone({2.0, -1, 1000 / 60.0});
+  }
+  void settle(double s = 0.3) { for (double t = 0; t < s; t += 1 / 60.0) frame(); }
+  // what the reader in the background found is in the page
+  void read() { for (int i = 0; i < 4; ++i) { app->placesScanner()->finish(); settle(0.1); } }
+  void png(const std::string& n) {
+    SkPixmap pm;
+    SkFILEWStream f((out + "/" + n).c_str());
+    if (surf->peekPixels(&pm)) SkPngEncoder::Encode(&f, pm, {});
+  }
+  song::Song* song() { return app->arrangement()->song(); }
+  ui::ArrangeScreen* arr() { return app->arrangement(); }
+  dev::BrowserDrawer* B() { return app->devicesDock()->browser(); }
+  FilesPage* page() { return app->filesPage(); }
+  void click(SkPoint p, int button = 0, int times = 1) {
+    app->pointer({PointerEvent::Move, p.x(), p.y()});
+    for (int k = 1; k <= times; ++k) {
+      app->pointer({PointerEvent::Down, p.x(), p.y(), button, k, 0});
+      app->pointer({PointerEvent::Up, p.x(), p.y(), button, k, 0});
+    }
+    settle(0.25);
+  }
+  ui::View* in(ui::View* v, const std::string& label) {
+    if (v->hidden()) return nullptr;
+    if (v->describe() == label) return v;
+    for (auto& k : v->children()) if (ui::View* r = in(k.get(), label)) return r;
+    return nullptr;
+  }
+  ui::View* find(const std::string& label) {
+    auto L = app->ui().layers();
+    for (size_t i = L.size(); i-- > 0;) if (ui::View* r = in(L[i], label)) return r;
+    return nullptr;
+  }
+  bool pick(const std::string& label) {
+    ui::View* v = find(label);
+    if (!v) { std::printf("     no \"%s\" open\n", label.c_str()); return false; }
+    click({v->winRect().centerX(), v->winRect().centerY()});
+    return true;
+  }
+  bool press(const std::string& label) {
+    ui::View* v = in(B(), label);
+    if (!v) { std::printf("     no \"%s\" in the Browser\n", label.c_str()); return false; }
+    click({v->winRect().centerX(), v->winRect().centerY()});
+    return true;
+  }
+  int row(const std::string& name, int kind = -1) { return page()->rowOf(name, kind); }
+  SkPoint at(int row) { const SkRect r = page()->rowRect(row); return {r.left() + 150, r.centerY()}; }
+  // folds a folder or a song open with its arrow
+  void fold(const std::string& name) {
+    const int r = row(name);
+    if (r < 0) { std::printf("     no row \"%s\"\n", name.c_str()); return; }
+    click(page()->foldAt(r));
+    read();
+  }
+  // a row of the page dragged to a place of the window; the mark's text while it hangs there
+  std::string drag(int row, SkPoint to, const std::string& pic = "", bool letGo = true) { return dragFrom(at(row), to, pic, letGo); }
+  std::string dragFrom(SkPoint a, SkPoint to, const std::string& pic = "", bool letGo = true) {
+    app->pointer({PointerEvent::Move, a.x(), a.y()});
+    app->pointer({PointerEvent::Down, a.x(), a.y(), 0, 1, 0});
+    for (int i = 1; i <= 6; ++i) app->pointer({PointerEvent::Move, a.x() + (to.x() - a.x()) * i / 6, a.y() + (to.y() - a.y()) * i / 6});
+    settle(0.15);
+    std::string mark;
+    for (ui::View* l : app->ui().layers()) if (l->describe().rfind("device drag: ", 0) == 0) mark = l->describe().substr(13);
+    if (!pic.empty()) png(pic);
+    if (letGo) app->pointer({PointerEvent::Up, to.x(), to.y(), 0, 1, 0});
+    settle(0.4);
+    return mark;
+  }
+  // a place on the arrangement: the row of a track (part = 0 its top edge .. 1 its bottom edge) at a beat
+  SkPoint spot(int track, float part, double beat) {
+    const SkRect t = arr()->timeline()->winRect();
+    const auto& V = arr()->view();
+    const float y0 = arr()->rowTop(track), y1 = arr()->rowTop(track + 1);
+    return {t.left() + (float)((beat - V.x0) * V.ppb), t.top() + y0 + (y1 - y0) * part - V.y0};
+  }
+  Value track(int i) { return song()->value().get("tracks").at((size_t)i); }
+  std::string names() {
+    std::string s;
+    for (auto& t : song()->tracks) s += (s.empty() ? "" : ", ") + t.name;
+    return s;
+  }
+};
+
+void wav(const fs::path& p, double hz, double secs) {
+  const int sr = 44100, n = (int)(sr * secs);
+  std::ofstream f(p, std::ios::binary);
+  auto u32 = [&](uint32_t v) { f.write((const char*)&v, 4); };
+  auto u16 = [&](uint16_t v) { f.write((const char*)&v, 2); };
+  f.write("RIFF", 4); u32(36 + n * 2); f.write("WAVEfmt ", 8); u32(16); u16(1); u16(1); u32(sr); u32(sr * 2); u16(2); u16(16);
+  f.write("data", 4); u32(n * 2);
+  for (int i = 0; i < n; ++i) u16((uint16_t)(int16_t)(12000 * std::sin(i * hz * 6.283185307 / sr) * std::exp(-3.0 * i / n)));
+}
+
+// the open song: two instruments, an audio track, a return
+const char* kHere = R"({"bpm":120,"master":0.8,"mfx":[],"tracks":[
+ {"id":"ta","name":"Lead","kind":"inst","color":"#7a8bff","vol":0.8,"pan":0,"inst":{"preset":"saw"},"sends":{},"lanes":[],"clips":[],"fx":[]},
+ {"id":"tb","name":"Pad","kind":"inst","color":"#4cc9f0","vol":0.8,"pan":0,"inst":{"preset":"pad"},"sends":{},"lanes":[],"clips":[],"fx":[]},
+ {"id":"tc","name":"Takes","kind":"audio","color":"#46a758","vol":0.8,"pan":0,"sends":{},"lanes":[],"clips":[],"fx":[]},
+ {"id":"rh","name":"Space","kind":"return","color":"#f29bd4","vol":0.8,"pan":0,"sends":{},"lanes":[],"clips":[],"fx":[{"id":"hr","type":"reverb","on":true,"p":{"mix":100}}]}]})";
+
+// the other song, at another tempo: a bass with notes, an effect and a send, a group with a kick and an audio track, a return
+const char* kThere = R"({"bpm":100,"master":0.8,"mfx":[],"tracks":[
+ {"id":"b1","name":"Bass","kind":"inst","color":"#ff9f1c","vol":0.6,"pan":-0.2,"inst":{"preset":"sub"},"sends":{"r1":0.5},"lanes":[],
+  "clips":[{"id":"c1","name":"Bass line","start":0,"len":8,"off":0,"notes":[{"p":36,"s":0,"l":1,"v":1},{"p":39,"s":2,"l":1,"v":0.8},{"p":43,"s":4,"l":2,"v":0.9}]},
+           {"id":"c2","name":"Bass fill","start":8,"len":4,"off":0,"notes":[{"p":36,"s":0,"l":0.5,"v":1}]}],
+  "fx":[{"id":"f1","type":"comp","on":true,"p":{}},{"id":"f2","type":"reverb","on":true,"p":{"mix":25}}]},
+ {"id":"g1","name":"Drums","kind":"group","color":"#ff7a7a","vol":0.8,"pan":0,"sends":{},"lanes":[],"clips":[],"fx":[]},
+ {"id":"k1","name":"Kick","kind":"inst","grp":"g1","color":"#ff7a7a","vol":0.8,"pan":0,"inst":{"preset":"kick"},"sends":{},"lanes":[],
+  "clips":[{"id":"c3","name":"Four","start":0,"len":4,"off":0,"notes":[{"p":36,"s":0,"l":0.25,"v":1},{"p":36,"s":1,"l":0.25,"v":1},{"p":36,"s":2,"l":0.25,"v":1},{"p":36,"s":3,"l":0.25,"v":1}]}],"fx":[]},
+ {"id":"h1","name":"Hats","kind":"audio","grp":"g1","color":"#ffd166","vol":0.8,"pan":0,"sends":{},"lanes":[],"clips":[],"fx":[]},
+ {"id":"v1","name":"Vox","kind":"audio","color":"#b28dff","vol":0.8,"pan":0,"sends":{"r1":0.3},"lanes":[],"clips":[],"fx":[]},
+ {"id":"r1","name":"Space","kind":"return","color":"#f29bd4","vol":0.8,"pan":0,"sends":{},"lanes":[],"clips":[],"fx":[{"id":"f9","type":"reverb","on":true,"p":{"mix":100}}]}]})";
+
+std::string makeSong(const char* json, const std::string& file, bool audio) {
+  song::Song s;
+  Value v;
+  std::string err;
+  check(fm::json::read(json, v, err), "a test song reads " + err);
+  s.openValue(v, "");
+  if (audio) {  // two seconds of sound on Hats, one on Vox
+    s.writeAudio(fs::path(file).parent_path().parent_path().parent_path().string() + "/state/audio-there", err);  // the song's audio folder
+    std::vector<float> a(88200), b(44100);
+    for (size_t i = 0; i < a.size(); ++i) a[i] = 0.4f * std::sin(i * 0.31f) * (1 - (i % 11025) / 11025.f);
+    for (size_t i = 0; i < b.size(); ++i) b[i] = 0.4f * std::sin(i * 0.05f);
+    const std::string ha = s.addAudio(a, a, 44100, err), vo = s.addAudio(b, {}, 44100, err);
+    check(!s.addAudioClip(3, ha, 4, "Hat loop").empty() && !s.addAudioClip(4, vo, 0, "Aah").empty(), "with two recordings");
+  }
+  check(s.save(file, err), "and saves " + err);
+  return file;
+}
+
+void whole(const std::string& out) {
+  // ---- a little disk
+  const fs::path disk = fs::absolute(fs::path(out) / "disk");
+  fs::remove_all(disk);
+  fs::create_directories(disk / "Drums" / "Loops");
+  fs::create_directories(disk / "Vocals");
+  fs::create_directories(disk / "Songs");
+  fs::create_directories(disk / ".hidden");
+  wav(disk / "Drums" / "kick.wav", 60, 0.5);
+  wav(disk / "Drums" / "snare 2.wav", 190, 0.4);
+  wav(disk / "Drums" / "snare 10.wav", 200, 0.4);
+  wav(disk / "Drums" / "Loops" / "top loop.wav", 900, 2);
+  wav(disk / "Vocals" / "aah.wav", 330, 1);
+  std::ofstream(disk / "notes.txt") << "not a sound";
+  const std::string there = makeSong(kThere, (disk / "Songs" / "Night Drive.421").string(), true);
+  const std::string here = makeSong(kHere, out + "/here.421", false);
+
+  App a(out, here);
+  FilesPage* P = a.page();
+  check(P != nullptr, "the app has the Files page");
+  if (!P) return;
+  a.app->devicesDock()->openBrowser(true);
+  a.settle();
+  check(a.press("Files") && a.B()->tab() == dev::BrowserDrawer::Files && !P->hidden(), "the Browser has a Files tab");
+  a.read();
+  check(P->place() == "recent" && a.row("here", FilesPage::Song) >= 0, "it opens on the recent songs: " + std::to_string(P->rows().size()) + " row(s)");
+  bool computer = false, songs = false;
+  for (auto& p : P->places()) { computer = computer || p.group == 1; songs = songs || p.id == "recent"; }
+  check(computer && songs, "the places: the songs and this computer's folders");
+  a.png("01-recent-songs.png");
+
+  // ---- a folder of the computer
+  P->showPlace(disk.string());
+  a.read();
+  {
+    std::string s;
+    for (auto& r : P->rows()) s += r.name + " ";
+    check(s == "Drums Songs Vocals ", "the folder shows its folders, nothing hidden and no other files: " + s);
+  }
+  a.fold("Drums");
+  {
+    const auto R = P->rows();
+    const int d = a.row("Drums");
+    check(R[(size_t)d].open && R.size() == 7 && R[(size_t)d + 1].name == "Loops" && R[(size_t)d + 2].name == "kick" && R[(size_t)d + 3].name == "snare 2" && R[(size_t)d + 4].name == "snare 10" &&
+          R[(size_t)d + 2].depth == 1 && R[(size_t)d + 2].kind == FilesPage::Audio, "Drums folds open: its folder first, then its sounds, 2 before 10");
+    check(R[(size_t)d + 2].info.find("WAV") != std::string::npos, "a sound says what it is: " + R[(size_t)d + 2].info);
+  }
+  const int played = a.arr()->engine().previewsPlayed;
+  a.click(a.at(a.row("kick")));
+  check(P->selected() == a.row("kick") && a.arr()->engine().previewsPlayed == played + 1, "one click on a sound plays it");
+  a.png("02-folder-open.png");
+
+  // ---- a sound onto a track
+  const int n0 = (int)a.song()->tracks.size();
+  std::string mark = a.drag(a.row("kick"), a.spot(2, 0.5f, 8), "03-drag-sound.png");
+  check(mark.find("kick") != std::string::npos && mark.find("on Takes") != std::string::npos, "dragged over the audio track, the mark says where: " + mark);
+  check((int)a.song()->tracks.size() == n0 && a.song()->tracks[2].clips.size() == 1 && std::fabs(a.song()->tracks[2].clips[0].start - 8) < 1e-6 && !a.song()->tracks[2].clips[0].buf.empty(),
+        "let go: the sound is a clip on Takes at bar 3");
+  mark = a.drag(a.row("snare 2"), a.spot(0, 0.5f, 4));
+  check((int)a.song()->tracks.size() == n0 + 1 && a.song()->tracks[1].name == "snare 2" && a.song()->tracks[1].kind == "audio" && a.song()->tracks[1].clips.size() == 1 &&
+        std::fabs(a.song()->tracks[1].clips[0].start - 4) < 1e-6, "on an instrument track it gets an audio track of its own right under it: " + a.names() + " (" + mark + ")");
+  check(a.song()->undo() && (int)a.song()->tracks.size() == n0, "one undo takes it away again");
+  a.arr()->edited(true);
+  a.settle();
+  {  // dropped on the Browser itself: nothing
+    const SkRect b = a.B()->winRect();
+    mark = a.drag(a.row("kick"), {b.right() - 60, b.bottom() - 30});
+    check((int)a.song()->tracks.size() == n0 && a.song()->tracks[2].clips.size() == 1 && mark == "kick", "let go over the Browser: nothing happens");
+  }
+  a.arr()->selectTrack(2);
+  a.click(a.at(a.row("snare 10")), 0, 2);
+  check(a.song()->tracks[2].clips.size() == 2, "a double-click adds the sound to the selected track at the playhead");
+
+  // ---- a song folds open into its tracks
+  a.fold("Drums");
+  a.fold("Songs");
+  check(a.row("Night Drive", FilesPage::Song) >= 0, "the folder with songs shows the song");
+  a.fold("Night Drive");
+  {
+    const auto R = P->rows();
+    const int s = a.row("Night Drive");
+    std::string t;
+    for (size_t i = (size_t)s + 1; i < R.size() && R[i].kind == FilesPage::Track; ++i) t += R[i].name + "/" + std::to_string(R[i].depth - R[(size_t)s].depth) + " ";
+    if (t != "Bass/1 Drums/1 Kick/2 Hats/2 Vox/1 Space/1 ") for (auto& r : R) std::printf("     %d %d %s | %s\n", r.kind, r.depth, r.name.c_str(), r.info.c_str());
+    check(t == "Bass/1 Drums/1 Kick/2 Hats/2 Vox/1 Space/1 ", "the song folds open into its tracks, the group's tracks under the group: " + t);
+    check(R[(size_t)s].info.find("100 BPM") != std::string::npos && R[(size_t)s].info.find("6 tracks") != std::string::npos, "the song says its tempo and tracks: " + R[(size_t)s].info);
+    const auto& b = R[(size_t)a.row("Bass")];
+    check(b.info.find("2 clips") != std::string::npos && b.info.find("2 effects") != std::string::npos, "a track says its instrument, clips and effects: " + b.info);
+  }
+  a.png("04-song-open.png");
+
+  // ---- a track into the open song
+  const std::string before = a.names();
+  mark = a.drag(a.row("Bass", FilesPage::Track), a.spot(1, 0.1f, 6), "05-drag-track.png");
+  check(mark.find("Bass") != std::string::npos && mark.find("from Night Drive") != std::string::npos, "dragged over the tracks, the mark says what comes: " + mark);
+  check(a.names() == "Lead, Bass, Pad, Takes, Space", "let go between Lead and Pad: Bass stands there: " + a.names());
+  {
+    const song::Track& t = a.song()->tracks[1];
+    const Value v = a.track(1);
+    check(t.clips.size() == 2 && t.clips[0].notes.size() == 3 && t.fx.size() == 2 && std::fabs(t.vol - 0.6) < 1e-6 && text(v.get("inst").get("preset")) == "sub",
+          "with its instrument, both effects, its level and its clips with their notes");
+    check(text(v.get("id")) != "b1" && text(v.get("clips").at(0).get("id")) != "c1", "under new ids");
+    check(v.get("sends").get("rh").tag() == Value::Num && std::fabs(v.get("sends").get("rh").num() - 0.5) < 1e-6 && v.get("sends").size() == 1, "its send goes to this song's return of the same name");
+    check(a.arr()->selTrack == 1, "and it is the selected track");
+  }
+  a.png("06-track-came.png");
+  check(a.song()->undo() && a.names() == before, "one undo takes the track away again");
+  a.arr()->edited(true);
+  a.settle();
+
+  // ---- a group with its tracks, with audio, at another tempo
+  mark = a.drag(a.row("Drums", FilesPage::Track), a.spot(2, 0.9f, 6));
+  check(mark.find("Drums + 2 tracks") != std::string::npos, "a group says how many come with it: " + mark);
+  check(a.names() == "Lead, Pad, Takes, Drums, Kick, Hats, Space", "the group comes with its tracks, in front of the returns: " + a.names());
+  {
+    const auto& T = a.song()->tracks;
+    check(T[3].kind == "group" && T[4].grp == T[3].id && T[5].grp == T[3].id && T[3].grp.empty(), "the tracks are in the group that came");
+    check(T[5].clips.size() == 1 && !T[5].clips[0].buf.empty() && !a.song()->wavPath(T[5].clips[0].buf).empty(), "the recording came into this song");
+    check(std::fabs(T[5].clips[0].len - 4) < 0.01 && std::fabs(T[5].clips[0].start - 4) < 1e-6, "its two seconds were 3.33 beats at 100 BPM and are 4 beats at 120: " + std::to_string(T[5].clips[0].len) + " beats");
+    check(T[4].clips.size() == 1 && T[4].clips[0].notes.size() == 4 && std::fabs(T[4].clips[0].len - 4) < 1e-6, "notes keep their beats");
+  }
+  a.png("07-group-came.png");
+  // into a group: between its tracks
+  mark = a.drag(a.row("Vox", FilesPage::Track), a.spot(4, 0.9f, 6));
+  check(mark.find("into Drums") != std::string::npos && a.song()->tracks[5].name == "Vox" && a.song()->tracks[5].grp == a.song()->tracks[3].id, "between the tracks of a group a track joins it: " + a.names() + " (" + mark + ")");
+  check(a.track(5).get("sends").get("rh").tag() == Value::Num, "and Vox sends to Space here too");
+  a.song()->undo();
+  a.arr()->edited(true);
+  a.settle();
+
+  // ---- the whole song, by its menu and by a double-click on a track
+  a.click(a.at(a.row("Night Drive")), 1);
+  check(a.find("Add all its tracks to this song") != nullptr && a.find("Open this song") != nullptr, "a song's menu: add all its tracks, open it");
+  a.png("08-song-menu.png");
+  a.pick("Add all its tracks to this song");
+  {
+    const auto& T = a.song()->tracks;
+    int returns = 0;
+    for (auto& t : T) returns += t.kind == "return";
+    check(T.size() == 13 && returns == 2 && T.back().kind == "return" && T[T.size() - 2].kind == "return", "all six tracks came, its return stands with the returns: " + a.names());
+  }
+  a.song()->undo();
+  a.arr()->edited(true);
+  a.settle();
+  a.arr()->selectTrack(0);
+  a.click(a.at(a.row("Kick", FilesPage::Track)), 0, 2);
+  check(a.song()->tracks[1].name == "Kick" && a.song()->tracks[1].grp.empty(), "a double-click on a track adds it under the selected track, without its group: " + a.names());
+
+  // ---- the samples of the library are dragged the same way, out of the Samples tab
+  a.app->samples()->lib.addFolder((disk / "Vocals").string());
+  a.press("Samples");
+  a.settle(0.5);
+  if (ui::View* v = a.in(a.B(), "sample aah")) {
+    const SkRect r = v->winRect();
+    const size_t was = a.song()->tracks.size();
+    mark = a.dragFrom({r.left() + 120, r.centerY()}, a.spot(0, 0.5f, 12), "11-drag-sample.png");
+    check(mark.find("under Lead") != std::string::npos && a.song()->tracks.size() == was + 1 && a.song()->tracks[1].name == "aah" && a.song()->tracks[1].clips.size() == 1,
+          "a sample out of the Samples tab lands where it is dragged to: " + mark);
+    a.song()->undo();
+    a.arr()->edited(true);
+    a.settle();
+  } else check(false, "the Samples tab shows the sample");
+  a.press("Files");
+  a.read();
+
+  // ---- search, the way up, pins, what is kept
+  P->setQuery("loop");
+  a.read();
+  {
+    const int r = a.row("top loop");
+    check(r >= 0 && P->rows()[(size_t)r].info.find("Loops") != std::string::npos, "search finds a sound deep inside the place and says its folder");
+    bool hat = false;
+    for (auto& x : P->rows()) hat = hat || x.name == "kick";
+    check(!hat, "and nothing else");
+  }
+  a.png("09-search.png");
+  P->setQuery("");
+  a.read();
+  P->showPlace((disk / "Drums" / "Loops").string());
+  a.read();
+  check(a.row("top loop") >= 0, "a folder deeper down as the place");
+  check(a.press("Up") && P->place() == (disk / "Drums").string(), "Up goes to the folder it lies in");
+  a.read();
+  P->pin((disk / "Vocals").string());
+  a.settle();
+  bool pinned = false;
+  for (auto& p : P->places()) pinned = pinned || (p.group == 2 && p.name == "Vocals");
+  check(pinned && a.app->frame().prefs.text("browser.files").find("Vocals") != std::string::npos, "a pinned folder is in the places and is kept");
+  a.png("10-pinned.png");
+  a.app->frame().prefs.save();
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
+  std::string out = "places-out";
+  for (int i = 1; i < argc; ++i) if (std::string(argv[i]) == "--out" && i + 1 < argc) out = argv[++i];
+  fs::remove_all(out + "/state");
+  fs::create_directories(out + "/state");
+  whole(out);
+  {  // the next start: the place and the pin are there again
+    App b(out, out + "/here.421");
+    b.app->devicesDock()->openBrowser(true);
+    b.settle();
+    b.press("Files");
+    b.read();
+    bool pinned = false;
+    for (auto& p : b.page()->places()) pinned = pinned || (p.group == 2 && p.name == "Vocals");
+    check(pinned && b.page()->place().find("Drums") != std::string::npos && b.row("kick") >= 0, "after a restart the Files tab is where it was, with its pin");
+  }
+  std::printf("%d checks, %d failed\n", gChecks, gFails);
+  return gFails ? 1 : 0;
+}

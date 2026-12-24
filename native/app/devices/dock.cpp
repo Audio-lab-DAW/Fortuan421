@@ -1570,7 +1570,9 @@ void DevicesDock::browserHeight(float h) {
   if (fBrowser->hidden()) return;
   if (fBrowserWin) { fMain->setHidden(fFolded || (bool)fChosen); return; }  // it takes nothing from the devices
   fMain->setHidden(h <= 0 || (bool)fChosen);
-  fBrowser->height(h <= 0 ? browserRoom(false) : std::max(200.f, h));
+  // h < 0: a page that things are dragged out of onto the tracks (Files): the devices step aside as for the large
+  // pictures, and the tracks keep room above it
+  fBrowser->height(h < 0 ? std::clamp(browserRoom(false) - 300, 240.f, 460.f) : h == 0 ? browserRoom(false) : std::max(200.f, h));
   relayout();
 }
 

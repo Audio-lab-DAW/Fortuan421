@@ -331,12 +331,7 @@ std::string MixerStrip::helpAt(SkPoint p, SkRect* area) const {
     case Mute: return "Mute|Silences this track.";
     case Solo: return "Solo|Only soloed tracks are heard. Click again to bring everything back.";
     case Grip: return "Strip width|Drag to make the strip wider or narrower.";
-    case Guard: return "Clip guard|Turns the master down when the mix would clip.";
-    case GuardReset: return "Reset the guard|Puts the master back to its own level.";
-    case Fit: return "Fit to headroom|Moves every fader so that the mix has room.";
-    case Vca: return "VCA groups|One fader that moves several tracks.";
-    case Snaps: return "Snapshots|Keeps versions of the whole mix.";
-    case Routing: return "Routing|Shows where every track's sound goes.";
+    case GuardReset: return "Headroom guard|How far it turned the master down. Click to put the master back to its own level.";
     case None: break;
   }
   return "Mixer strip|Effects, sends, pan and volume of one track.";

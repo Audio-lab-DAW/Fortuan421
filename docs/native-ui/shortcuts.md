@@ -1,0 +1,153 @@
+# Keyboard shortcuts: the keys of Ableton Live and Bitwig Studio
+
+Ilja, 24 Dec 2026: "make them exactly or very close to like Ableton and Bitwig, and add functions that aren't in the DAW
+that should be there because it's a shortcut that Ableton has."
+
+The table is `kKeys` and `kSecond` in `native/app/ease/keys.cpp`; the commands that came with it are in
+`native/app/ease/daw_keys.cpp`. `docs/commands.md` (made by the test program) lists every command with its key.
+
+## The rule
+
+1. A function Ableton Live has gets Live's key.
+2. A function only Bitwig has a key for gets Bitwig's key. Where both have one and they differ, Live's is the first key
+   and Bitwig's a second key, when it is free.
+3. A key Fortuan had before stays as a second key where Live and Bitwig leave it free.
+4. Cmd on the Mac is Ctrl on Windows. Two keys differ by computer, as in Live: Follow and Full screen.
+
+Sources: the Live 12 manual, chapter "Live Keyboard Shortcuts", and Ableton's article "New Keyboard Shortcuts in Live 12";
+the Bitwig Studio user guide and its shortcut lists.
+
+## Everywhere
+
+| Key | Does | From |
+|---|---|---|
+| Space | Play / stop | Live, Bitwig |
+| Shift+Space | Play on from where it stopped | Live |
+| Home | Go to start | Live |
+| F9 (also Shift+R) | Record | Live |
+| F10 | Back to arrangement | Live |
+| O | Metronome | Live |
+| L (also Shift+L) | Loop on / off | Fortuan |
+| Cmd+L | Loop the selection (nothing selected: loop on / off) | Live, Bitwig |
+| Cmd+Shift+L | Select what is in the loop | Live |
+| Cmd+Shift+C | Capture what you just played | Live |
+| Cmd+M | MIDI learn | Live (MIDI map) |
+| M | Play notes with the computer keyboard | Live |
+| Cmd+N, Cmd+O, Cmd+S, Cmd+Shift+S, Cmd+Q, Cmd+, | Start screen, open, save, save as, quit, settings | Live |
+| Cmd+W | Close the song | Bitwig |
+| Cmd+Shift+R | Export | Live |
+| Cmd+Shift+E | Export MIDI | Live |
+| Cmd+Z, Cmd+Shift+Z, Cmd+Y | Undo, redo | Live |
+| Cmd+R | Rename (the clip, else the track) | Live, Bitwig |
+| Cmd+E (also Shift+S) | Split (with a time range: at its edges) | Live, Bitwig |
+| Cmd+T (also Cmd+Shift+A) | New audio track | Live |
+| Cmd+Shift+T (also Cmd+Shift+I) | New instrument track | Live |
+| Cmd+Alt+T | New return track | Live |
+| Cmd+G, Cmd+Shift+G | Group, ungroup | Live |
+| Cmd+Alt+Shift+F | Freeze | Live |
+| S | Solo the selected track | Live |
+| C | Arm the selected track | Live |
+| A | Automation mode: every track's lanes | Live |
+| Cmd+1, Cmd+2 (also , and .) | Narrower, wider grid | Live (Bitwig: , and .) |
+| Cmd+3 | Triplet grid | Live |
+| Cmd+4 | Snap on / off | Live |
+| Cmd+5 (also /) | Adaptive or fixed grid | Live (Bitwig: /) |
+| Cmd+Alt+M (also Shift+M) | Mixer | Live |
+| Cmd+Alt+B (also Cmd+Alt+5) | Browser | Live |
+| Cmd+F | Search in the browser | Live |
+| Cmd+Alt+O (also Shift+O) | Song overview | Live |
+| F12, Cmd+Alt+4, D, Shift+D | Devices | Live (D: Bitwig) |
+| Cmd+Alt+3 | Note editor | Live (clip view) |
+| Option+Shift+F on the Mac, Ctrl+Shift+F on Windows | Follow the playhead | Live |
+| Ctrl+Cmd+F on the Mac, F11 on Windows | Full screen | Live |
+| Cmd+K (also Cmd+Enter) | Command palette | Fortuan (Bitwig: Ctrl+Enter) |
+| Cmd+/, Shift+/, F1, F6 | Shortcuts window, key sheet, Tutorial mode, next area | Fortuan |
+
+## In the arrangement
+
+| Key | Does | From |
+|---|---|---|
+| Cmd+C, X, V, A, D, Delete | Copy, cut, paste, select all, duplicate, delete | Live, Bitwig |
+| 0 | Deactivate the selection (the range, the clips, else the track) | Live |
+| Cmd+J | Glue (consolidate) | Live, Bitwig |
+| Cmd+Shift+J | Crop the clips to the time range | Live |
+| Cmd+B | Bounce | Live 12.2, Bitwig |
+| Cmd+Alt+V | Paste as audio | Live (paste bounced audio) |
+| Cmd+Alt+F | Create fade or crossfade | Live |
+| Cmd+Alt+Backspace | Delete the fades | Live |
+| F | Fade tool | Live (fade handles) |
+| B (also 3) | Draw tool | Live (Bitwig: 3) |
+| 1, 2, 4, 5 | Pointer, time range, eraser, scissors | Bitwig |
+| T | Mouse tools menu | Fortuan |
+| Shift+W | Warp tool | Fortuan (W is Fit width in Live) |
+| R | Reverse the selected audio clips | Live |
+| Cmd+U (also Q) | Quantize the clip | Live (Bitwig: Q) |
+| Cmd+Shift+M | Insert an empty MIDI clip | Live |
+| Cmd+I (also Cmd+Shift+P) | Insert time | Live (Bitwig) |
+| Cmd+Shift+Delete (also Shift+Backspace) | Delete time | Live (Bitwig) |
+| Cmd+Shift+D | Duplicate time | Live, Bitwig |
+| Cmd+Shift+X, Cmd+Shift+V | Cut time, paste time | Live, Bitwig |
+| U, Alt+U | Fold or unfold the track, every group | Live |
+| Up, Down | Select the track above, below | Live |
+| Alt+Up, Alt+Down | Move the selected clips a track up, down | Fortuan |
+| Left, Right | Move the selected clips by a grid step (Shift: 4; snap off: 1/64 note) | Live, Bitwig |
+| Alt+Left, Alt+Right (Windows also Ctrl+Left, Right) | Playhead to the previous or next hit (transient), clip edge or marker | Live |
+| with Shift | Select back or on to that hit | Live |
+| Z, X | Zoom to the selection, zoom back | Live |
+| W, H | Fit the song's width, all tracks in the height | Live |
+| +, - | Zoom in, out on time | Live |
+| Alt++, Alt+- | Taller, lower tracks | Live |
+| Tab | Clips view | Live |
+| Shift+Tab | Devices | Live |
+| E (also P) | Note editor | Bitwig |
+
+## In the note editor
+
+| Key | Does | From |
+|---|---|---|
+| Cmd+U (also Q) | Quantize | Live (Bitwig: Q) |
+| Cmd+Shift+U (also Alt+Q, Shift+Q) | Quantize window | Live (Bitwig) |
+| 0 | Deactivate (mute) the selected notes | Live |
+| B | Draw mode on / off | Live |
+| 1, 3, 4, 5 | Select, Draw, Erase, Slice | Bitwig |
+| 2, 6, 7, 8, 9, Y | Paint, Velocity, Mute, Hand, Zoom, Listen | Fortuan |
+| P, D, C, T | Draw, Erase, Slice, Mute | Fortuan |
+| F | Fold | Bitwig |
+| W, H, Z, X | Fit width, fit height, zoom to the selected notes, zoom back | Live |
+| Cmd+Shift+A | Invert the selection | Live |
+| Alt+Left, Alt+Right | Select the previous, next note (the same key first) | Live, Bitwig |
+| Alt+Up, Alt+Down | Select the nearest higher, lower note | Live, Bitwig |
+| Cmd+Up, Cmd+Down | Louder, softer | Live |
+| Up, Down, Shift+Up, Shift+Down | Semitone, octave | Live, Bitwig |
+| Cmd+D | Duplicate | Live, Bitwig |
+| E, Shift+Tab | Close the editor, devices | Bitwig, Live |
+
+## What changed for someone who knew the old keys
+
+| Old key | Was | Now |
+|---|---|---|
+| C | Metronome | Arm the track. The metronome is O |
+| R | Record | Reverse the clip. Record is F9 or Shift+R |
+| X | Mixer | Zoom back. The Mixer is Cmd+Alt+M or Shift+M |
+| W | Warp tool | Fit the song's width. The warp tool is Shift+W |
+| Shift+Space | Stop | Play on from where it stopped. Space stops |
+| Cmd+E | Export | Split. Export is Cmd+Shift+R |
+| Cmd+U | Loop the selected clips | Quantize. Loop the selection is Cmd+L |
+| Cmd+L | MIDI learn | Loop the selection. MIDI learn is Cmd+M |
+| Cmd+3 | Arrangement | Triplet grid |
+| Cmd+Shift+T, Cmd+Shift+L | Next theme, Light mode | New instrument track, Select what is in the loop |
+| Cmd+Shift+F | Full screen | Follow (Windows). Full screen is F11, on the Mac Ctrl+Cmd+F |
+| Shift+Tab | Live view | Devices |
+| Up, Down | Move the clips a track | Select the track. Alt+Up, Alt+Down move the clips |
+| Alt+Left, Alt+Right | Move the clips by 1/64 note | Jump to the hit. Fine steps: switch snap off (Cmd+4) |
+| Note editor: M, E, B, H, Z | Mute, Select, Paint, Hand, Zoom | 0, 1, 2, 8, 9 (B is Draw mode, H and Z fit and zoom) |
+| Note editor: Cmd+B | Duplicate | Cmd+D |
+
+Every key can still be changed in Help > Keyboard Shortcuts.
+
+## Left out
+
+- F1 to F8 as track activators (Live): F1 is Tutorial mode and F6 the next area.
+- Cmd+Alt+P, plug-in windows (Live): no command for it yet.
+- Cmd+E and Cmd+J on notes (chop, join), K (highlight scale): the note editor has no such commands yet.
+- Copy time has no key: Cmd+Shift+C is Capture, as in Live 12.

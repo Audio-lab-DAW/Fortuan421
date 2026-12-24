@@ -954,20 +954,53 @@ void subHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&
 // ================================================================================================= Psy Bass: one beat between two kicks
 constexpr SkColor kMagenta = 0xffff5ec8, kGold = 0xffffd666;
 constexpr int kPsyNote = 33;
+// a switch or choice of Psy Bass: kept as text once the panel has read it, a number in an older state
+double psySw(const DeviceState& s, const char* k, double dflt) {
+  auto t = s.s.find(k);
+  if (t != s.s.end() && !t->second.empty()) return t->second == "true" ? 1 : std::atof(t->second.c_str());
+  auto n = s.v.find(k);
+  return n == s.v.end() ? dflt : n->second;
+}
+// the ready-made rolls: 0 silent, 1 on, 2 accent; the octave of each step; steps in a beat
+struct PsyRoll { const char *id, *pat, *poc; int pdv; };
+constexpr PsyRoll kPsyRolls[] = {
+    {"kbbb", "0111011101110111", "0000000000000000", 4}, {"soft", "0122012201220122", "0000000000000000", 4},
+    {"gal", "0011001100110011", "0000000000000000", 4},  {"off", "0010001000100010", "0000000000000000", 4},
+    {"trip", "011011011011", "000000000000", 3},         {"oct", "0111011101110111", "0000000+0000000+", 4},
+    {"run", "1111111111111111", "0000000000000000", 4},  {"bar", "0111011101110110", "0000000000000000", 4}};
+struct PsyStep { int at = 0, len = 1, oct = 0; bool accent = false; };  // len: steps to the next one that sounds, or the next beat
 struct PsyBox {
   float x0 = 14, x1, wy0 = 22, wy1, sy0, yb;
   double beat, stp;
   int pdv = 4;
-  std::vector<std::pair<int, bool>> steps;  // which steps sound, and which are accents
-  PsyBox(const V& v, SkSize z) : x1(z.width() - 14), wy1(std::round(z.height() * .6f)), sy0(wy1 + 20), yb(z.height() - 20), beat(60 / gBpm) {
-    const bool roll = v("pon", 0) >= .5;
-    if (roll) pdv = std::lround(v("pdv", 4)) == 3 ? 3 : 4;
+  bool roll;
+  std::string pat, poc;         // one bar
+  std::vector<PsyStep> steps;   // the ones of the first beat that sound
+  PsyBox(const V& v, SkSize z) : x1(z.width() - 14), yb(z.height() - 20), beat(60 / gBpm), roll(psySw(v.s, "pon", 0) >= .5) {
+    wy1 = std::round(z.height() * (roll ? .56f : .6f));
+    sy0 = wy1 + 20;
+    if (roll) pdv = std::lround(psySw(v.s, "pdv", 4)) == 3 ? 3 : 4;
     stp = beat / pdv;
-    const std::string pat = v.text("pat", "0111011101110111");
+    pat = v.text("pat", kPsyRolls[0].pat);
+    poc = v.text("poc", kPsyRolls[0].poc);
+    pat.resize(bar(), '0');
+    poc.resize(bar(), '0');
     for (int s = 0; s < pdv; ++s) {
-      const int on = roll ? (s < (int)pat.size() ? pat[s] - '0' : 0) : s > 0;
-      if (on > 0) steps.push_back({s, on == 2});
+      if (roll ? pat[s] == '0' : s == 0) continue;
+      PsyStep q{s};
+      if (roll) {
+        while (pat[(s + q.len) % bar()] == '0' && (s + q.len) % pdv) ++q.len;
+        q.oct = poc[s] == '+' ? 1 : poc[s] == '-' ? -1 : 0;
+        q.accent = pat[s] == '2';
+      }
+      steps.push_back(q);
     }
+  }
+  int bar() const { return pdv * 4; }
+  // the steps of the bar under the note: on, off or accent above, the octave below
+  SkRect cell(int i, bool oct) const {
+    const float w = (x1 - x0) / bar(), h = yb - sy0, x = x0 + i * w;
+    return oct ? SkRect::MakeLTRB(x + 1.5f, sy0 + h * .66f, x + w - 1.5f, yb) : SkRect::MakeLTRB(x + 1.5f, sy0, x + w - 1.5f, sy0 + h * .66f - 3);
   }
   float x(double t) const { return x0 + (float)((t / beat + .04) / 1.08) * (x1 - x0); }
   double t(float x) const { return ((x - x0) / (x1 - x0) * 1.08 - .04) * beat; }
@@ -975,11 +1008,13 @@ struct PsyBox {
   double hz(float x) const { return 20 * std::pow(250., (x - x0) / (x1 - x0)); }
 };
 struct PsyLook { sound::PsyNote n; std::vector<double> tones; };
-const PsyLook& psyNote(const DeviceState& s) {
-  return memo<PsyLook>(keyOf(s, fmt("%.2f", gBpm)), [&] {
+const PsyLook& psyNote(const DeviceState& s, int pdv = 4, const PsyStep& at = {}) {
+  return memo<PsyLook>(keyOf(s, fmt("%.2f %d %d %d", gBpm, pdv, at.len, at.oct)), [&] {
     PsyLook o;
     auto ft = s.s.find("ft");
-    o.n = sound::psy(s.v, ft == s.s.end() ? "" : ft->second, kPsyNote, gBpm);
+    auto v = s.v;
+    for (auto [k, d] : {std::pair{"go", 1}, {"rt", 1}, {"snap", 0}, {"so", 0}, {"oc", 0}}) v[k] = psySw(s, k, d);
+    o.n = sound::psy(v, ft == s.s.end() ? "" : ft->second, kPsyNote + 12 * at.oct, gBpm * pdv / 4 / at.len);
     const int L = o.n.last + 1;  // its overtones, through a Hann window
     double sum = 0;
     std::vector<double> w(L);
@@ -1000,11 +1035,45 @@ const PsyLook& psyNote(const DeviceState& s) {
     return o;
   });
 }
-bool psyGate(const V& v) { auto it = v.s.s.find("go"); return it != v.s.s.end() ? it->second != "0" : v("go", 1) >= .5; }
+void psySteps(SkCanvas* c, const PicArgs& a, const PsyBox& G) {
+  for (int i = 0; i < G.bar(); ++i) {
+    const SkRect r = G.cell(i, false), o = G.cell(i, true);
+    const char p = G.pat[i], q = G.poc[i];
+    c->drawRoundRect(r, 3, 3, fill(white(i / G.pdv % 2 ? .05f : .09f)));
+    if (p != '0') {
+      const SkRect on = SkRect::MakeLTRB(r.left(), p == '2' ? r.top() : r.top() + r.height() * .38f, r.right(), r.bottom());
+      c->drawRoundRect(on, 3, 3, fill(p == '2' ? kGold : withAlpha(kMagenta, .8f)));
+    }
+    if (i % G.pdv == 0) c->drawRect(SkRect::MakeXYWH(r.left(), r.top() - 4, r.width(), 1.5f), fill(0xd9ff7878));  // a kick
+    c->drawRoundRect(o, 3, 3, fill(q == '0' ? white(.05f) : withAlpha(kMagenta, p == '0' ? .15f : .4f)));
+    text(c, a, q == '+' ? "+8" : q == '-' ? "-8" : "0", o.centerX(), o.centerY() + 3, white(q == '0' || p == '0' ? .3f : .95f), 8.5f, 1, q != '0');
+  }
+  text(c, a, "Click a step: on, accent, off", G.x0, G.yb + 12, white(.45f), 8.5f);
+  text(c, a, "Below it: an octave up or down", G.x1, G.yb + 12, white(.45f), 8.5f, 2);
+}
+// a click on a step: silent, on, accent; on the row below it: as played, an octave up, one down
+bool psyTap(const DeviceDef& d, DeviceState& s, SkSize z, SkPoint p, std::vector<std::string>& keys) {
+  PsyBox G(V{d, s}, z);
+  if (!G.roll) return false;
+  for (int i = 0; i < G.bar(); ++i)
+    for (bool oct : {false, true}) {
+      if (!G.cell(i, oct).makeOutset(1.5f, 1.5f).contains(p.x(), p.y())) continue;
+      char& x = oct ? G.poc[i] : G.pat[i];
+      const std::string turn = oct ? "0+-" : "012";
+      x = turn[(turn.find(x) + 1) % 3];
+      s.s["pat"] = G.pat;
+      s.s["poc"] = G.poc;
+      s.s["ppk"] = "own";
+      for (auto& r : kPsyRolls) if (r.pdv == G.pdv && G.pat == r.pat && G.poc == r.poc) s.s["ppk"] = r.id;
+      keys = {"c:pat"};
+      return true;
+    }
+  return false;
+}
 void psyPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   V v{a.d, a.s};
   PsyBox G(v, z);
-  const PsyLook& R = psyNote(a.s);
+  const PsyLook R = psyNote(a.s, G.pdv, G.steps.empty() ? PsyStep{} : G.steps[0]);  // a copy: the memory of sounds may make room for the next ones
   const double sr = R.n.sr;
   const float my = (G.wy0 + G.wy1) / 2, am = (G.wy1 - G.wy0) / 2 - 3;
   for (int s = 1; s < G.pdv; ++s) vline(c, G.x(s * G.stp), G.wy0, G.wy1, stroke(white(.08f), 1));
@@ -1021,30 +1090,36 @@ void psyPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   hline(c, my, G.x0, G.x1, stroke(white(.1f), 1));
   const double acc = std::pow(10.0, v("acc", 4) / 20);
   double pk = 1e-6;
-  for (float x : R.n.x) pk = std::max(pk, (double)std::fabs(x));
-  if (std::any_of(G.steps.begin(), G.steps.end(), [](auto& q) { return q.second; })) pk *= acc;
-  for (auto& [s, ac] : G.steps) {
-    const double ts = s * G.stp;
-    const float px0 = std::floor(G.x(ts)), px1 = std::ceil(G.x(ts + R.n.last / sr));
+  double end = 0;
+  for (auto& q : G.steps) {
+    const PsyLook& S = psyNote(a.s, G.pdv, q);
+    for (float x : S.n.x) pk = std::max(pk, std::fabs(x) * (q.accent ? acc : 1));
+    end = q.at * G.stp + S.n.last / sr;
+  }
+  for (auto& q : G.steps) {
+    const PsyLook& S = psyNote(a.s, G.pdv, q);
+    const bool ac = q.accent;
+    const double ts = q.at * G.stp;
+    const float px0 = std::floor(G.x(ts)), px1 = std::ceil(G.x(ts + S.n.last / sr));
     SkPathBuilder w, e, f;
     bool first = true;
     for (float px = px0; px <= px1; ++px) {
-      const int i0 = std::max(0, (int)((G.t(px) - ts) * sr)), i1 = std::min((int)R.n.x.size(), std::max(i0 + 1, (int)((G.t(px + 1) - ts) * sr)));
+      const int i0 = std::max(0, (int)((G.t(px) - ts) * sr)), i1 = std::min((int)S.n.x.size(), std::max(i0 + 1, (int)((G.t(px + 1) - ts) * sr)));
       if (i0 >= i1) continue;
       float l = 0, h = 0;
-      for (int i = i0; i < i1; ++i) { l = std::min(l, R.n.x[i]); h = std::max(h, R.n.x[i]); }
+      for (int i = i0; i < i1; ++i) { l = std::min(l, S.n.x[i]); h = std::max(h, S.n.x[i]); }
       const float g = (float)((ac ? acc : 1) / pk) * am;
       w.moveTo(px + .5f, my - h * g - .3f).lineTo(px + .5f, my - l * g + .3f);
       auto y = [&](float v) { return G.wy0 + 2 + (1 - v) * (G.wy1 - G.wy0 - 4); };
-      if (first) { e.moveTo(px, y(R.n.amp[i0])); f.moveTo(px, y(R.n.flt[i0])); first = false; }
-      else { e.lineTo(px, y(R.n.amp[i0])); f.lineTo(px, y(R.n.flt[i0])); }
+      if (first) { e.moveTo(px, y(S.n.amp[i0])); f.moveTo(px, y(S.n.flt[i0])); first = false; }
+      else { e.lineTo(px, y(S.n.amp[i0])); f.lineTo(px, y(S.n.flt[i0])); }
     }
     c->drawPath(w.detach(), stroke(withAlpha(kMagenta, .85f), 1));
     c->drawPath(e.detach(), stroke(white(.75f), 1));
     c->drawPath(f.detach(), stroke(withAlpha(kGold, .85f), 1, true, 3, 2));
   }
   if (!G.steps.empty()) {  // the gap before the next kick
-    const double te = G.steps.back().first * G.stp + R.n.last / sr;
+    const double te = end;
     const float xa = G.x(te), xb = G.x(G.beat);
     if (te < G.beat) {
       c->drawRect(SkRect::MakeLTRB(xa, G.wy1 - 12, xb, G.wy1), fill(0x1a78dca0));
@@ -1057,6 +1132,7 @@ void psyPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   c->drawRect(SkRect::MakeXYWH(G.x0 + 28, G.wy1 + 7, 10, 1.5f), fill(white(.75f)));
   text(c, a, "filter", G.x0 + 44, G.wy1 + 11, withAlpha(kGold, .85f), 8.5f);
   c->drawRect(SkRect::MakeXYWH(G.x0 + 70, G.wy1 + 7, 10, 1.5f), fill(withAlpha(kGold, .85f)));
+  if (G.roll) return psySteps(c, a, G);
   // the overtones of one note
   hline(c, G.sy0, G.x0, G.x1, stroke(white(.14f), 1));
   hline(c, G.yb, G.x0, G.x1, stroke(white(.14f), 1));
@@ -1072,7 +1148,7 @@ void psyPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     const float X = G.xf(k * R.n.f), w = k == 1 ? 7 : 2.5f;
     c->drawRect(SkRect::MakeLTRB(X - w / 2, G.sy0 + (float)clampd(-d / 60, 0, 1) * (G.yb - G.sy0), X + w / 2, G.yb), fill(withAlpha(kMagenta, k == 1 ? 1 : .55f)));
   }
-  text(c, a, noteName(kPsyNote + 12 * (int)std::lround(v("oc", 0))) + "  " + fmt(R.n.f < 100 ? "%.1f Hz" : "%.0f Hz", R.n.f), G.xf(R.n.f) + 9, G.sy0 + 12, kMagenta, 11, 0, true);
+  text(c, a, noteName(kPsyNote + 12 * (int)std::lround(psySw(a.s, "oc", 0))) + "  " + fmt(R.n.f < 100 ? "%.1f Hz" : "%.0f Hz", R.n.f), G.xf(R.n.f) + 9, G.sy0 + 12, kMagenta, 11, 0, true);
   const float cx = G.xf(clampd(v("cut", 420), 20, 5000));
   c->drawLine(cx + .5f, G.sy0, cx + .5f, G.yb, stroke(withAlpha(kGold, .4f), 1, true));
 }
@@ -1082,24 +1158,25 @@ void psyMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // throug
   V v{a.d, a.s};
   PsyBox G(v, z);
   const double t = a.heard->age(*n), l = std::min(a.heard->dur(*n) + v("ar", .02), G.stp);
-  if (G.steps.empty()) return;
-  if (v("pon", 0) >= .5) {  // its own pattern: one beat, again and again
+  if (G.roll) {  // its own pattern: one beat, again and again
     if (t < a.heard->dur(*n) + .05) playline(c, G.x(std::fmod(t, G.beat)), G.wy0, G.wy1);
     return;
   }
   if (t < 0 || t > l) return;
-  playline(c, G.x(G.steps[(size_t)n->seq % G.steps.size()].first * G.stp + t), G.wy0, G.wy1);
+  playline(c, G.x(G.steps[(size_t)n->seq % G.steps.size()].at * G.stp + t), G.wy0, G.wy1);
 }
 void psyHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
   PsyBox G(v, z);
-  const PsyLook& R = psyNote(s);
-  if (!G.steps.empty() && psyGate(v)) {
+  if (!G.steps.empty() && psySw(s, "go", 1) >= .5) {
+    const PsyStep& q = G.steps.back();
+    const PsyLook& R = psyNote(s, G.pdv, q);
     const double g0 = v("gt", 62);
-    const float sw = G.x(G.stp) - G.x(0);
-    o.push_back(handle("gt", G.x(G.steps.back().first * G.stp + R.n.last / R.n.sr), G.wy1 - 6.5f, 0xff96ebb4, "Gate " + pct(g0), {"gt"},
+    const float sw = G.x(G.stp * q.len) - G.x(0);
+    o.push_back(handle("gt", G.x(q.at * G.stp + R.n.last / R.n.sr), G.wy1 - 6.5f, 0xff96ebb4, "Gate " + pct(g0), {"gt"},
                        [g0, sw](DeviceState& s, SkPoint, SkPoint q) { s.v["gt"] = clampd(g0 + q.x() / sw * 100, 20, 95); }));
   }
+  if (G.roll) return;
   const float ya = G.sy0 + 4, yr = (G.yb - G.sy0) * .55f;
   const double cut = v("cut", 420), res = v("res", 10);
   o.push_back(handle("cut", G.xf(clampd(cut, 20, 5000)), ya + (float)(1 - res / 95) * yr, kGold, hzText(cut) + " · reso " + pct(res), {"cut", "res"},
@@ -1110,6 +1187,22 @@ void psyHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&
 }
 
 }  // namespace
+
+bool psyRollPicked(DeviceState& s, const std::string& key) {
+  const int pdv = std::lround(psySw(s, "pdv", 4)) == 3 ? 3 : 4;
+  const PsyRoll* to = nullptr;
+  for (auto& r : kPsyRolls) {
+    if (key == "c:ppk" && s.s["ppk"] == r.id) to = &r;
+    if (key == "c:pdv" && !to && r.pdv == pdv) to = &r;
+  }
+  if (key == "c:pdv") for (auto& r : kPsyRolls) if (s.s["ppk"] == r.id && r.pdv == pdv) return false;
+  if (!to) return false;
+  s.s["ppk"] = to->id;
+  s.s["pat"] = to->pat;
+  s.s["poc"] = to->poc;
+  s.s["pdv"] = std::to_string(to->pdv);
+  return true;
+}
 
 const InstPic* instPic(const std::string& type) {
   static const std::map<std::string, InstPic> m = [] {
@@ -1138,6 +1231,7 @@ const InstPic* instPic(const std::string& type) {
     o["sbass"].move = subMove;
     o["sbass"].tail = subTail;
     o["psyb"].move = psyMove;
+    o["psyb"].tap = psyTap;
     o["drums"].move = [](SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) { pads::light(c, z, a); };
     o["drums"].tail = [](const DeviceDef&, const DeviceState&) { return .35; };
     addPics2(o);

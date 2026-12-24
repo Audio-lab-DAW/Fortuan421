@@ -2,6 +2,7 @@
 #include "core/track_presets.h"
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <functional>
 #include <set>
@@ -53,11 +54,92 @@ bool write(const song::Song& from, const Value& root, const std::string& name, c
   return tpl::copySounds(from, s, root, err) && s.saveCopy(str(file), err, false);
 }
 
-bool read(song::Song& s, const std::string& file, const TempDir& tmp, std::string& err) {
+bool on(const Value& v) { return v.boolean() || (v.tag() == Value::Num && v.num() != 0); }
+
+void eachText(const Value& v, const std::function<void(const std::string&)>& f) {
+  if (v.isStr()) f(text(v));
+  else if (v.isArr()) for (size_t i = 0; i < v.size(); ++i) eachText(v.at(i), f);
+  else if (const fm::ObjRep* o = v.obj()) for (uint32_t i = 0; i < o->size(); ++i) eachText(o->valAt(i), f);
+}
+
+// the song's tracks that are asked for (none named = all); a group brings its tracks, and what comes without its group
+// stands alone
+Value pick(const Value& T, const std::vector<std::string>& only) {
+  if (only.empty()) return T;
+  std::set<std::string> in;
+  std::vector<Value> out;
+  for (size_t i = 0; i < T.size(); ++i) {
+    Value t = T.at(i);
+    const std::string id = text(t.get("id")), grp = text(t.get("grp"));
+    const bool named = std::find(only.begin(), only.end(), id) != only.end();
+    if (!named && (grp.empty() || !in.count(grp))) continue;
+    in.insert(id);
+    if (!grp.empty() && !in.count(grp)) t = fm::objWithout(t, fm::key("grp"));
+    out.push_back(t);
+  }
+  return fm::makeArr(std::move(out));
+}
+
+// the song, and of its sounds the ones `T` plays as wav files
+bool read(song::Song& s, const std::string& file, const TempDir& tmp, const std::vector<std::string>& only, Value& T, std::string& err) {
   err.clear();
   if (!s.open(file, err)) return false;
-  s.writeAudio(str(tmp.p), err);
+  T = pick(s.value().get("tracks"), only);
+  std::set<std::string> used;
+  eachText(T, [&](const std::string& x) { if (s.audio.count(x)) used.insert(x); });
+  s.writeAudio(str(tmp.p), err, [&](const std::string& id) { return used.count(id) > 0; });
   return err.empty();
+}
+
+// what a track of another song says about tracks that did not come along: its sends go to the returns of the same name,
+// a sidechain listens to the track of the same name, or to none
+std::vector<Value> settle(const song::Song& into, Value T, const Value& names, const std::vector<std::pair<std::string, std::string>>& map) {
+  std::vector<Value> out;
+  for (size_t i = 0; i < T.size(); ++i) {
+    Value t = T.at(i);
+    for (const char* k : {"sends", "sendPre"}) {
+      Value S = t.get(k), keep = fm::emptyObj();
+      const fm::ObjRep* o = S.obj();
+      if (!o) continue;
+      for (uint32_t q = 0; q < o->size(); ++q) {
+        const std::string id = fm::keyText(o->keyAt(q)), name = text(names.get(id));
+        std::string to;
+        for (auto& r : into.tracks) if (r.kind == "return" && (r.id == id || (to.empty() && !name.empty() && r.name == name))) to = r.id;
+        for (auto& [a, b] : map) if (b == id) to = id;  // a return that came along
+        if (!to.empty()) keep = fm::objWith(keep, fm::key(to), o->valAt(q));
+      }
+      t = with(t, k, keep);
+    }
+    std::vector<Value> fx;
+    Value F = t.get("fx");
+    for (size_t q = 0; q < F.size(); ++q) {
+      Value f = F.at(q);
+      const std::string src = dev::sidechainOf(f);
+      bool inside = src.empty();
+      for (auto& [a, b] : map) inside = inside || b == src;
+      if (!inside) {
+        std::string to;
+        const std::string name = text(names.get(src));
+        for (auto& r : into.tracks) if (to.empty() && !name.empty() && r.name == name) to = r.id;
+        Value p = f.get("p");
+        if (p.get("sc").get("src").isStr()) p = with(p, "sc", with(p.get("sc"), "src", Value::str(to)));
+        if (p.get("src").isStr()) p = with(p, "src", Value::str(to));
+        f = with(f, "p", p);
+      }
+      fx.push_back(f);
+    }
+    if (F.isArr()) t = with(t, "fx", fm::makeArr(std::move(fx)));
+    out.push_back(t);
+  }
+  return out;
+}
+
+std::vector<std::pair<std::string, std::string>> newIds(const Value& T) {
+  std::vector<std::string> ids;
+  eachId(T, ids);
+  std::vector<std::pair<std::string, std::string>> map;
+  for (auto& id : ids) map.push_back({id, "p" + fm::edits::newId()});
+  return map;
 }
 }  // namespace
 
@@ -124,52 +206,41 @@ bool saveTrack(const song::Song& s, int track, const std::string& file, std::str
 std::vector<Value> loadTracks(song::Song& into, const std::string& file, const std::string& tempDir, std::string& err) {
   TempDir tmp(u8(tempDir));
   song::Song p;
-  if (!read(p, file, tmp, err)) return {};
-  Value T = p.value().get("tracks");
+  Value T;
+  if (!read(p, file, tmp, {}, T, err)) return {};
   if (!tpl::copySounds(p, into, T, err)) return {};
-  std::vector<std::string> ids;
-  eachId(T, ids);
-  std::vector<std::pair<std::string, std::string>> map;
-  for (auto& id : ids) map.push_back({id, "p" + fm::edits::newId()});
-  T = reId(T, map);
-  std::vector<Value> out;
-  Value names = p.value().get("trackNames");
-  for (size_t i = 0; i < T.size(); ++i) {
-    Value t = T.at(i);
-    for (const char* k : {"sends", "sendPre"}) {
-      Value S = t.get(k), keep = fm::emptyObj();
-      const fm::ObjRep* o = S.obj();
-      if (!o) continue;
-      for (uint32_t q = 0; q < o->size(); ++q) {
-        const std::string id = fm::keyText(o->keyAt(q)), name = text(names.get(id));
-        std::string to;
-        for (auto& r : into.tracks) if (r.kind == "return" && (r.id == id || (to.empty() && !name.empty() && r.name == name))) to = r.id;
-        for (auto& [a, b] : map) if (b == id) to = id;  // a return inside the preset itself
-        if (!to.empty()) keep = fm::objWith(keep, fm::key(to), o->valAt(q));
-      }
-      t = with(t, k, keep);
+  const auto map = newIds(T);
+  return settle(into, reId(T, map), p.value().get("trackNames"), map);
+}
+
+std::vector<Value> loadSongTracks(song::Song& into, const std::string& file, const std::vector<std::string>& only, const std::string& tempDir, std::string& err) {
+  TempDir tmp(u8(tempDir));
+  song::Song p;
+  Value T;
+  if (!read(p, file, tmp, only, T, err)) return {};
+  if (T.size() == 0) { err = "it has no such track any more"; return {}; }
+  if (!tpl::copySounds(p, into, T, err)) return {};
+  Value names = fm::emptyObj();  // every track of that song by its id: what stayed behind is found here by its name
+  for (auto& t : p.tracks) names = fm::objWith(names, fm::key(t.id), Value::str(t.name));
+  const auto map = newIds(T);
+  std::vector<Value> out = settle(into, reId(T, map), names, map);
+  auto came = [&](const std::string& id) { for (auto& [a, b] : map) if (b == id) return true; return false; };
+  const double k = p.bpm > 0 && into.bpm > 0 ? into.bpm / p.bpm : 1;
+  for (Value& t : out) {
+    t = with(t, "solo", Value::boolean(false));
+    for (const char* key : {"out", "vca"})  // an output or a VCA that stayed behind: the track goes to the master, by itself
+      if (const std::string to = text(t.get(key)); !to.empty() && to != "master" && !came(to)) t = fm::objWithout(t, fm::key(key));
+    if (std::fabs(k - 1) < 1e-9) continue;
+    std::vector<Value> clips;
+    const Value C = t.get("clips");
+    for (size_t i = 0; i < C.size(); ++i) {  // audio at its own speed: as long in seconds as it was
+      Value c = C.at(i);
+      if (c.get("buf").isStr() && !on(c.get("warp").get("on")))
+        for (const char* f : {"len", "off", "fi", "fo", "rgL"})
+          if (c.get(f).tag() == Value::Num) c = with(c, f, Value::num(c.get(f).num() * k));
+      clips.push_back(c);
     }
-    // a sidechain that listened to a track outside the preset: the track of the same name here, or none
-    std::vector<Value> fx;
-    Value F = t.get("fx");
-    for (size_t q = 0; q < F.size(); ++q) {
-      Value f = F.at(q);
-      const std::string src = dev::sidechainOf(f);
-      bool inside = src.empty();
-      for (auto& [a, b] : map) inside = inside || b == src;
-      if (!inside) {
-        std::string to;
-        const std::string name = text(names.get(src));
-        for (auto& r : into.tracks) if (to.empty() && !name.empty() && r.name == name) to = r.id;
-        Value p = f.get("p");
-        if (p.get("sc").get("src").isStr()) p = with(p, "sc", with(p.get("sc"), "src", Value::str(to)));
-        if (p.get("src").isStr()) p = with(p, "src", Value::str(to));
-        f = with(f, "p", p);
-      }
-      fx.push_back(f);
-    }
-    if (F.isArr()) t = with(t, "fx", fm::makeArr(std::move(fx)));
-    out.push_back(t);
+    if (C.isArr()) t = with(t, "clips", fm::makeArr(std::move(clips)));
   }
   return out;
 }
@@ -236,6 +307,46 @@ void add(AppCore& app, const std::string& file) {
   if (!tx.commit()) return;
   A->edited(true);
   A->selectTrack(at);
+}
+
+int addFromSong(AppCore& app, const std::string& file, const std::vector<std::string>& only, int at, std::string& err) {
+  ui::ArrangeScreen* A = app.arrangement();
+  song::Song* S = A ? A->song() : nullptr;
+  if (!S) { err = "no song is open"; return 0; }
+  std::vector<Value> got = loadSongTracks(*S, file, only, str(root(app)), err);
+  if (got.empty()) return 0;
+  const int n = (int)S->tracks.size();
+  int ret = n;  // where the returns start
+  while (ret > 0 && S->tracks[(size_t)ret - 1].kind == "return") --ret;
+  if (at < 0) {  // after the selected track (after its whole group when it is a group or inside one)
+    at = ret;
+    if (A->selTrack >= 0 && A->selTrack < ret) {
+      at = A->selTrack + 1;
+      while (at < n && S->tracks[(size_t)at].depth > 0) ++at;
+    }
+  }
+  at = std::min(at, ret);
+  // between the tracks of a group: they join it
+  const std::string group = at < ret ? S->tracks[(size_t)at].grp : std::string();
+  std::vector<Value> tracks, returns;
+  for (Value& t : got) {
+    const bool r = text(t.get("kind")) == "return";
+    if (!r && !group.empty() && !t.get("grp").isStr()) t = with(t, "grp", Value::str(group));
+    (r ? returns : tracks).push_back(t);
+  }
+  fm::Tx tx = S->store().begin("Add tracks from another song");
+  const Value T = tx.root().get("tracks");
+  std::vector<Value> out;
+  for (int i = 0; i <= (int)T.size(); ++i) {
+    if (i == at) out.insert(out.end(), tracks.begin(), tracks.end());
+    if (i < (int)T.size()) out.push_back(T.at((size_t)i));
+  }
+  out.insert(out.end(), returns.begin(), returns.end());
+  tx.set({fm::Seg::key(fm::key("tracks"))}, fm::makeArr(std::move(out)));
+  if (!tx.commit()) { err = "the tracks could not be added"; return 0; }
+  A->edited(true);
+  A->selectTrack(tracks.empty() ? (int)T.size() + (int)tracks.size() : at);
+  return (int)got.size();
 }
 
 void trackMenu(AppCore& app, int track, float x, float y) {

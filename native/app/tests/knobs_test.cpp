@@ -348,6 +348,91 @@ int main(int argc, char** argv) {
   check(moving ? q1 - q0 <= 31 * 12 : q0 == q1, "at rest only the dials a modulator moves are asked, 30 times a second");
   app.reset();
 
+  // ---- the Stage's room (docs/stage-space.md): the room in S.space, a track's place in t.sp, and that place as three knobs
+  {
+    song::Song s;
+    s.openValue(parse(kSong), "Knobs");
+    auto scene = [&] { return parse(s.sceneJson(48000, "")); };
+    auto node = [&](const Value& sc, const std::string& id) { const Value N = sc.get("nodes"); for (size_t i = 0; i < N.size(); ++i) if (N.at(i).get("id").str() == id) return N.at(i); return Value(); };
+    auto lastFx = [&](const Value& n) { const Value F = n.get("fx"); return F.size() ? F.at(F.size() - 1) : Value(); };
+    const std::string SX = "t:ts:sx", SY = "t:ts:sy", SZ = "t:ts:sz";
+    check(!s.place(1).on && !s.placed(1) && s.space().get("room").str() == "studio" && s.space().get("wall").str() == "wood" && s.space().get("out").str() == "speakers" && !s.space().get("on").boolean(),
+          "a song that never heard of the room: off, the studio with wooden walls, on speakers, nobody placed");
+    check(!has(s.sceneJson(48000, ""), "stage") && !has(s.sceneJson(48000, ""), "@space"), "and its scene has nothing of the room");
+    { bool any = false; for (const song::Knob& k : song::knobsOf(s.value().get("tracks"), 1)) any = any || k.kind == song::Knob::Stage; check(!any, "a track that is not in the room offers no place lanes"); }
+    check(s.movePlace(1, -3, 2.5, 0.5, false) && s.place(1).on && std::fabs(s.place(1).x + 3) < 1e-9 && std::fabs(s.place(1).y - 2.5) < 1e-9, "moving a track puts it into the room");
+    check(!s.placed(1) && !has(s.sceneJson(48000, ""), "stage"), "while the room is off the scene stays as it was");
+    check(s.setSpace("on", Value::boolean(true)) && s.placed(1) && !s.placed(0), "the room on: that track is heard from its place, the others are not");
+    {
+      const Value sc = scene(), n = node(sc, "ts"), f = lastFx(n), ring = node(sc, "@space");
+      check(f.get("type").str() == "stage" && n.get("fx").size() == 3 && std::fabs(f.get("p").get("x").num() + 3) < 1e-9 && f.get("p").get("room").num() == 1 && f.get("p").get("out").num() == 0,
+            "its node ends with its place in the room (after its two effects)");
+      check(ring.get("kind").str() == "return" && ring.get("fx").at(0).get("type").str() == "stagetail" && node(sc, "tk").get("fx").size() == 0, "one hidden return carries the room's ring; a track outside the room is untouched");
+      const Value in = sc.get("inputs");
+      bool send = false, toMaster = false;
+      for (size_t i = 0; i < in.get("@space").size(); ++i) send = send || (in.get("@space").at(i).get("from").str() == "ts" && in.get("@space").at(i).get("sp").boolean());
+      for (size_t i = 0; i < in.get("@master").size(); ++i) toMaster = toMaster || in.get("@master").at(i).get("from").str() == "@space";
+      check(send && toMaster && in.get("@space").size() == 1, "the placed track sends to the ring, the ring plays into the Master");
+    }
+    {
+      const Value T = s.value().get("tracks");
+      const song::Knob x = song::findKnob(T, SX), y = song::findKnob(T, SY), z = song::findKnob(T, SZ);
+      check(x.kind == song::Knob::Stage && x.fx == 2 && x.key == "x" && std::fabs(x.value + 3) < 1e-9 && std::fabs(x.real(x.base()) + 3) < 1e-6 && x.name() == "Stage \xC2\xB7 Left / right",
+            "its place is three knobs: " + x.name() + " " + x.text(x.base()) + ", " + y.label + " " + y.text(y.base()) + ", " + z.label + " " + z.text(z.base()));
+      check(x.text(x.base()) == "3.0 m left" && y.text(y.base()) == "2.5 m in front" && z.text(z.base()) == "1.7 m high" && x.text(0.5) == "middle", "shown in metres, as a listener would say it");
+      check(std::fabs(x.real(0) + 20) < 1e-9 && std::fabs(x.real(1) - 20) < 1e-9 && std::fabs(z.real(0) + 1.2) < 1e-9, "a lane reaches 20 m to each side and down to the floor");
+      int n = 0; for (const song::Knob& k : song::knobsOf(T, 1)) n += k.kind == song::Knob::Stage;
+      check(n == 3 && !song::findKnob(T, "t:rv:sx"), "a placed track offers them for lanes; a return has none");
+    }
+    s.setMixValue(1, "trim", Value::num(-3));
+    {
+      const Value n = node(scene(), "ts"), F = n.get("fx");
+      check(F.size() == 4 && F.at(2).get("type").str() == "util" && F.at(2).get("p").get("gain").num() == -3 && n.get("trim").isNull() && song::findKnob(s.value().get("tracks"), SX).fx == 3,
+            "the track's own Gain comes before its place (as a device), and the knobs follow to the new number");
+    }
+    std::vector<song::Pt> up(2);
+    up[0].b = 0; up[0].v = 0; up[1].b = 8; up[1].v = 1;
+    s.setPoints(1, "p:" + SX, "", up, false);
+    {
+      const std::string l = s.autoListJson();
+      check(has(l, "\"n\":\"ts\",\"k\":\"fx\",\"i\":3,\"key\":\"x\"") && has(l, "\"map\":[-20,") && has(l, ",20]"), "a lane on Left / right goes to the engine as a lane of its place, in metres");
+      s.setSpace("on", Value::boolean(false));
+      check(!has(s.autoListJson(), "\"key\":\"x\""), "with the room off the lane rests");
+      s.undo();
+      check(s.space().get("on").boolean() && has(s.autoListJson(), "\"key\":\"x\""), "Undo brings the room back");
+    }
+    check(s.setKnob(SY, 6, false) && std::fabs(s.place(1).y - 6) < 1e-9, "a knob turned (a recorded move) writes the place");
+    s.undo();
+    check(std::fabs(s.place(1).y - 2.5) < 1e-9, "and Undo takes it back");
+    check(s.setSpace("room", Value::str("hall")) && s.setSpace("wall", Value::str("glass")) && s.setSpace("out", Value::str("headphones")) && s.setSpace("tail", Value::num(150)) && s.setSpace("amt", Value::num(-4)), "another room, walls, headphones, tail and amount are set");
+    {
+      const Value p = lastFx(node(scene(), "ts")).get("p"), r = node(scene(), "@space").get("fx").at(0).get("p");
+      check(p.get("room").num() == 3 && p.get("wall").num() == 3 && p.get("out").num() == 1 && p.get("tail").num() == 150 && p.get("ramt").num() == -4 && r.get("room").num() == 3 && r.get("ramt").num() == -4,
+            "and reach both the placed sound and the ring as numbers (so they change while the song plays)");
+    }
+    check(!has(s.trackRenderScene(1, song::Song::Render::Post, true, 48000), "stage"), "a freeze or bounce records the track without the room (it is placed again when it plays)");
+    {  // save, open again: everything is there
+      const std::string f = out + "/stage.421";
+      song::Song b;
+      const bool saved = s.save(f, err), opened = saved && b.open(f, err);
+      check(saved && opened && b.space().get("room").str() == "hall" && b.space().get("out").str() == "headphones" && b.place(1).on && std::fabs(b.place(1).x + 3) < 1e-9 && b.placed(1) && b.pauto.count(SX) == 1,
+            "saved and opened again: the room, the place and its lane are all there" + (err.empty() ? "" : " (" + err + ")"));
+    }
+    {  // a group in the room: its tracks come from the group's place
+      song::Song g;
+      g.openValue(parse(R"({"bpm":120,"space":{"on":true},"tracks":[
+        {"id":"g1","name":"Drums","kind":"group","vol":0.8,"pan":0,"fx":[],"clips":[],"sp":{"on":true,"x":2,"y":3,"z":0}},
+        {"id":"a","name":"A","kind":"audio","vol":0.8,"pan":0.5,"grp":"g1","fx":[],"clips":[],"sp":{"on":true,"x":-4,"y":1,"z":0}},
+        {"id":"b","name":"B","kind":"audio","vol":0.8,"pan":-0.5,"fx":[],"clips":[],"sp":{"on":true,"x":-4,"y":1,"z":0}},
+        {"id":"r","name":"R","kind":"return","vol":0.8,"pan":0,"fx":[],"clips":[],"sp":{"on":true}}]})"), "Group");
+      const Value sc = parse(g.sceneJson(48000, ""));
+      check(g.placed(0) && !g.placed(1) && g.placed(2) && !g.placed(3) && node(sc, "a").get("fx").size() == 0 && node(sc, "a").get("pan").num() == 0.5 && lastFx(node(sc, "g1")).get("type").str() == "stage" && node(sc, "r").get("fx").size() == 0,
+            "a group in the room: its tracks come from the group's place, not their own; a return stays outside");
+      check(song::findKnob(g.value().get("tracks"), "t:a:sx").fx == -1 && song::findKnob(g.value().get("tracks"), "t:b:sx").fx == 0, "and their own place lanes rest meanwhile");
+      check(lastFx(node(sc, "b")).get("type").str() == "stage" && node(sc, "b").get("pan").num() == -0.5, "a placed track's pan stays in its scene: it does not turn the track there, it keeps the loudness it gave");
+    }
+  }
+
 #ifdef FN_KNOBS_ENGINE
   // ---- heard: exports through 421Thalamus
   if (engine) {
@@ -395,6 +480,37 @@ int main(int argc, char** argv) {
     const auto P = render(plain);
     const double p1 = rms(P, 1, 2), p7 = rms(P, 6, 7);
     check(p1 > 0.005, "the saw sounds (" + std::to_string(p1) + ")");
+    {  // the Stage's room, heard: a sound put to the right is on the right, a lane moves it from left to right, as loud as before
+      auto both = [&](song::Song& s, std::vector<float>& L, std::vector<float>& R) {
+        song::Engine::BounceJob j;
+        j.scene = s.sceneJson(48000, s.audioDir());
+        j.autoList = s.autoListJson();
+        j.out = dir + "/sp" + std::to_string(++n) + ".wav";
+        j.to = 8;
+        bool done = false, ok = false;
+        e->bounce(j, dir, [&](bool o, std::string r) { done = true; ok = o; answer = r; });
+        wait(done);
+        ai::Audio au;
+        std::string er;
+        if (!ok || !ai::readWav(j.out, au, er)) std::printf("  (%s %s)\n", answer.c_str(), er.c_str());
+        L = au.ch.size() > 0 ? au.ch[0] : std::vector<float>();
+        R = au.ch.size() > 1 ? au.ch[1] : L;
+      };
+      std::vector<float> L, R, L0, R0;
+      both(plain, L0, R0);
+      { song::Song s; fresh(s); s.setSpace("on", Value::boolean(true)); s.movePlace(1, 2.5, 2.5, 0, false); both(s, L, R);
+        const double all = std::sqrt((rms(L, 1, 7) * rms(L, 1, 7) + rms(R, 1, 7) * rms(R, 1, 7)) / (rms(L0, 1, 7) * rms(L0, 1, 7) + rms(R0, 1, 7) * rms(R0, 1, 7)));
+        check(rms(R, 1, 7) > 1.5 * rms(L, 1, 7) && has(answer, "\"autoMissing\":[]"), "Stage: a sound placed to the right is heard on the right (" + std::to_string(rms(R, 1, 7) / std::max(1e-9, rms(L, 1, 7))) + ")");
+        // (one held note of six partials: each meets a peak or a gap of the echoes, so a little more or less than 1;
+        // native/tests/stage_check.cpp measures the loudness itself, with noise, to 1.5 dB)
+        check(all > 0.7 && all < 1.4, "Stage: in the room the song is as loud as without it (" + std::to_string(all) + ")"); }
+      { song::Song s; fresh(s); s.setSpace("on", Value::boolean(true)); s.movePlace(1, 0, 2, 0, false);
+        std::vector<song::Pt> sweep(2);
+        sweep[0].b = 0; sweep[0].v = 0.25; sweep[1].b = 8; sweep[1].v = 0.75;
+        s.setPoints(1, "p:t:ts:sx", "", sweep, false); both(s, L, R);
+        check(rms(L, 0.5, 1.5) > 1.5 * rms(R, 0.5, 1.5) && rms(R, 6.5, 7.5) > 1.5 * rms(L, 6.5, 7.5) && has(answer, "\"autoMissing\":[]"),
+              "Stage: a lane on Left / right moves the sound from the left to the right (" + std::to_string(rms(L, 0.5, 1.5) / std::max(1e-9, rms(R, 0.5, 1.5))) + ", " + std::to_string(rms(R, 6.5, 7.5) / std::max(1e-9, rms(L, 6.5, 7.5))) + ")"); }
+    }
     std::vector<song::Pt> ramp(2);
     ramp[0].b = 0; ramp[0].v = 0; ramp[1].b = 8; ramp[1].v = 1;
     { song::Song s; fresh(s); s.setPoints(1, "p:" + FQ, "", ramp, false); auto x = render(s);

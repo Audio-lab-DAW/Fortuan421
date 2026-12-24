@@ -167,6 +167,14 @@ inline void stSig(const JValue& v, std::string& o, bool skip = false) {
             o += '}'; break;
     }
 }
+// a text of an instrument that a playing one takes as a live value too (Instrument::liveText); "ppk" only names the pattern
+inline bool instTextLive(const std::string& preset, const std::string& key) { return preset == "psyb" && (key == "pat" || key == "poc" || key == "ppk"); }
+// an instrument's entry without what reaches the playing one as live values
+inline void instCfgSig(const JValue& v, std::string& o) {
+    const std::string preset = v["preset"].str(); JValue c = v;
+    c.o.erase(std::remove_if(c.o.begin(), c.o.end(), [&](const std::pair<std::string, JValue>& kv) { return kv.second.t == JValue::String && instTextLive(preset, kv.first); }), c.o.end());
+    stSig(c, o, true);
+}
 // one device: its entry whole except its knobs' numbers (p). A plug-in: "" (its own instance goes on by itself, plug/vst3_nodes.cpp)
 inline std::string sceneDevSig(const JValue& d) {
     if (d["type"].str() == "vst3") return "";
@@ -353,7 +361,7 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
             // task SM: what a playing graph needs to hand this track's instrument over (see BusNode::instSig)
             if (ko && opt.keep->same[nodeAt] && ko->inst) b.instSig = ko->instSig;
             else if (preset == "vst3") b.instSig = "V";   // the plug-in itself says whether it is the same one (Instrument::shared)
-            else { b.instSig = "I"; stSig(n["inst"], b.instSig, true); b.instSig += "|m"; stSig(n["npmpe"], b.instSig); }
+            else { b.instSig = "I"; instCfgSig(n["inst"], b.instSig); b.instSig += "|m"; stSig(n["npmpe"], b.instSig); }
             if (ko && ko->inst && preset != "vst3" && ko->instSig == b.instSig && (opt.keep->live || (!koDirty && sceneEq(ko->instCfg(), n["inst"])))) { b.instKept = true; b.lanesKept = opt.keep->clips[nodeAt] != 0; }
             auto makeInst = [&](bool kept) -> std::unique_ptr<inst::Instrument> { if (kept) return std::unique_ptr<inst::Instrument>(new KeptInstrument(ko->instLat, ko->inst->wantsInput())); return inst::makeInstrument(preset); };
             std::string pe;
@@ -540,6 +548,7 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
             char js[240]; snprintf(js, sizeof js, "{\"gain\":%.9g,\"width\":%.9g,\"phl\":%s,\"phr\":%s,\"bmf\":%.9g}", n["trim"].num(0), n["width"].num(100), ph ? "true" : "false", ph ? "true" : "false", n["bmono"].num(0));
             if (!putUtil(*b.chain, js, "@trim", b.made)) return false;
         }
+        for (size_t k = 0; k < b.chain->size(); k++) if (b.chain->slot(k).type == "stage") b.staged = true;   // the Stage's room: placed, so its pan rests
         g.nodes.push_back(std::move(b));
     }
     const JValue& ins = s["inputs"];
@@ -550,6 +559,7 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
             if (bc.from < 0 && opt.lenient) continue;
             if (bc.from < 0) { err = "input from an unknown node " + c["from"].str(); return false; }
             if (c["send"].t == JValue::Number) { bc.send = true; bc.level = (float)c["send"].n; }
+            if (c["sp"].t == JValue::Bool && c["sp"].b) { bc.send = true; bc.stage = true; bc.level = 0; }   // the Stage's room: the source's 'stage' device gives the level
             if (bc.send && c["pre"].t == JValue::Bool && c["pre"].b) bc.pre = true;   // task NB 1.24: a pre-fader send
             if (c["dev"].t == JValue::String && !c["dev"].s.empty()) bc.auxDev = c["dev"].s;   // task NB 0.84: that device's second output
             else if (c["dev"].t == JValue::Number) { const double d = c["dev"].num(0); bc.auxDev = std::floor(d) == d && std::fabs(d) < 9e15 ? std::to_string((long long)d) : std::to_string(d); }

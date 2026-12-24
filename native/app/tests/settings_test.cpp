@@ -1177,8 +1177,8 @@ void testWindows(const std::string& out) {
   bool conflict = false;
   for (auto& k : rows) conflict |= k.conflict;
   check(!conflict, "Keys: no conflicts");
-  auto th = keyRows(r.fr().cmds, "theme");
-  check(std::any_of(th.begin(), th.end(), [](auto& k) { return k.id == "view.themeNext" && !k.keys.empty(); }), "Keys: search 'theme' finds Next theme");
+  auto th = keyRows(r.fr().cmds, "crossfade");
+  check(std::any_of(th.begin(), th.end(), [](auto& k) { return k.id == "clip.fade" && !k.keys.empty(); }), "Keys: search 'crossfade' finds Create fade or crossfade");
   check(r.fr().cmds.find("help.shortcuts") && r.fr().cmds.find("view.cpu") && r.fr().cmds.find("help.whatsNew"), "Commands: the three windows are in the Registry");
   check(!r.fr().cmds.search("what is new").empty() && r.fr().cmds.search("what is new")[0].cmd->id == "help.whatsNew", "Palette: finds What is new");
 
@@ -1222,7 +1222,7 @@ void testWindows(const std::string& out) {
 
   r.fr().cmds.run("help.shortcuts");
   check(r.layers() == 1 && r.findAny("Keyboard shortcuts") != nullptr, "Keys: window opens");
-  check(r.findAny("Next theme") != nullptr, "Keys: lists Next theme");
+  check(r.findAny(r.fr().cmds.find("clip.fade")->title) != nullptr, "Keys: lists Create fade or crossfade");
   double msKeys = r.shot("keys");
   r.closeAll();
 

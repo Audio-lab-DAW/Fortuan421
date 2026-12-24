@@ -126,6 +126,32 @@ void picIcon(SkCanvas* c, Ic ic, float cx, float cy, SkColor ink) {
       c->drawPath(p, s);
       c->drawLine(P(7, 10.6f), P(7, 13), s);
       break;
+    case Ic::Mirror:  // two shapes on both sides of a level line
+      for (int i = 0; i < 5; ++i) c->drawLine(P(0.8f + i * 2.8f, 7), P(2.2f + i * 2.8f, 7), s);
+      p.moveTo(P(2.5f, 4.6f)); p.lineTo(P(11.5f, 4.6f)); p.lineTo(P(11.5f, 0.9f)); p.close();
+      c->drawPath(p, f);
+      { SkPath q; q.moveTo(P(2.5f, 9.4f)); q.lineTo(P(11.5f, 9.4f)); q.lineTo(P(11.5f, 13.1f)); q.close(); c->drawPath(q, s); }
+      break;
+    case Ic::Reverse:  // the same on both sides of an upright one
+      for (int i = 0; i < 5; ++i) c->drawLine(P(7, 0.8f + i * 2.8f), P(7, 2.2f + i * 2.8f), s);
+      p.moveTo(P(4.6f, 2.5f)); p.lineTo(P(4.6f, 11.5f)); p.lineTo(P(0.9f, 11.5f)); p.close();
+      c->drawPath(p, f);
+      { SkPath q; q.moveTo(P(9.4f, 2.5f)); q.lineTo(P(9.4f, 11.5f)); q.lineTo(P(13.1f, 11.5f)); q.close(); c->drawPath(q, s); }
+      break;
+    case Ic::Legato:  // notes that touch, under a slur
+      p.moveTo(P(1.5f, 5)); p.cubicTo(P(3.5f, 1), P(10.5f, 1), P(12.5f, 5));
+      c->drawPath(p, s);
+      c->drawRect(SkRect::MakeXYWH(L + 1, T + 8, 5.6f, 3.6f), f);
+      c->drawRect(SkRect::MakeXYWH(L + 7.4f, T + 8, 5.6f, 3.6f), f);
+      break;
+    case Ic::Longer:  // a long bar over a short one
+      c->drawRect(SkRect::MakeXYWH(L + 1, T + 2.6f, 5.5f, 3.2f), fillP(withAlpha(ink, 0.45f)));
+      c->drawRect(SkRect::MakeXYWH(L + 1, T + 8.2f, 12, 3.2f), f);
+      break;
+    case Ic::Shorter:
+      c->drawRect(SkRect::MakeXYWH(L + 1, T + 2.6f, 12, 3.2f), fillP(withAlpha(ink, 0.45f)));
+      c->drawRect(SkRect::MakeXYWH(L + 1, T + 8.2f, 5.5f, 3.2f), f);
+      break;
     case Ic::Note:
       c->drawOval(SkRect::MakeXYWH(L + 1.5f, T + 8.6f, 5, 3.8f), f);
       c->drawOval(SkRect::MakeXYWH(L + 7.5f, T + 7.4f, 5, 3.8f), f);

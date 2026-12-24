@@ -14,6 +14,7 @@
 #include "arrange/takes.h"
 #include "pianoroll/note_bars.h"
 #include "pianoroll/piano_roll.h"
+#include "pianoroll/select_box.h"
 #include "yoga/Yoga.h"
 
 namespace fn::ui {
@@ -170,6 +171,7 @@ void PianoRoll::coverClip(std::vector<SkRRect>& out) const {
     put(SkRect::MakeXYWH(c.left(), c.top(), PrCanvas::KEYW * s, c.height()));
     if (const SkRect b = fCanvas->velBtn(); !b.isEmpty()) put(SkRect::MakeXYWH(c.left() + b.left() * s, c.top() + b.top() * s, b.width() * s, b.height() * s));
   }
+  if (const SkRect b = fSelBar->barRect(); !b.isEmpty()) put(b);
   put(fBar->winRect());
 }
 
@@ -257,6 +259,7 @@ void PianoRoll::place() {
   fPicCut = cut;
   fPicZoom = k;
   setAbs(fCanvas, cL - L, top, cW, chH);
+  setAbs(fSelBar, cL - L, top, cW, chH);
   setAbs(fSteps, cL - L, top, cW, chH);
   setAbs(fBar, bx - L, top + chH, barW, kClipBar);
   placeTrackBoxes(cL + ar.left() + dx);

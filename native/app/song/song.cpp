@@ -251,6 +251,7 @@ bool Song::openValue(const Value& v, const std::string& nm) {
   name = nm;
   fStore.load(songView(v));  // rebuilds (the store's listener)
   fSavedSeq = fStore.seq();
+  fSavedRoot = fStore.root();
   fViewDirty = false;
   openPlugs(false);
   return true;
@@ -358,6 +359,7 @@ bool Song::save(const std::string& to, std::string& err) {
   if (beforeSave) beforeSave(p);
   if (!fm::pf::save(p, value(), fFile.view, old, info, fPieces, err)) return false;
   fSavedSeq = fStore.seq();
+  fSavedRoot = fStore.root();
   fViewDirty = false;
   if (p != path || !fNewParts.empty() || again) {
     fNewParts.clear();  // now the .421 is the song's file (raw copies on the next save come from it)
@@ -1075,7 +1077,7 @@ void peaksFrom(const std::vector<float>& L, const std::vector<float>& R, double 
   }
 }
 
-int Song::writeAudio(const std::string& dir, std::string& err) {
+int Song::writeAudio(const std::string& dir, std::string& err, const std::function<bool(const std::string& id)>& want) {
   // task NGP2: the first folder is the song's audio folder for good (the engine's scene and new audio use it); a later
   // call with another folder (an analysis) decodes what is missing there and keeps whole paths
   const bool own = fAudioDir.empty() || fAudioDir == dir;
@@ -1088,6 +1090,7 @@ int Song::writeAudio(const std::string& dir, std::string& err) {
   int n = 0;
   for (auto& [id, a] : audio) {
     if (fWav.count(id)) { ++n; continue; }
+    if (want && !want(id)) continue;
     std::string bytes, e;
     if (!z.get(a.part, (size_t)2 << 30, bytes, e)) { err = e; continue; }
     std::vector<float> L, R;
@@ -1207,6 +1210,7 @@ std::string Song::clipScene(int ti, int ci, double sr, const std::string& audioD
   Value s = fm::objWith(S, fm::key("tracks"), fm::makeArr({t}));
   s = fm::objWith(s, fm::key("mfx"), fm::makeArr({}));
   s = fm::objWith(s, fm::key("master"), Value::num(1));
+  s = fm::objWithout(s, fm::key("space"));  // a clip on its own is not in the Stage's room
   return fm::json::toText(sceneFrom(s, sr, audioDir));
 }
 
@@ -1255,6 +1259,7 @@ std::string Song::sceneJsonPart(double sr, const std::string& audioDir, const Bo
     out.push_back(t);
   }
   S = fm::objWith(fm::objWithout(S, fm::key("mfx")), fm::key("tracks"), fm::makeArr(std::move(out)));
+  S = fm::objWithout(S, fm::key("space"));  // without the Stage's room: the part is placed in it when it plays in the song again
   if (const fm::ObjRep* o = S.get("pauto").obj()) {  // volume, pan and send lanes of a raw part do not play
     Value A = S.get("pauto");
     if (!P.fx || !P.level) for (uint32_t k = 0; k < o->size(); ++k)

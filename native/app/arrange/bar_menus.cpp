@@ -246,7 +246,7 @@ void ArrangeScreen::logoMenu(View* at) {
   addCmd(v, "Quick export: stems", "file.quickStems");
   addCmd(v, "Export settings…", "settings.export");
   v.push_back(line());
-  addCmd(v, "MIDI learn", "ctl.learn", "⌘L");
+  addCmd(v, "MIDI learn", "ctl.learn", "⌘M");
   addCmd(v, "Controllers…", "ctl.mappings");
   addCmd(v, "Kick and bass lab…", "ni.kickBass");
   addCmd(v, "Level journey…", "ni.levelJourney");

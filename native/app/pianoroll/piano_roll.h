@@ -20,6 +20,7 @@
 #include "pianoroll/extras.h"
 #include "pianoroll/feel.h"
 #include "pianoroll/note_ops.h"
+#include "pianoroll/pick_notes.h"
 #include "pianoroll/quant_edit.h"
 #include "pianoroll/sing.h"
 
@@ -31,6 +32,7 @@ class PrCanvas;
 class NoteBar;
 class NoteBoxes;
 class NoteField;
+class SelectBar;
 class StepGrid;
 
 class PianoRoll : public View {
@@ -132,10 +134,12 @@ class PianoRoll : public View {
   void nudgeFine(int dir) { nudgeNotes(pr::Nudge::Move, dir, true); }
   void nudgeNotes(pr::Nudge how, int dir, bool fine);
   double fineStep() const;              // beats
-  void noteFx(pr::Fx how);              // the Shape menu and the notes menu
+  void noteFx(pr::Fx how, bool say = true);  // the Shape menu, the notes menu, the bar over the selection box (says nothing: it is seen)
   void quantizeTo(int g, char mod);     // right away to this grid, the window's grid stays
   void quantizeEnds() { noteFx(pr::Fx::Ends); }
   void selectSamePitch();
+  void pickNotes(pr::PickBy by, double v = -1);  // select_box.cpp: a new selection by a rule
+  std::vector<MenuItem> pickItems();
   void setSnap(double beats);
   // sounds `ps` until the next hear() or hearOff(); silent when "note sound" is off, unless `always`
   void hear(const std::vector<int>& ps, float vel, bool always = false);
@@ -143,7 +147,8 @@ class PianoRoll : public View {
   std::vector<MenuItem> snapItems();
   std::vector<MenuItem> stampItems();
   std::vector<MenuItem> nudgeItems();
-  void openQuantize();
+  void openQuantize();                       // the Quantize window; again closes it
+  void openQuantSheet(const SkRect& by);     // its short version under an arrow (`by`, window points); again closes it
   // ---- bottom left (wave_ghost.cpp): how velocity is shown, and the sound of the clip drawn with the notes
   std::vector<MenuItem> viewItems();
   std::vector<MenuItem> waveItems();
@@ -353,6 +358,7 @@ class PianoRoll : public View {
   // ---- the keys and the boxes (note_bars.h: note_bars.cpp, note_boxes.cpp)
   static constexpr float kClipBar = 34;      // the bar that is the open clip's foot
   NoteBar* bar() const { return fBar; }
+  SelectBar* selectBar() const { return fSelBar; }  // over the selection box (select_box.h)
   NoteBoxes* boxes() const;                  // the window's column, or the ones inside the track
   ScrollView* side() const { return fSide; }
   NoteBoxes* numbers() const { return fNumbers; }  // the SELECTED box on its own (More), null or a closed layer's
@@ -406,12 +412,14 @@ class PianoRoll : public View {
   bool fFilled = false, fDragged = false;
   SkSize fRoom{0, 0};
   float fHeadH = 0;
-  View* fQWin = nullptr;
+  View* fQWin = nullptr;       // the Quantize window or its short version
+  bool fQShort = false;
   View *fChordsWin = nullptr, *fFollowWin = nullptr;
   void buildBar();
   void startFold();
   void placeTrackBoxes(float keysLeft);
   NoteBar* fBar = nullptr;
+  SelectBar* fSelBar = nullptr;
   ScrollView* fSide = nullptr;               // the window's column of boxes
   NoteBoxes *fBoxes = nullptr, *fTrackBoxes = nullptr, *fNumbers = nullptr;
   bool fBarBusy = false;
@@ -509,6 +517,18 @@ class PrCanvas : public View {
   float maxRow() const { return fR->inClip ? 200.f : 40.f; }
   SkRect noteRect(const pr::Note& n) const;
   int noteAt(SkPoint p) const;      // topmost note under p, -1 = none
+  // ---- the box around two or more selected notes (select_box.cpp)
+  enum Hand { HLeft = 1, HRight = 2, HTop = 4, HBottom = 8 };
+  SkRect boxRect() const;           // empty = no box
+  SkRect barAnchor() const;         // the part of it in sight, for its bar; empty while something is dragged
+  std::vector<std::pair<int, SkPoint>> handles() const;  // the sides a handle moves, its middle
+  int handleAt(SkPoint p) const;    // 0 = none
+  bool scrollView(const ScrollEvent& e, SkPoint p);      // the wheel as everywhere: scroll and zoom
+  void endNudge();                  // the wheel's nudge becomes its undo step now
+  void dropNudge() { fNudging = false; }
+  void written(const char* label);
+  void wake(double now) override;
+  void oldSelection() { fFresh = false; }
   int pressedKey = -1;
   bool needFit = false;             // fit on the next paint (the size is known only after layout)
   std::string emptyHint;  // the line an editor without notes shows now
@@ -535,6 +555,16 @@ class PrCanvas : public View {
   SkRect waveBtn() const;           // the wave ghost's button (empty in the clip)
 
  private:
+  void drawBox(SkCanvas* c, const Ctx& x, bool bright);
+  void stretchTo(SkPoint p, bool free);
+  void stretchUp();
+  bool wheelNudge(const ScrollEvent& e, SkPoint p);
+  int fHand = 0;
+  bool fFresh = false;              // the selected notes were just drawn: no box around a new chord
+  bool fNudging = false;
+  double fNudgeAt = 0, fScrolledAt = 0;
+  SkPoint fNudgePt{0, 0};
+  float fNudgeRest = 0;
   void drawKeys(SkCanvas* c, const Ctx& x, float gb);
   struct NoteInk { SkColor body, edge, lamp, text, onLamp, mute; };
   NoteInk noteInk(const Theme& th, bool bright) const;  // bright: a clip body that reads as light
@@ -604,7 +634,7 @@ class PrCanvas : public View {
   std::vector<int> fFoldP;
   std::array<int, 128> fFoldRow{};
   PianoRoll* fR;
-  enum class G { None, LaneH, DockH, Cc, Press, Slide, Move, ResizeR, ResizeL, Box, Paint, Erase, Vel, VelLane, Pan, Key, KeyZoom, Slice, Zoom, Listen, Mute, Over, OverL, OverR, BraceL, BraceR, Line, Ribbon } fG = G::None;
+  enum class G { None, LaneH, DockH, Cc, Press, Slide, Move, ResizeR, ResizeL, Box, Paint, Erase, Vel, VelLane, Pan, Key, KeyZoom, Slice, Zoom, Listen, Mute, Over, OverL, OverR, BraceL, BraceR, Line, Ribbon, Stretch } fG = G::None;
   SkPoint fP0{0, 0};
   double fB0 = 0;
   int fPitch0 = 0, fIdx = -1, fLastPitch = -1;
@@ -688,5 +718,6 @@ class ArrChordRow : public View {
 
 // the Quantize panel (a non-modal layer); returns the layer
 View* openQuantizeWindow(PianoRoll* r, const SkRect& by);
+View* openQuantizeSheet(PianoRoll* r, const SkRect& by);  // the short version, under `by`
 
 }  // namespace fn::ui

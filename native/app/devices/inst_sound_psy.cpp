@@ -22,6 +22,7 @@ PsyNote psy(const Vals& v, const std::string& filter, int pitch, double bpm) {
   s.setTempo(bpm);
   s.prepare(o.sr);
   for (auto& [k, x] : v) s.set(k, x);
+  s.set("pon", 0);  // one note, not the roll
   if (!filter.empty()) s.setText("ft", filter);
   s.prepare(o.sr);  // the knobs that glide start at their values
   o.step = 60 / bpm / 4;

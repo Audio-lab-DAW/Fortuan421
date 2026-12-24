@@ -97,7 +97,7 @@ void installRecComputer(AppCore& app, Reg& C) {
     files::FileServices& F = ap->fileServices();
     if (F.recording()) { F.toggleRecord(); return; }
     if (recComputerStart(*ap))
-      ap->ui().notify("Recording what the computer plays (the song is quiet meanwhile). Run it again, or press R, to stop.", 2);
+      ap->ui().notify("Recording what the computer plays (the song is quiet meanwhile). Run it again, or press F9, to stop.", 2);
   }, [ap] { return ap->fileServices().recording() && !ap->fileServices().recInput.empty(); });
 }
 

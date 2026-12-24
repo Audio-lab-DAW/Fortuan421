@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <vector>
 
 #include "arrange/loudness.h"
 #include "core/safe_text.h"
@@ -11,13 +12,37 @@
 #include "core/ui/widgets.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkFont.h"
+#include "include/core/SkPath.h"
 #include "mixer/mixer.h"
 #include "yoga/Yoga.h"
 
 namespace fn::ui::strip {
 
 inline constexpr SkColor kWellBlack = 0xff0a0b0e;
+// the Console (Ilja's pick of 23 Dec 2026): slate ground, rows a step lighter, wells nearly black with a thin line
+inline constexpr SkColor kSlate = 0xff15171b, kSlateLine = 0xff292d36, kRow = 0xff22252d, kWell = 0xff0b0c10, kWellLine = 0xff262a32;
+inline constexpr SkColor kKeyInk = 0xff0b0c0f, kSelLamp = 0xfff5c84c, kMasterKey = 0xffa9adb8;
+inline constexpr float kKeyH = 20, kTileH = 16, kTileStep = 18;  // a name key; an effect tile and the step from one to the next
 
+// A box with round corners made of straight pieces. A name key is bright on a dark ground and a redraw of a part of the
+// channel (a lamp near it, a level) can cut through its corner: Skia then draws the cut curve of a round rect a little
+// differently (up to 16 of 255 on the corner's pixels), so the part would not equal a full redraw. Straight pieces are cut
+// exactly. Twelve pieces a corner: within 0.02 points of the circle at this size.
+inline SkPath roundBox(const SkRect& r, float rad) {
+  SkPath p;
+  rad = std::min({rad, r.width() / 2, r.height() / 2});
+  constexpr int n = 12;
+  const SkPoint mid[4] = {{r.right() - rad, r.top() + rad}, {r.right() - rad, r.bottom() - rad}, {r.left() + rad, r.bottom() - rad}, {r.left() + rad, r.top() + rad}};
+  for (int k = 0; k < 4; ++k)
+    for (int i = 0; i <= n; ++i) {
+      const float a = (float)((k - 1) * 1.5707963267948966 + i * 1.5707963267948966 / n);
+      const SkPoint q{mid[k].x() + rad * std::cos(a), mid[k].y() + rad * std::sin(a)};
+      if (k == 0 && i == 0) p.moveTo(q);
+      else p.lineTo(q);
+    }
+  p.close();
+  return p;
+}
 inline SkPaint fillP(SkColor c) { SkPaint p; p.setColor(c); p.setAntiAlias(true); return p; }
 inline SkPaint strokeP(SkColor c, float w = 1) { SkPaint p; p.setColor(c); p.setStroke(true); p.setStrokeWidth(w); p.setAntiAlias(true); return p; }
 
@@ -77,6 +102,38 @@ inline std::string peakText(float v) {  // "+1.2", "-6.0", or a dash before anyt
   std::snprintf(b, sizeof b, "%+.1f", 20 * std::log10(v));
   return b[0] == '+' && v <= 1 ? b + 1 : b;
 }
+// the return tracks a strip sends to, in song order
+inline std::vector<int> returnsFor(song::Song* S, int track) {
+  std::vector<int> o;
+  if (!S) return o;
+  for (size_t i = 0; i < S->tracks.size(); ++i)
+    if (S->tracks[i].kind == "return" && (int)i != track) o.push_back((int)i);
+  return o;
+}
+inline double sendLevel(const song::Track& t, const std::string& ret) {
+  for (auto& [k, v] : t.sends) if (k == ret) return v;
+  return 0;
+}
+inline bool sendPre(const song::Track& t, const std::string& ret) {
+  return std::find(t.sendPre.begin(), t.sendPre.end(), ret) != t.sendPre.end();
+}
+// a small filled triangle (drop-down / fold marks; the UI font has no ▾)
+inline void tri(SkCanvas* c, float cx, float cy, float s, bool down, SkColor col) {
+  SkPath p;
+  if (down) { p.moveTo(cx - s, cy - s * 0.55f); p.lineTo(cx + s, cy - s * 0.55f); p.lineTo(cx, cy + s * 0.65f); }
+  else { p.moveTo(cx - s * 0.55f, cy - s); p.lineTo(cx + s * 0.65f, cy); p.lineTo(cx - s * 0.55f, cy + s); }
+  p.close();
+  c->drawPath(p, fillP(col));
+}
+// row i of the effect tiles (row 0 is the instrument when the track has one)
+inline SkRect wellRow(const SkRect& a, int i) { return SkRect::MakeXYWH(a.left(), a.top() + i * kTileStep, a.width(), kTileH); }
+
+// One effect tile of the Console (console.cpp): a row a step lighter than the slate, the power dot, the short name and,
+// from 62 points wide, the small picture of its kind. The channels and the Add effect window draw it with this, so an
+// effect looks the same where it is picked and where it sits (Ilja, 24 Dec 2026). lit = the pointer is on it.
+void fxTile(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& type, bool on, bool lit = false);
+inline constexpr float kTileW = 80;  // a tile's width in a channel of the standard width (84)
+
 // a level (linear) as a height of the meters: -60 dB at the bottom, +6 dB at the top
 inline float levelPos(float v) { return v <= 1e-6f ? 0 : std::clamp((20 * std::log10(v) + 60) / 66, 0.f, 1.f); }
 

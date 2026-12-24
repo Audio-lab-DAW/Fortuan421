@@ -19,6 +19,14 @@ bool saveTrack(const song::Song& s, int track, const std::string& file, std::str
 // the preset's tracks with new ids, their samples added to `into`; sends go to the returns of the same name
 std::vector<fm::Value> loadTracks(song::Song& into, const std::string& file, const std::string& tempDir, std::string& err);
 
+// tracks of another song with their clips, devices and automation, new ids, their samples added to `into`.
+// only = their ids (a group brings its tracks), none = every track. Audio that is not warped keeps its length in seconds
+// when the two songs differ in tempo.
+std::vector<fm::Value> loadSongTracks(song::Song& into, const std::string& file, const std::vector<std::string>& only, const std::string& tempDir, std::string& err);
+// those tracks into the open song before track `at` (-1 = under the selected track; returns go to the other returns);
+// one undo step. How many tracks came, 0 + err = none
+int addFromSong(AppCore& app, const std::string& file, const std::vector<std::string>& only, int at, std::string& err);
+
 // the preset's tracks into the open song, under the selected track; one undo step
 void add(AppCore& app, const std::string& file);
 

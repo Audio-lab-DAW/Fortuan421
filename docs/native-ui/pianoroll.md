@@ -270,3 +270,32 @@ bars, the second bar row and Fold.
   TOOLS; Fold from the corner over the keys to the key; the Quantize window's button to the arrow on Quantize; the
   velocity lane's button to the lane's name. In a clip Ghosts is Shift-click on another clip, and Link is always on.
 - Test: `tests/note_bars_checks.h`.
+
+## The selection box (stage 2 of the new note editor, 24 Dec 2026)
+Ilja's picks of 23 Dec 2026 (S1 without the numbers under the box, H3 as "nudge it without it snapping", I7, I8).
+- `pianoroll/select_box.{h,cpp}`: the box (`PrCanvas::boxRect`, `handles`, `stretchTo`), its bar (`SelectBar`) and the wheel's nudge.
+  `pianoroll/pick_notes.{h,cpp}`: the rules, without any UI.
+- The box stands around two or more selected notes with Select, Hand, Draw and Paint. No box around notes just drawn (`fFresh`),
+  until they are picked again. Handles are taken before notes. Where a side is out of sight it has no handle, notes on one pitch
+  have only the two sides.
+- Sides stretch in time: the whole grid steps the notes span go to another whole number of steps, so notes on the grid land on it
+  at twice or half the time. What spans no whole step gets its edge on a grid line. Shift (or Snap off) = free. Top and bottom
+  spread the pitches in whole rows (of the folded rows when folded); with Scale lock they stay in the key, Shift = not. Always
+  worked out from the notes at the press; one undo step on release, the song is not written before.
+- `SelectBar` is a layer as big as the canvas that lets the pointer through beside its bar. The bar is laid out once per host and
+  follows the box through `scrollOff`, set in `paint()`: no layout while scrolling or dragging. It is away during a drag. Over the
+  box, under it when there is no room, else at the top of the notes; in a clip never above the clip.
+- In the window: Quantize with its arrow, Strength, Mirror, Reverse, Legato, Twice as long, Half as long, More. In a clip only from
+  Mirror on: Quantize, its arrow and Strength are in the clip's own bar. Its keys take no keyboard focus.
+- Pick notes (More, and the Select tool's right-click): top, lowest, every second (a chord counts as one), louder than, off-beats
+  (the signature's beats), same pitch. Among the selected notes, among all when fewer than two are selected; Same pitch takes
+  every note of the clip on the selected pitches.
+- The arrow of both Quantize keys opens `QuantizeSheet` (quantize_window.cpp): the picture, Starts (= Strength), Ends, Humanize, Keep
+  strum, Back to played. Its Window key turns it into the Quantize window, which Shift+Q and the menus still open directly. Both
+  are `quantizeWindow()`, only one is open at a time.
+- The wheel over a selected note nudges the selection by the fine step (Nudge menu), up = later, Shift = one grid step; a trackpad
+  adds up its small moves. Anywhere else it scrolls. A nudge goes on for 0.4 s when the note slides from under the pointer, and a
+  scroll under way does not become a nudge. Heard while it turns (`commitLive`), one undo step 0.4 s after the last turn or at the
+  next press, key or edit (`endNudge`). The time is the steady clock, not the window's, which stands still while nothing is drawn.
+- Moved: the arrow on Quantize opened the whole Quantize window, now the short version with the window one click further.
+- Test: `tests/note_select_checks.h` (alone: `fortuan_native_pianoroll_test --only select`).

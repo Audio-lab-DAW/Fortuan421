@@ -34,6 +34,7 @@ namespace bench { class B1Runner; }
 namespace smp { class SamplesFeature; }
 namespace rest { class AutoFreeze; }
 namespace plug { class PicKeeper; }
+namespace places { struct Drag; class FilesPage; class Scanner; }
 class SoundPage;
 namespace clipfx { class ClipFx; class ClipDock; }
 
@@ -121,6 +122,18 @@ class AppCore {
   Comfort& comfort() { return *fComfort; }
   void showBrowserTab(int tab);  // dev::BrowserDrawer::Tab; the shown one again closes it
   void browserSounds();
+  // the Browser's Files tab (core/app_places.cpp): the computer's folders, songs that fold open into their tracks
+  struct Places;
+  std::shared_ptr<Places> fPlaces;
+  void browserFiles();
+  void dropBrowserFiles();
+  void placesPump();
+  void placesDrag(const places::Drag& d, int phase, SkPoint win);  // 1 it moves, 2 let go, 3 given up
+  void soundDrag(const std::string& path, const std::string& name, int phase, SkPoint win);  // a sample out of the Samples tab or a list
+  places::FilesPage* filesPage() const;
+  places::Scanner* placesScanner() const;
+  bool placeSound(const std::string& path, int track, double beat, bool livePage);  // a clip on that track (not an audio track: on a new one under it)
+  bool placeTracks(const std::string& song, const std::vector<std::string>& ids, int at);  // tracks of another song in front of track `at` (-1 = under the selected one)
   void showDevices(bool on);  // the devices dock under the arrangement (Shift+D)
   void showArrangement(bool on);
   bool openSong(const std::string& path);   // false: not a song, or it could not be read (said in a notification)
@@ -277,6 +290,7 @@ class AppCore {
   WindowTop fTop;
   float fTopH = 0, fTopZoom = 0;
   ui::View *fTopMenu = nullptr, *fTopButtons = nullptr;
+  ui::View* fOver = nullptr;       // the Mixer's place over the whole frame, the window's last view
   ui::View* fArrBottom = nullptr;  // task WLP: the arrangement's transport bar + Map (under the dock)
   int fDevTrack = -1;
   void feedNotes();

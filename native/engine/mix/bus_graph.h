@@ -78,7 +78,8 @@ struct AClip { long at = 0, off = 0, len = 0; float gain = 1; std::shared_ptr<co
 inline void gainGlide(float a, float b, const float* in, float* out, int n) { for (int i = 0; i < n; i++) out[i] = in[i] * (a + (b - a) * (float)(i + 1) / n); }
 
 struct BusConn { int from = -1; bool send = false; float level = 1; mutable float levelNow = -1.f; int aux = -1; std::string auxDev; bool pre = false;
-    int late = 0; mutable DelayRing dl; };   // late: the frames this connection waits (delay compensation, planDelays())
+    int late = 0; mutable DelayRing dl;      // late: the frames this connection waits (delay compensation, planDelays())
+    bool stage = false; };                   // the Stage's room: a send whose level the source's 'stage' device gives (BusGraph::stageLevel)
 // task NB 1.24: pre = a send taken before the fader (the source's preL/preR)   // task NB 0.84: aux >= 0: the source's second output aux[aux] (a device's, by its page fx id auxDev), not its pan   // a node's pan, directly or through a send gain
 // task NB send lanes (alengine 0.45): a send's level changed by the page or a lane glides over one quantum (levelNow: the level the
 // last quantum ended on, -1 before the first), so a throw or a drawn step never clicks
@@ -110,6 +111,7 @@ struct BusNode {
     struct KeyLine { int late = 0; DelayRing dl; std::vector<float> L, R; };
     std::vector<KeyLine> keyLines;
     float vol = 1, pan = 0;
+    bool staged = false;                     // the Stage's room: its chain ends with a 'stage' device (scene_load.h), so its pan is not used
     // task NB, live knobs: the values the last quantum played; a change (the 'params' command) glides over one quantum
     float volNow = 1, panNow = 0;
     std::vector<int> fxMap;                  // the scene's fx index -> this chain's slot (-1: left out)
@@ -144,7 +146,7 @@ struct BusNode {
     struct NpLv { std::unique_ptr<inst::Instrument> inst; int ch = -1, pitch = -1; bool held = false, sync = true; float g = 1.f, gT = 1.f;
         long quiet = 1L << 30; uint64_t age = 0; std::vector<float> L, R; };
     std::vector<NpLv> npLv; int npLvTick = 0; uint64_t npAge = 0; int8_t npMainP[16] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
-    static void npLvSync(BusNode& n, NpLv& x) { for (const inst::ParamInfo& pi : n.inst->params()) { const double a = n.inst->get(pi.key); if (x.inst->get(pi.key) != a) x.inst->set(pi.key, a); } x.inst->setOutDb(n.inst->outDb()); x.sync = false; }
+    static void npLvSync(BusNode& n, NpLv& x) { for (const inst::ParamInfo& pi : n.inst->params()) { const double a = n.inst->get(pi.key); if (x.inst->get(pi.key) != a) x.inst->set(pi.key, a); } x.inst->follow(*n.inst); x.inst->setOutDb(n.inst->outDb()); x.sync = false; }
     // true when a new key is held (the engine's held count goes up; not when the channel's key is replaced)
     bool npOn(int ch, int p, double v, int Q, double srr) {
         ch &= 15; bool was = npOff(ch, Q);
@@ -334,7 +336,7 @@ struct BusNode {
     void fxCtlEnd(int bits) { if (!inst) return; if (bits & 1) inst->ctl(4, 0, 0); if (bits & 2) inst->ctl(1, 1, 0); if (bits & 4) inst->ctl(3, 0, 0); }
     // a start or jump to a frame: the notes before it run through the devices unheard, in steps of a quarter second, from
     // the start of the longest note still held there (and as far back as a device remembers), at most 64 s
-    template <class T> void noteFxWarm(const RenderContext& ctx, double sr, long frame, T&& tempoAt) {   // tempoAt(f): ctx has the song's tempo at frame f
+    template <class T> void noteFxWarm(const RenderContext& ctx, double sr, long frame, T&& tempoAt, int Q, bool rolling) {   // tempoAt(f): ctx has the song's tempo at frame f
         if (!noteBus) return;
         noteFxReset();
         midi::NoteFx::Ctx c; c.sr = sr; c.rolling = true; c.bpf = std::max(1.0, (double)ctx.lineBpm()) / (60.0 * sr);
@@ -344,12 +346,16 @@ struct BusNode {
         for (size_t i = 0; i < e1; i++) if (notes[i].on == 1 && notes[i].frame >= limit && notes[i].frame + notes[i].len > frame) { from = std::min(from, notes[i].frame); break; }
         size_t i = 0; while (i < e1 && notes[i].frame < from) i++;
         const long step = (long)(sr / 4);
+        const bool chase = rolling && inst && !instByp && inst->chases(); double hv[128] = {}; long he[128] = {};   // the notes the devices hold on the instrument there (Instrument::chases)
         for (long f = from; f < frame; f += step) {
             tempoAt((size_t)f); c.bpf = std::max(1.0, (double)ctx.bpm) / (60.0 * sr);
             c.Q = std::min(step, frame - f); c.beat = (double)ctx.beat0 + (double)f * c.bpf;
             for (; i < e1 && notes[i].frame < f + c.Q; i++) { const NoteEv& e = notes[i]; if (e.on != 2) push(e.frame - f, e.pitch, e.vel, e.len, e.on == 1); }
-            noteFxThrough(c);
+            const midi::NoteList& o = noteFxThrough(c);
+            if (chase) for (int k = 0; k < o.n; k++) { const midi::NoteEvt& e = o.e[k]; if (e.ctl || e.p < 0 || e.p > 127) continue;
+                hv[e.p] = e.on ? e.v : 0; he[e.p] = e.on && e.len > 0 ? f + e.at + e.len : 0; }
         }
+        if (chase) for (int p = 0; p < 128; p++) if (hv[p] > 0 && (!he[p] || he[p] > frame)) rawOn(0, p, hv[p], he[p] ? he[p] - frame : -1, Q, sr);
     }
     void push(long off, int pitch, double vel, long len, bool on) { midi::NoteEvt e; e.at = off; e.p = pitch; e.v = vel; e.len = len; e.on = on; noteBus->in.add(e); }
     void nOn(int off, int pitch, double vel, long len, int Q, double sr) { if (noteBus) push(off, pitch, vel, len, true); else rawOn(off, pitch, vel, len, Q, sr); }
@@ -708,14 +714,17 @@ struct BusGraph {
     // task NB, live notes: the delay lines are skipped while only live notes play; what they held is old, so it goes
     void clearDelays() { eachLine([](DelayRing& r, int) { r.clear(); }); }
     // loopEnd: the loop wraps there (-1: any other jump)
-    void seek(size_t frame, long loopEnd = -1) { for (auto& n : nodes) jumpNode(n, frame, loopEnd); }
-    void jumpNode(BusNode& n, size_t frame, long loopEnd = -1) {   // seekNode, and the note effects as they would stand there
+    // rolling: the song plays on from there (the notes held there go on in an instrument that chases); false: it stands
+    void seek(size_t frame, long loopEnd = -1, bool rolling = true) { for (auto& n : nodes) jumpNode(n, frame, loopEnd, rolling); }
+    void jumpNode(BusNode& n, size_t frame, long loopEnd = -1, bool rolling = true) {   // seekNode, and the note effects as they would stand there
         if (n.frzM) frzJump(n, (long)frame, loopEnd);
-        placeNode(n, frame);
+        placeNode(n, frame, rolling);
     }
-    void placeNode(BusNode& n, size_t frame) {
+    void placeNode(BusNode& n, size_t frame, bool rolling = true) {
         seekNode(n, frame);
-        if (n.noteBus) { n.noteFxWarm(ctx, sr, (long)frame, [&](size_t f) { tempoHere(f); }); ctx.tempoOff(); }
+        if (n.noteBus) { n.noteFxWarm(ctx, sr, (long)frame, [&](size_t f) { tempoHere(f); }, quantum, rolling); ctx.tempoOff(); }
+        else if (rolling && n.inst && !n.instByp && n.inst->chases()) for (size_t i = 0; i < n.notePos; i++) { const NoteEv& e = n.notes[i];
+            if (e.on == 1 && e.len > 0 && e.frame + e.len > (long)frame) n.rawOn(0, e.pitch, e.vel, e.frame + e.len - (long)frame, quantum, sr); }
     }
     // ---- the automatic background freeze ----
     std::unique_ptr<std::atomic<uint8_t>[]> frzSay;   // each node's frzM for the command thread (only the playing project's graph has it)
@@ -752,7 +761,7 @@ struct BusGraph {
             const long P = n.frzNext; long end = P;
             placeNode(n, (size_t)P);
             if (n.inst && !n.instByp) for (size_t i = 0; i < n.notePos; i++) { const NoteEv& e = n.notes[i];
-                if (e.on == 1 && e.len > 0 && e.frame + e.len > P) { n.nOn(0, e.pitch, e.vel, e.frame + e.len - P, quantum, sr); end = std::max(end, e.frame + e.len); } }
+                if (e.on == 1 && e.len > 0 && e.frame + e.len > P) { if (!n.inst->chases()) n.nOn(0, e.pitch, e.vel, e.frame + e.len - P, quantum, sr); end = std::max(end, e.frame + e.len); } }
             n.frzLeft = std::min(end - P, (long)(17 * sr)) + (long)(3 * sr); n.frzFade = 0; frzSet(n, BusNode::FRZ_WARM);
         }
         if (now) n.frzLeft = 0;
@@ -766,7 +775,9 @@ struct BusGraph {
             for (auto& x : n.nx) {   // task NP 3: the expression lanes jump too; their bend and controllers as they stand at the frame
                 size_t q = 0; while (q < x.notes.size() && x.notes[q].frame < (long)frame) q++;
                 x.pos = q; x.inst->allNotesOff(0); x.inst->ctl(4, 0, 0); x.inst->ctl(1, 1, 0); x.gk = 0;
-                for (size_t j = 0; j < q; j++) if (x.notes[j].on == 2) x.inst->ctl(x.notes[j].ctl, x.notes[j].pitch, x.notes[j].vel);
+                for (size_t j = 0; j < q; j++) { const NoteEv& e = x.notes[j];
+                    if (e.on == 2) x.inst->ctl(e.ctl, e.pitch, e.vel);
+                    else if (e.on == 1 && e.len > 0 && e.frame + e.len > (long)frame && !n.instByp && n.inst->chases()) x.inst->noteOn(0, e.pitch, e.vel, e.frame + e.len - (long)frame); }
             }
             // alengine 0.19: the clip lanes' bend and controllers as they stand at the frame (the last value of each)
             bool any = false; for (auto& e : n.notes) if (e.on == 2) { any = true; break; }
@@ -802,7 +813,7 @@ struct BusGraph {
         return false;
     }
     // notes/ac: the new lists (taken, the old ones handed back in them); returns how many sounding notes were ended
-    static int swapClips(BusNode& n, std::vector<NoteEv>* notes, std::vector<AClip>* ac, long P, int Q, double sr, std::vector<ClipEnv>* cenv = nullptr, long long at = -1) {
+    static int swapClips(BusNode& n, std::vector<NoteEv>* notes, std::vector<AClip>* ac, long P, int Q, double sr, std::vector<ClipEnv>* cenv = nullptr, long long at = -1, bool rolling = true) {
         if (ac) n.aclips.swap(*ac);
         if (cenv) n.cenv.swap(*cenv);   // task NB 1.25
         int ended = 0;
@@ -816,8 +827,10 @@ struct BusGraph {
             n.notePos = firstAt(n.notes, P);
             // task SPB: the launch point is a little behind (the playback path renders ahead of the sound): the notes that began
             // since then start now, so the downbeat is late by that much instead of missing. Further back (a jump) nothing is chased.
-            if (n.inst && !n.instByp && at >= 0 && at < P && P - at < (long)(0.15 * sr))
-                for (size_t i = firstAt(n.notes, (long)at); i < n.notePos; i++) { const NoteEv& e = n.notes[i];
+            // An instrument that chases (Psy Bass's roll) starts every note that the new clips hold here.
+            const bool all = rolling && n.inst && n.inst->chases();
+            if (n.inst && !n.instByp && (all || (at >= 0 && at < P && P - at < (long)(0.15 * sr))))
+                for (size_t i = all ? 0 : firstAt(n.notes, (long)at); i < n.notePos; i++) { const NoteEv& e = n.notes[i];
                     if (e.on == 1 && e.len > 0 && e.frame + e.len > P && !n.liveHeld[e.pitch & 127] && !holds(*notes, e, P)) n.nOn(0, e.pitch, e.vel, e.frame + e.len - P, Q, sr); }
         }
         return ended;
@@ -825,6 +838,17 @@ struct BusGraph {
     // ---- end task NB launch ----
 
     // sums the connections into L/R; returns whether the result is mono (one mono connection, or none)
+    // The Stage's room: what a placed track sends to the room's ring. Its 'stage' device (core/dev_stage.h, the last one of
+    // its chain) works it out from where the sound stands; a track without one sends nothing.
+    // How much louder this app's pan makes a sound whose left and right are the same: at pan p to the right it gives
+    // (cos x, 1 + sin x) of it, x = p of a quarter turn, which is the middle's power times 1 + sin x (3 dB at the end).
+    // In the room the place turns the sound and this keeps its level. (A track of one channel is taken as two alike.)
+    static float stagePanGain(float pan) { const double p = std::min(1.0, std::fabs((double)pan)); return (float)std::sqrt(1 + fdlibm::sin(p * 1.5707963267948966)); }
+    static float stageLevel(BusNode& nd) {
+        if (!nd.chain) return 0.f;
+        for (size_t k = nd.chain->size(); k-- > 0;) { ChainSlot& s = nd.chain->slot(k); if (s.dev && s.type == "stage") return std::max(0.f, s.dev->proc().stageSend()); }
+        return 0.f;
+    }
     // task NB H26: srcL/srcR[i] is node i's output for this quantum (its own oL/oR, or the playback path's queue)
     bool sumInputs(const std::vector<BusConn>& in, float* L, float* R, float* tmpL, float* tmpR, int Q, bool& silentNone, const float* const* srcL, const float* const* srcR) {
         silentNone = in.empty();
@@ -839,9 +863,10 @@ struct BusGraph {
                 xl = tmpL; xr = tmpR;
             }
             if (!c.send) { cl = xl; cr = xr; return; }
-            if (c.levelNow < 0.f || c.levelNow == c.level) { gainFixed(c.level, xl, tmpL, Q); gainFixed(c.level, xr, tmpR, Q); }
-            else { gainGlide(c.levelNow, c.level, xl, tmpL, Q); gainGlide(c.levelNow, c.level, xr, tmpR, Q); }
-            c.levelNow = c.level;
+            const float lv = c.stage ? stageLevel(nodes[c.from]) : c.level;
+            if (c.levelNow < 0.f || c.levelNow == lv) { gainFixed(lv, xl, tmpL, Q); gainFixed(lv, xr, tmpR, Q); }
+            else { gainGlide(c.levelNow, lv, xl, tmpL, Q); gainGlide(c.levelNow, lv, xr, tmpR, Q); }
+            c.levelNow = lv;
             cl = tmpL; cr = tmpR;
         };
         if (in.size() == 1) { const float *cl, *cr; connOut(in[0], cl, cr); for (int i = 0; i < Q; i++) { L[i] = cl[i]; R[i] = cr[i]; } return false; }
@@ -955,13 +980,22 @@ struct BusGraph {
         if (nd.volNow == nd.vol || first) { gainFixed(nd.vol, L, vL, Q); if (!mono) gainFixed(nd.vol, R, vR, Q); }
         else { gainGlide(nd.volNow, nd.vol, L, vL, Q); if (!mono) gainGlide(nd.volNow, nd.vol, R, vR, Q); }
         nd.volNow = nd.vol;
-        if (nd.panNow == nd.pan || first) panFixed(nd.pan, vL, vR, mono, nd.oL.data(), nd.oR.data(), Q, first);   // pan.value set at the start: the first quantum is sample-accurate
+        const float pan = nd.pan;
+        if (nd.staged) {
+            // The Stage's room: a placed track's place says where it is, so a pan knob or lane does not turn it. What the
+            // pan still gives is its loudness (stagePanGain): the song was balanced with it, and so it keeps its balance
+            // when Space goes on or off. A change glides over the quantum.
+            const float g = stagePanGain(pan), g0 = first ? g : stagePanGain(nd.panNow); const float* vr = mono ? vL : vR;
+            if (g0 == g) { gainFixed(g, vL, nd.oL.data(), Q); gainFixed(g, vr, nd.oR.data(), Q); }
+            else { gainGlide(g0, g, vL, nd.oL.data(), Q); gainGlide(g0, g, vr, nd.oR.data(), Q); }
+        }
+        else if (nd.panNow == pan || first) panFixed(pan, vL, vR, mono, nd.oL.data(), nd.oR.data(), Q, first);   // pan.value set at the start: the first quantum is sample-accurate
         else {                           // a live pan change: the old and the new pan crossfaded over the quantum, no step
             panFixed(nd.panNow, vL, vR, mono, tL, tR, Q, false);
-            panFixed(nd.pan, vL, vR, mono, nd.oL.data(), nd.oR.data(), Q, false);
+            panFixed(pan, vL, vR, mono, nd.oL.data(), nd.oR.data(), Q, false);
             for (int i = 0; i < Q; i++) { const float k = (float)(i + 1) / Q; nd.oL[i] = tL[i] + (nd.oL[i] - tL[i]) * k; nd.oR[i] = tR[i] + (nd.oR[i] - tR[i]) * k; }
         }
-        nd.panNow = nd.pan;
+        nd.panNow = pan;
         if (nd.ovsRamp) {   // task OVS: no step where a track's state, frozen at Stop, starts to be rendered again
             nd.ovsRamp = false; const int F = std::min(Q, 64);
             for (int i = 0; i < F; i++) { const float k = (float)i / F; nd.oL[i] *= k; nd.oR[i] *= k; }
@@ -977,6 +1011,9 @@ struct BusGraph {
             nd.mtPkL = pl; nd.mtPkR = pr; nd.mtSsL += sl; nd.mtSsR += sr2; nd.mtSlr += slr; nd.mtN += (uint32_t)Q;
             scopeAdd(nd, a, b, Q);   // task NB scopes
         }
+    }
+    void songBeat(inst::Instrument& in, size_t pos) const {
+        const double bpf = std::max(1.0, (double)ctx.bpm) / (60.0 * sr); in.songBeat((double)ctx.beat0 + (double)pos * bpf, bpf, !liveOnly);
     }
     // a node's sound before the delay compensation: its source (instrument, clips or inputs), the monitored input and the devices
     void nodeSound(int ni, size_t pos, float* const* w, const float* const* srcL, const float* const* srcR, const float* monIn, bool& mono, bool tc, uint64_t tc0, uint64_t& tcI, uint64_t& tcD) {
@@ -995,6 +1032,7 @@ struct BusGraph {
             if (nd.instByp) { for (int i = 0; i < Q; i++) L[i] = R[i] = 0.f; } else
             { if (!tmW.empty()) nd.inst->setTempo(ctx.bpm);   // task NB tempo
             nd.inst->songPos((long)pos, ctx.beat0);   // task NI run 6: the song's clock (the Fractal's pattern sits on the song's grid)
+            songBeat(*nd.inst, pos);
             if (nd.inst->wantsInput()) {   // task NP 13: a monitored instrument that listens (the Sing Synth): this quantum's input, mono
                 if (monIn && nd.monOn && !nd.monAdd) {   // task NP 25: not in mode "add"
                     const bool k0 = nd.monC0 < monCh, k1 = nd.monC1 < monCh && nd.monC1 != nd.monC0; float* x = w[2];
@@ -1021,6 +1059,7 @@ struct BusGraph {
                     }
                     if (sync) x.inst->setOutDb(nd.inst->outDb());
                     if (sync) for (const inst::ParamInfo& pi : nd.inst->params()) { const double a = nd.inst->get(pi.key); if (x.inst->get(pi.key) != a) x.inst->set(pi.key, a); }
+                    if (sync) x.inst->follow(*nd.inst);
                     if (!tmW.empty()) x.inst->setTempo(ctx.bpm);   // task NB tempo
                     x.inst->songPos((long)pos, ctx.beat0);
                     x.inst->process(x.L.data(), x.R.data(), Q);

@@ -356,6 +356,7 @@ void singChecks() {
 }
 
 #include "note_canvas_checks.h"
+#include "note_select_checks.h"
 
 int main(int argc, char** argv) {
   std::string only, out = "pianoroll-out", songPath = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab";
@@ -363,7 +364,7 @@ int main(int argc, char** argv) {
     std::string a = argv[i];
     if (a == "--out") out = argv[i + 1];
     else if (a == "--song") songPath = argv[i + 1];
-    else if (a == "--only") only = argv[i + 1];  // canvas: just the checks of note_canvas_checks.h
+    else if (a == "--only") only = argv[i + 1];  // canvas, select: just the checks of note_canvas_checks.h, note_select_checks.h
   }
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   fs::create_directories(out + "/state");
@@ -424,8 +425,12 @@ int main(int argc, char** argv) {
   settle(0.5);
   ui::PianoRoll* R = A->pianoRoll();
   check(R && !R->isOpen(), "the piano roll starts closed");
-  if (only == "canvas") {
-    for (const song::Track& t : S->tracks) if (t.name == "Pad") { noteCanvasChecks(Rig{app, A, S, R, t.clips[0].id, check, frame, settle, shot2, press, release, click, drag, key}); break; }
+  if (only == "canvas" || only == "select") {
+    for (const song::Track& t : S->tracks) if (t.name == "Pad") {
+      const Rig rig{app, A, S, R, t.clips[0].id, check, frame, settle, shot2, press, release, click, drag, key};
+      if (only == "canvas") noteCanvasChecks(rig); else noteSelectChecks(rig);
+      break;
+    }
     std::printf("%d failed\n", gFails);
     return gFails ? 1 : 0;
   }
@@ -951,7 +956,7 @@ int main(int argc, char** argv) {
     check(!K->active() && !K->hidden() && K->frame().width() > 600, "the button's right half opens the window, with no clip open, and nothing else");
     {
       const int off0 = eng.notesOn;
-      key(Key::Z); app.key({false, false, Key::Z, 0, 0}); frame();
+      key(Key::J); app.key({false, false, Key::J, 0, 0}); frame();
       check(eng.notesOn == off0, "playing is off: the keys are shortcuts");
       const SkRect kr = K->body()->winRect();
       click(kr.left() + 5, kr.bottom() - 6);
@@ -1062,7 +1067,7 @@ int main(int argc, char** argv) {
     // Caps Lock switches it on too
     app.frame().cmds.run("view.keyboard"); app.frame().cmds.run("keyboard.play"); settle(0.1);
     n0 = eng.notesOn;
-    key(Key::Z); keyUp(Key::Z);
+    key(Key::J); keyUp(Key::J);  // J: a note key that is no shortcut (Z zooms to the selection)
     check(K->hidden() && eng.notesOn == n0, "off: the keys play nothing");
     app.capsLock(true); settle(0.1);
     check(!K->hidden() && K->active() && !K->play, "Caps Lock shows the keyboard piano");
@@ -1172,7 +1177,7 @@ int main(int argc, char** argv) {
     app.frame().cmds.run("view.keyboard");
     check(K->active() && !K->hidden(), "the button shows it again");
     K->setPlay(false);
-    key(Key::Z); keyUp(Key::Z);
+    key(Key::J); keyUp(Key::J);
     check(eng.notesOn == n0 + 1 && !K->hidden(), "switched off: keys are shortcuts again, the window stays");
     app.frame().cmds.run("view.keyboard");
     check(!K->active() && K->hidden(), "the button hides it");
@@ -2636,6 +2641,7 @@ int main(int argc, char** argv) {
       }
     }
     noteCanvasChecks(Rig{app, A, S, R, cid, check, frame, settle, shot2, press, release, click, drag, key});
+    noteSelectChecks(Rig{app, A, S, R, cid, check, frame, settle, shot2, press, release, click, drag, key});
     // ---- how velocity is shown, and the wave ghost (part 7)
     {
       auto popups = [&] { return app.ui().layers().size(); };
@@ -2730,7 +2736,7 @@ int main(int argc, char** argv) {
           return nullptr;
         };
         const size_t n = R->notes.size();
-        ui::View* du = tipped(app.ui().topLayer(), "Duplicate (⌘B)");
+        ui::View* du = tipped(app.ui().topLayer(), "Duplicate (⌘D)");
         ui::View* de = tipped(app.ui().topLayer(), "Delete (⌫)");
         check(du && de && approx(du->winRect().top(), de->winRect().top(), 1), "notes menu: Duplicate, Mute and Delete stand side by side");
         if (du) { click(du->winRect().centerX(), du->winRect().centerY()); settle(0.1); }

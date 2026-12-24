@@ -573,6 +573,7 @@ void ArrangeScreen::setTrackSel(std::set<std::string> ids) {
   if (ids == trackSel) return;
   trackSel = std::move(ids);
   fHeaders->invalidate();
+  if (!fMixer->hidden()) fMixer->valuesChanged();  // the Mixer shows the same selection
 }
 
 void ArrangeScreen::emptyMenu(SkPoint at) {
@@ -2021,7 +2022,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       g.setShader(SkGradientShader::MakeLinear(pts, cols, nullptr, 2, SkTileMode::kClamp));
       c->drawRect(row, g);
     }
-    if ((int)i == fS->selTrack && !fS->masterSelected()) c->drawRect(row, fillP(withAlpha(pageC(0xffffffff), 0.05f)));
+    if (fS->trackShown((int)i)) c->drawRect(row, fillP(withAlpha(pageC(0xffffffff), 0.05f)));
     lit.halo(SkRect::MakeLTRB(ind + 18, y, w, y + h));
     if (fS->trackSel.count(t.id)) c->drawRect(row, fillP(withAlpha(th.accent, 0.22f)));  // one of several selected tracks
     const HdrLayout* grid = fS->hdrGrid((int)i);

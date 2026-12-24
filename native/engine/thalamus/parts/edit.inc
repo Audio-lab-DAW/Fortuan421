@@ -75,7 +75,7 @@ static std::string applyScene(const SceneDoc& d, bool fresh) {
         if (!editFx(a["fx"], b["fx"], nd.fxMap, nd.chain.get(), (int)i, dt & DT_DEV, live, q, slots)) { graph = true; continue; }
         const JValue &ia = a["inst"], &ib = b["inst"]; const bool iq = sceneEq(ia, ib);
         if (!iq || (dt & DT_DEV)) {
-            std::string sa, sb; if (!iq) { stSig(ia, sa, true); stSig(ib, sb, true); }
+            std::string sa, sb; if (!iq) { instCfgSig(ia, sa); instCfgSig(ib, sb); }
             const bool plug = ib["preset"].str() == "vst3";
             if (sa != sb || !sceneEq(ia["byp"], ib["byp"]) || (!iq && (plug || !nd.inst))) { graph = true; continue; }
             if (nd.inst && !plug) {

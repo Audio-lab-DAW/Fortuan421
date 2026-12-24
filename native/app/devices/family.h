@@ -28,6 +28,7 @@ int modeOf(const DeviceFamily& f, const DeviceState& s);
 struct KnobMove {
   std::string from, to;                       // parameter keys
   const ParamDef *a = nullptr, *b = nullptr;
+  double mul = 1;                             // the other knob counts in another unit: seconds here, milliseconds there
   double norm(double n) const;                // where its travel (0..1) lies on the other knob: the same real value
 };
 std::vector<KnobMove> knobMoves(const std::string& from, const std::string& to, bool inst);
