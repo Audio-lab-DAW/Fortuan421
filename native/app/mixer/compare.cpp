@@ -33,6 +33,7 @@
 #include "include/core/SkRRect.h"
 #include "include/effects/SkDashPathEffect.h"
 #include "mixer/fader_looks.h"
+#include "mixer/blind.h"
 #include "mixer/mixer.h"
 #include "mixer/pic_view.h"
 #include "mixer/strip_draw.h"
@@ -283,7 +284,7 @@ class CompareBar : public View {
       case Match: {
         char t[160];
         if (fP->matchOn() && !fP->matchCan()) std::snprintf(t, sizeof t, "Match loudness cannot turn anything down while Bit perfect is on (Settings, Audio)");
-        else if (fP->matchDb() < -0.04f) std::snprintf(t, sizeof t, "Match loudness: the mix that is on is the louder one and plays %.1f dB quieter, only while you listen", -fP->matchDb());
+        else if (fP->matchDb() < -0.04f && !fP->blind()) std::snprintf(t, sizeof t, "Match loudness: the mix that is on is the louder one and plays %.1f dB quieter, only while you listen", -fP->matchDb());
         else std::snprintf(t, sizeof t, "Match loudness: the louder mix is turned down while you listen, so louder does not win. The song and exports stay as they are.");
         return t;
       }
@@ -515,6 +516,7 @@ void MixerPanel::doSwitch(int to) {
   song::Song* S = song();
   fWaitMix = -1;
   if (!S || to == mixAB()) { compareChanged(); return; }
+  noteStep(nullptr, true);  // the history has the mixer as it stood before: a first switch in a song just opened is a line too
   const Value ab = abOf(S), now = mixCapture(S);
   const Value other = ab.get("other").isObj() ? ab.get("other") : now;  // the first time, B starts as a copy of A
   Value next = abWith(abWith(ab, "cur", Value::num(to)), "other", now);
@@ -524,6 +526,7 @@ void MixerPanel::doSwitch(int to) {
   fHistBusy = true;  // one line for the switch, not one for what it moved
   commit(true);
   fHistBusy = false;
+  if (onRecall) onRecall();
   noteStep(fBlind ? "Mix switched" : to ? "Mix B on" : "Mix A on");
   valuesChanged();
   compareChanged();
@@ -603,6 +606,14 @@ void MixerPanel::setBlind(bool on) {
     fBlind = false;
     if (window()) window()->notify("1 was " + mixName(blindMix(0)) + ", 2 was " + mixName(blindMix(1)) + ". " + mixName(mixAB()) + " is on.", 1);
   }
+  for (int k : {0, 1})  // the tips name the mixes: not while 1 and 2 stand for them in an order nobody knows
+    if (fMixBtn[k])
+      fMixBtn[k]->tip = fBlind ? "One of your two mixes. Switch the Blind test off to see which one it was."
+                        : k ? "Mix B: a second mix of the same song (volume, pan, mute, solo). The mix you leave keeps its settings."
+                            : "Mix A: the first of two mixes to compare (volume, pan, mute, solo). The mix you leave keeps its settings.";
+  mixHiddenFlag() = fBlind;  // the track headers, the strip beside the devices and the clips of muted tracks (mixer/blind.h)
+  if (fS->headers()) fS->headers()->placeMeters();
+  if (onBlind) onBlind(fBlind);
   if (fBody) fBody->setHidden(fBlind);
   if (fBlindView) fBlindView->setHidden(!fBlind);
   placeAll();
@@ -712,7 +723,9 @@ void MixerPanel::noteStep(const char* what, bool outside) {
   } else {
     std::string key;
     const std::string found = stepText(difs(S, fHist[fHistAt].mix, now), &key);
-    if (found.empty()) return;  // nothing the history follows has moved
+    // nothing the history follows has moved: no line, unless the step has a name of its own (a switch to a mix that still
+    // equals the other one, as B does right after a song is opened)
+    if (found.empty() && !what) return;
     if (outside) {  // an undo or a redo may have brought back a state the history knows: it stands there and loses no line
       for (int d = 1; d < (int)fHist.size(); ++d)
         for (int j : {fHistAt - d, fHistAt + d}) {
@@ -750,6 +763,7 @@ void MixerPanel::historyGo(int i) {
   S->recallMix(d.get("tracks"), d.get("master"), true, true, true, true, true);
   fHistAt = i;
   commit(true);
+  if (onRecall) onRecall();
   valuesChanged();
   fHistBusy = false;
 }

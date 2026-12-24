@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 8): the Mixer (see mixer.h).
 #include "core/ui/win_tab.h"
+#include "mixer/blind.h"
 #include "mixer/mixer.h"
 #include "mixer/cables.h"
 #include "devices/catalog.h"
@@ -1505,6 +1506,7 @@ void MixerStrip::meter(const song::Meter& m) {
 // ============================================================================================ panel
 
 MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
+  mixHiddenFlag() = false;  // mixer/blind.h: no Blind test runs in a new Mixer
   clips = true;
   lightRoom = true;
   coversMeters = true;  // task NPF: the track header meters under the Mixer stay under it
@@ -1529,7 +1531,8 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
   add<View>()->height(8);  // the bottom border: drag it to resize
   // the tab last: it draws over the strips (task WLP4: VCA, Snapshots, Routing, Guard sit in the Master strip)
   // (the one tab every window has, standing on the window here; dragging its empty part moves the Mixer: MixerPanel::pointer)
-  WinTab* tab = add<WinTab>("Mixer", [this] { open(false); }, nullptr, false);
+  // the x on the pill goes the Mixer button's way, so that the button at the bottom goes out with it (hands-on test of 1.845)
+  WinTab* tab = add<WinTab>("Mixer", [this] { if (!hidden()) fS->toggleMixer(); }, nullptr, false);
   fHeader = tab;
   tab->stand();
   tab->stays = true;  // it shows which mix is on, how many channels are linked and the picture in use: it does not hide
@@ -1629,6 +1632,7 @@ void MixerPanel::open(bool on) {
   }
   engine().scopes(on);
   if (on) { rebuild(); fitArea(); }
+  if (on) noteStep(nullptr, true);  // the history starts from the mixer as it is opened: a first switch to B is a line of its own
   if (on && opts.sendsOnOpen && !opts.sends) { opts.sends = true; optsChanged(); }
   if (window()) window()->invalidateAll();
 }
