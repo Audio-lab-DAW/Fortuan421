@@ -104,7 +104,7 @@ class VolumeKeys {
     }
   }
   bool used(NSInteger data, NSEventModifierFlags mods) {
-    const int key = (int)((data & 0xFFFF0000) >> 16), state = (int)((data & 0xFF00) >> 8);
+    const int key = (int)((data & 0xFFFF0000) >> 16), state = (int)((data & 0xFF00) >> 8);  // colour: none, a bit mask
     const int dir = key == 0 ? 1 : key == 1 ? -1 : 0;  // NX_KEYTYPE_SOUND_UP and _DOWN; mute stays the Mac's
     if (!dir) return false;
     if (state != 0xA) {  // let go: it goes where its press went
