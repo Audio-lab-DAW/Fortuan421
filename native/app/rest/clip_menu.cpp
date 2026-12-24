@@ -23,6 +23,7 @@
 #include "rest/rest.h"
 #include "rest/rest_util.h"
 #include "samples/install.h"
+#include "similar/install.h"
 #include "include/core/SkCanvas.h"
 
 namespace fn::rest {
@@ -874,6 +875,12 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
   own.erase(std::remove_if(own.begin(), own.end(), [](auto& k) { return k.label == "-"; }), own.end());
   if (!own.empty()) m.sep();
   for (auto& k : own) m.items.push_back(k);
+  const song::Clip* audioClip = clipOf(songOf(*ap), id);
+  if (sim::SimilarFeature* sf = audioClip && !audioClip->midi ? ap->similar() : nullptr) {  // similar sounds: the clip's audio swapped for a sample that sounds like it
+    Menu k;
+    k.items = sf->clipItems(sel.empty() ? std::vector<std::string>{id} : sel);
+    if (!k.items.empty()) m.sub("Swap for a similar sample", k).tip = "Puts a sample of your folders that sounds like this clip in its place; Previous and Back to the first sound bring the old one back";
+  }
   m.add("Paste as audio", [ap] { pasteAsAudio(*ap); }, "The copied clips as they sound, with their track's instrument and effects", "⇧⌘V").disabled = A->clipboard().empty();
   return m.items;
 }

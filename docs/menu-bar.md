@@ -146,6 +146,15 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Put the Track's Effects in a Rack `fx.rack`
   - Add a Saved Rack `fx.rackPreset`
   - Chains, Devices and Macros… `fx.rackPanel`
+- Similar Sounds
+  - Swap for the Next Similar Sound `similar.next`
+  - Swap Back to the Previous Similar Sound `similar.prev`
+  - Back to the First Sound `similar.first`
+  - Keep This as the First Sound `similar.keep`
+  - Drum Kit: Swap the Selected Pad `similar.pad.next`
+  - Drum Kit: Selected Pad One Sound Back `similar.pad.prev`
+  - Drum Kit: Selected Pad Back to Its First Sound `similar.pad.first`
+  - Drum Kit: Lock the Selected Pad `similar.pad.lock`
 - Automation
   - Show Automation Lanes `view.automation`
   - Show the Automation of the Last Knob Touched (Shift+A) `auto.lastKnob`
@@ -193,7 +202,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Slide and Pressure… `note.expr`
   - Quantize the Notes (Q) `note.quantize`
   - Quantize Window… (Shift+Q) `note.quantizeWindow`
-  - Fold: Only the Rows That Hold Notes `note.fold`
+  - Fold: Only the Key's Rows and the Rows That Hold Notes `note.fold`
 - Step Sequencer
   - New Step Sequencer Clip `clip.newSteps`
   - Edit the Steps `clip.editSteps`

@@ -48,6 +48,13 @@ class DevicesDock : public ui::View {
   void endChange(bool keep);
   bool changing() const { return fChg.on; }
   std::function<bool(int phase)> presetStep;  // the preset wheel, see DeviceHost
+  // similar sounds (native/app/similar): the shown track's instrument for a swap. instNow = as the song has it, after a
+  // waiting dial value went in; putInst = it changed, one undo step, its panel shows the preset's name.
+  // onSimilar: a swap button was pressed (what: "pad:<i>", "padmenu:<i>", "inst", "menu"; dir +1 next, -1 previous)
+  DevicePanel* instPanel() const { return cur() >= 0 ? panelOf("inst") : nullptr; }
+  fm::Value instNow();
+  void putInst(const fm::Value& v, const std::string& preset);
+  std::function<void(const std::string& what, int dir, SkPoint at)> onSimilar;
   std::function<void(int phase)> changeStep;  // 0 it begins, 1 kept (join the steps), 2 back (take them away again)
   void closeBrowser();
   // "+ Instrument": the browser opens to choose one; `made` runs with the choice, closing it without one adds nothing.

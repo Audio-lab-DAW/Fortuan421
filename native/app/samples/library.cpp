@@ -394,6 +394,8 @@ std::string keyName(int root, int mode) {
   return std::string(kNote[root]) + (mode == 0 ? " major" : mode == 1 ? " minor" : "");
 }
 
+std::vector<double> fingerprintWeights() { return fpWeights(); }
+
 Info analyse(const Pcm& a, const std::string& name) {
   Info r;
   const size_t n = a.L.size();

@@ -284,6 +284,12 @@ jobs:
           build/fortuan_native_browser_test --out nui-out/browser | tee browser.txt
           build/fortuan_native_browser_test --out nui-out/browser-engine --engine | tee -a browser.txt
           { echo "### Linux Browser"; echo; echo '```'; grep -v '^ok' browser.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Similar sounds (swap a pad, a kit, a preset, a sample or a clip for one that sounds alike)
+        run: |
+          set -o pipefail
+          build/fortuan_native_similar_test --out nui-out/similar | tee similar.txt
+          { echo "### Linux similar sounds"; echo; echo '```'; grep -v '^ok' similar.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          grep -q "prints are old" similar.txt && echo "::warning title=similar/prints.json is old::make it again: fortuan_native_similar_test --out DIR --prints native/app/similar/prints.json" || true
       - name: Merged devices (mode switch, lanes and links go along)
         run: |
           set -o pipefail
@@ -376,6 +382,7 @@ jobs:
           build/Release/fortuan_native_extras_test.exe --out nui-out/extras || bad="$bad extras"
           build/Release/fortuan_native_train_test.exe --out nui-out/train || bad="$bad train"
           build/Release/fortuan_native_browser_test.exe --out nui-out/browser || bad="$bad browser"
+          build/Release/fortuan_native_similar_test.exe --out nui-out/similar || bad="$bad similar"
           build/Release/fortuan_native_family_test.exe --out nui-out/family || bad="$bad family"
           build/Release/fortuan_native_lanes_test.exe --out nui-out/lanes || bad="$bad lanes"
           [ -z "$bad" ] || { echo "::error title=Windows app checks::failed:$bad"; exit 1; }
