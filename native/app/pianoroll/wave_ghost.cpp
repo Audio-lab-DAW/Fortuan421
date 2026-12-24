@@ -96,6 +96,7 @@ void PianoRoll::waveTouch() {  // the clip or its sound may have changed
 }
 
 void PianoRoll::wake(double t) {
+  if (window()) window()->wakeSheet();  // the glass is due
   if (!fWave.want || fWave.busy) return;
   if (!waveNow() || clipId.empty() || hidden()) { fWave.want = false; return; }
   if (t < fWave.due - 1e-3) { wakeAt(fWave.due); return; }

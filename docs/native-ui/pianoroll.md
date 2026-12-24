@@ -213,6 +213,29 @@ like the web app's window and float. Code: `pianoroll/window_host.cpp`.
 - No timer: a move or a resize lays out and paints on pointer moves only; the place it leaves is invalidated.
 - Test: pianoroll_test "the floating window" (pill, move, both edges, corner, kept in settings, stays inside, fill, back).
 
+## One window, anywhere, smoked glass (24 Dec 2026)
+Ilja, 24 Dec 2026: the window goes anywhere, over the devices and the Map; tools and pill are one window; the window is the
+standard; in a clip always folded; the arrangement shows through. This section wins over the two sections around it.
+- Host: `PianoRoll::rehome()`. As a window it is a child of the root, over the shelf and the Map's handle and under the
+  keyboard piano (`ArrangeScreen::overNotes`); in a clip a child of the arrangement, under the Mixer. `View::keysTo` sends
+  keys it does not take to the arrangement, as before.
+- Place: `winFit` only keeps enough of the window on the screen to take hold of it (`kTake`) and leaves the song tabs' row
+  free. `win` and `winOut` are in "pianoroll.state"; a double-click on the top still fills the arrangement and goes back.
+- Which one opens: "opens" ("window" when there is none, "clip" once the editor was last put into the clip). The older key "host" is not read.
+- One strip: `NoteBar::layWindow` puts the groups TOOLS, GRID, KEY, TIMING, SHOW beside the pill with small names and
+  hairlines between them. The WINDOW group is gone: In clip, the gear and X are in the pill.
+- Fold: the button over the keys always shows (right-click: its choices). `startFold`: a clip always opens folded, to the key
+  when there is one, else to the rows that hold notes. The window keeps its own state. "clipFolds" is not read any more.
+- A folded clip with only one or two pitches shows them as a line in the middle (`kFewRowMost`), not as rows as tall as the clip.
+- Glass (his pick GL2): `Window::Sheet` in core/ui/view keeps one picture of what is behind the window. A change behind it
+  paints nothing inside it; a new picture is taken at most about 30 times a second for a big change and 8 for a small one,
+  and nothing runs while nothing changes. `glassFor()` blurs it once per picture (`SoftPicture`, `drawFrost`). Values at the
+  top of `window_host.cpp`: tint 52 %, saturation 1.3, blur 8 (drawn with 22, which left only colours of the arrangement).
+  `PrCanvas::onGlass` makes the canvas's own grounds see-through. With textures off it is a plain solid window, no picture.
+- In a clip: `clipLine()` draws one outline round the clip and its foot; the tools have no outline and no ground of their own
+  (the clip's face, a little darker). Where the tools reach past a short clip the outline follows them.
+- Test: pianoroll_test (opens, over the devices, past the edge, how many glass pictures), `tests/note_bars_checks.h` (Fold).
+
 ## The note canvas (stage 1b of the new note editor, 23 Dec 2026)
 Ilja's picks of 23 Dec 2026 (boards F1 and F2, codes L6, N5, LG1, K2, V6, I9, I10, I13). One drawing for the window and the
 clip. This section wins over older ones on notes, keys, the ruler, the chord lane's row and the velocity lane.
@@ -276,8 +299,7 @@ bars, the second bar row and Fold.
 - `NoteField`: Enter = done and back to the notes, Escape = as it was, Tab / Shift-Tab = the next or last one, Up / Down = a step,
   with Shift an octave, four grid steps or 10. Every change is one undo step. What cannot be read changes nothing.
 - Fold: `foldKind` 1 = the key's rows and every row with a note (without a key as 2), 2 = only rows with notes. `packed()` =
-  the rows fill the height; folded to the key they scroll. `startFold`: a clip opens in 1 when there is a key, else as it
-  was last left (`fFoldOf`, settings key `clipFolds`); the window keeps its own state.
+  the rows fill the height; folded to the key they scroll. `startFold`: see "One window, anywhere".
 - A key whose name comes back shows it one layout later (`NoteKey::laidOut`), or it would stick out for a frame.
 - `ArrHeaders` holds a child that is not its own now: it must not `clearChildren()`.
 - Moved: the round bar's two rows into the islands or the clip's foot; Shape, Feel, Chance, Slide, Generate, Sing into NOTE

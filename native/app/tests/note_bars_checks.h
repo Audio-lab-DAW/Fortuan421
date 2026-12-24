@@ -126,7 +126,7 @@ inline void noteBarsChecks(const NoteBarsRig& t) {
   R->setTriplet(false);
   check(!R->isTriplet() && same(R->snap, .25), "and back");
 
-  // ---- in the clip: folded to the key, remembered per clip
+  // ---- in the clip: always opened folded
   R->setHost(true);
   t.settle(.5);
   const int sc = R->scale, rt = R->root;
@@ -143,10 +143,18 @@ inline void noteBarsChecks(const NoteBarsRig& t) {
   t.shot2("bars-clip-folded");
   R->setFoldMode(0);
   reopen();
-  check(R->inClip && !R->fold, "a clip left unfolded opens unfolded");
-  R->setFoldMode(1);
+  check(R->inClip && R->fold && R->foldKind == 1, "a clip always opens folded, with a key to its rows");
+  {
+    const SkRect f = R->canvas()->foldCorner(), w = R->canvas()->winRect();
+    t.click(w.left() + f.centerX(), w.top() + f.centerY());
+    check(!R->fold, "the Fold button at the top left shows every row");
+    t.click(w.left() + f.centerX(), w.top() + f.centerY());
+    check(R->fold, "and folds again");
+  }
+  R->scale = 0;
+  R->setFoldMode(0);
   reopen();
-  check(R->inClip && R->fold && R->foldKind == 1, "a clip left folded opens folded to the key");
+  check(R->fold && R->packed(), "without a key it opens with only the rows that hold notes");
   R->scale = sc; R->root = rt; R->setFoldMode(0); R->refreshBar();
 
   R->boxes()->refresh();
