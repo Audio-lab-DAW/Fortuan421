@@ -22,7 +22,7 @@ A cast is a recorded sound taken apart so that Ballistic can play it on every ke
 
 **Get one.** On tab A or B click `Cast` under **Source**, or the name under it, for the list:
 
-- `From Fortuan`: 42 sounds made with Fortuan's own instruments, sorted into Strings (Nylon string, Cello, Pizzicato …), Bells and keys (Marimba, Celesta, Kalimba …), Winds and voice (Flute, Horn, Voice …), Synths (Rave organ, Growl, Full-on saw …) and Blends, 16 sounds that are each made of two of the others (Plucked voice, Sung saw, Growling voice …).
+- `From Fortuan`: 46 sounds made with Fortuan's own instruments, sorted into Strings (Nylon string, Cello, Pizzicato …), Bells and keys (Marimba, Celesta, Kalimba …), Winds and voice (Flute, Horn, Voice …), Synths (Rave organ, Growl, Full-on saw …) and Blends, 20 sounds that are each made of two of the others (Plucked voice, Sung saw, Growling voice …).
 - `From a sound…`: a sound that is in the song, or `Load a file…`. You can also drop a file on the picture, or right-click an audio clip and choose "To a Ballistic cast". One steady note works best; chords, drums and noise have no single pitch to follow. Up to 12 seconds are used.
 
 `Table` brings the wavetable back; the cast is remembered.
@@ -42,10 +42,10 @@ In the matrix, A speed, B speed, A position and B position are targets, and the 
 
 The song keeps your own casts and their recordings, so it opens the same on another computer.
 
-**Presets that use them** (38):
+**Presets that use them** (59):
 
-- Pad: Bowed Choir; Slow Cello; Held Voice; Held Choir; Held Voice and Bells; Held Sung Saw; Held Voice, Low and Dark; Held Growl; Vowel Choir, Sung; Supersaw Choir; Bell Strings; Choir Saw; Vowel Choir Bells.
-- Chord: Marimba Stab; Voice Stab; Bell Organ Stab; House Bell; Tine Organ Stab; Filtered Organ Stab.
+- Pad: Bowed Choir; Slow Cello; Held Voice; Held Choir; Held Voice and Bells; Held Sung Saw; Held Voice, Low and Dark; Held Growl; Vowel Choir, Sung; Supersaw Choir; Bell Strings; Choir Saw; Vowel Choir Bells; Held Sung Organ; Held Voice and Strings; Held Voice, High and Soft; Held Voice, Wide; Held Sung Horn; Held Flute and Voice; Held Growl, Low; Held Growl and Bells; Held Growl, Opening; Held Growling Organ; Choir Saw, Dark; Choir Saw, Quick; Organ Choir; Growling Choir Saw.
+- Chord: Marimba Stab; Voice Stab; Bell Organ Stab; House Bell; Tine Organ Stab; Filtered Organ Stab; Filtered Organ Stab, Short; Filtered Sung Organ; Filtered Growling Organ; Filtered House Organ; Filtered Organ, Ringing; Filtered Saw Stab; Filtered Organ, Octave Under.
 - Pluck: Nylon String; Plucked Voice; Muted Steel; Steel and Glass; Glass Pizzicato; Tongue Bell; Zap Kalimba; Singing Kalimba; Supersaw Tine.
 - Keys: Nasal Clav; Blown Marimba; Tine Marimba Keys.
 - Lead: Reed Full-on; Violin Supersaw; Full-on Sung Saw.
@@ -58,7 +58,7 @@ The song keeps your own casts and their recordings, so it opens the same on anot
 
 - 8 more wavetables: Organ Bars, Hollow Reed, Spectral Sweep, Phase Bend, Octave Stack, Harmonic Drive, Pulse Train, Dispersion.
 - Two steeper filters, an echo (free or synced, ping-pong), a reverb, and the Random source.
-- 87 more presets (159 in all), in the groups Bass, Lead, Pluck, Keys, Pad, Chord and FX.
+- 108 more presets (180 in all), in the groups Bass, Lead, Pluck, Keys, Pad, Chord and FX.
 - The matrix, the flight plan and all pictures above.
 
 `Tables…` on tab A still opens the editor for your own wavetables, shared with [Wavetable](wavetable.md).
