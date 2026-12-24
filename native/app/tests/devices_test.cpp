@@ -1182,6 +1182,44 @@ int main(int argc, char** argv) {
       const fm::Value chBare = ch ? fm::objWith(ch0, fm::key("p"), fm::objWithout(ch0.get("p"), fm::key("notes"))) : fm::Value();
       const DeviceState chNone = first(chBare);
       check(chNone.type == "chord" && !chNone.nest.count("notes") && !fxValue(chBare, chNone).get("p").find("notes"), "Chord: a song saved without notes keeps none");
+      {  // Pitch Correction: the notes of its scale, or twelve picked by hand
+        const DeviceDef* pc = Catalog::get().fx("pcorr");
+        const InstPic* pp = fxPic("pcorr");
+        const Preset* maj = presetOf(pc, "major");  // C major, Own notes off
+        DeviceState pe = pc ? DeviceState::fresh(*pc, "p1") : DeviceState();
+        const fm::Value p0 = pc ? newFx(*pc, "p1") : fm::Value();
+        const SkSize zp = SkSize::Make(pp ? pp->width : 216, 202);
+        auto put = [&](int note) { keys.clear(); return pp && pp->tap && pp->tap(*pc, pe, zp, {10 + (note + .5f) * (zp.width() - 18) / 12, zp.height() - 17}, keys); };
+        auto lit = [&] {  // as the song keeps them: x and . from C up, "-" while the scale's are used
+          const fm::Value p = fxValue(p0, pe).get("p");
+          std::string o;
+          if (p.get("cus").isBool() && !p.get("cus").boolean()) return std::string("-");
+          for (size_t i = 0; i < p.get("mask").size(); ++i) o += p.get("mask").at(i).boolean() ? 'x' : '.';
+          return o;
+        };
+        if (pc && maj) pe.apply(*pc, *maj);
+        const std::string was = lit();
+        const bool c1 = put(1);
+        check(was == "-" && c1 && keys == std::vector<std::string>{"mask"} && lit() == "xxx.xx.x.x.x", "Pitch Correction: a click on a note adds it to those of the scale");
+        check(put(0) && lit() == ".xx.xx.x.x.x" && put(0) && lit() == "xxx.xx.x.x.x", "Pitch Correction: clicks take a note out and in again");
+        check(vshape::idle("pcorr", pe, "key") && vshape::idle("pcorr", pe, "scaleN"), "Pitch Correction: Key and Scale wait while own notes are used");
+        pe.s["cus"] = "0";
+        check(!ownNotesPicked(*pc, pe, "c:cus") && lit() == "-" && !vshape::idle("pcorr", pe, "scaleN"), "Pitch Correction: Own notes off is the scale again");
+        pe.s["cus"] = "1";
+        check(!ownNotesPicked(*pc, pe, "c:cus") && lit() == "xxx.xx.x.x.x", "Pitch Correction: and on again the notes picked before");
+        if (maj) pe.apply(*pc, *maj);
+        pe.s["cus"] = "1";
+        check(ownNotesPicked(*pc, pe, "c:cus") && lit() == "x.x.xx.x.x.x", "Pitch Correction: Own notes begins with the notes of the scale");
+        keys.clear();
+        check(pp && !pp->tap(*pc, pe, zp, {100, 90}, keys) && keys.empty(), "Pitch Correction: a click above the row is not a note");
+        auto whole = [&](const char* t) {
+          const DeviceDef* q = Catalog::get().fx(t);
+          bool all = q && q->param("mix") && DeviceState::fresh(*q, "m").get(*q, "mix") == 100;
+          if (q) for (auto& x : q->presets) all = all && x.num.count("mix") && x.num.at("mix") == 100;
+          return all;
+        };
+        check(whole("pcorr") && whole("reson"), "Pitch Correction, Resonance Suppressor: Mix starts at 100 % and every preset has it");
+      }
       {  // fx_pics3.cpp: the note effects whose picture is drawn on or clicked
         const DeviceDef* sq = Catalog::get().fx("nseq");
         const InstPic* qp = fxPic("nseq");

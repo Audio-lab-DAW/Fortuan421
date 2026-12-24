@@ -41,7 +41,7 @@ const Line kLines[] = {
     {"side", false,
      "Pump: depth! + shape* / c:sync | Feel: punch sustain"},
     {"reson", false,
-     "Suppress: c:mode / depth! + max* | Detail: sel= sharp= | Range: lo [] hi | Times: att ^ rel"},
+     "Suppress: c:mode / depth! + max* | Detail: sel= sharp= | Range: lo [] hi | Times: att ^ rel | ~Output: mix*"},
     // ---- echoes
     {"delay", false,
      "Echo: feedback! + time* diff / c:sync | Tone: lowcut [] highcut | ~Output: mix* / duck / c:ping"},
@@ -223,7 +223,7 @@ const Line kLines[] = {
     {"pshift", false,
      "Pitch: pitch! | Detail: fine= | Formant: c:keep / formant* | ~Output: mix*"},
     {"pcorr", false,
-     "Correction: amount! + speed* | Scale: c:key / c:scaleN / c:keep | Detail: tune="},
+     "Correction: amount! + speed* | Scale: c:key / c:scaleN / c:cus / c:keep | Detail: tune= | ~Output: mix*"},
     {"vocoder", false,
      "Carrier: c:carrier / c:chordName / pitch* noise | Bands: bands! + formant* / sib | Detail: detune= oct= bw= | Times: att ^ rel | ~Output: mix* / out"},
     {"prism", false,

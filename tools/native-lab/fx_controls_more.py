@@ -17,6 +17,8 @@ Found by comparing, for every effect, the settings its engine reads with what ca
   reverb          Pre-delay as a note value (`psync`)
   drive           Model: which of Saturate's ten curves bends the sound (`mode`; without it the engine takes Rational, so
                   the older presets get that), and twelve presets that use the other nine
+  pcorr           Own notes: the twelve notes picked by hand (`cus`, `mask`), which the guide told of and nothing set; Mix
+  reson           Mix (both have the engine's own 100 %)
   duck            Band Q: how narrow the band is that goes down with Only this band (`bq`)
   start           the preset a new effect starts with. The app gave it the dials' middle values and every choice's first
                   entry, so about 40 of 66 started otherwise than designed (a new Transient Shaper or Pitch & Formant did
@@ -71,6 +73,7 @@ SEL = {
     'util': [choice('bmf', 'Bass mono', [('0', 'Off')] + [(n, n + ' Hz') for n in ['60', '80', '100', '120', '150', '200', '300']], '0')],
     'drive': [choice('mode', 'Model', [(n.lower(), n) for n in ['Tube', 'Tape', 'Soft', 'Rational', 'Fuzz', 'Diode', 'Sine', 'Clip', 'Fold', 'Rectify']], 'rational')],
     'reverb': [choice('psync', 'Pre-delay in', [('free', 'Milliseconds')] + [(n, n) for n in NOTES], 'free')],
+    'pcorr': [box('cus', 'Own notes')],
     'trans': [box('bl', 'Low', True), box('bm', 'Mid', True), box('bh', 'High', True)],
     'ftvs': [choice('trig', 'Start', [('song', 'Bar lines'), ('note', 'Notes'), ('audio', 'Hits')]),
              choice('nf', 'Note', [('', 'Every note')]),  # the rest of its list: the notes of the track it starts from
@@ -82,6 +85,8 @@ SEL = {
 # type: the dials to add to `p`
 DIALS = {
     'pshift': [dial('mix', 'Mix', 0, 100, 100, '%')],
+    'pcorr': [dial('mix', 'Mix', 0, 100, 100, '%')],
+    'reson': [dial('mix', 'Mix', 0, 100, 100, '%')],
     'duck': [dial('bq', 'Band Q', .5, 12, 4.3, 'f1', 1)],
     'ftvs': [dial('thr', 'Level', -60, 0, -24, 'dB'), dial('x1', 'Low split', 40, 1000, 150, 'Hz', 1),
              dial('x2', 'High split', 800, 12000, 2500, 'Hz', 1)],
@@ -91,7 +96,8 @@ DIALS = {
 KEEPS = {'ftvs': ['thr']}
 
 # type: what every preset without it gets, so that a preset sounds the same whatever was loaded before it
-FILL = {'ftvs': dict(bnd='1'), 'util': dict(bmf='0'), 'reverb': dict(psync='free'), 'duck': dict(bq=4.3), 'drive': dict(mode='rational')}
+FILL = {'ftvs': dict(bnd='1'), 'util': dict(bmf='0'), 'reverb': dict(psync='free'), 'duck': dict(bq=4.3), 'drive': dict(mode='rational'),
+        'pcorr': dict(mix=100), 'reson': dict(mix=100)}
 
 
 def curve(*pts):

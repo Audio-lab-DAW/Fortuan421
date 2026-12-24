@@ -69,6 +69,8 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
   if (key == "time" && (type == "bdelay" || type == "vdelay")) return text(s, "sync", "1/4") != "free";
   if (key == "predelay" && type == "reverb") { const std::string v = text(s, "psync", "free"); return !v.empty() && v != "free"; }
   if (type == "util") return (key == "bmf" || key == "width") && ticked(s, "mono");          // nothing is left at the sides
+  if (type == "pcorr" && (key == "key" || key == "scaleN"))  // the notes picked by hand take their place; every note is in every key
+    return (ticked(s, "cus") && s.nest.count("mask")) || (key == "key" && text(s, "scaleN", "chrom") == "chrom");
   if (type == "duck" && key == "bq") return !ticked(s, "bd") || text(s, "fo", "all") == "spec";
   if (type == "tstop") {  // two of its settings belong to one effect each
     if (key == "stop") return text(s, "fx", "tape") != "tape";

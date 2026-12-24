@@ -546,6 +546,7 @@ bool PictureView::handlePointer(const PointerEvent& e, SkPoint p) {
     auto hs = handles();
     int i = handleAt(hs, p);
     const bool beside = i < 0;
+    if (beside && fInst->tapFirst && fInst->tap(fD, fS, z, p, keys)) { sent(keys); return true; }
     if (beside && fInst->jump != InstPic::No) {
       float best = 1e9f;
       for (int k = 0; k < (int)hs.size(); ++k) {
@@ -2786,6 +2787,7 @@ void DevicePanel::sync() {
 
 void DevicePanel::emit(const std::string& k) {
   if (fD.inst && fD.type == "psyb" && psyRollPicked(fS, k)) sync();  // a ready-made roll brings its steps
+  if (!fD.inst && fD.type == "pcorr" && ownNotesPicked(fD, fS, k)) sync();
   volShaped(k);
   syncRemotes();
   if (fHost && fHost->changed) fHost->changed(fS, k);
