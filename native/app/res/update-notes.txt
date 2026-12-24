@@ -1,3 +1,5 @@
+v1.847 13 new sounds, picked by Ilja's ratings: short pizzicato, organ, bell, PWM and string stabs, tight filtered stabs, a celesta, a tight tongue drum and a harder techno kick.
+v1.847 Melodyne's picture follows when you resize its window.
 v1.846 The splash screen is a torch-lit wall of hieroglyphs: the Fortuan cartouche in its middle wakes while your song loads.
 v1.846 New dials: every shape means one thing. Cap and pointer is the standard, the large ring is a device's main control, a scale means steps, a needle a balance between two sides, and a bar under the cap shows a dial that is being moved.
 v1.846 Sliders are flat bars that fill, with the name in front. Choices are blocks, a pan fills from the middle.
