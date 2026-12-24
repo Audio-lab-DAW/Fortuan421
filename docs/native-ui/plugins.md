@@ -59,6 +59,12 @@ plug-ins run in the app's own process. The app side is native/app/plugins/ (one 
 - A window the app opened by itself is no hand on the plug-in (`PluginHost::quietWindow`): what the plug-in reports while
   it loads, and the window going with its track, do not make the song count as changed. The first click, key or scroll
   in the plug-in's own view ends that (`plugUiHand` -> `{"ev":"editor","hand":true}`): from then on it is a hand again.
+- Every click in the plug-in's own view (keys and scrolls once a second) also has its settings read once it rests: many
+  plug-ins do not report a knob that is no parameter (Phase Plant), and the song did not count as changed. Settings that are
+  the same as before mark nothing. VST3's `IComponentHandler2::setDirty` counts like the end of a gesture.
+- A window is never bigger than the app (`EditorFrame::mostInApp`: it leaves the app's top row free): the corner stops at the
+  app's edge, a scale is capped, and a window that got too big or lost its corner (the plug-in's own doing, a smaller app
+  window, a remembered place) is fitted in again (`refit`, `tuckIn`).
 - The opening animation (`plug::flyOpen`): the window grows out of the device's picture in 0.2 s, a touch past its size
   and back; the plug-in's own view shows when it has landed. Not with the computer's "Reduce motion".
 - Cover rules (AppCore::plugCovered): a layer above an editor frame that overlaps it (menu, palette, Settings) sends
