@@ -1453,7 +1453,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
       case G::StretchR:
       case G::StretchL: {
         const bool left = fG == G::StretchL;
-        const double stay = left ? fStretch.b : fStretch.a, to = fS->snapBeat(fEdge0 + b - fB0, free);
+        const double stay = left ? fStretch.b : fStretch.a, to = fS->snapBeat(fEdge0 + b - fB0, free || (e.mods & kPrimary));
         S->stretchClips(fStretch, (to - stay) / (fEdge0 - stay), left, true);
         fS->liveEdited();
         return true;

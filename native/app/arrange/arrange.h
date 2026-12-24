@@ -1449,8 +1449,8 @@ class ArrTimeline : public View {
   void dropGhost();
   std::string fClipId;
   // the tools (tools.cpp)
-  // Shift on a clip's edge stretches it (Alt with it: off the grid)
-  static bool stretchKey(uint32_t mods) { return (mods & kShift) && !(mods & kPrimary); }
+  // Shift on a clip's edge stretches it (Cmd / Ctrl with it: off the grid, as in Live)
+  static bool stretchKey(uint32_t mods) { return mods & kShift; }
   static bool edgeZone(ArrHit::Zone z) { return z == ArrHit::ResizeR || z == ArrHit::ResizeL || z == ArrHit::Repeat || z == ArrHit::RepeatL; }
   bool toolDown(const PointerEvent& e, SkPoint p, const ArrHit& h, bool free);
   void slideTo(SkPoint p);

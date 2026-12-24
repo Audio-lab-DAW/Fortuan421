@@ -1774,6 +1774,14 @@ void testStretch(Rig& R) {
   check(same(R.clip("m1")->len, 6) && same(R.S->clipNotes("m1")[3].s, 2.05), "without Shift an edge only changes the length");
   undo();
 
+  drag(edge("m1", false), 2.13, kShift);
+  const double snapped = R.clip("m1")->len;
+  undo();
+  drag(edge("m1", false), 2.13, kShift | kPrimary);
+  check(same(snapped, 6) && std::fabs(R.clip("m1")->len - 6.13) < .03, "it snaps to the grid, with Cmd / Ctrl held too it does not (" + std::to_string(snapped) + ", " + std::to_string(R.clip("m1")->len) + ")");
+  undo();
+  check(fm::json::toText(R.S->value()) == was, "and one undo step puts that back too");
+
   // audio
   R.A->select({}, false);
   drag(edge("c2", false), 4, kShift, false);
