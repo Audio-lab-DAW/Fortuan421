@@ -246,6 +246,9 @@ NoteBoxes::NoteBoxes(PianoRoll* r, Host h) : fR(r), fHost(h) {
   outset = 2;
   if (h == Window) {
     fField[NoteField::Name] = add<NoteField>(this, NoteField::Name);
+    version = make(Ic::None, "A", false, false, [this] { openMenu(*window(), fR->versionItems(), under(version)); }, "The clip's version: keep other notes for it and switch between them");
+    YGNodeStyleSetPadding(version->node(), YGEdgeLeft, 2);
+    YGNodeStyleSetPadding(version->node(), YGEdgeRight, 2);
     loop = make(Ic::Loop, "Loop", false, false, [this] { fR->loopClip(); }, "Loop: the song's loop goes around this clip; again switches it off");
     bars = make(Ic::None, "4 bars", true, false, [this] { openMenu(*window(), fR->lengthItems(), under(bars)); }, "How long the clip is");
   }
@@ -253,7 +256,7 @@ NoteBoxes::NoteBoxes(PianoRoll* r, Host h) : fR(r), fHost(h) {
     key = make(Ic::Keys, "No key", true, false, [this] { fR->keyMenu(under(key)); }, "The song's key: rows outside it are darker, notes outside it get a mark");
     lock = make(Ic::Lock, "Scale lock", false, true, [this] { fR->scaleLock = !fR->scaleLock; fR->refreshBar(); }, "Scale lock: the keyboard piano plays only notes of the key");
     chord = make(Ic::Chord, "Chords", true, true, [this] { openMenu(*window(), fR->chordItems(), under(chord)); }, "Chords: Draw and Paint write a whole chord, or one key of the keyboard piano plays one");
-    foldKey = make(Ic::Fold, "Fold", false, false, [this] { fR->setFold(!fR->fold); }, "Fold: only the rows of the key and the rows that hold notes. Right-click: which rows");
+    foldKey = make(Ic::Fold, "Fold", false, false, [this] { fR->setFold(!fR->foldOn()); }, "Fold: only the rows of the key and the rows that hold notes. Right-click: which rows");
     foldKey->onRightClick = [this] { openMenu(*window(), fR->foldItems(), under(foldKey)); };
     foldKey->cmd = "note.fold";
   }
@@ -307,7 +310,9 @@ float NoteBoxes::lay(float w, float room) {
   const float in = w - 2 * kIn;
   if (fHost == Window) {
     const float t = fBox[Clip].top() + head, lw = loop->keyW();
-    put(fField[NoteField::Name], kIn + 18, t, in - 18, kRow - 2);
+    put(fField[NoteField::Name], kIn + 18, t, in - 18 - 28, kRow - 2);
+    version->label()->center();
+    put(version, w - kIn - 24, t, 24, kRow - 2);
     put(loop, kIn, t + row + gap, lw, kKeyH);
     put(bars, kIn + lw + 4, t + row + gap, std::min(in - lw - 4, bars->keyW()), kKeyH);
   }
@@ -344,12 +349,14 @@ void NoteBoxes::refresh() {
     say(key, fR->keyShort());
     lock->setOn(fR->scaleLock);
     chord->setOn(fR->chords || fR->chordMatch || fR->opts.stamp > 0);
-    foldKey->setOn(fR->fold);
+    foldKey->setOn(fR->foldOn());
   }
   if (loop) {
     fField[NoteField::Name]->show(fR->clipName(), !fR->clipId.empty());
     loop->setOn(fR->clipLoops());
     loop->setEnabled(!fR->slotClip);
+    say(version, fR->versionNow());
+    version->setEnabled(!fR->stepClip);
     say(bars, pr::barsName(fR->clipBars()));
   }
   for (auto [w, b] : fTools) if (w >= 0) b->setOn(fR->toolWindow((PianoRoll::Win)w));
@@ -364,7 +371,7 @@ void NoteBoxes::refreshNotes() {
   if (!r.any) { for (int i = 0; i < 4; ++i) fField[i]->show("", false); return; }
   const song::SigMap flat, &sig = fR->screen()->song() ? fR->screen()->song()->sigs : flat;
   fField[NoteField::Pitch]->show(span(pr::noteName(r.p0), pr::noteName(r.p1)), true);
-  fField[NoteField::Start]->show(pr::startText(r.s0 - fR->clipOff, fR->clipStart, sig), true);
+  fField[NoteField::Start]->show(pr::startText(r.s0 - fR->selPart().from(), fR->selPart().start, sig), true);
   fField[NoteField::Length]->show(span(pr::lengthText(r.l0), pr::lengthText(r.l1)), true);
   fField[NoteField::Velocity]->show(span(std::to_string(as127(r.v0)), std::to_string(as127(r.v1))), true, (float)r.v1);
 }
@@ -414,7 +421,7 @@ void NoteBoxes::take(NoteField* f, const std::string& text) {
       break;
     case NoteField::Start:
       if (const auto d = pr::readStep(text, true)) fR->typeStart(*d);
-      else if (const auto s = pr::readStart(text, fR->clipStart, sig)) fR->typeStart(*s + fR->clipOff - r.s0);
+      else if (const auto s = pr::readStart(text, fR->selPart().start, sig)) fR->typeStart(*s + fR->selPart().from() - r.s0);
       else ok = false;
       break;
     case NoteField::Length:
@@ -460,13 +467,13 @@ void PianoRoll::typePitch(int d) {
 }
 
 void PianoRoll::typeStart(double d) {
-  double a = 1e18;
   const std::vector<int> s = selected();
-  for (int i : s) a = std::min(a, notes[i].s);
   if (s.empty()) return;
-  d = std::max(d, std::min(0.0, clipOff - a));  // not before the clip
+  double least = -1e18;  // not before the clip
+  for (int i : s) least = std::max(least, std::min(0.0, partAt(notes[i].part).from() - notes[i].s));
+  d = std::max(d, least);
   if (std::fabs(d) < 1e-6) return;
-  for (int i : s) notes[i].s = std::max(0.0, notes[i].s + d);
+  for (int i : s) notes[i].s = std::max(partAt(notes[i].part).shift, notes[i].s + d);
   commit("Move notes");
 }
 

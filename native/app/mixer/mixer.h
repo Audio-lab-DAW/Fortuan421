@@ -35,17 +35,22 @@ struct MixerOpts {
   bool meters = false;                       // Level meters view: big meters and their numbers, every channel in view (mixer/levels.cpp)
   bool compact = false;                      // narrow strips, per-strip widths ignored
   float stripW = 84;                         // the Mixer's strip width (Narrow 64, Normal 84, Wide 120)
-  // task NPF: the picture in each strip's pan screen: 0 stereo dots (now), 1 scrolling wave, 2 scrolling stereo field,
-  // 3 scrolling spectrogram (all three scroll at the screen's rate from one ring image per strip), 4 level meters,
-  // 5 spectrum, 6 a fun picture, 7 the curve of its EQs. A channel can have its own (song: Track::mxv), chosen with a right-click on the picture
-  static constexpr int kPics = 8;
-  int pic = 1;
-  int anim = 0;                              // which fun picture (PicView::Anim)
-  PicScheme picCol[kPics] = {};              // the colours of each picture
+  // The picture over each channel's effects, nine of them (Ilja, 23 Dec 2026). Four tell you something: Tone, Clash, Punch,
+  // Ride. Five show the sound: Wave, Spectrum, Spectrogram, EQ curve, Stereoscope. A channel can have its own (song:
+  // Track::mxv), chosen with a right-click on the picture. The numbers are kept in the settings (mixer.picture is the
+  // number + 1); 2, 4 and 6 were Stereo field, Level meters and Fun, which are gone (picLive says what stands in their place).
+  enum Pic { kStereo = 0, kWave = 1, kSgram = 3, kSpec = 5, kEq = 7, kTone = 8, kClash = 9, kPunch = 10, kRide = 11 };
+  static constexpr int kPics = 12;
+  static constexpr int kPicOrder[9] = {kTone, kClash, kPunch, kRide, kWave, kSpec, kSgram, kEq, kStereo};  // the first four are the first half of the menu
+  static int picLive(int p) { return p == 2 ? kStereo : p == 4 || p == 6 || p < 0 || p >= kPics ? kWave : p; }
+  int pic = kWave;
+  // the stereo picture (PicView::Scope: Dots, Outline, Rays, Cross, Bar, Curve, Over time, By pitch): small in every pan
+  // screen, large as the Stereoscope picture. Cross is the standard.
+  int scope = 3;
+  PicScheme picCol[kPics] = {};              // the colours of each picture (Default: the channel's colour; the stereoscope: blue, red out of phase)
   int waveStyle = 0;                         // 0 filled, 1 outline, 2 both
-  bool picHold = true, picTicks = true, picCaps = true, picMirror = true;  // Level meters: peak line, ticks; Spectrum: caps, mirrored
   bool waveHits = false, waveClip = false, waveCentre = false;             // Wave: a line on every hit, clipping marks, centre line
-  bool stGrid = false, stTrail = false, stPhase = false, stPolar = false;  // Stereo dots: grid, trails, phase read-out, polar view
+  bool stGrid = false, stTrail = false, stPhase = false;                   // Stereoscope: more lines, trails, the phase read-out
   // Settings > Mixer (core/app_settings.cpp keeps these and the ones above in step with the settings)
   float masterW = 108;                       // the Master strip's width
   bool number = true;                        // the channel number in front of the name
@@ -105,10 +110,12 @@ class MixerStrip : public View {
   void place(float h);  // lays out its parts for the strip height h (meters and scope are child views)
   void meter(const song::Meter& m);
   MeterView* meterView() const { return fMeter; }
-  MeterView* scopeView() const { return fScope; }
   MeterView* reductionView() const { return fRed; }  // hidden when nothing on the track turns it down
   HistoryView* historyView() const { return fHist; }
   PicView* picView() const { return fPicView; }
+  PicView* panPic() const { return fPanPic; }  // the pan screen's stereo picture when it is not dots (those: panScope)
+  bool panPlain() const { return fPanPlain; }  // the pan is a plain line: the large stereoscope is this channel's picture
+  float tone(int band) const { return fToneAvg[band]; }  // low, middle, high over the last second, 0..1 (only while a Clash picture shows)
   int picture() const;     // which picture this strip shows (MixerOpts::pic), -1 = none
   SkRect capRect() const;  // the fader cap, local (empty in the Level meters view)
   bool shortMaster() const { return fShortMaster; }
@@ -205,9 +212,13 @@ class MixerStrip : public View {
   int fFxRows = 0, fSendRows = 0, fInstRow = 0;  // fInstRow 1 = the instrument chip is the first row of the inserts
   SkRect fLevels{0, 0, 0, 0};                     // where a design draws the two levels
   std::string fInst;                              // the instrument's type (chip), "" = none
-  MeterView *fMeter = nullptr, *fScope = nullptr, *fPanScope = nullptr, *fRed = nullptr;
+  MeterView *fMeter = nullptr, *fPanScope = nullptr, *fRed = nullptr;
   HistoryView* fHist = nullptr;
-  PicView* fPicView = nullptr;
+  PicView *fPicView = nullptr, *fPanPic = nullptr;
+  bool fPanPlain = false;
+  float fToneAvg[3] = {0, 0, 0};
+  double fToneT = -1;
+  int fRival = -1, fRivalAt = -1;            // Clash: the channel that fights this one, and in which band (-1 = none)
   float fHitAvg = 0;                         // the wave's hits: the level lately, columns since the last hit
   int fHitGap = 0;
   bool fEqOn = false;
@@ -250,8 +261,19 @@ class MixerPanel : public View {
   static const char* picId(int pic);
   static int picOf(const std::string& id);  // -1 = not a picture
   static const char* picName(int pic);
-  void picMenu(int track, SkPoint at);
-  std::vector<MenuItem> picItems(int track, bool all);  // all = for every channel (the settings menu)
+  static const char* picTip(int pic);
+  // the picture menu, in two halves (mixer/pic_menu.cpp): the four that tell you something, the five that show the sound.
+  // track -1 = the Master, -2 = every channel (the pill's Picture button)
+  View* openPictures(int track, SkPoint at);
+  void picMenu(int track, SkPoint at) { openPictures(track, at); }
+  void choosePicture(int track, int pic);   // pic -1 = none (every channel), or like the Mixer again (one channel)
+  int pictureOf(int track) const;           // what that menu shows as chosen (-1 = none)
+  std::vector<MenuItem> picItems(int track, bool all);  // the same as a plain list, with the colours and looks; all = for every channel
+  std::vector<MenuItem> picLookItems(int track, bool all);  // only what stands under the pictures: colours, look, stereo picture, own pictures
+  void menuLook(SkCanvas* c, SkPoint at, const std::string& look) const;
+  std::vector<MenuItem> scopeItems();       // the eight stereo pictures, each with its small picture, a tick on the one in use
+  bool clashShown() const;                  // a channel shows the Clash picture: every channel measures its three bands
+  bool clashLive = false;                   // the same, kept by placeAll (the meters ask it for every channel)
   void songChanged();         // the track list may have changed: strips again (only values while a strip is held)
   bool holdStrips = false;
   void reductionsIn();        // the gain reduction bars take the screen's new values
@@ -290,6 +312,8 @@ class MixerPanel : public View {
 
   // meters from the engine (30 a second, the arrangement's gate); idle = not playing, levels fall
   void metersIn(const std::vector<std::pair<std::string, song::Meter>>& m);
+  void clashStep();           // four times a second while a Clash picture shows: who fights whom
+  int rivalOf(int track) const;  // tests: the channel that fights this one (-1 = none)
   bool metersIdle();          // true while something is still falling
 
   // live values to the engine while a control moves (no new scene)
@@ -468,6 +492,7 @@ class MixerPanel : public View {
   SkColor fMarkCol = 0;
   SkRect markRect(int t) const;
   std::map<std::string, float> fPeaks;
+  double fClashT = -1;
 };
 
 }  // namespace fn::ui

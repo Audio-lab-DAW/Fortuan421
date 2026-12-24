@@ -46,6 +46,7 @@ struct Info {
   std::string peaks;                // 48 characters 0..z: the mini waveform
 };
 Info analyse(const Pcm& a, const std::string& name);
+std::vector<double> fingerprintWeights();          // how much each of the 34 numbers counts in Find similar
 double tempoFromName(const std::string& name);   // "128bpm", "_128_" ... 0 = none
 std::string keyName(int root, int mode);         // "A minor", "C major", "F#" (one note), "" = none
 

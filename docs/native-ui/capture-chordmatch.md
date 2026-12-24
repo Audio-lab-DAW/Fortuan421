@@ -1,6 +1,6 @@
 # Capture and Chord Match in the native app (task NGP, worker midiwin)
 
-Code: `native/app/midiwin/`. Test: `fortuan_native_midiwin_test --out DIR` (90 checks, about 1 s, PNGs of every window).
+Code: `native/app/midiwin/`. Test: `fortuan_native_midiwin_test --out DIR` (171 checks, about 6 s, PNGs of every window).
 Web sources read: index.html RETRO/capGroup/capBuild/capMenu, tools/edits/cpx_block.js, cpx3_block.js, tools/edits/cmb_block.js,
 docs/chord-sets.md, tools/edits/cmh/cmh_test.js, tools/edits/duo/duo_test.js.
 
@@ -15,6 +15,52 @@ docs/chord-sets.md, tools/edits/cmh/cmh_test.js, tools/edits/duo/duo_test.js.
 | `midiwin.{h,cpp}` | `Hub` (ring + Chord Match + settings), the commands, `install()` (one line in app_core.cpp) |
 | `windows.cpp` | Capture window, Capture history, the ck() menu, Chord Match window, preset picker, the cmbMenu() menu |
 
+## Phrases: what belongs together comes as one (Ilja, 24 Dec 2026)
+
+Ilja: grab something in the Capture window and drag it onto a track without choosing it first, and let Capture find the
+parts that belong together, "so you don't just grab one note or half a second"; then: go through the whole of Capture.
+
+What other programs do (read 24 Dec 2026): Ableton Live's Capture MIDI turns everything played on armed tracks into one
+clip and guesses the tempo only in an empty set; Logic's Flashback Capture and Cubase's Retrospective Record give back
+what was played since the last stop, as one region; Studio One keeps a buffer per track. None of them shows what was
+played, splits it into ideas, or lets one be heard before it is kept. That is what this part adds.
+
+- **A phrase** (`Phrase`, `CaptureRing::phrases(track)`) is a run of notes with no long stop in it. The stop that ends
+  one (`CaptureRing::pause`) follows the playing: four times the usual distance between the notes of the phrase so far
+  (the middle one, a chord counts once), and at least a bar and a quarter of the song at its tempo (`barSec`, kept up to
+  date by the hub); never under 1.5 s, never over 8 s. A held note keeps its phrase going. Setting `midi.capPhrases`:
+  `auto` (Where I paused, the default) or `gap` (after the set silence `midi.capGap`, as before).
+- One definition everywhere: the blocks of the window, what Capture now (`phrase()`) takes, the rows of the history
+  (`takes()` = the phrases with the knobs moved during them) and the transport's Capture button.
+- **By hand**: `cutAt(track, clock)` starts a phrase at a note, `joinBefore(firstNote)` joins one to the phrase before
+  (`PlayedNote::edge`), `forgetNotes(ids)` takes notes out of the ring.
+- **The window** (`CapLanes` in windows.cpp): every phrase is a block, like a clip. The pointer on it lights it and the
+  line at the window's top says what it is (track, notes, bars, how long ago); the app's hint line says what the mouse
+  does. Drag it = its ghost follows onto a track (nothing chosen first). Click = chosen (Shift up to there, Cmd / Ctrl
+  one more or less); a drag of a chosen one takes all chosen. Double-click = kept where Place it says. Right-click =
+  Listen, Keep where I played it, Keep at the playhead, Join with the phrase before, Split here, Forget this phrase.
+- **A part by hand**, as before the phrases: drag along the strip at a lane's top (the pointer is a cross), or with Alt
+  anywhere. A press inside that part takes it out.
+- The block with a thin outline is the one Capture now takes. Listen and Keep at the lanes' foot mean the choice, and
+  that block when nothing is chosen ("Keep the last phrase").
+- **Listen** (`Hub::listen(ids)`): the notes play again on their track's instrument as they were played (a silence over
+  1.5 s is cut to that), through `listenOut` (install(): the engine's live notes). They are not captured again. A line
+  runs through the block; Stop, a drop, Keep or closing the window end it. Timing comes from the frame clock
+  (`ListenClock`, a wake per note), so it is as exact as a frame.
+- **A drop leaves the window open** (before, it closed): the phrase dims as placed and the next one can follow. Asking
+  for the window again brings the open one to the front.
+- **The lanes show less than the Keeps length while less was played** (15 s, 30 s, 1 min ... in steps), so a few phrases
+  are not tiny. There are as many lane rows as tracks played (up to 4).
+- **Nothing is drawn while nothing moves**: the lanes look four times a second whether a play clock runs again
+  (`CapLanes::follow`); before, the open window drew 30 times a second always.
+- **The sound lane** works alike: `SoundBuffer::parts()` are the stretches of sound (a stretch ends where it stays quiet
+  for a second; quiet = 28 dB under the loudest moment kept). Drag a stretch onto a track, click to choose it,
+  double-click to keep it; the strip along the top or Alt chooses a part by hand.
+
+Not done, ideas for Ilja: the tempo of free playing (the song stands) found from the notes, as Live does in an empty
+set; the knob moves of a phrase placed as automation with its notes; Listen for the sound lane; a drop below the last
+track making a new track.
+
 ## Capture keeps what you played (task CPH, Ilja 21 Dec 2026; web PR 1071, tools/edits/cph_capture_hold*)
 
 - Each lane runs on its track's **play clock** (`PlayClock`, the web's `cpxClk`): it moves only while a note is held or within
@@ -23,7 +69,7 @@ docs/chord-sets.md, tools/edits/cmh/cmh_test.js, tools/edits/duo/duo_test.js.
   long knob moves stay. The wheel / trackpad scrolls back to the oldest kept note; a double-click goes back to live.
 - A chosen part (drag across a lane) **drags onto the arrangement**: press inside the choice and drag; the window fades, a ghost
   sits on the track row and snapped beat under the pointer (`Hub::dropAt`, set by `install()` from the arrangement's timeline),
-  the drop places the notes there as one undo step "Capture MIDI" (`Hub::placeAt` over `SongSink`) and closes the window. A drop
+  the drop places the notes there as one undo step "Capture MIDI" (`Hub::placeAt` over `SongSink`). A drop
   outside the arrangement changes nothing; without an arrangement it goes to the playhead's bar on the selected track.
 - **Sound lane** (task RECB; `sound.{h,cpp}`, wired in files/sound_keep.cpp): the last seconds of the mix or the input, kept by
   421Thalamus (`retro`, np_retro.h with np_gate.h: it stands still in silence), always, also with the window closed. Off / Mix /
@@ -31,7 +77,7 @@ docs/chord-sets.md, tools/edits/cmh/cmh_test.js, tools/edits/duo/duo_test.js.
   Its length is `midi.capLength`; a new length starts it over. The window asks for new peaks 7 times a second while it is open.
   Drag = choose, drag the choice = onto the arrangement, Keep = a new track "Captured mix" / "Captured input" after the
   selected one, where it was heard while the song plays (the engine's beat at the ring's position), else at the cursor.
-- **History**: a take drags onto the arrangement (`TakeRow`), with the other chosen ones when it is one of them.
+- **History**: a phrase drags onto the arrangement (`TakeRow`), with the other chosen ones when it is one of them.
 
 ## Where the other stages plug in
 

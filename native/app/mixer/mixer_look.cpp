@@ -1,4 +1,5 @@
 #include "mixer/mixer_look.h"
+#include "mixer/pic_view.h"
 
 #include <algorithm>
 #include <cmath>
@@ -54,45 +55,49 @@ struct Inks {
   }
 };
 
-// the pictures of a channel (MixerOpts::pic + 1, 0 = none), as they look when a sound plays
+constexpr SkColor kLowC = 0xffff8a6a, kMidC = 0xffe2bf63, kHighC = 0xff7fd6c2, kBadC = 0xffff4b6a;  // the three parts of the sound; a clash
+
+// the pictures of a channel (MixerOpts::pic + 1, 0 = none), as they look when a sound plays. 3, 5 and 7 were the stereo
+// field, the level meters and the fun pictures: they draw what stands in their place
 void drawPic(SkCanvas* c, const Theme& t, const Inks& k, int pic, const SkRect& r) {
   c->drawRRect(SkRRect::MakeRectXY(r, 2, 2), ink(t.display));
   c->save();
   c->clipRect(r.makeInset(1, 1));
   const float w = r.width(), h = r.height(), cx = r.centerX(), cy = r.centerY();
   auto wob = [](float q) { return std::fabs(std::sin(q * 0.9f) * std::cos(q * 0.23f + 0.4f)); };
-  switch (pic) {
+  const float a = SkColorGetA(k.hi) / 255.f;  // dimmed as a whole when it is not lit
+  auto band = [&](int i, float v, SkColor col) {  // one of Tone's three bands, as an outline
+    const float bw = (w - 8) / 3, x0 = r.left() + 3 + i * (bw + 1), bh = (h - 5) * v;
+    const SkRect q = SkRect::MakeXYWH(x0, r.bottom() - 2 - bh, bw, bh);
+    c->drawRect(q, ink(withAlpha(col, 0.16f * a)));
+    c->drawRect(q.makeInset(.5f, .5f), pen(withAlpha(col, a), 1));
+    return q;
+  };
+  switch (pic == 3 ? 1 : pic == 5 || pic == 7 ? 2 : pic) {
     case 0: c->drawLine(cx - 6, cy + 6, cx + 6, cy - 6, pen(k.lo)); break;
-    case 1:
+    case 1:  // the stereoscope: the cross with a cloud in it
+      c->drawLine(cx, r.top() + 3, cx, r.bottom() - 3, pen(withAlpha(k.lo, 0.5f), 0.8f));
+      c->drawLine(r.left() + 4, cy, r.right() - 4, cy, pen(withAlpha(k.lo, 0.5f), 0.8f));
       for (int i = 0; i < 34; ++i) {
-        const float a = i * 2.4f, d = std::sqrt(i / 34.f) * h * 0.42f;
-        c->drawCircle(cx + std::cos(a) * d * 0.62f + std::sin(a) * d * 0.4f, cy - std::sin(a) * d, 0.8f, ink(k.acc));
+        const float q = i * 2.4f, d = std::sqrt(i / 34.f) * h * 0.42f;
+        c->drawCircle(cx + std::cos(q) * d * 0.62f + std::sin(q) * d * 0.4f, cy - std::sin(q) * d, 0.8f, ink(k.acc));
       }
       break;
     case 2:
       for (float q = 2; q < w - 2; q += 2) { const float v = 1 + wob(q) * h * 0.38f; box(c, r.left() + q, cy - v, 1.3f, 2 * v, k.trk, 0.6f); }
       break;
-    case 3:
-      for (float q = 2; q < w - 2; q += 2) { const float v = 1.5f + wob(q) * h * 0.3f, m = cy + std::sin(q * 0.16f) * h * 0.14f; box(c, r.left() + q, m - v, 2, 2 * v, withAlpha(k.trk, 0.35f + 0.5f * wob(q)), 0); }
+    case 4:  // the spectrogram: fine, bright where a pitch sounds
+      for (float q = 1; q < w - 1; q += 1.5f)
+        for (int b = 0; b < 10; ++b) box(c, r.left() + q, r.bottom() - 1 - (b + 1) * (h - 2) / 10, 1.5f, (h - 2) / 10, withAlpha(k.trk, std::clamp(wob(q * 0.7f + b * 3.1f) * (1.15f - b * 0.09f) * wob(q * 0.21f + 1), 0.04f, 0.95f)), 0);
       break;
-    case 4:
-      for (float q = 1; q < w - 1; q += 3)
-        for (int b = 0; b < 6; ++b) box(c, r.left() + q, r.bottom() - 1 - (b + 1) * (h - 2) / 6, 3, (h - 2) / 6, withAlpha(b < 2 ? k.org : k.trk, std::clamp(wob(q + b * 5) * (1.1f - b * 0.13f), 0.05f, 0.9f)), 0);
-      break;
-    case 5:
-      for (int i = 0; i < 2; ++i) {
-        const float y = r.top() + h * (0.3f + 0.28f * i), len = (w - 10) * (0.72f - 0.1f * i);
-        box(c, r.left() + 5, y, w - 10, h * 0.16f, withAlpha(k.lo, 0.35f), 1);
-        box(c, r.left() + 5, y, len, h * 0.16f, k.ok, 1);
-        box(c, r.left() + 7 + len, y, 1.5f, h * 0.16f, k.unit, 0);
-      }
-      break;
-    case 6:
-      for (int i = 0; i < 9; ++i) { const float bw = (w - 8) / 9, v = h * (0.72f - 0.055f * i) * (0.55f + 0.45f * wob(i * 3.f + 1)); box(c, r.left() + 4 + i * bw, r.bottom() - 2 - v, bw - 1.2f, v, mix(k.ok, k.trk, 1 - i / 9.f), 0.5f); }
-      break;
-    case 7: {
-      const SkColor cs[5] = {k.org, k.ok, k.trk, k.rec, k.unit};
-      for (int i = 0; i < 5; ++i) c->drawCircle(r.left() + w * (0.16f + 0.17f * i), cy + std::sin(i * 2.1f) * h * 0.2f, 1.6f + (i % 3), ink(cs[i]));
+    case 6: {  // the spectrum: one curve from low to high
+      SkPathBuilder b;
+      b.moveTo(r.left() + 2, r.bottom() - 2 - h * 0.5f);
+      for (int i = 1; i <= 12; ++i) b.lineTo(r.left() + 2 + (w - 4) * i / 12, r.bottom() - 2 - h * (0.68f - 0.045f * i) * (0.6f + 0.4f * wob(i * 3.f + 1)));
+      const SkPath line = b.snapshot();
+      b.lineTo(r.right() - 2, r.bottom() - 1).lineTo(r.left() + 2, r.bottom() - 1).close();
+      c->drawPath(b.detach(), ink(withAlpha(k.trk, 0.22f * a)));
+      c->drawPath(line, pen(k.trk, 1.3f));
       break;
     }
     case 8: {
@@ -104,7 +109,115 @@ void drawPic(SkCanvas* c, const Theme& t, const Inks& k, int pic, const SkRect& 
       c->drawPath(b.detach(), pen(k.trk, 1.6f));
       break;
     }
+    case 9: band(0, 0.86f, kLowC); band(1, 0.5f, kMidC); band(2, 0.28f, kHighC); break;  // Tone
+    case 10: {  // Clash: the other channel as a dashed line, red where both are strong
+      band(0, 0.3f, kLowC);
+      const SkRect m = band(1, 0.8f, kMidC);
+      band(2, 0.4f, kHighC);
+      for (float y = m.top() + 5; y < m.bottom() - 1; y += 3) c->drawRect(SkRect::MakeXYWH(m.left(), y, m.width(), 1.3f), ink(withAlpha(kBadC, 0.85f * a)));
+      c->drawRect(SkRect::MakeXYWH(m.left(), m.top() + 2, m.width(), 1.5f), ink(withAlpha(kBadC, a)));
+      break;
+    }
+    case 11: {  // Punch: the body, the hit on top of it
+      const SkRect q = SkRect::MakeLTRB(r.left() + 4, cy - h * 0.2f, r.right() - 4, cy + h * 0.2f);
+      c->drawRect(q.makeInset(.5f, .5f), pen(withAlpha(k.lo, 0.5f), 1));
+      c->drawRect(SkRect::MakeLTRB(q.left(), q.top(), q.left() + q.width() * 0.5f, q.bottom()), ink(withAlpha(k.trk, 0.35f * a)));
+      c->drawRect(SkRect::MakeLTRB(q.left() + q.width() * 0.5f, q.top(), q.left() + q.width() * 0.82f, q.bottom()), ink(k.trk));
+      c->drawRect(SkRect::MakeXYWH(q.left() + q.width() * 0.82f - 1, q.top() - 2, 1.5f, q.height() + 4), ink(k.hi));
+      break;
+    }
+    case 12: {  // Ride: the level against its band, red where it leaves it
+      c->drawRect(SkRect::MakeLTRB(r.left() + 1, cy - h * 0.16f, r.right() - 1, cy + h * 0.16f), ink(withAlpha(k.lo, 0.3f)));
+      SkPoint last{r.left() + 2, cy};
+      for (int i = 1; i <= 12; ++i) {
+        const float v = std::sin(i * 0.9f) * 0.1f + (i > 6 && i < 10 ? -0.3f : 0);
+        const SkPoint q{r.left() + 2 + (w - 4) * i / 12, cy + v * h};
+        c->drawLine(last, q, pen(std::fabs(v) > 0.16f ? withAlpha(kBadC, a) : k.trk, 1.4f));
+        last = q;
+      }
+      break;
+    }
     default: break;
+  }
+  c->restore();
+}
+
+// the eight stereo pictures (PicView::Scope), as they look with a sound that is a little wide
+void drawScopeLook(SkCanvas* c, const Theme& t, const Inks& k, int kind, const SkRect& r) {
+  c->drawRRect(SkRRect::MakeRectXY(r, 2, 2), ink(t.display));
+  c->save();
+  c->clipRect(r.makeInset(1, 1));
+  const float w = r.width(), h = r.height(), cx = r.centerX(), cy = r.centerY(), by = r.bottom() - 2, rx = w / 2 - 3, ry = h - 5;
+  const SkPaint grid = pen(withAlpha(k.lo, 0.5f), 0.8f);
+  const float a = SkColorGetA(k.hi) / 255.f;
+  auto dome = [&] { c->drawArc(SkRect::MakeLTRB(cx - rx, by - ry, cx + rx, by + ry), 180, 180, false, grid); };
+  auto at = [&](float ang, float d) { return SkPoint{cx + std::sin(ang) * d * rx, by - std::cos(ang) * d * ry}; };
+  auto bell = [](float q, float wd) { return std::exp(-q * q / (wd * wd)); };
+  switch (kind) {
+    case 0:  // Dots
+      dome();
+      for (int i = 0; i < 26; ++i) c->drawCircle(at(std::sin(i * 2.4f) * 0.55f, 0.25f + 0.65f * std::fabs(std::sin(i * 1.7f))), 0.75f, ink(k.acc));
+      break;
+    case 1: {  // Outline
+      dome();
+      SkPathBuilder b;
+      b.moveTo(cx, by);
+      for (int i = -8; i <= 8; ++i) b.lineTo(at(i * 0.13f, 0.9f * bell(i / 8.f, 0.55f)));
+      b.close();
+      const SkPath p = b.detach();
+      c->drawPath(p, ink(withAlpha(k.acc, 0.26f * a)));
+      c->drawPath(p, pen(k.acc, 1.1f));
+      break;
+    }
+    case 2:  // Rays
+      dome();
+      for (int i = -4; i <= 4; ++i) c->drawLine({cx, by}, at(i * 0.22f, 0.92f * bell(i / 4.f, 0.6f)), pen(k.acc, 1.2f));
+      break;
+    case 3: {  // Cross
+      SkPathBuilder b;
+      b.moveTo(cx, r.top() + 2).lineTo(r.right() - 3, cy).lineTo(cx, r.bottom() - 2).lineTo(r.left() + 3, cy).close();
+      c->drawPath(b.detach(), grid);
+      c->drawLine(cx, r.top() + 2, cx, r.bottom() - 2, grid);
+      c->drawLine(r.left() + 3, cy, r.right() - 3, cy, grid);
+      for (int i = 0; i < 26; ++i) {
+        const float u = std::sin(i * 1.9f) * 0.7f, v = std::sin(i * 2.7f + 1) * 0.3f * (1 - std::fabs(u));
+        c->drawCircle(cx + v * rx, cy - u * (h / 2 - 3), 0.75f, ink(k.acc));
+      }
+      break;
+    }
+    case 4: {  // Bar
+      const SkRect q = SkRect::MakeLTRB(r.left() + 3, cy - h * 0.22f, r.right() - 3, cy + h * 0.08f);
+      c->drawRect(q, ink(withAlpha(k.lo, 0.25f)));
+      c->drawRect(SkRect::MakeLTRB(cx - q.width() * 0.22f, q.top(), cx + q.width() * 0.3f, q.bottom()), ink(withAlpha(k.acc, 0.6f * a)));
+      c->drawRect(SkRect::MakeXYWH(cx + q.width() * 0.04f - 1, q.top() - 1, 2, q.height() + 2), ink(k.hi));
+      c->drawRect(SkRect::MakeLTRB(cx, q.bottom() + 3, cx + q.width() * 0.3f, q.bottom() + 4.5f), ink(k.ok));
+      break;
+    }
+    case 5: {  // Curve
+      for (float q : {r.left() + w / 3, cx, r.right() - w / 3}) c->drawLine(q, r.top() + 1, q, r.bottom() - 1, grid);
+      SkPathBuilder b;
+      for (int i = 0; i <= 16; ++i) { const SkPoint p{r.left() + 2 + (w - 4) * i / 16, by - (h - 5) * bell((i - 8) / 8.f, 0.38f)}; i ? b.lineTo(p) : b.moveTo(p); }
+      c->drawPath(b.detach(), pen(k.acc, 1.2f));
+      break;
+    }
+    case 6:  // Over time: the newest row on top
+      for (int row = 0; row < 6; ++row) {
+        const float mid = cx + std::sin(row * 0.9f) * w * 0.16f, half = w * (0.1f + 0.04f * std::fabs(std::sin(row * 1.3f)));
+        c->drawRect(SkRect::MakeLTRB(mid - half, r.top() + 2 + row * (h - 4) / 6, mid + half, r.top() + 2 + (row + 1) * (h - 4) / 6 - 0.6f), ink(withAlpha(k.acc, (0.9f - row * 0.11f) * a)));
+      }
+      break;
+    default: {  // By pitch: thin at the low notes, wide at the high ones
+      c->drawLine(r.left() + 2, cy, r.right() - 2, cy, grid);
+      SkPathBuilder b;
+      b.moveTo(r.left() + 2, cy - 0.5f);
+      for (int i = 1; i <= 8; ++i) b.lineTo(r.left() + 2 + (w - 4) * i / 8, cy - 0.5f - (h / 2 - 3) * (i / 8.f) * (0.6f + 0.4f * std::fabs(std::sin(i * 1.3f))));
+      for (int i = 8; i >= 0; --i) b.lineTo(r.left() + 2 + (w - 4) * i / 8, cy + 0.5f + (h / 2 - 3) * (i / 8.f) * (0.6f + 0.4f * std::fabs(std::sin(i * 1.3f))));
+      b.close();
+      const SkPath p = b.detach();
+      c->drawPath(p, ink(withAlpha(k.acc, 0.24f * a)));
+      c->drawPath(p, pen(k.acc, 1.1f));
+      break;
+    }
   }
   c->restore();
 }
@@ -221,6 +334,8 @@ void drawMixerLook(SkCanvas* c, const Ctx& x, const std::string& n, const SkRect
   const float cx = r.centerX(), cy = r.centerY(), w = r.width(), h = r.height(), l = r.left(), y = r.top();
   if (starts(n, "pic.")) {
     drawPic(c, t, k, std::atoi(n.c_str() + 4), SkRect::MakeXYWH(cx - std::min(w, 46.f) / 2, y, std::min(w, 46.f), h));
+  } else if (starts(n, "scope.")) {
+    drawScopeLook(c, t, k, std::atoi(n.c_str() + 6), SkRect::MakeXYWH(cx - std::min(w, 46.f) / 2, y, std::min(w, 46.f), h));
   } else if (starts(n, "fader.")) {
     drawFaderDesign(c, t, k, std::atoi(n.c_str() + 6), r, lit);
   } else if (starts(n, "speed.")) {  // the level after a hit: straight down, a slope, a long slope
@@ -634,19 +749,28 @@ constexpr struct { const char *value, *name, *tip; float fall; } kSpeeds[] = {
     {"fast", "At once", "The levels drop at once when the sound does", 0},
     {"normal", "Normal", "The levels fall in half a second", 2.f},
     {"slow", "Slow", "The levels fall in about a second and a half: easy to read", 0.7f}};
+// by the value of mixer.picture (MixerOpts::pic + 1); the values without a name are pictures that are gone
 constexpr struct { const char *name, *tip; } kPics[] = {
-    {"None", "No picture: the fader gets the room"},
-    {"Stereo dots", "How wide the sound is: centre, sides and phase"},
-    {"Wave", "The sound itself, scrolling by"},
-    {"Stereo field", "Where the sound sits, over time"},
-    {"Spectrogram", "Frequencies over time"},
-    {"Level meters", "How loud, left and right"},
-    {"Spectrum", "Bass on the left, treble on the right"},
-    {"Fun", "Moves with the sound"},
-    {"EQ curve", "What the channel's EQs do; it stands still"}};
+    {"None", "No picture, more room for the faders"},
+    {"Stereoscope", "Large, in the kind picked as the stereo picture. The pan under it becomes a plain line"},
+    {"Wave", "The sound sliding by"},
+    {"", ""},
+    {"Spectrogram", "The spectrum over time"},
+    {"", ""},
+    {"Spectrum", "Every pitch, from low to high"},
+    {"", ""},
+    {"EQ curve", "What the channel's EQ does to it"},
+    {"Tone", "Where the sound sits: low, middle, high"},
+    {"Clash", "Which channel fights it, and where"},
+    {"Punch", "How hard it hits against how loud it is"},
+    {"Ride", "Where the level drifts, so you know where to ride the fader"}};
 }  // namespace
 
-std::string pictureName(const std::string& v) { const int i = std::atoi(v.c_str()); return i >= 0 && i < (int)std::size(kPics) ? kPics[i].name : ""; }
+std::string pictureName(const std::string& v) {
+  int i = std::atoi(v.c_str());
+  i = i == 3 ? 1 : i == 5 || i == 7 ? 2 : i;  // what stands in a gone picture's place
+  return i >= 0 && i < (int)std::size(kPics) ? kPics[i].name : "";
+}
 std::string speedName(const std::string& v) {
   for (auto& s : kSpeeds) if (v == s.value) return s.name;
   return "";
@@ -660,9 +784,17 @@ void addLevelTiles(View* to, const MixBind& b, float w) {
   addSwitch(r, b, "mixer.levelWells", "levels", "Big meters", "Level meters view: big meters instead of the faders", w);
 }
 
-void addPictureTiles(View* to, const MixBind& b, const std::string& id, float w) {
+// in the picture menu's order: the four that tell you something, the five that show the sound, none. halves = as two
+// rows (Settings > Mixer); the Mixer's own menu has one row
+void addPictureTiles(View* to, const MixBind& b, const std::string& id, float w, bool halves) {
   View* r = tileRow(to);
-  for (int i : {0, 2, 5, 6, 4, 8, 1, 3, 7}) addChoice(r, b, id, std::to_string(i), "pic." + std::to_string(i), kPics[i].name, kPics[i].tip, w);
+  for (int i : {9, 10, 11, 12}) addChoice(r, b, id, std::to_string(i), "pic." + std::to_string(i), kPics[i].name, kPics[i].tip, w);
+  if (halves) {
+    addChoice(r, b, id, "0", "pic.0", kPics[0].name, kPics[0].tip, w);
+    r = tileRow(to);
+  }
+  for (int i : {2, 6, 4, 8, 1}) addChoice(r, b, id, std::to_string(i), "pic." + std::to_string(i), kPics[i].name, kPics[i].tip, w);
+  if (!halves) addChoice(r, b, id, "0", "pic.0", kPics[0].name, kPics[0].tip, w);
 }
 
 void addFaderTiles(View* to, const MixBind& b, float w) {

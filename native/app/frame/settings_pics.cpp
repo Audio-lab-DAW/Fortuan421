@@ -224,6 +224,13 @@ void gridStyle(const P& p, const std::string& kind, bool afterEnd) {
   p.c->restore();
   if (afterEnd) p.line(-2, -12, -2, 12, p.acc, 1.4f);
 }
+// three notes on a grid, more or less clear
+void notePic(const P& p, float note, float grid) {
+  for (int i = 0; i < 4; ++i) p.line(-18 + i * 12, -11, -18 + i * 12, 11, p.dim(p.lo, grid), 1);
+  p.box(-17, -8, 14, 4.5f, p.dim(p.trk, note), 1);
+  p.box(-5, -1, 10, 4.5f, p.dim(p.trk, note), 1);
+  p.box(5, 5, 12, 4.5f, p.dim(p.trk, note), 1);
+}
 void playheadLook(const P& p, SkColor col, float w, int style = 1) {
   p.box(-20, -12, 40, 24, p.face, 3);
   p.box(-20, -12, 40, 5, p.dim(p.lo, 0.5f), 2);
@@ -377,6 +384,9 @@ const std::map<std::string, Entry>& table() {
       {"look.density=dense", {"Dense", [](const P& p) { p.rows(-18, -11, 36, 5, 3.2f, 1.5f); }}},
       {"look.density=today", {"Medium", [](const P& p) { p.rows(-18, -11, 36, 4, 4.4f, 1.6f); }}},
       {"look.density=roomy", {"Roomy", [](const P& p) { p.rows(-18, -11, 36, 3, 6.3f, 1.8f); }}},
+      {"look.noteContrast=soft", {"Soft", [](const P& p) { notePic(p, 0.5f, 0.25f); }}},
+      {"look.noteContrast=medium", {"Medium", [](const P& p) { notePic(p, 0.72f, 0.45f); }}},
+      {"look.noteContrast=strong", {"Strong", [](const P& p) { notePic(p, 1, 0.8f); }}},
       {"look.gridTicks", {"Beat lines", [](const P& p) { for (int i = 0; i <= 8; ++i) p.line(-18 + i * 4.5f, -10, -18 + i * 4.5f, 10, i % 4 == 0 ? p.dim(p.hi, 0.7f) : p.acc, i % 4 == 0 ? 1.4f : 0.9f); }}},
       {"look.grid4", {"Every 4 bars", [](const P& p) { for (int i = 0; i <= 8; ++i) p.line(-18 + i * 4.5f, -10, -18 + i * 4.5f, 10, i % 4 == 0 ? p.acc : p.dim(p.lo, 0.6f), i % 4 == 0 ? 1.8f : 0.9f); }}},
       {"look.caliper", {"Measuring line", [](const P& p) { p.box(-16, -9, 28, 9, p.trk, 2); p.line(-16, 6, 12, 6, p.unit, 1.2f); p.line(-16, 3, -16, 9, p.unit, 1.2f); p.line(12, 3, 12, 9, p.unit, 1.2f); p.arrow(12, -4.5f, 19, -4.5f, p.hi, 2.6f); }}},
@@ -649,16 +659,40 @@ const std::map<std::string, Entry>& table() {
       {"cmb.padPage=grid", {"Everything", [](const P& p) { p.pads(-17, -10, 6, 3, 4.6f, 1.4f, [&](int i, int j) { return p.dim((i + j) % 3 == 0 ? kViolet : (i + j) % 3 == 1 ? kTrack : kOrange, 0.9f); }); }}},
       {"cmb.hint", {"Next chords", [](const P& p) { p.pads(-17, -10, 6, 3, 4.6f, 1.4f, [&](int i, int j) { return (i * 2 + j * 3) % 5 == 0 ? p.ok : i == 2 && j == 1 ? p.hi : p.dim(p.lo, 0.5f); }); }}},
       // ------------------------------------------------------------------------------------------------ Developer
-      {"look.systemMotion", {"Follow system", [](const P& p) { p.box(-16, -11, 22, 15, p.face, 2.5f); p.line(-9, 8, -1, 8, p.lo, 1.6f); for (int i = 0; i < 3; ++i) p.line(10, -6 + i * 5, 18 - i * 2, -6 + i * 5, p.acc, 1.5f); }}},
+      {"look.systemMotion", {"Computer's Reduce motion", [](const P& p) { p.box(-16, -11, 22, 15, p.face, 2.5f); p.line(-9, 8, -1, 8, p.lo, 1.6f); for (int i = 0; i < 3; ++i) p.line(10, -6 + i * 5, 18 - i * 2, -6 + i * 5, p.acc, 1.5f); }}},
       {"view.commandsTab", {"Commands…", [](const P& p) { p.box(-18, -10, 36, 20, p.dsp, 3); p.poly({{-13, -4}, {-8, 0}, {-13, 4}}, p.ok, 1.6f); p.line(-4, 4, 6, 4, p.hi, 1.6f); }}},
       {"view.workshop", {"All settings…", [](const P& p) { for (int i = 0; i < 4; ++i) { p.dot(-15, -8 + i * 5.4f, 1.4f, p.acc); p.line(-10, -8 + i * 5.4f, 4 + (i * 5) % 9, -8 + i * 5.4f, p.lo, 1.5f); } }}},
       {"view.whatIsChanged", {"What is changed", [](const P& p) { for (int i = 0; i < 3; ++i) { p.line(-16, -7 + i * 7, 6, -7 + i * 7, p.lo, 1.5f); p.dot(13, -7 + i * 7, 2.2f, i == 1 ? p.dim(p.lo, 0.6f) : p.unit); } }}},
       {"help.safeMode", {"Safe mode", [](const P& p) { p.poly({{0, -11}, {11, -7}, {10, 3}, {0, 11}, {-10, 3}, {-11, -7}}, p.face, 1, true); p.check(0, 0, 4.5f, p.ok); }}},
       {"help.showFolder", {"Settings folder", [](const P& p) { p.folder(-13, -8, 26, 18); p.ring(0, 2.5f, 3.4f, p.t.bg, 1.6f); }}},
-      {"help.resetAll", {"Reset all…", [](const P& p) { p.turn(0, 0, 9, p.rec, 1.8f); }}},
-      {"help.shortcuts", {"Shortcuts", [](const P& p) { p.key(-18, -7, 15, 15, p.face); p.key(1, -7, 17, 15, p.face); p.text("⌘", -10.5f, 3, 9, p.hi); p.text("K", 9.5f, 3, 9, p.hi, true); }}},
+      {"help.resetAll", {"Reset every setting…", [](const P& p) { p.turn(0, 0, 9, p.rec, 1.8f); }}},
+      {"help.shortcuts", {"Keyboard shortcuts", [](const P& p) { p.key(-18, -7, 15, 15, p.face); p.key(1, -7, 17, 15, p.face); p.text("⌘", -10.5f, 3, 9, p.hi); p.text("K", 9.5f, 3, 9, p.hi, true); }}},
       {"help.whatsNew", {"What is new", [](const P& p) { for (int i = 0; i < 4; ++i) { const float a = i * 0.7854f; p.line(-std::cos(a) * (i % 2 ? 5 : 10), -std::sin(a) * (i % 2 ? 5 : 10), std::cos(a) * (i % 2 ? 5 : 10), std::sin(a) * (i % 2 ? 5 : 10), p.unit, 1.6f); } p.dot(13, -8, 1.6f, p.unit); }}},
       {"view.cpu", {"CPU box", [](const P& p) { p.box(-8, -8, 16, 16, p.face, 2.5f); p.box(-4, -4, 8, 8, p.acc, 1.5f); for (int i = 0; i < 3; ++i) for (float s : {-1.f, 1.f}) { p.line(-5 + i * 5, s * 8, -5 + i * 5, s * 11.5f, p.lo, 1.3f); p.line(s * 8, -5 + i * 5, s * 11.5f, -5 + i * 5, p.lo, 1.3f); } }}},
+  };
+  return m;
+}
+
+// Short names of rows that keep the picture of their kind (or of the chosen option). A name on a row stays on one line
+// and keeps the column of names narrow, so every control stands close to its name (Ilja, 24 Dec 2026); the whole label
+// stands in the foot of the window while the pointer is on the row, and the search finds both.
+const std::map<std::string, std::string>& briefs() {
+  static const std::map<std::string, std::string> m = {
+      {"look.bright", "Brightness"},
+      {"look.gridBright", "Line brightness"},
+      {"arrange.clock", "Shows"},
+      {"audio.armSetup", "Recording when I arm"},
+      {"audio.setupAuto", "Fill Recording setup"},
+      {"audio.unplug", "When unplugged"},
+      {"audio.ceiling", "Limiter holds at"},
+      {"midi.capGap", "Phrase ends after"},
+      {"midi.pushHold", "Push hold time"},
+      {"ctl.mappings", "MIDI mappings…"},
+      {"export.tail", "Tail"},
+      {"export.deletePreset", "Delete preset"},
+      {"file.exportStemsOnly", "Export stems"},
+      {"mixer.sendsOnOpen", "Sends open with Mixer"},
+      {"mixer.clipFlash", "Flash red on clipping"},
   };
   return m;
 }
@@ -668,8 +702,9 @@ const std::map<std::string, Entry>& table() {
 bool hasSettingPic(const std::string& key) { return table().count(key) != 0; }
 
 std::string settingPicName(const std::string& key) {
-  auto it = table().find(key);
-  return it == table().end() ? std::string() : it->second.name;
+  if (auto it = table().find(key); it != table().end()) return it->second.name;
+  auto b = briefs().find(key);
+  return b == briefs().end() ? std::string() : b->second;
 }
 
 void drawSettingPic(SkCanvas* c, const Ctx& x, const std::string& key, const SkRect& r, bool lit) {

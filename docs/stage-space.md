@@ -81,6 +81,52 @@ and ceiling belong to the room (a carpet in the booth, seats in the hall, stone 
   `Room::firstEcho` (where each first echo comes from and how long its way is), `Room::tAt(hz)` (how long the room
   rings).
 
+## Test sounds: hearing a room without the song
+
+Six sounds of the room's own. One of them stands in the room where the listener puts it, 1 m away or 11 m away, or
+goes round the listener, so a room, its walls and a distance can be judged without the song. They are made from plain
+maths the first time they are asked for (no samples, no files; `native/dsp/al_stage_test.h`):
+
+| id | shown as | what it is | what it shows |
+| --- | --- | --- | --- |
+| `clap` | Clap | two hand claps, 1.6 s apart | the first echoes and the ring after them, the oldest test there is |
+| `beat` | Drum beat | two bars of kick, snare and hat at 100 BPM, then a bar of silence | how a groove sits in the room, and what the room does to the lows |
+| `pluck` | Plucked string | a broken A minor chord on a string, then a low A | single notes: how clear they stay far away |
+| `keys` | Keys | two chords on an electric piano, each with an answering note | held notes: the room's colour |
+| `noise` | Noise burst | 0.4 s of pink noise, cut off | every pitch at once: how the ring falls, low against high |
+| `click` | Click | one click a second | each echo on its own |
+
+Each is a loop that ends in silence, so the ring is heard between its sounds. The four that last (beat, string, keys,
+noise) are as loud as each other at their loudest (-13.7 to -14.4 LUFS over 0.4 s at 0 dB); a clap and a click are as
+loud as a peak allows. They play at -6 dB unless asked otherwise. A sound is the same at every sample rate (the string
+is summed overtone by overtone for that; within 0.5 dB between 44.1, 48 and 96 kHz).
+
+What a view calls (`native/app/song/engine.h`, `song.h`):
+
+- `engine.roomTest(song.roomTest(sound, x, y, z, round))` starts sound number `sound` (its place in
+  `al::stage::testSounds`) at x, y, z metres from the ears, in the song's room: `Song::roomTest` fills in the room,
+  the walls, the tail length, the amount and speakers or headphones from `space()`, whether Space is on or not.
+- The same call with other values **moves** the sound or **changes the room** while it plays; nothing changes in a
+  step and the loop plays on. Call it again whenever the listener drags the sound or changes the room. Another sound,
+  or `again = true`, starts the loop from its beginning (the old one fades out first, about 50 ms).
+- `round = true`: the sound goes round the listener, as far away and as high as x, y, z say, starting there, to the
+  right first; one turn takes `turnSec` seconds (8; below zero: the other way).
+- `engine.roomTestWhere(x, y, z)`: where it is heard now, for the picture (it glides to where it is put, moves when
+  it goes round, and a circle wider than the room runs along the walls); false once nothing of it sounds any more.
+- A `RoomTest` with `on = false` stops it: the sound fades out in a few milliseconds and the room rings out. Send that
+  when the Stage closes.
+
+In the engine (`native/engine/mix/sp_test.h`) the test sound has a room of its own: a placed sound and a ring, the
+same code a placed track plays through, so it sounds exactly as a track would there. It does not touch the song's
+scene, sounds whether the song plays or stands, and is added to what the device plays past every meter, as the
+previews are: meters, exports, bounces and recordings never hear it. Over a loud song it is held at full scale. When
+the output is opened again at another sample rate it stops and has to be asked for again. The command line engine has
+it as `{"cmd":"roomtest","on":true,"sound":"clap","x":0,"y":3,"z":0,"room":"hall","wall":"wood","out":"speakers"}`
+(also `round`, `turn`, `db`, `size`, `tail`, `amt`, `again`, and `"peek":true` for where it is).
+
+Cost: 2 to 4 % of one core while it sounds (a ring and a placed sound of its own), nothing once the room has rung out.
+A loop is made once per sound and sample rate, in 0.1 to 35 ms, on the thread that asks, never on the device's.
+
 ## The engine
 
 The song model writes the room into the scene (native/model/scene.h); nothing else does.
@@ -107,7 +153,8 @@ The song model writes the room into the scene (native/model/scene.h); nothing el
 
 Code: `native/dsp/al_stage_room.h` (the room's maths), `al_stage.h` (the sound: `Placer`, `Tail`), `al_stage_head.h`
 and `al_stage_ears.h` (the ears), `native/engine/core/dev_stage.h` (the two devices), `mix/bus_graph.h` and
-`mix/scene_load.h` (the send), `native/tests/stage_check.cpp` (the checks).
+`mix/scene_load.h` (the send), `al_stage_test.h` and `mix/sp_test.h` (the test sounds), `native/tests/stage_check.cpp`
+(the checks) and `tools/native-lab/stage_test_sound_check.py` (the test sound through the running engine).
 
 ## How it is made, and from what
 
@@ -212,6 +259,10 @@ moved a sound while it was silent is not heard as a slide: the next note comes f
   clicks); a jump glides.
 - **Headphones**: 630 microseconds between the ears at 90 degrees; a sound straight ahead is flat up to 4 kHz and
   loses about 2 dB between 4 and 8 kHz; the ring's two ears are alike below 300 Hz (0.77) and independent above 1 kHz (0.1), as measured in real rooms.
+- **Test sounds**: the burst of noise 3 m away in the hall is as loud as the burst alone (-0.06 dB); from 11 m the
+  ring is 19 dB more of what is heard than from 1 m; going round, the sound stays within 5 mm of its circle and the
+  near loudspeaker is 9 dB louder at each side; stopping, starting again and another sound never make a step larger
+  than the sound's own; blocks of 128 and 512 frames give the same bits, 441 frames the same sound.
 - **Cost** (one core, the engine's build flags, through the two devices): the ring 0.9 to 1.0 % for the whole song; each
   placed sound 0.3 to 0.4 % while it stands and 1.0 to 1.9 % while it moves (headphones the upper figures); a silent
   track costs nothing; the ring rests when it has rung out.

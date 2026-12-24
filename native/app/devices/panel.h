@@ -52,6 +52,8 @@ struct DeviceHost {
   std::function<const VoiceLive*(const DeviceState&)> voice;  // an instrument that can listen to the microphone; null = none
   std::function<void(const DeviceState&, VoiceAsk, SkPoint at)> voiceAsk;  // its buttons; at = where a menu opens
   std::function<void(int pitch, bool on)> hear;  // a click beside the grab points of a picture plays the instrument
+  // similar sounds: a swap button of an instrument (what: "pad:<i>", "padmenu:<i>", "inst", "menu"; at = window point)
+  std::function<void(const std::string& what, int dir, SkPoint at)> similar;
   // the Sampler: the song's own audio to choose from, and "Load a file" (done gets the new audio's id)
   std::function<std::vector<std::pair<std::string, std::string>>()> samples;
   std::function<void(std::function<void(const std::string& id)> done)> loadSample;
@@ -148,6 +150,9 @@ class PictureView : public ui::View {
   std::function<void(const std::string& key, int phase)> onHold;  // the hand takes a value (0) or lets go (2)
   std::function<void(int pitch, bool on)> onHear;
   std::function<void(int pad, bool mute, int clicks)> onPad;  // Drum kit: a press on a pad, or on its M
+  // Drum kit, similar sounds: the pad's swap box was pressed (dir +1, with Shift -1), or the pad was right-clicked (dir 0)
+  std::function<void(int pad, int dir, SkPoint at)> onPadSwap;
+  std::string hintAt(SkPoint local) const override;  // the Drum kit's pads say what a press does
   // an instrument with its own picture: its grab points now, and what its buttons switched
   const InstPic* inst() const { return fInst; }
   std::vector<PicHandle> handles() const;
@@ -211,7 +216,7 @@ class PictureView : public ui::View {
 // a small icon button (power, Map, fold, remove, preset arrows)
 class IconButton : public ui::View {
  public:
-  enum Icon { Power, Map, Fold, Close, Prev, Next, Plus, Picture, Sliders, Trash, Pin, Mods, Change, Remotes };
+  enum Icon { Power, Map, Fold, Close, Prev, Next, Plus, Picture, Sliders, Trash, Pin, Mods, Change, Remotes, Similar };
   IconButton(Icon i, std::function<void()> click, std::string tip);
   bool on = false;
   bool shift = false;  // Shift was down at the click
@@ -224,6 +229,7 @@ class IconButton : public ui::View {
   std::string describe() const override { return tip; }
   std::function<void()> onClick;
   std::function<void()> onAlt;  // Alt + click (none: the same as a click)
+  std::function<void()> onRight;  // right click (none: nothing)
 
  private:
   Icon fIcon;
@@ -285,6 +291,7 @@ class DevicePanel : public ui::View {
   void setState(const DeviceState& s);  // from outside (undo, automation): refreshes every control
   void setValue(const std::string& k, double v);
   void applyPreset(int i);  // the device's own list first, then the user's own presets
+  void showPad(int pad);    // Drum kit: the dials show this pad (the song has it as the selected one already)
   int presetCount() const { return (int)(fD.presets.size() + ownNames().size()); }
   std::vector<ui::MenuItem> presetMenu();
   std::vector<ui::MenuItem> ownMenu();  // its lower part: save, rename and delete own presets

@@ -106,7 +106,8 @@ void SelectBar::lay() {
     one(strength, 104);
     line();
   }
-  for (NoteKey* k : {mirror, reverse, legato, longer, shorter}) one(k, k->keyW());
+  mirror->setHidden(fR->drums());  // upside down makes no sense among pads
+  for (NoteKey* k : {mirror, reverse, legato, longer, shorter}) if (!k->hidden()) one(k, k->keyW());
   line();
   one(dots, dots->keyW());
   fW = x - kGap + kPad;
@@ -116,8 +117,9 @@ void SelectBar::lay() {
 
 void SelectBar::refresh() {
   const NoteBar* b = fR->bar();
-  bool wide = fHost != (int)fR->inClip;
-  fHost = fR->inClip;
+  const int host = fR->inClip + 2 * fR->drums();
+  bool wide = fHost != host;
+  fHost = host;
   if (const std::string& t = b->quant->label()->text(); quant->label()->text() != t) { quant->setText(t); wide = true; }
   strength->setValue(b->strength->value());
   strength->setRead(b->strength->read());
@@ -125,18 +127,28 @@ void SelectBar::refresh() {
   if (wide) lay();
 }
 
+const PrCanvas* SelectBar::over() const {
+  const std::vector<PrCanvas*> all = fR->canvases();
+  if (all.size() > 1 && fR->into > 0 && fR->into < (int)all.size() && !all[(size_t)fR->into]->barAnchor().isEmpty()) return all[(size_t)fR->into];
+  for (const PrCanvas* c : all) if (!c->barAnchor().isEmpty()) return c;
+  return all[0];
+}
+
 SkRect SelectBar::place() const {
-  const PrCanvas* C = fR->canvas();
+  const PrCanvas* C = over();
   const SkRect b = C->barAnchor();
   if (b.isEmpty()) return b;
-  const float W = bounds().width(), foot = C->gridBottom();
-  const float x = std::round(std::clamp(b.centerX() - fW / 2, PrCanvas::KEYW + 3, std::max(PrCanvas::KEYW + 3, W - fW - 3)));
+  for (const PrCanvas* c : fR->canvases()) if (c->moving()) return SkRect::MakeEmpty();
+  const SkRect lay = winRect(), at = C->winRect();
+  const float dx = (at.left() - lay.left()) / winScale(), dy = (at.top() - lay.top()) / winScale();
+  const float W = C->bounds().width(), foot = C->gridBottom();
+  const float x = std::round(std::clamp(b.centerX() - fW / 2, C->KEYW + 3, std::max(C->KEYW + 3, W - fW - 3)));
   float y = b.top() - kDot / 2 - 5 - kH;
   if (y < (fR->inClip ? 1.f : PrCanvas::RUL0)) {  // no room over it: under it, or at the top of the notes
     y = b.bottom() + kDot / 2 + 5;
     if (y + kH > foot - 2) y = PrCanvas::RUL + 3;
   }
-  return SkRect::MakeXYWH(x, std::round(y), fW, kH);
+  return SkRect::MakeXYWH(x + dx, std::round(y) + dy, fW, kH);
 }
 
 SkRect SelectBar::barRect() const {
@@ -157,7 +169,11 @@ void SelectBar::paint(SkCanvas*, const Ctx&) {
   scrollOff = r.isEmpty() ? SkPoint{-1e4f, 0} : SkPoint{r.left(), r.top()};
 }
 
-bool SelectBar::scroll(const ScrollEvent& e, SkPoint p) { return fR->canvas()->scrollView(e, p); }
+bool SelectBar::scroll(const ScrollEvent& e, SkPoint p) {
+  PrCanvas* C = const_cast<PrCanvas*>(over());
+  const SkRect lay = winRect(), at = C->winRect();
+  return C->scrollView(e, {p.x() - (at.left() - lay.left()) / winScale(), p.y() - (at.top() - lay.top()) / winScale()});
+}
 
 // =====================================================================================================================
 // the box
@@ -168,8 +184,8 @@ SkRect PrCanvas::boxRect() const {
   SkRect r = SkRect::MakeEmpty();
   int n = 0;
   for (size_t i = 0; i < std::min(fR->sel.size(), fR->notes.size()); ++i) {
-    if (!fR->sel[i]) continue;
-    const SkRect q = noteRect(fR->notes[i]);
+    if (!fR->sel[i] || !mine(fR->notes[i])) continue;
+    const SkRect q = noteBox(fR->notes[i]);
     if (n++) r.join(q); else r = q;
   }
   if (n < 2) return SkRect::MakeEmpty();
@@ -195,7 +211,7 @@ std::vector<std::pair<int, SkPoint>> PrCanvas::handles() const {
   if (b.isEmpty() || !s.intersect(in)) return v;
   int lo = 127, hi = 0;
   for (size_t i = 0; i < std::min(fR->sel.size(), fR->notes.size()); ++i)
-    if (fR->sel[i]) { lo = std::min(lo, fR->notes[i].p); hi = std::max(hi, fR->notes[i].p); }
+    if (fR->sel[i] && mine(fR->notes[i])) { lo = std::min(lo, fR->notes[i].p); hi = std::max(hi, fR->notes[i].p); }
   const bool tall = hi > lo;  // on one pitch there is nothing to spread
   const bool l = b.left() >= in.left(), r = b.right() <= in.right(), t = b.top() >= in.top(), u = b.bottom() <= in.bottom();
   if (tall) {
@@ -243,10 +259,12 @@ void PrCanvas::drawBox(SkCanvas* c, const Ctx& x, bool bright) {
 void PrCanvas::stretchTo(SkPoint p, bool free) {
   auto& N = fR->notes;
   N = fBase;
-  double a = 1e9, z = -1e9;
+  double a = 1e9, z = -1e9, first = 0;  // first: the latest of their clips' first beats
   int lo = 127, hi = 0;
+  auto held = [&](size_t i) { return fSel0[i] && mine(N[i]); };
   for (size_t i = 0; i < N.size(); ++i) {
-    if (!fSel0[i]) continue;
+    if (!held(i)) continue;
+    first = std::max(first, fR->partAt(N[i].part).shift);
     a = std::min(a, N[i].s);
     z = std::max(z, N[i].s + N[i].l);
     lo = std::min(lo, N[i].p);
@@ -256,22 +274,23 @@ void PrCanvas::stretchTo(SkPoint p, bool free) {
   if (fHand & (HLeft | HRight)) {
     const bool left = fHand & HLeft;
     const double d = (p.x() - fP0.x()) / ppb * (left ? -1 : 1), span = z - a, g = free ? 0 : fR->snap;
-    const double steps = g > 0 ? std::round(span / g) : 0, whole = steps * g;
+    const bool hits = !free && !fR->snapHits().empty();  // locked to another track's hits: the edge goes to one of them
+    const double steps = g > 0 && !hits ? std::round(span / g) : 0, whole = steps * g;
     double f, base = span;  // base: the span that is stretched, from the side that stays
     if (steps >= 2 || (steps >= 1 && std::fabs(whole - span) <= 0.15 * span)) {
       base = whole;
       f = std::max(1.0, std::round((whole + d) / g)) * g / whole;
-    } else if (g > 0) {
+    } else if (g > 0 || hits) {
       const double edge = left ? fR->snapB(a - d, false) : fR->snapB(z + d, false);
-      f = std::max(left ? z - edge : edge - a, std::min(g, span)) / span;
+      f = std::max(left ? z - edge : edge - a, std::min(g > 0 ? g : 1 / 16.0, span)) / span;
     } else f = std::max(span + d, std::min(span, 1 / 16.0)) / span;
     if (std::fabs(d) < 1e-9) f = 1;
     const double stay = left ? a + base : a;
-    if (left) f = std::min(f, stay / base);  // never before the first beat
+    if (left) f = std::min(f, (stay - first) / base);  // never before the first beat
     for (size_t i = 0; i < N.size(); ++i) {
-      if (!fSel0[i]) continue;
+      if (!held(i)) continue;
       pr::Note& n = N[i];
-      n.s = std::max(0.0, stay + (n.s - stay) * f);
+      n.s = std::max(fR->partAt(n.part).shift, stay + (n.s - stay) * f);
       n.l = std::max(1 / 64.0, n.l * f);
       n.qo *= f;
       n.ql *= f;
@@ -281,13 +300,15 @@ void PrCanvas::stretchTo(SkPoint p, bool free) {
     const bool top = fHand & HTop;
     auto rowOf = [&](int q) { return folded() ? fFoldRow[(size_t)q] : 127 - q; };
     auto pitchOf = [&](int r) { r = std::clamp(r, 0, rows() - 1); return folded() ? fFoldP[(size_t)r] : 127 - r; };
-    const int stay = rowOf(top ? lo : hi), edge = rowOf(top ? hi : lo), was = std::abs(stay - edge);
+    int up = rows(), down = 0;  // on a kit the rows are pads, not in the order of their pitches
+    for (size_t i = 0; i < N.size(); ++i) if (held(i)) { const int r = rowOf(N[i].p); up = std::min(up, r); down = std::max(down, r); }
+    const int stay = top ? down : up, edge = top ? up : down, was = std::abs(stay - edge);
     const int moved = (int)std::lround((p.y() - fP0.y()) / rowH) * (top ? -1 : 1);
     const int now = std::clamp(was + moved, 1, std::max(1, top ? stay : rows() - 1 - stay));
-    const unsigned mask = !free && fR->scaleLock && fR->scale > 0 ? pr::scales()[(size_t)fR->scale].mask : 0;
+    const unsigned mask = !free && !fR->drums() && fR->scaleLock && fR->scale > 0 ? pr::scales()[(size_t)fR->scale].mask : 0;
     if (was > 0 && now != was)
       for (size_t i = 0; i < N.size(); ++i)
-        if (fSel0[i]) N[i].p = pr::lockPitch(pitchOf(stay + (int)std::lround((rowOf(N[i].p) - stay) * (double)now / was)), fR->root, mask);
+        if (held(i)) N[i].p = pr::lockPitch(pitchOf(stay + (int)std::lround((rowOf(N[i].p) - stay) * (double)now / was)), fR->root, mask);
   }
   invalidate();
 }
@@ -353,7 +374,7 @@ void PrCanvas::written(const char* label) {  // something else wrote the notes: 
 // =====================================================================================================================
 // pick notes by a rule: among the selected ones, among all when fewer than two are selected
 void PianoRoll::pickNotes(pr::PickBy by, double v) {
-  fCanvas->endNudge();
+  for (PrCanvas* q : canvases()) q->endNudge();
   std::vector<int> from = selected();
   if (by == pr::PickBy::SamePitch ? from.empty() : from.size() < 2) {
     from.resize(notes.size());

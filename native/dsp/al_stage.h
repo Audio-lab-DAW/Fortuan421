@@ -749,4 +749,56 @@ struct Placer {
     }
 };
 
+
+// A placed sound as the engine plays it: the Placer, and what happens when its room changes while it sounds. A new place
+// glides (the Placer does that). Another room, another size, or speakers against headphones cannot glide: the sound fades
+// out (about 12 ms, an S curve), the room is changed while one block is silent, and it fades in again. After a silence
+// longer than the echoes remember, everything is where it was put at once, without a slide into the next note.
+struct PlacedSound {
+    static constexpr int kBlock = 64;
+    Placer pl;
+    PlaceSet cur, want;
+    bool made = false, pending = false;
+    int fadeLen = 576, fadePos = 576, fadeDir = 0, hold = 0;
+    int quiet = 0, mem = 0;                     // frames of silence in (counted to just past mem), and how long the echoes remember
+
+    void prepare(double sr, EarsFn ears = nullptr) {
+        pl.prepare(sr, ears);
+        mem = (int)(0.3 * sr);
+        fadeLen = fadePos = std::max(2, (int)std::lround(0.012 * sr / kBlock)) * kBlock;
+    }
+    void set(const PlaceSet& s) {
+        if (!made) { pl.set(s); cur = s; made = true; return; }
+        if (pending) { want = s; return; }
+        const bool shape = s.room != cur.room || s.size != cur.size || s.headphones != cur.headphones;
+        if (shape && quiet <= mem) { want = s; pending = true; fadeDir = -1; return; }   // something rings: out, change, in
+        pl.set(s); cur = s;
+        if (quiet > mem) pl.jump();             // nothing rings: it stands there at once
+    }
+    double late() const { return pl.late; }     // how much of what comes out the room's ring gets
+    // in: the sound (stereo). out: the sound in the room, without the ring. Not in place.
+    void process(const float* L, const float* R, float* oL, float* oR, int n) {
+        for (int at = 0; at < n; at += kBlock) {
+            const int m = std::min((int)kBlock, n - at);
+            float a[kBlock], b[kBlock], pk = 0;
+            for (int i = 0; i < m; i++) { a[i] = L[at + i]; b[i] = R[at + i]; pk = std::max(pk, std::max(std::fabs(a[i]), std::fabs(b[i]))); }
+            if (pk > 1e-9f) quiet = 0; else if (quiet <= mem) quiet += m;
+            float* xl = oL + at; float* xr = oR + at;
+            pl.process(a, b, xl, xr, m);
+            if (hold > 0) {                     // the silent block in which the room was changed
+                for (int i = 0; i < m; i++) xl[i] = xr[i] = 0;
+                if (--hold == 0) fadeDir = pending ? -1 : 1;
+            } else if (fadeDir != 0) {
+                for (int i = 0; i < m; i++) {
+                    fadePos = std::max(0, std::min(fadeLen, fadePos + fadeDir));
+                    const float g = 0.5f - 0.5f * std::cos(3.14159265f * (float)fadePos / (float)fadeLen);
+                    xl[i] *= g; xr[i] *= g;
+                }
+                if (fadeDir < 0 && fadePos <= 0) { pl.set(want); cur = want; pending = false; fadeDir = 0; hold = 1; }
+                else if (fadeDir > 0 && fadePos >= fadeLen) fadeDir = 0;
+            }
+        }
+    }
+};
+
 }}  // namespace al::stage

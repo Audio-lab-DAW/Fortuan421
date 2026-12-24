@@ -196,18 +196,18 @@ void addSectionHead(View* page, const std::string& tab, const std::string& title
 
 std::string tabAbout(const std::string& tab) {
   static const std::map<std::string, std::string> m = {
-      {"general", "What happens when Fortuan starts, closes and tells you something"},
-      {"look", "Colours and size of the whole app"},
-      {"layout", "Where the parts of the window sit, and which of them show"},
-      {"audio", "Sound card, listening and recording delay"},
+      {"general", "The size of everything, what happens when Fortuan starts, help, updates and your settings"},
+      {"look", "Colours of the whole app and what is drawn on it"},
+      {"layout", "Where the parts of the window sit, which of them show, and the buttons of the bars and tracks"},
+      {"audio", "Sound card, recording input, setups and listening"},
       {"plugins", "Which plug-ins Fortuan finds, and where it looks"},
-      {"midi", "Controllers, capture, count-in and metronome"},
+      {"midi", "Count-in and metronome, capture, controllers"},
       {"mixer", "Click a picture to choose it, a part of the channel to show or hide it. Right-click: back to the default"},
-      {"arrange", "Grid, playhead, zoom and scroll"},
+      {"arrange", "Snap, zoom and scroll, the playhead"},
       {"project", "Copies that keep your songs safe"},
       {"export", "The file you get when you export a song"},
-      {"performance", "How much the drawing may cost"},
-      {"developer", "Advanced tools and resets"},
+      {"performance", "How much drawing and sound may cost"},
+      {"developer", "Advanced tools and repair"},
       {"chords", "The chord sets for the Push pads and the keyboard: click one to load it, the star keeps it in Favourites"},
       {"plugins", "Where Fortuan looks for plug-ins, and what it found"},
   };

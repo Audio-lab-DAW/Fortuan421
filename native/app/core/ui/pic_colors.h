@@ -26,5 +26,15 @@ SkColor picPosColor(PicScheme s, float pos, float v, SkColor track);
 constexpr int kPicBands = 24;
 void picSpectrum(const std::vector<int8_t>& scope, float peak, float out[kPicBands]);
 PicBands picThree(const float bands[kPicBands]);
+// the same frames as three parts of the sound: low (below about 450 Hz), middle, high (above about 4 kHz), each the
+// level of all that is in it, 0..1 on the meters' scale (-54 dB .. 0 dB)
+void picTone(const std::vector<int8_t>& scope, float peak, float out[3]);
+// a spectrogram's column: kPicFine levels 0..1 from about 120 Hz to 20 kHz, spaced like the ear hears. A meter line holds
+// 256 frames (5 ms): that tells pitches apart from about 400 Hz up; what lies under it shows as one soft band at the bottom.
+constexpr int kPicFine = 64;
+void picFine(const std::vector<int8_t>& scope, float peak, float out[kPicFine]);
+// the stereo picture by pitch: n bands from low to high: how loud (0..1), how wide (0 = the same on both sides .. 1 = only
+// the difference), and where it leans (-1 left .. 1 right)
+void picStereoBands(const std::vector<int8_t>& scope, float peak, int n, float* level, float* wide, float* lean);
 
 }  // namespace fn::ui

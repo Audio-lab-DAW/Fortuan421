@@ -49,6 +49,7 @@
 #include "midiwin/midiwin.h"
 #include "rest/preset_listen.h"
 #include "samples/install.h"
+#include "similar/install.h"
 #include "json.h"
 #include "pf421.h"
 
@@ -501,6 +502,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fArr->pianoRoll()->applySettings(fFrame->prefs.text("pianoroll.state"));
   // the keyboard piano: over the whole window, under menus and dialogs
   fKeys = fUi.root()->add<ui::KeyPiano>(fArr);
+  fArr->overNotes = fKeys;
   fFrame->prefs.define("keyboard.state", frame::Json(std::string()));
   fKeys->onSettings = [this] { if (const std::string s = fKeys->settings(); fFrame->prefs.text("keyboard.state") != s) fFrame->prefs.set("keyboard.state", frame::Json(s)); };
   fKeys->onState = [this] { fArr->frameStateChanged(); };
@@ -639,6 +641,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (newSong(t.key, t.bpm)) { fSessionLive = true; noteSession(); }
   };
   smp::SamplesFeature* smpf = fSamples = smp::installSamples(*fFrame, fUi, fArr);  // task NGP: Sample browser, Where it clipped (samples/)
+  fSimilar = sim::installSimilar(*this, *fFrame, fUi);  // similar sounds: swap a pad, a kit, a preset, a sample or a clip
   browserSounds();
   browserFiles();
   fArr->onOpenFile = [this] { fFrame->cmds.run("file.open"); };
@@ -1103,6 +1106,7 @@ void AppCore::feedNotes() {
 }
 
 AppCore::~AppCore() {
+  if (fSimilar) fSimilar->close();  // its prints are saved; a render that is still out finds nobody
   fReading.reset();  // a file still being read for the start: wait for it
   frame::axolotlHost().later = nullptr;
   dev::pickerSettings = nullptr;

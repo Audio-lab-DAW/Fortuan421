@@ -51,6 +51,8 @@ uniform float rad;
 uniform half4 tint;    // rgb, a = how much of it
 uniform float px;      // one device pixel in points
 uniform float bevel;
+uniform float throwBy; // how far a grain throws the light, points
+uniform float vivid;   // saturation of the picture
 uniform float rim;     // the white hairline on the upper rim: 1 = as the first glass had it, 0 = none
 half4 main(float2 p) {
   float2 s = p - (box.xy + box.zw) * 0.5;
@@ -61,8 +63,9 @@ half4 main(float2 p) {
   float edge = smoothstep(-bevel, 0.0, d);
   edge *= edge;
   half4 gr = grain.eval(p / px);                             // one texel a device pixel: as fine as the screen shows
-  float2 g = (float2(gr.rg) - 0.5) * 21.0;                   // points; even everywhere, no patches
+  float2 g = (float2(gr.rg) - 0.5) * throwBy;                  // points; even everywhere, no patches
   half3 c = pic.eval(p + g - n * edge * 10.0).rgb;           // scattered by the grain, bent by the curved rim
+  c = mix(half3(dot(c, half3(0.299, 0.587, 0.114))), c, half(vivid));
   c = mix(c, tint.rgb, tint.a);
   c += (gr.b - 0.5) * 0.034;                                 // the matt surface itself; no white veil (Ilja: a black tint)
   float up = max(0.0, -n.y);
@@ -133,9 +136,13 @@ sk_sp<SkImage> shadeOf(bool light) {
   bm.setImmutable();
   return img = bm.asImage();
 }
+void drawShade(SkCanvas* c, const SkRect& r, bool light);
 void drawShade(SkCanvas* c, SkRect r, float windowW, bool light) {
   if (r.left() < 1) r.fLeft -= 60;  // a card that is cut off by the window's edge goes on behind it
   if (r.right() > windowW - 1) r.fRight += 60;
+  drawShade(c, r, light);
+}
+void drawShade(SkCanvas* c, const SkRect& r, bool light) {
   static const int at[2] = {kShadeSide / 2, kShadeSide / 2 + 1};
   static const SkCanvas::Lattice::RectType kinds[9] = {SkCanvas::Lattice::kDefault, SkCanvas::Lattice::kDefault, SkCanvas::Lattice::kDefault,
                                                        SkCanvas::Lattice::kDefault, SkCanvas::Lattice::kTransparent, SkCanvas::Lattice::kDefault,
@@ -151,7 +158,34 @@ SkRuntimeEffect* frostEffect() {
   }();
   return e.get();
 }
+SkPaint frostPaint(SkCanvas* c, SkRuntimeEffect* fx, const sk_sp<SkImage>& pic, const SkRect& picAt, const SkRect& r, float radius, SkColor color, float tint, float rim, float bevel, float throwBy, float vivid) {
+  const SkMatrix at = SkMatrix::RectToRect(SkRect::Make(pic->bounds()), picAt);
+  const SkColor4f t = SkColor4f::FromColor(color);
+  SkRuntimeShaderBuilder sb(sk_ref_sp(fx));
+  sb.child("pic") = pic->makeShader(SkTileMode::kClamp, SkTileMode::kClamp, SkSamplingOptions(SkFilterMode::kLinear), &at);
+  sb.child("grain") = grainTile();
+  sb.uniform("box") = SkV4{r.left(), r.top(), r.right(), r.bottom()};
+  sb.uniform("rad") = radius;
+  sb.uniform("tint") = SkV4{t.fR, t.fG, t.fB, tint};
+  sb.uniform("px") = 1 / std::max(0.1f, c->getLocalToDeviceAs3x3().getScaleX());
+  sb.uniform("bevel") = bevel;
+  sb.uniform("rim") = rim;
+  sb.uniform("throwBy") = throwBy;
+  sb.uniform("vivid") = vivid;
+  SkPaint glass;
+  glass.setAntiAlias(true);
+  glass.setShader(sb.makeShader());
+  return glass;
+}
 }  // namespace
+
+void drawFrost(SkCanvas* c, const sk_sp<SkImage>& pic, const SkRect& picAt, const SkRect& r, float radius, SkColor color, float tint, float rim, float vivid) {
+  const SkRRect rr = SkRRect::MakeRectXY(r, radius, radius);
+  SkRuntimeEffect* fx = pic ? frostEffect() : nullptr;
+  c->drawRRect(rr, fx ? frostPaint(c, fx, pic, picAt, r, radius, color, tint, rim, kBevel, 5, vivid) : fillOf(color));
+}
+
+void drawPaneShade(SkCanvas* c, const SkRect& r, bool light) { drawShade(c, r, light); }
 
 bool FloatHolder::frostOn = true;
 
@@ -270,7 +304,7 @@ float FloatHolder::place(View* main) {
     for (const Panel& p : fPanels) if (p.tint < 1) out.push_back(SkRect::MakeXYWH(at.left() + p.r.left() * k, at.top() + p.r.top() * k, p.r.width() * k, p.r.height() * k));
     return out;
   };
-  if (all().isEmpty()) { fSmall.reset(); fSoft.reset(); fPic.reset(); fHalf.clear(); }
+  if (all().isEmpty()) { fSoft = {}; fPic.reset(); }
   fStale = true;
   return main ? end * s : 0;
 }
@@ -287,21 +321,14 @@ void FloatHolder::covers(std::vector<SkRRect>& out) const {
 }
 
 // what this frame has painted so far under the panels, small and soft
-SkIRect FloatHolder::reads(const SkMatrix& m) const {
-  const SkRect r = all();
-  return r.isEmpty() ? SkIRect::MakeEmpty() : m.mapRect(r).roundOut();
-}
-
-void FloatHolder::take(SkCanvas* c, sk_sp<SkImage> now0, const SkIRect& px, const SkMatrix& m) {
-  if (!now0) { fPic.reset(); return; }
-  const float k = std::max(0.1f, m.getScaleX());
-  const SkISize sz{std::max(1, (int)std::ceil(px.width() / k / kDown)), std::max(1, (int)std::ceil(px.height() / k / kDown))};
+sk_sp<SkImage> SoftPicture::take(SkCanvas* c, sk_sp<SkImage> now0, SkISize px, float k, float down, float blur) {
+  const SkISize sz{std::max(1, (int)std::ceil(px.width() / k / down)), std::max(1, (int)std::ceil(px.height() / k / down))};
   if (!fSmall || fSmall->width() != sz.width() || fSmall->height() != sz.height()) {
     const SkImageInfo ii = SkImageInfo::MakeN32Premul(sz, c->imageInfo().refColorSpace());
     fSmall = c->makeSurface(ii);
     fSoft = c->makeSurface(ii);
   }
-  if (!fSmall || !fSoft) { fPic.reset(); return; }
+  if (!fSmall || !fSoft) { return nullptr; }
   SkPaint copy;
   copy.setBlendMode(SkBlendMode::kSrc);
   const SkRect to = SkRect::Make(sz);
@@ -309,7 +336,7 @@ void FloatHolder::take(SkCanvas* c, sk_sp<SkImage> now0, const SkIRect& px, cons
   // reads only a few of the pixels, so a thin line, a note or a grid line came and went as it moved: the glass flickered
   // (Ilja, 23 Dec 2026). The halves are small surfaces kept between pictures.
   sk_sp<SkImage> img = now0;
-  SkISize cur = px.size();
+  SkISize cur = px;
   const SkSamplingOptions lin(SkFilterMode::kLinear);
   for (size_t i = 0; cur.width() >= sz.width() * 2 && cur.height() >= sz.height() * 2 && i < 6; ++i) {
     const SkISize half{(cur.width() + 1) / 2, (cur.height() + 1) / 2};
@@ -323,10 +350,21 @@ void FloatHolder::take(SkCanvas* c, sk_sp<SkImage> now0, const SkIRect& px, cons
   }
   fSmall->getCanvas()->drawImageRect(img, SkRect::Make(SkIRect::MakeSize(cur)), to, lin, &copy, SkCanvas::kFast_SrcRectConstraint);
   img.reset();
-  copy.setImageFilter(SkImageFilters::Blur(kBlur / kDown, kBlur / kDown, SkTileMode::kClamp, nullptr, to));
-  fPic.reset();  // or the surface keeps the old picture and copies itself
+  copy.setImageFilter(SkImageFilters::Blur(blur / down, blur / down, SkTileMode::kClamp, nullptr, to));
   fSoft->getCanvas()->drawImage(fSmall->makeImageSnapshot(), 0, 0, SkSamplingOptions(), &copy);
-  fPic = fSoft->makeImageSnapshot();
+  return fSoft->makeImageSnapshot();
+}
+
+SkIRect FloatHolder::reads(const SkMatrix& m) const {
+  const SkRect r = all();
+  return r.isEmpty() ? SkIRect::MakeEmpty() : m.mapRect(r).roundOut();
+}
+
+void FloatHolder::take(SkCanvas* c, sk_sp<SkImage> now0, const SkIRect& px, const SkMatrix& m) {
+  if (!now0) { fPic.reset(); return; }
+  fPic.reset();  // or the surface keeps the old picture and copies itself
+  fPic = fSoft.take(c, std::move(now0), px.size(), std::max(0.1f, m.getScaleX()), kDown, kBlur);
+  if (!fPic) return;
   SkMatrix back;
   if (m.invert(&back)) fPicAt = back.mapRect(SkRect::Make(px));
   fStale = false;
@@ -372,7 +410,7 @@ void FloatHolder::paint(SkCanvas* c, const Ctx& x) {
   if (fPanels.empty()) return;
   if (const SkRect g = all(); !texturesOn || g.isEmpty()) fPic.reset();
   // only a frame that has painted everything under the panels can be their picture
-  else if ((fStale || !fPic || window()->drawingAll()) && c->getLocalClipBounds().makeOutset(0.5f, 0.5f).contains(g)) {
+  else if (!window()->paintingAside() && (fStale || !fPic || window()->drawingAll()) && c->getLocalClipBounds().makeOutset(0.5f, 0.5f).contains(g)) {
     SkSurface* from = c->getSurface();
     const SkMatrix m = c->getLocalToDeviceAs3x3();
     SkIRect px = reads(m);
@@ -385,20 +423,7 @@ void FloatHolder::paint(SkCanvas* c, const Ctx& x) {
     const SkRRect rr = SkRRect::MakeRectXY(p.r, p.radius, p.radius);
     if (!fPic || p.tint >= 1) { c->drawRRect(rr, fillOf(p.color)); continue; }
     if (SkRuntimeEffect* fx = p.frost && frostOn ? frostEffect() : nullptr) {
-      const SkMatrix at = SkMatrix::RectToRect(SkRect::Make(fPic->bounds()), fPicAt);
-      const SkColor4f t = SkColor4f::FromColor(p.color);
-      SkRuntimeShaderBuilder sb(sk_ref_sp(fx));
-      sb.child("pic") = fPic->makeShader(SkTileMode::kClamp, SkTileMode::kClamp, SkSamplingOptions(SkFilterMode::kLinear), &at);
-      sb.child("grain") = grainTile();
-      sb.uniform("box") = SkV4{p.r.left(), p.r.top(), p.r.right(), p.r.bottom()};
-      sb.uniform("rad") = p.radius;
-      sb.uniform("tint") = SkV4{t.fR, t.fG, t.fB, p.tint};
-      sb.uniform("px") = 1 / std::max(0.1f, c->getLocalToDeviceAs3x3().getScaleX());
-      sb.uniform("bevel") = std::min(kBevel, p.r.height() * 0.3f);
-      sb.uniform("rim") = p.rim;
-      SkPaint glass;
-      glass.setAntiAlias(true);
-      glass.setShader(sb.makeShader());
+      const SkPaint glass = frostPaint(c, fx, fPic, fPicAt, p.r, p.radius, p.color, p.tint, p.rim, std::min(kBevel, p.r.height() * 0.3f), 21, 1);
       for (const SkIRect& r : seen(p, c->getLocalToDeviceAs3x3())) {
         c->save();
         const SkM44 m0 = c->getLocalToDevice();

@@ -58,13 +58,22 @@ void PianoRoll::prepareQuantize() {
   if (q.src != 2 || !S) return;
   int ti = S->trackIndex(q.tk);
   if (ti < 0) { auto h = hitTracks(); if (h.empty()) return; q.tk = h[0].first; ti = S->trackIndex(q.tk); }
-  for (const auto& c : S->tracks[ti].clips) {
+  q.hits = hitsOf(q.tk);
+}
+
+std::vector<double> PianoRoll::hitsOf(const std::string& id) const {  // where the notes of a track start, in the beats of `notes`
+  std::vector<double> r;
+  const song::Song* S = fS->song();
+  const int ti = S ? S->trackIndex(id) : -1;
+  if (ti < 0) return r;
+  for (const auto& c : S->tracks[(size_t)ti].clips) {
     if (!c.midi) continue;
     const double og = c.start - c.off;
     for (const auto& n : S->clipNotes(c.id))
-      if (!n.m && n.s >= c.off - 1e-6 && n.s < c.off + c.len) q.hits.push_back(og + n.s - q.base);
+      if (!n.m && n.s >= c.off - 1e-6 && n.s < c.off + c.len) r.push_back(og + n.s - songOff());
   }
-  std::sort(q.hits.begin(), q.hits.end());
+  std::sort(r.begin(), r.end());
+  return r;
 }
 
 // =====================================================================================================================
@@ -138,26 +147,32 @@ void PianoRoll::setHost(bool clip) {
     clips = false;
     setUnder(0);
     if (was) { link = false; velLane = true; }  // the window has its own zoom, and room for the velocity lane
-    if (!behind.empty()) { behind.clear(); fS->timeline()->invalidate(); }
+    if (!behind.empty()) {  // notes shown behind get a tab; a sound has no place in the window
+      std::erase_if(behind, [&](const std::string& id) { return !fits(id); });
+      fS->timeline()->invalidate();
+    }
   }
   waveTouch();
   if (window()) window()->invalidateWin(winArea().makeOutset(18, 18));  // where it was
   hostLook();
+  rehome();
+  if (inClip) glassFor();
   if (was != clip && isOpen()) startFold();
+  if (isOpen()) useCanvases();
   fCanvas->foot = 0;
   fCanvas->foldCalc();
   refreshBar();
   if (inClip && isOpen() && window()) { relayout(); window()->layoutNow(); }  // the zoom fits the room there is now
   rowFollow();
   place();
-  if (isOpen()) { fCanvas->needFit = true; fCanvas->invalidate(); }
+  if (isOpen()) for (PrCanvas* c : canvases()) { c->needFit = true; c->invalidate(); }
   relayout();
   settingsChanged();
 }
 
 void PianoRoll::rowFollow() {
   const bool on = inClip && !clipId.empty() && !hidden();
-  fS->picFollow(on ? track : -1, on ? clipId : std::string());
+  fS->picFollow(on ? track : -1, on ? clipId : std::string(), on ? partIds() : std::vector<std::string>{});
   if (!on || fS->picMoving()) fTrackBoxes->setHidden(true);  // they come when the track has grown
 }
 
@@ -165,11 +180,12 @@ void PianoRoll::coverClip(std::vector<SkRRect>& out) const {
   const SkRect all = winArea();
   auto put = [&](SkRect r) { if (!clips || r.intersect(all)) out.push_back(SkRRect::MakeRect(r)); };
   if (!fSteps->hidden()) put(fSteps->winRect());  // a step clip's columns are not the arrangement's time
-  if (!fCanvas->hidden()) {
-    const SkRect c = fCanvas->winRect();
-    const float s = fCanvas->winScale();
-    put(SkRect::MakeXYWH(c.left(), c.top(), PrCanvas::KEYW * s, c.height()));
-    if (const SkRect b = fCanvas->velBtn(); !b.isEmpty()) put(SkRect::MakeXYWH(c.left() + b.left() * s, c.top() + b.top() * s, b.width() * s, b.height() * s));
+  for (const PrCanvas* k : canvases()) {
+    if (k->hidden()) continue;
+    const SkRect c = k->winRect();
+    const float s = k->winScale();
+    put(SkRect::MakeXYWH(c.left(), c.top(), k->KEYW * s, c.height()));
+    if (const SkRect b = k->velBtn(); !b.isEmpty()) put(SkRect::MakeXYWH(c.left() + b.left() * s, c.top() + b.top() * s, b.width() * s, b.height() * s));
   }
   if (const SkRect b = fSelBar->barRect(); !b.isEmpty()) put(b);
   put(fBar->winRect());
@@ -199,12 +215,13 @@ void PianoRoll::placeTrackBoxes(float keysLeft) {
 void PianoRoll::place() {
   if (!inClip) { placeWindow(); return; }
   if (clipId.empty() || hidden() || fS->picMoving()) return;  // on its way there: it is laid out for the end already
+  if (several()) { placeSeveral(); return; }
   SkRect b = clipBox();
   const SkRect ar = fS->winRect(), tl = fS->timeline()->winRect();
   const float tlL = tl.left() - ar.left(), tlR = tl.right() - ar.left(), tlT = tl.top() - ar.top();
   if (b.isEmpty()) b = SkRect::MakeXYWH(tlL + 40, tlT + 40, 400, 46);
   // the canvas: keys just left of the clip start (never left of the timeline), the clip's width (room for short clips)
-  const float KW = PrCanvas::KEYW;
+  const float KW = fCanvas->KEYW;
   float cL = std::max(tlL - KW, b.left() - KW);
   float cR = std::min(tlR, std::max(b.right(), cL + KW + 240));
   if (cR - cL < KW + 240) cL = std::max(tlL - KW, cR - KW - 240);
@@ -354,7 +371,7 @@ bool StepGrid::cellAt(SkPoint p, int& r, int& i) const {
 
 void StepGrid::paint(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
-  c->drawRect(bounds(), fillP(th.panel));
+  c->drawRect(bounds(), fillP(fR->inClip ? th.panel : withAlpha(th.panel, 0.4f)));  // in the window its glass shows
   const auto& st = fR->steps;
   for (size_t r = 0; r < st.rows.size(); ++r) {
     SkRect lr = SkRect::MakeXYWH(6, TOP + 4 + r * RH, LW - 12, RH - 3);
@@ -857,12 +874,13 @@ std::string PianoRoll::settingsJson() const {
   j.set("waveAlpha", waveAlpha);
   j.set("noteSound", noteSound);
   j.set("link", link);
-  j.set("host", inClip || fInClipAfter ? "clip" : "window");  // task WLP5b: new key; the old "inClip" (false in every settings folder) is ignored
+  j.set("opens", inClip || fInClipAfter ? "clip" : "window");  // a new key on 24 Dec 2026, when the window became the standard: "host" said "clip" in every settings folder
   j.set("fold", fWinFold > 0);
   j.set("foldKind", fWinFold);
-  frame::Json fo = frame::Json::object();
-  for (const auto& [id, m] : fFoldOf) fo.set(id, m);
-  j.set("clipFolds", fo);
+  j.set("padsHide", padsHide);
+  int shut = 0;
+  for (int g : kitClosed) shut |= 1 << g;
+  j.set("kitClosed", shut);
   frame::Json t = frame::Json::object();
   t.set("sliceGrid", opts.sliceGrid);
   t.set("sliceStep", opts.sliceStep);
@@ -885,12 +903,15 @@ std::string PianoRoll::settingsJson() const {
   t.set("zoomTimeOnly", opts.zoomTimeOnly);
   t.set("listen", opts.listen);
   t.set("listenVel", opts.listenVel);
+  t.set("slideSoft", opts.slideSoft);
+  t.set("slideLen", opts.slideLen);
   t.set("nudgeFine", opts.nudgeFine);
   t.set("stamp", opts.stamp);
   j.set("tools", t);
   j.set("tool", (int)tool);
   j.set("lane", laneKey);
   j.set("laneH", fCanvas ? fCanvas->velH : 88.f);
+  j.set("winOut", fWinOut);
   j.set("winX", win.left());
   j.set("winY", win.top());
   j.set("winW", win.width());
@@ -996,17 +1017,19 @@ void PianoRoll::applySettings(const std::string& text) {
   if (fCanvas) fCanvas->velH = std::clamp((float)j.getNum("laneH", fCanvas->velH), 32.f, 400.f);
   if (const float w = (float)j.getNum("winW", 0), h = (float)j.getNum("winH", 0); w > 100 && h > 100)
     win = SkRect::MakeXYWH((float)j.getNum("winX", 0), (float)j.getNum("winY", 0), w, h);
+  fWinOut = b("winOut", fWinOut);
   tool = (Tool)std::clamp((int)j.getNum("tool", (double)(int)tool), 0, kTools - 1);
   if (const frame::Json* t = j.find("tools"); t && t->type == frame::Json::Obj) {
     auto tb = [&](const char* k, bool& v) { const frame::Json* q = t->find(k); if (q && q->type == frame::Json::Bool) v = q->b; };
     auto ti = [&](const char* k, int& v, int hi) { v = std::clamp((int)t->getNum(k, v), 0, hi); };
     tb("sliceGrid", opts.sliceGrid); tb("sliceUpright", opts.sliceUpright); tb("velFixed", opts.velFixed); tb("humanize", opts.humanize);
     tb("hear", opts.hear); tb("paintFollow", opts.paintFollow); tb("paintReplace", opts.paintReplace); tb("muteChord", opts.muteChord);
-    tb("selectInside", opts.selectInside); tb("selectTall", opts.selectTall); tb("zoomTimeOnly", opts.zoomTimeOnly); tb("listenVel", opts.listenVel);
+    tb("selectInside", opts.selectInside); tb("selectTall", opts.selectTall); tb("zoomTimeOnly", opts.zoomTimeOnly); tb("listenVel", opts.listenVel); tb("slideSoft", opts.slideSoft);
     ti("sliceSel", opts.sliceSel, 2); ti("erase", opts.erase, 3); ti("mute", opts.mute, 2); ti("hand", opts.hand, 2); ti("listen", opts.listen, 2);
     ti("nudgeFine", opts.nudgeFine, 4); ti("stamp", opts.stamp, (int)pr::stampNames().size() - 1);
     opts.sliceStep = std::clamp(t->getNum("sliceStep", 0), 0.0, 4.0);
     opts.paintStep = std::clamp(t->getNum("paintStep", 0), 0.0, 4.0);
+    opts.slideLen = std::clamp(t->getNum("slideLen", 0), 0.0, 4.0);
     opts.vel = std::clamp(t->getNum("vel", opts.vel), 0.05, 1.0);
     opts.zoom = std::clamp(t->getNum("zoom", opts.zoom), 1.05, 4.0);
   }
@@ -1033,13 +1056,12 @@ void PianoRoll::applySettings(const std::string& text) {
   if (const frame::Json* qj = j.find("q"); qj && qj->type == frame::Json::Obj) { pr::QLen none; quantFrom(qj->dump(), q, none); }
   if (const frame::Json* qs = j.find("quantSlots"); qs && qs->type == frame::Json::Obj)
     for (int i = 0; i < 4; ++i) qSlots[i] = qs->get(std::string(1, char('A' + i)));
+  padsHide = b("padsHide", padsHide);
+  if (const int shut = (int)j.getNum("kitClosed", -1); shut >= 0) { kitClosed.clear(); for (int g = 0; g < 5; ++g) if (shut >> g & 1) kitClosed.insert(g); }
   fWinFold = b("fold", fWinFold > 0) ? std::clamp((int)j.getNum("foldKind", 2), 1, 2) : 0;
-  if (const frame::Json* fj = j.find("clipFolds"); fj && fj->type == frame::Json::Obj) {
-    fFoldOf.clear();
-    for (const auto& [id, m] : fj->o) if (fFoldOf.size() < 200) fFoldOf.push_back({id, std::clamp((int)m.n, 0, 2)});
-  }
   if (!inClip) startFold();
-  const frame::Json* hj = j.find("host");
+  const frame::Json* hj = j.find("opens");
+  if (!hj && !inClip) { velLane = true; link = false; }  // from before 24 Dec 2026: how these stood belonged to the editor in the clip
   const bool clip = hj && hj->type == frame::Json::Str ? hj->s != "window" : inClip;
   if (clip != inClip) setHost(clip); else place();
   fS->updateChordRow();

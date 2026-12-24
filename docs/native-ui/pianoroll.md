@@ -30,7 +30,7 @@ Test: `fortuan_native_pianoroll_test --out DIR [--song FILE]` (ctest `pianoroll`
 - Quantize controls (always in the second row) and the Quantize panel (Shift+Q or Advanced): see "The Quantize panel" below. qo/ql
   remember the played timing; Q always starts from it, so a second Q changes nothing.
 - Keyboard piano ("Keys"): A W S E D F T G Y H U J K O L P, Z/X octave, scale lock and chords (key menu).
-- Slide and pressure (n.nex ps/pp) drawn on the notes; Shift-drag with the Velocity tool draws a slide, notes menu
+- Slide and pressure (n.nex ps/pp) drawn on the notes (slides: "Notes that glide" at the end); Shift-drag with the Velocity tool draws a slide, notes menu
   "Slide and pressure" sets / clears it. Ghosts button (the window's): other tracks' notes faintly behind (fit includes them).
 - Link button: the piano roll's time follows the arrangement (same ppb, a song beat at the same x), and zooming or
   scrolling the piano roll moves the arrangement too: notes line up with the clips above for comparing.
@@ -87,7 +87,7 @@ Ilja asked for the web app's look in Fortuan Native, keeping the note editor and
   the round tool bar (icon tools, snap, root, scale, lock, chords, velocity lane, quantize, link, capture, keyboard
   piano, close) floats under the clip. The overlay is transparent to the pointer outside its parts (`hitSelf`). The floating
   window has the same two round bars at its top.
-- Other clips behind the notes (Ilja, 16 Dec): while the editor is open in a clip, Shift-click on any other clip of the
+- Other clips behind the notes (Ilja, 16 Dec): while the editor is open in a clip, Alt+Shift-click on any other clip (on a sound Shift is enough) of the
   arrangement puts it behind the notes, again takes it away; several at once. MIDI clips show their notes, audio clips their
   wave (`ArrTimeline::drawWaveIn`, the arrangement's own wave pictures), where they play. Picked clips get a dashed outline.
   `PianoRoll::behind` holds the clip ids (repeats count as one clip), kept while switching clips, cleared on close and by
@@ -200,7 +200,7 @@ like the web app's window and float. Code: `pianoroll/window_host.cpp`.
   left of the pill, else two rows; the quantize row folds into More as before). `PicBar::flat` = the look inside a window.
   The old text bar, its second row and the dock edge are gone; `toolButton()` returns the round bar's buttons.
 - The window: a solid rounded body (`kWindowCorner`), the window pill inside its upper right corner (`WinTab`, the clip's
-  name, "In clip", the gear's menu, X). Ghosts has a button here only (in a clip a Shift-click on a clip does that).
+  name, "In clip", the gear's menu, X). Ghosts has a button here only (in a clip an Alt+Shift-click on a clip does that).
 - Moving and sizing (`PianoRoll::pointer`): every empty place of the top and the rim moves it, the right edge, the bottom edge
   and the corner between them resize it, a double-click on the top fills the arrangement and again goes back
   (`fillWindow`). `winFit` keeps it inside `ArrangeScreen::bounds()` (the part in the clear: never under the devices or
@@ -213,18 +213,41 @@ like the web app's window and float. Code: `pianoroll/window_host.cpp`.
 - No timer: a move or a resize lays out and paints on pointer moves only; the place it leaves is invalidated.
 - Test: pianoroll_test "the floating window" (pill, move, both edges, corner, kept in settings, stays inside, fill, back).
 
+## One window, anywhere, smoked glass (24 Dec 2026)
+Ilja, 24 Dec 2026: the window goes anywhere, over the devices and the Map; tools and pill are one window; the window is the
+standard; in a clip always folded; the arrangement shows through. This section wins over the two sections around it.
+- Host: `PianoRoll::rehome()`. As a window it is a child of the root, over the shelf and the Map's handle and under the
+  keyboard piano (`ArrangeScreen::overNotes`); in a clip a child of the arrangement, under the Mixer. `View::keysTo` sends
+  keys it does not take to the arrangement, as before.
+- Place: `winFit` only keeps enough of the window on the screen to take hold of it (`kTake`) and leaves the song tabs' row
+  free. `win` and `winOut` are in "pianoroll.state"; a double-click on the top still fills the arrangement and goes back.
+- Which one opens: "opens" ("window" when there is none, "clip" once the editor was last put into the clip). The older key "host" is not read.
+- One strip: `NoteBar::layWindow` puts the groups TOOLS, GRID, KEY, TIMING, SHOW beside the pill with small names and
+  hairlines between them. The WINDOW group is gone: In clip, the gear and X are in the pill.
+- Fold: the button over the keys always shows (right-click: its choices). `startFold`: a clip always opens folded, to the key
+  when there is one, else to the rows that hold notes. The window keeps its own state. "clipFolds" is not read any more.
+- A folded clip with only one or two pitches shows them as a line in the middle (`kFewRowMost`), not as rows as tall as the clip.
+- Glass (his pick GL2): `Window::Sheet` in core/ui/view keeps one picture of what is behind the window. A change behind it
+  paints nothing inside it; a new picture is taken at most about 30 times a second for a big change and 8 for a small one,
+  and nothing runs while nothing changes. `glassFor()` blurs it once per picture (`SoftPicture`, `drawFrost`). Values at the
+  top of `window_host.cpp`: tint 52 %, saturation 1.3, blur 8 (drawn with 22, which left only colours of the arrangement).
+  `PrCanvas::onGlass` makes the canvas's own grounds see-through. With textures off it is a plain solid window, no picture.
+- In a clip: `clipLine()` draws one outline round the clip and its foot; the tools have no outline and no ground of their own
+  (the clip's face, a little darker). Where the tools reach past a short clip the outline follows them.
+- Test: pianoroll_test (opens, over the devices, past the edge, how many glass pictures), `tests/note_bars_checks.h` (Fold).
+
 ## The note canvas (stage 1b of the new note editor, 23 Dec 2026)
 Ilja's picks of 23 Dec 2026 (boards F1 and F2, codes L6, N5, LG1, K2, V6, I9, I10, I13). One drawing for the window and the
 clip. This section wins over older ones on notes, keys, the ruler, the chord lane's row and the velocity lane.
 - `pianoroll/canvas_look.cpp`: notes, keys, ruler, overview. `pianoroll/canvas_lane.cpp`: the lane under the notes.
 - `NoteMesh`: notes, ghosts, lane marks and lamps are one mesh with soft ends (`SkBlendMode::kDst`, or the vertex colours are
   not used). Rows stand on whole device pixels. No layer, no blur, no timer.
-- Notes: an outline in the clip's colour with a quiet fill that grows with the velocity, the name where it fits. Muted =
+- Notes: a filled body and a hairline, both from the clip's colour (`note_calm.cpp`, next section), the name where it fits. Muted =
   dashed, chance below 100 % = hatched with its number, out of the key = a dot. A note under 5 points is only its colour.
 - Light: selected notes are plain white and do not glow. A note within 150 points catches their light on the side that
   faces them (`Lamps::nearest`, at most the six nearest count). Nothing but notes is lit.
-- Keys: every row says its name from 8.5 points on, lower rows only the root (C without a key). In a key: its rows have a lamp
-  at the right edge, the root is amber, the others are dim.
+- Keys: the white keys and the key's own rows say their names from 8.5 points on, lower rows only the root (C without a key).
+  In a key: its rows have a lamp at the right edge, the root is amber, the others are dim.
 - Ruler (`RUL0`..`RUL`): bar numbers, chord names (click = hear it, right-click = the chord menu), and the brace = what of
   the notes the clip plays. Its ends drag the clip's end and start (`Song::setClipEdges`, repeats together, a launcher loop
   only its end), one undo step, Alt = off the grid. It is bright while the song loops over this clip.
@@ -244,6 +267,20 @@ clip. This section wins over older ones on notes, keys, the ruler, the chord lan
   ruler sets the playhead, as before; the row above it is the overview now.
 - Test: `tests/note_canvas_checks.h` (alone: `fortuan_native_pianoroll_test --only canvas`).
 
+## The calm look (24 Dec 2026)
+Ilja's picks of 24 Dec 2026 (boards F3 and F4, codes GD3, GR3 + GR4, NT2, KC1, CT1, CL0): "less contrasty and easy to look at".
+This section wins over older ones on the canvas's colours.
+- `pianoroll/note_calm.{h,cpp}` holds every colour. The numbers were chosen for the Pad's blue; `atLum` moves another clip
+  colour in lightness until it stands out from its ground as much as the blue does, on light themes the other way round.
+- A note is carried by its filled body (2.1 to 2.7 to 1 against the ground), its hairline is a little lighter (about 5 to 1) and never
+  near white. Selected notes are a soft white. Louder = a little lighter.
+- Ground: in the window the clip's colour, dark (`calmGround`); `PrCanvas::onGlass` lets half of the glass through. In a clip the
+  clip's own face, read from one pixel painted by `ArrTimeline::clipFace` (`clipGround`).
+- Grid (`drawGrid`, one mesh): every second bar a touch lighter, counted from the clip's first bar, and a hairline between all rows.
+  No row is shaded by the black keys or the key; the key column says which rows are in the key.
+- Settings > Look > Note editor, `look.noteContrast`: Soft (the standard), Medium, Strong (`noteContrast`).
+- Test: `tests/note_canvas_checks.h` measures the contrast for eight clip colours.
+
 ## Bars and boxes (stage 1a of the new note editor, 24 Dec 2026)
 Ilja's picks of 23 Dec 2026 (boards F1 and F2, codes A1, TB1, B1, L6, T4, I1, I16). This section wins over older ones on the
 bars, the second bar row and Fold.
@@ -262,13 +299,12 @@ bars, the second bar row and Fold.
 - `NoteField`: Enter = done and back to the notes, Escape = as it was, Tab / Shift-Tab = the next or last one, Up / Down = a step,
   with Shift an octave, four grid steps or 10. Every change is one undo step. What cannot be read changes nothing.
 - Fold: `foldKind` 1 = the key's rows and every row with a note (without a key as 2), 2 = only rows with notes. `packed()` =
-  the rows fill the height; folded to the key they scroll. `startFold`: a clip opens in 1 when there is a key, else as it
-  was last left (`fFoldOf`, settings key `clipFolds`); the window keeps its own state.
+  the rows fill the height; folded to the key they scroll. `startFold`: see "One window, anywhere".
 - A key whose name comes back shows it one layout later (`NoteKey::laidOut`), or it would stick out for a frame.
 - `ArrHeaders` holds a child that is not its own now: it must not `clearChildren()`.
 - Moved: the round bar's two rows into the islands or the clip's foot; Shape, Feel, Chance, Slide, Generate, Sing into NOTE
   TOOLS; Fold from the corner over the keys to the key; the Quantize window's button to the arrow on Quantize; the
-  velocity lane's button to the lane's name. In a clip Ghosts is Shift-click on another clip, and Link is always on.
+  velocity lane's button to the lane's name. In a clip Ghosts is Alt+Shift-click on another clip, and Link is always on.
 - Test: `tests/note_bars_checks.h`.
 
 ## The selection box (stage 2 of the new note editor, 24 Dec 2026)
@@ -299,3 +335,87 @@ Ilja's picks of 23 Dec 2026 (S1 without the numbers under the box, H3 as "nudge 
   next press, key or edit (`endNudge`). The time is the steady clock, not the window's, which stands still while nothing is drawn.
 - Moved: the arrow on Quantize opened the whole Quantize window, now the short version with the window one click further.
 - Test: `tests/note_select_checks.h` (alone: `fortuan_native_pianoroll_test --only select`).
+
+## Notes that glide (stage 3 of the new note editor, 24 Dec 2026)
+Ilja's picks G2, G3 and G4 (23 Dec). Code: `pianoroll/glide.{h,cpp}` (the path, pure), `pianoroll/canvas_glide.cpp` (drawing and
+the hand), `note_light.h` (the light of selected notes, shared with plain notes). Checks: `tests/glide_checks.h`
+(`fortuan_native_pianoroll_test --only glides`), the sound: `native/tests/notefx_check.cpp`.
+- The path is `n.nex.ps = [[t, semitones, 1?], ...]`, t 0..1 along the note. Straight between two points; a third value 1 = eased
+  into that point (a soft S). 421Thalamus plays every point (`scene_load.h`, one bend value every 64 frames); older songs have no
+  third value and sound as before. A path drawn by hand drops the ready-made shape's name (`sk`, `sa`).
+- Drawn as part of the note: a disc as high as the note moved along its path (`meshGlide`), in the notes' one mesh, with their
+  colour, outline and light. Every rest says its own pitch. Folded, the rows a glide lands on stay (`foldCalc`). A click, the
+  box, Slice and the pointer find a note where it is drawn (`noteIn`, `noteBox`).
+- Points: double-click a note (Select, Draw or Slide tool); the new point is in the hand at once. Drag it to a row (the rows the
+  glide lands on light up), Shift = between the rows; sideways in steps of the grid that fit the note (Alt = free). Off the note
+  or the editor, a double-click or a right-click removes it. Points show on selected notes, with the Slide tool on all of them.
+- Join: drag a note's end onto a later note of another pitch. They become one note; the slide arrives where the second one
+  started. The point where the slide begins sets how long it takes. Notes menu, "Slide and pressure": Join the notes with slides.
+- Slide tool (key G): from outside into a note = a scoop, from a note outwards = a fall, on to the next note = they join.
+  Right-click: eased or straight, and how long a join takes.
+- A note's end pulled longer or shorter leaves its points where they are in time; ready-made shapes and every other length command
+  stretch with the note. Slice, Chop, Glue, Flip and Reverse keep the glide right.
+- The Slide lane makes a drawn glide wider or narrower and keeps its shape.
+- What does not sound: a plug-in instrument, a track with a note device, a clip with its own pitch bend or modulation lane. The
+  editor says so once per opened clip (`glideMute`).
+
+## Drum mode (stage 4 of the new note editor, 24 Dec 2026)
+Ilja's pick D3, kit groups (23 Dec). Code: `pianoroll/drum_rows.{h,cpp}` (which pads, groups and rows; pure),
+`pianoroll/canvas_drums.cpp` (drawing, menu, steps). Checks: `tests/drum_checks.h` (`fortuan_native_pianoroll_test --only drums`).
+- On the Drum kit and the Mouth Kit the key column is the kit's pads by itself, in both hosts: a dot in the pad's colour and its
+  name. `PianoRoll::pads` (read with the notes, `loadPads`) is empty on every other instrument, and then nothing here runs.
+  The column is `PrCanvas::KEYW` wide: `KEYS` for a piano, `PADS` for a kit.
+- Groups from the top: Other notes (notes beside the pads, so none is ever out of sight), Cymbals, Percussion, Slices, Drums with
+  the kick lowest. A recording on a pad goes by its name ("Kick 03"), else to Slices. A click on a group's bar folds it into one
+  row, a click on that row opens it; its hits stay and keep their pads when they move sideways. A new hit there plays its lowest pad.
+- Fold means "only pads with notes" here (`padsHide`; `fold` itself stays as it was for the other tracks). A right-click on the
+  pads has the same as a menu, and the groups. Both are saved with the editor's settings.
+- The rows are a kind of Fold (`fFoldP`, `fFoldRow`), so every tool works on them. Moving goes by rows, not semitones
+  (`rowStep`, `stepSel`); scale lock, stamps and key shading are off. All 16 pads fill the height; a drag on the names or a zoom
+  makes them taller. A closed lane's name stands under the kick (`padFoot`), not on its hits.
+- Hits are the same outlined notes in their pad's colour and keep their length. They do not slide: a double-click on one adds no
+  point, the Slide tool says so.
+
+## Several clips (stage 5 of the new note editor, 24 Dec 2026)
+
+Code: `pianoroll/several_clips.cpp`, the window's tabs `pianoroll/clip_tabs.h`, the arrangement's side `ArrangeScreen::picFollow`.
+Checks: `tests/several_clips_checks.h` (`fortuan_native_pianoroll_test --only several`).
+
+- `PianoRoll::parts` are the clips edited together, `parts[0]` is the open one (`clipId`), at most 8. `notes` holds the notes of
+  all of them in the beats of the first clip; `Note::part` says whose a note is. So one selection and every tool work over them.
+  `writeParts` gives each clip its own notes back and writes only the clips that changed, as one undo step. Operations that
+  look at neighbours (quantize, legato, glue, strum) run clip by clip through `pr::eachPart`. A new note goes into
+  the clip under the pointer (in the window the one clicked last, `into`, as pasted notes do).
+- When a clip begins before the first one, the working beats move by a whole number of bars (`fFrame`), so none is below 0.
+- Left out: repeats of an open clip and linked copies (their notes are the same ones), step clips, sounds, clips in folded groups.
+- The arrangement: with several clips selected, a double-click on one (or any other way to open the editor) opens all. Their
+  tracks come together (0.26 s, `PicMove`), the tracks between them fold away, and closing plays it back. Each clip has a
+  `PrCanvas` of its own (`part`), lying on the clip; clips on one track share keys, rows and lane height. One bar stands at the
+  foot of the lowest track and says "2 clips · 5 notes selected" where it has room.
+- Shift-click on another MIDI clip edits it too, Shift-click on an open clip's name strip takes it out. It used to put the clip
+  behind the notes: that is Alt+Shift-click now. On a sound both put its wave behind the notes, as before.
+- Pads: the drum rows show while all open clips are on one track; clips of several tracks have piano keys. The selection box in the
+  arrangement stands round the selected notes of its own clip and stretches only those; its bar stands at the clip clicked last.
+- The window: one canvas shows all, each note in its clip's colour. A row of tabs stands over it as soon as there are two: the
+  edited clips (pencil) and the ghosts (ghost), also those of the Ghosts menu. Click = only this one, the others become ghosts;
+  Shift-click = edit it too, or back to a ghost; right-click has the same in words and takes the tab away. Beside the window,
+  Shift-click on a clip selects it as always and gives it a ghost tab.
+
+## The quieter tools (stage 6 of the new note editor, 24 Dec 2026)
+
+Code: `pianoroll/quiet_tools.cpp`, `song/clip_versions.cpp`. Checks: `tests/quiet_tools_checks.h` (`--only quiet`).
+
+- **Snap to another track's hits**: the last line of the Grid menu, with the tracks that have notes. The starts of that track's notes
+  stand under the notes as lines in its colour, and drawing, moving, resizing, painting, pasting and the left and right arrows
+  lock to the nearest one (`snapB`, `PrCanvas::gridDrag`) instead of the grid. Cmd (Ctrl) moves freely, as with the grid. The
+  Grid button says "To Kick". The choice is kept with the song (view value `noteSnapHits`) and is off in that track's own clips. The
+  hits come from `hitsOf`, as in Quantize to: Track, and are read again only when the song changed.
+- **Step input**: the keyboard key beside Capture (in More when the clip's bar has no room). While the song stands still, a note
+  from the letters, the keyboard piano or a controller goes in at the playhead, one grid step long (or the length set for Draw),
+  and the playhead steps on when the last key is let go; keys held together are one chord and one undo step. With nothing
+  selected Right leaves a rest, Left steps back, Backspace takes the last step's notes away. At the clip's end the clip grows by a
+  bar, as when drawing. Esc switches it off. A lit column shows where the next note goes. While the song plays it does
+  nothing: Record is for that.
+- **Versions of a clip**: the letter in the CLIP box, in a clip More > Clip version. "New version from A" copies the notes into B, and
+  a click on a letter switches, each one undo step. The clip holds the version that plays, so the engine and every other view
+  know nothing about it; `ver` is its letter and `vers` keeps the others (`notes`, `cc`, `pbr`). Linked copies switch together.

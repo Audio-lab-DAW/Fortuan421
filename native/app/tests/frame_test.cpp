@@ -271,7 +271,7 @@ void testSettings(const std::string& out) {
     check(std::fabs(r.win().zoom() - 1.2f) < 1e-4f, "Settings: Interface size changes the window");
     check(r.win().theme().id == "chart" || r.win().theme().id == "orbit", "Settings: Theme row switches the theme (" + r.win().theme().id + ")");
     auto ch = describeChanges(r.fr().prefs);
-    check(ch.size() == 2 && ch[1].find("Look › Interface size") == 0, "What is changed: lists every difference (" + (ch.empty() ? "" : ch[1]) + ")");
+    check(ch.size() == 2 && ch[1].find("General › Interface size") == 0, "What is changed: lists every difference (" + (ch.empty() ? "" : ch[1]) + ")");
     r.settle(1.0);  // the debounced save
     check(fs::exists(dir + "/settings.json"), "Settings: saved 0.5 s after the last change");
     r.fr().shutdown();

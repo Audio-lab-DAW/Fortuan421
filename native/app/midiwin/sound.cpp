@@ -107,6 +107,28 @@ void SoundBuffer::poll() {
        });
 }
 
+std::vector<SoundPart> SoundBuffer::parts() const {
+  std::vector<SoundPart> out;
+  const double st = step();
+  if (fPeaks.empty() || !(st > 0)) return out;
+  float loud = 0;
+  for (float p : fPeaks) loud = std::max(loud, p);
+  const float quiet = std::max(0.002f, loud * 0.04f);
+  const int64_t n = (int64_t)fPeaks.size(), rest = std::max<int64_t>(1, (int64_t)std::ceil(1.0 / st));
+  int64_t a = -1, last = -1;
+  auto close = [&] {  // one peak of room at each end, inside what the buffer still holds
+    const SoundPart p{std::max(oldest(), (double)(fFirst + a - 1) * st), std::min(now(), (double)(fFirst + last + 2) * st)};
+    if (p.b - p.a >= 0.1 && p.b > oldest() + 0.05) out.push_back(p);
+    a = -1;
+  };
+  for (int64_t i = 0; i < n; ++i) {
+    if (fPeaks[(size_t)i] >= quiet) { if (a < 0) a = i; last = i; }
+    else if (a >= 0 && i - last >= rest) close();
+  }
+  if (a >= 0) close();
+  return out;
+}
+
 void SoundBuffer::keep(double a, double b, int track, double at) {
   auto say = [this](const std::string& s, int k) { if (notify) notify(s, k); };
   if (fSrc == Off || !send) { say("Choose Mix or Input first, then keep what you heard.", 0); return; }

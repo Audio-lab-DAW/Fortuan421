@@ -21,7 +21,7 @@ Check: `build/fortuan_native_ai_test --out DIR [--song F]` (archives, SHA, STFT 
 mix, generate, sing, assistant against a fake AI, screenshots of every panel, idle = no frames). A real model run:
 `FN_ORT_LIB=libonnxruntime.so FN_STEM_MODEL=htdemucs.onnx FN_STEM_WAV=song.wav`.
 
-Written notes (Generate, the assistant's beats/chords/melodies) become a new MIDI clip on the selected instrument track after its last clip, one undo step. The axolotl picture is the page's baked crops (C on open, D once the chat talks), embedded as WebP.
+Written notes (Generate, the assistant's beats/chords/melodies) become a new MIDI clip on the selected instrument track after its last clip, one undo step. The wireframe axolotl (frame/axolotl.h) turns behind the chat: in the free space under the greeting while the chat is empty, then it glides down, fainter, its head looking out from behind the buttons (`AxoBehind`, an overlay with a kept picture, 20 a second).
 
 Listening before adding (22 Dec 2026): a finished split adds nothing by itself. The window shows a row for the original and
 one per stem (switch, play, waveform, average level); `SongBridge::hear` plays a row through the preview voice with the samples

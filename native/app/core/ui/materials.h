@@ -182,6 +182,8 @@ class MeterView : public View {
   // (below 0: more side than middle, drawn red)
   bool folded = false;
   bool fillBox = false;  // Scope: as wide and as high as the view, not a square in its middle
+  bool ownGround = false;   // Scope: what it stands on draws the ground and the lines (the Mixer's pan screen)
+  bool marksPhase = false;  // Scope: dots with more difference than middle (out of phase) are red
   void clearScope() { fClouds.clear(); fPendScope.clear(); fHasPend = false; }  // while hidden: nothing old when it shows again
   size_t clouds() const { return fClouds.size(); }  // tests: pictures on screen now
   float shownLevel(int ch = 0) const { return fShown[ch]; }
@@ -233,7 +235,8 @@ class MeterView : public View {
 
 
 // task NPF: a scrolling picture of what a track played: Wave (left peaks up, right down), Field (where the sound sits
-// left/right and how wide, over time) or Spectrum (a spectrogram, 24 bands). One column per engine meter line, none
+// left/right and how wide, over time) or Spectrum (a spectrogram: 64 pitches a column, drawn smooth from one to the next,
+// and each column calmed a little by the one before it). One column per engine meter line, none
 // lost (song::Meter::cols). The columns are drawn once each into a small ring image on the graphics card; every
 // display frame draws that image as one quad, moved by a sub-pixel amount that follows the measured column rate, so it
 // scrolls smoothly at the screen's rate (capped by `fps`) whatever the data rate, and costs one image draw per view.
@@ -280,7 +283,7 @@ class HistoryView : public View {
   SkColor fTrack = 0xff888888;
   int fWaveStyle = 0;
   bool fHits = false, fClips = false, fCentre = false;
-  struct Col { float a = 0, b = 0, c = 0; float band[kBands]; uint8_t mark = 0; };
+  struct Col { float a = 0, b = 0, c = 0; float band[kBands]; uint8_t mark = 0; uint8_t fine[kPicFine]; };  // fine: the spectrogram's rows
   void drawCol(SkCanvas* rc, const Col& col, float x0, float w, float h, const Theme& th) const;
   Kind fKind;
   std::vector<Col> fRing;  // the newest columns (ring, slot = index % size)

@@ -10,9 +10,13 @@
 //   the lanes' travel maps to metres and back;
 //   through the bus graph (a scene as native/model/scene.h writes it): the placed track and the hidden return play, the
 //     track's pan does not turn it and keeps its loudness, a live move is heard, a track without a place sends nothing to the ring.
+//   the test sounds (dsp/al_stage_test.h, engine/mix/sp_test.h): each loop at three sample rates, in every room on speakers
+//     and headphones, near and far, going round, started, changed and stopped without a step, rung out to silence; the
+//     engine's player asked from another thread while the device's thread mixes.
 // Run under ASan+UBSan too. Prints one line per check.   build/alstagecheck
 #include "../engine/mix/scene_load.h"
 #include "../engine/core/dev_stage.h"
+#include "../engine/mix/sp_test.h"
 #include "../common/wav.h"
 #include <chrono>
 #include <cmath>
@@ -21,6 +25,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <thread>
 
 using namespace al;
 static const double SR = 48000;
@@ -108,7 +113,7 @@ static double t60(const Buf& ir, double hz) {
 }
 
 // the room both devices ended in: the club, on headphones
-static bool r_last(Rig& g) { return g.pl->cur.room == 2 && g.pl->cur.headphones && g.rg->tail.cur.room == 2 && g.rg->tail.cur.headphones && !g.rg->tail.pending; }
+static bool r_last(Rig& g) { return g.pl->ps.cur.room == 2 && g.pl->ps.cur.headphones && g.rg->tail.cur.room == 2 && g.rg->tail.cur.headphones && !g.rg->tail.pending; }
 
 static std::string dir;
 static bool load(const std::string& json, BusGraph& g, std::string& err) {
@@ -123,6 +128,172 @@ static void render(BusGraph& g, size_t n, Buf& L, Buf& R, std::function<void(siz
         L.insert(L.end(), a.begin(), a.end()); R.insert(R.end(), b.begin(), b.end());
     }
 }
+
+// ---- the Stage's test sounds ----
+static stage::TestSet testSet(int room, int wall, double x, double y, double z, bool hp = false, bool round = false) {
+    stage::TestSet s; s.room.room = room; s.room.wall = wall; s.room.headphones = hp; s.x = x; s.y = y; s.z = z; s.round = round; return s;
+}
+// what the player adds in `secs`, appended to L and R
+static void mixTest(stage::RoomTest& t, Buf& L, Buf& R, double secs, int block = 128) {
+    const size_t n = (size_t)(secs * SR), at = L.size(); L.resize(at + n, 0.f); R.resize(at + n, 0.f);
+    for (size_t i = 0; i < n; i += block) t.mix(&L[at + i], &R[at + i], (int)std::min<size_t>(block, n - i));
+}
+static double step(const Buf& x, size_t a, size_t b) { double m = 0; for (size_t i = a + 1; i < b && i < x.size(); i++) m = std::max(m, (double)std::fabs(x[i] - x[i - 1])); return m; }
+
+static void testSoundChecks() {
+    NodeFloatState fz;      // tiny numbers end as zero, as on the device's thread (sp_test.h)
+    int nS = 0; const stage::TestSoundInfo* TS = stage::testSounds(nS);
+    const int STUDIO = stage::roomIndex("studio"), HALL = stage::roomIndex("hall"), OPEN = stage::roomIndex("open"), WOOD = stage::wallIndex("wood");
+    const int BEAT = stage::testSoundIndex("beat"), KEYS = stage::testSoundIndex("keys"), NOISE = stage::testSoundIndex("noise"), CLICK = stage::testSoundIndex("click");
+    check("test sounds: six, found by name", nS == 6 && stage::testSoundIndex("clap") == 0 && BEAT == 1 && KEYS == 3 && CLICK == 5 && stage::testSoundIndex("song") < 0, nS);
+    std::vector<Buf> loop((size_t)nS);
+    for (int i = 0; i < nS; i++) {
+        const double rates[3] = {48000, 44100, 96000}; double lv[3] = {}, endPk = 0, lenErr = 0, pkLo = 9, pkHi = 0; bool ok = true;
+        for (int r = 0; r < 3; r++) {
+            const Buf a = stage::testSoundLoop(i, rates[r]), b = stage::testSoundLoop(i, rates[r]);
+            ok = ok && finite(a) && a == b;
+            lenErr = std::max(lenErr, std::fabs(a.size() / rates[r] - TS[i].seconds));
+            lv[r] = db(energy(a) / (double)a.size()); pkLo = std::min(pkLo, peak(a)); pkHi = std::max(pkHi, peak(a));
+            endPk = std::max(endPk, peak(a, a.size() - (size_t)(0.02 * rates[r])));
+            if (r == 0) loop[(size_t)i] = a;
+        }
+        const std::string nm = std::string("test sound ") + TS[i].id;
+        check(nm + ": finite, the same each time, as long as it says, peak 0.4 to 0.96, its last 20 ms silent", ok && lenErr < 1e-4 && pkLo >= 0.4 && pkHi <= 0.96 && endPk < 1e-3, endPk);
+        const double off = std::max(std::fabs(lv[1] - lv[0]), std::fabs(lv[2] - lv[0]));
+        check(nm + ": as loud at 44.1 and 96 kHz as at 48 kHz (1 dB)", off < 1, off);
+    }
+    stage::headPrepare(SR);
+    auto player = [&](stage::RoomTest& t, const stage::TestSet& s, int sound) { t.prepare(SR, stage::headEars); t.set(s); t.start(&loop[(size_t)sound]); };
+
+    // every room, on speakers and on headphones, standing and going round
+    {
+        int nR = 0; stage::rooms(nR); bool ok = true; double lo = 9, hi = 0;
+        for (int room = 0; room < nR; room++) for (int hp = 0; hp < 2; hp++) for (int rd = 0; rd < 2; rd++) {
+            stage::RoomTest t; player(t, testSet(room, WOOD, 1.5, 3, 0.3, hp != 0, rd != 0), BEAT);
+            Buf L, R; mixTest(t, L, R, 2.5);
+            const double p = std::max(peak(L), peak(R)); ok = ok && finite(L) && finite(R); lo = std::min(lo, p); hi = std::max(hi, p);
+        }
+        check("test sound, every room, speakers and headphones, standing and going round: finite, heard, under full scale", ok && lo > 0.05 && hi < 0.9, hi);
+    }
+    // the room keeps a sound's loudness: the burst of noise in the hall against the same burst alone on both speakers
+    {
+        stage::RoomTest t; stage::TestSet s = testSet(HALL, WOOD, 0, 3, 0); s.gainDb = 0; player(t, s, NOISE);
+        Buf L, R; mixTest(t, L, R, 2.0);
+        const double got = db((energy(L) + energy(R)) / (2 * energy(loop[(size_t)NOISE])));
+        check("test sound: as loud in the room as the sound alone (noise burst, hall, 3 m; within 2 dB)", std::fabs(got) < 2, got);
+    }
+    // 1 m against 11 m: far away the room's ring is a larger share of what is heard
+    {
+        double share[2] = {}, late[2] = {};
+        for (int k = 0; k < 2; k++) {
+            stage::RoomTest t; player(t, testSet(HALL, WOOD, 0, k ? 11 : 1, 0), NOISE);
+            Buf L, R; mixTest(t, L, R, 2.0);
+            const size_t cut = (size_t)(0.7 * SR);      // the burst ends at 0.45 s: from 0.7 s on only the room is left
+            share[k] = db((energy(L, cut) + energy(R, cut)) / (energy(L) + energy(R))); late[k] = t.ps.late();
+        }
+        check("test sound: at 11 m the room's ring is a larger share of the sound than at 1 m (6 dB or more)", share[1] > share[0] + 6 && late[1] > late[0], share[1] - share[0]);
+    }
+    // going round: one turn in 4 s, to the right first; with a turn time below zero, the other way
+    for (int dir = 0; dir < 2; dir++) {
+        stage::RoomTest t; stage::TestSet s = testSet(STUDIO, WOOD, 0, 2.5, 0.4, false, true); s.turnSec = dir ? -4 : 4; player(t, s, KEYS);
+        const int B = 128; Buf L((size_t)B), R((size_t)B); int quarters = 0; double rLo = 99, rHi = 0, zOff = 0, turned = 0, eL[2] = {}, eR[2] = {}; stage::Vec was, first; bool fin = true;
+        for (int i = 0; i < (int)(4 * SR); i += B) {
+            std::fill(L.begin(), L.end(), 0.f); std::fill(R.begin(), R.end(), 0.f); t.mix(L.data(), R.data(), B);
+            const stage::Vec p = t.now; const double r = std::sqrt(p.x * p.x + p.y * p.y); fin = fin && finite(L) && finite(R);
+            if (i == 0) first = p; else turned += was.y * p.x - was.x * p.y;    // above zero: to the right of where it was, seen from the listener
+            was = p; rLo = std::min(rLo, r); rHi = std::max(rHi, r); zOff = std::max(zOff, std::fabs(p.z - 0.4));
+            quarters |= 1 << ((p.x >= 0 ? 1 : 0) + (p.y >= 0 ? 2 : 0));
+            const int side = p.x < -1.5 ? 0 : p.x > 1.5 ? 1 : -1;
+            if (side >= 0) { eL[side] += energy(L); eR[side] += energy(R); }
+        }
+        const double leftSide = db(eL[0] / eR[0]), rightSide = db(eR[1] / eL[1]);
+        if (!dir) {
+            check("going round: starts where it stands, passes all four quarters in one turn, keeps its distance (5 cm) and height", fin && std::fabs(first.x) < 0.05 && std::fabs(first.y - 2.5) < 0.05 && quarters == 15 && rLo > 2.45 && rHi < 2.55 && zOff < 0.01 && turned > 0, rHi - rLo);
+            check("going round: at the left the left speaker is louder, at the right the right one (6 dB)", leftSide > 6 && rightSide > 6, std::min(leftSide, rightSide));
+        } else check("going round the other way: all four quarters, to the left first", fin && quarters == 15 && turned < 0, turned);
+    }
+    // stopped, started again and changed for another sound while it plays: never a step. Open air: nothing but the sound itself.
+    {
+        stage::RoomTest t; player(t, testSet(OPEN, WOOD, 0, 2, 0), KEYS);
+        Buf L, R; mixTest(t, L, R, 1.0);
+        const size_t s0 = L.size(); const double before = step(L, s0 - 9600, s0);
+        t.stop(); mixTest(t, L, R, 1.0);
+        check("test sound: stopped, it fades without a step and is silent within 150 ms (open air)", step(L, s0, s0 + 9600) <= before * 1.05 && peak(L, s0 + 7200) < 1e-5 && before > 1e-3, step(L, s0, s0 + 9600) / before);
+        check("test sound: stopped and faded, nothing is left to mix", !t.sounding(), 0);
+        t.start(&loop[(size_t)KEYS]); mixTest(t, L, R, 1.0);
+        const size_t s1 = L.size(); t.start(&loop[(size_t)KEYS]); mixTest(t, L, R, 0.2);
+        check("test sound: started again while it plays, it fades and begins at its beginning, without a step", step(L, s1, s1 + 2160) <= before * 1.05 && t.src == &loop[(size_t)KEYS] && t.pos > (size_t)(0.1 * SR) && t.pos <= (size_t)(0.2 * SR), (double)t.pos / SR);
+        mixTest(t, L, R, 0.8);
+        const size_t s2 = L.size(); t.start(&loop[(size_t)CLICK]); mixTest(t, L, R, 0.03);
+        const double fade = step(L, s2, L.size()); mixTest(t, L, R, 0.17);
+        check("test sound: another sound takes over after the first has faded, without a step", fade <= before * 1.05 && t.src == &loop[(size_t)CLICK] && t.pos > (size_t)(0.1 * SR) && t.pos <= (size_t)(0.2 * SR) && peak(L, s2 + (size_t)(0.03 * SR)) > 0.2, (double)t.pos / SR);
+    }
+    // stopped in a room: the room rings out, then nothing is left to mix (the engine's player then adds nothing at all)
+    {
+        stage::RoomTest t; player(t, testSet(STUDIO, WOOD, 1, 3, 0), BEAT);
+        Buf L, R; mixTest(t, L, R, 1.5); t.stop();
+        const size_t s0 = L.size(); double secs = 0;
+        while (t.sounding() && secs < 20) { mixTest(t, L, R, 0.25); secs += 0.25; }
+        const double ring = db(energy(L, s0 + 4800, s0 + 19200) / energy(L, s0 - 14400, s0));
+        check("test sound: stopped in a room, the room rings on (studio; -60 to -3 dB in the next 0.4 s), then nothing is left to mix (-140 dB) within 8 s", ring > -60 && ring < -3 && secs < 8 && !t.sounding() && peak(L, L.size() - 4800) <= 1e-7, ring);
+    }
+    // the device's block length: 128 and 512 frames give the same bits; any other length the same sound
+    {
+        Buf L[3], R[3]; const int blocks[3] = {128, 512, 441};
+        for (int k = 0; k < 3; k++) { stage::RoomTest t; player(t, testSet(HALL, WOOD, -2, 4, 0.5), BEAT); mixTest(t, L[k], R[k], 3.0, blocks[k]); }
+        double diff = 0; for (size_t i = 0; i < L[0].size(); i++) diff = std::max(diff, (double)std::fabs(L[0][i] - L[2][i]));
+        check("test sound: blocks of 128 or 512 frames give the same bits; blocks of 441 the same sound (-80 dB)", L[0] == L[1] && R[0] == R[1] && finite(L[2]) && diff < 1e-4 * peak(L[0]), diff / peak(L[0]));
+    }
+    // ---- the engine's player (sp_test.h): what the caller's thread asks for, what the device's thread mixes ----
+    {
+        al::sptest::Player P; al::sptest::Want w; w.on = true; w.sound = BEAT; w.set = testSet(STUDIO, WOOD, 0, 3, 0);
+        auto run = [&](double secs, double rate, Buf& L, Buf& R, float bed = 0.f) {
+            const size_t n = (size_t)(secs * rate), at = L.size(); L.resize(at + n, bed); R.resize(at + n, bed);
+            for (size_t i = 0; i < n; i += 256) P.mix(&L[at + i], &R[at + i], (int)std::min<size_t>(256, n - i), rate);
+        };
+        Buf L, R; run(0.2, SR, L, R);
+        const std::string none = P.apply(w, 0);
+        check("player: silent before it is asked; without an open output it says so", peak(L) == 0 && !P.live.load() && none == "no output is open" && !P.on.load(), peak(L));
+        const std::string said = P.apply(w, SR); run(1.0, SR, L, R);
+        check("player: asked, the sound is heard", said.empty() && peak(L) > 0.05 && finite(L) && finite(R) && P.live.load() && P.starts.load() == 1, peak(L));
+        w.set.x = 3; P.apply(w, SR); run(1.0, SR, L, R);
+        check("player: put elsewhere while it plays, it glides there and does not begin again", P.starts.load() == 1 && std::fabs(P.nowX.load() - 3) < 0.05, P.nowX.load());
+        w.set.x = 30; P.apply(w, SR); run(1.0, SR, L, R);
+        check("player: put outside the walls, it is heard and shown just inside them (studio: 4 m to the wall)", P.nowX.load() > 3.4 && P.nowX.load() < 3.9, P.nowX.load());
+        w.again = true; P.apply(w, SR); w.again = false; w.sound = 0; P.apply(w, SR);
+        check("player: again, or another sound, begins at the beginning", P.starts.load() == 3, (double)P.starts.load());
+        w.set.gainDb = 6; P.apply(w, SR); Buf fL, fR; run(1.0, SR, fL, fR, 0.9f);
+        check("player: over a song at full scale it never passes full scale", peak(fL) <= 1 && peak(fR) <= 1 && peak(fL) > 0.99, peak(fL));
+        Buf xL, xR; run(0.2, 44100, xL, xR);
+        check("player: the device opened again at another rate: silent, and it says it stopped", peak(xL) == 0 && !P.live.load() && !P.on.load(), peak(xL));
+        w.set.gainDb = -6; P.apply(w, 44100); run(0.5, 44100, xL, xR);
+        check("player: asked again at the new rate, it plays", P.live.load() && P.on.load() && peak(xL) > 0.05 && finite(xL), peak(xL));
+        w.on = false; P.apply(w, 44100); Buf oL, oR; run(8, 44100, oL, oR);
+        check("player: off, the room rings out, then it is exactly silent and adds nothing", !P.live.load() && energy(oL, 4410, 13230) > 0 && peak(oL, (size_t)(7.5 * 44100)) == 0, db(energy(oL, 4410, 13230)));
+    }
+    // asked from one thread while another mixes, as in the engine: rooms, sounds and the device's rate change (run with sanitizers too)
+    {
+        al::sptest::Player P; std::atomic<bool> done{false}, bad{false}; std::atomic<long> blocks{0};
+        std::thread dev([&] {
+            NodeFloatState f2; Buf L(256), R(256); long k = 0;
+            while (!done.load()) {
+                std::fill(L.begin(), L.end(), 0.f); std::fill(R.begin(), R.end(), 0.f);
+                P.mix(L.data(), R.data(), 256, (k++ / 64) % 2 ? 44100.0 : 48000.0);
+                if (!finite(L) || !finite(R)) bad.store(true);
+                blocks++;
+            }
+        });
+        for (int i = 0; i < 150; i++) {
+            al::sptest::Want w; w.on = i % 7 != 6; w.sound = i % 6; w.again = i % 5 == 0;
+            w.set = testSet(i % 6, i % 4, (i % 9) - 4, 1 + i % 11, (i % 3) - 1, i % 2 != 0, i % 3 == 0);
+            P.apply(w, i % 20 < 10 ? 48000.0 : 44100.0);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        done.store(true); dev.join();
+        check("player: asked 150 times from one thread while another mixes: nothing breaks", !bad.load() && blocks.load() > 150, (double)blocks.load());
+    }
+}
+
 
 int main() {
     registerCoreDevices();
@@ -358,6 +529,7 @@ int main() {
         }
         std::error_code ec; fs::remove_all(d, ec);
     }
+    testSoundChecks();
     printf("\n%d checks, %d failed\n", total, fails);
     return fails ? 1 : 0;
 }

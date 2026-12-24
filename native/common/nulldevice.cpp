@@ -66,10 +66,13 @@ static uint32_t gDefault = 1;   // task NB N0: the system default output, change
 uint32_t defaultOutputDevice() { std::lock_guard<std::mutex> g(gLock); return find(gDefault) ? gDefault : find(1) ? 1 : find(2) ? 2 : 0; }
 
 static int infoChannels() { static const int n = getenv("AL_NULL_OUT_CH") ? std::max(2, atoi(getenv("AL_NULL_OUT_CH"))) : 2; return n; }   // tests: a device with more outputs
+// AL_NULL_BLUETOOTH=1: the first output is a Bluetooth speaker: at most 1024 frames, 320 in its call mode (16 kHz), as Ilja's Bose
+static bool nullBt(const NullDev& d) { static const bool on = getenv("AL_NULL_BLUETOOTH") != nullptr; return on && d.id == 1; }
+static uint32_t nullMax(const NullDev& d) { return !nullBt(d) ? 4096 : d.rate <= 16000 ? 320 : 1024; }
 static DeviceInfo infoOf(const NullDev& d) {
-    DeviceInfo i; i.id = d.id; i.name = d.name; i.uid = d.uid; i.transport = "virtual"; i.manufacturer = "AudioLab";
+    DeviceInfo i; i.id = d.id; i.name = d.name; i.uid = d.uid; i.transport = nullBt(d) ? "Bluetooth" : "virtual"; i.manufacturer = "AudioLab";
     i.outChannels = infoChannels(); i.rate = d.rate; i.rates = d.rates; i.rateSettable = true;
-    i.buffer = d.buffer; i.bufferMin = 15; i.bufferMax = 4096; i.bufferSettable = true;
+    i.buffer = d.buffer; i.bufferMin = 15; i.bufferMax = nullMax(d); i.bufferSettable = true;
     i.hasVolume = d.volume; i.volumeSettable = d.volume; i.volumeWhere = d.volume ? "main" : ""; i.volume = d.volume ? d.vol : -1; i.hasMute = d.volume;
     i.hogPid = d.hogPid; i.hogSettable = true;
     i.physicalFormat = std::to_string(d.bits) + "-bit " + (d.isFloat ? "float" : "integer") + ", 2 ch, " + jnum(d.rate) + " Hz, " + (d.mixable ? "mixable" : "not mixable");
@@ -117,7 +120,7 @@ bool setDeviceRate(uint32_t dev, double rate, double& now, std::string& err) {
 bool setDeviceBuffer(uint32_t dev, uint32_t frames, uint32_t& now, std::string& err) {
     bool changed = false;
     { std::lock_guard<std::mutex> g(gLock); NullDev* d = find(dev); if (!d) { err = "no such device"; return false; }
-      if (frames < 15 || frames > 4096) { now = d->buffer; err = "15 to 4096 frames"; return false; }
+      if (frames < 15 || frames > nullMax(*d)) { now = d->buffer; err = "15 to " + std::to_string(nullMax(*d)) + " frames"; return false; }
       changed = d->buffer != frames; d->buffer = frames; now = frames; }
     if (changed) post("buffer", dev);
     return true;
@@ -339,7 +342,7 @@ std::string nullExternal(const std::string& what, double value, uint32_t dev) {
     { std::lock_guard<std::mutex> g(gLock);
       NullDev* d = nullptr; for (auto& x : devs()) if (x.id == dev) d = &x;
       if (!d) return "no such device";
-      if (what == "rate") { bool ok = false; for (double r : d->rates) if (r == value) ok = true; if (!ok) return "the device does not offer that rate"; if (d->rate == value) return ""; d->rate = value; ev = "rate"; }
+      if (what == "rate") { bool ok = false; for (double r : d->rates) if (r == value) ok = true; if (!ok) return "the device does not offer that rate"; if (d->rate == value) return ""; d->rate = value; d->buffer = std::min(d->buffer, nullMax(*d)); ev = "rate"; }
       else if (what == "volume") { if (!d->volume) return "this device has no volume"; d->vol = value; ev = "volume"; }
       else if (what == "unplug") { d->present = false; if (d->hogPid != -1) d->hogPid = -1; ev = "devices"; }
       else if (what == "plug") { d->present = true; ev = "devices"; }

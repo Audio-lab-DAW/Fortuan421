@@ -12,6 +12,7 @@
 #include "json.h"
 #include "scene.h"
 #include "song/auto_colours.h"
+#include "song/engine.h"
 #include "song/song.h"
 
 namespace fn::song {
@@ -492,6 +493,21 @@ Value Song::space() const {
   o.set(K("amt"), N(std::clamp(numOr(s, "amt", 0), -24.0, 12.0)));
   o.set(K("tail"), N(std::clamp(numOr(s, "tail", 100), 50.0, 200.0)));
   return o.build();
+}
+
+RoomTest Song::roomTest(int sound, double x, double y, double z, bool round) const {
+  const Value s = space();
+  RoomTest t;
+  t.on = true;
+  t.sound = sound;
+  t.x = x; t.y = y; t.z = z;
+  t.round = round;
+  t.room = al::stage::roomIndex(text(s.get("room")).c_str());
+  t.wall = al::stage::wallIndex(text(s.get("wall")).c_str());
+  t.tail = numOr(s, "tail", 100);
+  t.amt = numOr(s, "amt", 0);
+  t.headphones = text(s.get("out")) == "headphones";
+  return t;
 }
 
 bool Song::setSpace(const char* key, Value v, bool live) {
