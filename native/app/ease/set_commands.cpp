@@ -376,9 +376,9 @@ void trackVolume(AppCore* ap, Screen* a, Song* s, double dB) {
   const double was = 20 * std::log10(std::max(1e-3, (double)s->tracks[t].vol)), now = std::clamp(was + dB, -60.0, 6.0);
   if (!s->setTrackValue(t, "vol", std::pow(10, now / 20), false)) return;
   a->soundChanged(true);
-  char b[96];
-  std::snprintf(b, sizeof b, "%.40s: %+.1f dB", s->tracks[t].name.c_str(), now);
-  say(ap, b);
+  char b[32];
+  std::snprintf(b, sizeof b, ": %+.1f dB", now);
+  say(ap, s->tracks[t].name + b);
 }
 
 // a new track with the same instrument, effects and settings, without the clips (Logic's Cmd+D)
@@ -594,10 +594,10 @@ void installSetCommands(AppCore& app) {
       a->edited(false);
       a->renameMarker(id);
     }));
-  C("marker.rename", "Rename the marker at or before the playhead", "Transport", "marker name", S([ap](Screen* a, Song* s) {
+  C("marker.rename", "Rename marker (the last one up to the playhead)", "Transport", "marker name", S([ap](Screen* a, Song* s) {
       if (const song::Marker* m = markerHere(*s, playPos(a))) a->renameMarker(std::string(m->id)); else say(ap, "There is no marker before the playhead");
     }));
-  C("marker.delete", "Delete the marker at or before the playhead", "Transport", "marker remove", S([ap](Screen* a, Song* s) {
+  C("marker.delete", "Delete marker (the last one up to the playhead)", "Transport", "marker remove", S([ap](Screen* a, Song* s) {
       const song::Marker* m = markerHere(*s, playPos(a));
       if (!m) { say(ap, "There is no marker before the playhead"); return; }
       if (s->removeMarker(std::string(m->id))) a->edited(false);
@@ -792,7 +792,7 @@ void installSetCommands(AppCore& app) {
     a->view().x0 = std::max(0.0, b - a->timelineWidth() / a->view().ppb / 2);
     a->viewChanged();
   };
-  C("view.playheadCentre", "The playhead in the middle of the view", "View", "centre center playhead scroll", S([centre](Screen* a, Song*) { centre(a, playPos(a)); }));
+  C("view.playheadCentre", "Playhead in the centre of the view", "View", "centre center playhead scroll", S([centre](Screen* a, Song*) { centre(a, playPos(a)); }));
   C("view.toSelStart", "Show the start of the selection", "View", "scroll selection start centre", S([centre](Screen* a, Song* s) { double lo, hi; if (selSpan(a, *s, lo, hi)) centre(a, lo); }));
   C("view.toSelEnd", "Show the end of the selection", "View", "scroll selection end centre", S([centre](Screen* a, Song* s) { double lo, hi; if (selSpan(a, *s, lo, hi)) centre(a, hi); }));
   auto scroll = [S](double pages) { return S([pages](Screen* a, Song*) { a->scrollBy(std::max(pages * a->timelineWidth() / a->view().ppb, -a->view().x0), 0); }); };
