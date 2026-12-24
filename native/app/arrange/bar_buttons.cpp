@@ -96,7 +96,7 @@ void MixerButton::paint(SkCanvas* c, const Ctx& x) {
     c->save();
     c->clipRect(SkRect::MakeLTRB(b.left(), y0 - kPeek - 1, b.right(), y0));
     const SkRect sheet = SkRect::MakeLTRB(b.left() + 5, y0 - h, b.right() - 5, y0 + 4);
-    c->drawRRect(SkRRect::MakeRectXY(sheet, 4, 4), fillP(pageC(0xff3b3d46)));
+    c->drawRRect(SkRRect::MakeRectXY(sheet, ctlCorner(4), ctlCorner(4)), fillP(pageC(0xff3b3d46)));
     static const float kCaps[7] = {0.55f, 0.8f, 0.4f, 0.7f, 0.9f, 0.5f, 0.65f};
     const float w = 3, step = 6, x0 = std::round(sheet.centerX() - (6 * step + w) / 2);
     for (int i = 0; i < 7; ++i) {
@@ -107,12 +107,15 @@ void MixerButton::paint(SkCanvas* c, const Ctx& x) {
   }
   WebButton::paint(c, x);
   const bool on = onFn ? onFn() : fOn;
-  const SkColor text = on ? pageC(onInk) : pageC(textInk), quiet = pageC(SkColorSetARGB(46, 255, 255, 255));
+  const bool flat = x.th.flat;
+  const SkColor text = flat ? (on ? x.th.onAccent : x.th.ink) : on ? pageC(onInk) : pageC(textInk);
+  const SkColor quiet = flat && on ? withAlpha(x.th.onAccent, 0.3f) : pageC(SkColorSetARGB(46, 255, 255, 255));
+  const int weight = flat && !on ? 400 : 600;
   const float cy = b.centerY(), top = std::round(cy - kH / 2);
-  auto word = [&](const std::string& s, float at, float y, float size, SkColor col) { utf8::draw(c, s, at, y, x.text.inter(600, size), fillP(col)); };
+  auto word = [&](const std::string& s, float at, float y, float size, SkColor col) { utf8::draw(c, s, at, y, x.text.inter(weight, size), fillP(col)); };
   if (look == Look::Line) {
     // the name, and the master's left and right level as two fine lines under it
-    word(fLabel->text(), std::round(b.centerX() - utf8::width(x.text.inter(600, 11), fLabel->text()) / 2), cy + 1.5f, 11, text);
+    word(fLabel->text(), std::round(b.centerX() - utf8::width(x.text.inter(weight, 11), fLabel->text()) / 2), cy + 1.5f, 11, text);
     const float w = std::min(44.f, b.width() - 8), l = std::round(b.centerX() - w / 2);
     for (int k = 0; k < 2; ++k) {
       const float y = cy + 5.5f + k * 3.f, h = 2, v = fLr[k] * w / kLine;
@@ -132,7 +135,7 @@ void MixerButton::paint(SkCanvas* c, const Ctx& x) {
     f.setEmbolden(true);
     const float w = utf8::width(f, t);
     if (!small) word(fLabel->text(), 9, cy + 4, 11, text);
-    utf8::draw(c, t, small ? std::round(b.centerX() - w / 2) : b.right() - 9 - w, cy + 4, f, fillP(on ? text : pageC(0xffcfe6ff)));
+    utf8::draw(c, t, small ? std::round(b.centerX() - w / 2) : b.right() - 9 - w, cy + 4, f, fillP(on || flat ? text : pageC(0xffcfe6ff)));
     return;
   }
   const float left = small ? std::round(b.centerX() - 11) : 9;

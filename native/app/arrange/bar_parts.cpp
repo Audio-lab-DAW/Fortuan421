@@ -15,6 +15,7 @@ namespace fn::ui {
 
 namespace {
 constexpr float kRowGap = 4;  // between two parts of the bar
+constexpr SkColor kGill = 0xfff2a7bd;  // the axolotl's gills
 float smooth(float t) { t = std::clamp(t, 0.f, 1.f); return t * t * (3 - 2 * t); }
 SkColor blend(SkColor a, SkColor b, float t) {
   auto m = [t](int x, int y) { return (int)std::lround(x + (y - x) * t); };
@@ -199,7 +200,8 @@ void PlayStop::paint(SkCanvas* c, const Ctx& x) {
   const float k = 17 / 16.f, ox = std::round(b.centerX() - 8.5f), oy = b.centerY() - 8.5f;
   SkPoint pts[4];
   for (int i = 0; i < 4; ++i) pts[i] = {ox + (tri[i][0] + (sq[i][0] - tri[i][0]) * t) * k, oy + (tri[i][1] + (sq[i][1] - tri[i][1]) * t) * k};
-  SkColor col = blend(calmC(pageC(ink)), onInk ? onInk : pageC(ink), t);
+  const SkColor onCol = x.th.flat ? inkOn(litTop) : onInk ? onInk : pageC(ink);
+  SkColor col = blend(calmC(pageC(ink)), onCol, t);
   if (!enabled()) col = withAlpha(col, 0.4f);
   SkPaint p = fillP(col);
   p.setStyle(SkPaint::kStrokeAndFill_Style);
@@ -222,16 +224,21 @@ void MetroButton::beatAt(double beat, bool swing) {
   invalidate();
 }
 
-void MetroButton::paint(SkCanvas* c, const Ctx&) {
+void MetroButton::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
   const bool on = onFn ? onFn() : fOn, hot = hovered() && enabled();
+  const bool flat = x.th.flat;
+  if (flat && (on || hot)) {  // no face of its own at rest; on, a solid block in the box
+    const SkRect r = b.makeInset(2, 2);
+    c->drawRRect(SkRRect::MakeRectXY(r, markCorner(9), markCorner(9)), fillP(on ? x.th.accentFill : shaded(x.th.strip)));
+  }
   // its face is the left end of the box
   SkRRect rr;
   const SkVector rad[4] = {{9, 9}, {0, 0}, {0, 0}, {9, 9}};
   rr.setRectRadii(b, rad);
-  c->drawRRect(rr, fillP(pageC(on ? SkColorSetARGB(hot ? 48 : 36, 245, 200, 76) : SkColorSetARGB(hot ? 26 : 12, 255, 255, 255))));
-  c->drawRect(SkRect::MakeXYWH(b.right() - 1, 3, 1, b.height() - 6), fillP(SkColorSetARGB(110, 0, 0, 0)));
-  SkPaint p = lineP(calmC(pageC(on ? 0xfff5c84c : hot ? 0xffb4b9c6 : 0xff7d818d)), 1.5f);
+  if (!flat) c->drawRRect(rr, fillP(pageC(on ? SkColorSetARGB(hot ? 48 : 36, 245, 200, 76) : SkColorSetARGB(hot ? 26 : 12, 255, 255, 255))));
+  if (!flat) c->drawRect(SkRect::MakeXYWH(b.right() - 1, 3, 1, b.height() - 6), fillP(SkColorSetARGB(110, 0, 0, 0)));
+  SkPaint p = lineP(flat ? (on ? x.th.onAccent : hot ? x.th.ink : x.th.lab) : calmC(pageC(on ? 0xfff5c84c : hot ? 0xffb4b9c6 : 0xff7d818d)), 1.5f);
   p.setAntiAlias(true);
   p.setStrokeCap(SkPaint::kRound_Cap);
   p.setStrokeJoin(SkPaint::kRound_Join);
@@ -289,20 +296,21 @@ void AskButton::paint(SkCanvas* c, const Ctx& x) {
   SkRRect rr;
   const SkVector rad[4] = {{10, 10}, {10, 10}, {10, 10}, {3, 3}};
   rr.setRectRadii(SkRect::MakeLTRB(0, top, w, bottom), rad);
-  const SkColor face = pageC(down ? 0xff24262c : blend(0xff2a2c33, 0xff363944, t));
+  const SkColor face = x.th.flat ? shaded(down ? x.th.panel2 : blend(x.th.strip, mix(x.th.strip, SK_ColorWHITE, 0.92f), t)) : pageC(down ? 0xff24262c : blend(0xff2a2c33, 0xff363944, t));
   c->drawRRect(rr, fillP(face));
   const SkPoint tail[3] = {{2.5f, bottom - 1}, {2.5f, bottom + 5}, {10, bottom - 1}};
   c->drawPath(SkPath::Polygon({tail, 3}, true), fillP(face));
   SkColor ink = calmC(pageC(blend(0xffaab0c0, 0xfff4f6ff, t)));
   if (!enabled()) ink = withAlpha(ink, 0.4f);
+  const SkColor animal = x.th.flat && enabled() ? kGill : ink;  // the flat look: the axolotl in its own pink
   const float cy = (top + bottom) / 2;
   const SkFont f = x.text.inter(600, 11.5f);
   if (!fGrows) {  // the word takes the axolotl's place
-    if (fIcon && t < 0.98f) drawIcon(c, *fIcon, SkRect::MakeXYWH((kRest - 23) / 2, cy - 12, 23, 23), withAlpha(ink, 1 - t));
+    if (fIcon && t < 0.98f) drawIcon(c, *fIcon, SkRect::MakeXYWH((kRest - 23) / 2, cy - 12, 23, 23), withAlpha(animal, 1 - t));
     if (t > 0.02f) utf8::draw(c, "Ask", std::round((kRest - utf8::width(f, "Ask")) / 2), cy + 4, f, fillP(withAlpha(pageC(0xfff4f6ff), t)));
     return;
   }
-  if (fIcon) drawIcon(c, *fIcon, SkRect::MakeXYWH((kRest - 23) / 2, cy - 12, 23, 23), ink);  // its drawing sits a little low in its box
+  if (fIcon) drawIcon(c, *fIcon, SkRect::MakeXYWH((kRest - 23) / 2, cy - 12, 23, 23), animal);  // its drawing sits a little low in its box
   if (t > 0.02f) {
     c->save();
     c->clipRect(SkRect::MakeLTRB(0, top, w - 4, bottom));
@@ -361,10 +369,11 @@ class ShelfTray : public View {
     card = 10;
   }
   void paint(SkCanvas* c, const Ctx&) override {
-    c->drawRRect(SkRRect::MakeRectXY(bounds(), 10, 10), fillP(pageC(0xff17181c)));
-    SkPaint e = lineP(SkColorSetARGB(150, 0, 0, 0), 1);
+    const float r = cardCorner(10);
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), r, r), fillP(cardBody(pageC(0xff17181c))));
+    SkPaint e = lineP(cardEdge(SkColorSetARGB(150, 0, 0, 0)), 1);
     e.setAntiAlias(true);
-    c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), 9.5f, 9.5f), e);
+    c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), r - 0.5f, r - 0.5f), e);
   }
   bool hitSelf(SkPoint) const override { return true; }
 };
@@ -384,7 +393,7 @@ BarShelf::BarShelf() {
 }
 
 void BarShelf::covers(std::vector<SkRRect>& out) const {
-  if (!hidden() && alpha > 0.5f) out.push_back(SkRRect::MakeRectXY(fTray->winRect(), 10, 10));
+  if (!hidden() && alpha > 0.5f) out.push_back(SkRRect::MakeRectXY(fTray->winRect(), cardCorner(10), cardCorner(10)));
 }
 
 void BarShelf::open(bool on) {
@@ -458,12 +467,13 @@ void MapHandle::paint(SkCanvas* c, const Ctx&) {
   // the tab hangs from the edge it belongs to: its far corners are round
   const bool roundLow = open != atTop;  // the Map shows below the bar, or is hidden above
   SkRRect rr;
-  const SkVector soft{5, 5}, hard{1.5f, 1.5f};
+  const float outer = cardCorner(5), inner = flatLook() ? 0 : 1.5f;
+  const SkVector soft{outer, outer}, hard{inner, inner};
   const SkVector rad[4] = {roundLow ? hard : soft, roundLow ? hard : soft, roundLow ? soft : hard, roundLow ? soft : hard};
   rr.setRectRadii(b, rad);
   // at rest: the colour of what it stands on, so only its small arrow says it is there. Under the pointer: a button
-  c->drawRRect(rr, fillP(pageC(hot ? 0xff2e3038 : 0xff17181c)));
-  if (hot) {
+  c->drawRRect(rr, fillP(flatLook() ? shaded(hot ? pageTheme().strip : pageTheme().panel) : pageC(hot ? 0xff2e3038 : 0xff17181c)));
+  if (hot && !flatLook()) {
     SkPaint e = lineP(SkColorSetARGB(130, 0, 0, 0), 1);
     e.setAntiAlias(true);
     c->drawRRect(rr, e);
@@ -555,20 +565,22 @@ void DockGrip::paint(SkCanvas* c, const Ctx& x) {
   const float t = smooth(fShow.at(fNow));
   // the grip: a slim pill on the line of the song start
   const SkColor grip = pageC(on || fNear ? 0xff4c8dff : 0xff6a6e7a);
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(0.5f, 2, 4, b.height() - 4), 2, 2), fillP(SkColorSetARGB(150, 0, 0, 0)));
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(1.25f, 2.5f, 2.5f, b.height() - 5), 1.25f, 1.25f), fillP(grip));
+  const bool flat = x.th.flat;
+  if (!flat) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(0.5f, 2, 4, b.height() - 4), 2, 2), fillP(SkColorSetARGB(150, 0, 0, 0)));
+  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(1.25f, 2.5f, 2.5f, b.height() - 5), markCorner(1.25f), markCorner(1.25f)), fillP(grip));
   if (t <= 0.02f) return;
   // on it: a small Dock button (a solid face; it lies over the clips)
   c->saveLayerAlphaf(nullptr, t);
   const SkRect r = SkRect::MakeLTRB(kLine + 5 - 4 * (1 - t), 2, b.right() - 1 - 4 * (1 - t), b.bottom() - 2);
-  c->drawRRect(SkRRect::MakeRectXY(r, 6, 6), fillP(pageC(hot ? 0xff3a3c46 : 0xff30313a)));
-  if (on) c->drawRRect(SkRRect::MakeRectXY(r, 6, 6), fillP(pageC(SkColorSetARGB(56, 76, 141, 255))));
-  SkPaint e = lineP(SkColorSetARGB(130, 0, 0, 0), 1);
+  const float q = ctlCorner(6);
+  c->drawRRect(SkRRect::MakeRectXY(r, q, q), fillP(!flat ? pageC(hot ? 0xff3a3c46 : 0xff30313a) : on ? x.th.accentFill : hot ? mix(x.th.strip, SK_ColorWHITE, 0.94f) : x.th.strip));
+  if (on && !flat) c->drawRRect(SkRRect::MakeRectXY(r, 6, 6), fillP(pageC(SkColorSetARGB(56, 76, 141, 255))));
+  SkPaint e = lineP(flat ? x.th.line : SkColorSetARGB(130, 0, 0, 0), 1);  // it lies over the clips: one line around it
   e.setAntiAlias(true);
-  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), 5.5f, 5.5f), e);
-  const SkColor ink = pageC(on ? 0xff8fb8ff : 0xffdcdee6);
+  if (!flat || !on) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), q - 0.5f, q - 0.5f), e);
+  const SkColor ink = flat ? (on ? x.th.onAccent : x.th.ink) : pageC(on ? 0xff8fb8ff : 0xffdcdee6);
   if (fIcon) drawIcon(c, *fIcon, SkRect::MakeXYWH(r.left() + 7, r.centerY() - 7, 14, 14), ink);
-  utf8::draw(c, "Dock", r.left() + 26, r.centerY() + 3.8f, x.text.inter(600, 10.5f), fillP(ink));
+  utf8::draw(c, "Dock", r.left() + 26, r.centerY() + 3.8f, x.text.inter(flat && !on ? 400 : 600, 10.5f), fillP(ink));
   c->restore();
 }
 

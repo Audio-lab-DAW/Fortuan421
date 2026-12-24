@@ -98,7 +98,7 @@ void HintLine::paint(SkCanvas* c, const Ctx& x) {
     }
     SkPaint p;
     p.setAntiAlias(true);
-    p.setColor(parts[i].lit ? x.th.ink : pageC(0xff7d8292));
+    p.setColor(parts[i].lit ? x.th.ink : x.th.flat ? x.th.mut : pageC(0xff7d8292));
     utf8::draw(c, t, at, 19, f, p);
     at += tw + 14;
   }
