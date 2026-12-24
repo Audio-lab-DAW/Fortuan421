@@ -2161,7 +2161,7 @@ void ArrTimeline::paintOver(SkCanvas* c, const Ctx& x) {
   }
   paintCrosses(c, x);
   int ct, ck;
-  if ((fG == G::ResizeR || fG == G::ResizeL) && measureLook.caliper && fS->fSong->findClip(fClipId, ct, ck)) {
+  if ((fG == G::ResizeR || fG == G::ResizeL || fG == G::StretchR || fG == G::StretchL) && measureLook.caliper && fS->fSong->findClip(fClipId, ct, ck)) {
     const song::Clip& k = fS->fSong->tracks[ct].clips[ck];
     const float y = fS->fRowY[ct] - fS->fV.y0;
     paintCaliper(c, x, *fS->fSong, k.start, k.start + k.len, fS->fV.x0, fS->fV.ppb, y, y + fS->rowHeight(ct), bounds().width());

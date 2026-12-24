@@ -2,7 +2,7 @@
 
 Lattice is a **physical mass-spring synthesizer and resonator** built from a live grid of tiny virtual weights connected by springs. Instead of playing samples or static oscillators, it simulates a real vibrating **drum skin**, **metal plate**, **hanging sheet**, or **1D string** sample by sample — complete with physical **collisions** where parts of the surface slam into **snare wires**, a **loose plate**, a **sitar bridge**, or a **rattling chain** whenever they swing past a chosen **Gap**. Because the rattle comes straight out of the moving surface itself, every hit responds naturally to velocity, strike point, and pitch.
 
-Lattice runs identically (sample-for-sample) in both **421Thalamus** and the **web engine**, adds **zero latency**, and lives under **Physical** in both the **Instruments** browser (Command Palette: **`Add a Lattice track (the physical instrument)`**) and the **Effects** browser / **`＋ Add effect`** menu (Command Palette: **`Add Lattice to the selected track`**).
+Lattice adds **zero latency**, and lives under **Physical** in both the **Instruments** browser (Command Palette: **`Add a Lattice track (the physical instrument)`**) and the **Effects** browser / **`＋ Add effect`** menu (Command Palette: **`Add Lattice to the selected track`**).
 
 *(Want pitched struck bars, bells, and singing bowls? See [Resonant Matter](resonant-matter.md). Want a dual modal-plus-waveguide modelling synth with series/parallel routing? See [Monolith](monolith.md). Want waveguide strings, sympathetic sitars, and flutes/reeds? See [Filament](filament.md). Want wave-terrain and scanned water-surface synthesis? See [Topograph](topograph.md). Want dispersive all-pass laser chirps? See [Prism](prism.md). Want synthesized snare drums with fast drum-style knobs? See [Snare Designer](snare-designer.md).)*
 
@@ -31,7 +31,7 @@ Tips:
 - **Primary boxed dials:** **Tension** is boxed as the primary dial, with **Decay** and **Volume** (Instrument) or **Mix** (Effect) boxed alongside it.
 - **Zero idle CPU:** Lattice automatically sleeps after `0.25 s` of silence in Instrument mode (`3 s` of silent input in Effect mode), so idle instances cost almost nothing.
 - **Automatic note-lowering protection:** finite-difference grids have a maximum pitch they can vibrate cleanly without blowing up. If you play higher than the chosen grid allows, Lattice automatically caps the pitch safely and displays **`Note lowered: the grid cannot ring this high`** — turn on **Hi-Fi** (doubles the ceiling) or pick a coarser grid (`8 x 8` / `12 x 12`) to reach higher notes.
-- **Stereo note in Effect mode:** the audio-excited surface sums incoming left and right channels to mono before exciting the grid (the wet output is still stereo via the **`L`**/`R` pick-ups, while the dry blend in **`Mix`** passes that mono sum).
+- **Stereo in Effect mode:** left and right shake the surface together (the ringing is still stereo through the two pick-ups), and the dry sound in **`Mix`** keeps its left and right. A song saved before version 1.853 keeps the dry sound in the middle, as it was mixed.
 
 ## What each control does, in sound terms
 
@@ -102,8 +102,8 @@ Tips:
 ### `Pitch` box (Effect only)
 - **Pitch from** (`Fixed`, `Song key`, `MIDI track`; default **`Fixed`**): chooses what tunes the ringing surface on an audio or bus track:
   - **`Fixed`**: rings at the chosen **Note** (shifted ±1 octave by **Tension**).
-  - **`Song key`**: locks the surface to your project's key note (keeping the octave of **Note**). Changing the project key updates the surface automatically in both the web engine and 421Thalamus.
-  - **`MIDI track`**: retunes the ringing surface immediately to the newest note played on the track chosen in **Notes from**. *(In **421Thalamus**, follows recorded MIDI clips on that track automatically; in the **web engine**, follows live played notes on that track.)*
+  - **`Song key`**: locks the surface to your project's key note (keeping the octave of **Note**). Changing the project key updates the surface by itself.
+  - **`MIDI track`**: retunes the ringing surface immediately to the newest note played on the track chosen in **Notes from**.
 - **Notes from** (`Pick a track` + instrument tracks; active when **Pitch from** is **`MIDI track`**): selects which instrument track sets the surface's pitch.
 - **Note** (`C-1` to `G8`, default **`C3`**; dimmed when **Pitch from** is **`Song key`** or **`MIDI track`**): sets the fixed tuning note in **`Fixed`** mode (and provides the starting octave in **`Song key`** mode).
 
@@ -143,5 +143,3 @@ Tips:
 - **CPU spikes when playing chords:** each voice runs an entire mass-spring grid, and `24 x 24` costs roughly `4×` as much as `12 x 12` (and **Hi-Fi** doubles it again). Keep **Grid** at **`12 x 12`** or **`8 x 8`**, set **Voices** to **`1`** or **`2`** for drums and bass, and save `24 x 24` + **Hi-Fi** for solo hits or render them to audio with **Render**.
 - **`Pressure` and `Bow speed` do not seem to change the sound:** those two dials only act when **Exciter** is set to **`Bow`**. Switch **Exciter** to **`Bow`** and hold a note to hear the bow swell in.
 - **`Rattle` is turned up, but I hear no buzz or sizzle:** **Gap** may be set too wide for the current velocity or input level. Lower **Gap** toward **`10–25 %`** or strike harder until the obstacle underneath flashes bright gold (`· rattling`).
-- **`Pitch from: MIDI track` in Effect mode does not follow my clip notes in the browser:** in the **web engine**, **`MIDI track`** follows live played notes on that track; turn on **View > Play Through 421Thalamus** in the desktop app to follow recorded MIDI clips automatically (or use **`Song key`** / **`Fixed`**).
-- **`Render` says it needs 421Thalamus:** although Lattice plays in both engines, the one-click **Render** button uses 421Thalamus's offline renderer. Turn on **View > Play Through 421Thalamus** in the desktop app to render middle C straight to an audio track.

@@ -3,6 +3,7 @@
 #include "frame/settings_backup.h"
 #include "frame/settings_look.h"
 #include "frame/settings_playhead.h"
+#include "frame/settings_theme.h"
 #include "plugins/settings_page.h"
 #include "frame/axolotl.h"
 #include "frame/splash.h"
@@ -64,7 +65,7 @@ static std::string valueText(const SettingRow& r, const Json& v) {
   switch (r.kind) {
     case SettingRow::Toggle: return v.boolean() ? "on" : "off";
     case SettingRow::Choice:
-      if (r.id == "look.theme") return Theme::load(v.str()).name;
+      if (r.id == "look.theme") { const ui::SavedTheme* s = ui::builtInTheme(v.str()); return s ? s->name : v.str(); }
       for (auto& o : optionsOf(r)) {
         size_t bar = o.find('|');
         if (o.substr(0, bar) == v.str()) return bar == std::string::npos ? o : o.substr(bar + 1);
@@ -118,7 +119,7 @@ namespace {
 std::vector<std::pair<std::string, std::string>> choices(const SettingRow& r) {
   std::vector<std::pair<std::string, std::string>> o;
   if (r.id == "look.theme") {
-    for (auto& id : Theme::ids()) o.push_back({id, Theme::load(id).name});
+    for (auto& s : ui::builtInThemes()) o.push_back({s.id, s.name});
     return o;
   }
   for (auto& s : optionsOf(r)) {
@@ -797,9 +798,10 @@ class SettingsView : public Box {
       if (t.id == "mixer") addMixerPage(c, fPrefs, line);
       else if (t.id == "plugins") plug::addPluginsPage(c, fPrefs, old);
       else if (t.id == "arrange" && fSub < (int)subs.size() && subs[fSub] == "Playhead") addPlayheadPage(c, fPrefs, line);  // the small playhead that shows what its rows do
+      else if (t.id == "look" && fSub == 0) addThemePage(c, fPrefs, line);
       else {
         // every other page in the shape of Mixer channels: a strip of small pictures down the left of each section
-        if (fSub == 0) addPreview(c, t.id, fPrefs);
+        if (fSub == (t.id == "look" ? 1 : 0)) addPreview(c, t.id, fPrefs);
         addVisualPage(c, t, fSub, fPrefs, line);
       }
       if (auto ex = settingsExtra().find(t.id); ex != settingsExtra().end() && ex->second) { endCard(); ex->second(c); }

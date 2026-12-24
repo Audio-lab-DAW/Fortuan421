@@ -25,6 +25,7 @@ struct HttpRequest {
 struct HttpResponse {
   int status = 0;      // 0 = no answer (network error, see err)
   std::string body, err;
+  std::vector<std::pair<std::string, std::string>> headers;  // of the answer, names as the server wrote them (send() only)
 };
 
 // Blocking calls, always made from a worker thread (Jobs), never from the UI thread.

@@ -162,8 +162,8 @@ void testJsonAndStores() {
     r.load();
     check(r.number("look.zoom") == 1.0, "Prefs: a value of the wrong kind is ignored");
   }
-  {  // the theme someone had picked before it became the default, and another one
-    for (const char* id : {"flat", "orbit"}) {
+  {  // a saved theme, a theme code, and the default
+    for (const char* id : {"dark", "orbit", "FT-60.40.-10.80.30"}) {
       std::ofstream(d + "/settings.json") << "{\"version\":1,\"values\":{\"look.theme\":\"" << id << "\"}}";
       Prefs r(d);
       defineSettings(r);
@@ -275,10 +275,10 @@ void testSettings(const std::string& out) {
     r.closeAll();
     // zoom and theme through the setting
     r.fr().prefs.set("look.zoom", Json(1.2));
-    r.fr().prefs.set("look.theme", Json("chart"));
+    r.fr().prefs.set("look.theme", Json("light"));
     r.settle(1.0);
     check(std::fabs(r.win().zoom() - 1.2f) < 1e-4f, "Settings: Interface size changes the window");
-    check(r.win().theme().id == "chart" || r.win().theme().id == "orbit", "Settings: Theme row switches the theme (" + r.win().theme().id + ")");
+    check(r.win().theme().id == "light" && r.win().theme().light, "Settings: Theme row switches the theme (" + r.win().theme().id + ")");
     auto ch = describeChanges(r.fr().prefs);
     check(ch.size() == 2 && ch[1].find("General › Interface size") == 0, "What is changed: lists every difference (" + (ch.empty() ? "" : ch[1]) + ")");
     r.settle(1.0);  // the debounced save
@@ -344,7 +344,7 @@ void testPerf(const std::string& out) {
   {
     Rig c(rd, out);
     check(!c.fr().safeMode(), "the run after safe mode starts normally");
-    check(c.win().theme().id == "flat", "without a theme of the user's own the app starts in Fortuan flat");
+    check(c.win().theme().id == "dark", "without a theme of the user's own the app starts in Dark");
     c.fr().shutdown();
   }
 }

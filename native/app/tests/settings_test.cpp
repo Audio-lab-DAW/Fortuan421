@@ -24,6 +24,7 @@
 #include "frame/windows_more.h"
 #include "frame/settings_backup.h"
 #include "frame/settings_look.h"
+#include "frame/settings_theme.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -1031,7 +1032,7 @@ void testLayout(const std::string& out, const std::string& song) {
     r.closeAll();
     r.shot("layout_map_top_headers_right");
     const SkRect mr = map->winRect();
-    drag({mr.centerX(), mr.bottom() - 1.5f}, {mr.centerX(), mr.bottom() + 38.5f});
+    drag({mr.left() + mr.width() * 0.25f, mr.bottom() - 1.5f}, {mr.left() + mr.width() * 0.25f, mr.bottom() + 38.5f});   // beside the Map's tab, which only clicks
     check(std::fabs(map->winRect().height() - mr.height() - 40) < 1.5f && map->winRect().top() == mr.top(), "Layout: the Map above the tracks grows from its lower edge");
     r.fr().prefs.set("layout.order", Json(std::string("tr,fx,arr,map")));
     r.settle();
@@ -1785,7 +1786,7 @@ void testPages(const std::string& out) {
     check(wideS == 0 && cutS == 0, "Pages in pictures: in a small window nothing sticks out or is cut short");
     r.W = W0; r.H = H0;
     const std::string was = r.fr().prefs.text("look.theme");
-    for (const char* id : {"blueprint-light", "patent"})
+    for (const char* id : {"light"})
       if (ui::Theme::load(id).light) { r.fr().prefs.set("look.theme", Json(std::string(id))); break; }
     for (const char* tab : {"general", "look", "audio", "mixer"}) {
       openSettings(r.win(), r.fr().prefs, nullptr, tab);
@@ -1823,7 +1824,7 @@ void testPages(const std::string& out) {
   {  // a search shows what it found as on its page: under the name of the page, with the control right behind the name
     View* set = openSettings(r.win(), r.fr().prefs, nullptr, "", "grid");
     r.settle(0.4);
-    View* head = r.find(set, "Section Look › Theme and colours");
+    View* head = r.find(set, "Section Look › Clips and grid");
     View* row = r.find(set, "Grid lines brightness");
     NameLabel* n = row ? nameOfRow(row) : nullptr;
     check(head && row && n && r.find(row, "Slider") && r.find(row, "Slider")->winRect().left() - n->winRect().right() < 12.5f, "Search: what is found stands under the name of its page, the control right behind the name");
@@ -1871,7 +1872,48 @@ void testPages(const std::string& out) {
   {
     openSettings(r.win(), r.fr().prefs, nullptr, "look");
     r.settle(0.4);
+    // the Theme page: buttons for the saved themes, five sliders, the code
     if (View* in = r.findAny("Page: " + settingSubPages("look")[0])) { r.click(in); r.settle(0.4); }  // Settings opens on the page last looked at
+    {
+      Prefs& P = r.fr().prefs;
+      P.reset("look.theme");
+      r.settle(0.3);
+      r.shot("page-theme");
+      r.click(r.findAny("Theme Light"));
+      r.settle(0.3);
+      check(P.text("look.theme") == "light" && r.win().theme().light, "Theme page: a click on Light wears it");
+      check(!r.findAny("Theme Chalkboard"), "Theme page: the old themes are folded away");
+      r.click(r.findAny("More themes…"));
+      r.settle(0.3);
+      check(r.findAny("Theme Chalkboard") != nullptr, "... until More themes is pressed");
+      r.click(r.findAny("Theme Dark"));
+      r.settle(0.3);
+      View* sl = r.findAny("Theme slider Brightness");
+      check(sl != nullptr, "Theme page: has the sliders");
+      if (sl) {
+        const SkRect b = sl->winRect();
+        const float y = b.centerY();
+        r.app->pointer({PointerEvent::Move, b.centerX(), y});
+        r.app->pointer({PointerEvent::Down, b.centerX(), y, 0, 1, 0});
+        r.app->pointer({PointerEvent::Move, b.right() - 60, y, 0, 0, 0});
+        r.settle(0.2);
+        check(r.win().theme().light && P.text("look.theme").rfind("FT-", 0) == 0, "Theme page: dragging Brightness to the right makes a light theme (" + P.text("look.theme") + ")");
+        r.app->pointer({PointerEvent::Up, b.right() - 60, y, 0, 1, 0});
+        r.click(r.findAny("Undo changes"));
+        r.settle(0.3);
+        check(P.isDefault("look.theme"), "Undo changes: the theme from before the page was opened");
+        r.shot("page-theme-more");
+      }
+      saveOwnTheme(P, "Evening", ui::themeCodeOf("FT-40.60.20.80.30"));
+      r.settle(0.3);
+      check(r.findAny("Theme Evening") != nullptr, "Theme page: a theme of one's own gets its button at once");
+      removeOwnTheme(P, "Evening");
+      r.settle(0.3);
+      check(!r.findAny("Theme Evening"), "... and loses it when it is deleted");
+    }
+    r.closeAll();
+    openSettings(r.win(), r.fr().prefs, nullptr, "", "theme");  // a search shows the theme as a drop-down
+    r.settle(0.4);
     const std::string was = r.fr().prefs.text("look.theme");
     std::string wasName;  // the drop-down says "Theme: <name>"
     {
@@ -1882,7 +1924,7 @@ void testPages(const std::string& out) {
       for (View* l : r.win().layers()) walk(l);
     }
     View* drop = wasName.empty() ? nullptr : r.findAny(wasName);
-    check(drop != nullptr && drop->winRect().height() <= 44, "The theme is one drop-down, not a field of tiles");
+    check(drop != nullptr && drop->winRect().height() <= 44, "A search shows the theme as one drop-down");
     if (drop) {
       r.click(drop);
       r.settle(0.3);

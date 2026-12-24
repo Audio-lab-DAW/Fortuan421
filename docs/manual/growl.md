@@ -28,6 +28,8 @@ The `80 Hz – 8 kHz` frequency display on the left visualizes Growl's formant m
 
 ## What each control does, in sound terms
 
+*(In the app the movement's shape and speed are on the tab **`Move`**. `Speed` is drawn pale while the shape is `Once over the note`, which has its own length.)*
+
 ### Source
 - **`FM`** (`0%` to `100%`, default `45%`): how strongly a second sine oscillator phase-modulates the main oscillator. Low values sound smooth and subby; `50–85%` turn bright, snarling, and aggressive.
 - **`FM ratio`** (`0.5` to `5.0`, default `1.0`): pitch multiple of the modulating oscillator, snapped inside the engine to **half-steps** (`0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0`).

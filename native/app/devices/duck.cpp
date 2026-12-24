@@ -142,7 +142,7 @@ void DuckGraph::draw(SkCanvas* c, const SkRect& r, const PicArgs& a, float right
 // ------------------------------------------------------------------------------------------------- the window
 class DuckWindow::Picture : public View {
  public:
-  explicit Picture(DuckWindow* w) : fW(w) { height(132); tip = "Stopped: the shape of one duck after a hit. Playing: the trigger filled, how far the track ducks as a line, the trigger level dashed"; }
+  explicit Picture(DuckWindow* w) : fW(w) { screen = true; height(132); tip = "Stopped: the shape of one duck after a hit. Playing: the trigger filled, how far the track ducks as a line, the trigger level dashed"; }
   bool tick(double t) override {
     if (t - fDrawn < 1 / 31.0 || !window()->beat(t)) return true;  // at most 30 pictures a second, on the window's beat
     fDrawn = t;

@@ -1352,7 +1352,7 @@ int main(int argc, char** argv) {
   {
     auto& prefs = app.frame().prefs;
     const frame::Json was(prefs.text("look.theme"));
-    prefs.set("look.theme", frame::Json(std::string("flat")));
+    prefs.set("look.theme", frame::Json(std::string("dark")));
     A->setMode(ui::ArrangeScreen::Mode::Clips);
     G->select(tid[1], sceneId);
     G->show(tid[1], sceneId);

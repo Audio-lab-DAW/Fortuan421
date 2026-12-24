@@ -1,4 +1,4 @@
-// Fortuan Native: clips as audio. Bounce in place, Consolidate, Glue on audio and Paste as audio render the picked clips
+// Fortuan Native: clips as audio. Bounce in place, Consolidate, Join on audio and Paste as audio render the picked clips
 // track by track (renderPart), then lay everything down as one undo step (placeAudio). Bounce (bounceSelected) is the one
 // command that picks the right one for what is selected; whole tracks and groups go through cmds::bounceTrack.
 #include <algorithm>
@@ -18,7 +18,8 @@ namespace {
 struct Span {  // the picked clips of one track
   std::string track, name, clipName;
   double a = 1e300, b = -1e300;
-  std::vector<std::string> ids;
+  std::vector<std::string> ids;    // all of them
+  std::vector<std::string> heard;  // Join: without the muted ones, whose place stays silent
   files::Pcm pcm;
 };
 using Spans = std::vector<Span>;
@@ -54,7 +55,8 @@ double tailOf(const song::Song& S, const std::string& track) {  // seconds: echo
 bool gBusy = false;
 
 // renders each span, then `land` for each and one undo step of all of it; nothing is changed when one fails
-void renderAll(AppCore& app, std::shared_ptr<Spans> L, size_t i, bool fx, bool level, const char* label, std::function<bool(const Span&)> land, std::function<void(int)> done) {
+void renderAll(AppCore& app, std::shared_ptr<Spans> L, size_t i, bool fx, bool level, const char* label, std::function<bool(const Span&)> land, std::function<void(int)> done,
+               std::function<bool()> also = {}) {  // also: an edit that belongs to the same undo step
   AppCore* ap = &app;
   song::Song* S = songOf(app);
   if (!S) { gBusy = false; return; }
@@ -66,7 +68,9 @@ void renderAll(AppCore& app, std::shared_ptr<Spans> L, size_t i, bool fx, bool l
     int n = 0;
     for (const Span& s : *L)
       if (land(s)) { ++n; for (auto& id : A->selected()) made.push_back(id); }
-    if (n > 1) { S->squashSince(steps, label); A->select(made, false); }
+    if (n && also && also()) for (auto& id : A->selected()) if (std::find(made.begin(), made.end(), id) == made.end()) made.push_back(id);
+    if (n && S->history().undoSteps().size() > steps + 1) S->squashSince(steps, label);
+    if (n) A->select(made, false);
     if (n) done(n);
     return;
   }
@@ -75,19 +79,19 @@ void renderAll(AppCore& app, std::shared_ptr<Spans> L, size_t i, bool fx, bool l
   if (S->trackIndex(s.track) < 0) { gBusy = false; return; }  // deleted meanwhile
   song::Song::BouncePart part;
   part.tracks = {s.track};
-  part.clips = s.ids;
+  part.clips = s.heard.empty() ? s.ids : s.heard;
   part.fx = fx;
   part.level = level;
   renderPart(app, part, s.a, s.b, fx ? tailOf(*S, s.track) : 0, [=](files::Pcm a) {
     (*L)[i].pcm = std::move(a);
-    renderAll(*ap, L, i + 1, fx, level, label, land, done);
+    renderAll(*ap, L, i + 1, fx, level, label, land, done, also);
   }, [] { gBusy = false; });
 }
 
-bool start(AppCore& app, Spans L, bool fx, bool level, const char* label, std::function<bool(const Span&)> land, std::function<void(int)> done) {
+bool start(AppCore& app, Spans L, bool fx, bool level, const char* label, std::function<bool(const Span&)> land, std::function<void(int)> done, std::function<bool()> also = {}) {
   if (gBusy) { app.ui().notify("A bounce is still running", 0); return false; }
   app.ui().notify("Bouncing…", 0);
-  renderAll(app, std::make_shared<Spans>(std::move(L)), 0, fx, level, label, std::move(land), std::move(done));
+  renderAll(app, std::make_shared<Spans>(std::move(L)), 0, fx, level, label, std::move(land), std::move(done), std::move(also));
   return true;
 }
 
@@ -132,6 +136,40 @@ bool consolidateClips(AppCore& app, const std::vector<std::string>& ids) {
     p.remove = s.ids;
     return placeAudio(*ap, s.pcm, p, "Consolidate");
   }, [ap, clips](int n) { ap->ui().notify("Consolidated " + std::to_string(clips) + " clips into " + (n == 1 ? "one" : "one on each of " + std::to_string(n) + " tracks"), 1); });
+}
+
+// Join (ArrangeScreen::glueIds): the audio in `render` becomes one new recording per track, the gaps and muted clips silent;
+// the notes and uncut recordings among `all` are joined in the same undo step
+bool joinAudio(AppCore& app, const std::vector<std::string>& render, const std::vector<std::string>& all) {
+  song::Song* S = songOf(app);
+  if (!S) return false;
+  Spans L = spansOf(*S, render, kAudio);
+  if (L.empty()) return false;
+  for (Span& s : L)
+    for (const std::string& id : s.ids) if (int t, c; S->findClip(id, t, c) && !S->tracks[t].clips[c].mute) s.heard.push_back(id);
+  AppCore* ap = &app;
+  std::vector<std::string> rest;
+  for (const std::string& id : all) if (std::find(render.begin(), render.end(), id) == render.end()) rest.push_back(id);
+  return start(app, std::move(L), false, true, "Join clips", [ap](const Span& s) {
+    Placed p;
+    p.name = s.clipName;
+    p.src = p.dst = s.track;
+    p.at = s.a;
+    p.len = s.b - s.a;
+    p.remove = s.ids;
+    if (!placeAudio(*ap, s.pcm, p, "Join clips")) return false;
+    if (s.heard.empty() && songOf(*ap)->muteClips(ap->arrangement()->selected())) ap->arrangement()->edited();  // they were all muted
+    return true;
+  }, [ap, clips = all.size()](int) { ap->ui().notify("Joined " + std::to_string(clips) + " clips", 1); }, [ap, rest] {
+    song::Song* S = songOf(*ap);
+    if (rest.size() < 2 || !S->glueClips(rest)) return false;
+    std::vector<std::string> left;
+    int t, c;
+    for (auto& id : rest) if (S->findClip(id, t, c)) left.push_back(id);
+    ap->arrangement()->select(left, false);
+    ap->arrangement()->edited();
+    return true;
+  });
 }
 
 bool pasteAsAudio(AppCore& app) {
@@ -183,11 +221,7 @@ void installBounce(AppCore& app, Reg& C) {
   AppCore* ap = &app;
   C("edit.bounce", "Bounce", "Edit", "bounce render audio clips track group in place freeze", [ap] { bounceSelected(*ap); });
   C("edit.pasteAudio", "Paste as audio", "Edit", "paste bounce render midi audio copy", [ap] { pasteAsAudio(*ap); });
-  app.arrangement()->glueAudio = [ap](const std::vector<std::string>& ids) {
-    song::Song* S = songOf(*ap);
-    for (auto& s : spansOf(*S, ids, kAudio)) if (s.ids.size() > 1) return consolidateClips(*ap, ids);
-    return false;
-  };
+  app.arrangement()->glueAudio = [ap](const std::vector<std::string>& render, const std::vector<std::string>& all) { return joinAudio(*ap, render, all); };
 }
 
 }  // namespace fn::rest

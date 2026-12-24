@@ -233,6 +233,7 @@ class PictureView : public ui::View {
   Moving fMove;
   StillCopy fStill;
   int fPaints = 0;
+  double fToldAt = -1;  // when a report last had something to show
   double fPlace = -1, fRan = -1, fRanAt = -1;  // fRan: the song's place at the last runs(), and when that was
   PicUi fUi;
   std::string fHot;   // the grab point under the mouse

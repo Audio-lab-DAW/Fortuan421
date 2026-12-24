@@ -372,6 +372,10 @@ class WinWindow : public fn::Host {
     PostMessageW(hwnd, WM_NULL, 0, 0);  // wake the loop if it waits for messages only
   }
   void wakeFromThread() override { PostMessageW(hwnd, kEngineReady, 0, 0); }
+  bool openUrl(const std::string& url) override {
+    if (url.rfind("https://", 0) != 0) return false;
+    return (INT_PTR)ShellExecuteW(hwnd, L"open", std::wstring(url.begin(), url.end()).c_str(), nullptr, nullptr, SW_SHOWNORMAL) > 32;
+  }
   void setClipboardText(const std::string& s) override {
     if (!OpenClipboard(hwnd)) return;
     EmptyClipboard();

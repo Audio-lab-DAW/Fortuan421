@@ -24,7 +24,7 @@ namespace fn {
 // ---- our own shapes: the old app's pencil (automation), curve (fades) and scissors
 
 bool cursorPicture(Cursor c, float scale, std::vector<uint32_t>& rgba, int& side, float& hotX, float& hotY) {
-  if (c != Cursor::Pen && c != Cursor::Curve && c != Cursor::Scissors) return false;
+  if (c != Cursor::Pen && c != Cursor::Curve && c != Cursor::Scissors && c != Cursor::Stretch) return false;
   side = std::max(24, (int)std::lround(24 * scale));
   rgba.assign((size_t)side * side, 0);
   auto surf = SkSurfaces::WrapPixels(SkImageInfo::Make(side, side, kRGBA_8888_SkColorType, kPremul_SkAlphaType), rgba.data(), (size_t)side * 4);
@@ -60,6 +60,11 @@ bool cursorPicture(Cursor c, float scale, std::vector<uint32_t>& rgba, int& side
     draw("M19 13v7M15.5 16.5h7", SK_ColorBLACK, 3.4f);
     draw("M19 13v7M15.5 16.5h7", SK_ColorWHITE, 1.5f);
     hotX = 9, hotY = 10;
+  } else if (c == Cursor::Stretch) {  // a wave between two arrows
+    static const char* const kPath = "M5.5 8.5L2 12l3.5 3.5M18.5 8.5L22 12l-3.5 3.5M2.5 12h4M17.5 12h4M9 9v6M12 5.5v13M15 9v6";
+    draw(kPath, SK_ColorBLACK, 3.6f);
+    draw(kPath, SK_ColorWHITE, 1.6f);
+    hotX = 12, hotY = 12;
   } else {
     static const char* const kPath = "M5 13.2a1.9 1.9 0 1 0 0-.1M11 13.2a1.9 1.9 0 1 0 0-.1M6.2 11.6L12.5 2M9.8 11.6L3.5 2";
     k->scale(1.25f, 1.25f);  // drawn on a 16 grid, shown 20 points wide
@@ -79,7 +84,8 @@ Cursor ArrTimeline::cursorAt(SkPoint p, uint32_t mods) const {
   switch (fG) {
     case G::Pan: case G::Hand: return Cursor::Grabbing;
     case G::Move: return fCopy ? Cursor::Copy : Cursor::Move;
-    case G::ResizeL: case G::ResizeR: case G::Repeat: case G::Warp: case G::WarpPiece: case G::Playhead: return Cursor::SizeH;
+    case G::StretchL: case G::StretchR: return Cursor::Stretch;
+    case G::Slip: case G::ResizeL: case G::ResizeR: case G::Repeat: case G::Warp: case G::WarpPiece: case G::Playhead: return Cursor::SizeH;
     case G::FadeIn: case G::FadeOut: case G::FadeCurve: return Cursor::Curve;
     case G::Cut: return Cursor::Scissors;
     case G::Gain: return Cursor::SizeV;
@@ -93,8 +99,10 @@ Cursor ArrTimeline::cursorAt(SkPoint p, uint32_t mods) const {
   if (h.zone == ArrHit::None) return Cursor::Grab;  // empty room: drag to move around
   if (fS->tool == ArrangeScreen::Tool::Scissors) return Cursor::Scissors;
   if (fS->tool == ArrangeScreen::Tool::Warp) return Cursor::SizeH;
+  if (slipKey(mods)) return Cursor::SizeH;  // what is in the clip moves
   if (h.zone == ArrHit::FadeIn || h.zone == ArrHit::FadeOut) return Cursor::Curve;
   if (h.zone == ArrHit::Body) return (mods & kAlt) ? Cursor::Text : (mods & kShift) ? Cursor::Copy : Cursor::Move;  // Alt cuts, Shift copies
+  if (edgeZone(h.zone) && stretchKey(mods)) return Cursor::Stretch;
   return Cursor::SizeH;
 }
 

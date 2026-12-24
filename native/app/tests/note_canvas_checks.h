@@ -219,7 +219,7 @@ void noteCanvasChecks(T t) {
     const SkColor col = S->tracks[(size_t)ti].color;
     const std::string theme = prefs.text("look.theme");
     R->velView = ui::PianoRoll::kFlags; R->laneKey = "vel"; R->velLane = true;
-    for (auto [name, c, th] : {std::tuple{"pad", col, "orbit"}, {"yellow", (SkColor)0xffe5b93c, "orbit"}, {"light", col, "patent"}, {"flat", col, "flat"}}) {
+    for (auto [name, c, th] : {std::tuple{"pad", col, "dark"}, {"yellow", (SkColor)0xffe5b93c, "dark"}, {"light", col, "light"}, {"stage", col, "stage"}}) {
       S->tracks[(size_t)ti].color = c;
       prefs.set("look.theme", frame::Json(std::string(th)));
       for (bool in : {false, true}) {

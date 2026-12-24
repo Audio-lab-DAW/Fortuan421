@@ -35,7 +35,7 @@
 #include "dev_prism.h"
 #include "dev_synapse.h"   // task RV-E1: Synapse
 #include "dev_kstone.h"    // task KST: Keystone
-#include "dev_fila.h"      // Filament as an effect
+#include "dev_fila.h"      // Filament and Resonant Matter as effects
 #include "dev_latt.h"      // task LTC: Lattice as an effect
 // ==== end task PHY2 ====
 #include "dev_gdb.h"     // task GDB: Glue Compressor and Drum Bus
@@ -160,6 +160,7 @@ void registerCoreDevices() {
     deviceRegistry()["kstone"] = mk<kst::Keystone>();   // task KST: Keystone, the key-aware spectral reverb (dev_kstone.h)
     deviceRegistry()["latt"] = mk<lattdev::Lattice>();   // task LTC: Lattice as an effect (dev_latt.h; the instrument is native/instruments/latt.cpp)
     deviceRegistry()["fila"] = mk<filadev::Filament>();   // Filament as an effect (dev_fila.h; the instrument is native/instruments/fila.cpp)
+    deviceRegistry()["rmat"] = mk<filadev::Matter>();     // Resonant Matter as an effect (dev_fila.h; the instrument is native/instruments/rmat.cpp)
     });
 }
 }  // namespace al

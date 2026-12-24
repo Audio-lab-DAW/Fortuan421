@@ -45,6 +45,7 @@
 #include "workshop/workshop.h"
 #include "include/core/SkCanvas.h"
 #include "frame/settings_playhead.h"
+#include "frame/settings_theme.h"
 #include "frame/windows_more.h"  // task NGP settings
 #include "frame/axolotl.h"
 #include "frame/settings.h"
@@ -124,19 +125,25 @@ bool keystoneInKey(const fm::Value& f) {
   const auto src = p.get("src").str();
   return p.get("kv").isNum() && p.get("kv").num() == 1 && src != "scale" && src != "learn";
 }
+// Filament, Resonant Matter and Lattice (an effect's settings or the instrument) that ring at the song's key, or whose strings do
+bool bodyInKey(std::string_view type, const fm::Value& p) {
+  if (type != "fila" && type != "rmat" && type != "latt") return false;
+  return p.get("kv").isNum() && p.get("kv").num() == 1 && (p.get("ksrc").str() == "Song key" || (type == "fila" && p.get("syset").str() == "Song key"));
+}
 // a MIDI Toolkit, Sing Synth or Keystone that follows the song's key ("Project key") is in the song
 bool usesProjectKey(const song::Song& s) {
   fm::Value T = s.value().get("tracks");
   for (size_t i = 0; i < T.size(); ++i) {
     if (fm::Value I = T.at(i).get("inst"); I.get("preset").str() == "vxsyn" && (I.get("key").str().empty() || I.get("key").str() == "project")) return true;
+    if (fm::Value I = T.at(i).get("inst"); bodyInKey(I.get("preset").str(), I)) return true;
     fm::Value F = T.at(i).get("fx");
     for (size_t k = 0; k < F.size(); ++k) {
       if (const auto ty = F.at(k).get("type").str(); (ty == "mutil" || ty == "nrand" || ty == "nseq") && F.at(k).get("p").get("scale").str() == "project") return true;
-      if (keystoneInKey(F.at(k))) return true;
+      if (keystoneInKey(F.at(k)) || bodyInKey(F.at(k).get("type").str(), F.at(k).get("p"))) return true;
     }
   }
   fm::Value M = s.value().get("mfx");  // Keystone on the Master
-  for (size_t k = 0; k < M.size(); ++k) if (keystoneInKey(M.at(k))) return true;
+  for (size_t k = 0; k < M.size(); ++k) if (keystoneInKey(M.at(k)) || bodyInKey(M.at(k).get("type").str(), M.at(k).get("p"))) return true;
   return false;
 }
 void putKey(song::Song& s, int root, const std::string& scale) {
@@ -375,6 +382,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fArr->onSongChanged = [this] {
     song::Song* s = fArr->song();
     if (!s) return;
+    themeTrack();
     if (fCtl) fCtl->hub().appChangedSoon();
     if (fFaces && fFacesOf != s->plugsOpened()) { fFaces->forget(); fBased.clear(); fFacesOf = s->plugsOpened(); }
     const fm::Value pins = s->viewValue("pins");
@@ -398,7 +406,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   // stage 9b: the dock follows the selected track (header and clip clicks), not only song changes
   fArr->devicesHeight = [this] { const float h = fDevices ? fDevices->frame().height() : 0; return h > 40 ? h : 242.f; };
   fArr->onEditTrack = [this](int) { showDevices(true); fDevices->showClip(false); };  // task WLP2: the header's e button
+  fArr->onMode = [this] { fFrame->liveView(fArr->mode() == ui::ArrangeScreen::Mode::Live); };
   fArr->onSelTrack = [this](int t) {
+    themeTrack();
     if (fCtl) fCtl->hub().appChangedSoon();
     if (t == fDevTrack || !fArr->song()) return;
     fDevTrack = t;
@@ -695,6 +705,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fSimilar = sim::installSimilar(*this, *fFrame, fUi);  // similar sounds: swap a pad, a kit, a preset, a sample or a clip
   browserSounds();
   browserFiles();
+  browserSplice();
   fArr->onOpenFile = [this] { fFrame->cmds.run("file.open"); };
   fFiles2 = std::make_unique<files::FileServices>(host, fUi, *fFrame, fArr);
   fFiles2->onSavedAs = [this] { noteTab(); showTabs(); };
@@ -1212,6 +1223,7 @@ AppCore::~AppCore() {
   fDevices->setClipRow(nullptr);
   fDevices->clearDrawers();
   fDevices->browserHome();  // out of its own window: the windows go below
+  dropBrowserSplice();
   dropBrowserFiles();
   fDevices->browser()->dropSamplesView();
   dev::setPicSample({});
@@ -1228,6 +1240,12 @@ AppCore::~AppCore() {
 void AppCore::windowMoved() {
   for (ui::View* l : fUi.layers())
     if (l->describe().rfind("editor ", 0) == 0) static_cast<plug::EditorFrame*>(l)->place();
+}
+
+void AppCore::themeTrack() {  // Settings > Look > Accent follows the track
+  const song::Song* s = fArr->song();
+  const int t = fArr->selTrack;
+  fFrame->trackColor(s && fArr->trackShown(t) && t >= 0 && t < (int)s->tracks.size() ? s->tracks[(size_t)t].color : 0);
 }
 
 void AppCore::systemLookChanged() {
@@ -1483,6 +1501,7 @@ void AppCore::engineReady() {
   if (fAi) fAi->jobs.pump();  // the training helper said something
   if (fPics) fPics->pump();
   placesPump();  // a folder is read, a song's tracks are known
+  splicePump();  // Splice answered
 }
 
 void AppCore::noteAwake() {
@@ -1663,6 +1682,7 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
     for (const std::string& p : paths) fAi->trainer.add(p);
     return;
   }
+  if (paths.size() == 1 && frame::onThemePage(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom())) && fFrame->themePicture(paths[0])) return;
   auto sound = [](const std::string& p) {  // never a song: no "damaged song" message for it
     std::string x = std::filesystem::path(p).extension().string();
     for (char& c : x) c = (char)std::tolower((unsigned char)c);

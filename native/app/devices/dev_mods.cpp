@@ -78,7 +78,7 @@ class DeviceMods::Slot : public View {
     }
     const bool off = song::modOff(fM), sel = fO->fOpened == fId;
     const SkColor col = withAlpha(ModulatorsView::colorOf(fM), off ? 0.4f : 1.f);
-    face(c, b, x.th.display, sel ? withAlpha(col, 0.85f) : hovered() ? withAlpha(col, 0.45f) : withAlpha(x.th.ink, 0.07f));
+    face(c, b, x.th.well, sel ? withAlpha(col, 0.85f) : hovered() ? withAlpha(col, 0.45f) : withAlpha(x.th.ink, 0.07f));
     const SkRect w = wave();
     SkPaint p;
     p.setColor(withAlpha(x.th.ink, 0.07f));
@@ -308,7 +308,7 @@ void ModMapper::paintOverlay(SkCanvas* c, const Ctx& x) {
   p.setColor(fCol);
   p.setStrokeWidth(2);
   c->drawLine(a, b, p);
-  p.setColor(fOn.empty() ? x.th.display : fCol);
+  p.setColor(fOn.empty() ? x.th.well : fCol);
   c->drawCircle(b, 5, p);
   p.setStyle(SkPaint::kStroke_Style);
   p.setColor(fCol);
@@ -316,7 +316,7 @@ void ModMapper::paintOverlay(SkCanvas* c, const Ctx& x) {
   auto t = x.text.paragraph(fOn.empty() ? "Click a knob \xC2\xB7 right-click or Esc cancels" : "Click to link", x.th.fs1, x.th.ink, 260);
   const float w = t->getLongestLine() + 14, h = t->getHeight() + 6;
   const SkRect r = SkRect::MakeXYWH(std::min(b.x() + 12, bounds().right() - w - 4), std::min(b.y() + 10, bounds().bottom() - h - 4), w, h);
-  face(c, r, x.th.display, fCol);
+  face(c, r, x.th.well, fCol);
   t->paint(c, r.left() + 7, r.top() + 3);
 }
 

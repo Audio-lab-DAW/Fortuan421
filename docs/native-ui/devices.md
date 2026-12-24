@@ -106,6 +106,17 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   delay's ping-pong on, the three bands on. `inMode` (family.cpp, `kSame`) carries the note value and ping-pong
   between the Echo's Clean and Tape modes. Before adding a preset value that is `true` or `false`, give its key a
   box in `sel`.
+  **The same for the instruments.** Nine of them played settings that no control could set (24 Dec 2026): FM6 showed
+  its six levels and nothing else (no algorithm, no ratios, no envelope), Plant had no dial for its filter, envelope
+  and motion, the Fractal stopped at step C, and Sub, Sampler, Growl, Acid, Percussion and the Kick designer each lacked
+  some. The presets carried the values, so they sounded right and could not be changed. Two choices had a name that no
+  engine reads and did nothing (the Kick's Click type, the Fractal's Pulse tuning).
+  `tools/native-lab/inst_controls_more.py` adds and repairs them in catalog.json (77 controls) and can be run again after a
+  merge. `native/instruments/tests/panel_check.cpp` (native-instruments.yml) holds the two sides together: every setting in an
+  engine's `params()` and every word or on/off in a preset is a control, or is named there with the reason why not (it is
+  drawn on the picture, or belongs to the old app). So: a new setting in an engine needs a control in catalog.json and a
+  place in `design.cpp`, or the check fails. A control that does nothing with the other settings as they are is drawn
+  pale: say so in `vshape::idle` (vol_shape.cpp), for example FM6's ratio of an operator whose level is 0.
 - Pictures that move with the sound (`heard.h`): the engine writes the notes of the one shown track into a lock-free ring
   (`engine/mix/note_tap.h`), `AppCore::feedNotes` hands them to the dock once a frame. `Moving` decides whether a picture moves
   (30 times a second at most, only while a note sounds or rings, never in Lightest or in the background; at rest no frame at all).
@@ -115,13 +126,19 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   (every instrument in the whole app; prints what one frame costs).
 - Effects' pictures that show what the effect does right now (`live_kit.h`, 24 Dec 2026): the Ducker, Synapse, Compressor,
   Limiter, Gate, Glue, De-Esser, Clipper, Drive, Saturate, Multiband, OTT, Sidechain, Resonance Suppressor, Tuning, Vocoder,
-  Drum Bus, Keystone. Their engine writes a few numbers about 50 times a second (`Processor::drRead` in native/engine/core,
+  Drum Bus, Keystone, and the echoes and reverbs (Echo, Tape Delay, Echo Tape, Bounce Delay, Blur, Clouds, Reverb, Hall,
+  Real spaces). Their engine writes a few numbers about 50 times a second (`Processor::drRead` in native/engine/core,
   the meaning stands there), but only for the effects of the shown track whose picture asks: `InstPic::told(report)` says
   whether the numbers show something (sound passes), `AppCore::feedReports` hands them over, `InstPic::move` draws them over the
   still picture (`PicArgs::under`: leave out what `move` draws). At rest there is no frame. One look for all: white is the sound,
   amber what is taken away, green what is open or turned up; use `liveSpot`, `liveBar`, `liveDb`, `falling` from live_kit.h.
   A new one: `shows("type", told, move)` beside its picture, and a line in `madeReport` of devices_test.cpp, which draws every
   live picture with every preset and at both ends of all dials and fails when something lands outside.
+  An echo or reverb reports two numbers, its wet sound and what goes in (`ChainSlot::wetTap` in engine/core/graph.h; the Mixer's
+  sign reads only the first). `Past` in live_kit.h remembers the last seconds of the input, so that each repeat in the picture
+  lights when it is heard, and `InstPic::waits` says how many seconds of silence the picture goes on through before the next
+  repeat. The Vector Delay has no such part: its picture already moves with the song. Check of the numbers:
+  tools/native-lab/pw_devgr_check.py.
   The Drive's and Saturate's ten curves are in `native/engine/core/sat_curves.h`, shared by the engine and the Drive's picture.
 - What the picture draws is computed by the engine's own code (`inst_sound.*`, built with `#define al fn_pic_al` so it never clashes with
   the linked engine) and kept until a value changes (`memo`). No timers.
@@ -223,7 +240,7 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   dock's bar while something is dragged. One device alone is saved as a preset of that device. Ways out: double-click or Add (the
   selected track), or a drag onto the devices or a track. A chain with an instrument takes the place of the track's.
 - `trackpresets::saveChain` / `addChain` write and read them: modulators that move those devices come along, new ids, one undo step.
-- Tab `Library` is number 9 of `BrowserDrawer::Tab` (8 is Splice). Stars and tags are kept under `lib:<folder>/<name>`.
+- Tab `Library` is number 9 of `BrowserDrawer::Tab`. Stars and tags are kept under `lib:<folder>/<name>`.
 - Test: `fortuan_native_groups_test --out DIR`.
 
 ## Browser drawer (`browser.h`)
@@ -302,6 +319,32 @@ drag them into the song that is open.
   inside the other song are not followed; clips of its Live page do not come along; nothing can be dragged out of the
   app to the desktop.
 - Test: `fortuan_native_places_test` (whole app, pictures).
+
+### The Splice tab (`splice/`, `core/app_splice.cpp`, 24 Dec 2026)
+Ilja, 24 Dec: "Let's build a splice integration in the same way that Ableton has ... Any user that uses Splice can just drag
+in samples." Ableton's panel was made by Splice with Ableton, and there is no public way to get it. The tab uses the
+connection Splice does offer to every program: its MCP server, `https://mcp.splice.com/mcp` (beta, made for AI tools).
+
+- Tab `Splice` (number 8), given with `setSpliceView` like the Files page, height -1 too. Not in the browser build.
+- `splice/client.*`: `Client` has two worker threads (`ai::Jobs`); every answer comes in `pump()` on the UI thread
+  (`AppCore::engineReady`). Sign-in: OAuth with PKCE in the user's web browser (`Host::openUrl`, `splice.com` addresses only),
+  the way back is a port of this computer (`splice/loopback.*`, 127.0.0.1, five minutes). Fortuan registers itself at each
+  sign-in, because the port differs. The refresh token is in the Keychain or Credential Manager (account `splice`), the
+  access token only in memory; one that ran out is renewed without a word.
+- Splice answers in text for an AI. `parseSounds` reads it line by line and skips what it does not know;
+  `downloadUrl` finds the file's address in the answer to a purchase. If Splice changes its words, these two are the place.
+- Splice sends no sound to listen to before it is bought. Such a row has headphones at its right end that open the sound on
+  splice.com; a sound that is on this computer plays on a click like in the Files tab.
+- Money: only a drop onto a track or "Get it" in the menu buys (one credit; free when the user had it), and it asks first
+  until the user picks "Always get, don't ask" (Options turns the question on again). A click, a double-click and a drop
+  outside the tracks never buy. The same sound asked for twice at once is bought once, and a broken download is tried twice.
+- On this computer: the Splice app's folder (`~/Splice`, on Windows also `Documents\Splice`, or the one chosen under Options)
+  and what Fortuan fetched (`~/Music/Fortuan/Splice/<pack>/`, listed in `splice.json` beside the settings). At most 20,000
+  sounds, the newest first. A search result with the file name of a sound that is here counts as here.
+- Dragging: `places::Drag::fetch` is set when the file is not here yet. `AppCore::placesDrag` keeps the track's id and the beat
+  of the drop and places the sound there when it came in.
+- Test: `fortuan_native_splice_test` (whole app, pictures) with a stand-in for Splice (`splice::testHttp`). Its search texts are
+  Splice's own of 24 Dec 2026. The answer to a purchase that went well is a guess: only a blocked one has been seen.
 
 ### Effect cards (`fx_cards.h`, 24 Dec 2026)
 Ilja: the effects' small pictures looked alike (Compressor, OTT, Gate, De-Esser and Glue were one bent line, the delays
@@ -516,7 +559,8 @@ device goes to another track.
 - The Arpeggiator's `p.steps = [{v, tr}]` x 16 are drawn in its picture (`stepmap`).
 - MIDI Toolkit's "Project key" follows the song's `prKey {root, scale}`, picked in the note editor.
 - Sample Delay (`sdly`, `p.ms` -200..200, `p.u` "ms" | "smp") has no processor: `fm::scene::timingMs` adds up a track's Sample Delays (and an old song's `ltNg`) and `Builder::nudgeUs` sends the time as the node's `nudgeUs`; an early track makes the others wait (`nudgeLeadUs`). A group passes its time to what plays into it, a return only goes later. `al::timingDevice` keeps its slot out of the chain. It sends a new scene once the hand rests, so it has no lane, no modulators (`DeviceDef::automates`) and no place in a rack; the Master does not offer it. The commands `lt.nudgeEarly / Late / Reset` move a track's first one.
-- Filament as an effect (`native/engine/core/dev_fila.h`) wraps the instrument `native/instruments/fila.cpp` in Mode Effect; `tools/native-lab/fila_fx_check.py` compares it with samples of the old web engine. Pitch from "Song key" and "MIDI track" ring at Note, as they did there. Resonant Matter and Cortex never had an effect processor (`silentEffect`).
+- Filament and Resonant Matter as effects (`Body` in `native/engine/core/dev_fila.h`) run the instruments of `native/instruments/` in Mode Effect; Lattice has its own (`dev_latt.h`). Two marks in a device's settings say what it knows, `DeviceState::fresh` and a preset set both: `"kv": 1` = Pitch from works (the song's key: `bodyKey` in model/scene.h writes `knote`, and `kroot`, `kmin` for Filament's sympathetic strings; a MIDI track: `noteNames` in scene_load.h), `"sd": 1` = the dry sound in Mix keeps left and right (`dry_mix.h`) and the device rings out. A device saved without them plays and shows what it did: Filament and Lattice stay at Note with the dry sound in the middle, Resonant Matter lets the sound through (its Mix opens at 0). Checks: `tools/native-lab/fila_fx_check.py` (the old samples), `body_fx_check.py` (the marks), and `fx_preset_alike.cpp` for how much two presets differ. Their pictures are the instruments' own (`bodyFxPics` in inst_pics4.cpp) and swing while the body rings. Only Cortex has no effect processor (`silentEffect`).
+- Pitch Correction's own notes: `cus` (the box Own notes) and `mask` (twelve on/off values from C up), the row under its picture (`tuneTap`; `InstPic::tapFirst`: a press there is a click, elsewhere it takes the nearest grab point along). `ownNotesPicked` fills the row from Key and Scale when the box is switched on with nothing picked.
 
 ## The "+" places and the note effects before the instrument (23 Dec 2026)
 - The devices that change notes (`DeviceDef::midi`) are shown before the instrument (`DevicesDock::shownDevices`), in the order they have in the track's `fx` list. The list itself is as before: the engine runs the note devices in their order, wherever they stand among the effects.
