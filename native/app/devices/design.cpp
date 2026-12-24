@@ -42,28 +42,28 @@ const Line kLines[] = {
      "Suppress: c:mode / depth! + max* | Detail: sel= sharp= | Range: lo [] hi | Times: att ^ rel"},
     // ---- echoes
     {"delay", false,
-     "Echo: time! + feedback* / c:sync | Tone: lowcut highcut / diff | ~Output: mix* / duck / c:ping"},
+     "Echo: feedback! + time* diff / c:sync | Tone: lowcut [] highcut | ~Output: mix* / duck / c:ping"},
     {"tdelay", false,
-     "Echo: time! + feedback* / c:sync | Tape: drive wow / rate tape | Tone: lowcut highcut / diff | ~Output: mix* / duck width / c:ping"},
+     "Echo: feedback! + time* diff / c:sync | Tape: drive* wow* / rate tape | Tone: lowcut [] highcut | Stereo: width= | ~Output: mix* / duck / c:ping"},
     // ---- the large ones: tabs named after what they hold (the automatic tabs were called Main, More, Shape, Detail ...)
     {"etape", false,
-     "Echo > Machine: c:mach | Time: c:sync / c:note / time! + glide | Repeats: rep* / fade tone | Level: drive level | ~Output: blend* / duck duckr"
-     " || Tape > Warmth: c:wtype / warm* + lheat oheat age | Drag: c:dshape / drag* + drate dlink | Tone: lowc= highc="
-     " || Stereo > Right side: c:noteR / timeR offset | Width: spread lean | Cross feed: xfeed xbias"
-     " || Pattern > Rhythm: c:patshape / c:patpan / patlen swing pulse | Smear: c:splace / smear* + ssize | Lock: c:unlock"},
+     "Echo > Machine: c:mach | Echo: c:sync / c:note / rep! + time* glide | Detail: drive= fade= tone= duck= duckr= | ~Output: blend* / level"
+     " || Tape > Warmth: c:wtype / warm* + lheat= oheat= age= | Drag: c:dshape / drag* + drate dlink | Tone: lowc [] highc"
+     " || Stereo > Right side: c:noteR / timeR* offset | Width: spread* lean | Cross feed: xfeed* xbias"
+     " || Pattern > Rhythm: c:patshape / c:patpan / patlen= swing= pulse= | Smear: c:splace / smear* + ssize | Lock: c:unlock"},
     {"vdelay", false,
-     "Delay > Time: c:sync / time! + glide | Repeats: fb* / c:rec c:rev | Voices: num* / sc spd | Each voice: pitch fine / pan gain | Filter: c:ft / c:damp / cut q | ~Output: mix*"
-     " || Field > Motion: c:mot | Forces: grav mag / cen drag | Flow: flow det dri | Particles: mass rm / chg kick seed"
+     "Delay > Echo: c:sync / fb! + time* | Loop: c:rec c:rev / glide= | Voices: num* / sc spd | Each voice: pitch* gain / fine pan | Filter: c:ft / c:damp / cut* q | ~Output: mix*"
+     " || Field > Motion: c:mot | Forces: grav* mag / cen drag | Flow: flow* det dri | Particles: mass* rm / chg kick seed"
      " || Targets > Left and right: c:tx / ax | Up and down: c:ty / ay | Distance: c:td / ad | Speed: c:ts / as | Mass: c:tm / am | Pitch steps: c:psc"
-     " || Emitter > Emit: c:em / c:erate | Burst: burst life skip | Fade: fade fsh | Aim: ea ew"},
+     " || Emitter > Emit: c:em / c:erate | Burst: burst* life skip | Fade: fade* fsh | Aim: ea* ew"},
     {"bhole", false,
-     "Hole > Mass: mass! + depth sense | Trigger: c:trig / c:listen | Grid: c:gsync / c:gnote | Freeze: hang linger | ~Output: mix* / level morph"
-     " || Horizon > Horizon: hor* plunge edge hold tex / c:hsync / c:hnote"
-     " || Bend > Redshift: c:blue / shift* bend dim dilate | Tidal: tilt tstr / smear tear | Disk: grain heat turb | Quality: c:pol / c:q"
-     " || Spin > Spin: spin* srate / c:ssync / c:snote | Direction: c:sdir | Stereo: kepler dopp swid"
-     " || Light > Photon ring: ring* orbits / pgap pfade glow | Hawking: hawk* htemp hdel / c:hdsync / c:hdnote | Second output: c:hout"
-     " || Orbit > Orbit: cap* oper / c:osync / c:onote | Loop: odec insp loop"
-     " || Space > Place: c:place / c:shold c:smute | Room: sp! + curve exp | Light delay: pdel / c:pdsync / c:pdnote | Tone: lo= hi= / res | Drift: drift drate"},
+     "Hole > Mass: mass! + depth* sense | Trigger: c:trig / c:listen | Grid: c:gsync / c:gnote | Freeze: hang linger | ~Output: mix* / level morph"
+     " || Horizon > Horizon: c:hsync / c:hnote / hor* plunge* + edge= hold= tex="
+     " || Bend > Redshift: c:blue / shift* bend dim dilate | Tidal: tilt* tstr / smear tear | Disk: grain= heat= turb= | Quality: c:pol / c:q"
+     " || Spin > Spin: c:ssync / c:snote / spin* srate | Direction: c:sdir | Stereo: kepler= dopp= swid="
+     " || Light > Photon ring: ring* orbits + pgap= pfade= glow= | Hawking: c:hdsync / c:hdnote / hawk* htemp hdel | Second output: c:hout"
+     " || Orbit > Orbit: c:osync / c:onote / cap* oper | Loop: odec= insp= loop="
+     " || Space > Place: c:place / c:shold c:smute | Room: sp! + curve exp | Light delay: c:pdsync / c:pdnote / pdel | Tone: lo= hi= res= | Drift: drift drate"},
     {"voice", false,
      "Voice > Character: c:ch / c:rg | Tune: c:key / c:scaleN / corr! spd | Shift: c:keep / pitch* fm | ~Output: mix*"
      " || Choir > Choir: c:harm / nv* dbl | Spread: spr det / fsp wd | Tuning: tune"},
@@ -189,11 +189,11 @@ const Line kLines[] = {
      "Macros: m1* m2* m3* m4* | ~Output: out"},
     // ---- rooms
     {"reverb", false,
-     "Space: decay! + predelay | Tone: lowcut damp | ~Output: mix* / duck"},
+     "Space: decay! + predelay | Tone: lowcut [] damp | ~Output: mix* / duck"},
     {"hall", false,
-     "Type: c:mode / c:freeze | Space: decay! + size pdl diff | Tone: lowcut= damp= | Motion: mod= rate= shim= | ~Output: mix* + width / duck out"},
+     "Type: c:mode / c:freeze | Space: decay! + size* | Tone: lowcut [] damp | Detail: pdl= diff= duck= | Motion: mod* shim rate | ~Output: mix* + width= out="},
     {"conv", false,
-     "Space: c:type / c:ts | Time: decay! + size pdel | Tone: lowcut= damp= | ~Output: mix* + width / out"},
+     "Space: c:type / c:ts | Time: decay! + size* | Tone: lowcut [] damp | Detail: pdel= width= | ~Output: mix* / out"},
     // ---- filters
     {"filter", false,
      "Filter: freq! + q*"},
@@ -240,13 +240,13 @@ const Line kLines[] = {
     {"blur", false,
      "Blur: blur! + size* / hold | Tone: tone | ~Output: mix*"},
     {"clouds", false,
-     "Grains: c:freeze / pos! + size* dens* | Pitch: pitch pj | Scatter: scat= chaos= / rev= smooth= | Space: spread fb | ~Output: mix* / out"},
+     "Grains: c:freeze / pos! + size* dens* | Pitch: pitch* pj | Scatter: scat= chaos= rev= smooth= | Space: spread fb | ~Output: mix* / out"},
     {"comb", false,
      "Type: c:mode / c:chord / c:psrc / c:ptrk | Pitch: freq! + fb* / damp | Motion: mod rate | Colour: spread drive | ~Output: mix* / out"},
     {"bdelay", false,
-     "Bounce: c:shape / c:sync / c:fit | Ball: time! + bounce* taps* / decay tone | Stereo: pan fb | ~Output: mix*"},
+     "Bounce: c:shape / c:sync / c:fit | Ball: bounce! + time* / taps | Detail: decay= tone= fb= | ~Output: mix* pan"},
     {"kstone", false,
-     "Key: c:src / c:root / c:scale / c:srcT | Space: decay! + size* pdly / early | Tone: lo damp | Harmony: strength* shimmer / width duck | Hold: c:hold / c:freeze | ~Output: mix*"},
+     "Key: c:src / c:root / c:scale / c:srcT | Space: decay! + size* | Tone: lo [] damp | Detail: pdly= early= duck= | Harmony: strength* shimmer width | Hold: c:hold / c:freeze | ~Output: mix*"},
     // ---- drums and small instruments
     {"kick", true,
      "Pitch: tune! + start* sweep* / bend | Body: len* tail | Click: c:kclk / click | Drive: drive | ~Output: gain*"},
