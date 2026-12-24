@@ -431,7 +431,7 @@ bool HdrWindow::key(const KeyEvent& e) {
 void HdrWindow::paint(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   const SkRect b = bounds();
-  const SkColor blue = th.flat ? th.accent : kBlue;
+  const SkColor blue = th.flat ? th.accent : kPageBlue;
   const float wc = winCorner(10);
   c->drawRRect(SkRRect::MakeRectXY(b, wc, wc), fillP(winBody(pageC(0xff17191d))));
   SkPaint rim = lineP(winEdge(pageC(0xff3a3e46)));
