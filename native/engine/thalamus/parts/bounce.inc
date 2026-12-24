@@ -76,7 +76,7 @@ static void bounceRender(BounceRun& r, int threads, bool bg, BounceShare& share)
     if (!ear) { std::vector<uint8_t> moves(G->nodes.size(), 0); for (auto& L : AS->lanes) if (L.kind == PK_VOL && L.node >= 0) moves[(size_t)L.node] = 1; G->skipUnheard(moves, AS->ties); }
     while (done < n) {
         if (E.bounceCancel.load()) { r.cancelled = true; break; }
-        applyAutoSet(AS, G, renderPos, false, 0, nullptr, (double)(renderPos - r.f0) / G->sr);   // task SLF: Free modulators from the export's start
+        applyAutoSet(AS, G, renderPos, false, 0, nullptr, (double)(renderPos - r.f0) / G->sr);   // an export is pass 1 (BusNode::pass): the same song gives the same file, and its stems add up   // task SLF: Free modulators from the export's start
         if (ear) ear->on = skip < Q;   // the delay-compensation lead (whole quanta of it) is not measured
         if (pool && (quanta++ & 127) == 8) { G->sortJobs(); use = BusGraph::threadsFor(G->nsAll(), threads); }
         G->renderQuantum((size_t)renderPos, qL.data(), qR.data(), pool.get(), use);

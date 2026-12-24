@@ -12,7 +12,7 @@ Psy Bass is a dedicated synth built for the psytrance rolling bass — and works
 3. **Shape the punch with the top 8 knobs**: **Cutoff**, **Opening**, and **Close time** set the pluck; **Decay**, **Release**, and **Gate** set how tight each note sits in its 16th; **Tick** adds the crisp attack click.
 4. **Dig into the three lower tabs** whenever you need rhythm (**Roll and gate**), wave/filter colour (**Sound**), or envelope curves and velocity feel (**Envelopes**).
 
-Tip: rolling psy bass lives low — typically **E2 to A2** (41 to 55 Hz). Keep **Gate to the kick** on and watch the green silence gap on the picture so the low end never fights your kick.
+Tip: rolling psy bass lives low — typically **E0 to A0** (41 to 55 Hz). Keep **Gate to the kick** on and watch the green silence gap on the picture so the low end never fights your kick.
 
 ## What each control does, in sound terms
 
@@ -62,7 +62,7 @@ With **Roll on**, the lower half of the picture becomes the step grid of one bar
 - **Sub**: mixes a clean sine wave alongside the filter (bypassing the filter and saturation), **0 to 100 %** (default **0 %**), for solid low-end weight on big systems.
 - **Drive**: softly saturates the wave before the filter, **0 to 100 %** (default **0 %**). Thickens the tone and makes the filter bite harder without harsh aliasing.
 - **Saturate**: soft saturation after the filter, **0 to 100 %** (default **20 %**). Adds warm harmonics and makes the bass feel fuller at the same peak level.
-- **Key track**: raises Cutoff automatically as you play higher notes (from A2 / 55 Hz upward), **0 to 100 %** (default **30 %**), keeping higher notes from sounding muffled.
+- **Key track**: raises Cutoff automatically as you play higher notes (from A0 / 55 Hz upward), **0 to 100 %** (default **30 %**), keeping higher notes from sounding muffled.
 - **Level**: the output level, **-12 to +12 dB** (default **0 dB**). Use it to match presets; drive and saturation stay as they are.
 - **Low cut**: removes ultra-low rumble below this frequency, **10 to 120 Hz** (default **30 Hz**). At 30 Hz it strips wasted sub-rumble; push to ~85 Hz if your kick owns the sub and the bass plays an octave above.
 - **Start phase**: where the oscillator wave begins on each note when **Restart** is on, **0 to 360 deg** (default **0 deg**). **0 deg** starts cleanly at zero crossing (tightest, click-free); **90 deg** starts at the waveform peak for a sharper click.
@@ -84,9 +84,9 @@ At the top, a live readout translates your tempo and settings into plain millise
 
 ## Four quick recipes (starting points)
 
-1. **Classic 145 BPM full-on roller.** Start from **Full-on roller 145**: Filter **24 dB**, Restart **on**, Cutoff **420 Hz**, Resonance **10 %**, Opening **2.0 oct**, Close time **45 ms**, Decay **75 ms**, Release **20 ms**, Tick **25 %**, Gate **62 %** with **Gate to the kick** on, Saturate **20 %**, Ladder drive **25 %**, Low cut **30 Hz**. Play 16ths on F2 or G2 (or turn **Roll on** in the web engine with **K-B-B-B**). Lower the first bass note's velocity slightly so it glides out from behind the kick.
-2. **Deep progressive offbeat.** Filter **24 dB**, Cutoff **280 Hz**, Resonance **12 %**, Opening **1.3 oct**, Close time **90 ms**, Decay **160 ms**, Sustain **25 %**, Release **40 ms**, Tick **8 %**, Gate **78 %**, Sub **30 %** (**Sub on the note**), Saturate **15 %**. Play eighth notes on the offbeat (halfway between kicks) at 132 to 138 BPM on F2 to A2.
-3. **Squelchy forest / dark psy roller.** Switch Filter to **12 dB**, Cutoff **200 Hz**, Resonance **70 %**, Opening **3.8 oct**, Close time **50 ms**, Decay **62 ms**, Gate **56 %**, Square **20 %**, Drive **25 %**, Saturate **35 %**, Tick **35 %**, **Snap attack** on, Blip **7 st** with Blip time **10 ms**. Play fast 16ths at 150 to 156 BPM on E2 to G2; automate **Cutoff** slowly over 8 bars to make it talk.
+1. **Classic 145 BPM full-on roller.** Start from **Full-on roller 145**: Filter **24 dB**, Restart **on**, Cutoff **420 Hz**, Resonance **10 %**, Opening **2.0 oct**, Close time **45 ms**, Decay **75 ms**, Release **20 ms**, Tick **25 %**, Gate **62 %** with **Gate to the kick** on, Saturate **20 %**, Ladder drive **25 %**, Low cut **30 Hz**. Play 16ths on F0 or G0 (or turn **Roll on** in the web engine with **K-B-B-B**). Lower the first bass note's velocity slightly so it glides out from behind the kick.
+2. **Deep progressive offbeat.** Filter **24 dB**, Cutoff **280 Hz**, Resonance **12 %**, Opening **1.3 oct**, Close time **90 ms**, Decay **160 ms**, Sustain **25 %**, Release **40 ms**, Tick **8 %**, Gate **78 %**, Sub **30 %** (**Sub on the note**), Saturate **15 %**. Play eighth notes on the offbeat (halfway between kicks) at 132 to 138 BPM on F0 to A0.
+3. **Squelchy forest / dark psy roller.** Switch Filter to **12 dB**, Cutoff **200 Hz**, Resonance **70 %**, Opening **3.8 oct**, Close time **50 ms**, Decay **62 ms**, Gate **56 %**, Square **20 %**, Drive **25 %**, Saturate **35 %**, Tick **35 %**, **Snap attack** on, Blip **7 st** with Blip time **10 ms**. Play fast 16ths at 150 to 156 BPM on E0 to G0; automate **Cutoff** slowly over 8 bars to make it talk.
 4. **Tight hi-tech clicky roller (180+ BPM).** Filter **24 dB**, Cutoff **340 Hz**, Resonance **28 %**, Opening **2.5 oct**, Close time **25 ms**, Decay **44 ms**, Release **12 ms**, Tick **68 %**, Gate **54 %**, **Snap attack** on, Blip **9 st**, Blip time **8 ms**, Drive **30 %**, Saturate **35 %**, Sub **25 %**. Keeps every 16th crisp and distinct even at 185 BPM.
 
 ## If it does not sound right
@@ -94,4 +94,4 @@ At the top, a live readout translates your tempo and settings into plain millise
 - **Every hit sounds slightly different when you want machine-tight rolls**: open **Sound** and switch **Restart** **on**, with **Start phase** at **0 deg**.
 - **Too dull or lost on small speakers**: raise **Tick** (30 to 50 %), add a short **Blip** (5 to 10 st at 8 to 15 ms), or push **Saturate** and **Ladder drive** up a little.
 - **Roll on, but the clip's 16ths sound cut up**: the roll is meant for one long note. Switch **Roll on** off when the clip already holds the 16ths, or replace them with one long note.
-- **Notes sound too high or too thin**: check the **Octave** dropdown in **Sound** (normal rolling bass sits around E2 to A2) and make sure **Low cut** is not left high (like 85 Hz) unless the kick is intentionally carrying the sub.
+- **Notes sound too high or too thin**: check the **Octave** dropdown in **Sound** (normal rolling bass sits around E0 to A0) and make sure **Low cut** is not left high (like 85 Hz) unless the kick is intentionally carrying the sub.

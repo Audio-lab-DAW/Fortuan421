@@ -194,6 +194,11 @@ jobs:
         run: |
           build/fortuan_native_midiwin_test --out nui-out/midiwin | tee midiwin.txt
           { echo "### Linux Capture and Chord Match"; echo; echo '```'; tail -2 midiwin.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Quick moves (held tool keys, one clip alone, chop, paint copies, zoom box, scrubbing) with 421Thalamus
+        run: |
+          set -o pipefail
+          build/fortuan_native_quick_test --out nui-out/quick --engine | tee quick.txt
+          { echo "### Linux quick moves"; echo; echo '```'; grep -v '^ok' quick.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: The clip's right-click menu, entry by entry, with 421Thalamus
         run: |
           set -o pipefail
@@ -245,6 +250,11 @@ jobs:
           set -o pipefail
           build/fortuan_native_lessons_test --out nui-out/lessons | tee lessons.txt
           { echo "### Linux lessons"; echo; echo '```'; grep -v '^ok' lessons.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Tips (every tip played on the real arrangement, with its proof)
+        run: |
+          set -o pipefail
+          build/fortuan_native_tips_test --out nui-out/tips | tee tips.txt
+          { echo "### Linux tips"; echo; echo '```'; grep -v '^ok' tips.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Workshop (own keys, macros as one undo step, My toolbar, commands file; task NGP5)
         run: |
           set -o pipefail
@@ -286,6 +296,12 @@ jobs:
           set -o pipefail
           build/fortuan_native_knobs_test --out nui-out/knobs --engine | tee knobs.txt
           { echo "### Linux knobs"; echo; echo '```'; grep -v '^ok' knobs.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Split stereo pan (header, Mixer, Focus and strip; exports through the engine)
+        run: |
+          set -o pipefail
+          build/fortuan_native_split_pan_test --out nui-out/split-pan | tee split-pan.txt
+          build/fortuan_native_split_pan_test --out nui-out/split-pan-engine --engine | tee -a split-pan.txt
+          { echo "### Linux split stereo pan"; echo; echo '```'; grep -v '^ok' split-pan.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Device extras in the whole app (own presets, track effects on / off, effect menus)
         run: |
           set -o pipefail
@@ -299,6 +315,11 @@ jobs:
           build/fortuan_native_browser_test --out nui-out/browser-engine --engine | tee -a browser.txt
           build/fortuan_native_browser_test --out nui-out/browser-orbit --theme orbit | tee -a browser.txt
           { echo "### Linux Browser"; echo; echo '```'; grep -v '^ok' browser.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Groups of devices and the user's library
+        run: |
+          set -o pipefail
+          build/fortuan_native_groups_test --out nui-out/groups | tee groups.txt
+          { echo "### Linux device groups"; echo; echo '```'; grep -v '^ok' groups.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: The Browser's Files tab (folders, sounds onto tracks, tracks out of another song)
         run: |
           set -o pipefail
@@ -388,6 +409,7 @@ jobs:
           FN_VERBOSE=1 build/Release/fortuan_native_ai_test.exe --out nui-out/ai || bad="$bad ai"
           build/Release/fortuan_native_spectral_test.exe --out nui-out/spectral || bad="$bad spectral"
           build/Release/fortuan_native_midiwin_test.exe --out nui-out/midiwin || bad="$bad midiwin"
+          build/Release/fortuan_native_quick_test.exe --out nui-out/quick --engine || bad="$bad quick"
           build/Release/fortuan_native_clip_menu_test.exe --out nui-out/clip-menu --engine || bad="$bad clip_menu"
           build/Release/fortuan_native_clipfx_test.exe --out nui-out/clipfx || bad="$bad clipfx"
           build/Release/fortuan_native_samples_test.exe --out nui-out/samples || bad="$bad samples"
@@ -402,6 +424,7 @@ jobs:
           build/Release/fortuan_native_arrtime_test.exe --out nui-out/arrtime || bad="$bad arrtime"
           build/Release/fortuan_native_section_mix_test.exe --out nui-out/section-mix || bad="$bad section-mix"
           build/Release/fortuan_native_lessons_test.exe --out nui-out/lessons || bad="$bad lessons"
+          build/Release/fortuan_native_tips_test.exe --out nui-out/tips || bad="$bad tips"
           build/Release/fortuan_native_workshop_test.exe --out nui-out/workshop || bad="$bad workshop"
           build/Release/fortuan_native_ease_test.exe --out nui-out/ease || bad="$bad ease"
           build/Release/fortuan_native_keysets_test.exe --out nui-out/keysets || bad="$bad keysets"
@@ -409,9 +432,11 @@ jobs:
           build/Release/fortuan_native_ngp8_test.exe --out nui-out/ngp8 || bad="$bad ngp8"
           build/Release/fortuan_native_mix_test.exe --out nui-out/mix || bad="$bad mix"
           build/Release/fortuan_native_knobs_test.exe --out nui-out/knobs || bad="$bad knobs"
+          build/Release/fortuan_native_split_pan_test.exe --out nui-out/split-pan || bad="$bad split_pan"
           build/Release/fortuan_native_extras_test.exe --out nui-out/extras || bad="$bad extras"
           build/Release/fortuan_native_train_test.exe --out nui-out/train || bad="$bad train"
           build/Release/fortuan_native_browser_test.exe --out nui-out/browser || bad="$bad browser"
+          build/Release/fortuan_native_groups_test.exe --out nui-out/groups || bad="$bad groups"
           build/Release/fortuan_native_places_test.exe --out nui-out/places || bad="$bad places"
           build/Release/fortuan_native_splice_test.exe --out nui-out/splice || bad="$bad splice"
           build/Release/fortuan_native_similar_test.exe --out nui-out/similar || bad="$bad similar"

@@ -183,6 +183,9 @@ class Host {
   virtual void minimize() = 0;
   virtual void quit() = 0;
   virtual std::string settingsDir() = 0;  // own folder, never the Electron app's ("Fortuan Native")
+  // The user's library (core/library.h): a folder a person finds and can copy to another computer. Tests and the browser keep
+  // it with the settings; the apps have it in Music/Fortuan, where other music programs keep theirs too.
+  virtual std::string libraryDir() { return settingsDir() + "/User Library"; }
   // The installed app that an update replaces: the .app on the Mac, the program's folder on Windows. "" = none (tests,
   // self-tests, browser): then the app never looks for updates.
   virtual std::string appPath() { return {}; }

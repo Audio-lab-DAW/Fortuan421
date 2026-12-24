@@ -26,6 +26,7 @@
 #include "include/encode/SkPngEncoder.h"
 #include "json.h"
 #include "platform/fontmgr.h"
+#include "arrange/takes.h"
 #include "rest/audio_notes.h"
 #include "clipfx/dock.h"
 #include "clipfx/pipeline.h"
@@ -846,7 +847,7 @@ void testWindows(Rig& R) {
     if (!made) continue;
     const Value inst = S->trackValue(1).get("inst");
     if (pads) check(inst.get("pads").size() == 16 && inst.get("pads").at(7).get("type").str() == "smp" && inst.get("pads").at(8).get("type").str() == "off", "8 pads hold a slice");
-    else check(inst.get("npz").size() == 8 && inst.get("npz").at(7).get("root").num() == 43, "8 slices on the keys from C3 up");
+    else check(inst.get("npz").size() == 8 && inst.get("npz").at(7).get("root").num() == 43, "8 slices on the keys from C1 up");
     check(S->clipNotes(S->tracks[1].clips[0].id).size() == 8, "and a clip that plays them in order");
     if (gEngine) {  // the slices in order sound like the recording
       files::Pcm got;
@@ -1949,6 +1950,339 @@ void testSlip(Rig& R) {
   check(!link.empty() && R.S->tracks[2].clips.size() == 3, "Shift+Cmd / Ctrl-drag makes a linked copy");
 }
 
+// several time ranges at once, a range stretched by its edge, the takes stepped through inside a range
+void testRanges(Rig& R) {
+  R.fresh();
+  R.S->setPoints(2, "p:t:t3:vol", "", {{0, .2}, {8, .6}, {16, .6}}, false, "Automation");
+  R.A->edited(true);
+  R.A->view().ppb = 40;
+  R.A->view().x0 = 0;
+  R.A->viewChanged();
+  R.settle();
+  using Tool = ui::ArrangeScreen::Tool;
+  auto at = [&](int t, double beat) {
+    const SkRect w = R.A->timeline()->winRect();
+    return SkPoint{w.left() + (float)((beat - R.A->view().x0) * R.A->view().ppb), w.top() + R.A->rowTop(t) - R.A->view().y0 + R.A->rowHeight(t) * .6f};
+  };
+  auto drag = [&](SkPoint p, SkPoint q, uint32_t mods = 0, int button = 0, bool drop = true) {
+    R.at(PointerEvent::Move, p.x(), p.y(), 0, 0, mods);
+    R.at(PointerEvent::Down, p.x(), p.y(), button, 1, mods);
+    for (float k : {.3f, .8f, 1.f}) { R.at(PointerEvent::Move, p.x() + (q.x() - p.x()) * k, p.y() + (q.y() - p.y()) * k, button, 0, mods); R.frame(); }
+    if (drop) R.at(PointerEvent::Up, q.x(), q.y(), button, 1, mods);
+    R.settle(.1);
+  };
+  auto same = [](double a, double b) { return std::fabs(a - b) < 1e-5; };
+  auto undo = [&] { R.A->undo(); R.settle(.1); };
+  auto song = [&] { return fm::json::toText(R.S->value()); };
+  auto piece = [&](int t, double start) -> const song::Clip* {
+    for (const song::Clip& k : R.S->tracks[(size_t)t].clips) if (same(k.start, start)) return &k;
+    return nullptr;
+  };
+  auto has = [&](int t, double start, double len, double off) {
+    for (const song::Clip& k : R.S->tracks[(size_t)t].clips) if (same(k.start, start) && same(k.len, len) && same(k.off, off)) return true;
+    return false;
+  };
+  auto key = [&](Key q, uint32_t mods = 0) { KeyEvent k; k.down = true; k.key = q; k.mods = mods; R.app->key(k); R.settle(.1); };
+  auto count = [&](int t) { return R.S->tracks[(size_t)t].clips.size(); };
+  const std::string was = song();
+
+  // ---- drawn one beside the other
+  R.A->setTool(Tool::Marquee);
+  drag(at(1, 2), at(1, 4));
+  check(R.A->range.on() && R.A->more.empty() && same(R.A->range.a, 2) && same(R.A->range.b, 4), "a range on the second track");
+  drag(at(2, 9), at(2, 10), kShift);
+  check(R.A->more.size() == 1 && same(R.A->range.a, 9) && R.A->rangeRows().front().track == 2 && same(R.A->more[0].a, 2), "Shift draws a second one, on its own track");
+  drag(at(0, 5), at(0, 6), kShift);
+  check(R.A->ranges().size() == 3, "and a third");
+  R.shot("ranges_three");
+  const SkPoint empty = at(1, 22);
+  R.at(PointerEvent::Down, empty.x(), empty.y(), 0, 1, kShift);
+  R.at(PointerEvent::Up, empty.x(), empty.y(), 0, 1, kShift);
+  check(R.A->ranges().size() == 3, "a Shift-click beside them keeps them");
+  key(Key::Delete);
+  const song::Clip *l = piece(1, 0), *r = piece(1, 4);
+  check(l && r && same(l->len, 2) && same(r->len, 4) && piece(2, 8) && same(piece(2, 8)->len, 1) && piece(2, 10) && piece(0, 0) && same(piece(0, 0)->len, 5) && piece(0, 6), "Delete empties all three");
+  undo();
+  check(song() == was, "in one undo step");
+  R.app->frame().cmds.run("range.mute");
+  check(piece(1, 2) && piece(1, 2)->mute && piece(2, 9) && piece(2, 9)->mute && piece(0, 5) && piece(0, 5)->mute && !piece(0, 0)->mute, "Mute mutes the parts in all of them");
+  undo();
+  R.app->frame().cmds.run("range.split");
+  check(count(0) == 4 && count(1) == 4 && count(2) == 4, "Split cuts at all their edges");
+  undo();
+  check(song() == was, "one step each");
+  // moved together: grabbed by the first one drawn
+  drag(at(1, 3), at(1, 5));
+  check(R.A->ranges().size() == 3 && same(R.A->range.a, 4) && R.A->rangeRows().front().track == 1, "a press in another range takes hold of that one");
+  check(!piece(1, 2) && has(1, 4, 2, 2) && has(2, 11, 1, 1) && has(0, 7, 1, 5), "dragging one moves what is in all of them");
+  undo();
+  check(song() == was, "in one undo step");
+  // copied and pasted as they lie
+  R.A->setRange({});
+  drag(at(1, 2), at(1, 4));
+  drag(at(2, 9), at(2, 10), kShift);
+  R.A->copySelection(false);
+  check(same(R.A->rangeClipLen(), 8), "copied: from the first one's start to the last one's end");
+  R.A->setRange({});
+  R.A->locate(24);
+  R.A->selectTrack(1);
+  R.A->paste();
+  check(piece(1, 24) && same(piece(1, 24)->off, 2) && same(piece(1, 24)->len, 2) && piece(2, 31) && same(piece(2, 31)->len, 1), "pasted at the cursor, each on its track and as far apart");
+  undo();
+  check(song() == was, "in one undo step");
+  // on one track, one over the other: that part counts once
+  drag(at(1, 1), at(1, 3));
+  drag(at(1, 5), at(1, 2), kShift);
+  R.A->rangeDuplicate();
+  check(has(1, 5, 4, 1), "two that overlap count as one: the copy lies behind both");
+  undo();
+  drag(at(1, 13), at(1, 14));
+  check(R.A->ranges().size() == 1, "drawn without Shift, the others go");
+  R.app->frame().cmds.run("range.addNext");
+  check(R.A->ranges().size() == 2 && same(R.A->range.a, 14) && same(R.A->range.b, 15), "the command adds one behind it");
+  key(Key::Escape);
+  check(R.A->ranges().empty(), "Escape takes them all away");
+  // with the right button and Shift
+  drag(at(1, 2), at(1, 4), kCtrl, 1);
+  drag(at(2, 1), at(2, 3), kShift, 1);
+  check(R.A->ranges().size() == 2 && same(R.A->range.a, 1), "the right button with Shift adds one too");
+  drag(at(2, 9), at(2, 10), kCtrl, 1);
+  check(R.A->ranges().size() == 1 && same(R.A->range.a, 9), "with another key it starts over");
+  R.A->setRange({});
+  check(song() == was, "ranges change nothing in the song");
+
+  // ---- stretched by an edge
+  auto range = [&](double a, double b, int t0, int t1) {
+    ui::ArrangeScreen::Range q;
+    q.a = a; q.b = b;
+    q.top = R.S->tracks[(size_t)t0].id + "|";
+    q.bottom = R.S->tracks[(size_t)t1].id + "|" + (R.S->tracks[(size_t)t1].lanes.empty() ? "" : R.S->tracks[(size_t)t1].lanes.back().key);
+    R.A->setRange(q);
+    R.settle(.1);
+  };
+  range(2, 4, 1, 2);
+  drag(at(1, 4), at(1, 6), kShift, 0, false);
+  R.shot("range_stretch");
+  R.at(PointerEvent::Up, at(1, 6).x(), at(1, 6).y(), 0, 1, kShift);
+  R.settle(.2);
+  const song::Clip *s0 = piece(1, 2), *n0 = piece(2, 2);
+  check(same(R.A->range.a, 2) && same(R.A->range.b, 6), "Shift on the right edge: the range is twice as long");
+  check(s0 && same(s0->len, 4) && s0->warpOn && piece(1, 6) && same(piece(1, 6)->off, 6) && same(piece(1, 6)->len, 2) && piece(1, 0) && same(piece(1, 0)->len, 2), "the sound in it is stretched over what comes behind, which is cut there");
+  check(n0 && same(n0->len, 4) && R.S->clipNotes(n0->id).size() >= 3 && same(piece(2, 0)->len, 2), "the notes in it too");
+  double late = 0;
+  for (const auto& n : R.S->clipNotes(n0->id)) late = std::max(late, n.s - n0->off);
+  check(std::fabs(late - .1) < 1e-3, "a note 0.05 beats in starts 0.1 beats in (" + std::to_string(late) + ")");
+  auto vol = [&](double b) { return song::ptsAt(*R.S->lanePoints(2, "p:t:t3:vol", ""), b, 0); };
+  check(std::fabs(vol(2) - .3) < 2e-3 && std::fabs(vol(4) - .35) < 2e-3 && std::fabs(vol(5.99) - .4) < 2e-3 && std::fabs(vol(8) - .6) < 2e-3, "the automation in it goes along, the rest stays");
+  check(R.S->history().undoSteps().back().label == "Stretch range", "the step is called Stretch range");
+  undo();
+  check(song() == was, "the cuts and the stretch are one undo step");
+  range(2, 4, 1, 2);
+  drag(at(1, 2), at(1, 3), kShift);
+  check(same(R.A->range.a, 3) && same(R.A->range.b, 4) && piece(1, 3) && same(piece(1, 3)->len, 1) && !piece(1, 2) && piece(1, 4) && same(piece(1, 4)->off, 4), "the left edge to the right: half as long, its end stays, the room stays empty");
+  undo();
+  range(2, 4, 1, 2);
+  drag(at(1, 4), at(1, 4.05), kShift);
+  check(song() == was && same(R.A->range.b, 4), "back where it was: no cuts either");
+  range(2, 4, 1, 1);
+  drag(at(1, 4), at(1, 5.13), kShift | kPrimary);
+  check(std::fabs(R.A->range.b - 5.13) < .04 && !same(R.A->range.b, 5), "with Cmd / Ctrl off the grid");
+  undo();
+  range(2, 4, 1, 1);
+  drag(at(1, 4), at(1, 6));
+  check(song() == was && same(R.A->range.b, 6), "without Shift the edge only resizes the range");
+  range(21, 23, 0, 0);
+  drag(at(0, 23), at(0, 24), kShift);
+  check(song() == was, "an empty range has nothing to stretch");
+  range(0, 4, 2, 2);
+  R.app->frame().cmds.run("range.stretchTwice");
+  check(piece(2, 0) && same(piece(2, 0)->len, 8) && same(R.A->range.b, 8) && same(R.S->clipNotes("m1")[3].s, 4.1), "the command makes it twice as long");
+  undo();
+  check(song() == was, "in one undo step");
+  // the first range of several is stretched, the others stay
+  range(0, 4, 2, 2);
+  R.A->rangeNext();
+  R.A->setRange({});
+
+  // ---- takes
+  auto take = [&](int pitch) {
+    Value n;
+    std::string err;
+    fm::json::read(R"({"start":32,"len":4,"off":0,"notes":[{"s":0,"l":1,"p":)" + std::to_string(pitch) + R"(,"v":0.8},{"s":2,"l":1,"p":)" + std::to_string(pitch) + R"(,"v":0.8}]})", n, err);
+    takes::add(*R.S, 2, {{32, 36, {n}}}, "Record");
+  };
+  for (int p : {50, 60, 70}) take(p);
+  R.A->edited(true);
+  R.A->view().x0 = 28;
+  R.A->viewChanged();
+  R.settle();
+  auto heard = [&](double beat) {  // the pitch the track plays there
+    for (const song::Clip& c : R.S->tracks[2].clips)
+      if (beat >= c.start && beat < c.start + c.len)
+        for (const auto& n : R.S->clipNotes(c.id)) if (const double q = c.start + n.s - c.off; beat >= q && beat < q + n.l) return (int)n.p;
+    return 0;
+  };
+  const std::string three = song();
+  check(heard(32.5) == 70 && heard(34.5) == 70 && R.S->tracks[2].lanes[0].take >= 0, "three takes, the last one plays");
+  range(32, 34, 2, 2);
+  key(Key::Down, kPrimary);
+  check(heard(32.5) == 60 && heard(34.5) == 70, "Cmd / Ctrl+Down in a range: the lane below plays there, only there");
+  R.shot("takes_step");
+  key(Key::Down, kPrimary);
+  check(heard(32.5) == 50 && heard(34.5) == 70, "once more: the next one");
+  key(Key::Down, kPrimary);
+  check(heard(32.5) == 70, "after the last lane the first one again");
+  key(Key::Up, kPrimary);
+  check(heard(32.5) == 50, "Cmd / Ctrl+Up goes back up");
+  for (int i = 0; i < 4; ++i) undo();
+  check(song() == three, "one undo step each");
+  R.A->setRange({});
+  R.A->selectTrack(2);
+  R.A->locate(33);
+  key(Key::Down, kPrimary);
+  check(heard(32.5) == 60 && heard(34.5) == 60, "without a range all of the takes at the cursor");
+  undo();
+  R.A->selectTrack(0);
+  key(Key::Down, kPrimary);
+  check(song() == three, "a track without takes stays as it is");
+}
+
+// versions of a whole track: the numbers in its header, the menu, undo, saving, time edits, copies of the track
+void testVersions(Rig& R) {
+  R.fresh();
+  R.S->setPoints(2, "p:t:t3:vol", "", {{0, .2}, {8, .6}}, false, "Automation");
+  R.S->showLane(2, "p:t:t3:vol", true);
+  R.A->edited(true);
+  R.settle();
+  auto T = [&](int t) -> const song::Track& { return R.S->tracks[(size_t)t]; };
+  auto undo = [&] { R.A->undo(); R.settle(.1); };
+  auto song = [&] { return fm::json::toText(R.S->value()); };
+  auto cmd = [&](const char* id) { R.app->frame().cmds.run(id); R.settle(.1); };
+  auto chip = [&](int t, int i, int button = 0) {
+    const auto v = R.A->headers()->versionRects(t);
+    if (i >= (int)v.chip.size()) { check(false, "no version sign " + std::to_string(i)); return; }
+    const SkRect w = R.A->headers()->winRect(), r = v.chip[(size_t)i];
+    R.clickAt(w.left() + r.centerX(), w.top() + r.centerY(), button);
+    R.settle(.1);
+  };
+  auto dots = [&](int t) { const auto* p = R.S->lanePoints(t, "p:t:" + T(t).id + ":vol", ""); return p ? p->size() : 0; };
+  const std::string was = song();
+  check(R.A->headers()->versionRects(2).chip.empty() && T(2).versions.empty(), "a track with one version shows no numbers");
+  cmd("track.versionNext");
+  check(song() == was, "and there is nothing to switch to");
+
+  R.A->selectTrack(2);
+  cmd("track.versionNew");
+  check(T(2).versions.size() == 2 && T(2).version == 1 && T(2).clips.empty() && T(2).lanes.empty() && dots(2) == 0, "a new empty version: no clips, no automation, and it plays");
+  check(R.A->headers()->versionRects(2).chip.size() == 2 && !R.A->headers()->versionRects(2).one, "the header has the numbers 1 and 2");
+  check(!T(2).fx.empty() || R.S->trackValue(2).get("inst").isObj(), "the instrument stays");
+  R.shot("versions_new");
+  chip(2, 0);
+  check(T(2).version == 0 && T(2).clips.size() == 2 && T(2).clips[0].id == "m1" && T(2).lanes.size() == 1 && dots(2) == 2, "a click on 1 brings the clips, the lane and its line back");
+  check(R.S->history().undoSteps().back().label == "Switch track version", "the step is called Switch track version");
+  undo();
+  check(T(2).version == 1 && T(2).clips.empty(), "undo switches back");
+  chip(2, 0);
+  cmd("track.versionCopy");
+  check(T(2).versions.size() == 3 && T(2).version == 2 && T(2).clips.size() == 2 && T(2).clips[0].id != "m1" && dots(2) == 2, "a copy has the same clips and automation, with ids of their own");
+  R.S->setClipNotes(T(2).clips[0].id, {}, false);
+  R.S->deleteClips({T(2).clips[1].id});
+  R.S->setPoints(2, "p:t:t3:vol", "", {{0, .9}}, false, "Automation");
+  chip(2, 0);
+  check(T(2).clips.size() == 2 && R.S->clipNotes("m1").size() == 6 && dots(2) == 2, "what is changed in the copy does not touch the first one");
+  chip(2, 2);
+  check(T(2).clips.size() == 1 && R.S->clipNotes(T(2).clips[0].id).empty() && dots(2) == 1, "and is there again when the copy plays");
+  R.shot("versions_three");
+
+  // saved and opened
+  R.S->renameVersion(2, 1, "Chorus idea");
+  const std::string file = R.dir + "/versions.421", saved = song();
+  std::string err;
+  check(R.S->saveCopy(file, err, false), "it saves " + err);
+  song::Song back;
+  check(back.open(file, err) && fm::equal(back.value().get("tracks"), R.S->value().get("tracks")) && back.tracks[2].versions.size() == 3 && back.tracks[2].version == 2 && back.tracks[2].versions[1] == "Chorus idea", "the opened file has all versions and their names " + err);
+  check(back.useVersion(2, 0) && back.tracks[2].clips.size() == 2 && back.pauto["t:t3:vol"].size() == 2, "and they switch there");
+
+  // edits of the time line move what waits too
+  R.S->editTime(0, 0, 4);
+  R.A->edited(true);
+  R.settle(.1);
+  chip(2, 0);
+  check(T(2).clips[0].start == 4 && T(2).clips[1].start == 12 && std::fabs(R.S->pauto["t:t3:vol"].back().b - 12) < 1e-6, "four beats inserted at the start: the versions that wait moved along (" + std::to_string(T(2).clips[0].start) + ")");
+  undo();
+  undo();
+  check(song() == saved, "one undo step each");
+
+  // a copy of the track, and one that is deleted
+  const std::vector<std::string> ids = R.S->duplicateTracks({2});
+  R.A->edited(true);
+  R.settle(.1);
+  const int d = ids.empty() ? -1 : R.S->trackIndex(ids[0]);
+  check(d >= 0 && T(d).versions.size() == 3 && R.S->useVersion(d, 0) && T(d).clips.size() == 2 && T(d).clips[0].id != "m1" && dots(d) == 2 && T(2).version == 2 && dots(2) == 1, "a copied track has the versions too, on its own");
+  undo();
+  undo();
+  check(song() == saved, "undone");
+
+  // the menu, names, deleting
+  chip(2, 1, 1);
+  check(R.findTop("New empty version") && R.findTop("New version as a copy") && R.findTop("2  Chorus idea"), "a right-click on a number has the list");
+  R.shot("versions_menu");
+  R.closeAll();
+  cmd("track.versionDelete");
+  check(T(2).versions.size() == 2 && T(2).version == 1 && T(2).clips.empty(), "Delete: the one before it plays");
+  cmd("track.versionPrev");
+  check(T(2).version == 0 && T(2).clips.size() == 2, "Previous version");
+  cmd("track.versionPrev");
+  check(T(2).version == 1, "round and round");
+  cmd("track.versionDelete");
+  check(T(2).versions.empty() && T(2).clips.size() == 2 && !R.S->trackValue(2).find("tv") && R.A->headers()->versionRects(2).chip.empty(), "with one left it is an ordinary track again");
+  undo();
+  undo();
+  undo();
+  undo();
+  check(song() == saved, "undo brings all of them back");
+
+  // sound: a take and a recording that only a waiting version uses
+  R.A->selectTrack(0);
+  cmd("track.versionNew");
+  check(T(0).clips.empty(), "an audio track too");
+  const std::string f2 = R.dir + "/versions2.421";
+  check(R.S->saveCopy(f2, err, false), "it saves with the sound waiting");
+  song::Song b2;
+  check(b2.open(f2, err) && (b2.writeAudio(R.dir + "/b2audio", err), true) && b2.useVersion(0, 0) && !b2.wavPath(b2.tracks[0].clips[0].buf).empty() && fs::exists(b2.wavPath(b2.tracks[0].clips[0].buf)) && b2.peaks.count(b2.tracks[0].clips[0].buf), "opened again, the waiting version still has its sound and its wave " + err);
+
+  // where there is little room
+  for (int i = 0; i < 6; ++i) R.S->addVersion(2, false);
+  R.A->edited(true);
+  R.settle(.1);
+  check(R.A->headers()->versionRects(2).one, "many versions: one sign that says which of how many");
+  R.shot("versions_many");
+  chip(2, 0);
+  check(R.findTop("New empty version") != nullptr, "a click on it opens the list");
+  R.closeAll();
+  const float tall = R.A->view().rowH;
+  R.A->view().rowH = 36;
+  R.A->viewChanged();
+  R.settle(.2);
+  {
+    const auto v = R.A->headers()->versionRects(2);
+    check(v.one && v.chip.size() == 1 && v.chip[0].right() <= R.A->headers()->buttonRect(2, 0).left(), "in a thin row one sign, clear of Mute");
+  }
+  R.shot("versions_thin");
+  chip(2, 0);
+  check(R.findTop("New empty version") != nullptr, "it opens the list too");
+  R.closeAll();
+  R.A->view().rowH = tall;
+  R.A->viewChanged();
+  R.settle(.2);
+  R.A->setTrackSel({"t1", "t3"});
+  const size_t steps = R.S->history().undoSteps().size();
+  R.A->useVersion(0, 0);
+  check(T(0).version == 0 && T(2).version == 0 && R.S->history().undoSteps().size() == steps + 1, "with several tracks selected all of them switch, in one undo step");
+  R.A->setTrackSel({});
+  check(R.S->noVersions(-1) != nullptr && !R.S->addVersion(-1, false), "no track, no version");
+}
+
 int main(int argc, char** argv) {
   gOut = "clip-menu-out";
   std::string only;  // dock: just the clip devices in the dock
@@ -1987,10 +2321,12 @@ int main(int argc, char** argv) {
     }
     if (only.empty() || only == "stretch") testStretch(R);
     if (only.empty() || only == "slip") testSlip(R);
+    if (only.empty() || only == "ranges") testRanges(R);
+    if (only.empty() || only == "versions") testVersions(R);
     if (only.empty() || only == "slices") testLongSlices(R);
     if (only == "join") testJoin(R);
     else if (only == "warp") { testWarpTools(R); testWarpLive(R); }
-    else if (only != "generate" && only != "slices" && only != "stretch" && only != "slip") testDock(R);
+    else if (only != "generate" && only != "slices" && only != "stretch" && only != "slip" && only != "ranges" && only != "versions") testDock(R);
     if (only.empty() || only == "generate") testGenerate(R);
   }
   std::printf("%d checks, %d failed\n", gChecks, gFails);

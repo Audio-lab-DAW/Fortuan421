@@ -314,7 +314,7 @@ void MixerStrip::paintOpen(SkCanvas* c, const Ctx& x) {
     const song::Track& R = S->tracks[rets[i]];
     const SkRect r = fOpenSends[i];
     const bool held = fDrag == Send && fDragIndex == i;
-    const double lv = held && fLiveSend >= 0 ? fLiveSend : sendLevel(*t, R.id);
+    const double lv = sendShown(i, R.id);
     const bool pre = sendPre(*t, R.id);
     drawDial(c, x, SkRect::MakeXYWH(r.left() + 2, r.top() + 3, 30, 30), 30, lv, "", shownCol(R.color), held);
     drawTxt(c, x, R.name, r.left() + 38, r.top() + 12, 10.5f, lv > 0 ? ink : lab, r.width() - 40, false, false, true);
@@ -439,6 +439,7 @@ bool MixerStrip::moreDown(const PointerEvent& e, SkPoint p) {
       fDragIndex = m.index;
       fStartV = (float)sendLevel(*t, S->tracks[rets[m.index]].id);
       fLiveSend = fStartV;
+      P->linkStart(e.mods & kPrimary ? -1 : tr, S->tracks[rets[m.index]].id);
       fGrab = p.y();
       return true;
     }

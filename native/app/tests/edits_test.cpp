@@ -67,6 +67,12 @@ int main(int argc, char** argv) {
   s.setTrackFlag(1, "mute", true); send("mute", "values");
   if (mt >= 0) { auto c = s.tracks[mt].clips[0]; s.moveClips({{c.id, c.start + 1, -1}}, false, false); send("move a note clip", "clips"); }
   if (at >= 0) { auto c = s.tracks[at].clips[0]; s.moveClips({{c.id, c.start + 1, -1}}, false, false); send("move an audio clip", "clips"); }
+  if (mt >= 0) {  // versions of a track: its clips change, everything plays on
+    s.addVersion(mt, true); send("a version as a copy", "none");
+    s.deleteClips({s.tracks[mt].clips[0].id}); send("a clip less in it", "clips");
+    s.useVersion(mt, 0); send("back to version 1", "clips");
+    s.useVersion(mt, 1); send("and to version 2", "clips");
+  }
   const int n = (int)s.tracks.size();
   s.addFx(1, "delay", {}); send("add a device", "part", n);
   s.setFxOn(1, 0, false); send("device off", "part", n);

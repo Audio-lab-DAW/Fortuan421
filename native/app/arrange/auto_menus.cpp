@@ -151,7 +151,7 @@ void ArrangeScreen::lanesMenu(int ti, SkPoint at) {
 
 // ---- Clip write: volume and pan moves go into the envelopes of the clip that plays (the page's awTouch)
 bool ArrangeScreen::clipWrite(int ti, const std::string& k, double v, int phase) {
-  if (!fSong || !playing() || ti < 0 || !fSong->tracks[ti].clipWrite) { if (phase == 2) clipWriteEnd(); return false; }
+  if (!fSong || !playing() || ti < 0 || !fSong->tracks[ti].clipWrite || (k != "vol" && k != "pan")) { if (phase == 2) clipWriteEnd(); return false; }
   const song::Track& t = fSong->tracks[ti];
   const std::string key = t.id + "|" + k;
   if (fClipW.key != key) { clipWriteEnd(); fClipW.key = key; fClipW.track = t.id; fClipW.k = k; fClipW.base = k == "vol" ? t.vol : t.pan; }

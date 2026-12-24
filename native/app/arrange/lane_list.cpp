@@ -27,7 +27,7 @@ bool word(const std::string& s, const std::string& w) {  // w as a word of its o
 std::string generic(const song::Knob& k) {
   switch (k.kind) {
     case song::Knob::Vol: return "vol";
-    case song::Knob::Pan: return "pan";
+    case song::Knob::Pan: return k.key;  // pan, or a split pan's panl, panr
     case song::Knob::Send: return "send:" + k.key;
     case song::Knob::Inst: return "i:" + k.device + ":" + k.key;
     case song::Knob::Fx: return "f:" + k.device + ":" + k.key;

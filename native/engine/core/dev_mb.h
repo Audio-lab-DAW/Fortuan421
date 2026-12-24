@@ -10,8 +10,8 @@
 //     mirrored upward one (lifts quiet parts by (1 - 1/ratio) of the distance, capped at mu dB, faded out under
 //     -80 dBFS so the noise floor is never lifted); the net gain smoothed by a branching one-pole (attack falling,
 //     release rising, both the time to 95 %); band gain plus the automatic make-up (0.6 of the reduction at 0 dBFS).
-//   - look-ahead: the audio is delayed as the web version (OTT floor(0.006 sr), Multiband round(0.0062 sr)); the page's
-//     delay compensation (fxLat, pdcMap) already counts it and sends it as the track's delay, so nothing is added here.
+//   - Look-ahead (`look`, 0 to 10 ms, 0 in a new one; when it is not there, as in songs from before 24 Dec 2026, OTT 6, Multiband 6.2): the audio waits that long behind
+//     the detectors, and lookAhead() tells delay compensation.
 //   - mix (OTT depth) against the dry sound delayed alike, output gain, Listen (solo) of one band (faded over 8 ms).
 //   - a key (sidechain, p.sc.src, lane K's row) is split like the sound and read by the detectors.
 // Every knob glides on sounding audio: gains, mix, thresholds, ratios and the upward ceiling over 8 ms, the crossovers
@@ -21,6 +21,7 @@
 #include <string>
 #include "../../dsp/al_dsp.h"
 #include "device.h"
+#include "look_ahead.h"
 
 namespace al {
 namespace mb {
@@ -62,7 +63,7 @@ struct Split {
 struct Dyn : Processor {
     RenderContext& c;
     const bool ott;
-    const int dl;               // look-ahead frames
+    LookAhead la;
     const double sr;
     Split sa[2], sk[2];
     DelayLine dry[2], band[3][2];
@@ -75,13 +76,14 @@ struct Dyn : Processor {
     double lastX1 = -1, lastX2 = -1;
 
     Dyn(RenderContext& cx, bool isOtt)
-        : c(cx), ott(isOtt), dl(isOtt ? (int)std::floor(0.006 * cx.sampleRate + 1e-6) : (int)std::lround(0.0062 * cx.sampleRate)), sr(cx.sampleRate) {
-        for (int ch = 0; ch < 2; ch++) { dry[ch].allocate(dl + 4); for (int b = 0; b < 3; b++) band[b][ch].allocate(dl + 4); }
+        : c(cx), ott(isOtt), sr(cx.sampleRate) {
+        la.init(sr);
+        for (int ch = 0; ch < 2; ch++) { dry[ch].allocate(la.cap + 4); for (int b = 0; b < 3; b++) band[b][ch].allocate(la.cap + 4); }
         rc = std::exp(-1.0 / (0.012 * sr));
         for (Smoother* s : {&x1s, &x2s, &mixS, &outS}) s->setTime(8, sr);
         for (int b = 0; b < 3; b++) for (Smoother* s : {&soS[b], &gS[b], &tS[b], &rS[b], &tuS[b], &ruS[b], &muS[b]}) s->setTime(8, sr);
     }
-    int lookAhead() const override { return dl; }
+    int lookAhead() const override { return LookAhead::frames(p.nnNum("look", ott ? LookAhead::kCompMs : LookAhead::kMbandMs), sr, !ott); }
     bool runsOnSilence() const override { return keyL != nullptr; }   // a key reads on while this track is silent
 
     // the device's knobs as the gain computer's targets (sndMbMap in the app)
@@ -131,6 +133,7 @@ struct Dyn : Processor {
 
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         if (dirty || first) { targets(); dirty = false; }
+        la.to(lookAhead());
         const float* kL = keyL ? keyL + keyPos : nullptr; const float* kR = keyR ? keyR + keyPos : nullptr;
         const int nb = ms ? 2 : 3;
         double a[4], b4[4], u[4], v[4];
@@ -157,17 +160,24 @@ struct Dyn : Processor {
                 const double eb = env[b] * rc, en = d[b] > eb ? d[b] : eb; env[b] = en;
                 const double x = en > 1e-9 ? 20.0 * std::log10(en) : -180.0;
                 const double net = lift(x, TU, RU, W[b], MU) - reduce(x, T, Rr, W[b]);
-                double yy = y[b]; yy = net < yy ? aA[b] * yy + (1 - aA[b]) * net : aR[b] * yy + (1 - aR[b]) * net; y[b] = yy;
+                double yy = y[b]; yy = net < yy ? aA[b] * yy + (1 - aA[b]) * net : aR[b] * yy + (1 - aR[b]) * net;
+                // without look-ahead a hit arrives together with its detector: what lifts the quiet moment before it lets go at once, so
+                // the hit is not lifted too. OTT, whose attack is no setting, also holds back its bands' own gain (up to 10 dB) then: a hit
+                // never leaves it louder than it came in. In Multiband Dynamics the front of a hit passes until its attack has turned it down.
+                if (la.d == 0) yy = std::min(yy, std::max(net, ott ? std::min(0.0, -G) : 0.0));
+                y[b] = yy;
                 sumG[b] += yy; if (d[b] > pk[b]) pk[b] = d[b];
                 gl[b] = std::pow(10.0, (yy + G) * 0.05);
             }
             dry[0].push(xl); dry[1].push(xr);
             for (int b = 0; b < 3; b++) { band[b][0].push(bl[b]); band[b][1].push(br[b]); }
-            const size_t D = (size_t)dl + 1;
+            const size_t D = (size_t)la.d + 1, W = (size_t)la.was + 1;
+            double f = 1; const bool fade = la.fading(f);
+            auto at = [&](const DelayLine& l) { const double v = l.at(D); return fade ? l.at(W) + f * (v - l.at(W)) : v; };
             double wl = 0, wr = 0;
-            if (ms) { const double M = band[0][0].at(D) * gl[0], S = band[1][0].at(D) * gl[1]; wl = M + S; wr = M - S; }
-            else for (int b = 0; b < 3; b++) { const double g = soS[b].tick() * gl[b]; wl += band[b][0].at(D) * g; wr += band[b][1].at(D) * g; }
-            const double X = mixS.tick(), O = std::pow(10.0, outS.tick() * 0.05), dL = dry[0].at(D), dR = dry[1].at(D);
+            if (ms) { const double M = at(band[0][0]) * gl[0], S = at(band[1][0]) * gl[1]; wl = M + S; wr = M - S; }
+            else for (int b = 0; b < 3; b++) { const double g = soS[b].tick() * gl[b]; wl += at(band[b][0]) * g; wr += at(band[b][1]) * g; }
+            const double X = mixS.tick(), O = std::pow(10.0, outS.tick() * 0.05), dL = at(dry[0]), dR = at(dry[1]);
             oL[i] = (float)((dL + X * (wl - dL)) * O); oR[i] = (float)((dR + X * (wr - dR)) * O);
         }
         cnt += n;
@@ -177,7 +187,7 @@ struct Dyn : Processor {
     int drRead(float* o, uint32_t& seq) const override { seq = drSeq; for (int b = 0; b < 3; b++) { o[b] = (float)mG[b]; o[3 + b] = (float)mL[b]; } return 6; }
     void flushTiny() override { for (int b = 0; b < 3; b++) { z(env[b]); z(y[b]); } }
     std::vector<std::pair<std::string, double>> meters() const override {
-        return {{"g1", mG[0]}, {"g2", mG[1]}, {"g3", mG[2]}, {"lv1", mL[0]}, {"lv2", mL[1]}, {"lv3", mL[2]}, {"latency", (double)dl}};
+        return {{"g1", mG[0]}, {"g2", mG[1]}, {"g3", mG[2]}, {"lv1", mL[0]}, {"lv2", mL[1]}, {"lv3", mL[2]}, {"latency", (double)lookAhead()}};
     }
 };
 

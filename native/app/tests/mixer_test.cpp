@@ -23,7 +23,9 @@
 #include "mixer_narrow_checks.h"
 #include "mixer_open_checks.h"
 #include "mixer_stage_checks.h"
+#include "mixer_impact_checks.h"
 #include "stage_engine_checks.h"
+#include "impact_engine_checks.h"
 #include "include/core/SkBitmap.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
@@ -62,7 +64,7 @@ int main(int argc, char** argv) {
   int marks = -1;  // --marks 0: measure the playing frame without the Clash marks (they measure three bands per channel)
   int view = -1;   // --view 1: measure the playing frame in the Focus view (part 6), --view 0: in the Console view
   int signs = -1;  // --signs 0: measure the playing frame without the live effect signs (part 4), --signs 1: with them
-  std::string only;          // --only stage: the checks of the Stage view alone, --only narrow: the pills in a narrow Mixer, --only signs: the live effect signs and opened channels, --only engine: that view over 421Thalamus
+  std::string only;          // --only stage: the checks of the Stage view alone, --only narrow: the pills in a narrow Mixer, --only signs: the live effect signs and opened channels, --only impact, --only impactEngine: the performance impact, --only engine: that view over 421Thalamus
   std::string theme, tiles;  // --theme flat: the pictures in another theme; --tiles line: measure with that look of the effect tiles
   ui::WinTab::alwaysOut = true;  // the pills stay out here: their hiding is checked by wintab_test
   for (int i = 1; i + 1 < argc; i += 2) {
@@ -82,6 +84,11 @@ int main(int argc, char** argv) {
   TestHost host;
   host.dir = out + "/state";
 #if defined(FN_ENGINE)
+  if (only == "impactEngine") {
+    impactEngineChecks(host, argv[0], songPath, out, check);
+    std::printf("%s: %d failed\n", gFails ? "FAIL" : "PASS", gFails);
+    return gFails ? 1 : 0;
+  }
   if (only == "engine") {
     stageEngineChecks(host, argv[0], songPath, check);
     std::printf("%s: %d failed\n", gFails ? "FAIL" : "PASS", gFails);
@@ -189,6 +196,11 @@ int main(int argc, char** argv) {
     if (diff) std::printf("     differing pixels in %d,%d - %d,%d\n", box.left(), box.top(), box.right(), box.bottom());
     return diff;
   };
+  if (only == "impact") {
+    mixerImpactChecks(rig);
+    std::printf("%s: %d failed\n", gFails ? "FAIL" : "ok", gFails);
+    return gFails ? 1 : 0;
+  }
   if (only == "signs") {
     mixerSignChecks(rig);
     mixerOpenChecks(rig);
@@ -1339,14 +1351,14 @@ int main(int argc, char** argv) {
     // The menu builds itself again when it has to step aside from the Mixer (MixerMenu::stepAside), which deletes its
     // views: the channel's picture is looked up again before every click, never kept over one.
     auto parts = [&]() -> ui::ChannelMap* { return app.ui().hasLayer(menu) ? static_cast<ui::ChannelMap*>(in(menu, "Parts of a channel")) : nullptr; };
-    check(parts() && parts()->parts().size() == 15, "Mixer menu: the channel with its parts");
+    check(parts() && parts()->parts().size() == 16, "Mixer menu: the channel with its parts");
     int turned = 0;
-    for (int i = 0; i < 15; ++i) {
+    for (int i = 0; i < 16; ++i) {
       auto n = [&] {
         const ui::MixerOpts& o = M->opts;
-        const bool v[15] = {o.number, o.notes, o.picture, o.clashMarks, o.fx, o.signs, o.sends, o.out, o.pan, o.peak, o.scale, o.reduction, o.value, o.buttons, o.cables};
+        const bool v[16] = {o.number, o.notes, o.picture, o.clashMarks, o.fx, o.signs, o.sends, o.out, o.pan, o.peak, o.scale, o.reduction, o.value, o.buttons, o.impact, o.cables};
         int r = 0;
-        for (int k = 0; k < 15; ++k) r |= v[k] << k;
+        for (int k = 0; k < 16; ++k) r |= v[k] << k;
         return r;
       };
       auto press = [&] {
@@ -1362,7 +1374,7 @@ int main(int argc, char** argv) {
       press();
       turned += (before ^ after) == 1 << i && n() == before;
     }
-    check(turned == 15, "Mixer menu: each part of the channel is switched by a click on it, and back (" + std::to_string(turned) + ")");
+    check(turned == 16, "Mixer menu: each part of the channel is switched by a click on it, and back (" + std::to_string(turned) + ")");
     tap("Level speed drop-down");
     shot("mixer-menu-speed");
     tap("Slow");
@@ -1418,7 +1430,7 @@ int main(int argc, char** argv) {
       check(M->opts.nameLow && P.text("mixer.names") == "bottom" && up.top() < 1 && low.bottom() > s->frame().height() - 8 && low.top() > s->faderRect().bottom() && std::fabs(low.width() - up.width()) < 0.5f,
             "Mixer menu: the names stand at the foot of the channels");
       check(std::fabs(s->faderRect().height() - fader.height()) < 4, "and the faders keep their height");
-      check(parts() && parts()->partRect(0).top() > parts()->partRect(13).top() && parts()->partRect(0).top() < parts()->partRect(14).top(), "and the menu's own channel has its name there too");
+      check(parts() && parts()->partRect(0).top() > parts()->partRect(14).top() && parts()->partRect(0).top() < parts()->partRect(15).top(), "and the menu's own channel has its name there too");
       settle(0.2);
       shot("mixer-names-bottom");
       for (auto [t, id] : {std::pair{"Well", "well"}, {"Edge", "edge"}, {"Picture", "picture"}, {"Line", "line"}}) {
@@ -2151,6 +2163,65 @@ int main(int argc, char** argv) {
       M->songChanged();
       settle(0.1);
       check(std::fabs(S->tracks[1].vol - v1) < 1e-9 && std::fabs(S->tracks[2].vol - v2) < 1e-9, "one undo brings both faders back");
+      {  // pans and sends of linked channels, and Mute / Solo held and moved on over other channels (arrange/many_tracks.cpp)
+        auto ptr = [&](PointerEvent::Kind k, SkPoint z, uint32_t mods = 0, int clicks = 1) { app.pointer({k, z.x(), z.y(), 0, clicks, mods}); };
+        auto steps = [&] { return S->history().undoSteps().size(); };
+        auto undo = [&] { S->undo(); M->songChanged(); settle(0.1); };
+        S->setTrackNum(1, "pan", 0.2);
+        S->setTrackNum(2, "pan", -0.4);
+        M->songChanged();
+        settle(0.1);
+        size_t n = steps();
+        const SkPoint z = at(st(1), st(1)->panRect());
+        ptr(PointerEvent::Move, z);
+        ptr(PointerEvent::Down, z);
+        ptr(PointerEvent::Move, {z.x() + 8, z.y()});
+        check(S->tracks[2].pan == -0.4, "a pan in the hand writes nothing yet");
+        ptr(PointerEvent::Up, {z.x() + 8, z.y()});
+        settle(0.1);
+        const double d1 = S->tracks[1].pan - 0.2, d2 = S->tracks[2].pan + 0.4;
+        check(d1 > 0.05 && std::fabs(d1 - d2) < 1e-3 && steps() == n + 1, "linked pans move by the same way, one undo step (" + std::to_string(d1) + " and " + std::to_string(d2) + ")");
+        undo();
+        check(std::fabs(S->tracks[1].pan - 0.2) < 1e-9 && std::fabs(S->tracks[2].pan + 0.4) < 1e-9, "one undo brings both pans back");
+        ptr(PointerEvent::Down, z, 0, 2);
+        ptr(PointerEvent::Up, z, 0, 2);
+        settle(0.1);
+        check(S->tracks[1].pan == 0 && S->tracks[2].pan == 0, "a double-click: both in the centre");
+        undo();
+        // Mute, held and moved on to the next channels, and back
+        const bool m1 = S->tracks[1].mute, m2 = S->tracks[2].mute, m3 = S->tracks[3].mute;
+        S->setTrackFlag(1, "mute", false); S->setTrackFlag(2, "mute", false); S->setTrackFlag(3, "mute", false);
+        n = steps();
+        const SkPoint u1 = at(st(1), st(1)->muteRect()), u3 = at(st(3), st(3)->muteRect()), u2 = at(st(2), st(2)->muteRect());
+        ptr(PointerEvent::Move, u1);
+        ptr(PointerEvent::Down, u1);
+        check(S->tracks[1].mute && !S->tracks[2].mute, "Mute in the Mixer works at the press");
+        ptr(PointerEvent::Move, u3);
+        check(S->tracks[1].mute && S->tracks[2].mute && S->tracks[3].mute && !S->tracks[4].mute, "moved on: the channels it passes are muted too");
+        shot("mixer-swipe-mute");
+        ptr(PointerEvent::Move, u2);
+        ptr(PointerEvent::Up, u2);
+        settle(0.1);
+        check(S->tracks[2].mute && !S->tracks[3].mute && steps() == n + 1, "moved back over one: it is as it was; one undo step");
+        undo();
+        const SkPoint s2 = at(st(2), st(2)->soloRect());
+        ptr(PointerEvent::Move, s2);
+        ptr(PointerEvent::Down, at(st(4), st(4)->soloRect()));
+        ptr(PointerEvent::Up, at(st(4), st(4)->soloRect()));
+        const bool four = S->tracks[4].solo;
+        A->setTrackSel({});
+        ptr(PointerEvent::Down, s2, kAlt);
+        ptr(PointerEvent::Up, s2, kAlt);
+        check(four && S->tracks[2].solo && !S->tracks[4].solo, "Alt and a click on Solo: only this channel");
+        ptr(PointerEvent::Down, s2, kAlt);
+        ptr(PointerEvent::Up, s2, kAlt);
+        check(!S->tracks[2].solo && S->tracks[4].solo, "again: the solo from before");
+        A->clearSolos();
+        S->setTrackFlag(1, "mute", m1); S->setTrackFlag(2, "mute", m2); S->setTrackFlag(3, "mute", m3);
+        A->setTrackSel({S->tracks[1].id, S->tracks[2].id});
+        M->songChanged();
+        settle(0.1);
+      }
       name(2, kShift);
       check(M->isSelected(1) && !M->isSelected(2) && M->linked() == 0 && M->linkedMark()->hidden(), "Shift and a click on a selected one takes it away again");
       A->setTrackSel({S->tracks[1].id, S->tracks[4].id});  // as Cmd and a click on a track header does
@@ -2394,6 +2465,38 @@ int main(int argc, char** argv) {
     settle(0.1);
     check(M->strips().size() == S->tracks.size() && st(2)->sendRect(0).height() > 0 && st(2)->sendRect(0).width() > 10, "the Mixer shows it, with the send on the channel");
     shot("mixer-new-return");
+    {  // a send of one of several selected channels: the others go along by the same way, and one without that send gets it
+      const std::string rid = S->tracks.back().id;
+      auto lv = [&](int i) { return ui::strip::sendLevel(S->tracks[i], rid); };
+      A->setTrackSel({S->tracks[1].id, S->tracks[2].id, S->tracks[3].id});
+      S->setSend(2, rid, 0.3);
+      S->setSend(1, rid, 0.1);
+      M->commit(true);
+      settle(0.1);
+      const size_t n = S->history().undoSteps().size();
+      const std::vector<int> rets = ui::strip::returnsFor(S, 2);
+      const SkRect w = st(2)->winRect(), bar = st(2)->sendRect(int(std::find(rets.begin(), rets.end(), (int)S->tracks.size() - 1) - rets.begin()));
+      const float x = w.left() + bar.left() + bar.width() * 0.45f, y = w.top() + bar.centerY();
+      app.pointer({PointerEvent::Move, x, y});
+      app.pointer({PointerEvent::Down, x, y, 0, 1, 0});
+      app.pointer({PointerEvent::Move, x + 4, y, 0, 1, 0});
+      check(lv(1) == 0.1 && lv(3) == 0, "a send in the hand writes nothing yet");
+      shot("mixer-linked-sends");
+      app.pointer({PointerEvent::Up, x + 4, y, 0, 1, 0});
+      settle(0.1);
+      const double d = lv(2) - 0.3;
+      check(d > 0.05 && std::fabs(lv(1) - 0.1 - d) < 1e-3 && std::fabs(lv(3) - d) < 1e-3 && S->history().undoSteps().size() == n + 1,
+            "linked sends move by the same way, one undo step (" + std::to_string(lv(1)) + ", " + std::to_string(lv(2)) + ", " + std::to_string(lv(3)) + ")");
+      S->undo();
+      M->songChanged();
+      settle(0.1);
+      check(lv(2) == 0.3 && lv(1) == 0.1 && lv(3) == 0, "one undo brings all three back");
+      S->undo();
+      S->undo();
+      A->setTrackSel({});
+      M->songChanged();
+      settle(0.1);
+    }
     {  // Throw: hold it on the return, the selected track sends into it
       const int rt = (int)S->tracks.size() - 1;
       const std::string rid = S->tracks[(size_t)rt].id, pid = "t:" + S->tracks[1].id + ":sd-" + rid;
@@ -2609,6 +2712,7 @@ int main(int argc, char** argv) {
   {
     mixerCompareChecks(rig);
     mixerSignChecks(rig);  // part 4: the live effect signs
+    mixerImpactChecks(rig);  // the performance impact of the channels
     mixerOpenChecks(rig);  // an opened channel with more effects than fit
     mixerFocusChecks(rig);  // part 6: the views on the pill, the Focus view
     mixerStageChecks(rig);  // part 7: the Stage view

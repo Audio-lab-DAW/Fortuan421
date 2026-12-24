@@ -14,7 +14,7 @@
    - **Fastest way:** turn the clip into a **Step sequencer clip** — on an Acid track, accented steps automatically cross Acid's accent line, plain steps stay below it, and slide steps overlap the next note automatically.
 5. **Sweep Cutoff, Reso, and Drive live**: **Cutoff**, **Reso**, **Drive**, and **Level** glide smoothly on sounding notes without clicks, so they are ideal for live twisting and automation lanes.
 
-Tip: classic acid bass lines live around **C1 to C3** (`33` to `131 Hz`); move up to **C3 to C5** with a little **Tracking** for whistling acid leads.
+Tip: classic acid bass lines live around **C0 to C2** (`33` to `131 Hz`); move up to **C2 to C4** with a little **Tracking** for whistling acid leads.
 
 ## What each control does, in sound terms
 
@@ -34,7 +34,7 @@ Tip: classic acid bass lines live around **C1 to C3** (`33` to `131 Hz`); move u
 ### Pitch, tone, and output knobs
 - **Slide** (`0.01 to 0.30 s`, default `0.06 s`; *Psy twister* `0.03 s`): how long the pitch takes to glide when a note overlaps the previous one (or starts within `12 ms` of its end). `0.02–0.04 s` gives tight psytrance snaps; `0.05–0.08 s` is classic 303 glide; `0.10–0.15 s` melts notes into liquid bends.
 - **Drive** (`0 to 100 %`, default `30 %`; *Psy twister* `55 %`): saturates the signal inside the diode ladder's feedback loop (running at 2× oversampling to stay clean). Low values (`0–25 %`) stay clean and round; `40–65 %` adds gritty psytrance crunch; `80–100 %` pushes into screaming hard-techno and industrial distortion. Glides smoothly while notes sound.
-- **Tracking** (`0 to 100 %`, default `0 %`): opens the filter automatically on higher notes (centred at `A2 / 110 Hz`). Leave at `0 %` for classic 303 behaviour where high octave jumps stay tight and dark; raise toward `50–100 %` when playing acid leads or wide octave melodies so higher notes keep their brightness.
+- **Tracking** (`0 to 100 %`, default `0 %`): opens the filter automatically on higher notes (centred at `A1 / 110 Hz`). Leave at `0 %` for classic 303 behaviour where high octave jumps stay tight and dark; raise toward `50–100 %` when playing acid leads or wide octave melodies so higher notes keep their brightness.
 - **Soft attack** (`0 to 30 ms`, default `0 ms`): adds up to `30 ms` of extra fade-in on top of Acid's built-in `3 ms` click-free attack. Keep at `0 ms` for snappy 16th-note lines; raise to `5–20 ms` to round off the leading edge for smoother bass or lead lines.
 - **Sub** (`0 to 100 %`, default `0 %`): mixes in a clean sine wave one octave below the played note to restore deep low-end weight when high **Reso** thins out the bass. *(In 421Thalamus, Sub passes through the filter and Drive with the main wave; in the web engine, Sub is mixed cleanly after the filter.)*
 - **Level** (`0 to 100 %`, default `35 %`): overall output volume of Acid. Glides smoothly while notes sound.
@@ -50,14 +50,14 @@ Tip: classic acid bass lines live around **C1 to C3** (`33` to `131 Hz`); move u
 
 ## Four quick recipes (starting points)
 
-1. **Classic Chicago acid house bass.** Load **Init (classic acid)** (or **Classic > First acid** for Square): **Saw**, Cutoff `350–420 Hz`, Reso `20–24`, Env mod `70 %`, Decay `0.20 s`, Accent `65 %`, Accent decay `62 %`, Slide `0.06 s`, Drive `25–35 %`, Sub `15 %`. Program a 16th-note loop around **C2–C3** with 3 or 4 accented steps (velocity `95–100 %`) and a couple of octave-up slides; automate **Cutoff** slowly up during builds.
+1. **Classic Chicago acid house bass.** Load **Init (classic acid)** (or **Classic > First acid** for Square): **Saw**, Cutoff `350–420 Hz`, Reso `20–24`, Env mod `70 %`, Decay `0.20 s`, Accent `65 %`, Accent decay `62 %`, Slide `0.06 s`, Drive `25–35 %`, Sub `15 %`. Program a 16th-note loop around **C1–C2** with 3 or 4 accented steps (velocity `95–100 %`) and a couple of octave-up slides; automate **Cutoff** slowly up during builds.
 2. **Twisting 145 BPM psytrance acid line.** Start from **Psy twister** (or **Psytrance > Full-on squelch**): **Saw**, Cutoff `450 Hz`, Reso `21`, Env mod `78–85 %`, Decay `0.12–0.14 s`, Accent `75 %`, Accent decay `55 %`, Slide `0.03 s`, Drive `55 %`, Tracking `20 %`. Follow Acid with **Phaser**, a dotted-8th **Echo Tape** or delay (mix ~`20 %`), and a touch of **Hall** reverb; automate **Cutoff** from `250 Hz` up to `2500 Hz` across phrases.
-3. **Singing Goa / liquid acid lead.** Load **Psytrance > Goa acid, singing** (or **Classic > Liquid**): **Saw**, Cutoff `450 Hz`, Reso `26`, Env mod `75 %`, Decay `0.32–0.45 s`, Accent `70 %`, Accent decay `85 %`, Slide `0.08–0.12 s`, Drive `40 %`, Tracking `40 %`. Use long overlapping slides across Phrygian intervals in **C2–C4** so notes melt and sing into each other.
+3. **Singing Goa / liquid acid lead.** Load **Psytrance > Goa acid, singing** (or **Classic > Liquid**): **Saw**, Cutoff `450 Hz`, Reso `26`, Env mod `75 %`, Decay `0.32–0.45 s`, Accent `70 %`, Accent decay `85 %`, Slide `0.08–0.12 s`, Drive `40 %`, Tracking `40 %`. Use long overlapping slides across Phrygian intervals in **C1–C3** so notes melt and sing into each other.
 4. **Hard techno screamer.** Load **Techno > Hard acid** or **Screamer**: **Saw**, Cutoff `650–800 Hz`, Reso `24–26`, Env mod `85 %`, Decay `0.12–0.18 s`, Accent `90–95 %`, Accent decay `60 %`, Slide `0.03–0.04 s`, Drive `85–95 %`, Soft attack `0 ms`. Put accents on offbeat 16ths and pair with a heavy kick; add a touch of **Compressor** (e.g. *Acid line tamer*) if resonant peaks jump too far ahead of the mix.
 
 ## If it does not sound right
 - **Accents are not firing:** make sure accented notes have velocity **above 88 %** (aim for `90–100 %`), and keep non-accented notes at `85 %` or lower so the contrast stands out. In a **Step sequencer clip** on an Acid track, the step accent button sets this automatically.
 - **Notes are not sliding into each other:** the first note must **overlap** the second note (or end within `12 ms` of its start). In the piano roll, drag the right edge of the first note slightly past the start of the next note, or turn on the **Slide** toggle in a step sequencer clip.
 - **The low end thins out when Reso is turned up high:** high resonance naturally scoops lows in a ladder filter. Raise **Sub** (`20–45 %`) to put solid weight back underneath, or lower **Reso** slightly on the lowest bass notes.
-- **High octave notes sound muffled or disappear:** raise **Tracking** (`30–70 %`) so the filter opens automatically as the melody climbs above `A2`.
+- **High octave notes sound muffled or disappear:** raise **Tracking** (`30–70 %`) so the filter opens automatically as the melody climbs above `A1`.
 - **Resonant spikes feel too sharp when sweeping Cutoff:** pull **Reso** back a notch (from `26–30` down to `20–23`), increase **Drive** slightly to round off peaks inside the filter loop, or follow Acid with [Compressor](compressor.md) (*Acid line tamer*) or [Pro EQ](pro-eq.md).

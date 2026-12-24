@@ -30,9 +30,9 @@ bool Song::setTrackDevices(int track, const char* key, fm::Value v, bool live) {
 }
 
 bool Song::setEffects(const std::vector<std::pair<int, fm::Value>>& perTrack, const char* label) {
-  for (auto& [t, v] : perTrack) if (t < 0 || t >= (int)tracks.size()) return false;
+  for (auto& [t, v] : perTrack) if (t < -1 || t >= (int)tracks.size()) return false;  // -1 = the Master
   fm::Tx t = tx(label, false);
-  for (auto& [i, v] : perTrack) putMix(t, i, "fx", v);
+  for (auto& [i, v] : perTrack) putMix(t, i, i < 0 ? "mfx" : "fx", v);
   return done(t, false);
 }
 

@@ -21,7 +21,7 @@
 //     the rest;
 //   - GainNodes: the quantum where .value was set runs the sample-accurate multiply; after that a gain of 0 is a
 //     silent bus (skipped by a sum), 1 a copy, else a multiply; a node whose input is silent is silent.
-// Calls on the browser's quantum grid run directly; others hold one quantum (GridDevice, addedLatency).
+// Whole quanta run directly; calls of another size hold one quantum (GridDevice, addedLatency).
 #pragma once
 #include "dev_shape.h"
 #include "kglide.h"
@@ -276,7 +276,7 @@ struct TDelay : shape::GridDevice {
         const bool synced = Params::truthy(sy) && !(sy.t == JValue::String && sy.s == "free");
         const double tm = synced ? (sy.t == JValue::String ? syncs(sy.s) : NAN) * 60 / double(ctx.bpm) : p.num("time");
         const double fb = p.num("feedback") / 100, wd = p.num("width") / 100;
-        const double now = std::floor(ctx.currentFrame / Q) * Q / ctx.sampleRate;   // c.currentTime at the quantum
+        const double now = this->now() / ctx.sampleRate;   // c.currentTime at the quantum
         S[0].dt.setTarget(tm, now, .05);
         S[1].dt.setTarget(tm * (1 + wd * .06), now, .05);
         kT = 1 + p.num("drive") / 100 * 6;   // task NB knob glides: glideBlock() moves the filters and the curve

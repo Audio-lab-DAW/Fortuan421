@@ -17,10 +17,11 @@
 namespace fn::dev {
 
 struct BrowseItem {
-  enum Kind { Device, Preset, Sound } kind = Device;
+  enum Kind { Device, Preset, Sound, Saved } kind = Device;  // Saved: a chain, a track or a channel in the user's library
   const DeviceDef* def = nullptr;  // Sound: null
   std::string preset;              // Preset: its id, or kOwnPreset + name
-  std::string path;                // Sound
+  std::string path;                // Sound, Saved: its file
+  std::vector<const DeviceDef*> defs;  // Saved: the devices in it that are known here
   std::string key;                 // Tags' key; Sound: its path
   std::string name, sub;           // sub: the device of a preset, what a sample is
   std::string group;               // Preset: its sound group

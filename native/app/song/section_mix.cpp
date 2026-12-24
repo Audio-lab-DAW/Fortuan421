@@ -71,6 +71,25 @@ Value sendsOf(const Value& t, const Value& mix) {
     if (const std::string& k = fm::keyText(own.obj()->keyAt(i)); !s.find(k) && !mix.find(k)) o = fm::objWith(o, own.obj()->keyAt(i), own.obj()->valAt(i));
   return o;
 }
+// where a track sits in a mix. Whether its pan is split (song/split_pan.cpp) is the song's: a mix that was made the other way is
+// turned into it, so it sounds the same (split) or sits in the middle of its two sides (not split)
+struct Place { double pan, l, r; };
+bool splitOf(const Value& t) { return fm::scene::truthy(t.get("split").get("on")); }
+Place placeOf(const Value& t, const Value& mix) {
+  auto read = [](const Value& v, double pan) { const Value s = v.get("split"); return Place{num(v.get("pan"), pan), num(s.get("l"), -1), num(s.get("r"), 1)}; };
+  const Place own = read(t, 0);
+  if (!mix.get("pan").isNum()) return own;
+  const Place m = read(mix, 0);
+  if (splitOf(t)) return splitOf(mix) ? m : Place{0, panSide(-1, m.pan), panSide(1, m.pan)};
+  return {splitOf(mix) ? (panSide(m.l, m.pan) + panSide(m.r, m.pan)) / 2 : m.pan, own.l, own.r};
+}
+Value splitObj(bool on, const Place& p) {
+  fm::ObjBuilder o;
+  o.set(K("on"), Value::boolean(on));
+  o.set(K("l"), Value::num(p.l));
+  o.set(K("r"), Value::num(p.r));
+  return o.build();
+}
 }  // namespace
 
 bool mixSwitches(const std::string& type) { return !type.empty() && !fm::scene::noteFxType(type) && type != "sdly" && type != "sing"; }
@@ -79,8 +98,10 @@ Value mixedTrack(const Value& t, const Value& mix) {
   const Value r = mix.get(text(t.get("id")));
   if (!t.isObj() || !r.isObj()) return t;
   Value o = t;
-  for (const char* k : {"vol", "pan"})
-    if (const Value v = r.get(k); v.isNum() && num(t.get(k), k[0] == 'v' ? 0.8 : 0) != v.num()) o = fm::objWith(o, K(k), v);
+  if (const Value v = r.get("vol"); v.isNum() && num(t.get("vol"), 0.8) != v.num()) o = fm::objWith(o, K("vol"), v);
+  const Place own = placeOf(t, Value()), at = placeOf(t, r);
+  if (at.pan != own.pan) o = fm::objWith(o, K("pan"), Value::num(at.pan));
+  if (at.l != own.l || at.r != own.r) o = fm::objWith(o, K("split"), splitObj(true, at));
   for (const char* k : {"mute", "solo"})
     if (const Value v = r.get(k); !v.isNull() && flag(v) != flag(t.get(k))) o = fm::objWith(o, K(k), Value::boolean(flag(v) > 0));
   if (const Value s = sendsOf(t, mix); s.isObj()) {
@@ -195,7 +216,13 @@ const MixPlan& Song::mixPlan() const {
     std::vector<Value> r(M);
     for (size_t m = 1; m < M; ++m) r[m] = P->d[m].get("tracks").get(id);
     add(MixPlan::Var::Vol, head + "vol", (int)i, each([&](size_t m) { return num(r[m].get("vol"), num(t.get("vol"), 0.8)); }), switches);
-    add(MixPlan::Var::Pan, head + "pan", (int)i, each([&](size_t m) { return num(r[m].get("pan"), num(t.get("pan"), 0)); }));
+    std::vector<Place> at;
+    for (size_t m = 0; m < M; ++m) at.push_back(placeOf(t, r[m]));
+    add(MixPlan::Var::Pan, head + "pan", (int)i, each([&](size_t m) { return at[m].pan; }));
+    if (splitOf(t)) {
+      add(MixPlan::Var::Pan, head + "panl", (int)i, each([&](size_t m) { return at[m].l; }));
+      add(MixPlan::Var::Pan, head + "panr", (int)i, each([&](size_t m) { return at[m].r; }));
+    }
     if (text(t.get("kind")) != "return") {
       std::set<std::string> to;
       std::vector<Value> sent(M);  // the sends in each mix
@@ -284,6 +311,9 @@ void Song::takeMix() {
     k.solo = fm::scene::truthy(t.get("solo"));
     k.vol = num(t.get("vol"), 0.8);
     k.pan = num(t.get("pan"), 0);
+    k.split = splitOf(t);
+    k.panL = num(t.get("split").get("l"), -1);
+    k.panR = num(t.get("split").get("r"), 1);
     k.sends.clear();
     const Value s = t.get("sends");
     for (uint32_t q = 0; s.isObj() && q < s.obj()->size(); ++q) k.sends.push_back({fm::keyText(s.obj()->keyAt(q)), num(s.obj()->valAt(q), 0)});
@@ -303,7 +333,7 @@ void Song::putMix(fm::Tx& x, int track, const char* key, Value v) {
   const fm::Path own = track < 0 ? fm::Path{Seg::key(K(key))} : fm::Path{Seg::key(K("tracks")), Seg::idx((uint32_t)track), Seg::key(K(key))};
   int at = -1;
   const Value root = x.root();
-  const bool level = track < 0 ? k == "master" : k == "vol" || k == "pan" || k == "mute" || k == "solo" || k == "sends";
+  const bool level = track < 0 ? k == "master" : k == "vol" || k == "pan" || k == "split" || k == "mute" || k == "solo" || k == "sends";
   const Value snap = level || (track >= 0 && k == "fx") ? snapOf(root, fMixId, &at) : Value();
   if (!snap.get("d").isObj() || v.isNull()) { x.set(own, std::move(v)); return; }
   ++mixWrites;
@@ -315,6 +345,25 @@ void Song::putMix(fm::Tx& x, int track, const char* key, Value v) {
   const std::string id = text(t.get("id"));
   const Value R = d.get("tracks").isObj() ? d.get("tracks") : fm::emptyObj();
   Value r = R.get(id).isObj() ? R.get(id) : fm::emptyObj();
+  if (k == "pan" || k == "split") {  // a track's place goes in whole
+    bool on = splitOf(t);
+    Place p = placeOf(t, r);
+    if (k == "pan") p.pan = v.num();
+    else {
+      if (const bool to = fm::scene::truthy(v.get("on")); to != on) {  // split or not: the whole song, and what it has outside this mix stays where it sounds
+        const Place o = placeOf(fm::objWith(t, K("split"), splitObj(to, placeOf(t, Value()))), t);
+        x.set(own, splitObj(to, o));
+        x.set({Seg::key(K("tracks")), Seg::idx((uint32_t)track), Seg::key(K("pan"))}, Value::num(o.pan));
+        on = to;
+      }
+      p.l = num(v.get("l"), -1);
+      p.r = num(v.get("r"), 1);
+    }
+    r = fm::objWith(r, K("pan"), Value::num(p.pan));
+    r = on ? fm::objWith(r, K("split"), splitObj(true, p)) : fm::objWithout(r, K("split"));
+    put(fm::objWith(d, K("tracks"), fm::objWith(R, fm::key(id), r)));
+    return;
+  }
   if (level) { put(fm::objWith(d, K("tracks"), fm::objWith(R, fm::key(id), fm::objWith(r, K(key), v)))); return; }
   // the effects: a dial or a switch that is not where it showed goes into the mix, and the song keeps its own place of it
   const Value F = t.get("fx");
@@ -396,6 +445,7 @@ Value Song::captureMix(bool settings) const {
     fm::ObjBuilder r;
     r.set(K("vol"), t.get("vol").isNum() ? t.get("vol") : Value::num(0.8));
     r.set(K("pan"), t.get("pan").isNum() ? t.get("pan") : Value::num(0));
+    if (t.get("split").isObj()) r.set(K("split"), t.get("split"));
     r.set(K("mute"), Value::boolean(fm::scene::truthy(t.get("mute"))));
     r.set(K("solo"), Value::boolean(fm::scene::truthy(t.get("solo"))));
     r.set(K("sends"), t.get("sends").isObj() ? t.get("sends") : fm::emptyObj());

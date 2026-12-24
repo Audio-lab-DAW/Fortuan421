@@ -18,10 +18,10 @@ Sing Synth is Fortuan's **voice-driven synthesizer**. Hum or sing into your micr
 
 ## The live pitch display
 
-- **Left keyboard strip:** covers a 2-octave window centred on the last note played (or middle `C4` before singing). Scale notes are highlighted with faint rows and pink key ticks (with the root note shaded slightly brighter in pink), and the currently locked note lights up solid pink.
+- **Left keyboard strip:** covers a 2-octave window centred on the last note played (or middle `C3` before singing). Scale notes are highlighted with faint rows and pink key ticks (with the root note shaded slightly brighter in pink), and the currently locked note lights up solid pink.
 - **Scrolling pitch trace (4 seconds):** compares your incoming voice (**thin grey line**) against the synth's corrected pitch (**thick glowing pink line**). Before you press **`Listen`**, an illustrative hummed phrase is drawn so you can inspect your chosen scale layout right away.
 - **Top-left status:** shows the resolved key and scale (for example `A minor`), the active latency mode (`Fast`, `Balanced`, or `Steady`), and the estimated analysis delay (`about 19–54 ms`, depending on **`Voice range`** and mode; your audio buffer adds on top).
-- **Top-right note readout:** displays the current locked note name (for example `E3`) and how many cents sharp or flat you are singing relative to it (`+12 ct sung`).
+- **Top-right note readout:** displays the current locked note name (for example `E2`) and how many cents sharp or flat you are singing relative to it (`+12 ct sung`).
 - **Right-edge level meter:** shows live microphone input from `−70 dB` to `−10 dB` with a horizontal white **`Gate`** threshold marker. The bar turns pink when your voice is loud enough to open the gate.
 
 ## What each control does, in sound terms
@@ -41,11 +41,11 @@ Sing Synth is Fortuan's **voice-driven synthesizer**. Hum or sing into your micr
 - **`Vibrato`** (`−100%` to `+100%`, default `0%`): scales your own sung vibrato (fast pitch motion above `~4 Hz`). **`0%`** keeps it as sung, **`−100%`** removes vibrato completely, and **`+100%`** doubles it. *(Also the default destination for MIDI channel pressure.)*
 - **`Transition`** (`0 ms` to `150 ms`, default `30 ms`): how long a new pitch must be held before the synth switches notes. Low values track fast vocal runs; higher values filter out glides and slips between notes. Sudden octave jumps must hold for **twice** this time before being accepted (built-in octave guard).
 - **`Octave`** (`−2` to `+2`, default `0`): shifts the synth up or down in whole octaves from your voice (`−2` turns a casual hum into sub-heavy bass; `+1` pushes it into a soaring lead).
-- **`Lowest`** (`24` to `84`, default `36` = `C2`) and **`Highest`** (`48` to `108`, default `96` = `C7`): sets the allowed MIDI note range. Whenever the span is at least one octave (`12` semitones), notes below **`Lowest`** fold up by octaves and notes above **`Highest`** fold down — great for keeping a bassline in its sweet spot.
+- **`Lowest`** (`24` to `84`, default `36` = `C1`) and **`Highest`** (`48` to `108`, default `96` = `C6`): sets the allowed MIDI note range. Whenever the span is at least one octave (`12` semitones), notes below **`Lowest`** fold up by octaves and notes above **`Highest`** fold down — great for keeping a bassline in its sweet spot.
 - **`Voice range`** (menu, default **`Middle voice`**): sets the pitch tracker's frequency window:
-  - **`Low voice`** (`65–400 Hz`, ~`C2–G4`) — baritone/bass voices and low humming (`~27–54 ms` analysis delay).
-  - **`Middle voice`** (`85–700 Hz`, ~`F2–F5`) — general singing and humming (`~23–51 ms`).
-  - **`High voice`** (`140–1100 Hz`, ~`C♯3–C♯6`) — soprano, falsetto, or whistling (`~19–46 ms`).
+  - **`Low voice`** (`65–400 Hz`, ~`C1–G3`) — baritone/bass voices and low humming (`~27–54 ms` analysis delay).
+  - **`Middle voice`** (`85–700 Hz`, ~`F1–F4`) — general singing and humming (`~23–51 ms`).
+  - **`High voice`** (`140–1100 Hz`, ~`C♯2–C♯5`) — soprano, falsetto, or whistling (`~19–46 ms`).
   Choosing the narrowest range that fits your voice lowers latency and reduces octave glitches.
 - **Latency mode** (3 buttons, default **`Balanced`**):
   - **`Fast`** (`2.5 ms` hop, `2`-frame confirmation, `35 ms` release): responds quickest, best for rhythmic leads and fast runs, slightly more sensitive to shaky starts.
@@ -97,7 +97,7 @@ Sing Synth is Fortuan's **voice-driven synthesizer**. Hum or sing into your micr
 - **Init** *(default when added)* — Clean single-oscillator sawtooth (`Cutoff 2400 Hz`, `Retune 20 ms`, `Glide 30 ms`, `Legato` on) ready to shape from scratch.
 - **Psy lead** — Wide 5-voice saw + octave-up square (`Osc 2 35%`, `Pitch 2 +12 st`, `Detune 18 ct`, `Cutoff 3200 Hz`, `Resonance 35%`, `Drive 25%`, `Glide 40 ms`, `Delay 30%`, `Reverb 20%`, tight `Retune 10 ms`, `Loud filt 40%`).
 - **Acid line** — Squelching monophonic 303-style bass (`Octave −1`, single `Saw`, `Cutoff 520 Hz`, `Resonance 78%`, `Env amt 70%`, `Drive 45%`, `Glide 60 ms`, hard `Retune 0 ms`, `Loud filt 60%`, `Bright 30%`).
-- **Rolling bass** — Hum one steady note for a psytrance offbeat bass (`Octave −2`, `Sub 40%`, `Cutoff 480 Hz`, `Env dec 0.06 s`, `16th gate: Rolling (skip the kick)`, `Gate len 60%`, `Retune 0 ms`, `Glide 0 ms`, range folded to `E1–C4`).
+- **Rolling bass** — Hum one steady note for a psytrance offbeat bass (`Octave −2`, `Sub 40%`, `Cutoff 480 Hz`, `Env dec 0.06 s`, `16th gate: Rolling (skip the kick)`, `Gate len 60%`, `Retune 0 ms`, `Glide 0 ms`, range folded to `E0–C3`).
 - **Pad** — Lush 7-voice stereo supersaw (`Osc 2 50%`, `Detune 25 ct`, slow `Attack 0.4 s`, `Release 1.2 s`, `Reverb 45%`, `Delay 15%`, `Glide 120 ms`, gentle `Retune 60 ms`, `Humanize 50%`, `Vibrato +20%`).
 - **Pluck** — Snappy retriggered square + octave-up saw (`Legato` off, `Sustain 0%`, `Env amt 80%`, `Env dec 0.15 s`, `Delay 35%`, `Reverb 25%`, `Retune 5 ms`).
 - **Screech** — High-octave aggressive psy/rave lead (`Octave +1`, 3-voice saw + fifth-up square `Pitch 2 +7 st`, `Detune 30 ct`, `Cutoff 4500 Hz`, `Resonance 70%`, `Drive 70%`, `Bright 60%`, `Loud filt 40%`, `Delay 25%`, `Retune 5 ms`).

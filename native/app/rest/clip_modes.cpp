@@ -8,6 +8,7 @@
 #include "arrange/warp_bar.h"
 #include "clipfx/panel.h"
 #include "core/app_core.h"
+#include "core/note_name.h"
 #include "pianoroll/pic_look.h"
 #include "pianoroll/piano_roll.h"
 #include "rest/analysis.h"
@@ -157,7 +158,8 @@ SliceBar::SliceBar(AppCore& app, ArrangeScreen* s) : InClipBar(app, s) {
   fPlay->setOn(true);
   auto make = [this](bool pads) { if (fBusy) return; const std::string t = fK.make(fApp, pads, fClipToo); if (!t.empty()) fApp.ui().notify(t, 1); };
   pill("To pads", false, "A new Drum kit, one pad per slice (first 16)", [make] { make(true); });
-  pill("To Sampler", false, "A new Sampler: the keys from C1 up play slice 1, 2, 3...", [make] { make(false); });
+  const std::string keys = "A new Sampler: the keys from " + noteName(36) + " up play slice 1, 2, 3...";
+  pill("To Sampler", false, keys.c_str(), [make] { make(false); });
   sep();
   pill("Done ✓", false, "Close (Esc)", [this] { close(); });
 }

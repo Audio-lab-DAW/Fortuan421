@@ -46,6 +46,7 @@ static std::string statusFull() {
     pl = ",\"plugins\":" + vst3ListJson() + ",\"pluginsKept\":" + tf(E.plugKeep.load()) + ",\"keepQuanta\":" + std::to_string(E.keepQuanta.load());   // task NB RL1: per plug-in: instance, active, processing, blocks, idleMs
 #endif
     pl += ",\"played\":" + std::to_string(E.plN.load());
+    { int low = 0; if (BusGraph* g = E.graph) for (size_t i = 0; i < g->nodes.size(); i++) low += g->isLow((int)i); pl += ",\"low\":" + std::to_string(low); }   // tracks that are heard at once now
     { const uint64_t oq = E.ovsQuanta.load(); pl += ",\"standing\":{\"quanta\":" + std::to_string(oq) + ",\"nodesAvg\":" + jnum(oq ? std::round(E.ovsNodes.load() * 10.0 / oq) / 10 : 0) + ",\"full\":" + std::to_string(E.ovsFull.load()) + ",\"off\":" + tf(E.ovsOff) + ",\"pings\":" + std::to_string(E.pings.load()) + "}"; }   // task OVS   // task NB H29: the page's played tracks found in the project
     std::lock_guard<std::mutex> g(E.devLock);
     pl += ",\"costs\":" + costsJson(E.dev ? deviceInfo(E.dev).buffer : 0);   // task NB costs (UF, FT-F37)
@@ -70,7 +71,7 @@ static void startEngine() {
 #else
     const char* backend = "null";
 #endif
-    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.75\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"ping\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
+    say("{\"ev\":\"ready\",\"engine\":\"alengine 1.76\",\"devices\":\"" + std::string(backend) + "\",\"rateContract\":true,\"protocol\":1,\"pv\":1,\"pgraph\":1,\"pvr\":1,\"ping\":1,\"pid\":" + std::to_string((int)getpid()) + "}");
     // task NB (the user's report of 30 Nov: the test app did not quit): the engine never outlives the app. If the app
     // is gone (it was force quit, or crashed, and our stdin stays open because a child holds it) the engine ends
     // within a quarter of a second; and a shutdown that hangs (a device or a plug-in that does not let go) is cut
@@ -87,6 +88,7 @@ static void startEngine() {
             if (E.latRun.load()) for (const std::string& l : vst3AraPump(true)) say(l);   // task ARA: analysis progress, changed edits, the plug-in's Play/Stop (nothing without an ARA plug-in)
 #endif
             std::lock_guard<std::mutex> g(E.cmdM);
+            if (E.latRun.load()) lowTick(false);
             if (!E.latRun.load() || !E.graph || !E.doc.head) continue;
             {   // task NB 0.91: once the knob has stood for a quarter second (a drag does not redo it every tick)
                 const uint64_t sq = E.devLatSeq.load();
@@ -304,7 +306,7 @@ static bool commandLine(const std::string& line) {
     else if (c == "listenstate") say(re + "\"ok\":true,\"word\":" + std::to_string(NPL.want.load()) + ",\"ceil\":" + std::to_string(NPL.ceilWant.load()) + ",\"trim\":" + std::to_string(NPL.trimWant.load()) + "}");   // what the listening stage was told last (checks)
     else if (c == "running") {   // Settings > Audio, "Running now": the device part of 'status' only, cheap enough for twice a second
         std::lock_guard<std::mutex> g(E.devLock); const DeviceInfo d = E.dev ? deviceInfo(E.dev) : DeviceInfo(); const int f = al::outFirst(d.outChannels);
-        say(re + "\"ok\":true,\"open\":" + tf(E.isOpen.load()) + ",\"device\":" + jstr(d.name) + ",\"uid\":" + jstr(d.uid) + ",\"rate\":" + jnum(d.rate) + ",\"songRate\":" + jnum(E.graph ? E.graph->sr : 0) + ",\"buffer\":" + std::to_string(d.buffer)
+        say(re + "\"ok\":true,\"open\":" + tf(E.isOpen.load()) + ",\"device\":" + jstr(d.name) + ",\"uid\":" + jstr(d.uid) + ",\"rate\":" + jnum(d.rate) + ",\"songRate\":" + jnum(E.graph ? E.graph->sr : 0) + ",\"buffer\":" + std::to_string(d.buffer) + ",\"lowBuffer\":" + std::to_string(gLowB.set)
             + ",\"latencyFrames\":" + std::to_string(d.latency + d.safetyOffset + d.streamLatency + d.buffer) + ",\"outChannels\":" + std::to_string(d.outChannels) + ",\"outFirst\":" + std::to_string(f + 1)
             + ",\"overloads\":" + std::to_string(E.stream.overloads.load()) + ",\"deviceSkips\":" + std::to_string(E.stream.clockSkips.load()) + ",\"onTheWire\":" + jstr(d.physicalFormat) + "}"); }
     else if (c == "recoffset") {
@@ -318,6 +320,7 @@ static bool commandLine(const std::string& line) {
     else if (c == "pv") { const std::string r = pvCmd(m); if (!rq.empty()) say(re + r + "}"); }   // task VE3: values by handle (fire and forget)
     else if (c == "ph") { const std::string r = phCmd(m); if (!rq.empty()) say(re + r + "}"); }
     else if (c == "pmap") say(re + pmapCmd(m) + "}");
+    else if (c == "lat") say(re + "\"ok\":true," + latJson() + "}");
     else if (c == "devwatch") {   // task W1-E: {"n":"<node>","i":<the scene's fx index>,"on":true} listens to one device of the playing project; "on":false answers what it heard and stops
         BusGraph* g = E.graph; const int ni = g ? g->find(m.str("n")) : -1, i = (int)m.num("i", -1);
         if (ni < 0 || i < 0 || i >= (int)g->nodes[ni].fxMap.size() || g->nodes[ni].fxMap[i] < 0 || !g->nodes[ni].chain) { say(re + "\"ok\":false,\"error\":\"no such device\"}"); return true; }
@@ -350,9 +353,10 @@ static bool commandLine(const std::string& line) {
         if (m.has("live")) { { std::lock_guard<std::mutex> l(E.tbDeclM); E.tbDeclIds = m.str("live").empty() ? "[]" : m.str("live"); } nd = tbResolveDecl(); frzDeclared(); }
         say(re + "\"ok\":true" + (nd >= 0 ? ",\"liveTracks\":" + std::to_string(nd) : std::string()) + tbJson() + "}");
     }
-    else if (c == "played") {   // task NB H29: {"ids":"[...]"}, the page's played tracks (lane J's liveTracks)
-        { std::lock_guard<std::mutex> l(E.plM); E.plIds = m.str("ids").empty() ? "[]" : m.str("ids"); }
-        const int n = plResolve(); frzDeclared();
+    else if (c == "played") {   // reduced latency: {"ids":"[...]"} the tracks that may be played, {"now":"[...]"} those about to be (armed), {"on":bool}
+        { std::lock_guard<std::mutex> l(E.plM); if (m.has("ids")) E.plIds = m.str("ids").empty() ? "[]" : m.str("ids"); if (m.has("now")) E.plNow = m.str("now").empty() ? "[]" : m.str("now"); }
+        if (m.has("on")) E.lowWay = m.flag("on") ? 1 : 0;
+        const int n = plResolve(); frzDeclared(); if (m.str("now").size() > 2) lowTick(true);
         say(re + "\"ok\":true,\"played\":" + std::to_string(n) + "}");
     }
     else if (c == "loop") {

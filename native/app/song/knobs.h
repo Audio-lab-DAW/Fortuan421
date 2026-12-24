@@ -1,5 +1,6 @@
 // Fortuan Native: every knob a lane or a modulator can move, by its id (feature audit step 1, 22 Dec 2026).
 //   t:<track>:vol | t:<track>:pan | t:<track>:sd-<return>      the track's volume, pan and sends
+//   t:<track>:panl | t:<track>:panr                            split stereo pan: where its left and right channel sit (while it is on)
 //   i:<track>:<key>                                            its instrument's knobs
 //   f:<track>:<effect id>:<key>                                an effect's knobs
 //   t:<track>:sx | t:<track>:sy | t:<track>:sz                 its place in the Stage's room: left/right, front/back, height
@@ -44,6 +45,7 @@ struct Knob {
 fm::Value knobTracks(const fm::Value& song, const std::string& pid);
 Knob findKnob(const fm::Value& tracks, const std::string& pid);  // kind None: no such knob (a removed device)
 std::vector<Knob> knobsOf(const fm::Value& tracks, int track);   // volume, pan, sends, instrument, effects in chain order
+std::string splitLabel(const std::string& pid);  // the name of a lane whose split pan is switched off (else the id itself)
 std::string pidTrack(const std::string& pid);                    // the track's id in a knob id
 bool pidUses(const std::string& pid, const std::string& trackId);  // the knob sits on this track, or sends to it
 
