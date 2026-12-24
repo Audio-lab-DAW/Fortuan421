@@ -184,6 +184,8 @@
 //   track as soon as what it hears is done, with the same bits for any number of threads. "twobuf" takes "threads" (0 = automatic);
 //   status "twoBuf" says threads, threadsUsed, threadsAuto, work. A gap is told as {"ev":"dropout","n","track","share","all","live"}:
 //   the track that cost the most then, in % of the time there is. Check tools/native-lab/nb_cores_check.py.
+// alengine 1.74 (24 Dec): the rings of the Stage, the Reverb and the Hall and the Black Hole and Quasar cost less, the same sound bit for bit
+//   (dsp/al_ring.h, dsp/al_stage.h, dsp/al_v2.h); Ballistic's own reverb stands on the Stage's ring (instruments/ring_room.h, check room_check).
 // alengine 1.73 (24 Dec): "listen" takes "trim" (-24 to 0 dB), the Mixer's Match loudness: behind the Master and its meters, never in an export
 //   (mix/np_listen.h, check np_listen_check.py). The Reverb and the Hall are rebuilt on the Stage's ring (dsp/al_ring.h, docs/reverb-ring.md).
 // alengine 1.72 (24 Dec, Ilja: still a stutter at every volume key): "open" without "buffer" gives a Bluetooth output 1024 frames, or

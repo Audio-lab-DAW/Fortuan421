@@ -1,9 +1,14 @@
 v1.846 Fortuan flat: the transport bar and the device panels are solid, flat panels with a thin outline. They still float over the song.
 v1.846 Fortuan flat: windows have sharp corners, and the grain is gone.
+v1.846 Chord works: click the keys on its picture to build the chord, or pick one of 36 chords. Before, it only passed your notes through.
+v1.846 Echo and Tape delay: choose the time as a note value under the Time dial, and switch Ping-pong on in Output.
+v1.846 Tape delay presets no longer play ping-pong by mistake.
+v1.846 Sidechain has a Rate, the Transient Shaper buttons for its three bands, and the Pitch Shifter a Mix dial.
 v1.846 17 new sounds, picked by Ilja's ratings: short bell, PWM and filtered stabs, a snapped string bass, tube basses, steel tongue drums, sync plucks and two hard techno kicks.
 v1.846 Sounds rated weak moved to the end of their lists.
 v1.846 The room of the Mixer's Stage needs less than half the processor time, with exactly the same sound.
 v1.846 Ballistic's reverb is dense from its first moment, and moving its Size no longer clicks. As loud and as long as before, for less processor time.
+v1.846 Black Hole and Quasar need about 40 % less processor time, with exactly the same sound.
 v1.846 Reverb and Hall need about a fifth less processor time, with exactly the same sound.
 v1.845 The Mixer has two mixes, A and B, on its pill. The square arrow beside them opens the compare bar: how many channels differ, each mix's loudness, Copy, Match loudness, Blind test, Switch on the bar, Keep as a version.
 v1.845 Match loudness plays the louder mix quieter while you compare, so louder does not win. Your song and exports stay as they are.
