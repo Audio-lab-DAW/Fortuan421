@@ -211,7 +211,12 @@ std::string ArrRuler::hintAt(SkPoint p) const {
   const song::Song* S = fS->song();
   if (!S) return {};
   auto x = [&](double beat) { return float((beat - fS->fV.x0) * fS->fV.ppb); };
-  if (std::fabs(p.x() - x(fS->fBeat)) < 6) return "Playhead · Drag: move it · Alt: off the grid · Right-click: how the view follows";
+  if (fS->phLook.actions && fS->phFx.actOpen) {
+    const SkRect pill = actionsRect();
+    if (pill.contains(p.x(), p.y())) return ph::actionName(ph::actionAt(pill, p));
+  }
+  if (!offRect().isEmpty() && offRect().contains(p.x(), p.y())) return "The playhead is out of sight · Click: show it";
+  if (std::fabs(p.x() - x(fS->fBeat)) < 6) return "Playhead · Drag: move it · Alt: off the grid · Rest on it: quick actions · Right-click: its menu";
   if (S->loopB > S->loopA) {
     const float a = x(S->loopA), b = x(S->loopB);
     if (std::fabs(p.x() - a) <= 8 || std::fabs(p.x() - b) <= 8) return "Drag: move this end of the loop · Alt: off the grid";

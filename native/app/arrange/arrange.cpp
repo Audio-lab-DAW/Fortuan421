@@ -241,6 +241,7 @@ int ArrangeScreen::trackUnder(SkPoint win, SkRect& shown) const {
 float ArrangeScreen::timelineWidth() const { return std::max(1.f, fTimeline->frame().width()); }
 
 void ArrangeScreen::updateRows() {
+  ++phEpoch;
   fV.masterH = kAddH + std::clamp(std::round(fV.rowH * fV.scale * 0.5f * fMasterScale), 64.f, 260.f);
   std::vector<float> was;
   for (size_t i = 0; i < fRowY.size(); ++i) was.push_back(i + 1 < fRowY.size() ? fRowY[i] + shiftOf((int)i) : masterTop());
@@ -817,6 +818,7 @@ void ArrangeScreen::showRow(int t) {
 }
 
 void ArrangeScreen::viewChanged() {
+  ++phEpoch;
   float maxY = std::max(0.f, contentHeight() - fTimeline->frame().height() + 40);
   // to the right the view goes on freely, at every zoom: the song's end is no wall (Ilja, 22 Dec 2026)
   // left of the song start is the loop dock, above it the clip dock (the space above the tracks belongs to it)
@@ -1022,6 +1024,15 @@ void ArrangeScreen::play(double beat) {
   if (!was && fMode == Mode::Clips) clipOnly();   // the song's own clips stay quiet
   const double cin = !was && countIn ? countIn() : 0;  // task NGP6: the count-in (ms of head start; 0 = none)
   if (cin > 0) fEngine->playIn(beat, cin); else fEngine->play(beat);
+  if (cin > 0 && fRuler && window()) {  // the count-in's beats show over the playhead (arrange/playhead.h)
+    const double at = std::max(0.0, beat);
+    const song::SigMap::Pos p = fSong->sigs.pos(at);
+    phFx.cinBeat = 60.0 / std::max(20.0, fSong->tempo.bpmAt(at)) * (p.sig ? 4.0 / p.sig->d : 1);
+    phFx.cinBeats = p.sig ? p.sig->n : 4;
+    phFx.cinLen = cin / 1000;
+    phFx.cinT = window()->now();
+    phFx.cinAt = -1;
+  }
   fStarting = fFresh = !was;
   fFreshAt = -1;
   fFreshBeat = beat;
@@ -1030,6 +1041,7 @@ void ArrangeScreen::play(double beat) {
   fPlayBtn->setOn(true);
   fPlayBtn->setText("❚❚ Stop");
   frameStateChanged();
+  phKick();
   wake();
   if (onPlace) onPlace();
 }
@@ -1065,6 +1077,8 @@ void ArrangeScreen::stop() {
   if (!playing()) fEngine->send("{\"cmd\":\"stop\",\"hush\":true}", nullptr);  // Stop again ends every tail and held note (Ilja 14 Dec 2026)
   fEngine->stop();
   fStarting = false;
+  phFx.cinT = -1;
+  phKick();
   fSlotRec.stopped();
   if (fLaunch.transport) {
     const bool only = fLaunch.only();
@@ -1093,7 +1107,14 @@ void ArrangeScreen::stopPress() {
 }
 void ArrangeScreen::locate(double b) {
   fTimeline->stopGlide();
+  const double from = fBeat;
   fCursor = std::max(0.0, b);
+  if (fRuler && phLook.streak && !fPhHeld && !Tween::instant && window() && fSong && !fSong->liveOn && std::fabs((fCursor - from) * fV.ppb) >= 36) {
+    phFx.jumpFrom = from;  // a jump leaves a short streak from the old place (not while it is dragged)
+    phFx.jumpTo = fCursor;
+    phFx.jumpT = window()->now();
+    phKick();
+  }
   if (playing()) { fEngine->play(fCursor); fLaunch.jumped(fCursor); }
   else { fBeat = fCursor; fTimeline->playheadTo(fBeat); fRuler->playheadTo(fBeat); fOverview->playheadTo(fBeat); fSongOv->playheadTo(fBeat); fClock->set(fBeat, fSong.get()); fTempoHead->beatTo(fBeat); fOrbit->beat(fBeat, fSong.get()); updateLiveValues(fBeat); }
   if (autoEd && !playing()) autoEd->playheadTo(fBeat, true);
@@ -1122,10 +1143,8 @@ void ArrangeScreen::jumpToPlayhead() {
   fFollowHeld = false;
   viewChanged();
 }
-void ArrangeScreen::followMenu(SkPoint at) {
-  if (!window()) return;
+std::vector<MenuItem> ArrangeScreen::followItems() {
   std::vector<MenuItem> items;
-  MenuItem head; head.label = "Follow the playhead"; head.disabled = true; items.push_back(head);
   auto mode = [&](const char* label, const char* m) {
     MenuItem i; i.label = label; i.check = true; i.checked = follow && followMode == m;
     std::string mm = m;
@@ -1142,10 +1161,18 @@ void ArrangeScreen::followMenu(SkPoint at) {
   MenuItem res; res.label = "Follow again after 3 s"; res.check = true; res.checked = followResume;
   res.run = [this] { followResume = !followResume; fFollowHeld = false; if (onFollowChanged) onFollowChanged(); };
   items.push_back(res);
+  return items;
+}
+void ArrangeScreen::followMenu(SkPoint at) {  // the Follow button's menu
+  if (!window()) return;
+  std::vector<MenuItem> items;
+  MenuItem head; head.label = "Follow the playhead"; head.disabled = true; items.push_back(head);
+  for (MenuItem& m : followItems()) items.push_back(std::move(m));
   MenuItem jump; jump.label = "Jump to playhead"; jump.run = [this] { jumpToPlayhead(); }; items.push_back(jump);
-  if (onPlayheadLook) { MenuItem look; look.label = "Playhead look…"; look.run = [this] { onPlayheadLook(); }; items.push_back(look); }
+  if (onPlayheadLook) { MenuItem look; look.label = "Playhead settings…"; look.run = [this] { onPlayheadLook(); }; items.push_back(look); }
   openMenu(*window(), items, at);
 }
+void ArrangeScreen::phKick() { if (fRuler) fRuler->animate(); }
 void ArrangeScreen::grabPlayhead(double b, bool free) {
   fPhWas = playing();
   if (fPhWas) stop();
@@ -1428,6 +1455,7 @@ bool ArrangeScreen::tick(double now) {
     if (onMeters) onMeters(fBeat, pl, changed && !m.empty() ? &m : nullptr);  // task NGP: clip log, idle listening
   }
   const bool turning = !fTurns.empty() && stepTurns(now);
+  if (pl != fWasPlaying) phKick();  // the song started or ended by itself: the playhead's look follows
   fWasPlaying = pl;
   const bool hearing = dock()->tick(now);  // a parked clip being listened to
   bool meterTail = false;
@@ -1970,35 +1998,6 @@ void ArrTimeline::paintOver(SkCanvas* c, const Ctx& x) {
   if (fS->recordOver) fS->recordOver(c, area());
 }
 
-SkRect ArrTimeline::overlayArea() const {
-  const SkRect a = area();
-  if (!fS->fSong || fS->fSong->liveOn || dock.linesMove()) return a;
-  const float px = xOf(fS->fBeat), w = 10 + fS->phWidth;
-  SkRect r = SkRect::MakeLTRB(px - w, a.top(), px + w, a.bottom());
-  return r.intersect(a) ? r : SkRect::MakeEmpty();
-}
-void ArrTimeline::paintOverlay(SkCanvas* c, const Ctx& x) {
-  if (!fS->fSong) return;
-  if (fS->fSong->liveOn) paintLivePlaying(c, x); else dock.paintOverlay(c);
-  const float px = LinePos::snap(this, xOf(fS->fBeat));
-  if (px < area().left() - 4 || px > area().right() + 4) return;
-  drawPlayheadLine(c, this, fS, x.th, px, 0, area().height());  // task PHL: the chosen look (default a hairline)
-  // the live value line: each parameter lane's value where the playhead is
-  song::Song* S = fS->fSong.get();
-  for (size_t i = 0; i < S->tracks.size(); ++i) {
-    if (S->tracks[i].hidden) continue;
-    for (size_t l = 0; l < S->tracks[i].lanes.size(); ++l) {
-      const float ly = fS->laneTop((int)i, (int)l) - fS->fV.y0 + fS->shiftOf((int)i);
-      if (ly > area().height() || ly + fS->fV.laneH < 0) continue;
-      auto it = fS->liveValues.find(S->tracks[i].id + "|" + S->tracks[i].lanes[l].key);
-      if (it == fS->liveValues.end()) continue;
-      const float cy = LaneHand::yOf(it->second, ly, fS->fV.laneH, S->tracks[i].lanes[l].param);
-      if (fS->laneSlide && cy + 3 > fS->rowEndShown((int)i) - fS->fV.y0) continue;  // not uncovered yet
-      c->drawCircle(px, cy, 3, fillP(x.th.ink));
-    }
-  }
-}
-
 void ArrTimeline::playheadTo(double beat) {
   if (!fPlay.moved(this, (beat - fS->fV.x0) * fS->fV.ppb, area().left() - 4, area().right() + 4)) return;
   overlayMoved();
@@ -2362,49 +2361,14 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   c->drawLine(b.left(), b.height() - 0.5f, b.right(), b.height() - 0.5f, lineP(th.lk ? th.lkSep : pageC(0xff0f1113)));
 }
 
-// the playhead in every view (task PHL, the web app's phDraw): its line in the chosen look; "logic" also draws the
-// marker in the ruler's time row (a small shield, see-through in the middle with a clear rim)
-void drawPlayheadLine(SkCanvas* c, const View* v, const ArrangeScreen* A, const Theme& th, float px, float top, float bottom) {
-  const SkColor col = th.lk ? th.lkPlay : pageC(A->phColor);  // a look of another DAW brings its own
-  const float k = v->pixelScale(), lw = 1 / k + (A->phWidth - 1);
-  if (A->phStyle == "glow") {
-    c->drawRect(SkRect::MakeLTRB(px - 6 - lw / 2, top, px + 6 + lw / 2, bottom), fillP(SkColorSetA(col, 26)));
-    c->drawRect(SkRect::MakeLTRB(px - 2.5f - lw / 2, top, px + 2.5f + lw / 2, bottom), fillP(SkColorSetA(col, 51)));
-  }
-  const float w = A->phStyle == "hair" && A->phWidth <= 1 ? (k >= 1.5f ? 3 : 2) / k : lw;  // the web app's crisp 2-3 device pixels
-  c->drawRect(LinePos::line(v, px, w, top, bottom), fillP(col));
-}
-
-void ArrRuler::paintOverlay(SkCanvas* c, const Ctx& x) {
-  if (!fS->fSong) return;
-  const float px = LinePos::snap(this, float((fS->fBeat - fS->fV.x0) * fS->fV.ppb));
-  if (px < area().left() - 8 || px > area().right() + 8) return;
-  if (fS->phStyle != "logic") { drawPlayheadLine(c, this, fS, x.th, px, kRowA, bounds().height()); return; }
-  // Logic's marker fills the time bar under the loop bar; the hairline starts in the middle of it
-  const float y = kRowA, mh = kRowB - kRowA, hw = 5.5f, sh = std::round(mh * 0.55f), pt = mh - sh;
-  drawPlayheadLine(c, this, fS, x.th, px, y + std::round(mh / 2), bounds().height());
-  SkPath m;
-  m.moveTo(px - hw + 1.5f, y);
-  m.lineTo(px + hw - 1.5f, y);
-  m.quadTo(px + hw, y, px + hw, y + 1.5f);
-  m.lineTo(px + hw, y + sh);
-  m.lineTo(px, y + sh + pt);
-  m.lineTo(px - hw, y + sh);
-  m.lineTo(px - hw, y + 1.5f);
-  m.quadTo(px - hw, y, px - hw + 1.5f, y);
-  m.close();
-  // see-through in the middle with a clear rim, so the ruler's numbers and the top of the hairline show through it
-  // (Ilja, 23 Dec 2026, 21:18Z: "right now it's completely full"); nothing else is drawn in it (Ilja, 23 Dec 2026)
-  SkPaint f = fillP(x.th.lk ? withAlpha(x.th.lkPlay, 0.26f) : pageC(SkColorSetARGB(66, 225, 228, 236)));
-  f.setAntiAlias(true);
-  c->drawPath(m, f);
-  SkPaint st = lineP(x.th.lk ? withAlpha(x.th.lkPlay, 0.85f) : pageC(SkColorSetARGB(204, 255, 255, 255)), 1);
-  st.setAntiAlias(true);
-  c->drawPath(m, st);
-}
-
+// The playhead's overlays (the line, the marker, what they show) are in arrange/playhead_live.cpp.
 void ArrRuler::playheadTo(double beat) {
-  if (fPlay.moved(this, (beat - fS->fV.x0) * fS->fV.ppb, area().left() - 8, area().right() + 8)) overlayMoved();
+  bool show = fPlay.moved(this, (beat - fS->fV.x0) * fS->fV.ppb, area().left() - 8, area().right() + 8);
+  if (fS->phLook.head == "flag" && fS->fSong && !fS->fSong->liveOn) {  // the flag's text counts on between two pixels
+    std::string t = fS->phFlagText(beat);
+    if (t != fFlagShown) { fFlagShown = std::move(t); show = true; }
+  }
+  if (show) overlayMoved();
 }
 
 bool ArrRuler::scroll(const ScrollEvent& e, SkPoint p) {

@@ -41,6 +41,7 @@
 #include "lessons/lessons.h"
 #include "workshop/workshop.h"
 #include "include/core/SkCanvas.h"
+#include "frame/settings_playhead.h"
 #include "frame/windows_more.h"  // task NGP settings
 #include "frame/axolotl.h"
 #include "frame/settings.h"
@@ -411,16 +412,13 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   // task NGP settings: more Settings rows, keyboard shortcuts, CPU box, What is new; Snap and Follow reach the arrangement
   frame::installMore(*fFrame, {[this](const std::string& s) { fArr->snap = s; fArr->snapChanged(); }, [this](bool on) { fArr->follow = on; fArr->frameStateChanged(); },
                                [this](const std::string& m, bool resume) { if (!m.empty()) fArr->followMode = m; fArr->followResume = resume; },
-                               [this](const std::string& st, const std::string& col, double w) {
-                                 static const std::map<std::string, SkColor> kC = {{"white", 0xffe8eaef}, {"green", 0xff3ecf8e}, {"blue", 0xff4c8dff}, {"yellow", 0xfff5c84c}, {"red", 0xffff5a5a}};
-                                 if (!st.empty()) fArr->phStyle = st;
-                                 auto it = kC.find(col);
-                                 fArr->phColor = it != kC.end() ? it->second : 0xffe8eaef;
-                                 fArr->phWidth = float(std::clamp(w > 0 ? w : 1.0, 1.0, 6.0));
+                               [this] {
+                                 fArr->phLook = frame::playheadLook(fFrame->prefs);
                                  fArr->playheadLookChanged();
                                }});
   dev::pickerSettings = [this] { frame::openSettings(fFrame->window(), fFrame->prefs, [this](const std::string& id) { fFrame->cmds.run(id); }, "", "preset picker"); };
-  fArr->onPlayheadLook = [this] { frame::openSettings(fFrame->window(), fFrame->prefs, [this](const std::string& id) { fFrame->cmds.run(id); }, "", "Playhead"); };
+  fArr->onPlayheadLook = [this] { frame::openPlayheadSettings(fFrame->window(), fFrame->prefs, [this](const std::string& id) { fFrame->cmds.run(id); }); };
+  fArr->onPlayheadSet = [this](const std::string& id, const std::string& v) { fFrame->prefs.set(id, frame::Json(v)); };  // the playhead's own menu
   // the playhead's menu and the Follow button write the settings, so the choice stays after a restart
   fArr->onFollowChanged = [this] {
     auto& P = fFrame->prefs;

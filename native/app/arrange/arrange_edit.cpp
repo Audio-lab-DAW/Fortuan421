@@ -142,6 +142,7 @@ void ArrangeScreen::refreshButtons() {
 
 void ArrangeScreen::edited(bool reload) {
   if (!fSong) return;
+  ++phEpoch;
   syncLive();
   // drop selected clips that are gone
   for (auto it = sel.begin(); it != sel.end();) { int a, b; it = fSong->findClip(*it, a, b) ? std::next(it) : sel.erase(it); }
@@ -1156,7 +1157,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     }
     if (e.button == 1 && !rangePress) {  // right-click on the playhead's line (on a clip: right on it)
       const float d = std::fabs(p.x() - float((fS->fBeat - fS->fV.x0) * fS->fV.ppb));
-      if (d < (h.clip >= 0 ? 3.f : 6.f)) { fS->followMenu({winRect().left() + p.x(), winRect().top() + p.y()}); return true; }
+      if (d < (h.clip >= 0 ? 3.f : 6.f)) { fS->playheadMenu({winRect().left() + p.x(), winRect().top() + p.y()}); return true; }
     }
     if (toolDown(e, p, h, free)) return true;
     if (e.button == 1) {  // right: a press, then a marquee if it moves, else the menu
@@ -2602,9 +2603,11 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
   // the web app's ruler (tasks LPD, LGL, MPH): over the playhead you grab it; a loop edge (8 points) moves that edge;
   // the loop band (top half) is a button (click = looping on / off) and moves the loop when dragged; anywhere else a
   // sideways drag draws a new loop (after 2 points, the snap step at least), up or down zooms around that spot, a click
-  // locates and a double-click plays from there. Right-click: on the playhead how the view follows, on the band loop off
+  // locates and a double-click plays from there. Right-click: on the playhead its menu (quick actions, how the view follows,
+  // its look), on the band loop off
   // (again: the loop is removed), elsewhere the Snap menu. Shift or Alt = no snap.
   song::Song* S = fS->fSong.get();
+  if (phPointer(e, p)) return true;  // the quick actions beside the marker, the pointer to a playhead out of sight
   if (S && !fPhDrag && fD == D::None && std::fabs(p.x() - float((fS->fBeat - fS->fV.x0) * fS->fV.ppb)) >= 6 && fS->dock()->rulerPointer(e, p)) return true;
   ArrView& v = fS->fV;
   const double b = v.x0 + p.x() / v.ppb;
@@ -2632,7 +2635,7 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
     if (!S) return true;
     const bool onPh = std::fabs(p.x() - phx) < 6;
     if (e.button == 1) {
-      if (onPh) { fS->followMenu({winRect().left() + p.x(), winRect().top() + p.y()}); return true; }
+      if (onPh) { fS->playheadMenu({winRect().left() + p.x(), winRect().top() + p.y()}); return true; }
       if (p.y() >= kRowB) { fS->sectionMenu(S->sectionAt(b), b, {winRect().left() + p.x(), winRect().top() + p.y()}); return true; }  // the coloured section lines
       if (hasLoop && p.y() < kRowA + 2 && p.x() > lx1 && p.x() < lx2) {  // the band: off, then removed
         if (S->loopOn) setLoopTo(false, S->loopA, S->loopB);

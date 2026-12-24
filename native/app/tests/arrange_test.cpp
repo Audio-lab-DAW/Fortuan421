@@ -3154,6 +3154,9 @@ int main(int argc, char** argv) {
     auto* M = A->mixer();
     const bool out = ui::WinTab::alwaysOut;
     ui::WinTab::alwaysOut = true;  // its pills are out: the line stops at them
+    const ui::ph::Look lookWas = A->phLook;
+    A->phLook.playLook = A->phLook.streak = false;  // the song stands: the line as bright as while it plays, so that it can be told from the Mixer
+    A->playheadLookChanged();
     if (M->hidden()) A->toggleMixer();
     settle(0.6);
     M->moveTo(A->timeline()->winRect().left() + 330, 100);  // right of the buttons that float there
@@ -3179,6 +3182,8 @@ int main(int argc, char** argv) {
     lineAt(m.left() + 2, body, true, "at its round corner");
     lineAt(tab + 6, m.top(), true, "at its pill");  // left of its name
     ui::WinTab::alwaysOut = out;
+    A->phLook = lookWas;
+    A->playheadLookChanged();
     A->toggleMixer();
     settle(0.2);
   }

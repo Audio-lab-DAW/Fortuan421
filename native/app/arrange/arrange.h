@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "arrange/note_art.h"
+#include "arrange/playhead.h"
 #include "core/ui/materials.h"
 #include "arrange/bar_extras.h"
 #include "arrange/frame_bars.h"
@@ -611,11 +612,34 @@ class ArrangeScreen : public View, public ClipsHost {
   void followMenu(SkPoint winPt);  // right-click on the playhead (ruler marker, its line, the Follow button)
   void jumpToPlayhead();
   std::function<void()> onFollowChanged;
-  // the playhead's look (the web app's Settings › Navigation › Playhead): "logic" a hairline with Logic's marker in the
-  // ruler, "hair" a plain line, "glow" a line with a soft glow; colour; thickness in points (1 = one screen pixel)
-  std::string phStyle = "logic";
-  SkColor phColor = 0xffe8eaef;
-  float phWidth = 1;
+  // the playhead's look (Settings > Arrange > Playhead; arrange/playhead.h): the marker in the ruler, the line, what it
+  // shows about the moment and what the mouse does with it
+  ph::Look phLook;
+  // the playhead's moment, shared by the ruler and the tracks (arrange/playhead_live.cpp). The eased numbers move in
+  // ArrRuler::tick, only while one of them is on its way.
+  struct PhFx {
+    float play = 0, grab = 0, act = 0;  // playing; the pointer is on the marker; the quick actions' pill is out
+    bool grabOn = false, actOpen = false;
+    int actHot = -1;                    // the quick action under the pointer
+    double skim = -1;                   // the beat a click in the ruler would go to (-1 = the pointer is not there)
+    double jumpFrom = 0, jumpTo = 0, jumpT = -1;                      // a jump: from, to, when (the frame clock)
+    double cinT = -1, cinLen = 0, cinBeat = 0.5;                      // the count-in: since, seconds, seconds a beat
+    int cinBeats = 4, cinAt = -1;                                     // beats in its bar; the one that sounds now
+    bool wide() const { return skim >= 0 || jumpT >= 0; }             // something is drawn away from the line
+  } phFx;
+  static constexpr double kPhStreak = 0.36;   // seconds a jump's streak lasts
+  ph::Now phNow() const;                      // the moment, for the drawing
+  std::string phFlagText(double beat) const;  // what the flag says there
+  std::string phReadText(double beat) const;  // bar and time while dragging (without what the flag says already)
+  bool phOnBar(double beat) const;
+  double phRecFrom() const;                   // where the running take began, -1 = no take
+  std::function<bool(double& from)> takeRunning;  // a take is being recorded, from that beat (files/record.cpp)
+  void playheadMenu(SkPoint winPt);           // right-click on the playhead: quick actions, how the view follows, its look
+  void phAction(int i);                       // a quick action (ph::actionName): split, song part, loop start, loop end
+  void phKick();                              // a part of the playhead's look begins to move
+  std::vector<MenuItem> followItems();        // how the view follows (the Follow button's menu, a part of the playhead's)
+  std::function<void(const std::string& id, const std::string& value)> onPlayheadSet;  // the menu changes a setting: AppCore writes it
+  uint32_t phEpoch = 0;                       // rows or clips changed: what the line crosses is looked up again
   std::function<void()> onPlayheadLook;
   void playheadLookChanged();  // the overlays draw the playhead again  // "Playhead look…": AppCore opens Settings there  // AppCore keeps the choice in the settings
   std::string snap = "auto";
@@ -1194,9 +1218,13 @@ class ArrTimeline : public View {
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
   std::string hintAt(SkPoint p) const override;              // ease/hints.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
-  void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead and the live value dots (task SPB)
+  void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead and the live value dots (task SPB; arrange/playhead_live.cpp)
   SkRect overlayArea() const override;  // the strip around the playhead, unless loops play too
   void playheadTo(double beat);   // moves the overlay by whole device pixels; paints nothing
+  // what the playhead's line crosses, row by row: looked up again only when the playhead leaves the stretch it holds for,
+  // or rows and clips change (ArrangeScreen::phEpoch)
+  struct PhRow { int track; float top, bottom; bool clip; };
+  const std::vector<PhRow>& phRows() const;
   void dropPictures() { fPics.clear(); fNotePics.clear(); fWavePics.clear(); }
   // ---- hands.cpp
   bool tick(double now) override;                      // the glide after a drag of empty space, and the wheel's
@@ -1288,6 +1316,9 @@ class ArrTimeline : public View {
   struct WavePic { std::string key; sk_sp<SkPicture> pic; };
   std::unordered_map<std::string, WavePic> fWavePics;  // by clip id: one picture each, for the zoom and the stretch on screen
   LinePos fPlay;
+  mutable std::vector<PhRow> fPhRows;
+  mutable double fPhLo = 1, fPhHi = 0;
+  mutable uint32_t fPhEpoch = ~0u;
   bool fDrag = false;
   int fMasterEdge = 0;
   SkPoint fLast{0, 0};
@@ -1500,16 +1531,29 @@ class ArrRuler : public View {
   bool drawingLoop() const { return fD == D::NewLoop; }
   std::string helpAt(SkPoint p, SkRect* area) const override;  // tutorial.cpp
   void paint(SkCanvas* c, const Ctx& x) override;
-  void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead's pin (task SPB)
+  void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead's marker and what it shows (arrange/playhead_live.cpp)
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
   std::string hintAt(SkPoint p) const override;              // ease/hints.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void playheadTo(double beat);
+  void hoverChanged() override { View::hoverChanged(); if (!hovered()) phLeave(); }  // the pointer went on to another view
+  bool tick(double now) override;   // the playhead's small motions: only while one runs
+  void wake(double now) override;   // the pointer rested on the marker: the quick actions come out
+  static constexpr ph::Rows kRows{kRowA, kRowB, kH};
+  SkRect actionsRect() const;       // the quick actions' pill, local
+  bool offscreen(bool* left = nullptr, std::string* text = nullptr) const;  // the playhead is out of sight: which side, how far
+  SkRect offRect() const { return fOffR; }
 
  private:
+  bool phPointer(const PointerEvent& e, SkPoint p);  // the marker's hover, the quick actions, the off-screen pointer; true = taken
+  void phLeave();
   ArrangeScreen* fS;
   LinePos fPlay;
+  std::string fFlagShown;        // the flag's text of the last frame: a new one presents a frame
+  mutable SkRect fOffR = SkRect::MakeEmpty();  // where the off-screen pointer was drawn
+  bool fOffHot = false;
+  double fTickT = -1, fRestT = -1;
   bool fLoopDraw = false, fPhDrag = false;
   // what a press on the ruler became: undecided (a click locates), a new loop (sideways), a zoom (up or down), an
   // edge of the loop, the loop band (click = on/off, drag moves the loop)
