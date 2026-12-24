@@ -6,6 +6,10 @@ De-Esser tames harsh **"S", "T", "SH", and "CH"** bursts (sibilance) on vocals, 
 
 (Source of every name, range, and default below: the De-Esser panel, presets, display, handles, and `al-deess` worklet in `index.html`, and the native engine in `native/engine/core/dev_dynamics.h`. The recipes are starting points to tune by ear.)
 
+## In Fortuan (the native app, from 1.852)
+- While an S is being turned down, the amber shape shows how much and at which frequencies, with the number in the corner. Without one, nothing moves.
+- The rest of this guide was written for the old web app; what it says about the panel can look different here.
+
 ## The idea in one minute
 1. **Pick a preset or drag right on the spectrum.** A newly added De-Esser loads **Vocal > Vocal standard 6.5 kHz** (`Split-band`, `Cutoff: 6.5 kHz`, `Band width: 1.5`, `Threshold: −30 dB`, `Ratio: 4:1`, `Max reduction: 12 dB`, `Att: 1.0 ms`, `Rel: 60 ms`, `Output: 0 dB`). Open **Preset** for 19 starting points across **Vocal**, **Instruments and mix**, **Repair**, and **Psytrance**, or drag the red and orange dots directly on the display.
 2. **Use `Listen to detector` to find the exact hiss:** tick **Listen to detector** in the bottom dock or side rail (the top-right display readout turns amber with **`· LISTENING`**). You now hear *only* the mono bandpass-filtered detector signal. Drag the **red dot** left or right until the sharpest "S" or hat hiss jumps out loudest, then untick **Listen to detector** to return to normal audio.
