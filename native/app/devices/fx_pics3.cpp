@@ -495,7 +495,7 @@ void nmonoPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   if (back) {
     SkPathBuilder t;
     t.moveTo(box.left() + 2.4f, box.centerY() + .2f).lineTo(box.left() + 4.3f, box.bottom() - 2.6f).lineTo(box.right() - 2, box.top() + 2.6f);
-    c->drawPath(t.detach(), stroke(flatPage(0xff07080c), 1.6f));
+    c->drawPath(t.detach(), stroke(wellGround(0xff07080c), 1.6f));
   }
   text(c, a, nm[3], box.right() + 7, r.centerY() + 3.5f, white(back ? .8f : .5f), 9.5f);
 }

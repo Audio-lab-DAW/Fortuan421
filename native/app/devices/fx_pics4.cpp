@@ -561,7 +561,7 @@ const std::array<SkColor, 256>& heat(SkColor col) {  // from the glass through t
     auto m = [&](int x, int y) { return (U8CPU)std::lround(x + (y - x) * k); };
     return SkColorSetRGB(m(SkColorGetR(a), SkColorGetR(b)), m(SkColorGetG(a), SkColorGetG(b)), m(SkColorGetB(a), SkColorGetB(b)));
   };
-  const SkColor dark = flatPage(0xff07080c);
+  const SkColor dark = wellGround(0xff07080c);
   for (int i = 0; i < 256; ++i) t[(size_t)i] = i < 150 ? mix(dark, col, i / 150.f) : mix(col, SK_ColorWHITE, (i - 150) / 105.f);
   return t;
 }

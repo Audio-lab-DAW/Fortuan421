@@ -147,7 +147,7 @@ double emitTail(const DeviceDef& d, const DeviceState& s) { return clampd(V{d, s
 void emitPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   V v{a.d, a.s};
   EmitBox G(z);
-  c->drawRect(SkRect::MakeWH(z.width(), z.height()), fill(flatPage(0xff05060a)));
+  c->drawRect(SkRect::MakeWH(z.width(), z.height()), fill(wellGround(0xff05060a)));
   const Spectrum& S = spectrum(v.text("buf", "@choir"));
   if (S.img) {
     SkPaint p;
@@ -344,7 +344,7 @@ void grainMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
 void grainPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   V v{a.d, a.s};
   Field G(z);
-  fieldPaint(c, z, G, v, kTeal, flatPage(0xff04060a));
+  fieldPaint(c, z, G, v, kTeal, wellGround(0xff04060a));
   const auto& w = outline(v.text("buf", "@choir"));
   const float W = G.fx1 - G.fx0, mid = (G.wy0 + G.wy1) / 2, H = (G.wy1 - G.wy0) / 2;
   SkPathBuilder p;
@@ -439,7 +439,7 @@ void fmMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
 void fmPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   V v{a.d, a.s};
   Field G(z);
-  fieldPaint(c, z, G, v, kLilac, flatPage(0xff05050c));
+  fieldPaint(c, z, G, v, kLilac, wellGround(0xff05050c));
   if (!a.under) { const auto& F = fmField(a.s, false); fmDots(c, a, G, F.dots, F.ops); }
   text(c, a, "drag the bars: where the particles may move · click to hear it", G.fx0 + 6, G.fy0 + 10, white(.4f), 8.5f);
 }
@@ -533,7 +533,7 @@ void orbitPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& u) {
   const auto& F = fmField(a.s, true);
   const Chains C(v);
   const double gm = pull(v), kp = 1 + v("pre", 0) / 100 * .25, spd = v("spd", 100) / 100;
-  c->drawRect(SkRect::MakeWH(z.width(), z.height()), fill(flatPage(0xff04060d)));
+  c->drawRect(SkRect::MakeWH(z.width(), z.height()), fill(wellGround(0xff04060d)));
   uint32_t r = 0x2f6e2b1;
   auto rnd = [&] { r ^= r << 13; r ^= r >> 17; r ^= r << 5; return r / 4294967296.f; };
   for (int i = 0; i < 66; ++i) {

@@ -1279,7 +1279,7 @@ void paintHandles(SkCanvas* c, SkSize z, const PicArgs& a, const std::vector<Pic
     } else if (q.look == PicHandle::Ring) c->drawCircle(q.x, q.y, 2.5f, stroke(withAlpha(q.c, .65f), 1));
     else if (q.look == PicHandle::Bright) c->drawCircle(q.x, q.y, 3.4f, fill(q.c));
     else {
-      c->drawCircle(q.x, q.y, 3.4f, fill(flatPage(0xff0b0c11)));
+      c->drawCircle(q.x, q.y, 3.4f, fill(wellGround(0xff0b0c11)));
       c->drawCircle(q.x, q.y, 3.4f, stroke(q.c, 1.5f));
       c->drawCircle(q.x, q.y, 1.2f, fill(q.c));
     }
@@ -1289,7 +1289,7 @@ void paintHandles(SkCanvas* c, SkSize z, const PicArgs& a, const std::vector<Pic
   const float w = p->getMaxIntrinsicWidth() + 10, y = H->look == PicHandle::Line ? H->y + 4 : H->y - 24 < 2 ? H->y + 10 : H->y - 24;
   const float x = std::clamp(H->x + 11, 2.f, std::max(2.f, z.width() - w - 2));
   SkRRect b = cornered(SkRect::MakeXYWH(x, y, w, 15), 4);
-  c->drawRRect(b, fill(flatPage(0xe608090d)));
+  c->drawRRect(b, fill(withAlpha(wellGround(0xff08090d), 0.90f)));
   c->drawRRect(b, stroke(withAlpha(H->c, .55f), 1));
   p->paint(c, x + 5, y + (15 - p->getHeight()) / 2);
 }

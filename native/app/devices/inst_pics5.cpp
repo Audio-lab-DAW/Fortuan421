@@ -44,7 +44,7 @@ void quasarPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   V v{a.d, a.s};
   const Hole G(v, z);
   const float w = z.width(), h = z.height();
-  c->drawRect(SkRect::MakeSize(z), fill(kBack));
+  c->drawRect(SkRect::MakeSize(z), fill(wellGround(kBack)));
   const bool blue = on(v, "blue") || v.text("pol", "Black") == "White", disk = heard(v("dsk", -90));
   const SkColor in = blue ? flatPage(0xffe6f2ff) : 0xfffff0d0, out = blue ? 0xff4a86d8 : 0xffa8481c;
   auto mix = [](SkColor p, SkColor q, float t) {
@@ -166,7 +166,7 @@ void cortexPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   V v{a.d, a.s};
   const Chart G(z);
   const float w = z.width();
-  c->drawRect(SkRect::MakeSize(z), fill(kBack));
+  c->drawRect(SkRect::MakeSize(z), fill(wellGround(kBack)));
   std::string names;
   int n = 0;
   for (int i = 0; i < 4; ++i) if (!modelId(v, i).empty() && ++n <= 2) names += (n > 1 ? " + " : "") + modelName(v, i);
@@ -335,7 +335,7 @@ void singPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     }
   }
   const float w = z.width(), rh = singRow(z), xr = w - kLevelW;
-  c->drawRect(SkRect::MakeSize(z), fill(flatPage(0xff05050c)));
+  c->drawRect(SkRect::MakeSize(z), fill(wellGround(0xff05050c)));
   const Tune K = tuneOf(v);
   for (int m = gSingLo; m < gSingLo + kSingRows; ++m) {
     const int pc = m % 12;
@@ -482,7 +482,7 @@ void drawCrystal(SkCanvas* c, SkPoint o, float w, float h, float v) {
   }
   SkPathBuilder s;
   s.moveTo(M, by).lineTo(R, 0).lineTo(R, sr).lineTo(ax, -h).lineTo(M, sm).close();
-  c->drawPath(s.detach(), fill(flatPage(0x5000000a)));
+  c->drawPath(s.detach(), fill(withAlpha(wellGround(0xff00000a), 0.31f)));
   c->restore();
   c->drawPath(body, stroke(withAlpha(0xffbfc8ea, .5f), .8f));
   SkPathBuilder e;
@@ -507,7 +507,7 @@ void modeSign(SkCanvas* c, int i, SkPoint o, float s) {
 }
 void cockpitScene(SkCanvas* c, SkSize z, const Cock& G) {  // the cabin behind it all
   const float w = z.width(), h = z.height();
-  c->drawRect(SkRect::MakeSize(z), down(0, h, flatPage(0xff02030a), flatPage(0xff0b0e18)));
+  c->drawRect(SkRect::MakeSize(z), down(0, h, wellGround(0xff02030a), wellGround(0xff0b0e18)));
   if (!ui::flatLook()) c->drawRect(SkRect::MakeSize(z), glow(G.at(320, 134), w * .5f, 0x474670c8, 0x1a233773));
   for (int i = 0; i < 5; ++i) {
     const SkRect r = oval(w / 2, h * .8f, w * (.22f + i * .166f), h * (.9f + i * .09f));
@@ -525,8 +525,9 @@ void cockpitScene(SkCanvas* c, SkSize z, const Cock& G) {  // the cabin behind i
     b.moveTo(l).cubicTo(w * .25f, q.y() + 2, w * .35f, q.y(), q.x(), q.y()).cubicTo(w * .65f, q.y(), w * .75f, q.y() + 2, r.x(), r.y()).lineTo(w, h).lineTo(0, h).close();
     c->drawPath(b.detach(), down(q.y(), q.y() + h * .5f, a, e));
   };
-  deck(134, 112, 0xff2a3552, flatPage(0xff0a0d16));
-  deck(148, 126, 0xff323f63, flatPage(0xff070912));
+  // the flat look: two plain steps of grey, the crystals and lamps keep their colours
+  deck(134, 112, ui::flatOr(&ui::Theme::panel, 0xff2a3552), ui::flatOr(&ui::Theme::panel, 0xff0a0d16));
+  deck(148, 126, ui::flatOr(&ui::Theme::panel2, 0xff323f63), ui::flatOr(&ui::Theme::panel2, 0xff070912));
   c->save();
   c->clipRect(SkRect::MakeLTRB(0, G.at(0, 134).y(), w, h));
   const SkPoint q = G.at(320, 166);
@@ -539,7 +540,7 @@ void cockpitScene(SkCanvas* c, SkSize z, const Cock& G) {  // the cabin behind i
 }
 void drawKnob(SkCanvas* c, SkPoint o, float r, float n) {
   c->drawCircle(o, r + 3, fill(0x99000000));
-  c->drawCircle(o, r, down(o.y() - r, o.y() + r, 0xff2c3350, flatPage(0xff10131f)));
+  c->drawCircle(o, r, down(o.y() - r, o.y() + r, ui::flatOr(&ui::Theme::strip, 0xff2c3350), ui::flatOr(&ui::Theme::strip, 0xff10131f)));
   const SkRect ring = oval(o.x(), o.y(), r + 2, r + 2);
   c->drawArc(ring, 135, 270, false, stroke(white(.12f), 1.8f));
   c->drawArc(ring, 135, 270 * n, false, stroke(kLilac, 1.8f));
@@ -609,7 +610,7 @@ void cockpitPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     const SkPoint o = G.mode(i);
     const bool lit = mode == kModes[i];
     c->drawCircle(o.x(), o.y() + 1.2f, mr + 1.2f, fill(0x99000000));
-    c->drawCircle(o, mr, down(o.y() - mr, o.y() + mr, lit ? 0xff4aa6dc : 0xff2b3450, lit ? 0xff153f66 : flatPage(0xff10131f)));
+    c->drawCircle(o, mr, down(o.y() - mr, o.y() + mr, lit ? 0xff4aa6dc : ui::flatOr(&ui::Theme::strip, 0xff2b3450), lit ? 0xff153f66 : ui::flatOr(&ui::Theme::strip, 0xff10131f)));
     c->drawCircle(o, mr, stroke(lit ? 0xffc8ecff : 0x40a0b4e6, lit ? 1.4f : .8f));
     modeSign(c, i, o, mr * .5f);
     text(c, a, kModes[i], o.x(), o.y() + mr + 10, lit ? kInk : flatPage(0xffaab0c4), 8, 1);
@@ -664,7 +665,7 @@ void cockpitPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     const SkPoint o = G.at(b.x, b.y), l = G.at(b.lx, b.ly);
     const float r = b.r * G.k;
     c->drawCircle(o, r + 3, fill(0x8c000000));
-    c->drawCircle(o, r, fill(flatPage(0xf205070e)));
+    c->drawCircle(o, r, fill(withAlpha(wellGround(0xff05070e), 0.95f)));
     bayPicture(c, v, k, o, r);
     c->drawCircle(o, r, stroke(k == amp ? withAlpha(kBay[k], .9f) : 0xff3c4870, k == amp ? 1.6f : 2.2f));
     text(c, a, b.name, l.x(), l.y() + 3, withAlpha(kBay[k], k == amp ? 1 : .7f), 9, b.al, k == amp);
@@ -691,7 +692,7 @@ void cockpitPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   c->drawOval(oval(u.x(), 4, 11, 3), fill(0xff5a86a8));
   for (float s : {-1.f, 1.f}) c->drawLine(u.x() + s * 5, 8, u.x() + s * 16, u.y() - 14, stroke(0x4063ccff, .8f, true));
   const float ar = 11 * G.k;
-  c->drawCircle(u, ar, down(u.y() - ar, u.y() + ar, abd ? 0xff4aa6dc : 0xff2b3450, abd ? 0xff153f66 : flatPage(0xff10131f)));
+  c->drawCircle(u, ar, down(u.y() - ar, u.y() + ar, abd ? 0xff4aa6dc : ui::flatOr(&ui::Theme::strip, 0xff2b3450), abd ? 0xff153f66 : ui::flatOr(&ui::Theme::strip, 0xff10131f)));
   c->drawCircle(u, ar, stroke(abd ? 0xffc8ecff : 0x59a0b4e6, 1));
   c->drawLine(u.x(), u.y() + 2, u.x(), u.y() - 4, stroke(0xffbfe6ff, 1.2f));
   c->drawLine(u.x() - 2.5f, u.y() - 2, u.x(), u.y() - 4.5f, stroke(0xffbfe6ff, 1.2f));

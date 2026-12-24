@@ -14,7 +14,7 @@ constexpr double kPi = 3.14159265358979;
 constexpr float kTwin = 26;  // the show / hide button covers this much of the picture's top right corner
 constexpr SkColor kInk = 0xffececf1, kMut = 0xff9f9fab, kOr = 0xffe8a255, kHi = 0xffffd68a, kBack = 0xff07080c;
 
-void paper(SkCanvas* c, SkSize z) { c->drawRect(SkRect::MakeSize(z), fill(kBack)); }
+void paper(SkCanvas* c, SkSize z) { c->drawRect(SkRect::MakeSize(z), fill(wellGround(kBack))); }
 void line(SkCanvas* c, float x0, float y0, float x1, float y1, const SkPaint& p) { c->drawLine(x0, y0, x1, y1, p); }
 SkRect oval(float cx, float cy, float rx, float ry) { return SkRect::MakeLTRB(cx - rx, cy - ry, cx + rx, cy + ry); }
 template <class F>

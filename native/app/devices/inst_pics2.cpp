@@ -19,7 +19,7 @@ constexpr float kTwin = 26;  // the show / hide button covers this much of the p
 
 // a card inside a picture: its frame, faint grid, name and numbers
 void card(SkCanvas* c, const PicArgs& a, SkRect r, SkColor col, const char* name, const std::string& sub, float right = 6) {
-  c->drawRect(r, fill(flatPage(0xff0c0d12)));
+  c->drawRect(r, fill(wellGround(0xff0c0d12)));
   c->drawRect(r, down(r.top(), r.bottom(), withAlpha(col, .035f), 0));
   for (int i = 1; i < 8; ++i) vline(c, r.left() + r.width() * i / 8, r.top(), r.bottom(), stroke(white(.04f), 1));
   hline(c, r.centerY(), r.left(), r.right(), stroke(white(.04f), 1));
@@ -80,7 +80,7 @@ void fxPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   const Kind& K = kindOf(a.s);
   const bool m = multi(a.s);
   FxBox G(z);
-  c->drawRect(SkRect::MakeWH(z.width(), z.height()), down(0, z.height(), withAlpha(K.c, .07f), 0));
+  if (!ui::flatLook()) c->drawRect(SkRect::MakeWH(z.width(), z.height()), down(0, z.height(), withAlpha(K.c, .07f), 0));
   for (int i = 1; i < 8; ++i) vline(c, G.x(i / 8.), G.y0, G.y1, stroke(white(.04f), 1));
   for (int i = 1; i < 4; ++i) hline(c, G.y(i / 4.), G.x0, G.x1, stroke(white(.04f), 1));
   area(c, curvePath(G, curveOf(a.s, true)), G.x0, G.x1, G.y1, down(G.y0, G.y1, flatPage(0x38dce1f0), flatPage(0x05dce1f0)), stroke(flatPage(0x99e6e8f5), 1.3f));
@@ -594,7 +594,7 @@ void wavePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     SkPath p = wavePath(T.w[i], ox, oy, W, 22).detach();
     SkPathBuilder under(p);
     under.lineTo(ox + W, oy + 3).lineTo(ox, oy + 3).close();
-    c->drawPath(under.detach(), fill(flatPage(0xe007080c)));
+    c->drawPath(under.detach(), fill(withAlpha(wellGround(0xff07080c), 0.88f)));
     const float hsv[3] = {(float)(215 + i * 8), isNear > 0 ? .7f : .35f, isNear > 0 ? .95f : .6f};
     const SkColor col = SkHSVToColor(hsv);
     if (isNear > 0) glow(c, p, withAlpha(col, .45f + isNear * .55f), 1.2f + isNear * 1.3f); else c->drawPath(p, stroke(withAlpha(col, .4f), 1));

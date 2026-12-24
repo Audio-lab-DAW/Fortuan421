@@ -76,7 +76,7 @@ int hit(SkSize z, SkPoint p) {
 
 void paint(SkCanvas* c, SkSize z, const PicArgs& a) {
   V v{a.d, a.s};
-  c->drawRect(SkRect::MakeSize(z), fill(flatPage(0xff05050c)));
+  c->drawRect(SkRect::MakeSize(z), fill(wellGround(0xff05050c)));
   const int sel = selected(a.s);
   static const VoiceLive none;
   const VoiceLive& mic = a.voice ? *a.voice : none;
