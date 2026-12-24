@@ -2,8 +2,8 @@
 // is able to look online while scanning to find and match images to the VSTs").
 // For a maker of the list (plugins/plug_catalog.txt) whose plug-ins are installed, the icon of the maker's own web site is
 // fetched once and kept in <settings>/plug-pics/makers/: the Browser shows it beside the mark of what the plug-in does. The
-// list itself is looked for on GitHub once a week. Only when the user allows it (Settings > Plug-ins, "Look online for
-// makers' logos"); without it, only what was kept is read. A plug-in can not make the app ask an address: the sites are the
+// list itself is looked for on GitHub once a week. On unless the user switches it off (Settings > Plug-ins, "Look online for
+// makers' logos"; Ilja, 24 Dec 2026: on by standard); switched off, only what was kept is read. A plug-in can not make the app ask an address: the sites are the
 // list's. Nothing about the user or the plug-ins is sent, each site only sees a plain request (PRIVACY.md).
 // One thread that ends when it is done; what it found waits for take() on the UI thread.
 #pragma once

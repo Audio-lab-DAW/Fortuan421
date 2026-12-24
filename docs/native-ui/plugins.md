@@ -147,8 +147,8 @@ differ a little in hue and some stand on the solid colour (by the name's hash), 
 
 **No logo of another maker is in the app or the repository.** The list holds names only, to recognise what the user installed.
 
-Online (`LogoNet`, off by default: Settings > Plug-ins > "Look online for makers' logos", `plugins.onlineLogos`; PRIVACY.md has
-its row): for each listed maker whose plug-ins are installed, the maker's own site is asked once for its page and its icon
+Online (`LogoNet`, on by default, Ilja 24 Dec 2026: Settings > Plug-ins > "Look online for makers' logos", `plugins.onlineLogos`;
+PRIVACY.md has its row): for each listed maker whose plug-ins are installed, the maker's own site is asked once for its page and its icon
 (touch icon, large PNG, favicon; square enough, 32 px at least, not one colour), kept as `<settings>/plug-pics/makers/<maker>.png`.
 A site without a usable icon is asked again after 30 days. Once a week the list is fetched from GitHub
 (`kPlugListUrl`, kept as `plug-pics/catalogue.txt`) and taken when the number in its first line is higher: **raise that

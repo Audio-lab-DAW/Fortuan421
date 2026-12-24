@@ -7,7 +7,7 @@ v1.844 The loop button looks like Cubase's and is violet while the loop is on. T
 v1.844 Notifications start above the transport bar.
 v1.844 Every plug-in shows a logo in the browser, never a small picture of its window and never an empty tile: its own logo when it has one, else a tile in its maker's colour with a mark of what it does (45 marks: a reverb's arcs, an equaliser's curve, drum pads, piano keys and so on).
 v1.844 Fortuan knows what about 1,700 well-known plug-ins of 120 makers do. The others are worked out from their name and their category.
-v1.844 Settings > Plug-ins > Look online for makers' logos (off until you switch it on): fetches the icon of a well-known maker's own web site once and shows it beside the mark, and gets a newer list of well-known plug-ins from GitHub once a week.
+v1.844 Fortuan looks online for the logos of well-known makers: it fetches the icon of the maker's own web site once and shows it beside the mark, and gets a newer list of well-known plug-ins from GitHub once a week. Settings > Plug-ins > Look online for makers' logos switches it off.
 v1.844 Capture finds your tempo. Play with the song stopped: in an empty song the song takes the tempo you played, and your notes land on its bars.
 v1.844 In a song that already has clips the tempo stays, and a phrase played a little faster or slower is laid onto the song's beat. Playing without a steady beat is kept as you played it.
 v1.844 Right-click a phrase in the Capture window to count its tempo at half or twice, or not to use it. Settings, Record and MIDI, Capture, Song stopped switches it off.
