@@ -18,7 +18,12 @@ improved on purpose after the references were made: Transient shaper (eb7a5c3b),
 (a3e73aeb). They were taken out of groupfx, song, song128 and wide, and those four references were rendered again with the
 engine of 4b3b2a8d, which reproduced the web engine's renders of the full scenes bit for bit. The scenes no longer write a
 "delay" for a track: since 1.814 the engine works it out itself (BusGraph::planDelays), so a written one counted twice.
-pdc and pdcgrp still compare with the web engine's own renders. The last line: "ALL PASS (n routing scenes identical, m fresh-device scenes work)" or "NOT ALL PASS".
+pdc and pdcgrp still compare with the web engine's own renders.
+
+23 Dec 2026 (task SE1): the Chorus reads its delay line with a windowed sinc now (clean treble while it sweeps), on purpose
+a new sound. groupfx, send, song, song128 and wide hold a Chorus; their references were rendered again with the engine of
+that change, after the engine before it had reproduced the old references bit for bit and the nine scenes without a
+Chorus stayed identical. The last line: "ALL PASS (n routing scenes identical, m fresh-device scenes work)" or "NOT ALL PASS".
 """
 import itertools, json, math, os, struct, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__))

@@ -474,7 +474,9 @@ for kind, pres in (("sat", SAT_PRE), ("drive", DRV_PRE)):
     for nm, pp in pres.items():
         L, R, info = render([track("a", "mix.wav", [{"type": kind, "p": dict(pp)}])], 2 * SR)
         lv = db(rms(L)) - mix_db; pk = max(abs(v) for v in L + R); wet = max(abs(a - b) for a, b in zip(L, mixL))
-        good = all(math.isfinite(v) for v in L + R) and rms(L) > 1e-3 and -24 < lv < 16 and pk < 3.0 and info["timesRealTime"] > AL_RT and wet > 0.01
+        # High quality (p._sq 'clean') runs the curves at 4x since 23 Dec 2026 (task SE1): half the speed margin there
+        rt = AL_RT * (.5 if pp.get("_sq") == "clean" else 1)
+        good = all(math.isfinite(v) for v in L + R) and rms(L) > 1e-3 and -24 < lv < 16 and pk < 3.0 and info["timesRealTime"] > rt and wet > 0.01
         check("%s_preset_%s_works (level dB vs dry)" % (kind, nm), good, lv)
 
 # task NB FX run 44: the Convolution reverb (dev_conv.h; its own checks: build/alconvcheck) through the bus graph, True stereo off and on
