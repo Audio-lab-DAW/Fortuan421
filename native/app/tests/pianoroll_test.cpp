@@ -568,7 +568,7 @@ int main(int argc, char** argv) {
         const double ppb = A->view().ppb, beat = C->beatAt(px);
         const float pitch = (C->y0 + py - ui::PrCanvas::RUL) / key;
         ScrollEvent e;
-        e.x = cv.left() + px; e.y = cv.top() + py; e.dy = 40; e.mods = kCtrl;
+        e.x = cv.left() + px; e.y = cv.top() + py; e.dy = 40; e.mods = kPrimary;  // Cmd on the Mac: there Control alone is the key of the other zoom style (ArrangeScreen::zoomBy)
         app.scroll(e);
         settle(0.4);
         const float k = float(A->view().ppb / ppb);
