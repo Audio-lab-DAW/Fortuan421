@@ -301,7 +301,7 @@ void LaneRowsView::paint(SkCanvas* c, const Ctx& x) {
     if (r.choice < 0) { textAt(c, x, r.head, 6, y + 15, 10, t.mut, false, true); continue; }
     const LaneChoice& q = fP->all[r.choice];
     const bool m = (int)i == marked;
-    if (m) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(0, y, w - 6, h), 4, 4), fillP(t.accentFill));
+    if (m) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(0, y, w - 6, h), ctlCorner(4), ctlCorner(4)), fillP(t.accentFill));
     c->drawCircle(10, y + 11, 3.5f, fillP(q.on || q.points ? col : withAlpha(t.ink, 0.28f)));
     c->save();
     c->clipRect(SkRect::MakeXYWH(20, y, w - 56, h));
@@ -323,7 +323,7 @@ void LaneRowsView::paint(SkCanvas* c, const Ctx& x) {
   }
   if (fP->height > kListH) {  // where the list stands
     const float bh = std::max(24.f, kListH * kListH / fP->height), by = (kListH - bh) * fP->y0 / (fP->height - kListH);
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(w - 4, by, 3, bh), 1.5f, 1.5f), fillP(withAlpha(t.ink, 0.25f)));
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(w - 4, by, 3, bh), markCorner(1.5f), markCorner(1.5f)), fillP(withAlpha(t.ink, 0.25f)));
   }
 }
 }  // namespace

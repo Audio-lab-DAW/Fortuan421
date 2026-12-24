@@ -1,6 +1,7 @@
 // Fortuan Native: the Browser in the whole app: all presets in one list, favourites, colour tags with names and tabs of their
 // own, samples inside, what is kept for the next start. Pictures at retina size.
-//   fortuan_native_browser_test --out DIR [--engine]     (exit 0 = every check passed)
+//   fortuan_native_browser_test --out DIR [--theme ID] [--engine]     (exit 0 = every check passed)
+// --theme: the same checks and pictures in another theme (flat = the flat design language)
 // --engine (FN_ENGINE builds): only the listening part, with 421Thalamus: one click on a preset must give a sound.
 #include <chrono>
 #include <cmath>
@@ -36,6 +37,7 @@ using dev::BrowserDrawer;
 
 namespace {
 int gFails = 0, gChecks = 0;
+std::string gTheme;
 void check(bool ok, const std::string& what) {
   ++gChecks;
   std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
@@ -68,6 +70,7 @@ struct App {
   App(const std::string& o, const std::string& file, int width = 1500) : out(o), W(width) {
     host.dir = o + "/state";
     app = std::make_unique<AppCore>(host, 0, false);
+    if (!gTheme.empty()) app->frame().prefs.set("look.theme", frame::Json(gTheme));
     surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W * 2, H * 2, SkColorSpace::MakeSRGB()));
     settle(0.2);
     check(app->openSong(file), "the app opens the song");
@@ -553,6 +556,7 @@ int main(int argc, char** argv) {
   bool engine = false;
   for (int i = 1; i < argc; ++i) {
     if (std::string(argv[i]) == "--out" && i + 1 < argc) out = argv[++i];
+    else if (std::string(argv[i]) == "--theme" && i + 1 < argc) gTheme = argv[++i];
     else if (std::string(argv[i]) == "--engine") engine = true;
   }
   fs::remove_all(out + "/state");

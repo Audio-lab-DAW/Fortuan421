@@ -27,6 +27,11 @@ constexpr float kOverlap = 4;  // the tab runs this far under the clip's rounded
 constexpr float kShade = 12;   // the shadow of a tab reaches this far onto the next clip
 }  // namespace
 
+// the share of the clip's colour in its body, in a theme with an arrangement of its own (Settings > Look > Clip transparency)
+float ArrTimeline::clipFill(const Theme& th, bool dim, bool seld) {
+  return std::min(1.f, (dim ? 0.8f : std::min(1.f, th.lkClipA + (seld ? 0.15f : 0))) * clipTint);
+}
+
 SkColor ArrTimeline::clipBase(const Theme& th, const song::Track& t, const song::Clip& k) {
   if ((t.mute && !mixHidden()) || k.mute) return th.lk ? mix(th.lkLane, 0xff808080, 0.75f) : pageC(0xff5b5f66);
   return th.clipCol(t.color);
@@ -39,7 +44,7 @@ SkColor ArrTimeline::clipFace(SkCanvas* c, const Theme& th, const SkRect& r, con
   const SkColor base = clipBase(th, t, k);
   const SkRect top = SkRect::MakeLTRB(r.left(), r.top(), r.right(), std::min(r.bottom(), r.top() + kClipHead));
   if (th.lk) {  // a look of another DAW: a filled body, its title bar (none for some), white on the selected clip, the name in what reads on it
-    const SkColor body = mix(base, th.lkLane, dim ? 0.8f : std::min(1.f, th.lkClipA + (seld ? 0.15f : 0)) * (later ? 0.92f : 1.f));
+    const SkColor body = mix(base, th.lkLane, clipFill(th, dim, seld) * (later ? 0.92f : 1.f));
     c->drawRect(r, fillP(body));
     const SkColor head = seld ? mix(base, SK_ColorWHITE, 0.35f) : th.lkHead > 8 ? body : shade(base, th.lkHead);
     if (seld || (th.lkHead < 8 && !dim)) c->drawRect(top, fillP(head));

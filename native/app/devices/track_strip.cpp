@@ -1,5 +1,6 @@
 // Fortuan Native (task WLP stream 3): the devices dock's track strip (track_strip.h).
 #include "devices/track_strip.h"
+#include "core/ui/flat.h"
 
 #include <algorithm>
 #include <cmath>
@@ -51,15 +52,24 @@ void txt(SkCanvas* c, const Ctx& x, const std::string& s, float l, float cy, flo
 void numUnit(SkCanvas* c, const Ctx& x, const std::string& n, const std::string& u, float l, float r, float cy, float size,
              SkColor col, bool centre, bool bold = true) {
   auto pn = x.text.paragraph(n, size, col, 1000, bold);
-  auto pu = x.text.paragraph(u, size * 0.72f, kAmber, 1000, true);
+  auto pu = x.text.paragraph(u, x.th.flat ? std::max(9.f, size * 0.8f) : size * 0.72f, flatOr(&Theme::unit, kAmber), 1000, !x.th.flat);
   float wn = pn->getMaxIntrinsicWidth(), wu = u.empty() ? 0 : pu->getMaxIntrinsicWidth() + 3;
   float x0 = centre ? (l + r - wn - wu) / 2 : r - wn - wu;
   pn->paint(c, x0, cy - pn->getHeight() / 2);
   if (!u.empty()) pu->paint(c, x0 + wn + 3, cy - pu->getHeight() / 2 + 1);
 }
 void well(SkCanvas* c, const SkRect& r, float rad = 5) {
-  c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fill(pageC(kWell)));
-  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad), stroke(pageC(0x14ffffff), 1));
+  c->drawRRect(cornered(r, rad), fill(pageC(kWell)));
+  if (!flatLook()) c->drawRRect(cornered(r.makeInset(0.5f, 0.5f), rad), stroke(pageC(0x14ffffff), 1));
+}
+// the flat look's value slider: the well filled with the accent from `from` to `to` (shares of its width)
+void valueFill(SkCanvas* c, const Ctx& x, const SkRect& r, float from, float to) {
+  if (from > to) std::swap(from, to);
+  if (to - from < 0.004f) return;
+  c->save();
+  c->clipRRect(cornered(r, 3), true);
+  c->drawRect(SkRect::MakeLTRB(r.left() + r.width() * from, r.top(), r.left() + r.width() * to, r.bottom()), fill(withAlpha(x.th.accentFill, 0.72f)));
+  c->restore();
 }
 constexpr SkColor kRecLit = 0xffd8404a;  // record: the red of the track headers' record button
 void pill(Lit& lit, SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& label, bool on, bool hot, bool dim, SkColor onCol = 0) {
@@ -193,7 +203,7 @@ void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
   lit.ready();
   lit.halo(b);
   // name + dot
-  c->drawCircle(14, 19.5f, 4.5f, fill(live ? fColor : x.th.dis));
+  c->drawCircle(14, 19.5f, 4.5f, fill(live ? x.th.trackCol(fColor) : x.th.dis));
   txt(c, x, fName, 24, 19.5f, 13, hot(Name) ? pageC(SK_ColorWHITE) : pageC(0xffe6e8ee), true, 0, rect(Name).right() - 26);
   char buf[32];
   // Gain (trim)
@@ -208,26 +218,36 @@ void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
   }
   // fader: travel line in the track colour, ticks, the cap
   float fx = 20;
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(fx - 1.5f, kFaderTop, fx + 1.5f, kFaderBot), 1.5f, 1.5f),
-               fill(withAlpha(live ? fColor : x.th.dis, 0.85f)));
+  const float cy = kFaderBot - stripFaderPos(vol()) * (kFaderBot - kFaderTop);
+  if (x.th.flat) {  // a groove, the track's colour up to where the fader stands
+    c->drawRect(SkRect::MakeLTRB(fx - 2.5f, kFaderTop, fx + 2.5f, kFaderBot), fill(x.th.display));
+    c->drawRect(SkRect::MakeLTRB(fx - 1.5f, cy, fx + 1.5f, kFaderBot), fill(live ? x.th.trackCol(fColor) : x.th.dis));
+  } else {
+    c->drawRRect(cornered(SkRect::MakeLTRB(fx - 1.5f, kFaderTop, fx + 1.5f, kFaderBot), 1.5f), fill(withAlpha(live ? fColor : x.th.dis, 0.85f)));
+  }
   for (double db : {6.0, 0.0, -6.0, -12.0, -24.0, -48.0}) {
     float y = kFaderBot - stripFaderPos(std::pow(10, db / 20)) * (kFaderBot - kFaderTop);
     c->drawRect(SkRect::MakeXYWH(db == 0 ? fx - 8 : fx + 4, y, db == 0 ? 16 : 3, 1), fill(withAlpha(x.th.ink, db == 0 ? 0.55f : 0.3f)));
   }
   c->drawRect(SkRect::MakeLTRB(29, kFaderTop, 38, kFaderBot), fill(x.th.light ? x.th.display : pageC(kWell)));  // the meter's well
-  float cy = kFaderBot - stripFaderPos(vol()) * (kFaderBot - kFaderTop);
   SkRect cap = SkRect::MakeXYWH(fx - 9, cy - 5, 18, 10);
-  c->drawRRect(SkRRect::MakeRectXY(cap, 3, 3), fill(live ? mix(fColor, pageC(SK_ColorWHITE), 0.85f) : x.th.dis));
-  c->drawRRect(SkRRect::MakeRectXY(cap, 3, 3), stroke(withAlpha(SK_ColorBLACK, 0.5f), 1));
-  c->drawRect(SkRect::MakeXYWH(cap.left() + 3, cy - 1, cap.width() - 6, 2), fill(pageC(SK_ColorWHITE)));
+  if (x.th.flat) {
+    c->drawRRect(cornered(SkRect::MakeXYWH(fx - 9, cy - 2, 18, 4), 2), fill(live ? hot(Fader) ? SK_ColorWHITE : x.th.ink : x.th.dis));
+  } else {
+    c->drawRRect(cornered(cap, 3), fill(live ? mix(fColor, pageC(SK_ColorWHITE), 0.85f) : x.th.dis));
+    c->drawRRect(cornered(cap, 3), stroke(withAlpha(SK_ColorBLACK, 0.5f), 1));
+    c->drawRect(SkRect::MakeXYWH(cap.left() + 3, cy - 1, cap.width() - 6, 2), fill(pageC(SK_ColorWHITE)));
+  }
   if (!fMaster) {
   // Pan
   SkRect pn = rect(Pan);
   well(c, pn, 3);
-  txt(c, x, "Pan", pn.left() + 6, pn.centerY(), 12, x.th.lab);
-  float mid = pn.centerX() + 10;
-  c->drawRect(SkRect::MakeXYWH(mid - 1, pn.top() + 3, 2, pn.height() - 6), fill(withAlpha(x.th.ink, 0.6f)));
-  if (std::fabs(pan()) > 0.005) {
+  float mid = pn.centerX() + (x.th.flat ? 0 : 10);
+  if (x.th.flat) valueFill(c, x, pn, 0.5f, 0.5f + (float)pan() * 0.5f);
+  txt(c, x, "Pan", pn.left() + 6, pn.centerY(), 12, x.th.flat ? x.th.ink : x.th.lab);
+  if (x.th.flat) c->drawRect(SkRect::MakeXYWH(mid - 0.5f, pn.top(), 1, pn.height()), fill(x.th.mut));
+  else c->drawRect(SkRect::MakeXYWH(mid - 1, pn.top() + 3, 2, pn.height() - 6), fill(withAlpha(x.th.ink, 0.6f)));
+  if (!x.th.flat && std::fabs(pan()) > 0.005) {
     float half = (pn.right() - 6 - mid);
     float px = mid + (float)pan() * half;
     c->drawRect(SkRect::MakeLTRB(std::min(mid, px), pn.bottom() - 4, std::max(mid, px), pn.bottom() - 2), fill(x.th.accent));
@@ -242,14 +262,17 @@ void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
   well(c, wb, 2);
   lit.screen(wb, 2);
   float fw = (float)std::clamp(widthPct() / 200.0, 0.0, 1.0) * (wb.width() - 2);
-  c->drawRect(SkRect::MakeXYWH(wb.left() + 1, wb.top() + 1, fw, wb.height() - 2), fill(withAlpha(x.th.accent, 0.22f)));
-  for (int i = 1; i < 4; ++i) c->drawRect(SkRect::MakeXYWH(wb.left() + wb.width() * i / 4, wb.top() + 2, 1.5f, wb.height() - 4), fill(withAlpha(x.th.ink, 0.45f)));
+  if (x.th.flat) valueFill(c, x, wb, 0, (float)std::clamp(widthPct() / 200.0, 0.0, 1.0));
+  else c->drawRect(SkRect::MakeXYWH(wb.left() + 1, wb.top() + 1, fw, wb.height() - 2), fill(withAlpha(x.th.accent, 0.22f)));
+  if (x.th.flat) c->drawRect(SkRect::MakeXYWH(wb.centerX() - 0.5f, wb.top(), 1, wb.height()), fill(withAlpha(x.th.ink, 0.45f)));  // 100 %
+  else for (int i = 1; i < 4; ++i) c->drawRect(SkRect::MakeXYWH(wb.left() + wb.width() * i / 4, wb.top() + 2, 1.5f, wb.height() - 4), fill(withAlpha(x.th.ink, 0.45f)));
   }
   // volume read-out
   SkRect ro = rect(Readout);
   well(c, ro, 5);
   lit.screen(ro, 5);
   double v = vol();
+  if (x.th.flat) valueFill(c, x, ro, 0, stripFaderPos(v));
   std::string dbs = v < 0.001 ? "-inf" : (std::snprintf(buf, sizeof buf, "%.1f", std::fabs(20 * std::log10(v)) < 0.05 ? 0.0 : 20 * std::log10(v)), buf);
   numUnit(c, x, dbs, "dB", ro.left(), ro.right(), ro.centerY(), 14, pageC(0xffeef0f4), true);
   if (!fMaster) {
@@ -272,7 +295,7 @@ void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
   pill(lit, c, x, rect(FxOn), fHasFx ? (fFxOn ? "FX on" : "FX off") : "FX on", false, hot(FxOn), !live || !fHasFx);
   // A / B: two versions of this track's devices
   SkRect ab = SkRect::MakeLTRB(rect(A).left() - 1, rect(A).top() - 1, rect(AtoB).right() + 1, rect(A).bottom() + 1);
-  c->drawRRect(SkRRect::MakeRectXY(ab, 8, 8), fill(0xff15161b));
+  c->drawRRect(cornered(ab, 8), fill(wellGround(0xff15161b)));
   lit.halo(ab);
   pill(lit, c, x, rect(A), "A", live && !fB, hot(A), !live);
   pill(lit, c, x, rect(B), "B", live && fB, hot(B), !live);

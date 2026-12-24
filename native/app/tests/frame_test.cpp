@@ -162,6 +162,15 @@ void testJsonAndStores() {
     r.load();
     check(r.number("look.zoom") == 1.0, "Prefs: a value of the wrong kind is ignored");
   }
+  {  // the theme someone had picked before it became the default, and another one
+    for (const char* id : {"flat", "orbit"}) {
+      std::ofstream(d + "/settings.json") << "{\"version\":1,\"values\":{\"look.theme\":\"" << id << "\"}}";
+      Prefs r(d);
+      defineSettings(r);
+      r.load();
+      check(r.text("look.theme") == id && r.isDefault("look.theme") == (std::string(id) == ui::Theme::kDefault), std::string("Prefs: a saved theme stays, ") + id);
+    }
+  }
   // schema sanity
   std::set<std::string> ids;
   bool unique = true;
@@ -326,6 +335,7 @@ void testPerf(const std::string& out) {
   {
     Rig b(rd, out);
     check(b.fr().safeMode(), "Restart in safe mode: the next run is in safe mode");
+    check(b.win().theme().id == ui::Theme::kDefault, "safe mode wears the default theme");
     int again = 0;
     b.fr().relaunch = [&] { ++again; return true; };
     b.fr().shutdown();
@@ -334,6 +344,7 @@ void testPerf(const std::string& out) {
   {
     Rig c(rd, out);
     check(!c.fr().safeMode(), "the run after safe mode starts normally");
+    check(c.win().theme().id == "flat", "without a theme of the user's own the app starts in Fortuan flat");
     c.fr().shutdown();
   }
 }

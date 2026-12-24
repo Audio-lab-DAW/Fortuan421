@@ -155,9 +155,9 @@ class PicMenu : public View {
     p.setAntiAlias(true);
     p.setColor(SkColorSetARGB(70, 0, 0, 0));
     c->drawRRect(SkRRect::MakeRectXY(r.makeOffset(0, 3).makeOutset(1, 1), q + 1, q + 1), p);
-    p.setColor(mix(t.panel2, t.glass, 0.5f));
+    p.setColor(winBody(mix(t.panel2, t.glass, 0.5f)));
     c->drawRRect(SkRRect::MakeRectXY(r, q, q), p);
-    p.setColor(withAlpha(t.ink, 0.16f));
+    p.setColor(winEdge(withAlpha(t.ink, 0.16f)));
     p.setStyle(SkPaint::kStroke_Style);
     c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), q, q), p);
   }

@@ -114,6 +114,7 @@ bool Prefs::load() {
     for (auto& kv : v->o) {
       auto d = fDefs.find(kv.first);
       if (d != fDefs.end() && d->second.type != kv.second.type) continue;  // a value of the wrong kind is ignored
+      if (d != fDefs.end() && same(d->second, kv.second)) continue;  // it became the default since: no change any more
       fVals[kv.first] = kv.second;
     }
   fDirty = false;

@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "core/text.h"
+#include "core/ui/flat.h"
 #include "core/ui/theme.h"
 #include "devices/inst_pics.h"
 #include "include/core/SkCanvas.h"
@@ -21,6 +22,10 @@
 #include "modules/skparagraph/include/Paragraph.h"
 
 namespace fn::dev::pic {
+using ui::cornered;
+using ui::flatCorner;
+using ui::flatPage;
+using ui::wellGround;
 using ui::withAlpha;
 
 inline double clampd(double v, double a, double b) { return std::min(b, std::max(a, v)); }

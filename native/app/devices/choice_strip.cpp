@@ -1,5 +1,6 @@
 // Fortuan Native: ChoiceStrip (choice_strip.h).
 #include "devices/choice_strip.h"
+#include "core/ui/flat.h"
 
 #include <algorithm>
 #include <cmath>
@@ -14,6 +15,7 @@
 #include "modules/skparagraph/include/Paragraph.h"
 
 namespace fn::dev {
+using ui::cornered;
 using ui::withAlpha;
 
 namespace {
@@ -112,17 +114,17 @@ void ChoiceStrip::paint(SkCanvas* c, const ui::Ctx& x) {
   SkPaint f;
   f.setAntiAlias(true);
   f.setColor(wellC);
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(0, title(), w, kH), 2, 2), f);
+  c->drawRRect(cornered(SkRect::MakeXYWH(0, title(), w, kH), 2), f);
   const SkColor col = fColor ? fColor : x.th.accent;
   for (int i = 0; i < (int)fOpts.size(); ++i) {
     const SkRect r = cell(i);
     const bool on = fOpts[(size_t)i].first == fValue, hot = i == fHot && hovered();
     if (on) {
       f.setColor(ui::mix(col, wellC, hot ? 0.5f : 0.42f));
-      c->drawRRect(SkRRect::MakeRectXY(r, 1.5f, 1.5f), f);
+      c->drawRRect(cornered(r, 1.5f), f);
     } else if (hot) {
       f.setColor(withAlpha(x.th.ink, 0.07f));
-      c->drawRRect(SkRRect::MakeRectXY(r, 1.5f, 1.5f), f);
+      c->drawRRect(cornered(r, 1.5f), f);
     }
     const SkColor ink = on || hot ? x.th.ink : x.th.lab;
     if (fWaves) {

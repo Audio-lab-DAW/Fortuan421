@@ -23,8 +23,8 @@ class LevelBar : public View {
   LevelBar() { height(5).grow(); }
   void set(float v) { v = std::clamp(v, 0.f, 1.f); if (std::fabs(v - fV) * bounds().width() >= 0.5f) { fV = v; invalidate(); } }
   void paint(SkCanvas* c, const Ctx& x) override {
-    c->drawRoundRect(bounds(), 2.5f, 2.5f, fillP(0x18ffffff));
-    if (fV > 0) c->drawRoundRect(SkRect::MakeWH(bounds().width() * fV, bounds().height()), 2.5f, 2.5f, fillP(kGreen));
+    c->drawRoundRect(bounds(), markCorner(2.5f), markCorner(2.5f), fillP(0x18ffffff));
+    if (fV > 0) c->drawRoundRect(SkRect::MakeWH(bounds().width() * fV, bounds().height()), markCorner(2.5f), markCorner(2.5f), fillP(kGreen));
   }
 
  private:
@@ -37,7 +37,7 @@ class SingView : public View {
   explicit SingView(const pr::Sing* s) : fS(s) { height(84); clips = true; tip = "What the microphone hears: the line is the pitch, the lighter rows are the notes of the key"; }
   void paint(SkCanvas* c, const Ctx& x) override {
     const float w = bounds().width(), h = bounds().height();
-    c->drawRoundRect(bounds(), 5, 5, fillP(x.th.display));
+    c->drawRoundRect(bounds(), ctlCorner(5), ctlCorner(5), fillP(x.th.display));
     int lo = 45, hi = 84;
     double last = 60, mn = 1e9, mx = -1e9;
     for (const auto& f : fS->trace) if (f.m > 0) { mn = std::min(mn, f.m); mx = std::max(mx, f.m); last = f.m; }

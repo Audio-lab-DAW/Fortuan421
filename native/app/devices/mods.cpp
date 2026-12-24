@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 9): the Modulators tab (mods.h).
 #include "devices/mods.h"
+#include "core/ui/flat.h"
 
 #include <algorithm>
 #include <chrono>
@@ -171,7 +172,7 @@ void ModPicture::paint(SkCanvas* c, const Ctx& x) {
   SkPaint p;
   p.setAntiAlias(true);
   p.setColor(x.th.display);
-  c->drawRRect(SkRRect::MakeRectXY(b, 6, 6), p);
+  c->drawRRect(cornered(b, 6), p);
   if (mod.isNull()) return;
   const ModType& T = typeOf(mod.get("type").str());
   SkRect r = b.makeInset(8, 10);

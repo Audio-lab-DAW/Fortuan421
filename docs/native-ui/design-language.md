@@ -4,11 +4,10 @@ One look for the whole app: flat, uniform, less busy, easier to look at. Ilja as
 ("it looks a lot like a mobile app"). This page is the reference for everyone who draws something in `native/app/`.
 The review page with the live picture and the dials is linked from project memory `design-language.md`.
 
-State: the language ships as a theme of its own, **Fortuan flat** (`themes/flat.tokens.json`, id `flat`, Settings >
-Look > Theme). Orbit night stays the default and its colours are not changed, so nothing moves for anyone until the
-theme is picked. The one part that already applies to every theme is the light: no glow, only edges (rule 7). The
-app's parts take the look one after another (the list at the end); a part that has not been done yet looks in Fortuan
-flat as it does in any other dark theme.
+State: the language is a theme, **Fortuan flat** (`themes/flat.tokens.json`, id `flat`), and since 24 December 2026 the
+theme the app starts in (Ilja's choice; `Theme::kDefault`). Whoever picked another theme keeps it. Orbit night stays in
+Settings > Look > Theme with its colours unchanged. The light (no glow, only edges, rule 7), the tick boxes, the numbers
+and the labels are the same in every theme. The app's parts take the look one after another (the list at the end).
 
 ## The rules
 
@@ -90,7 +89,7 @@ GS2 IC2 LB1 NU1 DN3):
 | What | His pick | In the app |
 | --- | --- | --- |
 | Panels | float, drawn flat | built in the flat theme (step 2, "The main window" below) |
-| Corners | sharp: marks 1, controls 2, menus 3, windows 4 | `radius` 1, `radiusL` 3, `radiusW` 4 in the flat theme; windows that draw a corner of their own with step 4 |
+| Corners | sharp: marks 1, controls 2, menus 3, windows 4 | `radius` 1, `radiusL` 3, `radiusW` 4 in the flat theme; every window, menu and card through the helpers of step 4 |
 | Greys | medium, neutral | the flat theme |
 | Accent | the blue of Orbit night | the flat theme |
 | Track colours | vivid, as now | the flat theme keeps the song's colours (`lkBandL` 0) |
@@ -184,7 +183,7 @@ Only a theme with `flat` (key `lkFlat`) does what follows; Orbit night and the o
   made with `kWindowCorner` follows it by itself. The pill stays round: it is the one round shape of the language. This
   sets "a window's corner follows the pill" aside in the flat theme only.
 - Not part of step 2: the parts on the transport bar, the inside of a device (its picture, its parameter card, dials
-  and sliders: step 5), windows that draw their own body with a corner of 10 or 12 (step 4), the Mixer and the note
+  and sliders: step 5), windows that draw their own body (step 4, below), the Mixer and the note
   editors (step 6).
 
 ## Tick boxes, values, numbers and labels (step 3, every theme)
@@ -212,6 +211,42 @@ Only a theme with `flat` (key `lkFlat`) does what follows; Orbit night and the o
 - **The Mixer**: the same, see "The flat look" in mixer.md.
 - Not part of it: the Push's display, the widget gallery.
 
+## Windows, menus, dialogs and notices (step 4, the flat theme)
+
+- **One corner scale in code.** `markCorner(own)`, `ctlCorner(own)`, `cardCorner(own)` and `winCorner(own)`
+  (core/ui/theme.h) give 1, 2, 3 and 4 in the flat theme and `own` in every other one. A rounded box in a window goes
+  through one of them; a round thing (a dial, a dot, the window pill) does not.
+- **One ground, one accent.** `winBody` and `winEdge` are a window's fill and its one-pixel line, `wellBody` something
+  sunk in (a picture, a graph, a field), `faceBody` a control's face or the row under the pointer, `accentBody` a chosen
+  thing and `accentInk` a line or a writing in the accent. Each takes the colour the other themes keep.
+- **Buttons.** `ui::flatFace` is one even colour, `strip` or `accentFill` when on, with no rim and no run of colour.
+  `LitButton` uses the same face in its lamp's colour, with writing that reads on it (`inkOn`).
+- **Windows.** A window's Box is the panel grey with one line and the corner 4, and so is a list that
+  floats without a pill (the commands, the notices). A group inside a window is an outline on the same grey, so the
+  buttons in it stand out. The windows that paint their own body (Time Machine, Loudness, the
+  Visualizer, the Push, the assistant, the
+  guided tour) do the same. The pill above a window has a button's grey.
+- **Menus.** A button's grey, one line, corner 3; the row under the pointer is solid accent, set in 4 points. An
+  entry that switches something is a tick box. Swatches, small buttons and key names have a mark's or a control's corner.
+- **Dialogs, notices, tips** follow by themselves: they are made of the same Box and the same buttons.
+- **The assistant's chat.** What the person said is accent, answers a button's grey, what a tool did a well, an error
+  the record red mixed into the panel.
+- **The Push's focus frame** is one accent line without the wider glow behind it.
+- Colours that carry a meaning stay: the Time Machine's lanes, a part's role in a chord, early and late notes, the
+  loudness targets, the pictures in Settings.
+
+## The Browser (step 4, the flat theme)
+
+- **`ui::FaceButton`** (core/ui/face_button.h) is a button that says what kind of control it is, and draws that kind in
+  the flat theme; in every other theme it is the plain button. `Tab`: no face, a 2-point accent line under the open one.
+  `Choice` inside a `ChoiceBox`: one of a few, solid accent in a sunk row. `Tick`: a tick box. `Drop`: a face with an
+  arrow, opens a menu. `Main`: the one thing to do, solid accent. `Key`: an ordinary button.
+- **Lists.** `drawBrowseRow` is a chosen row (accent tint, one accent line), `drawBrowsePlace` a chosen place in a side
+  list (solid accent). The Files and the Samples tab use the same two.
+- **Colour tags** are boxes with one line in their own colour, filled while open; Favourites and a tag show their colour
+  as the line under the tabs.
+- More in devices.md, "Browser drawer". The tests run in both looks: `--theme flat` and `--theme orbit`.
+
 ## Order of the roll-out
 
 1. The base: the theme's greys, text, accent, corners and clip title bar, thin group outlines, a band for track
@@ -219,8 +254,21 @@ Only a theme with `flat` (key `lkFlat`) does what follows; Orbit night and the o
 2. The main window: headers, devices, bar, groups. (built for the flat theme: solid panes, cards, top bar, no grain,
    window corners)
 3. Controls and Settings: tick boxes, choices, value bars, numbers and labels. (built, every theme)
-4. Windows and menus.
-5. Devices and instruments.
+4. Windows and menus: built ("Windows, menus, dialogs and notices" above); the Browser: built ("The Browser" above).
+5. Devices and instruments. (built in the flat theme: the picture is one well from the side strip to the controls, no card
+   inside the card, corners of the scale, neutral greys in the pictures; the same for the analyser)
 6. Mixer and note editors, with the threads that redesign them. (note editors built, every theme; the Mixer's
    Console and Focus views, compare bar and menus built, its corners and greys in the flat theme)
 7. The clean-up: literal colours into the theme, and a check in the build that refuses new ones.
+   (`tools/native-app/check_colours.py`, run by native-ui.yml once every flat part is in: `colours.txt` holds how many literal colours each file still
+   has, a file may only go down; after a clean-up run it with `--write`)
+
+## Code that draws its own shapes
+
+`core/ui/theme.h` and `core/ui/flat.h` hold what such code asks for. Every other theme gets back the value the caller names.
+
+- `cornered(rect, own)`: the rounded box with the flat scale's corner; windows take `winCorner(own)`.
+- `winBody`, `winEdge`, `cardBody`, `cardEdge`: a window's or a card's ground and line.
+- `wellGround(own)`: what a picture, a scale or a value stands on. `boxEdge(own)`: the thin line around a box.
+- `flatPage(grey)`: a literal grey as the flat theme's own step of grey. `flatOr(&Theme::token, own)`: any other token.
+- `flatRun(a, b)`: the one colour where other themes run from one into another.

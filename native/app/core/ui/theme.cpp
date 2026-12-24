@@ -75,6 +75,7 @@ static float luma(SkColor c) {
   return 0.2126f * l(SkColorGetR(c)) + 0.7152f * l(SkColorGetG(c)) + 0.0722f * l(SkColorGetB(c));
 }
 static float contrast(SkColor a, SkColor b) { const float x = luma(a), y = luma(b); return (std::max(x, y) + 0.05f) / (std::min(x, y) + 0.05f); }
+SkColor inkOn(SkColor face) { return contrast(SK_ColorWHITE, face) >= 3 ? SK_ColorWHITE : 0xff0b0c0f; }
 
 // "name": {"$type": "color", "$value": "#RRGGBB"} pairs and the few strings of $extensions.audiolab we need
 static std::map<std::string, std::string> scan(const char* s, size_t n) {
@@ -234,6 +235,13 @@ Theme Theme::load(const std::string& want) {
     t.lkPlay = hex(m, "lkPlay", t.ink);
     t.lkGrid = hex(m, "lkGrid", SK_ColorWHITE);
     t.lkMix = hex(m, "lkMix", 0xff808080);
+    if (!pageShade.plain()) {  // Settings > Look > Background: the lanes as in Orbit night, the ruler as far as its numbers stay readable
+      for (SkColor* s : {&t.lkPage, &t.lkLane, &t.lkSel, &t.lkSep}) *s = shaded(*s);
+      const float want = std::min(4.5f, contrast(t.lkRulerTxt, t.lkRuler));
+      float k = 1;
+      while (k > 0.01f && contrast(t.lkRulerTxt, shaded(t.lkRuler, k)) < want - 0.01f) k /= 2;
+      if (k > 0.01f) for (SkColor* s : {&t.lkRuler, &t.lkRulerLine}) *s = shaded(*s, k);
+    }
     t.lkGridK = num("lkGridK", 1);
     t.lkMixA = num("lkMixA", 0);
     t.lkClipA = num("lkClipA", 1);
@@ -243,6 +251,12 @@ Theme Theme::load(const std::string& want) {
     t.lkBandL = num("lkBandL", 0);
     t.lkBandC = num("lkBandC", 0);
     t.flat = num("lkFlat", 0) > 0;
+    if (t.flat) {  // the design language: a control's face is one grey, switched on it is the accent and nothing else
+      t.btnTop = t.btnBot = t.strip;
+      t.btnTopHi = t.btnBotHi = mix(t.strip, SK_ColorWHITE, 0.93f);
+      t.btnInk = t.ink;
+      t.onTop = t.onBot = t.accentFill;
+    }
     t.lkFader = (int)num("lkFader", 0);
     if (num("lkSharp", 0) > 0) { t.radius = 0; t.radiusL = 2; }
     if (num("lkCorner", -1) >= 0) { t.radius = num("lkCorner", t.radius); t.radiusL = num("lkCornerL", t.radiusL); }  // the corner scale of the design language
