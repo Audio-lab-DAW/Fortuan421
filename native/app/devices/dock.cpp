@@ -1481,7 +1481,7 @@ class BrowserWindow : public View {
     p.setAntiAlias(true);
     p.setStroke(true);
     p.setStrokeWidth(1);
-    p.setColor(withAlpha(x.th.ink, 0.16f));
+    p.setColor(winEdge(withAlpha(x.th.ink, 0.16f)));
     c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(.5f, .5f), windowCorner(), windowCorner()), p);
     p.setColor(withAlpha(x.th.ink, 0.4f));
     const SkRect s = sizer();

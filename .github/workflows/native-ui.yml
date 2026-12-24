@@ -289,11 +289,13 @@ jobs:
           set -o pipefail
           build/fortuan_native_browser_test --out nui-out/browser | tee browser.txt
           build/fortuan_native_browser_test --out nui-out/browser-engine --engine | tee -a browser.txt
+          build/fortuan_native_browser_test --out nui-out/browser-flat --theme flat | tee -a browser.txt
           { echo "### Linux Browser"; echo; echo '```'; grep -v '^ok' browser.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: The Browser's Files tab (folders, sounds onto tracks, tracks out of another song)
         run: |
           set -o pipefail
           build/fortuan_native_places_test --out nui-out/places | tee places.txt
+          build/fortuan_native_places_test --out nui-out/places-flat --theme flat | tee -a places.txt
           { echo "### Linux Files tab"; echo; echo '```'; grep -v '^ok' places.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Similar sounds (swap a pad, a kit, a preset, a sample or a clip for one that sounds alike)
         run: |

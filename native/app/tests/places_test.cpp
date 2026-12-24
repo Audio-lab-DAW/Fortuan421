@@ -32,6 +32,7 @@ using places::FilesPage;
 
 namespace {
 int gFails = 0, gChecks = 0;
+std::string gTheme;
 void check(bool ok, const std::string& what) {
   ++gChecks;
   std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
@@ -66,6 +67,7 @@ struct App {
   App(const std::string& o, const std::string& file) : out(o) {
     host.dir = o + "/state";
     app = std::make_unique<AppCore>(host, 0, false);
+    if (!gTheme.empty()) app->frame().prefs.set("look.theme", frame::Json(gTheme));
     surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W * 2, H * 2, SkColorSpace::MakeSRGB()));
     settle(0.2);
     check(app->openSong(file), "the app opens the song");
@@ -437,7 +439,10 @@ void whole(const std::string& out) {
 int main(int argc, char** argv) {
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   std::string out = "places-out";
-  for (int i = 1; i < argc; ++i) if (std::string(argv[i]) == "--out" && i + 1 < argc) out = argv[++i];
+  for (int i = 1; i < argc; ++i) {
+    if (std::string(argv[i]) == "--out" && i + 1 < argc) out = argv[++i];
+    else if (std::string(argv[i]) == "--theme" && i + 1 < argc) gTheme = argv[++i];  // the same checks and pictures in another theme
+  }
   fs::remove_all(out + "/state");
   fs::create_directories(out + "/state");
   whole(out);

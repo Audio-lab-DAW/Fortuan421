@@ -197,7 +197,7 @@ class BrowserDrawer : public ui::View {
   std::vector<BrowseItem> fAll;          // every preset, made once per plug-in list
   uint64_t fAllV = 0;
   std::string fDevOn, fGroupOn;          // Presets: the filters
-  View *fPage = nullptr, *fFacets = nullptr, *fMarkRow = nullptr, *fTools = nullptr, *fLine = nullptr;
+  View *fPage = nullptr, *fFacets = nullptr, *fMarkRow = nullptr, *fTools = nullptr, *fLine = nullptr, *fKinds = nullptr;
   ui::ScrollView *fListScroll = nullptr, *fDevScroll = nullptr, *fGroupScroll = nullptr;
   BrowseList* fList = nullptr;
   FacetList *fByDev = nullptr, *fByGroup = nullptr;
