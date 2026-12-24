@@ -1615,6 +1615,7 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
     for (const char* k : {".wav", ".wave", ".flac", ".aif", ".aiff", ".mp3", ".m4a", ".ogg"}) if (x == k) return true;
     return false;
   };
+  if (fDevices && !paths.empty() && sound(paths[0]) && fDevices->castDrop(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()), paths[0])) return;  // Ballistic's picture: a cast
   for (const std::string& p : paths)
     if (!sound(p) && openSong(p)) { fFrame->session.project = p; fFrame->session.addRecent(p); return; }
   if (!paths.empty() && !fArr->hidden() && fArr->takesReference(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()))) {  // the Master row, the Map, the Mixer

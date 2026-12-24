@@ -313,10 +313,11 @@ jobs:
           build/fortuan_native_grid_test --out nui-out/grid | tee grid.txt || r=1
           build/fortuan_native_inst_windows_test --out nui-out/inst-windows | tee inst-windows.txt || r=1
           build/fortuan_native_cast_test --out nui-out/casts | tee casts.txt || r=1  # Ballistic's casts
+          build/fortuan_native_cast_app_test --out nui-out/casts-app | tee casts-app.txt || r=1  # and in the whole app
           build/fortuan_native_train_test --out nui-out/train | tee train.txt || r=1  # Cortex's Train page
           for k in 0 1 2; do build/fortuan_native_inst_moves_test --out nui-out/inst-moves-$k --part $k/3 > inst-moves-$k.txt & p[$k]=$!; done
           for k in 0 1 2; do wait ${p[$k]} || r=1; cat inst-moves-$k.txt; done
-          { echo "### Linux instrument pictures and presets"; echo; echo '```'; cat inst-pics-?.txt grid.txt inst-windows.txt casts.txt train.txt inst-moves-?.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### Linux instrument pictures and presets"; echo; echo '```'; cat inst-pics-?.txt grid.txt inst-windows.txt casts.txt casts-app.txt train.txt inst-moves-?.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit $r
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()

@@ -5,6 +5,7 @@
 
 #include "core/text.h"
 #include "core/ui/widgets.h"
+#include "devices/choice_strip.h"
 #include "devices/panel.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkRRect.h"
@@ -151,8 +152,8 @@ void PicControls::build() {
   const auto pic = onPictureKeys();
   std::string made = fOnPic ? "p" : "h";
   for (auto& k : pic) made += "," + k;
-  for (auto& [k, d] : fP->fDials) made += ";" + k;
-  for (auto& [k, sl] : fP->fSliders) made += ";" + k;
+  for (auto& [k, d] : fP->fDials) if (!fP->parted(d)) made += ";" + k;
+  for (auto& [k, sl] : fP->fSliders) if (!fP->parted(sl)) made += ";" + k;
   if (fBuilt && made == fMade) return;
   fMade = made;
   fBuilt = true;
@@ -174,12 +175,12 @@ void PicControls::build() {
   if (fP->presetCount()) for (auto* k : {"prev", "preset", "next"}) add(k, "", false);
   if (fOnPic) add("more", "More", false);
   for (auto& [k, d] : fP->fDials)
-    if (std::find(pic.begin(), pic.end(), k) == pic.end()) add(k, name(k), true);
+    if (std::find(pic.begin(), pic.end(), k) == pic.end() && !fP->parted(d)) add(k, name(k), true);
   // a parameter the layout shows as a one-line slider, and a choice it shows side by side, are controls like the others
   for (auto& [k, sl] : fP->fSliders)
-    if (std::find(pic.begin(), pic.end(), k) == pic.end()) add(k, name(k), true);
-  for (auto& [k, b] : fP->fChoices) add("c:" + k, fP->def().choice(k)->label, true);
-  for (auto& [k, st] : fP->fStrips) add("c:" + k, fP->def().choice(k)->label, true);
+    if (std::find(pic.begin(), pic.end(), k) == pic.end() && !fP->parted(sl)) add(k, name(k), true);
+  for (auto& [k, b] : fP->fChoices) if (!fP->parted(b)) add("c:" + k, fP->def().choice(k)->label, true);
+  for (auto& [k, st] : fP->fStrips) if (!fP->parted(st)) add("c:" + k, fP->def().choice(k)->label, true);
   if (fP->fKeyBtn) add("key", "Sidechain", true);
   if (fP->fGain) add("og", "Gain", true);
   add("page", "", true);
@@ -222,6 +223,9 @@ void PicControls::read(Chip& c) {
     if (ch->check) {
       c.lit = v == "1" || v == "true";
       c.value = c.lit ? "On" : "Off";
+    } else if (fP->castChoice(k)) {
+      c.value = fP->castName(k);
+      if (c.value.empty()) c.value = "Table";
     } else {
       c.value = v;
       for (auto& [o, l] : ch->opts) if (o == v) c.value = l;
@@ -247,6 +251,7 @@ std::string PicControls::line() {
   float w = 0;
   int rows = 1, n = 0;
   for (auto& [k, d] : fP->fDials) {
+    if (fP->parted(d)) continue;
     if (n++ >= 8) break;
     const ParamDef* q = k.rfind("band.", 0) == 0 ? &eqBandParam(k) : fP->def().param(k);
     if (!q) continue;
@@ -477,6 +482,7 @@ void PicControls::run(Chip& c, SkPoint win) {
     p->emit("c:" + ch->k);
   };
   if (ch->check) { set(c.lit ? "0" : "1"); return; }
+  if (p->castChoice(ch->k)) { p->castMenu(ch, win); return; }
   std::vector<ui::MenuItem> items;
   for (auto& [v, l] : ch->opts) {
     ui::MenuItem m{l, [set, v = v] { set(v); }};

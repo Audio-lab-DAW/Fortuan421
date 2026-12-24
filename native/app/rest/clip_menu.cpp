@@ -20,6 +20,7 @@
 #include "pianoroll/piano_roll.h"
 #include "rest/analysis.h"
 #include "rest/audio_notes.h"
+#include "rest/casts.h"
 #include "rest/rest.h"
 #include "rest/rest_util.h"
 #include "samples/install.h"
@@ -591,6 +592,43 @@ struct Menu {
   }
   MenuItem& sub(const std::string& label, Menu kids) { MenuItem m; m.label = label; m.kids = std::move(kids.items); items.push_back(std::move(m)); return items.back(); }
 };
+// the clip's sound as a cast (casts.h): on an oscillator of one of the song's Ballistic tracks, or on a new track
+void castTo(AppCore& app, const std::string& id, const std::string& track, int osc) {
+  song::Song* S = songOf(app);
+  const song::Clip* c = clipOf(S, id);
+  auto b = c ? sound(app, c->buf) : nullptr;
+  if (!b) return;
+  CastSource s;
+  s.name = c->name;
+  const double from = std::max(0.0, c->off * 60 / S->bpm), len = std::min(dev::cast::kLongest, S->tempo.span(c->start, c->start + c->len)), all = b->frames() / b->sr;
+  if (from < .001 && len >= all - .001) s.audio = c->buf;  // the whole recording: it is in the song already
+  else {
+    const clipfx::Buf u = b->slice((size_t)(from * b->sr), (size_t)(std::min(len, std::max(.01, all - from)) * b->sr));
+    s.pcm.sr = u.sr;
+    s.pcm.L = u.ch[0];
+    if (u.channels() > 1) s.pcm.R = u.ch[1];
+  }
+  if (track.empty()) castOnNewTrack(app, std::move(s));
+  else castFromSound(app, track, osc, std::move(s));
+}
+
+void castEntry(AppCore& app, const std::string& id, Menu& m) {
+  AppCore* ap = &app;
+  const std::string word = dev::cast::kShownName;
+  const char* tip = "Ballistic plays this sound over the keys, with its own pitch and level curves";
+  Menu kids;
+  song::Song* S = songOf(app);
+  for (size_t i = 0; S && i < S->tracks.size(); ++i) {
+    if (S->trackValue((int)i).get("inst").get("preset").str() != "venom") continue;
+    for (int osc = 0; osc < 2; ++osc)
+      kids.add(S->tracks[i].name + (osc ? ", oscillator B" : ", oscillator A"), [ap, id, t = S->tracks[i].id, osc] { castTo(*ap, id, t, osc); }, tip);
+  }
+  std::string low = word;
+  if (!low.empty()) low[0] = (char)std::tolower((unsigned char)low[0]);
+  if (kids.items.empty()) { m.add("To a Ballistic " + low, [ap, id] { castTo(*ap, id, "", 0); }, tip); return; }
+  kids.add("On a new track", [ap, id] { castTo(*ap, id, "", 0); }, tip);
+  m.sub("To a Ballistic " + low, std::move(kids)).tip = tip;
+}
 MenuItem chip(const std::string& l, bool on, std::function<void()> f) { MenuItem m; m.label = l; m.check = true; m.checked = on; m.run = std::move(f); return m; }
 
 // what other parts put into the menu: an entry goes to its old place by its label, the rest follows the old entries
@@ -881,6 +919,7 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
     k.items = sf->clipItems(sel.empty() ? std::vector<std::string>{id} : sel);
     if (!k.items.empty()) m.sub("Swap for a similar sample", k).tip = "Puts a sample of your folders that sounds like this clip in its place; Previous and Back to the first sound bring the old one back";
   }
+  if (audioClip && !audioClip->midi) castEntry(*ap, id, m);
   m.add("Paste as audio", [ap] { pasteAsAudio(*ap); }, "The copied clips as they sound, with their track's instrument and effects", "⇧⌘V").disabled = A->clipboard().empty();
   return m.items;
 }

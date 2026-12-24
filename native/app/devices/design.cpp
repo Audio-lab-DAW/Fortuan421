@@ -318,6 +318,18 @@ const Line kLines[] = {
      " || Texture > Dust: dust* dsz / trn | Hits: clk png std"
      " || Targets > Left and right: c:tx / ax | Up and down: c:ty / ay | Distance: c:td / ad | Speed: c:ts / as | Mass: c:tm / am"
      " || Output > Filter: c:ft / cut* q | Pitch: c:snap / c:kf c:pn | Each one: gpan ggn"},
+    // ---- Ballistic: a table or a cast (a recorded sound) on each oscillator, then the tabs its picture follows
+    {"venom", true,
+     "A> Source: c:acn | & {acn} Curves: acp= / acl= | {!acn} Table: c:aw c:tables / ap! | {acn} Attack: c:aca / c:ack c:acr / acv= | {acn} Body: c:acm c:aci / acs! ap* | {acn} Loop: c:aco / acb= / ace= / acj= / acz= | Oscillator: c:awm / al* awa fma / c:arn | Stack: aun aud abl | & Tune: aoc ase afi aph"
+     " || B> Source: c:bcn | & {bcn} Curves: bcp= / bcl= | {!bcn} Table: c:bw / bp! | {bcn} Attack: c:bca / c:bck c:bcr / bcv= | {bcn} Body: c:bcm c:bci / bcs! bp* | {bcn} Loop: c:bco / bcb= / bce= / bcj= / bcz= | Oscillator: c:bwm / bl* bwa fmb / c:brn | Stack: bun bud bbl | & Tune: boc bse bfi bph"
+     " || Mix> Sub: c:sw / sl* soc | Noise: c:nt / nl* | Voice: c:mono / vol! gl maxv | Through the filter: c:fa c:fb / c:fs c:fn"
+     " || Filter> Filter: c:fo c:ft / fc! fr* fd | Movement: fe* fk"
+     " || Env> Env 1 (level) over Env 2 (filter): a1* d1* s1* r1* / a2* d2* s2* r2* | Env 3 over Env 4: a3* d3* s3* r3* / a4* d4* s4* r4*"
+     " || LFO> LFO 1: c:l1s c:l1m / c:l1y c:l1i / l1r* l1p l1f l1sm | LFO 2: c:l2s c:l2m / c:l2y c:l2i / l2r* l2p l2f l2sm"
+     " || Plan> Flight plan: c:mgl c:mgy c:mgi / mgt! mgs"
+     " || Matrix> Macros: m1* m2* m3* m4*"
+     " || FX> Distortion: c:dt / dm* dd* dn | Chorus: cm* cr cd cf | Output: wd* mb"
+     " || Space> Echo: c:dly c:dli c:dlp / dlm* dlt* dlf* dlc | Reverb: rvm* rvs rvd"},
     // ---- the analog synths: one layout for all nine
     {"saw", true, "Wave: c:wave / det | Filter: cutoff! + res* | Envelope: a d / s r | ~Output: gain*"},
     {"square", true, "Wave: c:wave / det | Filter: cutoff! + res* | Envelope: a d / s r | ~Output: gain*"},
@@ -354,7 +366,7 @@ std::vector<std::string> words(const std::string& s) {
 // the line as tabs; bad: what it names that the device does not have, or names twice
 std::vector<Tab> parse(const DeviceDef& d, const std::string& text, std::vector<std::string>* bad) {
   std::vector<Tab> tabs;
-  std::set<std::string> seen;
+  std::map<std::string, std::string> seen;  // a control, and when its group shows ("" = always)
   for (auto& tabText : split(text, "||")) {
     Tab tab;
     std::string body = tabText;
@@ -367,6 +379,13 @@ std::vector<Tab> parse(const DeviceDef& d, const std::string& text, std::vector<
       std::string cols = groupText;
       if (const size_t c = cols.find(": "); c != std::string::npos) {
         sec.name = trim(cols.substr(0, c));
+        if (!sec.name.empty() && sec.name[0] == '&') { sec.under = !tab.sections.empty(); sec.name = trim(sec.name.substr(1)); }
+        if (const size_t e = sec.name.find('}'); !sec.name.empty() && sec.name[0] == '{' && e != std::string::npos) {
+          sec.when = sec.name.substr(1, e - 1);
+          sec.name = trim(sec.name.substr(e + 1));
+          const std::string k = sec.when.substr(sec.when[0] == '!');
+          if (bad && !d.param(k) && !d.choice(k)) bad->push_back(d.type + ": no setting '" + k + "'");
+        }
         if (!sec.name.empty() && sec.name[0] == '~') { sec.floats = true; sec.name = sec.name.substr(1); }
         cols = cols.substr(c + 2);
       }
@@ -395,7 +414,10 @@ std::vector<Tab> parse(const DeviceDef& d, const std::string& text, std::vector<
             const bool there = cell.choice ? d.choice(w) != nullptr : d.param(w) != nullptr;
             const std::string id = (cell.choice ? "c:" : "") + w;
             if (!there) { if (bad) bad->push_back(d.type + ": no control '" + id + "'"); continue; }
-            if (!seen.insert(id).second) { if (bad) bad->push_back(d.type + ": '" + id + "' stands twice"); continue; }
+            if (auto [was, first] = seen.emplace(id, sec.when); !first) {
+              const bool never = !sec.when.empty() && !was->second.empty() && ("!" + sec.when == was->second || "!" + was->second == sec.when);
+              if (!never) { if (bad) bad->push_back(d.type + ": '" + id + "' stands twice"); continue; }  // twice on screen
+            }
             (cell.choice ? sec.choices : sec.params).push_back(w);
             row.push_back(cell);
           }
@@ -445,6 +467,8 @@ void applyDesign(DeviceDef& d) {
   if (!text) return;
   auto tabs = parse(d, text, nullptr);
   if (tabs.empty()) return;
+  for (auto& t : tabs)  // a tab that keeps its name keeps what it says about itself
+    for (auto& was : d.tabs) if (t.tip.empty() && was.name == t.name) t.tip = was.tip;
   d.tabs = std::move(tabs);
   d.designed = true;
 }

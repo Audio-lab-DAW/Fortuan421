@@ -65,6 +65,12 @@ struct DeviceHost {
   // the Sampler's Zones window; the editor of the song's own wavetables, and their names (number, name)
   std::function<void()> zones, tablesEditor;
   std::function<std::vector<std::pair<std::string, std::string>>()> tables;
+  // Ballistic's casts (cast.h): the song's, the newest last (number, name); what the list asks for oscillator osc:
+  // "audio:<id>" = one from the song's audio, "file" = from a file, "blend" and "edit" = their windows; is one being made?
+  std::function<std::vector<std::pair<std::string, std::string>>()> casts;
+  std::function<void(const DeviceState&, int osc, const std::string& what)> castAsk;
+  std::function<bool(const std::string& what)> castCan;
+  std::function<bool(int osc)> castBusy;
   // the Grid: its big editor, and the part of the patch that shows (kept per track while the panels are made anew)
   std::function<void()> gridEditor;
   std::function<bool()> gridOpen;
@@ -405,6 +411,20 @@ class DevicePanel : public ui::View {
   // Matter, Filament and Lattice. Its list is the song's tracks (DeviceHost::noteTracks), its value a track's id
   static bool trackChoice(const std::string& k) { return k == "srcT" || k == "ksrcT" || k == "ptrk"; }
   std::string tableId(const std::string& n) const;     // and what it is set to for table n
+  // Ballistic's Source: a table or one of the song's casts
+  bool castChoice(const std::string& k) const { return fD.inst && fD.type == "venom" && (k == "acn" || k == "bcn"); }
+  std::string castName(const std::string& k) const;    // "" = it plays its table
+  void addCast(View* to, const ChoiceDef* ch);
+  void castMenu(const ChoiceDef* ch, SkPoint at);
+  void pickCast(const ChoiceDef* ch, const std::string& number);
+  void syncCasts();
+  std::vector<std::pair<std::string, class ChoiceStrip*>> fCastStrips;
+  // the groups that show only while a setting is on or off (Section::when), and the columns that hold several groups
+  struct When { View* group; std::string when; };
+  std::vector<When> fWhen;
+  std::vector<View*> fStacks;
+  bool holds(const std::string& when) const;           // does the setting say so now?
+  bool parted(const View* v) const;                    // it stands in a group that does not show now
   void act(const ChoiceDef& ch);
   ui::Button *fPadName = nullptr, *fPadStack = nullptr;
   std::vector<std::pair<VoiceAsk, ui::Button*>> fVoice;

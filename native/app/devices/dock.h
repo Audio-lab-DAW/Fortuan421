@@ -186,7 +186,14 @@ class DevicesDock : public ui::View {
   std::function<void(std::function<void(const std::string& id)>)> loadSample;  // and a file for it
   std::function<void(const std::string& trackId)> zones, tablesEditor;         // the Sampler's Zones, Wavetable's and Ballistic's Tables
   std::function<std::vector<std::pair<std::string, std::string>>()> tables;    // the song's own wavetables (number, name)
-  void tablesChanged();  // a table has another name or shape: the instrument on show says so
+  void tablesChanged();  // a table has another name or shape, or a cast is being made: the instrument on show says so
+  // Ballistic's casts (rest/casts.cpp): the song's (number, name), what their list asks for (DeviceHost::castAsk), one from a file
+  std::function<std::vector<std::pair<std::string, std::string>>()> casts;
+  std::function<void(const std::string& trackId, int osc, const std::string& what)> castAsk;
+  std::function<bool(const std::string& what)> castCan;
+  std::function<bool(const std::string& trackId, int osc)> castBusy;
+  std::function<void(const std::string& trackId, int osc, const std::string& path)> castFile;
+  bool castDrop(SkPoint win, const std::string& path);  // a sound file dropped on Ballistic's picture: the oscillator it shows plays it
   std::function<void(const std::string& trackId, int pitch, bool on)> hear;  // a click in an instrument's picture plays it
   std::function<const VoiceLive*(const std::string& trackId)> voice;  // Sing Synth, Mouth Kit, Cortex: what the microphone does
   std::function<void(const std::string& trackId, VoiceAsk, SkPoint at)> voiceAsk;

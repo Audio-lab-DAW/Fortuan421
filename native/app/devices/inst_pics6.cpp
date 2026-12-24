@@ -1037,10 +1037,11 @@ void planMove(SkCanvas* c, SkSize z, const PicArgs& a) {
 }
 
 // ------------------------------------------------------------------------------------------------- the matrix: fire control
-const char* const kSources[15] = {"\xE2\x80\x94", "LFO 1", "LFO 2", "Env 2", "Velocity", "Key", "Macro 1", "Macro 2", "Macro 3", "Macro 4", "Env 1", "Env 3", "Env 4", "Plan", "Random"};
-const char* const kTargets[21] = {"\xE2\x80\x94", "Cutoff", "Resonance", "Filter drive", "A position", "B position", "A warp", "B warp", "A pitch", "B pitch", "Pitch",
-                                  "A level", "B level", "Detune", "Level", "Pan", "Sub", "Noise", "Stereo", "A FM", "B FM"};
-SkColor sourceColor(int s) { return s == 1 || s == 13 ? kAmber : s == 2 ? kSteel : s == 3 ? kRed : s == 10 ? kAmber : s == 11 ? kSteel : s == 12 ? kGreen : s >= 6 && s <= 9 ? 0xffff7fc8 : kGrey; }
+const char* const kSources[kBallisticSources] = {"\xE2\x80\x94", "LFO 1", "LFO 2", "Env 2", "Velocity", "Key", "Macro 1", "Macro 2", "Macro 3", "Macro 4", "Env 1", "Env 3", "Env 4", "Plan", "Random",
+                                "A pitch curve", "A level curve", "A place", "B pitch curve", "B level curve", "B place"};
+const char* const kTargets[kBallisticTargets] = {"\xE2\x80\x94", "Cutoff", "Resonance", "Filter drive", "A position", "B position", "A warp", "B warp", "A pitch", "B pitch", "Pitch",
+                                  "A level", "B level", "Detune", "Level", "Pan", "Sub", "Noise", "Stereo", "A FM", "B FM", "A speed", "B speed"};
+SkColor sourceColor(int s) { return s == 1 || s == 13 ? kAmber : s == 2 ? kSteel : s == 3 ? kRed : s == 10 ? kAmber : s == 11 ? kSteel : s == 12 ? kGreen : s >= 6 && s <= 9 ? 0xffff7fc8 : s >= 15 && s <= 17 ? kAmber : s >= 18 ? kSteel : kGrey; }
 struct MatrixBox {
   float cw, y0 = 22, rh = 15.5f;
   explicit MatrixBox(SkSize z) : cw((z.width() - 16) / 2) {}
@@ -1058,7 +1059,7 @@ struct MatrixBox {
 struct Link { int s, t; double a; };
 Link linkOf(const DeviceState& s, int k) {
   auto get = [&](const char* p) { auto it = s.v.find(p + std::to_string(k)); return it == s.v.end() ? 0. : it->second; };
-  return {std::clamp((int)get("ms"), 0, 14), std::clamp((int)get("mt"), 0, 20), clampd(get("ma"), -1, 1)};
+  return {std::clamp((int)get("ms"), 0, kBallisticSources - 1), std::clamp((int)get("mt"), 0, kBallisticTargets - 1), clampd(get("ma"), -1, 1)};
 }
 void matrixPaint(SkCanvas* c, SkSize z, const PicArgs& a, float live) {
   MatrixBox G(z);
@@ -1283,7 +1284,7 @@ void frame(SkCanvas* c, SkSize z) {  // the corners of a sight around every pict
     c->drawLine(x, y, x, y + sy * l, p);
   }
 }
-void ballisticPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+void ballisticPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& ui) {
   if (!a.thumb) frame(c, z);
   switch (tabOf(a.s, a.thumb)) {
     case kB: oscPaint(c, z, a, 1); break;
@@ -1295,6 +1296,13 @@ void ballisticPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     case kMatrix: matrixPaint(c, z, a, 0); break;
     case kFx: fxPaint(c, z, a, 0); break;
     default: oscPaint(c, z, a, 0);
+  }
+  const int tab = tabOf(a.s, a.thumb), osc = tab == kB;
+  if (!a.thumb && (tab == kA || tab == kB) && ui.busy[osc]) {  // a sound is on its way to becoming a cast
+    const SkRect s = OscBox(z).stack, r = SkRect::MakeXYWH(s.centerX() - 42, s.centerY() - 11, 84, 22);
+    c->drawRect(r, fill(0xf00b0c11));
+    c->drawRect(r, stroke(osc ? kSteel : kAmber, 1));
+    text(c, a, "Listening\xE2\x80\xA6", r.centerX(), r.centerY() + 3.5f, white(.9f), 9.5f, 1, true);
   }
 }
 void ballisticHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
@@ -1372,7 +1380,7 @@ bool ballisticTap(const DeviceDef& d, DeviceState& s, SkSize z, SkPoint p, std::
         setView(s.id, w);
         return true;
       }
-    if (p.x() < G.head - 170) return menu(tab == kA ? "aw" : "bw");
+    if (p.x() < G.head - 170) return menu(cast ? tab == kA ? "acn" : "bcn" : tab == kA ? "aw" : "bw");
     if (p.x() > G.sx - G.sr && p.x() < G.sx + G.sr) return menu(tab == kA ? "awm" : "bwm");
   } else if (tab == kFilter) {
     if (p.x() < 126) return menu("ft");
@@ -1434,8 +1442,8 @@ StackView picView(const std::string& deviceId) {
   return it == views().end() ? StackView{} : it->second;
 }
 void setPicView(const std::string& deviceId, const StackView& v) { setView(deviceId, v); }
-const char* ballisticSource(int i) { return i >= 0 && i < 15 ? kSources[i] : ""; }
-const char* ballisticTarget(int i) { return i >= 0 && i < 21 ? kTargets[i] : ""; }
+const char* ballisticSource(int i) { return i >= 0 && i < kBallisticSources ? kSources[i] : ""; }
+const char* ballisticTarget(int i) { return i >= 0 && i < kBallisticTargets ? kTargets[i] : ""; }
 
 void addPics6(std::map<std::string, InstPic>& o) {
   InstPic& p = o["venom"];

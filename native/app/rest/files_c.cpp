@@ -623,6 +623,7 @@ void installC(AppCore& app, Reg& C) {
     if (song::Song* S = songOf(*ap)) if (ensureZoneFiles(*S)) ap->arrangement()->edited(true);  // once: the files exist after
   };
   installInstWindows(app);
+  installCasts(app);
   C("smp.zones", "Sampler zones and round robin…", "Devices", "sampler zones multisample round robin velocity keys", [ap] {
     song::Song* S = songOf(*ap);
     if (!S) return needSong(*ap);
