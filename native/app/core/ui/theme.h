@@ -2,6 +2,7 @@
 // the same values tmApply writes as --tm-* on the page), embedded in the program; sizes from the page's :root (--fs1..4)
 // and LOOK. The default is Orbit night (the page's A1). Interface size (Settings > General) is `zoom`.
 #pragma once
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -57,6 +58,7 @@ SkColor shaded(SkColor surface, float k = 1);  // a surface colour with it; k = 
 SkColor mix(SkColor a, SkColor b, float t);   // t = share of a
 SkColor withAlpha(SkColor c, float a);
 SkColor shade(SkColor c, float f);            // towards black (f < 0) or white, by |f|
+SkColor inkOn(SkColor face);                  // white or black writing on a solid colour, whichever can be read there
 
 // The bars draw in colours taken from the page, which was made for Orbit night. pageC() is that colour in the theme in use:
 // greys keep their step between surface and text, the page's blue becomes the accent, alpha stays. Orbit night: unchanged.
@@ -85,5 +87,13 @@ SkColor flatRun(SkColor a, SkColor b);
 inline float cardCorner(float own) { const Theme& t = pageTheme(); return t.flat && t.radiusL < own ? t.radiusL : own; }
 inline SkColor cardBody(SkColor own) { const Theme& t = pageTheme(); return t.flat ? t.panel : own; }
 inline SkColor cardEdge(SkColor own) { const Theme& t = pageTheme(); return t.flat ? t.line : own; }
+// The flat look's one scale of corners for parts that draw themselves: 1 on a mark, 2 on a control, 3 on a box that holds
+// others (cardCorner), a window's own corner. In every other theme the corner the part always had.
+inline float markCorner(float own) { const Theme& t = pageTheme(); return t.flat ? std::min(own, t.radius) : own; }
+inline float ctlCorner(float own) { const Theme& t = pageTheme(); return t.flat ? std::min(own, t.radius + 1) : own; }
+inline float winCorner(float own) { const Theme& t = pageTheme(); return t.flat ? t.radiusW : own; }
+// A window that paints its own body in the flat look: the panel grey with one line that also stands out over another panel.
+inline SkColor winBody(SkColor own) { const Theme& t = pageTheme(); return t.flat ? t.panel : own; }
+inline SkColor winEdge(SkColor own) { const Theme& t = pageTheme(); return t.flat ? t.tipEdge : own; }
 
 }  // namespace fn::ui

@@ -44,6 +44,15 @@ static float fsOf(const Theme& t, int s) { return s <= 1 ? t.fs1 : s == 2 ? t.fs
 // in the app. One flat colour, a hairline, the same corners; no gradient and no bevel. On = the colour itself, quieter.
 void flatFace(SkCanvas* c, const Theme& t, const SkRect& r, const Face& f) {
   const float rad = f.radius < 0 ? t.radius + 1 : f.radius;
+  if (t.flat) {  // the design language: a solid colour, no rim. On = the accent (or the state's own colour) at full strength
+    SkColor col = f.on ? (f.onColor ? f.onColor : t.accentFill) : t.strip;
+    if (f.down) col = mix(col, SK_ColorBLACK, 0.85f);
+    else if (f.hot) col = mix(col, SK_ColorWHITE, 0.93f);
+    if (f.dim) col = withAlpha(col, 0.5f);
+    const float q = rad >= r.height() / 2 - 1 ? rad : std::min(rad, t.radius + 1);  // a round button in the window pill stays round
+    c->drawRRect(SkRRect::MakeRectXY(r, q, q), fill(col));
+    return;
+  }
   const SkColor idle = mix(t.btnTop, t.btnBot, 0.5f);
   SkColor col = f.on ? mix(f.onColor ? f.onColor : t.onTop, t.btnBot, t.light ? 0.95f : f.lamp ? 0.92f : 0.6f) : idle;
   if (f.down) col = mix(col, SK_ColorBLACK, 0.85f);
@@ -176,10 +185,12 @@ void Box::paint(SkCanvas* c, const Ctx& x) {
   const Theme& t = x.th;
   SkColor col = fFill == Panel ? t.panel : fFill == Panel2 ? t.panel2 : fFill == Display ? t.display : fFill == Chrome ? t.chrome
               : fFill == Line ? t.line : 0;
+  const bool win = t.flat && fRadius == kWindowCorner;  // the flat look: a window is the panel grey in a line that shows over any panel
+  if (win && fFill == Panel2) col = t.panel;
   const float rad = cornerRadius();
   SkRRect rr = SkRRect::MakeRectXY(bounds(), rad, rad);
   if (col) c->drawRRect(rr, fill(col));
-  if (fEdge) c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), rad, rad), stroke(t.line, 1));
+  if (fEdge) c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), rad, rad), stroke(win ? t.tipEdge : t.line, 1));
 }
 
 // ======================================================================= Button
@@ -190,7 +201,7 @@ Button::Button(std::string text, std::function<void()> click) : onClick(std::mov
   YGNodeStyleSetMinHeight(node(), 26);  // the page's min-height:26px
   fLabel = add<Label>(std::move(text), 2, Label::Custom, 500);
   fLabel->oneLine().center();
-  fLabel->colorFn = [this](const Theme& t) { return !enabled() ? t.dis : fOn ? 0xffffffff : t.btnInk; };
+  fLabel->colorFn = [this](const Theme& t) { return !enabled() ? t.dis : fOn ? (t.flat ? t.onAccent : 0xffffffff) : t.btnInk; };
 }
 
 void Button::paint(SkCanvas* c, const Ctx& x) {
@@ -1200,8 +1211,9 @@ void NumberField::setValue(double v, bool notify) {
 void NumberField::paint(SkCanvas* c, const Ctx& x) {
   const Theme& t = x.th;
   SkRect r = bounds();
-  c->drawRRect(SkRRect::MakeRectXY(r, t.radius, t.radius), fill(fieldBg(t)));
-  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), t.radius, t.radius),
+  const float rad = t.flat ? t.radius + 1 : t.radius;  // a control's corner
+  c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fill(fieldBg(t)));
+  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad),
                stroke(fEditing ? typingEdge(t) : hovered() ? mix(t.mut, t.line, 0.5f) : t.line, 1));
   // value in ink with equal-width digits, the unit in amber (the page's L2 read-outs)
   std::string val = shown(), key = val + "|" + fUnit + "|" + std::to_string(r.width()) + (fEditing ? "e" : "");
@@ -1345,8 +1357,9 @@ size_t TextField::indexAt(float px) {
 void TextField::paint(SkCanvas* c, const Ctx& x) {
   const Theme& t = x.th;
   SkRect r = bounds();
-  c->drawRRect(SkRRect::MakeRectXY(r, t.radius, t.radius), fill(fieldBg(t)));
-  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), t.radius, t.radius), stroke(focused() ? typingEdge(t) : t.line, 1));
+  const float rad = t.flat ? t.radius + 1 : t.radius;  // a control's corner
+  c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fill(fieldBg(t)));
+  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad), stroke(focused() ? typingEdge(t) : t.line, 1));
   layoutText(x);
   const float pad = 7, inner = r.width() - 2 * pad;
   // keep the caret in view
@@ -1564,20 +1577,21 @@ class MenuView : public View {
   void paint(SkCanvas* c, const Ctx& x) override {
     const Theme& t = x.th;
     SkRect r = bounds();
-    const float rad = t.radiusL + 2;
+    const float rad = t.flat ? t.radiusL : t.radiusL + 2;
     // a cheap soft shadow (three flat steps, no blur: the CPU rules), then the panel and its hairline
     for (int i = 3; i >= 1; --i)
       c->drawRRect(SkRRect::MakeRectXY(r.makeOffset(0, 2.f + i).makeOutset(i * 1.5f, i * 1.5f), rad + i * 1.5f, rad + i * 1.5f),
                    fill(SkColorSetARGB(t.light ? 14 : 30, 0, 0, 0)));
-    c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fill(mix(t.panel2, t.glass, 0.5f)));
+    c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fill(t.flat ? t.strip : mix(t.panel2, t.glass, 0.5f)));
     c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad),
-                 stroke(t.light ? withAlpha(t.ink, 0.18f) : SkColorSetARGB(30, 255, 255, 255), 1));
+                 stroke(t.flat ? t.tipEdge : t.light ? withAlpha(t.ink, 0.18f) : SkColorSetARGB(30, 255, 255, 255), 1));
     // the highlight of the row in use: one shape that glides from row to row
     if (active >= 0 && active < (int)rows.size() && !rows[active]->item().disabled && !rows[active]->passive() && !rows[active]->cells()) {
       const SkRect f = rows[active]->frame();
       const double n = now();
       const float y = hiY.running(n) ? hiY.at(n) : f.y(), h = hiH.running(n) ? hiH.at(n) : f.height();
-      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(5, y, r.width() - 10, h), 5, 5),
+      const float in = t.flat ? 4.f : 5.f, q = ctlCorner(5);
+      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(in, y, r.width() - 2 * in, h), q, q),
                    fill(rows[active]->item().danger ? mix(0xffe5484d, t.panel2, 0.72f) : t.accentFill));
     }
   }
@@ -1837,14 +1851,16 @@ void MenuRow::paint(SkCanvas* c, const Ctx& x) {
       const SkRect r = cellRect(i);
       const bool hot = active && cell == i;
       if (!fIt.chips) {
-        c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), fill(fIt.swatches[i]));
+        const float q = markCorner(3), o = ctlCorner(4);
+        c->drawRRect(SkRRect::MakeRectXY(r, q, q), fill(fIt.swatches[i]));
         const bool cur = (fIt.swatches[i] & 0xffffff) == (fIt.swatch & 0xffffff);
-        if (hot || cur) c->drawRRect(SkRRect::MakeRectXY(r.makeOutset(1.5f, 1.5f), 4, 4), stroke(cur ? t.ink : t.mut, 1.4f));
+        if (hot || cur) c->drawRRect(SkRRect::MakeRectXY(r.makeOutset(1.5f, 1.5f), o, o), stroke(cur ? t.ink : t.mut, 1.4f));
         continue;
       }
       const MenuItem& k = fIt.kids[i];
       const bool lit = k.check && k.checked;
-      c->drawRRect(SkRRect::MakeRectXY(r, 5, 5), fill(lit ? t.accentFill : withAlpha(t.light ? t.ink : 0xffffffff, hot && !k.disabled ? 0.16f : 0.07f)));
+      const float q = ctlCorner(5);
+      c->drawRRect(SkRRect::MakeRectXY(r, q, q), fill(lit ? t.accentFill : withAlpha(t.light ? t.ink : 0xffffffff, hot && !k.disabled ? 0.16f : 0.07f)));
       const SkFont f = x.text.inter(500, 11);
       const float w = utf8::width(f, k.label);
       utf8::draw(c, k.label, r.centerX() - w / 2, r.centerY() + 4, f,
@@ -1869,7 +1885,8 @@ void MenuRow::paint(SkCanvas* c, const Ctx& x) {
     drawGlyph(c, fGlyph, {px, cy}, fIt.disabled ? t.dis : lit ? t.onAccent : fIt.danger ? 0xffff6b6b : familyColor(t, fGlyph.family));
   if (fKey && !fIt.disabled) {  // the shortcut on a key cap
     const SkRect k = fKey->frame().makeOutset(4, 1.5f);
-    c->drawRRect(SkRRect::MakeRectXY(k, 3.5f, 3.5f), fill(withAlpha(lit ? t.onAccent : t.light ? t.ink : 0xffffffff, lit ? 0.18f : 0.07f)));
+    const float q = markCorner(3.5f);
+    c->drawRRect(SkRRect::MakeRectXY(k, q, q), fill(withAlpha(lit ? t.onAccent : t.light ? t.ink : 0xffffffff, lit ? 0.18f : 0.07f)));
   }
   if (list()) {  // the arrow of a submenu
     const float ax = bounds().right() - 15;
@@ -1882,7 +1899,11 @@ void MenuRow::paint(SkCanvas* c, const Ctx& x) {
     s.setStrokeJoin(SkPaint::kRound_Join);
     c->drawPath(p, s);
   }
-  if (fIt.onOff) {
+  if (fIt.onOff && t.flat) {  // a setting is a tick box here too; on the lit row it stands in a thin line of the row's writing
+    const SkRect r = SkRect::MakeXYWH(bounds().right() - 12 - Toggle::kSide, cy - Toggle::kSide / 2, Toggle::kSide, Toggle::kSide);
+    drawTick(c, t, r, fIt.checked ? 1.f : 0.f, active);
+    if (lit) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), t.radius, t.radius), stroke(withAlpha(t.onAccent, 0.7f), 1));
+  } else if (fIt.onOff) {
     const float r = bounds().right() - 12;
     c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(r - 24, 5, r, 19), 7, 7),
                  fill(fIt.checked ? (active ? withAlpha(t.onAccent, 0.35f) : t.accentFill) : withAlpha(t.ink, 0.25f)));
@@ -1915,7 +1936,8 @@ MenuIcon::MenuIcon(MenuView* m, MenuItem it) : fMenu(m), fIt(std::move(it)) {
 
 void MenuIcon::paint(SkCanvas* c, const Ctx& x) {
   const Theme& t = x.th;
-  if (hovered() && enabled()) c->drawRRect(SkRRect::MakeRectXY(bounds(), 4, 4), fill(withAlpha(t.ink, 0.12f)));
+  const float q = ctlCorner(4);
+  if (hovered() && enabled()) c->drawRRect(SkRRect::MakeRectXY(bounds(), q, q), fill(withAlpha(t.ink, 0.12f)));
   if (fIt.icon) fIt.icon(c, {bounds().centerX(), 13}, !enabled() ? t.dis : fIt.danger ? 0xffff6b6b : fIt.checked ? t.accent : t.ink);
 }
 
@@ -2020,7 +2042,8 @@ void ScrollView::paintOver(SkCanvas* c, const Ctx& x) {
   float h = bounds().height(), ch = fContent->frame().height();
   if (ch <= h + 0.5f) return;
   float th = std::max(24.f, h * h / ch), ty = (h - th) * (-scrollOff.y() / (ch - h));
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(bounds().width() - 6, ty + 2, 4, th - 4), 2, 2),
+  const float q = markCorner(2);
+  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(bounds().width() - 6, ty + 2, 4, th - 4), q, q),
                fill(withAlpha(x.th.mut, hovered() ? 0.55f : 0.35f)));
 }
 
@@ -2092,8 +2115,9 @@ class Tooltip : public Box {
     add<Label>(t, 1, Label::Custom)->colorFn = [](const Theme& th) { return th.tipInk; };
   }
   void paint(SkCanvas* c, const Ctx& x) override {
-    c->drawRRect(SkRRect::MakeRectXY(bounds(), 4, 4), fill(x.th.tip));
-    c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), 4, 4), stroke(x.th.tipEdge, 1));
+    const float q = ctlCorner(4);
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), q, q), fill(x.th.tip));
+    c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), q, q), stroke(x.th.tipEdge, 1));
   }
 };
 
@@ -2131,8 +2155,8 @@ class Toast : public Box {
   }
   void paint(SkCanvas* c, const Ctx& x) override {
     const Theme& t = x.th;
-    c->drawRRect(SkRRect::MakeRectXY(bounds(), t.radiusL, t.radiusL), fill(mix(t.panel2, t.glass, 0.5f)));
-    c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), t.radiusL, t.radiusL), stroke(t.line, 1));
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), t.radiusL, t.radiusL), fill(t.flat ? t.strip : mix(t.panel2, t.glass, 0.5f)));
+    c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), t.radiusL, t.radiusL), stroke(t.flat ? t.tipEdge : t.line, 1));
     SkColor dc = fKind == 1 ? t.ok : fKind == 2 ? t.warn : fKind == 3 ? t.over : t.accent;
     SkRect d = children()[0]->frame();
     c->drawCircle(d.centerX(), d.centerY(), 4, fill(dc));
