@@ -262,6 +262,7 @@ class MixerPanel : public View {
   SkPath outline(float inset) const;             // the window and its tab in one shape
   // task MFL: the Mixer floats over the arrangement like the web Mixer: moved by its tab (top right), resized by its
   // bottom and right edges and the corner; place = top-left inside the arrangement screen
+  SkSize room() const;  // what it may fill: the arrangement screen and what the devices cover below it, down to the transport bar
   void moveTo(float x, float y);
   void setPlace(float x, float y, float w, float h);  // a saved place (w 0 = as wide as its channels, or as the arrangement allows)
   std::function<void(float x, float y, float w, float h)> onPlace;  // after a move or resize: AppCore saves it

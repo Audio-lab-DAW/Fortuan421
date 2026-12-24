@@ -84,6 +84,16 @@ void well(SkCanvas* c, const SkRect& r, float rad, SkColor fill = 0) {
 }
 }  // namespace
 
+void strip::fxTile(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& type, bool on, bool lit) {
+  const Theme& th = x.th;
+  const SkColor lab = pageC(0xffb9bcc8), mut = pageC(0xff8a8e9b);
+  const bool pic = r.width() >= 62;
+  c->drawRRect(SkRRect::MakeRectXY(r, 4, 4), fillP(lit ? mix(pageC(kRow), lab, 0.14f) : pageC(kRow)));
+  c->drawCircle(r.left() + 6, r.centerY(), 2, fillP(on ? th.ok : th.dis));
+  drawTxt(c, x, fxShortName(type), r.left() + 11, r.centerY() + 3.5f, 9.5f, on ? lab : th.mut, r.width() - 13 - (pic ? 19 : 0));
+  if (pic) fxGlyph(c, type, SkRect::MakeXYWH(r.right() - 20, r.centerY() - 4, 15, 8), withAlpha(mut, on ? 1.f : 0.5f));
+}
+
 bool MixerStrip::selected() const {
   const ArrangeScreen* A = fP->screen();
   if (master()) return A->masterSelected();
@@ -333,12 +343,7 @@ void MixerStrip::paintConsole(SkCanvas* c, const Ctx& x, Lit& lit) {
     const std::vector<song::Fx>& fx = master() ? S->masterFx : t->fx;
     const int slots = fFxRows - fInstRow - 1, shown = std::min((int)fx.size(), slots);
     for (int i = 0; i < shown; ++i) {
-      const SkRect r = fxRect(i);
-      const bool on = fx[i].on, pic = r.width() >= 62;
-      c->drawRRect(SkRRect::MakeRectXY(r, 4, 4), fillP(pageC(kRow)));
-      c->drawCircle(r.left() + 6, r.centerY(), 2, fillP(on ? th.ok : th.dis));
-      drawTxt(c, x, fxShortName(fx[i].type), r.left() + 11, r.centerY() + 3.5f, 9.5f, on ? lab : th.mut, r.width() - 13 - (pic ? 19 : 0));
-      if (pic) fxGlyph(c, fx[i].type, SkRect::MakeXYWH(r.right() - 20, r.centerY() - 4, 15, 8), withAlpha(mut, on ? 1.f : 0.5f));
+      fxTile(c, x, fxRect(i), fx[i].type, fx[i].on);
     }
     if (shown <= slots && slots >= 0) {
       const SkRect r = fxRect(shown);

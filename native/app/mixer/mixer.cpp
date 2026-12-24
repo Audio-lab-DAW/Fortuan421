@@ -1755,7 +1755,7 @@ void MixerPanel::optsChanged() {
 }
 
 void MixerPanel::setPanelHeight(float h) {
-  float maxH = std::max(120.f, fS->frame().height() - fY - tabH() - 6);
+  float maxH = std::max(120.f, room().height() - fY - tabH() - 6);
   fHeight = std::clamp(h, 110.f, maxH);
   height(fHeight + tabH());
   ++resizes;
@@ -1865,8 +1865,23 @@ void MixerPanel::setPanelWidth(float w) {
   fitWidth();
 }
 
+// The Mixer's room: the arrangement screen and, below it, what the devices cover. The Mixer stands over the devices
+// (Ilja, 24 Dec 2026: "the mixer goes over everything"), so opening them neither moves it nor makes it shorter. Its room
+// ends at the transport bar: it is drawn over the bar too, but it is not sized or placed over it by itself.
+SkSize MixerPanel::room() const {
+  const SkRect f = fS->winRect(), a = fS->winArea();
+  float bottom = a.bottom();
+  if (const View* r = fS->transportRow(); r && r->window() && r->winRect().top() >= f.bottom() - 1) {
+    bool seen = true;
+    for (const View* v = r; v; v = v->parent()) seen = seen && !v->hidden();
+    if (seen) bottom = std::min(bottom, r->winRect().top());
+  }
+  const float k = std::max(0.01f, fS->winScale());
+  return {fS->frame().width(), std::max(f.height(), bottom - f.top()) / k};
+}
+
 void MixerPanel::clampPlace() {
-  const SkRect a = fS->frame();
+  const SkSize a = room();
   // keep the tab reachable: the whole tab and at least 160 points of the window inside the arrangement screen
   const float tabW = std::max(160.f, tabNeed());  // its pills stay on screen
   fX = std::clamp(fX, tabW - panelWidth(), std::max(0.f, a.width() - 160));
@@ -1891,8 +1906,8 @@ void MixerPanel::setPlace(float x, float y, float w, float h) {
 }
 
 void MixerPanel::fitArea() {
-  const SkRect a = fS->frame();
-  fFitFor = {a.width(), a.height()};
+  const SkSize a = room();
+  fFitFor = a;
   fX = fWish.x; fY = fWish.y; fW = fWish.w; fHeight = fWish.h;
   // too low: it moves up first, then it gets shorter (the strips leave out parts); too narrow: it moves left, then narrower
   fY = std::min(fY, std::max(0.f, a.height() - fHeight - 6));
@@ -1904,8 +1919,7 @@ void MixerPanel::fitArea() {
 }
 
 bool MixerPanel::tick(double) {  // asked for by paint
-  const SkRect a = fS->frame();
-  if (!fMoving && !fResizing && !fResizingW && (fFitFor != SkSize{a.width(), a.height()} || fFitTab != tabNeed())) fitArea();
+  if (!fMoving && !fResizing && !fResizingW && (fFitFor != room() || fFitTab != tabNeed())) fitArea();
   return false;
 }
 
@@ -2040,7 +2054,7 @@ bool MixerPanel::hitSelf(SkPoint p) const { return p.y() >= tabH(); }
 void MixerPanel::paint(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   SkRect b = bounds();
-  if (fFitFor != SkSize{fS->frame().width(), fS->frame().height()} || fFitTab != tabNeed()) animate();  // placed on the next frame, never while drawing
+  if (fFitFor != room() || fFitTab != tabNeed()) animate();  // placed on the next frame, never while drawing
   const SkPath win = outline(0);
   // a soft shadow (three flat outlines, no blur: cheap on every partial frame) and the floating window's body with its tab
   for (int i = 3; i >= 1; --i) c->drawPath(win, strokeP(withAlpha(SK_ColorBLACK, i == 3 ? 0.07f : 0.1f), i * 5.f));
@@ -2143,18 +2157,18 @@ bool MixerPanel::pointer(const PointerEvent& e, SkPoint p) {
 }
 
 namespace {
-// the add-effect grid: effects by category as tiles (short name over the full name)
+// The Add effect window: the effects by kind, each as the tile it is on a channel (strip::fxTile: same size, same drawing),
+// on the Console's slate. The kind stands left of its tiles, the full name is the tile's tip. (Ilja, 24 Dec 2026: "they
+// should look exactly like how they would look on the mixer, at the same size and the same visuals", which also saves room:
+// it was 560 x 880 with the full name under each short one.)
 class FxTile : public View {
  public:
-  FxTile(const FxInfo* f, std::function<void()> run) : fF(f), fRun(std::move(run)) { cursor = Cursor::Point; width(104).height(38); tip = f->name; }
-  void paint(SkCanvas* c, const Ctx& x) override {
-    const Theme& th = x.th;
-    SkRRect rr = SkRRect::MakeRectXY(bounds().makeInset(1, 1), 4, 4);
-    c->drawRRect(rr, fillP(hovered() ? th.btnTopHi : mix(th.btnTop, th.btnBot, 0.5f)));
-    c->drawRRect(rr, strokeP(th.btnEdge));
-    drawTxt(c, x, fF->shortName, 8, 16, 11, th.ink, 90, false, false, true);
-    drawTxt(c, x, fF->name, 8, 30, 9, th.mut, 90);
+  FxTile(const FxInfo* f, std::function<void()> run) : fF(f), fRun(std::move(run)) {
+    cursor = Cursor::Point;
+    width(strip::kTileW).height(strip::kTileH);
+    tip = f->name;
   }
+  void paint(SkCanvas* c, const Ctx& x) override { strip::fxTile(c, x, bounds(), fF->type, true, hovered()); }
   bool pointer(const PointerEvent& e, SkPoint) override {
     if (e.kind == PointerEvent::Up && fRun) { auto r = fRun; r(); }
     return true;
@@ -2165,19 +2179,34 @@ class FxTile : public View {
   const FxInfo* fF;
   std::function<void()> fRun;
 };
+// its ground: the Console's slate with the thin line around it
+class FxGround : public View {
+ public:
+  void paint(SkCanvas* c, const Ctx&) override {
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), 8, 8), fillP(pageC(strip::kSlate)));
+    c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), 8, 8), strokeP(pageC(strip::kSlateLine)));
+  }
+};
+constexpr int kAddCols = 6;       // tiles in a row
+constexpr float kAddKindW = 112;  // the column of the kinds' names
 }  // namespace
 
 void MixerPanel::openAddEffect(int track, SkPoint at) {
   if (!window() || !song()) return;
-  auto panel = std::make_unique<Box>(Box::Panel, 6, true);
+  auto panel = std::make_unique<FxGround>();
   View* P = panel.get();
-  P->padding(10).gap(4).width(560);
+  const float gap = strip::kTileStep - strip::kTileH;
+  P->padding(10).gap(6).width(20 + kAddKindW + kAddCols * strip::kTileW + (kAddCols - 1) * gap);
   std::string who = track < 0 ? "Master" : song()->tracks[track].name;
   P->add<Label>("Add effect to " + who, 2, Label::Ink, 700);
   for (auto& [cat, types] : fxCategories()) {
-    P->add<Label>(cat, 1, Label::Mut, 600);
-    View* row = P->add<View>();
-    row->row().wrap().gap(4);
+    View* line = P->add<View>();
+    line->row().alignItems(0);
+    View* kind = line->add<View>();  // the kind's name beside its first row of tiles
+    kind->width(kAddKindW).height(strip::kTileH).justify(1);
+    kind->add<Label>(cat, 1, Label::Mut, 600)->oneLine();
+    View* row = line->add<View>();
+    row->row().wrap().gap(gap).grow();
     for (const std::string& t : types) {
       const FxInfo* f = fxInfo(t);
       if (!f || (track < 0 && t == "sdly")) continue;  // the Master has no other tracks to be early or late against
@@ -2190,12 +2219,14 @@ void MixerPanel::openAddEffect(int track, SkPoint at) {
     }
   }
   if (browsePlugins && dev::Catalog::plugins(false)) {
-    P->add<Label>("Plug-ins", 1, Label::Mut, 600);
-    P->add<Button>("Choose one of " + std::to_string(dev::Catalog::plugins(false)) + "\xE2\x80\xA6", [this, track] {
+    View* line = P->add<View>();
+    line->row().alignItems(1);
+    line->add<Label>("Plug-ins", 1, Label::Mut, 600)->oneLine().width(kAddKindW);
+    line->add<Button>("Choose one of " + std::to_string(dev::Catalog::plugins(false)) + "\xE2\x80\xA6", [this, track] {
       if (window() && lastLayer) window()->closeLayer(lastLayer);
       lastLayer = nullptr;
       browsePlugins(track);
-    })->alignSelf(0);
+    });
   }
   lastLayer = window()->openLayer(std::move(panel), at, false, true);
 }
