@@ -1,3 +1,6 @@
+v1.853 In the Browser every effect has a picture that shows what it does, and a logo of its own. The cards are smaller, and the small pictures in the lists are larger.
+v1.853 The Map's tab is taller and joined to the bar, and stays in one place. To make the Map taller or lower, drag its edge anywhere along the window; drag it far down and let go to hide the Map.
+v1.853 The two buttons that show or hide a device's picture and controls are as high as the preset box and line up with it.
 v1.852 Fortuan now starts in its flat theme. If you chose another theme yourself, it stays; Orbit night is in Settings, Look.
 v1.852 In the flat theme, the top row, the bar, the Map, tracks, clips, the Clips and Live views, the Browser, windows, menus and devices are flat now, with square corners and plain greys.
 v1.852 Lit buttons are clear blue, no longer violet.

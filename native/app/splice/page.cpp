@@ -20,7 +20,7 @@ using namespace fn::ui;
 namespace {
 constexpr float kRow = 24;
 constexpr double kPause = 0.7;  // s after the last letter
-constexpr SkColor kSoundCol = 0xff46a758;
+constexpr SkColor kSoundCol = 0xff46a758;  // colour: a sound is green in every tab of the Browser and in every theme
 const std::string kDot = " \xC2\xB7 ";
 
 std::string lower(std::string s) {
@@ -483,7 +483,7 @@ void SplicePage::buy(const Sound& s, SkPoint at, std::function<void(const std::s
             if (b != 1 && b != 2) return;
             if (b == 1) { fAskFirst = false; save(); }
             fetch(s, got);
-          }, 0xff2f6fe6);
+          }, window()->theme().accentFill);
 }
 
 void SplicePage::fetch(const Sound& s, std::function<void(const std::string&)> got) {

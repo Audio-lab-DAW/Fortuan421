@@ -22,6 +22,7 @@
 #include "devices/browser.h"
 #include "devices/design.h"
 #include "devices/emblems.h"
+#include "devices/fx_cards.h"
 #include "devices/gauge.h"
 #include "devices/heard.h"
 #include "devices/inst_pics.h"
@@ -659,9 +660,23 @@ int main(int argc, char** argv) {
       check(std::fabs(pic.width() - (d.type == "eq" ? 440 : inst && d.type == "grid" ? 640 : ip ? ip->width : 196)) < 0.5f && std::fabs(pic.height() - 202) < 0.5f, tag + ": picture keeps its size");
       check(pic.left() < box.left() + 40, tag + ": picture on the left (after the side rail)");
       bool ok = true;
+      std::string uneven;  // the show / hide pair stands on the preset box's lines (Ilja, 24 Dec 2026)
+      auto pair = [&](const std::string& when) {
+        SkRect two = SkRect::MakeEmpty(), box = two;
+        std::function<void(View*)> go = [&](View* v) {
+          if (v->hidden()) return;
+          if (v->describe() == "twin button") two = v->winRect();
+          if (v->tip.rfind("Presets: click", 0) == 0) box = v->winRect();
+          for (auto& k : v->children()) go(k.get());
+        };
+        go(p);
+        if (two.isEmpty() || box.isEmpty() || std::fabs(two.top() - box.top()) > 0.01f || std::fabs(two.bottom() - box.bottom()) > 0.01f)
+          uneven += " " + when + " (" + std::to_string(two.top()) + " to " + std::to_string(two.bottom()) + ", preset box " + std::to_string(box.top()) + " to " + std::to_string(box.bottom()) + ")";
+      };
       for (int t = 0; t < p->tabCount(); ++t) {
         p->selectTab(t);
         r.settle();
+        pair("tab " + std::to_string(t));
         std::string bad;
         if (!inside(p, p->winRect(), bad)) {
           ok = false;
@@ -672,6 +687,7 @@ int main(int argc, char** argv) {
           r.png(out + "/devices/" + tag + (t ? "-tab" + std::to_string(t + 1) : "") + ".png",
                 SkIRect::MakeXYWH(0, 0, std::min(1600, (int)box.right() + 10), 240));
       }
+      check(uneven.empty(), tag + ": the show / hide buttons are as high as the preset box, on the same lines" + uneven);
       {  // no dial cuts its number short, wherever it stands
         std::string cut;
         std::function<void(View*)> go = [&](View* v) {
@@ -2162,6 +2178,11 @@ int main(int argc, char** argv) {
       std::string none;
       for (auto& d : cat.instruments()) if (!hasEmblem(d.type)) none += d.type + " ";
       check(none.empty(), "browser: every instrument has an emblem " + none);
+    }
+    {  // every effect has its card (devices/fx_cards.h): a new effect needs a picture and a logo in make_fx_cards.py
+      std::string none;
+      for (auto& d : cat.effects()) if (!d.plug() && !hasFxCard(d.type) && !hasEmblem(d.type)) none += d.type + " ";
+      check(none.empty(), "browser: every effect has a card picture and a logo " + none);
     }
     // every effect searched for in Instruments: the browser says where it is and goes there (Ilja looked for Synapse)
     std::function<View*(View*, const std::string&)> button = [&](View* v, const std::string& t) -> View* {

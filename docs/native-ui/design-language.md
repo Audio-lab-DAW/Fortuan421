@@ -327,8 +327,10 @@ Only the flat theme changes; every button, sign and moving line of the other the
 6. Mixer and note editors, with the threads that redesign them. (note editors built, every theme; the Mixer's
    Console and Focus views, compare bar and menus built, its corners and greys in the flat theme)
 7. The clean-up: literal colours into the theme, and a check in the build that refuses new ones.
-   (`tools/native-app/check_colours.py`, run by native-ui.yml once every flat part is in: `colours.txt` holds how many literal colours each file still
-   has, a file may only go down; after a clean-up run it with `--write`)
+   (`tools/native-app/check_colours.py`, run by native-ui.yml: `colours.txt` holds how many literal colours each file
+   still has, a file may only go down. Black, white, a helper's own value and the other themes' side of `th.flat ? a : b`
+   don't count; a colour that means the same everywhere gets `// colour: why` on its line. After a clean-up run it with
+   `--write`)
 
 ## Code that draws its own shapes
 

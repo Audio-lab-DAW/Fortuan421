@@ -1222,7 +1222,6 @@ class ArrangeScreen : public View, public ClipsHost {
   ShelfGrip* fShelfGrip = nullptr;
   MapHandle* fMapHandle = nullptr;
   struct { SkRect grip = SkRect::MakeEmpty(), handle = SkRect::MakeEmpty(), dock = SkRect::MakeEmpty(); } fPlaced;  // the places last asked for
-  float fMapH0 = 0;                                // the Map's height when a drag on its handle began
   DockGrip* fDockGrip = nullptr;
   MetroButton* fMetro = nullptr;
   Button* fAutoMode = nullptr;
