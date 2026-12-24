@@ -58,6 +58,9 @@ SkColor shaded(SkColor surface, float k = 1);  // a surface colour with it; k = 
 SkColor mix(SkColor a, SkColor b, float t);   // t = share of a
 SkColor withAlpha(SkColor c, float a);
 SkColor shade(SkColor c, float f);            // towards black (f < 0) or white, by |f|
+// The colour of a switched-on button, for its face and its lamp. The flat look has one blue: every blue a part names itself
+// becomes the theme's accent fill, every other colour stays (violet is no blue: the loop button keeps its own).
+SkColor litColor(const Theme& t, SkColor own);
 SkColor inkOn(SkColor face);                  // white or black writing on a solid colour, whichever can be read there
 
 // The bars draw in colours taken from the page, which was made for Orbit night. pageC() is that colour in the theme in use:
