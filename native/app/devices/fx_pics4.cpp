@@ -561,7 +561,7 @@ const std::array<SkColor, 256>& heat(SkColor col) {  // from the glass through t
     auto m = [&](int x, int y) { return (U8CPU)std::lround(x + (y - x) * k); };
     return SkColorSetRGB(m(SkColorGetR(a), SkColorGetR(b)), m(SkColorGetG(a), SkColorGetG(b)), m(SkColorGetB(a), SkColorGetB(b)));
   };
-  const SkColor dark = 0xff07080c;
+  const SkColor dark = flatPage(0xff07080c);
   for (int i = 0; i < 256; ++i) t[(size_t)i] = i < 150 ? mix(dark, col, i / 150.f) : mix(col, SK_ColorWHITE, (i - 150) / 105.f);
   return t;
 }
@@ -589,7 +589,7 @@ void meterLive(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& u) {
     line(loudText(g.last.S));
     line(loudText(g.last.M));
     line(dbText(g.truePeak()), peakCol);
-    line(g.last.I > -69 ? fmt("%.1f", g.last.lra) : kNothing, g.settling() ? 0x73ffffff : SK_ColorWHITE);
+    line(g.last.I > -69 ? fmt("%.1f", g.last.lra) : kNothing, g.settling() ? flatPage(0x73ffffff) : SK_ColorWHITE);
     line(g.plr() > 0 ? fmt("%.1f", g.plr()) : kNothing);
     line(g.psr > 0 ? fmt("%.1f", g.psr) : kNothing, g.psr > 0 && g.psr < 6 ? kHigh : SK_ColorWHITE);
     histLive(c, a, g, M.H);
@@ -611,7 +611,7 @@ void meterLive(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& u) {
     line(loudText(g.last.S) + (g.maxS > -69 ? fmt("  max %.1f", g.maxS) : ""));
     line(loudText(g.last.M) + (g.maxM > -69 ? fmt("  max %.1f", g.maxM) : ""));
     line(dbText(g.truePeak()), peakCol);
-    line(g.last.I > -69 ? fmt("%.1f", g.last.lra) + (g.settling() ? " settling" : "") : kNothing, g.settling() ? 0x73ffffff : SK_ColorWHITE);
+    line(g.last.I > -69 ? fmt("%.1f", g.last.lra) + (g.settling() ? " settling" : "") : kNothing, g.settling() ? flatPage(0x73ffffff) : SK_ColorWHITE);
     line(g.plr() > 0 ? fmt("%.1f", g.plr()) : kNothing);
     line(g.psr > 0 ? fmt("%.1f", g.psr) : kNothing, g.psr > 0 && g.psr < 6 ? kHigh : SK_ColorWHITE);
     histLive(c, a, g, M.H);

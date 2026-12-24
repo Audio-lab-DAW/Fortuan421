@@ -14,6 +14,7 @@
 #include "include/core/SkRRect.h"
 
 namespace fn::dev {
+using ui::cornered;
 using ui::withAlpha;
 
 double toolChance() {

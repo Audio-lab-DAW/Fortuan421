@@ -24,6 +24,7 @@
 namespace fn::dev::pic {
 using ui::cornered;
 using ui::flatCorner;
+using ui::flatPage;
 using ui::wellGround;
 using ui::withAlpha;
 

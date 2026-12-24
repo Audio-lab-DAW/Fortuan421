@@ -361,7 +361,7 @@ void rackPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
       const SkRect b = M.box(i, k);
       const bool set = q.get(k ? "s" : "m").boolean();
       c->drawRRect(cornered(b, 3), fill(set ? (k ? kAmber : withAlpha(kSoft, .9f)) : white(.08f)));
-      text(c, a, k ? "S" : "M", b.centerX(), b.centerY() + 3.2f, set ? SkColorSetARGB(230, 12, 13, 16) : white(.55f), 8.5f, 1, true);
+      text(c, a, k ? "S" : "M", b.centerX(), b.centerY() + 3.2f, set ? flatPage(SkColorSetARGB(230, 12, 13, 16)) : white(.55f), 8.5f, 1, true);
     }
     c->save();
     c->clipRect(SkRect::MakeLTRB(48, r.top(), RackBox::gL - 8, r.bottom()));

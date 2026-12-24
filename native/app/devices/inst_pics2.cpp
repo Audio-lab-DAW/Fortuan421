@@ -19,7 +19,7 @@ constexpr float kTwin = 26;  // the show / hide button covers this much of the p
 
 // a card inside a picture: its frame, faint grid, name and numbers
 void card(SkCanvas* c, const PicArgs& a, SkRect r, SkColor col, const char* name, const std::string& sub, float right = 6) {
-  c->drawRect(r, fill(0xff0c0d12));
+  c->drawRect(r, fill(flatPage(0xff0c0d12)));
   c->drawRect(r, down(r.top(), r.bottom(), withAlpha(col, .035f), 0));
   for (int i = 1; i < 8; ++i) vline(c, r.left() + r.width() * i / 8, r.top(), r.bottom(), stroke(white(.04f), 1));
   hline(c, r.centerY(), r.left(), r.right(), stroke(white(.04f), 1));
@@ -83,7 +83,7 @@ void fxPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   c->drawRect(SkRect::MakeWH(z.width(), z.height()), down(0, z.height(), withAlpha(K.c, .07f), 0));
   for (int i = 1; i < 8; ++i) vline(c, G.x(i / 8.), G.y0, G.y1, stroke(white(.04f), 1));
   for (int i = 1; i < 4; ++i) hline(c, G.y(i / 4.), G.x0, G.x1, stroke(white(.04f), 1));
-  area(c, curvePath(G, curveOf(a.s, true)), G.x0, G.x1, G.y1, down(G.y0, G.y1, 0x38dce1f0, 0x05dce1f0), stroke(0x99e6e8f5, 1.3f));
+  area(c, curvePath(G, curveOf(a.s, true)), G.x0, G.x1, G.y1, down(G.y0, G.y1, flatPage(0x38dce1f0), flatPage(0x05dce1f0)), stroke(flatPage(0x99e6e8f5), 1.3f));
   glow(c, curvePath(G, curveOf(a.s, false)).detach(), K.c, 2);
   text(c, a, m ? "By note (multi)" : K.name, 8, 13, K.c, 10, 0, true);
   text(c, a, m ? "each key its own effect" : "colour: pitch / filter · white: level · double-click resets", z.width() - kTwin, 13, white(.45f), 8.5f, 2);
@@ -100,7 +100,7 @@ void fxMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // where t
     const Curve q = curveOf(a.s, amp);
     double t0 = 0, t1 = 1;  // the point of the curve above u
     for (int i = 0; i < 14; ++i) { const double t = (t0 + t1) / 2; (2 * (1 - t) * t * q.xm + t * t < u ? t0 : t1) = t; }
-    spot(c, G.x(std::min(1., u)), G.y(clampd((1 - t0) * (1 - t0) * q.y0 + 2 * (1 - t0) * t0 * q.ym + t0 * t0 * q.y1, -.05, 1.2)), 3.2f, amp ? 0xffe6e8f5 : kindOf(a.s).c, 1);
+    spot(c, G.x(std::min(1., u)), G.y(clampd((1 - t0) * (1 - t0) * q.y0 + 2 * (1 - t0) * t0 * q.ym + t0 * t0 * q.y1, -.05, 1.2)), 3.2f, amp ? flatPage(0xffe6e8f5) : kindOf(a.s).c, 1);
   }
 }
 void fxHandles(const DeviceDef&, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
@@ -110,7 +110,7 @@ void fxHandles(const DeviceDef&, const DeviceState& s, SkSize z, const PicUi&, s
     const Curve C = curveOf(s, amp);
     const double px[3] = {0, C.xm, 1}, py[3] = {C.y0, C.ym, C.y1};
     for (int i = 0; i < 3; ++i) {
-      auto h = handle((amp ? "ac" : "pc") + std::to_string(i), G.x(px[i]), G.y(py[i]), amp ? 0xffe6e8f5 : kindOf(s).c,
+      auto h = handle((amp ? "ac" : "pc") + std::to_string(i), G.x(px[i]), G.y(py[i]), amp ? flatPage(0xffe6e8f5) : kindOf(s).c,
                       (amp ? "Level " : "Pitch / filter ") + pct(py[i] * 100) + (i == 1 ? " at " + pct(px[i] * 100) : ""), {},
                       [G, amp, i, C](DeviceState& s, SkPoint p, SkPoint) {
                         Curve q = C;
@@ -170,7 +170,7 @@ void percPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     c->drawRect(SkRect::MakeLTRB(w - 62 + k * 9.f, by - (float)A * 26, w - 56 + k * 9.f, by), fill(withAlpha(col, .55f)));
   }
   const float py = yc - 42 + (1 - st / 100) * 8, grey = 77 + st * 1.5f;
-  c->drawLine(px + 18, py - 24, px + 2, py - 2, stroke(0xffcccccc, 2));
+  c->drawLine(px + 18, py - 24, px + 2, py - 2, stroke(flatPage(0xffcccccc), 2));
   c->drawCircle(px, py, 7, fill(SkColorSetRGB((U8CPU)grey, (U8CPU)grey, (U8CPU)grey)));
   text(c, a, "drag the mallet: left / right hit point, up / down hardness · click to strike", 6, 12, white(.4f), 9);
 }
@@ -492,7 +492,7 @@ void samplerPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     c->drawRect(SkRect::MakeLTRB(0, 0, x0, G.w.height()), fill(0x8c000000));
     c->drawRect(SkRect::MakeLTRB(x1, 0, G.w.right(), G.w.height()), fill(0x8c000000));
     const bool loop = mode == "classic" && v.text("loop", "1") != "0";
-    c->drawRect(SkRect::MakeLTRB(x0, 0, x1, G.w.height()), fill(loop ? 0x1af5c84c : 0x0affffff));
+    c->drawRect(SkRect::MakeLTRB(x0, 0, x1, G.w.height()), fill(loop ? 0x1af5c84c : flatPage(0x0affffff)));
     text(c, a, loop ? "loops between the markers" : "plays from start to end", G.w.centerX(), G.w.height() - 5, white(.5f), 9, 1);
     if (v("rev", 0) >= .5 || v.text("rev", "0") == "1") text(c, a, "backwards", G.w.centerX(), 12, white(.5f), 9, 1);
   }
@@ -594,7 +594,7 @@ void wavePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     SkPath p = wavePath(T.w[i], ox, oy, W, 22).detach();
     SkPathBuilder under(p);
     under.lineTo(ox + W, oy + 3).lineTo(ox, oy + 3).close();
-    c->drawPath(under.detach(), fill(0xe007080c));
+    c->drawPath(under.detach(), fill(flatPage(0xe007080c)));
     const float hsv[3] = {(float)(215 + i * 8), isNear > 0 ? .7f : .35f, isNear > 0 ? .95f : .6f};
     const SkColor col = SkHSVToColor(hsv);
     if (isNear > 0) glow(c, p, withAlpha(col, .45f + isNear * .55f), 1.2f + isNear * 1.3f); else c->drawPath(p, stroke(withAlpha(col, .4f), 1));

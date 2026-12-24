@@ -173,7 +173,7 @@ void VectorField::paint(SkCanvas* c, const Ctx& x) {
     for (double f : {lo, hi}) {
       SkPaint k;
       k.setAntiAlias(true);
-      k.setColor(0xffeafffa);
+      k.setColor(flatPage(0xffeafffa));
       c->drawCircle(pt(f), 4.5f, k);
       c->drawCircle(pt(f), 4.5f, p);
     }

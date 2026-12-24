@@ -283,7 +283,7 @@ void block(SkCanvas* c, const PicArgs& a, const SkRect& r, const char* name, boo
 // a curve of a recorded sound on the ruler's time line
 void strip(SkCanvas* c, const PicArgs& a, const OscBox& G, const SkRect& r, const Source& q, bool pitch, SkColor col, double amount) {
   const auto& pts = pitch ? q.cast->pitch : q.cast->level;
-  c->drawRect(r, fill(0xff0c0d12));
+  c->drawRect(r, fill(flatPage(0xff0c0d12)));
   float top = 0;
   for (auto& p : pts) top = std::max(top, std::fabs(p.second));
   top = pitch ? std::max(.25f, top) : std::clamp(top, 30.f, 60.f);
@@ -387,10 +387,10 @@ void oscPaint(SkCanvas* c, SkSize z, const PicArgs& a, int osc) {
   }
   if (dep > 0) c->drawRect(SkRect::MakeLTRB(G.px(std::max(0., q.rest - dep)), G.ruler - 2, G.px(std::min(1., q.rest + dep)), G.ruler + 2), fill(withAlpha(col, .45f)));
   // the level
-  c->drawRect(SkRect::MakeLTRB(G.lx - 3, G.ly0, G.lx + 3, G.ly1), fill(0xff0c0d12));
+  c->drawRect(SkRect::MakeLTRB(G.lx - 3, G.ly0, G.lx + 3, G.ly1), fill(flatPage(0xff0c0d12)));
   c->drawRect(SkRect::MakeLTRB(G.lx - 3, G.ly(level), G.lx + 3, G.ly1), fill(withAlpha(col, .55f)));
   // the sight: the wave that sounds
-  c->drawCircle(G.sx, G.sy, G.sr, fill(0xff0b0c11));
+  c->drawCircle(G.sx, G.sy, G.sr, fill(flatPage(0xff0b0c11)));
   for (float r : {.5f, 1.f}) c->drawCircle(G.sx, G.sy, G.sr * r, stroke(white(r < 1 ? .06f : .22f), 1));
   hline(c, G.sy, G.sx - G.sr - 5, G.sx + G.sr + 5, stroke(white(.1f), 1));
   vline(c, G.sx, G.sy - G.sr - 5, G.sy + G.sr + 5, stroke(white(.1f), 1));
@@ -504,7 +504,7 @@ void mixPaint(SkCanvas* c, SkSize z, const PicArgs& a, float live) {
   for (int i = 0; i < 4; ++i) {
     const double l = clampd(v(kMixKeys[i], kMixDef[i]), 0, 1);
     const SkRect r = SkRect::MakeLTRB(G.x[i] - G.w / 2, G.y0, G.x[i] + G.w / 2, G.y1);
-    c->drawRect(r, fill(0xff0c0d12));
+    c->drawRect(r, fill(flatPage(0xff0c0d12)));
     for (int k = 1; k < 4; ++k) hline(c, G.y(k * .25), r.left(), r.left() + 4, stroke(white(.2f), 1));
     c->drawRect(SkRect::MakeLTRB(r.left(), G.y(l), r.right(), r.bottom()), down(G.y(l), r.bottom(), withAlpha(kMixCols[i], .5f + .4f * live), withAlpha(kMixCols[i], .12f)));
     hline(c, G.y(l), r.left(), r.right(), stroke(kMixCols[i], 1.5f));
@@ -519,7 +519,7 @@ void mixPaint(SkCanvas* c, SkSize z, const PicArgs& a, float live) {
   const int sw = pick(v, "sw", 0, 0, 3), nt = pick(v, "nt", 0, 0, 2);
   const double sl = clampd(v("sl", 0), 0, 1), nl = clampd(v("nl", 0), 0, 1);
   for (const SkRect& r : {G.sub, G.noise}) {
-    c->drawRect(r, fill(0xff0c0d12));
+    c->drawRect(r, fill(flatPage(0xff0c0d12)));
     ground(c, r.left(), r.right(), r.bottom(), 6);
   }
   SkPathBuilder p;
@@ -621,7 +621,7 @@ void filterPaint(SkCanvas* c, SkSize z, const PicArgs& a) {
   }
   if (!a.under) sight(c, G.x(fc), G.y(res), 7, kRed, on ? .9f : .4f);
   // the drive: the charge behind it
-  c->drawRect(SkRect::MakeLTRB(G.dx - 3, G.dy0, G.dx + 3, G.dy1), fill(0xff0c0d12));
+  c->drawRect(SkRect::MakeLTRB(G.dx - 3, G.dy0, G.dx + 3, G.dy1), fill(flatPage(0xff0c0d12)));
   c->drawRect(SkRect::MakeLTRB(G.dx - 3, G.dy(drive), G.dx + 3, G.dy1), fill(withAlpha(kHotA, .6f)));
   text(c, a, "Drive", G.dx, z.height() - 3, white(.35f), 8, 1);
   text(c, a, std::string(kFilters[ft]) + kDown, 10, 12, withAlpha(kRed, on ? 1 : .5f), 9.5f, 0, true);
@@ -941,7 +941,7 @@ void planPaint(SkCanvas* c, SkSize z, const PicArgs& a) {
   const auto p = planOf(a.s);
   const bool used = sourceUsed(a.s, 13), loop = flag(v, "mgl", false);
   const SkColor col = withAlpha(kAmber, used ? 1 : .5f);
-  c->drawRect(G.r, fill(0xff0b0c11));
+  c->drawRect(G.r, fill(flatPage(0xff0b0c11)));
   for (int i = 1; i < 8; ++i) vline(c, G.x(i / 8.), G.r.top(), G.r.bottom(), stroke(white(i == 4 ? .09f : .045f), 1));
   hline(c, G.y(.5), G.r.left(), G.r.right(), stroke(white(.05f), 1));
   ground(c, G.r.left(), G.r.right(), G.r.bottom() + 2, 16);
@@ -1073,7 +1073,7 @@ void matrixPaint(SkCanvas* c, SkSize z, const PicArgs& a, float live) {
     text(c, a, "\xE2\x96\xB8", G.tgt(k).left() - 9, y, white(on ? .5f : .18f), 8);
     text(c, a, l.t ? kTargets[l.t] : "target", G.tgt(k).left() + 2, y, l.t ? white(.85f) : white(.25f), 8.5f);
     const SkRect b = G.bar(k);
-    c->drawRect(b, fill(0xff0c0d12));
+    c->drawRect(b, fill(flatPage(0xff0c0d12)));
     vline(c, b.centerX(), b.top() - 1, b.bottom() + 1, stroke(white(.25f), 1));
     if (!on || l.a == 0) continue;
     // the amount as a burst of tracer rounds from the middle
@@ -1153,7 +1153,7 @@ void fxPaint(SkCanvas* c, SkSize z, const PicArgs& a, float live) {
   V v{a.d, a.s};
   FxBox G(z);
   for (const SkRect& r : {G.dist, G.cho, G.echo, G.rev}) {
-    c->drawRect(r, fill(0xff0b0c11));
+    c->drawRect(r, fill(flatPage(0xff0b0c11)));
     ground(c, r.left(), r.right(), r.bottom() + 2, 6);
   }
   // the distortion: what goes in (left to right) against what comes out
@@ -1297,7 +1297,7 @@ void ballisticPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& ui) {
   const int tab = tabOf(a.s, a.thumb), osc = tab == kB;
   if (!a.thumb && (tab == kA || tab == kB) && ui.busy[osc]) {  // a sound is on its way to becoming a cast
     const SkRect s = OscBox(z).stack, r = SkRect::MakeXYWH(s.centerX() - 42, s.centerY() - 11, 84, 22);
-    c->drawRect(r, fill(0xf00b0c11));
+    c->drawRect(r, fill(flatPage(0xf00b0c11)));
     c->drawRect(r, stroke(osc ? kSteel : kAmber, 1));
     text(c, a, "Listening\xE2\x80\xA6", r.centerX(), r.centerY() + 3.5f, white(.9f), 9.5f, 1, true);
   }

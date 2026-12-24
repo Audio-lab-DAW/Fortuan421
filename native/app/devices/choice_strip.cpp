@@ -15,6 +15,7 @@
 #include "modules/skparagraph/include/Paragraph.h"
 
 namespace fn::dev {
+using ui::cornered;
 using ui::withAlpha;
 
 namespace {

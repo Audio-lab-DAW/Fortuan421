@@ -319,7 +319,7 @@ void holePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
       const float k = 1.55f + i * .22f;
       c->drawOval(SkRect::MakeLTRB(h.x() - r * k, h.y() - r * k * .32f, h.x() + r * k, h.y() + r * k * .32f), stroke(withAlpha(col, (.12f + .5f * (float)H.spin) * (1 - i * .25f)), 1.2f));
     }
-    c->drawCircle(h.x(), h.y(), r, fill(H.white ? 0xffe9edf5 : 0xff000000));
+    c->drawCircle(h.x(), h.y(), r, fill(H.white ? flatPage(0xffe9edf5) : 0xff000000));
     c->drawCircle(h.x(), h.y(), r, stroke(ui::mix(col, SK_ColorWHITE, .45f), 1.4f + (float)std::max(0., H.ring) * .16f));
     for (int i = 1; i <= H.orbits; ++i) c->drawCircle(h.x(), h.y(), r + i * 3.f, stroke(withAlpha(kAmber, .7f * (float)std::pow(10., -H.fade * i / 60)), 1));
   }

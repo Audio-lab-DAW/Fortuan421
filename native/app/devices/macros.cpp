@@ -451,7 +451,7 @@ void MacroPanel::paintItem(SkCanvas* c, const Ctx& x, int i) {
     if (t.routes) {  // how many knobs it moves
       const SkRect k = SkRect::MakeXYWH(nm.right() - 11, nm.top() + 1, 11, 10);
       c->drawRRect(cornered(k, 4), fill(t.col));
-      word(c, x, std::to_string(t.routes), k, 8.5f, 0xff111111, true, true);
+      word(c, x, std::to_string(t.routes), k, 8.5f, flatPage(0xff111111), true, true);
       nm.fRight -= 13;
     }
     word(c, x, t.name, nm, 10.5f, ink, false, false);
@@ -468,7 +468,7 @@ void MacroPanel::paintItem(SkCanvas* c, const Ctx& x, int i) {
     const bool lit = t.v > .5;
     if (t.kind == "btn" || (t.tog && (t.kind == "hs" || t.kind == "vs"))) {
       flatFace(c, x.th, b, {lit, fHot == Hit{Body, i}, false, false, lit, t.col, 5});
-      word(c, x, lit ? "On" : "Off", b, 10.5f, lit ? 0xff111111 : flatPage(0xffa9adba), true, true);
+      word(c, x, lit ? "On" : "Off", b, 10.5f, lit ? flatPage(0xff111111) : flatPage(0xffa9adba), true, true);
     } else if (t.kind == "dial") {
       const float R = std::min(b.width(), b.height()) / 2 - 2;
       const SkPoint m{b.centerX(), b.centerY()};
@@ -479,7 +479,7 @@ void MacroPanel::paintItem(SkCanvas* c, const Ctx& x, int i) {
         c->drawCircle(m, R, stroke(lit ? t.col : withAlpha(SK_ColorWHITE, 0.12f), w));
         word(c, x, lit ? "On" : "Off", a, 9.5f, lit ? SK_ColorWHITE : flatPage(0xff7d8394), true, true);
       } else if (x.th.flat) {  // the dial system's cap and pointer
-        mix::strip::capDial(c, x.th, m, std::min(44.f, (R + 2) * 2), t.v, 135, 405, 0, t.col, x.th.ink);
+        fn::ui::strip::capDial(c, x.th, m, std::min(44.f, (R + 2) * 2), t.v, 135, 405, 0, t.col, x.th.ink);
       } else {
         c->drawCircle(m, R, fill(wellGround(0xff12141b)));
         c->drawArc(a, 135, 270, false, stroke(withAlpha(SK_ColorWHITE, 0.12f), w));

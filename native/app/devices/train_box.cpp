@@ -9,6 +9,7 @@
 #include "include/core/SkRRect.h"
 
 namespace fn::dev {
+using ui::flatPage;
 
 using ui::Button;
 using ui::cornered;
@@ -33,7 +34,7 @@ class TrainBox::Bar : public View {
     const SkRect r = bounds();
     SkPaint p;
     p.setAntiAlias(true);
-    p.setColor(0xff0a0b0e);
+    p.setColor(flatPage(0xff0a0b0e));
     c->drawRRect(cornered(r, 3), p);
     if (fV <= 0) return;
     p.setColor(0xffff7ab6);  // Cortex's colour

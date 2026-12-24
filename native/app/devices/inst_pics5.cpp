@@ -46,7 +46,7 @@ void quasarPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   const float w = z.width(), h = z.height();
   c->drawRect(SkRect::MakeSize(z), fill(kBack));
   const bool blue = on(v, "blue") || v.text("pol", "Black") == "White", disk = heard(v("dsk", -90));
-  const SkColor in = blue ? 0xffe6f2ff : 0xfffff0d0, out = blue ? 0xff4a86d8 : 0xffa8481c;
+  const SkColor in = blue ? flatPage(0xffe6f2ff) : 0xfffff0d0, out = blue ? 0xff4a86d8 : 0xffa8481c;
   auto mix = [](SkColor p, SkColor q, float t) {
     auto m = [t](int x, int y) { return (int)(x + (y - x) * t); };
     return SkColorSetRGB(m(SkColorGetR(p), SkColorGetR(q)), m(SkColorGetG(p), SkColorGetG(q)), m(SkColorGetB(p), SkColorGetB(q)));
@@ -107,7 +107,7 @@ void quasarMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // the
     }
   }
   if (ring > .01f)
-    for (int k = 0; k < 3; ++k) c->drawCircle(G.cx, G.cy, G.R * (1.08f + .16f * k + .05f * (float)std::sin(H.now * 24 + k)), stroke(withAlpha(0xffe6f2ff, ring * (.8f - .22f * k)), 2));
+    for (int k = 0; k < 3; ++k) c->drawCircle(G.cx, G.cy, G.R * (1.08f + .16f * k + .05f * (float)std::sin(H.now * 24 + k)), stroke(withAlpha(flatPage(0xffe6f2ff), ring * (.8f - .22f * k)), 2));
   c->drawCircle(G.cx, G.cy, G.R * 1.06f, stroke(withAlpha(0xfffff0d0, .3f + .7f * pk), 1.4f + 1.6f * pk));
   if (heard(v("dsk", -90)))
     for (int k = 0; k < std::min(6, (int)std::lround(v("dspots"))); ++k) {
@@ -335,14 +335,14 @@ void singPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     }
   }
   const float w = z.width(), rh = singRow(z), xr = w - kLevelW;
-  c->drawRect(SkRect::MakeSize(z), fill(0xff05050c));
+  c->drawRect(SkRect::MakeSize(z), fill(flatPage(0xff05050c)));
   const Tune K = tuneOf(v);
   for (int m = gSingLo; m < gSingLo + kSingRows; ++m) {
     const int pc = m % 12;
     const bool in = K.has(m), black = pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10, root = K.root >= 0 && pc == K.root;
     const float y = singY(z, m) - rh / 2;
     if (in) c->drawRect(SkRect::MakeXYWH(kKeyW + 2, y, xr - kKeyW - 2, rh - .5f), fill(root ? withAlpha(kPink, .1f) : white(.035f)));
-    c->drawRect(SkRect::MakeXYWH(0, y + .5f, black ? kKeyW * .62f : kKeyW, std::max(1.f, rh - 1)), fill(mic && mic->note == m ? kPink : withAlpha(black ? 0xff1b1d26 : 0xffc9ccd6, in ? .9f : .35f)));
+    c->drawRect(SkRect::MakeXYWH(0, y + .5f, black ? kKeyW * .62f : kKeyW, std::max(1.f, rh - 1)), fill(mic && mic->note == m ? kPink : withAlpha(black ? flatPage(0xff1b1d26) : flatPage(0xffc9ccd6), in ? .9f : .35f)));
     if (in && K.root >= 0) c->drawRect(SkRect::MakeXYWH(kKeyW - 3, y + rh * .3f, 2, rh * .4f), fill(withAlpha(kPink, .55f)));
     if (pc == 0) text(c, a, noteName(m), kKeyW + 5, y + rh / 2 + 3, white(.3f), 8);
   }
@@ -362,7 +362,7 @@ void singPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     };
     c->save();
     c->clipRect(SkRect::MakeLTRB(x0, kSingTop, xr, z.height() - 4));
-    draw(&VoiceLive::Sung::raw, stroke(withAlpha(0xffcfd3db, .55f), 1));
+    draw(&VoiceLive::Sung::raw, stroke(withAlpha(flatPage(0xffcfd3db), .55f), 1));
     draw(&VoiceLive::Sung::out, stroke(withAlpha(kPink, .25f), 6));
     draw(&VoiceLive::Sung::out, stroke(kPink, 2.6f));
     c->restore();
@@ -382,7 +382,7 @@ void singPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
       const float y = singY(z, m + (best - m) * str + oct);
       sung.moveTo(X(P[i][0]), y).lineTo(X(P[i + 1][0]), y);
     }
-    c->drawPath(hum.detach(), stroke(withAlpha(0xffcfd3db, .45f), 1));
+    c->drawPath(hum.detach(), stroke(withAlpha(flatPage(0xffcfd3db), .45f), 1));
     c->drawPath(sung.detach(), stroke(kPink, 2.4f));
   }
   static const char* const N[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
@@ -469,7 +469,7 @@ void drawCrystal(SkCanvas* c, SkPoint o, float w, float h, float v) {
   SkPathBuilder b;
   b.moveTo(L, 0).lineTo(M, by).lineTo(R, 0).lineTo(R, sr).lineTo(ax, -h).lineTo(L, sl).close();
   const SkPath body = b.detach();
-  c->drawPath(body, fill(0xf50d111e));
+  c->drawPath(body, fill(flatPage(0xf50d111e)));
   c->save();
   c->clipPath(body, true);
   const float yl = by - (h + by) * v;
@@ -482,7 +482,7 @@ void drawCrystal(SkCanvas* c, SkPoint o, float w, float h, float v) {
   }
   SkPathBuilder s;
   s.moveTo(M, by).lineTo(R, 0).lineTo(R, sr).lineTo(ax, -h).lineTo(M, sm).close();
-  c->drawPath(s.detach(), fill(0x5000000a));
+  c->drawPath(s.detach(), fill(flatPage(0x5000000a)));
   c->restore();
   c->drawPath(body, stroke(withAlpha(0xffbfc8ea, .5f), .8f));
   SkPathBuilder e;
@@ -507,7 +507,7 @@ void modeSign(SkCanvas* c, int i, SkPoint o, float s) {
 }
 void cockpitScene(SkCanvas* c, SkSize z, const Cock& G) {  // the cabin behind it all
   const float w = z.width(), h = z.height();
-  c->drawRect(SkRect::MakeSize(z), down(0, h, 0xff02030a, 0xff0b0e18));
+  c->drawRect(SkRect::MakeSize(z), down(0, h, flatPage(0xff02030a), flatPage(0xff0b0e18)));
   if (!ui::flatLook()) c->drawRect(SkRect::MakeSize(z), glow(G.at(320, 134), w * .5f, 0x474670c8, 0x1a233773));
   for (int i = 0; i < 5; ++i) {
     const SkRect r = oval(w / 2, h * .8f, w * (.22f + i * .166f), h * (.9f + i * .09f));
@@ -525,8 +525,8 @@ void cockpitScene(SkCanvas* c, SkSize z, const Cock& G) {  // the cabin behind i
     b.moveTo(l).cubicTo(w * .25f, q.y() + 2, w * .35f, q.y(), q.x(), q.y()).cubicTo(w * .65f, q.y(), w * .75f, q.y() + 2, r.x(), r.y()).lineTo(w, h).lineTo(0, h).close();
     c->drawPath(b.detach(), down(q.y(), q.y() + h * .5f, a, e));
   };
-  deck(134, 112, 0xff2a3552, 0xff0a0d16);
-  deck(148, 126, 0xff323f63, 0xff070912);
+  deck(134, 112, 0xff2a3552, flatPage(0xff0a0d16));
+  deck(148, 126, 0xff323f63, flatPage(0xff070912));
   c->save();
   c->clipRect(SkRect::MakeLTRB(0, G.at(0, 134).y(), w, h));
   const SkPoint q = G.at(320, 166);
@@ -539,7 +539,7 @@ void cockpitScene(SkCanvas* c, SkSize z, const Cock& G) {  // the cabin behind i
 }
 void drawKnob(SkCanvas* c, SkPoint o, float r, float n) {
   c->drawCircle(o, r + 3, fill(0x99000000));
-  c->drawCircle(o, r, down(o.y() - r, o.y() + r, 0xff2c3350, 0xff10131f));
+  c->drawCircle(o, r, down(o.y() - r, o.y() + r, 0xff2c3350, flatPage(0xff10131f)));
   const SkRect ring = oval(o.x(), o.y(), r + 2, r + 2);
   c->drawArc(ring, 135, 270, false, stroke(white(.12f), 1.8f));
   c->drawArc(ring, 135, 270 * n, false, stroke(kLilac, 1.8f));
@@ -609,15 +609,15 @@ void cockpitPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     const SkPoint o = G.mode(i);
     const bool lit = mode == kModes[i];
     c->drawCircle(o.x(), o.y() + 1.2f, mr + 1.2f, fill(0x99000000));
-    c->drawCircle(o, mr, down(o.y() - mr, o.y() + mr, lit ? 0xff4aa6dc : 0xff2b3450, lit ? 0xff153f66 : 0xff10131f));
+    c->drawCircle(o, mr, down(o.y() - mr, o.y() + mr, lit ? 0xff4aa6dc : 0xff2b3450, lit ? 0xff153f66 : flatPage(0xff10131f)));
     c->drawCircle(o, mr, stroke(lit ? 0xffc8ecff : 0x40a0b4e6, lit ? 1.4f : .8f));
     modeSign(c, i, o, mr * .5f);
-    text(c, a, kModes[i], o.x(), o.y() + mr + 10, lit ? kInk : 0xffaab0c4, 8, 1);
+    text(c, a, kModes[i], o.x(), o.y() + mr + 10, lit ? kInk : flatPage(0xffaab0c4), 8, 1);
   }
   // the reactor's pulse train: how many, how long
   const SkPoint t0 = G.at(14, 62), t1 = G.at(230, 84);
   const SkRect strip = SkRect::MakeLTRB(t0.x(), t0.y(), t1.x(), t1.y());
-  c->drawRoundRect(strip, strip.height() / 2, strip.height() / 2, fill(0xd9060a14));
+  c->drawRoundRect(strip, strip.height() / 2, strip.height() / 2, fill(flatPage(0xd9060a14)));
   c->drawRoundRect(strip, strip.height() / 2, strip.height() / 2, stroke(0x8c78c8f0, 1));
   const int ticks = (int)clampd(std::lround(v("ticks", 1)), 1, 32);
   const float half = (float)clampd(v("half", 100) / 100, .02, 1), stab = (float)v("stab", 100) / 100;
@@ -641,7 +641,7 @@ void cockpitPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     r.moveTo(b.x(), b.y() - kBays[k].r * G.k * .5f).lineTo(via).lineTo(e).lineTo(focus);
     c->drawPath(r.detach(), stroke(withAlpha(kBay[k], (all || k == amp) && v(lev[k], -90) > -89.95 ? .4f : .1f), .9f));
   }
-  c->drawOval(oval(dome.x(), dome.y() + dr * .06f, dr * 1.24f, dr * .27f), down(dome.y() - dr * .2f, dome.y() + dr * .4f, 0xff5a6a92, 0xff121626));
+  c->drawOval(oval(dome.x(), dome.y() + dr * .06f, dr * 1.24f, dr * .27f), down(dome.y() - dr * .2f, dome.y() + dr * .4f, 0xff5a6a92, flatPage(0xff121626)));
   SkPathBuilder d;
   d.arcTo(oval(dome.x(), dome.y(), dr, dr), 180, 180, true).arcTo(oval(dome.x(), dome.y(), dr, dr * .2f), 0, 180, false).close();
   const SkPath shell = d.detach();
@@ -664,7 +664,7 @@ void cockpitPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     const SkPoint o = G.at(b.x, b.y), l = G.at(b.lx, b.ly);
     const float r = b.r * G.k;
     c->drawCircle(o, r + 3, fill(0x8c000000));
-    c->drawCircle(o, r, fill(0xf205070e));
+    c->drawCircle(o, r, fill(flatPage(0xf205070e)));
     bayPicture(c, v, k, o, r);
     c->drawCircle(o, r, stroke(k == amp ? withAlpha(kBay[k], .9f) : 0xff3c4870, k == amp ? 1.6f : 2.2f));
     text(c, a, b.name, l.x(), l.y() + 3, withAlpha(kBay[k], k == amp ? 1 : .7f), 9, b.al, k == amp);
@@ -673,13 +673,13 @@ void cockpitPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     const Crystal& q = kCry[i];
     const SkPoint o = G.at(q.x, q.y);
     drawCrystal(c, o, q.w * G.k, q.h * G.k, (float)norm(v, q.id));
-    if (i == 5) text(c, a, q.name, o.x() + 9, o.y() - 2, 0xffc8cee2, 8);
-    else text(c, a, q.name, o.x(), o.y() + 11, 0xffc8cee2, 8, 1);
+    if (i == 5) text(c, a, q.name, o.x() + 9, o.y() - 2, flatPage(0xffc8cee2), 8);
+    else text(c, a, q.name, o.x(), o.y() + 11, flatPage(0xffc8cee2), 8, 1);
   }
   for (int i = 0; i < 2; ++i) {
     const SkPoint o = G.knob(i);
     drawKnob(c, o, 8.5f, (float)norm(v, i ? "e115" : "level"));
-    text(c, a, i ? "Element 115" : "Level", o.x(), o.y() + 21, 0xffc8cee2, 8, 1);
+    text(c, a, i ? "Element 115" : "Level", o.x(), o.y() + 21, flatPage(0xffc8cee2), 8, 1);
   }
   // the pull into the ship: held down
   const SkPoint u = G.abduct();
@@ -691,13 +691,13 @@ void cockpitPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   c->drawOval(oval(u.x(), 4, 11, 3), fill(0xff5a86a8));
   for (float s : {-1.f, 1.f}) c->drawLine(u.x() + s * 5, 8, u.x() + s * 16, u.y() - 14, stroke(0x4063ccff, .8f, true));
   const float ar = 11 * G.k;
-  c->drawCircle(u, ar, down(u.y() - ar, u.y() + ar, abd ? 0xff4aa6dc : 0xff2b3450, abd ? 0xff153f66 : 0xff10131f));
+  c->drawCircle(u, ar, down(u.y() - ar, u.y() + ar, abd ? 0xff4aa6dc : 0xff2b3450, abd ? 0xff153f66 : flatPage(0xff10131f)));
   c->drawCircle(u, ar, stroke(abd ? 0xffc8ecff : 0x59a0b4e6, 1));
   c->drawLine(u.x(), u.y() + 2, u.x(), u.y() - 4, stroke(0xffbfe6ff, 1.2f));
   c->drawLine(u.x() - 2.5f, u.y() - 2, u.x(), u.y() - 4.5f, stroke(0xffbfe6ff, 1.2f));
   c->drawLine(u.x() + 2.5f, u.y() - 2, u.x(), u.y() - 4.5f, stroke(0xffbfe6ff, 1.2f));
   c->drawOval(oval(u.x(), u.y() + 4, 4, 1.4f), stroke(0xffbfe6ff, 1));
-  text(c, a, "Abduct", u.x(), u.y() + ar + 10, 0xffc8cee2, 8, 1);
+  text(c, a, "Abduct", u.x(), u.y() + ar + 10, flatPage(0xffc8cee2), 8, 1);
   text(c, a, "click the dome to hear it", dome.x(), z.height() - 3, white(.3f), 7.5f, 1);
 }
 // up / down (and a little left / right) turns a dial through its whole range in 150 points of the old layout
@@ -738,7 +738,7 @@ void cockpitMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // th
     const SkPoint q{f.x() - ww + 2 * ww * i / 47, f.y() - H.report[13 + i] * G.ry() * .9f};
     i ? w.lineTo(q) : w.moveTo(q);
   }
-  c->drawPath(w.detach(), stroke(withAlpha(0xffeaf6ff, .35f + .6f * loud), 1.4f));
+  c->drawPath(w.detach(), stroke(withAlpha(flatPage(0xffeaf6ff), .35f + .6f * loud), 1.4f));
 }
 void cockpitHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};

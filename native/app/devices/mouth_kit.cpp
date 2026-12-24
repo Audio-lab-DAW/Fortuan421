@@ -76,7 +76,7 @@ int hit(SkSize z, SkPoint p) {
 
 void paint(SkCanvas* c, SkSize z, const PicArgs& a) {
   V v{a.d, a.s};
-  c->drawRect(SkRect::MakeSize(z), fill(0xff05050c));
+  c->drawRect(SkRect::MakeSize(z), fill(flatPage(0xff05050c)));
   const int sel = selected(a.s);
   static const VoiceLive none;
   const VoiceLive& mic = a.voice ? *a.voice : none;
@@ -87,7 +87,7 @@ void paint(SkCanvas* c, SkSize z, const PicArgs& a) {
     const float age = last ? (float)(mic.now - last->t) : 9;
     const float rad = flatCorner(std::min(10.f, r.width() * .16f));
     const bool on = i == sel;
-    c->drawRoundRect(r, rad, rad, fill(0xff10121a));
+    c->drawRoundRect(r, rad, rad, fill(flatPage(0xff10121a)));
     if (on) c->drawRoundRect(r, rad, rad, fill(withAlpha(kPad[i].color, .16f)));
     if (age < 1) c->drawRoundRect(r.makeInset(2, 2), rad, rad, fill(withAlpha(kPad[i].color, std::exp(-age / .18f))));
     c->drawRoundRect(r.makeInset(.5f, .5f), rad, rad, stroke(kPad[i].color, on ? 2 : 1));

@@ -223,7 +223,7 @@ void singFxPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     if (v("glide") > 0)  // where Glide bends the notes to
       for (auto& n : M.line.notes) {
         const size_t i0 = (size_t)(n.t0 / sound::SungLine::kStep), i1 = std::min(N, (size_t)(n.voiceEnd / sound::SungLine::kStep));
-        c->drawPath(voice([&](size_t i, float& x, double& m) { if (i0 + i >= i1) return false; x = M.x((double)(i0 + i) * sound::SungLine::kStep); m = n.p + 12 * M.oct + M.line.bend[i0 + i]; return true; }), stroke(SkColorSetARGB(230, 20, 14, 34), 1.2f));
+        c->drawPath(voice([&](size_t i, float& x, double& m) { if (i0 + i >= i1) return false; x = M.x((double)(i0 + i) * sound::SungLine::kStep); m = n.p + 12 * M.oct + M.line.bend[i0 + i]; return true; }), stroke(flatPage(SkColorSetARGB(230, 20, 14, 34)), 1.2f));
       }
   }
   c->restore();

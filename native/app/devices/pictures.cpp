@@ -24,6 +24,8 @@
 #include "include/effects/SkGradientShader.h"
 
 namespace fn::dev {
+using ui::flatPage;
+using ui::cornered;
 using ui::mix;
 using ui::withAlpha;
 
@@ -116,7 +118,7 @@ float hash(int i) {
 int seedOf(const std::string& s) {
   int h = 7;
   for (char ch : s) h = h * 31 + (unsigned char)ch;
-  return h & 0x7fffffff;
+  return h & flatPage(0x7fffffff);
 }
 
 // ------------------------------------------------------------------------------------------------- families

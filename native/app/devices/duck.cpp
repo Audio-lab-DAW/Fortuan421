@@ -320,7 +320,7 @@ void DuckWindow::sync() {
   }
   const std::string src = fGraph.src.name, own = fGraph.own.name, fo = choice(fS, "fo", "all");
   fSrc->setText(src.empty() ? "Choose a trigger" : src);
-  fSrc->label()->setColor(src.empty() ? 0xffcfd3db : fGraph.src.color);
+  fSrc->label()->setColor(src.empty() ? flatPage(0xffcfd3db) : fGraph.src.color);
   fOwn->setText(own);
   fOwn->setColor(fGraph.own.color);
   fSays->setText(src.empty() ? "Choose the track that makes " + own + " duck" : fS.on ? own + " ducks every time " + src + " plays" : "Paused: " + own + " plays at full level");

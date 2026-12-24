@@ -18,6 +18,7 @@ using pic::fill;
 using pic::fmt;
 using pic::stroke;
 using pic::white;
+using ui::flatPage;
 using ui::withAlpha;
 
 namespace {
@@ -60,7 +61,7 @@ class IconWord : public ui::Button {
     f.hot = hovered();
     f.down = fPressed;
     ui::flatFace(c, x.th, bounds(), f);
-    const SkColor ink = tint ? 0xff07130c : x.th.ink;
+    const SkColor ink = tint ? flatPage(0xff07130c) : x.th.ink;
     const float s = fWord.empty() ? 12 : 13;
     ui::drawIcon(c, fIcon, SkRect::MakeXYWH(bounds().centerX() - s / 2, fWord.empty() ? bounds().centerY() - s / 2 : 4, s, s), ink);
     if (!fWord.empty()) say(c, fWord, bounds().centerX(), bounds().height() - 5, x.text.inter(600, 9), ink, 1);
@@ -142,7 +143,7 @@ class HelpPic : public ui::View {
         path("M50 26h10m0 0l-4-4m4 4l-4 4", violet, 1.8f);
         break;
       case 3:
-        c->drawCircle(30, 25, 14, stroke(0xff4a4f5e, 3));
+        c->drawCircle(30, 25, 14, stroke(flatPage(0xff4a4f5e), 3));
         path("M19 38A14 14 0 0 1 20 13", blue, 3);
         path("M30 25L21 15", w, 2.4f);
         path("M72 12v26m0 0l-5-5m5 5l5-5", blue, 1.8f);
@@ -159,7 +160,7 @@ class HelpPic : public ui::View {
         rect(10, 10, 34, 30, green, true);
         path("M27 19v12M21 25h12", green, 2.4f);
         rect(66, 10, 46, 30, box);
-        path("M76 20h26M76 25h18M76 30h22", 0xff9aa0ae, 1.6f);
+        path("M76 20h26M76 25h18M76 30h22", flatPage(0xff9aa0ae), 1.6f);
         break;
       default:
         path("M20 36h6V12", yellow, 2.2f);
@@ -195,7 +196,7 @@ void screen(SkCanvas* c, const Mod& m, const Kind& k, const SkRect& r, SkColor c
   auto W = [&](const char* q) { const Knob* n = k.knob(q); return n ? m.word(*n) : std::string(); };
   c->save();
   c->clipRect(r, true);
-  c->drawRect(r, fill(0xff08090b));
+  c->drawRect(r, fill(flatPage(0xff08090b)));
   c->drawRect(r.makeInset(.5f, .5f), stroke(white(.06f), 1));
   for (int q = 1; q < 4; ++q) c->drawLine(r.left() + r.width() * q / 4, r.top(), r.left() + r.width() * q / 4, r.bottom(), stroke(white(.045f), 1));
   c->drawLine(r.left(), r.centerY(), r.right(), r.centerY(), stroke(white(.045f), 1));
@@ -215,7 +216,7 @@ void screen(SkCanvas* c, const Mod& m, const Kind& k, const SkRect& r, SkColor c
     SkPathBuilder b;
     for (size_t i = 0; i < line.size(); ++i) i ? b.lineTo(X(line[i].first), Y(line[i].second)) : b.moveTo(X(line[i].first), Y(line[i].second));
     c->drawPath(b.detach(), stroke(col, 1.3f));
-    if (d1 > d0) c->drawLine(X(d0), Y(P("s")), X(d1), Y(P("s")), stroke(0xff08090b, 1.6f, true));  // the held part is dashed
+    if (d1 > d0) c->drawLine(X(d0), Y(P("s")), X(d1), Y(P("s")), stroke(flatPage(0xff08090b), 1.6f, true));  // the held part is dashed
     for (auto& q : dots) c->drawCircle(X(q.first), Y(q.second), 2.6f, fill(col));
   };
   if (t == "osc") { const auto v = W("wave"); plot([&](float u) { return waveAt(v, u + run); }); }
@@ -287,7 +288,7 @@ void screen(SkCanvas* c, const Mod& m, const Kind& k, const SkRect& r, SkColor c
 }
 
 SkColor socketColor(const std::string& n) {
-  return n == "gate" ? 0xfff5d33c : n == "fm" ? 0xffff9a3c : n == "cut" || n == "morph" || n == "cv" ? 0xffb583ff : 0xffd6d8e0;
+  return n == "gate" ? 0xfff5d33c : n == "fm" ? 0xffff9a3c : n == "cut" || n == "morph" || n == "cv" ? 0xffb583ff : flatPage(0xffd6d8e0);
 }
 std::string shortWord(const std::string& w) {
   static const std::map<std::string, std::string> m = {{"lowpass", "LP"}, {"highpass", "HP"}, {"bandpass", "BP"}, {"notch", "Nt"}, {"peaking", "Pk"}};
@@ -674,9 +675,9 @@ void GridView::drawModule(SkCanvas* c, const ui::Ctx& x, const Mod& m, const Kin
   const SkColor col = cats()[k.cat].color;
   const bool sel = fSel == m.id;
   c->drawRRect(round(SkRect::MakeXYWH(T.left() - 1, T.top() + 1, T.width() + 2, T.height() + 2.5f), 5), fill(SkColorSetARGB(x.th.flat ? 0 : 140, 0, 0, 0)));
-  c->drawRRect(round(T, 4), x.th.flat ? fill(x.th.panel) : pic::down(T.top(), T.bottom(), 0xff1c1e23, 0xff141519));
+  c->drawRRect(round(T, 4), x.th.flat ? fill(x.th.panel) : pic::down(T.top(), T.bottom(), flatPage(0xff1c1e23), flatPage(0xff141519)));
   c->drawRect(SkRect::MakeXYWH(T.left() + 4, T.top(), T.width() - 8, 1.5f), fill(withAlpha(col, .85f)));
-  c->drawRRect(round(T.makeInset(.5f, .5f), 4), stroke(sel ? SkColorSetARGB(191, 230, 232, 240) : white(.07f), sel ? 1.5f : 1));
+  c->drawRRect(round(T.makeInset(.5f, .5f), 4), stroke(sel ? flatPage(SkColorSetARGB(191, 230, 232, 240)) : white(.07f), sel ? 1.5f : 1));
   const SkFont f6 = x.text.inter(400, 6), f7 = x.text.inter(400, 7), f75 = x.text.inter(600, 7.5f), f8 = x.text.inter(600, 8.5f);
   say(c, k.name, T.centerX(), T.top() + 11, f8, col, 1);
   if (k.cat == 4) {  // it moves other modules
@@ -688,8 +689,8 @@ void GridView::drawModule(SkCanvas* c, const ui::Ctx& x, const Mod& m, const Kin
   }
   if (m.type == "note") {  // five keys
     const float kx = T.centerX() - 16, ky = T.top() + 20;
-    for (int i = 0; i < 5; ++i) c->drawRect(SkRect::MakeXYWH(kx + i * 6.6f, ky, 5.6f, 16), fill(0xffe6e7ea));
-    for (int i : {0, 1, 3}) c->drawRect(SkRect::MakeXYWH(kx + i * 6.6f + 4, ky, 3.6f, 10), fill(0xff16171b));
+    for (int i = 0; i < 5; ++i) c->drawRect(SkRect::MakeXYWH(kx + i * 6.6f, ky, 5.6f, 16), fill(flatPage(0xffe6e7ea)));
+    for (int i : {0, 1, 3}) c->drawRect(SkRect::MakeXYWH(kx + i * 6.6f + 4, ky, 3.6f, 10), fill(flatPage(0xff16171b)));
   } else if (!L.screen.isEmpty()) {
     screen(c, m, k, L.screen, col);
   }
@@ -705,9 +706,9 @@ void GridView::drawModule(SkCanvas* c, const ui::Ctx& x, const Mod& m, const Kin
           const float u = j / 20.f, px = q.hit.left() + 2.5f + u * (q.hit.width() - 5), py = q.y - waveAt(q.word, u * .4999f) * 3;
           j ? b.lineTo(px, py) : b.moveTo(px, py);
         }
-        c->drawPath(b.detach(), stroke(on ? 0xff0b0c0f : SkColorSetARGB(140, 220, 222, 230), 1.2f));
+        c->drawPath(b.detach(), stroke(on ? flatPage(0xff0b0c0f) : flatPage(SkColorSetARGB(140, 220, 222, 230)), 1.2f));
       } else {
-        say(c, shortWord(q.word), q.x, q.y + 2.6f, f75, on ? 0xff0b0c0f : SkColorSetARGB(153, 220, 222, 230), 1);
+        say(c, shortWord(q.word), q.x, q.y + 2.6f, f75, on ? flatPage(0xff0b0c0f) : flatPage(SkColorSetARGB(153, 220, 222, 230)), 1);
       }
       continue;
     }
@@ -717,8 +718,8 @@ void GridView::drawModule(SkCanvas* c, const ui::Ctx& x, const Mod& m, const Kin
     if (q.what == Ctl::Text) {
       c->drawRRect(round(q.hit, 2), fill(hot ? flatPage(0xff2c2f37) : flatPage(0xff1f2126)));
       c->drawRRect(round(SkRect::MakeXYWH(q.hit.left(), q.hit.top(), q.hit.width() * t, q.hit.height()), 2), fill(withAlpha(col, .25f)));
-      say(c, P.label, q.hit.left() + 3, q.y + 2.5f, f7, SkColorSetARGB(150, 200, 202, 212));
-      say(c, P.format(v), q.hit.right() - 3, q.y + 2.6f, f75, 0xffeef0f4, 2);
+      say(c, P.label, q.hit.left() + 3, q.y + 2.5f, f7, flatPage(SkColorSetARGB(150, 200, 202, 212)));
+      say(c, P.format(v), q.hit.right() - 3, q.y + 2.6f, f75, flatPage(0xffeef0f4), 2);
       continue;
     }
     const SkRect o = SkRect::MakeLTRB(q.x - q.r, q.y - q.r, q.x + q.r, q.y + q.r);
@@ -728,26 +729,26 @@ void GridView::drawModule(SkCanvas* c, const ui::Ctx& x, const Mod& m, const Kin
     c->drawArc(o, std::min(from, a1), std::fabs(a1 - from), false, stroke(hot ? SK_ColorWHITE : col, 2.4f));
     const float an = a1 * 3.14159265f / 180;
     c->drawLine(q.x + std::cos(an) * (q.r - 5.5f), q.y + std::sin(an) * (q.r - 5.5f), q.x + std::cos(an) * (q.r + 1.2f), q.y + std::sin(an) * (q.r + 1.2f),
-                stroke(hot ? SK_ColorWHITE : 0xffd8dae2, 1.6f));
-    if (q.what == Ctl::Big) say(c, P.label, q.x, q.y - q.r - 3.5f, f75, SkColorSetARGB(178, 205, 207, 216), 1);
-    say(c, q.what == Ctl::Med ? P.label : P.format(v), q.x, q.y + q.r + 8.5f, f75, hot ? SK_ColorWHITE : 0xffc9ccd5, 1);
+                stroke(hot ? SK_ColorWHITE : flatPage(0xffd8dae2), 1.6f));
+    if (q.what == Ctl::Big) say(c, P.label, q.x, q.y - q.r - 3.5f, f75, flatPage(SkColorSetARGB(178, 205, 207, 216)), 1);
+    say(c, q.what == Ctl::Med ? P.label : P.format(v), q.x, q.y + q.r + 8.5f, f75, hot ? SK_ColorWHITE : flatPage(0xffc9ccd5), 1);
     if (hot && q.what == Ctl::Med) {
       const std::string s = P.format(v);
       const float tw = utf8::width(f75, s) + 6;
-      c->drawRRect(round(SkRect::MakeXYWH(q.x - tw / 2, q.y - q.r - 13, tw, 11), 2), fill(0xf2050608));
+      c->drawRRect(round(SkRect::MakeXYWH(q.x - tw / 2, q.y - q.r - 13, tw, 11), 2), fill(flatPage(0xf2050608)));
       say(c, s, q.x, q.y - q.r - 4.5f, f75, SK_ColorWHITE, 1);
     }
   }
   for (size_t i = 0; i < L.ins.size(); ++i) {
     const SkPoint q = L.ins[i];
-    c->drawCircle(q.x(), q.y(), 3.2f, fill(0xff0c0d10));
+    c->drawCircle(q.x(), q.y(), 3.2f, fill(flatPage(0xff0c0d10)));
     c->drawCircle(q.x(), q.y(), 3.2f, stroke(socketColor(k.ins[i]), 1.5f));
-    if (k.ins[i] != "in") say(c, k.ins[i], q.x() - 3, q.y() + 10, f6, SkColorSetARGB(102, 220, 222, 230));
+    if (k.ins[i] != "in") say(c, k.ins[i], q.x() - 3, q.y() + 10, f6, flatPage(SkColorSetARGB(102, 220, 222, 230)));
   }
   for (size_t i = 0; i < L.outs.size(); ++i) {
     const SkPoint q = L.outs[i];
     c->drawCircle(q.x(), q.y(), 3.4f, fill(col));
-    if (k.outs[i] != "out") say(c, k.outs[i], q.x() + 3, q.y() + 10, f6, SkColorSetARGB(102, 220, 222, 230), 2);
+    if (k.outs[i] != "out") say(c, k.outs[i], q.x() + 3, q.y() + 10, f6, flatPage(SkColorSetARGB(102, 220, 222, 230)), 2);
   }
 }
 

@@ -13,6 +13,9 @@
 #include "yoga/Yoga.h"
 
 namespace fn::dev {
+using ui::flatPage;
+using ui::cornered;
+using ui::flatCorner;
 using ui::Ctx;
 using ui::mix;
 using ui::withAlpha;
@@ -613,7 +616,7 @@ void PicControls::paintChip(SkCanvas* c, const Ctx& x, Chip& k, bool hot) {
   }
   if (!k.docked) {
     const float round = x.th.flat ? flatCorner(5) : r.height() / 2;
-    c->drawRRect(SkRRect::MakeRectXY(r, round, round), fillOf(x.th.flat ? withAlpha(x.th.panel, 0.92f) : 0xd8121318));
+    c->drawRRect(SkRRect::MakeRectXY(r, round, round), fillOf(x.th.flat ? withAlpha(x.th.panel, 0.92f) : flatPage(0xd8121318)));
     c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), round, round), lineOf(withAlpha(hot ? fP->def().color : ink, hot ? 0.8f : 0.16f), 1));
   } else if (hot) {
     c->drawRRect(cornered(r.makeInset(1, 1), 5), fillOf(withAlpha(ink, 0.08f)));
@@ -659,8 +662,8 @@ void PicControls::paint(SkCanvas* c, const Ctx& x) {
   auto pill = [&] {
     SkRect r = SkRect::MakeEmpty();
     for (auto& k : fChips) if (!k.docked && (k.what == "prev" || k.what == "preset" || k.what == "next")) r.join(k.r);
-    for (auto& k : fChips) if (k.what == "more") c->drawRRect(cornered(k.r, 5), fillOf(x.th.flat ? withAlpha(x.th.panel, 0.92f) : 0xe0121318));
-    if (!r.isEmpty()) c->drawRRect(cornered(r, 5), fillOf(x.th.flat ? withAlpha(x.th.panel, 0.92f) : 0xe0121318));
+    for (auto& k : fChips) if (k.what == "more") c->drawRRect(cornered(k.r, 5), fillOf(x.th.flat ? withAlpha(x.th.panel, 0.92f) : flatPage(0xe0121318)));
+    if (!r.isEmpty()) c->drawRRect(cornered(r, 5), fillOf(x.th.flat ? withAlpha(x.th.panel, 0.92f) : flatPage(0xe0121318)));
   };
   auto chips = [&](bool docked) {
     for (int i = 0; i < (int)fChips.size(); ++i) if (fChips[i].docked == docked) paintChip(c, x, fChips[i], i == fHot || i == fHeld);
@@ -670,7 +673,7 @@ void PicControls::paint(SkCanvas* c, const Ctx& x) {
   if (a < 1) c->saveLayerAlphaf(nullptr, a);
   if (!fOnPic) { pill(); chips(false); }
   if (!fDock.isEmpty()) {
-    c->drawRRect(cornered(fDock, 7), fillOf(x.th.flat ? x.th.panel : 0xfa14161c));
+    c->drawRRect(cornered(fDock, 7), fillOf(x.th.flat ? x.th.panel : flatPage(0xfa14161c)));
     c->drawRRect(cornered(fDock.makeInset(0.5f, 0.5f), 7), lineOf(x.th.flat ? x.th.line : withAlpha(SK_ColorWHITE, 0.12f), 1));
     chips(true);
   }
