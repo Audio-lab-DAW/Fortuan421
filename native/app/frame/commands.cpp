@@ -27,7 +27,7 @@ int fuzzyScore(const std::string& q, const std::string& text) {
     return 200 + (start ? 60 : 0) - (int)at - (int)(b.size() - a.size()) / 4;
   }
   int score = 0, run = 0;
-  size_t j = 0;
+  size_t j = 0, last = 0;  // last = one past the letter found before
   for (char ch : a) {
     if (ch == ' ') continue;
     bool found = false;
@@ -35,8 +35,9 @@ int fuzzyScore(const std::string& q, const std::string& text) {
       if (b[j] == ch) {
         bool start = j == 0 || b[j - 1] == ' ' || b[j - 1] == '.';
         score += 10 + run * 6 + (start ? 12 : 0);
+        if (last) score -= (int)std::min<size_t>(j - last, 8);  // letters close together beat letters spread over a sentence
         run = (j > 0 && run >= 0) ? run + 1 : 0;
-        ++j;
+        last = ++j;
         found = true;
         break;
       }
