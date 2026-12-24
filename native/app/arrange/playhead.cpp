@@ -136,8 +136,8 @@ void keepSeen(SkCanvas* c, View* v, const Look& l, SkColor col, float strength, 
 
 SkColor seenOn(SkColor col, SkColor ground, float strength) {
   const float l = lightness(ground), t = std::clamp((std::fabs(l - lightness(col)) - kSinkA) / (kSinkB - kSinkA), 0.f, 1.f);
-  const SkColor ink = l > 0.5f ? mix(ground, SK_ColorBLACK, 0.84f) : mix(ground, SK_ColorWHITE, 0.92f);
-  return mix(col, ink, strength * (1 - t * t * (3 - 2 * t)));
+  const SkColor ink = l > 0.5f ? mix(SK_ColorBLACK, ground, 0.84f) : mix(SK_ColorWHITE, ground, 0.92f);
+  return mix(ink, col, strength * (1 - t * t * (3 - 2 * t)));
 }
 
 void levelTick(SkCanvas* c, SkColor clip, float px, float cy, float level) {

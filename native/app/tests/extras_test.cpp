@@ -1058,6 +1058,12 @@ void testFloating(const std::string& out) {
         check(A->phLook.head == "shield" && differs(shield, region(hx - 8, hx + 34, ry + rowA, ry + rowB)) == 0, "and the clear shield is the standard");
       }
       {  // it stays visible on every colour: where the line would sink into what it crosses it turns darker or lighter
+        {  // the picture in Settings: the same choice, worked out in colours
+          auto L = [](SkColor c) { return int(SkColorGetR(c) * 3 + SkColorGetG(c) * 6 + SkColorGetB(c)) / 10; };
+          const SkColor line = SkColorSetRGB(232, 234, 239), light = SkColorSetRGB(240, 200, 200), dark = SkColorSetRGB(30, 32, 38), blue = SkColorSetRGB(50, 60, 90);
+          check(L(ui::ph::seenOn(line, light, 0.9f)) < L(light) - 100 && ui::ph::seenOn(line, dark, 0.9f) == line && L(ui::ph::seenOn(blue, dark, 0.9f)) > L(dark) + 100,
+                "a light line turns dark on a light ground and stays as it is on a dark one, a dark line turns light on a dark ground");
+        }
         const std::string wore = P.text("look.theme");
         const float y0 = R.bottom() + 30, y1 = std::min(R.bottom() + 440, T.bottom() - 4);  // six clips, one of them selected: its name strip is light
         for (const char* th : {"dark", "light", "studio-ableton"}) {
