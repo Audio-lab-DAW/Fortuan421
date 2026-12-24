@@ -115,7 +115,7 @@ void ArrTimeline::drawWarp(SkCanvas* c, const Ctx& x, const song::Clip& k, const
   if (view && r.height() > 30) {
     // the band under the name strip with the grid: beats as bigger dots, the snap steps as small ones
     const SkRect band = SkRect::MakeLTRB(r.left(), ty, r.right(), ty + 12);
-    c->drawRect(band, fillP(flatLook() ? withAlpha(x.th.display, 0.55f) : pageC(0x8c080a12)));
+    c->drawRect(band, fillP(flatLook() ? withAlpha(x.th.well, 0.55f) : pageC(0x8c080a12)));
     const double st = fS->warpBar()->grid();
     warpLines(k, r, st > 0 ? st : 1, [&](float px, int kind) {
       const float rr = kind ? 2.f : 1.2f;

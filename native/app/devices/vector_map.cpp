@@ -61,6 +61,7 @@ SkColor particleColor(int i) {  // the web app's hsl(165 + 47 i, 85 %, 66 %)
 
 // ---------------------------------------------------------------- the field
 VectorField::VectorField(float side) : fSide(side) {
+  screen = true;
   width(20 + side + 6).height(side + 24);
   tip = "The particle field. Every numbered dot is a particle. Drag the ends of the two bars to set how far the particles may move left to right and bottom to top";
   fTrail.assign((kTrail + 1) * kNS, Dot{});

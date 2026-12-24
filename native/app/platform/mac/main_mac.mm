@@ -6,8 +6,10 @@
 // Electron app's folder); bundle id com.fortuan.421.native, so both apps install side by side.
 //   "Fortuan Native.app/Contents/MacOS/Fortuan Native" --selftest <dir>   offscreen Metal check (CI), no window
 //   ... --selftest-window <dir>                                            opens the window, runs 4 s, writes fps
+#import <ApplicationServices/ApplicationServices.h>
 #import <Cocoa/Cocoa.h>
 #import <ColorSync/ColorSync.h>
+#import <CoreAudio/CoreAudio.h>
 #import <CoreVideo/CoreVideo.h>
 #import <MediaAccessibility/MediaAccessibility.h>
 #import <Metal/Metal.h>
@@ -31,6 +33,7 @@
 #include "fn_preview.h"
 #include "core/app_core.h"
 #include "core/safe_text.h"
+#include "core/sound_page.h"
 #include "frame/relaunch.h"
 #include "core/shader_cache.h"
 #include "include/core/SkCanvas.h"
@@ -55,6 +58,79 @@
 #else
 #define FN_APP_NAME "Fortuan Native"
 #endif
+
+// The Mac's volume keys while Fortuan is in front and plays through Bluetooth (SoundPage::volumeKey says why). A tap on the
+// system's own key events only (event type 14, never typing), on the main run loop; it needs the Accessibility permission.
+// It exists only while it is wanted and the app is in front.
+class VolumeKeys {
+ public:
+  std::function<bool(int dir, bool fine)> press;  // true = used
+  void want(bool on) { fWant = on; update(); }
+  void front(bool on) { fFront = on; update(); }
+  ~VolumeKeys() { stop(); }
+
+ private:
+  static constexpr CGEventType kSystemDefined = (CGEventType)14;  // NX_SYSDEFINED
+  void update() {
+    if (!fWant || !fFront || !AXIsProcessTrusted()) { stop(); return; }
+    if (fTap) return;
+    fTap = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault, CGEventMaskBit(kSystemDefined), &VolumeKeys::seen, this);
+    if (!fTap) return;
+    fSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, fTap, 0);
+    CFRunLoopAddSource(CFRunLoopGetMain(), fSource, kCFRunLoopCommonModes);
+    CGEventTapEnable(fTap, true);
+  }
+  void stop() {
+    if (!fTap) return;
+    CGEventTapEnable(fTap, false);
+    CFRunLoopRemoveSource(CFRunLoopGetMain(), fSource, kCFRunLoopCommonModes);
+    CFMachPortInvalidate(fTap);
+    CFRelease(fSource);
+    CFRelease(fTap);
+    fTap = nullptr;
+    fSource = nullptr;
+    fHeld = 0;
+  }
+  static CGEventRef seen(CGEventTapProxy, CGEventType type, CGEventRef e, void* self) {
+    VolumeKeys& k = *static_cast<VolumeKeys*>(self);
+    if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {  // the app was busy for a moment
+      if (k.fTap) CGEventTapEnable(k.fTap, true);
+      return e;
+    }
+    if (type != kSystemDefined) return e;
+    @autoreleasepool {
+      NSEvent* n = [NSEvent eventWithCGEvent:e];
+      return n && n.type == NSEventTypeSystemDefined && n.subtype == 8 && k.used(n.data1, n.modifierFlags) ? nullptr : e;
+    }
+  }
+  bool used(NSInteger data, NSEventModifierFlags mods) {
+    const int key = (int)((data & 0xFFFF0000) >> 16), state = (int)((data & 0xFF00) >> 8);  // colour: none, a bit mask
+    const int dir = key == 0 ? 1 : key == 1 ? -1 : 0;  // NX_KEYTYPE_SOUND_UP and _DOWN; mute stays the Mac's
+    if (!dir) return false;
+    if (state != 0xA) {  // let go: it goes where its press went
+      const bool ours = fHeld == dir;
+      if (ours) fHeld = 0;
+      return ours;
+    }
+    const bool shift = mods & NSEventModifierFlagShift, option = mods & NSEventModifierFlagOption;
+    if ((option && !shift) || muted() || !press || !press(dir, shift && option)) return false;  // Option alone opens the Mac's Sound settings
+    fHeld = dir;
+    return true;
+  }
+  static bool muted() {  // then the Mac should have the key: it brings the sound back
+    AudioObjectPropertyAddress a = {kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyScopeGlobal, 0};
+    AudioDeviceID dev = 0;
+    UInt32 n = sizeof dev, on = 0;
+    if (AudioObjectGetPropertyData(kAudioObjectSystemObject, &a, 0, nullptr, &n, &dev) != noErr) return false;
+    a = {kAudioDevicePropertyMute, kAudioDevicePropertyScopeOutput, 0};
+    n = sizeof on;
+    return AudioObjectHasProperty(dev, &a) && AudioObjectGetPropertyData(dev, &a, 0, nullptr, &n, &on) == noErr && on;
+  }
+  CFMachPortRef fTap = nullptr;
+  CFRunLoopSourceRef fSource = nullptr;
+  bool fWant = false, fFront = false;
+  int fHeld = 0;  // the key whose press was used
+};
 
 @class FNView;
 
@@ -238,7 +314,7 @@ class MacWindow : public fn::Host {
       case fn::Cursor::Cross: cursor = NSCursor.crosshairCursor; break;
       case fn::Cursor::Copy: cursor = NSCursor.dragCopyCursor; break;
       case fn::Cursor::No: cursor = NSCursor.operationNotAllowedCursor; break;
-      case fn::Cursor::Pen: case fn::Cursor::Curve: case fn::Cursor::Scissors: cursor = picture(c); break;
+      case fn::Cursor::Pen: case fn::Cursor::Curve: case fn::Cursor::Scissors: case fn::Cursor::Stretch: cursor = picture(c); break;
       default: cursor = NSCursor.arrowCursor;
     }
     [cursor set];
@@ -431,6 +507,17 @@ class MacWindow : public fn::Host {
     if (on) awake = [NSProcessInfo.processInfo beginActivityWithOptions:NSActivityUserInitiated | NSActivityLatencyCritical | NSActivityIdleDisplaySleepDisabled
                                                                 reason:@"The song plays or records"];
     else { [NSProcessInfo.processInfo endActivity:awake]; awake = nil; }
+  }
+  VolumeKeys keys;
+  void volumeKeys(bool on) override {
+    if (!selftestDir.empty()) return;
+    if (!keys.press) keys.press = [this](int dir, bool fine) { return core && core->sound() && core->sound()->volumeKey(dir, fine); };
+    keys.front(NSApp.active);
+    keys.want(on);
+  }
+  bool volumeKeysAllowed() override { return AXIsProcessTrusted(); }
+  void askVolumeKeys() override {
+    if (selftestDir.empty()) AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)@{(__bridge NSString*)kAXTrustedCheckOptionPrompt : @YES});
   }
   double displayHz() override {
     NSScreen* s = window.screen ?: NSScreen.mainScreen;
@@ -906,10 +993,15 @@ static SEL editInSheet(fn::Command c) {
 - (void)windowDidExitFullScreen:(NSNotification*)n { if (_main) { _main->placeButtons(); _main->keepPlace(); } }
 - (void)windowDidMiniaturize:(NSNotification*)n { if (_main && _main->core) _main->core->appShown(false); }
 - (void)windowDidDeminiaturize:(NSNotification*)n { if (_main && _main->core) _main->core->appShown(true); }
-- (void)applicationDidResignActive:(NSNotification*)n { if (_main && _main->core) _main->core->appShown(false); }
+- (void)applicationDidResignActive:(NSNotification*)n {
+  if (!_main || !_main->core) return;
+  _main->keys.front(false);
+  _main->core->appShown(false);
+}
 - (void)applicationDidBecomeActive:(NSNotification*)n {
   if (!_main || !_main->core) return;
   _main->core->appShown(true);
+  _main->keys.front(true);  // the permission may have come meanwhile
   if (_main->fullLater && !_main->full) _main->toggleFullScreen();  // the preview came back behind another app
   _main->core->capsLock((NSEvent.modifierFlags & NSEventModifierFlagCapsLock) != 0);  // it may have changed in another app
 }

@@ -30,7 +30,7 @@ using namespace ui;
 
 namespace {
 constexpr SkColor kMark = 0xffffd35a, kWarm = 0xffff8f6b, kLilac = 0xffc9b8ff;
-SkColor dark() { return flatLook() ? pageTheme().display : 0xff0a0c13; }  // the ground of the pictures, and writing on a light patch
+SkColor dark() { return flatLook() ? pageTheme().well : 0xff0a0c13; }  // the ground of the pictures, and writing on a light patch
 SkColor blue() { return flatLook() ? pageTheme().accent : 0xff63ccff; }
 Value N(double d) { return Value::num(d); }
 std::string fmt(const char* f, double v) { char b[48]; std::snprintf(b, sizeof b, f, v); return b; }
@@ -344,7 +344,7 @@ class PitchPic : public Pic {
     auto black = [](int m) { const int q = ((m % 12) + 12) % 12; return q == 1 || q == 3 || q == 6 || q == 8 || q == 10; };
     for (int m = (int)std::floor(g.lo); m <= (int)std::ceil(g.lo + D.pitchView.span); ++m) {
       const float t = y(g, m + .5);
-      c->drawRect(SkRect::MakeXYWH(0, t, bounds().width(), (float)g.rh - .5f), fillP(flatLook() ? (black(m) ? ctx.th.display : ctx.th.bg) : black(m) ? 0xff0b0c12 : 0xff14161e));
+      c->drawRect(SkRect::MakeXYWH(0, t, bounds().width(), (float)g.rh - .5f), fillP(flatLook() ? (black(m) ? ctx.th.well : ctx.th.bg) : black(m) ? 0xff0b0c12 : 0xff14161e));
       if (m % 12 == 0 || g.rh >= 11) textAt(c, ctx, pr::noteName(m), 4, t + (float)g.rh / 2 + 3.5f, 9, 0x80ffffff);
     }
     const double clip0 = D.pitchView.of0, clipSec = D.pitchView.ofSec;

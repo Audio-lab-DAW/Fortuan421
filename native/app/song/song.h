@@ -366,6 +366,24 @@ class Song {
   // every repeat of the chain gets `len` beats, their number stays; from = the chain when the drag began, r = the same, for its
   // clips' ids. left: the end stays where it is and the content starts later or earlier
   bool resizeRepeats(const Repeats& from, Repeats& r, double len, bool left, bool live);
+  // ---- the clips longer or shorter with what is in them (song/stretch.cpp): `was` = as they were, `from` = the same, ready to
+  // be stretched (audio with its warp on), from beat a to b. fresh = the audio clips that had no warp mode yet
+  struct Stretch {
+    std::vector<std::pair<std::string, fm::Value>> was, from;
+    std::vector<std::string> fresh;
+    double a = 0, b = 0, least = 1 / 64.0, most = 64;
+  };
+  bool openStretch(const std::vector<std::string>& ids, Stretch& s) const;  // with all repeats of each; false = nothing to stretch
+  double stretchBy(const Stretch& s, double k, bool left) const;            // k within what these clips allow
+  bool stretchClips(const Stretch& s, double k, bool left, bool live);      // k times as long as in `was`; left: their end stays
+  // ---- what is in the clips moves, the clips stay (Shift+Alt-drag, as in Live). from = the clips that have room for it, least
+  // and most = how far (beats, + = later): audio stays within its recording, notes go as far as you like
+  struct Slip {
+    std::vector<std::pair<std::string, fm::Value>> from, was;
+    double least = -1e9, most = 1e9;
+  };
+  bool openSlip(const std::vector<std::string>& ids, Slip& s, bool chains = true) const;  // chains: with all repeats of each; false = nothing has room
+  bool slipClips(const Slip& s, double d, bool live);                                    // d beats from where it was in `was`
   std::vector<std::string> chainOf(const std::string& id) const;  // the repeats in time order; a lone clip = itself
   bool unlockRepeat(const std::string& id);  // this repeat becomes a clip of its own, no longer linked
   bool repeatClip(const std::string& id, double end, bool live);                  // the chain of repeats reaches `end`
@@ -385,6 +403,11 @@ class Song {
   // only these parts of each clip stay, in beats from the clip's start and in order; every part keeps its envelopes, the outer
   // ends their fades (Strip silence). One undo step; returns the ids of the parts
   std::vector<std::string> keepParts(const std::vector<std::pair<std::string, std::vector<std::pair<double, double>>>>& parts, const char* label);
+  // Join clips (song/join.cpp): two or more clips of a track become one, the empty space between them part of it. joinPlan says
+  // what takes part (clips that lie between the picked ones come along), whether there are gaps, and which audio cannot stay
+  // the recording it is and has to be rendered. glueClips joins the rest: notes, and audio cut from one recording end to end
+  struct JoinPlan { std::vector<std::string> ids, render; int tracks = 0; bool gaps = false; };
+  JoinPlan joinPlan(const std::vector<std::string>& ids) const;
   bool glueClips(const std::vector<std::string>& ids);
   // task NGP3: 0 insert a gap of (b - a) at a, 1 delete [a, b) and close the gap, 2 duplicate [a, b) after itself; one undo step
   bool editTime(int op, double a, double b);

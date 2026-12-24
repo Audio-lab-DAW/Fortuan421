@@ -141,7 +141,7 @@ struct FrameTiming {
 
 // The pointer's shape. None = no wish of its own: the view above decides, an arrow at the end. Pen, Curve and Scissors are
 // pictures of our own (cursorPicture), the rest are the system's.
-enum class Cursor : uint8_t { None, Arrow, Point, Text, SizeH, SizeV, Grab, Grabbing, Cross, Copy, Move, No, Pen, Curve, Scissors };
+enum class Cursor : uint8_t { None, Arrow, Point, Text, SizeH, SizeV, Grab, Grabbing, Cross, Copy, Move, No, Pen, Curve, Scissors, Stretch };
 // a picture shape as 24 x 24 points of premultiplied RGBA at `scale`, with its hot spot in points; false = a system shape
 bool cursorPicture(Cursor c, float scale, std::vector<uint32_t>& rgba, int& side, float& hotX, float& hotY);
 
@@ -196,6 +196,11 @@ class Host {
   virtual void callLater(double seconds) {}    // one AppCore::timeUp() on the UI thread after this long, without a frame
   // on while the song plays or records: neither the display nor the computer goes to sleep by itself. Called on the UI thread, only on a change
   virtual void keepAwake(bool on) {}
+  // The computer's volume keys go to SoundPage::volumeKey() while the app is in front; what that does not use goes on to the
+  // computer. Called on the UI thread, only on a change.
+  virtual void volumeKeys(bool on) {}
+  virtual bool volumeKeysAllowed() { return true; }  // false: the computer wants to be asked first (the Mac: Accessibility)
+  virtual void askVolumeKeys() {}
   virtual double displayHz() = 0;         // refresh rate of the window's display (0 unknown)
   // Where the text caret is (window points), so the input method's candidate window opens next to it. Optional.
   virtual void setTextInputRect(float x, float y, float w, float h) {}

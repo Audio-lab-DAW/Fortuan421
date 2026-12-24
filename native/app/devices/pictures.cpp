@@ -1077,6 +1077,10 @@ void plugin(SkCanvas* c, const SkRect& b, const PicArgs& a, const P&) {
 void drawNotePicture(SkCanvas* c, const SkRect& b, const PicArgs& a) { notePicture(c, b, a); }
 
 void drawPicture(SkCanvas* c, const SkRect& r, const PicArgs& args) {
+  if (args.th.screen) {  // a device's picture is a dark screen in every theme
+    const ui::ScreenColours dark;
+    return drawPicture(c, r, PicArgs{args.d, args.s, args.col, *args.th.screen, args.thumb, args.voice, args.text, args.eq, args.duck, args.r, args.under, args.heard, args.from, args.gauge, args.sign});
+  }
   PicArgs a = args;
   a.r = r;
   // in the browser an instrument shows its emblem, not a small copy of its picture

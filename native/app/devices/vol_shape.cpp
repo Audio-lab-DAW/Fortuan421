@@ -15,6 +15,11 @@ double number(const DeviceState& s, const char* k, double none) {
   const auto it = s.v.find(k);
   return it == s.v.end() || !std::isfinite(it->second) || it->second == 0 ? none : it->second;
 }
+// as it is, a zero too (`number` takes a zero for "not set")
+double value(const DeviceState& s, const char* k, double none) {
+  const auto it = s.v.find(k);
+  return it == s.v.end() || !std::isfinite(it->second) ? none : it->second;
+}
 bool ticked(const DeviceState& s, const char* k) { const std::string v = text(s, k, "0"); return !(v.empty() || v == "0" || v == "false" || v == "off"); }
 }  // namespace
 
@@ -64,6 +69,8 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
   if (key == "time" && (type == "bdelay" || type == "vdelay")) return text(s, "sync", "1/4") != "free";
   if (key == "predelay" && type == "reverb") { const std::string v = text(s, "psync", "free"); return !v.empty() && v != "free"; }
   if (type == "util") return (key == "bmf" || key == "width") && ticked(s, "mono");          // nothing is left at the sides
+  if (type == "pcorr" && (key == "key" || key == "scaleN"))  // the notes picked by hand take their place; every note is in every key
+    return (ticked(s, "cus") && s.nest.count("mask")) || (key == "key" && text(s, "scaleN", "chrom") == "chrom");
   if (type == "duck" && key == "bq") return !ticked(s, "bd") || text(s, "fo", "all") == "spec";
   if (type == "tstop") {  // two of its settings belong to one effect each
     if (key == "stop") return text(s, "fx", "tape") != "tape";
@@ -102,6 +109,64 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     if (text(s, "mode", "melody") == "drums") return key != "mode" && key != "resp" && key != "gate" && key != "vel";
     return key == "hlev" && text(s, "harm", "off") == "off";
   }
+  // the instruments
+  if ((type == "sampler" || type == "plant") && key == "d") return value(s, "s", type == "plant" ? .7 : 1) >= 1;  // a full Sustain: nothing to fall to
+  if ((type == "fm6" || type == "sbass") && key == "dec") return value(s, "sus", type == "fm6" ? .6 : 1) >= 1;
+  if (type == "fm6") {
+    static const int kHeard[8] = {1, 3, 2, 5, 1, 6, 2, 4};
+    const int alg = std::clamp(std::atoi(text(s, "alg", "0").c_str()), 0, 7);
+    if (key.size() == 2 && (key[0] == 'r' || key[0] == 't') && key[1] >= '1' && key[1] <= '6') return value(s, (std::string("l") + key[1]).c_str(), 0) <= 0;
+    if (key == "fb") return value(s, "l6", 0) <= 0;
+    if (key == "ei" || key == "vi") return alg == 5;   // Organ: nothing bends anything
+    if (key == "wd") return kHeard[alg] < 2;
+  }
+  if (type == "plant") {
+    if (key == "det" || key == "width") return value(s, "uni", 5) < 1.5;
+    if (key == "ratio") return value(s, "fm", 0) <= 0;
+    if (key == "lfo") return value(s, "lamt", 15) <= 0;
+  }
+  if (type == "crk") {  // the instrument and the effect
+    if (key.size() == 2 && key[0] == 'l' && key[1] >= '1' && key[1] <= '8') return key[1] - '0' > (int)std::lround(value(s, "ns", 3));
+    if (key == "seed") return value(s, "rl", 0) <= 0 && value(s, "rt", 0) <= 0;
+    if (key == "phr" || key == "phf") return value(s, "pha", 0) <= 0;
+    const bool tuned = text(s, "kf", "off") != "off";
+    if (key == "spd" || key == "rtg") return tuned;  // the note sets the pulses, and each note starts at A
+    if (key == "det") return text(s, "wv", "saw") != "2saw";
+    if (key == "sub") return text(s, "wv", "saw") != "sub";
+  }
+  if (type == "sbass") {
+    if (key == "wv") return value(s, "shp", 0) <= 0;
+    if (key == "asy") return value(s, "drv", 0) <= 0;
+    if (key == "pt") return value(s, "pa", 0) == 0;
+    if (key == "gl") return text(s, "gm", "l") == "o";
+    if (key == "ph") return text(s, "rt", "1") == "0";
+  }
+  if (type == "growl") {
+    if (key == "rate") return text(s, "lsh", "sine") == "rise";  // it goes over the note once
+    if (key == "scrR") return value(s, "scr", 0) <= 0;
+    if (key == "sq1" || key == "sq2") return value(s, "sq", 0) <= 0;
+    if (key == "gt") return value(s, "gl", 0) == 0;
+  }
+  if (type == "fila" || type == "rmat" || type == "latt") {  // Filament, Resonant Matter, Lattice (measured: what changes no sample)
+    const std::string x = text(s, "exc", s.inst ? "Mallet" : "Audio"), from = text(s, "ksrc", "Fixed");
+    const bool rings = !s.inst || text(s, "mode", "Instrument") == "Effect", tube = type == "fila" && text(s, "body", "String").rfind("Tube", 0) == 0;
+    const bool followed = from == "MIDI track" && !text(s, "ksrcT", "").empty();
+    if (key == "mix" || key == "ksrc") return !rings;
+    if (key == "knote") return !rings || followed;  // in the song's key it still says in which octave
+    if (key == "ksrcT") return !rings || from != "MIDI track";
+    if (key == "voices") return rings;
+    if (key == "glide") return rings && !followed;
+    if (!s.inst && (key == "exc" || key == "mode")) return true;  // the track's sound excites it
+    if (key == "gap" || key == "rtype") return value(s, "rattle", 0) <= 0;
+    if (tube) return key == "stiff" || key == "len" || key == "nonlin" || key == "symp" || key == "syset" || key == "bspd" || key == "strike" || key == "pick" || key == "pwid";
+    if (key == "stiff" && type == "fila") return text(s, "body", "String") != "Stiff string";
+    if (key == "syset") return value(s, "symp", -90) <= -89;
+    if (key == "hard") return rings || (x != "Mallet" && x != "Pluck");
+    if (key == "bspd") return rings || x != "Bow";
+    if (key == "bpres") return rings || (x != "Bow" && x != "Breath");
+    if (key.rfind("free", 0) == 0) return text(s, "shape", "Bar") != "Free";
+  }
+  if (type == "sampler" && key == "lfor") return value(s, "lfoa", 0) <= 0;
   if (type == "shaper") {
     if (key == "rate") { const std::string v = text(s, "rsync", "free"); return !v.empty() && v != "free"; }
     if (key == "fbase") return text(s, "tgt", "vol") != "filter";

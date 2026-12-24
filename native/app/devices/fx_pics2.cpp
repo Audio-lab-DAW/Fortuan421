@@ -1347,7 +1347,7 @@ void bouncePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     vline(c, M.x(s), M.T, M.B + 3, stroke(white(.05f), 1));
     text(c, a, msText(s), M.x(s) + 2, z.height() - 6, white(.24f), 8);
   }
-  c->drawRRect(cornered(SkRect::MakeLTRB(M.L - 1, M.y(1), M.L + 3, M.B), 2), fill(white(.85f)));  // the sound itself
+  c->drawRRect(cornered(SkRect::MakeLTRB(M.L - 1, M.y(1), M.L + 3, M.B), 2), fill(white(a.under ? .25f : .85f)));  // the sound itself
   hline(c, M.pC, M.L, M.R, stroke(white(.08f), 1));  // under it: where each bounce stands, left above the line, right below
   text(c, a, "L", M.R - 1, M.pC - 3, white(.24f), 7, 2);
   text(c, a, "R", M.R - 1, M.pC + 9, white(.24f), 7, 2);
@@ -1358,6 +1358,25 @@ void bouncePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   }
   const float w = text(c, a, "Bounces", M.L, 13, a.col, 9.5f, 0, true);
   text(c, a, fmt("%d \xC2\xB7 over ", M.n) + msText(M.t[M.n - 1]), M.L + w + 6, 13, white(.5f), 9);
+}
+
+// while it sounds: what went in travels along the time and lights every bounce it comes to
+void bounceMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  const BounceBox M(a.d, V{a.d, a.s}, z);
+  const Past& p = past(a, M.t[M.n - 1] + .1);
+  liveTrail(c, p, M.L, M.x(M.t[M.n - 1]), M.B, 11, false, [&](float px) { return (px - M.L) / (M.R - M.L) * M.win; });
+  liveLight(c, p, SkRect::MakeLTRB(M.L - 1, M.y(1), M.L + 3, M.B), 0);
+  for (int k = 0; k < M.n; ++k) {
+    const float X = M.x(M.t[k]);
+    liveLight(c, p, SkRect::MakeLTRB(X - 1.5f, M.y(M.g[k]), X + 1.5f, M.B), M.t[k]);
+    if (const double on = p.lit(M.t[k]); on > .02) c->drawCircle(X, M.pC + 7 * (float)M.pan[k], 1.8f + 1.4f * (float)on, fill(white((float)on)));
+  }
+}
+double bounceWaits(const DeviceDef& d, const DeviceState& s) {
+  const BounceBox M(d, V{d, s}, SkSize::Make(236, 202));
+  double gap = M.t[0];
+  for (int k = 1; k < M.n; ++k) gap = std::max(gap, M.t[k] - M.t[k - 1]);
+  return gap + .5;
 }
 
 void bounceHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
@@ -1400,6 +1419,18 @@ struct BlurBox {
   float x(double s) const { return L + (R - L) * (float)clampd(s / win, 0, 1); }
   float y(double lv) const { return B - (B - T) * .92f * (float)clampd(lv, 0, 1); }
   double again() const { return .78 * hold / 99; }  // how high the second round stands
+  // the copies, the quietest round first: when, how loud, half its width, how dense its colour is
+  template <class F>
+  void copies(F&& f) const {
+    auto one = [&](double s, double lv, float half, float al) { if (s <= win && lv >= .01) f(s, SkRect::MakeLTRB(x(s) - half, y(lv), x(s) + half, B), al); };
+    const double h = hold / 99;
+    for (int i = 0; i < 4; ++i)
+      for (int j = i; j < 4; ++j) {
+        for (int k = j; k < 4; ++k) one(at(i) + at(j) + at(k), .78 * h * h, .75f, .3f);  // the third round
+        one(at(i) + at(j), .78 * h, 1, .55f);
+      }
+    for (int j = 0; j < 4; ++j) one(at(j), .78, 1.5f, .95f);
+  }
 };
 
 void blurPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
@@ -1411,21 +1442,21 @@ void blurPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     vline(c, M.x(s), M.T, M.B + 3, stroke(white(.05f), 1));
     text(c, a, msText(s), M.x(s) + 2, M.B + 11, white(.24f), 8);
   }
-  c->drawRRect(cornered(SkRect::MakeLTRB(M.L - 1, M.y(1), M.L + 3, M.B), 2), fill(white(.85f)));
-  auto bar = [&](double s, double lv, float half, float al) {
-    if (s > M.win || lv < .01) return;
-    c->drawRect(SkRect::MakeLTRB(M.x(s) - half, M.y(lv), M.x(s) + half, M.B), fill(withAlpha(a.col, al)));
-  };
-  const double h = M.hold / 99;
-  for (int i = 0; i < 4; ++i)
-    for (int j = i; j < 4; ++j) {
-      for (int k = j; k < 4; ++k) bar(M.at(i) + M.at(j) + M.at(k), .78 * h * h, .75f, .3f);  // the third round
-      bar(M.at(i) + M.at(j), .78 * h, 1, .55f);
-    }
-  for (int j = 0; j < 4; ++j) bar(M.at(j), .78, 1.5f, .95f);
+  c->drawRRect(cornered(SkRect::MakeLTRB(M.L - 1, M.y(1), M.L + 3, M.B), 2), fill(white(a.under ? .25f : .85f)));
+  M.copies([&](double, const SkRect& r, float al) { c->drawRect(r, fill(withAlpha(a.col, al))); });
   const float w = text(c, a, "Smear", M.L, 13, a.col, 9.5f, 0, true);
   text(c, a, "after " + msText(M.size) + " \xC2\xB7 held " + pct(M.hold), M.L + w + 6, 13, white(.5f), 9);
 }
+
+// while it sounds: what went in travels along the time and lights every copy it comes to
+void blurMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  const BlurBox M(a.d, V{a.d, a.s}, z);
+  const Past& p = past(a, M.win + .1);
+  liveTrail(c, p, M.L, M.R, M.B, 11, false, [&](float px) { return (px - M.L) / (M.R - M.L) * M.win; });
+  liveLight(c, p, SkRect::MakeLTRB(M.L - 1, M.y(1), M.L + 3, M.B), 0);
+  M.copies([&](double s, const SkRect& r, float al) { liveLight(c, p, r, s, al); });
+}
+double blurWaits(const DeviceDef& d, const DeviceState& s) { return BlurBox(d, V{d, s}, SkSize::Make(216, 202)).at(3) + .5; }
 
 void blurHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
@@ -1463,6 +1494,17 @@ struct CloudBox {
   float y(double st) const { return (T + B) / 2 - (B - T) / 2 * .92f * (float)(clampd(st, -24, 24) / 24); }
   double st(float py) const { return ((T + B) / 2 - py) / ((B - T) / 2 * .92f) * 24; }
   float len() const { return std::max(2.f, (R - L) * (float)(size / 2000)); }
+  // the grains: where each is read (ms ago), its place, whether it plays backwards and a die from 0 to 1
+  template <class F>
+  void grains(F&& f) const {
+    auto rnd = [](int i, double k) { const double s = std::sin(i * 12.9898 + k) * 43758.5453; return s - std::floor(s); };
+    const int n = (int)clampd(std::lround(6 + dens * .3), 6, 36);
+    for (int i = 0; i < n; ++i) {
+      const double at = clampd(pos + (rnd(i, 1.7) * 2 - 1) * scat * 5, 0, 2000), st = pitch + (rnd(i, 4.1) * 2 - 1) * pj * 12;
+      const bool back = rnd(i, 7.3) < rev;  // read backwards
+      f(at, SkPoint{x(at), y(st) + (float)((i % 5) - 2) * 4}, back, rnd(i, 9.9));  // five rows, so that grains at one pitch do not hide each other
+    }
+  }
 };
 
 void cloudPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
@@ -1475,23 +1517,38 @@ void cloudPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   text(c, a, "now", M.R, M.B + 11, white(.24f), 8, 2);
   const float half = (M.R - M.L) * (float)(M.scat * 5 / 2000);  // Scatter: half a second each way at 100 %
   c->drawRect(SkRect::MakeLTRB(std::max(M.L, M.x(M.pos) - half), M.T, std::min(M.R, M.x(M.pos) + half), M.B), fill(withAlpha(a.col, .07f)));
-  auto rnd = [](int i, double k) { const double s = std::sin(i * 12.9898 + k) * 43758.5453; return s - std::floor(s); };
-  const int n = (int)clampd(std::lround(6 + M.dens * .3), 6, 36);
   SkPaint dash = stroke(a.col, 2.5f);
   dash.setStrokeCap(SkPaint::kRound_Cap);
-  for (int i = 0; i < n; ++i) {
-    const double at = clampd(M.pos + (rnd(i, 1.7) * 2 - 1) * M.scat * 5, 0, 2000), st = M.pitch + (rnd(i, 4.1) * 2 - 1) * M.pj * 12;
-    const bool back = rnd(i, 7.3) < M.rev;  // read backwards
-    const float X = M.x(at), Y = M.y(st) + (float)((i % 5) - 2) * 4;  // five rows, so that grains at one pitch do not hide each other
-    dash.setColor(withAlpha(back ? kSoft : a.col, .3f + .4f * (float)rnd(i, 9.9)));
-    c->drawLine(X, Y, std::min(M.R, X + M.len()), Y, dash);
-  }
+  M.grains([&](double, SkPoint p, bool back, double die) {
+    dash.setColor(withAlpha(back ? kSoft : a.col, .3f + .4f * (float)die));
+    c->drawLine(p.x(), p.y(), std::min(M.R, p.x() + M.len()), p.y(), dash);
+  });
   dash.setColor(white(.9f));  // the grain you hold
   c->drawLine(M.x(M.pos), M.y(M.pitch), std::min(M.R, M.x(M.pos) + M.len()), M.y(M.pitch), dash);
   const float w = text(c, a, "Grains", M.L, 13, a.col, 9.5f, 0, true);
   const std::string fz = v.text("freeze", "");
   text(c, a, fz == "1" || fz == "true" ? std::string("held") : fmt("%.0f a second \xC2\xB7 ", M.dens) + msText(M.pos / 1000) + " back", M.L + w + 6, 13, white(.5f), 9);
 }
+
+// while it sounds: the last two seconds that went in, moving to the left, and every grain as bright as what it reads. Held, the
+// two seconds stand still where nobody tells them any more, so all grains are as bright as the held sound is loud
+void cloudMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  const V v{a.d, a.s};
+  const CloudBox M(v, z);
+  const Past& p = past(a, 2.1);
+  const std::string fz = v.text("freeze", "");
+  const bool held = fz == "1" || fz == "true";
+  if (!held) liveTrail(c, p, M.L, M.R, M.B, 24, false, [&](float px) { return M.ms(px) / 1000; });
+  SkPaint dash = stroke(SK_ColorWHITE, 2.5f);
+  dash.setStrokeCap(SkPaint::kRound_Cap);
+  M.grains([&](double at, SkPoint q, bool, double) {
+    const double on = held ? litOf(a.heard->rep(0)) : p.lit(at / 1000);
+    if (on < .02) return;
+    dash.setColor(white(.85f * (float)on));
+    c->drawLine(q.x(), q.y(), std::min(M.R, q.x() + M.len()), q.y(), dash);
+  });
+}
+double cloudWaits(const DeviceDef&, const DeviceState&) { return 2.5; }  // a grain can read what came in two seconds ago
 
 void cloudHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
@@ -1519,18 +1576,48 @@ void cloudHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicU
 // A voice that sings two notes a little off (thin), and where the correction takes it (bold). The lines across are
 // the notes of the scale: the voice is pulled to the nearest one, as fast as the Retune speed says (dev_stft.h:
 // each moment it closes the part 1 - exp(-time / speed) of what is left) and as far as the Correction amount.
+// Own notes: twelve clicked by hand instead of the scale (the row under the voice; `cus`, and `mask` from C up). With none
+// of them lit the engine takes every note, so the picture lights them all.
+int ownNotes(const DeviceState& s) {  // bit 0 = C; -1: none kept
+  auto it = s.nest.find("mask");
+  if (it == s.nest.end() || !it->second.arr() || it->second.size() < 12) return -1;
+  int m = 0;
+  for (size_t i = 0; i < 12; ++i) {
+    const fm::Value x = it->second.at(i);
+    if (x.isBool() ? x.boolean() : x.isNum() && x.num() != 0) m |= 1 << i;
+  }
+  return m;
+}
+bool ownNotesOn(const V& v) { return v.text("cus", "0") == "1" && ownNotes(v.s) >= 0; }
+int scaleMask(const V& v) {  // the notes of Key and Scale, bit 0 = C
+  const ScaleNotes n(std::atoi(v.text("key", "0").c_str()), v.text("scaleN", "chrom"));
+  int m = 0;
+  for (int i = 0; i < 12; ++i) if (n.in(i)) m |= 1 << i;
+  return m;
+}
+int tuneMask(const V& v) {
+  if (!ownNotesOn(v)) return scaleMask(v);
+  const int m = ownNotes(v.s);
+  return m ? m : 0xfff;
+}
+void setOwnNotes(DeviceState& s, int m) {
+  std::vector<fm::Value> x;
+  for (int i = 0; i < 12; ++i) x.push_back(fm::Value::boolean((m >> i) & 1));
+  s.nest["mask"] = fm::makeArr(std::move(x));
+}
+
 struct TuneBox {
-  float L, R, T, B;
+  float L, R, T, B, nT, nB;  // nT, nB: the row of twelve notes
   double speed, amount, tune, sLo, sHi;
   ScaleNotes notes;
   static constexpr int kN = 180;
   static constexpr double kLen = .6, kTurn = .25;  // seconds shown, and when the second note starts
   double out[kN + 1];
   TuneBox(const DeviceDef& d, const V& v, SkSize z) {
-    L = 10; R = z.width() - 10; T = 26; B = z.height() - 12;
+    L = 10; R = z.width() - 10; T = 26; B = z.height() - 34; nT = z.height() - 25; nB = z.height() - 9;
     speed = v("speed", 20); amount = v("amount", 100); tune = v("tune", 0);
     sLo = lo(d, "speed", 1); sHi = hi(d, "speed", 200);
-    notes = ScaleNotes(std::atoi(v.text("key", "0").c_str()), v.text("scaleN", "chrom"));
+    notes.mask = tuneMask(v);
     double shift = 0;
     for (int i = 0; i <= kN; ++i) {  // the same small steps the engine takes
       const double t = kLen * i / kN, want = (goal(sung(t)) - sung(t)) * amount / 100;
@@ -1547,6 +1634,7 @@ struct TuneBox {
   double secs(float px) const { return clampd((px - L - 18) / (R - L - 18), 0, 1) * kLen; }
   float y(double st) const { return B - (B - T) * (float)((clampd(st, 58.6, 64.4) - 58.6) / 5.8); }
   double at(double t) const { return out[(int)std::lround(clampd(t, 0, kLen) / kLen * kN)]; }
+  SkRect note(int i) const { const float w = (R - L + 2) / 12; return SkRect::MakeLTRB(L + i * w, nT, L + (i + 1) * w - 2, nB); }
 };
 
 void tuneTitle(SkCanvas* c, const PicArgs& a, const TuneBox& M) {
@@ -1557,6 +1645,12 @@ void tuneTitle(SkCanvas* c, const PicArgs& a, const TuneBox& M) {
 void tunePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   V v{a.d, a.s};
   TuneBox M(a.d, v, z);
+  for (int i = 0; i < 12; ++i) {
+    const bool on = M.notes.in(i);
+    const SkRect r = M.note(i);
+    c->drawRRect(cornered(r, 2), fill(on ? withAlpha(a.col, .34f) : white(.06f)));
+    text(c, a, pitchClass(i), r.centerX(), r.centerY() + 3, on ? white(.9f) : white(.36f), 8, 1, on);
+  }
   if (a.under) { tuneTitle(c, a, M); return; }  // a voice is heard: it takes the example's place
   for (int n = 59; n <= 64; ++n) {
     const bool on = M.notes.in(n);
@@ -1586,6 +1680,22 @@ void tuneHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
   h.look = PicHandle::Ring;
   h.reach = 9;
   o.push_back(h);
+}
+
+// a click in the row takes a note in or out: from then on it is the player's own choice, begun with the notes of the scale
+bool tuneTap(const DeviceDef& d, DeviceState& s, SkSize z, SkPoint p, std::vector<std::string>& keys) {
+  const V v{d, s};
+  const TuneBox M(d, v, z);
+  if (p.y() < M.nT - 4 || p.y() > M.nB + 6) return false;
+  for (int i = 0; i < 12; ++i) {
+    const SkRect r = M.note(i).makeOutset(1, 6);
+    if (!r.contains(p.x(), p.y())) continue;
+    setOwnNotes(s, tuneMask(v) ^ (1 << i));
+    s.s["cus"] = "1";
+    keys.push_back("mask");
+    return true;
+  }
+  return false;
 }
 
 // the engine tells {the pitch it hears in Hz (0 = none), the note it goes to, how much higher it plays it}: the last three seconds,
@@ -2575,6 +2685,14 @@ bool chordTap(const DeviceDef&, DeviceState& s, SkSize z, SkPoint p, std::vector
 
 }  // namespace
 
+bool ownNotesPicked(const DeviceDef& d, DeviceState& s, const std::string& key) {
+  if (key != "c:cus" || s.s["cus"] != "1") return false;
+  const int m = ownNotes(s);
+  if (m > 0 && m != 0xfff) return false;  // picked before: they are back
+  setOwnNotes(s, scaleMask(V{d, s}));
+  return true;
+}
+
 void noteFxPics(std::map<std::string, InstPic>& o);  // fx_pics3.cpp: the note effects, Phase Rotate, Sample Delay
 void meterPics(std::map<std::string, InstPic>& o);   // fx_pics4.cpp: Spectrum, Loudness, Meter, Tuner
 
@@ -2630,7 +2748,15 @@ void moreFxPics(std::map<std::string, InstPic>& o) {
   shows("side", sideTold, sideMove);
   shows("reson", resTold, resMove);
   shows("pcorr", tuneTold, tuneMove);
+  o["pcorr"].tap = tuneTap;
+  o["pcorr"].tapFirst = true;
   shows("vocoder", vocTold, vocMove);
+  shows("bdelay", addsTold, bounceMove);
+  shows("blur", addsTold, blurMove);
+  shows("clouds", addsTold, cloudMove);
+  o["bdelay"].waits = bounceWaits;
+  o["blur"].waits = blurWaits;
+  o["clouds"].waits = cloudWaits;
   shows("dbus", busTold, busMove);
   InstPic curve{236, shapePaint, shapeHandles};  // an editor: a press beside a point takes nothing along
   curve.twice = shapeTwice;

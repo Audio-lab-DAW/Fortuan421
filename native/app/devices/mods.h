@@ -20,7 +20,7 @@ fm::Value newModulator(const std::string& type);  // a fresh one that moves noth
 
 class ModPicture : public ui::View {
  public:
-  ModPicture() { cursor = Cursor::SizeV; width(180).height(112); useOverlay(); }
+  ModPicture() { screen = true; cursor = Cursor::SizeV; width(180).height(112); useOverlay(); }
   inline static bool orbit = true;           // Settings > Look > LFO orbit
   void follow(double beat, double bpm);      // the song is here: the dot of an LFO that follows it moves
   fm::Value mod;

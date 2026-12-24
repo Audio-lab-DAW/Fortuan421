@@ -269,17 +269,17 @@ void LoopDock::paintGrid(SkCanvas* c, const Ctx& x) {
   const float ya = std::max(clip.top(), shelfEnd()), yb = std::min(clip.bottom(), fS->masterTop() - fS->view().y0);
   if (yb <= ya) return;
   if (const float xe = std::max(xOf(end), clip.left()); xe < clip.right()) {
-    SkPaint veil = fillP(SkColorSetARGB(107, 0, 0, 0));
+    SkPaint veil = fillP(veilC(107));
     if (right == "fade" && th.flat) {  // the flat look has no runs of colour: one step a bar, as the song's grid goes
       constexpr U8CPU kFull = 45;  // as dark as the other themes' run ends up (its paint's 107 over its shader's 107)
       for (int i = 0; i < (int)kFadeBars; ++i) {
         const SkRect step = SkRect::MakeLTRB(std::max(xe, std::floor(xOf(end + i * 4))), ya, std::min(clip.right(), std::floor(xOf(end + (i + 1) * 4))), yb);
-        if (!step.isEmpty()) c->drawRect(step, fillP(SkColorSetARGB(U8CPU(kFull * (i + 0.5f) / kFadeBars), 0, 0, 0)));
+        if (!step.isEmpty()) c->drawRect(step, fillP(veilC(kFull * (i + 0.5f) / kFadeBars)));
       }
-      veil.setColor(SkColorSetARGB(kFull, 0, 0, 0));
+      veil.setColor(veilC(kFull));
     } else if (right == "fade") {
       const SkPoint pts[2] = {{xOf(end), 0}, {xOf(end + kFadeBars * 4), 0}};
-      const SkColor cols[2] = {0, SkColorSetARGB(107, 0, 0, 0)};
+      const SkColor cols[2] = {0, veilC(107)};
       veil.setShader(SkGradientShader::MakeLinear(pts, cols, nullptr, 2, SkTileMode::kClamp));
     }
     const float from = right == "fade" && th.flat ? std::max(xe, std::floor(xOf(end + kFadeBars * 4))) : xe;
@@ -289,14 +289,14 @@ void LoopDock::paintGrid(SkCanvas* c, const Ctx& x) {
   const float xs = xOf(0);
   if (xs <= clip.left()) return;
   if (!open()) {  // empty space before bar 1, as dark as what lies after the song
-    c->drawRect(SkRect::MakeLTRB(clip.left(), ya, std::min(clip.right(), xs), yb), fillP(SkColorSetARGB(107, 0, 0, 0)));
+    c->drawRect(SkRect::MakeLTRB(clip.left(), ya, std::min(clip.right(), xs), yb), fillP(veilC(107)));
     c->drawRect(SkRect::MakeXYWH(std::floor(xs), ya, 1, yb - ya), fillP(withAlpha(gridInk(), 0.3f)));
     return;
   }
   // the loop dock: dark, its grid from the start line on, the rail at the song start
   const SkColor ink = gridInk();
   const float xb = std::min(clip.right(), xs), xL = xOf(start()), hh = yb - ya;
-  c->drawRect(SkRect::MakeLTRB(clip.left(), ya, xb, yb), fillP(SkColorSetARGB(87, 0, 0, 0)));
+  c->drawRect(SkRect::MakeLTRB(clip.left(), ya, xb, yb), fillP(veilC(87)));
   const std::string left = plain ? "none" : gridL;
   if (page) {
     paintPageUnder(c, x, ya, yb);
@@ -570,7 +570,7 @@ void LoopDock::paintRuler(SkCanvas* c, const Ctx& x) {
   const float l = fS->ruler()->area().left();
   if (!fS->song() || xs <= l + 4) return;
   if (!open()) {  // before bar 1: the strips go on, darker
-    c->drawRect(SkRect::MakeLTRB(l, 0, xs, ArrRuler::kH - 1), fillP(SkColorSetARGB(87, 0, 0, 0)));
+    c->drawRect(SkRect::MakeLTRB(l, 0, xs, ArrRuler::kH - 1), fillP(veilC(87)));
     return;
   }
   const float a = ArrRuler::kRowA, b = ArrRuler::kRowB, xL = xOf(start());

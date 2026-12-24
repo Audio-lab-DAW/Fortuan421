@@ -673,6 +673,9 @@ void testPointer(Rig& r) {
   check(r.host.cursor == Cursor::Text, "Pointer: Alt over a clip shows where it would cut at once");
   r.app->modifiers(0);
   check(at(in(T, {c.right() - 2, c.bottom() - 6})) == Cursor::SizeH, "Pointer: a clip's edge");
+  r.app->modifiers(kShift);
+  check(r.host.cursor == Cursor::Stretch, "Pointer: Shift on it shows at once that it stretches");
+  r.app->modifiers(0);
   ui::ArrHeaders* H = A->headers();
   check(at(in(H, {H->volRect(0).centerX(), H->volRect(0).centerY()})) == Cursor::SizeH, "Pointer: the volume box");
   check(at(in(H, {H->buttonRect(0, 0).centerX(), H->buttonRect(0, 0).centerY()})) == Cursor::Point, "Pointer: a hand on Mute");
@@ -681,11 +684,11 @@ void testPointer(Rig& r) {
   check(at(in(T, {c.centerX(), c.bottom() - 12})) == Cursor::Scissors, "Pointer: scissors");
   A->tool = ui::ArrangeScreen::Tool::Pointer;
   check(at(in(T, {600, 330})) == Cursor::Grab, "Pointer: a hand over empty room (drag to move around)");
-  auto pic = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(160, 60));
+  auto pic = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(210, 60));
   pic->getCanvas()->clear(0xff555555);
   bool ok = true;
   float x = 6;
-  for (Cursor k : {Cursor::Pen, Cursor::Curve, Cursor::Scissors}) {
+  for (Cursor k : {Cursor::Pen, Cursor::Curve, Cursor::Scissors, Cursor::Stretch}) {
     std::vector<uint32_t> px;
     int side = 0;
     float hx = 0, hy = 0;
@@ -693,7 +696,7 @@ void testPointer(Rig& r) {
     pic->getCanvas()->drawImage(SkImages::RasterFromPixmapCopy(SkPixmap(SkImageInfo::Make(side, side, kRGBA_8888_SkColorType, kPremul_SkAlphaType), px.data(), side * 4)), x, 6);
     x += 50;
   }
-  check(ok, "Pointer: the pencil, the fade curve and the scissors are drawn");
+  check(ok, "Pointer: the pencil, the fade curve, the scissors and the stretching wave are drawn");
   SkPixmap pm;
   pic->peekPixels(&pm);
   SkFILEWStream f((r.out + "/pointer-shapes.png").c_str());

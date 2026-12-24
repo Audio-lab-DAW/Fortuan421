@@ -78,6 +78,7 @@ struct InstPic {
   bool (*right)(const DeviceDef&, DeviceState&, SkSize, SkPoint, std::vector<std::string>& keys) = nullptr;  // the right button
   bool (*press)(const DeviceDef&, const DeviceState&, SkSize, SkPoint, PicHandle& held) = nullptr;  // a press beside the grab points that takes hold of something
   bool (*tap)(const DeviceDef&, DeviceState&, SkSize, SkPoint, std::vector<std::string>& keys) = nullptr;  // a click beside the grab points; true: it changed something. The key "menu:k" opens choice k's list there
+  bool tapFirst = false;  // with jump: a press beside the grab points is that click where there is something to click, and takes the nearest one along elsewhere
   const char* (*turns)(const DeviceState&, SkSize, SkPoint) = nullptr;  // a drag there turns the picture (the pointer is an open hand): what to say about it; null: it does not
   int (*pitchAt)(const DeviceState&, SkSize, SkPoint) = nullptr;  // the note a click there plays (a key, a pad), -1 = none; unset: hearPitch
   // what moves while it plays, drawn over the still picture (a.heard is set). Keep it cheap: up to 30 times a second. Null: nothing moves
@@ -86,6 +87,7 @@ struct InstPic {
   // an effect that tells of its own state while sound passes (its display report, a.heard->report): whether this report has
   // something to show. While it has, move() draws it; for nobody else does the engine send reports
   bool (*told)(const std::vector<float>& report) = nullptr;
+  double (*waits)(const DeviceDef&, const DeviceState&) = nullptr;  // seconds of silence it goes on through: a delay's next echo may still come
   // a measuring device (gauge.h): what changes while sound passes, drawn over the still picture; paint() draws it too unless a.under
   void (*live)(SkCanvas*, SkSize, const PicArgs&, const PicUi&) = nullptr;
   // the Ducker: what its reports change, drawn over the still picture while they come (a.duck); paint() is what stands still
@@ -112,6 +114,8 @@ StackView picView(const std::string& deviceId);
 void setPicView(const std::string& deviceId, const StackView& v);
 // Psy Bass: a ready-made roll or another division was picked ("c:ppk", "c:pdv"): its steps go into the state. true: they changed
 bool psyRollPicked(DeviceState& s, const std::string& key);
+// Pitch Correction: Own notes was switched on ("c:cus") with nothing picked yet: it starts from the notes of Key and Scale. true: they changed
+bool ownNotesPicked(const DeviceDef& d, DeviceState& s, const std::string& key);
 constexpr int kBallisticSources = 21, kBallisticTargets = 23;  // with none at 0; the numbers are the engine's (instruments/venom.cpp)
 const char* ballisticSource(int i);  // the names in Ballistic's matrix
 const char* ballisticTarget(int i);
