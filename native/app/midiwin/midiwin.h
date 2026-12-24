@@ -61,6 +61,19 @@ class Hub {
   std::function<DropSpot(SkPoint win)> dropAt;
   std::string currentTrack() const;       // the track the capture follows (the selected one's id)
   int waiting() const;                    // notes of the last phrase not placed yet
+  void forgetNotes(const std::vector<uint64_t>& ids);  // they leave the ring ("Forget this phrase")
+
+  // ---- Listen (Ilja, 24 Dec 2026: redesign): captured notes play again on their track's instrument, as they were played
+  // (a silence over 1.5 s is cut to that). They are not captured again. One at a time; listen() of new notes starts over.
+  void listen(const std::vector<uint64_t>& ids);
+  void stopListen();
+  bool listening() const { return !fListen.ev.empty(); }
+  const std::vector<uint64_t>& listenIds() const { return fListen.ids; }
+  double listenAt() const;                // the moment sounding now, seconds on the steady clock of when it was played (NaN = silent)
+  void listenTick();                      // sends the notes that are due and asks for the next wake
+  std::function<void(const std::string& track, int pitch, float vel, bool on)> listenOut;  // install(): the engine's live notes
+  std::function<void(double inSec)> listenWake;  // one call of listenTick() after this time
+  std::function<void()> onListen;         // it started or stopped (the open window's button)
 
   // ---- Chord Match: pad press/release from the window or the Push, notes to noteOut, lights to the Push
   void padDown(int x, int y, float vel);
@@ -80,12 +93,20 @@ class Hub {
  private:
   struct Out;
   std::unique_ptr<Out> fOut;
+  struct Listen {
+    struct Ev { double t; double was; std::string track; int p; float v; bool on; };  // t from the start; was = when it was played
+    std::vector<Ev> ev;
+    std::vector<uint64_t> ids;
+    std::vector<std::pair<std::string, int>> sounding;  // track and pitch of the notes down now
+    size_t i = 0;
+    double t0 = 0;
+  } fListen;
 };
 Hub& hub();  // the app's one hub
 
 // ---- windows (layers of the window; each returns the layer)
-ui::View* openCapture(ui::Window& w, Hub& h);            // lanes on one scrolling timeline, drag = selection, Keep this
-ui::View* openCaptureHistory(ui::Window& w, Hub& h);     // the takes, newest first; Place at the playhead / where played
+ui::View* openCapture(ui::Window& w, Hub& h);            // lanes of phrases on one scrolling timeline: grab one onto a track
+ui::View* openCaptureHistory(ui::Window& w, Hub& h);     // the phrases, newest first; Place at the playhead / where played
 ui::View* captureMenu(ui::Window& w, Hub& h, SkPoint at);  // the web's ck() menu
 std::vector<ui::MenuItem> captureItems(ui::Window& w, Hub& h);     // its entries (the Capture window's gear shows them)
 std::vector<ui::MenuItem> chordMatchItems(ui::Window& w, Hub& h);  // and those of chordMatchMenu
