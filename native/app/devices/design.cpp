@@ -17,13 +17,13 @@ struct Line {
 const Line kLines[] = {
     // ---- dynamics
     {"comp", false,
-     "Level: threshold! + ratio* / knee | Reaction: attack release / rms hpf | ~Output: makeup* / mix"},
+     "Level: threshold! + ratio* | Times: attack ^ release | Detail: knee= rms= hpf= | ~Output: makeup* / mix"},
     {"limit", false,
-     "Limit: gain! + ceil* | Style: c:style / c:tp | Timing: rel look | ~Output: out"},
+     "Limit: gain! + ceil* | Style: c:style / c:tp | Timing: rel= look= | ~Output: out"},
     {"gate", false,
-     "Gate: c:mode / thr! + floor ratio hyst | Timing: att hold / rel look | Key filter: c:listen / hpf lpf"},
+     "Gate: c:mode / thr! + floor* | Detail: ratio= hyst= | Times: att ^ rel | Hold: hold= look= | Key filter: c:listen / hpf [] lpf"},
     {"glue", false,
-     "Squeeze: thr! + range | Character: c:ratio / c:att / c:rel | Detector: c:clip / hpf | ~Output: makeup* / mix"},
+     "Squeeze: thr! + range* | Character: c:ratio / c:att / c:rel | Detector: c:clip / hpf= | ~Output: makeup* / mix"},
     {"ott", false,
      "Amount: depth! + time | Direction: up* down* | Bands: lo= mid= hi= | ~Output: out"},
     {"mband", false,
@@ -39,7 +39,7 @@ const Line kLines[] = {
     {"side", false,
      "Pump: depth! + shape* / c:sync | Feel: punch sustain"},
     {"reson", false,
-     "Suppress: c:mode / depth! + max | Detail: sel sharp | Range: lo hi | Timing: att rel"},
+     "Suppress: c:mode / depth! + max* | Detail: sel= sharp= | Range: lo [] hi | Times: att ^ rel"},
     // ---- echoes
     {"delay", false,
      "Echo: time! + feedback* / c:sync | Tone: lowcut highcut / diff | ~Output: mix* / duck / c:ping"},
@@ -375,6 +375,8 @@ std::vector<Tab> parse(const DeviceDef& d, const std::string& text, std::vector<
         for (auto& rowText : split(colText, " / ")) {
           std::vector<Cell> row;
           for (std::string w : words(rowText)) {
+            // a pair: the dial before and the dial after face each other, with a small picture between them
+            if (w == "^" || w == "[]") { if (!row.empty() && !row.back().choice && row.back().job != 3) row.back().pair = w == "^" ? 1 : 2; continue; }
             Cell cell;
             if (w.rfind("c:", 0) == 0) { cell.choice = true; w = w.substr(2); }
             cell.job = 2;  // small unless marked (Ilja, 23 Dec 2026: more of the small dials)
@@ -410,13 +412,13 @@ std::vector<Tab> parse(const DeviceDef& d, const std::string& text, std::vector<
   more.name = "More";
   std::vector<Cell> dials, picks;
   for (auto& p : d.params)
-    if (!seen.count(p.k)) { dials.push_back({p.k, 2, false}); more.params.push_back(p.k); if (bad) bad->push_back(d.type + ": '" + p.k + "' has no place"); }
+    if (!seen.count(p.k)) { dials.push_back({p.k, 2, false, 0}); more.params.push_back(p.k); if (bad) bad->push_back(d.type + ": '" + p.k + "' has no place"); }
   for (auto& c : d.choices) {
     if (c.presets()) continue;  // the instrument's preset list: the presets button at the card's top left is that list
     // Vector FM and Orbit: the catalog lists Carrier and Mod a second time under their tip text as the key, which
     // no engine reads ("cw" and "mw" are the real ones). A designed layout shows the working pair only.
     if (c.k.rfind("The wave of the ", 0) == 0) continue;
-    if (!seen.count("c:" + c.k)) { picks.push_back({c.k, 0, true}); more.choices.push_back(c.k); if (bad) bad->push_back(d.type + ": 'c:" + c.k + "' has no place"); }
+    if (!seen.count("c:" + c.k)) { picks.push_back({c.k, 0, true, 0}); more.choices.push_back(c.k); if (bad) bad->push_back(d.type + ": 'c:" + c.k + "' has no place"); }
   }
   if (!dials.empty() || !picks.empty()) {
     std::vector<std::vector<Cell>> col;

@@ -383,3 +383,15 @@ Pro EQ window: the EQ's "Window" button (and its pin) opens it as a pinned devic
 - The matrix lives in the state as one number a link: `ms0..15` (source), `mt0..15` (target), `ma0..15` (amount). `DeviceState::read` makes them from the song's lists `ms` / `mt` / `ma`, `instValue` writes both, and the engine takes the numbers through `Instrument::setExtra`, so a dragged amount is sent live like a dial. A number wins over the list.
 - Built-in tables 17 to 24 have the ids -1 to -8, because 16 and up are the song's own tables.
 - A preset first sets every setting back to its default (`DeviceState::apply`), so presets from before the echo and the reverb have them off.
+
+## Pairs and the pattern of a laid-out device (the dial system, step 2, 24 Dec 2026)
+
+- A design line can say that two dials are a pair (`devices/design.h`): `attack ^ release` puts the small curve the two
+  times shape between them, `hpf [] lpf` the band two cuts leave; the second cut fills its arc from its far end, so the
+  two face each other. The picture is drawn from where the two dials stand (`PairMark` in panel.cpp) and follows them,
+  also when a lane moves one. It costs 22 pt of width.
+- The pattern, shown on Compressor, Limiter, Gate, Glue Compressor and Resonance Suppressor: one lead (`!`) first; what
+  is played is a dial (five in a group at most), what is set once is a one-line slider (`=`) in a group of its own, so
+  the packer can stand it under another group; times and cuts are pairs; Output floats last, Mix under it as a needle.
+- A choice of few short names (`ChoiceStrip`) is a row of flat blocks on one well, the chosen one filled in the
+  device's colour: the look of `ui::Slider`'s blocks.
