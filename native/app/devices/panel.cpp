@@ -334,7 +334,9 @@ void PictureView::runs(double beat) {
 
 void PictureView::told(const std::vector<float>& report) {
   if (!moves() || !fInst->told || !window()) return;
-  if (!fInst->told(report)) {  // nothing to show any more: Moving ends by itself, and shows that until then
+  const bool shows = fInst->told(report);
+  if (shows) fToldAt = now();
+  if (!shows && !(fMove.on && fInst->waits && now() - fToldAt < fInst->waits(fD, fS))) {  // nothing to show any more: Moving ends by itself, and shows that until then
     if (fMove.on) fMove.notes.report = report;
     return;
   }
@@ -546,6 +548,7 @@ bool PictureView::handlePointer(const PointerEvent& e, SkPoint p) {
     auto hs = handles();
     int i = handleAt(hs, p);
     const bool beside = i < 0;
+    if (beside && fInst->tapFirst && fInst->tap(fD, fS, z, p, keys)) { sent(keys); return true; }
     if (beside && fInst->jump != InstPic::No) {
       float best = 1e9f;
       for (int k = 0; k < (int)hs.size(); ++k) {
@@ -2753,7 +2756,7 @@ void DevicePanel::sync() {
   }
   auto pale = [&](View* v, const std::string& k) {  // it does nothing as the device stands now
     const float a = vshape::idle(fD.type, fS, k) ? .45f : 1;
-    if (fD.inst || v->alpha == a) return;
+    if (v->alpha == a) return;
     v->alpha = a;
     v->invalidate();
   };
@@ -2786,6 +2789,7 @@ void DevicePanel::sync() {
 
 void DevicePanel::emit(const std::string& k) {
   if (fD.inst && fD.type == "psyb" && psyRollPicked(fS, k)) sync();  // a ready-made roll brings its steps
+  if (!fD.inst && fD.type == "pcorr" && ownNotesPicked(fD, fS, k)) sync();
   volShaped(k);
   syncRemotes();
   if (fHost && fHost->changed) fHost->changed(fS, k);

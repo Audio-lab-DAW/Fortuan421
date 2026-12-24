@@ -123,19 +123,25 @@ bool keystoneInKey(const fm::Value& f) {
   const auto src = p.get("src").str();
   return p.get("kv").isNum() && p.get("kv").num() == 1 && src != "scale" && src != "learn";
 }
+// Filament, Resonant Matter and Lattice (an effect's settings or the instrument) that ring at the song's key, or whose strings do
+bool bodyInKey(std::string_view type, const fm::Value& p) {
+  if (type != "fila" && type != "rmat" && type != "latt") return false;
+  return p.get("kv").isNum() && p.get("kv").num() == 1 && (p.get("ksrc").str() == "Song key" || (type == "fila" && p.get("syset").str() == "Song key"));
+}
 // a MIDI Toolkit, Sing Synth or Keystone that follows the song's key ("Project key") is in the song
 bool usesProjectKey(const song::Song& s) {
   fm::Value T = s.value().get("tracks");
   for (size_t i = 0; i < T.size(); ++i) {
     if (fm::Value I = T.at(i).get("inst"); I.get("preset").str() == "vxsyn" && (I.get("key").str().empty() || I.get("key").str() == "project")) return true;
+    if (fm::Value I = T.at(i).get("inst"); bodyInKey(I.get("preset").str(), I)) return true;
     fm::Value F = T.at(i).get("fx");
     for (size_t k = 0; k < F.size(); ++k) {
       if (const auto ty = F.at(k).get("type").str(); (ty == "mutil" || ty == "nrand" || ty == "nseq") && F.at(k).get("p").get("scale").str() == "project") return true;
-      if (keystoneInKey(F.at(k))) return true;
+      if (keystoneInKey(F.at(k)) || bodyInKey(F.at(k).get("type").str(), F.at(k).get("p"))) return true;
     }
   }
   fm::Value M = s.value().get("mfx");  // Keystone on the Master
-  for (size_t k = 0; k < M.size(); ++k) if (keystoneInKey(M.at(k))) return true;
+  for (size_t k = 0; k < M.size(); ++k) if (keystoneInKey(M.at(k)) || bodyInKey(M.at(k).get("type").str(), M.at(k).get("p"))) return true;
   return false;
 }
 void putKey(song::Song& s, int root, const std::string& scale) {

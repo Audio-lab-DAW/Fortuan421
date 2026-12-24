@@ -30,6 +30,8 @@ The graph at the top shows one round of your pattern (steps **A**, **B**, **C**â
 
 ## What each control does, in sound terms
 
+*(In the app the instrument has two tabs. **`Pattern`**: kind, pulse tuning, speed, steps, length, the levels A to H, feel, chance and mix. **`Sound`**: the wave, octave, restart, colour, envelope, phaser and 3D. Levels past the last step, and other controls that do nothing right now, are drawn pale. The length and the edge of a single step are dragged in the picture.)*
+
 **Pattern tab** (instrument and effect)
 - **Kind**: **Pulse** (default) cuts the sound into short pulses with silence between them; **Pump** dips the level sharply at the start of each step and swells back up to that step's height, like a looping kick sidechain.
 - **Pulses follow key** *(instrument only)*: **Off** (default) lets **Speed** set the pulse rate. **Pulse = key** locks the pulse rate to the note you play so fast buzzes stay cleanly in tune. **Pattern = key** makes one full round of all steps equal the note's pitch (pulses fire `Steps` times faster), turning unequal step heights into rich tuned growls and rattles.
