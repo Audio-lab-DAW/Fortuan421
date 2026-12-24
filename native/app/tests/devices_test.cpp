@@ -84,6 +84,7 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
     if (type == "latt") { r[57] = lin; for (int i = 0; i < 49; ++i) r[8 + i] = lin * (float)std::sin(i * .8); }
     return r;
   }
+  for (const char* adds : {"delay", "tdelay", "etape", "bdelay", "blur", "clouds", "reverb", "hall", "conv"}) if (type == adds) return {lin / 3, lin};  // what it adds, what goes in
   if (type == "kstone" || type == "snps") {
     std::vector<float> r(64, 0.f);
     const bool room = type == "kstone";
@@ -1916,8 +1917,47 @@ int main(int argc, char** argv) {
             if (out) over += " " + d.type + "/" + name;
           }
         }
-        check(shown == 20 && mute.empty(), std::to_string(shown) + " effects' pictures move while sound passes and rest without it:" + mute);
+        check(shown == 29 && mute.empty(), std::to_string(shown) + " effects' pictures move while sound passes and rest without it:" + mute);
         check(still.empty() && over.empty(), "they draw what the engine tells, inside the picture, in every preset and at both ends:" + still + over);
+        {  // Echo: one hit travels through the picture and lights each repeat when it sounds, and the picture waits for the next one
+          const DeviceDef& ed = *Catalog::get().fx("delay");
+          Rig q(900, 240);
+          DeviceHost none;
+          DeviceState es = DeviceState::fresh(ed, "echo");
+          es.v["time"] = .5;
+          es.v["feedback"] = 60;
+          es.s["sync"] = "free";
+          auto* p = q.root->add<DevicePanel>(ed, es, &none);
+          q.settle();
+          PictureView* v = p->picture();
+          const SkRect box = v->winRect();
+          // how white the foot of the n-th repeat is (the axis: the root of the time, 2.4 s wide; devices/fx_pics.cpp, EchoBox)
+          auto foot = [&](int n) {
+            SkPixmap pm;
+            q.surf->peekPixels(&pm);
+            const float x = box.left() + 12 + (box.width() - 24) * (float)std::sqrt(n * .5 / 2.4), y = box.top() + box.height() - 72 - 18;
+            const SkColor k = pm.getColor((int)std::lround(x), (int)y);
+            return std::min({SkColorGetR(k), SkColorGetG(k), SkColorGetB(k)});
+          };
+          const double t0 = q.now;
+          std::string lit;
+          bool on = true;
+          int calm = -1;
+          for (int f = 0; f < 240; ++f) {
+            const double t = q.now - t0;
+            const bool hit = t < .06, rings = std::fabs(t - .5) < .05 || std::fabs(t - 1) < .05;
+            v->told({hit || rings ? .3f : 0.f, hit ? .9f : 0.f});
+            q.frame();
+            if (f == 32) { lit += foot(1) > 200 ? "1" : "-"; lit += foot(2) > 200 ? "2" : "-"; }
+            if (f == 62) { lit += foot(1) > 200 ? "1" : "-"; lit += foot(2) > 200 ? "2" : "-"; }
+            if (t < 1.2) on = on && (v->moving() || f == 0);
+            if (calm < 0 && t > 1.2 && !v->moving()) calm = f;
+          }
+          const int after = q.host.frames;
+          q.settle(30);
+          check(lit == "1--2", "Echo: the first repeat lights up half a second after the hit, the second after a second (" + lit + ")");
+          check(on && calm > 0 && !v->moving() && q.host.frames - after < 3, "Echo: its picture waits for the next repeat and then rests (" + std::to_string(calm) + " frames)");
+        }
         // the Drive's picture bends its wave through the curve the engine uses
         const DeviceDef& dr = *Catalog::get().fx("drive");
         DeviceState s = DeviceState::fresh(dr, "t");

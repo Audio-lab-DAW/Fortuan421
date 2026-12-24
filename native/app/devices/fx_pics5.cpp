@@ -6,6 +6,7 @@
 
 #include "devices/inst_pics_kit.h"
 #include "devices/inst_sound.h"
+#include "devices/live_kit.h"
 #include "devices/pic_field.h"
 #include "scene.h"
 
@@ -77,6 +78,7 @@ struct TapeBox {
     up = std::pow(10., .3 * pulse); down = std::pow(10., -.3 * pulse);  // 6 dB
     first = .3 + .4 * blend;
     spread = clampd(v("spread", 80), 0, 200) / 100;
+    drag = clampd(v("drag", 25), 0, 100) / 100;
     len = clampd(v("patlen", 2), 1, 8);
     auto side = [&](double l, double r) { const double m = (l + r) / 2, q = (l - r) / 2 * spread; return std::pair(std::fabs(m + q), std::fabs(m - q)); };
     if (pattern) {
@@ -144,6 +146,10 @@ struct TapeBox {
   float h() const { return (B - T) / 2; }
   float high(double a) const { return h() * (float)clampd(a * first, 0, 1); }  // a level as points from the middle line
   double level(float pts) const { return std::max(0.f, pts) / h() / first; }
+  double drag = 0;
+  float dry() const { return h() * (float)std::max(.1, .9 * std::cos(blend * 1.5707963)); }           // the sound itself
+  float lands(int n) const { return (float)(drag * drag * 3 * std::sin(n * 1.7)); }                  // tape: the n-th echo does not land exactly
+  float wide(int n) const { return pattern ? 5 : std::max(2.5f, 5 - n * .15f); }
   float fx(double hz) const { return L + (R - L) * (float)(std::log(clampd(hz, 20, 20000) / 20) / std::log(1000.)); }
   double hz(float px) const { return 20 * std::pow(1000., clampd((px - L) / (R - L), 0, 1)); }
   std::string says(bool right) const {
@@ -177,21 +183,20 @@ void tapePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   text(c, a, "L", E.R, E.T + 28, white(.3f), 8, 2);
   text(c, a, "R", E.R, E.B, white(.3f), 8, 2);
   // ---- the sound itself, then its echoes
-  const float dry = E.h() * (float)std::max(.1, .9 * std::cos(E.blend * 1.5707963));
+  const float dry = E.dry();
   auto bar = [&](float x, float up, float down, float wide, SkColor ink) {
     c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(x - wide / 2, E.mid - up, x + wide / 2, E.mid + down), std::min(1.5f, wide / 2), 1.5f), fill(ink));
   };
-  bar(E.L + 1.5f, dry, dry, 3.5f, white(.85f));
+  bar(E.L + 1.5f, dry, dry, 3.5f, white(a.under ? .25f : .85f));
   const double smear = clampd(v("smear", 0), 0, 100) / 100 + (v.text("mach", "Loop") == "Haze" ? .35 : 0);
-  const double drag = clampd(v("drag", 25), 0, 100) / 100;
   int n = 0;
   for (auto& q : E.e) {
     const float up = E.high(q.l), down = E.high(q.r);
     ++n;
     if (up < .5f && down < .5f) continue;
-    const float x = E.x(q.at) + (float)(drag * drag * 3 * std::sin(n * 1.7));  // tape: the echoes do not land exactly
+    const float x = E.x(q.at) + E.lands(n);
     if (smear > .01) bar(x + 2, up * .8f, down * .8f, 5 + (float)(smear * (8 + v("ssize", 50) * .16)), withAlpha(col, .22f));
-    bar(x, up, down, E.pattern ? 5 : std::max(2.5f, 5 - n * .15f), withAlpha(col, E.pattern ? .9f : (float)clampd(1 - n * .05, .35, .95)));
+    bar(x, up, down, E.wide(n), withAlpha(col, E.pattern ? .9f : (float)clampd(1 - n * .05, .35, .95)));
   }
   if (E.pattern) {  // where it starts again, and how loud
     const float x = E.x(E.len);
@@ -226,6 +231,27 @@ void tapePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     if (pass == 1) area(c, p, E.L, E.R, E.fB, down(E.fT, E.fB, withAlpha(kTone, .28f), withAlpha(kTone, .03f)), stroke(kTone, 1.6f));
     else c->drawPath(p.detach(), stroke(withAlpha(kTone, .45f), 1.2f));
   }
+}
+
+// while it sounds: what went in travels along the time and lights every echo it comes to, on each side as loud as it sounds there
+void tapeMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  const TapeBox E(a.d, a.s, z);
+  const double unit = E.pattern ? E.beat : 1;  // Pattern counts in beats
+  double last = 0;
+  for (auto& q : E.e) last = std::max(last, q.at);
+  if (E.pattern) last = std::max(last, E.len);
+  const Past& p = past(a, last * unit + .1);
+  liveTrail(c, p, E.L, E.x(last), E.mid, 7, true, [&](float px) { return E.t(px) * unit; });
+  auto light = [&](float x, float up, float down, float wide, double ago) {
+    if (const float on = (float)p.lit(ago); on * std::max(up, down) > .5f) c->drawRect(SkRect::MakeLTRB(x - wide / 2, E.mid - up * on, x + wide / 2, E.mid + down * on), fill(white(.9f)));
+  };
+  light(E.L + 1.5f, E.dry(), E.dry(), 3.5f, 0);
+  int n = 0;
+  for (auto& q : E.e) { ++n; light(E.x(q.at) + E.lands(n), E.high(q.l), E.high(q.r), E.wide(n), q.at * unit); }
+}
+double tapeWaits(const DeviceDef& d, const DeviceState& s) {
+  const TapeBox E(d, s, SkSize::Make(300, 202));
+  return (E.pattern ? E.len * E.beat : std::max(E.tL, E.tR)) + .5;
 }
 
 // the note value that lies nearest to a time
@@ -761,6 +787,9 @@ void lastFxPics(std::map<std::string, InstPic>& o) {
   InstPic tape{300, tapePaint, tapeHandles};
   tape.jump = InstPic::Near;
   tape.twice = tapeTwice;
+  tape.told = addsTold;
+  tape.move = tapeMove;
+  tape.waits = tapeWaits;
   o["etape"] = tape;
   InstPic vec{300, vecPaint, vecHandles};
   vec.move = vecMove;

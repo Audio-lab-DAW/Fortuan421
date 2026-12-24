@@ -6,7 +6,7 @@ line carries "dr":{"<fx id>":[n, v...]} (what each device's web worklet posts fo
 A loud tone through comp, limit, gate, ott and mband (one track each) and a quiet one through a gate (closed), played live on the
 null device. Checks: 'caps' answers devGr; every device with an id reports, one without an id does not; the values are what the
 displays expect (the compressor reduces, its input peak is the tone's; the limiter's gain drops below 1; the open gate says open,
-the closed one not; OTT and Multiband give 3 mean gains in dB and 3 band peaks); the window counts add up to the web worklets'
+the closed one not; OTT and Multiband give 3 mean gains in dB and 3 band peaks; a delay and a reverb what they add and what goes in); the window counts add up to the web worklets'
 rates (limit 1024, gate 512, ott/mband 2048 frames); no line after stop says more than 16 windows; an export says nothing.
 """
 import json, math, os, struct, subprocess, sys, tempfile, threading, time
@@ -53,7 +53,9 @@ def scene(path):
              au("o", LOUD, [{"type": "ott", "id": "fx_o", "p": {}}]),
              au("m", LOUD, [{"type": "mband", "id": "fx_m", "p": {"t1": -40, "t2": -40, "t3": -40, "r1": 6, "r2": 6, "r3": 6}}]),
              au("n", LOUD, [{"type": "limit", "p": {}}]),
-             au("d", LOUD, [{"type": "duck", "id": "fx_d", "p": {"src": "l", "amt": 100, "th": -30, "at": 1, "hd": 30, "rl": 150, "fo": "all"}}])]   # task PW 3b
+             au("d", LOUD, [{"type": "duck", "id": "fx_d", "p": {"src": "l", "amt": 100, "th": -30, "at": 1, "hd": 30, "rl": 150, "fo": "all"}}]),   # task PW 3b
+             au("e", LOUD, [{"type": "delay", "id": "fx_e", "p": {"time": .25, "feedback": 40, "mix": 50}}]),   # what a delay or reverb adds (ChainSlot::wetTap)
+             au("r", LOUD, [{"type": "reverb", "id": "fx_r", "p": {"mix": 30}}])]
     sc = {"sr": SR, "quantum": 128, "bpm": 120, "master": 1, "masterFx": [], "frames": int(T * SR), "nodes": nodes,
           "inputs": {"@master": [{"from": n["id"]} for n in nodes]}}
     json.dump(sc, open(path, "w"))
@@ -73,10 +75,10 @@ for t, m in lines:
         frames += m.get("n", 0)
         for k, v in (m.get("dr") or {}).items(): D.setdefault(k, []).append(v)
 print("ids", sorted(D), "frames", frames)
-check(set(D) == {"fx_c", "fx_l", "fx_g", "fx_q", "fx_o", "fx_m", "fx_d"}, "every device with an id reports, the one without an id does not", sorted(D))
+check(set(D) == {"fx_c", "fx_l", "fx_g", "fx_q", "fx_o", "fx_m", "fx_d", "fx_e", "fx_r"}, "every device with an id reports, the one without an id does not", sorted(D))
 def cnt(k): return sum(v[0] for v in D.get(k, []))
 def last(k): return D[k][-1][1:] if D.get(k) else []
-for k, w in (("fx_l", 1024), ("fx_g", 512), ("fx_q", 512), ("fx_o", 2048), ("fx_m", 2048), ("fx_c", 1024), ("fx_d", 512)):
+for k, w in (("fx_l", 1024), ("fx_g", 512), ("fx_q", 512), ("fx_o", 2048), ("fx_m", 2048), ("fx_c", 1024), ("fx_d", 512), ("fx_e", 512), ("fx_r", 512)):
     want = frames / w; got = cnt(k)
     check(want > 0 and abs(got - want) <= .12 * want + 2, "%s: %d windows in %.0f frames (the worklet's %d-frame reports: %.1f)" % (k, got, frames, w, want), {"got": got, "want": want})
 c = last("fx_c"); check(len(c) == 2 and c[0] < -3 and .5 < c[1] < 1.0, "comp: reduction dB below -3, input peak the tone's (~0.9)", c)
@@ -86,6 +88,8 @@ q = last("fx_q"); check(len(q) == 3 and q[2] == 0 and q[1] < .1, "gate on the qu
 o = last("fx_o"); check(len(o) == 6 and all(math.isfinite(x) for x in o) and min(o[:3]) < -1 and max(o[3:]) > .05, "ott: 3 mean gains in dB (some reduce) and 3 band peaks", o)
 mb = last("fx_m"); check(len(mb) == 6 and min(mb[:3]) < -3 and max(mb[3:]) > .05, "mband: 3 mean gains in dB (threshold -40: reduces), band peaks", mb)
 dk = last("fx_d"); check(len(dk) == 2 and dk[0] > .1 and dk[1] < .05, "duck (task PW 3b): the trigger's peak (linear) and the lowest gain (amt 100 %: near 0)", dk)
+for k in ("fx_e", "fx_r"):
+    w = last(k); check(len(w) == 2 and w[0] > .02 and abs(w[1] - .9) < .06, k + ": the peak of what it adds, and of what goes in (the tone's, ~0.9)", w)
 check(max([v[0] for vs in D.values() for v in vs] or [0]) <= 16, "no entry says more than 16 windows")
 after = [m for t, m in E.ev if t > t1 + .3 and m.get("dr")]
 check(len(after) <= 2, "after stop the reports stop (windows no longer finish)", len(after))

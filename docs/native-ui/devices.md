@@ -126,13 +126,19 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   (every instrument in the whole app; prints what one frame costs).
 - Effects' pictures that show what the effect does right now (`live_kit.h`, 24 Dec 2026): the Ducker, Synapse, Compressor,
   Limiter, Gate, Glue, De-Esser, Clipper, Drive, Saturate, Multiband, OTT, Sidechain, Resonance Suppressor, Tuning, Vocoder,
-  Drum Bus, Keystone. Their engine writes a few numbers about 50 times a second (`Processor::drRead` in native/engine/core,
+  Drum Bus, Keystone, and the echoes and reverbs (Echo, Tape Delay, Echo Tape, Bounce Delay, Blur, Clouds, Reverb, Hall,
+  Real spaces). Their engine writes a few numbers about 50 times a second (`Processor::drRead` in native/engine/core,
   the meaning stands there), but only for the effects of the shown track whose picture asks: `InstPic::told(report)` says
   whether the numbers show something (sound passes), `AppCore::feedReports` hands them over, `InstPic::move` draws them over the
   still picture (`PicArgs::under`: leave out what `move` draws). At rest there is no frame. One look for all: white is the sound,
   amber what is taken away, green what is open or turned up; use `liveSpot`, `liveBar`, `liveDb`, `falling` from live_kit.h.
   A new one: `shows("type", told, move)` beside its picture, and a line in `madeReport` of devices_test.cpp, which draws every
   live picture with every preset and at both ends of all dials and fails when something lands outside.
+  An echo or reverb reports two numbers, its wet sound and what goes in (`ChainSlot::wetTap` in engine/core/graph.h; the Mixer's
+  sign reads only the first). `Past` in live_kit.h remembers the last seconds of the input, so that each repeat in the picture
+  lights when it is heard, and `InstPic::waits` says how many seconds of silence the picture goes on through before the next
+  repeat. The Vector Delay has no such part: its picture already moves with the song. Check of the numbers:
+  tools/native-lab/pw_devgr_check.py.
   The Drive's and Saturate's ten curves are in `native/engine/core/sat_curves.h`, shared by the engine and the Drive's picture.
 - What the picture draws is computed by the engine's own code (`inst_sound.*`, built with `#define al fn_pic_al` so it never clashes with
   the linked engine) and kept until a value changes (`memo`). No timers.
