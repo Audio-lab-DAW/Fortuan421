@@ -217,6 +217,7 @@ std::vector<SettingTab> build() {
     T("plugins.windowsFollow", "Open a plug-in's window with its track", true, "Its window opens by itself when its track is shown. One you closed stays closed", "vst window open automatically auto follow track"),
     T("plugins.everyFormat", "Show a plug-in once for each format", false, "Off: one that is there as VST3 and as CLAP or AU shows once, as VST3 first", "duplicate double vst au clap"),
     T("audio.araClips", "ARA plug-ins edit audio clips", true, "Melodyne and other ARA plug-ins on an audio track see its clips, play them and keep their edits in the song. Off: they work as plain effects", "melodyne ara pitch vocalign spectralayers"),
+    T("plugins.onlineLogos", "Look online for makers' logos", false, "Fetches the icon of a well-known maker's own web site once, and a newer list of well-known plug-ins from GitHub. Nothing about you or your plug-ins is sent", "logo picture image internet web online vst icon"),
     A("plugins.list", "All plug-ins…", "Everything that was found, and the plug-ins of this song", "", "vst vst3 list scan"),
   }});
   t.push_back({"midi", "Record and MIDI", {

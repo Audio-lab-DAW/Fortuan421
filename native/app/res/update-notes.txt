@@ -1,7 +1,10 @@
+v1.844 Every plug-in shows a logo in the browser, never a small picture of its window and never an empty tile: its own logo when it has one, else a tile in its maker's colour with a mark of what it does (45 marks: a reverb's arcs, an equaliser's curve, drum pads, piano keys and so on).
+v1.844 Fortuan knows what about 1,700 well-known plug-ins of 120 makers do. The others are worked out from their name and their category.
+v1.844 Settings > Plug-ins > Look online for makers' logos (off until you switch it on): fetches the icon of a well-known maker's own web site once and shows it beside the mark, and gets a newer list of well-known plug-ins from GitHub once a week.
 v1.844 Capture finds your tempo. Play with the song stopped: in an empty song the song takes the tempo you played, and your notes land on its bars.
 v1.844 In a song that already has clips the tempo stays, and a phrase played a little faster or slower is laid onto the song's beat. Playing without a steady beat is kept as you played it.
 v1.844 Right-click a phrase in the Capture window to count its tempo at half or twice, or not to use it. Settings, Record and MIDI, Capture, Song stopped switches it off.
-v1.844 Five more effects have a picture you can take hold of: Sidechain, Frequency Shifter, Pitch & Formant, Resonance Suppressor and Tape Stop.
+v1.844 Eleven more effects have a picture you can take hold of: Sidechain, Frequency Shifter, Pitch & Formant, Resonance Suppressor, Tape Stop, Bounce Delay, Blur, Clouds, Pitch Correction, Vocoder and Keystone.
 v1.844 Tape Stop's panel is narrower.
 v1.844 The frame-rate read-out no longer makes the app draw every display frame, so with it on the app rests again when nothing moves.
 v1.844 At interface sizes like 185 % the transport bar no longer redraws itself all the time.
@@ -10,6 +13,7 @@ v1.844 The spectrum under the song and Pro EQ's picture draw about ten times che
 v1.844 Drum Bus sounds cleaner on bright or driven sounds.
 v1.844 The Glue's soft clip folds back far less.
 v1.844 Drive and Saturate keep the top end: they were 1 dB down at 15 kHz.
+v1.844 Grid's Drive and Wavefolder keep the top end: they were 5 dB down at 15 kHz.
 v1.844 The Clipper needs less of the processor.
 v1.843 The note window can stand anywhere now: over the devices, over the Map, partly past the edge. Its tools and its pill are one strip in one window.
 v1.843 The note window is smoked glass: you see the arrangement through it, also behind the notes.
