@@ -154,6 +154,10 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - The old app's 943 presets of 37 instruments and what a new one of each starts with (`newInst`). A preset holds the settings as the song
   keeps them, nested parts too (`Preset::full` -> `DeviceState::read` -> v, s, `nest`). The song keeps the preset's id in `ipk` (kick: `kp`).
 - `fortuan_native_inst_pics_test` (needs the engine) drags every grab point in the whole app and plays every preset through 421Thalamus.
+- Loudness (24 Dec 2026): the presets play about equally loud, -18 LUFS on a phrase that fits the sound; before, four fifths of them lay
+  between -23 and -9. Only the instrument's own level control was moved. New or changed presets: build `tools/native-lab/preset_loudness.cpp`
+  (its head says how), then `preset_loudness.py --work-out PROGRAM` and `--apply` (levels stand in `tools/native-lab/preset_levels.json`).
+  `inst_presets.json` conflicts between branches: take the other side's file and run `python3 tools/native-lab/preset_loudness.py --apply`.
 
 ## Cortex's Train page and its models (`devices/train.h`, `devices/train_box.*`, `ai/train.*`, `ai/child.*`, `core/app_train.cpp`)
 - Recordings (files, dropped files, the song's own audio) become a model of your own. One training at a time in the app; every Cortex shows
