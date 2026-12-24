@@ -92,8 +92,8 @@ class LaneHand;
 class ArrHeaders;
 class ArrRuler;
 // How a hit shows in the faint part of a sound wave, at the hardest hit: the share of white mixed in, and how solid it gets (0.45
-// where nothing hits). Offered to Ilja on 24 Dec: 0.09 / 0.60 faint, 0.20 / 0.78 soft (this one), 0.88 / 1.0 strong
-struct WaveLook { float white = 0.20f, solid = 0.78f; };
+// where nothing hits). Ilja, 24 Dec: "a mix between soft and strong", so halfway between 0.20 / 0.78 (soft) and 0.88 / 1.0 (strong)
+struct WaveLook { float white = 0.54f, solid = 0.89f; };
 extern WaveLook waveLook;
 extern float clipTint;  // the strength of a clip's body colour, 1 = the usual (look.clipAlpha)
 class ArrOverview;
