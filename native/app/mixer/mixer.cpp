@@ -184,6 +184,7 @@ class VolumePop : public Box {
     fSlide->onChange = [this](float v) { if (fP->setOutput) fP->setOutput(v); invalidate(); };
     refresh();
   }
+  ~VolumePop() override { if (View::alive(fP)) fP->popGone(this); }
   std::string describe() const override { return "Output volume"; }
   Slider* slider() const { return fSlide; }
   void refresh() {

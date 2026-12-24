@@ -199,6 +199,7 @@ class GenerateWindow : public ui::Box {
   void hoverWithin(bool in) override {  // another clip was opened meanwhile
     if (in && !fPreview && fAi.bridge.openClip && fAi.bridge.openClip() != fClip) changed();
   }
+  ~GenerateWindow() override { if (fAi.generateView == this) fAi.generateView = nullptr; }  // the next window may get this address
   void closeMe() {
     cancel();
     if (window()) window()->closeLayer(this);
