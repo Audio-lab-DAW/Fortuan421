@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 
+#include "mixer/impact.h"
 #include "include/core/SkPicture.h"
 #include "core/ui/materials.h"
 #include "core/ui/widgets.h"
@@ -94,6 +95,7 @@ struct MixerOpts {
   int fall = 0;                              // how fast the levels fall: 0 at once, 1 normal, 2 slow
   bool peakHold = true;                      // a line at the highest level of the last moment
   bool nameLow = false;                      // the name keys at the foot of the channels instead of on top (mixer.names)
+  bool impact = false;                       // how much of the processor each channel needs, at its foot (mixer/impact.h, mixer.impact)
   int tileLook = 0;                          // how the effect tiles look (strip::TileLook, mixer.tileLook)
 };
 
@@ -172,6 +174,7 @@ class MixerStrip : public View {
               Throw,    // a return: hold it to send the selected track into it
               Note,     // the note under the name (Settings > Mixer > Notes)
               Scale,    // the dB numbers beside the level: a click opens the level
+              Impact_,  // the performance impact (mixer/impact.cpp): a click lists what in the channel needs how much
               More };   // the opened section's own controls (index: MixerStrip::moreAt)
   struct Hit { Part part = None; int index = -1; };
   Hit hit(SkPoint p) const;
@@ -190,6 +193,19 @@ class MixerStrip : public View {
   SkRect gripRect() const;
   SkRect picRect() const { return fPic; }
   SkRect noteRect() const { return fNote; }
+  // the performance impact (mixer/impact.cpp); most = the % of a core a full bar stands for
+  SkRect impactRect() const { return fImpact; }
+  void impactIn(double most);
+  struct Shown {
+    std::string pct = "\u2013", name;
+    float inst = 0, fx = 0;  // where the instrument's and the whole bar end, points
+    int heat = 0;
+    bool frozen = false, gaps = false;
+    bool operator==(const Shown& o) const { return pct == o.pct && name == o.name && inst == o.inst && fx == o.fx && heat == o.heat && frozen == o.frozen && gaps == o.gaps; }
+  };
+  const Shown& impactShown() const { return fShown; }
+  std::string impactHint() const;
+  int impactDraws = 0;  // tests: how often its picture changed
   SkRect clashMarkRect() const;                     // the Clash mark at the picture's upper right corner (empty = no picture)
   static void glyph(SkCanvas* c, const std::string& fxType, const SkRect& r, SkColor ink);  // an effect's small picture (console.cpp)
   // ---- an opened channel (mixer/open_strip.cpp). A click on the picture, an effect, a send or the level's numbers opens
@@ -247,6 +263,9 @@ class MixerStrip : public View {
   SkRect columnRect() const { return fCol; }  // the level's well (tests)
   bool selected() const;                      // the channel is one of the selected tracks (the Master: it is the selected one)
   SkRect fCol{0, 0, 0, 0};
+  SkRect fImpact{0, 0, 0, 0};
+  Shown fShown;
+  void paintImpact(SkCanvas* c, const Ctx& x);
   SkRect fNote{0, 0, 0, 0};
   // the opened channel
   int fOpen = 0;
@@ -425,6 +444,15 @@ class MixerPanel : public View {
   // the Master's checks (AppCore: they change what is heard, never the song or the export)
   std::function<bool(MixerStrip::Part)> checkOn;
   std::function<void(MixerStrip::Part)> toggleCheck;
+  // the performance impact of the channels (mixer/impact.cpp)
+  ui::Impact impact;
+  std::function<void(int track, bool on)> freeze;  // AppCore: freezes or unfreezes a track (its command asks and tells)
+  void impactStep(bool hurry = false);             // the app calls it with every frame; it reads twice a second, and only while it is shown
+  void impactShow();
+  std::vector<int> impactOf(int track) const;      // the tracks a channel stands for: a folded group shows what is in it
+  double impactPct(int track) const;
+  std::vector<MenuItem> heaviestItems(int most);   // rows: the tracks that need the most (also in the menu of the CPU read-out)
+  void impactMenu(int track, SkPoint at);          // track -1 = the Master
   int wellRows() const { return fWellRows; }       // inserts rows every strip shows, so the outputs line up
 
   // meters from the engine (30 a second, the arrangement's gate); idle = not playing, levels fall
@@ -650,6 +678,7 @@ class MixerPanel : public View {
   std::string fSoundId;                      // the channel beside the room
   bool fStripThere = true;                   // it has room there
   float fStageW = 0;
+  bool fImpactOn = false;
   int fShowTrack = -1;                       // a channel to scroll to, once it is laid out
   struct Along { int track; double x, y, z, k, x1, y1; bool vol, pan, stop; };  // k: distance times volume, which stays the same
   std::vector<Along> fAlong;

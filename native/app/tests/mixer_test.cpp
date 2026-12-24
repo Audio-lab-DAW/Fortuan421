@@ -23,7 +23,9 @@
 #include "mixer_narrow_checks.h"
 #include "mixer_open_checks.h"
 #include "mixer_stage_checks.h"
+#include "mixer_impact_checks.h"
 #include "stage_engine_checks.h"
+#include "impact_engine_checks.h"
 #include "include/core/SkBitmap.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
@@ -62,7 +64,7 @@ int main(int argc, char** argv) {
   int marks = -1;  // --marks 0: measure the playing frame without the Clash marks (they measure three bands per channel)
   int view = -1;   // --view 1: measure the playing frame in the Focus view (part 6), --view 0: in the Console view
   int signs = -1;  // --signs 0: measure the playing frame without the live effect signs (part 4), --signs 1: with them
-  std::string only;          // --only stage: the checks of the Stage view alone, --only narrow: the pills in a narrow Mixer, --only signs: the live effect signs and opened channels, --only engine: that view over 421Thalamus
+  std::string only;          // --only stage: the checks of the Stage view alone, --only narrow: the pills in a narrow Mixer, --only signs: the live effect signs and opened channels, --only impact, --only impactEngine: the performance impact, --only engine: that view over 421Thalamus
   std::string theme, tiles;  // --theme flat: the pictures in another theme; --tiles line: measure with that look of the effect tiles
   ui::WinTab::alwaysOut = true;  // the pills stay out here: their hiding is checked by wintab_test
   for (int i = 1; i + 1 < argc; i += 2) {
@@ -82,6 +84,11 @@ int main(int argc, char** argv) {
   TestHost host;
   host.dir = out + "/state";
 #if defined(FN_ENGINE)
+  if (only == "impactEngine") {
+    impactEngineChecks(host, argv[0], songPath, out, check);
+    std::printf("%s: %d failed\n", gFails ? "FAIL" : "PASS", gFails);
+    return gFails ? 1 : 0;
+  }
   if (only == "engine") {
     stageEngineChecks(host, argv[0], songPath, check);
     std::printf("%s: %d failed\n", gFails ? "FAIL" : "PASS", gFails);
@@ -189,6 +196,11 @@ int main(int argc, char** argv) {
     if (diff) std::printf("     differing pixels in %d,%d - %d,%d\n", box.left(), box.top(), box.right(), box.bottom());
     return diff;
   };
+  if (only == "impact") {
+    mixerImpactChecks(rig);
+    std::printf("%s: %d failed\n", gFails ? "FAIL" : "ok", gFails);
+    return gFails ? 1 : 0;
+  }
   if (only == "signs") {
     mixerSignChecks(rig);
     mixerOpenChecks(rig);
@@ -1339,14 +1351,14 @@ int main(int argc, char** argv) {
     // The menu builds itself again when it has to step aside from the Mixer (MixerMenu::stepAside), which deletes its
     // views: the channel's picture is looked up again before every click, never kept over one.
     auto parts = [&]() -> ui::ChannelMap* { return app.ui().hasLayer(menu) ? static_cast<ui::ChannelMap*>(in(menu, "Parts of a channel")) : nullptr; };
-    check(parts() && parts()->parts().size() == 15, "Mixer menu: the channel with its parts");
+    check(parts() && parts()->parts().size() == 16, "Mixer menu: the channel with its parts");
     int turned = 0;
-    for (int i = 0; i < 15; ++i) {
+    for (int i = 0; i < 16; ++i) {
       auto n = [&] {
         const ui::MixerOpts& o = M->opts;
-        const bool v[15] = {o.number, o.notes, o.picture, o.clashMarks, o.fx, o.signs, o.sends, o.out, o.pan, o.peak, o.scale, o.reduction, o.value, o.buttons, o.cables};
+        const bool v[16] = {o.number, o.notes, o.picture, o.clashMarks, o.fx, o.signs, o.sends, o.out, o.pan, o.peak, o.scale, o.reduction, o.value, o.buttons, o.impact, o.cables};
         int r = 0;
-        for (int k = 0; k < 15; ++k) r |= v[k] << k;
+        for (int k = 0; k < 16; ++k) r |= v[k] << k;
         return r;
       };
       auto press = [&] {
@@ -1362,7 +1374,7 @@ int main(int argc, char** argv) {
       press();
       turned += (before ^ after) == 1 << i && n() == before;
     }
-    check(turned == 15, "Mixer menu: each part of the channel is switched by a click on it, and back (" + std::to_string(turned) + ")");
+    check(turned == 16, "Mixer menu: each part of the channel is switched by a click on it, and back (" + std::to_string(turned) + ")");
     tap("Level speed drop-down");
     shot("mixer-menu-speed");
     tap("Slow");
@@ -1418,7 +1430,7 @@ int main(int argc, char** argv) {
       check(M->opts.nameLow && P.text("mixer.names") == "bottom" && up.top() < 1 && low.bottom() > s->frame().height() - 8 && low.top() > s->faderRect().bottom() && std::fabs(low.width() - up.width()) < 0.5f,
             "Mixer menu: the names stand at the foot of the channels");
       check(std::fabs(s->faderRect().height() - fader.height()) < 4, "and the faders keep their height");
-      check(parts() && parts()->partRect(0).top() > parts()->partRect(13).top() && parts()->partRect(0).top() < parts()->partRect(14).top(), "and the menu's own channel has its name there too");
+      check(parts() && parts()->partRect(0).top() > parts()->partRect(14).top() && parts()->partRect(0).top() < parts()->partRect(15).top(), "and the menu's own channel has its name there too");
       settle(0.2);
       shot("mixer-names-bottom");
       for (auto [t, id] : {std::pair{"Well", "well"}, {"Edge", "edge"}, {"Picture", "picture"}, {"Line", "line"}}) {
@@ -2609,6 +2621,7 @@ int main(int argc, char** argv) {
   {
     mixerCompareChecks(rig);
     mixerSignChecks(rig);  // part 4: the live effect signs
+    mixerImpactChecks(rig);  // the performance impact of the channels
     mixerOpenChecks(rig);  // an opened channel with more effects than fit
     mixerFocusChecks(rig);  // part 6: the views on the pill, the Focus view
     mixerStageChecks(rig);  // part 7: the Stage view

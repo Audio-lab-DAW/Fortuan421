@@ -890,6 +890,22 @@ Load load() {
     l.overloads = E.stream.overloads.load(std::memory_order_relaxed) + E.tbLate.load(std::memory_order_relaxed); l.rate = E.rate.load(std::memory_order_relaxed);
     return l;
 }
+bool trackCosts(TrackCosts& out) {
+    std::unique_lock<std::mutex> l(E.cmdM, std::try_to_lock);
+    if (!l.owns_lock()) return false;
+    BusGraph* g = E.graph;
+    if (!g || !g->timeCosts || !g->costs) return false;
+    out.gen = E.gen; out.rate = g->sr; out.tracks.clear(); out.tracks.reserve(g->costN + 1);
+    auto one = [&](const std::string& id, bool inst, bool frozen, BusGraph::CostAcc& c, size_t slots, const std::vector<std::string>& ids) {
+        TrackCost t; t.id = id; t.inst = inst; t.frozen = frozen;
+        t.frames = c.frames.load(std::memory_order_relaxed); t.instNs = c.inst.load(std::memory_order_relaxed); t.restNs = c.rest.load(std::memory_order_relaxed);
+        for (size_t k = 0; k < slots && k < BusGraph::kCostDevs; k++) t.devs.push_back({k < ids.size() ? ids[k] : std::string(), c.dev[k].load(std::memory_order_relaxed)});
+        out.tracks.push_back(std::move(t));
+    };
+    for (size_t i = 0; i < g->costN && i < g->nodes.size(); i++) { const BusNode& n = g->nodes[i]; one(n.id, !!n.inst, g->frzSay && g->frzSay[i].load(std::memory_order_acquire) != 0, g->costs[i], n.slotNs.size(), n.slotIds); }
+    one("@master", false, false, g->masterCost, g->masterNs.size(), g->masterIds);
+    return true;
+}
 double heardBeat(long long ns) {
     long long pub; int64_t at;
     do { pub = E.outPub.load(); at = E.outPubNs.load(); } while (pub != E.outPub.load());   // one block's pair

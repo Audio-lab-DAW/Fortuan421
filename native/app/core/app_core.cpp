@@ -758,6 +758,20 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   C("mix.routing", "Routing map", "View", mx([](ui::MixerPanel* m) { m->openRouting(); }));
   C("mix.guardToggle", "Headroom guard: on or off", "Edit", mx([](ui::MixerPanel* m) { m->setGuard(!m->guardOn()); }));
   C("mix.guardReset", "Headroom guard: reset to 0 dB", "Edit", mx([](ui::MixerPanel* m) { m->resetGuard(); }));
+  {  // the performance impact: switching it on also opens the Mixer, where it is to be seen
+    frame::CommandDef d;
+    d.id = "mixer.impact"; d.title = "Performance impact in the Mixer"; d.group = "View"; d.keywords = "cpu load processor heavy tracks devices usage";
+    d.run = [this, mx] {
+      auto turn = [](ui::MixerPanel* m) { m->opts.impact = !m->opts.impact; m->optsChanged(); };
+      if (fArr->mixer()->opts.impact) turn(fArr->mixer());
+      else mx(turn)();
+    };
+    d.checked = [this] { return fArr->mixer()->opts.impact; };
+    fFrame->cmds.add(std::move(d));
+  }
+  fArr->mixer()->impact.read = [this](std::map<std::string, song::Engine::TrackLoad>& out) { return fArr->engine().trackLoads(out); };
+  fArr->mixer()->impact.gaps = [this] { return fArr->engine().dropouts(); };
+  fArr->mixer()->freeze = [this](int t, bool on) { on ? cmds::freezeAsk(*this, {t}) : cmds::unfreezeTracks(*this, {t}); };
   fArr->mixer()->runCmd = [this](const std::string& id) { fFrame->cmds.run(id); };  // task WLP4: the Master's Fit to headroom
 
   // the Mixer as in the web app: a double-click on a channel or an effect goes to the devices; Mono, Dim and L/R
@@ -794,6 +808,30 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     frame::CommandDef d;
     d.id = id; d.title = title; d.group = "Help"; d.run = std::move(run); d.keywords = kw;
     fFrame->cmds.add(std::move(d));
+  };
+  fArr->prefItem = [this](const std::string& id, const std::string& label) {
+    ui::MenuItem m;
+    m.label = label;
+    const frame::SettingRow* r = frame::findSetting(id);
+    if (!r) { m.disabled = true; return m; }
+    m.tip = r->hint;
+    if (r->kind == frame::SettingRow::Toggle) {
+      m.check = true;
+      m.checked = fFrame->prefs.flag(id);
+      m.run = [this, id] { fFrame->prefs.set(id, frame::Json(!fFrame->prefs.flag(id))); };
+      return m;
+    }
+    for (const std::string& o : r->options) {
+      const size_t bar = o.find('|');
+      ui::MenuItem k;
+      k.label = o.substr(bar == std::string::npos ? 0 : bar + 1);
+      k.check = true;
+      k.checked = fFrame->prefs.text(id) == o.substr(0, bar);
+      if (k.checked) m.value = k.label.substr(0, k.label.find(" ("));  // what is chosen now stands in the row
+      k.run = [this, id, v = o.substr(0, bar)] { fFrame->prefs.set(id, frame::Json(v)); };
+      m.kids.push_back(std::move(k));
+    }
+    return m;
   };
   if (auto* cpu = fArr->cpuMeter()) {
     cpu->read = [this] { return fArr->engine().engineLoad(); };
@@ -1087,6 +1125,7 @@ bool AppCore::isMasterAt(int t) const { return fArr->song() && t == (int)fArr->s
 void AppCore::feedDock() {
   trainHold();
   if (auto* cpu = fArr->cpuMeter()) cpu->sample(fArr->playing());  // the sound engine's load, at most once a second
+  fArr->mixer()->impactStep();  // and each channel's share, twice a second while the Mixer shows it
   // stage 9b: the shown track's levels into the meters of the dock's analysis devices (the dock skips unchanged values)
   auto meterOf = [this](int t) -> const song::Meter* {
     if (isMasterAt(t)) return &fArr->masterNow();

@@ -265,6 +265,8 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<bool(const std::string&)> hasCmd;        // the app has this command
   std::function<std::string(const std::string&)> pref;   // a setting as text ("" = its default)
   std::function<void(const std::string&, const std::string&)> setPref;  // "" = back to the default
+  std::function<MenuItem(const std::string& id, const std::string& label)> prefItem;  // a setting as a menu row: a tick, or a list of its choices
+  void cpuMenu();  // the arrow beside CPU: the heaviest tracks, the Mixer's performance impact and every setting that changes the load
   void addControlItems(std::vector<MenuItem>& items, const std::string& id);  // "Hide the ..." and "Customise the ..."
   void openBarMenu(View* at, std::vector<MenuItem> items);
   void hideControl(const std::string& id, bool hide);

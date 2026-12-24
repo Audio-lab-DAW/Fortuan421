@@ -169,4 +169,12 @@ void playedNotes(std::vector<PlayedNote>& out);
 struct Load { uint64_t renderNs = 0, frames = 0, aheadNs = 0, aheadFrames = 0, overloads = 0; double rate = 0; };
 Load load();
 
+// The same for each track and bus of the playing song and for the master ("@master"): time in its instrument, in each of its
+// devices (by the song's effect id) and in the rest (gain, pan, sends, sums), as running totals over `frames` frames. `gen`
+// changes with a new graph, whose totals start at 0. frozen = it plays the engine's own background recording. false = no
+// song, or the engine is busy with a command: ask again later (it never waits). Any thread; not for the audio thread.
+struct TrackCost { std::string id; bool inst = false, frozen = false; uint64_t instNs = 0, restNs = 0, frames = 0; std::vector<std::pair<std::string, uint64_t>> devs; };
+struct TrackCosts { uint64_t gen = 0; double rate = 0; std::vector<TrackCost> tracks; };
+bool trackCosts(TrackCosts& out);
+
 }  // namespace thal

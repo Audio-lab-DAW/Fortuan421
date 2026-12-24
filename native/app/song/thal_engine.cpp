@@ -409,6 +409,38 @@ class ThalEngine : public Engine {
     auto pct = [&](uint64_t ns, uint64_t frames) { return frames ? (double)ns / 1e7 / ((double)frames / l.rate) : -1.0; };
     return std::max(pct(l.renderNs - p.renderNs, l.frames - p.frames), pct(l.aheadNs - p.aheadNs, l.aheadFrames - p.aheadFrames));
   }
+  bool trackLoads(std::map<std::string, TrackLoad>& out) override {
+    thal::TrackCosts c;
+    if (!thal::trackCosts(c) || c.rate <= 0) return false;
+    std::map<std::string, thal::TrackCost> was;
+    if (c.gen == fCostGen) for (auto& t : fCosts) was[t.id] = std::move(t);
+    std::map<std::string, TrackLoad> got;
+    bool any = false;
+    for (const thal::TrackCost& t : c.tracks) {
+      const thal::TrackCost& p = was[t.id];
+      const bool same = p.devs.size() == t.devs.size();
+      TrackLoad& l = got[t.id];
+      l.frozen = t.frozen;
+      const uint64_t frames = t.frames >= p.frames ? t.frames - p.frames : 0;
+      if (!frames) continue;
+      any = true;
+      auto pct = [&](uint64_t a, uint64_t b) { return a > b ? (double)(a - b) / 1e7 / ((double)frames / c.rate) : 0.0; };
+      l.inst = t.inst ? pct(t.instNs, p.instNs) : 0;
+      l.rest = pct(t.restNs, p.restNs) + (t.inst ? 0 : pct(t.instNs, p.instNs));
+      l.pct = l.inst + l.rest;
+      for (size_t k = 0; k < t.devs.size(); ++k) {
+        // (nothing read before: since the graph began; a chain that changed: nothing until the next reading)
+        const double v = pct(t.devs[k].second, p.id.empty() ? 0 : same ? p.devs[k].second : t.devs[k].second);
+        l.fx.push_back({t.devs[k].first, v});
+        l.pct += v;
+      }
+    }
+    if (c.gen != fCostGen && !any) return false;
+    fCostGen = c.gen;
+    fCosts = std::move(c.tracks);
+    if (any) out = std::move(got);
+    return any;
+  }
   long long dropouts() override { return (long long)thal::load().overloads; }
   void whenReady(std::function<void()> ready) override { std::lock_guard<std::mutex> g(fM); fReady = std::move(ready); }
   void poll() override {
@@ -583,6 +615,8 @@ class ThalEngine : public Engine {
   }
   bool fAhead = false;  // engine thread: look-ahead was set
   thal::Load fLoadWas;
+  uint64_t fCostGen = ~0ull;
+  std::vector<thal::TrackCost> fCosts;  // the last reading of trackLoads
   std::string fUid, fCardError;
   double fRate = 0;
   int fBuffer = 0;

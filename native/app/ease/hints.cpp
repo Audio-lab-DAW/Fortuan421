@@ -299,6 +299,7 @@ std::string MixerStrip::hintAt(SkPoint p) const {
     case Grip: return "Strip width · Drag · Double-click: normal";
     case FxSlot: return "Effect · Double-click: open it · Drag: move it · Alt: copy it · Click the dot: on or off · Right-click: menu";
     case Out: return "Output · Click: where the sound goes · Drag: a cable to a group or return · Alt: a send";
+    case Impact_: return impactHint();
     case Peak: return "Highest level so far · Click: start again · Shift-click: every channel";
     default: return {};
   }
