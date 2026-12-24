@@ -208,6 +208,11 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   between -23 and -9. Only the instrument's own level control was moved. New or changed presets: build `tools/native-lab/preset_loudness.cpp`
   (its head says how), then `preset_loudness.py --work-out PROGRAM` and `--apply` (levels stand in `tools/native-lab/preset_levels.json`).
   `inst_presets.json` conflicts between branches: take the other side's file and run `python3 tools/native-lab/preset_loudness.py --apply`.
+- Effect presets: with an output control of their own none makes the sound more than about 2.5 dB louder than what goes in (the middle
+  one of drums, chords and a lead). Only that control was moved. Left alone: the Limiter, Clipper, compressors and Utility, where louder
+  is the point, and the effects without such a control (Echo, Tape Echo, Bounce Delay, Blur, Prism, Low-pass filter, Sidechain).
+  `tools/native-lab/fx_preset_loudness.cpp` and `.py` work as the pair above, levels in `fx_preset_levels.json`. After a conflict in
+  `catalog.json` run `fx_preset_loudness.py --apply` last, after the three `*_more.py`.
 
 ## Cortex's Train page and its models (`devices/train.h`, `devices/train_box.*`, `ai/train.*`, `ai/child.*`, `core/app_train.cpp`)
 - Recordings (files, dropped files, the song's own audio) become a model of your own. One training at a time in the app; every Cortex shows

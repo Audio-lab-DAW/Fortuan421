@@ -10,6 +10,7 @@ Drive runs on the exact same zero-latency saturation core as [Saturate](saturate
 
 ## In Fortuan (the native app, from 1.852)
 - The picture is one wave: thin as it comes in, bold as it leaves, bent through the curve the engine uses. Drag its side for **Drive** and the ring for **Bias**. **Model**, at the top of the dials, chooses one of the ten curves below; a preset brings its own, and the group **Curves** has presets that use the other nine. While sound passes, the wave is as high as the sound is loud, so you see how hard the curve bends it.
+- **Output** (`-24 to +24 dB`, default `0 dB`) sets the level after the blend, as in [Saturate](saturate.md). Every preset sets it so that Drive comes out about as loud as what goes in, at most 2.5 dB louder. Songs saved before keep their level.
 - The rest of this guide was written for the old web app; what it says about the panel can look different here.
 
 ## The idea in one minute
