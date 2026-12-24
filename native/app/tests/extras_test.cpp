@@ -24,6 +24,7 @@
 #include "mixer/mixer.h"
 #include "devices/duck.h"
 #include "devices/pic_controls.h"
+#include "frame/frame.h"
 #include "song/knobs.h"
 #include "song/vector_map.h"
 #include "include/core/SkBitmap.h"
@@ -94,6 +95,7 @@ struct App {
     if (const char* e = std::getenv("FN_TEST_SCALE")) scale = std::max(1.f, (float)std::atof(e));  // pictures as a Retina screen shows them; the pixel checks count points
     surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul((int)(W * scale), (int)(H * scale), SkColorSpace::MakeSRGB()));
     settle(0.2);
+    if (const char* t = std::getenv("FN_TEST_THEME")) app->frame().prefs.set("look.theme", frame::Json(std::string(t)));  // for the eye
     check(app->openSong(file), "the app opens the song");
     app->showArrangement(true);
     app->showDevices(true);

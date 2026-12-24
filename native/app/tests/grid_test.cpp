@@ -167,6 +167,59 @@ int main(int argc, char** argv) {
   check(vb.contains(win({all.left(), all.top()}).x(), win({all.left(), all.top()}).y()) && vb.contains(win({all.right(), all.bottom()}).x(), win({all.right(), all.bottom()}).y()), "the whole patch fits");
   check(V->patch().mods.size() == 6 && cables() == 5, "the start patch: 6 modules, 5 cables");
 
+  // the cables lie behind the modules: inside a module nothing changes when they are all pulled (24 Dec 2026, they ran over
+  // names and dials). The sockets at its edges are left out
+  {
+    auto grab = [&] {
+      settle(0.3);
+      SkPixmap pm;
+      surf->peekPixels(&pm);
+      std::vector<SkColor> px;
+      for (auto& m : V->patch().mods) {
+        const SkRect b = dev::grid::layout(m, *dev::grid::kind(m.type)).box.makeInset(11, 3);
+        const SkPoint p = win({b.left(), b.top()}), q = win({b.right(), b.bottom()});
+        for (int y = (int)p.y(); y < (int)q.y(); ++y) for (int x = (int)p.x(); x < (int)q.x(); ++x) px.push_back(pm.getColor(x, y));
+      }
+      return px;
+    };
+    const Value inst = S->value().get("tracks").at(0).get("inst"), patch = inst.get("g");
+    // a cable from the first module's output to the last one's input goes right through what stands between
+    auto with = [&](const char* cables) {
+      D->write(0, "inst", fm::objWith(inst, fm::key("g"), fm::objWith(patch, fm::key("cables"), parse(cables))), true);
+      D->setTracks(S->value().get("tracks"));
+      ready();
+      V = small();
+    };
+    std::string across = "[";
+    const auto& ms = V->patch().mods;
+    for (size_t i = 1; i < ms.size(); ++i)
+      if (!dev::grid::kind(ms[i].type)->ins.empty() && !dev::grid::kind(ms[0].type)->outs.empty())
+        across += std::string(across.size() > 1 ? "," : "") + "{\"a\":\"" + ms[0].id + "\",\"ao\":0,\"b\":\"" + ms[i].id + "\",\"bi\":0}";
+    with((across + "]").c_str());
+    check(cables() >= 3, "cables from the first module to all the others (" + std::to_string(cables()) + ")");
+    png("grid-cables-behind.png");
+    const auto all1 = grab();
+    const auto plug = win(L(V->patch().mods[0].type.c_str()).outs[0]);
+    app->pointer({PointerEvent::Move, plug.x(), plug.y()});
+    const auto lifted = grab();
+    png("grid-cables-front.png");
+    size_t up = 0;
+    for (size_t i = 0; i < std::min(all1.size(), lifted.size()); ++i) up += all1[i] != lifted[i];
+    check(up > 200, "with the pointer on a socket its cables come to the front (" + std::to_string(up) + " pixels)");
+    app->pointer({PointerEvent::Move, 700, 400});
+    check(grab() == all1, "and go back behind the modules");
+    with("[]");
+    const auto none = grab();
+    size_t off = 0;
+    for (size_t i = 0; i < std::min(all1.size(), none.size()); ++i) off += all1[i] != none[i];
+    check(all1.size() == none.size() && all1.size() > 5000 && off == 0, "no cable runs over a module (" + std::to_string(off) + " of " + std::to_string(all1.size()) + " pixels)");
+    D->write(0, "inst", inst, true);
+    D->setTracks(S->value().get("tracks"));
+    ready();
+    V = small();
+    check(V && cables() == 5, "the start patch is back");
+  }
+
   // a click on empty space plays it
   const SkPoint empty = win({all.right() + 12, all.bottom() - 10});
   std::this_thread::sleep_for(std::chrono::milliseconds(200));

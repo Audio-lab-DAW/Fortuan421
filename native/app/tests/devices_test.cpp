@@ -25,6 +25,7 @@
 #include "devices/heard.h"
 #include "devices/inst_pics.h"
 #include "devices/dock.h"
+#include "devices/mods.h"
 #include "devices/song_link.h"
 #include "json.h"
 #include "devices/catalog.h"
@@ -1305,6 +1306,80 @@ int main(int argc, char** argv) {
     check(p->state().bands[n].q > q0, "eq: wheel changes the selected band's width");
     r.png(out + "/eq.png", SkIRect::MakeWH(1200, 260));
     check(bandsChanged >= 3, "eq: changes reach the host");
+  }
+
+  // ---- Pro EQ: the picked band's number can be read in every theme, whatever its colour (24 Dec 2026: blue on blue)
+  {
+    Rig r(1200, 260);
+    const DeviceDef* d = cat.fx("eq");
+    DeviceState twelve = DeviceState::fresh(*d, "e3");
+    twelve.bands.clear();
+    for (int i = 0; i < 12; ++i) twelve.bands.push_back(Band{"peaking", 30 * std::pow(1.75, i), 1, 0, i != 11});
+    auto* p = r.root->add<DevicePanel>(*d, twelve, nullptr);
+    r.settle();
+    std::function<ui::Button*(View*, const std::string&)> chip = [&](View* v, const std::string& n) -> ui::Button* {
+      if (v->describe() == n && v->tip.rfind("Band " + n + ":", 0) == 0) return static_cast<ui::Button*>(v);
+      for (auto& k : v->children()) if (auto* b = chip(k.get(), n)) return b;
+      return nullptr;
+    };
+    auto lum = [](SkColor c) {
+      auto one = [](U8CPU v) { const double x = v / 255.0; return x <= .03928 ? x / 12.92 : std::pow((x + .055) / 1.055, 2.4); };
+      return .2126 * one(SkColorGetR(c)) + .7152 * one(SkColorGetG(c)) + .0722 * one(SkColorGetB(c));
+    };
+    auto contrast = [&](SkColor a, SkColor b) { const double x = lum(a), y = lum(b); return (std::max(x, y) + .05) / (std::min(x, y) + .05); };
+    auto over = [](SkColor c, SkColor on) {  // a see-through colour on a ground
+      const float k = SkColorGetA(c) / 255.f;
+      auto m = [&](U8CPU a, U8CPU b) { return (U8CPU)std::lround(a * k + b * (1 - k)); };
+      return SkColorSetRGB(m(SkColorGetR(c), SkColorGetR(on)), m(SkColorGetG(c), SkColorGetG(on)), m(SkColorGetB(c), SkColorGetB(on)));
+    };
+    std::string bad;
+    int seen = 0;
+    double worst = 99;
+    for (int i = 1; i <= 12; ++i) {
+      ui::Button* b = chip(p, std::to_string(i));
+      if (!b) continue;
+      r.click(b->winRect().center());
+      r.settle();
+      b = chip(p, std::to_string(i));
+      if (!b || !b->on()) { bad += " " + std::to_string(i) + " is not picked"; continue; }
+      ++seen;
+      for (const char* id : {"orbit", "flat", "chalk", "patent", "blueprint-light", "studio-ableton", "studio-logic"}) {
+        const ui::Theme th = ui::Theme::load(id);
+        const double k = contrast(over(b->label()->colorFn(th), th.accentFill), th.accentFill);
+        worst = std::min(worst, k);
+        if (k < (i == 12 ? 2.4 : 3.5)) bad += " " + std::to_string(i) + "/" + id + " " + std::to_string(k).substr(0, 4);
+      }
+    }
+    check(seen == 12 && bad.empty(), "eq: a picked band's number stands out on its button, at least " + std::to_string(worst).substr(0, 4) + " to 1" + bad);
+    for (const char* id : {"orbit", "flat"}) {
+      r.win.setTheme(id);
+      if (auto* b = chip(p, "8")) r.click(b->winRect().center());
+      r.settle();
+      r.png(out + "/eq-picked-" + id + ".png", SkIRect::MakeWH(1200, 260));
+    }
+  }
+
+  // ---- an LFO's picture: the wave stays under the row with the rate and the orbit (24 Dec 2026: it ran through "0.500 Hz")
+  {
+    auto wave = [&](int sh, const char* theme, const std::string& png) {
+      Rig r(220, 130);
+      r.win.setTheme(theme);
+      auto* m = r.root->add<ModPicture>();
+      m->mod = fm::objWith(newModulator("lfo"), fm::key("p"), fm::objWith(newModulator("lfo").get("p"), fm::key("sh"), fm::Value::num(sh)));
+      r.settle();
+      if (!png.empty()) r.png(png);
+      SkPixmap pm;
+      r.surf->peekPixels(&pm);
+      const SkRect w = m->winRect();
+      std::vector<SkColor> top, all;
+      for (int y = (int)w.top(); y < (int)w.bottom(); ++y)
+        for (int x = (int)w.left(); x < (int)w.right(); ++x) { all.push_back(pm.getColor(x, y)); if (y < w.top() + 27) top.push_back(all.back()); }
+      return std::pair{top, all};
+    };
+    for (const char* theme : {"orbit", "flat", "chalk"}) {
+      const auto sine = wave(0, theme, out + "/lfo-" + theme + ".png"), square = wave(4, theme, "");
+      check(sine.second != square.second && sine.first == square.first, std::string("the LFO's wave keeps clear of its rate and orbit, ") + theme);
+    }
   }
 
   // ---- Pro EQ: a band from the curve, a band from a hump of the spectrum, the width with Ctrl, the graph's gain range

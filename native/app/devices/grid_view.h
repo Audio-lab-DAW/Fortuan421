@@ -58,6 +58,7 @@ class GridView : public ui::View {
 
  private:
   struct Hit { int mod = -1, ctl = -1, in = -1, out = -1; };
+  static bool plugAt(const Hit& h) { return h.in >= 0 || h.out >= 0; }
   Hit at(SkPoint world) const;
   void edit(const grid::Patch& p, const std::string& key);
   void looked();
@@ -66,6 +67,7 @@ class GridView : public ui::View {
   void hearNote();
   void moduleMenu(int m, SkPoint winAt);
   void drawModule(SkCanvas* c, const ui::Ctx& x, const grid::Mod& m, const grid::Kind& k, const grid::Layout& L, int index);
+  void paintGround(SkCanvas* c);
   void paintModules(SkCanvas* c, const ui::Ctx& x, const std::vector<grid::Layout>& L);
   float loud() const;  // how lit the modules are, 0..1
   Moving fMove;
