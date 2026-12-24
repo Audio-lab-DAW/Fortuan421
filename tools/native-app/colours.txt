@@ -74,6 +74,7 @@
 1 devices/duck.h
 3 devices/emblems.cpp
 14 devices/eq.cpp
+7 devices/fx_cards.cpp
 1 devices/fx_pics8.cpp
 7 devices/grid_patch.cpp
 13 devices/grid_view.cpp
