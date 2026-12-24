@@ -181,6 +181,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Zoom to the selection | Z (arrangement) | `view.zoomSel` |
 | Zoom back (the view before Zoom to the selection) | X (arrangement) | `view.zoomBack` |
 | Zoom to the selection and back (nothing selected: the whole song) |  | `view.zoomToggle` |
+| Zoom to a box: draw it over the tracks (or hold Z and drag) |  | `view.zoomBox` |
 | Zoom to the loop |  | `view.zoomLoop` |
 | The whole song in view: its width and all tracks |  | `view.zoomAll` |
 | Fit the song's width in the view | W (arrangement) | `view.fitWidth` |
@@ -278,13 +279,11 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Duplicate the section at the playhead |  | `arr.secDup` |
 | Mute the selected track |  | `track.mute` |
 | Solo the selected track | S | `track.solo` |
-| Solo only the selected tracks, and back |  | `track.soloOnly` |
 | Clear every solo |  | `track.clearSolos` |
 | Group the selected tracks | Cmd/Ctrl+G | `track.group` |
 | Ungroup | Cmd/Ctrl+Shift+G | `track.ungroup` |
 | Colour the tracks with the theme's colours |  | `track.lookColors` |
 | Simplify automation (fewer dots) on the selected track |  | `auto.simplify` |
-| Split stereo pan on or off |  | `track.splitPan` |
 | Quantize the selected clip (1/16) | Cmd/Ctrl+U / Q (arrangement) | `clip.quantize16` |
 | Make step sequencer clip |  | `clip.toSteps` |
 | Make normal MIDI clip |  | `clip.toNotes` |
@@ -301,6 +300,12 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Marquee tool (time range) | 2 (arrangement) | `tool.range` |
 | Mute or unmute inside the range |  | `range.mute` |
 | Split clips at the range's edges |  | `range.split` |
+| Another range after this one |  | `range.addNext` |
+| Stretch the range to half its length |  | `range.stretchHalf` |
+| Stretch the range to twice its length |  | `range.stretchTwice` |
+| Stretch the range… |  | `range.stretch` |
+| Next take (the lane below) | Cmd/Ctrl+↓ (arrangement) | `take.next` |
+| Previous take (the lane above) | Cmd/Ctrl+↑ (arrangement) | `take.prev` |
 | Lay out all scenes as a song (8 bars each) |  | `ses.layOut` |
 | Duplicate the selected track |  | `track.duplicate` |
 | Freeze or unfreeze the selected track | Cmd/Ctrl+Alt+Shift+F | `track.freeze` |
@@ -337,6 +342,12 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Fold or unfold every group | Alt+U (arrangement) | `track.foldAll` |
 | Rename (the selected clip, else the selected track) | Cmd/Ctrl+R | `edit.rename` |
 | Deactivate (mute) the selection: the range, the clips, else the track | 0 (arrangement) | `edit.deactivate` |
+| Chop into 2 equal pieces (the clips, or the notes selected in the note editor) |  | `clip.chop2` |
+| Chop into 3 equal pieces (the clips, or the notes selected in the note editor) |  | `clip.chop3` |
+| Chop into 4 equal pieces (the clips, or the notes selected in the note editor) |  | `clip.chop4` |
+| Chop into 6 equal pieces (the clips, or the notes selected in the note editor) |  | `clip.chop6` |
+| Chop into 8 equal pieces (the clips, or the notes selected in the note editor) |  | `clip.chop8` |
+| Chop into 16 equal pieces (the clips, or the notes selected in the note editor) |  | `clip.chop16` |
 | Crop the clips to the time range | Cmd/Ctrl+Shift+J (arrangement) | `clip.crop` |
 | Create fade or crossfade (the range, or the selected audio clips) | Cmd/Ctrl+Alt+F (arrangement) | `clip.fade` |
 | Delete the fades (the range, or the selected audio clips) | Cmd/Ctrl+Alt+Backspace (arrangement) | `clip.fadesOff` |
@@ -350,6 +361,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Pointer tool | 1 (arrangement) | `tool.pointer` |
 | Draw (pencil) tool on / off | B / 3 (arrangement) | `tool.pencil` |
 | Eraser tool on / off | 4 (arrangement) | `tool.eraser` |
+| Listen tool on / off (hold Y: press on a clip to hear only it, drag on the ruler to scrub) | Y (arrangement) | `tool.listen` |
 | Fade tool on / off | F (arrangement) | `tool.fade` |
 | Narrower grid | Cmd/Ctrl+1 / , | `grid.narrow` |
 | Wider grid | Cmd/Ctrl+2 / . | `grid.widen` |
@@ -738,4 +750,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-654 commands.
+666 commands.

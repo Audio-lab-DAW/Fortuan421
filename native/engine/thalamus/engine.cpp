@@ -583,6 +583,8 @@ static al::np::CountIn NPC;   // task NP 29
 static al::pv::Preview PVW;
 #include "../mix/np_reference.h"   // the reference track, before the listening stage
 static al::ref::Reference RFT;
+#include "../mix/pv_scrub.h"   // the song's sound under the hand (the Listen tool on the ruler)
+static al::pv::Scrub SCR;
 static std::mutex gPreviewLock;   // the previews' one writer at a time (command thread, typed calls); never the command lock
 #include "../mix/sp_test.h"   // the Stage's test sound: a sound of the room's own, past every meter (docs/stage-space.md)
 static al::sptest::Player SPT;
@@ -816,6 +818,12 @@ void referencePlay(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<
 }
 void referenceLevel(bool on, float gain) { RFT.gain = std::max(0.f, std::min(16.f, gain)); RFT.on = on; }
 void previewStop() { std::lock_guard<std::mutex> l(gPreviewLock); PVW.stop(); }
+void scrubSound(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R, double rate, double from) {
+    std::lock_guard<std::mutex> l(gPreviewLock);
+    SCR.sound(std::move(L), std::move(R), rate, from);
+}
+void scrubTo(double sec) { SCR.to(sec); }
+void scrubStop() { std::lock_guard<std::mutex> l(gPreviewLock); SCR.stop(); }
 static al::sptest::Want roomWant(const RoomTest& t) {
     al::sptest::Want w; w.on = t.on; w.again = t.again; w.sound = t.sound;
     auto in = [](double v, double lo, double hi, double def) { return std::isfinite(v) ? std::max(lo, std::min(hi, v)) : def; };

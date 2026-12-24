@@ -633,7 +633,12 @@ void Song::rebuild() {
     deriveEnv(k);
     tracks.push_back(std::move(k));
   }
-  for (const auto& [l, cs] : links) if (cs.size() > 1) for (auto [ti, ci] : cs) tracks[ti].clips[ci].linked = true;
+  for (const auto& [l, cs] : links) {  // the mark is for copies elsewhere: repeats of one clip are one clip
+    if (cs.size() < 2) continue;
+    const int chain = tracks[(size_t)cs[0].first].clips[(size_t)cs[0].second].chain;
+    if (chain >= 0 && std::all_of(cs.begin(), cs.end(), [&](const auto& q) { return tracks[(size_t)q.first].clips[(size_t)q.second].chain == chain; })) continue;
+    for (auto [ti, ci] : cs) tracks[ti].clips[ci].linked = true;
+  }
   std::unordered_map<std::string, bool> folded;
   for (const Track& k : tracks) if (k.group && k.fold) folded[k.id] = true;
   for (Track& k : tracks) {  // depth: how many groups up (the page's grpAnc, at most 12); hidden inside a folded group
@@ -1173,6 +1178,7 @@ std::string Song::playNodeJson(const std::string& track, const std::vector<Value
 std::string Song::sceneJsonLive(double sr, const std::string& audioDir) const { return fm::json::toText(sceneLive(sr, audioDir)); }
 
 Value Song::sceneLive(double sr, const std::string& audioDir) const {
+  if (!hearClip.empty()) if (Value one = sceneOfClip(hearClip, sr, audioDir); one.isObj()) return one;
   Value sc = sceneFrom(value(), sr, audioDir, playOnly || !playClips.empty() ? &playClips : nullptr);
   if (fair.empty()) return sc;
   Value N = sc.get("nodes");
