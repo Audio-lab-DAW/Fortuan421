@@ -38,8 +38,9 @@ Every shape means one thing, so a dial is read before its name.
 - **Automation and modulators** (`Dial::setLook`, `DialLook`): a red dot at the top right when the dial has a lane
   (hollow when the lane is off). The bar under the cap is the whole travel: a band as far as the modulators push the
   dial, a thin line where it is set, a block where it is now. A lead keeps its ring and carries a second thin arc
-  outside it, with a dot where it is now. The curve of the modulators over one cycle (`DialLook::wave`) is not drawn
-  in a dial any more; the Modulators tab shows it.
+  outside it, with a dot where it is now. The curve of the modulators over one cycle (`DialLook::wave`) runs in the foot
+  of the cap, where the pointer never stands (the gap of the travel): one thin line in the modulator's colour, a dot in
+  its middle for now. It fades out while the change number is written in the cap.
 - **Always moving**: `song::modReach` gives `shown` beside `live`. While the song stands the modulators are read by the
   clock (`ArrangeScreen::knobLook`), an LFO in Hz by seconds; playing, by the song. Standing, `DevicesDock` asks only
   the shown modulated dials, 30 times a second at most (`DevicesDock::tick`), and only the bar (the dial's box of a

@@ -736,6 +736,22 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
       c->drawRect(SkRect::MakeLTRB(xs - 0.5f, y0 - 1, xs + 0.5f, y0 + bh), fill(ink));
     }
   }
+  // the modulators' curve over one cycle, in the foot of the cap where the pointer never stands (the travel's gap), with
+  // a dot for now in its middle: a flat line in the modulator's colour. It steps aside while the change is written there
+  if (mv && runs && fLook.wave && !endless && (f == Moved || f == Lead) && fTurn < 1) {
+    const float cr = (f == Lead ? 10.6f : 9.3f) * k, gy = cy + cr * 0.58f, hw = cr * 0.6f, amp = std::min(2.8f, cr * 0.2f);
+    const float span = std::max({0.02f, std::fabs(fLook.lo), std::fabs(fLook.hi)}), al = 1 - fTurn;
+    SkPathBuilder pb;
+    for (int i = 0; i < DialLook::kWave; ++i) {
+      const float px = cx - hw + 2 * hw * i / (DialLook::kWave - 1), py = gy - std::clamp(fLook.w[i] / span, -1.f, 1.f) * amp;
+      if (i) pb.lineTo(px, py); else pb.moveTo(px, py);
+    }
+    SkPaint wp = stroke(withAlpha(mc, 0.9f * al), std::max(1.f, 1.1f * std::min(k, 1.2f)));
+    wp.setStrokeJoin(SkPaint::kRound_Join);
+    wp.setStrokeCap(SkPaint::kRound_Cap);
+    c->drawPath(pb.detach(), wp);
+    c->drawCircle(cx, gy - std::clamp(fLook.now / span, -1.f, 1.f) * amp, std::max(1.3f, 1.5f * std::min(k, 1.2f)), fill(withAlpha(ink, al)));
+  }
   if (fLook.lane) {  // automated: a red dot at the top right, hollow while the lane is off
     const float R = S / 2 - 1.5f;
     const SkPoint q{cx + R * 0.86f + 2, cy - R * 0.86f - 1};
