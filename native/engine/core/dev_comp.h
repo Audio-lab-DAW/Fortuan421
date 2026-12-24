@@ -8,7 +8,7 @@
 //     that only the detector hears; stereo linked; a key (sidechain, lane K's row) replaces the input as what it hears;
 //   - the decoupled peak smoother (release first, then attack), attack and release = the time to 95 %;
 //   - make-up plus the automatic one (0.6 of the reduction a full-scale signal gets), threshold, make-up and Mix glide 20 ms;
-//   - Look-ahead (`look`, 0 to 10 ms, 0 unless set; it was always 6 ms before 24 Dec 2026): the sound waits that long, the
+//   - Look-ahead (`look`, 0 to 10 ms, 0 in a new one; 6 when it is not there, as in songs from before 24 Dec 2026): the sound waits that long, the
 //     detector does not, and lookAhead() tells delay compensation; Mix (parallel) against the dry delayed alike.
 // The output always has two channels (a mono input is read as both). The meter and display: the deepest reduction (dB, <= 0).
 #pragma once
@@ -50,7 +50,7 @@ struct Comp : Processor {
         cm = 1 - std::exp(-1 / (0.01 * sr));
     }
     bool worklet() const override { return false; }
-    int lookAhead() const override { return LookAhead::frames(p.nnNum("look", 0), sr); }
+    int lookAhead() const override { return LookAhead::frames(p.nnNum("look", LookAhead::kCompMs), sr); }
 
     double val(const char* k, double d) const { const double v = p.nnNum(k, d); return std::isfinite(v) ? v : d; }
     void apply() {

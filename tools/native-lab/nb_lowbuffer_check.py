@@ -49,7 +49,7 @@ def usual():
 def says():
     """what 'lat' says: the delay of every device, with a Compressor (none), one that looks ahead, and a Limiter that is off"""
     E = engine("says"); s = scene(kind="in"); f = lambda i, t, on=True, **p: {"id": i, "type": t, "on": on, "p": p}
-    s["nodes"][0]["fx"] = [f("x", "comp"), f("y", "comp", look=6), f("z", "limit", False, look=3)]; s["masterFx"] = [f("m", "limit", look=3)]
+    s["nodes"][0]["fx"] = [f("x", "comp", look=0), f("y", "comp", look=6), f("z", "limit", False, look=3)]; s["masterFx"] = [f("m", "limit", look=3)]
     load(E, "says", s); r = E.cmd(cmd="lat"); t = {x["id"]: x for x in r["tracks"]}; quit_(E)
     return [(r["rate"] == SR and t["a"]["fx"] == [0, 288, -1] and t["a"]["all"] == 288 and t["b"]["all"] == 0 and t["@master"]["fx"] == [144], "each device's delay, each track's and the Master's", r)]
 def song():

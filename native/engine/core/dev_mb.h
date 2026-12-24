@@ -10,7 +10,7 @@
 //     mirrored upward one (lifts quiet parts by (1 - 1/ratio) of the distance, capped at mu dB, faded out under
 //     -80 dBFS so the noise floor is never lifted); the net gain smoothed by a branching one-pole (attack falling,
 //     release rising, both the time to 95 %); band gain plus the automatic make-up (0.6 of the reduction at 0 dBFS).
-//   - Look-ahead (`look`, 0 to 10 ms, 0 unless set; it was always 6 ms before 24 Dec 2026): the audio waits that long behind
+//   - Look-ahead (`look`, 0 to 10 ms, 0 in a new one; when it is not there, as in songs from before 24 Dec 2026, OTT 6, Multiband 6.2): the audio waits that long behind
 //     the detectors, and lookAhead() tells delay compensation.
 //   - mix (OTT depth) against the dry sound delayed alike, output gain, Listen (solo) of one band (faded over 8 ms).
 //   - a key (sidechain, p.sc.src, lane K's row) is split like the sound and read by the detectors.
@@ -83,7 +83,7 @@ struct Dyn : Processor {
         for (Smoother* s : {&x1s, &x2s, &mixS, &outS}) s->setTime(8, sr);
         for (int b = 0; b < 3; b++) for (Smoother* s : {&soS[b], &gS[b], &tS[b], &rS[b], &tuS[b], &ruS[b], &muS[b]}) s->setTime(8, sr);
     }
-    int lookAhead() const override { return LookAhead::frames(p.nnNum("look", 0), sr); }
+    int lookAhead() const override { return LookAhead::frames(p.nnNum("look", ott ? LookAhead::kCompMs : LookAhead::kMbandMs), sr, !ott); }
     bool runsOnSilence() const override { return keyL != nullptr; }   // a key reads on while this track is silent
 
     // the device's knobs as the gain computer's targets (sndMbMap in the app)

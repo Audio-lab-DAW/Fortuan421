@@ -1,6 +1,7 @@
 // The Look-ahead of a device that works without one too (Compressor, OTT, Multiband Dynamics): how many frames its sound waits
-// behind its detector. None unless the device is told to (`look` in ms, 0 to 10), so a new one adds no latency. A changed value
-// fades from the old place to the new one over 10 ms, so it never clicks.
+// behind its detector (`look` in ms, 0 to 10). A new device is saved with 0, so it adds no latency. One without the setting is
+// from a song made before 24 Dec 2026, when the wait was fixed: it keeps that (kCompMs, kMbandMs), so old songs sound as they did.
+// A changed value fades from the old place to the new one over 10 ms, so it never clicks.
 #pragma once
 #include <algorithm>
 #include <cmath>
@@ -8,10 +9,15 @@
 namespace al {
 
 struct LookAhead {
-    static constexpr double kMostMs = 10;
+    static constexpr double kMostMs = 10, kCompMs = 6, kMbandMs = 6.2;   // the most, and the fixed waits of older songs (OTT: kCompMs)
     int cap = 1;              // how many frames the device's delay lines must hold
     int d = 0, was = 0;       // the wait now, and the one it fades from
-    static int frames(double ms, double sr) { return std::isfinite(ms) ? (int)std::lround(std::min(kMostMs, std::max(0.0, ms)) * .001 * sr) : 0; }
+    // whole frames, rounded down (Multiband Dynamics: to the nearest), as the fixed waits were
+    static int frames(double ms, double sr, bool roundOff = false) {
+        if (!std::isfinite(ms)) return 0;
+        const double f = std::min(kMostMs, std::max(0.0, ms)) * .001 * sr;
+        return roundOff ? (int)std::lround(f) : (int)std::floor(f + 1e-6);
+    }
     void init(double sr) { cap = (int)std::ceil(kMostMs * .001 * sr) + 2; len_ = std::max(1, (int)std::lround(.01 * sr)); }
     // once a block, with frames() of the setting; a fade that runs is finished first
     void to(int f) {
