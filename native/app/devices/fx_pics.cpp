@@ -217,12 +217,14 @@ void echoHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
 struct SpaceBox {
   float L, R, T, B, fT, fB;
   const char* preK;
+  const char* loK;  // Keystone calls its low cut "lo" and its pre-delay "pdly"
   double pre, decay, lo, hi, tMax, preHi, decLo, decHi;
   bool frozen;
   SpaceBox(const DeviceDef& d, const V& v, SkSize z) {
     L = 12; R = z.width() - 12; T = 24; B = z.height() - 72; fT = z.height() - 42; fB = z.height() - 12;
-    preK = d.param("predelay") ? "predelay" : d.param("pdl") ? "pdl" : "pdel";
-    pre = v(preK, 10) / 1000; decay = v("decay", 2); lo = v("lowcut", 120); hi = v("damp", 6000);
+    preK = d.param("predelay") ? "predelay" : d.param("pdl") ? "pdl" : d.param("pdly") ? "pdly" : "pdel";
+    loK = d.param("lowcut") ? "lowcut" : "lo";
+    pre = v(preK, 10) / 1000; decay = v("decay", 2); lo = v(loK, 120); hi = v("damp", 6000);
     preHi = pic::hi(d, preK, 200) / 1000; decLo = pic::lo(d, "decay", .2); decHi = pic::hi(d, "decay", 8);
     tMax = decHi + preHi;
     frozen = v.text("freeze", "") == "1" || v.text("freeze", "") == "true";
@@ -292,9 +294,10 @@ void spaceHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicU
   const float mid = (S.fT + S.fB) / 2;
   auto fx = [S](double hz) { return S.L + (S.R - S.L) * (float)(std::log(clampd(hz, 20, 20000) / 20) / std::log(1000.)); };
   auto hz = [S](float px) { return 20 * std::pow(1000., clampd((px - S.L) / (S.R - S.L), 0, 1)); };
-  const double loLo = lo(d, "lowcut", 20), loHi = hi(d, "lowcut", 1000), hiLo = lo(d, "damp", 1000), hiHi = hi(d, "damp", 20000);
-  o.push_back(handle("lo", fx(S.lo), mid, kTone, "Low cut " + hzText(S.lo), {"lowcut"},
-                     [hz, loLo, loHi](DeviceState& s, SkPoint p, SkPoint) { s.v["lowcut"] = clampd(hz(p.x()), loLo, loHi); }));
+  const std::string lk = S.loK;
+  const double loLo = lo(d, S.loK, 20), loHi = hi(d, S.loK, 1000), hiLo = lo(d, "damp", 1000), hiHi = hi(d, "damp", 20000);
+  o.push_back(handle("lo", fx(S.lo), mid, kTone, "Low cut " + hzText(S.lo), {lk},
+                     [hz, lk, loLo, loHi](DeviceState& s, SkPoint p, SkPoint) { s.v[lk] = clampd(hz(p.x()), loLo, loHi); }));
   o.push_back(handle("hi", fx(S.hi), mid, kTone, "Damping " + hzText(S.hi), {"damp"},
                      [hz, hiLo, hiHi](DeviceState& s, SkPoint p, SkPoint) { s.v["damp"] = clampd(hz(p.x()), hiLo, hiHi); }));
 }
@@ -454,6 +457,7 @@ const InstPic* fxPic(const std::string& type) {
     o["reverb"] = {300, spacePaint, spaceHandles};
     o["hall"] = {300, spacePaint, spaceHandles};
     o["conv"] = {300, spacePaint, spaceHandles};
+    o["kstone"] = {260, spacePaint, spaceHandles};  // In key: the same room picture as the other reverbs
     o["clip"] = {260, clipPaint, clipHandles};
     o["sat"] = {300, satPaint, satHandles};
     moreFxPics(o);
