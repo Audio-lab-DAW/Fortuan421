@@ -463,7 +463,10 @@ void HdrWindow::paint(SkCanvas* c, const Ctx& x) {
     if (!have) s.name = "Track";
     const bool layer = alpha < 1;
     if (layer) c->saveLayerAlphaf(nullptr, alpha);
-    if (k == HpStrip) c->drawRRect(SkRRect::MakeRectXY(r, 2, 2), fillP(s.color));
+    s.right = L.side == 'R';
+    const bool thinBar = x.th.flat && (L.side == 'L' || L.side == 'R');  // the flat look's bar and number (drawHdrPart) stand on grey
+    if (k == HpStrip) c->drawRRect(SkRRect::MakeRectXY(r, markCorner(2), markCorner(2)), fillP(thinBar ? x.th.strip : s.color));
+    else if (hdrBare(x.th, k, s.on)) c->drawRRect(SkRRect::MakeRectXY(r, ctlCorner(4), ctlCorner(4)), fillP(x.th.strip));  // a sign without a box still shows here what can be taken hold of
     if (k == HpStrip && r.width() > 10 && r.height() > 20 && have) drawHdrPart(c, x, k, r, s, L.pan, false);
     if (k != HpStrip) {
       if (k == HpTitle || (k == HpPan && L.pan)) c->drawRRect(SkRRect::MakeRectXY(r, 4, 4), fillP(pageC(0xff1f2229)));
