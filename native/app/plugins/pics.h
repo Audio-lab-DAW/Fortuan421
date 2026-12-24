@@ -8,6 +8,7 @@
 // Only files are read here, never a plug-in's code. All of it runs on one low-priority thread that ends when it is done;
 // what is found is kept in <settings>/plug-pics/ and looked for again only when the plug-in's file changed.
 #pragma once
+#include <atomic>
 #include <functional>
 #include <map>
 #include <memory>
@@ -42,7 +43,8 @@ class PicWork {
   void large(const std::string& type);                                     // the large image, too
   void shot(const std::string& type, const std::string& rawFile);          // a picture of its window (writeRaw's format); the file is taken away
   // take() writes rawFile on the worker's thread and may be slow (a plug-in in a process of its own); then as shot()
-  void picture(const std::string& type, const std::string& rawFile, std::function<bool()> take);
+  // stop: true by then = the user ended it, so nothing is noted as failed
+  void picture(const std::string& type, const std::string& rawFile, std::function<bool()> take, std::shared_ptr<std::atomic<bool>> stop = nullptr);
   std::vector<PicGot> take();                                              // UI thread
   bool idle() const;
   bool wait(double seconds);                                               // tests: until idle

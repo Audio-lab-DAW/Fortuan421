@@ -31,6 +31,7 @@ PicKeeper::PicKeeper(PluginHost& h, const std::string& dir, std::function<void()
 
 PicKeeper::~PicKeeper() {
   if (gKeeper == this) gKeeper = nullptr;
+  if (fStop) *fStop = true;
   if (PluginHost::current() == &fH) { fH.unwatch(this); fH.onWindow = nullptr; }
   dev::askLargePlugPic = nullptr;
 }
@@ -109,7 +110,7 @@ void PicKeeper::pump() {
   if (onMoved) onMoved();
   if (ended && fBusy) {
     fBusy = false;
-    ++fDone;
+    fDone += !*fStop;  // (one that Stop ended is not one of a new round)
     if (fQueue.empty()) stopTaking(); else wakeAt(now());
   }
   if (onProgress) onProgress();
@@ -139,6 +140,7 @@ void PicKeeper::takeAll() {
 }
 
 void PicKeeper::stopTaking() {
+  if (fStop) *fStop = true;
   fQueue.clear();
   fAll = fDone = 0;
   fName.clear();
@@ -150,9 +152,12 @@ void PicKeeper::next() {
   fQueue.pop_front();
   const PicWant w = fWant[type];
   fBusy = true;
+  fStop = std::make_shared<std::atomic<bool>>(false);
   fName = w.name;
   const std::string file = fDir + "/child-" + type.substr(type.find('~') + 1) + ".raw";
-  fWork.picture(type, file, [take = fTaker, w, file] { return take(w.path, w.uid, file, kShotSeconds); });
+  fWork.picture(type, file, [take = fTaker, w, file, stop = fStop] {
+    return take(w.path, w.uid, file, kShotSeconds, [stop] { return stop->load(); });
+  }, fStop);
   if (onProgress) onProgress();
 }
 

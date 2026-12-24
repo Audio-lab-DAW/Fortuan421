@@ -133,7 +133,7 @@ class Engine {
   virtual bool pluginWindows() const { return false; }  // plug-in windows can open here (the Mac and Windows apps)
   // a small picture of a plug-in's window, taken in a process of its own (engine/plug/plug_snap.h): waits, for a worker thread.
   // Empty = not here.
-  using WindowPicture = std::function<bool(const std::string& path, const std::string& uid, const std::string& file, int seconds)>;
+  using WindowPicture = std::function<bool(const std::string& path, const std::string& uid, const std::string& file, int seconds, const std::function<bool()>& stopped)>;
   virtual WindowPicture windowPicture() const { return {}; }
   virtual void setPluginsOff(bool) {}                   // safe mode: no plug-in loads from now on
   // the automation lanes the engine plays itself (its 'auto' command; Song::autoListJson)

@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <atomic>
 #include <thread>
 #include <string>
 #include <vector>
@@ -96,6 +97,7 @@ std::string paramsAnswer() {
   return s + R"(],"presets":[{"i":0,"n":"Init","src":"list"},{"i":1,"n":"Warm","src":"list"},{"i":2,"n":"My.vstpreset","src":"file"}]})";
 }
 
+std::atomic<bool> gHang{false};  // the plug-in opened for a picture does not answer
 class FakeEngine : public song::Engine {
  public:
   FakeEngine() { gEngine = this; }
@@ -118,7 +120,12 @@ class FakeEngine : public song::Engine {
   }
   bool pluginWindows() const override { return true; }
   WindowPicture windowPicture() const override {
-    return [](const std::string& path, const std::string&, const std::string& file, int) { if (path.find("Melo") != std::string::npos) return false; writeSnap(file); return true; };
+    return [](const std::string& path, const std::string&, const std::string& file, int, const std::function<bool()>& stopped) {
+      if (path.find("Melo") != std::string::npos) return false;
+      while (gHang) { if (stopped()) return false; std::this_thread::sleep_for(std::chrono::milliseconds(5)); }
+      writeSnap(file);
+      return true;
+    };
   }
   void setPluginsOff(bool off) override { offCalls.push_back(off); }
   void send(const std::string& line, std::function<void(const std::string&)> done) override {
@@ -581,6 +588,14 @@ int main(int argc, char** argv) {
       View* go = r.findAny("Take the missing pictures");
       check(go != nullptr, "pictures: the button in Settings");
       r.shot("plugins-pictures");
+      gHang = true;
+      if (go) r.click(go);
+      run(60);
+      check(pk->taking() && !pk->work().idle(), "pictures: a plug-in that hangs holds the round up");
+      if (go) r.click(go);
+      run(60);
+      check(!pk->taking() && pk->work().idle() && pk->with() == 1, "pictures: Stop ends the plug-in that is open too");
+      gHang = false;
       if (go) r.click(go);
       check(pk->taking() && pk->toTake() == 2, "pictures: the button takes the two that miss");
       run(120);
