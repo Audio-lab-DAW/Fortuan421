@@ -111,7 +111,7 @@ int main() {
             const tap::Reading& q = got[i]; const JValue& v = said[i];
             const std::pair<const char*, double> all[] = {{"M", q.M}, {"S", q.S}, {"I", q.I}, {"LRA", q.LRA}, {"tpL", q.tpL}, {"tpR", q.tpR}, {"pkL", q.pkL}, {"pkR", q.pkR}, {"corr", q.corr}, {"btL", q.btL}, {"btR", q.btR}, {"msL", q.msL}, {"msR", q.msR}};
             for (auto& [k, x] : all) worst = std::max(worst, std::fabs(v[k].n - x));
-            sizes = q.gc > 90 && q.wc == 10;
+            sizes = q.gc >= 19 && q.wc == 10;   // a point every 250 frames: 19 or 20 in 4,800
         }
         check("the app's readings are the page's, with ten waveform pairs and the stereo points each", sizes && worst < 0.011 && b.out.empty(), worst);
     }
