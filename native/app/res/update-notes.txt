@@ -5,6 +5,8 @@ v1.842 A level shows more: the peak, the average, a held peak and the range of t
 v1.842 Selecting in the Mixer is the track selection: a click moves it, Shift adds or removes a channel, a click on the only selected channel clears it. Selected faders move together.
 v1.842 Groups are thin outlines with their name in the line. Lit buttons in the Mixer glow less and keep their size.
 v1.842 The Mixer's pill has the picture menu and A / B; three new fader designs: Column (the standard), Twin column and Colour bars.
+v1.842 The Mixer stands over the devices and the transport bar now, and keeps its size and place when the devices open.
+v1.842 The Mixer's Add effect window shows each effect as it looks on a channel, the same small tile with its picture. Its full name shows as a tip, and the window is less than half as tall.
 v1.842 Select two or more notes and a box with handles stands around them: pull a side to stretch them in time, the top or bottom to spread the pitches.
 v1.842 A small bar above the box has Quantize with its strength, Mirror, Reverse, Legato, Twice as long, Half as long and, behind the dots, Pick notes: the top notes, every second one, the loud ones and more.
 v1.842 The wheel over a selected note nudges the selection off the grid; with Shift it moves by one grid step.
