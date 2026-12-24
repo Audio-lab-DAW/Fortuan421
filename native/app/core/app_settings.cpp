@@ -27,6 +27,7 @@
 #include "devices/panel.h"
 #include "devices/preset_wheel.h"
 #include "mixer/mixer.h"
+#include "mixer/strip_draw.h"
 #include "pianoroll/note_calm.h"
 #include "rest/autofreeze.h"
 #include "sha256.h"
@@ -187,6 +188,7 @@ void AppCore::wireSettings() {
   auto levels = [](const ui::MixerOpts& o) {
     ui::MeterView::fall = o.fall == 2 ? 0.7f : o.fall == 1 ? 2.f : 0.f;
     ui::MeterView::holdPeaks = o.peakHold;
+    ui::strip::tileLook = o.tileLook;
   };
   auto toMixer = [this, mx, levels] {
     auto& p = fFrame->prefs;
@@ -208,6 +210,8 @@ void AppCore::wireSettings() {
     o.value = p.flag("mixer.showValue");
     o.groupBand = p.flag("mixer.groupBand");
     o.signs = p.flag("mixer.effectSigns");
+    o.nameLow = p.text("mixer.names") == "bottom";
+    o.tileLook = ui::tileLookOf(p.text("mixer.tileLook"));
     o.notes = p.flag("mixer.notes");
     o.clashMarks = p.flag("mixer.clashMarks");
     const std::string pk = p.text("mixer.panControl");
@@ -236,6 +240,10 @@ void AppCore::wireSettings() {
       o.stGrid = k.getNum("grid") > 0;
       o.stTrail = k.getNum("trail") > 0;
       o.stPhase = k.getNum("phase") > 0;
+    }
+    if (frame::Json k = p.get("window.mixerView"); k.type == frame::Json::Obj) {  // Console or Focus, and Focus' picture while the channels show none
+      o.view = ui::MixerOpts::viewOf(k.get("view"));
+      if (const int q = ui::MixerPanel::picOf(k.get("picture")); q >= 0 && !o.picture) o.pic = q;
     }
     o.meters = p.flag("mixer.levelWells");
     o.compact = p.flag("mixer.compact");
@@ -280,6 +288,9 @@ void AppCore::wireSettings() {
     p.set("mixer.fader", frame::Json(std::to_string(o.fader)));
     p.set("mixer.showPeak", frame::Json(o.peak));
     p.set("mixer.notes", frame::Json(o.notes));
+    p.set("mixer.effectSigns", frame::Json(o.signs));
+    p.set("mixer.names", frame::Json(std::string(o.nameLow ? "bottom" : "top")));
+    p.set("mixer.tileLook", frame::Json(std::string(ui::kTileLookIds[std::clamp(o.tileLook, 0, 4)])));
     p.set("mixer.clashMarks", frame::Json(o.clashMarks));
     p.set("mixer.showPan", frame::Json(o.pan));
     p.set("mixer.showButtons", frame::Json(o.buttons));
@@ -301,6 +312,7 @@ void AppCore::wireSettings() {
     q.set("hits", frame::Json(o.waveHits ? 1 : 0)).set("clip", frame::Json(o.waveClip ? 1 : 0)).set("centre", frame::Json(o.waveCentre ? 1 : 0));
     q.set("grid", frame::Json(o.stGrid ? 1 : 0)).set("trail", frame::Json(o.stTrail ? 1 : 0)).set("phase", frame::Json(o.stPhase ? 1 : 0));
     p.set("window.mixerPics", q);
+    p.set("window.mixerView", frame::Json::object().set("view", frame::Json(std::string(ui::MixerOpts::viewId(o.view)))).set("picture", frame::Json(std::string(ui::MixerPanel::picId(o.pic)))));
     p.set("mixer.levelWells", frame::Json(o.meters));
     p.set("mixer.compact", frame::Json(o.compact));
     p.set("mixer.stripPx", frame::Json((double)o.stripW));

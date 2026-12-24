@@ -286,6 +286,7 @@ std::string PrCanvas::hintAt(SkPoint p) const {
 std::string MixerStrip::hintAt(SkPoint p) const {
   switch (hit(p).part) {
     case Fader: if (fP->opts.meters) return "Volume · Drag up or down · Shift: fine · Double-click: 0 dB";
+      if (slim()) return "Volume · Click: show this channel · Drag up or down · Shift: fine · Right-click: menu";
       return "Volume · Drag up or down · Shift: fine · Double-click: 0 dB · Right-click: menu";
     case Pan: return "Pan · Drag · Shift: fine · Double-click: centre";
     case Send: return "Send · Drag sideways · Right-click: before or after the fader, remove";

@@ -111,7 +111,7 @@ void filtPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   area(c, p, F.L, F.R, F.B, down(F.T, F.B, withAlpha(col, .32f), withAlpha(col, .03f)), stroke(col, 2));
   c->restore();
   vline(c, F.x(F.f), F.dotY(), F.B, stroke(withAlpha(col, .4f), 1, true, 3, 3));
-  text(c, a, "PASSES", F.L, 13, col, 8.5f, 0, true);
+  text(c, a, "Passes", F.L, 13, col, 9.5f, 0, true);
   text(c, a, hzText(F.f), F.L + 44, 13, white(.5f), 9);
 }
 
@@ -174,7 +174,7 @@ void levelCurve(SkCanvas* c, const PicArgs& a, const LevBox& B, const char* titl
   c->clipRect(SkRect::MakeXYWH(B.L, B.T, B.S, B.S));
   area(c, p, B.L, B.L + B.S, B.T + B.S, down(B.T, B.T + B.S, withAlpha(col, .30f), withAlpha(col, .02f)), stroke(col, 2));
   c->restore();
-  const float w = text(c, a, title, B.L, 13, col, 8.5f, 0, true);
+  const float w = text(c, a, title, B.L, 13, col, 9.5f, 0, true);
   text(c, a, says, B.L + w + 6, 13, white(.5f), 9);
   text(c, a, "in \xE2\x86\x92", B.L + B.S, B.T + B.S + 11, white(.32f), 8, 2);
 }
@@ -190,7 +190,7 @@ void limPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   V v{a.d, a.s};
   LimBox B(v, z);
   hline(c, B.y(B.ceil), B.L, B.L + B.S, stroke(withAlpha(kAmber, .6f), 1, true, 3, 3));
-  levelCurve(c, a, B, "LEVEL", fmt("+%.1f dB into %.1f dB", B.gain, B.ceil), [&](double in) { return B.out(in); });
+  levelCurve(c, a, B, "Level", fmt("+%.1f dB into %.1f dB", B.gain, B.ceil), [&](double in) { return B.out(in); });
 }
 
 void limHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
@@ -225,7 +225,7 @@ void gatePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   c->drawRect(SkRect::MakeLTRB(B.x(-80), B.T, B.x(B.thr), B.T + B.S), fill(white(.03f)));  // closed
   vline(c, B.x(B.thr), B.T, B.T + B.S, stroke(withAlpha(a.col, .45f), 1, true, 3, 3));
   if (B.hyst > .2) vline(c, B.x(B.thr - B.hyst), B.T, B.T + B.S, stroke(withAlpha(kSoft, .4f), 1, true, 1, 3));
-  levelCurve(c, a, B, B.expander ? "EXPANDER" : "GATE", fmt("opens at %.0f dB", B.thr), [&](double in) { return B.out(in); });
+  levelCurve(c, a, B, B.expander ? "Expander" : "Gate", fmt("opens at %.0f dB", B.thr), [&](double in) { return B.out(in); });
 }
 
 void gateHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
@@ -270,7 +270,7 @@ void gluePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   GlueBox B(v, z);
   c->drawRect(SkRect::MakeLTRB(B.x(B.thr), B.T, B.L + B.S, B.T + B.S), fill(withAlpha(a.col, .07f)));
   vline(c, B.x(B.thr), B.T, B.T + B.S, stroke(withAlpha(a.col, .45f), 1, true, 3, 3));
-  levelCurve(c, a, B, "LEVEL", fmt("%.0f : 1 over %.0f dB", B.ratio, B.thr), [&](double in) { return B.out(in) + B.makeup; });
+  levelCurve(c, a, B, "Level", fmt("%.0f : 1 over %.0f dB", B.ratio, B.thr), [&](double in) { return B.out(in) + B.makeup; });
 }
 
 void glueHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
@@ -321,7 +321,7 @@ void drivePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   c->clipRect(SkRect::MakeXYWH(B.L, B.T, B.S, B.S));
   c->drawPath(p.detach(), stroke(col, 2));
   c->restore();
-  const float w = text(c, a, "BEND", B.L, 13, col, 8.5f, 0, true);
+  const float w = text(c, a, "Bend", B.L, 13, col, 9.5f, 0, true);
   text(c, a, pct(B.drive) + (std::fabs(B.bias) > .5 ? fmt(" \xC2\xB7 bias %+.0f%%", B.bias) : std::string()), B.L + w + 6, 13, white(.5f), 9);
   text(c, a, "in \xE2\x86\x92", B.L + B.S, B.T + B.S + 11, white(.32f), 8, 2);
 }
@@ -379,7 +379,7 @@ void wavePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   // one wave, marked under the line
   hline(c, W.B + 4, W.L, W.endOfFirst(), stroke(withAlpha(kSoft, .7f), 1.5f));
   text(c, a, "one wave " + (W.rate >= 1 ? fmt("%.0f ms", 1000 / W.rate) : fmt("%.2f s", 1 / W.rate)), W.L, W.B + 15, white(.32f), 8);
-  const float w = text(c, a, "MOVES", W.L, 13, col, 8.5f, 0, true);
+  const float w = text(c, a, "Moves", W.L, 13, col, 9.5f, 0, true);
   text(c, a, fmt(W.rate >= 1 ? "%.1f Hz" : "%.2f Hz", W.rate) + " \xC2\xB7 " + pct(W.depth), W.L + w + 6, 13, white(.5f), 9);
 }
 
@@ -440,7 +440,7 @@ void crushPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   }
   p.lineTo(C.R, last);
   c->drawPath(p.detach(), stroke(a.col, 2));
-  const float w = text(c, a, "STEPS", C.L, 13, a.col, 8.5f, 0, true);
+  const float w = text(c, a, "Steps", C.L, 13, a.col, 9.5f, 0, true);
   text(c, a, C.bp.format(C.bits) + " \xC2\xB7 " + C.rp.format(C.rate), C.L + w + 6, 13, white(.5f), 9);
 }
 
@@ -494,7 +494,7 @@ void deessPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     if (i) p.lineTo(X, Y); else p.moveTo(X, Y);
   }
   c->drawPath(p.detach(), stroke(a.col, 2));
-  const float w = text(c, a, "TAKES AWAY", D.L, 13, a.col, 8.5f, 0, true);
+  const float w = text(c, a, "Takes away", D.L, 13, a.col, 9.5f, 0, true);
   text(c, a, fmt("up to %.0f dB at ", D.range) + hzText(D.f), D.L + w + 6, 13, white(.5f), 9);
 }
 
@@ -544,7 +544,7 @@ void transPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   }
   c->drawPath(was.detach(), stroke(white(.22f), 1, true, 2, 3));
   area(c, now, X.L, X.R, X.B, down(X.T, X.B, withAlpha(a.col, .3f), withAlpha(a.col, .03f)), stroke(a.col, 2));
-  const float w = text(c, a, "ONE HIT", X.L, 13, a.col, 8.5f, 0, true);
+  const float w = text(c, a, "One hit", X.L, 13, a.col, 9.5f, 0, true);
   text(c, a, fmt("attack %+.0f%% \xC2\xB7 sustain %+.0f%%", X.att, X.sus), X.L + w + 6, 13, white(.5f), 9);
 }
 
@@ -606,7 +606,7 @@ void utilPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   c->drawPath(beam, fill(withAlpha(a.col, .22f)));
   c->drawPath(beam, stroke(a.col, 1.5f));
   c->restore();
-  const float w = text(c, a, "BEAM", 10, 13, a.col, 8.5f, 0, true);
+  const float w = text(c, a, "Beam", 10, 13, a.col, 9.5f, 0, true);
   text(c, a, fmt("%+.1f dB \xC2\xB7 ", U.gain) + (std::fabs(U.pan) < .005 ? std::string("centre") : fmt("%.0f%% %s", std::fabs(U.pan) * 100, U.pan < 0 ? "left" : "right")) + " \xC2\xB7 " + pct(U.width), 10 + w + 6, 13, white(.5f), 9);
 }
 
@@ -673,7 +673,7 @@ void combPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     c->drawLine(X, C.y(0), X, C.y(C.tall(hz)), stroke(withAlpha(a.col, n == 0 ? 1.f : .7f), n == 0 ? 2.5f : 1.5f));
   }
   vline(c, C.x(C.damp), C.T, C.B, stroke(withAlpha(kSoft, .4f), 1, true, 2, 3));
-  const float w = text(c, a, C.notch ? "CUTS AT" : "RINGS AT", C.L, 13, a.col, 8.5f, 0, true);
+  const float w = text(c, a, C.notch ? "Cuts at" : "Rings at", C.L, 13, a.col, 9.5f, 0, true);
   text(c, a, hzText(C.f) + fmt(" \xC2\xB7 feedback %+.0f%%", C.fb), C.L + w + 6, 13, white(.5f), 9);
 }
 
@@ -742,9 +742,9 @@ struct MbandBox : Bands {
 void mbandPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   V v{a.d, a.s};
   MbandBox M(v, z);
-  static const char* nm3[3] = {"LOW", "MID", "HIGH"};
-  static const char* nm2[2] = {"MIDDLE", "SIDES"};
-  text(c, a, "SQUEEZED ABOVE", M.L, 13, a.col, 8.5f, 0, true);
+  static const char* nm3[3] = {"Low", "Mid", "High"};
+  static const char* nm2[2] = {"Middle", "Sides"};
+  text(c, a, "Squeezed above", M.L, 13, a.col, 9.5f, 0, true);
   hline(c, M.B, M.L, M.R, stroke(white(.12f), 1));
   for (int i = 0; i < M.n; ++i) {
     const float l = M.left(i) + 2, r = M.right(i) - 2, mid = (l + r) / 2, top = M.ty(M.t[i]);
@@ -754,7 +754,7 @@ void mbandPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     hline(c, top, l, r, stroke(col, 2));
     hline(c, M.gy(M.g[i]), mid + 3, mid + 21, stroke(white(.75f), 1.5f));
     if (r - l > 34) {
-      text(c, a, M.ms ? nm2[i] : nm3[i], mid, M.T - 5, col, 8, 1, true);
+      text(c, a, M.ms ? nm2[i] : nm3[i], mid, M.T - 5, col, 9, 1, true);
       text(c, a, fmt("%.0f dB", M.t[i]), mid, M.B + 11, white(.4f), 8, 1);
     }
   }
@@ -801,8 +801,8 @@ struct ImagerBox : Bands {
 void imagerPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   V v{a.d, a.s};
   ImagerBox M(v, z);
-  static const char* nm[4] = {"LOW", "LOW MID", "HIGH MID", "HIGH"};
-  text(c, a, "WIDTH PER BAND", M.L, 13, a.col, 8.5f, 0, true);
+  static const char* nm[4] = {"Low", "Low mid", "High mid", "High"};
+  text(c, a, "Width per band", M.L, 13, a.col, 9.5f, 0, true);
   hline(c, M.cy(), M.L, M.R, stroke(white(.12f), 1));
   hline(c, M.cy() - M.half(100), M.L, M.R, stroke(white(.14f), 1, true, 2, 3));
   hline(c, M.cy() + M.half(100), M.L, M.R, stroke(white(.14f), 1, true, 2, 3));
@@ -813,7 +813,7 @@ void imagerPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l, M.cy() - h, r, M.cy() + h), 3, 3), fill(withAlpha(col, .3f)));
     hline(c, M.cy() - h, l, r, stroke(col, 2));
     hline(c, M.cy() + h, l, r, stroke(withAlpha(col, .6f), 1.5f));
-    if (r - l > 40) text(c, a, nm[i], mid, M.T - 5, col, 8, 1, true);
+    if (r - l > 40) text(c, a, nm[i], mid, M.T - 5, col, 9, 1, true);
     if (r - l > 26) text(c, a, i == 0 && M.bmono ? std::string("mono") : pct(M.w[i]), mid, M.B + 11, white(.4f), 8, 1);
   }
 }
@@ -852,9 +852,9 @@ struct OttBox : Bands {
 void ottPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   V v{a.d, a.s};
   OttBox M(v, z);
-  static const char* nm[3] = {"LOW", "MID", "HIGH"};
+  static const char* nm[3] = {"Low", "Mid", "High"};
   const float k = (float)(M.depth / 100), top = M.topY(M.dn * k), bot = M.botY(M.up * k);
-  const float w = text(c, a, "SQUASHED", M.L, 13, a.col, 8.5f, 0, true);
+  const float w = text(c, a, "Squashed", M.L, 13, a.col, 9.5f, 0, true);
   text(c, a, fmt("down %.0f%% \xC2\xB7 up %.0f%% \xC2\xB7 depth %.0f%%", M.dn, M.up, M.depth), M.L + w + 6, 13, white(.5f), 9);
   for (int i = 0; i < 3; ++i) {
     const float l = M.left(i) + 2, r = M.right(i) - 2, mid = (l + r) / 2;
@@ -862,7 +862,7 @@ void ottPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l, M.T, r, M.B), 3, 3), fill(withAlpha(col, .05f)));
     c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l, top, r, bot), 3, 3), fill(withAlpha(col, .28f)));
     hline(c, M.gy(M.g[i]), mid - 10, mid + 10, stroke(white(.8f), 1.5f));
-    if (r - l > 30) text(c, a, nm[i], mid, M.T - 5, col, 8, 1, true);
+    if (r - l > 30) text(c, a, nm[i], mid, M.T - 5, col, 9, 1, true);
   }
   hline(c, top, M.L, M.R, stroke(a.col, 2));
   hline(c, bot, M.L, M.R, stroke(a.col, 2));
@@ -916,7 +916,7 @@ void sidePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     if (i) p.lineTo(S.x(t), S.y(S.level(ph))); else p.moveTo(S.x(t), S.y(S.level(ph)));
   }
   area(c, p, S.L, S.R, S.B, down(S.T, S.B, withAlpha(a.col, .3f), withAlpha(a.col, .03f)), stroke(a.col, 2));
-  const float w = text(c, a, "PUMP", S.L, 13, a.col, 8.5f, 0, true);
+  const float w = text(c, a, "Pump", S.L, 13, a.col, 9.5f, 0, true);
   text(c, a, "every " + v.text("sync", "1/4") + " note \xC2\xB7 down " + pct(S.depth), S.L + w + 6, 13, white(.5f), 9);  // two pumps are drawn
 }
 
@@ -967,7 +967,7 @@ void fshPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     if (to > 0 && to < 4400) c->drawLine(F.x(to), F.B, F.x(to), F.y(F.tall(k)), stroke(withAlpha(a.col, k == 1 ? 1.f : .75f), k == 1 ? 2.5f : 1.5f));
     else if (to <= 0 && -to < 4400) c->drawLine(F.x(-to), F.B, F.x(-to), F.y(F.tall(k) * .6), stroke(withAlpha(a.col, .35f), 1.5f, true, 2, 2));  // through zero: it comes back mirrored
   }
-  const float w = text(c, a, "MOVES BY", F.L, 13, a.col, 8.5f, 0, true);
+  const float w = text(c, a, "Moves by", F.L, 13, a.col, 9.5f, 0, true);
   text(c, a, fmt("%+.0f Hz", F.moved) + (F.lfo > 1 ? fmt(" \xC2\xB1 %.0f Hz", F.lfo) : std::string()), F.L + w + 6, 13, white(.5f), 9);
 }
 
@@ -1029,7 +1029,7 @@ void pshPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     c->drawLine(P.x(f), P.B, P.x(f), P.y(PshBox::shape(f, P.mouth())), stroke(withAlpha(a.col, n == 0 ? 1.f : .6f), n == 0 ? 2.5f : 1.2f));
   }
   c->drawPath(now.detach(), stroke(kSoft, 1.5f));
-  const float w = text(c, a, "VOICE", P.L, 13, a.col, 8.5f, 0, true);
+  const float w = text(c, a, "Voice", P.L, 13, a.col, 9.5f, 0, true);
   text(c, a, fmt("pitch %+.0f \xC2\xB7 formant %+.0f", P.pitch, P.formant), P.L + w + 6, 13, white(.5f), 9);
 }
 
@@ -1091,7 +1091,7 @@ void resPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   c->drawPath(was.detach(), stroke(white(.25f), 1));
   area(c, now, M.L, M.R, M.B, down(M.T, M.B, withAlpha(a.col, .25f), withAlpha(a.col, .03f)), stroke(a.col, 2));
   hline(c, M.depthY(), M.x(M.lo_), M.x(M.hi_), stroke(withAlpha(kAmber, .7f), 1, true, 3, 3));
-  const float w = text(c, a, "PEAKS PRESSED", M.L, 13, a.col, 8.5f, 0, true);
+  const float w = text(c, a, "Peaks pressed", M.L, 13, a.col, 9.5f, 0, true);
   text(c, a, pct(M.depth), M.L + w + 6, 13, white(.5f), 9);
 }
 
@@ -1161,7 +1161,7 @@ void stopPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   c->drawPath(p.detach(), stroke(a.col, 2));
   bool lit = false;
   for (int q : stopSteps(a.s)) lit = lit || q;
-  const float w = text(c, a, "SPEED", S.L, 13, a.col, 8.5f, 0, true);
+  const float w = text(c, a, "Speed", S.L, 13, a.col, 9.5f, 0, true);
   text(c, a, lit ? says : "no step is lit: click one below", S.L + w + 6, 13, white(.5f), 9);
   stopStepsPaint(c, z, a);
 }
@@ -1237,7 +1237,7 @@ void bouncePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     c->drawRect(SkRect::MakeLTRB(X - 1.5f, M.y(M.g[k]), X + 1.5f, M.B), fill(withAlpha(a.col, .35f + .6f * (float)M.g[k])));
     c->drawCircle(X, M.pC + 7 * (float)M.pan[k], 1.8f, fill(withAlpha(a.col, .8f)));
   }
-  const float w = text(c, a, "BOUNCES", M.L, 13, a.col, 8.5f, 0, true);
+  const float w = text(c, a, "Bounces", M.L, 13, a.col, 9.5f, 0, true);
   text(c, a, fmt("%d \xC2\xB7 over ", M.n) + msText(M.t[M.n - 1]), M.L + w + 6, 13, white(.5f), 9);
 }
 
@@ -1304,7 +1304,7 @@ void blurPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
       bar(M.at(i) + M.at(j), .78 * h, 1, .55f);
     }
   for (int j = 0; j < 4; ++j) bar(M.at(j), .78, 1.5f, .95f);
-  const float w = text(c, a, "SMEAR", M.L, 13, a.col, 8.5f, 0, true);
+  const float w = text(c, a, "Smear", M.L, 13, a.col, 9.5f, 0, true);
   text(c, a, "after " + msText(M.size) + " \xC2\xB7 held " + pct(M.hold), M.L + w + 6, 13, white(.5f), 9);
 }
 
@@ -1369,7 +1369,7 @@ void cloudPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   }
   dash.setColor(white(.9f));  // the grain you hold
   c->drawLine(M.x(M.pos), M.y(M.pitch), std::min(M.R, M.x(M.pos) + M.len()), M.y(M.pitch), dash);
-  const float w = text(c, a, "GRAINS", M.L, 13, a.col, 8.5f, 0, true);
+  const float w = text(c, a, "Grains", M.L, 13, a.col, 9.5f, 0, true);
   const std::string fz = v.text("freeze", "");
   text(c, a, fz == "1" || fz == "true" ? std::string("held") : fmt("%.0f a second \xC2\xB7 ", M.dens) + msText(M.pos / 1000) + " back", M.L + w + 6, 13, white(.5f), 9);
 }
@@ -1461,7 +1461,7 @@ void tunePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   }
   c->drawPath(was.detach(), stroke(white(.32f), 1));
   c->drawPath(now.detach(), stroke(a.col, 2));
-  const float w = text(c, a, "IN TUNE", M.L, 13, a.col, 8.5f, 0, true);
+  const float w = text(c, a, "In tune", M.L, 13, a.col, 9.5f, 0, true);
   text(c, a, pct(M.amount) + " \xC2\xB7 within " + msText(M.speed / 1000), M.L + w + 6, 13, white(.5f), 9);
 }
 
@@ -1533,7 +1533,7 @@ void vocPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     if (i) was.lineTo(M.x(hz), M.y(VocBox::voice(hz))); else was.moveTo(M.x(hz), M.y(VocBox::voice(hz)));
   }
   c->drawPath(was.detach(), stroke(white(.32f), 1));
-  const float w = text(c, a, "BANDS", M.L, 13, a.col, 8.5f, 0, true);
+  const float w = text(c, a, "Bands", M.L, 13, a.col, 9.5f, 0, true);
   text(c, a, fmt("%d \xC2\xB7 moved %+.0f", M.nb, M.formant), M.L + w + 6, 13, white(.5f), 9);
 }
 
@@ -1593,7 +1593,7 @@ void busPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   }
   area(c, p, M.L, M.R, M.B, down(M.T, M.B, withAlpha(a.col, .3f), withAlpha(a.col, .03f)), stroke(a.col, 2));
   hline(c, M.y(BusBox::kBase), M.L, M.R, stroke(white(.3f), 1, true, 2, 3));  // the sound as it comes in
-  const float w = text(c, a, "ADDED", M.L, 13, a.col, 8.5f, 0, true);
+  const float w = text(c, a, "Added", M.L, 13, a.col, 9.5f, 0, true);
   text(c, a, "drive " + pct(M.drive) + " \xC2\xB7 boom " + pct(M.boom), M.L + w + 6, 13, white(.5f), 9);
 }
 
@@ -1687,7 +1687,7 @@ void prismPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     if (i) p.lineTo(M.x(PrismBox::freqAt(i)), M.y(M.late[i])); else p.moveTo(M.x(PrismBox::freqAt(i)), M.y(M.late[i]));
   }
   area(c, p, M.L, M.R, M.B, down(M.T, M.B, withAlpha(a.col, .3f), withAlpha(a.col, .03f)), stroke(a.col, 2));
-  const float w = text(c, a, "ARRIVES LATER", M.L, 13, a.col, 8.5f, 0, true);
+  const float w = text(c, a, "Arrives later", M.L, 13, a.col, 9.5f, 0, true);
   text(c, a, M.K ? fmt("up to %.0f ms \xC2\xB7 ", M.most) + (M.up ? "lows first" : "highs first") : std::string("off"), M.L + w + 6, 13, white(.5f), 9);
 }
 
@@ -1737,13 +1737,13 @@ bool shapeSmooth(const V& v) { const std::string s = v.text("smooth", ""); retur
 
 // Multi Shaper's four curves: the song's key ends, their names, and the height at which each leaves the sound alone
 const char* const kMsKey[4] = {"flt", "pan", "wid", "crs"};
-const char* const kMsName[4] = {"FILTER", "PAN", "WIDTH", "CRUSH"};
+const char* const kMsName[4] = {"Filter", "Pan", "Width", "Crush"};
 const char* const kMsSays[4] = {"top open, bottom 80 Hz", "top right, bottom left", "top wide, bottom mono", "top the most"};
 double msRest(int j) { return j == 0 ? 1 : j == 3 ? 0 : .5; }
 
 // which curve the picture shows and edits, and what its height means
 struct CurveJob {
-  std::string key = "pts", name = "CURVE", says;
+  std::string key = "pts", name = "Curve", says;
   double rest = 1;      // the height that leaves the sound alone
   bool always = false;  // Multi Shaper: without a list the curve is flat at rest (the engine's own rule)
   Curve P;
@@ -1797,7 +1797,7 @@ void shapePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   hline(c, g.B, g.L, g.R, stroke(white(.12f), 1));
   if (job.rest > 0 && job.rest < 1) hline(c, g.y(job.rest), g.L, g.R, stroke(white(.14f), 1, true, 2, 3));
   const double phase = clampd(v("phase", 0), 0, 100) / 100;
-  const float w = text(c, a, job.name, g.L, 13, a.col, 8.5f, 0, true);
+  const float w = text(c, a, job.name, g.L, 13, a.col, 9.5f, 0, true);
   if (P.size() < 2) {
     text(c, a, "none yet", g.L + w + 6, 13, white(.5f), 9);
     text(c, a, "double-click to set a point", (g.L + g.R) / 2, (g.T + g.B) / 2, white(.4f), 9, 1);
@@ -1813,7 +1813,7 @@ void shapePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
       SkPathBuilder q;
       curveLine(q, g, Q, smooth);
       c->drawPath(q.detach(), stroke(white(.28f), 1));
-      text(c, a, kMsName[k], g.R, g.y(shapeAt(Q, smooth, 1 - 1e-9)) - 3, white(.3f), 7, 2);
+      text(c, a, kMsName[k], g.R, g.y(shapeAt(Q, smooth, 1 - 1e-9)) - 3, white(.3f), 8, 2);
     }
   SkPathBuilder p;
   curveLine(p, g, P, smooth);
@@ -1925,7 +1925,7 @@ void setFxSteps(DeviceState& s, const std::vector<FxStep>& st) {
   s.nest["steps"] = fm::makeArr(std::move(xs));
 }
 
-const char* const kSeqName[4] = {"STUTTER", "REVERSE", "GATE", "CRUSH"};
+const char* const kSeqName[4] = {"Stutter", "Reverse", "Gate", "Crush"};
 
 std::string seqSays(int t, double a) {
   if (t == 1) { static const int rp[5] = {2, 3, 4, 6, 8}; return fmt("Stutter: %d times in the step", rp[std::min(4, (int)std::floor(a * 5))]); }
@@ -1957,13 +1957,13 @@ void seqPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   const std::string div = v.text("div", "16");
   int lit = 0;
   for (auto& q : st) lit += q.t > 0;
-  const float w = text(c, a, "STEPS", 10, 13, a.col, 8.5f, 0, true);
+  const float w = text(c, a, "Steps", 10, 13, a.col, 9.5f, 0, true);
   text(c, a, lit ? "each a 1/" + div + " note, from the bar line" : "click a step to give it an effect", 10 + w + 6, 13, white(.5f), 9);
   for (int row = 0; row < 4; ++row) {
     const SkColor col = seqColor(a, row);
     bool any = false;
     for (auto& q : st) any = any || q.t == row + 1;
-    text(c, a, kSeqName[row], 10, g.T + row * g.rh + g.rh / 2 + 3, any ? withAlpha(col, .9f) : white(.34f), 7.5f, 0, any);
+    text(c, a, kSeqName[row], 10, g.T + row * g.rh + g.rh / 2 + 3, any ? withAlpha(col, .9f) : white(.34f), 8.5f, 0, any);
     for (int i = 0; i < 16; ++i) {
       const SkRect r = g.cell(i, row);
       const bool on = st[i].t == row + 1;
@@ -2110,7 +2110,7 @@ void chordPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   std::string list;
   for (int x : n) list += (list.empty() ? "" : " ") + std::string(x > 0 ? "+" : "") + std::to_string(x);
   const std::string name = chordSays(n);
-  float x = 10 + text(c, a, "CHORD", 10, 13, a.col, 8.5f, 0, true) + 6;
+  float x = 10 + text(c, a, "Chord", 10, 13, a.col, 9.5f, 0, true) + 6;
   if (!name.empty()) x += text(c, a, name, x, 13, white(.85f), 9, 0, true) + 6;
   text(c, a, n.empty() ? "click a key to add it" : list, x, 13, white(.5f), 9);
   static const char* const kRow[3] = {"+12", "0", "-12"};

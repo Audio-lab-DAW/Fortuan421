@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <set>
 #include <tuple>
 #include <unordered_map>
 #include <utility>
@@ -869,7 +870,8 @@ std::string shortChoiceName(const std::string& label) {
 }
 // a balance between two names: 1 = dry and wet (a mix), 2 = left and right (a pan); 0 = an amount
 int balanceParam(const ParamDef& q) {
-  if (q.label == "Mix" || q.label == "Wet" || q.label == "Dry/Wet") return 1;
+  // the names a balance of dry and wet goes by (Keystone and Drum Bus write "Dry/wet", Echo Tape "Blend")
+  if (q.label == "Mix" || q.label == "Wet" || q.label == "Dry/Wet" || q.label == "Dry/wet" || q.label == "Blend") return 1;
   if ((q.label == "Pan" || q.label == "Balance") && q.lo < 0 && q.hi > 0) return 2;
   return 0;
 }
@@ -1062,6 +1064,7 @@ void DevicePanel::wireDial(Dial* d, const ParamDef* q) {
     fS.preset.clear();
     if (fD.type == "sdly") sync();
     fPic->invalidate();
+    for (auto& f : fPairChecks) f();
     emit(q->k);
   };
   d->onPress = [this, q] { if (fHost && fHost->touch) fHost->touch(fS, q->k, 0); };
@@ -1124,6 +1127,48 @@ void DevicePanel::addChoice(View* cr, const ChoiceDef* ch) {
 // A designed group (design.h): its title, then columns of rows in sunk-in screens. The group's main dial is larger, fine
 // settings are small, and a choice of a few things stands side by side instead of behind a list.
 namespace {
+// Two dials that face each other and the small picture between them, drawn from where the two stand (design.h, "a ^ b"
+// and "a [] b"): two times draw the rise and the fall they set, two cuts the band they leave. Flat, one line, no light.
+class PairMark : public View {
+ public:
+  static constexpr float kW = 18;
+  PairMark(int kind, float dial, float high) : fKind(kind), fDial(dial) { width(kW).height(high).shrink(0); }
+  const Dial *a = nullptr, *b = nullptr;
+  // the picture again when one of its two dials has moved
+  void check() {
+    const float va = a ? a->shown() : 0.5f, vb = b ? b->shown() : 0.5f;
+    if (va == fA && vb == fB) return;
+    fA = va; fB = vb;
+    invalidate();
+  }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    fA = a ? a->shown() : 0.5f; fB = b ? b->shown() : 0.5f;
+    const float w = 14, h = 7, x0 = (kW - w) / 2, y1 = 2 + fDial / 2 + h / 2, y0 = y1 - h;  // level with the two rings
+    SkPathBuilder pb;
+    if (fKind == 1) {  // up as slowly as the first, down as slowly as the second
+      const float up = 1.5f + 4 * fA, down = 1.5f + 4 * fB;
+      pb.moveTo(x0, y1); pb.lineTo(x0 + up, y0); pb.lineTo(x0 + w - down, y0); pb.lineTo(x0 + w, y1);
+    } else {  // what is left between the low cut and the high cut
+      const float lo = 5 * fA, hi = 5 * (1 - fB);
+      pb.moveTo(x0, y1); pb.lineTo(x0 + lo, y1); pb.lineTo(x0 + lo + 1.5f, y0); pb.lineTo(x0 + w - hi - 1.5f, y0); pb.lineTo(x0 + w - hi, y1); pb.lineTo(x0 + w, y1);
+    }
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setStyle(SkPaint::kStroke_Style);
+    p.setStrokeWidth(1.2f);
+    p.setStrokeJoin(SkPaint::kRound_Join);
+    p.setStrokeCap(SkPaint::kRound_Cap);
+    p.setColor(x.th.mut);
+    c->drawPath(pb.detach(), p);
+  }
+  bool cuts() const { return fKind == 2; }
+  bool hitSelf(SkPoint) const override { return false; }
+  std::string describe() const override { return fKind == 1 ? "pair of times" : "pair of cuts"; }
+
+ private:
+  int fKind;
+  float fDial, fA = -1, fB = -1;
+};
 // room for a one-line slider's bar: worth grabbing, and the longest number it can show inside. Its name stands in front;
 // the sliders of a stack share the widest name (Slider::nameRoom), so their bars begin on one line
 float sliderBar(const ParamDef& q) {
@@ -1134,8 +1179,23 @@ constexpr float kSliderGap = 8;  // between the name and the bar (ui::Slider)
 // how high and how wide a dial of the design stands (ui::Dial: three sizes, a balance is a needle between two names)
 float dialSize(int job) { return job == 1 ? Dial::kLead : job == 2 ? Dial::kTrim : Dial::kStd; }
 float dialHigh(const ParamDef& q, int job) { return job == 1 ? 72 : job == 2 && !balanceParam(q) ? 50 : 58; }
+// a dial is as wide as its longest number (ui::Dial::refresh measures it; here it is counted from the letters, rather
+// too much than too little): its width never follows its value
+float valueRoom(const ParamDef& q, int job) {
+  auto letters = [](const std::string& s) {
+    float n = 0;
+    for (unsigned char ch : s) {
+      if ((ch & 0xC0) == 0x80) continue;
+      n += ch == '.' || ch == ' ' || ch == ':' || ch == ',' || ch == '\'' ? 0.5f : 1;
+    }
+    return n;
+  };
+  float most = letters(q.format(q.def));
+  for (int i = 0; i <= 8; ++i) most = std::max(most, letters(q.format(q.fromNorm(i / 8.0))));
+  return std::min(std::ceil(most * (job == 1 ? 8.3f : 7.3f)), Dial::room(Dial::Cap, dialSize(job)) + 4) + 4;
+}
 float dialWide(const ParamDef& q, int job) {
-  return Dial::room(balanceParam(q) ? Dial::Needle : Dial::Cap, dialSize(job), balanceParam(q) == 2 ? 1 : 3);
+  return std::max(Dial::room(balanceParam(q) ? Dial::Needle : Dial::Cap, dialSize(job), balanceParam(q) == 2 ? 1 : 3), valueRoom(q, job));
 }
 }  // namespace
 
@@ -1180,6 +1240,16 @@ View* DevicePanel::buildGroup(View* page, const Section& s, bool title) {
       for (auto& cell : cells) { if (cell.choice) choice(cell); else ++n; }
       wide = std::max(wide, n);
     }
+    // the dial a row has at place j (a pair's mark draws from its two dials)
+    auto dialOfRow = [&](size_t r, size_t j) -> Dial* {
+      size_t n = 0;
+      for (auto& cell : col[r]) {
+        if (cell.choice || cell.job == 3) continue;
+        if (n++ == j) return dial(cell.k);
+      }
+      return nullptr;
+    };
+    std::vector<std::pair<PairMark*, size_t>> open;  // marks that wait for their second dial, and their row
     // the column's one-line sliders stand under each other in one stack, after its dials
     std::vector<const ParamDef*> lines;
     for (auto& cells : col)
@@ -1222,6 +1292,30 @@ View* DevicePanel::buildGroup(View* page, const Section& s, bool title) {
           wireDial(well->addDialIn(stack, q->label, fD.color, size), q);
         }
       }
+      // a pair: the dial that was just made answers the mark the dial before it opened, and this stack's own marks
+      // stand in a narrow column after it, level with their dials
+      for (auto& [mark, row] : open) if (Dial* d = dialOfRow(row, j)) { mark->b = d; if (mark->cuts()) d->rev = true, d->refresh(); mark->check(); }
+      open.clear();
+      bool any = false;
+      for (auto& cells : col) { size_t n = 0; for (auto& cell : cells) { if (cell.choice || cell.job == 3) continue; if (n++ == j && cell.pair) any = true; } }
+      if (any) {
+        View* mid = (s.floats ? free : static_cast<View*>(well))->add<View>();
+        mid->gap(1).alignItems(1).shrink(0);
+        for (size_t r = 0; r < col.size(); ++r) {
+          size_t n = 0;
+          for (auto& cell : col[r]) {
+            if (cell.choice || cell.job == 3) continue;
+            if (n++ != j) continue;
+            const ParamDef* q = fD.param(cell.k);
+            if (!q) continue;
+            if (!cell.pair) { mid->add<View>()->width(1).height(dialHigh(*q, cell.job)).shrink(0); continue; }
+            auto* m = mid->add<PairMark>(cell.pair, dialSize(cell.job), dialHigh(*q, cell.job));
+            m->a = dialOfRow(r, j);
+            fPairChecks.push_back([m] { m->check(); });
+            open.push_back({m, r});
+          }
+        }
+      }
     }
     if (!lines.empty()) {
       View* host = nullptr;
@@ -1257,6 +1351,7 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
     float w = s.name.empty() ? 0 : 6.6f * s.name.size() + 12, h = s.name.empty() ? 0 : 14, picksH = 0, dialsW = 0, dialsH = 0;
     for (auto& col : s.cols) {
       std::vector<SkSize> stack;
+      std::set<size_t> pairAt;  // after these dials stands a pair's small picture
       float linesName = 0, linesBar = 0, linesH = 0;  // the column's one-line sliders: the widest name, the widest bar
       for (auto& cells : col) {
         size_t n = 0;
@@ -1289,11 +1384,13 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
           const float lw = 5.9f * q->label.size() + 6;
           stack[n].fWidth = std::max(stack[n].fWidth, std::max(lw, dialWide(*q, cell.job)));
           stack[n].fHeight += dialHigh(*q, cell.job) + (stack[n].fHeight > 0 ? 1 : 0);
+          if (cell.pair) pairAt.insert(n);
           ++n;
         }
         if (rowH > 0) { picksH += rowH + 4; w = std::max(w, rowW); }
       }
       for (auto& z : stack) { dialsW += z.width() + 4; dialsH = std::max(dialsH, z.height()); }
+      dialsW += (float)pairAt.size() * (PairMark::kW + 4);
       if (linesH > 0) { dialsW += linesName + kSliderGap + linesBar + 4; dialsH = std::max(dialsH, linesH); }
     }
     if (dialsH > 0) { w = std::max(w, dialsW + (s.floats ? 2 : 6)); h += dialsH + (s.floats ? 0 : 8); }
@@ -2218,6 +2315,7 @@ void DevicePanel::sync() {
     d->setValue((float)q->toNorm(fS.get(fD, k)));
     d->refresh();
   }
+  for (auto& f : fPairChecks) f();
   for (auto& [k, s] : fSliders)
     if (!s->dragging()) s->setValue((float)fD.param(k)->toNorm(fS.get(fD, k)));
   for (auto& [k, b] : fChoices) {
@@ -2424,6 +2522,7 @@ void DevicePanel::updateLooks(bool moving) {
     d->setLook(fHost->look(fS.id, k));
     fModsMove = fModsMove || (d->look().mod && (d->look().live || d->look().shown));
   }
+  for (auto& f : fPairChecks) f();  // a lane moves a dial: the picture between a pair follows
   for (auto& [k, s] : fSliders) {  // a slider shows the same lane dot and modulator range
     if (moving) {
       if (!s->marks().lane && !s->marks().mod) continue;

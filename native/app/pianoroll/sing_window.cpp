@@ -67,7 +67,7 @@ class SingView : public View {
     c->drawPath(p.detach(), sp);
     if (fS->sounding() >= 0) textAt(c, x, pr::noteName(fS->sounding()), w - 34, 15, 12, 0xffffffff, false, true);
     if (fS->o.mode == 2 && fS->lastDrum >= 0 && fS->now() - fS->lastDrumT < .26) {
-      static const char* n[] = {"KICK", "SNARE", "HAT"};
+      static const char* n[] = {"Kick", "Snare", "Hat"};
       textAt(c, x, n[fS->lastDrum], 9, 22, 16, 0xffffffff, false, true);
     }
   }

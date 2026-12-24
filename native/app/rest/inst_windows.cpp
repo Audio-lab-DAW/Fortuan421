@@ -6,6 +6,7 @@
 #include <filesystem>
 
 #include "arrange/arrange.h"
+#include "devices/cast.h"
 #include "devices/catalog.h"
 #include "devices/dock.h"
 #include "devices/inst_sound.h"
@@ -793,6 +794,10 @@ void installInstWindows(AppCore& app) {
       return true;
     }
     return false;
+  });
+  dev::sound::setOwnCasts([ap](long long n, dev::sound::CastShape& out) {
+    song::Song* S = songOf(*ap);
+    return S && dev::cast::shape(S->value().get("casts"), n, out);
   });
   auto before = app.arrangement()->onSongChanged;
   app.arrangement()->onSongChanged = [before] {

@@ -285,12 +285,13 @@ bool Toggle::tick(double now) {
 }
 
 void Toggle::paint(SkCanvas* c, const Ctx& x) {
-  const Theme& t = x.th;
-  const float k = std::clamp(fKnob.at(x.now), 0.f, 1.f);  // 0 off .. 1 on
-  const SkRect r = bounds();
+  drawTick(c, x.th, bounds(), std::clamp(fKnob.at(x.now), 0.f, 1.f), hovered());
+}
+
+void drawTick(SkCanvas* c, const Theme& t, const SkRect& r, float k, bool hot) {
   const float rad = std::min(t.radius, 3.f);  // the corner of marks
-  const SkColor off = fieldBg(t), offEdge = mix(t.lab, t.line, hovered() ? 0.75f : 0.4f);
-  const SkColor on = hovered() ? mix(t.accentFill, SK_ColorWHITE, 0.88f) : t.accentFill;
+  const SkColor off = fieldBg(t), offEdge = mix(t.lab, t.line, hot ? 0.75f : 0.4f);
+  const SkColor on = hot ? mix(t.accentFill, SK_ColorWHITE, 0.88f) : t.accentFill;
   c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fill(mix(on, off, k)));
   if (k < 1) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad), stroke(withAlpha(offEdge, 1 - k), 1));
   if (k <= 0) return;
@@ -475,6 +476,18 @@ void Dial::refresh() {
     char b[32];
     std::snprintf(b, sizeof b, "%d %%", (int)std::lround(shown() * 100));
     s = b;
+  }
+  // A dial is as wide as its longest number, whatever it shows now: a preset or a hand that changes the value must not
+  // move the dials beside it or make a device wider (inst_pics "the box and the device keep their width"). Measured
+  // once, when the dial first knows its format: the numbers at nine places of its travel and at its default. At most 8
+  // points more than the dial's own room; a rarer, longer number is cut short rather than push its neighbours.
+  if (format && YGNodeStyleGetWidth(fValue->node()).unit != YGUnitPoint) {
+    float most = 0;
+    for (int i = 0; i <= 9; ++i) {
+      fValue->setText(format(i < 9 ? i / 8.f : std::clamp(defaultValue, 0.f, 1.f)));
+      most = std::max(most, fValue->measure(10000, false, 0, false).width());
+    }
+    if (most > 0) fValue->width(std::min(std::ceil(most) + 1, room(Cap, fAsked) + 4));  // 0: no fonts yet (a panel that is being built); the next refresh measures
   }
   fValue->setText(s);
   fBare = bareNumber(s);
@@ -735,6 +748,22 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
       c->drawRect(SkRect::MakeLTRB(x0, y0, xs, y0 + bh), fill(withAlpha(mc, 0.38f)));
       c->drawRect(SkRect::MakeLTRB(xs - 0.5f, y0 - 1, xs + 0.5f, y0 + bh), fill(ink));
     }
+  }
+  // the modulators' curve over one cycle, in the foot of the cap where the pointer never stands (the travel's gap), with
+  // a dot for now in its middle: a flat line in the modulator's colour. It steps aside while the change is written there
+  if (mv && runs && fLook.wave && !endless && (f == Moved || f == Lead) && fTurn < 1) {
+    const float cr = (f == Lead ? 10.6f : 9.3f) * k, gy = cy + cr * 0.58f, hw = cr * 0.6f, amp = std::min(2.8f, cr * 0.2f);
+    const float span = std::max({0.02f, std::fabs(fLook.lo), std::fabs(fLook.hi)}), al = 1 - fTurn;
+    SkPathBuilder pb;
+    for (int i = 0; i < DialLook::kWave; ++i) {
+      const float px = cx - hw + 2 * hw * i / (DialLook::kWave - 1), py = gy - std::clamp(fLook.w[i] / span, -1.f, 1.f) * amp;
+      if (i) pb.lineTo(px, py); else pb.moveTo(px, py);
+    }
+    SkPaint wp = stroke(withAlpha(mc, 0.9f * al), std::max(1.f, 1.1f * std::min(k, 1.2f)));
+    wp.setStrokeJoin(SkPaint::kRound_Join);
+    wp.setStrokeCap(SkPaint::kRound_Cap);
+    c->drawPath(pb.detach(), wp);
+    c->drawCircle(cx, gy - std::clamp(fLook.now / span, -1.f, 1.f) * amp, std::max(1.3f, 1.5f * std::min(k, 1.2f)), fill(withAlpha(ink, al)));
   }
   if (fLook.lane) {  // automated: a red dot at the top right, hollow while the lane is off
     const float R = S / 2 - 1.5f;

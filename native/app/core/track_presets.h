@@ -30,6 +30,13 @@ int addFromSong(AppCore& app, const std::string& file, const std::vector<std::st
 // the preset's tracks into the open song, under the selected track; one undo step
 void add(AppCore& app, const std::string& file);
 
+// your own channel presets (the Mixer's ⚙ menu > Channel presets; the menu of a channel): a channel's effects, sends and pan, in
+// <settings>/presets/channels/. The instrument, the clips, the volume and the output stay out of it.
+bool saveChannel(const song::Song& s, int track, const std::string& file, std::string& err);
+// onto those tracks of the open song: their effects are replaced, the sends go to the returns of the same name; one undo
+// step. How many tracks got it, 0 + err = none
+int applyChannel(song::Song& into, const std::vector<int>& tracks, const std::string& file, const std::string& tempDir, std::string& err);
+
 void install(AppCore& app);
 // the "Track presets" menu for a track (-1 = only the ones to add)
 void trackMenu(AppCore& app, int track, float x, float y);

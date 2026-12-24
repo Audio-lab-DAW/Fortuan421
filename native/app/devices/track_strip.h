@@ -5,6 +5,7 @@
 #pragma once
 #include <functional>
 #include <string>
+#include <utility>
 
 #include "core/ui/materials.h"
 #include "value.h"
@@ -26,6 +27,8 @@ class TrackStrip : public ui::View {
   std::function<void()> onRecord;
   std::function<void(char act)> onAB;                                    // 'a' / 'b' = switch, 'c' = copy to the other
   std::function<bool()> armed;  // the record button is lit
+  std::function<std::pair<double, double>(double vol, double pan)> autoNow;  // where the track's volume and pan stand at the playhead: its lanes' values, or the two given
+  void follow();                // automation moved them: show it (paints only when a number or the fader changes)
   std::function<void()> onFxOn;                                          // all the track's devices on / off
 
   void paint(SkCanvas* c, const ui::Ctx& x) override;
@@ -40,8 +43,8 @@ class TrackStrip : public ui::View {
   SkRect rect(Part p) const;
   Part partAt(SkPoint p) const;
   // shown values
-  double vol() const { return fLiveVol >= 0 ? fLiveVol : fVol; }
-  double pan() const { return fLivePan > -2 ? fLivePan : fPan; }
+  double vol() const { return fLiveVol >= 0 ? fLiveVol : fNowVol; }
+  double pan() const { return fLivePan > -2 ? fLivePan : fNowPan; }
   double trim() const { return fLiveTrim > -99 ? fLiveTrim : fTrim; }
   double widthPct() const { return fLiveWidth >= 0 ? fLiveWidth : fWidth; }
 
@@ -51,6 +54,7 @@ class TrackStrip : public ui::View {
   std::string fName;
   SkColor fColor = 0xff7a8bff;
   double fVol = 0.8, fPan = 0, fTrim = 0, fWidth = 100;
+  double fNowVol = 0.8, fNowPan = 0;  // shown: the lane's value while the volume or pan is automated, else fVol, fPan
   double fLiveVol = -1, fLivePan = -9, fLiveTrim = -100, fLiveWidth = -1;
   bool fMute = false, fSolo = false, fPhase = false, fFxOn = true, fHasFx = false, fBassMono = false, fB = false;
   double fBassHz = 120;

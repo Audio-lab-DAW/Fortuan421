@@ -392,6 +392,38 @@ void whole(const std::string& out) {
   check(a.row("top loop") >= 0, "a folder deeper down as the place");
   check(a.press("Up") && P->place() == (disk / "Drums").string(), "Up goes to the folder it lies in");
   a.read();
+  // ---- Search in the browser (Cmd/Ctrl+F) goes to the box that is in view
+  a.app->frame().cmds.run("browser.search");
+  a.settle();
+  check(a.app->ui().focused() == P->searchField() && a.B()->searchField() == P->searchField(), "Search in the browser types into the Files tab's own search box");
+  a.press("Samples");
+  a.settle();
+  a.app->frame().cmds.run("browser.search");
+  a.settle();
+  check(a.app->ui().focused() == a.B()->searchField() && a.B()->searchField() != P->searchField() && !a.B()->searchField()->hidden() && a.B()->searchField()->window(),
+        "and under Samples into that tab's search box");
+  a.press("Instruments");
+  a.settle();
+  a.app->frame().cmds.run("browser.search");
+  a.settle();
+  check(a.app->ui().focused() == a.B()->searchField() && a.in(a.B(), a.B()->searchField()->describe()) == a.B()->searchField(), "under Instruments into the Browser's own");
+  a.press("Files");
+  a.read();
+  {  // ---- one folder written in two ways (a link, /tmp and /private/tmp on a Mac) is one place
+    std::error_code ec;
+    fs::create_directory_symlink(disk / "Songs", disk / "Link", ec);
+    if (!ec) {
+      a.app->frame().session.addRecent((disk / "Link" / "Night Drive.421").string());
+      a.app->frame().session.addRecent((disk / "Songs" / "Night Drive.421").string());
+      a.press("Samples");
+      a.press("Files");
+      a.read();
+      int n = 0;
+      for (auto& p : P->places()) n += p.group == 0 && (p.name == "Songs" || p.name == "Link");
+      check(n == 1, "the same songs folder under two names stands once in the places (" + std::to_string(n) + ")");
+      fs::remove(disk / "Link", ec);
+    }
+  }
   P->pin((disk / "Vocals").string());
   a.settle();
   bool pinned = false;

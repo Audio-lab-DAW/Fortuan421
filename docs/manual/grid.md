@@ -115,7 +115,7 @@ Grid is Fortuan's **modular cable synthesizer**: a virtual patchbay where you wi
 - **`Reverb`** (`in: in`, `out: out`): lush stereo space (8-line feedback delay network in 421Thalamus; impulse reverb in the web engine).
   - **`Size`** (`0.3` to `6 s`, default `1.8 s`), **`Mix`** (`0%` to `100%`, default `35%`).
 
-*(Engine note: in **421Thalamus**, Grid runs with **16-voice polyphony**, click-free `5 ms` knob glides on sounding notes, band-limited oscillators with through-zero FM, pitch-accurate **`Comb`** at all octaves, anti-aliased **`Wavefolder`** and **`Drive`**, spread-phase **`Supersaw`** starts, pitch-bend & mod-wheel support, and automatic **shared tail effects** — any **`Delay`**, **`Chorus`**, or **`Reverb`** placed at the end of a patch runs once for the whole instrument so echo and reverb tails ring smoothly past note-off at much lower CPU. Moving tiles on screen never interrupts audio.)*
+*(Engine note: in **421Thalamus**, Grid runs with **16-voice polyphony**, click-free `5 ms` knob glides on sounding notes, band-limited oscillators with through-zero FM, pitch-accurate **`Comb`** at all octaves, anti-aliased **`Wavefolder`** and **`Drive`**, every voice at twice the song's rate (four times with *High quality everywhere in this song*, once with *High quality off everywhere in this song*), spread-phase **`Supersaw`** starts, pitch-bend & mod-wheel support, and automatic **shared tail effects** — any **`Delay`**, **`Chorus`**, or **`Reverb`** placed at the end of a patch runs once for the whole instrument so echo and reverb tails ring smoothly past note-off at much lower CPU. Moving tiles on screen never interrupts audio.)*
 
 ## Built-in presets (66)
 

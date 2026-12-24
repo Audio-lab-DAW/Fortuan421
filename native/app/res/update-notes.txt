@@ -1,3 +1,21 @@
+v1.847 Ref pressed while the song plays is matched to the mix as it sounds. Before, a quiet mix could get a reference that was far too loud.
+v1.847 The Mixer has a Focus view: thin channels, and the selected one large, with its picture, effects, sends, pan, width and note. Switch between Console and Focus on the Mixer's pill.
+v1.847 The Mixer's settings menu is compact: click a part of the small channel to show or hide it, and pick faders and pictures from drop-downs that show them.
+v1.847 Channel names can stand at the bottom of the Mixer, and the effects in a channel have five looks.
+v1.847 Channel presets: save a channel's effects, sends and pan, and put them on other channels.
+v1.847 The note editor has the flat look: its keys are flat and blue while on, on and off settings are tick boxes, and names are written without capitals.
+v1.847 A selected note lights only the edges of the notes beside it.
+v1.847 The captions in the device pictures are written normally instead of in capitals.
+v1.847 Compressor, Limiter, Gate, Glue Compressor and Resonance Suppressor: Attack and Release stand either side of the small curve they shape, low and high cut either side of their band, and values you set once are sliders.
+v1.847 Choices such as the Gate's mode are flat blocks.
+v1.847 A dial that an LFO moves shows the LFO's curve again, as a thin line inside the dial.
+v1.847 A reversed clip shows its wave turned round.
+v1.847 The volume and pan beside the devices follow the automation, like the ones in the track's header.
+v1.847 In the Mac's save and open windows, Cmd+A, Cmd+C and Cmd+V work on the name you type, not on the clips behind.
+v1.847 Search in the browser (Cmd+F or Ctrl+F) types into the search box you see, also under Files and Samples. A songs folder no longer stands twice in Files.
+v1.847 The Grid sounds cleaner: Drive, Wavefolder, FM and high notes add far fewer false tones, and its filters keep their highs. High quality off everywhere gives the old sound back.
+v1.847 13 new sounds, picked by Ilja's ratings: short pizzicato, organ, bell, PWM and string stabs, tight filtered stabs, a celesta, a tight tongue drum and a harder techno kick.
+v1.847 Melodyne's picture follows when you resize its window.
 v1.846 The splash screen is a torch-lit wall of hieroglyphs: the Fortuan cartouche in its middle wakes while your song loads.
 v1.846 New dials: every shape means one thing. Cap and pointer is the standard, the large ring is a device's main control, a scale means steps, a needle a balance between two sides, and a bar under the cap shows a dial that is being moved.
 v1.846 Sliders are flat bars that fill, with the name in front. Choices are blocks, a pan fills from the middle.

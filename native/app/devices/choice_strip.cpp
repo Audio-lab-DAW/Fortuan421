@@ -101,28 +101,24 @@ void ChoiceStrip::paint(SkCanvas* c, const ui::Ctx& x) {
   title->paint(c, 1, -1);
   float w = 2 * kPad;
   for (float v : fW) w += v;
-  const SkRRect well = SkRRect::MakeRectXY(SkRect::MakeXYWH(0, kTitle, w, kH), 5, 5);
-  ui::drawWell(c, x.th, well, x.th.light ? ui::pageC(0xff0b0c10) : ui::mix(x.th.display, SK_ColorBLACK, 0.35f));
+  // flat blocks on one well, the chosen one filled in the device's colour: the look of a slider's blocks (ui::Slider)
+  const SkColor wellC = x.th.light ? ui::shade(x.th.line, -0.06f) : x.th.display;
+  SkPaint f;
+  f.setAntiAlias(true);
+  f.setColor(wellC);
+  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(0, kTitle, w, kH), 2, 2), f);
   const SkColor col = fColor ? fColor : x.th.accent;
   for (int i = 0; i < (int)fOpts.size(); ++i) {
     const SkRect r = cell(i);
     const bool on = fOpts[(size_t)i].first == fValue, hot = i == fHot && hovered();
-    SkPaint f;
-    f.setAntiAlias(true);
     if (on) {
-      f.setColor(withAlpha(col, 0.26f));
-      c->drawRRect(SkRRect::MakeRectXY(r, 3.5f, 3.5f), f);
-      SkPaint e;
-      e.setAntiAlias(true);
-      e.setStyle(SkPaint::kStroke_Style);
-      e.setStrokeWidth(1);
-      e.setColor(withAlpha(col, 0.75f));
-      c->drawRRect(SkRRect::MakeRectXY(r.makeInset(.5f, .5f), 3.5f, 3.5f), e);
+      f.setColor(ui::mix(col, wellC, hot ? 0.5f : 0.42f));
+      c->drawRRect(SkRRect::MakeRectXY(r, 1.5f, 1.5f), f);
     } else if (hot) {
-      f.setColor(withAlpha(SK_ColorWHITE, 0.07f));
-      c->drawRRect(SkRRect::MakeRectXY(r, 3.5f, 3.5f), f);
+      f.setColor(withAlpha(x.th.ink, 0.07f));
+      c->drawRRect(SkRRect::MakeRectXY(r, 1.5f, 1.5f), f);
     }
-    const SkColor ink = on ? SK_ColorWHITE : hot ? x.th.ink : x.th.lab;
+    const SkColor ink = on || hot ? x.th.ink : x.th.lab;
     if (fWaves) {
       SkPaint p;
       p.setAntiAlias(true);

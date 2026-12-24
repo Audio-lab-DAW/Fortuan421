@@ -429,6 +429,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::vector<int> severalTracks(int track) const;     // the selected ones when `track` is one of two or more, else empty
   void setTrackSel(std::set<std::string> ids);
   std::function<void(int track, SkPoint at)> onTrackPresets;  // the track menu's "Track presets…" (core/track_presets.cpp)
+  std::function<void(int track, SkPoint at)> onChannelPresets;  // and "Channel presets…"
   void clipMenu(const std::string& id, SkPoint at, double marker = -1);  // marker: a warp marker under the pointer (its second)
   void renameTrack(int track);                       // a text field on its name (task W1-C, track_name.cpp)
   void endNameEdit();                                // keeps what was typed
@@ -727,6 +728,7 @@ class ArrangeScreen : public View, public ClipsHost {
   HdrState hdrState(int track, int part) const;
   double volNow(const song::Track& t) const;    // where the track's volume (a gain) and pan (-1..1) stand at the playhead: its
   double panNow(const song::Track& t) const;    // automation's value, or its own when it has none or it is switched off
+  std::function<void()> onNumbers;  // the playhead moved or the song changed: volumes and pans may stand elsewhere
   std::function<void(int track, int part, SkPoint at)> onHdrPart;  // freeze, effects off, output, sends, colour, phase, mono
   void toggleHdrWindow();
   View* hdrWindow() const { return View::alive(fHdrWin) ? fHdrWin : nullptr; }
@@ -1327,6 +1329,7 @@ class ArrTimeline : public View {
   void drawWaveIn(SkCanvas* c, const Theme& th, int track, int clip, const SkRect& r, float alpha);  // an audio clip's waveform over r (the note editor shows it behind the notes)
 
  private:
+  bool warpView(const song::Clip& k) const;  // the Warp tool shows this clip's markers and grid
   sk_sp<SkPicture> wavePicture(int track, int clip, const Theme& th, float pxPerPoint);  // an audio clip on its track, for the zoom on screen
   void drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, float h);
   // Shift in the warp view (Ilja, 13 Dec): the piece between two markers lights up under the pointer and slides with both of them

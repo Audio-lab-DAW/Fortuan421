@@ -59,6 +59,7 @@ class FilesPage : public ui::View {
   void shown();                             // the tab comes up: the places and what is open are read again
   void showPlace(const std::string& id);    // "recent", or a folder
   const std::string& place() const { return fPlace; }
+  ui::TextField* searchField() const { return fSearch; }  // Search in the browser (Cmd/Ctrl+F) types here
   void setQuery(const std::string& q);
   void pin(const std::string& dir);
   void unpin(const std::string& dir);

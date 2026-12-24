@@ -231,6 +231,9 @@ drag them into the song that is open.
   name, an output or VCA that stayed behind is dropped, solo is off. Audio that is not warped keeps its length in seconds
   when the tempos differ (len, off, fades times bpmHere / bpmThere); notes keep their beats. One undo step.
 - Kept: pref `browser.files` (the pinned folders and the place last shown).
+- Search in the browser (Cmd/Ctrl+F) types into the search box in view: `BrowserDrawer::searchField()` asks the Files or
+  the Samples page for its own (`filesSearch`, `samplesSearch`), the Browser's box is hidden there. A songs folder that
+  is written in two ways (a link, `/tmp` and `/private/tmp` on a Mac) stands once in the places (`weakly_canonical`).
 - Not done: the song is read on the UI thread when a track is let go (a very large song takes a moment); tempo changes
   inside the other song are not followed; clips of its Live page do not come along; nothing can be dragged out of the
   app to the desktop.
@@ -379,7 +382,31 @@ Pro EQ window: the EQ's "Window" button (and its pin) opens it as a pinned devic
 - `inst_pics6.cpp` draws it. The picture follows the panel's tab: `DevicePanel::selectTab` calls `setPicTab(id, tab)` and the picture reads `picTab` (FX and Space share one view). A tab in catalog.json can give `w` (the page's width, sections wrap) and a section `row` (dials on one screen).
 - Tabs A and B: `wave_stack.*` is the 3D stack (pure drawing: `StackRoom` turns room coordinates into points and always fits its box, `drawStack` draws from the back to the front, `drawStackLine` the one line that moves). Use it for every other view of cycles. `StackView` (yaw, tilt, 2D or 3D, level) is kept by device id like the tab (`picView`, `setPicView`): not in the song, no undo. A press in its room gives a `PicHandle` with `view` set, which PictureView never reports; `InstPic::turns` gives the open hand and the hint.
 - The stack is drawn once per change; while notes play only the sounding line, the strips' hairline and the sight move, 30 times a second at most, none in the lightest look.
-- A recorded sound in place of a table: `sound::setOwnCasts` gives the picture its cycles, their places and curves by its song number (`CastShape`, keys `acn` / `bcn` ...); until the app sets it there is none. `castPlace` in `inst_pics6.cpp` must go the same way as the engine's. Tests make one up in `tests/cast_sample.h`.
+- A recorded sound in place of a table: `sound::setOwnCasts` gives the picture its cycles, their places and curves by its song number (`CastShape`, keys `acn` / `bcn` ...), made from the song's record by `cast::shape` and set beside `setOwnTables` in `rest/inst_windows.cpp`. The playhead uses the engine's own `castPlace` (`native/dsp/cast_place.h`). Tests make one up in `tests/cast_sample.h`.
 - The matrix lives in the state as one number a link: `ms0..15` (source), `mt0..15` (target), `ma0..15` (amount). `DeviceState::read` makes them from the song's lists `ms` / `mt` / `ma`, `instValue` writes both, and the engine takes the numbers through `Instrument::setExtra`, so a dragged amount is sent live like a dial. A number wins over the list.
 - Built-in tables 17 to 24 have the ids -1 to -8, because 16 and up are the song's own tables.
 - A preset first sets every setting back to its default (`DeviceState::apply`), so presets from before the echo and the reverb have them off.
+
+### Casts
+
+A cast is a recorded sound as a wavetable that keeps how it moves: single cycles at their own, uneven places in the sound, a pitch curve (semitones), a level curve (decibels), and the attack as samples. Two casts blend part by part into a third. The engine and the library are in; the panel has no controls for them yet.
+
+- Older published methods only: cycles cut in step with the pitch, YIN pitch tracking, an attack sample in front of a synthesized body, harmonics interpolated between two sounds. Add nothing from the plug-in that inspired this (its maker says a patent is pending).
+- The library: `devices/cast.h` (`analyse`, `blend`, the cycle tools, `read` / `write`). It draws nothing. The word people see is `cast::kShownName`; how overtones mix unless told otherwise is `cast::Mix::deep` (false = evenly, true = in decibels). Both stand in that one place.
+- The song keeps them in `casts`, one record each: `k` (its number), `name`, `root`, `cents`, `len` (seconds), `pos` (places, 0 to 1), `h16` (each cycle's harmonics 1 to 255, sine parts then cosine parts, 16 bit, base64), `pc` and `lc` (the curves as place, value, place, value ...), `at16` / `atr` / `atg` / `ate` / `atx` (the attack: samples, rate, what 1 stands for, where the body takes over, over how long), and `aid`, `set`, `mix` (where it came from). Every edit gives a cast a new number and repoints the instruments in the same undo step (`Song::setCasts`), as with tables.
+- Ballistic plays the cast `acn` on oscillator A and `bcn` on B (0 = its table). The fifteen settings of A are `acn acm acs acp acl acb ace aco acj acz aca acv ack acr aci` (cast, hold, speed, pitch curve, level curve, start, end, loop, loop start, loop size, attack on, attack level, attack follows the keys, attack over the body, steps); B's begin with `b`. The scene adds the record as `_casta` / `_castb` (`model/scene.h`, `wtuInst`), only for the casts that are played. Matrix: sources 15 to 20 (pitch curve, level curve, place of A, then of B), targets 21 and 22 (speed of A and B).
+- Where a cast is read at a moment is `castPlace` in `native/dsp/cast_place.h`. The engine and a picture of the playhead both use it.
+- With a loop, End does not cut the loop. Moving the loop while it runs never jumps (`CastTravel`).
+- Tests: `fortuan_native_cast_test` (the library, the song, the sound against the original), `cast_check` in `native/instruments` (the engine alone: curves, loops, clicks, no allocation, the cost beside a table).
+
+## Pairs and the pattern of a laid-out device (the dial system, step 2, 24 Dec 2026)
+
+- A design line can say that two dials are a pair (`devices/design.h`): `attack ^ release` puts the small curve the two
+  times shape between them, `hpf [] lpf` the band two cuts leave; the second cut fills its arc from its far end, so the
+  two face each other. The picture is drawn from where the two dials stand (`PairMark` in panel.cpp) and follows them,
+  also when a lane moves one. It costs 22 pt of width.
+- The pattern, shown on Compressor, Limiter, Gate, Glue Compressor and Resonance Suppressor: one lead (`!`) first; what
+  is played is a dial (five in a group at most), what is set once is a one-line slider (`=`) in a group of its own, so
+  the packer can stand it under another group; times and cuts are pairs; Output floats last, Mix under it as a needle.
+- A choice of few short names (`ChoiceStrip`) is a row of flat blocks on one well, the chosen one filled in the
+  device's colour: the look of `ui::Slider`'s blocks.

@@ -223,6 +223,27 @@ inline void mixerSignChecks(MixRig& R) {
       const int diff = R.redrawDiff();
       check(diff < 1300, "the moving curves: what the playing frames drew equals a full redraw (" + std::to_string(diff) + " pixels differ)");
     }
+    // the other looks of the effect tiles, with the names at the bottom: the signs and the live curves go along, and a
+    // redraw of one tile draws what a full one draws
+    for (int look = 1; look < ui::strip::kTileLooks; ++look) {
+      M->opts.tileLook = look;
+      M->opts.nameLow = look % 2 == 0;
+      M->optsChanged();
+      R.settle(0.2);
+      const std::string what = std::string("effect tiles, ") + ui::kTileLookIds[look];
+      ui::MeterView* m = bar(ks, 1);
+      check(m && ks->fxRect(1).contains(m->frame()) && m->frame().bottom() == ks->fxRect(1).bottom(), what + ": the sign stands along the tile's lower edge");
+      const int t0 = ks->tileRedraws;
+      for (int i = 0; i < 20; ++i) R.frame();
+      check(ks->tileRedraws > t0, what + ": a sign that moves redraws its tile only");
+      if (R.redrawDiff) {
+        const int diff = R.redrawDiff();
+        check(diff < 1300, what + ": what the playing frames drew equals a full redraw (" + std::to_string(diff) + " pixels differ)");
+      }
+      R.shot("mixer-signs-tiles-" + std::string(ui::kTileLookIds[look]));
+    }
+    M->opts.tileLook = 0;
+    M->opts.nameLow = false;
     M->opts.pic = ui::MixerOpts::kWave;
     M->optsChanged();
   }

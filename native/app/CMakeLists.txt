@@ -122,7 +122,7 @@ add_library(fn_core STATIC
   song/track_ops.cpp arrange/master_map.cpp arrange/map_peek.cpp arrange/song_overview.cpp arrange/hdr_layout.cpp arrange/hdr_window.cpp
   mixer/fader_looks.cpp mixer/levels.cpp mixer/console.cpp mixer/cables.cpp mixer/mixer_look.cpp mixer/mixer_menu.cpp
   arrange/song_grid.cpp arrange/measure.cpp
-  core/ui/pic_colors.cpp mixer/pic_view.cpp mixer/pic_menu.cpp mixer/compare.cpp mixer/open_strip.cpp
+  core/ui/pic_colors.cpp mixer/pic_view.cpp mixer/pic_menu.cpp mixer/compare.cpp mixer/open_strip.cpp mixer/focus.cpp
   arrange/analyser.cpp arrange/tempo_orbit.cpp
   arrange/throw.cpp
   arrange/visualizer.cpp
@@ -145,7 +145,7 @@ add_library(fn_core STATIC
   arrange/playhead.cpp arrange/playhead_live.cpp frame/settings_playhead.cpp
   song/vector_map.cpp devices/vector_map.cpp
   devices/pic_controls.cpp
-  devices/wave_table.cpp devices/train_box.cpp core/app_train.cpp
+  devices/wave_table.cpp devices/cast.cpp devices/train_box.cpp core/app_train.cpp
   devices/heard.cpp
   plugins/plugins.cpp
   plugins/settings_page.cpp
@@ -441,6 +441,8 @@ if(NOT EMSCRIPTEN)
     target_link_libraries(fortuan_native_grid_test PRIVATE fn_engine_check)
     add_executable(fortuan_native_inst_windows_test tests/inst_windows_test.cpp)  # the Sampler's Zones and the wavetable editor, with real clicks
     target_link_libraries(fortuan_native_inst_windows_test PRIVATE fn_engine_check)
+    add_executable(fortuan_native_cast_test tests/cast_test.cpp)  # casts: sounds heard, blended, kept in the song, played by Ballistic
+    target_link_libraries(fortuan_native_cast_test PRIVATE fn_engine_check)
     add_executable(fortuan_native_inst_moves_test tests/inst_moves_test.cpp)  # the pictures move while the song plays, and stand still after
     target_link_libraries(fortuan_native_inst_moves_test PRIVATE fn_engine_check)
   endif()

@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "../../dsp/cast_place.h"
 #include "devices/inst_pics_kit.h"
 #include "devices/inst_sound.h"
 #include "devices/wave_stack.h"
@@ -230,16 +231,6 @@ Source sourceOf(const V& v, int osc) {
   for (size_t i = 0; i < T.w.size(); ++i) q.c.pos.push_back(T.w.size() > 1 ? (float)i / (T.w.size() - 1) : 0.f);
   return q;
 }
-// where a recorded sound is `t` seconds into its body, as the engine travels (0..1). A loop goes on for ever inside itself
-double castPlace(double t, double speed, double len, double start, double end, int loop, double loopStart, double loopSize) {
-  const double u = start + std::max(0., t) * speed / std::max(.001, len);
-  const double le = std::min(1., loopStart + loopSize), span = le - loopStart;
-  if (!loop || span < 1e-4) return clampd(std::min(u, end), 0, 1);
-  if (u <= le) return clampd(u, 0, 1);
-  if (loop == 1) return loopStart + std::fmod(u - loopStart, span);
-  const double w = std::fmod(u - le, 2 * span);
-  return w < span ? le - w : loopStart + (w - span);
-}
 // the place a note reads now
 double placeOf(const Source& q, const V& v, int osc, const Heard& h, const Heard::Note& n) {
   if (!q.cast || !q.through) return q.rest;
@@ -252,7 +243,7 @@ double placeOf(const Source& q, const V& v, int osc, const Heard& h, const Heard
     t -= first;
     from = std::max(from, q.attack);
   }
-  const double u = castPlace(t, q.speed, len, from, q.end, q.loop, q.loop0, q.loop1 - q.loop0);
+  const double u = al::dsp::castPlace(t, q.speed, len, from, q.end, q.loop, q.loop0, q.loop1 - q.loop0);
   if (num(v, o + "ci", 0) < .5) return u;
   size_t i, j;  // in steps: the cycle before it
   float f;
@@ -504,7 +495,7 @@ struct MixBox {
 };
 const char* const kMixKeys[4] = {"al", "bl", "sl", "nl"};
 const char* const kMixTo[4] = {"fa", "fb", "fs", "fn"};
-const char* const kMixNames[4] = {"A", "B", "SUB", "NOISE"};
+const char* const kMixNames[4] = {"A", "B", "Sub", "Noise"};
 const SkColor kMixCols[4] = {kAmber, kSteel, kGreen, kGrey};
 const double kMixDef[4] = {.8, 0, 0, 0};
 const bool kMixToDef[4] = {true, true, false, true};
@@ -520,11 +511,11 @@ void mixPaint(SkCanvas* c, SkSize z, const PicArgs& a, float live) {
     for (int k = 1; k < 4; ++k) hline(c, G.y(k * .25), r.left(), r.left() + 4, stroke(white(.2f), 1));
     c->drawRect(SkRect::MakeLTRB(r.left(), G.y(l), r.right(), r.bottom()), down(G.y(l), r.bottom(), withAlpha(kMixCols[i], .5f + .4f * live), withAlpha(kMixCols[i], .12f)));
     hline(c, G.y(l), r.left(), r.right(), stroke(kMixCols[i], 1.5f));
-    text(c, a, kMixNames[i], G.x[i], 22, withAlpha(kMixCols[i], l > 0 ? 1 : .45f), 8.5f, 1, true);
+    text(c, a, kMixNames[i], G.x[i], 22, withAlpha(kMixCols[i], l > 0 ? 1 : .45f), 9.5f, 1, true);
     const bool to = flag(v, kMixTo[i], kMixToDef[i]) && fo;
     const SkRect ch = G.chip(i, z.height());
     c->drawRRect(SkRRect::MakeRectXY(ch, 3, 3), to ? fill(withAlpha(kRed, .22f)) : stroke(white(.18f), 1));
-    text(c, a, to ? "FILTER" : "DIRECT", ch.centerX(), ch.bottom() - 4.5f, to ? kRed : white(.45f), 7.5f, 1, true);
+    text(c, a, to ? "Filter" : "Direct", ch.centerX(), ch.bottom() - 4.5f, to ? kRed : white(.45f), 8.5f, 1, true);
     vline(c, G.x[i], G.y1 + 1, ch.top() - 1, stroke(white(.2f), 1));
   }
   // the sub's wave and the noise's grain
@@ -551,13 +542,13 @@ void mixPaint(SkCanvas* c, SkSize z, const PicArgs& a, float live) {
     if (k) q.lineTo(X, Y); else q.moveTo(X, Y);
   }
   c->drawPath(q.detach(), stroke(withAlpha(kGrey, nl > 0 ? .6f + .4f * live : .3f), 1));
-  text(c, a, std::string("SUB \xC2\xB7 ") + kSubs[sw] + kDown, G.sub.left(), 22, withAlpha(kGreen, sl > 0 ? 1 : .5f), 8.5f, 0, true);
-  text(c, a, std::string("NOISE \xC2\xB7 ") + kNoises[nt] + kDown, G.noise.left(), 22, withAlpha(kGrey, nl > 0 ? 1 : .5f), 8.5f, 0, true);
+  text(c, a, std::string("Sub \xC2\xB7 ") + kSubs[sw] + kDown, G.sub.left(), 22, withAlpha(kGreen, sl > 0 ? 1 : .5f), 9.5f, 0, true);
+  text(c, a, std::string("Noise \xC2\xB7 ") + kNoises[nt] + kDown, G.noise.left(), 22, withAlpha(kGrey, nl > 0 ? 1 : .5f), 9.5f, 0, true);
   const int oct = (int)std::lround(v("soc", -1));
   text(c, a, oct ? fmt("%d oct", oct) : std::string("same octave"), G.sub.left(), z.height() - 12, white(.4f), 8);
   static const char* const kModes[3] = {"Poly", "Mono", "Legato"};
   text(c, a, std::string(kModes[pick(v, "mono", 0, 0, 2)]) + fmt(" \xC2\xB7 %d voices", (int)std::lround(v("maxv", 12))), G.noise.left(), z.height() - 12, white(.4f), 8);
-  text(c, a, "PAYLOAD", 8, 12, white(.35f), 7.5f, 0, true);
+  text(c, a, "Payload", 8, 12, white(.35f), 8.5f, 0, true);
 }
 void mixHandles(const DeviceDef& d, const DeviceState& s, SkSize z, std::vector<PicHandle>& out) {
   V v{d, s};
@@ -635,7 +626,7 @@ void filterPaint(SkCanvas* c, SkSize z, const PicArgs& a) {
   // the drive: the charge behind it
   c->drawRect(SkRect::MakeLTRB(G.dx - 3, G.dy0, G.dx + 3, G.dy1), fill(0xff0c0d12));
   c->drawRect(SkRect::MakeLTRB(G.dx - 3, G.dy(drive), G.dx + 3, G.dy1), fill(withAlpha(kHotA, .6f)));
-  text(c, a, "DRIVE", G.dx, z.height() - 3, white(.35f), 7, 1);
+  text(c, a, "Drive", G.dx, z.height() - 3, white(.35f), 8, 1);
   text(c, a, std::string(kFilters[ft]) + kDown, 10, 12, withAlpha(kRed, on ? 1 : .5f), 9.5f, 0, true);
   text(c, a, on ? hzText(fc) + " \xC2\xB7 reso " + pct(res * 100) : std::string("filter off"), 130, 12, white(.45f), 8.5f);
 }
@@ -689,7 +680,7 @@ struct EnvBox {
   }
 };
 const SkColor kEnvCols[4] = {kAmber, kRed, kSteel, kGreen};
-const char* const kEnvNames[4] = {"ENV 1 \xC2\xB7 LEVEL", "ENV 2 \xC2\xB7 FILTER", "ENV 3", "ENV 4"};
+const char* const kEnvNames[4] = {"Env 1 \xC2\xB7 Level", "Env 2 \xC2\xB7 Filter", "Env 3", "Env 4"};
 const double kEnvSus[4] = {.8, 0, 0, 0}, kEnvRel[4] = {.15, .2, .2, .2};
 inline double fall(double u) { return (std::exp(-3 * u) - std::exp(-3.)) / (1 - std::exp(-3.)); }  // 1 -> 0 as the engine's decays, ended
 struct EnvVals { double a, d, s, r; };
@@ -720,7 +711,7 @@ void envPaint(SkCanvas* c, SkSize z, const PicArgs& a) {
     area(c, line, p.x0, p.xr, G.yb, down(G.yt, G.yb, withAlpha(kEnvCols[i], used ? .28f : .1f), withAlpha(kEnvCols[i], .02f)), stroke(col, a.under ? 1 : 1.8f));
     vline(c, p.xa, G.yt - 7, G.yt - 3, stroke(withAlpha(col, .7f), 1));  // the apex
     impact(c, p.xr, G.yb, kEnvCols[i], used ? .8f : .35f);
-    text(c, a, kEnvNames[i], p.x0 - 4, 12, col, 8.5f, 0, true);
+    text(c, a, kEnvNames[i], p.x0 - 4, 12, col, 9.5f, 0, true);
     text(c, a, used ? msText(e.a) + " \xC2\xB7 " + msText(e.d) + " \xC2\xB7 " + msText(e.r) : std::string("not linked yet"), p.x0 - 4, 23, white(.38f), 7.5f);
   }
 }
@@ -960,7 +951,7 @@ void planPaint(SkCanvas* c, SkSize z, const PicArgs& a) {
   if (loop) {
     const int from = std::clamp((int)std::lround(v("mgs", 0)), 0, (int)p.size() - 2);
     c->drawRect(SkRect::MakeLTRB(G.x(p[(size_t)from].t), G.r.top(), G.r.right(), G.r.bottom()), fill(withAlpha(kAmber, .08f)));
-    text(c, a, "LOOP", G.x(p[(size_t)from].t) + 3, G.r.top() + 9, withAlpha(kAmber, .6f), 7, 0, true);
+    text(c, a, "Loop", G.x(p[(size_t)from].t) + 3, G.r.top() + 9, withAlpha(kAmber, .6f), 8, 0, true);
   }
   SkPathBuilder line;
   for (int k = 0; k <= (int)G.r.width(); k += 2) {
@@ -969,7 +960,7 @@ void planPaint(SkCanvas* c, SkSize z, const PicArgs& a) {
   }
   area(c, line, G.r.left(), G.r.right(), G.r.bottom(), down(G.r.top(), G.r.bottom(), withAlpha(kAmber, used ? .25f : .1f), withAlpha(kAmber, .02f)), stroke(col, a.under ? 1 : 1.8f));
   for (size_t i = 0; i < p.size(); ++i) text(c, a, std::to_string(i), G.x(p[i].t), G.r.bottom() + 13, white(.3f), 7, 1);
-  text(c, a, "FLIGHT PLAN", 12, 12, col, 9, 0, true);
+  text(c, a, "Flight plan", 12, 12, col, 10, 0, true);
   const std::string len = flag(v, "mgy", false) ? std::string(kDivs[pick(v, "mgi", 2, 0, 11)]) + kDown : msText(planSeconds(v));
   text(c, a, len + (used ? "" : " \xC2\xB7 not linked yet: pick Plan as a source in the Matrix"), 12, 23, white(.4f), 7.5f);
   text(c, a, "double-click: add or remove a waypoint", G.r.right(), 23, white(.3f), 7.5f, 2);
@@ -1071,7 +1062,7 @@ Link linkOf(const DeviceState& s, int k) {
 }
 void matrixPaint(SkCanvas* c, SkSize z, const PicArgs& a, float live) {
   MatrixBox G(z);
-  text(c, a, "FIRE CONTROL", 8, 12, kAmber, 9, 0, true);
+  text(c, a, "Fire control", 8, 12, kAmber, 10, 0, true);
   text(c, a, "source \xE2\x96\xB8 target \xC2\xB7 drag a bar for how far \xC2\xB7 right-click clears a link", 96, 12, white(.35f), 7.5f);
   for (int k = 0; k < 16; ++k) {
     const Link l = linkOf(a.s, k);
@@ -1179,7 +1170,7 @@ void fxPaint(SkCanvas* c, SkSize z, const PicArgs& a, float live) {
     if (k) p.lineTo(X, Y); else p.moveTo(X, Y);
   }
   glow(c, p.detach(), withAlpha(kHotA, dt ? .6f + .4f * live : .35f), 1.6f);
-  text(c, a, std::string("DISTORTION \xC2\xB7 ") + kDists[dt] + kDown, G.dist.left(), 12, withAlpha(kHotA, dt ? 1 : .5f), 8.5f, 0, true);
+  text(c, a, std::string("Distortion \xC2\xB7 ") + kDists[dt] + kDown, G.dist.left(), 12, withAlpha(kHotA, dt ? 1 : .5f), 9.5f, 0, true);
   // the chorus: two lines that sway against each other
   const double cm = clampd(v("cm", 0), 0, 1), cd = clampd(v("cd", .5), 0, 1), cr = clampd(v("cr", .4), .05, 4);
   for (int ch = 0; ch < 2; ++ch) {
@@ -1191,7 +1182,7 @@ void fxPaint(SkCanvas* c, SkSize z, const PicArgs& a, float live) {
     }
     c->drawPath(q.detach(), stroke(withAlpha(kSteel, cm > 0 ? .35f + .65f * (float)cm : .22f), 1.4f));
   }
-  text(c, a, "CHORUS", G.cho.left(), 12, withAlpha(kSteel, cm > 0 ? 1 : .5f), 8.5f, 0, true);
+  text(c, a, "Chorus", G.cho.left(), 12, withAlpha(kSteel, cm > 0 ? 1 : .5f), 9.5f, 0, true);
   text(c, a, pct(cm * 100), G.cho.right(), 12, white(.4f), 8, 2);
   // the echo: ricochets, each lower than the one before
   const double dm = clampd(v("dlm", 0), 0, 1), fb = clampd(v("dlf", .35), 0, .95), sec = echoSeconds(v);
@@ -1209,7 +1200,7 @@ void fxPaint(SkCanvas* c, SkSize z, const PicArgs& a, float live) {
     if (dm > 0) impact(c, x + step, base, col, (float)(.25 + .6 * h), 4);
     if (h < .04) break;
   }
-  text(c, a, "ECHO", G.echo.left(), 12, withAlpha(kAmber, dm > 0 ? 1 : .5f), 8.5f, 0, true);
+  text(c, a, "Echo", G.echo.left(), 12, withAlpha(kAmber, dm > 0 ? 1 : .5f), 9.5f, 0, true);
   text(c, a, (flag(v, "dly", true) ? std::string(kDivs[pick(v, "dli", 7, 0, 11)]) + kDown : msText(sec)) + (ping ? " \xC2\xB7 ping-pong" : ""), G.echo.left() + 34, 12, white(.4f), 8);
   // the reverb: the dust that hangs and settles
   const double rm = clampd(v("rvm", 0), 0, 1), rs = clampd(v("rvs", .5), 0, 1), t60 = .4 + rs * rs * 7;
@@ -1223,7 +1214,7 @@ void fxPaint(SkCanvas* c, SkSize z, const PicArgs& a, float live) {
     if (w > lvl) continue;
     c->drawCircle(G.rev.left() + 3 + u * (G.rev.width() - 6), G.rev.bottom() - 2 - w * (G.rev.height() - 6) * (float)std::max(.3, rm), .9f, fill(withAlpha(kGrey, rm > 0 ? (float)(.25 + .6 * lvl) : .14f)));
   }
-  text(c, a, "REVERB", G.rev.left(), 12, withAlpha(kGrey, rm > 0 ? 1 : .5f), 8.5f, 0, true);
+  text(c, a, "Reverb", G.rev.left(), 12, withAlpha(kGrey, rm > 0 ? 1 : .5f), 9.5f, 0, true);
   text(c, a, fmt("%.1f s", t60), G.rev.left() + 44, 12, white(.4f), 8);
 }
 void fxHandles(const DeviceDef& d, const DeviceState& s, SkSize z, std::vector<PicHandle>& out) {

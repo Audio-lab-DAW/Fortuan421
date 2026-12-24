@@ -228,6 +228,16 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (s && isMasterAt(t) && std::string(k) == "vol") { fArr->setMaster(v < 0.001 ? -60 : 20 * std::log10(v), commit); return; }
     if (!s || t < 0 || t >= (int)s->tracks.size()) return;
     const song::Track& tr = s->tracks[t];
+    // an automated one goes on as in the track's header: it writes the lane while that records, else the lane is switched off
+    const std::string pid = "t:" + tr.id + ":" + k;
+    const auto lane = s->pauto.find(pid);
+    if (fStripTurns || (lane != s->pauto.end() && !lane->second.empty() && !s->laneOff(pid))) {
+      const double n = std::string(k) == "pan" ? (v + 1) / 2 : v;
+      if (!fStripTurns || !commit) fArr->touchParam(t, k, n, fStripTurns ? 1 : 0);
+      if (commit) fArr->touchParam(t, k, n, 2);
+      fStripTurns = !commit;
+      return;
+    }
     double live = v;
     if (std::string(k) == "vol") {
       bool solo = false;
@@ -242,6 +252,11 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     s->setTrackNum(t, k, v);
     fArr->edited(false);
   };
+  fDevices->trackNow = [this](int t, double v, double p) {
+    const song::Song* s = fArr->song();
+    return s && t >= 0 && t < (int)s->tracks.size() ? std::pair{fArr->volNow(s->tracks[t]), fArr->panNow(s->tracks[t])} : std::pair{v, p};
+  };
+  fArr->onNumbers = [this] { fDevices->strip()->follow(); };
   fDevices->trackKey = [this](int t, const char* k, fm::Value v) {
     song::Song* s = fArr->song();
     if (s && isMasterAt(t) && std::string(k) == "bmono") {
@@ -714,6 +729,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     d.checked = [this] { return fArr->mixer() && !fArr->mixer()->hidden(); };
     fFrame->cmds.add(std::move(d));
   }
+  for (int v = 0; v < ui::MixerOpts::kViews; ++v)
+    C((std::string("mix.view.") + ui::MixerOpts::viewId(v)).c_str(), (std::string("Mixer view: ") + ui::MixerOpts::viewName(v)).c_str(), "View", mx([v](ui::MixerPanel* m) { m->setView(v); }));
   C("mix.vca", "VCA faders", "View", mx([](ui::MixerPanel* m) { m->openVca(); }));
   C("mix.snaps", "Mix snapshots", "View", mx([](ui::MixerPanel* m) { m->openSnapshots(); }));
   C("mix.routing", "Routing map", "View", mx([](ui::MixerPanel* m) { m->openRouting(); }));
@@ -1405,6 +1422,7 @@ void AppCore::browserSounds() {
   P->onDrag = [this](const smp::Sample& s, int phase, SkPoint win) { soundDrag(s.path, s.name, phase, win); };
   B->sounds.shown = [P] { P->refresh(); };
   B->setSamplesView(std::move(page));
+  B->samplesSearch = [P] { return P->searchField(); };
   B->marksChanged();
 }
 

@@ -22,6 +22,7 @@
 #include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
 #include "mixer/fader_looks.h"
+#include "mixer/focus.h"
 #include "mixer/mixer.h"
 #include "mixer/pic_view.h"
 #include "mixer/strip_draw.h"
@@ -43,7 +44,7 @@ void MixerPanel::openSection(int track, int sec, int fx) {
   song::Song* S = song();
   const std::string id = S && track >= 0 && track < (int)S->tracks.size() ? S->tracks[track].id : std::string();
   const bool same = !id.empty() && id == fOpenId && sec == fOpenSec && (sec != kSecFx || fx < 0 || fx == fOpenFxAt);
-  if (id.empty() || sec == kSecNone || same || opts.meters) {
+  if (id.empty() || sec == kSecNone || same || view() != MixerOpts::kConsole) {
     fOpenId.clear();
     fOpenSec = 0;
     fOpenFxAt = fOpenAt = -1;
@@ -68,6 +69,7 @@ void MixerPanel::openLater(int track, int sec, int fx) {
 
 bool MixerPanel::clashMarked() const {
   if (!opts.clashMarks || opts.meters) return false;
+  if (focusView()) return !fPane->picRect().isEmpty();
   for (const MixerStrip* s : fStrips) if (s && !s->hidden() && !s->picRect().isEmpty()) return true;
   return false;
 }

@@ -19,7 +19,7 @@
 #include "include/core/SkColor.h"
 #include "pf421.h"
 #include "song/tempo.h"
-#include "store.h"
+#include "../../model/store.h"  // by its place: on Windows a file of frame/ would find frame/store.h
 #include "value.h"
 
 namespace fn::song {
@@ -88,6 +88,7 @@ struct Clip {
   double wgO = 0;          // the second of its recording that lies on the group's second 0
   bool wgRef = false;      // the reference: only its hits count
   bool linked = false;     // shares its content with another clip (c.link)
+  bool rev = false;        // plays backwards (c.cd.rev)
   bool pitchEdit = false;  // has a Pitch Editor (c.cd.pe)
   double cut = 0;          // launcher copies only: beats cut off the front (a render of the clip starts that much later)
 };
@@ -611,7 +612,9 @@ class Song {
   // a Cortex model of the song's own (S.crxModels: {name, g, b64, p64}), and the Cortex of track `ti` plays it as its model
   // `key` ("ma".."md"); -1 = no track. One undo step
   bool setCortexModel(int ti, const std::string& key, const std::string& id, fm::Value model, const char* label);
-  void setTables(fm::Value wtu, const char* label, const std::function<fm::Value(const fm::Value& inst)>& inst);
+  void setTables(fm::Value wtu, const char* label, const std::function<fm::Value(const fm::Value& inst)>& inst) { setSounds("wtu", std::move(wtu), label, inst); }
+  void setCasts(fm::Value casts, const char* label, const std::function<fm::Value(const fm::Value& inst)>& inst) { setSounds("casts", std::move(casts), label, inst); }  // the same for Ballistic's casts (S.casts, devices/cast.h)
+  void setSounds(const char* key, fm::Value list, const char* label, const std::function<fm::Value(const fm::Value& inst)>& inst);
   fm::Value clipValue(const std::string& clipId) const;
   // ---- task RST-A: whole tracks (song/track_ops.cpp), the web app's track menu. One undo step each; tracks by index
   std::vector<int> trackBlock(int track) const;                       // the track and, for a group, everything in it

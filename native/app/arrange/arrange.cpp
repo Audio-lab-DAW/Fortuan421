@@ -24,6 +24,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <tuple>
 
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPath.h"
@@ -1758,7 +1759,7 @@ void ArrTimeline::drawNotes(SkCanvas* c, const song::Clip& k, SkColor color, con
 sk_sp<SkPicture> ArrTimeline::clipPicture(const song::Clip& c, SkColor color, const Theme& th, bool mute) {
   char kb[128];
   std::snprintf(kb, sizeof kb, "|%.6f|%.6f|%d|%u|%.3f", c.len, c.off, int(mute || c.mute), (unsigned)color, fS->fSong->bpm);
-  std::string k = c.id + kb;
+  std::string k = c.id + kb + (c.rev ? "|back" : "");
   const song::TempoMap& tm = fS->fSong->tempo;
   const bool map = tm.on();  // task RST-A: a recording's wave follows the tempo changes under it
   if (map) {
@@ -1773,6 +1774,7 @@ sk_sp<SkPicture> ArrTimeline::clipPicture(const song::Clip& c, SkColor color, co
   SkCanvas* pc = rec.beginRecording(SkRect::MakeWH((float)c.len, 1));
   const SkColor ink = clipInk(color, th, mute || c.mute);
   if (!c.midi) {
+    if (c.rev) { pc->translate((float)c.len, 0); pc->scale(-1, 1); }  // reversed: the wave turned round
     auto pk = fS->fSong->peaks.find(c.buf);
     if (pk != fS->fSong->peaks.end() && pk->second.n() > 0) {
       const song::Peaks& P = pk->second;
@@ -1850,6 +1852,8 @@ sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float
     const song::WarpPt &a = (*W)[i - 1], &b = (*W)[i];
     return a.*to + (b.*to - a.*to) * (v - a.*from) / std::max(1e-9, b.*from - a.*from);
   };
+  // a reversed clip: the same wave, turned round. Not in the warp view, whose markers are set on the recording as it was made
+  const bool back = c.rev && !warpView(c);
   const int16_t* mm = nullptr;
   const uint16_t* loud = nullptr;
   const al::dsp::PeakLevels* hits = nullptr;
@@ -1871,7 +1875,8 @@ sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float
     fpp = l ? l->frames : 1;
     // the pair at a beat of the clip
     auto pairAt = [&](double beat) { return W ? along(c.off + beat, &song::WarpPt::b, &song::WarpPt::s) / spp : lineAt(beat) / bpb; };
-    const double v0 = std::max(0.0, beatAt(area().left()) - c.start), v1 = std::min(c.len, beatAt(area().right()) - c.start);
+    double v0 = std::max(0.0, beatAt(area().left()) - c.start), v1 = std::min(c.len, beatAt(area().right()) - c.start);
+    if (back) std::tie(v0, v1) = std::pair{c.len - v1, c.len - v0};
     constexpr double kBlock = 1024;
     const double q0 = std::floor(pairAt(v0) / kBlock) * kBlock, q1 = std::ceil(pairAt(v1) / kBlock) * kBlock;
     i0 = (int)std::clamp(std::max(q0, std::floor(pairAt(0))), 0.0, (double)n);
@@ -1883,6 +1888,7 @@ sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float
   std::snprintf(kb, sizeof kb, "|%.6f|%.6f|%u|%.9g|%d|%d|%d", c.len, c.off, (unsigned)ink, bpb, i0, i1, thin);
   WavePic& w = fWavePics[c.id];
   std::string key = c.buf + kb;
+  if (back) key += "|back";
   std::snprintf(kb, sizeof kb, "|%g|%g", waveLook.white, waveLook.solid);
   key += kb;
   if (tm.on()) {
@@ -1894,6 +1900,7 @@ sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float
   if (w.pic && w.key == key) return w.pic;
   SkPictureRecorder rec;
   SkCanvas* pc = rec.beginRecording(SkRect::MakeWH((float)c.len, 1));
+  if (back) { pc->translate((float)c.len, 0); pc->scale(-1, 1); }
   if (!mm) {  // no audio data in the file: a quiet line so the clip still reads as audio
     pc->drawLine(0, 0.5f, (float)c.len, 0.5f, lineP(withAlpha(ink, 0.25f), 0.02f));
   } else if (i1 > i0) {
