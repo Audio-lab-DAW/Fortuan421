@@ -876,6 +876,9 @@ void Song::addFx(int t, const std::string& type, const std::vector<std::pair<std
   Value fx = f.build();
   editFx("Add effect", t, [&](std::vector<Value>& xs) { xs.insert(at < 0 || at > (int)xs.size() ? xs.end() : xs.begin() + at, fx); });
 }
+void Song::addFx(int t, const Value& fx, int at) {
+  editFx("Add effect", t, [&](std::vector<Value>& xs) { xs.insert(at < 0 || at > (int)xs.size() ? xs.end() : xs.begin() + at, fx); });
+}
 void Song::removeFx(int t, int slot) {
   editFx("Remove effect", t, [&](std::vector<Value>& xs) { if (slot >= 0 && slot < (int)xs.size()) xs.erase(xs.begin() + slot); });
 }

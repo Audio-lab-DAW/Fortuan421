@@ -45,7 +45,7 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   Retune speed and Correction amount; Vocoder: the voice's shape and the bands that carry it, with Formant shift and
   Band width; Drum Bus: what the bus adds over the frequencies, with points for Drive, Crunch, the Boom and its pitch, and
   a line for Damp; Prism: how much later each frequency arrives, worked out as the engine places its sections, with a
-  point for Pitch and Stages and a ring for Spread). Keystone uses the reverbs' room picture in `fx_pics.cpp`.
+  point for Pitch and Stages and a ring for Spread). Keystone uses the reverbs' room picture in `fx_pics.cpp`, with the twelve notes it keeps under it (a click on a note makes an own scale from there; docs/keystone.md, In Fortuan Native).
   **Effects whose sound is a list.** Five effects are played from a list in the song, not from numbers: the LFO
   Shaper and the Volume Shaper from a drawn curve (`p.pts`), the Multi Shaper from four (`p.pts_flt`, `pts_pan`,
   `pts_wid`, `pts_crs`), Step FX and Tape Stop from steps (`p.steps`). Black Hole keeps its second state as an object
@@ -96,6 +96,8 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   the linked engine) and kept until a value changes (`memo`). No timers.
 - Kick designer: Pitch / Amp, Draw, Reset (`DeviceState::curves`, song keys `pc`, `ac`). Fractal: Draw, Reset (`fd`), live while drawing
   (`liveText`, engine `Instrument::liveText`). A click beside the points of a drum designer or the Kick plays it (`DeviceHost::hear`).
+
+**Choices that name a track** (`DevicePanel::trackChoice`: `srcT` of Keystone, `ptrk` of the Comb, `ksrcT` of Resonant Matter, Filament and Lattice) list the song's tracks that play notes (`noteTrackItems` in track_pick.cpp); their value is the track's id. **A new effect is made by `newFx`**, never from a list of numbers: only then has it its choices, curve, steps, chord and marks. The Mixer's add list does so too.
 
 - `inst_pics3.cpp`: Emit, Vector Grain, Vector FM, Orbit. `inst_pics4.cpp`: Resonant Matter, Filament, Monolith, Lattice, Topograph,
   Piano. `inst_pics5.cpp`: Quasar, Cortex, Proxima Centauri, Sing Synth, Mouth Kit (its pads and song format: `mouth_kit.h`).

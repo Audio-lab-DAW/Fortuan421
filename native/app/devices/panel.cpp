@@ -1639,6 +1639,15 @@ std::string DevicePanel::tableId(const std::string& n) const { return fD.type ==
 
 // the list of a choice's values
 void DevicePanel::choiceMenu(const ChoiceDef* ch, SkPoint at) {
+  if (trackChoice(ch->k) && fHost && fHost->noteTracks && window()) {  // the song's tracks that play notes
+    auto now = fS.s.find(ch->k);
+    openMenu(*window(), fHost->noteTracks(now == fS.s.end() ? std::string() : now->second, fD.type == "kstone", [this, ch](std::string id) {
+      fS.s[ch->k] = std::move(id);
+      sync();
+      emit("c:" + ch->k);
+    }), at);
+    return;
+  }
   std::vector<ui::MenuItem> items;
   const bool sample = fD.inst && ch->k == "buf";
   auto opts = ch->opts;
@@ -2155,6 +2164,11 @@ void DevicePanel::sync() {
           b->setEnabled(has);
           shown = has && fS.get(fD, "morph") >= 50 ? "A/B: B" : "A/B: A";
         }
+      }
+      if (trackChoice(k) && !v.empty()) {  // a track's id: its name
+        opt = fHost && fHost->trackLook ? fHost->trackLook(v).first : std::string();
+        if (opt.empty()) opt = "missing track";
+        shown = (name.empty() ? ch->label : name) + ": " + opt;
       }
       if (shown.empty()) shown = ch->label;
       b->tip = opt.empty() ? ch->label : ch->label + ": " + opt;

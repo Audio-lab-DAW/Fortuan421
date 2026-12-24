@@ -9,10 +9,12 @@
 #pragma once
 #include "value.h"
 #include "json.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -135,6 +137,17 @@ inline Value withoutTiming(const Value& sc) {
     std::vector<Value> ns; Value N = sc.get("nodes");
     for (size_t i = 0; i < N.size(); i++) ns.push_back(objWithout(N.at(i), key("nudgeUs")));
     return objWith(objWithout(sc, key("nudgeLeadUs")), key("nodes"), makeArr(std::move(ns)));
+}
+
+// ---- pitch classes as 12 bits (bit i = that note sounds, 0 = C): Keystone's key (keystoneKey below) and its picture
+inline int rot12(int m, int r) { r = ((r % 12) + 12) % 12; return ((m << r) | (m >> (12 - r))) & 4095; }
+inline int scaleBits(std::string_view s) {   // a scale from C; 0: no such scale. The song key's names and Keystone's own
+    static const struct { const char* k; int m; } T[] = {
+        {"major", 0xAB5}, {"minor", 0x5AD}, {"dorian", 0x6AD}, {"phrygian", 0x5AB}, {"lydian", 0xAD5}, {"mixolydian", 0x6B5}, {"locrian", 0x56B},
+        {"harmonic minor", 0x9AD}, {"melodic minor", 0xAAD}, {"major pentatonic", 0x295}, {"minor pentatonic", 0x4A9}, {"blues", 0x4E9},
+        {"whole tone", 0x555}, {"root and fifth", 0x081}, {"major chord", 0x091}, {"minor chord", 0x089}};
+    for (auto& t : T) if (s == t.k) return t.m;
+    return 0;
 }
 
 class Builder {
@@ -389,6 +402,7 @@ private:
                 p = objWith(p, key("root"), Value::num(numOr0(k.get("root"))));
             }
             if (f.get("type").str() == "nharm") p = objWith(p, key("hcl"), Value::str(chordLane()));   // Harmonize: the chord lane
+            if (f.get("type").str() == "kstone") p = keystoneKey(p);   // Keystone: the notes its tail keeps, and when they change
             if (f.get("type").str() == "eq" && id.isStr()) p = objWith(p, key("_nbid"), id);   // the name its live spectrum comes under (eqs_spec.h)
             // the Quality switch (task SE1): "High quality everywhere" writes the effect's "q" ('clean' or 'classic', rest_a.cpp);
             // the devices read it as p._sq (Drive, Saturate, Auto Filter, Space, Tape Delay, Comb, Clouds). A saved p._sq wins.
@@ -397,6 +411,97 @@ private:
             out.push_back(o.build());
         }
         return makeArr(std::move(out));
+    }
+    // ---- Keystone ('kstone', engine/core/dev_kstone.h) keeps the notes of a key in its tail. The engine does not know the song:
+    // it reads the notes as p.kp, 12 bits (bit i = pitch class i sounds), and for the sources "chords" and "track" as p.tl, a
+    // flat list [beat, bits, beat, bits, ...] in song beats (bits 0 = nothing sounds there: the engine then holds the last
+    // chord or falls back to kp). The web app worked both out on the page (kstDerive); here the scene does, on every load.
+    static int chordBits(const std::string& q, int root) {   // a chord of the lane: every kind the lane can hold (pr::chordQualities)
+        static const struct { const char* q; int iv[5]; } Q[] = {
+            {"maj", {0, 4, 7, -1, -1}}, {"min", {0, 3, 7, -1, -1}}, {"dim", {0, 3, 6, -1, -1}}, {"aug", {0, 4, 8, -1, -1}}, {"sus2", {0, 2, 7, -1, -1}},
+            {"sus4", {0, 5, 7, -1, -1}}, {"maj7", {0, 4, 7, 11, -1}}, {"min7", {0, 3, 7, 10, -1}}, {"dom7", {0, 4, 7, 10, -1}}, {"m7b5", {0, 3, 6, 10, -1}},
+            {"6", {0, 4, 7, 9, -1}}, {"m6", {0, 3, 7, 9, -1}}, {"9", {0, 4, 7, 10, 14}}, {"add9", {0, 4, 7, 14, -1}}, {"7sus4", {0, 5, 7, 10, -1}},
+            {"dim7", {0, 3, 6, 9, -1}}, {"madd9", {0, 3, 7, 14, -1}}, {"maj9", {0, 4, 7, 11, 14}}, {"m9", {0, 3, 7, 10, 14}}, {"5", {0, 7, -1, -1, -1}},
+            {"69", {0, 4, 7, 9, 14}}, {"mmaj7", {0, 3, 7, 11, -1}}, {"7b9", {0, 4, 7, 10, 13}}, {"7#9", {0, 4, 7, 10, 15}}, {"7#5", {0, 4, 8, 10, -1}},
+            {"9sus4", {0, 5, 7, 10, 14}}, {"13", {0, 4, 10, 14, 21}}, {"m11", {0, 3, 10, 14, 17}}, {"maj7#11", {0, 4, 7, 11, 18}},
+            {"7", {0, 4, 7, 10, -1}}, {"m7", {0, 3, 7, 10, -1}}, {"m", {0, 3, 7, -1, -1}}};
+        const int* iv = Q[0].iv;
+        for (auto& x : Q) if (q == x.q) iv = x.iv;
+        int m = 0;
+        for (int k = 0; k < 5; k++) if (iv[k] >= 0) m |= 1 << ((((root + iv[k]) % 12) + 12) % 12);
+        return m;
+    }
+    int songKeyBits() const {   // the song's key (S.prKey, set in the note editor); every note while the song has none
+        Value K = S_.get("prKey");
+        const int m = K.isObj() ? scaleBits(K.get("scale").str()) : 0;
+        return m ? rot12(m, (int)numOr0(K.get("root"))) : 4095;
+    }
+    struct KeyLine {   // [beat, bits] steps: a step at the same beat replaces the one before, a step that changes nothing is left out
+        std::vector<std::pair<double, int>> v;
+        void push(double b, int m) {
+            if (v.size() >= 1024) return;   // the engine reads at most 1024 steps
+            if (!v.empty() && std::fabs(v.back().first - b) < 1e-9) { v.back().second = m; if (v.size() >= 2 && v[v.size() - 2].second == m) v.pop_back(); return; }
+            if (!v.empty() && v.back().second == m) return;
+            v.push_back({std::round(b * 1e6) / 1e6, m});
+        }
+        Value value() const { std::vector<Value> o; o.reserve(v.size() * 2); for (auto& e : v) { o.push_back(Value::num(e.first)); o.push_back(Value::num(e.second)); } return makeArr(std::move(o)); }
+    };
+    Value keystoneChords() const {   // the chord lane; a gap between two chords is a step to 0
+        struct C { double b, l; int m; };
+        std::vector<C> L; Value A = S_.get("chords");
+        for (size_t i = 0; i < A.size(); i++) { Value c = A.at(i); L.push_back({numOr0(c.get("b")), c.get("l").isNull() ? 4 : numOr0(c.get("l")), chordBits(std::string(c.get("q").str()), (int)numOr0(c.get("r")))}); }
+        std::stable_sort(L.begin(), L.end(), [](const C& a, const C& b) { return a.b < b.b; });
+        KeyLine k;
+        for (size_t i = 0; i < L.size(); i++) {
+            k.push(L[i].b, L[i].m);
+            const double e = L[i].b + L[i].l;
+            if (i + 1 >= L.size() || L[i + 1].b > e + 1e-9) k.push(e, 0);
+        }
+        return k.value();
+    }
+    Value keystoneTrack(const std::string& tid) const {   // the notes that sound on a track, placed as the engine plays its clips (scene_load.h)
+        KeyLine k;
+        auto it = byId_.find(tid);
+        if (tid.empty() || it == byId_.end()) return k.value();
+        struct E { double b; int d, pc; };
+        std::vector<E> ev; Value cl = it->second.get("clips");
+        for (size_t c = 0; c < cl.size(); c++) {
+            Value C = cl.at(c);
+            if (!truthy(C.get("notes")) || truthy(C.get("mute"))) continue;
+            const double cs = numOr0(C.get("start")), len = C.get("len").isNull() ? 1e9 : numOr0(C.get("len")), off = numOr0(C.get("off"));
+            Value N = C.get("notes");
+            for (size_t n = 0; n < N.size(); n++) {
+                Value nt = N.at(n);
+                if (nt.get("m").isBool() && nt.get("m").boolean()) continue;
+                const double ns = numOr0(nt.get("s")), nl = std::max(1e-3, nt.get("l").isNull() ? 0.25 : numOr0(nt.get("l")));
+                if (ns < off || ns >= off + len) continue;
+                const double on = std::round((cs + ns - off) * 1e6) / 1e6, end = std::round(std::min(cs + ns - off + nl, cs + len) * 1e6) / 1e6;
+                const int pc = ((((int)(nt.get("p").isNull() ? 60 : numOr0(nt.get("p")))) % 12) + 12) % 12;
+                ev.push_back({on, 1, pc}); ev.push_back({std::max(end, on), -1, pc});
+            }
+        }
+        std::stable_sort(ev.begin(), ev.end(), [](const E& a, const E& b) { return a.b != b.b ? a.b < b.b : a.d < b.d; });
+        int cnt[12] = {0};
+        for (size_t i = 0; i < ev.size();) {
+            const double b = ev[i].b;
+            while (i < ev.size() && ev[i].b == b) { cnt[ev[i].pc] += ev[i].d; i++; }
+            int m = 0;
+            for (int j = 0; j < 12; j++) if (cnt[j] > 0) m |= 1 << j;
+            k.push(b, m);
+        }
+        return k.value();
+    }
+    // "kv": 1 marks a Keystone saved since the key reaches it. One from before (no kv) kept the notes of C major whatever its
+    // panel said (the engine's value without kp): it stays so, a saved song sounds as it did; the app shows it as C major.
+    Value keystoneKey(Value p) const {
+        if (!(p.get("kv").isNum() && p.get("kv").num() == 1)) return p;
+        const std::string src(p.get("src").str());
+        int kp = songKeyBits();
+        if (src == "scale") { const int m = scaleBits(p.get("scale").str()); kp = rot12(m ? m : 0x5AD, (int)numOr0(p.get("root"))); }
+        p = objWith(p, key("kp"), Value::num(kp));
+        if (src == "chords") p = objWith(p, key("tl"), keystoneChords());
+        else if (src == "track") p = objWith(p, key("tl"), keystoneTrack(idText(p.get("srcT"))));
+        return p;
     }
     // the chord lane (S.chords [{b,l,r,q}]) as the engine's note devices read it: "beat,length,mask;..." in song beats, bit i
     // of mask = pitch class i sounds in the chord (midi::Harmonize::readLane)

@@ -67,6 +67,9 @@ DevicesDock::DevicesDock() {
   fHost.sidechainMenu = [this](const DeviceState& s, std::function<void(std::string)> pick) {
     return trackPickItems(fTracks, trackId(), s.keySrc, std::move(pick), true);
   };
+  fHost.noteTracks = [this](const std::string& current, bool own, std::function<void(std::string)> pick) {
+    return noteTrackItems(fTracks, own ? std::string() : trackId(), current, std::move(pick));
+  };
   fHost.modulators = [this](const std::string& id) {
     if (onMaster()) { if (window()) window()->notify("Modulators work on tracks, not on the Master."); return; }
     if (modulators) modulators(id);
@@ -1905,6 +1908,7 @@ DeviceHost* DevicesDock::floatHost(const std::string& tid) {
   h->changed = within(tid, fHost.changed);
   h->remove = within(tid, fHost.remove);
   h->sidechainMenu = within(tid, fHost.sidechainMenu);
+  h->noteTracks = within(tid, fHost.noteTracks);
   h->touch = within(tid, fHost.touch);
   h->trainAsk = within(tid, fHost.trainAsk);
   h->useModel = within(tid, fHost.useModel);

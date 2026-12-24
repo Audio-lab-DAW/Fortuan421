@@ -800,6 +800,62 @@ int main(int argc, char** argv) {
       const fm::Value ps0 = ps ? newFx(*ps, "p1") : fm::Value();
       check(ps && ps->param("mix") && ps0.get("p").get("mix").num() == 100 && half && newDevice(*ps, "p2", *half).get("p").get("mix").num() == half->num.at("mix"),
             "Pitch Shifter: Mix is a dial, 100 % in a new one, and a preset brings its own");
+      // Keystone: the notes its tail keeps (p.kp, and p.tl for the chord lane and a track) are worked out for the engine
+      const DeviceDef* kd = Catalog::get().fx("kstone");
+      const fm::Value k0 = kd ? newFx(*kd, "k1") : fm::Value();
+      auto sceneP = [&](const fm::Value& fx, const char* key, bool master = false) {  // what the engine gets of a Keystone in this song
+        fm::Value S;
+        std::string e;
+        fm::json::read(R"({"bpm":120,"chords":[{"b":8,"l":4,"r":7,"q":"maj"},{"b":0,"l":4,"r":9,"q":"min"},{"b":4,"l":2,"r":0,"q":"9"}],
+          "tracks":[{"id":"a","name":"Pad","kind":"audio","vol":1,"clips":[]},
+            {"id":"n","name":"Chords","kind":"inst","vol":1,"mute":true,"inst":{"preset":"saw"},"clips":[
+              {"id":"c1","start":4,"len":4,"off":0,"notes":[{"p":60,"s":0,"l":1},{"p":64,"s":0,"l":2},{"p":72,"s":1,"l":1,"m":true},{"p":67,"s":1,"l":1},{"p":61,"s":5,"l":1}]},
+              {"id":"c2","start":8,"len":4,"mute":true,"notes":[{"p":61,"s":0,"l":1}]}]}]})", S, e);
+        if (std::string(key) != "none") S = fm::objWith(S, fm::key("prKey"), [&] { fm::Value K; fm::json::read(key, K, e); return K; }());
+        if (master) S = fm::objWith(S, fm::key("mfx"), fm::makeArr({fx}));
+        else {
+          const fm::Value T = S.get("tracks");
+          S = fm::objWith(S, fm::key("tracks"), fm::makeArr({fm::objWith(T.at(0), fm::key("fx"), fm::makeArr({fx})), T.at(1)}));
+        }
+        const fm::Value sc = fm::scene::build(S);
+        return (master ? sc.get("masterFx") : sc.get("nodes").at(0).get("fx")).at(0).get("p");
+      };
+      auto steps = [](const fm::Value& tl) { std::string o; for (size_t i = 0; i < tl.size(); ++i) o += (i ? "," : "") + std::to_string((int)tl.at(i).num()); return o; };
+      const char* kE = R"({"root":4,"scale":"major"})";
+      check(kd && sceneP(k0, kE).get("kp").num() == 2906 && !sceneP(k0, kE).find("tl"), "Keystone: a new one keeps the song's key (E major)");
+      check(sceneP(k0, kE, true).get("kp").num() == 2906, "Keystone: on the Master too");
+      check(sceneP(k0, "none").get("kp").num() == 4095 && sceneP(k0, R"({"root":4,"scale":"chromatic"})").get("kp").num() == 4095, "Keystone: every note while the song has no key");
+      auto from = [&](const char* src, const char* k = nullptr, const char* v = nullptr) {
+        const fm::Value f = withP(k0, "src", fm::Value::str(src));
+        return k ? withP(f, k, fm::Value::str(v)) : f;
+      };
+      check(sceneP(withP(from("scale", "root", "2"), "scale", fm::Value::str("minor pentatonic")), kE).get("kp").num() == 677, "Keystone: its own scale (D minor pentatonic), whatever the song's key is");
+      const fm::Value kc = sceneP(from("chords"), kE), kt = sceneP(from("track", "srcT", "n"), kE), kn = sceneP(from("track"), kE);
+      check(steps(kc.get("tl")) == "0,529,4,1173,6,0,8,2180,12,0" && kc.get("kp").num() == 2906, ("Keystone: the chord lane's chords one after the other, with the gap (" + steps(kc.get("tl")) + ")").c_str());
+      check(steps(kt.get("tl")) == "4,17,5,144,6,0", ("Keystone: a track's notes as they sound, without muted notes and clips and what the clip cuts off (" + steps(kt.get("tl")) + ")").c_str());
+      check(kn.get("tl").size() == 0 && kn.get("kp").num() == 2906, "Keystone: no track picked yet: the song's key");
+      // one from a song of an older version: the engine never got a key and kept the notes of C major
+      const fm::Value kOld = kd ? fm::objWith(k0, fm::key("p"), fm::objWithout(k0.get("p"), fm::key("kv"))) : fm::Value();
+      const DeviceState ko = first(kOld);
+      check(!sceneP(kOld, kE).find("kp") && !sceneP(kOld, kE).find("tl"), "Keystone: one of an older song sounds as it did");
+      check(ko.s.count("src") && ko.s.at("src") == "scale" && ko.s.at("root") == "0" && ko.s.at("scale") == "major" && sceneP(fxValue(kOld, ko), kE).get("kp").num() == 2741, "Keystone: and shows what it plays, C major; touched, it still does");
+      const DeviceState kl = first(fm::objWith(kOld, fm::key("p"), fm::objWith(kOld.get("p"), fm::key("src"), fm::Value::str("learn"))));
+      check(kl.s.count("src") && kl.s.at("src") == "learn", "Keystone: an older one that listens goes on listening");
+      const InstPic* kp = fxPic("kstone");
+      DeviceState ks = kd ? DeviceState::fresh(*kd, "k2") : DeviceState();
+      setPicKey(4, "dorian");
+      keys.clear();
+      const SkSize zk = SkSize::Make(kp ? kp->width : 260, 216);
+      const bool kTap = kp && kp->tap && kp->tap(*kd, ks, zk, {12 + 7.5f * (zk.width() - 24) / 12, zk.height() - 15}, keys);
+      check(kTap && keys == std::vector<std::string>{"c:root"} && ks.s["src"] == "scale" && ks.s["root"] == "7" && ks.s["scale"] == "dorian", "Keystone: a click on a note of the picture makes an own scale from there, with the song's scale");
+      check(kp && kp->tap && !kp->tap(*kd, ks, zk, {60, 60}, keys), "Keystone: a click on the room changes no key");
+      setPicKey(-1, "");
+      std::string nrows;
+      fm::Value nT;
+      std::string ne;
+      fm::json::read(R"([{"id":"a","name":"Pad","kind":"audio"},{"id":"n","name":"Chords","kind":"inst","inst":{"preset":"saw"}},{"id":"g","name":"Bus","kind":"group"},{"id":"m","name":"Bass","kind":"inst","inst":{"preset":"saw"}}])", nT, ne);
+      for (auto& m : noteTrackItems(nT, "m", "n", [](std::string) {})) nrows += m.label + (m.checked ? "*;" : ";");
+      check(nrows == "No track;-;Chords*;", ("notes from: the tracks that play notes (" + nrows + ")").c_str());
     }
     r.png(out + "/comp-touched.png", SkIRect::MakeWH(1200, 260));
     // header buttons: power, Map, fold, remove

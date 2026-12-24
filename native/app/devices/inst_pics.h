@@ -98,6 +98,8 @@ void setPicTempo(double bpm);
 double picTempo();
 // the song's key (-1 = none), for the Sing Synth's picture
 void setPicKey(int root, const std::string& scale);
+int picKeyRoot();                 // the song's key as pictures see it: -1 = the song has none
+const std::string& picKeyScale();
 // Cortex: the name of a model made on its Train page
 void setPicModel(std::function<std::string(const std::string& id)> name);
 std::string builtInTableName(bool venom, const std::string& id);  // Wavetable's by key ("basic"), Ballistic's by number ("3", "-2")

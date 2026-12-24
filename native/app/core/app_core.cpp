@@ -91,15 +91,27 @@ class SongHistory : public frame::HistoryModel {
   ui::ArrangeScreen* fA;
 };
 
-// a MIDI Toolkit or Sing Synth that follows the song's key ("Project key") is on some track
+// a Keystone that keeps the song's key: every source but its own scale and Listen (the chord lane and a MIDI track fall
+// back to the song's key where nothing sounds). One from before the key reached it (no "kv": 1) stays in C major.
+bool keystoneInKey(const fm::Value& f) {
+  if (f.get("type").str() != "kstone") return false;
+  const fm::Value p = f.get("p");
+  const auto src = p.get("src").str();
+  return p.get("kv").isNum() && p.get("kv").num() == 1 && src != "scale" && src != "learn";
+}
+// a MIDI Toolkit, Sing Synth or Keystone that follows the song's key ("Project key") is in the song
 bool usesProjectKey(const song::Song& s) {
   fm::Value T = s.value().get("tracks");
   for (size_t i = 0; i < T.size(); ++i) {
     if (fm::Value I = T.at(i).get("inst"); I.get("preset").str() == "vxsyn" && (I.get("key").str().empty() || I.get("key").str() == "project")) return true;
     fm::Value F = T.at(i).get("fx");
-    for (size_t k = 0; k < F.size(); ++k)
+    for (size_t k = 0; k < F.size(); ++k) {
       if (const auto ty = F.at(k).get("type").str(); (ty == "mutil" || ty == "nrand" || ty == "nseq") && F.at(k).get("p").get("scale").str() == "project") return true;
+      if (keystoneInKey(F.at(k))) return true;
+    }
   }
+  fm::Value M = s.value().get("mfx");  // Keystone on the Master
+  for (size_t k = 0; k < M.size(); ++k) if (keystoneInKey(M.at(k))) return true;
   return false;
 }
 void putKey(song::Song& s, int root, const std::string& scale) {
@@ -315,7 +327,10 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     plugBases();
     dev::setPicTempo(s->bpm);  // Psy Bass and Fractal draw note lengths
     const fm::Value key = s->value().get("prKey");
+    const int keyWas = dev::picKeyRoot();
+    const std::string scaleWas = dev::picKeyScale();
     dev::setPicKey(key.isObj() && key.get("scale").str() != "none" && key.get("scale").str() != "chromatic" ? (int)key.get("root").num() : -1, std::string(key.get("scale").str()));
+    if (keyWas != dev::picKeyRoot() || scaleWas != dev::picKeyScale()) fDevices->invalidate();  // Keystone and the Sing Synth draw the song's key
     if (fm::Value k = s->value().get("prKey"); k.isObj()) fArr->pianoRoll()->setKey((int)k.get("root").num(), std::string(k.get("scale").str()));
     const int show = fArr->masterSelected() ? (int)s->tracks.size() : fArr->selTrack;
     if (show != fDevTrack) { fDevTrack = show; fDevices->setTrack(fDevTrack); }

@@ -17,6 +17,7 @@
 #include "core/ui/materials.h"
 #include "devices/pictures.h"
 #include "devices/song_link.h"
+#include "edits.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkFont.h"
 #include "include/core/SkPath.h"
@@ -2411,7 +2412,9 @@ void MixerPanel::openAddEffect(int track, SkPoint at) {
       const FxInfo* f = fxInfo(t);
       if (!f || (track < 0 && t == "sdly")) continue;  // the Master has no other tracks to be early or late against
       row->add<FxTile>(f, [this, track, f] {
-        song()->addFx(track, f->type, f->defaults);
+        // as the devices dock makes it: with its choices, its curve, steps or chord, else it would do nothing or the wrong thing
+        if (const dev::DeviceDef* d = dev::Catalog::get().fx(f->type)) song()->addFx(track, dev::newFx(*d, "fx" + fm::edits::newId()));
+        else song()->addFx(track, f->type, f->defaults);
         commit(true);
         if (window() && lastLayer) window()->closeLayer(lastLayer);
         lastLayer = nullptr;
