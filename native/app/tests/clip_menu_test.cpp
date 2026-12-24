@@ -847,7 +847,7 @@ void testWindows(Rig& R) {
     if (!made) continue;
     const Value inst = S->trackValue(1).get("inst");
     if (pads) check(inst.get("pads").size() == 16 && inst.get("pads").at(7).get("type").str() == "smp" && inst.get("pads").at(8).get("type").str() == "off", "8 pads hold a slice");
-    else check(inst.get("npz").size() == 8 && inst.get("npz").at(7).get("root").num() == 43, "8 slices on the keys from C3 up");
+    else check(inst.get("npz").size() == 8 && inst.get("npz").at(7).get("root").num() == 43, "8 slices on the keys from C1 up");
     check(S->clipNotes(S->tracks[1].clips[0].id).size() == 8, "and a clip that plays them in order");
     if (gEngine) {  // the slices in order sound like the recording
       files::Pcm got;

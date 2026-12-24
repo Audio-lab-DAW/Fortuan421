@@ -18,15 +18,15 @@ Mouth Kit uses the exact same General MIDI drum notes as Fortuan's [Drum kit](dr
 
 | Pad | Note (MIDI) | Active by default? | Suggested mouth sound |
 |---|---|---|---|
-| **Kick** | `C3` (`36`) | Yes (built-in examples) | `b`, `p`, or a low `"boom"` |
-| **Snare** | `D3` (`38`) | Yes (built-in examples) | `"pf"`, `"k"`, or `"psh"` |
-| **Closed hat** | `F♯3` (`42`) | Yes (built-in examples) | A short `"t"` or `"ts"` |
-| **Open hat** | `A♯3` (`46`) | Yes (built-in examples) | A long `"tsss"` |
-| **Clap** | `D♯3` (`39`) | Dimmed until taught (`≥ 3` hits) | A sharp `"ka"` or a click |
-| **Rim** | `C♯3` (`37`) | Dimmed until taught (`≥ 3` hits) | A tongue click |
-| **Tom** | `A3` (`45`) | Dimmed until taught (`≥ 3` hits) | A hummed `"dum"` |
+| **Kick** | `C1` (`36`) | Yes (built-in examples) | `b`, `p`, or a low `"boom"` |
+| **Snare** | `D1` (`38`) | Yes (built-in examples) | `"pf"`, `"k"`, or `"psh"` |
+| **Closed hat** | `F♯1` (`42`) | Yes (built-in examples) | A short `"t"` or `"ts"` |
+| **Open hat** | `A♯1` (`46`) | Yes (built-in examples) | A long `"tsss"` |
+| **Clap** | `D♯1` (`39`) | Dimmed until taught (`≥ 3` hits) | A sharp `"ka"` or a click |
+| **Rim** | `C♯1` (`37`) | Dimmed until taught (`≥ 3` hits) | A tongue click |
+| **Tom** | `A1` (`45`) | Dimmed until taught (`≥ 3` hits) | A hummed `"dum"` |
 
-*(Note: Fortuan labels MIDI note `36` as **`C3`** — the standard General MIDI Bass Drum note, shown as `C1` in some hardware manuals.)*
+*(Note: MIDI note `36`, the standard General MIDI Bass Drum note, is **`C1`** in Fortuan, as in Ableton Live. Some hardware manuals call it `C2`.)*
 
 ## The live pad display
 

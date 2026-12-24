@@ -7,7 +7,7 @@ Wavetable is Fortuan's **scanning wavetable synthesizer** for modern leads, evol
 (Source of every name, range, default, table, editor tool, and preset below: `WTN`, `WTH`/`WTF`, `wtFrame`, `wtTab`, `wtMips`, `wtPlay`, `WTP`, `WTL`, `wt0`, `WTPRE`, `PS_LEVELS`, `PRESETS.wtab`, `wtDev`, `PL2.wt_main`, `wtu*`, `pvParams`, `al-poly`, `niWtuInst`, and `PRZDEF.wtab` in `index.html`, plus `al::inst::Wavetable` in `native/instruments/wtab.cpp` and `native/instruments/wt_tables.h`. The recipes are starting points to tune by ear.)
 
 ## The idea in one minute
-1. **Pick a wavetable, then sweep `Position`.** A fresh Wavetable loads **`Init`** on **`Basic shapes`** at **`Position 20%`** (between triangle and saw). Drag the glowing dot **left and right** on the 3D waterfall display — or turn **`Position`** — to morph continuously from frame 1 to frame 8. Drag the same dot **up and down** to sweep **`Cutoff`** at the same time while hearing a live preview note (`C5`).
+1. **Pick a wavetable, then sweep `Position`.** A fresh Wavetable loads **`Init`** on **`Basic shapes`** at **`Position 20%`** (between triangle and saw). Drag the glowing dot **left and right** on the 3D waterfall display — or turn **`Position`** — to morph continuously from frame 1 to frame 8. Drag the same dot **up and down** to sweep **`Cutoff`** at the same time while hearing a live preview note (`C3`).
 2. **Animate the wave automatically.** Turn up **`Scan depth`** (and tune **`Scan rate`**) to make a sine LFO rock **Position** back and forth on every note for living pads, wobbles, and vowel leads. Or turn **`Env scan`** positive (`+`) or negative (`−`) with **`Env time`** so every note sweeps through the wavetable on attack and settles back to your base **Position** — ideal for snappy plucks, bells, sync sweeps, and risers.
 3. **Thicken and widen with unison, Sub, and Noise.** Raise **`Voices`** (`1` to `5`) and adjust **`Detune`** and **`Stereo`** to turn a single waveform into a wide supersaw or swirling Reese bass. Blend in **`Sub`** (a pure sine one octave down) for solid low-end weight and **`Noise`** for air or grit.
 4. **Sculpt with the Filter and Amp ADSR.** Choose **`Low-pass`**, **`High-pass`**, or **`Band-pass`**, tune **`Cutoff`** and **`Reso`**, and add **`Filter env`** so each note opens the filter brightly on attack before settling back over **`Decay`**. Set **`Sustain`** to `0%` for plucks and bells, or raise **`Attack`** and **`Release`** for lush pads.
@@ -36,7 +36,7 @@ Every built-in table holds 8 frames of 255 harmonics, rendered with 4-point cubi
 - **White/blue draggable dot (`drag: position ↔ · cutoff ↕`)**:
   - Drag **left / right** to move **`Position`** (`0%` to `100%`).
   - Drag **up / down** to move **`Cutoff`** (`60 Hz` to `18 kHz`, logarithmic).
-  - Clicking the display plays a live `C5` preview note so you immediately hear the timbre. While a note plays and modulation moves the scan head, a smaller cyan dot shows the live modulated position.
+  - Clicking the display plays a live `C3` preview note so you immediately hear the timbre. While a note plays and modulation moves the scan head, a smaller cyan dot shows the live modulated position.
 - **Live waveform (top-right)**: shows the exact morphed single-cycle waveform at the current scan position.
 - **`HARMONICS` bars (bottom-right)**: shows the strength of the first 28 harmonics at the current position.
 
@@ -87,7 +87,7 @@ Click **`Tables…`** next to the **`Table`** dropdown to open the floating **Wa
   - **Short single-cycle clips** (`≤ 6000` samples) become a 1-frame wavetable.
   - **Any longer audio recording** (a vocal note, synth chord, brass blast, or Foley hit) is automatically sliced into **16 pitch-tracked snapshots** evenly spaced along its length.
 - **`Copy current table`**: makes an editable copy of whichever built-in or custom wavetable the track is currently playing, so you can reshape a favourite built-in table freely.
-- **`Use on this device`**: loads the currently edited table onto this Wavetable track and plays a `C5` preview note.
+- **`Use on this device`**: loads the currently edited table onto this Wavetable track and plays a `C3` preview note.
 - **`Delete`**: deletes the custom table from the project (any Wavetable track using it automatically switches back to **`Basic shapes`**).
 - **Name box** (up to 28 characters) and **`Frame` slider** (`1/N` to `N/N`): rename your table and pick which frame to view and edit.
 - **Frame tools**:
@@ -97,7 +97,7 @@ Click **`Tables…`** next to the **`Table`** dropdown to open the floating **Wa
   - **`Normalize`**: scales the current frame to match the energy of the other frames so `Position` sweeps stay even in volume.
   - **`Flip`**: turns the current frame upside down (phase invert).
   - **`Reverse frames`**: flips the order of all frames from last to first.
-- **Wave drawing canvas (top)**: drag left-to-right to draw the single-cycle waveform of the current frame directly. Release the mouse to commit (with Undo support) and hear a `C5` preview.
+- **Wave drawing canvas (top)**: drag left-to-right to draw the single-cycle waveform of the current frame directly. Release the mouse to commit (with Undo support) and hear a `C3` preview.
 - **Harmonics canvas (bottom)**: drag across the **first 64 harmonic bars** to boost, shape, or zero out individual overtones directly.
 
 ## Built-in presets (48)

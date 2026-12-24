@@ -568,11 +568,6 @@ std::vector<int> chordOf(int p, int root, unsigned mask, int size) {
   return c;
 }
 
-std::string noteName(int p) {
-  static const char* NN[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-  return std::string(NN[((p % 12) + 12) % 12]) + std::to_string(p / 12);
-}
-
 // ---- chords
 
 const std::vector<ChordQ>& chordQualities() {

@@ -5,6 +5,7 @@
 
 #include "devices/duck.h"
 #include "devices/inst_pics_kit.h"
+#include "devices/live_kit.h"
 #include "devices/pic_field.h"
 
 namespace fn::dev {
@@ -355,6 +356,59 @@ void holePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   }
 }
 
+// The engine tells, 48 times a second: how loud each band is let through (dB, 24 of them), how far each has fallen (1 = still in
+// orbit), 48 the flash of a hit, 50 and 51 the loop in orbit (where it is, how loud), 52 the radiation, 55 how many hits so far.
+// A dot on every band's path is that band now; together they are the hit on its way in. The one below is all of them.
+bool holeTold(const std::vector<float>& r) {
+  if (r.size() < 56) return false;
+  for (size_t b = 0; b < HoleBox::kBands; ++b) if (r[b] > -70) return true;
+  return r[51] > -70 || r[52] > -70;
+}
+struct HoleKept { double hits = -1, since = 0; };  // when the last hit came
+void holeMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  const HoleBox H(a.d, a.s, z);
+  if (!a.heard->kept) a.heard->kept = std::make_shared<HoleKept>();
+  HoleKept& k = *std::static_pointer_cast<HoleKept>(a.heard->kept);
+  auto told = [&](size_t i, double d = -120) { return a.heard->rep(i, d); };
+  if (told(55, 0) != k.hits) { k.hits = told(55, 0); k.since = a.heard->now; }
+  const double until = H.next > 0 ? std::min(H.next, HoleBox::kMax) : HoleBox::kMax, since = std::min(a.heard->now - k.since, until);
+  double way[41];  // the way down as a table, 1..0
+  for (int i = 0; i <= 40; ++i) way[i] = H.shape(i / 40.);
+  auto when = [&](int b, double r) {  // seconds after the hit
+    if (H.m <= 0) return since;
+    if (r >= 1) return std::min(since, H.hold);
+    if (r <= 0) return std::min(std::max(since, H.hold + H.fall(b)), until);
+    int i = 0;
+    while (i < 39 && way[i + 1] > r) ++i;
+    return H.hold + H.fall(b) * (i + clampd((way[i] - r) / std::max(1e-9, way[i] - way[i + 1]), 0, 1)) / 40;
+  };
+  const int n = (int)clampd(std::lround(V{a.d, a.s}("grain", 24)), 1, HoleBox::kBands);  // it may work with fewer bands than are drawn
+  c->save();
+  c->clipRect(SkRect::MakeLTRB(H.L, H.T - 3, H.R, H.B + 3));
+  double loudest = -120, all = 0, mid = 0;
+  for (int i = 0; i < n; ++i) {
+    const int b = n > 1 ? (int)std::lround((double)i * (HoleBox::kBands - 1) / (n - 1)) : 0;
+    const double r = clampd(told((size_t)(24 + i), 1), 0, 1), t = when(b, r), g = H.kept(H.m > 0 ? r : 1) * H.dark(b, r), db = told((size_t)i);
+    loudest = std::max(loudest, db);
+    all += g * g / n;
+    mid += t / n;
+    if (const float lit = (float)clampd((db + 60) / 50, 0, 1); lit > 0)
+      c->drawCircle(H.at(t), H.y(H.fc[b] * std::exp2(H.bent(b, r) / 12)), 1 + 1.6f * lit, fill(white(.35f + .65f * lit)));
+  }
+  if (H.m > 0) {
+    const SkPoint h = H.hole();
+    const float r = H.hr();
+    if (const float f = (float)told(48, 0) * (Heard::calm ? .35f : 1); f > .03f) c->drawCircle(h.x(), h.y(), r + 1.5f, stroke(white(std::min(1.f, f)), 2.5f));
+    if (const float f = (float)clampd((told(52) + 60) / 50, 0, 1); f > 0) c->drawCircle(h.x(), h.y(), r + 4, stroke(withAlpha(kAmber, .3f + .7f * f), 1 + 2 * f));
+    if (const float f = (float)clampd((told(51) + 60) / 50, 0, 1); f > 0) {
+      const double turn = told(50, 0) * 2 * 3.14159265358979;
+      c->drawCircle(h.x() + r * 1.55f * (float)std::cos(turn), h.y() + r * 1.55f * .32f * (float)std::sin(turn), 2 + 2 * f, fill(kTone));
+    }
+  }
+  c->restore();
+  if (loudest > -60) liveSpot(c, H.at(mid), H.ly(0), H.ly(20 * std::log10(std::max(1e-6, std::sqrt(all)))));
+}
+
 void holeHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   const HoleBox H(d, s, z);
   V v{d, s};
@@ -440,6 +494,8 @@ void duckAndHolePics(std::map<std::string, InstPic>& o) {
   o["duck"] = duck;
   InstPic hole{300, holePaint, holeHandles};
   hole.tap = holeTap;
+  hole.told = holeTold;
+  hole.move = holeMove;
   o["bhole"] = hole;
 }
 }  // namespace fn::dev

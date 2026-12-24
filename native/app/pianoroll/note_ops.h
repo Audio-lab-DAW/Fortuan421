@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "core/note_name.h"
 #include "song/song.h"
 
 namespace fn::pr {
@@ -104,7 +105,7 @@ const std::vector<Scale>& scales();
 bool inScale(int pitch, int root, unsigned mask);
 int snapToScale(int pitch, int root, unsigned mask);  // nearest pitch in the scale (down on a tie)
 std::vector<int> chordOf(int pitch, int root, unsigned mask, int size);  // stacked thirds of the scale (size 3 or 4)
-std::string noteName(int pitch);
+using fn::noteName;  // "C3" = 60 (core/note_name.h)
 
 // ---- the chord lane and Chord Match
 using LaneChord = song::Song::LaneChord;
@@ -123,6 +124,6 @@ struct ChordSet { const char* name; std::vector<std::pair<int, const char*>> ch;
 const std::vector<ChordSet>& chordSets();
 // the easy melody notes over a chord (the page's cmbEasy 'Melody' fit): chord tones plus key notes a whole step above
 // one, never a tritone from the root; returned as pitch classes, ascending from the chord's root
-std::vector<int> easyNotes(int root, const std::string& q, int keyRoot, unsigned keyMask);  // "C4" (middle C = 60 = C3 in the page's naming: C-2..G8)
+std::vector<int> easyNotes(int root, const std::string& q, int keyRoot, unsigned keyMask);
 
 }  // namespace fn::pr
