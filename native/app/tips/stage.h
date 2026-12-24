@@ -30,11 +30,13 @@ class Act {
   Act& click(At p, int clicks = 1) { return to(std::move(p)).down(clicks).up(); }
   Act& drag(At p, double secs = 1.3, int button = 0) { return down(1, button).to(std::move(p), secs).wait(0.25).up(); }
   Act& key(Key k, uint32_t mods, Do run);  // a key: it lights up, and `run` does what its command does
+  Act& keep(Key k, uint32_t mods = 0, Do run = {});  // a key that stays down until let()
+  Act& let(Do run = {});
   Act& wait(double secs);
   Act& run(Do f);
 
   struct Step {
-    enum Kind { To, Mods, Down, Up, Press, Wait, Run } kind;
+    enum Kind { To, Mods, Down, Up, Press, Keep, Let, Wait, Run } kind;
     At at;
     Do run;
     double secs = 0;
@@ -74,7 +76,8 @@ class Stage : public ui::View {
   void show(const Tip* t);          // from its beginning; again and again until another one comes
   const Tip* tip() const { return fTip; }
   uint32_t held() const { return fMods; }        // the keys lit now
-  Key pressed() const { return fKeyNow; }
+  bool pressed(Key k) const { return k != Key::Unknown && (k == fKeyNow || k == fKept); }
+  bool anyKey() const { return fKeyNow != Key::Unknown || fKept != Key::Unknown; }
   bool pressing() const { return fDown; }
   std::function<void()> onKeys;     // one of the three changed
   Screen* screen() const { return fScr; }
@@ -103,7 +106,8 @@ class Stage : public ui::View {
   double fStepAt = -1, fDownAt = -1, fUpAt = -10, fKeyAt = -10;
   SkPoint fHand{0, 0}, fFrom{0, 0}, fGoal{0, 0};
   uint32_t fMods = 0;
-  Key fKeyNow = Key::Unknown;
+  Key fKeyNow = Key::Unknown, fKept = Key::Unknown;  // fKept: down until let()
+  uint32_t fKeptMods = 0;
   int fButton = 0;
   bool fDown = false, fProved = false, fFresh = false;
   int fRounds = 0;

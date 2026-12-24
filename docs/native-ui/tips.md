@@ -30,6 +30,7 @@ One entry in the table of `native/app/tips/tips.cpp`:
   from where the hand is; `button`, `volume`, `strip` are the headers' and the Mixer's controls.
 - The app's command registry isn't on the stage: a key step runs what its command does. Give the command's id as the last field, then the
   key line shows the key the user has set for it.
+- A key that stays down while the mouse works: `keep(key, mods, what it does)` ... `let(what letting go does)`.
 - The hand can only show what is in the picture. Choose a small size (`kSmall`) for something small, and keep the result inside it.
 
 Test: `build/fortuan_native_tips_test --out DIR [--only ID] [--film ID]` plays every tip twice from the start, asks its proof, writes

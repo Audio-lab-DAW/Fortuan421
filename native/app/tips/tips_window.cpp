@@ -61,10 +61,10 @@ class KeyRow : public ui::View {
       at += W + 6;
     };
     // a command's own key, as it is set now, in place of the usual one
-    if (!fOwn.empty()) { cap(fOwn, fS->pressed() != Key::Unknown); return; }
+    if (!fOwn.empty()) { cap(fOwn, fS->anyKey()); return; }
     for (const Cap& k : fTip->caps) {
       if (k.mod) cap(modName(k.mod), fS->held() & k.mod);
-      else if (k.key != Key::Unknown) cap(frame::Registry::shortcutText(k.key, 0), fS->pressed() == k.key);
+      else if (k.key != Key::Unknown) cap(frame::Registry::shortcutText(k.key, 0), fS->pressed(k.key));
       else if (k.word) {
         if (at > 0) { text("+", w, x.th.mut, at + 1); at += 14; }
         text(k.word, w, fS->pressing() ? x.th.ink : x.th.lab, at);

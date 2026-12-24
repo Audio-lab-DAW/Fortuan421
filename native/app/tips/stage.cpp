@@ -29,6 +29,8 @@ Act& Act::hold(uint32_t mods) { steps.push_back({Step::Mods, {}, {}, 0.35, mods}
 Act& Act::down(int clicks, int button) { steps.push_back({Step::Down, {}, {}, 0.18, 0, Key::Unknown, clicks, button}); return *this; }
 Act& Act::up() { steps.push_back({Step::Up, {}, {}, 0.3}); return *this; }
 Act& Act::key(Key k, uint32_t mods, Do run) { steps.push_back({Step::Press, {}, std::move(run), 0.6, mods, k}); return *this; }
+Act& Act::keep(Key k, uint32_t mods, Do run) { steps.push_back({Step::Keep, {}, std::move(run), 0.4, mods, k}); return *this; }
+Act& Act::let(Do run) { steps.push_back({Step::Let, {}, std::move(run), 0.35}); return *this; }
 Act& Act::wait(double secs) { steps.push_back({Step::Wait, {}, {}, secs}); return *this; }
 Act& Act::run(Do f) { steps.push_back({Step::Run, {}, std::move(f)}); return *this; }
 
@@ -105,12 +107,16 @@ void Stage::show(const Tip* t) {
 // The song, the view and every tool as the tip wants to find them
 void Stage::reset() {
   if (fDown) send(PointerEvent::Up);
+  fKeyNow = fKept = Key::Unknown;
+  fKeptMods = 0;
   setMods(0);
-  fKeyNow = Key::Unknown;
   song::Song* S = fScr->song();
   if (fScr->pianoRoll()->isOpen()) fScr->pianoRoll()->close();
   if (!fScr->mixer()->hidden()) fScr->toggleMixer();
   while (S && S->history().undoSteps().size() > demoSteps()) fScr->undo();
+  fScr->zoomKey = false;
+  fScr->chop = {};
+  fScr->chopN = 0;
   fScr->setTool(Screen::Tool::Pointer);
   fScr->select({}, false);
   fScr->setRange({});
@@ -184,7 +190,13 @@ void Stage::advance(double now) {
       case Act::Step::Up: if (first) { fUpAt = now; send(PointerEvent::Up); } break;
       case Act::Step::Press:
         if (first) { fKeyNow = s.k; fKeyAt = now; setMods(s.mods); if (s.run) s.run(*fScr); if (onKeys) onKeys(); }
-        if (in >= s.secs) { fKeyNow = Key::Unknown; setMods(0); if (onKeys) onKeys(); }
+        if (in >= s.secs) { fKeyNow = Key::Unknown; setMods(fKeptMods); if (onKeys) onKeys(); }
+        break;
+      case Act::Step::Keep:
+        if (first) { fKept = s.k; fKeptMods = s.mods; fKeyAt = now; setMods(s.mods); if (s.run) s.run(*fScr); if (onKeys) onKeys(); }
+        break;
+      case Act::Step::Let:
+        if (first) { if (s.run) s.run(*fScr); fKept = Key::Unknown; fKeptMods = 0; setMods(0); if (onKeys) onKeys(); }
         break;
       case Act::Step::Run: if (first) s.run(*fScr); break;
       case Act::Step::Wait: break;
