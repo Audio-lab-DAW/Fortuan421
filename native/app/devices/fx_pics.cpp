@@ -17,11 +17,11 @@
 
 namespace fn::dev {
 using namespace pic;
+using namespace pic::fxc;
 
 namespace {
 
 // ================================================================================================= Compressor
-constexpr SkColor kAmber = 0xffffb454, kSoft = 0xff8fb4ff;
 
 struct CompBox {
   float L, T, S;      // the square of the level curve: left, top, side
@@ -130,7 +130,6 @@ void compHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
 }
 
 // ================================================================================================= Echo, Timeless delay
-constexpr SkColor kTone = 0xff3ecf8e;
 
 struct EchoBox {
   float L, R, T, B;      // the repeats
@@ -389,7 +388,6 @@ struct SatBox {
   float left(int i) const { return i == 0 ? L : x(i == 1 ? x1 : x2); }
   float right(int i) const { return i == 2 ? R : x(i == 0 ? x1 : x2); }
 };
-constexpr SkColor kBand[3] = {0xffff7b6b, 0xfff5c84c, 0xff4cc9f0};
 
 void satPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   V v{a.d, a.s};
