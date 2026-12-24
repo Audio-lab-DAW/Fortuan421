@@ -92,7 +92,7 @@ class DevicesDock : public ui::View {
   void clearDrawers();  // the app's shutdown: pages go before the features they point into (Sample library)
   // stage 9b: the shown track's levels from the engine's meters (every frame is fine: unchanged values cost nothing);
   // analysis devices draw them
-  void setLive(float l, float r, float corr, const std::vector<int8_t>* scope = nullptr);
+  void setLive(float l, float r);
   bool wantsLive() const;
   void showDevice(const std::string& id);  // scrolls the chain until this device is in the middle ("" = its start)
   bool wantsNotes() const;  // an instrument's picture is on the screen that moves while it plays
@@ -359,6 +359,8 @@ class DevicesDock : public ui::View {
   fm::Value trackValue() const { return fTracks.at((size_t)cur()); }
   DeviceHost fHost;
   fm::Value fTracks;
+  struct Starts { fm::Value clips; std::string src, only; std::vector<double> at; };
+  std::map<std::string, Starts> fStarts;  // a Volume Shaper's id: where the notes start its curve, read again when they change
   int fTrack = -1;
   ui::Button* fTrackBtn = nullptr;
   ui::Label* fInfo = nullptr;

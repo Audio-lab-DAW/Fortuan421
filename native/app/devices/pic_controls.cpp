@@ -72,10 +72,6 @@ std::vector<Anchor> anchorsOf(const DeviceDef& d, const DeviceState& s, SkSize s
     return a;
   }
   if (t == "fshift") return {{"shift", at(0.4f, 0.75f)}, {"fb", at(0.1f, 0.05f)}, {"mix", at(0.95f, 0.05f)}};
-  if (t == "arp") return {{"oct", at(0.05f, 0.9f)}, {"gate", at(0.35f, 0.75f)}, {"swing", at(0.9f, 0.6f)}};
-  if (t == "spec") return {{"top", at(0.05f, 0.85f)}, {"floor", at(0.05f, 0.2f)}, {"slope", at(0.6f, 0.6f)}, {"decay", at(0.8f, 0.25f)}};
-  if (t == "loud") return {{"target", at(0.3f, 0.3f + 0.5f * n("target"))}, {"tpmax", at(0.4f, 0.85f)}};
-  if (t == "tuner") return {{"ref", at(0.5f, 0.3f)}};
   for (auto* k : {"saw", "square", "pad", "strings", "pluck", "keys", "sub", "bass", "reese"}) {
     if (t != k) continue;  // the wave on top, the envelope under it
     const float A = n("a"), D = n("d"), S = d.param("s") ? v("s") : 0.6f, R = n("r"), tot = A + D + 0.5f + R, e = 0.34f;
@@ -212,7 +208,7 @@ void PicControls::read(Chip& c) {
   } else if (c.what == "key") {
     const DeviceState& s = fP->state();
     c.value = s.keySrc.empty() ? "Off" : fP->fHost->sidechainName(s);
-    c.lit = !s.keySrc.empty();
+    c.lit = fP->keyed();
   } else if (c.what == "page") {
     c.value = std::to_string(fPage + 1) + " / " + std::to_string(fPages);
   } else if (c.what.rfind("c:", 0) == 0) {
@@ -229,6 +225,7 @@ void PicControls::read(Chip& c) {
     } else {
       c.value = v;
       for (auto& [o, l] : ch->opts) if (o == v) c.value = l;
+      if (const std::string says = fP->choiceSays(ch); !says.empty()) c.value = says;
     }
   }
 }
@@ -483,6 +480,7 @@ void PicControls::run(Chip& c, SkPoint win) {
   };
   if (ch->check) { set(c.lit ? "0" : "1"); return; }
   if (p->castChoice(ch->k)) { p->castMenu(ch, win); return; }
+  if (p->ownList(ch->k)) { p->choiceMenu(ch, win); return; }
   std::vector<ui::MenuItem> items;
   for (auto& [v, l] : ch->opts) {
     ui::MenuItem m{l, [set, v = v] { set(v); }};

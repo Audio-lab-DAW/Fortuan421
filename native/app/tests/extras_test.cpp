@@ -295,7 +295,81 @@ void testKeystone(const std::string& out) {
   if (A->mixer()->lastLayer) find(A->mixer()->lastLayer);
   check(tile != nullptr, "the Mixer's add list has the LFO Shaper");
   if (tile) click({tile->winRect().centerX(), tile->winRect().centerY()});
-  check(a.param(1, 0, "pts").size() == 3, "an LFO Shaper added in the Mixer starts with its curve, as one added in the dock");
+  check(a.param(1, 0, "pts").size() == 17, "an LFO Shaper added in the Mixer starts with its curve, as one added in the dock");
+}
+
+// Volume Shaper in the real app: its Start, the note it starts from and its bands are clicked, reach the scene, and the mark
+// of the song's place runs over the curve without drawing the picture again
+void testVolumeShaper(const std::string& out) {
+  fs::remove_all(out + "/state");
+  fs::create_directories(out + "/state");
+  seed(R"({"bpm":120,"master":0,"tracks":[{"id":"ta","name":"Bass","kind":"inst","color":"#7a8bff","vol":0.8,"pan":0,"inst":{"preset":"saw"},"sends":{},"lanes":[],"clips":[],"fx":[{"id":"vs","type":"ftvs","on":true,"p":{"cyc":"1/4","pts":[{"x":0,"y":0,"c":-0.35},{"x":0.5,"y":1,"c":0},{"x":1,"y":1,"c":0}]}}]},
+       {"id":"tk","name":"Kick 909","kind":"inst","color":"#5fd08a","vol":0.8,"pan":0,"inst":{"preset":"kick"},"sends":{},"lanes":[],"fx":[],"clips":[{"id":"c1","start":0,"len":4,"off":0,"notes":[{"id":"n1","p":36,"s":0,"l":0.5,"v":0.8},{"id":"n2","p":48,"s":1.5,"l":0.5,"v":0.8},{"id":"n3","p":36,"s":3,"l":0.5,"v":0.8}]}]},
+       {"id":"td","name":"Pad","kind":"inst","color":"#d08a5f","vol":0.8,"pan":0,"inst":{"preset":"saw"},"sends":{},"lanes":[],"fx":[],"clips":[{"id":"c2","start":0,"len":4,"off":0,"notes":[{"id":"n4","p":60,"s":2,"l":1,"v":0.8}]}]}]})",
+       out + "/volshape.421");
+  App a(out, out + "/volshape.421", 1500);
+  a.app->arrangement()->selectTrack(0);
+  a.settle();
+  auto sent = [&](const char* k) { return fm::scene::build(a.song()->value()).get("nodes").at(0).get("fx").at(0).get("p").get(k); };
+  auto beats = [&] { std::string o; const Value t = sent("tb"); for (size_t i = 0; i < t.size(); ++i) { char b[24]; std::snprintf(b, sizeof b, "%g;", t.at(i).num()); o += b; } return o; };
+  auto panel = [&] { return a.dock()->chain()->panel("vs"); };
+  auto strip = [&](const std::string& what) {  // a click on "Start: Notes"
+    ui::View* at = nullptr;
+    SkPoint p{0, 0};
+    std::function<void(ui::View*)> go = [&](ui::View* v) {
+      if (v->describe() == "choice " + what.substr(0, what.find(':')))
+        for (float x = 2; x < v->bounds().width(); x += 3) if (v->hintAt({x, v->bounds().height() - 8}) == what) { at = v; p = {x + 4, v->bounds().height() - 8}; break; }
+      for (auto& k : v->children()) go(k.get());
+    };
+    go(panel());
+    if (!at) { std::printf("     no %s\n", what.c_str()); return false; }
+    const SkRect w = at->winRect();
+    a.click({w.left() + p.x() * w.width() / at->bounds().width(), w.top() + p.y() * w.height() / at->bounds().height()});
+    return true;
+  };
+  auto button = [&](const std::string& text) {  // the button that says this
+    ui::View* at = nullptr;
+    std::function<void(ui::View*)> go = [&](ui::View* v) { if (!v->hidden() && v->describe() == text) at = v; for (auto& k : v->children()) go(k.get()); };
+    go(panel());
+    if (!at) { std::printf("     no button %s\n", text.c_str()); return false; }
+    a.click({at->winRect().centerX(), at->winRect().centerY()});
+    return true;
+  };
+  a.png("fx-volshape.png");
+  check(!a.param(0, 0, "trig").isStr() && beats().empty(), "Volume Shaper: opening an older song changes nothing in it");
+  const size_t steps = a.song()->history().undoSteps().size();
+  bool ok = strip("Start: Notes");
+  check(ok && a.param(0, 0, "trig").str() == "note" && a.param(0, 0, "src").str() == "tk" && beats() == "0;1.5;3;", "Volume Shaper: Start on Notes takes the kick by itself, and the engine gets its beats: " + beats());
+  check(a.song()->history().undoSteps().size() == steps + 1, "Volume Shaper: that is one step to undo");
+  a.png("fx-volshape-notes.png");
+  ok = button("Note: Every note") && a.pick("C4");
+  check(ok && a.param(0, 0, "nf").str() == "48" && beats() == "1.5;", "Volume Shaper: it can start from one note only: " + beats());
+  ok = button("Sidechain: Kick 909") && a.pick("Pad");
+  check(ok && a.param(0, 0, "src").str() == "td" && a.param(0, 0, "nf").str().empty() && beats() == "2;", "Volume Shaper: another track from its list, with all of its notes: " + beats());
+  {
+    a.song()->undo();
+    a.app->arrangement()->edited(true);
+    a.settle(0.4);
+    check(a.param(0, 0, "src").str() == "tk" && beats() == "1.5;", "Volume Shaper: undo brings the track back: " + beats());
+  }
+  check(strip("Start: Hits") && a.param(0, 0, "sc").get("src").str() == "tk", "Volume Shaper: Start on Hits listens to that track");
+  a.png("fx-volshape-hits.png");
+  check(strip("Start: Bar lines") && a.param(0, 0, "src0").str() == "tk" && !a.param(0, 0, "sc").isObj(), "Volume Shaper: back on the bar lines it stops listening and keeps the track in mind");
+  check(strip("Bands: 3") && a.param(0, 0, "bnd").str() == "3", "Volume Shaper: three bands");
+  auto* P = panel()->picture();
+  const SkRect w = P->winRect();
+  const float kx = w.width() / P->bounds().width(), ky = w.height() / P->bounds().height();
+  a.click({w.left() + (10 + (P->bounds().width() - 20) * .55f) * kx, w.top() + (P->bounds().height() - 18) * ky});
+  check(a.param(0, 0, "bs").str() == "110", "Volume Shaper: a click on Mid under the curve lets it follow too: " + std::string(a.param(0, 0, "bs").str()));
+  a.png("fx-volshape-bands.png");
+  // the song's place: a mark over the still picture
+  const int still0 = P->stillPaints();
+  a.app->arrangement()->locate(.25);
+  a.settle(.2);
+  const int still1 = P->stillPaints(), moved = P->movePaints;
+  for (int i = 1; i <= 10; ++i) { a.app->arrangement()->locate(.25 + i * .05); a.settle(.1); }
+  check(P->place() > .7 && P->place() < .8 && P->movePaints >= moved + 8 && P->stillPaints() == still1 && still1 <= still0 + 2, "Volume Shaper: the song's place moves over the curve, the picture under it is drawn once: " + std::to_string(P->place()) + ", " + std::to_string(P->movePaints - moved) + " marks, " + std::to_string(P->stillPaints() - still0) + " pictures");
+  a.png("fx-volshape-place.png");
 }
 
 // the LFO Shaper's curve is drawn on its picture and goes to the song (p.pts, what the engine plays)
@@ -1720,6 +1794,7 @@ int main(int argc, char** argv) {
     testFxSteps(out);
     testChordKeys(out);
     testKeystone(out);
+    testVolumeShaper(out);
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;
   }
@@ -2782,6 +2857,7 @@ int main(int argc, char** argv) {
   if (gEngine <= 0) testFxSteps(out);
   if (gEngine <= 0) testChordKeys(out);
   if (gEngine <= 0) testKeystone(out);
+  if (gEngine <= 0) testVolumeShaper(out);
   // ---- an own preset of a Sampler keeps its sample, for every song
   if (gEngine <= 0) {
     fs::remove_all(out + "/state");

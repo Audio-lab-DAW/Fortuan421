@@ -70,6 +70,20 @@ DevicesDock::DevicesDock() {
   fHost.noteTracks = [this](const std::string& current, bool own, std::function<void(std::string)> pick) {
     return noteTrackItems(fTracks, own ? std::string() : trackId(), current, std::move(pick));
   };
+  fHost.triggerTrack = [this](const DeviceState& s, bool notes) { return triggerFor(fTracks, trackId(), s.keySrc, notes); };
+  fHost.trackNotes = [this](const std::string& id) { return notesOf(fTracks, id); };
+  fHost.starts = [this](const DeviceState& s) -> const std::vector<double>& {
+    Starts& k = fStarts[s.id];
+    fm::Value t;
+    for (size_t i = 0; i < fTracks.size() && !s.keySrc.empty(); ++i) if (fTracks.at(i).get("id").str() == s.keySrc) t = fTracks.at(i);
+    const auto nf = s.s.find("nf");
+    const std::string only = nf == s.s.end() ? std::string() : nf->second;
+    if (!k.clips.sameNode(t.get("clips")) || k.only != only || k.src != s.keySrc) {
+      k = {t.get("clips"), s.keySrc, only, {}};
+      if (t.isObj()) k.at = fm::scene::noteStarts(t, only.empty() ? -1 : std::atoi(only.c_str()));
+    }
+    return k.at;
+  };
   fHost.modulators = [this](const std::string& id) {
     if (onMaster()) { if (window()) window()->notify("Modulators work on tracks, not on the Master."); return; }
     if (modulators) modulators(id);
@@ -1871,7 +1885,7 @@ void DevicesDock::showDevice(const std::string& id) {
   fChain->reveal(id);
 }
 
-void DevicesDock::setLive(float l, float r, float corr, const std::vector<int8_t>* scope) {
+void DevicesDock::setLive(float l, float r) {
   if (hidden()) return;
   if (l == fLastL && r == fLastR) return;  // nothing new (stopped, or the same meter frame again)
   fLastL = l;
@@ -1879,7 +1893,7 @@ void DevicesDock::setLive(float l, float r, float corr, const std::vector<int8_t
   ++liveSets;
   fStrip->setLevel(l, r);  // task WLP: the track strip's meter (the window's one meter pass)
   if (!wantsLive()) return;
-  for (DevicePanel* p : fChain->panels()) if (p->wantsLive()) p->setLive(l, r, corr, scope);
+  for (DevicePanel* p : fChain->panels()) if (p->wantsLive()) p->setLive(l, r);
 }
 
 // ---- devices in their own windows (pinned). The song keeps the list (song/song.h viewValue "pins"), not the undo history
@@ -1946,6 +1960,7 @@ DeviceHost* DevicesDock::floatHost(const std::string& tid) {
   h->remove = within(tid, fHost.remove);
   h->sidechainMenu = within(tid, fHost.sidechainMenu);
   h->noteTracks = within(tid, fHost.noteTracks);
+  h->triggerTrack = within(tid, fHost.triggerTrack);
   h->touch = within(tid, fHost.touch);
   h->trainAsk = within(tid, fHost.trainAsk);
   h->useModel = within(tid, fHost.useModel);

@@ -348,6 +348,8 @@ class AppCore {
   void feedDucks();
   std::vector<song::Engine::DeviceReport> fReports;
   void feedEqs();
+  void feedMeasures();
+  std::vector<song::DeviceMeasure> fMeasures;
   std::vector<song::EqSpectrum> fEqGot;
   double fEqAsked = -1;
   void wireTraining();                      // core/app_train.cpp

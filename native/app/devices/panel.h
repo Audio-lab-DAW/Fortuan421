@@ -19,6 +19,7 @@
 #include "devices/inst_pics.h"
 #include "devices/pictures.h"
 #include "devices/train.h"
+#include "song/measure.h"
 #include "value.h"
 
 namespace fn::dev {
@@ -90,6 +91,11 @@ struct DeviceHost {
   std::function<std::vector<ui::MenuItem>(const DeviceState&, std::function<void(std::string trackId)> pick)> sidechainMenu;
   // a choice that names the track whose notes a device follows (trackChoice): the tracks that play notes; own = its own track too
   std::function<std::vector<ui::MenuItem>(const std::string& current, bool own, std::function<void(std::string trackId)> pick)> noteTracks;
+  // the Volume Shaper (vol_shape.h): the track its curve should start from, by its notes or by its hits: the one it has if
+  // that works, else a likely one ("" = none); the notes a track plays, with their names; where in the song they start
+  std::function<std::string(const DeviceState&, bool notes)> triggerTrack;
+  std::function<std::vector<std::pair<int, std::string>>(const std::string& trackId)> trackNotes;
+  std::function<const std::vector<double>&(const DeviceState&)> starts;
   // the user's own presets of this kind of device
   std::function<std::vector<std::string>(const DeviceState&)> ownNames;
   std::function<void(const std::string& id, const std::string& name)> ownApply;
@@ -152,6 +158,7 @@ class PictureView : public ui::View {
   void setDuck(int count, float key, float gain);  // a report of the Ducker
   // a report of the live spectrum (the EQ's picture then moves until it has fallen away)
   void setSpectrum(const std::vector<float>& post, const std::vector<float>& pre, const std::vector<float>& moves);
+  void measured();  // a measuring device: its gauge has something new (gauge.h)
   bool tick(double now) override;
   int addBand(double hz, double db, std::string type = "", double q = 0);  // its number, -1 = there are 12 already
   SkPoint pressAt{0, 0};  // the last press, where a menu opens
@@ -175,7 +182,6 @@ class PictureView : public ui::View {
   std::string describe() const override { return "picture " + fD.type; }
   TouchPair pair() const { return fPair; }
   std::function<const VoiceLive*()> voice;
-  const LiveLevels* live = nullptr;  // analysis devices: the track's live levels (owned by the panel)
   // instruments that move while they play: the notes since the last call (level: how loud the track is now)
   bool moves() const { return fInst && fInst->move; }
   void heard(const std::vector<NoteIn>& in, float level, bool stopped, const std::vector<float>* report);
@@ -183,6 +189,9 @@ class PictureView : public ui::View {
   bool moving() const { return fMove.on; }
   bool moveTick(double now);  // the instruments' part of tick()
   void invalidate() { fStill.stale = true; View::invalidate(); }  // the still picture too
+  std::string from;                        // the name of the track the device listens to, for the picture's words
+  void setClock(const PicClock& at);       // the song moved: only the strip its mark leaves and the one it reaches are drawn
+  double place() const { return fPlace; }  // -1 = no mark
   int movePaints = 0;                      // tests: how often each was drawn
   int stillPaints() const { return fPaints + fStill.paints; }
 
@@ -201,6 +210,8 @@ class PictureView : public ui::View {
   double fEqDrawn = -1, fSlope = 0;
   bool fBoxing = false, fMoved = false;
   bool stepPointer(const PointerEvent& e, SkPoint p);
+  bool gaugeTick(double now);
+  uint64_t fSeen = 0;  // the gauge's reading that is drawn
   void moveHeld(SkPoint p, float k);
   bool fPart = false;  // the held point changed a part of the instrument
   bool handlePointer(const PointerEvent& e, SkPoint p);
@@ -211,6 +222,7 @@ class PictureView : public ui::View {
   Moving fMove;
   StillCopy fStill;
   int fPaints = 0;
+  double fPlace = -1;
   PicUi fUi;
   std::string fHot;   // the grab point under the mouse
   PicHandle fHeld;    // the one in the hand, as it was at the press
@@ -361,10 +373,10 @@ class DevicePanel : public ui::View {
   // other families ignore it. Redraws the picture at most 30 times a second.
   void texts() { for (auto& d : fDials) d.second->refresh(); }  // the read-outs again
   bool wantsLive() const { return fD.family == Family::Analysis; }
-  void setLive(float l, float r, float corr, const std::vector<int8_t>* scope);
+  void setLive(float l, float r);
   bool wantsNotes() const { return fPic && (fPic->moves() || fGrid) && !fFolded && !fPic->hidden(); }
   void heard(const std::vector<NoteIn>& in, float level, bool stopped, const std::vector<float>* report = nullptr);
-  const LiveLevels& live() const { return fLive; }
+  song::MeasureAsk wantsMeasure() const;  // what the picture of a measuring device needs now; id empty: nothing
   // the Pro EQ's live spectrum: what to ask 421Thalamus for ("" = nothing, "post", "prepost")
   std::string wantsSpectrum() const;
   ui::MeterView* meter() const { return fMeter; }
@@ -411,6 +423,11 @@ class DevicePanel : public ui::View {
   // Matter, Filament and Lattice. Its list is the song's tracks (DeviceHost::noteTracks), its value a track's id
   static bool trackChoice(const std::string& k) { return k == "srcT" || k == "ksrcT" || k == "ptrk"; }
   std::string tableId(const std::string& n) const;     // and what it is set to for table n
+  // a choice whose list or whose words come from the song or from the other settings: a track, the notes of the Volume
+  // Shaper's track, the bands it has. Its words now ("" = the plain ones), and whether its list is one of these
+  std::string choiceSays(const ChoiceDef* ch) const;
+  bool ownList(const std::string& k) const { return trackChoice(k) || (fD.type == "ftvs" && !fD.inst && (k == "nf" || k == "bs")); }
+  void volShaped(const std::string& key);              // the Volume Shaper: what a new Start, Bands or Follow brings with it
   // Ballistic's Source: a table or one of the song's casts
   bool castChoice(const std::string& k) const { return fD.inst && fD.type == "venom" && (k == "acn" || k == "bcn"); }
   std::string castName(const std::string& k) const;    // "" = it plays its table
@@ -434,6 +451,8 @@ class DevicePanel : public ui::View {
   MicLevel* fMicLevel = nullptr;
   ui::Label* fMicLine = nullptr;
   void sync();
+  // the device listens to the track it names (a Volume Shaper on the song's bar lines only remembers it)
+  bool keyed() const;
   void emit(const std::string& k);
   std::string presetFolder(int i) const;
   void ownRename(const std::string& name);
@@ -476,8 +495,6 @@ class DevicePanel : public ui::View {
   GainFader* fGain = nullptr;
   PictureView* fPic = nullptr;
   ui::MeterView *fMeter = nullptr, *fRed = nullptr;
-  LiveLevels fLive;
-  double fLiveT = -1;
   std::vector<View*> fPages;
   std::vector<ui::Button*> fTabBtns;
   std::vector<std::pair<std::string, ui::Dial*>> fDials;

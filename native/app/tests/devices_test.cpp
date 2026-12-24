@@ -22,6 +22,7 @@
 #include "devices/browser.h"
 #include "devices/design.h"
 #include "devices/emblems.h"
+#include "devices/gauge.h"
 #include "devices/heard.h"
 #include "devices/inst_pics.h"
 #include "devices/dock.h"
@@ -31,6 +32,7 @@
 #include "devices/catalog.h"
 #include "devices/panel.h"
 #include "devices/track_pick.h"
+#include "devices/vol_shape.h"
 #include "scene.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
@@ -820,7 +822,7 @@ int main(int argc, char** argv) {
     {  // the LFO Shaper's curve: a new device has one, a preset brings its own, the song keeps it, and a song without one stays so
       const DeviceDef* sh = Catalog::get().fx("shaper");
       const fm::Value made = sh ? newFx(*sh, "s1") : fm::Value();
-      check(made.get("p").get("pts").size() == 3, "LFO Shaper: a new one has a curve the engine can play");
+      check(made.get("p").get("pts").size() == 17 && made.get("p").get("rsync").str() == "1 bar", "LFO Shaper: a new one has a curve the engine can play");
       const Preset* gate = nullptr;
       if (sh) for (auto& q : sh->presets) if (q.id == "g4") gate = &q;
       const fm::Value preset = gate ? newDevice(*sh, "s2", *gate) : fm::Value();
@@ -875,7 +877,7 @@ int main(int argc, char** argv) {
       // Multi Shaper: four curves, the picture edits the chosen one
       const DeviceDef* ms = Catalog::get().fx("ftms");
       const fm::Value ms0 = ms ? newFx(*ms, "m1") : fm::Value();
-      check(ms0.get("p").get("pts_flt").size() == 2 && ms0.get("p").get("on_flt").boolean() && !ms0.get("p").find("pts_pan"), "Multi Shaper: a new one sweeps the filter, the other curves wait");
+      check(ms0.get("p").get("pts_flt").size() == 3 && ms0.get("p").get("on_flt").boolean() && !ms0.get("p").get("on_pan").boolean(), "Multi Shaper: a new one sweeps the filter, the other curves wait");
       const Preset* fdn = presetOf(ms, "fdn");
       const fm::Value msP = fdn ? newDevice(*ms, "m2", *fdn) : fm::Value();
       check(msP.get("p").get("pts_flt").size() == 2 && msP.get("p").get("pts_pan").size() == 2 && msP.get("p").get("pts_wid").size() == 2 && msP.get("p").get("pts_crs").size() == 2,
@@ -894,8 +896,8 @@ int main(int argc, char** argv) {
       // Step FX
       const DeviceDef* sf = Catalog::get().fx("ftsf");
       const fm::Value sf0 = sf ? newFx(*sf, "f1") : fm::Value();
-      check(sf0.get("p").get("steps").size() == 16 && sf0.get("p").get("steps").at(15).get("t").num() == 1 && sf0.get("p").get("steps").at(0).get("t").num() == 0,
-            "Step FX: a new one stutters on the bar's last step");
+      check(sf0.get("p").get("steps").size() == 16 && sf0.get("p").get("steps").at(12).get("t").num() == 1 && sf0.get("p").get("steps").at(11).get("t").num() == 0,
+            "Step FX: a new one stutters on the bar's last four steps");
       const Preset* st2 = presetOf(sf, "st2");
       check(st2 && newDevice(*sf, "f2", *st2).get("p").get("steps").at(4).get("t").num() == 1, "Step FX: a preset brings its steps");
       const InstPic* sp = fxPic("ftsf");
@@ -953,6 +955,26 @@ int main(int argc, char** argv) {
             for (auto& p : d.params) if (d.presets[0].num.count(p.k)) { s.v[p.k] = s.get(d, p.k) == p.hi ? p.lo : p.hi; if (presetLike(d, s) == d.presets[0].id) ++own; break; }
           }
         }
+        {  // a newly added effect is its start preset, settings and lists, and says so
+          int starts = 0;
+          std::string off;
+          for (auto& d : Catalog::get().effects()) {
+            if (d.inst || d.plug() || d.startId.empty()) continue;
+            const auto p = std::find_if(d.presets.begin(), d.presets.end(), [&](const Preset& q) { return q.id == d.startId; });
+            const bool there = p != d.presets.end();
+            const DeviceState n = first(newFx(d, "n1"));
+            bool same = there && fm::equal(newFx(d, "n1").get("p"), newDevice(d, "n1", *p).get("p"));
+            if (there) for (auto& [k, x] : p->num) if (d.param(k)) same = same && std::fabs(n.get(d, k) - std::clamp(x, d.param(k)->lo, d.param(k)->hi)) < 1e-6 * std::max(1., std::fabs(x));
+            if (there) for (auto& [k, x] : p->text) if (d.choice(k) && !d.choice(k)->check) same = same && n.s.count(k) && n.s.at(k) == x;
+            ++starts;
+            if (!same || presetLike(d, n).empty()) off += " " + d.type;
+          }
+          check(starts >= 60 && off.empty(), "a new effect starts on the preset it was designed to start on (" + std::to_string(starts) + ");" + off);
+          const DeviceDef *tr = Catalog::get().fx("trans"), *ps = Catalog::get().fx("pshift"), *rm = Catalog::get().fx("rmat");
+          const fm::Value t0 = newFx(*tr, "n1").get("p"), p0 = newFx(*ps, "n2").get("p"), r0 = newFx(*rm, "n3").get("p");
+          check(t0.get("attack").num() == 60 && p0.get("pitch").num() == 12 && r0.get("mode").str() == "Effect" && r0.get("exc").str() == "Audio",
+                "a new Transient Shaper, Pitch & Formant and Resonant Matter are heard at once");
+        }
         std::printf("presets found by their settings: %d of %d, %d under another name;%s\n", found, all, other, lost.c_str());
         check(all > 1000 && found + other == all && other <= 4 && own == 0, "an effect's preset name is found again from the song, and goes when a dial of it is turned");
       }
@@ -962,7 +984,7 @@ int main(int argc, char** argv) {
       // Tape Stop
       const DeviceDef* ts = Catalog::get().fx("tstop");
       const fm::Value ts0 = ts ? newFx(*ts, "t1") : fm::Value();
-      check(ts0.get("p").get("steps").size() == 16 && ts0.get("p").get("steps").at(12).num() == 1 && ts0.get("p").get("steps").at(11).num() == 0, "Tape Stop: a new one stops the tape over the bar's last beat");
+      check(ts0.get("p").get("steps").size() == 16 && ts0.get("p").get("steps").at(3).num() == 1 && ts0.get("p").get("rate").str() == "1/4" && ts0.get("p").get("steps").at(2).num() == 0, "Tape Stop: a new one stops the tape over the bar's last beat");
       const InstPic* tp = fxPic("tstop");
       DeviceState te = ts ? DeviceState::fresh(*ts, "t2") : DeviceState();
       const SkSize zt = SkSize::Make(tp ? tp->width : 196, 216);
@@ -1055,8 +1077,8 @@ int main(int argc, char** argv) {
         const DeviceDef* dl = Catalog::get().fx(ty);
         const std::string nm = ty;
         const fm::Value d0 = dl ? newFx(*dl, "d1") : fm::Value();
-        check(dl && dl->choice("sync") && dl->choice("ping") && dl->choice("ping")->check && d0.get("p").get("sync").str() == "free" && d0.get("p").get("ping").isBool() && !d0.get("p").get("ping").boolean(),
-              (nm + ": a new one has its time in milliseconds and ping-pong off").c_str());
+        check(dl && dl->choice("sync") && dl->choice("ping") && dl->choice("ping")->check && d0.get("p").get("sync").str() == (nm == "delay" ? "1/8" : "1/4 dotted") && d0.get("p").get("ping").isBool() && !d0.get("p").get("ping").boolean(),
+              (nm + ": a new one starts on the beat as it was designed, with ping-pong off").c_str());
         const Preset* off = nullptr;
         const Preset* on = nullptr;
         if (dl) for (auto& q : dl->presets) {
@@ -1142,6 +1164,48 @@ int main(int argc, char** argv) {
       check(ko.s.count("src") && ko.s.at("src") == "scale" && ko.s.at("root") == "0" && ko.s.at("scale") == "major" && sceneP(fxValue(kOld, ko), kE).get("kp").num() == 2741, "Keystone: and shows what it plays, C major; touched, it still does");
       const DeviceState kl = first(fm::objWith(kOld, fm::key("p"), fm::objWith(kOld.get("p"), fm::key("src"), fm::Value::str("learn"))));
       check(kl.s.count("src") && kl.s.at("src") == "learn", "Keystone: an older one that listens goes on listening");
+      // Volume Shaper: what starts its curve and which bands follow it (p.trig, p.src, p.tb; p.bnd, p.bs)
+      if (const DeviceDef* vd = Catalog::get().fx("ftvs")) {
+        const fm::Value v0 = newFx(*vd, "v1");
+        auto of = [&](const std::function<void(DeviceState&)>& set) { DeviceState s = first(v0); set(s); return fxValue(v0, s); };
+        check(sceneP(v0, "none").find("tb") == nullptr && v0.get("p").get("bnd").str() == "1", "Volume Shaper: a new one runs on the bar lines and shapes the whole sound");
+        const fm::Value vn = of([](DeviceState& s) { s.s["trig"] = "note"; s.keySrc = "n"; });
+        check(vn.get("p").get("src").str() == "n" && !vn.get("p").get("sc").isObj() && sidechainOf(vn).empty() && triggerOf(vn) == "n", "Volume Shaper: starting from a track's notes it does not listen to its sound");
+        check(steps(sceneP(vn, "none").get("tb")) == "4,5", ("Volume Shaper: the engine gets the beats of that track's notes, each once, without muted ones and what the clip cuts off (" + steps(sceneP(vn, "none").get("tb")) + ")").c_str());
+        const fm::Value v1 = of([](DeviceState& s) { s.s["trig"] = "note"; s.keySrc = "n"; s.s["nf"] = "67"; });
+        check(steps(sceneP(v1, "none").get("tb")) == "5", "Volume Shaper: or of one note only");
+        const fm::Value va = of([](DeviceState& s) { s.s["trig"] = "audio"; s.keySrc = "n"; }), vb = of([](DeviceState& s) { s.s["trig"] = "song"; s.keySrc = "n"; });
+        check(sidechainOf(va) == "n" && va.get("p").get("sc").get("src").str() == "n" && first(va).keySrc == "n" && first(va).s.at("trig") == "audio", "Volume Shaper: starting from hits it listens to the track");
+        check(sidechainOf(vb).empty() && !vb.get("p").get("src").str().size() && first(vb).keySrc == "n" && first(vn).keySrc == "n", "Volume Shaper: on the bar lines it keeps the track in mind and hears nothing of it");
+        auto bands = [&](const char* n, const char* b) { return std::string(sceneP(of([&](DeviceState& s) { s.s["bnd"] = n; s.s["bs"] = b; }), "none").get("bs").str()); };
+        check(bands("3", "001") == "001" && bands("2", "001") == "01" && bands("2", "100") == "10" && bands("2", "111") == "11", "Volume Shaper: with two bands High is the upper one for the engine");
+        int whole = 0, split = 0;
+        for (auto& q : vd->presets) if (auto it = q.text.find("bnd"); it != q.text.end()) ++(it->second == "1" ? whole : split);
+        check(whole == 19 && split == 14 && (int)vd->presets.size() == 33, "Volume Shaper: every preset says how many bands it shapes");
+        const InstPic* vp = fxPic("ftvs");
+        DeviceState s = first(v0);
+        s.s["bnd"] = "3";
+        s.s["bs"] = "100";
+        const SkSize zv = SkSize::Make(vp->width, 202);
+        std::vector<std::string> ks1;
+        auto tapAt = [&](double hz) { ks1.clear(); return vp->tap(*vd, s, zv, {(float)(10 + (zv.width() - 20) * std::log(hz / 20) / std::log(1000.)), zv.height() - 18}, ks1); };
+        const bool t1 = tapAt(800), t2 = s.s["bs"] == "110" && ks1 == std::vector<std::string>{"c:bs"}, t3 = tapAt(60) && s.s["bs"] == "010", t4 = tapAt(800) && s.s["bs"] == "111";
+        check(t1 && t2 && t3 && t4, "Volume Shaper: a click on a band of the picture switches it, the last one lights them all");
+        check(!vp->tap(*vd, s, zv, {80, 90}, ks1), "Volume Shaper: a click on the curve switches no band");
+        s.s["trig"] = "note";
+        auto place = [&](double beat, double since) { return vp->place(*vd, s, PicClock{beat, since}); };
+        s.s["cyc"] = "1/2";
+        check(std::fabs(place(9, .5) - .25) < 1e-9 && place(9, 2.5) == -1 && place(9, -1) == -1, "Volume Shaper: the mark runs from the note and is gone when the curve is through");
+        s.s["trig"] = "song";
+        s.v["phase"] = 25;
+        check(std::fabs(place(9, -1) - .75) < 1e-9, "Volume Shaper: on the bar lines it follows the song, with the Offset");
+        const DeviceDef *sq = Catalog::get().fx("ftsf"), *ts = Catalog::get().fx("tstop"), *ms = Catalog::get().fx("ftms");
+        DeviceState q1 = DeviceState::fresh(*sq, "a"), q2 = DeviceState::fresh(*ts, "b"), q3 = DeviceState::fresh(*ms, "c");
+        q1.s["div"] = "16"; q2.s["rate"] = "1/4"; q3.s["cyc"] = "2";
+        check(fxPic("ftsf")->place(*sq, q1, {5.3}) == 5 / 16. && fxPic("tstop")->place(*ts, q2, {5.3}) == 5 / 16. && std::fabs(fxPic("ftms")->place(*ms, q3, {10}) - .25) < 1e-9,
+              "Step FX, Tape Stop and Multi Shaper: the mark stands where the engine is");
+        check(vshape::idle("ftvs", s, "nf") && vshape::idle("ftvs", s, "thr") && !vshape::idle("ftvs", s, "x2") && !vshape::idle("ftvs", s, "depth"), "a control that does nothing now is known");
+      }
       const InstPic* kp = fxPic("kstone");
       DeviceState ks = kd ? DeviceState::fresh(*kd, "k2") : DeviceState();
       setPicKey(4, "dorian");
@@ -2099,37 +2163,135 @@ int main(int argc, char** argv) {
 
   // ---- stage 9b: live levels in analysis pictures, own drawers (Samples, Chord sets)
   {
-    Rig r(1500, 700);
+    Rig r(3100, 700);
     fm::Value tracks;
     std::string err;
     fm::json::read(R"([{"id":"t1","name":"Mix","fx":[{"id":"a1","type":"measure","on":true,"p":{}},
-      {"id":"a2","type":"spec","on":true,"p":{}},{"id":"a3","type":"loud","on":true,"p":{}},{"id":"a4","type":"comp","on":true,"p":{}}]}])",
+      {"id":"a2","type":"spec","on":true,"p":{"fft":"8192"}},{"id":"a3","type":"loud","on":true,"p":{}},{"id":"a4","type":"comp","on":true,"p":{}}]}])",
                    tracks, err);
     auto* dock = r.root->add<DevicesDock>();
-    dock->width(1460);
+    dock->width(3060);  // all four devices in view
     dock->setTracks(tracks);
     r.settle();
     auto ps = dock->chain()->panels();
     check(ps.size() == 4 && dock->wantsLive() && ps[0]->wantsLive() && !ps[3]->wantsLive() && ps[0]->meter(),
           "live: analysis devices take live levels and carry a meter");
-    std::vector<int8_t> scope(512);
-    for (size_t i = 0; i < 256; ++i) scope[2 * i] = scope[2 * i + 1] = (int8_t)(100 * std::sin(i * 0.3));
     for (int i = 0; i < 40; ++i) {
       float lv = 0.2f + 0.6f * (float)(i % 10) / 10.f;
-      dock->setLive(lv, lv * 0.8f, 0.6f, &scope);
+      dock->setLive(lv, lv * 0.8f);
       r.frame();
       r.frame();
     }
     r.settle();
     ps = dock->chain()->panels();
-    check(ps.size() == 4 && ps[0]->live().hist.size() >= 10 && ps[0]->live().on && ps[1]->live().scope.size() == 512,
-          "live: the pictures keep a level history and the scope (" + std::to_string(ps.empty() ? 0 : ps[0]->live().hist.size()) + ")");
     check(ps.size() == 4 && ps[0]->meter()->shownLevel(0) > 0.05f, "live: the picture's meter shows the level");
-    dock->setLive(0.5f, 0.4f, 0.6f);
+    dock->setLive(0.5f, 0.4f);
     uint64_t n0 = dock->liveSets;
-    dock->setLive(0.5f, 0.4f, 0.6f);
+    dock->setLive(0.5f, 0.4f);
     check(dock->liveSets == n0, "live: the same values again cost nothing");
+    // what the engine measures for them: only what the picture draws, nothing for a folded device
+    const auto wants = [&](int i) { return dock->chain()->panels()[(size_t)i]->wantsMeasure(); };
+    check(wants(0).id == "a1" && wants(0).fft && wants(0).bands && wants(0).dots && !wants(0).pitch && wants(1).fft == 8192 && !wants(1).dots &&
+              wants(2).id == "a3" && !wants(2).fft && !wants(2).dots && wants(3).id.empty(),
+          "measuring: the Meter's overview asks for everything it draws, the Spectrum for its spectrum, Loudness only for its readings, a Compressor for nothing");
+    // a second of sound: a loud 1 kHz sine through the reader, and ten readings
+    auto feed = [&](const std::string& id, float level, int tenths, float at) {
+      song::SoundReader reader;
+      song::MeasureAsk a = wants(id == "a1" ? 0 : id == "a2" ? 1 : 2);
+      reader.ask(a);
+      std::vector<float> lr(1600);
+      long k = 0;
+      for (int f = 0; f < tenths * 6; ++f) {
+        for (int q = 0; q < 800; ++q, ++k) lr[2 * q] = lr[2 * q + 1] = level * (float)std::sin(2 * M_PI * 1000 * k / 48000.);
+        song::DeviceMeasure m;
+        m.id = id;
+        if (a.fft) reader.feed(lr.data(), 800, 48000, m);
+        if (f % 6 == 5 && id != "a2") {
+          song::LoudReading q;
+          q.M = at; q.S = at - 1; q.I = at - 0.5f; q.lra = 3; q.corr = 1; q.msL = q.msR = level * level / 2;
+          q.tpL = q.tpR = q.pkL = q.pkR = q.btL = q.btR = 20 * std::log10(level);
+          for (int w = 0; w < 10; ++w) { q.wave.push_back(-level); q.wave.push_back(level); }
+          for (int w = 0; w < 96; ++w) { q.dots.push_back(level * (float)std::sin(w)); q.dots.push_back(level * (float)std::sin(w)); }
+          m.readings.push_back(q);
+        }
+        if (m.sound || !m.readings.empty()) {
+          gauges().of(id).put(m, r.now);
+          for (DevicePanel* p : dock->chain()->panels()) if (p->state().id == id) p->picture()->measured();
+        }
+        r.frame();
+      }
+    };
+    gauges().clear();
+    feed("a3", .5f, 12, -12);
+    feed("a1", .5f, 12, -9);
+    const float monoBand = gauges().of("a1").bandCorr(1), monoAll = gauges().of("a1").corr;  // now: they fall when its sound stops
+    feed("a2", .5f, 12, 0);
+    const Gauge &g1 = gauges().of("a1"), &g2 = gauges().of("a2"), &g3 = gauges().of("a3");
+    check(g1.history == 12 && g3.history == 12 && g2.history == 0 && g1.last.I == -9.5f && g1.maxM == -9 && g1.waves == 120 && std::fabs(g1.plr() - (g1.truePeak() + 9.5f)) < .01f,
+          "measuring: the readings make the history, the maxima and the peak over the integrated loudness");
+    const float top = *std::max_element(g2.db.begin(), g2.db.end());
+    check(std::fabs(g2.loudestHz() - 1000) < 12 && std::fabs(top + 6.02f) < 1 && std::fabs(monoBand - 1) < .02f && std::fabs(monoAll - 1) < .05f,
+          "measuring: a sine at -6 dB reads " + std::to_string(top) + " dB at " + std::to_string(g2.loudestHz()) + " Hz, its band is mono");
+    check(g2.tops.size() == 1 && g2.tops[0].note == 83 && std::fabs(g2.tops[0].hz - 1000) < 1.5 && g2.tops[0].age > .5f,
+          "measuring: the peak of that sine has one name, the B under 1 kHz, and keeps it");
     r.png(out + "/dock-live.png");
+    // clicks and drags on the pictures
+    auto pic = [&](int i) { return dock->chain()->panels()[(size_t)i]->picture(); };
+    auto at = [&](int i, float x, float y) { const SkRect b = pic(i)->winRect(); return SkPoint{b.left() + x, b.top() + y}; };
+    std::vector<std::string> said;
+    const auto wasParams = dock->params;
+    dock->params = [&](const std::string& l) { said.push_back(l); };
+    r.click(at(1, pic(1)->winRect().width() - 83, 12));
+    check(!g2.kept.empty() && said.empty(), "Spectrum: Keep line holds the curve to compare with, and the song hears nothing of it");
+    r.click(at(1, pic(1)->winRect().width() - 83, 12));
+    check(g2.kept.empty(), "Spectrum: Clear line lets it go");
+    std::string started;
+    const auto wasReset = gauges().onReset;
+    gauges().onReset = [&](const std::string& id) { started = id; };
+    r.click(at(2, 81, 12));
+    check(g3.history == 0 && started == "a3" && g1.history == 12, "Loudness: Reset starts it again, in the engine too, and only this one");
+    gauges().onReset = wasReset;
+    r.click(at(0, 220, 150));
+    r.settle();
+    check(dock->chain()->panels()[0]->state().s.at("view") == "spec" && wants(0).fft && !wants(0).dots, "Meter: a click on a part of the overview opens its view");
+    r.click(at(0, 30, 12));
+    r.settle();
+    check(dock->chain()->panels()[0]->state().s.at("view") == "over", "Meter: and Overview goes back");
+    {
+      auto hs = pic(0)->handles();
+      auto h = std::find_if(hs.begin(), hs.end(), [](const PicHandle& q) { return q.id == "target"; });
+      check(h != hs.end(), "Meter: the target is a place to hold");
+      if (h != hs.end()) r.drag(at(0, h->x, h->y), at(0, h->x, h->y + 20));
+      const DeviceState& s = dock->chain()->panels()[0]->state();
+      check(s.s.count("tgt") && s.s.at("tgt") == "custom" && s.v.count("tlufs") && s.v.at("tlufs") < -11 && s.v.count("ttp") && std::fabs(s.v.at("ttp") + .3) < .01,
+            "Meter: dragging a ready-made target makes it an own one, with its peak limit");
+    }
+    dock->params = wasParams;
+    // it rests when nothing comes any more
+    for (int i = 0; i < 400; ++i) r.frame();
+    const uint64_t quiet = pic(1)->movePaints;
+    for (int i = 0; i < 60; ++i) r.frame();
+    check(pic(1)->movePaints == quiet && g2.loudest() < 0, "measuring: in silence the curve falls and then nothing is drawn any more");
+    dock->chain()->panels()[1]->setFolded(true);
+    check(dock->chain()->panels()[1]->wantsMeasure().id.empty(), "measuring: a folded device asks for nothing");
+    dock->chain()->panels()[1]->setFolded(false);
+    // the Tuner: the pitch, the strings and their transpose
+    {
+      std::vector<float> x(4096);
+      double worst = 0;
+      for (double f : {41.2, 82.41, 110., 196., 329.63, 880., 2093., 4186.})
+        for (double cents : {0., -31., 7.}) {
+          const double hz = f * std::pow(2, cents / 1200);
+          for (int i = 0; i < 4096; ++i) { double v = 0; for (int h = 1; h < 9 && h * hz < 18000; ++h) v += std::sin(2 * M_PI * h * hz * i / 48000.) / h; x[(size_t)i] = (float)(v * .3); }
+          const double got = song::SoundReader::pitch(x.data(), 4096, 48000);
+          worst = std::max(worst, got > 0 ? std::fabs(1200 * std::log2(got / hz)) : 9999.);
+        }
+      check(worst < .5, "Tuner: E1 to C8 with overtones, right to " + std::to_string(worst) + " cents");
+      const TunedNote a = tuned(110, 440, 0, "chrom"), e = tuned(81.2, 440, 0, "guitar"), flat = tuned(77.78, 440, -1, "guitar"), ref = tuned(108, 432, 0, "chrom");
+      check(a.note == 45 && std::fabs(a.cents) < .01 && e.note == 40 && e.string == 0 && e.cents < -20 && e.cents > -30 && flat.note == 39 && std::fabs(flat.cents) < 1 && ref.note == 45 && std::fabs(ref.cents) < .01,
+            "Tuner: the nearest note, the nearest string, a guitar half a step down, another reference");
+    }
+    gauges().clear();
     // own drawers
     auto pageS = std::make_unique<View>();
     pageS->add<ui::Label>("Samples page", 2, ui::Label::Ink);

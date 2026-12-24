@@ -303,6 +303,7 @@ static DeviceDef readDef(const Json& j, bool inst) {
   d.offered = inst || !silentEffect(d.type);
   d.midi = j.find("midi") && j.find("midi")->boolean();
   d.color = css(j.get("color"), 0xff8a93a6);
+  if (!inst) d.startId = j.get("start");
   d.family = familyOf(d.type, d.group, inst);
   if (auto* p = j.find("p"))
     for (auto& x : p->a) {

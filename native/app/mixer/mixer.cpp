@@ -318,7 +318,8 @@ void MixerStrip::place(float h) {
   }
   fFxRows = fSendRows = fInstRow = 0;
   fThrowR = fFxArea = fSendArea = fOut = fPan = fMute = fSolo = fArm = fLoud = fPic = fPeak = fNum = fAvg = fReads = fTruePk = fTarget = fStereo = SkRect::MakeEmpty();
-  fMonoR = fDimR = fSwapR = fGuardRst = fCol = fNote = fMore = fOpenReads = fOpenInst = fOpenAdd = SkRect::MakeEmpty();
+  fMonoR = fDimR = fSwapR = fGuardRst = fCol = fNote = fMore = fOpenReads = fOpenInst = fOpenAdd = fOpenList = SkRect::MakeEmpty();
+  fOpenAll = 0;
   fPanPlain = false;
   fOpen = !master() && !o.meters && fP->openTrack() == fTrack ? fP->openSec() : 0;  // the opened channel (mixer/open_strip.cpp)
   fOpenSends.clear();
@@ -390,7 +391,7 @@ void MixerStrip::place(float h) {
   if (pic < 0 || (pic != MixerOpts::kClash && !po.clashMarks)) fRival = fRivalAt = -1;  // a Clash mark stays through a new layout
   if (o.meters) {  // gain reduction: a thin bar right of the level, only when an effect of the channel can turn it down
     bool red = false;
-    if (S && o.reduction) for (const song::Fx& f : t ? t->fx : S->masterFx) red |= f.on && song::reducesGain(f.type);
+    if (S && o.reduction) for (const song::Fx& f : t ? t->fx : S->masterFx) red |= fP->screen()->signKind(f.id) == song::Sign::Down;
     const float rx = fFader.right() + 2;
     fRed->setHidden(!red || fFader.isEmpty());
     if (!fRed->hidden()) placeAt(fRed, SkRect::MakeLTRB(rx, fFader.top() + 2, rx + 3, fFader.bottom() - 2));
@@ -602,7 +603,7 @@ void MixerStrip::knobSpots(std::vector<KnobSpot>& out) const {
   const std::vector<int> rets = returnsFor(S, fTrack);
   for (int i = 0; i < fSendRows && i < (int)rets.size(); ++i) out.push_back({t + "sd-" + S->tracks[rets[i]].id, fOpen == MixerPanel::kSecSends ? sendDialRect(i) : sendRect(i)});
   for (size_t i = 0; i < fOpenFx.size(); ++i)  // an opened channel's effect dials
-    for (size_t k = 0; k < fOpenFx[i].dials.size(); ++k) out.push_back({fOpenFx[i].pids[k], fOpenFx[i].dials[k]});
+    for (size_t k = 0; k < fOpenFx[i].dials.size(); ++k) if (openShows(fOpenFx[i].dials[k])) out.push_back({fOpenFx[i].pids[k], fOpenFx[i].dials[k]});
 }
 
 int MixerStrip::panKind() const {
@@ -1408,6 +1409,7 @@ bool MixerStrip::scroll(const ScrollEvent& e, SkPoint p) {
   // the wheel over a fader, the pan box or a send changes it (Alt = fine); sideways, and everywhere else, it scrolls the row
   if (std::fabs(e.dx) > std::fabs(e.dy) || e.dy == 0) return false;
   const Hit h = hit(p);
+  if (h.part == More && scrollOpen(e.dy)) return true;  // the opened effects, when they are more than fit
   if (h.part != Fader && h.part != Send && (h.part != Pan || master())) return false;
   if (!e.momentum && fDrag == None) wheel(h, e.dy * (e.mods & kAlt ? 0.0004f : 0.002f));  // the finger left the pad: no drifting on
   return true;

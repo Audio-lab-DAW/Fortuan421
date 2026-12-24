@@ -5,6 +5,7 @@
 
 #include "devices/duck.h"
 #include "devices/eq.h"
+#include "devices/gauge.h"
 #include "devices/panel.h"
 
 namespace fn::dev {
@@ -36,6 +37,7 @@ PictureView::~PictureView() = default;
 void PictureView::hoverChanged() {
   if (fEq && !hovered()) { fEq->hover = -1; fEq->hoverX = -1; fEq->ghost.reset(); }
   if (!hovered() && !fDrag) { fHot.clear(); fUi.hover = -1; }
+  if (!hovered()) fUi.at = {-1, -1};
   invalidate();
 }
 
@@ -51,7 +53,29 @@ void PictureView::setDuck(int count, float key, float gain) {
   animate();
 }
 
+void PictureView::measured() {
+  if (fInst && fInst->live) animate();
+}
+
+// a measuring device: at most 30 pictures a second, on the window's beat; where only numbers and the history show, one for
+// every reading (ten a second). It rests when nothing sounds
+bool PictureView::gaugeTick(double t) {
+  if (t - fEqDrawn < 1 / 31.0 || !window()->beat(t)) return true;
+  fEqDrawn = t;
+  Gauge* g = gauges().find(fS.id);
+  if (!g) return false;
+  const bool more = g->step(gaugeMotion(fD, fS), t);
+  auto view = fS.s.find("view");
+  const bool slow = fD.type == "loud" || (fD.type == "measure" && view != fS.s.end() && (view->second == "loud" || view->second == "mini"));
+  if (!slow || !more || g->readings != fSeen) {
+    fSeen = g->readings;
+    View::invalidate();
+  }
+  return more;
+}
+
 bool PictureView::tick(double t) {
+  if (fInst && fInst->live) return gaugeTick(t);
   if (fDuck) {
     if (t - fEqDrawn < 1 / 31.0 || !window()->beat(t)) return true;
     fEqDrawn = t;
@@ -251,6 +275,10 @@ const ParamDef& eqBandParam(const std::string& key) {
 }
 double eqBandValue(const Band& b, const std::string& k) {
   return k == "band.f" ? b.f : k == "band.g" ? b.g : k == "band.q" ? b.q : k == "band.dr" ? b.dr : b.th;
+}
+
+song::MeasureAsk DevicePanel::wantsMeasure() const {
+  return fFolded || !fShowVis || !fS.on ? song::MeasureAsk{} : gaugeAsk(fD, fS);
 }
 
 std::string DevicePanel::wantsSpectrum() const {

@@ -64,9 +64,7 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   names the keys an effect's presets carry as a list or an object, `Preset::lists` keeps them whole, and a state keeps
   them in `DeviceState::nest` as the song has them: `devicesOfTrack` reads them, `fxValue` writes them (and takes away
   one the state no longer has), a preset brings its own and leaves none behind that it does not have. A new device of
-  these starts with a list so that it is heard at once (`DeviceState::fresh`: the LFO Shaper up and down once a cycle,
-  the Volume Shaper a duck on every beat, the Multi Shaper a filter closing over a bar, Step FX a stutter on the bar's
-  last step, Tape Stop over the bar's last beat). A song saved without a list keeps none, so that it sounds as it was
+  these starts with a list so that it is heard at once: its start preset's. A song saved without a list keeps none, so that it sounds as it was
   saved. The pictures are the editors (`fx_pics2.cpp`): the three shapers share the curve editor (`curveOf` and
   `setCurve` in catalog.h; every point is a grab point, a ring in the middle of a piece bends it, a double-click sets a
   new point or takes one away, two stay; the Snap choice holds a point at the grid; the Multi Shaper shows the curve
@@ -347,13 +345,62 @@ device goes to another track.
   `onSelTrack`; AppCore moves the dock there. Song changes still re-read the tracks through `onSongChanged`.
 - Live levels: AppCore's `frameDone` hands the shown track's meter (`ArrangeScreen::meters()`) to `DevicesDock::setLive`
   (skips unchanged values and chains without an analysis device). Analysis panels (Spectrum, Loudness, Meter, Tuner) get a
-  stereo `MeterView` at the picture's right edge (the window's one meter pass) and their picture draws `LiveLevels`
-  (level history for Loudness / Meter, correlation dot for Meter, a 32-band DFT of the scope frames for Spectrum when the
-  engine sends scopes, else level-scaled bars, the Tuner needle leans with the balance). Pictures redraw at most 30/s.
+  stereo `MeterView` at the picture's right edge (the window's one meter pass). What their pictures say comes from the
+  device's own place in the chain, see "Measuring devices" below.
 - Own drawers (Chord sets; Samples is a tab of the Browser again since 23 Dec 2026): `DevicesDock::addDrawer(name, page)`
   puts a button in the dock's bar and the page where the browser opens; one drawer at a time, the device browser and a
   drawer close each other. Pages are plugged in from AppCore: Chord sets = `midiwin::makeChordPicker(hub())` (PR 1067 picker, docked: stays open).
 - Test: `fortuan_native_devices_test` writes dock-live.png and dock-drawer.png.
+
+### Measuring devices (Spectrum, Loudness, Meter, Tuner; 24 Dec 2026)
+- The way of a reading: the device's ring in the engine (`engine/core/dev_tap.h`) -> the meter thread's `MeterFrame::taps`
+  -> `song::Engine::measured()` (`song/measure.h`) -> `AppCore::feedMeasures` -> one `dev::Gauge` per device id
+  (`gauge.h`, `gauges()`) -> the picture's `InstPic::live` (`fx_pics4.cpp`). Nothing of it is written into the song, and
+  the sound passes these devices unchanged.
+- Loudness and Meter are measured all the time (100 ms readings: momentary, short-term, integrated, range, true peak,
+  correlation), so the integrated value is right also when nobody looked. Samples cross to the app only for the devices
+  whose picture shows, and `song::SoundReader` works out only what that picture draws (`gaugeAsk`: the spectrum and its
+  length, the four bands, the stereo points, the pitch). A folded or hidden device asks for nothing.
+- Without a name in the scene a device measures nothing: `model/scene.h` gives `loud`, `spec`, `tuner` and `measure` their id as
+  `p._nbid`. A new measuring device needs that line too.
+- A measuring picture has two parts: `paint` (grid, names, target lines; kept as a still) and `live` over it. The gauge steps on
+  the window's beat, at most 30 times a second, and rests when nothing sounds. No timer, no thread of its own.
+- The names over a spectrum's peaks: `SoundReader::peaks` finds at most five peaks between the bins (a steady tone to 8 cents with
+  every FFT length, lengths from 8192 on to 5), `Gauge::follow` keeps a name on its peak (it shows after 0.15 s and goes 0.35 s
+  after the peak), `specNotes` in `fx_pics4.cpp` draws them, coloured by the song's key (`picKeyRoot`, `picKeyScale`).
+- Words that change go through `says()` in `fx_pics4.cpp` (a font run, digits in cells of one width), never through a paragraph.
+- What a click does without the song hearing of it: Reset (also in the engine: `{"cmd":"tap","id":"..."}`), Keep line and Clear
+  line (the curve to compare with, `Gauge::keep`). Opening another song clears all gauges.
+- The test engine makes up readings while its meters run (`song/engine.cpp`), so tests see moving pictures without the engine.
+
+### The song's place in a picture (24 Dec 2026)
+- `InstPic::place` says where the song is in what the picture shows (0..1 of a curve's cycle, a step of a row, -1 = nowhere),
+  `InstPic::head` draws the mark and gives the box it takes. LFO Shaper, Volume Shaper, Multi Shaper, Step FX and Tape Stop
+  have them; the numbers are the engine's (`dev_lfosh.h`, `dev_md.h`, `dev_ftseq.h`, `dev_modulation.h`).
+- The beat comes with the dials' looks (`DevicesDock::updateLooks`, the window's beat, at most 30 a second). The picture is kept
+  as a still; only the strip the mark leaves and the one it reaches are drawn, and nothing while the mark stands or the
+  picture is hidden. No timer. A cycle shorter than 0.1 s shows no mark.
+
+### The Volume Shaper's start and bands (24 Dec 2026, `vol_shape.h`)
+- Start (`p.trig`): `song` or nothing = the bar lines; `note` = the notes of a track (`p.src`), or one pitch of them (`p.nf`):
+  `model/scene.h` hands the engine their beats as `p.tb` (`noteStarts`, muted clips and notes left out, a muted track kept);
+  `audio` = the hits in a track's sound above Level (`p.thr`), its sidechain (`p.src` and `p.sc`). On the bar lines the chosen
+  track is only remembered (`p.src0`); `sidechainOf` is "" then and with notes, so no cable, no loop and no mute follows from it.
+- Choosing Notes or Hits takes the track it has, else one named "ghost", else the kick (`triggerFor`); with notes its own track
+  if there is neither. The header's Sidechain button changes it: by notes it lists the tracks that play notes.
+- Bands (`p.bnd`, `p.bs`, `p.x1`, `p.x2`): `bs` has a mark for low, mid and high. With two bands High is the upper one; the
+  scene hands the engine the two marks it reads. A preset sets the bands and leaves the start as it is.
+- A control that does nothing as the device stands (`vshape::idle`: Level without Hits, a split without its band, the Time dial
+  while a note value sets it) is drawn pale and still works.
+- A choice strip whose group has the same name leaves its own name out (`ChoiceStrip::bare`).
+
+### How a new effect starts (24 Dec 2026)
+- `newFx` gives a new effect the preset named by `start` in catalog.json (`DeviceDef::startId`), as the web app did: 61 effects.
+  The note effects, Pro EQ, Phase Rotate and MIDI Toolkit have none and start on their dials' own values. Before, every
+  choice of a new effect stood on its first entry and every dial on its middle value, so about 40 effects did not start as
+  designed: a new Transient Shaper or Pitch & Formant changed nothing, a new Resonant Matter waited for notes.
+- The table is `START` in `tools/native-lab/fx_controls_more.py`. A new effect with presets gets a line there.
+- Code that adds an effect and then sets some of its values must set every value it depends on (`core/templates.cpp`).
 
 ## Note devices, sidechain, Utility (22 Dec 2026)
 - Arpeggiator, MIDI Toolkit, Bouncy Notes and Chord change the notes inside 421Thalamus (`native/engine/core/dev_midifx.h`, one class `NoteFx`), so clips, live keys and Push all go through them in chain order. The scene keeps the clip's own notes. Check: `alnotefxcheck`.

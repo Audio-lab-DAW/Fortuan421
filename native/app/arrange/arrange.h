@@ -795,6 +795,7 @@ class ArrangeScreen : public View, public ClipsHost {
   // its kind has one, and a Pro EQ only with a band that reacts); how far a Pro EQ's bands move now (dB by band, null = not)
   float sign(const std::string& fxId) const { auto it = fSign.find(fxId); return it == fSign.end() ? 0 : it->second; }
   bool signed_(const std::string& fxId) { signWatch(); return fSigned.count(fxId) > 0; }
+  song::Sign signKind(const std::string& fxId) { signWatch(); const auto i = fSigned.find(fxId); return i == fSigned.end() ? song::Sign::None : song::signOf(i->second); }
   const std::vector<float>* eqMoves(const std::string& fxId) const { auto it = fEqMoves.find(fxId); return it == fEqMoves.end() ? nullptr : &it->second; }
   // task NGP samples: every meter step (30 a second while the screen ticks): beat, playing, the engine's new meters (or null)
   std::function<void(double, bool, const std::vector<std::pair<std::string, song::Meter>>*)> onMeters;

@@ -201,6 +201,12 @@ class MixerStrip : public View {
   struct MoreAt { enum Kind { Nothing, Inst, Head, Dot, Dial, SendDial, SendPre, AddFx, AddSend } kind = Nothing; int index = -1, dial = -1; };
   MoreAt moreAt(SkPoint p) const;
   SkRect headRect(int fx) const;                    // an effect's name row in the opened effects
+  // the part of an opened channel's effects box that scrolls when they do not all fit, empty = the channel's effects are not
+  // opened; how far it is scrolled, and how far it can be (0 = all of them fit)
+  SkRect openListRect() const { return fOpenList; }
+  float openScroll() const;
+  float openScrollMax() const { return std::max(0.f, fOpenAll - fOpenList.height()); }
+  bool scrollOpen(float dy);                        // false = nothing to scroll
   SkRect dialRect(int fx, int k) const;             // its k-th dial (empty: it shows no dials, or has fewer)
   SkRect sendDialRect(int i) const;
   int dialsOf(int fx) const;                        // how many dials that effect shows now (0 = only its name)
@@ -250,8 +256,13 @@ class MixerStrip : public View {
   std::vector<OpenFx> fOpenFx;
   SkRect fOpenInst{0, 0, 0, 0}, fOpenAdd{0, 0, 0, 0};
   std::vector<SkRect> fOpenSends;                   // a row per return: its dial, its name and amount, before / after
+  SkRect fOpenList{0, 0, 0, 0};                     // where the instrument and the effects' rows show: the box without + effect
+  float fOpenAll = 0, fOpenBoxMax = 1e6f;           // how high all of them are; how high the box may be
+  float fOpenY = 0;
+  int fOpenDialed = 0;                              // as last laid out, for a scroll
+  bool openShows(const SkRect& r) const { return r.top() >= fOpenList.top() - 0.5f && r.bottom() <= fOpenList.bottom() + 0.5f; }  // a whole row in view
   void gatherOpen();                                // the knobs each effect shows as dials
-  float layOpenFx(float y, int dialed, bool apply);
+  float layOpenFx(float y, int dialed, bool apply);  // apply false: the height with every row, true: its bottom, no higher than fOpenBoxMax
   float openFxHeight(int dialed);                   // the effects' box with that many effects showing dials
   float openSendsHeight(int rows) const;
   float placeOpen(float y, int n);                  // lays the opened section's box out from y (n: effects with dials, or sends); its bottom
@@ -530,6 +541,8 @@ class MixerPanel : public View {
   int openTrack() const { return view() == MixerOpts::kConsole || stageView() ? fOpenAt : -1; }  // -1 = none
   int openSec() const { return openTrack() < 0 ? 0 : fOpenSec; }
   int openFx() const { return fOpenFxAt; }
+  float openScroll = 0;        // the opened effects' box: how far it is scrolled (one channel is open at a time)
+  bool openReveal = false;     // the effect that was clicked is brought into view with the next layout
   bool openedJustNow() const { return window() && now() - fOpenedT < 0.6; }  // by the click before this one
   void openLater(int track, int sec, int fx = -1);  // from a click on a channel: after the click, because the widths change
   std::string rivalName(int track) const;           // how a Clash picture and a Clash mark name a channel: its number, or the start of its name

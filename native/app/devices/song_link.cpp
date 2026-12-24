@@ -248,9 +248,10 @@ std::vector<DeviceState> devicesOfTrack(const Value& t) {
       }
     if (hasSidechain(s.type)) {
       s.s.erase("src");
-      s.keySrc = sidechainOf(f);
+      s.s.erase("src0");
+      s.keySrc = triggerOf(f);
       Value sc = p.get("sc");
-      s.keyPre = s.keySrc.empty() || sc.get("tap").str() == "fx";
+      s.keyPre = s.keySrc.empty() || (s.type == "ftvs" && !sc.isObj()) || sc.get("tap").str() == "fx";
     }
     Value B = p.get("bands");
     if (B.isArr()) {
@@ -339,7 +340,12 @@ Value fxValue(const Value& old, const DeviceState& s) {
       p = it != s.nest.end() ? fm::objWith(p, fm::key(k), it->second) : fm::objWithout(p, fm::key(k));
     }
   if (hasSidechain(s.type)) {
-    const bool own = s.keySrc.empty(), inSrc = s.type == "duck" || s.type == "ftvs";
+    // a Volume Shaper hears its track only when it starts on hits: on notes the scene gives it their beats (scene.h, p.tb),
+    // on the bar lines the track is only remembered
+    const std::string trig = s.type == "ftvs" && s.s.count("trig") ? s.s.at("trig") : "";
+    const bool hears = s.type != "ftvs" || trig == "audio";
+    const bool own = s.keySrc.empty() || !hears, inSrc = s.type == "duck" || s.type == "ftvs";
+    if (s.type == "ftvs") p = fm::objWithout(p, fm::key("src0"));
     if (own) p = fm::objWithout(fm::objWithout(p, fm::key("sc")), fm::key("src"));
     else {
       fm::ObjBuilder sc;
@@ -348,6 +354,7 @@ Value fxValue(const Value& old, const DeviceState& s) {
       p = fm::objWith(p, fm::key("sc"), sc.build());
       p = inSrc ? fm::objWith(p, fm::key("src"), Value::str(s.keySrc)) : fm::objWithout(p, fm::key("src"));
     }
+    if (!hears && !s.keySrc.empty()) p = fm::objWith(p, fm::key(trig == "note" ? "src" : "src0"), Value::str(s.keySrc));
   }
   return fm::objWith(withRemotes(o, s), fm::key("p"), p);
 }
@@ -361,7 +368,9 @@ Value newFx(const DeviceDef& d, const std::string& id) {
     o.set(fm::key("p"), newPlug(d));
     return o.build();
   }
-  return fxValue(Value(), DeviceState::fresh(d, id));
+  DeviceState s = DeviceState::fresh(d, id);
+  for (auto& p : d.presets) if (!d.startId.empty() && p.id == d.startId) { s.apply(d, p); break; }
+  return fxValue(Value(), s);
 }
 Value newInst(const DeviceDef& d) {
   if (d.plug()) {

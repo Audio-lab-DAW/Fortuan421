@@ -6,7 +6,13 @@ Found by comparing, for every effect, the settings its engine reads with what ca
   side            Rate (the length of one pump; 1/4 when the song says nothing)
   trans           Low, Mid, High: the three bands that Split into bands works on
   pshift          Mix (the engine's own default is 100 %)
+  ftvs            Volume Shaper: what starts its curve (Start, Note, Level), how many bands it splits the sound into, which of
+                  them follow the curve and where they meet; fourteen presets that use the bands. A preset sets the bands
+                  and leaves the start alone, so the older ones get Bands = Whole
   chord           its presets: the chord itself is the list `notes` (semitones from the played note, in strum order)
+  start           the preset a new effect starts with. The app gave it the dials' middle values and every choice's first
+                  entry, so about 40 of 66 started otherwise than designed (a new Transient Shaper or Pitch & Formant did
+                  nothing). MIDI Toolkit keeps its neutral start: C minor would be wrong in most songs
   clip            fifteen presets whose settings were lost when the old app's Clipper was rebuilt (2 Dec 2026): all of
                   them stood at Drive 1 dB, Ceiling -0.3 dB, Shape 40 %, so nine of them sounded the same
 
@@ -37,8 +43,8 @@ def box(k, label, on=False):
     return c
 
 
-def dial(k, label, lo, hi, default, unit):
-    return {'dial': True, 'k': k, 'l': label, 's': [lo, hi, default, unit, 0]}
+def dial(k, label, lo, hi, default, unit, log=0):
+    return {'dial': True, 'k': k, 'l': label, 's': [lo, hi, default, unit, log]}
 
 
 SYNC = choice('sync', 'Time in', [('free', 'Milliseconds')] + [(n, n) for n in NOTES])
@@ -49,12 +55,49 @@ SEL = {
     'tdelay': [SYNC, box('ping', 'Ping-pong')],
     'side': [choice('sync', 'Rate', [(n, n) for n in NOTES], '1/4')],
     'trans': [box('bl', 'Low', True), box('bm', 'Mid', True), box('bh', 'High', True)],
+    'ftvs': [choice('trig', 'Start', [('song', 'Bar lines'), ('note', 'Notes'), ('audio', 'Hits')]),
+             choice('nf', 'Note', [('', 'Every note')]),  # the rest of its list: the notes of the track it starts from
+             choice('bnd', 'Bands', [('1', 'Whole'), ('2', '2'), ('3', '3')]),
+             choice('bs', 'Follow', [('100', 'Low'), ('010', 'Mid'), ('001', 'High'), ('110', 'Low + Mid'), ('011', 'Mid + High'),
+                                     ('101', 'Low + High'), ('111', 'All')])],
 }
 
 # type: the dials to add to `p`
 DIALS = {
     'pshift': [dial('mix', 'Mix', 0, 100, 100, '%')],
+    'ftvs': [dial('thr', 'Level', -60, 0, -24, 'dB'), dial('x1', 'Low split', 40, 1000, 150, 'Hz', 1),
+             dial('x2', 'High split', 800, 12000, 2500, 'Hz', 1)],
 }
+
+# type: what a preset of this effect does not set (it stays as the user has it)
+KEEPS = {'ftvs': ['thr']}
+
+# type: what every preset without it gets, so that a preset sounds the same whatever was loaded before it
+FILL = {'ftvs': dict(bnd='1')}
+
+
+def curve(*pts):
+    return [dict(x=q[0], y=q[1], c=q[2] if len(q) > 2 else 0) for q in pts]
+
+
+def gate(steps, wide=.5):
+    """a pattern of x and . as a curve: open for `wide` of each x"""
+    n, out = len(steps), []
+    for i, s in enumerate(steps):
+        a, b, m = i / n, (i + 1) / n, (i + wide) / n
+        if s == 'x':
+            out += [(a, 1), (m - .0001, 1), (m, 0), (b - .0001, 0)] if wide < 1 else [(a, 1), (b - .0001, 1)]
+        else:
+            out += [(a, 0), (b - .0001, 0)]
+    q = [p for i, p in enumerate(out) if i in (0, len(out) - 1) or not out[i - 1][1] == p[1] == out[i + 1][1]]
+    return curve(*q[:-1], (1, q[-1][1]))
+
+
+def vs(cyc, pts, bnd, bs, **more):
+    return dict(dict(cyc=cyc, pts=pts, bnd=bnd, bs=bs, depth=100, phase=0, soft=1, smooth=False, snap='16'), **more)
+
+
+DUCK = curve((0, 0, -.35), (.5, 1), (1, 1))
 
 # type: [(id, 'Group|Name', {values})]; a preset sets every control of its effect
 PRESETS = {
@@ -96,6 +139,22 @@ PRESETS = {
         ('strum-min9', 'Strummed|Minor 9, slow strum and soft', dict(notes=[0, 3, 7, 10, 14], strum=80, vel=75)),
         ('strum-fall', 'Strummed|Major 7, from the top down', dict(notes=[11, 7, 4, 0], strum=45)),
     ],
+    'ftvs': [
+        ('bdlow', 'Single bands|Duck only the lows', vs('1/4', DUCK, '2', '100', x1=150)),
+        ('bdsub', 'Single bands|Duck only the sub, short', vs('1/4', curve((0, 0, -.5), (.28, 1), (1, 1)), '2', '100', x1=90)),
+        ('bdhole', 'Single bands|Duck the lows, dip the mids', vs('1/4', DUCK, '3', '110', x1=150, x2=2500, depth=70)),
+        ('bdmid', 'Single bands|Duck only the mids', vs('1/4', DUCK, '3', '010', x1=200, x2=4000, depth=80)),
+        ('bdtop', 'Single bands|Duck only the highs', vs('1/4', DUCK, '2', '001', x1=1000, depth=80)),
+        ('bdroll', 'Single bands|Psy roll gap, only the lows', vs('1/4', curve((0, 0), (.25, 0), (.25, 1), (1, 1)), '2', '100', x1=200, soft=.5)),
+        ('bg16', 'Single bands|Highs gated in sixteenths', vs('1/4', gate('xxxx', .5), '2', '001', x1=1000)),
+        ('bg332', 'Single bands|Highs gated 3 3 2', vs('1/2', gate('x..x..x.', 1), '2', '001', x1=800, snap='16')),
+        ('bgmid', 'Single bands|Mids chopped, lows and highs stay', vs('1/2', gate('x.xx.x.x', .9), '3', '010', x1=250, x2=5000)),
+        ('btick', 'Single bands|Highs only on the off-beat', vs('1/4', curve((0, 0), (.4999, 0), (.5, 1), (1, .3, .2)), '2', '001', x1=1000)),
+        ('btrem', 'Single bands|Shimmer: the highs breathe in eighths', vs('1/8', curve((0, 1), (.5, .2), (1, 1)), '2', '001', x1=1000, smooth=True)),
+        ('bswell', 'Single bands|Highs rise over a bar', vs('1', curve((0, 0, .3), (1, 1)), '2', '001', x1=1000)),
+        ('bsubout', 'Single bands|Lows out in the last beat of the bar', vs('1', curve((0, 1), (.7499, 1), (.75, 0), (1, 0)), '2', '100', x1=200)),
+        ('bopen', 'Single bands|Lows on the beat, highs stay', vs('1/4', curve((0, 1), (.35, 1, .2), (.6, 0), (.97, 0), (1, 1)), '2', '100', x1=200)),
+    ],
 }
 
 # type: (the values the lost presets stand at, {id: the values they had}). From the old page of 26 Nov 2026 (v0.217), its
@@ -115,6 +174,17 @@ LOST = {
     }),
 }
 
+# the preset a newly added effect starts with, as mkFx() of the web app gave it (read from the page itself)
+START = dict(q.split('=') for q in '''
+    comp=init delay=init reverb=init drive=init filter=init chord=major side=pump ott=classic
+    tdelay=tape2 blur=smear phaser=init bnotes=one spec=full loud=spot limit=trans clip=gentle
+    afilt=lpslow filter2=init hall=init sat=init comb=init clouds=init chorus=classic crush=8bit
+    gate=kick shaper=g4 arp=up16 ftvs=k4 ftms=fup ftsf=st1 tuner=a440 imager=nat mband=glue
+    trans=punch deess=voc vocoder=robot fshift=barber pshift=up12 pcorr=subtle conv=small reson=voc
+    tstop=end vdelay=cloud bdelay=ball measure=club crk=draw voice=natural duck=kick etape=plain
+    bhole=default prism=default rmat=default fila=default latt=default sdly=zero glue=gentle dbus=warm
+    kstone=vocal cortex=default snps=default sing=default'''.split())
+
 
 def main():
     check = '--check' in sys.argv
@@ -133,19 +203,27 @@ def main():
                 d['p'].append(q)
                 added += 1
         have = {p['id'] for p in d['presets']}
+        if t in START and START[t] in have and d.get('start') != START[t]:
+            d['start'] = START[t]
+            added += 1
         for pid, name, diff in PRESETS.get(t, []):
             if pid in have:
                 continue
-            v = {q['k']: q['s'][2] for q in d['p']}
+            v = {q['k']: q['s'][2] for q in d['p'] if q['k'] not in KEEPS.get(t, [])}
             v.update(diff)
             d['presets'].append({'id': pid, 'name': name, 'v': v})
             added += 1
+        for q in d['presets']:
+            for k, x in FILL.get(t, {}).items():
+                if k not in q['v']:
+                    q['v'][k] = x
+                    added += 1
         lost, had = LOST.get(t, ({}, {}))
         for q in d['presets']:
             if q['id'] in had and all(q['v'].get(k) == x for k, x in lost.items()):
                 q['v'].update(had[q['id']])
                 added += 1
-    print(('would add or repair' if check else 'added or repaired'), added, 'controls and presets')
+    print(('would add or repair' if check else 'added or repaired'), added, 'controls, presets and starts')
     if added and not check:
         open(PATH, 'w', encoding='utf-8').write(json.dumps(cat, separators=(',', ':'), ensure_ascii=False))
 

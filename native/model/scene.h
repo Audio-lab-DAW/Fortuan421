@@ -156,6 +156,27 @@ constexpr const char* kStageFx = "@stage";       // the id of a placed track's '
 constexpr double kStageX = 0, kStageY = 2, kStageZ = 0;   // where a sound stands before it is moved: two metres in front
 inline bool spaceOn(const Value& song) { return truthy(song.get("space").get("on")); }
 
+// where the notes of a track begin, in song beats, sorted, each beat once: placed as the engine plays its clips (scene_load.h), muted
+// clips and notes left out, notes of a muted track kept. only: one pitch, -1 = every note. The Volume Shaper's start (dev_md.h, Vs)
+inline std::vector<double> noteStarts(const Value& track, int only = -1) {
+    auto num = [](const Value& v, double none) { return v.isNum() ? v.num() : none; };
+    auto on = [](const Value& v) { return (v.isBool() && v.boolean()) || (v.isNum() && v.num() != 0); };
+    std::vector<double> o; const Value cl = track.get("clips");
+    for (size_t c = 0; c < cl.size(); c++) {
+        const Value C = cl.at(c), N = C.get("notes");
+        if (on(C.get("mute"))) continue;
+        const double cs = num(C.get("start"), 0), len = num(C.get("len"), 1e9), off = num(C.get("off"), 0);
+        for (size_t n = 0; n < N.size(); n++) {
+            const Value nt = N.at(n); const double ns = num(nt.get("s"), 0);
+            if (on(nt.get("m")) || ns < off || ns >= off + len || (only >= 0 && (int)num(nt.get("p"), 60) != only)) continue;
+            o.push_back(std::round((cs + ns - off) * 1e6) / 1e6);
+        }
+    }
+    std::sort(o.begin(), o.end());
+    o.erase(std::unique(o.begin(), o.end()), o.end());
+    return o;
+}
+
 // ---- pitch classes as 12 bits (bit i = that note sounds, 0 = C): Keystone's key (keystoneKey below) and its picture
 inline int rot12(int m, int r) { r = ((r % 12) + 12) % 12; return ((m << r) | (m >> (12 - r))) & 4095; }
 inline int scaleBits(std::string_view s) {   // a scale from C; 0: no such scale. The song key's names and Keystone's own
@@ -499,7 +520,19 @@ private:
             }
             if (f.get("type").str() == "nharm") p = objWith(p, key("hcl"), Value::str(chordLane()));   // Harmonize: the chord lane
             if (f.get("type").str() == "kstone") p = keystoneKey(p);   // Keystone: the notes its tail keeps, and when they change
-            if (f.get("type").str() == "eq" && id.isStr()) p = objWith(p, key("_nbid"), id);   // the name its live spectrum comes under (eqs_spec.h)
+            if (f.get("type").str() == "ftvs" && p.get("trig").str() == "note") {   // Volume Shaper: the notes that start its curve (p.tb)
+                const auto it = byId_.find(idText(p.get("src"))); const std::string nf = idText(p.get("nf"));
+                std::vector<Value> tb;
+                if (it != byId_.end()) for (double b : noteStarts(it->second, nf.empty() ? -1 : std::atoi(nf.c_str()))) tb.push_back(Value::num(b));
+                p = objWith(p, key("tb"), makeArr(std::move(tb)));
+            }
+            if (f.get("type").str() == "ftvs" && idText(p.get("bnd")) == "2") {   // two bands are low and high: the engine reads the first two marks
+                const std::string b = idText(p.get("bs"));
+                auto on = [&](size_t i) { return i < b.size() && b[i] == '1'; };
+                p = objWith(p, key("bs"), Value::str(b.empty() ? "10" : std::string(on(0) ? "1" : "0") + (on(1) || on(2) ? "1" : "0")));
+            }
+            // the name a Pro EQ's live spectrum and a measuring device's readings come under (eqs_spec.h, dev_tap.h)
+            if (const std::string_view ty = f.get("type").str(); id.isStr() && (ty == "eq" || ty == "loud" || ty == "spec" || ty == "tuner" || ty == "measure")) p = objWith(p, key("_nbid"), id);
             // the Quality switch (task SE1): "High quality everywhere" writes the effect's "q" ('clean' or 'classic', rest_a.cpp);
             // the devices read it as p._sq (Drive, Saturate, Auto Filter, Space, Tape Delay, Comb, Clouds). A saved p._sq wins.
             { Value q = f.get("q"); if (q.isStr() && !q.str().empty() && p.get("_sq").isNull()) p = objWith(p, key("_sq"), q); }

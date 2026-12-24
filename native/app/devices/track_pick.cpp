@@ -111,6 +111,72 @@ std::string sidechainOf(const Value& f) {
   return s.empty() && type == "bhole" ? text(p.get("src")) : s;
 }
 
+std::string triggerOf(const Value& f) {
+  if (text(f.get("type")) != "ftvs") return sidechainOf(f);
+  const Value p = f.get("p");
+  const std::string s = text(p.get("src"));
+  return s.empty() ? text(p.get("src0")) : s;
+}
+
+namespace {
+std::string lower(std::string s) {
+  for (char& c : s) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+  return s;
+}
+bool playsNotes(const Value& t) {
+  const std::string kind = text(t.get("kind"));
+  return kind != "group" && kind != "return" && kind != "master" && t.get("inst").isObj();
+}
+}  // namespace
+
+std::string likelyTrigger(const Value& tracks, const std::string& self, bool notes) {
+  const std::set<std::string> no = notes ? std::set<std::string>{self} : fedBy(tracks, self);
+  std::string kick;
+  for (size_t i = 0; i < tracks.size(); ++i) {
+    const Value t = tracks.at(i);
+    const std::string id = text(t.get("id")), name = lower(text(t.get("name")));
+    if (id.empty() || id == "@master" || no.count(id) || text(t.get("kind")) == "group" || text(t.get("kind")) == "return" || (notes && !playsNotes(t))) continue;
+    if (name.find("ghost") != std::string::npos) return id;
+    if (kick.empty() && (name.find("kick") != std::string::npos || (" " + name + " ").find(" bd ") != std::string::npos)) kick = id;
+  }
+  return kick;
+}
+
+std::string triggerFor(const Value& tracks, const std::string& self, const std::string& now, bool notes) {
+  const std::set<std::string> no = notes ? std::set<std::string>() : fedBy(tracks, self);
+  bool own = false;
+  for (size_t i = 0; i < tracks.size(); ++i) {
+    const Value t = tracks.at(i);
+    const std::string id = text(t.get("id"));
+    if (!now.empty() && id == now && !no.count(id) && (!notes || playsNotes(t))) return id;
+    own = own || (id == self && playsNotes(t));
+  }
+  const std::string s = likelyTrigger(tracks, self, notes);
+  return s.empty() && notes && own ? self : s;
+}
+
+std::vector<std::pair<int, std::string>> notesOf(const Value& tracks, const std::string& id) {
+  std::vector<std::pair<int, std::string>> out;
+  for (size_t i = 0; i < tracks.size(); ++i) {
+    const Value t = tracks.at(i);
+    if (text(t.get("id")) != id) continue;
+    std::set<int> ps;
+    const Value cl = t.get("clips");
+    for (size_t c = 0; c < cl.size(); ++c) {
+      const Value N = cl.at(c).get("notes");
+      for (size_t n = 0; n < N.size(); ++n) if (N.at(n).get("p").isNum()) ps.insert((int)N.at(n).get("p").num());
+    }
+    const Value I = t.get("inst"), pads = I.get("preset").str() == "drums" ? I.get("pads") : Value();
+    static const char* const kNames[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+    for (int p : ps) {
+      std::string name = p >= 36 && p - 36 < (int)pads.size() ? text(pads.at((size_t)(p - 36)).get("name")) : "";
+      if (name.empty()) name = kNames[((p % 12) + 12) % 12] + std::to_string(p / 12);
+      out.push_back({p, name});
+    }
+  }
+  return out;
+}
+
 std::vector<std::string> sidechainsOf(const Value& t) {
   std::vector<std::string> out;
   Value F = t.get("fx");
@@ -132,7 +198,7 @@ Value withSidechain(const Value& f, const std::string& src) {
   p = fm::objWithout(fm::objWithout(p, fm::key("sc")), fm::key("src"));
   if (!src.empty()) {
     if (type == "side" || type == "duck" || type == "ftvs") p = fm::objWith(p, fm::key("src"), Value::str(src));
-    if (type == "ftvs") p = fm::objWith(p, fm::key("trig"), Value::str("audio"));
+    if (type == "ftvs") p = fm::objWithout(fm::objWith(p, fm::key("trig"), Value::str("audio")), fm::key("src0"));
     if (type != "side") {
       fm::ObjBuilder sc;
       sc.set(fm::key("src"), Value::str(src));

@@ -44,6 +44,7 @@ void MixerPanel::openSection(int track, int sec, int fx) {
   song::Song* S = song();
   const std::string id = S && track >= 0 && track < (int)S->tracks.size() ? S->tracks[track].id : std::string();
   const bool same = !id.empty() && id == fOpenId && sec == fOpenSec && (sec != kSecFx || fx < 0 || fx == fOpenFxAt);
+  if (id != fOpenId || sec != fOpenSec) openScroll = 0;  // another effect of the opened channel: the box stays where it is
   if (id.empty() || sec == kSecNone || same || (view() != MixerOpts::kConsole && !stageView())) {
     fOpenId.clear();
     fOpenSec = 0;
@@ -53,6 +54,7 @@ void MixerPanel::openSection(int track, int sec, int fx) {
     fOpenSec = sec;
     fOpenFxAt = fx;
     fOpenAt = track;
+    openReveal = true;
     if (sec == kSecFx && window()) fOpenedT = now();
   }
   placeAll();
@@ -111,19 +113,22 @@ void MixerStrip::gatherOpen() {
 }
 
 // The effects' box from y down: the instrument, then every effect's name row; `dialed` of them show their dials (the
-// clicked one first). Returns its bottom; apply = the rectangles are kept.
+// clicked one first), and "+ effect" at its foot. Every effect is there: when they are higher than fOpenBoxMax lets the box
+// be, the rows scroll inside it (MixerPanel::openScroll) and "+ effect" stays. Returns its bottom.
 float MixerStrip::layOpenFx(float y, int dialed, bool apply) {
   const float x0 = kIn + kPad, w = fW - 2 * (kIn + kPad), top = y;
-  y += kPad;
   SkRect inst = SkRect::MakeEmpty();
+  y = 0;  // the rows, from the list's own top
   if (!fInst.empty()) { inst = SkRect::MakeXYWH(x0, y, w, kHeadH); y += kHeadH + 2; }
   const int n = (int)fOpenFx.size(), first = fP->openFx();
   std::vector<bool> shows(n, false);
   int left = dialed;
   if (first >= 0 && first < n && left > 0 && !fOpenFx[first].pids.empty()) { shows[first] = true; --left; }
   for (int i = 0; i < n && left > 0; ++i) if (!shows[i] && !fOpenFx[i].pids.empty()) { shows[i] = true; --left; }
+  float from = 0, to = 0;  // the clicked effect's rows
   for (int i = 0; i < n; ++i) {
     const SkRect head = SkRect::MakeXYWH(x0, y, w, kHeadH);
+    if (i == first) from = y;
     y += kHeadH + 1;
     std::vector<SkRect> dials;
     if (shows[i]) {
@@ -131,16 +136,44 @@ float MixerStrip::layOpenFx(float y, int dialed, bool apply) {
       for (size_t k = 0; k < fOpenFx[i].pids.size(); ++k) dials.push_back(SkRect::MakeXYWH(x0 + k * cw, y, cw, kDialRow - 2));
       y += kDialRow;
     }
+    if (i == first) to = y;
     if (apply) { fOpenFx[i].head = head; fOpenFx[i].dials = std::move(dials); }
   }
-  const SkRect add = SkRect::MakeXYWH(x0, y, w, kAddH);
-  y += kAddH + kPad;
-  if (apply) {
-    fOpenInst = inst;
-    fOpenAdd = add;
-    fMore = SkRect::MakeLTRB(kIn, top, fW - kIn, y);
+  const float all = y, rest = 2 * kPad + kAddH;  // what the box needs besides the rows
+  if (!apply) return top + all + rest;
+  const float room = std::min(all, std::max(kHeadH, fOpenBoxMax - rest));
+  fOpenY = top;
+  fOpenDialed = dialed;
+  fOpenAll = all;
+  fOpenList = SkRect::MakeXYWH(kIn, top + kPad, fW - 2 * kIn, room);
+  fOpenAdd = SkRect::MakeXYWH(x0, fOpenList.bottom(), w, kAddH);
+  fMore = SkRect::MakeLTRB(kIn, top, fW - kIn, fOpenAdd.bottom() + kPad);
+  float& at = fP->openScroll;
+  if (std::exchange(fP->openReveal, false) && to > from) at = std::min(from, std::max(at, to - room));
+  at = std::clamp(at, 0.f, openScrollMax());
+  const float dy = fOpenList.top() - at;
+  fOpenInst = inst.isEmpty() ? inst : inst.makeOffset(0, dy);
+  for (OpenFx& f : fOpenFx) {
+    f.head.offset(0, dy);
+    for (SkRect& r : f.dials) r.offset(0, dy);
   }
-  return y;
+  return fMore.bottom();
+}
+
+float MixerStrip::openScroll() const { return fOpenList.isEmpty() ? 0 : fP->openScroll; }
+
+// The wheel over the opened effects (or their box is too low for them): the rows move, nothing else of the channel is laid out.
+bool MixerStrip::scrollOpen(float dy) {
+  if (fOpenList.isEmpty() || openScrollMax() <= 0) return false;
+  if (fDrag == More) return true;  // a dial is in the hand
+  const float was = fP->openScroll, to = std::clamp(was - dy, 0.f, openScrollMax());
+  if (to == was) return true;  // at an end: the wheel does not start to move the channels instead
+  fP->openScroll = to;
+  layOpenFx(fOpenY, fOpenDialed, true);
+  placeSigns();
+  relayout();
+  invalidate(fMore);
+  return true;
 }
 
 float MixerStrip::openFxHeight(int dialed) { return layOpenFx(0, dialed, false); }
@@ -178,12 +211,13 @@ MixerStrip::MoreAt MixerStrip::moreAt(SkPoint p) const {
   auto in = [&](const SkRect& r) { return !r.isEmpty() && r.contains(p.x(), p.y()); };
   if (fMore.isEmpty() || !in(fMore)) return {};
   if (fOpen == MixerPanel::kSecFx) {
+    if (in(fOpenAdd)) return {MoreAt::AddFx, -1, -1};
+    if (!in(fOpenList)) return {};
     if (in(fOpenInst)) return {MoreAt::Inst, -1, -1};
     for (int i = 0; i < (int)fOpenFx.size(); ++i) {
       if (in(fOpenFx[i].head)) return {p.x() < fOpenFx[i].head.left() + 12 ? MoreAt::Dot : MoreAt::Head, i, -1};
       for (int k = 0; k < (int)fOpenFx[i].dials.size(); ++k) if (in(fOpenFx[i].dials[k])) return {MoreAt::Dial, i, k};
     }
-    if (in(fOpenAdd)) return {MoreAt::AddFx, -1, -1};
     return {};
   }
   for (int i = 0; i < (int)fOpenSends.size(); ++i) {
@@ -237,6 +271,9 @@ void MixerStrip::paintOpen(SkCanvas* c, const Ctx& x) {
   c->drawRRect(SkRRect::MakeRectXY(fMore.makeInset(.5f, .5f), corner(5.5f, kBoxR), corner(5.5f, kBoxR)), strokeP(pageC(kOpenLine)));
   ArrangeScreen* A = fP->screen();
   if (fOpen == MixerPanel::kSecFx) {
+    const bool scrolls = openScrollMax() > 0;
+    SkAutoCanvasRestore back(c, true);
+    if (scrolls) c->clipRect(fOpenList);
     if (!fOpenInst.isEmpty()) {
       c->drawRRect(SkRRect::MakeRectXY(fOpenInst, corner(4, kCtlR), corner(4, kCtlR)), fillP(shownCol(t->color)));
       const float l = (0.299f * SkColorGetR(shownCol(t->color)) + 0.587f * SkColorGetG(shownCol(t->color)) + 0.114f * SkColorGetB(shownCol(t->color))) / 255;
@@ -245,6 +282,7 @@ void MixerStrip::paintOpen(SkCanvas* c, const Ctx& x) {
     for (int i = 0; i < (int)fOpenFx.size() && i < (int)t->fx.size(); ++i) {
       const song::Fx& f = t->fx[i];
       const SkRect h = fOpenFx[i].head;
+      if (scrolls && (h.top() > fOpenList.bottom() || h.bottom() + kDialRow < fOpenList.top())) continue;
       const FxInfo* info = fxInfo(f.type);
       c->drawCircle(h.left() + 6, h.centerY(), 2.2f, fillP(f.on ? th.ok : th.dis));
       drawTxt(c, x, info ? std::string(info->name) : f.type, h.left() + 13, h.centerY() + 3.8f, 10.5f, f.on ? ink : lab, h.width() - 13 - 22, false, false, true);
@@ -261,6 +299,11 @@ void MixerStrip::paintOpen(SkCanvas* c, const Ctx& x) {
         }
         drawDial(c, x, fOpenFx[i].dials[k], kDial, n, label, f.on ? th.accent : mut, held);
       }
+    }
+    back.restore();
+    if (scrolls) {  // where the view stands among all of them
+      const float len = std::max(12.f, fOpenList.height() * fOpenList.height() / fOpenAll), at = fOpenList.top() + (fOpenList.height() - len) * openScroll() / openScrollMax();
+      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(fMore.right() - 3.5f, at, 2, len), 1, 1), fillP(withAlpha(mut, 0.7f)));
     }
     drawTxt(c, x, "+ effect \xC2\xB7 drag to reorder", fOpenAdd.left() + 4, fOpenAdd.centerY() + 3.4f, 9, lab, fOpenAdd.width() - 6);
     return;

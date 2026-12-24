@@ -112,7 +112,10 @@ that nothing names, and a plain archive link drops them (every instrument then c
 
 - `thal::setMeters(sink)` before `start()`: the meter thread hands over a `thal::MeterFrame` (levels, scopes, samples, spectra, device
   reports) and writes no `{"ev":"meters"}` line. Without a sink (alengine, the tests) the line comes from the same numbers. A new thing in
-  the meters goes into both. The analysis devices' `tap` part and the value report (`pvsub`) exist only in the line: the app reads neither.
+  the meters goes into both. The value report (`pvsub`) exists only in the line: the app does not read it.
+- The measuring devices (Loudness, Meter, Spectrum, Tuner; 24 Dec 2026) come as `MeterFrame::taps`: Loudness and Meter one reading per
+  100 ms, always; the samples only of the devices named by `{"cmd":"tap","want":"a,b"}` (those whose picture shows). `{"cmd":"tap","id":"a"}`
+  starts a device's integrated values again, `"id":"*"` all of them (another song). In the text line every device's samples still come.
 - Moving values: `ThalEngine::params` leaves them for the engine thread and returns; what piles up while the engine is busy goes over in one
   `thal::setValues`. The UI thread takes no engine lock for knobs, scopes, spectra or the loudness reset any more.
 - Measured (Linux, B1): meter thread 209 -> 114 us a tick at 24 tracks, 311 -> 166 at 64, and the app no longer parses the text; a fader

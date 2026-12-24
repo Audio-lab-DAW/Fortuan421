@@ -20,6 +20,7 @@
 #include "mixer_compare_checks.h"
 #include "mixer_focus_checks.h"
 #include "mixer_sign_checks.h"
+#include "mixer_open_checks.h"
 #include "mixer_stage_checks.h"
 #include "stage_engine_checks.h"
 #include "include/core/SkBitmap.h"
@@ -60,7 +61,7 @@ int main(int argc, char** argv) {
   int marks = -1;  // --marks 0: measure the playing frame without the Clash marks (they measure three bands per channel)
   int view = -1;   // --view 1: measure the playing frame in the Focus view (part 6), --view 0: in the Console view
   int signs = -1;  // --signs 0: measure the playing frame without the live effect signs (part 4), --signs 1: with them
-  std::string only;          // --only stage: the checks of the Stage view alone, --only engine: that view over 421Thalamus
+  std::string only;          // --only stage: the checks of the Stage view alone, --only signs: the live effect signs and opened channels, --only engine: that view over 421Thalamus
   std::string theme, tiles;  // --theme flat: the pictures in another theme; --tiles line: measure with that look of the effect tiles
   ui::WinTab::alwaysOut = true;  // the pills stay out here: their hiding is checked by wintab_test
   for (int i = 1; i + 1 < argc; i += 2) {
@@ -187,6 +188,12 @@ int main(int argc, char** argv) {
     if (diff) std::printf("     differing pixels in %d,%d - %d,%d\n", box.left(), box.top(), box.right(), box.bottom());
     return diff;
   };
+  if (only == "signs") {
+    mixerSignChecks(rig);
+    mixerOpenChecks(rig);
+    std::printf("%s: %d failed\n", gFails ? "FAIL" : "ok", gFails);
+    return gFails ? 1 : 0;
+  }
   if (only == "stage") {
     mixerStageChecks(rig);
     std::printf("%s: %d failed\n", gFails ? "FAIL" : "ok", gFails);
@@ -2596,6 +2603,7 @@ int main(int argc, char** argv) {
   {
     mixerCompareChecks(rig);
     mixerSignChecks(rig);  // part 4: the live effect signs
+    mixerOpenChecks(rig);  // an opened channel with more effects than fit
     mixerFocusChecks(rig);  // part 6: the views on the pill, the Focus view
     mixerStageChecks(rig);  // part 7: the Stage view
   }

@@ -26,6 +26,7 @@ using namespace strip;
 
 namespace {
 constexpr float kIn = 2;         // the key and the rows stand this far in from the channel's edge
+constexpr float kOpenBoxMin = 64;  // the opened effects' box shows at least two names and + effect
 constexpr float kMinFader = 84;  // the level keeps this height: the other parts leave first
 constexpr float kPeakRoom = 13;  // the highest peak as a small number over the level
 constexpr float kSlimKeyH = 33;  // the name key of a slim channel (Focus view): the number over the name
@@ -217,7 +218,7 @@ void MixerStrip::placeSigns() {
     for (int i = 0; i < shown; ++i) {
       const song::Fx& f = (*fx)[i];
       const SkRect r = fxRect(i);
-      if (!A->signed_(f.id) || r.width() < 24) continue;
+      if (!A->signed_(f.id) || r.width() < 24 || (open && !openShows(r))) continue;  // (a row scrolled out of the opened box)
       if (used == fSigns.size()) {
         MeterView* m = add<MeterView>(MeterView::Sign, 10, 2);
         m->mixer = true;
@@ -225,7 +226,7 @@ void MixerStrip::placeSigns() {
         fSignFx.push_back(-1);
       }
       MeterView* m = fSigns[used];
-      m->setColumn(signColor(song::signOf(f.type)), 0);
+      m->setColumn(signColor(A->signKind(f.id)), 0);
       placeAt(m, open ? SkRect::MakeLTRB(r.left() + 4, r.bottom() - 2, r.right() - 4, r.bottom()) : tileSign(r));
       m->setHidden(false);
       fSignFx[used++] = i;
@@ -300,7 +301,7 @@ void MixerStrip::signsIn() {
       if (v != q.shown[b]) { q.shown[b] = v; moved = true; }
     }
     if (!moved) continue;
-    if (const SkRect r = fxRect(q.fx); tileHasPicture(r) || fOpen == MixerPanel::kSecFx) invalidate(r);
+    if (const SkRect r = fxRect(q.fx); tileHasPicture(r) || (fOpen == MixerPanel::kSecFx && openShows(r))) invalidate(r);
     if (fEqOn && !fPic.isEmpty()) { fEqPic = nullptr; invalidate(fPic); }
   }
 }
@@ -385,7 +386,8 @@ void MixerStrip::placeConsole() {
     if (!master() && S && t && t->kind != "return")
       for (const song::Track& r : S->tracks) if (r.kind == "return" && &r != t) ++nret;
     const int inst = fInst.empty() ? 0 : 1, pk = panKind();
-    int fxRows = o.fx ? std::min(inst + nfx + 1, 8) : 0, sendRows = o.sends ? nret : 0;
+    int fxRows = o.fx ? (fOpen ? inst + nfx + 1 : std::min(inst + nfx + 1, 8)) : 0,  // (an opened channel hides no effect while there is room)
+         sendRows = o.sends ? nret : 0;
     int wellRows = master() ? fxRows : std::max(fxRows, o.fx ? fP->wellRows() : 0);
     bool out = o.out && !master(), pic = picture() >= 0, pan = !master() && o.pan;
     // the opened channel (mixer/open_strip.cpp): the picture stands taller; the effects or the sends give their rows to a
@@ -393,12 +395,13 @@ void MixerStrip::placeConsole() {
     float picH = fOpen == MixerPanel::kSecPic && pic ? 108 : 32;
     const bool openFx = fOpen == MixerPanel::kSecFx && fxRows > 0, openSends = fOpen == MixerPanel::kSecSends && sendRows > 0;
     int dialed = openFx ? nfx : 0;  // how many effects show their dials
+    float boxMax = 1e6f;            // the opened effects' box is no higher than this: what does not fit is scrolled to
     if (openFx) wellRows = fxRows = 0;
     // the large stereoscope as the picture: the pan box under it would show the same again, so it is a plain line
     const bool scopePic = pk == 1 && picture() == MixerOpts::kStereo;
     auto panH = [&] { return scopePic && pic ? 13.f : pk == 2 ? 24.f : pk == 3 ? 28.f : 27.f; };
     auto need = [&] {
-      return (wellRows ? wellRows * kTileStep + 2 : 0) + (openFx ? openFxHeight(dialed) + 4 : 0) +
+      return (wellRows ? wellRows * kTileStep + 2 : 0) + (openFx ? std::min(openFxHeight(dialed), boxMax) + 4 : 0) +
              (sendRows ? (openSends ? openSendsHeight(sendRows) + 4 : sendRows * 14 + 8) : 0) + (out ? 19 : 0) + (pic ? picH + 4 : 0) + (pan ? panH() + 4 : 0);
     };
     const float avail = bottom - over - y;
@@ -415,6 +418,7 @@ void MixerStrip::placeConsole() {
       else if (sendRows > 1) --sendRows;
       else if (picH > 32) picH = 32;
       else if (pic) pic = false;
+      else if (openFx && boxMax > 1e5f) boxMax = std::max(kOpenBoxMin, openFxHeight(dialed) - (need() - (avail - kMinFader)));
       else break;
     }
     // a fader height chosen by hand: the picture takes the rest (without a picture the level starts lower)
@@ -423,7 +427,7 @@ void MixerStrip::placeConsole() {
     fInstRow = fxRows > 1 ? inst : 0;
     fSendRows = sendRows;
     auto tiles = [&] {
-      if (openFx) { y = placeOpen(y, dialed) + 4; return; }
+      if (openFx) { fOpenBoxMax = boxMax; y = placeOpen(y, dialed) + 4; return; }
       if (!wellRows) return;
       fFxArea = SkRect::MakeLTRB(kIn, y, W - kIn, y + wellRows * kTileStep - 2);
       y = fFxArea.bottom() + 4;
@@ -478,7 +482,7 @@ void MixerStrip::placeConsole() {
   }
   // what the channel's effects take away: a thin orange bar beside the level, from the top
   bool red = false;
-  if (S && o.reduction) for (const song::Fx& f : t ? t->fx : S->masterFx) red |= f.on && song::reducesGain(f.type);
+  if (S && o.reduction) for (const song::Fx& f : t ? t->fx : S->masterFx) red |= fP->screen()->signKind(f.id) == song::Sign::Down;
   const float rx = look() ? std::max({fFader.right() + 3, fLevels.right() + 2, capRect().right() + 2}) : fCol.right() + 3;
   fRed->bare = !look();  // only the orange bar
   fRed->setHidden(!red || rx + 3 > W - 1);
