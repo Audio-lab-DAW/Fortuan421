@@ -8,6 +8,7 @@
 
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
+#include "arrange/flat_clip.h"
 #include "ctl/grid.h"
 #include "ctl/push1.h"
 #include "ctl/push_view.h"
@@ -18,6 +19,7 @@ namespace {
 constexpr float kFoot = 32, kSide = 26, kPad = 5, kGap = 3, kHead = 18;
 constexpr const char* kKeys[12] = {"C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B"};
 constexpr uint32_t kGreenRgb = 0x34d17c;
+SkColor grey(SkColor c) { return flatLook() ? pageC(c) : c; }  // the flat look takes the theme's greys
 SkColor solid(uint32_t rgb) { return 0xff000000 | rgb; }
 SkColor pad(uint32_t rgb) { return mix(solid(rgb), 0xff000000, 0.88f); }  // full white pads would outshine the app
 float lum(uint32_t c) { return ((c >> 16) & 255) * .3f + ((c >> 8) & 255) * .59f + (c & 255) * .11f; }
@@ -165,7 +167,7 @@ MiniPush::Cell MiniPush::cellAt(SkPoint p) const {
 
 void MiniPush::paint(SkCanvas* c, const Ctx& x) {
   if (fSee < 1) c->saveLayerAlphaf(nullptr, fSee);
-  c->drawRoundRect(area(), 6, 6, fillP(0xff08090b));
+  c->drawRoundRect(area(), cardCorner(6), cardCorner(6), fillP(grey(0xff08090b)));
   if (fSession) paintSession(c, x); else paintPads(c, x);
   if (!fBare) {
     float right = bounds().width();
@@ -176,35 +178,43 @@ void MiniPush::paint(SkCanvas* c, const Ctx& x) {
     const std::string a = fLine.substr(0, nl), b = nl == std::string::npos ? "" : fLine.substr(nl + 1);
     const float y = bounds().height() - 9;
     textAt(c, x, a, 2, y, 11, x.th.mut);
-    if (!b.empty()) textAt(c, x, b, 12 + textW(x, a, 11), y, 11, 0xffffd678, false, true);
+    if (!b.empty()) textAt(c, x, b, 12 + textW(x, a, 11), y, 11, x.th.flat ? x.th.accent : 0xffffd678, false, true);
     c->restore();
   }
   if (fSee < 1) c->restore();
 }
 
+// a button beside the pads: round, square in the flat look
+static void sideKey(SkCanvas* c, const SkRect& b, float r, SkColor col) {
+  const float q = ctlCorner(r);
+  c->drawRoundRect(SkRect::MakeLTRB(b.centerX() - r, b.centerY() - r, b.centerX() + r, b.centerY() + r), q, q, fillP(col));
+}
+
 void MiniPush::paintPads(SkCanvas* c, const Ctx& x) {
+  const float q = markCorner(3);
   for (int r = 0; r < 8; ++r)
     for (int k = 0; k < 9; ++k) {
       const SkRect b = cell(k, r);
       const Look& l = fLook[r][k];
-      if (k == 8) { c->drawCircle(b.centerX(), b.centerY(), std::min(7.f, b.height() * 0.32f), fillP(l.rgb ? solid(l.rgb) : 0xff1c1d21)); continue; }
-      c->drawRoundRect(b, 3, 3, fillP(l.rgb ? pad(l.rgb) : 0xff1f2025));
+      if (k == 8) { sideKey(c, b, std::min(7.f, b.height() * 0.32f), l.rgb ? solid(l.rgb) : grey(0xff1c1d21)); continue; }
+      c->drawRoundRect(b, q, q, fillP(l.rgb ? pad(l.rgb) : grey(0xff1f2025)));
       if (l.text.empty()) continue;
       const float fs = std::clamp(b.height() * 0.36f, 8.f, 13.f), w = textW(x, l.text, fs);
       c->save();
       c->clipRect(b);
-      textAt(c, x, l.text, std::max(b.left() + 2, b.centerX() - w / 2), b.centerY() + fs * 0.36f, fs, lum(l.rgb) > 120 ? 0xff101216 : 0xffeceef4, false, true);
+      textAt(c, x, l.text, std::max(b.left() + 2, b.centerX() - w / 2), b.centerY() + fs * 0.36f, fs, lum(l.rgb) > 120 ? 0xff101216 : grey(0xffeceef4), false, true);
       c->restore();
     }
 }
 
 void MiniPush::paintSession(SkCanvas* c, const Ctx& x) {
+  const float q = markCorner(3);
   const song::Song* S = fA->song();
   ctl::Model& M = fHub.model();
   if (!S) return;
   if (!fScenes || !fTracks) {
     const std::string t = "No clips yet: add scenes in the Clips view";
-    textAt(c, x, t, area().centerX() - textW(x, t, 12) / 2, area().centerY() + 4, 12, 0xff9aa0ae);
+    textAt(c, x, t, area().centerX() - textW(x, t, 12) / 2, area().centerY() + 4, 12, x.th.flat ? x.th.lab : 0xff9aa0ae);
     return;
   }
   const auto ts = M.tracks();
@@ -212,10 +222,10 @@ void MiniPush::paintSession(SkCanvas* c, const Ctx& x) {
     const int t = track(k);
     if (t < 0 || t >= (int)ts.size()) break;
     const SkRect b = cell(k, 0);
-    c->drawRect(SkRect::MakeXYWH(b.left(), kPad, b.width(), 2), fillP(solid(ts[t].rgb)));
+    c->drawRect(SkRect::MakeXYWH(b.left(), kPad, b.width(), 2), fillP(x.th.trackCol(solid(ts[t].rgb))));
     c->save();
     c->clipRect(SkRect::MakeLTRB(b.left(), 0, b.right(), b.top()));
-    textAt(c, x, ts[t].name, b.left() + 2, b.top() - 4, 10, t == M.selectedTrack() ? 0xffffffff : 0xffa9aebb, false, true);
+    textAt(c, x, ts[t].name, b.left() + 2, b.top() - 4, 10, t == M.selectedTrack() ? 0xffffffff : grey(0xffa9aebb), false, true);
     c->restore();
   }
   for (int r = 0; r < fRows; ++r) {
@@ -228,17 +238,18 @@ void MiniPush::paintSession(SkCanvas* c, const Ctx& x) {
       if (t < 0 || t >= (int)ts.size()) break;
       const SkRect b = cell(k, r);
       const song::SlotClip* clip = S->ses.slot(ts[t].id, sid);
-      if (!clip) { c->drawRoundRect(b, 3, 3, fillP(0xff17181c)); continue; }
+      if (!clip) { c->drawRoundRect(b, q, q, fillP(x.th.flat ? x.th.panel : 0xff17181c)); continue; }
       const ctl::Slot st = M.slot(t, s);
       const bool pl = st == ctl::Slot::Playing || st == ctl::Slot::Recording, qu = st == ctl::Slot::Queued;
       playing |= pl;
       queued |= qu;
       const uint32_t rgb = M.slotColor(t, s) ? M.slotColor(t, s) : ts[t].rgb;
       const bool hand = fDrag && fDown.x == k && fDown.r == r;
-      c->drawRoundRect(b, 3, 3, fillP(withAlpha(solid(rgb), hand ? 0.4f : pl ? 1.f : 0.72f)));
-      if (pl || qu || hand) c->drawRoundRect(b.makeInset(1, 1), 3, 3, lineP(hand || qu ? 0xffffffff : solid(kGreenRgb), 2));
+      SkColor ink = !hand && lum(rgb) * (pl ? 1.f : 0.72f) > 125 ? 0xff101216 : 0xffffffff;
+      if (x.th.flat) ink = flatClip(c, x.th, b, *clip, solid(rgb), hand, pl);
+      else c->drawRoundRect(b, 3, 3, fillP(withAlpha(solid(rgb), hand ? 0.4f : pl ? 1.f : 0.72f)));
+      if (pl || qu || hand) c->drawRoundRect(b.makeInset(1, 1), q, q, lineP(hand || qu ? 0xffffffff : solid(kGreenRgb), 2));
       const float fs = std::clamp(b.height() * 0.3f, 8.f, 11.f);
-      const SkColor ink = !hand && lum(rgb) * (pl ? 1.f : 0.72f) > 125 ? 0xff101216 : 0xffffffff;
       c->save();
       c->clipRect(b.makeInset(3, 0));
       float at = b.left() + 5;
@@ -249,8 +260,8 @@ void MiniPush::paintSession(SkCanvas* c, const Ctx& x) {
     }
     const SkRect b = cell(8, r);  // the whole scene
     const float R = std::min({9.f, b.width() / 2, b.height() * 0.45f});
-    c->drawCircle(b.centerX(), b.centerY(), R, fillP(playing ? solid(kGreenRgb) : queued ? 0xffffffff : 0xff24262c));
-    triangle(c, b.centerX() - R * 0.3f, b.centerY(), R * 0.45f, playing || queued ? 0xff0b0c10 : 0xffa9aebb);
+    sideKey(c, b, R, playing ? solid(kGreenRgb) : queued ? 0xffffffff : x.th.flat ? x.th.strip : 0xff24262c);
+    triangle(c, b.centerX() - R * 0.3f, b.centerY(), R * 0.45f, playing || queued ? 0xff0b0c10 : grey(0xffa9aebb));
   }
 }
 

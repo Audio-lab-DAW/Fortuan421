@@ -9,6 +9,7 @@
 
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
+#include "arrange/flat_clip.h"
 #include "files/audio.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
@@ -29,6 +30,10 @@ SkPaint dash(SkColor col, float w = 1.3f) {
   p.setPathEffect(SkDashPathEffect::Make(iv, 0));
   return p;
 }
+// the dark over the ground, and the ink of the dock's grid: without the blue of the old look in the flat one
+SkColor dusk(U8CPU a) { return flatLook() ? SkColorSetARGB(a, 0, 0, 0) : SkColorSetARGB(a, 6, 8, 12); }
+SkColor gridInk() { return flatLook() ? pageTheme().ink : 0xffc8cedc; }
+float clipR() { return markCorner(4); }  // a clip's corner
 SkPaint smooth(SkColor col, float w) { SkPaint p = lineP(col, w); p.setAntiAlias(true); return p; }
 std::string barsText(double beats, double bar) {
   const double n = beats / bar;
@@ -190,7 +195,7 @@ std::vector<std::pair<float, float>> LoopDock::rows(float ya, float yb) const {
 void LoopDock::grid(SkCanvas* c, const std::string& st, float xa, float xb, float ya, float yb, double origin) {
   if (st == "none" || xb <= xa || yb <= ya) return;
   const double ppb = fS->view().ppb;
-  const SkColor ink = 0xffc8cedc;
+  const SkColor ink = gridInk();
   int n = 1;
   while (n * 4 * ppb < 14) n *= 2;
   auto bar0 = [&](double step) { return origin + std::floor((beatAt(xa) - origin) / step) * step; };
@@ -265,23 +270,29 @@ void LoopDock::paintGrid(SkCanvas* c, const Ctx& x) {
   if (yb <= ya) return;
   if (const float xe = std::max(xOf(end), clip.left()); xe < clip.right()) {
     SkPaint veil = fillP(SkColorSetARGB(107, 0, 0, 0));
-    if (right == "fade") {
+    if (right == "fade" && th.flat) {  // the flat look has no runs of colour: one step a bar, as the song's grid goes
+      for (int i = 0; i < (int)kFadeBars; ++i) {
+        const SkRect step = SkRect::MakeLTRB(std::max(xe, std::floor(xOf(end + i * 4))), ya, std::min(clip.right(), std::floor(xOf(end + (i + 1) * 4))), yb);
+        if (!step.isEmpty()) c->drawRect(step, fillP(SkColorSetARGB(U8CPU(107 * (i + 0.5f) / kFadeBars), 0, 0, 0)));
+      }
+    } else if (right == "fade") {
       const SkPoint pts[2] = {{xOf(end), 0}, {xOf(end + kFadeBars * 4), 0}};
       const SkColor cols[2] = {0, SkColorSetARGB(107, 0, 0, 0)};
       veil.setShader(SkGradientShader::MakeLinear(pts, cols, nullptr, 2, SkTileMode::kClamp));
     }
-    c->drawRect(SkRect::MakeLTRB(xe, ya, clip.right(), yb), veil);
+    const float from = right == "fade" && th.flat ? std::max(xe, std::floor(xOf(end + kFadeBars * 4))) : xe;
+    if (from < clip.right()) c->drawRect(SkRect::MakeLTRB(from, ya, clip.right(), yb), veil);
     if (right != "fade") grid(c, right, xe, clip.right(), ya, yb, end);
   }
   const float xs = xOf(0);
   if (xs <= clip.left()) return;
   if (!open()) {  // empty space before bar 1, as dark as what lies after the song
     c->drawRect(SkRect::MakeLTRB(clip.left(), ya, std::min(clip.right(), xs), yb), fillP(SkColorSetARGB(107, 0, 0, 0)));
-    c->drawRect(SkRect::MakeXYWH(std::floor(xs), ya, 1, yb - ya), fillP(withAlpha(0xffc8cedc, 0.3f)));
+    c->drawRect(SkRect::MakeXYWH(std::floor(xs), ya, 1, yb - ya), fillP(withAlpha(gridInk(), 0.3f)));
     return;
   }
   // the loop dock: dark, its grid from the start line on, the rail at the song start
-  const SkColor ink = 0xffc8cedc;
+  const SkColor ink = gridInk();
   const float xb = std::min(clip.right(), xs), xL = xOf(start()), hh = yb - ya;
   c->drawRect(SkRect::MakeLTRB(clip.left(), ya, xb, yb), fillP(SkColorSetARGB(87, 0, 0, 0)));
   const std::string left = plain ? "none" : gridL;
@@ -318,11 +329,14 @@ void LoopDock::paintGrid(SkCanvas* c, const Ctx& x) {
 // a clip as the arrangement draws one, into any rectangle; a folded one shows all of itself squeezed in, with a pleated end
 void LoopDock::look(SkCanvas* c, const Ctx& x, const song::Clip& k, SkColor col, const SkRect& r, bool fold, bool grey, double ppb) {
   if (ppb <= 0) ppb = fS->view().ppb;
-  const SkRRect box = SkRRect::MakeRectXY(r, 4, 4);
-  c->drawRRect(box, fillP(mix(col, kRow, grey ? 0.25f : 0.46f)));
+  const bool flat = x.th.flat;
+  const SkRRect box = SkRRect::MakeRectXY(r, clipR(), clipR());
+  SkColor name = mix(col, kWhite, 0.38f);
+  if (flat) name = flatClip(c, x.th, r, k, col, grey);
+  else c->drawRRect(box, fillP(mix(col, kRow, grey ? 0.25f : 0.46f)));
   c->save();
   c->clipRRect(box, true);
-  const bool head = r.height() >= 28;
+  const bool head = r.height() >= kFlatClipHead;
   if (r.width() > 2 && r.height() > 8) {
     const SkRect body = SkRect::MakeLTRB(r.left(), r.top() + (head ? 16 : 2), r.right(), r.bottom() - 2);
     const double sx = r.width() / std::max(1e-6, fold ? k.len : std::min(k.len, r.width() / ppb));
@@ -336,7 +350,7 @@ void LoopDock::look(SkCanvas* c, const Ctx& x, const song::Clip& k, SkColor col,
   const float fw = fold ? std::clamp(r.width() * 0.18f, 6.f, 15.f) : 0;
   if (fold) {  // three pleats
     const float x0 = r.right() - fw, pw = fw / 3;
-    c->drawRect(SkRect::MakeLTRB(x0, r.top(), r.right(), r.bottom()), fillP(SkColorSetARGB(140, 6, 8, 12)));
+    c->drawRect(SkRect::MakeLTRB(x0, r.top(), r.right(), r.bottom()), fillP(dusk(140)));
     for (int i = 0; i < 3; ++i) {
       c->drawRect(SkRect::MakeXYWH(x0 + i * pw, r.top(), pw * 0.45f, r.height()), fillP(withAlpha(kWhite, 0.16f)));
       c->drawRect(SkRect::MakeXYWH(x0 + (i + 0.45f) * pw, r.top(), 1, r.height()), fillP(SkColorSetARGB(89, 0, 0, 0)));
@@ -346,16 +360,16 @@ void LoopDock::look(SkCanvas* c, const Ctx& x, const song::Clip& k, SkColor col,
   if (fold && r.width() >= 70 && r.height() >= 18) {  // its real length
     const std::string s = barsText(k.len, bar());
     const float w = textW(x, s, 9.5f);
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(right - w - 6, r.top() + 2, w + 7, 12), 3, 3), fillP(SkColorSetARGB(150, 6, 8, 12)));
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(right - w - 6, r.top() + 2, w + 7, 12), markCorner(3), markCorner(3)), fillP(dusk(150)));
     textAt(c, x, s, right - w - 2.5f, r.top() + 11.5f, 9.5f, withAlpha(kWhite, 0.88f));
     right -= w + 10;
   }
   if (head && right - r.left() > 24) {
     c->clipRect(SkRect::MakeLTRB(r.left(), r.top(), right, r.bottom()));
-    textAt(c, x, k.name, r.left() + 5, r.top() + 11.5f, 11, mix(col, kWhite, 0.38f), false, true);
+    textAt(c, x, k.name, r.left() + 5, r.top() + 11.5f, 11, name, false, true);
   }
   c->restore();
-  c->drawRRect(box, smooth(withAlpha(mix(col, kWhite, 0.75f), 0.7f), 1));
+  if (!flat) c->drawRRect(box, smooth(withAlpha(mix(col, kWhite, 0.75f), 0.7f), 1));
 }
 
 std::string LoopDock::note(const song::SlotClip& k) const {
@@ -385,11 +399,11 @@ void LoopDock::paintLoops(SkCanvas* c, const Ctx& x) {
     const bool on = st && st->playing == l.scene, queued = !on && st && st->queued == l.scene;
     SkRect r = l.r;
     r.fRight = std::min(r.right(), xs - 4);
-    const SkRRect box = SkRRect::MakeRectXY(r.makeInset(0.75f, 0.75f), 4, 4);
+    const SkRRect box = SkRRect::MakeRectXY(r.makeInset(0.75f, 0.75f), clipR(), clipR());
     look(c, x, k, t.color, r, folded(k, kLoopBars));
     if (on) c->drawRRect(box, smooth(withAlpha(kWhite, 0.9f), 1.5f));
     else if (queued) c->drawRRect(box, dash(kWhite, 1.5f));
-    else c->drawRRect(SkRRect::MakeRectXY(r, 4, 4), fillP(SkColorSetARGB(102, 6, 8, 14)));
+    else c->drawRRect(SkRRect::MakeRectXY(r, clipR(), clipR()), fillP(flatLook() ? dusk(77) : SkColorSetARGB(102, 6, 8, 14)));
     if (r.width() >= 90 && r.height() >= 24)
       if (const std::string s = note(k); !s.empty()) textAt(c, x, s, r.right() - 6 - textW(x, s, 9.5f), r.bottom() - 4, 9.5f, withAlpha(kWhite, 0.78f));
     // the see-through play strip on the left edge
@@ -410,7 +424,7 @@ void LoopDock::paintLoops(SkCanvas* c, const Ctx& x) {
     const SkRect m = moreRect(ti);
     if (!SkRect::Intersects(m, clip)) continue;
     const std::string s = "+" + std::to_string(n);
-    c->drawRRect(SkRRect::MakeRectXY(m, 4, 4), fillP(withAlpha(kWhite, 0.1f)));
+    c->drawRRect(SkRRect::MakeRectXY(m, ctlCorner(4), ctlCorner(4)), fillP(withAlpha(kWhite, 0.1f)));
     textAt(c, x, s, m.centerX() - textW(x, s, 10) / 2, m.centerY() + 3.5f, 10, withAlpha(kWhite, 0.8f));
   }
   if (open()) paintStrips(c, x);
@@ -422,8 +436,8 @@ void LoopDock::paintLoops(SkCanvas* c, const Ctx& x) {
     if (!lit && (page || !S->ses.slots.count(t.id))) continue;
     const SkRect n = notchRect((int)i);
     if (!SkRect::Intersects(n, clip)) continue;
-    c->drawRRect(SkRRect::MakeRectXY(n, 3, 3), fillP(withAlpha(kWhite, lit ? 1.f : 0.28f)));
-    if (lit) c->drawRect(n.makeInset(2, 3), fillP(t.color));
+    c->drawRRect(SkRRect::MakeRectXY(n, markCorner(3), markCorner(3)), fillP(withAlpha(kWhite, lit ? 1.f : 0.28f)));
+    if (lit) c->drawRect(n.makeInset(2, 3), fillP(x.th.trackCol(t.color)));
   }
   c->restore();
 }
@@ -437,7 +451,7 @@ void LoopDock::paintShelf(SkCanvas* c, const Ctx& x) {
   c->clipRect(SkRect::MakeLTRB(xl, 0, xr, top));
   c->drawRect(SkRect::MakeLTRB(xl, 0, xr, top), fillP(withAlpha(kWhite, 0.025f)));
   const bool aim = fZone == Zone::Shelf || (fMoved && (fG == G::Loop || fG == G::Card) && zoneAt(fP) == Zone::Shelf);
-  if (aim) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(xl + 4.5f, 4.5f, xr - 4.5f, top - 4.5f), 6, 6), dash(withAlpha(kWhite, 0.5f), 1.2f));
+  if (aim) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(xl + 4.5f, 4.5f, xr - 4.5f, top - 4.5f), cardCorner(6), cardCorner(6)), dash(withAlpha(kWhite, 0.5f), 1.2f));
   if (S->shelf.empty() && top >= 40) textAt(c, x, "Clip dock: drag clips here", xl + 12, top - 10, 11, withAlpha(kWhite, 0.4f));
   for (size_t i = 0; i < S->shelf.size(); ++i) {
     const song::Parked& p = S->shelf[i];
@@ -445,7 +459,7 @@ void LoopDock::paintShelf(SkCanvas* c, const Ctx& x) {
     if (!SkRect::Intersects(r, clip) || (fG == G::Card && fMoved && fCard == p.id && zoneAt(fP) == Zone::Shelf)) continue;
     const int ti = S->trackIndex(p.track);
     look(c, x, p.clip, ti >= 0 ? S->tracks[ti].color : 0xff8a90a0, r, folded(p.clip, kShelfBars));
-    if (fHear.id == p.id) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.7f, 0.7f), 4, 4), smooth(kWhite, 1.4f));
+    if (fHear.id == p.id) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.7f, 0.7f), clipR(), clipR()), smooth(kWhite, 1.4f));
   }
   c->restore();
 }
@@ -489,7 +503,7 @@ void LoopDock::paintOver(SkCanvas* c, const Ctx& x) {
   const Zone z = zoneAt(fP);
   if (z != Zone::Shelf)
     if (const Target t = target(fP, *k); t.track >= 0) {
-      const SkRRect b = SkRRect::MakeRectXY(landing(t, *k), 4, 4);
+      const SkRRect b = SkRRect::MakeRectXY(landing(t, *k), clipR(), clipR());
       c->drawRRect(b, fillP(t.ok ? withAlpha(kWhite, 0.08f) : SkColorSetARGB(36, 255, 80, 80)));
       c->drawRRect(b, dash(t.ok ? withAlpha(kWhite, 0.6f) : pageC(0xffff6b6b)));
     }
@@ -501,7 +515,7 @@ void LoopDock::paintOver(SkCanvas* c, const Ctx& x) {
   const SkRect r = ghostRect();
   const double ppb = z == Zone::Dock && page ? pageZoom() : fS->view().ppb;
   look(c, x, *k, ti >= 0 ? S->tracks[ti].color : 0xff8a90a0, r, r.width() < k->len * ppb - 1, false, ppb);
-  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.6f, 0.6f), 4, 4), smooth(withAlpha(kWhite, 0.85f), 1.2f));
+  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.6f, 0.6f), clipR(), clipR()), smooth(withAlpha(kWhite, 0.85f), 1.2f));
 }
 
 // the lines that move on every frame: over each playing loop, and on the parked clip being listened to

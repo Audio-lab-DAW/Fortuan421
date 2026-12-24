@@ -299,7 +299,13 @@ class Body : public View {
     const float letters = fK->active() ? 1 : 0.3f;  // the keys are shortcuts now: only the mouse plays here
     const float al = kRestAlpha + (1 - kRestAlpha) * fK->eased();
     if (al < 1) c->saveLayerAlphaf(nullptr, al);
-    const SkColor on = 0xff4cc9f0;
+    // the flat look: the theme's greys and its accent for a held key and the root; the drum pads keep a colour a kind
+    const bool flat = x.th.flat;
+    auto g = [flat](SkColor col) { return flat ? pageC(col) : col; };
+    const SkColor on = flat ? x.th.accent : 0xff4cc9f0;
+    const SkColor rootB = flat ? mix(on, x.th.bg, 0.45f) : 0xff1f6485, rootW = flat ? mix(on, x.th.ink, 0.35f) : 0xffb5e4f8;
+    const SkColor held = flat ? inkOn(on) : 0xff1d2027;  // writing on a held key
+    const float q3 = markCorner(3), q5 = ctlCorner(5), q7 = ctlCorner(7);
     const std::vector<Hit> hs = hits();
     if (fK->mode == 0) {
       std::vector<std::string> labels(200);
@@ -309,32 +315,32 @@ class Body : public View {
           if (k.blk != (pass == 1)) continue;
           const int p = fK->pitchOf(k.off);
           const bool L = isLit(p), out = fK->act() && !kp::inScale(fK->cfg, p), root = fK->act() && ((p - fK->cfg.root) % 12 + 12) % 12 == 0;
-          SkColor col = L ? on : k.blk ? (root ? 0xff1f6485 : 0xff17181c) : (root ? 0xffb5e4f8 : 0xffe6e8ee);
+          SkColor col = L ? on : k.blk ? (root ? rootB : g(0xff17181c)) : (root ? rootW : g(0xffe6e8ee));
           if (out && !L) col = mix(col, 0xff000000, 0.42f);
-          c->drawRoundRect(k.r, 3, 3, fillP(col));
-          if (k.blk) c->drawRoundRect(k.r.makeInset(0.5f, 0.5f), 3, 3, lineP(0xff000000));
+          c->drawRoundRect(k.r, q3, q3, fillP(col));
+          if (k.blk) c->drawRoundRect(k.r.makeInset(0.5f, 0.5f), q3, q3, lineP(0xff000000));
           const std::string& s = labels[k.off + 60];
           const float fs = std::clamp(k.r.width() * 0.42f, 8.f, 13.f);
           if (!s.empty() && !(R1() && k.r.width() < 9)) {
             // two keys for one note: under each other, so they stay readable
             const size_t sp = s.find(' ');
             const std::string a = s.substr(0, sp), b = sp == std::string::npos ? "" : s.substr(sp + 1);
-            const SkColor ink = withAlpha(k.blk && !L ? 0xffc6cbd6 : 0xff2a2d35, letters);
+            const SkColor ink = withAlpha(k.blk && !L ? g(0xffc6cbd6) : L ? held : g(0xff2a2d35), letters);
             const float by = k.r.bottom() - (k.blk ? 6 : fK->compact ? 4 : 16);
             if (!b.empty() && !fK->compact) textAt(c, x, b, k.r.centerX() - textW(x, b, fs) / 2, by - fs - 2.5f, fs, ink, false, true);
             textAt(c, x, a, k.r.centerX() - textW(x, a, fs) / 2, by, fs, ink, false, true);
           }
-          if (!k.blk && p % 12 == 0 && !fK->compact) { const std::string n = fK->noteLabel(p); textAt(c, x, n, k.r.centerX() - textW(x, n, 8.5f) / 2, k.r.bottom() - 4, 8.5f, 0xff6a6f7c); }
+          if (!k.blk && p % 12 == 0 && !fK->compact) { const std::string n = fK->noteLabel(p); textAt(c, x, n, k.r.centerX() - textW(x, n, 8.5f) / 2, k.r.bottom() - 4, 8.5f, L ? held : g(0xff6a6f7c)); }
         }
     } else if (fK->mode == 1) {
       for (const Hit& k : hs) {
         const int o = map[k.off], p = o == kp::kNone ? -1 : fK->pitchOf(o);
         const bool L = p >= 0 && isLit(p), bl = p >= 0 && black(p), root = p >= 0 && fK->act() && ((p - fK->cfg.root) % 12 + 12) % 12 == 0;
-        SkColor col = L ? on : p < 0 ? 0xff202229 : bl ? 0xff30333d : 0xffdfe2e9;
+        SkColor col = L ? on : p < 0 ? g(0xff202229) : bl ? g(0xff30333d) : g(0xffdfe2e9);
         if (p >= 0 && !L && fK->act() && !kp::inScale(fK->cfg, p)) col = mix(col, 0xff000000, 0.45f);
-        c->drawRoundRect(k.r, 5, 5, fillP(col));
-        if (root) c->drawRoundRect(k.r.makeInset(1, 1), 4, 4, lineP(withAlpha(on, 0.85f), 2));
-        const SkColor ink = p < 0 ? 0xff555a66 : bl && !L ? 0xffe6e8ee : 0xff1d2027;
+        c->drawRoundRect(k.r, q5, q5, fillP(col));
+        if (root) c->drawRoundRect(k.r.makeInset(1, 1), ctlCorner(4), ctlCorner(4), lineP(withAlpha(on, 0.85f), 2));
+        const SkColor ink = p < 0 ? g(0xff555a66) : L ? held : bl ? g(0xffe6e8ee) : g(0xff1d2027);
         const float fs = std::clamp(k.r.width() * 0.34f, 8.f, 20.f), n = std::clamp(k.r.width() * 0.22f, 7.f, 12.f);
         const std::string s = fK->keyName(k.off);
         textAt(c, x, s, k.r.left() + k.r.width() * 0.14f, k.r.top() + fs + 2, fs, withAlpha(ink, letters), false, true);
@@ -344,12 +350,12 @@ class Body : public View {
       for (const Hit& k : hs) {
         const bool L = isLit(36 + k.off);
         const SkColor kind = k.off == 0 ? 0xffff7a5c : k.off == 2 || k.off == 4 ? 0xfff5c84c : k.off == 6 || k.off == 8 || k.off == 10 ? 0xff4cc9f0 : 0xff8b8fd6;
-        c->drawRoundRect(k.r, 7, 7, fillP(L ? kind : mix(kind, 0xff17181c, 0.28f)));
-        c->drawRoundRect(k.r.makeInset(0.5f, 0.5f), 7, 7, lineP(withAlpha(kind, 0.55f)));
+        c->drawRoundRect(k.r, q7, q7, fillP(L ? kind : mix(kind, g(0xff17181c), 0.28f)));
+        c->drawRoundRect(k.r.makeInset(0.5f, 0.5f), q7, q7, lineP(withAlpha(kind, 0.55f)));
         const float fs = std::clamp(k.r.width() * 0.22f, 12.f, 26.f), n = std::clamp(k.r.width() * 0.12f, 9.f, 14.f);
         static const int first[4] = {37, 26, 14, 2};
         const std::string s = fK->keyName(first[k.off / 4] + k.off % 4);
-        const SkColor ink = L ? 0xff16181d : 0xffeef0f5;
+        const SkColor ink = L ? g(0xff16181d) : g(0xffeef0f5);
         textAt(c, x, s, k.r.left() + 8, k.r.top() + fs + 4, fs, withAlpha(ink, letters), false, true);
         textAt(c, x, kPads[k.off], k.r.left() + 8, k.r.bottom() - 8, n, withAlpha(ink, 0.8f));
       }
@@ -740,8 +746,10 @@ SkRect KeyPiano::panel() const {
 void KeyPiano::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = panel();
   const float e = eased();
-  c->drawRoundRect(b, 10, 10, fillP(withAlpha(x.th.panel, 0.32f + 0.68f * e)));
-  if (e > 0) c->drawRoundRect(b.makeInset(0.5f, 0.5f), 10, 10, lineP(e < 1 ? withAlpha(x.th.line, e * SkColorGetA(x.th.line) / 255.f) : x.th.line));
+  const float q = winCorner(10);
+  const SkColor edge = winEdge(x.th.line);
+  c->drawRoundRect(b, q, q, fillP(withAlpha(x.th.panel, 0.32f + 0.68f * e)));
+  if (e > 0) c->drawRoundRect(b.makeInset(0.5f, 0.5f), q, q, lineP(e < 1 ? withAlpha(edge, e * SkColorGetA(edge) / 255.f) : edge));
 }
 
 // where the row is away there is nothing: a press there belongs to what is behind it
@@ -749,8 +757,8 @@ bool KeyPiano::hitSelf(SkPoint p) const { return panel().contains(p.x(), p.y());
 
 void KeyPiano::covers(std::vector<SkRRect>& out) const {
   const SkRect w = winRect(), p = panel();
-  const float k = winScale();
-  out.push_back(SkRRect::MakeRectXY(SkRect::MakeXYWH(w.left() + p.left() * k, w.top() + p.top() * k, p.width() * k, p.height() * k), 10 * k, 10 * k));
+  const float k = winScale(), q = winCorner(10) * k;
+  out.push_back(SkRRect::MakeRectXY(SkRect::MakeXYWH(w.left() + p.left() * k, w.top() + p.top() * k, p.width() * k, p.height() * k), q, q));
 }
 
 // ---- the row comes out when the pointer is near, and goes a moment after it has left (as the window pill, core/ui/win_tab.h)

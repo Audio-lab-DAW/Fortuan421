@@ -145,7 +145,7 @@ class ClipPicture : public View {
 
   void paint(SkCanvas* c, const Ctx& x) override {
     SkRect b = bounds();
-    c->drawRRect(SkRRect::MakeRectXY(b, 6, 6), fillP(pageC(0xff0d0f15)));
+    c->drawRRect(SkRRect::MakeRectXY(b, ctlCorner(6), ctlCorner(6)), fillP(pageC(0xff0d0f15)));
     SkRect r = area();
     prepare((int)r.width());
     if (mode == Slices) { paintSlices(c, x, r); return; }
@@ -247,9 +247,9 @@ class ClipPicture : public View {
       tiles.push_back(t);
       at += L;
       SkColor col = kSlice[p[k].i % 8];
-      c->drawRRect(SkRRect::MakeRectXY(t.makeInset(0.5f, 0), 2, 2), fillP(withAlpha(col, p[k].m ? 0.06f : 0.22f)));
+      c->drawRRect(SkRRect::MakeRectXY(t.makeInset(0.5f, 0), markCorner(2), markCorner(2)), fillP(withAlpha(col, p[k].m ? 0.06f : 0.22f)));
       if (!p[k].m) drawWave(t.makeInset(1, 6), fCuts[p[k].i], L, withAlpha(col, 0.9f), p[k].r);
-      if ((int)k == selSlot) { SkPaint e = lineP(pageC(0xffffffff), 1.5f); c->drawRRect(SkRRect::MakeRectXY(t.makeInset(1, 1), 2, 2), e); }
+      if ((int)k == selSlot) { SkPaint e = lineP(pageC(0xffffffff), 1.5f); c->drawRRect(SkRRect::MakeRectXY(t.makeInset(1, 1), markCorner(2), markCorner(2)), e); }
       std::string tag = std::to_string(p[k].i + 1) + (p[k].r ? "◂" : "") + (p[k].m ? "×" : "") + (p[k].x > 1 ? "x" + std::to_string(p[k].x) : "") +
                         (p[k].st != 0 ? fmt("%+.0f", p[k].st) : "");
       if (t.width() > 12) textAt(c, x, tag, t.left() + 2, t.top() + 9, 9, pageC(0xffffffff), false, true);
@@ -682,12 +682,12 @@ class StripPic : public View {
     const float W = bounds().width(), H = bounds().height(), mid = H / 2;
     const auto keep = stripKeep(fC, fO);
     const double sec = std::max(1e-6, fC.seconds);
-    c->drawRect(bounds(), fillP(0xff0a0c13));
+    c->drawRect(bounds(), fillP(pageC(0xff0a0c13)));
     c->drawRect(bounds(), fillP(0x38ff5a5a));
     auto x = [&](double s) { return (float)(s / sec) * W; };
     for (auto& [a, b] : keep) {
       const SkRect r = SkRect::MakeLTRB(x(a), 0, x(b), H);
-      c->drawRect(r, fillP(0xff0f1118));
+      c->drawRect(r, fillP(pageC(0xff0f1118)));
       c->drawRect(r, fillP(0x12ffffff));
     }
     const size_t n = fC.peak.size();
