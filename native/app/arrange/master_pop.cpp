@@ -131,7 +131,7 @@ class MasterPop : public Box {
   void refresh() {
     const float pk = fS->masterPeak;
     const std::string p = pk <= 0.001f ? "–" : masterText(20 * std::log10(pk));
-    if (p != fPeak->text()) { fPeak->setText(p); fPeak->setColor(pk > 1 ? 0xffff6b6b : 0xffcfd3db); }
+    if (p != fPeak->text()) { fPeak->setText(p); fPeak->setColor(flatLook() ? (pk > 1 ? pageTheme().rec : pageTheme().lab) : pk > 1 ? 0xffff6b6b : 0xffcfd3db); }
     const std::string v = masterText(fS->song() ? fS->song()->masterDb : 0);
     if (v != fValue->text()) { fValue->setText(v); fFader->invalidate(); }
   }

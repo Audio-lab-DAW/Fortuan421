@@ -90,7 +90,7 @@ GS2 IC2 LB1 NU1 DN3):
 | What | His pick | In the app |
 | --- | --- | --- |
 | Panels | float, drawn flat | built in the flat theme (step 2, "The main window" below) |
-| Corners | sharp: marks 1, controls 2, menus 3, windows 4 | `radius` 1, `radiusL` 3, `radiusW` 4 in the flat theme; windows that draw a corner of their own with step 4 |
+| Corners | sharp: marks 1, controls 2, menus 3, windows 4 | `radius` 1, `radiusL` 3, `radiusW` 4 in the flat theme; every window, menu and card through the helpers of step 4 |
 | Greys | medium, neutral | the flat theme |
 | Accent | the blue of Orbit night | the flat theme |
 | Track colours | vivid, as now | the flat theme keeps the song's colours (`lkBandL` 0) |
@@ -184,7 +184,7 @@ Only a theme with `flat` (key `lkFlat`) does what follows; Orbit night and the o
   made with `kWindowCorner` follows it by itself. The pill stays round: it is the one round shape of the language. This
   sets "a window's corner follows the pill" aside in the flat theme only.
 - Not part of step 2: the parts on the transport bar, the inside of a device (its picture, its parameter card, dials
-  and sliders: step 5), windows that draw their own body with a corner of 10 or 12 (step 4), the Mixer and the note
+  and sliders: step 5), windows that draw their own body (step 4, below), the Mixer and the note
   editors (step 6).
 
 ## Tick boxes, values, numbers and labels (step 3, every theme)
@@ -212,6 +212,28 @@ Only a theme with `flat` (key `lkFlat`) does what follows; Orbit night and the o
 - **The Mixer**: the same, see "The flat look" in mixer.md.
 - Not part of it: the Push's display, the widget gallery.
 
+## Windows, menus, dialogs and notices (step 4, the flat theme)
+
+- **One corner scale in code.** `markCorner(own)`, `ctlCorner(own)`, `cardCorner(own)` and `winCorner(own)`
+  (core/ui/theme.h) give 1, 2, 3 and 4 in the flat theme and `own` in every other one. A rounded box in a window goes
+  through one of them; a round thing (a dial, a dot, the window pill) does not.
+- **One ground, one accent.** `winBody` and `winEdge` are a window's fill and its one-pixel line, `wellBody` something
+  sunk in (a picture, a graph, a field), `faceBody` a control's face or the row under the pointer, `accentBody` a chosen
+  thing and `accentInk` a line or a writing in the accent. Each takes the colour the other themes keep.
+- **Buttons.** `ui::flatFace` is one even colour, `strip` or `accentFill` when on, with no rim and no run of colour.
+  `LitButton` uses the same face in its lamp's colour, with writing that reads on it (`inkOn`).
+- **Windows.** A window's Box is the panel grey with one line and the corner 4; a card inside it is half a step
+  lighter. The windows that paint their own body (Time Machine, Loudness, the Visualizer, the Push, the assistant, the
+  guided tour) do the same. The pill above a window has a button's grey.
+- **Menus.** A button's grey, one line, corner 3; the row under the pointer is solid accent, set in 4 points. An
+  entry that switches something is a tick box. Swatches, small buttons and key names have a mark's or a control's corner.
+- **Dialogs, notices, tips** follow by themselves: they are made of the same Box and the same buttons.
+- **The assistant's chat.** What the person said is accent, answers a button's grey, what a tool did a well, an error
+  the record red mixed into the panel.
+- **The Push's focus frame** is one accent line without the wider glow behind it.
+- Colours that carry a meaning stay: the Time Machine's lanes, a part's role in a chord, early and late notes, the
+  loudness targets, the pictures in Settings.
+
 ## Order of the roll-out
 
 1. The base: the theme's greys, text, accent, corners and clip title bar, thin group outlines, a band for track
@@ -219,7 +241,7 @@ Only a theme with `flat` (key `lkFlat`) does what follows; Orbit night and the o
 2. The main window: headers, devices, bar, groups. (built for the flat theme: solid panes, cards, top bar, no grain,
    window corners)
 3. Controls and Settings: tick boxes, choices, value bars, numbers and labels. (built, every theme)
-4. Windows and menus.
+4. Windows and menus: built ("Windows, menus, dialogs and notices" above).
 5. Devices and instruments.
 6. Mixer and note editors, with the threads that redesign them. (note editors built, every theme; the Mixer's
    Console and Focus views, compare bar and menus built, its corners and greys in the flat theme)
