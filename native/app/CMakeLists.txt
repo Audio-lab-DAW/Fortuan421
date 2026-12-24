@@ -186,9 +186,11 @@ target_sources(fn_core PRIVATE samples/library.cpp samples/cliplog.cpp samples/v
 target_sources(fn_core PRIVATE places/scan.cpp places/files_page.cpp core/app_places.cpp)
 # the Browser's Splice tab: Splice's own connection, the page, the sign-in's way back
 target_sources(fn_core PRIVATE splice/client.cpp splice/loopback.cpp splice/page.cpp core/app_splice.cpp)
+# the tempo follows a recording, a second voice lined up with the lead (docs/native-ui/tempo-lineup.md)
+target_sources(fn_core PRIVATE timing/frames.cpp timing/beats.cpp timing/lineup.cpp timing/timing_util.cpp timing/follow_window.cpp timing/lineup_window.cpp song/tempo_follow.cpp)
 # similar sounds (Ilja, 24 Dec 2026): swap a drum pad, a kit, a preset, a sample or a clip for one that sounds alike
 target_sources(fn_core PRIVATE similar/prints.cpp similar/sounds.cpp similar/listener.cpp similar/swap.cpp similar/install.cpp)
-set_source_files_properties(samples/library.cpp PROPERTIES INCLUDE_DIRECTORIES
+set_source_files_properties(samples/library.cpp timing/beats.cpp PROPERTIES INCLUDE_DIRECTORIES
   "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/llvm-libc;${CMAKE_CURRENT_SOURCE_DIR}/../third_party/llvm-libc/include"
   COMPILE_DEFINITIONS "LIBC_NAMESPACE=__llvm_libc_al")
 # stage 16: files, export, recording (own line so other stages' source lists do not collide)
@@ -334,6 +336,7 @@ target_sources(fn_core PRIVATE cmds/more_commands.cpp cmds/track_menu.cpp rest/s
 target_sources(fn_core PRIVATE ease/keys.cpp ease/holds.cpp ease/daw_keys.cpp ease/key_sets.cpp ease/set_commands.cpp ease/cursors.cpp ease/hints.cpp)  # task EASE
 target_sources(fn_core PRIVATE rest/rest_a.cpp rest/rest_clips.cpp rest/clip_menu.cpp rest/bounce.cpp rest/clip_windows.cpp rest/slice_cuts.cpp rest/clip_modes.cpp rest/add_audio.cpp rest/audio_notes.cpp rest/analysis.cpp rest/listen.cpp rest/preset_listen.cpp rest/song_views.cpp rest/dawproject.cpp rest/files_c.cpp rest/racks.cpp rest/pitch_tool.cpp rest/midi_sync.cpp)
 target_sources(fn_core PRIVATE cmds/arrange_commands.cpp song/arrange_time.cpp arrange/sections.cpp arrange/swatches.cpp arrange/track_name.cpp song/arrange_range.cpp arrange/range.cpp arrange/range_stretch.cpp arrange/snap.cpp song/links.cpp song/warp_group.cpp song/stretch.cpp song/pieces.cpp song/track_versions.cpp arrange/track_versions.cpp)
+target_sources(fn_core PRIVATE song/song_key.cpp rest/song_key_window.cpp song/voice_split.cpp rest/voice_window.cpp)  # the song to another key, one track per voice
 target_sources(fn_core PRIVATE rest/rec_computer.cpp rest/mixfind.cpp rest/mixcalc.cpp rest/mixwin.cpp rest/fair.cpp rest/mixstore.cpp rest/autofreeze.cpp rest/mixcheck.cpp rest/references.cpp)
 target_sources(fn_core PRIVATE rest/pitch_bar.cpp rest/inst_windows.cpp rest/casts.cpp rest/cast_windows.cpp)
 if(WIN32)

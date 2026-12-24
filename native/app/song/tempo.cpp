@@ -139,6 +139,26 @@ double SigMap::nearestBar(double b) const {
 // ============================================================================================ onto the engine's line
 
 namespace {
+// a clip's envelopes {"vol": [[beat, value, bend], ...]}: beats from the clip's start, the song beat `at`
+Value lineEnv(Value E, double at, const TempoMap& m) {
+  if (!E.isObj()) return E;
+  const Value from = E;
+  auto line = [&](const Value& b) { return N(m.line(at + num(b)) - m.line(at)); };
+  for (uint32_t k = 0; k < from.obj()->size(); ++k) {
+    const Value L = from.obj()->valAt(k);
+    std::vector<Value> out;
+    for (size_t i = 0; i < L.size(); ++i) {
+      const Value p = L.at(i);
+      if (!p.isArr()) { out.push_back(fm::objWith(p, fm::key("b"), line(p.get("b")))); continue; }
+      std::vector<Value> q;
+      for (size_t j = 0; j < p.size(); ++j) q.push_back(j ? p.at(j) : line(p.at(j)));
+      out.push_back(fm::makeArr(std::move(q)));
+    }
+    E = fm::objWith(E, from.obj()->keyAt(k), fm::makeArr(std::move(out)));
+  }
+  return E;
+}
+
 // one MIDI clip {s,l,off,notes,cc}: it starts at w(s), its notes and controller points are beats from there (off = 0)
 Value lineClip(const Value& c, const TempoMap& m) {
   if (!c.isObj()) return c;
@@ -160,6 +180,7 @@ Value lineClip(const Value& c, const TempoMap& m) {
     }
     o = fm::objWith(o, fm::key("notes"), fm::makeArr(std::move(out)));
   }
+  if (c.get("env").isObj()) o = fm::objWith(o, fm::key("env"), lineEnv(c.get("env"), cs, m));
   Value cc = c.get("cc");
   if (cc.isObj()) {
     for (uint32_t k = 0; k < cc.obj()->size(); ++k) {
@@ -190,16 +211,7 @@ Value lineAudio(const Value& a, const TempoMap& m) {
   if (dur > 0) o = fm::objWith(o, fm::key("dur"), N(m.span(at, end)));
   if (num(a.get("fi")) > 0) o = fm::objWith(o, fm::key("fi"), N(m.span(at, std::min(end, at + num(a.get("fi")) * bps))));
   if (num(a.get("fo")) > 0) o = fm::objWith(o, fm::key("fo"), N(m.span(std::max(at, end - num(a.get("fo")) * bps), end)));
-  Value E = a.get("env");
-  if (E.isObj()) {
-    for (uint32_t k = 0; k < E.obj()->size(); ++k) {
-      const Value L = E.obj()->valAt(k);
-      std::vector<Value> out;
-      for (size_t i = 0; i < L.size(); ++i) out.push_back(fm::objWith(L.at(i), fm::key("b"), N(m.line(at + num(L.at(i).get("b"))) - m.line(at))));
-      E = fm::objWith(E, E.obj()->keyAt(k), fm::makeArr(std::move(out)));
-    }
-    o = fm::objWith(o, fm::key("env"), E);
-  }
+  if (a.get("env").isObj()) o = fm::objWith(o, fm::key("env"), lineEnv(a.get("env"), at, m));
   return o;
 }
 
