@@ -902,6 +902,7 @@ class ArrangeScreen : public View, public ClipsHost {
   // ---- stage 11: Clips view, loop dock, Live view, Latency
   enum class Mode { Arrangement, Clips, Live };
   void setMode(Mode m);
+  std::function<void()> onMode;  // it changed: Arrangement, Clips, Live
   Mode mode() const { return fMode; }
   void setDock(bool on);                        // the button: the song remembers it
   bool dockShown() const { return fDockOn; }   // the space left of the song start is in view
@@ -1673,7 +1674,7 @@ void drawPlayheadLine(SkCanvas* c, const View* v, const ArrangeScreen* A, const 
 
 class ArrOverview : public View {
  public:
-  explicit ArrOverview(ArrangeScreen* s) : fS(s) { cursor = Cursor::Grab; grow(); clips = true; outset = 0; }
+  explicit ArrOverview(ArrangeScreen* s) : fS(s) { screen = true; cursor = Cursor::Grab; grow(); clips = true; outset = 0; }
   std::string helpAt(SkPoint p, SkRect* area) const override;  // tutorial.cpp
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead (task SPB)

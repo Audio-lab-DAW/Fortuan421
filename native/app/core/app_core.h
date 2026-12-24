@@ -287,6 +287,7 @@ class AppCore {
   std::vector<std::string> fLayout;
   // the selected audio clip's own devices in the dock
   void wireClipDock();
+  void themeTrack();
   void syncClipDock();
   std::shared_ptr<clipfx::ClipFx> fClipFx;
   clipfx::ClipDock* fClipDock = nullptr;

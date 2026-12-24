@@ -300,6 +300,7 @@ const char* kHelp = "How the Grid works";
 
 // ------------------------------------------------------------------------------------------------- GridView
 GridView::GridView(GridHost host, bool big, GridLook look) : fHost(std::move(host)), fBig(big), fLook(look), fFit(look.z <= 0) {
+  screen = true;
   clips = true;
   if (big) return;
   auto below = [this](ui::View* v) { const SkRect r = v->winRect(); return SkPoint{r.left(), r.bottom() + 2}; };
@@ -692,7 +693,7 @@ void GridView::drawModule(SkCanvas* c, const ui::Ctx& x, const Mod& m, const Kin
     for (int i = 0; i < 5; ++i) c->drawRect(SkRect::MakeXYWH(kx + i * 6.6f, ky, 5.6f, 16), fill(flatPage(0xffe6e7ea)));
     for (int i : {0, 1, 3}) c->drawRect(SkRect::MakeXYWH(kx + i * 6.6f + 4, ky, 3.6f, 10), fill(flatPage(0xff16171b)));
   } else if (!L.screen.isEmpty()) {
-    screen(c, m, k, L.screen, col);
+    dev::screen(c, m, k, L.screen, col);
   }
   for (size_t i = 0; i < L.ctls.size(); ++i) {
     const Ctl& q = L.ctls[i];
@@ -873,7 +874,7 @@ void GridView::paint(SkCanvas* c, const ui::Ctx& x) {
       const Kind* k = kind(p.mods[i].type);
       if (!k || !SkRect::Intersects(L[i].box.makeOutset(6, 6), seen)) continue;
       const SkColor col = cats()[k->cat].color;
-      if (runs(p.mods[i].type) && !L[i].screen.isEmpty()) screen(c, p.mods[i], *k, L[i].screen, col, tm);
+      if (runs(p.mods[i].type) && !L[i].screen.isEmpty()) dev::screen(c, p.mods[i], *k, L[i].screen, col, tm);
       if (act > .05f && lights(p.mods[i].type, *k)) {
         const SkRRect box = round(L[i].box.makeInset(.5f, .5f), 4);
         if (!x.th.flat) c->drawRRect(box, stroke(withAlpha(col, .16f * act), 7));  // the flat look lights the edge alone

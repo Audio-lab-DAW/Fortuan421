@@ -694,7 +694,7 @@ int main(int argc, char** argv) {
   // ---- the flat theme (docs/native-ui/design-language.md): one tinted surface with a thin bar, signs without boxes, one blue
   {
     const std::string was = app->frame().prefs.text("look.theme");
-    app->frame().prefs.set("look.theme", frame::Json(std::string("flat")));
+    app->frame().prefs.set("look.theme", frame::Json(std::string("dark")));
     S = A->song();
     hd = A->headers();
     int t = -1;
@@ -704,7 +704,7 @@ int main(int argc, char** argv) {
     A->view().y0 = std::max(0.f, A->rowTop(t) - 60);
     A->viewChanged();
     settle(0.6);
-    const Theme th = Theme::load("flat");
+    const Theme th = Theme::load("dark");
     auto px = [&](View* v, SkPoint p) {
       const SkPoint w = in(v, p);
       SkBitmap b;
@@ -723,13 +723,13 @@ int main(int argc, char** argv) {
     settle(0.3);
     check(like(corner1(1), th.accentFill, 14), "flat: a lit Solo has the theme's one blue");
     click(in(hd, mid(hd->buttonRect(t, 1))));
-    const Theme orbit = Theme::load("orbit");
+    const Theme orbit = Theme::load("classic");
     check(litColor(th, 0xff3b6fd8) == th.accentFill && litColor(th, 0xff4c6fd8) == th.accentFill && litColor(th, 0xff4c7fe0) == th.accentFill && litColor(th, 0) == th.accentFill, "flat: the old blues are the one blue");
     check(litColor(th, 0xffe0a03b) == 0xffe0a03b && litColor(th, 0xffd8404a) == 0xffd8404a && litColor(th, 0xff2f9e57) == 0xff2f9e57 && litColor(th, 0xff8b5cf6) == 0xff8b5cf6 && litColor(orbit, 0xff3b6fd8) == 0xff3b6fd8, "... mute, record, read and violet keep their colours, and so does every other theme");
     check(hdrBare(th, HpRead, true) && !hdrBare(th, HpWrite, true) && hdrBare(th, HpWrite, false) && !hdrBare(th, HpMute, false) && !hdrBare(orbit, HpRead, false), "flat: writing automation is a solid button, reading it a green sign");
     check(Lit::stale == 0, "flat: no button is drawn off while its lamp is on");
     shot("flat-headers");
-    app->frame().prefs.set("look.theme", frame::Json(was.empty() ? std::string("orbit") : was));
+    app->frame().prefs.set("look.theme", frame::Json(was));
     settle(0.6);
   }
 

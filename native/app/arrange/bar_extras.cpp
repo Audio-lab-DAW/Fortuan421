@@ -146,10 +146,14 @@ void BarExtra::paint(SkCanvas* c, const Ctx& x) {
   }
   if (id == "prog") {
     const SkRect r = SkRect::MakeXYWH(8, cy - 6, 110, 6);
-    c->drawRRect(SkRRect::MakeRectXY(r, markCorner(3), markCorner(3)), fillP(own(SkColorSetARGB(28, 255, 255, 255), th.display)));
+    c->drawRRect(SkRRect::MakeRectXY(r, markCorner(3), markCorner(3)), fillP(own(SkColorSetARGB(28, 255, 255, 255), th.well)));
     if (fPart > 0) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(r.left(), r.top(), std::max(3.f, r.width() * fPart), 6), markCorner(3), markCorner(3)), fillP(own(0xff4c8dff, th.accent)));
     textAt(c, x, fText, r.right() - textW(x, fText, 9), cy + 11, 9, word);
     return;
+  }
+  if (x.th.screen) {
+    const ScreenColours dark;
+    return paint(c, Ctx{*x.th.screen, x.text, x.now});
   }
   drawLcd(c, b.makeInset(0, 1), 6);
   if (id == "work") {
