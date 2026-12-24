@@ -696,8 +696,9 @@ Cast read(const Value& v) {
   for (size_t i = 0; i < n; ++i) {
     Harm H(kH);
     for (int k = 1; k < kH; ++k) H[k] = {h[i * one + kH - 1 + k - 1] / 32767., -h[i * one + k - 1] / 32767.};
-    if (job.peak(H) < 1e-6) H[1] = {0, -1};  // a silent cycle: a sine
-    job.toPeak(H);
+    const double top = job.peak(H);
+    if (top < 1e-6) H[1] = {0, -1};  // a silent cycle: a sine
+    if (std::fabs(top - 1) > 1e-3) job.toPeak(H);  // closer is only the 16 bits: left alone, a record read and written stays the same
     c.pos.push_back(std::max(c.pos.empty() ? 0. : c.pos.back(), std::clamp(number(pos.at(i)), 0., 1.)));
     c.cycles.push_back(frameOf(H));
   }
