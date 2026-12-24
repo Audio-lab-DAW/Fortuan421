@@ -146,7 +146,7 @@ protected:
         for (V& s : v_) {
             if (s.key >= 0) {   // a step of the roll
                 if (!s.on || s.key != pitch) continue;
-                if (s.n <= 2 * NEAR) { s.on = false; next_ = NONE; }   // its key ends where the step begins (rounding): not a step
+                if (s.n <= 2 * SLACK) { s.on = false; next_ = NONE; }   // its key ends where the step begins (rounding): not a step
                 else if (!go_) s.endN = std::min(s.endN, s.n);          // with the gate it plays out its gate
                 continue;
             }
@@ -160,7 +160,7 @@ protected:
     void renderSpan(float* L, float* R, int n) override {
         int i = 0;
         while (pon_ && nKeys_ > 0 && i < n) {
-            const double now = (base_ + at_ * bpf_) * pdv_, tol = NEAR * bpf_ * pdv_;
+            const double now = (base_ + at_ * bpf_) * pdv_, tol = SLACK * bpf_ * pdv_;
             if (next_ == NONE || (double)next_ < now - tol || (double)next_ > now + 1.01) next_ = (long long)std::ceil(now - tol);
             const long to = std::max(0L, std::lround(((double)next_ / pdv_ - base_) / bpf_) - at_);
             if (to >= n - i) break;
@@ -173,7 +173,7 @@ protected:
 private:
     // ---- the roll ----
     static constexpr int STEPS = 16, KEYS = 16;
-    static constexpr long NEAR = 2;   // frames: a note's start and end and the step's are each rounded to a frame
+    static constexpr long SLACK = 2;   // frames: a note's start and end and the step's are each rounded to a frame
     static constexpr long long NONE = INT64_MIN;
     struct Key { int pitch; double vel; };
     Key keys_[KEYS]; int nKeys_ = 0;                 // the held keys, the newest last
