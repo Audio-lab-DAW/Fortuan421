@@ -91,6 +91,11 @@ def main():
     cat = json.loads(text)
     assert json.dumps(cat, separators=(',', ':'), ensure_ascii=False) == text, 'catalog.json is not in its plain one-line form'
     done = 0
+    for d in cat['fx'] + cat['inst']:   # the engines start at C3; without a default the panel showed the first of the list, C-1
+        for c in d['sel']:
+            if c['k'] == 'knote' and 'def' not in c:
+                c['def'] = 'C3'
+                done += 1
     for d in cat['inst']:
         t = d['type']
         if t in RENAME:

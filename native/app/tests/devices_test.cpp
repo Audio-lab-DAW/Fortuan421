@@ -1368,6 +1368,8 @@ int main(int argc, char** argv) {
       for (const char* t : {"fila", "rmat", "latt"}) {
         const DeviceDef* bd = Catalog::get().fx(t);
         const fm::Value b0 = bd ? newFx(*bd, "b1") : fm::Value();
+        for (const DeviceDef* nd : {bd, Catalog::get().inst(t)})
+          check(nd && nd->choice("knote") && DeviceState::fresh(*nd, "n").s.at("knote") == "C3", (std::string(t) + ": its Note says C3 when the song does not name one, as the engine plays it").c_str());
         const std::string n = bd ? bd->name : t;
         auto noteOf = [&](const fm::Value& f, const char* k, bool master = false) { return std::string(sceneP(f, k, master).get("knote").str()); };
         const fm::Value bk = withP(b0, "ksrc", fm::Value::str("Song key")), hi = withP(bk, "knote", fm::Value::str("F#-1"));
