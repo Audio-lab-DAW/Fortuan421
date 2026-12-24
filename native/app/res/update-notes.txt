@@ -1,3 +1,10 @@
+v1.847 A reversed clip shows its wave turned round.
+v1.847 The volume and pan beside the devices follow the automation, like the ones in the track's header.
+v1.847 In the Mac's save and open windows, Cmd+A, Cmd+C and Cmd+V work on the name you type, not on the clips behind.
+v1.847 Search in the browser (Cmd+F or Ctrl+F) types into the search box you see, also under Files and Samples. A songs folder no longer stands twice in Files.
+v1.847 The Grid sounds cleaner: Drive, Wavefolder, FM and high notes add far fewer false tones, and its filters keep their highs. High quality off everywhere gives the old sound back.
+v1.847 13 new sounds, picked by Ilja's ratings: short pizzicato, organ, bell, PWM and string stabs, tight filtered stabs, a celesta, a tight tongue drum and a harder techno kick.
+v1.847 Melodyne's picture follows when you resize its window.
 v1.846 The splash screen is a torch-lit wall of hieroglyphs: the Fortuan cartouche in its middle wakes while your song loads.
 v1.846 New dials: every shape means one thing. Cap and pointer is the standard, the large ring is a device's main control, a scale means steps, a needle a balance between two sides, and a bar under the cap shows a dial that is being moved.
 v1.846 Sliders are flat bars that fill, with the name in front. Choices are blocks, a pan fills from the middle.

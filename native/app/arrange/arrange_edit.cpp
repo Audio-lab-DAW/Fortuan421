@@ -397,6 +397,7 @@ void ArrangeScreen::updateLiveValues(double beat, bool numbers) {
 }
 
 void ArrangeScreen::updateHdrNumbers() {
+  if (onNumbers) onNumbers();
   if (fSong->pauto.empty()) { fHdrDrawn.clear(); return; }
   for (size_t i = 0; i < fSong->tracks.size(); ++i) {
     const song::Track& t = fSong->tracks[i];
@@ -2772,6 +2773,7 @@ void ArrangeScreen::touchParam(int ti, const std::string& k, double v, int phase
   fSong->setTrackValue(ti, k.c_str(), vol ? v : v * 2 - 1, true);
   if (t == Touched::Free) sendKnob(song::findKnob(fSong->value().get("tracks"), id), n);
   fHeaders->invalidate();
+  if (onNumbers) onNumbers();  // the track strip beside the devices
   if (vol && masterTop() - fV.y0 < fTimeline->area().height()) fTimeline->invalidate(SkRect::MakeXYWH(fTimeline->area().left(), masterTop() - fV.y0 + kAddH, fTimeline->area().width(), fV.masterH - kAddH));  // the Master lane follows the fader
   if (phase == 2) { fSong->endGesture(); refreshButtons(); pushAuto(); }
 }

@@ -39,6 +39,7 @@ class SampleBrowser : public ui::View {
   SampleBrowser(Library& lib, SampleHost& host, bool compact);
   ~SampleBrowser() override;
   void setQuery(const std::string& q);
+  ui::TextField* searchField() const { return fSearch; }  // Search in the browser (Cmd/Ctrl+F) types here
   void setFavOnly(bool on);
   void setFitsOnly(bool on);
   void setKind(const std::string& k);

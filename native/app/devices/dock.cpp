@@ -277,6 +277,7 @@ DevicesDock::DevicesDock() {
   fStrip->onPick = [this] { pickTrack(); };
   fStrip->onNum = [this](const char* k, double v, bool commit) { if (fTrack >= 0 && trackNum) trackNum(fTrack, k, v, commit); };
   fStrip->onKey = [this](const char* k, fm::Value v) { if (fTrack >= 0 && trackKey) trackKey(fTrack, k, std::move(v)); };
+  fStrip->autoNow = [this](double v, double p) { return fTrack >= 0 && trackNow ? trackNow(fTrack, v, p) : std::pair{v, p}; };
   fStrip->onToggle = [this](const char* k) { if (fTrack >= 0 && toggleTrack) toggleTrack(fTrack, k); };
   fStrip->onRecord = [this] { if (record) record(); };
   fStrip->armed = [this] { return armed && armed(); };

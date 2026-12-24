@@ -109,7 +109,12 @@ class BrowserDrawer : public ui::View {
   void setKind(int k);                     // Presets: 0 every device, 1 instruments, 2 effects
   void setQuery(const std::string& q);
   void clearSearch();                    // a freshly opened browser shows everything (setMode draws it)
-  ui::TextField* searchField() const { return fSearch; }  // Search in the browser (Cmd/Ctrl+F) types here
+  ui::TextField* searchField() const {  // (a page of the app's has its own search box; the Browser's is hidden then)
+    if (fTab == Files && filesSearch) return filesSearch();
+    if (fTab == Samples && samplesSearch) return samplesSearch();
+    return fSearch;
+  }
+  std::function<ui::TextField*()> filesSearch, samplesSearch;  // Search in the browser (Cmd/Ctrl+F) types here
   void setGroup(const std::string& g);  // "" = all
   // ---- how it looks: rows, small or large pictures (large ones take the devices' place too); the order; with or without groups
   enum Sort { Usual, Name, Recently, Starred, Colour, Kind, Maker };

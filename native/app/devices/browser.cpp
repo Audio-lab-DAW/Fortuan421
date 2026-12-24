@@ -566,10 +566,12 @@ void BrowserDrawer::dropFilesView() {
   fBody->removeChild(fFiles);
   fFiles = nullptr;
   fFilesShown = nullptr;
+  filesSearch = nullptr;
 }
 
 void BrowserDrawer::dropSamplesView() {
   sounds = BrowserSounds();
+  samplesSearch = nullptr;
   if (!fSamples) return;
   if (fTab == Samples) showTab(Instruments);
   fBSamples->setHidden(true);

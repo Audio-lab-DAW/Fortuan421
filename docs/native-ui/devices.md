@@ -231,6 +231,9 @@ drag them into the song that is open.
   name, an output or VCA that stayed behind is dropped, solo is off. Audio that is not warped keeps its length in seconds
   when the tempos differ (len, off, fades times bpmHere / bpmThere); notes keep their beats. One undo step.
 - Kept: pref `browser.files` (the pinned folders and the place last shown).
+- Search in the browser (Cmd/Ctrl+F) types into the search box in view: `BrowserDrawer::searchField()` asks the Files or
+  the Samples page for its own (`filesSearch`, `samplesSearch`), the Browser's box is hidden there. A songs folder that
+  is written in two ways (a link, `/tmp` and `/private/tmp` on a Mac) stands once in the places (`weakly_canonical`).
 - Not done: the song is read on the UI thread when a track is let go (a very large song takes a moment); tempo changes
   inside the other song are not followed; clips of its Live page do not come along; nothing can be dragged out of the
   app to the desktop.
