@@ -333,6 +333,7 @@ void PictureView::runs(double beat) {
 
 void PictureView::paint(SkCanvas* c, const Ctx& x) {
   PicArgs args{fD, fS, fD.color, x.th, false, voice ? voice() : nullptr, &x.text, fEq.get(), fDuck.get()};
+  fUi.mic = args.voice && args.voice->on;
   args.from = from.c_str();
   if (fInst) {
     SkRRect rr = SkRRect::MakeRectXY(bounds(), 6, 6);
@@ -1640,7 +1641,7 @@ void DevicePanel::build() {
   fPic->onTools = [this](SkPoint at) { toolsMenu(at); };
   fPic->onHold = [this](const std::string& k, int phase) { if (fHost && fHost->touch) fHost->touch(fS, k, phase); };
   fPic->onHear = [this](int pitch, bool on) { if (fHost && fHost->hear) fHost->hear(fS.pad >= 0 ? 36 + fS.pad : pitch, on); };
-  if (fD.inst && hearsVoice(fD.type)) fPic->voice = [this] { return voiceNow(); };
+  if ((fD.inst && hearsVoice(fD.type)) || fD.type == "sing") fPic->voice = [this] { return voiceNow(); };
   fPic->onPad = [this](int pad, bool mute, int clicks) {
     if (mute) {
       pads::setMuted(fS, pad, !pads::muted(fS, pad));
@@ -1710,7 +1711,7 @@ void DevicePanel::build() {
   fTabsBar->row().gap(2).shrink(0);
   if (fPic->inst() && fPic->inst()->pen) buildPen(topRow);
   if (fPic->inst() && fPic->inst()->pads) buildPads(topRow);
-  if (fD.inst && fD.type == "vxsyn") buildVoice(topRow);
+  if (fD.type == "vxsyn" || fD.type == "sing") buildVoice(topRow);
   if (fD.inst && fD.type == "vxkit") {
     View* row = fHeadExtra = side->add<View>();
     row->row().gap(4).alignItems(1).shrink(0);
@@ -2288,6 +2289,10 @@ Button* DevicePanel::voiceButton(VoiceAsk what) const {
 }
 
 void DevicePanel::buildVoice(View* row) {
+  if (fD.type == "sing") {
+    addVoice(row, VoiceAsk::Listen, "Listen", "Turn the microphone on and play this track's instrument with your voice, or by beatboxing with Mode at Drums. The input comes from Settings > Audio. Use headphones");
+    return;
+  }
   if (fD.type == "vxsyn") {
     addVoice(row, VoiceAsk::Listen, "Listen", "Turn the microphone on and play the synth with your voice. The input comes from Settings > Audio. Use headphones");
     return;

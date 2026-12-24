@@ -227,14 +227,14 @@ public:
             if (inRoom) {
                 // its devices, then its own Gain, Width, phase and Bass mono (as a device, so they come before the room),
                 // then its place in the room; the room's ring gets its share through a send of its own ("sp")
-                std::vector<Value> L; const Value F = fxList(t.get("fx"), truthy(t.get("fxByp")));
+                std::vector<Value> L; const Value F = fxList(t.get("fx"), truthy(t.get("fxByp")), idText(t.get("id")));
                 for (size_t k = 0; k < F.size(); k++) L.push_back(F.at(k));
                 if (stageUtil(t)) L.push_back(stageUtilFx(t));
                 L.push_back(stageFx(t));
                 n.set(key("fx"), makeArr(std::move(L)));
                 placed.push_back(id);
             } else {
-            n.set(key("fx"), fxList(t.get("fx"), truthy(t.get("fxByp"))));
+            n.set(key("fx"), fxList(t.get("fx"), truthy(t.get("fxByp")), idText(t.get("id"))));
             // task WLP: the track's own Gain (trim dB), Width (%) and phase from the devices dock's track strip; the engine
             // puts them after the devices (scene_load.h, the track utility)
             if (t.get("trim").isNum() && t.get("trim").num() != 0) n.set(key("trim"), t.get("trim"));
@@ -504,7 +504,7 @@ private:
         u.set(key("type"), Value::str("util")); u.set(key("id"), Value::str("@sputil")); u.set(key("p"), o.build());
         return u.build();
     }
-    Value fxList(const Value& list, bool byp = false) const {   // nbFx
+    Value fxList(const Value& list, bool byp = false, const std::string& track = "") const {   // nbFx
         std::vector<Value> out;
         for (size_t i = 0; i < list.size(); i++) {
             Value f = list.at(i);
@@ -520,6 +520,7 @@ private:
             }
             if (f.get("type").str() == "nharm") p = objWith(p, key("hcl"), Value::str(chordLane()));   // Harmonize: the chord lane
             if (f.get("type").str() == "kstone") p = keystoneKey(p);   // Keystone: the notes its tail keeps, and when they change
+            if (f.get("type").str() == "sing") p = singKey(p, track);   // Sing: the key it stays in, the chords it harmonises with
             if (f.get("type").str() == "ftvs" && p.get("trig").str() == "note") {   // Volume Shaper: the notes that start its curve (p.tb)
                 const auto it = byId_.find(idText(p.get("src"))); const std::string nf = idText(p.get("nf"));
                 std::vector<Value> tb;
@@ -634,7 +635,8 @@ private:
     }
     // the chord lane (S.chords [{b,l,r,q}]) as the engine's note devices read it: "beat,length,mask;..." in song beats, bit i
     // of mask = pitch class i sounds in the chord (midi::Harmonize::readLane)
-    std::string chordLane() const {
+    // every: with every kind of chord the lane can hold. Harmonize takes the kinds it does not know as major; songs keep that sound
+    std::string chordLane(bool every = false) const {
         static const struct { const char* q; int iv[4]; } Q[] = {{"maj", {0, 4, 7, -1}}, {"min", {0, 3, 7, -1}}, {"dim", {0, 3, 6, -1}}, {"aug", {0, 4, 8, -1}},
             {"sus2", {0, 2, 7, -1}}, {"sus4", {0, 5, 7, -1}}, {"maj7", {0, 4, 7, 11}}, {"min7", {0, 3, 7, 10}}, {"dom7", {0, 4, 7, 10}}};
         std::string out; Value A = S_.get("chords");
@@ -643,11 +645,26 @@ private:
             for (auto& x : Q) if (q == x.q) iv = x.iv;
             const int r = ((((int)numOr0(c.get("r"))) % 12) + 12) % 12; int m = 0;
             for (int k = 0; k < 4; k++) if (iv[k] >= 0) m |= 1 << ((r + iv[k]) % 12);
+            if (every) m = chordBits(q, r);
             const double l = c.get("l").isNull() ? 4 : numOr0(c.get("l"));
             char b[64]; std::snprintf(b, sizeof b, "%s%.6g,%.6g,%d", out.empty() ? "" : ";", numOr0(c.get("b")), l, m);
             out += b;
         }
         return out;
+    }
+    // ---- Sing ('sing', midi::Sing in engine/core/dev_midi.h) plays the track's instrument with a voice. What it cannot know by
+    // itself: the song's key as "km" (12 bits from the root, 0 = the song has none) and "kr" (the root) for "Stay in key" and the
+    // harmony, the chord lane as "hcl", "hc" for the chord while the song stands, and "tn", the name it answers the microphone under.
+    Value singKey(Value p, const std::string& track) const {
+        const Value K = S_.get("prKey"); const int m = K.isObj() ? scaleBits(K.get("scale").str()) : 0;
+        p = objWith(p, key("km"), Value::num(m));
+        p = objWith(p, key("kr"), Value::num(m ? (((int)numOr0(K.get("root")) % 12) + 12) % 12 : 0));
+        if (p.get("harm").str() == "chord") {
+            const Value first = S_.get("chords").at(0);
+            p = objWith(p, key("hcl"), Value::str(chordLane(true)));
+            p = objWith(p, key("hc"), Value::num(first.isObj() ? chordBits(std::string(first.get("q").str()), (int)numOr0(first.get("r"))) : 0));
+        }
+        return track.empty() ? p : objWith(p, key("tn"), Value::str(track));
     }
     Value instOf(const Value& I) const {   // niSmpInst without the user's own sample file
         std::string preset(I.get("preset").str());

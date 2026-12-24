@@ -15,6 +15,7 @@
 #include "frame/frame.h"
 #include "frame/settings.h"
 #include "midiwin/midiwin.h"
+#include "scene.h"
 #include "song/engine.h"
 #include "song/song.h"
 
@@ -49,9 +50,18 @@ const char* const kSing = "Sing, hum or play: Cortex plays it";
 double wall() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 std::string quoted(const std::string& s) { return Json(s).dump(); }
 fm::Value instOf(const song::Song& s, int ti) { return ti >= 0 && ti < (int)s.tracks.size() ? s.trackValue(ti).get("inst") : fm::Value(); }
+// the settings of the Sing effect that plays a track's instrument: its first one that is on (as in the engine); null: none
+fm::Value singOf(const song::Song& s, int ti) {
+  if (ti < 0 || ti >= (int)s.tracks.size()) return {};
+  const fm::Value t = s.trackValue(ti), F = t.get("fx");
+  for (size_t i = 0; i < F.size(); ++i)
+    if (const fm::Value f = F.at(i); f.get("type").str() == "sing" && fm::scene::fxInScene(f, fm::scene::truthy(t.get("fxByp")))) return f.get("p").isObj() ? f.get("p") : fm::emptyObj();
+  return {};
+}
 std::string textOf(const fm::Value& v, const char* k, const char* d) { const fm::Value x = v.get(k); return x.isStr() && !x.str().empty() ? std::string(x.str()) : d; }
 double numOf(const fm::Value& v, const char* k, double d) { const fm::Value x = v.get(k); return x.isNum() ? x.num() : d; }
 int windowMs(const fm::Value& inst) { const std::string l = textOf(inst, "lat", "balanced"); return l == "fast" ? 12 : l == "steady" ? 30 : 20; }
+int singFrames(const std::string& resp) { return resp == "instant" ? 1 : resp == "steady" ? 5 : 2; }  // of 4 ms: how many agree before Sing starts a note
 std::string khz(double hz) { char b[24]; std::snprintf(b, sizeof b, "%.4g kHz", hz / 1000); return b; }
 std::string problem(const std::string& error) {  // in plain words, as for Record
   std::string t = recordProblem("\"error\":" + quoted(error));
@@ -67,8 +77,14 @@ VoiceIn::VoiceIn(FileServices& f, ui::Window& win, frame::AppFrame& frame, ui::A
 VoiceIn::~VoiceIn() { fArr.engine().onVoice = nullptr; }
 
 std::string VoiceIn::kind(const song::Song& s, int ti) {
-  const std::string p = textOf(instOf(s, ti), "preset", "");
-  return dev::hearsVoice(p) ? p : "";
+  const fm::Value I = instOf(s, ti);
+  const std::string p = textOf(I, "preset", "");
+  return dev::hearsVoice(p) ? p : I.isObj() && singOf(s, ti).isObj() ? "sing" : "";
+}
+
+bool VoiceIn::drums(const std::string& track) const {
+  const song::Song* s = fArr.song();
+  return s && textOf(singOf(*s, s->trackIndex(track)), "mode", "melody") == "drums";
 }
 
 void VoiceIn::wakeSoon() { fWin.wakeAt(fTick.get(), fWin.now() + 1 / 30.0); }
@@ -97,15 +113,11 @@ void VoiceIn::listen(const std::string& track, bool on) {
   if (!on) {
     const std::string k = fOn[track];
     fOn.erase(track);
-    if (k == "vxkit") { stopTeach(); fKitSent.clear(); }
+    if (k == "vxkit") stopTeach();
+    fKitSent.erase(track);
     for (Off& o : fOffs) fArr.engine().note(o.track, false, o.pitch, 0);
     fOffs.clear();
-    if (auto it = fSinging.find(track); it != fSinging.end()) {
-      int pass = 0;
-      const double b = fArr.engine().heardBeat(0, &pass);
-      if (auto& tap = midiwin::hub().onNote) tap(track, it->second, 0, false, b, pass);
-      fSinging.erase(it);
-    }
+    endNotes(track);
     VoiceLive& v = fLive[track];
     v.on = false;
     v.level = -120;
@@ -126,15 +138,24 @@ void VoiceIn::listen(const std::string& track, bool on) {
     fKeepOff.erase(track);
     const std::string from = textOf(instOf(*s, ti), "src", "MIDI");
     if (from != "Audio" && from != "Sidechain") playsFrom("Audio");
-  } else {  // one voice, one Sing Synth and one Mouth Kit
+  } else {  // one voice, one Sing Synth, one Mouth Kit and one Sing
     std::vector<std::string> others;
     for (auto& [id, kk] : fOn) if (kk == k) others.push_back(id);
     for (auto& id : others) listen(id, false);
   }
   fSong = s;
   if (!listens(track)) begin(track, k);  // (the song's change above can have done it)
-  if (k == "vxkit") sendKit(track);
+  if (k == "vxkit" || k == "sing") sendKit(track);
   fF.syncMonitor();
+}
+
+void VoiceIn::endNotes(const std::string& track) {
+  auto it = fSinging.find(track);
+  if (it == fSinging.end()) return;
+  int pass = 0;
+  const double b = fArr.engine().heardBeat(0, &pass);
+  if (auto& tap = midiwin::hub().onNote) for (int n : it->second.notes) tap(track, n, 0, false, b, pass);
+  fSinging.erase(it);
 }
 
 // the user's yes to the microphone. Not asked yet: macOS asks now and the input opens after the answer (tick), because one that
@@ -209,7 +230,7 @@ void VoiceIn::songChanged() {
   for (auto& [id, k] : fOn) {
     const int ti = s->trackIndex(id);
     if (ti < 0 || kind(*s, ti) != k || (k == "cortex" && textOf(instOf(*s, ti), "src", "MIDI") == "MIDI")) gone.push_back(id);
-    else if (k == "vxkit") sendKit(id);
+    else if (k == "vxkit" || k == "sing") sendKit(id);
   }
   for (auto& id : gone) listen(id, false);
   // a Cortex is made for the microphone: a new one listens at once
@@ -233,7 +254,7 @@ void VoiceIn::armed() {
   for (auto& id : now) {
     if (was.count(id)) continue;
     const std::string k = kind(*s, s->trackIndex(id));
-    if (k == "vxsyn" || k == "vxkit") listen(id, true);
+    if (k == "vxsyn" || k == "vxkit" || k == "sing") listen(id, true);
   }
 }
 
@@ -248,8 +269,17 @@ void VoiceIn::line(const std::string& l, double age) {
   VoiceLive& v = fLive[track];
   v.now = wall();
   if (j.get("ev") == "vxs" && it->second == "vxsyn") sang(v, track, j, age);
-  else if (j.get("ev") == "vxk" && it->second == "vxkit") {
-    if (j.find("m")) v.level = j.getNum("m");
+  else if (j.get("ev") == "vxp" && it->second == "sing") played(v, track, j, age);
+  else if (j.get("ev") == "vxk" && (it->second == "vxkit" || (it->second == "sing" && drums(track)))) {
+    if (j.find("m")) {
+      v.level = j.getNum("m");
+      if (it->second == "sing") {  // its picture shows how loud the hits are
+        VoiceLive::Sung at{v.now, 0, 0};
+        at.db = (float)v.level;
+        v.sung.push_back(at);
+        while (!v.sung.empty() && v.sung.front().t < v.now - kKeep) v.sung.pop_front();
+      }
+    }
     else if (j.find("h")) hit(v, track, j, age);
     else if (j.find("tl")) rang(v, track, j);
   }
@@ -273,20 +303,51 @@ void VoiceIn::sang(VoiceLive& v, const std::string& track, const Json& j, double
   // the note it plays, for Record: the take (or a clip slot) takes it when this track is recorded
   auto& tap = midiwin::hub().onNote;
   auto was = fSinging.find(track);
-  if (!tap || (was == fSinging.end() ? 0 : was->second) == v.note) return;
+  if (!tap || (was == fSinging.end() ? 0 : was->second.notes.front()) == v.note) return;
   int pass = 0;
   const double beat = fArr.engine().heardBeat(ago + (analysisMs(track) + fInMs) / 1000, &pass);
-  if (was != fSinging.end()) { tap(track, was->second, 0, false, beat, pass); fSinging.erase(was); }
+  if (was != fSinging.end()) { tap(track, was->second.notes.front(), 0, false, beat, pass); fSinging.erase(was); }
   if (v.note <= 0 || !std::isfinite(beat)) return;
   tap(track, v.note, (float)std::clamp((v.level + 50) / 40, 0.3, 1.0), true, beat, pass);
-  fSinging[track] = v.note;
+  fSinging[track] = {0, {v.note}};
+}
+
+// what Sing hears and plays (native/instruments/sing_tell.h): the picture, and the notes for Record with their harmony
+void VoiceIn::played(VoiceLive& v, const std::string& track, const Json& j, double age) {
+  const song::Song* s = fArr.song();
+  const fm::Value P = s ? singOf(*s, s->trackIndex(track)) : fm::Value();
+  const double ago = j.getNum("ago") / 1000 + age, raw = j.getNum("r"), count = j.getNum("k");
+  v.level = j.getNum("m", -120);
+  v.note = (int)std::lround(j.getNum("c"));
+  std::vector<int> now;
+  if (v.note > 0) now.push_back(v.note);
+  if (const Json* h = j.find("h"); h && v.note > 0) for (const Json& n : h->a) if (now.size() < 3) now.push_back((int)std::lround(n.num()));
+  VoiceLive::Sung at{v.now - ago, (float)raw, (float)v.note};
+  for (size_t i = 1; i < now.size(); ++i) at.with[i - 1] = (float)now[i];
+  at.db = (float)v.level;
+  at.no = (int)count;
+  at.vel = (float)j.getNum("v", 0.8);
+  v.sung.push_back(at);
+  while (!v.sung.empty() && v.sung.front().t < v.now - kKeep) v.sung.pop_front();
+  auto& tap = midiwin::hub().onNote;
+  auto was = fSinging.find(track);
+  if (!tap || (was == fSinging.end() ? now.empty() : was->second.notes == now && was->second.count == count)) return;
+  // the voice began the note earlier: two periods of its pitch and the frames that had to agree
+  const double heard = (raw > 0 ? 2000 / (440 * std::pow(2.0, (raw - 69) / 12)) : 8) + 4 * singFrames(textOf(P, "resp", "fast"));
+  int pass = 0;
+  const double beat = fArr.engine().heardBeat(ago + (heard + fInMs) / 1000, &pass);
+  if (was != fSinging.end()) { for (int n : was->second.notes) tap(track, n, 0, false, beat, pass); fSinging.erase(was); }
+  if (now.empty() || !std::isfinite(beat)) return;
+  const double vel = std::clamp(j.getNum("v", 0.8), 0.05, 1.0), with = std::clamp(numOf(P, "hlev", 70), 0.0, 100.0) / 100;
+  for (size_t i = 0; i < now.size(); ++i) tap(track, now[i], (float)(i ? std::max(0.02, vel * with) : vel), true, beat, pass);
+  fSinging[track] = {count, now};
 }
 
 void VoiceIn::hit(VoiceLive& v, const std::string& track, const Json& j, double age) {
   const double ago = j.getNum("ago") / 1000 + age, peak = j.getNum("pk", -20);
   const int id = (int)j.getNum("h");
-  auto show = [&](int pad, float sure) {
-    v.hits.push_back({v.now, id, pad, sure});
+  auto show = [&](int pad, float sure, float vel = .8f) {
+    v.hits.push_back({v.now, id, pad, sure, vel});
     if (v.hits.size() > 32) v.hits.pop_front();
   };
   if (const Json* f = j.find("fs")) {  // a taught hit
@@ -317,8 +378,12 @@ void VoiceIn::hit(VoiceLive& v, const std::string& track, const Json& j, double 
   int pad = -1;
   for (int i = 0; i < kPads; ++i) if (cls == kPad[i]) pad = i;
   if (pad < 0) return;
-  show(pad, (float)j.getNum("conf"));
-  const float vel = (float)std::clamp(j.getNum("v", 0.8), 0.05, 1.0);
+  float vel = (float)std::clamp(j.getNum("v", 0.8), 0.05, 1.0);
+  if (const song::Song* s = fArr.song(); s && fOn[track] == "sing") {  // Sing's Loudness, as the engine played it
+    const float a = (float)std::clamp(numOf(singOf(*s, s->trackIndex(track)), "vel", 100), 0.0, 100.0) / 100;
+    vel = .85f * (1 - a) + a * vel;
+  }
+  show(pad, (float)j.getNum("conf"), vel);
   const Json* played = j.find("played");
   if (!played || !played->boolean()) play(track, pad, vel);  // another track plays the hits
   int pass = 0;
@@ -394,14 +459,18 @@ Json& VoiceIn::learned() {
 }
 void VoiceIn::keepLearned() { fFrame.prefs.set(kLearned, learned()); }
 void VoiceIn::known() {
-  for (auto& [id, k] : fOn) if (k == "vxkit") { sendKit(id); if (onChange) onChange(id); }
+  for (auto& [id, k] : fOn) if (k == "vxkit" || k == "sing") { sendKit(id); if (onChange) onChange(id); }
 }
 
 void VoiceIn::sendKit(const std::string& track) {
   const song::Song* s = fArr.song();
   const int ti = s ? s->trackIndex(track) : -1;
-  const fm::Value I = s ? instOf(*s, ti) : fm::Value();
-  const std::string w = std::to_string(windowMs(I));
+  const bool sing = ti >= 0 && kind(*s, ti) == "sing";  // Sing in Drums mode has the same ear; its Gate, and its Response as the window
+  if (sing && !drums(track)) { fKitSent.erase(track); return; }
+  const fm::Value I = !s ? fm::Value() : sing ? singOf(*s, ti) : instOf(*s, ti);
+  const std::string resp = textOf(I, "resp", "fast");
+  const int window = !sing ? windowMs(I) : resp == "instant" ? 12 : resp == "steady" ? 30 : 20;
+  const std::string w = std::to_string(window);
   Json ex = Json::array(), def = Json::array();
   double lo = 0, hi = -200;
   size_t hits = 0;
@@ -428,17 +497,18 @@ void VoiceIn::sendKit(const std::string& track) {
   else { lo -= 3; hi += 1; if (hi - lo < 12) lo = hi - 12; }
   const VoiceLive& v = fLive[track];
   Json c = Json::object();
-  c.set("thr", Json(numOf(I, "thr", -48)));
-  c.set("D", Json(windowMs(I)));
+  c.set("thr", Json(numOf(I, sing ? "gate" : "thr", -48)));
+  c.set("D", Json(window));
   c.set("teach", Json(v.teach >= 0 ? 1 : 0));
-  c.set("play", Json(target(*s, ti).empty() ? 1 : 0));
+  c.set("play", Json(s && target(*s, ti).empty() ? 1 : 0));
   c.set("lo", Json(lo));
   c.set("hi", Json(hi));
   c.set("def", std::move(def));
   c.set("ex", std::move(ex));
   const std::string cfg = c.dump();
-  if (track + cfg == fKitSent) return;
-  fKitSent = track + cfg;
+  if (std::string& sent = fKitSent[track]; sent == cfg) return;
+  else sent = cfg;
+  fKitLast = track + cfg;
   fArr.engine().send("{\"cmd\":\"vxk\",\"track\":" + quoted(track) + ",\"cfg\":" + quoted(cfg) + "}", nullptr);
 }
 
@@ -488,7 +558,10 @@ void VoiceIn::ask(const std::string& track, VoiceAsk what, SkPoint at) {
   song::Song* s = fArr.song();
   const int ti = s ? s->trackIndex(track) : -1;
   const std::string k = ti >= 0 ? kind(*s, ti) : "";
-  if (k.empty()) return;
+  if (k.empty()) {
+    if (what == VoiceAsk::Listen) fWin.notify("Sing plays the instrument of its track: put it on an instrument track, switched on.", 1);
+    return;
+  }
   auto tick = [](const std::string& label, bool on, std::function<void()> run) {
     MenuItem m;
     m.label = label; m.check = true; m.checked = on; m.run = std::move(run);

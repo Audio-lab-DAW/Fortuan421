@@ -48,6 +48,7 @@ struct PicUi {
   std::vector<float> cols;             // Kick designer: the curve under the pen, one height per point
   std::string base;                    // Fractal: the drawing before this stroke
   bool busy[2] = {false, false};       // Ballistic: a sound is being listened to for oscillator A, B
+  bool mic = false;                    // Sing: it listens, so the picture shows the voice in place of its example
   SkPoint at{-1, -1};                  // a measuring device: the pointer over it, for the reading under it (-1 = not there)
 };
 

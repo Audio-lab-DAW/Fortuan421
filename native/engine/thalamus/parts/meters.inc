@@ -110,6 +110,7 @@ static void meterLoop() {
         if (now - next > std::chrono::milliseconds(100)) next = now;
         al::inst::vxkDrain([](const std::string& l) { say(l); });   // task NP 13b: the Mouth Kit's hits (playing or not)
         al::inst::vxsDrain([](const std::string& l) { say(l); });   // the Sing Synth's pitch
+        al::sng::drain([](const std::string& l) { say(l); });       // the Sing device's
         al::npsg::drain([](const std::string& l) { say(l); }, E.rate.load());   // task NP 21: user and script devices' read-outs
         if (E.source.load() != 4 || !E.mtWanted.load()) { rd = E.mrW.load(std::memory_order_acquire); quietN = 0; continue; }
         const auto t0 = std::chrono::steady_clock::now();

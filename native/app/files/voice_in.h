@@ -2,6 +2,8 @@
 //  - Sing Synth: what you sing plays it, kept in key. Its notes are recorded when its track is armed.
 //  - Mouth Kit: every beatboxed hit plays a pad (or another track's instrument) and is recorded. Teach: eight hits per pad,
 //    kept in this computer's settings for every song.
+//  - Sing, an effect: it plays the instrument of its track, whatever that is, with a sung melody (in key, with harmony) or, in
+//    its Drums mode, with beatboxed hits, which the Mouth Kit's ear finds. Recorded like the two above.
 //  - Cortex: the microphone is on from the start and plays it beside its notes (inst.src "Audio"; "MIDI" = switched off). In a song
 //    that is only opened it goes on once its device shows. Test shows whether the input hears you.
 // 421Thalamus hears, finds the pitch and the hits and plays (native/instruments/vx_synth.cpp, vx_kit.cpp, cortex.cpp); it tells
@@ -40,11 +42,11 @@ class VoiceIn {
  public:
   VoiceIn(FileServices& f, ui::Window& win, frame::AppFrame& frame, ui::ArrangeScreen& arr);
   ~VoiceIn();
-  // the kind of instrument on a track that can listen: "vxsyn", "vxkit", "cortex" or ""
+  // what on a track can listen: its instrument, "vxsyn", "vxkit" or "cortex"; its Sing effect, "sing"; or nothing, ""
   static std::string kind(const song::Song& s, int track);
   bool listens(const std::string& track) const { return fOn.count(track) > 0; }
   bool any() const { return !fOn.empty(); }
-  bool sings() const {  // a Sing Synth or Mouth Kit listens. A Cortex does not count: its microphone is on from the start
+  bool sings() const {  // a Sing Synth, Mouth Kit or Sing listens. A Cortex does not count: its microphone is on from the start
     for (auto& [track, kind] : fOn) if (kind != "cortex") return true;
     return false;
   }
@@ -59,12 +61,12 @@ class VoiceIn {
   const dev::VoiceLive* live(const std::string& track);  // null: no instrument that listens
   std::string target(const song::Song& s, int track) const;  // the track a Mouth Kit plays instead of itself, "" = itself
   void songChanged();                               // tracks gone, another instrument, new settings
-  void armed();                                     // arming a Sing Synth or Mouth Kit makes it listen
+  void armed();                                     // arming a Sing Synth, Mouth Kit or a track with Sing makes it listen
   void recordEnds();                                // hits still waiting for their ring-out go into the take
   void tick();                                      // the wake
   std::function<void(const std::string& track)> onChange;  // its picture and buttons
   std::function<void()> onHears;                    // cortexHears() is different
-  std::string sentKit() const { return fKitSent; }  // tests: the Mouth Kit's settings as the engine has them
+  std::string sentKit() const { return fKitLast; }  // tests: the settings of the ear for hits as the engine got them last
 
  private:
   bool mayListen(const std::string& track, const std::string& kind);
@@ -73,6 +75,9 @@ class VoiceIn {
   struct Late { int id; std::string track; int pad; float v; double beat; int pass; };
   void line(const std::string& l, double age);
   void sang(dev::VoiceLive& v, const std::string& track, const frame::Json& j, double age);
+  void played(dev::VoiceLive& v, const std::string& track, const frame::Json& j, double age);
+  bool drums(const std::string& track) const;       // Sing in its Drums mode
+  void endNotes(const std::string& track);          // the notes being recorded end now
   void hit(dev::VoiceLive& v, const std::string& track, const frame::Json& j, double age);
   void rang(dev::VoiceLive& v, const std::string& track, const frame::Json& j);
   void play(const std::string& track, int pad, float v);
@@ -101,10 +106,12 @@ class VoiceIn {
   const song::Song* fSong = nullptr;
   frame::Json fLearned;
   bool fRead = false;
-  std::string fKitSent;
+  std::map<std::string, std::string> fKitSent;      // track id -> the settings of its ear for hits
+  std::string fKitLast;
   std::vector<Off> fOffs;
   std::vector<Late> fLate;
-  std::map<std::string, int> fSinging;              // the note being recorded, per track
+  struct Choir { double count = 0; std::vector<int> notes; };
+  std::map<std::string, Choir> fSinging;            // the notes being recorded per track: the voice's, with Sing its harmony too
   double fInMs = 0, fShown = 0;
   std::set<std::string> fKeepOff;                   // Cortex tracks whose microphone waits: not shown yet, or it did not open
   std::set<std::string> fSeen;                      // the Cortex tracks of the song at the last look

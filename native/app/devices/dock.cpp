@@ -125,7 +125,7 @@ DevicesDock::DevicesDock() {
     return !r.isEmpty();
   };
   fHost.gridLook = [this] { return &fGridLooks[trackId()]; };
-  fHost.voice = [this](const DeviceState& s) { return voice && s.inst && s.pad < 0 && fTrack >= 0 ? voice(trackId()) : nullptr; };
+  fHost.voice = [this](const DeviceState& s) { return voice && ((s.inst && s.pad < 0) || s.type == "sing") && fTrack >= 0 ? voice(trackId()) : nullptr; };
   fHost.voiceAsk = [this](const DeviceState&, VoiceAsk what, SkPoint at) {
     flush();  // a dial that was just turned goes into the song first
     if (voiceAsk && fTrack >= 0) voiceAsk(trackId(), what, at);
@@ -949,6 +949,7 @@ std::string DevicesDock::pidOf(const std::string& id, const std::string& key) co
 void DevicesDock::voiceChanged(const std::string& id) {
   if (id != trackId()) return;
   if (DevicePanel* p = fChain->panel("inst")) p->voiceChanged(!hidden());
+  for (DevicePanel* p : fChain->panels()) if (p->def().type == "sing") p->voiceChanged(!hidden());
 }
 
 void DevicesDock::modelsChanged() {

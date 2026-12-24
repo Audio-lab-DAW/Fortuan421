@@ -271,9 +271,11 @@ struct BusNode {
         auto emit = [&](int off, int kind, int pitch, double v) {
             if (kind == 0) { nOn(off, pitch, v, -1, Q, sr); sgHeld = pitch;
                 sgH[0] = sgH[1] = -1;   // task SNG5: the harmony voices start with the note
+                if (sg) { sg->begun++; sg->lastVel = (float)v; sg->news = true; }
                 if (sg && sg->harm) { int h[2]; const int n = sg->harmony(pitch, off, sr, h); const double hv = v * sg->hlev / 100.0;
                     for (int i = 0; i < n; i++) if (hv > 0) { nOn(off, h[i], hv, -1, Q, sr); sgH[i] = h[i]; } } }
             else if (kind == 1) { nOff(off, pitch, Q); if (sgHeld == pitch) sgHeld = -1;
+                if (sg) sg->news = true;
                 for (int& hx : sgH) if (hx >= 0) { nOff(off, hx, Q); hx = -1; } }
             else { if (!inst->ctl(4, 0, v)) inst->ctl(2, 0, std::max(-1.0, std::min(1.0, v / 2))); sgBent = v != 0; }
         };
@@ -281,14 +283,36 @@ struct BusNode {
         if (!listen) {
             if (sg && sg->front.active) sg->front.stop(emit);
             else if (!sg && (sgHeld >= 0 || sgBent)) { if (sgHeld >= 0) emit(0, 1, sgHeld, 0); if (sgBent) emit(0, 2, 0, 0.0); }
+            if (sg && sg->hearing) { sg->hearing = false; if (sg->drums) sg->ear->end(); singTell(*sg, true, Q, sr); }
             return;
         }
-        if (sg->front.sr != sr) sg->front.make(sr);   // only when the rate differs from the one it was built for
+        if (sg->front.sr != sr) { sg->front.make(sr); sg->ear->make(sr); }   // only when the rate differs from the one they were built for
+        const bool drums = sg->drums;
         sg->take(emit);
-        if (sg->drums) { if (sg->front.active) sg->front.stop(emit); return; }   // task SNG6: Drums mode, the page plays the hits
+        if (sg->drums && !drums) singTell(*sg, true, Q, sr); else if (drums && !sg->drums) sg->ear->end();
+        sg->hearing = true;
         const bool k0 = monC0 < monCh, k1 = monC1 < monCh && monC1 != monC0;
         for (int i = 0; i < Q; i++) { const float* f = monIn + (size_t)i * monStride; x[i] = k0 && k1 ? .5f * (f[monC0] + f[monC1]) : k0 ? f[monC0] : k1 ? f[monC1] : 0.f; }
+        if (sg->drums) {   // Drums mode: the Mouth Kit's ear plays the General MIDI pads of the track's instrument (an app that sent no examples, or tells of its own hits, plays them itself)
+            if (sg->front.active) sg->front.stop(emit);
+            const double loud = sg->front.vel / 100;   // Loudness; the nearly silent closed hat that stops an open one stays as it is
+            sg->ear->input(x, Q, [&](int off, int pitch, double v) { if (v > .02) v = .85 * (1 - loud) + loud * v; nOn(off, pitch, v, std::max(1L, (long)(.1 * sr)), Q, sr); });
+            return;
+        }
         sg->front.process(x, Q, emit);
+        singTell(*sg, false, Q, sr);
+    }
+    // what Sing hears, to the app (instruments/sing_tell.h): when a note began or ended, and every 20 ms
+    void singTell(midi::Sing& s, bool ends, int Q, double sr) {
+        if (!s.tn[0]) return;
+        s.since += Q;
+        if (!ends && !s.news && s.since < (int)(.02 * sr)) return;
+        const auto& tr = s.front.tr;
+        sng::Heard e; std::memcpy(e.n, s.tn, sizeof e.n);
+        e.raw = !ends && tr.voiced && tr.f0 > 0 ? (float)(69 + 12 * std::log2(tr.f0 / 440)) : 0.f;
+        e.db = ends ? -120.f : (float)std::max(-120.0, tr.db); e.vel = s.lastVel; e.note = ends ? 0 : sgHeld; e.h[0] = ends ? -1 : sgH[0]; e.h[1] = ends ? -1 : sgH[1];
+        e.count = s.begun; e.at = sng::heardClock();
+        if (sng::tell(e)) { s.news = false; s.since = 0; }   // dropped: the next block tells it
     }
     void chordEmit(long at, int kind, int pitch, double vel, long len, int Q) {   // at: frames from the next process()'s start
         if (at < Q || chs.nq >= ChordState::kQ) { const int off = (int)std::max(0L, std::min(at, (long)Q - 1));

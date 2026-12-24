@@ -18,7 +18,10 @@
 #include "dev_midifx.h"   // Pass, Chord, Arp, Toolkit, Bouncy
 #include "dev_notefx3.h"  // Harmonize, Step Sequencer, Bend, Note LFO (includes dev_notefx2.h)
 #include "dev_notefx2.h"  // Note Delay, Note Length, Latch, Strum, Quantize, Velocity, Note Filter, Mono, Randomize, Note Repeats, Accent
+#include <memory>
 #include "../../instruments/sing_front.h"   // task SNG3: the Sing device's front
+#include "../../instruments/sing_tell.h"    // what it hears, for the app's picture and for recording
+#include "../../instruments/vx_hits.h"      // Drums mode: the Mouth Kit's ear
 
 namespace al {
 namespace midi {
@@ -45,7 +48,10 @@ struct Sing : Pass {
     RenderContext* rc = nullptr;
     // the audio thread's own copy of the harmony settings (taken with the rest in take())
     int harm = 0; double hlev = 70; uint16_t km = 0; int kr = 0; uint16_t hc = 0; HSeg hs[kSeg]; int nhs = 0; bool drums = false;
-    explicit Sing(RenderContext& c) : Pass(c), rc(&c) { front.make(c.sampleRate > 0 ? c.sampleRate : 48000); }
+    std::unique_ptr<inst::vxk::HitFinder> ear{new inst::vxk::HitFinder};   // Drums mode
+    // for the app (sing_tell.h): the track it answers for ("tn" in the scene; "" = it tells nothing), the notes begun, the next line
+    char tn[48] = ""; bool hearing = false, news = false; uint32_t begun = 0; float lastVel = 0; int since = 0;
+    explicit Sing(RenderContext& c) : Pass(c), rc(&c) { const double r = c.sampleRate > 0 ? c.sampleRate : 48000; front.make(r); ear->make(r); }
     bool inKey(int q) const { return (km >> ((((q - kr) % 12) + 12) % 12)) & 1; }
     int step(int q, int n) const {   // n scale tones up (n > 0) or down from q's own scale tone (q itself, or the nearest one under it)
         int b = q; for (int i = 0; i < 12 && !inKey(b); i++) b--;
@@ -104,6 +110,8 @@ struct Sing : Pass {
               m = std::strtod(L.c_str() + i, &e); if (!e) break; i = (size_t)(e - L.c_str()); if (i < L.size() && L[i] == ';') i++;
               if (std::isfinite(b) && std::isfinite(l) && l > 0 && m > 0 && m < 4096) w.hs[w.nhs++] = HSeg{b, l, (uint16_t)m}; } }
         w.drums = text("mode", "melody") == "drums";   // task SNG6
+        const std::string t = text("tn", "");   // the same as long as the device lives
+        if (t.size() < sizeof tn && t != tn) { std::memcpy(tn, t.c_str(), t.size() + 1); ear->name(t); }
         want = w; gen.fetch_add(1, std::memory_order_release);
     }
     // the audio thread: take new settings (note finder ones restart it; Glide / Octave / Loudness act at once)

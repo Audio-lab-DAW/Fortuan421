@@ -415,7 +415,7 @@ class DevicePanel : public ui::View {
   void padsChanged(const std::string& key);
   const VoiceLive* voiceNow() const { return fHost && fHost->voice ? fHost->voice(fS) : nullptr; }
   ui::Button* addVoice(View* to, VoiceAsk what, const char* text, const char* tip);
-  void buildVoice(View* row);  // Sing Synth, Mouth Kit
+  void buildVoice(View* row);  // Sing Synth, Mouth Kit, Sing
   void buildMic(View* page);   // Cortex's Microphone box
   void choiceMenu(const ChoiceDef* ch, SkPoint at);
   bool modelChoice(const std::string& k) const { return fD.inst && fD.type == "cortex" && k.size() == 2 && k[0] == 'm' && k[1] >= 'a' && k[1] <= 'd'; }
