@@ -45,7 +45,8 @@ std::string joined(const std::vector<std::string>& v) {
 }
 constexpr size_t kRecents = 12;
 const auto& drawStar = drawBrowserStar;
-constexpr SkColor kInstCol = 0xff7a8bff, kFxCol = 0xff4cc9f0, kPresetCol = 0xfff29bd4, kSoundCol = 0xff46a758, kFileCol = 0xffe0b25a, kSpliceCol = 0xff3d9bff;
+constexpr SkColor kInstCol = 0xff7a8bff, kFxCol = 0xff4cc9f0, kPresetCol = 0xfff29bd4, kSoundCol = 0xff46a758, kFileCol = 0xffe0b25a;
+constexpr SkColor kSpliceCol = 0xff3d9bff;  // colour: the tab's sign, one of the family colours above
 constexpr float kHeadH = OverviewPlan::kHeadH, kGap = OverviewPlan::kGap;  // a group's heading, the space under a group
 
 void floatIcon(SkCanvas* c, SkRect r, SkColor ink) { drawGlyph(c, glyphNamed("window"), r.center(), ink, 12); }
