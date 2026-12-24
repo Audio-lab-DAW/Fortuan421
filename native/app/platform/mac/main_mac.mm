@@ -489,6 +489,18 @@ class MacWindow : public fn::Host {
 #else
   std::string appPath() override { return installed ? std::string(NSBundle.mainBundle.bundlePath.UTF8String) : std::string(); }
 #endif
+  bool moveToTrash(const std::string& path) override {
+    @autoreleasepool {
+      NSURL* u = [NSURL fileURLWithPath:@(path.c_str())];
+      return [[[NSFileManager alloc] init] trashItemAtURL:u resultingItemURL:nil error:nil];
+    }
+  }
+  bool appRunning(const std::string& path) override {
+    NSURL* u = [NSURL fileURLWithPath:@(path.c_str())].URLByResolvingSymlinksInPath;
+    for (NSRunningApplication* a in NSWorkspace.sharedWorkspace.runningApplications)
+      if ([a.bundleURL.URLByResolvingSymlinksInPath.path isEqualToString:u.path]) return true;
+    return false;
+  }
   sk_sp<SkFontMgr> fontMgr() override { return fm; }
   std::string backendName() override { return "Metal"; }
 #ifdef FN_PREVIEW

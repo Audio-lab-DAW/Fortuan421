@@ -2,6 +2,7 @@
 //   fortuan_native_update_test --out DIR                    this program plays both the old and the new app
 //   fortuan_native_update_test --out DIR --net              the real download code (Mac, Windows)
 //   fortuan_native_update_test --out DIR --package ZIP      the zip a build publishes takes the place of an older copy
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -260,6 +261,44 @@ int main(int argc, char** argv) {
     std::vector<SwapPair> l = {{U(out / "new/one"), U(a / "one")}, {U(out / "new/missing"), U(a / "two")}};
     const bool half = swapFiles(l, &err, 0);
     check(!half && get(a / "one") == "old1" && get(a / "two") == "old2" && !leftovers(a), "a failed swap leaves the old files: " + err);
+  }
+  // one Fortuan: which other copies in the Applications folders go
+  {
+    const fs::path a = out / "one/Applications", b = out / "one/home/Applications", elsewhere = out / "one/Downloads";
+    auto bundle = [](const fs::path& p, const std::string& id, const std::string& v, int n) {
+      put(p / "Contents/Info.plist", "<plist><dict>\n<key>CFBundleIdentifier</key><string>" + id + "</string>\n<key>CFBundleShortVersionString</key>\n\t<string>" + v +
+                                         "</string>\n<key>CFBundleVersion</key><string>" + std::to_string(n) + "</string></dict></plist>");
+    };
+    const std::string own = "com.fortuan.421.native";
+    bundle(a / "Fortuan Native.app", own, "1.854", 1100);
+    bundle(a / "Fortuan Native 2.app", own, "1.840", 861);
+    bundle(a / "Fortuan Native 3.app", own, "1.854", 1101);
+    bundle(a / "Fortuan 4-2-1 Alpha.app", "com.fortuan.421", "1.779", 5);
+    bundle(a / "Fortuan someone else's.app", "org.someone.fortuan", "0.1", 1);
+    put(a / "Broken.app/Contents/Info.plist", "bplist00");
+    bundle(b / "AudioLab Pro Native Test 0.414.app", "com.audiolab.nativetest", "0.414.0", 1);
+    bundle(b / "Fortuan Preview.app", "com.fortuan.421.preview", "1.853", 1);
+    bundle(b / "Newer.app", own, "1.900", 1200);
+    bundle(elsewhere / "Fortuan Native.app", own, "1.854", 1100);
+    const std::vector<std::string> dirs = {U(a), U(b), U(out / "one/none")};
+    std::string names;
+    std::vector<std::string> l;
+    for (auto& c : olderCopies(U(a / "Fortuan Native.app"), dirs, "1.854", 1100)) l.push_back(U(fs::u8path(c.path).filename()) + "=" + c.version);
+    std::sort(l.begin(), l.end());
+    for (auto& s : l) names += s + ";";
+    check(names == "AudioLab Pro Native Test 0.414.app=0.414.0;Fortuan 4-2-1 Alpha.app=1.779;Fortuan Native 2.app=1.840;",
+          "Older copies in both Applications folders are found; newer ones, the preview and other apps are left alone: " + names);
+    bool native = false;
+    const auto outside = olderCopies(U(elsewhere / "Fortuan Native.app"), dirs, "1.854", 1100);
+    for (auto& c : outside) native |= c.path.find("Fortuan Native") != std::string::npos;
+    check(outside.size() == 2 && !native, "Opened from Downloads: only the web-based apps go, the native copies in Applications are left alone");
+    put(a / "Fortuan Native.app.update-old/x", "x");
+    put(a / "Fortuan Native 2.app.update-old/x", "x");
+    removeSwapLeftovers(U(a / "Fortuan Native.app"));
+    check(!fs::exists(a / "Fortuan Native.app.update-old") && fs::exists(a / "Fortuan Native.app") && fs::exists(a / "Fortuan Native 2.app.update-old"), "What a cut-off swap left beside the app goes, nothing else");
+    put(app / "bench.update-new/x", "x");
+    removeSwapLeftovers(U(app));
+    check(!leftovers(app) && get(app / "my notes.txt") == "mine", "The same in a Windows folder");
   }
   std::printf("%s\n", gFails ? "FAIL" : "PASS");
   std::fflush(stdout);

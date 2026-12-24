@@ -352,8 +352,8 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   editor, the whole-song overview, the Spectrum bar and the Mixer's Stage have it through `drawPlayheadLine`.
 - It shows (`ArrangeScreen::phNow`): quieter while the song stands (`phPlayLook`); red with a red strip in the ruler
   over a take (`phRecLook`, `takeRunning` set by files/record.cpp); yellow inside the loop and a hollow marker at the
-  loop's start in the last two beats before the jump back (`phLoopLook`); a small mark where Play starts from
-  (`phStartMark`); the count-in's beats over the marker and a dashed line (`phCountIn`); a pointer at the ruler's edge
+  loop's start in the last two beats before the jump back (`phLoopLook`); a small solid arrow where Play starts
+  from, on the ruler's lower edge under the times, never on them (`phStartMark`); the count-in's beats over the marker and a dashed line (`phCountIn`); a pointer at the ruler's edge
   with the bars to it when it is out of sight, a click shows it (`phOffscreen`).
 - The mouse: bar and time while it is dragged (`phReadout`); a faint line and its bar where a click in the ruler would
   put it (`phSkim`); the pointer resting 0.3 s on the marker brings four quick actions, split / new song part / loop

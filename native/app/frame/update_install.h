@@ -32,6 +32,13 @@ bool startFinish(const std::string& payload, const std::string& app, const std::
 struct UpdateResult { bool found = false, ok = false; std::string label, error; };
 UpdateResult takeUpdateResult(const std::string& resultFile);  // reads it and deletes it
 
+// One Fortuan (Ilja, 24 Dec 2026): other copies of the app in the Applications folders, no newer than the one that runs. Native
+// copies only when that one stands in one of `dirs` itself. Known by their bundle id, never by their name; the live preview is not one.
+struct AppCopy { std::string path, version; };
+std::vector<AppCopy> olderCopies(const std::string& app, const std::vector<std::string>& dirs, const std::string& version, int build);
+// what an interrupted swap left beside the app's files; `app` as in whyNotReplaceable
+void removeSwapLeftovers(const std::string& app);
+
 // First thing in main(): true = this process was started for an update step; return `code`. argv is UTF-8.
 bool updateChild(int argc, const char* const* argv, int& code);
 

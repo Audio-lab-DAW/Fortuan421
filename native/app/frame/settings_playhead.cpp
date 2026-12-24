@@ -334,7 +334,7 @@ class PlayheadPreview : public View {
       ph::streak(c, base, R, X(q.jumpFrom), X(q.jumpTo), q.jump);
       ph::streakLine(c, this, base, X(q.jumpFrom), R.h, H, q.jump);
     }
-    if (L.startMark && !q.held && std::fabs((q.start - q.beat) * ppb) > 3) ph::startMark(c, this, base, R, X(q.start));
+    if (L.startMark && !q.held && std::fabs((q.start - q.beat) * ppb) > 3) ph::startMark(c, this, base, th.lk ? th.lkRuler : pageC(0xff24262a), R, X(q.start));
     if (L.skim && q.skim >= 0) {
       const bool bar = std::fmod(q.skim, 4.0) < 1e-6;
       ph::skimLine(c, this, th, X(q.skim), R.a, R.h, true, bar);

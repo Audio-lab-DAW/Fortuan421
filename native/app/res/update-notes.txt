@@ -1,3 +1,11 @@
+v1.855 Right-click a clip you played freely and choose Make the tempo follow this clip: the song's bars go onto your playing. Line up with the lead pulls a second voice onto the lead, word by word. Volume envelopes on audio clips now also play in songs with tempo changes.
+v1.855 Edit, Song Key: drag one number and the whole song moves to another key, with its chords. Drums and audio stay unless you tick them. Right-click a MIDI clip, Split into tracks: each voice of the chords, or each drum, on a track of its own.
+v1.855 Only one Fortuan on your Mac: older copies in Applications go to the Trash by themselves. Help, Revert to Older Version is a menu now: pick a version, press one button.
+v1.855 Ballistic has 8 more presets, among them Held Voice in eighths of the song's tempo, a voice that moves in steps and a bowed bell, and 8 more sounds to blend.
+v1.855 18 new presets: filtered and dub stabs, and effects for drums.
+v1.855 Effect presets no longer jump in loudness when you try them one after another. Drive and Auto Filter have an Output dial.
+v1.855 The arrow that shows where Play starts is easier to see and no longer lies over the times on the ruler.
+v1.855 Tips shows five more functions: versions of a track, shaping a curve with a box, dots that change by themselves, velocity on the note, and arpeggios.
 v1.854 To repeat a clip, pull its lit top corner; nothing sticks out of the clip any more. A repeated clip looks like one clip, with a small notch where it starts again and the number of repeats at its end.
 v1.854 Hold Shift to draw several time ranges, then delete, move or copy all of them at once. Shift and drag a range's edge stretches everything in it. Cmd+Down and Cmd+Up (Ctrl on Windows) play the next or previous take there.
 v1.854 Performance impact in the Mixer: every channel shows how much of the processor it needs, which device needs the most, and a bar to compare them. Click it for the whole list and Freeze. The new arrow beside CPU switches it on and has the heaviest tracks and all settings that matter for the load.

@@ -344,6 +344,8 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Scale, tilt or stretch the automation curve in the range |  | `auto.curve` |
 | Put a box around the selected automation dots |  | `auto.box` |
 | Random range of the selected automation dots |  | `auto.random` |
+| Make the tempo follow this clip… |  | `clip.tempoFollow` |
+| Line up with the lead… |  | `clip.lineUp` |
 | Warp tool: widen an audio clip in place and drag its hits | Shift+W (arrangement) | `wz.tool` |
 | Fair compare: the selected track's last effect off and on |  | `fx.fair` |
 | End fair compare: switch the compared device back on |  | `fx.fairOff` |

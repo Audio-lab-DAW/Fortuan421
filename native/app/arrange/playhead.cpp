@@ -136,8 +136,8 @@ void keepSeen(SkCanvas* c, View* v, const Look& l, SkColor col, float strength, 
 
 SkColor seenOn(SkColor col, SkColor ground, float strength) {
   const float l = lightness(ground), t = std::clamp((std::fabs(l - lightness(col)) - kSinkA) / (kSinkB - kSinkA), 0.f, 1.f);
-  const SkColor ink = l > 0.5f ? mix(ground, SK_ColorBLACK, 0.84f) : mix(ground, SK_ColorWHITE, 0.92f);
-  return mix(col, ink, strength * (1 - t * t * (3 - 2 * t)));
+  const SkColor ink = l > 0.5f ? mix(SK_ColorBLACK, ground, 0.84f) : mix(SK_ColorWHITE, ground, 0.92f);
+  return mix(ink, col, strength * (1 - t * t * (3 - 2 * t)));
 }
 
 void levelTick(SkCanvas* c, SkColor clip, float px, float cy, float level) {
@@ -201,13 +201,20 @@ void wash(SkCanvas* c, const Theme& th, float x0, float x1, float top, float bot
   c->drawRect(SkRect::MakeLTRB(std::floor(x0), top, std::floor(x1), bottom), p);
 }
 
-void startMark(SkCanvas* c, const View* v, SkColor col, const Rows& r, float px) {
+void startMark(SkCanvas* c, const View* v, SkColor col, SkColor ground, const Rows& r, float px) {
+  // a small solid arrow on the ruler's lower edge: the times stand above it (their feet are 3 points over r.b), so it never
+  // lies on one. A rim of the ruler's own colour keeps it apart from the ticks and the sections' line
+  const float mid = LinePos::line(v, px, 1 / v->pixelScale(), 0, 1).centerX();
   SkPath a;
-  a.moveTo(px - 4.5f, r.a + 4.5f);
-  a.lineTo(px, r.b - 2);
-  a.lineTo(px + 4.5f, r.a + 4.5f);
-  c->drawPath(a, pen(withAlpha(col, 0.55f), 1.2f));
-  c->drawRect(LinePos::line(v, px, 1 / v->pixelScale(), r.b - 2, r.h), fillP(withAlpha(col, 0.38f)));
+  a.moveTo(mid - 4.5f, r.h - 6.2f);
+  a.lineTo(mid + 4.5f, r.h - 6.2f);
+  a.lineTo(mid, r.h - 0.4f);
+  a.close();
+  c->save();
+  c->clipRect(SkRect::MakeLTRB(px - 8, r.h - 7.6f, px + 8, r.h));
+  c->drawPath(a, pen(ground, 2.6f));
+  c->drawPath(a, fillP(mix(col, ground, 0.9f)));
+  c->restore();
 }
 
 void recStrip(SkCanvas* c, const Rows& r, float x0, float x1) {

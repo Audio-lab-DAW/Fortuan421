@@ -223,7 +223,7 @@ void Updater::findOlder() {
 }
 
 void Updater::revert(const Manifest& m) {
-  if (fState == Checking || fState == Downloading || fState == Preparing || fState == Ready || !m.valid) return;
+  if (fState == Checking || fState == Downloading || fState == Preparing || !m.valid) return;
   fMan = Manifest(m);
   fBack = true;
   fError.clear();
@@ -431,9 +431,55 @@ class FactBox : public View {
   Label *fV, *fS;
 };
 
+// a line of the version menu: number, day, and the first thing that was new in it
+class VersionRow : public View {
+ public:
+  VersionRow(const Manifest& m, std::function<void(int clicks)> click) : fClick(std::move(click)) {
+    cursor = Cursor::Point;
+    row().alignItems(1).gap(12).padding(0, 10);
+    height(kHeight).shrink(0);
+    fV = add<Label>(m.version, 3, Label::Ink, 600);
+    fV->width(46).shrink(0);
+    fV->oneLine();
+    fD = add<Label>(dayText(m.date), 1, Label::Mut);
+    fD->width(74).shrink(0);
+    fD->oneLine();
+    fW = add<Label>(pointOf(m.notes.substr(0, m.notes.find('\n'))), 2, Label::Lab);
+    fW->grow().shrink(1);
+    fW->width(0);
+    fW->oneLine();
+  }
+  static constexpr float kHeight = 28;
+  void setPicked(bool on) {
+    if (on == fOn) return;
+    fOn = on;
+    fD->setRole(on ? Label::Ink : Label::Mut);  // grey is hard to read on the blue line
+    fW->setRole(on ? Label::Ink : Label::Lab);
+    invalidate();
+  }
+  bool picked() const { return fOn; }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    if (!fOn && !hovered()) return;
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setColor(fOn ? x.th.accentFill : ui::faceBody(withAlpha(x.th.accentFill, 0.4f)));
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), ui::ctlCorner(x.th.radius), ui::ctlCorner(x.th.radius)), p);
+  }
+  bool pointer(const PointerEvent& e, SkPoint) override {
+    if (e.kind == PointerEvent::Up && e.button == 0) { fClick(e.clicks); return true; }
+    return e.kind == PointerEvent::Down;
+  }
+  std::string describe() const override { return "version " + fV->text(); }
+
+ private:
+  std::function<void(int)> fClick;
+  Label *fV, *fD, *fW;
+  bool fOn = false;
+};
+
 class UpdateView : public Box {
  public:
-  UpdateView(Updater& u) : Box(Box::Panel2, 8, true), fU(u) {
+  UpdateView(Updater& u, bool older) : Box(Box::Panel2, 8, true), fU(u) {
     width(520).padding(18).gap(12);
     outset = 14;
     addFloatPill(this, "Updates", [this] { later(); });
@@ -458,9 +504,11 @@ class UpdateView : public Box {
     fBar = add<ShareBar>();
     fSizes = add<Label>("", 1, Label::Mut);
     fScroll = add<ScrollView>();
-    fScroll->height(330);
-    fScroll->content()->gap(12);
-    YGNodeStyleSetPadding(fScroll->content()->node(), YGEdgeRight, 12);  // the scroll bar stands beside the buttons
+    fScroll->height(VersionRow::kHeight * 8);
+    YGNodeStyleSetPadding(fScroll->content()->node(), YGEdgeRight, 12);  // the scroll bar stands beside the rows
+    fPicked = add<View>();
+    fPicked->gap(5);
+    fPicked->height(98);  // always the same, so the list stays under the pointer when another line is picked
     View* row = add<View>();
     row->row().gap(8).justify(2);
     fOlder = row->add<Button>("Revert to older version…", [this] { showOlder(true); });
@@ -471,25 +519,50 @@ class UpdateView : public Box {
     fU.view = this;
     fU.onChange = [this] { refresh(); };
     fU.measure();
-    refresh();
+    if (older) showOlder(true, true);
+    else refresh();
   }
   ~UpdateView() override { if (fU.view == this) { fU.view = nullptr; fU.onChange = nullptr; } }
   std::string describe() const override { return "updates"; }
   bool key(const KeyEvent& e) override {
     if (e.key == Key::Escape) { later(); return true; }
-    if (fList) return e.key != Key::Tab;
+    if (fList) {
+      if (e.key == Key::Up || e.key == Key::Down) pick(fPick + (e.key == Key::Down ? 1 : -1));
+      else if (e.key == Key::Enter) act();
+      return e.key != Key::Tab;
+    }
     if (e.key == Key::Enter) { act(); return true; }
     return e.key != Key::Tab;
   }
 
+  // the window is open already: the menu bar can still switch it to the versions
+  void showOlder(bool on, bool direct = false) {
+    fDirect = on && direct;
+    if (on && busy()) on = false;  // a download is on its way: its progress is what counts
+    fList = on;
+    fPick = 0;
+    if (on) fU.findOlder();
+    refresh();
+  }
+
  private:
+  bool busy() const { return fU.state() == Updater::Downloading || fU.state() == Updater::Preparing; }
+  bool canRevert() const { return !busy() && fU.state() != Updater::Checking && fPick < (int)fU.older().size() && fU.whyNot().empty(); }
   void later() {
-    if (fList) { showOlder(false); return; }
+    if (fList && !fDirect) { showOlder(false); return; }
     if (fU.reverting()) fU.cancelRevert();
     else if (fU.state() == Updater::Available && fU.onLater) fU.onLater();
     window()->closeLayer(this);
   }
   void act() {
+    if (fList) {
+      if (!canRevert()) return;
+      const Manifest m = fU.older()[fPick];
+      fList = false;
+      fU.revert(m);
+      refresh();
+      return;
+    }
     switch (fU.state()) {
       case Updater::Available:
         if (fU.whyNot().empty()) fU.download();
@@ -507,38 +580,33 @@ class UpdateView : public Box {
       default: break;
     }
   }
-  void showOlder(bool on) {
-    fList = on;
-    if (on) fU.findOlder();
-    refresh();
-  }
-  // one version: number, date, what changed in it, and the way back to it
+  // the menu: one line per version, the picked one with what was new in it below
   void fillList() {
     View* c = fScroll->content();
     c->clearChildren();
+    fRows.clear();
     fScroll->scrollTo(0);
-    for (const Manifest& m : fU.older()) {
-      View* r = c->add<View>();
-      r->row().gap(12).alignItems(0);
-      View* text = r->add<View>();
-      text->grow().shrink(1).gap(3);
-      text->width(0);
-      View* head = text->add<View>();
-      head->row().gap(8).alignItems(1);
-      head->add<Label>(m.version, 3, Label::Ink, 600)->oneLine();
-      head->add<Label>(dayText(m.date), 1, Label::Mut)->oneLine();
-      std::istringstream is(m.notes);
-      int n = 0;
-      for (std::string l; std::getline(is, l);)
-        if (++n <= 3) text->add<Label>("• " + pointOf(l), 2, Label::Lab)->lines(3);
-      if (n > 3) text->add<Label>("and " + std::to_string(n - 3) + " more", 1, Label::Mut);
-      Button* b = r->add<Button>("Go back to " + m.version, [this, m] {
-        fList = false;
-        fU.revert(m);
-        refresh();
-      });
-      b->setEnabled(fU.whyNot().empty());
-    }
+    for (size_t i = 0; i < fU.older().size(); ++i)
+      fRows.push_back(c->add<VersionRow>(fU.older()[i], [this, i](int clicks) { pick((int)i); if (clicks > 1) act(); }));
+    pick(fPick);
+  }
+  void pick(int i) {
+    if (fRows.empty()) return;
+    fPick = std::clamp(i, 0, (int)fRows.size() - 1);
+    for (size_t k = 0; k < fRows.size(); ++k) fRows[k]->setPicked((int)k == fPick);
+    const float top = fPick * VersionRow::kHeight, page = VersionRow::kHeight * 8;
+    if (top < fScroll->offset()) fScroll->scrollTo(top);
+    else if (top + VersionRow::kHeight > fScroll->offset() + page) fScroll->scrollTo(top + VersionRow::kHeight - page);
+    const Manifest& m = fU.older()[fPick];
+    fPicked->clearChildren();
+    fPicked->add<Label>("New in " + m.version, 2, Label::Ink, 600);
+    std::istringstream is(m.notes);
+    int n = 0;
+    for (std::string l; std::getline(is, l);)
+      if (++n <= 3) fPicked->add<Label>("• " + pointOf(l), 2, Label::Lab)->oneLine();
+    if (n > 3) fPicked->add<Label>("and " + std::to_string(n - 3) + " more", 1, Label::Mut);
+    fGo->setText("Revert to " + m.version);
+    relayout();
   }
   void refreshList() {
     const auto st = fU.olderState();
@@ -547,15 +615,19 @@ class UpdateView : public Box {
     else if (st != Updater::Listed) b = "The list of older versions could not be reached. Are you online?";
     else if (fU.older().empty()) b += "There is no older version to go back to yet.";
     else if (const std::string why = fU.whyNot(); !why.empty()) b = why;
-    else b += "A song you saved in it may not open completely in an older version.";
+    else b += "Pick the one you want back. It takes the place of this one, so there is only ever one Fortuan. A song you saved in " + fU.current() +
+              " may not open completely in it.";
     fTitle->setText("Revert to older version");
     fBody->setText(b);
     fBar->setHidden(true);
     for (View* v : {(View*)fFacts, (View*)fPoints, (View*)fSizes}) v->setHidden(true);
     fOlder->setHidden(true);
-    fGo->setHidden(true);
-    fLater->setText("Back");
-    fScroll->setHidden(st != Updater::Listed || fU.older().empty());
+    const bool any = st == Updater::Listed && !fU.older().empty();
+    fGo->setHidden(!any);
+    fGo->setEnabled(canRevert());
+    fLater->setText(fDirect ? "Close" : "Back");
+    fScroll->setHidden(!any);
+    fPicked->setHidden(!any);
     if (fListShown != (int)st) { fillList(); relayout(); }
     fListShown = st;
     fShown = -1;
@@ -601,6 +673,7 @@ class UpdateView : public Box {
     refreshFacts();
     fListShown = -1;
     fScroll->setHidden(true);
+    fPicked->setHidden(true);
     fGo->setHidden(false);
     const bool back = fU.reverting();
     std::string t, b, g = "Update now", l = "Later";
@@ -656,6 +729,10 @@ class UpdateView : public Box {
   std::string fPointsOf;
   ShareBar* fBar;
   ScrollView* fScroll;
+  View* fPicked;
+  std::vector<VersionRow*> fRows;
+  bool fDirect = false;  // opened from the menu bar as the list of versions: closing it does not lead to the update page
+  int fPick = 0;  // the line of the older versions that is picked
   Button *fLater, *fGo, *fOlder;
   bool fList = false;  // the older versions are shown
   int fShown = -1, fListShown = -1;
@@ -663,9 +740,13 @@ class UpdateView : public Box {
 };
 }  // namespace
 
-View* openUpdates(Window& w, Updater& u) {
-  for (View* l : w.layers()) if (l->describe() == "updates") return l;
-  return w.openLayer(std::make_unique<UpdateView>(u), {0, 0}, true);
+View* openUpdates(Window& w, Updater& u, bool older) {
+  for (View* l : w.layers())
+    if (l->describe() == "updates") {
+      if (older) static_cast<UpdateView*>(l)->showOlder(true);
+      return l;
+    }
+  return w.openLayer(std::make_unique<UpdateView>(u, older), {0, 0}, true);
 }
 
 }  // namespace fn::frame
