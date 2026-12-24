@@ -1,3 +1,7 @@
+v1.846 Switches are tick boxes, and the chosen value in Settings is filled in the accent colour.
+v1.846 Numbers use the same typeface as the rest of the app, and they stand still while they run.
+v1.846 Labels are written normally instead of in capitals.
+v1.846 On a small screen a large window no longer hides its own name and close button.
 v1.846 Fortuan flat: the transport bar and the device panels are solid, flat panels with a thin outline. They still float over the song.
 v1.846 Fortuan flat: windows have sharp corners, and the grain is gone.
 v1.846 Chord works: click the keys on its picture to build the chord, or pick one of 36 chords. Before, it only passed your notes through.
