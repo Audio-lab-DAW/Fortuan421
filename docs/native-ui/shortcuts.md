@@ -71,7 +71,7 @@ the Bitwig Studio user guide and its shortcut lists.
 |---|---|---|
 | Cmd+C, X, V, A, D, Delete | Copy, cut, paste, select all, duplicate, delete | Live, Bitwig |
 | 0 | Deactivate the selection (the range, the clips, else the track) | Live |
-| Cmd+J | Glue (consolidate) | Live, Bitwig |
+| Cmd+J | Join clips and fill the gaps (consolidate, glue) | Live, Bitwig |
 | Cmd+Shift+J | Crop the clips to the time range | Live |
 | Cmd+B | Bounce | Live 12.2, Bitwig |
 | Cmd+Alt+V | Paste as audio | Live (paste bounced audio) |
@@ -95,6 +95,10 @@ the Bitwig Studio user guide and its shortcut lists.
 | Left, Right | Move the selected clips by a grid step (Shift: 4; snap off: 1/64 note) | Live, Bitwig |
 | Alt+Left, Alt+Right (Windows also Ctrl+Left, Right) | Playhead to the previous or next hit (transient), clip edge or marker | Live |
 | with Shift | Select back or on to that hit | Live |
+| Shift and drag a clip's edge | Stretch it with everything in it, audio and MIDI on the grid (all selected clips as one block; Cmd / Ctrl with it: off the grid) | Live |
+| Shift+Alt and drag on a clip | Slip: what is in it moves in grid steps, the clip stays, audio and MIDI (with a time range: only the part in it; Cmd / Ctrl with it: off the grid) | Live |
+| Shift+Cmd / Ctrl and drag a clip | A linked copy (was Shift+Alt) | |
+| Cmd / Ctrl and drag a time range | Copy it (was Shift+Alt) | |
 | Z, X | Zoom to the selection, zoom back | Live |
 | W, H | Fit the song's width, all tracks in the height | Live |
 | +, - | Zoom in, out on time | Live |

@@ -99,7 +99,7 @@ class KeyMap : public View {  // keys across, velocity up
   }
   void paint(SkCanvas* c, const Ctx& t) override {
     const SkRect b = bounds();
-    c->drawRRect(SkRRect::MakeRectXY(b, ui::cardCorner(8), ui::cardCorner(8)), fillOf(t.th.flat ? t.th.display : t.th.panel));
+    c->drawRRect(SkRRect::MakeRectXY(b, ui::cardCorner(8), ui::cardCorner(8)), fillOf(t.th.flat ? t.th.well : t.th.panel));
     c->save();
     c->clipRRect(SkRRect::MakeRectXY(b, ui::cardCorner(8), ui::cardCorner(8)), true);
     for (int p = kLow; p <= kLow + kKeys - 1; p += 12) {
@@ -415,7 +415,7 @@ class TablesSheet : public TrackSheet {
     void paint(SkCanvas* c, const Ctx& x) override {
       const SkRect b = bounds();
       const float w = b.width(), h = b.height();
-      c->drawRRect(SkRRect::MakeRectXY(b, ui::ctlCorner(6), ui::ctlCorner(6)), fillOf(x.th.flat ? x.th.display : x.th.panel));
+      c->drawRRect(SkRRect::MakeRectXY(b, ui::ctlCorner(6), ui::ctlCorner(6)), fillOf(x.th.flat ? x.th.well : x.th.panel));
       c->drawRRect(SkRRect::MakeRectXY(b.makeInset(.5f, .5f), ui::ctlCorner(6), ui::ctlCorner(6)), lineOf(faded(x.th.ink, .1f), 1));
       const wave::Frame* f = fS->frame();
       if (!f) return;

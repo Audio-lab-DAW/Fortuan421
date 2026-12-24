@@ -755,6 +755,8 @@ class ArrangeScreen : public View, public ClipsHost {
   void syncLiveTracks();
   // task NGP7: a MIDI clip dragged onto an audio track goes back and is bounced to audio there (the page's akbounce)
   std::function<void(const std::string& clipId, int dstTrack, double beat)> onMidiOnAudio;
+  // audio clips that got their warp by being stretched: the warp mode that suits their sound (rest/clip_menu.cpp)
+  std::function<void(const std::vector<std::string>& ids)> onStretched;
   bool autoZoom = false;                            // task NGP7: the selected track opens tall (view.autozoom)
   void setAutoZoom(bool on);
   // task NGP clipfx (native/app/clipfx/install.cpp): after every song change (and drag steps); extra clip right-click entries;
@@ -762,7 +764,8 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void()> onClipsChanged;
   std::function<void(const std::string& clipId, std::vector<MenuItem>& items)> clipMenuExtra;
   std::function<bool(const std::string& name, const std::string& buf)> sampleToSampler;  // a sound of the song on a new Sampler track
-  std::function<bool(const std::vector<std::string>& ids)> glueAudio;  // audio that is not one recording end to end (rest/bounce.cpp)
+  // joins audio that is not one recording end to end by rendering it, and the rest of `all` in the same undo step (rest/bounce.cpp)
+  std::function<bool(const std::vector<std::string>& render, const std::vector<std::string>& all)> glueAudio;
   const std::vector<fm::Value>& clipboard() const { return fClipboard; }
   std::function<std::vector<MenuItem>(const std::string& clipId, std::vector<MenuItem> own)> clipMenuBuild;  // the menu's final order (rest/clip_menu.cpp)
   std::function<void(SkCanvas*, const Ctx& x, const std::string& clipId, const SkRect& body, float x0, float ppb)> clipDecor;
@@ -899,6 +902,7 @@ class ArrangeScreen : public View, public ClipsHost {
   // ---- stage 11: Clips view, loop dock, Live view, Latency
   enum class Mode { Arrangement, Clips, Live };
   void setMode(Mode m);
+  std::function<void()> onMode;  // it changed: Arrangement, Clips, Live
   Mode mode() const { return fMode; }
   void setDock(bool on);                        // the button: the song remembers it
   bool dockShown() const { return fDockOn; }   // the space left of the song start is in view
@@ -1404,9 +1408,16 @@ class ArrTimeline : public View {
   SkPoint fLast{0, 0};
   // the gesture in progress
   struct Orig { std::string id; double start, len, fi, fo; int track; };
-  enum class G { None, Playhead, Pan, Move, ResizeR, ResizeL, Repeat, RepeatL, ChainR, ChainL, FadeIn, FadeOut, Marquee, Range, RightPress, Warp, Hook, Take, Hand, Cut, FadeCurve, Gain, Slide, Line, WarpPiece } fG = G::None;
+  enum class G { None, Playhead, Pan, Move, ResizeR, ResizeL, Repeat, RepeatL, ChainR, ChainL, FadeIn, FadeOut, Marquee, Range, RightPress, Warp, Hook, Take, Hand, Cut, FadeCurve, Gain, Slide, Line, WarpPiece, StretchR, StretchL, Slip } fG = G::None;
   song::Song::Repeats fRep;  // the clip or chain whose end is pulled (G::Repeat, G::RepeatL, G::ChainR, G::ChainL)
   song::Song::Repeats fRep0; // the chain as it was when its resize began
+  song::Song::Stretch fStretch;              // Shift on a clip's edge: the clips as they were when the drag began
+  song::Song::Slip fSlip;                    // Shift+Alt-drag: what is in the clips moves, from how it was at the press
+  bool fSlipRange = false, fSlipOpen = false;  // only the part in the time range (cut out when the drag begins) · fSlip is filled
+  bool slipOpen();
+  void slipDrop();
+  double fEdge0 = 0;                         // where the pulled edge was
+  bool fStretchSel = false;                  // the pressed clip was selected: all selected ones are stretched
   int fSegIdx = -1;
   int fTakeK = -1;                          // the take swiped across, from fB0 to fTakeB
   double fTakeB = 0;
@@ -1421,7 +1432,7 @@ class ArrTimeline : public View {
   double warpMarkerAt(const song::Clip& c, const ArrHit& h, float x) const;
   int fLaneTrack = -1, fLaneIdx = -1;      // the take lane under the press
   bool fMoved = false, fCopy = false, fCopied = false;
-  bool fLink = false;                       // task NGP7: Alt+Shift-drag = linked copies
+  bool fLink = false;                       // task NGP7: Shift+Cmd/Ctrl-drag = linked copies
   bool fPickBehind = false;                 // with Alt, or on a sound: shown behind the notes instead
   std::string fTabPick;                     // Shift on a clip beside the note window: its tab, on release
   std::set<std::string> fPickedAll;         // the clips that were selected when one of them was pressed: a double-click opens them all
@@ -1443,6 +1454,11 @@ class ArrTimeline : public View {
   void dropGhost();
   std::string fClipId;
   // the tools (tools.cpp)
+  // Shift on a clip's edge stretches it (Cmd / Ctrl with it: off the grid, as in Live)
+  static bool stretchKey(uint32_t mods) { return (mods & kShift) && !(mods & kAlt); }
+  // Shift+Alt anywhere on a clip slips what is in it (Cmd / Ctrl with it: off the grid)
+  static bool slipKey(uint32_t mods) { return (mods & kShift) && (mods & kAlt); }
+  static bool edgeZone(ArrHit::Zone z) { return z == ArrHit::ResizeR || z == ArrHit::ResizeL || z == ArrHit::Repeat || z == ArrHit::RepeatL; }
   bool toolDown(const PointerEvent& e, SkPoint p, const ArrHit& h, bool free);
   void slideTo(SkPoint p);
   void slideEnd();
@@ -1658,7 +1674,7 @@ void drawPlayheadLine(SkCanvas* c, const View* v, const ArrangeScreen* A, const 
 
 class ArrOverview : public View {
  public:
-  explicit ArrOverview(ArrangeScreen* s) : fS(s) { cursor = Cursor::Grab; grow(); clips = true; outset = 0; }
+  explicit ArrOverview(ArrangeScreen* s) : fS(s) { screen = true; cursor = Cursor::Grab; grow(); clips = true; outset = 0; }
   std::string helpAt(SkPoint p, SkRect* area) const override;  // tutorial.cpp
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead (task SPB)

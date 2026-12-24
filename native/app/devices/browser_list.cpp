@@ -227,7 +227,7 @@ void BrowseList::picture(SkCanvas* c, const Ctx& x, const BrowseItem& it, const 
     c->restore();
     return;
   }
-  c->drawRRect(SkRRect::MakeRectXY(pic, markCorner(3), markCorner(3)), fillP(x.th.flat ? x.th.display : withAlpha(x.th.ink, 0.06f)));
+  c->drawRRect(SkRRect::MakeRectXY(pic, markCorner(3), markCorner(3)), fillP(x.th.flat ? x.th.well : withAlpha(x.th.ink, 0.06f)));
   const SkPaint p = fillP(withAlpha(x.th.accent, 0.85f));
   const float bw = (pic.width() - 4) / std::max<size_t>(it.peaks.size(), 1);
   for (size_t k = 0; k < it.peaks.size(); ++k) {

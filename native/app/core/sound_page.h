@@ -29,11 +29,18 @@ class SoundPage {
   void armed(bool any);        // a track that asks for the Recording setup is armed, or none is any more
   void testInput(bool on);
   std::function<bool()> inputInUse;  // a track plays or records the input: the test leaves it open
-  // the volume a player's own knob would have: the device's, or for a device with a fixed level Fortuan's level before it
-  struct Volume { std::string name; double v = 1; bool own = false; };
+  // the volume a player's own knob would have: the device's, or Fortuan's own level before it for a device with a fixed level
+  // and for a Bluetooth one (each volume command makes such a speaker lose about 50 ms of sound, so none is sent)
+  struct Volume { std::string name; double v = 1; bool own = false, bluetooth = false; };
   Volume volume() const;
   void setVolume(double v);          // 0..1
   std::function<void()> onVolume;    // it changed, here or on the device, or the output did
+  // The computer's volume keys, while Fortuan is in front and plays through a Bluetooth output: they move Fortuan's own level.
+  bool keysWanted() const;           // the platform should hand them over now (Host::volumeKeys)
+  bool volumeKey(int dir, bool fine = false);  // +1 or -1; false = not used, the computer should have the key
+  std::function<void()> onKeys;      // keysWanted() may have changed
+  std::function<bool()> keysAllowed; // the computer lets Fortuan take them
+  std::function<void()> askKeys;     // its own question for that permission
   bool switching() const { return fBusy; }
   bool quietStart() const { return fLow; }
   bool tone() const { return fTone; }
@@ -65,6 +72,10 @@ class SoundPage {
   void recommended();
   void setDeviceVolume(double percent);
   void showVolume(double v);                        // 0..1, or -1 = fixed: the slider shows it
+  void ownLevel(double v, double sec);              // Fortuan's own level; a Bluetooth output's is kept for the next time
+  double keptLevel(const std::string& uid) const;   // 1 = none kept
+  void keepLevel(const std::string& uid, double v);
+  void offerKeys();                                 // the keys moved the speaker, because the permission is missing
   void rateChanged();
   void dropped(const frame::Json& j);               // the engine was late: which track cost the most
   bool heardBefore(const std::string& uid);         // and from now on it is known
@@ -97,6 +108,9 @@ class SoundPage {
   double fDropT = -100, fDropNoteT = -100;
   int fDrops = 0;
   bool fBusy = false, fLow = false;  // a setup is being switched to; Fortuan's own level is below normal
+  bool fQuiet = false;               // because the device is new here
+  bool fKeysOffered = false;         // the note about the volume keys came since the start
+  double fHandT = -100;              // the device's own volume was moved in Settings
   double fLevel = 1;                 // that level
   std::string fOn, fGone, fGoneName, fSetup = "listen";  // the uid the sound is on; the one that was unplugged
 };

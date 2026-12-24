@@ -144,7 +144,7 @@ class TempoLcd : public NumberField {
   // the whole number large, always three decimals behind it, smaller and fainter, and every digit in a place of its own,
   // so nothing moves whatever the tempo is. A drag on the whole number moves whole BPM and leaves the decimals alone, a
   // drag on the decimals moves hundredths; Shift makes either ten times finer.
-  TempoLcd() : NumberField(120, 20, 999, "BPM", kDecimals) { width(92); height(32); step = 1; }
+  TempoLcd() : NumberField(120, 20, 999, "BPM", kDecimals) { screen = true; width(92); height(32); step = 1; }
   static constexpr int kDecimals = 3;
   bool boxed = false;  // it stands in a box that draws the screen (with the metronome beside it)
   void paint(SkCanvas* c, const Ctx& x) override;

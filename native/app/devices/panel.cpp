@@ -296,6 +296,7 @@ bool GainFader::scroll(const ScrollEvent& e, SkPoint) {
 
 // ------------------------------------------------------------------------------------------------- PictureView
 PictureView::PictureView(const DeviceDef& d, DeviceState& s, float w, float h) : fD(d), fS(s), fPair(touchPair(d)) {
+  screen = true;
   width(w).height(h);
   if (d.type == "eq") fEq = std::make_unique<EqGraph>();
   if (d.type == "duck") fDuck = std::make_unique<DuckGraph>();

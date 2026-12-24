@@ -115,6 +115,23 @@ bool warpAuto(AppCore& app, const std::string& id) {
   return true;
 }
 
+void warpFit(AppCore& app, const std::vector<std::string>& ids) {
+  song::Song* S = songOf(app);
+  auto fx = clipfx::lastInstalled().lock();
+  std::map<std::string, bool> drums;  // by recording
+  for (const std::string& id : ids) {
+    const song::Clip* c = clipOf(S, id);
+    const auto b = c && fx ? fx->model().source(c->buf) : nullptr;
+    if (!b || !b->frames()) continue;  // not loaded: it stays Complex, which suits anything
+    if (!drums.count(c->buf)) drums[c->buf] = drumScore(*b, hitsOf(*b)) >= 6;
+    const bool d = drums[c->buf];
+    S->editClip(id, "Warp", [d](Value& v) {
+      v = with(v, "warp", with(with(v.get("warp"), "mode", Value::str(d ? "beats" : "cx")), "au", Value::num(1)));
+      return true;
+    });
+  }
+}
+
 int warpToHits(AppCore& app, const std::string& id) {
   song::Song* S = songOf(app);
   const song::Clip* c = clipOf(S, id);
@@ -698,7 +715,7 @@ void copyEntries(Menu& m, AppCore* ap, const std::string& id, std::vector<MenuIt
   ui::ArrangeScreen* A = ap->arrangement();
   const song::Clip c = *clipOf(S, id);
   const std::string link = txt(S->clipValue(id).get("link"));
-  m.add("Duplicate as linked copy", [ap] { ap->frame().cmds.run("clip.linkedDup"); }, "An edit in one copy changes all of them", "⌥⇧-drag");
+  m.add("Duplicate as linked copy", [ap] { ap->frame().cmds.run("clip.linkedDup"); }, "An edit in one copy changes all of them", kPrimary == kCmd ? "⇧⌘-drag" : "Ctrl+Shift-drag");
   if (!link.empty() && S->chainOf(id).size() < 2) {  // (repeats share a link too: they have their own entries below)
     m.add("Make unique", [ap] { ap->frame().cmds.run("clip.unique"); }, "Break the link: its edits stay its own");
     m.add("Select linked copies", [A, S, link] {
@@ -773,6 +790,19 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
     m.row({rn, du, sp, mu, de}, true);
   }
   for (const char* k : {"Split at playhead", "Duplicate", "Mute", "Unmute", "Delete", "Delete clips", "Copy to the Clips view"}) drop(own, k);
+  drop(own, "Join clips");
+  const song::Song::JoinPlan join = S->joinPlan(sel);
+  if (!join.ids.empty()) {
+    m.sep();
+    m.add("Join " + std::to_string(join.ids.size()) + " clips" + (join.gaps ? " and fill the gaps" : join.tracks > 1 ? ", one on each track" : " into one"), [A] { A->glueSelection(); },
+          c.midi ? "One clip from the first to the last; every note stays where it is" : "One clip from the first to the last, with silence where there was nothing", "=clip.glue");
+  }
+  auto joinNext = [&] {  // one clip picked
+    if (!join.ids.empty()) return;
+    bool any = false;
+    for (const song::Clip& k : S->tracks[ti].clips) any |= k.midi == c.midi && k.id != id && k.start > c.start + 1e-6;
+    m.add("Join with the next clip", [A, id, ti] { A->glueNext(ti, id); }, "One clip instead of two; the space between them is filled").disabled = !any;
+  };
   m.sep();
   if (c.midi) {
     take(own, "Open in piano roll", m);
@@ -864,16 +894,10 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
     m.add("Reverse", [ap, sel] { reverseClips(*ap, sel); }, "Plays it backwards");
     if (!take(own, "Remove fades", m)) m.add("Remove fades", {}).disabled = true;
     const song::Clip* next = nextOf(S->tracks[ti], *clipOf(S, id));
-    const bool join = same > 1 || next;
-    m.add("Crossfade with next clip", [ap, id] { crossfade(*ap, id, false); }, "Equal power, for different sounds").disabled = !join;
-    m.add("Crossfade (linear)", [ap, id] { crossfade(*ap, id, true); }, "For two parts of the same recording").disabled = !join;
-    std::vector<std::string> glue = same > 1 ? sel : next ? std::vector<std::string>{id, next->id} : std::vector<std::string>{};
-    m.add(glue.empty() ? "Glue clips into one" : "Glue " + std::to_string(glue.size()) + " clips into one", [ap, A, glue] {
-      song::Song* S = songOf(*ap);
-      if (S->glueClips(glue)) A->edited();  // pieces of one recording laid end to end stay that recording
-      else consolidateClips(*ap, glue);
-    }, "One clip instead of several").disabled = glue.empty();
-    drop(own, "Glue");
+    const bool fade = same > 1 || next;
+    m.add("Crossfade with next clip", [ap, id] { crossfade(*ap, id, false); }, "Equal power, for different sounds").disabled = !fade;
+    m.add("Crossfade (linear)", [ap, id] { crossfade(*ap, id, true); }, "For two parts of the same recording").disabled = !fade;
+    joinNext();
     m.add("Reset clip gain", [ap, A, sel] {
       song::Song* S = songOf(*ap);
       const size_t steps = S->history().undoSteps().size();
@@ -898,6 +922,7 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
         S->squashSince(steps, d > 0 ? "Transpose +1 octave" : "Transpose -1 octave");
         A->edited(true);
       });
+    joinNext();
     m.add("Bounce to audio", [ap, id] { openMidiBounce(*ap, id); }, "Records the clip with its instrument and effects as audio");
     m.add("Export as MIDI file…", [ap] { ap->frame().cmds.run("project.exportMidi"); }, "", "=project.exportMidi");
     const Value pv = S->clipValue(id).get("pbr");

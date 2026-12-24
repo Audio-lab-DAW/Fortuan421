@@ -26,6 +26,8 @@ struct Drag {
   std::string from;                 // Tracks: the song's name
   int count = 1;                    // Tracks: how many come (a group with its members; 0 = not known yet)
   SkColor color = 0xff7a8bff;
+  // Audio that is not on this computer yet (path empty): called where it was let go; got = its file is here now
+  std::function<void(SkPoint at, std::function<void(const std::string& path)> got)> fetch;
 };
 
 // what the page asks of the app
