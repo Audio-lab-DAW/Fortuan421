@@ -3,11 +3,14 @@
 #include <algorithm>
 #include <cmath>
 
+#include "arrange/arrange.h"
 #include "arrange/draw_util.h"
 #include "arrange/float_glass.h"
 #include "core/ui/materials.h"
 #include "include/core/SkCanvas.h"
+#include "include/core/SkContourMeasure.h"
 #include "include/core/SkPath.h"
+#include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
 #include "yoga/Yoga.h"
 
@@ -235,6 +238,85 @@ void PlayStop::paint(SkCanvas* c, const Ctx& x) {
   p.setStrokeWidth(1.3f);
   p.setStrokeJoin(SkPaint::kRound_Join);
   c->drawPath(SkPath::Polygon({pts, 4}, true), p);
+}
+
+// ============================================================================================ the loop
+
+namespace {
+// the way round, in the sign's 16 points, clockwise from where the arrow rests: the top, right of the middle
+SkPath loopTrack() {
+  SkPathBuilder p;
+  p.moveTo(9, 4.3f);
+  p.lineTo(10.9f, 4.3f);
+  p.arcTo(SkRect::MakeLTRB(7.2f, 4.3f, 14.6f, 11.7f), -90, 180, false);
+  p.lineTo(5.1f, 11.7f);
+  p.arcTo(SkRect::MakeLTRB(1.4f, 4.3f, 8.8f, 11.7f), 90, 180, false);
+  p.close();
+  return p.detach();
+}
+constexpr float kLoopGap = 1.9f;  // the free piece in front of the arrow
+}  // namespace
+
+LoopButton::LoopButton(std::function<void()> click) : WebButton("", nullptr, std::move(click)) {
+  showText = false;
+  litTop = ArrRuler::kLoop;
+  onInk = ArrRuler::kLoopInk;
+}
+
+void LoopButton::passAt(double pass, int turns) {
+  float fill = 0, turn = 0;
+  if (pass >= 0) {
+    fill = std::round((float)std::min(pass, 1.0) * bounds().width() * 2) / 2;
+    if (!Tween::instant) { const double t = pass * std::max(1, turns); turn = (float)(t - std::floor(t)); }
+  }
+  // a step that nobody can see is not drawn: the way round is 30 points long
+  const float d = std::fabs(turn - fTurn);
+  if (fill == fFill && (turn == fTurn || (turn != 0 && std::min(d, 1 - d) < 0.012f))) return;
+  fFill = fill;
+  fTurn = turn;
+  invalidate();
+}
+
+void LoopButton::paint(SkCanvas* c, const Ctx& x) {
+  WebButton::paint(c, x);
+  const bool on = onFn ? onFn() : fOn, flat = x.th.flat;
+  const SkRect b = bounds();
+  if (on && fFill > 0) {  // the part of the loop that has been played
+    SkRect f = flat ? b.makeOutset(0, 1) : b.makeInset(0.5f, 0.5f);
+    const float q = flat ? ctlCorner(4) : 4;
+    if (flat) f.fLeft += 1;
+    SkAutoCanvasRestore ar(c, true);
+    c->clipRect(SkRect::MakeLTRB(b.left(), b.top() - 1, b.left() + fFill, b.bottom() + 1));
+    c->drawRRect(SkRRect::MakeRectXY(f, q, q), fillP(withAlpha(onInk, 0.3f)));
+  }
+  SkColor col = on ? onInk : calmC(flat ? x.th.ink : pageC(ink));
+  if (!enabled()) col = withAlpha(col, 0.4f);
+  static const sk_sp<SkContourMeasure> way = SkContourMeasureIter(loopTrack(), false).next();
+  const float len = way->length(), tip = fTurn * len;
+  SkPathBuilder p;
+  // the line starts behind the free piece and ends in the arrow's point
+  const float from = tip + kLoopGap;
+  if (from < len) way->getSegment(from, len, &p, true);
+  if (from < len) { if (tip > 0) way->getSegment(0, tip, &p, false); }
+  else way->getSegment(from - len, tip, &p, true);
+  SkPoint at;
+  SkVector to;
+  if (way->getPosTan(tip, &at, &to)) {
+    const float s = 2.25f;
+    const SkVector back{-to.fX * s, -to.fY * s}, side{-to.fY * s, to.fX * s};
+    p.moveTo(at + back + side);
+    p.lineTo(at);
+    p.lineTo(at + back - side);
+  }
+  SkPaint line = lineP(col, 1.6f);
+  line.setAntiAlias(true);
+  line.setStrokeCap(SkPaint::kRound_Cap);
+  line.setStrokeJoin(SkPaint::kRound_Join);
+  SkAutoCanvasRestore ar(c, true);
+  const float k = 17 / 16.f;
+  c->translate(std::round(b.centerX() - 8.5f), b.centerY() - 8.5f);
+  c->scale(k, k);
+  c->drawPath(p.detach(), line);
 }
 
 // ============================================================================================ the metronome in the tempo box

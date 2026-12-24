@@ -1464,6 +1464,7 @@ bool ArrangeScreen::tick(double now) {
     if (numbers) {
       fClock->set(b, fSong.get());
       if (fMetro) fMetro->beatAt(b, pl && cmdOn && cmdOn("transport.metronome"));
+      loopSignTo(b, pl && !only);
       fTempoHead->beatTo(b);
       if (fSong->tempo.on() && !fTempo->editing() && fTempoGrab < 0) fTempo->setValue(tempoShown(b));
     }

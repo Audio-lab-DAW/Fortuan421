@@ -150,6 +150,14 @@ void ArrangeScreen::openShelf(bool on) {
   }
 }
 
+// The loop button's picture: the pass through the loop, and the arrow's turns, one a bar (a loop shorter than a bar: one)
+void ArrangeScreen::loopSignTo(double beat, bool looping) {
+  bool on = false;
+  double a = 0, b = 0;
+  const bool in = looping && loopNow(on, a, b) && on && b > a && beat >= a && beat <= b;
+  fLoopSign->passAt(in ? (beat - a) / (b - a) : -1, in ? (int)std::lround((b - a) / fSong->barBeats(a)) : 1);
+}
+
 // The Dock button's click: the dock comes out of the tracks' left edge and goes back into it, in one movement. The dock is a
 // place left of bar 1, so the view glides there.
 void ArrangeScreen::slideDock(bool on) {

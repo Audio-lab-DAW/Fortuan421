@@ -78,6 +78,23 @@ class PlayStop : public WebButton {
   double fNow = 0;
 };
 
+// The loop (Ilja's picks 4 and 15, 25 Dec 2026): one wide loop that runs into its own arrow, on a face in the yellow of the
+// ruler's loop. While the song plays inside the loop the face darkens from the left as far as the pass has come, and the
+// arrow runs round the sign, one turn a bar.
+class LoopButton : public WebButton {
+ public:
+  explicit LoopButton(std::function<void()> click);
+  // from the playhead's step, 30 a second at most: no frames of its own. pass 0..1 through the loop, below 0 = not looping
+  // now; turns = how often the arrow goes round in one pass (whole, so it is back at its place when the song jumps)
+  void passAt(double pass, int turns);
+  float filled() const { return fFill; }  // points of its face, 0 = at rest
+  float turned() const { return fTurn; }  // 0..1 of the way round
+  void paint(SkCanvas* c, const Ctx& x) override;
+
+ private:
+  float fFill = 0, fTurn = 0;
+};
+
 // the metronome at the left end of the tempo box (Ilja's pick BP5): its arm swings in time while it is on and the song plays
 class MetroButton : public WebButton {
  public:

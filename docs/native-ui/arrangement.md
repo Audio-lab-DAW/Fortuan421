@@ -593,9 +593,12 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
   menu has "Put it" (`ArrangeScreen::setIsland`, `islandOf`).
 - **Icons with very small names** (Ilja, 24 Dec 2026; `WebButton::stacked`: a 14 point icon over its name at 7.5 points).
   Spectrum, Low latency mode (a bolt) and the three parts of the automation pill are drawn so.
-- **The loop button** goes after Cubase's (Ilja, 24 Dec 2026): one flat, wide loop that runs into its own arrow
-  (`kCycle`); while the loop is on the button's face is violet and the sign white (`WebButton::litTop`). The loop on the
-  ruler keeps its own colour.
+- **The loop button** (`LoopButton`; Ilja's picks 4 and 15 out of 24, 25 Dec 2026): one flat, wide loop that runs into its
+  own arrow. While the loop is on its face has the yellow of the ruler's loop. While the song plays inside the loop the
+  face darkens from the left as far as the pass has come, and the arrow runs round the sign, one turn a bar (a whole
+  number of turns in a pass, so nothing jumps when the song goes back). Stopped, before the loop or behind it the sign is
+  at rest. It is drawn with the bar's numbers, 30 times a second at most, and only when it moved half a point; with
+  Fewer animations the arrow stands and only the face shows the place.
 - **The read-outs are set in the text typeface** (Ilja, 24 Dec 2026: "more of a normal font"): the tempo, BAR, T+ and the
   loop's ends use Inter, not the typewriter face. Its digits are not all as wide as each other, so each digit stands
   centred in a cell as wide as the widest (`fn::utf8::digitCell`, `digitsWidth`, `drawDigits` in `core/safe_text.h`):

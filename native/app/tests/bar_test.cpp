@@ -478,8 +478,7 @@ int main(int argc, char** argv) {
     for (const char* id : {"transport.spectrum", "transport.latency"}) check(inBar(id), std::string("on the bar: ") + id);
     check(A->islandOf("+transport.spectrum") == 2 && A->islandOf("+transport.keyboard") == 2 && view("transport.keyboard")->winRect().left() < view("transport.spectrum")->winRect().left() && view("transport.latency")->winRect().right() <= view("transport.performance")->winRect().left() + 0.5f, "on the right the keyboard comes first, then the two switches, then the CPU text");
     {
-      auto* L = static_cast<ui::WebButton*>(view("transport.loop"));
-      check(L && L->litTop == 0xff8a6cf0, "the loop button lights up as a whole, in violet");
+      check(view("transport.loop") == A->loopSign() && A->loopSign()->litTop == ui::ArrRuler::kLoop, "the loop button lights up as a whole, in the yellow of the ruler's loop");
       r.png(out + "/loop-button.png", around(view("transport.loop")->parent(), 8));
     }
     check(A->shelfGrip()->hidden() && A->shelf()->tray()->children().empty(), "nothing is in the second row: it has no tab");
@@ -657,6 +656,47 @@ int main(int argc, char** argv) {
     r.frames(30);
     check(K->arm() == still, "stopped: it rests");
     r.press(mid(K));
+  }
+  {  // the loop button while the song plays (Ilja, 25 Dec 2026): its face fills with the pass, its arrow runs round
+    ui::LoopButton* K = A->loopSign();
+    auto* S = A->song();
+    const bool was = S->loopOn;
+    const double wasA = S->loopA, wasB = S->loopB, bar = S->barBeats(0);
+    S->loopA = 0;
+    S->loopB = 2 * bar;
+    S->loopOn = true;
+    A->hRestoreLoop();
+    A->loopButton()->setOn(true);
+    const SkRect part = around(K->parent(), 8);
+    check(K->filled() == 0 && K->turned() == 0, "stopped: the loop button is at rest");
+    r.png(out + "/loop-on.png", part);
+    A->play(0);
+    float last = 0, most = 0, turnLast = 0;
+    int back = 0, turns = 0, frames = 0;
+    bool seam = true;
+    for (int i = 0; i < 400 && back < 2; ++i) {
+      r.frames(1);
+      ++frames;
+      const float f = K->filled(), t = K->turned();
+      if (f < last - 4) { ++back; seam = seam && (t < 0.12f || t > 0.88f); }
+      if (t < turnLast - 0.5f) ++turns;
+      last = f; turnLast = t;
+      most = std::max(most, f);
+      if (i == 40 || i == 110) r.png(out + "/loop-playing-" + std::to_string(i) + ".png", part);
+    }
+    check(most > K->winRect().width() * 0.9f && back == 2, "while the song loops the face fills from the left and starts again (" + std::to_string((int)most) + " points, " + std::to_string(frames) + " frames)");
+    check(turns >= 3 && turns <= 5 && seam, "the arrow goes round once a bar and is back when the song jumps (" + std::to_string(turns) + " turns in two passes of two bars)");
+    ui::Tween::instant = true;
+    r.frames(20);
+    check(K->turned() == 0 && K->filled() > 0, "Fewer animations: the arrow stands, the face still shows the place");
+    ui::Tween::instant = false;
+    A->stop();
+    r.frames(30);
+    check(K->filled() == 0 && K->turned() == 0, "stopped: at rest again");
+    S->loopA = wasA; S->loopB = wasB; S->loopOn = was;
+    A->hRestoreLoop();
+    A->loopButton()->setOn(was);
+    r.frames(4);
   }
   {  // BAR and T+: names under the numbers; stacked when room is short
     auto* K = static_cast<ui::ArrClock*>(view("transport.clock"));
