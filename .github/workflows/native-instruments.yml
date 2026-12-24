@@ -10,8 +10,11 @@ on:
       - 'native/instruments/**'
       - 'native/engine/core/inst_kick.h'
       - 'native/engine/core/json_value.h'
+      - 'native/dsp/al_base64.h'
+      - 'native/dsp/al_resample.h'
       - 'native/dsp/al_ring.h'
       - 'native/dsp/al_stage.h'
+      - 'native/dsp/cast_place.h'
       - '.github/workflows/native-instruments.yml'
   workflow_dispatch:
     inputs:
@@ -39,6 +42,7 @@ jobs:
           cmake --build build -j4
           build/rest_check | tail -60   # a silent instrument is not rendered: not one bit changes (22 Dec)
           build/room_check               # the small reverbs built into instruments (24 Dec)
+          build/cast_check               # Ballistic plays casts (24 Dec)
           build/piano_check
           build/inst_check
       - name: AddressSanitizer + UndefinedBehaviorSanitizer
@@ -46,6 +50,7 @@ jobs:
           cmake -S native/instruments -B build-san -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-O1 -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined"
           cmake --build build-san -j4
           build-san/room_check
+          AL_CHECK_SLOW=1 build-san/cast_check
           build-san/inst_check
   mac:
     if: github.event_name == 'workflow_dispatch' && inputs.mac
@@ -58,4 +63,5 @@ jobs:
           cmake -S native/instruments -B build -DCMAKE_BUILD_TYPE=Release
           cmake --build build -j3
           build/room_check
+          build/cast_check
           build/inst_check
