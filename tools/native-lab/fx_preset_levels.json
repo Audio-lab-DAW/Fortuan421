@@ -1,0 +1,13 @@
+{
+"drive": {"init":[0,-7.4],"subtle-tape-warmth":[0,-8.2],"subtle-tube-glow":[0,-7.8],"subtle-master-subtle":[0,-8.0],"subtle-vocal-air":[0,-4.5],"subtle-pad-warm":[0,-5.9],"subtle-gentle-saturation":[0,-4.8],"medium-kick-saturation":[0,-5.9],"medium-bass-grit":[0,-4.2],"medium-drum-bus-heat":[0,-2.8],"medium-crunch":[0,-6.1],"heavy-overdrive":[0,-5.5],"heavy-parallel-crunch":[0,-1.2],"heavy-lead-scream":[0,-4.4],"heavy-distortion":[0,-4.3],"heavy-fuzz":[0,-4.1],"heavy-wall-of-grit":[0,-1.6],"heavy-total-destruction":[0,-3.3],"medium-psy-bite":[0,-4.1],"heavy-acid-squash":[0,-2.6],"psybass":[0,-2.7],"psykick":[0,-6.0],"m-dark-tube":[0,-6.2],"m-telephone":[0,-4.5],"m-asym-bite":[0,-5.8],"m-even-soft":[0,-8.0],"m-neg-crunch":[0,-5.4],"m-muffled-fuzz":[0,-2.3],"m-bass-dark":[0,-1.0],"m-smooth-top":[0,-7.0],"m-starved":[0,-3.1],"m-radio":[0,-4.2],"c-warm-tube":[0,-5.9],"c-open-tape":[0,-2.4],"c-soft-lean":[0,-2.4],"c-sine-bloom":[0,-5.1],"c-diode-edge":[0,-4.0],"c-clip-peaks":[0,-4.9],"c-bright-fuzz":[0,-5.8],"c-metal-folds":[0,-6.0],"c-fold-bass":[0,-5.8]},
+"afilt": {"lpslow":[0,-1.1],"funk":[0,-3.7],"sidewah":[0,-3.1],"wobble":[0,-4.1],"wob8":[0,-4.4],"saw8":[0,-1.2],"peak":[0,-1.2],"lofi":[0,-3.4],"acid":[0,-5.7],"rolling":[0,-6.2],"psy316":[0,-6.0],"m-ms20-env":[0,-4.5],"m-peak-env":[0,-1.4],"m-trip-wob":[0,-4.5],"m-audio-rate":[0,-6.2]},
+"filter2": {"ms20":[0,-8.0],"m-ms20-hp":[-4,-7.8],"m-peak-body":[0,-7.4],"m-peak-nose":[-3,-10.5]},
+"hall": {"m-shim-plate":[0,-5.1]},
+"sat": {"init":[0,-13.8],"tape":[0,-13.6],"bass":[0,-12.6],"master":[0,-10.6],"crunch":[0,-12.0],"psy":[0,-10.2],"fold":[0,-10.6],"rect":[0,-6.0],"bias":[0,-9.5],"dark":[0,-12.2],"sine":[0,-10.8],"m-sub-only":[0,-4.2],"m-top-air":[0,-5.4],"m-mid-push":[0,-13.9],"m-smile":[-9,-11.0],"m-wide-low":[0,-9.1],"m-clip-low":[0,-10.8],"m-lofi-box":[0,-5.5],"m-neg-bias":[-3,-10.5]},
+"clouds": {"m-freeze-low":[0,4.5]},
+"crush": {"sub":[5.5,4.0],"m-drive-full":[-10,-11.7],"m-dark-crush":[0,-1.1]},
+"vocoder": {"cyber":[11,4.5],"alien":[12,3.4],"sib":[12,9.2],"m-4band":[3,-0.7]},
+"fila": {"default":[0,-17.3],"kickthroughstring":[0,-11.9],"Kick Through String":[0,-11.9],"m-short-string":[0,-2.9],"m-long-string":[0,-11.7],"m-dark-string":[0,-7.9],"m-stiff":[0,-8.4],"m-tension":[0,-8.6],"m-guitar":[0,-3.9],"m-violin":[0,-3.8],"m-sitar":[0,-6.7],"m-box":[0,-4.4],"m-symp-fifths":[0,-24],"m-symp-octaves":[0,-21.7],"m-symp-key":[0,-20.1],"m-len-2":[0,-16.3]},
+"latt": {"default":[0,-7.8],"metalroom":[0,-5.6],"Metal Room":[0,-5.6],"m-big-gong":[-3,-10.6],"m-small-plate":[0,-3.0],"m-clamped":[0,-2.7],"m-edge-pickup":[0,-4.2],"m-wide":[-3,-7.3]},
+"snps": {"calmdrums":[0,8.6],"wildproxima":[0,-7.2],"Calm drums":[0,8.6],"Wild Proxima":[0,-7.2]}
+}
