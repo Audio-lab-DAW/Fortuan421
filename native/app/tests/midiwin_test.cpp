@@ -228,6 +228,149 @@ void phraseChecks() {
 }
 
 // ---------------------------------------------------------------- task CPH: play clock, 1,000 notes, sound gate
+// ---------------------------------------------------------------- task CPT: the tempo of free playing
+void pulseChecks() {
+  // made-up playing: beats (in quarter notes) at a tempo, every press a little off, the tempo drifting by `drift` to the end
+  uint32_t seed = 12345;
+  auto rnd = [&seed] { seed = seed * 1664525u + 1013904223u; return (seed >> 8) / 16777216.0; };  // 0..1
+  auto off = [&](double ms) { return (rnd() + rnd() + rnd() - 1.5) * ms / 1000 * 1.4; };          // about ms off, bell-shaped
+  auto play = [&](const std::vector<double>& beats, double bpm, double ms, double drift = 0) {
+    std::vector<double> t;
+    const double L = beats.back() + 1;
+    for (double b : beats) t.push_back(5 + b * 60 / bpm * (1 + drift * b / L / 2) + off(ms));
+    std::sort(t.begin(), t.end());
+    return t;
+  };
+  auto onPlace = [](const Pulse& p, const std::vector<double>& beats, double f = 1) {
+    double worst = 0;
+    for (size_t i = 0; i < beats.size(); ++i) worst = std::max(worst, std::fabs(p.at[i] - (beats[i] - std::floor(beats[0])) * f));
+    return worst;
+  };
+  {  // quarter notes at 96
+    std::vector<double> b;
+    for (int i = 0; i < 12; ++i) b.push_back(i);
+    Pulse p = findPulse(play(b, 96, 12));
+    check(p.found && std::fabs(p.bpm - 96) < 1.5 && p.per == 4 && onPlace(p, b) < 0.1,
+          "quarter notes at 96, each about 12 ms off: found 96, every note on its beat: " + std::to_string(p.bpm));
+    Pulse h = p.scaled(0.5);
+    check(std::fabs(h.bpm - p.bpm / 2) < 1e-9 && std::fabs(h.at[4] - p.at[4] / 2) < 1e-9, "the same counted at half the tempo: half the beats");
+  }
+  {  // a tune of quarters and eighths at 133 that slows down by 6 %
+    std::vector<double> b = {0, 1, 1.5, 2, 3, 3.5, 4, 4.5, 5, 6, 7, 7.5, 8, 9, 9.5, 10, 11, 12, 12.5, 13, 14, 14.5, 15, 16, 17, 17.5, 18, 19, 20, 20.5, 21, 22, 23, 23.5, 24, 25, 26, 27, 27.5, 28, 29, 30, 30.5, 31};
+    Pulse p = findPulse(play(b, 133, 10, 0.06));
+    check(p.found && std::fabs(p.bpm - 133 / 1.03) < 3 && onPlace(p, b) < 0.15,
+          "a tune at 133 that slows down by 6 %: the beat follows it, every note within a sixth of a beat of its place: " + std::to_string(onPlace(p, b)));
+  }
+  {  // triplets
+    std::vector<double> b;
+    for (int i = 0; i < 8; ++i) { b.push_back(i); if (i % 2 == 0) { b.push_back(i + 1 / 3.0); b.push_back(i + 2 / 3.0); } }
+    Pulse p = findPulse(play(b, 104, 8));
+    check(p.found && p.per == 3 && std::fabs(p.bpm - 104) < 2 && onPlace(p, b) < 0.1, "triplets at 104: a grid of three steps a beat: " + std::to_string(p.bpm));
+  }
+  {  // sixteenth notes at 100 while the song runs at 104: only a beat near the song's counts (133 as triplets does not)
+    std::vector<double> b;
+    for (int i = 0; i < 32; ++i) b.push_back(i * 0.25);
+    Pulse p = findPulse(play(b, 100, 6), {104 * 0.87, 104 * 1.15, 104, 0.3});
+    check(p.found && std::fabs(p.bpm - 100) < 1.5 && onPlace(p, b) < 0.08, "sixteenth notes at 100 beside a song at 104: found 100: " + std::to_string(p.bpm));
+  }
+  {  // a chord pressed within 20 ms is one event
+    std::vector<double> t;
+    for (int i = 0; i < 8; ++i) for (int k = 0; k < 3; ++k) t.push_back(2 + i * 0.5 + k * 0.01);
+    Pulse p = findPulse(t);
+    check(p.found && std::fabs(p.bpm - 120) < 1 && std::fabs(p.at[3] - 1) < 0.02 && p.at[5] - p.at[3] > 0.03 && p.at[5] - p.at[3] < 0.05,
+          "chords at 120, their notes 10 ms apart: one beat each, and the notes keep their spread");
+  }
+  {  // no beat: notes at any moment
+    int taken = 0;
+    for (int n = 0; n < 40; ++n) {
+      std::vector<double> t;
+      for (int i = 0; i < 14; ++i) t.push_back(rnd() * 9);
+      std::sort(t.begin(), t.end());
+      taken += findPulse(t).found;
+    }
+    check(taken <= 4, "playing without a beat is left alone (of 40 tries taken for a beat: " + std::to_string(taken) + ")");
+    check(!findPulse({1, 1.5, 2, 2.5}).found && !findPulse({}).found, "four notes are too few to tell");
+  }
+}
+
+void tempoChecks() {
+  auto s = testSong();
+  song::Song* S = s.get();
+  SongSink sink;
+  sink.song = [S] { return S; };
+  sink.beat = [] { return 0.0; };
+  sink.selected = [] { return 0; };
+  Hub h;
+  double now = 100;
+  h.clock = [&now] { return now; };
+  h.sink = &sink;
+  auto play = [&](int n, double every) {  // n notes, the song stands
+    now += 20;
+    for (int i = 0; i < n; ++i) { h.noteOn("keys", 60 + i % 5, 0.9f); now += every * 0.6; h.noteOff("keys", 60 + i % 5); now += every * 0.4; }
+    return h.ring.phrase("keys", now);
+  };
+  auto starts = [&](const song::Clip& c) {
+    std::vector<double> v;
+    for (auto& n : c.notes) v.push_back(n.s);
+    std::sort(v.begin(), v.end());
+    return v;
+  };
+  auto whole = [](const std::vector<double>& v, double step) {
+    double worst = 0;
+    for (size_t i = 0; i < v.size(); ++i) worst = std::max(worst, std::fabs(v[i] - i * step));
+    return worst;
+  };
+  // ---- a song without clips takes the tempo that was played
+  check(sink.blank(), "the test song has no clips: it can take a tempo");
+  auto ids = play(12, 0.625);  // 96 bpm
+  Hub::Tempo T = h.tempoOf(ids);
+  check(T.free && T.blank && T.found && std::fabs(T.bpm - 96) < 0.5, "12 notes played at 96 with the song stopped: the tempo is found: " + std::to_string(T.bpm));
+  std::string msg = h.captureNow();
+  check(S->bpm == 96 && S->tracks[0].clips.size() == 1 && whole(starts(S->tracks[0].clips[0]), 1) < 0.02 && S->tracks[0].clips[0].len == 12,
+        "Capture: the empty song now runs at 96 and the notes stand on its beats, three bars: " + msg);
+  check(msg.find("The song now runs at 96 bpm") != std::string::npos, "and the message says so");
+  check(S->undoLabel() == "Capture MIDI", "the tempo and the clip are one undo step");
+  S->undo();
+  check(S->bpm == 120 && S->tracks[0].clips.empty(), "undo: the clip is gone and the song runs at 120 again");
+  // ---- counted at half the tempo: the same notes are eighth notes at 48
+  ids = play(12, 0.625);
+  h.pickTempo(ids, Hub::Beat::Half);
+  CapturedClip C = h.clipOf(ids, true);
+  check(C.onBeat && C.setBpm == 48 && std::fabs(C.notes[2].s - 1) < 0.02, "Half: the song would take 48, the third note stands on beat 2");
+  h.pickTempo(ids, Hub::Beat::AsPlayed);
+  C = h.clipOf(ids, true);
+  check(!C.onBeat && std::isnan(C.setBpm) && std::fabs(C.notes[1].s - 1.25) < 1e-6, "Not used: the notes keep their seconds at the song's 120 (1.25 beats apart)");
+  h.pickTempo(ids, Hub::Beat::Auto);
+  h.captureNow();
+  check(S->bpm == 96, "back to the tempo as found: the song takes 96");
+  // ---- a song with clips keeps its tempo: the phrase is laid onto its beats
+  check(!sink.blank(), "with a clip the song keeps its tempo");
+  ids = play(16, 0.59);  // about 101.7 bpm beside the song's 96
+  T = h.tempoOf(ids);
+  check(T.free && !T.blank && T.found && std::fabs(T.bpm - 60 / 0.59) < 1, "played at 102 beside the song's 96: found near the song's tempo: " + std::to_string(T.bpm));
+  msg = h.placeAt(ids, 1, 8, "keys");
+  check(S->bpm == 96 && S->tracks[1].clips.size() == 1 && whole(starts(S->tracks[1].clips[0]), 1) < 0.03,
+        "dropped on Bass: the song stays at 96 and the 16 notes stand on its beats: " + msg);
+  check(msg.find("laid onto the song's beat") != std::string::npos, "and the message says so");
+  // far from the song's tempo: nothing is bent
+  ids = play(12, 0.4);  // 150 bpm
+  T = h.tempoOf(ids);
+  C = h.clipOf(ids, true);
+  check(!T.found && !C.onBeat && std::fabs(C.notes[1].s - 0.4 * 96 / 60) < 1e-6, "played at 150 beside a song at 96: left as played");
+  // ---- switched off
+  h.ring.set.findTempo = false;
+  ids = play(16, 0.59);
+  C = h.clipOf(ids, true);
+  check(!h.tempoOf(ids).free && !C.onBeat && std::fabs(C.notes[1].s - 0.59 * 96 / 60) < 1e-6, "Keep the song's tempo: the notes keep their seconds");
+  h.ring.set.findTempo = true;
+  // ---- played while the song ran: the song's beats are the truth, nothing is looked for
+  CaptureRing r;
+  for (int i = 0; i < 8; ++i) { r.noteOn("k", 60, 1, i * 0.5, i * 1.0); r.noteOff("k", 60, i * 0.5 + 0.2, i * 1.0 + 0.4); }
+  std::vector<uint64_t> all;
+  for (auto& n : r.notes()) all.push_back(n.id);
+  check(!r.playedFree(all), "notes played while the song ran have their beats: no tempo is looked for");
+}
+
 void holdChecks() {
   CaptureRing r;
   r.noteOn("keys", 60, 1, 0);
@@ -519,8 +662,8 @@ void windowChecks(const std::string& out) {
   check(r.height() == 2 * 58 && phrasesOf("keys").size() == 2 && phrasesOf("bass").size() == 1, "two lanes (Keys, Bass); Keys played two phrases, Bass one");
   // ---- a phrase is a block: the pointer on it says what a grab takes
   mouseAt(PointerEvent::Move, xClk(10), yBlock);
-  ui::View* said = findText(cw, "Keys · 16 notes · 4 bars · 7 s ago");
-  check(said != nullptr, "the pointer on the second Keys phrase: Keys · 16 notes · 4 bars · 7 s ago");
+  ui::View* said = findText(cw, "Keys · 16 notes · 4 bars · about 120 bpm · 7 s ago");
+  check(said != nullptr, "the pointer on the second Keys phrase: Keys · 16 notes · 4 bars · about 120 bpm · 7 s ago (the tempo found in it)");
   check(rig.win().cursorNow() == Cursor::Grab, "the pointer is a hand over a phrase");
   double msHover = rig.shot("capture-phrase-hover");
   mouseAt(PointerEvent::Move, xClk(10), yStrip);
@@ -606,6 +749,7 @@ void windowChecks(const std::string& out) {
     ui::View* menu = rig.win().topLayer();
     ui::View* split = menu ? findText(menu, "Split here") : nullptr;
     check(split && findText(menu, "Listen") && findText(menu, "Join with the phrase before") && findText(menu, "Forget this phrase"), "right-click on a phrase: Listen, Keep, Join, Split here, Forget");
+    check(menu && findText(menu, "About 120 bpm") && findText(menu, "Not used: as played, at the song's 120 bpm"), "and the tempo found in it: About 120 bpm, or not used");
     rig.shot("capture-phrase-menu");
     if (split) rig.click({split->winRect().centerX(), split->winRect().centerY()});
     rig.settle();
@@ -987,6 +1131,8 @@ int main(int argc, char** argv) {
   auto t0 = std::chrono::steady_clock::now();
   captureChecks();
   phraseChecks();
+  pulseChecks();
+  tempoChecks();
   holdChecks();
   songChecks();
   chordChecks();

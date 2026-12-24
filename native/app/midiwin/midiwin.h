@@ -2,6 +2,7 @@
 // windows, and the commands (one install() call from app_core.cpp). docs/native-ui/capture-chordmatch.md.
 #pragma once
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 
@@ -63,6 +64,26 @@ class Hub {
   int waiting() const;                    // notes of the last phrase not placed yet
   void forgetNotes(const std::vector<uint64_t>& ids);  // they leave the ring ("Forget this phrase")
 
+  // ---- task CPT (Ilja, 24 Dec 2026: "improve Capture as much as possible"): the tempo of free playing. Notes played with
+  // the song stopped have no song beats. With Find my tempo on, the beat is looked for in the playing (pulse.h):
+  //  - a song without clips takes the tempo that was played (a whole number), in the same undo step as the clip;
+  //  - a song with clips keeps its tempo: the beat is looked for near it and the phrase is laid onto the song's beats.
+  // No steady beat found: the notes keep their seconds at the song's tempo, as before.
+  enum class Beat { Auto, Half, Double, AsPlayed };  // per phrase: the beat as found, counted at half or twice the tempo, or not used
+  struct Tempo {
+    bool free = false;      // played with the song stopped, and Find my tempo is on
+    bool blank = false;     // the song has no clips: it takes the tempo
+    bool found = false;     // a steady beat was found in the playing
+    double bpm = 0;         // the tempo found, counted as `pick` says
+    double song = 120;      // the song's tempo
+    Beat pick = Beat::Auto;
+    Pulse pulse;            // as it is used (found = false with AsPlayed)
+  };
+  Tempo tempoOf(const std::vector<uint64_t>& ids) const;
+  void pickTempo(const std::vector<uint64_t>& ids, Beat b);  // remembered for these notes (by the oldest of them)
+  // the notes as a clip: on the beat found in them where there is one; setBpm is filled in for a song without clips
+  CapturedClip clipOf(const std::vector<uint64_t>& ids, bool atPlayhead);
+
   // ---- Listen (Ilja, 24 Dec 2026: redesign): captured notes play again on their track's instrument, as they were played
   // (a silence over 1.5 s is cut to that). They are not captured again. One at a time; listen() of new notes starts over.
   void listen(const std::vector<uint64_t>& ids);
@@ -93,6 +114,9 @@ class Hub {
  private:
   struct Out;
   std::unique_ptr<Out> fOut;
+  std::map<uint64_t, Beat> fBeat;  // task CPT: the picks, by a phrase's oldest note
+  struct Seen { uint64_t version = 0, last = 0; size_t n = 0; double song = 0; bool blank = false, on = false; Tempo t; };
+  mutable std::map<uint64_t, Seen> fSeen;  // tempoOf's answers while nothing changed (the pointer rests on a phrase)
   struct Listen {
     struct Ev { double t; double was; std::string track; int p; float v; bool on; };  // t from the start; was = when it was played
     std::vector<Ev> ev;
