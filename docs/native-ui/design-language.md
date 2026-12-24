@@ -222,8 +222,10 @@ Only a theme with `flat` (key `lkFlat`) does what follows; Orbit night and the o
   thing and `accentInk` a line or a writing in the accent. Each takes the colour the other themes keep.
 - **Buttons.** `ui::flatFace` is one even colour, `strip` or `accentFill` when on, with no rim and no run of colour.
   `LitButton` uses the same face in its lamp's colour, with writing that reads on it (`inkOn`).
-- **Windows.** A window's Box is the panel grey with one line and the corner 4; a card inside it is half a step
-  lighter. The windows that paint their own body (Time Machine, Loudness, the Visualizer, the Push, the assistant, the
+- **Windows.** A window's Box is the panel grey with one line and the corner 4, and so is a list that
+  floats without a pill (the commands, the notices). A group inside a window is an outline on the same grey, so the
+  buttons in it stand out. The windows that paint their own body (Time Machine, Loudness, the
+  Visualizer, the Push, the assistant, the
   guided tour) do the same. The pill above a window has a button's grey.
 - **Menus.** A button's grey, one line, corner 3; the row under the pointer is solid accent, set in 4 points. An
   entry that switches something is a tick box. Swatches, small buttons and key names have a mark's or a control's corner.

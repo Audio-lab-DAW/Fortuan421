@@ -1465,6 +1465,17 @@ void flyOpen(Window& w, SkRect from, EditorFrame* to, std::function<void(SkCanva
 
 // =============================================================================================== PluginsWindow
 namespace {
+// the flat look's line around a window
+void windowLine(SkCanvas* c, const Ctx& x, const SkRect& b) {
+  if (!x.th.flat) return;
+  SkPaint p;
+  p.setAntiAlias(true);
+  p.setStroke(true);
+  p.setStrokeWidth(1);
+  p.setColor(x.th.tipEdge);
+  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), x.th.radiusW, x.th.radiusW), p);
+}
+
 class Row : public View {  // one line of the list: name, small text on the right, optional button
  public:
   Row(const std::string& name, const std::string& right, SkColor dot) : fDot(dot) {
@@ -1511,7 +1522,8 @@ void PluginsWindow::paint(SkCanvas* c, const Ctx& x) {
   SkPaint p;
   p.setAntiAlias(true);
   p.setColor(ui::winBody(mix(x.th.chrome, x.th.bg, 0.6f)));
-  c->drawRRect(SkRRect::MakeRectXY(bounds(), ui::cardCorner(8), ui::cardCorner(8)), p);
+  c->drawRRect(SkRRect::MakeRectXY(bounds(), ui::winCorner(8), ui::winCorner(8)), p);
+  windowLine(c, x, bounds());
 }
 
 bool PluginsWindow::key(const KeyEvent& e) {
@@ -1595,6 +1607,7 @@ class DeviceLayer : public View {  // a plug-in's device panel as a floating lay
     p.setAntiAlias(true);
     p.setColor(ui::winBody(x.th.bg));
     c->drawRRect(SkRRect::MakeRectXY(bounds(), ui::winCorner(10), ui::winCorner(10)), p);
+    windowLine(c, x, bounds());
   }
 };
 }  // namespace

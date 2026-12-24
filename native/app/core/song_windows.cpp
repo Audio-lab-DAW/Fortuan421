@@ -52,9 +52,12 @@ class Card : public View {
     padding(7, 10).gap(1);
     YGNodeStyleSetWidthPercent(node(), 49);
     add<Label>(name, 2, Label::Ink, 600)->lines(1);
-    add<Label>(about, 1, Label::Mut)->lines(2);
+    fAbout = add<Label>(about, 1, Label::Mut);
+    fAbout->lines(2);
+    fAbout->colorFn = [this](const ui::Theme& t) { return t.flat && on ? ui::withAlpha(t.onAccent, 0.85f) : t.mut; };
   }
   bool on = false;
+  void setOn(bool o) { if (o != on) { on = o; invalidate(); fAbout->refresh(); } }
   std::function<void(SkPoint)> onMenu;
   void paint(SkCanvas* c, const ui::Ctx& x) override {
     ui::Face f;
@@ -71,6 +74,7 @@ class Card : public View {
 
  private:
   std::string fName;
+  Label* fAbout;
   std::function<void(int)> fPick;
 };
 
@@ -138,7 +142,7 @@ void AppCore::openNewSong() {
 
   auto pick = [st, create](const frame::Template& t, int clicks) {
     st->key = t.key;
-    for (auto& [c, q] : st->cards) if (c->on != (q.key == t.key)) { c->on = q.key == t.key; c->invalidate(); }
+    for (auto& [c, q] : st->cards) c->setOn(q.key == t.key);
     if (t.bpm > 0) st->bpm->setValue(t.bpm);
     if (t.key == "band" || t.key == "song") st->click->setOn(true);  // as in the web app
     bool own = true;  // a name you typed stays; the template's name replaces another template's

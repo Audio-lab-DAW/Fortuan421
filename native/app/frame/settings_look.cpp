@@ -219,8 +219,8 @@ Card::Card() { gap(0).padding(2, 8); }
 
 void Card::paint(SkCanvas* c, const Ctx& x) {
   const SkRRect r = SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), x.th.radiusL, x.th.radiusL);
-  c->drawRRect(r, fillOf(mix(x.th.ink, x.th.panel2, 0.035f)));
-  SkPaint s = fillOf(withAlpha(x.th.ink, 0.08f));
+  if (!x.th.flat) c->drawRRect(r, fillOf(mix(x.th.ink, x.th.panel2, 0.035f)));  // the flat look: a group is its outline, so its buttons stand on the window's grey
+  SkPaint s = fillOf(x.th.flat ? x.th.line : withAlpha(x.th.ink, 0.08f));
   s.setStyle(SkPaint::kStroke_Style);
   c->drawRRect(r, s);
 }
