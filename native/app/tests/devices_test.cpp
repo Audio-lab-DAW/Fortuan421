@@ -251,6 +251,57 @@ void instPresets() {
   std::printf("     %d presets in %d instruments, %d differences\n", n, with, bad);
 }
 
+// The settings that nine instruments played and the app never showed (tools/native-lab/inst_controls_more.py; every
+// engine's list is held against the catalog by native/instruments/tests/panel_check.cpp): they reach the song as the
+// engine wants them, the picture follows, and what does nothing now is known (drawn pale)
+static void instSettings() {
+  const Catalog& cat = Catalog::get();
+  auto of = [&](const char* t) -> const DeviceDef& { return *cat.find(t, true); };
+  // a choice whose values are numbers goes to the song as a number, also when the song had none (an older Fractal)
+  DeviceState f = DeviceState::fresh(of("fm6"), "f");
+  f.nums.clear();
+  f.s["alg"] = "3";
+  DeviceState c = DeviceState::fresh(of("crk"), "c");
+  c.nums.clear();
+  c.s["oc"] = "-1";
+  c.s["wv"] = "sq";
+  c.s["rtg"] = "1";
+  const fm::Value fv = instValue(fm::Value(), f), cv = instValue(fm::Value(), c);
+  check(fv.get("alg").isNum() && fv.get("alg").num() == 3 && cv.get("oc").isNum() && cv.get("oc").num() == -1 && cv.get("wv").str() == "sq" && cv.get("rtg").isBool() && cv.get("rtg").boolean(),
+        "FM6's Algorithm and the Fractal's Octave are numbers in the song, Sound is a word, Restart is on or off");
+  // the picture shows the chosen algorithm
+  auto points = [&](const char* alg) {
+    f.s["alg"] = alg;
+    std::vector<PicHandle> h;
+    instPic("fm6")->handles(of("fm6"), f, SkSize::Make(instPic("fm6")->width, 200), PicUi(), h);
+    std::string at;
+    for (auto& q : h) at += std::to_string((int)q.x) + "," + std::to_string((int)q.y) + " ";
+    return at;
+  };
+  std::set<std::string> looks;
+  for (const char* n : {"0", "1", "2", "3", "4", "5", "6", "7"}) looks.insert(points(n));
+  check(looks.size() == 8, "FM6: each of the eight algorithms has its own picture (" + std::to_string(looks.size()) + ")");
+  // the two switches that had a name no engine reads
+  check(of("kick").choice("ctype") && !of("kick").choice("kclk") && of("crk").choice("kf") && of("crk").choice("kf")->opts.size() == 3, "Kick: Click type, Fractal: Pulse tuning, by the names the engines read");
+  // what does nothing now
+  auto rests = [&](const char* t, const char* k, std::initializer_list<std::pair<const char*, double>> v, std::initializer_list<std::pair<const char*, const char*>> s = {}) {
+    DeviceState x = DeviceState::fresh(of(t), "x");
+    for (auto& [n, y] : v) x.v[n] = y;
+    for (auto& [n, y] : s) x.s[n] = y;
+    return vshape::idle(t, x, k);
+  };
+  check(rests("fm6", "r3", {{"l3", 0}}) && !rests("fm6", "r3", {{"l3", 20}}) && rests("fm6", "t3", {{"l3", 0}}) && !rests("fm6", "l3", {{"l3", 0}}) && rests("fm6", "ei", {}, {{"alg", "5"}}) &&
+            !rests("fm6", "ei", {}, {{"alg", "0"}}) && rests("fm6", "wd", {}, {{"alg", "0"}}) && !rests("fm6", "wd", {}, {{"alg", "1"}}) && rests("fm6", "dec", {{"sus", 1}}) && !rests("fm6", "dec", {{"sus", .5}}),
+        "FM6: an operator without level, Env > Mod in the organ, Width with one voice out, Decay under a full Sustain do nothing");
+  check(rests("crk", "l4", {{"ns", 3}}) && !rests("crk", "l3", {{"ns", 3}}) && !rests("crk", "l8", {{"ns", 8}}) && rests("crk", "seed", {{"rl", 0}, {"rt", 0}}) && !rests("crk", "seed", {{"rl", 10}, {"rt", 0}}) &&
+            rests("crk", "spd", {}, {{"kf", "p"}}) && !rests("crk", "spd", {}, {{"kf", "off"}}) && rests("crk", "det", {}, {{"wv", "saw"}}) && !rests("crk", "det", {}, {{"wv", "2saw"}}),
+        "Fractal: steps past the last one, Seed without chance, Speed while the note sets the pulses, Detune with one saw");
+  check(rests("sbass", "wv", {{"shp", 0}}) && !rests("sbass", "wv", {{"shp", 30}}) && rests("sbass", "pt", {{"pa", 0}}) && !rests("sbass", "pt", {{"pa", 12}}) && rests("sbass", "gl", {}, {{"gm", "o"}}) &&
+            !rests("sbass", "gl", {}, {{"gm", "a"}}) && rests("plant", "det", {{"uni", 1}}) && !rests("plant", "det", {{"uni", 5}}) && rests("plant", "ratio", {{"fm", 0}}) && !rests("plant", "ratio", {{"fm", 10}}) &&
+            rests("growl", "rate", {}, {{"lsh", "rise"}}) && !rests("growl", "rate", {}, {{"lsh", "sine"}}) && rests("sampler", "d", {{"s", 1}}) && !rests("sampler", "d", {{"s", .5}}),
+        "Sub, Plant, Growl, Sampler: the same");
+}
+
 static void touchPictures(const std::string& out) {
   const Catalog& cat = Catalog::get();
   int points = 0, pictures = 0;
@@ -483,6 +534,7 @@ int main(int argc, char** argv) {
   fs::create_directories(out);
   if (argc > 1 && std::string(argv[argc - 1]) == "--touch") {  // only the instrument pictures' grab points
     instPresets();
+    instSettings();
     touchPictures(out);
     turnWaves(out);
     std::printf("%d checks, %d failed\n", gChecks, gFails);
@@ -716,6 +768,7 @@ int main(int argc, char** argv) {
   std::printf("     widest panel %d pt, slowest build %.1f ms (%s), overflowing tabs %d\n", maxW, worstMs, worstName.c_str(), worstOverflow);
 
   instPresets();
+  instSettings();
   touchPictures(out);
   turnWaves(out);
 
