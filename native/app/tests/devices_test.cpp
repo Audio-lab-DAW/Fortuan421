@@ -32,6 +32,7 @@
 #include "devices/catalog.h"
 #include "devices/panel.h"
 #include "devices/track_pick.h"
+#include "devices/vol_shape.h"
 #include "scene.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
@@ -1163,6 +1164,48 @@ int main(int argc, char** argv) {
       check(ko.s.count("src") && ko.s.at("src") == "scale" && ko.s.at("root") == "0" && ko.s.at("scale") == "major" && sceneP(fxValue(kOld, ko), kE).get("kp").num() == 2741, "Keystone: and shows what it plays, C major; touched, it still does");
       const DeviceState kl = first(fm::objWith(kOld, fm::key("p"), fm::objWith(kOld.get("p"), fm::key("src"), fm::Value::str("learn"))));
       check(kl.s.count("src") && kl.s.at("src") == "learn", "Keystone: an older one that listens goes on listening");
+      // Volume Shaper: what starts its curve and which bands follow it (p.trig, p.src, p.tb; p.bnd, p.bs)
+      if (const DeviceDef* vd = Catalog::get().fx("ftvs")) {
+        const fm::Value v0 = newFx(*vd, "v1");
+        auto of = [&](const std::function<void(DeviceState&)>& set) { DeviceState s = first(v0); set(s); return fxValue(v0, s); };
+        check(sceneP(v0, "none").find("tb") == nullptr && v0.get("p").get("bnd").str() == "1", "Volume Shaper: a new one runs on the bar lines and shapes the whole sound");
+        const fm::Value vn = of([](DeviceState& s) { s.s["trig"] = "note"; s.keySrc = "n"; });
+        check(vn.get("p").get("src").str() == "n" && !vn.get("p").get("sc").isObj() && sidechainOf(vn).empty() && triggerOf(vn) == "n", "Volume Shaper: starting from a track's notes it does not listen to its sound");
+        check(steps(sceneP(vn, "none").get("tb")) == "4,5", ("Volume Shaper: the engine gets the beats of that track's notes, each once, without muted ones and what the clip cuts off (" + steps(sceneP(vn, "none").get("tb")) + ")").c_str());
+        const fm::Value v1 = of([](DeviceState& s) { s.s["trig"] = "note"; s.keySrc = "n"; s.s["nf"] = "67"; });
+        check(steps(sceneP(v1, "none").get("tb")) == "5", "Volume Shaper: or of one note only");
+        const fm::Value va = of([](DeviceState& s) { s.s["trig"] = "audio"; s.keySrc = "n"; }), vb = of([](DeviceState& s) { s.s["trig"] = "song"; s.keySrc = "n"; });
+        check(sidechainOf(va) == "n" && va.get("p").get("sc").get("src").str() == "n" && first(va).keySrc == "n" && first(va).s.at("trig") == "audio", "Volume Shaper: starting from hits it listens to the track");
+        check(sidechainOf(vb).empty() && !vb.get("p").get("src").str().size() && first(vb).keySrc == "n" && first(vn).keySrc == "n", "Volume Shaper: on the bar lines it keeps the track in mind and hears nothing of it");
+        auto bands = [&](const char* n, const char* b) { return std::string(sceneP(of([&](DeviceState& s) { s.s["bnd"] = n; s.s["bs"] = b; }), "none").get("bs").str()); };
+        check(bands("3", "001") == "001" && bands("2", "001") == "01" && bands("2", "100") == "10" && bands("2", "111") == "11", "Volume Shaper: with two bands High is the upper one for the engine");
+        int whole = 0, split = 0;
+        for (auto& q : vd->presets) if (auto it = q.text.find("bnd"); it != q.text.end()) ++(it->second == "1" ? whole : split);
+        check(whole == 19 && split == 14 && (int)vd->presets.size() == 33, "Volume Shaper: every preset says how many bands it shapes");
+        const InstPic* vp = fxPic("ftvs");
+        DeviceState s = first(v0);
+        s.s["bnd"] = "3";
+        s.s["bs"] = "100";
+        const SkSize zv = SkSize::Make(vp->width, 202);
+        std::vector<std::string> ks1;
+        auto tapAt = [&](double hz) { ks1.clear(); return vp->tap(*vd, s, zv, {(float)(10 + (zv.width() - 20) * std::log(hz / 20) / std::log(1000.)), zv.height() - 18}, ks1); };
+        const bool t1 = tapAt(800), t2 = s.s["bs"] == "110" && ks1 == std::vector<std::string>{"c:bs"}, t3 = tapAt(60) && s.s["bs"] == "010", t4 = tapAt(800) && s.s["bs"] == "111";
+        check(t1 && t2 && t3 && t4, "Volume Shaper: a click on a band of the picture switches it, the last one lights them all");
+        check(!vp->tap(*vd, s, zv, {80, 90}, ks1), "Volume Shaper: a click on the curve switches no band");
+        s.s["trig"] = "note";
+        auto place = [&](double beat, double since) { return vp->place(*vd, s, PicClock{beat, since}); };
+        s.s["cyc"] = "1/2";
+        check(std::fabs(place(9, .5) - .25) < 1e-9 && place(9, 2.5) == -1 && place(9, -1) == -1, "Volume Shaper: the mark runs from the note and is gone when the curve is through");
+        s.s["trig"] = "song";
+        s.v["phase"] = 25;
+        check(std::fabs(place(9, -1) - .75) < 1e-9, "Volume Shaper: on the bar lines it follows the song, with the Offset");
+        const DeviceDef *sq = Catalog::get().fx("ftsf"), *ts = Catalog::get().fx("tstop"), *ms = Catalog::get().fx("ftms");
+        DeviceState q1 = DeviceState::fresh(*sq, "a"), q2 = DeviceState::fresh(*ts, "b"), q3 = DeviceState::fresh(*ms, "c");
+        q1.s["div"] = "16"; q2.s["rate"] = "1/4"; q3.s["cyc"] = "2";
+        check(fxPic("ftsf")->place(*sq, q1, {5.3}) == 5 / 16. && fxPic("tstop")->place(*ts, q2, {5.3}) == 5 / 16. && std::fabs(fxPic("ftms")->place(*ms, q3, {10}) - .25) < 1e-9,
+              "Step FX, Tape Stop and Multi Shaper: the mark stands where the engine is");
+        check(vshape::idle("ftvs", s, "nf") && vshape::idle("ftvs", s, "thr") && !vshape::idle("ftvs", s, "x2") && !vshape::idle("ftvs", s, "depth"), "a control that does nothing now is known");
+      }
       const InstPic* kp = fxPic("kstone");
       DeviceState ks = kd ? DeviceState::fresh(*kd, "k2") : DeviceState();
       setPicKey(4, "dorian");

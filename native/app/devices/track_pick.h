@@ -24,6 +24,16 @@ std::vector<ui::MenuItem> noteTrackItems(const fm::Value& tracks, const std::str
 bool hasSidechain(const std::string& type);
 // the track an effect entry of t.fx listens to ("" = its own sound, or it is no such device)
 std::string sidechainOf(const fm::Value& fx);
+// the track that is picked for a device, also while it plays no part: a Volume Shaper that starts on the bar lines remembers
+// it (p.src0), and one that starts on a track's notes does not listen to its sound (sidechainOf is "" then)
+std::string triggerOf(const fm::Value& fx);
+// the track that most likely should start a curve: a "ghost" track, else the kick; "" = none. notes: it must play notes
+std::string likelyTrigger(const fm::Value& tracks, const std::string& self, bool notes);
+// the track a curve starts from when the start is set to notes or to hits: `now` if it can be that, else the likely one;
+// by notes a track may start on its own, and does when there is no likely one
+std::string triggerFor(const fm::Value& tracks, const std::string& self, const std::string& now, bool notes);
+// the pitches a track's clips hold, lowest first, each with its name (a Drum kit's pad, else the note)
+std::vector<std::pair<int, std::string>> notesOf(const fm::Value& tracks, const std::string& id);
 // the tracks a track's switched-on effects listen to, each once
 std::vector<std::string> sidechainsOf(const fm::Value& track);
 

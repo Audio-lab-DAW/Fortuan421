@@ -51,6 +51,11 @@ struct PicUi {
   SkPoint at{-1, -1};                  // a measuring device: the pointer over it, for the reading under it (-1 = not there)
 };
 
+struct PicClock {
+  double beat = 0;    // the song's place
+  double since = -1;  // beats since the last note that starts the device's curve (Volume Shaper), -1 = none yet
+};
+
 struct InstPic {
   float width = 196;
   void (*paint)(SkCanvas*, SkSize, const PicArgs&, const PicUi&) = nullptr;
@@ -76,6 +81,10 @@ struct InstPic {
   void (*move)(SkCanvas*, SkSize, const PicArgs&, const PicUi&) = nullptr;
   // a measuring device (gauge.h): what changes while sound passes, drawn over the still picture; paint() draws it too unless a.under
   void (*live)(SkCanvas*, SkSize, const PicArgs&, const PicUi&) = nullptr;
+  // where the song is in what the picture shows (a curve's cycle, a row of steps), drawn over the still picture while the song
+  // moves: place = that spot, 0..1, or -1 for none; head = draws it and gives the box it takes (null canvas: only the box)
+  double (*place)(const DeviceDef&, const DeviceState&, const PicClock&) = nullptr;
+  SkRect (*head)(SkCanvas*, SkSize, const PicArgs&, double place) = nullptr;
   double (*tail)(const DeviceDef&, const DeviceState&) = nullptr;  // seconds it goes on moving after a note's end; null: its release
 };
 void addPics2(std::map<std::string, InstPic>& o);  // FX, Percussion, Plant, Sampler, Wavetable, Bounce (inst_pics2.cpp)

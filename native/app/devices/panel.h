@@ -91,6 +91,11 @@ struct DeviceHost {
   std::function<std::vector<ui::MenuItem>(const DeviceState&, std::function<void(std::string trackId)> pick)> sidechainMenu;
   // a choice that names the track whose notes a device follows (trackChoice): the tracks that play notes; own = its own track too
   std::function<std::vector<ui::MenuItem>(const std::string& current, bool own, std::function<void(std::string trackId)> pick)> noteTracks;
+  // the Volume Shaper (vol_shape.h): the track its curve should start from, by its notes or by its hits: the one it has if
+  // that works, else a likely one ("" = none); the notes a track plays, with their names; where in the song they start
+  std::function<std::string(const DeviceState&, bool notes)> triggerTrack;
+  std::function<std::vector<std::pair<int, std::string>>(const std::string& trackId)> trackNotes;
+  std::function<const std::vector<double>&(const DeviceState&)> starts;
   // the user's own presets of this kind of device
   std::function<std::vector<std::string>(const DeviceState&)> ownNames;
   std::function<void(const std::string& id, const std::string& name)> ownApply;
@@ -184,6 +189,9 @@ class PictureView : public ui::View {
   bool moving() const { return fMove.on; }
   bool moveTick(double now);  // the instruments' part of tick()
   void invalidate() { fStill.stale = true; View::invalidate(); }  // the still picture too
+  std::string from;                        // the name of the track the device listens to, for the picture's words
+  void setClock(const PicClock& at);       // the song moved: only the strip its mark leaves and the one it reaches are drawn
+  double place() const { return fPlace; }  // -1 = no mark
   int movePaints = 0;                      // tests: how often each was drawn
   int stillPaints() const { return fPaints + fStill.paints; }
 
@@ -214,6 +222,7 @@ class PictureView : public ui::View {
   Moving fMove;
   StillCopy fStill;
   int fPaints = 0;
+  double fPlace = -1;
   PicUi fUi;
   std::string fHot;   // the grab point under the mouse
   PicHandle fHeld;    // the one in the hand, as it was at the press
@@ -414,6 +423,11 @@ class DevicePanel : public ui::View {
   // Matter, Filament and Lattice. Its list is the song's tracks (DeviceHost::noteTracks), its value a track's id
   static bool trackChoice(const std::string& k) { return k == "srcT" || k == "ksrcT" || k == "ptrk"; }
   std::string tableId(const std::string& n) const;     // and what it is set to for table n
+  // a choice whose list or whose words come from the song or from the other settings: a track, the notes of the Volume
+  // Shaper's track, the bands it has. Its words now ("" = the plain ones), and whether its list is one of these
+  std::string choiceSays(const ChoiceDef* ch) const;
+  bool ownList(const std::string& k) const { return trackChoice(k) || (fD.type == "ftvs" && !fD.inst && (k == "nf" || k == "bs")); }
+  void volShaped(const std::string& key);              // the Volume Shaper: what a new Start, Bands or Follow brings with it
   // Ballistic's Source: a table or one of the song's casts
   bool castChoice(const std::string& k) const { return fD.inst && fD.type == "venom" && (k == "acn" || k == "bcn"); }
   std::string castName(const std::string& k) const;    // "" = it plays its table
@@ -437,6 +451,8 @@ class DevicePanel : public ui::View {
   MicLevel* fMicLevel = nullptr;
   ui::Label* fMicLine = nullptr;
   void sync();
+  // the device listens to the track it names (a Volume Shaper on the song's bar lines only remembers it)
+  bool keyed() const;
   void emit(const std::string& k);
   std::string presetFolder(int i) const;
   void ownRename(const std::string& name);

@@ -115,7 +115,7 @@ std::vector<Value> settle(const song::Song& into, Value T, const Value& names, c
     Value F = t.get("fx");
     for (size_t q = 0; q < F.size(); ++q) {
       Value f = F.at(q);
-      const std::string src = dev::sidechainOf(f);
+      const std::string src = dev::triggerOf(f);
       bool inside = src.empty();
       for (auto& [a, b] : map) inside = inside || b == src;
       if (!inside) {
@@ -125,6 +125,7 @@ std::vector<Value> settle(const song::Song& into, Value T, const Value& names, c
         Value p = f.get("p");
         if (p.get("sc").get("src").isStr()) p = with(p, "sc", with(p.get("sc"), "src", Value::str(to)));
         if (p.get("src").isStr()) p = with(p, "src", Value::str(to));
+        if (p.get("src0").isStr()) p = with(p, "src0", Value::str(to));
         f = with(f, "p", p);
       }
       fx.push_back(f);

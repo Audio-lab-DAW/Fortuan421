@@ -6,6 +6,13 @@ Volume Shaper lets you draw an exact volume curve and lock it sample-accurately 
 
 (Source of every name, range, and default below: `FTVS`, `ND('ftvs')`, `FXPRE.ftvs`, `HND.ftvs`, `ftVsRow`, `ftVsP`, and `FTVS_WL` in `index.html`, plus `md::Vs` in `native/engine/core/dev_md.h` and `fx_defaults.h`. The recipes are starting points to tune by ear.)
 
+## In Fortuan (the native app, from 1.850)
+- **Start** stands beside the dials: **Bar lines**, **Notes** or **Hits**. Notes and Hits take the kick (or a track named "ghost") by themselves; the **Sidechain** button above changes the track. **Note** keeps to one note of that track, for example only the kick of a Drum kit. **Level** says how loud a hit must be; drag it on the picture too.
+- **Bands** splits the sound in two or three. The strip under the curve shows them: click a band to let it follow the curve or not, drag the lines between them. **Follow**, **Low split** and **High split** do the same beside the picture. The group **Single bands** has 14 presets for it.
+- A white line shows where the song is in the curve on the bar lines and with notes. With hits only the engine hears them, so there is no line.
+- Controls that do nothing right now are pale: Level while the curve does not start from hits, the splits while the sound is whole.
+- The rest of this guide was written for the old web app. Its folded waveform, the trigger strip and the buttons Invert, Reverse, Double and Flat are not in the native app.
+
 ## The idea in one minute
 1. **Drop Volume Shaper onto a bass, pad, synth, or bus and pick a preset.** A newly added Volume Shaper starts on **Sidechain > Kick duck 1/4** (`Start: On the bar lines`, `Bands: Whole sound`, `Length: 1/4 note`, `Snap: 1/16`, `Depth: 100%`, `Smooth: 1 ms`, `Offset: 0%`, carving a clean concave dip from `0%` back to `100%` over the first half of every beat). Open **Preset** for **19 starting points** across **Sidechain**, **Gates**, **Swells**, and **Psytrance and EDM**.
 2. **Watch the live display:**

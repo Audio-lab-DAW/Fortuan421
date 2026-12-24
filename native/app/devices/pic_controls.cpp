@@ -208,7 +208,7 @@ void PicControls::read(Chip& c) {
   } else if (c.what == "key") {
     const DeviceState& s = fP->state();
     c.value = s.keySrc.empty() ? "Off" : fP->fHost->sidechainName(s);
-    c.lit = !s.keySrc.empty();
+    c.lit = fP->keyed();
   } else if (c.what == "page") {
     c.value = std::to_string(fPage + 1) + " / " + std::to_string(fPages);
   } else if (c.what.rfind("c:", 0) == 0) {
@@ -225,6 +225,7 @@ void PicControls::read(Chip& c) {
     } else {
       c.value = v;
       for (auto& [o, l] : ch->opts) if (o == v) c.value = l;
+      if (const std::string says = fP->choiceSays(ch); !says.empty()) c.value = says;
     }
   }
 }
@@ -479,6 +480,7 @@ void PicControls::run(Chip& c, SkPoint win) {
   };
   if (ch->check) { set(c.lit ? "0" : "1"); return; }
   if (p->castChoice(ch->k)) { p->castMenu(ch, win); return; }
+  if (p->ownList(ch->k)) { p->choiceMenu(ch, win); return; }
   std::vector<ui::MenuItem> items;
   for (auto& [v, l] : ch->opts) {
     ui::MenuItem m{l, [set, v = v] { set(v); }};

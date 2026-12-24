@@ -70,6 +70,20 @@ DevicesDock::DevicesDock() {
   fHost.noteTracks = [this](const std::string& current, bool own, std::function<void(std::string)> pick) {
     return noteTrackItems(fTracks, own ? std::string() : trackId(), current, std::move(pick));
   };
+  fHost.triggerTrack = [this](const DeviceState& s, bool notes) { return triggerFor(fTracks, trackId(), s.keySrc, notes); };
+  fHost.trackNotes = [this](const std::string& id) { return notesOf(fTracks, id); };
+  fHost.starts = [this](const DeviceState& s) -> const std::vector<double>& {
+    Starts& k = fStarts[s.id];
+    fm::Value t;
+    for (size_t i = 0; i < fTracks.size() && !s.keySrc.empty(); ++i) if (fTracks.at(i).get("id").str() == s.keySrc) t = fTracks.at(i);
+    const auto nf = s.s.find("nf");
+    const std::string only = nf == s.s.end() ? std::string() : nf->second;
+    if (!k.clips.sameNode(t.get("clips")) || k.only != only || k.src != s.keySrc) {
+      k = {t.get("clips"), s.keySrc, only, {}};
+      if (t.isObj()) k.at = fm::scene::noteStarts(t, only.empty() ? -1 : std::atoi(only.c_str()));
+    }
+    return k.at;
+  };
   fHost.modulators = [this](const std::string& id) {
     if (onMaster()) { if (window()) window()->notify("Modulators work on tracks, not on the Master."); return; }
     if (modulators) modulators(id);
@@ -1946,6 +1960,7 @@ DeviceHost* DevicesDock::floatHost(const std::string& tid) {
   h->remove = within(tid, fHost.remove);
   h->sidechainMenu = within(tid, fHost.sidechainMenu);
   h->noteTracks = within(tid, fHost.noteTracks);
+  h->triggerTrack = within(tid, fHost.triggerTrack);
   h->touch = within(tid, fHost.touch);
   h->trainAsk = within(tid, fHost.trainAsk);
   h->useModel = within(tid, fHost.useModel);

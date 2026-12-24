@@ -31,6 +31,8 @@
 #include "core/safe_text.h"
 #include "core/text.h"
 #include "devices/track_pick.h"
+#include "devices/vol_shape.h"
+#include "pianoroll/note_ops.h"
 #include "include/core/SkCanvas.h"
 #include "include/effects/SkDashPathEffect.h"
 #include "include/core/SkPaint.h"
@@ -300,8 +302,23 @@ PictureView::PictureView(const DeviceDef& d, DeviceState& s, float w, float h) :
   tip = fPair.x ? "Drag the picture: " + fPair.x->label + (fPair.y ? " left/right, " + fPair.y->label + " up/down" : "") : "";
 }
 
+void PictureView::setClock(const PicClock& at) {
+  if (!fInst || !fInst->head || !fInst->place || !window()) return;
+  const double to = fInst->place(fD, fS, at);
+  if (to < 0 && fPlace < 0) return;
+  const SkSize z = SkSize::Make(bounds().width(), bounds().height());
+  const PicArgs args{fD, fS, fD.color, window()->theme()};
+  const SkRect was = fPlace < 0 ? SkRect::MakeEmpty() : fInst->head(nullptr, z, args, fPlace);
+  const SkRect is = to < 0 ? SkRect::MakeEmpty() : fInst->head(nullptr, z, args, to);
+  if (fPlace >= 0 && to >= 0 && std::fabs(was.centerX() - is.centerX()) < .5f) return;
+  fPlace = to;
+  if (!was.isEmpty()) View::invalidate(was);
+  if (!is.isEmpty()) View::invalidate(is);
+}
+
 void PictureView::paint(SkCanvas* c, const Ctx& x) {
   PicArgs args{fD, fS, fD.color, x.th, false, voice ? voice() : nullptr, &x.text, fEq.get(), fDuck.get()};
+  args.from = from.c_str();
   if (fInst) {
     SkRRect rr = SkRRect::MakeRectXY(bounds(), 6, 6);
     c->save();
@@ -319,6 +336,10 @@ void PictureView::paint(SkCanvas* c, const Ctx& x) {
       fStill.draw(c, z, x.th.id, [&](SkCanvas* q) { q->drawColor(0xff07080c); fInst->paint(q, z, args, fUi); });
       args.heard = &fMove.notes;
       fInst->move(c, z, args, fUi);
+      ++movePaints;
+    } else if (fPlace >= 0) {  // the song's place moves over it
+      fStill.draw(c, z, x.th.id, [&](SkCanvas* q) { q->drawColor(0xff07080c); fInst->paint(q, z, args, fUi); });
+      fInst->head(c, z, args, fPlace);
       ++movePaints;
     } else {
       fInst->paint(c, z, args, fUi);
@@ -1234,6 +1255,7 @@ View* DevicePanel::buildGroup(View* page, const Section& s, bool title) {
     if (castChoice(ch->k)) { addCast(picks, ch); return; }
     if (!ch->check && !ch->action() && !ch->presets() && !tableChoice(ch->k) && !modelChoice(ch->k) && ChoiceStrip::fits(ch->opts)) {
       auto* st = picks->add<ChoiceStrip>(shortChoiceName(ch->label), ch->opts, fD.color);
+      if (title && ch->label == s.name) st->bare();
       st->onPick = [this, ch](const std::string& v) {
         fS.s[ch->k] = v;
         fS.preset.clear();
@@ -1385,7 +1407,7 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
               cw += 6.8f * (ch->label.size() + (ch->opts.empty() ? 0 : 2 + longest));
             }
             rowW += cw + (rowW > 0 ? 4 : 0);
-            rowH = std::max(rowH, strip ? 38.f : 26.f);
+            rowH = std::max(rowH, strip && ch->label != s.name ? 38.f : 26.f);  // a strip without its name is as high as a button
             continue;
           }
           const ParamDef* q = fD.param(cell.k);
@@ -1972,9 +1994,68 @@ void DevicePanel::castMenu(const ChoiceDef* ch, SkPoint at) {
   if (!items.empty()) openMenu(*window(), std::move(items), at);
 }
 
+// ---- the Volume Shaper (vol_shape.h)
+bool DevicePanel::keyed() const { return !fS.keySrc.empty() && (fD.type != "ftvs" || vshape::start(fS) != vshape::Start::Bars); }
+
+void DevicePanel::volShaped(const std::string& key) {
+  if (fD.type != "ftvs" || fD.inst) return;
+  if (key == "c:trig") {
+    const auto from = vshape::start(fS);
+    if (from != vshape::Start::Bars && fHost && fHost->triggerTrack) {
+      const std::string src = fHost->triggerTrack(fS, from == vshape::Start::Notes);
+      if (src != fS.keySrc) fS.s["nf"].clear();
+      fS.keySrc = src;
+    }
+  } else if (key == "c:bs") {  // a band picked while the sound is whole: split it
+    const std::string& b = fS.s["bs"];
+    if (vshape::bands(fS) == 1 && b != "111") fS.s["bnd"] = b.size() > 1 && b[1] == '1' ? "3" : "2";
+  } else if (key != "c:bnd" && key != "c:nf") return;
+  sync();
+}
+
+std::string DevicePanel::choiceSays(const ChoiceDef* ch) const {
+  const auto it = fS.s.find(ch->k);
+  const std::string v = it == fS.s.end() ? "" : it->second;
+  if (trackChoice(ch->k) && !v.empty()) {  // a track's id: its name
+    const std::string n = fHost && fHost->trackLook ? fHost->trackLook(v).first : std::string();
+    return n.empty() ? "missing track" : n;
+  }
+  if (!ownList(ch->k) || fD.type != "ftvs") return {};
+  if (ch->k == "nf") {
+    if (v.empty()) return {};
+    if (fHost && fHost->trackNotes) for (auto& [p, name] : fHost->trackNotes(fS.keySrc)) if (std::to_string(p) == v) return name;
+    return pr::noteName(std::atoi(v.c_str()));
+  }
+  if (vshape::bands(fS) != 2) return {};
+  const auto on = vshape::follow(fS);
+  return on[0] && on[2] ? "All" : on[0] ? "Low" : "High";
+}
+
 // the list of a choice's values
 void DevicePanel::choiceMenu(const ChoiceDef* ch, SkPoint at) {
   if (castChoice(ch->k)) { castMenu(ch, at); return; }
+  if (ownList(ch->k) && !trackChoice(ch->k) && window()) {
+    std::vector<std::pair<std::string, std::string>> opts = ch->opts;
+    const std::string says = choiceSays(ch);
+    if (ch->k == "nf" && fHost && fHost->trackNotes)
+      for (auto& [p, name] : fHost->trackNotes(fS.keySrc)) opts.push_back({std::to_string(p), name});
+    if (ch->k == "bs" && vshape::bands(fS) == 2)
+      std::erase_if(opts, [](auto& o) { return o.first != "100" && o.first != "001" && o.first != "111"; });
+    std::vector<ui::MenuItem> items;
+    for (auto& [v, l] : opts) {
+      ui::MenuItem m{l, [this, ch, v = v] {
+        fS.s[ch->k] = v;
+        fS.preset.clear();
+        sync();
+        emit("c:" + ch->k);
+      }};
+      m.check = true;
+      m.checked = says.empty() ? fS.s[ch->k] == v || (fS.s[ch->k].empty() && &v == &opts.front().first) : l == says;
+      items.push_back(std::move(m));
+    }
+    openMenu(*window(), std::move(items), at);
+    return;
+  }
   if (trackChoice(ch->k) && fHost && fHost->noteTracks && window()) {  // the song's tracks that play notes
     auto now = fS.s.find(ch->k);
     openMenu(*window(), fHost->noteTracks(now == fS.s.end() ? std::string() : now->second, fD.type == "kstone", [this, ch](std::string id) {
@@ -2302,16 +2383,19 @@ void DevicePanel::setPicMode(const std::string& mode) {
 void DevicePanel::hoverWithin(bool in) { if (fCtl) fCtl->setInside(in); }
 
 void DevicePanel::sidechainMenu(const SkPoint* at) {
-  auto set = [this](std::string src, bool pre) {
+  const bool notes = fD.type == "ftvs" && vshape::start(fS) == vshape::Start::Notes;  // it starts from a track's notes, not its sound
+  auto set = [this, notes](std::string src, bool pre) {
+    if (fD.type == "ftvs" && src != fS.keySrc) fS.s["nf"].clear();  // another track has other notes
     fS.keySrc = std::move(src);
     fS.keyPre = pre;
-    if (fD.type == "ftvs") fS.s["trig"] = fS.keySrc.empty() ? "" : "audio";  // these two start by themselves unless told to listen
+    if (fD.type == "ftvs") fS.s["trig"] = fS.keySrc.empty() ? "" : notes ? "note" : "audio";  // these two start by themselves unless told to listen
     if (fD.type == "bhole") fS.s["trig"] = fS.keySrc.empty() ? "Onsets" : "Sidechain";
     sync();
     emit("sidechain");
   };
-  auto items = fHost->sidechainMenu(fS, [this, set](std::string id) { set(id, fS.keySrc.empty() || fS.keyPre); });
-  if (!fS.keySrc.empty()) {
+  auto pick = [this, set](std::string id) { set(id, fS.keySrc.empty() || fS.keyPre); };
+  auto items = notes && fHost->noteTracks ? fHost->noteTracks(fS.keySrc, true, pick) : fHost->sidechainMenu(fS, pick);
+  if (!fS.keySrc.empty() && !notes) {
     items.push_back(ui::MenuItem{"-"});
     ui::MenuItem m{"Listen before its fader and mute", [this, set] { set(fS.keySrc, !fS.keyPre); }};
     m.check = true;
@@ -2420,7 +2504,17 @@ void DevicePanel::syncMods() {
   fModsBtn->invalidate();
 }
 
-void DevicePanel::setBeat(double beat) { if (fModsOpen) fMods->setBeat(beat); }
+void DevicePanel::setBeat(double beat) {
+  if (fModsOpen) fMods->setBeat(beat);
+  if (!fPic || fPic->hidden() || !fPic->inst() || !fPic->inst()->head) return;
+  PicClock at{beat};
+  if (fD.type == "ftvs" && fHost && fHost->starts && vshape::start(fS) == vshape::Start::Notes) {
+    const std::vector<double>& on = fHost->starts(fS);
+    const auto it = std::upper_bound(on.begin(), on.end(), beat);
+    if (it != on.begin()) at.since = beat - *std::prev(it);
+  }
+  fPic->setClock(at);
+}
 
 void DevicePanel::applyShown() {
   fPic->setHidden(!fShowVis || fRcOpen);
@@ -2512,9 +2606,8 @@ void DevicePanel::sync() {
           shown = has && fS.get(fD, "morph") >= 50 ? "A/B: B" : "A/B: A";
         }
       }
-      if (trackChoice(k) && !v.empty()) {  // a track's id: its name
-        opt = fHost && fHost->trackLook ? fHost->trackLook(v).first : std::string();
-        if (opt.empty()) opt = "missing track";
+      if (const std::string says = choiceSays(ch); !says.empty()) {
+        opt = says;
         shown = (name.empty() ? ch->label : name) + ": " + opt;
       }
       if (shown.empty()) shown = ch->label;
@@ -2545,8 +2638,21 @@ void DevicePanel::sync() {
     if (const DeviceFamily* fam = familyOfType(fD.type, fD.inst)) fModeBtn->setText(fam->name + ": " + fam->modes[(size_t)modeOf(*fam, fS)].label + "  \xE2\x96\xBE");
   if (fKeyBtn) {
     fKeyBtn->setText(fS.keySrc.empty() ? "Sidechain" : "Sidechain: " + fHost->sidechainName(fS));
-    fKeyBtn->setOn(!fS.keySrc.empty());
+    fKeyBtn->setOn(keyed());
   }
+  if (std::string from = fS.keySrc.empty() || !fHost || !fHost->sidechainName ? std::string() : fHost->sidechainName(fS); from != fPic->from) {
+    fPic->from = std::move(from);
+    fPic->invalidate();
+  }
+  auto pale = [&](View* v, const std::string& k) {  // it does nothing as the device stands now
+    const float a = vshape::idle(fD.type, fS, k) ? .45f : 1;
+    if (fD.inst || v->alpha == a) return;
+    v->alpha = a;
+    v->invalidate();
+  };
+  for (auto& [k, d] : fDials) pale(d, k);
+  for (auto& [k, s] : fSliders) pale(s, k);
+  for (auto& [k, b] : fChoices) pale(b, k);
   if (DuckGraph* g = fPic->duck(); g && fHost && fHost->trackLook) {
     auto [own, col] = fHost->trackLook("");
     g->own = {own, col};
@@ -2572,6 +2678,7 @@ void DevicePanel::sync() {
 
 void DevicePanel::emit(const std::string& k) {
   if (fD.inst && fD.type == "psyb" && psyRollPicked(fS, k)) sync();  // a ready-made roll brings its steps
+  volShaped(k);
   syncRemotes();
   if (fHost && fHost->changed) fHost->changed(fS, k);
 }

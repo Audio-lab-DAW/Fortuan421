@@ -79,14 +79,21 @@ void ChoiceStrip::setValue(const std::string& v) {
   invalidate();
 }
 
+void ChoiceStrip::bare() {
+  fBare = true;
+  height(kH);
+}
+
+float ChoiceStrip::title() const { return fBare ? 0 : kTitle; }
+
 SkRect ChoiceStrip::cell(int i) const {
   float x = kPad;
   for (int k = 0; k < i; ++k) x += fW[(size_t)k];
-  return SkRect::MakeXYWH(x, kTitle + kPad, fW[(size_t)i], kH - 2 * kPad);
+  return SkRect::MakeXYWH(x, title() + kPad, fW[(size_t)i], kH - 2 * kPad);
 }
 
 int ChoiceStrip::at(SkPoint p) const {
-  if (p.y() < kTitle) return -1;
+  if (p.y() < title()) return -1;
   for (int i = 0; i < (int)fOpts.size(); ++i) if (p.x() >= cell(i).left() && p.x() < cell(i).right()) return i;
   return -1;
 }
@@ -97,8 +104,7 @@ std::string ChoiceStrip::hintAt(SkPoint p) const {
 }
 
 void ChoiceStrip::paint(SkCanvas* c, const ui::Ctx& x) {
-  auto title = x.text.paragraph(fName, 10, x.th.lab, 400);
-  title->paint(c, 1, -1);
+  if (!fBare) x.text.paragraph(fName, 10, x.th.lab, 400)->paint(c, 1, -1);
   float w = 2 * kPad;
   for (float v : fW) w += v;
   // flat blocks on one well, the chosen one filled in the device's colour: the look of a slider's blocks (ui::Slider)
@@ -106,7 +112,7 @@ void ChoiceStrip::paint(SkCanvas* c, const ui::Ctx& x) {
   SkPaint f;
   f.setAntiAlias(true);
   f.setColor(wellC);
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(0, kTitle, w, kH), 2, 2), f);
+  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(0, title(), w, kH), 2, 2), f);
   const SkColor col = fColor ? fColor : x.th.accent;
   for (int i = 0; i < (int)fOpts.size(); ++i) {
     const SkRect r = cell(i);
