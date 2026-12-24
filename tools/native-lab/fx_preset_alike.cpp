@@ -12,9 +12,9 @@
 //   g++ -O2 -std=c++17 -mno-sse4.2 -ffp-contract=off -Inative/engine/core -Inative/third_party/llvm-libc{,/include} \
 //       tools/native-lab/fx_preset_alike.cpp -Wl,--start-group $B/libthalamus.a $B/libalhost.a $B/libal_fdlibm.a \
 //       $B/cargo/release/librustfft_ffi.a -Wl,--end-group -lpthread -ldl -o /tmp/fx_preset_alike
-//   Filament and Lattice as effects wrap an instrument: add the instruments' object files of the same build to the line
+//   Filament and Resonant Matter as effects wrap an instrument: add the instruments' object files of the same build to the line
 //   ($B/instruments/CMakeFiles/*/*.o) and -DLIBC_NAMESPACE=__llvm_libc_al, or their sound passes unchanged and every preset
-//   looks the same. Resonant Matter ('rmat') has no effect device in the engine and is left out.
+//   looks the same. The same goes for Resonant Matter.
 //   /tmp/fx_preset_alike native/app/devices/catalog.json [type ...] > /tmp/fx_alike.tsv
 #include "json_value.h"
 #include "device.h"
@@ -83,6 +83,7 @@ int main(int argc, char** argv) {
             const JValue* id = get(pv, "id"); const JValue* nm = get(pv, "name"); const JValue* v = get(pv, "v");
             if (!id || !nm || !v) continue;
             JValue p = def;
+            if (type == "fila" || type == "rmat" || type == "latt") for (const char* k : {"kv", "sd"}) { JValue one; one.t = JValue::Number; one.n = 1; put(p, k, one); }   // as the app marks a new one (dev_fila.h)
             for (auto& kv : v->o) put(p, kv.first, kv.second);
             if (const JValue* b = get(pv, "bands")) put(p, "bands", *b);
             RenderContext c; c.sampleRate = sr; c.bpm = 120;

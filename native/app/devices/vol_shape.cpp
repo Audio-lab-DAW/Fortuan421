@@ -145,6 +145,25 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     if (key == "sq1" || key == "sq2") return value(s, "sq", 0) <= 0;
     if (key == "gt") return value(s, "gl", 0) == 0;
   }
+  if (type == "fila" || type == "rmat" || type == "latt") {  // Filament, Resonant Matter, Lattice (measured: what changes no sample)
+    const std::string x = text(s, "exc", s.inst ? "Mallet" : "Audio"), from = text(s, "ksrc", "Fixed");
+    const bool rings = !s.inst || text(s, "mode", "Instrument") == "Effect", tube = type == "fila" && text(s, "body", "String").rfind("Tube", 0) == 0;
+    const bool followed = from == "MIDI track" && !text(s, "ksrcT", "").empty();
+    if (key == "mix" || key == "ksrc") return !rings;
+    if (key == "knote") return !rings || followed;  // in the song's key it still says in which octave
+    if (key == "ksrcT") return !rings || from != "MIDI track";
+    if (key == "voices") return rings;
+    if (key == "glide") return rings && !followed;
+    if (!s.inst && (key == "exc" || key == "mode")) return true;  // the track's sound excites it
+    if (key == "gap" || key == "rtype") return value(s, "rattle", 0) <= 0;
+    if (tube) return key == "stiff" || key == "len" || key == "nonlin" || key == "symp" || key == "syset" || key == "bspd" || key == "strike" || key == "pick" || key == "pwid";
+    if (key == "stiff" && type == "fila") return text(s, "body", "String") != "Stiff string";
+    if (key == "syset") return value(s, "symp", -90) <= -89;
+    if (key == "hard") return rings || (x != "Mallet" && x != "Pluck");
+    if (key == "bspd") return rings || x != "Bow";
+    if (key == "bpres") return rings || (x != "Bow" && x != "Breath");
+    if (key.rfind("free", 0) == 0) return text(s, "shape", "Bar") != "Free";
+  }
   if (type == "sampler" && key == "lfor") return value(s, "lfoa", 0) <= 0;
   if (type == "shaper") {
     if (key == "rate") { const std::string v = text(s, "rsync", "free"); return !v.empty() && v != "free"; }

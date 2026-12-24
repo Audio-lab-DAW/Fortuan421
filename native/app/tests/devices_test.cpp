@@ -300,6 +300,20 @@ static void instSettings() {
             !rests("sbass", "gl", {}, {{"gm", "a"}}) && rests("plant", "det", {{"uni", 1}}) && !rests("plant", "det", {{"uni", 5}}) && rests("plant", "ratio", {{"fm", 0}}) && !rests("plant", "ratio", {{"fm", 10}}) &&
             rests("growl", "rate", {}, {{"lsh", "rise"}}) && !rests("growl", "rate", {}, {{"lsh", "sine"}}) && rests("sampler", "d", {{"s", 1}}) && !rests("sampler", "d", {{"s", .5}}),
         "Sub, Plant, Growl, Sampler: the same");
+  // Filament, Resonant Matter, Lattice: as an instrument an exciter plays them, as an effect the track's sound does
+  auto asFx = [&](const char* t, const char* k, std::initializer_list<std::pair<const char*, const char*>> s = {}) {
+    DeviceState x = DeviceState::fresh(*cat.fx(t), "x");
+    for (auto& [n, y] : s) x.s[n] = y;
+    return vshape::idle(t, x, k);
+  };
+  check(rests("rmat", "hard", {}, {{"exc", "Bow"}}) && !rests("rmat", "hard", {}, {{"exc", "Pluck"}}) && rests("rmat", "bspd", {}, {{"exc", "Mallet"}}) && !rests("rmat", "bspd", {}, {{"exc", "Bow"}}) &&
+            rests("rmat", "free3", {}, {{"shape", "Bar"}}) && !rests("rmat", "free3", {}, {{"shape", "Free"}}) && rests("rmat", "knote", {}) && !rests("rmat", "voices", {}) &&
+            rests("fila", "stiff", {}, {{"body", "String"}}) && !rests("fila", "stiff", {}, {{"body", "Stiff string"}}) && rests("fila", "strike", {}, {{"body", "Tube (jet)"}}) && !rests("fila", "hard", {}, {{"body", "Tube (jet)"}, {"exc", "Bow"}}) &&
+            rests("latt", "gap", {{"rattle", 0}}) && !rests("latt", "gap", {{"rattle", 40}}),
+        "Resonant Matter, Filament, Lattice: the dials of another exciter, body or rattle do nothing");
+  check(asFx("rmat", "voices") && asFx("rmat", "exc") && asFx("rmat", "hard") && !asFx("rmat", "mix") && !asFx("rmat", "strike") && !asFx("rmat", "knote") && asFx("rmat", "ksrcT") && asFx("rmat", "glide") &&
+            !asFx("rmat", "knote", {{"ksrc", "Song key"}}) && asFx("rmat", "knote", {{"ksrc", "MIDI track"}, {"ksrcT", "n"}}) && !asFx("rmat", "glide", {{"ksrc", "MIDI track"}, {"ksrcT", "n"}}) && !asFx("rmat", "ksrcT", {{"ksrc", "MIDI track"}}),
+        "Resonant Matter as an effect: no voices and no mallet; Glide and the track matter once it follows one");
 }
 
 static void touchPictures(const std::string& out) {
@@ -1277,6 +1291,37 @@ int main(int argc, char** argv) {
       check(ko.s.count("src") && ko.s.at("src") == "scale" && ko.s.at("root") == "0" && ko.s.at("scale") == "major" && sceneP(fxValue(kOld, ko), kE).get("kp").num() == 2741, "Keystone: and shows what it plays, C major; touched, it still does");
       const DeviceState kl = first(fm::objWith(kOld, fm::key("p"), fm::objWith(kOld.get("p"), fm::key("src"), fm::Value::str("learn"))));
       check(kl.s.count("src") && kl.s.at("src") == "learn", "Keystone: an older one that listens goes on listening");
+      // Filament, Resonant Matter and Lattice: Pitch from "Song key", in the octave of Note; a song of an older version sounds as it did
+      for (const char* t : {"fila", "rmat", "latt"}) {
+        const DeviceDef* bd = Catalog::get().fx(t);
+        const fm::Value b0 = bd ? newFx(*bd, "b1") : fm::Value();
+        const std::string n = bd ? bd->name : t;
+        auto noteOf = [&](const fm::Value& f, const char* k, bool master = false) { return std::string(sceneP(f, k, master).get("knote").str()); };
+        const fm::Value bk = withP(b0, "ksrc", fm::Value::str("Song key")), hi = withP(bk, "knote", fm::Value::str("F#-1"));
+        check(bd && bd->offered && b0.get("p").get("kv").num() == 1 && b0.get("p").get("sd").num() == 1 && noteOf(b0, kE) == "C3", (n + ": a new one is offered and rings at its Note").c_str());
+        check(noteOf(bk, kE) == "E3" && noteOf(hi, kE) == "E-1" && noteOf(bk, kE, true) == "E3", (n + ": in the song's key it rings at E, in the octave of its Note, on the Master too").c_str());
+        check(noteOf(bk, "none") == "C3" && noteOf(withP(bk, "ksrc", fm::Value::str("MIDI track")), kE) == "C3", (n + ": without a key in the song, and following a track, the Note stays").c_str());
+        fm::Value was = fm::objWithout(fm::objWithout(bk.get("p"), fm::key("kv")), fm::key("sd"));
+        const fm::Value old = fm::objWith(b0, fm::key("p"), was);
+        const DeviceState os = first(old);
+        const bool m = std::string(t) == "rmat";
+        const fm::Value op = sceneP(old, kE);
+        check(op.get("knote").str() == "C3" && (m ? op.get("mix").num() == 0 && op.get("sd").num() == 1 : !op.find("sd") && op.get("mix").num() == 100),
+              (n + (m ? ": in an older song it goes on letting the sound through" : ": in an older song it stays at its Note, the dry sound in mono")).c_str());
+        check(os.s.at("ksrc") == "Fixed" && (m ? os.v.at("mix") == 0 : !os.v.count("sd")), (n + ": and its panel says so").c_str());
+        const fm::Value touched = sceneP(fxValue(old, os), kE);
+        check(touched.get("knote").str() == "C3" && (m || !touched.find("sd")) && touched.get("mix").num() == (m ? 0 : 100), (n + ": touched, it still sounds as it did").c_str());
+        DeviceState ps = os;
+        ps.apply(*bd, bd->presets.front());
+        check(ps.v.count("sd") && ps.v.at("sd") == 1 && ps.v.at("kv") == 1, (n + ": a preset makes it a new one").c_str());
+      }
+      if (const DeviceDef* bd = Catalog::get().fx("fila")) {  // the strings that ring along in the song's key
+        const fm::Value f = withP(newFx(*bd, "b1"), "syset", fm::Value::str("Song key"));
+        const fm::Value a = sceneP(f, kE), b = sceneP(f, R"({"root":9,"scale":"minor"})"), c = sceneP(f, "none");
+        check(a.get("kroot").num() == 4 && a.get("kmin").num() == 0 && b.get("kroot").num() == 9 && b.get("kmin").num() == 1 && c.get("kroot").num() == -1, "Filament: its sympathetic strings get the key's root and whether its chord is minor");
+        const fm::Value old = fm::objWith(f, fm::key("p"), fm::objWithout(f.get("p"), fm::key("kv")));
+        check(!sceneP(old, kE).find("kroot") && !sceneP(fxValue(old, first(old)), kE).find("kroot"), "Filament: those of an older song stay on the played note's chord");
+      }
       // Volume Shaper: what starts its curve and which bands follow it (p.trig, p.src, p.tb; p.bnd, p.bs)
       if (const DeviceDef* vd = Catalog::get().fx("ftvs")) {
         const fm::Value v0 = newFx(*vd, "v1");
