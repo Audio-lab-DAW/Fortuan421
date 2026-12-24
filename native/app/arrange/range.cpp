@@ -137,7 +137,7 @@ void ArrangeScreen::rangeShift(int dTracks) {  // the frame follows its content 
     const std::string to = fSong->tracks[open[std::clamp(int(it - open.begin()) + dTracks, 0, (int)open.size() - 1)]].id;
     std::string l = lane;
     if (l == "p:t:" + id + ":vol") l = "p:t:" + to + ":vol";
-    if (l == "p:t:" + id + ":pan") l = "p:t:" + to + ":pan";
+    for (const char* k : {":pan", ":panl", ":panr"}) if (l == "p:t:" + id + k) { l = "p:t:" + to + k; break; }
     *k = to + "|" + l;
   }
   range = r;

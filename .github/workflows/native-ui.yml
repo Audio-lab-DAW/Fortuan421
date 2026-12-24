@@ -281,6 +281,12 @@ jobs:
           set -o pipefail
           build/fortuan_native_knobs_test --out nui-out/knobs --engine | tee knobs.txt
           { echo "### Linux knobs"; echo; echo '```'; grep -v '^ok' knobs.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Split stereo pan (header, Mixer, Focus and strip; exports through the engine)
+        run: |
+          set -o pipefail
+          build/fortuan_native_split_pan_test --out nui-out/split-pan | tee split-pan.txt
+          build/fortuan_native_split_pan_test --out nui-out/split-pan-engine --engine | tee -a split-pan.txt
+          { echo "### Linux split stereo pan"; echo; echo '```'; grep -v '^ok' split-pan.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Device extras in the whole app (own presets, track effects on / off, effect menus)
         run: |
           set -o pipefail
@@ -403,6 +409,7 @@ jobs:
           build/Release/fortuan_native_ngp8_test.exe --out nui-out/ngp8 || bad="$bad ngp8"
           build/Release/fortuan_native_mix_test.exe --out nui-out/mix || bad="$bad mix"
           build/Release/fortuan_native_knobs_test.exe --out nui-out/knobs || bad="$bad knobs"
+          build/Release/fortuan_native_split_pan_test.exe --out nui-out/split-pan || bad="$bad split_pan"
           build/Release/fortuan_native_extras_test.exe --out nui-out/extras || bad="$bad extras"
           build/Release/fortuan_native_train_test.exe --out nui-out/train || bad="$bad train"
           build/Release/fortuan_native_browser_test.exe --out nui-out/browser || bad="$bad browser"

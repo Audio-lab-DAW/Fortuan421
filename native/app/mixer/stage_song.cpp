@@ -134,7 +134,7 @@ std::vector<song::Song::PlaceAt> placement(const song::Song& S, int place, const
     p.on = was.on || (r != rKick && r != rBass);
     p.z = high(R, a.h);
     if (place == kAsMixed) {  // in the direction its pan points
-      const double pan = std::clamp(t.pan, -1.0, 1.0), at = n > 1 ? (double)(std::find(loud.begin(), loud.end(), i) - loud.begin()) / (n - 1) : 0.3;
+      const double pan = std::clamp(t.panMid(), -1.0, 1.0), at = n > 1 ? (double)(std::find(loud.begin(), loud.end(), i) - loud.begin()) / (n - 1) : 0.3;
       const double m = 0.3 * mixSpot(pan, t.vol, R).y + 0.7 * R.d / 2 * kUse * (0.24 + 0.76 * at);
       p.x = m * pan;
       p.y = m * std::sqrt(std::max(0.0, 1 - pan * pan));

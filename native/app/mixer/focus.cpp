@@ -99,6 +99,7 @@ std::string FocusPane::plan() const {
   song::Song* S = fP->song();
   if (!S || fTrack < -1) return "-";
   std::string s = fId;
+  if (fTrack >= 0 && S->tracks[(size_t)fTrack].split) s += "|split";
   const std::vector<song::Fx>& fx = fTrack < 0 ? S->masterFx : S->tracks[(size_t)fTrack].fx;
   for (const song::Fx& f : fx) s += "|" + f.id + ":" + f.type;
   if (fTrack >= 0 && S->tracks[(size_t)fTrack].kind != "return")
@@ -110,7 +111,7 @@ bool FocusPane::held() const {
   auto h = [](const Knob& k) { return k.d && k.d->held(); };
   for (const Fx& f : fFx) for (const Knob& k : f.knobs) if (h(k)) return true;
   for (const Knob& k : fSends) if (h(k)) return true;
-  return h(fPan) || (fWide && fWide->held());
+  return h(fPan) || (fSplit && fSplit->held()) || (fWide && fWide->held());
 }
 
 void FocusPane::place(float w, float h) {
@@ -144,6 +145,42 @@ void FocusPane::sync() {
   invalidate();
 }
 
+// ---- a split pan in the dial's place, with its name under it like the dials
+SplitPan::Sides SplitPanBox::sides() const {
+  song::Song* S = fP->song();
+  return S && fTrack < (int)S->tracks.size() ? fP->screen()->sidesNow(S->tracks[(size_t)fTrack]) : SplitPan::Sides{};
+}
+SkRect SplitPanBox::box() const { return SkRect::MakeXYWH(3, 8, bounds().width() - 6, 18); }
+void SplitPanBox::paint(SkCanvas* c, const Ctx& x) {
+  hdrWell(c, x.th, box());
+  SplitPan::draw(c, x, box(), fSeen = sides(), fHand.held(fTrack));
+  drawTxt(c, x, "Pan", bounds().centerX(), 42, 11, labC(), bounds().width(), true);
+  drawTxt(c, x, panNumber(fSeen.l) + "  " + panNumber(fSeen.r), bounds().centerX(), 55, 11, inkC(), bounds().width(), true);
+}
+void SplitPanBox::follow() {
+  const SplitPan::Sides s = sides();
+  if (std::fabs(s.l - fSeen.l) > .005 || std::fabs(s.r - fSeen.r) > .005) invalidate();
+}
+bool SplitPanBox::pointer(const PointerEvent& e, SkPoint p) {
+  MixerPanel* P = fP;
+  song::Song* S = P->song();
+  if (!S || fTrack >= (int)S->tracks.size()) return false;
+  if (e.kind == PointerEvent::Down && e.button == 1) {
+    const SkRect w = winRect();
+    P->screen()->panMenu(fTrack, {w.left() + p.x() * winScale(), w.top() + p.y() * winScale()});
+    return true;
+  }
+  const bool down = e.kind == PointerEvent::Down && e.button == 0;
+  if (!down && !fHand.held()) return false;
+  P->holdStrips = true;  // a lane may start or go off: that reports a changed song
+  if (down) fHand.down(P->screen(), fTrack, box(), p, e);
+  else fHand.drag(e, p);
+  P->holdStrips = false;
+  invalidate();
+  if (e.kind == PointerEvent::Up) P->noteStep();
+  return true;
+}
+
 Dial* FocusPane::wire(const song::Knob& k, SkColor col, const std::string& name) {
   Dial* d = add<Dial>(name, Dial::kStd);
   const std::string pid = k.pid;
@@ -162,16 +199,19 @@ Dial* FocusPane::wire(const song::Knob& k, SkColor col, const std::string& name)
   d->tip = k.device.empty() ? k.label : k.name();
   ArrangeScreen* A = fP->screen();
   MixerPanel* P = fP;
-  d->onPress = [A, pid] { A->noteKnob(pid); A->holdKnob(pid, true); };
-  d->onChange = [this, A, P, pid](float n) {
+  const bool pan = k.kind == song::Knob::Pan;  // the other selected channels go along (arrange/many_tracks.cpp)
+  d->onPress = [this, A, pid, pan] { A->noteKnob(pid); if (pan) A->withStart(fTrack, "pan", A->knobNow(pid)); A->holdKnob(pid, true); };
+  d->onChange = [this, A, P, pid, pan](float n) {
     if (fSyncing) return;
     P->holdStrips = true;  // a lane may start or go off: that reports a changed song
     A->turnKnob(pid, n);
+    if (pan) A->withMove(n);
     P->holdStrips = false;
   };
-  d->onRelease = [this, A, P, pid] {
+  d->onRelease = [this, A, P, pid, pan] {
     P->holdStrips = true;
     A->holdKnob(pid, false);
+    if (pan) A->withEnd();
     P->holdStrips = false;
     P->noteStep();
     if (fLate) wakeAt(now());
@@ -188,6 +228,7 @@ void FocusPane::build() {
   fFx.clear();
   fSends.clear();
   fPan = {};
+  fSplit = nullptr;
   fWide = nullptr;
   fEqPic = nullptr;
   fFxOf = fm::Value();
@@ -218,7 +259,11 @@ void FocusPane::build() {
   }
   if (!mast) {
     for (const song::Knob& k : knobs) {
-      if (k.kind == song::Knob::Pan) fPan = {wire(k, 0, "Pan"), k};
+      if (k.kind == song::Knob::Pan && k.key == "pan") {
+        fPan = {wire(k, 0, "Pan"), k};
+        fPan.d->onMenu = [this](SkPoint at) { fP->screen()->panMenu(fTrack, at); };
+        if (S->tracks[(size_t)fTrack].split) fSplit = add<SplitPanBox>(fP, fTrack);  // it stands where the dial would
+      }
       if (k.kind != song::Knob::Send) continue;
       const int r = S->trackIndex(k.key);
       fSends.push_back({wire(k, r >= 0 ? shownCol(S->tracks[(size_t)r].color) : 0, r >= 0 ? S->tracks[(size_t)r].name : k.label), k});
@@ -289,6 +334,7 @@ void FocusPane::values() {
     }
   for (Knob& k : fSends) { take(k); if (k.d) k.d->refresh(); }  // (before or after the fader may have changed)
   take(fPan);
+  if (fSplit) fSplit->invalidate();
   if (fWide && fTrack >= 0 && fWideTo < 0 && !fWide->held()) {
     const fm::Value w = S->trackValue(fTrack).get("width");
     fWide->setValue((float)std::clamp((w.isNum() ? w.num() : 100) / 200, 0.0, 1.0));
@@ -321,6 +367,7 @@ void FocusPane::looks(bool all) {
   for (Fx& f : fFx) for (Knob& k : f.knobs) one(k);
   for (Knob& k : fSends) one(k);
   one(fPan);
+  if (fSplit && !fSplit->hidden()) fSplit->follow();
   if (fMoving) animate();
 }
 
@@ -413,9 +460,14 @@ void FocusPane::layout() {
     y += kLabelH;
     const float w = cell;
     if (fPan.d) { fPan.d->setStyle(sw >= 105 ? Dial::Auto : Dial::Cap); put(fPan.d, sx, y, w); }
+    if (fSplit) {
+      hide(fPan.d);
+      fSplit->setHidden(false);
+      placeAt(fSplit, SkRect::MakeXYWH(sx, y, w, kDialH - 2));
+    }
     if (fWide) put(fWide, sx + w, y, w);
     y += kDialH + 8;
-  } else { hide(fPan.d); hide(fWide); }
+  } else { hide(fPan.d); hide(fWide); if (fSplit) fSplit->setHidden(true); }
   if (note) {
     fNoteAt = {sx, y + 9};
     fNote = SkRect::MakeLTRB(sx, y + kLabelH - 4, sx + sw, std::min(B, y + kLabelH + 62));

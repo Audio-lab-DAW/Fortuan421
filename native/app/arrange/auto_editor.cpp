@@ -27,6 +27,7 @@ double laneDefault(const std::string& k) {
   auto ends = [&](const char* e) { size_t n = std::strlen(e); return k.size() >= n && k.compare(k.size() - n, n, e) == 0; };
   if (k == "vol" || ends(":vol")) return 0.75;
   if (k == "pan" || ends(":pan")) return 0.5;
+  if (ends(":panr")) return 1;
   return k == "cut" ? 1 : 0;
 }
 Pt P(double b, double v, std::string s = "", double c = 0) { Pt p; p.b = b; p.v = v; p.s = std::move(s); p.c = c; return p; }

@@ -558,6 +558,11 @@ void Song::rebuild() {
     k.read = !t.find("read") || truthy(t.get("read"));
     k.vol = num(t.get("vol"), 0.8);
     k.pan = num(t.get("pan"), 0);
+    if (const Value sp = t.get("split"); sp.isObj()) {
+      k.split = truthy(sp.get("on"));
+      k.panL = std::clamp(num(sp.get("l"), -1), -1.0, 1.0);
+      k.panR = std::clamp(num(sp.get("r"), 1), -1.0, 1.0);
+    }
     k.bus = k.kind == "group" || k.kind == "return";
     k.group = k.kind == "group";
     k.fold = truthy(t.get("fold"));
@@ -576,7 +581,7 @@ void Song::rebuild() {
         std::string id = key.substr(2);
         Value lab = S.get("pautoL").get(id);
         if (lab.isStr()) l.label = text(lab);
-        else { const Knob kn = findKnob(T, id); l.label = kn ? kn.name() : id; }
+        else { const Knob kn = findKnob(T, id); l.label = kn ? kn.name() : splitLabel(id); }
         l.off = truthy(S.get("pautoOff").get(id));
       } else if (key.rfind("tk:", 0) == 0) {  // a take lane: shown while the track has takes (arrange/takes.h)
         if (!t.get("tk").isObj() && !t.get("tk").isArr()) continue;
@@ -851,7 +856,11 @@ void Song::recallMix(const Value& byId, const Value& master, bool lv, bool pn, b
     if (r.isObj()) {
       auto put = [&](const char* k, Value v) { if (!v.isNull()) t = fm::objWith(t, fm::key(k), v); };
       if (lv) put("vol", r.get("vol"));
-      if (pn) put("pan", r.get("pan"));
+      if (pn) {
+        put("pan", r.get("pan"));
+        if (r.get("split").isObj()) put("split", r.get("split"));
+        else if (t.get("split").isObj()) put("split", fm::objWith(t.get("split"), fm::key("on"), Value::boolean(false)));  // the snapshot was taken without a split
+      }
       if (ms) { put("mute", r.get("mute")); put("solo", r.get("solo")); }
       if (sd) { put("sends", r.get("sends")); put("sendPre", r.get("pre")); }
       if (fx) {
@@ -1226,7 +1235,7 @@ std::string Song::clipScene(int ti, int ci, double sr, const std::string& audioD
   t = fm::objWith(t, fm::key("fx"), fm::makeArr(std::move(fx)));
   t = fm::objWith(t, fm::key("vol"), Value::num(1));
   t = fm::objWith(t, fm::key("pan"), Value::num(0));
-  for (const char* k : {"mute", "solo", "grp", "sends", "sendPre", "out"}) t = fm::objWithout(t, fm::key(k));
+  for (const char* k : {"split", "mute", "solo", "grp", "sends", "sendPre", "out"}) t = fm::objWithout(t, fm::key(k));
   Value s = fm::objWith(S, fm::key("tracks"), fm::makeArr({t}));
   s = fm::objWith(s, fm::key("mfx"), fm::makeArr({}));
   s = fm::objWith(s, fm::key("master"), Value::num(1));
@@ -1267,7 +1276,7 @@ std::string Song::sceneJsonPart(double sr, const std::string& audioDir, const Bo
     }
     if (!member && !(P.fx && P.level)) {
       t = fm::objWith(fm::objWith(t, fm::key("vol"), Value::num(1)), fm::key("pan"), Value::num(0));
-      for (const char* k : {"sends", "vca", "trim", "width", "phase"}) t = fm::objWithout(t, fm::key(k));
+      for (const char* k : {"split", "sends", "vca", "trim", "width", "phase"}) t = fm::objWithout(t, fm::key(k));
     }
     if (!P.clips.empty()) {
       std::vector<Value> cl;
@@ -1287,7 +1296,7 @@ std::string Song::sceneJsonPart(double sr, const std::string& audioDir, const Bo
         const std::string& key = fm::keyText(o->keyAt(k)), own = "t:" + id + ":";
         if (key.rfind(own, 0) != 0) continue;
         const std::string what = key.substr(own.size());
-        if (!P.fx || what == "vol" || what == "pan" || what.rfind("sd-", 0) == 0) A = fm::objWithout(A, o->keyAt(k));
+        if (!P.fx || what == "vol" || what == "pan" || what == "panl" || what == "panr" || what.rfind("sd-", 0) == 0) A = fm::objWithout(A, o->keyAt(k));
       }
     S = fm::objWith(S, fm::key("pauto"), A);
   }

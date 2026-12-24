@@ -107,6 +107,14 @@ View* askLine(Window& w, const std::string& title, const std::string& initial, c
 // ---- what changed between two pictures of the mixer, as one line of the history
 struct Dif { std::string text, key; bool vol = false; double db = 0; };
 
+// a snapshot's split stereo pan: its two sides, or the whole width when it is off
+struct Split { bool on; double l, r; };
+Split splitIn(const Value& t) {
+  const Value s = t.get("split");
+  return yes(s.get("on")) ? Split{true, numOr(s.get("l"), -1), numOr(s.get("r"), 1)} : Split{false, -1, 1};
+}
+bool sameSplit(const Split& a, const Split& b) { return a.on == b.on && std::fabs(a.l - b.l) < 1e-6 && std::fabs(a.r - b.r) < 1e-6; }
+
 std::vector<Dif> difs(song::Song* S, const Value& a, const Value& b) {
   std::vector<Dif> out;
   const Value A = a.get("tracks"), B = b.get("tracks");
@@ -120,7 +128,10 @@ std::vector<Dif> difs(song::Song* S, const Value& a, const Value& b) {
       out.push_back(std::move(d));
     }
     const double p0 = numOr(x.get("pan"), 0), p1 = numOr(y.get("pan"), 0);
-    if (std::fabs(p0 - p1) > 1e-6) out.push_back({t.name + " pan " + panText(p0) + " \xE2\x86\x92 " + panText(p1), t.id + ":pan"});
+    const Split q0 = splitIn(x), q1 = splitIn(y);
+    auto places = [](const Split& q, double p) { return q.on ? panText(song::panSide(q.l, p)) + " / " + panText(song::panSide(q.r, p)) : panText(p); };
+    if (!sameSplit(q0, q1)) out.push_back({t.name + " pan " + places(q0, p0) + " \xE2\x86\x92 " + places(q1, p1), t.id + ":pan"});
+    else if (std::fabs(p0 - p1) > 1e-6) out.push_back({t.name + " pan " + panText(p0) + " \xE2\x86\x92 " + panText(p1), t.id + ":pan"});
     if (yes(x.get("mute")) != yes(y.get("mute"))) out.push_back({t.name + (yes(y.get("mute")) ? " muted" : " not muted"), t.id + ":mute"});
     if (yes(x.get("solo")) != yes(y.get("solo"))) out.push_back({t.name + (yes(y.get("solo")) ? " solo" : " solo off"), t.id + ":solo"});
     // sends: every return either side knows
@@ -520,7 +531,7 @@ int MixerPanel::mixDiffer() const {
   for (const song::Track& t : S->tracks) {
     const Value r = T.get(t.id);
     if (!r.isObj()) continue;
-    if (std::fabs(numOr(r.get("vol"), 0.8) - t.vol) > 1e-6 || std::fabs(numOr(r.get("pan"), 0) - t.pan) > 1e-6 || yes(r.get("mute")) != t.mute || yes(r.get("solo")) != t.solo) ++n;
+    if (std::fabs(numOr(r.get("vol"), 0.8) - t.vol) > 1e-6 || std::fabs(numOr(r.get("pan"), 0) - t.pan) > 1e-6 || !sameSplit(splitIn(r), t.split ? Split{true, t.panL, t.panR} : Split{false, -1, 1}) || yes(r.get("mute")) != t.mute || yes(r.get("solo")) != t.solo) ++n;
   }
   if (o.get("master").isNum() && std::fabs(o.get("master").num() - S->masterDb) > 1e-6) ++n;
   return n;

@@ -111,9 +111,10 @@ struct BusNode {
     struct KeyLine { int late = 0; DelayRing dl; std::vector<float> L, R; };
     std::vector<KeyLine> keyLines;
     float vol = 1, pan = 0;
+    float panL = -1, panR = 1;               // split stereo pan: where its left and its right channel sit (al_mix.h, splitGains); -1 and 1 = off
     bool staged = false;                     // the Stage's room: its chain ends with a 'stage' device (scene_load.h), so its pan is not used
     // task NB, live knobs: the values the last quantum played; a change (the 'params' command) glides over one quantum
-    float volNow = 1, panNow = 0;
+    float volNow = 1, panNow = 0, panLNow = -1, panRNow = 1;
     std::vector<int> fxMap;                  // the scene's fx index -> this chain's slot (-1: left out)
     std::vector<BusConn> in;                 // the connections into this node's input, in summing order
     // an instrument track (task NB): the instrument makes the source; its notes, sorted (offs before ons on one frame)
@@ -869,6 +870,7 @@ struct BusGraph {
     // How much louder this app's pan makes a sound whose left and right are the same: at pan p to the right it gives
     // (cos x, 1 + sin x) of it, x = p of a quarter turn, which is the middle's power times 1 + sin x (3 dB at the end).
     // In the room the place turns the sound and this keeps its level. (A track of one channel is taken as two alike.)
+    static float splitAt(double v) { return (float)std::max(-1.0, std::min(1.0, v)); }
     static float stagePanGain(float pan) { const double p = std::min(1.0, std::fabs((double)pan)); return (float)std::sqrt(1 + fdlibm::sin(p * 1.5707963267948966)); }
     static float stageLevel(BusNode& nd) {
         if (!nd.chain) return 0.f;
@@ -1006,14 +1008,21 @@ struct BusGraph {
         if (nd.volNow == nd.vol || first) { gainFixed(nd.vol, L, vL, Q); if (!mono) gainFixed(nd.vol, R, vR, Q); }
         else { gainGlide(nd.volNow, nd.vol, L, vL, Q); if (!mono) gainGlide(nd.volNow, nd.vol, R, vR, Q); }
         nd.volNow = nd.vol;
-        const float pan = nd.pan;
+        const bool split = nd.panL != -1 || nd.panR != 1 || nd.panLNow != -1 || nd.panRNow != 1;
+        // in the Stage's room only the loudness of the pan is left: a split one counts as the middle of its two channels
+        auto mid = [&](float p, float l, float r) { return split && nd.staged ? (float)((panSide(l, p) + panSide(r, p)) / 2) : p; };
+        const float pan = mid(nd.pan, nd.panL, nd.panR), panWas = mid(nd.panNow, nd.panLNow, nd.panRNow);
         if (nd.staged) {
             // The Stage's room: a placed track's place says where it is, so a pan knob or lane does not turn it. What the
             // pan still gives is its loudness (stagePanGain): the song was balanced with it, and so it keeps its balance
             // when Space goes on or off. A change glides over the quantum.
-            const float g = stagePanGain(pan), g0 = first ? g : stagePanGain(nd.panNow); const float* vr = mono ? vL : vR;
+            const float g = stagePanGain(pan), g0 = first ? g : stagePanGain(panWas); const float* vr = mono ? vL : vR;
             if (g0 == g) { gainFixed(g, vL, nd.oL.data(), Q); gainFixed(g, vr, nd.oR.data(), Q); }
             else { gainGlide(g0, g, vL, nd.oL.data(), Q); gainGlide(g0, g, vr, nd.oR.data(), Q); }
+        }
+        else if (split) {
+            const SplitGains g = splitGains(nd.panL, nd.panR, pan, mono);
+            panSplit(first ? g : splitGains(nd.panLNow, nd.panRNow, nd.panNow, mono), g, vL, vR, mono, nd.oL.data(), nd.oR.data(), (size_t)Q);
         }
         else if (nd.panNow == pan || first) panFixed(pan, vL, vR, mono, nd.oL.data(), nd.oR.data(), Q, first);   // pan.value set at the start: the first quantum is sample-accurate
         else {                           // a live pan change: the old and the new pan crossfaded over the quantum, no step
@@ -1021,7 +1030,7 @@ struct BusGraph {
             panFixed(pan, vL, vR, mono, nd.oL.data(), nd.oR.data(), Q, false);
             for (int i = 0; i < Q; i++) { const float k = (float)(i + 1) / Q; nd.oL[i] = tL[i] + (nd.oL[i] - tL[i]) * k; nd.oR[i] = tR[i] + (nd.oR[i] - tR[i]) * k; }
         }
-        nd.panNow = pan;
+        nd.panNow = nd.pan; nd.panLNow = nd.panL; nd.panRNow = nd.panR;
         if (nd.ovsRamp) {   // task OVS: no step where a track's state, frozen at Stop, starts to be rendered again
             nd.ovsRamp = false; const int F = std::min(Q, 64);
             for (int i = 0; i < F; i++) { const float k = (float)i / F; nd.oL[i] *= k; nd.oR[i] *= k; }

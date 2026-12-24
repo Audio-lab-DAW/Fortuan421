@@ -408,7 +408,8 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
 - `cmds/track_menu.cpp` fills the menus: `ArrangeScreen::trackMenu(track, at, beat, single)` for the header, an empty part of
   the row, a group and a return, `emptyMenu` under the tracks. Entries and order are the web app's (commit 8264f85b); the
   native entries Automation lanes, Takes and Show the chord lane are added near the end. The Mixer can call `trackMenu` too.
-- Cmd/Ctrl-click on a header adds a track to `trackSel`, Shift-click selects up to there; the menu, Mute and Solo then work on all.
+- Cmd/Ctrl-click on a header adds a track to `trackSel`, Shift-click selects up to there; the menu, Mute, Solo, the volume and the pan
+  then work on all (below).
 - `song/track_ops.cpp` holds the edits (duplicate with own ids and automation, groups, returns, freeze, bounce).
 - Freeze records the track through 421Thalamus' `bounce`. The recording replaces the clips; the live track is kept in `frz`
   (as in web projects) and comes back with Unfreeze. "Without effects" records before the effects, which stay live.
@@ -460,6 +461,22 @@ The window behind the Controls button over the track headers (`arrange/hdr_windo
 - `AppCore::filesDropped`: sound files over the Master row, the Map or the open Mixer (`ArrangeScreen::takesReference`) become
   reference songs (`addRefFiles` in `rest/listen.cpp`, read beside the frames); under the last track they make a new audio track at the beat
   under the pointer; on an audio track they become clips. Tests: `tests/headers_test.cpp`.
+
+## Many tracks at once (Ilja, 24 Dec 2026)
+
+`arrange/many_tracks.cpp`, used by the headers and by the Mixer's channels. Every move is one undo step, from the press to the release.
+
+- **Mute, Solo, record held and moved on** over other tracks: they get the state the first one got. `ArrangeScreen::swipeStart` at the
+  press, `swipeOver(the tracks passed by now)` at every move, `swipeEnd` at the release. The state from before is kept, so a track that is
+  left again is as it was. A track counts from the edge of its button on (`ArrHeaders::swipeAt`, `MixerPanel::passed`), so a hand that
+  shakes takes no other track along. At the list's top or bottom edge it runs along. Only the levels go to the engine, as for one click.
+- **Alt-click on Solo**: only this track is soloed (all the selected ones, when it is one of them); again: the solos from before
+  (`soloOnly`; command `track.soloOnly`). From one Alt-click to the next the first solos stay the ones to go back to.
+- **Volume and pan of several selected tracks**: a volume moves the others by the same dB, a pan by the same way, each as far as it can go
+  (`withStart`, `withMove`, `withEnd` around `touchParam`). A double-click on a pan centres all of them. Cmd / Ctrl held at the press: only
+  the one in the hand. A volume or pan lane of one that goes along is turned off, as for the one in the hand; while that one is written as
+  automation the others stay where they are, because one knob at a time can be written. The Mixer has the same for its pans and sends
+  (`MixerPanel::linkStart`, `linkMove`); a send that a selected channel did not have yet is made.
 
 ## Solo lamp and too-loud marks
 

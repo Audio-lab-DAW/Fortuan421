@@ -190,7 +190,7 @@ std::string ArrHeaders::hintAt(SkPoint p) const {
     if (in(laneButton(t, lane, 1).makeOutset(2, 2))) return "Remove or archive this automation";
     return "Automation lane · Right-click: menu";
   }
-  static const char* const kWhat[] = {"Mute", "Solo", "Record arm · Armed tracks record what comes in or what you play", "Devices · Show this track's instrument and effects",
+  static const char* const kWhat[] = {"Mute · Drag over other tracks: switch them too", "Solo · Drag over other tracks: switch them too · Alt: only this track, and back", "Record arm · Armed tracks record what comes in or what you play · Drag over other tracks: switch them too", "Devices · Show this track's instrument and effects",
                                       "Read · Its automation plays, or is ignored", "Write · Record the moves of this track's controls",
                                       "Lanes · Open or close its automation lanes · Right-click: menu", "Monitor · Hear the input"};
   if (const int v = versionAt(t, p); v >= 0) {
@@ -200,8 +200,11 @@ std::string ArrHeaders::hintAt(SkPoint p) const {
   }
   if (const int b = buttonAt(t, p); b >= 0) return kWhat[b];
   if (S->tracks[t].group && in(foldRect(t).makeOutset(3, 3))) return "Fold or unfold the group";
-  if (in(volRect(t))) return "Volume · Drag sideways · Shift: fine · Double-click: 0 dB";
-  if (in(panRect(t))) return "Pan · Drag · Double-click: centre";
+  const std::string of = fS->severalTracks(t).empty() ? "" : " of the " + std::to_string(fS->severalTracks(t).size()) + " selected tracks · Mod: only this one";
+  if (in(volRect(t))) return "Volume" + of + " · Drag sideways · Shift: fine · Double-click: 0 dB";
+  if (in(panRect(t)))
+    return "Pan" + of + (S->tracks[t].split ? " · Drag [ or ]: the left or the right channel · Between them, or Alt: both · Shift: fine · Double-click: back · Right-click: menu"
+                                            : " · Drag · Double-click: centre · Right-click: split stereo pan");
   if (fS->hdrGrid(t)) {
     static const std::pair<int, const char*> kGrid[] = {{HpFreeze, "Freeze"}, {HpByp, "Effects on or off"}, {HpOut, "Output"}, {HpSends, "Sends"},
                                                         {HpColor, "Track colour"}, {HpPhase, "Turn the phase around"}, {HpMono, "Mono"}};
@@ -296,12 +299,18 @@ std::string PrCanvas::hintAt(SkPoint p) const {
 // ---- the Mixer
 
 std::string MixerStrip::hintAt(SkPoint p) const {
+  const size_t n = fTrack < 0 ? 0 : fP->linkedTo(fTrack).size();
+  const std::string of = n ? " of the " + std::to_string(n + 1) + " selected channels · Mod: only this one" : "";
   switch (hit(p).part) {
-    case Fader: if (fP->opts.meters) return "Volume · Drag up or down · Shift: fine · Double-click: 0 dB";
+    case Fader: if (fP->opts.meters) return "Volume" + of + " · Drag up or down · Shift: fine · Double-click: 0 dB";
       if (slim()) return "Volume · Click: show this channel · Drag up or down · Shift: fine · Right-click: menu";
-      return "Volume · Drag up or down · Shift: fine · Double-click: 0 dB · Right-click: menu";
-    case Pan: return "Pan · Drag · Shift: fine · Double-click: centre";
-    case Send: return "Send · Drag sideways · Right-click: before or after the fader, remove";
+      return "Volume" + of + " · Drag up or down · Shift: fine · Double-click: 0 dB · Right-click: menu";
+    case Mute: return "Mute · Drag over other channels: switch them too";
+    case Solo: return "Solo · Drag over other channels: switch them too · Alt: only this one, and back";
+    case Pan:
+      return "Pan" + of + (trk() && trk()->split ? " · Drag [ or ]: the left or the right channel · Between them, or Alt: both · Shift: fine · Double-click: back · Right-click: menu"
+                                                 : " · Drag · Shift: fine · Double-click: centre · Right-click: split stereo pan");
+    case Send: return "Send" + of + " · Drag sideways · Right-click: before or after the fader, remove";
     case Grip: return "Strip width · Drag · Double-click: normal";
     case FxSlot: return "Effect · Double-click: open it · Drag: move it · Alt: copy it · Click the dot: on or off · Right-click: menu";
     case Out: return "Output · Click: where the sound goes · Drag: a cable to a group or return · Alt: a send";

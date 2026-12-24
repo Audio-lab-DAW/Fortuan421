@@ -7,6 +7,7 @@
 #include <string>
 #include <utility>
 
+#include "arrange/split_pan.h"
 #include "core/ui/materials.h"
 #include "value.h"
 
@@ -28,6 +29,7 @@ class TrackStrip : public ui::View {
   std::function<void(char act)> onAB;                                    // 'a' / 'b' = switch, 'c' = copy to the other
   std::function<bool()> armed;  // the record button is lit
   std::function<std::pair<double, double>(double vol, double pan)> autoNow;  // where the track's volume and pan stand at the playhead: its lanes' values, or the two given
+  ui::ArrangeScreen* screen = nullptr;  // where a split pan is moved, and the pan's right-click menu
   void follow();                // automation moved them: show it (paints only when a number or the fader changes)
   std::function<void()> onFxOn;                                          // all the track's devices on / off
 
@@ -42,6 +44,7 @@ class TrackStrip : public ui::View {
   enum Part { None = -1, Name, Gain, Fader, Pan, Width, Readout, Mute, Solo, Rec, Phase, Mono, BassMono, FxOn, A, B, AtoB, kParts };
   SkRect rect(Part p) const;
   Part partAt(SkPoint p) const;
+  SkRect splitBox() const { const SkRect r = rect(Pan); return SkRect::MakeLTRB(r.left() + 30, r.top(), r.right(), r.bottom()); }
   // shown values
   double vol() const { return fLiveVol >= 0 ? fLiveVol : fNowVol; }
   bool muted() const { return fMute; }
@@ -64,6 +67,9 @@ class TrackStrip : public ui::View {
   void bassMenu();
   void setBass(bool on, double hz);
   Part fDrag = None;
+  bool fSplit = false;            // split stereo pan: two places in the box
+  ui::SplitPan fSplitHand;
+  ui::SplitPan::Sides fSides;     // as painted last
   int fHot = -1;
   SkPoint fDown{0, 0};
   double fStart = 0;

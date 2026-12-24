@@ -232,6 +232,8 @@ bit darker." This is the look of the Mixer's channels now; the Level meters view
   the arrangement's track selection (`selTrack`, `trackSel`), both ways. Ctrl or Cmd does not add in the Mixer.
 - **Linked faders**: with two or more channels selected, dragging one fader (or its wheel or double-click) moves the others by the
   same dB, in one undo step (`MixerPanel::linkStart`, `linkMove`). The pill's left side then says "N linked".
+  Pans and sends of the selected channels go along too, by the same way. Mute, Solo and record held and moved on over other channels
+  switch them as well, and Alt-click on Solo leaves only that channel soloed: arrangement.md, "Many tracks at once".
 - **Groups** are thin outlines in the group's colour with the name set into the line (`StripsArea::paint`, `groupBox`); members
   stand without a gap, a hairline between them (`setGaps`). The Master has its own outline (`paintMasterBox`).
 - **Master**: the loudness as a big number with its bar, the highest peak, then (as the ⚙ menu has them on) the headroom guard's
@@ -747,3 +749,24 @@ a channel whose words or bar change is drawn again.
 A row with a number and a thin bar is a general part of the menus now (`MenuItem::value`, `bar`, `barCol`).
 
 Checks: `mixer_test --only impact` (made-up times), `mixer_test --only impactEngine` (421Thalamus).
+
+## Split stereo pan (24 Dec 2026)
+
+Right-click a pan (track header, Mixer, Focus panel, the strip beside the devices) and choose **Split stereo pan**: the left and
+the right channel of the track each have a place of their own, as in Live and Logic. Several selected tracks go together. Also
+Edit commands "Split stereo pan on or off" (`track.splitPan`) and Track > Split Stereo Pan.
+
+- The box shows `[` for the left channel, `]` for the right one, a band between; orange while they have changed places. Drag a
+  bracket: that channel. Drag the band, or Alt anywhere: both, which is the track's `pan` (so its lanes, the controllers and the
+  Stage's "Fader moves it" work as before). Shift: fine. Double-click a bracket or the band: back. A split pan is a slider also
+  where the pan is set to a dial.
+- The menu also has Swap left and right, Both to one place, Reset pan and the automation lanes (both, left, right).
+- Switching it on or off never jumps: `Song::splitTurned` puts the two sides where the pan had them (0.4 to the right is left at
+  -0.2 and right at 1, exactly the engine's old law) and the pan to 0; off, the pan stands in their middle. A pan with a lane, an
+  envelope or a modulator stays as it is and moves the two over the whole width.
+- In the song: `split: {on, l, r}` beside `pan` (-1..1). In the engine's scene: `panl`, `panr` (`dsp/al_mix.h` splitGains,
+  `BusNode::panL/panR`); a track without them takes the old path, sample for sample. Knob ids `t:<track>:panl` and `:panr`, only
+  while the split is on; a lane rests when it is off.
+- A mono sound sits in the middle of the two. A sound in the Stage's room uses the middle too.
+- Code: `song/split_pan.cpp` (the song), `arrange/split_pan.{h,cpp}` (the box, the hand, the menu; one for all four places).
+  Test: `fortuan_native_split_pan_test`, with `--engine` for the sound.

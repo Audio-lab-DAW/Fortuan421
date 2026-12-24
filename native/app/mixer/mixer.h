@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "mixer/impact.h"
+#include "arrange/split_pan.h"
 #include "include/core/SkPicture.h"
 #include "core/ui/materials.h"
 #include "core/ui/widgets.h"
@@ -365,8 +366,11 @@ class MixerStrip : public View {
   // drags
   Part fDrag = None;
   int fDragIndex = -1;
+  SplitPan fSplit;  // a split pan in the hand (arrange/split_pan.h)
   float fGrab = 0, fStartV = 0;
   double fLiveGain = -1, fLivePan = -9, fLiveSend = -1;
+  std::string fSendOf;  // the return fLiveSend goes to while the send of another selected channel is in the hand
+  double sendShown(int index, const std::string& ret) const;
   bool fTouching = false;
   // Touch / Latch (stage 7b): while the transport records automation, or the lane has automation, a fader or pan
   // move goes through ArrangeScreen::touchParam (it writes the lane, or turns it off, and the value); true = it did
@@ -478,11 +482,12 @@ class MixerPanel : public View {
   void selectOnly(int track);
   void selectToggle(int track);
   void selectNone();
-  // Two or more selected channels move their faders together, by the same share (the same dB)
+  // Two or more selected channels move their faders together, by the same share (the same dB), their pans and sends by the same way
   std::vector<int> linkedTo(int track) const;         // the other selected channels when `track` is one of several
-  void linkStart(int track);                           // a fader of a selected channel is held
-  void linkMove(int track, double to, bool commit);  // the held fader stands at `to` now
+  void linkStart(int track, const std::string& key = "vol");  // "vol", "pan" or a return's id (the send to it): held on this channel, -1 = nothing goes along
+  void linkMove(int track, double to, bool commit, bool all = false);  // the held one stands at `to` now; all = the others go there too
   int linked() const;                                  // how many channels move together now (0 = none)
+  std::vector<int> passed(int track, int part, float x) const;  // Mute, Solo or record held on `track`, the pointer at x of the window
   // The two mixes are in the song (S.mxab {cur, other, names}): the one that is on is the song's own mixer, the other one
   // is kept beside it, so a saved song opens with both. A switch is one undo step. (mixer/compare.cpp)
   int mixAB() const;       // 0 = A, 1 = B
@@ -727,9 +732,12 @@ class MixerPanel : public View {
   std::vector<float> fSizeW;
   void setWidths(int first, const std::vector<float>& w);
   Button *fVolBtn = nullptr, *fPicBtn = nullptr, *fLinkBtn = nullptr, *fMixBtn[2] = {nullptr, nullptr};
-  std::vector<std::pair<int, double>> fLink;  // the linked channels and their volume when the held fader was taken
-  int fLinkOf = -1;                           // the channel whose fader is held, and its volume then
+  std::vector<std::pair<int, double>> fLink;  // the linked channels and their value when the held one was taken
+  int fLinkOf = -1;                           // the channel that is held, and its value then
   double fLinkFrom = 1;
+  std::string fLinkKey;
+  bool fLinkWait = false, fLinkLanes = false;  // the held one writes automation; the others' automation is off
+  size_t fLinkSteps = 0;
   void setGaps();                             // the room between the channels, as the view draws its groups
   View* fVol = nullptr;
   View* fSettings = nullptr;    // the ⚙ menu, see settingsOpen()

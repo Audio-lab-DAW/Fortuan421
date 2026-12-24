@@ -608,7 +608,12 @@ void MixerStrip::knobSpots(std::vector<KnobSpot>& out) const {
     for (size_t k = 0; k < fOpenFx[i].dials.size(); ++k) if (openShows(fOpenFx[i].dials[k])) out.push_back({fOpenFx[i].pids[k], fOpenFx[i].dials[k]});
 }
 
+double MixerStrip::sendShown(int i, const std::string& ret) const {
+  return fLiveSend >= 0 && ((fDrag == Send && fDragIndex == i) || fSendOf == ret) ? fLiveSend : sendLevel(*trk(), ret);
+}
+
 int MixerStrip::panKind() const {
+  if (trk() && trk()->split) return 1;  // two places need a slider
   const int k = fP->opts.panKind;
   return k == 0 ? (fW < 80 ? 2 : 1) : k;  // automatic: a slider, a half dial on a thin channel
 }
@@ -623,6 +628,12 @@ void MixerStrip::paintPan(SkCanvas* c, const Ctx& x) {
   const SkColor mark = std::fabs(fBal) < 0.05f ? th.ok : th.warn;
   const int kind = panKind();
   float textX = fPan.left() + 4;
+  if (t && t->split) {
+    SplitPan::Sides s = fP->screen() ? fP->screen()->sidesNow(*t) : SplitPan::Sides{t->panL, t->panR};
+    if (fLivePan > -2) s = {song::panSide(t->panL, fLivePan), song::panSide(t->panR, fLivePan)};
+    SplitPan::draw(c, x, fPan, s, fSplit.held(fTrack));
+    return;
+  }
   if (kind == 1) {
     const float half = fPan.width() / 2 - 4, cx = std::round(fPan.centerX() + (float)pan * half);
     // a plain line: a mark on it. A screen: a short mark at its foot, so the stereo picture behind it stays readable
@@ -708,11 +719,12 @@ void MixerStrip::setPan(double p, bool commit) {
   if (!S || master()) return;
   p = std::clamp(p, -1.0, 1.0);
   if (std::fabs(p) < 0.01) p = 0;
+  const auto mid = [&] { const song::Track& t = *trk(); return t.split ? song::panSide((t.panL + t.panR) / 2, p) : p; };  // where the sound sits then
   fP->live(trk()->id, "pan", p);
   if (touch("pan", (p + 1) / 2, commit)) { fLivePan = commit ? -9 : p; invalidate(); return; }
   fP->alongBegin(fTrack);
-  if (commit) { fLivePan = -9; S->label("Pan " + trk()->name); S->setTrackNum(fTrack, "pan", p); fP->along(fTrack, -9, p, 2); fP->commit(false); }
-  else { fLivePan = p; fP->along(fTrack, -9, p, 0); }
+  if (commit) { fLivePan = -9; S->label("Pan " + trk()->name); S->setTrackNum(fTrack, "pan", p); fP->along(fTrack, -9, mid(), 2); fP->commit(false); }
+  else { fLivePan = p; fP->along(fTrack, -9, mid(), 0); }
   invalidate();
 }
 
@@ -1139,6 +1151,7 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
     }
     if (e.button == 1) {  // right-click
       if (h.part == FxSlot) fxMenu(h.index, at);
+      else if (h.part == Pan && !master() && fP->screen()) fP->screen()->panMenu(fTrack, at);
       else if (h.part == FxAdd && hiddenFxMenu(at)) {}
       else if (h.part == FxAdd) {
         if (fxClipboard().isObj()) {
@@ -1191,12 +1204,19 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
       case Fold: fP->foldLater(fTrack); return true;
       case Note: fP->editNote(fTrack); return true;
       case Scale: fP->openLater(fTrack, MixerPanel::kSecLevel); return true;
-      case Arm: fP->screen()->toggleArm(fTrack); return true;
-      case Mute: case Solo:
-        fP->screen()->toggleTrack(fTrack, h.part == Mute ? "mute" : "solo");
-        fP->valuesChanged();
-        fP->noteStep();
+      case Arm: case Mute: case Solo: {  // held and moved on, the other channels follow (arrange/many_tracks.cpp)
+        using Flag = ArrangeScreen::Flag;
+        ArrangeScreen* A = fP->screen();
+        const Flag what = h.part == Mute ? Flag::Mute : h.part == Solo ? Flag::Solo : Flag::Arm;
+        const bool on = !A->flagOf(what, fTrack);
+        fDrag = h.part;
+        if (what == Flag::Arm) A->selectTrack(fTrack);
+        if (what == Flag::Solo && (e.mods & kAlt)) {  // Alt: only this one (or the selected ones, when it is one of them)
+          const std::vector<int> several = A->severalTracks(fTrack), ts = several.empty() ? std::vector<int>{fTrack} : several;
+          if (A->soloOnly(ts, true)) A->swipeStart(what, ts, true);
+        } else A->swipeStart(what, {fTrack}, on);
         return true;
+      }
       case FxSlot: {
         SkRect r = fxRect(h.index);
         if (p.x() < r.left() + 10) {  // the power dot
@@ -1235,6 +1255,7 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
         fDrag = Send;
         fDragIndex = h.index;
         fStartV = (float)sendLevel(*trk(), S->tracks[returnsFor(S, fTrack)[h.index]].id);
+        fP->linkStart(e.mods & kPrimary ? -1 : fTrack, S->tracks[returnsFor(S, fTrack)[h.index]].id);
         break;
       }
       case Name: case Pic: case None: {  // the channel itself: select it, double-click = its devices, drag = scroll the row
@@ -1266,7 +1287,7 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
       fDrag = Grip; fGrab = p.x(); fStartV = fW; return true;
     }
     if (h.part == Fader) {
-      fP->linkStart(fTrack);  // the other selected channels move with it, by the same dB
+      fP->linkStart(e.mods & kPrimary ? -1 : fTrack);  // the other selected channels move with it, by the same dB (Cmd: only this one)
       fSoft = false;
       if (slim() && std::fabs(p.y() - capRect().centerY()) > 8) {  // a slim channel, not on the cap: a click selects it, a drag moves the cap from where it is
         fSoft = true;
@@ -1286,8 +1307,17 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
       fGrab = p.y(); fStartV = pos;
       return true;
     }
+    if (h.part == Pan && trk()->split && fP->screen()) {
+      MixerPanel* P = fP;
+      P->holdStrips = true;  // a double-click changes the song: keep this strip alive
+      fSplit.down(P->screen(), fTrack, fPan, p, e);
+      P->holdStrips = false;
+      invalidate();
+      return true;
+    }
     if (h.part == Pan) {
-      if (e.clicks >= 2) { setPan(0, true); return true; }
+      fP->linkStart(e.mods & kPrimary ? -1 : fTrack, "pan");
+      if (e.clicks >= 2) { setPan(0, true); fP->linkMove(fTrack, 0, true, true); return true; }  // all of them to the centre
       fDrag = Pan; fGrab = panKind() == 3 ? p.y() : p.x(); fStartV = (float)trk()->pan;
       return true;
     }
@@ -1304,6 +1334,15 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
       if (std::exchange(fWasOnly, false) && !fCabling) fP->selectNone();
       else if (!fCabling && fDownPart == Pic && !master() && e.button == 0) fP->openLater(fTrack, MixerPanel::kSecPic);  // a click on the picture opens it
     }
+    return true;
+  }
+  if (fSplit.held() && e.kind != PointerEvent::Down) {  // a split pan in the hand
+    MixerPanel* P = fP;
+    P->holdStrips = true;
+    fSplit.drag(e, p);
+    P->holdStrips = false;
+    invalidate();
+    if (e.kind == PointerEvent::Up) P->valuesChanged();
     return true;
   }
   if (e.kind == PointerEvent::Move && fDrag != None) {
@@ -1324,9 +1363,11 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
       case Pan: {  // a full dial turns up and down
         const float by = panKind() == 3 ? (fGrab - p.y()) / 60 : (p.x() - fGrab) / std::max(1.f, fPan.width() / 2);
         setPan(fStartV + by * (fine ? 0.1f : 1.f), false);
+        fP->linkMove(fTrack, fLivePan, false);
         break;
       }
       case More: dialMove(e, p); break;
+      case Arm: case Mute: case Solo: fP->screen()->swipeOver(fP->passed(fTrack, fDrag, winRect().left() + p.x())); break;
       case Send: {
         std::vector<int> rets = returnsFor(S, fTrack);
         if (fDragIndex < (int)rets.size()) {
@@ -1343,6 +1384,7 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
           fP->holdStrips = false;
           fTouching = true;
           if (t == ArrangeScreen::Touched::Free) fP->live(rid, "send", fLiveSend, trk()->id);
+          fP->linkMove(fTrack, fLiveSend, false);
           invalidate();
         }
         break;
@@ -1367,6 +1409,13 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
     fDrag = None;
     if (d == Throw) { invalidate(fThrowR); fP->screen()->throwUp(); return true; }
     if (d == More) { dialUp(); invalidate(); return true; }
+    if (d == Arm || d == Mute || d == Solo) {
+      MixerPanel* P = fP;
+      P->screen()->swipeOver(P->passed(fTrack, d, winRect().left() + p.x()));
+      P->screen()->swipeEnd();
+      if (d != Arm) P->noteStep();
+      return true;
+    }
     if (d == Send && std::exchange(fSendName, false)) { invalidate(); fP->openLater(fTrack, MixerPanel::kSecSends); return true; }  // it stayed a click on the name
     if (d == FxSlot) {
       if (fCabling) { SkRect w = winRect(); fCabling = false; fP->fxDragEnd(fTrack, fDragIndex, {w.left() + p.x(), w.top() + p.y()}, (e.mods & (kAlt | kShift)) != 0); }
@@ -1383,7 +1432,7 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
       if (e.mods & kShift) fP->selectToggle(fTrack);
       else fP->selectOnly(fTrack);
     } else if (d == Fader && fLiveGain >= 0) { const double g = fLiveGain; setGain(g, true); fP->linkMove(fTrack, g, true); }
-    else if (d == Pan && fLivePan > -2) setPan(fLivePan, true);
+    else if (d == Pan && fLivePan > -2) { const double v = fLivePan; setPan(v, true); fP->linkMove(fTrack, v, true); }
     else if (d == Send && fSendDial && !fTouching) fLiveSend = -1;  // a dial that was pressed and not turned
     else if (d == Send && fLiveSend >= 0) {
       std::vector<int> rets = returnsFor(S, fTrack);
@@ -1392,12 +1441,13 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
       fP->holdStrips = true;
       const auto t = fP->screen()->touchKnob("t:" + trk()->id + ":sd-" + rid, fLiveSend, 2);
       fP->holdStrips = false;
-      if (t == ArrangeScreen::Touched::Written) { fLiveSend = -1; fP->valuesChanged(); invalidate(); return true; }
+      const double v = std::exchange(fLiveSend, -1);
+      if (t == ArrangeScreen::Touched::Written) { fP->linkMove(fTrack, v, true); fP->valuesChanged(); invalidate(); return true; }
       bool had = sendLevel(*trk(), rid) > 0;
-      S->setSend(fTrack, rid, fLiveSend);
+      S->setSend(fTrack, rid, v);
       if (!had && fP->opts.sendPre) { S->amendNext(); S->setSendPre(fTrack, rid, true); }
-      fLiveSend = -1;
       fP->commit(!had);  // a send that did not exist yet needs the scene again
+      fP->linkMove(fTrack, v, true);
     } else if (d == Grip && fLiveW > 0) {
       float w = fLiveW;
       fLiveW = 0;
@@ -1438,9 +1488,10 @@ void MixerStrip::wheel(Hit h, float by) {
   fWheelT = now();
   fWheelV = v;
   if (h.part == Fader) { fP->linkStart(fTrack); setGain(faderGain((float)v), true); fP->linkMove(fTrack, faderGain((float)v), true); }
-  else if (h.part == Pan) setPan(v * 2 - 1, true);
+  else if (h.part == Pan) { fP->linkStart(fTrack, "pan"); setPan(v * 2 - 1, true); fP->linkMove(fTrack, v * 2 - 1, true); }
   else {
     using T = ArrangeScreen::Touched;
+    fP->linkStart(fTrack, rid);
     fP->holdStrips = true;
     const T t = fP->screen()->touchKnob(pid, v, 0);
     if (t != T::Free) fP->screen()->touchKnob(pid, v, 2);
@@ -1452,6 +1503,7 @@ void MixerStrip::wheel(Hit h, float by) {
       S->setSend(fTrack, rid, v);
       fP->commit(!had);
     }
+    fP->linkMove(fTrack, v, true);
   }
   invalidate();
 }
@@ -1819,39 +1871,100 @@ std::vector<int> MixerPanel::linkedTo(int track) const {
   return v;
 }
 
-// ---- linked faders: two or more selected channels move together, each by the same dB as the one in the hand
-void MixerPanel::linkStart(int track) {
+// ---- linked channels: two or more selected ones move together. A fader takes the others along by the same dB, a pan and a
+// send by the same way (key: "vol", "pan", or the return a send goes to)
+void MixerPanel::linkStart(int track, const std::string& key) {
   fLink.clear();
   fLinkOf = track;
+  fLinkKey = key;
+  fLinkWait = fLinkLanes = false;
   song::Song* S = song();
   if (!S || track < 0 || track >= (int)fStrips.size()) return;
-  fLinkFrom = fStrips[track]->gain();
-  for (int i : linkedTo(track)) if (i < (int)fStrips.size()) fLink.push_back({i, S->tracks[i].vol});
+  fLinkSteps = S->history().undoSteps().size();
+  auto value = [&](int i) { const song::Track& t = S->tracks[(size_t)i]; return key == "vol" ? t.vol : key == "pan" ? t.pan : sendLevel(t, key); };
+  fLinkFrom = key == "vol" ? fStrips[(size_t)track]->gain() : value(track);
+  for (int i : linkedTo(track)) {
+    if (i >= (int)fStrips.size()) continue;
+    if (key != "vol" && key != "pan") {  // not every channel can send there (a return into itself)
+      const std::vector<int> r = returnsFor(S, i);
+      if (std::none_of(r.begin(), r.end(), [&](int k) { return S->tracks[(size_t)k].id == key; })) continue;
+    }
+    fLink.push_back({i, value(i)});
+  }
 }
 
-void MixerPanel::linkMove(int track, double to, bool done) {
+void MixerPanel::linkMove(int track, double to, bool done, bool all) {
   song::Song* S = song();
-  if (!S || fLink.empty() || track != fLinkOf) return;
-  const double k = std::max(to, 0.001) / std::max(fLinkFrom, 0.001);  // -60 dB stands for silence, so a fader can come back from it
-  // the held fader's own change is the undo step the others join, unless a lane wrote it (then they make one of their own)
-  bool join = done && track < (int)S->tracks.size() && !fS->knobOwned("t:" + S->tracks[track].id + ":vol");
-  for (auto& [i, g0] : fLink) {
-    if (i >= (int)S->tracks.size() || i >= (int)fStrips.size()) continue;
-    double g = std::clamp(std::max(g0, 0.001) * k, 0.0, 2.0);
-    if (g < 0.0011) g = 0;
-    MixerStrip* s = fStrips[i];
-    const song::Track& t = S->tracks[i];
-    if (audible(i)) live(t.id, "vol", g * S->vcaGain(t));
-    alongBegin(i);
-    if (!done) { s->fLiveGain = g; s->invalidate(); along(i, g, -9, 0); continue; }
-    s->fLiveGain = -1;
-    if (join) S->amendNext();
-    else S->label("Volume of the linked channels");
-    S->setTrackNum(i, "vol", g);
-    along(i, g, -9, 2);
-    join = true;
+  if (!S || fLink.empty() || track != fLinkOf || track >= (int)S->tracks.size()) return;
+  const bool vol = fLinkKey == "vol", pan = fLinkKey == "pan";
+  auto pid = [&](int i) { return "t:" + S->tracks[(size_t)i].id + ":" + (vol || pan ? fLinkKey : "sd-" + fLinkKey); };
+  fLinkWait |= fS->writing(pid(track));  // the held one is written as automation, one knob at a time: the others stay where they are
+  if (!fLinkWait && !std::exchange(fLinkLanes, true)) {  // as for the held one: their automation goes off
+    bool off = false;
+    for (const auto& [i, was] : fLink)
+      if (i < (int)S->tracks.size() && fS->laneRuns(pid(i))) off |= S->setLaneOff(i, "p:" + pid(i), true);
+    if (off) {
+      const bool held = std::exchange(holdStrips, true);  // the strip in the hand stays alive
+      fS->edited(false);
+      fS->autoChanged();
+      holdStrips = held;
+    }
   }
-  if (done) { fLink.clear(); fLinkOf = -1; commit(false); }
+  // the held one's own change is the undo step the others join, unless a lane wrote it (then they make one of their own)
+  bool join = done && !fS->knobOwned(pid(track)), reload = false;
+  for (const auto& [i, was] : fLink) {
+    if (i >= (int)S->tracks.size() || i >= (int)fStrips.size()) continue;
+    MixerStrip* s = fStrips[(size_t)i];
+    const song::Track& t = S->tracks[(size_t)i];
+    const double v = fLinkWait ? was : all ? to : vol ? ArrangeScreen::moveWith(true, was, fLinkFrom, to) : std::clamp(was + to - fLinkFrom, pan ? -1.0 : 0.0, 1.0);
+    const double mid = t.split ? song::panSide((t.panL + t.panR) / 2, v) : v;  // where the sound sits then
+    if (vol) { if (audible(i)) live(t.id, "vol", v * S->vcaGain(t)); }
+    else if (pan) live(t.id, "pan", v);
+    else live(fLinkKey, "send", v, t.id);
+    double& shown = vol ? s->fLiveGain : pan ? s->fLivePan : s->fLiveSend;
+    s->fSendOf = vol || pan || done ? "" : fLinkKey;
+    shown = done ? (pan ? -9 : -1) : v;
+    if (vol || pan) alongBegin(i);
+    if (!done || fLinkWait) {
+      if (vol || pan) along(i, vol ? v : -9, pan ? mid : -9, 0);
+      if (done) alongEnd(i);
+      s->invalidate();
+      continue;
+    }
+    if (!vol && !pan && was <= 0 && v <= 0) continue;  // no send there, and none comes
+    if (join) S->amendNext();
+    else S->label(vol ? "Volume of the linked channels" : pan ? "Pan of the linked channels" : "Send of the linked channels");
+    join = true;
+    if (vol || pan) {
+      S->setTrackNum(i, fLinkKey.c_str(), v);
+      along(i, vol ? v : -9, pan ? mid : -9, 2);
+      continue;
+    }
+    if (was <= 0 && v > 0) reload = true;  // a send that did not exist yet needs the scene again
+    S->setSend(i, fLinkKey, v);
+    if (was <= 0 && opts.sendPre) { S->amendNext(); S->setSendPre(i, fLinkKey, true); }
+  }
+  if (!done) return;
+  if (!fLinkWait) S->squashSince(fLinkSteps, vol ? "Volume of the linked channels" : pan ? "Pan of the linked channels" : "Send of the linked channels");
+  fLink.clear();
+  fLinkOf = -1;
+  commit(reload);
+}
+
+// the channels whose button (Mute, Solo, record) the pointer has reached, counted from the one it was pressed on
+std::vector<int> MixerPanel::passed(int track, int part, float x) const {
+  std::vector<int> v;
+  if (track < 0 || track >= (int)fStrips.size()) return v;
+  const SkRect a = fArea->winRect(), from = fStrips[(size_t)track]->winRect();
+  x = std::clamp(x, a.left(), a.right());
+  for (int i = 0; i < (int)fStrips.size(); ++i) {
+    const MixerStrip* s = fStrips[(size_t)i];
+    if (i == track || s->hidden()) continue;
+    const SkRect w = s->winRect(), r = part == MixerStrip::Mute ? s->fMute : part == MixerStrip::Solo ? s->fSolo : s->fArm;
+    const float l = r.isEmpty() ? w.centerX() : w.left() + r.left(), e = r.isEmpty() ? w.centerX() : w.left() + r.right();
+    if (w.left() > from.left() ? x >= l : x <= e) v.push_back(s->track());
+  }
+  return v;
 }
 
 SkRect MixerPanel::stripRect(int track) const {
