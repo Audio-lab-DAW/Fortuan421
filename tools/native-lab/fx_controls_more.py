@@ -23,6 +23,7 @@ Found by comparing, for every effect, the settings its engine reads with what ca
   start           the preset a new effect starts with. The app gave it the dials' middle values and every choice's first
                   entry, so about 40 of 66 started otherwise than designed (a new Transient Shaper or Pitch & Formant did
                   nothing). MIDI Toolkit keeps its neutral start: C minor would be wrong in most songs
+  (descriptions)  without what they said about the old web engine and the desktop app: there is one app now
   clip            fifteen presets whose settings were lost when the old app's Clipper was rebuilt (2 Dec 2026): all of
                   them stood at Drive 1 dB, Ceiling -0.3 dB, Shape 40 %, so nine of them sounded the same
 
@@ -32,7 +33,7 @@ Found by comparing, for every effect, the settings its engine reads with what ca
 catalog.json is one line, so two branches that change it always conflict: take the other side's file, then run this
 again (and fx_presets_more.py). It never changes or removes a control or a preset that is there (but for the lost
 Clipper values, and only while they are the lost ones), and it keeps every other byte of the file."""
-import json, os, sys
+import json, os, re, sys
 
 PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'native', 'app', 'devices', 'catalog.json')
 
@@ -241,12 +242,23 @@ START = dict(q.split('=') for q in '''
     kstone=vocal cortex=default snps=default sing=default'''.split())
 
 
+def plain(text):
+    """a device's description without where it plays"""
+    text = re.sub(r' Plays in (the web engine and in )?421Thalamus\b[^.;]*(; the web engine lets the sound through)?\.', '', text)
+    text = re.sub(r', played by 421Thalamus, the native engine( \(silent in the web engine\))?$', '', text)
+    return text.replace('AI voice (desktop app): ', 'AI voice: ')
+
+
 def main():
     check = '--check' in sys.argv
     text = open(PATH, encoding='utf-8').read()
     cat = json.loads(text)
     assert json.dumps(cat, separators=(',', ':'), ensure_ascii=False) == text, 'catalog.json is not in its plain one-line form'
     added = 0
+    for d in cat['inst'] + cat['fx']:
+        if 'desc' in d and plain(d['desc']) != d['desc']:
+            d['desc'] = plain(d['desc'])
+            added += 1
     for d in cat['fx']:
         t = d['type']
         for c in SEL.get(t, []):
