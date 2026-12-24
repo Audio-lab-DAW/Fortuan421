@@ -77,9 +77,6 @@ foreach(f ${_themes})
   get_filename_component(_n "${f}" NAME)
   list(APPEND _embed "themes/${_n}" "${f}")
 endforeach()
-foreach(k C D)  # stage 15: the axolotl chat picture (the page's baked crops: C water line on open, D peek once it talks)
-  list(APPEND _embed "ai/axolotl-${k}.webp" "${CMAKE_CURRENT_SOURCE_DIR}/ai/axolotl/${k}.webp")
-endforeach()
 list(APPEND _embed "notes/update-notes.txt" "${CMAKE_CURRENT_SOURCE_DIR}/res/update-notes.txt")  # task NGP: What is new
 list(APPEND _embed "devices/catalog.json" "${CMAKE_CURRENT_SOURCE_DIR}/devices/catalog.json")  # stage 9 device catalog
 list(APPEND _embed "devices/inst_presets.json" "${CMAKE_CURRENT_SOURCE_DIR}/devices/inst_presets.json")  # the instruments' presets and start values
@@ -87,7 +84,7 @@ list(APPEND _embed "devices/inst_presets.json" "${CMAKE_CURRENT_SOURCE_DIR}/devi
 list(APPEND _embed "similar/prints.json" "${CMAKE_CURRENT_SOURCE_DIR}/similar/prints.json")
 # task SPN: Ilja's About picture (text painted out by tools/edits/spn; the title is drawn live)
 list(APPEND _embed "art/about.jpg" "${CMAKE_CURRENT_SOURCE_DIR}/res/about.jpg")
-# the wireframe axolotl of the splash and the Settings card (frame/axolotl.cpp; tools/native-app/axolotl/pack_axolotl.py)
+# the wireframe axolotl of the splash, the Settings card and the assistant (frame/axolotl.cpp; tools/native-app/axolotl/pack_axolotl.py)
 list(APPEND _embed "art/axolotl.mesh" "${CMAKE_CURRENT_SOURCE_DIR}/res/axolotl.mesh")
 fn_embed("${CMAKE_BINARY_DIR}/fn_resources.cpp" ${_embed})
 

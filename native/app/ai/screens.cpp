@@ -16,13 +16,16 @@
 #include "frame/frame.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkRRect.h"
-#include "include/codec/SkCodec.h"
-#include "include/codec/SkWebpDecoder.h"
-#include "include/core/SkData.h"
 #include "include/core/SkImage.h"
-#include "core/ui/resources.h"
+#include "include/core/SkColorSpace.h"
+#include "include/core/SkShader.h"
+#include "include/core/SkSurface.h"
+#include "include/effects/SkGradientShader.h"
+#include "core/ui/anim.h"
 #include "core/ui/win_tab.h"
+#include "frame/axolotl.h"
 #include "song/song.h"
+#include "yoga/Yoga.h"
 
 namespace fs = std::filesystem;
 
@@ -91,6 +94,10 @@ class Bubble : public View {
     p.setColor(fBg);
     c->drawRRect(SkRRect::MakeRectXY(bounds(), 8, 8), p);
   }
+  void covers(std::vector<SkRRect>& out) const override {
+    const float q = 8 * winScale();
+    out.push_back(SkRRect::MakeRectXY(winRect(), q, q));
+  }
   std::string describe() const override { return fText; }
 
  private:
@@ -121,37 +128,141 @@ class Bar : public View {
 // ======================================================================= Assistant
 
 namespace {
-// the axolotl picture behind the chat (decoded once; null when the build has no WebP decoder)
-sk_sp<SkImage> axolotlPicture(char k) {
-  static sk_sp<SkImage> img[2];
-  static bool tried[2] = {false, false};
-  const int i = k == 'D';
-  if (!tried[i]) {
-    tried[i] = true;
-    const std::string name = std::string("ai/axolotl-") + k + ".webp";
-    if (const res::Blob* b = res::find(name.c_str())) {
-      SkCodec::Result r;
-      if (auto codec = SkWebpDecoder::Decode(SkData::MakeWithoutCopy(b->data, b->size), &r)) img[i] = std::get<0>(codec->getImage());
+// what the turning axolotl shows between: only the bubbles and buttons in here hide it, not the space around them
+class Through : public View {
+ public:
+  void covers(std::vector<SkRRect>& out) const override {
+    for (auto& k : children()) if (!k->hidden()) k->covers(out);
+  }
+};
+class ChatList : public ScrollView {
+ public:
+  void covers(std::vector<SkRRect>& out) const override {
+    const SkRect in = winRect();
+    for (auto& k : content()->children()) {
+      const SkRect r = k->winRect();
+      if (k->hidden() || !SkRect::Intersects(r, in)) continue;
+      if (in.contains(r)) { k->covers(out); continue; }
+      SkRect part = r;  // scrolled half out: only what is still in the list
+      if (part.intersect(in)) out.push_back(SkRRect::MakeRect(part));
     }
   }
-  return img[i];
-}
+};
+
+// The wireframe axolotl turning in 3D behind the chat (Ilja, 24 Dec 2026; before that two grey pictures). While the chat
+// is empty it swims in the free space under the greeting; once the chat talks it glides down out of the way, fainter: its
+// head looks out from behind the buttons and the rest of it fades away there. Clear brings it back.
+// It turns like the card in Settings: 20 pictures a second, still when nothing may move. It is an overlay, so no text is
+// painted again for it, and its picture is kept: a frame drawn for something else (the playhead) only copies it.
+class AxoBehind : public frame::AxolotlCard {
+ public:
+  AxoBehind() {
+    tip.clear();
+    fRound = 12;  // calmer than in Settings: somebody reads here
+    YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
+    for (YGEdge e : {YGEdgeLeft, YGEdgeTop, YGEdgeRight, YGEdgeBottom}) YGNodeStyleSetPosition(node(), e, 0);
+  }
+  std::function<SkRect()> room;  // where it swims while the chat is empty, window points; its lower edge is the chat's
+
+  void aside(bool on) {
+    if (!fAside.aim(on ? 1.f : 0.f, 1.4)) return;
+    if (window() && !ui::Tween::instant) animate();
+    else { fAside.end(); invalidate(); }
+  }
+  bool isAside() const { return fAside.to > 0.5f; }
+  bool gliding() const { return fAside.pend || fAside.at(now()) != fAside.to; }
+  SkRect at() const { const Place p = place(); return boxOf(p.mid); }
+
+  bool hitSelf(SkPoint) const override { return false; }
+  void covers(std::vector<SkRRect>&) const override {}
+  bool tick(double t) override {
+    const bool on = fAside.step(t);
+    overlayMoved();
+    return on;
+  }
+  void stilled() override { AxolotlCard::stilled(); fAside.end(); }
+  std::string describe() const override { return "axolotl behind the chat"; }
+  void paint(SkCanvas*, const ui::Ctx&) override { useOverlay(); arm(); }
+  SkRect overlayArea() const override {
+    SkRect r = boxOf(place().mid);
+    if (fAside.at(now()) > 0) r.fBottom = std::min(r.bottom(), chat().bottom() + kFade);
+    if (!r.intersect(bounds())) r.setEmpty();
+    return r;
+  }
+  void paintOverlay(SkCanvas* c, const ui::Ctx&) override {
+    const Place p = place();
+    const float k = std::max(0.5f, c->getTotalMatrix().getScaleX());
+    const SkRect box = boxOf({0, 0});
+    const SkISize px{(int)std::ceil(box.width() * k), (int)std::ceil(box.height() * k)};
+    if (!fSurf || fSurf->width() != px.width() || fSurf->height() != px.height()) {
+      fImg.reset();
+      fSurf = c->makeSurface(SkImageInfo::MakeN32Premul(px, c->imageInfo().refColorSpace()));
+      if (!fSurf) return;
+      fDrawn = -1e9f;
+    }
+    if (fDrawn != turn()) {
+      fDrawn = turn();
+      fImg.reset();  // or the surface keeps the old picture and copies itself
+      SkCanvas* s = fSurf->getCanvas();
+      s->clear(SK_ColorTRANSPARENT);
+      s->save();
+      s->scale(k, k);
+      frame::AxoLook l = frame::axoWhiteGold();
+      l.fill = SkColorSetRGB(20, 23, 52);
+      l.lw = l.gw = l.sil = 0.4f; l.fine = 9; l.inner = 0.6f;  // hairlines, as Ilja wants them on the card
+      frame::drawAxolotl(s, {-box.left(), -box.top()}, kUnit, turn(), l, 10, 8);
+      s->restore();
+      fImg = fSurf->makeImageSnapshot();
+    }
+    c->save();
+    c->clipRRect(SkRRect::MakeRectXY(bounds(), 8, 8), true);
+    // on whole pixels, or its hairlines blur
+    const SkMatrix m = c->getTotalMatrix();
+    const SkRect to = boxOf(p.mid);
+    const float x = std::round(m.getTranslateX() + to.left() * k), y = std::round(m.getTranslateY() + to.top() * k);
+    c->setMatrix(SkMatrix::Translate(x, y));
+    SkPaint a;
+    a.setAlphaf(p.strength);
+    const SkSamplingOptions crisp(SkFilterMode::kNearest);
+    const float t = fAside.at(now());
+    if (t <= 0) c->drawImage(fImg, 0, 0, crisp, &a);
+    else {  // it fades away downwards behind the buttons
+      const float y0 = (chat().bottom() - 14 - to.top()) * k, y1 = (chat().bottom() + kFade - to.top()) * k;
+      const SkPoint ends[2] = {{0, y0}, {0, y1}};
+      const SkColor cols[2] = {SK_ColorBLACK, SkColorSetARGB((U8CPU)std::lround(255 * (1 - std::min(1.f, t * 2))), 0, 0, 0)};
+      a.setShader(SkShaders::Blend(SkBlendMode::kDstIn, fImg->makeShader(SkTileMode::kDecal, SkTileMode::kDecal, crisp),
+                                   SkGradientShader::MakeLinear(ends, cols, nullptr, 2, SkTileMode::kClamp)));
+      c->drawRect(SkRect::Make(fImg->bounds()), a);
+    }
+    c->restore();
+  }
+
+ private:
+  static constexpr float kUnit = 124, kFade = 64;
+  struct Place { SkPoint mid; float strength; };
+  static SkRect boxOf(SkPoint m) {
+    return SkRect::MakeLTRB(m.x() - frame::kAxoSide * kUnit - 2, m.y() - frame::kAxoUp * kUnit - 2, m.x() + frame::kAxoSide * kUnit + 2, m.y() + frame::kAxoDown * kUnit + 2);
+  }
+  SkRect chat() const {  // the free part of the list, own points
+    const SkRect r = room ? room() : winRect(), w = winRect();
+    return r.makeOffset(-w.left(), -w.top());
+  }
+  Place place() const {
+    const SkRect b = bounds();
+    const SkRect r = chat();
+    const float t = fAside.at(now());
+    const SkPoint free{b.centerX(), r.centerY() + (frame::kAxoUp - frame::kAxoDown) / 2 * kUnit};
+    const SkPoint away{b.centerX(), r.bottom() + frame::kAxoUp * kUnit - 78};
+    return {{free.x() + (away.x() - free.x()) * t, free.y() + (away.y() - free.y()) * t}, 0.92f + (0.5f - 0.92f) * t};
+  }
+  ui::Glide fAside;
+  sk_sp<SkSurface> fSurf;
+  sk_sp<SkImage> fImg;
+  float fDrawn = -1e9f;  // the angle in the kept picture
+};
 
 class AssistantView : public Panel {
  public:
-  // the page's look: C (the water line) while the chat is empty, then D (the peek) at the bottom once it talks
-  void paint(SkCanvas* c, const ui::Ctx& x) override {
-    Panel::paint(c, x);
-    sk_sp<SkImage> im = axolotlPicture(fAi.assistant.messages().empty() ? 'C' : 'D');
-    if (!im) return;
-    const SkRect r = bounds();
-    const float s = r.width() / im->width();
-    const float h = im->height() * s;
-    c->save();
-    c->clipRRect(SkRRect::MakeRectXY(r, 8, 8), true);
-    c->drawImageRect(im, SkRect::MakeXYWH(r.left(), r.bottom() - h, r.width(), h), SkSamplingOptions(SkFilterMode::kLinear, SkMipmapMode::kLinear));
-    c->restore();
-  }
   explicit AssistantView(AiServices& ai) : Panel(430, "axolotl", 0xff101116), fAi(ai) {
     fProv = head()->add<Label>("", 1, Label::Custom);
     fProv->setColor(0xff9aa0b0);
@@ -167,31 +278,37 @@ class AssistantView : public Panel {
       return std::vector<ui::MenuItem>{set, {"Undo the last answer's changes", [this] { fAi.assistant.undoLast(); }}, {"Clear the conversation", [this] { fAi.assistant.clear(); }},
                                        {"Report an answer…", [this] { fAi.frame.cmds.run("help.report"); }}};
     };
+    fAxo = add<AxoBehind>();  // first, so that everything else covers it
+    fAxo->room = [this] {  // the list under the greeting
+      SkRect in = fScroll->winRect();
+      if (!fList->children().empty()) in.fTop = std::min(in.fBottom, fList->children().back()->winRect().bottom());
+      return in;
+    };
     // settings (hidden until ⚙)
     fSettings = add<View>();
     fSettings->gap(6);
     buildSettings();
     fSettings->setHidden(true);
-    fScroll = add<ScrollView>();
+    fScroll = add<ChatList>();
     fScroll->height(360);
     fList = fScroll->content();
     fList->gap(6).padding(2);
-    fVersions = add<View>();  // the versions being compared: A / B / C, off, keep
+    fVersions = add<Through>();  // the versions being compared: A / B / C, off, keep
     fVersions->row().wrap().gap(4);
-    fFixes = add<View>();  // the newest fix-it list: a button per item, lit while its change is in the song
+    fFixes = add<Through>();  // the newest fix-it list: a button per item, lit while its change is in the song
     fFixes->row().wrap().gap(4);
     // everything the assistant can do without an AI, by kind of work
-    View* tabs = add<View>();
+    View* tabs = add<Through>();
     tabs->row().wrap().gap(4);
     for (const char* t : {"Mix", "Dynamics", "Write", "Arrange", "Sound"}) {
       auto* b = tabs->add<Button>(t);
       b->onClick = [this, b, t = std::string(t)] { openTab(t, b); };
       b->tip = std::string("What I can do: ") + t;
     }
-    fChips = add<View>();
+    fChips = add<Through>();
     fChips->row().wrap().gap(4);
     for (auto& c : fAi.skills.chips()) fChips->add<Button>(c, [this, c] { fAi.assistant.send(c); });
-    View* in = add<View>();
+    View* in = add<Through>();
     in->row().gap(6).alignItems(1);
     fField = in->add<ui::TextField>("", "Ask axolotl… (mix, chords, beats, any command)", 300);
     fField->grow();
@@ -227,7 +344,8 @@ class AssistantView : public Panel {
       else if (x.role == "tool") fList->add<Bubble>(utf8::cut(x.text, 700), 0xff16241f, 0xffbfe8d4, x.tool);
       else fList->add<Bubble>(x.text, 0xff3a1c1f, 0xffffc4c4);
     }
-    if (fAi.assistant.busy()) fList->add<Label>("thinking…", 1, Label::Mut);
+    if (fAi.assistant.busy()) fList->add<Bubble>("thinking…", 0xff1c1f28, 0xff9aa0b0);
+    fAxo->aside(!m.empty());
     fUndo->alpha = fAi.assistant.canUndo() ? 1.f : .45f;
     showVersions();
     showFixes();
@@ -350,6 +468,7 @@ class AssistantView : public Panel {
     if (fList) rebuild();
   }
   AiServices& fAi;
+  AxoBehind* fAxo = nullptr;
   Label *fProv = nullptr, *fSpend = nullptr;
   View *fSettings = nullptr, *fList = nullptr, *fChips = nullptr, *fVersions = nullptr, *fFixes = nullptr;
   Button* fUndo = nullptr;

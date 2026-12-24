@@ -8,7 +8,8 @@
 //   (View::paintOverlay), so nothing under it is painted again, and it gets 20 pictures a second from Host::callLater
 //   (AppCore::timeUp -> axolotlTimeUp()), never from the frame clock. It stands still when it is hidden, with Fewer
 //   animations, the lightest look or the computer's Reduce motion, and while another app is in front.
-// The splash (frame/splash.cpp) draws the same axolotl in white and gold.
+// The splash (frame/splash.cpp) draws the same axolotl in white and gold; the assistant (ai/screens.cpp, AxoBehind) has it
+// turning behind its chat.
 #pragma once
 #include <functional>
 #include <string>
@@ -70,10 +71,13 @@ class AxolotlCard : public ui::View {
   static constexpr double kStep = 0.05;  // 20 pictures a second
   static constexpr float kStart = -38;   // the angle it stands at
 
+ protected:
+  void arm();                      // from paint(): asks for the next picture while it may turn
+  double fRound = kRound;          // seconds for one turn of this one
+
  private:
   friend void axolotlTimeUp();
   friend void axolotlTurn();
-  void arm();
   void step();
   float fTurn = kStart;
   double fLast = -1;   // the clock at the last picture, -1 = it stood still
