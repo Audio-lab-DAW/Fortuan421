@@ -31,6 +31,7 @@
 
 namespace al { namespace ring {
 
+using stage::LineMem;
 using stage::Mirror;
 using stage::Rng;
 using stage::Shelf1;
@@ -159,11 +160,11 @@ struct Ring {
     Set cur, goal; bool made = false;
     // lo, hi, air, ka: what the line loses on one trip. The same with 0: what it lost before the change that is fading.
     struct Line {
-        Mirror m; int len = 0, len0 = 0, outSign = 1, inSign = 1; bool swing = false; double ph = 0, rateMul = 1, dA = 0, dB = 0;      // dA, dB: how far its length is off at this knot and at the next
+        LineMem m; int len = 0, len0 = 0, outSign = 1, inSign = 1; bool swing = false; double ph = 0, rateMul = 1, dA = 0, dB = 0;      // dA, dB: how far its length is off at this knot and at the next
         Shelf1 lo, hi; float air = 0, ka = 1; Shelf1 lo0, hi0; float air0 = 0, ka0 = 1;
     };
     Line line[kMax];
-    struct DLine { Mirror m; int len = 0, len0 = 0; float sign = 1; };
+    struct DLine { LineMem m; int len = 0, len0 = 0; float sign = 1; };
     DLine dif[2][kSteps][kCh];
     int fadeLeft = 0, fadeLen = 1;
     int swapLeft = 0; Set swapTo;        // the ring is fading out to become swapTo
@@ -184,9 +185,11 @@ struct Ring {
         sr = sampleRate;
         maxSwing = (int)std::ceil(maxMod * sr) + 1; pad = maxSwing + SwingKernel::kHalf + 1;
         const int nl = (int)(maxLine * sr) + kChunk + pad + 16;
-        for (auto& l : line) l.m.init(nl);
+        // the longest run a line is read in: a chunk, and round it as far as a swinging read reaches to both sides (pad each
+        // way, and its sixteen weights side by side)
+        for (auto& l : line) l.m.init(nl, std::min(nl, kChunk + 2 * pad + 16));
         const int nd = (int)(maxDif * sr) + kChunk + 16;
-        for (auto& s : dif) for (auto& st : s) for (auto& d : st) d.m.init(nd);
+        for (auto& s : dif) for (auto& st : s) for (auto& d : st) d.m.init(nd, std::min(nd, (int)kChunk));
         W = std::max(256, (int)(0.085 * sr) / 2 * 2);
         for (auto& s : shim) s.m.init(W + kChunk + 16);
         win.resize((size_t)W / 2 + 1); for (int k = 0; k <= W / 2; k++) win[(size_t)k] = (float)(0.5 - 0.5 * std::cos(2 * stage::kPi * k / W));   // a head's level k samples after it jumped; the other head has the rest
@@ -373,27 +376,52 @@ struct Ring {
         }
     }
 
-    // What four lines lose on a trip, side by side: each line's small filters wait on their own last sample, so one line
-    // alone leaves the processor idle most of the time; four keep it busy. AIR: the gentle low pass is in use; LO: lows
-    // and mids differ (else the low shelf is a plain gain, which the next filter takes along).
-    template <bool AIR, bool LO> inline void lose4(int i, float* const* row, int n) {
-        float e[4], ka[4], kb[4], lb0[4], lb1[4], la1[4], lz[4], hb0[4], hb1[4], ha1[4], hz[4];
-        float* y0 = row[i]; float* y1 = row[i + 1]; float* y2 = row[i + 2]; float* y3 = row[i + 3];
-        for (int k = 0; k < 4; k++) {
-            const Line& l = line[i + k];
-            e[k] = l.air; ka[k] = l.ka; kb[k] = 1 - l.ka; lb0[k] = l.lo.b0; lb1[k] = l.lo.b1; la1[k] = l.lo.a1; lz[k] = l.lo.z; hb0[k] = l.hi.b0; hb1[k] = l.hi.b1; ha1[k] = l.hi.a1; hz[k] = l.hi.z;
-            if (!LO) { hb0[k] *= l.lo.b0; hb1[k] *= l.lo.b0; }
+    // What eight lines lose on a trip, side by side: each line's small filters wait on their own last sample, so one line
+    // alone leaves the processor idle most of the time; several keep it busy. Two vectors of four (gcc, clang and clang-cl
+    // know the type; every sum is a plain one per line, so not a bit depends on it). AIR: the gentle low pass is in use;
+    // LO: lows and mids differ (else the low shelf is a plain gain, which the next filter takes along).
+    static constexpr int kWide = 8;
+    typedef float V4 __attribute__((vector_size(16)));
+    struct Losses {      // one set of filters for each of the lines
+        V4 ka[2], kb[2], e[2], lb0[2], lb1[2], la1[2], lz[2], hb0[2], hb1[2], ha1[2], hz[2];
+        void get(int k, const Shelf1& lo, const Shelf1& hi, float air, float ka_, float more = 1) {      // more: a plain gain on the high filter
+            const int j = k >> 2, m = k & 3;
+            ka[j][m] = ka_; kb[j][m] = 1 - ka_; e[j][m] = air; lb0[j][m] = lo.b0; lb1[j][m] = lo.b1; la1[j][m] = lo.a1; lz[j][m] = lo.z; hb0[j][m] = hi.b0 * more; hb1[j][m] = hi.b1 * more; ha1[j][m] = hi.a1; hz[j][m] = hi.z;
         }
+        template <bool AIR, bool LO> inline V4 tick(int j, V4 u) {
+            if (AIR) { e[j] = ka[j] * u + kb[j] * e[j]; u = e[j]; }
+            if (LO) { const V4 w = lb0[j] * u + lz[j]; lz[j] = lb1[j] * u - la1[j] * w; u = w; }
+            const V4 v = hb0[j] * u + hz[j]; hz[j] = hb1[j] * u - ha1[j] * v;
+            return v;
+        }
+    };
+    template <bool AIR, bool LO> void lose(int i, float* const* row, int n) {
+        float* const* y = row + i; Losses a = {};
+        for (int k = 0; k < kWide; k++) { const Line& l = line[i + k]; a.get(k, l.lo, l.hi, l.air, l.ka, LO ? 1.f : l.lo.b0); }
+        for (int t = 0; t < n; t++) for (int j = 0; j < 2; j++) {
+            float* const* o = y + 4 * j;
+            const V4 v = a.template tick<AIR, LO>(j, V4{o[0][t], o[1][t], o[2][t], o[3][t]});
+            o[0][t] = v[0]; o[1][t] = v[1]; o[2][t] = v[2]; o[3][t] = v[3];
+        }
+        for (int k = 0; k < kWide; k++) { Line& l = line[i + k]; if (AIR) l.air = a.e[k >> 2][k & 3]; if (LO) l.lo.z = a.lz[k >> 2][k & 3]; l.hi.z = a.hz[k >> 2][k & 3]; }
+    }
+    // The same while a change is on the way: the new losses fade in over the old ones (f0: how far, df: more per sample).
+    // was: what each line was read as at its old length, where that is another one (else the same as row)
+    void loseFading(int i, float* const* row, float* const* was, int n, float f0, float df) {
+        float* const* y = row + i; float* const* w = was + i; Losses a = {}, b = {};
+        for (int k = 0; k < kWide; k++) { const Line& l = line[i + k]; a.get(k, l.lo, l.hi, l.air, l.ka); b.get(k, l.lo0, l.hi0, l.air0, l.ka0); }
         for (int t = 0; t < n; t++) {
-            float u[4] = {y0[t], y1[t], y2[t], y3[t]}, v[4];
-            for (int k = 0; k < 4; k++) {
-                if (AIR) { e[k] = ka[k] * u[k] + kb[k] * e[k]; u[k] = e[k]; }
-                if (LO) { const float w = lb0[k] * u[k] + lz[k]; lz[k] = lb1[k] * u[k] - la1[k] * w; u[k] = w; }
-                v[k] = hb0[k] * u[k] + hz[k]; hz[k] = hb1[k] * u[k] - ha1[k] * v[k];
+            const V4 f = V4{} + (f0 + df * (float)(t + 1));
+            for (int j = 0; j < 2; j++) {
+                float* const* o = y + 4 * j; float* const* q = w + 4 * j;
+                const V4 v0 = b.tick<true, true>(j, V4{q[0][t], q[1][t], q[2][t], q[3][t]}), v1 = a.tick<true, true>(j, V4{o[0][t], o[1][t], o[2][t], o[3][t]}), v = v0 + (v1 - v0) * f;
+                o[0][t] = v[0]; o[1][t] = v[1]; o[2][t] = v[2]; o[3][t] = v[3];
             }
-            y0[t] = v[0]; y1[t] = v[1]; y2[t] = v[2]; y3[t] = v[3];
         }
-        for (int k = 0; k < 4; k++) { Line& l = line[i + k]; if (AIR) l.air = e[k]; if (LO) l.lo.z = lz[k]; l.hi.z = hz[k]; }
+        for (int k = 0; k < kWide; k++) {
+            Line& l = line[i + k]; const int j = k >> 2, m = k & 3;
+            l.air0 = b.e[j][m]; l.lo0.z = b.lz[j][m]; l.hi0.z = b.hz[j][m]; l.air = a.e[j][m]; l.lo.z = a.lz[j][m]; l.hi.z = a.hz[j][m];
+        }
     }
 
     void chunk(const float* inL, const float* inR, float* outL, float* outR, int n) {
@@ -424,40 +452,28 @@ struct Ring {
             }
         }
         // the lines: read, lose what the room loses, sound, mix, take the new sound in, write
-        float* row[kMax]; float old[kChunk];
+        float* row[kMax]; float* was[kMax]; float old[kWide][kChunk];
         float oL[kChunk], oR[kChunk];
         for (int t = 0; t < n; t++) oL[t] = oR[t] = 0;
         const float og = 1.f / std::sqrt((float)side); const bool raw = cur.rawOut;
         for (int i = 0; i < N; i++) {
-            Line& l = line[i]; row[i] = scr[i]; float* y = row[i];
+            const Line& l = line[i]; row[i] = was[i] = scr[i]; float* y = row[i];
             readLine(l, l.len, y, n);
             const bool two = fading && l.len0 != l.len;
-            if (two) readLine(l, l.len0, old, n);
+            if (two) { was[i] = old[i % kWide]; readLine(l, l.len0, was[i], n); }
             if (raw) {      // heard before the losses
                 const float sg = (float)l.outSign * og; float* o = i < side ? oL : oR;
-                if (two) for (int t = 0; t < n; t++) o[t] += sg * (old[t] + (y[t] - old[t]) * (f0 + df * (float)(t + 1)));
+                if (two) { const float* y0 = was[i]; for (int t = 0; t < n; t++) o[t] += sg * (y0[t] + (y[t] - y0[t]) * (f0 + df * (float)(t + 1))); }
                 else for (int t = 0; t < n; t++) o[t] += sg * y[t];
             }
-            if (fading) {
-                // the new losses (and the new length) fade in over the old ones
-                float e = l.air; const float ka = l.ka, kb = 1 - ka; Shelf1 lo = l.lo, hi = l.hi;
-                const float* r0 = two ? old : y;
-                float e0 = l.air0; const float ka0 = l.ka0, kb0 = 1 - ka0; Shelf1 lo0 = l.lo0, hi0 = l.hi0;
-                for (int t = 0; t < n; t++) {
-                    e0 = ka0 * r0[t] + kb0 * e0; const float a = hi0.tick(lo0.tick(e0));
-                    e = ka * y[t] + kb * e; const float b = hi.tick(lo.tick(e));
-                    y[t] = a + (b - a) * (f0 + df * (float)(t + 1));
-                }
-                l.air0 = e0; l.lo0.z = lo0.z; l.hi0.z = hi0.z;
-                l.air = e; l.lo.z = lo.z; l.hi.z = hi.z;
-            }
+            if (fading && i % kWide == kWide - 1) loseFading(i + 1 - kWide, row, was, n, f0, df);
         }
-        // (no change on the way) the losses, four lines side by side
-        if (!fading) {
-            if (useAir && useLo) for (int i = 0; i < N; i += 4) lose4<true, true>(i, row, n);
-            else if (useAir) for (int i = 0; i < N; i += 4) lose4<true, false>(i, row, n);
-            else if (useLo) for (int i = 0; i < N; i += 4) lose4<false, true>(i, row, n);
-            else for (int i = 0; i < N; i += 4) lose4<false, false>(i, row, n);
+        // (no change on the way) the losses, eight lines side by side
+        if (!fading) for (int i = 0; i < N; i += kWide) {
+            if (useAir && useLo) lose<true, true>(i, row, n);
+            else if (useAir) lose<true, false>(i, row, n);
+            else if (useLo) lose<false, true>(i, row, n);
+            else lose<false, false>(i, row, n);
         }
         if (fading && (fadeLeft -= n) <= 0) { fadeLeft = 0; step(); }
         if (!raw) for (int i = 0; i < side; i++) {
