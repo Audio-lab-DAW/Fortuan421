@@ -102,7 +102,7 @@ class MiniWave : public View {
   void paint(SkCanvas* c, const Ctx& x) override {
     SkPaint p;
     p.setColor(withAlpha(x.th.ink, 0.05f));
-    c->drawRRect(SkRRect::MakeRectXY(bounds(), markCorner(4), markCorner(4)), p);
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), ui::ctlCorner(4), ui::ctlCorner(4)), p);
     drawMiniWave(c, peaks, bounds().makeInset(4, 3), withAlpha(x.th.accent, 0.85f));
   }
 };
@@ -126,7 +126,7 @@ class SampleRow : public View {
     if (x.th.flat) dev::drawBrowseRow(c, x.th, b, selected, hovered());
     else if (selected || hovered()) {
       p.setColor(selected ? withAlpha(x.th.accentFill, 0.8f) : withAlpha(x.th.ink, 0.06f));
-      c->drawRRect(SkRRect::MakeRectXY(b, 4, 4), p);
+      c->drawRRect(SkRRect::MakeRectXY(b, ui::ctlCorner(4), ui::ctlCorner(4)), p);
     }
     if (fS.color) {  // its colours one under the other
       const float h = (b.height() - 6) / (float)(1 + fS.more.size());
@@ -562,7 +562,7 @@ class ClipMapView : public View {
     auto box = [&](const SkRect& r, SkColor col) { p.setColor(col); c->drawRect(r, p); };
     p.setAntiAlias(true);
     p.setColor(x.th.display);
-    c->drawRRect(SkRRect::MakeRectXY(b, 6, 6), p);
+    c->drawRRect(SkRRect::MakeRectXY(b, ui::ctlCorner(6), ui::ctlCorner(6)), p);
     // bar lines with their numbers, as many as fit
     const float barW = xOf(G.barStart(1)) - xOf(0);
     int step = 1;
@@ -633,10 +633,10 @@ class ClipMapView : public View {
       const ClipPlace& q = P[(size_t)fHot];
       const SkRect r = SkRect::MakeXYWH(std::clamp(dotAt(q).x() - 95, 4.f, std::max(4.f, b.width() - 194)), wy - 42, 190, 38);
       p.setColor(x.th.panel2);
-      c->drawRRect(SkRRect::MakeRectXY(r, 5, 5), p);
+      c->drawRRect(SkRRect::MakeRectXY(r, ui::ctlCorner(5), ui::ctlCorner(5)), p);
       p.setStyle(SkPaint::kStroke_Style);
       p.setColor(withAlpha(x.th.rec, 0.6f));
-      c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), 5, 5), p);
+      c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), ui::ctlCorner(5), ui::ctlCorner(5)), p);
       p.setStyle(SkPaint::kFill_Style);
       char s[64];
       std::snprintf(s, sizeof s, "%+.1f dB, %d time%s", 20 * std::log10(std::max(1e-6f, q.peak)), q.hits, q.hits == 1 ? "" : "s");
@@ -704,13 +704,13 @@ class ClipListRow : public View {
     p.setAntiAlias(true);
     const ClipPlace* sel = fLog.chosen();
     const bool on = sel && sel->track == fP.track && sel->bar == fP.bar;
-    if (on || hovered()) { p.setColor(on ? withAlpha(x.th.rec, 0.18f) : withAlpha(x.th.ink, 0.06f)); c->drawRRect(SkRRect::MakeRectXY(b, 4, 4), p); }
+    if (on || hovered()) { p.setColor(on ? withAlpha(x.th.rec, 0.18f) : withAlpha(x.th.ink, 0.06f)); c->drawRRect(SkRRect::MakeRectXY(b, ui::ctlCorner(4), ui::ctlCorner(4)), p); }
     p.setColor(x.th.rec);
     c->drawCircle(10, b.centerY(), 3.5f, p);
     drawText(c, x, "Bar " + std::to_string(fP.bar), 22, b.centerY(), 66, x.th.fs2, x.th.ink, true);
     drawText(c, x, fClock, 90, b.centerY(), 60, x.th.fs2, x.th.lab);
     p.setColor(fCol);
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(156, b.centerY() - 4, 8, 8), 2, 2), p);
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(156, b.centerY() - 4, 8, 8), ui::markCorner(2), ui::markCorner(2)), p);
     drawText(c, x, fName, 170, b.centerY(), b.width() - 350, x.th.fs2, x.th.ink);
     char s[64];
     std::snprintf(s, sizeof s, "peak %+.1f dB", 20 * std::log10(std::max(1e-6f, fP.peak)));

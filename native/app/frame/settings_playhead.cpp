@@ -272,7 +272,7 @@ class PlayheadPreview : public View {
     const ph::Rows R{12, 26, 30};
     const float ppb = W / 32, rowH = (H - R.h) / 4;
     auto X = [&](double beat) { return LinePos::snap(this, float((beat - q.x0) * ppb)); };
-    const SkRRect frame = SkRRect::MakeRectXY(b, 7, 7);
+    const SkRRect frame = SkRRect::MakeRectXY(b, ui::cardCorner(7), ui::cardCorner(7));
     c->save();
     c->clipRRect(frame, true);
     // the tracks
@@ -286,7 +286,7 @@ class PlayheadPreview : public View {
       for (auto& k : kClips[i]) {
         const float xa = float((k.a - q.x0) * ppb) + 0.5f, xb = float((k.e - q.x0) * ppb) - 0.5f;
         if (xb < 0 || xa > W) continue;
-        const SkRRect box = SkRRect::MakeRectXY(SkRect::MakeLTRB(xa, y + 1.5f, xb, y + rowH - 2), 3, 3);
+        const SkRRect box = SkRRect::MakeRectXY(SkRect::MakeLTRB(xa, y + 1.5f, xb, y + rowH - 2), ui::ctlCorner(3), ui::ctlCorner(3));
         c->drawRRect(box, fillP(withAlpha(col, 0.42f)));
         c->save();
         c->clipRRect(box, true);
@@ -308,7 +308,7 @@ class PlayheadPreview : public View {
     c->drawRect(SkRect::MakeLTRB(0, 0, W, R.a), fillP(th.lk ? th.lkRuler : pageC(0xff2b2d32)));
     c->drawRect(SkRect::MakeLTRB(0, R.a, W, R.h), fillP(th.lk ? th.lkRuler : pageC(0xff24262a)));
     c->drawRect(SkRect::MakeLTRB(0, R.h - 0.5f, W, R.h), fillP(pageC(0xff0f1113)));
-    if (q.loopOn) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(X(8), 0.5f, X(16), R.a - 1.5f), 3, 3), fillP(0xffd6a92e));
+    if (q.loopOn) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(X(8), 0.5f, X(16), R.a - 1.5f), ui::ctlCorner(3), ui::ctlCorner(3)), fillP(0xffd6a92e));
     for (int bar = int(q.x0 / 4); bar * 4 < q.x0 + 33; ++bar) {
       const float gx = std::floor(float((bar * 4 - q.x0) * ppb)) + 0.5f;
       const bool onLoop = q.loopOn && bar * 4 >= 8 && bar * 4 < 16;
@@ -401,7 +401,7 @@ class PlayheadPreview : public View {
     // what plays, and that a click plays it again
     const std::string says = fDef->says;
     const float tw = textW(x, says, 9.5f);
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(6, H - 19, tw + 26, 14), 7, 7), fillP(withAlpha(0xff0e0f12, 0.72f)));
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(6, H - 19, tw + 26, 14), ui::cardCorner(7), ui::cardCorner(7)), fillP(withAlpha(0xff0e0f12, 0.72f)));
     if (fLeft > 0) {  // a small bar that runs out while the scene plays
       c->drawCircle(14, H - 12, 3.4f, fillP(withAlpha(SK_ColorWHITE, 0.25f)));
       SkPaint arc;
@@ -425,7 +425,7 @@ class PlayheadPreview : public View {
     rim.setStroke(true);
     rim.setStrokeWidth(1);
     rim.setColor(withAlpha(th.ink, 0.14f));
-    c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 7, 7), rim);
+    c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), ui::cardCorner(7), ui::cardCorner(7)), rim);
   }
 
  private:
@@ -457,7 +457,7 @@ class HeadTile : public View {
     const Theme& th = x.th;
     const bool on = fP.text("arrange.phHead") == fValue;
     const SkRect pic = SkRect::MakeXYWH(0.5f, 0.5f, bounds().width() - 1, 34);
-    const SkRRect box = SkRRect::MakeRectXY(pic, 5, 5);
+    const SkRRect box = SkRRect::MakeRectXY(pic, ui::ctlCorner(5), ui::ctlCorner(5));
     c->save();
     c->clipRRect(box, true);
     c->drawRect(SkRect::MakeLTRB(pic.left(), pic.top(), pic.right(), pic.top() + 8), fillP(pageC(0xff2b2d32)));
@@ -480,7 +480,7 @@ class HeadTile : public View {
     rim.setStroke(true);
     rim.setStrokeWidth(on ? 1.6f : 1);
     rim.setColor(on ? th.accent : withAlpha(th.ink, hovered() ? 0.4f : 0.16f));
-    c->drawRRect(SkRRect::MakeRectXY(pic.makeInset(on ? 0.3f : 0, on ? 0.3f : 0), 5, 5), rim);
+    c->drawRRect(SkRRect::MakeRectXY(pic.makeInset(on ? 0.3f : 0, on ? 0.3f : 0), ui::ctlCorner(5), ui::ctlCorner(5)), rim);
     const float tw = textW(x, fName, 9.5f);
     textAt(c, x, fName, std::round((bounds().width() - tw) / 2), 47, 9.5f, on ? th.ink : th.mut, false, on);
   }

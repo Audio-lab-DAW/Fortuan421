@@ -83,7 +83,7 @@ class Cover : public View {
     if (!fIm) { ui::flatFace(c, x.th, bounds(), {}); return; }
     const float side = (float)std::min(fIm->width(), fIm->height());
     c->save();
-    c->clipRRect(SkRRect::MakeRectXY(bounds(), 8, 8), true);
+    c->clipRRect(SkRRect::MakeRectXY(bounds(), ui::cardCorner(8), ui::cardCorner(8)), true);
     c->drawImageRect(fIm, SkRect::MakeXYWH((fIm->width() - side) / 2, (fIm->height() - side) / 2, side, side), bounds(),
                      SkSamplingOptions(SkFilterMode::kLinear, SkMipmapMode::kLinear), nullptr, SkCanvas::kStrict_SrcRectConstraint);
     c->restore();

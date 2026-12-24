@@ -62,7 +62,7 @@ class Box : public View {
   explicit Box(Fill f = None, float radius = 0, bool edge = false) : fFill(f), fRadius(radius), fEdge(edge) {}
   void paint(SkCanvas* c, const Ctx& x) override;
   bool hitSelf(SkPoint) const override { return fFill != None; }
-  float cornerRadius() const override { return fRadius == kWindowCorner ? windowCorner() : cardCorner(fRadius); }  // a window's box: the theme's
+  float cornerRadius() const override;  // a window's box has the theme's window corner; in the flat look no other box is rounder than a panel
   void setCornerRadius(float r) override { fRadius = r; invalidate(); }
 
  private:

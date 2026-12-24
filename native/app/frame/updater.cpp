@@ -355,10 +355,10 @@ class ShareBar : public View {  // how much of the download is there; repaints o
     SkPaint p;
     p.setAntiAlias(true);
     p.setColor(x.th.line);
-    c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), p);
+    c->drawRRect(SkRRect::MakeRectXY(r, ui::ctlCorner(3), ui::ctlCorner(3)), p);
     r.fRight = r.fLeft + r.width() * (float)fS;
     p.setColor(x.th.accent);
-    if (r.width() > 1) c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), p);
+    if (r.width() > 1) c->drawRRect(SkRRect::MakeRectXY(r, ui::ctlCorner(3), ui::ctlCorner(3)), p);
   }
 
  private:
@@ -395,7 +395,7 @@ class LogoView : public View {
  public:
   LogoView() { width(52).height(52); shrink(0); }
   bool hitSelf(SkPoint) const override { return false; }
-  void paint(SkCanvas* c, const Ctx& x) override { drawFortuanLogo(c, bounds(), logoLook(x.th.panel2, true)); }
+  void paint(SkCanvas* c, const Ctx& x) override { drawFortuanLogo(c, bounds(), logoLook(x.th.flat ? x.th.panel : x.th.panel2, true)); }
 };
 
 // a sunk-in box with a name and a value; its walls catch the light of the lit button near it
@@ -423,8 +423,8 @@ class FactBox : public View {
     SkPaint p;
     p.setAntiAlias(true);
     p.setColor(x.th.display);
-    c->drawRRect(SkRRect::MakeRectXY(bounds(), 7, 7), p);
-    lit.screen(bounds(), 7);
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), ui::cardCorner(7), ui::cardCorner(7)), p);
+    lit.screen(bounds(), ui::ctlCorner(7));
   }
 
  private:
