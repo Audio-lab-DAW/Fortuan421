@@ -87,6 +87,7 @@ struct InstPic {
   // an effect that tells of its own state while sound passes (its display report, a.heard->report): whether this report has
   // something to show. While it has, move() draws it; for nobody else does the engine send reports
   bool (*told)(const std::vector<float>& report) = nullptr;
+  double (*waits)(const DeviceDef&, const DeviceState&) = nullptr;  // seconds of silence it goes on through: a delay's next echo may still come
   // a measuring device (gauge.h): what changes while sound passes, drawn over the still picture; paint() draws it too unless a.under
   void (*live)(SkCanvas*, SkSize, const PicArgs&, const PicUi&) = nullptr;
   // the Ducker: what its reports change, drawn over the still picture while they come (a.duck); paint() is what stands still
