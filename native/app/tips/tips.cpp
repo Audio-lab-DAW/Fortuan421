@@ -6,8 +6,11 @@
 #include <utility>
 
 #include "arrange/quick.h"
+#include "arrange/lane_hand.h"
 #include "mixer/mixer.h"
+#include "pianoroll/note_bars.h"
 #include "pianoroll/piano_roll.h"
+#include "song/shape.h"
 #include "song/song.h"
 #include "tips/demo_song.h"
 #include "tips/stage.h"
@@ -35,6 +38,30 @@ At volume(int t, float f) { return [=](Screen& A) { const SkRect r = A.headers()
 At panAt(int t, double at) { return [=](Screen& A) { const SkRect r = A.headers()->panRect(t); return inWin(A.headers(), ui::SplitPan::spot(r, at), r.centerY()); }; }
 At header(int t) { return [=](Screen& A) { return inWin(A.headers(), 70, A.rowTop(t) - A.view().y0 + 14); }; }
 
+At version(int t, int i) {
+  return [=](Screen& A) { const auto v = A.headers()->versionRects(t); if (v.chip.empty()) return A.window()->pointerPos(); const SkRect r = v.chip[v.one ? 0 : (size_t)i]; return inWin(A.headers(), r.centerX(), r.centerY()); };
+}
+// ---- a volume lane under a track, with a curve; places on it by beat and value
+void curve(Screen& A, int t, std::vector<std::pair<double, double>> v) {
+  song::Song* S = A.song();
+  const std::string pid = "t:" + S->tracks[(size_t)t].id + ":vol";
+  std::vector<song::Pt> p;
+  for (auto [b, y] : v) { song::Pt q; q.b = b; q.v = y; p.push_back(q); }
+  S->setLanes(t, {"p:" + pid});
+  S->setPoints(t, "p:" + pid, "", p, false, "Curve");
+  A.view().laneH = 96;
+  A.edited(false);
+  A.autoChanged();
+}
+const std::vector<song::Pt>& curveOf(Screen& A, int t) { return A.song()->pauto["t:" + A.song()->tracks[(size_t)t].id + ":vol"]; }
+At onLane(int t, double beat, double v) {
+  return [=](Screen& A) {
+    const float top = A.laneTop(t, 0) - A.view().y0;
+    return inWin(A.timeline(), float((beat - A.view().x0) * A.view().ppb), ui::LaneHand::yOf(v, top, A.view().laneH, true));
+  };
+}
+At onBox(float fx, float fy) { return [=](Screen& A) { const SkRect r = A.timeline()->hand().boxRect(); return inWin(A.timeline(), r.left() + r.width() * fx, r.top() + r.height() * fy); }; }
+
 // a note of the clip that is open in the note editor
 At note(int i, float fx, float dx = 0) {
   return [=](Screen& A) {
@@ -46,6 +73,24 @@ At note(int i, float fx, float dx = 0) {
 }
 At noteUp(float rows, double beats) {
   return [=](Screen& A) { const SkPoint p = A.window()->pointerPos(); const ui::PrCanvas* C = A.pianoRoll()->canvas(); return SkPoint{p.x() + float(beats * C->ppb), p.y() - rows * C->rowH}; };
+}
+// a button or a menu's entry by its words: the menu in front first, then the rest of the window
+const ui::View* wordsIn(const ui::View* v, const std::string& w) {
+  if (v->hidden()) return nullptr;
+  const std::string d = v->describe();
+  if (d.rfind(w, 0) == 0 && (d.size() == w.size() || d[w.size()] == '.') && v->bounds().width() > 4 && v->bounds().height() < 60) return v;
+  for (auto& k : v->children()) if (const ui::View* f = wordsIn(k.get(), w)) return f;
+  return nullptr;
+}
+At words(const char* w) {
+  return [=](Screen& A) {
+    std::vector<ui::View*> in = A.window()->layers();
+    std::reverse(in.begin(), in.end());
+    if (A.pianoRoll()->isOpen()) in.push_back(A.pianoRoll()->boxes());
+    in.push_back(&A);
+    for (const ui::View* l : in) if (const ui::View* v = wordsIn(l, w)) { const SkRect r = v->bounds(); return inWin(v, r.width() / 2, r.height() / 2); }
+    return A.window()->pointerPos();
+  };
 }
 At onRuler(double beat) {
   return [=](Screen& A) { return inWin(A.ruler(), float((beat - A.view().x0) * A.view().ppb), 8); };
@@ -149,16 +194,42 @@ const std::vector<Tip>& all() {
        {{0, Key::Unknown, "drag one of the two handles"}}, kSmall, [](Screen& A) { A.setTrackScale(1.4f); A.splitPan(kDrums, true); },
        [](Act& a) { a.to(panAt(kDrums, -1)).drag(moved(55, 0), 1.2).wait(0.2).to(panAt(kDrums, 1)).drag(moved(-30, 0), 1.0); },
        [](Screen& A) { const song::Track& t = A.song()->tracks[kDrums]; return t.panL > -0.4 && t.panR < 0.8; }},
+      {"track.versions", "Tracks", "Versions of a track", "Right-click a track, Track versions. The small numbers in its header switch between them, also while the song plays.",
+       {{0, Key::Unknown, "click a number in the header"}}, kMid, [](Screen& A) { A.newVersion(kDrums, false); A.song()->addMidiClip(kDrums, 0, 8); },
+       [](Act& a) { a.click(version(kDrums, 0)).wait(0.9).click(version(kDrums, 1)).wait(0.7).click(version(kDrums, 0)); },
+       [](Screen& A) { const song::Track& t = A.song()->tracks[kDrums]; return t.versions.size() == 2 && t.version == 0 && t.clips.size() == 3; }},
       // ---- Mixer
       {"mixer.swipe", "Mixer", "Swipe over channels", "Press Mute, Solo or record on one channel and drag sideways over the others.",
        {{0, Key::Unknown, "drag sideways over the buttons"}}, kWide, [](Screen& A) { A.toggleMixer(); },
        [](Act& a) { a.to(strip(0, &ui::MixerStrip::muteRect)).drag(strip(2, &ui::MixerStrip::muteRect), 1.4); },
        [](Screen& A) { auto& t = A.song()->tracks; return t[0].mute && t[1].mute && t[2].mute && !t[3].mute; }},
+      // ---- automation
+      {"auto.box", "Automation", "Shape a curve with a box", "Select a part of a lane: the box around it scales, tilts and stretches the curve.",
+       {{kShift}, {0, Key::Unknown, "drag with the right button, then pull the box"}}, kMid,
+       [](Screen& A) { curve(A, kDrums, {{0, 0.45}, {8, 0.4}, {12, 0.62}, {16, 0.4}, {24, 0.45}}); },
+       [](Act& a) {
+         a.to(onLane(kDrums, 8, 0.75)).hold(kShift).drag(onLane(kDrums, 16, 0.25), 1.0, 1).hold(0).wait(0.3);
+         a.to(onBox(0.75f, 0)).drag(moved(0, -20), 1.0).wait(0.3).to(onBox(1, 0.5f)).drag(by(4, 0), 1.0);
+       },
+       [](Screen& A) { return A.range.on() && is(A.range.b, 20) && song::ptsAt(curveOf(A, kDrums), 14, -1) > 0.75; }, "auto.curve"},
+      {"auto.random", "Automation", "Let a dot change by itself", "Hold {Mod} and {Alt} and drag a dot up or down: every time the song passes, it picks another value in that range.",
+       {{P}, {kAlt}, {0, Key::Unknown, "drag a dot up or down"}}, kMid,
+       [](Screen& A) { curve(A, kDrums, {{0, 0.5}, {8, 0.5}, {16, 0.5}, {24, 0.5}}); },
+       [](Act& a) { a.to(onLane(kDrums, 8, 0.5)).hold(P | kAlt).drag(moved(0, -26), 1.2).hold(0).wait(0.2).to(onLane(kDrums, 16, 0.5)).hold(P | kAlt).drag(moved(0, -14), 0.9).hold(0); },
+       [](Screen& A) { auto& p = curveOf(A, kDrums); return p.size() == 4 && p[1].r > 0.2 && p[2].r > 0.1; }},
       // ---- notes
       {"note.copy", "Notes", "Copy a note by dragging it", "In the note editor hold Shift and drag a note: the first one stays, a copy goes along.",
        {{kShift}, {0, Key::Unknown, "drag a note"}}, kWide, [](Screen& A) { A.openPianoRoll(clipOf(A, kBass, 0).id); },
        [](Act& a) { a.to(note(2, 0.5f)).hold(kShift).drag(noteUp(3, 0), 1.3).hold(0); },
        [](Screen& A) { return A.pianoRoll()->notes.size() == 9; }},
+      {"note.velocity", "Notes", "Velocity on the note itself", "In the note editor hold {Mod} and {Alt} and drag a note up or down: louder or softer.",
+       {{P}, {kAlt}, {0, Key::Unknown, "drag a note up or down"}}, kWide, [](Screen& A) { A.openPianoRoll(clipOf(A, kBass, 0).id); },
+       [](Act& a) { a.to(note(2, 0.5f)).hold(P | kAlt).drag(moved(0, 45), 1.3).hold(0); },
+       [](Screen& A) { return A.pianoRoll()->notes[2].v < 0.7; }},
+      {"note.arpeggiate", "Notes", "Turn chords into arpeggios", "Shape, Arpeggiate: the chord's notes play one after another. Shuffle, Flam and Speed up are in the same menu.",
+       {{0, Key::Unknown, "Shape, then Arpeggiate"}}, kWide, [](Screen& A) { A.openPianoRoll(clipOf(A, kChords, 0).id); },
+       [](Act& a) { a.wait(0.7).run([](Screen& A) { A.pianoRoll()->selectAll(); }).wait(0.3).click(words("Shape")).wait(0.4).click(words("Arpeggiate")).wait(1.2); },
+       [](Screen& A) { return A.pianoRoll()->notes.size() > 40; }, "note.arpeggiate"},
       // ---- time
       {"time.range", "Time", "Select time over several tracks", "Hold {Mod} and drag with the right button. Copy, cut, mute and delete then work on just that part.",
        {{P}, {0, Key::Unknown, "drag with the right button"}}, kMid, {},
