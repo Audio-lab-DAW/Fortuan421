@@ -477,6 +477,18 @@ void Dial::refresh() {
     std::snprintf(b, sizeof b, "%d %%", (int)std::lround(shown() * 100));
     s = b;
   }
+  // A dial is as wide as its longest number, whatever it shows now: a preset or a hand that changes the value must not
+  // move the dials beside it or make a device wider (inst_pics "the box and the device keep their width"). Measured
+  // once, when the dial first knows its format: the numbers at nine places of its travel and at its default. At most 8
+  // points more than the dial's own room; a rarer, longer number is cut short rather than push its neighbours.
+  if (format && YGNodeStyleGetWidth(fValue->node()).unit != YGUnitPoint) {
+    float most = 0;
+    for (int i = 0; i <= 9; ++i) {
+      fValue->setText(format(i < 9 ? i / 8.f : std::clamp(defaultValue, 0.f, 1.f)));
+      most = std::max(most, fValue->measure(10000, false, 0, false).width());
+    }
+    if (most > 0) fValue->width(std::min(std::ceil(most) + 1, room(Cap, fAsked) + 4));  // 0: no fonts yet (a panel that is being built); the next refresh measures
+  }
   fValue->setText(s);
   fBare = bareNumber(s);
   settle();  // what the dial is for may have been set since it was made (steps, dryWet)
