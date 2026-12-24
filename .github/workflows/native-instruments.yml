@@ -42,6 +42,7 @@ jobs:
           build/piano_check
           build/space_check > space.txt || { cat space.txt; exit 1; }; tail -1 space.txt   # the room built into Plant and FX (docs/space-room.md)
           build/inst_check
+          build/grid_verb_check | tail -1   # the Grid's Reverb module on the Stage's ring (docs/reverb-ring.md)
       - name: AddressSanitizer + UndefinedBehaviorSanitizer
         run: |
           cmake -S native/instruments -B build-san -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-O1 -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined"
@@ -49,6 +50,7 @@ jobs:
           build-san/room_check
           build-san/space_check > space-san.txt || { cat space-san.txt; exit 1; }; tail -1 space-san.txt
           build-san/inst_check
+          build-san/grid_verb_check | tail -1
   mac:
     if: github.event_name == 'workflow_dispatch' && inputs.mac
     runs-on: macos-latest
@@ -62,3 +64,4 @@ jobs:
           build/room_check
           build/space_check > space.txt || { cat space.txt; exit 1; }; tail -1 space.txt
           build/inst_check
+          build/grid_verb_check | tail -1

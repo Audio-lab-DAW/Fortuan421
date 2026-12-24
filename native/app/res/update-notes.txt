@@ -12,6 +12,8 @@ v1.846 17 new sounds, picked by Ilja's ratings: short bell, PWM and filtered sta
 v1.846 Sounds rated weak moved to the end of their lists.
 v1.846 The room of the Mixer's Stage needs less than half the processor time, with exactly the same sound.
 v1.846 Ballistic's reverb is dense from its first moment, and moving its Size no longer clicks. As loud and as long as before, for less processor time.
+v1.846 The room behind Plant and FX sounds is dense from its first moment and no longer flutters on short sounds. As loud and as long as before, and a silent Plant or FX track costs nothing.
+v1.846 The Grid's Reverb module is dense from its first moment and rings evenly instead of on a few notes of its own. As loud and as long as before.
 v1.846 Black Hole and Quasar need about 40 % less processor time, with exactly the same sound.
 v1.846 Reverb and Hall need about a fifth less processor time, with exactly the same sound.
 v1.845 The Mixer has two mixes, A and B, on its pill. The square arrow beside them opens the compare bar: how many channels differ, each mix's loudness, Copy, Match loudness, Blind test, Switch on the bar, Keep as a version.
