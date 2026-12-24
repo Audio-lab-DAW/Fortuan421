@@ -15,7 +15,7 @@ import pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 APP = ROOT / "native/app"
 LIST = pathlib.Path(__file__).with_name("colours.txt")
-HELPERS = "pageC flatPage wellGround boxEdge cardBody cardEdge winBody winEdge tipBody tipEdge litColor flatFace flatOr flatRun shownCol".split()
+HELPERS = "wellBody faceBody accentInk accentBody pageC flatPage wellGround boxEdge cardBody cardEdge winBody winEdge tipBody tipEdge litColor flatFace flatOr flatRun shownCol".split()
 OWN = {"core/ui/theme.h", "core/ui/theme.cpp", "core/ui/flat.h"}
 HEX = re.compile(r"\b0x[0-9a-fA-F]{8}\b")
 SET = re.compile(r"\bSkColorSet(?:RGB|ARGB)\(\s*(?:0x[0-9a-fA-F]+|\d+)(?:\s*,\s*(?:0x[0-9a-fA-F]+|\d+)){2,3}\s*\)")

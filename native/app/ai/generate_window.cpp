@@ -52,7 +52,7 @@ class Picture : public View {
     SkPaint p;
     p.setAntiAlias(true);
     p.setColor(x.th.display);
-    c->drawRRect(SkRRect::MakeRectXY(bounds(), 4, 4), p);
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), ui::ctlCorner(4), ui::ctlCorner(4)), p);
     const float w = bounds().width() - 8, h = bounds().height() - 10;
     auto at = [&](double b) { return 4 + float((b - fA) / fL) * w; };
     const double every = fL > 64 ? 16 : fL > 16 ? 4 : 1;
@@ -90,7 +90,7 @@ class Steps : public View {
     const float w = bounds().width() / (float)fV.size();
     for (size_t i = 0; i < fV.size(); ++i) {
       p.setColor(fV[i] ? x.th.accent : x.th.display);
-      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH((float)i * w + 1, 2, w - 2, bounds().height() - 4), 3, 3), p);
+      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH((float)i * w + 1, 2, w - 2, bounds().height() - 4), ui::ctlCorner(3), ui::ctlCorner(3)), p);
     }
   }
   std::string describe() const override { return "steps"; }

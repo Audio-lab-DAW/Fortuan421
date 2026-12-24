@@ -46,7 +46,7 @@ class FormatTile : public View {
   std::string describe() const override { return std::string(formatName(fF)) + " plug-ins"; }
   void paint(SkCanvas* c, const Ctx& x) override {
     const bool lit = on();
-    const SkRRect r = SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), x.th.radius, x.th.radius);
+    const SkRRect r = SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), ui::ctlCorner(x.th.radius), ui::ctlCorner(x.th.radius));
     c->drawRRect(r, fillOf(lit ? mix(x.th.accent, x.th.panel2, 0.16f) : x.th.panel2));
     SkPaint s = fillOf(withAlpha(lit ? x.th.accent : x.th.ink, focused() ? 0.9f : hovered() ? 0.6f : lit ? 0.45f : 0.12f));
     s.setStyle(SkPaint::kStroke_Style);
@@ -81,8 +81,8 @@ class Progress : public View {  // moves only when a plug-in was looked at
   void paint(SkCanvas* c, const Ctx& x) override {
     if (fV < 0) return;
     const SkRect b = bounds();
-    c->drawRRect(SkRRect::MakeRectXY(b, 2, 2), fillOf(withAlpha(x.th.ink, 0.12f)));
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeWH(std::max(4.f, b.width() * std::min(1.f, fV)), b.height()), 2, 2), fillOf(x.th.accent));
+    c->drawRRect(SkRRect::MakeRectXY(b, ui::markCorner(2), ui::markCorner(2)), fillOf(withAlpha(x.th.ink, 0.12f)));
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeWH(std::max(4.f, b.width() * std::min(1.f, fV)), b.height()), ui::markCorner(2), ui::markCorner(2)), fillOf(x.th.accent));
   }
 
  private:

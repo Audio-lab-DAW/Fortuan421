@@ -15,7 +15,7 @@ inline SkRRect cornered(const SkRect& r, float own) { const float k = flatCorner
 // one colour where another theme has its own literal
 inline SkColor flatOr(SkColor Theme::* token, SkColor own) { const Theme& t = pageTheme(); return t.flat ? t.*token : own; }
 // the ground a picture, a scale or a value stands on: the theme's well
-inline SkColor wellGround(SkColor own) { return flatOr(&Theme::display, own); }
+inline SkColor wellGround(SkColor own) { return wellBody(own); }
 // a page grey written as a literal: the theme's own step of grey in the flat look (pageC, theme.h)
 inline SkColor flatPage(SkColor own) { return flatLook() ? pageC(own) : own; }
 // the thin line around a sunk or raised box

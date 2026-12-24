@@ -78,7 +78,7 @@ class AutoGraph : public View {
   void paint(SkCanvas* c, const Ctx& x) override {
     const Theme& th = x.th;
     const SkRect r = bounds();
-    c->drawRRect(SkRRect::MakeRectXY(r, 6, 6), fillP(th.chrome));
+    c->drawRRect(SkRRect::MakeRectXY(r, ctlCorner(6), ctlCorner(6)), fillP(wellBody(th.chrome)));
     for (int k = 1; k < 4; ++k) c->drawLine(r.left(), yOf(k / 4.0), r.right(), yOf(k / 4.0), lineP(withAlpha(th.line, 0.5f)));
     song::Song* S = fE->fS->song();
     if (!S) return;
@@ -117,7 +117,7 @@ class AutoGraph : public View {
         const float s = fPart == q.clip && fDot == (int)k && fBend ? 5 : 3.5f;
         SkPath d;
         d.moveTo(m.x(), m.y() - s); d.lineTo(m.x() + s, m.y()); d.lineTo(m.x(), m.y() + s); d.lineTo(m.x() - s, m.y()); d.close();
-        c->drawPath(d, fillP(th.chrome));
+        c->drawPath(d, fillP(wellBody(th.chrome)));
         SkPaint o = lineP(th.lab, 1.2f);
         o.setAntiAlias(true);
         c->drawPath(d, o);
@@ -231,10 +231,10 @@ class BendPad : public View {
   void paint(SkCanvas* c, const Ctx& x) override {
     const Theme& th = x.th;
     const SkRect r = bounds();
-    c->drawRRect(SkRRect::MakeRectXY(r, 6, 6), fillP(th.chrome));
+    c->drawRRect(SkRRect::MakeRectXY(r, ctlCorner(6), ctlCorner(6)), fillP(wellBody(th.chrome)));
     SkPaint o = lineP(th.line);
     o.setAntiAlias(true);
-    c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), 6, 6), o);
+    c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), ctlCorner(6), ctlCorner(6)), o);
     const SkPaint g = lineP(withAlpha(th.line, 0.6f));
     c->drawLine(r.centerX(), r.top() + 1, r.centerX(), r.bottom() - 1, g);
     c->drawLine(r.left() + 1, r.centerY(), r.right() - 1, r.centerY(), g);

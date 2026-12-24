@@ -95,5 +95,11 @@ inline float winCorner(float own) { const Theme& t = pageTheme(); return t.flat 
 // A window that paints its own body in the flat look: the panel grey with one line that also stands out over another panel.
 inline SkColor winBody(SkColor own) { const Theme& t = pageTheme(); return t.flat ? t.panel : own; }
 inline SkColor winEdge(SkColor own) { const Theme& t = pageTheme(); return t.flat ? t.tipEdge : own; }
+// The other colours a part of the app names itself and the flat look takes from the theme: a sunk ground (a picture, a list, a
+// value's field), a raised face, and the one accent as a line or writing and as a fill (writing on that: onAccent).
+inline SkColor wellBody(SkColor own) { const Theme& t = pageTheme(); return t.flat ? t.display : own; }
+inline SkColor faceBody(SkColor own) { const Theme& t = pageTheme(); return t.flat ? t.strip : own; }
+inline SkColor accentInk(SkColor own) { const Theme& t = pageTheme(); return t.flat ? t.accent : own; }
+inline SkColor accentBody(SkColor own) { const Theme& t = pageTheme(); return t.flat ? t.accentFill : own; }
 
 }  // namespace fn::ui

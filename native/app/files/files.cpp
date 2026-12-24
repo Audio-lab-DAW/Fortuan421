@@ -508,7 +508,7 @@ class WaveView : public ui::View {
     SkPaint p;
     p.setAntiAlias(true);
     p.setColor(x.th.display);
-    c->drawRoundRect(b, 6, 6, p);
+    c->drawRoundRect(b, ui::ctlCorner(6), ui::ctlCorner(6), p);
     const auto& w = fEx.wave().peaks;
     if (w.empty()) return;
     p.setColor(x.th.accent);

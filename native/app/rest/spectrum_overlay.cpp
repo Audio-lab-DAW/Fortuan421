@@ -174,8 +174,8 @@ void SpectrumOverlay::paint(SkCanvas* c, const ui::Ctx& x) {
   for (auto& s : src) { const std::string n = nameOf(s); w.push_back(utf8::width(f, n)); }
   fNameW = w;
   c->save();
-  c->clipRRect(SkRRect::MakeRectXY(b, 12, 12), true);
-  c->drawRect(b, fillOf(0x8c0a0b10));
+  c->clipRRect(SkRRect::MakeRectXY(b, ui::winCorner(12), ui::winCorner(12)), true);
+  c->drawRect(b, fillOf(x.th.flat ? ui::withAlpha(x.th.display, 0.72f) : 0x8c0a0b10));
   const bool small = bare();
   const float y0 = small ? 0 : kBar, h = fH - y0, W = fW;
   auto X = [&](double hz) { return float(std::log(hz / kShow0) / std::log(kShow1 / kShow0) * W); };
@@ -219,14 +219,14 @@ void SpectrumOverlay::paint(SkCanvas* c, const ui::Ctx& x) {
     c->drawRect(SkRect::MakeWH(W, kBar), fillOf(0x14ffffff));
     for (size_t s = 0; s < src.size(); ++s) {
       const SkRect r = part(Name, (int)s);
-      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(r.left(), r.centerY() - 4, 8, 8), 2, 2), fillOf(colorOf(src[s])));
+      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(r.left(), r.centerY() - 4, 8, 8), ui::markCorner(2), ui::markCorner(2)), fillOf(colorOf(src[s])));
       tx(nameOf(src[s]), r.left() + 13, r.centerY() + 4, f, 0xffdfe2ec);
     }
   }
   auto button = [&](Part p, bool on) {
     const SkRect r = part(p);
     if (r.isEmpty()) return r;
-    if (on) c->drawRRect(SkRRect::MakeRectXY(r, 5, 5), fillOf(ui::withAlpha(x.th.accent, 0.35f)));
+    if (on) c->drawRRect(SkRRect::MakeRectXY(r, ui::ctlCorner(5), ui::ctlCorner(5)), fillOf(ui::accentBody(ui::withAlpha(x.th.accent, 0.35f))));
     return r;
   };
   SkPaint ln = fillOf(0xffdfe2ec);
@@ -246,9 +246,9 @@ void SpectrumOverlay::paint(SkCanvas* c, const ui::Ctx& x) {
   gr.setStrokeWidth(1);
   for (int i = 1; i < 4; ++i) c->drawLine(W - 3 - i * 3.5f, fH - 3, W - 3, fH - 3 - i * 3.5f, gr);
   c->restore();
-  SkPaint rim = fillOf(pinned ? 0x8c4cc9f0 : 0x24ffffff);
+  SkPaint rim = fillOf(pinned ? ui::accentInk(0x8c4cc9f0) : ui::winEdge(0x24ffffff));
   rim.setStyle(SkPaint::kStroke_Style);
-  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 12, 12), rim);
+  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), ui::winCorner(12), ui::winCorner(12)), rim);
 }
 
 bool SpectrumOverlay::pointer(const PointerEvent& e, SkPoint p) {

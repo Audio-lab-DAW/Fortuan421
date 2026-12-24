@@ -181,12 +181,15 @@ void Label::paint(SkCanvas* c, const Ctx& x) {
 
 // ======================================================================= Box
 
+float Box::cornerRadius() const { return fRadius == kWindowCorner ? windowCorner() : cardCorner(fRadius); }
+
 void Box::paint(SkCanvas* c, const Ctx& x) {
   const Theme& t = x.th;
   SkColor col = fFill == Panel ? t.panel : fFill == Panel2 ? t.panel2 : fFill == Display ? t.display : fFill == Chrome ? t.chrome
               : fFill == Line ? t.line : 0;
   const bool win = t.flat && fRadius == kWindowCorner;  // the flat look: a window is the panel grey in a line that shows over any panel
   if (win && fFill == Panel2) col = t.panel;
+  if (t.flat && !win && fFill == Panel) col = t.panel2;  // a card in a window: half a step above it
   const float rad = cornerRadius();
   SkRRect rr = SkRRect::MakeRectXY(bounds(), rad, rad);
   if (col) c->drawRRect(rr, fill(col));

@@ -76,16 +76,16 @@ class FeatView : public View {
   void paint(SkCanvas* c, const Ctx& x) override {
     const float u = bounds().width() / 270;
     const SkRect ic = SkRect::MakeWH(26 * u, 26 * u);
-    const SkRRect rr = SkRRect::MakeRectXY(ic, 7 * u, 7 * u);
+    const SkRRect rr = SkRRect::MakeRectXY(ic, ui::cardCorner(7 * u), ui::cardCorner(7 * u));
     c->drawRRect(rr, fill(fF.soon ? SkColorSetARGB(26, 236, 200, 124) : SkColorSetARGB(36, 92, 120, 235)));
-    c->drawRRect(SkRRect::MakeRectXY(ic.makeInset(0.5f, 0.5f), 7 * u, 7 * u), line(SkColorSetARGB(36, 170, 222, 226), 1));
+    c->drawRRect(SkRRect::MakeRectXY(ic.makeInset(0.5f, 0.5f), ui::cardCorner(7 * u), ui::cardCorner(7 * u)), line(SkColorSetARGB(36, 170, 222, 226), 1));
     drawIcon(c, *fF.ic, ic.makeInset(5.5f * u, 5.5f * u), fF.soon ? SkColorSetARGB(230, 236, 200, 124) : 0xff9fd8de);
     float w = draw(c, x.text.inter(600, 13.5f * u), fF.name, 37 * u, 13 * u, 0xfff2f6f7);
     if (fF.soon) {
       const SkFont f = x.text.inter(600, 10.5f * u);
       const SkRect tag = SkRect::MakeXYWH(37 * u + w + 8 * u, 1.5f * u, 0, 14 * u);
       const float tw = draw(c, f, "Coming soon", tag.left() + 6 * u, 12.2f * u, SkColorSetARGB(242, 236, 200, 124));
-      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(tag.left(), tag.top(), tw + 12 * u, tag.height()), 5 * u, 5 * u), line(SkColorSetARGB(102, 236, 200, 124), 1));
+      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(tag.left(), tag.top(), tw + 12 * u, tag.height()), ui::markCorner(5 * u), ui::markCorner(5 * u)), line(SkColorSetARGB(102, 236, 200, 124), 1));
     }
     draw(c, x.text.inter(400, 11.3f * u), fF.what, 37 * u, 29.7f * u, SkColorSetARGB(189, 190, 215, 218));
   }
@@ -101,7 +101,7 @@ class CardButton : public Button {
   float u = 1;
   void paint(SkCanvas* c, const Ctx& x) override {
     const SkRect r = bounds().makeInset(0.5f, 0.5f);
-    const float rad = 9 * (fCross ? 1 : u);
+    const float rad = ui::ctlCorner(9 * (fCross ? 1 : u));
     c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fill(fCross ? SkColorSetARGB(140, 4, 8, 11) : SkColorSetARGB(153, 10, 18, 24)));
     c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), line(SkColorSetARGB(hovered() ? 153 : 71, 170, 222, 226), 1));
     const SkColor ink = hovered() ? SK_ColorWHITE : 0xffe6eef0;
@@ -156,7 +156,7 @@ class AboutView : public View {
     if (window() && window()->size() != fFor) { fit(window()->size()); relayout(); }  // follows the window
     const SkRect b = bounds();
     const float u = b.width() / 1080;
-    const SkRRect card = SkRRect::MakeRectXY(b, 14, 14);
+    const SkRRect card = SkRRect::MakeRectXY(b, ui::winCorner(14), ui::winCorner(14));
     c->save();
     c->clipRRect(card, true);
     drawArt(c, b, Art::About, x.text, false, 1.f, 0.5f);
@@ -186,7 +186,7 @@ class AboutView : public View {
     // the page said "All rights reserved"; Fortuan is GPL now (LICENSE), so the line names the licence
     draw(c, x.text.inter(400, 10 * u), "© 2026 Ilja V. Jakovliev. Open source, GPL-3.0.", fx, by, SkColorSetARGB(158, 190, 215, 218));
     c->restore();
-    c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 14, 14), line(SkColorSetARGB(26, 170, 222, 226), 1));
+    c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), ui::winCorner(14), ui::winCorner(14)), line(SkColorSetARGB(26, 170, 222, 226), 1));
   }
 
  private:
