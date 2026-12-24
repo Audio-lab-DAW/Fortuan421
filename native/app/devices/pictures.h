@@ -36,6 +36,7 @@ struct PicArgs {
   SkRect r = SkRect::MakeEmpty();    // set by drawPicture: the whole picture
   bool under = false;                // the still picture under moving parts: leave out what the moving parts draw
   const Heard* heard = nullptr;      // an instrument's moving parts: the notes it plays now
+  const char* from = "";             // the name of the track it listens to or starts from ("" = none)
   const Gauge* gauge = nullptr;      // a measuring device: what it measured (gauge.h); none: nothing yet
 };
 

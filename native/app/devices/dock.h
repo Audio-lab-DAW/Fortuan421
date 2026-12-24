@@ -359,6 +359,8 @@ class DevicesDock : public ui::View {
   fm::Value trackValue() const { return fTracks.at((size_t)cur()); }
   DeviceHost fHost;
   fm::Value fTracks;
+  struct Starts { fm::Value clips; std::string src, only; std::vector<double> at; };
+  std::map<std::string, Starts> fStarts;  // a Volume Shaper's id: where the notes start its curve, read again when they change
   int fTrack = -1;
   ui::Button* fTrackBtn = nullptr;
   ui::Label* fInfo = nullptr;

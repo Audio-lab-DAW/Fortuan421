@@ -38,6 +38,7 @@
 #include <functional>
 
 #include "devices/inst_pics_kit.h"
+#include "devices/vol_shape.h"
 
 namespace fn::dev {
 using namespace pic;
@@ -1726,12 +1727,60 @@ double shapeAt(const Curve& P, bool smooth, double x) {
 
 struct ShapeGeo {
   float L, R, T, B;
-  explicit ShapeGeo(SkSize z) { L = 10; R = z.width() - 10; T = 28; B = z.height() - 14; }
+  explicit ShapeGeo(SkSize z, bool strip = false) { L = 10; R = z.width() - 10; T = 28; B = z.height() - (strip ? 38 : 14); }
+  ShapeGeo(const DeviceDef& d, const DeviceState& s, SkSize z) : ShapeGeo(z, d.type == "ftvs" && vshape::bands(s) > 1) {}
   float x(double u) const { return L + (R - L) * (float)clampd(u, 0, 1); }
   float y(double v) const { return B - (B - T) * (float)clampd(v, 0, 1); }
   double u(float px) const { return clampd((px - L) / (R - L), 0, 1); }
   double v(float py) const { return clampd((B - py) / (B - T), 0, 1); }
 };
+
+// Volume Shaper, two or three bands: a strip under the curve from 20 Hz to 20 kHz. The bands that follow the curve are lit; a
+// click switches one, the lines between them are pulled (dev_md.h Vs: X1, X2)
+struct BandStrip {
+  int n;
+  float L, R, T, B;
+  double hz[2];
+  std::array<bool, 3> on;
+  BandStrip(const DeviceState& s, SkSize z) : n(vshape::bands(s)), L(10), R(z.width() - 10), T(z.height() - 26), B(z.height() - 10), on(vshape::follow(s)) {
+    const auto x = vshape::splits(s);
+    hz[0] = x[0];
+    hz[1] = n == 3 ? std::max(x[1], x[0]) : x[1];
+  }
+  float x(double f) const { return L + (R - L) * (float)clampd(std::log(f / 20) / std::log(1000.), 0, 1); }
+  double at(float px) const { return 20 * std::pow(1000., clampd((px - L) / (R - L), 0, 1)); }
+  // the i-th band from the left as low, mid, high (0, 1, 2)
+  int band(int i) const { return n == 2 && i == 1 ? 2 : i; }
+  SkRect cell(int i) const { return SkRect::MakeLTRB(i ? x(hz[i - 1]) + 1 : L, T, i + 1 < n ? x(hz[i]) - 1 : R, B); }
+};
+
+void stripPaint(SkCanvas* c, SkSize z, const PicArgs& a) {
+  static const char* const kName[3] = {"Low", "Mid", "High"};
+  const BandStrip b(a.s, z);
+  for (int i = 0; i < b.n; ++i) {
+    const SkRect r = b.cell(i);
+    if (r.width() <= 0) continue;
+    const bool on = b.on[b.band(i)];
+    c->drawRoundRect(r, 2, 2, fill(on ? withAlpha(a.col, .34f) : white(.06f)));
+    if (r.width() > 24) text(c, a, kName[b.band(i)], r.centerX(), r.centerY() + 3, on ? white(.9f) : white(.4f), 8.5f, 1, on);
+  }
+}
+
+bool stripTap(const DeviceDef& d, DeviceState& s, SkSize z, SkPoint p, std::vector<std::string>& keys) {
+  if (d.type != "ftvs" || vshape::bands(s) < 2) return false;
+  const BandStrip b(s, z);
+  if (p.y() < b.T - 3 || p.y() > b.B + 6) return false;
+  for (int i = 0; i < b.n; ++i) {
+    const SkRect r = b.cell(i);
+    if (p.x() < r.left() || p.x() > r.right()) continue;
+    std::array<bool, 3> on = b.on;
+    on[b.band(i)] = !on[b.band(i)];
+    vshape::setFollow(s, on);  // the only lit one: all of them light up
+    keys.push_back("c:bs");
+    return true;
+  }
+  return false;
+}
 
 bool shapeSmooth(const V& v) { const std::string s = v.text("smooth", ""); return s == "1" || s == "true"; }
 
@@ -1747,7 +1796,7 @@ struct CurveJob {
   double rest = 1;      // the height that leaves the sound alone
   bool always = false;  // Multi Shaper: without a list the curve is flat at rest (the engine's own rule)
   Curve P;
-  CurveJob(const DeviceDef& d, const DeviceState& s) {
+  CurveJob(const DeviceDef& d, const DeviceState& s, const char* from = nullptr) {
     V v{d, s};
     const double depth = clampd(v("depth", 100), 0, 100);
     if (d.type == "ftms") {
@@ -1761,7 +1810,11 @@ struct CurveJob {
       const std::string on = v.text((std::string("on_") + kMsKey[j]).c_str(), "0");
       says = on == "1" || on == "true" ? kMsSays[j] : "is off: switch it on beside the picture";
     } else if (d.type == "ftvs") {
-      says = "volume, down to " + pct(100 - depth);
+      const auto on = vshape::start(s);
+      const std::string by = from ? from : "";
+      says = on == vshape::Start::Bars ? "volume, down to " + pct(100 - depth)
+             : by.empty() ? "choose a track: Sidechain, above"
+             : on == vshape::Start::Hits ? "from each hit of " + by : (v.text("nf", "").empty() ? "from each note of " : "from one note of ") + by;
     } else {
       const std::string tgt = v.text("tgt", "vol");
       says = tgt == "filter" ? "filter, down to " + hzText(v("fbase", 16000) * std::pow(2., -6 * depth / 100))
@@ -1771,6 +1824,41 @@ struct CurveJob {
     if (always && P.size() < 2) P = {{0, rest, 0}, {1, rest, 0}};
   }
 };
+
+// where the song is in the curve, 0..1; -1 = not known, or the curve has run through
+double shapePlace(const DeviceDef& d, const DeviceState& s, const PicClock& at) {
+  V v{d, s};
+  double beats, turn = clampd(v("phase", 0), 0, 100) / 100;
+  if (d.type == "ftvs") {
+    beats = vshape::cycle(s);
+    const auto from = vshape::start(s);
+    if (from == vshape::Start::Hits) return -1;  // the engine alone hears the hits
+    if (from == vshape::Start::Notes) {
+      const double q = at.since < 0 ? 1 : at.since / beats + turn;
+      return q < 1 ? q : -1;
+    }
+  } else if (d.type == "ftms") {
+    const std::string cyc = v.text("cyc", "1");
+    beats = cyc.rfind("1/", 0) == 0 ? 4. / std::max(1, std::atoi(cyc.c_str() + 2)) : 4. * std::max(1, std::atoi(cyc.c_str()));
+  } else {
+    beats = noteBeats(v.text("rsync", "free"));
+    if (beats <= 0) beats = picTempo() / 60 / std::max(.02, v("rate", 1));  // its cycle in seconds, at the song's tempo
+  }
+  if (beats * 60 / std::max(20., picTempo()) < .1) return -1;  // faster than the eye follows
+  const double q = at.beat / beats + turn;
+  return q - std::floor(q);
+}
+
+SkRect shapeHead(SkCanvas* c, SkSize z, const PicArgs& a, double place) {
+  const ShapeGeo g(a.d, a.s, z);
+  const float x = g.x(place);
+  if (c) {
+    const CurveJob job(a.d, a.s);
+    vline(c, x, g.T, g.B, stroke(white(.45f), 1));
+    if (job.P.size() > 1) c->drawCircle(x, g.y(shapeAt(job.P, shapeSmooth(V{a.d, a.s}), std::min(place, 1 - 1e-9))), 3, fill(SK_ColorWHITE));
+  }
+  return SkRect::MakeLTRB(x - 5, g.T - 5, x + 5, g.B + 5);
+}
 
 void curveLine(SkPathBuilder& p, const ShapeGeo& g, const Curve& P, bool smooth) {
   p.moveTo(g.x(0), g.y(shapeAt(P, smooth, 0)));
@@ -1786,10 +1874,12 @@ void curveLine(SkPathBuilder& p, const ShapeGeo& g, const Curve& P, bool smooth)
   }
 }
 
+float levelY(const ShapeGeo& g, double db) { return g.y((clampd(db, -60, 0) + 60) / 60); }  // the Volume Shaper's level for hits
+
 void shapePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   V v{a.d, a.s};
-  ShapeGeo g(z);
-  const CurveJob job(a.d, a.s);
+  const ShapeGeo g(a.d, a.s, z);
+  const CurveJob job(a.d, a.s, a.from);
   const Curve& P = job.P;
   const bool smooth = shapeSmooth(v);
   for (int i = 0; i <= 16; ++i) vline(c, g.x(i / 16.), g.T, g.B, stroke(white(i % 4 ? .035f : .09f), 1));
@@ -1798,6 +1888,8 @@ void shapePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   if (job.rest > 0 && job.rest < 1) hline(c, g.y(job.rest), g.L, g.R, stroke(white(.14f), 1, true, 2, 3));
   const double phase = clampd(v("phase", 0), 0, 100) / 100;
   const float w = text(c, a, job.name, g.L, 13, a.col, 9.5f, 0, true);
+  const bool vs = a.d.type == "ftvs";
+  if (vs && vshape::bands(a.s) > 1) stripPaint(c, z, a);
   if (P.size() < 2) {
     text(c, a, "none yet", g.L + w + 6, 13, white(.5f), 9);
     text(c, a, "double-click to set a point", (g.L + g.R) / 2, (g.T + g.B) / 2, white(.4f), 9, 1);
@@ -1823,15 +1915,40 @@ void shapePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     vline(c, g.x(phase), g.T, g.B, stroke(withAlpha(kAmber, .7f), 1, true, 3, 3));
     text(c, a, "start", g.x(phase) + 3, g.B - 4, withAlpha(kAmber, .8f), 8);
   }
+  if (vs && vshape::start(a.s) == vshape::Start::Hits) {  // a hit counts above this level
+    const float y = levelY(g, v("thr", -24));
+    hline(c, y, g.L, g.R, stroke(withAlpha(kAmber, .6f), 1, true, 2, 3));
+    text(c, a, "hits above " + fmt("%.0f dB", v("thr", -24)), g.L + 3, y < g.T + 14 ? y + 10 : y - 4, withAlpha(kAmber, .85f), 8);
+  }
 }
 
 void shapeHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
-  const ShapeGeo g(z);
+  const ShapeGeo g(d, s, z);
   const CurveJob job(d, s);
   const Curve& P = job.P;
   const std::string key = job.key;
   const size_t n = P.size();
+  if (d.type == "ftvs" && vshape::bands(s) > 1) {  // the lines between the bands
+    const BandStrip b(s, z);
+    static const char* const kSplit[2] = {"x1", "x2"};
+    for (int i = 0; i + 1 < b.n; ++i) {
+      const double a0 = lo(d, kSplit[i], 40), a1 = hi(d, kSplit[i], 12000);
+      PicHandle h = handle(kSplit[i], b.x(b.hz[i]), b.B, SK_ColorWHITE, std::string(b.n == 2 ? "Split " : i ? "High split " : "Low split ") + hzText(b.hz[i]), {kSplit[i]},
+                           [b, i, a0, a1](DeviceState& s, SkPoint p, SkPoint) { s.v[kSplit[i]] = clampd(b.at(p.x()), a0, a1); });
+      h.look = PicHandle::Line;
+      h.y1 = b.T;
+      h.reach = 6;
+      o.push_back(h);
+    }
+  }
+  if (d.type == "ftvs" && vshape::start(s) == vshape::Start::Hits) {
+    PicHandle h = handle("thr", g.R - 4, levelY(g, v("thr", -24)), kAmber, "Level " + fmt("%.0f dB", v("thr", -24)), {"thr"},
+                         [g](DeviceState& s, SkPoint p, SkPoint) { s.v["thr"] = std::round(g.v(p.y()) * 60 - 60); });
+    h.look = PicHandle::Ring;
+    h.reach = 7;
+    o.push_back(h);
+  }
   if (n < 2 || n > 160) return;
   const bool smooth = shapeSmooth(v);
   // the grid's lines hold a point that comes close: the Snap choice where the device has one (1/16, 1/32, Off), else sixteenths
@@ -1872,7 +1989,7 @@ void shapeHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicU
 
 // a double-click: on a point it goes (two stay), elsewhere a new one stands there
 bool shapeTwice(const DeviceDef& d, DeviceState& s, SkSize z, SkPoint p, std::vector<std::string>& keys) {
-  const ShapeGeo g(z);
+  const ShapeGeo g(d, s, z);
   if (p.x() < g.L - 6 || p.x() > g.R + 6 || p.y() < g.T - 6 || p.y() > g.B + 6) return false;
   const CurveJob job(d, s);
   Curve P = job.P;
@@ -1947,6 +2064,23 @@ struct SeqBox {
     return true;
   }
 };
+
+double seqPlace(const DeviceDef& d, const DeviceState& s, const PicClock& at) {
+  V v{d, s};
+  const double len = 4. / std::max(1, std::atoi(v.text("div", "16").c_str())), q = std::floor(at.beat / len + 1e-9);
+  return (q - 16 * std::floor(q / 16)) / 16;
+}
+
+// the step that plays: its column a shade lighter, a line under it
+SkRect seqHead(SkCanvas* c, SkSize z, const PicArgs&, double place) {
+  const SeqBox g(z);
+  const SkRect one = g.cell((int)std::lround(place * 16), 0), r = SkRect::MakeLTRB(one.left(), g.T, one.right(), g.B + 3);
+  if (c) {
+    c->drawRect(r, fill(white(.08f)));
+    c->drawRect(SkRect::MakeLTRB(r.left(), r.bottom() - 2, r.right(), r.bottom()), fill(SK_ColorWHITE));
+  }
+  return r;
+}
 
 SkColor seqColor(const PicArgs& a, int row) { return row == 0 ? a.col : row == 1 ? kAmber : row == 2 ? kSoft : kTone; }
 
@@ -2051,6 +2185,20 @@ void stopStepsPaint(SkCanvas* c, SkSize z, const PicArgs& a) {
   const int n = (int)st.size();
   for (int i = 0; i < n; ++i)
     c->drawRoundRect(stopCell(z, i, n), 2, 2, fill(st[i] ? withAlpha(a.col, .9f) : white(i / 4 % 2 ? .05f : .09f)));
+}
+
+double stopPlace(const DeviceDef& d, const DeviceState& s, const PicClock& at) {
+  V v{d, s};
+  const double len = noteBeats(v.text("rate", "1/4")), n = (double)stopSteps(s).size();
+  const double q = std::floor(at.beat / (len > 0 ? len : 1) + 1e-6);
+  return (q - n * std::floor(q / n)) / n;
+}
+
+SkRect stopHead(SkCanvas* c, SkSize z, const PicArgs& a, double place) {
+  const int n = (int)stopSteps(a.s).size();
+  const SkRect r = stopCell(z, std::min(n - 1, (int)std::lround(place * n)), n);
+  if (c) c->drawRoundRect(r, 2, 2, stroke(SK_ColorWHITE, 1));
+  return r.makeOutset(1, 1);
 }
 
 bool stopTap(const DeviceDef&, DeviceState& s, SkSize z, SkPoint p, std::vector<std::string>& keys) {
@@ -2214,12 +2362,19 @@ void moreFxPics(std::map<std::string, InstPic>& o) {
   add("prism", 236, prismPaint, prismHandles);
   InstPic curve{236, shapePaint, shapeHandles};  // an editor: a press beside a point takes nothing along
   curve.twice = shapeTwice;
+  curve.tap = stripTap;
+  curve.place = shapePlace;
+  curve.head = shapeHead;
   o["shaper"] = o["ftvs"] = o["ftms"] = curve;
   InstPic seq{260, seqPaint, seqHandles};
   seq.tap = seqTap;
   seq.press = seqPress;
+  seq.place = seqPlace;
+  seq.head = seqHead;
   o["ftsf"] = seq;
   o["tstop"].tap = stopTap;
+  o["tstop"].place = stopPlace;
+  o["tstop"].head = stopHead;
   o["tstop"].jump = InstPic::No;  // a press beside its one grab point is for the row of steps
   InstPic chord{236, chordPaint, chordHandles};
   chord.tap = chordTap;

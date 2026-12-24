@@ -131,7 +131,7 @@ const Line kLines[] = {
     {"shaper", false,
      "Shape: c:tgt / depth! | Time: c:rsync / rate phase | Detail: c:smooth / fbase"},
     {"ftvs", false,
-     "Shape: depth! + soft phase | Grid: c:cyc / c:snap / c:smooth"},
+     "Shape: depth! + soft phase | Grid: c:cyc / c:snap / c:smooth | Start: c:trig / c:nf / thr= | Bands: c:bnd / c:bs / x1= x2="},
     {"ftms", false,
      "Shape: c:tg / depth! + soft phase | Targets: c:on_flt c:on_pan / c:on_wid c:on_crs / res | Grid: c:cyc / c:snap / c:smooth"},
     {"ftsf", false,
