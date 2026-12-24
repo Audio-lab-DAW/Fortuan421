@@ -98,9 +98,14 @@ inline void spot(SkCanvas* c, float x, float y, float r, SkColor col, float a) {
 }
 
 // text on its baseline, align 0 left, 1 centre, 2 right of x
+// A caption (bold) is written normally, never in capitals, and semibold (Ilja's pick LB1, 24 Dec 2026)
 inline float text(SkCanvas* c, const PicArgs& a, const std::string& s, float x, float y, SkColor col, float size, int align = 0, bool bold = false) {
   if (!a.text) return 0;
-  auto p = a.text->paragraph(s, size, col, 1000, bold);
+  fn::TextStyle st;
+  st.size = size;
+  st.color = col;
+  st.weight = bold ? 600 : 400;
+  auto p = a.text->layout(s, st, 1000);
   const float w = p->getMaxIntrinsicWidth();
   p->paint(c, x - (align == 1 ? w / 2 : align == 2 ? w : 0), y - p->getAlphabeticBaseline());
   return w;

@@ -222,8 +222,8 @@ standard; in a clip always folded; the arrangement shows through. This section w
 - Place: `winFit` only keeps enough of the window on the screen to take hold of it (`kTake`) and leaves the song tabs' row
   free. `win` and `winOut` are in "pianoroll.state"; a double-click on the top still fills the arrangement and goes back.
 - Which one opens: "opens" ("window" when there is none, "clip" once the editor was last put into the clip). The older key "host" is not read.
-- One strip: `NoteBar::layWindow` puts the groups TOOLS, GRID, KEY, TIMING, SHOW beside the pill with small names and
-  hairlines between them. The WINDOW group is gone: In clip, the gear and X are in the pill.
+- One strip: `NoteBar::layWindow` puts the groups Tools, Grid, Key, Timing, Show beside the pill with small names and
+  hairlines between them. The Window group is gone: In clip, the gear and X are in the pill.
 - Fold: the button over the keys always shows (right-click: its choices). `startFold`: a clip always opens folded, to the key
   when there is one, else to the rows that hold notes. The window keeps its own state. "clipFolds" is not read any more.
 - A folded clip with only one or two pitches shows them as a line in the middle (`kFewRowMost`), not as rows as tall as the clip.
@@ -244,8 +244,8 @@ clip. This section wins over older ones on notes, keys, the ruler, the chord lan
   not used). Rows stand on whole device pixels. No layer, no blur, no timer.
 - Notes: a filled body and a hairline, both from the clip's colour (`note_calm.cpp`, next section), the name where it fits. Muted =
   dashed, chance below 100 % = hatched with its number, out of the key = a dot. A note under 5 points is only its colour.
-- Light: selected notes are plain white and do not glow. A note within 150 points catches their light on the side that
-  faces them (`Lamps::nearest`, at most the six nearest count). Nothing but notes is lit.
+- Light: selected notes are plain white and do not glow. A note within 150 points catches their light on the edges that
+  face them (`Lamps::nearest`, at most the six nearest count); its body stays as it is (pick LI4, 24 Dec 2026). Nothing but notes is lit.
 - Keys: the white keys and the key's own rows say their names from 8.5 points on, lower rows only the root (C without a key).
   In a key: its rows have a lamp at the right edge, the root is amber, the others are dim.
 - Ruler (`RUL0`..`RUL`): bar numbers, chord names (click = hear it, right-click = the chord menu), and the brace = what of
@@ -284,17 +284,17 @@ This section wins over older ones on the canvas's colours.
 ## Bars and boxes (stage 1a of the new note editor, 24 Dec 2026)
 Ilja's picks of 23 Dec 2026 (boards F1 and F2, codes A1, TB1, B1, L6, T4, I1, I16). This section wins over older ones on the
 bars, the second bar row and Fold.
-- `pianoroll/note_bars.{h,cpp}`: `NoteKey` (a raised key, amber while on), `NoteBar` (one view for both places) and what the
+- `pianoroll/note_bars.{h,cpp}`: `NoteKey` (a flat button, the accent while on; "Flat controls" below), `NoteBar` (one view for both places) and what the
   editor does with them. `pianoroll/note_boxes.cpp`: what is typed (`pr::readPitch`, `readLength`, `readStart`, `readStep`),
   `NoteField`, `NoteBoxes`.
-- Window: `NoteBar::layWindow` places the islands TOOLS, GRID, KEY, TIMING, SHOW, WINDOW over the body; one that does not fit
+- Window: `NoteBar::layWindow` places the islands Tools, Grid, Key, Timing, Show over the body; one that does not fit
   starts a second row, after the sliders got shorter. The islands are one glass (one backdrop blur, cut to their shapes),
   plain panels with textures off. `window_host.cpp` lays out the body: canvas, the column of boxes (`fSide`, scrolls), the
   hint line at the foot with the tool's gestures and what is selected.
 - Clip: `NoteBar::layClip`, `kClipBar` (34) points high inside the clip's box, as wide as the clip. `clipFold` has the order in
   which keys go when it is short; Quantize, its arrow, Strength, Window and the X always stay, `moreItems` holds the rest.
-- `NoteBoxes` has three hosts: Window (CLIP, SELECTED, NOTE TOOLS), Track (KEY, SELECTED, NOTE TOOLS, a child of
-  `ArrHeaders` under the open track's own controls) and Pop (SELECTED alone, from More). `lay` first closes the boxes up, then
+- `NoteBoxes` has three hosts: Window (Clip, Selected, Note tools), Track (Key, Selected, Note tools, a child of
+  `ArrHeaders` under the open track's own controls) and Pop (Selected alone, from More). `lay` first closes the boxes up, then
   leaves out from the bottom what has no room; that is in More then.
 - `NoteField`: Enter = done and back to the notes, Escape = as it was, Tab / Shift-Tab = the next or last one, Up / Down = a step,
   with Shift an octave, four grid steps or 10. Every change is one undo step. What cannot be read changes nothing.
@@ -302,10 +302,23 @@ bars, the second bar row and Fold.
   the rows fill the height; folded to the key they scroll. `startFold`: see "One window, anywhere".
 - A key whose name comes back shows it one layout later (`NoteKey::laidOut`), or it would stick out for a frame.
 - `ArrHeaders` holds a child that is not its own now: it must not `clearChildren()`.
-- Moved: the round bar's two rows into the islands or the clip's foot; Shape, Feel, Chance, Slide, Generate, Sing into NOTE
-  TOOLS; Fold from the corner over the keys to the key; the Quantize window's button to the arrow on Quantize; the
+- Moved: the round bar's two rows into the islands or the clip's foot; Shape, Feel, Chance, Slide, Generate, Sing into Note
+  tools; Fold from the corner over the keys to the key; the Quantize window's button to the arrow on Quantize; the
   velocity lane's button to the lane's name. In a clip Ghosts is Alt+Shift-click on another clip, and Link is always on.
 - Test: `tests/note_bars_checks.h`.
+
+## Flat controls (24 Dec 2026)
+Ilja's picks for the whole app (design-language.md) in the window, the clip and the editor's own windows. This section wins
+over older ones on the look of keys and names. The grid, the notes' colours and the glass did not change.
+- `NoteKey` paints through `Lit` and `flatFace` like every button: one colour, the theme's corners, no gradient and no shadow;
+  while on it is the theme's accent, and the keys beside it catch that light on their edges. Two joined keys (Quantize and its
+  arrow) are two faces cut at the shared side, with one line between.
+- A setting that is on or off is a `TickLine` (pianoroll/tick_line.h): a tick box with its name, the whole line takes the press.
+  Quantize (Keep strums together, Quantize while recording, Chop, Glue, No overlap), Humanize, Chords (7ths). The keys of the bars that
+  show a picture (Scale lock, Fold, Ghosts, Link, the triplet) stay keys.
+- Chosen and on is the accent: Fold and the wave over the keys, the chosen lane's name, the step
+  input's column. Amber is left for the music: the root, the brace, chord names, the overview's frame, glides, the lane's line.
+- Names are written normally (`labelAt`): "Selected · 3 notes". The lane's values and a glide's semitones have digits of one width.
 
 ## The selection box (stage 2 of the new note editor, 24 Dec 2026)
 Ilja's picks of 23 Dec 2026 (S1 without the numbers under the box, H3 as "nudge it without it snapping", I7, I8).
@@ -416,6 +429,6 @@ Code: `pianoroll/quiet_tools.cpp`, `song/clip_versions.cpp`. Checks: `tests/quie
   selected Right leaves a rest, Left steps back, Backspace takes the last step's notes away. At the clip's end the clip grows by a
   bar, as when drawing. Esc switches it off. A lit column shows where the next note goes. While the song plays it does
   nothing: Record is for that.
-- **Versions of a clip**: the letter in the CLIP box, in a clip More > Clip version. "New version from A" copies the notes into B, and
+- **Versions of a clip**: the letter in the Clip box, in a clip More > Clip version. "New version from A" copies the notes into B, and
   a click on a letter switches, each one undo step. The clip holds the version that plays, so the engine and every other view
   know nothing about it; `ver` is its letter and `vers` keeps the others (`notes`, `cc`, `pbr`). Linked copies switch together.

@@ -10,6 +10,7 @@
 #include "pianoroll/chord_lane.h"
 #include "core/ui/win_tab.h"
 #include "pianoroll/piano_roll.h"
+#include "pianoroll/tick_line.h"
 
 namespace fn::ui {
 
@@ -371,7 +372,7 @@ class ChordsWindow : public LaneWindow {
     View* s = line(this, "From bar");
     fStart = s->add<TextField>("1", "1", 60);
     fStart->tip = "The bar where the chords start";
-    fSev = s->add<Button>("7ths", [this] { o().sevenths = !o().sevenths; refresh(); });
+    fSev = s->add<TickLine>("7ths", [this] { o().sevenths = !o().sevenths; refresh(); });
     fSev->tip = "Use seventh chords where the key allows";
     s->add<View>()->grow();
     s->add<Button>("Fill", [this] { fill(); })->tip = "Put this progression over those bars. One undo step.";
@@ -473,7 +474,8 @@ class ChordsWindow : public LaneWindow {
   Label* fKey = nullptr;
   Toggle* fShow = nullptr;
   std::vector<Button*> fEdit;
-  Button *fClear = nullptr, *fSev = nullptr;
+  Button* fClear = nullptr;
+  TickLine* fSev = nullptr;
   TextField* fStart = nullptr;
 };
 
