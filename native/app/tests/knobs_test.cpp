@@ -411,6 +411,26 @@ int main(int argc, char** argv) {
             "and reach both the placed sound and the ring as numbers (so they change while the song plays)");
     }
     check(!has(s.trackRenderScene(1, song::Song::Render::Post, true, 48000), "stage"), "a freeze or bounce records the track without the room (it is placed again when it plays)");
+    {  // the room's test sound: the song says which room, the engine is asked (the engine without sound keeps what was asked)
+      const song::RoomTest t = s.roomTest(3, -2, 11, 0.5, true);
+      check(t.on && t.sound == 3 && t.x == -2 && t.y == 11 && t.z == 0.5 && t.round && t.room == 3 && t.wall == 3 && t.headphones && t.tail == 150 && t.amt == -4,
+            "the test sound takes the song's room, walls, headphones, tail and amount, and the place it is given");
+      auto e = song::makeSimEngine();
+      int woke = 0;
+      e->onSound = [&] { woke++; };
+      double x = 9, y = 9, z = 9;
+      const bool before = e->roomTestWhere(x, y, z);
+      e->roomTest(t);
+      const bool playing = e->roomTestWhere(x, y, z);
+      check(!before && playing && x == -2 && y == 11 && z == 0.5 && e->roomTests == 1 && e->lastRoomTest.sound == 3 && woke == 1, "asked of the engine, it is there where it was put");
+      song::RoomTest off;
+      e->roomTest(off);
+      check(!e->roomTestWhere(x, y, z) && e->roomTests == 2 && woke == 1, "and off again");
+      song::Song plain;
+      plain.openValue(parse(kSong), "Knobs");
+      const song::RoomTest d = plain.roomTest(0, 0, 1, 0);
+      check(d.room == 1 && d.wall == 0 && !d.headphones && d.tail == 100 && d.amt == 0 && !d.round, "in a song that never had the room on it sounds in the standard room (studio, wood, speakers)");
+    }
     {  // save, open again: everything is there
       const std::string f = out + "/stage.421";
       song::Song b;

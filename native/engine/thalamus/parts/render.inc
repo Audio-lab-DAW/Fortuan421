@@ -368,6 +368,7 @@ static void render(void*, float** out, int, int frames) {
         PVW.mix(out[0], out[1], frames, E.rate.load());
         for (int c = 0; c < 2; c++) for (int i = 0; i < frames; i++) out[c][i] = std::max(-1.f, std::min(1.f, out[c][i]));
     }
+    SPT.mix(out[0], out[1], frames, E.rate.load(std::memory_order_relaxed));   // the Stage's test sound, at the same point (a relaxed load when it is off)
     {   // the sound card page (np_sound.h): each a relaxed load when it is off
         const double rate = E.rate.load(std::memory_order_relaxed);
         NPT.mix(out[0], out[1], frames, rate);
