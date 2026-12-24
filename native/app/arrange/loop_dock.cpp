@@ -271,10 +271,12 @@ void LoopDock::paintGrid(SkCanvas* c, const Ctx& x) {
   if (const float xe = std::max(xOf(end), clip.left()); xe < clip.right()) {
     SkPaint veil = fillP(SkColorSetARGB(107, 0, 0, 0));
     if (right == "fade" && th.flat) {  // the flat look has no runs of colour: one step a bar, as the song's grid goes
+      constexpr U8CPU kFull = 45;  // as dark as the other themes' run ends up (its paint's 107 over its shader's 107)
       for (int i = 0; i < (int)kFadeBars; ++i) {
         const SkRect step = SkRect::MakeLTRB(std::max(xe, std::floor(xOf(end + i * 4))), ya, std::min(clip.right(), std::floor(xOf(end + (i + 1) * 4))), yb);
-        if (!step.isEmpty()) c->drawRect(step, fillP(SkColorSetARGB(U8CPU(107 * (i + 0.5f) / kFadeBars), 0, 0, 0)));
+        if (!step.isEmpty()) c->drawRect(step, fillP(SkColorSetARGB(U8CPU(kFull * (i + 0.5f) / kFadeBars), 0, 0, 0)));
       }
+      veil.setColor(SkColorSetARGB(kFull, 0, 0, 0));
     } else if (right == "fade") {
       const SkPoint pts[2] = {{xOf(end), 0}, {xOf(end + kFadeBars * 4), 0}};
       const SkColor cols[2] = {0, SkColorSetARGB(107, 0, 0, 0)};
@@ -403,7 +405,7 @@ void LoopDock::paintLoops(SkCanvas* c, const Ctx& x) {
     look(c, x, k, t.color, r, folded(k, kLoopBars));
     if (on) c->drawRRect(box, smooth(withAlpha(kWhite, 0.9f), 1.5f));
     else if (queued) c->drawRRect(box, dash(kWhite, 1.5f));
-    else c->drawRRect(SkRRect::MakeRectXY(r, clipR(), clipR()), fillP(flatLook() ? dusk(77) : SkColorSetARGB(102, 6, 8, 14)));
+    else c->drawRRect(SkRRect::MakeRectXY(r, clipR(), clipR()), fillP(flatLook() ? dusk(46) : SkColorSetARGB(102, 6, 8, 14)));
     if (r.width() >= 90 && r.height() >= 24)
       if (const std::string s = note(k); !s.empty()) textAt(c, x, s, r.right() - 6 - textW(x, s, 9.5f), r.bottom() - 4, 9.5f, withAlpha(kWhite, 0.78f));
     // the see-through play strip on the left edge

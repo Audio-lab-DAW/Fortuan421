@@ -11,6 +11,7 @@
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
+#include "include/effects/SkDashPathEffect.h"
 #include "yoga/Yoga.h"
 
 namespace fn::ui {
@@ -168,7 +169,7 @@ void ClipsCanvas::paint(SkCanvas* c, const Ctx& x) {
       }
       const bool playing = st && st->playing == sid, queued = st && st->queued == sid;
       const std::string tag = std::string(clip->press == "hold" ? "G" : clip->press == "tog" ? "T" : "") + (clip->then.empty() && clip->orThen.empty() ? "" : "→");
-      if (flat) {  // playing = its full colour, waiting = a light line around it
+      if (flat) {  // playing = its full colour, waiting = a dashed light line around it
         const SkColor ink = flatClip(c, th, cr, *clip, t.color, false, playing);
         miniNotes(c, cr.makeInset(6, 14).makeOffset(0, 5), *clip, playing ? withAlpha(ink, 0.8f) : ArrTimeline::clipInk(t.color, th, false));
         (playing ? stopSign : playSign)(c, cr.left() + 10, cr.top() + 7.5f, ink);
@@ -181,8 +182,11 @@ void ClipsCanvas::paint(SkCanvas* c, const Ctx& x) {
         if (!clip->midi) textAt(c, x, "audio", cr.right() - 6 - textW(x, "audio", 9), cr.bottom() - 5, 9, playing ? ink : th.lab);
         if (queued) {
           SkPaint p = lineP(withAlpha(SK_ColorWHITE, 0.9f), 1.5f);
+          const SkScalar on[] = {5, 4};  // dashed, as a waiting loop of the loop dock; inside the outline of the selected slot
+          p.setPathEffect(SkDashPathEffect::Make(on, 0));
           p.setAntiAlias(true);
-          roundRect(c, cr.makeInset(1, 1), cr4, p);
+          const float in = picked || over ? 3 : 1;
+          roundRect(c, cr.makeInset(in, in), cr4, p);
         }
         continue;
       }

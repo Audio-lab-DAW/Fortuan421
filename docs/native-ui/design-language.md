@@ -219,7 +219,7 @@ Only the flat theme changes; every button, sign and moving line of the other the
 - **A clip outside the arrangement** (a slot of the Clips view, a docked or parked clip, a clip of the Live page's dock, a
   clip on the small Push panel) goes through `flatClip` (arrange/flat_clip.h): body, name strip and edge are the
   arrangement's own (`ArrTimeline::clipFace`, `clipEdge`), below 28 points without the name strip. States: playing = the
-  whole clip in its full colour, waiting for its bar = a light line around it, being recorded = the record red, selected =
+  whole clip in its full colour, waiting for its bar = a dashed light line around it, being recorded = the record red, selected =
   the accent's outline.
 - **Clips view**: scenes and Stop are plain button faces with drawn play and stop signs, an empty slot is the panel grey,
   Back is the theme's `warn`, the record dot its `rec`.
