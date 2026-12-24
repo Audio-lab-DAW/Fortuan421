@@ -120,59 +120,61 @@ using HitBuf = std::shared_ptr<Hit>;
 
 std::vector<float> renderPz(PzTy ty, const std::map<std::string, double>& P, double sr, int sd, double rate) {
     const PzPar g(P);
+    // every setting once, by name; the loops below use the numbers (the same values, so the same samples as before)
+    const double g_bd = g("bd"), g_bl = g("bl"), g_body = g("body"), g_bursts = g("bursts"), g_click = g("click"), g_dec = g("dec"), g_drive = g("drive"), g_freq = g("freq"), g_hp = g("hp"), g_nd = g("nd"), g_nhp = g("nhp"), g_nlp = g("nlp"), g_noise = g("noise"), g_pitch = g("pitch"), g_q = g("q"), g_rattle = g("rattle"), g_room = g("room"), g_snap = g("snap"), g_spread = g("spread"), g_sweep = g("sweep"), g_tail = g("tail"), g_tone = g("tone"), g_tune = g("tune");
     std::vector<double> d;
     if (ty == pzSnare) {
-        const double tune = g("tune") * rate, L = g("dec") * 1.3 + .06; const long n = (long)std::ceil(sr * L); d.assign(n, 0);
-        const double bl = P.count("bl") ? g("bl") / 100 : 1;   // Body length: the body alone dies sooner or later; Decay stays the length of the hit
+        const double tune = g_tune * rate, L = g_dec * 1.3 + .06; const long n = (long)std::ceil(sr * L); d.assign(n, 0);
+        const double bl = P.count("bl") ? g_bl / 100 : 1;   // Body length: the body alone dies sooner or later; Decay stays the length of the hit
         // Noise top: a 12 dB low pass on the noise alone, off at 16 kHz (the noise as it always was)
-        const bool topOn = P.count("nlp") && g("nlp") < 15999; dsp::Svf top; if (topOn) top.set(std::min(g("nlp"), sr * .45), .7, sr);
-        PzRng R(7 + sd * 7919); PzLp hp(g("nhp"), sr), lp(std::min(16000.0, g("nhp") * 3 + 4000), sr); PzBp bp(g("nhp") * 1.6, .9, sr);
+        const bool topOn = P.count("nlp") && g_nlp < 15999; dsp::Svf top; if (topOn) top.set(std::min(g_nlp, sr * .45), .7, sr);
+        PzRng R(7 + sd * 7919); PzLp hp(g_nhp, sr), lp(std::min(16000.0, g_nhp * 3 + 4000), sr); PzBp bp(g_nhp * 1.6, .9, sr);
         double p1 = 0, p2 = 0;
         for (long i = 0; i < n; i++) {
-            const double t = i / sr, fm = tune * (1 + g("sweep") / 100 * 2.6 * std::exp(-t / .014));
+            const double t = i / sr, fm = tune * (1 + g_sweep / 100 * 2.6 * std::exp(-t / .014));
             p1 += dsp::kTau * fm / sr; p2 += dsp::kTau * fm * 1.62 / sr;
-            const double body = (std::sin(p1) * .85 + std::sin(p2) * .3 * g("tone") / 100) * std::exp(-t / (g("dec") * .34 * bl + .008));
+            const double body = (std::sin(p1) * .85 + std::sin(p2) * .3 * g_tone / 100) * std::exp(-t / (g_dec * .34 * bl + .008));
             const double nz = R.next(); const double h = nz - hp.tick(nz); const double b = lp.tick(h);
-            double nraw = b * .7 + bp.tick(nz) * .5 * g("rattle") / 100;
+            double nraw = b * .7 + bp.tick(nz) * .5 * g_rattle / 100;
             if (topOn) nraw = top.tickMode(nraw, dsp::Svf::LP);
-            const double nf = nraw * std::min(1.0, t / .0006) * std::exp(-t / (g("nd") * .45 + .01));
-            const double ck = R.next() * std::exp(-t / .0016) * g("click") / 100;
-            d[i] = pzDrive(body * g("body") / 100 * 1.1 + nf * g("snap") / 100 * 1.2 + ck * .9, g("drive"));
+            const double nf = nraw * std::min(1.0, t / .0006) * std::exp(-t / (g_nd * .45 + .01));
+            const double ck = R.next() * std::exp(-t / .0016) * g_click / 100;
+            d[i] = pzDrive(body * g_body / 100 * 1.1 + nf * g_snap / 100 * 1.2 + ck * .9, g_drive);
         }
     } else if (ty == pzClap) {
-        const int nb = (int)std::lround(g("bursts")); const double sp = g("spread") / 1000 / rate, freq = g("freq") * rate;
-        const double L = nb * sp + g("tail") * 1.5 + .1; const long n = (long)std::ceil(sr * L); d.assign(n, 0);
-        PzRng R(11 + sd * 7919); PzBp bp(freq, g("q"), sr), bp2(freq * 1.9, 1.2, sr); PzLp lp(freq * 3.5, sr);
+        const int nb = (int)std::lround(g_bursts); const double sp = g_spread / 1000 / rate, freq = g_freq * rate;
+        const double L = nb * sp + g_tail * 1.5 + .1; const long n = (long)std::ceil(sr * L); d.assign(n, 0);
+        PzRng R(11 + sd * 7919); PzBp bp(freq, g_q, sr), bp2(freq * 1.9, 1.2, sr); PzLp lp(freq * 3.5, sr);
         const double last = (nb - 1) * sp;
         for (long i = 0; i < n; i++) {
             const double t = i / sr; double env = 0;
             for (int k = 0; k < nb; k++) {
                 const double tk = k * sp * (1 + .12 * std::sin(k * 5.1)), dt = t - tk;
                 if (dt < 0) continue;
-                if (k < nb - 1) env += std::exp(-dt / (g("bd") / 1000 + .0008)) * (dt < .0006 ? dt / .0006 : 1) * .8;
-                else env += std::exp(-dt / (g("tail") * .4 + .01)) * (dt < .0008 ? dt / .0008 : 1);
+                if (k < nb - 1) env += std::exp(-dt / (g_bd / 1000 + .0008)) * (dt < .0006 ? dt / .0006 : 1) * .8;
+                else env += std::exp(-dt / (g_tail * .4 + .01)) * (dt < .0008 ? dt / .0008 : 1);
             }
             const double nz = R.next(); const double a = lp.tick(bp.tick(nz) + bp2.tick(nz) * .35);
-            d[i] = pzDrive(a * env, g("drive")) + (t > last ? nz * .05 * std::exp(-(t - last) / (g("room") * .5 + .01)) * g("room") / 100 : 0);
+            d[i] = pzDrive(a * env, g_drive) + (t > last ? nz * .05 * std::exp(-(t - last) / (g_room * .5 + .01)) * g_room / 100 : 0);
         }
     } else if (ty == pzHat) {
-        const double L = g("dec") * 1.5 + .05; const long n = (long)std::ceil(sr * L); d.assign(n, 0);
-        PzRng R(13 + sd * 7919); PzLp hp(g("hp"), sr); PzBp bp(g("tone"), 1.1, sr);
+        const double L = g_dec * 1.5 + .05; const long n = (long)std::ceil(sr * L); d.assign(n, 0);
+        PzRng R(13 + sd * 7919); PzLp hp(g_hp, sr); PzBp bp(g_tone, 1.1, sr);
         static const double fr0[6] = {205.3, 304.4, 369.6, 522.7, 540, 800};
         dsp::Osc o[6];
-        for (int k = 0; k < 6; k++) { o[k].setFreq(fr0[k] * g("pitch") / 9 * rate, sr); o[k].reset(0); }
+        for (int k = 0; k < 6; k++) { o[k].setFreq(fr0[k] * g_pitch / 9 * rate, sr); o[k].reset(0); }
         // the drive: ADAA tanh at 2x (the app's B20 shaper), the level kept by 1 / tanh(gain)
-        const double gk = 1 + g("drive") / 22, tgk = std::tanh(gk);
+        const double gk = 1 + g_drive / 22, tgk = std::tanh(gk);
         dsp::Adaa sh; sh.setCurve(dsp::Adaa::Tanh);
         dsp::Oversample2x<> os;
-        const bool drv = g("drive") > 0;
+        const bool drv = g_drive > 0;
         for (long i = 0; i < n; i++) {
             const double t = i / sr; double m = 0;
             for (int k = 0; k < 6; k++) m += o[k].tick(dsp::Osc::Square) * (k % 2 ? .8 : 1);
             m /= 5;
-            const double nz = R.next(); double x = m * (1 - g("noise") / 100) + nz * g("noise") / 100;
+            const double nz = R.next(); double x = m * (1 - g_noise / 100) + nz * g_noise / 100;
             x = x - hp.tick(x); x = x * .6 + bp.tick(x) * 1.3;
-            const double env = std::exp(-t / (g("dec") * .45 + .003)) * (t < .0004 ? t / .0004 : 1);
+            const double env = std::exp(-t / (g_dec * .45 + .003)) * (t < .0004 ? t / .0004 : 1);
             if (drv) d[i] = os.process(x * env * gk, [&](double a) { return sh.tick(a); }) / tgk;
             else d[i] = x * env;
         }
