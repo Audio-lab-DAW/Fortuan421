@@ -361,6 +361,7 @@ void singChecks() {
 #include "glide_checks.h"
 #include "drum_checks.h"
 #include "several_clips_checks.h"
+#include "quiet_tools_checks.h"
 
 int main(int argc, char** argv) {
   std::string only, out = "pianoroll-out", songPath = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab";
@@ -439,6 +440,11 @@ int main(int argc, char** argv) {
       if (only == "canvas") noteCanvasChecks(rig); else if (only == "select") noteSelectChecks(rig); else if (only == "drums") drumChecks(rig); else noteGlideChecks(rig);
       break;
     }
+    std::printf("%d failed\n", gFails);
+    return gFails ? 1 : 0;
+  }
+  if (only == "quiet") {
+    quietToolsChecks(Rig{app, A, S, R, {}, check, frame, settle, shot2, press, release, click, drag, key});
     std::printf("%d failed\n", gFails);
     return gFails ? 1 : 0;
   }
@@ -2817,6 +2823,7 @@ int main(int argc, char** argv) {
 
   noteBarsChecks({app, R, A, S, out, now, key, click, frame, settle, shot2, [](bool ok, const std::string& what) { check(ok, what); }});
   severalClipsChecks(Rig{app, A, S, R, {}, check, frame, settle, shot2, press, release, click, drag, key});
+  quietToolsChecks(Rig{app, A, S, R, {}, check, frame, settle, shot2, press, release, click, drag, key});
 
   char js[512];
   std::snprintf(js, sizeof js, "{\"fails\":%d,\"window\":\"%dx%d@1x\",\"fullRedrawMs\":%.2f,\"playFrameMsMedian\":%.3f,\"playDirtyShareMedian\":%.4f,\"backend\":\"CPU raster\"}\n",

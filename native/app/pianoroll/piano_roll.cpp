@@ -108,7 +108,9 @@ void PianoRoll::setTool(Tool t) {
 }
 
 double PianoRoll::snapB(double b, bool free) const {
-  if (free || snap <= 0) return b;
+  if (free) return b;
+  if (!snapHits().empty()) return nearestHit(b);
+  if (snap <= 0) return b;
   if (const song::Song* S = fS->song(); S && snap >= 4 && !S->sigs.flat()) return S->sigs.nearestBar(b + songOff()) - songOff();  // the song's bar lines
   return std::round(b / snap) * snap;
 }
@@ -164,6 +166,8 @@ void PianoRoll::close() {
   clipId.clear();
   parts.clear();
   into = 0;
+  fStepIn = false;
+  fStepDown.clear();
   useCanvases();
   behind.clear();
   slotClip = false;
@@ -439,6 +443,11 @@ void PianoRoll::arrowSel(int dir, bool length, bool line, bool fine) {
   }
   double a = 1e9;
   for (int i : s) a = std::min(a, notes[i].s);
+  if (const auto& h = snapHits(); !fine && !h.empty()) {  // to the next hit
+    const auto up = std::upper_bound(h.begin(), h.end(), a + 1e-6), low = std::lower_bound(h.begin(), h.end(), a - 1e-6);
+    if (dir > 0 ? up != h.end() : low != h.begin()) nudgeSel((dir > 0 ? *up : *(low - 1)) - a);
+    return;
+  }
   nudgeSel(!line ? dir * st : (dir > 0 ? std::floor(a / g + 1e-6) * g + g : std::ceil(a / g - 1e-6) * g - g) - a);
 }
 
@@ -493,6 +502,7 @@ void PianoRoll::keyPlayed(int p, bool on) {
 }
 
 void PianoRoll::notePlayed(int p, float v, bool on) {
+  stepNote(p, v, on);
   const double t = now();
   if (on) {
     Played x;
@@ -777,7 +787,8 @@ bool PianoRoll::key(const KeyEvent& e) {
   if (!e.down || clipId.empty()) return false;
   for (PrCanvas* q : canvases()) q->endNudge();
   const bool prim = e.mods & kPrimary, sh = e.mods & kShift, alt = e.mods & kAlt;
-  if (keysOn && !prim && !alt) {  // the keyboard piano first
+  if (stepKey(e)) return true;
+  if ((keysOn || fStepIn) && !prim && !alt) {  // the keyboard piano first
     if (e.key == Key::Z || e.key == Key::X) { if (!e.repeat) { octave = std::clamp(octave + (e.key == Key::X ? 1 : -1), 0, 9); refreshBar(); } return true; }
     if (chordMatch) {
       static const Key CK[] = {Key::A, Key::S, Key::D, Key::F, Key::G, Key::H, Key::J, Key::K};
@@ -945,7 +956,10 @@ void PrCanvas::stretch() {
 void PrCanvas::playheadTo(double cb) {
   fPlayB = cb;
   fPlayOn = true;
-  if (fPlay.moved(this, KEYW + (cb - x0) * ppb, KEYW, bounds().width())) overlayMoved();
+  if (fPlay.moved(this, KEYW + (cb - x0) * ppb, KEYW, bounds().width())) {
+    overlayMoved();
+    if (fR->stepIn() && !fR->screen()->playing()) invalidate();  // the next step's place
+  }
 }
 
 void PrCanvas::paintOverlay(SkCanvas* c, const Ctx& x) {
@@ -992,6 +1006,8 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
   if (cx1 < W) c->drawRect(SkRect::MakeLTRB(std::max(KEYW, cx1), RUL, W, gb), fillP(withAlpha(0xff000000, 0.35f)));
   drawGlideRows(c, x);
   drawGrid(c, RUL, gb, line, false);
+  drawHits(c, RUL, gb);
+  drawStep(c, RUL, gb);
   drawWaveBehind(c, gb);
   drawPickedWaves(c, x, gb);
   const auto& N = fR->notes;
@@ -1144,6 +1160,11 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
   return r;
 }
 
+double PrCanvas::gridDrag(double from, double by) const {
+  if (!fR->snapHits().empty()) return std::fabs(by) * ppb < 3 ? 0 : fR->nearestHit(from + by) - from;
+  return fR->snap > 0 ? std::round(by / fR->snap) * fR->snap : by;
+}
+
 bool PrCanvas::press(const PointerEvent& e, SkPoint p) {
   PianoRoll* R = fR;
   auto& N = R->notes;
@@ -1266,7 +1287,7 @@ bool PrCanvas::press(const PointerEvent& e, SkPoint p) {
     // Draw, Paint, or a double-click with Select: new notes
     const bool paint = tool == T::Paint;
     const double st = paint && R->opts.paintStep > 0 ? R->opts.paintStep : alt ? 0 : R->snap;
-    const double s0 = std::max(R->partAt(R->into).shift, st > 0 ? std::floor(fB0 / st + 1e-9) * st : fB0);
+    const double s0 = std::max(R->partAt(R->into).shift, st > 0 && !R->snapHits().empty() ? R->nearestHit(fB0) : st > 0 ? std::floor(fB0 / st + 1e-9) * st : fB0);
     std::fill(S.begin(), S.end(), 0);
     stampAt(s0, fPitch0, paint);
     if (paint) { fG = G::Paint; fPaintEnd = s0; fLastPitch = fPitch0; return true; }
@@ -1327,8 +1348,8 @@ bool PrCanvas::press(const PointerEvent& e, SkPoint p) {
         break;
       case G::Move: {
         // steps of the grid from where the note was (a note off the grid keeps its offset); Alt (unless it copies), Cmd = free
-        const bool offGrid = ((e.mods & kAlt) && !fCopy) || (e.mods & (kPrimary | kCtrl)) || R->snap <= 0;
-        double d = offGrid ? db : std::round(db / R->snap) * R->snap;
+        const bool offGrid = ((e.mods & kAlt) && !fCopy) || (e.mods & (kPrimary | kCtrl)) || (R->snap <= 0 && R->snapHits().empty());
+        double d = offGrid ? db : gridDrag(fBase[(size_t)fIdx].s, db);
         int dp = pitchAt(p.y()) - fPitch0, down = 0;
         const bool kit = R->drums();
         if (kit) {  // rows, not semitones; the outermost note stops them all
@@ -1358,7 +1379,9 @@ bool PrCanvas::press(const PointerEvent& e, SkPoint p) {
       case G::ResizeR:
       case G::ResizeL: {
         const bool offGrid = (e.mods & (kAlt | kPrimary | kCtrl)) || R->snap <= 0;
-        const double sn = offGrid ? 0 : R->snap, mn = sn > 0 ? sn : 1 / 32.0, d = sn > 0 ? std::round(db / sn) * sn : db;
+        const bool hits = !(e.mods & (kAlt | kPrimary | kCtrl)) && !R->snapHits().empty();
+        const pr::Note& held = fBase[(size_t)fIdx];
+        const double sn = offGrid || hits ? 0 : R->snap, mn = sn > 0 ? sn : 1 / 32.0, d = hits ? gridDrag(fG == G::ResizeR ? held.s + held.l : held.s, db) : sn > 0 ? std::round(db / sn) * sn : db;
         if (fG == G::ResizeR && joinAt(p, 0)) break;  // its end on the next note: one note that slides there
         N = fBase;
         S = fSel0;
@@ -1377,10 +1400,11 @@ bool PrCanvas::press(const PointerEvent& e, SkPoint p) {
       }
       case G::Paint: {
         const double st = R->opts.paintStep > 0 ? R->opts.paintStep : (e.mods & kAlt) ? 0 : R->snap;
-        const double b = beatAt(p.x()), s0 = st > 0 ? std::floor(b / st + 1e-9) * st : b;
+        const bool hits = !R->snapHits().empty();
+        const double b = beatAt(p.x()), s0 = st > 0 && hits ? R->nearestHit(b) : st > 0 ? std::floor(b / st + 1e-9) * st : b;
         const int pp = pitchAt(p.y());
         if (R->opts.paintFollow && pp != fLastPitch) { fLastPitch = pp; fPaintEnd = -1e9; }
-        if (s0 < 0 || std::fabs(s0 - fPaintEnd) < (st > 0 ? st : R->lastLen) - 1e-6) break;
+        if (s0 < 0 || std::fabs(s0 - fPaintEnd) < (st > 0 && hits ? 2e-6 : st > 0 ? st : R->lastLen) - 1e-6) break;
         bool taken = false;
         for (auto& n : N) taken |= mine(n) && n.p == fLastPitch && std::fabs(n.s - s0) < 1e-6;
         if (taken) break;

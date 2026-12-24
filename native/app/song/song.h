@@ -600,6 +600,11 @@ class Song {
   bool editTrack(int track, const char* label, const std::function<bool(fm::Value&)>& f);
   void setTop(const char* key, fm::Value v, const char* label);  // a key of the song itself; null = taken out. One undo step
   bool editClip(const std::string& clipId, const char* label, const std::function<bool(fm::Value&)>& f, bool live = false);
+  // versions of a MIDI clip (song/clip_versions.cpp): their letters in order; the clip plays `now`, the others are kept in it
+  std::vector<std::string> clipVersions(const std::string& clipId, std::string* now = nullptr) const;
+  std::string newClipVersion(const std::string& clipId);  // a copy of the one that plays, which is used from now on; its letter
+  bool useClipVersion(const std::string& clipId, const std::string& name);
+  bool dropClipVersion(const std::string& clipId, const std::string& name);
   // the song's own wavetables (S.wtu) and what the instruments make of the change, as one undo step. inst: the new value of a
   // track's instrument, or null to leave it
   // a Cortex model of the song's own (S.crxModels: {name, g, b64, p64}), and the Cortex of track `ti` plays it as its model

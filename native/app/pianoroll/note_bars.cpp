@@ -122,6 +122,7 @@ NoteBar::NoteBar(PianoRoll* r) : fR(r) {
   }
   capture = make(Tools, Ic::Mic, "Capture", false, true, [r] { r->capture(); }, "Capture what you just played as a new clip. Right-click: settings");
   capture->onRightClick = [this] { fR->captureMenu(under(capture)); };
+  step = make(Tools, Ic::Keys, "Step input", false, true, [r] { r->setStepIn(!r->stepIn()); }, "Step input: play a key, or type A to K, and the note goes in at the playhead, which steps on by the grid. Right arrow: a rest. Backspace: one step back");
 
   snap = make(Grid, Ic::Magnet, "1/16", true, false, nullptr, "Snap: the grid for drawing, moving and quantizing");
   snap->onClick = [this] { openMenu(*window(), fR->snapItems(), under(snap)); };
@@ -225,7 +226,7 @@ float NoteBar::layWindow(float w, float winW) {
 std::vector<View*> NoteBar::clipRow() const {  // null = a hairline; what is after `more` stands at the right end
   std::vector<View*> v;
   for (auto [t, ic] : kToolKeys) v.push_back(tool[(int)t]);
-  v.insert(v.end(), {capture, nullptr, snap, triplet, nullptr, quant, adv, strength, swing, nullptr, sound, more, nullptr, window_, shut});
+  v.insert(v.end(), {capture, step, nullptr, snap, triplet, nullptr, quant, adv, strength, swing, nullptr, sound, more, nullptr, window_, shut});
   return v;
 }
 
@@ -235,7 +236,7 @@ void NoteBar::clipFold(int f) {
   fFold = f;
   for (Item& i : fItems) {
     bool in = i.v != ghost && i.v != link && i.group != Key;  // Shift-click on a clip is Ghosts here, Link is always on, the KEY box is in the track
-    if (i.v == capture || i.v == sound) in = f < 2;
+    if (i.v == capture || i.v == sound || i.v == step) in = f < 2;
     if (i.v == swing) in = f < 4;
     if (i.v == strength) i.w = f < 1 ? 118 : f < 5 ? 98 : 86;
     if (i.v == swing) i.w = f < 1 ? 98 : 88;
@@ -292,9 +293,16 @@ void NoteBar::refresh() {
   PianoRoll* R = fR;
   for (int i = 0; i < PianoRoll::kTools; ++i) tool[i]->setOn((int)R->tool == i);
   capture->setOn(!R->played.empty());
+  step->setOn(R->stepIn());
   bool wide = false;  // a text became wider or narrower: the places move
   auto say = [&](NoteKey* k, const std::string& t) { if (k->label()->text() != t) { k->setText(t); wide = true; } };
-  say(snap, R->snapName());
+  std::string at = R->snapName();
+  if (const std::string id = R->snapTrack(); !id.empty()) {  // to another track's hits
+    const song::Song* S = R->screen()->song();
+    const std::string& n = S->tracks[(size_t)S->trackIndex(id)].name;
+    at = "To " + utf8::cut(n, 10) + (n.size() > 10 ? "…" : "");
+  }
+  say(snap, at);
   triplet->setOn(R->isTriplet());
   triplet->setEnabled(R->snap > 0 && R->snap < 4);
   say(key, R->keyShort());
@@ -478,7 +486,7 @@ std::vector<MenuItem> PianoRoll::chordItems() {
 
 bool PianoRoll::hiddenOn() const {  // something behind More is on
   bool in = false;
-  if (fBar->fold() >= 2) in |= !played.empty();
+  if (fBar->fold() >= 2) in |= !played.empty() || fStepIn;
   if (fTrackBoxes->hidden() || !fTrackBoxes->has(NoteBoxes::NoteTools)) for (View* w : fWin) in |= w != nullptr;
   if (fTrackBoxes->hidden() || !fTrackBoxes->has(NoteBoxes::Keys)) in |= opts.stamp > 0 || chords || chordMatch || scaleLock;
   return in;
@@ -507,8 +515,15 @@ std::vector<MenuItem> PianoRoll::moreItems() {
   }
   if (f >= 2) {
     it.push_back({"Capture what you just played", [this] { capture(); }});
+    it.push_back(pickItem("Step input", fStepIn, [this] { setStepIn(!fStepIn); }));
     it.push_back({"Capture settings…", [this] { captureMenu(under(fBar->more)); }});
     it.push_back(pickItem("Hear notes while you draw", noteSound, [this] { noteSound = !noteSound; refreshBar(); }));
+  }
+  if (!slotClip) {
+    MenuItem v;
+    v.label = "Clip version: " + versionNow();
+    v.kids = versionItems();
+    it.push_back(std::move(v));
   }
   MenuItem lk = pickItem("Lined up with the arrangement (always, in a clip)", true, nullptr);
   lk.disabled = true;
