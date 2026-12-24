@@ -180,6 +180,12 @@ struct Section {
   SkColor color = 0xff4cc9f0;
 };
 
+// Cut and Copy time: the parts of sections and chords, and the markers, of that time (beats from its start)
+struct TimeMarks {
+  double len = 0;
+  std::vector<fm::Value> sections, chords, markers;
+};
+
 // a named place in the song (S.markers, task W1-C)
 struct Marker {
   std::string id, name;
@@ -475,6 +481,8 @@ class Song {
   bool glueClips(const std::vector<std::string>& ids);
   // task NGP3: 0 insert a gap of (b - a) at a, 1 delete [a, b) and close the gap, 2 duplicate [a, b) after itself; one undo step
   bool editTime(int op, double a, double b);
+  TimeMarks copyMarks(double a, double b) const;
+  bool pasteMarks(const TimeMarks& m, double at);  // into the gap that editTime(0, ...) made
   // ---- song time, sections, markers (task W1-C, song/arrange_time.cpp), each one undo step. Clips, sections, chords,
   // markers, bar notes and every automation lane go where the pieces of time go.
   bool relayTime(const std::vector<TimeSeg>& segs, const char* label);

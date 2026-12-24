@@ -931,6 +931,8 @@ class ArrangeScreen : public View, public ClipsHost {
   bool rangeCopy(bool cut);
   bool rangePaste();
   bool pasteOrigin();                            // the copied range or clips where they were copied: the same time, the same tracks
+  void keepTimeMarks(double a, double b);        // after rangeCopy: what Paste time brings along besides clips and automation
+  bool pasteTimeMarks(double at);
   double rangeClipLen() const;                   // how long the copied range is, in beats (0 = no range was copied last)
   bool rangeDelete();
   bool rangeDuplicate();
@@ -946,7 +948,10 @@ class ArrangeScreen : public View, public ClipsHost {
   void addMarkerAt(double beat);
   void renameMarker(const std::string& id);
   void markerMenu(const std::string& id, SkPoint at);
-  void askInsertBars(double beat);
+  void askInsertBars(double beat);               // the Insert silence window at the bar line closest to the beat
+  void askSilence();                             // ... at the range, else at the playhead (arrange/silence.cpp)
+  void askSilence(double beat, const std::string& place);
+  void timeOfSection(double a, double b, const char* command);  // Cut or Copy time for a..b instead of the drawn range
   void loopRange(double a, double b);
   void loopSection(int i);  // loops it, or ends that loop
   bool sectionLooped(int i) const;
@@ -1148,6 +1153,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void syncSectionRow();
   std::vector<song::RangeData> fRangeClip;  // the copied ranges; empty = clips were copied last
   int fRangeClipTop = 0;
+  song::TimeMarks fTimeMarks;                    // Cut and Copy time: the sections, chords and markers that were in it
   double fRangeClipAt = 0;                       // the beat it was copied from
   void rangeShift(int dTracks);
   void rangeRedraw();
