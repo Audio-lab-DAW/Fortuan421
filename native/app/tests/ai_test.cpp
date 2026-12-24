@@ -1022,7 +1022,7 @@ int main(int argc, char** argv) {
     {
       ui::View* hi = r.find(ai->assistantView, "Hi, I'm axolotl.");
       check(hi && home.height() > 200 && home.top() > hi->winRect().bottom(), "assistant: it swims under the greeting");
-      double clock = 900;
+      double clock = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count() + 1;  // on from the real one: it turned by that so far
       frame::axolotlHost().clock = [&] { return clock; };
       frame::axolotlTurn();
       for (int i = 0; i < 2; ++i) { clock += 0.05; r.app->timeUp(); r.settle(0.05); }
