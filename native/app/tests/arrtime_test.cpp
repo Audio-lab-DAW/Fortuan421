@@ -754,6 +754,16 @@ int main(int argc, char** argv) {
     press("Insert");
     check(moved(0, 8 * bpm / 60) && !find("Insert silence"), "Insert at the start of the song");
     A->undo();
+    open("time.silence");
+    press("Beats");
+    press("8");
+    KeyEvent en;
+    en.down = true;
+    en.key = Key::Enter;
+    app.key(en);
+    settle();
+    check(moved(16, 8) && !find("Insert silence"), "a press on Beats and 8, then Enter: eight beats");
+    A->undo();
     v = open("time.silence");
     TextEvent te;
     te.utf8 = "x";

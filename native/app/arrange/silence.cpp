@@ -132,21 +132,32 @@ void SilenceView::type(const std::string& t) {
   fSameOn = -1;
   field->setValue(t);
   light();
+  ready();
 }
 
 void SilenceView::same(int i) {
   fSameOn = i;
   light();
+  ready();
 }
 
 void SilenceView::setUnit(Unit u) {  // the number stays: "10", then Seconds, is ten seconds
   fUnit = u;
   light();
+  ready();
 }
 
 void SilenceView::setPlace(int i) {
   fPlace = i;
   light();
+  ready();
+}
+
+// after a press on any choice Enter inserts, and what is typed replaces the number
+void SilenceView::ready() {
+  if (!window()) return;
+  window()->focus(field);
+  field->selectAll();
 }
 
 void SilenceView::light() {
@@ -175,7 +186,7 @@ void SilenceView::light() {
 
 void SilenceView::insert() {
   const double len = length(), here = at();
-  if (len <= 0) { window()->focus(field); field->selectAll(); return; }
+  if (len <= 0) { ready(); return; }
   ArrangeScreen* s = fS;
   Window* w = window();
   close();  // this view is gone from here on

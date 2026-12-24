@@ -35,6 +35,7 @@ class SilenceView : public Box {
   void type(const std::string& t);
   void same(int i);
   void light();
+  void ready();
   void close();
   ArrangeScreen* fS;
   Unit fUnit = Bars;
