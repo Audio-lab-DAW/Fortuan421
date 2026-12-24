@@ -567,7 +567,7 @@ class MixerPanel : public View {
   void endGroupWidth();
   void resetGroupWidth(int run);
   // the tab's speaker button: the volume of the output the sound plays through (AppCore: core/sound_page.cpp)
-  struct OutputInfo { std::string name; float volume = 1; bool own = false; };  // own = a fixed device: Fortuan's level before it
+  struct OutputInfo { std::string name; float volume = 1; bool own = false, bluetooth = false; };  // own = Fortuan's level before the device: a fixed or a Bluetooth one
   std::function<OutputInfo()> output;
   std::function<void(float)> setOutput;
   std::function<void()> askOutput;  // look at the device again; outputChanged() follows

@@ -180,6 +180,7 @@ std::vector<SettingTab> build() {
     A("audio.recommended", "Recommended settings", "", "", "buffer sample rate dac interface apply"),
     T("audio.keepRate", "Keep the sound card at the chosen sample rate", true, "", "switch follow khz dac"),
     S("audio.deviceVolume", "The sound card's own volume", -1, 0, 100, 1, " %", "", "dac link loud"),
+    T("audio.volumeKeys", "Volume keys move Fortuan's level on Bluetooth", true, "On the Mac, with Fortuan in front: no gap at each step. At 100 % louder goes to the speaker itself. Needs the Accessibility permission; if it stops after an update, take Fortuan out of that list and allow it again", "keyboard speaker headphones stutter hiccup accessibility"),
     A("audio.volumeFull", "Its volume at 100 %", "Loud! Turn the amplifier or the knob on the sound card down first", "", "dac full level"),
     I("audio.bitCheck", "Is it bit-perfect now?", "dac lossless converted resampled"),
     H("Safe volume"),

@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <initializer_list>
+#include <sstream>
 
 #include "arrange/arrange.h"
 #include "frame/frame.h"
@@ -90,6 +91,7 @@ SoundPage::SoundPage(ui::ArrangeScreen& a, frame::AppFrame& f, ui::Window& w, st
     fOn = outputNow();
     if (fFrame.prefs.text("state.audio.known").empty()) for (auto& d : fDevices) if (d.outs > 0) heardBefore(d.uid);
     heardBefore(fOn);
+    if (const double v = keptLevel(fOn); v < 0.995) ownLevel(v, 0.05);  // as loud as it was left
     // the Recording setup an armed track chose last time, with nothing armed now
     if (!fArmed && fSetup == "rec" && fFrame.prefs.flag("state.audio.byArming")) setup("listen", true, false);
     checkOutput();
@@ -186,7 +188,11 @@ void SoundPage::changed(const std::string& id) {
   auto& p = fFrame.prefs;
   song::Engine& e = fArr.engine();
   if (id == "audio.output" || id == "audio.sampleRate" || id == "audio.keepRate") fLoose = false;
-  if (id == "audio.deviceVolume") { if (!fShowing) setDeviceVolume(p.isDefault(id) ? -1 : p.number(id)); }  // a reset: what the device has
+  if (id == "audio.volumeKeys") {
+    if (onKeys) onKeys();
+    if (p.flag(id) && keysWanted() && askKeys && keysAllowed && !keysAllowed()) askKeys();
+  }
+  else if (id == "audio.deviceVolume") { if (!fShowing) setDeviceVolume(p.isDefault(id) ? -1 : p.number(id)); }  // a reset: what the device has
   else if (id == "audio.keepRate") {  // on again after another program moved it
     const Device* d = device(outputNow(), true);
     if (p.flag(id) && wantedRate() > 0 && d && d->rate > 0 && std::fabs(d->rate - wantedRate()) > 0.5) fOpen(false);
@@ -293,6 +299,7 @@ void SoundPage::findDevices(bool say, std::function<void()> then) {
     }
     if (then) then();
     if (onVolume) onVolume();
+    if (onKeys) onKeys();
   });
 }
 
@@ -444,20 +451,20 @@ void SoundPage::opening() {
   fOn = to;
   auto& p = fFrame.prefs;
   const double level = std::clamp(p.number("audio.newDeviceLevel") / 100, 0.0, 1.0);
-  fLow = isNew && level < 1;
-  fLevel = fLow ? level : 1;
+  fQuiet = isNew && level < 1;
+  fLevel = fQuiet ? level : keptLevel(to);
+  fLow = fLevel < 0.995;
+  if (fQuiet && volume().bluetooth) keepLevel(to, level);  // and no louder after a restart
   const bool fade = p.flag("audio.fadeIn");
   fUi.dropNote("quiet");
-  fArr.engine().send("{\"cmd\":\"outlevel\",\"from\":0,\"level\":" + num(fLow ? level : 1, 2) + ",\"sec\":" + (fade ? "1.5" : "0.05") + "}", nullptr);
-  if (fLow) fUi.notify("quiet", nameOf(to, true) + " is new here: it starts at " + num(level * 100) + " %", 0, {{"Normal level", [this] { normalLevel(); }}}, 10);
+  fArr.engine().send("{\"cmd\":\"outlevel\",\"from\":0,\"level\":" + num(fLevel, 3) + ",\"sec\":" + (fade ? "1.5" : "0.05") + "}", nullptr);
+  if (fQuiet) fUi.notify("quiet", nameOf(to, true) + " is new here: it starts at " + num(level * 100) + " %", 0, {{"Normal level", [this] { normalLevel(); }}}, 10);
 }
 
 void SoundPage::normalLevel() {
   fUi.dropNote("quiet");
   if (!fLow) return;
-  fLow = false;
-  fLevel = 1;
-  fArr.engine().send("{\"cmd\":\"outlevel\",\"level\":1,\"sec\":1.5}", nullptr);
+  ownLevel(1, 1.5);
   if (onVolume) onVolume();
 }
 
@@ -611,7 +618,7 @@ void SoundPage::event(const std::string& l) {
     findDevices(false, [this] {
       if (!fFrame.prefs.text("audio.output").empty() || outputNow() == fOn) return;
       fOpen(false);  // "System default" follows the computer
-      if (!fLow) fUi.notify("Fortuan plays through " + nameOf(fOn, true) + " now", 0);
+      if (!fQuiet) fUi.notify("Fortuan plays through " + nameOf(fOn, true) + " now", 0);
       checkOutput();
     });
   } else if (ev == "rate") {  // another program changed the sound card's rate: the song is made for the new one
@@ -623,6 +630,7 @@ void SoundPage::event(const std::string& l) {
     for (auto& d : fDevices) if (d.outs > 0 && d.uid == outputNow()) d.volume = v;
     showVolume(v);
     if (onVolume) onVolume();
+    offerKeys();
   }
 }
 
@@ -760,29 +768,88 @@ void SoundPage::showVolume(double v) {
 void SoundPage::setDeviceVolume(double percent) {
   const Device* d = device(outputNow(), true);
   if (!d || !d->volumeSettable || percent < 0) { showVolume(d ? d->volume : -1); return; }
+  fHandT = fUi.now();
   // moved by hand: it may get louder than the device has been. The engine glides there and says so when it has arrived
   fArr.engine().send("{\"cmd\":\"volume\",\"value\":" + num(std::clamp(percent / 100, 0.0, 1.0), 3) + ",\"confirm\":true}", nullptr);
 }
 
 SoundPage::Volume SoundPage::volume() const {
   const Device* d = device(outputNow(), true);
-  if (d && d->volumeSettable && d->volume >= 0) return {d->name, d->volume, false};
-  return {d ? d->name : "No output found", fLevel, true};
+  const bool bt = d && bluetooth(d->transport, d->name);
+  if (d && !bt && d->volumeSettable && d->volume >= 0) return {d->name, d->volume, false, false};
+  return {d ? d->name : "No output found", fLevel, true, bt};
 }
 
 void SoundPage::setVolume(double v) {
   v = std::clamp(v, 0.0, 1.0);
   if (!volume().own) { setDeviceVolume(v * 100); return; }
+  fUi.dropNote("quiet");
+  ownLevel(v, 0.05);
+}
+
+void SoundPage::ownLevel(double v, double sec) {
   fLevel = v;
   fLow = v < 0.995;  // Settings > Audio offers the normal level again
-  fUi.dropNote("quiet");
-  fArr.engine().send("{\"cmd\":\"outlevel\",\"level\":" + num(v, 3) + ",\"sec\":0.05}", nullptr);
+  if (!fLow) fQuiet = false;
+  fArr.engine().send("{\"cmd\":\"outlevel\",\"level\":" + num(v, 4) + ",\"sec\":" + num(sec, 2) + "}", nullptr);
+  if (volume().bluetooth) keepLevel(outputNow(), v);
+}
+
+// one line per Bluetooth output: its level, a space, its uid
+double SoundPage::keptLevel(const std::string& uid) const {
+  const Device* d = device(uid, true);
+  if (uid.empty() || !d || !bluetooth(d->transport, d->name)) return 1;
+  std::istringstream in(fFrame.prefs.text("state.audio.levels"));
+  for (std::string l; std::getline(in, l);) {
+    const size_t sp = l.find(' ');
+    if (sp != std::string::npos && l.substr(sp + 1) == uid) return std::clamp(std::atof(l.c_str()), 0.0, 1.0);
+  }
+  return 1;
+}
+
+void SoundPage::keepLevel(const std::string& uid, double v) {
+  if (uid.empty()) return;
+  std::string all;
+  std::istringstream in(fFrame.prefs.text("state.audio.levels"));
+  for (std::string l; std::getline(in, l);) {
+    const size_t sp = l.find(' ');
+    if (sp != std::string::npos && l.substr(sp + 1) != uid) all += l + "\n";
+  }
+  if (v < 0.995) all += num(v, 4) + " " + uid + "\n";
+  fFrame.prefs.set("state.audio.levels", frame::Json(all));
+}
+
+// Only for the output that the computer's keys would move as well: with another one chosen in Fortuan they stay the computer's
+bool SoundPage::keysWanted() const {
+  const Device* d = device(outputNow(), true);
+  return d && d->defOut && bluetooth(d->transport, d->name) && fFrame.prefs.flag("audio.volumeKeys");
+}
+
+// 16 steps as the computer's own, on a curve that sounds even; `fine` a quarter of one. Louder than Fortuan's full level is
+// the speaker's own volume: the computer gets that key.
+bool SoundPage::volumeKey(int dir, bool fine) {
+  if (!keysWanted() || dir == 0 || (dir > 0 && fLevel >= 0.995)) return false;
+  const double n = fine ? 64 : 16;
+  const double pos = std::clamp((std::round(std::cbrt(fLevel) * n) + (dir > 0 ? 1 : -1)) / n, 0.0, 1.0);
+  setVolume(pos * pos * pos);
+  const double shown = fLevel * 100;
+  fUi.notify("level", "Fortuan's volume: " + (shown > 0 && shown < 1 ? std::string("under 1") : num(shown, 0)) + " %", 0, {}, 1.5);
+  if (onVolume) onVolume();
+  return true;
+}
+
+void SoundPage::offerKeys() {
+  if (fKeysOffered || !keysWanted() || fUi.now() - fHandT < 3 || !askKeys || !keysAllowed || keysAllowed()) return;
+  fKeysOffered = true;
+  fUi.notify("keys", "Each volume step on " + nameOf(outputNow(), true) + " drops a bit of sound. With the Accessibility permission the volume keys move Fortuan's own level instead", 0,
+             {{"Allow", [this] { askKeys(); }}, {"Don't use the keys", [this] { fFrame.prefs.set("audio.volumeKeys", frame::Json(false)); }}}, 20);
 }
 
 std::string SoundPage::volumeText() const {
   const Device* d = device(outputNow(), true);
   if (!d) return "No output found";
   if (!d->volumeSettable) return d->name + " has a fixed level: the computer can't change it. Use the knob on the device";
+  if (bluetooth(d->transport, d->name)) return "Moves the volume of " + d->name + " itself. Each change can drop a bit of sound on Bluetooth; the speaker button on the Mixer moves Fortuan's own level without that";
   return "Moves the volume of " + d->name + " itself, not the mix";
 }
 
