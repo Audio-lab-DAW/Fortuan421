@@ -1,6 +1,6 @@
 // Fortuan Native: the note editor's controls (Ilja's picks of 23 Dec 2026: islands on top, boxes at the right, one bar at
 // the clip's foot with the boxes inside its track). One set of controls, two places for each:
-//   NoteBar    the keys. In the window: glass islands TOOLS, GRID, KEY, TIMING, SHOW and WINDOW over the window's body. In
+//   NoteBar    the keys. In the window: named groups TOOLS, GRID, KEY, TIMING and SHOW along its top, beside the pill. In
 //              the clip: one bar that is the clip's own foot; what it has no room for goes into More.
 //   NoteBoxes  CLIP, KEY, SELECTED (typed numbers) and NOTE TOOLS. In the window: the column at the right. In the clip:
 //              inside the open track's own header; what does not fit goes into the bar's More, from the bottom up.
@@ -36,15 +36,16 @@ class NoteKey : public PicPill {
 class NoteBar : public View {
  public:
   explicit NoteBar(PianoRoll* r);
-  static constexpr float kIsleH = 45, kGap = 6;  // an island's height, and what is between two
-  // the window's islands in `w` points, the last one (`winW` wide) at the right end of the first row; returns their height
+  static constexpr float kFootCorner = 5;  // in the clip: the clip's corners
+  static constexpr float kIsleH = 42, kGap = 17;  // a group's height, and what is between two
+  // the window's groups in `w` points; the pill takes `winW` at the right end of the first row; returns their height
   float layWindow(float w, float winW);
   // the clip's bar: as wide as the clip, or as it needs when `room` allows that; returns its width
   float layClip(float clipW, float room);
   int fold() const { return fFold; }
   void refresh();
   NoteKey* keyNamed(const std::string& name) const;  // tests
-  bool hitSelf(SkPoint) const override { return fClip; }  // between the islands: the window, which moves
+  bool hitSelf(SkPoint) const override { return fClip; }  // between the keys: the window, which moves
   void covers(std::vector<SkRRect>& out) const override;
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint) override { return e.kind == PointerEvent::Down; }

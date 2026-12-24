@@ -69,7 +69,8 @@ PianoRoll::PianoRoll(ArrangeScreen* s) : fS(s) {
   buildBar();
   fTabs = add<ClipTabs>(this);
   buildWindow();  // the window's pill, last: over everything in it
-  setHost(true);  // task WLP5b: the note editor opens inside the clip (the web app's default); Window makes it a floating window
+  keysTo = s;
+  setHost(false);  // the window is the standard (Ilja, 24 Dec 2026); the editor in the clip comes back if it was used last
   refreshBar();
 }
 
@@ -174,7 +175,7 @@ void PianoRoll::close() {
   ghost.clear();
   setHidden(true);
   fTrackBoxes->setHidden(true);
-  if (window()) window()->materials().forget(fBar);  // no glass while it is closed
+  glassFor();
   if (fNumbers && window() && window()->hasLayer(fNumbers)) window()->closeLayer(fNumbers);
   fNumbers = nullptr;
   if (fInClipAfter) { fInClipAfter = false; setHost(true); }
@@ -951,6 +952,9 @@ void PrCanvas::stretch() {
   if (!folded() || !fR->packed() || gh < 20) return;
   rowH = std::max(1.5f, gh / float(rows()));
   y0 = 0;
+  if (rows() > 2 || rowH <= kFewRowMost) return;
+  rowH = kFewRowMost;  // one or two pitches are a line of notes in the middle, not a wall
+  y0 = -(gh - rowH * rows()) / 2;
 }
 
 void PrCanvas::playheadTo(double cb) {
@@ -981,7 +985,7 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
   const bool pic = fR->inClip;  // in clip: the web app's PIC look (in_clip.cpp)
   bool bright = false;  // a clip body that reads as light: its lines are dark
   if (pic) bright = drawClipBack(c, x);
-  else c->drawRect(b, fillP(withAlpha(th.light ? SK_ColorWHITE : 0xff06080e, th.light ? 0.4f : 0.5f)));
+  else c->drawRect(b, fillP(withAlpha(th.light ? SK_ColorWHITE : mix(fR->color, 0xff14161e, 0.15f), onGlass ? (th.light ? 0.35f : 0.5f) : 0.9f)));
   const bool dark = pic ? !bright : !th.light;
   const SkColor line = dark ? SK_ColorWHITE : SK_ColorBLACK;
   const unsigned mask = fR->keyMask();
@@ -1190,7 +1194,12 @@ bool PrCanvas::press(const PointerEvent& e, SkPoint p) {
     if (laneNameDown(e, p)) { fRight = false; return true; }
     if (!(R->velLane && p.y() >= gridBottom())) dropLine();
     if (const SkRect b = waveBtn(); b.contains(p.x(), p.y())) { fRight = false; R->waveMenu({winRect().left() + b.left(), winRect().top() + b.bottom() + 2}); return true; }
-    if (foldCorner().contains(p.x(), p.y()) && e.button == 0) { R->setFold(!R->foldOn()); return true; }
+    if (const SkRect f = foldCorner(); f.contains(p.x(), p.y())) {
+      fRight = false;
+      if (e.button == 0) R->setFold(!R->foldOn());
+      else if (e.button == 1) openMenu(*window(), R->foldItems(), {winRect().left() + f.left(), winRect().top() + f.bottom() + 2});
+      return true;
+    }
     if (p.x() < KEYW && (p.y() < RUL || p.y() >= gridBottom())) { fRight = false; return true; }
     // keys: play the note (Shift = select every note of that pitch)
     if (p.x() < KEYW && p.y() > RUL && p.y() < gridBottom()) {

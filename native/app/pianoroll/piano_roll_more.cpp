@@ -155,6 +155,8 @@ void PianoRoll::setHost(bool clip) {
   waveTouch();
   if (window()) window()->invalidateWin(winArea().makeOutset(18, 18));  // where it was
   hostLook();
+  rehome();
+  if (inClip) glassFor();
   if (was != clip && isOpen()) startFold();
   if (isOpen()) useCanvases();
   fCanvas->foot = 0;
@@ -369,7 +371,7 @@ bool StepGrid::cellAt(SkPoint p, int& r, int& i) const {
 
 void StepGrid::paint(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
-  c->drawRect(bounds(), fillP(th.panel));
+  c->drawRect(bounds(), fillP(fR->inClip ? th.panel : withAlpha(th.panel, 0.4f)));  // in the window its glass shows
   const auto& st = fR->steps;
   for (size_t r = 0; r < st.rows.size(); ++r) {
     SkRect lr = SkRect::MakeXYWH(6, TOP + 4 + r * RH, LW - 12, RH - 3);
@@ -872,16 +874,13 @@ std::string PianoRoll::settingsJson() const {
   j.set("waveAlpha", waveAlpha);
   j.set("noteSound", noteSound);
   j.set("link", link);
-  j.set("host", inClip || fInClipAfter ? "clip" : "window");  // task WLP5b: new key; the old "inClip" (false in every settings folder) is ignored
+  j.set("opens", inClip || fInClipAfter ? "clip" : "window");  // a new key on 24 Dec 2026, when the window became the standard: "host" said "clip" in every settings folder
   j.set("fold", fWinFold > 0);
   j.set("foldKind", fWinFold);
   j.set("padsHide", padsHide);
   int shut = 0;
   for (int g : kitClosed) shut |= 1 << g;
   j.set("kitClosed", shut);
-  frame::Json fo = frame::Json::object();
-  for (const auto& [id, m] : fFoldOf) fo.set(id, m);
-  j.set("clipFolds", fo);
   frame::Json t = frame::Json::object();
   t.set("sliceGrid", opts.sliceGrid);
   t.set("sliceStep", opts.sliceStep);
@@ -912,6 +911,7 @@ std::string PianoRoll::settingsJson() const {
   j.set("tool", (int)tool);
   j.set("lane", laneKey);
   j.set("laneH", fCanvas ? fCanvas->velH : 88.f);
+  j.set("winOut", fWinOut);
   j.set("winX", win.left());
   j.set("winY", win.top());
   j.set("winW", win.width());
@@ -1017,6 +1017,7 @@ void PianoRoll::applySettings(const std::string& text) {
   if (fCanvas) fCanvas->velH = std::clamp((float)j.getNum("laneH", fCanvas->velH), 32.f, 400.f);
   if (const float w = (float)j.getNum("winW", 0), h = (float)j.getNum("winH", 0); w > 100 && h > 100)
     win = SkRect::MakeXYWH((float)j.getNum("winX", 0), (float)j.getNum("winY", 0), w, h);
+  fWinOut = b("winOut", fWinOut);
   tool = (Tool)std::clamp((int)j.getNum("tool", (double)(int)tool), 0, kTools - 1);
   if (const frame::Json* t = j.find("tools"); t && t->type == frame::Json::Obj) {
     auto tb = [&](const char* k, bool& v) { const frame::Json* q = t->find(k); if (q && q->type == frame::Json::Bool) v = q->b; };
@@ -1058,12 +1059,9 @@ void PianoRoll::applySettings(const std::string& text) {
   padsHide = b("padsHide", padsHide);
   if (const int shut = (int)j.getNum("kitClosed", -1); shut >= 0) { kitClosed.clear(); for (int g = 0; g < 5; ++g) if (shut >> g & 1) kitClosed.insert(g); }
   fWinFold = b("fold", fWinFold > 0) ? std::clamp((int)j.getNum("foldKind", 2), 1, 2) : 0;
-  if (const frame::Json* fj = j.find("clipFolds"); fj && fj->type == frame::Json::Obj) {
-    fFoldOf.clear();
-    for (const auto& [id, m] : fj->o) if (fFoldOf.size() < 200) fFoldOf.push_back({id, std::clamp((int)m.n, 0, 2)});
-  }
   if (!inClip) startFold();
-  const frame::Json* hj = j.find("host");
+  const frame::Json* hj = j.find("opens");
+  if (!hj && !inClip) { velLane = true; link = false; }  // from before 24 Dec 2026: how these stood belonged to the editor in the clip
   const bool clip = hj && hj->type == frame::Json::Str ? hj->s != "window" : inClip;
   if (clip != inClip) setHost(clip); else place();
   fS->updateChordRow();

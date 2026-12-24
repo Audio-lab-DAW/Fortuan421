@@ -21,12 +21,11 @@
 #include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
 #include "include/effects/SkGradientShader.h"
-#include "include/effects/SkImageFilters.h"
 
 namespace fn::ui {
 
 namespace {
-constexpr float kKeyH = 22, kBetween = 3, kPadX = 10, kTitleH = 17, kLineW = 9;
+constexpr float kKeyH = 22, kBetween = 3, kPadX = 10, kTitleH = 16, kLineW = 9, kTop = 3;
 SkPoint under(const View* b, float d = 4) { const SkRect r = b->winRect(); return {r.left(), r.bottom() + d}; }
 void put(View* v, float l, float t, float w, float h) {
   YGNodeStyleSetPositionType(v->node(), YGPositionTypeAbsolute);
@@ -181,9 +180,10 @@ float NoteBar::widthOf(const Item& i) const { return i.w > 0 ? i.w : static_cast
 float NoteBar::layWindow(float w, float winW) {
   fClip = false;
   fFold = 0;
+  const float room = w - winW - kGap / 2;  // of the first row; the pill has the corner
   float need[kGroups] = {};
   for (const bool tight : {false, true, false}) {  // shorter sliders when that keeps all groups in one row
-    float all = winW;
+    float all = kPadX;
     std::fill(need, need + kGroups, 0.f);
     for (Item& i : fItems) {
       if (i.v == strength) i.w = tight ? 92 : 118;
@@ -193,21 +193,19 @@ float NoteBar::layWindow(float w, float winW) {
       float& n = need[i.group];
       n += (n > 0 && i.v != adv ? kBetween : 0) + (i.v == capture ? kLineW : 0) + widthOf(i);
     }
-    for (int g = 0; g < Win; ++g) all += need[g] + 2 * kPadX + kGap;
-    if (all <= w) break;
+    for (int g = 0; g < Win; ++g) all += need[g] + (g ? kGap : 0);
+    if (all <= room) break;
   }
-  static const char* kNames[] = {"TOOLS", "GRID", "KEY", "TIMING", "SHOW", "WINDOW"};
+  static const char* kNames[] = {"TOOLS", "GRID", "KEY", "TIMING", "SHOW"};
   fIsles.clear();
   fNames.clear();
   fLines.clear();
-  const float winX = w - winW;
-  float x = 0, y = 0;
+  float x = kPadX, y = kTop;
   for (int g = 0; g < Win; ++g) {
-    const float iw = need[g] + 2 * kPadX;
-    if (x > 0 && x + iw > (y == 0 ? winX - kGap : w)) { x = 0; y += kIsleH + kGap; }
-    fIsles.push_back(SkRect::MakeXYWH(x, y, iw, kIsleH));
+    if (x > kPadX && x + need[g] > (y == kTop ? room : w - kPadX)) { x = kPadX; y += kIsleH; }
+    fIsles.push_back(SkRect::MakeXYWH(x, y, need[g], kIsleH));
     fNames.push_back(kNames[g]);
-    float at = x + kPadX;
+    float at = x;
     for (const Item& i : fItems) {
       if (i.group != g) continue;
       if (i.v == capture) { fLines.push_back(at + kLineW / 2 - kBetween / 2); at += kLineW; }
@@ -215,12 +213,10 @@ float NoteBar::layWindow(float w, float winW) {
       put(i.v, at, y + kTitleH, widthOf(i), kKeyH);
       at += widthOf(i) + kBetween;
     }
-    x += iw + kGap;
+    x += need[g] + kGap;
   }
-  fIsles.push_back(SkRect::MakeXYWH(winX, 0, winW, kIsleH));
-  fNames.push_back(kNames[Win]);
   invalidate();
-  return y + kIsleH;
+  return y + kIsleH - 2;
 }
 
 std::vector<View*> NoteBar::clipRow() const {  // null = a hairline; what is after `more` stands at the right end
@@ -330,19 +326,26 @@ void NoteBar::refresh() {
 
 void NoteBar::covers(std::vector<SkRRect>& out) const {
   const SkRect w = winRect();
-  const float k = winScale();
-  if (fClip) { out.push_back(SkRRect::MakeRect(w)); return; }
-  for (const SkRect& r : fIsles) out.push_back(SkRRect::MakeRectXY(SkRect::MakeXYWH(w.left() + r.left() * k, w.top() + r.top() * k, r.width() * k, r.height() * k), 11 * k, 11 * k));
+  if (fClip) out.push_back(SkRRect::MakeRect(w));  // in the window: the window itself
 }
 
 void NoteBar::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
-  if (fClip) {  // the clip's foot: its own colour as the edge, solid inside
+  if (fClip) {  // the clip's foot: the clip itself in its ruler's darker tone. The line round it is the clip's (PianoRoll::clipLine)
     SkRRect foot;
-    const SkVector v[4] = {{0, 0}, {0, 0}, {5, 5}, {5, 5}};
-    foot.setRectRadii(b.makeInset(0.5f, 0.5f), v);
-    c->drawRRect(foot, fillP(pageC(0xff10131b)));
-    c->drawRRect(foot, picStroke(mix(fR->color, pageC(0xffffffff), 0.3f), 1));
+    constexpr float q = kFootCorner;
+    const SkVector v[4] = {{0, 0}, {0, 0}, {q, q}, {q, q}};
+    foot.setRectRadii(b, v);
+    c->save();
+    c->clipRRect(foot, true);
+    c->drawRect(b, fillP(ArrTimeline::rowColor(x.th, true)));
+    const song::Song* S = fR->screen()->song();
+    int t, k;
+    std::string of = fR->clipId;  // with several clips it is the foot of the lowest one
+    for (int low = fR->track; const PianoRoll::Part& p : fR->parts) if (p.track > low) { low = p.track; of = p.clipId; }
+    if (S && S->findClip(of, t, k)) ArrTimeline::clipFace(c, x.th, SkRect::MakeLTRB(b.left(), b.top() - 60, b.right(), b.bottom()), S->tracks[(size_t)t], S->tracks[(size_t)t].clips[(size_t)k], true);
+    c->drawRect(b, fillP(withAlpha(SK_ColorBLACK, 0.27f)));
+    c->restore();
     for (float at : fLines) c->drawRect(SkRect::MakeXYWH(std::round(at), 10, 1, b.height() - 20), fillP(pageC(0x24ffffff)));
     if (fR->several()) {  // which clips it serves, where there is room
       const std::string s = fR->partsText();
@@ -351,35 +354,14 @@ void NoteBar::paint(SkCanvas* c, const Ctx& x) {
     }
     return;
   }
-  // the islands: one pane of frosted glass, cut into pieces. What is behind them is painted anyway only when it changes
-  SkPathBuilder pb;
-  for (const SkRect& r : fIsles) pb.addRRect(SkRRect::MakeRectXY(r, 11, 11));
-  const SkPath path = pb.detach();
-  const SkColor smoke = pageC(0xff07080a);
-  for (const SkRect& r : fIsles) c->drawRRect(SkRRect::MakeRectXY(r.makeOffset(0, 2), 12, 12), fillP(0x40000000));
-  if (texturesOn && window()) {
-    constexpr float kBlur = 8;
-    window()->materials().addBackdrop(this, kBlur * 3);
-    window()->materials().meters.flush(c, x.th);  // the levels behind it blur too
-    c->save();
-    c->clipPath(path, true);
-    const auto blur = SkImageFilters::Blur(kBlur, kBlur, SkTileMode::kClamp, nullptr);
-    c->saveLayer(SkCanvas::SaveLayerRec(&b, nullptr, blur.get(), 0));
-    c->restore();
-    c->drawRect(b, fillP(withAlpha(smoke, 0.62f)));
-    c->restore();
-  } else c->drawPath(path, fillP(pageC(0xff15181f)));
-  size_t line = 0;
+  // the window's top: the names of the groups and a hairline between two; the pane under it is the window's (window_host.cpp)
+  const SkColor name = x.th.light ? x.th.lab : pageC(0xffb4bccb), line = withAlpha(x.th.light ? SK_ColorBLACK : SK_ColorWHITE, 0.16f);
   for (size_t i = 0; i < fIsles.size(); ++i) {
     const SkRect r = fIsles[i];
-    const SkPoint at[2] = {{0, r.top()}, {0, r.bottom()}};
-    const SkColor col[2] = {pageC(0x40ffffff), pageC(0x12ffffff)};
-    SkPaint rim = picStroke(SK_ColorWHITE, 1);
-    rim.setShader(SkGradientShader::MakeLinear(at, col, nullptr, 2, SkTileMode::kClamp));
-    c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), 10.5f, 10.5f), rim);
-    utf8::draw(c, fNames[i], r.left() + kPadX, r.top() + 12, x.text.inter(600, 8.5f), fillP(pageC(0xffb4bccb)));
-    if (i == 0 && line < fLines.size()) c->drawRect(SkRect::MakeXYWH(std::round(fLines[line++]), r.top() + kTitleH + 4, 1, kKeyH - 8), fillP(pageC(0x33ffffff)));
+    utf8::draw(c, fNames[i], r.left(), r.top() + 11, x.text.inter(600, 8.5f), fillP(name));
+    if (i && fIsles[i - 1].top() == r.top()) c->drawRect(SkRect::MakeXYWH(std::round(r.left() - kGap / 2), r.top() + 5, 1, kIsleH - 9), fillP(line));
   }
+  for (float at : fLines) c->drawRect(SkRect::MakeXYWH(std::round(at), fIsles[0].top() + kTitleH + 3, 1, kKeyH - 6), fillP(line));
 }
 
 // =====================================================================================================================
@@ -443,23 +425,13 @@ void PianoRoll::setFoldMode(int m) {
   fold = m > 0;
   if (m) foldKind = m;
   if (!inClip) fWinFold = m;
-  else if (!clipId.empty()) {  // this clip opens like this from now on
-    auto& f = fFoldOf;
-    f.erase(std::remove_if(f.begin(), f.end(), [&](const auto& p) { return p.first == clipId; }), f.end());
-    f.push_back({clipId, m});
-    if (f.size() > 200) f.erase(f.begin());
-  }
-  for (PrCanvas* c : canvases()) { c->foldCalc(); c->fitRows(); }
+  for (PrCanvas* c : canvases()) { c->foldCalc(); c->fitRows(); c->invalidate(); }
   fCanvas->invalidate();
   refreshBar();
 }
 
-void PianoRoll::startFold() {  // a clip opens folded to its key, unless it was left another way
-  int m = fWinFold;
-  if (inClip) {
-    m = scale > 0 ? 1 : 0;
-    for (const auto& [id, was] : fFoldOf) if (id == clipId) m = was;
-  }
+void PianoRoll::startFold() {  // in a clip always folded: to its key, with no key to the rows that hold notes
+  const int m = inClip ? (scale > 0 ? 1 : 2) : fWinFold;
   fold = m > 0;
   if (m) foldKind = m;
 }

@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#include "arrange/float_glass.h"
 #include "core/ui/widgets.h"
 #include "pianoroll/chord_lane.h"
 #include "pianoroll/extras.h"
@@ -416,14 +417,15 @@ class PianoRoll : public View {
 
   // ---- the keys and the boxes (note_bars.h: note_bars.cpp, note_boxes.cpp)
   static constexpr float kClipBar = 34;      // the bar that is the open clip's foot
+  int glassPictures = 0;                     // pictures taken of what is behind the window (tests)
   NoteBar* bar() const { return fBar; }
   SelectBar* selectBar() const { return fSelBar; }  // over the selection box (select_box.h)
   NoteBoxes* boxes() const;                  // the window's column, or the ones inside the track
   ScrollView* side() const { return fSide; }
   NoteBoxes* numbers() const { return fNumbers; }  // the SELECTED box on its own (More), null or a closed layer's
-  SkRect body() const { return SkRect::MakeLTRB(0, fHeadH, bounds().width(), bounds().height()); }  // the window without its islands
-  // Fold: 1 = the rows of the key and every row that holds a note, 2 = only rows with notes. A clip opens folded to its key,
-  // or as it was left (remembered for the last 200 clips); the window has a state of its own
+  SkRect body() const { return SkRect::MakeLTRB(0, fHeadH, bounds().width(), bounds().height()); }  // the window under its keys
+  // Fold: 1 = the rows of the key and every row that holds a note, 2 = only rows with notes. Inside a clip the editor
+  // always opens folded (Ilja, 24 Dec 2026); the window remembers how it was left
   int foldKind = 1;
   void setFoldMode(int mode);                // 0 = every row
   bool packed() const { return !drums() && fold && (foldKind == 2 || scale <= 0); }  // the rows fill the height
@@ -493,7 +495,16 @@ class PianoRoll : public View {
   std::string fClipName, fGlideTold;
   void buildWindow();
   void placeWindow();
-  void windowRoom();                    // the arrangement changed its size: the window stays inside it
+  void windowRoom();                    // the app window or the arrangement changed its size
+  void rehome();                        // the window stands in the root, over the devices; the editor in a clip in the arrangement
+  SkRect clearRoom() const;
+  float topFree() const;
+  void glassFor();
+  void clipLine(SkCanvas* c) const;
+  SoftPicture fGlass;
+  sk_sp<SkImage> fGlassPic;
+  SkRect fGlassAt = SkRect::MakeEmpty(), fClear = SkRect::MakeEmpty();  // window points; parent's points
+  bool fWinOut = false;                 // a part of it was left past the app window's edge
   void hostLook();                      // what differs between the two hosts: the pill, the column, shadow room
   void nameWindow(const std::string& track);
   WinTab* fWinTab = nullptr;
@@ -518,7 +529,6 @@ class PianoRoll : public View {
   NoteBoxes *fBoxes = nullptr, *fTrackBoxes = nullptr, *fNumbers = nullptr;
   bool fBarBusy = false;
   int fWinFold = 0;
-  std::vector<std::pair<std::string, int>> fFoldOf;  // clip id, how it was left; the latest last
   float fPicCut = 0, fPicZoom = 0, fPicRow = 0, fPicRowRaw = 0;  // in clip: how much of the track is above the view, the zoom and key height last set
   float fRoomW = 0, fRoomH = 0;  // the timeline's size at the last place() (roomChanged)
   float fPlacedH = 0;  // the clip's height at the last place() (task WLP5c)
@@ -585,6 +595,7 @@ class PrCanvas : public View {
   int playPx() const { return fPlay.px; }  // the device pixel the playhead was moved to last (tests)
 
   // geometry (local points)
+  bool onGlass = false;  // the window's body is glass (window_host.cpp): the ground behind the notes hides half of it
   // with several clips in the arrangement: the one this canvas shows; -1 = all there are
   int part = -1;
   bool mine(const pr::Note& n) const { return part < 0 || n.part == part; }
@@ -597,7 +608,6 @@ class PrCanvas : public View {
   static constexpr float KEYS = 54, PADS = 90;  // the key column; on a drum kit it holds the pads' names
   float KEYW = KEYS;
   static constexpr float RUL0 = 18, RUL = 38;  // 0..RUL0 the overview (in a clip its name strip), RUL0..RUL the ruler
-  static constexpr bool kFoldCorner = false;  // Fold stands in the KEY group and box, not over the keys
   float rowH = 12, velH = 88;
   double x0 = 0, ppb = 40;          // clip beat at the grid's left edge, points per beat
   float y0 = 0;                     // vertical scroll (points from pitch 127's top)
@@ -612,6 +622,7 @@ class PrCanvas : public View {
     return folded() ? fFoldP[std::clamp(i, 0, (int)fFoldP.size() - 1)] : std::clamp(127 - i, 0, 127);
   }
   void fitRows();                   // the rows only: the notes in sight, the time stays
+  static constexpr float kFewRowMost = 44;  // the most a row grows to when only one or two pitches are shown
   void stretch();
   void foldCalc();                  // the folded rows from the notes (kept while a drag is on)
   // ---- a drum kit's rows

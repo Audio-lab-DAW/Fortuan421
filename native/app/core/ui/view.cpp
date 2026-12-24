@@ -329,7 +329,7 @@ void Window::invalidateFrom(const View* v, const SkRect& r) {
     while (p && p != floating.main) p = p->parent();
     hit = p != nullptr;
   }
-  if (!hit) { invalidateWin(r); return; }
+  if (!hit) { pastSheet(v, r); return; }
   std::vector<SkRect> rest{r};
   float gone = 0;
   for (const SkRect& f : floating.rects) {
@@ -346,7 +346,80 @@ void Window::invalidateFrom(const View* v, const SkRect& r) {
     rest = std::move(next);
   }
   if (floating.changed && !fAllDirty) floating.changed(gone);
-  for (const SkRect& q : rest) invalidateWin(q);
+  for (const SkRect& q : rest) pastSheet(v, q);
+}
+
+// ---- the sheet (Window::Sheet)
+bool Window::sheetOn() const { return sheet.v && View::alive(const_cast<View*>(sheet.v)) && sheet.v->fParent == fRoot.get() && shown(sheet.v) && sheet.v->alpha >= 1 && sheet.pane && !sheet.pane().isEmpty(); }
+
+bool Window::underSheet(const View* v) const {  // painted before it
+  const View* top = v;
+  while (top && top->fParent && top->fParent != fRoot.get()) top = top->fParent;
+  if (!top || top == sheet.v || top->fParent != fRoot.get()) return false;
+  for (auto& k : fRoot->fKids) {
+    if (k.get() == top) return true;
+    if (k.get() == sheet.v) return false;
+  }
+  return false;
+}
+
+void Window::pastSheet(const View* v, const SkRect& r) {
+  if (fAllDirty || !sheet.v || !sheetOn() || !underSheet(v)) { invalidateWin(r); return; }
+  SkRect in = sheet.pane();
+  if (!in.intersect(r)) { invalidateWin(r); return; }
+  sheetChanged(in.width() * in.height());
+  if (r.top() < in.top()) invalidateWin(SkRect::MakeLTRB(r.left(), r.top(), r.right(), in.top()));
+  if (r.bottom() > in.bottom()) invalidateWin(SkRect::MakeLTRB(r.left(), in.bottom(), r.right(), r.bottom()));
+  if (r.left() < in.left()) invalidateWin(SkRect::MakeLTRB(r.left(), in.top(), in.left(), in.bottom()));
+  if (r.right() > in.right()) invalidateWin(SkRect::MakeLTRB(in.right(), in.top(), r.right(), in.bottom()));
+}
+
+void Window::sheetChanged(float area) {
+  if (!sheet.glass) return;
+  fSheetStale = true;
+  const SkRect p = sheet.pane();
+  const bool big = area >= p.width() * p.height() * 0.02f;
+  const double due = fSheetTaken + (big ? 0.032 : 0.125), hz = std::clamp(fHost.displayHz(), 30.0, 480.0);
+  if (fNow + 1 / hz >= due) renewSheet();
+  else wakeAt(const_cast<View*>(sheet.v), due);
+}
+
+void Window::renewSheet() {
+  fSheetDue = true;
+  fHost.requestFrame();
+}
+
+void Window::wakeSheet() { if (fSheetStale && sheetOn()) renewSheet(); }
+
+// what is behind the sheet, painted beside the screen
+void Window::takeSheet(SkCanvas* c, const Ctx& x) {
+  fSheetDue = fSheetStale = false;
+  if (!sheet.glass || !sheetOn()) return;
+  const float k = pixelScale();
+  SkRect r = sheet.reads();
+  if (!r.intersect(SkRect::MakeWH(fSize.width(), fSize.height()))) return;
+  const SkIRect px = SkRect::MakeLTRB(r.left() * k, r.top() * k, r.right() * k, r.bottom() * k).roundOut();
+  sk_sp<SkSurface> s = c->makeSurface(SkImageInfo::MakeN32Premul(px.size(), c->imageInfo().refColorSpace()));
+  if (!s) return;
+  SkCanvas* q = s->getCanvas();
+  q->translate(-(float)px.left(), -(float)px.top());
+  q->scale(k, k);
+  q->drawColor(fTheme.bg, SkBlendMode::kSrc);
+  auto told = std::move(onPaint);  // it counts what the screen shows
+  onPaint = nullptr;
+  if (fMat) fMat->meters.beginRect();
+  fPart = Part::Before;
+  fPartAt = sheet.v;
+  fPastGlass = false;
+  fAside = true;
+  paintTree(fRoot.get(), q, x, SkRect::MakeLTRB(px.left() / k, px.top() / k, px.right() / k, px.bottom() / k));
+  fAside = false;
+  fPart = Part::All;
+  fPastGlass = false;
+  if (fMat) fMat->meters.flush(q, fTheme);
+  onPaint = std::move(told);
+  sheet.take(c, s->makeImageSnapshot(), SkRect::MakeLTRB(px.left() / k, px.top() / k, px.right() / k, px.bottom() / k), k);
+  fSheetTaken = fNow;
 }
 
 void Window::invalidateWin(const SkRect& r) {
@@ -434,13 +507,14 @@ void Window::forget(View* v) {
   fToasts.erase(std::remove(fToasts.begin(), fToasts.end(), v), fToasts.end());
   fNotes.erase(std::remove_if(fNotes.begin(), fNotes.end(), [v](auto& n) { return n.second == v; }), fNotes.end());
   if (fMat) fMat->forget(v);
+  if (sheet.v == v) sheet = {};
   if (fKept.v == v) fKept = {};
 }
 
 bool Window::needsFrame(double now) const {
   // pending wakes keep the clock running until they come due (the platform has no timers to give us; the cost is a
   // cheap frame that only copies the backing surface, see DrawStats::framesBlitOnly)
-  return fPresent || fAllDirty || fGlassDue || !fDirty.empty() || fLayoutDirty || !fAnim.empty() || !fWakes.empty() || fTipDue >= 0;
+  return fPresent || fAllDirty || fGlassDue || fSheetDue || !fDirty.empty() || fLayoutDirty || !fAnim.empty() || !fWakes.empty() || fTipDue >= 0;
 }
 
 // ---- layout
@@ -621,7 +695,21 @@ void View::drawMark(SkCanvas* c, const SkRect& b, uint8_t mark) {
 
 void Window::paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip) {
   if (v->fHidden) return;
-  if (fPart != Part::All && v == floating.glass) {
+  if (fSheetWay && v == sheet.v) {
+    fSheetWay = false;
+    if (fMat) fMat->meters.flush(c, fTheme);
+    const float k = pixelScale();
+    SkRect r = sheet.reads();
+    SkSurface* s = c->getSurface();
+    if (s && r.intersect(SkRect::MakeWH(fSize.width(), fSize.height()))) {
+      const SkIRect px = SkRect::MakeLTRB(r.left() * k, r.top() * k, r.right() * k, r.bottom() * k).roundOut();
+      if (sk_sp<SkImage> img = s->makeImageSnapshot(px))
+        sheet.take(c, std::move(img), SkRect::MakeLTRB(px.left() / k, px.top() / k, px.right() / k, px.bottom() / k), k);
+      fSheetTaken = fNow;
+      fSheetDue = fSheetStale = false;
+    }
+  }
+  if (fPart != Part::All && v == fPartAt) {
     if (fPart == Part::Before) {
       if (fMat && v->coversMeters) fMat->meters.flush(c, fTheme);
       fPastGlass = true;
@@ -631,7 +719,7 @@ void Window::paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip) {
   }
   if (fPastGlass) return;
   if (fPart == Part::From) {  // only what holds the glass leads to it
-    const View* p = floating.glass;
+    const View* p = fPartAt;
     while (p && p != v) p = p->fParent;
     if (!p) return;
   }
@@ -914,6 +1002,7 @@ void Window::paintBehind(SkCanvas* c, const Ctx& x) {
   q->drawColor(fTheme.bg, SkBlendMode::kSrc);
   if (fMat) fMat->meters.beginRect();
   fPart = Part::Before;
+  fPartAt = floating.glass;
   fPastGlass = false;
   if (fRoot) paintTree(fRoot.get(), q, x, r);
   fPart = Part::All;
@@ -944,6 +1033,7 @@ void Window::paintPanes(SkCanvas* c, const Ctx& x) {
     layBehind(c);
     c->scale(k, k);
     fPart = Part::From;
+    fPartAt = floating.glass;
     paintArea(c, x, SkRect::MakeLTRB(px.left() / k, px.top() / k, px.right() / k, px.bottom() / k));
     c->restore();
   }
@@ -1010,7 +1100,7 @@ bool Window::step(int widthPx, int heightPx, float scale, double now) {
   fStats.layoutMs = std::chrono::duration<double, std::milli>(t2 - t1).count();
   if (!fHint.empty() && (!fHover || !shown(fHover))) updateHint();  // what it spoke of went away without a move of the mouse
   if (!fBacking || fBacking->width() != widthPx || fBacking->height() != heightPx) fAllDirty = true;
-  return fPresent || fAllDirty || fGlassDue || !fDirty.empty();
+  return fPresent || fAllDirty || fGlassDue || fSheetDue || !fDirty.empty();
 }
 
 void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, double now, bool full) {
@@ -1048,6 +1138,17 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
       invalidateWin(SkRect::MakeLTRB(in.left() / k, in.top() / k, in.right() / k, in.bottom() / k));
     }
   }
+  fSheetWay = fAllDirty && sheet.glass && sheetOn();
+  if (fSheetDue && !fAllDirty) {
+    takeSheet(fBacking->getCanvas(), Ctx{fTheme, fText, now});
+    if (sheetOn()) invalidateWin(sheet.v->winRect());
+  }
+  SkRect own = SkRect::MakeEmpty();  // what the sheet hides, whole device pixels
+  if (sheetOn()) {
+    const SkRect p = sheet.pane();
+    const SkIRect px = SkRect::MakeLTRB(p.left() * k, p.top() * k, p.right() * k, p.bottom() * k).roundIn();
+    own = SkRect::MakeLTRB(px.left() / k, px.top() / k, px.right() / k, px.bottom() / k);
+  }
   if (fAllDirty) fKept.all = true;
   fStats.viewsPainted = 0;
   const SkRect win = SkRect::MakeWH(fSize.width(), fSize.height());
@@ -1084,6 +1185,18 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
     }
     if (alone) paintBehind(c, x);
     fKept.use = glassApart && !wasAll && (alone || whole) && keepUp(c, x);
+    // an area that reaches over the sheet's edge goes in pieces: the one inside needs nothing of what is under the sheet
+    if (!own.isEmpty() && !wasAll && !whole) {
+      std::vector<SkRect> cut;
+      for (const SkRect& r : rects) {
+        SkRect in = own;
+        if (!in.intersect(r) || in == r || in.width() * in.height() < 4000) { cut.push_back(r); continue; }
+        for (const SkRect& q : {SkRect::MakeLTRB(r.left(), r.top(), r.right(), in.top()), SkRect::MakeLTRB(r.left(), in.bottom(), r.right(), r.bottom()),
+                                SkRect::MakeLTRB(r.left(), in.top(), in.left(), in.bottom()), SkRect::MakeLTRB(in.right(), in.top(), r.right(), in.bottom()), in})
+          if (!q.isEmpty()) cut.push_back(q);
+      }
+      rects = std::move(cut);
+    }
     for (const SkRect& r : rects) {
       area += r.width() * r.height();
       if (r.width() * r.height() > fStats.dirtyBig.width() * fStats.dirtyBig.height()) fStats.dirtyBig = r;
@@ -1095,11 +1208,17 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
       if (alone && fBehindPic && fBehindAt.contains(px)) {
         layBehind(c);
         fPart = Part::From;
+        fPartAt = floating.glass;
+      } else if (!own.isEmpty() && !wasAll && own.contains(r)) {  // the sheet hides all there is under it
+        fPart = Part::From;
+        fPartAt = sheet.v;
       } else c->drawColor(fTheme.bg, SkBlendMode::kSrc);
       paintArea(c, x, r);
       c->restore();
     }
+    fSheetWay = false;
     if (alone) {
+      if (sheetOn()) for (const SkRect& p : floating.panes()) if (SkRect in = own; in.intersect(p)) { sheetChanged(in.width() * in.height()); break; }
       paintPanes(c, x);
       for (const SkRect& p : floating.panes()) area += p.width() * p.height();
     }
@@ -1538,7 +1657,7 @@ bool Window::runShortcut(const KeyEvent& e) {
 bool Window::key(const KeyEvent& e) {
   if (fFocus && !View::alive(fFocus)) fFocus = nullptr;
   if (!e.down) {
-    for (View* v = fFocus; v; v = v->fParent)
+    for (View* v = fFocus; v; v = v->keysTo ? v->keysTo : v->fParent)
       if (v->fEnabled && v->keyUp(e)) return true;
     return false;
   }
@@ -1546,7 +1665,7 @@ bool Window::key(const KeyEvent& e) {
   // presses the focused button). Exceptions: typing, setting a new shortcut and views with a use of their own for it.
   if (e.key == Key::Space && !keyCapture && !(fFocus && fFocus->typing())) {
     bool own = topLayer() && topLayer()->ownsSpace();
-    for (View* v = fFocus; v && !own; v = v->fParent) own = v->ownsSpace();
+    for (View* v = fFocus; v && !own; v = v->keysTo ? v->keysTo : v->fParent) own = v->ownsSpace();
     if (!own) return runShortcut(e);
   }
   // the top layer (an open menu or dialog) gets keys first
@@ -1554,7 +1673,7 @@ bool Window::key(const KeyEvent& e) {
     if (t->key(e)) return true;
     if (e.key == Key::Escape && !t->stays) { closeLayer(t); return true; }
   }
-  for (View* v = fFocus; v; v = v->fParent)
+  for (View* v = fFocus; v; v = v->keysTo ? v->keysTo : v->fParent)
     if (v->fEnabled && v->key(e)) return true;
   // a letter, digit, sign or space typed into a text field is text, never a shortcut (R would record, Space would play)
   if (fFocus && fFocus->typing() && !(e.mods & kPrimary) &&
@@ -1575,7 +1694,7 @@ bool Window::text(const TextEvent& e) {
   if (fFocus && !View::alive(fFocus)) fFocus = nullptr;
   // an open menu takes typed letters first (task VMN: typing finds the entry)
   if (View* t = topLayer(); t && t->text(e)) return true;
-  for (View* v = fFocus; v; v = v->fParent)
+  for (View* v = fFocus; v; v = v->keysTo ? v->keysTo : v->fParent)
     if (v->fEnabled && v->text(e)) return true;
   return false;
 }

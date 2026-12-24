@@ -229,6 +229,8 @@ class ArrangeScreen : public View, public ClipsHost {
   BarShelf* shelf() const { return fShelf; }
   ShelfGrip* shelfGrip() const { return fShelfGrip; }
   MapHandle* mapHandle() const { return fMapHandle; }
+  View* topRow() const { return fTopRow; }  // the song tabs and the app window's own buttons
+  View* overNotes = nullptr;                // what stands over the note window in the root (the keyboard piano)
   DockGrip* dockGrip() const { return fDockGrip; }
   MetroButton* metronomeButton() const { return fMetro; }
   Button* autoModeButton() const { return fAutoMode; }
