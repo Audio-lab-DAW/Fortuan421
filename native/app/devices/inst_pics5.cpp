@@ -174,8 +174,8 @@ void cortexPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   text(c, a, n ? names + (n > 2 ? fmt(" +%d", n - 2) : "") : "no model", G.mx, 15, kInk, 10);
   const int view = harmonics(v);
   for (int k = 0; k < 2; ++k) {
-    if (k == view) c->drawRoundRect(G.tab[k], 7, 7, fill(withAlpha(kPink, .14f)));
-    c->drawRoundRect(G.tab[k], 7, 7, stroke(withAlpha(k == view ? kPink : kInk, k == view ? .95f : .35f), 1));
+    if (k == view) c->drawRRect(cornered(G.tab[k], 7), fill(withAlpha(kPink, .14f)));
+    c->drawRRect(cornered(G.tab[k], 7), stroke(withAlpha(k == view ? kPink : kInk, k == view ? .95f : .35f), 1));
     text(c, a, k ? "Harmonics" : "Map", G.tab[k].centerX(), 16, k == view ? kInk : kMut, 9, 1);
   }
   if (!view) {

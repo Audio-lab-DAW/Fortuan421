@@ -1,5 +1,6 @@
 // Fortuan Native: the Train page of Cortex (train_box.h).
 #include "devices/train_box.h"
+#include "core/ui/flat.h"
 
 #include <algorithm>
 #include <cmath>
@@ -32,10 +33,10 @@ class TrainBox::Bar : public View {
     SkPaint p;
     p.setAntiAlias(true);
     p.setColor(0xff0a0b0e);
-    c->drawRoundRect(r, 3, 3, p);
+    c->drawRRect(cornered(r, 3), p);
     if (fV <= 0) return;
     p.setColor(0xffff7ab6);  // Cortex's colour
-    c->drawRoundRect(SkRect::MakeWH(std::max(6.f, r.width() * fV), r.height()), 3, 3, p);
+    c->drawRRect(cornered(SkRect::MakeWH(std::max(6.f, r.width() * fV), r.height()), 3), p);
   }
   std::string describe() const override { return "training progress"; }
 

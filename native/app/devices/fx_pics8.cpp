@@ -122,7 +122,7 @@ void singFxPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   }
   const auto now = [&](double t) { return M.x(M.span - (mic->now - t)); };  // a moment of the last seconds
   // ---- the strip below: how loud the voice is, the Gate over it
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(M.L, M.sT, M.R, M.sB), 3, 3), fill(white(.035f)));
+  c->drawRRect(cornered(SkRect::MakeLTRB(M.L, M.sT, M.R, M.sB), 3), fill(white(.035f)));
   c->save();
   c->clipRect(SkRect::MakeLTRB(M.L, M.sT, M.R, M.sB));
   {
@@ -184,7 +184,7 @@ void singFxPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   c->save();
   c->clipRect(SkRect::MakeLTRB(M.L, M.T - 2, M.R, M.B + 1));
   const float th = std::clamp(rh * .9f, 2.4f, 6.f);
-  auto note = [&](float x0, float x1, int p, SkColor k) { c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(x0, M.y(p) - th / 2, std::max(x1, x0 + 1.5f), M.y(p) + th / 2), 1.5f, 1.5f), fill(k)); };
+  auto note = [&](float x0, float x1, int p, SkColor k) { c->drawRRect(cornered(SkRect::MakeLTRB(x0, M.y(p) - th / 2, std::max(x1, x0 + 1.5f), M.y(p) + th / 2), 1.5f), fill(k)); };
   auto voice = [&](auto&& at) {  // at(i, x, pitch): false = the end
     SkPathBuilder b;
     bool down = false;

@@ -1,5 +1,6 @@
 // Fortuan Native: the Pro EQ's graph (see eq.h).
 #include "devices/eq.h"
+#include "core/ui/flat.h"
 
 #include <algorithm>
 #include <cmath>
@@ -510,7 +511,7 @@ void EqGraph::draw(SkCanvas* c, const SkRect& in, const PicArgs& a) {
 
   auto label = [&](const std::string& t, float x, float y, SkColor edge) {
     const float w = wide(t) + 12;
-    const SkRRect r = SkRRect::MakeRectXY(SkRect::MakeXYWH(std::clamp(x, in.left() + 2, std::max(in.left() + 2, in.right() - w - 2)), y, w, 15), 4, 4);
+    const SkRRect r = cornered(SkRect::MakeXYWH(std::clamp(x, in.left() + 2, std::max(in.left() + 2, in.right() - w - 2)), y, w, 15), 4);
     c->drawRRect(r, fill(SkColorSetARGB(224, 8, 9, 12)));
     if (edge) c->drawRRect(r, stroke(edge, 1));
     word(t, r.rect().left() + 6, y + 10.8f, 0xffeef0f4, true);

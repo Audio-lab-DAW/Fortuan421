@@ -511,7 +511,7 @@ void mixPaint(SkCanvas* c, SkSize z, const PicArgs& a, float live) {
     text(c, a, kMixNames[i], G.x[i], 22, withAlpha(kMixCols[i], l > 0 ? 1 : .45f), 9.5f, 1, true);
     const bool to = flag(v, kMixTo[i], kMixToDef[i]) && fo;
     const SkRect ch = G.chip(i, z.height());
-    c->drawRRect(SkRRect::MakeRectXY(ch, 3, 3), to ? fill(withAlpha(kRed, .22f)) : stroke(white(.18f), 1));
+    c->drawRRect(cornered(ch, 3), to ? fill(withAlpha(kRed, .22f)) : stroke(white(.18f), 1));
     text(c, a, to ? "Filter" : "Direct", ch.centerX(), ch.bottom() - 4.5f, to ? kRed : white(.45f), 8.5f, 1, true);
     vline(c, G.x[i], G.y1 + 1, ch.top() - 1, stroke(white(.2f), 1));
   }

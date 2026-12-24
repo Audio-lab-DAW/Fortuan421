@@ -1,5 +1,6 @@
 // Fortuan Native: PicTools (pic_tools.h).
 #include "devices/pic_tools.h"
+#include "core/ui/flat.h"
 
 #include <algorithm>
 #include <cmath>
@@ -53,7 +54,7 @@ void drawToolSign(SkCanvas* c, const std::string& id, SkPoint m, SkColor ink) {
   } else if (id == "clr") {
     b.moveTo(x - 4.5f, y - 4.5f).lineTo(x + 4.5f, y + 4.5f).moveTo(x + 4.5f, y - 4.5f).lineTo(x - 4.5f, y + 4.5f);
   } else {  // a die
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(x - 6, y - 6, 12, 12), 2.5f, 2.5f), p);
+    c->drawRRect(cornered(SkRect::MakeXYWH(x - 6, y - 6, 12, 12), 2.5f), p);
     p.setStyle(SkPaint::kFill_Style);
     for (float d : {-3.f, 0.f, 3.f}) c->drawCircle(x + d, y + d, 1.2f, p);
     return;
@@ -85,7 +86,7 @@ void PicTools::paint(SkCanvas* c, const ui::Ctx& x) {
   for (int i = 0; i < (int)fTools->size(); ++i) {
     const bool hot = i == fHot && hovered(), held = i == fDown && hot;
     f.setColor(hot ? ui::mix(x.th.ink, block, held ? 0.2f : 0.1f) : block);
-    c->drawRRect(SkRRect::MakeRectXY(cell(i), 2, 2), f);
+    c->drawRRect(cornered(cell(i), 2), f);
     drawToolSign(c, (*fTools)[(size_t)i].id, {cell(i).centerX(), cell(i).centerY()}, hot ? x.th.ink : x.th.lab);
   }
 }

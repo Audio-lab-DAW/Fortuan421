@@ -85,7 +85,7 @@ void paint(SkCanvas* c, SkSize z, const PicArgs& a) {
     const VoiceLive::Hit* last = nullptr;
     if (mic.on) for (auto& h : mic.hits) if (h.pad == i) last = &h;
     const float age = last ? (float)(mic.now - last->t) : 9;
-    const float rad = std::min(10.f, r.width() * .16f);
+    const float rad = flatCorner(std::min(10.f, r.width() * .16f));
     const bool on = i == sel;
     c->drawRoundRect(r, rad, rad, fill(0xff10121a));
     if (on) c->drawRoundRect(r, rad, rad, fill(withAlpha(kPad[i].color, .16f)));
@@ -96,7 +96,7 @@ void paint(SkCanvas* c, SkSize z, const PicArgs& a) {
                  stroke(white(.85f * std::max(.25f, 1 - age / 1.5f)), 2.5f));
     if (mic.known[i])  // the hits it learned
       for (int k = 0; k < VoiceLive::kTeach; ++k) c->drawRect(SkRect::MakeXYWH(r.centerX() - 16 + k * 4, r.top() + 5, 3, 3), fill(k < mic.known[i] ? kPad[i].color : white(.15f)));
-    if (mic.teach == i) c->drawRoundRect(r.makeOutset(3, 3), rad + 2, rad + 2, stroke(SK_ColorWHITE, 1.5f, true, 4, 3));
+    if (mic.teach == i) c->drawRoundRect(r.makeOutset(3, 3), rad + 1, rad + 1, stroke(SK_ColorWHITE, 1.5f, true, 4, 3));
     // how loud it plays: a bar at its foot
     const Value p = padAt(a.s, i);
     const double lvl = on ? v("lvl", .8) : p.get("lvl").isNum() ? p.get("lvl").num() : .8;
@@ -127,7 +127,7 @@ void light(SkCanvas* c, SkSize z, const PicArgs& a) {
     for (const auto& n : a.heard->notes) if (n.pitch == kNotes[i]) on = std::max(on, a.heard->flash(n, .35) * (.4f + .6f * n.vel));
     if (on < .01f) continue;
     const SkRect r = padRect(z, i);
-    const float rad = std::min(10.f, r.width() * .16f);
+    const float rad = flatCorner(std::min(10.f, r.width() * .16f));
     c->drawRoundRect(r, rad, rad, fill(withAlpha(kPad[i].color, .6f * on)));
     c->drawRoundRect(r.makeInset(.5f, .5f), rad, rad, stroke(white(.85f * on), 2));
   }

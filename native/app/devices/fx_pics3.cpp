@@ -373,8 +373,8 @@ void nfiltPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   head(c, a, g.remove ? "Removes" : "Keeps", noteName((int)k0) + " to " + noteName((int)k1) + fmt(", velocity %.0f to %.0f", v0, v1));
   const SkRect in = SkRect::MakeLTRB(g.x(k0), g.y(v1), g.x(k1 + 1), g.y(v0));
   c->drawRect(SkRect::MakeLTRB(g.L, g.T, g.R, g.B), fill(white(.03f)));
-  c->drawRoundRect(in, 3, 3, fill(withAlpha(g.remove ? kAmber : a.col, .14f)));
-  c->drawRoundRect(in, 3, 3, stroke(withAlpha(g.remove ? kAmber : a.col, .7f), 1.5f));
+  c->drawRRect(cornered(in, 3), fill(withAlpha(g.remove ? kAmber : a.col, .14f)));
+  c->drawRRect(cornered(in, 3), stroke(withAlpha(g.remove ? kAmber : a.col, .7f), 1.5f));
   for (int i = 0; i < 34; ++i) {  // notes as they come: where on the keyboard, how hard
     const double k = 14 + hash(i * 3 + 5) * 100, q = 12 + hash(i * 7 + 2) * 112;
     const bool inside = k >= k0 && k < k1 + 1 && q >= v0 && q <= v1;
@@ -414,8 +414,8 @@ struct Rows {
     return -1;
   }
   void paint(SkCanvas* c, const PicArgs& a, int i, bool on, const char* name) const {
-    c->drawRoundRect(at(i), 4, 4, fill(on ? withAlpha(a.col, .13f) : white(.035f)));
-    if (on) c->drawRoundRect(at(i).makeInset(.5f, .5f), 4, 4, stroke(withAlpha(a.col, .7f), 1));
+    c->drawRRect(cornered(at(i), 4), fill(on ? withAlpha(a.col, .13f) : white(.035f)));
+    if (on) c->drawRRect(cornered(at(i).makeInset(.5f, .5f), 4), stroke(withAlpha(a.col, .7f), 1));
     text(c, a, name, L + 8, at(i).top() + 13, on ? a.col : white(.5f), 9.5f, 0, on);
   }
 };
@@ -489,7 +489,7 @@ void nmonoPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     }
   }
   const SkRect r = g.at(3);
-  c->drawRoundRect(r, 4, 4, fill(white(.035f)));
+  c->drawRRect(cornered(r, 4), fill(white(.035f)));
   const SkRect box = SkRect::MakeXYWH(r.left() + 8, r.centerY() - 5, 10, 10);
   c->drawRoundRect(box, 2, 2, back ? fill(a.col) : stroke(white(.45f), 1.2f));
   if (back) {
@@ -526,7 +526,7 @@ void nrandPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   V v{a.d, a.s};
   const RandBox g(v, z);
   head(c, a, "By chance", (g.dir == "both" ? "\xC2\xB1" : g.dir == "up" ? "+" : "\xE2\x88\x92") + fmt("%.0f semitones", g.range));
-  c->drawRoundRect(SkRect::MakeLTRB(g.L, g.up() ? g.y(g.range) : g.mid, g.R, g.dn() ? g.y(-g.range) : g.mid), 3, 3, fill(withAlpha(a.col, .1f)));
+  c->drawRRect(cornered(SkRect::MakeLTRB(g.L, g.up() ? g.y(g.range) : g.mid, g.R, g.dn() ? g.y(-g.range) : g.mid), 3), fill(withAlpha(a.col, .1f)));
   hline(c, g.mid, g.L, g.R, stroke(white(.16f), 1));
   const float w = (g.R - g.L) / 10;
   for (int i = 0; i < 10; ++i) {
@@ -541,8 +541,8 @@ void nrandPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     bar(c, x, x + w - 3, g.y(st), 7, withAlpha(a.col, st != 0 ? .95f : .5f));
   }
   const float to = g.L + (g.R - g.L) * (float)g.chance;
-  c->drawRoundRect(SkRect::MakeLTRB(g.L, g.cy - 3, g.R, g.cy + 3), 3, 3, fill(white(.08f)));
-  c->drawRoundRect(SkRect::MakeLTRB(g.L, g.cy - 3, std::max(g.L + 2, to), g.cy + 3), 3, 3, fill(withAlpha(kAmber, .55f)));
+  c->drawRRect(cornered(SkRect::MakeLTRB(g.L, g.cy - 3, g.R, g.cy + 3), 3), fill(white(.08f)));
+  c->drawRRect(cornered(SkRect::MakeLTRB(g.L, g.cy - 3, std::max(g.L + 2, to), g.cy + 3), 3), fill(withAlpha(kAmber, .55f)));
   foot(c, a, z, pct(g.chance * 100) + " of the notes move");
 }
 void nrandHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {

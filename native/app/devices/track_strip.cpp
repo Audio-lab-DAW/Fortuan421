@@ -1,5 +1,6 @@
 // Fortuan Native (task WLP stream 3): the devices dock's track strip (track_strip.h).
 #include "devices/track_strip.h"
+#include "core/ui/flat.h"
 
 #include <algorithm>
 #include <cmath>
@@ -208,7 +209,7 @@ void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
   }
   // fader: travel line in the track colour, ticks, the cap
   float fx = 20;
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(fx - 1.5f, kFaderTop, fx + 1.5f, kFaderBot), 1.5f, 1.5f),
+  c->drawRRect(cornered(SkRect::MakeLTRB(fx - 1.5f, kFaderTop, fx + 1.5f, kFaderBot), 1.5f),
                fill(withAlpha(live ? fColor : x.th.dis, 0.85f)));
   for (double db : {6.0, 0.0, -6.0, -12.0, -24.0, -48.0}) {
     float y = kFaderBot - stripFaderPos(std::pow(10, db / 20)) * (kFaderBot - kFaderTop);
@@ -217,8 +218,8 @@ void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
   c->drawRect(SkRect::MakeLTRB(29, kFaderTop, 38, kFaderBot), fill(x.th.light ? x.th.display : pageC(kWell)));  // the meter's well
   float cy = kFaderBot - stripFaderPos(vol()) * (kFaderBot - kFaderTop);
   SkRect cap = SkRect::MakeXYWH(fx - 9, cy - 5, 18, 10);
-  c->drawRRect(SkRRect::MakeRectXY(cap, 3, 3), fill(live ? mix(fColor, pageC(SK_ColorWHITE), 0.85f) : x.th.dis));
-  c->drawRRect(SkRRect::MakeRectXY(cap, 3, 3), stroke(withAlpha(SK_ColorBLACK, 0.5f), 1));
+  c->drawRRect(cornered(cap, 3), fill(live ? mix(fColor, pageC(SK_ColorWHITE), 0.85f) : x.th.dis));
+  c->drawRRect(cornered(cap, 3), stroke(withAlpha(SK_ColorBLACK, 0.5f), 1));
   c->drawRect(SkRect::MakeXYWH(cap.left() + 3, cy - 1, cap.width() - 6, 2), fill(pageC(SK_ColorWHITE)));
   if (!fMaster) {
   // Pan
@@ -272,7 +273,7 @@ void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
   pill(lit, c, x, rect(FxOn), fHasFx ? (fFxOn ? "FX on" : "FX off") : "FX on", false, hot(FxOn), !live || !fHasFx);
   // A / B: two versions of this track's devices
   SkRect ab = SkRect::MakeLTRB(rect(A).left() - 1, rect(A).top() - 1, rect(AtoB).right() + 1, rect(A).bottom() + 1);
-  c->drawRRect(SkRRect::MakeRectXY(ab, 8, 8), fill(0xff15161b));
+  c->drawRRect(cornered(ab, 8), fill(0xff15161b));
   lit.halo(ab);
   pill(lit, c, x, rect(A), "A", live && !fB, hot(A), !live);
   pill(lit, c, x, rect(B), "B", live && fB, hot(B), !live);

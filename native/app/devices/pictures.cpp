@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 9): device pictures per family (see pictures.h).
 #include "devices/pictures.h"
+#include "core/ui/flat.h"
 
 #include "devices/duck.h"
 #include "devices/emblems.h"
@@ -289,7 +290,7 @@ void modulation(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
     for (int i = 0; i < ns; ++i) {
       std::string k = "l" + std::to_string(i + 1);
       float h = p.d.param(k) ? (float)p.d.param(k)->toNorm(p.s.get(p.d, k)) : 0.5f;
-      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(b.left() + i * w + 2, b.bottom() - h * b.height(), w - 4, h * b.height()), 2, 2),
+      c->drawRRect(cornered(SkRect::MakeXYWH(b.left() + i * w + 2, b.bottom() - h * b.height(), w - 4, h * b.height()), 2),
                    fill(withAlpha(a.col, 0.35f + 0.6f * h)));
     }
     return;
@@ -435,7 +436,7 @@ struct NotePic {
   float X(float beat) const { return b.left() + 6 + std::clamp(beat / span, 0.f, 1.f) * (b.width() - 12); }
   float Y(float p) const { return b.bottom() - 9 - std::clamp(p, 0.f, 1.f) * (b.height() - 18); }
   SkRRect box(float t0, float t1, float p, float h) const {
-    return SkRRect::MakeRectXY(SkRect::MakeLTRB(X(t0), Y(p) - h / 2, std::max(X(t0) + 2.5f, X(t1)), Y(p) + h / 2), 2, 2);
+    return cornered(SkRect::MakeLTRB(X(t0), Y(p) - h / 2, std::max(X(t0) + 2.5f, X(t1)), Y(p) + h / 2), 2);
   }
   void note(float t0, float t1, float p, float alpha = 0.95f, float h = 6) const { c->drawRRect(box(t0, t1, p, h), fill(withAlpha(col, alpha))); }
   void ghost(float t0, float t1, float p, float h = 6) const { c->drawRRect(box(t0, t1, p, h), fill(withAlpha(th.ink, 0.17f))); }
@@ -551,8 +552,8 @@ bool notePicture(SkCanvas* c, const SkRect& b, const PicArgs& a) {
     if (vhi < vlo) std::swap(vlo, vhi);
     const bool remove = pick("mode", "keep") == "remove";
     const SkRect band = SkRect::MakeLTRB(b.left() + 2, n.Y(hi) - 4, b.right() - 2, n.Y(lo) + 4);
-    c->drawRRect(SkRRect::MakeRectXY(band, 3, 3), fill(withAlpha(a.col, 0.1f)));
-    c->drawRRect(SkRRect::MakeRectXY(band, 3, 3), stroke(withAlpha(a.col, 0.45f), 1));
+    c->drawRRect(cornered(band, 3), fill(withAlpha(a.col, 0.1f)));
+    c->drawRRect(cornered(band, 3), stroke(withAlpha(a.col, 0.45f), 1));
     for (int i = 0; i < 12; ++i) {
       const float p = 0.04f + hash(i * 3 + 5) * 0.92f, v = 0.15f + hash(i * 7 + 2) * 0.85f, s0 = i * 0.32f;
       const bool in = p >= lo && p <= hi && v >= vlo && v <= vhi;
@@ -606,13 +607,13 @@ bool notePicture(SkCanvas* c, const SkRect& b, const PicArgs& a) {
     n.ghost(0, 4, 0.98f, 3);  // the key held
     for (int i = 0; i < cells; ++i) {
       const float x = b.left() + 6 + i * w;
-      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(x + 1, top, w - 2, base - top), 2, 2), fill(withAlpha(a.th.ink, i % 4 ? 0.04f : 0.08f)));
+      c->drawRRect(cornered(SkRect::MakeXYWH(x + 1, top, w - 2, base - top), 2), fill(withAlpha(a.th.ink, i % 4 ? 0.04f : 0.08f)));
       bool hit = i < shown;
       if (eu) { const int j = (((i - rot) % steps) + steps) % steps; hit = fills >= steps || (fills > 0 && (j * fills) % steps < fills); }
       const float v = std::pow(1 - decay, (float)i);
       if (!hit || v < 0.03f) continue;
       const float h = std::max(2.f, (base - top) * v);
-      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(x + 1, base - h, std::max(2.f, (w - 2) * gate), h), 2, 2), fill(withAlpha(a.col, 0.95f)));
+      c->drawRRect(cornered(SkRect::MakeXYWH(x + 1, base - h, std::max(2.f, (w - 2) * gate), h), 2), fill(withAlpha(a.col, 0.95f)));
     }
     return true;
   }
@@ -628,7 +629,7 @@ bool notePicture(SkCanvas* c, const SkRect& b, const PicArgs& a) {
       else { float d = std::fabs(ph - (sh == "off" ? 0.5f : 0)); d = std::min(d, 1 - d); wt = d <= width * 0.5f ? 1.f : 0.f; }
       const float v = std::clamp(0.7f * (1 - depth * (1 - wt)) + boost * wt * 0.3f, 0.04f, 1.f), x = b.left() + 6 + i * w, h = (base - top) * v;
       if (i == 8) c->drawLine(x, top, x, base, stroke(withAlpha(a.th.ink, 0.2f), 1));
-      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(x + 1, base - h, w - 2, h), 2, 2), fill(withAlpha(a.col, 0.35f + 0.6f * wt)));
+      c->drawRRect(cornered(SkRect::MakeXYWH(x + 1, base - h, w - 2, h), 2), fill(withAlpha(a.col, 0.35f + 0.6f * wt)));
     }
     return true;
   }
@@ -671,13 +672,13 @@ bool notePicture(SkCanvas* c, const SkRect& b, const PicArgs& a) {
     c->drawLine(b.left() + 6, mid, b.right() - 6, mid, stroke(withAlpha(a.th.ink, 0.12f), 1));
     for (int i = 0; i < 16; ++i) {
       const float x = b.left() + 6 + i * w;
-      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(x + 1, top, w - 2, base - top), 2, 2), fill(withAlpha(a.th.ink, i >= steps ? 0.02f : i % 4 ? 0.05f : 0.09f)));
+      c->drawRRect(cornered(SkRect::MakeXYWH(x + 1, top, w - 2, base - top), 2), fill(withAlpha(a.th.ink, i >= steps ? 0.02f : i % 4 ? 0.05f : 0.09f)));
       if (i >= steps) continue;
       const std::string kn = "n" + std::to_string(i + 1), kv = "v" + std::to_string(i + 1);
       const float st = std::clamp(num(kn.c_str()), -24.f, 24.f), lv = std::clamp(num(kv.c_str()) / 100, 0.f, 1.f);
       if (lv <= 0.01f) continue;
       const float y = mid - st / 24.f * (base - top - 6) / 2;
-      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(x + 1, y - 3, std::max(2.5f, (w - 2) * gate), 6), 2, 2), fill(withAlpha(a.col, 0.3f + 0.65f * lv)));
+      c->drawRRect(cornered(SkRect::MakeXYWH(x + 1, y - 3, std::max(2.5f, (w - 2) * gate), 6), 2), fill(withAlpha(a.col, 0.3f + 0.65f * lv)));
     }
     return true;
   }
@@ -748,7 +749,7 @@ void midi(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
     for (size_t i = 0; i < notes.size(); ++i) {
       float y = b.bottom() - b.height() * (0.15f + 0.7f * (notes[i] - *lo) / span);
       float x0 = b.left() + b.width() * (0.12f + step * i);
-      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(x0, y - 3, b.left() + b.width() * 0.8f, y + 3), 2, 2), fill(withAlpha(a.col, notes[i] == 0 ? 1 : .8f)));
+      c->drawRRect(cornered(SkRect::MakeLTRB(x0, y - 3, b.left() + b.width() * 0.8f, y + 3), 2), fill(withAlpha(a.col, notes[i] == 0 ? 1 : .8f)));
     }
     return;
   }
@@ -760,8 +761,8 @@ void midi(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
       const Step& st = a.s.steps[i];
       const bool in16 = i < len;  // the steps past the pattern's length are not played
       const float x = in.left() + i * sw, w = std::max(2.f, (sw - 2) * gw), h = std::max(1.5f, br.height() * (float)st.v);
-      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(x + 1, br.top(), sw - 2, br.height()), 2, 2), fill(withAlpha(a.th.ink, i % 4 ? 0.04f : 0.08f)));
-      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(x + 1, br.bottom() - h, w, h), 2, 2), fill(withAlpha(a.col, in16 ? 0.95f : 0.25f)));
+      c->drawRRect(cornered(SkRect::MakeXYWH(x + 1, br.top(), sw - 2, br.height()), 2), fill(withAlpha(a.th.ink, i % 4 ? 0.04f : 0.08f)));
+      c->drawRRect(cornered(SkRect::MakeXYWH(x + 1, br.bottom() - h, w, h), 2), fill(withAlpha(a.col, in16 ? 0.95f : 0.25f)));
       if (a.thumb) continue;
       const float my = (br.bottom() + in.bottom()) / 2 + 1, dy = std::clamp(-st.tr * 0.25f, -5.f, 5.f);
       c->drawLine(x + 2, my, x + sw - 2, my, stroke(withAlpha(a.th.ink, 0.12f), 1));
@@ -779,7 +780,7 @@ void midi(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
     float pitch = t == "arp" ? std::fmod(i * (0.15f + oct * 0.2f), 0.9f) : hash(sd + i) * 0.8f;
     float y = b.bottom() - b.height() * (0.1f + pitch);
     float wdt = b.width() / n * (0.2f + 0.75f * gate);
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(x + 2, y - 4, wdt, 8), 2, 2), fill(withAlpha(a.col, 0.55f + 0.4f * hash(sd + i + 7))));
+    c->drawRRect(cornered(SkRect::MakeXYWH(x + 2, y - 4, wdt, 8), 2), fill(withAlpha(a.col, 0.55f + 0.4f * hash(sd + i + 7))));
   }
 }
 
@@ -904,7 +905,7 @@ void fm6(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
     std::string k = "l" + std::to_string(i + 1);
     float h = p.d.param(k) ? (float)p.d.param(k)->toNorm(p.s.get(p.d, k)) : 0.5f;
     SkRect r = SkRect::MakeXYWH(b.left() + i * w + 4, b.bottom() - 18, w - 8, 14);
-    c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), fill(withAlpha(a.col, 0.25f + 0.7f * h)));
+    c->drawRRect(cornered(r, 3), fill(withAlpha(a.col, 0.25f + 0.7f * h)));
     float top = b.bottom() - 22 - h * (b.height() - 30);
     c->drawLine(r.centerX(), r.top(), r.centerX(), top, stroke(withAlpha(a.col, 0.8f), 2));
     if (i) c->drawLine(r.centerX() - w, r.top() - 2, r.centerX(), r.top() - 2, stroke(withAlpha(a.th.ink, 0.2f), 1));
@@ -964,8 +965,8 @@ void modular(SkCanvas* c, const SkRect& b, const PicArgs& a, const P&) {
     c->drawPath(pb.detach(), stroke(withAlpha(a.col, 0.6f), 1.6f));
   }
   for (auto& q : pts) {
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(q.x() - 10, q.y() - 7, 20, 14), 3, 3), fill(mix(a.col, SK_ColorBLACK, 0.5f)));
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(q.x() - 10, q.y() - 7, 20, 14), 3, 3), stroke(a.col, 1));
+    c->drawRRect(cornered(SkRect::MakeXYWH(q.x() - 10, q.y() - 7, 20, 14), 3), fill(mix(a.col, SK_ColorBLACK, 0.5f)));
+    c->drawRRect(cornered(SkRect::MakeXYWH(q.x() - 10, q.y() - 7, 20, 14), 3), stroke(a.col, 1));
   }
 }
 
@@ -1043,7 +1044,7 @@ void drums(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
     for (int i = 0; i < 16; ++i) {
       bool on = rows == 1 ? (i % 4 == 0 || hash(sd + i) > 0.8f) : hash(sd + r * 31 + i) > (r == 0 ? 0.7f : 0.55f) || (r == 0 && i % 4 == 0);
       SkRect cell = SkRect::MakeXYWH(b.left() + i * b.width() / 16 + 1.5f, b.top() + r * rh + 2, b.width() / 16 - 3, rh - 4);
-      c->drawRRect(SkRRect::MakeRectXY(cell, 2, 2), fill(on ? withAlpha(a.col, 0.5f + 0.4f * dec) : withAlpha(a.th.ink, 0.06f)));
+      c->drawRRect(cornered(cell, 2), fill(on ? withAlpha(a.col, 0.5f + 0.4f * dec) : withAlpha(a.th.ink, 0.06f)));
     }
 }
 
@@ -1065,7 +1066,7 @@ void plugin(SkCanvas* c, const SkRect& b, const PicArgs& a, const P&) {
   if (!a.thumb) if (const DeviceDef* d = Catalog::get().find(plugKind(a.s), a.s.inst)) { drawPlugPic(c, a.r, *d, 6); return; }
   SkRect r = b.makeInset(b.width() * 0.3f, b.height() * 0.25f);
   if (!a.thumb) r.offset(0, -b.height() * 0.08f);  // above the button that opens it
-  c->drawRRect(SkRRect::MakeRectXY(r, 6, 6), stroke(withAlpha(a.col, 0.8f), 2));
+  c->drawRRect(cornered(r, 6), stroke(withAlpha(a.col, 0.8f), 2));
   c->drawLine(r.left(), r.top() + 10, r.right(), r.top() + 10, stroke(withAlpha(a.col, 0.6f), 1.5f));
 }
 }  // namespace
@@ -1079,7 +1080,7 @@ void drawPicture(SkCanvas* c, const SkRect& r, const PicArgs& args) {
   if (a.thumb && a.d.inst && drawEmblem(c, r, a.d.type)) return;
   if (a.thumb && a.d.plug()) { drawPlugPic(c, r, a.d, 6, PlugTile::Logo); return; }  // a plug-in: its logo, or the mark of what it does
   // the screen: dark sunk-in glass, the device colour as a faint glow from below; in the flat look one dark surface
-  SkRRect rr = SkRRect::MakeRectXY(r, 6, 6);
+  SkRRect rr = cornered(r, 6);
   c->save();
   c->clipRRect(rr, true);
   SkColor base = a.th.light ? ui::pageC(0xff0b0c10) : mix(a.th.display, SK_ColorBLACK, 0.45f);

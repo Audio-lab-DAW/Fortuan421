@@ -198,7 +198,7 @@ void ballPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     vline(c, M.x(M.life / (M.sync ? M.speed : 1)), M.T, M.B, stroke(white(.35f), 1, true));
   }
   // ---- the notes that come out
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(M.L, M.rT - 2, M.R, M.rB + 2), 3, 3), fill(white(.03f)));
+  c->drawRRect(cornered(SkRect::MakeLTRB(M.L, M.rT - 2, M.R, M.rB + 2), 3), fill(white(.03f)));
   const int m = M.mask ? M.mask : 0;
   for (int p = M.lo; p <= M.hi; ++p) {
     const bool root = ((p - M.tonic) % 12 + 12) % 12 == 0, in = m && ((m >> (((p - M.tonic) % 12 + 12) % 12)) & 1);
@@ -220,7 +220,7 @@ void ballPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   for (int i = 0; i < 8; ++i) {
     const SkRect r = M.cell(i);
     const int q = std::clamp(std::atoi(v.text(("pg" + std::to_string(i)).c_str(), "0").c_str()), 0, 7);
-    c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), fill(q ? withAlpha(kTone, .3f) : white(.06f)));
+    c->drawRRect(cornered(r, 3), fill(q ? withAlpha(kTone, .3f) : white(.06f)));
     text(c, a, q ? kRoman[q] : "\xC2\xB7", r.centerX(), r.bottom() - 4, q ? white(.95f) : white(.35f), 9.5f, 1, q > 0);
   }
 }
@@ -338,7 +338,7 @@ void rackPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
       p.moveTo(24, m).cubicTo(60, m, 60, y + 24, 96, y + 24).lineTo(204, y + 24).cubicTo(240, y + 24, 240, m, 276, m);
       c->drawPath(p.detach(), stroke(withAlpha(col, .28f), 1.5f, true));
     }
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(98, 100, 202, 124), 5, 5), fill(withAlpha(col, .3f)));
+    c->drawRRect(cornered(SkRect::MakeLTRB(98, 100, 202, 124), 5), fill(withAlpha(col, .3f)));
     text(c, a, "Add chains", 150, 116, white(.95f), 10, 1, true);
     return;
   }
@@ -356,11 +356,11 @@ void rackPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     const SkRect r = M.row(i);
     const bool on = M.plays(i), two = M.h >= 30;
     const float lit = on ? 1 : .4f;
-    c->drawRRect(SkRRect::MakeRectXY(r, 4, 4), fill(white(on ? .055f : .025f)));
+    c->drawRRect(cornered(r, 4), fill(white(on ? .055f : .025f)));
     for (int k = 0; k < 2; ++k) {
       const SkRect b = M.box(i, k);
       const bool set = q.get(k ? "s" : "m").boolean();
-      c->drawRRect(SkRRect::MakeRectXY(b, 3, 3), fill(set ? (k ? kAmber : withAlpha(kSoft, .9f)) : white(.08f)));
+      c->drawRRect(cornered(b, 3), fill(set ? (k ? kAmber : withAlpha(kSoft, .9f)) : white(.08f)));
       text(c, a, k ? "S" : "M", b.centerX(), b.centerY() + 3.2f, set ? SkColorSetARGB(230, 12, 13, 16) : white(.55f), 8.5f, 1, true);
     }
     c->save();

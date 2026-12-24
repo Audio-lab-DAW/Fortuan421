@@ -1,4 +1,5 @@
 #include "devices/pic_controls.h"
+#include "core/ui/flat.h"
 
 #include <algorithm>
 #include <cmath>
@@ -599,7 +600,7 @@ void PicControls::paintChip(SkCanvas* c, const Ctx& x, Chip& k, bool hot) {
     c->restore();
   };
   if (k.what == "prev" || k.what == "next" || k.what == "preset" || k.what == "more" || k.what == "page") {
-    if (hot || (k.what == "more" && fOpen)) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(1, 1), 4, 4), fillOf(withAlpha(ink, 0.12f)));
+    if (hot || (k.what == "more" && fOpen)) c->drawRRect(cornered(r.makeInset(1, 1), 4), fillOf(withAlpha(ink, 0.12f)));
     if (k.what == "prev" || k.what == "next") {
       const float s = k.what == "prev" ? -1 : 1, cx = r.centerX(), cy = r.centerY();
       c->drawLine(cx - s * 2, cy - 3.5f, cx + s * 2, cy, lineOf(mut, 1.4f));
@@ -615,7 +616,7 @@ void PicControls::paintChip(SkCanvas* c, const Ctx& x, Chip& k, bool hot) {
     c->drawRRect(rr, fillOf(0xd8121318));
     c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), r.height() / 2, r.height() / 2), lineOf(withAlpha(hot ? fP->def().color : ink, hot ? 0.8f : 0.16f), 1));
   } else if (hot) {
-    c->drawRRect(SkRRect::MakeRectXY(r.makeInset(1, 1), 5, 5), fillOf(withAlpha(ink, 0.08f)));
+    c->drawRRect(cornered(r.makeInset(1, 1), 5), fillOf(withAlpha(ink, 0.08f)));
   }
   float left = r.left() + 6;
   if (k.at >= 0) {  // a small dial, as the big one shows it
@@ -637,7 +638,7 @@ void PicControls::paintChip(SkCanvas* c, const Ctx& x, Chip& k, bool hot) {
     if (d && d->look().lane) c->drawCircle(m.x() + 7, m.y() - 7, 2, d->look().on ? fillOf(0xffff6b5e) : lineOf(mut, 1));
     left = r.left() + 25;
   } else if (k.lit) {
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(r.left() + 1, r.top() + 4, 2.5f, r.height() - 8), 1, 1), fillOf(fP->def().color));
+    c->drawRRect(cornered(SkRect::MakeXYWH(r.left() + 1, r.top() + 4, 2.5f, r.height() - 8), 1), fillOf(fP->def().color));
   }
   shape(k.tl, k.label, mut, 8.5f);
   shape(k.tv, k.value, ink, 9.5f, true);
@@ -651,15 +652,15 @@ void PicControls::paint(SkCanvas* c, const Ctx& x) {
   const float a = fTurn ? (fOpen ? 0 : 1) : fFade.at(now());
   if (!fOnPic && a < 1 && !fLine.empty()) {
     const SkRect r = lineRect();
-    c->drawRRect(SkRRect::MakeRectXY(r, 4, 4), fillOf(withAlpha(SK_ColorBLACK, 0.5f * (1 - a))));
+    c->drawRRect(cornered(r, 4), fillOf(withAlpha(SK_ColorBLACK, 0.5f * (1 - a))));
     shape(fLineText, fLine, withAlpha(SK_ColorWHITE, 0.78f), 9.5f);
     if (a == 0) fLineText.p->paint(c, r.left() + 4, r.top() + 2);
   }
   auto pill = [&] {
     SkRect r = SkRect::MakeEmpty();
     for (auto& k : fChips) if (!k.docked && (k.what == "prev" || k.what == "preset" || k.what == "next")) r.join(k.r);
-    for (auto& k : fChips) if (k.what == "more") c->drawRRect(SkRRect::MakeRectXY(k.r, 5, 5), fillOf(0xe0121318));
-    if (!r.isEmpty()) c->drawRRect(SkRRect::MakeRectXY(r, 5, 5), fillOf(0xe0121318));
+    for (auto& k : fChips) if (k.what == "more") c->drawRRect(cornered(k.r, 5), fillOf(0xe0121318));
+    if (!r.isEmpty()) c->drawRRect(cornered(r, 5), fillOf(0xe0121318));
   };
   auto chips = [&](bool docked) {
     for (int i = 0; i < (int)fChips.size(); ++i) if (fChips[i].docked == docked) paintChip(c, x, fChips[i], i == fHot || i == fHeld);
@@ -669,8 +670,8 @@ void PicControls::paint(SkCanvas* c, const Ctx& x) {
   if (a < 1) c->saveLayerAlphaf(nullptr, a);
   if (!fOnPic) { pill(); chips(false); }
   if (!fDock.isEmpty()) {
-    c->drawRRect(SkRRect::MakeRectXY(fDock, 7, 7), fillOf(0xfa14161c));
-    c->drawRRect(SkRRect::MakeRectXY(fDock.makeInset(0.5f, 0.5f), 7, 7), lineOf(withAlpha(SK_ColorWHITE, 0.12f), 1));
+    c->drawRRect(cornered(fDock, 7), fillOf(0xfa14161c));
+    c->drawRRect(cornered(fDock.makeInset(0.5f, 0.5f), 7), lineOf(withAlpha(SK_ColorWHITE, 0.12f), 1));
     chips(true);
   }
   if (a < 1) c->restore();

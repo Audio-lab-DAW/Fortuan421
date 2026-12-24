@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 9): the devices dock (dock.h).
 #include "core/ui/win_tab.h"
+#include "core/ui/flat.h"
 #include "devices/pic_controls.h"
 #include "devices/dock.h"
 
@@ -45,7 +46,7 @@ class OverBar : public View {
       p.setAntiAlias(true);
       p.setColor(pageC(0xff17181d));
       const SkRect r = l || k->children().size() > 1 ? k->frame().makeOutset(6, 3) : k->frame();
-      c->drawRRect(SkRRect::MakeRectXY(r, 6, 6), p);
+      c->drawRRect(cornered(r, 6), p);
     }
   }
   bool hitSelf(SkPoint) const override { return false; }

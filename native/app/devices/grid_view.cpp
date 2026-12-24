@@ -33,7 +33,7 @@ void say(SkCanvas* c, const std::string& s, float x, float y, const SkFont& f, S
   const float w = align ? utf8::width(f, s) : 0;
   utf8::draw(c, s, x - (align == 1 ? w / 2 : align == 2 ? w : 0), y, f, fill(col));
 }
-SkRRect round(const SkRect& r, float a) { return SkRRect::MakeRectXY(r, a, a); }
+SkRRect round(const SkRect& r, float a) { return ui::cornered(r, a); }
 
 const ui::Icon kAdd{24, {{"M12 4v16M4 12h16", 2.6f}}};
 const ui::Icon kBig{24, {{"M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5", 2}}};
