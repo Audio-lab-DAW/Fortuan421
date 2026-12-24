@@ -23,12 +23,6 @@ using MenuItem = fn::ui::MenuItem;
 namespace {
 constexpr float kBarH = 30, kHead = 16, kGap = 5;
 
-void paintRound(SkCanvas* c, const SkRect& all) {
-  const SkRect b = all.makeInset(0.5f, 0.5f);
-  c->drawRoundRect(b.makeOffset(0, 3).makeOutset(1, 1), 17, 17, fillP(0x59000000));
-  c->drawRoundRect(b, 16, 16, fillP(kBarBg));
-  c->drawRoundRect(b, 16, 16, picStroke(kBarEdge, 1));
-}
 void floating(View* v) {
   v->row().alignItems(1).gap(4).padding(4, 6);
   v->height(kBarH);
@@ -49,7 +43,7 @@ PicPill* InClipBar::pill(const char* text, bool drop, const char* tip, std::func
   return b;
 }
 void InClipBar::sep() { add<PicSep>(); ++fSeps; }
-void InClipBar::paint(SkCanvas* c, const Ctx&) { paintRound(c, bounds()); }
+void InClipBar::paint(SkCanvas* c, const Ctx&) { paintPicBar(c, bounds()); }
 
 const song::Clip* InClipBar::clip(int* track) const {
   song::Song* S = fS->song();
@@ -244,18 +238,19 @@ void SliceBar::paintClip(SkCanvas* c, const Ctx& x) {
   SkRect b;
   if (!body(b)) return;
   const auto L = fK.slices();
+  const SkColor cut = x.th.flat ? x.th.ink : 0xfff5c84c, held = x.th.flat ? x.th.accent : 0xffffffff;
   c->save();
   c->clipRect(b);
   for (size_t i = 0; i < L.size(); ++i) {
     const float a = xOf(L[i].first), z = xOf(L[i].second);
     if (z < 0 || a > fS->timeline()->frame().width()) continue;
-    c->drawRect(SkRect::MakeLTRB(a, b.top(), z, b.bottom()), fillP((int)i == fSel ? 0x38f5c84c : i % 2 ? 0x24000000 : 0x0cffffff));
+    c->drawRect(SkRect::MakeLTRB(a, b.top(), z, b.bottom()), fillP((int)i == fSel ? (x.th.flat ? withAlpha(x.th.accent, 0.35f) : 0x38f5c84c) : i % 2 ? 0x24000000 : 0x0cffffff));
     if (z - a > 16) textAt(c, x, std::to_string(i + 1), a + 5, b.top() + 18, 10, 0xb0ffffff, false, true);
   }
   for (size_t i = 1; i < fK.cuts.size(); ++i) {
     const float X = xOf(fK.cuts[i]);
-    c->drawRect(SkRect::MakeXYWH(X - .75f, b.top(), 1.5f, b.height()), fillP((int)i == fDrag ? 0xffffffff : 0xfff5c84c));
-    c->drawRect(SkRect::MakeXYWH(X - 3.5f, b.top(), 7, 6), fillP((int)i == fDrag ? 0xffffffff : 0xfff5c84c));
+    c->drawRect(SkRect::MakeXYWH(X - .75f, b.top(), 1.5f, b.height()), fillP((int)i == fDrag ? held : cut));
+    c->drawRect(SkRect::MakeXYWH(X - 3.5f, b.top(), 7, 6), fillP((int)i == fDrag ? held : cut));
   }
   c->restore();
 }
@@ -364,7 +359,7 @@ ModeBar::ModeBar(ArrangeScreen* s, PitchBar* pitch, SliceBar* slices, SpectralBa
   }
 }
 
-void ModeBar::paint(SkCanvas* c, const Ctx&) { paintRound(c, bounds()); }
+void ModeBar::paint(SkCanvas* c, const Ctx&) { paintPicBar(c, bounds()); }
 
 ModeBar::Mode ModeBar::mode() const {
   if (fS->audioBar() && !fS->audioBar()->clipId().empty()) return Clip;

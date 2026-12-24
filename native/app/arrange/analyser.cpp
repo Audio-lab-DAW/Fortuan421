@@ -1,5 +1,6 @@
 // Fortuan Native: the see-through analyser (see analyser.h). Sizes, scales, colours and texts are the web app's.
 #include "arrange/analyser.h"
+#include "core/ui/flat.h"
 
 #include <algorithm>
 #include <cmath>
@@ -133,7 +134,7 @@ class HeadBtn : public Button {
   float quiet = 0.8f;
   void paint(SkCanvas* c, const Ctx& x) override {
     const SkRect b = bounds();
-    if (fOn || hovered()) c->drawRRect(SkRRect::MakeRectXY(b, 6, 6), fillP(fOn ? SkColorSetARGB(64, 76, 141, 255) : white(.1f)));
+    if (fOn || hovered()) c->drawRRect(ui::cornered(b, 6), fillP(fOn ? SkColorSetARGB(64, 76, 141, 255) : white(.1f)));
     const SkColor ink = fOn ? 0xffbcd6ff : withAlpha(0xffdfe2ec, hovered() ? 1 : quiet);
     if (fIc) { drawIcon(c, *fIc, SkRect::MakeXYWH(b.centerX() - 7, b.centerY() - 7, 14, 14), ink); return; }
     SkFont f = x.text.inter(600, 10.5f);
@@ -192,7 +193,7 @@ class Chip : public Button {  // a source: its colour and name; a click takes it
   }
   void paint(SkCanvas* c, const Ctx& x) override {
     const SkRect b = bounds();
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(2, b.centerY() - 4, 8, 8), 2, 2), fillP(fCol));
+    c->drawRRect(ui::cornered(SkRect::MakeXYWH(2, b.centerY() - 4, 8, 8), 2), fillP(fCol));
     c->save();
     c->clipRect(b);
     SkFont f = x.text.inter(600, 11);
@@ -801,21 +802,24 @@ bool AnalyserView::pointer(const PointerEvent& e, SkPoint p) {
 
 // ---- drawing
 
+static SkRRect winRound(const SkRect& r) { return SkRRect::MakeRectXY(r, ui::winCorner(12), ui::winCorner(12)); }
+
 void AnalyserView::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
   const bool fl = floating();
-  if (fl) c->drawRRect(SkRRect::MakeRectXY(b, 12, 12), fillP(SkColorSetARGB(190, 10, 11, 16)));
-  else c->drawRect(b, fillP(0xff0a0b10));
+  if (fl) c->drawRRect(winRound(b), fillP(ui::flatLook() ? ui::winBody(0) : SkColorSetARGB(190, 10, 11, 16)));
+  else c->drawRect(b, fillP(ui::wellGround(0xff0a0b10)));
   if (fHead && !fCompact) {
     c->save();
     c->clipRect(SkRect::MakeLTRB(0, 0, b.right(), fHead->frame().bottom()));
-    if (fl) c->drawRRect(SkRRect::MakeRectXY(b, 12, 12), fillP(white(.04f)));
+    if (fl) c->drawRRect(winRound(b), fillP(white(ui::flatLook() ? 0 : .04f)));
     else c->drawRect(b, fillP(white(.035f)));
     c->restore();
     if (!fl) c->drawRect(SkRect::MakeXYWH(0, fHead->frame().bottom() - 1, b.width(), 1), fillP(white(.07f)));
   }
   const SkRect bd = body();
   if (c->quickReject(bd)) return;
+  if (fl && ui::flatLook()) c->drawRect(bd.makeInset(1, 1), fillP(ui::wellGround(0)));  // the pictures lie in one well
   ++frames;
   const auto mods = layout();
   const bool many = mods.size() > 1;
@@ -859,9 +863,9 @@ void AnalyserView::paintOver(SkCanvas* c, const Ctx&) {
     c->drawRect(e, fillP(white(.12f)));
     return;
   }
-  SkPaint edge = lineP(fS.pin ? SkColorSetARGB(140, 76, 201, 240) : white(.14f));
+  SkPaint edge = lineP(fS.pin ? SkColorSetARGB(140, 76, 201, 240) : ui::winEdge(white(.14f)));
   edge.setAntiAlias(true);
-  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(.5f, .5f), 12, 12), edge);
+  c->drawRRect(winRound(b.makeInset(.5f, .5f)), edge);
   SkPathBuilder g;  // the corner that resizes
   g.moveTo(b.right() - 4, b.bottom() - 12).lineTo(b.right() - 4, b.bottom() - 4).lineTo(b.right() - 12, b.bottom() - 4).close();
   c->drawPath(g.detach(), fillP(white(.3f)));

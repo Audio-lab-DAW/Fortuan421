@@ -391,15 +391,26 @@ SkColor hdrOnColor(int part) {
   }
 }
 
-// ---------------------------------------------------------------------------------------------------- drawing one part
+bool hdrBare(const Theme& th, int part, bool on) {
+  if (!th.flat) return false;
+  switch (part) {
+    case HpEdit: case HpRead: case HpLanes: case HpOut: case HpSends: case HpMono: case HpColor: return true;
+    case HpWrite: case HpFreeze: case HpByp: case HpPhase: case HpMon: return !on;
+    default: return false;
+  }
+}
 
-namespace {
-void well(SkCanvas* c, SkRect r) {
+void hdrWell(SkCanvas* c, const Theme& th, const SkRect& r) {
+  if (th.flat) { c->drawRect(r, fillP(th.display)); return; }  // the 1 px corner of a mark is not seen on a field, and a plain rect costs least
   c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), fillP(pageC(0xff0d0e10)));
   SkPaint rim = lineP(pageC(0xff2b2e34));
   rim.setAntiAlias(true);
   c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), 3, 3), rim);
 }
+
+// ---------------------------------------------------------------------------------------------------- drawing one part
+
+namespace {
 void mid(SkCanvas* c, const Ctx& x, const std::string& s, SkRect r, float size, SkColor ink) {
   textAt(c, x, s, r.centerX() - textW(x, s, size) / 2, r.centerY() + size * 0.36f, size, ink, false, true);
 }
@@ -417,8 +428,11 @@ void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& 
   if (r.isEmpty() || s.gone) return;
   const Theme& th = x.th;
   const float fs = small ? 8.5f : 10.5f;
-  auto face = [&](SkColor onFace, bool on) { const Face f{.on = on && !s.na, .onColor = onFace, .radius = 3}; if (lit) lit->button(r, f); else flatFace(c, th, r, f); };
-  const SkColor ink = s.na ? 0xff55585f : 0xffd9dce2;
+  const bool lit1 = s.on && !s.na, bare = hdrBare(th, part, lit1);
+  auto face = [&](SkColor onFace, bool on) { if (bare) return; const Face f{.on = on && !s.na, .onColor = onFace, .radius = 3}; if (lit) lit->button(r, f); else flatFace(c, th, r, f); };
+  // the flat look: signs in the label grey; one without a box shows that it is on by its colour
+  const SkColor off = s.na ? th.dis : th.lab;
+  const SkColor ink = !th.flat ? (s.na ? 0xff55585f : 0xffd9dce2) : !lit1 ? off : !bare ? SkColor(0xffffffff) : part == HpRead ? th.ok : mix(th.accent, SK_ColorWHITE, 0.75f);  // a lighter accent: it stands on the track's own colour
   SkPaint lp = lineP(ink, small ? 1.1f : 1.3f);
   lp.setAntiAlias(true);
   lp.setStrokeCap(SkPaint::kRound_Cap);
@@ -433,16 +447,25 @@ void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& 
   };
   switch (part) {
     case HpStrip: {
+      if (th.flat && r.width() >= 10 && r.width() < r.height()) {  // the flat look: a thin bar at the outer edge, the number beside it in grey
+        const SkRect bar = SkRect::MakeXYWH(s.right ? r.right() - 3 : r.left(), r.top(), 3, r.height());
+        c->drawRect(bar, fillP(s.mute ? th.dis : s.color));
+        if (!s.group) mid(c, x, s.number, SkRect::MakeXYWH(r.left() + (s.right ? -1.5f : 1.5f), r.top() + (r.height() < 30 ? (r.height() - 14) / 2 : 3), r.width(), 14), 11, th.lab);
+        break;
+      }
       c->drawRect(r, fillP(s.mute ? th.dis : s.color));
       if (r.width() < 10 || r.height() < 10) break;  // a line along the top or bottom
       if (!s.group) mid(c, x, s.number, SkRect::MakeXYWH(r.left(), r.top() + (r.height() < 30 ? (r.height() - 14) / 2 : 3), r.width(), 14), 11, 0xff15161a);
       break;
     }
     case HpIcon: {
-      c->drawRRect(SkRRect::MakeRectXY(r, 4, 4), fillP(pageC(0xff24272c)));
-      SkPaint rim = lineP(pageC(0xff41454c));
-      rim.setAntiAlias(true);
-      c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), 4, 4), rim);
+      const float q = ctlCorner(4);
+      c->drawRRect(SkRRect::MakeRectXY(r, q, q), fillP(th.flat ? th.strip : pageC(0xff24272c)));
+      if (!th.flat) {
+        SkPaint rim = lineP(pageC(0xff41454c));
+        rim.setAntiAlias(true);
+        c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), 4, 4), rim);
+      }
       if (s.icon) {
         const float k = std::min(r.width(), r.height()) / 26;  // the pictures are about 18 across
         c->save();
@@ -471,18 +494,18 @@ void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& 
       }
       c->save();
       c->clipRect(r);
-      textAt(c, x, n, l, cy + size * 0.36f, size, s.mute ? th.dis : pageC(0xfff1f2f5), false, true);
+      textAt(c, x, n, l, cy + size * 0.36f, size, s.mute ? (th.flat ? th.lab : th.dis) : pageC(0xfff1f2f5), false, true);
       c->restore();
       break;
     }
-    case HpLevel: c->drawRRect(SkRRect::MakeRectXY(r, 2, 2), fillP(pageC(0xff0b0c0e))); break;  // the levels are a MeterView's
+    case HpLevel: c->drawRRect(SkRRect::MakeRectXY(r, markCorner(2), markCorner(2)), fillP(th.flat ? th.display : pageC(0xff0b0c0e))); break;  // the levels are a MeterView's
     case HpMute: face(0xffe0a03b, s.on); mid(c, x, "M", r, fs, s.on ? 0xff101114 : ink); break;
     case HpSolo: face(0xff3b78e0, s.on); mid(c, x, "S", r, fs, s.on ? 0xffffffff : ink); break;
     case HpVol: {
-      well(c, r);
+      hdrWell(c, th, r);
       const float v = (float)std::clamp(s.vol, 0.0, 1.0), l = r.left() + 4, sp = r.width() - 8, hx = l + v * sp, zx = l + 0.82f * sp;
       if (small) {  // a thin slider without the number
-        c->drawRect(SkRect::MakeLTRB(l, cy - 1.25f, hx, cy + 1.25f), fillP(withAlpha(th.accent, 0.8f)));
+        c->drawRect(SkRect::MakeLTRB(l, cy - 1.25f, hx, cy + 1.25f), fillP(th.flat ? th.accent : withAlpha(th.accent, 0.8f)));
         c->drawRect(SkRect::MakeXYWH(hx - 1.5f, r.top() + 1.5f, 3, r.height() - 3), fillP(pageC(0xfff4f5f7)));
         break;
       }
@@ -490,19 +513,20 @@ void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& 
       char dv[16];
       std::snprintf(dv, sizeof dv, db <= -60 ? "-inf" : "%.1f", db);
       textAt(c, x, dv, r.left() + 6, cy + 4.2f, 12, pageC(0xffeef0f3), true);
+      const SkColor hand = th.flat ? th.lab : pageC(0xfff4f5f7);
       if (std::fabs(zx - hx) > 4) c->drawLine(zx, r.top() + 4, zx, r.bottom() - 4, lineP(pageC(0xff4a4e56)));
       SkPathBuilder h;
       h.moveTo(hx - 4.5f, r.top() + 2); h.lineTo(hx + 4.5f, r.top() + 2); h.lineTo(hx + 1, r.top() + 7); h.lineTo(hx + 1, r.bottom() - 2);
       h.lineTo(hx - 1, r.bottom() - 2); h.lineTo(hx - 1, r.top() + 7); h.close();
-      c->drawPath(h.detach(), fillP(pageC(0xfff4f5f7)));
+      c->drawPath(h.detach(), fillP(hand));
       break;
     }
     case HpPan: {
       const float v = (float)std::clamp(s.pan, -1.0, 1.0);
       if (pan == 0) {
-        well(c, r);
+        hdrWell(c, th, r);
         const float px = cx + v * (r.width() / 2 - 4);
-        if (std::fabs(v) > 0.01f) c->drawRect(SkRect::MakeLTRB(std::min(cx, px), cy - 2, std::max(cx, px), cy + 2), fillP(withAlpha(th.accent, 0.55f)));
+        if (std::fabs(v) > 0.01f) c->drawRect(SkRect::MakeLTRB(std::min(cx, px), cy - 2, std::max(cx, px), cy + 2), fillP(th.flat ? th.accent : withAlpha(th.accent, 0.55f)));
         c->drawRect(SkRect::MakeXYWH(px - 0.75f, r.top() + 2, 1.5f, r.height() - 4), fillP(pageC(0xfff4f5f7)));
         break;
       }
@@ -527,7 +551,7 @@ void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& 
       c->drawCircle(cx, cy, small ? 2.6f : 3.6f, fillP(s.on && !s.na ? pageC(0xffffffff) : ink));
       break;
     case HpEdit: face(0, false); mid(c, x, "e", r, fs, ink); break;
-    case HpRead: face(0xff2f9e57, s.on); mid(c, x, "R", r, fs, s.on ? 0xffffffff : ink); break;
+    case HpRead: face(0xff2f9e57, s.on); mid(c, x, "R", r, fs, s.on && !bare ? 0xffffffff : ink); break;
     case HpWrite: face(0xffd8404a, s.on); poly({{-5, 4}, {-1.5f, 0}, {0.5f, 1.5f}, {5, -4}}); break;
     case HpLanes: {
       face(0xff4c6fd8, s.on);
@@ -566,9 +590,11 @@ void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& 
       c->drawPath(arc.detach(), lp);
       for (float ex : {-5.f, 2.6f}) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(cx + ex * u, cy + 1 * u, 2.4f * u, 3.8f * u), 0.8f, 0.8f), fillP(col));
       if (!s.half || s.on) break;
-      SkPaint rim = lineP(withAlpha(orange, 0.8f));
-      rim.setAntiAlias(true);
-      c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), 3, 3), rim);
+      if (!th.flat) {
+        SkPaint rim = lineP(withAlpha(orange, 0.8f));
+        rim.setAntiAlias(true);
+        c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), 3, 3), rim);
+      }
       mid(c, x, "A", SkRect::MakeLTRB(cx - 4 * u, cy - 1.5f * u, cx + 4 * u, cy + 5 * u), small ? 4.5f : 6.5f, orange);
       break;
     }

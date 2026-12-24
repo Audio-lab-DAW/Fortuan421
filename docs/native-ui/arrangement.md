@@ -599,7 +599,7 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
   the word takes the axolotl's place.
 - **Tempo** (BP5): the metronome is the left end of the tempo box (`MetroButton`; its arm swings with the beat while it is
   on and the song plays, moved by the playhead's own 30 steps a second). The number is big at rest; under the pointer it
-  gets smaller and − + and the ruler come (`TempoLcd::opened()`).
+  gets smaller and − + and the ruler come (`TempoLcd::opened()`). Its three small decimals: controls.md, "Tempo".
 - **BAR and T+** (PT4): each number has its name under it (bar, beat, 16th, tick; h, min, sec, ms), the tick strips scroll
   while the song plays as before. Short of room they stack: BAR over T+ (PT2, `ArrClock::setStacked`).
 - **Automation** is one pill of up to three parts (AU2, `AutoPill`), each an icon over a very small name. A part is there

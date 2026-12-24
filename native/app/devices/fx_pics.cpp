@@ -187,7 +187,7 @@ void echoPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     text(c, a, t < 1 ? fmt("%.0f ms", t * 1000) : fmt("%.0f s", t), E.x(t) + 2, E.B + 10, white(.24f), 8);
   }
   // the sound itself, then every repeat: lower by the feedback, duller by the cuts
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(E.x(0) - 2, E.y(1), E.x(0) + 2, E.B), 2, 2), fill(white(.85f)));
+  c->drawRRect(cornered(SkRect::MakeLTRB(E.x(0) - 2, E.y(1), E.x(0) + 2, E.B), 2), fill(white(.85f)));
   const double wow = E.tape ? v("wow", 0) / 100 : 0;
   double level = 1;
   for (int n = 1; n <= 24; ++n) {
@@ -197,14 +197,14 @@ void echoPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     if (n > 1 && level < .02) break;
     const float X = E.x(t), w = std::max(2.f, 5 - n * .35f);
     const float lean = (float)(wow * 3 * std::sin(n * 1.7));  // tape: the repeats do not land exactly
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(X - w / 2 + lean, E.y(std::min(1., level)), X + w / 2 + lean, E.B), 1.5f, 1.5f),
+    c->drawRRect(cornered(SkRect::MakeLTRB(X - w / 2 + lean, E.y(std::min(1., level)), X + w / 2 + lean, E.B), 1.5f),
                  fill(withAlpha(col, (float)clampd(.95 - n * .06, .25, .95))));
     if (E.ping && n <= 8) text(c, a, n % 2 ? "L" : "R", X + lean, E.y(std::min(1., level)) - 4, white(.45f), 7, 1);  // ping-pong: left first
   }
   // ---- the band the repeats keep
   text(c, a, "Tone", E.L, E.fT - 4, kTone, 9.5f, 0, true);
   text(c, a, hzText(E.lo) + " to " + hzText(E.hi), E.R, E.fT - 4, white(.5f), 9, 2);
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(E.L, E.fT, E.R, E.fB), 3, 3), fill(white(.04f)));
+  c->drawRRect(cornered(SkRect::MakeLTRB(E.L, E.fT, E.R, E.fB), 3), fill(white(.04f)));
   SkPathBuilder p;
   const float top = E.fT + 4, base = E.fB;
   for (int i = 0; i <= 96; ++i) {
@@ -276,7 +276,7 @@ struct SpaceBox {
 void toneBand(SkCanvas* c, const PicArgs& a, float L, float R, float fT, float fB, double lo, double hi, const char* name) {
   text(c, a, name, L, fT - 4, kTone, 9.5f, 0, true);
   text(c, a, hzText(lo) + " to " + hzText(hi), R, fT - 4, white(.5f), 9, 2);
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(L, fT, R, fB), 3, 3), fill(white(.04f)));
+  c->drawRRect(cornered(SkRect::MakeLTRB(L, fT, R, fB), 3), fill(white(.04f)));
   SkPathBuilder p;
   const float top = fT + 4, base = fB;
   for (int i = 0; i <= 96; ++i) {
@@ -302,7 +302,7 @@ void spacePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     text(c, a, t < 1 ? "100 ms" : fmt("%.0f s", t), S.x(t) + 2, S.B + 10, white(.24f), 8);
   }
   // the sound itself
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(S.x(0) - 1, S.y(0), S.x(0) + 3, S.B), 2, 2), fill(white(.85f)));
+  c->drawRRect(cornered(SkRect::MakeLTRB(S.x(0) - 1, S.y(0), S.x(0) + 3, S.B), 2), fill(white(.85f)));
   // the room's first answers: a few single echoes at the start of the tail, closer together in a small room
   const double size = a.d.param("size") ? (v("size", 1) - lo(a.d, "size", 0)) / std::max(1e-9, hi(a.d, "size", 1) - lo(a.d, "size", 0)) : .5;
   const float x0 = S.x(S.pre), x1 = S.x(S.pre + (S.frozen ? S.tMax : S.decay));
@@ -544,9 +544,9 @@ void satPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   hline(c, S.B, S.L, S.R, stroke(white(.12f), 1));
   for (int i = 0; i < 3; ++i) {
     const float l = S.left(i) + 2, r = S.right(i) - 2, mid = (l + r) / 2;
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l, S.T, r, S.B), 3, 3), fill(withAlpha(kBand[i], .05f)));
+    c->drawRRect(cornered(SkRect::MakeLTRB(l, S.T, r, S.B), 3), fill(withAlpha(kBand[i], .05f)));
     const float top = S.y(S.dr[i]);
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l, top, r, S.B), 3, 3), down(top, S.B, withAlpha(kBand[i], .5f), withAlpha(kBand[i], .08f)));
+    c->drawRRect(cornered(SkRect::MakeLTRB(l, top, r, S.B), 3), down(top, S.B, withAlpha(kBand[i], .5f), withAlpha(kBand[i], .08f)));
     hline(c, top, l, r, stroke(kBand[i], 2));
     hline(c, S.ly(S.lv[i]), mid - 9, mid + 9, stroke(white(.75f), 1.5f));
     if (r - l > 30) {

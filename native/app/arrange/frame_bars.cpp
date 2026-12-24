@@ -490,6 +490,7 @@ void LocatorLcd::paint(SkCanvas* c, const Ctx& x) {
   drawLcd(c, b);
   song::Song* S = fS->song();
   const song::Section* sec = part();
+  const bool named = S && !S->sections.empty();  // a song with parts: one form everywhere, so a drag past the last part moves nothing
   const bool live = S && S->loopOn;
   const SkColor grey = pageC(0xff7c8190);
   float left = 7, right = b.right() - 8;
@@ -504,14 +505,14 @@ void LocatorLcd::paint(SkCanvas* c, const Ctx& x) {
   const float textX = left + 18;
   std::string t = barsText(beat(), S ? &S->sigs : nullptr);
   // the text typeface, every digit in a cell of one width (Ilja, 24 Dec 2026: a normal typeface on all the read-outs)
-  const float size = sec ? 10.5f : 11.5f;
+  const float size = named ? 10.5f : 11.5f;
   SkFont f = x.text.inter(600, size);
   float w = utf8::digitsWidth(f, t);
   if (const float room = right - textX; w > room) {  // the small form in a narrow window
     f.setSize(size * room / w);
     w = room;
   }
-  utf8::drawDigits(c, t, right - w, sec ? b.bottom() - 4.5f : b.centerY() + 4.3f, f, fillP(withAlpha(pageC(kInkLcd), live ? 1.f : 0.8f)));
+  utf8::drawDigits(c, t, right - w, named ? b.bottom() - 4.5f : b.centerY() + 4.3f, f, fillP(withAlpha(pageC(kInkLcd), live ? 1.f : 0.8f)));
   if (!sec) return;
   float nx = textX;
   if (look == Dot) {  // one small dot in its colour before the name
@@ -586,7 +587,6 @@ void TempoLcd::paint(SkCanvas* c, const Ctx& x) {
   if (editing()) { fShown = -1; NumberField::paint(c, x); return; }
   SkRect b = bounds();
   if (!boxed) drawLcd(c, b);
-  char t[32];
   const double v = value();
   const bool held = window() && window()->captured() == this;
   const bool want = hovered() || held || fShown >= 0;
@@ -597,13 +597,20 @@ void TempoLcd::paint(SkCanvas* c, const Ctx& x) {
   }
   const double at = fShown < 0 ? v : fShown;
   fDrawn = at;
-  if (std::fabs(v - std::round(v)) < 1e-6) std::snprintf(t, sizeof t, "%d", (int)std::lround(v)); else std::snprintf(t, sizeof t, "%.2f", v);
-  const SkFont f = x.text.inter(700, 15 - 3.5f * open);
-  // the number with a small BPM beside it; the two together stand in the middle
-  SkFont u = x.text.inter(600, 6.5f);
-  const float w = utf8::digitsWidth(f, t), uw = utf8::width(u, "BPM"), x0 = b.centerX() - (w + 3 + uw) / 2, base = b.centerY() + 5 - 4.5f * open;
-  utf8::drawDigits(c, t, x0, base, f, fillP(kInkLcd));
-  utf8::draw(c, "BPM", x0 + w + 3, base, u, fillP(withAlpha(pageC(0xff8fa3bd), 0.8f)));
+  // Every digit has a place that does not depend on the tempo: room for three whole digits (99.500 leaves the first one
+  // empty), the point, three smaller and fainter decimals, then BPM. The group stands in the middle of the box.
+  char t[32];
+  std::snprintf(t, sizeof t, "%.*f", kDecimals, v);
+  const std::string_view all = t, whole = all.substr(0, all.find('.')), dec = all.substr(whole.size());
+  const float size = 15 - 3 * open;
+  const SkFont f = x.text.inter(700, size), d = x.text.inter(600, size * 0.66f), u = x.text.inter(600, 6.5f);
+  const float cell = utf8::digitCell(f), room = cell * 3, dw = utf8::digitsWidth(d, dec), uw = utf8::width(u, "BPM");
+  const float x0 = b.centerX() - (room + dw + 2.5f + uw) / 2, base = b.centerY() + 5 - 4.5f * open;
+  fPointX = x0 + room;
+  utf8::drawDigits(c, whole, fPointX - cell * whole.size(), base, f, fillP(kInkLcd));
+  const bool fine = fHeld ? fHeld == Decimals : hovered() && fOver == Decimals;  // clearer while the pointer is on them or turns them
+  utf8::drawDigits(c, dec, fPointX, base, d, fillP(withAlpha(kInkLcd, fine ? 0.95f : 0.6f)));
+  utf8::draw(c, "BPM", fPointX + dw + 2.5f, base, u, fillP(withAlpha(pageC(0xff8fa3bd), 0.8f)));
   if (open <= 0.01f) return;
   // the ruler under the number (Ilja's pick T3, 22 Dec 2026): one tick a BPM, a taller one every five; it scrolls as
   // the tempo changes and the mark in the middle is the tempo. It reaches from the − to the + and fades only in its last
@@ -669,17 +676,51 @@ bool TempoLcd::pointer(const PointerEvent& e, SkPoint p) {
     return true;
   }
   const int zone = editing() ? 0 : p.x() < kStepW + 2 ? -1 : p.x() > bounds().width() - kStepW - 2 ? 1 : 0;
+  if (fHeld && e.kind != PointerEvent::Up && !dragging()) {  // the press ended without its release reaching this box
+    fHeld = None;
+    if (onDrop) onDrop();
+  }
+  if (e.kind == PointerEvent::Move && fHeld) {  // one step every two points
+    const double by = (fHeld == Whole ? 1 : 0.01) * ((e.mods & kShift) ? 0.1 : 1);
+    if (by != fBy) { fFrom = value(); fFromY = p.y(); fBy = by; }  // Shift during the drag: it goes on from here
+    const double n = std::round((fFromY - p.y()) / 2), k = std::pow(10, kDecimals);
+    setValue(std::round((fFrom + n * by) * k) / k, true);
+    return true;
+  }
   if (e.kind == PointerEvent::Move || e.kind == PointerEvent::Leave) {
     const int h = e.kind == PointerEvent::Leave ? 0 : zone;
-    if (h != hot) { hot = h; invalidate(); }
+    const Part o = e.kind == PointerEvent::Leave || zone || editing() ? None : p.x() < fPointX ? Whole : Decimals;
+    if (h != hot || o != fOver) { hot = h; fOver = o; invalidate(); }
     if (zone == 0 || e.kind == PointerEvent::Leave) return NumberField::pointer(e, p);
     return true;
   }
-  if (zone != 0 && e.button == 0) {
-    if (e.kind == PointerEvent::Down) setValue(std::clamp(std::round(value()) + zone, 20.0, 999.0), true);
+  if (e.kind == PointerEvent::Up && fHeld) {
+    fHeld = None;
+    invalidate();
+    if (onDrop) onDrop();
+    return true;
+  }
+  if (zone != 0 && e.button == 0) {  // − and + go to the next whole BPM
+    if (e.kind == PointerEvent::Down) setValue(std::clamp(zone > 0 ? std::floor(value() + 1e-6) + 1 : std::ceil(value() - 1e-6) - 1, 20.0, 999.0), true);
+    return true;
+  }
+  if (e.kind == PointerEvent::Down && e.button == 0 && e.clicks < 2 && !editing()) {
+    fHeld = p.x() < fPointX ? Whole : Decimals;
+    fFrom = value();
+    fFromY = p.y();
+    fBy = (fHeld == Whole ? 1 : 0.01) * ((e.mods & kShift) ? 0.1 : 1);
+    invalidate();
+    if (onGrab) onGrab();
     return true;
   }
   return NumberField::pointer(e, p);
+}
+
+bool TempoLcd::dragging() const { return fHeld != None && window() && window()->captured() == this; }
+
+std::string TempoLcd::hintAt(SkPoint p) const {
+  if (editing() || p.x() < kStepW + 2 || p.x() > bounds().width() - kStepW - 2) return NumberField::hintAt(p);
+  return tip + " · " + (p.x() < fPointX ? "Drag: whole BPM" : "Drag: hundredths of a BPM") + " · Shift: ten times finer · Double-click: type";
 }
 
 std::string clockText(double s, const std::string& format) {
@@ -1333,9 +1374,15 @@ void ArrangeScreen::buildBottom() {
   auto* tempo = tbox->add<TempoLcd>();
   fTempo = tempo;
   tempo->boxed = true;
-  fTempo->step = 0.5;
   fTempo->onChange = [this](double v) { setBpm(v); };
-  fTempo->tip = "Tempo. Under the pointer: − and + change it by 1 BPM; drag the number, or double-click to type. Right-click: tempo changes, time signature, skip a part";
+  tempo->onGrab = [this] { fTempoGrab = fBeat; if (fSong) fSong->endGesture(); };
+  tempo->onDrop = [this] {
+    fTempoGrab = -1;
+    if (!fSong) return;
+    fSong->endGesture();
+    fTempo->setValue(tempoShown(fBeat));
+  };
+  fTempo->tip = "Tempo. Under the pointer: − and + go to the next whole BPM; drag the whole number or the small decimals, or double-click to type. Right-click: tempo changes, time signature, skip a part";
   tempo->onMenu = [this](SkPoint at) {
     std::vector<MenuItem> m;
     if (fSong) {
@@ -1582,7 +1629,7 @@ void ArrangeScreen::buildBottom() {
   }
   // the two stand in one box, which moves as a button group does (and so can be put on another island)
   barControl("transport.metronome", "Metronome button", click, 26, false, click, true);
-  barControl("transport.tempo", "tempo box", fTempo, 84, false, nullptr, true);
+  barControl("transport.tempo", "tempo box", fTempo, 92, false, nullptr, true);
   barControl("transport.mixer", "Mixer button", mx, 76, false, mx, true);
   barControl("transport.performance", "performance meter", fCpu, 64, true, fCpu);
   barControl("transport.clock", "position and clock", fClock, ArrClock::kWide);

@@ -287,6 +287,115 @@ int main(int argc, char** argv) {
     check(r.frames(120) == 0, "afterwards it asks for no more frames");
     T->setValue(v0, true);
     r.frames(60);
+    // ---- a drag (Ilja, 24 Dec 2026: "it flickers between a decimal and another decimal"): every picture of it is compared
+    // with the one before. The point, the decimals and BPM must stand still while the whole number is dragged, and the
+    // whole number while the decimals are.
+    song::Song* S = A->song();
+    fs::create_directories(out + "/tempo-drag");
+    int shotN = 0;
+    auto ev = [&](PointerEvent::Kind k, float x, float y, uint32_t mods = 0, int clicks = 1) {
+      PointerEvent e;
+      e.kind = k; e.x = x; e.y = y; e.button = 0; e.clicks = clicks; e.mods = mods;
+      r.app->pointer(e);
+    };
+    auto grabPx = [&](const SkRect& q) {  // the pixels of a part of the box
+      std::vector<uint32_t> o;
+      SkPixmap m;
+      r.surf->peekPixels(&m);
+      const SkIRect px = SkRect::MakeLTRB(q.left() * kScale, q.top() * kScale, q.right() * kScale, q.bottom() * kScale).round();
+      for (int y = px.top(); y < px.bottom(); ++y) for (int x = px.left(); x < px.right(); ++x) o.push_back(*m.addr32(x, y));
+      return o;
+    };
+    // the digits' rows only: the ruler under them scrolls on purpose
+    auto wholePart = [&] { return SkRect::MakeLTRB(tb.left() + 16, tb.top() + 3, tb.left() + T->pointX() - 0.5f, tb.bottom() - 11); };
+    auto decPart = [&] { return SkRect::MakeLTRB(tb.left() + T->pointX() + 0.5f, tb.top() + 3, tb.right() - 16, tb.bottom() - 11); };
+    auto drag = [&](bool decimals, double from, float up, uint32_t mods, const std::string& what) {
+      T->setValue(from, true);
+      r.rest(mid(T), 60);
+      const float x = tb.left() + T->pointX() + (decimals ? 8.f : -8.f), px0 = T->pointX();
+      ev(PointerEvent::Move, x, tb.centerY(), mods);
+      ev(PointerEvent::Down, x, tb.centerY(), mods);
+      r.frames(4);
+      const auto still = grabPx(decimals ? wholePart() : decPart());
+      const auto moving0 = grabPx(decimals ? decPart() : wholePart());
+      const int undo0 = (int)S->history().undoSteps().size();
+      int moved = 0, changed = 0;
+      auto last = moving0;
+      for (int i = 1; i <= int(std::fabs(up)); ++i) {
+        ev(PointerEvent::Move, x, tb.centerY() - (up < 0 ? -i : i), mods);
+        r.frames(1);
+        if (grabPx(decimals ? wholePart() : decPart()) != still || T->pointX() != px0) ++moved;
+        const auto now = grabPx(decimals ? decPart() : wholePart());
+        if (now != last) ++changed;
+        last = now;
+        char name[40];
+        std::snprintf(name, sizeof name, "/tempo-drag/%03d.png", shotN++);
+        if (i % 2 == 0 && shotN < 400) r.png(out + name, shot);
+      }
+      ev(PointerEvent::Up, x, tb.centerY() - up, mods);
+      r.frames(30);
+      check(moved == 0 && changed >= int(std::fabs(up)) / 2 - 1, what + ": the rest of the number stands still in every frame (" + std::to_string(moved) + " moved, the dragged part changed " + std::to_string(changed) + " times), " + std::to_string(from) + " to " + std::to_string(T->value()));
+      check((int)S->history().undoSteps().size() == undo0 + 1, what + " is one undo step (" + std::to_string((int)S->history().undoSteps().size() - undo0) + ")");
+      return T->value();
+    };
+    auto same = [](double a, double b) { return std::fabs(a - b) < 1e-9; };
+    check(same(drag(false, 133, 24, 0, "Drag the whole number"), 145), "12 steps up are 12 BPM");
+    check(same(drag(false, 133.5, -20, 0, "Drag the whole number of 133.500"), 123.5), "it keeps its decimals");
+    check(same(drag(false, 105, -20, 0, "Drag past 100"), 95), "three digits to two");
+    check(same(drag(true, 133.5, 30, 0, "Drag the decimals"), 133.65), "15 steps up are 15 hundredths");
+    check(same(drag(true, 133.5, 30, kShift, "Drag the decimals with Shift"), 133.515), "and with Shift 15 thousandths");
+    check(same(S->bpm, 133.515), "the song has the tempo to the thousandth (" + std::to_string(S->bpm) + ")");
+    T->setValue(133.123, true);
+    r.rest(mid(T), 40);
+    tap(tb.right() - 8);
+    check(same(T->value(), 134), "+ goes to the next whole BPM");
+    T->setValue(133.123, true);
+    tap(tb.left() + 8);
+    check(same(T->value(), 133), "and − too");
+    // typing: the old number is marked, the first digit replaces it
+    ev(PointerEvent::Down, tb.left() + T->pointX() - 8, tb.centerY(), 0, 2);
+    ev(PointerEvent::Up, tb.left() + T->pointX() - 8, tb.centerY(), 0, 2);
+    r.frames(3);
+    r.png(out + "/tempo-typing.png", shot);
+    { TextEvent te; te.utf8 = "128.375"; r.app->text(te); KeyEvent ke; ke.key = Key::Enter; ke.down = true; r.app->key(ke); }
+    check(same(T->value(), 128.375) && same(S->bpm, 128.375), "a tempo typed after a double-click replaces the old one (" + std::to_string(T->value()) + ")");
+    // a song with tempo changes, playing: the playhead's tempo must not write into a number that is held
+    {
+      auto L = S->tempo.pts;
+      L.resize(1);
+      L[0].bpm = 120.125;
+      L[0].ramp = true;
+      song::TempoPt q;
+      q.b = 64; q.bpm = 160.375;
+      L.push_back(q);
+      S->setTempoMap(L, false);
+      A->edited(true);
+      check(S->tempo.pts.size() == 2 && same(S->tempo.pts[0].bpm, 120.125) && same(S->tempo.pts[1].bpm, 160.375), "tempo changes keep three decimals");
+      A->play(0);
+      r.frames(90);
+      const double run = T->value();
+      check(run > 120.2, "the number follows the glide (" + std::to_string(run) + ")");
+      const float x = tb.left() + T->pointX() - 8;
+      ev(PointerEvent::Move, x, tb.centerY());
+      ev(PointerEvent::Down, x, tb.centerY());
+      const double g = T->value();
+      int wrong = 0;
+      for (int i = 0; i < 40; ++i) {
+        ev(PointerEvent::Move, x, tb.centerY() - 10);
+        r.frames(1);
+        if (!same(T->value(), std::round((g + 5) * 1000) / 1000)) ++wrong;
+      }
+      ev(PointerEvent::Up, x, tb.centerY() - 10);
+      check(wrong == 0, "held while the song plays through a glide: the number stays what the hand set (" + std::to_string(wrong) + " of 40 frames wrong)");
+      A->stop();
+      L.resize(1);
+      L[0].bpm = v0;
+      L[0].ramp = false;
+      S->setTempoMap(L, false);
+      A->edited(true);
+    }
+    r.away();
+    r.frames(120);
     if (played) A->togglePlay();
     r.frames(20);
   }

@@ -67,7 +67,7 @@ void PushPicture::paint(SkCanvas* c, const ui::Ctx& x) {
   SkPaint p;
   p.setAntiAlias(true);
   p.setColor(SkColorSetRGB(17, 17, 19));
-  c->drawRRect(SkRRect::MakeRectXY(bounds(), 12, 12), p);
+  c->drawRRect(SkRRect::MakeRectXY(bounds(), ui::winCorner(12), ui::winCorner(12)), p);
   Push1* ps = push();
   const PushMap& map = fC.hub().pushMap();
   SkFont f = fontOf(x, std::max(6.5f, 4.1f * fK));
@@ -82,7 +82,7 @@ void PushPicture::paint(SkCanvas* c, const ui::Ctx& x) {
       c->drawOval(r.makeInset(2, 2), p);
     } else if (k.kind == PushControl::Strip) {
       p.setColor(SkColorSetRGB(30, 30, 34));
-      c->drawRRect(SkRRect::MakeRectXY(r, 5, 5), p);
+      c->drawRRect(SkRRect::MakeRectXY(r, ui::ctlCorner(5), ui::ctlCorner(5)), p);
     } else {
       const bool pad = k.kind == PushControl::Pad;
       uint8_t v = 0;
@@ -95,7 +95,7 @@ void PushPicture::paint(SkCanvas* c, const ui::Ctx& x) {
         v = e.action.empty() || e.action == "none" ? 0 : pushGlow(k.led, mine && e.lights ? e.off : PushMap::builtInLight(k, false), 41).levels.back();
       }
       p.setColor(SkColorSetRGB(38, 38, 42));
-      c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), p);
+      c->drawRRect(SkRRect::MakeRectXY(r, ui::ctlCorner(3), ui::ctlCorner(3)), p);
       SkColor lit = SkColorSetRGB(120, 120, 128);
       if (v) {
         const uint32_t rgb = k.led == PushControl::Colour ? p1::rgbOf(v) : k.tint;
@@ -106,7 +106,7 @@ void PushPicture::paint(SkCanvas* c, const ui::Ctx& x) {
       const bool named = !pad && k.column < 0;
       if (v && !named) {
         p.setColor(lit);
-        c->drawRRect(SkRRect::MakeRectXY(r.makeInset(2, 2), 2, 2), p);
+        c->drawRRect(SkRRect::MakeRectXY(r.makeInset(2, 2), ui::markCorner(2), ui::markCorner(2)), p);
       }
       if (named) {  // the lettering lights, as on the real one
         const size_t sp = k.label.find(' ');
@@ -131,7 +131,7 @@ void PushPicture::paint(SkCanvas* c, const ui::Ctx& x) {
       p.setStyle(SkPaint::kStroke_Style);
       p.setStrokeWidth(2);
       p.setColor(x.th.accent);
-      c->drawRRect(SkRRect::MakeRectXY(r.makeOutset(1, 1), 4, 4), p);
+      c->drawRRect(SkRRect::MakeRectXY(r.makeOutset(1, 1), ui::ctlCorner(4), ui::ctlCorner(4)), p);
       p.setStyle(SkPaint::kFill_Style);
     }
   }

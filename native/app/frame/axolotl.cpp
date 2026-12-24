@@ -1,5 +1,6 @@
 // Fortuan Native: the wireframe axolotl, see axolotl.h.
 #include "frame/axolotl.h"
+#include "core/ui/flat.h"
 
 #include <algorithm>
 #include <chrono>
@@ -404,11 +405,11 @@ void AxolotlCard::paint(SkCanvas* c, const Ctx& x) {
   SkPaint bg;
   bg.setAntiAlias(true);
   bg.setColor(kCard);
-  c->drawRRect(SkRRect::MakeRectXY(b, 6, 6), bg);
+  c->drawRRect(ui::cornered(b, 6), bg);
   bg.setStyle(SkPaint::kStroke_Style);
   bg.setStrokeWidth(1);
   bg.setColor(SkColorSetARGB(70, 0x4a, 0x56, 0xc8));
-  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 5.5f, 5.5f), bg);
+  c->drawRRect(ui::cornered(b.makeInset(0.5f, 0.5f), 5.5f), bg);
   // the axolotl, and over it the logo, the name and the version, are the overlay's: its tail may pass behind them
   useOverlay();
   arm();
@@ -426,7 +427,7 @@ void AxolotlCard::paintOverlay(SkCanvas* c, const Ctx& x) {
   // gills, and at some angles the tail reaches down behind the name
   const float unit = std::min((b.width() - 12) / (2 * kAxoSide), (h + 8) / (kAxoUp + kAxoDown));
   c->save();
-  c->clipRRect(SkRRect::MakeRectXY(b.makeInset(1, 1), 5, 5), true);
+  c->clipRRect(ui::cornered(b.makeInset(1, 1), 5), true);
   drawAxolotl(c, {b.centerX(), b.top() + 20 + kAxoUp * unit}, unit, fTurn, k, 10, 8);
   c->restore();
   SkPaint p;

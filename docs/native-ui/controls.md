@@ -89,6 +89,15 @@ the device strip's Gain) and `FaderKind::Bar` (a flat bar that fills, where ther
 The transport's tempo (`TempoLcd`, arrange/frame_bars.cpp): the number, a ruler under it with one tick a BPM that
 scrolls as the tempo changes (the mark in the middle is the tempo), and − and + at its sides.
 
+The number stands still (Ilja, 24 Dec 2026: "doesn't flicker and move around", decimals "smaller and faded", "more
+precise"). Always three decimals, at 0.66 of the whole number's size and 60 % of its ink; every digit has a cell of its
+own, with room for three whole digits, so the point and BPM never move, whatever the tempo is. Never leave decimals out
+because they are 0: that was the flicker. The two parts are dragged on their own, as in Ableton Live and FL Studio: the
+whole number by 1 BPM (its decimals stay), the decimals by 0.01, one step every two points; Shift makes either ten times
+finer (0.1 and 0.001) and may be pressed during the drag. − and + go to the next whole BPM. A drag is one undo step
+(`Song::setBpm(v, live)`), and while the number is held the playhead's tempo does not write into it (`fTempoGrab`).
+The song keeps a tempo as a double (tempo changes to a millionth of a BPM), and so does 421Thalamus.
+
 ## Unchanged by Ilja's pick
 
 The switch (`ui::Toggle`) and the step chooser (the sunk-in row) stay as they are.

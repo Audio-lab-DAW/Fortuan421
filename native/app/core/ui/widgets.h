@@ -62,7 +62,7 @@ class Box : public View {
   explicit Box(Fill f = None, float radius = 0, bool edge = false) : fFill(f), fRadius(radius), fEdge(edge) {}
   void paint(SkCanvas* c, const Ctx& x) override;
   bool hitSelf(SkPoint) const override { return fFill != None; }
-  float cornerRadius() const override { return fRadius == kWindowCorner ? windowCorner() : fRadius; }  // a window's box: the theme's
+  float cornerRadius() const override;  // a window's box has the theme's window corner; in the flat look no other box is rounder than a panel
   void setCornerRadius(float r) override { fRadius = r; invalidate(); }
 
  private:
@@ -336,6 +336,7 @@ class NumberField : public View {
   std::string fUnit, fEdit;
   int fDec;
   bool fEditing = false, fDrag = false;
+  bool fAll = false;  // the old number is still marked: the first thing typed replaces it
   float fY0 = 0;
   std::unique_ptr<skia::textlayout::Paragraph> fP;
   std::string fPKey;

@@ -47,7 +47,7 @@ class ArrTempoHead : public View {
   std::string fBpm, fSig;
 };
 
-std::string bpmText(double bpm);  // "120", "93.25"
+std::string bpmText(double bpm);  // "120", "93.25", "133.375"
 // menu rows: the time signature from the bar nearest to the beat
 std::vector<MenuItem> signatureItems(ArrangeScreen* s, double beat);
 }  // namespace fn::ui

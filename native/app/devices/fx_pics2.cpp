@@ -106,7 +106,7 @@ void filtPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   hline(c, F.B, F.L, F.R, stroke(white(.12f), 1));
   if (F.sweep > .5) {  // how far the LFO carries the cutoff: up to four octaves each way (dev_filt.h: 4800 cents)
     const double oct = F.sweep / 100 * 4;
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(F.x(F.f / std::pow(2., oct)), F.B - 4, F.x(F.f * std::pow(2., oct)), F.B - 1), 1.5f, 1.5f), fill(withAlpha(kSoft, .55f)));
+    c->drawRRect(cornered(SkRect::MakeLTRB(F.x(F.f / std::pow(2., oct)), F.B - 4, F.x(F.f * std::pow(2., oct)), F.B - 1), 1.5f), fill(withAlpha(kSoft, .55f)));
   }
   SkPathBuilder p;
   for (int i = 0; i <= 160; ++i) {
@@ -831,7 +831,7 @@ void mbandPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   for (int i = 0; i < M.n; ++i) {
     const float l = M.left(i) + 2, r = M.right(i) - 2, mid = (l + r) / 2, top = M.ty(M.t[i]);
     const SkColor col = M.col(i);
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l, M.T, r, M.B), 3, 3), fill(withAlpha(col, .05f)));
+    c->drawRRect(cornered(SkRect::MakeLTRB(l, M.T, r, M.B), 3), fill(withAlpha(col, .05f)));
     c->drawRect(SkRect::MakeLTRB(l, M.T, r, top), fill(withAlpha(col, .08f + .3f * (float)(1 - 1 / std::max(1., M.r[i])))));
     hline(c, top, l, r, stroke(col, 2));
     hline(c, M.gy(M.g[i]), mid + 3, mid + 21, stroke(white(.75f), 1.5f));
@@ -909,8 +909,8 @@ void imagerPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   for (int i = 0; i < 4; ++i) {
     const float l = M.left(i) + 2, r = M.right(i) - 2, mid = (l + r) / 2, h = std::max(1.f, M.half(M.shown(i)));
     const SkColor col = M.col(i);
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l, M.T, r, M.B), 3, 3), fill(withAlpha(col, .04f)));
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l, M.cy() - h, r, M.cy() + h), 3, 3), fill(withAlpha(col, .3f)));
+    c->drawRRect(cornered(SkRect::MakeLTRB(l, M.T, r, M.B), 3), fill(withAlpha(col, .04f)));
+    c->drawRRect(cornered(SkRect::MakeLTRB(l, M.cy() - h, r, M.cy() + h), 3), fill(withAlpha(col, .3f)));
     hline(c, M.cy() - h, l, r, stroke(col, 2));
     hline(c, M.cy() + h, l, r, stroke(withAlpha(col, .6f), 1.5f));
     if (r - l > 40) text(c, a, nm[i], mid, M.T - 5, col, 9, 1, true);
@@ -959,8 +959,8 @@ void ottPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   for (int i = 0; i < 3; ++i) {
     const float l = M.left(i) + 2, r = M.right(i) - 2, mid = (l + r) / 2;
     const SkColor col = M.col(i);
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l, M.T, r, M.B), 3, 3), fill(withAlpha(col, .05f)));
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l, top, r, bot), 3, 3), fill(withAlpha(col, .28f)));
+    c->drawRRect(cornered(SkRect::MakeLTRB(l, M.T, r, M.B), 3), fill(withAlpha(col, .05f)));
+    c->drawRRect(cornered(SkRect::MakeLTRB(l, top, r, bot), 3), fill(withAlpha(col, .28f)));
     hline(c, M.gy(M.g[i]), mid - 10, mid + 10, stroke(white(.8f), 1.5f));
     if (r - l > 30) text(c, a, nm[i], mid, M.T - 5, col, 9, 1, true);
   }
@@ -1347,7 +1347,7 @@ void bouncePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     vline(c, M.x(s), M.T, M.B + 3, stroke(white(.05f), 1));
     text(c, a, msText(s), M.x(s) + 2, z.height() - 6, white(.24f), 8);
   }
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(M.L - 1, M.y(1), M.L + 3, M.B), 2, 2), fill(white(.85f)));  // the sound itself
+  c->drawRRect(cornered(SkRect::MakeLTRB(M.L - 1, M.y(1), M.L + 3, M.B), 2), fill(white(.85f)));  // the sound itself
   hline(c, M.pC, M.L, M.R, stroke(white(.08f), 1));  // under it: where each bounce stands, left above the line, right below
   text(c, a, "L", M.R - 1, M.pC - 3, white(.24f), 7, 2);
   text(c, a, "R", M.R - 1, M.pC + 9, white(.24f), 7, 2);
@@ -1411,7 +1411,7 @@ void blurPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     vline(c, M.x(s), M.T, M.B + 3, stroke(white(.05f), 1));
     text(c, a, msText(s), M.x(s) + 2, M.B + 11, white(.24f), 8);
   }
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(M.L - 1, M.y(1), M.L + 3, M.B), 2, 2), fill(white(.85f)));
+  c->drawRRect(cornered(SkRect::MakeLTRB(M.L - 1, M.y(1), M.L + 3, M.B), 2), fill(white(.85f)));
   auto bar = [&](double s, double lv, float half, float al) {
     if (s > M.win || lv < .01) return;
     c->drawRect(SkRect::MakeLTRB(M.x(s) - half, M.y(lv), M.x(s) + half, M.B), fill(withAlpha(a.col, al)));

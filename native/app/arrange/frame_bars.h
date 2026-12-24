@@ -126,7 +126,12 @@ class LocatorLcd : public View {
 class TempoLcd : public NumberField {
  public:
   // the web app's tempo box with − and + beside the number (one BPM a click; the middle drags or types as before)
-  TempoLcd() : NumberField(120, 20, 999, "BPM", 2) { width(86); height(32); }
+  // The number (Ilja, 24 Dec 2026: "doesn't flicker and move around", the decimals "smaller and faded", "more precise"):
+  // the whole number large, always three decimals behind it, smaller and fainter, and every digit in a place of its own,
+  // so nothing moves whatever the tempo is. A drag on the whole number moves whole BPM and leaves the decimals alone, a
+  // drag on the decimals moves hundredths; Shift makes either ten times finer.
+  TempoLcd() : NumberField(120, 20, 999, "BPM", kDecimals) { width(92); height(32); step = 1; }
+  static constexpr int kDecimals = 3;
   bool boxed = false;  // it stands in a box that draws the screen (with the metronome beside it)
   void paint(SkCanvas* c, const Ctx& x) override;
   bool tick(double now) override;
@@ -135,6 +140,10 @@ class TempoLcd : public NumberField {
   double shown() const { return fShown < 0 ? value() : fShown; }  // where the ruler stands now (it glides to the tempo)
   bool pointer(const PointerEvent& e, SkPoint p) override;
   std::function<void(SkPoint)> onMenu;  // task RST-A: right-click
+  std::string hintAt(SkPoint) const override;
+  std::function<void()> onGrab, onDrop;  // a drag starts and ends (one undo step)
+  bool dragging() const;                 // the number is held: nothing else may write into it
+  float pointX() const { return fPointX; }  // where the decimals start, from the box's left edge
   static constexpr float kStepW = 15;
   int hot = 0;  // -1 / 1: the pointer is over − / +
 
@@ -142,6 +151,10 @@ class TempoLcd : public NumberField {
   double fShown = -1;   // the tempo the ruler shows; -1 = the tempo itself
   double fTickAt = -1;  // the last step's time
   double fDrawn = -1;   // where the ruler stood in the last picture
+  enum Part { None, Whole, Decimals };
+  Part fHeld = None, fOver = None;
+  double fFrom = 0, fBy = 1;  // the drag: the tempo it counts from and what one step is worth
+  float fFromY = 0, fPointX = 46;
   Glide fOpen;
   double fNow = 0;
 };

@@ -66,7 +66,7 @@ class Row : public ui::Box {
  public:
   Row(std::function<void()> f) : ui::Box(ui::Box::Panel, 6, false), fF(std::move(f)) { row().alignItems(1).gap(8).padding(5, 8); }
   bool pointer(const PointerEvent& e, SkPoint) override { if (e.kind != PointerEvent::Down || e.button != 0) return false; fF(); return true; }
-  void paint(SkCanvas* c, const Ctx& x) override { ui::Box::paint(c, x); if (hovered()) c->drawRoundRect(bounds(), 6, 6, fillP(withAlpha(x.th.ink, .05f))); }
+  void paint(SkCanvas* c, const Ctx& x) override { ui::Box::paint(c, x); if (hovered()) c->drawRoundRect(bounds(), ui::ctlCorner(6), ui::ctlCorner(6), fillP(withAlpha(x.th.ink, .05f))); }
 
  private:
   std::function<void()> fF;
@@ -406,7 +406,7 @@ class JourneyRows : public View {
       if (i == 0) n[0] = (char)std::toupper((unsigned char)n[0]);
       drawText(c, x, fitText(x, n, 11, kName - 12), 4, ty, 11, off ? x.th.dis : x.th.lab);
       if (off) { drawText(c, x, "off", kName + 4, ty, 10, x.th.dis); continue; }
-      c->drawRoundRect(SkRect::MakeLTRB(kName, y + 6, X(s.rms), y + 16), 2, 2, fillP(withAlpha(fCol, s.kind == Step::Dest ? .45f : .85f)));
+      c->drawRoundRect(SkRect::MakeLTRB(kName, y + 6, X(s.rms), y + 16), ui::markCorner(2), ui::markCorner(2), fillP(withAlpha(fCol, s.kind == Step::Dest ? .45f : .85f)));
       if (s.peak > -139) c->drawRect(SkRect::MakeXYWH(X(s.peak) - 1, y + 4, 2, 14), fillP(s.peak > -1 && s.kind != Step::Dest ? kBad : x.th.ink));
       drawText(c, x, db1(s.rms), c1, ty, 10, x.th.lab, true);
       drawText(c, x, db1(s.peak), c2, ty, 10, s.peak > 0 ? kBad : x.th.lab, true);
@@ -660,7 +660,7 @@ class LabPic : public View {
   explicit LabPic(Lab l) : L(std::move(l)) { height(268); }
   void paint(SkCanvas* c, const Ctx& x) override {
     const float w = bounds().width(), h = bounds().height(), top = 16, bot = h - 44, rh = (bot - top) / 36, kx0 = 34, kx1 = 160, bx0 = 176, bx1 = w - 8;
-    c->drawRoundRect(bounds(), 6, 6, fillP(x.th.display));
+    c->drawRoundRect(bounds(), ui::ctlCorner(6), ui::ctlCorner(6), fillP(x.th.display));
     if (!L.k.ok) { drawText(c, x, "Nothing measured", w / 2 - 40, h / 2, 11, x.th.mut); return; }
     auto Y = [&](double m) { return bot - (float)((std::clamp(m, 12.0, 48.0) - 12) / 36) * (bot - top); };
     const SkColor grid = withAlpha(x.th.ink, .07f);

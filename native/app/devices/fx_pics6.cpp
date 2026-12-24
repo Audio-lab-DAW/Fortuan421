@@ -94,7 +94,7 @@ void duckPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   c->drawPath(p.detach(), stroke(col, 2));
   text(c, a, M.amt >= .999 ? "silent" : fmt("%.1f dB", 20 * std::log10(1 - M.amt)), z.width() - kTwin - 6, M.T - 5, withAlpha(col, .9f), 9, 2);
   // ---- the trigger against its line
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(M.L, M.bT, M.R, M.bB), 3, 3), fill(white(.04f)));
+  c->drawRRect(cornered(SkRect::MakeLTRB(M.L, M.bT, M.R, M.bB), 3), fill(white(.04f)));
   text(c, a, "Trigger", M.L, M.bT - 5, key, 9.5f, 0, true);
   for (double d : {-20., -40.}) hline(c, M.ly(d), M.L, M.R, stroke(white(.05f), 1));
   if (!a.under) {
@@ -103,7 +103,7 @@ void duckPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   }
   // ---- what it hears of it
   const SkRect f = SkRect::MakeLTRB(M.L, M.fT, M.R, M.fB);
-  c->drawRRect(SkRRect::MakeRectXY(f, 3, 3), fill(white(.04f)));
+  c->drawRRect(cornered(f, 3), fill(white(.04f)));
   text(c, a, duckHears(M.fo), M.L, M.fT - 4, kTone, 9.5f, 0, true);
   if (M.fo == "spec") {
     const float w = (M.R - M.L) / 32;
@@ -319,7 +319,7 @@ void holePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
       const float k = 1.55f + i * .22f;
       c->drawOval(SkRect::MakeLTRB(h.x() - r * k, h.y() - r * k * .32f, h.x() + r * k, h.y() + r * k * .32f), stroke(withAlpha(col, (.12f + .5f * (float)H.spin) * (1 - i * .25f)), 1.2f));
     }
-    c->drawCircle(h.x(), h.y(), r, fill(H.white ? 0xffe9edf5 : 0xff000000));
+    c->drawCircle(h.x(), h.y(), r, fill(H.white ? flatPage(0xffe9edf5) : 0xff000000));
     c->drawCircle(h.x(), h.y(), r, stroke(ui::mix(col, SK_ColorWHITE, .45f), 1.4f + (float)std::max(0., H.ring) * .16f));
     for (int i = 1; i <= H.orbits; ++i) c->drawCircle(h.x(), h.y(), r + i * 3.f, stroke(withAlpha(kAmber, .7f * (float)std::pow(10., -H.fade * i / 60)), 1));
   }
@@ -329,7 +329,7 @@ void holePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     text(c, a, H.white ? "last hit" : "next hit", H.at(H.next) + (H.white ? -3 : 3), H.B + 9, white(.5f), 8, H.white ? 2 : 0);
   }
   // ---- how loud
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(H.L, H.bT, H.R, H.bB), 3, 3), fill(white(.04f)));
+  c->drawRRect(cornered(SkRect::MakeLTRB(H.L, H.bT, H.R, H.bB), 3), fill(white(.04f)));
   for (double d : {-30., -60.}) hline(c, H.ly(d), H.L, H.R, stroke(white(.045f), 1));
   auto way = [&](auto level, double from) {
     SkPathBuilder p;

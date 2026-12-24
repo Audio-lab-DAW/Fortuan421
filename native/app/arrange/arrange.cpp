@@ -1315,17 +1315,18 @@ void ArrangeScreen::loopTo(bool on, double a, double b) {
 }
 void ArrangeScreen::setBpm(double v) {
   if (!fSong) return;
+  const bool live = fTempoGrab >= 0;  // a drag on the number: one undo step, and the tempo change it began on
   if (playing() && fSong->tempo.on()) {  // the number shows the tempo at the playhead: change that one
     auto L = fSong->tempo.pts;
     size_t i = L.size() - 1;
-    while (i > 0 && L[i].b > fBeat) --i;
+    while (i > 0 && L[i].b > (live ? fTempoGrab : fBeat)) --i;
     if (std::fabs(L[i].bpm - v) < 1e-9) return;
     L[i].bpm = v;
-    if (fSong->setTempoMap(L, false)) songChanged(true);
+    if (fSong->setTempoMap(L, live)) songChanged(true);
     return;
   }
   if (std::fabs(v - fSong->bpm) < 1e-9) return;
-  fSong->setBpm(v);
+  fSong->setBpm(v, live);
   fOrbit->beat(fBeat, fSong.get());
   songChanged(true);  // the engine takes the tempo with the scene (seamless reload while playing)
 }
@@ -1462,7 +1463,7 @@ bool ArrangeScreen::tick(double now) {
       fClock->set(b, fSong.get());
       if (fMetro) fMetro->beatAt(b, pl && cmdOn && cmdOn("transport.metronome"));
       fTempoHead->beatTo(b);
-      if (fSong->tempo.on() && !fTempo->editing()) fTempo->setValue(tempoShown(b));
+      if (fSong->tempo.on() && !fTempo->editing() && fTempoGrab < 0) fTempo->setValue(tempoShown(b));
     }
     if (pl && !only && !fSong->liveOn) skipStep(b); else fSkipArm = false;
     if (fFlash) flashStep(b, fSong->tempo.bpmAt(b), pl);
@@ -1985,7 +1986,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
   auto rowBack = [&](int i, float y) {
     const float h = fS->rowHeight(i);
     // task WLP2: the web's lanes: track rows a little lighter than the page, group rows tinted with the group colour
-    if (S->tracks[i].bus) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(mix(S->tracks[i].color, th.lk ? shade(th.lkLane, -0.08f) : shaded(pageC(0xff17191c)), 0.07f)));
+    if (S->tracks[i].bus) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(th.flat ? mix(th.trackCol(S->tracks[i].color), th.lkLane, 0.10f) : mix(S->tracks[i].color, th.lk ? shade(th.lkLane, -0.08f) : shaded(pageC(0xff17191c)), 0.07f)));
     else c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(rowColor(th, fS->trackShown(i))));
     if (!th.lk && fS->trackShown(i)) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(withAlpha(th.accent, 0.04f)));
   };
@@ -2056,7 +2057,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
           for (const song::Clip& cl : k.clips) {
             if (cl.start + cl.len < b0 || cl.start > b1) continue;
             SkRect br = SkRect::MakeLTRB(xOf(cl.start) + 0.5f, by, xOf(cl.start + cl.len) - 0.5f, by + bh);
-            c->drawRect(br, fillP(withAlpha((k.mute && !mixHidden()) || cl.mute ? th.dis : th.clipCol(k.color), 0.85f)));
+            c->drawRect(br, fillP(withAlpha((k.mute && !mixHidden()) || cl.mute ? th.dis : th.clipCol(k.color), th.flat ? 1.f : 0.85f)));
           }
         }
       }

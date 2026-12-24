@@ -115,7 +115,7 @@ void ArrTimeline::drawTakeLane(SkCanvas* c, const Ctx& x, int ti, int li, float 
   const int k = t.lanes[(size_t)li].take;
   const SkRect clip = c->getLocalClipBounds();
   c->drawRect(SkRect::MakeLTRB(clip.left(), y, clip.right(), y + h), fillP(SkColorSetARGB(87, 0, 0, 0)));
-  SkPaint in = fillP(mix(t.color, pageC(0xffffffff), 0.8f)), quiet = fillP(SkColorSetARGB(105, 200, 200, 210));
+  SkPaint in = fillP(mix(t.color, pageC(0xffffffff), 0.8f)), quiet = fillP(x.th.flat ? withAlpha(x.th.lab, 0.5f) : SkColorSetARGB(105, 200, 200, 210));
   in.setAntiAlias(false);
   quiet.setAntiAlias(false);
   for (const auto& r : fS->takeRows(ti)) {

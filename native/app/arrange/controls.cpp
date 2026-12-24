@@ -57,14 +57,14 @@ class PickLayer : public View {
     return true;
   }
   void paint(SkCanvas* c, const Ctx& x) override {
-    const SkColor col = 0xfff5c84c;
+    const SkColor col = accentInk(0xfff5c84c);
     for (auto& k : fS->barControls())
-      if (onScreen(k.view)) c->drawRRect(SkRRect::MakeRectXY(k.view->winRect().makeInset(0.5f, 0.5f), 5, 5), stroke(withAlpha(col, k.id == fId ? 1.f : 0.45f), k.id == fId ? 2 : 1));
+      if (onScreen(k.view)) c->drawRRect(SkRRect::MakeRectXY(k.view->winRect().makeInset(0.5f, 0.5f), ctlCorner(5), ctlCorner(5)), stroke(withAlpha(col, k.id == fId ? 1.f : 0.45f), k.id == fId ? 2 : 1));
     const BarControl* k = fS->findControl(fId);
     const std::string t = k ? "Click to customise the " + k->name : "Point at a button and click it. Escape: back";
     const float w = textW(x, t, 12) + 28, cx = bounds().centerX(), y = 60;
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(cx - w / 2, y, w, 30), 8, 8), fillP(0xf0181a1f));
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(cx - w / 2, y, w, 30), 8, 8), stroke(withAlpha(col, 0.6f), 1));
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(cx - w / 2, y, w, 30), cardCorner(8), cardCorner(8)), fillP(faceBody(0xf0181a1f)));
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(cx - w / 2, y, w, 30), cardCorner(8), cardCorner(8)), stroke(withAlpha(col, 0.6f), 1));
     textAt(c, x, t, cx - w / 2 + 14, y + 19, 12, 0xffe6e8ee);
   }
 
