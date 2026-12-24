@@ -269,7 +269,7 @@ bool saveChannel(const song::Song& s, int track, const std::string& file, std::s
   if (track < 0 || track >= (int)T.size()) { err = "no channel is selected"; return false; }
   const Value from = T.at(track);
   Value t = with(with(fm::emptyObj(), "id", from.get("id")), "kind", Value::str("audio"));
-  for (const char* k : {"name", "color", "fx", "sends", "sendPre", "pan"}) if (!from.get(k).isNull()) t = with(t, k, from.get(k));
+  for (const char* k : {"name", "color", "fx", "sends", "sendPre", "pan", "split"}) if (!from.get(k).isNull()) t = with(t, k, from.get(k));
   t = with(t, "clips", fm::makeArr({}));
   std::vector<Value> mods;  // the modulators that move its effects
   const Value M = modsWith(from.get("mods"), toEffect);
@@ -297,8 +297,8 @@ int applyChannel(song::Song& into, const std::vector<int>& tracks, const std::st
   for (auto& [i, p] : got) {
     Value t = out[(size_t)i];
     const bool ret = text(t.get("kind")) == "return";
-    for (const char* k : {"fx", "sends", "sendPre", "pan"}) {
-      if (ret && std::string(k) != "fx" && std::string(k) != "pan") continue;  // a return sends nowhere
+    for (const char* k : {"fx", "sends", "sendPre", "pan", "split"}) {
+      if (ret && std::string(k) != "fx" && std::string(k) != "pan" && std::string(k) != "split") continue;  // a return sends nowhere
       t = p.get(k).isNull() ? std::string(k) == "fx" ? with(t, k, fm::makeArr({})) : fm::objWithout(t, fm::key(k)) : with(t, k, p.get(k));
     }
     // the modulators of the effects that went go too, the preset's come along

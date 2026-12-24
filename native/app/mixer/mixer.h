@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 
+#include "arrange/split_pan.h"
 #include "include/core/SkPicture.h"
 #include "core/ui/materials.h"
 #include "core/ui/widgets.h"
@@ -346,6 +347,7 @@ class MixerStrip : public View {
   // drags
   Part fDrag = None;
   int fDragIndex = -1;
+  SplitPan fSplit;  // a split pan in the hand (arrange/split_pan.h)
   float fGrab = 0, fStartV = 0;
   double fLiveGain = -1, fLivePan = -9, fLiveSend = -1;
   bool fTouching = false;

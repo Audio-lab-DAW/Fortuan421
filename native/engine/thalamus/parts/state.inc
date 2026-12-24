@@ -259,7 +259,7 @@ static inline bool cbOwns(int i) { const int st = E.tbState.load(std::memory_ord
 
 // task NB, live knobs: the queued values into the playing project (on the device's thread; try_lock, so a command
 // that is queueing never makes the sound wait: the values then come one callback later)
-enum { PK_VOL, PK_PAN, PK_FX, PK_INST, PK_MASTER, PK_SEND, PK_CTL, PK_FRZ };   // PK_FRZ: a recording for a track, or back to its instrument (parts/freeze.inc). PK_CTL (task VE7): a control (a macro), ParamTable::CTL
+enum { PK_VOL, PK_PAN, PK_FX, PK_INST, PK_MASTER, PK_SEND, PK_CTL, PK_FRZ, PK_PANL, PK_PANR };   // PK_FRZ: a recording for a track, or back to its instrument (parts/freeze.inc). PK_CTL (task VE7): a control (a macro), ParamTable::CTL
 // task NB send lanes: the send from node "from" into node t (its place in t's inputs), -1 when the project has none
 static int sendSlot(const BusGraph* g, int t, const std::string& from) {
     if (!g || t < 0 || t >= (int)g->nodes.size()) return -1;
@@ -293,6 +293,8 @@ static bool parApply(BusGraph* g, Eng::ParMsg& m) {
     if (nd.frzM && (m.kind == PK_FX || m.kind == PK_INST)) g->frzThaw(m.node, true, E.playing.load());   // a knob: the track plays itself again
     if (m.kind == PK_VOL) nd.vol = (float)m.v;
     else if (m.kind == PK_PAN) nd.pan = (float)m.v;
+    else if (m.kind == PK_PANL) nd.panL = BusGraph::splitAt(m.v);
+    else if (m.kind == PK_PANR) nd.panR = BusGraph::splitAt(m.v);
     else if (m.kind == PK_SEND) { if (m.slot >= 0 && m.slot < (int)nd.in.size()) nd.in[m.slot].level = (float)m.v; else return false; }
     else if (m.kind == PK_FX) { Chain* c = nd.chain.get(); if (c && m.slot >= 0 && m.slot < (int)c->size()) { c->slot(m.slot).dev->proc().set(m.p); devLatCheck(g, m.node); } else return false; }
     else if (m.kind == PK_INST && nd.inst) {   // numbers and on/off by key: the instruments' own set(), as automation does

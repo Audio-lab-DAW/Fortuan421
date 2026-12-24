@@ -710,3 +710,24 @@ that room was counted without the buttons between the gear and the X (A, B, the 
   (`CableLane::need`), so the height dragged by hand (`cableH`) is gone. The Mixer's lower edge does the same from below.
 - Checks: `tests/mixer_narrow_checks.h` (part of mixer_test; alone with pictures: `--only narrow`): one to six channels, five
   views, five interface sizes, every width from 900 to 240 points.
+
+## Split stereo pan (24 Dec 2026)
+
+Right-click a pan (track header, Mixer, Focus panel, the strip beside the devices) and choose **Split stereo pan**: the left and
+the right channel of the track each have a place of their own, as in Live and Logic. Several selected tracks go together. Also
+Edit commands "Split stereo pan on or off" (`track.splitPan`) and Track > Split Stereo Pan.
+
+- The box shows `[` for the left channel, `]` for the right one, a band between; orange while they have changed places. Drag a
+  bracket: that channel. Drag the band, or Alt anywhere: both, which is the track's `pan` (so its lanes, the controllers and the
+  Stage's "Fader moves it" work as before). Shift: fine. Double-click a bracket or the band: back. A split pan is a slider also
+  where the pan is set to a dial.
+- The menu also has Swap left and right, Both to one place, Reset pan and the automation lanes (both, left, right).
+- Switching it on or off never jumps: `Song::splitTurned` puts the two sides where the pan had them (0.4 to the right is left at
+  -0.2 and right at 1, exactly the engine's old law) and the pan to 0; off, the pan stands in their middle. A pan with a lane, an
+  envelope or a modulator stays as it is and moves the two over the whole width.
+- In the song: `split: {on, l, r}` beside `pan` (-1..1). In the engine's scene: `panl`, `panr` (`dsp/al_mix.h` splitGains,
+  `BusNode::panL/panR`); a track without them takes the old path, sample for sample. Knob ids `t:<track>:panl` and `:panr`, only
+  while the split is on; a lane rests when it is off.
+- A mono sound sits in the middle of the two. A sound in the Stage's room uses the middle too.
+- Code: `song/split_pan.cpp` (the song), `arrange/split_pan.{h,cpp}` (the box, the hand, the menu; one for all four places).
+  Test: `fortuan_native_split_pan_test`, with `--engine` for the sound.

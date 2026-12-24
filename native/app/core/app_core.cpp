@@ -262,10 +262,11 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
       s->label((pan ? "Pan " : "Volume ") + tr.name);
       s->setTrackNum(t, k, v);
     }
-    fArr->mixer()->along(t, pan ? -9 : v, pan ? v : -9, commit ? 2 : 0);
+    fArr->mixer()->along(t, pan ? -9 : v, pan ? s->tracks[t].split ? song::panSide((s->tracks[t].panL + s->tracks[t].panR) / 2, v) : v : -9, commit ? 2 : 0);
     if (!commit) return;
     fArr->edited(false);
   };
+  fDevices->strip()->screen = fArr;
   fDevices->trackNow = [this](int t, double v, double p) {
     const song::Song* s = fArr->song();
     return s && t >= 0 && t < (int)s->tracks.size() ? std::pair{fArr->volNow(s->tracks[t]), fArr->panNow(s->tracks[t])} : std::pair{v, p};

@@ -190,7 +190,9 @@ std::string ArrHeaders::hintAt(SkPoint p) const {
   if (const int b = buttonAt(t, p); b >= 0) return kWhat[b];
   if (S->tracks[t].group && in(foldRect(t).makeOutset(3, 3))) return "Fold or unfold the group";
   if (in(volRect(t))) return "Volume · Drag sideways · Shift: fine · Double-click: 0 dB";
-  if (in(panRect(t))) return "Pan · Drag · Double-click: centre";
+  if (in(panRect(t)))
+    return S->tracks[t].split ? "Pan · Drag [ or ]: the left or the right channel · Between them, or Alt: both · Shift: fine · Double-click: back · Right-click: menu"
+                              : "Pan · Drag · Double-click: centre · Right-click: split stereo pan";
   if (fS->hdrGrid(t)) {
     static const std::pair<int, const char*> kGrid[] = {{HpFreeze, "Freeze"}, {HpByp, "Effects on or off"}, {HpOut, "Output"}, {HpSends, "Sends"},
                                                         {HpColor, "Track colour"}, {HpPhase, "Turn the phase around"}, {HpMono, "Mono"}};
@@ -288,7 +290,8 @@ std::string MixerStrip::hintAt(SkPoint p) const {
     case Fader: if (fP->opts.meters) return "Volume · Drag up or down · Shift: fine · Double-click: 0 dB";
       if (slim()) return "Volume · Click: show this channel · Drag up or down · Shift: fine · Right-click: menu";
       return "Volume · Drag up or down · Shift: fine · Double-click: 0 dB · Right-click: menu";
-    case Pan: return "Pan · Drag · Shift: fine · Double-click: centre";
+    case Pan: return trk() && trk()->split ? "Pan · Drag [ or ]: the left or the right channel · Between them, or Alt: both · Shift: fine · Double-click: back · Right-click: menu"
+                                           : "Pan · Drag · Shift: fine · Double-click: centre · Right-click: split stereo pan";
     case Send: return "Send · Drag sideways · Right-click: before or after the fader, remove";
     case Grip: return "Strip width · Drag · Double-click: normal";
     case FxSlot: return "Effect · Double-click: open it · Drag: move it · Alt: copy it · Click the dot: on or off · Right-click: menu";

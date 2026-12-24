@@ -206,8 +206,13 @@ bool Song::done(fm::Tx& t, bool live) {
 
 bool Song::setTrackValue(int track, const char* key, double v, bool live) {
   if (track < 0 || track >= (int)tracks.size()) return false;
-  fm::Tx t = tx(std::string(key) == "pan" ? "Pan" : "Volume", live);
-  t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)track), Seg::key(K(key))}, N(std::round(v * 1e4) / 1e4));
+  const std::string k = key;
+  fm::Tx t = tx(k == "vol" ? "Volume" : "Pan", live);
+  const Value n = N(std::round(v * 1e4) / 1e4);
+  if (k == "panl" || k == "panr") {
+    const Value s = t.root().get("tracks").at((size_t)track).get("split");
+    t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)track), Seg::key(K("split"))}, with(s.isObj() ? s : fm::emptyObj(), k == "panl" ? "l" : "r", n));
+  } else t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)track), Seg::key(K(key))}, n);
   return done(t, live);
 }
 
@@ -1690,7 +1695,7 @@ bool Song::addStems(const std::string& clip, const std::vector<Stem>& stems, int
         if (c.find("rg")) c = with(c, "rg", Str(rg));
         cl.push_back(c);
       }
-      for (const char* k : {"vol", "pan", "sends", "sendPre", "out", "grp"})
+      for (const char* k : {"vol", "pan", "split", "sends", "sendPre", "out", "grp"})
         if (const Value v = T[(size_t)ti].get(k); v.tag() != Value::Null) n = with(n, k, v);
     }
     made.push_back(with(n, "clips", fm::makeArr(std::move(cl))));
