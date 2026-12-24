@@ -167,6 +167,14 @@ inline void stSig(const JValue& v, std::string& o, bool skip = false) {
             o += '}'; break;
     }
 }
+// a text of an instrument that a playing one takes as a live value too (Instrument::liveText); "ppk" only names the pattern
+inline bool instTextLive(const std::string& preset, const std::string& key) { return preset == "psyb" && (key == "pat" || key == "poc" || key == "ppk"); }
+// an instrument's entry without what reaches the playing one as live values
+inline void instCfgSig(const JValue& v, std::string& o) {
+    const std::string preset = v["preset"].str(); JValue c = v;
+    c.o.erase(std::remove_if(c.o.begin(), c.o.end(), [&](const std::pair<std::string, JValue>& kv) { return kv.second.t == JValue::String && instTextLive(preset, kv.first); }), c.o.end());
+    stSig(c, o, true);
+}
 // one device: its entry whole except its knobs' numbers (p). A plug-in: "" (its own instance goes on by itself, plug/vst3_nodes.cpp)
 inline std::string sceneDevSig(const JValue& d) {
     if (d["type"].str() == "vst3") return "";
@@ -353,7 +361,7 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
             // task SM: what a playing graph needs to hand this track's instrument over (see BusNode::instSig)
             if (ko && opt.keep->same[nodeAt] && ko->inst) b.instSig = ko->instSig;
             else if (preset == "vst3") b.instSig = "V";   // the plug-in itself says whether it is the same one (Instrument::shared)
-            else { b.instSig = "I"; stSig(n["inst"], b.instSig, true); b.instSig += "|m"; stSig(n["npmpe"], b.instSig); }
+            else { b.instSig = "I"; instCfgSig(n["inst"], b.instSig); b.instSig += "|m"; stSig(n["npmpe"], b.instSig); }
             if (ko && ko->inst && preset != "vst3" && ko->instSig == b.instSig && (opt.keep->live || (!koDirty && sceneEq(ko->instCfg(), n["inst"])))) { b.instKept = true; b.lanesKept = opt.keep->clips[nodeAt] != 0; }
             auto makeInst = [&](bool kept) -> std::unique_ptr<inst::Instrument> { if (kept) return std::unique_ptr<inst::Instrument>(new KeptInstrument(ko->instLat, ko->inst->wantsInput())); return inst::makeInstrument(preset); };
             std::string pe;

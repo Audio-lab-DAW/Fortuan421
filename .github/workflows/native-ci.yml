@@ -74,6 +74,8 @@ jobs:
           build-asan/alnotefxcheck > out/notefx-asan.txt || { cat out/notefx-asan.txt; exit 1; }
           build/aldspcheck | tee out/dspcheck.json
           build-asan/aldspcheck > out/dspcheck-asan.json
+          build/alrollcheck > out/roll.txt || { cat out/roll.txt; exit 1; }; tail -1 out/roll.txt   # Psy Bass's roll
+          build-asan/alrollcheck > out/roll-asan.txt || { cat out/roll-asan.txt; exit 1; }
           ETAPE_CPU_SLACK=3 build/aletapecheck > out/etapecheck.txt || { cat out/etapecheck.txt; exit 1; }; tail -1 out/etapecheck.txt   # task NB H30: Echo Tape, the research's test signals
           python3 tools/native-lab/song_check.py build/albus out/song > out/song.json || { cat out/song.json; exit 1; }
           python3 tools/native-lab/song_check.py build-asan/albus out/song-asan > out/song-asan.json || { cat out/song-asan.json; exit 1; }

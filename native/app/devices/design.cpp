@@ -236,7 +236,8 @@ const Line kLines[] = {
      " || Dirt > Dirt: drive* fold / crush squash | Envelope: a r"},
     {"psyb", true,
      "Bass > Oscillator: mix sub / ph bl bt | Filter: c:ft / cut* res fe kt | Filter shape: fa fd / fs fc | Amp: aa ad as / ac ar"
-     " || Punch > Tick and gate: tk* gt | Drive: ld drv sat | Velocity: vl vc acc | Roll: c:@roll | ~Output: lv* / lc"},
+     " || Punch > Tick and gate: c:go / c:snap / tk* gt | Drive: ld drv sat | Velocity: vl vc | ~Output: lv* / lc"
+     " || Roll > Pattern: c:pon / c:pdv / c:ppk | Accent: acc* | Pitch: c:oc / c:so / c:rt"},
     {"crk", true,
      "Pattern: c:@tuning / ns* spd len | Levels: l1 l2 l3 | Shape: shp | ~Output: mix*"},
     {"rmat", true,
@@ -337,9 +338,9 @@ std::vector<Tab> parse(const DeviceDef& d, const std::string& text, std::vector<
             else if (!w.empty() && w.back() == '*') { cell.job = 0; w.pop_back(); }
             else if (!w.empty() && w.back() == '=') { cell.job = 3; w.pop_back(); }  // a one-line slider
             else if (!w.empty() && w.back() == '-') w.pop_back();
-            // two old choices carry their whole tip text as the key; a line names them by a short alias
+            // an old choice carries its whole tip text as the key; a line names it by a short alias
             if (cell.choice && !w.empty() && w[0] == '@') {
-              static const std::pair<const char*, const char*> kAlias[] = {{"@roll", "Ready-made rolls"}, {"@tuning", "Off: Speed sets"}};
+              static const std::pair<const char*, const char*> kAlias[] = {{"@tuning", "Off: Speed sets"}};
               for (auto& [alias, start] : kAlias)
                 if (w == alias)
                   for (auto& c : d.choices) if (c.k.rfind(start, 0) == 0) { w = c.k; break; }

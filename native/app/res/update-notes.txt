@@ -1,3 +1,5 @@
+v1.841 Psy Bass plays its roll by itself: switch Roll on, on its new Roll page, and one long note plays the 16ths or triplets in time with the song. Pick a ready-made pattern, or click your own steps, accents and octaves in the picture.
+v1.841 Psy Bass has switches for Gate to the kick, Snap attack, Restart, Octave and Sub pitch.
 v1.838 The tracks, Controls and Arrange / Clips / Live go over the time ruler when you scroll up, instead of behind it. Arrange / Clips / Live stand over the ruler's left end, so the first track starts higher and there is more room.
 v1.838 The screen and the computer no longer go to sleep by themselves while a song plays or records.
 v1.838 On the first start Fortuan looks for your plug-ins by itself.

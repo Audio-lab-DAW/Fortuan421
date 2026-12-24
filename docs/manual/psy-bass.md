@@ -16,7 +16,13 @@ Tip: rolling psy bass lives low — typically **E2 to A2** (41 to 55 Hz). Keep *
 
 ## What each control does, in sound terms
 
-In Fortuan Native the dials stand on two pages. **Bass** holds the sound in the order it is made: Oscillator (Square, Sub, Start phase, Blip, Blip time), Filter (slope, Cutoff, Resonance, Opening, Key track), Filter shape (Open time, Close time, Stays open, Close curve) and Amp (Attack, Decay, Sustain, Curve, Release). **Punch** holds Tick and Gate, Drive (Ladder drive, Drive, Saturate), Velocity (Velocity, Vel bright, Accent), the roll choice, and Output (Level, Low cut).
+In Fortuan Native the settings stand on three pages. **Bass** holds the sound in the order it is made: Oscillator (Square, Sub, Start phase, Blip, Blip time), Filter (slope, Cutoff, Resonance, Opening, Key track), Filter shape (Open time, Close time, Stays open, Close curve) and Amp (Attack, Decay, Sustain, Curve, Release). **Punch** holds Gate to the kick, Snap attack, Tick and Gate, Drive (Ladder drive, Drive, Saturate), Velocity (Velocity, Vel bright), and Output (Level, Low cut). **Roll** holds Roll on, Steps (16ths or Triplets), Pattern, Accent, Octave, Sub pitch and Restart.
+
+With **Roll on**, the lower half of the picture becomes the step grid of one bar: click a step to turn it on, accent it or turn it off, and click below it for an octave up or down. The upper half shows the first beat of that pattern. How the roll plays:
+- One held note plays the pattern on the song's beats, wherever the note begins. Starting the song in the middle of the note, or looping inside it, keeps the roll going.
+- While the song stands, a key starts the pattern at its first sounding step, so you hear it at once.
+- With several keys down the newest one plays; let it go and the one before goes on.
+- Switches, patterns and steps change while it plays.
 
 ### Top row (always visible)
 - **Cutoff**: where the low-pass filter rests when closed, **40 to 8000 Hz** (default **420 Hz**). Lower is deeper and rounder; higher is brighter and buzzier. Most rolling basses sit around 200 to 700 Hz.
@@ -30,7 +36,7 @@ In Fortuan Native the dials stand on two pages. **Bass** holds the sound in the 
 
 ### Roll and gate tab
 - **Gate to the kick / Gate off** (switch, default **on**): automatically ends each note at the **Gate** percentage of its step (16th or triplet) and finishes its release before the next step or kick. Switch it off if you want notes to ring for their full written length plus Release. Changing presets leaves this switch as you set it.
-- **Roll on / Roll off** (switch, default **off**): turns on the built-in pattern player so one long held note in a clip plays the rolling step pattern below in time with the song. Leave it off when your clip already contains individual 16th or triplet notes. Changing presets leaves this switch as you set it. *(Note: the Roll pattern player currently runs in the web engine; in 421Thalamus, write the 16th or triplet notes directly in your clip — **Gate to the kick** still trims them cleanly.)*
+- **Roll on / Roll off** (switch, default **off**): turns on the built-in pattern player so one long held note in a clip plays the rolling step pattern below in time with the song. Leave it off when your clip already contains individual 16th or triplet notes. Changing presets leaves this switch as you set it.
 - **Pattern** (dropdown): ready-made one-bar rolls (`K` is the kick, `B` is a bass note):
   - **K-B-B-B** (default) — classic three-16ths full-on roll after every kick.
   - **K-B-B-B, first note softer** — accents the second and third bass notes after each kick so the first note sits gently under the kick tail.
@@ -87,5 +93,5 @@ At the top, a live readout translates your tempo and settings into plain millise
 - **Bass blurs into the kick (muddy low end)**: check that **Gate to the kick** is **on**, then lower **Gate** (toward 55 %) and **Release** (10 to 20 ms) until the top picture shows a clear green `"silent ... ms"` gap instead of red `"rings into the kick"`. Also keep **Low cut** at 30 Hz or higher.
 - **Every hit sounds slightly different when you want machine-tight rolls**: open **Sound** and switch **Restart** **on**, with **Start phase** at **0 deg**.
 - **Too dull or lost on small speakers**: raise **Tick** (30 to 50 %), add a short **Blip** (5 to 10 st at 8 to 15 ms), or push **Saturate** and **Ladder drive** up a little.
-- **Roll on does not trigger patterns in 421Thalamus**: the built-in Roll step generator currently runs in the web engine; in 421Thalamus, draw the 16th or triplet notes in the MIDI clip (keep **Gate to the kick** on so note lengths still lock tightly to the tempo).
+- **Roll on, but the clip's 16ths sound cut up**: the roll is meant for one long note. Switch **Roll on** off when the clip already holds the 16ths, or replace them with one long note.
 - **Notes sound too high or too thin**: check the **Octave** dropdown in **Sound** (normal rolling bass sits around E2 to A2) and make sure **Low cut** is not left high (like 85 Hz) unless the kick is intentionally carrying the sub.
