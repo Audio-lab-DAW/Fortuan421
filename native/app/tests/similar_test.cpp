@@ -39,6 +39,12 @@ using namespace fn;
 using fm::Value;
 
 namespace {
+// a sample of the library by its file's name: the library keeps paths in the computer's own spelling (\ on Windows),
+// so a path put together by hand here does not find it there
+bool sampleNamed(const smp::Library& lib, const std::string& stem, smp::Sample* out) {
+  for (auto& s : lib.all()) if (fs::path(s.path).stem().string() == stem) { *out = s; return true; }
+  return false;
+}
 int gFails = 0, gChecks = 0;
 void check(bool ok, const std::string& what) {
   ++gChecks;
@@ -530,12 +536,14 @@ void whole(const std::string& out) {
     // an audio clip
     a.app->arrangement()->selectTrack(4);
     smp::Sample one;
-    check(sf->lib.get(dir + "/kick-2.wav", &one), "kick-2 is in the library");
+    check(sampleNamed(sf->lib, "kick-2", &one), "kick-2 is in the library");
     std::string why;
     check(sf->sampleHost.insert(one, &why), "it goes onto the audio track: " + why);
     a.settle(0.4);
     const std::string clip = a.song()->tracks[4].clips.empty() ? "" : a.song()->tracks[4].clips[0].id;
     const std::string cbuf0 = clip.empty() ? "" : a.song()->tracks[4].clips[0].buf;
+    check(!clip.empty(), "the clip is on the audio track");
+    if (!clip.empty()) {
     a.show(4);
     a.app->arrangement()->select({clip}, false);
     a.settle(0.3);
@@ -551,8 +559,9 @@ void whole(const std::string& out) {
     cmds.run("similar.prev");
     a.swapped(had);
     check(a.song()->tracks[4].clips[0].buf == cbuf0 && starts(a.song()->tracks[4].clips[0].name, "kick-2"), "Previous: the clip's first sound again (" + a.song()->tracks[4].clips[0].name + ", " + a.note() + ")");
+    }
     // a loop stays a loop
-    check(sf->lib.get(dir + "/loop-120bpm-1.wav", &one), "a loop is in the library");
+    check(sampleNamed(sf->lib, "loop-120bpm-1", &one), "a loop is in the library");
     a.app->arrangement()->selectTrack(0);  // an instrument track: the loop gets an audio track of its own
     sf->sampleHost.insert(one, &why);
     a.settle(0.4);
