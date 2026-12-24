@@ -180,12 +180,12 @@ float NoteBar::layWindow(float w, float winW) {
   fClip = false;
   fFold = 0;
   float need[kGroups] = {};
-  for (const bool small : {false, true, false}) {  // shorter sliders when that keeps all groups in one row
+  for (const bool tight : {false, true, false}) {  // shorter sliders when that keeps all groups in one row
     float all = winW;
     std::fill(need, need + kGroups, 0.f);
     for (Item& i : fItems) {
-      if (i.v == strength) i.w = small ? 92 : 118;
-      if (i.v == swing) i.w = small ? 88 : 98;
+      if (i.v == strength) i.w = tight ? 92 : 118;
+      if (i.v == swing) i.w = tight ? 88 : 98;
       i.v->setHidden(i.group == Win);  // the window's own pill has them
       if (i.group == Win) continue;
       float& n = need[i.group];

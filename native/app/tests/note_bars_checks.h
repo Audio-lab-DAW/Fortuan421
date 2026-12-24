@@ -74,7 +74,7 @@ inline void noteBarsChecks(const NoteBarsRig& t) {
     t.app.text({s});
     t.key(end, 0);
   };
-  const auto near = [](double x, double y) { return std::fabs(x - y) < 1e-6; };
+  const auto same = [](double x, double y) { return std::fabs(x - y) < 1e-6; };
 
   // ---- the window
   R->setHost(false);
@@ -91,19 +91,19 @@ inline void noteBarsChecks(const NoteBarsRig& t) {
   R->selectIdx({0, 1, 2}, false);
   t.frame();
   type(NoteField::Length, "1/8", Key::Tab);
-  check(near(R->notes[0].l, .5) && near(R->notes[2].l, .5), "a typed length goes to every note");
+  check(same(R->notes[0].l, .5) && same(R->notes[2].l, .5), "a typed length goes to every note");
   check(B->field(NoteField::Velocity)->focused(), "Tab goes on to the next number");
   B->field(NoteField::Velocity)->selectAll();
   t.app.text({"100"});
   t.key(Key::Tab, 0);
-  check(near(std::round(R->notes[1].v * 127), 100) && B->field(NoteField::Pitch)->focused(), "and from the last to the first");
+  check(same(std::round(R->notes[1].v * 127), 100) && B->field(NoteField::Pitch)->focused(), "and from the last to the first");
   t.key(Key::Up, 0);
   check(R->notes[0].p == 61 && R->notes[2].p == 69, "the Up arrow is one semitone");
   t.app.text({"zzz"});
   t.key(Key::Escape, 0);
   check(R->notes[0].p == 61 && !B->field(NoteField::Pitch)->focused(), "Escape leaves the notes as they are");
   type(NoteField::Start, "+1/8", Key::Enter);
-  check(near(R->notes[0].s, R->clipOff + .5) && near(R->notes[2].s, R->clipOff + 2.5), "+1/8 moves them later together");
+  check(same(R->notes[0].s, R->clipOff + .5) && same(R->notes[2].s, R->clipOff + 2.5), "+1/8 moves them later together");
   type(NoteField::Pitch, "nonsense", Key::Enter);
   check(R->notes[0].p == 61 && B->field(NoteField::Pitch)->value() == "C#5 … A5", "what cannot be read changes nothing");
   t.shot2("bars-window-selected");
@@ -122,9 +122,9 @@ inline void noteBarsChecks(const NoteBarsRig& t) {
   // the triplet key
   R->snap = .25; R->refreshBar();
   R->setTriplet(true);
-  check(R->isTriplet() && near(R->snap, 1 / 6.), "3 makes the grid a triplet grid");
+  check(R->isTriplet() && same(R->snap, 1 / 6.), "3 makes the grid a triplet grid");
   R->setTriplet(false);
-  check(!R->isTriplet() && near(R->snap, .25), "and back");
+  check(!R->isTriplet() && same(R->snap, .25), "and back");
 
   // ---- in the clip: folded to the key, remembered per clip
   R->setHost(true);
