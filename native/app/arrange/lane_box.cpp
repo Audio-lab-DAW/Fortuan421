@@ -193,7 +193,7 @@ void LaneHand::boxDrag(const PointerEvent& e, SkPoint p) {
     ArrangeScreen::Range r = fS->range;
     r.a = fOrg + s.a1;
     r.b = fOrg + s.z1;
-    fS->setRange(r);
+    fS->setRange(r, true);
   } else {  // up and down (Shift: ten times finer)
     const float span = std::max(1.f, P.h - inset(P.param) - 8);
     const double d = (fBoxP.y() - p.y()) / span * (fine ? 0.1 : 1);
@@ -250,7 +250,7 @@ bool LaneHand::boxDo(const std::string& op) {
   if (any()) clearSelection();
   put(l, boxApply(*points(l), s, lo, hi));
   commit(l, label);
-  if (s.z1 != s.z) { ArrangeScreen::Range r = fS->range; r.a = origin(l) + s.a1; r.b = origin(l) + s.z1; fS->setRange(r); }
+  if (s.z1 != s.z) { ArrangeScreen::Range r = fS->range; r.a = origin(l) + s.a1; r.b = origin(l) + s.z1; fS->setRange(r, true); }
   return true;
 }
 

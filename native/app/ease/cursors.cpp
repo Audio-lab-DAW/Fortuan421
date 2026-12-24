@@ -94,6 +94,8 @@ Cursor ArrTimeline::cursorAt(SkPoint p, uint32_t mods) const {
   }
   if (fS->range.on())
     if (const int part = fHand->boxPart(p)) return part & 3 ? Cursor::SizeV : Cursor::Stretch;
+  if (fRangeStr) return Cursor::Stretch;
+  if (fS->range.on() && !fS->rangeNarrow() && stretchKey(mods) && (rangeZone(p) & 6)) return Cursor::Stretch;  // the range's edge
   const ArrHit h = hitAt(p);
   if (h.zone == ArrHit::Lane && h.track >= 0 && h.lane >= 0 && fS->song()->tracks[h.track].lanes[h.lane].take >= 0) return Cursor::Point;
   if (h.zone == ArrHit::Lane) return (mods & (kAlt | kPrimary)) ? Cursor::SizeV : Cursor::Pen;  // Alt moves the line, Cmd/Ctrl bends it
