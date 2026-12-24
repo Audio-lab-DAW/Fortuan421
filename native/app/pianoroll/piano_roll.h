@@ -65,8 +65,8 @@ class PianoRoll : public View {
   void loadNotes();  // from the song (keeps the selection when the count is the same)
 
   // ---- tools and settings
-  enum class Tool { Select, Draw, Paint, Velocity, Erase, Slice, Mute, Hand, Zoom, Listen };
-  static constexpr int kTools = 10;
+  enum class Tool { Select, Draw, Paint, Velocity, Erase, Slice, Mute, Hand, Zoom, Listen, Slide };
+  static constexpr int kTools = 11;
   Tool tool = Tool::Select;
   void setTool(Tool t);
   static const char* toolName(Tool t);
@@ -107,6 +107,8 @@ class PianoRoll : public View {
     int listen = 0;              // 0 every note under the pointer, 1 only its row, 2 only selected notes
     bool listenVel = false;
     int nudgeFine = 1;           // the fine nudge: 1, 5, 10 ms, 1/64, 1/128
+    bool slideSoft = true;       // Slide: a new glide eases in and out (off = a straight line)
+    double slideLen = 0;         // two notes that join: how long the slide takes, beats (0 = by the grid)
     int stamp = 0;               // the chord Draw and Paint write (pr::stampNames)
   } opts;
   pr::QOpts q;
@@ -235,6 +237,10 @@ class PianoRoll : public View {
   // slide (glide) and pressure: the page's n.nex {ps:[[t,semitones]], pp:[[t,0..1]]}; t = 0..1 along the note
   void setSlide(const std::vector<int>& which, double semis);
   void clearExpr(const std::vector<int>& which);
+  double slideLen(const pr::Note& a) const;    // how long the slide out of this note takes when it joins the next (glide.h)
+  int joinSel();                               // every selected note slides on to the next; how many joined
+  std::string glideMute() const;               // why this clip's glides would not sound ("" = they do)
+  void glideSay();
   // Link: the piano roll's time follows the arrangement's zoom and scroll (notes line up with the clips above)
   bool link = false;
   void syncFromArrange();   // the arrangement moved
@@ -396,7 +402,7 @@ class PianoRoll : public View {
   bool fInClipAfter = false;           // back to "in clip" once the slot clip is closed
   ArrangeScreen* fS;
   PrCanvas* fCanvas = nullptr;
-  std::string fClipName;
+  std::string fClipName, fGlideTold;
   void buildWindow();
   void placeWindow();
   void windowRoom();                    // the arrangement changed its size: the window stays inside it
@@ -516,7 +522,6 @@ class PrCanvas : public View {
   float foot = 0;                   // in the clip: how much of the notes' bottom the round bars float over; the lowest rows scroll clear of it
   float maxRow() const { return fR->inClip ? 200.f : 40.f; }
   SkRect noteRect(const pr::Note& n) const;
-  int noteAt(SkPoint p) const;      // topmost note under p, -1 = none
   // ---- the box around two or more selected notes (select_box.cpp)
   enum Hand { HLeft = 1, HRight = 2, HTop = 4, HBottom = 8 };
   SkRect boxRect() const;           // empty = no box
@@ -529,6 +534,17 @@ class PrCanvas : public View {
   void written(const char* label);
   void wake(double now) override;
   void oldSelection() { fFresh = false; }
+  int noteAt(SkPoint p) const { return noteIn(fR->notes, p); }  // topmost note under p, -1 = none
+  int noteIn(const std::vector<pr::Note>& ns, SkPoint p) const;
+  // ---- notes that glide (canvas_glide.cpp): one body at the real pitch, points to drag
+  float pitchY(double pitch) const;               // the middle of its row; between two rows for a pitch between them
+  double pitchAtY(float y) const;
+  struct Part { SkRect r; double v; bool flat; }; // where it rests on a pitch, and its slides in short pieces
+  std::vector<Part> partsOf(const pr::Note& n) const;
+  SkRect noteBox(const pr::Note& n) const;        // all of it, the glide too
+  SkPoint glideDot(const pr::Note& n, int k) const;
+  int glideDotAt(SkPoint p, int* note) const;     // the point of a shown glide under p, -1 = none
+  bool dotsShown(int note) const;
   int pressedKey = -1;
   bool needFit = false;             // fit on the next paint (the size is known only after layout)
   std::string emptyHint;  // the line an editor without notes shows now
@@ -578,6 +594,18 @@ class PrCanvas : public View {
   void meshNote(NoteMesh& m, const SkRect& r, SkColor fill, SkColor edge, SkColor lamp, const SkRect* lamps, int lampsN) const;
   void meshMuted(NoteMesh& m, const SkRect& r, SkColor col) const;
   void meshHatch(NoteMesh& m, const SkRect& r, SkColor col) const;
+  void meshGlide(NoteMesh& m, const pr::Note& n, SkColor fill, SkColor edge, SkColor lamp, const SkRect* lamps, int lampsN) const;
+  void drawGlideRows(SkCanvas* c, const Ctx& x);        // the rows a glide in hand lands on
+  void drawGlideDots(SkCanvas* c, const Ctx& x);
+  bool overNote(const pr::Note& n, SkPoint p) const;
+  int glidePitch(float y, bool free, double* v) const;  // the row (or, free, the exact pitch) a glide goes to
+  bool glideDown(const PointerEvent& e, SkPoint p, int hit);
+  void dotTo(SkPoint p, uint32_t mods);
+  void bendTo(SkPoint p, uint32_t mods);
+  bool joinAt(SkPoint p, double slide);                 // the note in hand is over the next one: they become one
+  void glideUp();
+  int fDot = -1, fInto = -1, fJoin = -1;
+  bool fDotTime = false, fDotGone = false, fDotNew = false, fBent = false, fWasPlaced = false;
   void drawGrid(SkCanvas* c, float y0, float y1, SkColor ink, bool lane);
   void drawRuler(SkCanvas* c, const Ctx& x);
   void drawOverview(SkCanvas* c, const Ctx& x);
@@ -634,7 +662,7 @@ class PrCanvas : public View {
   std::vector<int> fFoldP;
   std::array<int, 128> fFoldRow{};
   PianoRoll* fR;
-  enum class G { None, LaneH, DockH, Cc, Press, Slide, Move, ResizeR, ResizeL, Box, Paint, Erase, Vel, VelLane, Pan, Key, KeyZoom, Slice, Zoom, Listen, Mute, Over, OverL, OverR, BraceL, BraceR, Line, Ribbon, Stretch } fG = G::None;
+  enum class G { None, LaneH, DockH, Cc, Press, Slide, Move, ResizeR, ResizeL, Box, Paint, Erase, Vel, VelLane, Pan, Key, KeyZoom, Slice, Zoom, Listen, Mute, Over, OverL, OverR, BraceL, BraceR, Line, Ribbon, Stretch, Dot, Bend } fG = G::None;
   SkPoint fP0{0, 0};
   double fB0 = 0;
   int fPitch0 = 0, fIdx = -1, fLastPitch = -1;

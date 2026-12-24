@@ -19,7 +19,7 @@ inline constexpr SkColor kBarBg = 0xf01a1f30, kBarEdge = 0x24ffffff, kPillInk = 
                   kOnInk = 0xffffe39a, kOnBg = 0x33ffd35a, kOnEdge = 0x99ffd35a, kAmber = 0xffffd35a;
 
 enum class Ic { None, Select, Pencil, Brush, Velocity, Eraser, Scissors, Mute, Hand, Phones, Magnet, Lock, Chord, Bars, Quantize, Dots,
-                Link, Ghost, Mic, Note, Close, Window, Zoom, Speaker, Fold, Down, Loop, Keys, Mirror, Reverse, Legato, Longer, Shorter };
+                Link, Ghost, Mic, Note, Close, Window, Zoom, Speaker, Fold, Down, Loop, Keys, Mirror, Reverse, Legato, Longer, Shorter, Glide };
 
 SkPaint picStroke(SkColor c, float w = 1.4f);
 // a small line icon in a 14 x 14 box around (cx, cy)

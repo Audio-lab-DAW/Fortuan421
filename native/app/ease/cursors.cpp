@@ -137,7 +137,8 @@ Cursor PrCanvas::cursorAt(SkPoint p, uint32_t mods) const {
     case G::Key: return Cursor::Point;
     case G::KeyZoom: return Cursor::Grabbing;
     case G::Erase: return Cursor::No;
-    case G::Box: case G::Paint: case G::Slice: case G::Zoom: return Cursor::Cross;
+    case G::Dot: return fDotGone ? Cursor::No : Cursor::Move;
+    case G::Bend: case G::Box: case G::Paint: case G::Slice: case G::Zoom: return Cursor::Cross;
     default: break;
   }
   if (const char o = overAt(p)) return o == 'l' || o == 'r' ? Cursor::SizeH : o == 'c' ? Cursor::Grab : Cursor::Point;
@@ -147,8 +148,10 @@ Cursor PrCanvas::cursorAt(SkPoint p, uint32_t mods) const {
   if (const int h = handleAt(p)) return h & (HLeft | HRight) ? (h & (HTop | HBottom) ? Cursor::Move : Cursor::SizeH) : Cursor::SizeV;
   using T = PianoRoll::Tool;
   const int hit = noteAt(p);
+  if (int n; glideDotAt(p, &n) >= 0) return Cursor::Move;
   switch (fR->tool) {
     case T::Hand: return Cursor::Grab;
+    case T::Slide: return Cursor::Cross;
     case T::Velocity: return hit >= 0 ? Cursor::SizeV : Cursor::Arrow;
     case T::Erase: return Cursor::No;
     case T::Slice: case T::Zoom: return Cursor::Cross;

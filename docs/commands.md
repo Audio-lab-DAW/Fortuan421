@@ -536,5 +536,6 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: the notes fill the height | H (note editor) | `note.fitHeight` |
 | Note editor: zoom to the selected notes | Z (note editor) | `note.zoomSel` |
 | Note editor: zoom back | X (note editor) | `note.zoomBack` |
+| Slide tool | 9 (note editor) | `note.tool11` |
 
 445 commands.

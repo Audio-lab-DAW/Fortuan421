@@ -3,6 +3,7 @@
 #include "pianoroll/note_bars.h"
 #include "pianoroll/select_box.h"
 #include "pianoroll/piano_roll.h"
+#include "pianoroll/glide.h"
 
 #include <algorithm>
 #include <chrono>
@@ -33,7 +34,8 @@ const char* PianoRoll::toolTip(Tool t) {
     "Mute: click or drag over notes to mute or unmute them",
     "Hand: drag to move the view",
     "Zoom: click to zoom in (Alt = out), drag a box to zoom to it",
-    "Listen: drag over the notes to hear them"};
+    "Listen: drag over the notes to hear them",
+    "Slide: draw into a note for a scoop, out of it for a fall, or on to the next note (Shift = between the rows)"};
   return kToolTip[(int)t];
 }
 namespace {
@@ -51,7 +53,7 @@ int qwertyOffset(Key k) {
 }  // namespace
 
 const char* PianoRoll::toolName(Tool t) {
-  static const char* n[] = {"Select", "Draw", "Paint", "Velocity", "Erase", "Slice", "Mute", "Hand", "Zoom", "Listen"};
+  static const char* n[] = {"Select", "Draw", "Paint", "Velocity", "Erase", "Slice", "Mute", "Hand", "Zoom", "Listen", "Slide"};
   return n[(int)t];
 }
 
@@ -509,16 +511,8 @@ void PianoRoll::ghostMenu(SkPoint at) {
 }
 
 void PianoRoll::setSlide(const std::vector<int>& which, double semis) {
-  for (int i : which) {
-    pr::Note& n = notes[i];
-    fm::Value raw = n.raw.isObj() ? n.raw : fm::emptyObj();
-    fm::Value nex = raw.get("nex").isObj() ? raw.get("nex") : fm::emptyObj();
-    semis = std::round(semis * 4) / 4;
-    if (std::fabs(semis) < 0.01) nex = fm::objWithout(nex, fm::key("ps"));
-    else nex = fm::objWith(nex, fm::key("ps"), fm::makeArr({fm::makeArr({fm::Value::num(0), fm::Value::num(0)}), fm::makeArr({fm::Value::num(0.35), fm::Value::num(0)}),
-                                                             fm::makeArr({fm::Value::num(1), fm::Value::num(semis)})}));
-    n.raw = nex.obj() && nex.size() ? fm::objWith(raw, fm::key("nex"), nex) : fm::objWithout(raw, fm::key("nex"));
-  }
+  semis = std::round(semis * 4) / 4;
+  for (int i : which) pr::setGlide(notes[(size_t)i], semis == 0 ? pr::Glide{} : pr::Glide{{0, 0}, {0.35, 0}, {1, semis}});
 }
 
 void PianoRoll::clearExpr(const std::vector<int>& which) {
@@ -800,9 +794,9 @@ SkRect PrCanvas::noteRect(const pr::Note& n) const {
   return SkRect::MakeXYWH(x, yOf(n.p) + (rowH - h) / 2, w, h);
 }
 
-int PrCanvas::noteAt(SkPoint p) const {
-  for (int i = (int)fR->notes.size() - 1; i >= 0; --i)
-    if (noteRect(fR->notes[i]).makeOutset(0, 1).contains(p.x(), p.y())) return i;
+int PrCanvas::noteIn(const std::vector<pr::Note>& ns, SkPoint p) const {
+  for (int i = (int)ns.size() - 1; i >= 0; --i)
+    if (pr::hasGlide(ns[i]) ? overNote(ns[i], p) : noteRect(ns[i]).makeOutset(0, 1).contains(p.x(), p.y())) return i;
   return -1;
 }
 
@@ -817,7 +811,7 @@ void PrCanvas::fit() {
 void PrCanvas::fitRows() {
   int lo = 127, hi = 0;
   for (auto& n : fR->notes)
-    if (!fR->inClip || (n.s >= fR->clipOff - 1e-6 && n.s < fR->clipOff + fR->clipLen)) { lo = std::min(lo, n.p); hi = std::max(hi, n.p); }  // in the clip: those it shows
+    if (!fR->inClip || (n.s >= fR->clipOff - 1e-6 && n.s < fR->clipOff + fR->clipLen)) pr::glideSpan(n, lo, hi);  // in the clip: those it shows
   if (song::Song* S = fR->screen()->song())  // the notes drawn behind count too
     for (const song::Track& t : S->tracks)
       for (const song::Clip& gc : t.clips)
@@ -904,6 +898,7 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
   float cx0 = xOf(fR->clipOff), cx1 = xOf(fR->clipOff + fR->clipLen);
   if (cx0 > KEYW) c->drawRect(SkRect::MakeLTRB(KEYW, RUL, cx0, gb), fillP(withAlpha(0xff000000, 0.35f)));
   if (cx1 < W) c->drawRect(SkRect::MakeLTRB(std::max(KEYW, cx1), RUL, W, gb), fillP(withAlpha(0xff000000, 0.35f)));
+  drawGlideRows(c, x);
   drawGrid(c, RUL, gb, line, false);
   drawWaveBehind(c, gb);
   drawPickedWaves(c, x, gb);
@@ -927,6 +922,7 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
       c->drawRect(noteRect(g).makeInset(0.5f, 0.5f), p);
     }
   }
+  drawGlideDots(c, x);
   c->restore();
   if (pic) drawClipTop(c, x);
   else drawOverview(c, x);
@@ -965,10 +961,10 @@ void PrCanvas::drawGrid(SkCanvas* c, float y0, float y1, SkColor ink, bool lane)
   }
 }
 
-// slide and pressure (n.nex) and ratchet cuts, in the note's ink
+// pressure (n.nex) and ratchet cuts, in the note's ink; a slide is the note's own shape (canvas_glide.cpp)
 void PrCanvas::drawMarks(SkCanvas* c, const pr::Note& n, const SkRect& r, SkColor ink) {
   if (!n.raw.isObj()) return;
-  if (n.raw.isObj() && n.raw.get("nex").isObj()) {  // slide (a line from the note's middle) and pressure (bars at the bottom)
+  if (n.raw.get("nex").isObj()) {  // pressure: bars at the bottom
     fm::Value nx = n.raw.get("nex");
     auto at = [](const fm::Value& pts, double t, double def) {
       size_t k = pts.size();
@@ -979,23 +975,14 @@ void PrCanvas::drawMarks(SkCanvas* c, const pr::Note& n, const SkRect& r, SkColo
         if (t < P(i, 0)) return P(i - 1, 1) + (P(i, 1) - P(i - 1, 1)) * ((t - P(i - 1, 0)) / std::max(1e-6, P(i, 0) - P(i - 1, 0)));
       return P(k - 1, 1);
     };
-    fm::Value ps = nx.get("ps"), pp = nx.get("pp");
-    if (ps.size()) {
-      SkPath path;
-      for (int k = 0; k <= 24; ++k) {
-        double t = k / 24.0;
-        float px = r.left() + float(t) * r.width(), py = r.centerY() - float(at(ps, t, 0)) * rowH;
-        k ? path.lineTo(px, py) : path.moveTo(px, py);
-      }
-      SkPaint sp = lineP(ink, 1.5f);
-      sp.setAntiAlias(true);
-      c->drawPath(path, sp);
-    }
+    fm::Value pp = nx.get("pp");
     if (pp.size()) {
-      int bars = std::max(1, (int)(r.width() / 3));
+      const int bars = std::max(1, (int)(r.width() / 3));
+      const pr::Glide g = pr::glideOf(n);
       for (int k = 0; k < bars; ++k) {
-        float hh = float(at(pp, (k + 0.5) / bars, 1)) * (rowH - 3);
-        c->drawRect(SkRect::MakeXYWH(r.left() + k * 3, r.bottom() - hh, 2, hh), fillP(withAlpha(ink, 0.22f)));
+        const double t = (k + 0.5) / bars;
+        const float hh = float(at(pp, t, 1)) * (r.height() - 1), foot = g.empty() ? r.bottom() : pitchY(n.p + pr::glideAt(g, t)) + r.height() / 2;
+        c->drawRect(SkRect::MakeXYWH(r.left() + k * 3, foot - hh, 2, hh), fillP(withAlpha(ink, 0.22f)));
       }
     }
   }
@@ -1117,9 +1104,12 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
     using T = PianoRoll::Tool;
     const T tool = R->tool;
     const bool prim = e.mods & (kPrimary | kCtrl), shift = e.mods & kShift, alt = e.mods & kAlt;
+    fWasPlaced = fPlaced;
     fToggled = fWasSel = fPlaced = fCopy = fBoxSel = false;
     fIdx = hit;
+    fJoin = -1;
     if (e.button == 2) { fG = G::Pan; return true; }
+    if (glideDown(e, p, hit)) return true;
     if (fRight && tool != T::Erase) {  // a right-drag draws a box; a right-click (on release) deletes the note, or opens the menu
       fG = G::Box;
       fBox = SkRect::MakeEmpty();
@@ -1253,15 +1243,16 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
       case G::ResizeL: {
         const bool offGrid = (e.mods & (kAlt | kPrimary | kCtrl)) || R->snap <= 0;
         const double sn = offGrid ? 0 : R->snap, mn = sn > 0 ? sn : 1 / 32.0, d = sn > 0 ? std::round(db / sn) * sn : db;
+        if (fG == G::ResizeR && joinAt(p, 0)) break;  // its end on the next note: one note that slides there
         N = fBase;
+        S = fSel0;
         for (size_t i = 0; i < N.size(); ++i) {
           if (!fSel0[i]) continue;
           pr::Note& n = N[i];
-          if (fG == G::ResizeR) n.l = std::max(std::min(mn, n.l), n.l + d);
+          if (fG == G::ResizeR) pr::reframe(n, n.s, std::max(std::min(mn, n.l), n.l + d));
           else {
             const double dd = std::clamp(d, -n.s, std::max(-n.s, n.l - std::min(mn, n.l)));
-            n.s += dd;
-            n.l -= dd;
+            pr::reframe(n, n.s + dd, n.l - dd);
           }
         }
         R->lastLen = N[fIdx].l;
@@ -1330,13 +1321,15 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
         S = fSel0;
         const bool in = fBoxSel && R->opts.selectInside, tall = fBoxSel && R->opts.selectTall;  // the Select tool's options
         for (size_t i = 0; i < N.size(); ++i) {
-          const SkRect r = noteRect(N[i]);
+          const SkRect r = noteBox(N[i]);
           const bool row = tall || (r.bottom() > fBox.top() && r.top() < fBox.bottom());
           if (row && (in ? r.left() >= fBox.left() - 1 && r.right() <= fBox.right() + 1 : r.right() > fBox.left() && r.left() < fBox.right())) S[i] = 1;
         }
         invalidate();
         break;
       }
+      case G::Dot: dotTo(p, e.mods); break;
+      case G::Bend: bendTo(p, e.mods); break;
       default: break;
     }
     return true;
@@ -1379,7 +1372,8 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
         break;
       case G::ResizeR:
       case G::ResizeL:
-        if (fMoved) R->commit("Note length");
+        if (fMoved) R->commit(fJoin >= 0 ? "Join notes" : "Note length");
+        if (fJoin >= 0) { R->glideSay(); glideUp(); }
         break;
       case G::Paint: R->commit("Paint notes"); break;
       case G::Erase:
@@ -1418,6 +1412,7 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
       case G::Press:
         R->commit("Note pressure");
         break;
+      case G::Dot: case G::Bend: fG = g; glideUp(); break;
       case G::Vel: R->commit("Velocity"); break;
       case G::VelLane: if (fLaneAt >= 0) R->commit(R->laneLabel()); break;
       case G::Box:

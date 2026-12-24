@@ -30,7 +30,7 @@ Test: `fortuan_native_pianoroll_test --out DIR [--song FILE]` (ctest `pianoroll`
 - Quantize controls (always in the second row) and the Quantize panel (Shift+Q or Advanced): see "The Quantize panel" below. qo/ql
   remember the played timing; Q always starts from it, so a second Q changes nothing.
 - Keyboard piano ("Keys"): A W S E D F T G Y H U J K O L P, Z/X octave, scale lock and chords (key menu).
-- Slide and pressure (n.nex ps/pp) drawn on the notes; Shift-drag with the Velocity tool draws a slide, notes menu
+- Slide and pressure (n.nex ps/pp) drawn on the notes (slides: "Notes that glide" at the end); Shift-drag with the Velocity tool draws a slide, notes menu
   "Slide and pressure" sets / clears it. Ghosts button (the window's): other tracks' notes faintly behind (fit includes them).
 - Link button: the piano roll's time follows the arrangement (same ppb, a song beat at the same x), and zooming or
   scrolling the piano roll moves the arrangement too: notes line up with the clips above for comparing.
@@ -299,3 +299,25 @@ Ilja's picks of 23 Dec 2026 (S1 without the numbers under the box, H3 as "nudge 
   next press, key or edit (`endNudge`). The time is the steady clock, not the window's, which stands still while nothing is drawn.
 - Moved: the arrow on Quantize opened the whole Quantize window, now the short version with the window one click further.
 - Test: `tests/note_select_checks.h` (alone: `fortuan_native_pianoroll_test --only select`).
+## Notes that glide (stage 3 of the new note editor, 24 Dec 2026)
+Ilja's picks G2, G3 and G4 (23 Dec). Code: `pianoroll/glide.{h,cpp}` (the path, pure), `pianoroll/canvas_glide.cpp` (drawing and
+the hand), `note_light.h` (the light of selected notes, shared with plain notes). Checks: `tests/glide_checks.h`
+(`fortuan_native_pianoroll_test --only glides`), the sound: `native/tests/notefx_check.cpp`.
+- The path is `n.nex.ps = [[t, semitones, 1?], ...]`, t 0..1 along the note. Straight between two points; a third value 1 = eased
+  into that point (a soft S). 421Thalamus plays every point (`scene_load.h`, one bend value every 64 frames); older songs have no
+  third value and sound as before. A path drawn by hand drops the ready-made shape's name (`sk`, `sa`).
+- Drawn as part of the note: a disc as high as the note moved along its path (`meshGlide`), in the notes' one mesh, with their
+  colour, outline and light. Every rest says its own pitch. Folded, the rows a glide lands on stay (`foldCalc`). A click, the
+  box, Slice and the pointer find a note where it is drawn (`noteIn`, `noteBox`).
+- Points: double-click a note (Select, Draw or Slide tool); the new point is in the hand at once. Drag it to a row (the rows the
+  glide lands on light up), Shift = between the rows; sideways in steps of the grid that fit the note (Alt = free). Off the note
+  or the editor, a double-click or a right-click removes it. Points show on selected notes, with the Slide tool on all of them.
+- Join: drag a note's end onto a later note of another pitch. They become one note; the slide arrives where the second one
+  started. The point where the slide begins sets how long it takes. Notes menu, "Slide and pressure": Join the notes with slides.
+- Slide tool (key 9): from outside into a note = a scoop, from a note outwards = a fall, on to the next note = they join.
+  Right-click: eased or straight, and how long a join takes.
+- A note's end pulled longer or shorter leaves its points where they are in time; ready-made shapes and every other length command
+  stretch with the note. Slice, Chop, Glue, Flip and Reverse keep the glide right.
+- The Slide lane makes a drawn glide wider or narrower and keeps its shape.
+- What does not sound: a plug-in instrument, a track with a note device, a clip with its own pitch bend or modulation lane. The
+  editor says so once per opened clip (`glideMute`).

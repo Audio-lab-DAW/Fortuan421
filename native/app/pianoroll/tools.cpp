@@ -7,6 +7,7 @@
 
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
+#include "pianoroll/glide.h"
 #include "pianoroll/piano_roll.h"
 #include "rest/clip_menu.h"
 
@@ -216,6 +217,8 @@ void PianoRoll::notesMenu(SkPoint at) {  // the old app's entries in its order (
     for (auto [l, d] : std::vector<std::pair<const char*, double>>{{"Slide up a semitone", 1}, {"Slide up a whole tone", 2}, {"Slide down a semitone", -1}, {"Slide down a whole tone", -2}})
       k.push_back(act(l, [this, d = d] { setSlide(selected(), d); commit("Note slide"); }));
     k.push_back(act("Clear slide and pressure", [this] { clearExpr(selected()); commit("Clear slide and pressure"); }));
+    k.push_back(act("Join the notes with slides", [this] { if (!joinSel() && window()) window()->notify("Select notes of different pitches, one after the other.", 0); }, "", ns < 2));
+    k.push_back(head("Double-click a note to add a point to its slide"));
     k.push_back(head("Shift-drag a note with the Velocity tool to draw its slide"));
     items.push_back(group("Slide and pressure", k, !ns));
   }
@@ -345,6 +348,16 @@ void PianoRoll::toolMenu(Tool t, SkPoint at) {
       items.push_back({"-"});
       flip("At the notes' own velocity", o.listenVel);
       break;
+    case Tool::Slide:
+      items.push_back(head("Slide"));
+      pick(items, "Eases in and out", o.slideSoft, true);
+      pick(items, "Straight line", o.slideSoft, false);
+      items.push_back(head("Two notes that join: the slide takes"));
+      pick(items, "By the grid, at most half the first note", o.slideLen, 0.0);
+      for (auto [l, v] : std::vector<std::pair<const char*, double>>{{"1/32", 0.125}, {"1/16", 0.25}, {"1/8", 0.5}, {"1/4", 1}}) pick(items, l, o.slideLen, v);
+      items.push_back({"-"});
+      items.push_back(act("Join the selected notes with slides", [this] { joinSel(); }, "", selCount() < 2));
+      break;
     case Tool::Velocity:
       for (auto [l, v] : std::vector<std::pair<const char*, pr::Vel>>{{"Even out", pr::Vel::Even}, {"Fade in", pr::Vel::FadeIn}, {"Fade out", pr::Vel::FadeOut}})
         items.push_back(act(l, [this, v = v] { velocity(v); }));
@@ -380,17 +393,17 @@ void PrCanvas::fitNotes(bool onlySel) {
   for (size_t i = 0; i < N.size(); ++i) {
     if (some && !(i < fR->sel.size() && fR->sel[i])) continue;
     a = std::min(a, N[i].s); z = std::max(z, N[i].s + N[i].l);
-    lo = std::min(lo, N[i].p); hi = std::max(hi, N[i].p);
+    pr::glideSpan(N[i], lo, hi);
   }
   if (!some || z < a) { a = std::min(a, fR->clipOff); z = std::max(z, fR->clipOff + fR->clipLen); }
   ppb = std::clamp((bounds().width() - KEYW - 24) / std::max(0.25, z - a), 8.0, 1200.0);
   x0 = a - 12 / ppb;
   if (lo <= hi) {
     const float gh = gridBottom() - RUL;
-    const int n = folded() ? fFoldRow[lo] - fFoldRow[hi] : hi - lo;
+    const int n = folded() ? int((pitchY(lo) - pitchY(hi)) / rowH) : hi - lo;
     rowH = std::clamp(gh / float(std::max(8, n + 3)), 5.f, 40.f);
     y0 = 0;
-    y0 = std::clamp((yOf(hi) + yOf(lo) + rowH) / 2 - RUL - gh / 2, 0.f, maxY());
+    y0 = std::clamp((pitchY(hi) + pitchY(lo)) / 2 - RUL - gh / 2, 0.f, maxY());
   }
   invalidate();
   fR->pushToArrange();
@@ -405,9 +418,18 @@ std::vector<pr::Cut> PrCanvas::cutsOf(SkPoint a, SkPoint b, bool flip) const {
   std::vector<pr::Cut> out;
   for (int i = 0; i < (int)N.size(); ++i) {
     const pr::Note& n = N[i];
+    const bool bent = pr::hasGlide(n);
     const float top = yOf(n.p), bot = top + rowH, l = xOf(n.s), r = l + std::max(3.f, float(n.l * ppb));
     float xa, xb;  // the part of the line inside the note's row
-    if (click || std::fabs(dy) < 0.5f) {
+    if (bent) {  // where the line runs over its body
+      int in = 0;
+      float sum = 0;
+      const int steps = click ? 0 : std::max(1, (int)std::ceil(std::hypot(dx, dy)));
+      for (int k = 0; k <= steps; ++k)
+        if (const SkPoint q{a.x() + dx * k / std::max(1, steps), a.y() + dy * k / std::max(1, steps)}; overNote(n, q)) { sum += q.x(); ++in; }
+      if (!in) continue;
+      xa = xb = sum / in;
+    } else if (click || std::fabs(dy) < 0.5f) {
       if (a.y() < top || a.y() >= bot) continue;
       xa = click ? a.x() : std::min(a.x(), b.x());
       xb = click ? a.x() : std::max(a.x(), b.x());
@@ -520,7 +542,8 @@ void PrCanvas::drawToolMarks(SkCanvas* c, const Ctx&) {
   c->drawCircle(fP0, 1.6f, dot);
   c->drawCircle(fP1, 1.6f, dot);
   for (const pr::Cut& k : cutsOf(fP0, fP1, fFlip)) {  // where each note will be cut
-    const float x = std::round(xOf(k.at)), y = yOf(fR->notes[k.i].p);
+    const pr::Note& n = fR->notes[k.i];
+    const float x = std::round(xOf(k.at)), y = pitchY(n.p + pr::glideAt(pr::glideOf(n), (k.at - n.s) / std::max(1e-9, n.l))) - rowH / 2;
     c->drawRect(SkRect::MakeXYWH(x, y + 1, 1, rowH - 2), fillP(0xf2ffffff));
     c->drawRect(SkRect::MakeXYWH(x + 1, y + 1, 1, rowH - 2), fillP(0x80000000));
   }

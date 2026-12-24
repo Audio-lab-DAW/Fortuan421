@@ -12,6 +12,7 @@
 #include "arrange/draw_util.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
+#include "pianoroll/glide.h"
 #include "pianoroll/piano_roll.h"
 #include "pianoroll/pic_look.h"
 #include "yoga/Yoga.h"
@@ -51,6 +52,10 @@ void picIcon(SkCanvas* c, Ic ic, float cx, float cy, SkColor ink) {
       c->drawLine(P(12.5f, 1.5f), P(6.5f, 7.5f), s);
       p.moveTo(P(6.5f, 7.5f)); p.cubicTo(P(3.5f, 7.5f), P(4.5f, 11), P(1.5f, 12.5f)); p.cubicTo(P(5, 13), P(8.5f, 12), P(6.5f, 7.5f));
       c->drawPath(p, s);
+      break;
+    case Ic::Glide:  // a note that slides up to another row
+      p.moveTo(P(1, 11)); p.lineTo(P(4.5f, 11)); p.cubicTo(P(8, 11), P(6, 3), P(9.5f, 3)); p.lineTo(P(13, 3));
+      { SkPaint q = picStroke(ink, 2.4f); c->drawPath(p, q); }
       break;
     case Ic::Velocity:  // a lollipop: the velocity stem with its dot
       c->drawLine(P(2, 13), P(12, 13), s);
@@ -287,7 +292,10 @@ void PrCanvas::foldCalc() {
   bool has[128] = {};
   if (!fR->packed())  // the rows of the key, plus every row that holds a note
     for (int p = 0; p < 128; ++p) has[p] = pr::inScale(p, fR->root, pr::scales()[fR->scale].mask);
-  for (const pr::Note& n : fR->notes) has[std::clamp(n.p, 0, 127)] = true;
+  for (const pr::Note& n : fR->notes) {
+    has[std::clamp(n.p, 0, 127)] = true;
+    if (pr::hasGlide(n)) for (const pr::GlidePt& g : pr::glideOf(n)) has[std::clamp(n.p + (int)std::lround(g.v), 0, 127)] = true;  // the rows it slides to
+  }
   if (const song::Song* S = fR->screen()->song(); S && !(fR->inClip ? fR->behind : fR->ghostTracks).empty())  // the rows of the notes behind them too
     for (const song::Track& t : S->tracks)
       for (const song::Clip& k : t.clips)

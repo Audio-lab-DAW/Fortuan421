@@ -169,7 +169,7 @@ SkRect PrCanvas::boxRect() const {
   int n = 0;
   for (size_t i = 0; i < std::min(fR->sel.size(), fR->notes.size()); ++i) {
     if (!fR->sel[i]) continue;
-    const SkRect q = noteRect(fR->notes[i]);
+    const SkRect q = noteBox(fR->notes[i]);
     if (n++) r.join(q); else r = q;
   }
   if (n < 2) return SkRect::MakeEmpty();

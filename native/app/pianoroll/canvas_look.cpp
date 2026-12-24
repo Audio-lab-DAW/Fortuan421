@@ -11,6 +11,8 @@
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
 #include "include/core/SkVertices.h"
+#include "pianoroll/glide.h"
+#include "pianoroll/note_light.h"
 #include "pianoroll/pic_look.h"
 #include "pianoroll/piano_roll.h"
 
@@ -56,19 +58,9 @@ void NoteMesh::draw(SkCanvas* c) {
 }
 
 namespace {
-constexpr float kReach = 150;    // how far a selected note's light goes
-constexpr float kLight = 0.6f;   // how strong it is on a note right beside it
-
-float fall(float d, float reach) { const float t = 1 - d / reach; return t <= 0 ? 0 : t * std::sqrt(t); }
 float apart(const SkRect& a, const SkRect& b) {
   const float dx = std::max({b.left() - a.right(), a.left() - b.right(), 0.f}), dy = std::max({b.top() - a.bottom(), a.top() - b.bottom(), 0.f});
   return std::hypot(dx, dy);
-}
-SkColor over(SkColor under, SkColor light, float w) {  // light with strength w over a see-through colour
-  if (w <= 0.004f) return under;
-  const float a = SkColorGetA(under) / 255.f, o = w + a * (1 - w), u = a * (1 - w) / o;
-  auto one = [&](unsigned x, unsigned y) { return (U8CPU)std::lround(y * (1 - u) + x * u); };
-  return SkColorSetARGB((U8CPU)std::lround(o * 255), one(SkColorGetR(under), SkColorGetR(light)), one(SkColorGetG(under), SkColorGetG(light)), one(SkColorGetB(under), SkColorGetB(light)));
 }
 void say(SkCanvas* c, const Ctx& x, const std::string& s, float px, float py, float size, int weight, SkColor col) {
   utf8::draw(c, s, px, py, x.text.inter(weight, size), fillP(col));
@@ -133,20 +125,11 @@ void PrCanvas::meshNote(NoteMesh& m, const SkRect& r0, SkColor fill, SkColor edg
     return;
   }
   // lit: the side that faces a selected note catches its light, the edge more than the body
-  auto at = [&](float px, float py, float nx, float ny, float reach) {
-    float best = 0;
-    for (int i = 0; i < lampsN; ++i) {
-      const SkRect& L = lamps[i];
-      const float dx = std::clamp(px, L.left(), L.right()) - px, dy = std::clamp(py, L.top(), L.bottom()) - py, d = std::hypot(dx, dy);
-      const float f = d < 0.5f ? 1 : std::max(0.f, (dx * nx + dy * ny) / d);
-      best = std::max(best, fall(d, reach) * (nx == 0 && ny == 0 ? 1 : 0.3f + 0.7f * f));
-    }
-    return best * kLight;
-  };
+  auto at = [&](float px, float py, float nx, float ny, float reach) { return lightAt(lamps, lampsN, px, py, nx, ny, reach); };
   const int n = std::clamp((int)std::ceil((q - l) / 9), 1, 96);
   const float cy = (t + b) / 2, st = (q - l) / n;
-  auto body = [&](float px) { return over(fill, lamp, at(px, cy, 0, 0, kReach * 0.75f) * 0.75f); };
-  auto rim = [&](float px, float py, float nx, float ny) { return over(edge, lamp, std::min(1.f, at(px, py, nx, ny, kReach) * 1.6f)); };
+  auto body = [&](float px) { return lit(fill, lamp, at(px, cy, 0, 0, kReach * 0.75f) * 0.75f); };
+  auto rim = [&](float px, float py, float nx, float ny) { return lit(edge, lamp, std::min(1.f, at(px, py, nx, ny, kReach) * 1.6f)); };
   SkColor f0 = body(l), t0 = rim(l, t, 0, -1), b0 = rim(l, b, 0, 1);
   for (int i = 0; i < n; ++i) {
     const float x0 = l + i * st, x1 = i + 1 == n ? q : l + (i + 1) * st;
@@ -212,44 +195,76 @@ void PrCanvas::drawNotes(SkCanvas* c, const Ctx& x, float gb, bool bright) {
         }
       }
   }
-  struct Seen { int i; SkRect r; bool sel; };
+  struct Seen { int i; SkRect r; bool sel, bent; };
   static thread_local std::vector<Seen> seen;
   seen.clear();
   Lamps lamps;
   lamps.cols.resize((size_t)(W / kReach) + 6);
   notesDrawn = namesDrawn = 0;
   for (size_t i = 0; i < N.size(); ++i) {
-    const SkRect r = noteRect(N[i]);
-    const bool s = i < fR->sel.size() && fR->sel[i];
-    if (s && !N[i].m && r.right() > -kReach && r.left() < W + kReach && r.bottom() > RUL - kReach && r.top() < gb + kReach) lamps.add(r);
+    const bool s = i < fR->sel.size() && fR->sel[i], bent = pr::hasGlide(N[i]);
+    const SkRect r = bent ? noteBox(N[i]) : noteRect(N[i]);
+    if (s && !N[i].m && bent) { for (const Part& q : partsOf(N[i])) if (q.r.right() > -kReach && q.r.left() < W + kReach) lamps.add(q.r); }
+    else if (s && !N[i].m && r.right() > -kReach && r.left() < W + kReach && r.bottom() > RUL - kReach && r.top() < gb + kReach) lamps.add(r);
     if (r.right() < KEYW || r.left() > W || r.bottom() < RUL || r.top() > gb) continue;
     ++notesDrawn;
-    seen.push_back({(int)i, r, s});
+    seen.push_back({(int)i, r, s, bent});
   }
   std::stable_partition(seen.begin(), seen.end(), [](const Seen& a) { return !a.sel; });  // the selected ones on top
   for (const Seen& a : seen) {
     const pr::Note& n = N[(size_t)a.i];
-    if (n.m && !a.sel) { meshMuted(m, a.r, K.mute); continue; }
+    if (n.m && !a.sel) {
+      if (a.bent) meshGlide(m, n, 0, K.mute, 0, nullptr, 0);
+      else meshMuted(m, a.r, K.mute);
+      continue;
+    }
     SkColor body = K.body, edge = K.edge;
     float f = 0.12f + 0.42f * (float)n.v;
     if (fR->noteView == 1) f = 0.03f + 0.9f * (float)n.v * (float)n.v;
     if (fR->noteView == 3) { body = velHeat(n.v); edge = mix(K.lamp, body, 0.35f); f = 0.75f; }
-    if (a.sel) meshNote(m, a.r, withAlpha(K.lamp, n.m ? 0.45f : 1), withAlpha(K.lamp, n.m ? 0.6f : 1), 0, nullptr, 0);
-    else {
+    if (a.sel) {
+      const SkColor f1 = withAlpha(K.lamp, n.m ? 0.45f : 1), e1 = withAlpha(K.lamp, n.m ? 0.6f : 1);
+      if (a.bent) meshGlide(m, n, f1, e1, 0, nullptr, 0);
+      else meshNote(m, a.r, f1, e1, 0, nullptr, 0);
+    } else {
       SkRect L[6];
       const int k = lamps.any ? lamps.nearest(a.r, L) : 0;
-      meshNote(m, a.r, withAlpha(body, f), edge, K.lamp, L, k);
+      if (a.bent) meshGlide(m, n, withAlpha(body, f), edge, K.lamp, L, k);
+      else meshNote(m, a.r, withAlpha(body, f), edge, K.lamp, L, k);
     }
-    if (pr::chanceOf(n) < 1) meshHatch(m, a.r, withAlpha(a.sel ? K.onLamp : SK_ColorBLACK, a.sel ? 0.12f : 0.34f));
+    if (pr::chanceOf(n) < 1) {
+      const SkColor h = withAlpha(a.sel ? K.onLamp : SK_ColorBLACK, a.sel ? 0.12f : 0.34f);
+      if (!a.bent) meshHatch(m, a.r, h);
+      else for (const Part& q : partsOf(n)) if (q.flat) meshHatch(m, q.r, h);
+    }
   }
   m.draw(c);
   // what is written on them
-  for (const Seen& a : seen) {
+  for (Seen& a : seen) {
     const pr::Note& n = N[(size_t)a.i];
     const SkColor ink = a.sel ? K.onLamp : n.m ? K.mute : K.text;
+    if (a.bent) {  // written where the note rests on its own row, else on its longest rest; its other rests say their own pitch
+      drawMarks(c, n, noteRect(n), ink);
+      SkRect most = SkRect::MakeEmpty();
+      const float start = noteRect(n).left(), dot = dotsShown(a.i) ? 5 : 0;  // clear of the point at its left
+      bool own = false;
+      const std::vector<Part> ps = partsOf(n);
+      for (const Part& q : ps)
+        if (q.flat && (std::fabs(q.v) < 0.01) >= own && (q.r.width() > most.width() || (std::fabs(q.v) < 0.01) > own)) { most = q.r; own = std::fabs(q.v) < 0.01; }
+      for (const Part& q : ps) {
+        const float f2 = std::min(10.f, q.r.height() - 3), l2 = std::max(q.r.left() + (q.r.left() > start ? dot : 0), KEYW);
+        const int to2 = n.p + (int)std::lround(q.v);
+        if (!q.flat || (own && std::fabs(q.v) < 0.01) || std::fabs(q.v - std::round(q.v)) > 0.01 || to2 < 0 || to2 > 127 || f2 < 7) continue;
+        const std::string nm = pr::noteName(to2);
+        if (const float w2 = widthOf(x, nm, f2, 600); l2 + 4 + w2 <= std::min(q.r.right(), W) - 3) say(c, x, nm, l2 + 4, q.r.centerY() + f2 * 0.36f, f2, 600, ink);
+      }
+      if (!own) continue;
+      if (most.left() > start) most.fLeft += dot;
+      a.r = most;
+    }
     drawWaveIn(c, a.r, a.sel ? 0x6b000000 : withAlpha(K.edge, 0.5f));
     if (fR->noteView == 2) drawLevelLine(c, a.r, n.v);
-    drawMarks(c, n, a.r, ink);
+    if (!a.bent) drawMarks(c, n, a.r, ink);
     const bool outside = mask != 0xFFF && !pr::inScale(n.p, fR->root, mask);
     const float l = std::max(a.r.left(), KEYW), w = std::min(a.r.right(), W) - l, fs = std::min(10.f, a.r.height() - 3), base = a.r.centerY() + fs * 0.36f;
     const float d = std::min(2.5f, a.r.height() / 4);

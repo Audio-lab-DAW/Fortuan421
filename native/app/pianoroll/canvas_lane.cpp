@@ -9,6 +9,7 @@
 #include "include/core/SkPath.h"
 #include "pianoroll/feel.h"
 #include "pianoroll/pic_look.h"
+#include "pianoroll/glide.h"
 #include "pianoroll/piano_roll.h"
 
 namespace fn::ui {
@@ -42,7 +43,7 @@ double PianoRoll::laneVal(const pr::Note& n) const {
   if (laneKey == "ps") {
     double a = 0;
     const std::string id = pr::slideShapeOf(n, &a);
-    return std::clamp(0.5 + (id.empty() ? lastOf(n, "ps", 0) : upward(id) ? a : -a) / (2 * kSlide), 0.0, 1.0);
+    return std::clamp(0.5 + (id.empty() ? pr::glidePeak(pr::glideOf(n)) : upward(id) ? a : -a) / (2 * kSlide), 0.0, 1.0);
   }
   return n.v;
 }
@@ -58,6 +59,12 @@ void PianoRoll::setLaneVal(pr::Note& n, double v, bool fine) const {
   } else if (laneKey == "ps") {  // whole semitones; the shape stays, turned over when the slide changes sides
     const double st = fine ? 0.25 : 1, a = std::round((v - 0.5) * 2 * kSlide / st) * st;
     std::string id = pr::slideShapeOf(n, nullptr);
+    if (pr::Glide g = pr::glideOf(n); id.empty() && a != 0 && pr::glidePeak(g) != 0) {  // drawn by hand: its shape stays, further or less far
+      const double k = a / pr::glidePeak(g);
+      for (pr::GlidePt& q : g) q.v *= k;
+      pr::setGlide(n, g);
+      return;
+    }
     if (id.empty()) id = "up";
     if (upward(id) != (a > 0)) {
       for (auto [u, d] : {std::pair{"up", "down"}, {"lift", "fall"}, {"drop", "scoop"}})
@@ -363,7 +370,11 @@ void PrCanvas::laneTo(SkPoint p, bool fine) {
   auto put = [&](float px, double val) {
     const std::vector<int> h = velHits(px);
     const bool some = std::any_of(h.begin(), h.end(), [&](int i) { return R->sel[(size_t)i] != 0; });
-    for (int i : h) if (!some || R->sel[(size_t)i]) { R->setLaneVal(R->notes[(size_t)i], val, fine); fLaneAt = i; }
+    for (int i : h) if (!some || R->sel[(size_t)i]) {
+      if (R->laneKey == "ps" && fBase.size() == R->notes.size()) R->notes[(size_t)i].raw = fBase[(size_t)i].raw;  // the glide as it was, also after a move through 0
+      R->setLaneVal(R->notes[(size_t)i], val, fine);
+      fLaneAt = i;
+    }
   };
   const float a = std::min(fLaneX, p.x()), z = std::max(fLaneX, p.x());
   if (z - a > 5)
