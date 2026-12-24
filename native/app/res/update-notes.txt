@@ -2,6 +2,8 @@ v1.843 The note window can stand anywhere now: over the devices, over the Map, p
 v1.843 The note window is smoked glass: you see the arrangement through it, also behind the notes.
 v1.843 A clip opens in the note window. If you last used the editor in the clip, it opens there, always folded to the rows you need. Fold stands over the keys, at the top left.
 v1.843 In a clip, one outline goes round the clip and its tools.
+v1.843 The note editor is easier on the eyes: notes are filled in the clip's colour with a fine edge, every second bar is a touch lighter, and key names are quiet.
+v1.843 Settings, Look, Note contrast: Soft, Medium or Strong.
 v1.843 Notes can glide: double-click a note to add a point and drag it to another row. The slide is drawn as part of the note, at its real pitch.
 v1.843 Drag a note's end onto the next note and the two become one with a slide; the point on the joint sets how long it takes.
 v1.843 New Slide tool in the note editor (key 9): draw into a note for a scoop, out of it for a fall.
