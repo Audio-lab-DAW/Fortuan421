@@ -451,7 +451,7 @@ int main(int argc, char** argv) {
     turn(71, -1, 3);
     advance(.5);
     turn(74, 1, 3);
-    check(lit(num) == numPads, "thirds: a 3");
+    check(lit(num) == C({18, 19, 20, 28, 34, 35, 36, 44, 50, 51, 52}), "thirds: a 3");
     turn(74, -1, 3);
     advance(.5);
     // chords
