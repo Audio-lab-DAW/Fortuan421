@@ -110,11 +110,15 @@ static std::string shownLabel(std::string l) {
   for (auto& [from, to] : kWords) if (l == from) return to;
   return l;
 }
+// A count of things (voices, steps, octaves): it clicks from one to the next and shows notches, blocks or its number in
+// the cap. The unit "n" alone does not say so: note numbers, velocities and semitones have it too, and stay smooth dials.
 static bool isCount(const ParamDef& p) {
   static const std::set<std::string> kCounts = {"Voices", "Hands", "Burst", "Grains", "Balls", "Steps", "Octave", "Lowest", "Highest", "Uni",
-                                                "Emissions", "Fission", "Seed", "Folds", "Loop", "Modes", "Ripples", "Hot spots", "Orbits"};
+                                                "Emissions", "Fission", "Seed", "Folds", "Loop", "Modes", "Ripples", "Hot spots", "Orbits",
+                                                "Octaves", "Pattern length", "Count", "Hits", "Rotate", "Echo repeats", "Bands", "Bounces", "Harmonics",
+                                                "Unison", "A unison", "B unison", "A octave", "B octave", "Sub octave"};
   auto whole = [](double x) { return x == std::floor(x); };
-  return p.unit.empty() && whole(p.lo) && whole(p.hi) && whole(p.def) && kCounts.count(p.label);
+  return (p.unit.empty() || p.unit == "n") && whole(p.lo) && whole(p.hi) && whole(p.def) && kCounts.count(p.label);
 }
 
 const ParamDef* DeviceDef::param(const std::string& k) const {
