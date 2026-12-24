@@ -431,10 +431,12 @@ bool HdrWindow::key(const KeyEvent& e) {
 void HdrWindow::paint(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   const SkRect b = bounds();
-  c->drawRRect(SkRRect::MakeRectXY(b, winCorner(10), winCorner(10)), fillP(winBody(pageC(0xff17191d))));
+  const SkColor blue = th.flat ? th.accent : kPageBlue;
+  const float wc = winCorner(10);
+  c->drawRRect(SkRRect::MakeRectXY(b, wc, wc), fillP(winBody(pageC(0xff17191d))));
   SkPaint rim = lineP(winEdge(pageC(0xff3a3e46)));
   rim.setAntiAlias(true);
-  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), winCorner(10), winCorner(10)), rim);
+  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), wc, wc), rim);
   const song::Song* S = fS->song();
   const int ti = fS->selTrack;
   const bool have = S && ti >= 0 && ti < (int)S->tracks.size();
@@ -463,10 +465,13 @@ void HdrWindow::paint(SkCanvas* c, const Ctx& x) {
     if (!have) s.name = "Track";
     const bool layer = alpha < 1;
     if (layer) c->saveLayerAlphaf(nullptr, alpha);
-    if (k == HpStrip) c->drawRRect(SkRRect::MakeRectXY(r, markCorner(2), markCorner(2)), fillP(s.color));
+    s.right = L.side == 'R';
+    const bool thinBar = x.th.flat && (L.side == 'L' || L.side == 'R');  // the flat look's bar and number (drawHdrPart) stand on grey
+    if (k == HpStrip) c->drawRRect(SkRRect::MakeRectXY(r, markCorner(2), markCorner(2)), fillP(thinBar ? x.th.strip : s.color));
+    else if (hdrBare(x.th, k, s.on)) c->drawRRect(SkRRect::MakeRectXY(r, ctlCorner(4), ctlCorner(4)), fillP(x.th.strip));  // a sign without a box still shows here what can be taken hold of
     if (k == HpStrip && r.width() > 10 && r.height() > 20 && have) drawHdrPart(c, x, k, r, s, L.pan, false);
     if (k != HpStrip) {
-      if (k == HpTitle || (k == HpPan && L.pan)) c->drawRRect(SkRRect::MakeRectXY(r, ctlCorner(4), ctlCorner(4)), fillP(pageC(0xff1f2229)));
+      if (k == HpTitle || (k == HpPan && L.pan)) c->drawRRect(SkRRect::MakeRectXY(r, ctlCorner(4), ctlCorner(4)), fillP(th.flat ? th.strip : pageC(0xff1f2229)));
       drawHdrPart(c, x, k, r, s, L.pan, false);
     }
     if (k == HpLevel) {  // two still bars
@@ -484,7 +489,7 @@ void HdrWindow::paint(SkCanvas* c, const Ctx& x) {
     for (int k = 0; k < HpCount; ++k) {
       const SkRect q = cornerRect(k);
       if (q.isEmpty()) continue;
-      SkPaint cp = lineP(accentInk(kPageBlue), 2);
+      SkPaint cp = lineP(blue, 2);
       cp.setAntiAlias(true);
       const SkRect r = partRect(k);
       c->drawLine(r.right() - 6, r.bottom() - 1, r.right() - 0.5f, r.bottom() - 1, cp);
@@ -494,7 +499,7 @@ void HdrWindow::paint(SkCanvas* c, const Ctx& x) {
   // the tray
   const bool toTray = dragging && !fFromTray && !bx.makeOutset(6, 6).contains(fP.x(), fP.y());
   textAt(c, x, "Not shown: drag onto the track, or click", kPad, tr.top() - 6, 11, th.lab);
-  c->drawRRect(SkRRect::MakeRectXY(tr, cardCorner(8), cardCorner(8)), fillP(toTray ? SkColor(0x24e5484d) : wellBody(0x48000000)));
+  c->drawRRect(SkRRect::MakeRectXY(tr, cardCorner(8), cardCorner(8)), fillP(toTray ? SkColor(0x24e5484d) : th.flat ? th.display : SkColor(0x48000000)));
   const auto T = tray();
   if (T.empty()) textAt(c, x, "Every control is on the track.", tr.left() + 10, tr.top() + 20, 11, th.lab);
   c->save();
@@ -528,9 +533,9 @@ void HdrWindow::paint(SkCanvas* c, const Ctx& x) {
       continue;
     }
     if (tab) {
-      c->drawRect(q.r, fillP(q.on ? wellBody(pageC(0xff0e0f13)) : faceBody(pageC(0xff1d1f24))));
-      if (q.on) c->drawRect(SkRect::MakeXYWH(q.r.left(), q.r.top(), q.r.width(), 2), fillP(accentInk(kPageBlue)));
-    } else flatFace(c, th, q.r, {.on = q.on, .onColor = accentBody(0xff3b6fd8), .radius = 5});
+      c->drawRect(q.r, fillP(q.on ? pageC(0xff0e0f13) : pageC(0xff1d1f24)));
+      if (q.on) c->drawRect(SkRect::MakeXYWH(q.r.left(), q.r.top(), q.r.width(), 2), fillP(blue));
+    } else flatFace(c, th, q.r, {.on = q.on, .onColor = 0xff3b6fd8, .radius = 5});
     const bool menu = q.a == PanStyle || q.a == VolSize;
     const float size = 11;
     textAt(c, x, q.label, menu ? q.r.left() + 9 : q.r.centerX() - textW(x, q.label, size) / 2, q.r.centerY() + 4, size, q.on ? pageC(0xffffffff) : pageC(0xffd0d4dc), false, q.on);
@@ -560,19 +565,19 @@ void HdrWindow::paint(SkCanvas* c, const Ctx& x) {
         const SkRect in = bx.makeInset(1, 1);
         const SkRect r = n.side == 'L' ? SkRect::MakeXYWH(in.left(), in.top(), 18, in.height()) : n.side == 'R' ? SkRect::MakeXYWH(in.right() - 18, in.top(), 18, in.height())
                        : n.side == 'T' ? SkRect::MakeXYWH(in.left(), in.top(), in.width(), 6) : SkRect::MakeXYWH(in.left(), in.bottom() - 6, in.width(), 6);
-        c->drawRect(r, fillP(withAlpha(accentInk(kPageBlue), 0.5f)));
+        c->drawRect(r, fillP(withAlpha(blue, 0.5f)));
       } else {
         auto q = cellAt(fP);
         q = {std::clamp(q.x, 0, HdrLayout::kCols - L.w(fPart)), std::clamp(q.y, 0, HdrLayout::kRows - L.h(fPart))};
         const SkRect r = g.cell(q.x, q.y, L.w(fPart), L.h(fPart));
-        c->drawRRect(SkRRect::MakeRectXY(r, ctlCorner(4), ctlCorner(4)), fillP(withAlpha(fOk ? accentInk(kPageBlue) : kRed, 0.28f)));
-        frameOf(r, fOk ? accentInk(kPageBlue) : kRed, 1.5f);
+        c->drawRRect(SkRRect::MakeRectXY(r, ctlCorner(4), ctlCorner(4)), fillP(withAlpha(fOk ? blue : kRed, 0.28f)));
+        frameOf(r, fOk ? blue : kRed, 1.5f);
       }
     }
     const SkRect at = fPart == HpStrip ? SkRect::MakeXYWH(fP.x() - 3, fP.y() - 14, 6, 28)
                                        : SkRect::MakeXYWH(fP.x() - fGrab.x(), fP.y() - fGrab.y(), L.w(fPart) * (g.cw + g.gx) - g.gx, L.h(fPart) * (g.rh + g.gy) - g.gy);
     part(fPart, at, 0.85f);
-    frameOf(at, fOk ? accentInk(kPageBlue) : kRed, 1.5f);
+    frameOf(at, fOk ? blue : kRed, 1.5f);
   }
 }
 

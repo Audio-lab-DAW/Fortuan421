@@ -123,6 +123,7 @@ struct BarControl {
   bool keep = false;    // Fortuan always shows it
   bool rename = true;   // its text is a name (not a state such as "Read")
   bool named = false;   // it shows a name of the user's
+  bool off = false;     // not on the bar until the user puts it there (ui.hide.<id> = 0)
 };
 
 // an editor inside an audio clip that comes from outside the arrangement: its track grows, it draws on the clip and gets the
@@ -211,6 +212,7 @@ class ArrangeScreen : public View, public ClipsHost {
   Analysers analysers{loud};
   Visualizer viz{analysers};  // the master's pictures (Settings > Layout, right-click the Map)
   WebButton* spectrumButton() const { return fSpecBtn; }
+  bool controlHidden(const BarControl& k) const;
   void toggleSpectrum();
   TempoOrbit* orbit() const { return fOrbit; }  // Settings > Look > Tempo orbit
   // ---- task WLP (stream 1): the web app's frame. The transport bar and the Map go under the devices dock: AppCore
@@ -1149,6 +1151,7 @@ class ArrangeScreen : public View, public ClipsHost {
  private:
   void refreshButtons();
   NumberField* fTempo = nullptr;
+  double fTempoGrab = -1;  // the beat the playhead was at when the tempo number was grabbed, -1 = it is not held
   MixerPanel* fMixer = nullptr;
   Button* fMixerBtn = nullptr;
   View* fTabStrip = nullptr;
@@ -1209,6 +1212,11 @@ class ArrangeScreen : public View, public ClipsHost {
   void placeDockGrip();                            // after a layout, a scroll or a zoom
   void partsPointer(SkPoint p, bool inside, bool down);  // every move of the pointer: the second row and the dock's grip come and go
   void stepShelf(double t);
+  void slideDock(bool on);                         // the grip's click: the dock comes or goes in one movement
+  void dragDock(int phase, float dx);
+  void stepDockSlide(double t);
+  struct { bool on = false, open = false; double from = 0, to = 0, t0 = -1; } fDockSlide;
+  double fDockDrag = 0;                            // where the view stood when the drag on the grip began
   std::unique_ptr<View> fShelfOwn, fHandleOwn;      // until the window's root takes them (placeBarParts)
   BarShelf* fShelf = nullptr;
   ShelfGrip* fShelfGrip = nullptr;
@@ -1314,6 +1322,7 @@ class ArrTimeline : public View {
   static SkRect clipBody(const SkRect& r) { return SkRect::MakeLTRB(r.left(), r.top() + 16, r.right(), r.bottom() - 3); }  // under the name
   static float clipFill(const Theme& th, bool dim, bool seld);  // the share of its colour in a clip's body
   static SkColor clipFace(SkCanvas* c, const Theme& th, const SkRect& r, const song::Track& t, const song::Clip& k, bool seld);  // body and name strip; the name's ink
+  static void clipEdge(SkCanvas* c, const Theme& th, const SkRect& r, SkColor base, bool seld);  // the thin line around it, in a look that fills its clips
   static SkColor clipInk(SkColor color, const Theme& th, bool mute);  // the notes and waves in a clip
   static SkColor waveBright(SkColor ink, const Theme& th);            // where a wave's ink goes at a hit: white, or black in a look with dark ink
   static SkColor rowColor(const Theme& th, bool selected);            // a track's row behind its clips
@@ -1482,7 +1491,12 @@ void drawTrackIcon(SkCanvas* c, const song::Track& t, SkRect box, SkColor col, f
 class ArrHeaders : public View {
  public:
   explicit ArrHeaders(ArrangeScreen* s) : fS(s) { clips = true; scrolls = 2; outset = 0; lightRoom = true; }
-  static constexpr float kCardR = 6, kCardGap = 1;
+  // A track's card: its corner, and half the room between two of them. In the flat look the rows stand edge to edge with a thin
+  // dark line between them, one panel. The Master row stands alone and keeps a panel's corner.
+  static float cardR() { return flatLook() ? 0 : 6; }
+  static float cardGap() { return flatLook() ? 0 : 1; }
+  static float masterR() { return cardCorner(6); }
+  static SkColor rowGround(const Theme& th, SkColor trackCol, bool group);  // a header's ground; trackCol as the theme shows it
   SkRect card(int track) const;  // a track with its lanes, as it is drawn now
   bool hitSelf(SkPoint p) const override;  // beside the cards: the arrangement
   void covers(std::vector<SkRRect>& out) const override;

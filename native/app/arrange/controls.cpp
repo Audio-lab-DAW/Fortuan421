@@ -94,7 +94,9 @@ std::string ArrangeScreen::orderKey(const View* v) const {
     if (v == b->gapR) return kGap2;
   }
   for (auto& k : fBarControls) {
-    if (k.group == v) return "+" + k.id;
+    // Capture floats between the two groups since 24 Dec 2026. Under its own name in the order an order saved before that does not
+    // know it, so it takes its new place there too; put anywhere else after that, it stays there.
+    if (k.group == v) return "+" + k.id + (k.id == "transport.capture" ? ".free" : "");
     if (k.view == v) return k.id;
   }
   return "";
@@ -266,7 +268,8 @@ void ArrangeScreen::controlsPage() {
       auto one = [&](const BarControl& k, const View* row) {
         frame::ControlRow r = put(k.id, row, k.name);
         r.shown = pref("ui.name." + k.id);
-        r.hidden = !k.keep && pref("ui.hide." + k.id) == "1";
+        r.hidden = controlHidden(k);
+        r.off = k.off;
         r.keep = k.keep;
         r.rename = k.rename;
         r.extra = k.id.rfind("transport.extra.", 0) == 0;

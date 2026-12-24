@@ -66,7 +66,7 @@ PitchBar::PitchBar(AppCore& app, ArrangeScreen* s) : fApp(app), fS(s) {
     if (window()) openMenu(*window(), std::move(items), {r.left(), r.bottom() + 4});
   };
   fWait = add<Label>("Finding the notes…", 2, Label::Custom, 600);
-  fWait->colorFn = [](const Theme&) { return kPillInk; };
+  fWait->colorFn = [](const Theme& t) { return t.flat ? t.lab : kPillInk; };
   fWait->lines(1).shrink(0);
   fPitchB = pill("Pitch", false, "Drag a note up or down to retune it, sideways to move it in time, its ends to make it shorter or longer (Alt = free)", [this] { setMode(Mode::Pitch); });
   fSnapB = pill("Snap: C chromatic", true, "Pull notes onto the key (the note editor's key unless you pick one)", nullptr);
@@ -86,10 +86,7 @@ PitchBar::PitchBar(AppCore& app, ArrangeScreen* s) : fApp(app), fS(s) {
 }
 
 void PitchBar::paint(SkCanvas* c, const Ctx&) {
-  const SkRect b = bounds().makeInset(0.5f, 0.5f);
-  c->drawRoundRect(b.makeOffset(0, 3).makeOutset(1, 1), 17, 17, fillP(0x59000000));
-  c->drawRoundRect(b, 16, 16, fillP(kBarBg));
-  c->drawRoundRect(b, 16, 16, picStroke(kBarEdge, 1));
+  paintPicBar(c, bounds());
 }
 
 void PitchBar::say(const std::string& s) { fApp.ui().notify(s, 0); }
@@ -344,17 +341,18 @@ void PitchBar::paintClip(SkCanvas* cv, const Ctx& x) {
   const SkRect area = fS->timeline()->bounds();
   const float vx0 = std::max(g.body.left(), 0.f), vx1 = std::min(g.body.right(), area.width()), top = g.body.top(), bot = g.body.bottom(), rh = float(g.rh);
   if (vx1 - vx0 < 4 || bot < 0 || top > area.height()) return;
-  const SkColor col = fS->song()->tracks[ti].color;
+  const Theme& th = x.th;
+  const SkColor col = th.trackCol(fS->song()->tracks[ti].color);
   const Key K = key();
   auto ys = [&](double m) { return float(bot - (m - g.p0) * g.rh); };
   const int m0 = (int)std::floor(g.p0), m1 = (int)std::ceil(g.p0 + (bot - top) / g.rh);
   cv->save();
   cv->clipRect(SkRect::MakeLTRB(vx0, top, vx1, bot));
-  cv->drawRect(SkRect::MakeLTRB(vx0, top, vx1, bot), fillP(0xff0d0f15));
+  cv->drawRect(SkRect::MakeLTRB(vx0, top, vx1, bot), fillP(th.flat ? th.display : 0xff0d0f15));
   for (int m = m0; m <= m1; ++m) {
     const SkRect r = SkRect::MakeXYWH(vx0, ys(m + .5), vx1 - vx0, std::max(1.f, rh - 1));
-    cv->drawRect(r, fillP(black(m) ? 0xff0b0c12 : 0xff12141b));
-    if (((m % 12) + 12) % 12 == K.root) cv->drawRect(r, fillP(0x1a63ccff));
+    cv->drawRect(r, fillP(th.flat ? (black(m) ? th.display : th.bg) : black(m) ? 0xff0b0c12 : 0xff12141b));
+    if (((m % 12) + 12) % 12 == K.root) cv->drawRect(r, fillP(th.flat ? withAlpha(th.accent, 0.14f) : 0x1a63ccff));
   }
   const ArrView& v = fS->view();
   const double step = v.ppb < 6 ? 4 : 1, b0 = std::max(c->start, v.x0 + vx0 / v.ppb), b1 = std::min(c->start + c->len, v.x0 + vx1 / v.ppb);
@@ -403,7 +401,7 @@ void PitchBar::paintClip(SkCanvas* cv, const Ctx& x) {
       SkPath b;
       if (moved) { blob(b, *c, n, ys(n.p + sh), rh, fa, fb, true); cv->drawPath(b, ghost); b.reset(); }  // where it was
       blob(b, *c, n, y, rh, fa, fb, false);
-      cv->drawPath(b, fillP(withAlpha(on ? 0xfffff3cf : col, fOn ? 1.f : .4f)));
+      cv->drawPath(b, fillP(withAlpha(on ? (th.flat ? mix(col, SK_ColorWHITE, 0.35f) : 0xfffff3cf) : col, fOn ? 1.f : .4f)));
       if (on) cv->drawPath(b, picStroke(0xffffffff, 2));
       std::vector<float> off((size_t)(fb - fa + 1));  // the pitch line as it will sound
       al::aj::cpeOff(A.cv, fa, fb, (double)R, engineNote(n, n.p, 1), off);
@@ -433,7 +431,7 @@ void PitchBar::paintClip(SkCanvas* cv, const Ctx& x) {
       else if (fMode == Mode::Formant) s = "Formant " + fmt("%+.1f", n.fm) + " st";
       else if (fMode == Mode::Gain) s = "Gain " + fmt("%+.1f", n.g) + " dB";
       const float w = textW(x, s, 11) + 16, tx = std::max(vx0 + kKeys + 2, std::min(xOf(*c, n.at(n.s)), vx1 - w - 2)), ty = std::max(top + 2, ys(n.p + n.d + sh) - rh * 1.05f - 20);
-      cv->drawRoundRect(SkRect::MakeXYWH(tx, ty, w, 18), 9, 9, fillP(0xe0080a12));
+      cv->drawRoundRect(SkRect::MakeXYWH(tx, ty, w, 18), ctlCorner(9), ctlCorner(9), fillP(th.flat ? th.tip : 0xe0080a12));
       textAt(cv, x, s, tx + 7, ty + 12.5f, 11, 0xffffffff, false, true);
     }
   }
@@ -446,10 +444,10 @@ void PitchBar::paintClip(SkCanvas* cv, const Ctx& x) {
     cv->drawRect(q, p);
   }
   if (vx1 - vx0 > kKeys + 20) {  // the keys
-    cv->drawRect(SkRect::MakeXYWH(vx0, top, kKeys, bot - top), fillP(0xdb0d0f15));
+    cv->drawRect(SkRect::MakeXYWH(vx0, top, kKeys, bot - top), fillP(th.flat ? th.panel : 0xdb0d0f15));
     for (int m = m0; m <= m1; ++m) {
       const float y = ys(m + .5), h = std::max(1.f, rh - 1);
-      cv->drawRect(SkRect::MakeXYWH(vx0 + 2, y, black(m) ? 9 : 14, h), fillP(black(m) ? 0xff15171d : 0xffe9ebf0));
+      cv->drawRect(SkRect::MakeXYWH(vx0 + 2, y, black(m) ? 9 : 14, h), fillP(th.flat ? (black(m) ? th.display : th.ink) : black(m) ? 0xff15171d : 0xffe9ebf0));
       if (rh >= 9) textAt(cv, x, pr::noteName(m), vx0 + 18, y + h / 2 + 3.5f, 9.5f, ((m % 12) + 12) % 12 == K.root ? col : 0x80ffffff);
     }
   }

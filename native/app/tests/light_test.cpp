@@ -12,6 +12,7 @@
 #include "core/app_core.h"
 #include "core/ui/materials.h"
 #include "devices/dock.h"
+#include "frame/frame.h"
 #include "mixer/mixer.h"
 #include "include/core/SkBitmap.h"
 #include "include/core/SkCanvas.h"
@@ -161,19 +162,29 @@ int main(int argc, char** argv) {
   click(onTrack(2, 1));
   check(change(off, grab(true), onTrack(1, 1)) <= 2 && change(off, grab(true), onTrack(2, 0)) <= 2, "off again: the light is gone");
   samePicture("tracks, off again");
-  {  // R (Read): its light goes when it is switched off (it stayed: the lamp followed the lanes, not the button)
+  // R (Read): its light goes when it is switched off (it stayed: the lamp followed the lanes, not the button). In the flat
+  // theme R is a sign without a box: its colour says that it is on, and it lights nothing beside it.
+  const std::string look = app.frame().prefs.text("look.theme");
+  for (const char* id : {"orbit", "flat"}) {
+    app.frame().prefs.set("look.theme", frame::Json(std::string(id)));
+    settle(0.6);
+    const bool flat = std::string(id) == "flat";
+    const std::string in = std::string(" (") + id + ")";
     SkRect r = onTrack(1, 4), beside = onTrack(1, 3);  // the button beside it, which catches its light
-    check(S->tracks[1].read, "R is on to start with");
+    check(S->tracks[1].read, "R is on to start with" + in);
     SkBitmap rOn = grab(true);
     click(r);
     SkBitmap rOff = grab(true);
     const int g = change(rOn, rOff, beside);
-    check(!S->tracks[1].read && g >= 8, "R off: its light on the button beside it is gone at once (" + std::to_string(g) + ")");
-    samePicture("tracks, R off");
+    if (flat) check(!S->tracks[1].read && g <= 2 && change(rOn, rOff, r) >= 40, "R off: the sign changes its colour, nothing beside it does (" + std::to_string(g) + ")" + in);
+    else check(!S->tracks[1].read && g >= 8, "R off: its light on the button beside it is gone at once (" + std::to_string(g) + ")" + in);
+    samePicture("tracks, R off" + in);
     click(r);
-    check(S->tracks[1].read && change(rOn, grab(true), r.makeOutset(ui::Lit::kHalo, ui::Lit::kHalo)) <= 2, "R on again: the same light as before");
+    check(S->tracks[1].read && change(rOn, grab(true), r.makeOutset(ui::Lit::kHalo, ui::Lit::kHalo)) <= 2, "R on again: the same as before" + in);
     settle(8);  // the two notes about Read are gone again
   }
+  app.frame().prefs.set("look.theme", frame::Json(look));
+  settle(0.6);
   check(ui::Lit::stale == 0, "no button is drawn off while its lamp is on (" + std::to_string(ui::Lit::stale) + ")");
   // scrolled away: no light stays behind
   click(onTrack(2, 0));

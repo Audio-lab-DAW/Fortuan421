@@ -56,8 +56,8 @@ void LoopDock::paintStrips(SkCanvas* c, const Ctx& x) {
     const bool held = fG == G::Env && fStrip.track == s.track && fStrip.scene == s.scene && fStrip.key == s.key;
     const std::vector<song::Pt>& P = held ? fEnvPts : k.env.at(s.key);
     const float a = (k.envOff.count(s.key) ? 0.3f : 1.f) * (held || (st && st->playing == s.scene) ? 0.95f : 0.6f);
-    c->drawRRect(SkRRect::MakeRectXY(s.r, 3, 3), fillP(SkColorSetARGB(184, 8, 10, 16)));
-    c->drawRRect(SkRRect::MakeRectXY(s.r.makeInset(0.5f, 0.5f), 3, 3), lineP(withAlpha(L.col, a)));
+    c->drawRRect(SkRRect::MakeRectXY(s.r, markCorner(3), markCorner(3)), fillP(x.th.flat ? x.th.display : SkColorSetARGB(184, 8, 10, 16)));
+    c->drawRRect(SkRRect::MakeRectXY(s.r.makeInset(0.5f, 0.5f), markCorner(3), markCorner(3)), lineP(withAlpha(L.col, a)));
     c->save();
     c->clipRect(s.r);
     SkPath path;

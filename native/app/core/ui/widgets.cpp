@@ -45,7 +45,7 @@ static float fsOf(const Theme& t, int s) { return s <= 1 ? t.fs1 : s == 2 ? t.fs
 void flatFace(SkCanvas* c, const Theme& t, const SkRect& r, const Face& f) {
   const float rad = f.radius < 0 ? t.radius + 1 : f.radius;
   if (t.flat) {  // the design language: a solid colour, no rim. On = the accent (or the state's own colour) at full strength
-    SkColor col = f.on ? (f.onColor ? f.onColor : t.accentFill) : t.strip;
+    SkColor col = f.on ? litColor(t, f.onColor) : t.strip;
     if (f.down) col = mix(col, SK_ColorBLACK, 0.85f);
     else if (f.hot) col = mix(col, SK_ColorWHITE, 0.93f);
     if (f.dim) col = withAlpha(col, 0.5f);
@@ -1234,6 +1234,7 @@ void NumberField::paint(SkCanvas* c, const Ctx& x) {
   auto up = fUnit.empty() || fEditing ? nullptr : x.text.layout(fUnit, us, 1e5f);
   float vw = fP->getMaxIntrinsicWidth(), uw = up ? up->getMaxIntrinsicWidth() + 3 : 0;
   float x0 = fEditing ? 6 : r.width() - 6 - vw - uw;
+  if (fEditing && fAll) c->drawRect(SkRect::MakeLTRB(x0 - 1, 4, x0 + vw + 1, r.height() - 4), fill(withAlpha(t.accent, 0.35f)));
   fP->paint(c, x0, std::round((r.height() - fP->getHeight()) / 2));
   if (up) up->paint(c, x0 + vw + 3, std::round((r.height() - up->getHeight()) / 2) + 0.5f);
   if (fEditing) c->drawRect(SkRect::MakeXYWH(x0 + vw + 1, 4, 1, r.height() - 8), fill(t.ink));
@@ -1243,8 +1244,8 @@ bool NumberField::pointer(const PointerEvent& e, SkPoint p) {
   if (fEditing) return e.kind == PointerEvent::Down;
   if (e.kind == PointerEvent::Down && e.button == 0) {
     if (e.clicks >= 2) {
-      fEditing = true;
       fEdit = shown();
+      fEditing = fAll = true;
       invalidate();
       return true;
     }
@@ -1277,13 +1278,13 @@ bool NumberField::key(const KeyEvent& e) {
   if (fEditing) {
     if (e.key == Key::Enter) { commit(); return true; }
     if (e.key == Key::Escape) { fEditing = false; invalidate(); return true; }
-    if (e.key == Key::Backspace) { utf8::pop(fEdit); invalidate(); return true; }
+    if (e.key == Key::Backspace) { if (fAll) fEdit.clear(); else utf8::pop(fEdit); fAll = false; invalidate(); return true; }
     return e.key != Key::Tab;
   }
   double st = (e.mods & kShift) ? step * 10 : step;
   if (e.key == Key::Up) { setValue(fValue + st, true); return true; }
   if (e.key == Key::Down) { setValue(fValue - st, true); return true; }
-  if (e.key == Key::Enter) { fEditing = true; fEdit = shown(); invalidate(); return true; }
+  if (e.key == Key::Enter) { fEdit = shown(); fEditing = fAll = true; invalidate(); return true; }
   return false;
 }
 
@@ -1294,6 +1295,7 @@ bool NumberField::text(const TextEvent& e) {
     fEditing = true;
     fEdit.clear();
   }
+  if (fAll && !e.utf8.empty()) { fEdit.clear(); fAll = false; }
   for (char ch : e.utf8)
     if (std::isdigit((unsigned char)ch) || ch == '.' || ch == '-' || ch == ',') fEdit += ch == ',' ? '.' : ch;
   invalidate();

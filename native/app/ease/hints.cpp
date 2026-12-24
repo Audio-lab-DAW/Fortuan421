@@ -98,8 +98,8 @@ void HintLine::paint(SkCanvas* c, const Ctx& x) {
     }
     SkPaint p;
     p.setAntiAlias(true);
-    p.setColor(parts[i].lit ? x.th.ink : pageC(0xff7d8292));
-    utf8::draw(c, t, at, 19, f, p);
+    p.setColor(parts[i].lit ? x.th.ink : x.th.flat ? x.th.mut : pageC(0xff7d8292));
+    utf8::draw(c, t, at, x.th.flat ? 17.5f : 19, f, p);  // on the line of the Browser button's name
     at += tw + 14;
   }
 }

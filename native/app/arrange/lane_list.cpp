@@ -288,6 +288,7 @@ bool LaneRowsView::scroll(const ScrollEvent& e, SkPoint) {
   return true;
 }
 void LaneRowsView::paint(SkCanvas* c, const Ctx& x) {
+  c->clipRect(bounds());  // `clips` is for children: the last row must not run into the line under the list
   const Theme& t = x.th;
   const float w = bounds().width();
   if (fP->pickable.empty()) { textAt(c, x, "No control on this track matches. Try another word.", 6, 18, 10.5f, t.mut); return; }

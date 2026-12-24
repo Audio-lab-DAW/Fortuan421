@@ -23,6 +23,7 @@ class Label : public View {
   void setText(const std::string& t);
   const std::string& text() const { return fText; }
   void setRole(Role r) { fRole = r; fP.reset(); invalidate(); }
+  void setWeight(int w) { if (w != fWeight) { fWeight = w; fP.reset(); relayout(); } }
   void setColor(SkColor c) { fRole = Custom; fColor = c; fP.reset(); invalidate(); }
   std::function<SkColor(const Theme&)> colorFn;  // Custom colour that follows the theme / owner state
   void refresh() { fP.reset(); invalidate(); }    // the colour from colorFn changed
@@ -336,6 +337,7 @@ class NumberField : public View {
   std::string fUnit, fEdit;
   int fDec;
   bool fEditing = false, fDrag = false;
+  bool fAll = false;  // the old number is still marked: the first thing typed replaces it
   float fY0 = 0;
   std::unique_ptr<skia::textlayout::Paragraph> fP;
   std::string fPKey;

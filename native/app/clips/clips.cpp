@@ -7,14 +7,24 @@
 #include <utility>
 
 #include "arrange/draw_util.h"
+#include "arrange/flat_clip.h"
 #include "include/core/SkCanvas.h"
+#include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
+#include "include/effects/SkDashPathEffect.h"
 #include "yoga/Yoga.h"
 
 namespace fn::ui {
 namespace {
 std::string clipLabel(const song::Clip& c) { return c.name.empty() ? "Clip" : c.name; }
 void roundRect(SkCanvas* c, SkRect r, float rad, const SkPaint& p) { c->drawRoundRect(r, rad, rad, p); }
+// the play and the stop sign of the flat look, 8 pt high, their middle at (x, y)
+void playSign(SkCanvas* c, float x, float y, SkColor col) {
+  SkPathBuilder p;
+  p.moveTo(x - 3, y - 4).lineTo(x + 4, y).lineTo(x - 3, y + 4).close();
+  c->drawPath(p.detach(), fillP(col));
+}
+void stopSign(SkCanvas* c, float x, float y, SkColor col) { c->drawRect(SkRect::MakeXYWH(x - 3.5f, y - 3.5f, 7, 7), fillP(col)); }
 
 // the notes of a loop as thin bars inside r
 void miniNotes(SkCanvas* c, SkRect r, const song::Clip& k, SkColor col) {
@@ -125,6 +135,8 @@ void ClipsCanvas::paint(SkCanvas* c, const Ctx& x) {
   if (!S) { textAt(c, x, "Open a song to see its clip slots", 20, 40, 13, th.mut); return; }
   auto C = cols();
   auto R = rows();
+  const bool flat = th.flat;  // the flat look: clips as in the arrangement, square corners, plain faces for the buttons
+  const float cr4 = markCorner(4);  // a slot's corner
   // cells
   c->save();
   c->clipRect(SkRect::MakeLTRB(kSceneW, kHeadH, bounds().width(), area().height()));
@@ -138,31 +150,52 @@ void ClipsCanvas::paint(SkCanvas* c, const Ctx& x) {
       const song::LaunchState* st = fH->hLauncher().state(t.id);
       const bool picked = t.id == selTrack && sid == selScene, over = fDragging && (int)k == fOverCol && (int)r == fOverRow;
       struct Ring {  // the selected slot, and the slot a dragged clip would land in
-        SkCanvas* c; SkRect r; bool on; SkColor col;
-        ~Ring() { if (on) { SkPaint p = lineP(col, 2); p.setAntiAlias(true); c->drawRoundRect(r, 4, 4, p); } }
-      } ring{c, cr.makeInset(1, 1), picked || over, over ? withAlpha(0xffffffff, 0.8f) : th.accent};
+        SkCanvas* c; SkRect r; bool on; SkColor col; float q;
+        ~Ring() { if (on) { SkPaint p = lineP(col, 2); p.setAntiAlias(true); c->drawRoundRect(r, q, q, p); } }
+      } ring{c, cr.makeInset(1, 1), picked || over, over ? withAlpha(0xffffffff, 0.8f) : th.accent, cr4};
       if (fH->hSlotRec().on(t.id, sid)) {  // the take: red, with where it is
         const SlotRec& R0 = fH->hSlotRec();
-        roundRect(c, cr, 4, fillP(SkColorSetARGB(R0.running() ? 140 : 46, 230, 60, 60)));
-        roundRect(c, cr.makeInset(0.5f, 0.5f), 4, lineP(0xffe64040));
-        c->drawCircle(cr.left() + 11, cr.top() + 12, 4, fillP(0xffff5a5a));
+        roundRect(c, cr, cr4, fillP(flat ? mix(th.rec, th.lkLane, R0.running() ? 0.55f : 0.2f) : SkColorSetARGB(R0.running() ? 140 : 46, 230, 60, 60)));
+        roundRect(c, cr.makeInset(0.5f, 0.5f), cr4, lineP(flat ? th.rec : 0xffe64040));
+        c->drawCircle(cr.left() + 11, cr.top() + 12, 4, fillP(flat ? th.rec : 0xffff5a5a));
         textAt(c, x, "Recording", cr.left() + 20, cr.top() + 16, 10.5f, th.ink, false, true);
         textAt(c, x, R0.look(), cr.left() + 8, cr.bottom() - 9, 10.5f, th.ink);
         continue;
       }
       if (!clip) {
-        roundRect(c, cr.makeInset(0.5f, 0.5f), 4, fillP(withAlpha(th.panel2, 0.5f)));
-        if (recordable(C[k])) c->drawCircle(cr.centerX(), cr.centerY(), 4.2f, fillP(SkColorSetARGB(217, 230, 70, 70)));
+        roundRect(c, flat ? cr : cr.makeInset(0.5f, 0.5f), cr4, fillP(flat ? th.panel : withAlpha(th.panel2, 0.5f)));
+        if (recordable(C[k])) c->drawCircle(cr.centerX(), cr.centerY(), 4.2f, fillP(flat ? th.rec : SkColorSetARGB(217, 230, 70, 70)));
         continue;
       }
       const bool playing = st && st->playing == sid, queued = st && st->queued == sid;
+      const std::string tag = std::string(clip->press == "hold" ? "G" : clip->press == "tog" ? "T" : "") + (clip->then.empty() && clip->orThen.empty() ? "" : "→");
+      if (flat) {  // playing = its full colour, waiting = a dashed light line around it
+        const SkColor ink = flatClip(c, th, cr, *clip, t.color, false, playing);
+        miniNotes(c, cr.makeInset(6, 14).makeOffset(0, 5), *clip, playing ? withAlpha(ink, 0.8f) : ArrTimeline::clipInk(t.color, th, false));
+        (playing ? stopSign : playSign)(c, cr.left() + 10, cr.top() + 7.5f, ink);
+        const float tw = tag.empty() ? 0 : textW(x, tag, 9.5f) + 6;
+        if (tw) textAt(c, x, tag, cr.right() - tw, cr.top() + 11.5f, 9.5f, ink);
+        c->save();
+        c->clipRect(SkRect::MakeLTRB(cr.left(), cr.top(), cr.right() - tw - 4, cr.bottom()));
+        textAt(c, x, clipLabel(*clip), cr.left() + 18, cr.top() + 11.5f, 10, ink, false, true);
+        c->restore();
+        if (!clip->midi) textAt(c, x, "audio", cr.right() - 6 - textW(x, "audio", 9), cr.bottom() - 5, 9, playing ? ink : th.lab);
+        if (queued) {
+          SkPaint p = lineP(withAlpha(SK_ColorWHITE, 0.9f), 1.5f);
+          const SkScalar on[] = {5, 4};  // dashed, as a waiting loop of the loop dock; inside the outline of the selected slot
+          p.setPathEffect(SkDashPathEffect::Make(on, 0));
+          p.setAntiAlias(true);
+          const float in = picked || over ? 3 : 1;
+          roundRect(c, cr.makeInset(in, in), cr4, p);
+        }
+        continue;
+      }
       SkColor col = clip->midi ? t.color : th.dis;
       roundRect(c, cr, 4, fillP(withAlpha(col, playing ? 0.95f : queued ? 0.6f : 0.42f)));
       if (queued) roundRect(c, cr.makeInset(1, 1), 4, lineP(withAlpha(pageC(0xffffffff), 0.8f), 1.5f));
       miniNotes(c, cr.makeInset(6, 14).makeOffset(0, 4), *clip, withAlpha(playing ? 0xff0b0c10 : pageC(0xffffffff), 0.75f));
       textAt(c, x, std::string(playing ? "■ " : "▶ ") + clipLabel(*clip), cr.left() + 6, cr.top() + 11, 10, playing ? 0xff0b0c10 : th.ink, false, true);
       if (!clip->midi) textAt(c, x, "audio", cr.right() - 34, cr.bottom() - 5, 9, th.mut);
-      const std::string tag = std::string(clip->press == "hold" ? "G" : clip->press == "tog" ? "T" : "") + (clip->then.empty() && clip->orThen.empty() ? "" : "→");
       if (!tag.empty()) textAt(c, x, tag, cr.right() - 6 - textW(x, tag, 9.5f), cr.top() + 11, 9.5f, playing ? 0xff0b0c10 : th.ink);
     }
   }
@@ -170,8 +203,13 @@ void ClipsCanvas::paint(SkCanvas* c, const Ctx& x) {
     const song::Track& t = S->tracks[C[fDragCol]];
     if (const song::Clip* k = S->ses.slot(t.id, S->ses.scenes[R[fDragRow]].id)) {
       SkRect g = SkRect::MakeXYWH(fAt.x() - kCellW / 2, fAt.y() - kCellH / 2, kCellW, kCellH).makeInset(3, 3);
-      roundRect(c, g, 4, fillP(withAlpha(t.color, 0.75f)));
-      textAt(c, x, clipLabel(*k), g.left() + 8, g.centerY() + 4, 11, 0xffffffff, false, true);
+      if (flat) {
+        const SkColor ink = flatClip(c, th, g, *k, t.color, false);
+        textAt(c, x, clipLabel(*k), g.left() + 8, g.top() + 11.5f, 10, ink, false, true);
+      } else {
+        roundRect(c, g, 4, fillP(withAlpha(t.color, 0.75f)));
+        textAt(c, x, clipLabel(*k), g.left() + 8, g.centerY() + 4, 11, 0xffffffff, false, true);
+      }
     }
   }
   c->restore();
@@ -188,14 +226,19 @@ void ClipsCanvas::paint(SkCanvas* c, const Ctx& x) {
   c->drawRect(SkRect::MakeLTRB(0, kHeadH, kSceneW, area().height()), fillP(th.chrome));
   for (size_t r = 0; r < R.size(); ++r) {
     SkRect sr = sceneRect((int)r);
-    roundRect(c, sr, 4, fillP(th.panel));
-    textAt(c, x, "▶", sr.left() + 8, sr.centerY() + 4, 11, th.accent);
+    if (flat) {
+      flatFace(c, th, sr, {});
+      playSign(c, sr.left() + 13, sr.centerY(), th.accent);
+    } else {
+      roundRect(c, sr, 4, fillP(th.panel));
+      textAt(c, x, "▶", sr.left() + 8, sr.centerY() + 4, 11, th.accent);
+    }
     textAt(c, x, S->ses.scenes[R[r]].name, sr.left() + 26, sr.centerY() + 4, 11.5f, th.ink, false, true);
     if (S->ses.scenes[R[r]].keep) textAt(c, x, "+", sr.right() - 14, sr.centerY() + 4, 11, th.mut);  // the other tracks play on
   }
   SkRect ns = newSceneRect();
-  roundRect(c, ns, 4, lineP(th.line));
-  textAt(c, x, "+ New scene", ns.left() + 12, ns.centerY() + 4, 11, th.mut);
+  roundRect(c, flat ? ns.makeInset(0.5f, 0.5f) : ns, ctlCorner(4), lineP(flat ? th.tipEdge : th.line));
+  textAt(c, x, "+ New scene", ns.left() + 12, ns.centerY() + 4, 11, flat ? th.lab : th.mut);
   c->restore();
   // header (sticky): track names and stop buttons
   c->save();
@@ -204,7 +247,7 @@ void ClipsCanvas::paint(SkCanvas* c, const Ctx& x) {
   for (size_t k = 0; k < C.size(); ++k) {
     const song::Track& t = S->tracks[C[k]];
     SkRect cr = cellRect((int)k, 0);
-    c->drawRect(SkRect::MakeXYWH(cr.left(), 30, kCellW, 3), fillP(t.color));
+    c->drawRect(SkRect::MakeXYWH(cr.left(), 30, kCellW, 3), fillP(th.trackCol(t.color)));
     c->save();
     const bool off = fH->hLauncher().state(t.id) != nullptr;  // on the launcher, its song clips are silent
     c->clipRect(SkRect::MakeXYWH(cr.left(), 0, kCellW - (off ? 78 : 53), kHeadH));
@@ -212,21 +255,23 @@ void ClipsCanvas::paint(SkCanvas* c, const Ctx& x) {
     c->restore();
     if (off) {
       SkRect b = backRect((int)k);
-      roundRect(c, b, 4, fillP(0xffd9822b));
-      textAt(c, x, "↩", b.centerX() - textW(x, "↩", 12) / 2, b.centerY() + 4, 12, 0xff160c02);
+      if (flat) flatFace(c, th, b, {.on = true, .onColor = th.warn});
+      else roundRect(c, b, 4, fillP(0xffd9822b));
+      textAt(c, x, "↩", b.centerX() - textW(x, "↩", 12) / 2, b.centerY() + 4, 12, flat ? inkOn(th.warn) : 0xff160c02);
     }
     if (const SkRect a = armRect((int)k); !a.isEmpty()) {
       const bool on = fH->hArmed(t.id);
-      if (on) c->drawCircle(a.centerX(), a.centerY(), 5, fillP(0xffff4d4d));
+      if (on) c->drawCircle(a.centerX(), a.centerY(), 5, fillP(flat ? th.rec : 0xffff4d4d));
       else c->drawCircle(a.centerX(), a.centerY(), 4.5f, lineP(withAlpha(th.ink, 0.45f), 1.3f));
     }
     SkRect sr = stopRect((int)k);
-    roundRect(c, sr, 4, fillP(th.panel2));
+    if (flat) flatFace(c, th, sr, {});
+    else roundRect(c, sr, 4, fillP(th.panel2));
     c->drawRect(SkRect::MakeXYWH(sr.centerX() - 4, sr.centerY() - 4, 8, 8), fillP(th.ink));
   }
   c->restore();
   c->drawRect(SkRect::MakeLTRB(0, 0, kSceneW, kHeadH), fillP(th.chrome));
-  textAt(c, x, "Scenes", 12, 26, 12, th.mut, false, true);
+  textAt(c, x, "Scenes", 12, 26, 12, flat ? th.lab : th.mut, false, true);
   c->drawRect(SkRect::MakeXYWH(0, kHeadH - 1, bounds().width(), 1), fillP(th.line));
 }
 

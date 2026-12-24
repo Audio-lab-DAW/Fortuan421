@@ -455,6 +455,7 @@ void Lit::ready() {
   Window* w = fV->window();
   if (!w) return;
   if (LightEngine::power <= 0) fOwn.clear();
+  for (auto& s : fOwn) s.color = litColor(fX.th, s.color);  // the light has the colour of the button's face
   const SkRect wr = fV->winRect();
   w->materials().light.setSpecs(fV, fOwn, fC->getLocalClipBounds().makeOffset(wr.x(), wr.y()));
 }
