@@ -71,7 +71,7 @@ the Bitwig Studio user guide and its shortcut lists.
 |---|---|---|
 | Cmd+C, X, V, A, D, Delete | Copy, cut, paste, select all, duplicate, delete | Live, Bitwig |
 | 0 | Deactivate the selection (the range, the clips, else the track) | Live |
-| Cmd+J | Glue (consolidate) | Live, Bitwig |
+| Cmd+J | Join clips and fill the gaps (consolidate, glue) | Live, Bitwig |
 | Cmd+Shift+J | Crop the clips to the time range | Live |
 | Cmd+B | Bounce | Live 12.2, Bitwig |
 | Cmd+Alt+V | Paste as audio | Live (paste bounced audio) |

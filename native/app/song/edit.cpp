@@ -654,54 +654,6 @@ int Song::splitClips(const std::vector<std::string>& ids, double at) {
   return n;
 }
 
-bool Song::glueClips(const std::vector<std::string>& ids) {
-  fm::Tx t = fStore.begin("Glue");
-  Value T = t.root().get("tracks");
-  bool any = false;
-  for (size_t i = 0; i < T.size(); ++i) {
-    std::vector<Value> cl = items(T.at(i).get("clips")), pick, rest;
-    for (Value c : cl) (std::find(ids.begin(), ids.end(), text(c.get("id"))) != ids.end() ? pick : rest).push_back(c);
-    if (pick.size() < 2) continue;
-    std::sort(pick.begin(), pick.end(), [](const Value& a, const Value& b) { return num(a.get("start")) < num(b.get("start")); });
-    bool midi = isMidi(pick[0]);
-    double s = num(pick[0].get("start")), e = s;
-    for (const Value& c : pick) e = std::max(e, num(c.get("start")) + num(c.get("len"), 4));
-    Value g = without(unchained(pick[0]), "link");  // a glued clip is its own
-    if (midi) {
-      std::vector<Value> notes;
-      for (const Value& c : pick) {
-        if (!isMidi(c)) continue;
-        double cs = num(c.get("start")), off = num(c.get("off")), len = num(c.get("len"), 4);
-        Value ns = c.get("notes");
-        for (size_t q = 0; q < ns.size(); ++q) {
-          double ls = num(ns.at(q).get("s")) - off;  // clip-local
-          if (ls < 0 || ls >= len) continue;
-          notes.push_back(with(ns.at(q), "s", N(ls + cs - s)));
-        }
-      }
-      g = with(with(with(g, "notes", fm::makeArr(std::move(notes))), "off", N(0)), "len", N(e - s));
-      g = without(g, "envL");
-      g = without(g, "env");
-    } else {
-      // audio glues only when the pieces are one recording laid end to end (the same buffer, offsets that continue)
-      bool ok = true;
-      for (size_t k = 1; k < pick.size(); ++k) {
-        const Value &a = pick[k - 1], &b = pick[k];
-        double ae = num(a.get("start")) + num(a.get("len"));
-        ok = ok && text(a.get("buf")) == text(b.get("buf")) && std::fabs(num(b.get("start")) - ae) < 0.01 &&
-             std::fabs(num(b.get("off")) - (num(a.get("off")) + num(a.get("len")))) < 0.01;
-      }
-      if (!ok) continue;
-      g = with(with(g, "len", N(e - s)), "fo", pick.back().get("fo").isNum() ? pick.back().get("fo") : N(0));
-    }
-    rest.push_back(g);
-    t.set(clipsP((int)i), fm::makeArr(std::move(rest)));
-    any = true;
-  }
-  if (!any) return false;
-  return t.commit();
-}
-
 bool Song::deleteClips(const std::vector<std::string>& ids) {
   if (ids.empty()) return false;
   std::set<std::string> del;

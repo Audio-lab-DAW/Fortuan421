@@ -121,11 +121,17 @@ bool ArrangeScreen::glueNext(int track, const std::string& id) {
   return glueIds({id, next->id});
 }
 bool ArrangeScreen::glueIds(const std::vector<std::string>& ids) {
-  if (fSong->glueClips(ids)) { edited(); return true; }
-  bool audio = true;
-  for (auto& id : ids) { int t, i; audio = audio && fSong->findClip(id, t, i) && !fSong->tracks[t].clips[i].midi; }
-  if (audio && glueAudio && glueAudio(ids)) return true;  // other recordings, or gaps between them: rendered into one clip
-  if (window()) window()->notify("Pick two or more clips of the same kind on one track to glue them", 1);
+  const song::Song::JoinPlan p = fSong->joinPlan(ids);
+  if (!p.render.empty() && glueAudio) return glueAudio(p.render, p.ids);  // other recordings, or gaps between them: rendered into one clip
+  if (!p.ids.empty() && fSong->glueClips(p.ids)) {
+    std::vector<std::string> left;
+    int t, i;
+    for (auto& id : p.ids) if (fSong->findClip(id, t, i)) left.push_back(id);
+    select(left, false);
+    edited();
+    return true;
+  }
+  if (window()) window()->notify("Select two or more clips on the same track to join them", 1);
   return false;
 }
 
