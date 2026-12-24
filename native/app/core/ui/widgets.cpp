@@ -45,7 +45,7 @@ static float fsOf(const Theme& t, int s) { return s <= 1 ? t.fs1 : s == 2 ? t.fs
 void flatFace(SkCanvas* c, const Theme& t, const SkRect& r, const Face& f) {
   const float rad = f.radius < 0 ? t.radius + 1 : f.radius;
   if (t.flat) {  // the design language: a solid colour, no rim. On = the accent (or the state's own colour) at full strength
-    SkColor col = f.on ? (f.onColor ? f.onColor : t.accentFill) : t.strip;
+    SkColor col = f.on ? litColor(t, f.onColor) : t.strip;
     if (f.down) col = mix(col, SK_ColorBLACK, 0.85f);
     else if (f.hot) col = mix(col, SK_ColorWHITE, 0.93f);
     if (f.dim) col = withAlpha(col, 0.5f);

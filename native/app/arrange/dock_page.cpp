@@ -52,7 +52,7 @@ void LoopDock::paintPageUnder(SkCanvas* c, const Ctx& x, float ya, float yb) {
   for (size_t i = 0; i < S.tracks.size(); ++i) {
     const float y = fS->rowTop((int)i) - fS->view().y0, h = fS->rowHeight((int)i);
     if (S.tracks[i].hidden || y > yb || y + h < ya) continue;
-    c->drawRect(SkRect::MakeLTRB(xl, y, xr, y + h - 1), fillP(pageC(0xff1e2023)));
+    c->drawRect(SkRect::MakeLTRB(xl, y, xr, y + h - 1), fillP(x.th.flat ? ArrTimeline::rowColor(x.th, false) : pageC(0xff1e2023)));
   }
   const int bars = int(std::lround(pageBeats() / bar()));
   int step = 1;

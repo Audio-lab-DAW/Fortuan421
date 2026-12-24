@@ -1314,6 +1314,7 @@ class ArrTimeline : public View {
   static SkRect clipBody(const SkRect& r) { return SkRect::MakeLTRB(r.left(), r.top() + 16, r.right(), r.bottom() - 3); }  // under the name
   static float clipFill(const Theme& th, bool dim, bool seld);  // the share of its colour in a clip's body
   static SkColor clipFace(SkCanvas* c, const Theme& th, const SkRect& r, const song::Track& t, const song::Clip& k, bool seld);  // body and name strip; the name's ink
+  static void clipEdge(SkCanvas* c, const Theme& th, const SkRect& r, SkColor base, bool seld);  // the thin line around it, in a look that fills its clips
   static SkColor clipInk(SkColor color, const Theme& th, bool mute);  // the notes and waves in a clip
   static SkColor waveBright(SkColor ink, const Theme& th);            // where a wave's ink goes at a hit: white, or black in a look with dark ink
   static SkColor rowColor(const Theme& th, bool selected);            // a track's row behind its clips
@@ -1482,7 +1483,12 @@ void drawTrackIcon(SkCanvas* c, const song::Track& t, SkRect box, SkColor col, f
 class ArrHeaders : public View {
  public:
   explicit ArrHeaders(ArrangeScreen* s) : fS(s) { clips = true; scrolls = 2; outset = 0; lightRoom = true; }
-  static constexpr float kCardR = 6, kCardGap = 1;
+  // A track's card: its corner, and half the room between two of them. In the flat look the rows stand edge to edge with a thin
+  // dark line between them, one panel. The Master row stands alone and keeps a panel's corner.
+  static float cardR() { return flatLook() ? 0 : 6; }
+  static float cardGap() { return flatLook() ? 0 : 1; }
+  static float masterR() { return cardCorner(6); }
+  static SkColor rowGround(const Theme& th, SkColor trackCol, bool group);  // a header's ground; trackCol as the theme shows it
   SkRect card(int track) const;  // a track with its lanes, as it is drawn now
   bool hitSelf(SkPoint p) const override;  // beside the cards: the arrangement
   void covers(std::vector<SkRRect>& out) const override;

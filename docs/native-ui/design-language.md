@@ -211,6 +211,28 @@ Only a theme with `flat` (key `lkFlat`) does what follows; Orbit night and the o
 - **The Mixer**: the same, see "The flat look" in mixer.md.
 - Not part of it: the Push's display, the widget gallery.
 
+## Clips view, docks, sound clip bars, lanes and the keyboard (flat theme)
+
+Only the flat theme changes; every button, sign and moving line of the other themes is there.
+
+- **A clip outside the arrangement** (a slot of the Clips view, a docked or parked clip, a clip of the Live page's dock, a
+  clip on the small Push panel) goes through `flatClip` (arrange/flat_clip.h): body, name strip and edge are the
+  arrangement's own (`ArrTimeline::clipFace`, `clipEdge`), below 28 points without the name strip. States: playing = the
+  whole clip in its full colour, waiting for its bar = a dashed light line around it, being recorded = the record red, selected =
+  the accent's outline.
+- **Clips view**: scenes and Stop are plain button faces with drawn play and stop signs, an empty slot is the panel grey,
+  Back is the theme's `warn`, the record dot its `rec`.
+- **Space before and after the song**: the dock's grid is the text's grey. "Fade out" goes in one step a bar, as the song's
+  own grid does there, instead of a run of colour.
+- **Bars of the sound clip editors** (warp, audio, pitch, slices, clip modes): `paintPicBar` (pianoroll/pic_look.h) paints
+  the bar, a solid panel in one line; `PicPill` is a plain key, the accent while on. Markers and cuts in a clip are the
+  text's light grey, the one in use has the accent. Notes of the pitch editor stand on the theme's greys.
+- **Clip devices** are cards like the track devices (`cardBody`, `cardEdge`, `cardCorner`); their pictures keep their colours
+  on the theme's `display` grey.
+- **Automation lanes** are wells: the theme's `display` over the track. Writing on a lit name bar is `inkOn` of its colour.
+- **Keyboard piano**: window corner 4, held keys and roots in the accent, keys in the theme's greys; the drum pads keep a
+  colour a kind. **Small Push panel**: the pads show the Push's own lights; the buttons beside them are square.
+
 ## Windows, menus, dialogs and notices (step 4, the flat theme)
 
 - **One corner scale in code.** `markCorner(own)`, `ctlCorner(own)`, `cardCorner(own)` and `winCorner(own)`
