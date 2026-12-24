@@ -183,7 +183,8 @@ void ArrTimeline::drawTabs(SkCanvas* c, const Ctx& x, int ti, int ci) {
     corner.lineTo(edge - s * z, r.top());
     corner.lineTo(edge, r.top() + z);
     corner.close();
-    SkPaint lit = fillP(onTab ? withAlpha(ink, 1.f) : seld ? clipBase(th, t, k) : mix(head, withAlpha(ink, 1.f), 0.6f));
+    SkPaint lit = fillP(seld ? shade(clipBase(th, t, k), onTab ? -0.3f : 0)  // never as dark as the ground: the corner would look cut off
+                      : onTab ? withAlpha(ink, 1.f) : mix(head, withAlpha(ink, 1.f), 0.6f));
     lit.setAntiAlias(true);
     c->drawPath(corner, lit);
     // the resize line under it
