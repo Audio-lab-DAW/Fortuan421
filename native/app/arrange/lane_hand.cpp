@@ -1331,9 +1331,8 @@ void LaneHand::foldTrack(int ti) {
   fFold.clear();
   fFoldOn = t.lanes.empty();
   if (!fFoldOn || S->pauto.empty()) return;
-  const fm::Value off = S->value().get("pautoOff");
   for (const std::string& id : idsOf(t.id))
-    if (!off.get(id).isBool()) fFold.push_back({&S->pauto.at(id), colour(t.id, "p:" + id)});
+    if (!S->laneOff(id)) fFold.push_back({&S->pauto.at(id), colour(t.id, "p:" + id)});
 }
 
 void LaneHand::drawFolded(SkCanvas* c, int ti, int ci, const SkRect& body) {

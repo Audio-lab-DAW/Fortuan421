@@ -96,6 +96,11 @@ class SongOverview;
 class ArrClock;
 class HintLine;
 class SettingsMark;
+class BarShelf;
+class ShelfGrip;
+class MapHandle;
+class DockGrip;
+class MetroButton;
 class MixerPanel;
 class CaptureButton;
 class AutoEditor;
@@ -150,6 +155,7 @@ class ArrangeScreen : public View, public ClipsHost {
   struct TabInfo { std::string name; bool dirty = false; };
   enum class TabAct { Pick, Close, Rename, Menu, Move };
   void setTabs(const std::vector<TabInfo>& tabs, int shown);
+  std::string tabText() const;  // what the shown song's tab says
   std::function<void(int tab, TabAct act, SkPoint at, int to)> onTab;
   song::Song* song() const { return fSong.get(); }
   song::Engine& engine() { return *fEngine; }
@@ -216,6 +222,17 @@ class ArrangeScreen : public View, public ClipsHost {
   bool mapPeeks = true;                  // Settings > Layout
   void mapPointer(const PointerEvent& e);  // every pointer event of the window
   bool mapUp() const { return fPeek.home != nullptr; }
+  // the transport bar's parts that lie over it (bar_place.cpp): the second row with its grip, the Map's handle, the loop
+  // dock's grip at the song start
+  BarShelf* shelf() const { return fShelf; }
+  ShelfGrip* shelfGrip() const { return fShelfGrip; }
+  MapHandle* mapHandle() const { return fMapHandle; }
+  DockGrip* dockGrip() const { return fDockGrip; }
+  MetroButton* metronomeButton() const { return fMetro; }
+  Button* autoModeButton() const { return fAutoMode; }
+  void openShelf(bool on);
+  void mapMenu(SkPoint at);                       // the handle's right-click: the Map, Spectrum, Loudness
+  std::vector<MenuItem> latencyItems();           // Low latency mode: on or off, and when
   std::function<void(bool)> onMapShown;  // shown or hidden by hand (AppCore remembers it)
   // Settings > Layout: the rows of the window. topSlot() lies between the tab bar and the tracks; AppCore puts the
   // devices dock, the transport bar and the Map there or into bottom(), in the chosen order
@@ -656,6 +673,8 @@ class ArrangeScreen : public View, public ClipsHost {
   void loadHdr(const frame::Json& j);               // the saved setting
   std::function<void()> onHdrLayout;                // the shared layouts changed: save them
   HdrState hdrState(int track, int part) const;
+  double volNow(const song::Track& t) const;    // where the track's volume (a gain) and pan (-1..1) stand at the playhead: its
+  double panNow(const song::Track& t) const;    // automation's value, or its own when it has none or it is switched off
   std::function<void(int track, int part, SkPoint at)> onHdrPart;  // freeze, effects off, output, sends, colour, phase, mono
   void toggleHdrWindow();
   View* hdrWindow() const { return View::alive(fHdrWin) ? fHdrWin : nullptr; }
@@ -977,7 +996,6 @@ class ArrangeScreen : public View, public ClipsHost {
   LiveView* fLive = nullptr;
   SlotRec fSlotRec{this};
   Button *fModeBtn[3] = {nullptr, nullptr, nullptr}, *fDockBtn = nullptr, *fLatBtn = nullptr;
-  bool fLatSmall = false;  // a narrow window: "Lat"
   void layoutMode();
   // the Live page in the timeline (live_page.cpp)
   void syncLive();     // the tracks hold the page's clips exactly while Live is shown
@@ -988,6 +1006,9 @@ class ArrangeScreen : public View, public ClipsHost {
   std::vector<fm::Value> fClipboard;
   std::vector<int> fClipboardRows;
   void updateLiveValues(double beat, bool numbers = true);  // numbers: the headers show the new values now
+  void updateHdrNumbers();                                  // the volume and pan boxes of the tracks whose automation moved them
+  double autoNow(const song::Track& t, song::Knob::Kind kind, const char* key, double stored) const;
+  std::unordered_map<std::string, std::pair<double, double>> fHdrDrawn;  // track -> the volume and pan its header shows (automated tracks only)
   std::set<std::pair<int, int>> fLiveDirty;                  // lanes (track, lane) whose shown number is old
   std::set<std::string> fArmed;
   struct TakeCache { fm::Value tk, clips; std::vector<TakeRow> rows; };
@@ -1112,6 +1133,22 @@ class ArrangeScreen : public View, public ClipsHost {
   std::unique_ptr<View> fBottomOwn;
   FloatHolder* fFoot = nullptr;
   void setFoot(float h);
+  void placeBarParts();                            // after a layout: the second row, its grip and the Map's handle
+  void placeDockGrip();                            // after a layout, a scroll or a zoom
+  void partsPointer(SkPoint p, bool inside, bool down);  // every move of the pointer: the second row and the dock's grip come and go
+  void stepShelf(double t);
+  std::unique_ptr<View> fShelfOwn, fHandleOwn;      // until the window's root takes them (placeBarParts)
+  BarShelf* fShelf = nullptr;
+  ShelfGrip* fShelfGrip = nullptr;
+  MapHandle* fMapHandle = nullptr;
+  struct { SkRect grip = SkRect::MakeEmpty(), handle = SkRect::MakeEmpty(), dock = SkRect::MakeEmpty(); } fPlaced;  // the places last asked for
+  float fMapH0 = 0;                                // the Map's height when a drag on its handle began
+  DockGrip* fDockGrip = nullptr;
+  MetroButton* fMetro = nullptr;
+  Button* fAutoMode = nullptr;
+  std::function<void(bool)> fAutoSync;             // the automation pill shows the parts that are needed now
+  std::vector<View*> fBarBuilt;                    // the transport bar's parts in the order they were built
+  struct { bool wait = false, want = false, over = false; double since = -1; int layers = 0; } fShelfAt;
   ArrMapPanel* fMap = nullptr;
   struct Peek { View* home = nullptr; int at = 0, layers = 0; bool armed = true, down = false, wait = false, top = false; double since = -1; float y = 0; };
   mutable Peek fPeek;  // home = the row holder the Map was lifted out of while it is up
@@ -1122,7 +1159,7 @@ class ArrangeScreen : public View, public ClipsHost {
   CpuMeter* fCpu = nullptr;
   SettingsMark* fMark = nullptr;
   LoudButton* fLoudBtn = nullptr;
-  Button *fToolR = nullptr, *fAutoBtn = nullptr, *fHomeBtn = nullptr, *fStopBtn = nullptr, *fRecordB = nullptr;
+  Button *fToolR = nullptr, *fAutoBtn = nullptr, *fHomeBtn = nullptr, *fRecordB = nullptr;
   WebButton* fSpecBtn = nullptr;
   Button* fKeysB = nullptr;
   TempoOrbit* fOrbit = nullptr;
@@ -1304,6 +1341,7 @@ class ArrTimeline : public View {
   void dropped();
   std::vector<std::string> fSlide;    // Glue: the clips the pointer has passed
   std::vector<song::WarpPt> fWarp0;
+  double fWarpNew = 0;                    // a press away from every marker: the clip's beat where a drag sets a new one
   SkRect fBox = SkRect::MakeEmpty();
   // a quiet audio clip's wave is drawn taller while the pointer is on it (task LGF F of the old app): 120 ms, then nothing moves
   struct WaveZoom { std::string id; float z = 1, from = 1, to = 1; double t0 = 0; };
@@ -1372,6 +1410,7 @@ class ArrHeaders : public View {
   SkRect panRect(int track) const;  // the pan arc (a knob: drag it)
   std::string laneName(int track, int lane) const;  // as its header shows it
   SkRect laneButton(int track, int lane, int which) const;  // 0 on/off, 1 ✕; -1 = the + of a track's first lane
+  void boxMoved(int track, bool pan) { invalidate((pan ? panRect(track) : volRect(track)).makeOutset(2, 2)); }
   void liveChanged(int track, int lane) { invalidate(SkRect::MakeLTRB(0, laneTopV(track, lane) + std::min(18.f, laneLine2()), bounds().width() - 48, laneTopV(track, lane) + 36)); }
   // ---- track_drag.cpp: a dragged track moves with the hand, the others make room
   bool tick(double now) override;

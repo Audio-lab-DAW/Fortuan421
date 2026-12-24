@@ -1,3 +1,15 @@
+v1.840 New transport bar: three islands of smoked glass without the outline. Play and Stop are one button, the assistant is a speech bubble that says Ask, the metronome sits in the tempo box, BAR and T+ have names under their numbers.
+v1.840 Loop dock, Spectrum and Low latency mode (was Latency, off by default, a blue dot on the Settings pill) are in a second row of the transport bar that comes up from its small grip. The Map has a handle on its edge and the loop dock a grip at the song start.
+v1.840 New preset picker: no box, the list fades into the distance, the groups stand beside it as columns, group tabs on top, and every step clicks into place. Settings > Look > Preset picker has a smaller version and more.
+v1.840 A saved song stays saved: it no longer counts as changed just because it was open for a minute.
+v1.840 The volume in a track's header is right again when the track has a volume lane: it shows the lane's dB while the lane is on, and the track's own volume while it is off. It also follows the playhead when the song stands still.
+v1.840 Exported FLAC files can be read by the Mac's own apps.
+v1.840 After Save As, the tab shows the new name at once.
+v1.840 Warp: dragging the wave away from a marker sets a new one there; the clip's start and end stay.
+v1.840 Slices cover the whole clip, also a long one.
+v1.840 After Cmd+K, Tab and the other arrangement keys work right away.
+v1.840 The playhead's marker in the time ruler is see-through in the middle, with a rim.
+v1.840 Monolith, Topograph, Lattice, Grid, Sing Synth, Quasar and Proxima Centauri have named tabs and their dials in groups.
 v1.839 Settings are calmer and more compact: one line per setting, with a small picture at its left and the control at its right, in strips like a Mixer channel. Look, Audio and Export have pages inside their tab, and Settings opens on the page you last looked at. What a setting does stands at the foot of the window while the mouse is on it.
 v1.839 The + you press between two devices stays open while you browse, and also after you add a device. All + buttons are easier to see and have the same colour on every track.
 v1.839 A plug-in's window is only the plug-in now. Its name, on/off with the presets, and gear with X float above it as three small pills.
