@@ -806,7 +806,7 @@ void SongOverview::paint(SkCanvas* c, const Ctx& x) {
     }
     c->restore();
     const SkRect chip = chipRect();
-    c->drawRoundRect(chip, 10, 10, fillP(withAlpha(white, 0.12f)));
+    c->drawRoundRect(chip, ctlCorner(10), ctlCorner(10), fillP(withAlpha(white, 0.12f)));
     SkFont cf = x.text.inter(600, 10.5f);
     utf8::draw(c, "Overview  ×", chip.left() + 11, chip.centerY() + 3.7f, cf, fillP(withAlpha(white, 0.9f)));
   }

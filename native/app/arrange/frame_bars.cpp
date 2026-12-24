@@ -143,6 +143,13 @@ class MapToggle : public View {
   }
   void paint(SkCanvas* c, const Ctx& x) override {
     SkRect b = bounds();
+    if (x.th.flat) {  // the app's own tick box, small, on the control grey
+      const float q = ctlCorner(3);
+      c->drawRRect(SkRRect::MakeRectXY(b, q, q), fillP(x.th.strip));
+      drawTick(c, x.th, SkRect::MakeXYWH(3, 3, 8, 8), *fV ? 1 : 0, hovered());
+      labelAt(c, x, fLabel, 14, 10.4f, 9, *fV ? x.th.ink : x.th.lab, b.right() - 16);
+      return;
+    }
     c->drawRRect(SkRRect::MakeRectXY(b, 3, 3), fillP(withAlpha(pageC(0xff0c0e10), hovered() ? 0.63f : 0.45f)));
     SkRect box = SkRect::MakeXYWH(3, 3, 8, 8);
     c->drawRRect(SkRRect::MakeRectXY(box, 2, 2), fillP(pageC(SkColorSetARGB(*fV ? 90 : 40, 255, 255, 255))));
@@ -1561,6 +1568,7 @@ void ArrangeScreen::buildBottom() {
   auto* lb = gl->add<LoudButton>(loud, [this] { toggleLoudness(); });
   fLoudBtn = lb;
   lb->first = true;
+  lb->ground = WebButton::Well;
   lb->grow();
   fCpu = bar->add<CpuMeter>();
   fCpu->tip = "CPU: how much of its time 421Thalamus needs to make the sound. Near 100 % the sound breaks up. Click for the CPU and frame box, right-click for the Performance settings";
