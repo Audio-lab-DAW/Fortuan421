@@ -299,6 +299,12 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Marquee tool (time range) | 2 (arrangement) | `tool.range` |
 | Mute or unmute inside the range |  | `range.mute` |
 | Split clips at the range's edges |  | `range.split` |
+| Another range after this one |  | `range.addNext` |
+| Stretch the range to half its length |  | `range.stretchHalf` |
+| Stretch the range to twice its length |  | `range.stretchTwice` |
+| Stretch the range… |  | `range.stretch` |
+| Next take (the lane below) | Cmd/Ctrl+↓ (arrangement) | `take.next` |
+| Previous take (the lane above) | Cmd/Ctrl+↑ (arrangement) | `take.prev` |
 | Lay out all scenes as a song (8 bars each) |  | `ses.layOut` |
 | Duplicate the selected track |  | `track.duplicate` |
 | Freeze or unfreeze the selected track | Cmd/Ctrl+Alt+Shift+F | `track.freeze` |
@@ -741,4 +747,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-657 commands.
+658 commands.

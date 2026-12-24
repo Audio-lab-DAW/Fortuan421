@@ -124,6 +124,8 @@ const KeyLine kKeys[] = {
     {"track.foldAll", Key::U, kAlt, "arrange"},
     {"track.selPrev", Key::Up, 0, "arrange"},
     {"track.selNext", Key::Down, 0, "arrange"},
+    {"take.prev", Key::Up, kPrimary, "arrange"},  // the take lane above or below, as in Live
+    {"take.next", Key::Down, kPrimary, "arrange"},
     {"clip.trackUp", Key::Up, kAlt, "arrange"},
     {"clip.trackDown", Key::Down, kAlt, "arrange"},
     {"nav.hitPrev", Key::Left, kAlt, "arrange"},
