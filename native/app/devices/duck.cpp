@@ -1,5 +1,6 @@
 // Fortuan Native: the Ducker's live picture and its sidechain window (see duck.h).
 #include "devices/duck.h"
+#include "core/ui/flat.h"
 
 #include <algorithm>
 #include <cmath>
@@ -149,7 +150,7 @@ class DuckWindow::Picture : public View {
     return fW->fGraph.step(t);
   }
   void paint(SkCanvas* c, const Ctx& x) override {
-    c->drawRRect(SkRRect::MakeRectXY(bounds(), 8, 8), fill(0xff07080c));
+    c->drawRRect(cornered(bounds(), 8), fill(wellGround(0xff07080c)));
     fW->fGraph.draw(c, bounds(), PicArgs{fW->fD, fW->fS, fW->fD.color, x.th, false, nullptr, &x.text}, 0);
   }
   std::string describe() const override { return "ducker picture"; }
@@ -319,7 +320,7 @@ void DuckWindow::sync() {
   }
   const std::string src = fGraph.src.name, own = fGraph.own.name, fo = choice(fS, "fo", "all");
   fSrc->setText(src.empty() ? "Choose a trigger" : src);
-  fSrc->label()->setColor(src.empty() ? 0xffcfd3db : fGraph.src.color);
+  fSrc->label()->setColor(src.empty() ? flatPage(0xffcfd3db) : fGraph.src.color);
   fOwn->setText(own);
   fOwn->setColor(fGraph.own.color);
   fSays->setText(src.empty() ? "Choose the track that makes " + own + " duck" : fS.on ? own + " ducks every time " + src + " plays" : "Paused: " + own + " plays at full level");
@@ -341,14 +342,17 @@ void DuckWindow::put(int count, float k, float g) {
   fPic->animate();
 }
 
-void DuckWindow::paint(SkCanvas* c, const Ctx&) {
+void DuckWindow::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
-  c->drawRRect(SkRRect::MakeRectXY(b.makeOffset(0, 3).makeOutset(2, 2), 13, 13), fill(SkColorSetARGB(80, 0, 0, 0)));
-  c->drawRRect(SkRRect::MakeRectXY(b, 12, 12), fill(0xff1b1d24));
+  const float rad = winCorner(12);
+  if (!x.th.flat) c->drawRRect(SkRRect::MakeRectXY(b.makeOffset(0, 3).makeOutset(2, 2), 13, 13), fill(SkColorSetARGB(80, 0, 0, 0)));
+  c->drawRRect(SkRRect::MakeRectXY(b, rad, rad), fill(winBody(0xff1b1d24)));
 }
 
-void DuckWindow::paintOver(SkCanvas* c, const Ctx&) {
-  c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), 12, 12), pen(withAlpha(fS.on ? fGraph.src.color : SK_ColorWHITE, fS.on ? 0.5f : 0.16f), 1));
+void DuckWindow::paintOver(SkCanvas* c, const Ctx& x) {
+  const float rad = winCorner(12);
+  c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), rad, rad),
+               pen(x.th.flat ? x.th.tipEdge : withAlpha(fS.on ? fGraph.src.color : SK_ColorWHITE, fS.on ? 0.5f : 0.16f), 1));
 }
 
 }  // namespace fn::dev

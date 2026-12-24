@@ -1,5 +1,6 @@
 // Fortuan Native: a device's own modulators inside its frame, and the line that maps one (dev_mods.h).
 #include "devices/dev_mods.h"
+#include "core/ui/flat.h"
 
 #include <algorithm>
 #include <cmath>
@@ -28,10 +29,10 @@ void face(SkCanvas* c, const SkRect& r, SkColor fill, SkColor line) {
   SkPaint p;
   p.setAntiAlias(true);
   p.setColor(fill);
-  c->drawRRect(SkRRect::MakeRectXY(r, 6, 6), p);
+  c->drawRRect(cornered(r, 6), p);
   p.setStyle(SkPaint::kStroke_Style);
   p.setColor(line);
-  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), 6, 6), p);
+  c->drawRRect(cornered(r.makeInset(0.5f, 0.5f), 6), p);
 }
 }  // namespace
 
@@ -297,7 +298,7 @@ void ModMapper::paint(SkCanvas* c, const Ctx& x) {
   p.setColor(fCol);
   const SkScalar on[] = {4, 3};
   p.setPathEffect(SkDashPathEffect::Make(on, 0));
-  for (auto& t : targets()) c->drawRRect(SkRRect::MakeRectXY(t.r.makeInset(1, 1), 5, 5), p);
+  for (auto& t : targets()) c->drawRRect(cornered(t.r.makeInset(1, 1), 5), p);
 }
 
 void ModMapper::paintOverlay(SkCanvas* c, const Ctx& x) {

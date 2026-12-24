@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 9): the devices dock (dock.h).
 #include "core/ui/win_tab.h"
+#include "core/ui/flat.h"
 #include "devices/pic_controls.h"
 #include "devices/dock.h"
 
@@ -45,7 +46,7 @@ class OverBar : public View {
       p.setAntiAlias(true);
       p.setColor(pageC(0xff17181d));
       const SkRect r = l || k->children().size() > 1 ? k->frame().makeOutset(6, 3) : k->frame();
-      c->drawRRect(SkRRect::MakeRectXY(r, 6, 6), p);
+      c->drawRRect(cornered(r, 6), p);
     }
   }
   bool hitSelf(SkPoint) const override { return false; }
@@ -364,7 +365,7 @@ bool DevicesDock::hitSelf(SkPoint p) const {
 }
 
 void DevicesDock::floatPanels(std::vector<FloatHolder::Panel>& panels, std::vector<SkRect>& extras) const {
-  eachCard([&](const SkRect& r, float radius, bool own) { panels.push_back({r, radius, own ? SkColor(0) : pageC(0xff111217), 1.f, false, true}); });
+  eachCard([&](const SkRect& r, float radius, bool own) { panels.push_back({r, radius, own ? SkColor(0) : cardBody(pageC(0xff111217)), 1.f, false, true}); });
   for (auto& k : fBar->children())
     if (!k->hidden() && k->frame().width() > 1) extras.push_back(k->frame().makeOffset(fBar->frame().left(), fBar->frame().top()));
 }
@@ -375,11 +376,11 @@ void DevicesDock::paint(SkCanvas* c, const Ctx& x) {
     if (own) return;
     SkPaint p;
     p.setAntiAlias(true);
-    p.setColor(pageC(0xff111217));
+    p.setColor(cardBody(pageC(0xff111217)));
     if (!FloatHolder::behind(this)) c->drawRRect(SkRRect::MakeRectXY(r, radius, radius), p);
     p.setStyle(SkPaint::kStroke_Style);
     p.setStrokeWidth(1);
-    p.setColor(withAlpha(pageC(SK_ColorWHITE), 0.09f));
+    p.setColor(cardEdge(withAlpha(pageC(SK_ColorWHITE), 0.09f)));
     c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), radius, radius), p);
   });
 }

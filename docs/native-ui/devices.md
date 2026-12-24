@@ -19,6 +19,15 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - Values leave through `DeviceHost::changed(state, key)`; the song/engine wiring is the host's job (arrangement screen).
 - `DeviceChain`: instrument + effects + "+ Add effect" in one sideways-scrolling row, with the track's strip as its first card (`lead()`), from edge to edge of the window; track tabs above devices off by default.
 
+## The flat theme (24 Dec 2026)
+
+- A device is one panel in the theme's grey with one thin line. Its picture is a well over the panel's whole height, from the
+  side strip to the controls (`DevicePanel::paint`); the controls stand on the panel, with no card around them.
+- A picture paints its ground with `wellGround(own)`, never a black of its own, or a rectangle shows in the well. Boxes ask
+  `cornered(rect, own)`, greys `flatPage(own)` (`inst_pics_kit.h` brings all three). Colours that say something stay.
+- To look at them: `fortuan_native_devices_test --out DIR --flat` draws every device at two pixels a point in 25 seconds;
+  `FN_TEST_THEME=flat` runs the whole test in that theme (all its checks pass there too).
+
 ## Pictures (`pictures.h`)
 - Pure functions of the values, one per family (dynamics curve, filter response, echo taps, reverb tail, grains, black hole,
   LFO, drive curve, bit steps, spectrum/tuner/loudness, stereo field, notes, pitch line + formant, modes/string/surface,

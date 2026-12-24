@@ -255,7 +255,20 @@ Only a theme with `flat` (key `lkFlat`) does what follows; Orbit night and the o
    window corners)
 3. Controls and Settings: tick boxes, choices, value bars, numbers and labels. (built, every theme)
 4. Windows and menus: built ("Windows, menus, dialogs and notices" above); the Browser: built ("The Browser" above).
-5. Devices and instruments.
+5. Devices and instruments. (built in the flat theme: the picture is one well from the side strip to the controls, no card
+   inside the card, corners of the scale, neutral greys in the pictures; the same for the analyser)
 6. Mixer and note editors, with the threads that redesign them. (note editors built, every theme; the Mixer's
    Console and Focus views, compare bar and menus built, its corners and greys in the flat theme)
 7. The clean-up: literal colours into the theme, and a check in the build that refuses new ones.
+   (`tools/native-app/check_colours.py`, run by native-ui.yml once every flat part is in: `colours.txt` holds how many literal colours each file still
+   has, a file may only go down; after a clean-up run it with `--write`)
+
+## Code that draws its own shapes
+
+`core/ui/theme.h` and `core/ui/flat.h` hold what such code asks for. Every other theme gets back the value the caller names.
+
+- `cornered(rect, own)`: the rounded box with the flat scale's corner; windows take `winCorner(own)`.
+- `winBody`, `winEdge`, `cardBody`, `cardEdge`: a window's or a card's ground and line.
+- `wellGround(own)`: what a picture, a scale or a value stands on. `boxEdge(own)`: the thin line around a box.
+- `flatPage(grey)`: a literal grey as the flat theme's own step of grey. `flatOr(&Theme::token, own)`: any other token.
+- `flatRun(a, b)`: the one colour where other themes run from one into another.
