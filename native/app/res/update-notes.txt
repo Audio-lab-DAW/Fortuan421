@@ -1,3 +1,6 @@
+v1.845 Reverb is a real room now: Decay sets how large it is, you hear its first echoes, Damp really shortens the highs, and a sound on the left rings in the whole room. As loud as before on every preset, at a fifth of the processor cost.
+v1.845 Hall is dense from its first moment, a Size move no longer bends the pitch, and Freeze holds as long as you like.
+v1.845 Shimmer in the Hall no longer loses half the sound on every trip: a shimmering plate now climbs and rings for its whole Decay.
 v1.845 Sound waves show how hard a hit lands: the faint outer part gets a little brighter at each hit and fades back.
 v1.845 Warped clips show a short mark at each hit, and a longer one with a head where you set a marker by hand.
 v1.845 Lit buttons no longer glow. Only the edges of the buttons beside a lit button catch its light, as real light would fall.
