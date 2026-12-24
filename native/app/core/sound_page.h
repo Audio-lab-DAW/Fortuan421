@@ -41,7 +41,7 @@ class SoundPage {
   bool measuring() const { return fMeasuring; }
 
  private:
-  struct Now { bool known = false, open = false; std::string device, wire; double rate = 0, songRate = 0, latency = 0; int buffer = 0, outs = 2, first = 1; long long drops = 0, skips = 0; };
+  struct Now { bool known = false, open = false; std::string device, wire; double rate = 0, songRate = 0, latency = 0; bool low = false; int buffer = 0, outs = 2, first = 1; long long drops = 0, skips = 0; };
   struct Device { std::string uid, name, transport; int outs = 0, ins = 0; bool defOut = false, defIn = false, pretend = false; double rate = 0, delayMs = 0;
                   std::vector<double> rates; bool rateSettable = false, volumeSettable = false; double volume = -1; int owner = -1; std::string wire; };
   struct Pair { std::string out, in; };             // of a setup: "" = the system default

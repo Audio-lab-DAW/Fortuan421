@@ -64,7 +64,7 @@ class ThalEngine : public Engine {
   }
   void loadScene(const fm::Value& scene, const std::string& dir, bool fresh, std::function<void(bool, std::string)> done) override {
     fLoading = true;
-    post([this, scene, dir, fresh, map = fMap, live = liveList(), done = std::move(done)] {
+    post([this, scene, dir, fresh, map = fMap, live = listOf(liveIds), played = playedLine(), done = std::move(done)] {
       std::string res;
       bool ok = false;
       const al::SceneDoc doc = docOf(scene, dir, map, fresh);
@@ -78,6 +78,7 @@ class ThalEngine : public Engine {
           const char* e = std::getenv("FN_LOOKAHEAD_MS");
           const int ms = e ? std::atoi(e) : 40;
           if (ms > 0) thal::command("{\"cmd\":\"twobuf\",\"on\":true,\"aheadMs\":" + std::to_string(ms) + ",\"live\":\"" + live + "\"}");
+          thal::command(played);
         }
       }
       if (fOpen) {
@@ -573,12 +574,18 @@ class ThalEngine : public Engine {
     return o;
   }
   void sendLiveTracks() override {
-    post([live = liveList()] { thal::command("{\"cmd\":\"twobuf\",\"live\":\"" + live + "\"}"); });
+    post([live = listOf(liveIds), played = playedLine()] {
+      thal::command("{\"cmd\":\"twobuf\",\"live\":\"" + live + "\"}");
+      thal::command(played);
+    });
+  }
+  std::string playedLine() const {
+    return "{\"cmd\":\"played\",\"ids\":\"" + listOf(liveIds) + "\",\"now\":\"" + listOf(liveArmed) + "\",\"on\":" + (lowMonitor ? "true}" : "false}");
   }
   // the live tracks as the engine wants them: a JSON list inside a JSON string
-  std::string liveList() const {
+  static std::string listOf(const std::vector<std::string>& ids) {
     std::string l = "[";
-    for (const std::string& id : liveIds) l += (l.size() > 1 ? ",\"" : "\"") + esc(id) + "\"";
+    for (const std::string& id : ids) l += (l.size() > 1 ? ",\"" : "\"") + esc(id) + "\"";
     return esc(l + "]");
   }
   bool fAhead = false;  // engine thread: look-ahead was set

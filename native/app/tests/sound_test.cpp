@@ -630,6 +630,54 @@ int main(int argc, char** argv) {
     check(first < 1e8 && with > -14 && none < -50, std::string("the Volume Shaper starts from a track's notes: ") + b);
   }
 
+  {  // lowest latency (24 Dec 2026): what a device's name and its track say when the pointer is on them, and the small buffer
+    P.set("audio.buffer", Json("512"));
+    r.run(0.8);
+    P.set("audio.buffer", Json("auto"));
+    song::Song& S = *A->song();
+    while (!r.app->ui().layers().empty()) r.app->ui().closeLayer(r.app->ui().layers().back());  // Settings
+    int t = 0;
+    auto with = [&](const char* fx) {  // a track with this effect behind its instrument, shown in the Devices panel
+      t = cmds::addInstrumentTrack(*r.app, "acid");
+      S.addFx(t, dev::newFx(*dev::Catalog::get().fx(fx), std::string("lat-") + fx));
+      A->edited(true);
+      A->selectTrack(t);
+      r.run(1.5);
+    };
+    auto tip = [&](const char* name) {
+      View* v = r.named(name, r.app->ui().root());
+      if (!v) return std::string("not there");
+      const SkRect b = v->winRect();
+      r.app->pointer({PointerEvent::Move, b.centerX(), b.centerY()});
+      r.run(1);
+      return r.app->ui().tipText(v);
+    };
+    with("comp");
+    const std::string comp = tip("rail Compressor");
+    r.shot(out + "/latency-compressor.png");
+    with("limit");
+    const std::string lim = tip("rail Limiter");
+    r.shot(out + "/latency-limiter.png");
+    check(comp.rfind("No delay\n", 0) == 0, "The Compressor's name says: " + comp);
+    check(lim.rfind("3.0 ms delay (144 samples)\n", 0) == 0, "The Limiter's name says: " + lim);
+    const std::string all = A->engine().delayOfAll(S.tracks[t].id);
+    check(all.find("ms delay") != std::string::npos, "The whole track: " + all);
+
+    auto buffer = [&] { return (int)r.ask("{\"cmd\":\"running\"}").getNum("buffer"); };
+    const std::string id = S.tracks[t].id;
+    const int usual = buffer();
+    A->arm(id, true);
+    check(usual == 512 && r.until(3, [&] { return buffer() == 128; }), "The track is armed: the sound card takes 128 samples");
+    A->arm(id, false);
+    check(r.until(4, [&] { return buffer() == 512; }), "No longer armed: its usual 512");
+    P.set("audio.lowMonitor", Json(false));
+    A->arm(id, true);
+    r.run(1);
+    check(buffer() == 512, "Reduced latency off: 512, also while it is armed");
+    A->arm(id, false);
+    P.set("audio.lowMonitor", Json(true));
+  }
+
   r.app->frame().cmds.run("audio.panic");
   r.run(0.3);
   check(!A->playing() && r.ask("{\"cmd\":\"status\"}").getNum("hushes") >= 1, "Stop all sound");

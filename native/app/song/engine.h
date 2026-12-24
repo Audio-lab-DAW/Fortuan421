@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -227,16 +228,36 @@ class Engine {
   // task SPB: the tracks that must answer at once (selected, armed, played from the keyboard). While a song plays, the engine
   // renders every other track a little ahead on its own thread (two buffers), so a busy screen or a heavy track cannot
   // break the sound; these tracks stay in the device's own short buffer. Cheap to call often: sent only when it changed.
-  void liveTracks(std::vector<std::string> ids) {
-    std::sort(ids.begin(), ids.end());
-    ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
-    if (ids == liveIds) return;
+  // armed = those of them that are about to be played or sung on: the engine gets ready for them (its small buffer).
+  void liveTracks(std::vector<std::string> ids, std::vector<std::string> armed = {}) {
+    for (auto* l : {&ids, &armed}) {
+      std::sort(l->begin(), l->end());
+      l->erase(std::unique(l->begin(), l->end()), l->end());
+    }
+    if (ids == liveIds && armed == liveArmed) return;
     liveIds = std::move(ids);
+    liveArmed = std::move(armed);
     ++liveSent;
     sendLiveTracks();
   }
-  std::vector<std::string> liveIds;
+  std::vector<std::string> liveIds, liveArmed;
+  // the setting audio.lowMonitor: a track that is played or sung on answers as fast as it can (it does not wait for slower tracks,
+  // and the sound card's buffer is small meanwhile); the song itself stays in time
+  void reducedLatency(bool on) { if (on != lowMonitor) { lowMonitor = on; sendLiveTracks(); } }
+  bool lowMonitor = true;
   int liveSent = 0;
+  // how late everything is (the engine's {"cmd":"lat"}): asked when the pointer comes over a device, at most twice a second
+  struct Latencies {
+    double rate = 0;
+    struct Track { int inst = 0, all = 0; bool low = false; std::vector<int> fx; };
+    std::map<std::string, Track> tracks;  // by track id, "@master"
+  } latencies;
+  void askLatencies();
+  int64_t latAsked = 0;  // steady clock, ns
+  // "No delay" or "3 ms delay (144 samples)"; "" = not known yet. fx = the effect's place in its track's list, -1 = the instrument
+  std::string delayOf(const std::string& track, int fx) const;
+  std::string delayOfAll(const std::string& track) const;  // the whole track: its instrument and the effects that are on
+  static std::string delayText(int frames, double rate);
   // the analyser: the tracks it shows ("@master,t3"; asked again every second or two, "" = none), and the reports since the
   // last call, oldest first (false = none)
   virtual void showSpectra(const std::string& ids) { spectrumIds = ids; }

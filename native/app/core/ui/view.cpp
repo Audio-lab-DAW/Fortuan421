@@ -1401,6 +1401,7 @@ void Window::tooltipTarget(View* t) {
   fTipFor = t;
   if (fTip) { closeLayer(fTip); fTip = nullptr; }
   fTipDue = t ? fNow + 0.6 : -1;
+  if (t && t->tipFirst) t->tipFirst();  // it may have to ask: the answer is there when the tooltip shows
   if (t) fHost.requestFrame();
 }
 
@@ -1430,6 +1431,8 @@ void Window::modifiers(uint32_t mods) {
 }
 
 std::string Window::tipText(const View* v) const {
+  const std::string first = v->tipFirst && !v->tip.empty() ? v->tipFirst() : std::string();
+  if (!first.empty()) return first + "\n" + v->tip;
   const std::string k = !v->cmd.empty() && !v->tip.empty() && keyOf ? keyOf(v->cmd) : std::string();
   if (k.empty()) return v->tip;
   // the key goes behind the name: "Play / stop (Space)", "Record (F9): onto the armed tracks", "Metronome (O). Right-click: …"
@@ -1447,7 +1450,7 @@ void Window::updateHint() {
       if (!hint.empty()) break;
       SkRect a;
       hint = v->helpAt(q, &a);
-      for (const char* cut : {"|", ". "})  // "Name|What it is. More." = "Name · What it is · More"
+      for (const char* cut : {"|", "\n", ". "})  // "Name|What it is. More." = "Name · What it is · More"
         for (size_t i = 0; (i = hint.find(cut, i)) != std::string::npos; i += 4) hint.replace(i, std::string(cut).size(), " · ");
       if (!hint.empty() && hint.back() == '.') hint.pop_back();
     }

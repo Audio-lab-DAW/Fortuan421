@@ -120,7 +120,7 @@ void SoundPage::setLive() {
   };
   live("audio.nowRate").value = [this] {
     if (!fNow.open || fNow.rate <= 0) return std::string("–");
-    return num(fNow.rate / 1000) + " kHz, " + std::to_string(fNow.buffer) + " samples (" + num(fNow.buffer / fNow.rate * 1000) + " ms)";
+    return num(fNow.rate / 1000) + " kHz, " + std::to_string(fNow.buffer) + " samples (" + num(fNow.buffer / fNow.rate * 1000) + " ms)" + (fNow.low ? ", small while you play or record" : "");
   };
   live("audio.nowDelay").value = [this] {
     return fNow.open && fNow.rate > 0 ? num(fNow.latency / fNow.rate * 1000) + " ms" : std::string("–");
@@ -524,7 +524,7 @@ void SoundPage::askNow(std::function<void()> then) {
       fNow.open = true;
       fNow.device = j.get("device");
       fNow.rate = j.getNum("rate"); fNow.songRate = j.getNum("songRate"); fNow.latency = j.getNum("latencyFrames");
-      fNow.buffer = (int)j.getNum("buffer"); fNow.outs = (int)j.getNum("outChannels", 2); fNow.first = (int)j.getNum("outFirst", 1);
+      fNow.buffer = (int)j.getNum("buffer"); fNow.low = j.getNum("lowBuffer") > 0; fNow.outs = (int)j.getNum("outChannels", 2); fNow.first = (int)j.getNum("outFirst", 1);
       fNow.drops = (long long)j.getNum("overloads");
       fNow.skips = (long long)j.getNum("deviceSkips");
     }

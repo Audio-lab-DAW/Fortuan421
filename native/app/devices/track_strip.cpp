@@ -402,6 +402,8 @@ bool TrackStrip::pointer(const PointerEvent& e, SkPoint p) {
           "All of this track's effects off for a moment, to hear the difference (the instrument and note effects stay on)", "Devices A: the first version of this track's devices",
           "Devices B: a second version of this track's devices. Switch to compare", "Copy the devices you hear to the other version"};
       tip = h == None ? "" : fMaster && h == BassMono ? "Bass mono on the whole mix, before the Master's effects: below this frequency left and right play the same bass. Click: on / off. Right-click or click the number: the frequency" : tips[h];
+      tipFirst = nullptr;
+      if (h == Name && delay) tipFirst = [this] { const std::string d = delay(); return d.empty() ? d : (fMaster ? "The Master's effects: " : "This track's devices: ") + d; };
       invalidate();
     }
     return false;

@@ -209,8 +209,9 @@ int main(int argc, char** argv) {
   R.run("view.autozoom");
   check(!A->autoZoom && A->rowHeight(0) == h0, "and back");
   R.run("mx.dualPath");
-  check(P.flag("audio.dualPath"), "Dual Path Latency on");
+  check(!P.flag("audio.lowMonitor") && !A->engine().lowMonitor, "Reduced latency off, the engine knows");
   R.run("mx.dualPath");
+  check(P.flag("audio.lowMonitor") && A->engine().lowMonitor, "and on again, as it comes");
 
   // ---- Quality for the whole song: one undo step
   const size_t u0 = S->history().undoSteps().size();

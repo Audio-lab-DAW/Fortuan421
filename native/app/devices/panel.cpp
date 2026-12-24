@@ -1584,6 +1584,8 @@ void DevicePanel::build() {
   auto* rail = add<DeviceRail>(fS.pad >= 0 ? "Kick in " + pads::noteName(fS.pad) : fD.name, fractal ? kFractalBlue : fD.color, &fS.on);
   rail->width(kRailW).alignItems(1).padding(5, 0).gap(2);
   if (!fS.inst && fHost && fHost->drag) rail->tip = "Drag to move this device along the chain, or onto another track's header or Mixer strip. Alt or Shift: a copy";
+  else if (fHost && fHost->delay) rail->tip = "Right-click: the device's menu";
+  if (fHost && fHost->delay && fS.pad < 0) rail->tipFirst = [this] { return fHost->delay(fS.id); };
   fPower = rail->add<IconButton>(IconButton::Power, [this] {
     fS.on = !fS.on;
     fPower->on = fS.on;

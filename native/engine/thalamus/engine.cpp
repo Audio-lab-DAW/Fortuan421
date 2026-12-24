@@ -192,7 +192,7 @@
 // alengine 1.76 (24 Dec): lowest latency by itself. The track that is played or sung on skips delay compensation while its own clips
 //   stay in time (see 0.25 above); with it on, the sound card's buffer is small while a track is armed, monitored or played
 //   (parts/low_buffer.inc, status and 'running' "lowBuffer"); 'lat' says how late every device
-//   is; the Compressor, OTT, Multiband Dynamics and the Transient Shaper look ahead only when told to; Timeless delay, the Convolution
+//   is (status.inc); the Compressor, OTT, Multiband Dynamics and the Transient Shaper look ahead only when told to; Timeless delay, the Convolution
 //   Reverb and the user's own devices no longer hold a block back.
 // alengine 1.74 (24 Dec): the rings of the Stage, the Reverb and the Hall and the Black Hole and Quasar cost less, the same sound bit for bit
 //   (dsp/al_ring.h, dsp/al_stage.h, dsp/al_v2.h); the reverbs built into Ballistic, Plant, FX and the Grid stand on the Stage's ring

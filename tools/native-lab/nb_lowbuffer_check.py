@@ -46,6 +46,12 @@ def usual():
     E.cmd(cmd="live", req=1, n="a", t="on", p=60, v=.01); E.cmd(cmd="live", req=1, n="a", t="off", p=60)
     o.append((until(E, 128), "a key is played while the song stands: small", buf(E)))
     quit_(E); return o
+def says():
+    """what 'lat' says: the delay of every device, with a Compressor (none), one that looks ahead, and a Limiter that is off"""
+    E = engine("says"); s = scene(kind="in"); f = lambda i, t, on=True, **p: {"id": i, "type": t, "on": on, "p": p}
+    s["nodes"][0]["fx"] = [f("x", "comp"), f("y", "comp", look=6), f("z", "limit", False, look=3)]; s["masterFx"] = [f("m", "limit", look=3)]
+    load(E, "says", s); r = E.cmd(cmd="lat"); t = {x["id"]: x for x in r["tracks"]}; quit_(E)
+    return [(r["rate"] == SR and t["a"]["fx"] == [0, 288, -1] and t["a"]["all"] == 288 and t["b"]["all"] == 0 and t["@master"]["fx"] == [144], "each device's delay, each track's and the Master's", r)]
 def song():
     E = start("song"); o = []; n = buf(E)[0]
     E.cmd(cmd="play", beat=0); time.sleep(0.5); arm(E, True); time.sleep(1.2)
@@ -73,6 +79,6 @@ def never():
     quit_(E); return o
 
 with ThreadPoolExecutor(4) as ex:
-    for f in [ex.submit(x) for x in (usual, song, drops, never)]:
+    for f in [ex.submit(x) for x in (usual, song, drops, never, says)]:
         for a in f.result(): check(*a)
 print("%d/%d" % (sum(results), len(results))); sys.exit(0 if all(results) else 1)

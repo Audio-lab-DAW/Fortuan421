@@ -320,6 +320,7 @@ static bool commandLine(const std::string& line) {
     else if (c == "pv") { const std::string r = pvCmd(m); if (!rq.empty()) say(re + r + "}"); }   // task VE3: values by handle (fire and forget)
     else if (c == "ph") { const std::string r = phCmd(m); if (!rq.empty()) say(re + r + "}"); }
     else if (c == "pmap") say(re + pmapCmd(m) + "}");
+    else if (c == "lat") say(re + "\"ok\":true," + latJson() + "}");
     else if (c == "devwatch") {   // task W1-E: {"n":"<node>","i":<the scene's fx index>,"on":true} listens to one device of the playing project; "on":false answers what it heard and stops
         BusGraph* g = E.graph; const int ni = g ? g->find(m.str("n")) : -1, i = (int)m.num("i", -1);
         if (ni < 0 || i < 0 || i >= (int)g->nodes[ni].fxMap.size() || g->nodes[ni].fxMap[i] < 0 || !g->nodes[ni].chain) { say(re + "\"ok\":false,\"error\":\"no such device\"}"); return true; }

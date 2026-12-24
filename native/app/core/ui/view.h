@@ -126,6 +126,7 @@ class View {
   bool enabled() const { return fEnabled; }
   void setEnabled(bool e);
   std::string tip;           // tooltip text ("" = none)
+  std::function<std::string()> tipFirst;  // a line above the tip, asked for when it shows (for what changes by itself)
   std::string cmd;           // the command this control runs: its tooltip and hint show that command's current key
   bool question = false;     // a question or a notice with its own answer buttons: it has no pill
   View* ear = nullptr;       // a child that stands outside the frame and still takes the pointer (a window's pill)

@@ -418,7 +418,7 @@ const BarLine kBar[] = {
     line(),
     item("Headroom Guard", "mix.guardToggle"),
     item("Headroom Guard: Reset to 0 dB", "mix.guardReset"),
-    item("Dual Path Latency", "mx.dualPath"),
+    item("Reduced Latency When Monitoring", "mx.dualPath"),
     sub("Channel Delay"),
     item("Selected Channel Earlier (1 ms)", "lt.nudgeEarly"),
     item("Selected Channel Later (1 ms)", "lt.nudgeLate"),

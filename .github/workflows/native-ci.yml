@@ -113,6 +113,8 @@ jobs:
           python3 tools/native-lab/nb_export_check.py build/alengine build/albus out/export | tee out/engine-export.txt
           python3 -c "import numpy" 2>/dev/null || pip3 install --user --break-system-packages numpy
           python3 tools/native-lab/nb_pdc_check.py build/alengine build/albus out/pdc | tee out/engine-pdc.txt   # delay compensation for look-ahead devices (22 Dec)
+          python3 tools/native-lab/nb_played_check.py build/alengine build/albus out/played | tee out/engine-played.txt   # reduced latency: the played track waits for nobody, its clips stay in time (24 Dec)
+          python3 tools/native-lab/nb_lowbuffer_check.py build/alengine build/albus out/lowbuffer | tee out/engine-lowbuffer.txt   # and the small buffer meanwhile; what 'lat' says (24 Dec)
           python3 tools/native-lab/nb_stems_check.py build/alengine build/albus out/stems | tee out/engine-stems.txt   # several stems of an export at once (22 Dec)
           python3 tools/native-lab/nb_sleep_check.py build/albus out/sleep | tee out/engine-sleep.txt   # silent instruments and devices are not rendered (22 Dec)
           python3 tools/native-lab/nb_cores_check.py build/alengine build/albus out/cores | tee out/engine-cores.txt   # several processor cores: same sound, the setting, a gap names its track (22 Dec)
