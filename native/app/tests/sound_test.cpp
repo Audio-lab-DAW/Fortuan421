@@ -16,6 +16,7 @@
 #include "frame/frame.h"
 #include "frame/settings.h"
 #include "frame/settings_backup.h"
+#include "frame/settings_look.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -99,15 +100,18 @@ struct Rig {
     app->pointer({PointerEvent::Up, b.centerX(), b.centerY(), 0, 1, 0});
     return true;
   }
-  // the button on the right of a settings row, found by the row's label (searched for, so it is in sight)
+  // the button (the k-th) of a settings row, found by the row's label (searched for, so it is in sight)
   View* rowButton(const std::string& label, size_t k = 0) {
     app->ui().closeLayer(app->ui().layers().back());
     openSettings(app->ui(), app->frame().prefs, [this](const std::string& id) { app->frame().cmds.run(id); }, "", label);
     run(0.1);
     View* row = nullptr;
     auto ls = app->ui().layers();
-    find(ls.back(), [&](View* v) { if (v->describe() == label && v->children().size() == 3) row = v; return row != nullptr; });
-    return row ? row->children()[2]->children()[k].get() : nullptr;
+    find(ls.back(), [&](View* v) { if (v->describe() == label && !v->children().empty()) row = v; return row != nullptr; });
+    View* name = row ? nameOfRow(row) : nullptr;  // the control is the next thing on the name's line
+    if (!name) return nullptr;
+    View* control = name->parent()->parent()->children()[1]->children()[0].get();
+    return control->describe().rfind("choice ", 0) == 0 ? control->children()[k].get() : control;
   }
   Json ask(const std::string& line) {
     auto a = std::make_shared<std::string>();

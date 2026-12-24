@@ -174,7 +174,7 @@ const KeyLine kKeys[] = {
     {"note.tool8", Key::Num8, 0, "notes"},  // Hand
     {"note.tool9", Key::Num9, 0, "notes"},  // Zoom
     {"note.tool10", Key::Y, 0, "notes"},  // Listen
-    {"note.tool11", Key::Num9, 0, "notes"},  // Slide: new in this app
+    {"note.tool11", Key::G, 0, "notes"},     // Slide (glide): new in this app; 9 is Zoom
 };
 
 // more keys of the same commands: Bitwig's key where Live's is the first, and the keys Fortuan had before this table

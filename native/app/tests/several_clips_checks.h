@@ -125,6 +125,7 @@ void severalClipsChecks(T t) {
   }
   {  // quantize: each clip by its own bars, strays pulled in
     pickAll();
+    R->quant().setStrength(100, true);
     R->quantize();
     settle(0.1);
     check(same(starts(a), {0, 1, 2}) && same(starts(b), {0, 4, 6}), "Quantize works over both");

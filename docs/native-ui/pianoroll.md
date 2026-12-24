@@ -351,7 +351,7 @@ the hand), `note_light.h` (the light of selected notes, shared with plain notes)
   or the editor, a double-click or a right-click removes it. Points show on selected notes, with the Slide tool on all of them.
 - Join: drag a note's end onto a later note of another pitch. They become one note; the slide arrives where the second one
   started. The point where the slide begins sets how long it takes. Notes menu, "Slide and pressure": Join the notes with slides.
-- Slide tool (key 9): from outside into a note = a scoop, from a note outwards = a fall, on to the next note = they join.
+- Slide tool (key G): from outside into a note = a scoop, from a note outwards = a fall, on to the next note = they join.
   Right-click: eased or straight, and how long a join takes.
 - A note's end pulled longer or shorter leaves its points where they are in time; ready-made shapes and every other length command
   stretch with the note. Slice, Chop, Glue, Flip and Reverse keep the glide right.
