@@ -1,6 +1,8 @@
 // Fortuan Native: the Browser's long lists (see browser_list.h).
 #include "devices/browser_list.h"
 
+#include "devices/fx_cards.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -18,7 +20,7 @@ using namespace fn::ui;
 
 namespace {
 constexpr SkColor kStar = 0xffffd166;
-constexpr float kPicW = 34, kPicH = 20;
+constexpr float kPicW = 52, kPicH = 30;  // every row's picture: an instrument's emblem as large as an effect's picture (Ilja, 24 Dec 2026)
 SkPaint fillP(SkColor c) { SkPaint p; p.setAntiAlias(true); p.setColor(c); return p; }
 // one line, an ellipsis when it does not fit; returns its width
 float words1(SkCanvas* c, const Ctx& x, const std::string& s, float px, float cy, float w, float size, SkColor col, int weight = 400, int align = 0) {
@@ -211,7 +213,9 @@ void BrowseList::picture(SkCanvas* c, const Ctx& x, const BrowseItem& it, const 
       else if (!it.def->inst && !it.def->presets.empty()) st.apply(*it.def, it.def->presets[0]);
       SkPictureRecorder rec;
       const SkRect r = SkRect::MakeWH(pic.width() * k, pic.height() * k);
-      drawPicture(rec.beginRecording(r), r, PicArgs{*it.def, st, it.def->color, x.th, true});
+      PicArgs a{*it.def, st, it.def->color, x.th, true};
+      a.sign = !own;  // a preset's card shows that preset's own curve
+      drawPicture(rec.beginRecording(r), r, a);
       pc = rec.finishRecordingAsPicture();
     }
     c->save();
@@ -271,9 +275,11 @@ void BrowseList::paint(SkCanvas* c, const Ctx& x) {
       };
       if (!list) {  // a card: the picture, under it the name and where it comes from
         const bool big = fView == BrowseView::Large;
-        const float foot = big ? 32 : 18;
+        const float foot = big ? 36 : 25;
         picture(c, x, it, SkRect::MakeLTRB(r.left() + 4, r.top() + 4, r.right() - 4, r.bottom() - foot));
-        words1(c, x, it.name, r.left() + 6, r.bottom() - foot + 9, r.width() - 12, x.th.fs1, x.th.ink, sel ? 600 : 500);
+        // an effect's logo stands before its name
+        const float lg = it.def && !it.def->inst && drawFxLogo(c, SkRect::MakeXYWH(r.left() + 4, r.bottom() - foot + (big ? 3 : 4.5f), 16, 16), it.def->type, it.def->color) ? 20 : 0;
+        words1(c, x, it.name, r.left() + 5 + lg, r.bottom() - foot + (big ? 11 : 12.5f), r.width() - 11 - lg, x.th.fs1, x.th.ink, sel ? 600 : 500);
         if (big) words1(c, x, it.sub, r.left() + 6, r.bottom() - 9, r.width() - 12, x.th.fs1, x.th.mut);
         if (sel && !x.th.flat) {
           SkPaint p = fillP(x.th.accent);
@@ -291,7 +297,8 @@ void BrowseList::paint(SkCanvas* c, const Ctx& x) {
       }
       const SkRect pic = SkRect::MakeXYWH(r.left() + 3, r.centerY() - kPicH / 2, kPicW, kPicH);
       picture(c, x, it, pic);
-      const float tx = pic.right() + 8, room = r.right() - 46 - tagDotsWidth(it.tags) - tx;
+      const float lg = it.def && !it.def->inst && drawFxLogo(c, SkRect::MakeXYWH(pic.right() + 7, r.centerY() - 9, 18, 18), it.def->type, it.def->color) ? 24 : 0;
+      const float tx = pic.right() + 8 + lg, room = r.right() - 46 - tagDotsWidth(it.tags) - tx;
       const float w = words1(c, x, it.name, tx, r.centerY(), room, x.th.fs2, x.th.ink, sel ? 600 : 400);
       if (room - w > 34) words1(c, x, it.sub, tx + w + 10, r.centerY(), room - w - 10, x.th.fs1, x.th.mut, 400, 2);
       marks();

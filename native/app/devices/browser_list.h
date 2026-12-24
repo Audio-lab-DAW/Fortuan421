@@ -84,8 +84,8 @@ class BrowseList : public ui::View {
   void wake(double now) override;
   std::string helpAt(SkPoint p, SkRect* area) const override;
   std::string describe() const override { return "browser list"; }
-  static constexpr float kRow = 26, kHead = 26, kCol = 270, kGap = 10;
-  static SkSize card(BrowseView v) { return v == BrowseView::Large ? SkSize{140, 118} : SkSize{108, 86}; }
+  static constexpr float kRow = 34, kHead = 26, kCol = 270, kGap = 10;  // a row holds a picture of 52 x 30
+  static SkSize card(BrowseView v) { return v == BrowseView::Large ? SkSize{124, 100} : SkSize{100, 82}; }
   float line() const { return fView == BrowseView::List ? kRow : card(fView).height() + 6; }  // from one row to the next
 
  private:
