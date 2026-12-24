@@ -120,7 +120,7 @@ Cursor ArrHeaders::cursorAt(SkPoint p, uint32_t) const {
   const int t = fS->trackAtY(p.y() + fS->fV.y0, &lane);
   if (t < 0 || t >= (int)S->tracks.size()) return Cursor::None;
   if (lane >= 0) return in(laneButton(t, lane, 0).makeOutset(2, 2)) || in(laneButton(t, lane, 1).makeOutset(2, 2)) ? Cursor::Point : Cursor::None;
-  if (buttonAt(t, p) >= 0) return Cursor::Point;
+  if (buttonAt(t, p) >= 0 || versionAt(t, p) >= 0) return Cursor::Point;
   if (fS->hdrGrid(t)) for (int k : {HpFreeze, HpByp, HpOut, HpSends, HpColor, HpPhase, HpMono}) if (in(gridRect(t, k))) return Cursor::Point;
   if (S->tracks[t].group && in(foldRect(t).makeOutset(3, 3))) return Cursor::Point;
   return in(volRect(t)) || in(panRect(t)) ? Cursor::SizeH : Cursor::None;

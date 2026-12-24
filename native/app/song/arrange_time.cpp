@@ -313,6 +313,7 @@ bool Song::relayTime(const std::vector<TimeSeg>& in, const char* label) {
   for (size_t i = 0; i < T.size(); ++i) {
     const std::vector<Value> cl = items(T.at(i).get("clips"));
     if (!cl.empty()) { t.set(clipsP((int)i), fm::makeArr(relayClips(cl, segs))); any = true; }
+    if (const Value tv = relayVersions(T.at(i), segs); tv.isObj()) { t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)i), Seg::key(K("tv"))}, tv); any = true; }
     const Value tk = T.at(i).get("tk");  // loop takes: the folder starts where its clips went
     if (tk.isObj() && tk.get("a").isNum())
       for (auto& [at, copy] : placesOf(segs, num(tk.get("a"))))

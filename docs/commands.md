@@ -297,6 +297,12 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Rename the selected track |  | `track.rename` |
 | Colour of the selected track… |  | `track.colour` |
 | Marquee tool (time range) | 2 (arrangement) | `tool.range` |
+| New empty version of the track |  | `track.versionNew` |
+| New version of the track as a copy |  | `track.versionCopy` |
+| Next version of the track |  | `track.versionNext` |
+| Previous version of the track |  | `track.versionPrev` |
+| Rename this version of the track… |  | `track.versionRename` |
+| Delete this version of the track |  | `track.versionDelete` |
 | Mute or unmute inside the range |  | `range.mute` |
 | Split clips at the range's edges |  | `range.split` |
 | Another range after this one |  | `range.addNext` |
@@ -742,4 +748,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-658 commands.
+664 commands.

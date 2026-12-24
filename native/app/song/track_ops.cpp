@@ -164,6 +164,7 @@ std::vector<std::string> Song::duplicateTracks(const std::vector<int>& ts) {
       fxIds(tr.get("fx"));
       clipIds(tr.get("frz").get("clips"));
       fxIds(tr.get("frz").get("fx"));
+      for (size_t v = 0; v < tr.get("tv").get("list").size(); ++v) clipIds(tr.get("tv").get("list").at(v).get("clips"));  // versions that wait
     }
     m.erase("");
     std::vector<Value> copies;

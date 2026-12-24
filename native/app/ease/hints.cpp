@@ -193,6 +193,11 @@ std::string ArrHeaders::hintAt(SkPoint p) const {
   static const char* const kWhat[] = {"Mute", "Solo", "Record arm · Armed tracks record what comes in or what you play", "Devices · Show this track's instrument and effects",
                                       "Read · Its automation plays, or is ignored", "Write · Record the moves of this track's controls",
                                       "Lanes · Open or close its automation lanes · Right-click: menu", "Monitor · Hear the input"};
+  if (const int v = versionAt(t, p); v >= 0) {
+    const song::Track& T = S->tracks[(size_t)t];
+    if (versionRects(t).one) return ArrangeScreen::versionName(T, T.version) + " of " + std::to_string(T.versions.size()) + " · Click: the list of this track's versions";
+    return ArrangeScreen::versionName(T, v) + (v == T.version ? " · It plays" : " · Click: play this version of the track") + " · Right-click: new, rename, delete";
+  }
   if (const int b = buttonAt(t, p); b >= 0) return kWhat[b];
   if (S->tracks[t].group && in(foldRect(t).makeOutset(3, 3))) return "Fold or unfold the group";
   if (in(volRect(t))) return "Volume · Drag sideways · Shift: fine · Double-click: 0 dB";

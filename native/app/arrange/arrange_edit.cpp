@@ -608,6 +608,12 @@ void ArrangeScreen::trackMenu(int ti, SkPoint at, double beat, bool single) {
                        laneItem("Clip envelope: Filter cutoff", "cut"), laneItem("Clip envelope: Resonance", "res")}) lanes.kids.push_back(m);
     if (!items.empty()) items.push_back({"-"});
     items.push_back(lanes);
+    if (!t.bus && !t.group) {
+      MenuItem v;
+      v.label = t.versions.empty() ? "Track versions" : "Track versions (" + std::to_string(t.versions.size()) + ")";
+      versionsMenu(ti, v.kids);
+      items.push_back(std::move(v));
+    }
     if (fPiano) {  // stage 10b: takes, the chord lane row (step clips and following the chords stand further up)
       std::vector<MenuItem> more;
       fPiano->trackMenuMore(ti, more);
@@ -1994,8 +2000,9 @@ void ArrHeaders::paintGridRow(SkCanvas* c, const Ctx& x, int i, const HdrLayout&
   const HdrGrid g = HdrGrid::of(L, SkRect::MakeXYWH(0, y, bounds().width(), h), t.depth * 14.f);
   const bool sideStrip = g.side == 'L' || g.side == 'R';
   for (int k = 0; k < HpCount; ++k) {
-    const SkRect r = g.rect(L, k);
+    SkRect r = g.rect(L, k);
     if (r.isEmpty() || !L.on[k]) continue;
+    if (k == HpTitle) r.fRight -= versionRoom(i);
     HdrState s = fS->hdrState(i, k);
     if (k == HpTitle && t.group && !sideStrip) s.indent = 14;
     if (k == HpTitle)
@@ -2031,7 +2038,9 @@ void ArrHeaders::paintThin(SkCanvas* c, const Ctx& x, int i, Lit& lit) {
   if (!T.icon.isEmpty()) drawHdrPart(c, x, HpIcon, T.icon, fS->hdrState(i, HpIcon), 0, true, &lit);
   HdrState title = fS->hdrState(i, HpTitle);
   if (std::string n = dragNumber(i, T.vol.width() >= 64); !n.empty()) title.name = std::move(n);  // no room for it elsewhere: in the name's place while it is dragged
-  drawHdrPart(c, x, HpTitle, T.name, title, 0, true, &lit);
+  SkRect name = T.name;
+  name.fRight -= versionRoom(i);
+  drawHdrPart(c, x, HpTitle, name, title, 0, true, &lit);
   if (!T.vol.isEmpty()) {
     const HdrState s = fS->hdrState(i, HpVol);
     SkRect r = T.vol;
@@ -2145,6 +2154,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     }
     if (t.read && !hdrBare(th, HpRead, true)) lit.lamp(buttonRect(k, 4), kReadLit);  // the lamp follows the button's own state (it stayed lit with R off)
     if (t.autoArm) lit.lamp(buttonRect(k, 5), kArmLit);
+    if (const Versions v = versionRects(k); !v.chip.empty()) lit.lamp(v.chip[v.one ? 0 : (size_t)t.version], kLaneLit);
     if (!t.lanes.empty() && !hdrBare(th, HpLanes, true)) lit.lamp(buttonRect(k, 6), kLaneLit);
     if (const HdrLayout* L = fS->hdrGrid(k)) {  // the extra buttons only a grid layout has (Ilja, 23 Dec 2026: phase was drawn on without its light)
       const HdrGrid g = HdrGrid::of(*L, SkRect::MakeXYWH(0, fS->fRowY[i] - fS->fV.y0, w, fS->rowHeight(k)), t.depth * 14.f);
@@ -2357,6 +2367,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     if (!fS->fMarkTrack.empty() && t.id == fS->fMarkTrack) drawMark(c, row, MarkOn);
     }
     }
+    paintVersions(c, x, (int)i, lit);
     // lanes: name, live value, on/off, ✕
     auto leaving = fS->lanesLeaving.find(t.id);  // just closed: they show until the rows below cover them
     const std::vector<song::Lane>& lanes = leaving != fS->lanesLeaving.end() ? leaving->second : t.lanes;
@@ -2619,6 +2630,16 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
         if (e.button == 1) fS->laneMenu(ti, lane, at);
         else fS->laneRemoveAsk(ti, lane, at);
       }
+      return true;
+    }
+    if (const int v = versionAt(ti, p); v >= 0) {
+      const Versions r = versionRects(ti);
+      if (e.button == 1 || r.one) {
+        std::vector<MenuItem> items;
+        fS->versionsMenu(ti, items);
+        const SkRect& q = r.chip[(size_t)v];
+        openMenu(*window(), std::move(items), e.button == 1 ? at : SkPoint{wr.left() + q.left(), wr.top() + q.bottom() + 2});
+      } else if (e.button == 0) fS->useVersion(ti, v);
       return true;
     }
     if (e.button == 1) {
