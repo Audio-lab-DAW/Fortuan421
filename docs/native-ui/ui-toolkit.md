@@ -107,19 +107,22 @@ segmented control, Logic's and Live's settings, and the options screen of Gears 
 - Every tab but Plug-ins is built from the schema, row by row (`addVisualPage`, frame/settings_visual.cpp). A `Header`
   row starts a section. A section is **one strip down its left side** with a small picture for every row (lit when on,
   the chosen option's picture or its short value for a choice, a small gauge for an amount, a keycap for a key), a thin
-  line from the picture to the name, and the control at the right end. One line per setting (`kRowH`).
+  line from the picture to the name, and the control right behind the column of names (see the next section). One
+  line per setting (`kRowH`).
 - One kind of control per kind of setting, chosen by `RowView` in frame/settings.cpp: a switch; two to five short
   options side by side in one sunk-in row (`SegRow`, when `SegRow::fits`); a longer or a live list as a drop-down that
   shows the pictures in its menu; an amount as a bar with its number inside; a number field; a text field; a button.
   A click anywhere on a switch's line turns it.
 - What a setting does is said in **one place, the foot of the window** (`InfoLine`), while the pointer is on its row:
-  name, default, hint. Only a line that is worked out now (`settingLive` hint, `settingNotes`) still stands under a
-  name. So a new setting needs no thought about room for its hint.
+  name, default, hint. Only a line that is worked out now (`settingLive` hint, `settingNotes`) still stands on the
+  row: right of the control, and under the row where the window is narrow. So a new setting needs no thought about
+  room for its hint.
 - Short sections stand **side by side in two columns**; a long section with no neighbour stands beside itself. A row
   fits half a page when `rowNeeds()` says so (name on up to two lines + control). In a narrow window the second
   column goes under the first by itself (flex wrap), nothing is rebuilt.
 - **Pages inside a tab** ("tabs inside tabs"): the table `subDefs()` in settings_visual.cpp names them by the section
-  titles they hold (Look, Audio and Export have them now). A section nobody lists goes onto the last page of its tab.
+  titles they hold, for every tab, and the order of the sections on a page (see the next section). A section nobody
+  lists goes onto the last page of its tab.
   The page's name stands in the window's fixed head, beside the tab's title and "Reset this page" (which resets the
   whole tab). Settings opens on the page last looked at, for as long as the app runs (kept in `Prefs::run`, which is never saved).
 - A changed row draws a small ↺ between its picture and its name: a click there, or a right-click anywhere on the
@@ -145,3 +148,46 @@ segmented control, Logic's and Live's settings, and the options screen of Gears 
 - Test: `fortuan_native_settings_test --pages 1 --out DIR` runs only the page checks and writes `page-<tab>-N.png`
   at 2x (the pages inside a tab one after the other), `page-light-*.png` and `page-small-*.png`: every schema row must
   have a place on a page of its tab, nothing may be wider than its page or cut short, also in a small window.
+
+## Settings: where things stand, and the column of names (24 Dec 2026)
+
+Ilja, 24 Dec 2026: "put the interface size on the top", "go through everything", "a lot of things can be rearranged to
+make more sense", look at Ableton and Bitwig, keep the pictures; and of a page whose drop-downs stood at the right edge:
+"way too far from the text on the left", "a lot of work for your eye", "fix that throughout the whole settings".
+Looked at: Live 12's Settings (Display & Input begins with the language and the zoom; Theme & Colors; Audio; Link,
+Tempo & MIDI; File & Folder; Library; Plug-Ins; Record, Warp & Launch; Licenses & Updates) and Bitwig's Dashboard
+(Behavior, Audio, Controllers, Synchronization, Shortcuts, User Interface with the scaling, Recording, Locations,
+Plug-ins). Both have a column of names with the control right beside it.
+
+- **The column of names.** All sections that stand in one column of a page share one column of names (`NameGroup`,
+  `NameLabel`; `Section::took` joins them). It is as wide as its longest name and never wider than `kNameMost`
+  (176 points); the control begins right behind it, so every control of a column begins on one line and none is more
+  than a few points from its name. `fortuan_native_settings_test` checks every row for that, and that no name of a row
+  breaks over two lines at the full window.
+- **A long name gets a short one**: `briefs()` in frame/settings_pics.cpp (a name only, the row keeps the picture of
+  its kind), or the name of its line in the picture table. The whole label still stands in the foot of the window and
+  is what the search and the tests read. A long name makes the whole column wide, so keep row names to about 20 letters.
+- A bar gives way where a column is short of room (down to 96 points), the name does not. A line that is worked out
+  now stands right of the control and goes under the row in a narrow window.
+- **The order of the tabs** is by job, with a small gap between the groups in the list at the left: the app (General,
+  Look, Layout), the song on screen (Arrange, Mixer), sound in and out (Audio, Record and MIDI, Chord sets, Plug-ins),
+  files (Project, Export), the machine (Performance, Developer). `build()` in settings_schema.cpp sorts the tabs by
+  that list at its end, so a tab added by settings_more.cpp falls into its place.
+- **Interface size is the first row of the first tab** (General > Size and motion, with Density and the two motion
+  switches), on a long bar. A test holds it there. What somebody looks for first comes first on its tab.
+- **One table says what stands where**: `subDefs()` in settings_visual.cpp lists, for every tab, its pages and the
+  sections of each page in their order. The schema only says which tab a row is on and under which `Header`; two
+  `Header` rows with the same title on one tab are one section (so settings_more.cpp can add rows to a section of the
+  schema). A new section must be added to the table, or it goes to the end of its tab's last page.
+- To put a row somewhere, settings_more.cpp has `front(tabs, tabId, rows)` and `after(tabs, id, row)`. A row's id is
+  its storage key and never changes when the row moves; its tab is part of its shown name ("General › Interface
+  size" in What is changed), so moving a row to another tab changes that text, nothing else.
+- What moved on 24 Dec: size, density and motion from Look and Developer to General; What is new, Keyboard
+  shortcuts, What is changed and Reset every setting from Developer to General; the top bar and transport bar buttons
+  from Look to Layout ("Top bar and transport bar"); the grid outside the song into Look's Arrangement grid; the
+  recording input and the recording delay onto Audio's first page; Processing threads and the CPU box to Performance;
+  the ARA switch to Plug-ins; Follow onto the Playhead page; count-in and metronome to the top of Record and MIDI.
+- **The search** shows what it finds as the same strips with pictures, one per page ("Look › Theme and colours"),
+  with the controls behind the names (`addStripSection`).
+- Pages that are not built from the schema: Plug-ins (`RowView::nearName` gives its rows a fixed column of names),
+  Mixer and Playhead (`addStripSection`, which joins the column of names by itself).

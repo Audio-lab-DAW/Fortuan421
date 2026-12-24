@@ -140,30 +140,30 @@ class RowView : public View {
     YGNodeStyleSetMinHeight(node(), kRowH);
     if (auto it = settingLive().find(r.id); it != settingLive().end()) fLive = &it->second;
     if (auto note = settingNotes().find(r.id); note != settingNotes().end()) fNote = note->second;
-    View* left = add<View>();
+    // The name stands in the column of names of its part of the page, and the control begins right behind that column
+    // (Ilja, 24 Dec 2026: a control at the far right edge was too far from its name). Only a line that is worked out now
+    // (what was measured, which song) is written on the row: it follows the control and takes the room that is left, and
+    // goes under the two in a narrow window. The fixed explanations are told at the foot of the window.
+    const bool told = fNote || (fLive && fLive->hint);
+    View* line = this;
+    if (told) {
+      wrap();
+      line = add<View>();
+      line->row().alignItems(1).gap(8).shrink(1);
+      YGNodeStyleSetMinWidth(line->node(), 0);
+    }
+    View* left = line->add<View>();
     left->shrink(1).gap(0);
     const std::string brief = settingPicName(r.id);
-    fName = left->add<Label>(brief.empty() ? r.label : brief, 2, Label::Ink);
+    fName = left->add<NameLabel>(brief.empty() ? r.label : brief, 2, Label::Ink);
     fName->lines(2);
-    // only a line that is worked out now stands under the name (what was measured, which song): the fixed ones are
-    // told at the foot of the window
-    if (fNote || (fLive && fLive->hint)) { fHint = left->add<Label>(fNote ? fNote() : hintText(), 1, Label::Mut); fHint->lines(4); }
     // no ↺ button here: a changed row draws a small ↺ between its picture and its name (a click there puts the default
     // back), so a row keeps its width and nothing jumps while a value is dragged away from its default
     fReset = nullptr;
-    View* ctl = add<View>();
+    View* ctl = line->add<View>();
     ctl->row().alignItems(1).gap(6);
-    if (r.kind == SettingRow::Info && fHint) {  // a read-out with a line about it: the line takes what the read-out leaves
-      left->grow();
-      YGNodeStyleSetFlexBasis(left->node(), 0);
-      ctl->shrink(1);
-      YGNodeStyleSetMaxWidthPercent(ctl->node(), 50);
-    } else if (r.kind == SettingRow::Info) {  // a read-out: its text follows the name and takes the room
-      ctl->grow().shrink(1);
-    } else {
-      left->grow();
-      ctl->shrink(0);
-    }
+    if (r.kind == SettingRow::Info && !told) ctl->grow().shrink(1);  // a read-out: its text follows the name and takes the room
+    else ctl->shrink(r.kind == SettingRow::Info ? 1 : 0);
     switch (r.kind) {
       case SettingRow::Toggle:
         fToggle = ctl->add<Toggle>(false, [this](bool on) { fPrefs.set(fRow.id, Json(on)); });
@@ -185,8 +185,15 @@ class RowView : public View {
         break;
       }
       case SettingRow::Slider:
-        fSlider = ctl->add<Slider>(150.f);
+        fSlider = ctl->add<Slider>(r.id == "look.zoom" ? 230.f : 150.f);  // the size of everything: a long bar, easy to set
         fSlider->setLook(Slider::Text);
+        // where a column is short of room the bar gives way, not the name: the name stays on one line and the bar still
+        // begins in the column of the controls
+        fSlider->shrink(1);
+        YGNodeStyleSetMinWidth(fSlider->node(), 96);
+        ctl->shrink(1);
+        YGNodeStyleSetMinWidth(ctl->node(), 96);
+        left->shrink(0);
         fSlider->onChange = [this](float v) {
           fPrefs.set(fRow.id, Json(sliderAt(v)));
           sync();
@@ -219,12 +226,20 @@ class RowView : public View {
         break;
       default: break;
     }
+    if (told) {
+      View* tail = add<View>();
+      tail->grow().shrink(1);
+      YGNodeStyleSetFlexBasis(tail->node(), 210);
+      YGNodeStyleSetMinWidth(tail->node(), 0);
+      fHint = tail->add<Label>(fNote ? fNote() : hintText(), 1, Label::Mut);
+      fHint->lines(8);  // a long note stays whole at 200 % size too
+    }
     sync();
   }
   RowView(const SettingRow& r, Prefs& p, std::function<void(const std::string&)> run, const std::string& tabTitle)
       : fRow(r), fPrefs(p) {
     row().alignItems(1).gap(12).padding(7, 4);
-    View* left = add<View>();
+    View* left = fLeft = add<View>();
     left->grow().shrink(1).gap(1);
     auto* l = left->add<Label>(r.label, 3, Label::Ink);
     l->lines(2);
@@ -232,10 +247,10 @@ class RowView : public View {
     if (auto it = settingLive().find(r.id); it != settingLive().end()) fLive = &it->second;
     std::string h = hintText();
     if (auto note = settingNotes().find(r.id); note != settingNotes().end()) { fNote = note->second; h = fNote(); }
-    if (!h.empty() || (fLive && fLive->hint)) { fHint = left->add<Label>(h, 1, Label::Mut); fHint->lines(fLive && fLive->hint ? 8 : 2); }
+    if (!h.empty() || (fLive && fLive->hint)) { fHint = left->add<Label>(h, 1, Label::Mut); fHint->lines(fLive && fLive->hint ? 8 : 3); }
     fReset = add<Button>("↺", [this] { fPrefs.reset(fRow.id); });
     fReset->tip = "Put back to the default";
-    View* ctl = add<View>();
+    View* ctl = fCtl = add<View>();
     ctl->row().alignItems(1).gap(8);
     switch (r.kind) {
       case SettingRow::Toggle:
@@ -387,6 +402,17 @@ class RowView : public View {
   }
 
   bool last = false;  // the last row of its card has no line under it
+  // a row with its whole label and the line under it (the Plug-ins page): the names of the card take one column of this
+  // width and the control stands right behind it, not at the far edge
+  void nearName(float w) {
+    if (fCompact || !fLeft) return;
+    YGNodeStyleSetFlexGrow(fLeft->node(), 0);
+    YGNodeStyleSetFlexBasis(fLeft->node(), w);
+    if (fHint) fHint->lines(3);
+    View* rest = add<View>();
+    rest->grow();
+    orderChildren({fLeft, fCtl, fReset, rest});  // the ↺ behind the control: it comes and goes without moving it
+  }
 
  private:
   static void small(Button* b) {  // a button in a one-line row
@@ -467,6 +493,7 @@ class RowView : public View {
   PointFn fPoint;
   SegRow* fSeg = nullptr;
   Label* fName = nullptr;
+  View *fLeft = nullptr, *fCtl = nullptr;
   Button *fReset, *fChoice = nullptr, *fAction = nullptr;
   Toggle* fToggle = nullptr;
   Slider* fSlider = nullptr;
@@ -611,6 +638,9 @@ class SettingsView : public Box {
     int idx = 0;
     for (auto& t : settingsSchema()) {
       int i = idx++;
+      // a little room where another kind of thing begins: how the app looks, the song's two views, sound in and out,
+      // files, the machine (the order is the schema's, settings_schema.cpp)
+      if (t.id == "arrange" || t.id == "audio" || t.id == "project" || t.id == "performance") tabs->add<View>()->height(7);
       fTabs.push_back(tabs->add<TabItem>(t.id, t.title, [this, i] { select(i); }));
     }
     // the Fortuan card under the tabs (Ilja, 23 Dec 2026): the wireframe axolotl turning, the name and the version under it
@@ -748,7 +778,7 @@ class SettingsView : public Box {
       fSubs->setHidden(false);
       if (fSubRow) fSubRow->setValue(std::to_string(fSub));
       auto old = [this](View* to, const char* id) {
-        if (const SettingRow* r = findSetting(id)) { fRows.push_back(to->add<RowView>(*r, fPrefs, fRun, "")); fRows.back()->last = true; }
+        if (const SettingRow* r = findSetting(id)) { fRows.push_back(to->add<RowView>(*r, fPrefs, fRun, "")); fRows.back()->last = true; fRows.back()->nearName(360); }
       };
       // one line per setting, with room at its left for the section's strip of small pictures (settings_visual.cpp)
       const std::function<View*(View*, const SettingRow&)> line = [this](View* to, const SettingRow& r) -> View* {
@@ -770,7 +800,22 @@ class SettingsView : public Box {
       fSubs->setHidden(true);
       auto hits = searchSettings(q);
       if (hits.empty()) c->add<Label>("No setting matches “" + q + "”", 2, Label::Mut);
-      for (auto& h : hits) addRow(c, *h.second, h.first->title);
+      // what was found looks as it does on its page: a strip of pictures for each page it comes from, with the page's
+      // name over it ("Look › On screen"), so the place to find it next time is learned on the way
+      const std::function<View*(View*, const SettingRow&)> line = [this](View* to, const SettingRow& r) -> View* {
+        fRows.push_back(to->add<RowView>(r, fPrefs, fRun, PointFn([this](const SettingRow* row, const std::string& o) { point(row, o); })));
+        return fRows.back();
+      };
+      for (size_t i = 0; i < hits.size();) {
+        const SettingTab* t = hits[i].first;
+        const auto subs = settingSubPages(t->id);
+        const int sub = settingSubPage(t->id, hits[i].second->id);
+        std::vector<const char*> ids;
+        size_t j = i;
+        for (; j < hits.size() && hits[j].first == t && settingSubPage(t->id, hits[j].second->id) == sub; ++j) ids.push_back(hits[j].second->id.c_str());
+        addStripSection(c, t->id, t->title + (sub < (int)subs.size() ? " › " + subs[sub] : ""), ids, fPrefs, line);
+        i = j;
+      }
     }
     endCard();
     YGNodeStyleSetPadding(c->node(), YGEdgeBottom, 14);
@@ -835,16 +880,6 @@ class SettingsView : public Box {
   void endCard() {
     if (fCard && !fRows.empty()) fRows.back()->last = true;
     fCard = nullptr;
-  }
-  void addRow(View* c, const SettingRow& r, const std::string& tabTitle) {
-    if (r.kind == SettingRow::Header) {  // a section title with room above it
-      addSectionHead(c, tabTitle.empty() ? settingsSchema()[fTab].id : std::string(), r.label);
-      endCard();
-      return;
-    }
-    if (!fCard) fCard = c->add<Card>();
-    RowView* rv = fCard->add<RowView>(r, fPrefs, fRun, tabTitle);
-    fRows.push_back(rv);
   }
   Prefs& fPrefs;
   std::function<void(const std::string&)> fRun;

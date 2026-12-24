@@ -60,6 +60,16 @@ void append(std::vector<SettingTab>& t, const std::string& tabId, std::vector<R>
   if (at != x->rows.begin() && (at - 1)->kind == R::Header) --at;  // with their header: the new rows are no part of that section
   x->rows.insert(at, rows.begin(), rows.end());
 }
+// rows at the front of a tab; the page's own table says where a section stands (subDefs, settings_visual.cpp)
+void front(std::vector<SettingTab>& t, const std::string& tabId, std::vector<R> rows) {
+  if (SettingTab* x = tab(t, tabId)) x->rows.insert(x->rows.begin(), rows.begin(), rows.end());
+}
+// one row right behind another one, in that one's section
+void after(std::vector<SettingTab>& t, const std::string& id, R r) {
+  for (auto& x : t)
+    for (size_t i = 0; i < x.rows.size(); ++i)
+      if (x.rows[i].id == id) { x.rows.insert(x.rows.begin() + (long)i + 1, std::move(r)); return; }
+}
 #if defined(__APPLE__)
 const std::vector<std::string> kModKeys = {"ctrl|Cmd", "alt|Option", "shift|Shift", "ctrl+shift|Cmd + Shift", "alt+shift|Option + Shift", "none|None"};
 // Ilja, 23 Dec 2026: one key, not two; Control is the one that is free on a Mac
@@ -79,7 +89,7 @@ const char* const kOtherSay = "Hold the keys and scroll: only wider when the sty
 void addMoreSettings(std::vector<SettingTab>& t) {
   // ---- Record and MIDI › Recording: count-in and metronome, capture (replaces the first draft's Count-in number and
   // "Metronome while recording")
-  append(t, "midi", {
+  front(t, "midi", {
     H("Count-in and metronome"),
     T("midi.metronome", "Metronome on", false, "The click plays with the song", "click tick"),
     T("midi.countIn", "Count-in before playing and recording", false, "", "pre-roll preroll"),
@@ -132,9 +142,6 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     r->options = {"auto|Adaptive grid: follows the zoom", "8bar|8 bars", "4bar|4 bars", "2bar|2 bars", "bar|1 bar", "1/2|1/2 bar", "1/4|Beat (1/4)", "1/8|1/8", "1/16|1/16", "1/32|1/32",
                   "1/4T|1/4 triplet", "1/8T|1/8 triplet", "1/16T|1/16 triplet", "tick|Ticks (1/960 beat)", "smp|Samples (finest)", "off|Off: place freely"};
   append(t, "arrange", {
-    H("Outside the song"),
-    C("arrange.gridAfter", "Grid after the song end", "fade", {"fade|Fade out", "hatch|Fine hatch", "dots|Dots", "bars|Dashed bar lines", "cross|Crosses", "none|Nothing"}, "How the empty space right of the song end is drawn", "outside empty"),
-    C("arrange.gridDock", "Grid in the loop dock", "ladder", {"ladder|Length ladder with dotted bar lines", "beat|Beat dots on each row", "weave|Woven tray", "hatch|Fine hatch", "dots|Dots", "bars|Dashed bar lines", "cross|Crosses", "none|No grid"}, "How the loop dock, left of the song start, is drawn", "outside loops"),
     H("Zoom and scroll"),
     C("arrange.zoomStyle", "Zoom style", "picture", {"picture|Like a picture", "wide|Wider only"}, "Like a picture: clips and tracks grow together. Wider only: the tracks keep their height", "map height tall proportion normal ableton time"),
     T("arrange.overview", "Zooming all the way out opens the song overview", true, "The whole song with its automation and loudness. Off: only Shift+O opens it", "overview far end whole song"),
@@ -161,11 +168,15 @@ void addMoreSettings(std::vector<SettingTab>& t) {
   }
   if (R* r = row(t, "export.truePeak")) r->label = "Safety limiter on the export (true peak: catches peaks above −1 dBTP)";
   // ---- Help: the new windows have rows too (so Settings search finds them)
-  if (SettingTab* d = tab(t, "developer")) {
+  // each where it is looked for (Ilja, 24 Dec 2026; they were the last rows of the Developer tab): the keys with the help
+  // on screen, the update notes with the updates, the CPU box with the other things that measure
+  {
     R a; a.kind = R::Action; a.id = "help.shortcuts"; a.label = "Keyboard shortcuts"; a.hint = "Every key, from the command list"; a.keywords = "keys";
     R b; b.kind = R::Action; b.id = "help.whatsNew"; b.label = "What is new"; b.hint = "The update notes"; b.keywords = "update release notes changes";
     R c; c.kind = R::Action; c.id = "view.cpu"; c.label = "CPU and frame box"; c.hint = "Small live read-out of fps, UI ms and dropped frames"; c.keywords = "cpu load performance";
-    d->rows.push_back(a); d->rows.push_back(b); d->rows.push_back(c);
+    after(t, "general.tourButton", a);
+    after(t, "help.checkUpdates", b);
+    after(t, "help.benchmark", c);
   }
 }
 
