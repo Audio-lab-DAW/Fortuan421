@@ -169,6 +169,37 @@ void seed(const std::string& json, const std::string& file) {
   check(s.openValue(v, "Extras") && s.save(file, err), "the test song saves " + err);
 }
 
+// Step FX and Tape Stop: their steps are clicked on the picture and go to the song (p.steps, what the engines play)
+void testFxSteps(const std::string& out) {
+  fs::remove_all(out + "/state");
+  fs::create_directories(out + "/state");
+  seed(R"({"bpm":120,"master":0,"tracks":[{"id":"ta","name":"Saw","kind":"inst","color":"#7a8bff","vol":0.8,"pan":0,"inst":{"preset":"saw"},"sends":{},"lanes":[],"clips":[],"fx":[{"id":"sf","type":"ftsf","on":true,"p":{}},{"id":"ts","type":"tstop","on":true,"p":{}}]}]})",
+       out + "/steps0.421");
+  App a(out, out + "/steps0.421", 2400);
+  a.app->arrangement()->selectTrack(0);
+  a.settle();
+  auto click = [&](dev::PictureView* G, float x, float y) {
+    const SkRect w = G->winRect();
+    const SkPoint p{w.left() + x * w.width() / G->bounds().width(), w.top() + y * w.height() / G->bounds().height()};
+    a.app->pointer({PointerEvent::Move, p.x(), p.y()});
+    a.app->pointer({PointerEvent::Down, p.x(), p.y(), 0, 1, 0});
+    a.app->pointer({PointerEvent::Up, p.x(), p.y(), 0, 1, 0});
+    a.settle(0.3);
+  };
+  auto* F = a.dock()->chain()->panel("sf")->picture();
+  check(a.param(0, 0, "steps").size() == 0 && F->handles().empty(), "Step FX: a song saved without steps opens without them");
+  const float cw = (F->bounds().width() - 10 - 56) / 16, rh = (F->bounds().height() - 12 - 26) / 4;
+  click(F, 56 + 4.5f * cw, 26 + 1.5f * rh);
+  check(a.param(0, 0, "steps").size() == 16 && a.param(0, 0, "steps").at(4).get("t").num() == 2, "Step FX: a click in the second row makes the step play backwards, and the song has it");
+  F = a.dock()->chain()->panel("sf")->picture();
+  click(F, 56 + 4.5f * cw, 26 + 1.5f * rh + rh * .3f);
+  check(a.param(0, 0, "steps").at(4).get("t").num() == 0, "Step FX: a second click on the step takes the effect away");
+  auto* T = a.dock()->chain()->panel("ts")->picture();
+  click(T, 10 + (T->bounds().width() - 20) / 16 * 2.5f, T->bounds().height() - 15);
+  check(a.param(0, 1, "steps").size() == 16 && a.param(0, 1, "steps").at(2).num() == 1 && a.param(0, 1, "steps").at(3).num() == 0, "Tape Stop: a click on the third step lights it in the song");
+  a.png("fx-steps.png");
+}
+
 // the LFO Shaper's curve is drawn on its picture and goes to the song (p.pts, what the engine plays)
 void testShaperCurve(const std::string& out) {
   fs::remove_all(out + "/state");
@@ -1577,6 +1608,7 @@ int main(int argc, char** argv) {
   if (pictures) {
     testPictureControls(out);
     testShaperCurve(out);
+    testFxSteps(out);
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;
   }
@@ -2636,6 +2668,7 @@ int main(int argc, char** argv) {
   }
   if (gEngine <= 0) testPictureControls(out);
   if (gEngine <= 0) testShaperCurve(out);
+  if (gEngine <= 0) testFxSteps(out);
   // ---- an own preset of a Sampler keeps its sample, for every song
   if (gEngine <= 0) {
     fs::remove_all(out + "/state");

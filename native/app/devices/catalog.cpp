@@ -261,6 +261,27 @@ static void makeTabs(DeviceDef& d, const Json* tabs, const Json* sec) {
   }
 }
 
+// a value of the catalog as the song keeps one
+static fm::Value toValue(const Json& j) {
+  switch (j.type) {
+    case Json::Bool: return fm::Value::boolean(j.b);
+    case Json::Num: return fm::Value::num(j.n);
+    case Json::Str: return fm::Value::str(j.s);
+    case Json::Arr: {
+      std::vector<fm::Value> xs;
+      xs.reserve(j.a.size());
+      for (auto& x : j.a) xs.push_back(toValue(x));
+      return fm::makeArr(std::move(xs));
+    }
+    case Json::Obj: {
+      fm::ObjBuilder b;
+      for (auto& [k, x] : j.o) b.set(fm::key(k), toValue(x));
+      return b.build();
+    }
+    default: return fm::Value::null();
+  }
+}
+
 static DeviceDef readDef(const Json& j, bool inst) {
   DeviceDef d;
   d.type = j.get("type");
@@ -333,14 +354,15 @@ static DeviceDef readDef(const Json& j, bool inst) {
       if (auto* v = x.find("v"); v && v->find("steps") && v->find("steps")->type == Json::Arr)
         for (auto& s : v->find("steps")->a)
           if (s.find("v") && q.steps.size() < 16) q.steps.push_back(Step{s.find("v")->num(), s.find("tr") ? (int)s.find("tr")->num() : 0});
-      if (auto* v = x.find("v"); v && d.type == "shaper" && v->find("pts") && v->find("pts")->type == Json::Arr)
-        for (auto& s : v->find("pts")->a)
-          if (s.find("x") && s.find("y")) q.shape.push_back({s.find("x")->num(), s.find("y")->num(), s.find("c") ? s.find("c")->num() : 0});
       if (auto* v = x.find("v"))
         for (auto& [k, val] : v->o) {
           if (val.type == Json::Num) q.num[k] = val.n;
           else if (val.type == Json::Str) q.text[k] = val.s;
           else if (val.type == Json::Bool) q.text[k] = val.b ? "1" : "0";
+          else if (!inst && (val.type == Json::Arr || val.type == Json::Obj) && !(d.type == "arp" && k == "steps")) {
+            q.lists[k] = toValue(val);  // a drawn curve, steps, a second state: kept whole (the Arpeggiator's steps are q.steps)
+            d.lists.insert(k);
+          }
         }
       d.presets.push_back(q);
     }
@@ -513,7 +535,28 @@ DeviceState DeviceState::fresh(const DeviceDef& d, const std::string& id) {
     s.s["an"] = "post";
   }
   if (d.type == "arp") s.steps.assign(16, Step());
-  if (d.type == "shaper" && !d.inst) s.shape = {{0, 0, 0}, {.5, 1, 0}, {1, 0, 0}};  // up and down once a cycle, until one is drawn
+  // the effects that do nothing without a list start with one, so that a new one is heard
+  if (d.type == "shaper" && !d.inst) setCurve(s, "pts", {{0, 0, 0}, {.5, 1, 0}, {1, 0, 0}});  // up and down once a cycle, until one is drawn
+  if (d.type == "ftvs" && !d.inst) {  // a duck on every beat (its preset Short duck)
+    setCurve(s, "pts", {{0, 0, -.5}, {.28, 1, 0}, {1, 1, 0}});
+    s.s["cyc"] = "1/4";
+  }
+  if (d.type == "ftms" && !d.inst) {  // the filter closes over a bar (its preset Sweep down, 1 bar); the other three wait, flat
+    setCurve(s, "pts_flt", {{0, 1, -.4}, {1, .1, 0}});
+    s.s["on_flt"] = "1";
+    s.s["cyc"] = "1";
+  }
+  if ((d.type == "tstop" || d.type == "ftsf") && !d.inst) {  // the end of the bar: the tape stops over its last beat, Step FX stutters on its last step
+    std::vector<fm::Value> st;
+    for (int i = 0; i < 16; ++i) {
+      if (d.type == "tstop") { st.push_back(fm::Value::num(i >= 12)); continue; }
+      fm::ObjBuilder b;
+      b.set(fm::key("t"), fm::Value::num(i == 15));
+      b.set(fm::key("a"), fm::Value::num(i == 15 ? .5 : .6));
+      st.push_back(b.build());
+    }
+    s.nest["steps"] = fm::makeArr(std::move(st));
+  }
   return s;
 }
 
@@ -539,6 +582,7 @@ void DeviceState::read(const DeviceDef& d, const fm::Value& o, std::string_view 
     else if (x.isBool()) { v[k] = x.boolean() ? 1 : 0; bools.insert(k); }
     else if (x.isStr()) s[k] = std::string(x.str());
     else if (inst && !(type == "kick" && (k == "pc" || k == "ac"))) nest[k] = x;  // the kick's curves: song_link
+    else if (!inst && d.lists.count(k) && (x.arr() || x.obj())) nest[k] = x;      // an effect's curve, steps, second state
   }
   if (inst && type == "venom") {  // Ballistic's matrix: the song's three lists become one number a link, so each can be moved and sent on its own
     static const char* const kLists[3] = {"ms", "mt", "ma"};
@@ -558,10 +602,35 @@ void DeviceState::read(const DeviceDef& d, const fm::Value& o, std::string_view 
   if (type == "sampler" && !o.get("loop").isBool()) s["loop"] = s["mode"] == "classic" ? "1" : "0";  // unset: Classic loops
 }
 
+Curve curveOf(const DeviceState& s, const std::string& key) {
+  Curve c;
+  auto it = s.nest.find(key);
+  if (it == s.nest.end()) return c;
+  const fm::Value& P = it->second;
+  for (size_t j = 0; j < P.size() && j < 512; ++j) {
+    const fm::Value x = P.at(j);
+    if (x.get("x").isNum() && x.get("y").isNum()) c.push_back({x.get("x").num(), x.get("y").num(), x.get("c").isNum() ? x.get("c").num() : 0});
+  }
+  return c;
+}
+
+void setCurve(DeviceState& s, const std::string& key, const Curve& c) {
+  std::vector<fm::Value> pts;
+  pts.reserve(c.size());
+  for (auto& q : c) {
+    fm::ObjBuilder b;
+    b.set(fm::key("x"), fm::Value::num(q[0]));
+    b.set(fm::key("y"), fm::Value::num(q[1]));
+    b.set(fm::key("c"), fm::Value::num(q[2]));
+    pts.push_back(b.build());
+  }
+  s.nest[key] = fm::makeArr(std::move(pts));
+}
+
 bool DeviceState::same(const DeviceState& o) const {
-  if (pad != o.pad || (pad >= 0 && on != o.on) || v != o.v || s != o.s || curves != o.curves || shape != o.shape || nest.size() != o.nest.size()) return false;
-  for (auto a = nest.begin(), b = o.nest.begin(); a != nest.end(); ++a, ++b)
-    if (a->first != b->first || !a->second.sameNode(b->second)) return false;
+  if (pad != o.pad || (pad >= 0 && on != o.on) || v != o.v || s != o.s || curves != o.curves || nest.size() != o.nest.size()) return false;
+  for (auto a = nest.begin(), b = o.nest.begin(); a != nest.end(); ++a, ++b)  // an effect's lists are small and made anew by every edit: by content
+    if (a->first != b->first || !(inst ? a->second.sameNode(b->second) : fm::equal(a->second, b->second))) return false;
   return true;
 }
 
@@ -586,7 +655,10 @@ void DeviceState::apply(const DeviceDef& d, const Preset& p) {
   for (auto& [k, x] : p.text) s[k] = x;
   if (p.hasBands) bands = p.bands;
   if (!p.steps.empty()) for (size_t i = 0; i < steps.size(); ++i) steps[i] = p.steps[i % p.steps.size()];
-  if (p.shape.size() >= 2) shape = p.shape;
+  for (auto& k : d.lists) {  // an effect's curve, steps, second state: the preset's, and none where it has none
+    auto it = p.lists.find(k);
+    if (it != p.lists.end()) nest[k] = it->second; else nest.erase(k);
+  }
   curves.clear();  // a preset forgets what was drawn (Kick designer, Fractal)
   if (type == "crk") {
     if (s.count("fd") && !p.text.count("fd")) s["fd"].clear();

@@ -88,7 +88,7 @@ struct Preset {
   std::vector<Band> bands;  // Pro EQ presets
   bool hasBands = false;
   std::vector<Step> steps;  // Arpeggiator presets
-  std::vector<std::array<double, 3>> shape;  // LFO Shaper presets: the curve (DeviceState::shape)
+  std::map<std::string, fm::Value> lists;  // an effect's settings that are a list or an object (a drawn curve, steps), as the song keeps them
   fm::Value full;           // an instrument's preset: its settings as the song keeps them (drum pads, Grid patch...)
 };
 
@@ -108,6 +108,7 @@ struct DeviceDef {
   std::vector<Tab> tabs;          // always >= 1 (made by the layout rule when the page has none)
   bool designed = false;          // its groups were laid out by hand (design.h), in the order the sound goes through them
   std::vector<Preset> presets;
+  std::set<std::string> lists;    // an effect: the settings its presets keep as a list or an object (Preset::lists); its state keeps these too
   // its knobs can have lanes and modulators. Sample Delay moves the whole track in time: a new plan, never a moving value
   bool automates() const { return type != "sdly"; }
   fm::Value start;                // an instrument: what a new one starts with ("" preset id: startId)
@@ -172,11 +173,10 @@ struct DeviceState {
   std::vector<Band> bands;  // Pro EQ
   std::map<std::string, std::string> eqs;  // Pro EQ: how its spectrum is drawn (EqDisplay, eq.h)
   std::vector<Step> steps;  // Arpeggiator: always 16
-  // LFO Shaper: its drawn curve over one cycle, points {x 0..1, y 0..1, bend -1..1 of the piece after it} (the song's
-  // p.pts). Empty: no curve, the sound goes through as it is (a song saved before the app could draw one)
-  std::vector<std::array<double, 3>> shape;
   std::map<std::string, std::vector<std::pair<double, double>>> curves;  // Kick designer: drawn pitch "pc" and level "ac"
-  std::map<std::string, fm::Value> nest;  // an instrument's parts that are no number or text (pads, vp, g, loop)
+  // an instrument's parts that are no number or text (pads, vp, g, loop). An effect: the lists and objects its presets
+  // carry (DeviceDef::lists), as the song keeps them: a drawn curve (curveOf), steps, Black Hole's second state
+  std::map<std::string, fm::Value> nest;
   std::set<std::string> bools;            // keys the song keeps as true / false
   std::set<std::string> nums;             // choices the song keeps as a number (Ballistic's waves)
   int pad = -1;             // a Kick designer inside a drum pad (id "kd"): which one
@@ -189,5 +189,12 @@ struct DeviceState {
   void read(const DeviceDef& d, const fm::Value& o, std::string_view skip);  // an object of the song into v, s, nest
   bool same(const DeviceState& o) const;  // the same settings (id, on/off and preset name aside)
 };
+
+// A drawn curve of an effect (LFO Shaper and Volume Shaper "pts", Multi Shaper "pts_flt"...): points {x 0..1, y 0..1,
+// bend -1..1 of the piece after it}, in the state's nest as the song's list of {x, y, c}. No list: no points, and
+// the engine leaves the sound as it is.
+using Curve = std::vector<std::array<double, 3>>;
+Curve curveOf(const DeviceState& s, const std::string& key);
+void setCurve(DeviceState& s, const std::string& key, const Curve& c);
 
 }  // namespace fn::dev
