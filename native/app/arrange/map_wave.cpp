@@ -1,6 +1,7 @@
 // Fortuan Native (task MWV): the Map's wave and spectrum, see map_wave.h. Numbers and colours are the web app's
 // (8264f85b: lfSgDraw, lfSgRec, INS.spec, NI_hrDraw).
 #include "arrange/map_wave.h"
+#include "core/ui/flat.h"
 
 #include <algorithm>
 #include <cmath>
@@ -603,7 +604,7 @@ void MapSpectrum::paint(SkCanvas* c, const Ctx& x) {
   c->restore();
   if (!strip) return;
   // the piano strip and the names of the strongest notes
-  c->drawRect(SkRect::MakeXYWH(0, H, W, strip), fillP(0xff080a0e));
+  c->drawRect(SkRect::MakeXYWH(0, H, W, strip), fillP(ui::wellGround(0xff080a0e)));
   auto hz = [](double m) { return 440 * std::pow(2, (m - 69) / 12); };
   f.setSize(7);
   const float sw = X(hz(61)) - X(hz(60));

@@ -16,7 +16,7 @@ inline SkColor flatClip(SkCanvas* c, const Theme& th, const SkRect& r, const son
   static song::Track t;  // clipFace reads the colour and the mute switch of the clip's track; the UI thread only
   t.color = color;
   t.mute = muted;
-  const SkColor full = muted || k.mute ? mix(th.lkLane, 0xff808080, 0.75f) : th.clipCol(color);
+  const SkColor full = muted || k.mute ? mix(th.lkLane, 0xff808080, 0.75f) : th.clipCol(color);  // colour: a muted clip goes to middle grey
   SkColor ink;
   c->save();
   c->clipRRect(flatClipBox(th, r), true);
