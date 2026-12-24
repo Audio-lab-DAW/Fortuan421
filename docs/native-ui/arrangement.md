@@ -484,7 +484,7 @@ The window behind the Controls button over the track headers (`arrange/hdr_windo
   song's end. Before, it stopped 16 bars after the end, so a song that fitted the window could not be moved at all.
 - To the left, while the loop dock is closed, there is empty space before bar 1: a hand (wheel, trackpad, arrows, dragging, a throw) moves the
   view there until bar 1 is near the right edge. `ArrangeScreen::roam()` before `viewChanged` marks such a move; everything that places the view
-  by itself (opening a clip, following, the Map) still stops at bar 1. Nothing can be put there, and only the dock's grip (or a command) opens the loop dock
+  by itself (opening a clip, following, the Map) still stops at bar 1. Nothing can be put there, and only its button, a menu or a command opens the loop dock
   (`LoopDock::open()` is asked by all it draws and takes). With the dock open that space is the dock, as before.
 - The Map still shows the song alone. Past its end the box waits at the right edge, and dragging it brings the view back at once.
 - Down, the last track and the Master row scroll clear of the floating panels. The Live page keeps its own limits.
@@ -580,9 +580,9 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
   (`wantRoom()` gives the gap's width and the margin on its other side). The centre is measured without it. Put anywhere
   else it is a part like the others. Its name in the saved order is `+transport.capture.free`, so an order saved before
   that day does not hold it on the left. With three islands it has a pane of its own (the last of `isles()`).
-- **Loop dock and Spectrum are not on the bar as built** (Ilja, 24 Dec 2026: "too much out in the open"): `BarControl::off`.
-  They have their places by what they open, the dock's grip and the Map's corner (below). Customise the buttons can put
-  both on the bar; then `ui.hide.<id>` is "0". Every reader of that setting asks `controlHidden()`.
+- **The Spectrum is not on the bar as built** (Ilja, 24 Dec 2026: "too much out in the open"): `BarControl::off`. It has
+  its place in the Map's corner (below). Customise the buttons can put it on the bar; then `ui.hide.<id>` is "0". Every
+  reader of that setting asks `controlHidden()`.
 - **Three islands as a choice** (SH2; Settings › Look › Bar as three islands, `look.barIslands`, off as
   standard; `BottomBar::islands`, `ArrangeScreen::barIslands`). Then `isles()` gives three rectangles, each one pane of
   glass, and between them the arrangement shows and takes the pointer. An island with nothing on it is not drawn. In the
@@ -592,7 +592,7 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
   Customise the buttons lists the bar as left, centre and right with Left / Centre / Right and ← →; a part's right-click
   menu has "Put it" (`ArrangeScreen::setIsland`, `islandOf`).
 - **Icons with very small names** (Ilja, 24 Dec 2026; `WebButton::stacked`: a 14 point icon over its name at 7.5 points).
-  Loop dock, Spectrum, Low latency mode (a bolt) and the three parts of the automation pill are drawn so.
+  Spectrum, Low latency mode (a bolt) and the three parts of the automation pill are drawn so.
 - **The loop button** goes after Cubase's (Ilja, 24 Dec 2026): one flat, wide loop that runs into its own arrow
   (`kCycle`); while the loop is on the button's face is violet and the sign white (`WebButton::litTop`). The loop on the
   ruler keeps its own colour.
@@ -650,15 +650,12 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
   (`MapCorner`) is on the Map's other side and is not touched by this.
 - **Notices keep clear of the bar** (`Window::noteAvoidTop/Bottom`, set in `placeBarParts`): they stack up from the
   window's lower right corner, where the bar's right part stands, so the stack begins above the bar.
-- **The loop dock's grip** (LD1, `DockGrip`; Ilja, 24 Dec 2026: "a thin grip at the left edge of the tracks", with "an
-  easy, intuitive way to close it again") opens the dock and closes it. Closed: a thin line, 3 x 40, just left of the song
-  start's line, half way up the tracks, also while the song is scrolled. The pointer on it, or up to 6 points beside it on
-  the headers' side, brings a small Dock button. It takes the pointer only left of the line, so the edge and the fade
-  handle of a clip at bar 1 stay free. Open: a tab 13 wide on the dock's right edge with an arrow that points back, there
-  without the pointer too; under the pointer it says "Close dock". A click opens or closes, a drag pulls the dock out or
-  pushes it back (past half way it opens, short of that it closes). The dock is a place left of bar 1, so the view glides
-  there in a fifth of a second and the grip goes with the dock's edge (`slideDock`, `stepDockSlide`, `dragDock`). Fewer
-  animations: no glide. Scrolling never opens it.
+- **The loop dock's button** stands in the top row beside the Browser's (Ilja, 24 Dec 2026): a small icon without a name,
+  as quiet as Undo, blue while the dock is in view. The same click opens and closes the dock, wherever the song and the
+  tracks are scrolled to. Nothing of it lies on the tracks. Before that it was a word on the transport bar and then a grip
+  at the tracks' left edge; both were too much in the way for Ilja, so do not bring them back. The dock is a place left of
+  bar 1, so the view glides there in a fifth of a second (`slideDock`, `stepDockSlide`; fewer animations: no glide). The
+  dock's own right-click menu has "Close the loop dock". Scrolling never opens it.
 - **The Spectrum's button** (`MapCorner`; Ilja, 24 Dec 2026: "a small icon in the corner of the map ... easy to find and
   click"): 26 x 20 in the Map's lower left corner, away from the Map's tab and the playhead. Faint at rest, clear while the
   pointer is over the Map, blue while the spectrum is open; the whole corner takes the click. A right-click opens the

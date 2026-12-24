@@ -2,7 +2,6 @@
 //   - the second row (BarShelf): a child of the window's root, as the Map while it peeks, so it lies over everything and moves
 //     nothing. It comes while the pointer rests on its grip and goes when the pointer has left it; a click on the grip keeps it.
 //   - the Map's tab (MapHandle): also a child of the root, on the bar's edge that faces the Map.
-//   - the loop dock's grip (DockGrip): at the song start, on the arrangement.
 // Cost: nothing here runs by itself. Places are worked out after a layout and after a scroll; the waiting for the second row
 // is one wakeAt(), as the Map's.
 #include <algorithm>
@@ -138,22 +137,6 @@ void ArrangeScreen::placeBarParts() {
   if (hr != fPlaced.handle) { fPlaced.handle = hr; fMapHandle->placeNow(hr); }
 }
 
-// after a layout, a scroll or a zoom: it goes with the song start, and lays out nothing
-void ArrangeScreen::placeDockGrip() {
-  if (!fDockGrip) return;
-  const SkRect t = fTimeline->frame();
-  const float x = fTimeline->xOf(0);
-  const bool can = fSong && !fSong->liveOn && fMode == Mode::Arrangement && !fRightV->hidden() && x < t.width() - 24 && t.height() > 3 * DockGrip::kTall;
-  fDockGrip->show(can);
-  if (!can) return;
-  // Closed: left of the song start's line, and at the tracks' left edge while the song is scrolled past it; where nothing of the
-  // arrangement shows left of the timeline (the headers on the right), inside it. Open: on the dock's right edge.
-  const float least = fHdrRight ? 0 : -DockGrip::kLine;
-  const float at = fDockOn ? x - DockGrip::kW : std::max(least, x - DockGrip::kLine);
-  const SkRect r = SkRect::MakeXYWH(std::round(t.left() + at), std::round(t.top() + (t.height() - DockGrip::kTall) / 2), DockGrip::kW, DockGrip::kTall);
-  if (r != fPlaced.dock) { fPlaced.dock = r; fDockGrip->placeNow(r); }
-}
-
 void ArrangeScreen::openShelf(bool on) {
   if (!fShelf) return;
   fShelfAt.wait = false;
@@ -167,8 +150,8 @@ void ArrangeScreen::openShelf(bool on) {
   }
 }
 
-// The grip's click and drag: the dock comes out of the tracks' left edge and goes back into it, in one movement. The dock is a
-// place left of bar 1, so the view glides there and the grip goes with the dock's edge.
+// The Dock button's click: the dock comes out of the tracks' left edge and goes back into it, in one movement. The dock is a
+// place left of bar 1, so the view glides there.
 void ArrangeScreen::slideDock(bool on) {
   if (!fSong) return;
   const double from = on ? std::min(fV.x0, 0.0) : fV.x0;
@@ -192,35 +175,10 @@ void ArrangeScreen::stepDockSlide(double t) {
   viewChanged();
 }
 
-void ArrangeScreen::dragDock(int phase, float dx) {
-  if (!fSong) return;
-  if (phase == 0) {
-    fDockSlide.on = false;
-    fDockDrag = std::min(fV.x0, 0.0);
-    if (!fDockOpen) { fDockOpen = true; fDockBtn->setOn(true); }
-    return;
-  }
-  const double out = dock()->openBeat();
-  if (phase == 1) {
-    fV.x0 = std::clamp(fDockDrag - dx / std::max(0.01f, fTimeline->winScale()) / fV.ppb, std::min(out, fDockDrag), 0.0);
-    viewChanged();
-  } else {
-    slideDock(fV.x0 < out / 2);  // more than half of it is out: it comes, else it goes
-  }
-}
-
 // every move of the pointer, in window points
 void ArrangeScreen::partsPointer(SkPoint p, bool inside, bool down) {
   Window* w = window();
   if (!w || !fShelf || !fShelfGrip) return;
-  // the loop dock's grip: near it the Dock button shows
-  if (fDockGrip) {
-    // on the grip it comes; then it stays while the pointer is on the button too
-    SkRect at = fDockGrip->isNear() ? fDockGrip->winRect().makeOutset(6, 8) : fDockGrip->gripRect().makeOutset(0, 8);
-    if (!fDockGrip->isNear()) at.fLeft -= 6;  // from the headers' side a little earlier; on the song's side the clips keep the pointer
-    const bool by = inside && fDockGrip->shown() && inTree(fDockGrip) && at.contains(p.x(), p.y()) && !covered(w, p);
-    fDockGrip->setNear(fDockGrip->isNear() ? by || down : by && !down);  // a press that began on it keeps it
-  }
   // the second row: on its grip, on the row itself, or on the way between them
   const bool open = fShelf->isOpen();
   bool want = fShelf->pinned;

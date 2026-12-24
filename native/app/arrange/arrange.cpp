@@ -942,7 +942,7 @@ void ArrangeScreen::viewChanged() {
   // no layout: the timeline and the headers under them are drawn again below
   fRoamX0 = std::min(0.0, fV.x0);
   fDockOn = fDockOpen && fV.x0 < -1e-6;
-  placeDockGrip();
+  fDockBtn->setOn(fDockOn);  // lit while the dock is in view: a click always does what is seen
   fTimeline->invalidate();
   fRuler->invalidate();
   fHeaders->invalidate();
