@@ -1,6 +1,6 @@
 v1.844 Every plug-in shows a logo in the browser, never a small picture of its window and never an empty tile: its own logo when it has one, else a tile in its maker's colour with a mark of what it does (45 marks: a reverb's arcs, an equaliser's curve, drum pads, piano keys and so on).
 v1.844 Fortuan knows what about 1,700 well-known plug-ins of 120 makers do. The others are worked out from their name and their category.
-v1.844 Settings > Plug-ins > Look online for makers' logos (off until you switch it on): fetches the icon of a well-known maker's own web site once and shows it beside the mark, and gets a newer list of well-known plug-ins from GitHub once a week.
+v1.844 Fortuan looks online for the logos of well-known makers: it fetches the icon of the maker's own web site once and shows it beside the mark, and gets a newer list of well-known plug-ins from GitHub once a week. Settings > Plug-ins > Look online for makers' logos switches it off.
 v1.842 Psy Bass plays its roll by itself: switch Roll on, on its new Roll page, and one long note plays the 16ths or triplets in time with the song. Pick a ready-made pattern, or click your own steps, accents and octaves in the picture.
 v1.842 Psy Bass has switches for Gate to the kick, Snap attack, Restart, Octave and Sub pitch.
 v1.842 The Mixer has a new look, the Console: each channel's name on a solid key in its colour at the top, effects as tiles, and the level as a column with the fader as a line across it and the volume number underneath.

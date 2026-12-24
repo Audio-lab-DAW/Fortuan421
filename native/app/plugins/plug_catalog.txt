@@ -1901,7 +1901,7 @@ LoopMash* = glitch
 Embracer = atmos
 Monologue = synth
 
-@ Apple | apple.com | 8a8f98
+@ Apple | | 8a8f98
 AUReverb2 = reverb
 AUMatrixReverb = reverb
 AUDelay = delay

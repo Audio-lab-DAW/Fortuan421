@@ -208,7 +208,7 @@ std::vector<SettingTab> build() {
     T("plugins.scanAtStart", "Look for new plug-ins after each start", true, "Quietly, and only new and updated ones. Never while a song plays", "scan vst rescan plugin folder"),
     T("plugins.windowsFollow", "Open a plug-in's window with its track", true, "Its window opens by itself when its track is shown. One you closed stays closed", "vst window open automatically auto follow track"),
     T("plugins.everyFormat", "Show a plug-in once for each format", false, "Off: one that is there as VST3 and as CLAP or AU shows once, as VST3 first", "duplicate double vst au clap"),
-    T("plugins.onlineLogos", "Look online for makers' logos", false, "Fetches the icon of a well-known maker's own web site once, and a newer list of well-known plug-ins from GitHub. Nothing about you or your plug-ins is sent", "logo picture image internet web online vst icon"),
+    T("plugins.onlineLogos", "Look online for makers' logos", true, "Fetches the icon of a well-known maker's own web site once, and a newer list of well-known plug-ins from GitHub. Nothing about you or your plug-ins is sent. Off: Fortuan visits no maker's site", "logo picture image internet web online vst icon"),
     A("plugins.list", "All plug-ins…", "Everything that was found, and the plug-ins of this song", "", "vst vst3 list scan"),
   }});
   t.push_back({"midi", "Record and MIDI", {
