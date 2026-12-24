@@ -6,6 +6,14 @@ Sing is Fortuan's **live voice-to-instrument MIDI device**. Put Sing on **any in
 
 (Source of every tracker constant, response frame count, parameter range, default, tooltip, harmony rule, Drums hit mapping, Push 1 readout, and preset below: `sngCore` (`SNG1`), `SGD`, `SGD.RESP`, `sgdSeg`, `sgdStart`/`sgdStop`, `sgdVel`, `sgdNoteOn`/`sgdNoteOff`, `sgdBend`, `sgdFrame`, `sgdDraw`, `sgdLatText`, `ND('sing')`, `SG3`/`sg3Want`/`sg3Heard`, `SG4`/`PHY.reg.sing`/`sg4Pre`, `SG5`/`sg5Harm`/`sg5Lane`, `SG6`/`sg6Hit`/`sg6Draw`, and `SG7`/`sg7Paint` in `index.html`, plus `al::sng::Tracker`/`Seg`/`Front` in `native/instruments/sing_front.h`, `al::midi::Sing` in `native/engine/core/dev_midi.h`, and `BusNode::singRun` in `native/engine/mix/bus_graph.h`. The recipes are starting points to tune by ear.)
 
+## In Fortuan (the native app)
+- Put **Sing** on an instrument track and press **Listen** on the device. Recording on that track listens too: arm it, and what you sing goes into the take as notes.
+- The picture is the last four seconds of your voice as a line, with the notes it plays as bars and the harmony beside them. At the top right it says which note you sing and how far beside it you are. While nobody sings it shows a made-up voice, so you can see what each dial does.
+- With a song key the notes of that key are shaded, and **Third above**, **Third and fifth** and **Chord lane** follow it. A song without a key leaves your notes free.
+- Drag in the picture: the amber line below is **Gate**, a note up or down **Octave**, its end **Release**, the small strokes below **Loudness** and **Harmony level**. The words at the top open the lists.
+- In **Drums** mode there is a row for each pad. A sound you make plays the pad it resembles; **Teach** is only on [Mouth Kit](mouth-kit.md). **Gate** works at once there too.
+- The rest of this guide was written for the old web app; what it says about the panel can look different here.
+
 ## The idea in one minute
 1. **Put Sing on an instrument track and choose its sound.** Open the **Effects** browser → **MIDI** → **Sing** (or search *Sing* in the Command Palette) on any instrument track. Sing loads **`Default`** (`Melody` mode, `Fast` response, `Free` pitch, `Middle` voice) and shows **`PLAYS <instrument>`** at the top-left of its picture. Click **`Instrument…`** inside Sing at any time to swap the track's instrument (any built-in synth, physical synth, [Drum kit](drum-kit.md), or VST3 plug-in).
 2. **Put on headphones and click `Listen`.** Clicking **`Listen`** (lights bright green) opens your microphone (using the input device and channel set in **Settings › Audio**). Keep headphones on so speaker playback does not feed back into the microphone. Only one Sing device listens at a time — turning **`Listen`** on in a second Sing automatically stops the first.

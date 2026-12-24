@@ -26,6 +26,14 @@ Tips:
 - **Intel Mac Light models:** on Intel Macs, **421Thalamus** automatically uses lighter `-light` twin models (`~1–1.5 %` of a core instead of `~3–4.5 %`) to keep CPU low, while Apple Silicon and Windows run the full standard models.
 - **Zero idle CPU:** after `1 second` of silent input (and quiet output below `−70 dB`), Synapse puts its neural stream to sleep automatically and wakes cleanly from zero state on the next non-zero sample.
 
+## In Fortuan (the native app)
+- The field shows where the sound is between the model's shapes: **Shape 1** from left to right, **Shape 2** from bottom to top, with **Shape 3** and **4** as two lanes beside it. While sound passes, a bright spot with a tail moves through it. It already counts **Width** and the four Shapes, so it is the place you hear.
+- Drag the point in the field for Shape 1 and 2 together, the points in the lanes for 3 and 4, and the ring for **Width**.
+- On the left is what goes in: drag its top for **Input**, the amber ring for **Gate** (at the foot it is off). On the right is what comes out, the sound as it came in white and the network's in colour: drag for **Level**, the small line below is **Mix**.
+- The bars at the bottom are the sixteen bands it plays, with the noise in amber. Drag the amber point for **Noise**.
+- While nothing plays the picture shows a made-up beat. Its numbers were measured on the four networks, and added up for the dials, so they are close and not exact.
+- What follows below about the display was written for the old web app.
+
 ## The live display
 The left-hand canvas updates directly from **421Thalamus** (at most 30 times a second, pausing completely while idle) and shows what the network is hearing and rebuilding:
 

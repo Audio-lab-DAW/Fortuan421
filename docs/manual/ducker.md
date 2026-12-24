@@ -7,7 +7,7 @@ Ducker is Fortuan's dedicated audio-rate **sidechain ducker**. It automatically 
 ## In Fortuan (the native app, from 1.851)
 - The upper part shows one duck over the time: this track falls when its trigger hits, stays down and comes back. Drag the end of the floor up and down for **Amount** and sideways for **Hold**, the ring at the fall for **Attack**, the point where it is back for **Release**, the ring half way up for **Curve**, and the ring left of the hit for **Look-ahead**. Short times get more room than long ones.
 - The middle part is the trigger. Drag the dashed line for **Trigger level**: only what stands above it ducks. While the song plays you see the last four seconds, the trigger filled and how far it ducks as a line, with the numbers beside it.
-- The lowest part is what the Ducker hears of the trigger: everything, the lows, one band, the highs, or 32 bands that go down by themselves. Click the words to choose, drag the point for the **Focus** frequency. With **Only this band** a second line shows which part of this track goes down.
+- The lowest part is what the Ducker hears of the trigger: everything, the lows, one band, the highs, or 32 bands that go down by themselves. Click the words to choose, drag the point for the **Focus** frequency. With **Only this band** a second line shows which part of this track goes down, and **Band Q** makes it narrower.
 - The rest of this guide was written for the old web app; what it says about the panel can look different here.
 
 ## The idea in one minute

@@ -401,6 +401,19 @@ device goes to another track.
 - What more than one picture needs stands in `inst_pics_kit.h` (`noteBeats`, `beatSecs`, `ScaleNotes`, `throat`) and `pic_field.h` (the
   field with its range bars, Vector Synth, Vector Grain and Vector Delay).
 
+### Sing and Synapse (24 Dec 2026, `fx_pics8.cpp`, `fx_pics9.cpp`)
+
+- Sing is an effect with Listen, like Sing Synth and Mouth Kit: `files/voice_in.cpp` opens the microphone for its track, the
+  engine finds the notes (`BusGraph::singRun`) and sends them back as `{"ev":"vxp"...}`; `VoiceLive::sung` and `::hits` keep the
+  last seconds for the picture. The scene gives it the song's key and chords (`scene.h` `singKey`, `chordLane(every)`).
+- Its picture at rest is a made-up voice that the engine's own note finder has heard (`inst_sound_sing.cpp`), `PicUi::mic` says
+  that somebody listens.
+- `InstPic::told`: an effect whose engine tells of its state (Synapse). `DevicesDock::eachTelling` names the devices that show such
+  a picture, `AppCore::feedReports` asks the engine for those alone, and `move` draws `a.heard->report` while they come. The
+  Ducker goes the same way into its own graph.
+- `synapse_table.h` is made by `tools/native-lab/synapse_picture.cpp` from the four built-in networks. Make it again when they are
+  trained anew.
+
 ### Ducker, Black Hole, Bouncy Notes, Rack (24 Dec 2026, `fx_pics6.cpp`, `fx_pics7.cpp`)
 - Their numbers are the engine's own formulas (`dev_nb.h` Duck, `dev_blackhole.h`, `dev_midifx.h` Bouncy); change both together.
 - `InstPic::over`: the Ducker's reports are drawn over a kept copy of the still picture while they come, so a playing song redraws
