@@ -257,12 +257,12 @@ void ballHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
     }
   }
   const double end = M.life / (M.sync ? M.speed : 1);
-  PicHandle life = handle("life", std::min(M.x(end), M.R - 5), M.T + 4, white(.8f), fmt("Lifetime %.3g s", M.life), {"life"}, [M](DeviceState& s, SkPoint, SkPoint m) {
+  PicHandle life = handle("life", std::min(M.x(end), M.R - 5), M.T + 14, white(.8f), fmt("Lifetime %.3g s", M.life), {"life"}, [M](DeviceState& s, SkPoint, SkPoint m) {
     s.v["life"] = clampd(std::round(M.life * std::exp(m.x() / 45) * 10) / 10, .5, 30);
   });
   ring(life);
   if (M.autos)
-    ring(handle("ivl", M.x(M.ivl * M.beat), M.T + 18, col, "Interval " + ballSays(d, s, "ivl"), {"c:ivl"}, [M, def = &d](DeviceState& s, SkPoint p, SkPoint) { nearestNote(*def, s, "ivl", M.sec(p.x()) / M.beat); }));
+    ring(handle("ivl", M.x(M.ivl * M.beat), M.T + 28, col, "Interval " + ballSays(d, s, "ivl"), {"c:ivl"}, [M, def = &d](DeviceState& s, SkPoint p, SkPoint) { nearestNote(*def, s, "ivl", M.sec(p.x()) / M.beat); }));
   if (!M.notes.empty()) {
     const Out& q = M.notes[0];
     o.push_back(handle("len", std::min(M.x(q.t + q.len), M.R - 4), M.py(q.p), col, "Length " + msText(M.len), {"len"}, [M](DeviceState& s, SkPoint, SkPoint m) {

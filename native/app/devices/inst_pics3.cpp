@@ -269,6 +269,7 @@ void rangeHandles(const V& v, const Field& G, SkColor ac, std::vector<PicHandle>
   }
   for (bool hor : {true, false}) {  // the middle of a bar moves the whole range
     const double a = hor ? R.x0 : R.y0, b = hor ? R.x1 : R.y1;
+    if (a <= 0 && b >= 1) continue;  // the whole way: nothing to move it to
     const std::string k = hor ? "x" : "y";
     const SkRect box = hor ? SkRect::MakeLTRB(G.fx0 + (float)a * W, G.by - 6, G.fx0 + (float)b * W, G.by + 6)
                            : SkRect::MakeLTRB(G.bx - 6, G.fy1 - (float)b * H, G.bx + 6, G.fy1 - (float)a * H);

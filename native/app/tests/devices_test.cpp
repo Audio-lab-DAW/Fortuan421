@@ -829,7 +829,11 @@ int main(int argc, char** argv) {
             if (!h.part.empty() && !s.same(s0)) moved = true;  // a point of a curve or a step's bar moves a list, not a number
             for (auto& k : h.keys) {
               const ParamDef* q = fx.param(k);
-              if (!q) continue;
+              if (!q) {  // a number without a dial: the picture alone sets it
+                auto of = [&](const DeviceState& t) { const auto it = t.v.find(k); return it == t.v.end() ? 1e9 : it->second; };
+                moved = moved || of(s) != of(s0);
+                continue;
+              }
               const double v = s.get(fx, k);
               if (std::fabs(v - s0.get(fx, k)) > 1e-9) moved = true;
               if (v < q->lo - 1e-9 || v > q->hi + 1e-9) { ++out; std::printf("     %s %s: %s = %g outside %g..%g\n", fx.type.c_str(), h.id.c_str(), k.c_str(), v, q->lo, q->hi); }
@@ -1393,16 +1397,18 @@ int main(int argc, char** argv) {
         ok = vec && vec->tap && vec->twice && vec->move && vec->song;
         for (int k = 0; k < 4; ++k) {
           DeviceState q = DeviceState::fresh(vd, "t");
+          q.s["tx"] = "pan"; q.s["ty"] = "cut"; q.s["td"] = "time";
           if (k & 1) q.s["em"] = "1";
           if (k & 2) { q.s["sync"] = "free"; q.v["ax"] = -60; q.v["ay"] = 0; q.v["ad"] = -100; q.v["sc"] = 160; }
-          ok = grabs(vd, q, ("way " + std::to_string(k)).c_str()) >= (k & 1 ? 9 : 6) && ok;
+          ok = grabs(vd, q, ("way " + std::to_string(k)).c_str()) == (k & 1 ? 12 : 9) && ok;
         }
         check(ok, "Vector Delay: every grab point works, with the emitter and without");
         DeviceState q = DeviceState::fresh(vd, "t");
+        q.s["tx"] = "pan"; q.s["ty"] = "cut"; q.s["td"] = "time";
         const float mx = box.width() / 2;
         ks2.clear();
         const std::optional<PicHandle> right = has(vd, q, "ax");
-        check(right && vec->tap(vd, q, box, {box.width() - 24, right->y - 6}, ks2) && ks2 == std::vector<std::string>{"menu:tx"} && !vec->tap(vd, q, box, {mx - 40, right->y + 30}, ks2), "Vector Delay: a click on a word opens its list");
+        check(right && vec->tap(vd, q, box, {right->x - 20, right->y - 10}, ks2) && ks2 == std::vector<std::string>{"menu:tx"} && !vec->tap(vd, q, box, {mx - 40, right->y + 30}, ks2), "Vector Delay: a click on a word opens its list");
         ks2.clear();
         check(!has(vd, q, "gun") && vec->twice(vd, q, box, {mx - 50, right ? right->y + 24 : 90}, ks2) && has(vd, q, "gun") && q.v["ex"] < -.2 && q.v["ey"] < -.1, "Vector Delay: a double-click puts the emitter there");
         const std::optional<PicHandle> gun = has(vd, q, "gun");
@@ -1433,7 +1439,7 @@ int main(int argc, char** argv) {
           DeviceState g = DeviceState::fresh(vo, "t");
           g.apply(vo, pr);
           const int n = grabs(vo, g, pr.id.c_str());
-          ok = ok && n >= 5;
+          ok = ok && n >= 4;  // a robot alone: no scale to pull it to and no choir
           seen = std::max(seen, n);
         }
         check(ok && seen == 8, "Voice: every grab point works in every preset, the whole choir has eight");
@@ -1479,7 +1485,7 @@ int main(int argc, char** argv) {
             DeviceState t = DeviceState::fresh(bh, "t");
             t.s["pol"] = pol; t.v["mass"] = mass; t.v["orbits"] = 6; t.v["cap"] = 60; t.v["hawk"] = -20;
             const int n = grabs(bh, t, (std::string(pol) + std::to_string((int)mass)).c_str());
-            ok = ok && (mass == 0 ? n >= 1 : pol == std::string("White") ? n >= 6 : n >= 9);
+            ok = ok && (mass == 0 ? n >= 1 : pol == std::string("White") ? n >= 5 : n >= 8);
           }
         check(ok, "Black Hole: every grab point works in every preset, black, white, light and heavy");
         {
