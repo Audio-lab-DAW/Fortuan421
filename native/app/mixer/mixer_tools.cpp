@@ -253,6 +253,8 @@ void MixerPanel::resetGuard() {
 void MixerPanel::masterLive() {
   song::Song* S = song();
   if (!S) return;
+  S->guardLive = fGuardG;
+  if (fS->guardMoved()) return;
   double db = S->masterDb + (guardOn() ? fGuardG : 0);
   live("@master", "gain", S->masterDb <= -60 ? 0 : song::masterGainAt(db));
 }
@@ -427,38 +429,7 @@ SnapOpts gSnap;
 
 }  // namespace
 
-Value mixCapture(song::Song* S, bool settings) {
-  fm::ObjBuilder tr;
-  Value T = S->value().get("tracks");
-  for (size_t i = 0; i < T.size(); ++i) {
-    Value t = T.at(i);
-    fm::ObjBuilder r;
-    r.set(fm::key("vol"), t.get("vol").isNum() ? t.get("vol") : Value::num(0.8));
-    r.set(fm::key("pan"), t.get("pan").isNum() ? t.get("pan") : Value::num(0));
-    r.set(fm::key("mute"), Value::boolean(fm::scene::truthy(t.get("mute"))));
-    r.set(fm::key("solo"), Value::boolean(fm::scene::truthy(t.get("solo"))));
-    r.set(fm::key("sends"), t.get("sends").isObj() ? t.get("sends") : fm::emptyObj());
-    r.set(fm::key("pre"), t.get("sendPre").isObj() ? t.get("sendPre") : fm::emptyObj());
-    fm::ObjBuilder fx;
-    Value F = t.get("fx");
-    for (size_t j = 0; j < F.size(); ++j) {
-      Value f = F.at(j);
-      fm::ObjBuilder q;
-      Value on = f.get("on");
-      q.set(fm::key("on"), Value::boolean(!(on.isBool() && !on.boolean())));
-      if (settings) q.set(fm::key("p"), f.get("p").isObj() ? f.get("p") : fm::emptyObj());
-      std::string fid = idText(f.get("id"));
-      if (!fid.empty()) fx.set(fm::key(fid), q.build());
-    }
-    r.set(fm::key("fx"), fx.build());
-    std::string id = idText(t.get("id"));
-    if (!id.empty()) tr.set(fm::key(id), r.build());
-  }
-  fm::ObjBuilder d;
-  d.set(fm::key("tracks"), tr.build());
-  d.set(fm::key("master"), Value::num(S->masterDb));
-  return d.build();
-}
+Value mixCapture(song::Song* S, bool settings) { return S->captureMix(settings); }
 
 namespace {
 Value capture(song::Song* S) { return mixCapture(S); }
@@ -476,7 +447,7 @@ std::string ago(double at) {
 
 View* MixerPanel::openSnapshots() {
   if (!window() || !song()) return nullptr;
-  ToolWin w = makeWin(*window(), "Mix snapshots", 460, nullptr);
+  ToolWin w = makeWin(*window(), "Mix snapshots", 540, nullptr);
   View* body = w.body;
   auto refill = std::make_shared<std::function<void()>>();
   auto snaps = [this] { return song()->value().get("snaps"); };
@@ -527,6 +498,25 @@ View* MixerPanel::openSnapshots() {
       row->add<Label>(std::string(x.get("name").str()), 2, Label::Ink, 600)->width(150);
       row->add<Label>(ago(x.get("at").isNum() ? x.get("at").num() : 0), 1, Label::Lab)->width(70);
       row->add<View>()->grow();
+      if (!song()->sections.empty()) {  // the sections that play with it: a tick each
+        int n = 0;
+        std::string one;
+        for (int k = 0; k < (int)song()->sections.size(); ++k) if (song()->sectionMix(k) == id) { ++n; one = song()->sections[(size_t)k].name; }
+        Button* b = row->add<Button>(n == 0 ? "Use in…" : n == 1 ? "In " + utf8::cut(one, 14) : "In " + std::to_string(n) + " sections");
+        b->tip = "The sections of the song that play with this mix";
+        b->onClick = [this, b, id, refill] {
+          std::vector<MenuItem> items;
+          for (int k = 0; k < (int)song()->sections.size(); ++k) {
+            MenuItem q{song()->sections[(size_t)k].name};
+            q.check = true;
+            q.checked = song()->sectionMix(k) == id;
+            q.run = [this, k, id, refill] { fS->tieMix(k, song()->sectionMix(k) == id ? "" : id); (*refill)(); };
+            items.push_back(std::move(q));
+          }
+          const SkRect r = b->winRect();
+          openMenu(*window(), std::move(items), {r.left(), r.bottom() + 4});
+        };
+      }
       row->add<Button>("Recall", [this, x] {
         Value d = x.get("d");
         song()->label("Recall snapshot");

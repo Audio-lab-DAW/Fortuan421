@@ -20,9 +20,11 @@ class ArrSectionRow : public View {
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
+  std::string hintAt(SkPoint p) const override;  // ease/hints.cpp
   void sync();                       // the song changed: room for markers when there are some
   SkRect sectionRect(int i) const;   // in this view (the tests drive the real pointer through these)
   SkRect markerRect(int i) const;
+  SkRect mixMark(int i) const;       // the small faders on a section with a mix of its own
 
  private:
   enum class G { None, Block, Label, EdgeL, EdgeR, Marker, Draw } fG = G::None;

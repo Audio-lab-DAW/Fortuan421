@@ -64,6 +64,8 @@ static int stDevices(Chain& oc, Chain& nc, const std::vector<int>& slot, int nod
         std::swap(a, b);   // now b is the playing device, a the new one (or its stand-in)
         if (!b.hold) b.hold = std::static_pointer_cast<void>(ghost);
         std::swap(a.params, b.params);   // the kept device says what it was (re)set to
+        if (!b.gate.used && a.gate.used) { std::swap(a.gate, b.gate); b.gate.now = 1.f; }   // it gets a switch: it was on until now
+        else if (b.gate.used) b.gate.goal = a.gate.used ? a.gate.goal : 1.f;
         if (diff && !none) { Eng::ParMsg m; m.node = node; m.kind = PK_FX; m.slot = (int)k; m.p = b.params; msgs.push_back(std::move(m)); }
         Processor& pr = b.dev->proc(); pr.keyL = nullptr; pr.keyR = nullptr;   // the old graph's sidechain sound; this graph sets its own each quantum
         pr.auxL = nullptr; pr.auxR = nullptr;

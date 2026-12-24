@@ -182,7 +182,7 @@ inline std::string sceneDevSig(const JValue& d) {
     if (d.t != JValue::Object) { stSig(d, o); return o; }
     const std::string ty = d["type"].str(); const bool note = midi::isNoteDevice(ty) || ty == "chord";   // a note device takes every setting while it plays
     for (auto& kv : d.o) {
-        if (note && kv.first == "p") continue;
+        if ((note && kv.first == "p") || kv.first == "gate") continue;   // gate: a switch turned while it plays (ChainSlot::Gate)
         o += kv.first; o += '=';
         if (ty == "eq" && kv.first == "p") {   // so does the EQ its bands
             for (auto& q : kv.second.o) if (q.first != "bands" && q.second.t != JValue::Number && q.second.t != JValue::Bool) { o += q.first; o += '='; stSig(q.second, o); o += ';'; }
@@ -281,11 +281,13 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
         }
         return -1;
     };
+    auto gateOf = [](Chain& ch, const JValue& d) { if (d["gate"].t == JValue::Number) ch.slot(ch.size() - 1).gate.make(d["gate"].n > 0 ? 1.f : 0.f); };
     // a device into the chain: a stand-in for a playing one, or made
     auto put = [&](Chain& ch, const JValue& d, const std::string& sig, ChainMade& made) -> bool {
         const std::string type = d["type"].str(); const int j = keptSlot(d, sig);
         if (j >= 0) ch.addMade(type, Chain::withDefaults(type, d["p"]), std::unique_ptr<Processor>(new KeptDevice((size_t)j < kf.made->lat.size() ? kf.made->lat[(size_t)j] : std::pair<int, int>(0, 0))));
         else if (!ch.add(type, d["p"], err)) return false;
+        gateOf(ch, d);
         made.sig.push_back(sig); made.from.push_back(j);
         return true;
     };
@@ -305,7 +307,7 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
                 std::string pe; std::unique_ptr<Processor> pr;
                 if (plugHooks().makeFx) pr = plugHooks().makeFx(d["p"], g.ctx, pe); else pe = "this engine was built without VST3";
                 if (!pr) { if (!opt.lenient) { err = plugLabel(d["p"]) + ": " + pe; return false; } if (opt.skipped) opt.skipped->push_back("plug-in " + plugLabel(d["p"]) + ": " + pe); return true; }
-                ch->addMade("vst3", d["p"], std::move(pr)); made.sig.push_back(""); made.from.push_back(-1);
+                ch->addMade("vst3", d["p"], std::move(pr)); gateOf(*ch, d); made.sig.push_back(""); made.from.push_back(-1);
                 return true;
             }
             if (opt.lenient && !deviceRegistry().count(d["type"].str())) { if (opt.skipped) opt.skipped->push_back("device " + d["type"].str()); return true; }

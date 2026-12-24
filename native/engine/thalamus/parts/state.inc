@@ -281,7 +281,7 @@ static inline void devLatCheck(BusGraph* g, int node) {
 // one message into the sound; false: its place is gone
 static bool parApply(BusGraph* g, Eng::ParMsg& m) {
     if (m.kind == PK_MASTER) { g->master = (float)m.v; return true; }
-    if (m.kind == PK_FX && m.node == -2) { Chain* c = g->masterChain.get(); if (c && m.slot >= 0 && m.slot < (int)c->size()) { c->slot(m.slot).dev->proc().set(m.p); return true; } return false; }
+    if (m.kind == PK_FX && m.node == -2) { Chain* c = g->masterChain.get(); if (c && m.slot >= 0 && m.slot < (int)c->size()) { c->slot(m.slot).take(m.p); return true; } return false; }
     if (m.node < 0 || m.node >= (int)g->nodes.size()) return false;
     BusNode& nd = g->nodes[m.node];
     if (m.kind == PK_FRZ) {
@@ -294,7 +294,7 @@ static bool parApply(BusGraph* g, Eng::ParMsg& m) {
     if (m.kind == PK_VOL) nd.vol = (float)m.v;
     else if (m.kind == PK_PAN) nd.pan = (float)m.v;
     else if (m.kind == PK_SEND) { if (m.slot >= 0 && m.slot < (int)nd.in.size()) nd.in[m.slot].level = (float)m.v; else return false; }
-    else if (m.kind == PK_FX) { Chain* c = nd.chain.get(); if (c && m.slot >= 0 && m.slot < (int)c->size()) { c->slot(m.slot).dev->proc().set(m.p); devLatCheck(g, m.node); } else return false; }
+    else if (m.kind == PK_FX) { Chain* c = nd.chain.get(); if (c && m.slot >= 0 && m.slot < (int)c->size()) { c->slot(m.slot).take(m.p); devLatCheck(g, m.node); } else return false; }
     else if (m.kind == PK_INST && nd.inst) {   // numbers and on/off by key: the instruments' own set(), as automation does
         for (auto& kv : m.p.o) { if (kv.second.t == JValue::Number) nd.inst->set(kv.first, kv.second.n); else if (kv.second.t == JValue::Bool) nd.inst->set(kv.first, kv.second.b ? 1 : 0);
             else if (kv.second.t == JValue::String && nd.inst->liveText(kv.first, kv.second.s)) { nd.inst->setText(kv.first, kv.second.s); nd.inst->stir(); } }

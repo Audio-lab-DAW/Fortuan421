@@ -17,7 +17,7 @@ double ArrangeScreen::knobNow(const std::string& pid) const {
   auto t = fTurns.find(pid);
   if (t != fTurns.end()) return t->second.n;
   if (pid == "ms") return song::taperPos(fSong->masterDb);
-  const song::Knob k = song::findKnob(song::knobTracks(fSong->value(), pid), pid);
+  const song::Knob k = song::findKnob(song::knobTracks(fSong->shown(), pid), pid);
   if (!k) return -1;
   const KnobLook l = knobLook(pid);  // its automation is on: where the line is now
   return l.lane && l.on ? l.v : k.base();
@@ -32,7 +32,7 @@ void ArrangeScreen::turnKnob(const std::string& pid, double n) {
     const double db = song::taperDb(n);
     if (fMixer) fMixer->live("@master", "gain", masterGain(db <= -60 ? -60 : db + (fMixer->guardOn() ? fMixer->guardDb() : 0)));
   } else {
-    const song::Knob k = song::findKnob(song::knobTracks(fSong->value(), pid), pid);
+    const song::Knob k = song::findKnob(song::knobTracks(fSong->shown(), pid), pid);
     if (!k) return;
     const Touched t = touchKnob(pid, n, first ? 0 : 1);
     if (t == Touched::Free) sendKnob(k, n);
@@ -48,7 +48,7 @@ void ArrangeScreen::turnKnob(const std::string& pid, double n) {
 
 void ArrangeScreen::hearKnob(const std::string& pid, double n) {
   if (!fSong) return;
-  if (const song::Knob k = song::findKnob(song::knobTracks(fSong->value(), pid), pid)) sendKnob(k, std::clamp(n, 0.0, 1.0));
+  if (const song::Knob k = song::findKnob(song::knobTracks(fSong->shown(), pid), pid)) sendKnob(k, std::clamp(n, 0.0, 1.0));
 }
 
 void ArrangeScreen::holdKnob(const std::string& pid, bool on) {
@@ -65,7 +65,7 @@ void ArrangeScreen::writeTurn(const std::string& pid, double n) {
     fMasterLive = true;
     return;
   }
-  const song::Knob k = song::findKnob(song::knobTracks(fSong->value(), pid), pid);
+  const song::Knob k = song::findKnob(song::knobTracks(fSong->shown(), pid), pid);
   if (!k) return;
   const bool mix = k.kind == song::Knob::Vol || k.kind == song::Knob::Pan;  // a sound in the Stage's room goes along
   if (mix) fMixer->alongBegin(k.ti);

@@ -121,7 +121,7 @@ CParam SongModel::param(const std::string& id) {
     p.text = b;
     return p;
   }
-  const song::Knob k = song::findKnob(song::knobTracks(s->value(), q), q);
+  const song::Knob k = song::findKnob(song::knobTracks(s->shown(), q), q);
   p.name = k.label;
   p.text = k.text(n);
   p.bipolar = k.kind == song::Knob::Pan || (k.kind == song::Knob::Stage && k.key != "z") || (k.def && k.def->lo < 0 && std::fabs(k.def->lo + k.def->hi) < 1e-9);
@@ -136,7 +136,7 @@ std::string SongModel::paramLabel(const std::string& id) {
   const std::string q = pid(id);
   if (!s || q.empty()) return {};
   if (q == "ms") return "Master volume";
-  const song::Knob k = song::findKnob(song::knobTracks(s->value(), q), q);
+  const song::Knob k = song::findKnob(song::knobTracks(s->shown(), q), q);
   if (!k) return {};
   const std::string track = k.ti >= 0 && k.ti < (int)s->tracks.size() ? s->tracks[k.ti].name : "";
   return (track.empty() ? "" : track + ", ") + (k.device.empty() ? k.label : k.device + ": " + k.label);
@@ -146,7 +146,7 @@ double SongModel::paramDefault(const std::string& id) {
   auto* s = fArr.song();
   const std::string q = pid(id);
   if (q == "ms") return song::taperPos(0);
-  const song::Knob k = s ? song::findKnob(song::knobTracks(s->value(), q), q) : song::Knob();
+  const song::Knob k = s ? song::findKnob(song::knobTracks(s->shown(), q), q) : song::Knob();
   if (k.kind == song::Knob::Pan) return .5;
   if (k.kind == song::Knob::Vol) return song::gainPos(.8);  // a new track's level
   if (k.kind == song::Knob::Stage) return k.norm(k.key == "y" ? fm::scene::kStageY : 0);  // two metres in front, at ear height
@@ -162,7 +162,7 @@ std::string SongModel::paramText(const std::string& id, double n) {
     std::snprintf(b, sizeof b, n <= 0.001 ? "-inf dB" : "%.1f dB", song::taperDb(n));
     return b;
   }
-  const song::Knob k = song::findKnob(song::knobTracks(s->value(), q), q);
+  const song::Knob k = song::findKnob(song::knobTracks(s->shown(), q), q);
   return k ? k.text(n) : std::string();
 }
 
@@ -189,7 +189,7 @@ std::vector<CDevice> SongModel::devices(int track) {
   std::vector<CDevice> r;
   r.push_back(CDevice{"Track", true, {}});
   std::string last;  // the device part of the id: two of the same effect stay two devices
-  for (const song::Knob& k : song::knobsOf(s->value().get("tracks"), track)) {
+  for (const song::Knob& k : song::knobsOf(s->shown().get("tracks"), track)) {
     if (k.kind == song::Knob::Inst || k.kind == song::Knob::Fx) {
       const std::string dev = k.pid.substr(0, k.pid.size() - k.key.size());
       if (dev != last) { r.push_back(CDevice{k.device, false, {}}); last = dev; }
@@ -823,7 +823,7 @@ std::vector<std::string> SongModel::masterParams() {
   std::vector<std::string> r{"ms"};
   auto* s = fArr.song();
   if (!s) return r;
-  const fm::Value T = dev::tracksAndMaster(s->value());
+  const fm::Value T = dev::tracksAndMaster(s->shown());
   for (const song::Knob& k : song::knobsOf(T, (int)T.size() - 1))
     if (k.kind == song::Knob::Fx) r.push_back(k.pid);
   return r;

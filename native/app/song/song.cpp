@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 6): see song.h.
 #include "song/song.h"
+#include "song/section_mix.h"
 
 #include "song/auto_colours.h"
 #include "song/knobs.h"
@@ -166,7 +167,7 @@ bool decodePart(const std::string& bytes, const Audio& a, std::vector<float>& L,
 
 Song::Song() {
   fStore.listen([this](fm::Store::Cause, const Value&, const Value&, const std::vector<fm::Op>& ops) { if (!onlyFlags(ops)) rebuild(); });
-  fStore.prepare([this](fm::Tx& tx) { settlePlugs(tx); keepAutoColours(tx, fStore.root()); });
+  fStore.prepare([this](fm::Tx& tx) { settlePlugs(tx); keepAutoColours(tx, fStore.root()); markSwitched(tx); });
 }
 
 bool Song::open(const std::string& p, std::string& err) {
@@ -497,7 +498,7 @@ Clip Song::clipFrom(const Value& c) {
 // notes are not all read again (7 ms of every Mute click in a 64 track song, benchmark B1, 23 Dec 2026). Undo and redo too.
 bool Song::onlyFlags(const std::vector<fm::Op>& ops) {
   static const fm::KeyId kTracks = fm::key("tracks"), kMute = fm::key("mute"), kSolo = fm::key("solo");
-  if (ops.empty()) return false;
+  if (ops.empty() || !fMixId.empty()) return false;  // (while a section's mix shows, the song's own flags do not)
   for (const fm::Op& o : ops) {
     if ((o.kind != fm::Op::Set && o.kind != fm::Op::Del) || o.p.size() != 3) return false;
     if (o.p[0].isIndex || o.p[0].k != kTracks || !o.p[1].isIndex || o.p[1].i >= tracks.size()) return false;
@@ -512,7 +513,8 @@ bool Song::onlyFlags(const std::vector<fm::Op>& ops) {
 }
 
 void Song::rebuild() {
-  const Value& S = fStore.root();
+  fMixId = num(fStore.root().get("live").get("on"), 0) != 0 ? "" : mixUnder(fMixBeat);  // (a Live page has a time of its own)
+  const Value S = shown();  // the song, with the mix of the section the playhead is in
   vcas.clear();
   Value V = S.get("vca");
   for (size_t i = 0; i < V.size(); ++i) {
@@ -666,6 +668,7 @@ void Song::rebuild() {
     Value s = Sec.at(i);
     Section x;
     x.name = text(s.get("name"));
+    x.mix = text(s.get("mix"));
     x.start = num(s.get("start"));
     x.len = std::max(0.25, num(s.get("len"), 4));
     x.color = parseColor(s.get("color").str(), 0xff4cc9f0);
@@ -691,7 +694,7 @@ void Song::rebuild() {
 void Song::setTrackKey(int track, const char* key, Value v) {
   if (track < 0 || (size_t)track >= tracks.size()) return;
   fm::Tx t = fStore.begin(std::string(key) == "mute" ? "Mute" : "Solo");
-  t.set({fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)track), fm::Seg::key(fm::key(key))}, v);
+  putMix(t, track, key, v);
   t.commit();
 }
 void Song::setTrackFlag(int track, const char* key, bool on) { setTrackKey(track, key, Value::boolean(on)); }
@@ -711,7 +714,7 @@ bool Song::clearSolos() {
   if (!anySolo()) return false;
   fm::Tx t = fStore.begin("Clear solos");
   for (size_t i = 0; i < tracks.size(); ++i)
-    if (tracks[i].solo) t.set({fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)i), fm::Seg::key(fm::key("solo"))}, Value::boolean(false));
+    if (tracks[i].solo) putMix(t, (int)i, "solo", Value::boolean(false));
   return t.commit();
 }
 void Song::setBpm(double b, bool live) {
@@ -752,14 +755,14 @@ void Song::mixSet(const char* label, int t, const char* key, Value v) {
   fm::Tx x = fAmend ? fStore.amend() : fStore.begin(fLabel.empty() ? std::string(label) : fLabel);
   fLabel.clear();
   fAmend = false;
-  if (t < 0) x.set({fm::Seg::key(fm::key(key))}, v);
+  if (!v.isNull()) putMix(x, t, key, v);
+  else if (t < 0) x.set({fm::Seg::key(fm::key(key))}, v);
   else if (v.isNull()) x.erase({fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)t)}, fm::key(key));
-  else x.set(tpath(t, key), v);
   x.commit();
 }
 void Song::setTrackNum(int t, const char* key, double v) { mixSet(std::string(key) == "pan" ? "Pan" : "Volume", t, key, Value::num(v)); }
 void Song::setSend(int t, const std::string& ret, double lv) {
-  Value s = trackAt(fStore.root(), t).get("sends");
+  Value s = trackAt(shown(), t).get("sends");
   if (!s.isObj()) s = fm::emptyObj();
   mixSet("Send", t, "sends", fm::objWith(s, fm::key(ret), Value::num(std::clamp(lv, 0.0, 1.0))));
 }
@@ -770,7 +773,7 @@ void Song::setSendPre(int t, const std::string& ret, bool pre) {
 }
 void Song::removeSend(int t, const std::string& ret) {
   if (t < 0 || t >= (int)tracks.size()) return;
-  Value T = trackAt(fStore.root(), t), s = T.get("sends"), p = T.get("sendPre");
+  Value T = trackAt(shown(), t), s = T.get("sends"), p = T.get("sendPre");
   if (s.isObj()) mixSet("Remove send", t, "sends", fm::objWithout(s, fm::key(ret)));
   if (p.isObj() && !p.get(ret).isNull()) { amendNext(); mixSet("Remove send", t, "sendPre", fm::objWithout(p, fm::key(ret))); }
 }
@@ -834,40 +837,38 @@ void Song::setSongKey(const char* key, Value v, const char* label) {
 void Song::setMixValue(int t, const char* key, Value v) { if (t >= 0) mixSet("Mixer", t, key, v); }
 void Song::setNote(int t, const std::string& note) { if (t >= 0) mixSet("Channel note", t, "note", note.empty() ? Value() : Value::str(note)); }
 void Song::recallMix(const Value& byId, const Value& master, bool lv, bool pn, bool ms, bool sd, bool fx, const char* alsoKey, Value alsoV) {
-  Value fRoot = fStore.root();
-  Value tl = fRoot.get("tracks");
-  std::vector<Value> xs;
+  fm::Tx x = tx(named("Recall snapshot").c_str(), false);
+  const Value S = shown(), tl = S.get("tracks");
   for (size_t i = 0; i < tl.size(); ++i) {
-    Value t = tl.at(i);
-    Value r = byId.get(text(t.get("id")));
-    if (r.isObj()) {
-      auto put = [&](const char* k, Value v) { if (!v.isNull()) t = fm::objWith(t, fm::key(k), v); };
-      if (lv) put("vol", r.get("vol"));
-      if (pn) put("pan", r.get("pan"));
-      if (ms) { put("mute", r.get("mute")); put("solo", r.get("solo")); }
-      if (sd) { put("sends", r.get("sends")); put("sendPre", r.get("pre")); }
-      if (fx) {
-        Value F = t.get("fx"), R = r.get("fx");
-        std::vector<Value> fs;
-        for (size_t j = 0; j < F.size(); ++j) {
-          Value f = F.at(j), q = R.get(text(f.get("id")));
-          if (q.isObj()) { f = fm::objWith(f, fm::key("on"), q.get("on")); if (q.get("p").isObj()) f = fm::objWith(f, fm::key("p"), q.get("p")); }
-          fs.push_back(f);
-        }
-        t = fm::objWith(t, fm::key("fx"), fm::makeArr(std::move(fs)));
+    const Value t = tl.at(i), r = byId.get(text(t.get("id")));
+    if (!r.isObj()) continue;
+    auto put = [&](const char* k, const Value& v) { if (!v.isNull() && !v.sameNode(t.get(k))) putMix(x, (int)i, k, v); };
+    if (lv) put("vol", r.get("vol"));
+    if (pn) put("pan", r.get("pan"));
+    if (ms) { put("mute", r.get("mute")); put("solo", r.get("solo")); }
+    if (sd) { put("sends", r.get("sends")); put("sendPre", r.get("pre")); }
+    if (fx) {
+      const Value F = t.get("fx"), R = r.get("fx");
+      std::vector<Value> fs;
+      bool any = false;
+      for (size_t j = 0; j < F.size(); ++j) {
+        Value f = F.at(j), q = R.get(text(f.get("id")));
+        if (q.isObj()) { f = fm::objWith(f, fm::key("on"), q.get("on")); if (q.get("p").isObj()) f = fm::objWith(f, fm::key("p"), q.get("p")); }
+        any = any || !f.sameNode(F.at(j));
+        fs.push_back(f);
       }
+      if (any) putMix(x, (int)i, "fx", fm::makeArr(std::move(fs)));
     }
-    xs.push_back(t);
   }
-  fRoot = fm::objWith(fRoot, fm::key("tracks"), fm::makeArr(std::move(xs)));
-  if (lv && master.isNum()) fRoot = fm::objWith(fRoot, fm::key("master"), master);
-  if (alsoKey) fRoot = alsoV.isNull() ? fm::objWithout(fRoot, fm::key(alsoKey)) : fm::objWith(fRoot, fm::key(alsoKey), alsoV);
-  commitRoot(fRoot, "Recall snapshot");
+  if (lv && master.isNum() && !master.sameNode(S.get("master"))) putMix(x, -1, "master", master);
+  if (alsoKey && !alsoV.isNull()) x.set({fm::Seg::key(fm::key(alsoKey))}, alsoV);
+  else if (alsoKey && fStore.root().find(fm::key(alsoKey))) x.erase({}, fm::key(alsoKey));
+  x.commit();
 }
 
 // the fx list of a track (or the master's mfx when t < 0), changed by f, written back as one step
 void Song::editFx(const char* label, int t, const std::function<void(std::vector<Value>&)>& f) {
-  Value L = t < 0 ? fStore.root().get("mfx") : trackAt(fStore.root(), t).get("fx");
+  Value L = t < 0 ? fStore.root().get("mfx") : trackAt(shown(), t).get("fx");
   std::vector<Value> xs;
   for (size_t i = 0; i < L.size(); ++i) xs.push_back(L.at(i));
   f(xs);
@@ -962,7 +963,7 @@ Value freshFx(const Value& v, bool device = true) {
 }  // namespace
 
 Value Song::fxValue(int t, int slot) const {
-  Value L = t < 0 ? fStore.root().get("mfx") : trackAt(fStore.root(), t).get("fx");
+  Value L = t < 0 ? fStore.root().get("mfx") : trackAt(shown(), t).get("fx");
   return slot >= 0 && slot < (int)L.size() ? L.at(slot) : Value();
 }
 void Song::insertFx(int t, const Value& fx, int at) {
@@ -1164,7 +1165,9 @@ std::string Song::playNodeJson(const std::string& track, const std::vector<Value
 std::string Song::sceneJsonLive(double sr, const std::string& audioDir) const { return fm::json::toText(sceneLive(sr, audioDir)); }
 
 Value Song::sceneLive(double sr, const std::string& audioDir) const {
-  Value sc = sceneFrom(value(), sr, audioDir, playOnly || !playClips.empty() ? &playClips : nullptr);
+  // as the playhead finds it: the mix of its section. The sends any mix opens are connected (fm::scene::Builder)
+  const Value now = fMixId.empty() ? value() : fm::objWith(shown(), fm::key("mixOwn"), value().get("tracks"));
+  Value sc = sceneFrom(now, sr, audioDir, playOnly || !playClips.empty() ? &playClips : nullptr);
   if (fair.empty()) return sc;
   Value N = sc.get("nodes");
   std::vector<Value> out;
@@ -1272,6 +1275,7 @@ std::string Song::sceneJsonPart(double sr, const std::string& audioDir, const Bo
   }
   S = fm::objWith(fm::objWithout(S, fm::key("mfx")), fm::key("tracks"), fm::makeArr(std::move(out)));
   S = fm::objWithout(S, fm::key("space"));  // without the Stage's room: the part is placed in it when it plays in the song again
+  if (!P.fx || !P.level) S = fm::objWithout(S, fm::key("sections"));  // a raw part has no sends for a section's mix to open
   if (const fm::ObjRep* o = S.get("pauto").obj()) {  // volume, pan and send lanes of a raw part do not play
     Value A = S.get("pauto");
     if (!P.fx || !P.level) for (uint32_t k = 0; k < o->size(); ++k)

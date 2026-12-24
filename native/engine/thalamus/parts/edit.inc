@@ -19,10 +19,13 @@ static bool editFx(const JValue& was, const JValue& now, const std::vector<int>&
         const std::string sig = sceneDevSig(b);
         if (sig.empty()) { if (!eq) return false; continue; }
         if (!eq && sceneDevSig(a) != sig) return false;
+        const bool ga = a["gate"].t == JValue::Number, gb = b["gate"].t == JValue::Number;
+        if (ga != gb) return false;   // a switch comes or goes: its memory is made with the graph
         if (map[i] < 0 || map[i] >= (int)ch->size()) { if (!eq) return false; continue; }
         if (!live) return false;
         Eng::ParMsg m; m.node = node; m.kind = PK_FX; m.slot = map[i]; m.p = Chain::withDefaults(b["type"].str(), b["p"]);
         if (m.p.t != JValue::Object) return false;
+        if (gb) m.p.o.emplace_back("@on", b["gate"]);
         q.push_back(std::move(m)); at.push_back(&ch->slot((size_t)map[i]));
     }
     return true;
@@ -118,7 +121,7 @@ static std::string applyScene(const SceneDoc& d, bool fresh) {
     }
     if (graph) { E.edits[2]++; E.dirty = devDirty; return loadDoc(d, SC_EDIT, same, clips); }
     bounceYield();   // task W1-E: a background measurement of the song as it was stops
-    size_t sl = 0; for (auto& m : q) if (m.kind == PK_FX) slots[sl++]->params = m.p;   // what the device is set to now (build data: no audio thread reads it)
+    size_t sl = 0; for (auto& m : q) if (m.kind == PK_FX) { JValue& to = slots[sl++]->params; to = m.p; if (!to.o.empty() && to.o.back().first == "@on") to.o.pop_back(); }   // what the device is set to now (build data: no audio thread reads it)
     for (size_t i = 0; i < N; i++) g->nodes[i].src = d.nodes[i];
     const size_t nq = q.size(), ns = swaps.size();
     if (nq) parSend(q, 0);

@@ -82,6 +82,33 @@ struct ChainSlot {
         wetWin = pk; wetCnt += n;
         if (wetCnt >= 512) { wetCnt = 0; wetLast = std::isfinite(pk) ? pk : 0.f; wetWin = 0.f; inLast = std::max(std::isfinite(inWin) ? inWin : 0.f, inLast * .7f); inWin = 0.f; wetSeq++; }
     }
+    // A switch the engine turns while it plays (a section's mix has the effect off, another one on: the scene's "gate", the knob
+    // "@on"). The device always runs; off, what went in goes past it, as late as the device hands its sound on, so nothing in the
+    // song's timing moves. It glides over a block. Not switched: every sample is the device's own.
+    struct Gate {
+        static constexpr int kRing = 1 << 15;   // frames, a power of two
+        bool used = false; float now = 1.f, goal = 1.f; std::vector<float> ring; int w = 0;
+        void make(float to) { used = true; now = goal = to; if (ring.empty()) ring.assign(2 * (size_t)kRing, 0.f); }   // never on an audio thread
+        void keep(const float* L, const float* R, int n) {
+            for (int i = 0; i < n; i++) { ring[2 * (size_t)w] = L[i]; ring[2 * (size_t)w + 1] = R[i]; w = (w + 1) & (kRing - 1); }
+        }
+        bool mix(float* L, float* R, int n, int late) {   // after keep(); false: all the device's
+            if (now == 1.f && goal == 1.f) return false;
+            late = std::max(0, std::min(kRing - n, late));
+            const float d = (goal - now) / (float)n; int r = (w - n - late) & (kRing - 1);
+            for (int i = 0; i < n; i++) {
+                const float g = i == n - 1 ? goal : now + d * (float)(i + 1), x = ring[2 * (size_t)r], y = ring[2 * (size_t)r + 1];
+                L[i] = g == 0.f ? x : x + (L[i] - x) * g; R[i] = g == 0.f ? y : y + (R[i] - y) * g; r = (r + 1) & (kRing - 1);
+            }
+            now = goal; return true;
+        }
+    } gate;
+    // values for the device, on the thread that owns it; "@on" is the gate's
+    void take(const JValue& p) {
+        if (gate.used) for (auto& kv : p.o) if (kv.first == "@on" && kv.second.t == JValue::Number) gate.goal = (float)std::max(0.0, std::min(1.0, kv.second.n));
+        if (p.o.size() == 1 && p.o[0].first == "@on") return;
+        dev->proc().set(p);
+    }
     float ogGoal() {
         const Processor& pr = dev->proc();
         if (pr.ownGain()) return 1.f;
@@ -169,6 +196,7 @@ public:
             pr.monoIn = m;
             const bool heard = watch.load(std::memory_order_relaxed) == (int)si;
             if (heard) watchAdd(watchIn, L, R, n);
+            if (s.gate.used) s.gate.keep(L, R, n);
             if (slotNs && si < nSlotNs) {
                 const auto a = std::chrono::steady_clock::now();
                 if (s.rampN) ramped(s, L, R, tL, tR, n); else
@@ -181,6 +209,7 @@ public:
             m = pr.worklet() ? false : pr.monoOut;
             for (int i = 0; i < n; i++) { L[i] = tL[i]; R[i] = tR[i]; }
             s.gain(L, R, n);
+            if (s.gate.used && s.gate.mix(L, R, n, std::max(pr.addedLatency(), pr.lookAhead()))) m = false;
             if (heard) watchAdd(watchOut, L, R, n);
             if (tap) tap->slot(si, L, R, n);
         }
