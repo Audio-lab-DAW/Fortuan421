@@ -19,6 +19,8 @@
 #include "ai/studio.h"
 #include "arrange/arrange.h"
 #include "core/app_core.h"
+#include "frame/axolotl.h"
+#include "include/core/SkBitmap.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -1000,6 +1002,42 @@ int main(int argc, char** argv) {
     r.settle();
     check(ai->assistantView && r.find(ai->assistantView, "Hi, I'm axolotl."), "assistant opens with the greeting");
     r.shot("assistant-welcome");
+    // the axolotl turning behind the chat (Ilja, 24 Dec 2026)
+    auto* axo = static_cast<frame::AxolotlCard*>(r.find(ai->assistantView, "axolotl behind the chat"));
+    check(axo != nullptr, "assistant: the turning axolotl is behind the chat");
+    if (!axo) return 1;
+    const SkRect chat = ai->assistantView->winRect();
+    auto spot = [&] {  // where it shows: the area its overlay may draw in, window points
+      return axo->overlayArea().makeOffset(chat.left(), chat.top());
+    };
+    auto pixels = [&](const SkRect& in) {
+      SkBitmap b;
+      b.allocN32Pixels((int)in.width(), (int)in.height());
+      r.surf->readPixels(b, (int)in.left(), (int)in.top());
+      std::vector<SkColor> v;
+      for (int y = 0; y < b.height(); ++y) for (int x = 0; x < b.width(); ++x) v.push_back(b.getColor(x, y));
+      return v;
+    };
+    const SkRect home = spot();
+    {
+      ui::View* hi = r.find(ai->assistantView, "Hi, I'm axolotl.");
+      check(hi && home.height() > 200 && home.top() > hi->winRect().bottom(), "assistant: it swims under the greeting");
+      double clock = 900;
+      frame::axolotlHost().clock = [&] { return clock; };
+      frame::axolotlTurn();
+      for (int i = 0; i < 2; ++i) { clock += 0.05; r.app->timeUp(); r.settle(0.05); }
+      check(axo->moves() && axo->waiting(), "assistant: it asks for its next picture");
+      const float a0 = axo->turn();
+      const auto before = pixels(home);
+      const uint64_t drawn = r.win().stats().framesDrawn;
+      const auto t0 = std::chrono::steady_clock::now();
+      for (int i = 0; i < 20; ++i) { clock += 0.05; r.app->timeUp(); r.settle(0.02); }
+      std::printf("     one step of the assistant's axolotl, the window's copy included: %.2f ms (CPU raster)\n", ms(t0) / 20);
+      check(std::fabs(axo->turn() - a0 - 30) < 0.5, "assistant: a twelfth of a turn in a second");
+      check(pixels(home) != before && r.win().stats().framesDrawn == drawn, "assistant: while it turns nothing under it is painted again");
+      check(!r.app->needsFrame(r.now + 5), "assistant: the frame clock sleeps while it turns");
+      frame::axolotlHost().clock = nullptr;
+    }
     auto clipCount = [&] {
       size_t n = 0;
       if (song::Song* s = ai->bridge.song ? ai->bridge.song() : nullptr) for (auto& t : s->tracks) n += t.clips.size();
@@ -1021,8 +1059,29 @@ int main(int argc, char** argv) {
     ai->assistant.send("Check my mix");
     r.waitJobs(120);
     check(ai->assistant.messages().size() == 4, "assistant: Check my mix answers");
-    r.shot("assistant-chat");
     std::printf("mix answer: %s\n", ai->assistant.messages()[3].text.c_str());
+    r.settle(2);
+    r.shot("assistant-chat");
+    check(spot().top() > home.top() + 90 && spot().height() > 60 && spot().height() < home.height() * 0.7f, "assistant: once the chat talks the axolotl is out of the way, its head looks out from behind the buttons");
+    if (ui::View* b = r.find(ai->assistantView, "Mix")) {  // a button in front of it hides it
+      const SkRect at = b->winRect().makeInset(3, 3);
+      const auto with = pixels(at);
+      axo->alpha = 0;
+      r.app->draw(r.surf->getCanvas(), r.W, r.H, 1, r.now, true);
+      const bool same = pixels(at) == with;
+      axo->alpha = 1;
+      check(same, "assistant: it never shows over a button");
+    }
+    {
+      ai->assistant.clear();
+      r.frame();
+      for (int i = 0; i < 20; ++i) r.frame();
+      const float mid = spot().top();
+      check(mid > home.top() + 2 && mid < chat.bottom() - 60, "assistant: Clear, and it glides back, not in one jump");
+      r.settle(2);
+      check(std::fabs(spot().top() - home.top()) < 2, "assistant: after Clear it swims where it was");
+      r.shot("assistant-cleared");
+    }
     r.closeAll();
     // Generate
     r.app->frame().cmds.run("note.generate");
