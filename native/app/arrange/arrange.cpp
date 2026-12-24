@@ -288,11 +288,11 @@ bool ArrangeScreen::open(const std::string& path, std::string& err, const std::f
 }
 
 void ArrangeScreen::selectTrack(int t) {
-  if (t == selTrack && !masterSelected()) return;
+  if (t == selTrack && !masterSelected() && !fSelNone) return;
   const bool rows = t != selTrack || fSelMaster;
   selTrack = t;
   if (View* w = hdrWindow()) w->invalidate();
-  fSelMaster = false;
+  fSelMaster = fSelNone = false;
   if (autoZoom && rows) updateRows();
   syncLiveTracks();
   fHeaders->invalidate();
@@ -303,9 +303,20 @@ void ArrangeScreen::selectTrack(int t) {
   viewChanged();
 }
 
+void ArrangeScreen::selectNoTrack() {
+  if (fSelNone && trackSel.empty()) return;
+  fSelNone = true;
+  setTrackSel({});
+  if (View* w = hdrWindow()) w->invalidate();
+  fHeaders->invalidate();
+  fTimeline->invalidate();
+  if (!fMixer->hidden()) fMixer->valuesChanged();
+}
+
 void ArrangeScreen::selectMaster(bool on) {
   if (!fSong || on == masterSelected()) return;
   if (!on) { selectTrack(selTrack); return; }
+  fSelNone = false;
   fSelMaster = true;
   fSelMasterOver = selTrack;
   if (onSelMaster) onSelMaster();
@@ -1834,8 +1845,8 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
     const float h = fS->rowHeight(i);
     // task WLP2: the web's lanes: track rows a little lighter than the page, group rows tinted with the group colour
     if (S->tracks[i].bus) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(mix(S->tracks[i].color, th.lk ? shade(th.lkLane, -0.08f) : shaded(pageC(0xff17191c)), 0.07f)));
-    else c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(rowColor(th, i == fS->selTrack && !fS->masterSelected())));
-    if (!th.lk && i == fS->selTrack && !fS->masterSelected()) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(withAlpha(th.accent, 0.04f)));
+    else c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(rowColor(th, fS->trackShown(i))));
+    if (!th.lk && fS->trackShown(i)) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(withAlpha(th.accent, 0.04f)));
   };
   if (S)
     for (size_t i = 0; i < S->tracks.size(); ++i) {

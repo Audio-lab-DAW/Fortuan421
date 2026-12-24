@@ -270,13 +270,22 @@ int main(int argc, char** argv) {
     };
     // a lit button glows on the strip just above it
     auto glows = [&](const SkBitmap& a, const SkBitmap& b, SkRect r) { return change(a, b, SkRect::MakeXYWH(r.left() + 3, r.top() - 1.5f, r.width() - 6, 1)); };
-    check(!tool(ui::MixerStrip::Mono).isEmpty() && !tool(ui::MixerStrip::MixA).isEmpty(), "the Master shows Mono, Dim, L/R and A / B");
-    for (auto [p, name] : {std::pair{ui::MixerStrip::Mono, "Mono"}, {ui::MixerStrip::Dim, "Dim"}, {ui::MixerStrip::Swap, "L/R"}, {ui::MixerStrip::MixB, "B"}}) {
+    ui::MixerPanel* M = A->mixer();
+    check(!tool(ui::MixerStrip::Mono).isEmpty() && M->mixButton(0) && M->mixButton(1), "the Master shows Mono, Dim and L/R; A and B are on the Mixer's pill");
+    for (auto [p, name] : {std::pair{ui::MixerStrip::Mono, "Mono"}, {ui::MixerStrip::Dim, "Dim"}, {ui::MixerStrip::Swap, "L/R"}}) {
       off = grab(true);
       click(tool(p));
       const int g = glows(off, grab(true), tool(p));
       check(g >= 8, std::string(name) + " glows when it is on (" + std::to_string(g) + ")");
-      if (p != ui::MixerStrip::MixB) click(tool(p));
+      click(tool(p));
+    }
+    {  // A and B are lit buttons of the light engine on the pill: they light up, and are the same size lit and unlit
+      const SkRect a = M->mixButton(0)->winRect(), b = M->mixButton(1)->winRect();
+      off = grab(true);
+      click(b);
+      const int g = change(off, grab(true), b.makeInset(2, 2));
+      check(M->mixAB() == 1 && g >= 20, "B lights up when its mix is on (" + std::to_string(g) + ")");
+      check(M->mixButton(0)->winRect() == a && M->mixButton(1)->winRect() == b, "A and B keep their size when they light up");
     }
     click(tool(ui::MixerStrip::Mono));
     click(tool(ui::MixerStrip::Dim));
@@ -284,7 +293,7 @@ int main(int argc, char** argv) {
     samePicture("Mixer, Master buttons");
     click(tool(ui::MixerStrip::Mono));
     click(tool(ui::MixerStrip::Dim));
-    click(tool(ui::MixerStrip::MixA));
+    click(M->mixButton(0)->winRect());
   }
   // the lightest look: no light at all
   const float pw = ui::LightEngine::power;
