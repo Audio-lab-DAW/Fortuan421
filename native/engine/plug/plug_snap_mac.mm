@@ -57,8 +57,8 @@ void under(NSWindow* w) {
 }
 // this way of showing a window (it takes the sender, or nothing) puts it under the desktop picture first
 void lieUnder(SEL s) {
-    auto was = (void (*)(id, SEL, id))method_getImplementation(class_getInstanceMethod(NSWindow.class, s));
-    answer(NSWindow.class, s, ^(NSWindow* w, id sender) { under(w); was(w, s, sender); });
+    auto was = (void (*)(id, SEL, void*))method_getImplementation(class_getInstanceMethod(NSWindow.class, s));
+    answer(NSWindow.class, s, ^(NSWindow* w, void* sender) { under(w); was(w, s, sender); });   // void*: with none it is anything
 }
 }  // namespace
 
