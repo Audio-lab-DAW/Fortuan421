@@ -1,3 +1,10 @@
+v1.845 The Mixer has two mixes, A and B, on its pill. The square arrow beside them opens the compare bar: how many channels differ, each mix's loudness, Copy, Match loudness, Blind test, Switch on the bar, Keep as a version.
+v1.845 Match loudness plays the louder mix quieter while you compare, so louder does not win. Your song and exports stay as they are.
+v1.845 Ref on the Mixer's pill plays your reference song in place of the mix; the channels step back and the Master names it.
+v1.845 The Mixer has its own history (the clock on its pill): every move as a line, click one to go back.
+v1.845 Click a channel's picture, an effect, a send's name or the dB numbers to open that channel wider with larger controls: dials for each effect, send dials, the level's numbers.
+v1.845 Clash marks: on every picture, the number of the channel that fights this one, in red. The switch is in the picture menu.
+v1.845 Notes on channels: switch them on in Settings, Mixer, then click the line under a channel's name.
 v1.845 Reverb is a real room now: Decay sets how large it is, you hear its first echoes, Damp really shortens the highs, and a sound on the left rings in the whole room. As loud as before on every preset, at a fifth of the processor cost.
 v1.845 Hall is dense from its first moment, a Size move no longer bends the pitch, and Freeze holds as long as you like.
 v1.845 Shimmer in the Hall no longer loses half the sound on every trip: a shimmering plate now climbs and rings for its whole Decay.
