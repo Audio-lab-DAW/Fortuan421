@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "devices/plug_face.h"
+#include "core/ui/flat.h"
 #include "core/text.h"
 #include "devices/panel.h"
 #include "include/core/SkCanvas.h"
@@ -43,7 +44,7 @@ class FreeSlot : public View {
   std::string describe() const override { return "free remote"; }
   void paint(SkCanvas* c, const Ctx& x) override {
     const SkColor col = fWaiting ? x.th.accent : hovered() ? x.th.ink : x.th.mut;
-    c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(2, 2), 6, 6), dashes(withAlpha(col, fWaiting ? 1.f : 0.6f), 1));
+    c->drawRRect(cornered(bounds().makeInset(2, 2), 6), dashes(withAlpha(col, fWaiting ? 1.f : 0.6f), 1));
     auto t = x.text.paragraph(fWaiting ? "Click a dial" : kPlus, fWaiting ? x.th.fs1 : x.th.fs3, col, bounds().width() - 10);
     t->paint(c, bounds().centerX() - t->getLongestLine() / 2, bounds().centerY() - t->getHeight() / 2);
   }
@@ -81,7 +82,7 @@ class DevicePanel::RemoteMap : public View {
   void paint(SkCanvas* c, const Ctx& x) override {
     const SkRect me = winRect();
     each([&](const std::string&, SkRect r) {
-      c->drawRRect(SkRRect::MakeRectXY(r.makeOffset(-me.left(), -me.top()).makeInset(1, 1), 5, 5), dashes(x.th.accent, 1.5f));
+      c->drawRRect(cornered(r.makeOffset(-me.left(), -me.top()).makeInset(1, 1), 5), dashes(x.th.accent, 1.5f));
     });
   }
   bool pointer(const PointerEvent& e, SkPoint) override {

@@ -181,16 +181,19 @@ void Label::paint(SkCanvas* c, const Ctx& x) {
 
 // ======================================================================= Box
 
+float Box::cornerRadius() const { return fRadius == kWindowCorner ? windowCorner() : cardCorner(fRadius); }
+
 void Box::paint(SkCanvas* c, const Ctx& x) {
   const Theme& t = x.th;
   SkColor col = fFill == Panel ? t.panel : fFill == Panel2 ? t.panel2 : fFill == Display ? t.display : fFill == Chrome ? t.chrome
               : fFill == Line ? t.line : 0;
-  const bool win = t.flat && fRadius == kWindowCorner;  // the flat look: a window is the panel grey in a line that shows over any panel
+  const bool win = t.flat && (fRadius == kWindowCorner || !parent());  // the flat look: a window, and a list that floats without a pill, is the panel grey in a line that shows over any panel
   if (win && fFill == Panel2) col = t.panel;
+  const bool group = t.flat && !win && fFill == Panel;  // a card in a window is its outline: the buttons in it stand on the window's grey
   const float rad = cornerRadius();
   SkRRect rr = SkRRect::MakeRectXY(bounds(), rad, rad);
   if (col) c->drawRRect(rr, fill(col));
-  if (fEdge) c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), rad, rad), stroke(win ? t.tipEdge : t.line, 1));
+  if (fEdge || group) c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), rad, rad), stroke(win ? t.tipEdge : t.line, 1));
 }
 
 // ======================================================================= Button
@@ -1539,12 +1542,23 @@ class MenuRow : public View {
   std::string describe() const override { return fIt.label; }
   int index;
   bool active = false;
+  void setActive(bool on) {
+    active = on;
+    invalidate();
+    for (Label* l : fQuiet) l->refresh();
+  }
   bool pictured() const { return fIt.icon || fGlyph; }
 
  private:
   MenuView* fMenu;
   MenuItem fIt;
   Glyph fGlyph;            // task VMN: the picture found by the entry's words
+  // small writing in the row: grey, and readable on the blue highlight
+  void quiet(Label* l) {
+    fQuiet.push_back(l);
+    l->colorFn = [this](const Theme& t) { return active && !fIt.disabled ? withAlpha(t.onAccent, 0.85f) : t.mut; };
+  }
+  std::vector<Label*> fQuiet;
   Label* fKey = nullptr;   // its shortcut, drawn on a key cap
 };
 
@@ -1641,7 +1655,7 @@ class MenuView : public View {
       if (i >= 0 && rows[i]->item().hover && !rows[i]->item().disabled) { hot = i; rows[i]->item().hover(true); }
     }
     for (MenuRow* r : rows)
-      if (r->active != (r->index == i)) { r->active = r->index == i; r->invalidate(); }
+      if (r->active != (r->index == i)) r->setActive(r->index == i);
     if (i != active && window()) {
       const double n = now();
       const bool from = active >= 0 && active < (int)rows.size() && !rows[active]->frame().isEmpty();
@@ -1801,8 +1815,11 @@ MenuRow::MenuRow(MenuView* m, MenuItem it, int i) : index(i), fMenu(m), fIt(std:
     if (fIt.disabled) l->setEnabled(false);
     l->lines(1).shrink(0);
     two->shrink(0);
-    two->add<Label>(fIt.sub, 0, Label::Mut)->lines(1).shrink(0);
-    if (!fIt.shortcut.empty()) fKey = add<Label>(fIt.shortcut, 1, Label::Mut);
+    auto* s = two->add<Label>(fIt.sub, 0, Label::Mut);
+    s->lines(1).shrink(0);
+    quiet(s);
+    if (!fIt.shortcut.empty()) quiet(fKey = add<Label>(fIt.shortcut, 1, Label::Mut));
+    if (fIt.onOff) add<View>()->width(24);  // the switch or tick box, drawn
     if (!fIt.kids.empty()) add<View>()->width(8);  // the arrow, drawn
     return;
   }
@@ -1815,7 +1832,7 @@ MenuRow::MenuRow(MenuView* m, MenuItem it, int i) : index(i), fMenu(m), fIt(std:
   YGNodeStyleSetFlexShrink(l->node(), 1);
   YGNodeStyleSetMargin(l->node(), YGEdgeLeft, lead);  // room for the check mark or the picture
   if (fIt.disabled) l->setEnabled(false);
-  if (!fIt.shortcut.empty()) (fKey = add<Label>(fIt.shortcut, 1, Label::Mut))->oneLine();
+  if (!fIt.shortcut.empty()) { (fKey = add<Label>(fIt.shortcut, 1, Label::Mut))->oneLine(); quiet(fKey); }
   if (fIt.onOff) add<View>()->width(24);
   if (pictured() && fIt.check) add<View>()->width(10);  // its tick stands at the right end
   if (list()) add<View>()->width(8);  // the arrow, drawn
@@ -2155,7 +2172,7 @@ class Toast : public Box {
   }
   void paint(SkCanvas* c, const Ctx& x) override {
     const Theme& t = x.th;
-    c->drawRRect(SkRRect::MakeRectXY(bounds(), t.radiusL, t.radiusL), fill(t.flat ? t.strip : mix(t.panel2, t.glass, 0.5f)));
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), t.radiusL, t.radiusL), fill(t.flat ? t.panel : mix(t.panel2, t.glass, 0.5f)));
     c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), t.radiusL, t.radiusL), stroke(t.flat ? t.tipEdge : t.line, 1));
     SkColor dc = fKind == 1 ? t.ok : fKind == 2 ? t.warn : fKind == 3 ? t.over : t.accent;
     SkRect d = children()[0]->frame();

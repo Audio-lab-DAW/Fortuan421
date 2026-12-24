@@ -14,7 +14,7 @@ constexpr double kPi = 3.14159265358979;
 constexpr float kTwin = 26;  // the show / hide button covers this much of the picture's top right corner
 constexpr SkColor kInk = 0xffececf1, kMut = 0xff9f9fab, kOr = 0xffe8a255, kHi = 0xffffd68a, kBack = 0xff07080c;
 
-void paper(SkCanvas* c, SkSize z) { c->drawRect(SkRect::MakeSize(z), fill(kBack)); }
+void paper(SkCanvas* c, SkSize z) { c->drawRect(SkRect::MakeSize(z), fill(wellGround(kBack))); }
 void line(SkCanvas* c, float x0, float y0, float x1, float y1, const SkPaint& p) { c->drawLine(x0, y0, x1, y1, p); }
 SkRect oval(float cx, float cy, float rx, float ry) { return SkRect::MakeLTRB(cx - rx, cy - ry, cx + rx, cy + ry); }
 template <class F>
@@ -611,12 +611,12 @@ void pianoPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   c->drawPath(steel.detach(), stroke(withAlpha(kInk, .22f), .6f));
   c->drawPath(st.detach(), stroke(withAlpha(kOr, .5f), 1, true, 2, 3));
   if (felt > 0) c->drawRect(SkRect::MakeXYWH(x0, hy - 12, G.W, 5), fill(withAlpha(0xff8f7b63, .15f + .45f * (float)felt)));
-  c->drawPath(damp.detach(), fill(withAlpha(0xff5d5a55, .6f)));
-  c->drawPath(ham.detach(), fill(withAlpha(0xffb9b2a6, .35f)));
+  c->drawPath(damp.detach(), fill(withAlpha(flatPage(0xff5d5a55), .6f)));
+  c->drawPath(ham.detach(), fill(withAlpha(flatPage(0xffb9b2a6), .35f)));
   SkPathBuilder w, b;
   for (int k = 0; k < 88; ++k) (Keys::black(k) ? b : w).addRect(G.key(k));
-  c->drawPath(w.detach(), fill(0xffe9e4da));
-  c->drawPath(b.detach(), fill(0xff16161a));
+  c->drawPath(w.detach(), fill(flatPage(0xffe9e4da)));
+  c->drawPath(b.detach(), fill(flatPage(0xff16161a)));
   float x = x0 + 2;
   for (auto [k, name, d, step] : {std::tuple{"hnoise", "hammer", 45., 48.f}, {"knoise", "keys", 30., 36.f}, {"dnoise", "dampers", 30., 0.f}}) {
     c->drawCircle(x, G.ky0 - 5, 2.2f, fill(withAlpha(kOr, .3f + .7f * (float)v(k, d) / 100)));
@@ -648,7 +648,7 @@ void pianoMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // the 
       }
       if (down[k] && Keys::black(k) == (pass == 1)) c->drawRect(G.key(k), fill(kOr));
       if (!pass && down[k] && !Keys::black(k))
-        for (int q : {k - 1, k + 1}) if (q >= 0 && q < 88 && Keys::black(q)) c->drawRect(G.key(q), fill(0xff16161a));  // the black ones lie over it
+        for (int q : {k - 1, k + 1}) if (q >= 0 && q < 88 && Keys::black(q)) c->drawRect(G.key(q), fill(flatPage(0xff16161a)));  // the black ones lie over it
     }
 }
 void pianoHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {

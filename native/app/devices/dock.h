@@ -171,7 +171,7 @@ class DevicesDock : public ui::View {
   void openDuck(const std::string& tid, const std::string& id);
   void closeDuck(const std::string& id);
   DuckWindow* duckWindow(const std::string& id) const;
-  // the devices that show what their engine tells of them (a Ducker, InstPic::told), each with what takes a report: at least two numbers
+  // the devices that show what their engine tells of them (a Ducker, InstPic::told), each with what takes a report
   using TakeReport = std::function<void(int count, const std::vector<float>& v)>;
   void eachTelling(const std::function<void(const std::string& id, const TakeReport& take)>& f);
   // an effect dragged by its name (drag.h): the track under a window point (-2 none, -1 the Master) and where that one shows;

@@ -197,6 +197,15 @@ fm::Value inMode(const fm::Value& old, const DeviceFamily& f, int mode, const fm
     if (it == o.s.end()) continue;
     if (const auto mine = s.s.find(q.key); mine == s.s.end() || mine->second != it->second) { s.s[q.key] = it->second; s.preset.clear(); }
   }
+  // the Drive's curve is that of all three bands of Saturate, and comes back from the middle one
+  if (const bool one = o.type == "drive" && m.type == "sat"; one || (o.type == "sat" && m.type == "drive")) {
+    auto of = [](const DeviceState& x, const char* k, const char* unset) { auto it = x.s.find(k); return it == x.s.end() || it->second.empty() ? std::string(unset) : it->second; };
+    const std::string curve = one ? of(o, "mode", "rational") : of(o, "m2", "tube");
+    if (of(s, one ? "m2" : "mode", one ? "tube" : "rational") != curve) {
+      for (const char* k : {"m1", "m2", "m3", "mode"}) if ((k[1] == 'o') != one) s.s[k] = curve;
+      s.preset.clear();
+    }
+  }
   fm::Value out = fxValue(base, s);
   if (const fm::ObjRep* r = old.obj())  // what else the slot keeps
     for (uint32_t i = 0; i < r->size(); ++i) {

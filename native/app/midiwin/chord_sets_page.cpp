@@ -34,12 +34,12 @@ class SetTile : public View {
   void paint(SkCanvas* c, const Ctx& x) override {
     const Theme& t = x.th;
     const bool cur = fH->cm.selected() == fSet, pin = fH->cm.pinned(fSet);
-    const SkRRect r = SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), 6, 6);
+    const SkRRect r = SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), ui::ctlCorner(6), ui::ctlCorner(6));
     c->drawRRect(r, fillOf(cur ? withAlpha(fCol, 0.22f) : withAlpha(t.ink, hovered() ? 0.09f : 0.04f)));
     SkPaint s = fillOf(cur ? withAlpha(fCol, 0.8f) : withAlpha(t.ink, 0.08f));
     s.setStyle(SkPaint::kStroke_Style);
     c->drawRRect(r, s);
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(6, 8, 3, bounds().height() - 16), 1.5f, 1.5f), fillOf(fCol));
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(6, 8, 3, bounds().height() - 16), ui::markCorner(1.5f), ui::markCorner(1.5f)), fillOf(fCol));
     const Glyph star = glyphNamed("star");
     const SkPoint at{bounds().right() - 15, bounds().centerY()};
     if (pin && star.path) {

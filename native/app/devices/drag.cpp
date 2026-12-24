@@ -1,5 +1,6 @@
 // Fortuan Native (task W2-A): see drag.h.
 #include "devices/drag.h"
+#include "core/ui/flat.h"
 
 #include <algorithm>
 
@@ -30,12 +31,12 @@ void DragMark::paint(SkCanvas* c, const Ctx& x) {
   p.setAntiAlias(true);
   if (!fTo.isEmpty()) {
     p.setColor(fLine ? fCol : withAlpha(fCol, 0.16f));
-    c->drawRRect(SkRRect::MakeRectXY(fTo, 2, 2), p);
+    c->drawRRect(cornered(fTo, 2), p);
     if (!fLine) {
       p.setStyle(SkPaint::kStroke_Style);
       p.setStrokeWidth(1.5f);
       p.setColor(fCol);
-      c->drawRRect(SkRRect::MakeRectXY(fTo, 2, 2), p);
+      c->drawRRect(cornered(fTo, 2), p);
       p.setStyle(SkPaint::kFill_Style);
     }
   }
@@ -45,7 +46,7 @@ void DragMark::paint(SkCanvas* c, const Ctx& x) {
   const float l = std::clamp(fAt.x() + 14, 4.f, std::max(4.f, bounds().width() - w - 4)), y = std::max(4.f, fAt.y() - 30);
   const SkRect r = SkRect::MakeXYWH(l, y, w, 22);
   p.setColor(x.th.panel2);
-  c->drawRRect(SkRRect::MakeRectXY(r, 5, 5), p);
+  c->drawRRect(cornered(r, 5), p);
   t->paint(c, r.left() + 8, r.centerY() - t->getHeight() / 2);
 }
 

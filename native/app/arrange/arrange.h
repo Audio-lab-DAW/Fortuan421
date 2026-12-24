@@ -1312,6 +1312,7 @@ class ArrTimeline : public View {
   ArrHit hitAt(SkPoint p) const;
   SkRect clipRect(int track, int clip) const;
   static SkRect clipBody(const SkRect& r) { return SkRect::MakeLTRB(r.left(), r.top() + 16, r.right(), r.bottom() - 3); }  // under the name
+  static float clipFill(const Theme& th, bool dim, bool seld);  // the share of its colour in a clip's body
   static SkColor clipFace(SkCanvas* c, const Theme& th, const SkRect& r, const song::Track& t, const song::Clip& k, bool seld);  // body and name strip; the name's ink
   static void clipEdge(SkCanvas* c, const Theme& th, const SkRect& r, SkColor base, bool seld);  // the thin line around it, in a look that fills its clips
   static SkColor clipInk(SkColor color, const Theme& th, bool mute);  // the notes and waves in a clip

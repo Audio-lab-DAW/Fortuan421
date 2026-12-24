@@ -567,7 +567,7 @@ class RefWin : public Sheet {
   }
   void picture(SkCanvas* c, const SkRect& b, const Ctx& x) {
     const float w = b.width(), T = 104, D0 = 126, D1 = 172, mid = (D0 + D1) / 2;
-    c->drawRoundRect(SkRect::MakeWH(w, 176), 4, 4, fillP(x.th.display));
+    c->drawRoundRect(SkRect::MakeWH(w, 176), ui::ctlCorner(4), ui::ctlCorner(4), fillP(x.th.display));
     auto X = [&](int k) { return 8 + (float)k / (kThirds - 1) * (w - 16); };
     for (double f : {100.0, 1000.0, 10000.0}) {
       const float px = 8 + (float)(std::log2(f / 31.25) * 3 / (kThirds - 1)) * (w - 16);

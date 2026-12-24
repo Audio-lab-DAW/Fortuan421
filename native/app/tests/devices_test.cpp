@@ -55,6 +55,39 @@ void check(bool ok, const std::string& what) {
   if (!ok) ++gFails;
 }
 
+// What the engine tells of an effect while a loud sound passes it, `t` seconds in, and (quiet) while none does: the numbers of
+// Processor::drRead in native/engine/core. Empty: this effect tells nothing that its picture shows.
+std::vector<float> madeReport(const std::string& type, double t, bool quiet = false) {
+  const float w = .5f + .5f * (float)std::sin(t * 9), lin = quiet ? 0 : .3f + .5f * w, cut = quiet ? 0 : -3 - 9 * w;
+  if (type == "comp") return {cut, lin};
+  if (type == "limit") return {lin * 2, std::min(lin * 2, .98f), quiet ? 1 : 1 - .5f * w};
+  if (type == "gate") return {quiet ? -120 : -30 + 26 * w, quiet ? 0 : w, quiet || w < .5f ? 0.f : 1.f};
+  if (type == "glue") return {cut / 3, lin, lin * .8f};
+  if (type == "deess") return {cut, quiet ? -120 : -40 + 30 * w};
+  if (type == "mband" || type == "ott") return {cut, -cut / 2, cut / 3, lin, lin * .7f, lin * .4f};
+  if (type == "clip") return {cut / 2, lin * 1.6f, std::min(lin * 1.6f, .9f)};
+  if (type == "drive") return {lin * 45, 1, lin * 45};  // into the curve: the Drive raises it first
+  if (type == "sat") return {lin * 45, 1, lin * 45, lin * 9, lin * .6f};
+  if (type == "side") return {quiet ? 1 : .2f + .7f * w};
+  if (type == "reson") return {cut, cut / 4};
+  if (type == "pcorr") return {quiet ? 0 : 220 * std::pow(2.f, (.6f * w - .3f) / 12), 57, std::pow(2.f, (.3f - .6f * w) / 12)};
+  if (type == "dbus") return {lin, lin, lin * w, w * 3, 0, cut / 3};
+  if (type == "vocoder") {
+    std::vector<float> r(16);
+    for (size_t i = 0; i < r.size(); ++i) r[i] = quiet ? 0 : .02f + .2f * std::fabs((float)std::sin(t * 7 + (double)i));
+    return r;
+  }
+  if (type == "kstone" || type == "snps") {
+    std::vector<float> r(64, 0.f);
+    const bool room = type == "kstone";
+    r[1] = room ? lin : 1;
+    for (size_t i = 4; i < 64 && room; ++i) r[i] = lin * (i % 3 ? .02f : .3f);
+    r[7] = !room ? !quiet : r[7];
+    return r;
+  }
+  return {};
+}
+
 struct TestHost : Host {
   std::string clip;
   sk_sp<SkFontMgr> fm = makeSystemFontMgr();
@@ -86,6 +119,7 @@ struct Rig {
     r->padding(10).alignItems(0);
     root = r.get();
     win.setRoot(std::move(r));
+    if (const char* t = std::getenv("FN_TEST_THEME")) win.setTheme(t);  // pictures of every part in another theme
   }
   void frame(bool full = false) {
     now += 1 / 60.0;
@@ -455,6 +489,31 @@ int main(int argc, char** argv) {
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;
   }
+  if (argc > 1 && std::string(argv[argc - 1]) == "--flat") {  // only pictures: every device in the flat theme, two pixels per point
+    for (int inst = 0; inst < 2; ++inst)
+      for (auto& d : inst ? Catalog::get().instruments() : Catalog::get().effects()) {
+        TestHost host;
+        TextKit text(host.fm);
+        ui::Window win(host, text);
+        win.setTheme("flat");
+        constexpr int W = 1500, H = 256;
+        auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W * 2, H * 2, SkColorSpace::MakeSRGB()));
+        auto root = std::make_unique<View>();
+        root->padding(10).alignItems(0);
+        DeviceHost dev;
+        dev.remotesView = [](const std::string&) { return std::pair<bool, int>(false, 0); };
+        dev.setRemotesView = [](const std::string&, bool, int) {};
+        auto* p = root->add<DevicePanel>(d, DeviceState::fresh(d, "d1"), &dev);
+        win.setRoot(std::move(root));
+        for (int i = 1; i < 9; ++i) win.draw(surf->getCanvas(), W * 2, H * 2, 2, i / 60.0, i == 8);
+        SkPixmap pm;
+        surf->peekPixels(&pm);
+        pm.extractSubset(&pm, SkIRect::MakeWH(std::min(W * 2, (int)(p->frame().width() + 20) * 2), H * 2));
+        SkFILEWStream file((out + (inst ? "/inst-" : "/fx-") + d.type + ".png").c_str());
+        SkPngEncoder::Encode(&file, pm, {});
+      }
+    return 0;
+  }
   const Catalog& cat = Catalog::get();
   check(cat.effects().size() >= 60, "catalog has the page's effects (" + std::to_string(cat.effects().size()) + ")");
   check(cat.instruments().size() >= 40, "catalog has the page's instruments (" + std::to_string(cat.instruments().size()) + ")");
@@ -556,6 +615,7 @@ int main(int argc, char** argv) {
               Heard h;
               h.add({{48, .9f, .5f}}, 0);
               h.now = .08;
+              h.report = madeReport(d.type, 0);
               a.heard = &h;
               own->move(&c, z, a, PicUi());
               ++moving;
@@ -1673,6 +1733,69 @@ int main(int argc, char** argv) {
           for (auto* q : {&rv, &ut, &du}) for (auto& pr : q->presets) { DeviceState t = DeviceState::fresh(*q, "t"); t.s["psync"] = "1/4"; t.s["bmf"] = "200"; t.v["bq"] = 9; t.apply(*q, pr); lacks += q == &rv ? t.s["psync"] != "free" : q == &ut ? t.s["bmf"] != "0" : std::fabs(t.v["bq"] - 4.3) > 1e-6; }
           check(!lacks, "their presets sound as they did, whatever was set before");
         }
+      }
+      // ---- pictures that show what the effect does to the sound right now (devices/live_kit.h)
+      {
+        int shown = 0;
+        std::string mute, still, over;
+        for (auto& d : Catalog::get().effects()) {
+          const InstPic* pic = fxPic(d.type);
+          if (!pic || !pic->told || d.type == "duck") continue;  // the Ducker's own curve: above
+          ++shown;
+          if (pic->told({}) || pic->told(madeReport(d.type, 0, true)) || !pic->told(madeReport(d.type, .1))) mute += " " + d.type;
+          std::vector<std::pair<std::string, DeviceState>> S = {{"new", DeviceState::fresh(d, "t")}};
+          for (auto& pr : d.presets) { S.push_back({pr.id, S[0].second}); S.back().second.apply(d, pr); }
+          for (double e : {0., 1.}) { S.push_back({e ? "all up" : "all down", S[0].second}); for (auto& q : d.params) S.back().second.v[q.k] = e ? q.hi : q.lo; }
+          constexpr int kRim = 30;
+          const int w = (int)pic->width + 2 * kRim, h = 202 + 2 * kRim;
+          auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(w, h));
+          surf->getCanvas()->translate(kRim, kRim);
+          Heard hd;
+          for (auto& [name, st] : S) {
+            PicArgs a{d, st, d.color, r.win.theme()};
+            a.text = &r.text;
+            a.heard = &hd;
+            hd.kept.reset();
+            surf->getCanvas()->clear(SK_ColorTRANSPARENT);
+            // the engine sends whatever it has in the moment a preset is chosen: also a report without its numbers
+            hd.report = {};
+            pic->move(surf->getCanvas(), SkSize::Make(pic->width, 202), a, PicUi{});
+            for (int f = 0; f < 8; ++f) {
+              hd.now += 1 / 30.;
+              hd.report = madeReport(d.type, hd.now);
+              pic->move(surf->getCanvas(), SkSize::Make(pic->width, 202), a, PicUi{});
+            }
+            SkPixmap pm;
+            surf->peekPixels(&pm);
+            int in = 0, out = 0;
+            for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) if (*pm.addr32(x, y) >> 24) ++(x >= kRim && x < w - kRim && y >= kRim && y < h - kRim ? in : out);
+            if (!in && name == "new") still += " " + d.type;
+            if (out) over += " " + d.type + "/" + name;
+          }
+        }
+        check(shown == 17 && mute.empty(), std::to_string(shown) + " effects' pictures move while sound passes and rest without it:" + mute);
+        check(still.empty() && over.empty(), "they draw what the engine tells, inside the picture, in every preset and at both ends:" + still + over);
+        // the Drive's picture bends its wave through the curve the engine uses
+        const DeviceDef& dr = *Catalog::get().fx("drive");
+        DeviceState s = DeviceState::fresh(dr, "t");
+        const bool rational = s.s["mode"] == "rational";
+        std::set<std::vector<uint32_t>> looks;
+        for (auto& [id, name] : dr.choice("mode")->opts) {
+          s.s["mode"] = id;
+          auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul((int)fxPic("drive")->width, 202));
+          surf->getCanvas()->clear(SK_ColorBLACK);
+          PicArgs a{dr, s, dr.color, r.win.theme()};
+          fxPic("drive")->paint(surf->getCanvas(), SkSize::Make(fxPic("drive")->width, 202), a, PicUi{});
+          SkPixmap pm;
+          surf->peekPixels(&pm);
+          std::vector<uint32_t> px;
+          for (int y = 0; y < pm.height(); ++y) px.insert(px.end(), pm.addr32(0, y), pm.addr32(0, y) + pm.width());
+          looks.insert(std::move(px));
+        }
+        check(rational && looks.size() == 10, "Drive: ten curves to choose from, each with its own picture (" + std::to_string(looks.size()) + ")");
+        std::set<std::string> used;
+        for (auto& pr : dr.presets) { DeviceState k = DeviceState::fresh(dr, "t"); k.s["mode"] = "none"; k.apply(dr, pr); used.insert(k.s["mode"]); }
+        check(used.size() == 10 && !used.count("none"), "Drive: every preset brings its curve, and all ten are used");
       }
       const InstPic* kp = fxPic("kstone");
       DeviceState ks = kd ? DeviceState::fresh(*kd, "k2") : DeviceState();

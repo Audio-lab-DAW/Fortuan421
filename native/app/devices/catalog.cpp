@@ -575,6 +575,7 @@ DeviceState DeviceState::fresh(const DeviceDef& d, const std::string& id) {
     s.nest["steps"] = fm::makeArr(std::move(st));
   }
   if (d.type == "kstone" && !d.inst) s.v["kv"] = 1;  // its key reaches the engine (model/scene.h keystoneKey)
+  if (d.type == "nharm" && !d.inst) s.v["kv"] = 1;   // it knows every kind of chord the chord lane can hold (chordLane there)
   if (d.type == "chord" && !d.inst)  // a major chord (its preset Major); without the list it plays the note alone
     s.nest["notes"] = fm::makeArr({fm::Value::num(0), fm::Value::num(4), fm::Value::num(7)});
   return s;

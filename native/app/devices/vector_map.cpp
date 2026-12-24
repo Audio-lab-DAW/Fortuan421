@@ -1,5 +1,6 @@
 // Fortuan Native: the Vector Map modulator's picture and outputs (vector_map.h).
 #include "devices/vector_map.h"
+#include "core/ui/flat.h"
 
 #include <algorithm>
 #include <cmath>
@@ -136,8 +137,8 @@ void VectorField::paint(SkCanvas* c, const Ctx& x) {
   ++drawn;
   SkPaint p;
   p.setAntiAlias(true);
-  p.setColor(0xff04060a);
-  c->drawRRect(SkRRect::MakeRectXY(bounds(), 6, 6), p);
+  p.setColor(wellGround(0xff04060a));
+  c->drawRRect(cornered(bounds(), 6), p);
   const SkRect sq = square();
   p.setStyle(SkPaint::kStroke_Style);
   p.setColor(withAlpha(SK_ColorWHITE, .07f));
@@ -172,7 +173,7 @@ void VectorField::paint(SkCanvas* c, const Ctx& x) {
     for (double f : {lo, hi}) {
       SkPaint k;
       k.setAntiAlias(true);
-      k.setColor(0xffeafffa);
+      k.setColor(flatPage(0xffeafffa));
       c->drawCircle(pt(f), 4.5f, k);
       c->drawCircle(pt(f), 4.5f, p);
     }
@@ -283,10 +284,10 @@ void DepthBar::paint(SkCanvas* c, const Ctx& x) {
   SkPaint p;
   p.setAntiAlias(true);
   p.setColor(withAlpha(x.th.ink, hovered() || fDragging ? .1f : .06f));
-  c->drawRRect(SkRRect::MakeRectXY(b, 4, 4), p);
+  c->drawRRect(cornered(b, 4), p);
   const float d = depth(), h = b.height() - 4;
   p.setColor(withAlpha(d < 0 ? 0xffff8a8a : fColor, .28f));
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeWH(std::abs(d) * b.width(), h), 4, 4), p);
+  c->drawRRect(cornered(SkRect::MakeWH(std::abs(d) * b.width(), h), 4), p);
   auto v = x.text.paragraph(std::to_string((int)std::lround(d * 100)) + " %", x.th.fs1, x.th.ink, 60);
   const float w = v->getLongestLine();
   v->paint(c, b.right() - w - 5, (h - v->getHeight()) / 2);

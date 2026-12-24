@@ -38,8 +38,8 @@ class ListRow : public View {
     if (!fCur && !hovered()) return;
     SkPaint p;
     p.setAntiAlias(true);
-    p.setColor(fCur ? withAlpha(x.th.accentFill, 0.8f) : withAlpha(x.th.accentFill, 0.3f));
-    c->drawRRect(SkRRect::MakeRectXY(bounds(), x.th.radius, x.th.radius), p);
+    p.setColor(fCur ? ui::accentBody(withAlpha(x.th.accentFill, 0.8f)) : ui::faceBody(withAlpha(x.th.accentFill, 0.3f)));
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), ui::ctlCorner(x.th.radius), ui::ctlCorner(x.th.radius)), p);
   }
   bool pointer(const PointerEvent& e, SkPoint) override {
     if (e.kind == PointerEvent::Down && e.button == 1 && onMenu) { onMenu({e.x, e.y}); return true; }
@@ -84,7 +84,7 @@ class SongCard : public View {
   bool hasPicture() const { return fImage != nullptr; }
   void paint(SkCanvas* c, const Ctx& x) override {
     const SkRect r = SkRect::MakeWH(bounds().width(), PH);
-    const SkRRect rr = SkRRect::MakeRectXY(r, 6, 6);
+    const SkRRect rr = SkRRect::MakeRectXY(r, ui::ctlCorner(6), ui::ctlCorner(6));
     SkPaint p;
     p.setAntiAlias(true);
     p.setColor(x.th.display);
@@ -103,7 +103,7 @@ class SongCard : public View {
     p.setStroke(true);
     p.setStrokeWidth(hovered() ? 2.f : 1.f);
     p.setColor(hovered() ? x.th.accent : x.th.line);
-    c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), 6, 6), p);
+    c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), ui::ctlCorner(6), ui::ctlCorner(6)), p);
   }
   bool pointer(const PointerEvent& e, SkPoint at) override {
     if (e.kind == PointerEvent::Up && e.button == 0 && bounds().contains(at.x(), at.y())) { auto open = fOpen; open(); return true; }

@@ -19,6 +19,15 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - Values leave through `DeviceHost::changed(state, key)`; the song/engine wiring is the host's job (arrangement screen).
 - `DeviceChain`: instrument + effects + "+ Add effect" in one sideways-scrolling row, with the track's strip as its first card (`lead()`), from edge to edge of the window; track tabs above devices off by default.
 
+## The flat theme (24 Dec 2026)
+
+- A device is one panel in the theme's grey with one thin line. Its picture is a well over the panel's whole height, from the
+  side strip to the controls (`DevicePanel::paint`); the controls stand on the panel, with no card around them.
+- A picture paints its ground with `wellGround(own)`, never a black of its own, or a rectangle shows in the well. Boxes ask
+  `cornered(rect, own)`, greys `flatPage(own)` (`inst_pics_kit.h` brings all three). Colours that say something stay.
+- To look at them: `fortuan_native_devices_test --out DIR --flat` draws every device at two pixels a point in 25 seconds;
+  `FN_TEST_THEME=flat` runs the whole test in that theme (all its checks pass there too).
+
 ## Pictures (`pictures.h`)
 - Pure functions of the values, one per family (dynamics curve, filter response, echo taps, reverb tail, grains, black hole,
   LFO, drive curve, bit steps, spectrum/tuner/loudness, stereo field, notes, pitch line + formant, modes/string/surface,
@@ -83,7 +92,8 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   the Echo's and the Tape delay's note value (`sync`) and ping-pong (`ping`), the Sidechain's rate (`sync`, `1/4` when
   the song says nothing), the Transient Shaper's three bands (`bl`, `bm`, `bh`), the Pitch Shifter's `mix`, and
   Chord's notes (the list `notes`, semitones from the played note in strum order; without it Chord plays the note
-  alone). `tools/native-lab/fx_controls_more.py` adds them and Chord's 36 presets to catalog.json and can be run
+  alone). later the Drive's curve (`mode`; the engine reads it through a helper,
+  so look for `modelOf(p, "key")` and the like too). `tools/native-lab/fx_controls_more.py` adds them and Chord's 36 presets to catalog.json and can be run
   again after a merge. Chord's picture is three octaves of keys (`chordPaint`, `chordTap` in fx_pics2.cpp); the Echo
   picture shows the note value and "left, right", and its time point steps through the note values.
   The same tool puts back the settings that fifteen Clipper presets had lost since the old app's Clipper was rebuilt.
@@ -103,6 +113,16 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   instrument's own report (`Heard::rep`). A painter leaves out what `move` draws when `PicArgs::under` is set. `InstPic::tail` =
   how long it goes on after a note. The Grid does the same in `GridView`. Test: `fortuan_native_inst_moves_test`
   (every instrument in the whole app; prints what one frame costs).
+- Effects' pictures that show what the effect does right now (`live_kit.h`, 24 Dec 2026): the Ducker, Synapse, Compressor,
+  Limiter, Gate, Glue, De-Esser, Clipper, Drive, Saturate, Multiband, OTT, Sidechain, Resonance Suppressor, Tuning, Vocoder,
+  Drum Bus, Keystone. Their engine writes a few numbers about 50 times a second (`Processor::drRead` in native/engine/core,
+  the meaning stands there), but only for the effects of the shown track whose picture asks: `InstPic::told(report)` says
+  whether the numbers show something (sound passes), `AppCore::feedReports` hands them over, `InstPic::move` draws them over the
+  still picture (`PicArgs::under`: leave out what `move` draws). At rest there is no frame. One look for all: white is the sound,
+  amber what is taken away, green what is open or turned up; use `liveSpot`, `liveBar`, `liveDb`, `falling` from live_kit.h.
+  A new one: `shows("type", told, move)` beside its picture, and a line in `madeReport` of devices_test.cpp, which draws every
+  live picture with every preset and at both ends of all dials and fails when something lands outside.
+  The Drive's and Saturate's ten curves are in `native/engine/core/sat_curves.h`, shared by the engine and the Drive's picture.
 - What the picture draws is computed by the engine's own code (`inst_sound.*`, built with `#define al fn_pic_al` so it never clashes with
   the linked engine) and kept until a value changes (`memo`). No timers.
 - Kick designer: Pitch / Amp, Draw, Reset (`DeviceState::curves`, song keys `pc`, `ac`). Fractal: Draw, Reset (`fd`), live while drawing
@@ -214,7 +234,15 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - How the overview fits (`overview_plan.h`, numbers only): rows of 26 to 36 points in columns of at least 178; a longer list first gets
   columns of 166, then the Map's place (`DevicesDock::onMapAside`: the Map steps aside until the browser closes, the user's setting
   stays). About a hundred effects fit at 1440x900; at 1280x800 it scrolls.
-- Test: `fortuan_native_browser_test --out DIR`; with `--engine` it listens to one preset of every instrument.
+- In the flat theme (docs/native-ui/design-language.md, step 4): the drawer is the panel grey in one line. The tabs have no face,
+  the open one stands on a line of the accent (`FaceButton::Tab`, core/ui/face_button.h); favourites and tags are boxes with one
+  line in their own colour, filled with it while open. All devices / Of instruments / Of effects and the three views are choices
+  on one sunk-in ground (`ChoiceBox`), Listen on click and No groups are tick boxes, Sort has the arrow of a list, Add is the
+  one solid blue button. A picked row or card stands on a tint of the accent inside one line of it (`drawBrowseRow`), an open
+  filter or folder at the left is solid accent (`drawBrowsePlace`); the Files and Samples pages use the same two. The devices'
+  pictures keep their own colours. Every other theme shows all of this as before.
+- Test: `fortuan_native_browser_test --out DIR`; with `--engine` it listens to one preset of every instrument, with `--theme flat`
+  it makes the same checks and pictures in another theme (`fortuan_native_places_test` too).
 
 ### The Files tab: the computer and your songs (`places/`, `core/app_places.cpp`, 24 Dec 2026)
 Ilja, 24 Dec: browse the computer inside the Browser as in Ableton and Bitwig, fold a saved song open, see its tracks and

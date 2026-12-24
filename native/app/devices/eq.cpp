@@ -1,5 +1,6 @@
 // Fortuan Native: the Pro EQ's graph (see eq.h).
 #include "devices/eq.h"
+#include "core/ui/flat.h"
 
 #include <algorithm>
 #include <cmath>
@@ -19,6 +20,8 @@
 #include "include/effects/SkGradientShader.h"
 
 namespace fn::dev {
+using ui::flatPage;
+using ui::cornered;
 using ui::withAlpha;
 
 namespace {
@@ -413,8 +416,8 @@ void EqGraph::draw(SkCanvas* c, const SkRect& in, const PicArgs& a) {
       auto [p, over] = points(fPre.now);
       if (over) {
         fShows = true;
-        ui::areaUnder(c, p.data(), p.size(), in.bottom(), [](float) { return (SkColor)0x33969baa; });
-        ui::polyline(c, outline(p), .5f, 0x52bec3d2);
+        ui::areaUnder(c, p.data(), p.size(), in.bottom(), [](float) { return (SkColor)flatPage(0x33969baa); });
+        ui::polyline(c, outline(p), .5f, flatPage(0x52bec3d2));
       }
     }
     auto [p, over] = points(fPost.now);
@@ -473,7 +476,7 @@ void EqGraph::draw(SkCanvas* c, const SkRect& in, const PicArgs& a) {
         return withAlpha(0xffffd27a, .01f + .13f * t);
       };
       ui::areaUnder(c, sum.data(), sum.size(), zero, glow);
-      ui::polyline(c, sum, 5, withAlpha(0xffffd27a, .2f));
+      if (!ui::flatLook()) ui::polyline(c, sum, 5, withAlpha(0xffffd27a, .2f));
     }
     ui::polyline(c, sum, 2, 0xffffd27a);
   }
@@ -493,13 +496,13 @@ void EqGraph::draw(SkCanvas* c, const SkRect& in, const PicArgs& a) {
       c->drawLine(p.x() - 5, y1, p.x() + 5, y1, stroke(col, 1.5f));
     }
     if (hot && b.on) c->drawCircle(p, rad + 5, fill(withAlpha(col, .22f)));
-    c->drawCircle(p, rad, fill(b.on ? (solo >= 0 && solo != i ? withAlpha(col, .33f) : col) : SkColorSetARGB(216, 10, 10, 14)));
+    c->drawCircle(p, rad, fill(b.on ? (solo >= 0 && solo != i ? withAlpha(col, .33f) : col) : flatPage(SkColorSetARGB(216, 10, 10, 14))));
     SkPaint edge = stroke(b.on ? withAlpha(SK_ColorBLACK, .6f) : col, 1.3f);
     if (!b.on) { const float dash[2] = {2, 2}; edge.setPathEffect(SkDashPathEffect::Make(dash, 0)); }
     c->drawCircle(p, rad, edge);
     if (picked) c->drawCircle(p, rad + 1.7f, stroke(SK_ColorWHITE, 1.2f));
     const std::string t = std::to_string(i + 1);
-    word(t, p.x() - wide(t) / 2, p.y() + 3.2f, b.on ? 0xff0b0b0f : col, true);
+    word(t, p.x() - wide(t) / 2, p.y() + 3.2f, b.on ? flatPage(0xff0b0b0f) : col, true);
     if (b.pl != "st") word(b.pl == "m" ? "M" : "S", p.x() + 10, p.y() - 6, SK_ColorWHITE, true);
     if (b.solo) word("solo", p.x() - 28, p.y() - 6, 0xfff5c84c, true);
   }
@@ -510,10 +513,10 @@ void EqGraph::draw(SkCanvas* c, const SkRect& in, const PicArgs& a) {
 
   auto label = [&](const std::string& t, float x, float y, SkColor edge) {
     const float w = wide(t) + 12;
-    const SkRRect r = SkRRect::MakeRectXY(SkRect::MakeXYWH(std::clamp(x, in.left() + 2, std::max(in.left() + 2, in.right() - w - 2)), y, w, 15), 4, 4);
-    c->drawRRect(r, fill(SkColorSetARGB(224, 8, 9, 12)));
+    const SkRRect r = cornered(SkRect::MakeXYWH(std::clamp(x, in.left() + 2, std::max(in.left() + 2, in.right() - w - 2)), y, w, 15), 4);
+    c->drawRRect(r, fill(flatPage(SkColorSetARGB(224, 8, 9, 12))));
     if (edge) c->drawRRect(r, stroke(edge, 1));
-    word(t, r.rect().left() + 6, y + 10.8f, 0xffeef0f4, true);
+    word(t, r.rect().left() + 6, y + 10.8f, flatPage(0xffeef0f4), true);
   };
   const bool free = hoverX >= 0 && hover < 0 && !box && !held;
 
@@ -525,7 +528,7 @@ void EqGraph::draw(SkCanvas* c, const SkRect& in, const PicArgs& a) {
     for (auto& k : fPeaks) if (std::fabs(k.x - hoverX) < 70 && (!closest || std::fabs(k.x - hoverX) < std::fabs(closest->x - hoverX))) closest = &k;
     for (auto& k : fPeaks) {
       const bool at = ghost && std::fabs(ghost->x() - k.x) < .5f && std::fabs(ghost->y() - k.y) < .5f;
-      c->drawCircle(k.x, k.y, at ? 5 : 3.5f, fill(SkColorSetARGB(230, 8, 9, 12)));
+      c->drawCircle(k.x, k.y, at ? 5 : 3.5f, fill(flatPage(SkColorSetARGB(230, 8, 9, 12))));
       c->drawCircle(k.x, k.y, at ? 5 : 3.5f, stroke(SK_ColorWHITE, 1.2f));
       if (&k != closest) continue;
       const std::string t = eqHzText(k.hz) + " " + eqNoteName(k.hz) + (at ? " \xC2\xB7 drag to make a band" : "");
@@ -537,7 +540,7 @@ void EqGraph::draw(SkCanvas* c, const SkRect& in, const PicArgs& a) {
   }
   // on the curve: a new band waits under the pointer
   if (free && ghost && !peakAt(*ghost)) {
-    c->drawCircle(*ghost, 6.5f, fill(SkColorSetARGB(200, 8, 9, 12)));
+    c->drawCircle(*ghost, 6.5f, fill(flatPage(SkColorSetARGB(200, 8, 9, 12))));
     c->drawCircle(*ghost, 6.5f, stroke(0xffffd27a, 1.3f));
     c->drawLine(ghost->x() - 3, ghost->y(), ghost->x() + 3, ghost->y(), stroke(0xffffd27a, 1.3f));
     c->drawLine(ghost->x(), ghost->y() - 3, ghost->x(), ghost->y() + 3, stroke(0xffffd27a, 1.3f));

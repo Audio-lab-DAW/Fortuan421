@@ -6,6 +6,10 @@ Clipper shaves the sharpest peaks of a sound cleanly at a chosen ceiling — fro
 
 (Source of every name, range, and default below: the Clipper panel, presets, display, and `al-mdclip` worklet in `index.html`, and the native engine in `native/engine/core/dev_md.h`. The recipes are starting points to tune by ear.)
 
+## In Fortuan (the native app, from 1.852)
+- While sound passes, a white dot shows how loud its peaks are on the curve, and the amber line above it what the Clipper cuts off right now, with the number in the corner.
+- The rest of this guide was written for the old web app; what it says about the panel can look different here.
+
 ## The idea in one minute
 1. **Pick a preset or drag on the curve.** A newly added Clipper loads **Mastering > Gentle peak trim** (`Drive +1 dB`, `Ceiling −0.3 dB`, `Shape 40 %`, `Mix 100 %`, `Oversample 4x`, `Filters Linear phase`, **True peak safe** on) so it gently rounds the very top of a mix right away. Open **Preset** for starting points across **Mastering**, **Drums and bass**, **Leads**, and **Psytrance** — or drag the yellow and red dots directly on the curve.
 2. **Read the two-pane live display:**

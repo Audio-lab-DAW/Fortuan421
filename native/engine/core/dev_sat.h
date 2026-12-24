@@ -28,63 +28,12 @@
 #include "../../dsp/al_sat.h"   // dsp::AdaaFlat
 #include "device.h"
 #include "dev_filt.h"   // flt::Half: the IIR halfband the Filter v2 already uses
+#include "sat_curves.h"
 
 namespace al {
 namespace sat {
 
-constexpr double PI = 3.141592653589793, LN2 = 0.6931471805599453, HP = PI / 2, TP = 2 / PI, DBG = 0.11512925464970229;
-inline double T25() { static const double t = std::tanh(.25); return t; }
-inline double lc(double x) { const double a = std::fabs(x); return a + std::log1p(std::exp(-2 * a)) - LN2; }
-
-// the model's curve
-inline double fN(int m, double x) {
-    const double a = std::fabs(x);
-    switch (m) {
-        case 0: return std::tanh(x);
-        case 1: return std::tanh(x + .25) - T25();
-        case 2: return a >= 1 ? (x < 0 ? -1 : 1) : 1.5 * (x - x * x * x / 3);
-        case 3: return x / (1 + a);
-        case 4: { const double y = 1 - std::exp(-a); return x < 0 ? -y : y; }
-        case 5: return x >= 0 ? 1 - std::exp(-x) : .5 * (std::exp(2 * x) - 1);
-        case 6: return a >= 1 ? (x < 0 ? -1 : 1) : std::sin(HP * x);
-        case 7: return x > 1 ? 1 : (x < -1 ? -1 : x);
-        case 8: { const double p = x + 1, t = p - 4 * std::floor(p * .25); return t < 2 ? t - 1 : 3 - t; }
-        case 9: return std::tanh(a);
-    }
-    return std::tanh(x);
-}
-// its antiderivative
-inline double FN(int m, double x) {
-    const double a = std::fabs(x);
-    switch (m) {
-        case 0: return lc(x);
-        case 1: return lc(x + .25) - x * T25();
-        case 2: return a <= 1 ? 1.5 * (.5 * x * x - x * x * x * x / 12) : .625 + a - 1;
-        case 3: return a - std::log1p(a);
-        case 4: return a + std::exp(-a) - 1;
-        case 5: return x >= 0 ? x + std::exp(-x) - 1 : .25 * std::exp(2 * x) - .5 * x - .25;
-        case 6: return a <= 1 ? -TP * std::cos(HP * x) : a - 1;
-        case 7: return a <= 1 ? .5 * x * x : a - .5;
-        case 8: { const double p = x + 1, t = p - 4 * std::floor(p * .25); if (t < 2) { const double u = t - 1; return .5 * u * u; } const double u = 3 - t; return 1 - .5 * u * u; }
-        case 9: return x < 0 ? -lc(x) : lc(x);
-    }
-    return lc(x);
-}
-// 1 / the model's output at drive g: full scale in, full scale out
-inline double norm(int m, double g) {
-    double v;
-    switch (m) {
-        case 0: case 9: v = std::tanh(g); break;
-        case 1: v = std::tanh(g + .25) - T25(); break;
-        case 2: v = g < 1 ? 1.5 * (g - g * g * g / 3) : 1; break;
-        case 3: v = g / (1 + g); break;
-        case 4: case 5: v = 1 - std::exp(-g); break;
-        case 6: v = g < 1 ? std::sin(HP * g) : 1; break;
-        case 7: v = g < 1 ? g : 1; break;
-        default: v = 1;
-    }
-    return v > 1e-6 ? 1 / v : 1;
-}
+constexpr double DBG = 0.11512925464970229;
 inline int modelOf(const Params& p, const char* k, int dflt) {
     static const char* N[10] = {"tube", "tape", "soft", "rational", "fuzz", "diode", "sine", "clip", "fold", "rectify"};
     const JValue& v = p.at(k);
@@ -207,6 +156,7 @@ struct Core : Processor {
                 if (wetOn) for (int b = 0; b < nb; b++) {
                     const double u = g[b].c * xb[b] + bias.c, gn = nn[b].c * cc[b].c;
                     if (const double au = u < 0 ? -u : u; au > drWin) drWin = au;   // the display report, read only
+                    if (const double as = std::fabs(g[b].c * xb[b]); as > drBand[b]) drBand[b] = as;
                     const double f = xf[b];
                     const int mb = m[b], pb = pm[b]; Ad& ad = S.ad[b]; Ad& ao = S.ao[b];
                     auto sh = [&](double v) { double q = ad.tick(mb, v); if (f > 0) q += (ao.tick(pb, v) - q) * f; return q * gn; };
@@ -239,7 +189,7 @@ struct Core : Processor {
                 (k ? oR : oL)[i] = (float)y;
             }
         }
-        if ((drCnt += n) >= 512) { drCnt = 0; drPk = std::isfinite(drWin) ? drWin : 0; drWin = 0; drSeq++; }
+        if ((drCnt += n) >= 512) { drCnt = 0; drPk = std::isfinite(drWin) ? drWin : 0; drWin = 0; for (int b = 0; b < nb; b++) { drB[b] = std::isfinite(drBand[b]) ? drBand[b] : 0; drBand[b] = 0; } drSeq++; }
         if (!std::isfinite(oL[n ? n - 1 : 0]) || !std::isfinite(oR[n ? n - 1 : 0])) {   // never let a NaN stick in the state
             for (auto& c : ch) c = Chan();
             for (int b = 0; b < 3; b++) for (auto& c : ch) c.ad[b].F = FN(m[b], 0);
@@ -248,10 +198,15 @@ struct Core : Processor {
     }
     void flushTiny() override { for (auto& c : ch) c.flushAll(); }
     std::vector<std::pair<std::string, double>> meters() const override { return {{"bands", (double)nb}, {"hq", os == 4 ? 1.0 : 0.0}, {"os", (double)os}}; }
-    // the display report (the Mixer's live sign): how hard the sound is pushed into the curves (the peak going into them over the
-    // last 512 frames, of the band pushed hardest; a curve bends from about 1 on), and the Mix
-    double drWin = 0, drPk = 0; int drCnt = 0; uint32_t drSeq = 0;
-    int drRead(float* o, uint32_t& seq) const override { seq = drSeq; o[0] = (float)drPk; o[1] = (float)mix.c; return 2; }
+    // the display report (the Mixer's live sign, the pictures): how hard the sound is pushed into the curves (the peak going into
+    // them over the last 512 frames, of the band pushed hardest; a curve bends from about 1 on), the Mix, and for each band the
+    // peak of the sound alone, without the Bias
+    double drWin = 0, drPk = 0, drBand[3] = {0, 0, 0}, drB[3] = {0, 0, 0}; int drCnt = 0; uint32_t drSeq = 0;
+    int drRead(float* o, uint32_t& seq) const override {
+        seq = drSeq; o[0] = (float)drPk; o[1] = (float)mix.c;
+        for (int b = 0; b < nb; b++) o[2 + b] = (float)drB[b];
+        return 2 + nb;
+    }
 };
 
 struct Saturate : Core { explicit Saturate(RenderContext& c) : Core(c, false) {} };

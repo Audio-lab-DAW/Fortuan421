@@ -78,11 +78,11 @@ class CapGhost : public View {
     SkPaint p;
     p.setAntiAlias(true);
     p.setColor(withAlpha(x.th.accent, fOver ? 0.35f : 0.18f));
-    c->drawRRect(SkRRect::MakeRectXY(b, 4, 4), p);
+    c->drawRRect(SkRRect::MakeRectXY(b, ui::ctlCorner(4), ui::ctlCorner(4)), p);
     p.setStyle(SkPaint::kStroke_Style);
     p.setStrokeWidth(1.5f);
     p.setColor(withAlpha(x.th.accent, fOver ? 1.f : 0.6f));
-    c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.75f, 0.75f), 4, 4), p);
+    c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.75f, 0.75f), ui::ctlCorner(4), ui::ctlCorner(4)), p);
     p.setStyle(SkPaint::kFill_Style);
     if (!fPeaks.empty()) {
       p.setColor(x.th.accent);
@@ -198,13 +198,13 @@ void drawBlock(SkCanvas* c, const Ctx& x, SkRect r, bool hot, bool chosen, bool 
   SkPaint p;
   p.setAntiAlias(true);
   p.setColor(used && !hot && !chosen ? withAlpha(x.th.ink, 0.05f) : withAlpha(x.th.accent, chosen ? 0.30f : hot ? 0.22f : 0.11f));
-  c->drawRRect(SkRRect::MakeRectXY(r, 4, 4), p);
+  c->drawRRect(SkRRect::MakeRectXY(r, ui::ctlCorner(4), ui::ctlCorner(4)), p);
   if (!chosen && !hot && !next) return;
   p.setStyle(SkPaint::kStroke_Style);
   p.setStrokeWidth(chosen ? 1.5f : 1);
   p.setColor(withAlpha(x.th.accent, chosen ? 1.f : hot ? 0.8f : 0.45f));
   const float in = chosen ? 0.75f : 0.5f;
-  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(in, in), 4, 4), p);
+  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(in, in), ui::ctlCorner(4), ui::ctlCorner(4)), p);
 }
 
 // the strip along a lane's top, where a drag chooses a part by hand: a little lighter, with the seconds' ticks
@@ -378,7 +378,7 @@ class CapLanes : public View {
     SkPaint p;
     p.setAntiAlias(true);
     p.setColor(x.th.display);
-    c->drawRRect(SkRRect::MakeRectXY(b, 6, 6), p);
+    c->drawRRect(SkRRect::MakeRectXY(b, ui::ctlCorner(6), ui::ctlCorner(6)), p);
     auto open = fH.ring.openNotes(now);
     double sec = len(), step = sec <= 15 ? 5 : sec <= 60 ? 10 : sec <= 180 ? 30 : 60;
     const double heard = fH.listenAt();
@@ -419,7 +419,7 @@ class CapLanes : public View {
           float yy = top + (1 - float(q.p - lo) / float(hi - lo)) * (bot - top - nh);
           float xa = xAt(q.c0, R), xb = std::max(xa + 2, xAt(std::min(q.c1, R), R));
           p.setColor(held ? pageC(0xffffd76b) : q.used ? withAlpha(x.th.accent, 0.4f) : x.th.accent);
-          c->drawRoundRect(SkRect::MakeLTRB(xa, yy, xb, yy + nh), 1.5f, 1.5f, p);
+          c->drawRoundRect(SkRect::MakeLTRB(xa, yy, xb, yy + nh), ui::markCorner(1.5f), ui::markCorner(1.5f), p);
         });
       } else if (all) {
         drawText(c, x, "Scroll to see your notes", kHead + laneW() / 2, y0 + kLane / 2 + 8, 10, x.th.mut, true);
@@ -763,7 +763,7 @@ class SoundLane : public View {
     SkPaint p;
     p.setAntiAlias(true);
     p.setColor(x.th.display);
-    c->drawRRect(SkRRect::MakeRectXY(b, 6, 6), p);
+    c->drawRRect(SkRRect::MakeRectXY(b, ui::ctlCorner(6), ui::ctlCorner(6)), p);
     drawText(c, x, "Sound", 8, 22, 11, x.th.lab);
     const bool off = S.source() == SoundBuffer::Off;
     drawText(c, x, off ? "Off" : (S.source() == SoundBuffer::Input ? "Input · " : "Mix · ") + clockText(S.now() - S.oldest()), 8, 38, 10, x.th.mut);
@@ -960,7 +960,7 @@ class CmbPads : public View {
       for (int xx = 0; xx < 8; ++xx) {
         const PadLook& k = L[y * 8 + xx];
         SkRect r = padRect(xx, y);
-        SkRRect rr = SkRRect::MakeRectXY(r, 5, 5);
+        SkRRect rr = SkRRect::MakeRectXY(r, ui::ctlCorner(5), ui::ctlCorner(5));
         p.setStyle(SkPaint::kFill_Style);
         if (k.chord) {
           p.setColor(k.color ? shadeColor(k.color, k.shade) : pageC(0xff16171c));
@@ -975,7 +975,7 @@ class CmbPads : public View {
           if (k.color) {
             float sh = k.level == 0 ? 14 : k.level == 1 ? 8 : 4;
             p.setColor(k.held ? k.color : shadeColor(k.color, k.level == 0 ? 0 : k.level == 1 ? 1 : 2));
-            c->drawRoundRect(SkRect::MakeLTRB(r.left() + 4, r.bottom() - 4 - sh, r.right() - 4, r.bottom() - 4), 2, 2, p);
+            c->drawRoundRect(SkRect::MakeLTRB(r.left() + 4, r.bottom() - 4 - sh, r.right() - 4, r.bottom() - 4), ui::markCorner(2), ui::markCorner(2), p);
             if (k.fx) fxMark(c, r, k);
             if (k.held) { p.setColor(withAlpha(k.color, 0.35f)); c->drawRRect(rr, p); }
             drawText(c, x, k.text, r.centerX(), r.top() + 20, 11, k.level == 2 ? pageC(0xff8b909c) : pageC(0xffe8ebf2), true);
@@ -1417,9 +1417,9 @@ class PickItem : public View {
     SkPaint p;
     p.setAntiAlias(true);
     p.setColor(fCur ? withAlpha(x.th.accentFill, 0.8f) : hovered() ? withAlpha(x.th.ink, 0.08f) : withAlpha(x.th.ink, 0.03f));
-    c->drawRRect(SkRRect::MakeRectXY(bounds(), 5, 5), p);
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), ui::ctlCorner(5), ui::ctlCorner(5)), p);
     p.setColor(fCol);
-    c->drawRoundRect(SkRect::MakeXYWH(0, 4, 3, bounds().height() - 8), 1.5f, 1.5f, p);
+    c->drawRoundRect(SkRect::MakeXYWH(0, 4, 3, bounds().height() - 8), ui::markCorner(1.5f), ui::markCorner(1.5f), p);
     if (bounds().height() < 36) {
       drawText(c, x, fName, 10, bounds().height() / 2 + 4, 11.5f, x.th.ink);
       return;
