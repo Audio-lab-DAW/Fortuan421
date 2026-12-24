@@ -152,6 +152,10 @@ inline double bhSin(double x) {
     const double x2 = x * x;
     return x * (1 + x2 * (-1.0 / 6 + x2 * (1.0 / 120 + x2 * (-1.0 / 5040 + x2 * (1.0 / 362880 + x2 * (-1.0 / 39916800))))));
 }
+inline V2 bhExp2(V2 y) {
+    const V2 z = v2(0.25) * y, e4 = v2(1) + z * (v2(1) + z * (v2(0.5) + z * (v2(1.0 / 6) + z * (v2(1.0 / 24) + z * (v2(1.0 / 120) + z * v2(1.0 / 720)))))), e2 = e4 * e4;
+    return e2 * e2;
+}
 inline V2 bhSin2(V2 x) {
     const V2 x2 = x * x;
     return x * (v2(1) + x2 * (v2(-1.0 / 6) + x2 * (v2(1.0 / 120) + x2 * (v2(-1.0 / 5040) + x2 * (v2(1.0 / 362880) + x2 * v2(-1.0 / 39916800))))));
@@ -174,8 +178,10 @@ struct BlackHole : Processor {
     // over one control step; the ratio and the lag start at the new value and go on along the last step's slope, as
     // BH1's per-sample law does (a staircase in the read point was zipper noise above 4 kHz: centroid up to 2 x BH1's reference)
     int kCtl = 8, ctl = 0; bool anyTrig = false;   // the control step: every kCtl samples (about 170 us), at once on a trigger
-    double since[kMaxK]; long long tOwn[kMaxK], tTrig[kMaxK], now = 0; bool ext[kMaxK];   // since: counted up to kLong (whole numbers); own onset and trigger: the step they came at
+    double arr[kMaxK]; long long tOwn[kMaxK], tTrig[kMaxK], now = 0; bool ext[kMaxK];   // arr: the frame (a whole number) the band's last trigger reached the sound; own onset and trigger: the frame they came at
     static constexpr double kLong = 1099511627776.0;   // 2^40 frames: 'never'
+    double since(int b) const { return (double)now - arr[b]; }
+    double arrMax = 0, detMax = 0;   // the newest of arr and of detLast
     long long ownLast = -(1LL << 40);   // the newest own onset of any band
     double cUp = 0, cDown = 0, cOpen = 0, thr = 0;
     long lockN = 0, linkWin = 0, spanWin = 0, minPeak = 0; int linkCount = 3, reach = 3;
@@ -200,7 +206,7 @@ struct BlackHole : Processor {
     double Dcap = 480, ms5 = 240, ms05 = 24, ms025 = 12;
     // dsp 3.2 and 3.3: r' (Mass scales the depth of the fall), the fall weight ws (raw and smoothed), the spin phase per band
     double rP[kMaxK], wsRaw[kMaxK], ws[kMaxK], sph[kMaxK], sS[kMaxK], sZ[kMaxK], rotC[kMaxK], rotS[kMaxK], fSp[kMaxK], fRot[kMaxK];
-    double lagS[kMaxK], dopA[kMaxK], haasA[kMaxK], midT[kMaxK], mid[kMaxK], hk[kMaxK], beamF[kMaxK], dirK[kMaxK];
+    double lagS[kMaxK], dopA[kMaxK], haasA[kMaxK], midT[kMaxK], mid[kMaxK], hk[kMaxK], beamF[kMaxK], dirK[kMaxK], tLag[kMaxK] = {}; bool spinRest = false;
     // dsp 3.5 Heat: a peak follower per band; 3.6 Turbulence: a slow random value per band (the same on every render)
     double hen[kMaxK], cHen[kMaxK];
     uint32_t tSeed[kMaxK]; double tLast[kMaxK], tNew[kMaxK], tProg[kMaxK], tN[kMaxK];
@@ -216,7 +222,7 @@ struct BlackHole : Processor {
     long long oT0 = 0, lastTrigNow = -(1LL << 40); bool oMerged = false;
     double ringA[2] = {0, 0};
     long hawkN = 0; double hawkLvl = 0, orbLvl = 0; bool exAct = false; long exQuiet = 0;
-    double cR[kMaxK] = {}, cD[kMaxK] = {}, cPe[kMaxK] = {}, cG[kMaxK], cDim[kMaxK], cLg[kMaxK], cWs[kMaxK]; int cEp[kMaxK] = {}, epoch = 1;   // the control step's cache per band
+    double cR[kMaxK] = {}, cD[kMaxK] = {}, cPe[kMaxK] = {}, cG[kMaxK], cDim[kMaxK], cLg[kMaxK], cWs[kMaxK], cTx[kMaxK] = {}, cTe[kMaxK]; int cEp[kMaxK] = {}, epoch = 1;   // the control step's cache per band
     // ---- E3c: Freeze (dsp 2.3): per band a grain (raw, per channel) looped by two readers, Hang dB under the band's peak ----
     std::vector<float> gz[kMaxK][2]; long gzCap = 0;
     double L0[kMaxK] = {}, fzPk[kMaxK] = {}, gN[kMaxK] = {}, gRate[kMaxK] = {}, gRmul[kMaxK] = {}, gDim[kMaxK] = {}, gPh[kMaxK] = {}, gEnv[kMaxK] = {}, gDec[kMaxK] = {};
@@ -251,6 +257,7 @@ struct BlackHole : Processor {
     // extras and Space. Any message (or a tempo change) leaves it at once; leaving clears the newest 150 ms of the lines. A switch
     // to White within the line's length after leaving stays silent until its look-ahead holds fresh sound (as on a fresh start) ----
     bool idOn = false; long idN = 0; long long idLeftAt = -(1LL << 40);
+    bool noOnsets = false;   // set by an owner whose notes are the only trigger (Quasar): the detector's slow level is left out
     bool oFeedOn = false;   // Orbit hears the falling sound in this piece
     bool idCalm() const {
         return s.mass == 0 && kMs == 0 && !sMs.moving() && sHor.v >= 1e29 && s.sp == 0 && sSp.v == 0 && !spRun && !exAct && exQuiet == 0
@@ -270,12 +277,13 @@ struct BlackHole : Processor {
     V2 raw[kMaxK][kChunk];
     double qH[kChunk][kMaxK], wsH[kChunk][kMaxK], midH[kChunk][kMaxK], fwH[kChunk][kMaxK], daH[kChunk][kMaxK];   // q, the fall weight, the band's gain, the Orbit feed, the head
     struct Knobs { double d, tex, T, hold, pa, pe, spin, wid, heat, gridNext; bool trig; } kn[kChunk];
+    double eH[kChunk][kMaxK]; const double* eN = e;   // the followers of the chunk; eN: the row of the frame at hand
     long long tChunk = 0; int segAt = 0; double dipNow = 1; bool spLate = false, idCand = false; float* outL = nullptr; float* outR = nullptr; int outAt = 0;
     static constexpr int kDrN = 56;
     float drV[kDrN] = {}; uint32_t drSeq = 0; long drC = 0, drWin = 1000; double flash = 0, flashPk = 0, cFlash = 0; long drTrig = 0; long long drLastTrig = -(1LL << 40), drGap = 1920;
 
     explicit BlackHole(RenderContext& cx) : c(cx), sr(cx.sampleRate) {
-        buildShape();
+        buildShape(); for (double& v : cTe) v = 1;
         for (Smoother* m : {&sFloor, &sTex, &sPlunge, &sP, &sKept, &sSwal}) m->setTime(10, sr);
         sMix.setTime(5, sr); sLevel.setTime(5, sr); sHold.setTime(20, sr); sHor.setTime(20, sr); sSpin.setTime(20, sr); sWid.setTime(20, sr); sHeat.setTime(20, sr);
         fadeLen = std::max(16, (int)(0.005 * sr)); kCtl = std::max(1, (int)std::lround(sr / 6000));
@@ -366,6 +374,7 @@ struct BlackHole : Processor {
             cHen[b] = cof(clampd(4 / fc[b], 0.005, 0.060));
             per[b] = sr / fc[b];
             Wk[b] = std::max(1.0, (double)std::lround(0.012 * fc[b])) * per[b];   // whole periods, about 12 ms
+            tLag[b] = std::min(0.0015, 0.1 / fc[b]);
             beamF[b] = 1.5 + 3 * clampd(std::log2(fc[b] / 500) / 3, 0, 1);
             L0[b] = 2 * std::max(1.0, (double)std::lround(0.070 * fc[b] / 2)) * per[b];   // dsp 2.3: the grain's search length
             closeS[b] = clampd(0.5 / fc[b], 0.004, 0.008) * sr;
@@ -384,14 +393,14 @@ struct BlackHole : Processor {
         const double d = sFloor.v > 0 ? sFloor.v : 1;   // a band starts swallowed (at the floor)
         for (int b = 0; b < kMaxK; b++) {
             e[b] = sl[b] = pk[b] = 0; gt[b] = d; qt[b] = q[b] = qr[b] = std::sqrt(d); qd[b] = 0; r[b] = 0; ph[b] = 2;
-            since[b] = kLong; tOwn[b] = tTrig[b] = now - (1LL << 40); ext[b] = false;
+            arr[b] = (double)now - kLong; tOwn[b] = tTrig[b] = now - (1LL << 40); ext[b] = false;
             DA[b] = DB[b] = 0; rho[b] = rhoB[b] = rhoC[b] = rhoP[b] = 1; rhoD[b] = 0; lagP[b] = 0; cents[b] = 0; fk[b] = 0; ft[b] = 0; bLive[b] = pendOut[b] = false;
             oA[b][0] = oA[b][1] = oB[b][0] = oB[b][1] = 0;
             rP[b] = 1; wsRaw[b] = ws[b] = 0; sph[b] = 0; sS[b] = 0; sZ[b] = 1; rotC[b] = 1; rotS[b] = 0; fSp[b] = 0; fRot[b] = -1;
             fwC[b] = fwD[b] = 0; lagS[b] = lagC[b] = lagD[b] = dopA[b] = haasA[b] = 0; midT[b] = mid[b] = 1; cEp[b] = 0; hen[b] = 1e-6;
             fzPk[b] = 0; fzTaken[b] = true; gL[b] = 0; gFd[b] = 0; wqH[b] = qN[b] = 0; detLast[b] = (double)now - kLong;
         }
-        ownLast = now - (1LL << 40);
+        ownLast = now - (1LL << 40); arrMax = detMax = (double)now - kLong;
     }
     double ph[kMaxK];   // the band's fall clock (u of dsp 1.5)
 
@@ -587,7 +596,7 @@ struct BlackHole : Processor {
         else fLa[b] = clampd(0.5 / fc[b], 0.004, 0.008) * sr;
     }
     void trigger(int b, bool outside) {
-        sl[b] = e[b]; pk[b] = e[b]; detLast[b] = (double)now;
+        sl[b] = eN[b]; pk[b] = eN[b]; detLast[b] = detMax = (double)now;
         if (whiteCur && laCur > 0) {   // White: the onset waits until the late sound reaches it (dropped if the queue is full)
             if (qN[b] < kQ) { const int j = (wqH[b] + qN[b]) % kQ; qT[b][j] = now; qO[b][j] = outside; qN[b]++; }
             return;
@@ -596,7 +605,7 @@ struct BlackHole : Processor {
     }
     // the trigger as the sound meets it (at once in Black; laCur later in White)
     void arrive(int b, bool outside) {
-        since[b] = 0; ph[b] = 0; ext[b] = outside; anyTrig = true; nTrig++;
+        arr[b] = arrMax = (double)now; ph[b] = 0; ext[b] = outside; anyTrig = true; nTrig++;
         if (deepCur && dqN[b] < kDq) { dqT[b][(dqH[b] + dqN[b]) % kDq] = now; dqN[b]++; }
         fzPk[b] = 0; fzTaken[b] = false;
         if (whiteCur) return;   // White: the head reaches delay 0 exactly at the onset, no switch (dsp 2.4)
@@ -661,11 +670,11 @@ struct BlackHole : Processor {
             if (whiteCur) {
                 // dsp 2.4: the mirrored fall. Kept through Stable orbit after an onset; before the next one a swell along shape(u)
                 rr = 0;
-                if (still || since[b] <= hold) rr = 1;
+                if (still || since(b) <= hold) rr = 1;
                 else { const double nx = nextOn(b, gridNext); if (nx >= 0) { const double u = (nx - (double)now) / twOf(b); if (u < 1) rr = shape(u, pa); } }
             } else {
-                if (still || since[b] <= hold) ph[b] = still ? 0 : std::min(ph[b], 0.0);
-                else ph[b] += (double)std::min<long long>(dt, (long long)(since[b] - hold)) / std::max(1.0, T * tidal[b]);
+                if (still || since(b) <= hold) ph[b] = still ? 0 : std::min(ph[b], 0.0);
+                else ph[b] += (double)std::min<long long>(dt, (long long)(since(b) - hold)) / std::max(1.0, T * tidal[b]);
                 rr = still ? 1.0 : shape(ph[b], pa);
             }
             r[b] = rr;
@@ -688,8 +697,9 @@ struct BlackHole : Processor {
             double gg;
             if (whiteCur || tex >= 1 || pk[b] <= 0) gg = g;   // no Texture press in White
             else {
-                const double gp = e[b] > pk[b] * g ? pk[b] * g / e[b] : 1.0;
-                gg = gp >= 1 ? std::exp(tex * cLg[b]) : tex <= 0 ? gp : std::exp(tex * cLg[b] + (1 - tex) * std::log(std::max(gp, 1e-12)));
+                const double gp = eN[b] > pk[b] * g ? pk[b] * g / eN[b] : 1.0;
+                if (gp >= 1) { const double x = tex * cLg[b]; if (x != cTx[b]) { cTx[b] = x; cTe[b] = std::exp(x); } }
+                gg = gp >= 1 ? cTe[b] : tex <= 0 ? gp : std::exp(tex * cLg[b] + (1 - tex) * std::log(std::max(gp, 1e-12)));
             }
             // dsp 3.2: r' = 1 - m (1 - r) reads everywhere outside the gain law
             const double rp = 1 - m * (1 - rr), fall = 1 - rp; rP[b] = rp;
@@ -698,15 +708,16 @@ struct BlackHole : Processor {
             const double core = gg;
             gg *= cDim[b];
             gt[b] = gg; qt[b] = deepCur ? std::sqrt(std::sqrt(core) * cDim[b]) : std::sqrt(gg);   // Deep: half the fall in front (dsp 2.5)
-            const double lw = e[b] * gg; tot += lw * cents[b]; wsum += lw;
+            const double lw = eN[b] * gg; tot += lw * cents[b]; wsum += lw;
             // the fall weight (dsp 3.3)
             wsRaw[b] = cWs[b];
+            if (spinV <= 0) continue;   // (below, two bands at a time)
             // Turbulence (dsp 3.6): a new value every 1 / (4 Hz (1 + 2 (1 - r'))), half-cosine between
             tProg[b] += (double)dt * 4 * (1 + 2 * fall) / sr;
             while (tProg[b] >= 1) { tProg[b] -= 1; nextTurb(b); }
             const double n = tLast[b] + (tNew[b] - tLast[b]) * (0.5 - 0.5 * bhSin(1.5707963267948966 - kPi * tProg[b]));   // cos(pi t) on 0..1
             tN[b] = n;
-            lagS[b] = smearL * hk[b] * fall + turbA * std::min(0.0015, 0.1 / fc[b]) * sr * wsRaw[b] * n;
+            lagS[b] = smearL * hk[b] * fall + turbA * tLag[b] * sr * wsRaw[b] * n;
             double gdb = turbA * 6 * ws[b] * (2 * n - 1);
             // Spin (dsp 3.3, 3.4): the rate (Kepler), the phase (held at the front while the band is kept), Doppler and Haas lags
             if (spinV > 0) {
@@ -718,9 +729,20 @@ struct BlackHole : Processor {
                 dopA[b] = dg * std::min(0.003, 0.0044 / std::max(f, 1e-6)) * sr * wsRaw[b];
                 haasA[b] = spinV * std::min(0.0004, 0.25 / fc[b]) * sr * wsRaw[b];
                 gdb += dg * ws[b] * (-sS[b]) * beamF[b];
-            } else { fSp[b] = 0; dopA[b] = haasA[b] = 0; sph[b] = 0; sS[b] = 0; sZ[b] = 1; }
+            }
             midT[b] = gdb == 0 ? 1.0 : bhExp(gdb * 0.11512925464970229);
         }
+        if (spinV <= 0) {
+            if (!spinRest) { spinRest = true; for (int b = 0; b < kMaxK; b++) { fSp[b] = 0; dopA[b] = haasA[b] = 0; sph[b] = 0; sS[b] = 0; sZ[b] = 1; } }
+            const V2 one = v2(1), half = v2(0.5);
+            for (int b = 0; b < K; b += 2) {
+                const V2 fall = one - ld2(rP + b); V2 tp = ld2(tProg + b) + v2((double)dt * 4) * (one + v2(2) * fall) / v2(sr); st2(tProg + b, tp);
+                if (any2(ge2(tp, one))) { for (int l = b; l < b + 2; l++) while (tProg[l] >= 1) { tProg[l] -= 1; nextTurb(l); } tp = ld2(tProg + b); }
+                const V2 t0 = ld2(tLast + b), n = t0 + (ld2(tNew + b) - t0) * (half - half * bhSin2(v2(1.5707963267948966) - v2(kPi) * tp)); st2(tN + b, n);
+                st2(lagS + b, v2(smearL) * ld2(hk + b) * fall + v2(turbA) * ld2(tLag + b) * v2(sr) * ld2(wsRaw + b) * n);
+                st2(midT + b, bhExp2(v2(turbA * 6) * ld2(ws + b) * (v2(2) * n - one) * v2(0.11512925464970229)));
+            }
+        } else spinRest = false;
         redNow = wsum > 0 ? tot / wsum / 100 : 0;
         if (snapCtl) {
             snapCtl = false;
@@ -729,9 +751,9 @@ struct BlackHole : Processor {
     }
 
     // ---- one frame of one band through the fall bank (dsp 2.2), Heat (3.5) and the Spin circle (3.4); i: the frame in the chunk,
-    // at: its time, back: how many frames 'since' is ahead of it, w: the newest frame of the line then; returns the band's two outputs ----
-    BH_INLINE V2 fallBand(int k, int i, long long at, long back, long w, double wd, double wx, bool spinOn) {
-        const double age = since[k] - (double)back;
+    // at: its time, w: the newest frame of the line then; returns the band's two outputs ----
+    BH_INLINE V2 fallBand(int k, int i, long long at, long w, double wd, double wx, bool spinOn) {
+        const double age = (double)at - arr[k];
         const double rk = rhoC[k]; rhoC[k] += rhoD[k];
         double gA = 1, gB = 0;
         if (whiteCur) {
@@ -840,7 +862,7 @@ struct BlackHole : Processor {
         for (; i < m; i++) {
             const int c1 = i0 + i; const double wid = kn[c1].wid;
             if (late) putLine(k, w0 + i, bk[i]);
-            o[i] = fallBand(k, c1, tChunk + c1, (long)(now - tChunk) - c1, w0 + i, std::min(wid, 1.0), 0.3 * std::max(wid - 1, 0.0), spinOn);
+            o[i] = fallBand(k, c1, tChunk + c1, w0 + i, std::min(wid, 1.0), 0.3 * std::max(wid - 1, 0.0), spinOn);
             daH[c1][k] = DA[k];
         }
     }
@@ -868,10 +890,11 @@ struct BlackHole : Processor {
             }
             st2(q + b, Q); st2(qr + b, R); st2(qd + b, D); st2(ws + b, W); st2(mid + b, M);
         }
-        for (int b = 0; b < K; b += 2) {
+        for (int b = 0; b < K; b += 2) {   // Orbit's feed
             const V2 D = ld2(fwD + b); V2 F = ld2(fwC + b); const M2 mv = ne2(D, v2(0));
             if (!any2(mv)) { if (oFeedOn) for (int i = i0; i < i0 + m; i++) st2(fwH[i] + b, F); continue; }
-            for (int i = i0; i < i0 + m; i++) { F += D; F = only2(~(mv & lt2(abs2(F), v2(1e-15))), F); if (oFeedOn) st2(fwH[i] + b, F); }
+            if (!oFeedOn) { for (int i = 0; i < m; i++) { F += D; F = only2(~(mv & lt2(abs2(F), v2(1e-15))), F); } st2(fwC + b, F); continue; }
+            for (int i = i0; i < i0 + m; i++) { F += D; F = only2(~(mv & lt2(abs2(F), v2(1e-15))), F); st2(fwH[i] + b, F); }
             st2(fwC + b, F);
         }
     }
@@ -883,7 +906,7 @@ struct BlackHole : Processor {
         if (m > 1 && ((!exAct && (exQuiet > 0 ? exQuiet <= m : oLive > 1e-9)) || (sCap.target <= 0 && (sCap.v > 0 || oLive > 0)))) { for (int i = 0; i < m; i++) sound(i0 + i, 1); return; }
         const int i1 = i0 + m; const bool spinOn = s.spin > 0 || sSpin.target > 0 || kn[i0].spin > 0, heatOn = kn[i0].heat > 0 || kn[i1 - 1].heat > 0;
         if (m > 1 && !(s.spin > 0) && kn[i0].spin > 0 && !(kn[i1 - 1].spin > 0)) { for (int i = 0; i < m; i++) sound(i0 + i, 1); return; }   // Spin comes to rest inside
-        const long w0 = lnW + 1; const long back0 = (long)(now - tChunk) - i0;
+        const long w0 = lnW + 1;
         // the Photon ring's and Glow's knobs, and which frames feed them (what the last frame's extras said)
         bool rF[kChunk], oF[kChunk], anyR = false; double rk[kChunk][6];
         for (int i = 0; i < m; i++) {
@@ -933,8 +956,8 @@ struct BlackHole : Processor {
             if (laCur > 0) { const float* v = ln[k].data(); for (int i = 0; i < m; i++) bk[i] = ld2f(v + 2 * ((w0 + i - laCur) & lnMask)); }   // White: the line takes the band as it arrives; everything else hears it laCur later
             if (needSw) for (int i = 0; i < m; i++) { const double g = qH[i0 + i][k], G = deepCur ? g * g * g * g : g * g; sw1[i] += v2(1 - G) * bk[i]; }   // Deep: the front holds half the fall
             // the Photon ring's attack: each raw band x its full gain, for 8 ms after its trigger, faded out by 32 ms
-            if (anyR && since[k] - (double)back0 < win32) for (int i = 0; i < m; i++) {
-                const double t = since[k] - (double)(back0 - i);
+            if (anyR && (double)(tChunk + i0) - arr[k] < win32) for (int i = 0; i < m; i++) {
+                const double t = (double)(tChunk + i0 + i) - arr[k];
                 if (!rF[i] || !(t < win32)) continue;
                 const double g = qH[i0 + i][k], G = deepCur ? g * g * g * g : g * g, wa = t < win8 ? 1.0 : 0.5 + 0.5 * bhSin(1.5707963267948966 - kPi * (t - win8) / (win32 - win8));
                 ringV[i] += v2(wa * G) * bk[i];
@@ -965,51 +988,57 @@ struct BlackHole : Processor {
             }
             for (int i = 0; i < m; i++) oo[i] += v2(qH[i0 + i][K - 1]) * hd[i];
         }
-        // ---- frame by frame: what is added after the bank, Mix and Level. 'now' is each frame's own time meanwhile ----
-        const long long nowEnd = now;
-        for (int i = 0; i < m; i++) {
-            const int c1 = i0 + i; const Knobs& kb = kn[c1]; now = tChunk + c1;
-            double y[2] = {oo[i][0], oo[i][1]}, swv[2] = {sw1[i][0], sw1[i][1]};
+        // ---- what is added after the bank. 'now' is each frame's own time meanwhile ----
+        const long long nowEnd = now, t0 = tChunk + i0;
+        V2 exV[kChunk], hkV[kChunk], drV2[kChunk];
+        for (int i = 0; i < m; i++) { exV[i] = hkV[i] = zero; drV2[i] = ld2(xIn[i0 + i]); }   // the dry sound for Mix is the input as it came (before Space)
+        // ---- E3b: Photon ring (kept), Orbit (falling), Hawking (the swallowed sound); at rest their lines take silence ----
+        if (!exAct && exQuiet == 0 && oLive <= 1e-9) extrasRest(m, kn[i0].trig, t0);
+        else for (int i = 0; i < m; i++) {
+            now = t0 + i;
+            double y[2] = {oo[i][0], oo[i][1]}, ex[2] = {0, 0}, hk2[2] = {0, 0}; const double swv[2] = {sw1[i][0], sw1[i][1]};
             ringA[0] = ringV[i][0]; ringA[1] = ringV[i][1]; oFeed[0] = feedV[i][0]; oFeed[1] = feedV[i][1];
-            // ---- E3b: Photon ring (kept), Orbit (falling), Hawking (the swallowed sound) ----
-            double ex[2] = {0, 0}, hk2[2] = {0, 0};
-            extras(y, swv, ex, hk2, kb.trig, rk[i]);
-            if (fzOn || nGhost > 0) freeze(ex, c1, nowEnd - now, w0 + i);   // the ghosts belong to the falling part (with Orbit)
-            // the dry sound for Mix is the input as it came (before Space); White: it runs as late as the wet
-            const double xl0 = xIn[c1][0], xr0 = xIn[c1][1], mono = 0.5 * (xSp[c1][0] + xSp[c1][1]);
-            double dr[2] = {xl0, xr0};
-            dlyW++; dlyL[dlyW & dlyMask] = (float)xl0; dlyR[dlyW & dlyMask] = (float)xr0;
-            if (laCur > 0) { dr[0] = dlyL[(dlyW - laCur) & dlyMask]; dr[1] = dlyR[(dlyW - laCur) & dlyMask]; }
-            // ---- E5b: Deep: the kept sound through the STFT, everything else N frames late with it ----
-            const double au[BhDeep::kAux] = {ex[0], ex[1], hk2[0], hk2[1], swv[0], swv[1], dr[0], dr[1]};
-            if (deepCur) {
-                double ao[BhDeep::kAux];
-                dp.tick(y[0], y[1], mono, au, y[0], y[1], ao, [&](const double* E, int G) { deepHop(E, G, kb.d, kb.tex, kb.T, kb.hold, kb.pa, kb.pe); });
-                ex[0] = ao[0]; ex[1] = ao[1]; hk2[0] = ao[2]; hk2[1] = ao[3]; swv[0] = ao[4]; swv[1] = ao[5]; dr[0] = ao[6]; dr[1] = ao[7];
-            } else dp.feed(y[0], y[1], mono, au);   // Live: keep the rings warm, so a switch to Deep starts without a step
+            extras(y, swv, ex, hk2, kn[i0 + i].trig, rk[i]);
+            oo[i] = ld2(y); exV[i] = ld2(ex); hkV[i] = ld2(hk2);
+        }
+        if (fzOn || nGhost > 0) for (int i = 0; i < m; i++) { now = t0 + i; double ex[2] = {exV[i][0], exV[i][1]}; freeze(ex, i0 + i, w0 + i); exV[i] = ld2(ex); }   // the ghosts belong to the falling part (with Orbit)
+        for (int i = 0; i < m; i++) { const long at = (dlyW + 1 + i) & dlyMask; dlyL[at] = (float)xIn[i0 + i][0]; dlyR[at] = (float)xIn[i0 + i][1]; }
+        if (laCur > 0) for (int i = 0; i < m; i++) { const long at = (dlyW + 1 + i - laCur) & dlyMask; drV2[i] = v2(dlyL[at], dlyR[at]); }   // White: the dry sound runs as late as the wet
+        dlyW += m;
+        // ---- E5b: Deep: the kept sound through the STFT, everything else N frames late with it ----
+        if (deepCur) for (int i = 0; i < m; i++) {
+            now = t0 + i; const Knobs& kb = kn[i0 + i]; double y[2];
+            const double au[BhDeep::kAux] = {exV[i][0], exV[i][1], hkV[i][0], hkV[i][1], sw1[i][0], sw1[i][1], drV2[i][0], drV2[i][1]}; double ao[BhDeep::kAux];
+            dp.tick(oo[i][0], oo[i][1], 0.5 * (xSp[i0 + i][0] + xSp[i0 + i][1]), au, y[0], y[1], ao, [&](const double* E, int G) { deepHop(E, G, kb.d, kb.tex, kb.T, kb.hold, kb.pa, kb.pe); });
+            oo[i] = ld2(y); exV[i] = ld2(ao); hkV[i] = ld2(ao + 2); sw1[i] = ld2(ao + 4); drV2[i] = ld2(ao + 6);
+        } else dp.feed(m, oo, xSp + i0, exV, hkV, sw1, drV2);   // Live: keep the rings warm, so a switch to Deep starts without a step
+        // ---- frame by frame: Space, Listen, Mix, Level ----
+        float* const aoL = s.hout ? auxOutL() : nullptr; float* const aoR = s.hout ? auxOutR() : nullptr;
+        const bool noSpace = sSp.v == 0 && sSp.target == 0 && !spRun && plR >= 1;
+        for (int i = 0; i < m; i++) {
+            const int c1 = i0 + i; now = t0 + i;
             // ---- E4: Place After (main = core + ring + ghost + orbit gets the space, Hawking is added dry) or Hawking (only it) ----
-            const double spA = spLate ? spaceStep() : spAh[c1];
-            if (s.place == 2) spaceMix(hk2, spA);
-            float* aoL = s.hout ? auxOutL() : nullptr; float* aoR = s.hout ? auxOutR() : nullptr;
+            const double spA = noSpace ? 0.0 : spLate ? spaceStep() : spAh[c1];
+            if (s.place == 2 && !noSpace) { double x[2] = {hkV[i][0], hkV[i][1]}; spaceMix(x, spA); hkV[i] = ld2(x); }
             if (aoL) {   // AGC 8: the second output goes through the same dip and guard as the main one
-                const double a0 = hk2[0] * dipNow, a1 = hk2[1] * dipNow;
+                const double a0 = hkV[i][0] * dipNow, a1 = hkV[i][1] * dipNow;
                 aoL[outAt + c1] += std::isfinite(a0) ? (float)a0 : 0.f; if (aoR) aoR[outAt + c1] += std::isfinite(a1) ? (float)a1 : 0.f;
             }
-            // ---- Listen, Mix, Level ----
             const double kept = tk(sKept), swal = tk(sSwal), all = tk(sAll), mix = tk(sMix), lev = tk(sLevel);
-            double mn[2] = {kept * y[0] + all * ex[0] + swal * swv[0], kept * y[1] + all * ex[1] + swal * swv[1]};
-            if (s.place == 1) spaceMix(mn, spA);
+            V2 mn = v2(kept) * oo[i] + v2(all) * exV[i] + v2(swal) * sw1[i];
+            if (s.place == 1 && !noSpace) { double x[2] = {mn[0], mn[1]}; spaceMix(x, spA); mn = ld2(x); }
+            const V2 dr = drV2[i], hk = hkV[i];
             if (idCand) {   // QS2 T6: count samples of sound where the full path gave exactly the input
-                const double dv = std::max(std::fabs(mn[0] + all * hk2[0] - dr[0]), std::fabs(mn[1] + all * hk2[1] - dr[1])) + std::fabs(hk2[0]) + std::fabs(hk2[1]);
+                const V2 df = abs2(mn + v2(all) * hk - dr); const double dv = std::max(df[0], df[1]) + std::fabs(hk[0]) + std::fabs(hk[1]);
                 if (dv > 1e-12 || fadeLeft > 0) idN = 0; else if (std::fabs(dr[0]) + std::fabs(dr[1]) > 1e-6) idN++;
             }
+            const V2 wet = s.hout ? mn : mn + v2(all) * hk, o = (dr + (wet - dr) * v2(mix)) * v2(lev) * v2(dipNow);
             for (int ch = 0; ch < 2; ch++) {
-                const double wet = mn[ch] + all * (s.hout ? 0.0 : hk2[ch]);
-                double o = (dr[ch] + (wet - dr[ch]) * mix) * lev * dipNow;
-                if (!std::isfinite(o)) { o = 0; if (!emDone) { emDone = true; emergency(); } }   // AGC 9: once a block
-                (ch ? outR : outL)[outAt + c1] = (float)o;
+                double x = o[ch];
+                if (!std::isfinite(x)) { x = 0; if (!emDone) { emDone = true; emergency(); } }   // AGC 9: once a block
+                (ch ? outR : outL)[outAt + c1] = (float)x;
             }
-            flashStep(kb.trig);
+            flashStep(kn[c1].trig);
         }
         now = nowEnd;
     }
@@ -1029,19 +1058,15 @@ struct BlackHole : Processor {
     }
 
     // ---- E3b, after pass 2 (dsp 3.7 to 3.9). y: the kept sound, gets the Photon ring added; ex: Orbit; hk: Hawking ----
+    // all four off and settled: the lines take silence, nothing else runs
+    void extrasRest(int m, bool trig, long long at) {
+        if (trig) lastTrigNow = at;
+        for (int i = 0; i < m; i++) { xW++; rgL[xW & rgMask] = rgR[xW & rgMask] = 0.f; obL[xW & obMask] = obR[xW & obMask] = 0.f; hwL[xW & hwMask] = hwR[xW & hwMask] = 0.f; }
+        rOn = oOn = false; oLive = 0; if (hTauC >= 0) { hTauC = -1; hEnv = 0; for (auto& h : hhp) h.reset(); nHp[0] = nHp[1] = nLp[0] = nLp[1] = nHx[0] = nHx[1] = 0; }
+        for (auto& b : glowF) b.reset();
+    }
     void extras(double* y, const double* swv, double* ex, double* hk, bool trig, const double* rk) {   // rk: this frame's ring knobs (sound())
         xW++;
-        // all four off and settled: the lines take silence, nothing else runs
-        if (!exAct) {
-            if (exQuiet == 0 && oLive <= 1e-9) {
-                if (trig) lastTrigNow = now;
-                rgL[xW & rgMask] = rgR[xW & rgMask] = 0.f; obL[xW & obMask] = obR[xW & obMask] = 0.f; hwL[xW & hwMask] = hwR[xW & hwMask] = 0.f;
-                rOn = oOn = false; oLive = 0; if (hTauC >= 0) { hTauC = -1; hEnv = 0; for (auto& h : hhp) h.reset(); nHp[0] = nHp[1] = nLp[0] = nLp[1] = nHx[0] = nHx[1] = 0; }
-                for (auto& b : glowF) b.reset();
-                return;
-            }
-        }
-        // Photon ring and Glow: copies of the kept attack at shrinking gaps (Gap x 0.6^(n-1), at least 1 ms), Fade dB each
         const double e = rk[0], f = rk[1], orb = rk[2], gap = rk[3], glow = rk[4]; const bool rNow = rk[5] != 0;
         rgL[xW & rgMask] = (float)ringA[0]; rgR[xW & rgMask] = (float)ringA[1];
         if (rNow) {
@@ -1194,12 +1219,12 @@ struct BlackHole : Processor {
         if (!s.blue) { const double cut = 18000 * std::exp(x * -5.703782474656201), a4 = fc[b] / 18000, c4 = fc[b] / cut; return std::sqrt((1 + a4 * a4 * a4 * a4) / (1 + c4 * c4 * c4 * c4)); }
         const double cut = 20 * std::exp(x * 4.605170185988092), a4 = 20 / fc[b], c4 = cut / fc[b]; return std::sqrt((1 + a4 * a4 * a4 * a4) / (1 + c4 * c4 * c4 * c4));
     }
-    void freeze(double* gh, int i, long long back, long w) {   // frame i of the chunk; back: how far 'since' is ahead of it
+    void freeze(double* gh, int i, long w) {   // frame i of the chunk
         nGhost = 0;
         for (int k = 0; k < K; k++) {
             if (fzOn) {
                 const double a = std::max(std::fabs(raw[k][i][0]), std::fabs(raw[k][i][1])); if (a > fzPk[k]) fzPk[k] = a;
-                if (!fzTaken[k] && since[k] - (double)back >= L0[k] + per[k] + ms10 && (qH[i][k] * qH[i][k] <= hangG || r[k] <= 0)) {
+                if (!fzTaken[k] && since(k) >= L0[k] + per[k] + ms10 && (qH[i][k] * qH[i][k] <= hangG || r[k] <= 0)) {
                     if (gL[k] > 0 && gFd[k] == 0) gFd[k] = (long)ms5;   // a ghost still sounds: fade it out over 5 ms first
                     else if (gL[k] == 0) { fzTaken[k] = true; takeGrain(k, daH[i][k], w); }
                 }
@@ -1268,7 +1293,9 @@ struct BlackHole : Processor {
         const float* kL = keyL ? keyL + keyPos : nullptr; const float* kR = keyR ? keyR + keyPos : kL;
         const double beatPerFrame = bpm() / 60 / sr, gstep = std::max(1e-6, s.gbeats);
         const long peakN = std::max(minPeak, steps(0.005));
-        const V2 vThr = v2(thr), vSense = v2(senseF), vUp = v2(cUp), vDown = v2(cDown), one = v2(1), vLong = v2(kLong);
+        if (!grid) gridIdx = NAN;
+        const V2 vThr = v2(thr), vSense = v2(senseF), vUp = v2(cUp), vDown = v2(cDown);
+        const bool slowOn = !noOnsets;
         const bool sLate = !idOn; outL = oL; outR = oR;
         emDone = false;
         for (int i0 = 0, m = 0; i0 < n; i0 += m) {
@@ -1308,7 +1335,15 @@ struct BlackHole : Processor {
                     A.z1 = az; A.z2 = aw; B.z1 = bz; B.z2 = bw;
                 }
                 for (int j = 0; j < m; j++) aBand[j][K - 1] = std::fabs(rest[j]);
+                for (int b = 0; b < K; b += 2) {   // and its follower
+                    V2 E = ld2(e + b); const V2 cA = ld2(cAtt + b), cR = ld2(cRel + b);
+                    for (int j = 0; j < m; j++) { const V2 a = ld2(aBand[j] + b); E += (a - E) * sel2(gt2(a, E), cA, cR); st2(eH[j] + b, E); }
+                }
             }
+            // the smoothed knobs, one row a frame (the identity path leaves them where they are)
+            bool mv = false;
+            for (const Smoother* x : {&sFloor, &sTex, &sHor, &sHold, &sPlunge, &sP, &sSpin, &sWid, &sHeat}) mv = mv || x->moving();
+            const Knobs k0 = {sFloor.v, sTex.v, sHor.v, sHold.v, sPlunge.v, sP.v, sSpin.v, sWid.v, sHeat.v, -1, false};
             tChunk = now + 1; segAt = 0;
             for (int j = 0; j < m; j++) {
                 const int i = i0 + j; Knobs& kb = kn[j];
@@ -1320,7 +1355,7 @@ struct BlackHole : Processor {
                     if (std::isnan(gridIdx)) { gridIdx = idx; if (beat / gstep - idx < beatPerFrame / gstep) outside = true; }
                     else if (idx != gridIdx) { gridIdx = idx; outside = true; }
                     kb.gridNext = (double)now + ((idx + 1) * gstep - beat) / beatPerFrame;   // White with Grid: the next tick is known
-                } else { gridIdx = NAN; kb.gridNext = -1; }
+                } else kb.gridNext = -1;
                 if (key) {
                     const double a = 0.5 * std::fabs((double)kL[i] + (double)kR[i]);
                     keyE += (a - keyE) * (a > keyE ? cKeyA : cKeyR);
@@ -1328,28 +1363,36 @@ struct BlackHole : Processor {
                     if (keyLock > 0) keyLock--;
                     else if (keyE > thr && keyE > keyS * senseF) { outside = true; keyLock = lockN; keyS = keyE; }
                 }
-                if (!idOn) {   // the smoothed knobs (the identity path leaves them where they are)
+                if (!mv || idOn) { const double gn = kb.gridNext; kb = k0; kb.gridNext = gn; }
+                else {
                     kb.d = tk(sFloor); kb.tex = tk(sTex); kb.T = tk(sHor); kb.hold = tk(sHold); kb.pa = tk(sPlunge); kb.pe = tk(sP);
                     kb.spin = tk(sSpin); kb.wid = tk(sWid); kb.heat = tk(sHeat);
                 }
-                // steps 1 and 3: the followers of every band, who starts, then the slow level's lock and the peak (every frame)
+                // steps 1 and 3: the slow level of every band, who starts, then the slow level's lock and the peak. The lock (40 ms
+                // after a trigger) and the peak's time (Stable orbit and 5 ms) are asked for only while any band is inside them
+                eN = eH[j];
                 M2 anyS = {0, 0};
-                const V2 nw = v2((double)now - (double)lockN), pkTo = v2(idOn ? -1.0 : kb.hold + (double)peakN);
-                bool own[kMaxK + 1]; const double* al1 = aBand[j];
-                for (int b = 0; b < K; b += 2) {
-                    const V2 a = ld2(al1 + b); V2 E = ld2(e + b), S1 = ld2(sl + b), N1 = ld2(since + b), P1 = ld2(pk + b);
-                    E += (a - E) * sel2(gt2(a, E), ld2(cAtt + b), ld2(cRel + b)); st2(e + b, E);
-                    S1 += (E - S1) * sel2(gt2(E, S1), vUp, vDown);
-                    N1 = sel2(lt2(N1, vLong), N1 + one, N1); st2(since + b, N1);
-                    const M2 lock = gt2(ld2(detLast + b), nw);   // the detector's last trigger is under 40 ms ago
-                    const M2 on = gt2(E, vThr) & gt2(E, S1 * vSense) & ~lock; anyS |= on;
-                    own[b] = on[0] != 0; own[b + 1] = on[1] != 0;
-                    if (!idOn) { S1 = sel2(lock & gt2(E, S1), E, S1); st2(pk + b, sel2(lt2(N1, pkTo) & gt2(E, P1), E, P1)); }
-                    st2(sl + b, S1);
+                bool own[kMaxK]; const double nd = (double)now;
+                const bool lk = nd - detMax < (double)lockN, pkOn = !idOn && nd - arrMax < kb.hold + (double)peakN;
+                if (slowOn) {
+                    if (!lk) for (int b = 0; b < K; b += 2) {
+                        const V2 E = ld2(eN + b); V2 S1 = ld2(sl + b); S1 += (E - S1) * sel2(gt2(E, S1), vUp, vDown); st2(sl + b, S1);
+                        anyS |= gt2(E, vThr) & gt2(E, S1 * vSense);
+                    }
+                    else for (int b = 0; b < K; b += 2) {
+                        const V2 E = ld2(eN + b); V2 S1 = ld2(sl + b); S1 += (E - S1) * sel2(gt2(E, S1), vUp, vDown);
+                        const M2 lock = gt2(ld2(detLast + b), v2(nd - (double)lockN));
+                        anyS |= gt2(E, vThr) & gt2(E, S1 * vSense) & ~lock;
+                        if (!idOn) S1 = sel2(lock & gt2(E, S1), E, S1);
+                        st2(sl + b, S1);
+                    }
                 }
+                if (pkOn) for (int b = 0; b < K; b += 2) { const V2 E = ld2(eN + b), P1 = ld2(pk + b); st2(pk + b, sel2(lt2(v2(nd) - ld2(arr + b), v2(kb.hold + (double)peakN)) & gt2(E, P1), E, P1)); }
+                const bool starts = onsets && any2(anyS);
+                if (starts) for (int b = 0; b < K; b++) own[b] = detAge(b) >= lockN && eN[b] > thr && eN[b] > sl[b] * senseF;
                 auto before = [&] { if (!idOn && segAt < j) { sound(segAt, j - segAt); segAt = j; } };   // the sound up to here still plays without what comes now
                 if (outside) { before(); for (int b = 0; b < K; b++) trigger(b, true); }
-                else if (onsets && any2(anyS)) { before(); for (int b = 0; b < K; b++) if (own[b]) { trigger(b, false); tOwn[b] = tTrig[b] = now; ownLast = now; triggers++; } }
+                else if (starts) { before(); for (int b = 0; b < K; b++) if (own[b]) { trigger(b, false); tOwn[b] = tTrig[b] = now; ownLast = now; triggers++; } }
                 // step 2: linked onsets (a broad hit pulls in the bands around it)
                 if (onsets && now - ownLast < linkWin) {
                     int nOwn = 0, kmin = kMaxK, kmax = -1;
@@ -1357,8 +1400,8 @@ struct BlackHole : Processor {
                     if (nOwn >= linkCount) {
                         for (int b = 0; b < K; b++) if (now - tTrig[b] < spanWin) { kmin = std::min(kmin, b); kmax = std::max(kmax, b); }
                         for (int b = 0; b < K; b++) {
-                            if (detAge(b) < lockN || e[b] <= thr) continue;
-                            if ((b >= kmin - reach && b <= kmax + reach) || e[b] > sl[b] * linkF) { before(); trigger(b, false); tTrig[b] = now; }
+                            if (detAge(b) < lockN || eN[b] <= thr) continue;
+                            if ((b >= kmin - reach && b <= kmax + reach) || eN[b] > sl[b] * linkF) { before(); trigger(b, false); tTrig[b] = now; }
                         }
                     }
                 }
@@ -1383,9 +1426,15 @@ struct BlackHole : Processor {
                     ctl = 0; control(kb.d, kb.tex, kb.T, kb.hold, kb.pa, kb.pe, kb.gridNext);
                     // tuning (BH1 reference): the new target is reached in a straight line over the next control step; a band that
                     // has just triggered takes it at once (attacks stay exact)
-                    for (int b = 0; b < K; b++) {
+                    if (!anyTrig && kCtl > 1) for (int b = 0; b < K; b += 2) {
+                        const V2 ck = v2((double)kCtl), cd = v2(ctlDt), rr = ld2(r + b), ls = ld2(lagS + b), rh = ld2(rho + b);
+                        st2(qd + b, (ld2(qt + b) - ld2(qr + b)) / ck); st2(fwD + b, (v2(4) * rr * (v2(1) - rr) * ld2(cDim + b) - ld2(fwC + b)) / ck);
+                        st2(lagD + b, (ls - ld2(lagP + b)) / cd); st2(lagC + b, ls); st2(lagP + b, ls);
+                        st2(rhoD + b, (rh - ld2(rhoP + b)) / cd); st2(rhoC + b, rh); st2(rhoP + b, rh);
+                    }
+                    else for (int b = 0; b < K; b++) {
                         const double fw = 4 * r[b] * (1 - r[b]) * cDim[b];
-                        if (since[b] == 0 || kCtl <= 1) { qr[b] = qt[b]; qd[b] = 0; lagC[b] = lagP[b] = lagS[b]; lagD[b] = 0; fwC[b] = fw; fwD[b] = 0; rhoC[b] = rhoP[b] = rho[b]; rhoD[b] = 0; }
+                        if (since(b) == 0 || kCtl <= 1) { qr[b] = qt[b]; qd[b] = 0; lagC[b] = lagP[b] = lagS[b]; lagD[b] = 0; fwC[b] = fw; fwD[b] = 0; rhoC[b] = rhoP[b] = rho[b]; rhoD[b] = 0; }
                         else {
                             qd[b] = (qt[b] - qr[b]) / kCtl; fwD[b] = (fw - fwC[b]) / kCtl;
                             lagD[b] = (lagS[b] - lagP[b]) / ctlDt; lagC[b] = lagP[b] = lagS[b];
@@ -1396,6 +1445,7 @@ struct BlackHole : Processor {
                 // the display report reads every band as it stands: the sound catches up on the frame it falls on
                 if (j + 1 == m || (s.dshow && drC + (j + 1 - segAt) >= drWin)) { sound(segAt, j + 1 - segAt); segAt = j + 1; }
             }
+            std::memcpy(e, eH[m - 1], sizeof e); eN = e;
         }
         if (idCand && idN >= (long)(0.1 * sr) && idCalm()) idOn = true;
         else if (!idCand) idN = 0;
@@ -1407,7 +1457,7 @@ struct BlackHole : Processor {
     void report() {
         for (int b = 0; b < kMaxK; b++) {
             const bool on = b < K;
-            drV[b] = on ? drDb(e[b] * q[b] * q[b]) : -120.f;
+            drV[b] = on ? drDb(eN[b] * q[b] * q[b]) : -120.f;
             drV[kMaxK + b] = on ? (float)clampd(rP[b], 0, 1) : 1.f;
         }
         drV[48] = (float)clampd(flashPk, 0, 1); flashPk = flash;
@@ -1432,6 +1482,7 @@ struct BlackHole : Processor {
         resetBands();
         for (auto& v : ln) std::fill(v.begin(), v.end(), 0.0f);
         for (auto& a : aBand) for (double& v : a) v = 0;
+        for (auto& a : eH) for (double& v : a) v = 0;
         for (auto* v : {&rgL, &rgR, &hwL, &hwR, &obL, &obR, &dlyL, &dlyR}) std::fill(v->begin(), v->end(), 0.0f);
         for (auto& b : glowF) b.reset();
         for (auto& b : hhp) b.reset();
