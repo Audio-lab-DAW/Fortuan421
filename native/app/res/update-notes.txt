@@ -10,6 +10,12 @@ v1.842 Echo has two more modes on its switch: Machines (Echo Tape) and Bouncing 
 v1.842 Reverb has two more modes: Real spaces (Convolution Reverb) and In key (Keystone).
 v1.842 LFO Shaper, Meter, Spectrum, Kick designer and Bounce Delay are a little narrower.
 v1.842 A song you undo back to its saved state counts as saved again: the dot on its tab goes away.
+v1.842 The keys are Ableton Live's now, with Bitwig's where Live has none: Cmd/Ctrl+E splits, Cmd/Ctrl+J joins, Cmd/Ctrl+L loops the selection, Cmd/Ctrl+T and Cmd/Ctrl+Shift+T make tracks, F9 records, Cmd/Ctrl+Alt+M opens the Mixer, 0 switches clips off, Cmd/Ctrl+R renames. Help > Keyboard Shortcuts lists them all.
+v1.842 New: Cmd/Ctrl+Alt+F makes a fade at a clip's edge, or a crossfade where two clips meet (select the clips or a range first). Cmd/Ctrl+Alt+Backspace takes the fades away.
+v1.842 New: Alt+Left and Alt+Right move the playhead to the previous or next hit in the audio, clip edge or marker. With Shift they select up to there.
+v1.842 New: Z zooms to the selection and X goes back, W and H fit the song's width and height, + and - zoom. Cmd/Ctrl+1 and 2 make the grid narrower and wider, 3 is triplets, 4 is snap, 5 the adaptive grid.
+v1.842 New: R reverses audio clips, Cmd/Ctrl+Shift+J crops to the range, Cmd/Ctrl+Shift+M makes an empty MIDI clip, Cmd/Ctrl+Shift+X and V cut and paste time, U folds a group, A shows the automation, Up and Down pick the track.
+v1.842 Keys that moved: the metronome is O (C arms the track), record is F9 (R reverses), export is Cmd/Ctrl+Shift+R, MIDI learn is Cmd/Ctrl+M, the warp tool is Shift+W, B is the pencil. The old Shift+R, Shift+S, Shift+M, Q and D still work.
 v1.841 Take the missing pictures leaves you the keyboard and works out of sight. Stop ends the plug-in it has open.
 v1.841 The note editor's window has its tools in glass islands on top: Tools, Grid, Key, Timing, Show and Window. Boxes at the right hold the clip (name, Loop, length), the selected notes and the note tools.
 v1.841 Type the pitch, start, length and velocity of the selected notes: C#5, 1/8, 100, or +2 and -1/16 to change them all together. Tab goes to the next one, the Up and Down arrows step.

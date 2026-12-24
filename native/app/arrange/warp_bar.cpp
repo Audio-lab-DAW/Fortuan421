@@ -88,7 +88,7 @@ WarpBar::WarpBar(ArrangeScreen* s) : fS(s) {
   fAmount = slide("Amount", kAmountW, fS->wzAmount, "How far Quantize pulls the markers to the grid (100% = onto it). The markers follow while you slide", &WarpBar::setAmount);
   fSens = slide("Sensitivity", kSensW, fS->wzSens, "Higher finds quieter hits too. The hit markers follow while you slide", &WarpBar::setSensitivity);
   add<PicSep>();
-  auto* x = static_cast<PicPill*>(pill(Ic::Close, "", false, [this] { fS->setTool(ArrangeScreen::Tool::Pointer); }, "Leave the warp view (W)"));
+  auto* x = static_cast<PicPill*>(pill(Ic::Close, "", false, [this] { fS->setTool(ArrangeScreen::Tool::Pointer); }, "Leave the warp view (Shift+W)"));
   x->danger = true;
 }
 
@@ -279,13 +279,12 @@ void WarpBar::place() {
 void WarpBar::setPill(WinTab* p) {
   fPill = p;
   p->plain();
-  p->shut->tip = "Leave the warp view (W)";
+  p->shut->tip = "Leave the warp view (Shift+W)";
   p->setHidden(true);
 }
 
 // ---- commands
 
-namespace {
 // the loud starts of a recording, in seconds. 50% = the plain thresholds; more takes quieter and softer starts
 void loudStarts(const song::Peaks& P, double sens, double shift, std::vector<double>& out) {
   if (P.n() < 4 || P.sr <= 0) return;
@@ -299,7 +298,6 @@ void loudStarts(const song::Peaks& P, double sens, double shift, std::vector<dou
     env = std::max(a, env * 0.85);
   }
 }
-}  // namespace
 
 std::vector<double> WarpBar::hits() const {
   song::Song* S = fS->song();

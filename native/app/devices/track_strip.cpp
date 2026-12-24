@@ -351,7 +351,7 @@ bool TrackStrip::pointer(const PointerEvent& e, SkPoint p) {
       static const char* tips[kParts] = {
           "The track whose devices show here. Right-click: show another track's", "Gain: the track's level before its fader (drag, double-click = 0 dB)",
           "Volume (drag, double-click = 0 dB)", "Pan (drag, double-click = centre)", "Width (drag, double-click = 100 %)",
-          "Volume (drag up / down)", "Mute", "Solo", "Record (Shift+R)", "Phase: flip the track's polarity",
+          "Volume (drag up / down)", "Mute", "Solo", "Record (F9)", "Phase: flip the track's polarity",
           "Mono: width 0 %",
           "Bass mono: below this frequency left and right play the same bass, so the low end stays solid on a club system. Click: on / off. Right-click or click the number: the frequency",
           "All of this track's effects off for a moment, to hear the difference (the instrument and note effects stay on)", "Devices A: the first version of this track's devices",

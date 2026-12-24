@@ -132,15 +132,15 @@ void testKeys(Rig& r) {
   int keys = 0, blank = 0;
   for (auto& c : R.all()) if (c.key != Key::Unknown) { ++keys; ++titles[c.title]; if (R.keyText(c.id).empty()) ++blank; }
   check(std::none_of(titles.begin(), titles.end(), [](auto& t) { return t.second > 1; }), "Keys: no command is in the table twice");
-  check(keys >= 45 && !blank, "Keys: every key of the app is in the registry and can be shown (" + std::to_string(keys) + ")");
+  check(keys >= 120 && !blank, "Keys: every key of the app is in the registry and can be shown (" + std::to_string(keys) + ")");
 
   ui::ArrangeScreen* A = r.app->arrangement();
   A->focus();
   frame::Registry& C = R;
   const bool click = C.find("transport.metronome")->checked && C.find("transport.metronome")->checked();
-  r.key(Key::C);
-  check(A->tool == ui::ArrangeScreen::Tool::Pointer && C.find("transport.metronome")->checked() != click, "Keys: C is the metronome, as in the old app");
-  r.key(Key::C);
+  r.key(Key::O);
+  check(A->tool == ui::ArrangeScreen::Tool::Pointer && C.find("transport.metronome")->checked() != click, "Keys: O is the metronome, as in Ableton Live");
+  r.key(Key::O);
   A->select({"c2"}, false);
   r.key(Key::D, kPrimary);
   check(A->song()->tracks[0].clips.size() == 3, "Keys: Cmd/Ctrl+D duplicates the clip through the registry");
@@ -159,8 +159,12 @@ void testKeys(Rig& r) {
   // the second keys everybody knows, and every key the menus show
   A->locate(2);
   A->select({"c1"}, false);
+  r.key(Key::E, kPrimary);
+  check(A->song()->tracks[0].clips.size() == 3, "Keys: Cmd/Ctrl+E splits the clip at the playhead, as in Live and Bitwig");
+  r.key(Key::Z, kPrimary);
+  A->select({"c1"}, false);
   r.key(Key::S, kShift);
-  check(A->song()->tracks[0].clips.size() == 3, "Keys: Shift+S splits the clip");
+  check(A->song()->tracks[0].clips.size() == 3, "Keys: Shift+S, the key Fortuan had, still splits");
   r.key(Key::Z, kPrimary);
   bool menuKeys = true;
   for (const std::vector<Menu>& bar : {AppCore::menus(), r.app->menusNow()})
@@ -177,26 +181,34 @@ void testKeys(Rig& r) {
   r.app->ui().focus(nullptr);
   // the same key does its other job in the note editor only
   A->select({"c1"}, false);
-  r.key(Key::P);
-  check(A->pianoRoll()->isOpen(), "Keys: P opens the note editor on the selected clip, with nothing focused too");
+  r.key(Key::E);
+  check(A->pianoRoll()->isOpen(), "Keys: E opens the note editor on the selected clip, with nothing focused too");
   A->pianoRoll()->focus();
-  r.key(Key::Num2);
-  check(A->pianoRoll()->tool == ui::PianoRoll::Tool::Draw, "Keys: 2 picks the Draw tool in the note editor");
+  r.key(Key::Num3);
+  check(A->pianoRoll()->tool == ui::PianoRoll::Tool::Draw, "Keys: 3 picks the Draw tool in the note editor (Bitwig's pen)");
+  r.key(Key::B);
+  check(A->pianoRoll()->tool == ui::PianoRoll::Tool::Select, "Keys: B switches Draw mode off again (Live)");
   r.key(Key::Num1);
   const size_t clips = A->song()->tracks[0].clips.size();
   A->pianoRoll()->selectAll();
   r.app->command(Command::Duplicate);
   r.frame();
   check(A->song()->tracks[0].clips.size() == clips, "Keys: the menu's Duplicate works on the notes while the note editor has the keyboard");
+  r.key(Key::E);
+  check(!A->pianoRoll()->isOpen(), "Keys: E in the note editor closes it");
   A->focus();
   r.key(Key::P);
-  check(!A->pianoRoll()->isOpen(), "Keys: P closes it");
-  r.key(Key::Num2);
-  check(!A->pianoRoll()->isOpen(), "Keys: a note key does nothing in the arrangement");
+  check(A->pianoRoll()->isOpen(), "Keys: P, the key Fortuan had, still opens it");
+  A->focus();
+  r.key(Key::E);
+  check(!A->pianoRoll()->isOpen(), "Keys: E closes it from the arrangement too");
+  r.key(Key::Num6);
+  check(!A->pianoRoll()->isOpen() && A->tool == ui::ArrangeScreen::Tool::Pointer, "Keys: a note key does nothing in the arrangement");
   const bool mix = A->mixer()->hidden();
-  r.key(Key::X);
-  check(A->mixer()->hidden() != mix, "Keys: X shows the Mixer");
-  r.key(Key::X);
+  r.key(Key::M, kPrimary | kAlt);
+  check(A->mixer()->hidden() != mix, "Keys: Cmd/Ctrl+Alt+M shows the Mixer, as in Live");
+  r.key(Key::M, kShift);
+  check(A->mixer()->hidden() == mix, "Keys: Shift+M, the key Fortuan had, hides it again");
   // an own key replaces the old one, in the area too
   R.setKey("tool.scissors", Key::K, 0, "arrange");
   r.key(Key::K);
@@ -208,7 +220,7 @@ void testKeys(Rig& r) {
   r.key(Key::J);
   check(still && A->tool == ui::ArrangeScreen::Tool::Scissors, "Keys: a changed key works and the old one is free");
   r.key(Key::J);
-  R.setKey("tool.scissors", Key::Unknown, 0);
+  R.setKey("tool.scissors", Key::Num5, 0, "arrange");
 }
 
 void testPalette(Rig& r) {
@@ -280,23 +292,50 @@ void testPalette(Rig& r) {
   check(R.findThings("x").empty(), "Palette: one letter searches commands only");
 }
 
-// every key of the old web app (commit 8264f85b, its list SCA) runs what it ran there
-void testOldKeys(Rig& r) {
+// the keys of Ableton Live and Bitwig Studio (Ilja, 24 Dec 2026): the table, and the functions that came with it
+const char* kDawSong = R"({"bpm":120,"tracks":[
+ {"id":"t1","name":"Deep bass","color":"#7209b7","kind":"inst","vol":0.8,"inst":{"preset":"bass"},"fx":[],
+  "clips":[{"id":"c1","name":"Rolling line","start":0,"len":8,"notes":[{"p":40,"s":0,"l":1,"v":0.8},{"p":43,"s":1.1,"l":1,"v":0.8},{"p":40,"s":2,"l":1,"v":0.8},{"p":47,"s":2.5,"l":1,"v":0.8}]},
+           {"id":"c2","name":"Fill","start":32,"len":4,"notes":[{"p":45,"s":0,"l":1,"v":0.8}]}]},
+ {"id":"t3","name":"Lead","color":"#4cc9f0","kind":"inst","vol":0.8,"inst":{"preset":"bass"},"fx":[],"clips":[]},
+ {"id":"t2","name":"Drums","color":"#f72585","kind":"audio","vol":0.8,"fx":[],
+  "clips":[{"id":"a1","name":"Loop A","start":8,"len":8,"off":0,"dur":5,"buf":"b1"},{"id":"a2","name":"Loop B","start":16,"len":8,"off":0,"dur":5,"buf":"b1"}]}],
+ "sections":[{"name":"Intro","start":0,"len":16},{"name":"Big drop","start":64,"len":32}]})";
+
+void testDawKeys(Rig& r) {
   frame::Registry& R = r.app->frame().cmds;
   struct K { const char* id; const char* keys; };
-  const K old[] = {
-      {"transport.play", "Space"}, {"transport.stop", "Shift+Space"}, {"transport.home", "Home"}, {"transport.record", "Shift+R"},
-      {"transport.loop", "Shift+L"}, {"transport.metronome", "C"}, {"project.save", "Ctrl+S"}, {"file.saveAs", "Ctrl+Shift+S"},
-      {"file.open", "Ctrl+O"}, {"project.new", "Ctrl+Alt+N"}, {"file.export", "Ctrl+E"}, {"edit.undo", "Ctrl+Z"},
-      {"edit.redo", "Ctrl+Shift+Z"}, {"edit.redoAlt", "Ctrl+Y"}, {"ref.flip", "Shift+X"}, {"clip.duplicate", "Ctrl+D"},
-      {"clip.split", "Shift+S"}, {"edit.copy", "Ctrl+C"}, {"edit.cut", "Ctrl+X"}, {"edit.paste", "Ctrl+V"},
-      {"view.mixer", "Shift+M"}, {"view.devices", "Shift+D"}, {"view.lightMode", "Ctrl+Shift+L"}, {"app.settings", "Ctrl+,"},
-      {"help.shortcuts", "Ctrl+/"}, {"help.keySheet", "Shift+/"}, {"ctl.learn", "Ctrl+L"}, {"app.palette", "Ctrl+K"},
-      {"project.timeMachine", "Ctrl+Shift+H"}, {"track.newAudio", "Ctrl+Shift+A"}, {"track.newInstrument", "Ctrl+Shift+I"},
-      {"view.overview", "Shift+O"}, {"project.exportMidi", "Ctrl+Shift+E"}, {"track.group", "Ctrl+G"}, {"track.ungroup", "Ctrl+Shift+G"},
-      {"help.tutorial", "F1"}, {"loop.sel", "Ctrl+U"}, {"tools.menu", "T"}, {"wz.tool", "W"}, {"transport.capture", "Ctrl+Shift+C"},
-      {"note.tool2", "P"}, {"note.tool3", "B"}, {"note.tool5", "D"}, {"note.tool7", "T"}, {"note.tool6", "C"}, {"note.tool1", "E"},
-      {"note.tool8", "H"}, {"note.quantize", "Q"}, {"note.quantizeWindow", "Shift+Q"}, {"note.duplicate", "Ctrl+B"}};
+  const K table[] = {
+      // Ableton Live
+      {"transport.play", "Space"}, {"transport.continue", "Shift+Space"}, {"transport.home", "Home"}, {"transport.record", "F9"},
+      {"ses.back", "F10"}, {"transport.metronome", "O"}, {"loop.selection", "Ctrl+L"}, {"loop.select", "Ctrl+Shift+L"},
+      {"transport.capture", "Ctrl+Shift+C"}, {"ctl.learn", "Ctrl+M"}, {"keyboard.play", "M"}, {"project.save", "Ctrl+S"},
+      {"file.saveAs", "Ctrl+Shift+S"}, {"file.open", "Ctrl+O"}, {"file.start", "Ctrl+N"}, {"app.quit", "Ctrl+Q"}, {"app.settings", "Ctrl+,"},
+      {"file.export", "Ctrl+Shift+R"}, {"project.exportMidi", "Ctrl+Shift+E"}, {"edit.undo", "Ctrl+Z"}, {"edit.redo", "Ctrl+Shift+Z"},
+      {"edit.redoAlt", "Ctrl+Y"}, {"edit.copy", "Ctrl+C"}, {"edit.cut", "Ctrl+X"}, {"edit.paste", "Ctrl+V"}, {"edit.selectAll", "Ctrl+A"},
+      {"clip.duplicate", "Ctrl+D"}, {"edit.rename", "Ctrl+R"}, {"clip.split", "Ctrl+E"}, {"clip.glue", "Ctrl+J"}, {"clip.crop", "Ctrl+Shift+J"},
+      {"edit.bounce", "Ctrl+B"}, {"edit.pasteAudio", "Ctrl+Alt+V"}, {"clip.fade", "Ctrl+Alt+F"}, {"clip.fadesOff", "Ctrl+Alt+Backspace"},
+      {"clip.reverse", "R"}, {"edit.deactivate", "0"}, {"clip.quantize16", "Ctrl+U"}, {"note.quantize", "Ctrl+U"}, {"note.quantizeWindow", "Ctrl+Shift+U"},
+      {"clip.newMidi", "Ctrl+Shift+M"}, {"time.insert", "Ctrl+I"}, {"time.duplicate", "Ctrl+Shift+D"}, {"time.cut", "Ctrl+Shift+X"},
+      {"time.paste", "Ctrl+Shift+V"}, {"track.newAudio", "Ctrl+T"}, {"track.newInstrument", "Ctrl+Shift+T"}, {"track.newReturn", "Ctrl+Alt+T"},
+      {"track.group", "Ctrl+G"}, {"track.ungroup", "Ctrl+Shift+G"}, {"track.freeze", "Ctrl+Alt+Shift+F"}, {"track.solo", "S"}, {"rec.arm", "C"},
+      {"auto.mode", "A"}, {"track.fold", "U"}, {"track.foldAll", "Alt+U"}, {"tool.fade", "F"}, {"tool.pencil", "B"}, {"note.drawMode", "B"},
+      {"grid.narrow", "Ctrl+1"}, {"grid.widen", "Ctrl+2"}, {"grid.triplet", "Ctrl+3"}, {"snap.toggle", "Ctrl+4"}, {"grid.adaptive", "Ctrl+5"},
+      {"view.zoomSel", "Z"}, {"view.zoomBack", "X"}, {"view.fitWidth", "W"}, {"view.fitHeight", "H"}, {"view.clips", "Tab"},
+      {"view.devices", "Shift+Tab"}, {"view.mixer", "Ctrl+Alt+M"}, {"view.browser", "Ctrl+Alt+B"}, {"view.overview", "Ctrl+Alt+O"},
+      {"browser.search", "Ctrl+F"}, {"app.palette", "Ctrl+K"}, {"nav.hitPrev", "Alt+←"}, {"nav.hitNext", "Alt+→"},
+      {"nav.hitPrevSel", "Alt+Shift+←"}, {"nav.hitNextSel", "Alt+Shift+→"}, {"track.selPrev", "↑"}, {"track.selNext", "↓"},
+      {"note.mute", "0"}, {"note.fold", "F"}, {"note.invert", "Ctrl+Shift+A"}, {"note.selPrev", "Alt+←"}, {"note.selNext", "Alt+→"},
+      {"note.velUp", "Ctrl+↑"}, {"note.velDown", "Ctrl+↓"},
+#if !defined(__APPLE__)
+      {"view.follow", "Ctrl+Shift+F"}, {"view.fullScreen", "F11"},
+#endif
+      // Bitwig Studio, where Live has no key for it
+      {"view.noteEditor", "E"}, {"project.close", "Ctrl+W"}, {"tool.pointer", "1"}, {"tool.range", "2"}, {"tool.eraser", "4"}, {"tool.scissors", "5"},
+      {"note.tool1", "1"}, {"note.tool2", "3"}, {"note.tool5", "4"}, {"note.tool6", "5"},
+      // Fortuan's own, kept
+      {"transport.loop", "L"}, {"ref.flip", "Shift+X"}, {"project.new", "Ctrl+Alt+N"}, {"project.timeMachine", "Ctrl+Shift+H"},
+      {"help.shortcuts", "Ctrl+/"}, {"help.keySheet", "Shift+/"}, {"help.tutorial", "F1"}, {"tools.menu", "T"}, {"wz.tool", "Shift+W"}};
   auto norm = [](std::string s) {  // "Shift+Ctrl+E" and "Ctrl+Shift+E" are the same key
     std::vector<std::string> p;
     for (size_t i; (i = s.find('+')) != std::string::npos && i + 1 < s.size(); s = s.substr(i + 1)) p.push_back(s.substr(0, i));
@@ -305,64 +344,318 @@ void testOldKeys(Rig& r) {
     return s;
   };
   int bad = 0;
-  for (const K& k : old)
-    if (norm(R.keyText(k.id)) != norm(k.keys)) { ++bad; std::printf("     %s: %s, the old app had %s\n", k.id, R.keyText(k.id).c_str(), k.keys); }
-  check(!bad, "Old keys: all " + std::to_string(std::size(old)) + " run what they ran in the old app");
+  for (const K& k : table) {
+    const frame::CommandDef* c = R.find(k.id);
+    // the text as Windows shows it, on every computer: the Mac's Cmd is this table's Ctrl
+    std::string have;
+    if (c && c->key != Key::Unknown) {
+      const std::string key = frame::Registry::shortcutText(c->key, 0);
+      have = std::string(c->mods & kPrimary ? "Ctrl+" : "") + (c->mods & kAlt ? "Alt+" : "") + (c->mods & kShift ? "Shift+" : "") + key;
+    }
+    if (norm(have) != norm(k.keys)) { ++bad; std::printf("     %s: %s, the table says %s\n", k.id, have.c_str(), k.keys); }
+  }
+  check(!bad, "DAW keys: all " + std::to_string(std::size(table)) + " have the key of Ableton Live or Bitwig");
+  // the keys Fortuan had before are second keys where Live and Bitwig leave them free
+  int lost = 0;
+  for (const K& k : {K{"transport.record", "R"}, K{"transport.loop", "L"}, K{"clip.split", "S"}, K{"track.newAudio", "A"}, K{"track.newInstrument", "I"},
+                     K{"view.mixer", "M"}, K{"view.overview", "O"}, K{"view.devices", "D"}, K{"view.noteEditor", "P"}, K{"note.quantize", "Q"}})
+    if (R.keysText(k.id).find(std::string(" / ")) == std::string::npos || R.keysText(k.id).find(k.keys) == std::string::npos) { ++lost; std::printf("     %s lost its second key: %s\n", k.id, R.keysText(k.id).c_str()); }
+  check(!lost, "DAW keys: Fortuan's earlier keys stay as second keys");
 
   ui::ArrangeScreen* A = r.app->arrangement();
   auto startOf = [&](const char* id) { int t, c; return A->song()->findClip(id, t, c) ? A->song()->tracks[t].clips[c].start : -1; };
   A->focus();
   A->select({"c2"}, false);
-  r.key(Key::Right, kAlt);
-  check(std::fabs(startOf("c2") - 32 - 1 / 16.0) < 1e-9, "Old keys: Alt+Right moves the clip by 1/64 note");
-  r.key(Key::Z, kPrimary);
-  double st = 1 / 16.0;
-  while (st * A->view().ppb < 12) st *= 2;
+  auto step = [&] { double q = 1 / 16.0; while (q * A->view().ppb < 12) q *= 2; return q; };
+  double st = step();
   r.key(Key::Right);
-  check(std::fabs(startOf("c2") - 32 - st) < 1e-9, "Old keys: Right moves it by the step that follows the zoom");
+  check(std::fabs(startOf("c2") - 32 - st) < 1e-9, "DAW keys: Right moves the clip by the step that follows the zoom");
   r.key(Key::Z, kPrimary);
+  st = step();  // the view settles after the first edit
   r.key(Key::Right, kShift);
-  check(std::fabs(startOf("c2") - 32 - 4 * st) < 1e-9, "Old keys: Shift+Right moves it 4 steps");
+  check(std::fabs(startOf("c2") - 32 - 4 * st) < 1e-9, "DAW keys: Shift+Right moves it 4 steps (" + std::to_string(startOf("c2")) + ", step " + std::to_string(st) + ")");
   r.key(Key::Z, kPrimary);
+  r.key(Key::Num4, kPrimary);
+  r.settle();
+  check(A->snap == "Off", "DAW keys: Cmd/Ctrl+4 switches snap off");
+  r.key(Key::Right);
+  check(std::fabs(startOf("c2") - 32 - 1 / 16.0) < 1e-9, "DAW keys: with snap off Right moves the clip by 1/64 note");
+  r.key(Key::Z, kPrimary);
+  r.key(Key::Num4, kPrimary);
+  r.settle();
+  check(A->snap != "Off", "DAW keys: Cmd/Ctrl+4 again switches snap on");
   // Delete with no clip selected: the track
   A->select({}, false);
   A->selectTrack(0);
   r.key(Key::Backspace);
   r.settle();
-  check(A->song()->tracks.size() == 2 && r.inLayers("Archive"), "Old keys: Delete on a track that holds something asks first");
+  check(A->song()->tracks.size() == 2 && r.inLayers("Archive"), "DAW keys: Delete on a track that holds something asks first");
   r.key(Key::Escape);
   r.settle();
   A->selectTrack(1);
   r.key(Key::Backspace);
-  check(A->song()->tracks.size() == 1, "Old keys: Delete on an empty track removes it");
+  check(A->song()->tracks.size() == 1, "DAW keys: Delete on an empty track removes it");
   r.key(Key::Z, kPrimary);
-  check(A->song()->tracks.size() == 2, "Old keys: and undo brings it back");
-  // the note editor
+  check(A->song()->tracks.size() == 2, "DAW keys: and undo brings it back");
+
+  // ---- a song with audio clips, for the functions that came with the keys
+  r.open(kDawSong);
+  song::Song* S = A->song();
+  auto clip = [&](const char* id) -> const song::Clip* { int t, c; return A->song()->findClip(id, t, c) ? &A->song()->tracks[t].clips[c] : nullptr; };
+  {  // two hits in the recording: at 1 s and at 2.5 s (beats 10 and 13 of clip a1, 18 and 21 of a2)
+    song::Peaks pk;
+    pk.sr = 48000;
+    pk.frames = 5 * 48000;
+    pk.mm.assign(1000, 0);
+    for (int at : {100, 250}) for (int k = 0; k < 8; ++k) { pk.mm[2 * (at + k)] = -30000; pk.mm[2 * (at + k) + 1] = 30000; }
+    S->peaks["b1"] = pk;
+  }
+  A->focus();
+  A->select({}, false);
+  // tracks: Up and Down select, Alt+Up and Alt+Down move the clips
+  A->selectTrack(0);
+  r.key(Key::Down);
+  const bool down = A->selTrack == 1;
+  r.key(Key::Down);
+  r.key(Key::Up);
+  check(down && A->selTrack == 1, "DAW keys: Down and Up select the track below and above");
+  A->select({"c2"}, false);
+  r.key(Key::Down, kAlt);
+  int tr = -1, ci = -1;
+  A->song()->findClip("c2", tr, ci);
+  const bool moved = tr == 1;
+  r.key(Key::Up, kAlt);
+  A->song()->findClip("c2", tr, ci);
+  check(moved && tr == 0, "DAW keys: Alt+Down and Alt+Up move the selected clip to the track below and above");
+  // Alt + Left / Right: the playhead goes from hit to hit of the audio clip (Live: the transients)
+  A->select({}, false);
+  A->selectTrack(2);
+  A->locate(8);
+  std::vector<double> got;
+  for (int i = 0; i < 5; ++i) { r.key(Key::Right, kAlt); got.push_back(A->cursor()); }
+  auto is = [](double a, double b) { return std::fabs(a - b) < 0.03; };
+  check(is(got[0], 10) && is(got[1], 13) && is(got[2], 16) && is(got[3], 18) && is(got[4], 21),
+        "DAW keys: Alt+Right goes to the next hit, then the clip's end, then the next clip's hits (" + std::to_string(got[0]) + " " + std::to_string(got[1]) + " " +
+            std::to_string(got[2]) + " " + std::to_string(got[3]) + " " + std::to_string(got[4]) + ")");
+  r.key(Key::Left, kAlt);
+  r.key(Key::Left, kAlt);
+  r.key(Key::Left, kAlt);
+  check(is(A->cursor(), 13), "DAW keys: Alt+Left goes back hit by hit");
+  r.key(Key::Left, kAlt | kShift);
+  double ra = 0, rb = 0;
+  bool sel1 = A->timeRange(ra, rb) && is(ra, 10) && is(rb, 13);
+  r.key(Key::Left, kAlt | kShift);
+  bool sel2 = A->timeRange(ra, rb) && is(ra, 8) && is(rb, 13);
+  r.key(Key::Right, kAlt | kShift);
+  check(sel1 && sel2 && A->timeRange(ra, rb) && is(ra, 10) && is(rb, 13) && A->rangeSel().tracks == std::vector<int>{2},
+        "DAW keys: Alt+Shift+Left and Right select from hit to hit on that track");
+  // Cmd+L loops the selection; with nothing selected it switches the loop
+  r.key(Key::L, kPrimary);
+  check(A->song()->loopOn && is(A->song()->loopA, 10) && is(A->song()->loopB, 13), "DAW keys: Cmd/Ctrl+L loops the selected time");
+  r.key(Key::Escape);
+  r.key(Key::L, kPrimary);
+  check(!A->song()->loopOn, "DAW keys: Cmd/Ctrl+L with nothing selected switches the loop off");
+  r.key(Key::L, kPrimary | kShift);
+  check(A->timeRange(ra, rb) && is(ra, 10) && is(rb, 13), "DAW keys: Cmd/Ctrl+Shift+L selects what is in the loop");
+  // Z zooms to the selection, X goes back
+  const double ppb0 = A->view().ppb, x00 = A->view().x0;
+  r.key(Key::Z);
+  r.settle();
+  const double w = A->timelineWidth() / A->view().ppb;
+  check(A->view().ppb > ppb0 && A->view().x0 <= 10 && A->view().x0 + w >= 13 && w < 4, "DAW keys: Z zooms to the selection");
+  r.key(Key::X);
+  r.settle();
+  check(std::fabs(A->view().ppb - ppb0) < 1e-6 && std::fabs(A->view().x0 - x00) < 1e-6, "DAW keys: X zooms back");
+  r.key(Key::Escape);
+  // Cmd+Alt+F: a fade in, a fade out, a crossfade; Cmd+Alt+Backspace takes the fades away
+  A->setRange({8, 9, "t2|", "t2|"});
+  r.key(Key::F, kPrimary | kAlt);
+  check(clip("a1") && is(clip("a1")->fi, 1) && clip("a1")->fo == 0, "DAW keys: Cmd/Ctrl+Alt+F over a clip's start makes a fade in up to the range's end");
+  A->setRange({22.5, 24, "t2|", "t2|"});
+  r.key(Key::F, kPrimary | kAlt);
+  check(clip("a2") && is(clip("a2")->fo, 1.5) && clip("a2")->fi == 0, "DAW keys: over a clip's end it makes a fade out from the range's start");
+  A->setRange({15.5, 16.5, "t2|", "t2|"});
+  r.key(Key::F, kPrimary | kAlt);
+  r.settle();
+  check(clip("a1") && clip("a2") && clip("a1")->fo > 0.01 && clip("a2")->fi > 0.01 && clip("a1")->start + clip("a1")->len > clip("a2")->start + 0.01,
+        "DAW keys: over the join of two clips it makes a crossfade");
+  r.key(Key::Z, kPrimary);
+  check(clip("a1") && clip("a1")->fo == 0 && is(clip("a1")->fi, 1), "DAW keys: one undo takes the crossfade back");
+  A->setRange({});
+  A->select({"a1", "a2"}, false);
+  r.key(Key::Backspace, kPrimary | kAlt);
+  check(clip("a1")->fi == 0 && clip("a2")->fo == 0, "DAW keys: Cmd/Ctrl+Alt+Backspace deletes the fades of the selected clips");
+  A->select({"a1"}, false);
+  r.key(Key::F, kPrimary | kAlt);
+  check(clip("a1")->fi > 0 && clip("a1")->fo > 0, "DAW keys: a selected clip gets a short fade at both ends");
+  r.key(Key::Z, kPrimary);
+  // 0 deactivates, Cmd+E with a range splits at its edges, Cmd+Shift+J crops
+  A->select({"a1"}, false);
+  r.key(Key::Num0);
+  const bool off = clip("a1")->mute;
+  r.key(Key::Num0);
+  check(off && !clip("a1")->mute, "DAW keys: 0 deactivates the selected clip and switches it on again");
+  A->select({}, false);
+  const size_t n2 = A->song()->tracks[2].clips.size();
+  A->setRange({10, 13, "t2|", "t2|"});
+  r.key(Key::E, kPrimary);
+  check(A->song()->tracks[2].clips.size() == n2 + 2, "DAW keys: Cmd/Ctrl+E with a time range splits at both of its edges");
+  r.key(Key::Z, kPrimary);
+  A->setRange({10, 13, "t2|", "t2|"});
+  r.key(Key::J, kPrimary | kShift);
+  check(clip("a1") && is(clip("a1")->start, 10) && is(clip("a1")->len, 3), "DAW keys: Cmd/Ctrl+Shift+J crops the clip to the range");
+  r.key(Key::Z, kPrimary);
+  A->setRange({});
+  // the grid: Cmd+1 narrower, Cmd+2 wider, Cmd+3 triplets, Cmd+5 adaptive
+  r.app->frame().prefs.set("arrange.snap", frame::Json(std::string("1/4")));
+  r.settle();
+  r.key(Key::Num1, kPrimary);
+  r.settle();
+  const bool narrow = A->snap == "1/8";
+  r.key(Key::Num3, kPrimary);
+  r.settle();
+  const bool trip = A->snap == "1/8T";
+  r.key(Key::Num3, kPrimary);
+  r.key(Key::Num2, kPrimary);
+  r.key(Key::Num2, kPrimary);
+  r.settle();
+  const bool wide = A->snap == "1/2";
+  r.key(Key::Num5, kPrimary);
+  r.settle();
+  const bool adaptive = A->snap == "auto";
+  r.key(Key::Num5, kPrimary);
+  r.settle();
+  check(narrow && trip && wide && adaptive && A->snap == "1/2", "DAW keys: Cmd/Ctrl+1, 2, 3 and 5 make the grid narrower, wider, triplets and adaptive");
+  r.app->frame().prefs.set("arrange.snap", frame::Json(std::string("auto")));
+  r.settle();
+  // tools: B the pencil, F the fade tool, 1 the pointer, 2 the time range, 5 the scissors
+  using T = ui::ArrangeScreen::Tool;
+  bool tools = true;
+  for (auto [k, t] : std::initializer_list<std::pair<Key, T>>{{Key::B, T::Pencil}, {Key::F, T::Fade}, {Key::Num2, T::Marquee}, {Key::Num4, T::Eraser}, {Key::Num5, T::Scissors}, {Key::Num1, T::Pointer}}) {
+    r.key(k);
+    tools &= A->tool == t;
+  }
+  check(tools, "DAW keys: B, F, 2, 4, 5 and 1 pick the pencil, the fade tool, the time range, the eraser, the scissors and the pointer");
+  // tracks: Cmd+Alt+T a return, Cmd+Shift+M an empty MIDI clip, U the lanes, A all lanes
+  const size_t tracks = A->song()->tracks.size();
+  r.key(Key::T, kPrimary | kAlt);
+  r.settle();
+  check(A->song()->tracks.size() == tracks + 1, "DAW keys: Cmd/Ctrl+Alt+T adds a return track");
+  r.key(Key::Z, kPrimary);
+  r.settle();
+  A->focus();
+  A->select({}, false);
+  A->selectTrack(1);
+  A->locate(4);
+  r.key(Key::M, kPrimary | kShift);
+  check(A->song()->tracks[1].clips.size() == 1 && is(A->song()->tracks[1].clips[0].start, 4) && is(A->song()->tracks[1].clips[0].len, 4),
+        "DAW keys: Cmd/Ctrl+Shift+M puts an empty one-bar MIDI clip at the playhead");
+  r.key(Key::Z, kPrimary);
+  A->select({}, false);
+  A->selectTrack(0);
+  r.key(Key::U);
+  const bool lanes = !A->song()->tracks[0].lanes.empty();
+  r.key(Key::U);
+  check(lanes && A->song()->tracks[0].lanes.empty(), "DAW keys: U unfolds and folds the selected track's automation lanes");
+  r.key(Key::A);
+  const bool all = A->allLanesOn();
+  r.key(Key::A);
+  check(all && !A->allLanesOn(), "DAW keys: A switches automation mode (every track's lanes) on and off");
+  // time: Cmd+Shift+X cuts the range out of every track, Cmd+Shift+V pastes it at the playhead
+  A->setRange({8, 16, "t2|", "t2|"});
+  r.key(Key::X, kPrimary | kShift);
+  r.settle();
+  const bool cut = !clip("a1") && clip("a2") && is(clip("a2")->start, 8) && clip("c2") && is(clip("c2")->start, 24);
+  A->locate(0);
+  r.key(Key::V, kPrimary | kShift);
+  r.settle();
+  bool pasted = false;
+  for (const song::Clip& c : A->song()->tracks[2].clips) pasted |= is(c.start, 0) && is(c.len, 8);
+  check(cut && pasted && clip("a2") && is(clip("a2")->start, 16) && is(clip("c2")->start, 32), "DAW keys: Cmd/Ctrl+Shift+X cuts time, Cmd/Ctrl+Shift+V pastes it at the playhead");
+  r.key(Key::Z, kPrimary);
+  r.key(Key::Z, kPrimary);
+  check(clip("a1") && is(clip("a1")->start, 8) && is(clip("c2")->start, 32), "DAW keys: two undos bring the song back");
+  // Shift+Space plays on from where it stopped
+  A->locate(4);
+  r.key(Key::Space, kShift);
+  const bool playing = A->playing();
+  r.key(Key::Space, kShift);
+  check(playing && !A->playing(), "DAW keys: Shift+Space plays on and stops");
+  // M: the computer keyboard plays notes, and M switches it off again
+  const bool kp0 = r.app->keyPiano()->active();
+  r.key(Key::M);
+  const bool kp1 = r.app->keyPiano()->active();
+  r.key(Key::M);
+  check(!kp0 && kp1 && !r.app->keyPiano()->active(), "DAW keys: M switches the computer keyboard's notes on and off again");
+
+  // ---- the note editor
   A->selectTrack(0);
   A->openPianoRoll("c1");
   r.settle();
   ui::PianoRoll* P = A->pianoRoll();
   P->focus();
-  const std::pair<Key, ui::PianoRoll::Tool> tools[] = {{Key::P, ui::PianoRoll::Tool::Draw}, {Key::B, ui::PianoRoll::Tool::Paint},
-      {Key::D, ui::PianoRoll::Tool::Erase}, {Key::T, ui::PianoRoll::Tool::Mute}, {Key::C, ui::PianoRoll::Tool::Slice},
-      {Key::H, ui::PianoRoll::Tool::Hand}, {Key::E, ui::PianoRoll::Tool::Select}};
-  bool all = true;
-  for (auto& [k, t] : tools) { r.key(k); all &= P->tool == t; }
-  check(all, "Old keys: the note editor's tool letters");
+  using NT = ui::PianoRoll::Tool;
+  bool allTools = true;
+  for (auto [k, t] : std::initializer_list<std::pair<Key, NT>>{{Key::Num3, NT::Draw}, {Key::Num2, NT::Paint}, {Key::Num4, NT::Erase}, {Key::Num5, NT::Slice},
+           {Key::Num6, NT::Velocity}, {Key::Num7, NT::Mute}, {Key::Num8, NT::Hand}, {Key::Num9, NT::Zoom}, {Key::P, NT::Draw}, {Key::D, NT::Erase},
+           {Key::T, NT::Mute}, {Key::C, NT::Slice}, {Key::Num1, NT::Select}}) {
+    r.key(k);
+    allTools &= P->tool == t;
+  }
+  check(allTools, "DAW keys: the note editor's tools on 1 to 9, and on the letters Fortuan had");
   P->selectAll();
   const double l0 = P->notes[0].l, s1 = P->notes[1].s;
   r.key(Key::Right, kShift);
-  check(P->notes[0].l > l0, "Old keys: Shift+Right makes the notes longer");
+  check(P->notes[0].l > l0, "DAW keys: Shift+Right makes the notes longer");
   r.key(Key::Left, kShift);
   P->selectAll(false);
   P->sel[1] = 1;
   r.key(Key::Left, kPrimary);
-  check(P->notes[1].s < s1 && std::fabs(P->notes[1].s / P->snap - std::round(P->notes[1].s / P->snap)) < 1e-6, "Old keys: Cmd/Ctrl+Left puts the note on the grid line before it");
-  const size_t n = P->notes.size();
-  r.key(Key::B, kPrimary);
-  check(P->notes.size() == n + 1, "Old keys: Cmd/Ctrl+B repeats the notes");
+  check(P->notes[1].s < s1 && std::fabs(P->notes[1].s / P->snap - std::round(P->notes[1].s / P->snap)) < 1e-6, "DAW keys: Cmd/Ctrl+Left puts the note on the grid line before it");
+  r.key(Key::Z, kPrimary);
+  r.settle();
+  P->focus();
+  P->selectAll(false);
+  P->selectIdx({1}, false);
+  r.key(Key::U, kPrimary);
+  check(std::fabs(P->notes[1].s - 1.0) < 1e-6, "DAW keys: Cmd/Ctrl+U quantizes the selected notes");
+  r.key(Key::Z, kPrimary);
+  r.settle();
+  P->focus();
+  auto only = [&](int i) { return P->selCount() == 1 && i < (int)P->sel.size() && P->sel[i]; };
+  auto at = [&](double s, int p) { for (int i = 0; i < (int)P->notes.size(); ++i) if (std::fabs(P->notes[i].s - s) < 0.01 && P->notes[i].p == p) return i; return -1; };
+  P->selectIdx({at(0, 40)}, false);
+  r.key(Key::Right, kAlt);
+  const bool sameKey = only(at(2, 40));
+  r.key(Key::Right, kAlt);
+  const bool nextAny = only(at(2.5, 47));
+  r.key(Key::Left, kAlt);
+  r.key(Key::Down, kAlt);
+  check(sameKey && nextAny, "DAW keys: Alt+Right selects the next note in the same key, then the next note");
+  check(P->selCount() == 1 && P->notes[P->selected()[0]].p < 47, "DAW keys: Alt+Down selects the nearest lower note");
+  r.key(Key::A, kPrimary | kShift);
+  check(P->selCount() == (int)P->notes.size() - 1, "DAW keys: Cmd/Ctrl+Shift+A inverts the selection");
+  P->selectIdx({0}, false);
+  const double v0 = P->notes[0].v;
+  r.key(Key::Up, kPrimary);
+  const bool louder = P->notes[0].v > v0 + 0.001;
+  r.key(Key::Down, kPrimary);
+  r.key(Key::Down, kPrimary);
+  check(louder && P->notes[0].v < v0 - 0.001, "DAW keys: Cmd/Ctrl+Up and Down make the selected notes louder and softer");
+  r.key(Key::Num0);
+  r.settle();
+  bool muted = false;
+  for (const song::Clip& c : A->song()->tracks[0].clips) if (c.id == "c1") muted = !c.notes.empty();
+  check(muted, "DAW keys: 0 in the note editor works on the selected notes, not on the clip");
+  check(clip("c1") && !clip("c1")->mute, "DAW keys: and the clip itself stays on");
+  const double g0 = P->snap;
+  r.key(Key::Num1, kPrimary);
+  const bool finer = std::fabs(P->snap - g0 / 2) < 1e-9;
+  r.key(Key::Num2, kPrimary);
+  check(finer && std::fabs(P->snap - g0) < 1e-9, "DAW keys: Cmd/Ctrl+1 and 2 change the note editor's grid while it has the keyboard");
   P->close();
   r.settle();
+  r.open();  // the song of the other tests again
 }
 
 // the pointer's shape (the old app's)
@@ -942,18 +1235,18 @@ void testKeyWindow(Rig& r) {
   auto* find = static_cast<ui::TextField*>(r.inLayers("Find a shortcut or a key"));
   check(find != nullptr, "Shortcuts: the window has a search field");
   if (!find) return;
-  find->setValue(R.find("loop.sel")->title);
+  find->setValue(R.find("loop.selection")->title);
   if (find->onChange) find->onChange(find->value());
   r.settle();
-  View* b = r.inLayers(R.keysText("loop.sel"));
+  View* b = r.inLayers(R.keysText("loop.selection"));
   check(b != nullptr, "Shortcuts: a command's key is a button");
   if (!b) return;
   click(b);
   r.shot("shortcuts-press");
   check(r.app->ui().keyCapture && r.inLayers("Press the new keys… Esc to cancel"), "Shortcuts: it asks for the new keys");
-  r.app->command(Command::Export);  // on the Mac the menu bar takes Cmd+E first
+  r.app->command(Command::Export);  // on the Mac the menu bar takes Cmd+Shift+R first
   r.settle();
-  check(R.keyText("loop.sel") == "Ctrl+E" && R.find("file.export")->key == Key::Unknown, "Shortcuts: a key of the menu bar can be given too, its command loses it");
+  check(R.keyText("loop.selection") == R.shortcutText(Key::R, kPrimary | kShift) && R.find("file.export")->key == Key::Unknown, "Shortcuts: a key of the menu bar can be given too, its command loses it");
   bool gone = false;
   for (auto& it : AppCore::menuItems(r.app->menusNow())) if (it.cmd == Command::Export) gone = it.key == Key::Unknown;
   check(gone, "Shortcuts: the menu bar follows");
@@ -1014,7 +1307,7 @@ void testKeyWindow(Rig& r) {
   View* back = r.inLayers("↺");
   check(back != nullptr, "Shortcuts: a changed key can go back");
   if (back) click(back);
-  check(R.keyText("loop.sel") == "Ctrl+U" && R.keyText("file.export") == "Ctrl+E", "Shortcuts: both have their default again");
+  check(R.keyText("loop.selection") == R.shortcutText(Key::L, kPrimary) && R.keyText("file.export") == R.shortcutText(Key::R, kPrimary | kShift), "Shortcuts: both have their default again");
   // no key at all, its second key included
   R.ownKey("transport.loop", Key::Unknown, 0);
   const bool l0 = r.app->arrangement()->song()->loopOn;
@@ -1024,8 +1317,8 @@ void testKeyWindow(Rig& r) {
   r.key(Key::L, kShift);
   check(r.app->arrangement()->song()->loopOn == l0, "Shortcuts: a removed key does nothing, nor its second key");
   R.resetKey("");
-  check(!R.keyChanged("") && R.keyText("transport.loop") == "Shift+L", "Shortcuts: Reset all");
-  check(R.ownKey("loop.sel", Key::C, kPrimary) == "That key is reserved.", "Shortcuts: copy, paste and the like stay");
+  check(!R.keyChanged("") && R.keyText("transport.loop") == "L", "Shortcuts: Reset all");
+  check(R.ownKey("loop.selection", Key::C, kPrimary) == "That key is reserved.", "Shortcuts: copy, paste and the like stay");
 }
 
 }  // namespace
@@ -1069,7 +1362,7 @@ int main(int argc, char** argv) {
       if (!menusMd.empty()) std::ofstream(menusMd) << t;
     }
     testKeys(r);
-    testOldKeys(r);
+    testDawKeys(r);
     testKeyWindow(r);
     testPointer(r);
     testHints(r);

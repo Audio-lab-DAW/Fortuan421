@@ -74,7 +74,7 @@ bool AppCore::inNewTab(const std::function<bool()>& open, bool blank) {
   settlePlugs();
   song::Song* cur = fArr->song();
   if (fTabs.empty()) { fTabs.emplace_back(); fTab = 0; }
-  if (fFiles2 && fFiles2->recording()) { fUi.notify("Stop the recording first (R)", 2); return false; }
+  if (fFiles2 && fFiles2->recording()) { fUi.notify("Stop the recording first (F9)", 2); return false; }
   const bool reuse = !cur || fNoSong || (fTabs[fTab].blank && !cur->dirty() && cur->path.empty());
   if (!reuse && fTabs.size() >= kMaxTabs) {
     fUi.notify("Seven songs are open, the most at once. Close a song tab first", 2);
@@ -140,7 +140,7 @@ bool AppCore::loadTab(const SongTab& t, std::string& err) {
 bool AppCore::switchTab(int i) {
   if (i == fTab) return true;
   if (i < 0 || i >= (int)fTabs.size()) return false;
-  if (fFiles2 && fFiles2->recording()) { fUi.notify("Stop the recording first (R)", 2); return false; }
+  if (fFiles2 && fFiles2->recording()) { fUi.notify("Stop the recording first (F9)", 2); return false; }
   if (fDevices) fDevices->flush();  // a dial moved a moment ago belongs to the song on screen, not to the next one
   settlePlugs();
   if (fArr->playing()) fArr->stop();
@@ -174,7 +174,7 @@ bool AppCore::closeTab(int i) {
   song::Song* s = i == fTab ? fArr->song() : fTabs[i].song.get();
   const std::string name = s ? s->name : fTabs[i].name;
   const bool dirty = s ? s->dirty() : fTabs[i].dirty;
-  if (i == fTab && fFiles2 && fFiles2->recording()) { fUi.notify("Stop the recording first (R)", 2); return false; }
+  if (i == fTab && fFiles2 && fFiles2->recording()) { fUi.notify("Stop the recording first (F9)", 2); return false; }
   if (i == fTab && fArr->playing()) fArr->stop();
   if (i == fTab) versionLeave();
   if (s && dirty && !keepSong(*s)) return false;

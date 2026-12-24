@@ -148,6 +148,8 @@ bool ArrangeScreen::rangeCopy(bool cut) {
   return true;
 }
 
+double ArrangeScreen::rangeClipLen() const { return fRangeClip && !fRangeClip->empty() ? fRangeClip->len : 0; }
+
 bool ArrangeScreen::rangePaste() {
   if (!fRangeClip || fRangeClip->empty() || !fSong) return false;
   double a, b;

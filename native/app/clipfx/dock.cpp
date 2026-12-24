@@ -520,7 +520,7 @@ class Builder {
       const int m = std::max(0, (int)d->job().warp.pts.size() - 2);
       l->setText((d->sound() ? std::to_string(d->sound()->hits.size()) : "\u2026") + " hits   " + many(m, "marker"));
     });
-    button(q, "Warp tool  W", "Warp tool (W): widen the clip in place and drag its hits", [d] { if (d->hooks().warpTool) d->hooks().warpTool(d->clipId()); });
+    button(q, "Warp tool  ⇧W", "Warp tool (Shift+W): widen the clip in place and drag its hits", [d] { if (d->hooks().warpTool) d->hooks().warpTool(d->clipId()); });
     menuButton(q, "Pull the hits onto the grid", [] { return std::string("Quantize"); }, [d] {
       std::vector<ui::MenuItem> M;
       auto head = [&](const char* t) { ui::MenuItem m{t}; m.head = true; M.push_back(m); };
