@@ -899,7 +899,7 @@ std::vector<std::string> DevicePanel::ownNames() const {
 }
 
 int DevicePanel::presetIndex() const {
-  for (int k = 0; k < (int)fD.presets.size(); ++k) if (fD.presets[k].id == fS.preset) return k;
+  for (int k = 0; k < (int)fD.presets.size(); ++k) if (fD.presets[k].id == fS.preset) return fD.presets[k].twin < 0 ? k : fD.presets[k].twin;
   const auto own = ownNames();
   for (int k = 0; k < (int)own.size(); ++k) if (kOwnPreset + own[k] == fS.preset) return (int)fD.presets.size() + k;
   return -1;
@@ -913,7 +913,7 @@ std::vector<ui::MenuItem> DevicePanel::presetMenu() {
     ui::MenuItem m{name, [this, i] { applyPreset(i); }};
     m.preview = [this, i] { applyPreset(i); };  // task WLP: the arrow keys play each preset at once
     m.check = true;
-    m.checked = id == fS.preset;
+    m.checked = i == presetIndex();
     return m;
   };
   const auto own = ownNames();
@@ -929,6 +929,7 @@ std::vector<ui::MenuItem> DevicePanel::presetMenu() {
   const size_t first = items.size();
   for (int i = 0; i < n; ++i) {
     auto& p = fD.presets[i];
+    if (p.twin >= 0) continue;
     if (p.folder.empty()) { items.push_back(row(p.name, p.id, i)); continue; }
     size_t g = first;
     while (g < items.size() && !(items[g].label == p.folder && !items[g].kids.empty())) ++g;
@@ -954,7 +955,7 @@ std::vector<PresetGroup> DevicePanel::presetGroups() const {
   const int n = (int)fD.presets.size();
   const auto own = ownNames();
   for (int k = 0; k < (int)own.size(); ++k) put("My presets", own[(size_t)k], n + k);
-  for (int i = 0; i < n; ++i) put(fD.presets[(size_t)i].folder, fD.presets[(size_t)i].name, i);
+  for (int i = 0; i < n; ++i) if (fD.presets[(size_t)i].twin < 0) put(fD.presets[(size_t)i].folder, fD.presets[(size_t)i].name, i);
   return gs;
 }
 
@@ -2624,7 +2625,10 @@ void DevicePanel::stepPreset(int d) {
   if (!n) return;
   int i = presetIndex();
   if (i < 0) i = d > 0 ? -1 : 0;
-  applyPreset(((i + d) % n + n) % n);
+  auto doubled = [&](int k) { return k < (int)fD.presets.size() && fD.presets[(size_t)k].twin >= 0; };
+  int to = ((i + d) % n + n) % n;
+  for (int k = 0; k < n && doubled(to); ++k) to = ((to + (d < 0 ? -1 : 1)) % n + n) % n;
+  applyPreset(to);
 }
 
 // fold = both halves hidden: only the rail with the sideways title stays (the chain closes up at once, no motion)

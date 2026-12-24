@@ -95,6 +95,8 @@ struct Preset {
   std::vector<Step> steps;  // Arpeggiator presets
   std::map<std::string, fm::Value> lists;  // an effect's settings that are a list or an object (a drawn curve, steps), as the song keeps them
   fm::Value full;           // an instrument's preset: its settings as the song keeps them (drum pads, Grid patch...)
+  int twin = -1;            // an effect's preset with the name and settings of an earlier one: that one's place. The lists
+                            // show only the earlier one; the id still loads, for a song or a favourite that names it
 };
 
 enum class Family {

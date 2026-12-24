@@ -88,6 +88,9 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   alone). `tools/native-lab/fx_controls_more.py` adds them and Chord's 36 presets to catalog.json and can be run
   again after a merge. Chord's picture is three octaves of keys (`chordPaint`, `chordTap` in fx_pics2.cpp); the Echo
   picture shows the note value and "left, right", and its time point steps through the note values.
+  The same tool puts back the settings that fifteen Clipper presets had lost since the old app's Clipper was rebuilt.
+  An effect preset with the name and the settings of an earlier one of its effect is its `Preset::twin`: the lists show
+  the earlier one, the id still loads. `devices_test` fails when two names in one effect's list hold the same settings.
   A preset's on/off for a key that is no box went to the song as the text "0" or "1" (`Preset::text`), which
   dev_tdelay.h reads as on whatever it says, and dev_md.h's bands as on unless it is a real false. So every Tape
   delay preset chosen in the app played ping-pong, and the Transient Shaper's band presets shaped all three bands.

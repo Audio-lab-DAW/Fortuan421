@@ -183,6 +183,35 @@ void instPresets() {
   }
   check(with == 44 && n == 1844, "instrument presets: 1844 in 44 instruments");
   check(bad == 0, "instrument presets reach the song unchanged: " + first);
+  // two names in one effect's list never stand for the same settings (the Clipper had lost fifteen presets' values that way)
+  {
+    const std::set<std::string> fine = {"loud: Podcast: -16",      // Apple Music's level too
+                                        "cortex: Proxima beam", "snps: Proxima voice"};  // what a new one starts with
+    std::string same;
+    int twins = 0;
+    for (auto& d : cat.effects()) {
+      std::map<std::string, std::string> seen;
+      for (auto& q : d.presets) {
+        std::string t;
+        char b[96];
+        for (auto& [k, v] : q.num) { std::snprintf(b, sizeof b, "%s=%.6g;", k.c_str(), v); t += b; }
+        for (auto& [k, v] : q.text) t += k + "=" + v + ";";
+        for (auto& [k, v] : q.lists) t += k + "=" + fm::json::toText(v) + ";";
+        for (auto& x : q.bands) { std::snprintf(b, sizeof b, "%s %.6g %.6g %.6g %d %s %d %.6g %.6g;", x.t.c_str(), x.f, x.q, x.g, x.sl, x.pl.c_str(), (int)x.dyn, x.dr, x.th); t += b; }
+        for (auto& x : q.steps) { std::snprintf(b, sizeof b, "%.6g %d;", x.v, x.tr); t += b; }
+        const std::string tag = d.type + ": " + q.name;
+        if (q.twin >= 0) {
+          ++twins;
+          if (d.presets[(size_t)q.twin].name != q.name || d.presets[(size_t)q.twin].twin >= 0 || q.twin >= (int)(&q - d.presets.data())) same += " (wrong twin) " + tag;
+          continue;
+        }
+        if (auto it = seen.find(t); it != seen.end()) { if (!fine.count(tag)) same += " " + tag + " = " + it->second + ","; }
+        else seen[t] = q.name;
+      }
+    }
+    check(same.empty(), "every effect preset in a list sounds different from the others of its effect:" + same);
+    check(twins >= 12, "presets that stand twice are shown once, their ids still load (" + std::to_string(twins) + ")");
+  }
   std::printf("     %d presets in %d instruments, %d differences\n", n, with, bad);
 }
 

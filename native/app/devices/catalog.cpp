@@ -286,6 +286,13 @@ static fm::Value toValue(const Json& j) {
   }
 }
 
+// what a preset sets, as text: two presets with the same text sound the same
+static std::string settingsText(const Json& preset) {
+  std::string t;
+  for (const char* k : {"v", "bands"}) if (auto* s = preset.find(k)) t += fm::json::toText(toValue(*s)) + "\n";
+  return t;
+}
+
 static DeviceDef readDef(const Json& j, bool inst) {
   DeviceDef d;
   d.type = j.get("type");
@@ -368,6 +375,9 @@ static DeviceDef readDef(const Json& j, bool inst) {
             d.lists.insert(k);
           }
         }
+      if (!inst)
+        for (size_t k = 0; k < d.presets.size() && q.twin < 0; ++k)
+          if (d.presets[k].name == q.name && settingsText(p->a[k]) == settingsText(x)) q.twin = (int)k;
       d.presets.push_back(q);
     }
   makeTabs(d, j.find("tabs"), j.find("sec"));
