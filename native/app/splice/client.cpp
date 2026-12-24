@@ -607,7 +607,7 @@ void Client::scan(std::function<void()> then) {
         // .../packs/<the pack>/...; anywhere else the folder it lies in
         const fs::path rel = it->path().lexically_relative(u8(dir));
         std::vector<std::string> parts;
-        for (auto& q : rel.parent_path()) parts.push_back(str(q));
+        for (const auto& q : rel.parent_path()) parts.push_back(str(q));
         for (size_t i = 0; i + 1 < parts.size() && s.pack.empty(); ++i) if (lower(parts[i]) == "packs") s.pack = parts[i + 1];
         if (s.pack.empty() && !parts.empty()) s.pack = parts.back();
         const std::string low = lower(p);
