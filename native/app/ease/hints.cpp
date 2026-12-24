@@ -110,9 +110,16 @@ std::string ArrTimeline::hintAt(SkPoint p) const {
   const song::Song* S = fS->song();
   if (!S || p.x() < xOf(0)) return {};  // left of the song: the loop dock
   using T = ArrangeScreen::Tool;
+  if (fS->range.on())
+    if (const int part = fHand->boxPart(p)) {
+      if (part == 4 || part == 8) return "Drag: stretch the curve in time · Alt: both sides · Shift: off the grid";
+      if (part & 12) return "Drag: tilt the curve · Alt: the other end goes the other way · Shift: fine";
+      return "Drag: make the curve stronger or weaker · Alt: both sides · Shift: fine";
+    }
   const ArrHit h = hitAt(p);
   if (h.zone == ArrHit::Lane && h.track >= 0 && h.lane >= 0) {
     if (S->tracks[h.track].lanes[h.lane].take >= 0) return "Click: use this take · Drag: use a part of it · Shift: off the grid · Right-click: menu";
+    if (fHand->onDot(p, h)) return "Drag: move the dot · Mod+Alt-drag up or down: a random range, a new value every pass · Shift: copy it · Double-click or right-click: delete it";
     return "Drag: draw · Click: one dot · Double-click a dot: delete it · Mod: bend the line, or off the grid · Alt: move the line · Shift: copy dots · Right-click: shapes and menu";
   }
   if (h.zone != ArrHit::Lane && std::fabs(p.x() - xOf(fS->fBeat)) < 7) return "Playhead · Drag: move it · Alt: off the grid · Right-click: how the view follows";

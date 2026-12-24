@@ -4,6 +4,8 @@
 //   - dots: drag, Shift-click adds to the selection, right-click removes, Shift/Cmd-right-click selects, a right-drag box selects, Delete removes, Shift-drag
 //     copies, arrow keys nudge, Ctrl/Cmd while dragging = no snap
 //   - lines: the diamond in the middle bends, Alt-drag moves the line, right-click = shapes with a preview on hover
+//   - Ctrl/Cmd+Alt-drag on a dot gives it a random range; a time range on one lane has a box to scale, tilt and stretch the curve
+//     (lane_box.cpp)
 //   - the trim handle moves a whole line (Shift stretches it), only the selected dots when there are some
 //   - clip envelopes are blocks (song/env_layers.h): the name bar moves them (Alt copies, Ctrl/Cmd slides the line inside), the tabs
 //     at the ends of a selected one resize it (Alt stretches), several can be selected, moved, merged, bypassed, deleted
@@ -19,6 +21,7 @@
 #include <vector>
 
 #include "arrange/arrange.h"
+#include "arrange/lane_box.h"
 #include "song/auto_colours.h"
 
 namespace fn::ui {
@@ -40,7 +43,8 @@ class LaneHand {
   // true = the event was for a lane. pan: set when a press on a lane's empty background should move the view
   bool pointer(const PointerEvent& e, SkPoint p, const ArrHit& h, bool* pan);
   bool active() const { return fG != G::None; }
-  bool upDown() const { return fG == G::Bend || fG == G::BendKey || fG == G::Seg || fG == G::Trim; }  // for the pointer's shape
+  bool upDown() const { return fG == G::Bend || fG == G::BendKey || fG == G::Seg || fG == G::Trim || fG == G::Random || (fG == G::Shape && (fBoxPart & 3)); }
+  bool sideways() const { return fG == G::Shape && !(fBoxPart & 3); }  // for the pointer's shape
   void hover(SkPoint p, const ArrHit& h);
   bool key(const KeyEvent& e);
 
@@ -83,8 +87,20 @@ class LaneHand {
   void bypass(const std::set<EnvSel>& which);
   bool handleAt(int track, int lane, SkPoint* at) const;  // where the trim handle of the hovered line is (false = none shown)
 
+  // the box around the piece of a curve in the time range (lane_box.cpp). part: 1 top, 2 bottom, 4 left, 8 right, two = a corner
+  int boxPart(SkPoint p) const;                 // what of it lies under the pointer, 0 = nothing
+  bool boxPress(const PointerEvent& e, SkPoint p);
+  bool boxDo(const std::string& op);            // stronger, weaker, tiltUp, tiltDown, longer, shorter
+  bool boxSelected();                           // the range from the first to the last selected dot
+  SkRect boxRect() const;                       // in the timeline; empty = there is none
+  void drawBox(SkCanvas* c, const Ctx& x);
+  void drawTip(SkCanvas* c, const Ctx& x);
+  // the selected dots' random range, 0 = off
+  bool randomDots(double r);
+  std::vector<MenuItem> randomItems();
+
  private:
-  enum class G { None, Paint, Dots, Bend, BendKey, Seg, Trim, Right, Box, Env, Edge };
+  enum class G { None, Paint, Dots, Bend, BendKey, Seg, Trim, Right, Box, Env, Edge, Shape, Random };
   // where a lane is now
   struct Place { int track = -1, lane = -1; float top = 0, h = 0; bool param = true; const song::Lane* L = nullptr; };
   Place place(const std::string& track, const std::string& key) const;
@@ -129,6 +145,15 @@ class LaneHand {
   void envsMenu(SkPoint at);
   void editEnv(const EnvSel& s, const char* label, const std::function<void(song::Clip&, song::EnvLayer&)>& f);
   void boxSelect();
+  bool boxAt(Line& l, Place& P, BoxShape& s) const;
+  void boxCorners(const Line& l, const Place& P, const BoxShape& s, SkPoint q[4]) const;  // from the top left, clockwise
+  void boxDrag(const PointerEvent& e, SkPoint p);
+  void boxDrop();
+  void randomPress(int dot);
+  void randomDrag(SkPoint p);
+  // a parameter lane's dots as this pass plays them, and the bars from their lowest to their highest value
+  std::vector<song::Pt> shown(const std::vector<song::Pt>& p, const std::string& key) const;
+  void randomBars(SkCanvas* c, const std::vector<song::Pt>& p, double o, double a, double b, SkColor col, float y, float h, bool param) const;
   void snapshot(const std::string& key);   // the lane's layers in every clip, to start each drag step from
   void restore();
 
@@ -165,6 +190,9 @@ class LaneHand {
   struct Land { bool on = false; std::string clip; double s = 0, e = 0, shift = 0; int track = -1; SkRect r = SkRect::MakeEmpty(); } fLand;
   SkRect fBox = SkRect::MakeEmpty();
   bool fBoxEnv = false;
+  BoxShape fShape;          // the box in the hand
+  int fBoxPart = 0;
+  SkPoint fBoxP{0, 0};
   std::set<EnvSel> fEnv0;
   double fSent = 0;
 };

@@ -103,6 +103,18 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   Alt-drag elsewhere trims, right-click = shapes, shown on the lane while the pointer rests on them (`MenuItem::hover`).
   Trim handle on the line under the pointer: up / down, Shift stretches, only the selected dots when there are some.
   Left of a lane's first dot the lane is background (moves the view).
+- The box (`arrange/lane_box.{h,cpp}`): a time range on one automation lane (right-drag in it with Shift, Alt or Ctrl held, or the
+  Marquee tool; from dots: "Box around the selected dots", `auto.box`) puts a box around the curve in it. Top or bottom =
+  stronger or weaker, a corner tilts, a side stretches in time and takes the range along. Alt = the other side the other way,
+  Shift = ten times finer (sides: off the grid). Nothing outside changes, except what a longer piece covers; a shorter one holds its end value
+  up to its old end. Each step starts from the dots at the press (`boxApply`), one undo step. By command: `auto.curve`.
+- A random range per dot (`Pt::r`, saved as `r` on the dot, `song/auto_random.h`): Ctrl/Cmd+Alt-drag a dot up or down, or
+  `auto.random` for the selected ones. Every pass (Play, a jump, each round of the loop) picks a value between v - r and v + r,
+  inside 0 to 100 %. 421Thalamus picks (`engine/core/rand_range.h`): the pick is worked out from the pass, the lane and which random dot it is,
+  so nothing is remembered and `ptsAtPass` shows on screen what is heard. While the song plays a parameter lane is
+  drawn as this pass plays it (redrawn once a pass); a clip envelope shows its bars and its drawn line. An export is always pass 1:
+  the same song gives the same file. A track with random dots is not frozen by itself.
+  Check: `tools/native-lab/nb_random_check.py ALENGINE ALBUS`.
 - Clip envelopes are blocks: the name bar selects (Shift / Cmd adds) and drags them to any clip or track (Alt copies,
   Shift no snap, Cmd slides the line inside the window), the tabs on a selected one resize it (Alt stretches), right-click
   = Bypass, Duplicate, Delete, editor, Simplify, Reverse, Flip, Reset; several = Merge, Bypass, Delete. A right-drag box

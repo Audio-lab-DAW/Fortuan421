@@ -36,6 +36,8 @@ struct Pt {
   fm::Value raw;  // the point as read (its other keys travel through edits)
   std::string s;  // segment shape (song/shape.h): "" = bent by c; h sc st sn pu
   bool edge = false;  // worked out where a clip envelope is cut (song/env_layers.h), not a dot of the song
+  double r = 0;       // its random range: every pass of the song picks a value between v - r and v + r (song/auto_random.h)
+  bool tie = false;   // worked out: it stands for the dot before it and shares its pick
 };
 
 // one layer of a clip envelope, and one visible piece of an envelope lane (song/env_layers.h)
@@ -267,6 +269,7 @@ class Song {
   std::vector<Fx> masterFx;  // S.mfx
   std::unordered_map<std::string, Peaks> peaks;  // by buffer id
   std::unordered_map<std::string, Audio> audio;  // by buffer id
+  uint32_t pass = 0;  // which pass of the song plays now (Engine::pass), 0 while it stands: what random dots picked
   std::unordered_map<std::string, std::vector<Pt>> pauto;  // parameter lanes by id ("t:<track>:vol", ...)
   std::unordered_map<std::string, std::string> pautoL;     // their labels
   std::vector<ArchEntry> arch;

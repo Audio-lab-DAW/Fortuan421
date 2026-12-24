@@ -190,6 +190,7 @@ struct BusNode {
     // ---- end task NB 0.84 ----
     std::vector<AClip> aclips;               // audio clips (task NB, the bridge); the track's source when it has no instrument
     bool ara = false;                        // task ARA stage 2: an ARA plug-in on this track plays its clips (the clips command reloads instead)
+    uint32_t pass = 1;                       // which pass of the song this quantum belongs to (core/rand_range.h), set by the thread that renders the node
     std::vector<ClipEnv> cenv;               // task NB 1.25: the MIDI clips' envelopes and fades (empty when none), sorted by start
     bool isSource() const { return inst || hasSrc || !aclips.empty(); }
     uint8_t liveHeld[128] = {};              // task NB, live notes: keys held now (played live, not from clips)
@@ -952,7 +953,7 @@ struct BusGraph {
                     for (int j = 0; j < m; j++) { const long f = f0 + j, k = c.off + (f - c.at);
                         if (k < 0 || k >= (long)cl.size()) { tL[j] = tR[j] = 0.f; continue; }
                         const float g = fd ? c.level(f - c.at) : c.gain; tL[j] = cl[k] * g; tR[j] = cr[k] * g; }
-                    c.env->process(tL, tR, m, f0 - c.at);
+                    c.env->process(tL, tR, m, f0 - c.at, nd.pass);
                     for (int j = 0; j < m; j++) { L[f0 + j - p0] += tL[j]; R[f0 + j - p0] += tR[j]; }
                 }
                 continue;
@@ -1104,7 +1105,7 @@ struct BusGraph {
                     if (x.held || pk > 1e-5f) x.quiet = 0; else x.quiet += Q;
                 }
             }
-            if (!liveOnly && !nd.cenv.empty() && !nd.instByp) clipEnvApply(nd.cenv, L, R, Q, (long)pos);   // task NB 1.25
+            if (!liveOnly && !nd.cenv.empty() && !nd.instByp) clipEnvApply(nd.cenv, L, R, Q, (long)pos, nd.pass);   // task NB 1.25
             mono = false;
             if (tc) tcI = costNow() - tc0;   // task NB costs: the instrument (and its expression lanes)
         } else if (liveOnly && (nd.hasSrc || !nd.aclips.empty())) {   // task NB, live notes: sources stand still

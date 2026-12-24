@@ -869,6 +869,7 @@ Position position() {
     p.framesPerBeat = E.outFpb.load(std::memory_order_relaxed);
     return p;
 }
+uint32_t pass() { return E.passHeard.load(std::memory_order_relaxed); }
 static uint32_t gTapRead = 0;
 void watchNotes(const std::string& track) {
     NOTE_TAP.want.store(NoteTap::hash(track), std::memory_order_relaxed);

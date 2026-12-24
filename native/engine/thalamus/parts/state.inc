@@ -101,6 +101,9 @@ struct Eng {
     AutoSet* mgLast = nullptr; bool pgOn = false; std::string pgText, pmapText; uint64_t pmapGen = 0;
     std::atomic<uint64_t> pgSets{0}, pxIn{0}, pxVals{0}, pxUnknown{0}, pxStale{0}, mgNoBase{0}, mgHeldQ{0}, mgStandQ{0};
     std::atomic<bool> autoDirty{false}; std::atomic<uint64_t> autoQuanta{0}, autoSets{0}; std::atomic<int> autoLanes{0};
+    // random ranges on automation dots (core/rand_range.h): the pass numbers. Play, a jump and each round of the loop take a new one.
+    // passDev: the device's thread; the playback path starts from passStart and its slots carry theirs. passHeard: for the screen
+    std::atomic<uint32_t> passGen{(uint32_t)std::chrono::steady_clock::now().time_since_epoch().count()}, passStart{1}, passHeard{1}; uint32_t passDev = 1;
     std::atomic<uint64_t> modQ{0};   // task SLF: quanta played since the last Play (the Free clock of the lanes' modulators)
     std::string selfExe;   // task NB, N4: the scanner child is this program
     std::mutex cmdM;       // task NB, 0.9: one command at a time, and the latency watcher's project reload between them
@@ -198,7 +201,7 @@ struct Eng {
     std::atomic<double> tbAheadMs{40}; std::atomic<int> tbD{8}; int tbK = 0; int tbNodes = 0;
     int tbDSet = 8, tbNeed = 2;   // task SPB: the depth aheadMs asks for; the quanta one device callback takes (device's thread, hvoArm)
     int startOff = -1; long long startFrame = 0;   // task SPB, device's thread: the queue filled inside this block: the graph frame at that sample (MIDI clock)
-    struct TbSlot { long long frame = 0; int n = 0; std::vector<uint8_t> live; std::vector<float> data; };
+    struct TbSlot { long long frame = 0; int n = 0; std::vector<uint8_t> live; std::vector<float> data; uint32_t pass = 1; };
     std::vector<TbSlot> tbQ; std::atomic<uint64_t> tbW{0}, tbR{0}; std::atomic<long long> tbStart{0};
     std::atomic<uint8_t> tbDecl[TBN] = {}, tbDyn[TBN] = {};          // the page's live tracks; the device's thread's (keys, monitoring)
     int64_t tbLastNote[TBN] = {};                                    // device's thread: the last key per node (ns)
@@ -252,7 +255,8 @@ struct Eng {
 };
 static Eng E;
 static int64_t steadyNs();
-static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool force, int own = 0, const uint8_t* live = nullptr, double fsec = -1, bool playing = true);   // task NB H26: own, live; task SLF: fsec; task VE7: playing
+static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool force, int own = 0, const uint8_t* live = nullptr, double fsec = -1, bool playing = true, uint32_t pass = 1);   // task NB H26: own, live; task SLF: fsec; task VE7: playing
+static void stampPass(BusGraph* g, int own, const uint8_t* live, uint32_t pass);   // this quantum's pass for the clip envelopes' random dots
 // task NB H26: whether the device's thread may touch node i now (every node unless the playback path runs)
 static bool cuStep(BusGraph* g, uint64_t r, const Eng::TbSlot& sl);   // task NB H26 step 3
 static inline bool cbOwns(int i) { const int st = E.tbState.load(std::memory_order_acquire); return (st != 2 && st != 3) || (i >= 0 && i < (int)E.cbLive.size() && E.cbLive[i]); }

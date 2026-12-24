@@ -151,6 +151,9 @@ struct Position {
     double framesPerBeat = 0;
 };
 Position position();        // atomics only: any thread, any time
+// which pass of the song plays (core/rand_range.h): a new number at Play, at a jump and with every round of the loop. The picks of
+// automation dots with a random range follow from it. Any thread
+uint32_t pass();
 // The song beat that was heard at steady-clock time ns (the way out to the speakers taken off, as for a take): where a note
 // played then belongs. Before a loop's wrap is taken into account it may lie before the loop start by the output's latency;
 // NaN = not playing. latencyRefresh() reads the output's latency again (asks the driver: when a recording starts).

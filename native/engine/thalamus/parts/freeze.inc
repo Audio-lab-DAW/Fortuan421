@@ -25,6 +25,13 @@ static std::string frzLanes(const JValue& list, const std::string& id, bool* mod
     }
     return o;
 }
+// a dot with a random range: every pass is another one, a recording has only one of them. On its devices, or in its clips
+static bool frzRandom(const JValue& lanes, const std::string& id, const JValue& node) {
+    for (auto& e : lanes.a) { const std::string& k = e["k"].str(); if (e["n"].str() == id && (k == "fx" || k == "inst") && !e["rnd"].a.empty()) return true; }
+    for (const char* f : {"clips", "aclips"}) for (auto& c : node[f].a) if (c["env"].t == JValue::Object)
+        for (auto& kv : c["env"].o) for (auto& q : kv.second.a) if (q.a.size() > 3) return true;
+    return false;
+}
 static JValue frzAutoList() { JValue a; std::string err; if (!E.autoText.empty()) parseJson(E.autoText, a, err); return a; }
 static void frzFiles(const JValue& v, const std::string& dir, std::string& o) {   // the sound files a track names: their size and date
     if (v.t == JValue::Object) for (auto& kv : v.o) frzFiles(kv.second, dir, o);
@@ -69,6 +76,7 @@ static std::string frzWhy(int ni, const JValue& lanes) {
     for (auto& x : J["fx"].a) if (x["type"].str() == "sing") return "listens to the microphone";
     if (E.pgOn) return "modulated";
     bool mods = false; frzLanes(lanes, nd.id, &mods); if (mods) return "modulated";
+    if (frzRandom(lanes, nd.id, J)) return "a random range in its automation";
     // the Stage's room: a sound that a lane moves through the room tells the ring how far away it is while it plays
     // (dev_stage.h), and a recording could not
     for (size_t k = 0; k < J["fx"].a.size(); k++) if (J["fx"].a[k]["type"].str() == "stage")

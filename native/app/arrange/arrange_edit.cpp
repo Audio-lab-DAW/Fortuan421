@@ -29,6 +29,7 @@
 #include "mixer/mixer.h"
 #include "mixer/blind.h"
 #include "pianoroll/piano_roll.h"
+#include "song/auto_random.h"
 #include "song/shape.h"
 #include "core/safe_text.h"
 #include "include/effects/SkDashPathEffect.h"
@@ -284,7 +285,7 @@ ArrangeScreen::KnobLook ArrangeScreen::knobLook(const std::string& pid) const {
   if (it != fSong->pauto.end() && !it->second.empty()) {
     o.lane = true;
     o.on = !fSong->laneOff(pid);
-    o.v = song::ptsAt(it->second, fBeat, 0);
+    o.v = song::ptsAtPass(it->second, fBeat, 0, fSong->pass, pid);
   }
   const int ti = fSong->trackIndex(song::pidTrack(pid));
   if (ti >= 0) {
@@ -370,6 +371,15 @@ std::vector<MenuItem> ArrangeScreen::laneItems(int ti) {
 
 void ArrangeScreen::updateLiveValues(double beat, bool numbers) {
   if (!fSong) return;
+  // a new pass of the song: the lanes with random dots show what they picked
+  if (const uint32_t pass = playing() ? fEngine->pass() : 0; pass != fSong->pass) {
+    fSong->pass = pass;
+    for (size_t i = 0; i < fSong->tracks.size(); ++i)
+      for (size_t l = 0; l < fSong->tracks[i].lanes.size(); ++l)
+        if (const song::Lane& L = fSong->tracks[i].lanes[l]; L.param && !fSong->tracks[i].hidden)
+          if (auto it = fSong->pauto.find(L.key.substr(2)); it != fSong->pauto.end() && song::anyRandom(it->second))
+            fTimeline->invalidate(SkRect::MakeXYWH(fTimeline->area().left(), laneTop((int)i, (int)l) - (float)fV.y0 - 1, fTimeline->area().width(), fV.laneH + 2));
+  }
   for (size_t i = 0; i < fSong->tracks.size(); ++i) {
     const song::Track& t = fSong->tracks[i];
     for (size_t l = 0; l < t.lanes.size(); ++l) {
@@ -378,7 +388,7 @@ void ArrangeScreen::updateLiveValues(double beat, bool numbers) {
       double v = -1;
       if (L.param) {
         auto it = fSong->pauto.find(L.key.substr(2));
-        if (it != fSong->pauto.end() && !it->second.empty()) v = valueAt(it->second, beat, 0);
+        if (it != fSong->pauto.end() && !it->second.empty()) v = song::ptsAtPass(it->second, beat, 0, fSong->pass, it->first);
       } else {
         for (const song::Clip& c : t.clips)
           if (beat >= c.start && beat < c.start + c.len) {
@@ -1117,6 +1127,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     stopGlide();
     fView0 = fS->viewState();
     if (e.button == 2) { fG = G::Pan; handDown(p); return true; }  // the middle button grabs the arrangement anywhere
+    if (fS->range.on() && fHand->boxPress(e, p)) return true;  // the box around an automation curve
     if (fS->range.on() && rangeDown(e, p)) return true;  // task W1-C
     if (e.button == 0 && (fMasterEdge = fS->masterEdge(p.y()))) { fS->masterDrag(0, fMasterEdge, p.y()); return true; }
     if (fS->tool == ArrangeScreen::Tool::Marquee && e.button == 0) { fS->select({}, false); fG = G::Range; return true; }
@@ -1859,7 +1870,7 @@ double ArrangeScreen::autoNow(const song::Track& t, song::Knob::Kind kind, const
   if (it == fSong->pauto.end() || it->second.empty() || fSong->laneOff(pid)) return stored;
   song::Knob k;
   k.kind = kind;
-  return k.real(song::ptsAt(it->second, fBeat, 0));  // the lane's points are the fader's travel, not the gain
+  return k.real(song::ptsAtPass(it->second, fBeat, 0, fSong->pass, pid));  // the lane's points are the fader's travel, not the gain
 }
 
 HdrState ArrangeScreen::hdrState(int ti, int part) const {

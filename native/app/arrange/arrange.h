@@ -845,6 +845,7 @@ class ArrangeScreen : public View, public ClipsHost {
   struct RowRef { int track, lane; };            // lane -1 = the track's clips
   std::vector<RowRef> rangeRows() const;
   song::RangeSel rangeSel() const;
+  std::vector<MenuItem> curveItems();            // scale, tilt or stretch the automation curve in the range (lane_box.cpp)
   SkRect rangeRect() const;                      // in the timeline
   bool rangeNarrow() const;                      // a line, not a box: it cuts the clips it crosses
   bool rangeCut();

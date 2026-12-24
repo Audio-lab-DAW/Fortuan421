@@ -116,13 +116,15 @@ std::vector<Pt> envPlay(const Track& t, int clip, const std::string& key) {
   std::vector<Pt> r;
   if (P.empty()) return r;
   auto dot = [&](double b, double v) { Pt q; q.b = b; q.v = v; r.push_back(q); };
+  auto held = [&](double b, const Pt& p) { dot(b, p.v); r.back().r = p.r; };  // the first and last value hold to the window's ends
   for (size_t i = 0; i < P.size(); ++i) {
     const EnvPiece& g = *P[i];
     const double s = g.as - a, e = g.ae - a, sh = t.clips[g.clip].start - a;
     if (!(i == 0 && s <= kEnvEps) && !(i && g.as - P[i - 1]->ae <= 3e-4)) dot(s - 1e-4, d);
-    if (g.pts.front().b + sh > s + kEnvEps) dot(s, g.pts.front().v);
-    for (Pt q : g.pts) { q.b += sh; r.push_back(std::move(q)); }
-    if (g.pts.back().b + sh < e - kEnvEps) dot(e, g.pts.back().v);
+    if (g.pts.front().b + sh > s + kEnvEps) held(s, g.pts.front());
+    bool lead = g.pts.front().b + sh > s + kEnvEps;
+    for (Pt q : g.pts) { q.b += sh; q.tie = lead; lead = false; r.push_back(std::move(q)); }
+    if (g.pts.back().b + sh < e - kEnvEps) { held(e, g.pts.back()); r.back().tie = true; }
     if (!(i + 1 < P.size() && P[i + 1]->as - g.ae <= 3e-4) && !(i + 1 == P.size() && e >= c.len - kEnvEps)) dot(e + 1e-4, d);
   }
   return r;
