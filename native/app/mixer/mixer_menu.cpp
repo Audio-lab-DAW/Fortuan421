@@ -39,6 +39,7 @@ class MixerMenu : public View {
  public:
   explicit MixerMenu(MixerPanel* p) : fP(p) {
     padding(12).gap(10);
+    onTop = true;  // it belongs to the Mixer: a press on the Mixer leaves it in sight
     outset = 8;
     fB.get = [this](const std::string& id) { return get(id); };
     fB.set = [this](const std::string& id, const std::string& v) { set(id, v); };

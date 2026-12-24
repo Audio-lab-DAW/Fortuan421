@@ -385,6 +385,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fOver = over;
   fOver->setHidden(true);
   fOver->addChild(fArr->takeChild(fArr->mixer()));
+  fUi.over = over;  // and it takes part in the order of the floating windows
   wireWindowTop(root.get());
   fUi.setRoot(std::move(root));
   if (fG.themeBtn) fG.themeBtn->onClick = [this] { fFrame->cmds.run("view.themePick"); };
@@ -1174,6 +1175,11 @@ void AppCore::plugCovered() {
     std::vector<SkRect> over;
     for (size_t k = i + 1; k < L.size(); ++k)
       if (L[k] != fUi.tooltip() && L[k]->describe() != "plug-in opening" && SkRect::Intersects(L[i]->winRect(), L[k]->winRect())) over.push_back(L[k]->winRect());
+    if (fUi.behindOver(L[i])) {  // the Mixer stands in front of it
+      std::vector<SkRRect> mixer;
+      fUi.over->covers(mixer);
+      for (const SkRRect& m : mixer) if (SkRect::Intersects(L[i]->winRect(), m.rect())) over.push_back(m.rect());
+    }
     static_cast<plug::EditorFrame*>(L[i])->setOver(std::move(over));
   }
 }

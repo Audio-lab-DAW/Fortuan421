@@ -947,7 +947,7 @@ bool Corner::pointer(const PointerEvent& e, SkPoint) {
 
 View* openTimeMachine(Window& w, TimeMachine& tm, TimeMachineHooks hooks) {
   for (View* l : w.layers())
-    if (l->describe() == "Time Machine") { w.closeLayer(l); return nullptr; }  // its button again closes it
+    if (l->describe() == "Time Machine") { if (w.bringBack(l)) return l; w.closeLayer(l); return nullptr; }  // its button again closes it
   auto box = std::make_unique<TmWindow>(tm, std::move(hooks));
   TmWindow* b = box.get();
   b->start(w.size());

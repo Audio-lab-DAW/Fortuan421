@@ -156,6 +156,7 @@ class View {
   // empty space around the controls), see Window::pointer. Set on the layer's top view before openLayer():
   bool movesWindow = false;  // pressing it moves the app's own window (empty places of the song tabs' row, see AppCore::windowPart)
   bool movable = true;       // false = stays put (menus, notifications, the splash)
+  bool onTop = false;        // a layer that never goes behind Window::over (Settings, what guides one through the app)
   bool stays = false;     // a layer that Escape leaves open (a device in its own window: its owner closes it)
   SkRect nearTo = SkRect::MakeEmpty();  // a small question beside this thing (window points): next to it, never over it; empty = the middle
   bool floats = false;       // a modal window that turns into a floating one (no dim, the app stays usable) once moved
@@ -373,6 +374,14 @@ class Window {
   std::map<std::string, SkPoint> places;
   std::function<void()> onPlaced;
   bool movingLayer() const { return fMove != nullptr; }
+  // A part of the main view that takes part in the order of the windows (the Mixer; Ilja, 24 Dec 2026: "the mixer goes over
+  // everything" but Settings, and "a VST window, when you grab it, you can put it over the mixer"). It is the root's last
+  // child. When it appears or is pressed, every floating window goes behind it; a window that is pressed, opened or raised
+  // comes in front of it. Menus, pop-ups, dialogs, notices and layers with View::onTop never go behind.
+  View* over = nullptr;
+  bool behindOver(const View* v) const;  // this layer stands behind it now
+  bool bringBack(View* v);               // a window asked for again: true = it stood behind and is in front now
+  void raiseOver();                      // `over` in front of the floating windows
   View* tooltip() const { return fTip; }  // the tooltip layer showing now (or null)
   bool keyCapture = false;  // the top window waits for a new shortcut: menu keys go to it too
   void notify(const std::string& text, int kind = 0);  // 0 info, 1 ok, 2 warning, 3 error
@@ -456,8 +465,19 @@ class Window {
     View* from = nullptr;
     bool moved = false;  // the user put it there: `at` counts for dialogs too, and it may hang over the edge
     View* back = nullptr;  // what had the keys when it opened: gets them again when it closes
+    bool behind = false;   // behind `over` while that is on the screen; these are always the first ones in fLayers
   };
-  View* hitTest(SkPoint p, View** layerOut = nullptr) const;
+  View* hitTest(SkPoint p, View** layerOut = nullptr, const View* skip = nullptr) const;  // skip = as if this layer were not there
+  View* hitOver(SkPoint p) const;
+  bool overOn() const;      // `over` shows something
+  bool split() const;       // and at least one window is behind it
+  void noteOver();          // it appeared or went
+  bool inOver(const View* v) const;
+  View* keyLayer() const;   // topLayer() without what is behind `over`
+  void invalidateLayer(const View* v);
+  void paintAll(SkCanvas* c, const Ctx& x, const SkRect& r);  // the tree and the layers in their order
+  bool fOverWas = false;
+  const View* fSkip = nullptr;  // left out of the tree: painted after the windows behind it
   View* hitIn(View* v, SkPoint p) const;
   View* hitLayer(View* v, SkPoint p) const;  // hitIn and the layer's ear
   View* ringLayer(SkPoint p) const;          // the window whose edge is this close: a press there moves it
