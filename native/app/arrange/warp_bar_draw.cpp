@@ -1,7 +1,8 @@
 // Fortuan Native (task WLP stream 5): warp markers drawn inside audio clips with the web app's look (the page's wzDeco).
-// Every warped clip: amber markers, a thin line down from a small handle under the name strip. The clip under the Warp tool
-// (its warp view, see warp_bar.h) also gets the dark band with the grid dots, larger handles, and while a marker is dragged
-// the stretch of the two parts beside it ("112%").
+// Every warped clip: a short mark at each hit marker, a longer one with a head where a marker was set by hand, in the wave's own
+// colour. The marker under the pointer or being dragged is a white line from top to foot. The clip under the Warp tool (its warp
+// view, see warp_bar.h) has amber lines from top to foot instead, the dark band with the grid dots, larger handles, and while a
+// marker is dragged the stretch of the two parts beside it ("112%").
 #include <algorithm>
 #include <cmath>
 
@@ -94,7 +95,7 @@ void ArrTimeline::drawWarpGrid(SkCanvas* c, const song::Clip& k, const SkRect& r
   for (int i = 0; i < 3; ++i) if (!p[i].empty()) c->drawPoints(SkCanvas::kLines_PointMode, {p[i].data(), p[i].size()}, lineP(ink[i], 1));
 }
 
-void ArrTimeline::drawWarp(SkCanvas* c, const Ctx& x, const song::Clip& k, const SkRect& r, const SkRect& top) {
+void ArrTimeline::drawWarp(SkCanvas* c, const Ctx& x, const song::Clip& k, const SkRect& r, const SkRect& top, SkColor ink) {
   if (!k.warpOn || k.warp.empty()) {
     if (!(fS->tool == ArrangeScreen::Tool::Warp && fS->warpBar() && fS->warpBar()->has(k.id))) return;
   }
@@ -116,6 +117,14 @@ void ArrTimeline::drawWarp(SkCanvas* c, const Ctx& x, const song::Clip& k, const
   if (!k.warpOn) return;
   if (view) drawWarpPiece(c, x, k, ty, r.bottom());
   const bool dragging = fG == G::Warp && fClipId == k.id;
+  // outside the warp view (Ilja, 24 Dec: hit markers, only on a warped clip): a short mark at every hit, a longer one with a head
+  // where a marker was set by hand
+  const float tall = r.bottom() - 3 - ty;
+  const bool low = tall < 24;
+  const SkColor bright = waveBright(ink, x.th);
+  const SkPaint hitP = fillP(withAlpha(mix(bright, ink, 0.7f), SkColorGetA(ink) / 255.f * 0.8f)), ownP = fillP(mix(bright, ink, 0.88f));
+  const float dpr = std::max(1.f, pixelScale());
+  float before = -1e9f;
   for (size_t i = 1; i + 1 < P.size(); ++i) {  // the first and last marker are the clip's ends: no handle
     const float wx = xOf(og + P[i].b);
     if (wx < r.left() - 1 || wx > r.right() + 1) continue;
@@ -123,6 +132,20 @@ void ArrTimeline::drawWarp(SkCanvas* c, const Ctx& x, const song::Clip& k, const
                       std::fabs(k.warp[(size_t)fHover.marker].s - P[i].s) < 1e-9) ||
                      (dragging && fDotIdx >= 0 && fDotIdx < (int)fWarp0.size() && std::fabs(fWarp0[(size_t)fDotIdx].s - P[i].s) < 1e-9) ||
                      (view && fS->warpPicked(k, P[i].s));
+    if (!view && !hot) {
+      const bool hit = P[i].hit;
+      if (tall < 3 || (hit && wx - before < 3)) continue;
+      before = wx;
+      ++warpMarks;
+      const float len = hit ? (low ? 3.f : 5.f) : (low ? 5.f : 8.f);
+      const float at = std::round((wx - 0.5f) * dpr) / dpr;  // on whole pixels, like the clip's bar lines
+      c->drawRect(SkRect::MakeXYWH(at, ty, 1, len), hit ? hitP : ownP);
+      if (!hit) {
+        const float hw = low ? 2.5f : 3.5f;
+        c->drawPath(SkPath::Polygon({{{at + 0.5f - hw, ty}, {at + 0.5f + hw, ty}, {at + 0.5f, ty + (low ? 3.f : 4.f)}}}, true), ownP);
+      }
+      continue;
+    }
     const float lw = hot ? 1.5f : 1.f, hw = hot ? 6.f : view ? 4.5f : 4.f, hh = hot ? 8.f : view ? 6.f : 5.f;
     if (view) c->drawRect(SkRect::MakeXYWH(wx + lw / 2, ty, 1, r.bottom() - ty), fillP(0x73000000));  // reads on light waves too
     c->drawRect(SkRect::MakeXYWH(wx - lw / 2, ty, lw, r.bottom() - ty), fillP(hot ? pageC(0xffffffff) : view ? pageC(0xccffd65a) : pageC(0x80ffd65a)));
