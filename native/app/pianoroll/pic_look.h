@@ -58,10 +58,7 @@ class PicPill : public Button {
       Lit light(this, c, x);
       if (fOn && enabled()) light.lamp(bounds(), x.th.onTop);
       light.ready();
-      const bool hot = hovered() && enabled(), warn = danger && hot;
-      Face f{fOn || warn, hot, fPressed && hovered(), !enabled()};
-      if (warn) f.onColor = mix(x.th.rec, x.th.btnBot, 0.6f);
-      light.button(bounds(), f);
+      light.button(bounds(), keyFace(x.th));
     } else {
       SkColor bg = fOn ? pageC(kOnBg) : pageC(kPillBg), edge = fOn ? pageC(kOnEdge) : pageC(kPillEdge);
       if (hovered() && enabled()) bg = danger ? pageC(0x40ff5a5a) : fOn ? pageC(0x47ffd35a) : pageC(0x1cffffff);
@@ -81,6 +78,13 @@ class PicPill : public Button {
   }
 
  protected:
+  // the plain key: the accent while on, the record red under the pointer on one that closes or takes away
+  Face keyFace(const Theme& th) const {
+    const bool hot = hovered() && enabled(), warn = danger && hot;
+    Face f{fOn || warn, hot, fPressed && hovered(), !enabled()};
+    if (warn) f.onColor = mix(th.rec, th.btnBot, 0.6f);
+    return f;
+  }
   Ic fIc;
   bool fDrop;
 };

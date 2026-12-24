@@ -1348,6 +1348,43 @@ int main(int argc, char** argv) {
   A->setLatency(0);
   A->setMode(ui::ArrangeScreen::Mode::Arrangement);
 
+  // ---- the flat look: slots are the arrangement's clips, a playing one is its full colour, buttons are the theme's plain faces
+  {
+    auto& prefs = app.frame().prefs;
+    const frame::Json was(prefs.text("look.theme"));
+    prefs.set("look.theme", frame::Json(std::string("flat")));
+    A->setMode(ui::ArrangeScreen::Mode::Clips);
+    G->select(tid[1], sceneId);
+    G->show(tid[1], sceneId);
+    G->selTrack.clear();
+    settle(0.4);
+    const ui::Theme& th = ui::pageTheme();
+    int row = 0;
+    for (int r : G->rows()) { if (S->ses.scenes[(size_t)r].id == sceneId) break; ++row; }
+    const SkRect cell = G->cellRect(c1, row).makeOffset(G->winRect().left(), G->winRect().top()), scene = G->sceneRect(row).makeOffset(G->winRect().left(), G->winRect().top());
+    auto pixel = [&](float px, float py) {
+      app.draw(surf->getCanvas(), W, H, 1, now, true);
+      SkPixmap pm;
+      surf->peekPixels(&pm);
+      return pm.getColor((int)px, (int)py);
+    };
+    auto same = [](SkColor a, SkColor b) {
+      return std::abs((int)SkColorGetR(a) - (int)SkColorGetR(b)) < 3 && std::abs((int)SkColorGetG(a) - (int)SkColorGetG(b)) < 3 && std::abs((int)SkColorGetB(a) - (int)SkColorGetB(b)) < 3;
+    };
+    const SkColor full = th.clipCol(S->tracks[(size_t)S->trackIndex(tid[1])].color);
+    check(th.flat && same(pixel(cell.right() - 4, cell.bottom() - 4), ui::mix(full, th.lkLane, th.lkClipA)), "flat: a slot has the body of a clip in the arrangement");
+    check(same(pixel(scene.right() - 6, scene.top() + 6), th.strip), "flat: a scene is a plain button face");
+    click(winOf(G, G->cellRect(c1, row)));
+    settle(0.1);
+    G->selTrack.clear();
+    check(L.state(tid[1]) && L.state(tid[1])->playing == sceneId && same(pixel(cell.right() - 4, cell.bottom() - 4), full), "flat: the playing clip shows in its full colour");
+    shot("clips-flat");
+    L.reset();
+    prefs.set("look.theme", was);
+    A->setMode(ui::ArrangeScreen::Mode::Arrangement);
+    settle(0.2);
+  }
+
   // ---- saving keeps the launcher
   std::string err, to = out + "/ses.421";
   check(S->save(to, err), "the song saves " + err);

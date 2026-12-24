@@ -30,9 +30,7 @@ inline SkColor flatClip(SkCanvas* c, const Theme& th, const SkRect& r, const son
     ink = th.ink;
   }
   c->restore();
-  SkPaint edge = lineP(shade(full, playing ? 0.35f : 0.15f));
-  edge.setAntiAlias(true);
-  c->drawRRect(flatClipBox(th, r.makeInset(0.5f, 0.5f)), edge);
+  ArrTimeline::clipEdge(c, th, r, full, false);
   return ink;
 }
 

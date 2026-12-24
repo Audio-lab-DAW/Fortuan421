@@ -74,12 +74,10 @@ float NoteKey::keyW() const {
 void NoteKey::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
   const Theme& th = x.th;
-  const bool hot = hovered() && enabled(), warn = danger && hot;
   Lit light(this, c, x);
   if (fOn && enabled()) light.lamp(b, th.onTop);
   light.ready();
-  Face f{fOn || warn, hot, fPressed && hovered(), !enabled()};
-  if (warn) f.onColor = mix(th.rec, th.btnBot, 0.6f);
+  const Face f = keyFace(th);
   if (join == Alone) light.button(b, f);
   else {  // the side it shares with the other key: no corners, one line between the two
     const float more = 2 * (th.radius + 1);
