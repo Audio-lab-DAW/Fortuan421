@@ -110,6 +110,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | VCA faders |  | `mix.vca` |
 | Mix snapshots |  | `mix.snaps` |
 | Routing map |  | `mix.routing` |
+| Performance impact in the Mixer |  | `mixer.impact` |
 | Cortex models (download real instruments)… |  | `inst.cortex.models` |
 | Follow the playhead | Cmd/Ctrl+Shift+F | `view.follow` |
 | Song overview | Cmd/Ctrl+Alt+O / Shift+O | `view.overview` |
@@ -297,6 +298,8 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Clip launcher: capture the selection as a scene |  | `ses.capture` |
 | Add a section at the playhead… |  | `arr.secAdd` |
 | Rename the section at the playhead… |  | `arr.secRename` |
+| Mix of its own in the section at the playhead, as it is now |  | `arr.secMix` |
+| Mix of the song again in the section at the playhead |  | `arr.secMixOff` |
 | Add a marker at the playhead |  | `arr.marker` |
 | Insert several bars at the playhead… |  | `arr.insertSeveral` |
 | Rename the selected track |  | `track.rename` |
@@ -770,4 +773,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-664 commands.
+689 commands.

@@ -122,6 +122,36 @@ void songSide(const std::string& out) {
   check(U.sections.size() == 4 && n == 3, "a duplicated section keeps its mix");
   U.setSongKey("snaps", fm::makeArr({}));
   check(U.sectionMix(1).empty() && !U.mixesOn(), "a deleted snapshot leaves the song's own mix");
+  // a split pan: its two sides belong to the mix, split or not to the song
+  {
+    song::Song P;
+    P.openValue(songValue(), "split");
+    P.newSectionMix(1);
+    P.showMixAt(10);
+    P.setTrackNum(0, "pan", 0.5);
+    P.setSplit({{0, true, -0.4, 0.2, 0}}, "Split");
+    check(P.tracks[0].split && eq(P.tracks[0].panL, -0.4) && eq(P.tracks[0].panR, 0.2), "the Drop has the split's places");
+    P.showMixAt(2);
+    check(P.tracks[0].split && eq(P.tracks[0].panL, -1) && eq(P.tracks[0].panR, 1) && eq(P.tracks[0].pan, 0), "outside it the track is split too and as wide as it was");
+    P.setTrackValue(0, "panl", 0.1, false);
+    check(eq(P.tracks[0].panL, 0.1) && P.sectionValue("t:t1:panl", 10, v) && eq(v, -0.4), "one side moved outside stays outside");
+    P.showMixAt(10);
+    P.setSplit({{0, false, -0.4, 0.2, -0.1}}, "Not split");
+    check(!P.tracks[0].split && eq(P.tracks[0].pan, -0.1), "not split any more: the Drop's place");
+    P.showMixAt(2);
+    check(!P.tracks[0].split && eq(P.tracks[0].pan, 0.55), "and the song's own in the middle of its two sides (" + n3(P.tracks[0].pan) + ")");
+  }
+  // several tracks at once
+  {
+    song::Song P;
+    P.openValue(songValue(), "many");
+    P.newSectionMix(1);
+    P.showMixAt(10);
+    P.setTrackFlags({{0, true}, {1, true}}, "mute", "Mute tracks", false);
+    P.setTrackValues({{2, 0.1}, {3, 0.2}}, "vol", {}, false);
+    const fm::Value O = P.value().get("tracks");
+    check(P.tracks[0].mute && P.tracks[1].mute && eq(P.tracks[2].vol, 0.1) && eq(O.at(2).get("vol").num(), 0.5) && O.at(0).get("mute").isNull(), "Mute and volume of several tracks go into the Drop too");
+  }
   // saved and opened again
   const std::string f = out + "/mixes.421";
   std::string err;
@@ -200,6 +230,19 @@ void soundSide(const std::string& dir) {
   close1(h.tone(2, 10, 14), h0.tone(2, 10, 14) * 2 * m, "a send opened there adds the echo's track");
   close1(h.tone(3, 10, 14), h0.tone(3, 10, 14) * m, "a volume lane goes on in it");
   check(h.tone(1, 7, 7.9) > 0.9 * h0.tone(1, 7, 7.9) && h.tone(1, 8.3, 8.6) < 0.02, "the change starts at the section's first beat and is over after a sixteenth of a bar");
+  // a split pan that swaps its sides in the Drop: a tone on the left alone goes over to the right
+  {
+    song::Song P;
+    P.openValue(songValue(), "swap");
+    for (int k = 0; k < 4; ++k) P.setWav("wt" + std::to_string(k + 1), sine(dir, k));
+    P.setSplit({{0, true, -1, -1, 0}}, "Left");
+    P.newSectionMix(1);
+    P.showMixAt(10);
+    P.setTrackValues({{0, 1}}, "panl", {}, false);
+    P.setTrackValues({{0, 1}}, "panr", {}, false);
+    const Heard q = render(*e, P, dir);
+    check(q.tone(0, 2, 6) > 0.1 && q.tone(0, 10, 14) < 0.005 && q.tone(0, 18, 22) > 0.1, "a split pan goes to the other side in the Drop (left " + n3(q.tone(0, 2, 6)) + ", then " + n3(q.tone(0, 10, 14)) + ")");
+  }
   // the lane against the section
   S.showMixAt(10);
   S.setTrackNum(3, "vol", 0.05);

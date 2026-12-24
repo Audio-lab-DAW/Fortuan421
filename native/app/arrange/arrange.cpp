@@ -163,6 +163,7 @@ bool ArrangeScreen::undoRedo(bool r) { return r ? redo() : undo(); }
 
 void ArrangeScreen::soundChanged(bool reload) {
   if (fMixHeld == "ms") fMixHeld.clear();  // the Master's fader was let go
+  fMixPush = false;  // the list goes below
   fHeaders->invalidate();
   if (reload) reloadEngine();
   else {
@@ -846,6 +847,7 @@ void ArrangeScreen::takeTones() {
 
 void ArrangeScreen::songChanged(bool reload) {
   if (fMixHeld == "ms") fMixHeld.clear();
+  fMixPush = false;
   measureTones();
   fOverview->drop();
   fLaunch.refresh(!reload);               // launched tracks go on with their clips, edited or not

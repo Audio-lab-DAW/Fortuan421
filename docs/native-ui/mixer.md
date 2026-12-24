@@ -57,7 +57,8 @@ Full redraw 16-23 ms (CPU raster; GPU is far less). Playing frame median 1.1-1.3
   - Read `Song::shown()` (not `value()`) for what a fader or a dial shows; the typed copy (`tracks`, `masterDb`) is the shown mix
     too. `value()` is the song's own. Write through the song's setters: `Song::putMix` puts it into the mix that shows.
   - Not in it: instruments, routing, the Master's effects, settings that are names or lists (a filter's type, an EQ's bands),
-    plug-ins' dials, before / after the fader of a send, the switches of devices that change notes. Tracks and effects added
+    plug-ins' dials, before / after the fader of a send, whether a pan is split (its two places are in the mix), the switches of
+    devices that change notes, what the assistant writes (it changes the song's own mix). Tracks and effects added
     after the snapshot stand as in the song. The Live page plays without section mixes.
   - Test: `fortuan_native_section_mix_test` (with the engine built it also listens to exports).
 - **Routing map** (header Routing): tracks left, groups and returns in the middle, Master right; lines for outputs,
