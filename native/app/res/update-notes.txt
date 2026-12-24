@@ -1,3 +1,4 @@
+v1.847 The Mixer has a Focus view: thin channels, and the selected one large, with its picture, effects, sends, pan, width and note. Switch between Console and Focus on the Mixer's pill.
 v1.847 The Mixer's settings menu is compact: click a part of the small channel to show or hide it, and pick faders and pictures from drop-downs that show them.
 v1.847 Channel names can stand at the bottom of the Mixer, and the effects in a channel have five looks.
 v1.847 Channel presets: save a channel's effects, sends and pan, and put them on other channels.
