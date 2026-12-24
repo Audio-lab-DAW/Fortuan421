@@ -356,6 +356,7 @@ void singChecks() {
 }
 
 #include "note_canvas_checks.h"
+#include "note_select_checks.h"
 
 int main(int argc, char** argv) {
   std::string only, out = "pianoroll-out", songPath = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab";
@@ -363,7 +364,7 @@ int main(int argc, char** argv) {
     std::string a = argv[i];
     if (a == "--out") out = argv[i + 1];
     else if (a == "--song") songPath = argv[i + 1];
-    else if (a == "--only") only = argv[i + 1];  // canvas: just the checks of note_canvas_checks.h
+    else if (a == "--only") only = argv[i + 1];  // canvas, select: just the checks of note_canvas_checks.h, note_select_checks.h
   }
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   fs::create_directories(out + "/state");
@@ -424,8 +425,12 @@ int main(int argc, char** argv) {
   settle(0.5);
   ui::PianoRoll* R = A->pianoRoll();
   check(R && !R->isOpen(), "the piano roll starts closed");
-  if (only == "canvas") {
-    for (const song::Track& t : S->tracks) if (t.name == "Pad") { noteCanvasChecks(Rig{app, A, S, R, t.clips[0].id, check, frame, settle, shot2, press, release, click, drag, key}); break; }
+  if (only == "canvas" || only == "select") {
+    for (const song::Track& t : S->tracks) if (t.name == "Pad") {
+      const Rig rig{app, A, S, R, t.clips[0].id, check, frame, settle, shot2, press, release, click, drag, key};
+      if (only == "canvas") noteCanvasChecks(rig); else noteSelectChecks(rig);
+      break;
+    }
     std::printf("%d failed\n", gFails);
     return gFails ? 1 : 0;
   }
@@ -2636,6 +2641,7 @@ int main(int argc, char** argv) {
       }
     }
     noteCanvasChecks(Rig{app, A, S, R, cid, check, frame, settle, shot2, press, release, click, drag, key});
+    noteSelectChecks(Rig{app, A, S, R, cid, check, frame, settle, shot2, press, release, click, drag, key});
     // ---- how velocity is shown, and the wave ghost (part 7)
     {
       auto popups = [&] { return app.ui().layers().size(); };
