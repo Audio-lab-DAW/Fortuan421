@@ -11,6 +11,7 @@
 #include "core/app_core.h"
 #include "files/files.h"
 #include "frame/update_install.h"
+#include "places/scan.h"
 
 namespace fn {
 namespace fs = std::filesystem;
@@ -27,10 +28,18 @@ void AppCore::wireUpdates() {
   const auto last = frame::takeUpdateResult(resultFile);
   if (last.found && last.ok) fFrame->notices.post("Updated to Fortuan " + last.label, 1, frame::Notices::Loud);
   else if (last.found) fFrame->notices.post("The update to " + last.label + " did not work. " + last.error + " Your Fortuan was not changed.", 3, frame::Notices::Loud);
-  fAi->work([dir](ai::Jobs::Cancel) -> std::function<void()> {
+  // and only one Fortuan stays: older copies in the Applications folders go to the Trash
+  fAi->work([this, dir, app](ai::Jobs::Cancel) -> std::function<void()> {
     std::error_code ec;
     fs::remove_all(fs::u8path(dir), ec);
-    return {};
+    frame::removeSwapLeftovers(app);
+    if (std::atoi(FN_BUILD_NUMBER) <= 0) return {};  // a copy built by hand tidies nothing
+    const std::string home = places::homeFolder();
+    std::vector<std::string> dirs = {"/Applications"};
+    if (!home.empty()) dirs.push_back(home + "/Applications");
+    auto old = frame::olderCopies(app, dirs, FN_DAW_VERSION, std::atoi(FN_BUILD_NUMBER));
+    if (old.empty()) return {};
+    return [this, old] { trashOlderCopies(old); };
   });
 
   frame::UpdateIO io;
@@ -90,6 +99,23 @@ void AppCore::wireUpdates() {
   io.quit = [this] { fFrame->cmds.run("app.quit"); };  // the normal way out, with the unsaved song looked after
   io.install = [app, resultFile](const std::string& payload, const std::string& label) { frame::startFinish(payload, app, resultFile, label); };
   u.setIO(std::move(io));
+}
+
+void AppCore::trashOlderCopies(const std::vector<frame::AppCopy>& old) {
+  std::string gone, stayed;
+  for (auto& c : old) {
+    if (fHost.appRunning(c.path)) continue;  // it is open: the next start looks again
+    const auto stem = fs::u8path(c.path).stem().u8string();
+    const std::string name = std::string(stem.begin(), stem.end()) + (c.version.empty() ? "" : " " + c.version);
+    std::string& s = fHost.moveToTrash(c.path) ? gone : stayed;
+    s += (s.empty() ? "" : ", ") + name;
+  }
+  if (!gone.empty()) fFrame->notices.post("Older Fortuan moved to the Trash: " + gone, 0, frame::Notices::Loud);
+  auto& p = fFrame->prefs;
+  if (!stayed.empty() && p.text("updates.olderStayed") != stayed) {  // said once
+    p.set("updates.olderStayed", frame::Json(stayed));
+    fFrame->notices.post("There is an older Fortuan in Applications that could not be moved: " + stayed + ". Drag it to the Trash in the Finder.", 2, frame::Notices::Loud);
+  }
 }
 
 }  // namespace fn

@@ -18,6 +18,7 @@
 #include "ctl/controllers.h"
 #include "ctl/song_model.h"
 #include "frame/frame.h"
+#include "frame/update_install.h"
 #include "ai/ai.h"
 #include "files/files.h"
 #include "platform/platform.h"
@@ -203,6 +204,7 @@ class AppCore {
   ai::SongBridge songBridge();
   // core/app_settings.cpp: the Settings rows reach the parts of the app they are about
   void wireSettings();
+  void trashOlderCopies(const std::vector<frame::AppCopy>& old);  // and says so
   void wireUpdates();  // core/app_update.cpp: updates inside the app
   void applyRates();
   void openAudioDevice(bool say);

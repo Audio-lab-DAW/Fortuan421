@@ -471,6 +471,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Lightest: Half Resolution `bma.half`
 
 - Check for Updates… `help.checkUpdates`
+- Revert to Older Version… `help.revert`
 - Sound Card
   - Interface and DAC… `settings.audio`
   - Look for Sound Cards Again `audio.refresh`

@@ -211,6 +211,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | About Fortuan |  | `app.about` |
 | Reset every setting… |  | `help.resetAll` |
 | Check for updates… |  | `help.checkUpdates` |
+| Revert to older version… |  | `help.revert` |
 | Run the benchmark (B1: Light, Normal, Heavy)… |  | `help.benchmark` |
 | Restart Fortuan |  | `app.restart` |
 | Restart in safe mode… |  | `help.safeMode` |
@@ -736,4 +737,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-652 commands.
+653 commands.
