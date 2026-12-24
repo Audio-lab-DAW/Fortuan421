@@ -569,14 +569,17 @@ class BigChoice : public View {
  public:
   BigChoice(frame::Prefs& p, std::string preset, std::string title, std::string what) : fPrefs(p), fPreset(std::move(preset)), fTitle(std::move(title)) {
     height(56).padding(9).gap(2).grow();
-    add<Label>(fTitle, 3, Label::Ink, 600);
-    add<Label>(std::move(what), 1, Label::Lab);
+    fHead = add<Label>(fTitle, 3, Label::Ink, 600);
+    fHead->colorFn = [this](const ui::Theme& t) { return t.flat && lit() ? t.onAccent : t.ink; };
+    fWhat = add<Label>(std::move(what), 1, Label::Lab);
+    fWhat->colorFn = [this](const ui::Theme& t) { return t.flat && lit() ? ui::withAlpha(t.onAccent, 0.85f) : t.lab; };
   }
   void paint(SkCanvas* c, const ui::Ctx& x) override {
     ui::Face f;
     f.on = lit();
     f.hot = hovered();
     f.down = fDown;
+    if (f.on != fWas) { fWas = f.on; fHead->refresh(); fWhat->refresh(); }  // their writing is another one on the accent
     ui::flatFace(c, x.th, bounds(), f);
   }
   bool pointer(const PointerEvent& e, SkPoint p) override {
@@ -599,6 +602,8 @@ class BigChoice : public View {
   std::string describe() const override { return fTitle; }
 
  private:
+  Label *fHead, *fWhat;
+  bool fWas = false;
   frame::Prefs& fPrefs;
   std::string fPreset, fTitle;
   bool fDown = false;

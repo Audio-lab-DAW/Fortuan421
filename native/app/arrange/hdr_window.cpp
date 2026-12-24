@@ -517,7 +517,7 @@ void HdrWindow::paint(SkCanvas* c, const Ctx& x) {
     if (q.a == Per && th.flat) {  // a tick box and its name
       const SkRect k = SkRect::MakeXYWH(q.r.left(), q.r.centerY() - Toggle::kSide / 2, Toggle::kSide, Toggle::kSide);
       drawTick(c, th, k, q.on ? 1.f : 0.f, false);
-      textAt(c, x, q.label, q.r.left() + 26 + 6, q.r.centerY() + 4, 11.5f, th.ink, false, true);
+      textAt(c, x, q.label, k.right() + 8, q.r.centerY() + 4, 11.5f, th.ink, false, true);
       continue;
     }
     if (q.a == Per) {  // a switch and its name
