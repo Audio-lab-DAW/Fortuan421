@@ -28,6 +28,7 @@ class DuckGraph {
   float duckDb() const;     // how far it ducks now, dB (0 = not)
   float mostDb() const;     // the most in the last 4 s
   void draw(SkCanvas* c, const SkRect& r, const PicArgs& a, float rightInset);
+  void lines(SkCanvas* c, const SkRect& r) const;  // the last 4 seconds alone: the trigger filled, how far it ducks as a line; 0 dB at the top, -60 at the foot
   static double gainAfter(const DeviceState& s, const DeviceDef& d, double ms);  // the shape: gain `ms` after a hit
 
  private:

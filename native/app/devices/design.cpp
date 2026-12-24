@@ -1,6 +1,8 @@
 // Fortuan Native: the hand-made layouts of the devices (design.h).
 #include "devices/design.h"
 
+#include "devices/inst_pics.h"
+
 #include <map>
 #include <set>
 
@@ -47,7 +49,7 @@ const Line kLines[] = {
      "Echo: feedback! + time* diff / c:sync | Tape: drive* wow* / rate tape | Tone: lowcut [] highcut | Stereo: width= | ~Output: mix* / duck / c:ping"},
     // ---- the large ones: tabs named after what they hold (the automatic tabs were called Main, More, Shape, Detail ...)
     {"etape", false,
-     "Echo > Machine: c:mach | Echo: c:sync / c:note / rep! + time* glide | Detail: drive= fade= tone= duck= duckr= | ~Output: blend* / level"
+     "Echo > Machine: c:mode / c:mach / c:empty | Echo: c:sync / c:note / rep! + time* glide | Detail: drive= fade= tone= duck= duckr= | ~Output: blend* / level"
      " || Tape > Warmth: c:wtype / warm* + lheat= oheat= age= | Drag: c:dshape / drag* + drate dlink | Tone: lowc [] highc"
      " || Stereo > Right side: c:noteR / timeR* offset | Width: spread* lean | Cross feed: xfeed* xbias"
      " || Pattern > Rhythm: c:patshape / c:patpan / patlen= swing= pulse= | Smear: c:splace / smear* + ssize | Lock: c:unlock"},
@@ -129,16 +131,16 @@ const Line kLines[] = {
      " || Keys > Voices and tune: c:hifi / voices= tune= fine= | Pitch: c:ksrc / c:knote / c:ksrcT | ~Output: mix* / gain"},
     // ---- curves that move a sound in time
     {"shaper", false,
-     "Shape: c:tgt / depth! | Time: c:rsync / rate phase | Detail: c:smooth / fbase"},
+     "Target: c:tgt / depth! | Time: c:rsync / rate phase | Detail: c:smooth / fbase | c:@tools"},
     {"ftvs", false,
-     "Shape: c:cyc c:smooth / depth! + soft phase | Bands: c:bnd / c:bs / x1= / x2= | Start: c:trig / c:nf / thr= | & Snap: c:snap"},
+     "Shape: c:cyc c:smooth / depth! + soft phase | Bands: c:bnd / c:bs / x1= / x2= | c:@tools | Start: c:trig / c:nf / thr= | & Snap: c:snap"},
     {"ftms", false,
-     "Shape: c:tg / depth! + soft phase | Targets: c:on_flt c:on_pan / c:on_wid c:on_crs / res | Grid: c:cyc / c:snap / c:smooth"},
+     "Curve: c:tg / depth! + soft phase | c:@tools | Targets: c:on_flt c:on_pan / c:on_wid c:on_crs / res | Grid: c:cyc / c:snap / c:smooth"},
     {"ftsf", false,
-     "Steps: c:div | ~Output: mix!"},
+     "Step: c:div | ~Output: mix! | c:@tools"},
     // ---- note effects
     {"arp", false,
-     "Pattern: c:style c:rate | Notes: gate! + oct* swing len"},
+     "Pattern: c:style c:rate c:@tools | Notes: gate! + oct* swing len"},
     {"chord", false,
      "Chord: strum! + vel*"},
     {"mutil", false,
@@ -147,7 +149,8 @@ const Line kLines[] = {
      " || Echo > Echo: c:edel / echo! + efb* etr"},
     {"bnotes", false,
      "Bounce > Ball: c:bmode / grav! + speed* mass fric | Notes: life* len / voices | Velocity: vh vfade | Chance: rdir= rlen= range= seed="
-     " || Notes > Key: c:scale / c:tonic | Timing: c:sync / c:quant | Melody: c:walk / c:ivl | Harmony: c:harm | Play: c:auto c:thru"},
+     " || Notes > Key: c:scale / c:tonic | Timing: c:sync / c:quant | Melody: c:walk / c:ivl | Harmony: c:harm | Play: c:auto c:thru"
+     " || Chords > Chord steps: c:pg0 c:pg1 c:pg2 c:pg3 / c:pg4 c:pg5 c:pg6 c:pg7 / c:prate | Next balls: c:r2 / c:r3 / c:r4"},
     {"nrep", false,
      "Repeat: c:rate / count! + gate* | Feel: decay chance | Pattern: c:pat / steps= fills= rot="},
     {"nvel", false,
@@ -169,7 +172,7 @@ const Line kLines[] = {
     {"nharm", false,
      "Fit: c:snap / c:follow | More notes: c:add / vel!"},
     {"nseq", false,
-     "Play > Steps: c:rate / gate! + swing* | Order: c:dir / steps= | Key: c:scale / c:root"
+     "Play > Steps: c:rate / gate! + swing* | Order: c:dir / c:@tools / steps= | Key: c:scale / c:root"
      " || Steps 1-8 > Pitch 1 to 8: n1= / n2= / n3= / n4= + n5= / n6= / n7= / n8= | Level 1 to 8: v1= / v2= / v3= / v4= + v5= / v6= / v7= / v8="
      " || Steps 9-16 > Pitch 9 to 16: n9= / n10= / n11= / n12= + n13= / n14= / n15= / n16= | Level 9 to 16: v9= / v10= / v11= / v12= + v13= / v14= / v15= / v16="},
     {"nbend", false,
@@ -226,7 +229,7 @@ const Line kLines[] = {
     {"prism", false,
      "Prism: amt! + pitch* spread* / fb tone | Sweep: c:dir / c:sync / c:band | Detail: sdepth= trans= / xlo= xhi= | ~Output: mix*"},
     {"tstop", false,
-     "Effect: c:fx | ~Stop: stop! | Steps: c:rate | Stutter: c:slen"},
+     "Effect: c:fx / c:hold | ~Stop: stop! | Step size: c:rate | Stutter size: c:slen | Pattern: c:@tools"},
     // ---- stereo and tools
     {"imager", false,
      "Width: w1* w2* w3* w4* | Splits: x1= x2= x3= | Mid and side: mg= sg= | Listen: c:bmono / c:solo | ~Output: out"},
@@ -363,6 +366,11 @@ std::vector<std::string> words(const std::string& s) {
   return o;
 }
 
+bool hasTools(const DeviceDef& d) {
+  const InstPic* pic = ownPic(d.type, d.inst);
+  return pic && pic->tools;
+}
+
 // the line as tabs; bad: what it names that the device does not have, or names twice
 std::vector<Tab> parse(const DeviceDef& d, const std::string& text, std::vector<std::string>* bad) {
   std::vector<Tab> tabs;
@@ -411,14 +419,14 @@ std::vector<Tab> parse(const DeviceDef& d, const std::string& text, std::vector<
                   for (auto& c : d.choices) if (c.k.rfind(start, 0) == 0) { w = c.k; break; }
             }
             cell.k = w;
-            const bool there = cell.choice ? d.choice(w) != nullptr : d.param(w) != nullptr;
+            const bool there = w == kToolsCell ? hasTools(d) : cell.choice ? d.choice(w) != nullptr : d.param(w) != nullptr;
             const std::string id = (cell.choice ? "c:" : "") + w;
             if (!there) { if (bad) bad->push_back(d.type + ": no control '" + id + "'"); continue; }
             if (auto [was, first] = seen.emplace(id, sec.when); !first) {
               const bool never = !sec.when.empty() && !was->second.empty() && ("!" + sec.when == was->second || "!" + was->second == sec.when);
               if (!never) { if (bad) bad->push_back(d.type + ": '" + id + "' stands twice"); continue; }  // twice on screen
             }
-            (cell.choice ? sec.choices : sec.params).push_back(w);
+            if (w != kToolsCell) (cell.choice ? sec.choices : sec.params).push_back(w);
             row.push_back(cell);
           }
           if (!row.empty()) col.push_back(row);
@@ -442,6 +450,7 @@ std::vector<Tab> parse(const DeviceDef& d, const std::string& text, std::vector<
     if (c.k.rfind("The wave of the ", 0) == 0) continue;
     if (!seen.count("c:" + c.k)) { picks.push_back({c.k, 0, true, 0}); more.choices.push_back(c.k); if (bad) bad->push_back(d.type + ": 'c:" + c.k + "' has no place"); }
   }
+  if (hasTools(d) && !seen.count(std::string("c:") + kToolsCell) && bad) bad->push_back(d.type + ": its picture's tools have no place");
   if (!dials.empty() || !picks.empty()) {
     std::vector<std::vector<Cell>> col;
     for (size_t i = 0; i < dials.size(); i += 4) col.push_back({dials.begin() + (long)i, dials.begin() + (long)std::min(dials.size(), i + 4)});

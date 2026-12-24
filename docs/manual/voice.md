@@ -6,6 +6,13 @@ Voice is an all-in-one vocal workshop for singing and speech. It combines **live
 
 (Source of every name, range, and default below: `vxCore`, `vxWLF`, `vxDraw`, `vxWinOpen`, `vxChain`, `vxInit` (`ND('voice')`), and `vaiOpen` in `index.html`, `al::vox::Voice` in `native/engine/core/dev_voice.h`, plus `desktop/voice-ai.js` and `desktop/voice-ai-worker.js`. The recipes are starting points to tune by ear.)
 
+## In Fortuan (the native app, from 1.851)
+- The upper part shows a voice that sings two notes a little off (thin) and what comes out (bold), over the notes of your scale. The other voices of the choir and the doubler stand at their own notes, in the colour of their side, as late as they come. It is an example, not your recording.
+- Drag the start of the bold line for **Pitch**, its end towards the note for **Correct**, the point after the second note starts for **Speed**. Click a note's name to make it the key, the two words at the top for the character and the scale.
+- **Throat** is how loud a vowel is over its frequencies: thin before, bold after. Drag its peak for **Formant**, the ring for the spread between the voices.
+- **Stage** shows where every voice stands: left and right, the later ones further back. Drag the outer voice sideways for the width and up for how late they come, the number for how many, the ring for the **Doubler**.
+- The rest of this guide was written for the old web app. Recording, note editing on the picture and AI voice are not in the native app's Voice.
+
 ## The idea in one minute
 1. **Drop Voice onto a vocal track and choose how you want to work:**
    - **Live / playback effect:** loads **`Natural`** (`Correct: 0%`, `Speed: 40 ms`, `Voice: Natural`, `Voices: 1`, `Doubler: 0%`, `Mix: 100%`, `Keep formant: on`, `You: Find out`). Open **Preset** in the header (or click **`‹` / `›`**) to browse **23 built-in presets** across four groups, or click **Live** to sing through the microphone right away.

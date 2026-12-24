@@ -6,6 +6,11 @@ Multi Shaper lets you draw up to **four song-locked curves inside one device** â
 
 (Source of every name, range, and default below: `FTMS`, `ND('ftms')`, `FXPRE.ftms`, `HND.ftms`, `ftMsP`, and `FTMS_WL` in `index.html`, plus `ftx::MultiShaper` in `native/engine/core/dev_ftseq.h` and `fx_defaults.h`. The recipes are starting points to tune by ear.)
 
+## In Fortuan (the native app, from 1.851)
+- The five small signs beside the picture change the whole curve at once: **Invert**, **Reverse**, **Double** (twice in the same time), **Flat** (a line that leaves the sound as it is) and **Random**. A right-click on the picture lists the same by name. Each is one step to undo.
+- They change the curve chosen under **Curve**; the other three stay.
+- The rest of this guide was written for the old web app; what it says about the panel can look different here.
+
 ## The idea in one minute
 1. **Drop Multi Shaper onto a track or bus and pick a preset.** A newly added Multi Shaper starts on **Filter > Sweep up, 1 bar** (`Length: 1 bar`, `Curve: Filter`, **Filter** ticked, `Snap: 1/16`, `Smooth segments` on, `Depth: 100%`, `Smooth: 2 ms`, `Offset: 0%`, `Resonance: 0.8`), sweeping a warm low-pass filter open across every bar. Open **Preset** for **11 starting points** across **Filter**, **Pan and width**, **Crush**, and **Combined**.
 2. **Layer up to four curves on the same display:**

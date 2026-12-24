@@ -430,6 +430,7 @@ bool liveText(const DeviceState& s, const std::string& key) {
   std::string name;
   double v;
   if (gridNumber(s, key, name, v)) return true;
+  if (s.type == "ftrack" && key == "ch" && s.nest.count(key)) return true;  // a Rack's levels, places, M and S (dev_rack.h takes the chains whole)
   return s.inst && ((s.type == "crk" && key == "fd") || (s.type == "acen" && key == "c:abd"));  // Abduct: the note goes on while it pulls
 }
 
@@ -445,6 +446,8 @@ std::string paramsEntry(const std::string& trackId, int sceneFx, const DeviceSta
            (b.solo ? "true" : "false") + ",\"dyn\":" + (b.dyn ? "true" : "false") + ",\"dr\":" + num(b.dr) + ",\"th\":" + num(b.th) + "}";
     }
     p += "]";
+  } else if (s.type == "ftrack" && key == "ch" && s.nest.count(key)) {
+    p = "\"ch\":" + fm::json::toText(s.nest.at(key));
   } else if (key == "steps") {
     p = "\"steps\":[";
     for (size_t i = 0; i < s.steps.size(); ++i)

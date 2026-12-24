@@ -14,6 +14,7 @@
 #include "core/safe_text.h"
 #include "clips/clips.h"
 #include "devices/catalog.h"
+#include "devices/dock.h"
 #include "devices/song_link.h"
 #include "frame/frame.h"
 #include "frame/json.h"
@@ -123,7 +124,11 @@ Value rackMap(const std::string& devId, const std::string& devType, const std::s
 
 namespace {
 
+std::string gRack;  // the Rack whose window was opened from its device; empty or gone: the track's first one
+
 int rackIndex(const Value& fx) {
+  if (!gRack.empty())
+    for (size_t i = 0; i < fx.size(); ++i) if (S_(fx.at(i).get("type")) == "ftrack" && S_(fx.at(i).get("id")) == gRack) return (int)i;
   for (size_t i = 0; i < fx.size(); ++i) if (S_(fx.at(i).get("type")) == "ftrack") return (int)i;
   return -1;
 }
@@ -466,8 +471,14 @@ void installRacks(AppCore& app, Reg& C) {
   });
   C("fx.rackPanel", "Rack: chains, devices and macros\u2026", "Devices", "rack chains parallel macros window", [ap] {
     if (!songOf(*ap)) return needSong(*ap);
+    gRack.clear();
     fillRack(*ap, openSheet(*ap, "rack", std::make_unique<Sheet>("Rack", 640)));
   });
+  if (dev::DevicesDock* D = app.devicesDock())
+    D->rackWindow = [ap](const std::string&, const std::string& id) {
+      gRack = id;
+      fillRack(*ap, openSheet(*ap, "rack", std::make_unique<Sheet>("Rack", 640)));
+    };
 }
 
 }  // namespace fn::rest

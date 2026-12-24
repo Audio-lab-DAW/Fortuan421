@@ -101,6 +101,7 @@ struct Rack : Processor {
     struct Branch {
         std::unique_ptr<Chain> chain;
         float gain = 1, pan = 0; bool on = true;
+        float was = -1;                // the level the last block ended at (-1: none yet): a moved level or M / S glides over one block
         std::vector<float> L, R;
         DelayRing pad; int want = 0;   // a chain with less look-ahead than the longest one waits for it (the page's ftF33Lat)
     };
@@ -187,15 +188,17 @@ struct Rack : Processor {
         for (int i = 0; i < n; i++) { oL[i] = 0; oR[i] = 0; }
         float pL[kMaxBlock], pR[kMaxBlock];
         for (auto& b : br) {
-            if (!b.on) continue;
+            const float to = b.on ? b.gain * outG : 0.f, from = b.was < 0 ? to : b.was;
+            b.was = to;
+            if (!b.on && from == 0.f) continue;
             float* bl = b.L.data(); float* bR = b.R.data();
             for (int i = 0; i < n; i++) { bl[i] = L[i]; bR[i] = R[i]; }
             bool mono = monoIn;
             b.chain->process(bl, bR, n, &mono);
             b.pad.run(bl, bR, n, b.want, std::max(64, (int)(ctx.sampleRate * .02)));
             panFixed(b.pan, bl, bR, mono, pL, pR, (size_t)n);
-            const float g = b.gain * outG;
-            for (int i = 0; i < n; i++) { oL[i] += pL[i] * g; oR[i] += pR[i] * g; }
+            if (from == to) for (int i = 0; i < n; i++) { oL[i] += pL[i] * to; oR[i] += pR[i] * to; }
+            else for (int i = 0; i < n; i++) { const float g = from + (to - from) * (float)(i + 1) / (float)n; oL[i] += pL[i] * g; oR[i] += pR[i] * g; }
         }
     }
     std::vector<std::pair<std::string, double>> meters() const override { return {{"chains", (double)br.size()}}; }

@@ -77,26 +77,27 @@ std::string ParamDef::format(double v) const {
   if (u == "s" || u == "s1") return a < 0.9995 ? number(v * 1000, a < 0.00995 ? 1 : 0) + " ms" : number(v, digits(v)) + " s";
   if (u == "ms" || u == "ms1") return a >= 999.5 ? number(v / 1000, digits(v / 1000)) + " s" : number(v, a < 9.95 ? 1 : 0) + " ms";
   if (u == "vxsp") return v < 1 ? "hard" : number(v, 0) + " ms";
-  if (u == "dB" || u == "LUFS" || u == "dBTP" || u == "dB a turn") return number(v, 1) + " " + u;
-  if (u == "turn") return number(v, 1) + " dB a turn";
+  if (u == "dB" || u == "LUFS" || u == "dBTP") return number(v, 1) + " " + u;
+  if (u == "turn" || u == "dB a turn") return number(v, 1) + " dB";  // lost with each turn round the hole
   if (u == "oct" && (label == "Slope")) return number(v, 1) + " dB/oct";
   if (u == "st" || u == "vxst") return number(v, std::fabs(v - std::round(v)) < 0.05 ? 0 : 1) + " st";
   if (u == "ct") return number(v, 0) + " ct";
   if (u == "deg" || u == "\xC2\xB0") return number(v, 0) + "\xC2\xB0";
   if (u == ":1") return number(v, 1) + ":1";
   if (u == "/s") return number(v, 0) + " /s";
-  if (u == "bit" || u == "bands") return number(v, 0) + " " + u;
+  if (u == "bit") return number(v, 0) + " bit";
+  if (u == "bands") return number(v, 0);
   if (u == "stg") return number(v, 0) + " stages";
   if (u == "Suns") {
-    if (a >= 1e6) return number(v / 1e6, a < 1e7 ? 1 : 0) + " million Suns";
-    if (a >= 1e3) return number(v / 1e3, 0) + " thousand Suns";
+    if (a >= 1e6) return number(v / 1e6, a < 1e7 ? 1 : 0) + " million";
+    if (a >= 1e3) return number(v / 1e3, 0) + " thousand";
     return number(v, 0) + (v < 1.5 ? " Sun" : " Suns");
   }
   if (u == "Cubic") {  // the lattice's shape, between four forms
     static const char* const n[] = {"Cubic", "Hex", "Quasi", "Harmonic"};
     const double x = std::clamp(v, 0.0, 100.0) / 100 * 3;
     const int i = (int)std::round(x);
-    return std::fabs(x - i) < 0.08 ? n[i] : std::string(n[(int)x]) + " to " + n[std::min(3, (int)x + 1)];
+    return std::fabs(x - i) < 0.08 ? n[i] : std::string(n[(int)x]) + "/" + (x > 2 ? "Har" : n[(int)x + 1]);
   }
   if (u.rfind("a = ", 0) == 0) return "a = " + number(v, v >= 0.99 ? 3 : 2);
   if (u == "x" || u == "rx" || u.rfind("\xC3\x97", 0) == 0) return number(v, digits(v)) + "\xC3\x97";
@@ -381,6 +382,7 @@ static DeviceDef readDef(const Json& j, bool inst) {
           if (d.presets[k].name == q.name && settingsText(p->a[k]) == settingsText(x)) q.twin = (int)k;
       d.presets.push_back(q);
     }
+  if (d.type == "ftrack") d.lists = {"ch", "mm", "mn"};  // its chains, what the macros move, their names: no preset has them
   makeTabs(d, j.find("tabs"), j.find("sec"));
   if (d.tabs.empty()) d.tabs.push_back(Tab{"Main", "", {}});
   applyDesign(d);
@@ -656,6 +658,11 @@ bool DeviceState::same(const DeviceState& o) const {
   return true;
 }
 
+// Numbers without a dial that a device's own picture sets: a preset sets them too (Vector Delay's range and emitter).
+static bool onPicture(const std::string& type, const std::string& key) {
+  return type == "vdelay" && (key == "x0" || key == "x1" || key == "y0" || key == "y1" || key == "ex" || key == "ey");
+}
+
 void DeviceState::apply(const DeviceDef& d, const Preset& p) {
   if (p.full.isObj()) {
     curves.clear();
@@ -674,12 +681,13 @@ void DeviceState::apply(const DeviceDef& d, const Preset& p) {
   }
   for (auto& [k, x] : p.num)
     if (auto* q = d.param(k)) v[k] = std::clamp(x, std::min(q->lo, q->hi), std::max(q->lo, q->hi));
+    else if (!inst && onPicture(type, k)) v[k] = x;
   for (auto& [k, x] : p.text) s[k] = x;
   if (p.hasBands) bands = p.bands;
   if (!p.steps.empty()) for (size_t i = 0; i < steps.size(); ++i) steps[i] = p.steps[i % p.steps.size()];
   for (auto& k : d.lists) {  // an effect's curve, steps, second state: the preset's, and none where it has none
     auto it = p.lists.find(k);
-    if (it != p.lists.end()) nest[k] = it->second; else nest.erase(k);
+    if (it != p.lists.end()) nest[k] = it->second; else if (type != "ftrack") nest.erase(k);  // (a Rack keeps its chains)
   }
   curves.clear();  // a preset forgets what was drawn (Kick designer, Fractal)
   if (type == "crk") {
@@ -704,6 +712,8 @@ std::string presetLike(const DeviceDef& d, const DeviceState& s, bool loose) {
     DeviceState t = fresh;
     t.apply(d, q);
     for (auto& [k, x] : q.text) if (!k.empty() && k[0] == '_' && !s.s.count(k)) t.s.erase(k);  // the page's own marks, never read from a song
+    for (auto& [k, x] : q.num) if (!s.v.count(k) && !d.param(k)) t.v.erase(k);  // a song from before the picture set them
+    if (auto k = s.v.find("kill"); k != s.v.end()) t.v["kill"] = k->second;  // how often Echo Tape's loop was emptied
     if (t.v != s.v || t.s != s.s || t.curves != s.curves || t.bands != s.bands || t.steps != s.steps || t.nest.size() != s.nest.size()) continue;
     for (auto a = t.nest.cbegin(), b = s.nest.cbegin(); fits && a != t.nest.cend(); ++a, ++b) fits = a->first == b->first && fm::equal(a->second, b->second);
     if (fits) { best = q.id; most = says; }

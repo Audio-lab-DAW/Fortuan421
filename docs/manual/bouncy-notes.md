@@ -6,6 +6,15 @@ Bouncy Notes is Fortuan's **physics-driven MIDI note generator** for instrument 
 
 (Source of every name, range, physics formula, wall rule, and preset below: `PBSC`, `PBTON`, `bnBalls`, `bnX`, `bnY`, `bnRun`, `bnDraw`, `bnSeg`, `bnWallHit`, `bnWallDraw`, `bnDeg`, `BNWALK`, `BNHARM`, `bnRows`, `bnProg`, `ND('bnotes')`, `bn2Init`, `tfInit`, `FXPRE.bnotes`, `DVSTART.bnotes`, `mfxNotes`, and `nbMfx` in `index.html`, plus `al::midi::Pass` in `native/engine/core/dev_midi.h`. The recipes are starting points to judge by ear.)
 
+## In Fortuan (the native app, from 1.851)
+- The upper part shows what one played note does: the ball falls, and every landing is a note, sooner and softer each time. With **Auto** the held note drops another ball at every **Interval**; those are drawn paler.
+- Drag the first landing for **Gravity** (with a **Rhythm** it is the rhythm, from note to note), the top of the second arc for **Friction**, the ring at the top for **Lifetime**, and with Auto the ring at the second ball for **Interval**.
+- The part below shows the notes that come out: how high, how long and how loud, with the lines of the scale. Drag the first note's end for **Length**, the ring at the right for **Random direction**, and the dashed line for **Range**.
+- The eight cells at the foot are the **chord steps**: click one to choose the step of the scale (I to VII) the notes move to. **Each step** says how long one lasts. They are on the tab **Chords** too, next to **Next balls**, which gives the second, third and fourth ball of Auto their own rhythm.
+- A pale control does nothing in the way the balls bounce now, for example Gravity while a Rhythm sets the time.
+- The walls and the turning box of the old web app are not in Fortuan.
+- The rest of this guide was written for the old web app; what it says about the panel can look different here.
+
 ## The idea in one minute
 1. **Add Bouncy Notes to an instrument track with a MIDI clip:**
    - Open the **Effects Browser** → **MIDI** → **Bouncy Notes** (or search for *Bouncy Notes* in the Command Palette).

@@ -4,6 +4,15 @@ Echo Tape is a tape and analogue echo effect. Instead of repeating a sound clean
 
 (Source of every name and range below: the Echo Tape panel in `index.html`, the engine in `native/engine/core/dev_echotape.h`, and `docs/research-echo-tape.md`. The recipes are starting points to tune by ear.)
 
+## In Fortuan (the native app, from 1.851)
+- The picture shows the sound and its echoes over the time: what the left side plays stands above the middle line, the right side's part below it. Short times get more room than long ones. Drag the first echo sideways for **Time** (with a note value it takes the note that lies nearest), the second one up and down for **Repeats**, the ring for **Swing**.
+- Under it is the tone: the first echo, and thinner the fourth, so you see how fast the repeats get dark. Drag its two points for **Cut low** and **Cut high**.
+- **Mode** has four ways: One echo, Two sides, Bounce, Pattern. In Two sides and Bounce the right side has its own point.
+- In **Pattern** the picture is the pattern: drag an echo sideways and up or down, double-click an empty place for a new one, double-click an echo to take it away (up to 16). The dashed line is where the pattern starts again: sideways it is the **Length**, up and down the **Repeats**. The preset group **Patterns** has six to start from.
+- **Empty the loop** silences what is still going round, useful when Repeats stands above 100 %.
+- Controls of the other modes are pale: they do nothing in this one.
+- The rest of this guide was written for the old web app; what it says about the panel can look different here.
+
 ## The idea in one minute
 1. Choose a **Mode** (how the echoes are arranged: one echo, two separate left/right echoes, bouncing left and right, or a drawn pattern of taps).
 2. Choose a **Machine** (the character of the echo: clean digital, smooth studio tape, worn drifting tape, dark analogue bucket delay, gritty radio, or hazy space).

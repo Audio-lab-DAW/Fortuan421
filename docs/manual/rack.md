@@ -8,6 +8,13 @@ Rack lives under **Stereo & utility** in the left **Effects** browser, and you c
 
 (Source of every name, range, and default below: `FTR33`, `ND('ftrack')`, `ftF33Html`, `ftF33Node`, `ftF33NbSplit`, `FTR33B`, `ftF33MacHtml`, `ftF33PreMenu`, `ftF33NbMacLanes`, and `NPRK` in `index.html`. The recipes are starting points to tune by ear.)
 
+## In Fortuan (the native app, from 1.851)
+- The picture has one row for each chain (the first seven): **M** and **S**, its name and its devices in order, its level and its place between left and right. Drag the level or the place, click **M** to silence a chain or **S** to hear it alone. You hear it while you drag.
+- A small number at a device is the macro that moves it. The line at the foot says which dials each of the four macros moves.
+- Click a chain's name or its devices to open the **Rack window**: there you add and remove chains and devices, choose what the macros move and how far, and save the rack.
+- With two Racks on a track the window belongs to the one you clicked.
+- The rest of this guide was written for the old web app; what it says about the panel can look different here.
+
 ## The idea in one minute
 1. **Add a Rack or wrap what you already have:**
    - Drag **Rack** from **Effects > Stereo & utility** onto a track, **or**

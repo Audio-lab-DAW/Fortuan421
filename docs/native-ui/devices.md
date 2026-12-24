@@ -381,6 +381,37 @@ device goes to another track.
   as a still; only the strip the mark leaves and the one it reaches are drawn, and nothing while the mark stands or the
   picture is hidden. No timer. A cycle shorter than 0.1 s shows no mark.
 
+### The tools of a drawn picture (24 Dec 2026, `pic_tools.h`)
+- `InstPic::tools` names them (id, name, tip), `InstPic::tool` does one of them on the state and says which key changed. LFO
+  Shaper, Volume Shaper and Multi Shaper: Invert, Reverse, Double, Flat, Random (`curveTool`); Step FX, Tape Stop, Step
+  Sequencer and Arpeggiator: Earlier, Later, Random, Clear or Reset (`stepTool`).
+- The panel shows them twice: as a row of signs (`PicTools`, one drawn sign each, `drawToolSign`) where the design line has
+  `c:@tools`, and by name in the picture's right-click menu. A device with tools and no `c:@tools` in its line fails the test.
+- One tool is one step to undo: it reports one key that is not "live" (`pts`, `steps`, or `c:steps` where the steps are dials).
+
+### Echo Tape, Vector Delay, Voice (24 Dec 2026, `fx_pics5.cpp`)
+- Echo Tape's echoes are worked out as `dev_echotape.h` places them (swing, pulse, spread, the machine's fixed voicing). Its
+  own pattern is the list `pat` ([1/64 notes from the start, percent]); without one the engine plays four echoes and the
+  picture shows those. The choice `mode` and the button `empty` (`"@kill"`: `DevicePanel::act` counts `kill` up, each new number
+  empties the loop) come from `tools/native-lab/fx_controls_more.py`. `presetLike` looks past `kill`.
+- Vector Delay's dots are moved by the effect's own class at 2 kHz without sound (`inst_sound_echo.cpp`). `x0..y1`, `ex` and `ey` have
+  no dial: the picture sets them, and `DeviceState::apply` lets a preset put them back (`onPicture` in `catalog.cpp`).
+- `InstPic::song`: an effect's picture that moves while the song runs. `DevicePanel::setBeat` gives it the beat
+  (`PictureView::runs`), it is drawn by the shared `Moving` engine and stands still with the song.
+- What more than one picture needs stands in `inst_pics_kit.h` (`noteBeats`, `beatSecs`, `ScaleNotes`, `throat`) and `pic_field.h` (the
+  field with its range bars, Vector Synth, Vector Grain and Vector Delay).
+
+### Ducker, Black Hole, Bouncy Notes, Rack (24 Dec 2026, `fx_pics6.cpp`, `fx_pics7.cpp`)
+- Their numbers are the engine's own formulas (`dev_nb.h` Duck, `dev_blackhole.h`, `dev_midifx.h` Bouncy); change both together.
+- `InstPic::over`: the Ducker's reports are drawn over a kept copy of the still picture while they come, so a playing song redraws
+  lines and one number, not the whole picture (`DuckGraph::lines`).
+- Bouncy Notes' chord steps `pg0..pg7`, `prate` and the next balls' rhythms `r2..r4` were read by the engine and set by presets,
+  but had no control: `tools/native-lab/fx_controls_more.py` adds them, the tab Chords and the picture show them.
+- The Rack's `ch`, `mm` and `mn` are kept in its state (`DeviceDef::lists`; no preset takes them away). A grab point whose key is
+  `"n:ch"` moves a list and is heard while it moves: `paramsEntry` sends the chains whole, `dev_rack.h` takes them at once as long
+  as their devices stay the same, and a moved level glides over one block. The key `"open:rack"` opens the Rack window for this
+  Rack (`DeviceHost::rackWindow`).
+
 ### The Volume Shaper's start and bands (24 Dec 2026, `vol_shape.h`)
 - Start (`p.trig`): `song` or nothing = the bar lines; `note` = the notes of a track (`p.src`), or one pitch of them (`p.nf`):
   `model/scene.h` hands the engine their beats as `p.tb` (`noteStarts`, muted clips and notes left out, a muted track kept);

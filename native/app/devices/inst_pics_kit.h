@@ -56,6 +56,13 @@ inline std::string noteName(int p) {  // C3 = 60, as everywhere in the app
   static const char* N[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
   return std::string(N[((p % 12) + 12) % 12]) + std::to_string((int)std::floor(p / 12.0) - 2);
 }
+inline double noteBeats(const std::string& s) {  // a note length by its name in the engines' lists; 0: not one (free)
+  static const struct { const char* k; double b; } N[] = {{"1/32", .125}, {"1/16", .25}, {"1/16 dotted", .375}, {"1/8 triplet", 1. / 3}, {"1/8", .5},
+      {"1/8 dotted", .75}, {"1/4 triplet", 2. / 3}, {"1/4", 1}, {"1/4 dotted", 1.5}, {"1/2", 2}, {"1 bar", 4}, {"2 bars", 8}, {"4 bars", 16}};
+  for (const auto& n : N) if (s == n.k) return n.b;
+  return 0;
+}
+inline double beatSecs() { return 60 / std::max(20., picTempo()); }
 inline double hzOf(double n) { return 440 * std::pow(2.0, (n - 69) / 12); }
 
 // ------------------------------------------------------------------------------------------------- pen and paper
@@ -170,6 +177,34 @@ inline PicHandle handle(std::string id, float x, float y, SkColor c, std::string
   h.keys = std::move(keys);
   h.set = std::move(set);
   return h;
+}
+
+// the notes of a scale as the tuning effects name them ("minor", from the key's note on)
+struct ScaleNotes {
+  int key = 0, mask = 0xfff;
+  ScaleNotes() = default;
+  ScaleNotes(int k, const std::string& scale) : key(k) {
+    static const struct { const char* k; int m; } S[] = {{"major", 0xab5}, {"minor", 0x5ad}, {"pentmaj", 0x295}, {"pentmin", 0x4a9},
+        {"harm", 0x9ad}, {"dorian", 0x6ad}, {"blues", 0x4e9}};
+    for (const auto& e : S) if (scale == e.k) mask = e.m;
+  }
+  bool in(int note) const { return (mask >> (((note - key) % 12 + 12) % 12)) & 1; }
+  double nearest(double s) const {
+    for (int k = 0; k <= 6; ++k) {
+      const int dn = (int)std::floor(s) - k, up = (int)std::ceil(s) + k;
+      const bool a = in(dn), b = in(up);
+      if (a || b) return a && b ? (s - dn <= up - s ? dn : up) : a ? dn : up;
+    }
+    return std::round(s);
+  }
+};
+inline const char* pitchClass(int note) {
+  static const char* const kName[12] = {"C", "C\xE2\x99\xAF", "D", "D\xE2\x99\xAF", "E", "F", "F\xE2\x99\xAF", "G", "G\xE2\x99\xAF", "A", "A\xE2\x99\xAF", "B"};
+  return kName[((note % 12) + 12) % 12];
+}
+inline double throat(double hz) {  // how loud a sung vowel is over its frequencies, 0..1
+  const double a = std::log2(hz / 620) / .75, b = std::log2(hz / 2500) / .5, s = std::log2(hz / 7000) / .6;
+  return clampd(.12 + .8 * std::exp(-a * a) + .5 * std::exp(-b * b) + .22 * std::exp(-s * s), 0, 1);
 }
 
 // The effect pictures' colours beside the device's own, in one place (fx_pics.cpp, fx_pics2.cpp), so that a theme can

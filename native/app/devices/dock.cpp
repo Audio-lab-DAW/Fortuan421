@@ -108,6 +108,7 @@ DevicesDock::DevicesDock() {
   fHost.similar = [this](const std::string& what, int dir, SkPoint at) { if (onSimilar && cur() >= 0) onSimilar(what, dir, at); };
   fHost.zones = [this] { if (zones && fTrack >= 0) zones(trackId()); };
   fHost.tablesEditor = [this] { if (tablesEditor && fTrack >= 0) tablesEditor(trackId()); };
+  fHost.rackWindow = [this](const std::string& id) { if (rackWindow && fTrack >= 0) { flush(); rackWindow(trackId(), id); } };
   fHost.tables = [this] { return tables ? tables() : std::vector<std::pair<std::string, std::string>>(); };
   fHost.casts = [this] { return casts ? casts() : std::vector<std::pair<std::string, std::string>>(); };
   fHost.castAsk = [this](const DeviceState&, int osc, const std::string& what) {

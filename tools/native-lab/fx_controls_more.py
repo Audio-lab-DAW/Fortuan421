@@ -4,6 +4,9 @@ Found by comparing, for every effect, the settings its engine reads with what ca
 
   delay, tdelay   Sync (the note value of the time; the presets carry it, a new one had no way to choose it) and Ping-pong
   side            Rate (the length of one pump; 1/4 when the song says nothing)
+  tstop           Trigger: the effect is on until it is switched off again, whatever the steps say (to play it live)
+  etape           Mode (one echo, two sides, bounce, pattern), which only a preset could set; a button that empties the loop;
+                  six presets with echo patterns of their own (the list `pat`: [1/64 notes from the start, level in %])
   trans           Low, Mid, High: the three bands that Split into bands works on
   pshift          Mix (the engine's own default is 100 %)
   ftvs            Volume Shaper: what starts its curve (Start, Note, Level), how many bands it splits the sound into, which of
@@ -54,6 +57,12 @@ SEL = {
     'delay': [SYNC, box('ping', 'Ping-pong')],
     'tdelay': [SYNC, box('ping', 'Ping-pong')],
     'side': [choice('sync', 'Rate', [(n, n) for n in NOTES], '1/4')],
+    'tstop': [box('hold', 'Trigger')],
+    'etape': [choice('mode', 'Mode', [('One', 'One echo'), ('Two', 'Two sides'), ('Bounce', 'Bounce'), ('Pattern', 'Pattern')], 'One'),
+              choice('empty', 'Empty the loop', [('@kill', 'Empty the loop')])],
+    'bnotes': [choice('pg%d' % i, 'Step %d' % (i + 1), [('', 'None')] + [(str(n + 1), r) for n, r in enumerate(['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'])]) for i in range(8)]
+              + [choice('prate', 'Each step', [(n, n) for n in ['1/4', '1/2', '1 bar', '2 bars', '4 bars']], '1 bar')]
+              + [choice('r%d' % i, 'Ball %d' % i, [('', 'Same')] + [(n, n) for n in ['1/16', '1/8 triplet', '1/8', '1/8 dotted', '1/4 triplet', '1/4', '1/4 dotted', '1/2', '1 bar', '2 bars']]) for i in (2, 3, 4)],
     'trans': [box('bl', 'Low', True), box('bm', 'Mid', True), box('bh', 'High', True)],
     'ftvs': [choice('trig', 'Start', [('song', 'Bar lines'), ('note', 'Notes'), ('audio', 'Hits')]),
              choice('nf', 'Note', [('', 'Every note')]),  # the rest of its list: the notes of the track it starts from
@@ -99,8 +108,24 @@ def vs(cyc, pts, bnd, bs, **more):
 
 DUCK = curve((0, 0, -.35), (.5, 1), (1, 1))
 
+
+def taps(patlen, *pat, **more):
+    """Echo Tape as a pattern: (1/64 notes from the start, level in %) of each echo, the loop's length in beats"""
+    return dict(dict(mode='Pattern', mach='Reel', sync='note', note='1/8', noteR='1/8', time=350, timeR=350, wtype='', warm=25, lheat=50, oheat=0,
+                     dshape='', drag=15, drate=.7, dlink=0, glide=0, drive=0, tone=0, fade=30, age=0, duck=0, duckr=300, lowc=140, highc=7500, rep=30, blend=30,
+                     level=0, offset=8, spread=110, lean=0, xfeed=0, xbias=0, patshape='Flat', patpan='Alternate', patlen=patlen, swing=0, pulse=0,
+                     splace='After', smear=0, ssize=50, unlock=False, pat=[list(q) for q in pat]), **more)
+
 # type: [(id, 'Group|Name', {values})]; a preset sets every control of its effect
 PRESETS = {
+    'etape': [
+        ('p-332', 'Patterns|Three three two', taps(2, (12, 100), (24, 80), rep=45)),
+        ('p-gallop', 'Patterns|Galloping sixteenths', taps(2, (8, 65), (12, 100), (24, 50), (28, 75), rep=25, patpan='Pairs')),
+        ('p-triplet', 'Patterns|Triplets under a straight beat', taps(1, (5.333, 90), (10.667, 60), rep=50, patpan='Wide')),
+        ('p-offbeat', 'Patterns|Off-beats only', taps(4, (8, 100), (24, 75), (40, 55), (56, 40), rep=20)),
+        ('p-stutter', 'Patterns|Stutter, then space', taps(4, (2, 100), (4, 85), (6, 72), (8, 60), (10, 50), (12, 42), rep=25, patpan='Wide', mach='Clean')),
+        ('p-closer', 'Patterns|Closer and closer', taps(4, (16, 100), (28, 90), (37, 80), (44, 72), (49, 64), (53, 56), (56, 50), (58, 45), rep=0, patpan='Sweep right')),
+    ],
     'chord': [  # the 28 shapes of the Chord device as it was (docs/manual/chord.md), then a few more
         ('major', 'Triads|Major', dict(notes=[0, 4, 7])),
         ('minor', 'Triads|Minor', dict(notes=[0, 3, 7])),
