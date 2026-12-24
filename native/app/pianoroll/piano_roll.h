@@ -448,7 +448,7 @@ class PianoRoll : public View {
   bool isTriplet() const;
   void setTriplet(bool on);
   static std::vector<std::string> hintWords(const std::string& hint);  // its parts, with this computer's key names
-  std::string selText() const;               // "3 notes · C6 … F6 · 3.1.1"
+  std::string selText() const;               // "3 notes · C4 … F4 · 3.1.1"
   bool hiddenOn() const;                     // something in More is on
   void openFx(int win);                      // opens or closes a window of Note tools; -1 = Generate
   static const char* winName(int win);

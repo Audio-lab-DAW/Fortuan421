@@ -16,6 +16,7 @@
 
 #include "ai/net.h"
 #include "yoga/Yoga.h"
+#include "core/note_name.h"
 #include "core/ui/win_tab.h"
 #include "core/safe_text.h"
 
@@ -59,9 +60,8 @@ const char* opName(const std::string& op) { return op == "heal" ? "Heal" : op ==
 SkColor opColor(const std::string& op) { return op == "heal" ? 0xff6fe0a0 : op == "erase" ? 0xffff8f6b : 0xffffd35a; }
 std::string opText(const Edit& e) { return e.op == "att" ? fmt("Attenuate \u2212%.0f dB", e.db) : opName(e.op); }
 std::string noteOf(double f) {
-  static const char* nm[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-  const int m = (int)std::lround(69 + 12 * std::log2(std::max(1.0, f) / 440));
-  return m < 0 || m > 140 ? "" : nm[m % 12] + std::to_string(m / 12 - 1);
+  const int m = (int)std::lround(noteOfHz(std::max(1.0, f)));
+  return m < 0 || m > 140 ? "" : noteName(m);
 }
 
 // how the picture is drawn: kept while the app runs, for every clip
@@ -563,7 +563,6 @@ void SpecCanvas::paint(SkCanvas* c, const Ctx& x) {
     utf8::draw(c, s, bare ? P.left() + 4 : P.left() - 6 - utf8::width(f, s), bare ? y - 2 : y + 3, f, t);
   }
   if (noteRuler()) {  // task NGP7: the harmonic ruler
-    static const char* nm[] = {"C", "A"};
     for (int oct = 0; oct <= 9; ++oct)
       for (int k = 0; k < 2; ++k) {
         const int midi = 12 * (oct + 1) + (k ? 9 : 0);
@@ -573,7 +572,7 @@ void SpecCanvas::paint(SkCanvas* c, const Ctx& x) {
         SkPaint l;
         l.setColor(withAlpha(x.th.accent, k ? 0.18f : 0.35f));
         c->drawLine(P.right() - 34, y, P.right(), y, l);
-        const std::string s = std::string(nm[k]) + std::to_string(oct);
+        const std::string s = noteName(midi);
         utf8::draw(c, s, P.right() - 30, y - 2, f, t);
       }
   }

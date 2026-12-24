@@ -476,13 +476,13 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Black Hole: jump between A and B |  | `fx.blackHole.ab` |
 | Proxima Centauri: start or stop the Abduction pull |  | `inst.acen.abduct` |
 | Proxima Centauri: load a sample as the isotope |  | `inst.acen.loadSample` |
-| Filament: render a C4 note to a new audio track |  | `inst.fila.render` |
-| Resonant Matter: render a C4 note to a new audio track |  | `inst.rmat.render` |
-| Lattice: render a C4 note to a new audio track |  | `inst.latt.render` |
-| Monolith: render a C4 note to a new audio track |  | `inst.mlth.render` |
-| Topograph: render a C4 note to a new audio track |  | `inst.topo.render` |
+| Filament: render middle C to a new audio track |  | `inst.fila.render` |
+| Resonant Matter: render middle C to a new audio track |  | `inst.rmat.render` |
+| Lattice: render middle C to a new audio track |  | `inst.latt.render` |
+| Monolith: render middle C to a new audio track |  | `inst.mlth.render` |
+| Topograph: render middle C to a new audio track |  | `inst.topo.render` |
 | Proxima Centauri: render the test note to a new audio track |  | `inst.acen.render` |
-| Cortex: render a C4 note to a new audio track |  | `inst.cortex.render` |
+| Cortex: render middle C to a new audio track |  | `inst.cortex.render` |
 | Sampler zones and round robin… |  | `smp.zones` |
 | Put the selected track’s effects in a rack |  | `fx.rack` |
 | Add a saved rack |  | `fx.rackPreset` |

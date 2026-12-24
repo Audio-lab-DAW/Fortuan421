@@ -351,7 +351,7 @@ void testVolumeShaper(const std::string& out) {
   check(ok && a.param(0, 0, "trig").str() == "note" && a.param(0, 0, "src").str() == "tk" && beats() == "0;1.5;3;", "Volume Shaper: Start on Notes takes the kick by itself, and the engine gets its beats: " + beats());
   check(a.song()->history().undoSteps().size() == steps + 1, "Volume Shaper: that is one step to undo");
   a.png("fx-volshape-notes.png");
-  ok = button("Note: Every note") && a.pick("C4");
+  ok = button("Note: Every note") && a.pick("C2");
   check(ok && a.param(0, 0, "nf").str() == "48" && beats() == "1.5;", "Volume Shaper: it can start from one note only: " + beats());
   ok = button("Sidechain: Kick 909") && a.pick("Pad");
   check(ok && a.param(0, 0, "src").str() == "td" && a.param(0, 0, "nf").str().empty() && beats() == "2;", "Volume Shaper: another track from its list, with all of its notes: " + beats());
