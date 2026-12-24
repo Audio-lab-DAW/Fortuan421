@@ -1031,7 +1031,7 @@ void testLayout(const std::string& out, const std::string& song) {
     r.closeAll();
     r.shot("layout_map_top_headers_right");
     const SkRect mr = map->winRect();
-    drag({mr.centerX(), mr.bottom() - 1.5f}, {mr.centerX(), mr.bottom() + 38.5f});
+    drag({mr.left() + mr.width() * 0.25f, mr.bottom() - 1.5f}, {mr.left() + mr.width() * 0.25f, mr.bottom() + 38.5f});   // beside the Map's tab, which only clicks
     check(std::fabs(map->winRect().height() - mr.height() - 40) < 1.5f && map->winRect().top() == mr.top(), "Layout: the Map above the tracks grows from its lower edge");
     r.fr().prefs.set("layout.order", Json(std::string("tr,fx,arr,map")));
     r.settle();
