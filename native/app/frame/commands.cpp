@@ -130,6 +130,10 @@ std::string Registry::shortcutText(Key key, uint32_t mods) {
     case Key::PageDown: k = "PageDown"; break;
     case Key::F6: k = "F6"; break;
     case Key::F11: k = "F11"; break;
+    case Key::F9: k = "F9"; break;
+    case Key::F10: k = "F10"; break;
+    case Key::F12: k = "F12"; break;
+    case Key::Period: k = "."; break;
     case Key::Comma: k = ","; break;
     case Key::Slash: k = "/"; break;
     case Key::F1: k = "F1"; break;
@@ -198,7 +202,7 @@ bool Registry::clash(const CommandDef& a, const CommandDef& b) {
 
 const CommandDef* Registry::keyed(const std::string& where, Key key, uint32_t mods) const {
   if (key == Key::Unknown) return nullptr;
-  mods &= kPrimary | kShift | kAlt;
+  mods &= kPrimary | kShift | kAlt | kCtrl;
   for (auto& c : fCmds) if (c.key == key && c.mods == mods && c.where == where) return &c;
   for (auto& s : second) if (s.key == key && s.mods == mods && s.where == where && free(s)) return find(s.id);
   return nullptr;

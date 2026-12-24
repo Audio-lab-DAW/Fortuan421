@@ -450,7 +450,7 @@ void FileServices::toggleRecord() {
     fRec = RecOn;
     startNotes();
     if (!fArr->playing()) fArr->play(fArr->cursor());
-    fWin.notify("Recording… press R again to stop", 2);
+    fWin.notify("Recording… press F9 again to stop", 2);
     fWin.wakeAt(fTick.get(), fWin.now() + 0.05);
   };
   if (fRecAudio.empty()) {

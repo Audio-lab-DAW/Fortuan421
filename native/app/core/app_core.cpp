@@ -1491,7 +1491,11 @@ void AppCore::capsLock(bool lit) { if (fKeys) fKeys->capsLock(lit && !fNoSong); 
 void AppCore::key(const KeyEvent& e) {
   fComfort->input();
   // the keyboard piano plays before the shortcuts, except while text is typed or a question is open; releases always reach it
-  if (fKeys && !fUi.keyCapture && (!e.down || !((fUi.focused() && fUi.focused()->typing()) || fUi.dialogOpen())) && fKeys->keyEvent(e)) return;
+  const bool typing = (fUi.focused() && fUi.focused()->typing()) || fUi.dialogOpen();
+  // the key that switches the keyboard piano on switches it off again (M, as in Ableton Live): the piano never plays it
+  if (fKeys && e.down && !e.repeat && !fUi.keyCapture && !typing && fKeys->active())
+    if (const frame::CommandDef* c = fFrame->cmds.keyed("", e.key, e.mods); c && c->id == "keyboard.play") { fFrame->cmds.run(c->id); return; }
+  if (fKeys && !fUi.keyCapture && (!e.down || !typing) && fKeys->keyEvent(e)) return;
   const bool used = fUi.key(e);
   if (e.down) syncClipDock();
   if (used) return;
@@ -1503,9 +1507,10 @@ void AppCore::key(const KeyEvent& e) {
     return;
   }
   // the toolkit test screens: only in test builds (Ilja 21 Dec), keys kept for the gallery/web checks
-  const bool sh = e.mods & kShift;
-  if (e.key == Key::Num1 && !sh) { command(Command::ShowGallery); return; }
-  if (e.key == Key::Num2 && !sh) { command(Command::ShowShapes); return; }
+  // (with Alt and Shift: Cmd/Ctrl+1 and 2 alone are the grid keys, as in Ableton Live)
+  const bool sh = e.mods & kShift, both = sh && (e.mods & kAlt);
+  if (e.key == Key::Num1 && both) { command(Command::ShowGallery); return; }
+  if (e.key == Key::Num2 && both) { command(Command::ShowShapes); return; }
   if (e.key == Key::P && !sh && fGalleryRoot) { command(Command::ToggleAnimation); return; }
   if (e.key == Key::Plus && sh) { command(Command::MoreShapes); return; }
   if (e.key == Key::Minus && sh) { command(Command::FewerShapes); return; }
@@ -1651,7 +1656,7 @@ void AppCore::command(Command c) {
       if (fUi.focused() && fUi.focused() != fArr && !fArr->hidden() && fUi.key({true, false, Key::Delete, 0})) break;
       fArr->deleteSelection();
       break;
-    case Command::SplitAtPlayhead: fArr->splitAtPlayhead(); break;
+    case Command::SplitAtPlayhead: fFrame->cmds.run("clip.split"); break;  // with a time range: at its edges (ease/daw_keys.cpp)
     case Command::Glue: fArr->glueSelection(); break;
     case Command::NextTheme: fFrame->cmds.run("view.themeNext"); break;
     case Command::ZoomIn: fFrame->cmds.run("view.zoomIn"); break;

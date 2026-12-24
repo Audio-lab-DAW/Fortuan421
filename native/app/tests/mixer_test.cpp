@@ -129,9 +129,9 @@ int main(int argc, char** argv) {
   check(S && S->tracks.size() >= 30, "30+ tracks");
   ui::MixerPanel* M = A->mixer();
   check(M && M->hidden(), "the Mixer starts closed");
-  app.key({true, false, Key::X, 0});
+  app.key({true, false, Key::M, kPrimary | kAlt});
   settle(0.3);
-  check(!M->hidden(), "X opens the Mixer");
+  check(!M->hidden(), "Cmd/Ctrl+Alt+M opens the Mixer");
   check(M->strips().size() == S->tracks.size() && M->master(), "one strip per track (" + std::to_string(M->strips().size()) + ") and the Master");
   check(A->engine().scopesOn, "the engine sends stereo pictures while the Mixer is open");
   shot("mixer-open");
@@ -1991,11 +1991,11 @@ int main(int argc, char** argv) {
   check(!M->hidden(), "Shift+M opens it again");
 
   // close
-  app.key({true, false, Key::X, 0});
+  app.key({true, false, Key::M, kPrimary | kAlt});
   settle(0.2);
   // task WLP: the Map's stereo picture and spectrum keep the frames coming while the song plays and the Map shows
   const bool mapPics = A->playing() && A->mapPanel() && !A->mapPanel()->hidden();
-  check(M->hidden() && A->engine().scopesOn == mapPics, "X closes the Mixer, the stereo pictures stop (unless the Map shows them)");
+  check(M->hidden() && A->engine().scopesOn == mapPics, "Cmd/Ctrl+Alt+M closes the Mixer, the stereo pictures stop (unless the Map shows them)");
   if (mapPics) {
     A->toggleMap();
     settle(0.2);

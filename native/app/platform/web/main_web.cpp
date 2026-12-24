@@ -72,6 +72,10 @@ fn::Key keyOf(const EmscriptenKeyboardEvent* e) {
   if (c == "Slash" || c == "NumpadDivide") return fn::Key::Slash;
   if (c == "F6") return fn::Key::F6;
   if (c == "F11") return fn::Key::F11;
+  if (c == "F9") return fn::Key::F9;
+  if (c == "F10") return fn::Key::F10;
+  if (c == "F12") return fn::Key::F12;
+  if (c == "Period" || c == "NumpadDecimal") return fn::Key::Period;
   if (c == "Equal" || c == "NumpadAdd") return fn::Key::Plus;
   if (c == "Minus" || c == "NumpadSubtract") return fn::Key::Minus;
   if (c == "Comma") return fn::Key::Comma;

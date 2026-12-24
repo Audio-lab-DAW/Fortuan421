@@ -16,7 +16,7 @@ The retained view system every later screen is built from. Code: `native/app/cor
 | Theme | `theme.*` | The page's `themes/*.tokens.json` compiled in; Orbit night default; page sizes `--fs1..4`, button literals (`button`, `button.on`). `Window::setTheme(id)`, `setZoom(0.75..1.5)` (Cmd/Ctrl + = / - / 0). |
 | Widgets | `widgets.*` | `Label`, `Box`, `Button` (+ toggling), `Toggle`, `Dial` (shape only), `Slider`, `NumberField` (unit in amber, drag / arrows / type), `TextField` (caret, selection, word moves, clipboard, IME composing + caret rect to the platform), `openMenu` (checks, shortcuts, danger, disabled, hover submenus, keyboard), `ScrollView`, `Tabs`, `openDialog` (modal), notifications (`Window::notify`), tooltips. |
 | Animation | `anim.h` | `Tween` + easing read with the frame time. |
-| Gallery | `gallery.*` | The app's window content for now: every widget, a Text tab, a 60-row list, and stage 3's shape test as a tab (View > Shapes Test, Cmd/Ctrl+2). |
+| Gallery | `gallery.*` | The app's window content for now: every widget, a Text tab, a 60-row list, and stage 3's shape test as a tab (View > Shapes Test, Cmd/Ctrl+Alt+Shift+2 in test builds). |
 
 ## Tests
 

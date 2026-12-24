@@ -1243,7 +1243,7 @@ void Window::modifiers(uint32_t mods) {
 std::string Window::tipText(const View* v) const {
   const std::string k = !v->cmd.empty() && !v->tip.empty() && keyOf ? keyOf(v->cmd) : std::string();
   if (k.empty()) return v->tip;
-  // the key goes behind the name: "Play / stop (Space)", "Record (R): onto the armed tracks", "Metronome (K). Right-click: …"
+  // the key goes behind the name: "Play / stop (Space)", "Record (F9): onto the armed tracks", "Metronome (O). Right-click: …"
   const size_t at = std::min({v->tip.find(". "), v->tip.find(": "), v->tip.size()});
   return v->tip.substr(0, at) + " (" + k + ")" + v->tip.substr(at);
 }
@@ -1526,7 +1526,7 @@ void Window::replaceShortcuts(const std::string& owner, std::vector<Shortcut> li
 }
 
 bool Window::runShortcut(const KeyEvent& e) {
-  const uint32_t mods = e.mods & (kPrimary | kShift | kAlt);
+  const uint32_t mods = e.mods & (kPrimary | kShift | kAlt | kCtrl);  // kCtrl: the Mac's Control key (Ctrl+Cmd+F is Full screen there)
   for (auto& s : fShortcuts)
     if (s.key == e.key && s.mods == mods) {
       s.run();
@@ -1558,7 +1558,7 @@ bool Window::key(const KeyEvent& e) {
     if (v->fEnabled && v->key(e)) return true;
   // a letter, digit, sign or space typed into a text field is text, never a shortcut (R would record, Space would play)
   if (fFocus && fFocus->typing() && !(e.mods & kPrimary) &&
-      (keyChar(e.key) || e.key == Key::Space || e.key == Key::Comma || e.key == Key::Slash || e.key == Key::Grave)) return false;
+      (keyChar(e.key) || e.key == Key::Space || e.key == Key::Comma || e.key == Key::Period || e.key == Key::Slash || e.key == Key::Grave)) return false;
   if (runShortcut(e)) return true;
   if (e.key == Key::Tab && !(e.mods & (kPrimary | kAlt))) {
     cycleFocus(e.mods & kShift);

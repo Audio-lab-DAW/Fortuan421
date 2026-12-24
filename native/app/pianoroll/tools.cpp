@@ -196,7 +196,7 @@ void PianoRoll::notesMenu(SkPoint at) {  // the old app's entries in its order (
     MenuItem row;
     row.label = "Duplicate | Mute | Delete";  // the row's name, not drawn
     row.icons = true;
-    row.kids = {cell(rest::MenuIcon::Duplicate, "Duplicate", "Duplicate (⌘B)", [this] { duplicateSel(); }),
+    row.kids = {cell(rest::MenuIcon::Duplicate, "Duplicate", "Duplicate (⌘D)", [this] { duplicateSel(); }),
                 cell(rest::MenuIcon::Mute, muted ? "Unmute" : "Mute", "Mute or unmute (M)", [this] { muteSel(); }),
                 cell(rest::MenuIcon::Delete, "Delete", "Delete (⌫)", [this] { deleteSel(); })};
     row.kids[1].checked = muted;

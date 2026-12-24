@@ -803,6 +803,7 @@ class ArrangeScreen : public View, public ClipsHost {
   bool rangeMove(double at, int dTracks, bool copy);
   bool rangeCopy(bool cut);
   bool rangePaste();
+  double rangeClipLen() const;                   // how long the copied range is, in beats (0 = no range was copied last)
   bool rangeDelete();
   bool rangeDuplicate();
   void rangeMenu(SkPoint at);

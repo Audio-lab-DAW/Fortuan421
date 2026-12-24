@@ -11,7 +11,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Open… (Ctrl+O) `file.open`
 - Open a Backup… `project.openBackup`
 - Bring Back an Unsaved Song… `project.openAutosave`
-- Close Song `project.close`
+- Close Song (Ctrl+W) `project.close`
 
 - Save (Ctrl+S) `project.save`
 - Save As… (Ctrl+Shift+S) `file.saveAs`
@@ -24,7 +24,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - DAWproject (Bitwig, Studio One, Cubase)… `file.importDawproject`
   - Projects from the Old Fortuan App `file.importElectron`
 - Export
-  - Export… (Ctrl+E) `file.export`
+  - Export… (Ctrl+Shift+R) `file.export`
   - Export Again (the Next Version) (Ctrl+Alt+E) `file.exportAgain`
   - Quick Mixdown `file.quickMix`
   - Quick Stems `file.quickStems`
@@ -65,37 +65,52 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Cut
 - Copy
 - Paste
-- Paste as Audio (Ctrl+Shift+V) `edit.pasteAudio`
+- Paste as Audio (Ctrl+Alt+V) `edit.pasteAudio`
 - Duplicate (Ctrl+D) `clip.duplicate`
 - Delete
 - Select All
+- Rename (Ctrl+R) `edit.rename`
+- Deactivate (Mute) the Selection (0) `edit.deactivate`
 
-- Split at Playhead (Shift+S) `clip.split`
+- Split (Ctrl+E / Shift+S) `clip.split`
 - Glue (Ctrl+J) `clip.glue`
 - Bounce (Ctrl+B) `edit.bounce`
 
 - Time
-  - Insert Time (a Gap the Size of the Range) `time.insert`
-  - Delete Time (the Range, Closing the Gap) `time.delete`
-  - Duplicate Time (the Range, on Every Track) `time.duplicate`
+  - Insert Time (a Gap the Size of the Range) (Ctrl+I / Ctrl+Shift+P) `time.insert`
+  - Delete Time (the Range, Closing the Gap) (Ctrl+Shift+Delete / Shift+Backspace) `time.delete`
+  - Duplicate Time (the Range, on Every Track) (Ctrl+Shift+D) `time.duplicate`
+  - Cut Time (Ctrl+Shift+X) `time.cut`
+  - Copy Time `time.copy`
+  - Paste Time (Ctrl+Shift+V) `time.paste`
   - Insert an Empty Bar at the Playhead `arr.insertBars`
   - Insert Several Bars at the Playhead… `arr.insertSeveral`
 - Range
   - Loop the Range or the Selected Clips `time.loop`
   - Mute or Unmute Inside the Range `range.mute`
   - Split Clips at the Range's Edges `range.split`
+  - Crop the Clips to the Range (Ctrl+Shift+J) `clip.crop`
+  - Select What Is in the Loop (Ctrl+Shift+L) `loop.select`
 - Snap
-  - Snap `snap.toggle`
+  - Snap (Ctrl+4) `snap.toggle`
   - Next Snap Step `snap.next`
   - Snap and Grid… `snap.menu`
+  - Narrower Grid (Ctrl+1 / ,) `grid.narrow`
+  - Wider Grid (Ctrl+2 / .) `grid.widen`
+  - Triplet Grid (Ctrl+3) `grid.triplet`
+  - Adaptive Grid (Ctrl+5 / /) `grid.adaptive`
 - Tools
   - Mouse Tools: Left and Right Button… (T) `tools.menu`
-  - Marquee Tool (Time Range) `tool.range`
-  - Scissors Tool `tool.scissors`
-  - Warp Tool (W) `wz.tool`
+  - Pointer Tool (1) `tool.pointer`
+  - Draw Tool (Pencil) (B / 3) `tool.pencil`
+  - Eraser Tool (4) `tool.eraser`
+  - Fade Tool (F) `tool.fade`
+  - Marquee Tool (Time Range) (2) `tool.range`
+  - Scissors Tool (5) `tool.scissors`
+  - Warp Tool (Shift+W) `wz.tool`
   - Pitch Tool `cpt.tool`
 
-- MIDI Learn (Ctrl+L) `ctl.learn`
+- MIDI Learn (Ctrl+M) `ctl.learn`
 - Controllers and MIDI
   - Controllers and MIDI Mappings… `ctl.mappings`
   - Stop All Controllers `ctl.stopAll`
@@ -104,8 +119,9 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 
 ## Track
 
-- New Audio Track (Ctrl+Shift+A) `track.newAudio`
-- New Instrument Track (Ctrl+Shift+I) `track.newInstrument`
+- New Audio Track (Ctrl+T / Ctrl+Shift+A) `track.newAudio`
+- New Instrument Track (Ctrl+Shift+T / Ctrl+Shift+I) `track.newInstrument`
+- New Return Track (Ctrl+Alt+T) `track.newReturn`
 - New Track With
   - Cortex `inst.cortex.add`
   - Filament `inst.fila.add`
@@ -123,14 +139,16 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 
 - Group Tracks (Ctrl+G) `track.group`
 - Ungroup (Ctrl+Shift+G) `track.ungroup`
+- Fold or Unfold (U) `track.fold`
+- Fold or Unfold Every Group (Alt+U) `track.foldAll`
 
 - Mute `track.mute`
-- Solo `track.solo`
+- Solo (S) `track.solo`
 - Clear Every Solo `track.clearSolos`
-- Arm for Recording `rec.arm`
+- Arm for Recording (C) `rec.arm`
 - Disarm All Tracks `rec.disarmAll`
 
-- Freeze or Unfreeze `track.freeze`
+- Freeze or Unfreeze (Ctrl+Alt+Shift+F) `track.freeze`
 - Bounce to a New Audio Track `track.bounce`
 
 - Add Effect
@@ -147,6 +165,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Add a Saved Rack `fx.rackPreset`
   - Chains, Devices and Macros… `fx.rackPanel`
 - Automation
+  - Automation Mode (Every Track's Lanes) (A) `auto.mode`
   - Show Automation Lanes `view.automation`
   - Show the Automation of the Last Knob Touched (Shift+A) `auto.lastKnob`
   - Draw over the Range (Fade, Swell, Dip, Hold) `auto.range`
@@ -165,14 +184,19 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Duplicate as Linked Copy `clip.linkedDup`
 - Make Unique (Break the Link) `clip.unique`
 
-- Quantize (1/16) `clip.quantize16`
+- Quantize (1/16) (Ctrl+U / Q) `clip.quantize16`
+- Create Fade or Crossfade (Ctrl+Alt+F) `clip.fade`
+- Delete Fades (Ctrl+Alt+Backspace) `clip.fadesOff`
 - Crossfade Selected Clips `clip.xfade`
+- Reverse (R) `clip.reverse`
+- Insert an Empty MIDI Clip (Ctrl+Shift+M) `clip.newMidi`
 
 - Move
   - Later by a Step `clip.nudge`
   - Later by a Bigger Step `clip.nudgeBig`
   - Later by the Finest Step `clip.nudgeFine`
-  - To the Track Below `clip.moveToTrack`
+  - To the Track Above (Alt+↑) `clip.trackUp`
+  - To the Track Below (Alt+↓) `clip.trackDown`
 
 - Audio
   - Audio Clip Device `clip.device`
@@ -185,15 +209,22 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Split into Stems… `audio.splitStems`
   - Sing with Another Voice… `audio.voiceAi`
 - Notes
-  - Note Editor (P) `view.noteEditor`
+  - Note Editor (E / Ctrl+Alt+3 / P / E) `view.noteEditor`
   - Open in the Piano Roll `view.pianoRoll`
   - Generate Notes… `note.generate`
   - Sing to Notes… `note.sing`
   - Chance, Ratchet and Condition… `note.chance`
   - Slide and Pressure… `note.expr`
-  - Quantize the Notes (Q) `note.quantize`
-  - Quantize Window… (Shift+Q) `note.quantizeWindow`
-  - Fold: Only the Rows That Hold Notes `note.fold`
+  - Quantize the Notes (Ctrl+U / Q) `note.quantize`
+  - Quantize Window… (Ctrl+Shift+U / Alt+Q / Shift+Q) `note.quantizeWindow`
+  - Fold: Only the Key's Rows and the Rows That Hold Notes (F) `note.fold`
+  - Draw Mode (B) `note.drawMode`
+  - Mute the Selected Notes (0) `note.mute`
+  - Invert the Selection (Ctrl+Shift+A) `note.invert`
+  - Select the Next Note (Alt+→) `note.selNext`
+  - Select the Previous Note (Alt+←) `note.selPrev`
+  - Louder (Ctrl+↑) `note.velUp`
+  - Softer (Ctrl+↓) `note.velDown`
 - Step Sequencer
   - New Step Sequencer Clip `clip.newSteps`
   - Edit the Steps `clip.editSteps`
@@ -201,7 +232,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Make Normal MIDI Clip `clip.toNotes`
 - Clip Launcher
   - Clip Launcher… `ses.panel`
-  - Back to Arrangement `ses.back`
+  - Back to Arrangement (F10) `ses.back`
   - Stop All Clips `ses.stopAll`
   - Record to Arrangement `ses.record`
   - Scenes from the Sections `ses.fromSections`
@@ -211,20 +242,23 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 ## Transport
 
 - Play or Stop (Space) `transport.play`
-- Stop (Shift+Space) `transport.stop`
-- Record (Shift+R / R) `transport.record`
+- Play On from Where It Stopped (Shift+Space) `transport.continue`
+- Stop `transport.stop`
+- Record (F9 / Shift+R) `transport.record`
 
 - Go to Start (Home) `transport.home`
 - Go to Bar… `transport.goToBar`
 - Next Section or Marker `transport.nextMark`
 - Previous Section or Marker `transport.prevMark`
+- Next Hit, Clip Edge or Marker (Alt+→ / Ctrl+→) `nav.hitNext`
+- Previous Hit, Clip Edge or Marker (Alt+← / Ctrl+←) `nav.hitPrev`
 
-- Cycle (Loop) (Shift+L / L) `transport.loop`
-- Loop the Selected Clips (Ctrl+U) `loop.sel`
+- Cycle (Loop) (L / Shift+L) `transport.loop`
+- Loop the Selection (Ctrl+L) `loop.selection`
 - Loop the Section at the Playhead `arr.secLoop`
 - Skip the Loop Range When Playing `arrange.skip`
 
-- Metronome (C) `transport.metronome`
+- Metronome (O) `transport.metronome`
 - Count-in `transport.countIn`
 - Tap Tempo `transport.tapTempo`
 
@@ -258,7 +292,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 
 ## Mix
 
-- Mixer (Shift+M / X) `view.mixer`
+- Mixer (Ctrl+Alt+M / Shift+M) `view.mixer`
 - Customise the Mixer's Channels… `mixer.customise`
 
 - Mix Snapshots `mix.snaps`
@@ -307,26 +341,28 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 
 ## View
 
-- Arrangement (Ctrl+3) `view.arrangement`
+- Arrangement `view.arrangement`
 - Clips View (Tab) `view.clips`
-- Live View (Shift+Tab) `view.live`
-- Mixer (Shift+M / X) `view.mixer`
-- Devices (Shift+D) `view.devices`
-- Note Editor (P) `view.noteEditor`
+- Live View `view.live`
+- Mixer (Ctrl+Alt+M / Shift+M) `view.mixer`
+- Devices (Shift+Tab / F12 / Ctrl+Alt+4 / D / Shift+D / Shift+Tab) `view.devices`
+- Note Editor (E / Ctrl+Alt+3 / P / E) `view.noteEditor`
 - Map `view.map`
-- Browser `view.browser`
+- Browser (Ctrl+Alt+B / Ctrl+Alt+5) `view.browser`
 - Presets `view.presets`
 - Favourites `view.favourites`
 - Samples `view.samples`
+- Search in the Browser (Ctrl+F) `browser.search`
 - Instrument Browser `view.instrumentBrowser`
 - Keyboard Piano `view.keyboard`
+- Play Notes with the Computer Keyboard (M) `keyboard.play`
 
 - Show
   - Automation Lanes `view.automation`
   - Chord Lane `view.chordLane`
   - Sections and Markers `view.sections`
   - Tempo and Time Signature Lane `view.tempoLane`
-  - Song Overview (Shift+O) `view.overview`
+  - Song Overview (Ctrl+Alt+O / Shift+O) `view.overview`
   - Song Picture in the Map `view.mapOverview`
   - Hide the Map `view.mapHide`
   - Energy Arc `ni.energyArc`
@@ -340,14 +376,23 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Button Row `hdr.buttons`
   - Arrange the Parts of Every Track… `hdr.window`
   - Back to the Default Layout `hdr.reset`
-- Follow the Playhead `view.follow`
+- Zoom
+  - Zoom to the Selection (Z) `view.zoomSel`
+  - Zoom Back (X) `view.zoomBack`
+  - Fit the Song's Width (W) `view.fitWidth`
+  - Fit All Tracks in the Height (H) `view.fitHeight`
+  - Zoom In on Time (+) `view.zoomTimeIn`
+  - Zoom Out on Time (-) `view.zoomTimeOut`
+  - Taller Tracks (Alt++) `track.taller`
+  - Lower Tracks (Alt+-) `track.lower`
+- Follow the Playhead (Ctrl+Shift+F) `view.follow`
 - Auto Track Zoom `view.autozoom`
 
 - Focus `view.focus`
 - Night `view.night`
-- Light Mode (Ctrl+Shift+L) `view.lightMode`
+- Light Mode `view.lightMode`
 - Theme
-  - Next Theme (Ctrl+Shift+T) `view.themeNext`
+  - Next Theme `view.themeNext`
   - Choose a Theme… `view.themePick`
   - Save My Look as a Theme File `theme.saveFile`
   - Open a Theme File `theme.openFile`
@@ -355,7 +400,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Bigger Interface (Ctrl++) `view.zoomIn`
 - Smaller Interface (Ctrl+-) `view.zoomOut`
 - Actual Size (Ctrl+0) `view.zoomReset`
-- Full Screen (Ctrl+Shift+F) `view.fullScreen`
+- Full Screen (F11) `view.fullScreen`
 
 - Customise
   - Customise the Buttons… `view.controls`
@@ -364,7 +409,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Open a Customisations File `customise.open`
   - Reset My Customisations… `customise.reset`
   - Bring My Customisations Back `customise.bringBack`
-- Command Palette… (Ctrl+K) `app.palette`
+- Command Palette… (Ctrl+K / Ctrl+Enter) `app.palette`
 
 ## Window
 

@@ -1554,9 +1554,10 @@ bool ArrangeScreen::key(const KeyEvent& e) {
         else rangeMove(ra, e.key == Key::Up ? -1 : 1, false);
         return true;
       }
-      if (!sel.empty() && fSong) {  // the selected clips: a step in time (Shift: 4 of them, Alt: 1/64 note), or a track up / down
+      if (!sel.empty() && fSong) {  // the selected clips: a step in time (Shift: 4 of them; snap off or Alt: 1/64 note), or a track up / down
+                                    // (Up, Down and the Alt arrows have commands of their own in the key table: here only when those keys were taken away)
         double st = 1 / 16.0;
-        if (!alt) {
+        if (!alt && snapChoice(snap).beats != 0) {  // snap off (Cmd/Ctrl+4): the finest step, as in Live
           while (st * fV.ppb < 12 && st < 32) st *= 2;  // the smallest musical step that is 12 points wide or more
           if (e.mods & kShift) st *= 4;
         }
