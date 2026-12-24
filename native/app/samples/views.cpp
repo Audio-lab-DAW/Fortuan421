@@ -133,7 +133,7 @@ class SampleRow : public View {
       for (size_t i = 0; i <= fS.more.size(); ++i) { p.setColor(i ? fS.more[i - 1] : fS.color); c->drawRect(SkRect::MakeXYWH(0, 3 + i * h, 3, h), p); }
     }
     const float cy = b.centerY(), W = b.width();
-    if (x.th.flat) dev::drawBrowserStar(c, {14, cy}, 5.5f, fS.fav ? 0xffffd166 : x.th.dis, fS.fav);  // the star of the other tabs
+    if (x.th.flat) dev::drawBrowserStar(c, {14, cy}, 5.5f, fS.fav ? 0xffffd166 : x.th.dis, fS.fav);  // colour: the gold star of the other tabs
     else drawText(c, x, fS.fav ? "\xE2\x98\x85" : "\xE2\x98\x86", 8, cy, 16, x.th.fs2, fS.fav ? x.th.unit : x.th.dis);
     // columns from the right: wave, key, tempo, kind; the name takes the rest
     const float waveW = fCompact ? 70 : 96, keyW = 52, bpmW = 64, kindW = fCompact ? 0 : 62;

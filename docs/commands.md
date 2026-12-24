@@ -259,7 +259,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Redo (second key) | Cmd/Ctrl+Y | `edit.redoAlt` |
 | Duplicate clip | Cmd/Ctrl+D (arrangement) | `clip.duplicate` |
 | Split clip at the playhead (with a time range: at its edges) | Cmd/Ctrl+E / Shift+S | `clip.split` |
-| Glue selected clips into one | Cmd/Ctrl+J (arrangement) | `clip.glue` |
+| Join the selected clips and fill the gaps | Cmd/Ctrl+J (arrangement) | `clip.glue` |
 | Mute / unmute the selected clip |  | `clip.mute` |
 | Rename the selected clip |  | `clip.rename` |
 | Crossfade selected clips |  | `clip.xfade` |

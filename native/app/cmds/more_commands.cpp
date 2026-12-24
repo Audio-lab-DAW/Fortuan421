@@ -412,7 +412,7 @@ void installMoreCommands(AppCore& app) {
   C("edit.redoAlt", "Redo (second key)", "Edit", "redo", run("edit.redo"));
   C("clip.duplicate", "Duplicate clip", "Edit", "duplicate copy clip", [A] { A->duplicateSelection(); });
   C("clip.split", "Split clip at the playhead", "Edit", "split cut clip playhead", [A] { A->splitAtPlayhead(); });
-  C("clip.glue", "Glue selected clips into one", "Edit", "glue join merge", [A] { A->glueSelection(); });
+  C("clip.glue", "Join the selected clips and fill the gaps", "Edit", "glue join merge consolidate fill gaps silence empty space one clip", [A] { A->glueSelection(); });
   C("clip.mute", "Mute / unmute the selected clip", "Edit", "mute clip", S([](ui::ArrangeScreen* a, song::Song* s) {
       if (s->muteClips(a->selected())) a->edited(true);
     }));

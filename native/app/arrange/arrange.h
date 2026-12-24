@@ -764,7 +764,8 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void()> onClipsChanged;
   std::function<void(const std::string& clipId, std::vector<MenuItem>& items)> clipMenuExtra;
   std::function<bool(const std::string& name, const std::string& buf)> sampleToSampler;  // a sound of the song on a new Sampler track
-  std::function<bool(const std::vector<std::string>& ids)> glueAudio;  // audio that is not one recording end to end (rest/bounce.cpp)
+  // joins audio that is not one recording end to end by rendering it, and the rest of `all` in the same undo step (rest/bounce.cpp)
+  std::function<bool(const std::vector<std::string>& render, const std::vector<std::string>& all)> glueAudio;
   const std::vector<fm::Value>& clipboard() const { return fClipboard; }
   std::function<std::vector<MenuItem>(const std::string& clipId, std::vector<MenuItem> own)> clipMenuBuild;  // the menu's final order (rest/clip_menu.cpp)
   std::function<void(SkCanvas*, const Ctx& x, const std::string& clipId, const SkRect& body, float x0, float ppb)> clipDecor;

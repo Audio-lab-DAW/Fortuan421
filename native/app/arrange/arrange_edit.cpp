@@ -513,8 +513,7 @@ void ArrangeScreen::splitAtPlayhead() {
   if (fSong->splitClips(ids, fCursor > 0 ? fCursor : fBeat)) edited();
 }
 void ArrangeScreen::glueSelection() {
-  if (!fSong || sel.size() < 2) return;
-  glueIds(selected());
+  if (fSong) glueIds(selected());
 }
 void ArrangeScreen::copySelection(bool cut) {
   if (rangeCopy(cut)) { fTimeline->hand().dropClipboard(); return; }
@@ -672,7 +671,7 @@ std::vector<MenuItem> ArrangeScreen::clipItems(const std::string& id) {
     add("Copy to the Clips view", [this, cid0] { toSlot(cid0); });
     add("Park in the loop dock", [this, cid0] { toDock(cid0); });
   }
-  if (sel.size() > 1) add("Glue", [this] { glueSelection(); }, "=clip.glue");
+  if (sel.size() > 1) add("Join clips", [this] { glueSelection(); }, "=clip.glue");
   add(c.mute ? "Unmute" : "Mute", [this] { if (fSong->muteClips(selected())) edited(); });
   if (c.chain >= 0) {
     add("Make this repeat a single clip", [this, rid = std::string(id)] {

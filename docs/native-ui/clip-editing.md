@@ -116,7 +116,7 @@ split at hits and crop were already there), `window:bncWin`, `window:cdmWin`.
 
 ## Bounce (1.821)
 
-- `rest/bounce.cpp` holds Bounce in place, Consolidate, Glue on audio (`ArrangeScreen::glueAudio`) and Paste as audio. Each renders the picked clips track by track (`renderPart`), then lays everything down as one undo step (`placeAudio`). When one render fails, nothing changes.
+- `rest/bounce.cpp` holds Bounce in place, Consolidate, Join on audio (`ArrangeScreen::glueAudio`) and Paste as audio. Each renders the picked clips track by track (`renderPart`), then lays everything down as one undo step (`placeAudio`). When one render fails, nothing changes.
 - `edit.bounce` (Cmd+B in the arrangement) picks for you: one MIDI clip opens the Bounce to audio window, other clips are bounced in place, no clip picked bounces the selected track or group (`cmds::bounceTrack`).
 - `renderPart` plays the automation of the track's effects (`cmds::recordingAuto`), as a track bounce does. Audio louder than full scale is stored lower, with the clip's gain up.
 - Paste as audio needs the copied clips to be in the song still: after Cut it says so.
@@ -169,3 +169,12 @@ split at hits and crop were already there), `window:bncWin`, `window:cdmWin`.
 - An unwarped recording gets markers that keep its own speed first, then they are stretched; its mode is picked when it is let go (`rest::warpFit`: Beats for drums, Complex for the rest). A mode the clip already has stays. Audio: 1/8 to 8 times per drag.
 - The selected clips are one block (from the first start to the last end). A repeated clip goes with all its repeats. Linked copies, repeats and clips warped together that are not in the block are no longer shared with it.
 - A warped clip's recording ends on its last marker: `contentEnd` in `song/edit.cpp`, for resizing.
+
+## Join clips
+
+- Two or more clips of a track picked: the clip menu's first entry is "Join 3 clips and fill the gaps" (or "into one" when they touch). The same as Cmd+J, Edit > Join Clips and Fill the Gaps, and the Glue tool (`ArrangeScreen::glueIds`). With one clip picked the menu has "Join with the next clip".
+- `Song::joinPlan` (`song/join.cpp`) says what takes part. A clip that lies between the picked ones comes along, otherwise it would be hidden under the new one.
+- MIDI (`Song::glueClips`): every note stays where it is. A note that ran past its clip's end is cut there, so it does not ring into the gap; a note that was split together with its clip is whole again. Envelopes and controllers play over their own clip's part only. A muted clip's notes stay in, muted.
+- Audio cut from one recording and lying end to end stays that recording. Anything else is rendered into one new recording with silence in the gaps (`joinAudio` in `rest/bounce.cpp`), without the track's devices; muted clips are silent in it.
+- Several tracks at once: one clip on each, one undo step.
+- Test: `fortuan_native_clip_menu_test --engine --only join`.

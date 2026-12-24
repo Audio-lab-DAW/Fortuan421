@@ -395,6 +395,11 @@ class Song {
   // only these parts of each clip stay, in beats from the clip's start and in order; every part keeps its envelopes, the outer
   // ends their fades (Strip silence). One undo step; returns the ids of the parts
   std::vector<std::string> keepParts(const std::vector<std::pair<std::string, std::vector<std::pair<double, double>>>>& parts, const char* label);
+  // Join clips (song/join.cpp): two or more clips of a track become one, the empty space between them part of it. joinPlan says
+  // what takes part (clips that lie between the picked ones come along), whether there are gaps, and which audio cannot stay
+  // the recording it is and has to be rendered. glueClips joins the rest: notes, and audio cut from one recording end to end
+  struct JoinPlan { std::vector<std::string> ids, render; int tracks = 0; bool gaps = false; };
+  JoinPlan joinPlan(const std::vector<std::string>& ids) const;
   bool glueClips(const std::vector<std::string>& ids);
   // task NGP3: 0 insert a gap of (b - a) at a, 1 delete [a, b) and close the gap, 2 duplicate [a, b) after itself; one undo step
   bool editTime(int op, double a, double b);
