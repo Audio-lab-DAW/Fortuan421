@@ -35,6 +35,18 @@ const WaveTable& venomTable(long long i);             // Ballistic's (type venom
 // and cosine part of each harmonic); an edited table has a new number, so a drawn one never goes stale
 struct Parts { std::vector<std::vector<double>> a, b; };
 void setOwnTables(std::function<bool(long long number, Parts& out)> f);
+// a recorded sound that an oscillator of Ballistic plays in place of a table (its song number, never used twice): its cycles
+// at their real places in the sound, with the curves that belong to it. f gives one; the pictures keep it by its number
+struct CastShape {
+  std::string name;
+  std::vector<std::vector<float>> w;                    // one turn of each cycle, 128 points, peak 1
+  std::vector<float> pos;                               // where each stands in the sound, 0..1, ascending
+  std::vector<std::pair<float, float>> pitch, level;    // place, semitones away from the root; place, decibels under the loudest
+  int root = 60;                                        // the key it was recorded at
+  float attack = 0, len = 1;                            // seconds: where the body takes over from the attack, and all of it
+};
+const CastShape* ownCast(long long number);             // null: none with that number
+void setOwnCasts(std::function<bool(long long number, CastShape& out)> f);
 // the built-in tables themselves, to make an own one from: Wavetable's harmonics, Ballistic's cycles (2048 points each)
 std::vector<std::vector<double>> tableHarmonics(const std::string& name);
 std::vector<std::vector<float>> venomCycles(int i);

@@ -10,6 +10,7 @@
 
 #include "devices/heard.h"
 #include "devices/pictures.h"
+#include "devices/wave_stack.h"
 #include "include/core/SkPoint.h"
 #include "include/core/SkSize.h"
 
@@ -32,6 +33,7 @@ struct PicHandle {
   SkRect box = SkRect::MakeEmpty();
   bool hear = false;               // letting go plays the instrument
   bool now = false;                // press() found it: the press itself already moves it to the pointer
+  bool view = false;               // it only changes how the picture is looked at: the song and the sound hear nothing of it
   bool button = false;             // it works while it is held: set() with p = (1, 0) on the press, p = (0, 0) when it is let go
 };
 
@@ -65,6 +67,7 @@ struct InstPic {
   bool (*right)(const DeviceDef&, DeviceState&, SkSize, SkPoint, std::vector<std::string>& keys) = nullptr;  // the right button
   bool (*press)(const DeviceDef&, const DeviceState&, SkSize, SkPoint, PicHandle& held) = nullptr;  // a press beside the grab points that takes hold of something
   bool (*tap)(const DeviceDef&, DeviceState&, SkSize, SkPoint, std::vector<std::string>& keys) = nullptr;  // a click beside the grab points; true: it changed something. The key "menu:k" opens choice k's list there
+  const char* (*turns)(const DeviceState&, SkSize, SkPoint) = nullptr;  // a drag there turns the picture (the pointer is an open hand): what to say about it; null: it does not
   int (*pitchAt)(const DeviceState&, SkSize, SkPoint) = nullptr;  // the note a click there plays (a key, a pad), -1 = none; unset: hearPitch
   // what moves while it plays, drawn over the still picture (a.heard is set). Keep it cheap: up to 30 times a second. Null: nothing moves
   void (*move)(SkCanvas*, SkSize, const PicArgs&, const PicUi&) = nullptr;
@@ -78,6 +81,9 @@ void addPics6(std::map<std::string, InstPic>& o);  // Ballistic (inst_pics6.cpp)
 // the tab of the parameters a device shows (by the device's id): a picture that follows the tabs draws that part
 void setPicTab(const std::string& deviceId, int tab);
 int picTab(const std::string& deviceId);
+// how Ballistic's stack of waves is looked at (by the device's id): kept while the app runs, not in the song, no undo
+StackView picView(const std::string& deviceId);
+void setPicView(const std::string& deviceId, const StackView& v);
 // Psy Bass: a ready-made roll or another division was picked ("c:ppk", "c:pdv"): its steps go into the state. true: they changed
 bool psyRollPicked(DeviceState& s, const std::string& key);
 const char* ballisticSource(int i);  // the names in Ballistic's matrix

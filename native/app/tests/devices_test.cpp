@@ -14,6 +14,7 @@
 #include <sstream>
 #include <string>
 
+#include "cast_sample.h"
 #include "core/text.h"
 #include "core/ui/view.h"
 #include "core/ui/widgets.h"
@@ -329,6 +330,82 @@ static void touchPictures(const std::string& out) {
   }
 }
 
+// Ballistic's stack of waves: a drag in its room turns it and the song hears nothing of it; the switches, a recorded sound
+static void turnWaves(const std::string& out) {
+  giveTestCast();
+  const DeviceDef& d = *Catalog::get().inst("venom");
+  auto run = [&](bool cast) {
+    const std::string tag = cast ? "waves of a recorded sound" : "waves of a table";
+    Rig r(1600, 240);
+    DeviceHost host;
+    int told = 0;
+    host.changed = [&](const DeviceState&, const std::string&) { ++told; };
+    host.touch = [&](const DeviceState&, const std::string&, int) { ++told; };
+    DeviceState s = DeviceState::fresh(d, cast ? "turn-cast" : "turn-table");
+    if (cast) { s.v["acn"] = 1; s.v["aco"] = 2; s.v["acb"] = .05; s.v["ace"] = .9; }
+    auto* p = r.root->add<DevicePanel>(d, s, &host);
+    r.settle();
+    PictureView* pv = p->picture();
+    const SkRect b = pv->winRect();
+    auto at = [&](float x, float y) { return SkPoint{b.left() + x, b.top() + y}; };
+    auto shot = [&](const char* n) { r.png(out + "/waves/" + (cast ? "cast-" : "table-") + n + ".png", SkIRect::MakeXYWH((int)b.left(), (int)b.top(), (int)b.width(), (int)b.height())); };
+    const StackView usual = picView(s.id);
+    const auto points = pv->handles();
+    shot("usual");
+    r.drag(at(200, 70), at(290, 100));
+    const StackView turned = picView(s.id);
+    check(turned.yaw < usual.yaw - .3f && turned.tilt > usual.tilt + .1f, tag + ": a drag turns them, the front goes with the hand");
+    check(told == 0 && p->state().same(s), tag + ": turning them changes nothing in the song");
+    check(pv->handles().size() == points.size() && pv->handles()[0].x == points[0].x, tag + ": the grab points stay where they are");
+    shot("turned");
+    for (int i = 0; i < 12; ++i) r.drag(at(60, 40), at(360, 130));
+    check(picView(s.id).yaw >= -StackView::kYawMax && picView(s.id).tilt <= StackView::kTiltMax, tag + ": never seen from behind or below");
+    shot("far");
+    r.click(at(200, 70), 2);
+    check(picView(s.id) == usual, tag + ": a double-click gives the usual view back");
+    r.click(at(384 - 33, 10));
+    check(!picView(s.id).three, tag + ": 2D shows the one that sounds");
+    r.drag(at(200, 70), at(290, 100));
+    check(picView(s.id).yaw == usual.yaw, tag + ": and that does not turn");
+    shot("flat");
+    r.click(at(384 - 11, 10));
+    check(picView(s.id).three, tag + ": and back in 3D");
+    if (cast) {
+      r.click(at(384 - 68, 10));
+      check(!picView(s.id).level, tag + ": Level evens the heights");
+      shot("even");
+      r.click(at(384 - 68, 10));
+    }
+    check(told == 0 && p->state().same(s), tag + ": the switches belong to the picture alone");
+    for (const std::string& k : cast ? std::vector<std::string>{"acb", "ace", "acj", "acz"} : std::vector<std::string>{"ap"}) {
+      const PicHandle* h = nullptr;
+      const auto hs = pv->handles();
+      for (auto& q : hs) if (q.id == k) h = &q;
+      check(h != nullptr, tag + ": " + k + " can be taken");
+      if (!h) continue;
+      const double was = p->state().v.count(k) ? p->state().v.at(k) : -1;
+      r.drag(at(h->x, h->y), at(h->x + (k == "acb" ? 30 : -30), h->y));
+      check(p->state().v.count(k) && p->state().v.at(k) != was && p->state().v.at(k) >= 0 && p->state().v.at(k) <= 1, tag + ": " + k + " follows the hand");
+    }
+    check(told > 0, tag + ": the grab points do reach the song");
+    shot("moved");
+    if (cast) {  // Hold: the Position dial picks the place
+      DeviceState hold = p->state();
+      hold.v["acm"] = 1;
+      p->setState(hold);
+      r.settle();
+      check(pv->handles()[0].id == "ap", tag + ": held, its place is the Position");
+      shot("held");
+    }
+    // what drawing it anew costs while it is turned
+    const auto t0 = std::chrono::steady_clock::now();
+    for (int i = 0; i < 20; ++i) { pv->invalidate(); r.frame(); }
+    std::printf("     %s: %.2f ms a frame while it is turned\n", tag.c_str(), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / 20);
+  };
+  run(false);
+  run(true);
+}
+
 int main(int argc, char** argv) {
   std::string out = "devices-out", ids = "";
   for (int i = 1; i + 1 < argc; ++i) {
@@ -338,7 +415,8 @@ int main(int argc, char** argv) {
   fs::create_directories(out);
   if (argc > 1 && std::string(argv[argc - 1]) == "--touch") {  // only the instrument pictures' grab points
     instPresets();
-  touchPictures(out);
+    touchPictures(out);
+    turnWaves(out);
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;
   }
@@ -476,6 +554,7 @@ int main(int argc, char** argv) {
 
   instPresets();
   touchPictures(out);
+  turnWaves(out);
 
   // ---- interaction on the Compressor
   {

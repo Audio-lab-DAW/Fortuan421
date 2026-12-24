@@ -26,15 +26,32 @@ void level(std::vector<float>& w) {
   for (float& x : w) x /= m;
 }
 std::function<bool(long long, Parts&)> gOwn;
+// the last few waves of a song, by their number: only the one that was not asked for the longest goes (the ones before an
+// edit), so the two an instrument draws at the same time stay where they are
+template <class K, class T>
+struct Recent {
+  std::map<K, std::pair<T, long>> m;
+  long n = 0;
+  T* find(const K& k) {
+    auto it = m.find(k);
+    if (it == m.end()) return nullptr;
+    it->second.second = ++n;
+    return &it->second.first;
+  }
+  T& add(const K& k) {
+    if (m.size() > 12) m.erase(std::min_element(m.begin(), m.end(), [](auto& a, auto& b) { return a.second.second < b.second.second; }));
+    auto& e = m[k];
+    e.second = ++n;
+    return e.first;
+  }
+};
 // a table of the song itself, `frames` steps along it; null: there is none with that number
 const WaveTable* own(long long number, int frames) {
-  static std::map<std::pair<long long, int>, WaveTable> made;
-  auto it = made.find({number, frames});
-  if (it != made.end()) return &it->second;
+  static Recent<std::pair<long long, int>, WaveTable> made;
+  if (const WaveTable* T = made.find({number, frames})) return T;
   Parts P;
   if (!gOwn || !gOwn(number, P) || P.a.empty() || P.b.size() != P.a.size()) return nullptr;
-  if (made.size() > 12) made.clear();  // the ones before an edit
-  WaveTable& T = made[{number, frames}];
+  WaveTable& T = made.add({number, frames});
   const int n = (int)P.a.size();
   auto at = [](const std::vector<double>& v, int h) { return h < (int)v.size() ? v[h] : 0.; };
   for (int f = 0; f < frames; ++f) {
@@ -62,6 +79,20 @@ const WaveTable* own(long long number, int frames) {
 }  // namespace
 
 void setOwnTables(std::function<bool(long long, Parts&)> f) { gOwn = std::move(f); }
+
+namespace {
+std::function<bool(long long, CastShape&)> gCasts;
+}
+void setOwnCasts(std::function<bool(long long, CastShape&)> f) { gCasts = std::move(f); }
+const CastShape* ownCast(long long number) {
+  if (number <= 0) return nullptr;
+  static Recent<long long, CastShape> made;
+  if (const CastShape* c = made.find(number)) return c;
+  CastShape s;
+  if (!gCasts || !gCasts(number, s) || s.w.empty() || s.pos.size() != s.w.size()) return nullptr;
+  for (auto& w : s.w) if (w.empty()) return nullptr;
+  return &(made.add(number) = std::move(s));
+}
 
 std::vector<std::vector<double>> tableHarmonics(const std::string& name) {
   namespace wt = fn_pic_al::inst::wtt;

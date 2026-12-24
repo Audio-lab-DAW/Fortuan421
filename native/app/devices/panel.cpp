@@ -405,6 +405,7 @@ void PictureView::sent(const std::vector<std::string>& keys) {
 
 void PictureView::moveHeld(SkPoint p, float k) {
   const SkPoint d{(p.x() - fLast.x()) * k, (p.y() - fLast.y()) * k};
+  if (fHeld.view) { fHeld.set(fS, p, d); invalidate(); return; }
   const auto was = fS.v;
   const auto wasText = fS.s;
   // from the handle's own middle, so it does not jump to the pointer when it was taken at its edge
@@ -425,7 +426,13 @@ void PictureView::moveHeld(SkPoint p, float k) {
   if (!keys.empty()) sent(keys);
 }
 
+const char* PictureView::turnsAt(SkPoint p) const {
+  const SkSize z = SkSize::Make(bounds().width(), bounds().height());
+  return fInst && fInst->turns && handleAt(handles(), p) < 0 ? fInst->turns(fS, z, p) : nullptr;
+}
+
 std::string PictureView::hintAt(SkPoint p) const {
+  if (const char* t = fDrag ? nullptr : turnsAt(p)) return t;
   if (!fInst || !fInst->pads) return {};
   int part = 0;
   if (pads::hitPart(SkSize::Make(bounds().width(), bounds().height()), p, part) < 0) return {};
