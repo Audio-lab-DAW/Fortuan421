@@ -625,7 +625,9 @@ goes round. Names that would lie on others are left out, the pointer on a ball s
 `fortuan_native_mixer_test --view 0|1|2` (CPU raster, noisy container): Console 389 ms of drawing a second while playing,
 Focus 326, Stage 232 with Space off, 258 with it on, 264 from inside. A frame while a sound is dragged: 13 ms.
 
-**Tests**: `tests/mixer_stage_checks.h`, alone with `fortuan_native_mixer_test --only stage`. Round shapes cut by the edge
+**Tests**: `tests/mixer_stage_checks.h`, alone with `fortuan_native_mixer_test --only stage`. `--only engine` (a build with the sound
+engine, `tests/stage_engine_checks.h`, half a minute) listens in: a sound dragged to the left is louder on the left while it
+is still held. Round shapes cut by the edge
 of a partial redraw may differ by a shade, so its comparison of partial and full redraws allows 24 of 255.
 
 **Chosen while building it**: "As mixed" orders the sounds by loudness as well as by dB (most channels of a song are about

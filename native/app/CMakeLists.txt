@@ -377,7 +377,11 @@ if(NOT EMSCRIPTEN)
   target_link_libraries(fortuan_native_plug_pics_test PRIVATE fn_core)
   # stage 8: the Mixer with the test clock and made-up meters
   add_executable(fortuan_native_mixer_test tests/mixer_test.cpp)
-  target_link_libraries(fortuan_native_mixer_test PRIVATE fn_core)
+  if(FN_ENGINE)  # --only engine: the Stage view heard through 421Thalamus
+    target_link_libraries(fortuan_native_mixer_test PRIVATE fn_engine_check)
+  else()
+    target_link_libraries(fortuan_native_mixer_test PRIVATE fn_core)
+  endif()
   target_compile_definitions(fortuan_native_mixer_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
   # task LGT: the light of lit buttons (Mute / Solo on tracks and in the Mixer)
   add_executable(fortuan_native_light_test tests/light_test.cpp)

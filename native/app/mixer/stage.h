@@ -103,6 +103,7 @@ class StagePane : public View {
   struct Seen { int track = -1; bool in = false, moves = false; SkPoint at{0, 0}; float r = 0, level = 0; SkRect label = SkRect::MakeEmpty(); };
   Seen seen(int track) const;            // track -1 = there is no such ball
   int sounds() const { return (int)fBalls.size(); }
+  SkPoint youAt() const { SkPoint q{0, 0}; fCam.at(world(0, 0, 0), q); return q; }  // the listener
   const RoomCam& cam() const { return fCam; }
   SkPoint testAt() const { return fTestQ; }
   bool gliding() const { return fGlide; }

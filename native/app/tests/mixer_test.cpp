@@ -21,6 +21,7 @@
 #include "mixer_focus_checks.h"
 #include "mixer_sign_checks.h"
 #include "mixer_stage_checks.h"
+#include "stage_engine_checks.h"
 #include "include/core/SkBitmap.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
@@ -59,7 +60,7 @@ int main(int argc, char** argv) {
   int marks = -1;  // --marks 0: measure the playing frame without the Clash marks (they measure three bands per channel)
   int view = -1;   // --view 1: measure the playing frame in the Focus view (part 6), --view 0: in the Console view
   int signs = -1;  // --signs 0: measure the playing frame without the live effect signs (part 4), --signs 1: with them
-  std::string only;          // --only stage: the checks of the Stage view alone
+  std::string only;          // --only stage: the checks of the Stage view alone, --only engine: that view over 421Thalamus
   std::string theme, tiles;  // --theme flat: the pictures in another theme; --tiles line: measure with that look of the effect tiles
   ui::WinTab::alwaysOut = true;  // the pills stay out here: their hiding is checked by wintab_test
   for (int i = 1; i + 1 < argc; i += 2) {
@@ -76,9 +77,16 @@ int main(int argc, char** argv) {
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   fs::create_directories(out + "/state");
   for (auto& e : fs::directory_iterator(out + "/state")) fs::remove_all(e.path());
-  song::setSimMeters(true);
   TestHost host;
   host.dir = out + "/state";
+#if defined(FN_ENGINE)
+  if (only == "engine") {
+    stageEngineChecks(host, argv[0], songPath, check);
+    std::printf("%s: %d failed\n", gFails ? "FAIL" : "PASS", gFails);
+    return gFails ? 1 : 0;
+  }
+#endif
+  song::setSimMeters(true);
   const int W = 1440, H = 900;
   AppCore app(host, 0, false);
   if (!theme.empty()) app.frame().prefs.set("look.theme", frame::Json(theme));
