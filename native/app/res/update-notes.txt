@@ -1,5 +1,7 @@
 v1.852 Sing works now: it turns what you sing or beatbox into notes for any instrument, in the song's key.
 v1.852 Sing and Synapse have pictures you can drag.
+v1.852 Sixteen effects show in their picture, live, what they do to the sound.
+v1.852 The Drive has ten curves to choose from, and Harmonize plays every kind of chord.
 v1.852 Utility has Bass mono, Reverb a Pre-delay in note values and the Ducker a Band Q.
 v1.851 Drawn curves have small buttons to invert, reverse, double, flatten or shuffle them, and rows of steps can be moved along.
 v1.851 Echo Tape, Vector Delay, Voice, the Ducker, Black Hole, Bouncy Notes and the Rack have pictures you can drag.
