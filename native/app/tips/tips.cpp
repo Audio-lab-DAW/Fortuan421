@@ -173,6 +173,35 @@ const std::vector<Tip>& all() {
          a.run([](Screen& A) { gHeard = !A.hearing().id.empty() && A.hearing().id == clipOf(A, kVocal, 0).id; }).up().let([](Screen& A) { A.setTool(Screen::Tool::Pointer); });
        },
        [](Screen& A) { return std::exchange(gHeard, false) && A.hearing().id.empty() && A.tool == Screen::Tool::Pointer; }},
+      {"clip.many", "Clips", "Change several clips at once", "Select clips and drag the edge, the fade or the gain of one: all of them change by the same amount.",
+       {{0, Key::Unknown, "select clips, then drag one edge"}}, kMid, [](Screen& A) { pick(A, {{kDrums, 2}, {kGuitar, 1}}); },
+       [](Act& a) { a.to(clip(kGuitar, 1, 1, 0.75f, -3)).drag(by(-4, 0), 1.5); },
+       [](Screen& A) { return is(clipOf(A, kGuitar, 1).len, 4) && is(clipOf(A, kDrums, 2).len, 4); }},
+      {"clip.carry", "Clips", "Automation goes with the clip", "Drag a clip and its curves go along. The track menu can lock automation to the song instead.",
+       {{0, Key::Unknown, "drag a clip"}}, kMid, [](Screen& A) { A.view().ppb = 12; curve(A, kDrums, {{0, 0.5}, {16, 0.5}, {18, 0.8}, {21, 0.3}, {24, 0.5}}); },
+       [](Act& a) { a.to(clip(kDrums, 2, 0.3f, 0.6f)).drag(by(4, 0), 1.5); },
+       [](Screen& A) { return is(clipOf(A, kDrums, 2).start, 20) && song::ptsAt(curveOf(A, kDrums), 22, -1) > 0.7; }},
+      {"clip.crossfade", "Clips", "Crossfade over a border", "Two recordings that touch have a dot on their border: pull it to a side and they blend.",
+       {{0, Key::Unknown, "drag the dot between two clips"}}, kSmall, 
+       [](Screen& A) {  // both recordings go on past the border: only then is there something to blend
+         A.setTrackScale(1.4f);
+         song::Song* S = A.song();
+         const std::string l = clipOf(A, kGuitar, 0).id, r = clipOf(A, kGuitar, 1).id;
+         S->setClipEdges(l, 8, 6, false);
+         S->setClipEdges(r, 18, 6, false);
+         S->moveClips({{r, 14, kGuitar}}, false, false);
+         A.edited(false);
+       },
+       [](Act& a) { a.to(clip(kGuitar, 1, 0, 0, 0, 22)).drag(moved(24, 0), 1.4); },
+       [](Screen& A) { return clipOf(A, kGuitar, 1).fi > 0; }},
+      {"clip.tie", "Clips", "Tie clips together", "Select clips and press the keys: from now on they move, copy and cut as one. Again to untie.",
+       {{kShift}, {0, Key::G}}, kMid, [](Screen& A) { pick(A, {{kGuitar, 1}, {kBass, 1}}); },
+       [](Act& a) { a.key(Key::G, kShift, [](Screen& A) { A.tieSelection(); A.select({}, false); }).wait(0.3).to(clip(kGuitar, 1, 0.5f, 0.6f)).drag(by(4, 0), 1.4); },
+       [](Screen& A) { return is(clipOf(A, kGuitar, 1).start, 20) && is(clipOf(A, kBass, 1).start, 16); }, "clip.tie"},
+      {"clip.rotate", "Clips", "Rotate what is in a clip", "Like slipping, but what leaves on one side comes back on the other.",
+       {{kShift}, {kAlt}, {P}, {0, Key::Unknown, "drag on a clip"}}, kMid, {},
+       [](Act& a) { a.to(clip(kBass, 0, 0.3f, 0.6f)).hold(kShift | kAlt | P).drag(by(2, 0), 1.4).hold(0); },
+       [](Screen& A) { return A.song()->history().undoSteps().size() == demoSteps() + 1; }},
       {"clip.fade", "Clips", "Fade a clip in or out", "Drag the dot at its upper corner inwards. The dot on the curve bends the fade.",
        {{0, Key::Unknown, "drag the dot at an upper corner"}}, kSmall, [](Screen& A) { A.setTrackScale(1.4f); },
        [](Act& a) { a.to(clip(kVocal, 0, 0.5f, 0.4f)).to(clip(kVocal, 0, 0, 0, 20, 22)).drag(moved(60, 0), 1.4).wait(0.3).to(clip(kVocal, 0, 1, 0, -20, 22)).drag(moved(-50, 0), 1.2); },
