@@ -897,6 +897,7 @@ class ArrangeScreen : public View, public ClipsHost {
   // ---- stage 11: Clips view, loop dock, Live view, Latency
   enum class Mode { Arrangement, Clips, Live };
   void setMode(Mode m);
+  std::function<void()> onMode;  // it changed: Arrangement, Clips, Live
   Mode mode() const { return fMode; }
   void setDock(bool on);                        // the button: the song remembers it
   bool dockShown() const { return fDockOn; }   // the space left of the song start is in view

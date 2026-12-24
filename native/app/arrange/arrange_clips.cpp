@@ -42,6 +42,7 @@ void ArrangeScreen::setMode(Mode m) {
   if (m == Mode::Clips) fClipsV->refresh();
   if (m != Mode::Clips) viewChanged();
   fTimeline->invalidate();   // Latency Auto follows the view
+  if (onMode) onMode();
 }
 
 void ArrangeScreen::setDock(bool on) {

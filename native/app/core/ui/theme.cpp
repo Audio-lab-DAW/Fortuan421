@@ -1,13 +1,11 @@
-// Fortuan Native (task NUI stage 4): see theme.h.
+// Fortuan Native: see theme.h.
 #include "core/ui/theme.h"
 
 #include <algorithm>
 #include <cmath>
-#include <cstdlib>
-#include <cstring>
 #include <map>
 
-#include "core/ui/resources.h"
+#include "core/ui/theme_maker.h"
 
 namespace fn::ui {
 
@@ -48,61 +46,21 @@ SkColor Theme::clipCol(SkColor c) const { return lkBandL > 0 ? trackCol(c) : lkM
 SkColor Theme::trackCol(SkColor c) const {
   if (lkBandL <= 0) return c;
   // a song has a handful of track colours and every clip of every frame asks: remember the last ones (the UI thread only)
-  struct Seen { SkColor in = 0, out = 0; float l = 0, k = 0; };
+  struct Seen { SkColor in = 0, out = 0; float l = 0, k = 0, m = 0; };
   static Seen seen[32];
   Seen& e = seen[(c ^ (c >> 7) ^ (c >> 15)) & 31];
-  if (e.in != c || e.l != lkBandL || e.k != lkBandC || e.out == 0) e = {c, banded(c, lkBandL, lkBandC), lkBandL, lkBandC};
+  if (e.in != c || e.l != lkBandL || e.k != lkBandC || e.m != lkBandMix || e.out == 0)
+    e = {c, mix(banded(c, lkBandL, lkBandC), c, lkBandMix), lkBandL, lkBandC, lkBandMix};
   return e.out;
 }
 SkColor withAlpha(SkColor c, float a) { return SkColorSetA(c, (U8CPU)std::clamp(a * 255 + 0.5f, 0.f, 255.f)); }
 
-Shade pageShade;
-SkColor shaded(SkColor c, float k) {
-  if (pageShade.plain()) return c;
-  SkScalar h[3];
-  SkColorToHSV(c, h);
-  if (pageShade.hue != 215 || pageShade.tint != 25) {  // the tint keeps how light the surface is
-    const float light = h[2];
-    const SkScalar to[3] = {std::clamp(pageShade.hue, 0.f, 359.9f), std::clamp(pageShade.tint / 100 * 0.62f, 0.f, 1.f) * (light > 0.6f ? 0.35f : 1.f), light};
-    c = mix(SkHSVToColor(to), c, k);
-  }
-  const float d = (pageShade.bright - 35) / 100;
-  if (d) c = mix(d > 0 ? 0xffffffff : 0xff000000, c, std::fabs(d) * (d > 0 ? 0.5f : 2.4f) * k);
-  return c;
-}
 static float luma(SkColor c) {
   auto l = [](unsigned v) { const float f = v / 255.f; return f <= 0.04045f ? f / 12.92f : std::pow((f + 0.055f) / 1.055f, 2.4f); };
   return 0.2126f * l(SkColorGetR(c)) + 0.7152f * l(SkColorGetG(c)) + 0.0722f * l(SkColorGetB(c));
 }
 static float contrast(SkColor a, SkColor b) { const float x = luma(a), y = luma(b); return (std::max(x, y) + 0.05f) / (std::min(x, y) + 0.05f); }
 SkColor inkOn(SkColor face) { return contrast(SK_ColorWHITE, face) >= 3 ? SK_ColorWHITE : 0xff0b0c0f; }
-
-// "name": {"$type": "color", "$value": "#RRGGBB"} pairs and the few strings of $extensions.audiolab we need
-static std::map<std::string, std::string> scan(const char* s, size_t n) {
-  std::map<std::string, std::string> out;
-  std::string t(s, n);
-  size_t p = 0;
-  while ((p = t.find("\"$value\"", p)) != std::string::npos) {
-    size_t q = t.find('"', t.find(':', p) + 1), e = t.find('"', q + 1);
-    std::string val = t.substr(q + 1, e - q - 1);
-    size_t brace = t.rfind('{', p), ke = t.rfind('"', brace), ks = t.rfind('"', ke - 1);
-    out[t.substr(ks + 1, ke - ks - 1)] = val;
-    p = e;
-  }
-  for (std::string k : {"name", "mode"}) {
-    size_t a = t.find("\"audiolab\""), f = a == std::string::npos ? a : t.find("\"" + k + "\"", a);
-    if (f == std::string::npos) continue;
-    size_t q = t.find('"', t.find(':', f) + 1), e = t.find('"', q + 1);
-    out["@" + k] = t.substr(q + 1, e - q - 1);
-  }
-  return out;
-}
-
-static SkColor hex(const std::map<std::string, std::string>& m, const char* k, SkColor def) {
-  auto it = m.find(k);
-  if (it == m.end() || it->second.size() < 7 || it->second[0] != '#') return def;
-  return 0xff000000 | (SkColor)std::strtoul(it->second.c_str() + 1, nullptr, 16);
-}
 
 // the theme's greys, by how light the page's grey is (Orbit night's own tokens sit at these places)
 struct Stop { float l; SkColor c; };
@@ -112,10 +70,10 @@ static float lum(SkColor c) { return (0.299f * SkColorGetR(c) + 0.587f * SkColor
 
 static Ramp rampOf(const Theme& t) {
   Ramp r;
-  r.on = t.id != "orbit";
+  r.on = t.id != "classic";
   r.light = t.light;
   r.accent = t.accent;
-  const SkColor well = t.light ? mix(t.bg, t.line, 0.6f) : t.display;  // a light theme's display colour is dark: wells are not
+  const SkColor well = t.display;
   const SkColor top = t.light ? mix(t.ink, SK_ColorBLACK, 0.7f) : mix(t.ink, SK_ColorWHITE, 0.4f);
   const Stop s[] = {{0, well}, {0.045f, well}, {0.07f, t.bg}, {0.098f, t.chrome}, {0.153f, t.strip}, {0.26f, t.line},
                                        {0.49f, t.dis}, {0.625f, t.mut}, {0.735f, t.lab}, {0.925f, t.ink}, {1, top}};
@@ -140,7 +98,8 @@ static SkColor map(const Ramp& r, SkColor c) {
   }
   return SkColorSetA(o, SkColorGetA(c));
 }
-static Theme& pageSlot() { static Theme t = Theme::load("orbit"); return t; }
+ThemeFlags themeFlags;
+static Theme& pageSlot() { static Theme t = Theme::load(Theme::kDefault); return t; }
 void setPageTheme(const Theme& t) { gRamp = rampOf(t); pageSlot() = t; }
 const Theme& pageTheme() { return pageSlot(); }
 SkColor flatRun(SkColor a, SkColor b) {  // each counts by how solid it is: a run into nothing keeps its colour
@@ -151,124 +110,61 @@ SkColor flatRun(SkColor a, SkColor b) {  // each counts by how solid it is: a ru
 SkColor pageC(SkColor c) { return map(gRamp, c); }
 
 std::vector<std::string> Theme::ids() {
-  static const char* order[] = {"rutherford", "orbit", "flat", "chart", "space", "chalk", "blueprint", "cutaway", "patent",
-                                "patent-dark", "blueprint-light",
-                                // the looks of other DAWs, in the web app's order
-                                "studio-ableton", "studio-fl", "studio-cubase", "studio-logic", "studio-bitwig", "studio-protools", "studio-reaper"};
   std::vector<std::string> v;
-  for (const char* id : order)
-    if (res::find((std::string("themes/") + id + ".tokens.json").c_str())) v.push_back(id);
+  for (auto& s : builtInThemes()) v.push_back(s.id);
   return v;
 }
 
-Theme Theme::load(const std::string& want) {
+// Orbit night as it was before the flat look (theme.h)
+static Theme classic() {
   Theme t;
-  // Orbit night (A1) as in the page's TM_THEMES, the fallback for anything a file leaves out
-  std::map<std::string, std::string> m;
-  const res::Blob* b = res::find(("themes/" + want + ".tokens.json").c_str());
-  if (!b) b = res::find("themes/orbit.tokens.json");
-  if (b) m = scan((const char*)b->data, b->size);
-  t.id = b ? std::string(b->name).substr(7, std::strlen(b->name) - 7 - 12) : "orbit";
-  if (m.count("@name")) t.name = m["@name"];
-  t.light = m["@mode"] == "light";
-  t.bg = hex(m, "bg", 0xff101214);
-  t.chrome = hex(m, "chrome", 0xff17191c);
-  t.panel = hex(m, "panel", 0xff121216);
-  t.panel2 = hex(m, "panel2", 0xff18181d);
-  t.strip = hex(m, "strip", 0xff24272e);
-  t.display = hex(m, "display", 0xff0b0c10);
-  t.glass = hex(m, "glass", 0xff1a1a22);
-  t.line = hex(m, "line", 0xff25252c);
-  t.ink = hex(m, "ink", 0xffececf1);
-  t.lab = hex(m, "lab", 0xffbabac5);
-  t.mut = hex(m, "mut", 0xff9f9fab);
-  t.dis = hex(m, "dis", 0xff7b7d88);
-  t.accent = hex(m, "accent", 0xff4c8dff);
-  t.onAccent = hex(m, "onAccent", 0xffffffff);
-  t.accentFill = hex(m, "accentFill", 0xff2f6fe6);
-  t.sel = hex(m, "sel", 0xfff5c84c);
-  t.unit = hex(m, "unit", 0xffffb547);
-  t.rec = hex(m, "rec", 0xffff4d4d);
-  t.over = hex(m, "over", 0xffff6b6b);
-  t.warn = hex(m, "warn", 0xfff5c84c);
-  t.ok = hex(m, "ok", 0xff3ecf8e);
-  t.tip = hex(m, "tip", 0xff2a2a33);
-  t.tipInk = hex(m, "tipInk", 0xffececf1);
-  t.tipEdge = hex(m, "tipEdge", 0xff737583);
-  if (!pageShade.plain()) {  // a change that would make text hard to read is halved until it reads as well as before
-    SkColor* surf[] = {&t.bg, &t.chrome, &t.panel, &t.panel2, &t.strip, &t.display, &t.glass, &t.line};
-    for (float k = 1; k > 0.01f; k /= 2) {
-      auto reads = [&](SkColor s) { const float want = std::min(4.5f, contrast(t.mut, s)); return contrast(t.mut, shaded(s, k)) >= want - 0.01f; };
-      if (!reads(t.panel2) || !reads(t.chrome) || !reads(t.panel)) continue;
-      for (SkColor* s : surf) *s = shaded(*s, k);
-      break;
-    }
-  }
-  if (t.light) {  // light themes: control faces from the theme's own surfaces instead of the page's dark literals
-    t.btnTop = mix(0xffffffff, t.panel2, 0.6f);
-    t.btnBot = t.panel2;
-    t.btnTopHi = 0xffffffff;
-    t.btnBotHi = mix(0xffffffff, t.panel2, 0.5f);
-    t.btnEdge = mix(t.ink, t.panel, 0.35f);
-    t.btnInk = t.ink;
-  }
-  if (!t.light && t.id != "orbit") {  // dark themes: the page's button greys in the theme's own greys
-    const Ramp r = rampOf(t);
-    for (SkColor* k : {&t.btnTop, &t.btnBot, &t.btnTopHi, &t.btnBotHi, &t.btnEdge, &t.btnInk}) *k = map(r, *k);
-  }
-  if (t.id != "orbit") {  // Orbit night keeps the page's literal blue (--blu1/--blu2); other themes take their accent
-    t.onTop = mix(0xffffffff, t.accentFill, 0.12f);
-    t.onBot = t.accentFill;
-    t.onEdge = mix(0xff000000, t.accentFill, 0.45f);
-  }
-  if (m.count("lkLane")) {
-    auto num = [&](const char* k, float d) { auto it = m.find(k); return it == m.end() ? d : (float)std::atof(it->second.c_str()); };
-    t.lk = true;
-    t.lkPage = hex(m, "lkPage", t.bg);
-    t.lkLane = hex(m, "lkLane", t.bg);
-    t.lkSel = hex(m, "lkSel", t.lkLane);
-    t.lkSep = hex(m, "lkSep", t.line);
-    t.lkRuler = hex(m, "lkRuler", t.chrome);
-    t.lkRulerLine = hex(m, "lkRulerLine", t.line);
-    t.lkRulerTxt = hex(m, "lkRulerTxt", t.ink);
-    t.lkHint = hex(m, "lkHint", t.mut);
-    t.lkPlay = hex(m, "lkPlay", t.ink);
-    t.lkGrid = hex(m, "lkGrid", SK_ColorWHITE);
-    t.lkMix = hex(m, "lkMix", 0xff808080);
-    if (!pageShade.plain()) {  // Settings > Look > Background: the lanes as in Orbit night, the ruler as far as its numbers stay readable
-      for (SkColor* s : {&t.lkPage, &t.lkLane, &t.lkSel, &t.lkSep}) *s = shaded(*s);
-      const float want = std::min(4.5f, contrast(t.lkRulerTxt, t.lkRuler));
-      float k = 1;
-      while (k > 0.01f && contrast(t.lkRulerTxt, shaded(t.lkRuler, k)) < want - 0.01f) k /= 2;
-      if (k > 0.01f) for (SkColor* s : {&t.lkRuler, &t.lkRulerLine}) *s = shaded(*s, k);
-    }
-    t.lkGridK = num("lkGridK", 1);
-    t.lkMixA = num("lkMixA", 0);
-    t.lkClipA = num("lkClipA", 1);
-    t.lkRadius = num("lkRadius", 4);
-    t.lkHead = num("lkHead", 0);
-    t.lkDarkInk = num("lkDarkInk", 0) > 0;
-    t.lkBandL = num("lkBandL", 0);
-    t.lkBandC = num("lkBandC", 0);
-    t.flat = num("lkFlat", 0) > 0;
-    if (t.flat) {  // the design language: a control's face is one grey, switched on it is the accent and nothing else
-      t.btnTop = t.btnBot = t.strip;
-      t.btnTopHi = t.btnBotHi = mix(t.strip, SK_ColorWHITE, 0.93f);
-      t.btnInk = t.ink;
-      t.onTop = t.onBot = t.accentFill;
-    }
-    t.lkFader = (int)num("lkFader", 0);
-    if (num("lkSharp", 0) > 0) { t.radius = 0; t.radiusL = 2; }
-    if (num("lkCorner", -1) >= 0) { t.radius = num("lkCorner", t.radius); t.radiusL = num("lkCornerL", t.radiusL); }  // the corner scale of the design language
-    t.radiusW = num("lkCornerW", t.radiusW);
-    const std::string mt = m["lkMeter"];
-    auto set = [&](SkColor a, SkColor b, SkColor c, SkColor d) { t.meter[0] = a; t.meter[1] = b; t.meter[2] = c; t.meter[3] = d; };
-    if (mt == "lime") set(0xff008c42, 0xff00ff81, 0xfff0eb46, 0xffff363c);
-    if (mt == "blue") set(0xff163e8c, 0xff2f7fd8, 0xffe2c63a, 0xffe0433a);
-    if (mt == "mint") set(0xff00808c, 0xff00daad, 0xff00fe95, 0xffd63414);
-    std::string p = m["lkPal"];
-    for (size_t i = 0; (i = p.find('#', i)) != std::string::npos; ++i) t.palette.push_back(0xff000000 | (SkColor)std::strtoul(p.substr(i + 1, 6).c_str(), nullptr, 16));
-  }
+  t.bg = 0xff101214;
+  t.chrome = 0xff17191c;
+  t.panel = 0xff121216;
+  t.panel2 = 0xff18181d;
+  t.strip = 0xff24272e;
+  t.display = 0xff0b0c10;
+  t.glass = 0xff1a1a22;
+  t.line = 0xff25252c;
+  t.ink = 0xffececf1;
+  t.lab = 0xffbabac5;
+  t.mut = 0xff9f9fab;
+  t.dis = 0xff7b7d88;
+  t.accent = 0xff4c8dff;
+  t.onAccent = 0xffffffff;
+  t.accentFill = 0xff2f6fe6;
+  t.sel = 0xfff5c84c;
+  t.unit = 0xffffb547;
+  t.rec = 0xffff4d4d;
+  t.over = 0xffff6b6b;
+  t.warn = 0xfff5c84c;
+  t.ok = 0xff3ecf8e;
+  t.tip = 0xff2a2a33;
+  t.tipInk = 0xffececf1;
+  t.tipEdge = 0xff737583;
+  return t;
+}
+
+Theme Theme::load(const std::string& want) {
+  if (want == "classic") return classic();
+  ThemeCode c;
+  if (parseThemeCode(want, c)) return makeTheme(c, themeFlags);
+  const SavedTheme* s = builtInTheme(want);
+  if (!s) s = builtInTheme(kDefault);
+  parseThemeCode(s->code, c);
+  Theme t = makeTheme(c, themeFlags);
+  t.id = s->id;
+  t.name = s->name;
+  // the track colours a program is known by: for new tracks and "Also recolour the tracks in this project"
+  static const std::map<std::string, std::vector<SkColor>> pals = {
+      {"studio-ableton", {0xfffd95a7, 0xfffda43a, 0xfff7f384, 0xffc0f932, 0xff39fdaa, 0xff65fee8, 0xff8dc6fd, 0xff93a9fc, 0xffd670e2, 0xffe3569f, 0xfff46c20, 0xff44c121}},
+      {"studio-bitwig", {0xffd92e24, 0xffff5706, 0xffd99d10, 0xff739814, 0xff009d47, 0xff00a694, 0xff0099d9, 0xff5761c6, 0xff9549cb, 0xffd93871, 0xffa37943, 0xffc9c9c9}},
+      {"studio-cubase", {0xff5b8fd6, 0xff4bb3c9, 0xff57b88a, 0xff9cc456, 0xffe0c64b, 0xffe89a44, 0xffde5b4d, 0xffd160a0, 0xff9a6bd3, 0xff8fa1b3}},
+      {"studio-fl", {0xff7fa6b8, 0xff6fbf8f, 0xffc98aa0, 0xffd6a565, 0xff8f9fe0, 0xffb18fd6, 0xffd97b7b, 0xff6fc2c9}},
+      {"studio-logic", {0xff3d8fe0, 0xff4fc267, 0xffe5c344, 0xffe0574f, 0xffe8873d, 0xffa5d04c, 0xff3dc6c0, 0xff6a73e0, 0xffb065d6, 0xffd95c9f}},
+      {"studio-protools", {0xff4a6fd6, 0xff3fa65a, 0xff9b5bc9, 0xffc94f9b, 0xffc8423a, 0xffe0a23a, 0xff3fb5c4, 0xff8bc34a, 0xffd66b3a}},
+      {"studio-reaper", {0xff818989, 0xff8f9a9a, 0xff7c8c88, 0xff9a9790, 0xff868c9a, 0xff958a8f, 0xff79908f, 0xffa0a096}}};
+  if (const auto it = pals.find(t.id); it != pals.end()) t.palette = it->second;
   return t;
 }
 

@@ -1,6 +1,6 @@
-// Fortuan Native (task NUI stage 4): theme tokens. The colours come from the page's theme files (themes/<id>.tokens.json,
-// the same values tmApply writes as --tm-* on the page), embedded in the program; sizes from the page's :root (--fs1..4)
-// and LOOK. A file that leaves a colour out takes Orbit night's. Interface size (Settings > General) is `zoom`.
+// Fortuan Native: the colours, corners and type sizes of a theme. A theme is one look (the flat design language) in the
+// colours that the theme maker computes from five numbers (core/ui/theme_maker.h, docs/native-ui/themes.md). Interface size
+// (Settings > General) is `zoom`.
 #pragma once
 #include <algorithm>
 #include <string>
@@ -11,7 +11,7 @@
 namespace fn::ui {
 
 struct Theme {
-  std::string id = "orbit", name = "Orbit night";
+  std::string id = "classic", name = "Classic";
   bool light = false;
   // surfaces
   SkColor bg, chrome, panel, panel2, strip, display, glass, line;
@@ -24,17 +24,16 @@ struct Theme {
   // the page's control faces (button gradient, its border, the pressed/on blue) - literal colours in the page's CSS
   SkColor btnTop = 0xff363741, btnBot = 0xff2a2b33, btnTopHi = 0xff3f404b, btnBotHi = 0xff31323b, btnEdge = 0xff0e0f13,
           btnInk = 0xffdcdee6, onTop = 0xff3b78e0, onBot = 0xff2b5cba, onEdge = 0xff13336e;
-  // the looks of other DAWs (studio-*.tokens.json, the web app's THEMES): their arrangement, clips, faders and meters.
-  // lk = false: the arrangement uses the page's own drawing.
+  // the arrangement's colours and clips. lk = false (only Classic): the arrangement uses the page's own drawing.
   bool lk = false;
   SkColor lkPage = 0, lkLane = 0, lkSel = 0, lkSep = 0, lkRuler = 0, lkRulerLine = 0, lkRulerTxt = 0, lkHint = 0, lkPlay = 0, lkGrid = 0, lkMix = 0;
   float lkGridK = 1, lkMixA = 0, lkClipA = 1, lkRadius = 4, lkHead = 0;  // lkHead: how much darker the title bar is (9 = none)
   bool lkDarkInk = false;
-  // the flat design language (themes/flat.tokens.json, docs/native-ui/design-language.md): every track colour is shown at one
-  // lightness and strength (OKLCH), so no track shouts. 0 = colours as they are. flat = drawing code may take its quiet branch.
-  float lkBandL = 0, lkBandC = 0;
-  bool flat = false;
-  int lkFader = 0;               // the Mixer's fader design that belongs to it (mixer/fader_looks.h)
+  // the Colour slider below 100: every track colour is shown at one lightness and strength (OKLCH), so no track shouts.
+  // 0 = colours as they are. lkBandMix = how far they have moved there.
+  float lkBandL = 0, lkBandC = 0, lkBandMix = 1;
+  bool flat = false;             // the flat design language: true in every theme but Classic
+  bool safe = false;             // Settings > Look > Theme: colours that stay apart for colour-blind eyes (muteLit and its like)
   std::vector<SkColor> palette;  // colours for new tracks, empty = the usual ones
   SkColor meter[4] = {0xff1d7a45, 0xff2fd06a, 0xfff2c94c, 0xffef4b4b};  // level colours: bottom, 70 %, 90 %, top
   SkColor clipCol(SkColor c) const;  // a track's colour as this look shows it on clips
@@ -43,18 +42,18 @@ struct Theme {
   float fs1 = 11, fs2 = 12, fs3 = 13, fs4 = 15;
   float radius = 3;   // buttons (the page's 3px)
   float radiusL = 6;  // menus, panels, dialogs
-  float radiusW = 13; // windows: the pill's curve seen from its inset (win_tab.h); the flat look has 4 (key lkCornerW)
+  float radiusW = 13; // windows: the pill's curve seen from its inset (win_tab.h); the flat look has 4
   float zoom = 1;     // interface size, 0.75 .. 1.5
 
-  static Theme load(const std::string& id);   // unknown id = Orbit night
-  static constexpr const char* kDefault = "flat";  // the theme the app starts in until the user picks one (Ilja, 24 Dec 2026)
-  static std::vector<std::string> ids();      // embedded theme files, page order (TM_ORDER)
+  // A built-in saved theme by its id, or any theme by its code ("FT-22.50.0.100.262"), with the flags in use (themeFlags).
+  // Unknown = the default. "classic" is Orbit night as it was drawn before the flat look: in no list, for the checks of the
+  // parts that still have two ways of drawing.
+  static Theme load(const std::string& id);
+  static constexpr const char* kDefault = "dark";  // the theme the app starts in until the user picks one
+  static std::vector<std::string> ids();      // the built-in saved themes, in the order of the Theme page
 };
 
-// Settings > Look > Background (the old app's bgL, tintH, tintA). At 35 / 215 / 25 every colour is as the theme has it
-struct Shade { float bright = 35, hue = 215, tint = 25; bool plain() const { return bright == 35 && tint == 25 && hue == 215; } };
-extern Shade pageShade;
-SkColor shaded(SkColor surface, float k = 1);  // a surface colour with it; k = share of the change
+inline SkColor shaded(SkColor c, float = 1) { return c; }  // was Settings > Look > Background: Brightness and Warmth of the theme do that now. Goes when nobody calls it
 
 SkColor mix(SkColor a, SkColor b, float t);   // t = share of a
 SkColor withAlpha(SkColor c, float a);
@@ -65,7 +64,9 @@ SkColor inkOn(SkColor face);                  // white or black writing on a sol
 // greys keep their step between surface and text, the page's blue becomes the accent, alpha stays. Orbit night: unchanged.
 // Call it while painting, never for a stored colour. Lamps with their own ink on them (M, S, record) stay as they are.
 // what a sunk-in surface is mixed towards: black, on light themes a light grey of the theme
-inline SkColor deep(const Theme& t) { return t.light ? mix(t.line, SK_ColorWHITE, 0.35f) : SK_ColorBLACK; }
+inline SkColor deep(const Theme& t) {
+  return t.light ? mix(t.line, SK_ColorWHITE, 0.35f) : SK_ColorBLACK;
+}
 SkColor pageC(SkColor c);
 // OLED care (Settings > Look): bright things that always stand in the same place are drawn at 70 %. 1 = as they are.
 inline float staticBright = 1;
@@ -83,6 +84,10 @@ inline float windowCorner() { return pageTheme().radiusW; }  // every window's c
 inline bool flatLook() { return pageTheme().flat; }           // the flat design language is on (docs/native-ui/design-language.md)
 // What the flat look draws where the other themes run from one colour to another: the one colour in the middle of the two.
 SkColor flatRun(SkColor a, SkColor b);
+// The lit colours of Mute, Solo and Record: the part's own, or the ones that stay apart for colour-blind eyes.
+inline SkColor muteLit(SkColor own) { return pageTheme().safe ? 0xffedc82f : own; }
+inline SkColor soloLit(SkColor own) { return pageTheme().safe ? 0xff2f8fd6 : own; }
+inline SkColor recLit(SkColor own) { return pageTheme().safe ? pageTheme().rec : own; }
 // A floating card of the window's foot (a device, the Macros, the track strip) in the flat look: the theme's panel grey with
 // one thin line and the corners of menus and panels. In every other theme what the part names itself.
 inline float cardCorner(float own) { const Theme& t = pageTheme(); return t.flat && t.radiusL < own ? t.radiusL : own; }

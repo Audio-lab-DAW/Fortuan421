@@ -44,6 +44,7 @@
 #include "workshop/workshop.h"
 #include "include/core/SkCanvas.h"
 #include "frame/settings_playhead.h"
+#include "frame/settings_theme.h"
 #include "frame/windows_more.h"  // task NGP settings
 #include "frame/axolotl.h"
 #include "frame/settings.h"
@@ -366,6 +367,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fArr->onSongChanged = [this] {
     song::Song* s = fArr->song();
     if (!s) return;
+    themeTrack();
     if (fCtl) fCtl->hub().appChangedSoon();
     if (fFaces && fFacesOf != s->plugsOpened()) { fFaces->forget(); fBased.clear(); fFacesOf = s->plugsOpened(); }
     const fm::Value pins = s->viewValue("pins");
@@ -389,7 +391,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   // stage 9b: the dock follows the selected track (header and clip clicks), not only song changes
   fArr->devicesHeight = [this] { const float h = fDevices ? fDevices->frame().height() : 0; return h > 40 ? h : 242.f; };
   fArr->onEditTrack = [this](int) { showDevices(true); fDevices->showClip(false); };  // task WLP2: the header's e button
+  fArr->onMode = [this] { fFrame->liveView(fArr->mode() == ui::ArrangeScreen::Mode::Live); };
   fArr->onSelTrack = [this](int t) {
+    themeTrack();
     if (fCtl) fCtl->hub().appChangedSoon();
     if (t == fDevTrack || !fArr->song()) return;
     fDevTrack = t;
@@ -1220,6 +1224,12 @@ void AppCore::windowMoved() {
     if (l->describe().rfind("editor ", 0) == 0) static_cast<plug::EditorFrame*>(l)->place();
 }
 
+void AppCore::themeTrack() {  // Settings > Look > Accent follows the track
+  const song::Song* s = fArr->song();
+  const int t = fArr->selTrack;
+  fFrame->trackColor(s && fArr->trackShown(t) && t >= 0 && t < (int)s->tracks.size() ? s->tracks[(size_t)t].color : 0);
+}
+
 void AppCore::systemLookChanged() {
   if (!fFrame) return;
   fFrame->applyLook();
@@ -1653,6 +1663,7 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
     for (const std::string& p : paths) fAi->trainer.add(p);
     return;
   }
+  if (paths.size() == 1 && frame::onThemePage(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom())) && fFrame->themePicture(paths[0])) return;
   auto sound = [](const std::string& p) {  // never a song: no "damaged song" message for it
     std::string x = std::filesystem::path(p).extension().string();
     for (char& c : x) c = (char)std::tolower((unsigned char)c);

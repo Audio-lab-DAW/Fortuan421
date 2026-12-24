@@ -271,7 +271,7 @@ double View::now() const { return fWin ? fWin->now() : 0; }
 
 // ======================================================================= Window
 
-Window::Window(Host& host, const TextKit& text) : fHost(host), fText(text), fTheme(Theme::load("orbit")) { setPageTheme(fTheme); }
+Window::Window(Host& host, const TextKit& text) : fHost(host), fText(text), fTheme(Theme::load(Theme::kDefault)) { setPageTheme(fTheme); }
 
 Window::~Window() {
   fLayers.clear();
@@ -290,21 +290,24 @@ void Window::setRoot(std::unique_ptr<View> r) {
   layoutDirty();
 }
 
-static void themeWalk(View* v) {
+static void themeWalk(View* v, bool sizes) {
   v->themeChanged();
-  v->relayout();
-  for (auto& k : v->children()) themeWalk(k.get());
+  if (sizes) v->relayout();
+  for (auto& k : v->children()) themeWalk(k.get(), sizes);
 }
 
 void Window::setTheme(const std::string& id) {
-  float z = fTheme.zoom;
+  const Theme was = std::move(fTheme);
   fTheme = Theme::load(id);
   setPageTheme(fTheme);
-  fTheme.zoom = z;
-  if (fRoot) themeWalk(fRoot.get());
-  for (auto& l : fLayers) themeWalk(l.v.get());
+  fTheme.zoom = was.zoom;
+  // themes differ in their colours: nothing changes its size, so a drag on a theme slider lays nothing out
+  const bool sizes = fTheme.fs1 != was.fs1 || fTheme.fs2 != was.fs2 || fTheme.fs3 != was.fs3 || fTheme.fs4 != was.fs4 || fTheme.radius != was.radius ||
+                     fTheme.radiusL != was.radiusL || fTheme.radiusW != was.radiusW || fTheme.flat != was.flat;
+  if (fRoot) themeWalk(fRoot.get(), sizes);
+  for (auto& l : fLayers) themeWalk(l.v.get(), sizes);
   invalidateAll();
-  layoutDirty();
+  if (sizes) layoutDirty();
 }
 
 void Window::setZoom(float z) {
