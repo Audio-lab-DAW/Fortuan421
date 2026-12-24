@@ -14,11 +14,13 @@
 #include <thread>
 
 #include "core/app_core.h"
+#include "cmds/more_commands.h"
 #include "core/sound_page.h"
 #include "devices/catalog.h"
 #include "devices/dock.h"
 #include "devices/gauge.h"
 #include "devices/song_link.h"
+#include "scene.h"
 #include "frame/frame.h"
 #include "frame/settings.h"
 #include "frame/settings_backup.h"
@@ -588,6 +590,44 @@ int main(int argc, char** argv) {
     r.run(2);
     check(G.of(id["spec"]).sounded == sounded && G.of(id["measure"]).history >= std::min(was + 10, (int)dev::Gauge::kHistory), "out of sight only the loudness is measured on");
     A->stop();
+  }
+
+  // the Volume Shaper starts its curve from another track's notes: a tone is heard from the first note on; without a track
+  // nothing starts the curve and the sound rests at its end
+  {
+    std::vector<float> L(48000 * 12);
+    for (size_t i = 0; i < L.size(); ++i) L[i] = .3f * (float)std::sin(2 * M_PI * 220 * double(i) / 48000);
+    std::string err, from;
+    song::Song& S = *A->song();
+    const int kick = cmds::addInstrumentTrack(*r.app, "kick");
+    from = S.tracks[kick].id;
+    song::Song::ENote hit;
+    hit.s = 2;
+    S.setClipNotes(S.addMidiClip(kick, 0, 4), {hit}, false);
+    const auto on = fm::scene::noteStarts(S.value().get("tracks").at(kick));
+    const double first = on.empty() ? 1e9 : on.front();
+    const std::string buf = S.addAudio(L, L, 48000, err);
+    const dev::DeviceDef& vd = *dev::Catalog::get().fx("ftvs");
+    int t = -1;
+    for (const char* k : {"with", "none"}) {
+      S.addAudioTrack((int)S.tracks.size() - 1, "Shaped", buf, 0, "Shaped", "Add a track", &t);
+      dev::DeviceState vs = dev::DeviceState::fresh(vd, std::string("vs-") + k);
+      dev::setCurve(vs, "pts", {{0, 1, 0}, {1, 0, 0}});  // full at the note, nothing once it has run through
+      vs.s["cyc"] = "4";
+      vs.s["trig"] = "note";
+      if (k[0] == 'w') vs.keySrc = from;
+      S.addFx(t, dev::fxValue(dev::newFx(vd, vs.id), vs));
+      S.addFx(t, dev::newFx(*dev::Catalog::get().fx("loud"), std::string("vl-") + k));
+    }
+    A->edited(true);
+    r.run(1);
+    A->play(first);
+    r.run(1.5);
+    const double with = dev::gauges().of("vl-with").maxPeak, none = dev::gauges().of("vl-none").maxPeak;
+    A->stop();
+    char b[160];
+    std::snprintf(b, sizeof b, "first note at beat %.2f, %.1f dB with its notes, %.1f dB without", first, with, none);
+    check(first < 1e8 && with > -14 && none < -50, std::string("the Volume Shaper starts from a track's notes: ") + b);
   }
 
   r.app->frame().cmds.run("audio.panic");

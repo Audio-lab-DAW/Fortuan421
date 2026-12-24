@@ -526,6 +526,11 @@ private:
                 if (it != byId_.end()) for (double b : noteStarts(it->second, nf.empty() ? -1 : std::atoi(nf.c_str()))) tb.push_back(Value::num(b));
                 p = objWith(p, key("tb"), makeArr(std::move(tb)));
             }
+            if (f.get("type").str() == "ftvs" && idText(p.get("bnd")) == "2") {   // two bands are low and high: the engine reads the first two marks
+                const std::string b = idText(p.get("bs"));
+                auto on = [&](size_t i) { return i < b.size() && b[i] == '1'; };
+                p = objWith(p, key("bs"), Value::str(b.empty() ? "10" : std::string(on(0) ? "1" : "0") + (on(1) || on(2) ? "1" : "0")));
+            }
             // the name a Pro EQ's live spectrum and a measuring device's readings come under (eqs_spec.h, dev_tap.h)
             if (const std::string_view ty = f.get("type").str(); id.isStr() && (ty == "eq" || ty == "loud" || ty == "spec" || ty == "tuner" || ty == "measure")) p = objWith(p, key("_nbid"), id);
             // the Quality switch (task SE1): "High quality everywhere" writes the effect's "q" ('clean' or 'classic', rest_a.cpp);

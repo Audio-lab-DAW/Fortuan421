@@ -1255,6 +1255,7 @@ View* DevicePanel::buildGroup(View* page, const Section& s, bool title) {
     if (castChoice(ch->k)) { addCast(picks, ch); return; }
     if (!ch->check && !ch->action() && !ch->presets() && !tableChoice(ch->k) && !modelChoice(ch->k) && ChoiceStrip::fits(ch->opts)) {
       auto* st = picks->add<ChoiceStrip>(shortChoiceName(ch->label), ch->opts, fD.color);
+      if (title && ch->label == s.name) st->bare();
       st->onPick = [this, ch](const std::string& v) {
         fS.s[ch->k] = v;
         fS.preset.clear();
@@ -1406,7 +1407,7 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
               cw += 6.8f * (ch->label.size() + (ch->opts.empty() ? 0 : 2 + longest));
             }
             rowW += cw + (rowW > 0 ? 4 : 0);
-            rowH = std::max(rowH, strip ? 38.f : 26.f);
+            rowH = std::max(rowH, strip && ch->label != s.name ? 38.f : 26.f);  // a strip without its name is as high as a button
             continue;
           }
           const ParamDef* q = fD.param(cell.k);

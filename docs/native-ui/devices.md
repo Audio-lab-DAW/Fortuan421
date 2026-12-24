@@ -373,6 +373,27 @@ device goes to another track.
   line (the curve to compare with, `Gauge::keep`). Opening another song clears all gauges.
 - The test engine makes up readings while its meters run (`song/engine.cpp`), so tests see moving pictures without the engine.
 
+### The song's place in a picture (24 Dec 2026)
+- `InstPic::place` says where the song is in what the picture shows (0..1 of a curve's cycle, a step of a row, -1 = nowhere),
+  `InstPic::head` draws the mark and gives the box it takes. LFO Shaper, Volume Shaper, Multi Shaper, Step FX and Tape Stop
+  have them; the numbers are the engine's (`dev_lfosh.h`, `dev_md.h`, `dev_ftseq.h`, `dev_modulation.h`).
+- The beat comes with the dials' looks (`DevicesDock::updateLooks`, the window's beat, at most 30 a second). The picture is kept
+  as a still; only the strip the mark leaves and the one it reaches are drawn, and nothing while the mark stands or the
+  picture is hidden. No timer. A cycle shorter than 0.1 s shows no mark.
+
+### The Volume Shaper's start and bands (24 Dec 2026, `vol_shape.h`)
+- Start (`p.trig`): `song` or nothing = the bar lines; `note` = the notes of a track (`p.src`), or one pitch of them (`p.nf`):
+  `model/scene.h` hands the engine their beats as `p.tb` (`noteStarts`, muted clips and notes left out, a muted track kept);
+  `audio` = the hits in a track's sound above Level (`p.thr`), its sidechain (`p.src` and `p.sc`). On the bar lines the chosen
+  track is only remembered (`p.src0`); `sidechainOf` is "" then and with notes, so no cable, no loop and no mute follows from it.
+- Choosing Notes or Hits takes the track it has, else one named "ghost", else the kick (`triggerFor`); with notes its own track
+  if there is neither. The header's Sidechain button changes it: by notes it lists the tracks that play notes.
+- Bands (`p.bnd`, `p.bs`, `p.x1`, `p.x2`): `bs` has a mark for low, mid and high. With two bands High is the upper one; the
+  scene hands the engine the two marks it reads. A preset sets the bands and leaves the start as it is.
+- A control that does nothing as the device stands (`vshape::idle`: Level without Hits, a split without its band, the Time dial
+  while a note value sets it) is drawn pale and still works.
+- A choice strip whose group has the same name leaves its own name out (`ChoiceStrip::bare`).
+
 ### How a new effect starts (24 Dec 2026)
 - `newFx` gives a new effect the preset named by `start` in catalog.json (`DeviceDef::startId`), as the web app did: 61 effects.
   The note effects, Pro EQ, Phase Rotate and MIDI Toolkit have none and start on their dials' own values. Before, every

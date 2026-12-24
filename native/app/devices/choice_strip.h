@@ -17,6 +17,7 @@ class ChoiceStrip : public ui::View {
   ChoiceStrip(std::string name, std::vector<std::pair<std::string, std::string>> opts, SkColor color);
   void setValue(const std::string& v);
   const std::string& value() const { return fValue; }
+  void bare();  // without its name: the group it stands in says the same
   std::function<void(const std::string& value)> onPick;
   std::function<void(SkPoint at)> onMenu;  // right click, window coordinates: the same choice as a list
   static bool fits(const std::vector<std::pair<std::string, std::string>>& opts);  // few and short enough to stand side by side
@@ -29,12 +30,13 @@ class ChoiceStrip : public ui::View {
 
  private:
   int at(SkPoint p) const;
+  float title() const;  // the room its name takes
   SkRect cell(int i) const;
   std::string fName, fValue;
   std::vector<std::pair<std::string, std::string>> fOpts;
   std::vector<float> fW;
   SkColor fColor;
-  bool fWaves = false;
+  bool fWaves = false, fBare = false;
   int fHot = -1;
   float fAcc = 0;
 };

@@ -80,7 +80,7 @@ DevicesDock::DevicesDock() {
     const std::string only = nf == s.s.end() ? std::string() : nf->second;
     if (!k.clips.sameNode(t.get("clips")) || k.only != only || k.src != s.keySrc) {
       k = {t.get("clips"), s.keySrc, only, {}};
-      if (t.isObj()) k.at = fm::noteStarts(t, only.empty() ? -1 : std::atoi(only.c_str()));
+      if (t.isObj()) k.at = fm::scene::noteStarts(t, only.empty() ? -1 : std::atoi(only.c_str()));
     }
     return k.at;
   };
