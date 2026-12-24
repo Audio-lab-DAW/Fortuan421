@@ -1,5 +1,6 @@
 // Fortuan Native: the Visualizer (see visualizer.h). Sizes, scales, colours and texts are the web app's.
 #include "arrange/visualizer.h"
+#include "core/ui/flat.h"
 
 #include <algorithm>
 #include <array>
@@ -411,7 +412,7 @@ void VizPanel::paint(SkCanvas* c, const Ctx& x) {
   ++frames;
   c->save();
   c->clipRRect(SkRRect::MakeRectXY(b, rad, rad), true);
-  c->drawRect(bd, fillP(kBg));
+  c->drawRect(bd, fillP(ui::wellGround(kBg)));
   const auto parts = layout();
   for (auto& [k, r] : parts) {
     c->save();
@@ -449,15 +450,16 @@ void VizPanel::sound(SkCanvas* c, const Ctx& x, float w, float h) {
   const float foot = h >= 70 ? 13 : 0, ph = std::max(10.f, h - foot), R = (float)S.range;
   const float sideW = w >= 220 ? std::clamp(std::round(w * .26f), 70.f, 170.f) : 0, axW = sideW ? 30 : 0, sgW = std::max(20.f, w - sideW - axW);
   const Lut& L = lut(S.map);
+  const SkColor ground = ui::wellGround(kBg);
   auto Y = [&](float hz) { return ph - ph * hzPos(hz); };
-  fSg.paint(c, SkRect::MakeWH(sgW, ph), fV.sgN, Visualizer::kCols, S.map + std::to_string(S.range), [&](SkCanvas* to, uint64_t first, int n, float x0, float k, float H) {
+  fSg.paint(c, SkRect::MakeWH(sgW, ph), fV.sgN, Visualizer::kCols, S.map + std::to_string(S.range) + std::to_string(ground), [&](SkCanvas* to, uint64_t first, int n, float x0, float k, float H) {
     SkBitmap bm;  // a pixel per value, stretched to the picture's height
     bm.allocN32Pixels(n, P);
     for (int q = 0; q < n; ++q) {
       const uint8_t* v = &fV.sg[size_t((first + (uint64_t)q) % Visualizer::kCols) * P];
       for (int i = 0; i < P; ++i) {
         const float t = (R - v[i] * .6f) / R;
-        *bm.getAddr32(q, P - 1 - i) = SkPreMultiplyColor(!v[i] || t <= 0 ? kBg : L[(size_t)std::min(255, (int)std::lround(t * 255))]);
+        *bm.getAddr32(q, P - 1 - i) = SkPreMultiplyColor(!v[i] || t <= 0 ? ground : L[(size_t)std::min(255, (int)std::lround(t * 255))]);
       }
     }
     bm.setImmutable();

@@ -12,6 +12,7 @@
 
 #include "arrange/bar_buttons.h"
 #include "arrange/bar_parts.h"
+#include "arrange/frame_bars.h"
 #include "arrange/settings_mark.h"
 #include "frame/controls.h"
 #include "frame/settings_tools.h"
@@ -750,24 +751,90 @@ int main(int argc, char** argv) {
     r.frames(10);
     check(!G->hidden() && !inBar("view.dock"), "on again: they are in the row and the tab is back");
   }
-  {  // the Map's handle
+  {  // the Map's tab and edge (Ilja's picks MT1 and MR1, 24 Dec 2026)
     ui::MapHandle* K = A->mapHandle();
+    auto* M = A->mapPanel();
     const bool was = A->mapShown();
     if (!was) { A->showMap(true); r.frames(20); }
-    const SkRect m = A->mapPanel()->winRect(), k = K->winRect();
-    check(!K->hidden() && K->open && k.top() < m.top() && k.bottom() > m.top() && std::fabs(k.centerX() - m.centerX()) < 2, "the Map's handle is half over the Map's edge");
-    check(k.width() <= 32 && k.height() <= 9, "it is a small tab (" + std::to_string((int)k.width()) + " x " + std::to_string((int)k.height()) + ")");
+    auto ev = [&](PointerEvent::Kind kind, SkPoint at, int clicks = 1) {
+      PointerEvent e;
+      e.x = at.x(); e.y = at.y(); e.button = 0; e.clicks = clicks; e.kind = kind;
+      r.app->pointer(e);
+    };
+    auto barRow = [&] { return A->transportRow()->winRect(); };
+    const SkRect m = M->winRect(), k = K->winRect();
+    auto shot = [&](const char* name, SkRect at) { r.png(out + "/" + name + ".png", SkRect::MakeLTRB(at.left() - 140, at.top() - 44, at.right() + 140, std::min(900.f, at.bottom() + 44))); };
+    check(!K->hidden() && K->open && !K->inBar && std::fabs(k.top() - barRow().bottom()) <= 1 && k.bottom() > m.top() + 8 && std::fabs(k.centerX() - m.centerX()) < 2,
+          "the Map's tab grows out of the bar's edge onto the Map");
+    check(k.width() == ui::MapHandle::kW && k.height() == ui::MapHandle::kTall && k.height() >= 14, "it is the taller tab (" + std::to_string((int)k.width()) + " x " + std::to_string((int)k.height()) + ")");
     r.away();
-    r.png(out + "/map-handle-shown.png", SkRect::MakeLTRB(k.left() - 120, k.top() - 30, k.right() + 120, k.bottom() + 30));
+    shot("map-handle-shown", k);
     r.rest(mid(K), 20);
-    r.png(out + "/map-handle-hover.png", SkRect::MakeLTRB(k.left() - 120, k.top() - 30, k.right() + 120, k.bottom() + 30));
+    shot("map-handle-hover", k);
+    r.away();
+    // the tab only clicks: dragging it changes nothing
+    const float h0 = M->panelHeight;
+    ev(PointerEvent::Move, mid(K));
+    ev(PointerEvent::Down, mid(K));
+    ev(PointerEvent::Move, {k.centerX(), k.centerY() - 30});
+    r.frames(4);
+    ev(PointerEvent::Up, {k.centerX(), k.centerY() - 30});
+    r.frames(10);
+    check(A->mapShown() && M->panelHeight == h0, "a drag on the tab neither sizes nor hides the Map");
+    // the Map's whole edge sizes it: far from the tab too
+    for (float x : {m.left() + 60, k.left() - 40, m.right() - 60}) {
+      r.rest({x, m.top() + 2}, 4);
+      check(M->edgeLit(), "the Map's edge lights up under the pointer at x " + std::to_string((int)x));
+    }
+    shot("map-edge-lit", k);
+    r.rest({k.centerX(), m.top() + 2}, 4);
+    check(!M->edgeLit(), "not through the tab");
+    const SkPoint g{m.left() + 200, m.top() + 2};
+    ev(PointerEvent::Move, g);
+    ev(PointerEvent::Down, g);
+    ev(PointerEvent::Move, {g.x(), g.y() - 40});
+    r.frames(6);
+    check(std::fabs(M->panelHeight - (h0 + 40)) < 1 && M->edgeLit(), "a drag on the edge makes it taller (" + std::to_string((int)M->panelHeight) + ")");
+    check(std::fabs(K->winRect().top() - barRow().bottom()) <= 1, "and the tab goes with the bar");
+    ev(PointerEvent::Up, {g.x(), g.y() - 40});
+    r.frames(6);
+    check(r.app->frame().prefs.number("layout.mapHeight") == M->panelHeight, "the height is kept");
+    {
+      const SkPoint g2{g.x(), M->winRect().top() + 2};
+      ev(PointerEvent::Move, g2);
+      ev(PointerEvent::Down, g2, 2);
+      ev(PointerEvent::Up, g2, 2);
+      r.frames(6);
+      check(M->panelHeight == ui::ArrMapPanel::kNormalH, "a double-click on the edge: the normal height");
+    }
+    {  // dragged far past its smallest height and let go: it hides, and comes back as tall as it was
+      const float h1 = M->panelHeight;
+      const SkPoint g3{g.x(), M->winRect().top() + 2};
+      ev(PointerEvent::Move, g3);
+      ev(PointerEvent::Down, g3);
+      ev(PointerEvent::Move, {g3.x(), g3.y() + (h1 - ui::ArrMapPanel::kMinH) + 10});
+      r.frames(4);
+      check(M->panelHeight == ui::ArrMapPanel::kMinH && !M->hidesOnUp() && A->mapShown(), "dragged to its smallest height it stays");
+      ev(PointerEvent::Move, {g3.x(), 899});
+      r.frames(4);
+      check(M->hidesOnUp(), "far past it the edge says: let go hides the Map");
+      shot("map-edge-let-go", K->winRect());
+      ev(PointerEvent::Up, {g3.x(), 899});
+      r.frames(20);
+      check(!A->mapShown() && !r.app->frame().prefs.flag("layout.map"), "let go there: the Map is hidden");
+      r.away();
+      A->showMap(true);
+      r.frames(20);
+      check(A->mapShown() && M->panelHeight == h1, "shown again it is as tall as before the drag");
+    }
     r.press(mid(K));
     r.frames(20);
-    check(!A->mapShown() && !K->open, "a click on it hides the Map");
+    check(!A->mapShown() && !K->open, "a click on the tab hides the Map");
     const SkRect k2 = K->winRect();
-    check(!K->hidden() && k2.bottom() <= 900 + 0.5f && k2.bottom() >= 900 - 12, "the handle stays at the edge the Map comes out of");
+    check(!K->hidden() && K->inBar && k2.bottom() <= 900 + 0.5f && k2.bottom() >= 900 - 2 && std::fabs(k2.centerX() - k.centerX()) < 1 && std::fabs(k2.bottom() - barRow().bottom()) <= 1,
+          "hidden, the tab stands in the bar's free edge, at the same place along the bar");
     r.away();
-    r.png(out + "/map-handle-hidden.png", SkRect::MakeLTRB(k2.left() - 120, k2.top() - 40, k2.right() + 120, 900));
+    shot("map-handle-hidden", k2);
     // easy to click (Ilja, 24 Dec 2026): beside the tab the edge brings nothing up, so nothing moves under a click
     const float edgeY = k2.bottom() - 2;
     r.rest({k2.right() + 20, edgeY}, 60);
@@ -777,18 +844,18 @@ int main(int argc, char** argv) {
     r.rest({k2.right() + 300, edgeY}, 60);
     check(A->mapUp() && !A->mapShown(), "further along the edge it comes up as before");
     {
-      const SkRect m2 = A->mapPanel()->winRect(), k3 = K->winRect();
-      check(!K->hidden() && K->keeps && k3.top() < m2.top() && k3.bottom() > m2.top(), "while it is up the tab stands at its top");
-      r.png(out + "/map-handle-keep.png", SkRect::MakeLTRB(k3.left() - 120, k3.top() - 30, k3.right() + 120, k3.bottom() + 30));
+      const SkRect k3 = K->winRect();
+      check(!K->hidden() && K->keeps && k3 == k2, "while it is up the tab has not moved");
+      check(r.app->ui().viewAt(mid(K)) == K, "and it lies over the Map");
+      shot("map-handle-keep", SkRect::MakeLTRB(k3.left(), k3.top() - 80, k3.right(), k3.bottom()));
       r.rest(mid(K), 40);
       check(A->mapUp(), "the pointer on the tab keeps it up");
-      PointerEvent e;
-      e.x = k3.centerX(); e.y = k3.centerY(); e.button = 0; e.clicks = 1;
-      e.kind = PointerEvent::Down; r.app->pointer(e);
-      e.kind = PointerEvent::Up; r.app->pointer(e);
+      ev(PointerEvent::Down, mid(K));
+      ev(PointerEvent::Up, mid(K));
       check(A->mapShown() && !A->mapUp(), "a click on it keeps the Map, at once and without a slide");
       r.frames(20);
       check(A->mapShown() && K->open && !K->keeps && r.app->frame().prefs.flag("layout.map"), "and it stays");
+      check(std::fabs(K->winRect().top() - barRow().bottom()) <= 1 && !K->inBar, "the tab hangs from the bar again");
     }
     r.press(mid(K));
     r.frames(20);
@@ -797,18 +864,18 @@ int main(int argc, char** argv) {
     check(!A->mapShown() && !A->mapUp(), "hidden again");
     {  // out of hiding it slides in: a sixth of a second, then it stands in its place
       const SkRect k4 = K->winRect();
-      PointerEvent e;
-      e.x = k4.centerX(); e.y = k4.centerY(); e.button = 0; e.clicks = 1;
-      e.kind = PointerEvent::Move; r.app->pointer(e);
-      e.kind = PointerEvent::Down; r.app->pointer(e);
-      e.kind = PointerEvent::Up; r.app->pointer(e);
+      ev(PointerEvent::Move, mid(K));
+      ev(PointerEvent::Down, mid(K));
+      ev(PointerEvent::Up, mid(K));
       check(A->mapShown() && A->mapSliding() && !A->mapUp(), "a click on the tab of the hidden Map: it is on, and on its way in");
-      const float bar0 = A->transportRow()->winRect().top();
+      const float bar0 = barRow().top();
       fs::create_directories(out + "/map-slide");
       std::vector<float> tops;
+      bool onBar = true;
       for (int i = 0; i < 14; ++i) {
         r.frames(1);
         tops.push_back(K->winRect().top());
+        onBar = onBar && std::fabs(K->winRect().top() - barRow().bottom()) <= 1;
         char name[40];
         std::snprintf(name, sizeof name, "/map-slide/%02d.png", i);
         r.png(out + name, SkRect::MakeLTRB(k4.centerX() - 300, 900 - 50 - 130, k4.centerX() + 300, 900));
@@ -816,11 +883,11 @@ int main(int argc, char** argv) {
       bool rises = true;
       int moved = 0;
       for (size_t i = 1; i < tops.size(); ++i) { rises = rises && tops[i] <= tops[i - 1] + 0.5f; moved += tops[i] < tops[i - 1] - 0.5f; }
-      check(rises && moved >= 4, "it slides in, its tab riding on its edge (" + std::to_string(moved) + " steps)");
+      check(rises && moved >= 4 && onBar, "it slides in, the tab riding on the bar's edge (" + std::to_string(moved) + " steps)");
       r.frames(10);
-      const SkRect m3 = A->mapPanel()->winRect();
-      check(A->mapShown() && !A->mapSliding() && m3.height() > 50 && K->open && K->winRect().top() < m3.top(), "then it stands in its place");
-      check(std::fabs(A->transportRow()->winRect().top() - bar0) < 0.5f || A->transportRow()->winRect().bottom() <= m3.top() + 0.5f, "and the bar stands clear of it");
+      const SkRect m3 = M->winRect();
+      check(A->mapShown() && !A->mapSliding() && m3.height() > 50 && K->open && std::fabs(K->winRect().top() - m3.top()) <= 1, "then it stands in its place");
+      check(std::fabs(barRow().top() - bar0) < 0.5f || barRow().bottom() <= m3.top() + 0.5f, "and the bar stands clear of it");
       r.away();
       r.frames(30);
       check(r.frames(60) <= 2, "and nothing moves any more");

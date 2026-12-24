@@ -679,7 +679,7 @@ TwinButton::TwinButton(bool stacked, std::function<void()> visual, std::function
   if (!stacked) row();
   fVis = add<IconButton>(IconButton::Picture, std::move(visual), "Show / hide the visual part");
   fPar = add<IconButton>(IconButton::Sliders, std::move(params), "Show / hide the parameters");
-  for (IconButton* b : {fVis, fPar}) { b->width(stacked ? kH : kHalf).height(kH); b->lit = 0xffeef0f5; }
+  for (IconButton* b : {fVis, fPar}) { b->width(stacked ? kRailH : kHalf).height(stacked ? kRailH : kH); b->lit = 0xffeef0f5; }
 }
 
 void TwinButton::setShown(bool visual, bool params) {
@@ -1897,7 +1897,7 @@ void DevicePanel::build() {
   fTwin->onMenu = fRailTwin->onMenu = [this](SkPoint at) { openMenu(*window(), pictureMenu(), at); };
   if (fBig) fTwin->setHidden(true);  // the window is the graph with its controls: nothing to fold
   YGNodeStyleSetPositionType(fTwin->node(), YGPositionTypeAbsolute);
-  YGNodeStyleSetPosition(fTwin->node(), YGEdgeTop, 13);
+  YGNodeStyleSetPosition(fTwin->node(), YGEdgeTop, 13);  // the preset box's own top: the body's 6, the card's 6, the pill's 1
   if (fD.type == "eq" && !fChoices.empty()) {  // beside the Analyser switch, as the web app's "..." was
     auto* b = fChoices.back().second->parent()->add<Button>("Display...", [this] { eqDisplayMenu(); });
     b->tip = "Analyser display: speed, resolution, tilt, range and the peak line";
