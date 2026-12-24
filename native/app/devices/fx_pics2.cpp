@@ -1711,9 +1711,10 @@ void vocMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   const float half = std::max(1.5f, (M.x(M.moved(1)) - M.x(M.moved(0))) * .36f);
   for (int i = 0; i < n; ++i) {
     const float X = M.x(M.moved(i)), Y = M.y((q[(size_t)i] + 60) / 60);
-    if (Y >= M.B - .5f) continue;
-    c->drawRect(SkRect::MakeLTRB(X - half, Y, X + half, M.B), fill(withAlpha(a.col, .5f)));
-    c->drawRect(SkRect::MakeLTRB(X - half, Y, X + half, Y + 2), fill(a.col));
+    const float l = std::max(X - half, M.L), r = std::min(X + half, M.R);  // Formant can move a band out of the picture
+    if (Y >= M.B - .5f || l >= r) continue;
+    c->drawRect(SkRect::MakeLTRB(l, Y, r, M.B), fill(withAlpha(a.col, .5f)));
+    c->drawRect(SkRect::MakeLTRB(l, Y, r, Y + 2), fill(a.col));
   }
 }
 

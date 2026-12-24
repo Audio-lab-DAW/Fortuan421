@@ -1579,7 +1579,11 @@ void testChainPlus(const std::string& out) {
   {
     // it knows every kind of chord the chord window offers; one from an older song keeps its major for those it did not know
     a.song()->setChords({{0, 4, 0, "m7b5"}, {4, 4, 9, "min"}});
-    auto laneOf = [&](const Value& song) { return std::string(fm::scene::build(song, fm::scene::Options{}).get("tracks").at(0).get("fx").at(0).get("p").get("hcl").str()); };
+    auto laneOf = [&](const Value& song) {
+      const std::string s = fm::json::toText(fm::scene::build(song, fm::scene::Options{})), k = "\"hcl\":\"";
+      const size_t i = s.find(k);
+      return i == std::string::npos ? std::string("none") : s.substr(i + k.size(), s.find('"', i + k.size()) - i - k.size());
+    };
     const Value now = a.song()->value(), fxs = now.get("tracks").at(0).get("fx"), h = fxs.at(0);
     const Value older = fm::objWith(h, fm::key("p"), fm::objWithout(h.get("p"), fm::key("kv")));
     const Value was = fm::objWith(now, fm::key("tracks"), fm::makeArr({fm::objWith(now.get("tracks").at(0), fm::key("fx"), fm::makeArr({older}))}));
