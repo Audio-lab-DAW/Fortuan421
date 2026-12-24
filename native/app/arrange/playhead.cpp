@@ -201,13 +201,20 @@ void wash(SkCanvas* c, const Theme& th, float x0, float x1, float top, float bot
   c->drawRect(SkRect::MakeLTRB(std::floor(x0), top, std::floor(x1), bottom), p);
 }
 
-void startMark(SkCanvas* c, const View* v, SkColor col, const Rows& r, float px) {
+void startMark(SkCanvas* c, const View* v, SkColor col, SkColor ground, const Rows& r, float px) {
+  // a small solid arrow on the ruler's lower edge: the times stand above it (their feet are 3 points over r.b), so it never
+  // lies on one. A rim of the ruler's own colour keeps it apart from the ticks and the sections' line
+  const float mid = LinePos::line(v, px, 1 / v->pixelScale(), 0, 1).centerX();
   SkPath a;
-  a.moveTo(px - 4.5f, r.a + 4.5f);
-  a.lineTo(px, r.b - 2);
-  a.lineTo(px + 4.5f, r.a + 4.5f);
-  c->drawPath(a, pen(withAlpha(col, 0.55f), 1.2f));
-  c->drawRect(LinePos::line(v, px, 1 / v->pixelScale(), r.b - 2, r.h), fillP(withAlpha(col, 0.38f)));
+  a.moveTo(mid - 4.5f, r.h - 6.2f);
+  a.lineTo(mid + 4.5f, r.h - 6.2f);
+  a.lineTo(mid, r.h - 0.4f);
+  a.close();
+  c->save();
+  c->clipRect(SkRect::MakeLTRB(px - 8, r.h - 7.6f, px + 8, r.h));
+  c->drawPath(a, pen(ground, 2.6f));
+  c->drawPath(a, fillP(mix(col, ground, 0.9f)));
+  c->restore();
 }
 
 void recStrip(SkCanvas* c, const Rows& r, float x0, float x1) {

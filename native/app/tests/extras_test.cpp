@@ -1127,9 +1127,11 @@ void testFloating(const std::string& out) {
         int veil = 0;
         for (size_t i = 0; i < ys.size(); ++i) veil += played[i] > lum(hx + 8, ys[i]);
         check(veil * 10 >= (int)ys.size() * 6, "a faint veil lies over what has played, and goes with Stop (" + std::to_string(veil) + " of " + std::to_string(ys.size()) + " points)");
-        const auto mark = region(hx - 6, hx + 6, ry + rowA, ry + rowB);
+        const float low = R.bottom() - 8;  // the time's figures end above this
+        const auto mark = region(hx - 6, hx + 6, low, R.bottom() - 1), times = region(hx - 6, hx + 6, ry + rowA, low - 1);
         set("arrange.phStartMark", frame::Json(false));
-        check(xOf(A->beatNow()) > hx + 16 && differs(mark, region(hx - 6, hx + 6, ry + rowA, ry + rowB)) > 3, "a small mark stays where Play starts from");
+        const int seen = differs(mark, region(hx - 6, hx + 6, low, R.bottom() - 1)), over = differs(times, region(hx - 6, hx + 6, ry + rowA, low - 1));
+        check(xOf(A->beatNow()) > hx + 16 && seen > 12 && !over, "a small arrow stays where Play starts from, under the times and never on them (" + std::to_string(seen) + ", " + std::to_string(over) + ")");
         P.reset("arrange.phStartMark");
         a.png("playhead-stopped.png");
       }
