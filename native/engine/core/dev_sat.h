@@ -13,6 +13,9 @@
 //     1x, 61 dB at 2x, 80 dB and more at 4x. Each band goes up on its own, the shaped bands are added at the high rate and
 //     one filter pair brings the sum down. The dry path takes the same turn of phase when the mix is under 100 %, so a
 //     part-wet mix stays in step. No latency to report (minimum-phase IIR, as the web version);
+//   - ADAA averages over one sample step, which also lowered the top (1.1 dB at 15 kHz at 2x, 5 dB at 1x): a one-pole
+//     after the sum of the shaped bands takes that back (task SE3, dsp::AdaaFlat), flat within 0.01 dB to 20 kHz at 2x.
+//     The light form (1x) stays as it was: there the cure would also lift what folds back near half the rate;
 //   - Bias is an offset before the curve, a 3 Hz DC blocker follows the sum of the bands, Tone a one-pole low pass on the
 //     wet sound (off at 19.99 kHz and up), Level trims a band in dB, Output and the device wrapper's 'og' at the end;
 //   - every knob glides per sample (8 ms one-pole): drive, level, the model's make-up, bias, mix, output, tone and the two
@@ -22,6 +25,7 @@
 #include <cmath>
 #include <string>
 #include "../../dsp/al_biquad.h"
+#include "../../dsp/al_sat.h"   // dsp::AdaaFlat
 #include "device.h"
 #include "dev_filt.h"   // flt::Half: the IIR halfband the Filter v2 already uses
 
@@ -108,12 +112,12 @@ struct Ad {   // first-order ADAA state of one band
 };
 struct Chan {
     // osU, osU2: each band up (2x, then 4x); osD2, osD: the sum of the bands down again; dU, dD2, dD: the dry sound's turn of phase
-    Bq q[12]; Ad ad[3], ao[3]; flt::Half osU[3], osD, dU, dD; flt::HalfLite osU2[3], osD2, dD2; double dx = 0, dy = 0, tl = 0;
-    void resetOs() { for (int b = 0; b < 3; b++) { osU[b].reset(); osU2[b].reset(); } osD.reset(); osD2.reset(); dU.reset(); dD.reset(); dD2.reset(); }
+    Bq q[12]; Ad ad[3], ao[3]; flt::Half osU[3], osD, dU, dD; flt::HalfLite osU2[3], osD2, dD2; dsp::AdaaFlat cf; double dx = 0, dy = 0, tl = 0;
+    void resetOs() { for (int b = 0; b < 3; b++) { osU[b].reset(); osU2[b].reset(); } osD.reset(); osD2.reset(); dU.reset(); dD.reset(); dD2.reset(); cf.reset(); }
     void flushAll() {
         for (auto& z : q) z.flushAll();
         for (int b = 0; b < 3; b++) { osU[b].flushAll(); osU2[b].flushAll(); }
-        osD.flushAll(); osD2.flushAll(); dU.flushAll(); dD.flushAll(); dD2.flushAll(); dx = fl(dx); dy = fl(dy); tl = fl(tl);
+        osD.flushAll(); osD2.flushAll(); dU.flushAll(); dD.flushAll(); dD2.flushAll(); cf.flushAll(); dx = fl(dx); dy = fl(dy); tl = fl(tl);
     }
 };
 
@@ -212,6 +216,9 @@ struct Core : Processor {
                         S.osU2[b].up(o1, a0, a1); acc[2] += sh(a0); acc[3] += sh(a1);
                     } else acc[0] += sh(u);
                 }
+                // ADAA's own fall at the top is taken back here, at the rate the curves ran at (dsp::AdaaFlat). Not at the
+                // sample rate: there the same step would lift what has folded back just under half the rate by up to 25 dB
+                if (os > 1) for (int j = 0; j < os; j++) acc[j] = S.cf.tick(acc[j]);
                 double y0 = acc[0];
                 if (os == 2) y0 = S.osD.down(acc[0], acc[1]);
                 else if (os == 4) { const double q0 = S.osD2.down(acc[0], acc[1]), q1 = S.osD2.down(acc[2], acc[3]); y0 = S.osD.down(q0, q1); }
