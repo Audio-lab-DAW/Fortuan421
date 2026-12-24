@@ -1429,7 +1429,7 @@ int main(int argc, char** argv) {
       for (auto& q : S->sections) starts |= std::fabs(q.start - at1) < 1e-6;
       check(at1 > at0 && starts, "the arrow jumps to the next section");
       A->midiSeen(60);
-      check(part("midi")->text() == "C4", "the MIDI light names the note");
+      check(part("midi")->text() == "C3", "the MIDI light names the note");
       A->extraState.worked = 3725;
       A->stepExtras(app.ui().now());
       check(part("work")->text() == "1:02h", "the work timer (" + part("work")->text() + ")");
@@ -2850,7 +2850,7 @@ int main(int argc, char** argv) {
     const double at = A->beatNow();
     check(w->hasSound(at - 1) && w->hasSound(0.5) && !w->hasSound(at + 2), "Map wave: what played is kept by its place in the song");
     check(std::fabs(w->xOf(at) - w->bounds().width() * 0.93f) < 6, "Map wave: it follows, the playhead sits near the end (" + std::to_string(w->xOf(at)) + ")");
-    check(sp->spectra > 20 && !sp->peaks().empty() && std::fabs(sp->peaks()[0].hz - 220) < 3 && sp->peaks()[0].name.rfind("A3", 0) == 0,
+    check(sp->spectra > 20 && !sp->peaks().empty() && std::fabs(sp->peaks()[0].hz - 220) < 3 && sp->peaks()[0].name.rfind("A2", 0) == 0,
           "Map spectrum: it runs and names the strongest note (" + (sp->peaks().empty() ? std::string("none") : sp->peaks()[0].name) + ")");
     const int c0 = w->columnsDrawn, f0 = w->frames;
     settle(1);

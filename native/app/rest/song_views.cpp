@@ -640,7 +640,7 @@ std::string kickBassVerdict(double kickHz, double bassHz, double* fixSemis) {
   if (fixSemis) *fixSemis = 0;
   if (kickHz <= 0 || bassHz <= 0) return "Can't hear a clear pitch in one of them.";
   double kc, bc;
-  const std::string kn = noteName(kickHz, &kc), bn = noteName(bassHz, &bc);
+  const std::string kn = hzNoteName(kickHz, &kc), bn = hzNoteName(bassHz, &bc);
   const double semis = 12 * std::log2(kickHz / bassHz);
   double d = std::fmod(semis, 12.0);
   if (d < -6) d += 12;

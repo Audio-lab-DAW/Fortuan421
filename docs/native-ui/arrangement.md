@@ -104,6 +104,18 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   Alt-drag elsewhere trims, right-click = shapes, shown on the lane while the pointer rests on them (`MenuItem::hover`).
   Trim handle on the line under the pointer: up / down, Shift stretches, only the selected dots when there are some.
   Left of a lane's first dot the lane is background (moves the view).
+- The box (`arrange/lane_box.{h,cpp}`): a time range on one automation lane (right-drag in it with Shift, Alt or Ctrl held, or the
+  Marquee tool; from dots: "Box around the selected dots", `auto.box`) puts a box around the curve in it. Top or bottom =
+  stronger or weaker, a corner tilts, a side stretches in time and takes the range along. Alt = the other side the other way,
+  Shift = ten times finer (sides: off the grid). Nothing outside changes, except what a longer piece covers; a shorter one holds its end value
+  up to its old end. Each step starts from the dots at the press (`boxApply`), one undo step. By command: `auto.curve`.
+- A random range per dot (`Pt::r`, saved as `r` on the dot, `song/auto_random.h`): Ctrl/Cmd+Alt-drag a dot up or down, or
+  `auto.random` for the selected ones. Every pass (Play, a jump, each round of the loop) picks a value between v - r and v + r,
+  inside 0 to 100 %. 421Thalamus picks (`engine/core/rand_range.h`): the pick is worked out from the pass, the lane and which random dot it is,
+  so nothing is remembered and `ptsAtPass` shows on screen what is heard. While the song plays a parameter lane is
+  drawn as this pass plays it (redrawn once a pass); a clip envelope shows its bars and its drawn line. An export is always pass 1:
+  the same song gives the same file. A track with random dots is not frozen by itself.
+  Check: `tools/native-lab/nb_random_check.py ALENGINE ALBUS`.
 - Clip envelopes are blocks: the name bar selects (Shift / Cmd adds) and drags them to any clip or track (Alt copies,
   Shift no snap, Cmd slides the line inside the window), the tabs on a selected one resize it (Alt stretches), right-click
   = Bypass, Duplicate, Delete, editor, Simplify, Reverse, Flip, Reset; several = Merge, Bypass, Delete. A right-drag box
@@ -263,7 +275,7 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   - **Mixer** (`arrange/bar_buttons`, `MixerButton`): the name over the master's left and right level (Ilja's pick), three other looks in `look.mixerButton`; scroll = master volume.
   - **Loudness** (`LoudButton`) is a small grey number (short-term LUFS) with a dot: level with the mark = on target, above = louder, below = quieter. The rest is in its window.
   - **Capture** (`CaptureButton`): the caught notes of the selected track, a quiet line when there are none.
-  - **CPU** is plain text (421Thalamus' load, `Engine::engineLoad`, at most once a second; the drawing load is in the CPU box).
+  - **CPU** is plain text (421Thalamus' load, `Engine::engineLoad`, at most once a second; the drawing load is in the CPU box). The small arrow beside it, or a right-click, opens the heaviest tracks and every setting that matters for the load (mixer.md, "Performance impact").
   - Test: `fortuan_native_bar_test --out DIR --song FILE` (pictures at 2x).
 - **Floating panels** (Ilja, 22 Dec 2026): the devices panel and the transport bar float over the foot of the tracks, which go on
   behind them down to the Map. `arrange/float_glass.h` (`FloatHolder`) is the column that holds them. The tracks' views are laid out
@@ -332,6 +344,12 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   clip it takes a light tint of the clip's colour (`phClipColor`), every track has a small tick as long as it is loud
   (`phLevels`, from the meters the headers already have), and a faint veil lies over what has played since Play
   (`phWash`). The dot on each automation lane stays as it was.
+- It stays visible on every colour (`phContrast`, Ilja, 24 Dec 2026: as Ableton's, but not so jarring): where the line
+  is about as light as what it crosses, it turns into a dark shade of a light ground or a light one of a dark ground;
+  everywhere else it keeps its colour. `ph::keepSeen` draws the finished picture under the overlay once more inside the
+  line (`Window::drawUnder`) through a colour filter, three times 1.5 points apart, so it goes over in steps at an edge.
+  Nothing is read back from the screen and nothing is repainted. While recording it is weaker: red stays red. The note
+  editor, the whole-song overview, the Spectrum bar and the Mixer's Stage have it through `drawPlayheadLine`.
 - It shows (`ArrangeScreen::phNow`): quieter while the song stands (`phPlayLook`); red with a red strip in the ruler
   over a take (`phRecLook`, `takeRunning` set by files/record.cpp); yellow inside the loop and a hollow marker at the
   loop's start in the last two beats before the jump back (`phLoopLook`); a small mark where Play starts from
@@ -408,7 +426,8 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
 - `cmds/track_menu.cpp` fills the menus: `ArrangeScreen::trackMenu(track, at, beat, single)` for the header, an empty part of
   the row, a group and a return, `emptyMenu` under the tracks. Entries and order are the web app's (commit 8264f85b); the
   native entries Automation lanes, Takes and Show the chord lane are added near the end. The Mixer can call `trackMenu` too.
-- Cmd/Ctrl-click on a header adds a track to `trackSel`, Shift-click selects up to there; the menu, Mute and Solo then work on all.
+- Cmd/Ctrl-click on a header adds a track to `trackSel`, Shift-click selects up to there; the menu, Mute, Solo, the volume and the pan
+  then work on all (below).
 - `song/track_ops.cpp` holds the edits (duplicate with own ids and automation, groups, returns, freeze, bounce).
 - Freeze records the track through 421Thalamus' `bounce`. The recording replaces the clips; the live track is kept in `frz`
   (as in web projects) and comes back with Unfreeze. "Without effects" records before the effects, which stay live.
@@ -460,6 +479,22 @@ The window behind the Controls button over the track headers (`arrange/hdr_windo
 - `AppCore::filesDropped`: sound files over the Master row, the Map or the open Mixer (`ArrangeScreen::takesReference`) become
   reference songs (`addRefFiles` in `rest/listen.cpp`, read beside the frames); under the last track they make a new audio track at the beat
   under the pointer; on an audio track they become clips. Tests: `tests/headers_test.cpp`.
+
+## Many tracks at once (Ilja, 24 Dec 2026)
+
+`arrange/many_tracks.cpp`, used by the headers and by the Mixer's channels. Every move is one undo step, from the press to the release.
+
+- **Mute, Solo, record held and moved on** over other tracks: they get the state the first one got. `ArrangeScreen::swipeStart` at the
+  press, `swipeOver(the tracks passed by now)` at every move, `swipeEnd` at the release. The state from before is kept, so a track that is
+  left again is as it was. A track counts from the edge of its button on (`ArrHeaders::swipeAt`, `MixerPanel::passed`), so a hand that
+  shakes takes no other track along. At the list's top or bottom edge it runs along. Only the levels go to the engine, as for one click.
+- **Alt-click on Solo**: only this track is soloed (all the selected ones, when it is one of them); again: the solos from before
+  (`soloOnly`; command `track.soloOnly`). From one Alt-click to the next the first solos stay the ones to go back to.
+- **Volume and pan of several selected tracks**: a volume moves the others by the same dB, a pan by the same way, each as far as it can go
+  (`withStart`, `withMove`, `withEnd` around `touchParam`). A double-click on a pan centres all of them. Cmd / Ctrl held at the press: only
+  the one in the hand. A volume or pan lane of one that goes along is turned off, as for the one in the hand; while that one is written as
+  automation the others stay where they are, because one knob at a time can be written. The Mixer has the same for its pans and sends
+  (`MixerPanel::linkStart`, `linkMove`); a send that a selected channel did not have yet is made.
 
 ## Solo lamp and too-loud marks
 
@@ -670,3 +705,32 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
 - Cost: no part owns a timer. Each moves on the window's frame clock while it changes and then asks for no frame. The
   places of the grip, the handle and the dock's grip are remembered as asked for (`fPlaced`): comparing with the pixel
   frame laid the window out again in every frame.
+
+## Versions of a track (24 Dec 2026, number 15 of Ilja's picks)
+
+- A track's menu > Track versions: new empty version, new version as a copy, rename, delete; also as commands (`track.version...`). Once there are two, the header shows their numbers beside the lanes button (`arrange/track_versions.cpp`): a click plays that version, a right-click opens the list. Where they do not fit, in thin rows and in a layout of one's own there is one sign such as "2/5" that opens the list. With several tracks selected, new and switch act on all of them in one undo step.
+- A version holds clips, takes, shown lanes and the track's automation. Devices, mixer, sends and the clip launcher belong to the track.
+- Data (`song/track_versions.cpp`): `t.tv = {cur, list}`. The version that plays lives where clips and automation always are, its entry holds only id and name; the others wait in their entries. So nothing else has to know about versions, except what walks over ALL the clips of a song: edits of the time line (`relayTime` moves what waits too) and copies of a track (`duplicateTracks` gives it ids of its own). A new key of a track that belongs to a version must be added to `stash` and `load`.
+- Switching is an ordinary edit: the engine swaps the clips, the song plays on (`fortuan_native_edits_test`). Not possible while the track is frozen or a Live page is shown, a message says so. Swapping a device moves only the automation of the version that plays.
+- Test: `fortuan_native_clip_menu_test --only versions`.
+
+## Quick moves of tools and mouse (24 Dec 2026)
+Ilja's picks 4, 6, 7, 10, 18 and 26 of the advanced gestures. Code: `arrange/quick.{h,cpp}` (listen, scrub, zoom box, the Pencil's
+drags), `ease/holds.{h,cpp}` (keys that act while they are held), `song/pieces.cpp` (the edits and the one-clip scene),
+`native/engine/mix/pv_scrub.h` (the scrub voice). Test: `fortuan_native_quick_test --out DIR [--engine]`.
+- **Hold a tool's key.** The tool changes when the key goes down. Let go after a short tap: it stays. After a use of the mouse, or
+  0.5 s: the tool from before is back. If the mouse button is still down, the move is finished first. Both views. `Holds` hears
+  of a tool command through `Registry::onKey`, so it works with every key set and with own keys.
+- **Listen (Y, `Tool::Listen`).** A press on a clip loads a scene that holds only this clip (`Song::sceneOfClip`: other clips left
+  out, solo off, the clip's own track and groups not muted) and plays from that spot, to the clip's end. Letting go loads the
+  song's scene again; the playhead goes back, and a song that played goes on from its place. The song itself is never changed. Not while
+  recording, with launched clips, or on the Live page.
+- **Chop.** Cmd / Ctrl+E cuts at once, as before. While it stays held, Up / Down or a vertical drag (14 points a step) replaces that cut
+  with equal pieces of each selected clip, or of what lies in the time range; in the note editor the selected notes. A number
+  shows how many. One undo step. Menu: Edit > Chop into Equal Pieces.
+- **Pencil.** A drag from a clip lays copies one after another, to the right or left. On empty ground of an instrument track a drag draws a
+  clip of that length; a click is still the one-bar clip.
+- **Zoom box.** Z acts when it is let go, because a drag with Z held is the box. X, or a tap on Z right after, goes back in time and height.
+- **Scrub.** With the Listen tool on the ruler, the playhead or empty ground. The song is rendered in the background in stretches of
+  10 s around the hand; the engine's voice reads them at the hand's speed, both ways, and is silent when the hand stands still. The first
+  sound waits for the first stretch. Option-drag on the playhead stays "off the grid".

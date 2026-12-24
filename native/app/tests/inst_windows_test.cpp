@@ -175,7 +175,7 @@ int main(int argc, char** argv) {
   check(rest::zoneRootFromName("Piano C#3") == 49 && rest::zoneRootFromName("Piano_A4_ff") == 69 && rest::zoneRootFromName("Bass 36") == 36 && rest::zoneRootFromName("Kick") == -1 &&
             rest::zoneRootFromName("Vibes-Bb2") == 46 && rest::zoneRootFromName("Take 2") == -1,
         "a file name's note");
-  check(rest::noteFromText("C5") == 60 && rest::noteFromText("60") == 60 && rest::noteFromText("eb5") == 63 && rest::noteFromText("H2") == -1, "a typed note");
+  check(rest::noteFromText("C3") == 60 && rest::noteFromText("60") == 60 && rest::noteFromText("eb3") == 63 && rest::noteFromText("C-2") == 0 && rest::noteFromText("H2") == -1, "a typed note");
   show(0);
   png("sampler.png");
   clickOn("Zones");
@@ -208,7 +208,7 @@ int main(int argc, char** argv) {
   quiet();
   clickOn("\xE2\x96\xB6", 0);
   check(level("t1") > .01f, "a zone's play button is heard");
-  type("Lowest note", 1, "C#5");
+  type("Lowest note", 1, "C#3");
   check(zn(1, "lo") == 61 && zn(1, "hi") == 66, "a typed lowest note counts");
   type("Lowest note", 1, "hello");
   check(zn(1, "lo") == 61, "a word that is no note changes nothing");

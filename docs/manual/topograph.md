@@ -9,7 +9,7 @@ Topograph runs identically (sample-for-sample) in both **421Thalamus** and the *
 (Source of every name, range, default, handle, and preset below: `task TPG` in `index.html`, `tools/edits/tpg/tpg_page.js`, `tpg_core.js`, `tpg_presets.json`, `docs/topograph.md`, and `al::inst::Topograph` in `native/instruments/topo.cpp`. The recipes are starting points to tune by ear.)
 
 ## The idea in one minute
-1. **Add a Topograph track and sweep the map.** A fresh Topograph loads **Init > Default** (matching **Keys > Rolling Hills**): a clean **`Ellipse`** orbit (`Size 55%`) circling over soft **`Hills`** (`Detail 40%`, `Ripple 25%`, `Push 50%`) through a warm `9000 Hz` low-pass filter. Open **Preset** at the top of the panel for **18 entries** (**Init > Default** + **17 more in groups by kind of sound** covering glassy leads, tide pads, struck crater bells, chaotic Rössler growls, morphing basses, rain gardens, and breathy flutes), or press and hold the **Preview** (`▶`) button on the preset bar to hear middle C (`C4`).
+1. **Add a Topograph track and sweep the map.** A fresh Topograph loads **Init > Default** (matching **Keys > Rolling Hills**): a clean **`Ellipse`** orbit (`Size 55%`) circling over soft **`Hills`** (`Detail 40%`, `Ripple 25%`, `Push 50%`) through a warm `9000 Hz` low-pass filter. Open **Preset** at the top of the panel for **18 entries** (**Init > Default** + **17 more in groups by kind of sound** covering glassy leads, tide pads, struck crater bells, chaotic Rössler growls, morphing basses, rain gardens, and breathy flutes), or press and hold the **Preview** (`▶`) button on the preset bar to hear middle C (`C3`).
 2. **Follow the signal path:** **Terrain A** & **Terrain B** (`64 × 64` seamless wrapping landscapes shaped by **Detail**, blended by **Morph** + **Env > Morph**) + **Water** (`16 × 16` rippling surface excited by **Push**, **Press**, and **Rain** with **Tension** and **Damping**, scaled by **Ripple**) → scanned at the note's pitch by the **Orbit** (`Ellipse`, `Lissajous`, `Rose`, `Epicycle`, or chaotic Rössler `Attractor`, steered by **Centre X / Y**, **Size**, **Tilt**, and **Drift**) → `8 Hz` DC blocker → soft-saturating **Drive** → state-variable **Filter** (`Low-pass`, `Band-pass`, `High-pass`, or `Off` with **Key track** and **Mod envelope**) → **Amp envelope** (`ADSR` + **Velocity**) → stereo **Spread** across up to 8 voices → optional `2×` **Hi-Fi** downsampler → **Volume** & safety soft limiter.
 3. **Read the live 3D topographic map:**
    - **Top-left:** shows the active terrain (`Terrain A`, `Terrain B`, or `Terrain A → Terrain B <N>%` while morphing) and the active **Orbit** shape.
@@ -35,7 +35,7 @@ Tips:
 
 ### Preset menu & Preview (top of device)
 - **Preset**: **Init > Default** plus **46 more in groups by kind of sound** (listed below).
-- **Preview** (`▶` button on the preset bar): press and hold to play middle C (`C4`); release to let the note ring through its **Release** tail.
+- **Preview** (`▶` button on the preset bar): press and hold to play middle C (`C3`); release to let the note ring through its **Release** tail.
 
 ### `Orbit` tab
 
@@ -89,7 +89,7 @@ Tips:
 #### `Filter` box
 - **Cutoff** (`20 to 20000 Hz`, logarithmic, default `9000 Hz`): corner frequency of the per-voice state-variable filter.
 - **Resonance** (`0 to 100 %`, default `15 %`): boosts frequencies right around **Cutoff** for glassy emphasis, acid squelch, or vocal peaks (stays controlled even at `100 %`).
-- **Key track** (`0 to 100 %`, default `50 %`): how closely **Cutoff** follows your played pitch around middle C (`C4`). At **`100 %`**, higher notes stay just as bright as low notes.
+- **Key track** (`0 to 100 %`, default `50 %`): how closely **Cutoff** follows your played pitch around middle C (`C3`). At **`100 %`**, higher notes stay just as bright as low notes.
 - **Env amount** (`−100 to 100 %`, default `0 %`): routes the **Mod envelope** (**Motion** tab) to **Cutoff** by up to **`±7 octaves`** — positive opens the filter on attack, negative sweeps it closed.
 - **Drive** (`0 to 100 %`, default `0 %`): level-compensated `tanh` soft saturation *before* the filter — thickens thin orbits and makes resonant basses growl warmly.
 - **Filter** (`Low-pass`, `Band-pass`, `High-pass`, `Off`; default **`Low-pass`**): selects the filter response, or **`Off`** to hear the raw scanned terrain straight out of **Drive**.
@@ -128,7 +128,7 @@ A dedicated per-voice ADSR envelope that animates **Filter > Env amount**, **Env
 #### `Output` box
 - **Volume** (`−24 to +12 dB`, default `0 dB`): master output trim before the gentle safety soft limiter (`0.9–1.0`).
 - **Quality** (`Standard`, `Hi-Fi`; default **`Standard`**): **`Hi-Fi`** runs the entire voice engine at **twice the sample rate** (`2×`) and downsamples through a 47-tap Kaiser-8 half-band filter (`−84 dB` stopband). Keeps highs silky-clean on bright terrains (`Fractal`, `Noise`, `Ridges`, `Plateaus`) and wide orbits at roughly **`2×` CPU**.
-- **Render** button (also Command Palette: **`Topograph: render middle C to a new audio track`**): asks **421Thalamus** to render middle C (`C4`), trims trailing silence, and places the audio clip on a new audio track directly underneath. *(Requires **View > Play Through 421Thalamus** in the desktop app.)*
+- **Render** button (also Command Palette: **`Topograph: render middle C to a new audio track`**): asks **421Thalamus** to render middle C (`C3`), trims trailing silence, and places the audio clip on a new audio track directly underneath. *(Requires **View > Play Through 421Thalamus** in the desktop app.)*
 
 ### Built-in presets (47 menu entries: Default + 46 more in groups)
 - **Init (1):**

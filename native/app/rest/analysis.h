@@ -40,7 +40,7 @@ void background(AppCore& app, std::function<std::function<void()>()> w);  // "" 
 // ---- measurements (pure)
 // start (seconds) of the loudest `win` seconds (0.1 s blocks)
 double loudestStart(const ai::Audio& a, double win);
-std::string noteName(double hz, double* cents = nullptr);  // "A1" and how many cents off
+std::string hzNoteName(double hz, double* cents = nullptr);  // "A1" and how many cents off
 // phrase lines every `len` bars from bar `off`; the DJ checks of intro and outro (true = mixable) as text lines
 struct PhraseCheck { bool ok; std::string what, why; };
 std::vector<PhraseCheck> phraseChecks(const song::Song& s, int len, int off);

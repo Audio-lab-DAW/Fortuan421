@@ -99,8 +99,13 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
     for (const StPlan& p : plan) {
         BusNode& n = g->nodes[(size_t)p.ni]; BusNode& o = old->nodes[(size_t)p.oi];
         const bool all = isDirty((size_t)p.oi);
-        n.volNow = o.volNow; n.panNow = o.panNow; n.fresh = o.fresh; n.monG = o.monG;   // the faders glide on from where they are
-        if (again) { n.vol = o.vol; n.pan = o.pan; }
+        const long at = old->placeOf(p.oi, (long)P);   // reduced latency: the place of the track's own song goes on
+        if (old->isLow(p.oi)) {
+            n.lowShift = o.lowShift; n.lowTo = o.lowTo; n.lowFrom = o.lowFrom; n.lowNext = o.lowNext; g->lowSay[(size_t)p.ni].store(1);
+            n.notePos = BusGraph::firstAt(n.notes, at); for (auto& x : n.nx) x.pos = BusGraph::firstAt(x.notes, at);
+        }
+        n.volNow = o.volNow; n.panNow = o.panNow; n.panLNow = o.panLNow; n.panRNow = o.panRNow; n.fresh = o.fresh; n.monG = o.monG;   // the faders glide on from where they are
+        if (again) { n.vol = o.vol; n.pan = o.pan; n.panL = o.panL; n.panR = o.panR; }
         const int devs = p.slot.empty() ? 0 : stDevices(*o.chain, *n.chain, p.slot, p.ni, all, again, ghost, msgs);
         k.devices += devs; if (p.chain) k.chains++;
         if (p.inst) {
@@ -112,7 +117,7 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
             else { bool held = o.chs.nq > 0; for (auto& h : o.chs.held) if (h.n) held = true; if (held) n.inst->allNotesOff(0); }   // another chain: the chord's notes cannot be followed
             if (!p.notes && (n.noteBus || o.noteBus)) {   // a note device came, went or moved: what it played ends, held keys go through the new ones
                 n.fxCtlEnd(o.fxCtl);   // what a Bend or a Note LFO held on the instrument
-                n.inst->allNotesOff(0); if (n.inst->chases() && E.playing.load()) { g->placeNode(n, (size_t)std::max(0LL, P)); placed = true; }
+                n.inst->allNotesOff(0); if (n.inst->chases() && E.playing.load()) { g->placeNode(n, (size_t)std::max(0L, at)); placed = true; }
                 for (int q = 0; q < 128; q++) if (n.liveHeld[q]) n.nOn(0, q, 0.8, -1, Q, g->sr);
             }
             // the instrument's knobs as the new scene has them (the numbers and on/off ones; the rest is the same, see instSig)
@@ -121,11 +126,11 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
             // a note sounding now (from the old clips) that the new clips do not hold the same way ends here, so nothing hangs
             // (the launch's rule, BusGraph::swapClips); one they still hold sounds on and ends at its note off
             if (!n.instByp) {
-                const size_t e0 = BusGraph::firstAt(o.notes, (long)P);
-                for (size_t i = 0; i < e0; i++) { const NoteEv& e = o.notes[i]; if (e.on != 1 || e.len <= 0 || e.frame + e.len < (long)P) continue;
-                    if (!BusGraph::holds(n.notes, e, (long)P) && !n.liveHeld[e.pitch & 127]) { n.nOff(0, e.pitch, Q); k.ended++; } }
+                const size_t e0 = BusGraph::firstAt(o.notes, at);
+                for (size_t i = 0; i < e0; i++) { const NoteEv& e = o.notes[i]; if (e.on != 1 || e.len <= 0 || e.frame + e.len < at) continue;
+                    if (!BusGraph::holds(n.notes, e, at) && !n.liveHeld[e.pitch & 127]) { n.nOff(0, e.pitch, Q); k.ended++; } }
                 if (n.inst->chases() && E.playing.load() && !placed) for (size_t i = 0; i < n.notePos; i++) { const NoteEv& e = n.notes[i];   // Psy Bass's roll: a note drawn or moved over this place plays from here
-                    if (e.on == 1 && e.len > 0 && e.frame + e.len > (long)P && !BusGraph::holds(o.notes, e, (long)P) && !n.liveHeld[e.pitch & 127]) n.nOn(0, e.pitch, e.vel, e.frame + e.len - (long)P, Q, g->sr); }
+                    if (e.on == 1 && e.len > 0 && e.frame + e.len > at && !BusGraph::holds(o.notes, e, at) && !n.liveHeld[e.pitch & 127]) n.nOn(0, e.pitch, e.vel, e.frame + e.len - at, Q, g->sr); }
             } else n.inst->allNotesOff(0);
             k.insts++;
         }
@@ -253,7 +258,7 @@ static std::string loadDoc(const SceneDoc& doc, int how, const std::vector<uint8
     { std::map<std::string, const void*> sp; for (auto& nd : E.graph->nodes) sp[nd.id] = &nd; al::sptap::bind(std::move(sp)); }   // the app's analyser finds its tracks in the new graph
     E.autoW.store(nullptr); delete E.autoDefer; E.autoDefer = nullptr;   // task NB H26: the playback thread is off too (quiesce)
     delete E.autoNext.exchange(nullptr); delete E.autoOld.exchange(nullptr); delete E.autoCur; E.autoCur = AS; E.autoW.store(AS); E.autoLanes = AS ? (int)AS->lanes.size() : 0;   // the device's thread is off (quiesce)
-    E.graph->played = E.plFlag; E.graph->playedN = Eng::TBN; plResolve();   // task NB H29, the played-track rule
+    E.graph->played = E.plFlag; E.graph->playedN = Eng::TBN; E.graph->lowWay = &E.lowWay; plResolve();   // reduced latency
     tbAlloc(); tbResolveDecl();   // task NB H26
     E.tbRearm = E.playing.load() && E.tbOn.load() && E.tbK > 0;   // task HVO: the playback path runs again from the next callback
     E.source = 4; E.stSwap = false;

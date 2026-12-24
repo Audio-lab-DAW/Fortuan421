@@ -168,7 +168,14 @@ void opsChecks() {
   check(ch.size() == 3 && ch[0] == 60 && ch[1] == 64 && ch[2] == 67, "a chord of C major from C: C E G");
   ch = pr::chordOf(62, 0, major, 3);
   check(ch.size() == 3 && ch[1] == 65 && ch[2] == 69, "from D: D F A (minor, in the key)");
-  check(pr::noteName(60) == "C5", "note names as the page (60 = C5)");
+  check(pr::noteName(60) == "C3" && pr::noteName(0) == "C-2" && pr::noteName(127) == "G8" && noteOctave(-1) == -3, "note 60 is C3, as in Ableton Live");
+  {
+    bool ok = true;
+    for (int n = 0; n < 128; ++n) ok = ok && readNote(noteName(n)) == n;
+    size_t used = 0;
+    check(ok && readNote("Bb2 soft", kSampleMiddleC, &used) == 46 && used == 3 && readNote("C3", kEngineMiddleC) == 60 && !readNote("H3") && !readNote("C") && !readNote(""),
+          "each name reads back as its note, sample packs count one octave higher");
+  }
   {  // the chord lane: chords heard, notes fitted, Chord Match's easy notes
     auto mk = [](double s, double l, int p) { pr::Note n; n.s = s; n.l = l; n.p = p; n.v = 0.8; return n; };
     std::vector<pr::Note> v = {mk(0, 4, 48), mk(0, 4, 64), mk(0, 4, 67), mk(4, 4, 57), mk(4, 4, 60), mk(4, 4, 64),
@@ -182,7 +189,7 @@ void opsChecks() {
     check(moved == 2 && f[0].p == 60 && f[1].p == 60 && f[2].p == 61, "fit to the chord lane: C# -> C over C, D -> C over Am, none past the lane");
     auto e = pr::easyNotes(0, "maj", 0, major);
     check(e == std::vector<int>({0, 2, 4, 7, 9}), "Chord Match easy notes over C in C major: C D E G A");
-    check(pr::chordPitches(7, "maj", 48) == std::vector<int>({55, 59, 62}), "chord pitches: G from C4 up");
+    check(pr::chordPitches(7, "maj", 48) == std::vector<int>({55, 59, 62}), "chord pitches: G from C2 up");
   }
 }
 // stage 10b: grooves, track hits, step clips, follow tracks, takes (pure)
@@ -359,6 +366,7 @@ void singChecks() {
 
 #include "note_canvas_checks.h"
 #include "note_select_checks.h"
+#include "note_moves_checks.h"
 #include "glide_checks.h"
 #include "drum_checks.h"
 #include "several_clips_checks.h"
@@ -446,6 +454,11 @@ int main(int argc, char** argv) {
   }
   if (only == "quiet") {
     quietToolsChecks(Rig{app, A, S, R, {}, check, frame, settle, shot2, press, release, click, drag, key});
+    std::printf("%d failed\n", gFails);
+    return gFails ? 1 : 0;
+  }
+  if (only == "moves") {  // note_moves_checks.h
+    for (const song::Track& t : S->tracks) if (t.name == "Pad") { noteMovesChecks(Rig{app, A, S, R, t.clips[0].id, check, frame, settle, shot2, press, release, click, drag, key}); break; }
     std::printf("%d failed\n", gFails);
     return gFails ? 1 : 0;
   }
@@ -1074,7 +1087,7 @@ int main(int argc, char** argv) {
     }
     int n0 = eng.notesOn, f0 = eng.notesOff;
     key(Key::Z);
-    check(eng.notesOn == n0 + 1 && K->lit() == std::vector<int>({36}), "Z plays C3 on the selected track");
+    check(eng.notesOn == n0 + 1 && K->lit() == std::vector<int>({36}), "Z plays C1 on the selected track");
     keyUp(Key::Z);
     check(eng.notesOff == f0 + 1 && K->lit().empty(), "letting go ends it");
     app.key({true, false, Key::A, 0, 14}); frame();  // a French keyboard: the key at Q's place types A
@@ -1995,7 +2008,7 @@ int main(int argc, char** argv) {
     C->focus();
     int on0 = A->engine().notesOn, off0 = A->engine().notesOff;
     app.key({true, false, Key::A, 0});
-    check(A->engine().notesOn == on0 + 1 && R->heldPitches().size() == 1 && R->heldPitches()[0] == 60, "Keys: A plays C5 on the track");
+    check(A->engine().notesOn == on0 + 1 && R->heldPitches().size() == 1 && R->heldPitches()[0] == 60, "Keys: A plays C3 on the track");
     app.key({false, false, Key::A, 0});
     check(A->engine().notesOff == off0 + 1 && R->heldPitches().empty(), "releasing the key stops it");
     R->root = 0; R->scale = 1; R->scaleLock = true; R->chords = true;
@@ -2726,6 +2739,7 @@ int main(int argc, char** argv) {
     noteGlideChecks(Rig{app, A, S, R, cid, check, frame, settle, shot2, press, release, click, drag, key});
     drumChecks(Rig{app, A, S, R, cid, check, frame, settle, shot2, press, release, click, drag, key});
 #endif
+    noteMovesChecks(Rig{app, A, S, R, cid, check, frame, settle, shot2, press, release, click, drag, key});
     // ---- how velocity is shown, and the wave ghost (part 7)
     {
       auto popups = [&] { return app.ui().layers().size(); };

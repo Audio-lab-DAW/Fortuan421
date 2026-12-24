@@ -15,7 +15,7 @@ using Tool = ArrangeScreen::Tool;
 const std::vector<ToolInfo>& arrangeTools() {
   static const std::vector<ToolInfo> t{
       {Tool::Pointer, "pointer", "Pointer", "Select, move and resize, as usual"},
-      {Tool::Pencil, "pencil", "Pencil", "Click an empty spot on an instrument track: a one-bar MIDI clip"},
+      {Tool::Pencil, "pencil", "Pencil", "On an instrument track: click for a one-bar MIDI clip, drag for a longer one. Drag from a clip: copies, one after another"},
       {Tool::Scissors, "scissors", "Scissors", "Click a clip to cut it there"},
       {Tool::Glue, "glue", "Glue", "Click a clip to join it with the next one, or slide over several clips"},
       {Tool::Eraser, "eraser", "Eraser", "Click a clip to delete it"},
@@ -24,6 +24,7 @@ const std::vector<ToolInfo>& arrangeTools() {
       {Tool::Marquee, "marquee", "Marquee", "Drag a box over clips on several tracks"},
       {Tool::Warp, "warp", "Warp", "Drag the hits of an audio clip"},
       {Tool::Pitch, "pitch", "Pitch", "Retune the notes of an audio clip"},
+      {Tool::Listen, "listen", "Listen", "Press on a clip: hear only that one. Drag on the ruler: hear the song under the pointer"},
       {Tool::Menu, "menu", "Menu", "Right-click menu and right-drag select, as before"},
   };
   return t;
@@ -83,7 +84,7 @@ void ArrangeScreen::toolItems(std::vector<MenuItem>& items, bool right) {
   if (right) add(toolInfo(Tool::Menu));
   for (auto& i : arrangeTools()) {
     if (i.tool == Tool::Menu) continue;
-    if (right && (i.tool == Tool::Pointer || i.tool == Tool::Warp || i.tool == Tool::Pitch)) continue;
+    if (right && (i.tool == Tool::Pointer || i.tool == Tool::Warp || i.tool == Tool::Pitch || i.tool == Tool::Listen)) continue;
     add(i);
   }
 }
@@ -143,7 +144,7 @@ bool ArrTimeline::toolDown(const PointerEvent& e, SkPoint p, const ArrHit& h, bo
   song::Song* S = fS->song();
   const bool right = e.button == 1;
   const Tool tool = right ? fS->toolRight : fS->tool;
-  if (tool == Tool::Pointer || tool == Tool::Menu || tool == Tool::Warp || tool == Tool::Pitch) return false;
+  if (tool == Tool::Pointer || tool == Tool::Menu || tool == Tool::Warp || tool == Tool::Pitch || tool == Tool::Listen) return false;
   if (tool == Tool::Scissors && !right) return false;  // the left button's scissors are the timeline's own
   if (tool == Tool::Scissors) {  // the same line to pull over the tracks as the left button's
     fG = G::Cut;
@@ -159,15 +160,7 @@ bool ArrTimeline::toolDown(const PointerEvent& e, SkPoint p, const ArrHit& h, bo
     return true;
   }
   if (tool == Tool::Pencil) {
-    if (h.clip >= 0 || h.track < 0) return true;
-    const std::string& kind = S->tracks[h.track].kind;
-    if (kind == "audio" || kind == "group" || kind == "return") {
-      if (window()) window()->notify("The Pencil draws MIDI clips on instrument tracks", 0);
-      return true;
-    }
-    const song::SigMap::Pos bar = S->sigs.pos(std::max(0.0, fS->snapBeat(beatAt(p.x()), free)));
-    const std::string id = S->addMidiClip(h.track, bar.start, bar.len);
-    if (!id.empty()) { fS->select({id}, false); fS->edited(true); }
+    pencilDown(h, p, free);
     return true;
   }
   if (h.clip < 0) return true;

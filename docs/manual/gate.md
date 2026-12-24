@@ -19,7 +19,7 @@ Gate silences — or gently turns down — quiet noise, bleed, hum, and unwanted
 
 Tips:
 - **Use Key listen to aim the gate accurately:** tick **Key listen** in the side rail to hear the exact mono signal the detector is listening to (after **Key HP** and **Key LP**, from either the track itself or your chosen **Sidechain** track). Tune **Key HP** and **Key LP** until only the hits you want stand out, then switch **Key listen** back **Off**.
-- **Zero-click drum attacks with Look-ahead:** raising **Look-ahead** (`1–5 ms`) lets the gate start opening *before* a sharp transient arrives, while the mixer automatically delays other tracks to keep everything locked in time. When live-playing a track with low-latency **Dual Path Latency** active, Gate temporarily runs with `0 ms` look-ahead during the live pass without changing your saved knob value.
+- **Zero-click drum attacks with Look-ahead:** raising **Look-ahead** (`1–5 ms`) lets the gate start opening *before* a sharp transient arrives, while the mixer automatically delays other tracks to keep everything locked in time. While you play or sing through the track, keep it at `0 ms`: the look-ahead is a delay you would hear.
 
 ## Direct picture handles
 You can shape six controls directly on the display:

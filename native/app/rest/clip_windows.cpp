@@ -10,6 +10,7 @@
 #include "arrange/arrange.h"
 #include "clipfx/panel.h"
 #include "cmds/more_commands.h"
+#include "core/note_name.h"
 #include "devices/catalog.h"
 #include "devices/song_link.h"
 #include "edits.h"
@@ -232,8 +233,6 @@ class MidiBounce : public Sheet {
 A2mSettings gA2m;  // the last used settings stay while the app runs
 std::string gA2mDest = "new";
 
-std::string noteText(int p) { static const char* N[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"}; return N[p % 12] + std::to_string(p / 12); }
-
 class AudioToMidi : public Sheet {
  public:
   AudioToMidi(AppCore& app, const std::string& id) : Sheet("Audio to MIDI", 860), fApp(app), fId(id) {
@@ -364,7 +363,7 @@ class AudioToMidi : public Sheet {
       check("Snap to key", P.keySnap, "", true);
       if (P.keySnap) {
         Pick::Items keys;
-        for (int i = 0; i < 12; ++i) { std::string n = noteText(i); n.pop_back(); keys.push_back({std::to_string(i), n}); }
+        for (int i = 0; i < 12; ++i) keys.push_back({std::to_string(i), noteClass(i)});
         fSide->add<Pick>("Key", [keys] { return keys; }, std::to_string(P.key), [this](const std::string& k) { P.key = std::atoi(k.c_str()); detect(); });
         choice("Scale", P.scale, {{"major", "Major"}, {"minor", "Minor"}, {"dorian", "Dorian"}, {"phrygian", "Phrygian"}, {"harmonic", "Harmonic minor"}, {"penta", "Pentatonic minor"}});
       }
@@ -391,7 +390,7 @@ class AudioToMidi : public Sheet {
       const int k = p % 12;
       const bool black = k == 1 || k == 3 || k == 6 || k == 8 || k == 10;
       cv->drawRect(SkRect::MakeXYWH(0, y(p), w, rh - 1), fillOf(black ? 0x05ffffff : 0x0bffffff));
-      if (k == 0 && rh > 6) drawText(cv, x, noteText(p), 3, y(p) + rh - 2, 9, 0xff6c6f7a);
+      if (k == 0 && rh > 6) drawText(cv, x, noteName(p), 3, y(p) + rh - 2, 9, 0xff6c6f7a);
     }
     const double G = gridBeats(P.q) > 0 ? gridBeats(P.q) : .25;
     for (int i = 0; i * G <= fH.len; ++i) {
@@ -567,7 +566,7 @@ class Slicer : public Sheet {
     b2->add<View>()->grow();
     b2->add<ui::Button>("To pads", [this] { make(true); })->tip = "A new Drum kit, one pad per slice (first 16)";
     ui::Button* sm = b2->add<ui::Button>("To Sampler", [this] { make(false); });
-    sm->tip = "A new Sampler: the keys from C3 up play slice 1, 2, 3...";
+    sm->tip = "A new Sampler: the keys from " + noteName(36) + " up play slice 1, 2, 3...";
     sm->setOn(true);
     find();
   }

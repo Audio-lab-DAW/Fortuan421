@@ -200,13 +200,23 @@ void BrowseList::mark(const std::string& key, bool fav, unsigned tags) {
 // the device's own picture, drawn at twice the size in the list so its lines get thinner with it, and kept as drawing
 // commands; a sample: its wave
 void BrowseList::picture(SkCanvas* c, const Ctx& x, const BrowseItem& it, const SkRect& pic) {
+  if (it.kind == BrowseItem::Saved && it.defs.size() > 1) {  // a chain: its first devices beside each other
+    const int n = (int)std::min<size_t>(it.defs.size(), fView == BrowseView::List ? 2 : 3);
+    const float w = (pic.width() - (float)(n - 1)) / (float)n;
+    for (int i = 0; i < n; ++i) {
+      BrowseItem one;
+      one.def = it.defs[(size_t)i];
+      picture(c, x, one, SkRect::MakeXYWH(pic.left() + (float)i * (w + 1), pic.top(), w, pic.height()));
+    }
+    return;
+  }
   if (it.def) {
     const float k = fView == BrowseView::Large && !it.def->plug() ? 1.f : 2.f;  // (a plug-in: enough pixels for a retina screen)
     const Preset* own = nullptr;  // on a card an effect's preset shows its own curve
     if (fView != BrowseView::List && !it.def->inst && it.kind == BrowseItem::Preset)
       for (auto& p : it.def->presets) if (p.id == it.preset) { own = &p; break; }
     if (fPics.size() > 600) fPics.clear();
-    sk_sp<SkPicture>& pc = fPics[own ? it.key : (it.def->inst ? "i:" : "f:") + it.def->type];
+    sk_sp<SkPicture>& pc = fPics[(own ? it.key : (it.def->inst ? "i:" : "f:") + it.def->type) + "@" + std::to_string((int)pic.width())];
     if (!pc) {
       DeviceState st = DeviceState::fresh(*it.def, "card");
       if (own) st.apply(*it.def, *own);
@@ -278,7 +288,7 @@ void BrowseList::paint(SkCanvas* c, const Ctx& x) {
         const float foot = big ? 36 : 25;
         picture(c, x, it, SkRect::MakeLTRB(r.left() + 4, r.top() + 4, r.right() - 4, r.bottom() - foot));
         // an effect's logo stands before its name
-        const float lg = it.def && !it.def->inst && drawFxLogo(c, SkRect::MakeXYWH(r.left() + 4, r.bottom() - foot + (big ? 3 : 4.5f), 16, 16), it.def->type, it.def->color) ? 20 : 0;
+        const float lg = it.def && it.kind != BrowseItem::Saved && !it.def->inst && drawFxLogo(c, SkRect::MakeXYWH(r.left() + 4, r.bottom() - foot + (big ? 3 : 4.5f), 16, 16), it.def->type, it.def->color) ? 20 : 0;
         words1(c, x, it.name, r.left() + 5 + lg, r.bottom() - foot + (big ? 11 : 12.5f), r.width() - 11 - lg, x.th.fs1, x.th.ink, sel ? 600 : 500);
         if (big) words1(c, x, it.sub, r.left() + 6, r.bottom() - 9, r.width() - 12, x.th.fs1, x.th.mut);
         if (sel && !x.th.flat) {
@@ -297,7 +307,7 @@ void BrowseList::paint(SkCanvas* c, const Ctx& x) {
       }
       const SkRect pic = SkRect::MakeXYWH(r.left() + 3, r.centerY() - kPicH / 2, kPicW, kPicH);
       picture(c, x, it, pic);
-      const float lg = it.def && !it.def->inst && drawFxLogo(c, SkRect::MakeXYWH(pic.right() + 7, r.centerY() - 9, 18, 18), it.def->type, it.def->color) ? 24 : 0;
+      const float lg = it.def && it.kind != BrowseItem::Saved && !it.def->inst && drawFxLogo(c, SkRect::MakeXYWH(pic.right() + 7, r.centerY() - 9, 18, 18), it.def->type, it.def->color) ? 24 : 0;
       const float tx = pic.right() + 8 + lg, room = r.right() - 46 - tagDotsWidth(it.tags) - tx;
       const float w = words1(c, x, it.name, tx, r.centerY(), room, x.th.fs2, x.th.ink, sel ? 600 : 400);
       if (room - w > 34) words1(c, x, it.sub, tx + w + 10, r.centerY(), room - w - 10, x.th.fs1, x.th.mut, 400, 2);

@@ -25,6 +25,7 @@
 #include "mixer/mixer.h"
 #include "platform/fontmgr.h"
 #include "song/engine.h"
+#include "song/auto_random.h"
 #include "song/knobs.h"
 #include "song/vector_map.h"
 #include "song/song.h"
@@ -544,6 +545,20 @@ int main(int argc, char** argv) {
     ramp[0].b = 0; ramp[0].v = 0; ramp[1].b = 8; ramp[1].v = 1;
     { song::Song s; fresh(s); s.setPoints(1, "p:" + FQ, "", ramp, false); auto x = render(s);
       check(rms(x, 0.5, 1) < 0.6 * p1 && highs(x, 6, 7) > 1.3 * highs(P, 6, 7) && has(answer, "\"autoMissing\":[]"), "a lane on the filter's Cutoff is in the export (" + std::to_string(rms(x, 0.5, 1) / p1) + ", " + std::to_string(highs(x, 6, 7) / highs(P, 6, 7)) + ")"); }
+    {  // a dot with a random range, on a shaped line: an export plays the first pass, and what the lane shows for it is what is heard
+      song::Song s, t; fresh(s); fresh(t);
+      std::vector<song::Pt> r(2);
+      r[0].b = 0; r[0].v = 0.4; r[0].r = 0.3; r[0].s = "sc"; r[1].b = 8; r[1].v = 0.5; r[1].r = 0.2;
+      s.setPoints(1, "p:" + VOL, "", r, false);
+      std::vector<song::Pt> first = song::pickedPts(r, 1, song::rndSalt(VOL));
+      for (song::Pt& q : first) q.r = 0;
+      t.setPoints(1, "p:" + VOL, "", first, false);
+      const auto x = render(s), y = render(s), z = render(t);
+      double worst = 0;
+      for (size_t i = 0; i < std::min(x.size(), z.size()); ++i) worst = std::max(worst, (double)std::fabs(x[i] - z[i]));
+      check(!x.empty() && x == y && has(answer, "\"autoMissing\":[]"), "random dots: the same song gives the same export");
+      check(z.size() == x.size() && rms(z, 1, 7) > 1e-3 && worst < 1e-3, "and it sounds as the lane shows it (" + std::to_string(worst) + ")");
+    }
     { song::Song s; fresh(s); auto X = ramp; std::swap(X[0].v, X[1].v); X[1].v = 0; s.setPoints(1, "p:" + CUT, "", X, false); auto x = render(s);
       check(rms(x, 7, 7.8) < 0.6 * p7 && has(answer, "\"autoMissing\":[]"), "a lane on the instrument's Cutoff (" + std::to_string(rms(x, 7, 7.8) / p7) + ")"); }
     { song::Song s; fresh(s); s.setPoints(1, "p:" + SD, "", ramp, false); auto x = render(s);

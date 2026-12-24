@@ -50,6 +50,7 @@ const Icon kGlueTool{16, {{"M1.5 5h5.5v6H1.5zM9 5h5.5v6H9zM7 8h2", 1.4f}}};
 const Icon kEraserTool{16, {{"M2.5 10.5l6.5-6.5 4.5 4.5-4.5 4.5H5zM7.5 13h6", 1.4f}}};
 const Icon kMuteTool{16, {{"M2.5 6h3l4-3v10l-4-3h-3zM11.5 6l3.5 4M15 6l-3.5 4", 1.4f}}};
 const Icon kFadeTool{16, {{"M1.5 13.5C7.5 13.5 8.5 2.5 14.5 2.5M1.5 13.5h13", 1.4f}}};
+const Icon kListenTool{16, {{"M3 10V8a5 5 0 0 1 10 0v2M3 9.5h2v4H3zM11 9.5h2v4h-2z", 1.4f}}};
 const Icon kMarqueeTool{16, {{"M8 1.5v13M1.5 8h13M4.5 4.5h7v7h-7z", 1.4f}}};
 const Icon kMenuTool{16, {{"M3 4h10M3 8h10M3 12h10", 1.4f}}};
 const Icon kUndo{16, {{"M5.5 4 2.5 7l3 3", 1.7f}, {"M3 7h6.5a3.5 3.5 0 0 1 0 7H8", 1.7f}}};
@@ -356,6 +357,7 @@ const Icon& toolIcon(ArrangeScreen::Tool t) {
     case T::Fade: return kFadeTool;
     case T::Marquee: return kMarqueeTool;
     case T::Menu: return kMenuTool;
+    case T::Listen: return kListenTool;
     default: return kPointer;
   }
 }
@@ -1014,6 +1016,25 @@ void CpuMeter::paint(SkCanvas* c, const Ctx& x) {
   const SkFont lab = x.text.inter(flat ? 400 : 500, 11), num = x.text.inter(flat ? 400 : 600, 11);
   if (!small) utf8::draw(c, "CPU", 6, y, lab, fillP(quiet));
   utf8::draw(c, v, small ? b.centerX() - utf8::width(num, v) / 2 : 6 + utf8::width(lab, "CPU") + 5, y, num, fillP(col));
+  const float ax = arrowRect().centerX(), ay = b.centerY();
+  const SkColor ac = hot && fHotArrow ? (flat ? x.th.ink : pageC(0xffffffff)) : quiet;
+  SkPath a;  // a filled triangle, as on the drop-downs
+  a.moveTo(ax - 4, ay - 2);
+  a.lineTo(ax + 4, ay - 2);
+  a.lineTo(ax, ay + 3);
+  a.close();
+  c->drawPath(a, fillP(ac));
+}
+
+bool CpuMeter::pointer(const PointerEvent& e, SkPoint p) {
+  const bool on = arrowRect().contains(p.x(), p.y());
+  if (on != fHotArrow) { fHotArrow = on; invalidate(); }
+  if (e.button == 0 && e.kind == PointerEvent::Down && on) { fOnArrow = true; return true; }
+  if (fOnArrow) {
+    if (e.kind == PointerEvent::Up) { fOnArrow = false; if (on && onArrow) onArrow(); }
+    return true;
+  }
+  return Button::pointer(e, p);
 }
 
 void CpuMeter::sample(bool playing) {
@@ -1177,12 +1198,12 @@ void ArrangeScreen::buildTopBar() {
   hp->grow();
   fHelpBtn = hp;
   hp->onFn = [this] { return tutorial() != nullptr; };
-  hp->tip = "Tutorial mode: point at any button or area and an arrow explains what it does. Right-click: lessons, tour, shortcuts, what is new";
+  hp->tip = "Tutorial mode: point at any button or area and an arrow explains what it does. Right-click: tips, lessons, tour, shortcuts, what is new";
   hp->onClick = [this] { toggleTutorial(); };
   hp->onRightClick = [this, hp] {
     SkRect r = hp->winRect();
     auto R = [this](const char* id) { return [this, id] { if (runCmd) runCmd(id); }; };
-    openMenu(*window(), menuOf({{"Lessons…", R("help.lessons")}, {"Guided tour", R("help.tour")}, {"Keyboard shortcuts", R("help.shortcuts")},
+    openMenu(*window(), menuOf({{"Tips…", R("help.tips")}, {"Lessons…", R("help.lessons")}, {"Guided tour", R("help.tour")}, {"Keyboard shortcuts", R("help.shortcuts")},
                                 {"Command palette", R("help.palette")}, {"What is new", R("help.whatsNew")}, {"Report a problem", R("help.report")}}),
              {r.right() - 180, r.bottom() + 2});
   };
@@ -1626,10 +1647,10 @@ void ArrangeScreen::buildBottom() {
   lb->ground = WebButton::Well;
   lb->grow();
   fCpu = bar->add<CpuMeter>();
-  fCpu->tip = "CPU: how much of its time 421Thalamus needs to make the sound. Near 100 % the sound breaks up. Click for the CPU and frame box, right-click for the Performance settings";
+  fCpu->tip = "CPU: how much of its time 421Thalamus needs to make the sound. Near 100 % the sound breaks up. Click for the CPU and frame box; the arrow, or a right-click, for the heaviest tracks and every setting that matters for it";
   fCpu->onClick = [this] { if (runCmd) runCmd("view.cpu"); };
   lb->menuMark = fCpu->menuMark = false;  // plain text on the bar: no corner marks beside it, the tips name the right-click
-  fCpu->onRightClick = [this] { if (runCmd) runCmd("settings.performance"); };
+  fCpu->onRightClick = fCpu->onArrow = [this] { cpuMenu(); };
   // ---- the second row (pick SH5): it comes up beside the bar's middle while the pointer rests on its grip, and stays after
   // a click on the grip. It holds what a narrow window has no room for and, as a Settings choice, the three switches below.
   fShelfOwn = std::make_unique<BarShelf>();
@@ -1738,7 +1759,7 @@ void ArrangeScreen::buildBottom() {
     f.measure = [bar, gs] { return gs->parent() == bar && !gs->hidden() ? gs->frame().width() + 4 : 0.f; };
     bar->folds.push_back(std::move(f));
   }
-  away({fCpu}, 68);
+  away({fCpu}, CpuMeter::kWide + 4);
   away({gl}, 54);
   away({gk}, 62);
   away({fLocL, fLocR}, 256);
@@ -1777,7 +1798,7 @@ void ArrangeScreen::buildBottom() {
   barControl("transport.metronome", "Metronome button", click, 26, false, click, true);
   barControl("transport.tempo", "tempo box", fTempo, 92, false, nullptr, true);
   barControl("transport.mixer", "Mixer button", mx, 76, false, mx, true);
-  barControl("transport.performance", "performance meter", fCpu, 64, true, fCpu);
+  barControl("transport.performance", "performance meter", fCpu, CpuMeter::kWide, true, fCpu);
   barControl("transport.clock", "position and clock", fClock, ArrClock::kWide);
   barControl("top.backToAutomation", "Back to automation button", back, 42, false, back, true);
   barControl("track.recordAutomation", "Record automation button", ar, 62, false, ar, true);

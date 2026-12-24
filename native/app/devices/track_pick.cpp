@@ -1,6 +1,8 @@
 // Fortuan Native: the track picker and the sidechain links of a song (see track_pick.h).
 #include "devices/track_pick.h"
 
+#include "core/note_name.h"
+
 #include <algorithm>
 #include <set>
 
@@ -167,10 +169,9 @@ std::vector<std::pair<int, std::string>> notesOf(const Value& tracks, const std:
       for (size_t n = 0; n < N.size(); ++n) if (N.at(n).get("p").isNum()) ps.insert((int)N.at(n).get("p").num());
     }
     const Value I = t.get("inst"), pads = I.get("preset").str() == "drums" ? I.get("pads") : Value();
-    static const char* const kNames[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
     for (int p : ps) {
       std::string name = p >= 36 && p - 36 < (int)pads.size() ? text(pads.at((size_t)(p - 36)).get("name")) : "";
-      if (name.empty()) name = kNames[((p % 12) + 12) % 12] + std::to_string(p / 12);
+      if (name.empty()) name = noteName(p);
       out.push_back({p, name});
     }
   }

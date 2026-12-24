@@ -212,7 +212,11 @@ class ArrClock : public View {
 class CpuMeter : public Button {
  public:
   bool small = false;  // a narrow window: the number only
-  CpuMeter() : Button("") { width(64); height(28); fLabel->setHidden(true); }
+  static constexpr float kArrow = 17, kWide = 64 + kArrow;  // the small arrow at its right end (Ilja, 24 Dec 2026, as in Ableton)
+  std::function<void()> onArrow;  // everything that has to do with the load; a right-click anywhere on it does the same
+  SkRect arrowRect() const { const SkRect b = bounds(); return SkRect::MakeLTRB(b.right() - kArrow, b.top(), b.right(), b.bottom()); }
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  CpuMeter() : Button("") { width(kWide); height(28); fLabel->setHidden(true); }
   void set(double pct) { int v = (int)std::lround(pct); if (v != fV) { fV = v; invalidate(); } }
   int value() const { return fV; }  // -1 = nothing to measure
   // the engine's load, 0..100 (-1 = none); asked at most once a second: while frames are drawn and a few seconds after Stop
@@ -225,6 +229,7 @@ class CpuMeter : public Button {
 
  private:
   int fV = -1, fLeft = 0;
+  bool fOnArrow = false, fHotArrow = false;
   double fAt = -1;
 };
 

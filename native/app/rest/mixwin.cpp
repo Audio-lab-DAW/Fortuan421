@@ -9,6 +9,7 @@
 #include <memory>
 
 #include "arrange/arrange.h"
+#include "core/note_name.h"
 #include "devices/catalog.h"
 #include "devices/song_link.h"
 #include "frame/frame.h"
@@ -670,7 +671,7 @@ class LabPic : public View {
       const SkRect r = SkRect::MakeXYWH(17, Y(m + 1) + .5f, 13, rh - 1);
       c->drawRect(r, fillP(blk ? 0xff15171d : 0xff2a2d36));
       if (in) { c->drawRect(r, fillP(withAlpha(0xff4cc9f0, root ? .6f : .22f))); c->drawRect(SkRect::MakeLTRB(kx0, Y(m + 1), bx1, Y(m)), fillP(withAlpha(0xff4cc9f0, root ? .09f : .035f))); }
-      if (!pc) { c->drawRect(SkRect::MakeXYWH(kx0, Y(m), bx1 - kx0, 1), fillP(grid)); drawText(c, x, "C" + std::to_string(m / 12 - 1), 2, Y(m) + 3, 8, x.th.lab); }
+      if (!pc) { c->drawRect(SkRect::MakeXYWH(kx0, Y(m), bx1 - kx0, 1), fillP(grid)); drawText(c, x, noteName(m), 2, Y(m) + 3, 8, x.th.lab); }
     }
     drawText(c, x, "Kick, ms after the hit", kx0, 11, 9, x.th.mut);
     drawText(c, x, "Bar " + std::to_string(L.bar.bar + 1), bx0, 11, 9, x.th.mut);
@@ -875,7 +876,7 @@ class LabWin : public MixWin {
       for (auto* q : {&a, &b}) for (auto& ch : *q) ch = (char)std::tolower((unsigned char)ch);
       if ((sv.isNum() && (int)sv.num() == (int)i) || (sv.isStr() && a == b)) { L.mask = sc[i].mask; L.keyName = sc[i].name; }
     }
-    { std::string r = noteText(60 + L.root); r.pop_back(); L.keyName = L.mask ? r + " " + L.keyName : "none"; }
+    { const std::string r = noteClass(L.root); L.keyName = L.mask ? r + " " + L.keyName : "none"; }
     if (L.bass >= 0) for (auto& n : in(S, L.bass, fBar, fBar + L.bar.len)) L.notes.push_back({n.p, n.s, n.l, {}});
     if (L.notes.empty()) L.why = L.bass < 0 ? "No bass found" : "No bass notes in this bar";
     if (L.kick < 0) return L;
