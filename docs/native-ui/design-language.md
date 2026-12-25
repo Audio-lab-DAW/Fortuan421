@@ -200,7 +200,11 @@ As in the drawing Ilja picked from. Everything below is `Theme::flat` only; ever
 - The same parts draw the normal look, a layout of its own and the thin rows (`drawHdrPart`); `hdrWell()` is every sunk field.
 - **Lane heads:** the panel grey, the track's bar runs on, the line's own colour beside it, a green dot for on and an empty
   ring for off, plus and cross without a box.
-- **The row above the tracks, + Audio / + Instrument and the Master row** are plain raised buttons. Letters (M, S) and signs
+- **The add-track row (25 Dec 2026, Ilja's pick):** plus Add track, Write and Lanes stand on one line of 34 points; under the pointer
+  plus Add track opens into plus Audio and plus Instrument (`ArrHeaders::addHover`). They are
+  words (Inter regular, never the thickened letters of `textAt(bold)`) and signs without a box; a flat box shows only under
+  the pointer. Write is a solid red button while it is on, Lanes takes the accent.
+- **The row above the tracks and the Master row** are plain raised buttons. Letters (M, S) and signs
   are label grey, words are in the text colour. The Master's level is a solid bar in the accent's fill.
 - **One blue:** `litColor()` turns every blue that a part names itself into the accent's fill, in `flatFace` and in the light
   of `Lit`. The old blues (`#3b6fd8`, `#4c6fd8`, `#4c7fe0`) looked violet on the Mac's screen.

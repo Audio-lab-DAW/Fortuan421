@@ -984,6 +984,27 @@ int main(int argc, char** argv) {
     A->view().y0 = std::max(0.f, A->masterTop() - 200);
     A->viewChanged();
     settle(0.1);
+    clickAt(A->headers()->masterRect(6));
+    check(ran == "track.newAudio", "+ Audio under the tracks runs the new audio track command");
+    {
+      const SkRect a6 = A->headers()->masterRect(6), a7 = A->headers()->masterRect(7), a8 = A->headers()->masterRect(8), a9 = A->headers()->masterRect(9);
+      check(a6.top() == a9.top() && a6.right() <= a7.left() && a7.right() <= a8.left() && a8.right() <= a9.left() && a9.right() <= A->headers()->masterRect(0).right(),
+            "Audio, Instrument, Write and Lanes stand on one line without touching");
+      const auto over = [&](float px, float py) { app.pointer({PointerEvent::Move, hw.left() + px, hw.top() + py}); };
+      over(a6.centerX(), a6.top() - 80);  // on a track
+      settle(0.4);
+      check(!A->headers()->addOpen(), "away from the pointer it is one + Add track");
+      shot("add-track");
+      over(a6.centerX(), a6.centerY());
+      settle(0.07);
+      shot("add-track-opens");
+      settle(0.3);
+      shot("add-track-audio");
+      check(A->headers()->addOpen(), "with the pointer on it, + Add track is + Audio and + Instrument");
+      over(a7.centerX(), a7.centerY());
+      settle(0.3);
+      shot("add-track-instrument");
+    }
     clickAt(A->headers()->masterRect(7));
     check(ran == "track.newInstrument", "+ Instrument under the tracks runs the new instrument track command");
     // it asks for the instrument first: cancelling adds nothing, choosing adds the track with that instrument

@@ -2405,7 +2405,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
   if (fS->masterSelected()) lit.lamp(masterRect(2), kLaneLit);
   if (fS->fMixer && !fS->fMixer->hidden()) lit.lamp(masterRect(3), kLaneLit);
   if (fS->autoRec != ArrangeScreen::AutoRec::Off) lit.lamp(masterRect(8), kArmLit);
-  if (fS->allLanesOn()) lit.lamp(masterRect(9), kLaneLit);
+  if (fS->allLanesOn() && !hdrBare(th, HpLanes, true)) lit.lamp(masterRect(9), kLaneLit);
   lit.ready();
   for (size_t q = 0; q < S->tracks.size(); ++q) {
     const size_t i = (size_t)fS->drawRow((int)q);
@@ -2672,22 +2672,46 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
   {
     SkRect ar = masterRect(5);
     if (ar.top() < clip.bottom() && ar.bottom() > clip.top()) {
-      for (int b = 6; b <= 7; ++b) {
-        SkRect r = masterRect(b);
-        hdrButton(lit, c, x, r, "", false, 0, 0);
-        const char* l = b == 6 ? "+  Audio" : "+  Instrument";
-        textAt(c, x, l, r.centerX() - textW(x, l, 10.5f) / 2, r.centerY() + 3.8f, 10.5f, th.flat ? th.ink : pageC(0xffc9ccd3), false, true);
+      // No boxes (Ilja, 25 Dec 2026): words and signs on the song's own ground; a flat box only under the pointer. The ground is
+      // drawn here because the arrangement leaves out what a card covers (eachCard).
+      auto ground = [&](int b, const SkRect& r) {
+        SkPaint g = fillP(b == fAddHover ? th.strip : th.bg);
+        g.setAntiAlias(true);
+        c->drawRRect(SkRRect::MakeRectXY(r, ctlCorner(4), ctlCorner(4)), g);
+      };
+      // One "+ Add track"; under the pointer it opens into "+ Audio" and "+ Instrument", the second coming out of the first
+      {
+        const float t = fAddOpen, one = std::clamp(1 - 2 * t, 0.f, 1.f), two = std::clamp(2 * t - 1, 0.f, 1.f);
+        const SkRect a = masterRect(6), i = masterRect(7);
+        const float cy = a.centerY(), slide = -14 * (1 - t);
+        ground(6, a);
+        ground(7, i);
+        const SkFont f = x.text.inter(400, 11.5f);
+        auto plus = [&](int b, float px, float k) {
+          SkPaint pl = lineP(withAlpha(b == fAddHover ? th.ink : th.lab, k), 1.3f);
+          pl.setAntiAlias(true);
+          c->drawLine(px - 4, cy, px + 4, cy, pl);
+          c->drawLine(px, cy - 4, px, cy + 4, pl);
+        };
+        auto word = [&](const char* w, float px, float k) { if (k > 0) utf8::draw(c, w, px, cy + 4.1f, f, fillP(withAlpha(th.ink, k))); };
+        plus(6, a.left() + 10, 1);
+        word("Add track", a.left() + 19, one);
+        word("Audio", a.left() + 19, two);
+        if (two > 0) plus(7, i.left() + 10 + slide, two);
+        word("Instrument", i.left() + 19 + slide, two);
       }
-      // the page's Write and Lanes buttons, for every track at once
+      // the page's Write and Lanes buttons, for every track at once: as a track's own signs, Write is a solid button while it is on
       for (int b = 8; b <= 9; ++b) {
         const SkRect r = masterRect(b);
         const bool on = b == 8 ? fS->autoRec != ArrangeScreen::AutoRec::Off : fS->allLanesOn();
-        hdrButton(lit, c, x, r, "", on, b == 8 ? kArmLit : kLaneLit, 0xffffffff);
-        const SkColor ink = signInk(th, on, 0xffd9dce2);
+        const bool face = on && !hdrBare(th, b == 8 ? HpWrite : HpLanes, true);
+        if (face) hdrButton(lit, c, x, r, "", true, b == 8 ? kArmLit : kLaneLit, 0xffffffff);
+        else ground(b, r);
+        const SkColor ink = face ? signInk(th, true, 0xffd9dce2) : on ? th.accent : b == fAddHover ? th.ink : th.lab;
         SkPaint lp = lineP(ink, 1.4f);
         lp.setAntiAlias(true);
         SkPath z;
-        const float l = r.left() + 8, t = r.top() + 4;
+        const float l = r.centerX() - 7, t = r.centerY() - 5.5f;
         if (b == 8) {
           z.moveTo(l, t + 10); z.lineTo(l + 4, t + 6); z.lineTo(l + 7, t + 8); z.lineTo(l + 14, t + 1);
         } else {
@@ -2793,6 +2817,18 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
   }
 }
 
+void ArrHeaders::addHover(int button, bool open) {
+  if (button != fAddHover) { fAddHover = button; invalidate(masterRect(5)); }
+  if (fAddGlide.aim(open ? 1.f : 0.f, 0.14)) animate();
+}
+
+// "+ Add track" opens or closes (at once with Fewer animations)
+bool ArrHeaders::addStep(double t) {
+  const bool runs = fAddGlide.step(t);
+  if (const float v = fAddGlide.at(t); v != fAddOpen) { fAddOpen = v; invalidate(masterRect(5)); }
+  return runs;
+}
+
 bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
   song::Song* S = fS->fSong.get();
   if (!S) return e.kind == PointerEvent::Down;
@@ -2802,6 +2838,9 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
     const int g = edgeAt(p, &ti, &l);
     const float y = !g ? 0 : (l < 0 ? fS->fRowY[ti] + (g > 0 ? fS->rowHeight(ti) : 0) : fS->laneTop(ti, l) + (g > 0 ? fS->fV.laneH : 0)) - fS->fV.y0;
     if (g != fEdgeHover || y != fEdgeY) { fEdgeHover = g; fEdgeY = y; invalidate(); }
+    int over = 0;
+    for (int b = 6; b <= 9; ++b) if (masterRect(b).contains(p.x(), p.y())) over = b;
+    addHover(over, SkRect::MakeLTRB(masterRect(6).left(), masterRect(6).top(), masterRect(7).right(), masterRect(7).bottom()).contains(p.x(), p.y()));
     const int n = noteAt(p);
     fS->noteMarks->move(this, true, n >= 0 ? S->tracks[n].id : "", n >= 0 ? card(n) : SkRect::MakeEmpty(), p);
     return false;

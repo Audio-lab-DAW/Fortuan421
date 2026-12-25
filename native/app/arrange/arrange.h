@@ -59,7 +59,7 @@ struct ArrView {
   float y0 = 0;       // vertical scroll (points)
   float rowH = 74, groupH = 74, laneH = 40;  // task WLP2: the web app's track rows (74 pt, groups the same)
   float scale = 1;    // every track's height times this (part of the view: an editor inside a clip puts it back with the rest)
-  float masterH = 118;  // the add-track rows (kAddH = 54) and the Master row (64) under the tracks
+  float masterH = 98;  // the add-track row (kAddH = 34) and the Master row (64) under the tracks
 };
 
 // what the pointer is over in the timeline (stage 7)
@@ -811,7 +811,7 @@ class ArrangeScreen : public View, public ClipsHost {
   float contentHeight() const { return (fRowY.empty() ? 0 : fRowY.back()) + (fSong ? fV.masterH : 0); }
   static constexpr float kBand = 32;  // a row of floating buttons over the first track
   static constexpr float kHeadW = 214, kHeadEdge = 5, kHeadGap = 4;  // the track headers, and the arrangement beside them
-  static constexpr float kAddH = 54;  // the rows between the tracks and the Master: Write / Lanes, then + Audio / + Instrument
+  static constexpr float kAddH = 34;  // the row between the tracks and the Master: + Audio, + Instrument, Write, Lanes
   // the page's Lanes button: every automation lane on every track, again = as it was; right-click hides them all
   void allLanes(bool hide);
   bool allLanesOn() const { return fLanesFor == fSong.get() && !fLanesPrev.empty(); }
@@ -2043,7 +2043,8 @@ class ArrHeaders : public View {
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void knobSpots(std::vector<KnobSpot>& out) const override;
   void metersChanged(const std::vector<song::Meter>& old);
-  void hoverChanged() override { fEdgeHover = 0; invalidate(); }
+  void hoverChanged() override { fEdgeHover = 0; addHover(0, false); invalidate(); }
+  bool addOpen() const { return fAddOpen == 1; }  // "+ Add track" shows its two halves
   SkRect meterRect(int track) const;
   SkRect buttonRect(int track, int which) const;  // 0 mute, 1 solo, 2 record, 3 e (devices), 4 R (read), 5 automation, 6 lanes
   SkRect volRect(int track) const;                 // the volume box (drag sideways)
@@ -2057,7 +2058,7 @@ class ArrHeaders : public View {
   void signChanged(const std::string& id);   // draws the sign's place again
   SkRect gridRect(int track, int part) const;      // a part's square in the grid layout; empty = not shown
   SkRect masterRect(int which) const;              // task WLP2: the Master row: 0 row, 1 gain box, 2 FX, 3 Mixer, 4 Map,
-                                                   // 5 the add-track rows, 6 + Audio, 7 + Instrument, 8 Write, 9 Lanes
+                                                   // 5 the add-track row, 6 + Audio, 7 + Instrument, 8 Write, 9 Lanes
   void placeMeters();  // one MeterView per track (the window's one meter pass draws them), kept beside its row
   const std::vector<MeterView*>& meterViews() const { return fMeters; }
   SkRect foldRect(int track) const;
@@ -2133,6 +2134,11 @@ class ArrHeaders : public View {
   bool sizeDown(SkPoint p);
   void sizeDrag(SkPoint p);
   int fSizeSide = 0, fSizeTrack = -1, fSizeLane = -1, fEdgeHover = 0;
+  int fAddHover = 0;  // the button of the add-track row under the pointer, as in masterRect; 0 = none
+  float fAddOpen = 0;                     // 0 = one button, 1 = Audio and Instrument
+  ui::Glide fAddGlide;                        // moves it
+  void addHover(int button, bool open);
+  bool addStep(double t);
   float fSizeH0 = 0, fSizeMid = 0, fEdgeY = 0;
   int fMasterEdge = 0;
   bool fMasterDrag = false;

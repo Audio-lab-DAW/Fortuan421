@@ -141,7 +141,7 @@ Cursor ArrHeaders::cursorAt(SkPoint p, uint32_t) const {
   if (fDragTrack >= 0 && fMoved) return Cursor::Grabbing;
   auto in = [&](const SkRect& r) { return r.contains(p.x(), p.y()); };
   if (in(masterRect(1))) return Cursor::SizeH;
-  for (int i : {2, 3, 4, 6, 7}) if (in(masterRect(i))) return Cursor::Point;
+  for (int i : {2, 3, 4, 6, 7, 8, 9}) if (in(masterRect(i))) return Cursor::Point;
   int lane = -1;
   const int t = fS->trackAtY(p.y() + fS->fV.y0, &lane);
   if (t < 0 || t >= (int)S->tracks.size()) return Cursor::None;
