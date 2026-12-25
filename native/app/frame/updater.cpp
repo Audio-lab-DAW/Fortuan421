@@ -9,6 +9,7 @@
 #include <sstream>
 
 #include "arrange/fortuan_logo.h"
+#include "core/ui/live_sign.h"
 #include "core/ui/materials.h"
 #include "frame/store.h"
 #include "include/core/SkCanvas.h"
@@ -501,7 +502,12 @@ class UpdateView : public Box {
     fChecked = fFacts->add<FactBox>("Last checked");
     fPoints = add<View>();
     fPoints->gap(5);
-    fBar = add<ShareBar>();
+    View* way = add<View>();
+    way->row().alignItems(1).gap(10);
+    fDish = way->add<ui::SignView>(ui::Sign::Dish, 28);
+    fDish->setHidden(true);
+    fBar = way->add<ShareBar>();
+    fBar->grow();
     fSizes = add<Label>("", 1, Label::Mut);
     fScroll = add<ScrollView>();
     fScroll->height(VersionRow::kHeight * 8);
@@ -620,6 +626,7 @@ class UpdateView : public Box {
     fTitle->setText("Revert to older version");
     fBody->setText(b);
     fBar->setHidden(true);
+    fDish->rest();
     for (View* v : {(View*)fFacts, (View*)fPoints, (View*)fSizes}) v->setHidden(true);
     fOlder->setHidden(true);
     const bool any = st == Updater::Listed && !fU.older().empty();
@@ -713,6 +720,8 @@ class UpdateView : public Box {
     fBody->setText(b);
     fBar->setHidden(st != Updater::Downloading && st != Updater::Preparing);
     fBar->setShare(st == Updater::Preparing ? 1 : fU.progress());
+    if (st == Updater::Downloading) fDish->work(ui::Sign::Dish, (float)fU.progress());
+    else fDish->rest();
     fOlder->setHidden(st == Updater::Checking || st == Updater::Downloading || st == Updater::Preparing || st == Updater::Ready);
     fLater->setText(l);
     fGo->setText(g);
@@ -728,6 +737,7 @@ class UpdateView : public Box {
   Label* fSizes;
   std::string fPointsOf;
   ShareBar* fBar;
+  ui::SignView* fDish;
   ScrollView* fScroll;
   View* fPicked;
   std::vector<VersionRow*> fRows;

@@ -18,6 +18,7 @@
 #include "frame/settings_tools.h"
 #include "arrange/loudness.h"
 #include "core/app_core.h"
+#include "core/ui/live_sign.h"
 #include "core/live_parts.h"
 #include "frame/settings.h"
 #include "mixer/mixer.h"
@@ -1320,6 +1321,36 @@ int main(int argc, char** argv) {
     S = A->song();
     A->home();
     r.away();
+  }
+  {  // the signs on one sheet: each as it goes on, in the sizes the app has
+    using ui::Sign;
+    const std::vector<std::pair<Sign, const char*>> all = {{Sign::Prism, "prism"}, {Sign::Crystal, "ice crystal"}, {Sign::Radar, "radar"},
+      {Sign::Dish, "dish"}, {Sign::Cradle, "cradle"}, {Sign::Roll, "piano roll"}, {Sign::Record, "record"}, {Sign::Press, "press"}};
+    const int w = 1040, h = (int)all.size() * 104 + 16;
+    auto sheet = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(w, h, SkColorSpace::MakeSRGB()));
+    const ui::Theme& th = ui::pageTheme();
+    sheet->getCanvas()->clear(th.panel);
+    auto look = [&](Sign s, double t, float v) {
+      auto one = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(120, 72));
+      one->getCanvas()->clear(SK_ColorTRANSPARENT);
+      ui::drawSign(one->getCanvas(), s, {0, 0}, 72, SK_ColorWHITE, t, v);
+      SkPixmap m;
+      one->peekPixels(&m);
+      return std::string((const char*)m.addr(), m.computeByteSize());
+    };
+    float y = 16;
+    for (auto& [s, name] : all) {
+      float x = 16;
+      for (int i = 0; i < 6; ++i) { ui::drawSign(sheet->getCanvas(), s, {x, y}, 80, th.accent, 0.31 * i, i < 1 ? -1 : i / 5.f); x += ui::signWidth(s, 80) * 0.95f + 12; }
+      x = 900;
+      for (float px : {30.f, 48.f}) { ui::drawSign(sheet->getCanvas(), s, {x, y + 10}, px, th.ink, 0.4, 0.7f); x += ui::signWidth(s, px) + 14; }
+      y += 104;
+      check(look(s, 0.1, 0.5f) != look(s, 0.1 + 0.4, 1), std::string("the ") + name + " moves");
+    }
+    SkPixmap m;
+    sheet->peekPixels(&m);
+    SkFILEWStream f((out + "/signs.png").c_str());
+    SkPngEncoder::Encode(&f, m, {});
   }
   r.app.reset();
   std::printf("%d failed\n", gFails);

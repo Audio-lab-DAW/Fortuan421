@@ -22,6 +22,7 @@
 #include "include/core/SkSurface.h"
 #include "include/effects/SkGradientShader.h"
 #include "core/ui/anim.h"
+#include "core/ui/live_sign.h"
 #include "core/ui/win_tab.h"
 #include "frame/axolotl.h"
 #include "song/song.h"
@@ -146,6 +147,18 @@ class Bar : public View {
  private:
   double fF = 0;
 };
+
+// what a job says and how far it is, beside the sign of what it does now
+void addWork(View* to, ui::SignView*& sign, Label*& text, Bar*& bar) {
+  View* row = to->add<View>();
+  row->row().alignItems(1).gap(10);
+  sign = row->add<ui::SignView>(ui::Sign::Dish, 26);
+  sign->setHidden(true);
+  View* col = row->add<View>();
+  col->gap(6).grow().shrink(1);
+  text = col->add<Label>("", 1, Label::Mut);
+  bar = col->add<Bar>();
+}
 
 }  // namespace
 
@@ -368,7 +381,13 @@ class AssistantView : public Panel {
       else if (x.role == "tool") fList->add<Bubble>(utf8::cut(x.text, 700), Said::Did, x.tool);
       else fList->add<Bubble>(x.text, Said::Error);
     }
-    if (fAi.assistant.busy()) fList->add<Bubble>("thinking…", Said::Quiet);
+    if (fAi.assistant.busy()) {
+      Bubble* b = fList->add<Bubble>("thinking…", Said::Quiet);
+      b->row().alignItems(1).gap(9);
+      auto* cradle = b->add<ui::SignView>(ui::Sign::Cradle, 18);
+      cradle->ink = [](const ui::Theme& t) { return saidLook(Said::Quiet, t).ink; };
+      cradle->run(true);
+    }
     fAxo->aside(!m.empty());
     fUndo->alpha = fAi.assistant.canUndo() ? 1.f : .45f;
     showVersions();
@@ -615,8 +634,7 @@ class SplitView : public Panel {
     }
     fStems = add<View>();
     fStems->row().gap(10).wrap();
-    fPhase = add<Label>("", 1, Label::Mut);
-    fBar = add<Bar>();
+    addWork(this, fSign, fPhase, fBar);
     View* bot = add<View>();
     bot->row().gap(6).justify(2);
     fGo = bot->add<Button>("Split", [this] { go(); });
@@ -673,6 +691,9 @@ class SplitView : public Panel {
                                   : p.phase == "download" ? "Downloading the model… " + f1(p.mb) + " MB"
                                   : p.phase == "load" ? "Loading the model…" : p.phase == "run" ? "Splitting…" : "Done");
             self->fBar->set(p.frac);
+            if (p.phase == "runtime" || p.phase == "download") self->fSign->work(ui::Sign::Dish, (float)p.frac);
+            else if (p.phase == "done") self->fSign->rest();
+            else self->fSign->work(ui::Sign::Prism, p.phase == "run" ? (float)p.frac : 0.f);
           });
         }, fCancel, err);
       if (std::getenv("FN_VERBOSE")) std::printf("split job: split %d %s\n", (int)ok, err.c_str());
@@ -699,6 +720,7 @@ class SplitView : public Panel {
         A->lastSplitInfo = ok ? std::to_string(files.size()) + " stems in " + f1(secs) + " s" : err;
         if (!alive()) return;
         self->fBusy = false;
+        self->fSign->rest();
         self->fGo->setText("Split");
         if (!ok) { self->fPhase->setText(err == "stopped" ? "Stopped." : "Could not split: " + err); return; }
         self->fFolder = files.empty() ? A->dir : U8(fs::u8path(files[0]).parent_path());
@@ -823,6 +845,7 @@ class SplitView : public Panel {
     fPhase->setText(said.empty() ? "No song is open. The stems are saved in " + fFolder : said);
   }
   std::string describe() const override { return "split"; }
+  ui::SignView* fSign;
   Label* fPhase;
   Bar* fBar;
   Button* fGo;
@@ -872,8 +895,7 @@ class VoiceView : public Panel {
     mk->add<Button>("Make a voice from an example…", [this] {
       window()->host().openFileDialog([this](std::vector<std::string> p) { if (!p.empty()) make(p[0]); });
     })->tip = "10 to 30 seconds of one person singing or talking (a WAV); the voice is kept for every song";
-    fPhase = add<Label>("", 1, Label::Mut);
-    fBar = add<Bar>();
+    addWork(this, fSign, fPhase, fBar);
     View* bot = add<View>();
     bot->row().gap(6).justify(2);
     fGo = bot->add<Button>("Sing with this voice", [this] { go(); });
@@ -920,7 +942,7 @@ class VoiceView : public Panel {
       Voice v;
       bool ok = readWav(wav, ex, err);
       if (ok && !A->voice.encRun) ok = A->voice.ready([A, self, alive](double f, double mb) {
-        A->jobs.post([self, f, mb, alive] { if (alive()) { self->fPhase->setText("Downloading the voice model… " + f1(mb) + " MB"); self->fBar->set(f); } });
+        A->jobs.post([self, f, mb, alive] { if (alive()) { self->fPhase->setText("Downloading the voice model… " + f1(mb) + " MB"); self->fBar->set(f); self->fSign->work(ui::Sign::Dish, (float)f); } });
       }, c, err);
       const std::string name = U8(fs::u8path(wav).stem());
       if (ok) ok = A->voice.makeVoice(name, "made from " + U8(fs::u8path(wav).filename()), ex, v, err);
@@ -928,6 +950,7 @@ class VoiceView : public Panel {
         A->lastVoiceInfo = ok ? "voice " + v.name + " made" : err;
         if (!alive()) return;
         self->fBusy = false;
+        self->fSign->rest();
         if (!ok) { self->fPhase->setText("Could not make the voice: " + err); return; }
         self->fSel = v.id;
         self->refresh();
@@ -954,12 +977,17 @@ class VoiceView : public Panel {
       const auto t0 = std::chrono::steady_clock::now();
       Audio in, out;
       std::string err, file;
-      auto say = [A, self, alive](const std::string& s, double f) {
-        A->jobs.post([self, s, f, alive] { if (alive()) { self->fPhase->setText(s); self->fBar->set(f); } });
+      auto say = [A, self, alive](const std::string& s, double f, bool loads) {
+        A->jobs.post([self, s, f, loads, alive] {
+          if (!alive()) return;
+          self->fPhase->setText(s);
+          self->fBar->set(f);
+          if (loads) self->fSign->work(ui::Sign::Dish, (float)f); else self->fSign->rest();
+        });
       };
       bool ok = readWav(path, in, err);
-      if (ok && !A->voice.encRun) ok = A->voice.ready([&](double f, double mb) { say("Downloading the voice model… " + f1(mb) + " MB", f); }, fCancel, err);
-      if (ok) ok = A->voice.sing(in, v, out, [&](double f) { say("Singing with " + v.name + "…", f); }, fCancel, err);
+      if (ok && !A->voice.encRun) ok = A->voice.ready([&](double f, double mb) { say("Downloading the voice model… " + f1(mb) + " MB", f, true); }, fCancel, err);
+      if (ok) ok = A->voice.sing(in, v, out, [&](double f) { say("Singing with " + v.name + "…", f, false); }, fCancel, err);
       if (ok) {
         const std::string dir = A->dir + "/voice-ai/out";
         std::error_code ec;
@@ -974,6 +1002,7 @@ class VoiceView : public Panel {
         A->lastVoiceInfo = ok ? "sung with " + v.name + " in " + f1(secs) + " s" : err;
         if (!alive()) return;
         self->fBusy = false;
+        self->fSign->rest();
         self->fGo->setText("Sing with this voice");
         if (!ok) { self->fPhase->setText(err == "stopped" ? "Stopped." : "Could not sing: " + err); return; }
         const std::string added = A->bridge.addAudio ? A->bridge.addAudio({file}, v.name + " voice") : "";
@@ -983,6 +1012,7 @@ class VoiceView : public Panel {
     });
   }
   std::string describe() const override { return "voices"; }
+  ui::SignView* fSign;
   Label* fPhase;
   Bar* fBar;
   Button* fGo;
@@ -1128,22 +1158,29 @@ class CortexView : public Panel {
       row->row().gap(8).alignItems(1);
       row->add<Label>(m.name, 2, Label::Ink, 600)->width(170);
       row->add<Label>(f1(m.bytes / 1048576) + " MB · " + m.licence, 1, Label::Mut)->grow();
+      auto* dish = row->add<ui::SignView>(ui::Sign::Dish, 20);
+      dish->setHidden(true);
       auto* b = row->add<Button>(m.have ? "Installed" : "Download", nullptr);
       b->setEnabled(!m.have);
-      b->onClick = [this, id = m.id, b] { download(id, b); };
+      b->onClick = [this, id = m.id, b, dish] { download(id, b, dish); };
     }
     relayout();
   }
-  void download(const std::string& id, Button* b) {
+  void download(const std::string& id, Button* b, ui::SignView* dish) {
+    dish->work(ui::Sign::Dish, 0);
     b->setText("0 %");
     b->setEnabled(false);
     AiServices* A = &fAi;
     Window* w = &fAi.win;
     CortexView* self = this;
-    fAi.work([A, w, self, l = life(), id, b](Jobs::Cancel c) -> std::function<void()> {
+    fAi.work([A, w, self, l = life(), id, b, dish](Jobs::Cancel c) -> std::function<void()> {
       std::string err;
-      const bool ok = A->cortex.download(id, [A, w, self, l, b](double f, double) {
-        A->jobs.post([w, self, l, b, f] { if (!l.expired() && w->hasLayer(self)) b->setText(std::to_string((int)(f * 100)) + " %"); });
+      const bool ok = A->cortex.download(id, [A, w, self, l, b, dish](double f, double) {
+        A->jobs.post([w, self, l, b, dish, f] {
+          if (l.expired() || !w->hasLayer(self) || !View::alive(b)) return;  // another download ended: the list is new
+          b->setText(std::to_string((int)(f * 100)) + " %");
+          dish->value((float)f);
+        });
       }, c, err);
       return [A, w, self, l, ok, err] {
         if (ok && A->modelsChanged) A->modelsChanged();  // a Cortex of the song may be waiting for it

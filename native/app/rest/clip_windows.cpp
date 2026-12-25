@@ -172,6 +172,7 @@ class MidiBounce : public Sheet {
     fProg = 0;
     ready(false);
     note->setText("Rendering…");
+    sign->work(ui::Sign::Press);
     const int gen = ++fGen;
     ui::View* me = this;
     auto live = [this, me, gen] { return ui::View::alive(me) && gen == fGen; };
@@ -179,13 +180,14 @@ class MidiBounce : public Sheet {
     renderPart(fApp, part, fStart, fStart + fLen, std::atof(fTail->now().c_str()), [this, live](files::Pcm a) {
       if (!live()) return;
       fBusy = false;
+      sign->rest();
       fA = std::move(a);
       char s[120];
       std::snprintf(s, sizeof s, "%.1f s of audio. Drag the clip onto any audio track, or pick below.", fA.frames() / fA.sr);
       note->setText(s);
       ready(true);
       fWave->invalidate();
-    }, [this, live] { if (live()) { fBusy = false; note->setText("The bounce failed"); } });
+    }, [this, live] { if (live()) { fBusy = false; sign->rest(); note->setText("The bounce failed"); } });
     fWave->animate();
   }
 
@@ -252,6 +254,8 @@ class AudioToMidi : public Sheet {
       fModes.push_back({m, top->add<ui::Button>(l, [this, m = std::string(m)] { P.mode = m; if (m == "drums") { P.inst = "drums"; fInst->set("drums"); } sliders(); detect(); })});
     top->add<Label>(fName, 2, Label::Lab)->lines(1);
     top->add<View>()->grow();
+    fRoll = top->add<ui::SignView>(ui::Sign::Roll, 18);
+    fRoll->run(true);
     fCount = top->add<Label>("Analysing…", 2, Label::Ink);
     View* mid = body->add<View>();
     mid->row().gap(10);
@@ -296,7 +300,7 @@ class AudioToMidi : public Sheet {
     ui::View* me = this;
     background(fApp, [this, me, part = fPart, spb = fH.spb, len = fH.len]() -> std::function<void()> {
       auto h = std::make_shared<Heard>(hear(part.ch, part.sr, spb, len));
-      return [this, me, h] { if (ui::View::alive(me)) { fH = std::move(*h); detect(); } };
+      return [this, me, h] { if (ui::View::alive(me)) { fRoll->rest(); fH = std::move(*h); detect(); } };
     });
   }
 
@@ -523,6 +527,7 @@ class AudioToMidi : public Sheet {
   std::vector<std::pair<std::string, ui::Button*>> fModes;
   Canvas* fPic = nullptr;
   View* fSide = nullptr;
+  ui::SignView* fRoll = nullptr;
   Label* fCount = nullptr;
   Pick *fInst = nullptr, *fDest = nullptr;
 };

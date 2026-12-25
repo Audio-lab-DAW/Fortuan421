@@ -179,7 +179,7 @@ class BrowserDrawer : public ui::View {
   std::function<void()> onClose;
   std::function<void()> onScan;                    // looks for plug-ins (nothing found yet)
   std::function<std::string()> scanText;           // what the running look is at; empty = none runs
-  void scanMoved() { if (fOnly == Plugins && fCardsV.empty()) { fRebuild = true; wakeAt(now()); } }
+  void scanMoved();
   // Change (the devices' rail button): one click or an arrow key hands the device to onPick at once, a double-click, Enter or
   // Keep to onAdd; `was` is the type that was there. "" = the plain browser again
   void setChanging(const std::string& was);
@@ -259,6 +259,7 @@ class BrowserDrawer : public ui::View {
   ui::ScrollView* fScroll;
   ui::Label* fInfo;
   std::vector<DeviceCard*> fCardsV;
+  ui::Label* fScanLine = nullptr;  // how far the look for plug-ins is, beside its radar
   BrowseView fView = BrowseView::List;
   Sort fSort = Usual;
   bool fBack = false, fGroups = true, fFloating = false;

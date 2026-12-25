@@ -18,6 +18,7 @@
 #include <string>
 #include <vector>
 
+#include "core/ui/live_sign.h"
 #include "core/ui/widgets.h"
 #include "devices/catalog.h"
 #include "devices/panel.h"
@@ -349,6 +350,7 @@ class PluginsWindow : public ui::View {
   void rebuild(const std::vector<Loaded>& loaded, const std::string& err);
   PluginHost& fH;
   ui::Button* fScanBtn;
+  ui::SignView* fRadar;
   ui::Label* fInfo;
   ui::ScrollView* fScroll;
 };

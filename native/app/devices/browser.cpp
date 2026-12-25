@@ -11,6 +11,7 @@
 #include <sstream>
 
 #include "core/ui/face_button.h"
+#include "core/ui/live_sign.h"
 #include "core/ui/menu_icons.h"
 #include "devices/family.h"
 #include "devices/own_presets.h"
@@ -987,9 +988,15 @@ void BrowserDrawer::rebuild() {
   }
   fGrid->clearChildren();
   fCardsV.clear();
+  fScanLine = nullptr;
   if (gs.empty() && fOnly == Plugins) {
     const std::string busy = scanText && fQuery.empty() ? scanText() : "";
-    if (!busy.empty()) fGrid->add<Label>(busy, 1, Label::Lab);
+    if (!busy.empty()) {
+      View* row = fGrid->add<View>();
+      row->row().alignItems(1).gap(8);
+      row->add<ui::SignView>(ui::Sign::Radar, 24)->run(true);
+      fScanLine = row->add<Label>(busy, 1, Label::Lab);
+    }
     else fGrid->add<Label>(!fQuery.empty() ? "No plug-in with that name" : Catalog::plugins(true) + Catalog::plugins(false) ? (fInst ? "No plug-in instrument on this computer" : "No plug-in effect on this computer")
                       : "No plug-ins found on this computer yet", 1, Label::Lab);
     if (busy.empty() && fQuery.empty() && onScan) fGrid->add<Button>("Look for plug-ins", [this] { if (onScan) onScan(); })->alignSelf(0);
@@ -1089,6 +1096,13 @@ void BrowserDrawer::drag(const DeviceDef& d, const std::string& preset, int phas
   fHeld = phase == 1;
   onDrag(d, preset, phase, win);
   if (!fHeld && fRebuild) later();
+}
+
+void BrowserDrawer::scanMoved() {
+  if (fOnly != Plugins || !fCardsV.empty()) return;
+  const std::string now = fScanLine && scanText && fPlugV == Catalog::pluginsVersion() ? scanText() : "";
+  if (now.empty()) later();
+  else fScanLine->setText(now);  // the row stays, so its radar turns on
 }
 
 void BrowserDrawer::wake(double) {

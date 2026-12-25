@@ -2065,13 +2065,13 @@ HdrState ArrangeScreen::hdrState(int ti, int part) const {
   s.mute = t.mute;
   s.group = flatLook() ? t.group : bus;  // a group has its count and fold arrow where a track has its number
   s.frozen = t.frozen;
-  s.rec = fHeaders->recInPicture(ti) ? -1 : recLevel(t.id);
+  if (!fHeaders->signInPicture(ti)) s.sign = trackSign(t.id);
   s.lanes = (int)t.lanes.size();
   auto raw = [&] { return fSong->value().get("tracks").at((size_t)ti); };
   switch (part) {
     case HpStrip: s.number = std::to_string(ti + 1); if (const HdrLayout* L = hdrGrid(ti)) s.right = L->side == 'R'; break;
     case HpIcon: s.icon = [t = &t, col = flatLook() ? pageTheme().lab : bus ? s.color : SkColor(0xff9a9ea7)](SkCanvas* c, SkRect r) { drawTrackIcon(c, *t, r, col); };
-      if (const float rec = recLevel(t.id); rec >= 0) s.icon = [rec, col = pageTheme().rec](SkCanvas* c, SkRect r) { drawRecPicture(c, r, col, rec); };
+      if (const TrackSign g = trackSign(t.id); g.on) s.icon = [g](SkCanvas* c, SkRect r) { drawSignPicture(c, r, g); };
       break;
     case HpMute: s.on = t.mute; break;
     case HpSolo: s.on = t.solo; break;
@@ -2383,7 +2383,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     if (th.flat) {
       c->drawRRect(SkRRect::MakeRectXY(ib, th.radius + 1, th.radius + 1), fillP(th.strip));
       lit.edge(ib, th.radius + 1);
-      if (const float rec = fS->recLevel(t.id); rec >= 0) drawRecPicture(c, ib, th.rec, rec);
+      if (const auto g = fS->trackSign(t.id); g.on) drawSignPicture(c, ib, g);
       else drawTrackIcon(c, t, ib, th.lab);
     } else {
       SkPoint pts[2] = {{0, ib.top()}, {0, ib.bottom()}};
@@ -2396,7 +2396,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       rim.setAntiAlias(true);
       c->drawRRect(SkRRect::MakeRectXY(ib.makeInset(0.5f, 0.5f), 5, 5), rim);
       lit.edge(ib, 5);
-      if (const float rec = fS->recLevel(t.id); rec >= 0) drawRecPicture(c, ib, th.rec, rec);
+      if (const auto g = fS->trackSign(t.id); g.on) drawSignPicture(c, ib, g);
       else drawTrackIcon(c, t, ib, grp ? tc : pageC(0xff9a9ea7));
     }
     // the name
@@ -2410,7 +2410,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       for (int q = 0; q < 3; ++q) { const float a = 1.5707963f + q * 1.0471976f, dx = std::cos(a) * 5, dy = std::sin(a) * 5; c->drawLine(cx - dx, cy - dy, cx + dx, cy + dy, fp); }
       nx += 15;
     }
-    if (const float rec = fS->recLevel(t.id); rec >= 0 && !recInPicture((int)i)) nx += recSign(c, x, nx, nameRect((int)i), rec);
+    if (const auto g = fS->trackSign(t.id); g.on && !signInPicture((int)i)) nx += signBefore(c, nx, nameRect((int)i), g);
     c->clipRect(SkRect::MakeLTRB(nx - 2, y, mb.left() - 3, y + h));
     std::string nm = fS->shownName(t.id, t.name);
     if (textW(x, nm, 13) > mb.left() - 5 - nx) {  // cut with an ellipsis like the web (Kick & B...)
