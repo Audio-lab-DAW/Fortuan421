@@ -12,6 +12,7 @@
 namespace fn::ui {
 
 int noteContrast = 0;
+SkColor solidBody(const Theme& th) { return mix(th.panel, deep(th), 0.85f); }
 
 namespace {
 constexpr SkColor kRef = 0xff8f9bff, kRefClip = 0xff444967, kAmberInk = 0xffd9bd68;

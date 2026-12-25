@@ -231,7 +231,10 @@ standard; in a clip always folded; the arrangement shows through. This section w
   paints nothing inside it; a new picture is taken at most about 30 times a second for a big change and 8 for a small one,
   and nothing runs while nothing changes. `glassFor()` blurs it once per picture (`SoftPicture`, `drawFrost`). Values at the
   top of `window_host.cpp`: tint 52 %, saturation 1.3, blur 8 (drawn with 22, which left only colours of the arrangement).
-  `PrCanvas::onGlass` makes the canvas's own grounds see-through. With textures off it is a plain solid window, no picture.
+  Only the window's frame shows it (Ilja, 25 Dec 2026: "glass in less places"): the top with the keys, the hint line and
+  its rim. The notes, keys, ruler, lanes and the boxes stand on `solidBody` (note_calm.h). Settings > Look >
+  Full glass note editor (`glass.notes`, off) makes all of it glass; other windows get the same kind of switch (`glass.<window>`,
+  `ui::fullGlass`). With textures off it is a plain solid window, no picture.
 - In a clip: `clipLine()` draws one outline round the clip and its foot; the tools have no outline and no ground of their own
   (the clip's face, a little darker). Where the tools reach past a short clip the outline follows them.
 - Test: pianoroll_test (opens, over the devices, past the edge, how many glass pictures), `tests/note_bars_checks.h` (Fold).

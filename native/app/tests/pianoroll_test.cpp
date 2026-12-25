@@ -1793,6 +1793,23 @@ int main(int argc, char** argv) {
           const int n1 = R->glassPictures;
           settle(1);
           check(R->glassPictures == n1, "and nothing is painted while nothing changes");
+          {  // solid under the notes, glass in the frame; Settings > Look > Full glass note editor: glass all over
+            auto& prefs = app.frame().prefs;
+            app.ui().invalidateAll(); settle(0.3);
+            shot("window-glass-frame");
+            prefs.set("look.theme", frame::Json(std::string("light")));
+            settle(0.3);
+            shot("window-glass-frame-light");
+            prefs.reset("look.theme");
+            settle(0.3);
+            prefs.set("glass.notes", frame::Json(true));
+            check(ui::fullGlass("notes"), "Settings > Look > Full glass note editor");
+            settle(0.3);
+            shot("window-glass-full");
+            prefs.reset("glass.notes");
+            check(!ui::fullGlass("notes"), "off is the standard");
+            settle(0.1);
+          }
           A->scrollBy(-8, 0); settle(0.3);
           ui::texturesOn = tex;
           app.ui().invalidateAll(); settle(0.1);

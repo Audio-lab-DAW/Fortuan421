@@ -621,6 +621,13 @@ void Lit::button(const SkRect& r, Face f) {
 
 bool texturesOn = true;
 
+namespace { std::vector<std::string> gFullGlass; }
+bool fullGlass(const std::string& window) { return std::find(gFullGlass.begin(), gFullGlass.end(), window) != gFullGlass.end(); }
+void setFullGlass(const std::string& window, bool on) {
+  std::erase(gFullGlass, window);
+  if (on) gFullGlass.push_back(window);
+}
+
 void drawTexture(SkCanvas* c, const SkRRect& rr, Texture t, float amount) {
   if (!texturesOn || flatLook()) return;  // the flat look has no grain and no paper: a surface is one grey
   static sk_sp<SkImage> tiles[2] = {makeTile(Texture::Grain), makeTile(Texture::Paper)};
