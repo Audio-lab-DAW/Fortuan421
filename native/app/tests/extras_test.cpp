@@ -2274,6 +2274,73 @@ void testWeather(const std::string& out, const std::string& file) {
   check(c.open(out + "/weather.421", err) && c.value().get("tracks").at(0).get("mods").at(0).get("routes").size() == 8 && c.value().get("tracks").at(0).get("mods").at(0).get("p").get("sky").num() == num("sky"), "and opens again with all of it " + err);
 }
 
+void testMorph(const std::string& out, const std::string& file) {
+  fs::remove_all(out + "/state");
+  fs::create_directories(out + "/state");
+  App a(out, file, 2400);
+  auto* D = a.dock();
+  a.app->arrangement()->selectTrack(0);
+  a.settle();
+  auto P = [&] { return D->chain()->panel("f1"); };
+  auto mod = [&] { return a.song()->value().get("tracks").at(0).get("mods").at(0); };
+  auto dots = [&] { return mod().get("p").get("dots"); };
+  auto num = [&](const char* k) { return mod().get("p").get(k).num(); };
+  std::function<ui::View*(ui::View*, const std::string&)> in = [&](ui::View* v, const std::string& what) -> ui::View* {
+    if (!v || v->hidden()) return nullptr;
+    if (v->describe() == what || (!v->tip.empty() && v->tip == what)) return v;
+    for (auto& k : v->children()) if (ui::View* r = in(k.get(), what)) return r;
+    return nullptr;
+  };
+  auto hit = [&](ui::View* root, const std::string& what) { ui::View* v = in(root, what); check(v, "there is \"" + what + "\""); if (v) a.click(v->winRect().center(), 0); a.settle(); };
+  auto E = [&] { return P()->modsColumn()->controls(); };
+  hit(P(), "Show this device's modulators");
+  hit(P(), "add a modulator");
+  a.pick("Morph pad");
+  check(song::isMp(mod()) && E() && E()->morph(), "a Morph pad is added");
+  if (!E() || !E()->morph()) return;
+  a.settle(1);
+  a.png("morph-empty.png");
+  auto at = [&](double x, double y) { const SkPoint q = E()->morph()->toView(x, y); const SkRect r = E()->morph()->winRect(); return SkPoint{r.left() + q.x(), r.top() + q.y()}; };
+  auto press = [&](std::vector<SkPoint> to, int clicks = 1, int button = 0) {
+    a.app->pointer({PointerEvent::Move, to[0].x(), to[0].y()});
+    a.app->pointer({PointerEvent::Down, to[0].x(), to[0].y(), button, clicks, 0});
+    for (size_t i = 1; i < to.size(); ++i) { a.app->pointer({PointerEvent::Move, to[i].x(), to[i].y(), button, clicks, 0}); a.settle(.05); }
+    a.app->pointer({PointerEvent::Up, to.back().x(), to.back().y(), button, clicks, 0});
+    a.settle();
+  };
+  const double f0 = a.param(0, 0, "freq").num();
+  press({at(.2, .8)});
+  press({at(.2, .8)}, 2);
+  check(dots().size() == 1 && std::fabs(num("px") - .2) < .02 && std::fabs(num("py") - .8) < .02, "a double-click keeps the sound as a dot there");
+  P()->setValue("freq", f0 > 2000 ? 300 : 6000);
+  a.settle();
+  press({at(.8, .25)});
+  press({at(.8, .25)}, 2);
+  check(dots().size() == 2 && mod().get("routes").size() == 1 && std::fabs(a.param(0, 0, "freq").num() - f0) < f0 * .001, "the changed device is the second dot, its own dial is back");
+  const uint64_t d0 = E()->morph()->drawn;
+  a.settle(1);
+  check(E()->morph()->drawn == d0, "untouched it rests");
+  press({at(.8, .25), at(.6, .4), at(.5, .5)});
+  check(std::fabs(num("px") - .5) < .02 && std::fabs(num("py") - .5) < .02 && dots().size() == 2, "dragged from a dot the finger glides away from it");
+  a.png("morph-two.png");
+  press({at(.2, .8), at(.15, .6)});
+  check(std::fabs(dots().at(0).get("x").num() - .15) < .02 && std::fabs(num("px") - .5) < .02, "a dot is dragged, the finger stays");
+  press({at(.15, .6)});
+  check(std::fabs(num("px") - .15) < .02, "a click on a dot takes the finger there");
+  hit(E(), "Five dots at once: from the device's own presets, or variations of the sound as it is now");
+  a.png("morph-menu.png");
+  a.pick("Cousins");
+  check(dots().size() == 5 && mod().get("routes").size() >= 2, "Fill the pad makes five dots");
+  press({at(.5, .5), at(.62, .55), at(.7, .6)});
+  a.app->pointer({PointerEvent::Move, 1500, 200});
+  a.settle(.5);
+  a.png("morph-five.png");
+  press({at(.12, .15)}, 1, 1);
+  check(a.find("Store this sound here") && a.find("Rename"), "right click on a dot has its menu");
+  a.pick("Remove");
+  check(dots().size() == 4, "Remove takes the dot away");
+}
+
 void testWeb(const std::string& out, const std::string& file) {
   fs::remove_all(out + "/state");
   fs::create_directories(out + "/state");
@@ -2444,7 +2511,7 @@ void testWeb(const std::string& out, const std::string& file) {
 
 int main(int argc, char** argv) {
   std::string out = "extras-out", err;
-  bool pictures = false, floating = false, chain = false, sigil = false, weather = false, web = false;
+  bool pictures = false, floating = false, chain = false, sigil = false, weather = false, web = false, morph = false;
   for (int i = 1; i + 1 < argc; ++i) {
     if (std::string(argv[i]) == "--out") out = argv[++i];
     else if (std::string(argv[i]) == "--pictures") pictures = true;  // only the controls on the pictures
@@ -2453,6 +2520,7 @@ int main(int argc, char** argv) {
     else if (std::string(argv[i]) == "--sigil") sigil = true;  // only the Sigil modulator
     else if (std::string(argv[i]) == "--weather") weather = true;  // only the Weather modulator
     else if (std::string(argv[i]) == "--web") web = true;  // only the Web modulator
+    else if (std::string(argv[i]) == "--morph") morph = true;  // only the Morph pad
     else if (std::string(argv[i]) == "--engine") gEngine = std::atof(argv[++i]);
   }
 #ifdef FN_EXTRAS_ENGINE
@@ -2469,10 +2537,11 @@ int main(int argc, char** argv) {
     fm::json::read(kSong, v, err);
     check(seed.openValue(v, "Extras") && seed.save(file, err), "the test song saves " + err);
   }
-  if (sigil || weather || web) {
+  if (sigil || weather || web || morph) {
     if (sigil) testSigil(out, file);
     if (weather) testWeather(out, file);
     if (web) testWeb(out, file);
+    if (morph) testMorph(out, file);
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;
   }

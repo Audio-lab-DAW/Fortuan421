@@ -315,6 +315,93 @@ void testWeb() {
   check(after < -.15 && last < .02 && jump < .05, "let go, it swings through to the other side and rests, without a jump (" + std::to_string(after) + ", " + std::to_string(last) + ", " + std::to_string(jump) + ")");
 }
 
+// Morph pad: how the dots count, a device's settings as dots, and what the engine makes of them
+void testMorph() {
+  namespace mp = al::morph;
+  {
+    bool ok = true;
+    double step = 0, sum = 0;
+    for (int n = 1; n <= mp::MOST; ++n) {
+      mp::Pad P;
+      P.n = n;
+      const double X[] = {.1, .9, .85, .2, .5}, Y[] = {.9, .8, .1, .15, .5};
+      for (int i = 0; i < n; ++i) { P.x[i] = X[i]; P.y[i] = Y[i]; }
+      double w[mp::MOST], was[mp::MOST] = {};
+      for (int i = 0; i < n; ++i) { mp::weights(P, X[i], Y[i], w); ok = ok && std::fabs(w[i] - 1) < 1e-9; }
+      for (int row = 0; row <= 20; ++row)
+        for (int i = 0; i <= 200; ++i) {
+          mp::weights(P, i / 200.0, row / 20.0, w);
+          double all = 0;
+          for (int q = 0; q < n; ++q) { ok = ok && w[q] >= 0 && w[q] <= 1 + 1e-12; all += w[q]; if (i) step = std::max(step, std::fabs(w[q] - was[q])); was[q] = w[q]; }
+          sum = std::max(sum, std::fabs(all - 1));
+        }
+    }
+    mp::Pad twin;  // two dots on one place, a finger outside
+    twin.n = 2; twin.x[0] = twin.x[1] = .4; twin.y[0] = twin.y[1] = .4;
+    double w[mp::MOST];
+    mp::weights(twin, 7, -3, w);
+    check(ok && sum < 1e-9 && step < .06 && std::fabs(w[0] + w[1] - 1) < 1e-9, "the dots together count 1, each alone at its place, without a jump (" + std::to_string(step) + " in a 200th)");
+  }
+  song::Song s;
+  s.openValue(parse(R"({"bpm":120,"tracks":[{"id":"ta","name":"A","kind":"audio","vol":0.5,"pan":0,"fx":[{"id":"f1","type":"filter","on":true,"p":{"freq":200,"q":1,"type":"lowpass"}}],"sends":{},"lanes":[],"clips":[{"id":"c","name":"C","start":0,"len":64,"off":0}],"mods":[
+    {"id":"mp1","type":"morph","dev":"f1","p":{},"routes":[]}]}]})"), "Morph");
+  auto T = [&] { return s.value().get("tracks"); };
+  auto M = [&] { return T().at(0).get("mods").at(0); };
+  auto fp = [&](const char* q) { return T().at(0).get("fx").at(0).get("p").get(q); };
+  auto put = [&](const Value& t) { return t.isObj() && s.editTrack(0, "Morph", [&](Value& v) { v = t; return true; }); };
+  auto dial = [&](const char* q, Value v) { s.editTrack(0, "Dial", [&](Value& t) { const Value f = t.get("fx").at(0); t = fm::objWith(t, fm::key("fx"), fm::makeArr({fm::objWith(f, fm::key("p"), fm::objWith(f.get("p"), fm::key(q), v))})); return true; }); };
+  const std::string FQ = "f:ta:f1:freq";
+  auto hz = [&](double x, double y) { const song::Knob k = song::findKnob(T(), FQ); return k.real(k.base() + song::mpValue(M(), FQ, x, y)); };
+  check(put(song::mpStore(T(), 0, "mp1", -1, .1, .5, .5, .5)) && M().get("routes").size() == 0 && std::fabs(hz(.1, .5) - 200) < .01, "the first dot is the sound as it is, nothing moves yet");
+  dial("freq", Value::num(3200));
+  dial("type", Value::str("highpass"));
+  check(put(song::mpStore(T(), 0, "mp1", -1, .9, .5, .1, .5)), "the second dot");
+  check(std::fabs(fp("freq").num() - 200) < .01 && fp("type").str() == "lowpass" && M().get("p").get("px").num() == .9, "the device's own dials go back to where the dots count from, the finger stands on the new one");
+  check(M().get("routes").size() == 1 && std::fabs(hz(.1, .5) - 200) < .1 && std::fabs(hz(.9, .5) - 3200) < 2 && std::fabs(hz(.5, .5) - 800) < 2, "200 Hz and 3200 Hz, half way 800 Hz: by ratio (" + std::to_string(hz(.5, .5)) + ")");
+  // the engine's numbers are the picture's
+  Heard h(s.autoListJson(), "fx");
+  check(h.at.size() == 2 && h.at[0] >= 0 && h.at[1] >= 0, "the engine takes the dial and the choice");
+  if (h.at.size() == 2 && h.at[1] >= 0) {
+    check(std::fabs(h.G.valueOf(h.at[0], {1, .5, 120, true}) - song::mpValue(M(), FQ, .9, .5)) < 1e-6, "both give the dial the same");
+    check(h.G.valueOf(h.at[1], {1, .5, 120, true}) == 1, "the choice is the closest dot's");
+  }
+  const std::string l = s.autoListJson();
+  check(l.find("\"vals\":[\"lowpass\",\"highpass\"]") != std::string::npos, "with its two words");
+  // the finger drawn as a lane
+  { std::vector<song::Pt> q; for (auto [b, v] : {std::pair<double, double>{0, .1}, {8, .9}}) { song::Pt p; p.b = b; p.v = v; q.push_back(p); } s.setPoints(0, "p:m:ta:mp1:px", "", q, false); }
+  Heard g(s.autoListJson(), "fx");
+  if (g.at.size() == 2 && g.at[1] >= 0) {
+    double off = 0;
+    for (double b = 0; b <= 8; b += .25) off = std::max(off, std::fabs(g.G.valueOf(g.at[0], {b, b / 2, 120, true}) - song::mpValue(M(), FQ, .1 + b / 10, .5)));
+    check(off < 1e-5 && g.G.valueOf(g.at[1], {3.8, 1.9, 120, true}) == 0 && g.G.valueOf(g.at[1], {4.2, 2.1, 120, true}) == 1, "a lane moves the finger, the choice changes half way (" + std::to_string(off) + ")");
+  } else check(false, "a lane of the finger reaches the engine");
+  dial("type", Value::str("bandpass"));
+  check(s.autoListJson().find("\"vals\"") == std::string::npos, "a choice changed by hand holds");
+  dial("type", Value::str("lowpass"));
+  check(put(song::mpWithout(T().at(0), "mp1", 1)) && M().get("routes").size() == 0 && M().get("p").get("dots").size() == 1, "a dot removed: nothing moves again");
+  // every ready-made pad on every effect that can: five dots at most, all in range, the middle is the sound as it was
+  int made = 0;
+  std::string bad;
+  std::set<std::string> kinds;
+  for (const dev::DeviceDef& d : dev::Catalog::get().effects()) {
+    if (!d.automates() || d.plug()) continue;
+    for (auto& f : song::mpFills()) {
+      const Value fx = dev::newFx(d, "f1");
+      const Value t = fm::objWith(fm::objWith(T().at(0), fm::key("fx"), fm::makeArr({fx})), fm::key("mods"), parse(R"([{"id":"mp1","type":"morph","dev":"f1","p":{},"routes":[]}])"));
+      const Value o = song::mpFill(fm::makeArr({t}), 0, "mp1", f.id);
+      if (!o.isObj()) continue;
+      ++made;
+      kinds.insert(f.id);
+      const Value m = o.get("mods").at(0), D = m.get("p").get("dots");
+      if (D.size() < 2 || D.size() > 5) bad += d.type + "/" + f.id + " ";
+      if (f.id.rfind("pre", 0) != 0)
+        for (size_t r = 0; r < m.get("routes").size(); ++r)
+          if (std::fabs(song::mpValue(m, std::string(m.get("routes").at(r).get("pid").str()), .5, .5)) > 1e-5) { bad += d.type + "/" + f.id + " middle "; break; }
+    }
+  }
+  check(song::mpFills().size() == 12 && kinds.size() == 12 && made > 300 && bad.empty(), "twelve ready-made pads: " + std::to_string(made) + " pads on the effects " + bad.substr(0, 300));
+}
+
 int main(int argc, char** argv) {
   bool engine = false;
   std::string out = "knobs-out";
@@ -336,6 +423,7 @@ int main(int argc, char** argv) {
   testSigil();
   testWeather();
   testWeb();
+  testMorph();
   // ---- the list for the engine
   {
     song::Song s;
