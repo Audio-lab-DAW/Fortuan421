@@ -449,6 +449,7 @@ void ArrMapPanel::place() {
 void ArrMapPanel::widths(float song) {
   fSongW = song;
   const bool flex = !fOff[1] || !fOff[2];  // the wave and the spectrum take what the others leave
+  const float small = bounds().width() > 0 ? std::min(1.f, bounds().width() / 560) : 1;  // a very narrow window: everything a little narrower
   const float most = bounds().width() * (fSize[0] > 1 ? 0.75f : 0.46f);  // its basis too: only then the others shrink as they should
   if (flex && most > 0) song = std::min(song, most / std::max(0.05f, fSize[0]));
   for (int i = 0; i < 5; ++i) {
@@ -458,7 +459,7 @@ void ArrMapPanel::widths(float song) {
     YGNodeStyleSetFlexBasis(n, fixed ? std::round(base * fSize[i]) : 0);
     YGNodeStyleSetFlexGrow(n, fixed ? (flex ? 0 : i == 0 ? 1000 : fOff[0] ? 1 : 0) : fSize[i]);
     YGNodeStyleSetFlexShrink(n, 1);
-    YGNodeStyleSetMinWidth(n, i == 0 ? 170 : i == 1 ? 120 : i == 2 ? 90 : i == 3 ? 70 : 100);
+    YGNodeStyleSetMinWidth(n, small * (i == 0 ? 170 : i == 1 ? 120 : i == 2 ? 90 : i == 3 ? 70 : 100));
     // the limit: the other pictures keep room; made wider by hand it may take more
     if (i == 0) YGNodeStyleSetMaxWidthPercent(n, !flex ? 100 : fSize[0] > 1 ? 75 : 46);
   }

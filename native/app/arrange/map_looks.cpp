@@ -132,7 +132,7 @@ void MapStereo::paintAgree(SkCanvas* c, const Ctx& x) {
   if (fLv <= 0) return;
   c->drawRect(SkRect::MakeXYWH(at - 1.5f, y - 4, 3, 9), fillP(mono ? x.th.ink : phaseColor(fCorr)));
   const std::string t = (fCorr >= 0.005f ? "+" : "") + numText(fCorr, 2);
-  textAt(c, x, t, std::round(x0 + (w - textW(x, t, 9, true)) / 2), b.bottom() - 3, 9, fCorr < 0 ? kBad : x.th.lab, true);
+  textAt(c, x, t, std::round(x0 + (w - textW(x, t, 9, true)) / 2), b.bottom() - 3, 9, fCorr < 0 && !mono ? kBad : x.th.lab, true);
 }
 
 void MapStereo::paint(SkCanvas* c, const Ctx& x) {
@@ -300,7 +300,7 @@ void MapLevels::push(const song::Meter& m, double now) {
 void MapLevels::paint(SkCanvas* c, const Ctx& x) {
   ++frames;
   const SkRect b = bounds();
-  if (b.height() < 30 || b.width() < 40) return;
+  if (b.height() < 44 || b.width() < 40) return;
   if (!fBar[0]->hidden())
     for (int i = 0; i < 2; ++i) {
       const SkRect r = style == Wells ? wellRect(i) : SkRect::MakeXYWH(10 + i * 7.f, kTop, 5, b.height() - kTop - kFoot);
@@ -340,7 +340,7 @@ void MapLevels::paintNumber(SkCanvas* c, const Ctx& x) {
     ly += 14;
   };
   line("Song", fShownI > -60 ? numText(fShownI) : "\u2013", fShownI > -60 ? ink(x, loudColor(fShownI - T)) : x.th.lab);
-  line("Peak", fPeak > -60 ? numText(fPeak) : "\u2013", fPeak >= -0.02f ? kBad : x.th.ink);
+  line("Peak", fPeak > -60 ? numText(fPeak) : "\u2013", fPeak >= -0.02f ? ink(x, kBad) : x.th.ink);
 }
 
 void MapLevels::paintLine(SkCanvas* c, const Ctx& x) {

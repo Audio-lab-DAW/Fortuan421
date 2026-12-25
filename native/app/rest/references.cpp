@@ -886,7 +886,7 @@ void installRefs(AppCore& app, Reg& C) {
   }, [ap] { return ap->arrangement() && ap->arrangement()->mapPanel()->refLine; });
   if (ui::ArrangeScreen* A = app.arrangement()) {
     A->mapPanel()->refAsk = [ap](ui::MapSpectrum::Ref& r) { return lineOf(*ap, r); };
-    lineMoved() = [A] { A->mapPanel()->refChanged(); };
+    lineMoved() = [M = A->mapPanel()] { if (ui::View::alive(M)) M->refChanged(); };  // a file may be ready after the window is gone
     A->mapPanel()->refChanged();
     A->refIsOn = [] { return run().act >= 0; };
     if (A->mixer()) A->mixer()->refName = [ap] { std::string n; return refName(*ap, n) ? n : std::string(); };  // the Master's key while it sounds
