@@ -17,6 +17,7 @@
 #include "pianoroll/piano_roll.h"
 #include "arrange/draw_util.h"
 #include "arrange/live_row.h"
+#include "arrange/live_stage.h"
 #include "arrange/measure.h"
 #include "arrange/quick.h"
 #include "arrange/song_grid.h"
@@ -759,6 +760,12 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   if (partsLive) fSong->partsFromOld();
   fLaunch.bind(fSong.get(), fEngine.get());
   fPartPlay.bind(fSong.get(), fEngine.get());
+  fPartTurns.clear();
+  fPartsAuto.hand.clear();
+  fPartsAuto.fill = false;
+  fPartsAuto.span = [this](int t, double& a, double& b) { return liveSpanOf(t, a, b); };
+  fFillPart = fHandsOf = fPartSent = "";
+  if (mapping() >= 0) mapPartHand(-1, -1);
   liveLog.clear();
   fPartPlay.start = [this](double b) { play(b); };
   fPartPlay.stop = [this] { stop(); };
@@ -767,6 +774,7 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   fPartPlay.onState = [this] {
     hRestoreLoop();  // the song's loop rests while Live is on
     livePartsChanged();
+    if (stageWin) stageWin->sync();
     if (onParts) onParts();
   };
   fLiveView = {};  // the view Live keeps was the other song's
@@ -871,6 +879,7 @@ void ArrangeScreen::songChanged(bool reload) {
   updateLiveValues(fBeat);
   syncSectionRow();
   if (fPartPlay.on() || fLiveH > 0) livePartsChanged();
+  if (stageWin) stageWin->sync();
   refreshButtons();
   if (reload) reloadEngine();
   else pushAuto();
@@ -1522,6 +1531,7 @@ bool ArrangeScreen::tick(double now) {
       fOverview->playheadTo(b);
       fSongOv->playheadTo(b);
       if (fPartPlay.on()) { fLiveRow->beatTo(b); fTimeline->heldTo(); }
+      if (stageWin) stageWin->beatTo(b);
     }
     fPiano->playheadTo(b);
     // task SPB: the numbers (clock, the lanes' values in the headers) go with the meters, 30 a second: the frames between
@@ -1640,7 +1650,7 @@ bool ArrangeScreen::tick(double now) {
     if (changed) { ++stats.meterUpdates; if (!fSongOv->isOpen()) fHeaders->metersChanged(old); }
     if (onMeters) onMeters(fBeat, pl, changed && !m.empty() ? &m : nullptr);  // task NGP: clip log, idle listening
   }
-  const bool turning = !fTurns.empty() && stepTurns(now);
+  const bool hands = !fPartTurns.empty() && stepPartTurns(now), turning = (!fTurns.empty() && stepTurns(now)) || hands;
   if (pl != fWasPlaying) phKick();  // the song started or ended by itself: the playhead's look follows
   fWasPlaying = pl;
   const bool quick = quickTick(now);

@@ -15,6 +15,9 @@ namespace fn::ui {
 class ArrangeScreen;
 
 void playArrow(SkCanvas* c, SkPoint mid, float r, SkColor ink);  // the small arrow that starts a part
+std::string partSays(ArrangeScreen* a, const song::Section& s);  // the small line on a part's button: its bars, how often it plays, or when it takes over
+std::string cutTo(const Ctx& x, std::string s, float size, float room);  // as much of it as fits, then …
+SkPaint partDashes(SkColor col, float w);                     // the outline of a part that waits, or stands beside the song
 void drawPartTag(SkCanvas* c, const Ctx& x, const SkRect& at, const song::Section& s);
 
 class LiveRow : public View {

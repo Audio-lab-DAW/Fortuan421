@@ -1244,14 +1244,15 @@ void DevicesDock::modMenu(const std::string& pid, SkPoint at, std::vector<ui::Me
 }
 
 void DevicesDock::knobSpots(std::vector<KnobSpot>& out) const {
-  if (fTrack < 0 || (size_t)fTrack >= fTracks.size() || onMaster()) return;
+  if (fTrack < 0 || (size_t)fTrack >= fTracks.size()) return;
   auto add = [&](const std::string& pid, const View* v, SkRect r) {
     const SkRect a = v->winRect(), b = winRect();
-    out.push_back({pid, r.makeOffset(a.left() - b.left(), a.top() - b.top())});
+    const float to = 1 / winScale(), k = v->winScale() * to;  // the devices are drawn at a size of their own
+    out.push_back({pid, SkRect::MakeXYWH((a.left() - b.left()) * to + r.left() * k, (a.top() - b.top()) * to + r.top() * k, r.width() * k, r.height() * k)});
   };
   const std::string t = "t:" + trackId() + ":";
-  add(t + "vol", fStrip, fStrip->rect(TrackStrip::Fader));
-  add(t + "pan", fStrip, fStrip->rect(TrackStrip::Pan));
+  add(onMaster() ? "ms" : t + "vol", fStrip, fStrip->rect(TrackStrip::Fader));
+  if (!onMaster()) add(t + "pan", fStrip, fStrip->rect(TrackStrip::Pan));
   for (DevicePanel* p : fChain->panels()) {
     p->eachDial([&](const std::string& key, const ui::View* d) { add(pidOf(p->state().id, key), d, d->bounds()); });
     if (PicControls* c = p->picControls(); !c->hidden())
