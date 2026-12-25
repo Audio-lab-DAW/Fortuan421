@@ -115,6 +115,26 @@ inline bool noteFxType(std::string_view t) {   // the list is also in engine/cor
 }
 // a note device that can follow the song's key (its choice "scale" says "project")
 inline bool keyedNoteFx(std::string_view t) { return t == "mutil" || t == "nrand" || t == "nseq"; }
+// The devices that follow the song's notes the general way (engine/core/song_notes.h): p.src says where the allowed notes come
+// from ("song" the song's key, "scale" an own one in p.scale and p.root, "chords" the chord lane, "track" the notes of the track
+// p.srcT, "off" any note) and the scene puts p.kp, p.kr and p.tl beside it (songNotes below). Effects, note devices and
+// instruments alike: a new device needs its type here, nothing else.
+inline bool songNotesFx(std::string_view t) {
+    static const std::string_view T[] = {
+        // G1 notes
+        "colny", "ncan", "nmet", "nhab", "nffl", "nans",
+        // G2 time
+        "colib",
+        // G3 spectrum
+        "tala",
+        // G4 ringing and feedback
+        "ceiba", "obsid", "serp", "carou",
+        // G5 instruments
+        "starl", "canvs",
+    };
+    for (auto k : T) if (t == k) return true;
+    return false;
+}
 // does this slot of a track's fx list reach the engine? (the scene's index counts these)
 // f.sx: a section's mix switches it (app/song/section_mix.h), so it is there also while it is off, with "gate" 0
 inline bool fxInScene(const Value& f, bool byp) {
@@ -550,6 +570,7 @@ private:
             if (f.get("type").str() == "nharm") p = objWith(p, key("hcl"), Value::str(chordLane(p.get("kv").isNum() && p.get("kv").num() == 1)));   // Harmonize: the chord lane
             if (const std::string_view ty = f.get("type").str(); ty == "fila" || ty == "rmat" || ty == "latt") p = bodyKey(p, ty, true);   // Filament, Resonant Matter, Lattice: the song's key
             if (f.get("type").str() == "kstone") p = keystoneKey(p);   // Keystone: the notes its tail keeps, and when they change
+            if (songNotesFx(f.get("type").str())) p = songNotes(p);   // the notes it may use, and when they change
             if (f.get("type").str() == "sing") p = singKey(p, track);   // Sing: the key it stays in, the chords it harmonises with
             if (f.get("type").str() == "ftvs" && p.get("trig").str() == "note") {   // Volume Shaper: the notes that start its curve (p.tb)
                 const auto it = byId_.find(idText(p.get("src"))); const std::string nf = idText(p.get("nf"));
@@ -663,6 +684,18 @@ private:
         else if (src == "track") p = objWith(p, key("tl"), keystoneTrack(idText(p.get("srcT"))));
         return p;
     }
+    // the same for every device in songNotesFx
+    Value songNotes(Value p) const {
+        const std::string src(p.get("src").str());
+        const Value K = S_.get("prKey");
+        int kp = songKeyBits(), kr = kp == 4095 ? -1 : (((int)numOr0(K.get("root"))) % 12 + 12) % 12;
+        if (src == "off") { kp = 4095; kr = -1; }
+        if (src == "scale") { const int m = scaleBits(p.get("scale").str()); kr = (((int)numOr0(p.get("root"))) % 12 + 12) % 12; kp = rot12(m ? m : 0x5AD, kr); }
+        p = objWith(objWith(p, key("kp"), Value::num(kp)), key("kr"), Value::num(kr));
+        if (src == "chords") return objWith(p, key("tl"), keystoneChords());
+        if (src == "track") return objWith(p, key("tl"), keystoneTrack(idText(p.get("srcT"))));
+        return p;
+    }
     // the chord lane (S.chords [{b,l,r,q}]) as the engine's note devices read it: "beat,length,mask;..." in song beats, bit i
     // of mask = pitch class i sounds in the chord (midi::Harmonize::readLane)
     // every: with every kind of chord the lane can hold. A Harmonize from before 1.852 (no "kv": 1) knew nine and played the
@@ -703,6 +736,7 @@ private:
         if (preset == "wtab" || preset == "venom") return wtuInst(I, preset);
         if (preset == "vxsyn") return singInst(I);
         if (preset == "fila" || preset == "rmat" || preset == "latt") return bodyKey(I, preset, false);
+        if (songNotesFx(preset)) return songNotes(I);
         return I;
     }
     // Filament, Resonant Matter and Lattice, as effects and as instruments in Mode Effect: "Pitch from: Song key" rings at the key's

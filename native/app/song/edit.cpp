@@ -1523,18 +1523,30 @@ std::string Song::autoListJson(const AutoArgs& a) const {
   std::sort(ids.begin(), ids.end());  // the same song, the same text
   const std::vector<std::string> mod = modulatedPids(T);
   for (const std::string& id : mod) if (!std::count(ids.begin(), ids.end(), id)) ids.push_back(id);
+  // a modulator's own dials go with it (modsJson): the lane of one, or where the hand holds it
+  const LaneText dialLane = [&](const std::string& id) -> std::string {
+    std::string x;
+    if (a.held == id) { x = "\"b\":"; fm::json::writeNumber(x, a.heldV); return x; }
+    auto it = pauto.find(id);
+    if (it == pauto.end() || it->second.empty() || fm::scene::truthy(PO.get(id))) return "";
+    const int ti = trackIndex(pidTrack(id));
+    if (ti < 0 || !tracks[(size_t)ti].read) return "";
+    x = "\"pts\":[";
+    for (const Pt& p : bake(it->second)) for (double v : {p.b, p.v, p.c}) { if (x.back() != '[') x += ','; fm::json::writeNumber(x, v); }  // (random dots: their middle)
+    return x + "]";
+  };
   std::vector<std::string> listed;
   std::string o = "[";
   for (const std::string& id : ids) {
     const Knob k = findKnob(T, id);
-    if (!k || k.ti >= (int)tracks.size() || (k.kind == Knob::Fx && k.fx < 0)) continue;  // its device is gone or switched off
+    if (!k || k.kind == Knob::Mod || k.ti >= (int)tracks.size() || (k.kind == Knob::Fx && k.fx < 0)) continue;  // its device is gone or switched off
     if (k.kind == Knob::Stage && (k.fx < 0 || !room)) continue;  // the Stage's room is off, or this track is not in it
     const Track& t = tracks[k.ti];
     std::vector<char> heard;  // per mix
     if (k.kind == Knob::Vol && mixes) { heard = heardIn(k.ti, a.only); if (!a.sections) heard.assign(1, heard[0]); }
     const bool never = heard.empty() ? !audible(k.ti, solo) : std::count(heard.begin(), heard.end(), 1) == 0;
     if (k.kind == Knob::Vol && (never || (!kept(k.ti) && !t.bus))) { if (a.silent) a.silent->push_back(id); continue; }  // a lane must not open a muted track
-    std::string mods = std::count(mod.begin(), mod.end(), id) ? modsJson(T, k.ti, id, tempo.secOf(endBeat)) : "";
+    std::string mods = std::count(mod.begin(), mod.end(), id) ? modsJson(T, k.ti, id, tempo.secOf(endBeat), endBeat, dialLane) : "";
     const bool held = a.held == id;
     auto pa = pauto.find(id);
     std::vector<Pt> pts;
@@ -1567,7 +1579,7 @@ std::string Song::autoListJson(const AutoArgs& a) const {
       o += "]";
     }
     if (pts.empty()) { o += ",\"b\":"; num(held ? a.heldV : k.base()); }
-    if (!mods.empty()) o += ",\"mods\":[" + mods + "]";
+    if (!mods.empty()) o += ",\"mods\":[" + mods + "]" + (a.live ? ",\"w\":" + fm::json::toText(Value::str(id)) : "");
     if (k.kind != Knob::Send) {  // a send is 0..1 as it is
       const double g = k.kind == Knob::Vol ? vcaGain(t) / (a.live ? 1 : fairGain(t.id)) : 1;
       o += ",\"map\":[";
@@ -1688,7 +1700,7 @@ Value audioTrack(const std::string& name) {
   n.set(K("clips"), fm::emptyArr());
   return n.build();
 }
-Value audioClip(const std::string& id, const std::string& name, double beat, double lenB, const std::string& buf, double secs) {
+Value audioClip(const std::string& id, const std::string& name, double beat, double lenB, const std::string& buf, double secs, bool recorded = false) {
   fm::ObjBuilder c;
   c.set(K("id"), Str(id));
   c.set(K("name"), Str(name.empty() ? "Audio" : name));
@@ -1697,9 +1709,26 @@ Value audioClip(const std::string& id, const std::string& name, double beat, dou
   c.set(K("off"), N(0));
   c.set(K("buf"), Str(buf));
   c.set(K("dur"), N(secs));
+  if (Song::edgeFades) c.set(K("ef"), N(recorded ? 2 : 1));
   return c.build();
 }
 }  // namespace
+
+bool Song::setEdgeFades(const std::vector<std::string>& clips, bool on) {
+  fm::Tx t = tx(on ? "Short fades at the edges" : "No short fades at the edges", false);
+  bool some = false;
+  for (const std::string& id : clips) {
+    int ti, ci;
+    if (!findClip(id, ti, ci)) continue;
+    const Clip& c = tracks[(size_t)ti].clips[(size_t)ci];
+    if (c.midi || (c.ef > 0) == on) continue;
+    const Value v = t.root().get("tracks").at(ti).get("clips").at(ci);
+    t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips")), Seg::idx((uint32_t)ci)},
+          on ? with(v, "ef", N(fRecorded.count(c.buf) ? 2 : 1)) : fm::objWithout(v, K("ef")));
+    some = true;
+  }
+  return some && done(t, false);
+}
 
 std::string Song::addAudioClip(int track, const std::string& buf, double beat, const std::string& name, int* trackOut) {
   auto a = audio.find(buf);
@@ -1717,7 +1746,7 @@ std::string Song::addAudioClip(int track, const std::string& buf, double beat, c
   }
   std::vector<Value> cl = items(T[ti].get("clips"));
   std::string id = rid();
-  cl.push_back(audioClip(id, name, beat, lenB, buf, secs));
+  cl.push_back(audioClip(id, name, beat, lenB, buf, secs, fRecorded.count(buf) > 0));
   t.set(clipsP(ti), fm::makeArr(std::move(cl)));
   if (!done(t, false)) return "";
   if (trackOut) *trackOut = ti;
@@ -1744,7 +1773,7 @@ std::string Song::addAudioTrack(int after, const std::string& trackName, const s
     }
   }
   const std::string id = rid();
-  Value n = fm::objWith(audioTrack(trackName), K("clips"), fm::makeArr({audioClip(id, clipName, beat, lenB, buf, secs)}));
+  Value n = fm::objWith(audioTrack(trackName), K("clips"), fm::makeArr({audioClip(id, clipName, beat, lenB, buf, secs, fRecorded.count(buf) > 0)}));
   if (!group.empty()) n = fm::objWith(n, K("grp"), Str(group));
   T.insert(T.begin() + (long)at, n);
   t.set(tracksP(), fm::makeArr(std::move(T)));

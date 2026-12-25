@@ -119,6 +119,7 @@ class SampleRow : public View {
   }
   const Sample& sample() const { return fS; }
   bool selected = false;
+  SkRect signBox() const { return SkRect::MakeXYWH(34, bounds().centerY() - 7, signWidth(Sign::Cassette, 14), 14); }
   void paint(SkCanvas* c, const Ctx& x) override {
     SkRect b = bounds();
     SkPaint p;
@@ -145,14 +146,20 @@ class SampleRow : public View {
     r -= bpmW + 4;
     drawText(c, x, fmtBpm(fS.a.bpm), r, cy, bpmW, x.th.fs1, fFit.tempo == 1 ? x.th.ok : fFit.tempo == 0 ? x.th.warn : x.th.lab);
     if (kindW > 0) { r -= kindW + 4; drawText(c, x, fS.a.kind, r, cy, kindW, x.th.fs1, x.th.mut); }
-    float nameW = r - 30;
+    float nameW = r - 30, nx = 34;
+    if (fB->heard().on(fS.path)) {
+      const SkRect s = signBox();
+      drawSign(c, Sign::Cassette, {s.left(), s.top()}, s.height(), x.th.ink, fB->heard().turned());
+      nx += s.width() + 5;
+      nameW -= s.width() + 5;
+    }
     if (fScore >= 0) {
       char s[16];
       std::snprintf(s, sizeof s, "%d%%", (int)std::lround(fScore * 100));
       drawText(c, x, s, r - 40, cy, 38, x.th.fs1, x.th.accent);
       nameW -= 42;
     }
-    drawText(c, x, fS.name, 34, cy, nameW - 8, x.th.fs2, selected || x.th.flat ? x.th.ink : x.th.lab);
+    drawText(c, x, fS.name, nx, cy, nameW - 8, x.th.fs2, selected || x.th.flat ? x.th.ink : x.th.lab);
     if (fFit.ok) { p.setColor(x.th.ok); c->drawCircle(27, cy, 2.5f, p); }
   }
   bool pointer(const PointerEvent& e, SkPoint at) override {
@@ -406,6 +413,17 @@ void SampleBrowser::showDetail() {
   relayout();
 }
 
+void SampleBrowser::heardRow(bool all) {
+  for (SampleRow* r : fRows)
+    if (r->sample().path == fHeard.key()) { if (all) r->invalidate(); else r->invalidate(r->signBox()); }
+}
+
+bool SampleBrowser::tick(double now) {
+  const auto did = fHeard.tick(now);
+  if (did != HeardSound::Wait) heardRow(did == HeardSound::End);
+  return did != HeardSound::End;
+}
+
 void SampleBrowser::previewSelected() {
   Sample s;
   if (fSel.empty() || !fLib.get(fSel, &s)) return;
@@ -417,7 +435,11 @@ void SampleBrowser::previewSelected() {
     if (rate < 0.5 || rate > 2) rate = 1;
   }
   std::string why;
-  if (fHost.preview(s, rate, &why)) {
+  bool ok = false;
+  heardRow(true);
+  if (fHeard.begin(s.path, [&] { ok = fHost.preview(s, rate, &why); })) animate();
+  heardRow(true);
+  if (ok) {
     char m[96];
     std::snprintf(m, sizeof m, "Preview %s%s", s.name.c_str(), rate != 1 ? (" at " + std::to_string((int)std::lround(rate * 100)) + " %").c_str() : "");
     lastMessage = m;

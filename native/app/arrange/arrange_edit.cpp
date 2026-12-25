@@ -273,6 +273,7 @@ void ArrangeScreen::pushAuto(bool fresh) {
 
 // a knob in the hand, heard now
 void ArrangeScreen::sendKnob(const song::Knob& k, double n) {
+  if (k.kind == song::Knob::Mod) { laneHeld(); return; }  // a modulator's dial is part of what it moves: the list goes again, at most 20 times a second
   if (std::find(fAutoPids.begin(), fAutoPids.end(), k.pid) != fAutoPids.end()) {
     char b[32];
     std::snprintf(b, sizeof b, ",\"b\":%.6g}", n);
@@ -371,7 +372,7 @@ std::vector<MenuItem> ArrangeScreen::laneItems(int ti) {
     };
     if (k.kind == song::Knob::Vol || k.kind == song::Knob::Pan) { out.push_back(m); continue; }
     if (k.kind == song::Knob::Send) { m.label = k.label.substr(std::string("Send to ").size()); sends.kids.push_back(m); continue; }
-    const std::string id = k.pid.substr(0, k.pid.rfind(':'));
+    const std::string id = k.kind == song::Knob::Mod ? k.pid.substr(0, k.pid.size() - k.key.size()) : k.pid.substr(0, k.pid.rfind(':'));
     if (id != dev) {
       if (devFx == -2 && !sends.kids.empty()) out.push_back(sends);
       dev = id;
@@ -2064,11 +2065,14 @@ HdrState ArrangeScreen::hdrState(int ti, int part) const {
   s.mute = t.mute;
   s.group = flatLook() ? t.group : bus;  // a group has its count and fold arrow where a track has its number
   s.frozen = t.frozen;
+  s.rec = fHeaders->recInPicture(ti) ? -1 : recLevel(t.id);
   s.lanes = (int)t.lanes.size();
   auto raw = [&] { return fSong->value().get("tracks").at((size_t)ti); };
   switch (part) {
     case HpStrip: s.number = std::to_string(ti + 1); if (const HdrLayout* L = hdrGrid(ti)) s.right = L->side == 'R'; break;
-    case HpIcon: s.icon = [t = &t, col = flatLook() ? pageTheme().lab : bus ? s.color : SkColor(0xff9a9ea7)](SkCanvas* c, SkRect r) { drawTrackIcon(c, *t, r, col); }; break;
+    case HpIcon: s.icon = [t = &t, col = flatLook() ? pageTheme().lab : bus ? s.color : SkColor(0xff9a9ea7)](SkCanvas* c, SkRect r) { drawTrackIcon(c, *t, r, col); };
+      if (const float rec = recLevel(t.id); rec >= 0) s.icon = [rec, col = pageTheme().rec](SkCanvas* c, SkRect r) { drawRecPicture(c, r, col, rec); };
+      break;
     case HpMute: s.on = t.mute; break;
     case HpSolo: s.on = t.solo; break;
     case HpVol: s.vol = volNow(t); break;
@@ -2379,7 +2383,8 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     if (th.flat) {
       c->drawRRect(SkRRect::MakeRectXY(ib, th.radius + 1, th.radius + 1), fillP(th.strip));
       lit.edge(ib, th.radius + 1);
-      drawTrackIcon(c, t, ib, th.lab);
+      if (const float rec = fS->recLevel(t.id); rec >= 0) drawRecPicture(c, ib, th.rec, rec);
+      else drawTrackIcon(c, t, ib, th.lab);
     } else {
       SkPoint pts[2] = {{0, ib.top()}, {0, ib.bottom()}};
       SkColor cols[2] = {pageC(0xff2b2e33), pageC(0xff1d1f23)};
@@ -2391,7 +2396,8 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       rim.setAntiAlias(true);
       c->drawRRect(SkRRect::MakeRectXY(ib.makeInset(0.5f, 0.5f), 5, 5), rim);
       lit.edge(ib, 5);
-      drawTrackIcon(c, t, ib, grp ? tc : pageC(0xff9a9ea7));
+      if (const float rec = fS->recLevel(t.id); rec >= 0) drawRecPicture(c, ib, th.rec, rec);
+      else drawTrackIcon(c, t, ib, grp ? tc : pageC(0xff9a9ea7));
     }
     // the name
     SkRect mb = buttonRect((int)i, 0);
@@ -2404,6 +2410,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       for (int q = 0; q < 3; ++q) { const float a = 1.5707963f + q * 1.0471976f, dx = std::cos(a) * 5, dy = std::sin(a) * 5; c->drawLine(cx - dx, cy - dy, cx + dx, cy + dy, fp); }
       nx += 15;
     }
+    if (const float rec = fS->recLevel(t.id); rec >= 0 && !recInPicture((int)i)) nx += recSign(c, x, nx, nameRect((int)i), rec);
     c->clipRect(SkRect::MakeLTRB(nx - 2, y, mb.left() - 3, y + h));
     std::string nm = fS->shownName(t.id, t.name);
     if (textW(x, nm, 13) > mb.left() - 5 - nx) {  // cut with an ellipsis like the web (Kick & B...)
@@ -2807,18 +2814,17 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
     }
     const int hb = buttonAt(ti, p);
     const std::vector<int> several = fS->severalTracks(ti);
-    if (hb >= 0 && hb <= 2) {  // Mute, Solo and record: on one of several selected tracks all of them (Cmd or Shift: only this one)
+    if (hb >= 0 && hb <= 2) {  // Mute, Solo and record: on one of several selected tracks all of them (Shift, and Cmd on Mute: only this one)
       using Flag = ArrangeScreen::Flag;
-      const std::vector<int> ts = several.empty() || (e.mods & (kPrimary | kShift)) ? std::vector<int>{ti} : several;
+      const std::vector<int> ts = several.empty() || (e.mods & (hb == 0 ? kPrimary | kShift : kShift)) ? std::vector<int>{ti} : several;
       const Flag what = hb == 0 ? Flag::Mute : hb == 1 ? Flag::Solo : Flag::Arm;
       if (what == Flag::Arm && (S->tracks[ti].group || S->tracks[ti].bus)) return true;
-      const bool on = !fS->flagOf(what, ti);
       if (what == Flag::Arm && ts.size() == 1) fS->selectTrack(ti);
       fSwipeTrack = ti;  // held and moved on, the other tracks follow (many_tracks.cpp)
       fSwipeBtn = hb;
       fP0 = fSwipeP = p;
       if (what == Flag::Solo && (e.mods & kAlt)) { if (fS->soloOnly(ts, true)) fS->swipeStart(what, ts, true); }
-      else fS->swipeStart(what, ts, on);
+      else fS->pressFlag(what, ts, e.mods & kPrimary, true);
       return true;
     }
     if (fS->hdrGrid(ti))  // the parts only a grid layout has

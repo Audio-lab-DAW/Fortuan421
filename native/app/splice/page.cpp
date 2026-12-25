@@ -8,6 +8,7 @@
 #include <sstream>
 
 #include "core/ui/face_button.h"
+#include "core/ui/live_sign.h"
 #include "core/ui/menu_icons.h"
 #include "devices/browser_list.h"
 #include "include/core/SkCanvas.h"
@@ -95,6 +96,20 @@ class SoundList : public View {
   int selected() const { return fSel; }
   SkRect rowBox(int r) const { return SkRect::MakeXYWH(0, r * kRow, bounds().width(), kRow); }
 
+  // the sound that is heard shows a turning cassette in place of its picture
+  void hearIt(const std::string& path, const std::function<void()>& play) {
+    if (fHeard.begin(path, play)) animate();
+    invalidate();
+  }
+  HeardSound& heard() { return fHeard; }
+  bool tick(double now) override {
+    const auto did = fHeard.tick(now);
+    if (did == ui::HeardSound::Draw) invalidate(fSignBox);
+    if (did == ui::HeardSound::End) invalidate();
+    return did != ui::HeardSound::End;
+  }
+  void stilled() override { fHeard.stop(); }
+
   void select(int r, bool click) {
     if (r < 0 || r >= (int)fS.size()) return;
     fSel = r;
@@ -122,7 +137,10 @@ class SoundList : public View {
       const Sound& s = fS[(size_t)r];
       const bool sel = r == fSel, hot = r == fHot, have = fHere[(size_t)r];
       dev::drawBrowseRow(c, x.th, SkRect::MakeLTRB(2, b.top(), W - 4, b.bottom()), sel, hot);
-      drawGlyph(c, glyphNamed(s.type == "loop" ? "loop" : "wave"), {16, cy}, have ? mix(kSoundCol, x.th.ink, 0.8f) : withAlpha(x.th.ink, 0.45f), 15);
+      if (have && fHeard.any() && fHeard.on(fC.pathOf(s))) {
+        fSignBox = SkRect::MakeXYWH(7, cy - 7, ui::signWidth(ui::Sign::Cassette, 14), 14);
+        ui::drawSign(c, ui::Sign::Cassette, {fSignBox.left(), fSignBox.top()}, 14, x.th.ink, fHeard.turned());
+      } else drawGlyph(c, glyphNamed(s.type == "loop" ? "loop" : "wave"), {16, cy}, have ? mix(kSoundCol, x.th.ink, 0.8f) : withAlpha(x.th.ink, 0.45f), 15);
       const float right = wide ? (s.fits.empty() ? xBpm : xFit) : xBadge, tx = 31;
       const float w = words(c, x, plain(s.name), tx, cy, right - tx - 10, x.th.fs2, x.th.ink, sel ? 600 : 400);
       if (wide) {
@@ -188,6 +206,8 @@ class SoundList : public View {
   std::string fTail;
   bool fMore = false, fHotWeb = false, fHeldOn = false;
   int fSel = -1, fHot = -1;
+  HeardSound fHeard;
+  SkRect fSignBox = SkRect::MakeEmpty();  // where its cassette stands
   dev::Grab fGrab;
   Sound fHeld;
 };
@@ -250,8 +270,9 @@ SplicePage::SplicePage(Client& c, PageHost host) : fC(c), fHost(std::move(host))
   fScroll->grow(1);
   YGNodeStyleSetFlexBasis(fScroll->node(), 0);
   fList = fScroll->content()->add<SoundList>(fC);
+  fList->heard().sounding = fHost.sounding;
   fList->onSelect = [this](int r, bool click) {
-    if (fList->here(r)) { if (click && fHost.listen && fHost.listen() && fHost.hear) fHost.hear(fC.pathOf(fList->sounds()[(size_t)r])); }
+    if (fList->here(r)) { if (click && fHost.listen && fHost.listen()) hear(fC.pathOf(fList->sounds()[(size_t)r])); }
     else if (fHost.hush) fHost.hush();
     picked();
   };
@@ -468,6 +489,10 @@ void SplicePage::web(const Sound& s) {
 }
 
 // a double-click or Enter. It never buys
+void SplicePage::hear(const std::string& path) {
+  if (fHost.hear) fList->hearIt(path, [&] { fHost.hear(path); });
+}
+
 void SplicePage::use(int row) {
   if (row < 0 || row >= (int)fList->sounds().size()) return;
   const Sound& s = fList->sounds()[(size_t)row];
@@ -504,7 +529,7 @@ void SplicePage::menu(int row, SkPoint at) {
   const std::string path = fC.pathOf(s);
   std::vector<ui::MenuItem> m;
   if (!path.empty()) {
-    m.push_back({"Listen", [this, path] { if (fHost.hear) fHost.hear(path); }});
+    m.push_back({"Listen", [this, path] { hear(path); }});
     m.push_back({"Add it to the selected track", [this, path] { if (fHost.addAudio) fHost.addAudio(path); }});
   } else {
     m.push_back({"Get it (1 credit)", [this, s, at] { buy(s, at, {}); }});

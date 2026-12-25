@@ -216,6 +216,15 @@ int main(int argc, char** argv) {
   r.frames(5);
   check(C->count() == 8, "eight notes played: eight on the button");
   bar("bar-captured");
+  {  // the reel turns while notes come in, and a second after (Ilja, 25 Dec 2026)
+    const double t = C->turned();
+    r.frames(20);
+    check(C->turned() > t, "notes come in: the reel turns");
+    r.frames(120);
+    const double rest = C->turned();
+    r.frames(30);
+    check(C->turned() == rest, "nothing more comes: it stands");
+  }
   A->runCmd("transport.capture");
   r.frames(5);
   check(C->count() == 0, "captured: the button is empty again");
@@ -699,6 +708,32 @@ int main(int argc, char** argv) {
     r.frames(30);
     check(K->arm() == still, "stopped: it rests");
     r.press(mid(K));
+  }
+  {  // the cartouche in the open song's tab (Ilja, 25 Dec 2026)
+    A->setTabs({{"Night drive", false}, {"The big drop", true}, {"Sketch 12", false}}, 1);
+    r.frames(6);
+    const SkRect s = A->tabSignBox();
+    const double t = A->tabSignTurned();
+    check(!s.isEmpty(), "the open song's tab has a cartouche");
+    const SkRect part = SkRect::MakeXYWH(0, s.top() - 14, 640, 40);
+    r.png(out + "/tab-still.png", part);
+    r.frames(30);
+    check(A->tabSignTurned() == t, "stopped: it stands");
+    A->play(0);
+    r.frames(60);
+    check(A->tabSignTurned() > t + 0.4 && A->tabSignBox() == s, "the song plays: it turns, and no tab moves");
+    r.png(out + "/tab-playing.png", part);
+    ui::Tween::instant = true;
+    r.frames(4);
+    const double u = A->tabSignTurned();
+    r.frames(30);
+    check(A->tabSignTurned() == u, "Fewer animations: it stands while the song plays");
+    ui::Tween::instant = false;
+    A->stop();
+    r.frames(30);
+    const double e = A->tabSignTurned();
+    r.frames(30);
+    check(A->tabSignTurned() == e, "stopped again: it stands");
   }
   {  // the loop button while the song plays (Ilja, 25 Dec 2026): its face fills with the pass, its arrow runs round
     ui::LoopButton* K = A->loopSign();

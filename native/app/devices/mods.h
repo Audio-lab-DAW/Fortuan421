@@ -1,5 +1,5 @@
 // Fortuan Native (task NUI stage 9): the Modulators tab, opened by a device's Map button.
-// A track's modulators are the page's t.mods = [{id, type: lfo|rnd|steps|env|side|vmap, p:{...}, routes:[{pid, d}]}];
+// A track's modulators are the page's t.mods = [{id, type: lfo|rnd|steps|env|side|vmap|sigil, p:{...}, routes:[{pid, d}]}];
 // a route's pid names a knob: 'f:<track>:<fx id>:<key>' (an effect) or 'i:<track>:<key>' (the instrument).
 // One tab per modulator, its picture and dials, its routes with a depth dial each, "Map to a knob" for the device that
 // opened the tab. Changes go out as the whole new t.mods (write).
@@ -12,6 +12,7 @@
 #include "core/ui/widgets.h"
 #include "devices/catalog.h"
 #include "value.h"
+#include "devices/sigil.h"
 #include "devices/vector_map.h"
 
 namespace fn::dev {
@@ -53,8 +54,18 @@ class ModulatorsView : public ui::View {
   static SkColor colorOf(const fm::Value& mod);
   // the device a modulator shows in: its own, else the one of the first knob it moves, else the track's first
   static std::string deviceOf(const fm::Value& track, const fm::Value& mod);
-  void setSec(double sec);          // the song plays and is here: a Vector Map's picture moves with it
+  void setTime(double beat, double sec);  // the song plays and is here: the picture of a Vector Map or a Sigil moves with it
   VectorField* field() const { return fField; }  // of a Vector Map that shows, else null
+  SigilField* sigil() const { return fSigil; }   // of a Sigil that shows, else null
+  static bool wide(const fm::Value& mod);        // its controls need more room
+  // its own dials are knobs too (song/mod_dials.h): what they draw, the hand on one (2 = its lane takes it), right click
+  std::function<ui::DialLook(const std::string& pid)> lookOf;
+  std::function<int(const std::string& pid, double n, int phase)> touch;
+  std::function<void(const std::string& pid, SkPoint at)> knobMenu;
+  void updateLooks(bool moving);
+  bool dialsMove() const { return fMove; }       // after updateLooks: one that shows is moved by something
+  void eachDial(const std::function<void(const std::string& pid, const ui::View*)>& f) const;
+  ui::Dial* dial(const std::string& key) const;
   std::function<void(View* button)> onMap;  // inDevice: click a knob to link it
   bool mapping = false;
   void addRoute(const std::string& key);   // a knob of the focused device
@@ -86,6 +97,16 @@ class ModulatorsView : public ui::View {
   std::vector<DepthBar*> fDepths;          // a Vector Map's outputs
   void buildVector();
   void vectorNow();
+  void buildSigil();
+  void sigilNow();
+  void wire(ui::Dial* d, const std::string& key, std::function<void(float)> change);  // the dial of that key: also a knob
+  void wire(DepthBar* b, const std::string& key, std::function<void(float)> change);
+  std::string dialPid(const std::string& key) const;
+  SigilField* fSigil = nullptr;
+  char fDraw = 0;                          // the shape of a Sigil that is drawn on
+  std::vector<std::pair<std::string, ui::Dial*>> fKnobs;
+  std::vector<std::pair<std::string, DepthBar*>> fBars;
+  bool fMove = false;
   bool fIn = false;
   View *fTabs = nullptr, *fBody = nullptr, *fRoutes = nullptr;
 };

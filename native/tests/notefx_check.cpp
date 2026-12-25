@@ -4,6 +4,7 @@
 // the same notes, every note that starts also ends, and a live setting acts without a reload.
 //   build/alnotefxcheck
 #include "../engine/mix/scene_load.h"
+#include "../engine/core/song_notes.h"
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -239,6 +240,14 @@ int main() {
         std::vector<float> l(48000), r(48000); if (!g.prepare(err)) return -1.0; g.render(48000, l.data(), r.data()); double e = 0; for (size_t j = 24000; j < 48000; j++) e = std::max(e, (double)std::fabs(l[j])); return e; };
       const double own = level(""), post = level(",\"sc\":{\"src\":\"k\"}"), pre = level(",\"sc\":{\"src\":\"k\",\"tap\":\"fx\"}"); printf("     levels: own %.5f, after the fader %.5f, before it %.5f\n", own, post, pre);
       ok(own > 0 && std::fabs(post - own) < own * .2 && pre < own * .3, "sidechain before the fader: a muted kick still ducks"); }
+    // ---- the song's notes for any device (core/song_notes.h)
+    { JValue j; std::string e; parseJson("{\"src\":\"chords\",\"kp\":2741,\"kr\":0,\"tl\":[0,529,4,0,8,2180]}", j, e); Params p; p.v = j;
+        auto n = std::make_unique<SongNotes>(); n->read(p);
+        ok(n->root == 0 && n->at(0) == 529 && n->at(3.9) == 529 && n->at(5) == 2741 && n->at(8) == 2180 && n->at(-1) == 2741, "song notes: a chord while it lasts, the key in a gap");
+        ok(n->next(0) == 4 && n->next(4) == 8 && n->next(8) == 1e18, "song notes: when they change");
+        ok(SongNotes::snap(61, 2741) == 60 && SongNotes::snap(61, 2741, 1) == 62 && SongNotes::snap(-2, 2741, 1) == -1 && SongNotes::snap(61, 0) == 61, "song notes: the nearest allowed note, up, down");
+        ok(SongNotes::walk(60, 7, 2741) == 72 && SongNotes::walk(60, -1, 2741) == 59 && SongNotes::walk(61, 2, 2741) == 64, "song notes: steps along the scale");
+        j = JValue(); parseJson("{\"src\":\"song\",\"kp\":2741,\"tl\":[0,529]}", j, e); p.v = j; n->read(p); ok(n->n == 0 && n->at(1) == 2741, "song notes: a list of an earlier source is not used"); }
     printf("%d ok, %d failed\n%s\n", oks, fails, fails ? "FAIL" : "PASS");
     return fails ? 1 : 0;
 }
