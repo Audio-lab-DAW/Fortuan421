@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "arrange/auto_editor.h"
 #include "pianoroll/pic_look.h"
 #include "pianoroll/piano_roll.h"
 #include "yoga/Yoga.h"
