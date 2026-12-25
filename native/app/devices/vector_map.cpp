@@ -280,13 +280,21 @@ void DepthBar::setNow(double v, bool two) {
   invalidate(SkRect::MakeXYWH(0, bounds().height() - 4, bounds().width(), 4));
 }
 
+void DepthBar::setMoved(bool on, float lo, float hi) {
+  if (on == fMoved && lo == fLo && hi == fHi) return;
+  fMoved = on;
+  fLo = lo;
+  fHi = hi;
+  invalidate();
+}
+
 void DepthBar::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
   SkPaint p;
   p.setAntiAlias(true);
   p.setColor(withAlpha(x.th.ink, hovered() || fDragging ? .1f : .06f));
   c->drawRRect(cornered(b, 4), p);
-  const float d = depth(), h = b.height() - 4;
+  const float d = fOneWay ? fV : depth(), h = b.height() - 4;
   p.setColor(withAlpha(d < 0 ? 0xffff8a8a : fColor, .28f));
   c->drawRRect(cornered(SkRect::MakeWH(std::abs(d) * b.width(), h), 4), p);
   auto v = x.text.paragraph(std::to_string((int)std::lround(d * 100)) + " %", x.th.fs1, x.th.ink, 60);
@@ -298,16 +306,25 @@ void DepthBar::paint(SkCanvas* c, const Ctx& x) {
   n->paint(c, 5, (h - n->getHeight()) / 2);
   c->restore();
   p.setColor(fColor);
+  if (fMoved) {  // its own ring: how far something moves it, along the top
+    const float w0 = std::clamp(fV + fLo, 0.f, 1.f) * b.width(), w1 = std::clamp(fV + fHi, 0.f, 1.f) * b.width();
+    p.setColor(x.th.accent);
+    c->drawRect(SkRect::MakeLTRB(w0, 0, std::max(w1, w0 + 2), 2), p);
+    p.setColor(fColor);
+  }
+  if (fPlain) return;
   const float y = b.height() - 3, mid = fTwo ? b.width() / 2 : 0, to = mid + fNow * (fTwo ? b.width() / 2 : b.width());
   c->drawRect(SkRect::MakeLTRB(std::min(mid, to), y, std::max(mid, to), y + 2), p);
 }
 
 bool DepthBar::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.kind == PointerEvent::Down && e.button == 1 && onMenu) { onMenu({e.x, e.y}); return true; }
   if (e.kind == PointerEvent::Down && e.button == 0) {
-    if (e.clicks >= 2) { fDragging = false; setValue(1 - fV, true); return true; }
+    if (e.clicks >= 2) { fDragging = false; if (onPress) onPress(); setValue(fPlain ? defaultValue : 1 - fV, true); if (onRelease) onRelease(); return true; }
     fDragging = true;
     fDragStart = p.x();
     fV0 = fV;
+    if (onPress) onPress();
     invalidate();
     return true;
   }
@@ -315,7 +332,7 @@ bool DepthBar::pointer(const PointerEvent& e, SkPoint p) {
     setValue(fV0 + (p.x() - fDragStart) / std::max(1.f, bounds().width()) * ((e.mods & kShift) ? fine : 1.f), true);
     return true;
   }
-  if (e.kind == PointerEvent::Up && fDragging) { fDragging = false; invalidate(); return true; }
+  if (e.kind == PointerEvent::Up && fDragging) { fDragging = false; if (onRelease) onRelease(); invalidate(); return true; }
   return false;
 }
 

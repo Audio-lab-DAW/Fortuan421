@@ -214,6 +214,7 @@ class Host {
   // Moves a file or an app to the Trash, where the user can still take it back; false = it stayed. Any thread.
   virtual bool moveToTrash(const std::string& path) { return false; }
   virtual bool appRunning(const std::string& path) { return false; }  // is the app at this path open? UI thread
+  virtual bool programRuns(const std::string& name) { return false; }  // is a program of this name open ("Elgato Stream Deck")? UI thread
   virtual std::string updatesBy() { return {}; }  // who else keeps this copy up to date ("Microsoft Store"); "" = Fortuan itself
   virtual sk_sp<SkFontMgr> fontMgr() = 0;
   virtual std::string backendName() = 0;  // "Metal", "Direct3D 12", "CPU raster"

@@ -1,18 +1,21 @@
 // made by tools/native-app/mixer_fx_table.py from index.html (FXCAT, SDL_FX, SDL_INST) and native/model/params.json (the page is gone: edit here now)
 static const FxCat kFxCats[] = {
   {"Dynamics", {"comp", "glue", "limit", "gate", "ott", "mband", "trans", "deess", "side", "reson", "loud", "duck"}},
-  {"EQ & filter", {"eq", "filter", "afilt", "comb"}},
+  {"EQ & filter", {"eq", "filter", "afilt", "comb", "tide"}},
   {"Space & time", {"delay", "tdelay", "reverb", "conv", "blur", "tstop"}},
   {"Colour & distortion", {"drive", "clip", "crush", "dbus", "sat"}},
   {"Modulation", {"chorus", "phaser", "shaper", "fshift", "ftvs", "ftms", "ftsf"}},
   {"Pitch & voice", {"pshift", "pcorr", "tuner", "vocoder"}},
-  {"MIDI", {"chord", "arp", "mutil", "bnotes", "nrep", "nstrum", "nlatch", "nlen", "nquant", "nvel", "nfilt", "nmono", "nrand", "nacc", "ndelay", "nharm", "nseq", "nbend", "nlfo"}},
+  {"MIDI", {"chord", "arp", "mutil", "bnotes", "nrep", "nstrum", "nlatch", "nlen", "nquant", "nvel", "nfilt", "nmono", "nrand", "nacc", "ndelay", "nharm", "nseq", "nbend", "nlfo", "ntide"}},
   {"Utility", {"util", "imager", "spec"}},
   {"Delay & space", {"hall", "clouds", "vdelay", "bdelay", "etape", "bhole"}},
   {"Stereo & utility", {"ftrot", "sdly"}},
   {"More", {"prism"}},
+  // creative devices, group Time
+  {"Time & glitch", {"abac"}},
 };
 static const FxDef kFxDefs[] = {
+  {"abac", "Abacus", "Abacus", {}},  // creative devices, group Time
   {"afilt", "Auto Filter", "AutoFlt", {}},
   {"arp", "Arpeggiator", "Arp", {}},
   {"bdelay", "Bounce Delay", "BncDly", {}},
@@ -62,6 +65,7 @@ static const FxDef kFxDefs[] = {
   {"nrep", "Note Repeats", "Repeats", {}},
   {"nseq", "Step Sequencer", "StepSeq", {}},
   {"nstrum", "Strum", "Strum", {}},
+  {"ntide", "Tide Notes", "TideNts", {}},
   {"nvel", "Velocity", "Velocty", {}},
   {"ott", "OTT", "OTT", {{"depth", 100.0}, {"time", 120.0}, {"up", 70.0}, {"down", 75.0}, {"lo", 0.0}, {"mid", 0.0}, {"hi", 0.0}, {"out", 0.0}}},
   {"pcorr", "Pitch Correction", "PtchCor", {}},
@@ -76,6 +80,7 @@ static const FxDef kFxDefs[] = {
   {"side", "Sidechain", "SideCh", {{"depth", 80.0}, {"shape", 45.0}, {"punch", 0.0}, {"sustain", 0.0}}},
   {"spec", "Spectrum", "Spectrm", {}},
   {"tdelay", "Timeless delay", "TmlsDly", {{"time", 0.375}, {"feedback", 45.0}, {"mix", 28.0}, {"lowcut", 180.0}, {"highcut", 4500.0}, {"drive", 35.0}, {"wow", 30.0}, {"rate", 0.6}, {"width", 60.0}}},
+  {"tide", "Tide", "Tide", {}},
   {"trans", "Transient Shaper", "TrnShp", {}},
   {"tstop", "Tape Stop / Stutter", "TapStop", {}},
   {"tuner", "Tuner", "Tuner", {}},

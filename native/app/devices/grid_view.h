@@ -65,7 +65,7 @@ class GridView : public ui::View {
   void place();  // the zoom and corner that show every module
   void wake(double) override { if (onLook) onLook(); }
   void hearNote();
-  void moduleMenu(int m, SkPoint winAt);
+  void moduleMenu(int m, SkPoint winAt, int ctl);  // ctl: the control under the mouse, -1 = none
   void drawModule(SkCanvas* c, const ui::Ctx& x, const grid::Mod& m, const grid::Kind& k, const grid::Layout& L, int index);
   void paintGround(SkCanvas* c);
   void paintModules(SkCanvas* c, const ui::Ctx& x, const std::vector<grid::Layout>& L);

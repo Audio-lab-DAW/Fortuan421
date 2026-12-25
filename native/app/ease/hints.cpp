@@ -262,7 +262,7 @@ std::string ArrHeaders::hintAt(SkPoint p) const {
     if (in(laneButton(t, lane, 1).makeOutset(2, 2))) return "Remove or archive this automation";
     return "Automation lane · Right-click: menu";
   }
-  static const char* const kWhat[] = {"Mute · Drag over other tracks: switch them too", "Solo · Drag over other tracks: switch them too · Alt: only this track, and back", "Record arm · Armed tracks record what comes in or what you play · Drag over other tracks: switch them too", "Devices · Show this track's instrument and effects",
+  static const char* const kWhat[] = {"Mute · Drag over other tracks: switch them too", "", "", "Devices · Show this track's instrument and effects",
                                       "Read · Its automation plays, or is ignored", "Write · Record the moves of this track's controls",
                                       "Lanes · Open or close its automation lanes · Right-click: menu", "Monitor · Hear the input"};
   if (const int v = versionAt(t, p); v >= 0) {
@@ -270,7 +270,11 @@ std::string ArrHeaders::hintAt(SkPoint p) const {
     if (versionRects(t).one) return ArrangeScreen::versionName(T, T.version) + " of " + std::to_string(T.versions.size()) + " · Click: the list of this track's versions";
     return ArrangeScreen::versionName(T, v) + (v == T.version ? " · It plays" : " · Click: play this version of the track") + " · Right-click: new, rename, delete";
   }
-  if (const int b = buttonAt(t, p); b >= 0) return kWhat[b];
+  if (const int b = buttonAt(t, p); b == 1)
+    return "Solo · Mod: " + std::string(fS->soloOne ? "keep the other solos" : "only this track") + " · Drag over other tracks: switch them too · Alt: only this track, and back";
+  else if (b == 2)
+    return "Record arm · Armed tracks record what comes in or what you play · Mod: " + std::string(fS->armOne ? "keep the others armed" : "only this track") + " · Drag over other tracks: switch them too";
+  else if (b >= 0) return kWhat[b];
   if (S->tracks[t].group && in(foldRect(t).makeOutset(3, 3))) return "Fold or unfold the group";
   const std::string of = fS->severalTracks(t).empty() ? "" : " of the " + std::to_string(fS->severalTracks(t).size()) + " selected tracks · Mod: only this one";
   if (in(volRect(t))) return "Volume" + of + " · Drag sideways · Shift: fine · Double-click: 0 dB";
@@ -402,7 +406,7 @@ std::string MixerStrip::hintAt(SkPoint p) const {
       if (slim()) return "Volume · Click: show this channel · Drag up or down · Shift: fine · Right-click: menu";
       return "Volume" + of + " · Drag up or down · Shift: fine · Double-click: 0 dB · Right-click: menu";
     case Mute: return "Mute · Drag over other channels: switch them too";
-    case Solo: return "Solo · Drag over other channels: switch them too · Alt: only this one, and back";
+    case Solo: return "Solo · Mod: " + std::string(fP->screen()->soloOne ? "keep the other solos" : "only this one") + " · Drag over other channels: switch them too · Alt: only this one, and back";
     case Pan:
       return "Pan" + of + (trk() && trk()->split ? " · Drag [ or ]: the left or the right channel · Between them, or Alt: both · Shift: fine · Double-click: back · Right-click: menu"
                                                  : " · Drag · Shift: fine · Double-click: centre · Right-click: split stereo pan");
