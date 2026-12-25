@@ -5,6 +5,7 @@
 #include "core/parts_live.h"
 #include "arrange/live_row.h"
 #include "arrange/frame_bars.h"
+#include "arrange/mouse_tools.h"
 
 #include <algorithm>
 #include <cctype>
@@ -22,6 +23,7 @@
 #include "include/core/SkRRect.h"
 #include "include/effects/SkGradientShader.h"
 #include "include/utils/SkParsePath.h"
+#include "core/ui/live_sign.h"
 #include "core/ui/materials.h"
 #include "core/ui/label_text.h"
 #include "arrange/loudness.h"
@@ -203,6 +205,30 @@ class SongTab : public View {
   }
   Label* name = nullptr;
   bool on = false, xHover = false;
+  // the open song's tab: a cartouche before the name. It turns while the song plays, and its tape is wound as far as the
+  // song is; stopped it stands. Always there, so no tab moves when Play is pressed.
+  static constexpr float kSignH = 12, kSignL = 10;
+  static constexpr float kOnMin = 96;  // the open tab stays wide enough for the sign and a piece of the name
+  bool sign = false;
+  void setSign(bool s) {
+    if (s == sign) return;
+    sign = s;
+    YGNodeStyleSetPadding(node(), YGEdgeLeft, s ? kSignL + signWidth(Sign::Cartouche, kSignH) + 6 : 10);
+    relayout();
+  }
+  SkRect signBox() const {
+    SkRect b = bounds();
+    if (!flatLook()) b.fTop += kTop;
+    return SkRect::MakeXYWH(kSignL, b.centerY() - kSignH / 2, signWidth(Sign::Cartouche, kSignH), kSignH);
+  }
+  void drawSignOn(SkCanvas* c, const Theme& th) {
+    if (!sign) return;
+    const SkRect s = signBox();
+    drawSign(c, Sign::Cartouche, {s.left(), s.top()}, kSignH, playing ? th.accent : th.mut, turned, wound);
+  }
+  bool playing = false;
+  double turned = 0;
+  float wound = 0;
   void themeChanged() override {
     stand();
     name->setWeight(on && flatLook() ? 600 : 400);
@@ -210,6 +236,7 @@ class SongTab : public View {
   void paint(SkCanvas* c, const Ctx& x) override {
     if (x.th.flat) {
       paintFlat(c, x.th);
+      drawSignOn(c, x.th);
       cross(c);
       return;
     }
@@ -225,6 +252,7 @@ class SongTab : public View {
       c->drawRect(SkRect::MakeLTRB(b.left(), b.top(), b.right(), b.top() + 1.25f), fillP(pageC(0xff4c8dff)));
       c->restore();
     }
+    drawSignOn(c, x.th);
     cross(c);
   }
   bool lit = false;  // the pointer is over it
@@ -283,6 +311,12 @@ class TabStrip : public View {
       v->setHidden((int)i >= fN);
       if ((int)i >= fN) continue;
       v->on = (int)i == shown;
+      const bool song = v->on && t[i].name != "No song open";
+      if (song) v->minWidth(std::max(fN <= 2 ? 118.f : 44.f, SongTab::kOnMin));
+      v->setSign(song);
+      v->playing = song && fPlays;
+      v->wound = fWound;
+      v->turned = fRun.turned();
       v->name->setText((t[i].dirty ? "• " : "") + t[i].name);
       v->name->setWeight(v->on && flatLook() ? 600 : 400);
       v->name->refresh();
@@ -326,8 +360,33 @@ class TabStrip : public View {
     return e.kind == PointerEvent::Move;
   }
   void hoverChanged() override { if (!hovered()) hover(-1, false); }
+  // from the playhead's step, 30 a second at most: no frames of its own. part = how far the song is, 0..1
+  void songAt(double part, double now, bool plays) {
+    const bool turns = plays && fRun.step(now), other = plays != fPlays;
+    if (!plays) fRun.rest();
+    fPlays = plays;
+    fWound = (float)part;
+    if (!turns && !other) return;
+    for (int i = 0; i < fN; ++i) {
+      SongTab* v = fTabs[i];
+      if (!v->sign) continue;
+      const bool moved = other || v->turned != fRun.turned() || std::fabs(v->wound - fWound) > 0.002f;
+      v->playing = plays;
+      v->turned = fRun.turned();
+      if (moved) { v->wound = fWound; v->invalidate(v->signBox()); }
+    }
+  }
+  double turned() const { return fRun.turned(); }
+  SkRect signBox() const {
+    for (int i = 0; i < fN; ++i)
+      if (fTabs[i]->sign) { const SkRect w = fTabs[i]->winRect(); return fTabs[i]->signBox().makeOffset(w.left(), w.top()); }
+    return SkRect::MakeEmpty();
+  }
 
  private:
+  SignRun fRun;
+  bool fPlays = false;
+  float fWound = 0;
   int at(SkPoint p) const {
     for (int i = 0; i < fN; ++i) if (fTabs[i]->frame().contains(p.x(), std::clamp(p.y(), 1.f, kTabH - 1))) return i;
     return -1;
@@ -372,6 +431,19 @@ std::vector<MenuItem> menuOf(std::initializer_list<std::pair<const char*, std::f
 }  // namespace
 
 // ============================================================================================ drawing helpers
+
+const Icon& chevronIcon() { return kChevron; }
+void drawToolIcon(SkCanvas* c, ArrangeScreen::Tool t, const SkRect& r, SkColor col) { drawIcon(c, toolIcon(t), r, col); }
+
+void drawMouse(SkCanvas* c, const SkRect& r, int button, SkColor col) {
+  static const Icon kPlain{10, {kMouseL.parts[0]}};
+  drawIcon(c, button == 0 ? kMouseL : button == 1 ? kMouseR : kPlain, r, col);
+  if (button < 2) return;
+  const float k = r.width() / 10;
+  auto bar = [&](float x, float y, float w, float h) { c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(r.left() + x * k, r.top() + y * k, w * k, h * k), w * k / 2, w * k / 2), fillP(col)); };
+  if (button == 2) bar(3.9f, 2.4f, 2.2f, 4.2f);                    // the wheel
+  else bar(-1.4f, button % 2 ? 7.6f : 4.2f, 1.7f, 2.9f);           // at its side: the lower one is the back button
+}
 
 void drawIcon(SkCanvas* c, const Icon& ic, const SkRect& r, SkColor col) {
   c->save();
@@ -1025,6 +1097,38 @@ void CpuMeter::paint(SkCanvas* c, const Ctx& x) {
   c->drawPath(a, fillP(ac));
 }
 
+void MidiLights::light(bool out) {
+  if (!window() || hidden()) return;
+  fAt[out] = window()->now();
+  if (fOn[out]) return;  // the wake that is due puts it out, or asks again
+  fOn[out] = true;
+  invalidate();
+  wakeAt(fAt[out] + kLit);
+}
+
+void MidiLights::wake(double now) {
+  double due = -1;
+  for (int i = 0; i < 2; ++i) {
+    if (!fOn[i]) continue;
+    const double at = fAt[i] + kLit;
+    if (now >= at - 0.002) { fOn[i] = false; invalidate(); }
+    else due = due < 0 ? at : std::min(due, at);
+  }
+  if (due > 0) wakeAt(due);
+}
+
+void MidiLights::paint(SkCanvas* c, const Ctx& x) {
+  const SkRect b = bounds();
+  const bool flat = x.th.flat, hot = hovered();
+  const SkColor quiet = flat ? (hot ? x.th.lab : x.th.mut) : pageC(hot ? 0xffc9ccd4 : 0xff8a8f9c);
+  const SkFont f = x.text.inter(flat ? 400 : 500, 10);
+  for (int i = 0; i < 2; ++i) {
+    const float y = b.centerY() + (i ? 6.5f : -6.5f);
+    utf8::draw(c, i ? "Out" : "In", 6, y + 3.5f, f, fillP(fOn[i] ? (flat ? x.th.ink : pageC(0xffffffff)) : quiet));
+    c->drawCircle(b.right() - 8, y, 2.6f, fillP(fOn[i] ? pageC(0xff3ecf8e) : withAlpha(quiet, 0.35f)));
+  }
+}
+
 bool CpuMeter::pointer(const PointerEvent& e, SkPoint p) {
   const bool on = arrowRect().contains(p.x(), p.y());
   if (on != fHotArrow) { fHotArrow = on; invalidate(); }
@@ -1089,6 +1193,12 @@ void ArrangeScreen::setTabs(const std::vector<TabInfo>& tabs, int shown) {
   fName = static_cast<TabStrip*>(fTabStrip)->set(tabs, shown);
   if (shown >= 0 && shown < (int)tabs.size()) fTopName->setText((tabs[(size_t)shown].dirty ? "• " : "") + tabs[(size_t)shown].name);
 }
+
+void ArrangeScreen::tabSignTo(double beat, double now, bool playing) {
+  static_cast<TabStrip*>(fTabStrip)->songAt(std::clamp(beat / std::max(1.0, fSong->endBeat), 0.0, 1.0), now, playing);
+}
+double ArrangeScreen::tabSignTurned() const { return static_cast<TabStrip*>(fTabStrip)->turned(); }
+SkRect ArrangeScreen::tabSignBox() const { return static_cast<TabStrip*>(fTabStrip)->signBox(); }
 
 std::string ArrangeScreen::tabText() const { return fName ? fName->text() : ""; }
 
@@ -1337,7 +1447,7 @@ void ArrangeScreen::buildFloats() {
   auto pick = [&](bool right) {
     auto* b = gt->add<WebButton>("", nullptr);
     b->first = !right;
-    b->grow();
+    b->grow(52.5f);  // beside an added tool's button, which is as wide as its key is long
     b->extra = [this, right](SkCanvas* c, const Ctx&, const SkRect& r) {
       const bool on = right ? toolRight != Tool::Menu : tool != Tool::Pointer;
       const float x = r.left() + (right ? 2 : 1);
@@ -1359,6 +1469,16 @@ void ArrangeScreen::buildFloats() {
   fToolBtn->tip = "Left-click tool: Pointer. Scissors is also on C";
   fToolR = pick(true);
   fToolR->tip = "Right-click tool: Menu";
+  // the added tools (mouse_tools.cpp): the third button is the first of them, the fourth the second, or, with more, the one used last
+  for (int k = 0; k < 2; ++k) {
+    auto* b = gt->add<WebButton>("", nullptr);
+    b->grow();
+    b->extra = [this, k](SkCanvas* c, const Ctx& x, const SkRect& r) { paintMore(c, x, r, k); };
+    b->onFn = [this, k] { const int i = moreLit(); return i >= 0 && (k == 0 ? i == 0 : i > 0); };  // solid only while it is held
+    b->onClick = b->onRightClick = [this, k, b] { moreMenu(k, b); };
+    b->menuMark = false;
+    fMoreBtn[k] = b;
+  }
   // Follow, last: the view goes with the playhead. While it waits, because you moved the view, a click brings the view back
   WebGroup* gf = group(fTools, 32);
   auto* fol = gf->add<WebButton>("", &kFollow, [this] { if (followRests()) jumpToPlayhead(); else setFollow(!follow); });
@@ -1381,6 +1501,10 @@ void ArrangeScreen::buildFloats() {
   barControl("top.drag", "Drag mode button", ov, 93, false, ov, true);
   barControl("top.toolLeft", "Left-click tool", fToolBtn, 52.5f, false, fToolBtn, true);
   barControl("top.toolRight", "Right-click tool", fToolR, 52.5f, false, fToolR, true);
+  barControl("top.tool3", "Third mouse tool", fMoreBtn[0], 52.5f, false, fMoreBtn[0], true);
+  barControl("top.tool4", "Fourth mouse tool", fMoreBtn[1], 52.5f, false, fMoreBtn[1], true);
+  for (Button* b : fMoreBtn) b->setHidden(true);
+  for (auto& k : fBarControls) if (k.view == fMoreBtn[0] || k.view == fMoreBtn[1]) k.gone = true;  // until a tool is added
   for (auto& k : fBarControls) if (k.id == "top.drag" || k.id == "top.archive") k.rename = false;  // their text is a state
 }
 
@@ -1517,23 +1641,9 @@ void ArrangeScreen::buildBottom() {
   fMetro = click;
   click->height(32);
   click->onFn = [this] { return cmdOn && cmdOn("transport.metronome"); };
-  click->tip = "Metronome. Its arm swings in time while the song plays. Right-click: count-in and tap tempo";
+  click->tip = "Metronome. Its arm swings in time while the song plays. Right-click: volume, sound, count-in, tap tempo and the advanced settings";
   click->cmd = "transport.metronome";
-  click->onRightClick = [this, click] {
-    std::vector<MenuItem> items;
-    MenuItem ci;
-    ci.label = "Count-in";
-    ci.check = true;
-    ci.checked = cmdOn && cmdOn("transport.countIn");
-    ci.run = [this] { if (runCmd) runCmd("transport.countIn"); };
-    items.push_back(ci);
-    MenuItem tap;
-    tap.label = "Tap tempo";
-    tap.run = [this] { if (runCmd) runCmd("transport.tapTempo"); };
-    items.push_back(tap);
-    addControlItems(items, "transport.metronome");
-    openBarMenu(click, std::move(items));
-  };
+  click->onRightClick = [this] { toggleMetroPop(); };
   auto* tempo = tbox->add<TempoLcd>();
   fTempo = tempo;
   tempo->boxed = true;
@@ -1545,16 +1655,26 @@ void ArrangeScreen::buildBottom() {
     fSong->endGesture();
     fTempo->setValue(tempoShown(fBeat));
   };
-  fTempo->tip = "Tempo. Under the pointer: − and + go to the next whole BPM; drag the whole number or the small decimals, or double-click to type. Right-click: tempo changes, time signature, skip a part";
-  tempo->onMenu = [this](SkPoint at) {
+  fTempo->tip = "Tempo. Under the pointer: − and + go to the next whole BPM; drag the whole number or the small decimals, or double-click to type. Right-click: tap tempo, tempo changes, time signature, skip a part";
+  tempo->onMenu = [this](SkPoint) {
     std::vector<MenuItem> m;
     if (fSong) {
-      m = tempoItems(fBeat);
+      // Tap tempo, the simple way (Ilja, 24 Dec 2026): the row stays open and every click on it is a tap; the tempo
+      // beside it shows what the taps gave. No window of its own. The metronome's menu has the same as a pad.
+      MenuItem tap;
+      tap.label = "Tap tempo";
+      tap.sub = "Click here in time with the music";
+      tap.keep = true;
+      tap.shortcut = "=transport.tapTempo";
+      tap.run = [this] { if (runCmd) runCmd("transport.tapTempo"); };
+      m.push_back(std::move(tap));
+      MenuItem l0; l0.label = "-"; m.push_back(l0);
+      for (auto& i : tempoItems(fBeat)) m.push_back(std::move(i));
       std::vector<MenuItem> k = skipItems();
       if (!k.empty()) { MenuItem l; l.label = "-"; m.push_back(l); for (auto& i : k) m.push_back(std::move(i)); }
     }
     addControlItems(m, "transport.tempo");
-    openMenu(*window(), std::move(m), at);
+    openBarMenu(fTempo, std::move(m));  // beside the bar, never over the number: tapping shows there
   };
   fClock = bar->add<ArrClock>();
   fClock->tip = "Position and time (T+). Right-click: how the time is shown";
@@ -1646,6 +1766,10 @@ void ArrangeScreen::buildBottom() {
   fCpu->onClick = [this] { if (runCmd) runCmd("view.cpu"); };
   lb->menuMark = fCpu->menuMark = false;  // plain text on the bar: no corner marks beside it, the tips name the right-click
   fCpu->onRightClick = fCpu->onArrow = [this] { cpuMenu(); };
+  // MIDI In / Out Display: there while a MIDI device is on (AppCore says so), its switch is view.midiio
+  fMidiLights = bar->add<MidiLights>();
+  fMidiLights->tip = "MIDI In / Out: a light when a keyboard or controller sends something, and when Fortuan sends MIDI to a control surface or as clock. Click for Controllers and MIDI mappings";
+  fMidiLights->onClick = [this] { if (runCmd) runCmd("ctl.mappings"); };
   // ---- the second row (pick SH5): it comes up beside the bar's middle while the pointer rests on its grip, and stays after
   // a click on the grip. It holds what a narrow window has no room for and, as a Settings choice, the three switches below.
   fShelfOwn = std::make_unique<BarShelf>();
@@ -1763,6 +1887,7 @@ void ArrangeScreen::buildBottom() {
     f.measure = [bar, gs] { return gs->parent() == bar && !gs->hidden() ? gs->frame().width() + 4 : 0.f; };
     bar->folds.push_back(std::move(f));
   }
+  away({fMidiLights}, MidiLights::kW + 4);
   away({fCpu}, CpuMeter::kWide + 4);
   away({gl}, 54);
   away({gk}, 62);
@@ -1775,7 +1900,7 @@ void ArrangeScreen::buildBottom() {
   //   centre: the loop's ends, the transport with the automation beside Play and Record, tempo, position, the Mixer and
   //           beside it the loudness, which belongs to it (Ilja, 24 Dec 2026)
   //   right: the keyboard piano first, then Low latency mode, CPU
-  bar->orderChildren({logo, ai, bar->gapL, gc, fLocL, fLocR, gt, ga, tbox, fClock, gx, gl, bar->gapR, gk, gs, fCpu});
+  bar->orderChildren({logo, ai, bar->gapL, gc, fLocL, fLocR, gt, ga, tbox, fClock, gx, gl, bar->gapR, gk, gs, fMidiLights, fCpu});
   for (auto& k : bar->children()) fBarBuilt.push_back(k.get());
   // what can be hidden and renamed, by the old app's names (bar_menus.cpp)
   barControl("transport.logo", "Fortuan menu button", logo, 36, true, logo);
@@ -1802,17 +1927,19 @@ void ArrangeScreen::buildBottom() {
   barControl("transport.metronome", "Metronome button", click, 26, false, click, true);
   barControl("transport.tempo", "tempo box", fTempo, 92, false, nullptr, true);
   barControl("transport.mixer", "Mixer button", mx, 76, false, mx, true);
+  barControl("transport.midi", "MIDI In / Out lights", fMidiLights, MidiLights::kW, false, fMidiLights);
   barControl("transport.performance", "performance meter", fCpu, CpuMeter::kWide, true, fCpu);
   barControl("transport.clock", "position and clock", fClock, ArrClock::kWide);
   barControl("top.backToAutomation", "Back to automation button", back, 42, false, back, true);
   barControl("track.recordAutomation", "Record automation button", ar, 62, false, ar, true);
   barControl("transport.spectrum", "Spectrum button", sp, 50, false, sp, true);
   barControl("transport.latency", "Low latency mode button", lat, 64, false, lat, true);
+  if (partsLive) barControl("transport.live", "Live button", fLiveBtn, 36, false, fLiveBtn, true);
   barControl("transport.map", "Map handle", mh, MapHandle::kW);
   barControl("transport.loudness", "loudness box", lb, 48, true, nullptr, true);
   for (auto& k : fBarControls) if (k.id == "transport.play" || k.id == "top.backToAutomation" || k.id == "track.recordAutomation" || k.id == "transport.latency" || k.id == "transport.spectrum" || k.id == "transport.live") k.rename = false;  // their text is a state, or the very small name under an icon
   for (auto& k : fBarControls) if (k.id == "transport.spectrum") { k.off = true; k.view->setHidden(true); }
-  if (partsLive) barControl("transport.live", "Live button", fLiveBtn, 36, false, fLiveBtn, true);
+  for (auto& k : fBarControls) if (k.id == "transport.midi") { k.gone = true; k.rename = false; k.view->setHidden(true); }  // until a MIDI device is on
   gs->width(partsLive ? 64 + 36 + 2 : 64 + 2);
   lat->first = true;
   ga->sync(true);

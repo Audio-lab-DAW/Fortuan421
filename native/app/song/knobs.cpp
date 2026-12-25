@@ -2,6 +2,8 @@
 #include "song/knobs.h"
 #include "song/mod_dials.h"
 #include "song/sigil.h"
+#include "song/weather.h"
+#include "song/web.h"
 #include "song/vector_map.h"
 #include "../engine/core/mod_watch.h"
 
@@ -331,7 +333,7 @@ std::vector<Knob> knobsOf(const Value& T, int ti) {
     const Value m = M.at(i);
     for (const ModDial& q : modDials(text(m.get("type")))) if (modDialShows(m, q)) o.push_back(modKnob(T, ti, id, M, (int)i, q.def.k));
     for (size_t r = 0; r < m.get("routes").size(); ++r)
-      for (const char* k : {"d@", "c@", "s@"}) if (k[0] == 'd' || isSg(m)) if (Knob d = modKnob(T, ti, id, M, (int)i, k + text(m.get("routes").at(r).get("pid")))) o.push_back(std::move(d));
+      for (const char* k : {"d@", "c@", "s@"}) if (modDial(text(m.get("type")), k + std::string("x"))) if (Knob d = modKnob(T, ti, id, M, (int)i, k + text(m.get("routes").at(r).get("pid")))) o.push_back(std::move(d));
   }
   return o;
 }
@@ -407,8 +409,10 @@ ModReach modReach(const Value& track, const std::string& pid, double beat, doubl
       else if (ty == "side") { const bool inv = num(p, "inv", 1) != 0; a = inv ? -1 : 0; b = inv ? 0 : 1; }
       else if (ty == "vmap") a = vmOut(m, r).at == al::vmap::DIST || vmOut(m, r).at == al::vmap::SPEED ? 0 : -1;
       else if (ty == "sigil") a = sgOut(m, r).at == al::sigil::DIST ? 0 : -1;
+      else if (ty == "weather") a = al::weather::oneWay(wtOut(m, r).at) ? 0 : -1;
+      else if (ty == "web") a = al::web::oneWay(wbOut(m, r).at) ? 0 : -1;
       else if (ty == "pass" || uniOf(ty, p)) a = 0;
-      const double c = ty == "sigil" ? sgOut(m, r).c : 0;
+      const double c = ty == "sigil" ? sgOut(m, r).c : ty == "weather" ? wtOut(m, r).c : ty == "web" ? wbOut(m, r).c : 0;
       o.any = true;
       o.lo += std::min(a * d, b * d) + c;
       o.hi += std::max(a * d, b * d) + c;
@@ -416,6 +420,19 @@ ModReach modReach(const Value& track, const std::string& pid, double beat, doubl
         const SgOut out = sgOut(m, r);
         const double v = al::sigil::value(sgPlace(m, &out, beat, std::max(0.0, sec)), out.at) * d + c;
         if ((int)num(p, "rt", 0) == 0 && num(p, "pu", 0) <= 0) o.now += v; else { rough += v; known = false; }
+        continue;
+      }
+      if (ty == "weather") {
+        const double v = wtValue(m, wtOut(m, r), beat, std::max(0.0, sec)) * d + c;
+        if ((int)num(p, "rt", 0) == 0) o.now += v; else { rough += v; known = false; }
+        continue;
+      }
+      if (ty == "web") {  // springs: only the engine knows, and the picture while it is pulled
+        const auto D = al::web::desk(text(m.get("id")));
+        const WbOut out = wbOut(m, r);
+        const int kn = std::min(out.kn, wbKnots(p) - 1);
+        known = false;
+        if (D->fresh()) rough += al::web::value(D->x[kn].load(), D->y[kn].load(), out.at) * d + c; else drawn = false;
         continue;
       }
       if (ty == "vmap") {
@@ -600,8 +617,36 @@ struct ModText {
       n("val", out.at); n("mul", std::exp2(out.x)); n("ah", out.s); n("oc", out.c);
       depth = true;
       if (top) e += ",\"m\":" + jstr(text(m.get("id")));
+    } else if (ty == "weather") {
+      if (r >= kVmOutputs) return "";
+      e += "\"weather\"";
+      const WtOut out = wtOut(m, r);
+      const al::weather::Look L = wtLook(p);
+      const bool syn = num(p, "syn", 1) != 0;
+      n("per", syn ? std::max(.01, num(p, "sync", 16)) : 0);
+      if (!syn) n("hz", std::max(.001, num(p, "hz", .1)));
+      n("rt", num(p, "rt", 0)); n("sd", wtSky(p)); n("ph", num(p, "ph", 0)); n("dg", num(p, "dg", .25)); n("dl", num(p, "dlen", .4)); n("lo", num(p, "lo", 0));
+      n("sto", L.storm); n("rn", L.rain); n("gu", L.gust); n("px", L.px); n("py", L.py);
+      n("val", out.at); n("ah", out.s); n("oc", out.c);
+      if (pm.empty()) n("lb", (std::ceil(std::max(0.0, beats) / 64) + 1) * 64);
+      depth = true;
+      if (top) e += ",\"m\":" + jstr(text(m.get("id")));
+    } else if (ty == "web") {
+      if (r >= kWbOutputs) return "";
+      e += "\"web\"";
+      const WbOut out = wbOut(m, r);
+      const bool syn = num(p, "syn", 1) != 0;
+      const std::string by = text(p.get("by"));
+      n("per", syn ? std::max(.05, num(p, "sync", 1)) : 0);
+      if (!syn) n("hz", std::max(.01, num(p, "hz", 2)));
+      n("net", wbKind(p)); n("n", wbKnots(p)); n("kn", out.kn); n("val", out.at); n("oc", out.c);
+      n("sw", num(p, "sw", 4)); n("ho", num(p, "ho", .5)); n("wi", num(p, "wi", 0)); n("pl", num(p, "pl", .6));
+      n("gk", num(p, "gk", 0)); n("gx", num(p, "gx", 0)); n("gy", num(p, "gy", 0)); n("pk", num(p, "pk", -1));
+      if (by == "n") n("rt", 1); else if (by == "s") e += ",\"by\":\"s\""; else n("pg", num(p, "pg", 0));
+      depth = true;
+      e += ",\"m\":" + jstr(text(m.get("id")));
     } else return "";
-    if (ty == "side" || ty == "sigil") if (const std::string src = text(p.get("src")); trackAt(T, src) >= 0) e += ",\"src\":" + jstr(src);  // else its own track
+    if (ty == "side" || ty == "sigil" || ty == "web") if (const std::string src = text(p.get("src")); trackAt(T, src) >= 0) e += ",\"src\":" + jstr(src);  // else its own track
     n("amt", num(p, "amt", 1));
     if (depth) { n("od", d); d = 1; }
     n("d", d);

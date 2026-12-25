@@ -574,8 +574,15 @@ LiveTake makeTake(const LiveLog& log, double t0, double t1) {
   // ---- the controls: lanes as they ran, what the parts bring along, what was turned by hand
   std::set<std::string> pids;
   std::map<std::string, std::vector<const LiveLog::Turn*>> turns;
-  for (const auto& q : log.turns) if (q.t >= t0 - 1e-6 && q.t <= t1 && pids.insert(q.pid).second) turns[q.pid];
-  for (const auto& q : log.turns) if (q.t >= t0 - 1e-6 && q.t <= t1) turns[q.pid].push_back(&q);
+  std::map<std::string, LiveLog::Turn> before;  // in the hand already when the take begins
+  for (const auto& q : log.turns) {
+    if (q.t > t1) break;
+    if (q.t < t0 - 1e-6) { before[q.pid] = q; continue; }
+    pids.insert(q.pid);
+    auto& L = turns[q.pid];
+    if (auto b = before.find(q.pid); L.empty() && b != before.end() && b->second.run == q.run) { b->second.t = t0; L.push_back(&b->second); }
+    L.push_back(&q);
+  }
   for (size_t k = 0; k < plain; ++k) {
     const Value PA = st[k].root.get("pauto");
     if (const fm::ObjRep* o = PA.obj()) for (uint32_t i = 0; i < o->size(); ++i) if (o->valAt(i).size()) pids.insert(std::string(fm::Keys::get().text(o->keyAt(i))));
@@ -608,7 +615,9 @@ LiveTake makeTake(const LiveLog& log, double t0, double t1) {
     if (std::isfinite(v)) { Pt x; x.v = std::clamp(v, 0.0, 1.0); r.push_back(x); }
     return r;
   };
-  for (const Piece& p : main)
+  std::vector<Piece> heard = main;
+  for (const auto& [id, l] : lines) for (const Piece& p : l) if (p.stretch < 0) heard.push_back(p);
+  for (const Piece& p : heard)
     if (const Value s = section(p); s.isObj()) {
       for (const char* k : {"snap", "lanes"}) { const Value O = s.get(k); if (const fm::ObjRep* o = O.obj()) for (uint32_t i = 0; i < o->size(); ++i) pids.insert(std::string(fm::Keys::get().text(o->keyAt(i)))); }
       for (const char* k : {"macros", "xy"}) for (const Value& m : items(s.get(k))) for (const Value& q : items(m.get("to"))) pids.insert(text(q.get("id")));
@@ -704,21 +713,25 @@ LiveTake makeTake(const LiveLog& log, double t0, double t1) {
       std::vector<Pt> run;
       while (j < H.size() && H[j]->run == H[i]->run) {
         Pt x;
-        x.b = out.beatOf(H[j]->t);
+        double t = H[j]->t;
+        if (H[j]->back) for (const auto& s : log.main) if (std::fabs(s.t - t) < 0.1 && s.t > H[i]->t) t = s.t;  // another part took over: exactly there
+        x.b = out.beatOf(t);
         x.v = H[j]->v;
+        if (!run.empty() && x.b - run.back().b > 0.3) { Pt y = run.back(); y.b = x.b - 2e-3; run.push_back(y); }  // it stood still meanwhile
         if (!run.empty() && x.b < run.back().b + 1e-4) { x.b = run.back().b; run.back() = x; } else run.push_back(x);
         ++j;
       }
       // it stays where you left it until the song knows it, or, in a part that brings a value of its own, until the part ends
       double till = H[j - 1]->t;
-      for (const State& s : st) if (&s < &st[0] + plain && s.t >= till - 1e-6 && s.t < till + 2) { till = s.t; break; }
-      for (const Piece& p : ps) {
+      const bool back = H[j - 1]->back;
+      if (!back) for (const State& s : st) if (&s < &st[0] + plain && s.t >= till - 1e-6 && s.t < till + 2) { till = s.t; break; }
+      if (!back) for (const Piece& p : ps) {
         Piece q = p;
         q.state = (int)src[(size_t)p.state].k;
         if (int how = 0; p.t <= H[j - 1]->t + 1e-6 && !brings(q, section(q), pid, &how).empty() && how == 1) { const double e = out.beatOf(H[j - 1]->t); if (e < p.to + p.b - p.a) till = std::max(till, p.t + p.b - p.a); }
       }
       if (j < H.size()) till = std::min(till, H[j]->t);
-      const double a = run.front().b, z = std::min(out.beats, std::max(run.back().b + 0.02, out.beatOf(std::min(till, t1))));
+      const double a = run.front().b, z = std::min(out.beats, back ? run.back().b : std::max(run.back().b + 0.02, out.beatOf(std::min(till, t1))));
       Pt x = run.back();
       if (z > x.b + 1e-4) { x.b = z; run.push_back(x); }
       for (Pt& y : run) y.b -= a;
@@ -729,7 +742,9 @@ LiveTake makeTake(const LiveLog& log, double t0, double t1) {
     bool rnd = false;
     for (const Pt& x : lane) { lo = std::min(lo, x.v); hi = std::max(hi, x.v); rnd = rnd || x.r > 0; }
     if (!rnd && hi - lo < 1e-5 && knob && std::fabs(knob.base() - lo) < 1e-5) continue;  // it never moved
-    PA = fm::objWith(PA, K(pid.c_str()), pointsValue(lane));
+    std::vector<Value> dots = items(pointsValue(lane));  // it keeps four digits; a filter that stood still would be a hair beside its place
+    if (dots.size() == lane.size()) for (size_t i = 0; i < dots.size(); ++i) dots[i] = with(dots[i], "v", N(std::round(std::clamp(lane[i].v, 0.0, 1.0) * 1e9) / 1e9));
+    PA = fm::objWith(PA, K(pid.c_str()), fm::makeArr(std::move(dots)));
     if (knob && !PL.find(K(pid.c_str()))) {
       const std::string own = text(lastT.at((size_t)knob.ti).get("name"));
       PL = with(PL, pid.c_str(), Str(own + " \xC2\xB7 " + knob.name()));
@@ -739,7 +754,7 @@ LiveTake makeTake(const LiveLog& log, double t0, double t1) {
 
   // ---- a song like any other
   R = with(R, "loop", Value::boolean(false));
-  for (const char* k : {"lv", "ses", "live", "shelf", "skipR", "barNotes", "eArc"}) R = without(R, k);
+  for (const char* k : {"lv", "ses", "live", "shelf", "skipR", "barNotes", "eArc", "liveFill"}) R = without(R, k);
   out.root = R;
   return out;
 }

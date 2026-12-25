@@ -13,8 +13,8 @@
 //     and short sections stand side by side;
 //   - pictures show state, they are not buttons: a small picture at the left of each row (lit when on, the chosen
 //     option's picture for a choice, a small gauge for an amount);
-//   - the eye follows a row, not a column: a section is one outline with a line between its rows, and picture, name and
-//     control stand on the row's middle (Ilja, 25 Dec 2026: a strip around all pictures of a section tied the pictures
+//   - the eye follows a row, not a column: no box around a section, only a hair-thin line between its rows, and picture,
+//     name and control stand on the row's middle (Ilja, 25 Dec 2026: a strip around all pictures of a section tied the pictures
 //     to each other and not to their names).
 // The page is still built from the schema, row by row: a setting needs no code here, and a picture only when it should
 // have one (settings_pics.cpp).
@@ -276,14 +276,19 @@ const std::vector<SubDef>& subDefs() {
       {"look", "Clips and grid", {"Clips", "Note editor", "Arrangement grid", "Waveforms and drawings"}},
       {"look", "On screen", {"Measuring", "Preset picker"}},
       {"look", "Night and focus", {"Night", "OLED care", "Focus"}},
-      {"layout", "", {"", "Map", "Visualizer", "Top bar and transport bar", "Track controls", "Floating extras"}},
-      {"arrange", "Arrangement", {"Grid", "Loop", "Zoom and scroll", "Time clock"}},
+      {"layout", "", {"", "Map", "Visualizer", "Over the tracks", "Top bar and transport bar", "Track controls", "Floating extras"}},
+      {"keys", "Keys", {"Your keyboard"}, true},
+      {"keys", "Mouse tools", {"Mouse tools"}, true},
+      {"keys", "Macro devices", {"Macro devices"}, true},
+      {"arrange", "Arrangement", {"Grid", "Loop", "Live", "Zoom and scroll", "Time clock"}},
+      {"arrange", "Playing and clips", {"Stop, solo and record", "New clips"}},
       {"arrange", "Playhead", {"Following the playhead", "Playhead marker", "Playhead line", "The playhead shows", "Playhead and mouse"}, true},
       {"audio", "Sound card", {"Sound card", "Recording input", "Recording delay", "Running now"}},
       {"audio", "Setups", {"Listening and Recording", "Interface and DAC"}},
       {"audio", "Listening and test", {"Listening", "Safe volume", "Test tone"}},
-      {"midi", "", {"Count-in and metronome", "Recording notes", "Capture", "Controllers"}},
-      {"project", "", {"Current project", "Autosave and backups", "Files", "Time Machine"}},
+      {"midi", "Recording", {"Count-in and metronome", "Recording notes", "Where recording stops", "Recording automation"}},
+      {"midi", "Capture and controllers", {"Capture", "Controllers"}},
+      {"project", "", {"Current project", "New songs", "Autosave and backups", "Files", "Time Machine"}},
       {"export", "File", {"Preset", "File", "What to export"}},
       {"export", "Loudness and extras", {"Loudness", "The same file every time", "Extra files and name"}},
       {"performance", "", {"Drawing", "Sound engine", "Measure"}},
@@ -534,17 +539,17 @@ void pictogram(SkCanvas* c, const Ctx& x, const SettingRow& r, const Prefs& p, c
   }
 }
 
-// ---- one section: its title, one outline, its rows with a line between any two
+// ---- one section: its title and its rows, a hair-thin line between any two
 class Section : public View {
  public:
   // more = the second half of a long section, beside its first half: the room of the title, no title
-  Section(std::string tab, const std::string& title, Prefs& p, bool more = false) : fTab(std::move(tab)), fTitle(title), fP(p), fMore(more) {
+  Section(const std::string& title, Prefs& p, bool more = false) : fTitle(title), fP(p), fMore(more) {
     gap(0);
     YGNodeStyleSetMinWidth(node(), 0);
     if (!title.empty()) {
       View* h = add<View>();
       h->height(22);
-      YGNodeStyleSetPadding(h->node(), YGEdgeLeft, 9);
+      YGNodeStyleSetPadding(h->node(), YGEdgeLeft, 6);
       if (!more) h->add<Label>(title, 2, Label::Ink, 600)->lines(1);
     }
     live().insert(this);
@@ -567,26 +572,31 @@ class Section : public View {
   void paint(SkCanvas* c, const Ctx& x) override {
     if (fRows.empty()) return;
     const Theme& t = x.th;
-    const float top = fRows.front().view->frame().top(), bot = fRows.back().view->frame().bottom(), w = bounds().width();
-    if (!fTitle.empty() && !fMore) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(0, 1.5f, 3, 13), ui::markCorner(1.5f), ui::markCorner(1.5f)), inkOf(tabColor(fTab, t)));
-    const SkRRect body = SkRRect::MakeRectXY(SkRect::MakeLTRB(0.5f, top + 0.5f, w - 0.5f, bot - 0.5f), t.radiusL, t.radiusL);
-    if (!t.flat) c->drawRRect(body, inkOf(mix(t.ink, t.panel2, 0.035f)));
-    const SkColor line = withAlpha(t.ink, 0.11f);
-    c->drawRRect(body, penOf(line, 1));
+    const float w = bounds().width();
     bool first = true;
+    const View* under = window() ? window()->hovered() : nullptr;
     for (auto& [v, r, name] : fRows) {
       if (v->hidden()) continue;
       const SkRect f = v->frame();
-      if (!std::exchange(first, false)) c->drawRect(SkRect::MakeLTRB(1, f.top() - 0.5f, w - 1, f.top() + 0.5f), inkOf(line));
+      if (!std::exchange(first, false)) c->drawRect(SkRect::MakeLTRB(kStripW + kStripGap, f.top() - 0.5f, w - 6, f.top() + 0.5f), inkOf(withAlpha(t.ink, 0.055f)));
+      bool hot = false;  // the picture wakes with its row
+      for (const View* q = under; q && !hot; q = q->parent()) hot = q == v;
       // the picture stands at the height of the name, also where the row is taller than one line
       const float y = name ? name->winRect().centerY() - winRect().top() : f.centerY();
       const bool lit = r->kind != SettingRow::Toggle || fP.flag(r->id);
-      pictogram(c, x, *r, fP, SkRect::MakeLTRB(4, y - kRowH / 2, 4 + kStripW, y + kRowH / 2), lit);
+      const SkRect cell = SkRect::MakeLTRB(2, y - kRowH / 2, 2 + kStripW, y + kRowH / 2);
+      if (hot) c->save();
+      else c->saveLayerAlphaf(&cell, 0.76f);
+      c->translate(cell.centerX(), y);
+      c->scale(0.86f, 0.86f);
+      c->translate(-cell.centerX(), -y);
+      pictogram(c, x, *r, fP, cell, lit);
+      c->restore();
     }
   }
 
  private:
-  std::string fTab, fTitle;
+  std::string fTitle;
   Prefs& fP;
   bool fMore;
   struct Row { View* view; const SettingRow* row; NameLabel* name; };
@@ -613,7 +623,7 @@ class VisualPage : public View {
     View* rightCol = nullptr;
     // rows [from, until) of a section; more = its second half beside the first
     auto make = [&](View* to, const Sec& s, size_t from = 0, size_t until = 1000, bool more = false) {
-      Section* q = to->add<Section>(t.id, s.title, p, more);
+      Section* q = to->add<Section>(s.title, p, more);
       if (!more && to != rightCol) q->shareNames(names);
       for (size_t n = from; n < std::min(until, s.rows.size()); ++n) q->took(addRow(q, *s.rows[n]), s.rows[n]);
     };
@@ -767,6 +777,7 @@ float SegRow::widthOf(const std::vector<std::pair<std::string, std::string>>& op
 }
 void SegRow::paint(SkCanvas* c, const Ctx& x) {
   const float rad = std::min(5.f, x.th.radiusL);
+  if (quiet) { c->drawRRect(SkRRect::MakeRectXY(bounds(), rad, rad), inkOf(quietFace(x.th))); return; }
   drawWell(c, x.th, SkRRect::MakeRectXY(bounds(), rad, rad), x.th.light ? pageC(0xff0b0c10) : mix(x.th.display, SK_ColorBLACK, 0.35f));
 }
 
@@ -792,9 +803,9 @@ int settingSubPage(const std::string& tab, const std::string& rowId) {
 
 View* addThemeDrop(View* to, Prefs& p) { return to->add<ThemeDrop>(p); }
 
-View* addStripSection(View* to, const std::string& tab, const std::string& title, const std::vector<const char*>& ids, Prefs& p,
+View* addStripSection(View* to, const std::string&, const std::string& title, const std::vector<const char*>& ids, Prefs& p,
                       const std::function<View*(View*, const SettingRow&)>& addRow) {
-  Section* q = to->add<Section>(tab, title, p);
+  Section* q = to->add<Section>(title, p);
   for (const char* id : ids)
     if (const SettingRow* r = findSetting(id)) q->took(addRow(q, *r), r);
   return q;

@@ -350,7 +350,7 @@ int Song::liveFxFrom(int ti, Render mode, int upto) const {
 
 double Song::trackTail(int ti, Render mode) const {
   double tail = 1;
-  static const char* const wet[] = {"reverb", "hall", "delay", "conv", "blur", "vocoder", "comb", "clouds"};
+  static const char* const wet[] = {"reverb", "hall", "delay", "conv", "blur", "vocoder", "comb", "clouds", "tide"};
   static const std::set<std::string> exact = {"saw", "square", "sub", "bass", "reese", "pad", "strings", "pluck", "keys", "plant"};
   for (int b : trackBlock(ti)) {
     const Value t = trackValue(b), I = t.get("inst");

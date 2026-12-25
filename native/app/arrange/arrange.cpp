@@ -795,6 +795,7 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   fHdrDrawn.clear();
   sel.clear();
   fArmed.clear();
+  fRecLevels.clear();
   fInLive = false;
   syncLive();
   selTrack = 0;
@@ -1140,7 +1141,13 @@ void ArrangeScreen::setTrackScale(float k) {
   viewChanged();
 }
 
-void ArrangeScreen::togglePlay() { playing() ? stop() : play(fCursor); }
+void ArrangeScreen::togglePlay() { playing() ? pressStop() : play(fCursor); }
+void ArrangeScreen::pressStop() {
+  const bool song = playing() && !fLaunch.only();  // where only clips play, the song's playhead did not move
+  const double at = fBeat;
+  stop();
+  if (stopStays && song) locate(at);
+}
 void ArrangeScreen::play(double beat) {
   if (!fSong) return;
   const bool was = playing();
@@ -1229,7 +1236,7 @@ void ArrangeScreen::stopPress() {
   const auto t = std::chrono::steady_clock::now();
   const bool fast = t - fStopAt < std::chrono::milliseconds(320);
   fStopAt = t;
-  if (playing()) { stop(); return; }
+  if (playing()) { pressStop(); return; }
   fEngine->stop();  // pressed while stopped: ends every sound that still rings
   if (fast) home();
 }
@@ -1397,6 +1404,8 @@ void ArrangeScreen::setBpm(double v) {
   fSong->setBpm(v, live);
   fOrbit->beat(fBeat, fSong.get());
   songChanged(true);  // the engine takes the tempo with the scene (seamless reload while playing)
+  // set from elsewhere (tap tempo, a controller): the number in the bar shows it at once
+  if (!live && !fTempo->editing() && std::fabs(fTempo->value() - tempoShown(fBeat)) > 1e-9) fTempo->setValue(tempoShown(fBeat));
 }
 void ArrangeScreen::toggleTrack(int t, const char* key) {
   if (!fSong || t < 0 || t >= (int)fSong->tracks.size()) return;
@@ -1532,6 +1541,7 @@ bool ArrangeScreen::tick(double now) {
       fClock->set(b, fSong.get());
       if (fMetro) fMetro->beatAt(b, pl && cmdOn && cmdOn("transport.metronome"));
       loopSignTo(b, pl && !only);
+      tabSignTo(b, now, pl);
       fTempoHead->beatTo(b);
       if (fSong->tempo.on() && !fTempo->editing() && fTempoGrab < 0) fTempo->setValue(tempoShown(b));
     }
@@ -1549,10 +1559,15 @@ bool ArrangeScreen::tick(double now) {
     if (fRec.active && fRec.letGo > 0 && now >= fRec.letGo) {  // a wheel step over a knob: let go
       fRec.letGo = 0;
       fRec.held = false;
-      if (autoMode != AutoRec::Latch) recFinish(autoMode == AutoRec::Write ? fRecMoved : b);
+      if (autoMode != AutoRec::Latch) recEnd(autoMode == AutoRec::Write ? fRecMoved : b);
     }
     if (autoEd && !only) autoEd->playheadTo(b, !pl);
-    if (fRec.active) { if (pl) recStep(b); else recFinish(b); }
+    if (fRec.active) {
+      if (pl) {
+        for (size_t i = 0; i < fRecAlong.size(); ++i) { std::swap(fRec, fRecAlong[i]); recStep(b); if (fRecAlong.empty()) break; std::swap(fRec, fRecAlong[i]); }
+        if (fRec.active) recStep(b);
+      } else recEnd(b);
+    }
     if (!pl && !fClipW.key.empty()) clipWriteEnd();
     // follow (the web app's five ways). "page" is one full redraw per page; the others scroll every frame while playing
     float x = float((b - fV.x0) * fV.ppb), w = timelineWidth();
@@ -1737,6 +1752,7 @@ bool ArrangeScreen::key(const KeyEvent& e) {
       if (fPeek.home) { dockMap(false); fPeek.armed = false; return true; }
       if (fTimeline->cancelHand() || fHeaders->cancelDrag()) return true;
       if (fSongOv->isOpen()) { fSongOv->leave(); return true; }
+      if (clipWork) { clipWork->escape(); return true; }
       if (clipDrawEnd && clipDrawEnd()) return true;
       if (inClip && inClip->escape()) return true;
       if (editingAudio()) { fAudioBar->close(); return true; }
@@ -2218,6 +2234,7 @@ void ArrTimeline::paintOver(SkCanvas* c, const Ctx& x) {
     c->drawRect(fBox.makeInset(0.5f, 0.5f), lineP(withAlpha(x.th.accent, 0.8f)));
   }
   if (fS->inClip && fS->inClip->track() >= 0) fS->inClip->paintClip(c, x);
+  if (fS->clipWork) fS->clipWork->drawOver(c, x);
   fHand->drawOver(c, x);
   if (fS->autoEd) fS->autoEd->paintLane(c, x);
   edge.paintOver(c, x);
@@ -2269,6 +2286,17 @@ bool ArrTimeline::scroll(const ScrollEvent& e, SkPoint p) {
 
 // task WLP2: the web app's header grid (74 pt rows): picture box, name, M S record, meter on the right edge;
 // volume + pan boxes in the middle row; e R automation lanes in the bottom row
+void ArrangeScreen::recLevels(std::map<std::string, float> now) {
+  if (!fSong) return;
+  std::swap(fRecLevels, now);  // now = what was
+  for (int i = 0; i < (int)fSong->tracks.size() && i < (int)fRowY.size(); ++i) {
+    const std::string& id = fSong->tracks[(size_t)i].id;
+    const auto was = now.find(id), is = fRecLevels.find(id);
+    if (was == now.end() && is == fRecLevels.end()) continue;
+    if (was == now.end() || is == fRecLevels.end() || was->second != is->second) fHeaders->invalidate((fHeaders->recInPicture(i) ? fHeaders->iconRect(i) : fHeaders->nameRect(i)).makeOutset(2, 1));
+  }
+}
+
 SkRect ArrHeaders::nameRect(int t) const {
   if (fS->hdrGrid(t)) {  // the name's place in the layout of the Track controls window
     const SkRect r = gridRect(t, HpTitle);
@@ -2377,6 +2405,10 @@ void ArrHeaders::knobSpots(std::vector<KnobSpot>& out) const {
     out.push_back({"t:" + s->tracks[t].id + ":pan", p});
   }
   out.push_back({"ms", masterRect(1)});
+}
+bool ArrHeaders::recInPicture(int t) const {
+  const SkRect r = iconRect(t);
+  return r.left() >= 0 && std::min(r.width(), r.height()) >= 18;
 }
 SkRect ArrHeaders::iconRect(int t) const {
   if (fS->hdrGrid(t)) return orAway(gridRect(t, HpIcon));
@@ -2506,7 +2538,7 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   const int firstBar = flat ? int(std::max(0.0, b0) / 4) : S->sigs.pos(std::max(0.0, b0)).bar;
   auto faded = [](SkColor col, float share) { return SkColorSetA(col, (U8CPU)std::lround(SkColorGetA(col) * share)); };
   auto loopStarts = [&](double beat) { return hasLoop && std::fabs(beat - loop.a) < 1e-6; };  // the loop's own line stands there
-  const SkColor chosen = th.flat ? th.ink : tx(0xffd5d8df, 1);  // the numbers inside a loop that is on
+  const SkColor num = tx(0xffd5d8df, 1), chosen = th.flat ? th.ink : num;  // the numbers inside a loop that is on
   auto bars = [&](SkColor num, SkColor between, SkColor line, float soft) {
     for (int bar = firstBar / hs * hs; barStart(bar) <= b1; bar += hs) {
       const float gx = std::floor(xOf(barStart(bar))) + 0.5f;
@@ -2530,7 +2562,6 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
       }
     }
   };
-  const SkColor num = tx(0xffd5d8df, 1);
   bars(num, th.flat ? th.dis : num, ln(0xff6a6e78, 0.8f), 0.55f);
   // the time row: m:ss (at least 56 points apart), small ticks from its bottom edge between
   const bool map = S && S->tempo.on();  // task RST-A: seconds follow the tempo changes

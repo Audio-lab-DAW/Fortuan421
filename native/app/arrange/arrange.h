@@ -25,8 +25,8 @@
 #include "core/ui/materials.h"
 #include "arrange/bar_extras.h"
 #include "arrange/frame_bars.h"
-#include "arrange/song_edge.h"
 #include "arrange/loop_hand.h"
+#include "arrange/song_edge.h"
 #include "arrange/analyser.h"
 #include "arrange/loudness.h"
 #include "arrange/visualizer.h"
@@ -111,6 +111,7 @@ extern float clipTint;  // the strength of a clip's body colour, 1 = the usual (
 class ArrOverview;
 class SongOverview;
 class ArrClock;
+class MidiLights;
 class HintLine;
 class SettingsMark;
 class BarShelf;
@@ -134,6 +135,7 @@ struct BarControl {
   float width = 0;      // its share of its button group
   bool keep = false;    // Fortuan always shows it
   bool rename = true;   // its text is a name (not a state such as "Read")
+  bool gone = false;    // not there at all now: the button of a tool that was not added
   bool named = false;   // it shows a name of the user's
   bool off = false;     // not on the bar until the user puts it there (ui.hide.<id> = 0)
 };
@@ -155,6 +157,18 @@ struct InClipEdit {
   virtual View* bar() = 0;                        // its round bar
 };
 
+// a window that shows its work on the audio clips while it is open (Remove silence): it draws in place of their waves and
+// over the tracks, and gets the presses there first
+struct ClipWork {
+  virtual ~ClipWork() = default;
+  virtual bool draws(const std::string& clipId) const = 0;
+  virtual void drawClip(SkCanvas* c, const Ctx& x, const std::string& clipId, const SkRect& body, float x0, float ppb) = 0;
+  virtual void drawOver(SkCanvas* c, const Ctx& x) = 0;
+  virtual bool pointer(const PointerEvent& e, SkPoint p) = 0;  // false = the arrangement's own
+  virtual bool cursor(SkPoint p, Cursor& c) const = 0;         // false = the arrangement's own
+  virtual void escape() = 0;
+};
+
 class ArrangeScreen : public View, public ClipsHost {
  public:
   explicit ArrangeScreen(std::unique_ptr<song::Engine> engine);
@@ -173,6 +187,8 @@ class ArrangeScreen : public View, public ClipsHost {
   struct TabInfo { std::string name; bool dirty = false; };
   enum class TabAct { Pick, Close, Rename, Menu, Move };
   void setTabs(const std::vector<TabInfo>& tabs, int shown);
+  double tabSignTurned() const;  // seconds the cartouche in the open song's tab has run (tests)
+  SkRect tabSignBox() const;     // where it stands, window points; empty = the tab is too narrow for it
   std::string tabText() const;  // what the shown song's tab says
   std::function<void(int tab, TabAct act, SkPoint at, int to)> onTab;
   song::Song* song() const { return fSong.get(); }
@@ -201,6 +217,26 @@ class ArrangeScreen : public View, public ClipsHost {
   bool goToBar(const std::string& text);        // "33" or "33.2" = bar and beat; false = not a bar
   void askBar();                                // asks for it (a click on the BAR box)
   void toggleMasterPop();                       // the Mixer button's right-click: the master's fader and meters
+  // The metronome's menu (metro_pop.cpp; Ilja, 24 Dec 2026): a right-click on the metronome. Everyday settings first,
+  // "Advanced" opens the rest beside them. Its settings and sounds are cmds/metronome.h, which fills these in.
+  void toggleMetroPop();
+  View* metroPop() const { return *fMetroPop; }
+  void metroSync();                             // a setting of the metronome changed somewhere: the open menu shows it
+  void metroTapped(double bpm);                 // a tap set this tempo (0 = the first tap): the open menu's pad shows it
+  bool metroAdvanced() const;
+  View* metroPart(const std::string& what) const;  // tests: "easy", "more", "advanced" (the button), "tap", "beats", "count", "volume"
+  void setMetroAdvanced(bool on);
+  struct MetroHooks {
+    std::function<double(const std::string& id)> num, numDefault;
+    std::function<void(const std::string& id, double)> setNum;
+    std::function<bool(const std::string& id)> flag;
+    std::function<void(const std::string& id, bool)> setFlag;
+    std::function<void(int level)> hear;        // that click once (2 accent, 1 beat, 3 soft, 4 between), while the song stands
+    std::function<std::string(int n, int d)> levels;                       // the level of each beat of a bar of n/d
+    std::function<void(int n, int d, const std::string& lv)> setLevels;    // "" = the usual ones
+    std::function<int()> taps;                  // taps that still count (0 after a pause)
+    std::function<void()> reset;                // every setting of the metronome back to its default
+  } metro;
   MasterPop* masterPop() const { return *fMasterPop; }
   void setMaster(double db, bool commit);       // heard at once; commit = one undo step
   void nudgeMaster(float dy);                   // the wheel on the Mixer button
@@ -212,6 +248,9 @@ class ArrangeScreen : public View, public ClipsHost {
   bool playing() const { return fEngine->playing(); }
   double beatNow() const { return fBeat; }
   double cursor() const { return fCursor; }
+  bool autoWarp = false;   // Settings: files that come in are warped to the song's tempo (timing/auto_warp.h)
+  bool stopStays = false;  // Settings: after Stop the next Play goes on from there; else it starts where the last one did
+  void pressStop();        // Stop as a person presses it (stop() is for the app's own reasons and leaves the start alone)
   double playBeat() const { return fBeat; }  // where the playhead is
   void setBpm(double b);
   void toggleTrack(int track, const char* key);  // "mute" | "solo"
@@ -220,6 +259,11 @@ class ArrangeScreen : public View, public ClipsHost {
   // names the tracks it has passed by now; one it has left again is as it was. From the press to the release one undo step
   enum class Flag { Mute, Solo, Arm };
   bool flagOf(Flag what, int track) const;
+  // One track at a time (Settings > Record and MIDI): a solo or an arm takes the others off, as in Ableton Live. The other way
+  // round with Cmd / Ctrl (`other`): it adds then, and with the setting off it takes the others off
+  bool soloOne = true, armOne = true;
+  // A click on Mute, Solo or record of these tracks. held: swipeOver and swipeEnd follow, which ends its undo step
+  void pressFlag(Flag what, const std::vector<int>& tracks, bool other = false, bool held = false);
   void swipeStart(Flag what, const std::vector<int>& first, bool on);
   void swipeOver(const std::vector<int>& tracks);
   void swipeEnd();
@@ -278,6 +322,7 @@ class ArrangeScreen : public View, public ClipsHost {
   View* overNotes = nullptr;                // what stands over the note window in the root (the keyboard piano)
   MetroButton* metronomeButton() const { return fMetro; }
   LoopButton* loopSign() const { return fLoopSign; }  // the same button as loopButton()
+  void tabSignTo(double beat, double now, bool playing);
   void loopSignTo(double beat, bool looping);        // where the song is in the loop, for its picture
   Button* autoModeButton() const { return fAutoMode; }
   void openShelf(bool on);
@@ -328,6 +373,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void removeExtra(const std::string& id);
   void buildExtras();                                     // the bar follows the setting ui.extras
   void acted(double now) { fActedAt = now; }              // a click, a key, a wheel turn: the work timer counts a minute from it
+  std::function<uint64_t()> midiClockSent;                // how many clock and time code messages went out (rest/midi_sync.cpp)
   void stepExtras(double now);                            // once a frame: what they show, and the song's work timer
   void mixerLook(const std::string& id);                  // Settings > Layout > Mixer button
   void captureChanged();                                  // a note came in, or was captured
@@ -337,6 +383,9 @@ class ArrangeScreen : public View, public ClipsHost {
   void shelfTab(bool on);                                 // Settings > Layout > Bar's hover row
   void barIslands(bool on);                               // Settings > Layout > Bar as three islands
   void midiSeen(int note);                                // a note came in from a keyboard or controller
+  void midiLight(bool out);                               // any MIDI message came in (or went out): its light in the transport bar
+  void midiThere(bool on);                                // a MIDI device is on: the lights have a place in the bar
+  MidiLights* midiLights() const { return fMidiLights; }
   std::function<void()> wakeApp;                          // any thread: AppCore looks again soon (Host::wakeFromThread)
   const std::vector<BarExtra*>& extras() const { return fExtras; }
   void controlsPage();                                    // the page's list and buttons
@@ -359,6 +408,30 @@ class ArrangeScreen : public View, public ClipsHost {
   // ---- editing (stage 7)
   enum class Tool { Pointer, Scissors, Warp, Pitch, Pencil, Glue, Eraser, Mute, Fade, Marquee, Menu, Listen };  // Warp (task NGP7, W): drag an audio clip's hits; Pitch (task NGP8): retune notes
   Tool tool = Tool::Pointer;
+  // ---- more mouse tools (arrange/mouse_tools.h): one on a key held with a click, or on another mouse button; none until the
+  // user adds them. What has to be pressed: the keys, and the button (0 left, 1 right, 2 middle, 3 and up the side buttons)
+  struct MouseTrigger {
+    uint32_t mods = 0;
+    int button = 0;
+    bool operator==(const MouseTrigger&) const = default;
+  };
+  struct MouseTool {
+    MouseTrigger on;
+    Tool tool = Tool::Marquee;
+    std::string note;  // the note editor's tool: "" = the one that does the same there, "-" = none, else its id
+    bool operator==(const MouseTool&) const = default;
+  };
+  const std::vector<MouseTool>& moreTools() const { return fMore; }
+  void setMoreTools(std::vector<MouseTool> t);        // and into the settings
+  int moreFor(uint32_t mods, int button) const;       // the one on this press, -1 = none
+  void moreDown(int i);                               // it is in the hand: a press with it began (-1: it is over)
+  void moreHeld(int i);                               // its keys are held over the tracks or the notes
+  int moreLit() const { return fMoreDown >= 0 ? fMoreDown : fMoreHeld; }  // the one in use now
+  int moreShown() const;                              // the one the fourth button shows: in use now, else used last
+  Tool toolNow() const { return fMoreDown >= 0 ? fMore[(size_t)fMoreDown].tool : tool; }   // what the press in the hand does
+  Tool toolShown() const { return moreLit() >= 0 ? fMore[(size_t)moreLit()].tool : tool; }  // what a press would do now
+  void moreMenu(int button, View* at);                // the menu of the third (0) or the fourth (1) button
+  std::vector<MenuItem> moreItems(int i);             // what can be changed about one of them
   // ---- quick moves that last as long as a key or the mouse is held (arrange/quick.cpp; the keys: ease/holds.cpp)
   bool hearClip(const std::string& id, double beat);  // only this clip, from there; false = not now
   void hearEnd();                                     // the song, its playhead and the transport as they were
@@ -452,7 +525,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void setToolRight(Tool t);
   int dragMode = 0;                   // a dropped clip on another: 0 Overlap, 1 No overlap, 2 X-fade, 3 Shuffle
   void setDragMode(int m);
-  void loadTools();                   // right tool and drag mode from the settings
+  void loadTools();                   // right tool, added tools and drag mode from the settings
   void toolItems(std::vector<MenuItem>& items, bool right);
   void dragModeMenu(View* at);
   bool glueNext(int track, const std::string& id);
@@ -564,6 +637,9 @@ class ArrangeScreen : public View, public ClipsHost {
   // already. Written: Touch / Latch write the lane, the song's own value stays.
   enum class Touched { Free, Moved, Written };
   Touched touchKnob(const std::string& pid, double n, int phase);
+  // one pull of the hand moves several knobs (a point in a plane): said before the first touch, all their lanes are written together
+  // Returns whether the song records them now
+  bool pullKnobs(const std::vector<std::string>& pids);
   // the Mixer's Throw (arrange/throw.cpp): the selected track sends into a return for as long as it is held; while the
   // song plays the throw is written on the track's send lane. One undo step.
   bool throwDown(const std::string& ret);
@@ -797,6 +873,8 @@ class ArrangeScreen : public View, public ClipsHost {
   // a note was played (MIDI keyboard, Push, keyboard piano), `age` seconds ago: Capture and Record hear it
   void played(const std::string& track, int p, float v, bool on, double age);
   std::function<void(const std::string& track, int p, float v, bool on, double age)> onPlayed;
+  // a finger bent (semitones) or pressed (0..1) the note p it holds on an MPE controller
+  std::function<void(const std::string& track, int p, bool bend, float v, double age)> onPlayedExpr;
   // each played note at the song beat it was heard (latency taken off; not finite while stopped), before Record gets it;
   // true = taken (a clip slot records it), then it stays out of the arrangement
   std::function<bool(const std::string& track, int p, float v, bool on, double beat, int pass)> noteTap;
@@ -890,6 +968,7 @@ class ArrangeScreen : public View, public ClipsHost {
   // clip (its rectangle in the timeline); false on the press = the arrangement handles it as the pointer would
   std::function<bool(int phase, const std::string& clipId, SkPoint p, const SkRect& clip, uint32_t mods, int clicks)> toolGesture;
   std::function<void()> onInClip;  // an editor in a clip opened, closed or moved (the mode bar, rest/clip_modes.cpp)
+  ClipWork* clipWork = nullptr;   // a window at work on the clips
   InClipEdit* inClip = nullptr;   // an editor that lives inside an audio clip (the Pitch tool, rest/pitch_bar.cpp)
   bool editingIn(const std::string& clipId) const { return inClip && !clipId.empty() && inClip->clipId() == clipId; }
   void rowsChanged() { updateRows(); viewChanged(); }
@@ -931,6 +1010,9 @@ class ArrangeScreen : public View, public ClipsHost {
   std::vector<MenuItem> tempoItems(double beat);     // menu rows for the lane, a tempo change, the time signature
   std::vector<MenuItem> skipItems();                 // menu rows for the skipped part
   void setSkip(double a, double b);                  // playback jumps over a..b (b <= a: nothing)
+  // the tracks that record now, each with how loud it is (0..1): their headers show a microphone that fills
+  void recLevels(std::map<std::string, float> now);
+  float recLevel(const std::string& id) const { const auto it = fRecLevels.find(id); return it == fRecLevels.end() ? -1 : it->second; }
   bool recordingAudio = false;                       // nothing is skipped while audio records
   void setClockFormat(const std::string& f);         // hms | ms | tc
   std::function<void(const std::string&)> onClockFormat;
@@ -1310,6 +1392,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::unordered_map<std::string, std::pair<double, double>> fHdrDrawn;  // track -> the volume and pan its header shows (automated tracks only)
   std::set<std::pair<int, int>> fLiveDirty;                  // lanes (track, lane) whose shown number is old
   std::set<std::string> fArmed;
+  std::map<std::string, float> fRecLevels;
   struct TakeCache { fm::Value tk, clips; std::vector<TakeRow> rows; };
   std::unordered_map<std::string, TakeCache> fTakeRows;          // by track id, while the lanes are shown
   struct Rec {
@@ -1319,6 +1402,11 @@ class ArrangeScreen : public View, public ClipsHost {
     double b0 = 0, last = 0, letGo = 0;  // letGo: a knob moved without a press is let go at this time
     std::vector<song::Pt> old, pts;
   } fRec;
+  std::vector<Rec> fRecAlong;              // the other knobs of the same pull (pullKnobs), written at the same time
+  std::set<std::string> fPull;
+  bool fRecMany = false;
+  bool recTo(const std::string& id);       // the one that is written as `id` becomes fRec
+  void recEnd(double beat);                // all of them, one undo step
   void recStep(double beat, bool force = false);
   void recFinish(double beat);
   struct Turn { double n = 0, at = 0; bool dirty = false; };
@@ -1426,6 +1514,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void bellMenu(View* at);
   void masterMeter(float l, float r);
   std::shared_ptr<MasterPop*> fMasterPop = std::make_shared<MasterPop*>(nullptr);
+  std::shared_ptr<View*> fMetroPop = std::make_shared<View*>(nullptr);
   std::shared_ptr<View*> fTutorial = std::make_shared<View*>(nullptr);
   Button *fHelpBtn = nullptr;
   double fMasterFrom = 0, fMasterAt = 0;
@@ -1502,8 +1591,17 @@ class ArrangeScreen : public View, public ClipsHost {
   void liftMap();
   void dockMap(bool show);
   CpuMeter* fCpu = nullptr;
+  MidiLights* fMidiLights = nullptr;
+  uint64_t fClockSent = 0;
   SettingsMark* fMark = nullptr;
   LoudButton* fLoudBtn = nullptr;
+  std::vector<MouseTool> fMore;        // the added mouse tools (mouse_tools.cpp)
+  int fMoreDown = -1, fMoreHeld = -1;  // in the hand; its keys are held
+  int fMoreLast = -1;                  // the one used last: the fourth button stays on it
+  Button* fMoreBtn[2] = {nullptr, nullptr};
+  void moreButtons();                  // the third and the fourth button: there or not, how wide
+  void moreRedraw();
+  void paintMore(SkCanvas* c, const Ctx& x, const SkRect& r, int k) const;
   Button *fToolR = nullptr, *fAutoBtn = nullptr, *fHomeBtn = nullptr, *fRecordB = nullptr;
   WebButton* fSpecBtn = nullptr;
   Button* fKeysB = nullptr;
@@ -1614,7 +1712,17 @@ class ArrTimeline : public View {
   WarpPiece warpPieceAt(SkPoint p, uint32_t mods) const;
   void hoverPiece(SkPoint p, uint32_t mods);
   void drawWarpPiece(SkCanvas* c, const Ctx& x, const song::Clip& k, float top, float bottom);
-  void keysChanged(SkPoint p, uint32_t mods) override { if (fG == G::None) hoverPiece(p, mods); }
+  void keysChanged(SkPoint p, uint32_t mods) override { if (fG == G::None) { hoverPiece(p, mods); moreHover(p, mods); } }
+  bool sideButtons() const override { return true; }
+  bool keyIsButton(Key k, uint32_t mods, SkPoint p) const override { return fG == G::None && moreAt(p, mods, kKeyButton + (int)k) >= 0; }
+  bool press(const PointerEvent& e, SkPoint p);      // pointer() with an added tool's keys and button taken off it
+  int moreAt(SkPoint p, uint32_t mods, int button) const;  // the added tool a press here has, -1 = none
+  void moreHover(SkPoint p, uint32_t mods);
+  std::string plainHint(SkPoint p) const;            // hintAt() before the added tools' keys are put in
+ public:
+  void moreChanged();                                // another tool is shown: the hands on the clip under the pointer come or go
+ private:
+  uint32_t fMoreMods = 0;                            // the keys that called the tool in the hand
   void drawWarpGrid(SkCanvas* c, const song::Clip& k, const SkRect& r);
   float drawGroove(SkCanvas* c, const Ctx& x, const song::Clip& k, float at, const SkRect& r, SkColor ink);  // clip_groove.cpp
   void drawShifts(SkCanvas* c, const Ctx& x, const song::Clip& k, const SkRect& r);
@@ -1846,6 +1954,7 @@ class ArrHeaders : public View {
   float controlsFoot(int track) const;             // the lower end of the track's own controls (a tall row has room under them)
   float boxLeft(int track) const { return contentX(track) - 2; }
   SkRect iconRect(int track) const;                // the instrument picture box
+  bool recInPicture(int t) const;  // a track that records shows its microphone in the picture box; without one, before the name
   SkRect gridRect(int track, int part) const;      // a part's square in the grid layout; empty = not shown
   SkRect masterRect(int which) const;              // task WLP2: the Master row: 0 row, 1 gain box, 2 FX, 3 Mixer, 4 Map,
                                                    // 5 the add-track rows, 6 + Audio, 7 + Instrument, 8 Write, 9 Lanes

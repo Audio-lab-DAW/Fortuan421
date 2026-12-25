@@ -4,7 +4,7 @@
 
 A song of one tone (120 bpm, loop beats 0 to 4) plays on the null device with clicks on beats 1, 2 and 3 (an accent on 1), then
 again with the click off. The recording minus the song must be: the click's samples x gain, starting exactly on each beat's frame,
-in every pass of the loop, accent and normal as sent; nothing anywhere else (bit for bit); nothing at all with the click off.
+in every pass of the loop, accent, normal and level 3 as sent, a level without a sound silent; nothing anywhere else (bit for bit); nothing at all with the click off.
 Also: 'caps' answers click; bad sets are refused; a level-only change; the master's meter never sees the click.
 """
 import json, math, os, struct, sys, tempfile, time
@@ -46,7 +46,7 @@ scene = {"sr": SR, "quantum": 128, "bpm": 120, "master": 1, "masterFx": [], "fra
          "nodes": [{"id": "t", "kind": "audio", "vol": 1, "pan": 0, "fx": [], "aclips": [{"file": tone, "at": 0, "off": 0, "dur": 6, "gain": 1}]}],
          "inputs": {"@master": [{"from": "t"}]}}
 sp = os.path.join(out, "scene.json"); json.dump(scene, open(sp, "w"))
-HI = [0.5] * 200 + [0.25] * 100; LO = [-0.25] * 150
+HI = [0.5] * 200 + [0.25] * 100; LO = [-0.25] * 150; S3 = [0.125] * 80   # level 3 (alengine 1.78): a soft beat with a sound of its own
 b64 = lambda a: __import__("base64").b64encode(struct.pack("<%df" % len(a), *a)).decode()
 GAIN = 0.5
 
@@ -59,13 +59,13 @@ def run(click_on):
         caps = E.cmd(cmd="caps")
         check(caps.get("ok") and caps.get("click") is True, "'caps' answers click (alengine 0.76)")
         bad = [E.cmd(cmd="click", on=True, hi=b64(HI), lo=b64(LO), at="3:1,1:1"), E.cmd(cmd="click", gain=9),
-               E.cmd(cmd="click", on=True, hi="@@", lo=b64(LO), at="1:2"), E.cmd(cmd="click", on=True, hi=b64(HI), lo=b64(LO), at="1:3")]
-        check(all(b.get("ok") is False for b in bad), "falling beats, a gain of 9, bad base64 and level 3 are refused", [b.get("error") for b in bad])
+               E.cmd(cmd="click", on=True, hi="@@", lo=b64(LO), at="1:2"), E.cmd(cmd="click", on=True, hi=b64(HI), lo=b64(LO), at="1:5")]
+        check(all(b.get("ok") is False for b in bad), "falling beats, a gain of 9, bad base64 and level 5 are refused", [b.get("error") for b in bad])
     E.cmd(cmd="project", path=sp)
     E.cmd(cmd="loop", on=True, a=0, b=4)
-    a = E.cmd(cmd="click", on=True, hi=b64(HI), lo=b64(LO), at="1:2,2:1,3:1", gain=0.2) if click_on else E.cmd(cmd="click", on=False)
+    a = E.cmd(cmd="click", on=True, hi=b64(HI), lo=b64(LO), s3=b64(S3), at="1:2,2:1,2.5:4,3:3", gain=0.2) if click_on else E.cmd(cmd="click", on=False)
     if click_on:
-        check(a.get("ok") and a.get("clicks") == 3, "the set is taken (3 clicks)", a)
+        check(a.get("ok") and a.get("clicks") == 4, "the set is taken (4 clicks; the one of level 4 has no sound and stays silent)", a)
         check(E.cmd(cmd="click", gain=GAIN).get("gain") == GAIN, "a level-only change")
     E.ev.clear()
     E.cmd(cmd="play", beat=0); time.sleep(4.6)
@@ -88,7 +88,7 @@ if len(rec) > 8 * SR:
     dL, dR, m = residual(rec)
     want = [0.0] * m
     for p in range(3):
-        for b, s in ((1, HI), (2, LO), (3, LO)):
+        for b, s in ((1, HI), (2, LO), (3, S3)):
             at = p * LOOP + b * FPB
             for k, x in enumerate(s):
                 if at + k < m: want[at + k] = x * GAIN

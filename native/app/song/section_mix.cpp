@@ -622,7 +622,7 @@ void Song::sectionList(const AutoArgs& a, const std::vector<std::string>& listed
   if (!P || !a.sections) return;
   const Value T = value().get("tracks");
   for (const MixPlan::Var& q : P.vars) {
-    if (std::count(listed.begin(), listed.end(), q.pid) || (a.held == q.pid && !a.held.empty())) continue;
+    if (std::count(listed.begin(), listed.end(), q.pid) || (a.held == q.pid && !a.held.empty()) || a.along.count(q.pid)) continue;
     std::string head;
     std::vector<double> v = q.v, map;
     bool fade = true;

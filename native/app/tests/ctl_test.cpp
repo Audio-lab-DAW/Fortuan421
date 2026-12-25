@@ -13,6 +13,7 @@
 #include "core/text.h"
 #include "core/ui/view.h"
 #include "ctl/hub.h"
+#include "frame/store.h"
 #include "ctl/push1.h"
 #include "ctl/push_view.h"
 #include "midiwin/midiwin.h"
@@ -41,6 +42,10 @@ struct Fake : Model {
   struct N { int t; bool on; int p; float v; };
   std::vector<N> notes;
   std::vector<std::pair<int, float>> press;
+  struct M { std::string kind; int t, ch, p; float v; };
+  std::vector<M> fingers;   // what MPE played
+  std::vector<int> voices;  // the tracks with voices for the fingers
+  float bent = 0;
   bool play_ = false, metro = false, mixer = false;
   double beat_ = 0, bpm_ = 120;
   int root = 0;
@@ -90,6 +95,9 @@ struct Fake : Model {
   }
   void note(int t, bool on, int p, float v) override { notes.push_back({t, on, p, v}); }
   void pressure(int t, int p, float v) override { press.push_back({p, v}); }
+  void bend(int t, float v) override { bent = v; }
+  void mpe(int t, const char* k, int ch, int p, float v) override { fingers.push_back({k, t, ch, p, v}); }
+  void mpeTracks(const std::vector<int>& ts) override { voices = ts; }
   int keyRoot() override { return root; }
   std::string scaleName() override { return sc; }
   std::vector<int> scale() override { return {0, 2, 4, 5, 7, 9, 11}; }
@@ -199,12 +207,142 @@ struct TestHost : Host {
   std::string backendName() override { return "CPU raster"; }
   double displayHz() override { return 60; }
 };
+
+// MPE Input: every finger bends and presses its own note (channels 2 to 16), and the switch for pressure
+void mpeChecks(const std::string& out) {
+  std::error_code ec;
+  fs::remove_all(out + "/mpe", ec);
+  fs::create_directories(out + "/mpe");
+  frame::Prefs P(out + "/mpe");
+  P.define("midi.mpe", frame::Json(false));
+  P.define("midi.pressure", frame::Json(true));
+  Fake model;
+  double now = 10;
+  auto vm = std::make_unique<VirtualMidi>();
+  VirtualMidi& m = *vm;
+  Hub hub(std::move(vm), model, &P, [&] { return now; });
+  std::vector<std::string> said;
+  hub.say = [&](const std::string& t) { said.push_back(t); };
+  int in = 0, sentOut = 0;
+  hub.onMidi = [&](bool o) { ++(o ? sentOut : in); };
+  m.plug({"in:roli", "Seaboard Block", "ROLI", true, false}, {});
+  auto msg = [&](std::vector<uint8_t> b) { now += 0.01; m.inject("in:roli", b); };
+  auto bendTo = [&](int ch, float semis, float range) {
+    const int v = std::clamp((int)std::lround(8192 + semis / range * 8192), 0, 16383);
+    msg({(uint8_t)(0xE0 | ch), (uint8_t)(v & 127), (uint8_t)(v >> 7)});
+  };
+  auto rpn = [&](int ch, int lo, int v) { msg({(uint8_t)(0xB0 | ch), 101, 0}); msg({(uint8_t)(0xB0 | ch), 100, (uint8_t)lo}); msg({(uint8_t)(0xB0 | ch), 6, (uint8_t)v}); };
+
+  // off, as it comes: a note on any channel is a plain note
+  msg({0x91, 60, 100});
+  check(model.notes.size() == 1 && model.fingers.empty() && model.voices.empty(), "MPE off: a note on channel 2 is a plain note");
+  check(in == 1 && sentOut == 0, "the In light hears about it");
+  msg({0x81, 60, 0});
+  rpn(0, 6, 15);
+  rpn(0, 6, 15);
+  check(said.size() == 1 && has(said[0], "MPE Input"), "MPE off and an MPE controller says hello: one line tells of the switch");
+
+  P.set("midi.mpe", frame::Json(true));
+  hub.appChanged();
+  check(model.voices == std::vector<int>{0}, "MPE on: the selected track gets voices for the fingers");
+  model.notes.clear();
+  bendTo(1, 0, 48);
+  msg({0x91, 60, 100});
+  msg({0x92, 64, 90});
+  check(model.notes.empty() && model.fingers.size() == 2 && model.fingers[0].kind == "on" && model.fingers[0].ch == 1 && model.fingers[0].p == 60 && model.fingers[1].ch == 2 && model.fingers[1].p == 64,
+        "two fingers play on their own channels");
+  bendTo(1, 3, 48);
+  check(model.fingers.back().kind == "bend" && model.fingers.back().ch == 1 && std::fabs(model.fingers.back().v - 3) < 0.02 && model.bent == 0, "one finger slides 3 semitones up: its note only");
+  rpn(2, 0, 24);
+  bendTo(2, -2, 24);
+  check(model.fingers.back().ch == 2 && std::fabs(model.fingers.back().v + 2) < 0.02, "the controller's own bend range counts (24 semitones)");
+  msg({0xD1, 127});
+  check(model.fingers.back().kind == "press" && model.fingers.back().ch == 1 && std::fabs(model.fingers.back().v - 1) < 1e-4, "a firm finger is as loud as the note");
+  msg({0xD1, 0});
+  check(model.fingers.back().kind == "press" && model.fingers.back().v > 0.4f, "a light finger stays audible");
+  bendTo(0, 1, 2);
+  {
+    const size_t n = model.fingers.size();
+    check(n > 2 && model.fingers[n - 1].kind == "bend" && model.fingers[n - 2].kind == "bend" && std::fabs(model.fingers[n - 2].v - 4) < 0.03 && std::fabs(model.fingers[n - 1].v + 1) < 0.03,
+          "the master channel bends the whole hand on top");
+  }
+  bendTo(0, 0, 2);
+  msg({0xB1, 74, 90});
+  P.set("midi.pressure", frame::Json(false));
+  size_t before = model.fingers.size();
+  msg({0xD2, 80});
+  check(model.fingers.size() == before, "Pad and key pressure off: a press changes nothing");
+  P.set("midi.pressure", frame::Json(true));
+  msg({0x81, 60, 0});
+  check(model.fingers.back().kind == "off" && model.fingers.back().ch == 1 && model.fingers.back().p == 60, "a finger lifts: its note ends");
+  model.sel = 2;
+  hub.appChanged();
+  msg({0x82, 64, 0});
+  check(model.fingers.back().kind == "off" && model.fingers.back().t == 0, "another track selected while a key is held: the note ends where it began");
+  check(model.voices == std::vector<int>{2}, "the new track gets the voices");
+  msg({0x93, 67, 90});
+  P.set("midi.mpe", frame::Json(false));
+  hub.appChanged();
+  check(model.fingers.back().kind == "off" && model.fingers.back().p == 67 && model.voices.empty(), "MPE switched off while a key is held: the note ends, the voices go");
+  // a plain keyboard with pressure off
+  P.set("midi.pressure", frame::Json(false));
+  model.press.clear();
+  msg({0x90, 60, 100});
+  msg({0xD0, 90});
+  check(model.press.empty(), "a plain keyboard: no pressure while it is off");
+  P.set("midi.pressure", frame::Json(true));
+  msg({0xD0, 91});
+  check(model.press.size() == 1, "and again when it is on");
+}
 }  // namespace
+
+// A Push that is switched on while the app is open: its ports come one by one, and it is still starting up itself
+static void switchOnChecks() {
+  Fake model;
+  double now = 10;
+  auto vm = std::make_unique<VirtualMidi>();
+  VirtualMidi& m = *vm;
+  Hub hub(std::move(vm), model, nullptr, [&] { return now; });
+  auto advance = [&](double dt) {
+    const double end = now + dt;
+    for (int guard = 0; guard < 10000; guard++) {
+      const double due = hub.nextDue();
+      if (due < 0 || due > end) break;
+      now = std::max(now, due);
+      hub.tick();
+    }
+    now = end;
+  };
+  const MidiPort in{"in:p1", "Ableton Push Live Port", "Ableton", true, false}, outp{"out:p1", "Ableton Push Live Port", "Ableton", false, false};
+  auto hellos = [&] { int n = 0; for (auto& s : m.sent) n += s.b.size() == 9 && s.b[4] == 0x62; return n; };
+
+  MidiPort noName = in;
+  noName.name = "";
+  m.setPorts({noName});
+  check(!hub.push(), "switched on: a port without a name yet is no Push");
+  m.setPorts({in});
+  check(hub.push() && count(m, 0x90) == 0, "its input has its name: the Push profile, nothing can light up yet");
+  m.setPorts({in, outp});
+  check(hub.push() && hellos() == 1 && count(m, 0x90) == 64, "its output comes a moment later: hello and every pad");
+  m.sent.clear();
+  m.setPorts({in, outp});
+  check(m.sent.empty(), "the same ports again: nothing is started twice");
+  advance(1.1);
+  check(hellos() == 1 && count(m, 0x90) >= 64 && lineMsg(m, 0).size() > 60, "a second later everything is said again (it was still starting up)");
+  advance(10);
+  check(hellos() == 3, "three times in all, then never again");
+  m.setPorts({});
+  check(!hub.push(), "switched off: gone");
+  m.sent.clear();
+  m.setPorts({in, outp});
+  check(hub.push() && hellos() == 1 && count(m, 0x90) == 64, "switched on again: lit again");
+}
 
 int pushAppChecks(const std::string& out);  // push_app_test.cpp
 int learnAppChecks(const std::string& out);  // tests/learn_app_test.cpp
 int surfacesAppChecks(const std::string& out);  // tests/surfaces_app_test.cpp
 int miniPushAppChecks(const std::string& out);
+int midiAppChecks(const std::string& out);  // tests/midi_app_test.cpp
 
 int main(int argc, char** argv) {
   std::string out = "ctl-out";
@@ -1010,10 +1148,13 @@ int main(int argc, char** argv) {
   check(dark == 64 && !hub.push(), "every pad dark, profile gone");
   check(asked >= 0, "the hub asked the frame clock for wakes (no timers of its own)");
 
+  switchOnChecks();
+  mpeChecks(out);
   gFails += pushAppChecks(out + "/app");
   gFails += learnAppChecks(out + "/app");
   gFails += surfacesAppChecks(out + "/app");
   gFails += miniPushAppChecks(out + "/app");
+  gFails += midiAppChecks(out + "/app");
   std::printf("%s: %d failed\n", gFails ? "FAILED" : "all passed", gFails);
   return gFails ? 1 : 0;
 }

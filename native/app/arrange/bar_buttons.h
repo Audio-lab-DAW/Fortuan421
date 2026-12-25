@@ -8,6 +8,7 @@
 
 #include "arrange/frame_bars.h"
 #include "core/ui/anim.h"
+#include "core/ui/live_sign.h"
 
 namespace fn::ui {
 
@@ -53,10 +54,17 @@ class CaptureButton : public WebButton {
   int count() const { return (int)fNotes.size(); }
   void paint(SkCanvas* c, const Ctx& x) override;
   void wake(double) override { refresh(); }
+  bool tick(double now) override;  // its reel turns while notes come in and a second after
+  double turned() const { return fRun.turned(); }
   std::shared_ptr<bool> alive = std::make_shared<bool>(true);
 
  private:
+  static constexpr float kSignH = 15;
+  SkRect signBox() const;
   std::vector<BarNote> fNotes;
+  SignRun fRun;
+  double fUntil = 0;
+  bool fCame = false;
 };
 
 }  // namespace fn::ui

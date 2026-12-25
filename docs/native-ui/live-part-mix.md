@@ -45,7 +45,7 @@ Effect switches (on, off) are not in the mix a part stores.
 - `Song::hearParts`: the typed tracks show the Mutes of the parts that are heard. For the engine a Mute is a level of 0 in that stretch.
 - A round has a number, `al::partPass(the part's number, round)`. The pick of a macro is `al::randPick(pass, 0, chanceSalt(part, macro))`:
   screen, engine and take work it out by themselves and agree. A held track counts on in the part it was held in.
-- 421Thalamus (alengine 1.81): `"rt":3`, `"t":"pass"` and, without Live, `"sp"` = where the song's parts are (core/mod_graph.h).
+- 421Thalamus (alengine 1.83): `"rt":3`, `"t":"pass"` and, without Live, `"sp"` = where the song's parts are (core/mod_graph.h).
 - arrange/part_hands.cpp: `touchPartKnob`, `storePartMix`, `storePartKnob`, `partMixItems`, `partAtNow`.
 
 ## What it costs

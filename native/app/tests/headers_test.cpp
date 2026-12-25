@@ -816,8 +816,63 @@ int main(int argc, char** argv) {
 
     // Alt on Solo: only this one, and back
     auto alt = [&](int t) { pe(PointerEvent::Move, btn(t, 1)); pe(PointerEvent::Down, btn(t, 1), kAlt); pe(PointerEvent::Up, btn(t, 1), kAlt); settle(); };
+    auto with = [&](int t, int b, uint32_t mods) { pe(PointerEvent::Move, btn(t, b)); pe(PointerEvent::Down, btn(t, b), mods); pe(PointerEvent::Up, btn(t, b), mods); settle(); };
+    // one track at a time (Settings, Arrange), and the key for the opposite
     click(btn(f, 1));
+    st = steps();
     click(btn(f + 1, 1));
+    check(row("solo") == ".x..0" && steps() == st + 1, "a click on Solo takes the other solo off, in one step: " + row("solo"));
+    with(f + 2, 1, kPrimary);
+    with(f + 3, 1, kPrimary);
+    check(row("solo") == ".xxx0", "with the key it is added: " + row("solo"));
+    with(f + 3, 1, kPrimary);
+    check(row("solo") == ".xx.0", "and taken off alone: " + row("solo"));
+    click(btn(f + 2, 1));
+    check(row("solo") == "..x.0", "a click on one of several: only this one is left: " + row("solo"));
+    click(btn(f + 2, 1));
+    check(row("solo") == "....0", "a click on the only one: off");
+    with(f, 1, kPrimary);
+    pe(PointerEvent::Down, btn(f + 1, 1));
+    pe(PointerEvent::Move, btn(f + 3, 1));
+    pe(PointerEvent::Up, btn(f + 3, 1));
+    check(row("solo") == ".xxx0", "held and moved on: the ones passed are added: " + row("solo"));
+    A->clearSolos();
+    click(btn(f, 2));
+    click(btn(f + 1, 2));
+    check(row("arm") == ".x..0", "record: one at a time: " + row("arm"));
+    with(f + 3, 2, kPrimary);
+    check(row("arm") == ".x.x0", "with the key: " + row("arm"));
+    A->selectTrack(f);
+    app->frame().cmds.run("rec.arm");
+    check(row("arm") == "x...0", "the command: " + row("arm"));
+    A->selectTrack(f + 1);
+    app->frame().cmds.run("rec.armOther");
+    check(row("arm") == "xx..0", "the other command: " + row("arm"));
+    A->disarmAll();
+    app->frame().prefs.set("arrange.soloOne", frame::Json(false));
+    app->frame().prefs.set("arrange.armOne", frame::Json(false));
+    for (int b : {1, 2}) {
+      const char* k = b == 1 ? "solo" : "arm";
+      click(btn(f, b));
+      click(btn(f + 1, b));
+      check(row(k) == "xx..0", std::string("switched off: a click adds: ") + row(k));
+      with(f + 2, b, kPrimary);
+      check(row(k) == "..x.0", std::string("and the key takes the others off: ") + row(k));
+    }
+    A->clearSolos();
+    A->disarmAll();
+    app->frame().prefs.set("arrange.soloOne", frame::Json(true));
+    app->frame().prefs.set("arrange.armOne", frame::Json(true));
+    A->setTrackSel({S->tracks[f].id, S->tracks[f + 1].id});
+    with(f + 3, 1, kPrimary);
+    click(btn(f, 1));
+    check(row("solo") == "xx..0", "on one of several selected tracks: all of them, the others off: " + row("solo"));
+    A->clearSolos();
+    A->setTrackSel({});
+    A->selectTrack(f);
+
+    click(btn(f, 1));
+    with(f + 1, 1, kPrimary);
     check(row("solo") == "xx..0", "two tracks soloed");
     st = steps();
     alt(f + 3);
@@ -826,7 +881,7 @@ int main(int argc, char** argv) {
     check(row("solo") == "..x.0", "and on to another one: " + row("solo"));
     alt(f + 2);
     check(row("solo") == "xx..0", "the same again: the two from before: " + row("solo"));
-    click(btn(f + 1, 1));
+    with(f + 1, 1, kPrimary);
     alt(f);
     check(row("solo") == "....0", "on the only one: nothing is soloed: " + row("solo"));
     pe(PointerEvent::Down, btn(f, 1), kAlt);

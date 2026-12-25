@@ -91,7 +91,9 @@ struct DeviceHost {
   // a modulator's own dials (song/mod_dials.h ids): the same three
   std::function<ui::DialLook(const std::string& pid)> modLook;
   std::function<int(const std::string& pid, double n, int phase)> modTouch;
-  std::function<void(const std::string& pid, SkPoint at)> modMenu;
+  std::function<void(const std::string& mod)> modNotes;                     // its drops as notes (Weather)
+  std::function<bool(const std::vector<std::string>& pids)> modPull;  // several of them in one hand
+  std::function<void(const std::string& pid, SkPoint at, std::vector<ui::MenuItem> more)> modMenu;
   std::function<void(const std::string& id, SkPoint at)> deviceMenu;  // right click on a device, window coordinates
   std::function<void(const std::string& id)> change;       // the rail's Change button: try other devices in this place
   std::function<std::vector<ui::MenuItem>(const std::string& id)> modeItems;  // a merged device's modes (family.h)
@@ -284,7 +286,7 @@ class IconButton : public ui::View {
 // One button in two halves: left = show / hide the picture, right = show / hide the parameters. A dimmed half is hidden.
 class TwinButton : public ui::View {
  public:
-  static constexpr float kHalf = 23, kH = 26, kRailH = 22;  // kH: as high as the preset box beside it, on the same lines (Ilja, 24 Dec 2026)
+  static constexpr float kHalf = 23, kH = 28, kRailH = 22;  // kH: as high as the preset box with its arrows beside it, on the same lines (Ilja, 24 Dec 2026)
   TwinButton(bool stacked, std::function<void()> visual, std::function<void()> params);
   void setShown(bool visual, bool params);
   std::function<void(SkPoint at)> onMenu;  // right click on either half, window coordinates
@@ -344,6 +346,12 @@ class DevicePanel : public ui::View {
   const DeviceState& state() const { return fS; }
   void setState(const DeviceState& s);  // from outside (undo, automation): refreshes every control
   void setValue(const std::string& k, double v);
+  // note lengths on ms and Hz dials (note_lengths.h), in beats; from the dial's right-click menu
+  void setNote(const std::string& k, double beats);
+  void freeNote(const std::string& k);            // stop following the tempo, the number stays
+  double noteHeld(const std::string& k) const;    // 0 = none
+  std::string valueText(const ParamDef& q, float t) const;  // "1/8D" while held, else the number
+  void setBand(const std::string& k, double v);   // a dial of the Pro EQ's picked band ("band.f")
   void applyPreset(int i);  // the device's own list first, then the user's own presets
   void showPad(int pad);    // Drum kit: the dials show this pad (the song has it as the selected one already)
   int presetCount() const { return (int)(fD.presets.size() + ownNames().size()); }
@@ -457,7 +465,7 @@ class DevicePanel : public ui::View {
   bool tableChoice(const std::string& k) const;        // a choice that also offers the song's own wavetables
   // a choice that names the track whose notes the device follows: Keystone's Track, Notes from on the Comb and on Resonant
   // Matter, Filament and Lattice. Its list is the song's tracks (DeviceHost::noteTracks), its value a track's id
-  static bool trackChoice(const std::string& k) { return k == "srcT" || k == "ksrcT" || k == "ptrk"; }
+  static bool trackChoice(const std::string& k) { return k == "srcT" || k == "srcM" || k == "ksrcT" || k == "ptrk"; }
   std::string tableId(const std::string& n) const;     // and what it is set to for table n
   // a choice whose list or whose words come from the song or from the other settings: a track, the notes of the Volume
   // Shaper's track, the bands it has. Its words now ("" = the plain ones), and whether its list is one of these
@@ -569,6 +577,7 @@ class DevicePanel : public ui::View {
   RemoteMap* fRcOver = nullptr;
   std::vector<RemotePage> fRcFirst;             // what it starts with: the device's first dials
   std::array<ui::Dial*, 8> fRcDials{};
+  std::map<std::string, double> fRcNl;  // the note lengths the Remote Controls read out
   int fRcPage = 0, fRcMap = -1;
   bool fRcOpen = false, fRcDirty = false;
   View* fEqBox = nullptr;

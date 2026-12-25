@@ -36,6 +36,8 @@ class SongModel : public Model {
   void setArm(int i, bool on) override;
   void setMute(int i, bool on) override;
   void setSolo(int i, bool on) override;
+  void pressSolo(int i, bool other) override;
+  void pressArm(int i, bool other) override;
   void newTrack() override;
   CParam param(const std::string& id) override;
   void setParam(const std::string& id, double norm) override;
@@ -51,6 +53,8 @@ class SongModel : public Model {
   void pressure(int track, int pitch, float v) override;
   void bend(int track, float v) override;
   void cc(int track, int num, float v) override;
+  void mpe(int track, const char* kind, int channel, int pitch, float v) override;
+  void mpeTracks(const std::vector<int>& tracks) override;
   int keyRoot() override { syncKey(); return fRoot; }
   std::string scaleName() override;
   std::vector<int> scale() override;

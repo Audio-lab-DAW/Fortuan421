@@ -2,6 +2,7 @@
 #include "core/ui/win_tab.h"
 #include "core/ui/flat.h"
 #include "devices/pic_controls.h"
+#include "devices/note_lengths.h"
 #include "devices/dock.h"
 
 #include "devices/train_box.h"
@@ -160,7 +161,9 @@ DevicesDock::DevicesDock() {
     if (phase == 0) fHeldKnobs.push_back(pid); else if (phase == 2) fHeldKnobs.clear();
     return touch ? touch(pid, n, phase) : 0;
   };
-  fHost.modMenu = [this](const std::string& pid, SkPoint at) { modMenu(pid, at); };
+  fHost.modNotes = [this](const std::string& mod) { if (rainNotes) rainNotes(fTrack, mod); };
+  fHost.modPull = [this](const std::vector<std::string>& pids) { return pullKnobs && pullKnobs(pids); };
+  fHost.modMenu = [this](const std::string& pid, SkPoint at, std::vector<ui::MenuItem> more) { modMenu(pid, at, std::move(more)); };
   // a plug-in's presets belong to that plug-in, not to all plug-ins
   static auto kind = [](const DeviceState& s) { return s.type == "vst3" ? plugKind(s) : s.type; };
   static auto inst = [](const DeviceState& s) { return s.type != "vst3" && s.inst; };
@@ -352,6 +355,8 @@ DevicesDock::DevicesDock() {
   fMods->onClose = [this] { closeModulators(); };
   fMods->lookOf = fHost.modLook;
   fMods->touch = fHost.modTouch;
+  fMods->rainNotes = fHost.modNotes;
+  fMods->pullKnobs = fHost.modPull;
   fMods->knobMenu = fHost.modMenu;
 
   // one row that scrolls as a whole, from edge to edge of the window: the track's strip, a "+", the devices (Ilja, 23 Dec 2026)
@@ -366,7 +371,7 @@ DevicesDock::DevicesDock() {
   fStrip->onKey = [this](const char* k, fm::Value v) { if (fTrack >= 0 && trackKey) trackKey(fTrack, k, std::move(v)); };
   fStrip->autoNow = [this](double v, double p) { return fTrack >= 0 && trackNow ? trackNow(fTrack, v, p) : std::pair{v, p}; };
   fStrip->onToggle = [this](const char* k) { if (fTrack >= 0 && toggleTrack) toggleTrack(fTrack, k); };
-  fStrip->onRecord = [this] { if (record) record(); };
+  fStrip->onRecord = [this](bool other) { if (record) record(other); };
   fStrip->armed = [this] { return armed && armed(); };
   fStrip->onFxOn = [this] { fxOnOff(); };
   fArrow = fChain->lead()->add<ChainPlus>(&fHost, false, "");  // before the first device; rebuild() says what it adds
@@ -1153,21 +1158,29 @@ void DevicesDock::knobMenuMoving(std::vector<ui::MenuItem>& items, const DeviceS
 }
 
 void DevicesDock::knobMenu(const DeviceState& s, const std::string& key, SkPoint at) {
-  if (!window() || cur() < 0 || s.pad >= 0 || pads::own(key)) return;
+  if (!window() || cur() < 0) return;
   const std::string pid = pidOf(s.id, key);
+  const bool band = key.rfind("band.", 0) == 0;
   std::vector<ui::MenuItem> items;
   const DevicePanel* dp = panelOf(s.id);
-  if (!onMaster() && (!dp || dp->def().automates())) knobMenuMoving(items, s, pid);
-  items.push_back({"Back to the default", [this, id = s.id, key] {
+  // a drum pad's dials and those of a Pro EQ band have no lanes
+  if (!onMaster() && s.pad < 0 && !pads::own(key) && !band && (!dp || dp->def().automates())) knobMenuMoving(items, s, pid);
+  if (const ParamDef* q = !dp || s.type == "vst3" ? nullptr : band ? &eqBandParam(key) : dp->def().param(key)) {  // (a plug-in's numbers are its own)
+    std::function<void()> stop;
+    if (!band) stop = [this, id = s.id, key] { if (DevicePanel* p = panelOf(id)) p->freeNote(key); };
+    ui::MenuItem note = noteMenu(*q, band ? 0 : dp->noteHeld(key), [this, id = s.id, key](double beats) { if (DevicePanel* p = panelOf(id)) p->setNote(key, beats); }, stop);
+    if (!note.label.empty()) items.push_back(std::move(note));
+  }
+  items.push_back({"Back to the default", [this, id = s.id, key, band] {
     DevicePanel* p = panelOf(id);
-    const ParamDef* q = p ? p->def().param(key) : nullptr;
+    const ParamDef* q = !p ? nullptr : band ? &eqBandParam(key) : p->def().param(key);
     if (q) p->setValue(key, q->def);
   }});
   openMenu(*window(), scoped(std::move(items)), at);
 }
 
 // a dial of a modulator: its lane, the modulators that move it, its default
-void DevicesDock::modMenu(const std::string& pid, SkPoint at) {
+void DevicesDock::modMenu(const std::string& pid, SkPoint at, std::vector<ui::MenuItem> more) {
   std::string tid, mid, key;
   if (!window() || cur() < 0 || !song::modPidParts(pid, tid, mid, key)) return;
   const fm::Value M = trackValue().get("mods");
@@ -1214,6 +1227,7 @@ void DevicesDock::modMenu(const std::string& pid, SkPoint at) {
   for (auto& [type, name] : ModulatorsView::types()) mod.kids.push_back({"New " + name, [link, t = type, device] { link("", t, device); }});
   items.push_back(std::move(mod));
   if (knobItems) knobItems(pid, items);
+  for (ui::MenuItem& m : more) items.push_back(std::move(m));  // a note length for a dial that counts time
   items.push_back({"-"});
   items.push_back({"Back to the default", [this, mid, key] {
     const fm::Value M = trackValue().get("mods");
@@ -1401,6 +1415,11 @@ fm::Value DevicesDock::freshDevice(const DeviceDef& d, const std::string& preset
     if (const std::string f = fOwn.sounds(d.type, d.inst, n); !f.empty() && (!sounds || !(bringSounds && bringSounds(f)))) return {};
     return fOwn.apply(d.type, d.inst, n, v);
   }
+  if (d.plug() && !preset.empty()) {  // one of its own (devices/plug_presets.h)
+    Preset p;
+    p.id = preset;
+    return newDevice(d, id, p);
+  }
   for (auto& p : d.presets) if (!preset.empty() && p.id == preset) return newDevice(d, id, p);
   return v;
 }
@@ -1444,6 +1463,21 @@ void DevicesDock::swapDevice(const DeviceDef& d, const std::string& preset) {
   const int at = fChg.on ? trackIndex(fChg.track) : -1;
   if (at < 0 || (d.type == fChg.now && preset == fChg.preset)) return;
   Scope there(this, at);  // (it may be a device in a window of its own, on another track)
+  // the next preset of a plug-in that this visit brought in: it stays loaded and only gets the preset. The one that was there
+  // before is never touched: Escape brings it back as it was
+  if (d.plug() && plugPreset && !preset.empty() && !fChg.preset.empty() && d.type == fChg.now) {
+    fm::Value there_ = trackValue().get("inst");
+    if (!fChg.inst) {
+      const fm::Value F = trackValue().get("fx");
+      there_ = fm::Value();
+      for (size_t i = 0; i < F.size(); ++i) if (F.at(i).get("id").str() == fChg.id) there_ = F.at(i);
+    }
+    if (const std::string key(songPlug(there_).get("key").str()); !key.empty()) {
+      fChg.preset = preset;
+      plugPreset(key, preset);
+      return;
+    }
+  }
   const bool back = d.type == fChg.type && preset.empty();  // the old one again: as it was, with its settings
   const fm::Value made = back ? fChg.was : freshDevice(d, preset);
   if (!made.isObj()) return;
@@ -1803,7 +1837,7 @@ void DevicesDock::changed(const DeviceState& st, const std::string& key) {
     for (size_t i = 0; i < F.size(); ++i) xs.push_back((int)i == slot ? fxValue(F.at(i), s) : F.at(i));
     v = fm::makeArr(std::move(xs));
   } else return;
-  put(k, v, !live && key != "c:an" && key != "eqs" && key != "rc" && key != "gpos");  // the Pro EQ's spectrum and the Remote Controls are no sound: no new scene
+  put(k, v, !live && key != "c:an" && key != "eqs" && key != "rc" && key != "noteLen" && key != "gpos");  // the Pro EQ's spectrum, the Remote Controls and a note length let go are no sound: no new scene
 }
 
 // Sample Delay moves the whole track (and, played earlier, all the others): that is a new plan for the engine, not a knob
@@ -2118,6 +2152,8 @@ DeviceHost* DevicesDock::floatHost(const std::string& tid) {
   h->setMods = within(tid, fHost.setMods);
   h->mapMod = within(tid, fHost.mapMod);
   h->modTouch = within(tid, fHost.modTouch);
+  h->modNotes = within(tid, fHost.modNotes);
+  h->modPull = within(tid, fHost.modPull);
   h->modMenu = within(tid, fHost.modMenu);
   h->difference = within(tid, fHost.difference);
   h->differs = within(tid, fHost.differs);
@@ -2296,7 +2332,7 @@ void DevicesDock::syncFloats() {
     if (f.win && &f.win->panel()->def() != d) close(f);
     if (f.win && f.type != st->type) close(f);
     if (!f.win) open(f, *st, *d);
-    else if (f.win->panel()->state().v != st->v || f.win->panel()->state().s != st->s || f.win->panel()->state().on != st->on || !(f.win->panel()->state().rc == st->rc)) f.win->panel()->setState(*st);
+    else if (f.win->panel()->state().v != st->v || f.win->panel()->state().s != st->s || f.win->panel()->state().on != st->on || !(f.win->panel()->state().rc == st->rc) || f.win->panel()->state().nl != st->nl) f.win->panel()->setState(*st);
     const fm::Value col = T.get("color");
     f.win->setTrack(std::string(T.get("name").str()), song::parseColor(col.isStr() ? col.str() : "", 0xff888888));
   }

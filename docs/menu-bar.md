@@ -297,18 +297,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Next Hit, Clip Edge or Marker (Alt+→ / Ctrl+→) `nav.hitNext`
 - Previous Hit, Clip Edge or Marker (Alt+← / Ctrl+←) `nav.hitPrev`
 
-- Live
-  - Live (Shift+L) `live.on`
-  - Next Part `live.next`
-  - Previous Part `live.prev`
-  - Stay in This Part `live.cancel`
-  - Hold the Selected Track in Its Part `live.hold`
-  - Let Go of Every Held Track `live.release`
-  - Copy This Part Beside the Song `live.copy`
-  - New Part of 4 Bars `live.new.4`
-  - New Part of 8 Bars `live.new.8`
-  - New Part of 16 Bars `live.new.16`
-- Cycle (Loop) (L) `transport.loop`
+- Cycle (Loop) (L / Shift+L) `transport.loop`
 - Loop the Selection (Ctrl+L) `loop.selection`
 - Loop the Section at the Playhead `arr.secLoop`
 - Skip the Loop Range When Playing `arrange.skip`

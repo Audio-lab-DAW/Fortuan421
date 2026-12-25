@@ -14,6 +14,7 @@
 #include <imm.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#include <tlhelp32.h>
 #include <d3d12.h>
 #include <dxgi1_6.h>
 
@@ -47,6 +48,7 @@
 #include "platform/fontmgr.h"
 #include "frame/update_install.h"
 #include "platform/gpu_selftest.h"
+#include "platform/input_devices.h"
 #include "platform/window_place.h"
 
 #pragma comment(lib, "imm32.lib")
@@ -139,7 +141,10 @@ fn::Key keyOf(WPARAM vk) {
     case VK_OEM_COMMA: return fn::Key::Comma;
     case VK_OEM_3: return fn::Key::Grave;
     case VK_OEM_2: case VK_DIVIDE: return fn::Key::Slash;
-    default: return ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9')) ? fn::letterKey((char)vk) : fn::Key::Unknown;
+    case VK_OEM_102: return fn::Key::Iso;
+    default:
+      if (vk >= VK_F13 && vk <= VK_F24) return fn::Key(int(fn::Key::F13) + int(vk - VK_F13));
+      return ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9')) ? fn::letterKey((char)vk) : fn::Key::Unknown;
   }
 }
 
@@ -372,6 +377,19 @@ class WinWindow : public fn::Host {
     PostMessageW(hwnd, WM_NULL, 0, 0);  // wake the loop if it waits for messages only
   }
   void wakeFromThread() override { PostMessageW(hwnd, kEngineReady, 0, 0); }
+  bool programRuns(const std::string& name) override {  // "Elgato Stream Deck" is StreamDeck.exe, "TourBox Console" is TourBoxConsole.exe
+    std::wstring exe(name.rfind("Elgato ", 0) == 0 ? name.begin() + 7 : name.begin(), name.end());
+    std::erase(exe, L' ');
+    exe += L".exe";
+    HANDLE all = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (all == INVALID_HANDLE_VALUE) return false;
+    PROCESSENTRY32W p{};
+    p.dwSize = sizeof p;
+    bool runs = false;
+    for (BOOL on = Process32FirstW(all, &p); on && !runs; on = Process32NextW(all, &p)) runs = _wcsicmp(p.szExeFile, exe.c_str()) == 0;
+    CloseHandle(all);
+    return runs;
+  }
   bool openUrl(const std::string& url) override {
     if (url.rfind("https://", 0) != 0) return false;
     return (INT_PTR)ShellExecuteW(hwnd, L"open", std::wstring(url.begin(), url.end()).c_str(), nullptr, nullptr, SW_SHOWNORMAL) > 32;
@@ -569,6 +587,8 @@ class WinWindow : public fn::Host {
   }
   sk_sp<SkFontMgr> fontMgr() override { return fm; }
   std::string backendName() override { return gGpu.name; }
+  std::vector<fn::MouseDevice> mice() override { return fn::platform::connectedMice(); }
+  fn::KeyboardInfo keyboard() override { return fn::platform::connectedKeyboard(); }
   int systemDark() override {
     DWORD v = 1, n = sizeof(v);
     if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme",
@@ -941,7 +961,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_MOUSEMOVE: {
       TRACKMOUSEEVENT t = {sizeof(t), TME_LEAVE, h, 0};
       TrackMouseEvent(&t);
-      w->core->pointer(w->ptr(fn::PointerEvent::Move, lp, (wp & MK_RBUTTON) ? 1 : (wp & MK_MBUTTON) ? 2 : 0, 0));
+      w->core->pointer(w->ptr(fn::PointerEvent::Move, lp, (wp & MK_RBUTTON) ? 1 : (wp & MK_MBUTTON) ? 2 : (wp & MK_XBUTTON1) ? 3 : (wp & MK_XBUTTON2) ? 4 : 0, 0));
       return 0;
     }
     case WM_MOUSELEAVE: w->core->pointer({fn::PointerEvent::Leave}); return 0;
@@ -960,6 +980,16 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       w->core->pointer(w->ptr(fn::PointerEvent::Up, lp, b));
       return 0;
     }
+    // the side buttons: Windows wants TRUE for them, and nothing is passed on (it would send Back or Forward)
+    case WM_XBUTTONDOWN: case WM_XBUTTONDBLCLK:
+      SetCapture(h);
+      if (GetKeyState(VK_MENU) < 0) w->altUsed = true;
+      w->core->pointer(w->ptr(fn::PointerEvent::Down, lp, HIWORD(wp) == XBUTTON2 ? 4 : 3, msg == WM_XBUTTONDBLCLK ? 2 : 1));
+      return TRUE;
+    case WM_XBUTTONUP:
+      ReleaseCapture();
+      w->core->pointer(w->ptr(fn::PointerEvent::Up, lp, HIWORD(wp) == XBUTTON2 ? 4 : 3));
+      return TRUE;
     case WM_MOUSEWHEEL: if (GetKeyState(VK_MENU) < 0) w->altUsed = true; w->wheel(wp, lp, false); return 0;
     case WM_MOUSEHWHEEL: w->wheel(wp, lp, true); return 0;
     case WM_GESTURE: {  // touch-screen pinch

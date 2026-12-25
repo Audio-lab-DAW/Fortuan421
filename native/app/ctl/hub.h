@@ -35,6 +35,7 @@ class Surface {
   virtual bool message(const uint8_t* b, size_t n) = 0;  // true = used
   virtual void tick(double now) {}                   // a wake came due (hub clock, seconds)
   virtual double nextDue() const { return -1; }      // when it needs the next tick (-1 = nothing pending)
+  virtual void sayAgain() {}                         // everything once more: the box may have been starting up at attach()
   virtual void refresh() {}                          // the app changed: repaint what differs
 };
 
@@ -43,6 +44,8 @@ struct Device {
   bool isVirtual = false;
   bool on = false;
   std::unique_ptr<Surface> s;  // set while on
+  std::string startedOut, startedAs;  // the output and the profile it was started with
+  std::vector<double> again;          // when to say everything again after the start
   std::string halt;            // why it was stopped by itself: "loop" (what we sent came straight back), "flood"
   // the guard's count of the last second
   double t0 = -10;
@@ -101,6 +104,9 @@ class Hub {
   // the last message of any device, for the Controllers window (onActivity is set only while it is open)
   struct Last { std::string dev; char type = 0; int ch = 0, num = 0, val = 0; } last;
   std::function<void()> onActivity;
+  std::function<void(bool out)> onMidi;  // a message came in, or went out to a device that is no pad controller (the lights in the bar)
+  bool mpe() const;       // Settings: MPE input
+  bool pressure() const;  // Settings: pad and key pressure
   std::function<void(const std::string&)> say;  // a line for the user (linked, a device was stopped)
 
   // the app's pictures of a pad controller: called when its lights or screen changed (by the view that listens)
@@ -112,9 +118,11 @@ class Hub {
   std::function<void()> openWindow;  // opens the Controllers window
   std::function<void(const std::string& control)> editPush;  // opens the Push editor at a button
   std::function<void()> onChanged;   // device list, on/off or a mapping changed (Controllers window repaints)
+  std::function<void(const std::string&)> log;  // ports that come and go, for controllers.log (nothing while nothing changes)
   std::string status() const;        // one line: "Core MIDI: 2 devices, Push 1 on"
 
  private:
+  std::string fLogged;
   void changed() { if (onChanged) onChanged(); paintApp(); }
   void message(const std::string& inId, const uint8_t* b, size_t n);
   void startSurface(Device& d);

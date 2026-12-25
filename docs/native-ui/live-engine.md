@@ -44,7 +44,7 @@ held track; the song plays on from there, from its start when a part beside the 
 Commands (group "Live"): `live.on`, `live.part.1` to `.9`, `live.next`, `live.prev`, `live.cancel`, `live.hold` (the selected
 track), `live.release`, `live.when.bar|beat|end|now`, `live.new.4|8|16`, `live.copy`, `live.times.0|1|2|4`, `live.thenStop`.
 
-## The engine (421Thalamus, alengine 1.78)
+## The engine (421Thalamus, alengine 1.79)
 
 `Engine::setParts(LiveSet)` gives the whole state each time; `liveNow` says what is heard, `made` what is rendered already. The
 line is `{"cmd":"parts"}`, described at the top of `native/engine/thalamus/parts/live.inc`. The clock alone is
