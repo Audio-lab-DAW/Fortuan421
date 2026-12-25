@@ -90,13 +90,22 @@ struct ChainSlot {
         static constexpr int kRing = 1 << 15;   // frames, a power of two
         int room = kRing;   // how many of them this one has
         bool used = false; float now = 1.f, goal = 1.f; std::vector<float> ring; int w = 0;
+        int kept = 0;   // how many frames in a row it holds: what is older is silence (gap)
         void make(float to, int n = kRing) { used = true; now = goal = to; if (ring.empty()) { room = n; ring.assign(2 * (size_t)room, 0.f); } }   // never on an audio thread
         void keep(const float* L, const float* R, int n) {
-            for (int i = 0; i < n; i++) { ring[2 * (size_t)w] = L[i]; ring[2 * (size_t)w + 1] = R[i]; w = (w + 1) & (room - 1); }
+            for (int i = 0; i < n;) {   // to the ring's end in one go
+                const int m = std::min(n - i, room - w); float* o = &ring[2 * (size_t)w];
+                for (int k = 0; k < m; k++) { o[2 * k] = L[i + k]; o[2 * k + 1] = R[i + k]; }
+                i += m; w = (w + m) & (room - 1);
+            }
+            kept = std::min(room, kept + n);
         }
+        void gap() { kept = 0; }   // a block is not kept: nothing of it is asked for
         void read(float* L, float* R, int n, int late) const {   // after keep(): what went in, that much later
-            int r = (w - n - std::max(0, std::min(room - n, late))) & (room - 1);
-            for (int i = 0; i < n; i++) { L[i] = ring[2 * (size_t)r]; R[i] = ring[2 * (size_t)r + 1]; r = (r + 1) & (room - 1); }
+            const int back = n + std::max(0, std::min(room - n, late)), none = std::max(0, std::min(n, back - kept));
+            int r = (w - back + none) & (room - 1);
+            for (int i = 0; i < none; i++) L[i] = R[i] = 0.f;
+            for (int i = none; i < n; i++) { L[i] = ring[2 * (size_t)r]; R[i] = ring[2 * (size_t)r + 1]; r = (r + 1) & (room - 1); }
         }
         bool mix(float* L, float* R, int n, int late) {   // after keep(); false: all the device's
             if (now == 1.f && goal == 1.f) return false;
@@ -129,6 +138,7 @@ struct ChainSlot {
     // Works on (p.oms): 0 all of it, 1 the middle, 2 the sides, 3 left, 4 right. The device gets that part alone, on both channels, and
     // the rest goes past it untouched, as late as the device is. A change waits until the device is faded out (process).
     int part = 0, partWait = 0;
+    bool blending = false;   // the last block needed the untouched sound
     int partGoal() { return (int)std::max(0.0, std::min(4.0, std::floor(num(kPart, 0) + .5))); }
     static void take(int part, const float* L, const float* R, float* oL, float* oR, int n) {
         for (int i = 0; i < n; i++) oL[i] = oR[i] = part == 1 ? .5f * (L[i] + R[i]) : part == 2 ? .5f * (L[i] - R[i]) : part == 3 ? L[i] : R[i];
@@ -338,7 +348,10 @@ public:
             if (heard) watchAdd(watchIn, L, R, n);
             if (lv) { if (!levelsWas) s.level.start(); s.level.before(L, R, n); }
             if (s.gate.used) s.gate.keep(L, R, n);
-            if (s.blend.used) s.blend.keep(L, R, n);
+            // The untouched sound is kept while something asks for it, and always where the device is late. At rest a device that is not
+            // late needs none of it, and going round the ring (up to 256 KB each) was the dearest part of a light effect.
+            bool kept = s.blend.used && (s.blending || std::max(pr.addedLatency(), pr.lookAhead()) > 0);
+            if (kept) s.blend.keep(L, R, n);
             Difference* const df = dfAt == (int)si ? dfNow : nullptr;
             if (df) df->in(L, R, n, std::max(pr.lookAhead(), pr.addedLatency()));
             const float *iL = L, *iR = R; float pL[kMaxBlock], pR[kMaxBlock];
@@ -354,14 +367,19 @@ public:
             s.dev->process(iL, iR, tL, tR, n);
             if (s.wetTap) s.wetMeasure(iL, iR, tL, tR, n);
             m = pr.worklet() ? false : pr.monoOut;
-            for (int i = 0; i < n; i++) { L[i] = tL[i]; R[i] = tR[i]; }
-            if (s.blend.used) {
-                const int late = std::max(pr.addedLatency(), pr.lookAhead()), want = s.partGoal();
-                const double lo = s.num(ChainSlot::kLow, 20), hi = s.num(ChainSlot::kHigh, 20000);
-                const bool cuts = s.cuts.on || ChainSlot::Cuts::wanted(lo, hi);
+            int late = 0, want = 0; double lo = 20, hi = 20000; bool cuts = false;
+            if (s.blend.used) {   // read after the device: its numbers moved while it ran (ramped)
+                late = std::max(pr.addedLatency(), pr.lookAhead()); want = s.partGoal();
+                lo = s.num(ChainSlot::kLow, 20); hi = s.num(ChainSlot::kHigh, 20000);
+                cuts = s.cuts.on || ChainSlot::Cuts::wanted(lo, hi);
                 if (want != part) s.partWait = late + 1; else if (s.partWait > 0) s.partWait -= n;   // the device still gives the other part's sound that long
                 s.blend.goal = want != part || s.partWait > 0 ? 0.f : s.blendGoal();
-                if (cuts || part || s.blend.now != 1.f || s.blend.goal != 1.f) {
+                s.blending = cuts || part || s.blend.now != 1.f || s.blend.goal != 1.f;
+                if (!kept) { if (s.blending || late > 0) s.blend.keep(L, R, n); else s.blend.gap(); }   // L and R are still what went in
+            }
+            for (int i = 0; i < n; i++) { L[i] = tL[i]; R[i] = tR[i]; }
+            if (s.blend.used) {
+                if (s.blending) {
                     float dL[kMaxBlock], dR[kMaxBlock];
                     s.blend.read(dL, dR, n, late);
                     if (cuts) s.cuts.run(part, L, R, dL, dR, n, lo, hi, s.keepsDry(), ctx_.sampleRate);
