@@ -767,6 +767,7 @@ void MousePage::build() {
   h->add<Label>(fNow.name, 2, Label::Lab)->shrink(1);
   h->add<Label>(fNow.said, 1, Label::Mut)->lines(2).grow(1);
   Button* b = h->add<Button>(kDots);
+  b->quiet = true;
   b->tip = "Not your mouse? Every mouse is in here";
   b->onClick = [this, b] { openMice({b->winRect().right() - 340, b->winRect().bottom() + 2}); };
   fMouse = c->add<MouseView>(*this);
@@ -790,6 +791,7 @@ void MousePage::build() {
   h->add<Label>(board.empty() ? lay : lay.empty() ? board : board + ", " + lay, 2, Label::Lab)->shrink(1);
   h->add<Label>("Press a key over the picture to put a tool on it. " + triggerKeys(kPrimary) + ", " + triggerKeys(kAlt) + " and " + triggerKeys(kShift) + " give the mouse more tools", 1, Label::Mut)->lines(2).grow(1);
   b = h->add<Button>(kDots);
+  b->quiet = true;
   b->tip = "Other letters on your keys? Every keyboard is in here";
   b->onClick = [this, b] { openKeyboardList(*window(), fP, {b->winRect().right() - 340, b->winRect().bottom() + 2}, this); };
   fKeys = c->add<KeyboardPic>(k);
