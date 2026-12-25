@@ -781,7 +781,7 @@ const std::map<std::string, std::string>& briefs() {
       {"audio.ceiling", "Limiter holds at"},
       {"automation.mode", "Moving a control"},
       {"automation.glide", "Touch glides back"},
-      {"capture.sound", "Keeps the sound of"},
+      {"capture.sound", "Keep sound of"},
       {"project.newTemplate", "Starts from"},
       {"midi.capGap", "Phrase ends after"},
       {"midi.pushHold", "Push hold time"},
