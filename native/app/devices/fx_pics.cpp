@@ -213,7 +213,7 @@ void echoPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   });
   // ---- the band the repeats keep
   text(c, a, "Tone", E.L, E.fT - 4, kTone, 9.5f, 0, true);
-  text(c, a, hzText(E.lo) + " to " + hzText(E.hi), E.R, E.fT - 4, white(.5f), 9, 2);
+  text(c, a, E.band ? "only " + hzText(E.b0) + " to " + hzText(E.b1) : hzText(E.lo) + " to " + hzText(E.hi), E.R, E.fT - 4, white(.5f), 9, 2);
   c->drawRRect(cornered(SkRect::MakeLTRB(E.L, E.fT, E.R, E.fB), 3), fill(white(.04f)));
   SkPathBuilder p;
   const float top = E.fT + 4, base = E.fB;

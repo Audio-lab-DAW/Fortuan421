@@ -213,12 +213,11 @@ UPGRADES = [
     ('delay', [dial('blo', 'Band from', 20, 16000, 300, 'Hz', 1), dial('bhi', 'Band to', 40, 20000, 3400, 'Hz', 1), dial('blv', 'Band level', 0, 30, 12, 'dB')],
      [choice('part', 'Comes back', [('all', 'All of the sound'), ('band', 'Only a band of it')], 'all')], [
         ('w-words', 'Only a band|Only the words come back', {**ECHO, 'blo': 420, 'bhi': 3400, 'sync': '1/4', 'feedback': 36, 'mix': 32, 'duck': 35, 'blv': 0}),
-        ('w-spray', 'Only a band|The hats spray left and right', {**ECHO, 'blo': 6000, 'bhi': 19000, 'sync': '1/16', 'feedback': 62, 'ping': True, 'mix': 70, 'blv': 20}),
         ('w-knock', 'Only a band|Knocking on wood', {**ECHO, 'blo': 480, 'bhi': 1100, 'sync': '1/8 triplet', 'feedback': 68, 'ping': True, 'mix': 65, 'blv': 9}),
-        ('w-hall', 'Only a band|The snare flies into a hall', {**ECHO, 'blo': 1500, 'bhi': 5200, 'sync': '1/16', 'feedback': 78, 'diff': 100, 'ping': True, 'mix': 60, 'blv': 11}),
-        ('w-wire', 'Only a band|Struck wires', {**ECHO, 'blo': 700, 'bhi': 9000, 'sync': 'free', 'time': .02, 'feedback': 90, 'mix': 50, 'blv': 4}),
-        ('w-star', 'Only a band|One high note hangs in the air', {**ECHO, 'blo': 2350, 'bhi': 2800, 'sync': '1/16', 'feedback': 88, 'diff': 100, 'ping': True, 'mix': 60, 'blv': 16}),
-        ('w-phone', 'Only a band|A telephone half a bar away', {**ECHO, 'blo': 700, 'bhi': 2300, 'sync': '1/2', 'feedback': 45, 'diff': 0, 'ping': True, 'mix': 80, 'blv': 11})]),
+        ('w-marimba', 'Only a band|A marimba answers', {**ECHO, 'blo': 620, 'bhi': 1600, 'sync': '1/8 dotted', 'feedback': 62, 'ping': True, 'mix': 65, 'blv': 10}),
+        ('w-log', 'Only a band|Hollow log in triplets', {**ECHO, 'blo': 240, 'bhi': 620, 'sync': '1/4 triplet', 'feedback': 58, 'ping': True, 'mix': 65, 'blv': 6}),
+        ('w-sticks', 'Only a band|Sticks roll away', {**ECHO, 'blo': 750, 'bhi': 2200, 'sync': '1/16', 'feedback': 76, 'ping': True, 'mix': 60, 'blv': 9}),
+        ('w-dub', 'Only a band|Dub from the next room', {**ECHO, 'blo': 320, 'bhi': 1300, 'sync': '1/4 dotted', 'feedback': 64, 'mix': 55, 'duck': 25, 'blv': 4})]),
     ('ftsf', [HIT], [CURVE], [
         ('u1-pull', 'Reverse and gate|Catches, and a pull into the bar', {'div': '16', 'mix': 100, 'steps': fxsteps({4: (1, .1), 8: (2, 1), 12: (1, .1), 15: (1, .5), 16: (2, 1)}), 'hit': -60, 'curve': 'up'}),
         ('u1-echo', 'Reverse and gate|Loud hits turn, the rest catches', {'div': '16', 'mix': 100, 'steps': fxsteps({3: (2, 1), 4: (1, .1), 7: (2, 1), 10: (2, 1), 12: (1, .3), 15: (2, 1), 16: (1, .5)}), 'hit': -14, 'curve': 'down'})]),

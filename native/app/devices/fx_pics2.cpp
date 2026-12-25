@@ -1289,7 +1289,14 @@ void stopPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
       for (int i = 0; i < 8; ++i) { const float x0 = S.L + (S.R - S.L) * i / 8.f, x1 = x0 + (S.R - S.L) / 8.f - 4; p.moveTo(x0, S.y(1)); p.lineTo(x1, S.y(1)); }
     } else if (S.fx == "rev" && S.curve) {  // the speed on the way back, from step to step
       const double step = S.stepMs();
-      for (float x = S.L; x <= S.R; x += 2) { const double u = S.ms(x) / step; const float y = S.y(fn_pic_al::tape::pace(S.curve, u - std::floor(u))); if (x > S.L) p.lineTo(x, y); else p.moveTo(x, y); }
+      for (double t0 = 0; t0 < 2200; t0 += step)  // each step is its own line, so all of them look the same
+        for (int i = 0; i <= 16; ++i) {
+          const double t = t0 + step * i / 16;
+          if (t > 2200) break;
+          const float y = S.y(fn_pic_al::tape::pace(S.curve, std::min(i / 16., .9999)));
+          const float x = S.x(t) + 1 - i / 8.f;  // a small gap between two
+          if (i) p.lineTo(x, y); else p.moveTo(x, y);
+        }
     } else { p.moveTo(S.L, S.y(sp)); p.lineTo(S.R, S.y(sp)); }
     says = S.fx == "half" ? "half speed" : S.fx == "double" ? "double speed" : S.fx == "rev" ? (S.hit > -60 ? "backwards, from " + fmt("%.0f dB", S.hit) : "backwards") : "the same piece again and again";
   }
