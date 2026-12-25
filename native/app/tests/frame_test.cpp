@@ -288,6 +288,14 @@ void testSettings(const std::string& out) {
   Rig r2(dir, out);
   check(std::fabs(r2.win().zoom() - 1.2f) < 1e-4f, "Settings: the next start has the look from the file");
   r2.fr().shutdown();
+  {  // the theme "ilja" was there from 1.853 to 1.857
+    const std::string d = dirFor("gone-theme");
+    fs::create_directories(d);
+    std::ofstream(d + "/settings.json") << "{\"version\":1,\"values\":{\"look.theme\":\"ilja\",\"look.dayTheme\":\"ilja\",\"look.nightTheme\":\"ilja\"}}";
+    Rig g(d, d);
+    check(g.win().theme().id == ui::Theme::kDefault && g.fr().prefs.isDefault("look.theme") && g.fr().prefs.isDefault("look.dayTheme") && g.fr().prefs.isDefault("look.nightTheme") && !ui::builtInTheme("ilja"),
+          "Prefs: a saved theme that is gone gives the default ones");
+  }
 }
 
 void testPerf(const std::string& out) {

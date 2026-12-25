@@ -263,14 +263,13 @@ Theme makeTheme(const ThemeCode& code, const ThemeFlags& flags) {
 // ---- the saved themes
 
 const std::vector<SavedTheme>& builtInThemes() {
-  // Four with a practical reason and Ilja's own; the colours of the big programs people come from; the colours of the themes
+  // Four with a practical reason; the colours of the big programs people come from; the colours of the themes
   // Fortuan had before 1.853 (their ids are the old ones, so a saved choice stays). A new line here is a new theme.
   static const std::vector<SavedTheme> v = {
       {"dark", "Dark", 0, "FT-22.50.0.100.262"},
       {"light", "Light", 0, "FT-100.50.0.62.262"},
       {"contrast", "High contrast", 0, "FT-6.100.0.100.262"},
       {"stage", "Stage", 0, "FT-0.32.0.52.262"},
-      {"ilja", "Ilja", 0, "FT-24.90.-10.100.262"},
       {"studio-ableton", "Live style", 1, "FT-38.44.0.78.78"},
       {"studio-logic", "Logic style", 1, "FT-19.52.0.72.255"},
       {"studio-fl", "FL style", 1, "FT-25.50.-62.74.62"},

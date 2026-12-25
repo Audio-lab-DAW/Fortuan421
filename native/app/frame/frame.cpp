@@ -75,10 +75,12 @@ AppFrame::~AppFrame() {
   if (settingsKeys().cmds == &cmds) settingsKeys() = {};
 }
 
-// What older versions saved for the look, carried over once: the default was called "flat" before 1.853, and the background
+// What older versions saved for the look, carried over once: the default was called "flat" before 1.853, the theme "ilja" was
+// there from 1.853 to 1.857 (a setting that names it goes back to its own default), and the background
 // sliders are the theme's own Brightness and Warmth now.
 static void carryOldLook(Prefs& p) {
   if (p.text("look.theme") == "flat") p.reset("look.theme");
+  for (const char* id : {"look.theme", "look.dayTheme", "look.nightTheme"}) if (p.text(id) == "ilja") p.reset(id);
   const bool shade = !p.isDefault("look.bright") || !p.isDefault("look.tint") || !p.isDefault("look.tintHue");
   if (!shade) return;
   ThemeCode c = themeCodeOf(p.text("look.theme"));
