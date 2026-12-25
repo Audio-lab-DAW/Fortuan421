@@ -27,7 +27,7 @@ struct Player : NoteFx {
 
  protected:
     std::unique_ptr<SongNotes> song;
-    double rate = .25, swing = 0, gate = .8, level = 1; int oct = 0, seed = 1, lastKey = 60; double lastVel = .8; bool withSong = true;
+    double rate = .25, swing = 0, gate = .8, level = 1, accent = 0; int oct = 0, seed = 1, lastKey = 60; double lastVel = .8; bool withSong = true;
     long long next = LLONG_MIN, last = LLONG_MIN;   // the step to come; the one played last (LLONG_MIN: none, or the song jumped)
 
     virtual void settings() = 0;
@@ -35,7 +35,7 @@ struct Player : NoteFx {
     void parse() override {
         song->read(p); withSong = text("play", "song") != "keys";
         const double r = noteBeats(text("rate", "1/16")); if (r > 0 && r != rate) { rate = r; next = last = LLONG_MIN; }
-        swing = num("swing", 0, 0, 75) / 100; gate = num("gate", 80, 5, 400) / 100; oct = whole("oct", 0, -3, 3); seed = whole("seed", 1, 1, 999); level = num("vel", 80, 1, 100) / 100;
+        swing = num("swing", 0, 0, 75) / 100; gate = num("gate", 80, 5, 400) / 100; oct = whole("oct", 0, -3, 3); seed = whole("seed", 1, 1, 999); level = num("vel", 80, 1, 100) / 100; accent = num("acc", 0, 0, 100) / 100;
         settings();
     }
     bool active() const { return nHeld > 0 || (c.rolling && withSong); }
@@ -44,7 +44,7 @@ struct Player : NoteFx {
     uint16_t notes(double beat) const { const uint16_t m = song->at(beat); return m == 0xFFF && p.at("src").str("song") != "off" ? 0xAB5 : m; }
     // led by the chords, a line keeps its shape: its height is counted in the key, then it goes to the nearest note that fits
     int degree(double beat, int deg, bool five = false) const {
-        const bool led = p.at("src").str("") == "fit"; uint16_t m = led ? (song->base == 0xFFF ? 0xAB5 : song->base) : notes(beat); if (five) m = SongNotes::five(m, song->root);
+        const bool led = song->led; uint16_t m = led ? (song->base == 0xFFF ? 0xAB5 : song->base) : notes(beat); if (five) m = SongNotes::five(m, song->root);
         int q = SongNotes::walk(base(), deg, m); if (led) q = SongNotes::snap(q, song->landing(beat)); while (q > 120) q -= 12; while (q < 12) q += 12; return q;
     }
 
@@ -59,7 +59,9 @@ struct Player : NoteFx {
     long nextOwn() override { return active() ? stepAt(next) : kNever; }
     void own(long t) override { const long long k = next++; const bool again = last == LLONG_MIN || k != last + 1; last = k; if (k >= 0) step(t, k, again); }
     double beatOf(long long k) const { return (double)k * rate; }
-    void hit(long t, int q, double v, double beats) { sound(t, q, std::max(.05, std::min(1.0, v * level * 1.25 * (nHeld > 0 ? .4 + .75 * lastVel : 1))), frames(std::max(.02, beats)), -1); }
+    // "acc": how much the bar is felt, as a player's hand does it: the first beat full, the other beats, the eighths and the sixteenths softer
+    double felt(long long k) const { if (accent <= 0 || k < 0) return 1; const double b = beatOf(k), in = b - std::floor(b / 4 + 1e-9) * 4; auto on = [&](double g) { return std::fabs(in / g - std::round(in / g)) < .02; }; return 1 - accent * (in < .02 ? 0 : on(1) ? .2 : on(.5) ? .42 : .6); }
+    void hit(long t, int q, double v, double beats) { v *= felt(last); sound(t, q, std::max(.05, std::min(1.0, v * level * 1.25 * (nHeld > 0 ? .4 + .75 * lastVel : 1))), frames(std::max(.02, beats)), -1); }
 };
 
 // ---------------------------------------------------------------------------------------------- Colony
@@ -220,20 +222,23 @@ struct Fireflies : Player {
     // who they are: a drum of the kit (General MIDI, so every kit has it), where in the beat it wants to be, how hard it is hit
     struct Kind { int pad; double place, v; };
     static const Kind& kind(int i) { static const Kind K[kMax] = {{36, 0, .95}, {42, .5, .5}, {38, 0, .7}, {42, .25, .35}, {37, .75, .5}, {46, .5, .4}, {45, .25, .55}, {39, 0, .5}, {42, .75, .3}, {36, .5, .6}, {44, 0, .35}, {47, .75, .5}, {37, .25, .35}, {50, .5, .45}, {42, 0, .4}, {41, .75, .55}}; return K[i & 15]; }
+    // "place" = "back": a drummer's beat over the round. The kick opens it, the snare answers in the middle, the hats go between
+    static const Kind& back(int i) { static const Kind K[kMax] = {{36, 0, .95}, {38, .5, .85}, {42, .25, .5}, {42, .75, .5}, {36, .75, .6}, {42, 0, .4}, {42, .5, .35}, {37, .375, .4}, {42, .125, .22}, {42, .625, .22}, {39, .5, .5}, {46, .875, .3}, {36, .375, .5}, {42, .375, .2}, {45, .875, .35}, {37, .125, .25}}; return K[i & 15]; }
+    const Kind& who(int i) const { return beatwise ? back(i) : kind(i); }
     explicit Fireflies(RenderContext& c) : Player(c) {}
     void reset() override { Player::reset(); tick = LLONG_MIN; }
     // for the picture: [0] how many, [1] how much they agree (0..1), [2..17] where each is in its round (0: it blinks)
     int drRead(float* o, uint32_t& seq) const override { seq = ++told; const bool on = active() && tick != LLONG_MIN; o[0] = on ? (float)n : 0; o[1] = (float)agree; for (int i = 0; i < kMax; i++) o[2 + i] = (float)(ph[i] - std::floor(ph[i])); return 2 + kMax; }
 
  protected:
-    int n = 10; double together = .3, diff = .5, speed = 1, ph[kMax] = {}, agree = 0; bool drums = true, spreadOut = true; long long tick = LLONG_MIN; mutable uint32_t told = 0;
+    int n = 10; double together = .3, diff = .5, speed = 1, ph[kMax] = {}, agree = 0; bool drums = true, spreadOut = true, beatwise = false; long long tick = LLONG_MIN; mutable uint32_t told = 0;
     void settings() override {
-        n = whole("num", 10, 2, kMax); together = num("tog", 30, 0, 100) / 100; diff = num("diff", 50, 0, 100) / 100; drums = text("kit", "drums") != "notes"; spreadOut = text("place", "beat") != "one";
+        n = whole("num", 10, 2, kMax); together = num("tog", 30, 0, 100) / 100; diff = num("diff", 50, 0, 100) / 100; drums = text("kit", "drums") != "notes"; spreadOut = text("place", "beat") != "one"; beatwise = text("place", "beat") == "back";
         const double s = 1 / std::max(.125, noteBeats(text("rate", "1/4"))); if (s != speed) { speed = s; tick = LLONG_MIN; }
     }
     double own1(int i) const { NoteRnd R((uint32_t)seed, (uint32_t)i, 53); return R.next() * 2 - 1; }
     double first(int i) const { NoteRnd R((uint32_t)seed, (uint32_t)i, 59); return R.next(); }
-    double place(int i) const { return spreadOut ? kind(i).place : 0; }
+    double place(int i) const { return beatwise ? std::fmod(1 - back(i).place, 1) : spreadOut ? kind(i).place : 0; }   // they blink at 1 - place: the first table was heard and kept that way
     double omega(int i) const { return speed * (1 + own1(i) * .22 * diff); }   // rounds a beat
     void scatter(long long k) { for (int i = 0; i < kMax; i++) { ph[i] = first(i) + omega(i) * (double)k / kTick; ph[i] -= std::floor(ph[i]); } }
     // one tick; told(i, part of the tick) for everyone that blinks in it
@@ -249,6 +254,10 @@ struct Fireflies : Player {
             if (ph[i] >= 1) { blinks(i, d > 1e-9 ? (1 - was) / d : 0); ph[i] -= std::floor(ph[i]); }
         }
     }
+    void strike(int i, double at, long f) {
+        NoteRnd R((uint32_t)seed, (uint32_t)i, (uint32_t)(long long)std::floor(at * 4)); const double v = who(i).v * (.85 + .3 * R.next()) * level * 1.25 * (nHeld > 0 ? .4 + .75 * lastVel : 1);
+        const int q = drums ? who(i).pad + 12 * oct : degree(at, i * 2 - 4); later(f, clock, q, std::max(.05, std::min(1.0, v)), frames(std::max(.05, (drums ? .25 : 1 / speed) * gate)), -1, 0, -1, true);
+    }
     long nextOwn() override { return kNever; }
     void step(long, long long, bool) override {}
     void own(long) override {}
@@ -256,12 +265,12 @@ struct Fireflies : Player {
         if (!active()) { tick = LLONG_MIN; return; }
         const double b = beatAt(clock), z = b + (double)c.Q * c.bpf; const long long from = (long long)std::floor(b * kTick), to = (long long)std::ceil(z * kTick);
         if (tick == LLONG_MIN || tick < from - 1 || tick > to + 1) {   // a start or a jump: from up to eight beats before
-            tick = std::max(0LL, from - 8 * kTick); scatter(tick); while (tick < from) { go(tick, [](int, double) {}); tick++; }
+            // a drummer's beat is already in time when the song starts, so its first bar is whole
+            tick = beatwise ? from - 16 * kTick : std::max(0LL, from - 8 * kTick); scatter(tick);
+            while (tick < from) { const bool early = beatwise && from == 0 && tick >= -2; go(tick, [&](int i, double) { if (early) strike(i, 0, clock); }); tick++; }
         }
         for (; tick < to; tick++) go(tick, [&](int i, double part) {
-            const double at = (((double)tick + part) / kTick); const long f = std::max(clock, (long)std::llround(timeOf(at)));
-            NoteRnd R((uint32_t)seed, (uint32_t)i, (uint32_t)(long long)std::floor(at * 4)); const double v = kind(i).v * (.85 + .3 * R.next()) * level * 1.25 * (nHeld > 0 ? .4 + .75 * lastVel : 1);
-            const int q = drums ? kind(i).pad + 12 * oct : degree(at, i * 2 - 4); later(f, clock, q, std::max(.05, std::min(1.0, v)), frames(std::max(.05, (drums ? .25 : 1 / speed) * gate)), -1, 0, -1, true);
+            const double at = (((double)tick + part) / kTick); strike(i, at, std::max(clock, (long)std::llround(timeOf(at))));
         });
     }
 };
@@ -314,7 +323,9 @@ struct Answer : Player {
     }
     void reply(double at, double P, uint32_t no) {
         for (int i = 0; i < nq0; i++) if (que[i].l < 0) que[i].l = std::max(.05, P - que[i].s);
-        na = nq0 ? play::compose(que, nq0, P, freedom, more, up + 12 * oct, (uint32_t)seed, no, Mask{*this, at}, ans) : 0; std::copy(que, que + nq0, show); nShow = nq0; nShowA = na; nq0 = 0; ansAt = at; ansEnd = at + P;
+        na = nq0 ? play::compose(que, nq0, P, freedom, more, up + 12 * oct, (uint32_t)seed, no, Mask{*this, at}, ans) : 0;
+        if (song->led) for (int i = 0; i < na; i++) ans[i].p = SongNotes::snap(ans[i].p, song->landing(at + ans[i].s));   // led by the chords it lands on them, also when it only repeats
+        std::copy(que, que + nq0, show); nShow = nq0; nShowA = na; nq0 = 0; ansAt = at; ansEnd = at + P;
     }
     void step(long, long long, bool) override {}
     // the line between two turns, at its own frame: the question ends and the answer begins, or it listens again

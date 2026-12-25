@@ -1584,6 +1584,16 @@ int main(int argc, char** argv) {
           want += (i ? "," : "") + std::to_string((int)lane.at(i).num()) + "," + std::to_string(m ? (m | (2906 & ~rubs)) | m << 12 : 0);
         }
         check(notesOf(R"("src":"fit")", kE) == "2906 4 " + want, "Song notes: the key led by the chord lane (" + want + ")");
+        fm::Value f;  // for a bass the same, and the root of each chord with it
+        std::string e, roots, rest;
+        fm::json::read(R"({"id":"w1","type":"colny","on":true,"p":{"src":"bass"}})", f, e);
+        const fm::Value l = sceneP(f, kE).get("tl");
+        for (size_t i = 0; i + 1 < l.size(); i += 2) {
+          const int m = (int)l.at(i + 1).num();
+          rest += (i ? "," : "") + std::to_string((int)l.at(i).num()) + "," + std::to_string(m & 0xFFFFFF);
+          roots += std::to_string((m >> 24) - 1) + " ";
+        }
+        check(rest == want && roots == "9 0 -1 7 -1 ", "Song notes: for a bass the root of every chord too (" + roots + ")");
       }
       {  // no chord lane: the chords the other tracks play (a pad A minor, F; a bass G alone, B D above it are the key's; then nobody), the drums and the track itself not heard
         fm::Value S;

@@ -216,13 +216,13 @@ const Line kLines[] = {
      " || Head 4 > Reads: c:on4 / c:sp4 / c:dir4 | Height: up4! / c:mir4 | Start: c:wait4 / lv4*"},
     {"colny", false,
      "Life > Life: c:life / c:ret / c:@tools | Reads: c:rate / c:dir / len= | Notes: voices! + gate* / c:tie | Height: c:by / oct="
-     " || Notes > Key: c:src / c:root / c:scale / c:srcT | Feel: vel* fade swing | Plays: c:play"},
+     " || Notes > Key: c:src / c:root / c:scale / c:srcT | Feel: vel* acc fade swing | Plays: c:play"},
     {"nhab", false,
      "Habit > Habit: habit! | Ring: c:rate / steps= / gate* | Notes: range* rests long | Height: oct="
      " || Notes > Key: c:src / c:root / c:scale / c:srcT | Feel: vel* swing | Chance: seed= / c:play"},
     {"nmet", false,
      "Trains > Trains: trains! + chg* | Time: c:rate / c:again / gate | Lines: c:l1 c:l2 / c:l3 c:l4 | Height: c:spread / oct="
-     " || Notes > Key: c:src / c:root / c:scale / c:srcT | Feel: vel* swing | Chance: seed= / c:play"},
+     " || Notes > Key: c:src / c:root / c:scale / c:srcT | Feel: vel* acc swing | Chance: seed= / c:play"},
     {"nffl", false,
      "Together > Together: tog! | Speed: c:rate / diff* | Crowd: num* / c:place | Plays: c:kit / oct="
      " || Notes > Key: c:src / c:root / c:scale / c:srcT | Feel: vel* gate | Chance: seed= / c:play"},

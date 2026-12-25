@@ -292,6 +292,13 @@ int main() {
             expect("led by the chords: on the beat the chord, between the beats the key", ons(run(fx("colny", led), "", 4)), "60@0.000 59@0.500 65@1.000 64@1.500");
             expect("five notes that fit: A minor without B and F, and no whole tone at once", ons(run(fx("colny", "\"kp\":2741,\"kr\":9,\"life\":\"off\",\"by\":\"0\",\"cells\":[56,64,128,256,512]"), "", 2)), "57@0.000 60@0.000 64@0.250 67@0.500 69@0.750 72@1.000");
         }
+        {   // "bass": where a bar or a chord begins the chord's root, on the other beats any of its notes; the answer lands on the chords too
+            const std::string low = "\"src\":\"bass\",\"kp\":2741,\"kr\":9,\"tl\":[0," + std::to_string(0xAB5 | 0x221 << 12 | 6 << 24) + "],";
+            expect("for a bass: the root on the first beat, the chord on the next, the key between", ons(run(fx("colny", low + "\"life\":\"off\",\"rate\":\"1/8\",\"by\":\"1\",\"cells\":[8,8,64,64]"), "", 4)), "53@0.000 59@0.500 65@1.000 64@1.500");
+            expect("answer: led by the chords it lands on them, also when it only repeats", ons(run(fx("nans", "\"src\":\"fit\",\"kp\":2741,\"kr\":9,\"tl\":[0,0,4," + std::to_string(0xAB5 | 0x221 << 12) + "],\"free\":0"), N(59, 0, .5) + "," + N(64, .5, .5) + "," + N(67, 2, 1), 8)), "59@0.000 64@0.500 67@2.000 60@4.000 64@4.500 65@6.000");
+        }
+        { auto v = run(fx("colny", key + "\"by\":1,\"life\":\"off\",\"acc\":100,\"cells\":[16,16,16,0,16,0,0,0,0,0,0,0,0,0,0,0]"), "", 4), w = run(fx("colny", key + "\"by\":1,\"life\":\"off\",\"cells\":[16,16,16,0,16,0,0,0,0,0,0,0,0,0,0,0]"), "", 4); auto a = ons(v), b = ons(w);
+          ok(a.size() == 4 && b.size() == 4 && a[0].v == b[0].v && a[3].v < a[0].v && a[2].v < a[3].v && a[1].v < a[2].v && b[1].v == b[0].v, "accents: the first beat full, then the beat, the eighth and the sixteenth; at 0 all alike"); }
         expect("colony: asleep, it plays the drawing", ons(run(fx("colny", blinker + "\"life\":\"off\""), "", 4)), "60@0.250 60@0.500 60@0.750");
         expect("colony: a generation later the line stands upright", ons(run(fx("colny", blinker + "\"life\":\"slow\",\"ret\":\"never\""), "", 8)), "60@0.250 60@0.500 60@0.750 59@4.500 62@4.500 60@4.500");
         expect("colony: back to the drawing every round", ons(run(fx("colny", blinker + "\"life\":\"slow\",\"ret\":\"1\""), "", 8)), "60@0.250 60@0.500 60@0.750 60@4.250 60@4.500 60@4.750");
@@ -307,6 +314,7 @@ int main() {
         expect("metro: one train to and fro", ons(run(fx("nmet", key + map + "\"trains\":1"), "", 6)), "60@0.000 64@1.000 67@2.000 64@3.000 60@4.000 64@5.000");
         expect("metro: a closed line, nothing moves", ons(run(fx("nmet", key + map + "\"trains\":1,\"l1\":false"), "", 6)), "60@0.000");
         { auto a = ons(run(fx("nffl", "\"tog\":100,\"num\":8,\"place\":\"one\",\"rate\":\"1/4\""), "", 16, 8)); int late = 0; for (auto& x : a) { const double b = x.f / FPB; if (b > 10 && std::fabs(b - std::round(b)) > .02) late++; } ok(a.size() > 40 && !late, "fireflies: all together they blink on the beat (" + std::to_string(late) + " of " + std::to_string(a.size()) + " beside it)"); }
+        expect("fireflies: a drummer's beat, whole from its first bar on", ons(run(fx("nffl", "\"tog\":100,\"num\":4,\"place\":\"back\",\"rate\":\"1/2\""), "", 3.9)), "36@0.000 42@0.500 38@1.000 42@1.500 36@2.000 42@2.500 38@3.000 42@3.500");
         { auto a = ons(run(fx("nffl", "\"tog\":0,\"num\":8,\"diff\":80,\"rate\":\"1/4\""), "", 16)); int off = 0; for (auto& x : a) { const double b = x.f / FPB; off += std::fabs(b * 4 - std::round(b * 4)) > .1; } ok(a.size() > 80 && off > (int)a.size() / 2, "fireflies: apart they blink anywhere (" + std::to_string(off) + " of " + std::to_string(a.size()) + ")"); }
         const std::string q = N(60, 0, .5) + "," + N(64, 1, .5) + "," + N(67, 2, 1);
         expect("answer: no freedom, it says the same a bar later", ons(run(fx("nans", key + "\"free\":0"), q, 8)), "60@0.000 64@1.000 67@2.000 60@4.000 64@5.000 67@6.000");
