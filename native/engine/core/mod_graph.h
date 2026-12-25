@@ -42,6 +42,7 @@
 #include "param_table.h"
 #include "rand_range.h"
 #include "sigil.h"
+#include "tide_mod.h"
 #include "vector_map.h"
 
 #ifndef M_PI
@@ -73,9 +74,10 @@ struct ModGraph {
     // quantum (SrcSt::lv), followed by the thread that owns the source.
     // Vector Map (VMAP): one value of one particle, read from a track of the field worked out when the graph is built (vector_map.h).
     // Sigil (SIGIL): a dot on a shape (sigil.h), one value of it per route.
-    enum { LFO = 0, RND = 1, STEPS = 2, EXT = 3, ENV = 4, SIDE = 5, VMAP = 6, SIGIL = 7, TYPES = 8 };
+    // Tide (TIDE): water with floats (tide_mod.h), each route a float; notes or a sound throw stones in, whose rings are state (SrcSt::wu ...).
+    enum { LFO = 0, RND = 1, STEPS = 2, EXT = 3, ENV = 4, SIDE = 5, VMAP = 6, SIGIL = 7, TIDE = 8, TYPES = 9 };
     // a source's dials that a lane or other sources move, in the order of dialNames()
-    enum { D_HZ, D_PER, D_PH, D_AMT, D_GL, D_N, D_A, D_DC, D_SU, D_RL, D_AT, D_TH, D_OD, D_OC, D_AH, D_TU, D_PU, D_ANG, D_SIZE, D_STR, D_RO, D_RE, D_MO, D_SK, D_COUNT };
+    enum { D_HZ, D_PER, D_PH, D_AMT, D_GL, D_N, D_A, D_DC, D_SU, D_RL, D_AT, D_TH, D_OD, D_OC, D_AH, D_TU, D_PU, D_ANG, D_SIZE, D_STR, D_RO, D_RE, D_MO, D_SK, D_WA, D_WR, D_WD, D_WB, D_WL, D_WQ, D_WS, D_WP, D_WV, D_WC, D_COUNT };
     struct Moved {
         int dial = 0; Lane L; double b = 0;            // L: its lane's points and its routes; b: where the hand has it, 0..1
         double lo = 0, hi = 1; bool log = false; std::vector<double> list;   // its scale; a list: whole steps from one to the next (note lengths)
@@ -111,7 +113,12 @@ struct ModGraph {
         // SIGIL: the shapes, how they are looked at; turns of the shape in 4 bars (free: in 8 s); the push of a sound; direction;
         // this route's value, how many times faster it goes, how far ahead of the dot it is
         sigil::Look look; std::shared_ptr<const sigil::Path> pa, pb; double tu = 0, pu = 0, mul = 1, ah = 0; int dir = 0, val = 0;
-        int push = -1;                               // SIGIL: the Sidechain source that hears the push
+        int push = -1;                               // SIGIL, TIDE: the Sidechain source that hears the push or the hits
+        // TIDE: the water; ah is the float's place, dir 1: it runs to the left, val: which value; hits: a sound throws the stones, not
+        // the notes; span, scale: In key (tidemod::inKey)
+        tidemod::Sea sea; bool hits = false; double span = 0; int scale = 0;
+        bool stony() const { bool s = sea.stones > 0; for (auto& D : moved) s = s || D.dial == D_WS; return type == TIDE && s; }
+        bool notes() const { return rt == 1 || type == ENV || (!hits && stony()); }   // it needs to know when a note begins
         std::vector<Moved> moved; bool pure = false, runs = false;   // pure: a function of the song alone; runs: its speed is moved
         std::shared_ptr<const Way> way; std::shared_ptr<ModWatch> watch;
         int own = -3;         // the node whose thread keeps its state (an 'auto' lane's source belongs to the lane's target); -3: node
@@ -123,7 +130,9 @@ struct ModGraph {
         // ENV, SIDE: the value now; ENV: stage (0 off, 1 attack, 2 decay, 3 sustain, 4 release), the frame its last note ends, the frame after the last quantum; SIDE: the smoothed power
         std::atomic<double> lv{0}, pw{0}; std::atomic<int> stg{0}; std::atomic<long long> gate{-1}, next{-1};
         // a source whose speed is moved: how far it has come (what the way ahead does not know, or all of it), the Free clock then, the restart it counts from
-        std::atomic<double> lx{0}, ly{0}, lf{-1}, lt{-1}; };
+        std::atomic<double> lx{0}, ly{0}, lf{-1}, lt{-1};
+        // TIDE: its stones (water::Stones): where each fell, how far its ring is, how high; the sound's slow level; the Free clock then
+        std::atomic<double> wu[water::Stones::kN] = {}, wg[water::Stones::kN] = {}, wa[water::Stones::kN] = {}, wl{0}, wf{-1}, wt{-2}; };
     // a target's state other threads may read. base: the base it last used. laneN: the table's count of values taken when the lane
     // last ruled (a value from the hand counts as the base only when it came after that). mid, end: a control's value at the
     // quantum's middle and end (effects and instruments take the middle, volume, pan, sends and the master glide to the end).
@@ -169,6 +178,10 @@ struct ModGraph {
             ss[i].trig.store(O.ss[k].trig.load()); ss[i].fLast.store(O.ss[k].fLast.load()); ss[i].ons.store(O.ss[k].ons.load()); ss[i].x.store(O.ss[k].x.load());
             ss[i].lv.store(O.ss[k].lv.load()); ss[i].pw.store(O.ss[k].pw.load()); ss[i].stg.store(O.ss[k].stg.load()); ss[i].gate.store(O.ss[k].gate.load()); ss[i].next.store(O.ss[k].next.load());
             ss[i].lx.store(O.ss[k].lx.load()); ss[i].ly.store(O.ss[k].ly.load()); ss[i].lf.store(O.ss[k].lf.load()); ss[i].lt.store(O.ss[k].lt.load());
+            if (src[i].type == TIDE) {
+                for (int s = 0; s < water::Stones::kN; s++) { ss[i].wu[s].store(O.ss[k].wu[s].load()); ss[i].wg[s].store(O.ss[k].wg[s].load()); ss[i].wa[s].store(O.ss[k].wa[s].load()); }
+                ss[i].wl.store(O.ss[k].wl.load()); ss[i].wf.store(O.ss[k].wf.load()); ss[i].wt.store(O.ss[k].wt.load());
+            }
         }
         if (targets) for (size_t i = 0; i < lanes.size(); i++) {
             Lane& L = lanes[i]; const int k = O.findLane(L); if (k < 0) continue;
@@ -264,7 +277,7 @@ struct ModGraph {
     // and in a flat 'pgraph' source). false: not a usable source
     static bool readSrc(const JValue& q, const JValue& p, Src& M) {
         const JValue& T = q["t"];
-        if (T.t == JValue::String) M.type = T.s == "lfo" ? LFO : T.s == "rnd" ? RND : T.s == "steps" ? STEPS : T.s == "x" ? EXT : T.s == "env" ? ENV : T.s == "side" ? SIDE : T.s == "vmap" ? VMAP : T.s == "sigil" ? SIGIL : -1;
+        if (T.t == JValue::String) M.type = T.s == "lfo" ? LFO : T.s == "rnd" ? RND : T.s == "steps" ? STEPS : T.s == "x" ? EXT : T.s == "env" ? ENV : T.s == "side" ? SIDE : T.s == "vmap" ? VMAP : T.s == "sigil" ? SIGIL : T.s == "tide" ? TIDE : -1;
         else M.type = (int)T.num(0);
         M.x = (int)q["x"].num(-1);
         return readNums(p, M);
@@ -299,19 +312,25 @@ struct ModGraph {
             M.dir = std::max(0, std::min(2, (int)q["dir"].num(0))); M.val = std::max(0, std::min(sigil::VALUES - 1, (int)q["val"].num(0)));
             const double mul = q["mul"].num(1); M.mul = std::isfinite(mul) ? std::max(1 / 64.0, std::min(64.0, mul)) : 1;
         }
+        if (ok && M.type == TIDE) {
+            M.dir = q["dir"].num(0) != 0; M.val = std::max(0, std::min(tidemod::VALUES - 1, (int)q["val"].num(0))); M.hits = q["hits"].num(0) != 0;
+            M.span = q["span"].num(0); M.scale = (int)q["scale"].num(0); ok = std::isfinite(M.span);
+        }
         if (ok) for (int d = D_OD; d < D_COUNT; d++) if (const JValue* v = q.get(dialNames()[d])) { if (!std::isfinite(v->num(0))) return false; dial(M, d) = v->num(0); }
         return ok;
     }
 
     // ---- a source's own dials, moved ----
-    static const char* const* dialNames() { static const char* const n[D_COUNT] = {"hz", "per", "ph", "amt", "gl", "n", "a", "dc", "su", "rl", "at", "th", "od", "oc", "ah", "tu", "pu", "ang", "size", "str", "ro", "re", "mo", "sk"}; return n; }
+    static const char* const* dialNames() { static const char* const n[D_COUNT] = {"hz", "per", "ph", "amt", "gl", "n", "a", "dc", "su", "rl", "at", "th", "od", "oc", "ah", "tu", "pu", "ang", "size", "str", "ro", "re", "mo", "sk", "wa", "wr", "wd", "wb", "wl", "wq", "ws", "wp", "wv", "wc"}; return n; }
     static double& dial(Src& M, int d) {
         switch (d) {
             case D_HZ: return M.hz; case D_PER: return M.per; case D_PH: return M.ph; case D_GL: return M.gl; case D_N: return M.n;
             case D_A: return M.a; case D_DC: return M.dc; case D_SU: return M.su; case D_RL: return M.rl; case D_AT: return M.at; case D_TH: return M.th;
             case D_OD: return M.od; case D_OC: return M.oc; case D_AH: return M.ah; case D_TU: return M.tu; case D_PU: return M.pu;
             case D_ANG: return M.look.ang; case D_SIZE: return M.look.size; case D_STR: return M.look.str; case D_RO: return M.look.ro;
-            case D_RE: return M.look.re; case D_MO: return M.look.mo; case D_SK: return M.look.sk; default: return M.amt;
+            case D_RE: return M.look.re; case D_MO: return M.look.mo; case D_SK: return M.look.sk;
+            case D_WA: return M.sea.w.waves; case D_WR: return M.sea.w.ripple; case D_WD: return M.sea.w.deep; case D_WB: return M.sea.w.reflect; case D_WL: return M.sea.level;
+            case D_WQ: return M.sea.steps; case D_WS: return M.sea.stones; case D_WP: return M.sea.where; case D_WV: return M.sea.speed; case D_WC: return M.sea.calm; default: return M.amt;
         }
     }
     // Adds a source read from q, with the sources of its own dials before it: "pm": [{"k":<dial>,"b":0..1,"pts":[beat,value,curve, ...],
@@ -345,8 +364,16 @@ struct ModGraph {
                 if (place(q, S)) { M.push = (int)src.size(); src.push_back(S); M.runs = true; }
             }
         }
+        if (M.type == TIDE) {
+            M.sea.w.ready();
+            if (!M.hits && M.sea.stones <= 0 && M.stony()) place(q, M);   // (only something that moves Stones makes it hear the notes)
+            if (M.hits && M.stony()) {
+                Src S; S.type = SIDE; S.inv = false; S.at = 2; S.rl = 90; S.th = -48;
+                if (place(q, S)) { M.push = (int)src.size(); src.push_back(S); }
+            }
+        }
         if (M.type >= EXT && M.type <= VMAP) M.runs = false;   // (they have no speed of their own)
-        M.pure = M.type == VMAP || (M.type == SIGIL ? M.rt == 0 && M.push < 0 : M.type <= STEPS && M.rt == 0 && M.per > 0);
+        M.pure = M.type == VMAP || (M.type == SIGIL ? M.rt == 0 && M.push < 0 : (M.type <= STEPS || (M.type == TIDE && !M.stony())) && M.rt == 0 && M.per > 0);
         for (auto& D : M.moved) for (auto& r : D.L.routes) M.pure = M.pure && src[(size_t)r.src].pure;
         if (M.runs && M.rt == 0 && (M.per > 0 || M.type == SIGIL)) {
             for (double v : {M.per, M.hz, M.tu, bpm, q["lb"].num(1024)}) text += std::to_string(v) + ",";
@@ -383,7 +410,7 @@ struct ModGraph {
         if (!M.runs) { x[0] = since * r[0]; x[1] = since * r[1]; return; }
         const double lf = L(st.lf), dt = lf < 0 ? 0 : std::max(0.0, std::min(.25, t.fs - lf));
         double lx = L(st.lx), ly = L(st.ly), db = dt * k;
-        if (M.push >= 0) r[0] += M.pu * 4 / k * L(ss[(size_t)M.push].lv);   // a loud sound: up to four laps a second more
+        if (M.push >= 0 && M.type == SIGIL) r[0] += M.pu * 4 / k * L(ss[(size_t)M.push].lv);   // a loud sound: up to four laps a second more
         if (M.way) {
             if (lf < 0 || t.fs < lf) lx = ly = 0;   // Play again
             if (!M.pure && !(M.per > 0 && !t.playing)) {
@@ -412,6 +439,18 @@ struct ModGraph {
             v = sigil::value(p, M.val) * M.amt;
             if (M.watch) { const double w[] = {laps, x[1], M.look.ang, M.look.size, M.look.str, M.look.ro, M.look.re, M.look.mo, M.look.sk, r0(M, t.bpm), v}; M.watch->put(w, 11); }
         }
+        else if (M.type == TIDE) {
+            double x[2]; wayNow(i, t, x);
+            if (!M.moved.empty()) M.sea.w.ready();
+            const double at = (M.dir ? -x[0] : x[0]) + M.ph;
+            v = tidemod::value(M.sea, M.ah, at, M.stony() ? rings(i, t) : 0, M.val) * M.amt;
+            if (M.watch) {
+                double w[ModWatch::N] = {at, M.sea.w.waves, M.sea.w.ripple, M.sea.w.deep, M.sea.w.reflect, M.sea.level, M.ah, v}; const SrcSt& st = ss[(size_t)i];
+                for (int s = 0; s < water::Stones::kN; s++) { w[8 + 3 * s] = st.wu[s].load(std::memory_order_relaxed); w[9 + 3 * s] = st.wg[s].load(std::memory_order_relaxed); w[10 + 3 * s] = st.wa[s].load(std::memory_order_relaxed); }
+                M.watch->put(w, ModWatch::N);
+            }
+            return tidemod::inKey(v * M.od + M.oc, M.span, M.scale);
+        }
         else if (M.type >= ENV) v = stateVal(M, ss[(size_t)i]);
         else if (M.runs) { double x[2]; wayNow(i, t, x); v = srcAt(M, x[0]); }
         else v = srcVal(M, ss[(size_t)i].trig.load(std::memory_order_relaxed), t.beat, t.fs, t.bpm);
@@ -419,6 +458,28 @@ struct ModGraph {
     }
 
 private:
+    // a Tide's stones, one quantum on; a new one for a note, or for a hit in the sound. Returns their water at the float
+    double rings(int i, const Now& t) {
+        const Src& M = src[(size_t)i]; SrcSt& st = ss[(size_t)i]; const auto o = std::memory_order_relaxed;
+        water::Stones S; for (int k = 0; k < water::Stones::kN; k++) S.s[k] = {st.wu[k].load(o), st.wg[k].load(o), st.wa[k].load(o)};
+        const double was = st.wf.load(o), dt = was < 0 ? 0 : std::max(0.0, std::min(.25, t.fs - was));
+        if (t.fs < was) S.clear();   // Play again
+        S.run(dt, M.sea.speed, M.sea.calm);
+        double amp = 0;
+        if (M.push >= 0) {   // a hit: the level goes well over what it was a moment ago
+            const double l = ss[(size_t)M.push].lv.load(o); double slow = st.wl.load(o);
+            if (dt > 0) { if (l > slow + .12) { amp = 2 * M.sea.stones * std::min(1.0, .4 + (l - slow)); slow = l + .1; } else slow += (l - slow) * (1 - std::exp(-dt / .06)); }
+            st.wl.store(slow, o);
+        } else {
+            const double n = st.trig.load(o), seen = st.wt.load(o);
+            if (n >= 0 && n != seen && t.fs - n < .25) amp = 2 * M.sea.stones;
+            st.wt.store(n, o);
+        }
+        if (amp > 0) S.fall(M.sea.where, amp);
+        for (int k = 0; k < water::Stones::kN; k++) { st.wu[k].store(S.s[k].u, o); st.wg[k].store(S.s[k].gone, o); st.wa[k].store(S.s[k].amp, o); }
+        st.wf.store(t.fs, o);
+        return S.any() ? S.at(M.ah, M.sea.w.reflect) : 0;
+    }
     static double r0(const Src& M, double bpm) { double r[2]; speed(M, bpm, r); return r[0] * M.mul * bpm / 60; }   // laps a second
     static void put(const JValue& v, std::string& o) {   // any value as text, for wayOf
         if (v.t == JValue::Number) o += std::to_string(v.n); else if (v.t == JValue::String) o += v.s;

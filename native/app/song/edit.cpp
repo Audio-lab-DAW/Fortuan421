@@ -20,6 +20,7 @@
 #include "song/env_layers.h"
 #include "song/auto_random.h"
 #include "song/shape.h"
+#include "song/tide_mod.h"
 
 namespace fn::song {
 using fm::Seg;
@@ -1535,6 +1536,7 @@ std::string Song::autoListJson(const AutoArgs& a) const {
   for (const auto& [id, pts] : pauto) if (!pts.empty() && !fm::scene::truthy(PO.get(id))) ids.push_back(id);
   std::sort(ids.begin(), ids.end());  // the same song, the same text
   const std::vector<std::string> mod = modulatedPids(T);
+  tmSetScale(value().get("prKey"));  // a Tide modulator that goes in the song's scale
   for (const std::string& id : mod) if (!std::count(ids.begin(), ids.end(), id)) ids.push_back(id);
   // a modulator's own dials go with it (modsJson): the lane of one, or where the hand holds it
   const LaneText dialLane = [&](const std::string& id) -> std::string {

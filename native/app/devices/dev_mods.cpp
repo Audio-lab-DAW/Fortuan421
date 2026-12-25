@@ -20,11 +20,12 @@ using fm::Value;
 
 namespace {
 constexpr int kRows = 3;
-constexpr float kSlotW = 104, kSlotH = 64, kEditW = 356, kVectorW = 540, kSigilW = 700;
+constexpr float kSlotW = 104, kSlotH = 64, kEditW = 356, kVectorW = 540, kSigilW = 700, kTideW = 800;
 const char* kSub[] = {"A repeating wave, in time or free", "Random values: steps, smooth or slow drift",
                       "4 to 16 steps you draw, in time with the song", "Opens and closes with the notes on this track",
                       "Follows the level of another track (ducking, pumping)", "Moving particles: up to 8 controls each follow one particle",
-                      "A dot that travels along a shape, also one you draw: up to 8 controls follow it"};
+                      "A dot that travels along a shape, also one you draw: up to 8 controls follow it",
+                      "Water with floats: every wave lifts up to 8 controls, notes and hits throw stones in"};
 
 void face(SkCanvas* c, const SkRect& r, SkColor fill, SkColor line) {
   SkPaint p;
@@ -86,6 +87,7 @@ class DeviceMods::Slot : public View {
     c->drawRect(SkRect::MakeXYWH(w.left(), w.centerY(), w.width(), 1), p);
     if (song::isVm(fM)) drawVectorMini(c, w, fM, fO->fHost->seconds ? fO->fHost->seconds(fO->fBeat) : 0, off ? .4f : 1);
     else if (song::isSg(fM)) drawSigilMini(c, w, fM, fO->fBeat, fO->fHost->seconds ? fO->fHost->seconds(fO->fBeat) : 0, ModulatorsView::colorOf(fM), off ? .4f : 1);
+    else if (song::isTm(fM)) drawTideMini(c, w, fM, fO->fBeat, fO->fHost->seconds ? fO->fHost->seconds(fO->fBeat) : 0, ModulatorsView::colorOf(fM), off ? .4f : 1);
     else drawWave(c, w, col);
     ++fO->wavesDrawn;
     auto t = x.text.paragraph(fName, x.th.fs1, withAlpha(x.th.lab, off ? 0.5f : 1.f), b.width() - 12);
@@ -216,7 +218,7 @@ void DeviceMods::rebuild() {
     const bool fresh = !fEdit;
     if (fresh) {
       fEdit = fBox->add<ModulatorsView>(true);
-      fEdit->width(song::isVm(fMods.at((size_t)sel)) ? kVectorW : song::isSg(fMods.at((size_t)sel)) ? kSigilW : kEditW).height(202);
+      fEdit->width(song::isVm(fMods.at((size_t)sel)) ? kVectorW : song::isSg(fMods.at((size_t)sel)) ? kSigilW : song::isTm(fMods.at((size_t)sel)) ? kTideW : kEditW).height(202);
       fEdit->tracks = [this] { return fHost->modsTracks(); };
       fEdit->write = [this](const Value& m) { fHost->setMods(m); };
       fEdit->lookOf = fHost->modLook;
