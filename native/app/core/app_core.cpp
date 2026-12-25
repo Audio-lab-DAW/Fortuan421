@@ -707,6 +707,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fCtlModel = std::make_unique<ctl::SongModel>(*fArr);
   fCtl = std::make_unique<ctl::Controllers>(*fFrame, fUi, *fCtlModel, startup ? ctl::makePlatformMidi() : nullptr);
   fKeys->setHub(&fCtl->hub());
+  fCtl->padsShown = [this] { return fKeys && fKeys->visible(); };
   fCtlModel->app.run = [this](const std::string& id) { fFrame->cmds.run(id); };
   fCtlModel->app.on = [this](const std::string& id) {
     const frame::CommandDef* d = fFrame->cmds.find(id);

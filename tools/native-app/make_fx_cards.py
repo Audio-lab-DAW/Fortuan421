@@ -469,6 +469,24 @@ def _abac():
         out += [S(f"M{n(x)} 4V56", 1.2, GHOST), F(f"M{n(x - 5)} {n(y)}l2.5 -4h5l2.5 4l-2.5 4h-5Z", C if s else INK, 1 if s else 0.8)]
     return out
 P["abac"] = _abac()
+# ---- G3 spectrum (25 Dec 2026)
+def _tala():
+    """the sound going in as a grey outline, laid again out of tiles"""
+    lv = [3, 5, 4, 2, 4, 6, 5, 3, 2, 4, 3]
+    top = [(6 + i * 9.2, BASE - v * 8.2 - 1.5) for i, v in enumerate(lv)]
+    curve = f"M2 {n(BASE - 14)}" + "".join(f"Q{n(x)} {n(y)} {n(x + 4.6)} {n((y + top[min(i + 1, len(top) - 1)][1]) / 2)}" for i, (x, y) in enumerate(top))
+    out, r = [], Rnd(5)
+    for i, v in enumerate(lv):
+        for k in range(v):
+            x, y = 2 + i * 9.2, BASE - (k + 1) * 8.2
+            out.append(R(x, y, 7.8, 7.4, C, .35 + .11 * k))
+            q = int(r() * 3)
+            if q == 0: out.append(F(f"M{n(x)} {n(y)}h5a5 5 0 0 1 -5 5z", INK, .75))
+            elif q == 1: out.append(F(poly([(x + 3.9, y + .8), (x + 6.8, y + 3.7), (x + 3.9, y + 6.6), (x + 1, y + 3.7)]) + "Z", INK, .75))
+            else: out.append(F(f"M{n(x + 7.8)} {n(y + 7.4)}h-5a5 5 0 0 1 5 -5z", INK, .75))
+    return out + [S(curve, 1.6, GHOST)]
+P["tala"] = _tala()
+# ---- end G3
 # group Ringing and feedback
 def _ceiba():
     out, d = [S("M30 56H74", 1, GHOST)], {}
@@ -482,6 +500,10 @@ def _ceiba():
     out += [D(22, 9, 1.8, INK), D(52, 5, 1.8, INK), D(80, 12, 1.8, INK)]
     return out
 P["ceiba"] = _ceiba()
+P["obsid"] = [F("M8 20L34 5L84 8L97 26L92 50L58 60L14 54Z", GHOST, .5), S("M8 20L34 5L84 8L97 26L92 50L58 60L14 54Z", 1, GHOST),
+              F("M50 32L38 18L66 15Z", C, .3), F("M50 32L70 44L52 50Z", C, .3),
+              S("M50 32L43 27L38 18L31 13M50 32L57 25L66 15L73 13M50 32L62 35L70 44L82 46M50 32L49 42L52 50L48 56M50 32L38 36L28 34L17 40", 2.4, C),
+              S("M38 18L66 15M70 44L52 50L28 34", 1, C, .7), D(50, 32, 3.2, INK)]
 
 # ------------------------------------------------------------------------------------------------ the logos (24 x 24)
 def lr(x, y, w, h, col=0, a=1.0): return (0, col, a, 0, rect(x, y, w, h))
@@ -577,8 +599,11 @@ L = {
     "snps": [ls("M5 6l7 6-7 6M19 6l-7 6 7 6", 1.4, 0, .6), ld(5, 6, 2.6), ld(5, 18, 2.6), ld(12, 12, 2.9, 1), ld(19, 6, 2.6), ld(19, 18, 2.6)],
     # creative devices, group Time
     "abac": [ls("M6 3v18M12 3v18M18 3v18", 1.6, 0, .6), ld(6, 17, 2.9), ld(12, 11.5, 2.9), ld(18, 6, 2.9, 1)],
+    # G3 spectrum
+    "tala": [lf("M3 3h8.2a8.2 8.2 0 0 1 -8.2 8.2zM21 3v8.2a8.2 8.2 0 0 1 -8.2 -8.2zM3 21v-8.2a8.2 8.2 0 0 1 8.2 8.2zM21 21h-8.2a8.2 8.2 0 0 1 8.2 -8.2z"), lf("M12 8.4l3.6 3.6-3.6 3.6-3.6-3.6z", 1)],
     # group Ringing and feedback
     "ceiba": [ls("M12 21.5V12M12 12L6 6.5M12 12l6-5.5M12 15.5l-4.5-2.5M12 15.5l4.5-2.5", 2.2), ld(5, 5.5, 2.4, 1), ld(12, 6, 2.6, 1), ld(19, 5.5, 2.4, 1)],
+    "obsid": [ls("M12 12L9.5 8.5L5 4M12 12l3-4L20 5.5M12 12l5 2.5 2.5 5M12 12l-1.5 4.5L12 21M12 12l-4.5.5L3 15", 2.2), ld(12, 12, 2.5, 1)],
 }
 
 # every effect is a brand of its own, so the plates differ: 0 dark with the mark in the colour, 1 the solid colour with
