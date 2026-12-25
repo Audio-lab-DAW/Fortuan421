@@ -112,7 +112,7 @@ class KeyLine : public View {
     const SkRect b = bounds();
     const float mid = b.centerY(), base = mid + 4.2f;
     auto fill = [](SkColor col) { SkPaint p; p.setAntiAlias(true); p.setColor(col); return p; };
-    if (hovered() || waiting()) c->drawRect(b, fill(withAlpha(t.ink, 0.055f)));
+    if (hovered() || waiting()) c->drawRect(b, fill(withAlpha(t.ink, 0.05f)));
     if (fChanged) drawBack(c, kBackX + 7, mid, t.accent);
     lookText(c, x, fTitle, kNameX, base, kTextSize, fKeys.empty() ? t.lab : t.ink, kKeysX - kNameX - 12, false, false);
     float at = kKeysX;
@@ -244,39 +244,25 @@ class KeyLine : public View {
   Part fPress = Nothing, fOver = Nothing;
 };
 
-// the title of a chapter in the colour its keys have on the picture of the keyboard, and one outline around its lines with
-// the same line between any two of them (the look of every group of Settings)
+// the title of a chapter, and its lines with one hair-thin line between any two of them (the look of every group of Settings)
 class ChapterHead : public View {
  public:
-  ChapterHead(std::string title, std::string tab) : fTab(std::move(tab)) {
+  explicit ChapterHead(std::string title) {
     padding(0, 4);
-    YGNodeStyleSetPadding(node(), YGEdgeLeft, 14);
+    YGNodeStyleSetPadding(node(), YGEdgeLeft, 6);
     YGNodeStyleSetPadding(node(), YGEdgeBottom, 5);
     add<Label>(std::move(title), 2, Label::Ink, 600);
   }
-  void paint(SkCanvas* c, const Ctx& x) override {
-    SkPaint p;
-    p.setAntiAlias(true);
-    p.setColor(tabColor(fTab, x.th));
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(4, (bounds().height() - 5 - 13) / 2, 3, 13), markCorner(1.5f), markCorner(1.5f)), p);
-  }
-
- private:
-  std::string fTab;
 };
 class LineBox : public View {
  public:
   void paintOver(SkCanvas* c, const Ctx& x) override {
     SkPaint p;
     p.setAntiAlias(true);
-    p.setColor(withAlpha(x.th.ink, 0.11f));
+    p.setColor(withAlpha(x.th.ink, 0.055f));
     bool first = true;
-    for (auto& k : children()) {
-      if (!std::exchange(first, false)) c->drawRect(SkRect::MakeXYWH(1, k->frame().top() - 0.5f, bounds().width() - 2, 1), p);
-    }
-    p.setStyle(SkPaint::kStroke_Style);
-    p.setStrokeWidth(1);
-    c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), x.th.radiusL, x.th.radiusL), p);
+    for (auto& k : children())
+      if (!std::exchange(first, false)) c->drawRect(SkRect::MakeXYWH(kNameX, k->frame().top() - 0.5f, bounds().width() - kNameX - 6, 1), p);
   }
   bool hitSelf(SkPoint) const override { return false; }
 };
@@ -346,19 +332,24 @@ KeyList::KeyList(Registry& r, KeySay say, std::string hits) : fReg(r), fSay(std:
     fSearch->onChange = [this](const std::string& s) { fWords = s; again(); };
     fPress = tools->add<Button>("Press a key", [this] { later([this] { if (fKey != Key::Unknown) findKey(Key::Unknown, 0); else listen(!fListen); }); });
     fPress->tip = "Press any keys and see what they do";
+    fPress->quiet = true;
     fChapters = tools->add<Button>("", [this] { chapterMenu(); });
     fChapters->tip = "Only one kind of command";
+    fChapters->quiet = true;
     auto* show = tools->add<SegRow>(std::vector<std::pair<std::string, std::string>>{{"keys", "With a key"}, {"own", "Yours"}, {"all", "All"}}, "Show",
                                     [this](const std::string& v) { fShow = v; again(); });
+    show->quiet = true;
     fShows = show;
     View* end = tools->add<View>();
     end->row().alignItems(1).gap(8);
+    fSearch->quiet = true;
     fCount = end->add<Label>("", 1, Label::Mut);
     fReset = end->add<Button>("Reset all…", [this] {
       openDialog(*window(), "Put every shortcut back?", "All keys you set yourself go. Your macros and settings stay.", {"Cancel", "Reset all keys"},
                  [this](int i) { if (i == 1 && View::alive(this)) { fReg.resetKey(""); again(); } });
     });
   }
+  if (fReset) fReset->quiet = true;
   fLines = add<View>();
   fLines->gap(0);
   if (fHits.empty()) fReg.keysChanged = [this] { again(); };
@@ -482,7 +473,7 @@ void KeyList::fill() {
         if ((c.key != Key::Unknown) != keyed || keyChapter(c) != ch.name || !wanted(c) || most <= 0) continue;
         if (!head) {
           if (fShown) fLines->add<View>()->height(14);
-          fLines->add<ChapterHead>(ch.name, ch.tab);
+          fLines->add<ChapterHead>(ch.name);
           head = true;
           box = fLines->add<LineBox>();
         }
@@ -503,7 +494,7 @@ void KeyList::fill() {
       if (!byKey && !words.empty() && !wordsIn(words, q.what + " " + keys + " " + spelled(q.key, q.mods))) continue;
       if (!head) {
         if (fShown) fLines->add<View>()->height(14);
-        fLines->add<ChapterHead>("In " + name + ", not in Fortuan", "developer");
+        fLines->add<ChapterHead>("In " + name + ", not in Fortuan");
         box = fLines->add<LineBox>();
         head = true;
       }

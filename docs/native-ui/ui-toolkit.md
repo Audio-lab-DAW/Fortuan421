@@ -242,9 +242,8 @@ shortcuts window is gone; `help.shortcuts` (Cmd/Ctrl + /, and ? ) opens this tab
   every key, then the rows "Shortcuts like", "Keyboard" and "Macros and my own toolbar", then `KeyList`: every command
   with its keys right behind its name.
 - The keyboard shows the keys for what is held: hold or click Shift, Cmd and so on. A click on a key lists everything on
-  it with any modifier, a right-click changes or removes it. The colour of a key is the colour of the kind of command, the
-  same as the mark beside that kind's heading in the list (`chapters()`: a new registry group goes into that table, else it
-  stands under "More").
+  it with any modifier, a right-click changes or removes it. The colour of a key is the colour of the kind of command
+  (`chapters()`: a new registry group goes into that table, else it stands under "More").
 - The list: a search field (a name, a word, or a key such as "cmd e"), "Press a key" (the next keys are looked up and run
   nothing), one kind only, and With a key / Yours / All. A click on a line waits for the new keys (`Window::keyCapture`),
   Esc leaves it; a click into something else ends the waiting. ↺ puts a changed key back, ✕ takes a key away.
