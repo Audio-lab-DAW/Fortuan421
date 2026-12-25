@@ -1077,6 +1077,67 @@ int main(int argc, char** argv) {
       G->invalidate();
       r.frames(30);
     }
+    // what runs is a solid block, the loop a soft tint; it fades, and the strips under Play and Record show something real
+    auto pix = [&](ui::View* v, float dx, float dy) {
+      SkPixmap m;
+      r.surf->peekPixels(&m);
+      const SkRect b = v->winRect();
+      return m.getColor(int((dx < 0 ? b.right() + dx : b.left() + dx) * kScale), int((dy < 0 ? b.bottom() + dy : b.top() + dy) * kScale));
+    };
+    auto lum = [](SkColor c) { return 0.299f * SkColorGetR(c) + 0.587f * SkColorGetG(c) + 0.114f * SkColorGetB(c); };
+    auto* P = A->playStop();
+    auto* R = A->recordLit();
+    auto* L = A->loopSign();
+    auto* S = A->song();
+    const bool was = S->loopOn;
+    S->loopOn = true;
+    A->hRestoreLoop();
+    A->loopButton()->setOn(true);
+    r.away();
+    r.frames(30);
+    const SkColor soft = pix(L, 4, 4), full = ui::loopCol();
+    check(L->lit() == 1 && lum(soft) < lum(full) * 0.62f && SkColorGetR(soft) > SkColorGetB(soft) + 15, "the loop, on: a soft tint of its yellow");
+    const SkColor rest = pix(P, 4, 4);
+    A->play(0);
+    r.frames(3);
+    const SkColor mid1 = pix(P, 4, 4);
+    r.frames(20);
+    const SkColor on = pix(P, 4, 4);
+    check(P->lit() == 1 && SkColorGetG(on) > 190, "Play, on: a solid green block");
+    check(SkColorGetG(mid1) > SkColorGetG(rest) + 5 && SkColorGetG(mid1) < SkColorGetG(on) - 5, "it fades in (" + std::to_string(SkColorGetG(rest)) + ", " + std::to_string(SkColorGetG(mid1)) + ", " + std::to_string(SkColorGetG(on)) + ")");
+    std::set<int> seen;
+    bool right = true;
+    for (int i = 0; i < 160; ++i) {
+      r.frames(1);
+      const int want = (int)std::floor(std::fmod(A->beatNow(), S->barBeats(0)) + 1e-6) + 1;
+      seen.insert(P->beat());
+      right = right && (P->beat() == want || P->beat() == want - 1 || want == 1);  // 30 looks a second
+      if (P->beat() == 3 && seen.size() == 3) {
+        const SkColor lit = pix(P, 5, -1.5f), wait = pix(P, -7, -1.5f);
+        check(lum(lit) < lum(wait) - 30 && lum(wait) < lum(on) - 10, "the third beat: the first blocks are dark, the last one waits");
+        r.png(out + "/transport-beat-3.png", g);
+        seen.insert(100);
+      }
+    }
+    check(right && seen.count(1) && seen.count(2) && seen.count(3) && seen.count(4) && P->beats() == 4, "Play has a block for each beat of the bar");
+    // Record, with a sound that comes in
+    R->onFn = [] { return true; };
+    A->recLevels({{S->tracks[0].id, 0.35f}, {S->tracks[1].id, 0.6f}});
+    r.frames(20);
+    check(R->level() == 0.6f, "Record shows the loudest track that records");
+    check(SkColorGetR(pix(R, 5, 4)) > 200 && lum(pix(R, 5, -1.5f)) < lum(pix(R, -8, -1.5f)) - 20, "a solid red block, its strip dark as far as the level");
+    r.png(out + "/transport-all-on.png", g);
+    r.png(out + "/transport-all-on-bar.png", A->transportRow()->winRect());
+    A->recLevels({});
+    check(R->level() == 0, "nothing records: no level");
+    R->onFn = [A] { return A->cmdOn && A->cmdOn("transport.record"); };
+    A->stop();
+    r.frames(30);
+    check(P->lit() == 0 && P->beats() == 0 && pix(P, 4, 4) == rest, "stopped: at rest again");
+    S->loopOn = was;
+    A->hRestoreLoop();
+    A->loopButton()->setOn(was);
+    r.frames(20);
   }
   {  // BAR and T+: names under the numbers; stacked when room is short
     auto* K = static_cast<ui::ArrClock*>(view("transport.clock"));

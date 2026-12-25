@@ -525,6 +525,12 @@ SkColor WebButton::flatOn(const Theme& th) const {
   return tinted ? mix(own, shaded(th.strip), 0.24f) : own;
 }
 
+void WebButton::flatLook(SkCanvas* c, const Ctx& x, bool on) {
+  flatPaint(c, x.th, on);
+  light(c, x, on, ctlCorner(4));
+  content(c, x, on);
+}
+
 void WebButton::picture(SkCanvas* c, const Ctx&, const SkRect& r, SkColor ink) const {
   if (fIcon) drawIcon(c, *fIcon, r, ink);
 }
@@ -536,12 +542,7 @@ void WebButton::paint(SkCanvas* c, const Ctx& x) {
     return paint(c, Ctx{*x.th.screen, x.text, x.now});
   }
   const bool on = onFn ? onFn() : fOn;
-  if (x.th.flat) {
-    flatPaint(c, x.th, on);
-    light(c, x, on, ctlCorner(4));
-    content(c, x, on);
-    return;
-  }
+  if (x.th.flat) return flatLook(c, x, on);
   const bool hot = hovered() && enabled(), down = fPressed && hovered();
   const float rad = style == Lcd ? 9 : style == Plain ? 4 : 0;
   if (style == Lcd) {
@@ -571,7 +572,7 @@ void WebButton::paint(SkCanvas* c, const Ctx& x) {
 void WebButton::content(SkCanvas* c, const Ctx& x, bool on) {
   const SkRect b = bounds();
   const bool flat = x.th.flat, solid = flat && on && style != Lcd, art = fIcon || pictured;
-  const SkColor onCol = solid ? inkOn(flatOn(x.th)) : onInk && SkColorGetA(litTop) == 255 ? onInk : pageC(onInk);  // an ink on its own lamp stays
+  const SkColor onCol = solid ? (signOn ? signOn : inkOn(flatOn(x.th))) : onInk && SkColorGetA(litTop) == 255 ? onInk : pageC(onInk);  // an ink on its own lamp stays
   // flat: writing on a bar is the label grey and comes up to the text's own under the pointer; a colour of its own stays
   const bool quiet = flat && !on && chroma(ink) < 40;
   const SkColor quietInk = hovered() || ground == Own ? x.th.ink : x.th.lab;
@@ -1636,15 +1637,16 @@ void ArrangeScreen::buildBottom() {
   fPlayBtn = playB;
   playB->litTop = 0xff3ecf8e;
   playB->onInk = 0xff06140d;
+  fPlayStop = playB;
   playB->tip = "Play. While the song plays this is Stop. Right-click: the button's flash";
   playB->cmd = "transport.play";
   playB->onRightClick = [this, playB] { playMenu(playB); };
   playB->extra = [this](SkCanvas* c, const Ctx&, const SkRect& b) {
     if (fPlayFlash > 0) c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), ctlCorner(4), ctlCorner(4)), fillP(SkColorSetARGB((int)((calmFlash ? 50 : 150) * fPlayFlash), 255, 255, 255)));
   };
-  auto* recB = tbtn(&kRec, 0xffff5a5a, [this] { if (runCmd) runCmd("transport.record"); });
+  auto* recB = fRecLit = gt->add<RecordButton>(&kRec, [this] { if (runCmd) runCmd("transport.record"); });
+  tset(recB, 32, 0xffff5a5a);
   recB->onFn = [this] { return cmdOn && cmdOn("transport.record"); };
-  recB->litTop = SkColorSetARGB(120, 216, 64, 74);
   recB->cmd = "transport.record";
   recB->tip = "Record: onto the armed tracks, or the selected one. With the loop on, every pass becomes a take. Right-click: punch, quantize, takes, record what this computer plays";
   recB->onRightClick = [this, recB] { recordMenu(recB); };

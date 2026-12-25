@@ -70,9 +70,11 @@ class WebButton : public Button {
   Ground ground = Own;
   // the flat look: the face while on is a tint of its colour and not the solid colour, so that a red mark on it stays red
   bool tinted = false;
+  SkColor signOn = 0;  // the flat look: its icon on the solid face (0 = white or black, whichever can be read)
 
  protected:
   virtual void picture(SkCanvas* c, const Ctx& x, const SkRect& r, SkColor ink) const;  // in the icon's place
+  void flatLook(SkCanvas* c, const Ctx& x, bool on);  // all of it in the flat look, on or off
 
  private:
   void flatPaint(SkCanvas* c, const Theme& th, bool on);

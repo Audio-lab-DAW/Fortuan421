@@ -203,20 +203,72 @@ bool BottomBar::hitSelf(SkPoint p) const {
 
 // ============================================================================================ Play and Stop in one
 
-PlayStop::PlayStop(std::function<void()> click) : WebButton("", nullptr, std::move(click)) { showText = false; }
+void TransportButton::paint(SkCanvas* c, const Ctx& x) {
+  const bool on = onFn ? onFn() : fOn;
+  if (on != fWasLit) {
+    fWasLit = on;
+    if (fLit.aim(on ? 1.f : 0.f, kFade)) animate();
+  }
+  if (!x.th.flat) {
+    WebButton::paint(c, x);
+    return over(c, x, on);
+  }
+  const float k = std::clamp(fLit.at(x.now), 0.f, 1.f);  // until its first tick the old look still stands
+  if (k < 1) {
+    flatLook(c, x, false);
+    over(c, x, false);
+  }
+  if (k <= 0) return;
+  SkAutoCanvasRestore ar(c, true);
+  if (k < 1) {  // a layer only on the way
+    const SkRect r = bounds().makeOutset(1, 1);
+    c->saveLayerAlphaf(&r, k);
+  }
+  flatLook(c, x, true);
+  over(c, x, true);
+}
 
-bool PlayStop::tick(double now) {
-  fNow = now;
-  const bool run = fAt.step(now);
-  invalidate();
+bool TransportButton::tick(double now) {
+  const bool run = fLit.step(now);
+  refresh();
   return run;
 }
 
+void TransportButton::settle() {
+  fWasLit = onFn ? onFn() : fOn;
+  fLit.aim(fWasLit ? 1.f : 0.f, 0);
+  fLit.end();
+  refresh();
+}
+
+void TransportButton::strip(SkCanvas* c, const Ctx& x, float from, float to, bool strong) const {
+  SkRect f = bounds();
+  if (x.th.flat) { f.outset(0, 1); f.fLeft += 1; } else f.inset(0.5f, 0.5f);
+  const float q = x.th.flat ? ctlCorner(4) : 4, w = f.width();
+  SkAutoCanvasRestore ar(c, true);
+  c->clipRRect(SkRRect::MakeRectXY(f, q, q), true);
+  c->drawRect(SkRect::MakeLTRB(f.left() + w * from, f.bottom() - 4, f.left() + w * to, f.bottom()), fillP(withAlpha(SK_ColorBLACK, strong ? 0.5f : 0.16f)));
+}
+
+PlayStop::PlayStop(std::function<void()> click) : TransportButton("", nullptr, std::move(click)) { showText = false; }
+
+void PlayStop::beatAt(int beat, int of) {
+  if (beat == fBeat && of == fOf) return;
+  fBeat = beat;
+  fOf = of;
+  refresh();
+}
+
+bool PlayStop::tick(double now) {
+  const bool run = fAt.step(now);
+  return TransportButton::tick(now) || run;
+}
+
 void PlayStop::settle() {
+  TransportButton::settle();
   fWas = onFn ? onFn() : fOn;
   fAt.aim(fWas ? 1.f : 0.f, 0);
   fAt.end();
-  invalidate();
 }
 
 void PlayStop::paint(SkCanvas* c, const Ctx& x) {
@@ -225,7 +277,14 @@ void PlayStop::paint(SkCanvas* c, const Ctx& x) {
     fWas = on;
     if (fAt.aim(on ? 1.f : 0.f, 0.2)) animate();
   }
-  WebButton::paint(c, x);
+  TransportButton::paint(c, x);
+}
+
+void PlayStop::over(SkCanvas* c, const Ctx& x, bool on) {
+  if (on && fOf > 0) {  // the beats of the bar, filled as far as it has come
+    const float gap = 1 / std::max(bounds().width(), 1.f);
+    for (int i = 0; i < fOf; ++i) strip(c, x, (float)i / fOf + (i ? gap / 2 : 0), float(i + 1) / fOf - (i < fOf - 1 ? gap / 2 : 0), i < fBeat);
+  }
   const float t = smooth(fAt.at(x.now));  // until its first tick the old shape still stands
   // the triangle's three corners (its tip counted twice) go to the square's four
   static constexpr float tri[4][2] = {{5.2f, 3}, {13.2f, 8}, {13.2f, 8}, {5.2f, 13}}, sq[4][2] = {{4.3f, 4.3f}, {11.7f, 4.3f}, {11.7f, 11.7f}, {4.3f, 11.7f}};
@@ -241,6 +300,31 @@ void PlayStop::paint(SkCanvas* c, const Ctx& x) {
   p.setStrokeWidth(1.3f);
   p.setStrokeJoin(SkPaint::kRound_Join);
   c->drawPath(SkPath::Polygon({pts, 4}, true), p);
+}
+
+// ============================================================================================ record
+
+void RecordButton::levelAt(float v) {
+  v = std::clamp(v, 0.f, 1.f);
+  if (v == fLevel) return;
+  fLevel = v;
+  refresh();
+}
+
+void RecordButton::paint(SkCanvas* c, const Ctx& x) {
+  if (x.th.flat) {  // the theme's own record red; for colour-blind eyes the magenta that every Record has (litColor)
+    litTop = x.th.safe ? 0xffd8404a : x.th.rec;  // colour: the name litColor knows Record by
+    signOn = x.th.safe ? 0 : 0xff0b0c0f;         // colour: dark on red in every theme, as on Play
+  } else {
+    litTop = SkColorSetARGB(120, 216, 64, 74);  // colour: the lamp of the older look
+  }
+  TransportButton::paint(c, x);
+}
+
+void RecordButton::over(SkCanvas* c, const Ctx& x, bool on) {  // how loud it is what comes in
+  if (!on) return;
+  strip(c, x, fLevel, 1, false);
+  strip(c, x, 0, fLevel, true);
 }
 
 // ============================================================================================ the loop
@@ -260,8 +344,9 @@ SkPath loopTrack() {
 constexpr float kLoopGap = 1.9f;  // the free piece in front of the arrow
 }  // namespace
 
-LoopButton::LoopButton(std::function<void()> click) : WebButton("", nullptr, std::move(click)) {
+LoopButton::LoopButton(std::function<void()> click) : TransportButton("", nullptr, std::move(click)) {
   showText = false;
+  tinted = true;
   litTop = loopCol();
   onInk = loopInk();
 }
@@ -277,14 +362,17 @@ void LoopButton::passAt(double pass, int turns) {
   if (fill == fFill && (turn == fTurn || (turn != 0 && std::min(d, 1 - d) < 0.012f))) return;
   fFill = fill;
   fTurn = turn;
-  invalidate(bounds().makeOutset(0, 1));  // the flat face is as high as its group, a point more on both sides
+  refresh();
 }
 
 void LoopButton::paint(SkCanvas* c, const Ctx& x) {
   litTop = loopCol();  // Settings may have changed it
   onInk = loopInk();
-  WebButton::paint(c, x);
-  const bool on = onFn ? onFn() : fOn, flat = x.th.flat;
+  TransportButton::paint(c, x);
+}
+
+void LoopButton::over(SkCanvas* c, const Ctx& x, bool on) {
+  const bool flat = x.th.flat;
   const SkRect b = bounds();
   if (on && fFill > 0) {  // the part of the loop that has been played
     SkRect f = flat ? b.makeOutset(0, 1) : b.makeInset(0.5f, 0.5f);
@@ -292,9 +380,9 @@ void LoopButton::paint(SkCanvas* c, const Ctx& x) {
     if (flat) f.fLeft += 1;
     SkAutoCanvasRestore ar(c, true);
     c->clipRect(SkRect::MakeLTRB(b.left(), b.top() - 1, b.left() + fFill, b.bottom() + 1));
-    c->drawRRect(SkRRect::MakeRectXY(f, q, q), fillP(withAlpha(onInk, 0.3f)));
+    c->drawRRect(SkRRect::MakeRectXY(f, q, q), fillP(flat ? withAlpha(litTop, 0.24f) : withAlpha(onInk, 0.3f)));
   }
-  SkColor col = on ? onInk : calmC(flat ? x.th.ink : pageC(ink));
+  SkColor col = on ? flat ? litTop : onInk : calmC(flat ? x.th.ink : pageC(ink));
   if (!enabled()) col = withAlpha(col, 0.4f);
   static const sk_sp<SkContourMeasure> way = SkContourMeasureIter(loopTrack(), false).next();
   const float len = way->length(), tip = fTurn * len;
