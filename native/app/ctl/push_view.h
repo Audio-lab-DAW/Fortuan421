@@ -70,7 +70,7 @@ class PushView : public ui::Box {
   ui::View* fLive = nullptr;
   ui::View* fNone = nullptr;        // no Push is on
   bool fStale = false;
-  double fMine = -10;               // when a page was chosen in this window
+  int fMine = 0;                    // a page was chosen in this window: looks left for the Mixer coming over it
   double fLearnAt = -1, fTouchT = -1;
 };
 

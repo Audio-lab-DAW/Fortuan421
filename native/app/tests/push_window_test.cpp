@@ -364,5 +364,23 @@ int pushWindowChecks(const std::string& out) {
   check(pushWindow(app->ui()) && pushWindow(app->ui())->page() == PushView::Live, "the commands open its pages");
   closeAll();
   frames(2);
+  // a small screen, a light theme
+  for (const char* t : {"", "light"}) {
+    if (*t) app->frame().prefs.set("look.theme", frame::Json(t));
+    const int w = *t ? 1440 : 1180, h = *t ? 900 : 700;
+    auto small = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(w, h));
+    app->draw(small->getCanvas(), w, h, 1, now += .02);
+    V = app->controllers()->openPush();
+    for (auto pg : {PushView::Now, PushView::Learn, PushView::Live}) {
+      V->showPage(pg);
+      for (int i = 0; i < 4; i++) app->draw(small->getCanvas(), w, h, 1, now += .02);
+      SkPixmap pm;
+      SkFILEWStream f((out + "/window-" + (*t ? t : "small") + std::to_string((int)pg) + ".png").c_str());
+      check(small->peekPixels(&pm) && SkPngEncoder::Encode(&f, pm, {}), "drawn in another size and theme");
+    }
+    const SkRect r = V->winRect();
+    check(r.left() >= 0 && r.top() >= 0 && r.right() <= w && r.bottom() <= h, "the window fits " + std::to_string(w) + " x " + std::to_string(h) + " (" + std::to_string((int)r.width()) + " x " + std::to_string((int)r.height()) + ")");
+    closeAll();
+  }
   return gFails;
 }

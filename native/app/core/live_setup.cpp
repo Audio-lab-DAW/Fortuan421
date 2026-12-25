@@ -221,7 +221,7 @@ void LiveSetup::build(const Form& f) {
   sync();
 }
 
-LiveSetup::LiveSetup(AppCore& a) : fA(a) {
+LiveSetup::LiveSetup(AppCore& a) : fA(a), fArr(a.arrangement()) {
   ui::ArrangeScreen* A = a.arrangement();
   // songs and parts scroll, the dials stay in sight under them; in a small window all of it scrolls
   const bool room = a.ui().size().height() > 760;
@@ -304,8 +304,8 @@ LiveSetup::LiveSetup(AppCore& a) : fA(a) {
   sync();
 }
 LiveSetup::~LiveSetup() {
-  fA.arrangement()->liveWatch.erase(this);
-  fA.setList().watch.erase(this);
+  if (View::alive(fArr)) fArr->liveWatch.erase(this);
+  if (SetList* s = fA.setListIf()) s->watch.erase(this);
 }
 void LiveSetup::wake(double) { if (std::exchange(fStale, false)) sync(); }
 

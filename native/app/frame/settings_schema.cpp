@@ -380,6 +380,7 @@ std::vector<SettingTab> build() {
   t.push_back({"chords", "Chord sets", {
     C("cmb.padPage", "Hold Note on the Push shows", "groups", {"groups|Groups", "grid|Everything at once"},
       "Groups: one pad row of groups, the sets of the open group under it", "push pads presets chord match"),
+    T("cmb.zones", "Push pads in three zones", true, "Two rows of chords, a row that changes the chord you hold, and a melody below that always fits. Off: as many rows of chords as the set has", "push pads chord match layout melody tools hold strum"),
     T("cmb.hint", "Show which chords fit next", true, "The pads of chords that lead on well from the one played are lit", "hints chord match"),
   }});
   t.push_back({"developer", "Developer", {

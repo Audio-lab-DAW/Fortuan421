@@ -510,7 +510,7 @@ void PushView::build() {
   View* left = body->add<View>();
   fPic = left->add<PushPicture>(fC, k);
   fPic->play = fPic->live = true;
-  fPic->onSelect = [this](const std::string& id) { fMine = now(); touched(id); };
+  fPic->onSelect = [this](const std::string& id) { fMine = 12; touched(id); };
   fPic->onMenu = [this](const std::string& id, SkPoint at) {
     Push1* p = hub().push();
     if (pushButton(pushControl(id)->num) && pushControl(id)->kind == PushControl::Button) { if (hub().editPush) hub().editPush(id); return; }
@@ -548,13 +548,13 @@ void PushView::sync() {
   }
 }
 void PushView::go(pic::Id page) {
-  fMine = now();
+  fMine = 12;  // counted, not timed: on a slow machine the Mixer may come late
   if (Push1* p = hub().push()) p->goPage(page);
   wakeAt(now());
 }
 void PushView::stay() {
-  if (window()->behindOver(this) && (fLearn->lesson() || now() - fMine < 1)) window()->raise(this);
-  if (now() - fMine < .4) wakeAt(now() + .05);  // the Mixer comes a moment later
+  if (window()->behindOver(this) && (fLearn->lesson() || fMine > 0)) window()->raise(this);
+  if (fMine > 0 && --fMine > 0) wakeAt(now() + .05);  // the Mixer comes a moment later
 }
 void PushView::wake(double) {
   stay();

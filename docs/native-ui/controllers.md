@@ -21,7 +21,8 @@ Code: `native/app/ctl/`. Test: `build/fortuan_native_ctl_test --out DIR` (ctest 
   and meters are stepped by the app on the frame clock (only while something moves).
 - Pads brightness (`midi.padBrightness`) dims ordinary colours; "raw" lights (held pads, flashes, meters, Chord Match)
   keep their shade. Controllers never sleep (the old "Push sleeps after 5 minutes" setting is gone).
-- `push_view.*`: the Push window, the sent state cell for cell; clicks go through the hardware path.
+- `push_view.*`: the Push window, the sent state cell for cell; clicks go through the hardware path. Lights, pictures, quick access, the
+  window and the tutorial since 1.858: [push.md](push.md), which wins where this page says something else.
 - `controllers.*`: AppCore's owner of the hub; commands `ctl.learn` (Cmd/Ctrl+L), `ctl.stopAll`, `ctl.mappings`,
   `view.push`, `midi.pressure`; the Controllers window.
 
@@ -69,7 +70,7 @@ Three switches the menus had and nothing followed. Their rows: Settings > Record
 ## Push buttons, lights and the Push editor (22 Dec 2026)
 - As in the old app: lower row = the 8 tracks in their colours (tap selects, the selected one glows), upper row = arm (red), or mute (yellow) /
   solo (green) after Mute or Solo. Tap Tempo taps the tempo. Pan & Send in the Mixer: pans, then the sends to each return; Volume goes back.
-- Lights: usable = full brightness (127), on = a quick wave (0, 1, 127), no job = dark. `PushGlow::next` says when a light changes, so a glow
+- Lights: usable = full brightness (127), on = a quick wave (0, 1, 127), other rhythms for page, held, waits and records ([push.md](push.md)), no job = dark. `PushGlow::next` says when a light changes, so a glow
   wakes the app only then and sends one message, without working out the rest (`Push1::stepGlows`). Meters and the beat are left alone (`Want::own`).
 - `push_map.*`: the controls (places in mm), the actions, the built-in table and the user's settings (Prefs `midi.pushMap`, same text as the old
   editor's file). Layers: always, Shift / Select / Delete held, one pad mode, one knob mode; the most special one wins. An action is a Push function
@@ -111,6 +112,7 @@ Buttons that had a job keep it; new jobs for those went on Shift. All are action
 
 Brought back from the old app (commit `8264f85b`), with the same timings.
 
+- (Since 1.858 every function has its own picture and the numbers roll: [push.md](push.md). What follows is how it was before.)
 - **Numbers and waves** (`push1_cues.cpp`): Octave Up / Down shows the octave on the pads for 0.35 s in the opposite colour of the track,
   over a diagonal wave; the pads around it stay lit and the wave never covers the number. Root, scale, rows, chord, inversion and the
   arpeggiator's settings flash the same way. Accent, Repeat, Scales, Device and Mixer have a wave each; Scales and Repeat play theirs
@@ -146,8 +148,7 @@ Brought back from the old app (commit `8264f85b`), with the same timings.
 - Settings > `midi.pushWindow` (on): the Push window opens when a Push is switched on while Fortuan runs, not when Fortuan starts with one.
 - **The picked item** in a list or a menu on the display is a lit bar over its cells, as in the old app (`p1::selBar`); `Push1::lcd()`
   still tells it as an arrow. While an add list is open only its opener, Select and the arrows that work are lit.
-- **The Push window** has four pages, Arpeggiator, Scales, Chords and Chord Match, which follow the Push and switch it (`Push1::showTab`).
-  Pull or scroll on the drawn display to turn the knob above it.
+- **The Push window** is described in [push.md](push.md).
 - Closing the Mixer in the app takes the Push out of its Mixer mode.
 - **Pressure as a modulator** (`{type: "prs", p: {cv, sm, amt}}`, as in the old app's songs): how hard a pad or key of the track is
   pressed moves any knob. Feel Soft / Even / Firm (`cv` 1 to 3), Smooth, Amount. The engine's source 13 (`ModGraph::PRESS`) reads the

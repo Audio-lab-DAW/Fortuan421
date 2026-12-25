@@ -1899,6 +1899,13 @@ std::vector<ui::MenuItem> chordMatchItems(Window& w, Hub& h) {
   on.run = [hp] { if (hp->showPresetsOnPads) hp->showPresetsOnPads(!hp->presetsOnPads()); };
   m.push_back(on);
   if (h.prefs) {
+    ui::MenuItem z;
+    z.label = "Push pads: chords, changes, melody";
+    z.sub = "off: as many rows of chords as the set has";
+    z.onOff = true;
+    z.checked = h.cm.zones;
+    z.run = [hp] { hp->prefs->set("cmb.zones", frame::Json(!hp->cm.zones)); };
+    m.push_back(z);
     ui::MenuItem pg;
     pg.label = "Holding Note on the Push shows";
     const std::string cur = h.prefs->text("cmb.padPage");

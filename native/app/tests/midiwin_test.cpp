@@ -562,6 +562,8 @@ void chordChecks() {
   frame::Prefs P(dir);
   Hub h1;
   h1.bind(P);
+  check(h1.cm.zones && h1.cm.rows() == 2, "three zones are how the pads lie from the start: two rows of chords");
+  P.set("cmb.zones", frame::Json(false));  // the pads as they were before: as many rows as the set has
   h1.cm = m2;
   h1.cm.setPin(canon + 1, true);
   h1.saveCmb();

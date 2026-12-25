@@ -10,6 +10,7 @@
 
 namespace fn {
 class AppCore;
+namespace ui { class ArrangeScreen; }
 
 class LiveSetup : public ui::View {
  public:
@@ -33,6 +34,7 @@ class LiveSetup : public ui::View {
  private:
   void sets(SkPoint at);
   AppCore& fA;
+  ui::ArrangeScreen* fArr;               // only to say goodbye
   ui::ScrollView* fScroll = nullptr;
   ui::Button *fSet = nullptr, *fLive = nullptr, *fAddPart = nullptr;
   View *fSongs = nullptr, *fParts = nullptr;

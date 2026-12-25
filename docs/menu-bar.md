@@ -503,6 +503,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Next Song Tab `project.nextTab`
 
 - Push `view.push`
+- Live Setup for the Push `push.liveSetup`
 - Push Editor `ctl.pushEditor`
 - Chord Match `view.chordMemory`
 - Chord Match on the Push Pads `ctl.chordMatchPush`
@@ -526,6 +527,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 
 - Tips… `help.tips`
 - Lessons… `help.lessons`
+- Learn the Push… `push.learn`
 - Guided Tour `help.tour`
 - Tutorial Mode (F1) `help.tutorial`
 - Assistant `help.assistant`

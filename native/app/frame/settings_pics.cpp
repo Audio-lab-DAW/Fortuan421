@@ -702,6 +702,7 @@ const std::map<std::string, Entry>& table() {
       // ------------------------------------------------------------------------------------------------ Chord sets
       {"cmb.padPage=groups", {"Groups", [](const P& p) { p.pads(-17, -10, 6, 3, 4.6f, 1.4f, [&](int i, int j) { return j == 0 ? (i == 1 ? p.acc : kViolet & (p.lit ? 0xffffffff : 0x80ffffff)) : i < 4 ? p.dim(p.hi, 0.6f) : p.dim(p.lo, 0.4f); }); }}},
       {"cmb.padPage=grid", {"Everything", [](const P& p) { p.pads(-17, -10, 6, 3, 4.6f, 1.4f, [&](int i, int j) { return p.dim((i + j) % 3 == 0 ? kViolet : (i + j) % 3 == 1 ? kTrack : kOrange, 0.9f); }); }}},
+      {"cmb.zones", {"Three zones", [](const P& p) { p.pads(-17, -12, 6, 5, 4.6f, 1.2f, [&](int i, int j) { return j < 2 ? p.acc : j == 2 ? p.hi : i % 3 == 0 ? p.ok : p.dim(p.lo, 0.5f); }); }}},
       {"cmb.hint", {"Next chords", [](const P& p) { p.pads(-17, -10, 6, 3, 4.6f, 1.4f, [&](int i, int j) { return (i * 2 + j * 3) % 5 == 0 ? p.ok : i == 2 && j == 1 ? p.hi : p.dim(p.lo, 0.5f); }); }}},
       // ------------------------------------------------------------------------------------------------ Developer
       {"look.systemMotion", {"Computer's Reduce motion", [](const P& p) { p.box(-16, -11, 22, 15, p.face, 2.5f); p.line(-9, 8, -1, 8, p.lo, 1.6f); for (int i = 0; i < 3; ++i) p.line(10, -6 + i * 5, 18 - i * 2, -6 + i * 5, p.acc, 1.5f); }}},
