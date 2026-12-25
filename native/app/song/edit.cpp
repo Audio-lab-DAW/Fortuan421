@@ -396,6 +396,7 @@ static double contentEnd(const Value& c, double bpm) {
   return num(c.get("dur")) * bpm / 60;
 }
 static bool runsFree(const Value& c) { return !isMidi(c) && !fm::scene::truthy(c.get("warp").get("on")); }
+bool clipRunsFree(const Value& c) { return runsFree(c); }
 
 // Without warp the offset counts beats of the first tempo, with warp the song's: the clip keeps its place in the recording.
 Value Song::warpSwitched(const Value& a, Value b, const TempoMap& tempo) {

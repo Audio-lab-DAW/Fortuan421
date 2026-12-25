@@ -632,6 +632,9 @@ class ThalEngine : public Engine {
     for (const auto& k : b) blocks.push_back({k.frames, k.beat});
     return r;
   }
+  void recordNow(std::function<void(bool, std::string)> done) override {
+    ask("{\"cmd\":\"record\",\"now\":true}", [map = fHeard, done = std::move(done)](bool ok, std::string body) { done(ok, unlineTakes(body, map)); });
+  }
   void recordStop(std::function<void(bool, std::string)> done) override { 
     ask("{\"cmd\":\"record\",\"off\":true}", [map = fHeard, done = std::move(done)](bool ok, std::string body) { done(ok, unlineTakes(body, map)); });
   }

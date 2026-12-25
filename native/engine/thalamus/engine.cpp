@@ -189,6 +189,8 @@
 //   the track that cost the most then, in % of the time there is. Check tools/native-lab/nb_cores_check.py.
 // alengine 1.75 (24 Dec): every voice of the Grid runs at twice the song's rate, 4x with "High quality everywhere", 1x (the old sound bit for
 //   bit) with "High quality off everywhere"; the halfband filters stand in dsp/al_halfband.h (check inst_check, section SE6).
+// alengine 1.79 (25 Dec): {"cmd":"record","now":true}: what is recorded so far as valid files, listed as the end would, while the recording
+//   goes on (parts/record.inc); Live's layers read each round from it.
 // alengine 1.78 (25 Dec): {"cmd":"parts"}: Live with parts: a part goes round, the next one takes over on the bar, tracks are held (parts/live.inc).
 // alengine 1.77 (24 Dec): {"cmd":"difference"} plays only what one effect adds and takes away (parts/difference.inc); {"cmd":"early"} keeps the
 //   last seconds of armed inputs, so a take can begin before Record was pressed (parts/early.inc); a take says "pre", its frames before the beat.

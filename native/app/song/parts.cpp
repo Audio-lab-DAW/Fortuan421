@@ -167,9 +167,12 @@ void Song::settleNow() {
 // A lane's dots with an edge where the song ends and at the start of every part beside it: no line runs from one into the next.
 // What has no dot of its own plays the knob's value `base`. rnd (random ranges, one entry a dot) stays in step
 std::vector<Pt> Song::partEdges(const std::vector<Pt>& pts, std::vector<al::RandPt>& rnd, double base) const {
-  if (pts.empty()) return pts;
   std::vector<double> cuts;
   for (const Section& s : sections) if (s.side) cuts.push_back(s.start);
+  return partEdgesAt(pts, rnd, base, std::move(cuts));
+}
+std::vector<Pt> partEdgesAt(const std::vector<Pt>& pts, std::vector<al::RandPt>& rnd, double base, std::vector<double> cuts) {
+  if (pts.empty()) return pts;
   std::sort(cuts.begin(), cuts.end());
   std::vector<Pt> r;
   std::vector<al::RandPt> w;

@@ -64,8 +64,40 @@ back when the list is sent without them. Modulators: restart `rt` 3 = with the p
 Formats: `macros` 8 of `{n, v, to:[{id, a, b}]}`, `snap` `{control id: value}`, `lanes` `{control id: dots}` in beats from the
 part's start.
 
+## Recording (native/app/files/live_rec.h)
+
+Record while Live is on does one of two things, or both at once. The setting `live.recordTo` says which: `auto` (layers when a
+track is armed, else a new song), `song`, `part`; it is chosen in the Record button's right-click menu. Record again ends all of it,
+so do Stop, a rule that stops and Live switched off; Live itself plays on.
+
+**A new song.** `ArrangeScreen::liveLog` (song/live_log.h) writes down what plays, always, from the moment Live plays: one look a
+frame, taken with the look LivePlay takes anyway: which part from which beat, held tracks, the song's value when it changed, knobs
+turned by hand. Its time is the engine's tick, which no jump interrupts. `makeTake` (song/live_take.h) makes a plain song of it:
+the parts one after the other as sections, each track's clips where they were heard (a held track round its own part), a track left
+out while it was muted, lanes as they ran, a part's own values, macros and glide and your hand's movements as automation, tempo and
+time signatures. It begins on a bar line. The song gets a tab of its own, "<song> live take N" (core/live_takes.cpp), at once and
+without interrupting; its file is written when nothing plays, at the latest when a tab changes or the app ends. `live.keep` makes a
+song of what was just played when Record was not pressed.
+
+**Layers.** What you play on the armed tracks goes into the part that plays (into its own part for a held track). A round is a
+layer and one undo step ("Layer"): notes are added to the clip, a sound becomes a clip on top of a take of the older one. A round
+is written 0.45 s before its end when it is longer than 1.5 s, so that the next one plays it from the first beat, and again when it
+is over with what still came; if you pressed Undo in between it stays away. The sound is cut from the running recording's file
+(`{"cmd":"record","now":true}`), packed on another thread; only the track's clips go to the engine, nothing is loaded again. A
+silent round (below -56 dB) makes no layer.
+
+`ArrangeScreen::liveRec` tells the screen: `take`, `layers`, `seconds`, `layerCount`; `onParts` is called when one changes.
+Commands: `live.record`, `live.layers`, `live.keep`, `live.recordTo.auto|song|part`.
+
+Limits: a held track with a tempo change inside its round is cut to the time it had; an LFO that runs free follows the new song's
+own time; a track deleted during the take is not in it; a take is lost when the app crashes before the playing stops.
+
 ## Tests
 
 `tools/native-lab/nb_parts_check.py` (the engine on its null device against a song written out, with one path and two buffers) and
 `fortuan_native_parts_test` (the model, Live on the test clock, the commands, the app with the real engine against the song
 written out; `--engine tempo`: a part with a tempo change inside it). The engine starts once in a process, so it is one or the other.
+
+`fortuan_native_liverec_test`: the song made of what was played on the test clock (parts, a held track, rules, mutes, a knob, a part's
+own value, tempo, lanes), layers of notes and sound with their undo, the tab; with the engine the new song's export against what was
+heard (`--engine take`) and a recorded tone round by round (`--engine layers`).

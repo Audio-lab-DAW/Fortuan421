@@ -8,6 +8,7 @@
 
 #include "arrange/arrange.h"
 #include "arrange/takes.h"
+#include "core/parts_live.h"
 #include "core/ui/view.h"
 #include "core/ui/widgets.h"
 #include "files/files.h"
@@ -233,6 +234,7 @@ void FileServices::installRecord() {
   if (fArr) midiwin::hub().keepInput = [this] { keepPlayed(); };
   if (!fArr) return;
   fVoice = std::make_unique<VoiceIn>(*this, fWin, fFrame, *fArr);
+  fLive = std::make_unique<LiveRecorder>(*this, fWin, fFrame, *fArr);
   fArr->onArmed = [this] { fVoice->armed(); syncMonitor(); syncEarly(); };
   fArr->monitorOf = [this](int t) { return monitorButton(t); };
   fArr->onMonitor = [this](int t) { const int m = monitorButton(t); if (m >= 0) pickMonitor(t, m == 0 ? "auto" : m == 1 ? "in" : ""); };
@@ -242,6 +244,7 @@ void FileServices::installRecord() {
   fArr->soundStop = [this](std::function<void(ui::SlotSound&&)> f) { slotSoundStop(std::move(f)); };
   fArr->recordOver = [this](SkCanvas* c, const SkRect& r) { drawTake(c, r); };
   fArr->takeRunning = [this](double& from) {  // the playhead is red over a take, and the ruler shows how far it reaches
+    if (fLive->from(from)) return true;
     if (fRec != RecOn || fArr->song() != fRecSong || !fRecSong) return false;
     from = fPass > 0 && fRecSong->loopOn ? fRecSong->loopA : fNotes.from();
     if (fPunch) from = std::max(from, fLoopA);
@@ -259,6 +262,7 @@ void FileServices::installRecord() {
   fArr->onSongChanged = [this, before] { if (before) before(); syncMonitor(); syncEarly(); };
   midiwin::hub().onNote = [this](const std::string& track, int p, float v, bool on, double beat, int pass) {
     if (fArr->noteTap && fArr->noteTap(track, p, v, on, beat, pass)) return;
+    if (fLive->note(track, p, v, on, beat)) return;
     if (fRec != RecOn || std::find(fRecNotes.begin(), fRecNotes.end(), track) == fRecNotes.end()) return;
     if (fFixLen > 0 && std::isfinite(beat) && fixedAt(beat, pass) >= fFixLen) {  // past the fixed length: only what is held ends, there
       if (!on) beat = fixedEnd(&pass);
@@ -279,6 +283,7 @@ void FileServices::installRecord() {
       fArr->arm(id, !fArr->armed(id));
     }, [this, sel] { return fArr->armed(sel()); });
   C("rec.discard", "Stop recording and throw the take away", "record cancel discard abort take delete stop", [this] {
+      if (fLive->on()) { fLive->discard(); return; }
       if (fRec != RecOn) { if (fArr->playing()) fArr->stop(); return; }
       fDiscard = true;
       toggleRecord();
@@ -311,6 +316,15 @@ void FileServices::installRecord() {
       tick("Quantize notes while recording", fFrame.prefs.flag("midi.recQuantize"), "rec.quantize");
       tick("Loop recording of notes: one take lane per pass", !fFrame.prefs.flag("midi.takesOverdub"), "rec.midiTakes");
       items.push_back({"-"});
+      if (partsLive) {
+        { MenuItem h; h.label = "Record while Live is on"; h.head = true; items.push_back(h); }
+        const std::string to = fFrame.prefs.text("live.recordTo");
+        tick("Layers when a track is armed, else a new song", to.empty() || to == "auto", "live.recordTo.auto");
+        tick("Always a new song, with the armed tracks in it", to == "song", "live.recordTo.song");
+        tick("Always layers into the part that plays", to == "part", "live.recordTo.part");
+        { MenuItem m; m.label = "Make a song of what was just played"; m.disabled = fArr->liveLog.log.empty(); m.run = [this] { fFrame.cmds.run("live.keep"); }; items.push_back(m); }
+        items.push_back({"-"});
+      }
       MenuItem k;
       k.label = "Keep what was just played or sung"; k.sub = "The last seconds of the armed audio tracks become clips"; k.disabled = armedInputs().empty() || !earlySeconds(); k.run = [this] { keepPlayed(); };
       items.push_back(k);
@@ -339,6 +353,7 @@ void FileServices::uninstallRecord() {
   fArr->takeMenuExtra = nullptr;
   fArr->onSongChanged = nullptr;
   fVoice.reset();
+  fLive.reset();
 }
 
 // ------------------------------------------------------------------------------------------------ record
@@ -399,6 +414,7 @@ void FileServices::startNotes() {
 
 void FileServices::toggleRecord() {
   if (!fArr || !fArr->song()) { fWin.notify("Open a song first", 2); return; }
+  if (fRec == RecOff && !fSlotSound && (fLive->on() || (fArr->livePlay().on() && recInput.empty() && !recNewTrack))) { fLive->toggle(); return; }
   song::Engine& e = fArr->engine();
   song::Song& s = *fArr->song();
   if (fRec == RecOn) {
@@ -604,6 +620,7 @@ void FileServices::writePass(bool) {
 }
 
 void FileServices::recTick() {
+  fLive->tick();
   if (fRec != RecOn) return;
   song::Song* s = fArr->song();
   if (s != fRecSong) {  // another song was opened: the notes have no place any more
@@ -662,6 +679,7 @@ void FileServices::drawTake(SkCanvas* c, const SkRect& area) {
       c->drawRect(SkRect::MakeXYWH(x, area.top(), 1, area.height()), edge);
     }
   }
+  fLive->draw(c, area);
   if (fRec != RecOn || fArr->song() != fRecSong) return;
   const song::Song& s = *fRecSong;
   const auto& v = fArr->view();

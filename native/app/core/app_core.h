@@ -161,6 +161,7 @@ class AppCore {
   // song tabs: the shown one is tab(); closing never asks (unsaved work is kept)
   int tab() const { return fTab; }
   int tabCount() const { return (int)fTabs.size(); }
+  std::string tabName(int i) const;
   bool noSong() const { return fNoSong; }  // the last tab was closed: a plain grey window until a song is made or opened
   bool openInNewTab(std::unique_ptr<song::Song> s);
   bool switchTab(int i);
@@ -248,6 +249,13 @@ class AppCore {
   struct Reading;                                                  // reopenStep: the file being read on another thread
   std::shared_ptr<Reading> fReading;  // (shared: its type is known in song_keep.cpp only)
   void renameTab(int i);
+  // core/live_takes.cpp: songs made of what was played in Live. Each is a tab at once; its file is written when nothing plays
+  // (writing a big song takes a moment), at the latest when its tab is opened or the song it came from goes
+  struct LiveTake { fm::Value root; std::string name, kept; song::Song* from = nullptr; };
+  std::vector<LiveTake> fLiveTakes;
+  std::string addLiveTake(fm::Value root);
+  bool writeLiveTakes(const song::Song* from = nullptr);  // null = all; false = one could not be written
+  void wireLiveTakes();
   bool openCopy(const std::string& file, const std::string& name);
   void saveACopy();
   void openBackupMenu();
