@@ -701,7 +701,7 @@ class Song {
   void renameLivePage(const std::string& name);
   bool setLiveBars(int bars);               // 1..64
   bool doubleLivePage();                    // twice as long, the clips copied into the new half
-  // the page's clips while the song is shown (the page beside the song, arrange/loop_dock.h)
+  // the page's clips while the song is shown (the page beside the song, which the loop dock showed until 25 Dec 2026)
   bool moveOnLivePage(const std::string& clipId, const std::string& toTrack, double start);
   // clips of the launcher onto the Live page, each repeated from where its track's clips end up to the page end
   // (track "" = the whole scene); returns how many tracks got one. One undo step

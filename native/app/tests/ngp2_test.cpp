@@ -15,7 +15,9 @@
 
 #include "clipfx/model.h"
 #include "clipfx/tools.h"
+#include "arrange/stash_page.h"
 #include "core/app_core.h"
+#include "devices/dock.h"
 #include "core/live_parts.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkSurface.h"

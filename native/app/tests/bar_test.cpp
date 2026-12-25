@@ -13,7 +13,6 @@
 #include "arrange/bar_buttons.h"
 #include "arrange/bar_parts.h"
 #include "arrange/frame_bars.h"
-#include "arrange/loop_dock.h"
 #include "arrange/settings_mark.h"
 #include "frame/controls.h"
 #include "frame/settings_tools.h"

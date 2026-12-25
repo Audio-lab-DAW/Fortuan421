@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <thread>
 
 #include "clips/slot_menu.h"
 #include "core/app_core.h"
@@ -583,8 +584,15 @@ int main(int argc, char** argv) {
     click({tl.left() + 100, tl.top() + A->rowTop(1) + 20}); settle(0.1);
     click({ru.left() + 100, ru.top() + 20}); settle(0.1);
     check(S->history().undoSteps().size() == undo && A->cursor() == cur, "a click there changes nothing");
-    drag({tl.left() + 100, tl.top() + A->rowTop(1) + 20}, {tl.left() + 160, tl.top() + A->rowTop(1) + 20});
-    check(std::fabs((at - A->view().x0) * A->view().ppb - 60) < 1.5, "dragging the empty space moves the view");
+    {
+      const float y = tl.top() + A->rowTop(1) + 20;
+      ptr(PointerEvent::Down, {tl.left() + 100, y});
+      for (int i = 1; i <= 6; ++i) { ptr(PointerEvent::Move, {tl.left() + 100 + i * 10, y}); frame(); }
+      std::this_thread::sleep_for(std::chrono::milliseconds(80));  // held still before it is let go (a hand's clock is the real one): no throw
+      ptr(PointerEvent::Up, {tl.left() + 160, y});
+      settle(0.1);
+    }
+    check(std::fabs((at - A->view().x0) * A->view().ppb - 60) < 1.5, "dragging the empty space moves the view (" + std::to_string((at - A->view().x0) * A->view().ppb) + " points)");
     A->zoomAt(1.5, 500);
     check(A->view().x0 < 0, "zooming keeps the place under the pointer");
     A->viewChanged();
