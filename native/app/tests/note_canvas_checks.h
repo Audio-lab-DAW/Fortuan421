@@ -189,8 +189,9 @@ void noteCanvasChecks(T t) {
     check(loopIs(true, 1, 3), "a click turns it on again");
     click(bx(2), ly, 1);
     check(loopIs(false, 1, 3), "a right-click turns it off");
+    const size_t layers = app.ui().layers().size();
     click(bx(2), ly, 1);
-    check(!(S->loopB > S->loopA) && app.ui().layers().empty(), "the next one takes it away");
+    check(!(S->loopB > S->loopA) && app.ui().layers().size() == layers, "the next one takes it away, no menu opens");
     click(bx(2), ly);
     check(near2(A->cursor(), start0 + 2, 1e-6) && !(S->loopB > S->loopA), "a click beside a loop moves the play position");
     drag(bx(1) + 1, org().top() + PrCanvas::LOOPB + 5, bx(2) + 1, org().top() + PrCanvas::LOOPB + 5);
