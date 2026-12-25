@@ -138,7 +138,7 @@ int miniPushAppChecks(const std::string& out) {
   const SkPoint q = winAt(3, 7);
   mouse(PointerEvent::Move, q);
   mouse(PointerEvent::Down, q);
-  check(p->heldNotes().size() == 1 && p->padLight(3).step >= 7, "a click on a pad plays it and lights it on the Push");
+  check(p->heldNotes().size() == 1 && p->padLight(3).step >= 7, "a click on a pad plays it and lights it on the Push (" + std::to_string(p->heldNotes().size()) + " " + std::to_string(p->padLight(3).step) + ")");
   mouse(PointerEvent::Up, q);
   check(p->heldNotes().empty(), "letting go ends it");
   const int n0 = eng.notesOn;

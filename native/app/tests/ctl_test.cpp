@@ -15,7 +15,9 @@
 #include "ctl/hub.h"
 #include "frame/store.h"
 #include "ctl/push1.h"
-#include "ctl/push_view.h"
+#include "ctl/push_help.h"
+#include "ctl/push_learn.h"
+#include "ctl/push_map.h"
 #include "midiwin/midiwin.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
@@ -183,6 +185,9 @@ struct Fake : Model {
   }
   std::vector<std::string> ran;
   int undos = 0, redos = 0;
+  int dups = 0, dels = 0;
+  void duplicate() override { dups++; }
+  void deleteSel() override { dels++; }
   void undo() override { undos++; }
   void redo() override { redos++; }
   void runCommand(const std::string& id) override { ran.push_back(id); }
@@ -375,12 +380,14 @@ static void switchOnChecks() {
 }
 
 int pushAppChecks(const std::string& out);  // push_app_test.cpp
+int pushWindowChecks(const std::string& out);   // push_window_test.cpp
 int learnAppChecks(const std::string& out);  // tests/learn_app_test.cpp
 int surfacesAppChecks(const std::string& out);  // tests/surfaces_app_test.cpp
 int miniPushAppChecks(const std::string& out);
 int midiAppChecks(const std::string& out);  // tests/midi_app_test.cpp
 
 int main(int argc, char** argv) {
+  setvbuf(stdout, nullptr, _IOLBF, 1 << 16);
   std::string out = "ctl-out";
   for (int i = 1; i + 1 < argc; i++)
     if (std::string(argv[i]) == "--out") out = argv[i + 1];
@@ -1144,66 +1151,6 @@ int main(int argc, char** argv) {
   for (int v : {40, 60, 90, 127}) m.inject("in:kb", {0xB0, 21, (uint8_t)v});
   check(std::fabs(model.vals["fx:t0:0:Drive"] - 1.0) < 1e-6, "the learned knob moves Drive");
 
-  // ---- the app's Push window: a picture, a click on a pad plays
-  {
-    TestHost host;
-    TextKit text(host.fm);
-    ui::Window win(host, text);
-    auto root = std::make_unique<ui::View>();
-    root->padding(20);
-    PushView* pv = root->add<PushView>(hub);
-    win.setRoot(std::move(root));
-    const int W = 760, H = 552;
-    auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H, SkColorSpace::MakeSRGB()));
-    m.inject("in:p1", {0x90, 36 + 9, 100});  // hold a pad, so the picture shows a played pad
-    win.draw(surf->getCanvas(), W, H, 1, now, true);
-    sk_sp<SkImage> img = surf->makeImageSnapshot();
-    SkFILEWStream f((out + "/push-window.png").c_str());
-    SkPixmap pm;
-    check(img->peekPixels(&pm) && SkPngEncoder::Encode(&f, pm, {}), "the Push window is drawn (push-window.png)");
-    m.inject("in:p1", {0x80, 36 + 9, 0});
-    // the same window with the octave number, the arpeggiator on a chord, and the Scales page with a chord picked
-    auto shot = [&](const char* name) {
-      win.draw(surf->getCanvas(), W, H, 1, now, true);
-      sk_sp<SkImage> i = surf->makeImageSnapshot();
-      SkFILEWStream file((out + "/" + name).c_str());
-      SkPixmap px;
-      check(i->peekPixels(&px) && SkPngEncoder::Encode(&file, px, {}), std::string(name) + " is drawn");
-    };
-    auto tap = [&](int c) { m.inject("in:p1", {0xB0, (uint8_t)c, 127}); m.inject("in:p1", {0xB0, (uint8_t)c, 0}); };
-    tap(p1::OctUp);
-    advance(.12);
-    shot("push-octave.png");
-    tap(p1::OctDn);
-    tap(p1::Scales);
-    advance(.5);
-    for (int i = 0; i < 6; i++) m.inject("in:p1", {0xB0, 79, 1});
-    advance(.05);
-    shot("push-chords.png");
-    tap(p1::Repeat);
-    advance(.5);
-    m.inject("in:p1", {0x90, 36 + 9, 100});
-    advance(.14);
-    shot("push-arp.png");
-    m.inject("in:p1", {0x80, 36 + 9, 0});
-    tap(p1::Repeat);
-    tap(p1::Scales);
-    for (int i = 0; i < 6; i++) m.inject("in:p1", {0xB0, 79, 127});
-    tap(p1::Scales);
-    advance(.5);
-    model.notes.clear();
-    PointerEvent d;
-    d.kind = PointerEvent::Down;
-    d.x = 20 + 132 + 5;   // pad (0, 0): bottom-left
-    d.y = 20 + 184 + 7 * 44 + 5;
-    win.pointer(d);
-    d.kind = PointerEvent::Up;
-    win.pointer(d);
-    check(model.notes.size() == 2 && model.notes[0].p == 36 && model.notes[0].on && !model.notes[1].on,
-          "clicking a pad in the Push window plays it like the hardware");
-    (void)pv;
-  }
-
   // ---- what is chosen: a lit bar on the display, letters stay readable
   {
     using namespace p1;
@@ -1243,14 +1190,257 @@ int main(int argc, char** argv) {
   {
     auto tap = [&](int c) { m.inject("in:p1", {0xB0, (uint8_t)c, 127}); m.inject("in:p1", {0xB0, (uint8_t)c, 0}); };
     tap(p1::AddFx);
-    check(p->listKind() == 1 && p->button(p1::Select) && p->button(p1::Up) && !p->button(p1::Volume) && !p->button(p1::Note), "add list: arrows and Select lit, the rest dark");
+    advance(.8);  // the buttons of a page come on one after the other
+    check(p->listKind() == 1 && p->button(p1::Select) && p->button(p1::Up) && !p->button(p1::Volume) && !p->button(p1::Note), "add list: arrows and Select lit, the rest dark (" + std::to_string(p->listKind()) + " " + std::to_string(p->button(p1::Select)) + " " + std::to_string(p->button(p1::Up)) + " " + std::to_string(p->button(p1::Volume)) + " " + std::to_string(p->button(p1::Note)) + ")");
     tap(p1::AddFx);
+    advance(.8);
     check(p->listKind() == -1 && p->button(p1::Volume), "closed: the buttons are back");
     tap(p1::Volume);
     check(p->mode() == Push1::Mode::Mixer && model.mixer, "Volume: the Mixer");
     model.mixer = false;
     hub.appChanged();
     check(p->mode() != Push1::Mode::Mixer && p->page() == Push1::Page::Device, "closed in the app: the Push goes back to the device");
+  }
+
+  // ---- the tutorial: every lesson done on the Push itself, step by step, as its words ask
+  {
+    PushLearn L(hub);
+    double due = -1;
+    L.wakeAt = [&](double t) { due = t; };
+    auto run = [&](double dt) {  // the frame clock for both
+      for (const double end = now + dt; now < end - 1e-9;) { advance(std::min(.02, end - now)); if (due >= 0 && now >= due) { due = -1; L.tick(now); } }
+    };
+    auto b = [&](const std::string& id, bool down) { m.inject("in:p1", {0xB0, (uint8_t)pushControl(id)->num, (uint8_t)(down ? 127 : 0)}); };
+    auto dial = [&](const std::string& id, int n) { for (int i = 0; i < std::abs(n); i++) { m.inject("in:p1", {0xB0, (uint8_t)pushControl(id)->num, (uint8_t)(n > 0 ? 1 : 127)}); run(.03); } };
+    auto padOn = [&](int i, bool on) { m.inject("in:p1", {(uint8_t)(on ? 0x90 : 0x80), (uint8_t)(36 + i), (uint8_t)(on ? 100 : 0)}); };
+    auto some = [&](const LearnStep& s) { std::vector<int> r; for (int k = 0; k < 64 && (int)r.size() < std::max(1, s.n); k++) if (const int i = k * 5 % 64; s.pads >> i & 1) r.push_back(i); return r; };
+    auto perform = [&](const LearnStep& s) {
+      switch (s.act) {
+        case LearnStep::Press:
+          b(s.ids[0], true);
+          if (s.ids.size() == 2) { run(.1); b(s.ids[1], true); run(.05); b(s.ids[1], false); }
+          run(.05); b(s.ids[0], false);
+          break;
+        case LearnStep::Hold: b(s.ids[0], true); run(1); b(s.ids[0], false); break;
+        case LearnStep::HoldTurn: b(s.ids[0], true); run(.1); dial(s.ids[1], 3); b(s.ids[0], false); break;
+        case LearnStep::HoldPad:
+          for (auto& i : s.ids) { b(i, true); run(.4); }
+          padOn(some(s)[0], true); run(.05); padOn(some(s)[0], false); run(.05);
+          for (int k = (int)s.ids.size(); k-- > 0;) b(s.ids[(size_t)k], false);
+          break;
+        case LearnStep::HoldAny: b(s.ids[0], true); run(.4); b("quantize", true); run(.05); b("quantize", false); run(.3); b(s.ids[0], false); break;
+        case LearnStep::Turn: dial(s.ids[0], s.n); break;
+        case LearnStep::Pads: for (int i : some(s)) { padOn(i, true); run(.1); padOn(i, false); run(.1); } break;
+        case LearnStep::PadHold: padOn(0, true); run(1); padOn(0, false); break;
+        case LearnStep::PadTurn: padOn(some(s)[0], true); run(.3); dial(s.ids[0], 3); padOn(some(s)[0], false); break;
+        case LearnStep::PadPads: padOn(s.first, true); run(.1); for (int i : some(s)) { padOn(i, true); run(.1); padOn(i, false); run(.05); } padOn(s.first, false); break;
+        case LearnStep::Strip: m.inject("in:p1", {0x90, 12, 127}); for (int k = 0; k <= 10; k++) { const int v = std::min(16383, k * 1638); m.inject("in:p1", {0xE0, (uint8_t)(v & 127), (uint8_t)(v >> 7)}); run(.03); } m.inject("in:p1", {0x90, 12, 0}); break;
+        case LearnStep::Light: for (int k = 0; k < 40 && p->lightCheck().on() && !p->lightCheck().done(); k++) { const auto l = p->lightCheck().lights(); const int i = l[1] > l[0] ? LightCheck::kRight : LightCheck::kLeft; padOn(i, true); run(.05); padOn(i, false); run(.4); } break;
+      }
+    };
+    std::set<std::string> ids;
+    std::string longWords, noPic, stuck, dark;
+    int steps = 0;
+    for (const Lesson& l : lessons()) {
+      ids.insert(l.id);
+      check(L.start(l.id), std::string("lesson ") + l.title + " starts");
+      for (int k = 0; k < (int)l.steps.size(); k++) {
+        steps++;
+        const LearnStep& s = l.steps[(size_t)k];
+        run(.3);
+        if (std::string(s.say).size() + 5 > 68) longWords += std::string(" ") + s.say;
+        if (!l.recall && s.act != LearnStep::Light && !has(p->lcd()[3], std::string(s.say).substr(0, 20)) && !has(p->lcd()[0] + p->lcd()[1] + p->lcd()[2], std::string(s.say).substr(0, 20))) dark += std::string(" [") + l.id + " " + std::to_string(k) + ": " + p->lcd()[3] + "]";
+        if (l.recall && !L.marks().empty()) dark += std::string(" [recall is lit: ") + l.id + "]";
+        perform(s);
+        if (!L.right() && L.step() == k) run(.5);
+        const bool went = L.right() || L.step() > k;
+        if (!went) { stuck += std::string(" [") + l.id + " " + std::to_string(k) + " " + s.say + "]"; L.skip(); }
+        run(1.6);
+      }
+      if (!L.finished()) stuck += std::string(" [") + l.id + " does not end]";
+      check(L.done(l.id), std::string("  and is done: ") + l.title);
+      L.stop();
+      run(.5);
+    }
+    check(ids.size() == lessons().size() && steps > 60, std::to_string(lessons().size()) + " lessons, " + std::to_string(steps) + " steps");
+    check(stuck.empty(), "every step can be done as it says:" + stuck);
+    check(longWords.empty(), "every line fits the display:" + longWords);
+    check(dark.empty(), "the display says what to do:" + dark);
+    check(L.next() == nullptr && L.doneCount() == (int)lessons().size(), "all done");
+    // shown, then done by hand; a recall step lights after a while; leaving takes everything away
+    stuck.clear();
+    for (const Lesson& l : lessons()) {
+      L.start(l.id);
+      for (int k = 0; k < (int)l.steps.size(); k++) {
+        if (l.steps[(size_t)k].act != LearnStep::Light) {
+          L.show();
+          if (!L.showing()) stuck += std::string(" [") + l.id + " " + std::to_string(k) + " shows nothing]";
+          run(5);
+          if (L.showing() || L.right() || L.step() != k) stuck += std::string(" [") + l.id + " " + std::to_string(k) + " after the show]";
+        }
+        L.skip();
+        run(.05);
+      }
+      L.stop();
+      run(.3);
+    }
+    check(stuck.empty(), "Show me plays every step and then it is your turn:" + stuck);
+    check(p->heldNotes().empty(), "no note hangs after it");
+    L.start("mem2");
+    run(1);
+    check(L.marks().empty(), "from memory: no light at first");
+    run(8);
+    check(L.marks().size() == 1 && L.marks()[0] == "repeat", "it comes when you need it");
+    L.stop();
+    check(!has(p->lcd()[3], "arpeggiator on"), "left: the display is the Push's own again");
+    L.forget();
+    check(L.next() == &lessons()[0], "begun again");
+    // every control has a lesson or says what it does
+    std::string none;
+    for (const PushControl& c : pushControls()) if (c.kind == PushControl::Button && !pushHelpFor(c.id)) none += " " + c.id;
+    check(none.empty(), "every button can explain itself:" + none);
+  }
+
+  // ---- what lies under a held button, one after the other
+  {
+    auto b = [&](int c, bool down) { m.inject("in:p1", {0xB0, (uint8_t)c, (uint8_t)(down ? 127 : 0)}); };
+    auto dial = [&](int c, int n) { for (int i = 0; i < std::abs(n); i++) { m.inject("in:p1", {0xB0, (uint8_t)c, (uint8_t)(n > 0 ? 1 : 127)}); advance(.03); } };
+    auto padOn = [&](int i, int v) { m.inject("in:p1", {(uint8_t)(v ? 0x90 : 0x80), (uint8_t)(36 + i), (uint8_t)v}); };
+    auto hit = [&](int i) { padOn(i, 100); advance(.05); padOn(i, 0); advance(.05); };
+    auto home = [&] { p->goPage(pic::Note); model.sel = 0; hub.appChanged(); advance(.8); };
+    home();
+    std::string bad;
+    for (int i = 0; i < pic::kPages; i++) {
+      home();
+      model.metro = false;
+      b(p1::Select, true); advance(.5);
+      hit((7 - i / 4 * 2) * 8 + i % 4 * 2);
+      b(p1::Select, false); advance(.4);
+      const bool ok = i == pic::Metro ? model.metro : i == pic::Device ? p->deviceDials() : i == pic::User ? model.ran.size() && model.ran.back() == "ctl.learn" : p->pageNow() == (pic::Id)i;
+      if (!ok) bad += std::string(" ") + pic::info((pic::Id)i).name + " (" + p->pageName() + ")";
+    }
+    check(bad.empty(), "Select held, a picture pressed: that page opens, all sixteen:" + bad);
+    home();
+    b(p1::Volume, true); advance(1);
+    const bool there = p->pageNow() == pic::Vol;
+    b(p1::Volume, false); advance(.5);
+    check(there && p->pageNow() == pic::Note, "Volume held: a look at the levels, then back (" + p->pageName() + ")");
+    b(p1::Volume, true); advance(.05); b(p1::Volume, false); advance(.5);
+    check(p->pageNow() == pic::Vol, "Volume tapped: it stays");
+    model.vals["hd:t0"] = .2;
+    hit(5 * 8);
+    advance(1);
+    const double lv = model.vals["hd:t0"];
+    check(lv > .5 && lv < .95, "a height pressed: the level glides there (" + std::to_string(lv) + ")");
+    home();
+    model.beat_ = 8;
+    dial(p1::Tempo, 4);
+    check(std::fabs(model.beat_ - 12) < 1e-6, "left dial: a beat a click (" + std::to_string(model.beat_) + ")");
+    advance(2);
+    model.undos = model.redos = 0;
+    const int u0 = model.undos, r0 = model.redos;
+    b(p1::Undo, true); advance(.5); dial(p1::Tempo, -6); const int u1 = model.undos; dial(p1::Tempo, 6); b(p1::Undo, false); advance(.5);
+    const int u2 = model.undos;
+    b(p1::Undo, true); advance(1); b(p1::Undo, false); advance(.5);
+    check(model.undos == u2, "Undo held and let go: only a look at the history");
+    check(u1 > u0 && model.redos > r0, "Undo held, left dial: back and forward in time (" + std::to_string(u1 - u0) + ", " + std::to_string(model.redos - r0) + ")");
+    model.dups = 0;
+    b(p1::Dup, true); advance(.4); dial(p1::Tempo, 6); b(p1::Dup, false); advance(.5);
+    check(model.dups == 4, "Duplicate held, left dial: several copies (" + std::to_string(model.dups) + ")");
+    const double c0 = model.click = .5;
+    b(p1::Metro, true); advance(.4); dial(p1::Tempo, 6); b(p1::Metro, false); advance(.5);
+    check(model.click > c0 && model.metro, "Metronome held, left dial: louder, and it stays on (" + std::to_string(model.click) + ")");
+    model.metro = false;
+    model.loopA = 0; model.loopB = 16; model.beat_ = 0;
+    b(p1::Shift, true); b(p1::Play, true); advance(.6);
+    padOn(7 * 8 + 1, 100); advance(.05); hit(7 * 8 + 3); padOn(7 * 8 + 1, 0); advance(.05);
+    b(p1::Play, false); b(p1::Shift, false); advance(.5);
+    check(model.loopA == 4 && model.loopB == 16, "Shift and Play held, first and last bar pressed: the loop (" + std::to_string(model.loopA) + " to " + std::to_string(model.loopB) + ")");
+    // Shift: only second jobs stay lit
+    home();
+    b(p1::Shift, true); advance(.5);
+    check(p->button(p1::Note) && !p->button(p1::Mute) && !p->button(p1::Browse), "Shift held: only buttons with a second job stay lit");
+    b(p1::Shift, false); advance(.5);
+    check(p->button(p1::Mute) && p->button(p1::Browse), "let go: all of them again");
+    // Delete
+    model.gone.clear();
+    b(p1::Delete, true); advance(.6);
+    const int red = p->button(p1::Row2);
+    b(p1::Row2 + 3, true); b(p1::Row2 + 3, false); advance(.1);
+    b(p1::Delete, false); advance(.5);
+    check(model.gone == std::vector<int>{3} && red, "Delete held: a track's button deletes that track");
+    const int d0 = model.dels;
+    b(p1::Delete, true); advance(.8); b(p1::Delete, false); advance(.4);
+    check(model.gone.size() == 1 && model.dels == d0, "only looked at: nothing is deleted");
+    // User: everything explains itself
+    const bool q0 = model.play_;
+    b(p1::User, true); advance(.5); b(p1::Play, true); advance(.1); b(p1::Play, false); advance(.1);
+    const std::string say = raw(p, 0) + raw(p, 1) + raw(p, 2) + raw(p, 3);
+    b(p1::User, false); advance(.5);
+    check(model.play_ == q0 && has(say, "Play or stop"), "User held: Play only says what it does");
+
+    // drums: sixteen strengths, a step held
+    p->goPage(pic::Drum); advance(1);
+    check(p->pageNow() == pic::Drum && model.sel == 1, "Drums: the first drum track is chosen");
+    hit(0);
+    model.notes.clear();
+    std::vector<float> v;
+    for (int y = 0; y < 4; y++) for (int x = 4; x < 8; x++) { model.notes.clear(); hit(y * 8 + x); if (!model.notes.empty()) v.push_back(model.notes[0].v); }
+    bool rise = v.size() == 16;
+    for (size_t i = 1; i < v.size(); i++) rise &= v[i] > v[i - 1];
+    check(rise && v.back() > .97f, "sixteen strengths, each louder than the last");
+    model.stepOn.clear();
+    model.shapes.clear();
+    padOn(7 * 8 + 2, 100); advance(.5); dial(p1::Enc0, 6); dial(p1::Enc0 + 1, 6); padOn(7 * 8 + 2, 0); advance(.2);
+    check(model.shapes.size() == 1 && model.stepOn.size() == 1, "a step held: the dials shape it, and it stays (" + std::to_string(model.shapes.size()) + ", " + std::to_string(model.stepOn.size()) + ")");
+    hit(7 * 8 + 2);
+    check(model.stepOn.empty(), "pressed again: gone");
+
+    // Chord Match in three zones
+    home();
+    auto& cm = model.chordMatch()->cm;
+    cm.zones = true;  // the app's setting
+    p->goPage(pic::Chord); advance(1);
+    check(p->mode() == Push1::Mode::Chord && cm.zones, "Chord Match opens in three zones" + grid(p));
+    model.cmNotes.clear();
+    padOn(6 * 8, 100); advance(.1);
+    const size_t plain = std::count_if(model.cmNotes.begin(), model.cmNotes.end(), [](auto& n) { return n.on; });
+    int bright = 0, low = 0;
+    for (int i = 0; i < 40; i++) { bright += at(p, i) >= 7; low += at(p, i) > 0 && at(p, i) < 7; }
+    check(plain >= 3 && bright >= 10 && low >= 5, "a chord held: the columns that fit are bright, the others low (" + std::to_string(bright) + ", " + std::to_string(low) + ")" + grid(p));
+    model.cmNotes.clear();
+    hit(5 * 8 + 1);  // 7
+    check(!model.cmNotes.empty(), "the 7 changes the chord that sounds");
+    hit(5 * 8 + 1);
+    model.cmNotes.clear();
+    m.inject("in:p1", {0x90, 12, 127});
+    for (int k = 0; k <= 10; k++) { const int x = std::min(16383, k * 1638); m.inject("in:p1", {0xE0, (uint8_t)(x & 127), (uint8_t)(x >> 7)}); advance(.03); }
+    m.inject("in:p1", {0x90, 12, 0});
+    check(std::count_if(model.cmNotes.begin(), model.cmNotes.end(), [](auto& n) { return n.on; }) >= 4, "the strip strums it");
+    padOn(6 * 8, 0); advance(.5);
+    // Hold: a tap latches, held with taps = a progression
+    hit(47);
+    model.cmNotes.clear();
+    hit(6 * 8 + 3); advance(.5);
+    int sound = 0;
+    for (auto& n : model.cmNotes) sound += n.on ? 1 : -1;
+    check(sound >= 3, "Hold on: the chord goes on after the hand has left (" + std::to_string(sound) + ")");
+    hit(47); advance(.5);
+    sound = 0;
+    for (auto& n : model.cmNotes) sound += n.on ? 1 : -1;
+    check(sound == 0, "Hold off: silence");
+    padOn(47, 100); advance(.1);
+    for (int i : {6 * 8, 6 * 8 + 3, 6 * 8 + 4, 6 * 8 + 5}) hit(i);
+    padOn(47, 0); advance(.2);
+    check(cm.progOn(), "Hold held, four chords tapped: they play by themselves");
+    std::set<int> heard;
+    model.cmNotes.clear();
+    for (int k = 0; k < 90; k++) { advance(.1); if (cm.harm()) heard.insert(cm.cur()); }
+    check(heard.size() >= 3, "one after the other, a bar each (" + std::to_string(heard.size()) + ")");
+    hit(47); advance(.5);
+    check(!cm.progOn(), "Hold again: they stop");
+    home();
+    check(p->heldNotes().empty(), "nothing hangs");
   }
 
   // ---- unplug: goodbye
@@ -1265,6 +1455,7 @@ int main(int argc, char** argv) {
   switchOnChecks();
   mpeChecks(out);
   gFails += pushAppChecks(out + "/app");
+  gFails += pushWindowChecks(out + "/app");
   gFails += learnAppChecks(out + "/app");
   gFails += surfacesAppChecks(out + "/app");
   gFails += miniPushAppChecks(out + "/app");

@@ -278,7 +278,7 @@ void ChordMatch::zoneLook(std::array<PadLook, 64>& L) const {
     PadLook& p = L[(size_t)(5 * 8 + x)];
     p.tool = x;
     p.on = on[x];
-    p.color = x == (int)ZoneTool::Hold ? 0xffffe633 : 0xffffffff;
+    p.color = x == (int)ZoneTool::Hold ? 0xffffe633 : 0xffffffff;  // colour: a light of the Push
     p.shade = p.on ? 0 : 2;
     p.text = toolName(x);
   }

@@ -61,6 +61,27 @@ const std::vector<PushHelp>& pushHelp() {
   return v;
 }
 
+const std::vector<PageTip>& pageTips(pic::Id page) {
+  static const std::vector<PageTip> none, v[pic::kPages] = {
+      /* Note */ {{"pads", "Play. Every lit pad fits the key"}, {"octup", "An octave up or down"}, {"repeat", "Arpeggiator, its speed at the right"}, {"accent", "Every hit at full strength"}},
+      /* Drum */ {{"pads", "Lower left: the drums. Lower right: 16 strengths"}, {"pads", "Upper half: the steps. Hold one and turn dials 1 to 3"}, {"octup", "The next page of steps"}, {"repeat", "Hold a drum for rolls"}},
+      /* Chord */ {{"pads", "Two upper rows: chords. Below: melody that fits"}, {"pads", "White row: change the chord. Yellow: hold it"}, {"knobs", "Spice, width, strum and bass"}, {"strip", "Slide to strum the chord"}},
+      /* Session */ {{"up", "Choose the part that comes next"}, {"sc", "Hold a track in its part"}, {"knobs", "The dials you chose under Live setup"}, {"session", "Held: a map of the song"}},
+      /* Device */ {{"knobs", "Turn what stands under them"}, {"in", "In and Out: the next eight dials"}, {"left", "Left and Right: another device"}, {"browse", "Its presets"}},
+      /* Browse */ {{"pads", "Play and hear the preset"}, {"up_", "Up and Down: the next one"}, {"select", "Keep it"}, {"browse", "Back, the sound as it was"}},
+      /* Clip */ {{"knobs", "Start, length and repeats"}, {"double", "Twice as long, with its notes"}, {"quantize", "Notes onto the grid"}},
+      /* Vol */ {{"pads", "A column is a track: press a height"}, {"knobs", "Levels, finer"}, {"mute", "Upper buttons mute"}, {"vol", "Back"}},
+      /* Pan */ {{"knobs", "Left and right for every track"}, {"pan", "Again: the sends"}},
+      /* Scales */ {{"knobs", "Key, scale, layout, chords"}, {"pads", "Try it at once"}, {"scales", "Back"}},
+      /* Repeat */ {{"sc", "The speed"}, {"knobs", "Pattern, octaves, length and more"}, {"pads", "Hold a chord"}, {"repeat", "Off"}},
+      /* Quantize */ {{"knobs", "Grid, amount and swing"}, {"quantize", "Let go: back"}},
+      /* User */ {{"knobs", "Click a knob in Fortuan, then move a control"}, {"user", "Off"}},
+      /* Loop */ {{"pads", "One pad is a bar: press the first"}, {"pads", "Hold it and press the last"}, {"play", "Shift + Play: loop on or off"}},
+      /* Metro */ {{"encT", "Metronome held: how loud"}, {"metro", "On or off, Shift: count-in"}, {"tap", "Tap the tempo"}},
+      /* Help */ {{"user", "Hold User, press anything: it explains itself"}, {"select", "Hold Select: every page"}}};
+  return page >= 0 && page < pic::kPages ? v[page] : none;
+}
+
 const PushHelp* pushHelpFor(const std::string& id) {
   std::string k = id;
   const bool n = !id.empty() && std::isdigit((unsigned char)id.back());

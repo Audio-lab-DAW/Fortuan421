@@ -13,6 +13,7 @@
 #include "ctl/focus_box.h"
 #include "core/library.h"
 #include "core/parts_live.h"
+#include "core/live_setup.h"
 #include "core/set_list.h"
 #include "core/track_presets.h"
 #include "mixer/mixer.h"
@@ -731,6 +732,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   // controllers (stage 12): the real MIDI system only in the app itself, never in the gallery tests
   fCtlModel = std::make_unique<ctl::SongModel>(*fArr);
   fCtl = std::make_unique<ctl::Controllers>(*fFrame, fUi, *fCtlModel, startup ? ctl::makePlatformMidi() : nullptr);
+  fCtl->livePage = [this] { return makeLiveSetup(*this); };
   fKeys->setHub(&fCtl->hub());
   fCtl->padsShown = [this] { return fKeys && fKeys->visible(); };
   fCtlModel->app.run = [this](const std::string& id) { fFrame->cmds.run(id); };

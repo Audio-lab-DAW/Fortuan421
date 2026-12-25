@@ -17,6 +17,7 @@
 #include "ctl/controllers.h"
 #include "ctl/push1.h"
 #include "ctl/push_editor.h"
+#include "ctl/push_view.h"
 #include "ctl/push_list.h"
 #include "devices/dock.h"
 #include "devices/panel.h"
@@ -429,9 +430,9 @@ int pushAppChecks(const std::string& out) {
   frames(3);
   const size_t before2 = win.layers().size();
   if (pw) {
-    const SkRect r = pw->winRect();
-    app->pointer({PointerEvent::Down, r.left() + 132 + 26, r.top() + 150 + 19, 1, 1, 0});
-    app->pointer({PointerEvent::Up, r.left() + 132 + 26, r.top() + 150 + 19, 1, 1, 0});
+    ctl::PushPicture* q = static_cast<PushView*>(pw)->picture();
+    const SkRect r = q->winRect(), k = q->rectOf(*pushControl("pad92"));  // top left: a chord
+    for (auto e : {PointerEvent::Down, PointerEvent::Up}) app->pointer({e, r.left() + k.centerX() * q->winScale(), r.top() + k.centerY() * q->winScale(), 1, 1, 0});
   }
   shot("push-pad-menu.png");
   check(pw && win.layers().size() == before2 + 1, "a right-click on a pad of the Push window opens its menu");

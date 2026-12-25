@@ -18,7 +18,7 @@ constexpr Info kInfo[Count] = {
     {"accent", "Accent", Orange}, {"mute", "Mute", Amber}, {"solo", "Solo", Blue}, {"undo", "Undo", Violet}, {"redo", "Redo", Violet},
     {"delete", "Delete", Red}, {"dup", "Duplicate", Lime}, {"double", "Double", Green}, {"new", "New", White}, {"rec", "Record", Red},
     {"play", "Play", Green}, {"stop", "Stop", White}, {"fixed", "Fixed length", Yellow}, {"auto", "Automation", Red},
-    {"arp", "Arpeggiator", Cyan}, {"tap", "Tap tempo", White}, {"lock", "Hold", Yellow}};
+    {"arp", "Arpeggiator", Cyan}, {"tap", "Tap tempo", White}, {"lock", "Hold", Yellow}, {"tick", "Done", Green}};
 
 // eight rows of eight letters, a blank between them; '.' = nothing. k: how far from the left it is drawn
 void rows(const Set& s, const char* t, char which, uint32_t rgb, float light, float k = 1) {
@@ -255,6 +255,9 @@ void draw(Id p, float k, double t, const Set& out) {
           const float d = std::hypot(x - 3.5f, y - 3.5f);
           if (d < 1 || std::fabs(d - k * 5) < .75f) s(x, y, d < 1 ? 1 : 1 - k * .5f, c);
         }
+      break;
+    case Tick:
+      rows(s, "........ .......X ......XX X....XX. XX..XX.. .XXXX... ..XX.... ........", 'X', c, 1, k);
       break;
     case Lock:
       if (k >= .6f) rows(s, "..XXXX.. .X....X. .X....X. ........", 'X', c, .8f);

@@ -13,7 +13,7 @@ enum Id : int8_t {
   // the sixteen pages, in the order of the map of pages (4 x 4)
   Note, Drum, Chord, Session, Device, Browse, Clip, Vol, Pan, Scales, Repeat, Quantize, User, Loop, Metro, Help,
   // what else can be switched or done
-  Accent, Mute, Solo, Undo, Redo, Delete, Dup, Double, New, Rec, Play, Stop, Fixed, Auto, Arp, Tap, Lock,
+  Accent, Mute, Solo, Undo, Redo, Delete, Dup, Double, New, Rec, Play, Stop, Fixed, Auto, Arp, Tap, Lock, Tick,
   Count
 };
 constexpr int kPages = 16;

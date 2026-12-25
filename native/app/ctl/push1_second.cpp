@@ -38,6 +38,7 @@ void Push1::openView(View v, bool stay) {
   fView = v;
   fViewStay = stay;
   fViewT = fHub.now();
+  fEncAcc[900] = fEncAcc[901] = 0;
   fLoopFrom = -1;
   fHelpId.clear();
   if (v == View::Loop) {
@@ -62,7 +63,9 @@ void Push1::showView(View v) {
 pic::Id Push1::pageNow() const {
   if (fView == View::Loop) return pic::Loop;
   if (fView == View::Help) return pic::Help;
+  if (fHub.maps().learnOn()) return pic::User;
   const Page p = page();
+  if (p == Page::Pan) return pic::Pan;
   if (p == Page::Hold) return fHoldBtn == p1::Scales ? pic::Scales : fHoldBtn == p1::Repeat ? pic::Repeat : fHoldBtn == p1::Quantize ? pic::Quantize : pic::Fixed;
   const Mode m = mode();
   if (m == Mode::Session && p == Page::Device) return pic::Session;
@@ -102,6 +105,7 @@ std::string Push1::header(const std::string& name, const std::string& mid) const
 void Push1::goPage(pic::Id p) {
   const Now was = now();
   fPictured = false;
+  if (fHub.maps().learnOn() && p != pic::User) fHub.maps().learnMode(false);  // its page is left
   closeView();
   closeBrowser();
   if (fSetsStay) { setsEnd(); fSetsStay = false; }
@@ -121,6 +125,7 @@ void Push1::goPage(pic::Id p) {
         for (int i = 0; i < (int)ts.size(); i++)
           if (ts[(size_t)i].inst && ts[(size_t)i].drum == (p == pic::Drum)) { fM.selectTrack(i); fDevice = -1; break; }
       pads(Mode::Note);
+      setPage(Page::Device);
       if (p == pic::Drum && !drumTrack()) sayLine("No drum track yet. Add Track makes one");
       break;
     }
@@ -130,7 +135,7 @@ void Push1::goPage(pic::Id p) {
       else pads(Mode::Session);
       break;
     case pic::Device:
-      if (fMode == Mode::Mixer) pads(Mode::Note);
+      if (fMode == Mode::Mixer || fMode == Mode::Session) pads(Mode::Note);
       fTrackKnobs = false;
       setPage(Page::Device);
       break;
@@ -645,10 +650,38 @@ void Push1::setHint(const std::vector<int>& buttons, uint64_t pads, uint32_t rgb
   fHub.rewake();
 }
 
+void Push1::teach(const std::string& line) {
+  std::string l = shortName(line, 68);
+  if (!l.empty()) l.resize(68, ' ');
+  if (l == fTeach) return;
+  fTeach = l;
+  paint();
+}
+
+std::string Push1::buttonText(int cc) const {
+  const auto ts = fM.tracks();
+  if (cc >= p1::Row1 && cc < p1::Row1 + 8) {
+    const int x = cc - p1::Row1;
+    if (partButtons()) {
+      const int p = fPartBank + x, n = (int)fLive.parts.size();
+      return p < n ? fLive.parts[(size_t)p].name : p == n ? "+ part" : "";
+    }
+    if (fTrackBank + x >= (int)ts.size()) return "";
+    return fRow == 1 ? "mute" : fRow == 2 ? "solo" : "arm";
+  }
+  if (cc >= p1::Row2 && cc < p1::Row2 + 8) {
+    const int t = fTrackBank + cc - p1::Row2;
+    return t < (int)ts.size() ? ts[(size_t)t].name : "";
+  }
+  if (cc >= p1::RateLo && cc <= p1::RateHi) return liveShown() ? (fTrackBank + p1::RateHi - cc < (int)ts.size() ? "hold" : "") : fMode == Mode::Mixer && cc == p1::RateHi ? "Master" : "";
+  return "";
+}
+
 // ================================================================ the touch strip
 // The app draws the strip's 24 lights itself (its free mode), so it also lets the bend go when the finger leaves.
 void Push1::stripMsg(float v) {
   fStripV = v;
+  if (onStrip && fStripDown) onStrip();
   if (fView == View::Help) { fHelpId = "strip"; return; }
   if (mode() == Mode::Chord && !setsOpen() && fM.chordMatch()->cm.harm() && fStripDown) {  // the strip strums the chord that is held
     const auto n = fM.chordMatch()->strumNotes();  // none = no chord is held: the strip bends

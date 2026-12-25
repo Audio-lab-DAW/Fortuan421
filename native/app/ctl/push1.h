@@ -111,7 +111,8 @@ class Push1 : public Surface {
   View view() const { return fView; }
   void showView(View v);             // it stays until another page or the same again
   void goPage(pic::Id p);            // one of the sixteen pages of the map
-  pic::Id pageNow() const;           // where the Push is, as one of them
+  pic::Id pageNow() const;
+  bool deviceDials() const { return page() == Page::Device && fView == View::None && !fHub.maps().learnOn() && mode() != Mode::Session; }  // the pads play, the dials turn the device           // where the Push is, as one of them
   std::string pageName() const;      // "Notes", "Mixer", ...
   std::vector<std::string> switchedOn() const;  // "Repeat", "Accent", ...
   int lastControl() const { return fLastCc; }   // the button pressed last, -1 none
@@ -126,7 +127,11 @@ class Push1 : public Surface {
   void setHint(const std::vector<int>& buttons, uint64_t pads, uint32_t rgb = 0xffffff);
   std::function<void(int cc, bool down)> onButton;
   std::function<void(int knob)> onTurn;
-  std::function<void(int pad)> onPad;
+  std::function<void(int pad, bool down)> onPad;
+  std::function<void()> onStrip;
+  void teach(const std::string& line);          // what to do next, on the display's last line; "" = nothing
+  void cheer() { picture(pic::Tick); fHub.rewake(); }
+  std::string buttonText(int cc) const;         // what a button of the two rows or the right column does now, "" = its own label says it
   std::vector<int> padChord(int pitch, int type, int inv) const;  // the notes of a pad's chord, the pad's own first
   bool scalesOn() const { return fScalesOn; }
   void showSets(bool on);            // Chord Match's presets on the pads without holding Note
@@ -140,6 +145,8 @@ class Push1 : public Surface {
   void mirrorButton(int cc, bool down);
   void mirrorTouch(int knob, bool on);    // knob 0..8, the ones over the display
   void mirrorTurn(int knob, int clicks);
+  void mirrorDial(int cc, int clicks);    // any of the eleven, also the two at the left
+  void mirrorStrip(float v, bool on);     // -1 .. 1
   // the Push window's tabs: each shows its page on the Push, and has a switch
   enum class Tab : uint8_t { Arp, Scales, Chords, Match };
   int tab() const;          // the one on the display, -1 none
@@ -251,6 +258,7 @@ class Push1 : public Surface {
   };
   Now now() const;
   void showChange(const Now& was);
+  std::string fTeach;
   bool fPictured = false;              // this press has its picture already
   int fCc = -1;                        // the button pressed now, where the picture starts from
   Now fHoldNow{};                      // before a button that waits whether it is a tap

@@ -544,6 +544,21 @@ void Push1::mirrorTurn(int knob, int clicks) {
   fHub.rewake();
 }
 
+void Push1::mirrorDial(int cc, int clicks) {
+  if (!clicks) return;
+  const uint8_t m[3] = {0xB0, (uint8_t)cc, (uint8_t)(std::clamp(clicks, -63, 63) & 127)};
+  message(m, 3);
+  fHub.rewake();
+}
+void Push1::mirrorStrip(float v, bool on) {
+  const uint8_t t[3] = {0x90, 12, 127}, off[3] = {0x90, 12, 0};
+  const int b = std::clamp((int)std::lround((v + 1) / 2 * 16383), 0, 16383);
+  const uint8_t m[3] = {0xE0, (uint8_t)(b & 127), (uint8_t)(b >> 7)};
+  if (!on) { message(off, 3); return; }
+  if (!fStripDown) message(t, 3);
+  message(m, 3);
+}
+
 int Push1::tab() const {
   const Page pg = page();
   if (pg == Page::Repeat) return (int)Tab::Arp;
@@ -619,12 +634,12 @@ void Push1::padMsg(int note, int vel, bool on) {
     }
     return;
   }
+  if (onPad) onPad(i, on);
   if (on ? fView != View::None : fViewPads.count(i) > 0) {  // over what the pads play lies a view
     if (on) fViewPads.insert(i); else fViewPads.erase(i);
     viewPad(i, on, vel);
     return;
   }
-  if (on && onPad) onPad(i);
   if (setsOpen()) { setsPad(i, on, vel); return; }
   if (fBrKind >= 0 && fBrKind != 2) { if (on) browserPad(x, 7 - y); return; }  // the pads show the lists; with Browse they go on playing
   if (md == Mode::Session && liveShown()) {
@@ -1040,8 +1055,7 @@ void Push1::button(int cc, bool down) {
       fWait = {};
       fCopies = 1;
       if (looked) closeView();
-      const bool tapOnly = a == "openpiano" || a == "learn" || a == "m_session" || a == "loop";
-      if (a == "metro" || used || (looked && tapOnly)) return;
+      if (a == "metro" || used || (looked && a != "duplicate")) return;  // only looked at: nothing is done. The copies are what one looks for
       for (int k = 0; k < n; k++) { act(*c, a, true); act(*c, a, false); }
       showChange(was);
       return;
@@ -1254,6 +1268,7 @@ void Push1::press(int cc, bool down) {
       closeOverlays();
       if (fShift && fM.chordMatch()) { setChordMatch(fMode != Mode::Chord); break; }
       if (fMode == Mode::Chord) setChordMatch(false);
+      if (fPage == Page::Volume || fPage == Page::Pan) setPage(Page::Device);  // back to playing, the dials too
       fMode = Mode::Note;
       break;
     case Session:
@@ -1772,6 +1787,7 @@ void Push1::want(Want& w) {
     }
   wantButtons(w);
   wantScreen(w);
+  if (!fTeach.empty()) w.line[3] = fTeach;
   if (fSayT >= 0) w.line[3] = fSay;
   for (auto& l : w.line) { l.resize(68, ' '); for (auto& c : l) if ((unsigned char)c > 127) c = '?'; }
 }

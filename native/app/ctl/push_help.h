@@ -18,6 +18,9 @@ struct PushHelp {
   const char* dial = "";  // the left dial turned while it is held
 };
 const std::vector<PushHelp>& pushHelp();
+// what one does on a page: the control and a few words, four at most
+struct PageTip { const char* id; const char* say; };
+const std::vector<PageTip>& pageTips(pic::Id page);
 const PushHelp* pushHelpFor(const std::string& controlId);  // never null for a control of the Push
 
 }  // namespace fn::ctl
