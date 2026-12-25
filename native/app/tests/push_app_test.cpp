@@ -119,6 +119,14 @@ int pushAppChecks(const std::string& out) {
   S->editTrack(1, "test", [](fm::Value& t) { t = fm::objWith(t, fm::key("inst"), dev::newInst(*dev::Catalog::get().inst("saw"))); return true; });
   A->edited(true);
   frames(3);
+  {  // "Instrument" has "rum" in it: Ilja's Push showed the drum pads for Soft keys
+    const std::string was = S->tracks[1].name;
+    auto named = [&](const char* n) { S->editTrack(1, "test", [&](fm::Value& t) { t = fm::objWith(t, fm::key("name"), fm::Value::str(n)); return true; }); return app->controllers()->hub().model().tracks()[1].drum; };
+    check(!named("Instrument") && !named("Drums"), "a synth is played as notes, whatever its track is called");
+    named(was.c_str());
+    A->edited(true);
+    frames(2);
+  }
   const auto ds = app->controllers()->hub().model().devices(1);
   check(ds.size() >= 2 && ds[1].params.size() >= 2, "the track's devices are on the Push");
   if (ds.size() < 2 || ds[1].params.size() < 2) return gFails;

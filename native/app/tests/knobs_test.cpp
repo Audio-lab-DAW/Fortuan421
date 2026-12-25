@@ -489,6 +489,8 @@ int main(int argc, char** argv) {
   testPressure();
   testWeb();
   testMorph();
+  check(song::playsAsKit("drums", "Bass") && song::playsAsKit("vst3", "Live Drums") && song::playsAsKit("", "My KIT 2"), "a kit is a kit, a plug-in when its name says so");
+  check(!song::playsAsKit("keys", "Instrument") && !song::playsAsKit("vst3", "Instrument") && !song::playsAsKit("", "Kitchen") && !song::playsAsKit("saw", "Drums"), "an Instrument is no drum");
   // ---- the list for the engine
   {
     song::Song s;
