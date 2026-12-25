@@ -390,28 +390,25 @@ void PrCanvas::drawRuler(SkCanvas* c, const Ctx& x) {
   const double b0 = beatAt(KEYW), b1 = beatAt(W), off = R->songOff();
   const PianoRoll::Part& me = own();
   const double start = me.start, from0 = me.from();
-  // the loop's row, as on the arrangement's ruler: the band, diagonal lines beside it, dark numbers on it
+  // the loop's row, as on the arrangement's ruler (loop_hand.cpp)
   LoopSpan L = loopSpanHere();
   if (R->slotClip) {  // a loop of the launcher: its own length
     L.has = L.on = true;
+    L.a = brace().first + off; L.b = brace().second + off;
     L.x1 = xOf(brace().first); L.x2 = xOf(brace().second);
   }
-  SkRect band = SkRect::MakeEmpty();
   if (L.on) {
-    drawLoopHatch(c, KEYW, std::min(W, L.x1), RUL0, LOOPB - RUL0 - 1, beatAt(0) + off, ppb);
-    drawLoopHatch(c, std::max(KEYW, L.x2), W, RUL0, LOOPB - RUL0 - 1, beatAt(0) + off, ppb);
+    drawLoopHatch(c, th, KEYW, std::min(W, L.x1), RUL0, LOOPB - RUL0 - 1, beatAt(0) + off, ppb);
+    drawLoopHatch(c, th, std::max(KEYW, L.x2), W, RUL0, LOOPB - RUL0 - 1, beatAt(0) + off, ppb);
   }
-  if (L.has && L.x2 > KEYW && L.x1 < W) {
-    band = SkRect::MakeLTRB(L.x1, RUL0 + 0.5f, std::max(L.x1 + 2, L.x2), LOOPB - 1);
-    const LoopHand::D d = fG == G::Loop ? fLoop.d : LoopHand::D::None;
-    drawLoopBand(c, th, band, L.on, d == LoopHand::D::EdgeA ? 1 : d == LoopHand::D::EdgeB ? 2 : fLoopHot);
-  }
+  if (L.has && L.x2 > KEYW - 8 && L.x1 < W + 8) drawLoopBand(c, th, this, L, RUL0, LOOPB - 1, fGlow);
   const auto numbers = [&](SkColor num, SkColor bars) {
     auto number = [&](int n, double beat) {
       const float gx = std::floor(xOf(beat)) + 0.5f;
       if (gx < KEYW - 1) return;
-      c->drawLine(gx, RUL0 + 1, gx, LOOPB - 1, lineP(bars));
-      say(c, x, std::to_string(n), gx + 5, LOOPB - 4, 10, 500, num);
+      const float share = loopShare(L, beat + off);
+      if (!L.has || std::fabs(beat + off - L.a) > 1e-6) c->drawLine(gx, RUL0 + 1, gx, LOOPB - 1, lineP(withAlpha(bars, 0.16f * share)));
+      say(c, x, std::to_string(n), gx + loopLabelAt(L, fGlow, beat + off, 5), LOOPB - 4, 10, 500, withAlpha(num, share));
     };
     if (pic) {  // in a clip the bars count from its start; a clip that starts inside a bar counts from there
       const song::SigMap::Pos first = sigs.pos(std::max(0.0, start) + 1e-6);
@@ -432,18 +429,7 @@ void PrCanvas::drawRuler(SkCanvas* c, const Ctx& x) {
       }
     }
   };
-  const bool onYellow = L.on && !band.isEmpty();
-  const SkRect lit = SkRect::MakeLTRB(band.left(), RUL0, band.right(), LOOPB);
-  c->save();
-  if (onYellow) c->clipRect(lit, SkClipOp::kDifference);
-  numbers(ink, withAlpha(line, 0.16f));
-  c->restore();
-  if (onYellow) {
-    c->save();
-    c->clipRect(lit);
-    numbers(ArrRuler::kLoopInk, withAlpha(ArrRuler::kLoopInk, 0.4f));
-    c->restore();
-  }
+  numbers(ink, line);
   chordsDrawn = 0;
   fPills.assign(fR->lane.size(), SkRect::MakeEmpty());
   for (size_t i = 0; i < fR->lane.size(); ++i) {  // a chord's name at its start
@@ -517,19 +503,52 @@ void PrCanvas::loopMove(SkPoint p, uint32_t mods) {
 void PrCanvas::loopUp(uint32_t mods) {
   PianoRoll* R = fR;
   if (fLoop.up(R->screen()) == LoopHand::D::Pending) R->screen()->locate(std::max(0.0, R->snapB(fB0, mods & (kShift | kAlt)) + R->songOff()));  // a click
+  if (!hovered()) glowAt(0);
   invalidate();
 }
 
-// a loop inside the clip: thin lines at its ends, the notes beside it a little darker (as over the arrangement's tracks)
-void PrCanvas::drawLoopEnds(SkCanvas* c, float top, float bottom, bool dark) {
+void PrCanvas::glowAt(int at) {
+  if (at == fGlow.at) return;
+  fGlow.at = at;
+  fGlowT = -1;
+  animate();
+}
+
+bool PrCanvas::tick(double now) {
+  const float dt = fGlowT >= 0 ? float(std::clamp(now - fGlowT, 0.0, 0.05)) : 0.016f;
+  bool changed = false;
+  const bool busy = fGlow.step(dt, changed);
+  fGlowT = busy ? now : -1;
+  if (changed) { invalidate(SkRect::MakeLTRB(KEYW, RUL0, bounds().width(), LOOPB)); overlayMoved(); }
+  return busy;
+}
+
+void PrCanvas::hoverChanged() {
+  View::hoverChanged();
+  if (!hovered() && fG != G::Loop) glowAt(0);
+}
+
+// the loop's end in the hand reaches down over the notes, and its band fills as far as the pass has come
+void PrCanvas::loopOverlay(SkCanvas* c, const Ctx& x) {
+  const LoopSpan L = loopSpanHere();
+  if (!L.on || fR->slotClip) return;
+  c->save();
+  c->clipRect(SkRect::MakeLTRB(KEYW, RUL0, bounds().width(), gridBottom()));
+  drawLoopFill(c, x.th, this, L, fR->screen()->beatNow(), RUL0, LOOPB - 1);
+  if (fGlow.ends()) drawLoopReach(c, this, L, fGlow, RUL, gridBottom());
+  c->restore();
+}
+
+// a loop inside the clip: a hairline at each end, behind the notes (as over the arrangement's tracks)
+void PrCanvas::drawLoopEnds(SkCanvas* c, float top, float bottom) {
   const LoopSpan L = loopSpanHere();
   if (!L.on || fR->slotClip) return;
   const auto [from, till] = shown();
   const float l = std::max(KEYW, xOf(from)), r = std::min(bounds().width(), xOf(till));
-  const SkPaint away = fillP(withAlpha(SK_ColorBLACK, dark ? 0.2f : 0.08f)), edge = fillP(withAlpha(dark ? SK_ColorWHITE : SK_ColorBLACK, 0.28f));
-  if (const float x = std::min(L.x1, r); x > l + 0.5f) c->drawRect(SkRect::MakeLTRB(l, top, x, bottom), away);
-  if (const float x = std::max(L.x2, l); x < r - 0.5f) c->drawRect(SkRect::MakeLTRB(x, top, r, bottom), away);
-  for (float x : {L.x1, L.x2}) if (x > l + 0.5f && x < r - 0.5f) c->drawRect(SkRect::MakeXYWH(std::floor(x), top, 1, bottom - top), edge);
+  c->save();
+  c->clipRect(SkRect::MakeLTRB(l + 0.5f, top, std::max(l + 0.5f, r - 0.5f), bottom));
+  drawLoopLines(c, this, L, top, bottom);
+  c->restore();
 }
 
 void PrCanvas::braceTo(SkPoint p, bool free) {

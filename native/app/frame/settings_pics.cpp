@@ -8,6 +8,7 @@
 #include <map>
 #include <string>
 
+#include "arrange/loop_hand.h"
 #include "core/safe_text.h"
 #include "core/ui/flat.h"
 #include "frame/settings_look.h"
@@ -254,6 +255,19 @@ void phShield(const P& p, float X, SkColor col) {
   p.poly({{X - 4.5f, -12}, {X + 4.5f, -12}, {X + 4.5f, -8.5f}, {X, -5}, {X - 4.5f, -8.5f}}, withAlpha(col, 0.26f), 1, true);
   p.poly({{X - 4.5f, -12}, {X + 4.5f, -12}, {X + 4.5f, -8.5f}, {X, -5}, {X - 4.5f, -8.5f}}, col, 1, false, true);
 }
+// the loop in the ruler: its band from a to b, filled up to `at`, a flag at each end (arrange/loop_hand.cpp)
+void loopBand(const P& p, float a, float b, float at, SkColor col) {
+  p.box(a, -12, b - a, 5, p.dim(col, 0.25f), 0);
+  p.box(a, -12, at - a, 5, p.dim(col, 0.65f), 0);
+  p.poly({{a, -12}, {a + 4, -12}, {a + 1, -9}, {a + 1, -7}, {a, -7}}, p.dim(col, 1), 1, true);
+  p.poly({{b, -12}, {b - 4, -12}, {b - 1, -9}, {b - 1, -7}, {b, -7}}, p.dim(col, 1), 1, true);
+}
+void loopColour(const P& p, const char* id) {
+  phBase(p);
+  const SkColor col = loopColOf(id);
+  loopBand(p, -14, 14, 3, col);
+  for (float X : {-13.5f, 13.5f}) p.line(X, -7, X, 12, p.dim(col, 0.8f), 1);
+}
 void phPart(const P& p, int k) {
   const SkColor w = p.hi;
   phBase(p, k != 3 && k != 7);
@@ -290,9 +304,9 @@ void phPart(const P& p, int k) {
       p.dot(11, -1, 3.2f, p.rec);
       break;
     case 5:  // the loop: the marker shows up at its start
-      p.box(-12, -12, 22, 4.5f, 0xffd6a92e, 2);
-      p.line(7, -12, 7, 12, 0xffecc95c, 1.5f);
-      for (float y = -7; y < 11; y += 4) p.line(-12, y, -12, y + 2, withAlpha(0xffecc95c, 0.8f), 1.3f);
+      loopBand(p, -12, 10, 7, loopCol());
+      p.line(7, -12, 7, 12, loopHi(), 1.5f);
+      for (float y = -7; y < 11; y += 4) p.line(-12, y, -12, y + 2, withAlpha(loopHi(), 0.8f), 1.3f);
       p.arrow(4, 9, -9, 9, p.acc);
       break;
     case 6:  // the start mark
@@ -542,6 +556,9 @@ const std::map<std::string, Entry>& table() {
       {"arrange.phWash", {"Played veil", [](const P& p) { phPart(p, 2); }}},
       {"arrange.phPlayLook", {"Stop and play", [](const P& p) { phPart(p, 3); }}},
       {"arrange.phRecLook", {"Recording", [](const P& p) { phPart(p, 4); }}},
+      {"arrange.loopColor=yellow", {"Yellow", [](const P& p) { loopColour(p, "yellow"); }}},
+      {"arrange.loopColor=grey", {"Light grey", [](const P& p) { loopColour(p, "grey"); }}},
+      {"arrange.loopColor=blue", {"Bright blue", [](const P& p) { loopColour(p, "blue"); }}},
       {"arrange.phLoopLook", {"Loop", [](const P& p) { phPart(p, 5); }}},
       {"arrange.phStartMark", {"Start mark", [](const P& p) { phPart(p, 6); }}},
       {"arrange.phCountIn", {"Count-in", [](const P& p) { phPart(p, 7); }}},
