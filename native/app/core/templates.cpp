@@ -278,6 +278,14 @@ std::vector<frame::Template> mine(AppCore& app) {
   return v;
 }
 
+// Settings > Project > New songs lists them all
+void offer(AppCore& app) {
+  std::vector<std::string> o = {"|Empty song"};
+  for (auto& t : frame::builtinTemplates()) o.push_back(t.key + "|" + t.name);
+  for (auto& t : mine(app)) o.push_back(t.key + "|" + t.name);
+  frame::settingChoices()["project.newTemplate"] = std::move(o);
+}
+
 void save(AppCore& app, const std::string& typed, bool clips) {
   song::Song* s = app.arrangement()->song();
   const std::string name = safeName(typed);
@@ -301,6 +309,7 @@ void save(AppCore& app, const std::string& typed, bool clips) {
     struct Clean { std::string d; ~Clean() { std::error_code e; fs::remove_all(u8(d), e); } } clean{tmp};
     if (!clips && (setup.writeAudio(tmp, err), !copySounds(*s, setup, setup.value(), err))) { app.ui().notify("The template could not be saved: " + err, 3); return; }
     if (!(clips ? s : &setup)->saveCopy(str(folder(app) / u8(name + ".421")), err, false)) { app.ui().notify("The template could not be saved: " + err, 3); return; }
+    offer(app);
     app.ui().notify("Saved the template “" + name + "”. It is in New project and on the Start screen; right-click it there to use it for every new song", 1);
   };
   std::error_code ec;
@@ -348,6 +357,7 @@ void install(AppCore& app) {
   frame::AppFrame& F = app.frame();
   AppCore* ap = &app;
   F.myTemplates = [ap] { return mine(*ap); };
+  offer(app);
   F.removeTemplate = [ap](const std::string& key) {
     if (key.rfind(kMine, 0) != 0) return;
     const std::string file = key.substr(3);
@@ -355,6 +365,7 @@ void install(AppCore& app) {
       if (i != 1) return;
       std::error_code ec;
       fs::remove(folder(*ap) / u8(file), ec);
+      offer(*ap);
       if (ap->frame().prefs.text("project.newTemplate") == key) ap->frame().prefs.set("project.newTemplate", frame::Json(std::string()));
     });
   };

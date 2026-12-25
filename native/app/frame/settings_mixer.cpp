@@ -81,7 +81,7 @@ class MixerPage : public View {
   View* card(const std::string& title, std::function<std::string()> now = {}, View* to = nullptr) {
     Card* c = (to ? to : this)->add<Card>();
     c->padding(9, 10).gap(7);
-    lookHead(c, title, std::move(now));
+    lookHead(c, title, std::move(now), true);
     return c;
   }
   Prefs& fP;

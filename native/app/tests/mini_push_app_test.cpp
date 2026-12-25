@@ -7,7 +7,7 @@
 #include <thread>
 
 #include "arrange/arrange.h"
-#include "arrange/loop_dock.h"
+#include "arrange/song_edge.h"
 #include "devices/catalog.h"
 #include "core/app_core.h"
 #include "ctl/controllers.h"
@@ -188,12 +188,12 @@ int miniPushAppChecks(const std::string& out) {
   bool there = false;
   for (auto& k : cl) there |= k.name == "Lead" && std::fabs(k.start - 16) < 1.01 && std::fabs(k.len - 8) < 1e-6;
   check(there, "where it was dropped, with its name and length");
-  check(S->ses.slot(t0, sc1) != nullptr && !A->dock()->busy(), "and it stays in the launcher");
+  check(S->ses.slot(t0, sc1) != nullptr && !A->edge()->busy(), "and it stays in the launcher");
   st = A->launcher().state(t0);
   check(!st, "dragging does not launch it");
   dragTo({K->frame().centerX(), K->frame().bottom() - 8});
   mouse(PointerEvent::Up, {K->frame().centerX(), K->frame().bottom() - 8});
-  check(S->tracks[inst].clips.size() == c0 + 1 && !A->dock()->busy(), "let go over the window itself: nothing happens");
+  check(S->tracks[inst].clips.size() == c0 + 1 && !A->edge()->busy(), "let go over the window itself: nothing happens");
 
   // ---- the choice stays, the shape too
   const SkSize full = K->bodySize();

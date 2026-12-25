@@ -40,29 +40,6 @@ namespace {
 
 double wall() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
-std::string b64(const std::vector<float>& x) {
-  static const char* T = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  const uint8_t* p = (const uint8_t*)x.data();
-  const size_t n = x.size() * 4;
-  std::string o;
-  o.reserve((n + 2) / 3 * 4);
-  for (size_t i = 0; i < n; i += 3) {
-    uint32_t v = (uint32_t)p[i] << 16 | (i + 1 < n ? (uint32_t)p[i + 1] << 8 : 0) | (i + 2 < n ? p[i + 2] : 0);
-    o += T[(v >> 18) & 63];
-    o += T[(v >> 12) & 63];
-    o += i + 1 < n ? T[(v >> 6) & 63] : '=';
-    o += i + 2 < n ? T[v & 63] : '=';
-  }
-  return o;
-}
-
-std::vector<float> clickSound(double hz) {  // 25 ms, a sine with a fast fall (48 kHz)
-  const double sr = 48000, pi2 = 6.283185307179586;
-  std::vector<float> v((size_t)(0.025 * sr));
-  for (size_t i = 0; i < v.size(); ++i) v[i] = (float)(std::sin(pi2 * hz * (double)i / sr) * std::exp(-(double)i / (0.004 * sr)) * 0.9);
-  return v;
-}
-
 std::string fileText(const std::string& p) {
   std::ifstream f(fs::u8path(p), std::ios::binary);
   return std::string((std::istreambuf_iterator<char>(f)), {});
@@ -100,7 +77,7 @@ class Later : public ui::View {
 };
 
 struct State {
-  std::vector<double> taps;
+  TapTempo taps;
   std::string lastSnap = "auto";
   double clickEnd = -1;
   size_t clickKey = 0;
@@ -108,29 +85,6 @@ struct State {
 };
 
 }  // namespace
-
-std::string clickLine(double endBeat, double gain, const song::TempoMap* tempo, const song::SigMap* sigs) {
-  const int n = std::max(4, (int)std::ceil(std::max(0.0, endBeat))) ;
-  std::string at;
-  at.reserve((size_t)n * 8);
-  char b[32];
-  if ((tempo && tempo->on()) || (sigs && !sigs->flat())) {  // task RST-A: a click per 4/d beats, the accent on each bar's first
-    static const song::SigMap flat;
-    static const song::TempoMap even;
-    const song::SigMap& G = sigs ? *sigs : flat;
-    int k = 0;
-    for (int bar = 0; k < 200000 && G.barStart(bar) < n; ++bar) {
-      const song::SigMap::Pos p = G.pos(G.barStart(bar) + 1e-6);
-      for (int i = 0; i < p.sig->n; ++i, ++k) {
-        std::snprintf(b, sizeof b, "%s%.6f:%d", k ? "," : "", (tempo ? *tempo : even).line(p.start + i * 4.0 / p.sig->d), i ? 1 : 2);
-        at += b;
-      }
-    }
-  } else for (int i = 0; i < n && i < 200000; ++i) { std::snprintf(b, sizeof b, "%s%d:%d", i ? "," : "", i, i % 4 == 0 ? 2 : 1); at += b; }
-  char g[32];
-  std::snprintf(g, sizeof g, "%.3f", gain);
-  return std::string("{\"cmd\":\"click\",\"on\":true,\"hi\":\"") + b64(clickSound(1600)) + "\",\"lo\":\"" + b64(clickSound(1000)) + "\",\"at\":\"" + at + "\",\"gain\":" + g + "}";
-}
 
 namespace {
 
@@ -266,6 +220,7 @@ bool addEffect(AppCore& app, int track, const std::string& type) {
 const std::vector<std::string>& moreCommandIds() {
   static const std::vector<std::string> ids = {
     "transport.home", "transport.stop", "transport.loop", "view.follow", "transport.metronome", "transport.countIn", "transport.tapTempo",
+    "transport.metronomeMenu",
     "view.overview", "view.mapOverview", "view.mapHide", "snap.toggle", "snap.next", "snap.menu", "tools.menu", "loop.sel", "time.loop",
     "edit.copy", "edit.cut", "edit.paste", "edit.delete", "edit.redoAlt", "clip.duplicate", "clip.split", "clip.glue",
     "clip.mute", "clip.rename", "clip.xfade", "clip.nudge", "clip.nudgeBig", "clip.nudgeFine", "clip.moveToTrack",
@@ -321,7 +276,7 @@ void installMoreCommands(AppCore& app) {
   C("transport.home", "Go to start", "Transport", "home beginning rewind", [A] { A->home(); });
   C("transport.stop", "Stop", "Transport", "stop pause", [A] { A->stopPress(); });
   C("transport.loop", "Cycle (loop) on / off", "Transport", "loop cycle repeat", [A] { A->toggleLoop(); },
-    [A] { return A->song() && A->song()->loopOn; });
+    [A] { bool on = false; double a, b; return A->loopNow(on, a, b) && on; });
   C("view.follow", "Follow the playhead", "View", "follow scroll page", [A] { A->setFollow(!A->follow); }, [A] { return A->follow; });
   C("transport.metronome", "Metronome", "Transport", "click metronome tick", [ap] {
       auto& p = ap->frame().prefs;
@@ -338,29 +293,33 @@ void installMoreCommands(AppCore& app) {
     auto& p = ap->frame().prefs;
     ui::ArrangeScreen* a = ap->arrangement();
     if (!p.flag("midi.countIn") || !a || !a->song()) return 0;
+    if (p.text("midi.countWhen") == "rec" && !ap->fileServices().recording()) return 0;  // only before a recording
     const int bars = std::clamp(std::atoi(p.text("midi.countBars").c_str()), 1, 4);
     const song::SigPt& sig = a->song()->sigs.at(a->cursor());  // the bar and the tempo where it starts
-    const double spb = 60.0 / std::max(20.0, a->song()->tempo.bpmAt(a->cursor())) * 4 / sig.d, total = bars * sig.n * spb;
-    std::string before;
-    char b[32];
-    if (!p.flag("midi.clickCount")) return total * 1000;  // a silent count-in
-    for (int i = 0; i < bars * sig.n; ++i) { std::snprintf(b, sizeof b, "%s%.6f:%d", i ? "," : "", total - i * spb, i % sig.n == 0 ? 2 : 1); before += b; }
-    a->engine().send(std::string("{\"cmd\":\"cin\",\"hi\":\"") + b64(clickSound(1600)) + "\",\"lo\":\"" + b64(clickSound(1000)) + "\",\"before\":\"" + before + "\",\"gain\":0.5}", nullptr);
-    return total * 1000;
+    const CountIn c = countInLine(metroFrom(p), bars, sig.n, sig.d, a->song()->tempo.bpmAt(a->cursor()), p.flag("midi.clickCount"));
+    if (!c.line.empty()) a->engine().send(c.line, nullptr);
+    return c.ms;
   };
-  C("transport.tapTempo", "Tap tempo", "Transport", "tap bpm tempo", S([st](ui::ArrangeScreen* a, song::Song*) {
-      const double t = wall();
-      if (!st->taps.empty() && t - st->taps.back() > 2.0) st->taps.clear();
-      st->taps.push_back(t);
-      if (st->taps.size() > 5) st->taps.erase(st->taps.begin());
-      if (st->taps.size() < 2) { a->window()->notify("Tap again to set the tempo", 0); return; }
-      const double per = (st->taps.back() - st->taps.front()) / (double)(st->taps.size() - 1);
-      const double bpm = std::clamp(std::round(60.0 / per * 10) / 10, 20.0, 300.0);
-      a->setBpm(bpm);
+  // Tap tempo: the menu of the metronome and of the tempo, the key, a controller. Every tap after the first sets the tempo;
+  // one notice shows it and is written anew by the next tap, so taps never pile up notices.
+  auto tap = [st, ap]() -> double {  // one tap; from the second on the song takes the tempo
+    ui::ArrangeScreen* a = ap->arrangement();
+    if (!a || !a->song()) return 0;
+    const double bpm = st->taps.tap(wall(), ap->frame().prefs.flag("midi.tapWhole"));
+    if (bpm > 0) a->setBpm(bpm);
+    return bpm;
+  };
+  C("transport.tapTempo", "Tap tempo", "Transport", "tap bpm tempo", S([tap](ui::ArrangeScreen* a, song::Song*) {
+      const double bpm = tap();
+      if (a->metroPop()) { a->metroTapped(bpm); return; }  // its menu is open: the pad there shows the tempo
+      if (bpm <= 0) { a->window()->notify("tap", "Tap again to set the tempo", 0, {}, 2); return; }
       char b[48];
-      std::snprintf(b, sizeof b, "Tempo %.1f BPM", bpm);
-      a->window()->notify(b, 0);
+      std::snprintf(b, sizeof b, std::fabs(bpm - std::round(bpm)) < 0.05 ? "Tempo %.0f BPM" : "Tempo %.1f BPM", bpm);
+      a->window()->notify("tap", b, 0, {}, 2);
     }));
+  C("transport.metronomeMenu", "Metronome settings", "Transport", "click metronome count-in sound accent pattern tap", [ap] {
+      if (ui::ArrangeScreen* a = ap->arrangement()) a->toggleMetroPop();
+    });
   auto overviewToggle = [A] {
     if (ui::View* o = A->overview()) { o->setHidden(!o->hidden()); if (o->parent()) o->parent()->relayout(); }
   };
@@ -416,6 +375,11 @@ void installMoreCommands(AppCore& app) {
   C("clip.duplicate", "Duplicate clip", "Edit", "duplicate copy clip", [A] { A->duplicateSelection(); });
   C("clip.split", "Split clip at the playhead", "Edit", "split cut clip playhead", [A] { A->splitAtPlayhead(); });
   C("clip.glue", "Join the selected clips and fill the gaps", "Edit", "glue join merge consolidate fill gaps silence empty space one clip", [A] { A->glueSelection(); });
+  C("clip.stash", "Stash the selected clips", "Edit", "stash park keep out of the song clip browser shelf", [ap] {
+    const std::vector<std::string> sel = ap->arrangement()->selected();
+    if (sel.empty()) { ap->ui().notify("Select a clip to stash", 0); return; }
+    if (const int n = ap->stashClips(sel, false)) ap->ui().notify(n == 1 ? "The clip is in the Browser's Stash" : std::to_string(n) + " clips are in the Browser's Stash", 1);
+  });
   C("clip.mute", "Mute / unmute the selected clip", "Edit", "mute clip", S([](ui::ArrangeScreen* a, song::Song* s) {
       if (s->muteClips(a->selected())) a->edited(true);
     }));
@@ -903,6 +867,8 @@ void installMoreCommands(AppCore& app) {
 
   // the metronome: the engine's click (pw_click) with the song's beats; sent when switched and when the song grows
   F.prefs.define("look.darkTheme", Json(std::string()));
+  F.prefs.define("midi.clickPattern", Json(std::string()));  // the accents set by hand, per time signature ("7/8=2110110")
+  F.prefs.define("midi.clickAdvanced", Json(false));         // the metronome's menu stands open with its advanced part
   auto sendClick = [ap, st](bool force) {
     ui::ArrangeScreen* a = ap->arrangement();
     song::Song* s = a->song();
@@ -910,14 +876,45 @@ void installMoreCommands(AppCore& app) {
     const bool on = ap->frame().prefs.flag("midi.metronome") && ap->frame().prefs.flag(rec ? "midi.clickRec" : "midi.clickPlay");
     if (!on) { if (force) a->engine().send("{\"cmd\":\"click\",\"on\":false}", nullptr); st->clickEnd = -1; return; }
     const double end = s ? std::ceil((std::max(s->endBeat, s->loopB) + 64) / 64) * 64 : 256;
-    std::string line = clickLine(end, 0.5, s ? &s->tempo : nullptr, s ? &s->sigs : nullptr);
-    const size_t key = std::hash<std::string>()(line);  // the song's length, tempo changes and time signatures
+    const Metro m = metroFrom(ap->frame().prefs);
+    std::string line = clickLine(end, m.gain(), s ? &s->tempo : nullptr, s ? &s->sigs : nullptr, &m);
+    const size_t key = std::hash<std::string>()(line);  // the song's length, tempo changes, time signatures and the click's own settings
     if (!force && end == st->clickEnd && key == st->clickKey) return;
     st->clickEnd = end;
     st->clickKey = key;
     a->engine().send(line, nullptr);
   };
-  F.prefs.observe([sendClick](const std::string& id) { if (id == "midi.metronome" || id == "midi.clickPlay" || id == "midi.clickRec") sendClick(true); });
+  F.prefs.observe([sendClick, ap](const std::string& id) {
+    if (id == "midi.clickVolume") {  // the level alone: no new set of clicks
+      char g[64];
+      std::snprintf(g, sizeof g, "{\"cmd\":\"click\",\"gain\":%.3f}", metroFrom(ap->frame().prefs).gain());
+      ap->arrangement()->engine().send(g, nullptr);
+    } else if (id == "midi.metronome" || (id.rfind("midi.click", 0) == 0 && id != "midi.clickAdvanced")) sendClick(true);
+    if (id.rfind("midi.", 0) == 0) if (ui::ArrangeScreen* a = ap->arrangement()) a->metroSync();
+  });
+  // the metronome's menu (arrange/metro_pop.cpp): its numbers and switches, one click to hear, a tap
+  A->metro.num = [ap](const std::string& id) { return ap->frame().prefs.number(id); };
+  A->metro.setNum = [ap](const std::string& id, double v) { ap->frame().prefs.set(id, Json(v)); };
+  A->metro.flag = [ap](const std::string& id) { return ap->frame().prefs.flag(id); };
+  A->metro.setFlag = [ap](const std::string& id, bool v) { ap->frame().prefs.set(id, Json(v)); };
+  A->metro.hear = [ap](int level) {  // while the song stands: the click as it is set now, once
+    ui::ArrangeScreen* a = ap->arrangement();
+    if (!a || a->playing()) return;
+    const Metro m = metroFrom(ap->frame().prefs);
+    const std::vector<float> x = m.click(level);
+    a->engine().preview(x, {}, 48000, (float)m.gain());
+  };
+  A->metro.levels = [ap](int n, int d) { return metroFrom(ap->frame().prefs).levels(n, d); };
+  A->metro.setLevels = [ap](int n, int d, const std::string& lv) {
+    ap->frame().prefs.set("midi.clickPattern", Json(metroFrom(ap->frame().prefs).withLevels(n, d, lv)));
+  };
+  A->metro.taps = [st] { return st->taps.count(wall()); };
+  A->metro.numDefault = [ap](const std::string& id) { const Json* d = ap->frame().prefs.defaultOf(id); return d ? d->num() : 0.0; };
+  A->metro.reset = [ap] {  // how the metronome came; on or off, the count-in and the open menu stay as they are
+    auto& p = ap->frame().prefs;
+    for (const std::string& id : p.changedIds())
+      if ((id.rfind("midi.click", 0) == 0 && id != "midi.clickAdvanced") || id == "midi.countWhen" || id == "midi.tapWhole") p.reset(id);
+  };
   ap->fileServices().onRecording = [sendClick, ap] { ap->arrangement()->recordingAudio = ap->fileServices().recording(); sendClick(true); };
   auto prevSong = A->onSongChanged;
   A->onSongChanged = [prevSong, sendClick] { if (prevSong) prevSong(); sendClick(false); };

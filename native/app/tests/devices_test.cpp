@@ -248,7 +248,7 @@ void instPresets() {
       if (back.size() != 1 || !back[0].same(list[0]) || back[0].preset != p.id) { ++bad; if (first.empty()) first = d.type + "/" + p.id + " reopened"; }
     }
   }
-  check(with == 44 && n == 1962, "instrument presets: 1962 in 44 instruments");
+  check(with == 44 && n == 1970, "instrument presets: 1970 in 44 instruments");
   check(bad == 0, "instrument presets reach the song unchanged: " + first);
   // two names in one effect's list never stand for the same settings (the Clipper had lost fifteen presets' values that way)
   {
@@ -761,7 +761,7 @@ int main(int argc, char** argv) {
         std::function<void(View*)> go = [&](View* v) {
           if (v->hidden()) return;
           if (v->describe() == "twin button") two = v->winRect();
-          if (v->tip.rfind("Presets: click", 0) == 0) box = v->winRect();
+          if (v->tip.rfind("Presets: click", 0) == 0) box = v->parent()->winRect();  // the box holds the arrows too
           for (auto& k : v->children()) go(k.get());
         };
         go(p);

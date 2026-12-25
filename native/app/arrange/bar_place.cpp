@@ -159,31 +159,6 @@ void ArrangeScreen::loopSignTo(double beat, bool looping) {
   fLoopSign->passAt(in ? (beat - a) / (b - a) : -1, in ? (int)std::lround((b - a) / fSong->barBeats(a)) : 1);
 }
 
-// The Dock button's click: the dock comes out of the tracks' left edge and goes back into it, in one movement. The dock is a
-// place left of bar 1, so the view glides there.
-void ArrangeScreen::slideDock(bool on) {
-  if (!fSong || !liveParts) return;
-  const double from = on ? std::min(fV.x0, 0.0) : fV.x0;
-  if (Tween::instant || (!on && fV.x0 >= 0)) { fDockSlide.on = false; setDock(on); return; }
-  if (on) setDock(true);
-  fDockSlide = {true, on, from, on ? dock()->openBeat() : 0.0, -1};
-  if (on) { fV.x0 = from; viewChanged(); }
-  animate();
-}
-
-void ArrangeScreen::stepDockSlide(double t) {
-  if (!fDockSlide.on) return;
-  if (!fSong) { fDockSlide.on = false; return; }
-  if (fDockSlide.t0 < 0) fDockSlide.t0 = t;
-  const double u = std::clamp((t - fDockSlide.t0) / 0.2, 0.0, 1.0);
-  if (u >= 1) {
-    fDockSlide.on = false;
-    if (!fDockSlide.open) { setDock(false); return; }
-  }
-  fV.x0 = fDockSlide.from + (fDockSlide.to - fDockSlide.from) * easeOut((float)u);
-  viewChanged();
-}
-
 // every move of the pointer, in window points
 void ArrangeScreen::partsPointer(SkPoint p, bool inside, bool down) {
   Window* w = window();

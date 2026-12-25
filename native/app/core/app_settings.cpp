@@ -12,6 +12,7 @@
 #include "arrange/frame_bars.h"
 #include "arrange/loudness.h"
 #include "arrange/measure.h"
+#include "arrange/mouse_tools.h"
 #include "arrange/settings_mark.h"
 #include "arrange/song_grid.h"
 #include "arrange/song_overview.h"
@@ -21,8 +22,12 @@
 #include "core/ui/resources.h"
 #include "core/ui/anim.h"
 #include "frame/axolotl.h"
+#include "frame/settings_mouse.h"
 #include "files/files.h"
 #include "json.h"
+#include "midiwin/midiwin.h"
+#include "midiwin/sound.h"
+#include "devices/browser.h"
 #include "devices/mods.h"
 #include "devices/panel.h"
 #include "devices/preset_wheel.h"
@@ -355,8 +360,7 @@ void AppCore::wireSettings() {
     w.picture = p.text("arrange.zoomStyle") != "wide";
     fArr->wheel = w;
     fArr->songOverview()->byZoom = p.flag("arrange.overview");
-    fArr->setGridStyle(false, p.text("arrange.gridAfter"));
-    fArr->setGridStyle(true, p.text("arrange.gridDock"));
+    fArr->setGridAfter(p.text("arrange.gridAfter"));
   };
   if (const std::string b = p.text("clips.recordBars"); !b.empty()) fArr->hSlotRec().bars = std::clamp(std::atoi(b.c_str()), 0, 8);
   fArr->hSlotRec().overdub = p.text("clips.overdub") == "on";
@@ -391,6 +395,31 @@ void AppCore::wireSettings() {
     if (id != "look.density" && id != "look.clipAlpha" && id != "look.caliper" && id != "look.waveScale" && id != "look.waveTone" && id != "look.waveHover" && id != "look.noteContrast" && id != "look.sketches" && id != "look.lfoOrbit" && id != "look.loudSettle" && id != "look.barShrink" && id != "look.barMoreTab" && id != "look.barIslands" && id != "look.mixerButton" && id.rfind("look.grid", 0) != 0 && id.rfind("picker.", 0) != 0 && id != "performance.lightest") return;
     look();
     fUi.invalidateAll();
+  });
+
+  // ---- rows of what only menus and windows had before (25 Dec 2026): the commands and those windows write the same settings
+  p.observe([this](const std::string& id) {
+    auto& p = fFrame->prefs;
+    using R = ui::ArrangeScreen::AutoRec;
+    if (id == "arrange.sections") fArr->setSectionRow(p.flag(id));
+    else if (id == "arrange.tempoLane") fArr->setTempoLane(p.flag(id));
+    else if (id == "arrange.autozoom") fArr->setAutoZoom(p.flag(id));
+    else if (id == "automation.mode") { const std::string m = p.text(id); fArr->autoMode = m == "touch" ? R::Touch : m == "latch" ? R::Latch : R::Write; }
+    else if (id == "automation.glide") fArr->autoGlideMs = std::clamp(std::atof(p.text(id).c_str()), 0.0, 5000.0);
+    else if (id == "automation.simplify") fArr->autoSimplify = p.flag(id);
+    else if (id == "browser.listen") { if (dev::BrowserDrawer* b = fDevices->browser(); b->listen() != p.flag(id)) b->setListen(p.flag(id)); }
+    else if (id == "capture.sound") {
+      const std::string s = p.text(id);
+      const auto to = s == "in" ? midiwin::SoundBuffer::Input : s == "off" ? midiwin::SoundBuffer::Off : midiwin::SoundBuffer::Mix;
+      if (auto& b = midiwin::hub().sound; b.source() != to) {
+        b.listen(to);
+        if (s == "in" && b.source() != to) p.set(id, frame::Json(b.source() == midiwin::SoundBuffer::Off ? "off" : "mix"));  // the microphone is not allowed (yet)
+      }
+    } else if (id == "rec.punch" || id == "rec.fixed" || id == "rec.fixedBars") {
+      fArr->timeline()->invalidate();
+      fArr->frameStateChanged();
+    } else return;
+    fArr->invalidate();
   });
 
   // ---- the outputs and inputs of this computer, as drop-downs
@@ -511,8 +540,11 @@ void AppCore::wireSettings() {
   fArr->controlsPage();
   fArr->applyControls();
   fArr->loadTools();
+  frame::mouseToolsOf() = fArr;
+  frame::mouseKeysOf() = &fFrame->cmds;
   p.observe([this](const std::string& id) {
     if (id.rfind("ui.hide.", 0) == 0 || id.rfind("ui.name.", 0) == 0 || id.rfind("ui.order.", 0) == 0 || id == "ui.extras") fArr->applyControls();
+    if (id == "arrange.mouseTools") fArr->setMoreTools(ui::readMouseTools(fFrame->prefs.text(id)));
     // the Tutorial button's switch on the General page and "Hide" in the button's own menu are one setting
     auto& p = fFrame->prefs;
     if (id == "general.tourButton" && p.flag(id) == (p.text("ui.hide.top.help") == "1")) fArr->hideControl("top.help", !p.flag(id));

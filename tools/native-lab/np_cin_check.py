@@ -83,10 +83,10 @@ def split(rec):
 E = Engine(); time.sleep(0.2); E.cmd(cmd="open", rate=SR, buffer=128)
 caps = E.cmd(cmd="caps")
 check(caps.get("ok") and caps.get("cin") is True, "'caps' answers cin (alengine 1.14)")
-bad = [E.cmd(cmd="cin", hi=b64(HI), lo=b64(LO), before="0:1"), E.cmd(cmd="cin", hi=b64(HI), lo=b64(LO), before="1:3"),
+bad = [E.cmd(cmd="cin", hi=b64(HI), lo=b64(LO), before="0:1"), E.cmd(cmd="cin", hi=b64(HI), lo=b64(LO), before="1:5"),
        E.cmd(cmd="cin", hi="@@", lo=b64(LO), before="1:2"), E.cmd(cmd="cin", hi=b64(HI), lo=b64(LO), before="1:2", gain=9),
        E.cmd(cmd="cin", hi=b64(HI), lo=b64(LO), before="61:1"), E.cmd(cmd="cin", hi=b64(HI), lo=b64(LO), before="")]
-check(all(b.get("ok") is False for b in bad), "a click at 0 s, level 3, bad base64, a gain of 9, 61 s and no click are refused", [b.get("error") for b in bad])
+check(all(b.get("ok") is False for b in bad), "a click at 0 s, level 5, bad base64, a gain of 9, 61 s and no click are refused", [b.get("error") for b in bad])
 st0 = E.cmd(cmd="cin")
 check(st0.get("ok") and st0.get("armed") == 0 and st0.get("sets") == 0, "nothing armed after refusals", st0)
 E.cmd(cmd="close"); E.cmd(cmd="quit"); E.p.wait(5)

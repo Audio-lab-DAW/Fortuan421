@@ -314,7 +314,7 @@ class ThemePage : public View {
     // ---- the saved themes
     View* saved = add<View>();
     saved->gap(7);
-    lookHead(saved, "Theme", [&p] { return themeName(p, p.text("look.theme")); });
+    lookHead(saved, "Theme", [&p] { return themeName(p, p.text("look.theme")); }, true);
     fChips = saved->add<View>();
     fChips->gap(7);
     fillChips();
@@ -322,7 +322,7 @@ class ThemePage : public View {
     // ---- the five sliders
     View* own = add<View>();
     own->gap(4);
-    lookHead(own, "Make it yours", [] { return std::string("The whole app follows while you drag"); });
+    lookHead(own, "Make it yours", [] { return std::string("The whole app follows while you drag"); }, true);
     auto get = [this] { return themeCodeOf(fP.text("look.theme")); };
     auto set = [this](ThemeCode c) {
       fMine = true;  // the sliders keep the saved theme they started from: its places are where a double-click goes back to
