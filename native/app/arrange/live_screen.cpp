@@ -234,6 +234,9 @@ void ArrangeScreen::partMenu(int i, SkPoint at) {
     v.push_back(std::move(then));
   }
   v.push_back({"-"});
+  v.push_back(headRow("Its own mix, only in Live"));
+  for (MenuItem& m : partMixItems(i)) v.push_back(std::move(m));
+  v.push_back({"-"});
   v.push_back(entry("Rename…", with([this](int k) { renameSection(k); })));
   MenuItem col = entry("Colour", {});
   col.swatches = song::sectionColors();

@@ -189,7 +189,10 @@ class SimEngine : public Engine {
       for (const LiveSet::Hold& q : s.hold) {
         const long long a = frames(q.a), n = std::max(1LL, frames(q.b) - a);
         auto it = fHeld.find(q.track);
-        h[q.track] = it != fHeld.end() && it->second.a == a && it->second.n == n ? it->second : Held{a, n, fLive.tick - (fLive.pos - a)};
+        if (it != fHeld.end() && it->second.a == a && it->second.n == n) { h[q.track] = it->second; continue; }
+        Held x{a, n, fLive.tick - (fLive.pos - a), 0, 1};
+        al::partOfHold(fLive, a, a + n, x.base, x.no, x.round);
+        h[q.track] = x;
       }
     fHeld = std::move(h);
     if (s.on && !fLive.on) { fLive.pos = frames(fLast); fLiveT = -1; }
@@ -203,6 +206,13 @@ class SimEngine : public Engine {
     auto it = fHeld.find(track);
     if (it == fHeld.end()) return false;
     beat = fMap.unline((double)(it->second.a + al::partRound(std::llround(now.tick * kFpb) - it->second.base, it->second.n)) / kFpb);
+    return true;
+  }
+  bool heldRound(const std::string& track, const LiveNow& now, uint32_t& no, int& round) override {
+    auto it = fHeld.find(track);
+    if (it == fHeld.end()) return false;
+    no = it->second.no;
+    round = (int)std::max(1LL, it->second.round + al::partRounds(std::llround(now.tick * kFpb) - it->second.base, it->second.n));
     return true;
   }
   bool playing() const override { return fPlaying; }
@@ -229,7 +239,7 @@ class SimEngine : public Engine {
   }
   double bpm() const override { return fBpm; }
   void step() { al::partClock(fLive, fLiveCfg, kQ); if (fPlaying) al::partWent(fLive, kQ); }
-  struct Held { long long a = 0, n = 1, base = 0; };
+  struct Held { long long a = 0, n = 1, base = 0; uint32_t no = 0, round = 1; };
   std::map<std::string, Held> fHeld;
   al::PartNow fLive;
   al::PartCfg fLiveCfg;

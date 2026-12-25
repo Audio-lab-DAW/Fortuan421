@@ -51,11 +51,12 @@ struct ModGraph {
     // quantum (SrcSt::lv), followed by the thread that owns the source.
     // Vector Map (VMAP): one value of one particle, read from a track of the field worked out when the graph is built (vector_map.h).
     // Pass (PASS): how many times the part that plays in Live has come round: 0 the first time, 1 at the n-th; then it stays (mode 0) or
-    // starts again (mode 1). The song's playing without Live is 0 (Live with parts, alengine 1.78).
-    enum { LFO = 0, RND = 1, STEPS = 2, EXT = 3, ENV = 4, SIDE = 5, VMAP = 6, PASS = 7 };
+    // starts again (mode 1). Without Live the song's own parts count (Lane::sp), 0 where there are none (alengine 1.81).
+    // (7 to 10 are given away: Sigil, Tide, Weather and Web)
+    enum { LFO = 0, RND = 1, STEPS = 2, EXT = 3, ENV = 4, SIDE = 5, VMAP = 6, PASS = 11 };
     struct Src {
         int type = LFO, sh = 0, mode = 0, rt = 0, n = 16, sd = 0;   // rt: 0 Song (the beat), 1 Note (restarts at the track's newest note), 2 Free, 3 Part (restarts with the part that plays in Live; per 0: once a part)
-        double per = 0, hz = 1, ph = 0, amt = 1, gl = 0; bool uni = false, bi = false;
+        double per = 0, hz = 1, ph = 0, amt = 1, gl = 0; bool uni = false, bi = false, hzr = false;   // hzr: rt 3 at a rate in Hz, not once a part
         double st[16] = {};
         int node = -1;        // the track whose notes restart it (rt 1); the audio thread that owns that node keeps its state
         int x = -1;           // EXT: its number in 'px'
@@ -79,6 +80,16 @@ struct ModGraph {
         std::vector<RandPt> rnd; uint32_t salt = 0;   // its dots' random ranges (rand_range.h), one entry per dot; empty: none has one
         JValue obj;                          // an effect's {key: number} for a target without a handle (the 'auto' way in)
         int h = -1; ParamTable::Ent* ent = nullptr;   // its handle in the parameter table (the hand's base, hold, out), or none
+        // the song's parts for the sources that go by them, while Live is off: from beat s to e, laps of `len` beats counted from beat o,
+        // the lap that begins there is the round `r`. In the order of s
+        struct Span { double s = 0, e = 0, o = 0, len = 0; uint32_t r = 1; };
+        std::vector<Span> sp;
+        void spanAt(double beat, double& a, double& len, uint32_t& round) const {
+            auto i = std::upper_bound(sp.begin(), sp.end(), beat, [](double b, const Span& q) { return b < q.s; });
+            if (i == sp.begin()) return;
+            const Span& q = *--i; if (beat >= q.e || !(q.len > 0)) return;
+            const double k = std::floor((beat - q.o) / q.len + 1e-9); a = q.o + k * q.len; len = q.len; round = (uint32_t)std::max(1.0, q.r + k);
+        }
         bool viaTab = false;                 // put into the sound the table's way (by place, ramped where the handle asks): 'pgraph' targets
         bool hasB = false;                   // 'auto' "b": the list brought the knob's own value (its base while no lane rules)
         bool part = false;                   // 'auto' "part":1: its values belong to the parts of Live: they glide when a part takes over
@@ -199,10 +210,11 @@ struct ModGraph {
     // partA, partLen: where the part that plays starts and how long it is, in beats (0: no part)
     static double srcVal(const Src& M, double trig, double beat, double fs, double bpm, double partA = 0, double partLen = 0) {
         if (M.rt == 3) beat -= partA;
-        const double per = M.rt == 3 && !(M.per > 0) ? (partLen > 0 ? partLen : 4) : M.per, rate = per > 0 ? bpm / 60.0 / per : M.hz;
+        const double per = M.rt == 3 && !M.hzr && !(M.per > 0) ? (partLen > 0 ? partLen : 4) : M.per, rate = per > 0 ? bpm / 60.0 / per : M.hz;
         double x;
         if (M.rt == 1) x = trig >= 0 ? std::max(0.0, fs - trig) * rate : 0.0;
         else if (M.rt == 2) x = fs * rate;
+        else if (M.rt == 3 && M.hzr) x = beat * 60.0 / bpm * rate;
         else x = per > 0 ? beat / per : fs * rate;
         double v;
         if (M.type == STEPS) {
@@ -238,12 +250,12 @@ struct ModGraph {
     }
     static bool readNums(const JValue& q, Src& M) {
         M.sh = (int)q["sh"].num(0); M.mode = (int)q["mode"].num(1); M.rt = (int)q["rt"].num(0);
-        M.n = (int)q["n"].num(16); M.sd = (int)q["sd"].num(0); M.per = q["per"].num(0); M.hz = q["hz"].num(1); M.ph = q["ph"].num(0);
+        M.n = (int)q["n"].num(16); M.sd = (int)q["sd"].num(0); M.per = q["per"].num(0); M.hz = q["hz"].num(1); M.hzr = !(M.per > 0) && q["hz"].t == JValue::Number; M.ph = q["ph"].num(0);
         M.amt = q["amt"].num(1); M.gl = q["gl"].num(0); M.uni = q["uni"].num(0) != 0; M.bi = q["bi"].num(0) != 0;
         const JValue& st = q["st"]; if (st.t == JValue::Array) for (size_t i = 0; i < st.a.size() && i < 16; i++) M.st[i] = st.a[i].num(0);
         M.a = q["a"].num(10); M.dc = q["dc"].num(200); M.su = std::max(0.0, std::min(1.0, q["su"].num(.6))); M.rl = q["rl"].num(M.type == SIDE ? 120 : 300);
         M.at = q["at"].num(5); M.th = q["th"].num(-40); M.inv = q["inv"].num(1) != 0;
-        bool ok = M.type >= LFO && M.type <= PASS && std::isfinite(M.a) && std::isfinite(M.dc) && std::isfinite(M.su) && std::isfinite(M.rl) && std::isfinite(M.at) && std::isfinite(M.th) && std::isfinite(M.per) && std::isfinite(M.hz) && std::isfinite(M.ph) && std::isfinite(M.amt) && std::isfinite(M.gl) && M.per >= 0;
+        bool ok = ((M.type >= LFO && M.type <= VMAP) || M.type == PASS) && std::isfinite(M.a) && std::isfinite(M.dc) && std::isfinite(M.su) && std::isfinite(M.rl) && std::isfinite(M.at) && std::isfinite(M.th) && std::isfinite(M.per) && std::isfinite(M.hz) && std::isfinite(M.ph) && std::isfinite(M.amt) && std::isfinite(M.gl) && M.per >= 0;
         for (double x : M.st) ok = ok && std::isfinite(x);
         if (M.type == EXT && (M.x < 0 || M.x >= 4096)) ok = false;
         if (ok && M.type == VMAP) {   // "vp": the field's numbers in the order of vmap::Par::put, "len": the song's seconds

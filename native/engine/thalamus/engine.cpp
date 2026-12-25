@@ -189,6 +189,9 @@
 //   the track that cost the most then, in % of the time there is. Check tools/native-lab/nb_cores_check.py.
 // alengine 1.75 (24 Dec): every voice of the Grid runs at twice the song's rate, 4x with "High quality everywhere", 1x (the old sound bit for
 //   bit) with "High quality off everywhere"; the halfband filters stand in dsp/al_halfband.h (check inst_check, section SE6).
+// alengine 1.81 (25 Dec): each part of Live with its own mix: a modulator can start again with the part ("rt":3; no rate = once a part)
+//   or count its rounds ("t":"pass"), a part's knobs can pick a value each round (the pass is al::partPass of the part and its round);
+//   without Live "sp" says where the song's parts are (core/mod_graph.h, core/rand_range.h).
 // alengine 1.80 (25 Dec): {"cmd":"record","now":true}: what is recorded so far as valid files, listed as the end would, while the recording
 //   goes on (parts/record.inc); Live's layers read each round from it.
 // alengine 1.78 (25 Dec): {"cmd":"parts"}: Live with parts: a part goes round, the next one takes over on the bar, tracks are held (parts/live.inc).
@@ -903,11 +906,20 @@ PartsNow partsNow(long long ns) {
     r.beat = (double)std::max(0LL, p) / fpb; r.tick = (double)t / fpb; r.made = (uint32_t)v[1];
     return r;
 }
-bool partHeld(const std::string& track, double tick, double& beat) {
+static int heldNode(const std::string& track) {
     int k = -1; { std::lock_guard<std::mutex> l(E.mtIdM); for (size_t i = 0; i < E.mtIdL.size(); i++) if (E.mtIdL[i] == track) { k = (int)i; break; } }
-    if (k < 0 || k >= Eng::TBN) return false;
-    const long long a = E.lvHA[k].load(std::memory_order_relaxed), b = E.lvHB[k].load(std::memory_order_relaxed); const double fpb = E.outFpb.load(); if (b <= a || !(fpb > 0)) return false;
+    return k < Eng::TBN && E.outFpb.load() > 0 && k >= 0 && E.lvHB[k].load(std::memory_order_relaxed) > E.lvHA[k].load(std::memory_order_relaxed) ? k : -1;
+}
+bool partHeld(const std::string& track, double tick, double& beat) {
+    const int k = heldNode(track); if (k < 0) return false;
+    const long long a = E.lvHA[k].load(std::memory_order_relaxed), b = E.lvHB[k].load(std::memory_order_relaxed); const double fpb = E.outFpb.load(); if (b <= a) return false;
     beat = (double)(a + partRound(std::llround(tick * fpb) - E.lvHT[k].load(std::memory_order_relaxed), b - a)) / fpb; return true;
+}
+bool partHeldRound(const std::string& track, double tick, uint32_t& no, uint32_t& round) {
+    const int k = heldNode(track); if (k < 0) return false;
+    const long long n = E.lvHB[k].load(std::memory_order_relaxed) - E.lvHA[k].load(std::memory_order_relaxed); if (n <= 0) return false;
+    const uint64_t hn = E.lvHN[k].load(std::memory_order_relaxed);
+    no = (uint32_t)(hn >> 32); round = (uint32_t)std::max(1LL, (long long)(uint32_t)hn + partRounds(std::llround(tick * E.outFpb.load()) - E.lvHT[k].load(std::memory_order_relaxed), n)); return true;
 }
 uint32_t pass() { return E.passHeard.load(std::memory_order_relaxed); }
 static uint32_t gTapRead = 0;

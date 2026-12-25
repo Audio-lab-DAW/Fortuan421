@@ -511,7 +511,7 @@ Clip Song::clipFrom(const Value& c) {
 // notes are not all read again (7 ms of every Mute click in a 64 track song, benchmark B1, 23 Dec 2026). Undo and redo too.
 bool Song::onlyFlags(const std::vector<fm::Op>& ops) {
   static const fm::KeyId kTracks = fm::key("tracks"), kMute = fm::key("mute"), kSolo = fm::key("solo");
-  if (ops.empty() || !fMixId.empty()) return false;  // (while a section's mix shows, the song's own flags do not)
+  if (ops.empty() || !fMixId.empty() || (!fHeardPart.empty() && partsMute())) return false;  // (while a section's mix shows, the song's own flags do not)
   for (const fm::Op& o : ops) {
     if ((o.kind != fm::Op::Set && o.kind != fm::Op::Del) || o.p.size() != 3) return false;
     if (o.p[0].isIndex || o.p[0].k != kTracks || !o.p[1].isIndex || o.p[1].i >= tracks.size()) return false;
@@ -592,12 +592,13 @@ void Song::rebuild() {
       Lane l;
       l.key = key;
       l.param = key.rfind("p:", 0) == 0;
+      l.liveOnly = l.param && isLiveLane(key.substr(2));
       static const std::unordered_map<std::string, std::string> names = {{"vol", "Volume (clips)"}, {"pan", "Pan (clips)"}, {"cut", "Filter cutoff"}, {"res", "Resonance"}};
       if (l.param) {
         std::string id = key.substr(2);
         Value lab = S.get("pautoL").get(id);
         if (lab.isStr()) l.label = text(lab);
-        else { const Knob kn = findKnob(T, id); l.label = kn ? kn.name() : splitLabel(id); }
+        else { const Knob kn = findKnob(T, laneKnob(id)); l.label = (l.liveOnly ? "Live \xC2\xB7 " : "") + (kn ? kn.name() : splitLabel(laneKnob(id))); }
         l.off = truthy(S.get("pautoOff").get(id));
       } else if (key.rfind("tk:", 0) == 0) {  // a take lane: shown while the track has takes (arrange/takes.h)
         if (!t.get("tk").isObj() && !t.get("tk").isArr()) continue;
@@ -708,6 +709,8 @@ void Song::rebuild() {
     ends(x.start, x.start + x.len);
     sections.push_back(x);
   }
+  readPartLanes();
+  mutesOver();
   Value Mk = S.get("markers");
   for (size_t i = 0; i < Mk.size(); ++i) {
     Value s = Mk.at(i);

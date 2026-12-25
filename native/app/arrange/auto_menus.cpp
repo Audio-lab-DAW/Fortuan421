@@ -114,7 +114,7 @@ std::vector<MenuItem> ArrangeScreen::lanesMenuItems(int ti, SkPoint listAt) {
   std::string ed;
   for (const std::vector<std::string>* L : {(const std::vector<std::string>*)&open, &used}) for (const std::string& k : *L) if (ed.empty() && dots(k) > 1) ed = k;
   std::string edName;
-  if (!ed.empty()) if (const song::Knob k = song::findKnob(fSong->shown().get("tracks"), ed.substr(2))) edName = k.name();
+  if (!ed.empty()) if (const song::Knob k = song::findKnob(fSong->shown().get("tracks"), song::laneKnob(ed.substr(2)))) edName = k.name();
   v.push_back(item("Automation editor\xE2\x80\xA6", at([this, ed](int i) {
     if (fSong->showLane(i, ed, true)) edited(false);
     for (size_t l = 0; l < fSong->tracks[i].lanes.size(); ++l) if (fSong->tracks[i].lanes[l].key == ed) { openAutoEditor(i, (int)l, ""); return; }

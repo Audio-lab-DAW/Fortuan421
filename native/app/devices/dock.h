@@ -116,6 +116,7 @@ class DevicesDock : public ui::View {
   // engine and the song, 1 = the engine has it already (a modulated knob), 2 = its lane is being written, the song's value stays
   std::function<int(const std::string& pid, double n, int phase)> touch;
   std::function<ui::DialLook(const std::string& pid)> look;
+  std::function<bool(int track, song::PartAt& at)> partAt;  // the round of the part a track plays now, for the modulators that go by it
   std::function<double(double beat)> seconds;  // the song's seconds at a beat
   std::function<void(const std::string& pid)> showLane;
   std::function<void(const std::string& pid, bool off)> laneOff;

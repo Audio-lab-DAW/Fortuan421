@@ -374,6 +374,8 @@ LiveStage::LiveStage(ArrangeScreen* s) : Box(Box::Panel, 6, true), fS(s), fW(sW)
   fPart = bar->add<Button>("", [this] { partItems(under(fPart)); });
   fPart->tip = "Whose macros these are. They follow the part that plays, or stay on one so you can prepare it";
   bar->add<View>()->grow();
+  fMix = bar->add<Button>("", [this] { if (window() && part() >= 0) openMenu(*window(), fS->partMixItems(part()), under(fMix)); });
+  fMix->tip = "Levels, pans, sends, Mutes and knobs this part holds. They come back whenever it plays in Live, and the song keeps its own";
   fGlide = bar->add<Button>("", [this] { glideItems(under(fGlide)); });
   fGlide->tip = "When this part takes over, its values are there at once or glide in over this time";
   View* low = add<View>();
@@ -472,6 +474,10 @@ void LiveStage::hands() {
   else std::snprintf(t, sizeof t, bars == 1 ? "Glide: %g bar" : "Glide: %g bars", std::round(bars * 100) / 100);
   fGlide->setText(t);
   fGlide->setEnabled(any);
+  const size_t held = S->partMix(p).snap.size() + S->partMix(p).mutes.size();
+  fMix->setText(held ? "Own mix: " + std::to_string(held) : "Own mix");
+  fMix->setOn(fS->mapping() == ArrangeScreen::kMixKey);
+  fMix->setEnabled(any);
   auto linked = [&](int m, size_t n, const char* none) {
     Button* b = fMaps[(size_t)m];
     const bool on = fS->mapping() == m;
@@ -485,6 +491,18 @@ void LiveStage::hands() {
       Dial* d = fDials[(size_t)m];
       d->setName(x.name.empty() ? "Macro " + std::to_string(m + 1) : x.name);
       if (!d->held() && std::fabs(d->value() - (float)x.v) > 1e-5f) d->setValue((float)x.v);
+      // with chance: the range on the dial's ring, and a dot where this round has put it
+      DialLook l;
+      if (x.r > 0) {
+        l.mod = l.shown = true;
+        l.lo = (float)(x.low() - x.v);
+        l.hi = (float)(x.high() - x.v);
+        const uint32_t round = fS->livePlay().on() && fS->playing() && any && S->sections[(size_t)p].id == fS->livePlay().part() ? fS->livePlay().roundOf("") : 0;
+        l.live = round != 0;
+        l.now = (float)(song::macroAt(x, any ? S->sections[(size_t)p].id : "", m, round) - x.v);
+        l.color = window() ? window()->theme().warn : SK_ColorWHITE;
+      }
+      d->setLook(l);
       d->setEnabled(any && !x.to.empty());
     }
     linked(m, x.to.size(), m == song::kPadX ? "Map ↔" : m == song::kPadY ? "Map ↕" : "Map");
@@ -556,6 +574,24 @@ void LiveStage::handMenu(int m, SkPoint at) {
   const std::string id = fS->song()->sections[(size_t)p].id;
   std::vector<MenuItem> v;
   v.push_back(entry("Name, knobs and ranges…", [this, id, m] { if (const int i = fS->song()->partById(id); i >= 0 && fS->mapping() != m) fS->mapPartHand(i, m); }));
+  if (m < song::kPartMacros) {
+    const double r = fS->partHand(p, m).r;
+    MenuItem q = entry("Chance", {});
+    q.chips = true;
+    q.tip = "Each time the part comes round, the macro stands somewhere else inside this range";
+    for (const auto& [name, w] : {std::pair{"Off", 0.0}, {"±5 %", 0.05}, {"±10 %", 0.1}, {"±25 %", 0.25}, {"±50 %", 0.5}, {"All of it", 1.0}}) q.kids.push_back(choice(name, std::fabs(r - w) < 1e-6, [this, m, id, w = w] {
+      const int i = fS->song()->partById(id);
+      if (i < 0) return;
+      song::PartMacro x = fS->partHand(i, m);
+      x.r = w;
+      fS->editPartHand(i, m, x, "Chance of a macro");
+    }));
+    MenuItem head = entry("Chance: another place each round", {});
+    head.head = true;
+    v.push_back(std::move(head));
+    v.push_back(std::move(q));
+    v.push_back({"-"});
+  }
   MenuItem c = entry("Clear", [this, id, m] {
     song::PartMacro x;
     if (const int i = fS->song()->partById(id); i >= 0) fS->editPartHand(i, m, x, "Clear a macro");
@@ -621,6 +657,10 @@ MapSheet::MapSheet(ArrangeScreen* s) : Box(Box::Panel, 6, true), fS(s) {
   fName->onEnter = [this](const std::string&) { fS->endPartEdit(); };
   fSay = add<Label>("Click any knob or fader, on every track. Click it again to take it off.", 2, Label::Lab);
   fSay->width(296);
+  fTools = add<View>();
+  fTools->row().gap(6);
+  fTools->add<Button>("Store the mix now", [this] { fS->storePartMix(fS->song()->partById(fS->mappingPart())); fKey.clear(); sync(); })->tip = "Takes every level, pan, send and Mute as they stand now";
+  fTools->setHidden(true);
   fScroll = add<ScrollView>();
   fRows = fScroll->content();
   fRows->gap(8);
@@ -630,21 +670,29 @@ void MapSheet::sync() {
   song::Song* S = fS->song();
   const int m = fS->mapping();
   if (!S || m < 0) return;
-  const bool fill = m == ArrangeScreen::kFillKey, pad = m >= song::kPartMacros;
+  const bool mix = m == ArrangeScreen::kMixKey, fill = m == ArrangeScreen::kFillKey || mix, pad = m >= song::kPartMacros;  // fill: one place for each knob
   const int part = S->partById(fS->mappingPart());
   struct To { std::string id; double a, b; };
   std::vector<To> L;
   std::string name;
-  if (fill) for (const song::FillTo& f : S->liveFill()) L.push_back({f.id, f.v, f.v});
+  if (mix) {
+    const song::PartMix& P = S->partMix(part);
+    for (const song::Track& t : S->tracks) {  // in the order of the tracks: the Mute, then its knobs
+      if (const auto q = P.mutes.find(t.id); q != P.mutes.end()) L.push_back({song::Song::partMutePid(t.id), q->second ? 1.0 : 0.0, 0});
+      for (const auto& [id, v] : P.snap) if (song::pidTrack(id) == t.id) L.push_back({id, v, v});
+    }
+    for (const auto& [id, v] : P.snap) if (S->trackIndex(song::pidTrack(id)) < 0) L.push_back({id, v, v});
+  } else if (fill) for (const song::FillTo& f : S->liveFill()) L.push_back({f.id, f.v, f.v});
   else {
     const song::PartMacro x = fS->partHand(part, m);
     name = x.name;
     for (const song::MacroTo& t : x.to) L.push_back({t.id, t.a, t.b});
   }
-  fTab->setName(fill ? "Fill" : pad ? m == song::kPadX ? "XY pad, left to right" : "XY pad, down to up" : "Macro " + std::to_string(m + 1));
+  fTools->setHidden(!mix);
+  fTab->setName(mix ? "Mix of " + (part >= 0 ? S->sections[(size_t)part].name : std::string("the part")) : fill ? "Fill" : pad ? m == song::kPadX ? "XY pad, left to right" : "XY pad, down to up" : "Macro " + std::to_string(m + 1));
   if (m != fM) { fM = m; fName->setValue(name); fName->setHidden(fill || pad); }
   std::string key = std::to_string(m) + "@" + fS->mappingPart();
-  for (const To& t : L) key += "|" + t.id;
+  for (const To& t : L) key += "|" + t.id + (song::isPartMute(t.id) ? t.a > 0.5 ? "1" : "0" : "");
   if (key == fKey) return;
   fKey = key;
   fRows->clearChildren();
@@ -660,6 +708,7 @@ void MapSheet::sync() {
     s->setRead(s->format((float)v));
     s->onChange = [this, id, end, s](float q) {
       s->setRead(s->format(q));
+      if (fM == ArrangeScreen::kMixKey) { fS->editPartMix(fS->song()->partById(fS->mappingPart()), {{id, q}}, {}, "Move a knob of a part's mix", true); return; }
       if (fM == ArrangeScreen::kFillKey) {
         std::vector<song::FillTo> F = fS->song()->liveFill();
         for (song::FillTo& f : F) if (f.id == id) f.v = q;
@@ -673,22 +722,34 @@ void MapSheet::sync() {
     };
     s->onDone = [this] { fS->endPartEdit(); };
   };
+  constexpr size_t kMost = 200;  // rows; a whole song's mix has more, the rest is only counted
+  if (L.size() > kMost) { fRows->add<Label>("And " + std::to_string(L.size() - kMost) + " more, not listed here", 2, Label::Mut); L.resize(kMost); }
   for (const To& t : L) {
     View* box = fRows->add<View>();
     box->gap(3);
     View* line = box->add<View>();
     line->row().alignItems(1).gap(6);
-    const std::string title = fS->knobTitle(t.id);
+    const bool mute = song::isPartMute(t.id);
+    const std::string track = mute ? song::pidTrack(t.id) : "";
+    const std::string title = mute ? (S->trackIndex(track) >= 0 ? S->tracks[(size_t)S->trackIndex(track)].name + ", Mute" : "") : fS->knobTitle(t.id);
     Label* n = line->add<Label>(title.empty() ? "Its device is gone" : title, 2, title.empty() ? Label::Mut : Label::Ink);
     n->oneLine();
     n->grow();
     n->shrink(1);
-    Button* off = line->add<Button>("Remove", [this, id = t.id] { fS->mapKnob(id); });
+    if (mute && !title.empty()) {
+      const bool on = t.a > 0.5;
+      Button* q = line->add<Button>(on ? "Muted" : "Heard", [this, id = t.id, on] { fS->editPartMix(fS->song()->partById(fS->mappingPart()), {{id, on ? 0.0 : 1.0}}, {}, "Mute a track in a part"); sync(); });
+      q->setOn(on);
+    }
+    Button* off = line->add<Button>("Remove", [this, id = t.id, mix] {
+      if (mix) { fS->editPartMix(fS->song()->partById(fS->mappingPart()), {}, {id}, "Take a knob out of a part's mix"); sync(); }
+      else fS->mapKnob(id);
+    });
     off->tip = "Take this knob off. It goes back to where the song has it";
-    if (title.empty()) continue;
+    if (title.empty() || mute) continue;
     View* ends = box->add<View>();
     ends->row().gap(6);
-    if (fill) put(ends, t.id, "While held", t.a, 0);
+    if (fill) put(ends, t.id, mix ? "In this part" : "While held", t.a, 0);
     else {
       put(ends, t.id, m == song::kPadX ? "Left" : m == song::kPadY ? "Down" : "At 0", t.a, 0);
       put(ends, t.id, m == song::kPadX ? "Right" : m == song::kPadY ? "Up" : "At full", t.b, 1);

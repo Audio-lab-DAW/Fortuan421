@@ -1506,7 +1506,7 @@ bool ArrangeScreen::tick(double now) {
   if (fMixPush) mixFollows();
   if (fSong && (pl || fWasPlaying)) {
     double b = fEngine->beat(now);
-    if (pl) { fPartPlay.update(); liveLog.follow(*fSong, fPartPlay, fSong->dragging()); } else if (fPartPlay.transport && !fStarting) { fPartPlay.transport = false; fPartPlay.stopped(); }
+    if (pl) { fPartPlay.update(); roundsMoved(); liveLog.follow(*fSong, fPartPlay, fSong->dragging()); } else if (fPartPlay.transport && !fStarting) { fPartPlay.transport = false; fPartPlay.stopped(); }
     if (!pl) b = fBeat;  // stopped: the playhead stays where it was heard last
     else if (fFresh) {   // the engine's first answers after Play can still be the place where it stopped before
       if (fFreshAt < 0) fFreshAt = now;
@@ -1635,7 +1635,7 @@ bool ArrangeScreen::tick(double now) {
     if (changed) { ++stats.meterUpdates; if (!fSongOv->isOpen()) fHeaders->metersChanged(old); }
     if (onMeters) onMeters(fBeat, pl, changed && !m.empty() ? &m : nullptr);  // task NGP: clip log, idle listening
   }
-  const bool hands = !fPartTurns.empty() && stepPartTurns(now), turning = (!fTurns.empty() && stepTurns(now)) || hands;
+  const bool hands = (!fPartTurns.empty() || !fKnobTurns.empty()) && stepPartTurns(now), turning = (!fTurns.empty() && stepTurns(now)) || hands;
   if (pl != fWasPlaying) phKick();  // the song started or ended by itself: the playhead's look follows
   fWasPlaying = pl;
   const bool quick = quickTick(now);
@@ -2641,7 +2641,7 @@ void ArrOverview::paint(SkCanvas* c, const Ctx& x) {
       pc->drawLine(0, clipsB + 0.5f, b.width(), clipsB + 0.5f, lineP(mapLine(th)));
       labelAt(pc, x, "Automation", 4, clipsB + 10, 8.5f, pageC(SkColorSetARGB(110, 255, 255, 255)));
       for (const auto& [id, pts] : S->pauto) {
-        if (pts.size() < 2) continue;
+        if (pts.size() < 2 || song::isLiveLane(id)) continue;
         SkColor col = pageC(0xffb583ff);
         if (id.rfind("t:", 0) == 0) {
           std::string tid = id.substr(2, id.find(':', 2) - 2);

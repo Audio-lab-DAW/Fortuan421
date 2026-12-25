@@ -49,6 +49,7 @@ class LiveStage : public Box {
   Button* mapButton(int m) const { return fMaps[(size_t)m]; }  // 0..7, 8 and 9 the pad's sides, 10 the Fill
   Button* partButton() const { return fPart; }
   Button* glideButton() const { return fGlide; }
+  Button* mixButton() const { return fMix; }
 
  private:
   SkRect grip() const;
@@ -61,7 +62,7 @@ class LiveStage : public Box {
   StageHolds* fHolds = nullptr;
   StagePad* fPad = nullptr;
   StageFill* fFill = nullptr;
-  Button *fPart = nullptr, *fGlide = nullptr;
+  Button *fPart = nullptr, *fGlide = nullptr, *fMix = nullptr;
   std::vector<Dial*> fDials;
   std::vector<Button*> fMaps;
   std::string fPin, fHand;     // the part it was set to; the one in the hand
@@ -154,7 +155,8 @@ class StageFill : public View {
   ArrangeScreen* fS;
 };
 
-// The small window while knobs are mapped to a macro: its name, its knobs and between which places each one goes
+// The small window while knobs are mapped to a macro: its name, its knobs and between which places each one goes. The same
+// window lists what a part's own mix holds (kMixKey)
 class MapSheet : public Box {
  public:
   explicit MapSheet(ArrangeScreen* s);
@@ -168,6 +170,7 @@ class MapSheet : public Box {
   ArrangeScreen* fS;
   ScrollView* fScroll;
   View* fRows;
+  View* fTools;                // a part's own mix: store all, forget all
   Label* fSay;
   TextField* fName;
   WinTab* fTab;

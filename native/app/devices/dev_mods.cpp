@@ -58,7 +58,7 @@ class DeviceMods::Slot : public View {
     map->on = true;
   }
   void setMod(const Value& m) { if (!fM.sameNode(m)) { fM = m; invalidate(); } }
-  void beat() { if (song::modOff(fM)) return; if (song::isVm(fM) || song::modCycles(fM, 0) >= 0) invalidate(wave()); }
+  void beat() { if (song::modOff(fM)) return; if (fM.get("type").str() != "pass" && (song::isVm(fM) || song::modCycles(fM, 0) >= 0)) invalidate(wave()); }
   std::string describe() const override { return fM.isNull() ? "add a modulator" : "modulator " + fName; }
   bool pointer(const PointerEvent& e, SkPoint p) override {
     if (e.button != 0) return false;
@@ -96,6 +96,11 @@ class DeviceMods::Slot : public View {
 
  private:
   SkRect wave() const { return SkRect::MakeLTRB(4, 16, kSlotW - 4, kSlotH - 26); }
+  double cycles() const {
+    song::PartAt at;
+    const bool part = song::modByPart(fM) && fO->fHost->partAt && fO->fHost->partAt(at);
+    return song::modCycles(fM, fO->fBeat, part ? &at : nullptr);
+  }
   // the last cycles up to now, as the web app's little scope; what only the engine knows stands still
   void drawWave(SkCanvas* c, const SkRect& r, SkColor col) const {
     const std::string_view ty = fM.get("type").str();
@@ -115,8 +120,15 @@ class DeviceMods::Slot : public View {
       };
       if (ty == "env") for (auto& [t, v] : env) put(t, v);
       else for (auto& [t, v] : side) put(t, v);
+    } else if (ty == "pass") {  // its stair, once up
+      const int n = std::clamp((int)std::lround(P.get("n").isNum() ? P.get("n").num() : 4), 2, 64);
+      for (int k = 0; k < n; ++k) {
+        const float a = r.left() + r.width() * k / n, z = r.left() + r.width() * (k + 1) / n, h = y(double(k) / (n - 1));
+        k ? b.lineTo(a, h) : b.moveTo(a, h);
+        b.lineTo(z, h);
+      }
     } else {
-      const double span = ty == "lfo" ? 2 : ty == "rnd" ? 6 : 16, end = std::max(0.0, song::modCycles(fM, fO->fBeat));
+      const double span = ty == "lfo" ? 2 : ty == "rnd" ? 6 : 16, end = std::max(0.0, cycles());
       const int N = 96;
       for (int i = 0; i <= N; ++i) {
         const SkPoint q{r.left() + r.width() * i / N, y(song::modAt(fM, end - span + span * i / N))};

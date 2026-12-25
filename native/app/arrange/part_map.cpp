@@ -39,7 +39,8 @@ class MapMarks : public View {
     const SkSize s = window()->size();
     if (s != fSize) { fSize = s; width(s.width()).height(s.height()); relayout(); }
     fOn.clear();
-    if (fS->mapping() == ArrangeScreen::kFillKey) for (const song::FillTo& f : fS->song()->liveFill()) fOn.push_back(f.id);
+    if (fS->mapping() == ArrangeScreen::kMixKey) for (const auto& [id, v] : fS->song()->partMix(fS->song()->partById(fS->mappingPart())).snap) fOn.push_back(id);
+    else if (fS->mapping() == ArrangeScreen::kFillKey) for (const song::FillTo& f : fS->song()->liveFill()) fOn.push_back(f.id);
     else for (const song::MacroTo& t : fS->partHand(fS->song()->partById(fS->mappingPart()), fS->mapping()).to) fOn.push_back(t.id);
     std::vector<Mark> next;
     if (window()->root()) collect(window()->root(), next);
@@ -146,7 +147,11 @@ bool ArrangeScreen::mapKnob(const std::string& pid, bool only) {
   if (!k) return false;
   double now = k.base();
   bool had = false;
-  if (fMapping.m == kFillKey) {
+  if (fMapping.m == kMixKey) {
+    const int part = fSong->partById(fMapping.part);
+    if (only && fSong->partMix(part).snap.count(pid)) return false;
+    storePartKnob(part, pid);
+  } else if (fMapping.m == kFillKey) {
     std::vector<song::FillTo> F = fSong->liveFill();
     for (size_t i = 0; i < F.size() && !had; ++i) if (F[i].id == pid) { had = true; if (!only) F.erase(F.begin() + (long)i); }
     if (had && only) return false;

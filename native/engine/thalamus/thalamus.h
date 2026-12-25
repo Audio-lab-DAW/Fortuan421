@@ -168,6 +168,7 @@ struct PartsNow { bool on = false, rest = false; uint32_t id = 0, pass = 0, made
 std::string parts(const std::string& state);
 PartsNow partsNow(long long ns = 0);
 bool partHeld(const std::string& track, double tick, double& beat);
+bool partHeldRound(const std::string& track, double tick, uint32_t& no, uint32_t& round);   // which part (its number) and which round of it
 // The song beat that was heard at steady-clock time ns (the way out to the speakers taken off, as for a take): where a note
 // played then belongs. Before a loop's wrap is taken into account it may lie before the loop start by the output's latency;
 // NaN = not playing. latencyRefresh() reads the output's latency again (asks the driver: when a recording starts).

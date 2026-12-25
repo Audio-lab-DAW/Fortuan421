@@ -90,6 +90,19 @@ void installLiveCommands(AppCore& app) {
       const song::Section& x = s->sections[(size_t)i];
       if (s->setPartRule(i, std::max(1, x.times), !x.thenStop)) a->edited(false);
     });
+  // the part's own mix (docs/native-ui/live-part-mix.md)
+  C("live.mix.store", "Live: store the mix in this part", "snapshot levels pans sends mutes scene recall", [here, none](A* a, song::Song* s, L& l) {
+      const int i = here(a, s, l);
+      if (i < 0) return none();
+      s->nameParts();
+      a->storePartMix(i);
+    });
+  C("live.mix.choose", "Live: choose the knobs this part holds", "snapshot scene map own mix", [here, none](A* a, song::Song* s, L& l) {
+      const int i = here(a, s, l);
+      if (i < 0) return none();
+      s->nameParts();
+      a->mapPartHand(i, A::kMixKey);
+    }, [ap](song::Song*, L&) { return ap->arrangement()->mapping() == A::kMixKey; });
   // recording (files/live_rec.h)
   auto rec = [ap] { return ap->fileServices().live(); };
   C("live.record", "Live: record what you play as a new song", "take capture parts performance arrangement", [rec](A*, song::Song*, L&) { rec()->toggleTake(); }, [rec](song::Song*, L&) { return rec()->takes(); });

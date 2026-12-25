@@ -32,6 +32,9 @@ double LiveLog::placeAt(double tick, double* start, int* at) const {
   return s.b > s.a ? s.a + (s.b - s.a) * (w - s.la) / std::max(1e-9, s.lb - s.la) : s.a;
 }
 
+int LiveLog::roundAt(const Stretch& s, double tick) const { return 1 + std::max(0, (int)std::floor((tick - s.t + s.lf - s.la) / std::max(1e-6, s.lb - s.la) + 1e-3)); }
+int LiveLog::roundAt(const Held& h, double tick) const { return std::max(1, h.round + (int)std::floor((tick - h.base) / std::max(1e-6, h.lb - h.la) + 1e-3)); }
+
 double LiveLog::tickOf(double beat, double by) const {
   for (size_t i = main.size(); i-- > 0;) {
     const Stretch& s = main[i];
@@ -125,10 +128,14 @@ void LiveLogger::follow(const Song& s, const LivePlay& p, bool busy) {
     h.la = s.tempo.line(q.a);
     h.lb = s.tempo.line(q.b);
     double at = 0;
-    log.placeAt(n.tick, &h.base);  // it goes on where it was: in step with the part it was held in
+    int m = 0;
+    log.placeAt(n.tick, &h.base, &m);  // it goes on where it was: in step with the part it was held in
+    h.no = log.main[(size_t)m].no;
+    h.round = log.roundAt(log.main[(size_t)m], h.base);
     if (p.heldBeat(q.track, at)) {
       const double told = n.tick - (s.tempo.line(at) - h.la), len = std::max(1e-6, h.lb - h.la), off = std::remainder(told - h.base, len);
       if (std::fabs(off) > 4e-3) h.base = told;
+      if (int r = 1; p.heldRound(q.track, h.no, r)) h.round = std::max(1, r - (int)std::floor((n.tick - h.base) / len + 1e-3));
     }
     log.held.push_back(std::move(h));
   }
