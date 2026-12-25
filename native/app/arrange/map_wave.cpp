@@ -425,7 +425,7 @@ void MapWave::paint(SkCanvas* c, const Ctx& x) {
       SkFont g = f;
       g.setSize(11);
       const float ew = utf8::width(g, e);
-      // under the row of switches, which takes a second line in a narrow pane; no room there: no hint
+      // under the row of switches; no room there: no hint
       const float y = std::max(b.centerY() - 4, switches ? switches->frame().bottom() - frame().top() + 11 : 0);
       if (y <= b.height() - 5 && ew < b.width() - 8) utf8::draw(c, e, b.centerX() - ew / 2, y, g, fillP(SkColorSetARGB(90, 255, 255, 255)));
     }

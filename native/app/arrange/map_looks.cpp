@@ -319,7 +319,9 @@ void MapLevels::paintNumber(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
   const float T = fM.target().lufs, x0 = 30, e = b.right() - 9, H = b.height();
   const bool on = fShownS > -60;
-  const float big = H >= 88 ? 24 : 18, y = std::round(kTop + big * 0.76f);
+  float big = H >= 88 ? 24 : 18;
+  while (big > 10 && textW(x, "\u221200.0", big, true) > e - x0) big -= 2;  // a narrow picture
+  const float y = std::round(kTop + big * 0.76f);
   const SkColor col = on ? ink(x, loudColor(fShownS - T)) : x.th.lab;
   const std::string t = on ? numText(fShownS) : "\u2013";
   // the digits end at a fixed place, so the number does not wander while it changes

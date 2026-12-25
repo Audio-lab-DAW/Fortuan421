@@ -716,7 +716,8 @@ Five pictures (`MapPane`) in one strip, as standard song, wave, spectrum, stereo
 - **Switches in the pictures** (`MapChips`): faint (`kRest`) until the pointer is within 24 points of their row, mixed into their
   colours, so no see-through layer lies over a picture that moves. Song: Clips, Sound (one of the two always stays), Auto. Wave: look,
   Bars, Loud, Follow. Spectrum: look, Grid, Track, Keys. Stereo and levels: look. What is used less is in the right-click menu, and so is
-  **Black and white**, for one picture or for all. Only a row under the Map's tab stands lower (`rowsClearOfTab`).
+  **Black and white**, for one picture or for all. A narrow picture keeps the switches that fit, the
+  others are in its menu. A row that would lie under the Map's tab begins right of it, or stands lower (`rowsClearOfTab`).
 - **The song** (`ArrOverview`, map_song.cpp, map_box.cpp): from top to bottom (`Geo`) the switches with what comes next ("Drop in 8
   bars", made anew once a bar), the parts' names (click: show the part, double-click: play it), the clips, the loudness from the Master's
   map, and the automation in its own strip when the song has some. The view is a thin frame with a line at its foot. Small arrows

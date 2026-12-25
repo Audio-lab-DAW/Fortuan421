@@ -241,7 +241,6 @@ MapPane::MapPane(ArrMapPanel* m, char i) : id(i), fM(m) {
   outset = 0;
   chips = add<MapChips>();
   chips->row().gap(3);
-  chips->wrap();  // a narrow picture: the switches go on in a second line
   YGNodeStyleSetPositionType(chips->node(), YGPositionTypeAbsolute);
   YGNodeStyleSetPosition(chips->node(), YGEdgeLeft, 3);
   YGNodeStyleSetPosition(chips->node(), YGEdgeTop, 2);
@@ -571,13 +570,21 @@ void ArrMapPanel::rowsClearOfTab() {
   bool other = false;
   for (MapPane* p : fPanes) {
     if (p->hidden()) continue;
+    // a narrow picture keeps the switches that fit; the others are in its right-click menu
+    float used = 3;
+    bool full = false;
+    for (size_t i = 0; i < p->chips->children().size(); ++i) {
+      View* k = p->chips->children()[i].get();
+      used += YGNodeStyleGetWidth(k->node()).value + 3;
+      full = full || (i > 0 && used > YGNodeLayoutGetWidth(p->node()) - 3);
+      if (k->hidden() != full) { k->setHidden(full); other = true; }
+    }
     // a row that would lie under the tab begins right of it, or stands lower where that leaves too little room
     const float x0 = YGNodeLayoutGetLeft(p->node()), W = YGNodeLayoutGetWidth(p->node()), rowW = YGNodeLayoutGetWidth(p->chips->node());
     const bool under = fUnderTab > 0 && x0 + 3 + rowW > a && x0 < z, beside = under && z - x0 + rowW + 6 < W;
     const float left = beside ? std::max(3.f, z - x0) : 3, y = under && !beside ? low : 2;
     if (p->id == 'O' && fSong->rowRight != left + rowW) { fSong->rowRight = left + rowW; fSong->invalidate(); }
-    // the wave stands under its row, which takes a second line in a narrow picture
-    const float rowH = YGNodeLayoutGetHeight(p->chips->node()), high = panelHeight - kEdge, room = high < 74 ? 0 : y + (rowH > 20 && high > 90 ? rowH : 14) + 2;
+    const float room = panelHeight - kEdge >= 74 ? y + 16 : 0;  // the wave stands under its row
     auto put = [&other](View* v, YGEdge e, float to) {
       const YGValue was = YGNodeStyleGetPosition(v->node(), e);
       if (was.unit == YGUnitPoint && was.value == to) return;
@@ -671,7 +678,10 @@ void ArrMapPanel::common(std::vector<MenuItem>& v, char id) {
 
 void ArrMapPanel::songMenu(SkPoint at) {
   struct Sw { const char *name, *sub; bool ArrOverview::*v; };
-  static const Sw k[] = {{"Names of the parts", "click one to show it, double-click to play from it", &ArrOverview::partsOn},
+  static const Sw k[] = {{"Clips", "", &ArrOverview::clipsOn},
+                         {"Sound", "how loud the song is", &ArrOverview::soundOn},
+                         {"Automation", "in its own strip at the foot", &ArrOverview::autoOn},
+                         {"Names of the parts", "click one to show it, double-click to play from it", &ArrOverview::partsOn},
                          {"What comes next", "such as: Final in 8 bars", &ArrOverview::nextOn},
                          {"Loop", "", &ArrOverview::loopOn},
                          {"Red marks where it was too loud", "", &ArrOverview::loudOn},
@@ -679,7 +689,11 @@ void ArrMapPanel::songMenu(SkPoint at) {
                          {"Minutes", "", &ArrOverview::minutesOn},
                          {"Where you last worked", "three small arrows, click one to go back", &ArrOverview::recentOn}};
   std::vector<MenuItem> v;
-  for (const Sw& s : k) v.push_back(mapSwitch(s.name, fSong->*s.v, [this, f = s.v] { fSong->*f = !(fSong->*f); sync(true); }, s.sub));
+  for (const Sw& s : k) v.push_back(mapSwitch(s.name, fSong->*s.v, [this, f = s.v] {
+      fSong->*f = !(fSong->*f);
+      if (!fSong->clipsOn && !fSong->soundOn) (f == &ArrOverview::clipsOn ? fSong->soundOn : fSong->clipsOn) = true;  // one of the two stays
+      sync(true);
+    }, s.sub));
   v.push_back({"-"});
   v.push_back({"Whole song in the view, and back", [this] { fS->fitSongToggle(); }});
   v.push_back({"Where it clipped\u2026", [this] { if (fS->runCmd) fS->runCmd("mix.whereClipped"); }});

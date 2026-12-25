@@ -201,6 +201,18 @@ int main(int argc, char** argv) {
     play(true);
     settle(4);
     shot("usual");
+    {
+      SkPixmap pm;
+      SkFILEWStream f((out + "/window.png").c_str());
+      if (surf->peekPixels(&pm)) SkPngEncoder::Encode(&f, pm, {});
+    }
+    {  // what the pictures cost while the song plays
+      const auto t0 = std::chrono::steady_clock::now();
+      int n = 0;
+      double share = 0;
+      for (int i = 0; i < 120; ++i) if (frame()) { ++n; share += app.ui().stats().dirtyShare; }
+      std::printf("     playing: %d of 120 frames drawn, %.1f ms each on one core, %.0f %% of the window\n", n, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / std::max(1, n), 100 * share / std::max(1, n));
+    }
     ptr(PointerEvent::Move, {M->pane('W')->winRect().centerX(), M->winRect().top() + 20});
     settle(0.4);
     shot("usual-pointer");
