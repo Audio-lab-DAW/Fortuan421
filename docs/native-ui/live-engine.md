@@ -86,7 +86,8 @@ is over with what still came; if you pressed Undo in between it stays away. The 
 (`{"cmd":"record","now":true}`), packed on another thread; only the track's clips go to the engine, nothing is loaded again. A
 silent round (below -56 dB) makes no layer.
 
-`ArrangeScreen::liveRec` tells the screen: `take`, `layers`, `seconds`, `layerCount`; `onParts` is called when one changes.
+`ArrangeScreen::liveRec` tells the screen: `take`, `layers`, `seconds`, `layerCount`; `onParts` and `livePartsChanged()` are
+called when one changes, but not for `seconds`: the row of parts looks at it once a frame and draws a new second.
 Commands: `live.record`, `live.layers`, `live.keep`, `live.recordTo.auto|song|part`.
 
 Where the tempo changes, a held track keeps its own: its notes are moved, a recording is cut to the time it had. Limits: an LFO that runs free follows the new song's
