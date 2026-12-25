@@ -100,7 +100,7 @@ endif()
 
 # ---- the platform-free core --------------------------------------------------------------------------------
 add_library(fn_core STATIC
-  core/app_core.cpp core/menu_bar.cpp core/app_settings.cpp core/shader_cache.cpp core/comfort.cpp core/song_keep.cpp core/plug_keep.cpp core/ara_keep.cpp core/song_tabs.cpp core/live_takes.cpp core/no_song.cpp core/window_top.cpp platform/window_place.cpp core/song_versions.cpp core/song_windows.cpp core/templates.cpp core/track_presets.cpp core/library.cpp core/hud.cpp core/test_scene.cpp core/text.cpp platform/fontmgr.cpp
+  core/app_core.cpp core/menu_bar.cpp core/app_settings.cpp core/shader_cache.cpp core/comfort.cpp core/song_keep.cpp core/plug_keep.cpp core/ara_keep.cpp core/song_tabs.cpp core/set_list.cpp core/set_window.cpp core/live_takes.cpp core/no_song.cpp core/window_top.cpp platform/window_place.cpp core/song_versions.cpp core/song_windows.cpp core/templates.cpp core/track_presets.cpp core/library.cpp core/hud.cpp core/test_scene.cpp core/text.cpp platform/fontmgr.cpp
   core/sound_page.cpp
   core/preset_sounds.cpp
   core/device_profiles.cpp
@@ -553,6 +553,13 @@ if(NOT EMSCRIPTEN)
   endif()
   add_executable(fortuan_native_live_screen_test tests/live_screen_test.cpp)
   target_link_libraries(fortuan_native_live_screen_test PRIVATE fn_core)
+  # the set list: the window, the next song beside the one that plays, the change, in the whole app
+  add_executable(fortuan_native_set_list_test tests/set_list_test.cpp)
+  if(FN_ENGINE)
+    target_link_libraries(fortuan_native_set_list_test PRIVATE fn_engine_check)
+  else()
+    target_link_libraries(fortuan_native_set_list_test PRIVATE fn_core)
+  endif()
   # the Browser's Splice tab, with a stand-in for Splice: sign-in, search, a sound dragged in
   add_executable(fortuan_native_splice_test tests/splice_test.cpp tests/splice_visit.cpp)
   target_link_libraries(fortuan_native_splice_test PRIVATE fn_core)

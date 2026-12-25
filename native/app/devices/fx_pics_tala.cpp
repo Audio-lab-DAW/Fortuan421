@@ -29,6 +29,8 @@ constexpr Glaze kGlaze[] = {
     {"strings", 0xff8a4a2c, 0xffd9b04a},    // colour: the paint on the tiles, walnut and honey
     {"plucks", 0xff2c8f7c, 0xffe0a92e},     // colour: the paint on the tiles, copper green and yellow
     {"wood", 0xff9a6a35, 0xff4a7a3c},       // colour: the paint on the tiles, oak and leaf
+    {"keys", 0xff2f7f9c, 0xffe3b45c},       // colour: the paint on the tiles, lagoon and brass
+    {"muted", 0xffa8552f, 0xff3c5f8a},      // colour: the paint on the tiles, rust and denim
     {"metal", 0xff4d6476, 0xff9fb4c4},      // colour: the paint on the tiles, steel and tin
     {"creatures", 0xff3f8f3a, 0xffc23f7a},  // colour: the paint on the tiles, moss and pink
     {"air", 0xff3f9ac8, 0xff8fc9b0},        // colour: the paint on the tiles, sky and mint

@@ -171,6 +171,16 @@ std::string parts(const std::string& state);
 PartsNow partsNow(long long ns = 0);
 bool partHeld(const std::string& track, double tick, double& beat);
 bool partHeldRound(const std::string& track, double tick, uint32_t& no, uint32_t& round);   // which part (its number) and which round of it
+// Live's set list: the next song without a gap (parts/setlist.inc has the whole story). setPrepare loads it beside the one that plays:
+// its scene, its automation list ('auto') and its parts ('parts': the part it starts with). When the song that plays comes to rest at
+// a waiting part {"id":id,"stop":1}, the next one starts at that sample by itself; setNext then says Plays, and setTake (within a
+// second) puts it in the place of the old song, which rings out. From then on every call means the new song. Prepared again: the one
+// before is dropped. clash: it shares a plug-in with the song that plays and can only be loaded after it. setNext: any thread.
+struct SetNext { enum State { None, Loading, Ready, Failed, Plays, Taken } state = None; uint32_t id = 0; bool clash = false; std::string why; };
+void setPrepare(const al::SceneDoc& doc, const std::string& autoList, const std::string& parts, uint32_t id);
+void setDrop();
+SetNext setNext();
+std::string setTake(uint32_t id);
 // The song beat that was heard at steady-clock time ns (the way out to the speakers taken off, as for a take): where a note
 // played then belongs. Before a loop's wrap is taken into account it may lie before the loop start by the output's latency;
 // NaN = not playing. latencyRefresh() reads the output's latency again (asks the driver: when a recording starts).

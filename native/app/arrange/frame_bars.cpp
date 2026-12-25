@@ -2389,6 +2389,7 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
   fWaveV->onKeep = [this] { if (onState) onState(state()); };
   YGNodeStyleSetMargin(fWaveV->node(), YGEdgeRight, 1);
   View* cw = over(wv);
+  fWaveV->switches = cw;
   cw->add<MapToggle>("Heat", &fWaveV->heat, inv, "Heat map colours: blue is quiet, yellow and orange are loud (off: white)");
   cw->add<MapToggle>("Beat", &fWaveV->beatLines, inv, "The beat lines");
   cw->add<MapToggle>("Bars", &fWaveV->barLines, inv, "The bar lines and bar numbers");

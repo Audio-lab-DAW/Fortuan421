@@ -250,9 +250,10 @@ CountIn countInLine(const Metro& M, int bars, int n, int d, double bpm, bool cli
 // ---- tap tempo
 double TapTempo::tap(double t, bool whole) {
   if (!at.empty() && t - at.back() > kPause) at.clear();
-  if (at.size() >= 3) {  // a tap far off the others: another tempo is meant, it starts from the tap before
+  if (at.size() >= 3) {  // a tap far off the others: another tempo is meant
     const double avg = (at.back() - at.front()) / (double)(at.size() - 1), d = t - at.back();
-    if (d > avg * 1.8 || d < avg * 0.55) { const double last = at.back(); at.assign(1, last); }
+    if (d > avg * 1.8) at.clear();  // late: that was a break, not a beat, so the new tempo starts with this tap
+    else if (d < avg * 0.55) { const double last = at.back(); at.assign(1, last); }  // early: it starts from the tap before
   }
   at.push_back(t);
   if (at.size() > 8) at.erase(at.begin());

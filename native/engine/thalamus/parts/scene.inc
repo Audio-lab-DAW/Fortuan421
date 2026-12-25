@@ -190,7 +190,100 @@ static void clipsMove(BusGraph* old, BusGraph* g, const std::vector<uint8_t>& cl
 static void bounceYield();   // parts/bounce.inc
 static void frzCosts();   // parts/freeze.inc
 static void frzCarry(BusGraph* old, BusGraph* g, const SceneDoc& was, const SceneDoc& now, bool rolling);
-static std::string loadDoc(const SceneDoc& doc, int how, const std::vector<uint8_t>& same = {}, const std::vector<uint8_t>& clips = {}) {
+static std::string loadDoc(const SceneDoc& doc, int how, const std::vector<uint8_t>& same = {}, const std::vector<uint8_t>& clips = {});
+static void tailBegin(BusGraph* old);   // parts/setlist.inc
+static void setJoin(SongHead& h);
+static void headWait();
+// the second half: a graph that is made takes the place of the one that plays. head: it is the next song of a set, which stands right
+// after the head that sounds meanwhile (parts/setlist.inc); the song before goes on ringing in BRG's tail
+static std::string loadSwap(std::unique_ptr<BusGraph> g, const SceneDoc& doc, int how, const SceneKeep& keep, const std::vector<std::string>& skipped, double ms, SongHead* head) {
+    size_t devs = g->masterChain ? g->masterChain->size() : 0, insts = 0, aclips = 0;
+    for (auto& n : g->nodes) { devs += n.chain ? n.chain->size() : 0; insts += n.inst ? 1 : 0; aclips += n.aclips.size(); }
+    const int lat = g->sourceDelay(); const double sr = g->sr; const size_t nodes = g->nodes.size();
+    // task NB, automation: the lanes against the new graph. task VE7: a project whose graph came by 'pgraph' gets the table of the
+    // last 'pmap' built again for the new graph (the same handles, found by name), so its lanes and modulation play on through the
+    // reload; the editor's next pmap and pgraph replace both.
+    std::string amiss, aerr, pmiss, perr; int pok = 0; std::unique_ptr<ParamTable> NT;
+    if (head) { E.pgOn = false; E.autoText = head->autoText; }
+    if (E.pgOn && !E.pmapText.empty()) NT = pmapBuild(E.pmapText, E.pmapGen, g.get(), pmiss, pok, perr);
+    Eng::AutoSet* AS = head ? std::exchange(head->as, nullptr) : E.pgOn ? resolveGraph(E.pgText, g.get(), NT.get(), amiss, aerr) : resolveAuto(E.autoText, g.get(), amiss, aerr);
+    const int was = E.source.load();
+    // task SM: everything that needs only the new graph is done before the device's thread is taken off (the swap is short)
+    for (auto& n : g->nodes) n.specR = al::eqs::attach("trk:" + n.id);   // task RST-A: the tracks' live spectra (written only while shown)
+    std::shared_ptr<al::eqs::Ring> mrs = E.mrSpec ? nullptr : al::eqs::attach("trk:@master");
+    g->costsInit();   // task NB costs: the live graph times its nodes and devices
+    std::string mIds = "["; std::vector<std::vector<std::string>> mDi; std::vector<std::string> mDii;   // task NB, meters: which node is which slot
+    for (auto& n : g->nodes) if (n.inst) n.tapId = NoteTap::hash(n.id);
+    for (size_t i = 0; i < g->nodes.size() && i < (size_t)Eng::MTN; i++) { mIds += (i ? "," : "") + jstr(g->nodes[i].id); mDi.push_back(g->nodes[i].slotIds); mDii.push_back(g->nodes[i].inst ? g->nodes[i].id : std::string()); }   // task PW 3, NB 0.79
+    std::vector<StPlan> stP; std::vector<int> stM; const bool stOk = !head && (keep.live || how != SC_LOAD) && stPlan(E.graph, g.get(), stP, stM, how == SC_EDIT && !keep.live, keep.dirty);   // task SM: another song starts clean when stopped
+    if (how == SC_EDIT && !stOk) return loadDoc(doc, SC_LOAD);   // its stand-ins would have nothing to stand in for (applyScene does not ask for this)
+    stDrain();   // task SM: the frames rendered ahead are played out first
+    E.stSwap = true; struct SW { ~SW() { E.stSwap = false; } } swGuard;   // task SM: a callback in the swap waits for it
+    quiesce(); stDrained();
+    const auto tq = std::chrono::steady_clock::now();
+    if (mrs) E.mrSpec = mrs;   // task RST-A: the device's thread is off here
+    BusGraph* old = E.graph;
+    if (head) { tailBegin(old); old = nullptr; }
+    std::shared_ptr<BusGraph> ghost(old);   // task SM: kept (emptied) while a chain it made plays on; else let go below
+    const long long pf = E.playFrame.load();
+    if (!head) g->seek((size_t)std::max(0LL, pf), -1, E.playing.load());
+    // task SM: the rest of the quantum that is playing was made by the old graph at the same frames: it is played out, not dropped
+    if (!stOk || E.qL.size() != (size_t)g->quantum || E.qR.size() != (size_t)g->quantum) { E.qL.assign(g->quantum, 0.f); E.qR.assign(g->quantum, 0.f); E.qRead = E.qFill = 0; }
+    std::vector<Eng::ParMsg> stMsgs; StKept kept;
+    if (stOk && old) {
+        // values that no audio thread took yet (two edits within one buffer): the playing devices get them before they move over
+        { std::lock_guard<std::mutex> pl(E.parM); for (auto& m : E.parQ) if (m.gen == E.gen) parApply(old, m); }
+        clipsMove(old, g.get(), keep.clips);   // a launch that waits for its bar goes on waiting
+        kept = stCarry(old, g.get(), stP, stM, pf, ghost, how, keep.dirty, stMsgs);
+        frzCarry(old, g.get(), E.doc, doc, E.playing.load());
+    }
+    {   // task W2-F: the MIDI clock follows the new song's tempo changes
+        std::unique_ptr<al::sync::BeatMap> bm;
+        if (g->tmW.size() > 1) { bm.reset(new al::sync::BeatMap()); bm->w = g->tmW; bm->b = g->tmB; bm->end = g->tmT.back() / g->ctx.lineBpm(); }
+        NPS.publish(std::move(bm));
+    }
+    if (how == SC_LOAD || !stOk) E.devLatDone = E.devLatSeq.load();   // task NB 0.91: the new graph counts every device's latency as it stands now
+    E.graph = g.release(); E.doc = doc; E.dirty.assign(E.graph->nodes.size() + 1, 0); E.loads++; E.graphLead = (double)lat;   // task NB, recording: takes are placed without the lead
+    { std::lock_guard<std::mutex> cl(E.clipM); int pend = 0; for (auto& o : E.clipQ) if (o->state == 0) { if (o->gen == E.gen + 1) pend++; else { o->state = 2; E.clipDropped++; } } E.clipPend.store(pend); }   // task NB launch: the new project has its clips
+    { std::lock_guard<std::mutex> pl(E.parM); E.gen++; for (auto& m : E.parQ) if (m.seq > E.parDone) E.parDone = m.seq; E.parQ.clear(); E.frzAck = E.frzSent;   // the new project has every value already
+      for (auto& m : stMsgs) { m.gen = E.gen; m.seq = 0; E.parQ.push_back(std::move(m)); } E.parBin.reserve(E.parBin.size() + E.parQ.size()); }   // task SM: but a device or instrument handed over gets the knobs that differ
+    if (AS && E.mgLast && !head) AS->carryFrom(*E.mgLast, false);   // task VE7: the sources go on where they were (targets are found again by the editor's next graph)
+    E.drN2.store(0, std::memory_order_relaxed);
+    { ParamTable* ot = E.pvTab.exchange(nullptr); pvMtWait(); delete ot; } E.pvOld.clear();   // task VE3: both audio threads are off (quiesce); task VE8: the meter thread let go: the old graph's tables go; the editor sends 'pmap' with the project
+    if (NT) E.pvTab.store(NT.release());   // task VE7: the rebuilt table of a 'pgraph' project
+    mgFlags(nullptr, AS); E.mgLast = AS;
+    { std::lock_guard<std::mutex> l(E.mtIdM); E.mtIds = mIds + "]"; E.mtIdL.clear(); for (size_t i = 0; i < E.graph->nodes.size() && i < (size_t)Eng::MTN; i++) E.mtIdL.push_back(E.graph->nodes[i].id); E.mtGen = E.gen; E.drIds.swap(mDi); E.diIds.swap(mDii); }
+    { std::map<std::string, const void*> sp; for (auto& nd : E.graph->nodes) sp[nd.id] = &nd; al::sptap::bind(std::move(sp)); }   // the app's analyser finds its tracks in the new graph
+    E.autoW.store(nullptr); delete E.autoDefer; E.autoDefer = nullptr;   // task NB H26: the playback thread is off too (quiesce)
+    delete E.autoNext.exchange(nullptr); delete E.autoOld.exchange(nullptr); delete E.autoCur; E.autoCur = AS; E.autoW.store(AS); E.autoLanes = AS ? (int)AS->lanes.size() : 0;   // the device's thread is off (quiesce)
+    if (head) setJoin(*head);
+    else if (!E.lvText.empty()) { std::string e; partsSet(E.lvText, e); partsTake(E.lvDevCfg); }   // Live with parts: the held tracks by their new numbers
+    E.graph->played = E.plFlag; E.graph->playedN = Eng::TBN; E.graph->lowWay = &E.lowWay; plResolve();   // reduced latency
+    tbAlloc(); tbResolveDecl();   // task NB H26
+    dfCarry();   // the device whose difference is listened to
+    E.tbRearm = E.playing.load() && E.tbOn.load() && E.tbK > 0;   // task HVO: the playback path runs again from the next callback
+    E.source = 4; E.stSwap = false; BRG.open = false;
+    const double swapUs = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - tq).count();   // task SM: how long the device's thread was off
+    (void)was;
+    if (old) { old->nodes.clear(); old->masterChain.reset(); }   // task SM: the ghost keeps only its RenderContext
+    ghost.reset();
+    std::string plug = "";
+#ifdef AL_WITH_VST3
+    if (head) vst3AheadOver(true);
+    const int freed = vst3Sweep();
+    plug = ",\"plugins\":" + vst3TakeLog() + ",\"pluginsFreed\":" + std::to_string(freed);
+    E.plugKeep = vst3Count() > 0;   // task NB RL1: every instance left after the sweep is in this project
+#endif
+    std::string sk = "["; for (size_t i = 0; i < skipped.size(); i++) sk += (i ? "," : "") + jstr(skipped[i]); sk += "]";
+    E.skippedText = sk;
+    return std::string("\"ok\":true,\"way\":\"") + (how == SC_EDIT ? "part" : "whole") + "\",\"nodes\":" + std::to_string(nodes) + ",\"devices\":" + std::to_string(devs) + ",\"instruments\":" + std::to_string(insts) +
+           ",\"audioClips\":" + std::to_string(aclips) + ",\"rate\":" + jnum(sr) + ",\"latencyFrames\":" + std::to_string(lat) + ",\"loadMs\":" + jnum(ms) + ",\"skipped\":" + sk + plug +
+           ",\"kept\":{\"tracks\":" + std::to_string(kept.tracks) + ",\"instruments\":" + std::to_string(kept.insts) + ",\"chains\":" + std::to_string(kept.chains) + ",\"devices\":" + std::to_string(kept.devices) +
+           ",\"master\":" + tf(kept.master) + ",\"notesEnded\":" + std::to_string(kept.ended) + ",\"knobs\":" + std::to_string(stMsgs.size()) + "},\"swapUs\":" + jnum(std::round(swapUs)) +
+           ",\"drains\":" + std::to_string(E.tbDrains.load()) + ",\"swapWaits\":" + std::to_string(E.stWaits.load()) + ",\"swapGaps\":" + std::to_string(E.stGaps.load());   // task SM
+}
+static std::string loadDoc(const SceneDoc& doc, int how, const std::vector<uint8_t>& same, const std::vector<uint8_t>& clips) {
+    headWait();   // right after a change of songs the graph stands still for a moment
     bounceYield();   // task W1-E: a background measurement of the song as it was stops
     frzCosts();
     E.loadBusy = true; struct LB { ~LB() { E.loadBusy = false; } } lbGuard;   // task NB, item 6
@@ -208,86 +301,7 @@ static std::string loadDoc(const SceneDoc& doc, int how, const std::vector<uint8
     if (how == SC_EDIT) o.keep = &keep;
     if (!loadScene(doc, *g, frames, {}, err, o)) return "\"ok\":false,\"error\":" + jstr(err);
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-    size_t devs = g->masterChain ? g->masterChain->size() : 0, insts = 0, aclips = 0;
-    for (auto& n : g->nodes) { devs += n.chain ? n.chain->size() : 0; insts += n.inst ? 1 : 0; aclips += n.aclips.size(); }
-    const int lat = g->sourceDelay(); const double sr = g->sr; const size_t nodes = g->nodes.size();
-    // task NB, automation: the lanes against the new graph. task VE7: a project whose graph came by 'pgraph' gets the table of the
-    // last 'pmap' built again for the new graph (the same handles, found by name), so its lanes and modulation play on through the
-    // reload; the editor's next pmap and pgraph replace both.
-    std::string amiss, aerr, pmiss, perr; int pok = 0; std::unique_ptr<ParamTable> NT;
-    if (E.pgOn && !E.pmapText.empty()) NT = pmapBuild(E.pmapText, E.pmapGen, g.get(), pmiss, pok, perr);
-    Eng::AutoSet* AS = E.pgOn ? resolveGraph(E.pgText, g.get(), NT.get(), amiss, aerr) : resolveAuto(E.autoText, g.get(), amiss, aerr);
-    const int was = E.source.load();
-    // task SM: everything that needs only the new graph is done before the device's thread is taken off (the swap is short)
-    for (auto& n : g->nodes) n.specR = al::eqs::attach("trk:" + n.id);   // task RST-A: the tracks' live spectra (written only while shown)
-    std::shared_ptr<al::eqs::Ring> mrs = E.mrSpec ? nullptr : al::eqs::attach("trk:@master");
-    g->costsInit();   // task NB costs: the live graph times its nodes and devices
-    std::string mIds = "["; std::vector<std::vector<std::string>> mDi; std::vector<std::string> mDii;   // task NB, meters: which node is which slot
-    for (auto& n : g->nodes) if (n.inst) n.tapId = NoteTap::hash(n.id);
-    for (size_t i = 0; i < g->nodes.size() && i < (size_t)Eng::MTN; i++) { mIds += (i ? "," : "") + jstr(g->nodes[i].id); mDi.push_back(g->nodes[i].slotIds); mDii.push_back(g->nodes[i].inst ? g->nodes[i].id : std::string()); }   // task PW 3, NB 0.79
-    std::vector<StPlan> stP; std::vector<int> stM; const bool stOk = (keep.live || how != SC_LOAD) && stPlan(E.graph, g.get(), stP, stM, how == SC_EDIT && !keep.live, keep.dirty);   // task SM: another song starts clean when stopped
-    if (how == SC_EDIT && !stOk) return loadDoc(doc, SC_LOAD);   // its stand-ins would have nothing to stand in for (applyScene does not ask for this)
-    stDrain();   // task SM: the frames rendered ahead are played out first
-    E.stSwap = true; struct SW { ~SW() { E.stSwap = false; } } swGuard;   // task SM: a callback in the swap waits for it
-    quiesce(); stDrained();
-    const auto tq = std::chrono::steady_clock::now();
-    if (mrs) E.mrSpec = mrs;   // task RST-A: the device's thread is off here
-    BusGraph* old = E.graph;
-    std::shared_ptr<BusGraph> ghost(old);   // task SM: kept (emptied) while a chain it made plays on; else let go below
-    const long long pf = E.playFrame.load();
-    g->seek((size_t)std::max(0LL, pf), -1, E.playing.load());
-    // task SM: the rest of the quantum that is playing was made by the old graph at the same frames: it is played out, not dropped
-    if (!stOk || E.qL.size() != (size_t)g->quantum || E.qR.size() != (size_t)g->quantum) { E.qL.assign(g->quantum, 0.f); E.qR.assign(g->quantum, 0.f); E.qRead = E.qFill = 0; }
-    std::vector<Eng::ParMsg> stMsgs; StKept kept;
-    if (stOk && old) {
-        // values that no audio thread took yet (two edits within one buffer): the playing devices get them before they move over
-        { std::lock_guard<std::mutex> pl(E.parM); for (auto& m : E.parQ) if (m.gen == E.gen) parApply(old, m); }
-        clipsMove(old, g.get(), clips);   // a launch that waits for its bar goes on waiting
-        kept = stCarry(old, g.get(), stP, stM, pf, ghost, how, keep.dirty, stMsgs);
-        frzCarry(old, g.get(), E.doc, doc, E.playing.load());
-    }
-    {   // task W2-F: the MIDI clock follows the new song's tempo changes
-        std::unique_ptr<al::sync::BeatMap> bm;
-        if (g->tmW.size() > 1) { bm.reset(new al::sync::BeatMap()); bm->w = g->tmW; bm->b = g->tmB; bm->end = g->tmT.back() / g->ctx.lineBpm(); }
-        NPS.publish(std::move(bm));
-    }
-    if (how == SC_LOAD || !stOk) E.devLatDone = E.devLatSeq.load();   // task NB 0.91: the new graph counts every device's latency as it stands now
-    E.graph = g.release(); E.doc = doc; E.dirty.assign(E.graph->nodes.size() + 1, 0); E.loads++; E.graphLead = (double)lat;   // task NB, recording: takes are placed without the lead
-    { std::lock_guard<std::mutex> cl(E.clipM); int pend = 0; for (auto& o : E.clipQ) if (o->state == 0) { if (o->gen == E.gen + 1) pend++; else { o->state = 2; E.clipDropped++; } } E.clipPend.store(pend); }   // task NB launch: the new project has its clips
-    { std::lock_guard<std::mutex> pl(E.parM); E.gen++; for (auto& m : E.parQ) if (m.seq > E.parDone) E.parDone = m.seq; E.parQ.clear(); E.frzAck = E.frzSent;   // the new project has every value already
-      for (auto& m : stMsgs) { m.gen = E.gen; m.seq = 0; E.parQ.push_back(std::move(m)); } E.parBin.reserve(E.parBin.size() + E.parQ.size()); }   // task SM: but a device or instrument handed over gets the knobs that differ
-    if (AS && E.mgLast) AS->carryFrom(*E.mgLast, false);   // task VE7: the sources go on where they were (targets are found again by the editor's next graph)
-    E.drN2.store(0, std::memory_order_relaxed);
-    { ParamTable* ot = E.pvTab.exchange(nullptr); pvMtWait(); delete ot; } E.pvOld.clear();   // task VE3: both audio threads are off (quiesce); task VE8: the meter thread let go: the old graph's tables go; the editor sends 'pmap' with the project
-    if (NT) E.pvTab.store(NT.release());   // task VE7: the rebuilt table of a 'pgraph' project
-    mgFlags(nullptr, AS); E.mgLast = AS;
-    { std::lock_guard<std::mutex> l(E.mtIdM); E.mtIds = mIds + "]"; E.mtIdL.clear(); for (size_t i = 0; i < E.graph->nodes.size() && i < (size_t)Eng::MTN; i++) E.mtIdL.push_back(E.graph->nodes[i].id); E.mtGen = E.gen; E.drIds.swap(mDi); E.diIds.swap(mDii); }
-    { std::map<std::string, const void*> sp; for (auto& nd : E.graph->nodes) sp[nd.id] = &nd; al::sptap::bind(std::move(sp)); }   // the app's analyser finds its tracks in the new graph
-    E.autoW.store(nullptr); delete E.autoDefer; E.autoDefer = nullptr;   // task NB H26: the playback thread is off too (quiesce)
-    delete E.autoNext.exchange(nullptr); delete E.autoOld.exchange(nullptr); delete E.autoCur; E.autoCur = AS; E.autoW.store(AS); E.autoLanes = AS ? (int)AS->lanes.size() : 0;   // the device's thread is off (quiesce)
-    if (!E.lvText.empty()) { std::string e; partsSet(E.lvText, e); partsTake(E.lvDevCfg); }   // Live with parts: the held tracks by their new numbers
-    E.graph->played = E.plFlag; E.graph->playedN = Eng::TBN; E.graph->lowWay = &E.lowWay; plResolve();   // reduced latency
-    tbAlloc(); tbResolveDecl();   // task NB H26
-    dfCarry();   // the device whose difference is listened to
-    E.tbRearm = E.playing.load() && E.tbOn.load() && E.tbK > 0;   // task HVO: the playback path runs again from the next callback
-    E.source = 4; E.stSwap = false;
-    const double swapUs = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - tq).count();   // task SM: how long the device's thread was off
-    (void)was;
-    if (old) { old->nodes.clear(); old->masterChain.reset(); }   // task SM: the ghost keeps only its RenderContext
-    ghost.reset();
-    std::string plug = "";
-#ifdef AL_WITH_VST3
-    const int freed = vst3Sweep();
-    plug = ",\"plugins\":" + vst3TakeLog() + ",\"pluginsFreed\":" + std::to_string(freed);
-    E.plugKeep = vst3Count() > 0;   // task NB RL1: every instance left after the sweep is in this project
-#endif
-    std::string sk = "["; for (size_t i = 0; i < skipped.size(); i++) sk += (i ? "," : "") + jstr(skipped[i]); sk += "]";
-    E.skippedText = sk;
-    return std::string("\"ok\":true,\"way\":\"") + (how == SC_EDIT ? "part" : "whole") + "\",\"nodes\":" + std::to_string(nodes) + ",\"devices\":" + std::to_string(devs) + ",\"instruments\":" + std::to_string(insts) +
-           ",\"audioClips\":" + std::to_string(aclips) + ",\"rate\":" + jnum(sr) + ",\"latencyFrames\":" + std::to_string(lat) + ",\"loadMs\":" + jnum(ms) + ",\"skipped\":" + sk + plug +
-           ",\"kept\":{\"tracks\":" + std::to_string(kept.tracks) + ",\"instruments\":" + std::to_string(kept.insts) + ",\"chains\":" + std::to_string(kept.chains) + ",\"devices\":" + std::to_string(kept.devices) +
-           ",\"master\":" + tf(kept.master) + ",\"notesEnded\":" + std::to_string(kept.ended) + ",\"knobs\":" + std::to_string(stMsgs.size()) + "},\"swapUs\":" + jnum(std::round(swapUs)) +
-           ",\"drains\":" + std::to_string(E.tbDrains.load()) + ",\"swapWaits\":" + std::to_string(E.stWaits.load()) + ",\"swapGaps\":" + std::to_string(E.stGaps.load());   // task SM
+    return loadSwap(std::move(g), doc, how, keep, skipped, ms, nullptr);
 }
 // a scene file (the 'project' command): the whole song from the start
 static std::string loadProject(const std::string& path) {
