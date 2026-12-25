@@ -1,7 +1,6 @@
 // Fortuan Native (Ilja, 24 Dec 2026: "for people that come from other programs, it might be easier to use shortcuts that
 // are based from FL Studio or Pro Tools or Logic. So you should be able to turn it on in the settings"): the shortcuts of
-// other DAWs as whole sets. Settings > General > Help on screen > Shortcuts like (keys.set), and at the top of the
-// Keyboard shortcuts window. The tables are in key_sets.cpp, the commands they need in set_commands.cpp, where every key
+// other DAWs as whole sets. Settings > Shortcuts > Shortcuts like (keys.set). The tables are in key_sets.cpp, the commands they need in set_commands.cpp, where every key
 // comes from and what was left out in docs/native-ui/shortcut-sets.md.
 //
 // "fortuan" is the app's own table (keys.cpp) and always the start: a set lays its lines over it.

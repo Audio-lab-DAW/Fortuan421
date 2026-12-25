@@ -139,7 +139,7 @@ add_library(fn_core STATIC
   ctl/push_list.cpp ctl/focus_box.cpp
   arrange/audio_bar.cpp
   arrange/map_wave.cpp
-  arrange/playhead.cpp arrange/playhead_live.cpp frame/settings_playhead.cpp frame/settings_mouse.cpp frame/keyboard_pic.cpp frame/settings_theme.cpp
+  arrange/playhead.cpp arrange/playhead_live.cpp frame/settings_playhead.cpp frame/settings_mouse.cpp frame/settings_keys.cpp frame/keyboard_pic.cpp frame/settings_theme.cpp
   song/vector_map.cpp devices/vector_map.cpp
   devices/pic_controls.cpp
   devices/wave_table.cpp devices/cast.cpp devices/cast_sounds.cpp devices/train_box.cpp core/app_train.cpp

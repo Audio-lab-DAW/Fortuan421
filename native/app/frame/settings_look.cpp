@@ -32,6 +32,7 @@ const SkPath* iconOf(const std::string& tab) {  // 16 x 16
     add("general", "M2.5 4.5H9M13 4.5H13.5M2.5 11.5H3M7 11.5H13.5M9 4.5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M3 11.5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0");
     add("look", "M8 2a6 6 0 1 0 0 12a1.6 1.6 0 0 0 1.2 -2.7a1.5 1.5 0 0 1 1.1 -2.5H12a2 2 0 0 0 2 -2C14 4 11.3 2 8 2M5 7.5h.01M7 4.8h.01M10.3 5.2h.01");
     add("layout", "M2.5 2.5H13.5V13.5H2.5ZM2.5 9.5H13.5M6 2.5V9.5");
+    add("keys", "M1.8 4H14.2V12H1.8ZM4 6.4h.01M6.6 6.4h.01M9.2 6.4h.01M11.9 6.4h.01M4 9.6h.01M6.4 9.6H9.8M11.9 9.6h.01");
     add("audio", "M2.5 6V10H5L8.5 13V3L5 6ZM11 5.8a3 3 0 0 1 0 4.4M12.8 4a5.6 5.6 0 0 1 0 8");
     add("plugins", "M5.5 2V5M10.5 2V5M3.5 5H12.5V8a4.5 4 0 0 1 -9 0ZM8 12V14.5");
     add("midi", "M2.5 3H13.5V13H2.5ZM6.2 3V9M9.8 3V9M5.2 3V8.5H7.2V3M8.8 3V8.5H10.8V3");
@@ -113,7 +114,9 @@ SkColor tabColor(const std::string& tab, const Theme& t) {
   static const std::map<std::string, SkColor> m = {
       {"general", 0xff8fa3c8}, {"look", 0xffb79bff}, {"layout", 0xff4fd1c5}, {"audio", 0xff5b9dff}, {"midi", 0xff4ecb83},
       {"mixer", 0xfff2b84b}, {"arrange", 0xffff9d5c}, {"project", 0xffe8d25a}, {"export", 0xff5fd0ee},
-      {"performance", 0xffff7a9c}, {"developer", 0xffa0a6b4}, {"plugins", 0xff7ad6a0}, {"chords", 0xffc98bff},
+      {"performance", 0xffff7a9c},
+      {"keys", 0xff9fd356},  // colour: the mark of its page, darker on a light page like the others
+      {"developer", 0xffa0a6b4}, {"plugins", 0xff7ad6a0}, {"chords", 0xffc98bff},
   };
   auto it = m.find(tab);
   const SkColor c = it == m.end() ? t.lab : it->second;
@@ -199,12 +202,13 @@ std::string tabAbout(const std::string& tab) {
       {"general", "The size of everything, what happens when Fortuan starts, help, updates and your settings"},
       {"look", "Colours of the whole app and what is drawn on it"},
       {"layout", "Where the parts of the window sit, which of them show, and the buttons of the bars and tracks"},
+      {"keys", "Every command and its keys. Click a line, then press the new keys"},
       {"audio", "Sound card, recording input, setups and listening"},
       {"plugins", "Which plug-ins Fortuan finds, and where it looks"},
-      {"midi", "Count-in and metronome, capture, controllers"},
+      {"midi", "Count-in and metronome, how recording works, capture, controllers"},
       {"mixer", "Click a picture to choose it, a part of the channel to show or hide it. Right-click: back to the default"},
       {"arrange", "Snap, zoom and scroll, the playhead, the mouse tools"},
-      {"project", "Copies that keep your songs safe"},
+      {"project", "What a new song starts from, and copies that keep your songs safe"},
       {"export", "The file you get when you export a song"},
       {"performance", "How much drawing and sound may cost"},
       {"developer", "Advanced tools and repair"},
