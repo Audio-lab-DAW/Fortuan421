@@ -2033,18 +2033,10 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
       if (!fS->rowShown((int)i) || fS->isHeld((int)i) || y > clip.bottom() || y + fS->rowHeight((int)i) < clip.top()) continue;
       rowBack((int)i, y);
     }
-  bool lOn = false; double lA = 0, lB = 0;
-  if (S) fS->loopNow(lOn, lA, lB);
+  const LoopSpan loop = loopSpan(fS, v.x0, v.ppb);
   auto overRows = [&](const SkRect& clip) {
-    // the loop: its bars keep their light with a breath of white (no colour, as in Logic), the rest of the song is a little darker
-    if (S && lOn && lB > lA) {
-      const float la = xOf(lA), lb = xOf(lB);
-      const SkPaint away = fillP(withAlpha(SK_ColorBLACK, th.light ? 0.08f : 0.24f));
-      if (la > clip.left()) c->drawRect(SkRect::MakeLTRB(clip.left(), clip.top(), std::min(la, clip.right()), clip.bottom()), away);
-      if (lb < clip.right()) c->drawRect(SkRect::MakeLTRB(std::max(lb, clip.left()), clip.top(), clip.right(), clip.bottom()), away);
-      c->drawRect(SkRect::MakeLTRB(la, clip.top(), lb, clip.bottom()), fillP(withAlpha(SK_ColorWHITE, th.light ? 0.16f : 0.03f)));
-      for (float e : {la, lb}) c->drawRect(SkRect::MakeXYWH(std::floor(e), clip.top(), 1, clip.height()), fillP(withAlpha(th.light ? SK_ColorBLACK : SK_ColorWHITE, 0.28f)));  // behind the clips
-    }
+    // the loop: a hairline at each end, behind the clips. No shade: the bars in it and beside it look as they are (Ilja, 25 Dec 2026)
+    drawLoopLines(c, this, loop, clip.top(), clip.bottom());
     // the part playback jumps over (task RST-A)
     if (S && !S->liveOn && S->skipB > S->skipA) {
       const float sa = xOf(S->skipA), sb = xOf(S->skipB);
@@ -2429,8 +2421,9 @@ bool ArrHeaders::scroll(const ScrollEvent& e, SkPoint) { fS->fTimeline->wheelPan
 
 void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   useOverlay();
-  // a ruler as in Logic Pro: the top half is the loop bar (bar lines and numbers; the loop is one solid yellow band with
-  // dark numbers on it and faint diagonal lines beside it, grey while looping is off); the lower half is the time (m:ss, ticks from its bottom edge, the
+  // the top half is the loop bar (bar lines and numbers; the loop's look is in loop_hand.cpp: a soft band with a flag at each
+  // end, faint stripes and dimmer numbers beside it, grey while looping is off; what has been played of it fills up in the
+  // overlay); the lower half is the time (m:ss, ticks from its bottom edge, the
   // playhead's marker sits here); under it each section as a line
   c->clipRect(area());  // the view paints only inside itself (its playhead, labels and grid run past the edges)
   const ArrView& v = fS->fV;
@@ -2453,17 +2446,13 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   const float lx1 = loop.x1, lx2 = loop.x2;
   const bool hasLoop = loop.has, on = loop.on;
   auto hatch = [&](float xa, float xb) {
-    drawLoopHatch(c, xa, xb, 0, kRowA - 1, v.x0, v.ppb);
+    drawLoopHatch(c, th, xa, xb, 0, kRowA - 1, v.x0, v.ppb);
   };
   if (on) {  // only while looping is on; over the whole ruler, also over the track headers and before bar 1 (Ilja, 23 Dec)
     hatch(std::max(b.left(), clip.left()), std::min(clip.right(), lx1));
     hatch(std::max(clip.left(), lx2), std::min(b.right(), clip.right()));
   }
-  SkRect band = SkRect::MakeEmpty();
-  if (hasLoop && lx2 > b.left() && lx1 < b.right()) {
-    band = SkRect::MakeLTRB(lx1, 0.5f, std::max(lx1 + 2, lx2), kRowA - 1.5f);
-    drawLoopBand(c, th, band, on, fHover);
-  }
+  if (hasLoop && lx2 > b.left() - 8 && lx1 < b.right() + 8) drawLoopBand(c, th, this, loop, 0, kRowA - 1, fGlow);
   // bar numbers: a line over the loop bar's whole height and the number beside it; the in-between numbers fade in as
   // there is room
   SkFont nf = x.text.inter(th.flat ? 400 : 600, 11);
@@ -2478,40 +2467,33 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   const bool flat = !S || S->sigs.flat();  // else other time signatures: a number on each bar's own start
   auto barStart = [&](int bar) { return flat ? bar * 4.0 : S->sigs.barStart(bar); };
   const int firstBar = flat ? int(std::max(0.0, b0) / 4) : S->sigs.pos(std::max(0.0, b0)).bar;
+  auto faded = [](SkColor col, float share) { return SkColorSetA(col, (U8CPU)std::lround(SkColorGetA(col) * share)); };
+  auto loopStarts = [&](double beat) { return hasLoop && std::fabs(beat - loop.a) < 1e-6; };  // the loop's own line stands there
+  const SkColor num = tx(0xffd5d8df, 1), chosen = th.flat ? th.ink : num;  // the numbers inside a loop that is on
   auto bars = [&](SkColor num, SkColor between, SkColor line, float soft) {
     for (int bar = firstBar / hs * hs; barStart(bar) <= b1; bar += hs) {
       const float gx = std::floor(xOf(barStart(bar))) + 0.5f;
       const bool full = bar % int(lb) == 0;
       const float room = float(hs * 4 * v.ppb);  // the numbers between come as the room grows; the flat look's are narrow
       const float a = full ? 1.f : std::clamp(th.flat ? (room - 24) / 6 : (room - 28) / 16, 0.f, 1.f);
-      c->drawLine(gx, full ? 0 : kRowA - 6, gx, kRowA - 1, lineP(line));
-      if (a >= 0.02f) label(std::to_string(bar + 1), gx + 4, 11.5f, nf, withAlpha(full ? num : between, a));
+      const double at = barStart(bar);
+      const float share = loopShare(loop, at);
+      if (!loopStarts(at)) c->drawLine(gx, full ? 0 : kRowA - 6, gx, kRowA - 1, lineP(faded(line, share)));
+      if (a >= 0.02f) label(std::to_string(bar + 1), gx + loopLabelAt(loop, fGlow, at, 4), 11.5f, nf, withAlpha(on && share == 1 ? chosen : full ? num : between, a * share));
     }
     if (v.ppb < 7) return;  // the beats: short ticks, zoomed in with bar.beat beside them
     const SkFont bf = x.text.inter(400, 10.5f);
     for (int bar = firstBar; barStart(bar) <= b1; ++bar) {
       const double s0 = barStart(bar), len = barStart(bar + 1) - s0, one = flat ? 1.0 : 4.0 / S->sigs.pos(s0).sig->d;
       for (int k = 1; k * one < len - 1e-6; ++k) {
-        const float gx = std::floor(xOf(s0 + k * one)) + 0.5f;
-        c->drawLine(gx, kRowA - 5, gx, kRowA - 1, lineP(line));
-        if (v.ppb >= 46 && one * v.ppb >= 34) label(std::to_string(bar + 1) + "." + std::to_string(k + 1), gx + 3, 11.5f, bf, withAlpha(num, soft));
+        const double at = s0 + k * one;
+        const float gx = std::floor(xOf(at)) + 0.5f, share = loopShare(loop, at);
+        if (!loopStarts(at)) c->drawLine(gx, kRowA - 5, gx, kRowA - 1, lineP(faded(line, share)));
+        if (v.ppb >= 46 && one * v.ppb >= 34) label(std::to_string(bar + 1) + "." + std::to_string(k + 1), gx + loopLabelAt(loop, fGlow, at, 3), 11.5f, bf, withAlpha(num, soft * share));
       }
     }
   };
-  const bool dark = on && !band.isEmpty();  // dark numbers on the yellow, light ones beside it
-  if (dark) {
-    c->save();
-    c->clipRect(SkRect::MakeLTRB(band.left(), 0, band.right(), kRowA), SkClipOp::kDifference);
-  }
-  const SkColor num = tx(0xffd5d8df, 1);
   bars(num, th.flat ? th.dis : num, ln(0xff6a6e78, 0.8f), 0.55f);
-  if (dark) {
-    c->restore();
-    c->save();
-    c->clipRect(SkRect::MakeLTRB(band.left(), 0, band.right(), kRowA));
-    bars(kLoopInk, kLoopInk, withAlpha(kLoopInk, 0.4f), 0.75f);
-    c->restore();
-  }
   // the time row: m:ss (at least 56 points apart), small ticks from its bottom edge between
   const bool map = S && S->tempo.on();  // task RST-A: seconds follow the tempo changes
   const double from = std::max(0.0, b0), bps = map ? (b1 - from) / std::max(1e-6, S->tempo.span(from, b1)) : (S ? std::max(1.0, S->bpm) : 120) / 60, pps = bps * v.ppb;

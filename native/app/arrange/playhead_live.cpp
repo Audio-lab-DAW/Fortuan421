@@ -223,7 +223,7 @@ SkRect ArrTimeline::overlayArea() const {
   const ph::Look& L = fS->phLook;
   const song::Song& S = *fS->fSong;
   // the veil over what has played, the loop's ghost, a jump's streak and the line under the pointer lie away from the playhead
-  if (fS->phFx.wide() || (L.wash && fS->phFx.play > 0.01f) || (L.loopLook && S.loopOn && fS->phFx.play > 0.5f && fS->fBeat >= S.loopA && fS->fBeat < S.loopB && S.loopB - fS->fBeat < 2)) return a;
+  if (fS->phFx.wide() || fS->fRuler->loopGlow().ends() || (L.wash && fS->phFx.play > 0.01f) || (L.loopLook && S.loopOn && fS->phFx.play > 0.5f && fS->fBeat >= S.loopA && fS->fBeat < S.loopB && S.loopB - fS->fBeat < 2)) return a;
   const float px = xOf(fS->fBeat), w = 10 + L.width;
   SkRect r = SkRect::MakeLTRB(px - w, a.top(), px + w, a.bottom());
   return r.intersect(a) ? r : SkRect::MakeEmpty();
@@ -241,6 +241,7 @@ void ArrTimeline::paintOverlay(SkCanvas* c, const Ctx& x) {
   const float h = ar.height(), px = LinePos::snap(this, xOf(fS->fBeat));
   const SkColor base = ph::baseColor(x.th, L);
   if (!live) {
+    if (fS->fRuler->loopGlow().ends()) drawLoopReach(c, this, loopSpan(fS, fS->fV.x0, fS->fV.ppb), fS->fRuler->loopGlow(), 0, h);  // the end in the hand, through all tracks
     if (L.wash && n.play > 0.01f) {  // what has played since Play: from where it began, or from the loop's start after a jump back.
       // One plain rectangle in the overlay: nothing under it is painted again (on a graphics card it costs nothing to speak of)
       const double from = fS->fCursor <= fS->fBeat ? fS->fCursor : (S->loopOn && S->loopB > S->loopA && fS->fBeat >= S->loopA ? S->loopA : 0);
@@ -332,6 +333,7 @@ void ArrRuler::paintOverlay(SkCanvas* c, const Ctx& x) {
   const bool seen = px >= area().left() - 8 && px <= area().right() + 8, live = S->liveOn;
   fOffR.setEmpty();
   if (!live) {
+    drawLoopFill(c, x.th, this, loopSpan(fS, fS->fV.x0, fS->fV.ppb), fS->fBeat, 0, R.a - 1);  // how far the pass has come
     if (n.rec) ph::recStrip(c, R, std::max(0.f, X(fS->phRecFrom())), std::min(W, px));  // what is recorded so far
     if (L.streak && F.jumpT >= 0) ph::streak(c, base, R, X(F.jumpFrom), X(F.jumpTo), 1 - float((x.now - F.jumpT) / ArrangeScreen::kPhStreak));
     // where Play starts from, when the playhead is somewhere else
@@ -377,7 +379,7 @@ bool ArrRuler::tick(double now) {
   ArrangeScreen::PhFx& F = fS->phFx;
   const float dt = fTickT >= 0 ? float(std::clamp(now - fTickT, 0.0, 0.05)) : 0.016f;
   fTickT = now;
-  bool busy = false, changed = false;
+  bool busy = false, changed = false, glows = false;
   auto ease = [&](float& v, float to, float rate) {
     if (v == to) return;
     v = Tween::instant ? to : to > v ? std::min(to, v + dt * rate) : std::max(to, v - dt * rate);
@@ -387,6 +389,8 @@ bool ArrRuler::tick(double now) {
   ease(F.play, fS->playing() || fS->fStarting ? 1.f : 0.f, 7);
   ease(F.grab, F.grabOn ? 1.f : 0.f, 9);
   ease(F.act, F.actOpen ? 1.f : 0.f, 8);
+  busy = fGlow.step(dt, glows) || busy;
+  if (glows) { invalidate(SkRect::MakeLTRB(area().left(), 0, area().right(), kRowA)); changed = true; }
   if (F.jumpT >= 0) {
     if (now - F.jumpT >= ArrangeScreen::kPhStreak) F.jumpT = -1; else busy = true;
     changed = true;
@@ -404,6 +408,12 @@ bool ArrRuler::tick(double now) {
   if (changed) fS->playheadLookChanged();
   if (!busy) fTickT = -1;
   return busy;
+}
+
+void ArrRuler::glowAt(int at) {
+  if (at == fGlow.at) return;
+  fGlow.at = at;
+  fS->phKick();
 }
 
 void ArrRuler::wake(double now) {
