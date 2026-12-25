@@ -1,9 +1,6 @@
 // Fortuan Native (task NUI stage 8): the Mixer (see mixer.h).
-<<<<<<< HEAD
 #include "core/ui/type_value.h"
-=======
 #include "core/ui/glass_windows.h"
->>>>>>> origin/note-glass-frame
 #include "core/ui/win_tab.h"
 #include "mixer/blind.h"
 #include "mixer/mixer.h"
