@@ -213,6 +213,7 @@ class ThalEngine : public Engine {
   void prepareNext(const NextScene& n) override {
     { std::lock_guard<std::mutex> g(fNextM); fNextState = {NextSong::Loading, n.start.id, false, false, ""}; }
     fNextMap = n.tempo;
+    fNextAt = n.start.a;
     postOf([this, n] {
       fNextNodes.clear();
       const al::SceneDoc doc = docWith(n.scene, n.dir, n.tempo, fNextNodes);
@@ -233,6 +234,8 @@ class ThalEngine : public Engine {
     fParts = true;
     fLoop = false;
     fJump = -1;
+    fStartAt = fNextAt;
+    fStartT = -1;
     fShown = fPlays;
     restartPass();
   }
@@ -314,7 +317,12 @@ class ThalEngine : public Engine {
     if (p.rate > 0) fBpm = p.rate * 60.0 / p.framesPerBeat;
     long long f = p.heardFrame >= 0 ? p.heardFrame : p.frame;
     if (!p.playing) { fLastHeard = -1; return fSongBeat = fStopBeat = fHeard.unline(f / p.framesPerBeat); }
-    if (fParts) if (const LiveNow n = liveNow(); n.on) { fLastHeard = -1; return fSongBeat = n.beat; }  // the engine's own clock of the parts
+    if (fParts) if (const LiveNow n = liveNow(); n.on) { fStartAt = fLastHeard = -1; return fSongBeat = n.beat; }  // the engine's own clock of the parts
+    if (fStartAt >= 0) {  // a song of the set list was shown just now: the clock of its parts comes with the engine's next block
+      if (fStartT < 0) fStartT = now;
+      if (fParts && now >= fStartT && now - fStartT < 0.5) return fSongBeat = fStartAt;
+      fStartAt = -1;
+    }
     // the heard frame moves once per device buffer: between moves, go on at the device's pace (at most 60 ms)
     countPass(p);
     if (f != fLastHeard) { fLastHeard = f; fAt = now; }
@@ -1032,6 +1040,7 @@ class ThalEngine : public Engine {
   uint32_t fNextId = 0;  // engine thread, 0 = no next song: nothing to watch for
   DocNodes fNextNodes;
   TempoMap fNextDocMap;
+  double fNextAt = 0, fStartAt = -1, fStartT = -1;  // UI thread: where the next song starts; where it stands until its clock is there
   uint32_t fShown = 0;   // UI thread: which song the app shows, counted by the changes
   std::atomic<uint32_t> fPlays{0};  // and which one the engine plays
   TempoMap fHeard;       // the tempo changes of the song that sounds now (fMap: of the newest one)
