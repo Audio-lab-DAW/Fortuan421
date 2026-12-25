@@ -178,7 +178,7 @@ double SongOverview::farEnd(bool tall) const {
 double SongOverview::pastEnd(double f, bool arrived) {
   const double t = now(), gap = t - fEndT, p = fS->view().ppb;
   fEndT = t;
-  if (arrived || p != fEndPpb) {
+  if (arrived || std::fabs(p / std::max(1e-9, fEndPpb) - 1) > 1e-5) {
     fEndPpb = p;
     fEndLog = 0;
     fEndNew = false;
@@ -211,7 +211,7 @@ SongOverview::Geo SongOverview::geo() const {
   Geo g;
   g.k = fTimed ? fK : fBand ? soft(fS1) : 1;
   g.q = fBand ? float(fPpb / v.ppb) : 1;  // the arrangement's picture shrinks with the zoom
-  g.qy = fTall ? g.q : 1;
+  g.qy = fBand ? rowsAt(fPpb) / rowsAt(v.ppb) : 1;
   const double a = v.ppb * g.q;
   g.ppb = g.k <= 0 ? a : g.k >= 1 ? fPpb : std::exp(std::log(a) + (std::log(fPpb) - std::log(a)) * g.k);
   // one zoom from the one to the other: how far things have moved goes with the scale
@@ -221,9 +221,9 @@ SongOverview::Geo SongOverview::geo() const {
   g.pl = right ? 0 : g.col;
   g.pr = right ? W - g.col : W;
   g.top = lerp(ay, kTop, g.w);
-  const float H = bounds().height(), m = fAt.y() + g.qy * (ay + fS->masterTop() - v.y0 - fAt.y());
-  g.bot = lerp(std::clamp(m, ay, H), tracksB(), g.w);
-  g.low = lerp(std::clamp(m + g.qy * (v.masterH - ArrangeScreen::kAddH), ay, H), H, g.w);
+  const float H = bounds().height(), under = std::max(H, area().bottom()), m = fAt.y() + g.qy * (ay + fS->masterTop() - v.y0 - fAt.y());
+  g.bot = lerp(std::clamp(m, ay, under), tracksB(), g.w);  // the arrangement goes on under the floating panels
+  g.low = lerp(std::clamp(m + g.qy * (v.masterH - ArrangeScreen::kAddH), ay, under), H, g.w);
   return g;
 }
 
@@ -248,6 +248,7 @@ void SongOverview::pushed(double f, float x, float y, bool tall, bool arrived) {
   const SkRect me = winRect(), tl = fS->timeline()->winRect();
   fPpb = fLeaveAt = v.ppb;
   fInRow = v.rowH * v.scale;
+  fRawRow = tall && fS->fTallPpb == v.ppb && fS->fTallRow.shown == v.scale ? fS->fTallRow.raw * v.rowH : fInRow;
   // nothing moves but the zoom itself: every track and bar is where the arrangement has it (Ilja, 23 Dec 2026)
   fLike = true;
   layRows();
@@ -294,6 +295,7 @@ bool SongOverview::toggle() {
   fMinPpb = fPpb * 0.6;
   fLeaveAt = std::max(fPpb * 2.2, farEnd(false));
   fInRow = float(fLeaveAt * fRh / fPpb);
+  fRawRow = fInRow;
   fTall = true;
   fInT = now();
   if (Tween::instant) show(false);
@@ -485,16 +487,19 @@ void SongOverview::scaleTo(double p, float x, float y) {
 }
 
 float SongOverview::rowsAt(double p) const {
-  if (fTall) return float(fInRow * p / fLeaveAt);
+  if (fTall) return p > fLeaveAt ? std::max(fInRow, float(fRawRow * p / fLeaveAt)) : float(fInRow * p / fLeaveAt);
   return float(fInRow * std::min(1.0, p / bandEnd()));  // zooming time alone: the rows go along only once it is all overview
 }
 
 void SongOverview::aim(double ppb, SkPoint at) {
   float in;
   const int r = rowUnder(at.y(), in);
-  const double lanes = fHome.laneH * (fLike && fTall ? ppb / fLeaveAt : 1);
-  fS->fV.laneH = std::max(14.f, (float)lanes);
+  fS->fV.laneH = std::max(14.f, fLike && fTall ? fHome.laneH * rowsAt(ppb) / fInRow : fHome.laneH);
   fS->overviewTo(ppb, rowsAt(ppb), beatAt(at.x()), r < 0 ? -1 : fRows[(size_t)r].track, in, inWin(at), fLike);
+  if (!fTall || fS->collapsed) return;
+  fS->fTallRow = {fS->fV.scale, std::max((double)fS->fV.scale * 1e-3, fRawRow * ppb / fLeaveAt / fS->fV.rowH)};  // the proportions go on from here
+  fS->fTallLane = {fS->fV.laneH, fS->fV.laneH};
+  fS->fTallPpb = fS->fV.ppb;
 }
 
 // zooming in goes back to where the arrangement was, unless it has been moved by hand or the pointer is at something
@@ -851,20 +856,20 @@ void SongOverview::paint(SkCanvas* c, const Ctx& x) {
     for (const song::Section& s : S->sections) {
       const SkRect b = SkRect::MakeLTRB(X(s.start) + 0.5f, 1, X(s.start + s.len) - 0.5f, 14);
       if (b.right() < pl || b.left() > pr || b.isEmpty()) continue;
-      c->drawRect(b, fillP(withAlpha(s.color, 0.32f)));
-      c->drawRect(SkRect::MakeLTRB(b.left(), 1, b.right(), 3), fillP(s.color));
+      c->drawRect(b, fillP(withAlpha(s.color, 0.32f * text)));
+      c->drawRect(SkRect::MakeLTRB(b.left(), 1, b.right(), 3), fillP(withAlpha(s.color, text)));
       if (b.width() < 14) continue;
       c->save();
       c->clipRect(b.makeInset(2, 0));
-      utf8::draw(c, s.name, b.left() + 4, 11.5f, f, fillP(withAlpha(white, 0.85f)));
+      utf8::draw(c, s.name, b.left() + 4, 11.5f, f, fillP(withAlpha(white, 0.85f * text)));
       c->restore();
     }
-    if (S->loopOn && S->loopB > S->loopA) c->drawRect(SkRect::MakeLTRB(X(S->loopA), 14, X(S->loopB), 17), fillP(loopCol()));
+    if (S->loopOn && S->loopB > S->loopA) c->drawRect(SkRect::MakeLTRB(X(S->loopA), 14, X(S->loopB), 17), fillP(withAlpha(loopCol(), text)));
     SkFont nf = x.text.mono();
     nf.setSize(9);
     for (const Bar& b : bars) {
-      c->drawRect(SkRect::MakeXYWH(b.x, 17, 1, kTop - 17), fillP(withAlpha(white, 0.22f)));
-      utf8::draw(c, std::to_string(b.n + 1), b.x + 4, 28, nf, fillP(withAlpha(white, 0.6f)));
+      c->drawRect(SkRect::MakeXYWH(b.x, 17, 1, kTop - 17), fillP(withAlpha(white, 0.22f * text)));
+      utf8::draw(c, std::to_string(b.n + 1), b.x + 4, 28, nf, fillP(withAlpha(white, 0.6f * text)));
     }
     c->restore();
     const SkRect chip = chipRect();
@@ -896,7 +901,7 @@ void SongOverview::keep(SkCanvas* c) {
   const SkMatrix m = c->getLocalToDeviceAs3x3();
   SkIRect px;
   SkMatrix back;
-  if (!from || !m.invert(&back) || !px.intersect(m.mapRect(area()).roundOut(), SkIRect::MakeWH(from->width(), from->height()))) return;
+  if (!from || !m.invert(&back) || !px.intersect(m.mapRect(bounds()).roundOut(), SkIRect::MakeWH(from->width(), from->height()))) return;
   fPic = from->makeImageSnapshot(px);
   fPicAt = back.mapRect(SkRect::Make(px));
 }
@@ -928,7 +933,7 @@ void SongOverview::drawKept(SkCanvas* c, const Geo& g) {
     if (time) {
       c->save();
       c->clipRect(SkRect::MakeLTRB(g.pl, t0, g.pr, t1));
-      piece(SkRect::MakeLTRB(ax, y0, ax + aw, y1), SkRect::MakeLTRB(bx, t0, bx + aw * sx, t1), 1 - g.k);
+      piece(SkRect::MakeLTRB(ax, y0, ax + aw, y1), SkRect::MakeLTRB(bx, t0, bx + aw * sx, t1), words);
       c->restore();
     }
     if (words <= 0) return;

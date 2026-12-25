@@ -130,6 +130,7 @@ class SongOverview : public View {
   bool fGrab = false, fGrabbed = false;
   sk_sp<SkImage> fPic;
   SkRect fPicAt = SkRect::MakeEmpty();
+  double fRawRow = 74;                                  // ... and what it would be without its lowest limit (ArrangeScreen::fTallRow)
   float fInRow = 74;                                    // the arrangement's track height where it takes over
   ArrView fHome;                                        // where it was
   bool fLike = false;                                   // opened by zoom: the rows as in the arrangement, to go back to there
