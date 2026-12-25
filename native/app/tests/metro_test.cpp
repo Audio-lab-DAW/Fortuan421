@@ -167,6 +167,13 @@ int main(int argc, char** argv) {
     const double d = u.tap(0.94, false);
     check(std::fabs(d - 127.7) < 0.05, "with decimals: one decimal (" + std::to_string(d) + ")");
     check(u.tap(5, false) == 0 && std::fabs(u.tap(7.9, false) - 20.7) < 0.05, "a long break starts anew; slow taps count (20 BPM and up)");
+    for (double gap : {0.8, 1.0, 1.17, 1.3, 2.0, 2.9}) {
+      cmds::TapTempo w;
+      for (int i = 0; i < 4; ++i) w.tap(i * 0.4, true);
+      double got[4];
+      for (int i = 0; i < 4; ++i) got[i] = w.tap(1.2 + gap + i * 0.5, true);
+      check(got[0] == 0 && got[1] == 120 && got[2] == 120 && got[3] == 120, "a short break (" + std::to_string(gap) + " s) between two tempos is no beat: 150, then 120 at once (" + std::to_string(got[1]) + ")");
+    }
   }
 
   // ---- the app

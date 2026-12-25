@@ -26,7 +26,7 @@ using ui::View;
 namespace {
 struct LayerName { const char *id, *name; };
 const LayerName kLayers[] = {{"all|", "Always"}, {"all|shift", "With Shift held"}, {"all|select", "With Select held"}, {"all|delete", "With Delete held"},
-                             {"p:note|", "Pads on notes"}, {"p:drum|", "Pads on drums"}, {"p:session|", "Pads on clips"},
+                             {"p:note|", "Pads on notes"}, {"p:drum|", "Pads on drums"}, {"p:session|", "Pads on Live"},
                              {"k:device|", "Knobs on a device"}, {"k:vol|", "Knobs on volumes"}, {"k:pan|", "Knobs on pans"}};
 std::string layerName(const std::string& id) {
   for (auto& l : kLayers) if (id == l.id) return l.name;

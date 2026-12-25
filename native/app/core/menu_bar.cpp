@@ -244,6 +244,7 @@ const BarLine kBar[] = {
     item("Abacus", "fx.abac.add"),  // creative devices, group Time
     item("Colibri", "fx.colib.add"),
     item("Bad Signal", "fx.bsig.add"),
+    item("Punch Card", "fx.pcard.add"),
     item("Ceiba", "fx.ceiba.add"),  // creative devices, group Ringing and feedback
     item("Crystal Forest", "fx.obsid.add"),
     item("Serpent", "fx.serp.add"),
@@ -391,6 +392,10 @@ const BarLine kBar[] = {
     item("Next Part", "live.next"),
     item("Previous Part", "live.prev"),
     item("Stay in This Part", "live.cancel"),
+    line(),
+    item("Set List…", "set.list"),
+    item("Next Song of the Set", "set.next"),
+    item("Previous Song of the Set", "set.prev"),
     line(),
     item("Hold the Selected Track in Its Part", "live.hold"),
     item("Let Go of Every Held Track", "live.release"),

@@ -11,6 +11,9 @@
 namespace al {
 void vst3Install();                 // fills plugHooks()
 void vst3BeginLoad();               // before a project load: marks every cached instance unused
+void vst3Ahead(bool on);            // the next song of a set, loaded beside the one that plays (parts/setlist.inc)
+bool vst3AheadClash();
+void vst3AheadOver(bool take);
 int vst3Sweep();                    // after the swap: lets go of instances the new project does not use
 std::string vst3TakeLog();          // JSON array: what was loaded, states not taken
 std::string vst3StateJson(const std::string& key, bool all = false);   // "states":{key:{state,latency}} (every instance when key is ""; without all, only those that changed)

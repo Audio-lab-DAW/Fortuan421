@@ -356,6 +356,9 @@ jobs:
           build/fortuan_native_stash_test --out nui-out/stash-orbit --theme orbit | tee -a stash.txt
           build/fortuan_native_live_screen_test --out nui-out/live-screen | tee live-screen.txt
           build/fortuan_native_live_screen_test --out nui-out/live-screen-orbit --theme orbit | tee -a live-screen.txt
+          build/fortuan_native_set_list_test --out nui-out/set-list | tee set-list.txt
+          build/fortuan_native_set_list_test --out nui-out/set-list-orbit --theme orbit | tee -a set-list.txt
+          build/fortuan_native_set_list_test --out nui-out/set-list-sound --engine 1 | tee -a set-list.txt
           build/fortuan_native_live_stage_test --out nui-out/live-stage | tee live-stage.txt
           build/fortuan_native_live_stage_test --out nui-out/live-stage-orbit --theme orbit | tee -a live-stage.txt
           build/fortuan_native_live_stage_test --out nui-out/live-stage-sound --engine 1 | tee -a live-stage.txt
@@ -364,6 +367,7 @@ jobs:
           { echo "### Linux Stash tab"; echo; echo '```'; grep -v '^ok' stash.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           { echo "### Linux Live on the screen"; echo; echo '```'; grep -v '^ok' live-screen.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           { echo "### Linux Live's Stage window"; echo; echo '```'; grep -v '^ok' live-stage.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### Linux Set list"; echo; echo '```'; grep -v '^ok' set-list.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: The Browser's Splice tab (with a stand-in for Splice)
         run: |
           set -o pipefail
@@ -485,6 +489,7 @@ jobs:
           build/Release/fortuan_native_places_test.exe --out nui-out/places || bad="$bad places"
           build/Release/fortuan_native_stash_test.exe --out nui-out/stash || bad="$bad stash"
           build/Release/fortuan_native_live_screen_test.exe --out nui-out/live-screen || bad="$bad live-screen"
+          build/Release/fortuan_native_set_list_test.exe --out nui-out/set-list || bad="$bad set-list"
           build/Release/fortuan_native_live_stage_test.exe --out nui-out/live-stage || bad="$bad live-stage"
           build/Release/fortuan_native_live_mix_test.exe --out nui-out/live-mix || bad="$bad live-mix"
           build/Release/fortuan_native_splice_test.exe --out nui-out/splice || bad="$bad splice"
@@ -705,7 +710,7 @@ jobs:
   web:
     # the same C++ app built to WebAssembly (Skia on WebGL 2): the browser preview, 'tools/native-app/dev.sh preview'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45   # the build alone takes 17 to 28 minutes
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
       - name: Tools

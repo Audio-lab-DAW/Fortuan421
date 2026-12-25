@@ -12,7 +12,7 @@ Code: `native/app/ctl/`. Test: `build/fortuan_native_ctl_test --out DIR` (ctest 
 - `model.h`: `ctl::Model`, everything a controller sees and does in the app. The song layer implements it;
   `EmptyModel` until a song is open; tests use a fake.
 - `push1.*`: Push 1. One state machine; `paint()` computes the wanted screen / pads / buttons and sends only what differs.
-  Note (in key / chromatic, fourths / thirds / in a row), Drum (kit colours, 4x4), Session (clips, scenes), Mixer
+  Note (in key / chromatic, fourths / thirds / in a row), Drum (kit colours, 4x4), Session (Live: the parts, see below), Mixer
   (Volume: pad meters, master meter on the rate column), device / volume / pan knobs with banks, touch read-out,
   tempo knob = song position (Shift tempo), swing knob = selected track volume, 9th knob, Scales page, Repeat =
   arpeggiator (`arp.*`), tap vs hold on Repeat / Scales / Quantize (`midi.pushHold`), browser on the display
@@ -123,11 +123,15 @@ Brought back from the old app (commit `8264f85b`), with the same timings.
 - **Scales** stays on when you go to Note; its button keeps glowing until it is pressed on its own page.
 - **Strum** (`arp.*`): Repeat page, knob 8 = strum time (Off, 5 to 250 ms), last knob = Mode (Arp, Arp + Strum, Strum). Pads the arpeggiator holds are dim
   green, the sounding note bright green. Switching Hold off ends the kept notes.
-- **The Live view on the pads** (`push1_live.cpp`, plan `docs/clips/live-bars-plan.md` 3.1 and 3.3): while the app shows Live, Session mode is the page:
-  a row = a track (Up / Down move by one), a column = a step (`Song::livePads`). Lit one step below full = has clips; under the
-  playhead it is full, and pale from the second loop inside it. A tap empties a lit pad, or fills an empty one with the track's last selected clip (`Song::tapLivePad`), one undo step.
-  The upper buttons are pages A to H with their letters on the last display line: green = shown, yellow = waits for the end of the pass, `+` = new
-  page (also while playing, `LiveView::goPage`). Mute or Solo turns the row into mute or solo. The scene buttons are dark there.
+- **Live on the Push** (`push1_live.cpp`; the parts: [live-engine.md](live-engine.md), [live-screen.md](live-screen.md)): Session = Live on and
+  its page, again = Live off and back to the notes. The upper buttons under the display are the parts of the song, their names stand above
+  them on the last line, `+` after the last one makes a new part (Shift + it = a copy of the playing one). Green = plays, yellow and
+  blinking = waits, amber = there. More than eight parts: Left / Right move along; the page follows a part that is chosen elsewhere.
+  Pads: a row = a track (Up / Down), a column = a part. In the track's colour: full where it plays, dim where it has something, blinking
+  in the waiting part, grey for the rest of the playing column and for muted clips, pale in a held track's own part. A pad plays its
+  part. The button at the right end of a row holds the track (lit = held). The display says how the playing part goes on.
+  With a [set list](set-list.md) the third line is the next song and how it stands; Shift + Session = it takes over (again = it does not).
+  Launchpads and APCs show the same grid. With `fn::partsLive` false the clips' session grid is there as before.
 - Left out: chord voicing (was in the old panel only), and the Push following a Mixer that was opened in the app.
 
 ## Not done yet

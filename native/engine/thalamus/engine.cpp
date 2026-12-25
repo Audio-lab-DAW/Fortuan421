@@ -192,6 +192,7 @@
 // alengine 1.85 (25 Dec): each part of Live with its own mix: a modulator can start again with the part ("rt":3; no rate = once a part)
 //   or count its rounds ("t":"pass"), a part's knobs can pick a value each round (the pass is al::partPass of the part and its round);
 //   without Live "sp" says where the song's parts are (core/mod_graph.h, core/rand_range.h).
+// alengine 1.82 (25 Dec): {"cmd":"setnext"}: the set list, the next song loaded beside the one that plays (parts/setlist.inc).
 // alengine 1.81 (25 Dec): the modulator Weather (core/weather.h), and the net of the modulator Web (core/web.h).
 // alengine 1.84 (25 Dec): the modulator Tide (core/tide_mod.h): water with a float for every knob, stones thrown by notes or a sound.
 // alengine 1.83 (25 Dec): the Morph pad (core/morph.h): one finger between up to five settings of a device; its choices switch in a fade ("vals").
@@ -663,6 +664,7 @@ using namespace al;
 #include "parts/clips_live.inc"
 static double framesPerBeat();
 #include "parts/live.inc"
+#include "parts/bridge.inc"
 #include "parts/difference.inc"
 #include "parts/render.inc"
 #include "parts/meters.inc"
@@ -671,6 +673,7 @@ static double framesPerBeat();
 #include "parts/scene.inc"
 #include "parts/bounce.inc"
 #include "parts/freeze.inc"
+#include "parts/setlist.inc"
 #include "parts/socket.inc"
 #include "parts/device_args.inc"
 #include "parts/record.inc"
@@ -909,6 +912,10 @@ Position position() {
     p.framesPerBeat = E.outFpb.load(std::memory_order_relaxed);
     return p;
 }
+void setPrepare(const al::SceneDoc& doc, const std::string& autoList, const std::string& parts, uint32_t id) { std::lock_guard<std::mutex> g(E.cmdM); ::setPrepare(doc, autoList, parts, id); }
+void setDrop() { std::lock_guard<std::mutex> g(E.cmdM); ::setDrop(); }
+SetNext setNext() { SetNext n; n.state = (SetNext::State)::setState(n.id, n.why, n.clash); return n; }
+std::string setTake(uint32_t id) { std::lock_guard<std::mutex> g(E.cmdM); return ::setTake(id); }
 std::string parts(const std::string& state) { std::lock_guard<std::mutex> g(E.cmdM); return partsCmd(state); }
 PartsNow partsNow(long long ns) {
     PartsNow r; long long v[Eng::LVP]; const double fpb = E.outFpb.load(), rate = E.rate.load(); if (!partsRead(v) || !(fpb > 0) || !(rate > 0)) return r;

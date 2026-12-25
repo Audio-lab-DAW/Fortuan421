@@ -417,15 +417,17 @@ void mid(SkCanvas* c, const Ctx& x, const std::string& s, SkRect r, float size, 
 }
 }  // namespace
 
-void drawRecPicture(SkCanvas* c, const SkRect& box, SkColor col, float level) {
+static SkColor signInk(Sign s) { return s == Sign::Mic ? pageTheme().rec : pageTheme().accent; }
+
+void drawSignPicture(SkCanvas* c, const SkRect& box, const TrackSign& g) {
   const float h = std::min(24.f, std::min(box.width(), box.height()) * 0.7f);
-  drawSign(c, Sign::Mic, {box.centerX() - signWidth(Sign::Mic, h) / 2, box.centerY() - h / 2}, h, col, 0, level);
+  drawSign(c, g.sign, {box.centerX() - signWidth(g.sign, h) / 2, box.centerY() - h / 2}, h, signInk(g.sign), g.turned, g.value);
 }
 
-float recSign(SkCanvas* c, const Ctx& x, float left, const SkRect& r, float level) {
+float signBefore(SkCanvas* c, float left, const SkRect& r, const TrackSign& g) {
   const float h = std::min(15.f, r.height() - 2);
-  drawSign(c, Sign::Mic, {left, r.centerY() - h / 2}, h, x.th.rec, 0, level);
-  return signWidth(Sign::Mic, h) + 5;
+  drawSign(c, g.sign, {left, r.centerY() - h / 2}, h, signInk(g.sign), g.turned, g.value);
+  return signWidth(g.sign, h) + 5;
 }
 
 void drawArrow(SkCanvas* c, SkPoint at, float size, float down, const SkPaint& line) {
@@ -499,7 +501,7 @@ void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& 
         for (int q = 0; q < 3; ++q) { const float a = 1.5707963f + q * 1.0471976f; c->drawLine(l + rr - std::cos(a) * rr, cy - std::sin(a) * rr, l + rr + std::cos(a) * rr, cy + std::sin(a) * rr, fp); }
         l += rr * 2 + 4;
       }
-      if (s.rec >= 0) l += recSign(c, x, l, r, s.rec);
+      if (s.sign.on) l += signBefore(c, l, r, s.sign);
       std::string n = s.name;
       if (textW(x, n, size) > r.right() - l) {
         while (!n.empty() && textW(x, n + "...", size) > r.right() - l) utf8::pop(n);

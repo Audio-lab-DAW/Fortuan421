@@ -155,6 +155,8 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Proxima Centauri `inst.acen.add`
   - Quasar `inst.quasar.add`
   - Resonant Matter `inst.rmat.add`
+  - Starlings `inst.starl.add`
+  - Butterfly `inst.bfly.add`
   - Topograph `inst.topo.add`
 - Track Presets… `track.presets`
 
@@ -171,6 +173,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 
 - Mute `track.mute`
 - Solo (S) `track.solo`
+- Solo: Add This Track `track.soloOther`
 - Solo Only This, and Back `track.soloOnly`
 - Clear Every Solo `track.clearSolos`
 - Arm for Recording (C) `rec.arm`
@@ -188,6 +191,13 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Prism `fx.prism.add`
   - Synapse `fx.snps.add`
   - Tide `fx.tide.add`
+  - Abacus `fx.abac.add`
+  - Colibri `fx.colib.add`
+  - Bad Signal `fx.bsig.add`
+  - Punch Card `fx.pcard.add`
+  - Ceiba `fx.ceiba.add`
+  - Crystal Forest `fx.obsid.add`
+  - Serpent `fx.serp.add`
   - Device from a File… `device.import`
 - Effect Rack
   - Put the Track's Effects in a Rack `fx.rack`
@@ -253,7 +263,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Audio
   - Audio Clip Device `clip.device`
   - Spectrum View `audio.spectral`
-  - Strip Silence… `clip.stripSilence`
+  - Remove Silence… `clip.stripSilence`
   - Slice… `smp.slice`
   - Slice to Drum Pads `clip.toDrumPads`
   - Consolidate… `clip.consolidate`
@@ -303,6 +313,9 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Next Part `live.next`
   - Previous Part `live.prev`
   - Stay in This Part `live.cancel`
+  - Set List… `set.list`
+  - Next Song of the Set (Shift+N) `set.next`
+  - Previous Song of the Set `set.prev`
   - Hold the Selected Track in Its Part `live.hold`
   - Let Go of Every Held Track `live.release`
   - Copy This Part Beside the Song `live.copy`

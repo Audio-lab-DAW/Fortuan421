@@ -57,8 +57,8 @@ std::string clickLine(double endBeat, double gain, const song::TempoMap* tempo =
 struct CountIn { double ms = 0; std::string line; };
 CountIn countInLine(const Metro& m, int bars, int n, int d, double bpm, bool clicks);
 
-// Tap tempo: the tempo of the last taps (up to eight, so one late tap moves it little). A pause of two seconds, or a
-// tap far off the others, starts anew.
+// Tap tempo: the tempo of the last taps (up to eight, so one late tap moves it little). A pause of three seconds, or
+// a tap far off the others, starts anew.
 struct TapTempo {
   std::vector<double> at;
   // a tap at time t (seconds): the tempo so far, 0 after the first tap

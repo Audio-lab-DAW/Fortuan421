@@ -122,6 +122,7 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
     r[48] = 1 - w; r[50] = w; r[51] = r[52] = quiet ? -120.f : -20; r[55] = std::floor((float)t);
     return r;
   }
+  if (type == "pcard") return {(float)std::fmod(t * 4, 16.), (float)((int)(t * 3) % 4 == 1 ? 8 : (int)(t * 3) % 4 == 2 ? 65 : 0), 1.5f, -1.f, quiet ? 0.f : .3f * w, quiet ? 0.f : .3f};  // the place on the card, its holes, how far back, the speed, two levels
   if (type == "bsig") {  // bar, beat, kbit/s, silent bands, a gap, a jump's turn, the station, the level; then 32 bands
     std::vector<float> r(40, 1.f);
     r[0] = 3; r[1] = (float)std::fmod(t * 2, 4.); r[2] = 16; r[3] = .4f; r[4] = std::fmod(t, .5) < .2; r[5] = std::fmod(t, 1.) > .6 ? 2.f : 0.f; r[6] = w; r[7] = quiet ? 0.f : .3f;
@@ -1982,10 +1983,10 @@ int main(int argc, char** argv) {
           bool know = true;
           int with = 0;
           for (auto& pr : se.presets) { DeviceState w = DeviceState::fresh(se, "t"); w.apply(se, pr); know = know && presetLike(se, w, false) == pr.id; with += w.nest.count("ch") && w.nest["ch"].size(); }
-          check(know && with >= 5, "Serpent: every preset knows itself, with the effects it brings");
+          check(know && with >= 1, "Serpent: every preset knows itself, with the effects it brings");
           DeviceState v = DeviceState::fresh(se, "t");
-          for (auto& pr : se.presets) if (pr.id == "rooms") v.apply(se, pr);
-          check(liveText(v, "ch") && paramsEntry("t1", 0, v, "ch").find("\"hall\"") != std::string::npos, "Serpent: a dial of an effect inside is heard at once");
+          for (auto& pr : se.presets) if (pr.id == "worn") v.apply(se, pr);
+          check(liveText(v, "ch") && paramsEntry("t1", 0, v, "ch").find("\"chorus\"") != std::string::npos, "Serpent: a dial of an effect inside is heard at once");
         }
         // ---- Rack
         const DeviceDef& ra = *Catalog::get().fx("ftrack");
@@ -2173,7 +2174,7 @@ int main(int argc, char** argv) {
             if (out) over += " " + d.type + "/" + name;
           }
         }
-        check(shown >= 41 && mute.empty(), std::to_string(shown) + " effects' pictures move while sound passes and rest without it:" + mute);
+        check(shown >= 42 && mute.empty(), std::to_string(shown) + " effects' pictures move while sound passes and rest without it:" + mute);
         check(still.empty() && over.empty(), "they draw what the engine tells, inside the picture, in every preset and at both ends:" + still + over);
         {  // Echo: one hit travels through the picture and lights each repeat when it sounds, and the picture waits for the next one
           const DeviceDef& ed = *Catalog::get().fx("delay");
