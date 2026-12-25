@@ -880,7 +880,7 @@ void installMoreCommands(AppCore& app) {
     const bool rec = ap->fileServices().recording();
     const bool on = ap->frame().prefs.flag("midi.metronome") && ap->frame().prefs.flag(rec ? "midi.clickRec" : "midi.clickPlay");
     if (!on) { if (force) a->engine().send("{\"cmd\":\"click\",\"on\":false}", nullptr); st->clickEnd = -1; return; }
-    const double end = s ? std::ceil((std::max(s->endBeat, s->loopB) + 64) / 64) * 64 : 256;
+    const double end = s ? std::ceil((std::max(s->allEnd, s->loopB) + 64) / 64) * 64 : 256;
     const Metro m = metroFrom(ap->frame().prefs);
     std::string line = clickLine(end, m.gain(), s ? &s->tempo : nullptr, s ? &s->sigs : nullptr, &m);
     const size_t key = std::hash<std::string>()(line);  // the song's length, tempo changes, time signatures and the click's own settings

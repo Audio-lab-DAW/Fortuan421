@@ -161,7 +161,9 @@ DevicesDock::DevicesDock() {
     if (phase == 0) fHeldKnobs.push_back(pid); else if (phase == 2) fHeldKnobs.clear();
     return touch ? touch(pid, n, phase) : 0;
   };
-  fHost.modMenu = [this](const std::string& pid, SkPoint at, ui::MenuItem note) { modMenu(pid, at, std::move(note)); };
+  fHost.modNotes = [this](const std::string& mod) { if (rainNotes) rainNotes(fTrack, mod); };
+  fHost.modPull = [this](const std::vector<std::string>& pids) { return pullKnobs && pullKnobs(pids); };
+  fHost.modMenu = [this](const std::string& pid, SkPoint at, std::vector<ui::MenuItem> more) { modMenu(pid, at, std::move(more)); };
   // a plug-in's presets belong to that plug-in, not to all plug-ins
   static auto kind = [](const DeviceState& s) { return s.type == "vst3" ? plugKind(s) : s.type; };
   static auto inst = [](const DeviceState& s) { return s.type != "vst3" && s.inst; };
@@ -352,6 +354,8 @@ DevicesDock::DevicesDock() {
   fMods->onClose = [this] { closeModulators(); };
   fMods->lookOf = fHost.modLook;
   fMods->touch = fHost.modTouch;
+  fMods->rainNotes = fHost.modNotes;
+  fMods->pullKnobs = fHost.modPull;
   fMods->knobMenu = fHost.modMenu;
 
   // one row that scrolls as a whole, from edge to edge of the window: the track's strip, a "+", the devices (Ilja, 23 Dec 2026)
@@ -1175,7 +1179,7 @@ void DevicesDock::knobMenu(const DeviceState& s, const std::string& key, SkPoint
 }
 
 // a dial of a modulator: its lane, the modulators that move it, its default
-void DevicesDock::modMenu(const std::string& pid, SkPoint at, ui::MenuItem note) {
+void DevicesDock::modMenu(const std::string& pid, SkPoint at, std::vector<ui::MenuItem> more) {
   std::string tid, mid, key;
   if (!window() || cur() < 0 || !song::modPidParts(pid, tid, mid, key)) return;
   const fm::Value M = trackValue().get("mods");
@@ -1222,8 +1226,8 @@ void DevicesDock::modMenu(const std::string& pid, SkPoint at, ui::MenuItem note)
   for (auto& [type, name] : ModulatorsView::types()) mod.kids.push_back({"New " + name, [link, t = type, device] { link("", t, device); }});
   items.push_back(std::move(mod));
   if (knobItems) knobItems(pid, items);
+  for (ui::MenuItem& m : more) items.push_back(std::move(m));  // a note length for a dial that counts time
   items.push_back({"-"});
-  if (!note.label.empty()) items.push_back(std::move(note));
   items.push_back({"Back to the default", [this, mid, key] {
     const fm::Value M = trackValue().get("mods");
     const int i = song::modIndex(M, mid);
@@ -2146,6 +2150,8 @@ DeviceHost* DevicesDock::floatHost(const std::string& tid) {
   h->setMods = within(tid, fHost.setMods);
   h->mapMod = within(tid, fHost.mapMod);
   h->modTouch = within(tid, fHost.modTouch);
+  h->modNotes = within(tid, fHost.modNotes);
+  h->modPull = within(tid, fHost.modPull);
   h->modMenu = within(tid, fHost.modMenu);
   h->difference = within(tid, fHost.difference);
   h->differs = within(tid, fHost.differs);
