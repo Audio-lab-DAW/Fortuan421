@@ -336,8 +336,8 @@ void RecordButton::over(SkCanvas* c, const Ctx& x, bool on) {  // how loud it is
   if (!on) {  // the microphone is on: very faint, the grey face stays what it is
     if (fHeard < 0) return;
     const SkColor red = x.th.safe ? 0xffd8404a : x.th.rec;  // colour: as in paint()
-    strip(c, x, fHeard, 1, withAlpha(red, 0.14f));
-    return strip(c, x, 0, fHeard, withAlpha(red, 0.5f));
+    strip(c, x, fHeard, 1, withAlpha(red, 0.1f));
+    return strip(c, x, 0, fHeard, withAlpha(red, 0.36f));
   }
   strip(c, x, fLevel, 1, false);
   strip(c, x, 0, fLevel, true);
