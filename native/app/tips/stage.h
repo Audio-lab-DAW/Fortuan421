@@ -56,7 +56,7 @@ struct Cap {
 
 struct Tip {
   const char* id;     // stays the same for good: "clip.stretch"
-  const char* area;   // "Clips", "Tracks", "Mixer", "Automation", "Notes", "Time"
+  const char* area;   // "Clips", "Tracks", "Mixer", "Automation", "Notes", "Time", "Live", "Tools"
   const char* title;
   const char* text;   // two lines at most; {Alt} and {Mod} are named as on this computer (Option, Command; Alt, Ctrl)
   std::vector<Cap> caps;

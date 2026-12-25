@@ -122,12 +122,37 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
     r[48] = 1 - w; r[50] = w; r[51] = r[52] = quiet ? -120.f : -20; r[55] = std::floor((float)t);
     return r;
   }
+  if (type == "bsig") {  // bar, beat, kbit/s, silent bands, a gap, a jump's turn, the station, the level; then 32 bands
+    std::vector<float> r(40, 1.f);
+    r[0] = 3; r[1] = (float)std::fmod(t * 2, 4.); r[2] = 16; r[3] = .4f; r[4] = std::fmod(t, .5) < .2; r[5] = std::fmod(t, 1.) > .6 ? 2.f : 0.f; r[6] = w; r[7] = quiet ? 0.f : .3f;
+    for (size_t i = 0; i < 32; ++i) r[8 + i] = (i * 7 + (size_t)(t * 20)) % 5 > 1;
+    return r;
+  }
+  if (type == "colib") {  // 32 flowers, the sixteenth the song is at, then a flower, a speed and a level for each of four birds
+    std::vector<float> r(45, 0.f);
+    for (size_t i = 0; i < 32; ++i) r[i] = quiet ? 0.f : .05f + .3f * std::fabs((float)std::sin((double)i));
+    r[32] = (float)((int)(t * 8) % 32);
+    for (size_t k = 0; k < 4; ++k) { r[33 + 3 * k] = quiet ? -1.f : (float)((int)(t * 2 + 9. * (double)k) % 32); r[34 + 3 * k] = k == 1 ? 2.f : k == 2 ? .5f : 1.f; r[35 + 3 * k] = quiet ? 0.f : .2f * w; }
+    return r;
+  }
   // ---- G3 spectrum
   if (type == "tala") {  // where the sound is, how loud, what comes out, hits, six tiles with their gains, the cells with tiles
     std::vector<float> r(22, 0.f);
     r[0] = w; r[1] = quiet ? 0 : .3f + .5f * w; r[2] = lin / 2;
     for (int i = 0; i < 6; ++i) { r[4 + 2 * (size_t)i] = quiet || i > 3 ? -1.f : (float)((int)(t * 9) * 31 + i * 23) - 140 * (float)(((int)(t * 9) * 31 + i * 23) / 140); r[5 + 2 * (size_t)i] = i > 3 ? 0 : 1.f / (float)(i + 1); }
     for (size_t i = 16; i < 22; ++i) r[i] = (float)0xfff7ff;
+    return r;
+  }
+  if (type == "chim") {  // three animals of 16 bands in dB below their loudest, their levels, what comes out
+    std::vector<float> r(52, 0.f);
+    for (size_t s = 0; s < 3; ++s) { for (size_t i = 0; i < 16; ++i) r[s * 16 + i] = quiet ? -60.f : -21 - 20 * (float)std::sin(t * 5 + (double)(i * (s + 2)) * .7); r[48 + s] = quiet ? -100.f : -18 - 20 * w; }
+    r[51] = lin / 2;
+    return r;
+  }
+  if (type == "dune") {  // 48 bands in dB, what comes out, how many grains sound and how many trail
+    std::vector<float> r(51, 0.f);
+    for (size_t i = 0; i < 48; ++i) r[i] = quiet ? -100.f : -24 - 30 * std::fabs((float)std::sin(t * 4 + (double)i * .45));
+    r[48] = lin / 2;
     return r;
   }
   // ---- end G3
@@ -1531,6 +1556,13 @@ int main(int argc, char** argv) {
         check(td && t1.get("p").get("src").str() == "chords" && t1.get("p").get("tiles").str() == "track" && sidechainOf(t1) == "trk", "Talavera: a track as its tiles leaves its notes alone");
         check(ts.keySrc == "trk" && ts.s.count("src") && ts.s.at("src") == "chords" && back.get("src").str() == "chords" && back.get("sc").get("src").str() == "trk" && back.get("own").str() == "a,b", "Talavera: notes, track and own sounds come back from the song");
       }
+      {  // Chimera: the same, its second animal is then the track
+        const DeviceDef* cd = Catalog::get().fx("chim");
+        const fm::Value c1 = withSidechain(cd ? withP(newFx(*cd, "c1"), "src", fm::Value::str("chords")) : fm::Value(), "trk");
+        const DeviceState cs = first(c1);
+        const fm::Value back = fxValue(c1, cs).get("p");
+        check(cd && c1.get("p").get("tiles").str() == "track" && sidechainOf(c1) == "trk" && back.get("src").str() == "chords" && back.get("sc").get("src").str() == "trk", "Chimera: a track as its second animal, and its notes stay where they come from");
+      }
       // Tide's bands and Tide Notes' melody get the same notes from the song
       for (const char* type : {"tide", "ntide"}) {
         const DeviceDef* wd = Catalog::get().fx(type);
@@ -2141,7 +2173,7 @@ int main(int argc, char** argv) {
             if (out) over += " " + d.type + "/" + name;
           }
         }
-        check(shown >= 39 && mute.empty(), std::to_string(shown) + " effects' pictures move while sound passes and rest without it:" + mute);
+        check(shown >= 41 && mute.empty(), std::to_string(shown) + " effects' pictures move while sound passes and rest without it:" + mute);
         check(still.empty() && over.empty(), "they draw what the engine tells, inside the picture, in every preset and at both ends:" + still + over);
         {  // Echo: one hit travels through the picture and lights each repeat when it sounds, and the picture waits for the next one
           const DeviceDef& ed = *Catalog::get().fx("delay");

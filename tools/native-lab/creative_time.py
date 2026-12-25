@@ -54,24 +54,80 @@ ABACUS = device(
     [('shuffle', 'Grooves|Shuffled kit', beads(0, 0, 1, 2, 0, 3, 1, 2, rep=15)),
      ('hatslate', 'Grooves|Hats come late', beads(0, 0, 0, 0, 0, 1, 2, 3, step='1/32', rep=50, width=60)),
      ('offhats', 'Grooves|Hats on the other foot', beads(0, 0, 0, 0, 1, 1, 3, 3, step='1/8', rep=20, width=20)),
-     ('halfclap', 'Grooves|Snare waits a beat', beads(0, 0, 4, 4, 4, 4, 0, 0, width=0)),
-     ('lilt', 'Grooves|Triplet lilt', beads(0, 0, 1, 0, 2, 1, 2, 1, step='1/8T', rep=20, width=60)),
      ('stumble', 'Grooves|Stumbling machine', beads(0, 2, 5, 1, 3, 7, 6, 2, step='1/32', width=35)),
+     ('snareback', 'Grooves|Snare steps back', beads(0, 0, 0, 1, 1, 2, 2, 2, rep=20, width=30)),
+     ('trihats', 'Grooves|Hats in triplets', beads(0, 0, 0, 0, 1, 1, 2, 2, step='1/8T', rep=60, width=70)),
+     ('lilt2', 'Grooves|Triplet stairs', beads(0, 0, 1, 1, 2, 2, 3, 3, step='1/8T', rep=15, width=60)),
      ('waterfall', 'Waves|Waterfall', beads(0, 1, 2, 3, 4, 5, 6, 7, rep=30, width=80)),
-     ('spray', 'Waves|Quick spray', beads(0, 0, 3, 6, 2, 5, 7, 4, step='1/32', rep=45, width=100)),
-     ('lastbass', 'Waves|Air first, bass last', beads(7, 6, 5, 4, 3, 2, 1, 0, width=60)),
-     ('twohands', 'Waves|Two hands', beads(0, 0, 4, 0, 4, 0, 4, 0, step='1/8', rep=35, width=100)),
+     ('quickfall', 'Waves|Quick waterfall', beads(0, 0, 1, 2, 3, 4, 5, 6, step='1/32', rep=35, width=100)),
+     ('airfirst', 'Waves|The air goes first', beads(0, 0, 5, 4, 3, 2, 1, 0, step='1/32', rep=10, width=60)),
      ('toprings', 'Echoes|Only the top repeats', beads(0, 0, 0, 0, 0, 3, 3, 3, rep=70, width=70)),
-     ('bodyecho', 'Echoes|The body answers', beads(0, 0, 3, 3, 3, 0, 0, 0, step='1/8', rep=55, width=40)),
-     ('ownpulse', 'Echoes|Every rod its own pulse', beads(0, 0, 3, 5, 2, 7, 4, 6, rep=65, width=100)),
-     ('voicetail', 'Voices and chords|Consonants fly off', beads(0, 0, 0, 0, 0, 0, 2, 3, step='1/8', rep=60, width=90)),
+     ('bodyback', 'Echoes|The body answers soon', beads(0, 0, 2, 2, 1, 0, 0, 0, rep=45, width=40)),
+     ('esses', 'Voices and chords|Consonants fly up', beads(0, 0, 0, 0, 2, 3, 4, 5, step='1/16T', rep=60, width=100)),
      ('bloom', 'Voices and chords|Slow bloom', beads(0, 1, 1, 2, 3, 4, 5, 6, step='1/8', rep=45, width=90)),
      ('strum', 'Voices and chords|Strummed by the spectrum', beads(0, 1, 1, 2, 2, 3, 3, 4, step='1/16T', rep=0, width=70)),
-     ('clean', 'Basics|All beads down', beads(0, 0, 0, 0, 0, 0, 0, 0)),
-     ('live', 'Basics|Shuffled kit for playing live', beads(0, 0, 1, 2, 0, 3, 1, 2, rep=0, split='quick'))],
+     ('strumecho', 'Voices and chords|Strummed, with an echo', beads(0, 0, 1, 1, 2, 2, 3, 3, rep=40, width=90)),
+     ('livehats', 'For playing live|Hats come late, no delay', beads(0, 0, 0, 0, 0, 1, 2, 3, step='1/32', rep=50, width=60, split='quick'))],
     'shuffle')
 
-DEVICES = [ABACUS]
+# ------------------------------------------------------------------------------------------------ Colibri (dev_colib.h)
+NOTES = [('1/32', '1/32'), ('1/16T', '1/16 triplet'), ('1/16', '1/16'), ('1/8T', '1/8 triplet'), ('1/8', '1/8'), ('1/4', '1/4')]
+
+COLIBRI = device(
+    'colib', 'Colibri', '#3ecf8e', 'Delay & space',
+    'Hummingbirds hover over what you just played: each picks a tiny moment of the last two bars, repeats it in time, slower, as it is or an octave up, and flies on',
+    [dial('birds', 'Birds', 1, 4, 2, 'n'), dial('oct', 'Octaves', 0, 100, 50, '%'), dial('rev', 'Backwards', 0, 100, 0, '%'),
+     dial('seed', 'Flight', 1, 99, 1, 'n'), dial('lo', 'Low cut', 40, 1500, 90, 'Hz', log=1), dial('width', 'Width', 0, 100, 70, '%'), dial('mix', 'Mix', 0, 100, 45, '%')]
+    + [dial('p%d' % i, 'Bird %d stays on' % i, 0, 32, 0, 'n') for i in (1, 2, 3, 4)],
+    [choice('sip', 'Sip', NOTES, '1/16'),
+     choice('stay', 'Stay', [('0.5', '1/2 beat'), ('1', '1 beat'), ('2', '2 beats'), ('4', '4 beats')], '2'),
+     choice('how', 'Fly', [('all', 'Up and down'), ('up', 'Only up'), ('down', 'Only down')], 'all'),
+     choice('when', 'Come', [('always', 'Always'), ('between', 'Between the notes'), ('gaps', 'When I stop')], 'always')],
+    [('meadow', 'Gardens|Garden', dict(birds=3, sip='1/8', stay='2', oct=100, seed=2, lo=250, width=100, mix=50)),
+     ('hover', 'Gardens|Hovering octaves', dict(birds=4, sip='1/4', stay='2', oct=100, width=100, seed=12, mix=65)),
+     ('glitter', 'Gardens|Glitter above', dict(birds=3, sip='1/16', stay='2', oct=100, width=100, seed=7, mix=35)),
+     ('glitter3', 'Gardens|Glitter in triplets', dict(birds=3, sip='1/16T', stay='1', oct=100, how='up', lo=400, width=100, seed=14, mix=45)),
+     ('light', 'Gardens|Slow light', dict(birds=4, sip='1/4', stay='4', oct=100, how='up', lo=350, width=100, seed=21, mix=60)),
+     ('one', 'One bird|Straight sixteenths', dict(birds=1, sip='1/16', stay='2', oct=0, width=0, mix=50)),
+     ('one3', 'One bird|Straight triplets', dict(birds=1, sip='1/8T', stay='2', oct=0, width=0, seed=5, mix=50)),
+     ('oneup', 'One bird|An octave up', dict(birds=1, sip='1/16', stay='1', oct=100, how='up', lo=200, width=0, seed=8, mix=50)),
+     ('busy', 'Rhythms|Nervous', dict(birds=2, sip='1/32', stay='0.5', oct=70, how='up', lo=300, seed=3, width=100, mix=40)),
+     ('alone', 'Rhythms|Mostly birds', dict(birds=4, sip='1/16', stay='2', oct=100, seed=2, width=100, mix=70)),
+     ('hocket', 'Rhythms|Between the hits', dict(birds=2, sip='1/16', stay='1', oct=60, how='up', when='between', lo=200, seed=10, width=80, mix=50)),
+     ('flock', 'Answers|A flock after the phrase', dict(birds=4, sip='1/16T', stay='0.5', oct=80, rev=30, width=100, when='gaps', seed=9, mix=50)),
+     ('answer', 'Answers|The last note goes on', dict(birds=1, sip='1/16', stay='2', oct=0, width=0, when='between', seed=6, mix=50)),
+     ('snares', 'Held flowers|Two and four, held', dict(birds=4, sip='1/16', stay='1', oct=60, how='up', p1=5, p2=13, p3=21, p4=29, lo=250, width=90, seed=2, mix=45))],
+    'meadow')
+
+# ------------------------------------------------------------------------------------------------ Bad Signal (dev_bsig.h)
+def signal(squeeze=0, lost=0, jump=0, recep=100, **more):
+    return dict(squeeze=squeeze, lost=lost, jump=jump, recep=recep, **more)
+
+
+BADSIGNAL = device(
+    'bsig', 'Bad Signal', '#f25fa2', 'Colour & distortion',
+    'Every broken connection in one box: a file squeezed too far, lost packets on a call, a disc that jumps, a station that fades',
+    [dial('squeeze', 'Squeeze', 0, 100, 60, '%'), dial('lost', 'Lost', 0, 100, 25, '%'), dial('jump', 'Jump', 0, 100, 20, '%'),
+     dial('recep', 'Reception', 0, 100, 85, '%'), dial('seed', 'Luck', 1, 99, 1, 'n'), dial('hold', 'Hold still', 0, 64, 0, 'n'), dial('mix', 'Mix', 0, 100, 100, '%')],
+    [choice('when', 'Faults', [('free', 'Any time'), ('1/16', 'On 1/16'), ('1/8', 'On 1/8'), ('1/4', 'On the beat')], 'free'),
+     choice('turn', 'Turn', [('disc', 'One turn of the disc'), ('1/8', '1/8'), ('1/16', '1/16'), ('1/32', '1/32')], 'disc')],
+    [('call', 'Calls|Video call', signal(58, 45)),
+     ('badline', 'Calls|A worse line', signal(62, 58, seed=4)),
+     ('room', 'Calls|Conference room', signal(52, 40, 0, 86, seed=7)),
+     ('freeze', 'Calls|The picture freezes', signal(56, 30, 40, when='1/16', turn='1/16', seed=6)),
+     ('copied', 'Files|Copied too often', signal(52, 18, seed=3)),
+     ('skip16', 'Discs|Skips on the beat', signal(0, 0, 55, when='1/16', turn='1/16', seed=2)),
+     ('skip32', 'Discs|Fast skip', signal(0, 0, 45, when='1/16', turn='1/32', seed=5)),
+     ('groove', 'Discs|One groove back', signal(30, 0, 45, when='1/8', turn='1/8', seed=8)),
+     ('kitchen2', 'Radio|Kitchen radio', signal(35, 0, 0, 62, seed=9)),
+     ('drive', 'Radio|Night drive', signal(0, 0, 0, 38, seed=2)),
+     ('packets', 'In the groove|Packets on sixteenths', signal(50, 55, when='1/16', hold=3)),
+     ('stutter', 'In the groove|Stuttering call', signal(55, 25, 65, when='1/16', turn='1/32', hold=8)),
+     ('all2', 'Everything|All at once', signal(58, 40, 35, 70, when='1/16', turn='1/16', seed=5)),
+     ('worn2', 'Everything|A little worn', signal(45, 15, 0, 88, seed=2))],
+    'call')
+
+DEVICES = [ABACUS, COLIBRI, BADSIGNAL]
 
 
 def main():

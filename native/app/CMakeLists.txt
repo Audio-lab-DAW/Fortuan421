@@ -131,9 +131,9 @@ add_library(fn_core STATIC
   song/devices_edit.cpp song/fx_groups.cpp song/double_clip.cpp song/join.cpp song/knobs.cpp song/plugs.cpp devices/song_link.cpp devices/note_lengths.cpp devices/own_presets.cpp devices/macros.cpp arrange/macro_turn.cpp devices/track_pick.cpp devices/dock.cpp devices/dock_groups.cpp devices/mods.cpp devices/track_strip.cpp  # stage 9 part 2
   devices/family.cpp devices/drag.cpp  # task W2-A
   devices/design.cpp devices/fx_pics.cpp devices/fx_pics2.cpp devices/fx_pics3.cpp devices/fx_pics4.cpp devices/fx_pics5.cpp devices/fx_pics6.cpp devices/fx_pics7.cpp devices/fx_pics8.cpp devices/fx_pics9.cpp devices/fx_pics10.cpp devices/gauge.cpp devices/choice_strip.cpp devices/vol_shape.cpp devices/pic_tools.cpp  # the redesigned devices
+  devices/fx_pics_abac.cpp devices/fx_pics_colib.cpp devices/fx_pics_bsig.cpp  # creative devices, group Time
   devices/fx_pics_play.cpp devices/fx_pics_own.cpp  # creative devices, the notes
-  devices/fx_pics_abac.cpp  # creative devices, group Time
-  devices/fx_pics_tala.cpp  # creative devices, group Spectrum
+  devices/fx_pics_tala.cpp devices/fx_pics_chim.cpp devices/fx_pics_dune.cpp  # creative devices, group Spectrum
   devices/fx_pics_ceiba.cpp devices/fx_pics_obsid.cpp devices/fx_pics_serp.cpp rest/serpent.cpp  # group Ringing and feedback
   devices/inst_pics.cpp devices/inst_pics2.cpp devices/drum_pads.cpp devices/inst_sound.cpp devices/inst_sound_psy.cpp devices/inst_sound_wt.cpp devices/inst_sound_ball.cpp
   devices/inst_pics3.cpp devices/inst_pics4.cpp devices/inst_pics5.cpp devices/inst_pics6.cpp devices/inst_pics7.cpp devices/wave_stack.cpp devices/mouth_kit.cpp devices/inst_sound_emit.cpp devices/inst_sound_grain.cpp devices/inst_sound_echo.cpp devices/inst_sound_sing.cpp devices/inst_sound_field.cpp devices/inst_sound_topo.cpp
@@ -145,7 +145,7 @@ add_library(fn_core STATIC
   arrange/map_wave.cpp
   arrange/playhead.cpp arrange/playhead_live.cpp frame/settings_playhead.cpp frame/settings_mouse.cpp frame/settings_keys.cpp platform/logi_receiver.cpp decks/models.cpp decks/proto.cpp decks/link.cpp decks/actions.cpp decks/draw.cpp decks/decks.cpp frame/settings_decks.cpp frame/keyboard_pic.cpp frame/pick_list.cpp mice/mice.cpp mice/mice_data.cpp frame/settings_theme.cpp
   song/vector_map.cpp devices/vector_map.cpp
-  song/sigil.cpp song/weather.cpp song/web.cpp song/mod_dials.cpp devices/sigil.cpp devices/weather.cpp devices/mods_move.cpp
+  song/sigil.cpp song/weather.cpp song/web.cpp song/morph.cpp song/mod_dials.cpp devices/sigil.cpp devices/weather.cpp devices/web.cpp devices/morph.cpp devices/mods_move.cpp song/tide_mod.cpp devices/tide_mod.cpp devices/mods_tide.cpp
   devices/pic_controls.cpp
   devices/wave_table.cpp devices/cast.cpp devices/cast_sounds.cpp devices/train_box.cpp core/app_train.cpp
   devices/heard.cpp
@@ -344,6 +344,7 @@ target_sources(fn_core PRIVATE cmds/arrange_commands.cpp cmds/live_commands.cpp 
 target_sources(fn_core PRIVATE song/song_key.cpp rest/song_key_window.cpp song/voice_split.cpp rest/voice_window.cpp)  # the song to another key, one track per voice
 target_sources(fn_core PRIVATE arrange/smart_snap.cpp)  # Smart snap, the sums
 target_sources(fn_core PRIVATE song/section_mix.cpp arrange/section_mixes.cpp)  # a mix of its own for a section
+target_sources(fn_core PRIVATE song/part_macros.cpp arrange/part_hands.cpp arrange/part_map.cpp arrange/live_stage.cpp)  # Live's Stage window: macros, XY pad and Fill of the parts
 target_sources(fn_core PRIVATE rest/rec_computer.cpp rest/mixfind.cpp rest/mixcalc.cpp rest/mixwin.cpp rest/fair.cpp rest/mixstore.cpp rest/autofreeze.cpp rest/mixcheck.cpp rest/references.cpp)
 target_sources(fn_core PRIVATE rest/pitch_bar.cpp rest/inst_windows.cpp rest/casts.cpp rest/cast_windows.cpp)
 if(WIN32)
@@ -537,6 +538,19 @@ if(NOT EMSCRIPTEN)
   add_executable(fortuan_native_stash_test tests/stash_test.cpp)
   target_link_libraries(fortuan_native_stash_test PRIVATE fn_core)
   # Live on the screen: the row of parts, Hold, the keys, in the whole app
+  add_executable(fortuan_native_live_stage_test tests/live_stage_test.cpp)
+  if(FN_ENGINE)  # --engine 1: macros, a glide and the Fill heard through 421Thalamus
+    target_link_libraries(fortuan_native_live_stage_test PRIVATE fn_engine_check)
+  else()
+    target_link_libraries(fortuan_native_live_stage_test PRIVATE fn_core)
+  endif()
+  add_executable(fortuan_native_live_mix_test tests/live_mix_test.cpp)  # each part with its own mix; --engine 1: a take of it against what was heard
+  if(FN_ENGINE)
+    target_link_libraries(fortuan_native_live_mix_test PRIVATE fn_engine_check)
+    target_include_directories(fortuan_native_live_mix_test PRIVATE ../engine/thalamus)
+  else()
+    target_link_libraries(fortuan_native_live_mix_test PRIVATE fn_core)
+  endif()
   add_executable(fortuan_native_live_screen_test tests/live_screen_test.cpp)
   target_link_libraries(fortuan_native_live_screen_test PRIVATE fn_core)
   # the Browser's Splice tab, with a stand-in for Splice: sign-in, search, a sound dragged in

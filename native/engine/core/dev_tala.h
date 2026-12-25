@@ -132,16 +132,12 @@ struct Wall {
     }
 };
 
-// One of our sets, played once and shared by every Talavera that uses it. It is always played and judged at 48 kHz and then brought
-// to the song's rate, so the same tiles are chosen at every rate. W48: the window at 48 kHz.
-inline std::shared_ptr<const Wall> builtIn(const std::string& set, double rate, int W48) {
-    static std::mutex m; static std::map<std::string, std::weak_ptr<const Wall>> have; static std::shared_ptr<const Wall> last[4]; static int at = 0;
-    const double sr = 48000; const int W = W48; const std::string id = set + "/" + std::to_string((int)rate) + "/" + std::to_string(W);
-    std::lock_guard<std::mutex> g(m);
-    if (auto w = have[id].lock()) return w;
-    std::vector<const SetPart*> P; for (const SetPart& p : setParts()) if (set == p.set) P.push_back(&p);
-    if (P.empty()) return nullptr;
-    struct Take { std::vector<float> l, r; }; std::vector<Take> T(P.size()); std::atomic<size_t> next{0};
+// Presets of our own instruments, each played note after note at 48 kHz, one behind the other in its own sound. Every part comes out
+// equally loud. Chimera's built-in sounds are played by this too
+struct Take { std::vector<float> l, r; };
+inline std::vector<Take> playParts(const std::vector<const SetPart*>& P) {
+    const double sr = 48000;
+    std::vector<Take> T(P.size()); std::atomic<size_t> next{0};
     auto play = [&] {
         for (size_t i; (i = next++) < P.size();) {
             const SetPart& p = *P[i]; auto I = inst::makeInstrument(p.inst); if (!I) continue;   // a tool without the instruments
@@ -164,6 +160,19 @@ inline std::shared_ptr<const Wall> builtIn(const std::string& set, double rate, 
 #else
     { std::vector<std::thread> th; const size_t c = std::min<size_t>(P.size(), std::max(1u, std::min(8u, std::thread::hardware_concurrency()))); for (size_t k = 1; k < c; k++) th.emplace_back(play); play(); for (auto& t : th) t.join(); }
 #endif
+    return T;
+}
+
+// One of our sets, played once and shared by every Talavera that uses it. It is always played and judged at 48 kHz and then brought
+// to the song's rate, so the same tiles are chosen at every rate. W48: the window at 48 kHz.
+inline std::shared_ptr<const Wall> builtIn(const std::string& set, double rate, int W48) {
+    static std::mutex m; static std::map<std::string, std::weak_ptr<const Wall>> have; static std::shared_ptr<const Wall> last[4]; static int at = 0;
+    const double sr = 48000; const int W = W48; const std::string id = set + "/" + std::to_string((int)rate) + "/" + std::to_string(W);
+    std::lock_guard<std::mutex> g(m);
+    if (auto w = have[id].lock()) return w;
+    std::vector<const SetPart*> P; for (const SetPart& p : setParts()) if (set == p.set) P.push_back(&p);
+    if (P.empty()) return nullptr;
+    std::vector<Take> T = playParts(P);
     auto w = std::make_shared<Wall>(W, sr); std::vector<std::pair<long long, int>> notes;
     for (size_t i = 0; i < P.size(); i++) { if (T[i].l.empty()) continue; for (int k = 0; k < P[i]->notes; k++) notes.push_back({(long long)w->L.size() + std::lround(P[i]->sec * sr) * k, P[i]->pitched ? P[i]->note[k] : -2}); w->L.insert(w->L.end(), T[i].l.begin(), T[i].l.end()); w->R.insert(w->R.end(), T[i].r.begin(), T[i].r.end()); }
     w->L.resize(w->L.size() + (size_t)(W * 2), 0.f); w->R.resize(w->L.size(), 0.f);

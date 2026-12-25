@@ -886,10 +886,20 @@ int main(int argc, char** argv) {
           "the Map's tab grows out of the bar's edge onto the Map");
     check(k.width() == ui::MapHandle::kW && k.height() == ui::MapHandle::kTall && k.height() >= 14, "it is the taller tab (" + std::to_string((int)k.width()) + " x " + std::to_string((int)k.height()) + ")");
     r.away();
+    r.frames(30);
     shot("map-handle-shown", k);
+    check(K->strength() == ui::MapHandle::kRest, "faint while the pointer is elsewhere");
+    r.rest({k.right() + 15, k.centerY()}, 30);
+    check(K->strength() == 1 && !K->nodding(), "clear when the pointer comes near it");
+    shot("map-handle-near", k);
     r.rest(mid(K), 20);
+    check(K->strength() == 1, "clear under the pointer");
     shot("map-handle-hover", k);
     r.away();
+    r.frames(30);
+    check(K->strength() == ui::MapHandle::kRest, "and faint again");
+    for (auto* row : M->chipRows())
+      for (auto& chip : row->children()) check(!SkRect::Intersects(chip->winRect(), k), "the tab does not lie over a switch of the Map: " + chip->describe());
     // the tab only clicks: dragging it changes nothing
     const float h0 = M->panelHeight;
     ev(PointerEvent::Move, mid(K));

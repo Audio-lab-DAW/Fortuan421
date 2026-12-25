@@ -171,7 +171,7 @@ std::pair<std::string, std::string> freeChoice(const std::string& type, const st
   static const std::map<std::string, std::pair<std::string, std::string>> kFree = {
       {"delay.time", {"sync", "free"}}, {"tdelay.time", {"sync", "free"}}, {"vdelay.time", {"sync", "free"}}, {"bdelay.time", {"sync", "free"}},
       {"etape.time", {"sync", "free"}}, {"etape.timeR", {"sync", "free"}}, {"reverb.predelay", {"psync", "free"}},
-      {"afilt.lrate", {"lsync", "free"}}, {"chorus.rate", {"sync", "free"}}, {"shaper.rate", {"rsync", "free"}},
+      {"afilt.lrate", {"lsync", "free"}}, {"chorus.rate", {"sync", "free"}}, {"shaper.rate", {"rsync", "free"}}, {"tide.rate", {"sync", "free"}},
       {"nstrum.ms", {"sync", "off"}}, {"nlen.ms", {"sync", "off"}}, {"ndelay.ms", {"sync", "off"}}, {"nbend.ms", {"sync", "off"}}, {"nlfo.hz", {"sync", "off"}},
       {"bhole.hor", {"hsync", "Free"}}, {"bhole.srate", {"ssync", "Free"}}, {"bhole.hdel", {"hdsync", "Free"}}, {"bhole.oper", {"osync", "Free"}}, {"bhole.pdel", {"pdsync", "Free"}},
       {"quasar.btime", {"bsync", "Free"}}, {"quasar.hor", {"hsync", "Free"}}, {"quasar.srate", {"ssync", "Free"}}, {"quasar.hdel", {"hdsync", "Free"}},
@@ -231,8 +231,10 @@ ui::MenuItem noteMenu(const ParamDef& q, double held, std::function<void(double)
 const ParamDef* modTime(std::string_view type, const std::string& key) {
   static const std::vector<std::pair<std::string, ParamDef>> kTimes = {
       {"lfo", {"hz", "Rate", "Hz", 0.02, 20, 1, true}}, {"sigil", {"hz", "Speed", "Hz", 0.02, 20, .5, true}},
+      {"weather", {"hz", "Pace", "Hz", .005, 4, .1, true}}, {"web", {"hz", "Swing", "Hz", .02, 8, 2, true}},
       {"env", {"a", "Attack", "ms", 1, 4000, 10, true}}, {"env", {"d", "Decay", "ms", 1, 4000, 200, true}}, {"env", {"r", "Release", "ms", 1, 8000, 300, true}},
-      {"side", {"at", "Attack", "ms", 0.1, 200, 5, true}}, {"side", {"rl", "Release", "ms", 5, 2000, 120, true}}};
+      {"side", {"at", "Attack", "ms", 0.1, 200, 5, true}}, {"side", {"rl", "Release", "ms", 5, 2000, 120, true}},
+      {"tide", {"hz", "Speed", "Hz", 0.02, 20, .25, true}}, {"tide", {"ca", "Calm after", "s", .1, 10, 1.2, true}}};
   for (auto& [t, q] : kTimes) if (t == type && q.k == key) return &q;
   return nullptr;
 }
