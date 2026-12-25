@@ -147,9 +147,12 @@ static void applyLiveOne(BusGraph* g, int ni, const Eng::LiveEv& e, int64_t now)
             case LV_MBEND: nd.npBend(e.a >> 8, e.v); break;
             case LV_MPRESS: nd.npPress(e.a >> 8, e.v); break;
             case LV_BEND: I.ctl(2, 0, std::max(-1.f, std::min(1.f, e.v))); break;
-            case LV_PRESS: I.ctl(3, 0, std::max(0.f, std::min(1.f, e.v))); break;
+            // a track with a Pressure modulator: the pressure moves what that says and not the vibrato as well (a plug-in keeps hearing it)
+            case LV_PRESS: { const float v = std::max(0.f, std::min(1.f, e.v)); nd.livePress = v;
+                bool taken = false; if (Eng::AutoSet* S = E.autoCur; S && S->g == g && !I.shared()) for (auto& s : S->src) taken = taken || (s.type == ModGraph::PRESS && s.node == ni);
+                I.ctl(3, 0, taken ? 0 : v); break; }
             default: E.liveHeldN -= nd.npClear();   // task NP 23
-                for (int k = 0; k < 128; k++) if (nd.liveHeld[k]) { nd.liveHeld[k] = 0; E.liveHeldN--; } I.allNotesOff(0); nd.chordClear(); I.ctl(2, 0, 0); I.ctl(1, 1, 0); I.ctl(3, 0, 0); break;
+                for (int k = 0; k < 128; k++) if (nd.liveHeld[k]) { nd.liveHeld[k] = 0; E.liveHeldN--; } I.allNotesOff(0); nd.livePress = 0; nd.chordClear(); I.ctl(2, 0, 0); I.ctl(1, 1, 0); I.ctl(3, 0, 0); break;
         }
         E.liveApplied++;
     }

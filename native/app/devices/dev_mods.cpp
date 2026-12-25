@@ -107,7 +107,13 @@ class DeviceMods::Slot : public View {
     const double amt = P.get("amt").isNum() ? P.get("amt").num() : 1;
     auto y = [&](double v) { return r.centerY() - (float)(std::clamp(v * amt, -1.0, 1.0) * (r.height() / 2 - 2)); };
     SkPathBuilder b;
-    if (ty == "env" || ty == "side") {
+    if (ty == "prs") {
+      const int feel = P.get("cv").isNum() ? (int)P.get("cv").num() : 2;
+      for (int i = 0; i <= 24; ++i) {
+        const SkPoint q{r.left() + r.width() * i / 24, y(std::pow(i / 24.0, feel == 1 ? .6 : feel == 3 ? 1.7 : 1.0))};
+        i ? b.lineTo(q) : b.moveTo(q);
+      }
+    } else if (ty == "env" || ty == "side") {
       const bool duck = ty == "side" && !(P.get("inv").isBool() && !P.get("inv").boolean());
       const double s = P.get("s").isNum() ? P.get("s").num() : 0.6;
       const std::pair<double, double> env[] = {{0, 0}, {.1, 1}, {.35, s}, {.7, s}, {1, 0}}, side[] = {{0, 0}, {.08, 1}, {.5, .1}, {.51, 0}, {.58, 1}, {1, .1}};

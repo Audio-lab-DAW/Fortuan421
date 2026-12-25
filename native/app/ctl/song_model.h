@@ -4,6 +4,7 @@
 #pragma once
 #include <functional>
 #include <map>
+#include <set>
 
 #include "ctl/model.h"
 #include "value.h"
@@ -124,6 +125,9 @@ class SongModel : public Model {
 
  private:
   void run(const char* id) { if (app.run) app.run(id); }
+  void addPressure(int track, const std::string& id);
+  std::map<std::string, std::map<int, float>> fPress;  // each track's pressed pads and keys (-1: the whole channel)
+  std::set<std::string> fPressAsked;           // tracks that were offered a Pressure modulator in this run
   void syncKey();                              // the piano roll's key, when it has one
   std::string sceneId(int row);
   std::string idOf(int i);

@@ -10,6 +10,7 @@
 
 #include "arrange/arrange.h"
 #include "devices/catalog.h"
+#include "devices/mods.h"
 #include "devices/song_link.h"
 #include "edits.h"
 #include "json.h"
@@ -209,12 +210,42 @@ void SongModel::note(int track, bool on, int pitch, float vel) {
   const std::string id = idOf(track);
   if (id.empty()) return;
   fArr.engine().live(id, on ? "on" : "off", pitch, vel);
+  if (!on && fPress.count(id) && fPress[id].count(pitch)) pressure(track, pitch, 0);  // a pad that was let go presses no more
   if (on) fArr.midiSeen(pitch);  // the transport bar's MIDI light
   fArr.played(id, pitch, vel, on, midiEventAge());  // Capture and Record hear it too
 }
 void SongModel::pressure(int track, int pitch, float v) {
   const std::string id = idOf(track);
-  if (!id.empty()) fArr.engine().live(id, "press", pitch, v);
+  if (id.empty()) return;
+  if (v > .2f) addPressure(track, id);
+  // the instrument has one pressure for all its notes: the hardest pad counts
+  std::map<int, float>& held = fPress[id];
+  auto most = [&] { float m = 0; for (auto& [p, x] : held) m = std::max(m, x); return m; };
+  const float before = most();
+  if (v > 0) held[pitch] = v; else held.erase(pitch);
+  if (const float now = most(); now != before) fArr.engine().live(id, "press", pitch, now);
+}
+// The first firm press on an instrument gives its track a Pressure modulator on the knob that suits it, once (the old app's way).
+// Taken out or undone it stays out: the track remembers ("przNo"), and so does this run.
+void SongModel::addPressure(int track, const std::string& id) {
+  auto* s = fArr.song();
+  if (!s) return;
+  const fm::Value T = s->value().get("tracks"), t = T.at((size_t)track), M = t.get("mods"), no = t.get("przNo");
+  if (!fPressAsked.insert(id + " " + str(t.get("inst").get("type"))).second || no.isNum() || (no.isBool() && no.boolean())) return;
+  for (size_t i = 0; i < M.size(); ++i) if (M.at(i).get("type").str() == "prs") return;
+  const std::string pid = song::pressureKnob(T, track);
+  if (pid.empty()) return;
+  fm::ObjBuilder r;
+  r.set(fm::key("pid"), fm::Value::str(pid));
+  r.set(fm::key("d"), fm::Value::num(.35));
+  std::vector<fm::Value> mods;
+  for (size_t i = 0; i < M.size(); ++i) mods.push_back(M.at(i));
+  mods.push_back(fm::objWith(fm::objWith(dev::newModulator("prs"), fm::key("dev"), fm::Value::str("inst")), fm::key("routes"), fm::makeArr({r.build()})));
+  s->editTrack(track, "Pressure modulator", [&](fm::Value& v) {
+    v = fm::objWith(fm::objWith(v, fm::key("mods"), fm::makeArr(std::move(mods))), fm::key("przNo"), fm::Value::num(1));
+    return true;
+  });
+  fArr.hEdited(false);
 }
 void SongModel::bend(int track, float v) {
   const std::string id = idOf(track);

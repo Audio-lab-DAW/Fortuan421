@@ -677,5 +677,33 @@ int pushAppChecks(const std::string& out) {
   app->controllers()->hub().setMidi(nullptr);
   check(A->markedTrack().empty(), "the Push goes: no blue box");
   check(!ch.showPresetsOnPads, "the Push goes: its presets page goes with it");
+
+  // ---- pressing harder on a held pad: a Pressure modulator on the instrument's filter, once
+  A->selectTrack(1);
+  press(Note);
+  frames(3);
+  const auto modsOf = [&] { return S->value().get("tracks").at(1).get("mods"); };
+  auto pressures = [&] { int n = 0; for (size_t i = 0; i < modsOf().size(); ++i) n += modsOf().at(i).get("type").str() == "prs"; return n; };
+  auto lean = [&](int i, int v) { m.inject("in:p1", {0xA0, (uint8_t)(36 + i), (uint8_t)v}); frames(1); };
+  if (pressures() == 0) {
+    pad(3, true);
+    lean(3, 12);
+    check(pressures() == 0, "a resting finger adds nothing");
+    lean(3, 90);
+    lean(3, 110);
+    check(pressures() == 1, "a firm press adds one Pressure modulator (" + std::to_string(pressures()) + ")");
+    std::string on;
+    for (size_t i = 0; i < modsOf().size(); ++i) if (modsOf().at(i).get("type").str() == "prs") on = std::string(modsOf().at(i).get("routes").at(0).get("pid").str());
+    check(on == song::pressureKnob(S->value().get("tracks"), 1) && !on.empty(), "on the knob that suits it: " + on);
+    lean(3, 0);
+    pad(3, false);
+    S->undo();
+    A->edited(true);
+    frames(2);
+    pad(3, true);
+    lean(3, 100);
+    check(pressures() == 0, "undone, it stays out");
+    pad(3, false);
+  }
   return gFails;
 }

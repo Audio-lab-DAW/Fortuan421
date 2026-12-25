@@ -68,8 +68,9 @@ const std::vector<ModDial>& modDials(const std::string& t) {
       {def("ho", "Together", "x%", 0, 1, .5), "ho"}, {def("pl", "Pluck", "x%", 0, 1, .6), "pl"}, {def("wi", "Wind", "x%", 0, 1, 0), "wi"},
       {def("amt", "Amount", "x%", 0, 1, 1), "amt"}, {def("gk", "Hand on knot", "n", 0, 16, 0, false, true), "gk"},
       {def("gx", "Pull left and right", "x%", -1, 1, 0), "gx"}, {def("gy", "Pull up and down", "x%", -1, 1, 0), "gy"}};
+  static const std::vector<ModDial> prs = {{def("sm", "Smooth", "ms", 1, 500, 30, true), "rl"}, {def("amt", "Amount", "x%", 0, 1, 1), "amt"}};
   static const std::vector<ModDial> none;
-  return t == "lfo" ? lfo : t == "rnd" ? rnd : t == "steps" ? steps : t == "env" ? env : t == "side" ? side : t == "sigil" ? sigil : t == "weather" ? weather : t == "web" ? web : none;
+  return t == "lfo" ? lfo : t == "rnd" ? rnd : t == "steps" ? steps : t == "env" ? env : t == "side" ? side : t == "sigil" ? sigil : t == "weather" ? weather : t == "web" ? web : t == "prs" ? prs : none;
 }
 const ModDial* modDial(const std::string& type, const std::string& key) {
   static const ModDial d{def("d", "Depth", "x%", -1, 1, .35), "od"}, c{def("c", "Centre", "x%", -1, 1, 0), "oc"}, s{def("s", "Ahead", "x%", 0, 1, 0), "ah"};
@@ -84,7 +85,7 @@ bool modDialShows(const Value& m, const ModDial& d) {
   return d.notes ? syn : d.def.k == "hz" ? !syn : true;
 }
 std::string modTypeName(const std::string& t) {
-  return t == "rnd" ? "Random" : t == "steps" ? "Steps" : t == "env" ? "Envelope" : t == "side" ? "Sidechain" : t == "vmap" ? "Vector Map" : t == "sigil" ? "Sigil" : t == "weather" ? "Weather" : t == "web" ? "Web" : "LFO";
+  return t == "rnd" ? "Random" : t == "steps" ? "Steps" : t == "env" ? "Envelope" : t == "side" ? "Sidechain" : t == "vmap" ? "Vector Map" : t == "sigil" ? "Sigil" : t == "weather" ? "Weather" : t == "web" ? "Web" : t == "prs" ? "Pressure" : "LFO";
 }
 
 int modIndex(const Value& M, const std::string& id) {

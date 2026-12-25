@@ -268,6 +268,36 @@ void testWeather() {
   }
 }
 
+// Pressure: what a pad's pressure moves, its knobs, and what the engine makes of it
+void testPressure() {
+  using MG = al::ModGraph;
+  song::Song s;
+  auto track = [](const char* type, const char* p = "{}") { return std::string(R"({"id":"ta","name":"A","kind":"inst","vol":0.5,"pan":0,"fx":[],"sends":{},"lanes":[],"clips":[],"inst":{"type":")") + type + R"(","p":)" + p + "}}"; };
+  auto knob = [&](const std::string& t) { s.openValue(parse("{\"bpm\":120,\"tracks\":[" + t + "]}"), "Pressure"); return song::pressureKnob(s.value().get("tracks"), 0); };
+  check(knob(track("saw")) == "i:ta:cutoff" && knob(track("acid")) == "i:ta:cut" && knob(track("growl")) == "i:ta:mouth" && knob(track("acen")) == "i:ta:charge", "pressing harder opens the filter, Growl's mouth, Proxima's charge");
+  check(knob(track("fila", R"({"exc":"Bow"})")) == "i:ta:bpres" && knob(track("fila", R"({"exc":"Mallet"})")) == "i:ta:bright", "a bowed string gets the bow's pressure, a struck one is brighter");
+  check(knob(track("vst3")).empty() && knob(track("pno")).empty() && knob(track("drums")).empty(), "a plug-in, a piano and a kit get none by themselves");
+  s.openValue(parse(R"({"bpm":120,"tracks":[{"id":"ta","name":"A","kind":"inst","vol":0.5,"pan":0,"fx":[],"sends":{},"lanes":[],"clips":[],"inst":{"type":"saw","p":{}},"mods":[
+    {"id":"p1","type":"prs","p":{"cv":3,"sm":30,"amt":0.5},"routes":[{"pid":"t:ta:vol","d":0.4}]}]}]})"), "Pressure");
+  const Value T = s.value().get("tracks");
+  const song::Knob sm = song::findKnob(T, "m:ta:p1:sm");
+  check(sm && sm.name() == "Pressure 1 \xC2\xB7 Smooth", "its Smooth is a knob: " + sm.name());
+  Heard h(s.autoListJson(), "vol");
+  check(h.at.size() == 1 && h.at[0] >= 0 && h.G.src[(size_t)h.at[0]].type == MG::PRESS, "the engine takes it");
+  if (h.at.size() != 1 || h.at[0] < 0) return;
+  auto& M = h.G.src[(size_t)h.at[0]];
+  auto& st = h.G.ss[h.at[0]];
+  auto held = [&](double x, int sh, double ms) { M.sh = sh; for (double t = 0; t < ms; t += 2.67) MG::pressStep(M, st, x, 2.67); return h.value(0); };
+  check(M.sh == 2 && M.rl == 30, "with its feel and its smoothing");
+  check(std::fabs(held(1, 1, 400) - .2) < 1e-3, "pressed all the way: Amount times depth");
+  const double soft = held(.5, 0, 400), even = held(.5, 1, 400), firm = held(.5, 2, 400);
+  check(soft > even && even > firm && firm > 0, "Soft, Even and Firm differ in between");
+  check(held(.03, 1, 400) < 1e-6, "a resting finger does nothing");
+  held(1, 1, 400);
+  const double early = held(0, 1, 6), late = held(0, 1, 300);
+  check(early > .02 && late < 1e-4, "let go: it glides back");
+}
+
 int main(int argc, char** argv) {
   bool engine = false;
   std::string out = "knobs-out";
@@ -288,6 +318,7 @@ int main(int argc, char** argv) {
 
   testSigil();
   testWeather();
+  testPressure();
   // ---- the list for the engine
   {
     song::Song s;
