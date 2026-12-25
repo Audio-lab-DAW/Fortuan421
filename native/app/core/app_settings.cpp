@@ -378,8 +378,7 @@ void AppCore::wireSettings() {
     ui::waveHover = p.flag("look.waveHover");
     dev::sketches = p.flag("look.sketches");
     dev::ModPicture::orbit = p.flag("look.lfoOrbit");
-    dev::pickerLook = {p.text("picker.size") == "compact", p.flag("picker.columns"), p.flag("picker.soft") && !p.flag("performance.lightest"), p.flag("picker.ticks"),
-                       p.flag("picker.bounce"), (float)p.number("picker.dim") / 100};
+    dev::pickerLook = {p.text("picker.size") == "compact", p.flag("picker.bounce")};
     ui::LoudModel::settle = p.flag("look.loudSettle");
     fArr->shrinkBar(p.flag("look.barShrink"));
     fArr->shelfTab(p.flag("look.barMoreTab"));

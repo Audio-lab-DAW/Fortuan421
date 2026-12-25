@@ -131,10 +131,10 @@ struct App {
     for (size_t i = L.size(); i-- > 0;) if (ui::View* r = go(L[i])) return r;
     return nullptr;
   }
-  ui::View* inApp(const std::string& label) {  // a button of the app itself, not of a menu
+  ui::View* inApp(const std::string& label, bool button = false) {  // a button of the app itself, not of a menu
     std::function<ui::View*(ui::View*)> go = [&](ui::View* v) -> ui::View* {
       if (v->hidden()) return nullptr;
-      if (v->describe() == label) return v;
+      if (v->describe() == label && (!button || v->winRect().width() < 60)) return v;
       for (auto& k : v->children()) if (ui::View* r = go(k.get())) return r;
       return nullptr;
     };
@@ -157,12 +157,12 @@ struct App {
   // until a swap that had to listen first is through
   bool swapped(int had, double most = 15) { const bool ok = waitFor([&] { return sim()->swap.swaps > had && !sim()->listener.flying(); }, most); settle(0.4); return ok; }
   Value pad(int t, int i) { return track(t).get("inst").get("pads").at((size_t)i); }
-  // a pad's box in the Drum kit's picture (window points): part 0 the pad, 2 its swap box
+  // a pad's box in the Drum kit's picture (window points): part 0 the pad, 2 its swap box, 3 the left arrow in it
   SkPoint padAt(int i, int part) {
     const SkRect w = dock()->instPanel()->picture()->winRect();
     const float gap = 5, cw = (w.width() - gap * 5) / 4, ch = (w.height() - gap * 5) / 4;
     const SkRect c = SkRect::MakeXYWH(w.left() + gap + (i % 4) * (cw + gap), w.top() + gap + (3 - i / 4) * (ch + gap), cw, ch);
-    return part == 2 ? SkPoint{c.right() - 30, c.bottom() - 11.5f} : SkPoint{c.left() + 20, c.top() + 10};
+    return part >= 2 ? SkPoint{c.right() - (part == 3 ? 46 : 30), c.bottom() - 11.5f} : SkPoint{c.left() + 20, c.top() + 10};
   }
   std::string said;  // the newest small notice of the similar sounds
   std::string note() const { return said; }
@@ -343,9 +343,9 @@ void whole(const std::string& out) {
     const Value p2b = a.pad(1, 2);
     check(sim::padKey(p2b) != sim::padKey(p2) && txt(p2b.get("type")) != "off", "again: the next similar sound, " + txt(p2b.get("name")));
     had = F->swap.swaps;
-    a.click(a.padAt(2, 2), 0, 1, kShift);
+    a.click(a.padAt(2, 3));
     a.swapped(had);
-    check(sim::padKey(a.pad(1, 2)) == sim::padKey(p2), "Shift-click: one step back, " + txt(a.pad(1, 2).get("name")));
+    check(sim::padKey(a.pad(1, 2)) == sim::padKey(p2), "the left arrow: one step back, " + txt(a.pad(1, 2).get("name")));
     had = F->swap.swaps;
     a.click(a.padAt(2, 2), 0, 1, kShift);
     a.swapped(had);
@@ -391,7 +391,7 @@ void whole(const std::string& out) {
     check(a.pad(1, 5).get("lock").isBool() && a.pad(1, 5).get("lock").boolean() && F->swap.locked(5), "Lock this pad locks pad 6 (Low tom)");
 
     // ---- the whole kit
-    ui::View* pill = a.inApp("Similar sounds: swap every pad for a sound like the one it has (Shift-click goes back, right-click for more; locked pads stay)");
+    ui::View* pill = a.inApp("Similar sounds: swap every pad for a sound like the one it has (the arrows go back and on, right-click for more; locked pads stay)");
     check(pill != nullptr, "the Drum kit has the similar button beside its presets");
     const Value before = a.track(1).get("inst").get("pads");
     undo0 = a.song()->history().undoSteps().size();
@@ -436,7 +436,7 @@ void whole(const std::string& out) {
     a.show(2);
     P = a.dock()->instPanel();
     check(P && P->def().type == "kick", "the Kick designer shows");
-    pill = a.inApp("Similar sound: swap to the preset that sounds most like this one (Shift-click goes back, right-click for the list)");
+    pill = a.inApp("Similar sound: swap to the preset that sounds most like this one (the arrows go back and on, right-click for the list)");
     check(pill != nullptr, "it has the similar button beside its presets");
     const std::string pre0 = P ? P->state().preset : "";
     const Value inst0 = a.track(2).get("inst");
@@ -448,6 +448,17 @@ void whole(const std::string& out) {
     std::printf("     preset %s -> %s   %s\n", pre0.c_str(), pre1.c_str(), a.note().c_str());
     check(!pre1.empty() && pre1 != pre0 && txt(a.track(2).get("inst").get("preset")) == "kick", "another preset of the Kick designer: " + pre1);
     a.png("06-preset-swapped.png");
+    // the arrows beside the sign (Ilja, 25 Dec 2026): on, and back
+    auto arrow = [&](int dir) {
+      // the button itself: the hint line shows the same words while the pointer rests on it
+      pill = a.inApp("Similar sound: swap to the preset that sounds most like this one (the arrows go back and on, right-click for the list)", true);
+      const int n = F->swap.swaps;
+      if (pill) a.click({pill->winRect().centerX() + dir * 13 * pill->winScale(), pill->winRect().centerY()});
+      a.swapped(n);
+      return a.dock()->instPanel()->state().preset;
+    };
+    const std::string onward = arrow(1), back1 = arrow(-1);
+    check(onward != pre1 && onward != pre0 && back1 == pre1, "the right arrow goes on, the left one back: " + pre1 + " > " + onward + " > " + back1);
     had = F->swap.swaps;
     cmds.run("similar.next");
     a.swapped(had);
@@ -520,7 +531,7 @@ void whole(const std::string& out) {
     a.show(3);
     P = a.dock()->instPanel();
     check(P && P->def().type == "sampler", "the Sampler shows");
-    pill = a.inApp("Similar sound: swap the sample for one of your samples that sounds like it (Shift-click goes back, right-click for the list)");
+    pill = a.inApp("Similar sound: swap the sample for one of your samples that sounds like it (the arrows go back and on, right-click for the list)");
     check(pill != nullptr, "it has the similar button, for its sample");
     const std::string buf0 = txt(a.track(3).get("inst").get("buf"));
     had = F->swap.swaps;
