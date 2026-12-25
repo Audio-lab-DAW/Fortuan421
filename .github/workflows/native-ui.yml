@@ -341,6 +341,7 @@ jobs:
           build/fortuan_native_live_screen_test --out nui-out/live-screen-orbit --theme orbit | tee -a live-screen.txt
           build/fortuan_native_set_list_test --out nui-out/set-list | tee set-list.txt
           build/fortuan_native_set_list_test --out nui-out/set-list-orbit --theme orbit | tee -a set-list.txt
+          build/fortuan_native_set_list_test --out nui-out/set-list-sound --engine 1 | tee -a set-list.txt
           { echo "### Linux Stash tab"; echo; echo '```'; grep -v '^ok' stash.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           { echo "### Linux Live on the screen"; echo; echo '```'; grep -v '^ok' live-screen.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           { echo "### Linux Set list"; echo; echo '```'; grep -v '^ok' set-list.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

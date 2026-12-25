@@ -278,6 +278,9 @@ jobs:
           # task NB RL1: a plug-in added into an open song is switched on and called at once (stopped, playing, saved and reopened, two in a row, Try again)
           python3 tools/native-lab/nb_vst3_late_add_check.py build/alengine build/VST3/Release out/l | tee -a vst3.txt
           ASAN_OPTIONS=detect_leaks=0 python3 tools/native-lab/nb_vst3_late_add_check.py build-asan/alengine build/VST3/Release out/la | tail -1 | tee -a vst3.txt
+          # Live's set list: the next song's plug-ins beside the ones that play, the change, a copy with the same plug-ins
+          python3 tools/native-lab/nb_vst3_setlist_check.py build/alengine build/VST3/Release out/s | tee -a vst3.txt
+          ASAN_OPTIONS=detect_leaks=0 python3 tools/native-lab/nb_vst3_setlist_check.py build-asan/alengine build/VST3/Release out/sa | tail -1 | tee -a vst3.txt
           python3 tools/native-lab/engine_project_test.py build/alengine build/albus out/p | tail -1 | tee -a vst3.txt
       - name: ARA with Celemony's test plug-in (task ARA) - it checks every call of the host against ARA's rules
         env:

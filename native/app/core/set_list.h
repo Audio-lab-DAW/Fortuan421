@@ -12,6 +12,7 @@
 
 namespace fn {
 class AppCore;
+namespace song { class Song; }
 
 struct SetPart { std::string id, name; SkColor color = 0; double bars = 0; };
 struct SetSong {
@@ -75,6 +76,7 @@ class SetList {
   void breakTo(int i, const std::string& part);
   void due();
   bool recording() const;
+  bool stillOpen(const song::Song* s) const;
   void facts(SetSong& s, const void* song) const;
   void readFacts();
   AppCore& fA;
@@ -83,6 +85,7 @@ class SetList {
   int fNow = -1, fWant = -1;                      // fWant: a song you chose
   std::string fWantPart;
   bool fGo = false, fAsked = false;               // it takes over as soon as it can; Live was told so
+  bool fLive = false;                             // Live was on in the last frame
   bool fDue = false;                              // Live came to rest for it
   double fDueAt = 0, fSince = 0;
   std::unique_ptr<Prep> fPrep;

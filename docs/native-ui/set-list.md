@@ -43,5 +43,7 @@ ready runs on threads of their own; the song that plays never waits for it. With
 
 ## Tests
 
-- `fortuan_native_set_list_test --out DIR [--theme NAME]`: the whole app on the test clock.
+- `fortuan_native_set_list_test --out DIR [--theme NAME]`: the whole app on the test clock. `--engine 1`: with 421Thalamus,
+  in real time; the recording has a note on every beat through both changes.
 - `python3 tools/native-lab/nb_setlist_check.py build/alengine build/albus`: the seam, sample for sample, with one path and two buffers.
+- `python3 tools/native-lab/nb_vst3_setlist_check.py build/alengine build/VST3/Release`: two songs with plug-ins beside each other.

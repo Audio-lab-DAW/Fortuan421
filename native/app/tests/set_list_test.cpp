@@ -1,9 +1,15 @@
 // Fortuan Native: the set list in the whole app (docs/native-ui/set-list.md): the window, the next song made ready beside the one that
 // plays, the change on the bar, songs that need a short stop, the commands. On the test clock, with pictures at retina size.
-//   fortuan_native_set_list_test --out DIR [--theme NAME]     (exit 0 = every check passed)
+//   fortuan_native_set_list_test --out DIR [--theme NAME] [--engine 1]     (exit 0 = every check passed)
+// --engine 1: only the change of songs with 421Thalamus, in real time; what was played is listened to (Linux and Mac: a null device).
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <string>
 #include <thread>
@@ -18,6 +24,8 @@
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
+#include "json.h"
+#include "pianoroll/piano_roll.h"
 #include "platform/fontmgr.h"
 #include "song/engine.h"
 #include "song/live_play.h"
@@ -48,6 +56,8 @@ struct TestHost : Host {
   sk_sp<SkFontMgr> fontMgr() override { return fm; }
   std::string backendName() override { return "CPU raster"; }
   double displayHz() override { return 60; }
+  std::atomic<bool> woken{false};
+  void wakeFromThread() override { woken = true; }
 };
 
 struct App {
@@ -56,9 +66,11 @@ struct App {
   sk_sp<SkSurface> surf;
   std::string out;
   double now = 0;
+  const bool real;
+  const std::chrono::steady_clock::time_point t0 = std::chrono::steady_clock::now();
   int drawn = 0;
   const int W = 1500, H = 1000;
-  App(const std::string& o, const std::string& theme) : out(o) {
+  App(const std::string& o, const std::string& theme, bool realTime = false) : out(o), real(realTime) {
     host.dir = o + "/state";
     fs::create_directories(host.dir);
     app = std::make_unique<AppCore>(host, 0, false);
@@ -71,13 +83,17 @@ struct App {
     settle(0.4);
   }
   void frame() {
-    now += 1 / 60.0;
+    if (real) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(8));
+      now = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    } else now += 1 / 60.0;
+    if (host.woken.exchange(false)) app->engineReady();
     if (!app->needsFrame(now)) return;
     ++drawn;
     app->draw(surf->getCanvas(), W * 2, H * 2, 2, now);
     app->frameDone({2.0, -1, 1000 / 60.0});
   }
-  void settle(double s = 0.3) { for (double t = 0; t < s; t += 1 / 60.0) frame(); }
+  void settle(double s = 0.3) { until(nullptr, s); }
   void png(const std::string& n) {
     SkPixmap pm;
     SkFILEWStream f((out + "/" + n).c_str());
@@ -123,22 +139,138 @@ struct App {
   ui::LiveRow* row() { return arr()->liveRow(); }
   SetList& set() { return app->setList(); }
   // a song is read on its own thread: frames until it is there
-  void ready() { for (int i = 0; i < 400 && (i < 2 || set().busy()); ++i) { frame(); std::this_thread::sleep_for(std::chrono::milliseconds(5)); } settle(0.2); }
+  void ready() { for (int i = 0; i < 4000 && (i < 2 || set().busy()); ++i) { frame(); std::this_thread::sleep_for(std::chrono::milliseconds(5)); } settle(0.2); }
   // playing, until `is` or so many seconds of the song have gone by
-  bool until(const std::function<bool()>& is, double most) { for (double t = 0; t < most && !is(); t += 1 / 60.0) frame(); return is(); }
+  bool until(const std::function<bool()>& is, double most) {
+    for (const double end = now + most; now < end && !(is && is());) frame();
+    return is && is();
+  }
   bool said(const std::string& what) { return find(what) != nullptr; }
 };
 SkPoint mid(const SkRect& r) { return {r.centerX(), r.centerY()}; }
 }  // namespace
 
+#if defined(FN_ENGINE)
+std::vector<float> readWav(const std::string& f) {  // stereo, 32 bit
+  std::ifstream in(f, std::ios::binary);
+  const std::string b((std::istreambuf_iterator<char>(in)), {});
+  std::vector<float> r;
+  const size_t d = b.find("data");
+  if (d == std::string::npos) return r;
+  r.resize((b.size() - d - 8) / 4);
+  std::memcpy(r.data(), b.data() + d + 8, r.size() * 4);
+  return r;
+}
+// Two songs of short notes, one on every beat: 120 and 96 beats a minute. After the change the notes come on, without one missing,
+// late or double, and the app has the new song without loading it
+int sound(const std::string& out) {
+  song::useThalamus();
+  const std::string rec = out + "/played.wav";
+  fs::remove(rec);
+#ifndef _WIN32
+  setenv("AL_NULL_RECORD", rec.c_str(), 1);
+#endif
+  const double bpm[2] = {120, 96};
+  std::string files[2];
+  for (int k = 0; k < 2; ++k) {
+    std::string clips;
+    for (int c = 0; c < 2; ++c) {
+      std::string notes;
+      for (int i = 0; i < 8; ++i) notes += (i ? "," : "") + std::string("{\"p\":") + std::to_string(48 + 12 * k + i % 4) + ",\"s\":" + std::to_string(i) + ",\"l\":0.12,\"v\":0.9}";
+      const std::string n = std::to_string(c), at = std::to_string(c * 8);
+      clips += (c ? "," : "") + std::string("{\"id\":\"c") + n + "\",\"name\":\"c\",\"start\":" + at + ",\"len\":8,\"off\":0,\"notes\":[" + notes + "]}";
+    }
+    fm::Value v;
+    std::string err;
+    fm::json::read("{\"bpm\":" + std::to_string(bpm[k]) + ",\"tracks\":[{\"id\":\"t" + std::to_string(k) + "\",\"name\":\"Tick\",\"kind\":\"inst\",\"color\":\"#4cc9f0\",\"vol\":0.7,\"pan\":0,\"inst\":{\"preset\":\"acid\"},\"clips\":[" + clips + "]}]"
+                   ",\"sections\":[{\"id\":\"a\",\"name\":\"A\",\"start\":0,\"len\":8,\"color\":\"#4cc9f0\"},{\"id\":\"b\",\"name\":\"B\",\"start\":8,\"len\":8,\"color\":\"#7a8bff\"}]}", v, err);
+    song::Song S;
+    S.openValue(v, k ? "Second" : "First");
+    files[k] = out + "/songs/" + (k ? "Second" : "First") + ".421";
+    check(S.save(files[k], err), "saved " + files[k] + " " + err);
+  }
+  size_t seams = 0;
+  {
+    App a(out, "", true);
+    auto* A = a.arr();
+    SetList& set = a.set();
+    set.add({files[0], files[1]});
+    check(a.app->openSong(files[0]), "the first song opens with 421Thalamus");
+    check(a.until([&] { return !A->engine().loading() && A->stats.loadOk; }, 20), "and it is loaded");
+    a.run("live.on");
+    a.live().launch(set.songs()[0].parts[0].id, 0);
+    const uint64_t loads = A->stats.loads;
+    check(a.until([&] { return set.look(1) == SetList::Look::Ready; }, 12), "the second is made ready while it plays: " + set.words(1));
+    auto go = [&](int to) {
+      a.run(to ? "set.next" : "set.prev");
+      check(a.until([&] { return a.song()->path == files[to]; }, 8) && A->playing() && a.live().on(), to ? "on to the second song" : "back to the first");
+      const double b0 = A->beatNow();
+      check(b0 >= 0 && b0 < 2.5, "the playhead is at its start (" + std::to_string(b0) + ")");
+      a.settle(0.4);
+      check(A->beatNow() > b0, "and it moves on");
+      ++seams;
+    };
+    go(1);
+    a.settle(2.2);
+    go(0);
+    a.settle(2.2);
+    check(A->stats.loads == loads, "nothing was loaded again (" + std::to_string(A->stats.loads - loads) + ")");
+    // the song on the screen is the one the engine plays: muting its track there is heard
+    A->toggleTrack(0, "mute");
+    a.settle(1.6);
+    A->stop();
+    a.settle(0.3);
+  }
+#ifndef _WIN32
+  unsetenv("AL_NULL_RECORD");
+#endif
+  const std::vector<float> w = readWav(rec);
+  std::vector<double> at;  // where the notes start, in seconds of what was recorded
+  float env = 0;
+  bool quiet = true;
+  for (size_t i = 0; i + 1 < w.size(); i += 2) {
+    const float x = std::max(std::fabs(w[i]), std::fabs(w[i + 1]));
+    env = std::max(x, env * 0.9985f);
+    if (quiet && x > 0.02f) { at.push_back((double)(i / 2) / 48000); quiet = false; }
+    else if (!quiet && env < 0.004f) quiet = true;
+  }
+  int one = 0, two = 0, wrong = 0;
+  size_t turns = 0;
+  bool second = false;
+  std::string odd;
+  for (size_t i = 1; i < at.size(); ++i) {
+    const double d = at[i] - at[i - 1];
+    const bool a = std::fabs(d - 0.5) < 0.012, b = std::fabs(d - 0.625) < 0.012;
+    if (!a && !b) { ++wrong; odd += " " + std::to_string(d) + " at " + std::to_string(at[i]); continue; }
+    ++(a ? one : two);
+    if (b != second) { second = b; ++turns; }
+  }
+  check(at.size() > 10 && one >= 6 && two >= 3 && !wrong, "a note on every beat, through both changes: " + std::to_string(one) + " at 120, " + std::to_string(two) + " at 96," + (odd.empty() ? " none out of place" : " out of place:" + odd));
+  check(turns == seams, "the tempo changed with the song, " + std::to_string(turns) + " times");
+  const double end = (double)w.size() / 2 / 48000;
+  check(!at.empty() && end - at.back() > 1.2, "muted after the change, the song is silent (" + std::to_string(at.empty() ? 0 : end - at.back()) + " s)");
+  std::printf("%d checks, %d failed\n", gChecks, gFails);
+  return gFails ? 1 : 0;
+}
+#endif
+
 int main(int argc, char** argv) {
-  std::string out = "set-list-out", theme;
+  std::string out = "set-list-out", theme, engine;
   for (int i = 1; i + 1 < argc; ++i) {
     if (std::string(argv[i]) == "--out") out = argv[++i];
     else if (std::string(argv[i]) == "--theme") theme = argv[++i];
+    else if (std::string(argv[i]) == "--engine") engine = argv[++i];
   }
   fs::remove_all(out + "/state");
   fs::create_directories(out + "/songs");
+  if (engine == "1") {
+#if defined(FN_ENGINE)
+    return sound(fs::absolute(out).string());
+#else
+    std::printf("built without 421Thalamus\n");
+    return 1;
+#endif
+  }
   App a(out, theme);
   auto* A = a.arr();
   auto& L = a.live();
@@ -164,14 +296,23 @@ int main(int argc, char** argv) {
       S->setClipNotes(id, line, false);
       S->addSection(m.parts[(size_t)k], k * 16, 16);
     }
-    S->bpm = m.bpm;
+    S->setBpm(m.bpm);
+    S->name = m.name;
     S->nameParts();
     A->edited(true);
     std::string err;
     files.push_back(out + "/songs/" + m.name + ".421");
     check(S->save(files.back(), err), std::string("saved: ") + m.name + " " + err);
   }
-  auto idOf = [&](int i, int p) { return set.songs()[(size_t)i].parts[(size_t)p].id; };
+  auto idOf = [&](int i, int p) -> std::string {
+    const auto& L = set.songs();
+    return i < (int)L.size() && p < (int)L[(size_t)i].parts.size() ? L[(size_t)i].parts[(size_t)p].id : "?";
+  };
+  auto seen = [&] {
+    std::string t;
+    for (const SetSong& x : set.songs()) t += " [" + x.name + ", " + std::to_string(x.bpm) + ", " + std::to_string(x.parts.size()) + " parts" + (x.missing ? ", missing]" : "]");
+    return t;
+  };
 
   // ---- the window
   check(a.app->openSong(files[0]), "the first song is open");
@@ -183,7 +324,7 @@ int main(int argc, char** argv) {
   check(set.songs().size() == 1 && set.now() == 0, "Add this song: it is in the set, and it is the one on screen");
   set.add({files[1], files[2]});
   a.ready();
-  check(set.songs().size() == 3 && set.songs()[1].name == "Paper Moon" && set.songs()[1].parts.size() == 2 && set.songs()[2].parts.size() == 7, "two more: their names and parts are read");
+  check(set.songs().size() == 3 && set.songs()[1].name == "Paper Moon" && set.songs()[1].parts.size() == 2 && set.songs()[2].parts.size() == 7, "two more: their names and parts are read:" + seen());
   check(std::fabs(set.songs()[1].bpm - 96) < 0.01, "and their tempo");
   check(set.next() == 1 && a.row()->nextRect().isEmpty(), "Live is off: the row shows no next song");
   a.png("three.png");
@@ -286,13 +427,18 @@ int main(int argc, char** argv) {
   set.pickSet(0);
   check(set.songs().size() == 3, "the first is as it was");
   a.ready();
-  fs::rename(files[2], files[2] + ".away");
+  const std::string lost = out + "/songs/Lost.421";
+  fs::copy_file(files[2], lost, fs::copy_options::overwrite_existing);
+  set.add({lost}, 0);
+  a.ready();
+  fs::remove(lost);
+  const std::string was = a.song()->path;
   set.play(0);
   a.settle(0.3);
   a.ready();
-  check(set.look(0) == SetList::Look::Missing && a.song()->path == files[1], "a file that is gone: said, nothing else happens: " + set.words(0));
+  check(set.look(0) == SetList::Look::Missing && a.song()->path == was, "a file that is gone: said, nothing else happens: " + set.words(0));
   a.png("missing.png");
-  fs::rename(files[2] + ".away", files[2]);
+  set.remove(0);
   set.remove(0);
   check(set.songs().size() == 2 && fs::exists(files[2]), "taken out of the set: the song's file stays");
   a.run("set.list");

@@ -283,6 +283,13 @@ int pushAppChecks(const std::string& out) {
     check(L.on() && p->mode() != Push1::Mode::Session && p->glows(p1::Session), "Note: the pads play notes, Live goes on");
     press(p1::Session);
     check(L.on() && p->mode() == Push1::Mode::Session, "Session: the parts again");
+    A->liveNext = {"Encore Song", "ready", true, false};  // (core/set_list.h says it; the set itself is tested by set_list_test)
+    frames(2);
+    check(has(p->lcd()[2], "Next song: Encore Song") && has(p->lcd()[2], "ready, Shift+Session"), "the next song of the set list is on the display (" + p->lcd()[2] + ")");
+    shot("push-live-set.png");
+    A->liveNext = {};
+    frames(2);
+    check(!has(p->lcd()[2], "Next song"), "without one the line is empty");
     press(p1::Session);
     check(!L.on() && p->mode() != Push1::Mode::Session && A->playing(), "and once more: Live is off, the song plays on");
     press(p1::Stop);

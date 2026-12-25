@@ -7,6 +7,7 @@
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
 #include "arrange/live_row.h"
+#include "arrange/loop_hand.h"
 #include "core/app_core.h"
 #include "core/set_list.h"
 #include "core/ui/face_button.h"
@@ -85,7 +86,7 @@ class SetView : public ui::View {
       const SetList::Look k = fS.look(i);
       const bool now = k == SetList::Look::Now, waits = k == SetList::Look::Waits;
       c->drawRRect(SkRRect::MakeRectXY(q, r, r), fillP(fHot.song == i && fHot.part < 0 && !fHot.pass ? ui::shade(th.strip, th.light ? -0.03f : 0.04f) : th.strip));
-      if (now || waits) edge(c, q, r, now ? ui::ArrRuler::kLoop : th.accent, waits);
+      if (now || waits) edge(c, q, r, now ? ui::loopCol() : th.accent, waits);
       const float base = q.top() + 19.5f;
       const std::string n = std::to_string(i + 1);
       textAt(c, x, n, q.left() + kSide + 14 - textW(x, n, 11), base, 11, th.lab);
@@ -126,7 +127,7 @@ class SetView : public ui::View {
         c->restore();
         if (first && !now) ui::playArrow(c, {b.right() - 9, b.centerY()}, 3.5f, waits ? th.accent : th.lab);
         textAt(c, x, cutTo(x, t.name, 12, b.width() - (first && !now ? 26 : 14)), b.left() + 9, b.centerY() + 4, 12, th.ink, false, plays);
-        if (plays || comes || (waits && first)) edge(c, b, r, plays ? ui::ArrRuler::kLoop : th.accent, !plays);
+        if (plays || comes || (waits && first)) edge(c, b, r, plays ? ui::loopCol() : th.accent, !plays);
       }
     }
     if (fTo >= 0) {  // where the song in the hand goes
@@ -247,7 +248,7 @@ class SetSheet : public rest::Sheet {
     note->setHidden(true);
     View* r = body->add<View>();
     r->row().alignItems(1).gap(8);
-    fName = r->add<ui::FaceButton>(ui::FaceButton::Drop, "", "", [this] { sets(); });
+    fName = r->add<ui::FaceButton>(ui::FaceButton::Drop, "", a.setList().names()[(size_t)a.setList().set()], [this] { sets(); });
     fName->tip = "Another set, a new one, its name";
     r->add<View>()->grow();
     fThis = r->add<ui::FaceButton>(ui::FaceButton::Key, "", "Add this song", [this] { fA.setList().addShown(); });
@@ -319,7 +320,10 @@ SetSheet* theSheet() { return static_cast<SetSheet*>(rest::findSheet("set list")
 
 void openSetList(AppCore& app) {
   if (SetSheet* s = theSheet()) { s->close(); return; }
-  rest::openSheet(app, "set list", std::make_unique<SetSheet>(app));
+  rest::Sheet* s = rest::openSheet(app, "set list", std::make_unique<SetSheet>(app));
+  const ui::ArrangeScreen* A = app.arrangement();  // under the row of parts, which stays free
+  const float top = A->timeline()->winRect().top() + ui::LiveRow::kH - A->liveRowH() + 8;
+  app.ui().placeLayer(s, {std::max(8.f, app.ui().size().width() - kW - 16), std::clamp(top, 48.f, std::max(48.f, app.ui().size().height() * 0.4f))});
 }
 
 bool setListTakes(AppCore& app, const std::vector<std::string>& files, float x, float y) {

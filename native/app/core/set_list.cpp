@@ -122,8 +122,13 @@ SetList::~SetList() {
   if (fA.fArr) fA.fArr->onSongDue = nullptr;
 }
 
+bool SetList::stillOpen(const song::Song* s) const {
+  return s == fA.fArr->song() || std::any_of(fA.fTabs.begin(), fA.fTabs.end(), [&](const AppCore::SongTab& t) { return t.song.get() == s; });
+}
+
 // nobody waits for a file that is still being read: it is let go when its thread is done
 void SetList::retire(std::unique_ptr<Prep> p) {
+  if (p->tab && !stillOpen(p->tab)) p->tab = nullptr;
   if (p->tab && p->tab != fA.fArr->song()) p->tab->playSides = false;
   if (p->th.joinable() && !p->done) fOld.push_back(std::move(p));
 }
@@ -191,7 +196,7 @@ void SetList::changed() {
   for (int i = 0; i < (int)songs().size(); ++i) fLooks.push_back((int)look(i));
   if (onChanged) onChanged();
   ui::ArrangeScreen::LiveNext n;
-  if (const int i = next(); i >= 0) {
+  if (const int i = fA.fArr->livePlay().on() ? next() : -1; i >= 0) {
     const Look l = look(i);
     n = {songs()[(size_t)i].name, words(i), l == Look::Ready || l == Look::Break || l == Look::Waits, l == Look::Waits || fGo};
     if (n.words.empty()) n.words = "next song";
@@ -437,10 +442,9 @@ void SetList::play(int i, const std::string& part) {
 void SetList::step(int dir) {
   const int n = (int)songs().size();
   if (!n) { fA.fUi.notify("The set list is empty", 0); return; }
-  const int from = fGo ? next() : fNow;
-  const int to = from < 0 ? 0 : dir > 0 && !fGo ? next() : from + dir;
+  if (fGo) { play(next(), nextPart()); return; }  // a song waits: it does not any more
+  const int to = fNow < 0 ? 0 : dir > 0 ? next() : fNow + dir;
   if (to < 0 || to >= n) { fA.fUi.notify(dir > 0 ? "That was the last song of the set" : "That is the first song of the set", 0); return; }
-  if (fGo && to == fNow) { play(from, nextPart()); return; }  // back to the one that plays: nothing waits any more
   play(to);
 }
 
@@ -538,7 +542,7 @@ std::string SetList::words(int i) const {
     case Look::Loading: return fGo ? "loading, then it takes over" : "loading";
     case Look::Ready: return "ready";
     case Look::Missing: return "the file is not there";
-    case Look::Break: return fA.fArr->engine().nextSong().shares ? "has the same plug-ins as this song: a short stop at the change" : "a short stop at the change";
+    case Look::Break: return fA.fArr->engine().nextSong().shares ? "same plug-ins: a short stop" : "a short stop";
     case Look::Waits: {
       if (!L.songWaits()) return "follows by itself";
       const std::string w = L.when();
@@ -567,6 +571,7 @@ void SetList::frame() {
   song::LivePlay& L = fA.fArr->livePlay();
   song::Engine& E = fA.fArr->engine();
   const double now = fA.fUi.now();
+  if (fPrep && fPrep->tab && !stillOpen(fPrep->tab)) drop();  // its tab was closed: it is read from its file
   if (fPrep && !fPrep->sent && fPrep->done) sent();
   NextSong n;
   if (fPrep && fPrep->sent) {
@@ -581,6 +586,7 @@ void SetList::frame() {
       n = {};
     }
   }
+  if (L.on() != fLive) { fLive = L.on(); changed(); }
   if (!L.on()) {
     if (fPrep) { fGo = fAsked = fDue = false; fWant = -1; fWantPart.clear(); drop(); changed(); }
     return;
