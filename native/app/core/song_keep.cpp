@@ -326,6 +326,7 @@ void AppCore::wireKeep() {
   fArr->onSongChanged = [this, before] { if (before) before(); songTick(false); };
   fFrame->mayQuit = [this] { return mayQuit(); };
   wireTabs();
+  wireLiveTakes();
   wireNoSong();
   fFrame->reopenLast = [this] { return reopenLast(); };
   fFrame->reopenStep = [this] { return reopenStep(); };
@@ -341,6 +342,7 @@ void AppCore::wireKeep() {
 }
 
 void AppCore::songTick(bool leaving) {
+  if (!fLiveTakes.empty() && (leaving || !fArr->playing())) writeLiveTakes();
   song::Song* s = fArr->song();
   if (!s || s->empty()) return;
   if (leaving) {
@@ -367,7 +369,8 @@ void AppCore::songTick(bool leaving) {
 }
 
 bool AppCore::keepAll() {
-  bool ok = !fArr->song() || keepSong(*fArr->song());
+  bool ok = writeLiveTakes();
+  ok = (!fArr->song() || keepSong(*fArr->song())) && ok;
   for (auto& t : fTabs) if (t.song) ok = keepSong(*t.song) && ok;
   return ok;
 }

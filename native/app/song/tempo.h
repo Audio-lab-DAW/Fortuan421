@@ -64,6 +64,10 @@ struct SigMap {
   void set(int n0, int d0, std::vector<SigPt> changes);  // changes land on bar lines
 };
 
+// a song value's own maps; bpm = its first tempo, as Song::bpm reads it
+TempoMap tempoOf(const fm::Value& song, double bpm);
+SigMap sigsOf(const fm::Value& song);
+
 // ---- onto the engine's line (JSON text in and out; each returns its input when the map is off or the text is not usable)
 std::string lineScene(const std::string& scene, const TempoMap& m);   // clips, notes, controller lanes, audio clips, 'tmap'
 fm::Value lineNodeValue(const fm::Value& node, const TempoMap& m);        // one node of a scene: its clips and audio clips
