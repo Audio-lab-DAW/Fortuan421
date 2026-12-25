@@ -1,3 +1,8 @@
+v1.859 Drawing automation makes only a few dots from the first moment, and nothing changes when you let go. Changing a part of a curve no longer leaves rows of small dots.
+v1.859 Zooming out opens the song overview much later and only when you push on, and it lies exactly over your tracks and automation.
+v1.859 The About window is new and calmer: an axolotl that swims while you look, the six main things Fortuan does, and everything else behind More features.
+v1.859 The buffer now goes from 32 up to 8192 samples, and Settings says so when your sound card doesn't take the size you chose.
+v1.859 As fast as the screen now says how fast your screen is, for example 240 a second.
 v1.858 New instrument Carousel: a turning drum that plucks a ring of strings, bells, wood, skins or glass tuned to your chord, and bows them when it turns fast.
 v1.858 New instrument Canvas: paint a sound. Left to right is time, up is higher, bright is loud. Drop a photo on it to hear it, or a sound to paint over it.
 v1.858 New instrument and effect Throat: a voice that is built, not recorded. Drag tongue, lips and size, pick a word, or let any sound speak through it and copy a singer's mouth.
