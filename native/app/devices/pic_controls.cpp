@@ -182,7 +182,10 @@ void PicControls::build() {
   for (auto& [k, b] : fP->fChoices) if (!fP->parted(b)) add("c:" + k, fP->def().choice(k)->label, true);
   for (auto& [k, st] : fP->fStrips) if (!fP->parted(st)) add("c:" + k, fP->def().choice(k)->label, true);
   if (fP->fKeyBtn) add("key", "Sidechain", true);
-  if (fP->fGain) add("og", "Gain", true);
+  if (fP->fCorner) {
+    if (fP->fCorner->mix()) add("omx", "Mix", true);
+    add("og", "Gain", true);
+  }
   add("page", "", true);
   for (auto& c : fChips) read(c);
   fLine = line();
@@ -201,12 +204,9 @@ void PicControls::read(Chip& c) {
     c.at = sl->value();
     c.value = sl->format ? sl->format(c.at) : "";
     c.lit = fHeld >= 0 && fChips[(size_t)fHeld].what == c.what;
-  } else if (c.what == "og") {
-    c.at = fP->fGain->value();
-    c.value = fP->fGain->format ? fP->fGain->format(c.at) : "";
-    char b[24];
-    std::snprintf(b, sizeof b, "%+.1f dB", fP->fGain->db());
-    c.value = b;
+  } else if (const CornerValue* g = corner(c.what)) {
+    c.at = g->value();
+    c.value = g->def().format(g->real());
   } else if (c.what == "preset") {
     c.value = fP->presetText();
   } else if (c.what == "key") {
@@ -233,6 +233,8 @@ void PicControls::read(Chip& c) {
     }
   }
 }
+
+CornerValue* PicControls::corner(const std::string& k) const { return !fP->fCorner ? nullptr : k == "og" ? fP->fCorner->gain() : k == "omx" ? fP->fCorner->mix() : nullptr; }
 
 float PicControls::shape(Text& t, const std::string& s, SkColor col, float size, bool bold) {
   if (!t.p || t.s != s || t.col != col) {
@@ -521,6 +523,7 @@ bool PicControls::pointer(const PointerEvent& e, SkPoint p) {
     if (e.button == 1) {
       if (d && d->onMenu) { d->onMenu({e.x, e.y}); return true; }
       if (sl && sl->onMenu) { sl->onMenu({e.x, e.y}); return true; }
+      if (i >= 0 && corner(fChips[i].what) && fP->fHost && fP->fHost->openCorner) { const SkRect w = winRect(); fP->fHost->openCorner(*fP, fChips[i].r.makeOffset(w.left(), w.top())); return true; }
       return false;
     }
     fHeld = i;
@@ -530,10 +533,10 @@ bool PicControls::pointer(const PointerEvent& e, SkPoint p) {
       if (e.clicks >= 2) sl->setValue(sl->defaultValue, true);
       fHeldFrom = p.y();
       fHeldV = sl->value();
-    } else if (fChips[i].what == "og") {
-      if (e.clicks >= 2) fP->fGain->setValue(fP->fGain->defaultValue, true);
+    } else if (CornerValue* g = corner(fChips[i].what)) {
+      if (e.clicks >= 2) g->setValue(g->defaultValue, true);
       fHeldFrom = p.y();
-      fHeldV = fP->fGain->value();
+      fHeldV = g->value();
     }
     if (View::alive(this)) changed();
     return true;
@@ -545,9 +548,9 @@ bool PicControls::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Move) {
     if (d) d->pointer(e, p);
     else if (sl) sl->setValue(std::clamp(fHeldV + (fHeldFrom - p.y()) / 150 * ((e.mods & kShift) ? 0.1f : 1.f), 0.f, 1.f), true);
-    else if (what == "og") {
+    else if (CornerValue* g = corner(what)) {
       const float want = fHeldV + (fHeldFrom - p.y()) / 150 * ((e.mods & kShift) ? 0.1f : 1.f);
-      fP->fGain->setValue(std::fabs(want - 0.5f) < 0.006f ? 0.5f : want, true);
+      g->setValue(std::clamp(what == "og" && std::fabs(want - 0.5f) < 0.006f ? 0.5f : want, 0.f, 1.f), true);
     }
     if (View::alive(this)) changed();
     return true;
@@ -557,7 +560,7 @@ bool PicControls::pointer(const PointerEvent& e, SkPoint p) {
   fHeld = -1;
   if (d) d->pointer(e, p);
   else if (sl) { if (sl->onLetGo) sl->onLetGo(); if (sl->onDone) sl->onDone(); }
-  else if (what != "og" && fChips[i].r.contains(p.x(), p.y())) {
+  else if (!corner(what) && fChips[i].r.contains(p.x(), p.y())) {
     if (what == "page") {
       fPage = (fPage + (p.x() < fChips[i].r.centerX() ? fPages - 1 : 1)) % fPages;
       place();
@@ -577,7 +580,7 @@ bool PicControls::scroll(const ScrollEvent& e, SkPoint p) {
   const std::string what = fChips[i].what;
   if (ui::Dial* d = fP->dial(what)) d->scroll(e, p);
   else if (ui::Slider* sl = fP->slider(what)) sl->setValue(std::clamp(sl->value() + (e.precise ? e.dy * 0.002f : (e.dy > 0 ? 0.02f : -0.02f)), 0.f, 1.f), true);  // as a dial
-  else if (what == "og") return fP->fGain->scroll(e, p);
+  else if (CornerValue* g = corner(what)) return g->scroll(e, p);
   else if (what == "page" || what == "preset") {
     fAcc += e.dy;
     const float step = e.precise ? 30.f : 1.f;

@@ -27,8 +27,8 @@ std::vector<Value> items(const Value& a) {
   for (size_t i = 0; i < a.size(); ++i) r.push_back(a.at(i));
   return r;
 }
-constexpr const char* kAuto[] = {"pauto", "pautoOff"};
-constexpr const char* kHeld[] = {"clips", "lanes", "tk", "pauto", "pautoOff"};
+constexpr const char* kAuto[] = {"pauto", "pautoOff", "pautoT"};
+constexpr const char* kHeld[] = {"clips", "lanes", "tk", "pauto", "pautoOff", "pautoT"};
 
 // this track's automation out of the song (into `mine`)
 Value lift(const Value& all, const std::string& head, Value& mine) {

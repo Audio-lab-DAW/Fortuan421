@@ -17,6 +17,7 @@ namespace fn::dev {
 
 class DevicePanel;
 
+class CornerValue;
 class PicControls : public ui::View {
  public:
   explicit PicControls(DevicePanel* p);
@@ -61,6 +62,7 @@ class PicControls : public ui::View {
   };
   void build();   // which chips there are
   void place();   // where they are
+  CornerValue* corner(const std::string& k) const;  // the Gain and the Mix (corner.h)
   void read(Chip& c);  // its value as it is now
   void run(Chip& c, SkPoint win);
   void show(bool on);

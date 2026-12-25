@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 8): the Mixer (see mixer.h).
 #include "core/ui/glass_windows.h"
+#include "core/ui/type_value.h"
 #include "core/ui/win_tab.h"
 #include "mixer/blind.h"
 #include "mixer/mixer.h"
@@ -445,6 +446,16 @@ SkRect MixerStrip::foldRect() const {
   return SkRect::MakeXYWH(fName.left() - 1, fName.top(), 16, 16);
 }
 
+void MixerStrip::typeGain() {
+  typeOver(this, fNum, dbText(gain()), [this](const std::string& s) {
+    const TypedNumber n = readNumber(s);
+    if (!n.ok) return;
+    const double g = n.v <= -60 ? 0 : std::pow(10, std::min(n.v, 6.0) / 20);
+    fP->linkStart(fTrack);  // the selected channels move with it, as with the cap
+    setGain(g, true);
+    fP->linkMove(fTrack, g, true);
+  });
+}
 MixerStrip::Hit MixerStrip::hit(SkPoint p) const {
   auto in = [&](const SkRect& r) { return !r.isEmpty() && r.contains(p.x(), p.y()); };
   if (in(gripRect())) return {Grip, -1};
@@ -478,7 +489,7 @@ MixerStrip::Hit MixerStrip::hit(SkPoint p) const {
   if (in(fPan)) return {Pan, -1};
   SkRect fz = fFader.makeOutset(14, 8);
   if (fP->opts.meters) fz = fNum;  // the volume is a number there
-  if (in(fz)) return {Fader, -1};
+  if (in(fz) || (!slim() && in(fNum))) return {Fader, -1};
   // the dB numbers beside the level, and the numbers of an opened channel: a click opens the level (or closes it again)
   if (!fP->opts.meters && !master() && !fShortMaster && !fFader.isEmpty() && p.y() >= fFader.top() && p.y() <= fFader.bottom() &&
       ((opt().scale && p.x() < fFader.left() - 14) || in(fOpenReads)))
@@ -1303,7 +1314,14 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
     }
     if (h.part == Fader) {
       fP->linkStart(e.mods & kPrimary ? -1 : fTrack);  // the other selected channels move with it, by the same dB (Cmd: only this one)
-      fSoft = false;
+      fSoft = fSoftNum = false;
+      if (!slim() && e.clicks < 2 && !fNum.isEmpty() && fNum.contains(p.x(), p.y())) {  // on its number: a click types it, a drag moves the cap
+        fSoft = fSoftNum = true;
+        fDrag = Fader;
+        fGrab = p.y();
+        fStartV = faderPos(gain());
+        return true;
+      }
       if (slim() && std::fabs(p.y() - capRect().centerY()) > 8) {  // a slim channel, not on the cap: a click selects it, a drag moves the cap from where it is
         fSoft = true;
         fDrag = Fader;
@@ -1444,7 +1462,8 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
     }
     if (d == Fader && fSoft) {  // it stayed a click
       fSoft = false;
-      if (e.mods & kShift) fP->selectToggle(fTrack);
+      if (std::exchange(fSoftNum, false)) typeGain();
+      else if (e.mods & kShift) fP->selectToggle(fTrack);
       else fP->selectOnly(fTrack);
     } else if (d == Fader && fLiveGain >= 0) { const double g = fLiveGain; setGain(g, true); fP->linkMove(fTrack, g, true); }
     else if (d == Pan && fLivePan > -2) { const double v = fLivePan; setPan(v, true); fP->linkMove(fTrack, v, true); }

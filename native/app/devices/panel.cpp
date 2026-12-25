@@ -7,6 +7,7 @@
 #include "devices/add_sketch.h"
 #include "devices/cast.h"
 #include "devices/choice_strip.h"
+#include "devices/corner.h"
 
 #include "devices/train_box.h"
 #include "devices/plug_face.h"
@@ -277,56 +278,6 @@ bool IconButton::pointer(const PointerEvent& e, SkPoint p) {
     return true;
   }
   return fDown;
-}
-
-// ------------------------------------------------------------------------------------------------- GainFader
-GainFader::GainFader() {
-  width(30);
-  defaultValue = fV = 0.5f;
-  tip = "Gain: turn this device up or down (\xE2\x88\x92" "24 to +24 dB). Double-click for 0 dB.";
-}
-
-void GainFader::paint(SkCanvas* c, const Ctx& x) {
-  const SkRect b = bounds();
-  const float cx = b.centerX(), top = 22, bot = b.height() - 24, y = bot - fV * (bot - top);
-  x.text.paragraph("Gain", x.th.fs1, x.th.lab, 60)->paint(c, cx - 11, 3);
-  // the narrow fader of the universal controls: a sunk groove, the bar from 0 dB, a thin light line where it stands
-  const float mid = (top + bot) / 2;
-  (void)y;
-  ui::drawFader(c, x.th, SkRect::MakeLTRB(cx - 7, top, cx + 7, bot), fV, 0.5f, ui::FaderKind::Narrow, fDragging || hovered());
-  c->drawLine(cx - 13, mid, cx - 10, mid, line(x.th.lab, 1));  // 0 dB
-  c->drawLine(cx + 10, mid, cx + 13, mid, line(x.th.lab, 1));
-  char t[16];
-  const double d = db();
-  if (std::abs(d) < 0.05) std::snprintf(t, sizeof t, "0.0");
-  else std::snprintf(t, sizeof t, d < 0 ? "\xE2\x88\x92%.1f" : "+%.1f", std::abs(d));
-  auto v = x.text.paragraph(t, x.th.fs1, x.th.ink, 60);
-  v->paint(c, cx - v->getMaxIntrinsicWidth() / 2, b.height() - 18);
-}
-
-bool GainFader::pointer(const PointerEvent& e, SkPoint p) {
-  const float len = std::max(1.f, bounds().height() - 46);
-  if (e.kind == PointerEvent::Down && e.button == 0) {
-    if (e.clicks >= 2) { fDragging = false; setValue(defaultValue, true); return true; }
-    fDragging = true;
-    fDragStart = p.y();
-    fV0 = fV;
-    invalidate();
-    return true;
-  }
-  if (e.kind == PointerEvent::Move && fDragging) {
-    const float want = fV0 + (fDragStart - p.y()) / len * ((e.mods & kShift) ? fine : 1.f);
-    setValue(std::abs(want - 0.5f) < 0.006f ? 0.5f : want, true);
-    return true;
-  }
-  if (e.kind == PointerEvent::Up && fDragging) { fDragging = false; invalidate(); return true; }
-  return false;
-}
-
-bool GainFader::scroll(const ScrollEvent& e, SkPoint) {
-  if (e.dy == 0 || std::abs(e.dx) > std::abs(e.dy)) return false;  // sideways moves the chain
-  setValue(fV + (e.dy > 0 ? 0.5f : -0.5f) / 48, true);  // up = louder
-  return true;
 }
 
 // ------------------------------------------------------------------------------------------------- PictureView
@@ -1535,6 +1486,16 @@ View* DevicePanel::buildGroup(View* page, const Section& s, bool title) {
   return sec;
 }
 
+// The pages whose last column reaches down into the corner of the numbers (corner.h): that much wider, so that it ends beside
+// them. devices_test finds the ones that need it ("cover no control in any tab").
+static float cornerRoom(const DeviceDef& d, int tab) {
+  static const struct { const char* type; bool inst; int tab; float room; } k[] = {
+      {"crush", false, 0, 34}, {"pshift", false, 0, 56}, {"prism", false, 0, 18}, {"tala", false, 0, 22}, {"sdly", false, 0, 44},
+      {"acen", true, 7, 50}};
+  for (auto& q : k) if (d.type == q.type && d.inst == q.inst && tab == q.tab) return q.room;
+  return 0;
+}
+
 // The groups of a designed page stand in columns that use the card's whole height. The first column begins under the
 // presets; the next ones begin at the card's top, beside them (Ilja, 23 Dec 2026). The order stays the order of the sound:
 // down a column, then the next column.
@@ -1802,7 +1763,7 @@ void DevicePanel::build() {
   View* side = fBody->add<ParamCard>();
   fSide = side;
   side->alignItems(0).gap(5).padding(6, 8);
-  if (fBig) side->width(bigEq.width() - 30 - kPad);  // with the gain fader it fills the line under the graph
+  if (fBig) side->width(bigEq.width());  // it fills the line under the graph
   // the preset row (top left) with the tabs next to it
   View* topRow = fTopRow = side->add<View>();
   topRow->row().alignItems(1).gap(6).alignSelf(3);
@@ -1894,6 +1855,7 @@ void DevicePanel::build() {
     View* page = pagesIn->add<View>();
     page->row().wrap().gap(6).alignItems(0);
     if (t.width > 0) page->width(t.width);
+    if (const float more = cornerRoom(fD, (int)(&t - fD.tabs.data())); more > 0) YGNodeStyleSetPadding(page->node(), YGEdgeRight, more);
     if (fD.inst && fD.type == "cortex" && &t == &fD.tabs.front()) buildMic(page);
     if (fD.inst && fD.type == "cortex" && t.name == "Train" && fHost && fHost->train) {
       TrainBox::Host h;
@@ -1914,7 +1876,7 @@ void DevicePanel::build() {
         if (!s.under) stack = nullptr;
         if (!stack && i + 1 < t.sections.size() && t.sections[i + 1].under) {
           stack = page->add<View>();
-          stack->gap(4).alignItems(0).shrink(0);
+          stack->gap(fD.type == "venom" ? 0 : 4).alignItems(0).shrink(0);  // Ballistic's Tune ends just above the numbers in the corner
           fStacks.push_back(stack);
         }
         View* g = buildGroup(stack ? stack : page, s, t.sections.size() > 1 || fD.designed);
@@ -1960,27 +1922,25 @@ void DevicePanel::build() {
     }
     fPages.push_back(page);
   }
+  // the card's free lower right corner: the switch between a merged device's modes, then the Mix and the Gain in the bend of its line
+  View* corner = side->add<View>();
+  if (fD.blends() && fD.type != "mband") corner->alignItems(2).gap(4);  // the switch over the numbers: beside them it is wider than a small card
+  else corner->row().alignItems(1).gap(6);
+  YGNodeStyleSetPositionType(corner->node(), YGPositionTypeAbsolute);
+  YGNodeStyleSetPosition(corner->node(), YGEdgeRight, 1);
+  YGNodeStyleSetPosition(corner->node(), YGEdgeBottom, 1);
   if (fHost && fHost->modeItems && fS.pad < 0)
-    if (const DeviceFamily* fam = familyOfType(fD.type, fD.inst)) {  // one of a merged device's modes: switch to another. In the card's free corner, so no other button moves
-      fModeBtn = side->add<Button>("", [this] {
+    if (const DeviceFamily* fam = familyOfType(fD.type, fD.inst)) {  // one of a merged device's modes: switch to another
+      fModeBtn = corner->add<Button>("", [this] {
         const SkRect r = fModeBtn->winRect();
         auto items = fHost->modeItems(fS.id);
         if (window() && !items.empty()) openMenu(*window(), std::move(items), {r.left(), r.bottom() + 2});
       });
-      YGNodeStyleSetPositionType(fModeBtn->node(), YGPositionTypeAbsolute);
-      YGNodeStyleSetPosition(fModeBtn->node(), YGEdgeRight, 8);
-      YGNodeStyleSetPosition(fModeBtn->node(), YGEdgeBottom, 3);
       fModeBtn->height(20);
+      if (fD.blends()) YGNodeStyleSetMargin(fModeBtn->node(), YGEdgeRight, 6);
       fModeBtn->tip = fam->name + (fam->inst ? ": pick another one, the notes and the effects stay" : ": the same device in another mode. The knobs both modes have keep their settings");
     }
-  if (!fD.midi) {
-    fGain = fBody->add<GainFader>();
-    fGain->onChange = [this](float) {
-      if (fSyncing) return;
-      fS.v["og"] = std::round(fGain->db() * 10) / 10;
-      emit("og");
-    };
-  }
+  if (!fD.midi) buildCorner(corner);
   if (fRc) {  // the first 8 dials, then the sliders if there is room; the panel remembers whether it was open
     fRcFirst = {RemotePage{"Page 1", {}}};
     size_t at = 0;
@@ -2041,7 +2001,7 @@ void DevicePanel::buildDelay(View* side) {
   fDelaySmp = row->add<NumberField>(0, -n, n, "smp", 0);
   fDelaySmp->step = 1;
   fDelaySmp->onChange = [this](double v) { if (!fSyncing) setDelay(std::round(v) * 1000 / soundRate()); };
-  fDelayMs->tip = fDelaySmp->tip = "Drag, or double-click to type a value. Negative is earlier";
+  fDelayMs->tip = fDelaySmp->tip = "Drag, or click to type a value. Negative is earlier";
   step(row->add<IconButton>(IconButton::Next, nullptr, "One step later (Shift: 10)"), 1);
   row->add<Button>("0", [this] { setDelay(0); })->tip = "Back in time (0)";
 }
@@ -2741,11 +2701,10 @@ bool DevicePanel::tick(double now) {
     if (fMove.running(now)) {
       const float a = 1 - fMove.at(now);
       if (fGoVis) { fPic->alpha = a; fPic->invalidate(); }
-      if (fGoPar) { fSide->alpha = a; fSide->invalidate(); if (fGain) { fGain->alpha = a; fGain->invalidate(); } }
+      if (fGoPar) { fSide->alpha = a; fSide->invalidate(); }
       return true;
     }
     fPic->alpha = fSide->alpha = 1;
-    if (fGain) fGain->alpha = 1;
     applyShown();
     YGNodeCalculateLayout(node(), YGUndefined, YGUndefined, YGDirectionLTR);  // how wide it is going to be
     fW1 = YGNodeLayoutGetWidth(node());
@@ -2763,12 +2722,11 @@ void DevicePanel::slideTo(double now) {
   const bool pic = fComeVis || fGoVis;  // the parameters stand right of the picture: they go along
   const float off = pic && !fComePar ? w - fW1 : 0;
   YGNodeStyleSetPosition(fSide->node(), YGEdgeLeft, off);
-  if (fGain) YGNodeStyleSetPosition(fGain->node(), YGEdgeLeft, off);
   YGNodeStyleSetPosition(fTwin->node(), YGEdgeLeft, fTwin0 + (twinX() - fTwin0) * k);
   YGNodeStyleSetPadding(fTopRow->node(), YGEdgeLeft, fPad0 + (topPad() - fPad0) * k);
   if (fHeadPacked && fPresetBtn) fPresetBtn->width(132 + TwinButton::kHalf - 1 - (fPad0 + (topPad() - fPad0) * k));
   if (fComeVis) fPic->alpha = k;
-  if (fComePar) { fSide->alpha = k; if (fGain) fGain->alpha = k; }
+  if (fComePar) fSide->alpha = k;
   relayout();
   invalidate();
 }
@@ -2777,7 +2735,6 @@ void DevicePanel::endSlide() {
   fMotion = Still;
   fPic->alpha = fSide->alpha = 1;
   YGNodeStyleSetPosition(fSide->node(), YGEdgeLeft, 0);
-  if (fGain) { fGain->alpha = 1; YGNodeStyleSetPosition(fGain->node(), YGEdgeLeft, 0); }
   YGNodeStyleSetWidthAuto(node());
   applyShown();
 }
@@ -2833,7 +2790,6 @@ void DevicePanel::applyShown() {
     fCtl->setMode(kept.empty() ? fD.type == "eq" : kept == "picture");
     fCtl->changed();
   }
-  if (fGain) fGain->setHidden(!fShowPar);
   fFolded = !fShowVis && !fShowPar;
   fBody->setHidden(fFolded);
   if (fRed) fRed->setHidden(!fFolded);
@@ -2850,7 +2806,10 @@ void DevicePanel::applyShown() {
 
 void DevicePanel::sync() {
   fSyncing = true;
-  if (fGain && !fGain->held()) { auto og = fS.v.find("og"); fGain->setDb(og == fS.v.end() ? 0 : og->second); }
+  if (fCorner)
+    for (CornerValue* v : {fCorner->gain(), fCorner->mix()})
+      if (v && !v->held()) { auto it = fS.v.find(v->def().k); v->setReal(it == fS.v.end() ? v->def().def : it->second); }
+  if (fHost && fHost->cornerSync) fHost->cornerSync(fS.id);
   for (auto& [k, d] : fDials) {
     if (k.rfind("band.", 0) == 0) {
       if (fBand < 0 || fBand >= (int)fS.bands.size()) continue;
@@ -2982,6 +2941,73 @@ void DevicePanel::setDifference(bool on) {
   if (!fDiffBtn || fDiffBtn->on == on) return;
   fDiffBtn->on = on;
   fDiffBtn->invalidate();
+}
+
+// ---- the Gain and the Mix in the corner (corner.h)
+void DevicePanel::buildCorner(View* to) {
+  fCorner = to->add<DeviceCorner>(fD, true);
+  for (CornerValue* v : {fCorner->gain(), fCorner->mix()}) {
+    if (!v) continue;
+    const std::string k = v->def().k;
+    v->onChange = [this, v, k](float) {
+      if (fSyncing) return;
+      fS.v[k] = v->real();  // (no setting of the device: its preset keeps its name)
+      emit(k);
+      if (View::alive(this) && fHost && fHost->cornerSync) fHost->cornerSync(fS.id);
+    };
+    v->onPress = [this, k] { if (fHost && fHost->touch) fHost->touch(fS, k, 0); };
+    v->onLetGo = [this, k] { if (fHost && fHost->touch) fHost->touch(fS, k, 2); };
+    v->onMenu = [this](SkPoint) { openCorner(); };
+  }
+  fCorner->onMatch = [this] { matchLevel(); };
+}
+
+CornerValue* DevicePanel::gain() const { return fCorner ? fCorner->gain() : nullptr; }
+
+void DevicePanel::openCorner() { if (fCorner && fHost && fHost->openCorner) fHost->openCorner(*this, fCorner->winRect()); }
+
+void DevicePanel::setCommon(const std::string& k, double v) {
+  fS.v[k] = v;
+  sync();
+  emit(k);
+}
+
+void DevicePanel::cornerBack() {
+  for (auto [k, rest] : kCommonRest) if (fS.v.count(k)) fS.v[k] = rest;
+  sync();
+  emit("corner");
+}
+
+void DevicePanel::setLevel(const LevelNow& l) {
+  fLevelNow = l;
+  if (fCorner && fShowPar && !fFolded) fCorner->setLevel(l);
+}
+
+// Match level: the Gain that makes the device as loud as without it. Heard in the song while it plays, else measured in it
+void DevicePanel::matchLevel() {
+  if (fMatching || !fS.on || fD.inst || !fHost || !fHost->match || !fHost->panelOf) return;
+  auto it = fS.v.find("og");
+  const double was = it == fS.v.end() ? 0 : it->second;
+  DeviceHost* h = fHost;
+  fMatching = true;
+  h->match(fS.id, [h, id = fS.id, was](bool ok, double db) { if (DevicePanel* p = h->panelOf(id)) p->matched(ok, db, was); });
+  if (View::alive(this) && h->cornerSync) h->cornerSync(fS.id);
+}
+
+void DevicePanel::matched(bool ok, double db, double was) {
+  fMatching = false;
+  char b[24];
+  std::snprintf(b, sizeof b, "%.1f dB", std::fabs(db));
+  std::string say;
+  if (!ok) say = "Nothing sounds here, so there was no level to match. Try it where " + fD.name + " can be heard.";
+  else if (std::fabs(db) < 0.1) say = fD.name + " is as loud as without it already.";
+  else {
+    const double want = std::round((was - db) * 10) / 10, to = std::clamp(want, -24.0, 24.0);
+    setCommon("og", to);
+    say = fD.name + " made the sound " + b + (db > 0 ? " louder" : " quieter") + (to == want ? ". Its Gain makes up for it now." : ". Its Gain makes up for it as far as it goes.");
+  }
+  if (window()) window()->notify(say, 0);
+  if (fHost && fHost->cornerSync) fHost->cornerSync(fS.id);
 }
 
 void DevicePanel::emit(const std::string& k) {
@@ -3162,6 +3188,14 @@ void DevicePanel::updateLooks(bool moving) {
     s->setMarks(fHost->look(fS.id, k));
     fModsMove = fModsMove || (s->marks().mod && (s->marks().live || s->marks().shown));
   }
+  if (fCorner && fShowPar)
+    for (CornerValue* v : {fCorner->gain(), fCorner->mix()}) {
+      if (!v || (moving && !v->marks().lane && !v->marks().mod)) continue;
+      ++looksAsked;
+      ++asked;
+      v->setMarks(fHost->look(fS.id, v->def().k));
+      fModsMove = fModsMove || (v->marks().mod && (v->marks().live || v->marks().shown));
+    }
   if (asked) fCtl->changed();
   if (fMods && modsOpen() && fMods->updateLooks(moving)) fModsMove = true;
 }

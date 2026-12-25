@@ -178,4 +178,10 @@ bool ChoiceStrip::scroll(const ScrollEvent& e, SkPoint) {
   return true;
 }
 
+SkPoint ChoiceStrip::placeOf(const std::string& v) const {
+  const SkRect w = winRect();
+  for (size_t i = 0; i < fOpts.size(); ++i) if (fOpts[i].first == v) { const SkRect r = cell((int)i); return {w.left() + r.centerX(), w.top() + r.centerY()}; }
+  return w.center();
+}
+
 }  // namespace fn::dev

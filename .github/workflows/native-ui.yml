@@ -397,6 +397,8 @@ jobs:
         run: |
           set -o pipefail
           build/fortuan_native_lanes_test --out nui-out/lanes | tee lanes.txt
+          build/fortuan_native_autoed_test --out nui-out/autoed | tee autoed.txt
+          build/fortuan_native_trim_test --out nui-out/trim | tee trim.txt
           { echo "### Linux automation by hand"; echo; echo '```'; grep -v '^ok' lanes.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Marquee (drawing, handles, lasso, tooltip)
         run: |
@@ -512,6 +514,8 @@ jobs:
           build/Release/fortuan_native_similar_test.exe --out nui-out/similar || bad="$bad similar"
           build/Release/fortuan_native_family_test.exe --out nui-out/family || bad="$bad family"
           build/Release/fortuan_native_lanes_test.exe --out nui-out/lanes || bad="$bad lanes"
+          build/Release/fortuan_native_autoed_test.exe --out nui-out/autoed || bad="$bad autoed"
+          build/Release/fortuan_native_trim_test.exe --out nui-out/trim || bad="$bad trim"
           build/Release/fortuan_native_marquee_test.exe --out nui-out/marquee || bad="$bad marquee"
           [ -z "$bad" ] || { echo "::error title=Windows app checks::failed:$bad"; exit 1; }
       - name: Arrangement checks (stage 6)
