@@ -367,6 +367,26 @@ void onAudio(Rig& R) {
   B->setAmount(1, false);
   B->quantize(.25);
   check(!R.clip("loop")->groove && is(R.clip("loop")->warpGrid, .25), "a straight grid there takes its place");
+  // lined up with a lead: its hits get other places, so the groove setting goes
+  R.fresh();
+  rest::putGroove(*R.app, {"loop"}, g);
+  R.S->lineUpClips({{"loop", R.S->clipValue("loop"), {{.5, .55}, {2.5, 2.52}}}}, 1);
+  c = R.clip("loop");
+  check(c->warpOn && !c->groove && c->warpGrid == 0, "lined up with a lead: the groove setting goes, the warp stays");
+  // from the arrangement screen alone, without the app (the Tips stage)
+  R.fresh();
+  {
+    rest::GrooveHost h{R.A};
+    bool shown = false;
+    h.show = [&](const Groove& x) { shown = !x.empty(); };
+    check(rest::extractGroove(h, "loop") && shown, "without the app: extracted and shown");
+    R.A->select({"bass"}, false);
+    auto w = rest::grooveWindow({R.A});
+    w->refresh();
+    const auto own = R.S->ownGrooves();
+    check(!own.empty() && rest::putGroove(rest::GrooveHost{R.A}, {"bass"}, own.back()) == 1 && R.clip("bass")->groove, "and put on another clip");
+    w->refresh();
+  }
 }
 
 void windowAndMenu(Rig& R) {
