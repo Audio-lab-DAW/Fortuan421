@@ -709,7 +709,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (const ctl::Mapping* m = maps.of(pid))
       items.push_back({"Remove the link to " + ctl::Maps::messageName(*m), [&maps, pid] { maps.unmap(pid); }});
   };
-  fArr->onState = [this] { trainHold(); if (fCtl) fCtl->hub().appChangedSoon(); };  // the controllers' lights and screens follow the app
+  setDecks(startup ? decks::makeDeckSystem() : nullptr);
+  fArr->onState = [this] { trainHold(); if (fCtl) fCtl->hub().appChangedSoon(); if (fDecks) fDecks->soon(); };  // the controllers' lights and screens follow the app
   fFrame->openProject = [this](const std::string& p) {
     fFiles = {p};
     if (fG.files) fG.files->setText("Opened 1 file: " + p);
@@ -1323,6 +1324,7 @@ void AppCore::timeUp() {
   if (fArr) fArr->settingsMark()->turn();
   frame::axolotlTimeUp();
   if (fComfort) fComfort->later();
+  if (fDecks) fDecks->timeUp();
 }
 
 void AppCore::appShown(bool shown) {
@@ -1330,6 +1332,7 @@ void AppCore::appShown(bool shown) {
   fInBack = !shown;
   if (shown && fComfort) { fComfort->input(); fComfort->apply("comfort.night"); }  // the computer may have slept past the hour
   applyRates();
+  if (shown && fDecks) fDecks->front();
   if (!shown) songTick(true);
   else if (!fStartup) fFrame->checkUpdatesQuietly();  // (before the first frame the start itself looks, once the splash is gone)
 }
@@ -1561,10 +1564,24 @@ void AppCore::browserSounds() {
   B->marksChanged();
 }
 
+void AppCore::setDecks(std::unique_ptr<decks::DeckSystem> s) {
+  fDecks.reset();
+  decks::Actions::App a;
+  a.cmds = &fFrame->cmds;
+  a.model = fCtlModel.get();
+  a.follow = &fCtl->hub().follow();
+  a.arr = fArr;
+  a.notes = [this] { return ease::noteEditorHasKeys(*this); };
+  a.now = [] { return decks::Decks::clock(); };
+  fDecks = std::make_unique<decks::Decks>(*fFrame, fUi, std::move(a), std::move(s), [this] { fHost.wakeFromThread(); }, [this](const std::string& name) { return fHost.programRuns(name); }, [this](double s) { fHost.callLater(s); });
+  decks::decksOf() = fDecks.get();
+}
+
 void AppCore::engineReady() {
   if (auto* a = arrangement()) { a->engine().poll(); a->stepExtras(fUi.now()); noteAwake(); }
   if (fAi) fAi->jobs.pump();  // the training helper said something
   if (fPics) fPics->pump();
+  if (fDecks) fDecks->pump();  // a key of a macro device
   placesPump();  // a folder is read, a song's tracks are known
   splicePump();  // Splice answered
 }

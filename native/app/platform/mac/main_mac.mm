@@ -510,6 +510,12 @@ class MacWindow : public fn::Host {
       if ([a.bundleURL.URLByResolvingSymlinksInPath.path isEqualToString:u.path]) return true;
     return false;
   }
+  bool programRuns(const std::string& name) override {
+    NSString* n = @(name.c_str());
+    for (NSRunningApplication* a in NSWorkspace.sharedWorkspace.runningApplications)
+      if ([a.bundleURL.lastPathComponent.stringByDeletingPathExtension isEqualToString:n]) return true;
+    return false;
+  }
   sk_sp<SkFontMgr> fontMgr() override { return fm; }
   std::string backendName() override { return "Metal"; }
 #ifdef FN_PREVIEW
