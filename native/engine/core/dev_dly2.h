@@ -25,6 +25,7 @@
 #include <vector>
 #include "../../dsp/al_dsp.h"
 #include "device.h"
+#include "flock.h"
 
 namespace al {
 namespace dly2 {
@@ -171,7 +172,7 @@ struct VectorDelay : Processor {
               {"phrygian", {0, 1, 3, 5, 7, 8, 10}}, {"lydian", {0, 2, 4, 6, 7, 9, 11}}, {"mixolydian", {0, 2, 4, 5, 7, 9, 10}}, {"harmonic minor", {0, 2, 3, 5, 7, 8, 11}},
               {"major pentatonic", {0, 2, 4, 7, 9}}, {"minor pentatonic", {0, 3, 5, 7, 10}}, {"blues", {0, 3, 5, 6, 7, 10}}, {"whole tone", {0, 2, 4, 6, 8, 10}}};
           for (const auto& e : SC) if (ps == e.k) q.scl = e.s; }
-        q.mot = pstr(p, "mot", "f") == "w" ? 1 : 0;
+        { const std::string mo = pstr(p, "mot", "f"); q.mot = mo == "w" ? 1 : mo == "k" ? 2 : 0; }
         q.grav = clampd(pnum(p, "grav", 30), -100, 100) / 100; q.mag = clampd(pnum(p, "mag", 0), 0, 100) / 100; q.cen = clampd(pnum(p, "cen", 40), 0, 100) / 100;
         q.drag = clampd(pnum(p, "drag", 0), 0, 100) / 100; q.flow = clampd(pnum(p, "flow", 50), 0, 100) / 100; q.det = clampd(pnum(p, "det", 30), 0, 100) / 100;
         q.dri = clampd(pnum(p, "dri", 30), 0, 100) / 100; q.mass = clampd(pnum(p, "mass", 1), .2, 5); q.rm = clampd(pnum(p, "rm", 30), 0, 100) / 100;
@@ -211,6 +212,12 @@ struct VectorDelay : Processor {
         for (int i = 0; i < NS; i++) if (v[i].live) { mx += v[i].x; my += v[i].y; na++; }
         if (na) { mx /= na; my /= na; }
         const double fq = 1.5 + s.det * 6, t = simT;
+        if (s.mot == 2) {   // Flock (25 Dec 2026): engine/core/flock.h
+            double x[NS], y[NS], vx[NS], vy[NS], ax[NS], ay[NS]; uint8_t on[NS];
+            for (int i = 0; i < NS; i++) { x[i] = v[i].x; y[i] = v[i].y; vx[i] = v[i].vx; vy[i] = v[i].vy; on[i] = v[i].live; ax[i] = ay[i] = 0; }
+            flock::steer(NS, on, x, y, vx, vy, t, s.x0, s.x1, s.y0, s.y1, (uint32_t)s.seed, flock::steerOf(s.grav, s.mag, s.det, s.dri, s.flow, s.cen), ax, ay);
+            for (int i = 0; i < NS; i++) if (v[i].live) { v[i].vx += ax[i] * dt; v[i].vy += ay[i] * dt; }
+        }
         for (int i = 0; i < NS; i++) {
             V& u = v[i]; if (!u.live) continue;
             double fx = 0, fy = -s.grav * 2;
@@ -221,7 +228,8 @@ struct VectorDelay : Processor {
                 const double dx = u.x - v[j].x, dy = u.y - v[j].y, d2 = dx * dx + dy * dy + .01;
                 const double k = s.chg * .06 / (d2 * std::sqrt(d2)); fx += dx * k; fy += dy * k;
             }
-            fx += s.dri * 3 * rnd.next(); fy += s.dri * 3 * rnd.next();
+            if (s.mot == 2) fx = fy = 0;                      // the flock has pushed it already
+            else { fx += s.dri * 3 * rnd.next(); fy += s.dri * 3 * rnd.next(); }
             if (s.mot == 0) { fx += -u.y * s.flow * 1.5; fy += u.x * s.flow * 1.5; }   // a swirl around the centre
             const double im = 1 / std::max(.05, u.m);
             u.vx += fx * im * dt; u.vy += fy * im * dt;

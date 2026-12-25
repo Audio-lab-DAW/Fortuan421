@@ -144,5 +144,49 @@ struct Flock {
     }
 };
 
+// The motion "Flock" of the Vector devices (Vector Grain, Vector FM, Vector Delay): what pushes each particle now. The same three
+// wishes, on a flat field and with a speed of their own to keep, so the flock goes on travelling. A few particles only (up to
+// kMax), no memory: the device moves them itself, with its own walls and speed limit. All numbers 0..1 (close: -1..1).
+struct Steer {
+    double close = .3, apart = .3, alike = .5, restless = .3, speed = .5, middle = .4;   // middle: how firmly it circles round the middle
+};
+inline void steer(int n, const uint8_t* on, const double* x, const double* y, const double* vx, const double* vy, double t, double x0, double x1, double y0, double y1,
+                  uint32_t seed, const Steer& s, double* ax, double* ay) {
+    const double p0 = 6.283185307179586 * hash01(seed * 3u + 1u), p1 = 6.283185307179586 * hash01(seed * 5u + 2u);
+    const double hw = std::max(.05, (x1 - x0) / 2), hh = std::max(.05, (y1 - y0) / 2), size = std::sqrt(hw * hh);
+    const double gx = x0 + hw * (1 + .6 * std::sin(.61 * t + p0)), gy = y0 + hh * (1 + .6 * std::sin(.47 * t + p1)), want = (.2 + 1.5 * s.speed) * size;   // the place the whole flock is drawn to wanders
+    for (int i = 0; i < n; i++) {
+        if (!on[i]) continue;
+        double bd[kNb]; int bi[kNb], m = 0;                       // the seven nearest
+        for (int j = 0; j < n; j++) {
+            if (j == i || !on[j]) continue;
+            const double dx = x[j] - x[i], dy = y[j] - y[i], d = dx * dx + dy * dy;
+            if (m == kNb && d >= bd[kNb - 1]) continue;
+            int k = m < kNb ? m++ : kNb - 1;
+            while (k > 0 && bd[k - 1] > d) { bd[k] = bd[k - 1]; bi[k] = bi[k - 1]; k--; }
+            bd[k] = d; bi[k] = j;
+        }
+        double fx = 0, fy = 0;
+        if (m) {
+            double mx = 0, my = 0, ux = 0, uy = 0;
+            for (int k = 0; k < m; k++) {
+                const int j = bi[k]; const double q = s.apart * .22 * size / (bd[k] + .02);
+                mx += x[j]; my += y[j]; ux += vx[j]; uy += vy[j]; fx += (x[i] - x[j]) * q; fy += (y[i] - y[j]) * q;
+            }
+            fx += 5 * s.close * (mx / m - x[i]) + 5 * s.alike * (ux / m - vx[i]);
+            fy += 5 * s.close * (my / m - y[i]) + 5 * s.alike * (uy / m - vy[i]);
+        }
+        const double ph = 6.283185307179586 * hash01(seed * 11u + (uint32_t)i), v = std::sqrt(vx[i] * vx[i] + vy[i] * vy[i]);
+        const double hx = v > 1e-3 ? vx[i] / v : std::cos(ph), hy = v > 1e-3 ? vy[i] / v : std::sin(ph);
+        const double turn = s.restless * 7 * (std::sin(1.9 * t + ph) + .6 * std::sin(4.3 * t + 2.3 * ph));   // restless: it veers left and right
+        ax[i] = fx + 3 * (want - v) * hx - turn * hy + 4 * s.middle * (gx - x[i]);
+        ay[i] = fy + 3 * (want - v) * hy + turn * hx + 4 * s.middle * (gy - y[i]);
+    }
+}
+// the dials every Vector device has, as the flock reads them
+inline Steer steerOf(double gravity, double magnet, double detail, double drift, double flow, double center) {
+    return {gravity, magnet, detail, drift, flow, center};
+}
+
 }  // namespace flock
 }  // namespace al

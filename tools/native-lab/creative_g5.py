@@ -88,6 +88,51 @@ DEVICES['starl'] = dict(
     ])
 
 
+# ------------------------------------------------------------------------------------------------- upgrade U2: the motion Flock of the Vector devices
+# (native/engine/core/flock.h): the third choice of Motion, and presets that show it. Each starts from one that was there.
+FLOCK_CHOICE = ['k', 'Flock']
+FLOCK_INST = {
+    'vgrain': [('g5_murmur', 'Murmuration', 'Texture', 'swarm', dict(mot='k', num=14, tx='pan', ty='start', ts='pitch', **{'as': 7}, grav=55, mag=35, det=80, dri=35, flow=45, cen=45, spd=90, gsz=180, gain=.211)),
+               ('g5_glassflock', 'Glass Flock', 'Pad', 'magnet', dict(mot='k', num=10, tx='pan', ty='start', tm='size', grav=30, mag=60, det=55, dri=20, flow=22, cen=55, spd=70, att=.4, rel=1.6, gain=.262))],
+    'vfm': [('g5_flyingsaws', 'Flying Saws', 'Pad', 'm_sawpad', dict(mot='k', num=12, grav=40, mag=45, det=75, dri=30, flow=35, cen=50, spd=70)),
+            ('g5_startled', 'Startled Bells', 'Bell', 'glass', dict(mot='k', num=8, tx='pan', ty='index', ts='detune', **{'as': 25}, ay=45, grav=35, mag=55, det=60, dri=60, flow=70, cen=40, spd=120))],
+}
+FLOCK_FX = {
+    'vdelay': [('g5-flock', 'Motion|A flock of echoes', 'wide', dict(mot='k', num=12, sync='1/8', fb=35, mix=35, ty='cut', ay=60, tx='pan', ax=100, td='off', ad=0, cut=3500, grav=45, mag=40, det=80, dri=30, flow=40, cen=45, spd=80, gain=70)),
+               ('g5-flock-pitch', 'Motion|Birds singing a pentatonic', 'wide', dict(mot='k', num=9, sync='1/4', fb=40, mix=32, tx='pan', ax=100, ty='pitch', ay=12, psc='minor pentatonic', td='off', ad=0, cut=5000, grav=30, mag=55, det=60, dri=45, flow=30, cen=45, spd=60, gain=65))],
+}
+
+
+def add_flock(cat, presets):
+    """cat: catalog.json; presets: {type: its line-by-line text block}. Takes the group's own out and puts them in again, at the end."""
+    for part in ('fx', 'inst'):
+        for d in cat[part]:
+            if d['type'] not in FLOCK_INST and d['type'] not in FLOCK_FX:
+                continue
+            for c in d['sel']:
+                if c['k'] == 'mot':
+                    c['o'] = [o for o in c['o'] if o[0] != 'k'] + [FLOCK_CHOICE]
+            if part == 'fx':
+                d['presets'] = [p for p in d['presets'] if not p['id'].startswith('g5-')]
+                by = {p['id']: p for p in d['presets']}
+                for pid, name, base, v in FLOCK_FX[d['type']]:
+                    words = {c['k']: [o[0] for o in c['o']] for c in d['sel'] if c['o']}
+                    for k, x in v.items():
+                        assert k in by[base]['v'] and (k not in words or x in words[k]), (d['type'], pid, k, x, words.get(k))
+                    d['presets'].append({'id': pid, 'name': name, 'v': {**by[base]['v'], **v}})
+    for t, more in FLOCK_INST.items():
+        a = presets.index('"%s":{' % t)
+        end = re.compile(r'\]\}(?=,\n"\w+":\{|\n\})').search(presets, presets.index('"list":[', a)).start()
+        lines = [l.rstrip(',') for l in presets[a:end].split('\n')]
+        head, rows = lines[0], [l for l in lines[1:] if l and '"id":"g5_' not in l]
+        by = {json.loads(l)['id']: json.loads(l) for l in rows}
+        for pid, name, group, base, v in more:
+            assert all(k in by[base]['p'] for k in v), (t, pid, [k for k in v if k not in by[base]['p']])
+            rows.append(json.dumps({'id': pid, 'name': name, 'g': group, 'p': {**by[base]['p'], **v}}, separators=(',', ':'), ensure_ascii=False))
+        presets = presets[:a] + head + '\n' + ',\n'.join(rows) + presets[end:]
+    return presets
+
+
 def entry(t, d):
     return {'color': d['color'], 'desc': d['desc'], 'engine': '', 'group': d['group'], 'kind': 'inst', 'midi': False, 'name': d['name'], 'p': d['p'],
             'presets': [], 'sec': None, 'sel': d['sel'], 'tabs': None, 'type': t, 'viz': False}
@@ -147,9 +192,9 @@ def main():
     cat = json.load(open(CATALOG, encoding='utf-8'))
     was = json.dumps(cat, separators=(',', ':'), ensure_ascii=False)
     cat['inst'] = [d for d in cat['inst'] if d['type'] not in DEVICES] + [entry(t, d) for t, d in DEVICES.items()]
-    now = json.dumps(cat, separators=(',', ':'), ensure_ascii=False)
     text = open(PRESETS, encoding='utf-8').read()
-    new = text
+    new = add_flock(cat, text)
+    now = json.dumps(cat, separators=(',', ':'), ensure_ascii=False)
     for t in DEVICES:
         new = re.sub(r',\n"%s":\{"def".*?\n\]\}' % t, '', new, flags=re.S)
     end = new.rstrip()
