@@ -2776,7 +2776,7 @@ int main(int argc, char** argv) {
     if (only.empty() || only == "ranges") testRanges(R);
     if (only.empty() || only == "versions") testVersions(R);
     if (only.empty() || only == "slices") testLongSlices(R);
-    if (only.empty() || only == "timing") { testFollow(R); testLineUp(R); }
+    if (only.empty() || only == "timing") { testFollow(R); testLineUp(R); testTimingAlone(R); }
     if (only.empty() || only == "key") testKey(R);
     if (only.empty() || only == "voices") testVoices(R);
     if (only.empty() || only == "names") testNames(R);
