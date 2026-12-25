@@ -436,6 +436,9 @@ public:
         return out;
     }
 
+    // the same notes for a modulator that goes in key (engine/core/mod_graph.h InKey): the song's key, or the chords of the chord lane
+    Value knobNotes(bool chords) const { return songNotes(chords ? objWith(emptyObj(), key("src"), Value::str("chords")) : emptyObj()); }
+
 private:
     const Value* track(const std::string& id) const { auto it = byId_.find(id); return it == byId_.end() ? nullptr : &it->second; }
     const Value* grpOf(const Value& t) const {

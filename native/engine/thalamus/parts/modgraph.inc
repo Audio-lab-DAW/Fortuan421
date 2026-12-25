@@ -80,7 +80,7 @@ static Eng::AutoSet* resolveAuto(const std::string& list, const BusGraph* g, std
                 L.routes.push_back({i, d, q["key"].num(0) != 0});
             }
             if (const JValue& K = e["ky"]; K.t == JValue::Object) {   // In key: the pitch this knob moves, and the song's notes (core/song_notes.h)
-                auto ky = std::make_shared<ModGraph::InKey>(); ky->abs = K["abs"].num(0) != 0; ky->lo = K["lo"].num(0); ky->span = K["span"].num(0);
+                auto ky = std::make_shared<ModGraph::InKey>(); ky->abs = K["abs"].num(0) != 0; ky->whole = K["whole"].num(0) != 0; ky->lo = K["lo"].num(0); ky->span = K["span"].num(0);
                 Params np; np.v = K; ky->notes.read(np);
                 if (std::isfinite(ky->lo) && std::isfinite(ky->span) && ky->span > 0) L.ky = ky;
             }

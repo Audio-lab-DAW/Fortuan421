@@ -116,6 +116,109 @@ void testTide() {
   check(on == std::set<int>{-100, 0, 100}, "three steps are three heights");
 }
 
+// 25 Dec 2026: the tools and shapes behind an LFO, looping envelopes, In key, copies. The picture's formula against the engine's own
+void testMovement() {
+  song::Song s;
+  auto open = [&](const std::string& mods) {
+    s.openValue(parse(R"({"bpm":120,"prKey":{"root":9,"scale":"minor"},"chords":[{"b":0,"l":4,"r":0,"q":"maj"}],"tracks":[{"id":"ta","name":"A","kind":"inst","vol":0.5,"pan":0,"inst":{"preset":"saw"},"fx":[{"id":"f1","type":"filter","on":true,"p":{}}],"sends":{},"lanes":[],"clips":[],"mods":[)" + mods + "]}]}"), "Movement");
+    return s.value().get("tracks").at(0).get("mods");
+  };
+  auto one = [](const std::string& id, const std::string& type, const std::string& p, const std::string& pid, const std::string& more = "") {
+    return "{\"id\":\"" + id + "\",\"type\":\"" + type + "\"," + more + "\"p\":{" + p + "},\"routes\":[" + (pid.empty() ? "" : "{\"pid\":\"" + pid + "\",\"d\":1}") + "]}";
+  };
+  // what the engine makes of the list, at a beat
+  auto engine = [&](const std::string& pid, std::vector<double>& out, double from, double step, int n) {
+    al::JValue q; std::string e;
+    if (!al::parseJson("[" + song::modsJson(s.value().get("tracks"), 0, pid) + "]", q, e) || q.a.empty()) return false;
+    al::ModGraph G;
+    const int i = G.addSource(q.a[0], [](const al::JValue&, al::ModGraph::Src& M) { M.node = 0; M.own = 0; return true; }, 120);
+    if (i < 0) return false;
+    G.seal();
+    for (int k = 0; k < n; ++k) { al::ModGraph::Now t; t.beat = from + k * step; t.fs = t.beat / 2; t.bpm = 120; out.push_back(G.valueOf(i, t)); }
+    return true;
+  };
+  const std::string VOL = "t:ta:vol", PAN = "t:ta:pan", FQ = "f:ta:f1:freq";
+  double worst = 0; int waves = 0; bool all = true;
+  const char* bases[] = {"\"sh\":0,\"sync\":2", "\"sh\":7,\"sync\":2,\"sa\":0.7", "\"sh\":8,\"sync\":1,\"sa\":0.3", "\"sh\":9,\"sync\":1", "\"sh\":10,\"sync\":4,\"sa\":0.3", "\"sh\":11,\"sync\":4", "\"mode\":2,\"sync\":1", "\"n\":7,\"gl\":0.3,\"sync\":0.5,\"st\":[1,0.2,0.6,0,0.9,0.4,0.1]"};
+  for (int b = 0; b < 8; ++b)
+    for (int f = 0; f < al::shop::TOOLS; ++f) {
+      std::string p = bases[b];
+      if (f) p += std::string(",\"f1\":\"") + al::shop::tools()[f].id + "\",\"a1\":0.6,\"f2\":\"" + al::shop::tools()[1 + (f + 4) % (al::shop::TOOLS - 1)].id + "\",\"a2\":0.3";
+      const Value M = open(one("m1", b < 6 ? "lfo" : b == 6 ? "rnd" : "steps", p, VOL));
+      std::vector<double> v;
+      all = all && engine(VOL, v, 3, .031, 200);
+      song::ModWave w(M.at(0));
+      for (size_t k = 0; k < v.size(); ++k) worst = std::max(worst, std::fabs(v[k] - w.at(song::modCycles(M.at(0), 3 + k * .031))));
+      ++waves;
+    }
+  check(all && worst < .02, "every shape and tool: the dial's picture is what the engine plays (" + std::to_string(waves) + " waves, at most " + std::to_string(worst) + " apart)");
+  // started in the middle
+  open(one("m1", "lfo", "\"sync\":1,\"f1\":\"spring\",\"a1\":0.8,\"f2\":\"smooth\",\"a2\":0.5", VOL));
+  std::vector<double> run, cold;
+  engine(VOL, run, 0, .01, 1000);
+  double off = 0;
+  for (int k = 100; k < 1000; k += 90) { cold.clear(); engine(VOL, cold, k * .01, .01, 1); off = std::max(off, std::fabs(cold[0] - run[(size_t)k])); }
+  check(off < .012, "Spring and Smooth: the same place moves the same, wherever Play starts (" + std::to_string(off) + ")");
+  open(one("m1", "lfo", "\"sync\":2,\"sh\":1", VOL) + "," + one("s1", "steps", "\"v2\":1,\"sync\":1", PAN));
+  const std::string old = s.autoListJson();
+  for (const char* k : {"\"f1\"", "\"f2\"", "\"v1\"", "\"v2\"", "\"sa\"", "\"loop\"", "\"up\"", "\"fast\"", "\"la\"", "\"key\":1", "\"ky\""}) check(!has(old, k), std::string("switched off, the engine hears nothing of ") + k);
+  // copies
+  for (const char* type : {"lfo", "rnd", "steps"}) {
+    const std::string p = std::string(type) == "steps" ? "\"bi\":true,\"sync\":1,\"st\":[1,0.2,0.6,0,0.9,0.4,0.1,0.5]" : "\"sync\":2";
+    open(one("a", type, p, VOL) + "," + one("b", type, "\"how\":\"later\",\"by\":0.25", PAN, "\"of\":\"a\",") + "," + one("c", type, "\"how\":\"up\"", "t:ta:gain", "\"of\":\"a\",") + "," + one("d", type, "\"how\":\"fast\"", "t:ta:width", "\"of\":\"a\","));
+    std::vector<double> a, b, c, d;
+    const double late = std::string(type) == "lfo" ? .5 : std::string(type) == "rnd" ? 2 : 1;   // beats: a quarter of a turn, one step
+    engine(VOL, a, 0, .05, 400); engine(PAN, b, late, .05, 200); engine("t:ta:gain", c, 0, .05, 200); engine("t:ta:width", d, 0, .05, 200);
+    double x = 0, y = 0, z = 0;
+    for (size_t k = 0; k < 200; ++k) { x = std::max(x, std::fabs(a[k] - b[k])); y = std::max(y, std::fabs(a[k] + c[k])); z = std::max(z, std::fabs(a[2 * k] - d[k])); }
+    check(x < 1e-6 && y < 1e-6 && z < 1e-6, std::string(type) + ": its copies are later, upside down, twice as fast (" + std::to_string(x) + ", " + std::to_string(y) + ", " + std::to_string(z) + ")");
+  }
+  {
+    const Value M = open(one("a", "lfo", "\"sync\":2,\"f1\":\"fold\"", VOL) + "," + one("b", "lfo", "\"how\":\"later\",\"by\":0.5", PAN, "\"of\":\"a\",") + "," + one("l", "lfo", "\"sync\":4", "m:ta:a:ph"));
+    const Value T = s.value().get("tracks");
+    int seen = 0;
+    for (const song::Knob& k : song::knobsOf(T, 0)) seen += k.pid.rfind("m:ta:b:", 0) == 0;
+    check(seen == 2 && song::findKnob(T, "m:ta:b:by"), "a copy has two dials of its own: Later and its depth (" + std::to_string(seen) + ")");
+    check(has(song::modsJson(T, 0, PAN), "\"k\":\"ph\"") && has(song::modsJson(T, 0, PAN), "\"la\":0.5"), "what moves a dial of the first one moves the copy too");
+    check(song::modLoops(M, "b", "m:ta:a:ph") && song::modLoops(M, "l", "m:ta:b:by") == false, "a copy can't move the one it follows");
+    const Value left = song::modsWithout(M, 0);
+    check(left.size() == 2 && !left.at(0).get("of").isStr() && left.at(0).get("p").get("f1").str() == "fold" && left.at(0).get("p").get("by").num() == .5, "the first one removed: the copy keeps its movement");
+    s.setTrackDevices(0, "mods", left, false);
+    std::vector<double> was, now;
+    engine(PAN, now, 0, .05, 100);
+    open(one("a", "lfo", "\"sync\":2,\"f1\":\"fold\"", VOL) + "," + one("b", "lfo", "\"how\":\"later\",\"by\":0.5", PAN, "\"of\":\"a\","));
+    engine(PAN, was, 0, .05, 100);
+    double x = 0;
+    for (size_t k = 0; k < 100; ++k) x = std::max(x, std::fabs(was[k] - now[k]));
+    check(x < 1e-6, "and sounds the same");
+  }
+  // looping envelopes
+  for (int loop = 0; loop < 3; ++loop) {
+    al::ModGraph::Src M; al::ModGraph::SrcSt st;
+    M.type = al::ModGraph::ENV; M.a = 20; M.dc = 60; M.su = .5; M.rl = 40; M.loop = loop;
+    int tops = 0; double last = 0, low = 1; bool rose = false;
+    for (int k = 0; k < 400; ++k) {
+      al::ModGraph::envStep(M, st, k == 0, k < 300, 2.6667);
+      const double v = st.lv.load();
+      if (k < 300 && k > 40) low = std::min(low, v);
+      if (v < last && rose && last > .8) ++tops;
+      rose = v > last; last = v;
+    }
+    check(last == 0 && (loop ? tops > 5 && low < .1 : tops == 1 && low == .5), loop == 0 ? "an envelope goes round once" : "a looping one goes round while the note is held and ends after it (" + std::to_string(tops) + " times)");
+  }
+  // In key
+  al::ModGraph::InKey K;
+  K.lo = -24; K.span = 48; K.whole = true; K.notes.base = 0xAB5; K.notes.root = 0;
+  bool on = true;
+  for (int k = 0; k < 200; ++k) { const double m = std::sin(k * .13) * .4, r = K.move(.5, m, 0, 62) * 48 + 62; on = on && std::fabs(r - std::round(r)) < 1e-9 && al::SongNotes::in(0xAB5, (int)std::lround(r)); }
+  check(on, "In key: a transposed note is always one of the scale");
+  open(one("m1", "lfo", "\"key\":2", FQ));
+  std::string j = s.autoListJson();
+  check(has(j, "\"key\":2") && has(j, "\"ky\":{\"abs\":1") && has(j, "\"src\":\"chords\"") && has(j, "\"tl\":["), "the filter's frequency goes in the chords of the chord lane");
+  open(one("m1", "lfo", "\"key\":1", VOL));
+  check(!has(s.autoListJson(), "\"ky\""), "a volume has no key");
+}
+
 // Gain and Mix, which the app gives every device, as knobs
 void testGainAndMix() {
   const auto& C = dev::Catalog::get();
@@ -519,6 +622,7 @@ int main(int argc, char** argv) {
   testSigil();
   testGainAndMix();
   testTide();
+  testMovement();
   testWeather();
   testPressure();
   testWeb();
@@ -937,6 +1041,50 @@ int main(int argc, char** argv) {
       e->load(s.sceneJson(48000, ""), dir, [&](bool o, std::string) { done = true; ok = o; });
       wait(done);
       check(ok, "421Thalamus loads the song");
+    }
+    {  // Fold, Spring and a copy, exported from the start and from the middle; an instrument's pitch in key
+      auto part = [&](song::Song& s, double from) {
+        song::Engine::BounceJob j;
+        j.scene = s.sceneJson(48000, s.audioDir());
+        j.autoList = s.autoListJson();
+        j.out = dir + "/mv" + std::to_string(++n) + ".wav";
+        j.from = from; j.to = 8;
+        bool done = false, ok = false;
+        e->bounce(j, dir, [&](bool o, std::string r) { done = true; ok = o; answer = r; });
+        wait(done);
+        ai::Audio au; std::string er;
+        if (!ok || !ai::readWav(j.out, au, er)) std::printf("  (%s %s)\n", answer.c_str(), er.c_str());
+        return au.ch.empty() ? std::vector<float>() : au.ch[0];
+      };
+      const std::string noise = R"({"bpm":120,"master":0,"prKey":{"root":0,"scale":"major"},"tracks":[{"id":"ts","name":"Saw","kind":"inst","vol":0.4,"pan":0,"inst":{"preset":"saw"},"fx":[],"sends":{},"lanes":[],"clips":[{"id":"cs","name":"S","start":0,"len":8,"off":0,"notes":[)";
+      std::string notes;
+      for (int b = 0; b < 8; ++b) notes += std::string(b ? "," : "") + "{\"s\":" + std::to_string(b) + ",\"l\":0.98,\"p\":60,\"v\":0.8}";
+      auto song = [&](song::Song& s, const std::string& mods) { return s.openValue(parse(noise + notes + "]}],\"mods\":[" + mods + "]}]}"), "Movement"); };
+      song::Song s;
+      song(s, R"({"id":"a","type":"lfo","p":{"sync":1,"f1":"spring","a1":0.7,"f2":"fold","a2":0.3},"routes":[]},{"id":"b","type":"lfo","of":"a","p":{"how":"up"},"routes":[{"pid":"t:ts:vol","d":0.3}]})");
+      const auto A = part(s, 0), B = part(s, 4);
+      double apart = 0, loud = 0;
+      for (double b = 4.5; b < 7.8; b += .125) { const double x = rms(A, b, b + .1), y = rms(B, b - 4, b - 3.9); apart = std::max(apart, std::fabs(x - y)); loud = std::max(loud, x); }
+      check(loud > .01 && apart < loud * .06, "exported from the middle it moves as from the start (" + std::to_string(apart) + " of " + std::to_string(loud) + ")");
+      std::string tune;
+      song(s, "");
+      for (const song::Knob& k : song::knobsOf(s.value().get("tracks"), 0)) if (tune.empty() && k.pid.rfind("i:", 0) == 0 && song::keySpan(k) >= 24 && k.def->lo < 0) tune = k.pid;
+      check(!tune.empty(), "the instrument has a transpose knob: " + tune);
+      song(s, "{\"id\":\"a\",\"type\":\"steps\",\"p\":{\"sync\":1,\"n\":8,\"gl\":0,\"key\":1,\"bi\":false,\"st\":[0,0.1,0.22,0.27,0.35,0.41,0.55,0.8]},\"routes\":[{\"pid\":\"" + tune + "\",\"d\":0.25}]}");
+      const auto Q = part(s, 0);
+      const song::Knob tk = song::findKnob(s.value().get("tracks"), tune);
+      std::string heard; bool inKey = !Q.empty();
+      const double raw[] = {0, .1, .22, .27, .35, .41, .55, .8};
+      for (int b = 0; b < 8 && inKey; ++b) {  // the pitch: the lag at which the wave repeats
+        const size_t i0 = (size_t)((b + .45) * 24000); double best = -1; int lag = 0;
+        for (int L = 40; L < 400; ++L) { double c = 0, e1 = 1e-12, e2 = 1e-12; for (int i = 0; i < 2400; ++i) { const double x = Q[i0 + i], y = Q[i0 + i + L]; c += x * y; e1 += x * x; e2 += y * y; } c /= std::sqrt(e1 * e2); if (c > best + .02) { best = c; lag = L; } }
+        const double note = 69 + 12 * std::log2(48000.0 / lag / 440);
+        int want = 60; double off = 99;
+        for (int k = 40; k < 90; ++k) if (al::SongNotes::in(0xAB5, k) && std::fabs(k - (60 + raw[b] * .25 * song::keySpan(tk))) < off - 1e-9) { off = std::fabs(k - (60 + raw[b] * .25 * song::keySpan(tk))); want = k; }
+        char t[40]; std::snprintf(t, sizeof t, " %.2f(%d)", note, want); heard += t;
+        inKey = inKey && std::fabs(note - want) < .25;
+      }
+      check(inKey, "Steps on the pitch, in key: C major notes only:" + heard);
     }
     song::Song plain; fresh(plain);
     const auto P = render(plain);

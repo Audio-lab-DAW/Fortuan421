@@ -61,7 +61,7 @@ struct ModGraph {
     // In key: a knob that moves a pitch, and which notes it may stand on. A frequency (abs) stands on the notes themselves; a transpose
     // of an instrument moves the note that was played last, and that one has to land on them
     struct InKey {
-        bool abs = false; double lo = 0, span = 0; SongNotes notes;   // lo: where the knob begins, a note's number or semitones; span: its range in semitones
+        bool abs = false, whole = false; double lo = 0, span = 0; SongNotes notes;   // lo: where the knob begins, a note's number or semitones; span: its range in semitones; whole: it only knows whole ones
         double nearest(double q, uint16_t mask) const {
             const int r = (int)std::lround(q); double best = q, off = 99;
             for (int k = r - 12; k <= r + 12; k++) if (SongNotes::in(mask, k) && std::fabs(k - q) < off - 1e-9) { off = std::fabs(k - q); best = k; }
@@ -71,8 +71,8 @@ struct ModGraph {
         double move(double base, double m, double beat, int note) const {
             const uint16_t mask = notes.at(beat); const double at = lo + base * span;
             if (abs) return (nearest(at + m * span, mask) - lo) / span - base;
-            const double n = note >= 0 ? note : 60 + std::max(0, notes.root), fine = at - std::floor(at + .5);   // its own cents stay
-            return (nearest(n + at - fine + m * span, mask) - n + fine - at) / span;
+            const double n = note >= 0 ? note : 60 + std::max(0, notes.root), fine = at - std::floor(at + .5);   // a fine tuning stays
+            return (nearest(n + at - fine + m * span, mask) - n + (whole ? 0 : fine) - at) / span;
         }
     };
     // ---- a target (called a lane since task NB; a control is one too) ----
