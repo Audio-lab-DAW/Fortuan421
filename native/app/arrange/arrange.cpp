@@ -2463,10 +2463,10 @@ SkRect ArrHeaders::masterRect(int which) const {
   switch (which) {
     case 0: return SkRect::MakeXYWH(0, y, w, h);
     case 5: return SkRect::MakeXYWH(0, y0, w, kA);
-    case 6: return SkRect::MakeXYWH(26, y0 + kA - 23, 62, 17);
-    case 7: return SkRect::MakeXYWH(94, y0 + kA - 23, 86, 17);
-    case 8: return SkRect::MakeXYWH(w - 74, y0 + 6, 30, 19);
-    case 9: return SkRect::MakeXYWH(w - 40, y0 + 6, 30, 19);
+    case 6: return SkRect::MakeXYWH(20, y0 + 5, 55, 24);
+    case 7: return SkRect::MakeXYWH(76, y0 + 5, 84, 24);
+    case 8: return SkRect::MakeXYWH(w - 54, y0 + 5, 26, 24);
+    case 9: return SkRect::MakeXYWH(w - 28, y0 + 5, 26, 24);
     case 1: return SkRect::MakeLTRB(26, y + 22, w - 22, y + 36);
     default: { static const float bx[3] = {26, 78, 132}, bw[3] = {48, 50, 56}; return SkRect::MakeXYWH(bx[which - 2], y + 41, bw[which - 2], 16); }
   }
