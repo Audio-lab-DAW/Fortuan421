@@ -1938,6 +1938,10 @@ class ArrRuler : public View {
   int fHover = 0;  // 1 / 2: the pointer is on the loop's start / end handle
   int fPart = -1;  // the part whose name shows, with an arrow that plays it in Live
   void setPart(int i);
+  void partAt(SkPoint p, int line);  // the pointer moved: on that part's line, or off the lines (-1)
+  bool partArrow(SkPoint p) const { const SkRect q = partTag(fPart); return q.contains(p.x(), p.y()) && p.x() < q.left() + 22; }
+  int fPartNext = -1;       // the part whose line the pointer rests on, before its name shows
+  double fPartT = 0;
   double fPpb0 = 0;
   float fY0 = 0;
 };

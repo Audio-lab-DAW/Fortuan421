@@ -409,6 +409,7 @@ bool ArrRuler::tick(double now) {
 
 void ArrRuler::wake(double now) {
   ArrangeScreen::PhFx& F = fS->phFx;
+  if (fPartNext >= 0 && now + 1e-3 >= fPartT) { setPart(fPartNext); fPartNext = -1; }
   if (fRestT < 0 || now + 1e-3 < fRestT) return;
   fRestT = -1;
   if (!fS->phLook.actions || !F.grabOn || fPhDrag || fHand.d != LoopHand::D::None || fZoom || fS->fPhHeld || F.actOpen) return;

@@ -18,7 +18,8 @@ the song's side and the commands are in [live-engine.md](live-engine.md). `fn::p
   off and 52 wide in Live, so nothing is covered. Returns have none. A held track shows its own thin playhead (`ArrTimeline::paintHeld`).
 - **In the tracks** what does not go round is a little darker (`ArrTimeline::paintAway`, each held track in its own part). **In the ruler** the
   loop's band is the playing part; it can't be dragged there, a click still moves the playhead. The song's own loop rests.
-- **On a part's name** in the row of sections, and on its coloured line in the ruler, the pointer brings a play arrow: Live from that part.
+- **On a part's name** in the row of sections the pointer brings a play arrow: Live from that part. In the ruler the name with its arrow comes
+  when the pointer rests on the part's coloured line for 0.2 s; only the arrow starts Live, a click beside it moves the playhead.
 - **Keys**: Shift+L = Live (L alone is the loop and stays that). 1 to 9 = the parts while Live is on, not while something is
   typed or the note editor has the keyboard (`AppCore::partKey`).
 

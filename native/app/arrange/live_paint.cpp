@@ -91,6 +91,16 @@ SkRect ArrRuler::partTag(int i) const {
   return SkRect::MakeXYWH(std::min(a, std::max(0.f, bounds().width() - w)), kRowA, w, kH - kRowA - 1);
 }
 
+// the name comes when the pointer rests on the part's line: on the way up to the ruler it passes the lines, and a click there is
+// for the playhead
+void ArrRuler::partAt(SkPoint p, int line) {
+  if (fPart >= 0 && (line == fPart || partTag(fPart).contains(p.x(), p.y()))) { fPartNext = -1; return; }
+  setPart(-1);
+  if (line == fPartNext) return;
+  fPartNext = partsLive ? line : -1;
+  if (fPartNext >= 0 && window()) wakeAt(fPartT = window()->now() + 0.2);
+}
+
 void ArrRuler::setPart(int i) {
   if (i == fPart) return;
   fPart = i;

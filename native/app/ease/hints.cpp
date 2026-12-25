@@ -277,7 +277,7 @@ std::string ArrRuler::hintAt(SkPoint p) const {
   if (fS->tool == ArrangeScreen::Tool::Listen) return "Drag: hear the song under the pointer, both ways";
   if (!offRect().isEmpty() && offRect().contains(p.x(), p.y())) return "The playhead is out of sight · Click: show it";
   if (std::fabs(p.x() - x(fS->fBeat)) < 6) return "Playhead · Drag: move it · Alt: off the grid · Rest on it: quick actions · Right-click: its menu";
-  if (partTag(fPart).contains(p.x(), p.y())) return "Click: Live from this part · Right-click: section menu";
+  if (partArrow(p)) return "Click: Live from this part · Right-click: section menu";
   if (double a, b; fS->liveSpan(a, b)) return p.y() >= kRowB ? "Click: move the playhead · Right-click: section menu" : "Live: this part goes round · Click: move the playhead · Drag up or down: zoom";
   const LoopSpan L = loopSpan(fS, fS->fV.x0, fS->fV.ppb);
   if (LoopHand::edgeAt(L, p.x())) return "Drag: move this end of the loop · Alt: off the grid";

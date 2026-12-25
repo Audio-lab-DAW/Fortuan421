@@ -2996,10 +2996,10 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Move && fHand.d == LoopHand::D::None && !fZoom && !fPhDrag) {  // hover: the loop handles light up
     const int h = LoopHand::edgeAt(L, p.x());
     if (h != fHover) { fHover = h; invalidate(); }
-    setPart(partTag(fPart).contains(p.x(), p.y()) ? fPart : p.y() >= kRowB && S ? S->sectionAt(b) : -1);
+    partAt(p, p.y() >= kRowB && S ? S->sectionAt(b) : -1);
     return false;
   }
-  if (e.kind == PointerEvent::Leave) { setPart(-1); if (fHover) { fHover = 0; invalidate(); } return false; }
+  if (e.kind == PointerEvent::Leave) { fPartNext = -1; setPart(-1); if (fHover) { fHover = 0; invalidate(); } return false; }
   if (e.kind == PointerEvent::Down) {
     if (!S) return true;
     const bool onPh = std::fabs(p.x() - phx) < 6;
@@ -3015,7 +3015,7 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
       return true;
     }
     if (e.button != 0) return true;
-    if (!onPh && partTag(fPart).contains(p.x(), p.y())) { fS->playPart(fPart); return true; }
+    if (!onPh && partArrow(p)) { fS->playPart(fPart); return true; }
     if (e.clicks >= 2) {  // play from there (the first click has just put the playhead under the pointer) (on the grid when it is close, else 1/16)
       const double gb = fS->snapBeat(b, free);
       fS->play(std::max(0.0, free || std::fabs(gb - b) * v.ppb < 5 ? gb : std::round(b * 16) / 16));
