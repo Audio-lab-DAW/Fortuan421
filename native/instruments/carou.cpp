@@ -16,6 +16,7 @@
 #include <array>
 #include <cstring>
 #include "../dsp/al_dsp.h"
+#include "../engine/core/carou_tune.h"
 #include "../engine/core/chance.h"
 #include "../engine/core/song_notes.h"
 #include "carou_ring.h"
@@ -34,9 +35,6 @@ enum K { TURN, PINS, GAP, ACC, LOOSE, MISS, R1, R2, R3, R4, R5, K1, K2, K3, K4, 
          WIDTH, WHIRL, SPACE, REL, VSENS, TUNE, FINE, GAIN, kN };
 constexpr int kPins = 5, kRing = 12, kLow = 12, kThings = 26, kQueue = 64;
 
-// how one key fills the ring, in semitones from it (it goes on an octave higher); 0: the end
-const int kTun[][9] = {{0, 12, -1}, {0, 7, 12, -1}, {0, 3, 5, 7, 10, 12, -1}, {0, 2, 4, 7, 9, 12, -1}, {0, 4, 7, 12, -1}, {0, 3, 7, 12, -1}, {0, 5, 7, 12, -1}, {0, 4, 7, 11, 12, -1}, {0, 3, 7, 10, 12, -1}};
-const char* kTunN[] = {"oct", "fifth", "pentmin", "pentmaj", "maj", "min", "sus", "maj7", "min7"};
 const char* kStuffN[] = {"string", "comb", "bell", "wood", "skin", "glass"};
 const double kStuffRing[] = {1, .9, 1.5, .28, .3, 1.3}, kStuffLevel[] = {1, 1.25, .8, 1.35, 1.1, 1};
 const double kAcc[kPins] = {0, .55, .35, .7, .5};
@@ -64,8 +62,8 @@ public:
     void setText(const std::string& key, const std::string& v) override {
         if (key == "mat" || key == "mat2") { int s = key == "mat2" ? -1 : 0; for (int i = 0; i < STUFFS; i++) if (v == kStuffN[i]) s = i; (key == "mat" ? mat_ : mat2_) = s; }
         else if (key == "pin") hit_ = v == "hit";
-        else if (key == "tun") { tun_ = 0; for (int i = 0; i < 9; i++) if (v == kTunN[i]) tun_ = i; }
-        else if (key == "ord") ord_ = v == "wave" ? 1 : v == "zig" ? 2 : v == "star" ? 3 : v == "mixed" ? 4 : 0;
+        else if (key == "tun") tun_ = al::carou::tuningOf(v.c_str());
+        else if (key == "ord") ord_ = al::carou::orderOf(v.c_str());
         else if (key == "fill") gaps_ = v == "keys";
         else if (key == "dir") dir_ = v == "back" ? 1 : v == "both" ? 2 : 0;
         else if (key == "start") fromKey_ = v == "key";
@@ -146,14 +144,11 @@ private:
             if (nk_ == 1) for (int i = 0; i < cnt; i++) { up[n] = fold(SongNotes::walk(key_[0], i, (uint16_t)bits), key_[0]); v[n++] = kv_[0]; }
             else for (int i = 0; i < cnt; i++) { up[n] = fold(SongNotes::snap(key_[i % nk_], (uint16_t)bits) + 12 * (i / nk_), key_[0]); v[n++] = kv_[i % nk_]; }
         } else if (nk_ == 1) {
-            const int* T = kTun[tun_]; int len = 0; while (T[len] >= 0) len++;
-            for (int i = 0; i < cnt; i++) { up[n] = fold(key_[0] + T[i % (len - 1)] + 12 * (i / (len - 1)), key_[0]); v[n++] = kv_[0]; }
+            for (int i = 0; i < cnt; i++) { up[n] = key_[0] + al::carou::ofOne(tun_, i, reach); v[n++] = kv_[0]; }
         } else for (int i = 0; i < cnt; i++) { up[n] = fold(key_[i % nk_] + 12 * (i / nk_), key_[0]); v[n++] = kv_[i % nk_]; }
         low_ = up[0];                                           // a place told to go under -12 stands empty
         for (int i = 0; i < n; i++) {                            // who stands where
-            int at = i;
-            if (ord_ == 1) at = i * 2 < n ? i * 2 : 2 * n - 1 - 2 * i; else if (ord_ == 2) at = i & 1 ? (n + 1) / 2 + i / 2 : i / 2; else if (ord_ == 3) { int k = n > 8 ? 5 : 3; while (n % k == 0) k++; at = i * k % n; }
-            else if (ord_ == 4) { static const int mix[12] = {0, 7, 3, 10, 5, 1, 8, 4, 11, 2, 9, 6}; int c = 0; at = 0; for (int q = 0; q < 12; q++) if (mix[q] < n && c++ == i) at = mix[q]; }
+            const int at = al::carou::seat(ord_, i, n);
             const int place = gaps_ && n < S ? i * S / n : i;
             if (g_[S1 + place].t < -12.5) continue;
             want_[place] = up[(int)clampd(at, 0, n - 1)]; wvel_[place] = v[(int)clampd(at, 0, n - 1)];
