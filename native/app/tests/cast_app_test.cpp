@@ -636,7 +636,8 @@ int main(int argc, char** argv) {
         p->applyPreset((int)i);
         ready();
         E.note("t1", true, 48, .9f);
-        const float v = level("t1");
+        float v = level("t1");
+        for (int k = 0; k < 6 && v < .003f; ++k) v = std::max(v, level("t1"));  // a bow or a choir swells slowly
         E.note("t1", false, 48, 0);
         const bool holds = (cast::playing(inst(0)) < 0 || cast::playing(inst(0), 1) < 0) && casts().size() == had;
         ++n;
