@@ -134,8 +134,8 @@ BottomBar::Room BottomBar::wantRoom() const {
   // the room it has, not the wider one it is laid out in while it is drawn smaller as a whole: with that one the gap kept the
   // width that made it too wide, and the bar stayed small after the window was wide enough again
   const float W = frame().width(), free = W - 2 * kPad - w[0] - w[1] - w[2] - own - 4 * kRowGap;
-  if (free <= 2 * kJoin + after) return {kJoin, after};
-  const float room = std::clamp((W - w[1]) / 2 - kPad - w[0] - own - 2 * kRowGap, kJoin + after, free - kJoin);
+  const bool tight = free <= 2 * kJoin + after;  // the least room; a part that floats stands in the middle of that too
+  const float room = tight ? kJoin + after : std::clamp((W - w[1]) / 2 - kPad - w[0] - own - 2 * kRowGap, kJoin + after, free - kJoin);
   if (!alone) return {room, 0};
   const float slack = stretchy && stretchRest > 0 && stretchIsLast() ? std::max(0.f, stretchy->frame().width() - stretchRest) : 0;
   // in one bar the open bubble may come close to it; two panes of glass keep apart
