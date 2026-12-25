@@ -137,7 +137,13 @@ void SettingsMark::paintOverlay(SkCanvas* c, const Ctx&) {
   k.waveWidth = 40;
   k.run = running();
   k.phase = (float)std::fmod(fPhase.turned() * 5, 2 * 3.14159265358979);
-  drawFortuanLogo(c, bounds(), k);
+  if (worn.picture) {
+    SkAutoCanvasRestore ar(c, true);
+    c->translate(kNudge * h, 0);
+    drawWorn(c, worn, SkRect::MakeXYWH(1, 6, bounds().width() - kNudge - 2, bounds().height() - 12), k.pill);
+  } else {
+    drawFortuanLogo(c, bounds(), k);
+  }
   // Low latency mode (Ilja, 23 Dec 2026): a blue dot on the pill's upper right corner. A ring: on Auto, waiting. In a dark
   // ring of its own, so it reads on the pill and beside it.
   const int low = lowLatency ? lowLatency() : 0;

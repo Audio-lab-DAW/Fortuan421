@@ -254,6 +254,7 @@ void ArrangeScreen::stepExtras(double now) {
       fSong->setViewValue("work", fm::objWith(fm::objWith(fm::emptyObj(), fm::key("a"), fm::Value::num(std::floor(extraState.worked))), fm::key("o"), fm::Value::num(std::floor(extraState.open))), false);  // the clock alone never makes a saved song "unsaved"
   }
   for (BarExtra* e : fExtras) if (!e->hidden()) e->step(now);
+  wakePictures();
   if (midiClockSent && !fMidiLights->hidden())
     if (const uint64_t n = midiClockSent(); n != fClockSent) { fClockSent = n; midiLight(true); }
 }
@@ -272,12 +273,13 @@ void ArrangeScreen::midiSeen(int note) {
   for (BarExtra* e : fExtras) if (std::string(e->kind().id) == "midi") e->step(window()->now());
 }
 
-void ArrangeScreen::addExtra(const std::string& kind) {
-  if (!extraKind(kind) || !setPref) return;
+std::string ArrangeScreen::addExtra(const std::string& kind) {
+  if (!extraKind(kind) || !setPref) return "";
   const std::string now = pref("ui.extras");
   int n = 1;
   while (("," + now + ",").find("," + kind + "." + std::to_string(n) + ",") != std::string::npos) ++n;
   setPref("ui.extras", now + (now.empty() ? "" : ",") + kind + "." + std::to_string(n));
+  return "transport.extra." + kind + "." + std::to_string(n);
 }
 
 void ArrangeScreen::removeExtra(const std::string& id) {  // "transport.extra.tod.1"
@@ -285,6 +287,7 @@ void ArrangeScreen::removeExtra(const std::string& id) {  // "transport.extra.to
   std::stringstream in(pref("ui.extras"));
   for (std::string t; std::getline(in, t, ',');) if (!t.empty() && "transport.extra." + t != id) out += (out.empty() ? "" : ",") + t;
   resetControl(id);
+  setPref("ui.space." + id, "");
   setPref("ui.extras", out);
 }
 
@@ -295,12 +298,12 @@ void ArrangeScreen::buildExtras() {
   std::stringstream in(pref("ui.extras"));
   for (std::string t; std::getline(in, t, ',');)
     if (extraKind(t.substr(0, t.find('.'))) && !std::count(want.begin(), want.end(), "transport.extra." + t)) want.push_back("transport.extra." + t);
-  auto rowOf = [&]() -> BarRow* { for (auto& r : fRows) if (r.row == fTransport) return &r; return nullptr; };
-  BarRow* row = rowOf();
+  BarRow* row = rowOf(fTransport);
   for (size_t i = fExtras.size(); i-- > 0;) {
     const std::string id = controlAt(fExtras[i]);
     if (std::count(want.begin(), want.end(), id)) continue;
     View* v = fExtras[i];
+    for (size_t s = fSolo.size(); s-- > 0;) if (fSolo[s].id == id) soloHome(s);
     fBarControls.erase(std::remove_if(fBarControls.begin(), fBarControls.end(), [&](auto& k) { return k.view == v; }), fBarControls.end());
     if (row) row->built.erase(std::remove(row->built.begin(), row->built.end(), v), row->built.end());
     fExtras.erase(fExtras.begin() + (long)i);
@@ -319,6 +322,12 @@ void ArrangeScreen::buildExtras() {
     if (row) row->built.push_back(e);
     if (window()) e->step(window()->now());
   }
+  for (auto& k : fBarControls)  // a fixed space is as wide as the user pulled it
+    if (k.id.rfind("transport.extra.space.", 0) == 0) {
+      const float w = (float)std::atof(pref("ui.space." + k.id).c_str());
+      k.width = w >= 4 ? std::min(w, 600.f) : extraKind("space")->width;
+      k.view->width(k.width);
+    }
   bool time = false;
   for (BarExtra* e : fExtras) time |= std::string(e->kind().id) == "tod" || std::string(e->kind().id) == "work";
 #ifndef __EMSCRIPTEN__

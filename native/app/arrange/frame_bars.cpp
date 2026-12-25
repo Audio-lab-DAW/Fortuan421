@@ -589,7 +589,7 @@ void WebButton::content(SkCanvas* c, const Ctx& x, bool on) {
   if (stacked && art) {
     if (extra) extra(c, x, b);
     const float cx = b.centerX();
-    picture(c, x, SkRect::MakeXYWH(std::round(cx - 7), b.centerY() - 12, 14, 14), ic);
+    if (!drawWorn(c, worn, SkRect::MakeXYWH(cx - 12, b.centerY() - 13, 24, 15), ic)) picture(c, x, SkRect::MakeXYWH(std::round(cx - 7), b.centerY() - 12, 14, 14), ic);
     if (const std::string& name = fLabel->text(); !name.empty()) {
       const SkFont tf = x.text.inter(600, 7.5f);
       SkColor tc = on && (onInk || solid) ? onCol : flat ? x.th.lab : calmC(pageC(tinyInk));
@@ -605,7 +605,10 @@ void WebButton::content(SkCanvas* c, const Ctx& x, bool on) {
   float total = is + gap + tw + cw;
   float x0 = std::round(b.centerX() - total / 2);
   if (extra) extra(c, x, b);
-  if (art) { picture(c, x, SkRect::MakeXYWH(x0, b.centerY() - 7.5f, 15, 15), ic); x0 += is + gap; }
+  if (art) {
+    if (!drawWorn(c, worn, SkRect::MakeXYWH(x0 - 4.5f, b.centerY() - 8, 24, 16), ic)) picture(c, x, SkRect::MakeXYWH(x0, b.centerY() - 7.5f, 15, 15), ic);
+    x0 += is + gap;
+  }
   if (!t.empty()) {
     SkColor tc = art && !flat ? calmC(pageC(textInk)) : ic;
     if (!enabled()) tc = withAlpha(tc, 0.4f);
@@ -1043,7 +1046,7 @@ void ArrClock::paint(SkCanvas* c, const Ctx& x) {
     drawLcd(c, SkRect::MakeWH(kStack, b.height()));
     const SkFont lab = x.text.inter(flat ? 600 : 700, 7.5f);
     utf8::draw(c, "BAR", 8, 12, lab, fillP(amber));
-    drawTimeSign(c, x, {{16.5f, 19.8f}, {8 + utf8::width(lab, "T+") - utf8::width(lab, "+") / 2, 22.5f - 7.5f * 0.36f}, 3.1f, 7.5f}, fOrbit.at(fNow), turn, amber, ink);
+    if (!drawWorn(c, worn, SkRect::MakeXYWH(6, 13.5f, 21, 12.5f), ink)) drawTimeSign(c, x, {{16.5f, 19.8f}, {8 + utf8::width(lab, "T+") - utf8::width(lab, "+") / 2, 22.5f - 7.5f * 0.36f}, 3.1f, 7.5f}, fOrbit.at(fNow), turn, amber, ink);
     utf8::drawDigits(c, fBars, kStack - 9 - utf8::digitsWidth(num, fBars), 12.5f, num, fillP(ink));
     const SkFont tf = x.text.inter(600, 10);
     utf8::drawDigits(c, fTime, kStack - 9 - utf8::digitsWidth(tf, fTime), 22.5f, tf, fillP(flat ? x.th.lab : pageC(0xffa9bdd6)));
@@ -1070,7 +1073,7 @@ void ArrClock::paint(SkCanvas* c, const Ctx& x) {
     static const float kBarWide[] = {27, 17, 17, 27};
     row(11, fBars, kBarWords, kBarWide, 4);
     const SkFont tf = x.text.inter(flat ? 600 : 700, 9.5f);
-    drawTimeSign(c, x, {{tm.left() + 18, 12.5f}, {tm.left() + 9 + utf8::width(tf, "T+") - utf8::width(tf, "+") / 2, 14 - 9.5f * 0.36f}, 4.4f, 9.5f}, fOrbit.at(fNow), turn, amber, ink);
+    if (!drawWorn(c, worn, SkRect::MakeXYWH(tm.left() + 6, 4, 25, 17), ink)) drawTimeSign(c, x, {{tm.left() + 18, 12.5f}, {tm.left() + 9 + utf8::width(tf, "T+") - utf8::width(tf, "+") / 2, 14 - 9.5f * 0.36f}, 4.4f, 9.5f}, fOrbit.at(fNow), turn, amber, ink);
     // hours, minutes, seconds and milliseconds; minutes first without hours; frames with timecode
     static const char* const kHms[] = {"h", "min", "sec", "ms"}, * const kMs[] = {"min", "sec", "ms"}, * const kTc[] = {"h", "min", "sec", "fr"};
     static const float kHmsWide[] = {18, 18, 18, 25}, kMsWide[] = {25, 18, 25}, kTcWide[] = {18, 18, 18, 18};
@@ -1292,7 +1295,7 @@ void ArrangeScreen::buildTopBar() {
   userBar->row().alignItems(1).gap(4);
   userBar->height(24);
   userBar->setHidden(true);
-  View* sp = bar->add<View>();
+  View* sp = fTopSpace = bar->add<View>();
   sp->width(10);
   sp->movesWindow = true;
   fStatus = bar->add<HintLine>();
@@ -1594,8 +1597,15 @@ void ArrangeScreen::buildBottom() {
   fCapture = cap;
   cap->first = true;
   cap->grow();
-  cap->tip = "Capture: the notes you just played, ready to become a clip. Right-click: history";
-  cap->onRightClick = [this] { if (runCmd) runCmd("capture.history"); };
+  cap->tip = "Capture: the notes you just played, ready to become a clip. Right-click: what you played before, and the button's picture and place";
+  cap->onRightClick = [this, cap] {
+    MenuItem h;
+    h.label = "What you played before…";
+    h.run = [this] { if (runCmd) runCmd("capture.history"); };
+    std::vector<MenuItem> m{h};
+    addControlItems(m, "transport.capture");
+    openBarMenu(cap, std::move(m));
+  };
   // two halves (Ilja, 23 Dec 2026): the computer's keys play notes, and the window with the keys shows
   WebGroup* gk = group(58);
   auto* kb = gk->add<View>();
@@ -1730,6 +1740,7 @@ void ArrangeScreen::buildBottom() {
   // Back to automation, Record automation and how it writes, in one pill (pick AU2). A part is there only while it is
   // needed: Back while a lane is off because its knob was moved by hand, the mode while it records.
   auto* ga = bar->add<AutoPill>();
+  fAutoGroup = ga;
   // Each part is an icon with its name in very small text under it (Ilja, 24 Dec 2026).
   auto* back = ga->back = ga->add<WebButton>("Back", &kBackAuto, [this] { backToAutomation(); });
   fBackBtn = back;

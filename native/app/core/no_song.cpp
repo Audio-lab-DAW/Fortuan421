@@ -32,7 +32,7 @@ bool worksWithout(const std::string& id) {
       "file.start", "file.open", "file.importDawproject", "file.importElectron", "project.new", "project.newDefault", "project.open",
       "project.openAutosave", "view.themeNext", "view.themePick", "view.zoomIn", "view.zoomOut", "view.zoomReset", "view.fullScreen",
       "view.hud", "view.performance", "view.settings", "view.notifications", "view.workshop", "view.whatIsChanged", "view.commandsTab",
-      "view.controls", "view.controlsReset", "view.night", "view.lightMode", "view.closeWindows", "view.push", "mixer.customise",
+      "view.controls", "view.moveButtons", "view.controlsReset", "view.night", "view.lightMode", "view.closeWindows", "view.push", "mixer.customise",
       "export.savePreset", "export.deletePreset", "hdr.window", "hdr.reset", "smp.addFolder", "smp.rescan", "edit.settingsSearch"};
   static const std::set<std::string> no = {"help.tour", "help.tutorial", "help.lessons", "help.assistant", "audio.splitStems", "audio.voiceAi", "plugins.add"};
   if (yes.count(id)) return true;

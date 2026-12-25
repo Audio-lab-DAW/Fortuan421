@@ -487,6 +487,7 @@ void MetroButton::paint(SkCanvas* c, const Ctx& x) {
   p.setAntiAlias(true);
   p.setStrokeCap(SkPaint::kRound_Cap);
   p.setStrokeJoin(SkPaint::kRound_Join);
+  if (drawWorn(c, worn, SkRect::MakeXYWH(b.centerX() - 10, b.centerY() - 8.5f, 20, 17), p.getColor())) return;
   const float ox = std::round(b.centerX() - 8), oy = std::round(b.centerY() - 8);
   // a case with a solid foot; the arm carries a weight and swings out over both sides of it (Ilja's pick C1, 25 Dec 2026)
   const float a = fArm * 3.14159265f / 180, len = 10.2f;
@@ -565,6 +566,7 @@ bool AskButton::tick(double now) {
 }
 
 void AskButton::animal(SkCanvas* c, float cy, SkColor ink) const {  // its drawing sits a little low in its box
+  if (drawWorn(c, worn, SkRect::MakeXYWH((kRest - 28) / 2, cy - 9, 28, 18), ink)) return;
   drawAxolotl(c, SkRect::MakeXYWH((kRest - 23) / 2, cy - 12, 23, 23), ink, fMoves && fMove >= 0 ? (float)(fNow - fMove) : -1);
 }
 

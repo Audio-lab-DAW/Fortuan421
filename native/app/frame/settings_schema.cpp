@@ -142,6 +142,7 @@ std::vector<SettingTab> build() {
     T("look.tempoOrbit", "Tempo orbit", false, "A small floating orbit: the inner body goes round once per 4 bars, the outer once per 16, locked to the song position, with the bar and the tempo. Moves only while the song plays.", "bar beat bpm position"),
     H("Top bar and transport bar"),
     A("view.controls", "Customise the buttons", "Hide, rename or move any button of the top bar and the transport bar, and put a part of the transport bar on its left, its centre or its right", "Customise…", "transport bar edit controls hide rename move island left centre right order"),
+    A("view.moveButtons", "Move the buttons", "Drag everything on the transport bar and the top row, and add parts from a shelf. Holding a button for half a second does the same", "Move", "transport bar customise rearrange shelf gap"),
     A("view.controlsReset", "Bring all buttons back", "Every button as it came: shown, with its own name, in its old place", "Reset", "transport bar controls hidden"),
     C("look.mixerButton", "Mixer button", "sliders", {"sliders|Three sliders beside the left and right level", "line|Name over the left and right level", "faders|Faders that follow the tracks", "bars|Level bars", "volume|Name and master volume"}, "How the Mixer button in the transport bar looks", "transport bar meter"),
     T("look.barShrink", "Shrink the transport bar on small screens", true, "Its parts take a smaller form when the window is narrow. Off: they keep their size and the bar can be cut off", "transport bar compact"),

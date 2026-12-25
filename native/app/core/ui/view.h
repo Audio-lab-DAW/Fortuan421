@@ -346,6 +346,12 @@ class Window {
   bool keyButton(const KeyEvent& e);  // before key(): a key that is a button of the mouse where the pointer is becomes a press there
   uint32_t mods() const { return fMods; }  // the keys held at the last pointer event (kShift...)
   View* captured() const { return fCapture; }
+  void grab(View* v) { fCapture = v; }  // the button that is down belongs to v from here on (inside onHold)
+  // A press that rests on a view for half a second without moving (the bars' buttons: then everything on them can be moved).
+  // holds(v) = it may; onHold runs once, and the press ends without a click
+  std::function<bool(View*)> holds;
+  std::function<void(View*, SkPoint)> onHold;
+  static constexpr double kHold = 0.5;
   View* fScrollTo = nullptr;  // the view the last wheel turn went to, with where, when and the keys held
   SkPoint fScrollPt{};
   double fScrollAt = 0;
@@ -558,6 +564,9 @@ class Window {
   std::vector<Layer> fLayers;
   std::vector<std::unique_ptr<View>> fGrave;
   std::vector<View*> fToasts;
+  View* fHoldOn = nullptr;   // the view a press rests on
+  SkPoint fHoldPt{};
+  double fHoldAt = -1;       // when it has rested long enough; below 0 = the next frame says
   bool fPressUsed = false;
   uint32_t fMods = 0;
   std::vector<std::pair<std::string, View*>> fNotes;  // the notices with buttons, by key (also in fToasts)

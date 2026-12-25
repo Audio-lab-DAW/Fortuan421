@@ -92,6 +92,9 @@ std::string settingName(const std::string& id) {
   if (id.rfind("ui.hide.", 0) == 0) return "Hidden control: " + id.substr(8);
   if (id.rfind("ui.name.", 0) == 0) return "Renamed control: " + id.substr(8);
   if (id == "ui.extras") return "Extra parts of the transport bar";
+  if (id == "ui.bars") return "Your saved bars";
+  if (id.rfind("ui.space.", 0) == 0) return "Width of a space on the bars: " + id.substr(9);
+  if (id.rfind("ui.picture.", 0) == 0) return "Picture of a button: " + id.substr(11);
   if (id == "auto.shapes") return "Your automation shapes";
   if (id.rfind("ui.order.", 0) == 0) return "Order of the buttons: " + id.substr(9);
   for (auto& t : settingsSchema()) for (auto& row : t.rows) if (row.id == id) return t.title + " › " + row.label;
@@ -103,6 +106,7 @@ std::string settingText(const std::string& id, const Json& v) {
   if (id.rfind("ui.hide.", 0) == 0) return v.str() == "1" ? "hidden" : "shown";
   if (id == "ui.extras") return v.str().empty() ? "none" : std::to_string(1 + std::count(v.str().begin(), v.str().end(), ','));
   if (id.rfind("ui.order.", 0) == 0) return v.str().empty() ? "as it came" : "changed";
+  if (id == "ui.bars") return v.str().empty() ? "none" : std::to_string(1 + std::count(v.str().begin(), v.str().end(), '\n'));
   if (id.rfind("ui.name.", 0) == 0) return v.str().empty() ? "its own name" : "“" + v.str() + "”";
   const SettingRow* r = findSetting(id);
   std::string s = r ? valueText(*r, v) : v.type == Json::Bool ? (v.b ? "on" : "off") : v.type == Json::Str ? v.s : v.dump();

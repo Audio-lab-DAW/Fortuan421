@@ -138,11 +138,13 @@ class PianoRoll;
 class MasterPop;
 
 // one control of the top or the bottom bar that can be hidden and renamed (the ids are the old app's)
+struct BarLook;
 struct BarControl {
   std::string id, name, tip, text;
   View* view = nullptr;
   Button* button = nullptr;
   View* group = nullptr;  // the button group it sits in
+  View* home = nullptr;   // the group it was built in (another one, or none, while it stands by itself: bar_plan.cpp)
   float width = 0;      // its share of its button group
   bool keep = false;    // Fortuan always shows it
   bool rename = true;   // its text is a name (not a state such as "Read")
@@ -382,6 +384,31 @@ class ArrangeScreen : public View, public ClipsHost {
   void askControlName(const std::string& id);
   // moving them and the Workshop's Controls page (controls.cpp); a key = a control's id, or "+" and the first id of a button group
   const std::vector<BarControl>& barControls() const { return fBarControls; }
+  // ---- moving everything on the two bars by hand (bar_plan.cpp, bar_move.cpp). A plan names what stands on the top row and on
+  // the transport bar from left to right, hidden parts too: a control's id; "|1" "|2" = the free room between the three parts of
+  // the transport bar; "~..." = what is no control (the song tabs, the status line); "+id" = a group that stays together
+  struct BarPlan {
+    std::vector<std::string> top, bar;
+    bool operator==(const BarPlan& o) const { return top == o.top && bar == o.bar; }
+  };
+  BarPlan barPlan() const;
+  void setBarPlan(const BarPlan& p);
+  bool fitsTopRow(const std::string& id) const;   // it is no higher than the top row
+  int homeBar(const std::string& id) const;       // 0 the top row, 1 the transport bar, 2 another row
+  std::string barState() const;                   // everything the user changed about the bars, as one text
+  void setBarState(const std::string& s);
+  std::vector<std::pair<std::string, std::string>> savedBars() const;  // name and state
+  void saveBar(const std::string& name, const std::string& state);     // state "" = take it off the list
+  void askLine(const std::string& title, const std::string& hint, const std::string& now, const std::string& holder, const std::string& ok, std::function<void(std::string)> done);
+  void moveButtons(const std::string& grab = "");  // everything on the bars can be dragged now; grab = the part under a held pointer
+  bool movingButtons() const;
+  bool holdMoves(const View* v) const;             // a press that rests on v starts it: the buttons, not the boxes with numbers
+  View* transportBar() const { return fTransport; }
+  View* barPart(const std::string& key) const;     // what a room or a group of a plan is on the screen
+  void choosePicture(const std::string& id, SkRect near_, std::function<void()> changed = {});  // the other pictures of a button (bar_pics.cpp)
+  void applyPictures();                                    // the buttons wear what the settings say
+  void wakePictures();                                     // once a frame: does one of them have a reason to move?
+  View* topBar() const { return fTopBar; }
   const BarControl* findControl(const std::string& id) const;
   std::string controlAt(const View* v) const;             // the control a view belongs to ("" = none)
   void moveControl(const std::string& key, int dir);      // one place earlier (-1) or later (1)
@@ -392,7 +419,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void pickControl(std::function<void(const std::string&)> done);
   // the extra parts of the transport bar (bar_extras.cpp)
   ExtraState extraState;
-  void addExtra(const std::string& kind);
+  std::string addExtra(const std::string& kind);           // its id
   void removeExtra(const std::string& id);
   void buildExtras();                                     // the bar follows the setting ui.extras
   void acted(double now) { fActedAt = now; }              // a click, a key, a wheel turn: the work timer counts a minute from it
@@ -1634,7 +1661,24 @@ class ArrangeScreen : public View, public ClipsHost {
   bool fMasterMoving = false;
   void flashStep(double beat, double bpm, bool playing);
   std::vector<BarControl> fBarControls;
-  struct BarRow { View* row; std::vector<View*> built; };
+  struct BarRow { View* row; std::vector<View*> built; std::vector<View*> guests; };  // guests: parts of other rows that stand here now
+  // a control that stands by itself, out of its group or on another bar, in a small group of its own
+  struct SoloPart { std::string id; View *box, *at, *from; bool stacked, showText; int ground; float height, marginTop; };
+  std::vector<SoloPart> fSolo;
+  void placeSolos();                               // the bars follow the "=id" entries of the two orders
+  void soloHome(size_t i);
+  std::vector<std::string> builtKeys(const BarRow& r) const;
+  BarRow* rowOf(const View* row);
+  const BarRow* rowOf(const View* row) const;
+  BarLook* lookOf(const BarControl& k) const;
+  bool pictureMoves(const BarControl& k) const;
+  bool stepPictures(double now);
+  View* fPictureClock = nullptr;
+  bool fPictures = false;                          // a button wears another picture than its own
+  double fPictureAt = -1;
+  bool fBarsHeld = false;                          // several settings change at once: applyControls waits
+  View *fTopSpace = nullptr, *fAutoGroup = nullptr;
+  std::shared_ptr<View*> fMover = std::make_shared<View*>(nullptr);
   std::vector<BarRow> fRows;  // the bars and button groups whose order can change, as built
   std::string orderKey(const View* v) const;
   std::string orderPref(const View* row) const;

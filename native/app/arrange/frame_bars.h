@@ -38,11 +38,20 @@ void drawIcon(SkCanvas* c, const Icon& ic, const SkRect& r, SkColor col);
 const Icon& chevronIcon();  // the small arrow of a button with a list
 
 // a button drawn in the page's look (its label child stays hidden; Button keeps clicks, keys, tips and on/off)
+struct BarPicture;
+// another picture the user chose for this button (arrange/bar_pics.h), null = its own
+struct BarLook {
+  const BarPicture* picture = nullptr;
+  float t = 0;  // seconds it has moved, 0 = it stands
+};
+bool drawWorn(SkCanvas* c, const BarLook& l, const SkRect& box, SkColor ink);  // false = there is none: the button draws its own
+
 class WebButton : public Button {
  public:
   enum Style { Seg, Lcd, Plain, Tab };
   WebButton(std::string text, const Icon* icon, std::function<void()> onClick = {});
   Style style = Seg;
+  BarLook worn;
   SkColor ink = 0xff8a8e99;       // icon / text colour
   SkColor onInk = 0;              // colour while on (0 = ink)
   SkColor litTop = 0, litBot = 0; // the face while on (0 = the page's blue)
@@ -61,6 +70,7 @@ class WebButton : public Button {
   std::function<void(SkCanvas*, const Ctx&, const SkRect&)> extra;  // more drawing (the capture box, the logo)
   void paint(SkCanvas* c, const Ctx& x) override;
   std::string describe() const override { return fLabel->text().empty() ? tip : fLabel->text(); }
+  void drawPicture(SkCanvas* c, const Ctx& x, const SkRect& r, SkColor ink) const { picture(c, x, r, ink); }  // its picture somewhere else
   // takes part in the light engine: shines while on, catches the light of its neighbours. Off on the top bar, the tools over
   // the tracks and the bottom bar: flat faces only (Ilja, 22 and 23 Dec 2026)
   bool lit = false;
@@ -191,6 +201,7 @@ class ArrClock : public View {
  public:
   static constexpr float kBarW = 132, kTimeW = 146, kBetween = 5, kWide = kBarW + kBetween + kTimeW, kStack = 138, kTall = 32;
   ArrClock();
+  BarLook worn;  // the sign before the time
   void setStacked(bool on);
   bool stacked() const { return fStacked; }
   std::function<void()> onBar;  // a click on the BAR box
