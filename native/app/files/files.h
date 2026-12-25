@@ -208,6 +208,9 @@ class FileServices {
   void slotSoundStart(const std::string& track, std::function<void(bool)> started);  // slot_sound.cpp
   void slotSoundStop(std::function<void(ui::SlotSound&&)> done);
   bool fSlotSound = false;                        // the recorder works for a slot of the Clips view
+  void recSigns();                      // the level of every track that records, for its header
+  bool fLevelAsked = false;
+  float fInLevel = 0;
   void recTick();                       // about 20 times a second while recording: the picture, the loop's passes
   void writePass(bool final);
   void endRecord(int audioTakes, int firstTrack, const std::string& err);

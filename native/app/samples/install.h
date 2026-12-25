@@ -23,6 +23,7 @@ class ArrangeSampleHost : public SampleHost {
   bool preview(const Sample& s, double rate, std::string* why) override;
   bool insert(const Sample& s, std::string* why) override;
   void stopPreview() override;
+  int sounding() override { return fArr ? fArr->engine().soundingPreview() : -1; }
   bool toSampler(const Sample& s, std::string* why) override;
   void pickFolder(std::function<void(const std::string&)> done) override;
 

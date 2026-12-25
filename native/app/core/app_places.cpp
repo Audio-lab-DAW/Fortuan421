@@ -74,6 +74,7 @@ void AppCore::browserFiles() {
   h.sampleFolders = [F] { return F->lib.folders(); };
   h.hear = [this](const std::string& path) { hearFile(path); };
   h.hush = [this] { if (fArr) fArr->engine().previewStop(); };
+  h.sounding = [this] { return fArr ? fArr->engine().soundingPreview() : -1; };
   h.listen = [this] { return fFrame->prefs.flag("browser.listen"); };
   h.setListen = [this, B](bool on) { fFrame->prefs.set("browser.listen", frame::Json(on)); B->setListen(on); };
   h.addAudio = [this](const std::string& path) {

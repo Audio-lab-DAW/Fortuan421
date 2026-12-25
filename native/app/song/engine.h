@@ -336,6 +336,7 @@ class Engine {
   virtual void sendRoomTest(const RoomTest& t) { (void)t; }
   virtual bool previewing() { return false; }  // one sounds; also lets go of the samples of finished ones
   int previewsPlayed = 0, previewStops = 0;
+  int soundingPreview() { return previewing() ? previewsPlayed : -1; }  // which one sounds now, -1 = none (ui::HeardSound)
   int64_t previewFrames = 0;
   double previewRate = 0, previewAt = 0;
   virtual void playPreview(const std::vector<float>& L, const std::vector<float>& R, double rate, float gain) { (void)L; (void)R; (void)rate; (void)gain; }

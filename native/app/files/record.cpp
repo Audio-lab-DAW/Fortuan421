@@ -351,6 +351,7 @@ bool FileServices::punching() const {
 void FileServices::recChanged() {
   if (onRecording) onRecording();
   if (fArr) fArr->frameStateChanged();  // the Record button
+  if (fRec == RecOff && fArr) { fArr->recLevels({}); fInLevel = 0; }
   if (fRec == RecOff) syncEarly();  // the first recording may have brought the microphone's permission
 }
 
@@ -603,6 +604,32 @@ void FileServices::writePass(bool) {
   }
 }
 
+// A track that records sound shows the input's level (the loudest channel since the last look), one that records notes its
+// own meter. In steps of a twentieth, so a header is drawn again only when it shows something else.
+void FileServices::recSigns() {
+  const song::Song& s = *fArr->song();
+  auto shown = [](double peak) {
+    const double db = peak > 1e-6 ? 20 * std::log10(peak) : -120;
+    return (float)(std::round(std::clamp((db + 54) / 54, 0.0, 1.0) * 20) / 20);
+  };
+  std::map<std::string, float> now;
+  const auto& m = fArr->meters();
+  for (const std::string& id : fRecNotes) {
+    const int i = s.trackIndex(id);
+    if (i >= 0) now[id] = i < (int)m.size() ? shown(std::max(m[(size_t)i].l, m[(size_t)i].r)) : 0;
+  }
+  for (const std::string& id : fRecAudio) if (s.trackIndex(id) >= 0) now[id] = fInLevel;
+  fArr->recLevels(std::move(now));
+  if (fRecAudio.empty() || fLevelAsked) return;
+  fLevelAsked = true;
+  fArr->engine().send("{\"cmd\":\"status\"}", [this, shown](const std::string& answer) {
+    fLevelAsked = false;
+    bool ok = false;
+    const Json j = Json::parse(answer, &ok);
+    if (ok && j.find("inPeak")) fInLevel = std::max(shown(j.getNum("inPeak")), fInLevel - 0.1f);  // it falls calmly
+  });
+}
+
 void FileServices::recTick() {
   if (fRec != RecOn) return;
   song::Song* s = fArr->song();
@@ -615,6 +642,7 @@ void FileServices::recTick() {
   fHeardPlay |= pl;
   if (fHeardPlay && !pl) { toggleRecord(); return; }  // Stop ends the recording too
   fWin.wakeAt(fTick.get(), fWin.now() + 0.05);
+  recSigns();
   int pass = 0;
   const double b = fArr->engine().heardBeat(0, &pass);
   if (!std::isfinite(b)) return;

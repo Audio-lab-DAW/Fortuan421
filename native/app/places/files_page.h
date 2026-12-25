@@ -37,6 +37,7 @@ struct FilesHost {
   std::function<std::vector<std::string>()> sampleFolders;  // the sample library's
   std::function<void(const std::string& path)> hear;
   std::function<void()> hush;
+  std::function<int()> sounding;                            // the number of the sound heard now, -1 = none
   std::function<bool()> listen;                             // one click plays a sound
   std::function<void(bool)> setListen;
   std::function<void(const std::string& path)> addAudio;    // on the selected track, at the playhead

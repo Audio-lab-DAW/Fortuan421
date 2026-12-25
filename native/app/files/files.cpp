@@ -13,6 +13,7 @@
 
 #include "arrange/arrange.h"
 #include "clips/clips.h"
+#include "core/ui/live_sign.h"
 #include "core/ui/view.h"
 #include "core/ui/widgets.h"
 #include "frame/frame.h"
@@ -647,7 +648,12 @@ class ExportPanel : public Box {
     fWave->setHidden(true);
     fCheck = add<View>();
     fCheck->gap(2);
-    fStatus = add<Label>("", 2, Label::Lab);
+    View* now = add<View>();
+    now->row().alignItems(1).gap(12);
+    fSign = now->add<ui::SignView>(ui::Sign::Cartouche, 32);  // its tape winds from left to right with the export
+    fSign->setHidden(true);
+    fStatus = now->add<Label>("", 2, Label::Lab);
+    fStatus->shrink(1);
     View* row = add<View>();
     row->row().alignItems(1).gap(8);
     row->add<View>()->grow();
@@ -681,18 +687,25 @@ class ExportPanel : public Box {
     fAgain->tip = "Once more with these choices, as the next version";
     fSun->setHidden(!fFr.prefs.flag("look.sunrise"));
     fStatus->setText(fEx.status());
+    fSign->setHidden(false);
+    fSign->value(0);
+    fSign->run(true);
     animate();
   }
   bool tick(double now) override {
     fEx.poll();
     if (fStatus->text() != fEx.status()) fStatus->setText(fEx.status());
     if (!fSun->hidden()) fSun->step();
+    if (fEx.busy()) fSign->value((float)fEx.progress());
     if (fEx.busy()) {
       if (now - fWaveT > 0.1 && fEx.wave().read()) { fWaveT = now; fWave->invalidate(); }
       return true;
     }
     fClose->setText("Close");
     fSun->setHidden(true);
+    fSign->run(false);
+    if (fEx.ok()) fSign->value(1);  // wound to the end: it is done
+    else fSign->setHidden(true);
     return false;
   }
   bool key(const KeyEvent& e) override {
@@ -700,6 +713,7 @@ class ExportPanel : public Box {
     return false;
   }
   Label* status() const { return fStatus; }
+  ui::SignView* sign() const { return fSign; }
 
  private:
   frame::AppFrame& fFr;
@@ -712,6 +726,7 @@ class ExportPanel : public Box {
   Label* fStatus;
   Button *fClose, *fStart, *fAgain;
   WaveView* fWave;
+  ui::SignView* fSign;
   SunView* fSun;
   double fWaveT = 0;
 };

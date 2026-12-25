@@ -168,6 +168,8 @@ class ArrangeScreen : public View, public ClipsHost {
   struct TabInfo { std::string name; bool dirty = false; };
   enum class TabAct { Pick, Close, Rename, Menu, Move };
   void setTabs(const std::vector<TabInfo>& tabs, int shown);
+  double tabSignTurned() const;  // seconds the cartouche in the open song's tab has run (tests)
+  SkRect tabSignBox() const;     // where it stands, window points; empty = the tab is too narrow for it
   std::string tabText() const;  // what the shown song's tab says
   std::function<void(int tab, TabAct act, SkPoint at, int to)> onTab;
   song::Song* song() const { return fSong.get(); }
@@ -293,6 +295,7 @@ class ArrangeScreen : public View, public ClipsHost {
   View* overNotes = nullptr;                // what stands over the note window in the root (the keyboard piano)
   MetroButton* metronomeButton() const { return fMetro; }
   LoopButton* loopSign() const { return fLoopSign; }  // the same button as loopButton()
+  void tabSignTo(double beat, double now, bool playing);
   void loopSignTo(double beat, bool looping);        // where the song is in the loop, for its picture
   Button* autoModeButton() const { return fAutoMode; }
   void openShelf(bool on);
@@ -970,6 +973,9 @@ class ArrangeScreen : public View, public ClipsHost {
   std::vector<MenuItem> tempoItems(double beat);     // menu rows for the lane, a tempo change, the time signature
   std::vector<MenuItem> skipItems();                 // menu rows for the skipped part
   void setSkip(double a, double b);                  // playback jumps over a..b (b <= a: nothing)
+  // the tracks that record now, each with how loud it is (0..1): their headers show a microphone that fills
+  void recLevels(std::map<std::string, float> now);
+  float recLevel(const std::string& id) const { const auto it = fRecLevels.find(id); return it == fRecLevels.end() ? -1 : it->second; }
   bool recordingAudio = false;                       // nothing is skipped while audio records
   void setClockFormat(const std::string& f);         // hms | ms | tc
   std::function<void(const std::string&)> onClockFormat;
@@ -1281,6 +1287,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::unordered_map<std::string, std::pair<double, double>> fHdrDrawn;  // track -> the volume and pan its header shows (automated tracks only)
   std::set<std::pair<int, int>> fLiveDirty;                  // lanes (track, lane) whose shown number is old
   std::set<std::string> fArmed;
+  std::map<std::string, float> fRecLevels;
   struct TakeCache { fm::Value tk, clips; std::vector<TakeRow> rows; };
   std::unordered_map<std::string, TakeCache> fTakeRows;          // by track id, while the lanes are shown
   struct Rec {
