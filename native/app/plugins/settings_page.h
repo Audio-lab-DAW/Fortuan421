@@ -5,9 +5,9 @@
 #include <functional>
 
 #include "core/ui/view.h"
-#include "frame/store.h"
+#include "frame/settings.h"
 
 namespace fn::plug {
-// addRow puts one of the schema's rows into a card
-void addPluginsPage(ui::View* page, frame::Prefs& p, const std::function<void(ui::View*, const char*)>& addRow);
+// addRow makes the one-line view of a row of the schema
+void addPluginsPage(ui::View* page, frame::Prefs& p, const std::function<ui::View*(ui::View*, const frame::SettingRow&)>& addRow);
 }
