@@ -99,7 +99,7 @@ void MixerStrip::gatherOpen() {
   if (!S || !t) return;
   fOpenFx.resize(t->fx.size());
   const std::string pre = "f:" + t->id + ":";
-  for (const song::Knob& k : song::knobsOf(S->value().get("tracks"), fTrack)) {
+  for (const song::Knob& k : song::knobsOf(S->shown().get("tracks"), fTrack)) {
     if (k.kind != song::Knob::Fx || k.pid.compare(0, pre.size(), pre) != 0) continue;
     const size_t end = k.pid.find(':', pre.size());
     if (end == std::string::npos) continue;
@@ -294,7 +294,7 @@ void MixerStrip::paintOpen(SkCanvas* c, const Ctx& x) {
         const double n = held ? fDialN : std::max(0.0, A->knobNow(pid));
         std::string label = fOpenFx[i].names[k];
         if (held) {  // in the hand it says where it stands
-          const song::Knob kn = song::findKnob(song::knobTracks(S->value(), pid), pid);
+          const song::Knob kn = song::findKnob(song::knobTracks(S->shown(), pid), pid);
           if (kn) label = kn.text(n);
         }
         drawDial(c, x, fOpenFx[i].dials[k], kDial, n, label, f.on ? th.accent : mut, held);

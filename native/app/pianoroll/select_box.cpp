@@ -274,7 +274,7 @@ void PrCanvas::stretchTo(SkPoint p, bool free) {
   if (z <= a) return;
   if (fHand & (HLeft | HRight)) {
     const bool left = fHand & HLeft;
-    const double d = (p.x() - fP0.x()) / ppb * (left ? -1 : 1), span = z - a, g = free ? 0 : fR->snap;
+    const double d = (p.x() - fP0.x()) / ppb * (left ? -1 : 1), span = z - a, g = free ? 0 : step();
     const bool hits = !free && !fR->snapHits().empty();  // locked to another track's hits: the edge goes to one of them
     const double steps = g > 0 && !hits ? std::round(span / g) : 0, whole = steps * g;
     double f, base = span;  // base: the span that is stretched, from the side that stays

@@ -21,7 +21,7 @@ std::string text(const Value& v) {
   if (v.isNum()) { std::string o; fm::json::writeNumber(o, v.num()); return o; }
   return "";
 }
-bool shown(const Value& root) { return num(root.get("live").get("on"), 0) != 0; }
+bool pageShown(const Value& root) { return num(root.get("live").get("on"), 0) != 0; }
 
 Value newPage(const std::string& id, int bars) {
   fm::ObjBuilder o;
@@ -56,7 +56,7 @@ Value pageLoop(const Value& root) {  // the page is what loops
 
 // the page's clips on the tracks, or the song's
 Value swapped(const Value& root, bool on) {
-  if (!root.isObj() || shown(root) == on) return root;
+  if (!root.isObj() || pageShown(root) == on) return root;
   Value L = liveOf(root), page = L.get("pg").at(curOf(L)), from = on ? page.get("t") : L.get("song"), away = fm::emptyObj(), T = root.get("tracks");
   std::vector<Value> out;
   for (size_t i = 0; i < T.size(); ++i) {
@@ -80,7 +80,7 @@ Value swapped(const Value& root, bool on) {
 
 // an edit made on the pages while all clips are where they belong
 template <class F> Value onPages(const Value& root, F edit) {
-  const bool on = shown(root);
+  const bool on = pageShown(root);
   Value R = swapped(root, false);
   return swapped(with(R, "live", edit(liveOf(R))), on);
 }
@@ -89,7 +89,7 @@ template <class F> Value onPages(const Value& root, F edit) {
 Value Song::songView(const Value& root) { return swapped(root, false); }
 
 Value Song::cutAtPageEnd(const Value& root) {
-  if (!shown(root)) return root;
+  if (!pageShown(root)) return root;
   const Value L = liveOf(root), T = root.get("tracks");
   const double end = barsOf(L.get("pg").at(curOf(L))) * barLen(root);
   std::vector<Value> tracks;
@@ -110,7 +110,7 @@ Value Song::cutAtPageEnd(const Value& root) {
 
 void Song::readLive() {
   const Value L = fStore.root().get("live");
-  liveOn = shown(fStore.root());
+  liveOn = pageShown(fStore.root());
   livePages.clear();
   const Value P = L.get("pg");
   for (size_t i = 0; i < P.size(); ++i) livePages.push_back({text(P.at(i).get("id")), text(P.at(i).get("n")), barsOf(P.at(i))});
@@ -215,7 +215,7 @@ bool Song::setLiveBars(int bars) {
   if (bars < 1 || bars > 64 || bars == livePages[liveCur].bars) return false;
   Value R = value(), L = liveOf(R);
   R = with(R, "live", withPage(L, curOf(L), with(L.get("pg").at(curOf(L)), "bars", Value::num(bars))));
-  commitRoot(shown(R) ? pageLoop(R) : R, "Live page length");
+  commitRoot(pageShown(R) ? pageLoop(R) : R, "Live page length");
   return true;
 }
 

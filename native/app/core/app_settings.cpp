@@ -367,7 +367,7 @@ void AppCore::wireSettings() {
   // ---- Look > Density, Clips and Arrangement grid (the background is the theme's: AppFrame::applyLook)
   auto look = [this] {
     auto& p = fFrame->prefs;
-    ui::songGridLook = {(float)p.number("look.gridBright"), p.flag("look.gridTicks"), p.flag("look.grid4")};
+    ui::songGridLook = {(float)p.number("look.gridBright"), p.flag("look.gridTicks"), p.flag("look.grid4"), ui::songGridLook.fine};
     ui::measureLook = {p.flag("look.caliper"), p.flag("look.gridCross"), p.flag("look.waveScale"), p.flag("look.waveTone")};
     fArr->tonesChanged();
     ui::clipTint = (float)p.number("look.clipAlpha") / 60;
@@ -378,8 +378,7 @@ void AppCore::wireSettings() {
     ui::waveHover = p.flag("look.waveHover");
     dev::sketches = p.flag("look.sketches");
     dev::ModPicture::orbit = p.flag("look.lfoOrbit");
-    dev::pickerLook = {p.text("picker.size") == "compact", p.flag("picker.columns"), p.flag("picker.soft") && !p.flag("performance.lightest"), p.flag("picker.ticks"),
-                       p.flag("picker.bounce"), (float)p.number("picker.dim") / 100};
+    dev::pickerLook = {p.text("picker.size") == "compact", p.flag("picker.bounce")};
     ui::LoudModel::settle = p.flag("look.loudSettle");
     fArr->shrinkBar(p.flag("look.barShrink"));
     fArr->shelfTab(p.flag("look.barMoreTab"));

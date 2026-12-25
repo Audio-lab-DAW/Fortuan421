@@ -249,7 +249,7 @@ void MixerStrip::placeSigns() {
   }
   if (!eqs.empty()) {  // their bands, as the devices read them
     fm::Value T = t ? S->trackValue(fTrack) : fm::Value();
-    if (!t) { const fm::Value all = dev::tracksAndMaster(S->value()); T = all.at(all.size() - 1); }
+    if (!t) { const fm::Value all = dev::tracksAndMaster(S->shown()); T = all.at(all.size() - 1); }
     for (const dev::DeviceState& d : dev::devicesOfTrack(T))
       for (LiveEq& q : eqs) if (q.id == d.id) { q.bands = d.bands; q.shown.resize(d.bands.size(), 0); }
   }

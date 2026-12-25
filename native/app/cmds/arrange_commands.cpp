@@ -1,8 +1,10 @@
 #include "cmds/arrange_commands.h"
+#include "core/live_parts.h"
 
 #include <cmath>
 
 #include "arrange/arrange.h"
+#include "arrange/rename_many.h"
 #include "core/app_core.h"
 #include "frame/frame.h"
 #include "frame/json.h"
@@ -42,10 +44,12 @@ void installArrangeCommands(AppCore& app) {
   P.define("arrange.snapEdges", Json(false));
   P.define("arrange.snapRelative", Json(false));
   P.define("arrange.snapDots", Json(true));
+  for (const char* id : {"arrange.snapSmartClips", "arrange.snapSmartPlaces", "arrange.snapSmartHit", "arrange.snapSmartKeep", "arrange.snapGuides"}) P.define(id, Json(true));
   P.define("arrange.gridAfter", Json("fade"));
   auto snapOptions = [ap, A] {
     auto& p = ap->frame().prefs;
-    A->setSnapOptions({p.flag("arrange.snapEdges"), p.flag("arrange.snapRelative"), p.flag("arrange.snapDots"), p.flag("look.gridTicks"), p.text("arrange.gridAfter")});
+    A->setSnapOptions({p.flag("arrange.snapEdges"), p.flag("arrange.snapRelative"), p.flag("arrange.snapDots"), p.flag("look.gridTicks"), p.text("arrange.gridAfter"),
+                       p.flag("arrange.snapSmartClips"), p.flag("arrange.snapSmartPlaces"), p.flag("arrange.snapSmartHit"), p.flag("arrange.snapSmartKeep"), p.flag("arrange.snapGuides")});
   };
   snapOptions();
   P.observe([snapOptions](const std::string& id) { if (id.rfind("arrange.snap", 0) == 0 || id == "look.gridTicks" || id == "arrange.gridAfter") snapOptions(); });
@@ -59,6 +63,14 @@ void installArrangeCommands(AppCore& app) {
   C("arr.secRename", "Rename the section at the playhead…", "Edit", "section name", S([](ui::ArrangeScreen* a, song::Song* s) {
       const int i = s->sectionAt(a->cursor());
       if (i < 0) a->window()->notify("No section at the playhead", 0); else a->renameSection(i);
+    }));
+  C("arr.secMix", "Mix of its own in the section at the playhead, as it is now", "Edit", "section mix snapshot own faders verse chorus drop volume different", S([](ui::ArrangeScreen* a, song::Song* s) {
+      const int i = s->sectionAt(a->cursor());
+      if (i < 0) a->window()->notify("No section at the playhead. Mark one under the ruler first", 0); else a->useMixHere(i);
+    }));
+  C("arr.secMixOff", "Mix of the song again in the section at the playhead", "Edit", "section mix snapshot remove off own", S([](ui::ArrangeScreen* a, song::Song* s) {
+      const int i = s->sectionAt(a->cursor());
+      if (i < 0 || s->sectionMix(i).empty()) a->window()->notify("The section at the playhead has no mix of its own", 0); else a->tieMix(i, "");
     }));
   C("arr.secLoop", "Loop the section at the playhead", "Transport", "section loop cycle", S([](ui::ArrangeScreen* a, song::Song* s) {
       const int i = s->sectionAt(a->cursor());
@@ -83,7 +95,7 @@ void installArrangeCommands(AppCore& app) {
   C("transport.prevMark", "Jump to previous section or marker", "Transport", "jump marker section back previous", jump(-1));
   C("arr.insertSeveral", "Insert several bars at the playhead…", "Edit", "insert bars gap time", S([](ui::ArrangeScreen* a, song::Song*) { a->askInsertBars(a->cursor()); }));
   C("time.silence", "Insert silence…", "Edit", "insert silence empty time gap space bars beats seconds create all tracks", S([](ui::ArrangeScreen* a, song::Song*) { a->askSilence(); }));
-  C("track.rename", "Rename the selected track", "Edit", "track name", S([](ui::ArrangeScreen* a, song::Song*) { a->renameTrack(a->selTrack); }));
+  C("track.rename", "Rename the selected track", "Edit", "track name", S([](ui::ArrangeScreen* a, song::Song*) { if (!ui::renameSelection(a, false)) a->renameTrack(a->selTrack); }));
   C("track.colour", "Colour of the selected track…", "Edit", "track color colour", S([](ui::ArrangeScreen* a, song::Song* s) {
       if (a->selTrack < 0 || a->selTrack >= (int)s->tracks.size()) return;
       const SkRect w = a->headers()->winRect(), n = a->headers()->nameRect(a->selTrack);
@@ -116,7 +128,7 @@ void installArrangeCommands(AppCore& app) {
   C("range.stretch", "Stretch the range…", "Edit", "time range stretch percent length", rng([](ui::ArrangeScreen* a, song::Song*) { a->askRangeStretch(); }));
   C("take.next", "Next take (the lane below)", "Edit", "takes comp lane step range", S([](ui::ArrangeScreen* a, song::Song*) { a->stepTake(1); }));
   C("take.prev", "Previous take (the lane above)", "Edit", "takes comp lane step range", S([](ui::ArrangeScreen* a, song::Song*) { a->stepTake(-1); }));
-  C("ses.layOut", "Lay out all scenes as a song (8 bars each)", "Edit", "scenes arrangement launcher song structure", S([](ui::ArrangeScreen* a, song::Song*) { a->layOutScenes(8); }));
+  if (liveParts) C("ses.layOut", "Lay out all scenes as a song (8 bars each)", "Edit", "scenes arrangement launcher song structure", S([](ui::ArrangeScreen* a, song::Song*) { a->layOutScenes(8); }));
 }
 
 }  // namespace fn::cmds

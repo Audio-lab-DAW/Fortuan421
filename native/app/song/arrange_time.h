@@ -1,5 +1,6 @@
 // Fortuan Native (task W1-C): song time as a list of pieces, and the values the time edits share with song/edit.cpp.
 #pragma once
+#include <cmath>
 #include <vector>
 
 #include "song/song.h"
@@ -24,6 +25,11 @@ fm::Value relayVersions(const fm::Value& track, const std::vector<TimeSeg>& segs
 std::vector<fm::Value> relayClips(const std::vector<fm::Value>& clips, const std::vector<TimeSeg>& segs);
 // a lane's dots (song beats) after the pieces were laid out anew; the line sounds the same inside every piece
 std::vector<Pt> relayPoints(std::vector<Pt> pts, const std::vector<TimeSeg>& segs);
+// a lane's piece [a, b), its first dot at 0 and its last at b - a; and such a piece laid over a lane at beat `at`. rest = what
+// an empty lane plays outside the piece (NaN = the piece's own ends)
+std::vector<Pt> takePoints(const std::vector<Pt>& lane, double a, double b);
+std::vector<Pt> layPoints(const std::vector<Pt>& lane, const std::vector<Pt>& piece, double at, double len, double rest = NAN);
+void tidyPoints(std::vector<Pt>& p, double at);  // the dots at this beat go where the line runs straight through them
 // the pieces that move (or copy) the block [a, b) so that it starts where beat `to` is now; empty = nothing to do
 std::vector<TimeSeg> blockSegs(double a, double b, double to, bool copy);
 

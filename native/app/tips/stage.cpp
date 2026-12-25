@@ -115,6 +115,9 @@ void Stage::reset() {
   if (!fScr->mixer()->hidden()) fScr->toggleMixer();
   for (ui::View* l : fIn->win.layers()) fIn->win.closeLayer(l);  // a window or menu the tip opened
   while (S && S->history().undoSteps().size() > demoSteps()) fScr->undo();
+  fScr->pianoRoll()->setKey(0, "chromatic");
+  fScr->setSectionRow(false);
+  fScr->locate(0);
   fScr->zoomKey = false;
   fScr->chop = {};
   fScr->chopN = 0;

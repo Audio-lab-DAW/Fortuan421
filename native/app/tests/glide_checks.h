@@ -118,7 +118,7 @@ void noteGlideChecks(T t) {
       for (int k = 1; k <= 6; ++k) { app.pointer({PointerEvent::Move, p[i - 1].x() + (p[i].x() - p[i - 1].x()) * k / 6, p[i - 1].y() + (p[i].y() - p[i - 1].y()) * k / 6, 0, 1, mods}); frame(); }
     if (let) release(p.back().x(), p.back().y(), 0, mods);
   };
-  R->velLane = false; R->snap = 0.25; R->scale = 0; R->scaleLock = false; R->opts.slideLen = 0; R->opts.slideSoft = true;
+  R->velLane = false; R->setSnap(0.25); R->scale = 0; R->scaleLock = false; R->opts.slideLen = 0; R->opts.slideSoft = true;
   R->refreshBar();
   put({mk(0, 4, 60), mk(5, 1, 60), mk(6, 1, 67), mk(8, 1, 55)});
   C->fitNotes(false);

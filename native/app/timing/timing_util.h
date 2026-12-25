@@ -10,6 +10,7 @@
 #include "clipfx/audio.h"
 #include "rest/rest_util.h"
 #include "timing/frames.h"
+#include "timing/windows.h"
 
 namespace fn::timing {
 
@@ -25,7 +26,8 @@ struct Part {
   double a = 0, z = 0;  // where the clip starts and ends, seconds of the song
   double gain = 0;      // dB
 };
-bool partOf(AppCore& app, const std::string& id, Part& out);  // false: no audio clip, or its sound is not loaded
+song::Song* songIn(ui::ArrangeScreen* a);  // null: none, or an empty one
+bool partOf(song::Song& S, const std::string& id, Part& out);  // false: no audio clip, or its sound is not loaded
 
 struct Wave {  // the peaks of what plays from `a` on, in bins of `bin` seconds
   double a = 0, bin = 0.004;
@@ -75,9 +77,12 @@ class Pick : public ui::View {
 SkPaint fillOf(SkColor c);
 double seconds();  // a clock for the line that runs along while something plays
 
-// ---- the windows
+void say(const Hooks& h, const std::string& text, int kind);
+void work(const Hooks& h, std::function<std::function<void()>()> w);
+
+// ---- the windows in the app
 void openFollow(AppCore& app, const std::string& clipId);
-void openLineUp(AppCore& app, const std::string& clipId);  // the clip that moves; the lead is another picked clip's track, or the closest one
+void openLineUp(AppCore& app, const std::string& clipId);
 void install(AppCore& app, rest::Reg& C);
 
 }  // namespace fn::timing

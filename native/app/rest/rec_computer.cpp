@@ -28,6 +28,7 @@ double masterGainOf(const song::Song& s) { return song::masterGainAt(s.masterDb)
 void masterLive(AppCore& app, double g) {
   char b[96];
   std::snprintf(b, sizeof b, "[{\"n\":\"@master\",\"k\":\"gain\",\"v\":%.6f}]", g);
+  app.arrangement()->holdMaster(g, g <= 0);  // a section's mix does not open it meanwhile
   app.arrangement()->engine().params(b);
 }
 }  // namespace

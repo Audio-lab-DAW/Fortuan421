@@ -138,7 +138,9 @@ Value moved(const Value& was, double dur, const Move& M) {
           n.qo = n.qo != 0 ? qs - s : 0;
           n.s = s;
           n.l = l;
+          n.raw = without(n.raw, "gr");  // the 1/16 are others now: what a groove moved stays where it is
         }
+        v = without(v, "groove");
         v = with(v, "notes", Song::notesValue(ns));
       }
       if (v.get("cc").isObj()) v = with(v, "cc", eachKey(v.get("cc"), [&](const Value& l) { return dots(l, in); }));
@@ -162,7 +164,7 @@ Value moved(const Value& was, double dur, const Move& M) {
   const double t1 = w ? M.sec(t0) : L.front().second, og = M.to.beatOf(t1);
   Value W = was.get("warp").isObj() ? was.get("warp") : fm::emptyObj();
   if (!W.get("mode").isStr()) W = with(W, "mode", Value::str("cx"));
-  for (const char* k : {"qg", "qa", "hs", "au"}) W = without(W, k);
+  for (const char* k : {"qg", "qa", "hs", "au", "gr"}) W = without(W, k);
   W = with(with(W, "on", Value::boolean(true)), "pts", Song::warpPtsValue(marksOf(L, og, M.to)));
   c = with(with(c, "warp", W), "off", N(std::max(0.0, start - og)));
   const double k0 = 60 / M.from.first(), k1 = M.to.first() / 60;

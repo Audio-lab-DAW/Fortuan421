@@ -170,6 +170,7 @@ void WarpBar::syncTools() {
   if (!fSens->dragging()) fSens->setValue((float)fS->wzSens);
   std::string q = "Off";
   for (auto [v, l] : kGrids) if (std::fabs(c.warpGrid - v) < 1e-9 && v > 0) q = l;
+  if (c.groove) q = "Groove";
   if (const size_t t = q.find(" triplets"); fTight && t != std::string::npos) q = q.substr(0, t) + " T";
   fClear->setText(fTight ? "Clear" : "Clear all");
   fQ->setText((fTight ? "Q: " : "Quantize: ") + q);
@@ -206,7 +207,18 @@ void WarpBar::setAmount(double v, bool live) {
   song::Song* S = fS->song();
   int a, b;
   if (!S || fId.empty() || !S->findClip(fId, a, b)) return;
-  const double g = S->tracks[a].clips[b].warpGrid;
+  const song::Clip& k = S->tracks[a].clips[b];
+  const double g = k.warpGrid;
+  if (k.groove) {  // the groove, further or less far
+    song::GrooveSet s = k.grooveSet;
+    s.timing = fS->wzAmount;
+    s.off = false;
+    const auto G = k.groove;
+    if (!S->setGroove({fId}, G.get(), s, live)) return;
+    if (live) { fS->liveEdited(); syncTools(); }
+    else fS->edited();
+    return;
+  }
   if (g <= 0 || !S->setWarpQuantize(fId, g, fS->wzAmount, live)) return;
   if (live) { fS->liveEdited(); syncTools(); }
   else fS->edited();
@@ -401,7 +413,7 @@ bool WarpBar::copyAB() {
   if (!w.isObj()) w = fm::emptyObj();
   w = fm::objWith(w, fm::key("on"), fm::Value::boolean(true));
   w = fm::objWith(w, fm::key("pts"), song::Song::warpPtsValue(S->plainWarp(S->tracks[a].clips[b])));
-  for (const char* k : {"qg", "qa", "hs"}) if (w.find(k)) w = fm::objWithout(w, fm::key(k));  // nothing pulls at it either
+  for (const char* k : {"qg", "qa", "gr", "hs"}) if (w.find(k)) w = fm::objWithout(w, fm::key(k));  // nothing pulls at it either
   if (!S->editClip(fId, "Copy A to B", [&](fm::Value& v) { v = fm::objWith(v, fm::key("warp"), w); return true; }, false)) return false;
   fS->warpPicks.clear();
   fS->edited();
@@ -427,13 +439,18 @@ void WarpBar::quantizeMenu() {
   song::Song* S = fS->song();
   int a, b;
   if (!S || !window() || !S->findClip(fId, a, b)) return;
-  const double now = S->tracks[a].clips[b].warpGrid;
+  const double now = S->tracks[a].clips[b].groove ? -1 : S->tracks[a].clips[b].warpGrid;
   std::vector<MenuItem> items;
   for (auto [g, l] : kGrids) {
     MenuItem m; m.label = l; m.check = true; m.checked = std::fabs(now - g) < 1e-9;
     m.run = [this, g = g] { quantize(g); };
     items.push_back(m);
     if (g == 0 || g == 0.125) items.push_back({"-"});
+  }
+  if (fS->onGroove) {
+    MenuItem m; m.label = "Groove…"; m.check = true; m.checked = now < 0;
+    m.run = [this] { fS->onGroove(); };
+    items.push_back(m);
   }
   MenuItem h; h.label = "Off puts the markers back where they were"; h.disabled = true;
   items.push_back({"-"});

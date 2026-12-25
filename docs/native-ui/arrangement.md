@@ -234,6 +234,34 @@ Stage 7b adds ~25 checks (bend, baked stairs, shape kept in the file, editor app
 with the header pan, Read override, clip bar, warp job); `fortuan_native_play_test` renders a Beats warp through the
 linked engine and checks the scene plays the render.
 
+## The live parts are put away for now (Ilja, 25 Dec 2026)
+
+Ilja: "Remove the arrange clips and live switch on the top left ... And also for now, remove the loop dock. We will rethink
+that as well." The live section is being designed anew, so the parts are hidden, not deleted. One switch does it:
+`fn::liveParts` in `native/app/core/live_parts.h`, false for now. While it is false:
+
+- No Arrange / Clips / Live switch over the ruler and no loop dock button beside the Browser. Customise the buttons does not
+  offer them, and its row "Over the time ruler" is gone with them.
+- `ArrangeScreen::setMode` keeps the arrangement, and `setDock`, `openDock` and `slideDock` keep the dock shut. So a saved
+  screen that was made in Clips or Live, or a call from anywhere else, cannot lead there.
+- The commands `view.clips`, `view.live`, `ses.panel`, `ses.record`, `ses.fromSections`, `ses.capture` and `ses.layOut` are
+  not made (no key, not in the palette, not in the list of keys). Tab is free. `view.arrangement`, `ses.back` (F10) and
+  `ses.stopAll` stay: a Push or a grid controller can still start clips, and these are the way back.
+- The menu bar has no Clips View, Live View or Clip Launcher submenu (`barLines()` in core/menu_bar.cpp leaves them out), a
+  clip's menu has no Copy to Live, Copy to the Clips view or Park in the loop dock, and Settings has no "Stage in the Live
+  view" and no "Grid in the loop dock". The About window marks the Clip view as coming soon.
+- A song keeps its scenes, its loops in the dock, its Live pages and its note whether the dock was open. It opens in the
+  arrangement with the dock shut, and saving it changes none of that.
+- Not touched: the Push's and the grid controllers' Session mode, and the DAWproject import of launcher clips.
+
+To bring them back, set `liveParts` to true: nothing else was changed. The buttons, the commands, the menu bar and the
+Settings rows read it once while they are made, so a test of these parts sets it first thing in `main()` (clips, theme,
+ngp3, ngp7) or holds a `fn::WithLiveParts` around the lines that need it. `fortuan_native_bar_test --live-parts 1` runs the
+checks of the switch and of the dock's button; without it, bar_test checks that every way in is shut.
+
+Everything below about the Clips view, the loop dock, the Live view and the switch describes those parts as they are in the
+code, behind that switch.
+
 ## Stage 11: Clips view, loop dock, Live view, Latency (task NUI11)
 
 - Data: `Song::ses` (native/app/song/ses.cpp) = the page's S.ses: scenes `sc`, slots `sl[track][scene]` (normal clips, start 0, len = loop), quantise `q`. A scene with the flag `dock` (older songs: named "Dock N") was made by the loop dock; the flag only decides what a click does by default (`Session::pressOf`: start and stop, else restart). **One set of slots**: the Clips view, the loop dock and Push all show every slot, in the order of `Session::order()` (scenes, then docked rows). New code asks `ses.order()` / `ses.row()`, never the index in `scenes`. Every edit is one undo step; saved in the .421 as the page does.
@@ -292,16 +320,17 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
     `card()`); between them `hitSelf` is false. The timeline, the ruler and the rows over the tracks go on behind the headers:
     `area()` reaches sideways too (`View::setUnder(h, left, right)`), x < 0 lies behind them. A clip rectangle wholly under a header
     is not painted (`ArrHeaders::hides`), so levels and buttons cost what they did.
-  - `ArrangeScreen::kBand` lies over the first track, inside the scrolled content: `buildFloats()` puts Controls, the header buttons
+  - `ArrangeScreen::kBand` lies over the first track, inside the scrolled content: `buildFloats()` puts the header buttons
     and the archive there on the left (`fHeadTools`), and at the right end Grid, Overlap, the two mouse tools and Follow (`fTools`).
     Those at the right end stay under the ruler, always in reach, and the tracks scroll beneath them. Use `rowTop()`, never 0, for
     the first row.
-  - The time ruler lies behind the left column (Ilja, 23 Dec 2026, evening): scrolled up, the track headers and Controls go over the
+  - The time ruler lies behind the left column (Ilja, 23 Dec 2026, evening): scrolled up, the track headers and their buttons go over the
     ruler and the rows under it, up to the top bar (the `over` of `View::setUnder`, set in `setFoot`; in Live they end under its bar).
     So y < 0 in `ArrHeaders` is in view: use `area().top()`, never 0. Over the clips the ruler stays.
   - Arrange / Clips / Live float over the ruler's left end, in the same place in the window in all three views (`fModeTools`, a layer
     over all of them; the Clips bar leaves the place free). They go up with the tracks (`modesScroll()`). Commands `view.clips` (Tab)
     and `view.live` (Shift + Tab).
+    Put away for now, see "The live parts are put away for now".
   - Follow rests while you move the view during playing (`followRests()`): its button goes dim, a click brings the view back.
   - Back to automation and Record automation are one pill on the transport bar (see "The transport bar in three islands").
   - Devices: `View::card` > 0 (the radius) marks an opaque floating card: every device, the track's strip, Macros, Add effect, the
@@ -398,6 +427,7 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   after the section under the pointer, on whole bars in empty places. A click loops a section, the next one ends that. Edges resize (a longer one pushes its neighbour). A drag in the empty strip draws one. Double
   click renames, or adds on an empty place. Right-click (also on the ruler) has the rest. While dragging only a line and a
   tint are drawn; the song changes and the engine loads once, on release.
+  Three small faders at its end = the section has a mix of its own (mixer.md); a click on them opens the section's menu.
 - **Markers**: `S.markers` = [{id, name, b, color}], flags above the sections; the row grows only when there are some.
 - **Lay out as a song** (`Song::layOutScenes`): Clips view button, `ses.layOut`. Every scene with loops, behind the song's
   end, each 4 / 8 / 16 / 32 bars (longer when a loop is), loops as repeat chains, a section per scene. Dock scenes stay out.
@@ -426,10 +456,23 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   warp, and their envelopes in content time. `Song::done` calls `shareLinked` for every edit, so a new clip edit that ends with `done` is
   shared by itself; a move, a resize or a split is not. A plain drag copy is unique, `Clip::linked` draws the chain.
 - **Snap and grid** (`arrange/snap.{h,cpp}`), the web app's Grid menu: the Grid button (right-click = on / off) and a right-click on the
-  ruler open it. `snapChoices()` is the one list (button, menu, Settings, `snap.next`); the setting is `arrange.snap`, `auto` by
-  default (you snap to the finest lines you see). Use `snapBeat(beat, free)` for any place and `snapMove(start, delta, len, free)` for
-  something that is moved: it knows clip edges (`arrange.snapEdges`, 8 points, listed once per drag by `snapHold`) and relative moves
-  (`arrange.snapRelative`). `ArrTimeline::paintGrid` draws the lines and the style behind the song's end (`arrange.gridOutside`).
+  ruler open it. `snapChoices()` is the one list (button, menu, Settings, `snap.next`); the setting is `arrange.snap`, `auto` = Smart by
+  default. Use `snapBeat(beat, free)` for any place, `snapMove(start, delta, len, free)` for something that is moved and
+  `landBeat(beat)` for something dragged in from outside. `snapHold(true)` at the start of a drag lists what pulls, once;
+  `snapHand(track, hit)` says whose row the hand is on; `snapHold(false)` at the end takes the line away.
+  A fixed step has two options of its own: magnetic edges (`arrange.snapEdges`, 8 points) and relative (`arrange.snapRelative`).
+- **Smart snap** (24 Dec 2026, sums in `arrange/smart_snap.{h,cpp}`, shared with the note editor): the best of Logic (the step
+  follows the zoom, a line shows what lines up), Ableton (clip edges and markers), Cubase (events + grid + cursor), Bitwig (the
+  timing a clip has is one more place it can go) and REAPER (a reach in points, only what you see).
+  - The step: the finest line that is clearly there (11.3 points apart): bar, beat, 1/8, 1/16, close up 1/32 and 1/64 (from 20
+    points, `SongGridLook::fine` draws them), from very far every fourth bar. Bars and beats are the song's (7/8 too).
+  - It also holds to the edges of clips on the tracks in view (`arrange.snapSmartClips`), to the resting playhead, the loop, markers
+    and sections (`snapSmartPlaces`), to a recording's first hit after silence (`snapSmartHit`), and a clip's end to a bar line.
+    Reach: 5 to 8 points, never more than a third of the way to the next line. The nearest wins; what looks the same as the line is the line.
+  - A clip beside the grid (`snapSmartKeep`): up to 40 ms counts as played timing and stays; an offset you can see (6 points)
+    gives two places, the line and its own timing; what lies between goes to the line. Straight up or down it keeps its place.
+  - The line to what it found: `snapGuide()`, `arrange.snapGuides`. One hairline in the drag's own dirty rectangles.
+  - Alt, Cmd / Ctrl as before: free. `ArrTimeline::paintGrid` draws the lines and the style behind the song's end (`arrange.gridOutside`).
 ## Track menus, freeze and bounce, spectrum overlay (task RST-A, 22 Dec 2026)
 
 - `cmds/track_menu.cpp` fills the menus: `ArrangeScreen::trackMenu(track, at, beat, single)` for the header, an empty part of
@@ -457,7 +500,8 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
 
 ## Track controls (task RST-A)
 
-The window behind the Controls button over the track headers (`arrange/hdr_window.*`), as in the web app's `#hczEd`. The model is
+The window behind "Customise track controls…" in a track's right-click menu, low down over Archive and Delete (Ilja, 24 Dec 2026:
+no Controls button over the tracks any more) (`arrange/hdr_window.*`), as in the web app's `#hczEd`. The model is
 `arrange/hdr_layout.*` and draws nothing per frame.
 
 - Every part of a header sits on a grid of 10 x 5 squares; the colour strip snaps to a side. A part dropped on others moves them out
@@ -469,12 +513,12 @@ The window behind the Controls button over the track headers (`arrange/hdr_windo
   layout (`ArrangeScreen::hdrReset`; a track's own moves and the Custom layout stay).
 - In the starting look a track too low for its three lines uses `ArrHeaders::thin(track)` (22 Dec 2026): one line (24 to 31 points) with
   name, volume, Mute, Solo, record; two lines (from 32) also with pan, input monitor, devices and lanes; from 46 also the picture. Read and
-  Write need a tall track. What Controls hides stays hidden, and a deep group indent drops the least used part first. `buttonRect`,
+  Write need a tall track. What the layout hides stays hidden, and a deep group indent drops the least used part first. `buttonRect`,
   `volRect`, `panRect`, `iconRect` and `nameRect` follow it, `paintThin` draws it with `drawHdrPart`. A layout of one's own or a Compact
   layout wins.
 - A track shows the rows that fit. Under 69 points it uses the small set, and the Compact layout if there is one.
-- Shared layouts are the setting `arrange.hdr.layout`. The four switches `arrange.hdr.*` follow the normal one. A right-click on Controls
-  opens these switches.
+- Shared layouts are the setting `arrange.hdr.layout`. The four switches `arrange.hdr.*` follow the normal one. They are in the command
+  search only.
 - Per track keeps only the difference from the shared layout in the song, `track.hczd = {norm, cmp}`, one undo step per change.
 - A new header button needs an entry in `HdrPart` and `kInfo`, a picture in `drawHdrPart`, a state in `ArrangeScreen::hdrState` and an
   action in `cmds/track_menu.cpp` (`headerPart`).
@@ -529,7 +573,7 @@ The window behind the Controls button over the track headers (`arrange/hdr_windo
   song's end. Before, it stopped 16 bars after the end, so a song that fitted the window could not be moved at all.
 - To the left, while the loop dock is closed, there is empty space before bar 1: a hand (wheel, trackpad, arrows, dragging, a throw) moves the
   view there until bar 1 is near the right edge. `ArrangeScreen::roam()` before `viewChanged` marks such a move; everything that places the view
-  by itself (opening a clip, following, the Map) still stops at bar 1. Nothing can be put there, and only the dock's grip (or a command) opens the loop dock
+  by itself (opening a clip, following, the Map) still stops at bar 1. Nothing can be put there, and only its button, a menu or a command opens the loop dock
   (`LoopDock::open()` is asked by all it draws and takes). With the dock open that space is the dock, as before.
 - The Map still shows the song alone. Past its end the box waits at the right edge, and dragging it brings the view back at once.
 - Down, the last track and the Master row scroll clear of the floating panels. The Live page keeps its own limits.
@@ -625,9 +669,9 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
   (`wantRoom()` gives the gap's width and the margin on its other side). The centre is measured without it. Put anywhere
   else it is a part like the others. Its name in the saved order is `+transport.capture.free`, so an order saved before
   that day does not hold it on the left. With three islands it has a pane of its own (the last of `isles()`).
-- **Loop dock and Spectrum are not on the bar as built** (Ilja, 24 Dec 2026: "too much out in the open"): `BarControl::off`.
-  They have their places by what they open, the dock's grip and the Map's corner (below). Customise the buttons can put
-  both on the bar; then `ui.hide.<id>` is "0". Every reader of that setting asks `controlHidden()`.
+- **The Spectrum is not on the bar as built** (Ilja, 24 Dec 2026: "too much out in the open"): `BarControl::off`. It has
+  its place in the Map's corner (below). Customise the buttons can put it on the bar; then `ui.hide.<id>` is "0". Every
+  reader of that setting asks `controlHidden()`.
 - **Three islands as a choice** (SH2; Settings › Look › Bar as three islands, `look.barIslands`, off as
   standard; `BottomBar::islands`, `ArrangeScreen::barIslands`). Then `isles()` gives three rectangles, each one pane of
   glass, and between them the arrangement shows and takes the pointer. An island with nothing on it is not drawn. In the
@@ -637,10 +681,13 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
   Customise the buttons lists the bar as left, centre and right with Left / Centre / Right and ← →; a part's right-click
   menu has "Put it" (`ArrangeScreen::setIsland`, `islandOf`).
 - **Icons with very small names** (Ilja, 24 Dec 2026; `WebButton::stacked`: a 14 point icon over its name at 7.5 points).
-  Loop dock, Spectrum, Low latency mode (a bolt) and the three parts of the automation pill are drawn so.
-- **The loop button** goes after Cubase's (Ilja, 24 Dec 2026): one flat, wide loop that runs into its own arrow
-  (`kCycle`); while the loop is on the button's face is violet and the sign white (`WebButton::litTop`). The loop on the
-  ruler keeps its own colour.
+  Spectrum, Low latency mode (a bolt) and the three parts of the automation pill are drawn so.
+- **The loop button** (`LoopButton`; Ilja's picks 4 and 15 out of 24, 25 Dec 2026): one flat, wide loop that runs into its
+  own arrow. While the loop is on its face has the yellow of the ruler's loop. While the song plays inside the loop the
+  face darkens from the left as far as the pass has come, and the arrow runs round the sign, one turn a bar (a whole
+  number of turns in a pass, so nothing jumps when the song goes back). Stopped, before the loop or behind it the sign is
+  at rest. It is drawn with the bar's numbers, 30 times a second at most, and only when it moved half a point; with
+  Fewer animations the arrow stands and only the face shows the place.
 - **The read-outs are set in the text typeface** (Ilja, 24 Dec 2026: "more of a normal font"): the tempo, BAR, T+ and the
   loop's ends use Inter, not the typewriter face. Its digits are not all as wide as each other, so each digit stands
   centred in a cell as wide as the widest (`fn::utf8::digitCell`, `digitsWidth`, `drawDigits` in `core/safe_text.h`):
@@ -718,15 +765,12 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
   (`MapCorner`) is on the Map's other side and is not touched by this.
 - **Notices keep clear of the bar** (`Window::noteAvoidTop/Bottom`, set in `placeBarParts`): they stack up from the
   window's lower right corner, where the bar's right part stands, so the stack begins above the bar.
-- **The loop dock's grip** (LD1, `DockGrip`; Ilja, 24 Dec 2026: "a thin grip at the left edge of the tracks", with "an
-  easy, intuitive way to close it again") opens the dock and closes it. Closed: a thin line, 3 x 40, just left of the song
-  start's line, half way up the tracks, also while the song is scrolled. The pointer on it, or up to 6 points beside it on
-  the headers' side, brings a small Dock button. It takes the pointer only left of the line, so the edge and the fade
-  handle of a clip at bar 1 stay free. Open: a tab 13 wide on the dock's right edge with an arrow that points back, there
-  without the pointer too; under the pointer it says "Close dock". A click opens or closes, a drag pulls the dock out or
-  pushes it back (past half way it opens, short of that it closes). The dock is a place left of bar 1, so the view glides
-  there in a fifth of a second and the grip goes with the dock's edge (`slideDock`, `stepDockSlide`, `dragDock`). Fewer
-  animations: no glide. Scrolling never opens it.
+- (Put away for now with the dock, see "The live parts are put away for now".) **The loop dock's button** stands in the top row beside the Browser's (Ilja, 24 Dec 2026): a small icon without a name,
+  as quiet as Undo, blue while the dock is in view. The same click opens and closes the dock, wherever the song and the
+  tracks are scrolled to. Nothing of it lies on the tracks. Before that it was a word on the transport bar and then a grip
+  at the tracks' left edge; both were too much in the way for Ilja, so do not bring them back. The dock is a place left of
+  bar 1, so the view glides there in a fifth of a second (`slideDock`, `stepDockSlide`; fewer animations: no glide). The
+  dock's own right-click menu has "Close the loop dock". Scrolling never opens it.
 - **The Spectrum's button** (`MapCorner`; Ilja, 24 Dec 2026: "a small icon in the corner of the map ... easy to find and
   click"): 26 x 20 in the Map's lower left corner, away from the Map's tab and the playhead. Faint at rest, clear while the
   pointer is over the Map, blue while the spectrum is open; the whole corner takes the click. A right-click opens the

@@ -53,7 +53,7 @@ concurrency:
 jobs:
   linux:
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 100
     defaults:
       run:
         shell: bash   # = -eo pipefail: a check that fails or crashes in "test | tee" fails the job
@@ -204,6 +204,7 @@ jobs:
         run: |
           set -o pipefail
           build/fortuan_native_clip_menu_test --out nui-out/clip-menu --engine | tee clip-menu.txt
+          build/fortuan_native_groove_test --out nui-out/groove --engine | tee groove.txt
           { echo "### Linux clip menu"; echo; echo '```'; tail -4 clip-menu.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Audio clip devices (task NGP clipfx - render pipeline, gain line, Clip FX, slices, Strip silence, Bounce)
         run: |
@@ -242,6 +243,11 @@ jobs:
           set -o pipefail
           build/fortuan_native_arrtime_test --out nui-out/arrtime | tee arrtime.txt
           { echo "### Linux song time"; echo; echo '```'; grep -v '^ok' arrtime.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: A mix of its own for a section (data, saving, the screen)
+        run: |
+          set -o pipefail
+          build/fortuan_native_section_mix_test --out nui-out/section-mix | tee section-mix.txt
+          { echo "### Linux section mixes"; echo; echo '```'; grep -v '^ok ' section-mix.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Lessons (four lessons, live checks, Do it for me; task NGP4)
         run: |
           set -o pipefail
@@ -367,7 +373,7 @@ jobs:
 
   windows:
     runs-on: windows-2025
-    timeout-minutes: 90
+    timeout-minutes: 110
     defaults:
       run:
         shell: bash
@@ -408,6 +414,7 @@ jobs:
           build/Release/fortuan_native_midiwin_test.exe --out nui-out/midiwin || bad="$bad midiwin"
           build/Release/fortuan_native_quick_test.exe --out nui-out/quick --engine || bad="$bad quick"
           build/Release/fortuan_native_clip_menu_test.exe --out nui-out/clip-menu --engine || bad="$bad clip_menu"
+          build/Release/fortuan_native_groove_test.exe --out nui-out/groove --engine || bad="$bad groove"
           build/Release/fortuan_native_clipfx_test.exe --out nui-out/clipfx || bad="$bad clipfx"
           build/Release/fortuan_native_samples_test.exe --out nui-out/samples || bad="$bad samples"
           build/Release/fortuan_native_ngp2_test.exe --out nui-out/ngp2 --engine || bad="$bad ngp2"
@@ -420,6 +427,7 @@ jobs:
           build/Release/fortuan_native_even_test.exe --out nui-out/even || bad="$bad even"
           build/Release/fortuan_native_ngp3_test.exe --out nui-out/ngp3 || bad="$bad ngp3"
           build/Release/fortuan_native_arrtime_test.exe --out nui-out/arrtime || bad="$bad arrtime"
+          build/Release/fortuan_native_section_mix_test.exe --out nui-out/section-mix || bad="$bad section-mix"
           build/Release/fortuan_native_lessons_test.exe --out nui-out/lessons || bad="$bad lessons"
           build/Release/fortuan_native_tips_test.exe --out nui-out/tips || bad="$bad tips"
           build/Release/fortuan_native_workshop_test.exe --out nui-out/workshop || bad="$bad workshop"
