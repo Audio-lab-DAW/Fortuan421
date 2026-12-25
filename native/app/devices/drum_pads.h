@@ -43,7 +43,8 @@ constexpr float kWidth = 312;
 void paint(SkCanvas* c, SkSize z, const PicArgs& a, int hover);
 void light(SkCanvas* c, SkSize z, const PicArgs& a);  // over it: the pads that were just hit (a.heard)
 int hit(SkSize z, SkPoint p, bool& mute);      // the pad under the pointer, -1 = none; mute: on its M
-int hitPart(SkSize z, SkPoint p, int& part);   // the same; part: 0 the pad, 1 its M, 2 its similar-sound swap box
+int hitPart(SkSize z, SkPoint p, int& part);   // the same; part: 0 the pad, 1 its M, 2 its similar-sound swap box, 3 the left arrow of it
 void drawSimilar(SkCanvas* c, SkRect r, SkColor ink, float width);  // the mark of a similar-sound swap: two waves
+void drawChevron(SkCanvas* c, SkPoint at, int dir, SkColor ink, float width);  // a small arrow beside it, dir -1 = to the left
 
 }  // namespace fn::dev::pads
