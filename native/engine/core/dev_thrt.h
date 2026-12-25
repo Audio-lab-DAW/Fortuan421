@@ -45,7 +45,7 @@ struct Throat : Processor {
 
     // a tube with its two filters and the ring its sound is read from; two of them, so that a much longer throat (more pieces) can take over softly
     struct Side { tract::Tube tube; dsp::Half up, down; float ring[RN] = {}; float lp = 0, hp = 0; };
-    struct Pipe { Side s[2]; int sect = tract::NS; long made = 0; double at = 0, inc = 0, dInc = 0; double T[RN] = {}; bool on = false; } pipe[2];
+    struct Pipe { Side s[2]; int sect = tract::NS; long made = 0; double at = 0, inc = 0, dInc = 0; double T[RN] = {}; std::array<double, 9> shape{}; double cm = 0; int same = 0; bool on = false; } pipe[2];
 
     RenderContext& c; double sr; int ct, reads, late, now = 0, left = 0; double fade = 1, fadeStep, part; long n0 = 0;
     double v[kN], t[kN]; bool first = true; int word = 0; bool once = false, onHit = false; double wordB = 1;
@@ -73,9 +73,10 @@ struct Throat : Processor {
     int lookAhead() const override { return late; }
     bool runsOnSilence() const override { return true; }
     double tailSleepSec() const override { return 3; }
-    int pieces(double cm) const { return cm > 15.3 ? tract::NS * 2 : tract::NS; }
+    // the tube's clock gets slower as it gets longer: with more pieces it goes on carrying all that can be heard (its work grows with their square)
+    static int pieces(double cm) { return cm > 22.3 ? tract::NS * 2 : cm > 15.3 ? 64 : tract::NS; }
 
-    void start(Pipe& q, int sections) { q.sect = sections; q.made = 0; q.at = 0; q.inc = q.dInc = 0; q.on = true; for (double& d : q.T) d = 0; for (Side& s : q.s) { s.tube.begin(sections); s.up.reset(); s.down.reset(); std::memset(s.ring, 0, sizeof s.ring); s.lp = s.hp = 0; } }
+    void start(Pipe& q, int sections) { q.sect = sections; q.same = 0; q.shape.fill(-1); q.made = 0; q.at = 0; q.inc = q.dInc = 0; q.on = true; for (double& d : q.T) d = 0; for (Side& s : q.s) { s.tube.begin(sections); s.up.reset(); s.down.reset(); std::memset(s.ring, 0, sizeof s.ring); s.lp = s.hp = 0; } }
 
     double hissA = 0; float br = 0;
 
@@ -97,18 +98,25 @@ struct Throat : Processor {
         const double sz = std::min(60., std::max(4., v[SIZE] * std::pow(ear.longer, cp * .9))); size += (sz - size) * (1 - std::exp(-dt / .02));
         air = limbs.voice < 1 ? 1 - limbs.voice : 0; air = std::max(air, cp * copyHiss);
         // more pieces for a long throat: a second tube takes over in 20 ms
-        const int want = pieces(size * (pipe[now].sect > tract::NS ? 1.06 : 1)); if (want != pipe[now].sect && fade >= 1) { now ^= 1; start(pipe[now], want); fade = 0; }
+        const int more = pieces(size), want = more < pipe[now].sect ? std::min(pipe[now].sect, pieces(size * 1.06)) : more; if (want != pipe[now].sect && fade >= 1) { now ^= 1; start(pipe[now], want); fade = 0; }
+        const std::array<double, 9> shapeNow = {limbs.at.front, limbs.at.open, limbs.at.lips, limbs.at.tip, limbs.at.nose, limbs.at.squeeze, size, v[WIDE], v[WALLS]};
         for (Pipe& q : pipe) if (q.on) {
-            double w[tract::MAXS]; const double len = tract::widths(limbs.at, w, q.sect), cm = size * len, wd = v[WIDE] / 100 * .035, r = tract::rateOf(q.sect) * tract::kCm / cm / 2 / sr;
-            const double di = q.inc == 0 ? 0 : (r - q.inc) / ct; if (q.inc == 0) q.inc = r; q.dInc = di;
-            for (int s = 0; s < 2; s++) {   // the right throat is a little wider at the back and narrower in front than the left: the two never part in time
-                double ws[tract::MAXS]; const double e = (s ? 1 : -1) * wd * 3; for (int i = 0; i < q.sect; i++) ws[i] = w[i] * (1 + e * std::sin(6.283185307179586 * 2 * (i + .5) / q.sect) * .5); q.s[s].tube.shape(ws, limbs.at.nose, v[WALLS] / 100, (int)std::ceil(2 * r * ct));
+            bool like = true; for (size_t i = 0; i < 9; i++) like &= std::fabs(shapeNow[i] - q.shape[i]) < 1e-5;
+            if (!like) { q.shape = shapeNow; q.same = 0; } else if (q.same < 9) q.same++;
+            const bool still = q.same >= 9 && !(q.s[0].tube.nose && limbs.at.nose < 1e-3);   // nothing moves: the tubes are as they should be
+            if (still) { q.dInc = 0; for (Side& a : q.s) a.tube.hold(); }
+            else {
+                double w[tract::MAXS]; const double len = tract::widths(limbs.at, w, q.sect), cm = q.cm = size * len, wd = v[WIDE] / 100 * .035, r = tract::rateOf(q.sect) * tract::kCm / cm / 2 / sr;
+                const double di = q.inc == 0 ? 0 : (r - q.inc) / ct; if (q.inc == 0) q.inc = r; q.dInc = di;
+                for (int s = 0; s < 2; s++) {   // the right throat is a little wider at the back and narrower in front than the left: the two never part in time
+                    double ws[tract::MAXS]; const double e = (s ? 1 : -1) * wd * 3; for (int i = 0; i < q.sect; i++) ws[i] = w[i] * (1 + e * std::sin(6.283185307179586 * 2 * (i + .5) / q.sect) * .5); q.s[s].tube.shape(ws, limbs.at.nose, v[WALLS] / 100, (int)std::ceil(2 * r * ct));
+                }
             }
             if (&q == &pipe[now]) {
                 const double A = q.s[0].tube.narrowA, tight = std::min(1., std::max(0., (.13 - A) / .08)) * std::min(1., std::max(0., (A - .008) / .03)); hissA = tight * tight * std::max(air, .5 * std::sqrt(v[BREATH] / 100));
-                if (--compAt <= 0) {   // how loud this shape is for music (as much in every octave), 100 Hz to 7 kHz
-                    compAt = 6; static const auto hz = [] { std::array<double, FH> a; for (int i = 0; i < FH; i++) a[(size_t)i] = 90 * std::pow(1.175, i); return a; }(); double h[FH], w2[tract::NS / 2], sum = 0; for (int i = 0; i < tract::NS / 2; i++) w2[i] = w[(size_t)((i + .5) * q.sect / (tract::NS / 2))];
-                    tract::response(w2, tract::NS / 2, cm, v[WALLS] / 100, hz.data(), h, FH); for (double y : h) sum += y * y;
+                if (!still && --compAt <= 0) {   // how loud this shape is for music (as much in every octave), 100 Hz to 7 kHz
+                    compAt = 6; static const auto hz = [] { std::array<double, FH> a; for (int i = 0; i < FH; i++) a[(size_t)i] = 90 * std::pow(1.175, i); return a; }(); double h[FH], w2[tract::NS / 2], sum = 0; tract::widths(limbs.at, w2, tract::NS / 2);
+                    tract::response(w2, tract::NS / 2, q.cm, v[WALLS] / 100, hz.data(), h, FH); for (double y : h) sum += y * y;
                     if (limbs.at.nose > .02) sum += FH * .15 * limbs.at.nose; compT = std::min(4.5, .86 * std::pow(sum / FH, -.42)); if (first) comp = compT;
                 }
             }
@@ -149,7 +157,7 @@ struct Throat : Processor {
         const double bpm = double(c.bpm) > 1 ? double(c.bpm) : 120, bpf = bpm / 60 / sr, beat0 = double(c.beat0) + (winStart + winOff) * bpf; const bool plays = RenderContext::rolling();
         if (first) { read(); size = v[SIZE]; envF = envS = envA = 0; start(pipe[0], pieces(size)); pipe[1].on = false; now = 0; fade = 1; mixV = t[MIX] / 100; outV = std::pow(10., t[OUT] / 20); lowV = t[LOWS] / 100; lowG = std::tan(3.14159265 * 150 / sr); }
         const float *kl = keyL ? keyL + keyPos : nullptr, *kr = keyR ? keyR + keyPos : nullptr; const double aF = 1 - std::exp(-1 / (.002 * sr)), rF = 1 - std::exp(-1 / (.03 * sr)), aS = 1 - std::exp(-1 / (.09 * sr)), kA = 1 - std::exp(-1 / (.006 * sr)), rA = 1 - std::exp(-1 / (.07 * sr)), kG = 1 - std::exp(-1 / (.008 * sr));
-        const auto& K = dsp::WideKernel::get();
+        const auto& K = dsp::WideKernel::get(); const double topIn = std::exp(-1 / (.5 * sr)), topOut = std::exp(-1 / (.06 * sr)), giveDown = 1 - std::exp(-1 / (.0012 * sr)), giveUp = 1 - std::exp(-1 / (.08 * sr));
         for (int i = 0; i < n; i++) {
             if (left-- <= 0) { tick(beat0 + i * bpf, plays); left = ct - 1; if (first) { compV = comp; dynG = dynTo; } first = false; }
             const int w = (int)(n0 & (RN - 1)); const double l = L[i], r = R[i]; dryIn[0][w] = (float)l; dryIn[1][w] = (float)r; pushA += (pushAT - pushA) * kG; pushG += (pushGT - pushG) * kG;
@@ -168,7 +176,11 @@ struct Throat : Processor {
             if (fade < 1) { fade = std::min(1., fade + fadeStep); if (fade >= 1) pipe[now ^ 1].on = false; }
             dynG += (dynTo - dynG) * kG; mixV += (t[MIX] / 100 - mixV) * kG; outV += (std::pow(10., t[OUT] / 20) - outV) * kG; compV += (comp - compV) * kG;
             lowV += (t[LOWS] / 100 - lowV) * kG;
-            const int dw = (int)((n0 - late) & (RN - 1)); const double lev = compV * dynG * outV;
+            const int dw = (int)((n0 - late) & (RN - 1)); 
+            // a tone that meets the mouth's own is up to 20 dB louder than the rest: the mouth gives way, and nothing comes out more than 6 dB over what goes in
+            inTop = std::max(lv, inTop * topIn); outTop = std::max(std::max(std::fabs(s[0]), std::fabs(s[1])) * compV, outTop * topOut);
+            const double may = outTop > 2 * inTop && inTop > 1e-6 ? 2 * inTop / outTop : 1; give += (may - give) * (may < give ? giveDown : giveUp);
+            const double lev = compV * dynG * outV * give;
             for (int j = 0; j < 2; j++) {
                 const double d = dryIn[j][dw]; double y = s[j] * lev, z = d * outV - y;   // under 150 Hz: the sound itself in place of what the throat left of it
                 { const double a = 1 / (1 + lowG * (lowG + 1.4142136)), v3 = z - low[j][1], v1 = a * (low[j][0] + lowG * v3), v2 = low[j][1] + lowG * v1; low[j][0] = 2 * v1 - low[j][0]; low[j][1] = 2 * v2 - low[j][1]; z = v2; }
@@ -180,9 +192,9 @@ struct Throat : Processor {
             say = (long)(sr / 40); const tract::Mouth& m = limbs.at; const float q[11] = {(float)peak, (float)m.front, (float)m.open, (float)m.lips, (float)m.tip, (float)m.nose, (float)m.squeeze, (float)size, 0, (float)(1 - air), (float)(v[COPY] > 0 ? (ear.speaks ? 1 : .5) : 0)}; std::memcpy(shown, q, sizeof q); seqNo++;
         }
     }
-    double mixV = 1, outV = 1, compV = 1, lowV = 0, lowG = 0, low[2][2] = {};
+    double inTop = 0, outTop = 0, give = 1, mixV = 1, outV = 1, compV = 1, lowV = 0, lowG = 0, low[2][2] = {};
     int drRead(float* o, uint32_t& seq) const override { if (!seqNo) return 0; seq = seqNo; std::memcpy(o, shown, sizeof(float) * 11); return 11; }
-    void flushTiny() override { ear.flushTiny(); z(envF); z(envS); z(envA); z(peak); for (auto& a : low) for (double& q : a) z(q); for (Push& q : push) q.os.flushAll(); for (auto& a : top.s) for (auto& b : a) for (double& q : b) z(q); for (Pipe& q : pipe) for (Side& s : q.s) { s.up.flushAll(); s.down.flushAll(); } }
+    void flushTiny() override { ear.flushTiny(); z(envF); z(envS); z(envA); z(peak); z(inTop); z(outTop); for (auto& a : low) for (double& q : a) z(q); for (Push& q : push) q.os.flushAll(); for (auto& a : top.s) for (auto& b : a) for (double& q : b) z(q); for (Pipe& q : pipe) for (Side& s : q.s) { s.up.flushAll(); s.down.flushAll(); } }
 };
 
 }  // namespace thrtfx

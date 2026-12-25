@@ -2,6 +2,8 @@
 // Colours and sizes are the page's (8264f85b, measured in the page with Fractals open at 1440 x 900).
 #include "arrange/float_glass.h"
 #include "core/live_parts.h"
+#include "core/parts_live.h"
+#include "arrange/live_row.h"
 #include "arrange/frame_bars.h"
 #include "arrange/mouse_tools.h"
 
@@ -84,6 +86,7 @@ const Icon kFollow{16, {{"M2.4 2.6h5L4.9 5.8zM4.9 5.8v7.8M8.4 9h5.2M11.2 6.6l2.4
 const Icon kSpectrum{20, {{"M2 15c3 0 3-10 6-10s3 7 6 7 2-3 4-3", 1.7f}}};
 const Icon kScope{24, {{"M5.5 4h13a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-13a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z", 2, 0.55f}, {"M5 16c2 0 2.5-7 5-7s2.5 5 4.5 5 2-3 4.5-3", 2}}};
 // the bar's switches as icons (Ilja, 24 Dec 2026)
+const Icon kLiveParts{16, {{"M1.8 5.2h3v5.6h-3zM11.2 5.2h3v5.6h-3z", 1.2f}, {"M6.5 5.2h3v5.6h-3z", 0}}};                      // Live: three parts, the middle one plays
 const Icon kBolt{16, {{"M9.3 1.8 3.8 9h3.9l-1 5.2L12.2 7H8.3z", 1.4f}}};                                   // Low latency mode
 const Icon kAutoCurve{16, {{"M1.6 11.2c2.6 0 2.8-6.6 5.4-6.6 1.5 0 2.1 1.5 2.8 2.9", 1.6f}}};             // Record automation: a lane; its red ring is drawn on it
 const Icon kModeWrite{16, {{"M3 13l.9-3.3 6.9-6.9 2.4 2.4-6.9 6.9z", 1.4f}, {"M9.4 4.2l2.4 2.4", 1.4f}}};  // a pen: it writes all the time
@@ -144,26 +147,30 @@ class MapToggle : public View {
   }
   void paint(SkCanvas* c, const Ctx& x) override {
     SkRect b = bounds();
+    const float s = MapChips::of(this);
     if (x.th.flat) {  // the app's own tick box, small, on the control grey
       const float q = ctlCorner(3);
-      c->drawRRect(SkRRect::MakeRectXY(b, q, q), fillP(x.th.strip));
-      drawTick(c, x.th, SkRect::MakeXYWH(3, 3, 8, 8), *fV ? 1 : 0, hovered());
-      labelAt(c, x, fLabel, 14, 10.4f, 9, *fV ? x.th.ink : x.th.lab, b.right() - 16);
+      c->drawRRect(SkRRect::MakeRectXY(b, q, q), fillP(withAlpha(x.th.strip, s)));
+      const SkRect box = SkRect::MakeXYWH(3, 3, 8, 8);
+      if (s >= 1) drawTick(c, x.th, box, *fV ? 1 : 0, hovered());
+      else if (*fV) c->drawRect(box, fillP(withAlpha(x.th.lab, s)));  // faint: a full or an empty box, no accent
+      else c->drawRect(box.makeInset(0.5f, 0.5f), lineP(withAlpha(x.th.lab, s)));
+      labelAt(c, x, fLabel, 14, 10.4f, 9, withAlpha(*fV ? x.th.ink : x.th.lab, s), b.right() - 16);
       return;
     }
-    c->drawRRect(SkRRect::MakeRectXY(b, 3, 3), fillP(withAlpha(pageC(0xff0c0e10), hovered() ? 0.63f : 0.45f)));
+    c->drawRRect(SkRRect::MakeRectXY(b, 3, 3), fillP(withAlpha(pageC(0xff0c0e10), (hovered() ? 0.63f : 0.45f) * s)));
     SkRect box = SkRect::MakeXYWH(3, 3, 8, 8);
-    c->drawRRect(SkRRect::MakeRectXY(box, 2, 2), fillP(pageC(SkColorSetARGB(*fV ? 90 : 40, 255, 255, 255))));
+    c->drawRRect(SkRRect::MakeRectXY(box, 2, 2), fillP(pageC(SkColorSetARGB((int)((*fV ? 90 : 40) * s), 255, 255, 255))));
     if (*fV) {
       SkPath p;
       p.moveTo(4.6f, 7.2f);
       p.lineTo(6.4f, 9);
       p.lineTo(9.6f, 4.8f);
-      SkPaint s = lineP(pageC(SkColorSetARGB(220, 12, 14, 16)), 1.3f);
-      s.setAntiAlias(true);
-      c->drawPath(p, s);
+      SkPaint k = lineP(pageC(SkColorSetARGB((int)(220 * s), 12, 14, 16)), 1.3f);
+      k.setAntiAlias(true);
+      c->drawPath(p, k);
     }
-    labelAt(c, x, fLabel, 14, 10.4f, 9, pageC(SkColorSetARGB(*fV ? 140 : 90, 255, 255, 255)), b.right() - 16);
+    labelAt(c, x, fLabel, 14, 10.4f, 9, pageC(SkColorSetARGB((int)((*fV ? 140 : 90) * s), 255, 255, 255)), b.right() - 16);
   }
   bool pointer(const PointerEvent& e, SkPoint p) override {
     if (e.kind == PointerEvent::Down) return true;
@@ -1801,6 +1808,18 @@ void ArrangeScreen::buildBottom() {
     addControlItems(items, "transport.latency");
     openBarMenu(lat, std::move(items));
   };
+  if (partsLive) {  // Live, beside Low latency (Ilja, 25 Dec 2026)
+    auto* lv = chip("Live", &kLiveParts, 36, [this] { if (runCmd) runCmd("live.on"); });
+    fLiveBtn = lv;
+    lv->menuMark = false;
+    lv->cmd = "live.on";
+    lv->tip = "Live: the part you are in goes round until you choose another one, with a click on it or its number key. Right-click: when a part takes over, and what the screen does";
+    lv->onRightClick = [this, lv] {
+      std::vector<MenuItem> items = liveItems();
+      addControlItems(items, "transport.live");
+      openBarMenu(lv, std::move(items));
+    };
+  }
   // on the bar, or in the second row: there while the setting says so, or while a narrow window has no room for them
   fChips = [this, bar, gs] {
     const bool row = fShelfTab || fChipsFolded;
@@ -1868,7 +1887,7 @@ void ArrangeScreen::buildBottom() {
     bar->folds.push_back(std::move(f));
   };
   {
-    BottomBar::Fold f{120, [this](bool on) { fChipsFolded = on; fChips(); }};
+    BottomBar::Fold f{partsLive ? 156.f : 120.f, [this](bool on) { fChipsFolded = on; fChips(); }};
     f.measure = [bar, gs] { return gs->parent() == bar && !gs->hidden() ? gs->frame().width() + 4 : 0.f; };
     bar->folds.push_back(std::move(f));
   }
@@ -1919,12 +1938,13 @@ void ArrangeScreen::buildBottom() {
   barControl("track.recordAutomation", "Record automation button", ar, 62, false, ar, true);
   barControl("transport.spectrum", "Spectrum button", sp, 50, false, sp, true);
   barControl("transport.latency", "Low latency mode button", lat, 64, false, lat, true);
+  if (partsLive) barControl("transport.live", "Live button", fLiveBtn, 36, false, fLiveBtn, true);
   barControl("transport.map", "Map handle", mh, MapHandle::kW);
   barControl("transport.loudness", "loudness box", lb, 48, true, nullptr, true);
-  for (auto& k : fBarControls) if (k.id == "transport.play" || k.id == "top.backToAutomation" || k.id == "track.recordAutomation" || k.id == "transport.latency" || k.id == "transport.spectrum") k.rename = false;  // their text is a state, or the very small name under an icon
+  for (auto& k : fBarControls) if (k.id == "transport.play" || k.id == "top.backToAutomation" || k.id == "track.recordAutomation" || k.id == "transport.latency" || k.id == "transport.spectrum" || k.id == "transport.live") k.rename = false;  // their text is a state, or the very small name under an icon
   for (auto& k : fBarControls) if (k.id == "transport.spectrum") { k.off = true; k.view->setHidden(true); }
   for (auto& k : fBarControls) if (k.id == "transport.midi") { k.gone = true; k.rename = false; k.view->setHidden(true); }  // until a MIDI device is on
-  gs->width(64 + 2);
+  gs->width(partsLive ? 64 + 36 + 2 : 64 + 2);
   lat->first = true;
   ga->sync(true);
   // the Map
@@ -2059,7 +2079,7 @@ void ArrangeScreen::setFoot(float h) {
   // sideways the arrangement goes on behind the tracks, to the window's edge
   const float w = fRightV->hidden() ? 0 : fLeftV->frame().width() + fLineV->frame().width(), l = fHdrRight ? 0 : w, r = w - l;
   for (View* v : {fRightV, (View*)fTimeline, fTimeline->parent()}) v->setUnder(h, l, r);
-  for (View* v : {(View*)fRuler, (View*)fTempoRow, (View*)sectionRow, (View*)chordRow, arcRow, (View*)fLive}) v->setUnder(0, l, r);
+  for (View* v : {(View*)fLiveRow, (View*)fRuler, (View*)fTempoRow, (View*)sectionRow, (View*)chordRow, arcRow, (View*)fLive}) v->setUnder(0, l, r);
 }
 
 void ArrangeScreen::toggleMap(bool slide) {
@@ -2121,8 +2141,10 @@ class MapChoice : public View {
   }
   void fit() { width(5.2f * (float)fText().size() + 18); invalidate(); }
   void paint(SkCanvas* c, const Ctx& x) override {
-    c->drawRRect(SkRRect::MakeRectXY(bounds(), ctlCorner(3), ctlCorner(3)), fillP(x.th.flat ? (hovered() ? mix(x.th.strip, SK_ColorWHITE, 0.94f) : x.th.strip) : SkColorSetARGB(hovered() ? 160 : 115, 0, 0, 0)));
-    const SkColor col = x.th.flat ? (hovered() ? x.th.ink : x.th.lab) : SkColorSetARGB(hovered() ? 220 : 140, 255, 255, 255);
+    const float s = MapChips::of(this);
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), ctlCorner(3), ctlCorner(3)),
+                 fillP(x.th.flat ? withAlpha(hovered() ? mix(x.th.strip, SK_ColorWHITE, 0.94f) : x.th.strip, s) : SkColorSetARGB((int)((hovered() ? 160 : 115) * s), 0, 0, 0)));
+    const SkColor col = x.th.flat ? withAlpha(hovered() ? x.th.ink : x.th.lab, s) : SkColorSetARGB((int)((hovered() ? 220 : 140) * s), 255, 255, 255);
     labelAt(c, x, fText(), 5, 10.4f, 9, col, bounds().width() - 16);
     SkPath p;
     const float ax = bounds().width() - 9;
@@ -2200,9 +2222,20 @@ void MapChips::show(bool on) {
 bool MapChips::tick(double now) {
   const float d = fAt < 0 ? 0 : (float)(now - fAt);
   fAt = now;
-  alpha = std::clamp(alpha + (fOn ? d / 0.12f : -d / 0.25f), 0.f, 1.f);
+  fClear = std::clamp(fClear + (fOn ? d / 0.12f : -d / 0.25f), kRest, 1.f);
   invalidate();
-  return alpha != (fOn ? 1.f : 0.f);
+  return fClear != (fOn ? 1.f : kRest);
+}
+
+void ArrMapPanel::clearOfTab(float under) {
+  if (under == fUnderTab) return;
+  fUnderTab = under;
+  const float at = under > 0 ? std::max(3.f, under - kEdge + 2) : 3;
+  // the wave's row alone: the tab is in the middle of the window, and the spectrum has its frequencies written under its row
+  YGNodeStyleSetMargin(fChips.back()->node(), YGEdgeTop, at);
+  fChips.back()->relayout();
+  fWaveV->numbersY = 24 + at;
+  fWaveV->invalidate();
 }
 
 void ArrMapPanel::pointerAt(SkPoint p, bool inside) {
@@ -2219,6 +2252,7 @@ void ArrMapPanel::pointerAt(SkPoint p, bool inside) {
     bool on = inside && r->winRect().makeOutset(kNear, kNear).contains(p.x(), p.y());
     if (on) {  // not through a window, a menu or the Mixer that lies over the Map
       const View* v = window()->viewAt(p);
+      if (v == (const View*)fS->mapHandle()) v = this;  // its tab lies on it
       while (v && v != this) v = v->parent();
       on = v != nullptr;
     }
@@ -2237,7 +2271,6 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
   tip = "";
   auto chips = [this](View* pane) {
     auto* r = pane->add<MapChips>();
-    r->alpha = 0;
     fChips.push_back(r);
     r->row().gap(3);
     r->height(14);

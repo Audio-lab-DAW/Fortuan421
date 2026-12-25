@@ -263,7 +263,6 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | MIDI learn | Cmd/Ctrl+M | `ctl.learn` |
 | Double the clip |  | `clip.double` |
 | Stop all controllers (MIDI control off) |  | `ctl.stopAll` |
-| Pad and key pressure on or off |  | `midi.pressure` |
 | Clear the clip log |  | `mix.clearClips` |
 | Undo | Cmd/Ctrl+Z | `edit.undo` |
 | Redo | Cmd/Ctrl+Shift+Z | `edit.redo` |
@@ -324,6 +323,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Rename the selected track |  | `track.rename` |
 | Colour of the selected track… |  | `track.colour` |
 | Marquee tool (time range) | 2 (arrangement) | `tool.range` |
+| More mouse tools… |  | `tool.more` |
 | New empty version of the track |  | `track.versionNew` |
 | New version of the track as a copy |  | `track.versionCopy` |
 | Next version of the track |  | `track.versionNext` |
@@ -342,6 +342,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Freeze or unfreeze the selected track | Cmd/Ctrl+Alt+Shift+F | `track.freeze` |
 | Bounce the selected track to a new audio track |  | `track.bounce` |
 | Note on the selected track |  | `track.note` |
+| Pad and key pressure on or off |  | `midi.pressure` |
 | MPE input on or off |  | `midi.mpe` |
 | Loop recording of notes: take lanes or one take |  | `rec.midiTakes` |
 | Reduced latency on or off |  | `mx.dualPath` |
@@ -520,6 +521,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Add Filament to the selected track |  | `fx.fila.add` |
 | Add Lattice to the selected track |  | `fx.latt.add` |
 | Add Prism to the selected track |  | `fx.prism.add` |
+| Add Tide to the selected track |  | `fx.tide.add` |
 | Proxima Centauri: play the test note for a second |  | `inst.acen.preview` |
 | Add a device from a file |  | `device.import` |
 
@@ -575,10 +577,11 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Forget the notes played so far |  | `capture.forget` |
 | Go to start | Home | `transport.home` |
 | Stop |  | `transport.stop` |
-| Cycle (loop) on / off | L / Shift+L | `transport.loop` |
+| Cycle (loop) on / off | L | `transport.loop` |
 | Metronome | O | `transport.metronome` |
 | Count-in on / off |  | `transport.countIn` |
 | Tap tempo |  | `transport.tapTempo` |
+| Metronome settings |  | `transport.metronomeMenu` |
 | Loop the selected clips |  | `loop.sel` |
 | Loop the selected range or clips |  | `time.loop` |
 | Clip launcher: back to arrangement | F10 | `ses.back` |
@@ -676,6 +679,45 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Bounce in place… |  | `clip.bounce` |
 | Consolidate… |  | `clip.consolidate` |
 | Slice to drum pads |  | `clip.toDrumPads` |
+
+## Live
+
+| Command | Key | Id |
+|---|---|---|
+| Live: the part you are in goes round until you choose another | Shift+L | `live.on` |
+| Live: play part 1 |  | `live.part.1` |
+| Live: play part 2 |  | `live.part.2` |
+| Live: play part 3 |  | `live.part.3` |
+| Live: play part 4 |  | `live.part.4` |
+| Live: play part 5 |  | `live.part.5` |
+| Live: play part 6 |  | `live.part.6` |
+| Live: play part 7 |  | `live.part.7` |
+| Live: play part 8 |  | `live.part.8` |
+| Live: play part 9 |  | `live.part.9` |
+| Live: the next part |  | `live.next` |
+| Live: the part before |  | `live.prev` |
+| Live: stay in this part |  | `live.cancel` |
+| Live: hold the selected track in its part |  | `live.hold` |
+| Live: let go of every held track |  | `live.release` |
+| Live: a part takes over on the next bar |  | `live.when.bar` |
+| Live: a part takes over on the next beat |  | `live.when.beat` |
+| Live: a part takes over at the end of the part |  | `live.when.end` |
+| Live: a part takes over at once |  | `live.when.now` |
+| Live: new empty part of 4 bars beside the song |  | `live.new.4` |
+| Live: new empty part of 8 bars beside the song |  | `live.new.8` |
+| Live: new empty part of 16 bars beside the song |  | `live.new.16` |
+| Live: copy this part beside the song |  | `live.copy` |
+| Live: this part goes round until you choose another |  | `live.times.0` |
+| Live: this part plays 1 time, then the next |  | `live.times.1` |
+| Live: this part plays 2 times, then the next |  | `live.times.2` |
+| Live: this part plays 4 times, then the next |  | `live.times.4` |
+| Live: stop after this part instead of the next one |  | `live.thenStop` |
+| Live: record what you play as a new song |  | `live.record` |
+| Live: record layers into the part, one a round |  | `live.layers` |
+| Live: make a song of what was just played |  | `live.keep` |
+| Live: Record makes layers when a track is armed, else a new song |  | `live.recordTo.auto` |
+| Live: Record makes always a new song, with what you play on the armed tracks |  | `live.recordTo.song` |
+| Live: Record makes always layers into the part |  | `live.recordTo.part` |
 
 ## Mixer
 
@@ -802,4 +844,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-723 commands.
+760 commands.

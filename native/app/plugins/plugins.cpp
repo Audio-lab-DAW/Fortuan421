@@ -20,6 +20,7 @@
 #include "include/core/SkRRect.h"
 #include "core/ui/win_tab.h"
 #include "devices/plug_face.h"
+#include "devices/plug_presets.h"
 #include "song/song.h"
 
 namespace fn::plug {
@@ -329,13 +330,13 @@ void PluginHost::loaded(std::function<void(std::vector<Loaded>, std::string)> do
   });
 }
 
-void PluginHost::params(const std::string& key, std::function<void(std::vector<Param>, std::vector<PresetRef>, std::string)> done) {
+void PluginHost::params(const std::string& key, std::function<void(std::vector<Param>, std::vector<PresetRef>, std::string, std::string)> done) {
   Json c = Json::object();
   c.set("cmd", Json("plugparams")).set("key", Json(key));
   send(c, [done](const Json& a) {
     std::vector<Param> ps;
     std::vector<PresetRef> pr;
-    if (!okOf(a)) { done(ps, pr, errOf(a)); return; }
+    if (!okOf(a)) { done(ps, pr, errOf(a), ""); return; }
     if (auto* l = a.find("params"))
       for (auto& e : l->a) {
         Param p;
@@ -352,8 +353,8 @@ void PluginHost::params(const std::string& key, std::function<void(std::vector<P
         ps.push_back(p);
       }
     if (auto* l = a.find("presets"))
-      for (auto& e : l->a) pr.push_back({(int)e.getNum("i"), e.get("n"), e.get("src") == "file"});
-    done(ps, pr, "");
+      for (auto& e : l->a) pr.push_back({(int)e.getNum("i"), e.get("n"), e.get("src") == "file", e.get("ref")});
+    done(ps, pr, "", a.get("prs"));
   });
 }
 
@@ -375,9 +376,9 @@ void PluginHost::values(const std::string& key, std::function<void(std::vector<V
   });
 }
 
-void PluginHost::preset(const std::string& key, int i, std::function<void(std::vector<Value>, std::string)> done) {
+void PluginHost::preset(const std::string& key, const std::string& ref, std::function<void(std::vector<Value>, std::string)> done) {
   Json c = Json::object();
-  c.set("cmd", Json("plugpreset")).set("key", Json(key)).set("i", Json(i));
+  c.set("cmd", Json("plugpreset")).set("key", Json(key)).set("ref", Json(ref));
   send(c, [this, key, done](const Json& a) {
     if (okOf(a)) touched(key);
     done(valsOf(a.find("vals")), okOf(a) ? "" : errOf(a));
@@ -471,6 +472,7 @@ void PluginHost::event(const std::string& line) {
   Json e = Json::parse(line, &ok);
   if (!ok) return;
   const std::string ev = e.get("ev"), key = e.get("key");
+  if (key == kListenKey) return;
   if (ev == "ara") { if (onAra) onAra(e); return; }  // task ARA
   if (ev == "scan") {
     fProg = {(int)e.getNum("done"), (int)e.getNum("all"), e.get("name")};
@@ -565,6 +567,19 @@ std::vector<dev::DeviceDef> browserDefs(const ScanList& l, const std::set<std::s
   return out;
 }
 
+void takePresets(dev::DeviceDef& d, const std::vector<dev::PlugPreset>& v) {
+  std::set<std::string> had;
+  for (auto& p : d.presets) had.insert(p.id);
+  for (auto& p : v) {
+    if (!had.insert(p.id).second) continue;
+    dev::Preset q;
+    q.id = p.id;
+    q.name = p.name;
+    q.folder = p.folder;
+    d.presets.push_back(std::move(q));
+  }
+}
+
 dev::DeviceDef pluginDef(const std::string& name, const std::string& vendor, bool inst, const std::vector<Param>& ps,
                          const std::vector<PresetRef>& presets) {
   dev::DeviceDef d;
@@ -651,13 +666,9 @@ dev::DeviceDef pluginDef(const std::string& name, const std::string& vendor, boo
     }
   }
   if (d.tabs.empty()) d.tabs.push_back(dev::Tab{"Main", "", {dev::Section{}}});
-  for (auto& p : presets) {
-    dev::Preset q;
-    q.id = "i" + std::to_string(p.i);
-    q.name = p.name;
-    q.folder = p.file ? "Files" : "";
-    d.presets.push_back(q);
-  }
+  std::vector<dev::RawPreset> raw;
+  for (auto& p : presets) raw.push_back(dev::rawPreset(p.ref, p.name));
+  takePresets(d, dev::showPresets(raw, name, vendor, inst, dev::presetsTidied()));
   return d;
 }
 
@@ -729,9 +740,8 @@ PluginDevice::PluginDevice(PluginHost& host, Loaded who) : fH(host), fWho(std::m
   fStatus = add<Label>("Reading the plug-in's parameters…", 1, Label::Mut);
   fDH.changed = [this](const dev::DeviceState& s, const std::string& k) {
     if (k == "preset") {
-      if (s.preset.size() < 2) return;
-      int i = std::atoi(s.preset.c_str() + 1);
-      fH.preset(fWho.key, i, [this](std::vector<Value> v, std::string err) {
+      if (s.preset.empty()) return;
+      fH.preset(fWho.key, s.preset, [this](std::vector<Value> v, std::string err) {
         if (!err.empty()) { if (window()) window()->notify("Preset: " + err, 2); return; }
         applyValues(v);
       });
@@ -762,7 +772,7 @@ PluginDevice::PluginDevice(PluginHost& host, Loaded who) : fH(host), fWho(std::m
         fH.values(fWho.key, [this](std::vector<Value> v, bool) { applyValues(v); });
       },
       {}});
-  fH.params(fWho.key, [this](std::vector<Param> ps, std::vector<PresetRef> pr, std::string err) { build(std::move(ps), std::move(pr), err); });
+  fH.params(fWho.key, [this](std::vector<Param> ps, std::vector<PresetRef> pr, std::string err, std::string) { build(std::move(ps), std::move(pr), err); });
 }
 
 PluginDevice::~PluginDevice() { fH.unlisten(this); }
@@ -1057,12 +1067,18 @@ bool EditorFrame::addPresets() {
     const dev::PlugFace* f = presetsOf(fKey);
     if (!f || !window() || !fPill) return;
     std::vector<ui::MenuItem> items;
+    const bool many = f->def->presets.size() > 40;  // then under their sound groups
+    std::map<std::string, size_t> at;
     for (const auto& p : f->def->presets) {
       ui::MenuItem m{p.name, [this, id = p.id] { if (dev::plugPreset) dev::plugPreset(fKey, id); if (fPill) fPill->invalidate(); }};
       m.check = true;
       m.checked = p.id == f->preset;
-      items.push_back(std::move(m));
+      if (!many) { items.push_back(std::move(m)); continue; }
+      auto [g, first] = at.emplace(p.folder, items.size());
+      if (first) items.push_back({p.folder});
+      items[g->second].kids.push_back(std::move(m));
     }
+    if (many) std::stable_sort(items.begin(), items.end(), [](auto& a, auto& b) { return (a.label == "Other") != (b.label == "Other") ? b.label == "Other" : a.label < b.label; });
     const SkRect r = fPill->winRect();
     ui::openMenu(*window(), std::move(items), {r.left() + 40, r.bottom() + 4}, this);
   };

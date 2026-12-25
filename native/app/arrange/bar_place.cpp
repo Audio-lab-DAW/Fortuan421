@@ -127,6 +127,9 @@ void ArrangeScreen::placeBarParts() {
   const SkRect hw = home->winRect();
   const SkRect hr = SkRect::MakeXYWH(std::round((hw.centerX() - MapHandle::kW / 2 - rw.left()) / rs), std::round((y - rw.top()) / rs), MapHandle::kW, tall);
   const bool keep = up && !fPeek.slide;
+  // Shown, it hangs down over the Map: the Map's switches stand below it (Ilja, 25 Dec 2026: "make sure ... it doesn't
+  // overlap"). The same while the Map is hidden or only up, so nothing in it moves when it slides in or is kept.
+  fMap->clearOfTab(mapTop || side > 0 ? 0 : side < 0 ? MapHandle::kTall : MapHandle::kTall - MapHandle::kOnEdge);
   if (fMapHandle->open != open || fMapHandle->atTop != mapTop || fMapHandle->keeps != keep || fMapHandle->lowRound != lowRound || fMapHandle->inBar != inBar) {
     fMapHandle->open = open;
     fMapHandle->atTop = mapTop;

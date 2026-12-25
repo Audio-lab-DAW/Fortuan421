@@ -10,6 +10,7 @@
 #include "core/sound_page.h"
 #include "ctl/focus_box.h"
 #include "core/library.h"
+#include "core/parts_live.h"
 #include "core/track_presets.h"
 #include "mixer/mixer.h"
 #include "spectral/view.h"
@@ -26,6 +27,7 @@
 #include "ease/key_sets.h"
 #include "pianoroll/piano_roll.h"
 #include "plugins/pic_keeper.h"
+#include "plugins/preset_keeper.h"
 #include "arrange/float_glass.h"
 #include "clipfx/dock.h"
 #include "yoga/Yoga.h"
@@ -37,6 +39,7 @@
 #include "files/audio.h"
 #include "clips/clips.h"
 #include "cmds/arrange_commands.h"
+#include "cmds/live_commands.h"
 #include "cmds/more_commands.h"
 #include "rest/clip_menu.h"
 #include "cmds/track_menu.h"
@@ -148,6 +151,8 @@ bool usesProjectKey(const song::Song& s) {
     if (fm::Value I = T.at(i).get("inst"); I.get("preset").str() == "vxsyn" && (I.get("key").str().empty() || I.get("key").str() == "project")) return true;
     if (fm::Value I = T.at(i).get("inst"); fm::scene::songNotesFx(I.get("preset").str()) && songNotesInKey(I)) return true;
     if (fm::Value I = T.at(i).get("inst"); bodyInKey(I.get("preset").str(), I)) return true;
+    fm::Value M = T.at(i).get("mods");  // a Tide modulator that goes in key
+    for (size_t k = 0; k < M.size(); ++k) if (M.at(k).get("type").str() == "tide" && M.at(k).get("p").get("key").isBool() && M.at(k).get("p").get("key").boolean()) return true;
     fm::Value F = T.at(i).get("fx");
     for (size_t k = 0; k < F.size(); ++k) {
       if (const auto ty = F.at(k).get("type").str(); (ty == "mutil" || ty == "nrand" || ty == "nseq") && F.at(k).get("p").get("scale").str() == "project") return true;
@@ -230,6 +235,27 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     }
     return (int)fArr->touchKnob(pid, n, phase);
   };
+  fDevices->rainNotes = [this](int t, const std::string& id) {  // over the loop when it is on, else four bars from the playhead
+    song::Song* s = fArr->song();
+    if (!s || t < 0) return;
+    const fm::Value M = s->value().get("tracks").at((size_t)t).get("mods");
+    for (size_t i = 0; i < M.size(); ++i) {
+      if (M.at(i).get("id").str() != id) continue;
+      const song::SigMap::Pos bar = s->sigs.pos(std::max(0.0, fArr->cursor()));
+      const double a = s->loopOn ? s->loopA : bar.start, b = s->loopOn ? s->loopB : bar.start + 4 * bar.len;
+      std::string why;
+      if (song::wtNotes(*s, t, M.at(i), a, b, &why).empty()) fUi.notify(why, 1);
+      else { fArr->edited(true); fUi.notify("The rain is a clip now", 0); }
+      return;
+    }
+  };
+  fDevices->editTrack = [this](int t, const char* label, const std::function<fm::Value(const fm::Value&, int)>& f) {
+    song::Song* s = fArr->song();
+    if (!s) return;
+    const fm::Value T = s->value().get("tracks");
+    if (s->editTrack(t, label, [&](fm::Value& v) { fm::Value w = f(T, t); if (!w.isObj()) return false; v = std::move(w); return true; })) fArr->edited(true);
+  };
+  fDevices->pullKnobs = [this](const std::vector<std::string>& pids) { return fArr->pullKnobs(pids); };
   fDevices->turnMacro = [this](int t, const std::string& id, double v, double v2, int phase) { fArr->turnMacro(t, id, v, v2, phase); };
   fDevices->setMacro = [this](int t, fm::Value m, bool live) { fArr->setMacro(t, std::move(m), live); };
   fDevices->learnMacro = [this](int t, const std::string& id) { fArr->learnMacro(t, id); };
@@ -240,6 +266,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fDevices->laneOff = [this](const std::string& pid, bool off) { fArr->knobLaneOff(pid, off); };
   fDevices->mods = [this](int t, fm::Value v, bool done) { fArr->modsEdited(t, std::move(v), done); };
   fDevices->seconds = [this](double b) { const song::Song* s = fArr->song(); return s ? s->tempo.secOf(b) : 0; };
+  fDevices->partAt = [this](int t, song::PartAt& at) { const song::Song* s = fArr->song(); return s && t >= 0 && t < (int)s->tracks.size() && fArr->partAtNow(s->tracks[(size_t)t].id, at); };
   fDevices->look = [this](const std::string& pid) {
     const auto k = fArr->knobLook(pid);
     ui::DialLook l;
@@ -261,7 +288,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     // an automated one goes on as in the track's header: it writes the lane while that records, else the lane is switched off
     const std::string pid = "t:" + tr.id + ":" + k;
     const auto lane = s->pauto.find(pid);
-    if (fStripTurns || (lane != s->pauto.end() && !lane->second.empty() && !s->laneOff(pid)) || !fArr->severalTracks(t).empty()) {
+    double held = 0;
+    if (fStripTurns || fArr->liveKnob(pid, held) || (lane != s->pauto.end() && !lane->second.empty() && !s->laneOff(pid)) || !fArr->severalTracks(t).empty()) {
       const bool pan = std::string(k) == "pan";
       const double n = pan ? (v + 1) / 2 : v;
       if (!fStripTurns) fArr->withStart(t, k, pan ? (tr.pan + 1) / 2 : tr.vol);  // the other selected tracks go along (many_tracks.cpp)
@@ -700,6 +728,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fCtlModel = std::make_unique<ctl::SongModel>(*fArr);
   fCtl = std::make_unique<ctl::Controllers>(*fFrame, fUi, *fCtlModel, startup ? ctl::makePlatformMidi() : nullptr);
   fKeys->setHub(&fCtl->hub());
+  fCtl->padsShown = [this] { return fKeys && fKeys->visible(); };
   fCtlModel->app.run = [this](const std::string& id) { fFrame->cmds.run(id); };
   fCtlModel->app.on = [this](const std::string& id) {
     const frame::CommandDef* d = fFrame->cmds.find(id);
@@ -722,6 +751,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fCtlModel->app.notify = [this](const std::string& t) { fUi.notify(t, 0); };
   fCtlModel->app.addInstrument = [this](const std::string& type, const fm::Value& inst) { cmds::addInstrumentTrack(*this, type, inst); };
   fDevices->knobItems = [this](const std::string& pid, std::vector<ui::MenuItem>& items) {
+    fArr->partKnobItems(pid, items);
     ctl::Maps& maps = fCtl->hub().maps();
     items.push_back({"MIDI learn", [&maps, pid] { maps.learnOne(pid); }});
     if (const ctl::Mapping* m = maps.of(pid))
@@ -776,7 +806,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   spectral::install(fFrame->cmds, fUi, fArr);  // task NGP: Spectrum view + repair of audio clips (audio.spectral*)
   midiwin::install(*fFrame, fUi, fArr);  // task NGP: Capture and Chord Match commands
-  fClipFx = clipfx::install(fFrame->cmds, fUi, *fArr);  // task NGP clipfx: clip devices, renders, Strip silence, Bounce
+  fClipFx = clipfx::install(fFrame->cmds, fUi, *fArr);  // task NGP clipfx: clip devices, renders, Remove silence, Bounce
   // stage 8: undo (the song model's store) and the Mixer's commands, in the one registry (menus, palette, shortcuts)
   fHist = std::make_unique<SongHistory>(fArr);
   fFrame->history = fHist.get();
@@ -904,6 +934,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fAi = std::make_unique<ai::AiServices>(fUi, *fFrame, songBridge());
   wireTraining();
   cmds::installMoreCommands(*this);  // task NGP3: the parity list's missing commands (cmds/more_commands.cpp)
+  cmds::installLiveCommands(*this);     // Live with parts, behind core/parts_live.h
   cmds::installArrangeCommands(*this);  // task W1-C: sections, markers, scenes as a song
   cmds::installTrackMenu(*this);  // task RST-A: the track menus and the menu under the tracks (cmds/track_menu.cpp)
   rest::install(*this);              // task NGP7: the features behind the last parity commands (rest/)
@@ -1600,6 +1631,7 @@ void AppCore::engineReady() {
   if (fAi) fAi->jobs.pump();  // the training helper said something
   if (fPics) fPics->pump();
   if (fDecks) fDecks->pump();  // a key of a macro device
+  if (fPresets) fPresets->pump();
   placesPump();  // a folder is read, a song's tracks are known
   splicePump();  // Splice answered
 }
@@ -1746,8 +1778,31 @@ void AppCore::pinch(const PinchEvent& e) {
 
 void AppCore::capsLock(bool lit) { if (fKeys) fKeys->capsLock(lit && !fNoSong); }
 
+// While Live is on 1 to 9 play the parts and 0 is the Fill for as long as it is held, unless something is typed or asked, or the
+// note editor has the keyboard (there they are its tools)
+bool AppCore::partKey(const KeyEvent& e) {
+  if (e.key == Key::Num0 && fFillKey && (!e.down || e.repeat)) {  // the Fill is held
+    if (!e.down) { fFillKey = false; if (fArr) fArr->setFill(false); }
+    return true;
+  }
+  if (!partsLive || !e.down || e.repeat || e.mods || e.key < Key::Num0 || e.key > Key::Num9 || fUi.keyCapture) return false;
+  if (!fArr || fArr->hidden() || !fArr->song() || !fArr->livePlay().on() || fUi.dialogOpen()) return false;
+  if (e.key == Key::Num0 && fArr->song()->liveFill().empty()) return false;  // no Fill yet: 0 stays what it is
+  if (const ui::View* f = fUi.focused()) {
+    if (f->typing()) return false;
+    for (; f; f = f->parent()) if (f == fArr->pianoRoll()) return false;
+  }
+  if (e.key == Key::Num0) {
+    if (fArr->fillOn()) return true;
+    fFillKey = fFrame->cmds.run("live.fill");
+    return true;
+  }
+  return fFrame->cmds.run("live.part." + std::to_string((int)e.key - (int)Key::Num1 + 1));
+}
+
 void AppCore::key(const KeyEvent& e) {
   fComfort->input();
+  if (fFillKey && !e.down && partKey(e)) return;
   if (fUi.keyButton(e)) { syncClipDock(); return; }
   if (heldKey && heldKey(e)) return;
   // the keyboard piano plays before the shortcuts, except while text is typed or a question is open; releases always reach it
@@ -1756,6 +1811,7 @@ void AppCore::key(const KeyEvent& e) {
   if (fKeys && e.down && !e.repeat && !fUi.keyCapture && !typing && fKeys->active())
     if (const frame::CommandDef* c = fFrame->cmds.hit("", e); c && c->id == "keyboard.play") { fFrame->cmds.run(c->id); return; }
   if (fKeys && !fUi.keyCapture && (!e.down || !typing) && fKeys->keyEvent(e)) return;
+  if (partKey(e)) return;  // Live is on: 1 to 9 are the parts of the song
   const bool used = fUi.key(e);
   if (e.down) syncClipDock();
   if (used) return;

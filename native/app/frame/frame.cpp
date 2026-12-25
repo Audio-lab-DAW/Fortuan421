@@ -56,6 +56,7 @@ AppFrame::AppFrame(Host& host, Window& win, FrameInfo i)
   prefs.define("updates.laterAt", Json(0));
   prefs.define("updates.olderStayed", Json(""));  // the older copies of the app that could not go to the Trash
   prefs.define("updates.checked", Json(0));  // when the update page last answered
+  prefs.define("live.recordTo", Json("auto"));  // what Record does while Live is on: auto, song or part (files/live_rec.h)
   prefs.define("updates.skip", Json(""));    // the version the user went back from: not offered by itself any more
   prefs.define("look.ownThemes", Json::array());  // the saved themes of Settings > Look > Theme
   prefs.define("window.w", Json(0));

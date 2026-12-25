@@ -198,6 +198,16 @@ void testNoteLengths(const std::string& out) {
     M->setNote(*dev::modTime("lfo", "hz"), 48);
     a.settle(.5);
     check(!mods().at(l).get("p").get("syn").boolean() && is(mods().at(l).get("p").get("hz"), 1 / 24.0) && is(mods().at(l).get("noteLen").get("hz"), 48), "8 bars dotted, which its list does not know, is held in Hz");
+    M->addMod("tide");
+    a.settle(.6);
+    const size_t w = mods().size() - 1;
+    M->setNote(*dev::modTime("tide", "ca"), 1);
+    M->setNote(*dev::modTime("tide", "hz"), 6);
+    a.settle(.5);
+    check(is(mods().at(w).get("p").get("ca"), .5) && !mods().at(w).get("p").get("syn").boolean() && is(mods().at(w).get("p").get("hz"), 1 / 3.0), "Tide's stones calm after a 1/4, its wave is a bar and a half long");
+    bpm(60);
+    check(is(mods().at(w).get("p").get("ca"), 1) && is(mods().at(w).get("p").get("hz"), 1 / 6.0), "and both follow the tempo");
+    bpm(120);
   }
 
   // the Master's effects

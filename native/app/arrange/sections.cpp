@@ -8,9 +8,12 @@
 
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
+#include "arrange/live_row.h"
 #include "arrange/swatches.h"
+#include "core/parts_live.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
+#include "include/effects/SkDashPathEffect.h"
 #include "yoga/Yoga.h"
 
 namespace fn::ui {
@@ -45,6 +48,21 @@ SkRect ArrSectionRow::mixMark(int i) const {
   const float z = std::min(r.right() - 1, bounds().width());
   if (z - std::max(r.left(), 0.f) < 34) return SkRect::MakeEmpty();
   return SkRect::MakeLTRB(z - 23, r.top(), z - 7, r.bottom());  // the edge itself stays for the hand
+}
+SkRect ArrSectionRow::playMark(int i) const {
+  if (!partsLive || i != fHot || i < 0 || i >= (int)fS->song()->sections.size()) return SkRect::MakeEmpty();
+  const SkRect r = sectionRect(i);
+  const float a = std::max(r.left(), 0.f) + 5;
+  return a + 40 > std::min(r.right(), bounds().width()) ? SkRect::MakeEmpty() : SkRect::MakeLTRB(a, r.top(), a + 17, r.bottom());
+}
+void ArrSectionRow::setHot(int i) {
+  if (i == fHot) return;
+  fHot = i;
+  if (partsLive) invalidate();
+}
+void ArrSectionRow::hoverChanged() {
+  View::hoverChanged();
+  if (!hovered()) setHot(-1);
 }
 SkRect ArrSectionRow::markerRect(int i) const {
   const song::Marker& m = fS->song()->markers[i];
@@ -84,9 +102,17 @@ void ArrSectionRow::paint(SkCanvas* c, const Ctx& x) {
       if (r.width() < 14) continue;
       c->save();
       c->clipRect(r.makeInset(2, 0));
-      const float nx = std::max(r.left(), 0.f) + 8;  // the name stays in sight
+      const SkRect go = playMark((int)i);
+      if (!go.isEmpty()) playArrow(c, {go.centerX(), go.centerY()}, 4.5f, th.ink);
+      const float nx = go.isEmpty() ? std::max(r.left(), 0.f) + 8 : go.right() + 3;  // the name stays in sight
       const SkRect mk = mixMark((int)i);
       textAt(c, x, fitName(x, S->sections[i].name, 11, (mk.isEmpty() ? std::min(r.right() - 2, bounds().width()) : mk.left()) - nx), nx, r.bottom() - 5, 11, th.ink);
+      if (S->sections[i].side) {  // beside the song: a dashed edge, as on its button in Live
+        SkPaint e = lineP(withAlpha(th.ink, 0.5f));
+        static const SkScalar on[2] = {4, 3};
+        e.setPathEffect(SkDashPathEffect::Make(SkSpan<const SkScalar>(on, 2), 0));
+        c->drawRect(r.makeInset(0.5f, 0.5f), e);
+      }
       if (!mk.isEmpty())  // three faders: a mix of its own
         for (int k = 0; k < 3; ++k) {
           const float fx = mk.left() + 4 + k * 4, cy = mk.centerY() + (k == 1 ? 2.f : k == 0 ? -2.f : 0.f);
@@ -188,7 +214,9 @@ bool ArrSectionRow::pointer(const PointerEvent& e, SkPoint p) {
   const SkPoint at{winRect().left() + p.x(), winRect().top() + p.y()};
   if (e.kind == PointerEvent::Move && window() && window()->captured() != this) {
     const int i = sectionHit(p, nullptr);
-    tip = i >= 0 && mixMark(i).contains(p.x(), p.y()) ? "Plays with the mix \"" + S->mixName(S->sectionMix(i)) + "\". Click for more" : "";
+    setHot(i);
+    if (playMark(i).contains(p.x(), p.y())) tip = "Live from this part: it goes round until you choose another";
+    else tip = i >= 0 && mixMark(i).contains(p.x(), p.y()) ? "Plays with the mix \"" + S->mixName(S->sectionMix(i)) + "\". Click for more" : "";
   }
   if (e.kind == PointerEvent::Down) {
     fMoved = false;
@@ -207,6 +235,7 @@ bool ArrSectionRow::pointer(const PointerEvent& e, SkPoint p) {
     const int i = sectionHit(p, &zone);
     if (e.button == 1 || (i >= 0 && mixMark(i).contains(p.x(), p.y()))) { fS->sectionMenu(i, b, at); return true; }
     if (e.button != 0) return true;
+    if (playMark(i).contains(p.x(), p.y())) { fS->playPart(i); return true; }
     if (i < 0) {
       if (e.clicks == 2) { if (p.y() < markH()) fS->addMarkerAt(fS->snapBeat(b, e.mods & (kShift | kAlt))); else fS->addSectionAt(b); return true; }
       if (p.y() >= markH()) { fG = G::Draw; fA = std::max(0.0, edgeSnap(b, false)); fLen = 0; }  // a drag draws a new one

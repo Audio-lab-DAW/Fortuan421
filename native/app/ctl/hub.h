@@ -35,6 +35,8 @@ class Surface {
   virtual bool message(const uint8_t* b, size_t n) = 0;  // true = used
   virtual void tick(double now) {}                   // a wake came due (hub clock, seconds)
   virtual double nextDue() const { return -1; }      // when it needs the next tick (-1 = nothing pending)
+  virtual bool saysAgain() const { return false; }   // the box may still be starting up at attach(): sayAgain() a few times after it
+  virtual void sayAgain() {}                         // everything once more
   virtual void refresh() {}                          // the app changed: repaint what differs
 };
 
@@ -43,6 +45,8 @@ struct Device {
   bool isVirtual = false;
   bool on = false;
   std::unique_ptr<Surface> s;  // set while on
+  std::string startedOut, startedAs;  // the output and the profile it was started with
+  std::vector<double> again;          // when to say everything again after the start
   std::string halt;            // why it was stopped by itself: "loop" (what we sent came straight back), "flood"
   // the guard's count of the last second
   double t0 = -10;
@@ -115,9 +119,11 @@ class Hub {
   std::function<void()> openWindow;  // opens the Controllers window
   std::function<void(const std::string& control)> editPush;  // opens the Push editor at a button
   std::function<void()> onChanged;   // device list, on/off or a mapping changed (Controllers window repaints)
+  std::function<void(const std::string&)> log;  // ports that come and go, for controllers.log (nothing while nothing changes)
   std::string status() const;        // one line: "Core MIDI: 2 devices, Push 1 on"
 
  private:
+  std::string fLogged;
   void changed() { if (onChanged) onChanged(); paintApp(); }
   void message(const std::string& inId, const uint8_t* b, size_t n);
   void startSurface(Device& d);

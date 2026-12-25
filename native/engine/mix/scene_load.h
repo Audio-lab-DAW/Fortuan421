@@ -290,6 +290,16 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
         const std::string type = d["type"].str(); const int j = keptSlot(d, sig);
         if (j >= 0) ch.addMade(type, Chain::withDefaults(type, d["p"]), std::unique_ptr<Processor>(new KeptDevice((size_t)j < kf.made->lat.size() ? kf.made->lat[(size_t)j] : std::pair<int, int>(0, 0))));
         else if (!ch.add(type, d["p"], err)) return false;
+        else if (d["p"]["sfiles"].t == JValue::Array) {   // the user's own sounds for the device, one after the other (Processor::giveSound)
+            std::vector<float> L, R; const size_t most = (size_t)(180 * g.sr), f = (size_t)(.004 * g.sr);
+            for (const JValue& w : d["p"]["sfiles"].a) {
+                SceneOpts::Buf s; std::string e2; if (w.t != JValue::String || L.size() >= most || !loadAudioFile(sceneRel(dir, w.s), g.sr, opt, s, e2) || !s.L) continue;
+                const size_t m = std::min(s.L->size(), most - L.size()), at = L.size();
+                L.insert(L.end(), s.L->begin(), s.L->begin() + (long)m); const auto& q = s.R && s.R->size() >= m ? *s.R : *s.L; R.insert(R.end(), q.begin(), q.begin() + (long)m);
+                for (size_t i = 0; i < std::min(f, m / 2); i++) { const float k = (float)i / f; L[at + i] *= k; R[at + i] *= k; L[at + m - 1 - i] *= k; R[at + m - 1 - i] *= k; }
+            }
+            if (!L.empty()) ch.slot(ch.size() - 1).dev->proc().giveSound(L, R);
+        }
         gateOf(ch, d);
         made.sig.push_back(sig); made.from.push_back(j);
         return true;
@@ -533,6 +543,12 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
             for (size_t k = 0; k < b.chain->size(); k++) { const JValue& d = b.chain->slot(k).params; if (b.chain->slot(k).type == "duck" && d["src"].t == JValue::String) b.keyNames.push_back({k, d["src"].s});
                 // task NB FX run 37: OTT and Multiband read lane K's sidechain row (f.p.sc.src) the same way; run 53: the EQ (dynamic bands), Compressor and Gate; task ASG2: Transient Shaper and Resonance Suppressor
                 else if ((b.chain->slot(k).type == "ott" || b.chain->slot(k).type == "mband" || b.chain->slot(k).type == "eq" || b.chain->slot(k).type == "comp" || b.chain->slot(k).type == "gate" || b.chain->slot(k).type == "trans" || b.chain->slot(k).type == "reson") && d["sc"].t == JValue::Object && d["sc"]["src"].t == JValue::String && !d["sc"]["src"].s.empty()) b.keyNames.push_back({k, d["sc"]["src"].s}); }
+        // ==== G3 spectrum: Talavera's tiles from another track, Chimera's second sound: the sidechain row (f.p.sc.src) ====
+        if (n["fx"].t == JValue::Array)
+            for (size_t k = 0; k < b.chain->size(); k++) { const JValue& d = b.chain->slot(k).params; const std::string& ty = b.chain->slot(k).type;
+                if (ty != "chim" && !(ty == "tala" && d["tiles"].str() == "track")) continue;
+                if (d["sc"].t == JValue::Object && d["sc"]["src"].t == JValue::String && !d["sc"]["src"].s.empty()) b.keyNames.push_back({k, d["sc"]["src"].s}); }
+        // ==== end G3 ====
         // where each of them listens (the row's "tap"): "fx" after the source's devices and before its fader, so a track turned
         // down or muted still drives it; anything else after the fader and pan
         if (n["fx"].t == JValue::Array)

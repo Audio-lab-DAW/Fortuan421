@@ -115,7 +115,8 @@ double lastBeat(const Value& root) {
 }  // namespace
 
 // one track's clips. Uncut clips keep everything; a chain of repeats stays a chain inside each piece
-std::vector<Value> relayClips(const std::vector<Value>& in, const std::vector<TimeSeg>& segs) {
+std::vector<Value> relayClips(const std::vector<Value>& in, const std::vector<TimeSeg>& segs, const TempoMap* tempo) {
+  auto part = [&](const Value& c, double at, Value& l, Value& r) { if (tempo && tempo->on()) cutClipBy(c, at, l, r, *tempo); else cutClipValue(c, at, l, r); };
   std::vector<Value> out;
   std::set<std::string> used, chains;
   std::vector<TimeSeg> order = segs;
@@ -132,8 +133,8 @@ std::vector<Value> relayClips(const std::vector<Value>& in, const std::vector<Ti
       if (hi - lo <= 0.01) continue;
       Value c = c0;
       const bool cut = lo > s || hi < e;
-      if (hi < e) { Value l, r; cutClipValue(c, hi - s, l, r); c = l; }
-      if (lo > s) { Value l, r; cutClipValue(c, lo - s, l, r); c = r; }
+      if (hi < e) { Value l, r; part(c, hi - s, l, r); c = l; }
+      if (lo > s) { Value l, r; part(c, lo - s, l, r); c = r; }
       const std::string id = text(c0.get("id"));
       c = with(c, "id", Str(used.insert(id).second ? id : rid()));
       c = with(c, "start", N(std::max(0.0, r6(g.to + (lo - g.a)))));

@@ -475,7 +475,12 @@ void installRacks(AppCore& app, Reg& C) {
     fillRack(*ap, openSheet(*ap, "rack", std::make_unique<Sheet>("Rack", 640)));
   });
   if (dev::DevicesDock* D = app.devicesDock())
-    D->rackWindow = [ap](const std::string&, const std::string& id) {
+    D->rackWindow = [ap](const std::string& track, const std::string& id) {
+      if (song::Song* S = songOf(*ap)) {
+        const int t = S->trackIndex(track);
+        const Value fx = t < 0 ? Value() : S->trackValue(t).get("fx");
+        for (size_t i = 0; i < fx.size(); ++i) if (S_(fx.at(i).get("id")) == id && S_(fx.at(i).get("type")) == "serp") { openSerpent(*ap, track, id); return; }
+      }
       gRack = id;
       fillRack(*ap, openSheet(*ap, "rack", std::make_unique<Sheet>("Rack", 640)));
     };
