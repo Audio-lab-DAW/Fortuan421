@@ -49,6 +49,7 @@ class ModulatorsView : public ui::View {
   std::string pidFor(const std::string& key) const;  // the route id of a knob of the focused device
   void addMod(const std::string& type);  // it belongs to the focused device
   void removeSelected();
+  void setNote(const ParamDef& q, double beats);  // a time to a note length (note_lengths.h); 0 = the number stays
   static fm::Value modNew(const std::string& type, const std::string& device);
   static SkColor colorOf(const fm::Value& mod);
   // the device a modulator shows in: its own, else the one of the first knob it moves, else the track's first

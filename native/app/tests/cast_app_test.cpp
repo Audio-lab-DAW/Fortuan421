@@ -566,10 +566,10 @@ int main(int argc, char** argv) {
       if (c.mix.isObj()) cast::Mix::read(c.mix, &a, &b);
       whole += c.number < 0 && c.cycles.size() > 2 && !c.name.empty() && cast::shape(Value(), c.number, pic) && pic.name == c.name && (!c.mix.isObj() || (cast::builtIn(a).isObj() && cast::builtIn(b).isObj()));
     }
-    check(own.size() == 57 && whole == 57 && nums.size() == 57 && recorded == 33, "57 sounds come with the app, 33 of them recorded, each with its own number and a picture; the blends have their sources");
+    check(own.size() == 61 && whole == 61 && nums.size() == 61 && recorded == 36, "61 sounds come with the app, 36 of them recorded, each with its own number and a picture; the blends have their sources");
     size_t shelved = 0;
-    for (const cast::Shelf& s : cast::shelves()) shelved += s.name.empty() || s.sounds.size() > 24 ? 0 : s.sounds.size();
-    check(cast::shelves().size() == 5 && shelved == own.size(), "the menus list them by kind, 24 or fewer in one");
+    for (const cast::Shelf& s : cast::shelves()) shelved += s.name.empty() || s.sounds.size() > 25 ? 0 : s.sounds.size();
+    check(cast::shelves().size() == 5 && shelved == own.size(), "the menus list them by kind, 25 or fewer in one");
     const size_t had = casts().size();
     // ---- picked under Source
     show(1);
@@ -632,7 +632,7 @@ int main(int argc, char** argv) {
       std::string bad;
       const auto& list = p->def().presets;
       for (size_t i = 0; i < list.size(); ++i) {
-        if (list[i].id.size() < 2 || list[i].id[1] != '_' || !std::strchr("stuvw", list[i].id[0])) continue;
+        if (list[i].id.size() < 2 || list[i].id[1] != '_' || !std::strchr("stuvwx", list[i].id[0])) continue;
         p->applyPreset((int)i);
         ready();
         E.note("t1", true, 48, .9f);
@@ -643,7 +643,7 @@ int main(int argc, char** argv) {
         if (v < .003f || !holds) { ++silent; bad += " " + list[i].id; }
         settle(.3);
       }
-      check(n == 81 && !silent, "81 presets play them, each heard, none puts a sound into the song (" + std::to_string(n) + "," + bad + ")");
+      check(n == 92 && !silent, "92 presets play them, each heard, none puts a sound into the song (" + std::to_string(n) + "," + bad + ")");
       std::string err;
       const long long at = cast::playing(inst(0));
       check(S()->save(out + "/own.421", err) && app->openSong(out + "/own.421") && (show(0), cast::playing(inst(0))) == at, "saved and opened again " + err);

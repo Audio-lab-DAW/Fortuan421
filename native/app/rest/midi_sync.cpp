@@ -73,7 +73,7 @@ struct Sender {
             const auto& m = wait[k];
             if (m.ns > now + 300000 && m.ns < now + 2000000000LL) break;
             for (auto& sp : *ps) if (sp.send) sp.send(m.bytes.data(), (int)m.bytes.size(), m.ns);
-            sent++;
+            if (!ps->empty()) sent++;
           }
           wait.erase(wait.begin(), wait.begin() + (long)k);
         }
@@ -287,6 +287,8 @@ void installSync(AppCore& app, Reg& C) {
     fillSync(*ap, openSheet(*ap, "midisync", std::make_unique<Sheet>("MIDI clock and time code", 520)));
   }, [ap] { return ap->frame().prefs.flag("midi.sync.out") || ap->frame().prefs.flag("midi.sync.follow"); });
 }
+
+uint64_t syncSent() { return sender().sent; }
 
 void syncShutdown() {
   sender().stop();

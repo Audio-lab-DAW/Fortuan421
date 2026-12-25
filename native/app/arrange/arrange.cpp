@@ -2495,7 +2495,7 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   const int firstBar = flat ? int(std::max(0.0, b0) / 4) : S->sigs.pos(std::max(0.0, b0)).bar;
   auto faded = [](SkColor col, float share) { return SkColorSetA(col, (U8CPU)std::lround(SkColorGetA(col) * share)); };
   auto loopStarts = [&](double beat) { return hasLoop && std::fabs(beat - loop.a) < 1e-6; };  // the loop's own line stands there
-  const SkColor chosen = th.flat ? th.ink : tx(0xffd5d8df, 1);  // the numbers inside a loop that is on
+  const SkColor num = tx(0xffd5d8df, 1), chosen = th.flat ? th.ink : num;  // the numbers inside a loop that is on
   auto bars = [&](SkColor num, SkColor between, SkColor line, float soft) {
     for (int bar = firstBar / hs * hs; barStart(bar) <= b1; bar += hs) {
       const float gx = std::floor(xOf(barStart(bar))) + 0.5f;
@@ -2519,7 +2519,6 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
       }
     }
   };
-  const SkColor num = tx(0xffd5d8df, 1);
   bars(num, th.flat ? th.dis : num, ln(0xff6a6e78, 0.8f), 0.55f);
   // the time row: m:ss (at least 56 points apart), small ticks from its bottom edge between
   const bool map = S && S->tempo.on();  // task RST-A: seconds follow the tempo changes

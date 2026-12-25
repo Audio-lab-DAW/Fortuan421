@@ -22,6 +22,7 @@
 #include <fstream>
 
 #include "devices/cast.h"
+#include "devices/note_lengths.h"
 #include "json.h"
 #include "pf421.h"
 #include "scene.h"
@@ -172,7 +173,7 @@ std::vector<Pt> pointsOf(const Value& a) { return readPts(a); }
 
 Song::Song() {
   fStore.listen([this](fm::Store::Cause, const Value&, const Value&, const std::vector<fm::Op>& ops) { if (!onlyFlags(ops)) rebuild(); });
-  fStore.prepare([this](fm::Tx& tx) { settlePlugs(tx); settleParts(tx); keepAutoColours(tx, fStore.root()); markSwitched(tx); });
+  fStore.prepare([this](fm::Tx& tx) { settlePlugs(tx); settleParts(tx); keepAutoColours(tx, fStore.root()); markSwitched(tx); dev::followTempo(tx, fStore.root()); });
 }
 
 bool Song::open(const std::string& p, std::string& err) {
@@ -1223,12 +1224,13 @@ Value Song::sceneLive(double sr, const std::string& audioDir) const {
   // as the playhead finds it: the mix of its section. The sends any mix opens are connected (fm::scene::Builder)
   const Value now = fMixId.empty() ? value() : fm::objWith(shown(), fm::key("mixOwn"), value().get("tracks"));
   Value sc = sceneFrom(playSides ? now : withoutSides(now), sr, audioDir, playOnly || !playClips.empty() ? &playClips : nullptr);
-  if (fair.empty()) return sc;
+  if (fair.empty() && mpeTracks.empty()) return sc;
   Value N = sc.get("nodes");
   std::vector<Value> out;
   for (size_t i = 0; i < N.size(); ++i) {
     Value n = N.at(i);
-    const double g = fairGain(std::string(n.get("id").str()));
+    if (n.get("inst").isObj() && mpeTracks.count(text(n.get("id")))) n = fm::objWith(n, fm::key("npmpe"), Value::num(8));  // the most the engine has
+    const double g = fair.empty() ? 1 : fairGain(std::string(n.get("id").str()));
     if (g != 1 && n.get("vol").isNum()) n = fm::objWith(n, fm::key("vol"), Value::num(n.get("vol").num() * g));
     out.push_back(n);
   }

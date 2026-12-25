@@ -125,8 +125,11 @@ class SongHistory : public frame::HistoryModel {
 // a Keystone that keeps the song's key: every source but its own scale and Listen (the chord lane and a MIDI track fall
 // back to the song's key where nothing sounds). One from before the key reached it (no "kv": 1) stays in C major.
 bool keystoneInKey(const fm::Value& f) {
-  if (f.get("type").str() != "kstone") return false;
   const fm::Value p = f.get("p");
+  // Tide: its bands on the song's notes; Tide Notes: its melody
+  if (f.get("type").str() == "tide") return !p.get("src").str().empty() && p.get("src").str() != "even";
+  if (f.get("type").str() == "ntide") return p.get("src").str() != "held" && p.get("src").str() != "off";
+  if (f.get("type").str() != "kstone") return false;
   const auto src = p.get("src").str();
   return p.get("kv").isNum() && p.get("kv").num() == 1 && src != "scale" && src != "learn";
 }
@@ -405,9 +408,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (fFaces && fFacesOf != s->plugsOpened()) { fFaces->forget(); fBased.clear(); fFacesOf = s->plugsOpened(); }
     const fm::Value pins = s->viewValue("pins");
     fDevices->setPins(pins.isArr() ? pins : s->value().get("pins"));  // (a song of the web app has them in the song itself)
+    dev::setPicTempo(s->bpm, s->tempo.on());  // Psy Bass and Fractal draw note lengths, dials are held to them
     fDevices->setTracks(dev::tracksAndMaster(s->shown()));
     plugBases();
-    dev::setPicTempo(s->bpm);  // Psy Bass and Fractal draw note lengths
     const fm::Value key = s->value().get("prKey");
     const int keyWas = dev::picKeyRoot();
     const std::string scaleWas = dev::picKeyScale();
