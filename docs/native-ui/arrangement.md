@@ -668,8 +668,11 @@ Every pointer event costs one comparison, and nothing runs while the pointer is 
 
 ## The Map's switches come up near the pointer (Ilja, 23 Dec 2026)
 
-H G N, Grid Avg Track, and Heat Beat Bars Clip Follow with the two drop-downs are not to be seen until the pointer is within
-24 points of their row; each of the three rows (`MapChips`, frame_bars) comes and goes alone, fading in 120 ms and out in
+H G N, Grid Avg Track, and Heat Beat Bars Clip Follow with the two drop-downs are faint (`MapChips::kRest`; Ilja, 25 Dec 2026:
+"faint as to know that there are buttons there"; before that they were not to be seen) until the pointer is within 24 points of
+their row. The strength is mixed into their colours, so there is no see-through layer over a picture that moves. While the Map's
+tab hangs over the Map's top edge, the wave's row stands 2 points below it, and the bar numbers go down with it (`ArrMapPanel::clearOfTab`), so
+the tab never lies over a switch. On their showing: each of the three rows (`MapChips`, frame_bars) comes and goes alone, fading in 120 ms and out in
 250 ms. Hiding changes no setting. An open drop-down keeps its row, dragging past does not bring one up, and a window that
 lies over the Map keeps them away. `ArrMapPanel::pointerAt` gets every pointer event from `ArrangeScreen::mapPointer`.
 
@@ -791,6 +794,8 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
   negative margin and a cut-off of the same size (`mapCut`), and both shrink to nothing. So the rows beside it give way
   step by step (below the bar, the bar rises with the Map, the tab on its edge) and nothing jumps at the end.
   `showMap()` itself never slides (settings, songs, tests). Fewer animations: no slide.
+  The tab is faint in every state until the pointer is within 24 points of it (Ilja, 25 Dec 2026; `MapHandle::setNear`,
+  told by `ArrangeScreen::mapPointer`).
 - **The Map's edge sizes it** (Ilja's pick MR1 of 24 Dec 2026, `ArrMapPanel`): the whole edge towards the tracks, 5
   points of it (`kEdge`), from one side of the window to the other except under the tab. Under the pointer and during
   a drag a 2 point line in the accent lights up along all of it (`edgeLit`; `ArrMapPanel::pointerAt` sets it, not
