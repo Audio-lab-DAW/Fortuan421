@@ -397,6 +397,7 @@ class DevicePanel : public ui::View {
   uint64_t looksAsked = 0;
   PictureView* picture() const { return fPic; }
   void canvasPut(const char* key, const std::string& text);  // Canvas: another sheet ("pic") or the sound in it ("buf"), one undo step
+  void runTool(const std::string& id);  // the picture's tools (InstPic::tools): the buttons beside it and its right-click menu
   // Remote Controls (remotes.cpp): 8 dials in the picture's place, each turns a parameter of this device that you pick
   void showRemotes(bool on);
   bool remotesOpen() const { return fRcOpen; }
@@ -495,7 +496,6 @@ class DevicePanel : public ui::View {
   bool parted(const View* v) const;                    // it stands in a group that does not show now
   void act(const ChoiceDef& ch);
   void canvasFile(bool photo);
-  void runTool(const std::string& id);  // the picture's tools (InstPic::tools): the buttons beside it and its right-click menu
   void toolsMenu(SkPoint at);
   ui::Button *fPadName = nullptr, *fPadStack = nullptr;
   std::vector<std::pair<VoiceAsk, ui::Button*>> fVoice;
