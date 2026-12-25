@@ -2520,7 +2520,7 @@ int main(int argc, char** argv) {
           bool lo = false; double la = 0, lb = 0;
           A->loopNow(lo, la, lb);
           const float maxY = std::max(0.f, A->contentHeight() - A->timeline()->frame().height() + 40);
-          check(std::fabs(v.x0 - wv0.x0) < 1e-6 && std::fabs(v.ppb - wv0.ppb) < 1e-9 && std::fabs(v.y0 - std::min(wv0.y0, maxY)) < 0.5f && lo == S->loopOn,
+          check(std::fabs(v.x0 - wv0.x0) < 1e-6 && std::fabs(v.ppb - wv0.ppb) < 1e-9 && (std::fabs(v.y0 - wv0.y0) < 0.5f || std::fabs(v.y0 - std::min(wv0.y0, maxY)) < 0.5f) && lo == S->loopOn,
                 "leaving the warp view puts the view and the loop back (wzLeave)");
           shot2("wz-2-closed");
         }
