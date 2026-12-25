@@ -11,6 +11,7 @@
 #include <thread>
 
 #include "arrange/arrange.h"
+#include "arrange/bar_parts.h"
 #include "arrange/takes.h"
 #include "core/app_core.h"
 #include "devices/catalog.h"
@@ -25,6 +26,7 @@
 #include "platform/fontmgr.h"
 #include "song/engine.h"
 #include "song/fx_groups.h"
+#include "song/input_peak.h"
 #include "song/song.h"
 
 namespace fs = std::filesystem;
@@ -143,6 +145,47 @@ int main(int argc, char** argv) {
   FS.setTrackInput(S->trackIndex(mic), "2");
   settle(0.1);
   check(sent.find("[1,1]") != std::string::npos, "another input: that one is kept: " + sent);
+  {  // the input's level under Record before anything records (Ilja, 25 Dec 2026)
+    auto* R = A->recordLit();
+    auto look = [&](double secs = 0.35) {
+      for (double t = 0; t < secs; t += 0.03) { std::this_thread::sleep_for(std::chrono::milliseconds(30)); app->timeUp(); frame(); }
+    };
+    auto pic = [&](const std::string& name) {
+      settle(0.3);
+      const SkRect b = R->winRect();
+      auto s = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W * 3, H * 3, SkColorSpace::MakeSRGB()));
+      app->draw(s->getCanvas(), W * 3, H * 3, 3, now, true);
+      auto img = s->makeImageSnapshot(SkIRect::MakeLTRB((int)(b.left() - 150) * 3, (int)(b.top() - 12) * 3, (int)(b.right() + 60) * 3, (int)(b.bottom() + 12) * 3));
+      SkPixmap pm;
+      if (img && img->peekPixels(&pm)) { SkFILEWStream f((out + "/" + name + ".png").c_str()); SkPngEncoder::Encode(&f, pm, {}); }
+    };
+    FS.testInput = 0;
+    look();
+    check(R->heard() == 0 && R->lit() == 0, "an armed track, silence: an empty strip under Record");
+    pic("input-silent");
+    FS.testInput = 0.25f;
+    look();
+    check(same(R->heard(), 0.8, 0.06), "sound comes in: the strip shows it (" + num(R->heard()) + ")");
+    pic("input-loud");
+    app->appShown(false);
+    check(R->heard() < 0 && FS.inputWanted(), "in the background nobody looks");
+    look();
+    check(R->heard() < 0, "and it stays so");
+    app->appShown(true);
+    look();
+    check(R->heard() > 0.7f, "back in front: it goes on");
+    A->arm(mic, false);
+    look();
+    check(R->heard() < 0 && !FS.inputWanted(), "disarmed, the input is closed: no strip");
+    pic("input-closed");
+    A->arm(mic, true);
+    FS.testInput = -1;
+    look();
+    check(R->heard() < 0, "an input that did not open: no strip");
+    song::inputPeak(song::InReader::Voice, 0.5);
+    song::inputPeak(song::InReader::Voice, 0.1);
+    check(same(song::inputPeak(song::InReader::Record, 0.2), 0.5, 1e-9) && same(song::inputPeak(song::InReader::Record, 0), 0, 1e-9), "two readers: each gets the loudest since its own last look");
+  }
   A->arm(mic, false);
   settle(0.1);
   check(sent == "{\"cmd\":\"early\",\"sec\":0}" && FS.earlyLine().empty(), "disarmed: its memory is given back");

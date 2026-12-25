@@ -784,6 +784,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fFiles2 = std::make_unique<files::FileServices>(host, fUi, *fFrame, fArr);
   fFiles2->onSavedAs = [this] { noteTab(); showTabs(); fDevices->endDifference(); };
   fArr->onSaved = [this] { fDevices->endDifference(); };
+  fFiles2->front = [this] { return !fInBack; };
   fFiles2->addAudio = [this](std::vector<std::string> p, int track, double beat) { rest::addAudioFiles(*this, std::move(p), track, beat); };
   if (files::VoiceIn* v = fFiles2->voice()) {
     v->onChange = [this](const std::string& track) { fDevices->voiceChanged(track); };
@@ -1400,12 +1401,14 @@ void AppCore::timeUp() {
   frame::axolotlTimeUp();
   if (fComfort) fComfort->later();
   if (fDecks) fDecks->timeUp();
+  if (fFiles2) fFiles2->hearLater();
 }
 
 void AppCore::appShown(bool shown) {
   if (fPlug) fPlug->setAppShown(shown);
   fInBack = !shown;
   if (shown && fComfort) nowAndThen();
+  if (fFiles2) fFiles2->hear();
   if (shown && fComfort) { fComfort->input(); fComfort->apply("comfort.night"); }  // the computer may have slept past the hour
   applyRates();
   if (shown && fDecks) fDecks->front();

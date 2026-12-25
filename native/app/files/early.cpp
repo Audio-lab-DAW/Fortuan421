@@ -43,6 +43,7 @@ void FileServices::syncEarly() {
                                                    ",\"uid\":" + quoted(fFrame.prefs.text("audio.input")) + "}";
   if (line == fEarlySent) return;
   fEarlySent = line;
+  hear();
   fEarlyWhy.clear();
   fArr->engine().send(line.empty() ? "{\"cmd\":\"early\",\"sec\":0}" : line, [this, line](const std::string& a) {
     if (line.empty() || line != fEarlySent) return;

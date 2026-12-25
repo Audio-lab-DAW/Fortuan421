@@ -2,11 +2,13 @@
 // path (midiwin::Hub::onNote) into NoteRec. No timer of its own: while recording, one wake of the window's frame clock
 // about 20 times a second moves the picture of the take (only the new slice repaints) and follows the loop.
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <set>
 
 #include "arrange/arrange.h"
+#include "arrange/bar_parts.h"
 #include "arrange/takes.h"
 #include "core/parts_live.h"
 #include "core/ui/view.h"
@@ -18,6 +20,7 @@
 #include "midiwin/midiwin.h"
 #include "pianoroll/piano_roll.h"
 #include "song/engine.h"
+#include "song/input_peak.h"
 #include "song/song.h"
 
 namespace fn::files {
@@ -35,6 +38,13 @@ class FileServices::RecTick : public ui::View {
 };
 
 namespace {
+// a level as the signs show it: 54 dB in steps of a twentieth, so that they are drawn again only when they show something else
+float signLevel(double peak) {
+  const double db = peak > 1e-6 ? 20 * std::log10(peak) : -120;
+  return (float)(std::round(std::clamp((db + 54) / 54, 0.0, 1.0) * 20) / 20);
+}
+double wallClock() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+
 bool holdsNotes(const song::Song& s, int ti) {
   const song::Track& t = s.tracks[(size_t)ti];
   if (t.bus || t.group || t.kind == "audio") return false;
@@ -124,6 +134,7 @@ void FileServices::syncMonitor(bool force) {
   // another device: the input closes first (the engine keeps an open one)
   if (force && !fMonSent.empty() && !list.empty()) fArr->engine().send(line(""), nullptr);
   fMonSent = list;
+  hear();
   fArr->engine().send(line(list), [this, some = !list.empty()](const std::string& a) {
     bool ok = false;
     const Json j = Json::parse(a, &ok);
@@ -378,6 +389,7 @@ void FileServices::recChanged() {
   if (fArr) fArr->frameStateChanged();  // the Record button
   if (fRec == RecOff && fArr) { fArr->recLevels({}); fInLevel = 0; fLevelAsked = false; }
   if (fRec == RecOff) syncEarly();  // the first recording may have brought the microphone's permission
+  hear();
 }
 
 void FileServices::resetOptions() {
@@ -634,26 +646,58 @@ void FileServices::writePass(bool) {
 // own meter. In steps of a twentieth, so a header is drawn again only when it shows something else.
 void FileServices::recSigns() {
   const song::Song& s = *fArr->song();
-  auto shown = [](double peak) {
-    const double db = peak > 1e-6 ? 20 * std::log10(peak) : -120;
-    return (float)(std::round(std::clamp((db + 54) / 54, 0.0, 1.0) * 20) / 20);
-  };
   std::map<std::string, float> now;
   const auto& m = fArr->meters();
   for (const std::string& id : fRecNotes) {
     const int i = s.trackIndex(id);
-    if (i >= 0) now[id] = i < (int)m.size() ? shown(std::max(m[(size_t)i].l, m[(size_t)i].r)) : 0;
+    if (i >= 0) now[id] = i < (int)m.size() ? signLevel(std::max(m[(size_t)i].l, m[(size_t)i].r)) : 0;
   }
   for (const std::string& id : fRecAudio) if (s.trackIndex(id) >= 0) now[id] = fInLevel;
   fArr->recLevels(std::move(now));
-  if (testInput >= 0) { fInLevel = shown(testInput); return; }
+  if (testInput >= 0) { fInLevel = signLevel(testInput); return; }
   if (fRecAudio.empty() || fLevelAsked) return;
   fLevelAsked = true;
-  fArr->engine().send("{\"cmd\":\"status\"}", [this, shown](const std::string& answer) {
+  fArr->engine().send("{\"cmd\":\"status\"}", [this](const std::string& answer) {
     fLevelAsked = false;
     bool ok = false;
     const Json j = Json::parse(answer, &ok);
-    if (ok && j.find("inPeak")) fInLevel = std::max(shown(j.getNum("inPeak")), fInLevel - 0.1f);  // it falls calmly
+    if (ok && j.find("inPeak")) fInLevel = std::max(signLevel(song::inputPeak(song::InReader::Record, j.getNum("inPeak"))), fInLevel - 0.1f);  // it falls calmly
+  });
+}
+
+bool FileServices::inputWanted() const {
+  return !fMonSent.empty() || (!fEarlySent.empty() && fEarlyWhy.empty()) || midiwin::hub().sound.source() == midiwin::SoundBuffer::Input;
+}
+
+void FileServices::heard(float v) {
+  fHeard = v;
+  if (ui::RecordButton* b = fArr->recordLit()) b->heardAt(v);
+}
+
+void FileServices::hear() {
+  if (!fArr) return;
+  if (recording() || !inputWanted() || (front && !front())) { fHearDue = 0; return heard(-1); }
+  if (fHearDue > 0) return;
+  fHearDue = wallClock() + 0.1;
+  fHost.callLater(0.1);
+}
+
+void FileServices::hearLater() {
+  if (!(fHearDue > 0) || wallClock() < fHearDue - 0.02) return;  // another one's time
+  fHearDue = 0;
+  hear();
+  if (!(fHearDue > 0)) return;
+  if (testInput >= 0) return heard(signLevel(testInput));
+  if (fLevelAsked) return;
+  fLevelAsked = true;
+  fArr->engine().send("{\"cmd\":\"status\"}", [this](const std::string& answer) {
+    fLevelAsked = false;
+    if (!(fHearDue > 0)) return;
+    bool ok = false;
+    const Json j = Json::parse(answer, &ok);
+    const Json* on = ok ? j.find("inputOn") : nullptr;
+    if (!on || !on->boolean()) return heard(-1);  // wanted, but it did not open
+    heard(std::max(signLevel(song::inputPeak(song::InReader::Record, j.getNum("inPeak"))), fHeard - 0.1f));  // it falls calmly
   });
 }
 

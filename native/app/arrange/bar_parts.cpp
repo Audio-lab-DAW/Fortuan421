@@ -242,12 +242,16 @@ void TransportButton::settle() {
 }
 
 void TransportButton::strip(SkCanvas* c, const Ctx& x, float from, float to, bool strong) const {
+  strip(c, x, from, to, withAlpha(SK_ColorBLACK, strong ? 0.5f : 0.16f));
+}
+
+void TransportButton::strip(SkCanvas* c, const Ctx& x, float from, float to, SkColor col) const {
   SkRect f = bounds();
   if (x.th.flat) { f = flatCell(); f.fLeft += 1; } else f.inset(0.5f, 0.5f);
   const float q = x.th.flat ? ctlCorner(4) : 4, w = f.width();
   SkAutoCanvasRestore ar(c, true);
   c->clipRRect(SkRRect::MakeRectXY(f, q, q), true);
-  c->drawRect(SkRect::MakeLTRB(f.left() + w * from, f.bottom() - 4, f.left() + w * to, f.bottom()), fillP(withAlpha(SK_ColorBLACK, strong ? 0.5f : 0.16f)));
+  c->drawRect(SkRect::MakeLTRB(f.left() + w * from, f.bottom() - 4, f.left() + w * to, f.bottom()), fillP(col));
 }
 
 PlayStop::PlayStop(std::function<void()> click) : TransportButton("", nullptr, std::move(click)) { showText = false; }
@@ -311,6 +315,13 @@ void RecordButton::levelAt(float v) {
   invalidate();
 }
 
+void RecordButton::heardAt(float v) {
+  v = v < 0 ? -1 : std::min(v, 1.f);
+  if (v == fHeard) return;
+  fHeard = v;
+  invalidate();
+}
+
 void RecordButton::paint(SkCanvas* c, const Ctx& x) {
   if (x.th.flat) {  // the theme's own record red; for colour-blind eyes the magenta that every Record has (litColor)
     litTop = x.th.safe ? 0xffd8404a : x.th.rec;  // colour: the name litColor knows Record by
@@ -322,7 +333,12 @@ void RecordButton::paint(SkCanvas* c, const Ctx& x) {
 }
 
 void RecordButton::over(SkCanvas* c, const Ctx& x, bool on) {  // how loud it is what comes in
-  if (!on) return;
+  if (!on) {  // the microphone is on: very faint, the grey face stays what it is
+    if (fHeard < 0) return;
+    const SkColor red = x.th.safe ? 0xffd8404a : x.th.rec;  // colour: as in paint()
+    strip(c, x, fHeard, 1, withAlpha(red, 0.14f));
+    return strip(c, x, 0, fHeard, withAlpha(red, 0.5f));
+  }
   strip(c, x, fLevel, 1, false);
   strip(c, x, 0, fLevel, true);
 }

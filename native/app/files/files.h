@@ -172,6 +172,13 @@ class FileServices {
   std::string monitorLine() const { return fMonSent; }  // tests
   // tests: what the input would say, 0..1; below 0 = ask the engine
   float testInput = -1;
+  // The input's level under the transport's Record button while nothing records (Ilja, 25 Dec 2026). It only looks at an input
+  // that is open already (a track you hear through, an armed track whose last seconds are kept, Capture on Input) and never
+  // opens one. A few times a second on the platform's timer, no frame unless the level shows something else.
+  void hear();       // something changed: looks if there is an input to look at
+  void hearLater();  // AppCore::timeUp
+  bool inputWanted() const;
+  std::function<bool()> front;  // the app is in front
   bool recording() const { return fRec != RecOff || (fLive && fLive->on()); }
   LiveRecorder* live() { return fLive.get(); }  // recording while Live plays (live_rec.h)
   ui::View* tickView() { return fTick.get(); }  // the wake that recording uses
@@ -218,6 +225,9 @@ class FileServices {
   void recSigns();                      // the level of every track that records, for its header
   bool fLevelAsked = false;
   float fInLevel = 0;
+  void heard(float v);                  // 0..1, below 0 = no input is open
+  double fHearDue = 0;                  // when the next look is, 0 = nobody looks
+  float fHeard = -1;
   void recTick();                       // about 20 times a second while recording: the picture, the loop's passes
   void writePass(bool final);
   void endRecord(int audioTakes, int firstTrack, const std::string& err);
