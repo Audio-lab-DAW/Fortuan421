@@ -417,6 +417,11 @@ void mid(SkCanvas* c, const Ctx& x, const std::string& s, SkRect r, float size, 
 }
 }  // namespace
 
+void drawRecPicture(SkCanvas* c, const SkRect& box, SkColor col, float level) {
+  const float h = std::min(24.f, std::min(box.width(), box.height()) * 0.7f);
+  drawSign(c, Sign::Mic, {box.centerX() - signWidth(Sign::Mic, h) / 2, box.centerY() - h / 2}, h, col, 0, level);
+}
+
 float recSign(SkCanvas* c, const Ctx& x, float left, const SkRect& r, float level) {
   const float h = std::min(15.f, r.height() - 2);
   drawSign(c, Sign::Mic, {left, r.centerY() - h / 2}, h, x.th.rec, 0, level);

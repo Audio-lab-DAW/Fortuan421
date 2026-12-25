@@ -112,6 +112,7 @@ struct HdrState {
   float indent = 0;               // room left of the name (a group's fold arrow)
   std::function<void(SkCanvas*, SkRect)> icon;
 };
+void drawRecPicture(SkCanvas* c, const SkRect& box, SkColor col, float level);  // the same microphone in the track's picture box
 float recSign(SkCanvas* c, const Ctx& x, float left, const SkRect& r, float level);  // the microphone of a track that records, before its name; the room it takes
 void drawArrow(SkCanvas* c, SkPoint at, float size, float down, const SkPaint& line);  // a small open arrow; down: 0 = right, 1 = down
 void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& s, int panStyle, bool small, class Lit* lit = nullptr);

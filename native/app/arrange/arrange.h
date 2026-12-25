@@ -1816,6 +1816,7 @@ class ArrHeaders : public View {
   float controlsFoot(int track) const;             // the lower end of the track's own controls (a tall row has room under them)
   float boxLeft(int track) const { return contentX(track) - 2; }
   SkRect iconRect(int track) const;                // the instrument picture box
+  bool recInPicture(int t) const;  // a track that records shows its microphone in the picture box; without one, before the name
   SkRect gridRect(int track, int part) const;      // a part's square in the grid layout; empty = not shown
   SkRect masterRect(int which) const;              // task WLP2: the Master row: 0 row, 1 gain box, 2 FX, 3 Mixer, 4 Map,
                                                    // 5 the add-track rows, 6 + Audio, 7 + Instrument, 8 Write, 9 Lanes

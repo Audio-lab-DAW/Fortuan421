@@ -2249,7 +2249,7 @@ void ArrangeScreen::recLevels(std::map<std::string, float> now) {
     const std::string& id = fSong->tracks[(size_t)i].id;
     const auto was = now.find(id), is = fRecLevels.find(id);
     if (was == now.end() && is == fRecLevels.end()) continue;
-    if (was == now.end() || is == fRecLevels.end() || was->second != is->second) fHeaders->invalidate(fHeaders->nameRect(i).makeOutset(2, 1));
+    if (was == now.end() || is == fRecLevels.end() || was->second != is->second) fHeaders->invalidate((fHeaders->recInPicture(i) ? fHeaders->iconRect(i) : fHeaders->nameRect(i)).makeOutset(2, 1));
   }
 }
 
@@ -2361,6 +2361,10 @@ void ArrHeaders::knobSpots(std::vector<KnobSpot>& out) const {
     out.push_back({"t:" + s->tracks[t].id + ":pan", p});
   }
   out.push_back({"ms", masterRect(1)});
+}
+bool ArrHeaders::recInPicture(int t) const {
+  const SkRect r = iconRect(t);
+  return r.left() >= 0 && std::min(r.width(), r.height()) >= 18;
 }
 SkRect ArrHeaders::iconRect(int t) const {
   if (fS->hdrGrid(t)) return orAway(gridRect(t, HpIcon));

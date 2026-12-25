@@ -288,7 +288,7 @@ Ilja's picks from 24 designs, 25 Dec 2026. One file draws them all, `native/app/
 | The open song's tab | Cartouche | turns while the song plays; its tape is wound as far as the song is. Always there, so no tab moves at Play |
 | Capture | Reel and roller, beside the small picture of the notes | turns while notes come in and a second after |
 | Export window | Cartouche, 32 high (`SignView`) | its tape winds from left to right with the progress |
-| Track header | Microphone in the record colour, before the name, while the track records | fills with the level: the input's for sound, the track's own meter for notes |
+| Track header | Microphone in the record colour, in the picture box while the track records (before the name where a layout has no picture) | fills with the level: the input's for sound, the track's own meter for notes |
 
 - A sign stands still when nothing runs. With Fewer animations nothing turns; level and progress still show.
 - No timer and no layer: `SignRun` lets 30 pictures a second through, and only the sign's own small rectangle is drawn.
