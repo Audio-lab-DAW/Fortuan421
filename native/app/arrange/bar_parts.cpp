@@ -215,7 +215,7 @@ void TransportButton::paint(SkCanvas* c, const Ctx& x) {
   }
   const float k = std::clamp(fLit.at(x.now), 0.f, 1.f);  // until its first tick the old look still stands
   if (k < 1) {
-    flatLook(c, x, false);
+    drawFlat(c, x, false);
     over(c, x, false);
   }
   if (k <= 0) return;
@@ -224,7 +224,7 @@ void TransportButton::paint(SkCanvas* c, const Ctx& x) {
     const SkRect r = bounds().makeOutset(1, 1);
     c->saveLayerAlphaf(&r, k);
   }
-  flatLook(c, x, true);
+  drawFlat(c, x, true);
   over(c, x, true);
 }
 

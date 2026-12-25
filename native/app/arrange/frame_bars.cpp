@@ -525,7 +525,7 @@ SkColor WebButton::flatOn(const Theme& th) const {
   return tinted ? mix(own, shaded(th.strip), 0.24f) : own;
 }
 
-void WebButton::flatLook(SkCanvas* c, const Ctx& x, bool on) {
+void WebButton::drawFlat(SkCanvas* c, const Ctx& x, bool on) {
   flatPaint(c, x.th, on);
   light(c, x, on, ctlCorner(4));
   content(c, x, on);
@@ -542,7 +542,7 @@ void WebButton::paint(SkCanvas* c, const Ctx& x) {
     return paint(c, Ctx{*x.th.screen, x.text, x.now});
   }
   const bool on = onFn ? onFn() : fOn;
-  if (x.th.flat) return flatLook(c, x, on);
+  if (x.th.flat) return drawFlat(c, x, on);
   const bool hot = hovered() && enabled(), down = fPressed && hovered();
   const float rad = style == Lcd ? 9 : style == Plain ? 4 : 0;
   if (style == Lcd) {
