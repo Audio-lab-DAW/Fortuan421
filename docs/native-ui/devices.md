@@ -486,6 +486,17 @@ effect's sound minus what went into it. The engine delays the dry sound by the e
 undo step, no export. `syncDifference` ends it when its button goes out of sight (another track, folded, the clip's page) or
 the effect is off or gone; saving ends it too. Checks: tests/early_test.cpp, tools/native-lab/nb_difference_check.py.
 
+## Gain, Mix and the level of every device (25 Dec 2026)
+
+- Every device that makes or changes sound has a Gain (`og`, dB, after everything it does). The 19 effect types without a dry and wet
+  balance of their own (`DeviceDef::blends`, the engine's `Chain::blends`, plug-ins too) have a Mix as well (`omx`, 0 to 100 %, before
+  the Gain; the dry sound is delayed by the effect's latency, so there is no comb). A new effect type without a Mix goes into both lists.
+- They are in no catalog: `DeviceDef::common()` describes them and `param()` finds them, so lanes, modulators and Remote Controls take
+  them like any knob, plug-ins included (their value is the song's, not the plug-in's). A song says nothing about them at 0 dB and 100 %.
+- Levels: `song::Engine::showLevels(track)` names the track whose devices are in sight ("" = none); only that one is measured.
+  `deviceLevels()` gives per device id the newest peak and how many dB the device makes the sound louder.
+  Checks: tests/knobs_test.cpp (`testGainAndMix`), tools/native-lab/nb_device_gain_check.py, nb_vst3_late_add_check.py (plug-ins).
+
 ## Merged devices: one device, several modes (`family.h`, 22 Dec 2026)
 Duck (Sidechain, Ducker, Volume Shaper), Shaper (LFO Shaper, Multi Shaper), Filter (Low-pass, Auto, models), Saturate (Drive,
 Saturate), Multiband (OTT, Multiband Dynamics), Echo (Clean, Tape, Echo Tape's machines, Bounce Delay), Reverb (Room, Hall, Plate,

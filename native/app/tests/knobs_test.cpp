@@ -976,6 +976,35 @@ int main(int argc, char** argv) {
     ramp[0].b = 0; ramp[0].v = 0; ramp[1].b = 8; ramp[1].v = 1;
     { song::Song s; fresh(s); s.setPoints(1, "p:" + FQ, "", ramp, false); auto x = render(s);
       check(rms(x, 0.5, 1) < 0.6 * p1 && highs(x, 6, 7) > 1.3 * highs(P, 6, 7) && has(answer, "\"autoMissing\":[]"), "a lane on the filter's Cutoff is in the export (" + std::to_string(rms(x, 0.5, 1) / p1) + ", " + std::to_string(highs(x, 6, 7) / highs(P, 6, 7)) + ")"); }
+    {  // Gain and Mix, which the song says nothing about until they are moved
+      song::Song s; fresh(s); s.setPoints(1, "p:f:ts:f2:og", "", ramp, false); auto x = render(s);
+      check(rms(x, 0.5, 1) < 0.2 * p1 && rms(x, 6, 7) > 4 * p7 && has(answer, "\"autoMissing\":[]"), "a lane on a device's Gain (" + std::to_string(rms(x, 0.5, 1) / p1) + ", " + std::to_string(rms(x, 6, 7) / p7) + ")");
+      song::Song m; fresh(m); m.setTrackDevices(1, "mods", parse("[" + mod("lfo", "\"sh\":4,\"sync\":4,\"syn\":true", "f:ts:f1:omx", -1) + "]"), false); auto y = render(m);
+      const double shut = highs(P, .5, 1.5), a = highs(y, .5, 1.5), b = highs(y, 2.5, 3.5);
+      check(std::max(a, b) > 1.3 * shut && std::min(a, b) < 1.1 * shut && has(answer, "\"autoMissing\":[]"), "an LFO on the filter's Mix lets the untouched saw through, half a bar at a time (" + std::to_string(a / shut) + ", " + std::to_string(b / shut) + ")");
+    }
+    {  // the level at each device of the track in sight
+      song::Song s; fresh(s);
+      s.setTrackDevices(1, "fx", parse(R"([{"id":"f1","type":"filter","on":true,"p":{"freq":800,"q":1}},{"id":"f2","type":"delay","on":true,"p":{"mix":0,"og":6}}])"), false);
+      bool done = false;
+      e->load(s.sceneJson(48000, ""), dir, [&](bool, std::string) { done = true; });
+      wait(done);
+      std::vector<song::Engine::DeviceLevel> got, last;
+      e->deviceLevels(got);
+      e->play(0);
+      auto listen = [&] { last.clear(); for (int i = 0; i < 150; ++i) { e->poll(); if (e->deviceLevels(got)) last = got; std::this_thread::sleep_for(std::chrono::milliseconds(10)); } };
+      listen();
+      check(last.empty(), "no track in sight: no levels");
+      e->showLevels("ts");
+      listen();
+      auto of = [&](const char* id) { for (auto& l : last) if (l.id == id) return l; return song::Engine::DeviceLevel{}; };
+      check(last.size() == 2 && of("f2").peak > 0.005 && std::fabs(of("f2").louder - 6) < 0.2 && of("f1").louder < 0, "the level at each device: 6 dB louder at the one with that Gain (" + std::to_string(last.size()) + ", " + std::to_string(of("f2").louder) + ", " + std::to_string(of("f1").louder) + ")");
+      e->showLevels("");
+      listen();
+      listen();
+      check(last.empty(), "and none again when the devices are out of sight");
+      e->stop();
+    }
     {  // a dot with a random range, on a shaped line: an export plays the first pass, and what the lane shows for it is what is heard
       song::Song s, t; fresh(s); fresh(t);
       std::vector<song::Pt> r(2);
