@@ -157,7 +157,7 @@ struct Throat : Processor {
         const double bpm = double(c.bpm) > 1 ? double(c.bpm) : 120, bpf = bpm / 60 / sr, beat0 = double(c.beat0) + (winStart + winOff) * bpf; const bool plays = RenderContext::rolling();
         if (first) { read(); size = v[SIZE]; envF = envS = envA = 0; start(pipe[0], pieces(size)); pipe[1].on = false; now = 0; fade = 1; mixV = t[MIX] / 100; outV = std::pow(10., t[OUT] / 20); lowV = t[LOWS] / 100; lowG = std::tan(3.14159265 * 150 / sr); }
         const float *kl = keyL ? keyL + keyPos : nullptr, *kr = keyR ? keyR + keyPos : nullptr; const double aF = 1 - std::exp(-1 / (.002 * sr)), rF = 1 - std::exp(-1 / (.03 * sr)), aS = 1 - std::exp(-1 / (.09 * sr)), kA = 1 - std::exp(-1 / (.006 * sr)), rA = 1 - std::exp(-1 / (.07 * sr)), kG = 1 - std::exp(-1 / (.008 * sr));
-        const auto& K = dsp::WideKernel::get();
+        const auto& K = dsp::WideKernel::get(); const double topIn = std::exp(-1 / (.5 * sr)), topOut = std::exp(-1 / (.06 * sr)), giveDown = 1 - std::exp(-1 / (.0012 * sr)), giveUp = 1 - std::exp(-1 / (.08 * sr));
         for (int i = 0; i < n; i++) {
             if (left-- <= 0) { tick(beat0 + i * bpf, plays); left = ct - 1; if (first) { compV = comp; dynG = dynTo; } first = false; }
             const int w = (int)(n0 & (RN - 1)); const double l = L[i], r = R[i]; dryIn[0][w] = (float)l; dryIn[1][w] = (float)r; pushA += (pushAT - pushA) * kG; pushG += (pushGT - pushG) * kG;
@@ -176,7 +176,11 @@ struct Throat : Processor {
             if (fade < 1) { fade = std::min(1., fade + fadeStep); if (fade >= 1) pipe[now ^ 1].on = false; }
             dynG += (dynTo - dynG) * kG; mixV += (t[MIX] / 100 - mixV) * kG; outV += (std::pow(10., t[OUT] / 20) - outV) * kG; compV += (comp - compV) * kG;
             lowV += (t[LOWS] / 100 - lowV) * kG;
-            const int dw = (int)((n0 - late) & (RN - 1)); const double lev = compV * dynG * outV;
+            const int dw = (int)((n0 - late) & (RN - 1)); 
+            // a tone that meets the mouth's own is up to 20 dB louder than the rest: the mouth gives way, and nothing comes out more than 6 dB over what goes in
+            inTop = std::max(lv, inTop * topIn); outTop = std::max(std::max(std::fabs(s[0]), std::fabs(s[1])) * compV, outTop * topOut);
+            const double may = outTop > 2 * inTop && inTop > 1e-6 ? 2 * inTop / outTop : 1; give += (may - give) * (may < give ? giveDown : giveUp);
+            const double lev = compV * dynG * outV * give;
             for (int j = 0; j < 2; j++) {
                 const double d = dryIn[j][dw]; double y = s[j] * lev, z = d * outV - y;   // under 150 Hz: the sound itself in place of what the throat left of it
                 { const double a = 1 / (1 + lowG * (lowG + 1.4142136)), v3 = z - low[j][1], v1 = a * (low[j][0] + lowG * v3), v2 = low[j][1] + lowG * v1; low[j][0] = 2 * v1 - low[j][0]; low[j][1] = 2 * v2 - low[j][1]; z = v2; }
@@ -188,9 +192,9 @@ struct Throat : Processor {
             say = (long)(sr / 40); const tract::Mouth& m = limbs.at; const float q[11] = {(float)peak, (float)m.front, (float)m.open, (float)m.lips, (float)m.tip, (float)m.nose, (float)m.squeeze, (float)size, 0, (float)(1 - air), (float)(v[COPY] > 0 ? (ear.speaks ? 1 : .5) : 0)}; std::memcpy(shown, q, sizeof q); seqNo++;
         }
     }
-    double mixV = 1, outV = 1, compV = 1, lowV = 0, lowG = 0, low[2][2] = {};
+    double inTop = 0, outTop = 0, give = 1, mixV = 1, outV = 1, compV = 1, lowV = 0, lowG = 0, low[2][2] = {};
     int drRead(float* o, uint32_t& seq) const override { if (!seqNo) return 0; seq = seqNo; std::memcpy(o, shown, sizeof(float) * 11); return 11; }
-    void flushTiny() override { ear.flushTiny(); z(envF); z(envS); z(envA); z(peak); for (auto& a : low) for (double& q : a) z(q); for (Push& q : push) q.os.flushAll(); for (auto& a : top.s) for (auto& b : a) for (double& q : b) z(q); for (Pipe& q : pipe) for (Side& s : q.s) { s.up.flushAll(); s.down.flushAll(); } }
+    void flushTiny() override { ear.flushTiny(); z(envF); z(envS); z(envA); z(peak); z(inTop); z(outTop); for (auto& a : low) for (double& q : a) z(q); for (Push& q : push) q.os.flushAll(); for (auto& a : top.s) for (auto& b : a) for (double& q : b) z(q); for (Pipe& q : pipe) for (Side& s : q.s) { s.up.flushAll(); s.down.flushAll(); } }
 };
 
 }  // namespace thrtfx
