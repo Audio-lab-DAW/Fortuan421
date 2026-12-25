@@ -341,7 +341,8 @@ void Hub::startSurface(Device& d) {
   d.startedAs = kind;
   d.s->attach();
   // a Push still shows its own start picture when its ports appear, and forgets what it was sent: say it again
-  d.again = {now() + 1, now() + 3, now() + 6};
+  d.again.clear();
+  if (d.s->saysAgain()) d.again = {now() + 1, now() + 3, now() + 6};
   if (std::string(d.s->profile()) == "generic") d.s->refresh();
 }
 

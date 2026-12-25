@@ -46,6 +46,10 @@ std::string bar(double norm, bool bipolar);  // 8 glyph cells: 5 full, 3 half, 6
 std::string shortName(const std::string& s, size_t w);
 std::string cells8(const std::vector<std::string>& c);   // 8 cells of 8 chars at columns 0, 9, 17, 26, ...
 std::string cells4(const std::vector<std::string>& c);   // 4 boxes of 17 chars
+// what is chosen, as a lit bar with its name in it (the display has no inverse letters: full cells take the place of the arrow
+// and of every space). `wide`: the line has four boxes of 16, else eight cells of 8
+std::vector<std::pair<int, int>> selSpans(const std::string& line, bool wide);  // first column, width
+std::string selBar(std::string line, bool wide);
 constexpr char kSelGlyph = 127, kFullGlyph = 5, kHalfGlyph = 3, kEmptyGlyph = 6;
 }  // namespace p1
 
@@ -57,6 +61,7 @@ class Push1 : public Surface {
 
   const char* profile() const override { return "push1"; }
   void attach() override;
+  bool saysAgain() const override { return true; }
   void sayAgain() override;
   void detach() override;
   bool message(const uint8_t* b, size_t n) override;
@@ -66,6 +71,7 @@ class Push1 : public Surface {
 
   // ---- what the Push shows now (the app's Push window mirrors it cell for cell)
   const std::array<std::string, 4>& lcd() const { return fSentLine; }
+  bool wideLines() const { return fWide; }                                 // see p1::selSpans
   uint8_t pad(int i) const { return fSentPad[i]; }   // i 0..63, bottom-left first
   // the list on the screen (presets, devices, effects, instruments), for the window that shows the same one
   int listKind() const { return fBrKind; }     // -1 = closed
@@ -102,6 +108,14 @@ class Push1 : public Surface {
   // the app's Push window: a click on a pad / button goes through the same path as the hardware
   void mirrorPad(int i, bool down, int vel = 100);
   void mirrorButton(int cc, bool down);
+  void mirrorTouch(int knob, bool on);    // knob 0..8, the ones over the display
+  void mirrorTurn(int knob, int clicks);
+  // the Push window's tabs: each shows its page on the Push, and has a switch
+  enum class Tab : uint8_t { Arp, Scales, Chords, Match };
+  int tab() const;          // the one on the display, -1 none
+  void showTab(Tab t);      // the one that shows already: back to the page before
+  bool tabOn(Tab t) const;  // Arp: it runs. Scales: the pads keep to the key. Chords: a pad plays one. Match: Chord Match is on the pads
+  void switchTab(Tab t);
 
   // settings (Prefs ids midi.push.*): layout in key / chromatic, rows, velocity curve, pressure, strip, brightness
   struct Opts {
@@ -122,6 +136,7 @@ class Push1 : public Surface {
  private:
   struct Want {
     std::array<std::string, 4> line;
+    bool wide = false;
     std::array<uint8_t, 64> pad{};
     std::array<bool, 64> padRaw{};
     std::array<uint8_t, 128> btn{};
@@ -229,6 +244,7 @@ class Push1 : public Surface {
   std::array<std::string, 4> fSentLine;
   std::array<uint8_t, 64> fSentPad{};
   std::array<uint8_t, 128> fSentBtn{};
+  bool fWide = false;                   // the lines shown have four boxes, not eight cells
   bool fAttached = false, fFirst = true;
 
   // state
@@ -274,6 +290,8 @@ class Push1 : public Surface {
   double fNoteFlashEnd = -1;
   struct { int level = -1, dir = 0, end = -1; double t0 = 0; } fWave;
   bool fScalesOn = false;              // Scales stays on when another page takes the display; only its own button turns it off
+  bool fChordTab = false;               // the Scales page was opened by the Push window's Chords tab
+  int fLastType = 1;                    // the chord the Chords switch brings back
   bool fTrackKnobs = false;             // Track: the knobs stay on the track's own controls from track to track
   bool fSnapFixed = false;              // Fixed Length before the press
   int fMasterBank = 0;

@@ -129,6 +129,15 @@ const Line kLines[] = {
      "Surface > Grid: c:grid / c:gshape / c:edge | Material: tens! / stiff + loss* / hiloss | Rattle: c:rtype / rattle* gap"
      " || Play > Exciter: c:exc / hard* noise bpres bspd | Strike: sx= sy= | Pick-up: px= py= pwid="
      " || Keys > Voices and tune: c:hifi / voices= tune= fine= | Pitch: c:ksrc / c:knote / c:ksrcT | ~Output: mix* / gain"},
+    // ---- group G5, the creative instruments (tools/native-lab/creative_g5.py)
+    {"starl", true,
+     "Flock > Flight: c:sky / tog! + rest* rng | Landing: c:lsync / c:start / land* glide | Birds: birds* oct / det vib | Chord: c:src / c:play / c:root c:scale c:srcT | ~Output: gain*"
+     " || Sound > Colour: tone! + vary | Filter: cut* res / fenv fdec | Voice: vox / vow | Layers: air= sub= | Envelope: att ^ dec / sus rel | Hand: vsens= leave="
+     " || Place > Room: space! + depth* width | Hawk: hk* / hx hy | Tune: tune= fine= seed="},
+    {"bfly", true,
+     "Path > Leash: c:path / chaos! + place* heat* | Cycle: c:turns / seam* view | Flight: c:flys / flya* flyr / penv | Many: uni* det* / spread width | ~Output: gain*"
+     " || Sound > Drive: drive! | Filter: c:ft / cut* res* / fenv fdec / ktrk= | Envelope: att ^ dec / sus rel | Ground: sub* / c:subo"
+     " || Play > Room: space! | Keys: c:play / glide* vsens* | Tune: tune= fine="},
     // ---- curves that move a sound in time
     {"shaper", false,
      "Target: c:tgt / depth! | Time: c:rsync / rate phase | Detail: c:smooth / fbase | c:@tools"},
@@ -276,9 +285,15 @@ const Line kLines[] = {
      "Bounce: c:shape / c:sync / c:fit | Ball: bounce! + time* / taps | Detail: decay= tone= fb= | ~Output: mix* pan"},
     {"kstone", false,
      "Key: c:src / c:root / c:scale / c:srcT | Space: decay! + size* | Tone: lo [] damp | Detail: pdly= early= duck= | Harmony: strength* shimmer width | Hold: c:hold / c:freeze | ~Output: mix*"},
+    // ---- G3 spectrum (25 Dec 2026)
+    {"tala", false,
+     "Tiles: c:tiles / c:own / size! + layers* | Choice: faith* stick / c:sync / c:resp | Notes: c:tune / c:src / c:root / c:scale / c:srcT | Tiles' sound: rhythm pitch / rev width | Detail: keep= seed= | ~Output: mix*"},
+    // ---- end G3
     // ---- group Ringing and feedback
     {"ceiba", false,
      "Tree: count! + trunk* / ring* | Nature: wood= season= sway= leaves= | Crown: reach= spread= crown= rise= | Key: c:src / c:root / c:scale / c:srcT / letgo= | ~Output: mix* / out"},
+    {"obsid", false,
+     "Hit: force! + brittle* + whole / c:brk | Pieces: shards* pieces* | Glass: ring* ringt* glass | Kind: freeze= turn= steps= spread= | Room: fly= flyt= | Key: c:src / c:root / c:scale / c:srcT | ~Output: mix* / out"},
     // ---- drums and small instruments
     {"kick", true,
      "Pitch: tune! + start* sweep bend / c:kt | Body: len* tail | Click: c:ctype / click | Drive: drive | ~Output: gain*"},

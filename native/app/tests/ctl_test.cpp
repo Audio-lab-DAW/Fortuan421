@@ -1130,13 +1130,62 @@ int main(int argc, char** argv) {
     PointerEvent d;
     d.kind = PointerEvent::Down;
     d.x = 20 + 132 + 5;   // pad (0, 0): bottom-left
-    d.y = 20 + 150 + 7 * 44 + 5;
+    d.y = 20 + 184 + 7 * 44 + 5;
     win.pointer(d);
     d.kind = PointerEvent::Up;
     win.pointer(d);
     check(model.notes.size() == 2 && model.notes[0].p == 36 && model.notes[0].on && !model.notes[1].on,
           "clicking a pad in the Push window plays it like the hardware");
     (void)pv;
+  }
+
+  // ---- what is chosen: a lit bar on the display, letters stay readable
+  {
+    using namespace p1;
+    const std::string g(1, kSelGlyph), f(1, kFullGlyph);
+    check(selBar(cells8({g + "Bass", "Lead"}), false).substr(0, 13) == f + "Bass" + f + f + f + " Lead", "chosen cell: full cells around the name, the next cell as it was");
+    check(selBar(cells8({"Bass", g + "Drums A"}), false).substr(9, 8) == f + "Drums" + f + f, "a name that fills its cell gives its last letter");
+    check(selBar(cells4({g + "Deep Sub", "x"}), true).substr(0, 18) == f + "Deep" + f + "Sub" + std::string(7, kFullGlyph) + " x", "wide boxes: the bar goes over the whole box");
+  }
+  // ---- the tabs of the Push window and its knobs
+  {
+    p->showTab(Push1::Tab::Arp);
+    check(p->page() == Push1::Page::Repeat && p->tab() == 0 && !p->tabOn(Push1::Tab::Arp), "Arpeggiator tab: its page on the Push, not switched on by looking");
+    p->switchTab(Push1::Tab::Arp);
+    check(p->arp().on, "its switch starts the arpeggiator");
+    p->switchTab(Push1::Tab::Arp);
+    p->showTab(Push1::Tab::Scales);
+    check(p->page() == Push1::Page::Scales && p->tab() == 1, "Scales tab");
+    p->showTab(Push1::Tab::Chords);
+    check(p->tab() == 2 && !p->tabOn(Push1::Tab::Chords), "Chords tab");
+    p->switchTab(Push1::Tab::Chords);
+    check(p->opts().chord > 0 && has(lcd(p, 3), "Chords: "), "its switch puts a chord on every pad");
+    p->switchTab(Push1::Tab::Chords);
+    p->showTab(Push1::Tab::Chords);
+    check(p->tab() == -1 && p->page() == Push1::Page::Device, "the same tab again: back to the device");
+    p->showTab(Push1::Tab::Match);
+    check(p->mode() == Push1::Mode::Chord && p->tab() == 3, "Chord Match tab");
+    p->switchTab(Push1::Tab::Match);
+    check(p->mode() != Push1::Mode::Chord, "its switch takes it off the pads");
+    const std::string was = lcd(p, 1);
+    p->mirrorTouch(0, true);
+    p->mirrorTurn(0, -20);
+    p->mirrorTurn(0, 5);
+    p->mirrorTouch(0, false);
+    check(lcd(p, 1) != was, "a pull on the display turns the knob over it");
+  }
+  // ---- an add list: only what works it stays lit; the Mixer closed in the app: the Push leaves it too
+  {
+    auto tap = [&](int c) { m.inject("in:p1", {0xB0, (uint8_t)c, 127}); m.inject("in:p1", {0xB0, (uint8_t)c, 0}); };
+    tap(p1::AddFx);
+    check(p->listKind() == 1 && p->button(p1::Select) && p->button(p1::Up) && !p->button(p1::Volume) && !p->button(p1::Note), "add list: arrows and Select lit, the rest dark");
+    tap(p1::AddFx);
+    check(p->listKind() == -1 && p->button(p1::Volume), "closed: the buttons are back");
+    tap(p1::Volume);
+    check(p->mode() == Push1::Mode::Mixer && model.mixer, "Volume: the Mixer");
+    model.mixer = false;
+    hub.appChanged();
+    check(p->mode() != Push1::Mode::Mixer && p->page() == Push1::Page::Device, "closed in the app: the Push goes back to the device");
   }
 
   // ---- unplug: goodbye

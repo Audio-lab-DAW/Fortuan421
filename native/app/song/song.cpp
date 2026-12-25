@@ -1622,6 +1622,26 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
       }
       return any ? fm::objWith(inst, fm::key(list), fm::makeArr(std::move(o))) : inst;
     };
+    auto ownSounds = [&](Value at, const char* list) {  // Talavera's My sounds: ids with commas between (engine: p.sfiles, scene_load.h)
+      const Value L = at.get(list);
+      std::vector<Value> o;
+      bool any = false;
+      for (size_t i = 0; i < L.size(); ++i) {
+        Value f = L.at(i), p = f.get("p");
+        if (text(f.get("type")) == "tala" && text(p.get("tiles")) == "own") {
+          const std::string ids = text(p.get("own"));
+          std::vector<Value> files;
+          for (size_t a = 0; a < ids.size();) {
+            const size_t e = std::min(ids.find(',', a), ids.size());
+            if (const std::string w = fileOf(ids.substr(a, e - a)); !w.empty()) files.push_back(Value::str(w));
+            a = e + 1;
+          }
+          if (!files.empty()) { f = fm::objWith(f, fm::key("p"), fm::objWith(p, fm::key("sfiles"), fm::makeArr(std::move(files)))); any = true; }
+        }
+        o.push_back(f);
+      }
+      return any ? fm::objWith(at, fm::key(list), fm::makeArr(std::move(o))) : at;
+    };
     for (size_t i = 0; i < nodes.size(); ++i) {
       Value n = nodes.at(i), inst = n.get("inst");
       if (inst.isObj()) {
@@ -1632,9 +1652,10 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
         if (kind == "drums") inst = withFiles(inst, "pads", "buf");
         n = fm::objWith(n, fm::key("inst"), inst);
       }
+      n = ownSounds(n, "fx");
       out.push_back(n);
     }
-    sc = fm::objWith(sc, fm::key("nodes"), fm::makeArr(std::move(out)));
+    sc = ownSounds(fm::objWith(sc, fm::key("nodes"), fm::makeArr(std::move(out))), "masterFx");
   }
   if (!audioDir.empty() && !fWav.empty()) {  // audio clips (the page's aclips, without warp and tempo maps)
     Value nodes = sc.get("nodes");
