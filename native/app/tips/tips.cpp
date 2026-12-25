@@ -100,8 +100,8 @@ At words(const char* w) {
     return A.window()->pointerPos();
   };
 }
-At onRuler(double beat) {
-  return [=](Screen& A) { return inWin(A.ruler(), float((beat - A.view().x0) * A.view().ppb), 8); };
+At onRuler(double beat, float y = 8) {
+  return [=](Screen& A) { return inWin(A.ruler(), float((beat - A.view().x0) * A.view().ppb), y); };
 }
 At rangeEdge(float fy) { return [=](Screen& A) { const SkRect r = A.rangeRect(); return inWin(A.timeline(), r.right(), r.top() + r.height() * fy); }; }
 At strip(int t, SkRect (ui::MixerStrip::*part)() const) {
@@ -119,14 +119,15 @@ void pick(Screen& A, std::vector<std::pair<int, int>> v) {
 
 // the real devices of a track, along the bottom of the stage
 dev::DevicesDock* gDevices = nullptr;
-dev::DevicesDock* devicesOf(Screen& A) { return gDevices && A.window()->hasLayer(gDevices) ? gDevices : nullptr; }
+dev::DevicesDock* devicesOf(Screen& A) { return gDevices && ui::View::alive(gDevices) && gDevices->window() == A.window() ? gDevices : nullptr; }
 void openDevices(Screen& A, int t) {
-  auto d = std::make_unique<dev::DevicesDock>();
+  struct Ground : ui::View { void paint(SkCanvas* c, const ui::Ctx& x) override { SkPaint p; p.setColor(x.th.bg); c->drawRect(bounds(), p); } };
+  auto g = std::make_unique<Ground>();
   const SkSize w = A.window()->size();
   const float h = 250;
-  d->width(w.width()).height(h);
-  dev::DevicesDock* D = gDevices = d.get();
-  A.window()->openLayer(std::move(d), {0, w.height() - h}, false, false);
+  g->width(w.width()).height(h);
+  dev::DevicesDock* D = gDevices = g->add<dev::DevicesDock>();
+  A.window()->openLayer(std::move(g), {0, w.height() - h}, false, false);
   D->setTracks(dev::tracksAndMaster(A.song()->value()));
   D->setTrack(t);
 }
@@ -247,7 +248,7 @@ const std::vector<Tip>& all() {
          a.wait(0.5).key(Key::Enter, 0, enter).wait(0.4).to(clip(kVocal, 0, 0.8f, 1.6f)).to(noteMark(kVocal, 0)).wait(0.8).run([](Screen& A) { gHeard = A.noteMarks && A.noteMarks->card(); });
        },
        [](Screen& A) { return std::exchange(gHeard, false) && clipOf(A, kVocal, 0).note == "Sing this again, softer at the end"; }, "clip.note"},
-      {"rec.early", "Clips", "Recordings start before Record", "An armed track keeps the last seconds. Select a new recording: what you played before Record stands pale on its left, pull the edge to bring it in.",
+      {"rec.early", "Clips", "Recordings start before Record", "What you played just before Record stands pale on the left of the new clip. Pull its edge to bring it in.",
        {{0, Key::Unknown, "pull the clip's left edge"}}, kMid,
        [](Screen& A) {
          song::Song* S = A.song();
@@ -316,11 +317,11 @@ const std::vector<Tip>& all() {
        {{0, Key::Unknown, "right-click a section"}}, kMid,
        [](Screen& A) { A.song()->addSection("Verse", 0, 8); A.song()->addSection("Chorus", 8, 8); A.setSectionRow(true); A.locate(2); A.edited(false); },
        [](Act& a) {
-         a.to(section(1)).down(1, 1).up().wait(0.7).click(words("Use this mix here")).wait(0.4).click(onRuler(10)).wait(0.3);
+         a.to(section(1)).down(1, 1).up().wait(0.7).click(words("Use this mix here")).wait(0.4).click(onRuler(10, 24)).wait(0.3);
          for (int t : {kDrums, kBass}) a.to(volume(t, 0.75f)).drag(volume(t, 0.3f), 1);
-         a.wait(0.3).click(onRuler(3)).wait(1).click(onRuler(10)).wait(0.6);
+         a.wait(0.3).click(onRuler(3, 24)).wait(1).run([](Screen& A) { gHeard = A.song()->tracks[kDrums].vol > 0.7; }).click(onRuler(10, 24)).wait(0.6);
        },
-       [](Screen& A) { return A.song()->mixesOn() && A.song()->tracks[kDrums].vol < 0.6 && A.song()->tracks[kBass].vol < 0.6 && A.song()->tracks[kVocal].vol > 0.7; }, "arr.secMix"},
+       [](Screen& A) { return std::exchange(gHeard, false) && A.song()->mixesOn() && A.song()->tracks[kDrums].vol < 0.6 && A.song()->tracks[kBass].vol < 0.6 && A.song()->tracks[kVocal].vol > 0.7; }, "arr.secMix"},
       {"fx.difference", "Tracks", "Hear only what an effect changes", "The triangle on an effect plays just what it adds and takes away. A second click and you hear the song again.",
        {{0, Key::Unknown, "click the triangle on an effect"}}, kWide,
        [](Screen& A) {
