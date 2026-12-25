@@ -112,6 +112,12 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
     for (size_t i = 0; i < 8; ++i) r[i] = quiet ? -100.f : -10 - 30 * std::fabs((float)std::sin(t * 7 + (double)i));
     return r;
   }
+  if (type == "ceiba") {  // how loud each branch rings, below 0: it is not there; then what goes in
+    std::vector<float> r(64, 0.f);
+    for (size_t i = 0; i < 63; ++i) r[i] = quiet ? 0 : (i % 9 == 8 ? -1.f : 1.f) * lin * std::fabs((float)std::sin(t * 5 + (double)i));
+    r[63] = lin;
+    return r;
+  }
   if (type == "kstone" || type == "snps") {
     std::vector<float> r(64, 0.f);
     const bool room = type == "kstone";

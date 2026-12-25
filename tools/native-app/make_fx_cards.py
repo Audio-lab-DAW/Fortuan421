@@ -456,6 +456,19 @@ def _abac():
         out += [S(f"M{n(x)} 4V56", 1.2, GHOST), F(f"M{n(x - 5)} {n(y)}l2.5 -4h5l2.5 4l-2.5 4h-5Z", C if s else INK, 1 if s else 0.8)]
     return out
 P["abac"] = _abac()
+# group Ringing and feedback
+def _ceiba():
+    out, d = [S("M30 56H74", 1, GHOST)], {}
+    def grow(x, y, a, ln, lv):
+        x2, y2 = x + math.sin(a) * ln * 1.25, y - math.cos(a) * ln
+        d.setdefault(lv, []).append(f"M{n(x)} {n(y)}L{n(x2)} {n(y2)}")
+        if lv < 4:
+            for s in (-1, 1): grow(x2, y2, a * .8 + s * (.62 - .06 * lv), ln * .72, lv + 1)
+    grow(52, 56, 0, 17, 0)
+    for lv, v in d.items(): out.append(S("".join(v), 3.4 * .68 ** lv, C, 1 if lv != 2 else .7))
+    out += [D(22, 9, 1.8, INK), D(52, 5, 1.8, INK), D(80, 12, 1.8, INK)]
+    return out
+P["ceiba"] = _ceiba()
 
 # ------------------------------------------------------------------------------------------------ the logos (24 x 24)
 def lr(x, y, w, h, col=0, a=1.0): return (0, col, a, 0, rect(x, y, w, h))
@@ -545,6 +558,8 @@ L = {
     "snps": [ls("M5 6l7 6-7 6M19 6l-7 6 7 6", 1.4, 0, .6), ld(5, 6, 2.6), ld(5, 18, 2.6), ld(12, 12, 2.9, 1), ld(19, 6, 2.6), ld(19, 18, 2.6)],
     # creative devices, group Time
     "abac": [ls("M6 3v18M12 3v18M18 3v18", 1.6, 0, .6), ld(6, 17, 2.9), ld(12, 11.5, 2.9), ld(18, 6, 2.9, 1)],
+    # group Ringing and feedback
+    "ceiba": [ls("M12 21.5V12M12 12L6 6.5M12 12l6-5.5M12 15.5l-4.5-2.5M12 15.5l4.5-2.5", 2.2), ld(5, 5.5, 2.4, 1), ld(12, 6, 2.6, 1), ld(19, 5.5, 2.4, 1)],
 }
 
 # every effect is a brand of its own, so the plates differ: 0 dark with the mark in the colour, 1 the solid colour with

@@ -387,6 +387,7 @@ void ArrTimeline::moreChanged() {
 }
 
 bool ArrTimeline::pointer(const PointerEvent& in, SkPoint p) {
+  if (fS->clipWork && fG == G::None && fS->clipWork->pointer(in, p)) return true;
   PointerEvent e = in;
   if (e.kind == PointerEvent::Down) {
     const int i = moreAt(p, e.mods, e.button);

@@ -693,6 +693,13 @@ bool plugWindowPicture(const std::string& path, const std::string& uid, const st
     (void)path; (void)uid; (void)file; (void)seconds; (void)stopped; return false;
 #endif
 }
+bool plugPresetNames(const std::string& path, const std::string& uid, const std::string& file, int seconds, const std::function<bool()>& stopped) {
+#ifdef AL_WITH_VST3
+    return !E.selfExe.empty() && plugPresets(E.selfExe, path, uid, file, seconds, stopped);
+#else
+    (void)path; (void)uid; (void)file; (void)seconds; (void)stopped; return false;
+#endif
+}
 void init(const char* argv0) {
 #ifdef AL_WITH_VST3
     vst3Install();
