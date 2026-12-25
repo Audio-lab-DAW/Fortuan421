@@ -453,7 +453,8 @@ void ModulatorsView::setNote(const ParamDef& q, double beats) {
   Value m = fMods.at((size_t)fSel), P = m.get("p"), nl = m.get("noteLen").isObj() ? m.get("noteLen") : fm::ObjBuilder().build();
   auto setIn = [&](const char* k, Value v) { P = fm::objWith(P, fm::key(k), v); };
   if (q.k == "hz") {  // an LFO has a synced rate of its own: the lengths it knows go there
-    const bool synced = std::any_of(std::begin(kSync), std::end(kSync), [&](auto& s) { return std::fabs(s.second - beats) < 1e-6; });
+    const auto& known = song::modNotes(std::string(m.get("type").str()));
+    const bool synced = std::any_of(known.begin(), known.end(), [&](auto& s) { return std::fabs(s.beats - beats) < 1e-6; });
     if (beats <= 0 && flag(P, "syn", true)) setIn("hz", Value::num(std::clamp(noteValue(q, num(P, "sync", 4), picTempo()), q.lo, q.hi)));
     setIn("syn", Value::boolean(synced));
     if (synced) setIn("sync", Value::num(beats));

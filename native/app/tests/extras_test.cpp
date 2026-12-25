@@ -2429,6 +2429,9 @@ void testWeb(const std::string& out, const std::string& file) {
   a.pick("16 knots");
   check(mod().get("p").get("net").str() == "mesh" && num("num") == 16, "a net of sixteen knots");
   check(E()->dial("sync") && E()->dial("sw") && E()->dial("ho") && E()->dial("wi"), "the net has its dials");
+  E()->setNote(*dev::modTime("web", "hz"), .5);
+  a.settle();
+  check(mod().get("p").get("syn").boolean() && num("sync") == .5, "a note length from the right-click menu is the net's own");
   hit(E(), "Who plucks it");
   hit(E(), "Who plucks the net besides your hand");
   a.png("web-who.png");

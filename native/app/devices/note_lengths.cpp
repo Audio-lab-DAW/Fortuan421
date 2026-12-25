@@ -231,6 +231,7 @@ ui::MenuItem noteMenu(const ParamDef& q, double held, std::function<void(double)
 const ParamDef* modTime(std::string_view type, const std::string& key) {
   static const std::vector<std::pair<std::string, ParamDef>> kTimes = {
       {"lfo", {"hz", "Rate", "Hz", 0.02, 20, 1, true}}, {"sigil", {"hz", "Speed", "Hz", 0.02, 20, .5, true}},
+      {"weather", {"hz", "Pace", "Hz", .005, 4, .1, true}}, {"web", {"hz", "Swing", "Hz", .02, 8, 2, true}},
       {"env", {"a", "Attack", "ms", 1, 4000, 10, true}}, {"env", {"d", "Decay", "ms", 1, 4000, 200, true}}, {"env", {"r", "Release", "ms", 1, 8000, 300, true}},
       {"side", {"at", "Attack", "ms", 0.1, 200, 5, true}}, {"side", {"rl", "Release", "ms", 5, 2000, 120, true}}};
   for (auto& [t, q] : kTimes) if (t == type && q.k == key) return &q;
