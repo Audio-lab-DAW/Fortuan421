@@ -42,7 +42,7 @@ struct ChimBox {
   float bead() const { return kLeftX + (kRightX - kLeftX) * (float)note; }
   float body() const { return 1.f - (float)size * .022f; }   // a small animal has a high voice
   std::string name() const {
-    static const std::pair<const char*, const char*> N[] = {{"speak", "Speaking"}, {"choir", "Choir"}, {"beast", "Beast"}, {"drums", "Drums"}, {"bells", "Bells"}, {"strings", "Strings"}, {"track", "Another track"}};
+    static const std::pair<const char*, const char*> N[] = {{"speak", "Speaking"}, {"choir", "Choir"}, {"beast", "Beast"}, {"robot", "Robot"}, {"drums", "Drums"}, {"bells", "Bells"}, {"strings", "Strings"}, {"track", "Another track"}};
     for (auto& [k, n] : N) if (who == k) return n;
     return "Second";
   }
@@ -51,6 +51,7 @@ struct ChimBox {
   Shape second() const {
     if (who == "choir") return {.3f, .5f, .7f, .82f, .7f, .55f, .62f, .58f, .4f, .5f, .56f, .42f, .3f, .3f, .24f, .2f};
     if (who == "beast") return {.95f, .9f, .6f, .72f, .4f, .62f, .35f, .7f, .45f, .5f, .3f, .55f, .3f, .85f, .55f, .2f};
+    if (who == "robot") return {.5f, .9f, .4f, .9f, .4f, .8f, .4f, .8f, .4f, .7f, .4f, .7f, .3f, .6f, .3f, .4f};
     if (who == "drums") return {1.f, .85f, .5f, .4f, .42f, .38f, .36f, .4f, .4f, .46f, .5f, .56f, .62f, .7f, .74f, .7f};
     if (who == "bells") return {.2f, .24f, .3f, .4f, .74f, .4f, .8f, .4f, .72f, .36f, .8f, .4f, .66f, .4f, .9f, .4f};
     if (who == "strings") return {.5f, .7f, .8f, .74f, .7f, .68f, .6f, .62f, .5f, .52f, .4f, .44f, .34f, .4f, .3f, .24f};
