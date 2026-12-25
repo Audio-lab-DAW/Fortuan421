@@ -261,6 +261,8 @@ const Line kLines[] = {
      "Tiles: c:tiles / c:own / size! + layers* | Choice: faith* stick / c:sync / c:resp | Notes: c:tune / c:src / c:root / c:scale / c:srcT | Tiles' sound: rhythm pitch / rev width | Detail: keep= seed= | ~Output: mix*"},
     {"chim", false,
      "Melt: c:tiles / colour! + rhythm! | Notes: note! / c:meet | Notes from: c:src / c:root / c:scale / c:srcT | Animal: size* breath / detail smooth | Detail: keep= / c:resp | ~Output: mix*"},
+    {"dune", false,
+     "Sand: sift! + slide* | Shadows: trails! / drift damp / c:hold | Wind: wind! | Detail: hits / c:resp | ~Output: mix*"},
     // ---- end G3
     // ---- group Ringing and feedback
     {"ceiba", false,

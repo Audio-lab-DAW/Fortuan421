@@ -640,7 +640,7 @@ device goes to another track.
 - Ducker window: `devices/duck.{h,cpp}` (`DuckWindow`, `DuckGraph`), opened with `DevicesDock::openDuck(track id, device id)` from the device's Window button or its right-click menu. It changes the song through the device's own host, so dials, automation and undo are the same as in the device. The live picture reads `Engine::deviceReports`; only Duckers on screen are asked for (`reportIds`), and it rests when the song stops. Spectral and "Only this band" are in `native/engine/core/dev_nb.h`, checked by `alduckcheck`. Swap writes two tracks as one undo step (`Song::setEffects`).
 - Play: the engine starts on its own thread, so `ArrangeScreen::tick` keeps going after `play()` until it has started (`fStarting`). Before, the playhead, clock and meters could stand still while the song sounded.
 
-## Spectrum devices (25 Dec 2026: Talavera, Chimera; Dune follows)
+## Spectrum devices (25 Dec 2026: Talavera, Chimera, Dune)
 
 - Shared in the engine: `core/spectral_kit.h` (bands that follow the ear, the same at every rate; a finder of hits that works while the sound passes; `sized()` for windows that last as long at every rate). Their catalog entries, presets and Talavera's sets are made by `tools/native-lab/creative_spectrum.py`; it replaces its own entries only and can be run again.
 - **Talavera** (`tala`, `core/dev_tala.h`, picture `fx_pics_tala.cpp`): lays the sound again out of short pieces of other sounds. The head of the file says how a tile is chosen, joined and levelled, and what that was compared with. Its sets are presets of our own instruments (`tala_sets.inc`), played once at 48 kHz when the first Talavera with that set is made (0.1 to 1 s, on the loading thread), judged there and brought to the song's rate, so every rate picks the same tiles. A new set: a line in `SETS` and a choice in `talavera()`.
@@ -650,6 +650,8 @@ device goes to another track.
 
 - **Chimera** (`chim`, `core/dev_chim.h`, picture `fx_pics_chim.cpp`): takes this sound and a second one apart into colour, rhythm and notes and mixes each of the three on its own. The head of the file says how, and what it was compared with. The second sound is another track (`p.tiles` "track" and the sidechain row, `p.sc.src`) or one of six built-in animals: parts and what they play in eight beats stand in `ANIMALS` of `creative_spectrum.py` and go into `chim_sets.inc`. They play on the song's beat, in the notes that `src` names. A new animal: an entry there, a choice in `chimera()`, a shape in `ChimBox::second()`.
 - Its Notes dial moves each line of the one sound to its line in the other ("Gliding") or cross-fades ("Fading"). Late by 76 ms (Quick 41), with Fading 55 (30), and it says so.
+- **Dune** (`dune`, `core/dev_dune.h`, picture `fx_pics_dune.cpp`): every line of the spectrum is a grain that is followed from frame to frame and can be sieved out, left to trail, blown and sorted. The head of the file says how, and what it was compared with. A trail is a pure tone of its own at the pitch the line's phase told, so it stays in tune for as long as you like. With all dials at rest the sound comes back as it was. Late by 64 ms (Quick 32), and it says so.
+- Its picture: the ridges are the sound that is laid (48 bands of drRead), the newest in front; the sun is Wind and Trails, the line across is Sift.
 
 ## Not done yet
 - The Tuner has no pitch from the engine yet (needle = balance).

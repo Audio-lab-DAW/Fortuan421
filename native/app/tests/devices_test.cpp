@@ -121,6 +121,12 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
     r[51] = lin / 2;
     return r;
   }
+  if (type == "dune") {  // 48 bands in dB, what comes out, how many grains sound and how many trail
+    std::vector<float> r(51, 0.f);
+    for (size_t i = 0; i < 48; ++i) r[i] = quiet ? -100.f : -24 - 30 * std::fabs((float)std::sin(t * 4 + (double)i * .45));
+    r[48] = lin / 2;
+    return r;
+  }
   // ---- end G3
   if (type == "abac") {  // eight rods in dB, then which of them are up
     std::vector<float> r(16, 1.f);

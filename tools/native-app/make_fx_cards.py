@@ -488,6 +488,14 @@ def _chim():
         for s in (-1, 1): out.append(F(circ(x + s * r * .28, y - r * .05, r * .12), c, w))
     return out
 P["chim"] = _chim()
+def _dune():
+    """ridges of sand one behind the other under a low sun, grains flying off the crest"""
+    out = [F(circ(78, 13, 7), INK, .85)]
+    for k, (y, h, a) in enumerate(((30, 11, .3), (40, 14, .5), (52, 17, .85))):
+        top = [(x, y - h * max(0, math.sin((x + k * 23) / 13.5)) ** 1.6 - 2 * math.sin(x / 8 + k)) for x in range(2, 103, 4)]
+        out += [F(poly([(2, 60)] + top + [(102, 60)]) + "Z", C, a * .45), S(poly(top), 1.6, C, a)]
+    return out + [S("M20 20h9M33 15h6M44 22h11M60 27h5", 1.4, GHOST)]
+P["dune"] = _dune()
 # ---- end G3
 # group Ringing and feedback
 def _ceiba():
@@ -594,6 +602,7 @@ L = {
     # G3 spectrum
     "tala": [lf("M3 3h8.2a8.2 8.2 0 0 1 -8.2 8.2zM21 3v8.2a8.2 8.2 0 0 1 -8.2 -8.2zM3 21v-8.2a8.2 8.2 0 0 1 8.2 8.2zM21 21h-8.2a8.2 8.2 0 0 1 8.2 -8.2z"), lf("M12 8.4l3.6 3.6-3.6 3.6-3.6-3.6z", 1)],
     "chim": [lf("M12 3a9 9 0 0 0 0 18z"), ls("M12 3a9 9 0 0 1 0 18", 2.2, 1), ld(8.6, 10.5, 1.5, 1), ld(15.4, 10.5, 1.7, 1)],
+    "dune": [ld(17, 6.5, 2.6, 1), lf("M2 20c3-1 5-9 8.5-9s4 6 6.500 6 3-2 5-2v5z"), ls("M4 7h5M6 4h4", 1.8, 1)],
     # group Ringing and feedback
     "ceiba": [ls("M12 21.5V12M12 12L6 6.5M12 12l6-5.5M12 15.5l-4.5-2.5M12 15.5l4.5-2.5", 2.2), ld(5, 5.5, 2.4, 1), ld(12, 6, 2.6, 1), ld(19, 5.5, 2.4, 1)],
 }

@@ -290,10 +290,56 @@ def chimera(cat):
         'sec': None, 'tabs': None, 'type': 'chim', 'viz': True, 'start': 'speaks'}, CHIMERA_TIPS)
 
 
+def tick(k, label):
+    return {'chk': True, 'k': k, 'l': label, 'o': []}
+
+
+DUNE_TIPS = {
+    'sift': 'Sieves out what does not stand out. The first half cleans up, the second lets only the strongest grains through, down to four',
+    'trails': 'How long every tone goes on by itself after it has stopped, up to 30 seconds. All the way up it never ends',
+    'wind': 'Blows the whole sound up or down by so many hertz: a little makes it beat, a lot turns notes into bells',
+    'slide': 'A landslide sorts the grains: the strongest slide down to the lowest place, the weakest up to the highest',
+    'drift': 'The trails sink or rise while they die away', 'damp': 'High trails die away sooner than low ones, as in a real room',
+    'hits': 'How much of the sound\'s own hits stands in front of the sand', 'mix': 'Between the sound itself and the sand',
+    'hold': 'Holds the trails as they are. New sound still comes on top', 'resp': 'Best tells close notes apart. Quick is late by less, for playing live'}
+DUNE = dict(sift=0, trails=0, wind=0, slide=0, drift=0, damp=30, hits=0, mix=100, hold='0', resp='best')
+DUNE_PRESETS = [
+    ('shadows', 'Shadows|Long shadows', dict(sift=25, trails=66, damp=35, hits=40)),
+    ('halo', 'Shadows|Halo at dusk', dict(sift=45, trails=80, damp=20, mix=55)),
+    ('forever', 'Shadows|Mirage that never ends', dict(sift=78, trails=100, damp=0, mix=60)),
+    ('sinking', 'Shadows|Sinking sun', dict(sift=50, trails=72, drift=-5, damp=40, hits=50)),
+    ('rising', 'Shadows|Heat rises', dict(sift=55, trails=70, drift=7, damp=60, hits=30, mix=80)),
+    ('bones', 'Sieve|Only the bones', dict(sift=88, trails=22, damp=20)),
+    ('four', 'Sieve|Four grains', dict(sift=100, trails=38, damp=0)),
+    ('clean', 'Sieve|Brushed clean', dict(sift=22, hits=60)),
+    ('footprints', 'Sieve|Footprints', dict(sift=72, trails=30, damp=50, hits=85)),
+    ('storm', 'Wind|Sandstorm', dict(sift=30, trails=48, wind=352, slide=35, hits=30)),
+    ('shimmer', 'Wind|Air over hot sand', dict(sift=10, trails=35, wind=5, mix=50)),
+    ('bellwind', 'Wind|Bells in the wind', dict(sift=70, trails=60, wind=173, damp=15)),
+    ('undertow', 'Wind|Pulled under', dict(sift=35, trails=40, wind=-95, drift=-4, hits=45)),
+    ('buried', 'Landslide|Buried', dict(sift=62, trails=55, slide=90, wind=-20, damp=40)),
+    ('avalanche', 'Landslide|Halfway down the slope', dict(sift=40, trails=30, slide=45, hits=70)),
+    ('upside', 'Landslide|Loose ground', dict(sift=55, trails=45, slide=22, drift=3, hits=60, mix=85)),
+    ('live', 'Sieve|Quick rake', dict(sift=45, trails=28, hits=55, resp='quick', mix=85)),
+]
+
+
+def dune(cat):
+    return with_tips({
+        'color': '#e0ab63', 'desc': 'Your sound as sand: sieve it, let it trail into long shadows, blow it up or down, or start a landslide',
+        'group': 'Modulation', 'kind': 'fx', 'midi': False, 'name': 'Dune',
+        'p': [dial('sift', 'Sift', 0, 100, 0, '%'), dial('trails', 'Trails', 0, 100, 0, '%'), dial('wind', 'Wind', -800, 800, 0, 'Hz'),
+              dial('slide', 'Landslide', 0, 100, 0, '%'), dial('drift', 'Drift', -12, 12, 0, 'st'), dial('damp', 'Dusk', 0, 100, 30, '%'),
+              dial('hits', 'Hits', 0, 100, 0, '%'), dial('mix', 'Mix', 0, 100, 100, '%')],
+        'sel': [tick('hold', 'Hold'), pick('resp', 'Response', ('best', 'Best (64 ms)'), ('quick', 'Quick (32 ms)'))],
+        'presets': [{'id': i, 'name': n, 'v': {**DUNE, **v}} for i, n, v in DUNE_PRESETS],
+        'sec': None, 'tabs': None, 'type': 'dune', 'viz': True, 'start': 'shadows'}, DUNE_TIPS)
+
+
 def write_catalog():
     text = open(CATALOG, encoding='utf-8').read()
     cat = json.loads(text)
-    for d in (talavera(cat), chimera(cat)):
+    for d in (talavera(cat), chimera(cat), dune(cat)):
         at = [i for i, x in enumerate(cat['fx']) if x['type'] == d['type']]
         if at:
             cat['fx'][at[0]] = d

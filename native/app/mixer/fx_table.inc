@@ -13,7 +13,7 @@ static const FxCat kFxCats[] = {
   {"More", {"prism"}},
   // creative devices, group Time
   {"Time & glitch", {"abac"}},
-  {"Spectrum", {"tala", "chim"}},  // G3, 25 Dec 2026
+  {"Spectrum", {"tala", "chim", "dune"}},  // G3, 25 Dec 2026
   // group Ringing and feedback
   {"Ringing & feedback", {"ceiba"}},
 };
@@ -26,6 +26,7 @@ static const FxDef kFxDefs[] = {
   {"blur", "Blur", "Blur", {{"size", 0.35}, {"blur", 70.0}, {"hold", 40.0}, {"tone", 5000.0}, {"mix", 40.0}}},
   {"bnotes", "Bouncy Notes", "BncNote", {}},
   {"chim", "Chimera", "Chimera", {}},
+  {"dune", "Dune", "Dune", {}},
   {"ceiba", "Ceiba", "Ceiba", {}},  // group Ringing and feedback
   {"chord", "Chord", "Chord", {{"strum", 0.0}, {"vel", 85.0}}},
   {"chorus", "Chorus / Flanger", "ChrFlng", {}},

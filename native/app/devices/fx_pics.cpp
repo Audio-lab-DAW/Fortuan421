@@ -662,6 +662,7 @@ void waterPics(std::map<std::string, InstPic>& o);    // fx_pics10.cpp
 void abacusPics(std::map<std::string, InstPic>& o);  // fx_pics_abac.cpp
 void talaveraPic(std::map<std::string, InstPic>& o);  // fx_pics_tala.cpp (G3 spectrum)
 void chimeraPic(std::map<std::string, InstPic>& o);  // fx_pics_chim.cpp (G3 spectrum)
+void dunePic(std::map<std::string, InstPic>& o);     // fx_pics_dune.cpp (G3 spectrum)
 // group Ringing and feedback
 void ceibaPics(std::map<std::string, InstPic>& o);  // fx_pics_ceiba.cpp
 void bodyFxPics(std::map<std::string, InstPic>& o);   // inst_pics4.cpp: Resonant Matter, Filament, Lattice
@@ -699,6 +700,7 @@ const InstPic* fxPic(const std::string& type) {
     synapsePics(o);
     talaveraPic(o);
     chimeraPic(o);
+    dunePic(o);
     waterPics(o);
     bodyFxPics(o);
     // creative devices, group Time
