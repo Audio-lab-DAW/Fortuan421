@@ -114,7 +114,7 @@ add_library(fn_core STATIC
   song/song.cpp song/tempo.cpp song/edit.cpp song/env_layers.cpp song/auto_colours.cpp song/notes.cpp song/clip_versions.cpp song/ses.cpp song/launcher.cpp song/engine.cpp song/measure.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/knob_turn.cpp arrange/lane_hand.cpp arrange/lane_box.cpp arrange/lane_list.cpp arrange/auto_menus.cpp arrange/arrange_clips.cpp arrange/map_box.cpp arrange/hands.cpp arrange/clip_tabs.cpp arrange/clip_groove.cpp arrange/track_drag.cpp arrange/many_tracks.cpp clips/clips.cpp arrange/auto_editor.cpp arrange/auto_shapes.cpp arrange/shapes_window.cpp arrange/silence.cpp arrange/clip_bar.cpp arrange/tempo_row.cpp arrange/warp_bar.cpp arrange/warp_bar_draw.cpp arrange/frame_bars.cpp arrange/settings_mark.cpp arrange/fortuan_logo.cpp arrange/loudness.cpp arrange/float_glass.cpp arrange/bar_menus.cpp mixer/mixer.cpp mixer/mixer_tools.cpp
   arrange/tools.cpp arrange/quick.cpp
   arrange/master_pop.cpp arrange/tutorial.cpp
-  song/live.cpp song/parts.cpp song/live_play.cpp song/live_log.cpp song/live_take.cpp song/env_loop.cpp arrange/loop_dock.cpp arrange/live_page.cpp arrange/dock_page.cpp arrange/dock_env.cpp arrange/takes.cpp arrange/take_lanes.cpp arrange/note_art.cpp clips/slot_rec.cpp clips/slot_menu.cpp
+  song/live.cpp song/parts.cpp song/live_play.cpp song/live_log.cpp song/live_take.cpp song/env_loop.cpp arrange/song_edge.cpp arrange/clip_look.cpp arrange/live_page.cpp arrange/takes.cpp arrange/take_lanes.cpp arrange/note_art.cpp clips/slot_rec.cpp clips/slot_menu.cpp
   song/track_ops.cpp song/split_pan.cpp arrange/split_pan.cpp arrange/master_map.cpp arrange/map_peek.cpp arrange/song_overview.cpp arrange/hdr_layout.cpp arrange/hdr_window.cpp
   mixer/fader_looks.cpp mixer/levels.cpp mixer/impact.cpp mixer/console.cpp mixer/cables.cpp mixer/mixer_look.cpp mixer/mixer_menu.cpp
   arrange/song_grid.cpp arrange/measure.cpp
@@ -183,7 +183,7 @@ target_sources(fn_core PRIVATE midiwin/capture.cpp midiwin/pulse.cpp midiwin/cho
 # task NGP samples: sample library (listening via the engine's aj_listen.h over al::js maths), clip log, their screens
 target_sources(fn_core PRIVATE samples/library.cpp samples/cliplog.cpp samples/views.cpp samples/install.cpp)
 # the Browser's Files tab: the computer's folders, and songs that fold open into their tracks
-target_sources(fn_core PRIVATE places/scan.cpp places/files_page.cpp core/app_places.cpp)
+target_sources(fn_core PRIVATE places/scan.cpp places/files_page.cpp core/app_places.cpp arrange/stash_page.cpp core/app_stash.cpp)
 # the Browser's Splice tab: Splice's own connection, the page, the sign-in's way back
 target_sources(fn_core PRIVATE splice/client.cpp splice/loopback.cpp splice/page.cpp core/app_splice.cpp)
 # the tempo follows a recording, a second voice lined up with the lead (docs/native-ui/tempo-lineup.md)
@@ -335,7 +335,7 @@ target_sources(fn_core PRIVATE frame/settings_more.cpp frame/windows_more.cpp)
 target_sources(fn_core PRIVATE cmds/more_commands.cpp cmds/track_menu.cpp rest/spectrum_overlay.cpp)
 target_sources(fn_core PRIVATE ease/keys.cpp ease/holds.cpp ease/daw_keys.cpp ease/key_sets.cpp ease/set_commands.cpp ease/cursors.cpp ease/hints.cpp ease/again.cpp ease/screens.cpp)  # task EASE
 target_sources(fn_core PRIVATE rest/rest_a.cpp rest/rest_clips.cpp rest/clip_menu.cpp rest/bounce.cpp rest/clip_windows.cpp rest/slice_cuts.cpp rest/clip_modes.cpp rest/groove_window.cpp rest/add_audio.cpp rest/audio_notes.cpp rest/analysis.cpp rest/listen.cpp rest/preset_listen.cpp rest/song_views.cpp rest/dawproject.cpp rest/files_c.cpp rest/racks.cpp rest/pitch_tool.cpp rest/midi_sync.cpp)
-target_sources(fn_core PRIVATE cmds/arrange_commands.cpp cmds/live_commands.cpp song/arrange_time.cpp arrange/sections.cpp arrange/swatches.cpp arrange/track_name.cpp song/arrange_range.cpp arrange/range.cpp arrange/range_stretch.cpp arrange/snap.cpp song/links.cpp song/warp_group.cpp song/groove.cpp song/stretch.cpp song/lane_carry.cpp song/clip_hold.cpp song/clip_group.cpp song/blend.cpp song/rotate.cpp arrange/clip_marks.cpp arrange/clip_blend.cpp song/pieces.cpp song/track_versions.cpp arrange/track_versions.cpp arrange/rename_many.cpp arrange/notes_mark.cpp)
+target_sources(fn_core PRIVATE cmds/arrange_commands.cpp cmds/live_commands.cpp song/arrange_time.cpp arrange/sections.cpp arrange/swatches.cpp arrange/track_name.cpp song/arrange_range.cpp arrange/range.cpp arrange/range_stretch.cpp arrange/snap.cpp arrange/loop_hand.cpp arrange/live_row.cpp arrange/live_screen.cpp arrange/live_paint.cpp song/links.cpp song/warp_group.cpp song/groove.cpp song/stretch.cpp song/lane_carry.cpp song/clip_hold.cpp song/clip_group.cpp song/blend.cpp song/rotate.cpp arrange/clip_marks.cpp arrange/clip_blend.cpp song/pieces.cpp song/track_versions.cpp arrange/track_versions.cpp arrange/rename_many.cpp arrange/notes_mark.cpp)
 target_sources(fn_core PRIVATE song/song_key.cpp rest/song_key_window.cpp song/voice_split.cpp rest/voice_window.cpp)  # the song to another key, one track per voice
 target_sources(fn_core PRIVATE arrange/smart_snap.cpp)  # Smart snap, the sums
 target_sources(fn_core PRIVATE song/section_mix.cpp arrange/section_mixes.cpp)  # a mix of its own for a section
@@ -514,6 +514,12 @@ if(NOT EMSCRIPTEN)
   # the Browser's Files tab: folders, sounds and tracks of other songs dragged into the song, in the whole app
   add_executable(fortuan_native_places_test tests/places_test.cpp)
   target_link_libraries(fortuan_native_places_test PRIVATE fn_core)
+  # the Browser's Stash tab: clips out of the song and back, in the whole app
+  add_executable(fortuan_native_stash_test tests/stash_test.cpp)
+  target_link_libraries(fortuan_native_stash_test PRIVATE fn_core)
+  # Live on the screen: the row of parts, Hold, the keys, in the whole app
+  add_executable(fortuan_native_live_screen_test tests/live_screen_test.cpp)
+  target_link_libraries(fortuan_native_live_screen_test PRIVATE fn_core)
   # the Browser's Splice tab, with a stand-in for Splice: sign-in, search, a sound dragged in
   add_executable(fortuan_native_splice_test tests/splice_test.cpp tests/splice_visit.cpp)
   target_link_libraries(fortuan_native_splice_test PRIVATE fn_core)

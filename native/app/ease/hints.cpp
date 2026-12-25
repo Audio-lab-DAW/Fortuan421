@@ -110,7 +110,7 @@ void HintLine::paint(SkCanvas* c, const Ctx& x) {
 
 std::string ArrTimeline::hintAt(SkPoint p) const {
   const song::Song* S = fS->song();
-  if (!S || p.x() < xOf(0)) return {};  // left of the song: the loop dock
+  if (!S || p.x() < xOf(0)) return {};  // left of the song
   using T = ArrangeScreen::Tool;
   if (fS->range.on())
     if (const int part = fHand->boxPart(p)) {
@@ -260,6 +260,7 @@ std::string ArrSectionRow::hintAt(SkPoint p) const {
   G zone = G::None;
   const int i = sectionHit(p, &zone);
   if (i < 0) return "Drag: mark a section · Double-click: 8 bars · Right-click: menu";
+  if (playMark(i).contains(p.x(), p.y())) return "Click: Live from this part";
   if (mixMark(i).contains(p.x(), p.y())) return "This section has a mix of its own · Click: change it";
   if (zone != G::Block) return "Drag: move this edge";
   return "Click: loop this section · Drag: move it with its music · Alt: a copy · Mod: the label alone · Double-click: rename · Right-click: menu, a mix of its own";
@@ -276,11 +277,11 @@ std::string ArrRuler::hintAt(SkPoint p) const {
   if (fS->tool == ArrangeScreen::Tool::Listen) return "Drag: hear the song under the pointer, both ways";
   if (!offRect().isEmpty() && offRect().contains(p.x(), p.y())) return "The playhead is out of sight · Click: show it";
   if (std::fabs(p.x() - x(fS->fBeat)) < 6) return "Playhead · Drag: move it · Alt: off the grid · Rest on it: quick actions · Right-click: its menu";
-  if (S->loopB > S->loopA) {
-    const float a = x(S->loopA), b = x(S->loopB);
-    if (std::fabs(p.x() - a) <= 8 || std::fabs(p.x() - b) <= 8) return "Drag: move this end of the loop · Alt: off the grid";
-    if (p.y() < kRowA + 2 && p.x() > a && p.x() < b) return "Loop · Click: on or off · Drag: move it · Right-click: off, then remove";
-  }
+  if (partTag(fPart).contains(p.x(), p.y())) return "Click: Live from this part · Right-click: section menu";
+  if (double a, b; fS->liveSpan(a, b)) return p.y() >= kRowB ? "Click: move the playhead · Right-click: section menu" : "Live: this part goes round · Click: move the playhead · Drag up or down: zoom";
+  const LoopSpan L = loopSpan(fS, fS->fV.x0, fS->fV.ppb);
+  if (LoopHand::edgeAt(L, p.x())) return "Drag: move this end of the loop · Alt: off the grid";
+  if (p.y() < kRowA + 2 && LoopHand::inBand(L, p.x())) return "Loop · Click: on or off · Drag: move it · Right-click: off, then remove";
   if (p.y() >= kRowB) return "Click: move the playhead · Right-click: section menu";
   return "Click: move the playhead · Drag sideways: new loop · Drag up or down: zoom · Double-click: play from here · Right-click: snap";
 }
@@ -300,7 +301,12 @@ std::string PrCanvas::hintAt(SkPoint p) const {
   if (p.y() < RUL && !keys) {
     for (const SkRect& r : fPills) if (r.contains(p.x(), p.y())) return "Click: hear the chord · Right-click: change it";
     if (p.y() < RUL0 && part >= 0) return "Click: move the playhead · Shift-click: not this clip any more";
-    return p.y() < RUL0 ? "Click: move the playhead" : "Click: move the playhead · Right-click: chords";
+    if (p.y() < RUL0) return "Click: move the playhead";
+    if (!fR->slotClip && p.y() < LOOPB) {
+      if (loopHotAt(p)) return "Drag: move this end of the loop · Alt: off the grid";
+      if (LoopHand::inBand(loopSpanHere(), p.x())) return "Loop · Click: on or off · Drag: move it · Right-click: off, then remove";
+    }
+    return "Click: move the playhead · Drag sideways: new loop · Double-click: play from here · Right-click: chords";
   }
   if (keys && fR->drums() && p.y() < gridBottom()) return padHint(p);
   if (keys) return p.y() < gridBottom() ? "Click: hear the note · Drag sideways: zoom the rows · Drag up or down: scroll · Shift: select every note of this pitch" : "";

@@ -230,6 +230,10 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Lock or Unlock Clip `clip.lock`
 
 - Quantize (1/16) (Ctrl+U / Q) `clip.quantize16`
+- Extract Groove `groove.extract`
+- Groove Window `groove.window`
+- Make the Tempo Follow This Clip… `clip.tempoFollow`
+- Line Up with the Lead… `clip.lineUp`
 - Create Fade or Crossfade (Ctrl+Alt+F) `clip.fade`
 - Delete Fades (Ctrl+Alt+Backspace) `clip.fadesOff`
 - Crossfade Selected Clips `clip.xfade`
@@ -278,14 +282,6 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Edit the Steps `clip.editSteps`
   - Make Step Sequencer Clip `clip.toSteps`
   - Make Normal MIDI Clip `clip.toNotes`
-- Clip Launcher
-  - Clip Launcher… `ses.panel`
-  - Back to Arrangement (F10) `ses.back`
-  - Stop All Clips `ses.stopAll`
-  - Record to Arrangement `ses.record`
-  - Scenes from the Sections `ses.fromSections`
-  - Capture the Selection as a Scene `ses.capture`
-  - Lay Out All Scenes as a Song `ses.layOut`
 
 ## Transport
 
@@ -320,6 +316,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Record Settings… `rec.menu`
 - Capture
   - Capture What You Just Played (Ctrl+Shift+C) `transport.capture`
+  - Keep What Was Just Played or Sung (Audio) `rec.keepPlayed`
   - Capture Panel `capture.window`
   - Capture History `capture.history`
   - Capture Settings… `capture.menu`
@@ -368,6 +365,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Flip Between Mix and Reference (Shift+X) `ref.flip`
   - Next Listening Mode `ref.mode`
   - Loop the Loudest 8 Bars `ref.loopLoud`
+- Difference: Only What the Last Effect Changes `fx.difference`
 - Fair Compare
   - The Track's Last Effect Off and On `fx.fair`
   - End Fair Compare `fx.fairOff`
@@ -391,8 +389,6 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 ## View
 
 - Arrangement `view.arrangement`
-- Clips View (Tab) `view.clips`
-- Live View `view.live`
 - Mixer (Ctrl+Alt+M / Shift+M) `view.mixer`
 - Devices (Shift+Tab / F12 / Ctrl+Alt+4 / D / Shift+D / Shift+Tab) `view.devices`
 - Note Editor (E / Ctrl+Alt+3 / P / E) `view.noteEditor`
@@ -401,6 +397,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Presets `view.presets`
 - Favourites `view.favourites`
 - Samples `view.samples`
+- Stash `view.stash`
 - Search in the Browser (Ctrl+F) `browser.search`
 - Instrument Browser `view.instrumentBrowser`
 - Keyboard Piano `view.keyboard`

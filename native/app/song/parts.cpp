@@ -317,6 +317,35 @@ bool Song::setPartRule(int i, int times, bool thenStop) {
   }
   return setPartValue(i, "play", r, "How often a part plays");
 }
+bool Song::setPartLength(int i, double beats) {
+  if (i < 0 || i >= (int)sections.size() || !(beats > 0)) return false;
+  const Section s = sections[(size_t)i];
+  if (std::fabs(beats - s.len) < 1e-6) return false;
+  const double end = s.start + s.len;
+  int next = -1;  // the part behind it, of the same kind
+  for (int k = 0; k < (int)sections.size(); ++k)
+    if (k != i && sections[(size_t)k].side == s.side && sections[(size_t)k].start >= end - 1e-6 && (next < 0 || sections[(size_t)k].start < sections[(size_t)next].start)) next = k;
+  if (!s.side) {
+    std::vector<SectionEdit> ed;
+    double z = s.start + beats;
+    if (next >= 0) {
+      const Section& n = sections[(size_t)next];
+      const double nz = n.start + n.len;
+      z = std::min(z, nz - 1);
+      const double at = std::fabs(n.start - end) < 1e-6 ? z : std::max(z, n.start);
+      if (at != n.start) ed.push_back({next, at, nz - at});
+    }
+    ed.push_back({i, -1, z - s.start});
+    return setSections(ed, "Part length");
+  }
+  bool moved = false;
+  if (next >= 0) {
+    const double room = sigs.pos(end).len * kGapSide, need = s.start + beats + room - sections[(size_t)next].start;
+    if (need > 1e-6) moved = editTime(0, end, end + need);
+  }
+  if (moved) amendNext();
+  return setSections({{i, -1, beats}}, "Part length") || moved;
+}
 bool Song::setPartGlide(int i, double beats) { return setPartValue(i, "glide", beats > 0 ? N(r6(beats)) : Value(), "Glide into a part"); }
 
 void Song::nameParts() {

@@ -74,7 +74,8 @@ class LiveRecorder {
   double fileStart(const std::string& path, double beat, double frames, double rate);  // the tick of a file's first frame
   double perTick(double rate) const;             // frames a tick
   bool song() const;                             // the song it began in is still the one on screen
-  void changed();
+  void changed();                                // a take or a layer began or ended: the screen hears of it
+  double seconds() const;                        // how long the take is
   std::vector<std::string> tracksOf(const std::vector<std::string>& in, const std::string& held) const;
   FileServices& fF;
   ui::Window& fWin;
@@ -91,7 +92,7 @@ class LiveRecorder {
   std::map<std::string, double> fStart;          // files
   std::shared_ptr<Job> fJob;
   void* fSong = nullptr;
-  int fCount = 0, fShownSec = -1;
+  int fCount = 0;
   std::set<std::string> fParts;                  // names of the parts that got a layer
   std::string fErr, fFinal;                      // fFinal: the recording's answer once it has ended
   bool fStopInput = false, fDrop = false;        // the input still has to end; the new song is thrown away

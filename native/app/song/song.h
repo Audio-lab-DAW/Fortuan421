@@ -240,7 +240,7 @@ struct Audio {
 };
 
 // The clip launcher (S.ses, task FT-F8): scenes down, tracks across, slots hold normal clips (start 0, len = loop length).
-// One set of slots for the Clips view, the loop dock, the Push and the launch pads: each of them shows every scene. A scene made
+// One set of slots for the Clips view, the Push and the launch pads: each of them shows every scene. A scene made
 // by docking a clip is a "dock" scene (sc.dock, or named "Dock N" in older songs): its clips start and stop with a click.
 struct SesScene {
   std::string id, name;
@@ -249,7 +249,7 @@ struct SesScene {
 };
 // a slot clip with its launch options (the page's CLV keys c.pm, c.lg, c.q, c.fa)
 struct SlotClip : Clip {
-  std::string press;            // "re" Trigger, "tog" Toggle, "hold" Gate; "" = Trigger in the grid, Toggle in the loop dock
+  std::string press;            // "re" Trigger, "tog" Toggle, "hold" Gate; "" = Trigger in the grid, Toggle for a docked loop
   std::string takeOver;         // "" Continue (keeps the place in the loop it replaces), "start" From start, "sync" Synced
   double q = kGlobalQ;          // its own launch quantise
   std::string then, orThen;     // follow action (next prev rand other again stop) and the one taken when the chance misses
@@ -290,12 +290,13 @@ struct LivePage {
   std::string title() const { return name.empty() ? id : name; }
 };
 
-// one parked clip: b = beat of its left edge (negative), yo = points from the first track's top up to the clip's top
+// one stashed clip: kept out of the song, never played with it (the Browser's Stash tab)
 struct Parked {
   std::string id, track;        // track = where it came from (its colour, and what plays it when you listen)
-  double b = 0, yo = 0;
-  bool placed = false;          // b and yo are set (older songs leave them out: the dock lays those out itself)
-  Clip clip;
+  double at = 0;                // the beat it stood at
+  bool home = false;            // `at` is known (clips parked by older versions have none)
+  Clip clip;                    // with repeats: one whole repeat
+  double span = 0, times = 1;   // its length in the song with its repeats, and how many repeats that is
 };
 
 class Song {
@@ -353,7 +354,7 @@ class Song {
   int liveCur = 0;
   std::unordered_map<std::string, std::vector<Clip>> livePageClips;  // the current page's clips by track, while it is not shown
   bool liveOn = false;                           // the tracks hold the Live page's clips, the song's wait
-  std::vector<Parked> shelf;                     // the clip dock (S.shelf)
+  std::vector<Parked> shelf;                     // the Stash (S.shelf)
   uint64_t version = 0;                          // grows with every change (screens compare it)
   const std::string& fileBytes() const { return fFile.bytes; }
 
@@ -610,6 +611,9 @@ class Song {
   bool sideIntoSong(int i, double at);                        // it goes into the song at that beat, what follows moves back
   bool removePart(int i);                                     // beside the song: with its clips; in the song: the section only
   bool setPartRule(int i, int times, bool thenStop);
+  // its length in beats. In the song the next part gives way or takes over (the music stays where it is); beside the song the parts
+  // after it move on when it needs their room
+  bool setPartLength(int i, double beats);
   bool setPartGlide(int i, double beats);
   // What a part keeps for Live and the engine does not know of. Keys in use: "macros" (8 of {n, v, to:[{id, a, b}]}), "snap"
   // ({control id: value}), "lanes" ({control id: dots, beats from the part's start}). Null takes a key off.
@@ -733,7 +737,7 @@ class Song {
   void renameLivePage(const std::string& name);
   bool setLiveBars(int bars);               // 1..64
   bool doubleLivePage();                    // twice as long, the clips copied into the new half
-  // the page's clips while the song is shown (the page beside the song, arrange/loop_dock.h)
+  // the page's clips while the song is shown (the page beside the song, which the loop dock showed until 25 Dec 2026)
   bool moveOnLivePage(const std::string& clipId, const std::string& toTrack, double start);
   // clips of the launcher onto the Live page, each repeated from where its track's clips end up to the page end
   // (track "" = the whole scene); returns how many tracks got one. One undo step
@@ -743,13 +747,12 @@ class Song {
   bool removeFromLivePage(const std::string& clipId);
   bool livePageToSong(const std::string& clipId, const std::string& toTrack, double at);   // a copy
   int copyToLive(const std::vector<std::string>& clipIds, bool* past = nullptr);  // copies of song clips; past = some run over the page end
-  // the clip dock (S.shelf): parked copies above the first track, left of the song start; never played with the song
-  std::string parkClip(const std::string& clipId, double b, double yo, bool copy);  // out of the song (or a copy); returns its id
-  std::string parkLoop(const std::string& track, const std::string& scene, double b, double yo);  // a copy of a dock loop
-  bool moveParked(const std::string& id, double b, double yo);
-  bool removeParked(const std::string& id);                   // "" = all of them
-  bool parkedToSong(const std::string& id, const std::string& track, double at);
-  std::string parkedToDock(const std::string& id, const std::string& track);
+  // the Stash (the song's key "shelf"): clips kept out of the song, shown in the Browser's Stash tab; never played with the song
+  std::vector<std::string> stashClips(const std::vector<std::string>& clipIds, bool copy);  // out of the song (or copies); one undo step; their ids there
+  bool removeStashed(const std::string& id);                  // "" = all of them
+  bool renameStashed(const std::string& id, const std::string& name);
+  std::string unstash(const std::string& id, const std::string& track, double at, bool keep);  // into the song (keep = a copy stays); the new clip's id
+  bool stashHome(const std::string& id, std::string* track = nullptr, double* at = nullptr) const;  // where it stood, if that is known and still there
   bool placeScene(const std::string& scene, double at);       // the scene's clips become song clips at `at`
   // the engine's node text {"clips":[...]} for a track playing the song's own clips, or one slot clip looped from `at` for `span` beats
   // sets (null erases) one key of a slot clip: "pm", "lg", "q"

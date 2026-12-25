@@ -937,24 +937,22 @@ bool FileServices::placeAudio(const std::string& path, std::string& err) {
   return fArr ? placeAudioAt(path, fArr->selTrack, fArr->cursor(), err) : (err = "no song is open", false);
 }
 
-bool FileServices::placeAudioAt(const std::string& path, int track, double beat, std::string& err, bool livePage) {
+bool FileServices::placeAudioAt(const std::string& path, int track, double beat, std::string& err) {
   if (!fArr || !fArr->song()) { err = "no song is open"; return false; }
   Pcm p;
-  return loadForSong(path, p, err) && !placePcm(p, fs::path(path).stem().string(), track, beat, err, livePage).empty();
+  return loadForSong(path, p, err) && !placePcm(p, fs::path(path).stem().string(), track, beat, err).empty();
 }
 
 bool FileServices::readForSong(const std::string& path, Pcm& p, std::string& err) { return loadForSong(path, p, err); }
 
-std::string FileServices::placePcm(const Pcm& p, const std::string& name, int track, double beat, std::string& err, bool livePage) {
+std::string FileServices::placePcm(const Pcm& p, const std::string& name, int track, double beat, std::string& err) {
   if (!fArr || !fArr->song()) { err = "no song is open"; return ""; }
   song::Song& s = *fArr->song();
   std::string buf = s.addAudio(p.L, p.R, p.sr, err);
   if (buf.empty()) return "";
   int t = -1;
-  const size_t steps = s.history().undoSteps().size();
   std::string id = s.addAudioClip(track, buf, beat, name, &t);
   if (id.empty()) { err = "the clip could not be added"; return ""; }
-  if (livePage && s.songClipToLivePage(id, beat)) s.squashSince(steps, "Add audio to Live");
   fArr->selTrack = t;
   fArr->edited(true);
   return id;

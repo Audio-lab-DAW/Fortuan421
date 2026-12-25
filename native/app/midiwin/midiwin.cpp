@@ -482,7 +482,6 @@ void install(frame::AppFrame& f, ui::Window& w, ui::ArrangeScreen* arr, Hub& h) 
       d.beat = arr->landBeat(V.x0 + (p.x() - r.left()) / V.ppb);
       d.ppb = (float)V.ppb;
       float top = r.top() + arr->rowTop(t) - V.y0;
-      d.page = arr->dock()->pageBeatAt(p.x() - r.left());
       d.row = SkRect::MakeLTRB(r.left() + (float)((d.beat - V.x0) * V.ppb), top, r.right(), top + arr->rowHeight(t));
       return d;
     };

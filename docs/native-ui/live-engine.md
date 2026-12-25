@@ -1,9 +1,9 @@
 # Live with parts: the engine, the song model and the commands
 
 Ilja's pick of 25 December 2026 (LW1): Live plays the parts of the song. The part you are in goes round, one you choose takes
-over on the next bar. This is task 1 of seven; the screen (task 2) and the rest build on it. Until the screen is in, all of it is
-behind one switch, `fn::partsLive` in `native/app/core/parts_live.h`, false. While it is false there is no command, and a song's
-old scenes, Live pages and docked loops stay as they are. It is not `fn::liveParts` (the old Live that was put away).
+over on the next bar. This is task 1 of seven; the screen (task 2, [live-screen.md](live-screen.md)) and the rest build on it. All of it is
+behind one switch, `fn::partsLive` in `native/app/core/parts_live.h`, true since the screen is in. While it is false there is no command,
+and a song's old scenes, Live pages and docked loops stay as they are. It is not `fn::liveParts` (the old Live that was put away).
 
 ## The song (native/app/song/parts.cpp, song.h)
 
@@ -23,7 +23,7 @@ them. `Song::sideFrom` is where they begin; a clip that starts there or later be
 (`settleParts`), at the end of a drag, not during it. A section marked behind them becomes one of them. Automation steps at their
 starts, no line runs from the song into them (`partEdges`).
 
-`addSidePart`, `copyBeside`, `sideIntoSong` (into the song, what follows moves back), `removePart`, `setPartRule`, `setPartGlide`,
+`setPartLength` (a part of the song takes from or gives to the next one; beside the song the later parts move on), `addSidePart`, `copyBeside`, `sideIntoSong` (into the song, what follows moves back), `removePart`, `setPartRule`, `setPartGlide`,
 `partOrder` (the row: by start), `partById`. When a part takes over is kept as `S.lv.when` (`liveWhen`): bar, beat, end, now.
 
 **Old songs.** `partsFromOld` turns every scene, every Live page and every docked loop that holds something into a part beside

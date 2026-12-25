@@ -1,4 +1,4 @@
-// Fortuan Native: looping envelopes with their own length (the old app's odkEnv*, loop dock stage 5). A docked loop's Volume,
+// Fortuan Native: looping envelopes with their own length (the old app's odkEnv*, a stage of its loop dock). A docked loop's Volume,
 // Pan, Filter cutoff and Resonance envelope (env[k], dots in beats) may repeat every envLoop[k] beats instead of with the loop:
 // shorter = it repeats inside the loop, longer = it runs on across the loop's repeats. Both count from the launch point.
 // The engine knows nothing of it: every copy the launcher sends, and every copy laid into the song, gets its own window of the

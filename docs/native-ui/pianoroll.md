@@ -144,8 +144,8 @@ Ilja asked for the web app's look in Fortuan Native, keeping the note editor and
 - While a Push, a Launchpad or an APC is on, a button for it stands left of Piano and its view (`keyboard/mini_push.*`) comes up by itself
   when the controller is plugged in; the choice between it and the other three is remembered. Pads as they are lit and the notes played; in
   Session mode the launcher's clips by name, playing (green) and waiting (white), with the scene buttons at the right. A click does what the
-  pad does. A clip dragged out lands in the song: `ArrangeScreen::carrySlot` / `dropSlot` hand it to the loop dock, so it snaps, shows where
-  it lands and is one undo step like a docked loop. The computer's keys go on playing as before beside it. It repaints only the pads that
+  pad does. A clip dragged out lands in the song: `ArrangeScreen::carrySlot` / `dropSlot` hand it to `SongEdge`, so it snaps, shows where
+  it lands and is one undo step. The computer's keys go on playing as before beside it. It repaints only the pads that
   changed, told by `Hub::pushPaint` (lights) and `Hub::appPaint` (song, list of controllers); hidden, it does nothing.
 - `KeyPiano::setHub(nullptr)` must run before the controllers go (AppCore's destructor does it).
 
@@ -248,9 +248,19 @@ clip. This section wins over older ones on notes, keys, the ruler, the chord lan
   face them (`Lamps::nearest`, at most the six nearest count); its body stays as it is (pick LI4, 24 Dec 2026). Nothing but notes is lit.
 - Keys: the white keys and the key's own rows say their names from 8.5 points on, lower rows only the root (C without a key).
   In a key: its rows have a lamp at the right edge, the root is amber, the others are dim.
-- Ruler (`RUL0`..`RUL`): bar numbers, chord names (click = hear it, right-click = the chord menu), and the brace = what of
-  the notes the clip plays. Its ends drag the clip's end and start (`Song::setClipEdges`, repeats together, a launcher loop
-  only its end), one undo step, Alt = off the grid. It is bright while the song loops over this clip.
+- Ruler (`RUL0`..`RUL`), two rows. `RUL0`..`LOOPB`: bar numbers and the loop, exactly as on the arrangement's ruler (Ilja, 25 Dec
+  2026: looping here is "the same as looping inside of the arrangement with the yellow"): a yellow band with dark numbers, grey
+  while off, diagonal lines beside it. Drag sideways = a new loop, an end = longer or shorter, the band = move it, a click on
+  it = on / off, right-click = off, then gone; a click elsewhere = the play position, double-click = play from there; Shift or
+  Alt = off the grid (the note editor's own grid). Both rulers use `arrange/loop_hand.{h,cpp}` (`LoopHand`, `drawLoopBand`,
+  `drawLoopHatch`); a loop inside the clip also has thin lines and darker sides behind the notes (`drawLoopEnds`).
+- `LOOPB`..`RUL`: chord names (click = hear it, right-click = the chord menu), a sideways drag draws a loop here too, and at the
+  foot the clip as a line = what of the notes it plays. The line's ends (`brace()`), in a clip also the ends of its name strip,
+  drag the clip's end and start (`Song::setClipEdges`, repeats together, a launcher loop only its end), one undo step, Alt = off
+  the grid. A loop that stood around the clip goes along (`PianoRoll::followLoop`).
+- Which loop: in the window the song's. In a clip the open clip's own (`ArrangeScreen::clipLoop`): around the clip at first, no
+  undo step, the song's comes back on close. `ArrangeScreen::setLoopNow` / `loopDone` move the one that shows (`loopNow`);
+  the arrangement's ruler, the loop key, the read-outs and Push use them too, so all of them move the same loop.
 - Overview (window only, 0..`RUL0`; in a clip its name strip is there): drag the frame, pull its ends to zoom, click beside it
   to go there, double-click = the whole clip.
 - Lane names in the key column (`laneNames`): Velocity, Chance, Slide, Pressure, the controller in use, More (every
@@ -317,7 +327,7 @@ over older ones on the look of keys and names. The grid, the notes' colours and 
   Quantize (Keep strums together, Quantize while recording, Chop, Glue, No overlap), Humanize, Chords (7ths). The keys of the bars that
   show a picture (Scale lock, Fold, Ghosts, Link, the triplet) stay keys.
 - Chosen and on is the accent: Fold and the wave over the keys, the chosen lane's name, the step
-  input's column. Amber is left for the music: the root, the brace, chord names, the overview's frame, glides, the lane's line.
+  input's column. Amber is left for the music: the root, chord names, the overview's frame, glides, the lane's line.
 - Names are written normally (`labelAt`): "Selected · 3 notes". The lane's values and a glide's semitones have digits of one width.
 
 ## The selection box (stage 2 of the new note editor, 24 Dec 2026)

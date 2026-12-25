@@ -2,6 +2,8 @@
 // Colours and sizes are the page's (8264f85b, measured in the page with Fractals open at 1440 x 900).
 #include "arrange/float_glass.h"
 #include "core/live_parts.h"
+#include "core/parts_live.h"
+#include "arrange/live_row.h"
 #include "arrange/frame_bars.h"
 
 #include <algorithm>
@@ -81,8 +83,8 @@ const Icon kMetro{16, {{"M6 2.5h4l2.6 11H3.4z", 1.5f}, {"M8 10.5 12 3.5", 1.5f}}
 const Icon kFollow{16, {{"M2.4 2.6h5L4.9 5.8zM4.9 5.8v7.8M8.4 9h5.2M11.2 6.6l2.4 2.4-2.4 2.4", 1.6f}}};  // the playhead and where the view goes
 const Icon kSpectrum{20, {{"M2 15c3 0 3-10 6-10s3 7 6 7 2-3 4-3", 1.7f}}};
 const Icon kScope{24, {{"M5.5 4h13a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-13a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z", 2, 0.55f}, {"M5 16c2 0 2.5-7 5-7s2.5 5 4.5 5 2-3 4.5-3", 2}}};
-const Icon kDock{16, {{"M2.5 3.5h11v9h-11zM6 3.5v9", 1.4f}}};
 // the bar's switches as icons (Ilja, 24 Dec 2026)
+const Icon kLiveParts{16, {{"M1.8 5.2h3v5.6h-3zM11.2 5.2h3v5.6h-3z", 1.2f}, {"M6.5 5.2h3v5.6h-3z", 0}}};                      // Live: three parts, the middle one plays
 const Icon kBolt{16, {{"M9.3 1.8 3.8 9h3.9l-1 5.2L12.2 7H8.3z", 1.4f}}};                                   // Low latency mode
 const Icon kAutoCurve{16, {{"M1.6 11.2c2.6 0 2.8-6.6 5.4-6.6 1.5 0 2.1 1.5 2.8 2.9", 1.6f}}};             // Record automation: a lane; its red ring is drawn on it
 const Icon kModeWrite{16, {{"M3 13l.9-3.3 6.9-6.9 2.4 2.4-6.9 6.9z", 1.4f}, {"M9.4 4.2l2.4 2.4", 1.4f}}};  // a pen: it writes all the time
@@ -592,7 +594,7 @@ void LocatorLcd::paint(SkCanvas* c, const Ctx& x) {
   song::Song* S = fS->song();
   const song::Section* sec = part();
   const bool named = S && !S->sections.empty();  // a song with parts: one form everywhere, so a drag past the last part moves nothing
-  const bool live = S && S->loopOn;
+  const bool live = loopSpan(fS, 0, 1).on;
   const SkColor grey = pageC(0xff7c8190);
   float left = 7, right = b.right() - 8;
   if (sec && look == Line) {  // a short line in its colour at the outer end
@@ -639,7 +641,7 @@ void LocatorLcd::paintFlat(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   const song::Song* S = fS->song();
   const song::Section* sec = part();
-  const bool live = S && S->loopOn;
+  const bool live = loopSpan(fS, 0, 1).on;
   if (hovered()) c->drawRRect(SkRRect::MakeRectXY(b.makeInset(fEnd ? 1 : 3, 1), ctlCorner(4), ctlCorner(4)), fillP(shaded(th.strip)));
   c->drawRect(SkRect::MakeXYWH(fEnd ? b.right() - 1 : b.left(), 5, 1, b.height() - 10), fillP(shaded(th.line)));
   const float left = fEnd ? 10 : 14, right = b.right() - 6;
@@ -674,25 +676,23 @@ bool LocatorLcd::pointer(const PointerEvent& e, SkPoint p) {
   }
   if (e.kind == PointerEvent::Down) {
     fY0 = p.y();
-    const bool range = S->loopB > S->loopA;
-    fB0 = fEnd ? (range ? S->loopB : S->sigs.barEnd(S->endBeat)) : (range ? S->loopA : 0);
+    const LoopSpan L = loopSpan(fS, 0, 1);
+    fB0 = fEnd ? (L.has ? L.b : S->sigs.barEnd(S->endBeat)) : (L.has ? L.a : 0);
     return true;
   }
   if (e.kind == PointerEvent::Move && window() && window()->captured() == this) {
     const double bars = std::round((fY0 - p.y()) / 6);
-    double a = S->loopB > S->loopA ? S->loopA : 0, z = S->loopB > S->loopA ? S->loopB : S->sigs.barEnd(S->endBeat);
+    const LoopSpan now = loopSpan(fS, 0, 1);
+    double a = now.has ? now.a : 0, z = now.has ? now.b : S->sigs.barEnd(S->endBeat);
     const double L = S->sigs.at(fB0).barLen();  // a bar a step, at least one bar long
     if (fEnd) z = std::max(a + S->sigs.at(a).barLen(), fB0 + bars * L); else a = std::clamp(fB0 + bars * L, 0.0, std::max(0.0, z - L));
-    if (a != S->loopA || z != S->loopB) {
-      S->setLoop(S->loopOn, a, z, true);
-      fS->hRestoreLoop();
+    if (!now.has || a != now.a || z != now.b) {
+      fS->setLoopNow(now.on, a, z);
       invalidate();
-      fS->timeline()->invalidate();
-      fS->ruler()->invalidate();
     }
     return true;
   }
-  if (e.kind == PointerEvent::Up) { S->endGesture(); fS->edited(false); return true; }
+  if (e.kind == PointerEvent::Up) { fS->loopDone(); return true; }
   return false;
 }
 
@@ -1152,16 +1152,7 @@ void ArrangeScreen::buildTopBar() {
   auto* smp = gs->add<WebButton>("Browser", &kBrowser, [this] { if (onSamples) onSamples(); });
   smp->first = true;
   smp->grow();
-  smp->tip = "Browser: instruments, effects, every preset, your samples, your favourites and colour tags";
-  // The loop dock, the other drawer on this side: quiet beside the Browser, lit while the dock is in view, and the same click
-  // closes it (Ilja, 24 Dec 2026: on the transport bar and on the tracks' edge it was "too much in your face")
-  WebGroup* gd = group(28);
-  auto* dk = gd->add<WebButton>("", &kDock, [this] { slideDock(!fDockOn); });
-  fDockBtn = dk;
-  dk->first = true;
-  dk->grow();
-  dk->tip = "Loop dock: loops that play on their own, left of the song start. Click to open it, and again to close it";
-  gd->setHidden(!liveParts);  // put away with the dock (core/live_parts.h)
+  smp->tip = "Browser: instruments, effects, every preset, your samples, the Stash with clips you keep out of the song, your favourites and colour tags";
   userBar = bar->add<View>();  // task NGP5: My toolbar (the Workshop's command buttons)
   userBar->row().alignItems(1).gap(4);
   userBar->height(24);
@@ -1221,11 +1212,10 @@ void ArrangeScreen::buildTopBar() {
   bell->grow();
   bell->tip = "Recent notifications. Right-click: which ones show as cards";
   bell->onRightClick = [this, bell] { bellMenu(bell); };
-  for (WebButton* b : {smp, dk, un, re, tm, hp, bell}) b->ground = WebButton::Ghost;
+  for (WebButton* b : {smp, un, re, tm, hp, bell}) b->ground = WebButton::Ghost;
   // what can be hidden, renamed and moved (bar_menus.cpp, controls.cpp)
   barControl("top.new", "New song button", plus, 22, false, plus);
   barControl("top.samples", "Browser button", smp, 81, false, smp, true);
-  if (liveParts) barControl("view.dock", "Loop dock button", dk, 26, false, dk, true);
   barControl("top.undo", "Undo button", un, 31, false, un, true);
   barControl("top.redo", "Redo button", re, 31, false, re, true);
   barControl("top.timeMachine", "Time Machine button", tm, 30, false, tm, true);
@@ -1690,6 +1680,18 @@ void ArrangeScreen::buildBottom() {
     addControlItems(items, "transport.latency");
     openBarMenu(lat, std::move(items));
   };
+  if (partsLive) {  // Live, beside Low latency (Ilja, 25 Dec 2026)
+    auto* lv = chip("Live", &kLiveParts, 36, [this] { if (runCmd) runCmd("live.on"); });
+    fLiveBtn = lv;
+    lv->menuMark = false;
+    lv->cmd = "live.on";
+    lv->tip = "Live: the part you are in goes round until you choose another one, with a click on it or its number key. Right-click: when a part takes over, and what the screen does";
+    lv->onRightClick = [this, lv] {
+      std::vector<MenuItem> items = liveItems();
+      addControlItems(items, "transport.live");
+      openBarMenu(lv, std::move(items));
+    };
+  }
   // on the bar, or in the second row: there while the setting says so, or while a narrow window has no room for them
   fChips = [this, bar, gs] {
     const bool row = fShelfTab || fChipsFolded;
@@ -1757,7 +1759,7 @@ void ArrangeScreen::buildBottom() {
     bar->folds.push_back(std::move(f));
   };
   {
-    BottomBar::Fold f{120, [this](bool on) { fChipsFolded = on; fChips(); }};
+    BottomBar::Fold f{partsLive ? 156.f : 120.f, [this](bool on) { fChipsFolded = on; fChips(); }};
     f.measure = [bar, gs] { return gs->parent() == bar && !gs->hidden() ? gs->frame().width() + 4 : 0.f; };
     bar->folds.push_back(std::move(f));
   }
@@ -1794,7 +1796,7 @@ void ArrangeScreen::buildBottom() {
       openBarMenu(b, std::move(items));
     };
   }
-  // The loop dock has its button beside the Browser's and the Spectrum has its own in the Map's corner (Ilja, 24 Dec 2026: "too
+  // The Spectrum has its own button in the Map's corner (Ilja, 24 Dec 2026: "too
   // much out in the open" on the bar). Customise the buttons can put the Spectrum on the bar.
   // the two stand in one box, which moves as a button group does (and so can be put on another island)
   barControl("transport.metronome", "Metronome button", click, 26, false, click, true);
@@ -1808,9 +1810,10 @@ void ArrangeScreen::buildBottom() {
   barControl("transport.latency", "Low latency mode button", lat, 64, false, lat, true);
   barControl("transport.map", "Map handle", mh, MapHandle::kW);
   barControl("transport.loudness", "loudness box", lb, 48, true, nullptr, true);
-  for (auto& k : fBarControls) if (k.id == "transport.play" || k.id == "top.backToAutomation" || k.id == "track.recordAutomation" || k.id == "transport.latency" || k.id == "transport.spectrum") k.rename = false;  // their text is a state, or the very small name under an icon
+  for (auto& k : fBarControls) if (k.id == "transport.play" || k.id == "top.backToAutomation" || k.id == "track.recordAutomation" || k.id == "transport.latency" || k.id == "transport.spectrum" || k.id == "transport.live") k.rename = false;  // their text is a state, or the very small name under an icon
   for (auto& k : fBarControls) if (k.id == "transport.spectrum") { k.off = true; k.view->setHidden(true); }
-  gs->width(64 + 2);
+  if (partsLive) barControl("transport.live", "Live button", fLiveBtn, 36, false, fLiveBtn, true);
+  gs->width(partsLive ? 64 + 36 + 2 : 64 + 2);
   lat->first = true;
   ga->sync(true);
   // the Map
@@ -1945,7 +1948,7 @@ void ArrangeScreen::setFoot(float h) {
   // sideways the arrangement goes on behind the tracks, to the window's edge
   const float w = fRightV->hidden() ? 0 : fLeftV->frame().width() + fLineV->frame().width(), l = fHdrRight ? 0 : w, r = w - l;
   for (View* v : {fRightV, (View*)fTimeline, fTimeline->parent()}) v->setUnder(h, l, r);
-  for (View* v : {(View*)fRuler, (View*)fTempoRow, (View*)sectionRow, (View*)chordRow, arcRow, (View*)fLive}) v->setUnder(0, l, r);
+  for (View* v : {(View*)fLiveRow, (View*)fRuler, (View*)fTempoRow, (View*)sectionRow, (View*)chordRow, arcRow, (View*)fLive}) v->setUnder(0, l, r);
 }
 
 void ArrangeScreen::toggleMap(bool slide) {

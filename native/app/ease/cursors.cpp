@@ -157,6 +157,7 @@ Cursor PrCanvas::cursorAt(SkPoint p, uint32_t mods) const {
     case G::Vel: case G::VelLane: case G::Slide: case G::Ribbon: return Cursor::SizeV;
     case G::Over: return Cursor::Grabbing;
     case G::OverL: case G::OverR: case G::BraceL: case G::BraceR: return Cursor::SizeH;
+    case G::Loop: return fLoop.d == LoopHand::D::Band ? Cursor::Grabbing : fLoop.d == LoopHand::D::Pending ? Cursor::Point : Cursor::SizeH;
     case G::Speed: return Cursor::Move;
     case G::Stretch: return fHand & (HLeft | HRight) ? (fHand & (HTop | HBottom) ? Cursor::Move : Cursor::SizeH) : Cursor::SizeV;
     case G::Key: return Cursor::Point;
@@ -167,7 +168,7 @@ Cursor PrCanvas::cursorAt(SkPoint p, uint32_t mods) const {
     default: break;
   }
   if (const char o = overAt(p)) return o == 'l' || o == 'r' ? Cursor::SizeH : o == 'c' ? Cursor::Grab : Cursor::Point;
-  if (braceAt(p)) return Cursor::SizeH;
+  if (braceAt(p) || loopHotAt(p)) return Cursor::SizeH;
   if (fR->velLane && p.x() >= KEYW && lineAt(p) >= 0) return Cursor::Move;
   if (p.x() < KEYW || p.y() < RUL || velBtn().contains(p.x(), p.y()) || (fR->velLane && p.y() >= gridBottom())) return Cursor::Point;
   if (onCurveDot(p)) return Cursor::Move;

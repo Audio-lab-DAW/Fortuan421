@@ -321,7 +321,7 @@ void installMoreCommands(AppCore& app) {
   C("transport.home", "Go to start", "Transport", "home beginning rewind", [A] { A->home(); });
   C("transport.stop", "Stop", "Transport", "stop pause", [A] { A->stopPress(); });
   C("transport.loop", "Cycle (loop) on / off", "Transport", "loop cycle repeat", [A] { A->toggleLoop(); },
-    [A] { return A->song() && A->song()->loopOn; });
+    [A] { bool on = false; double a, b; return A->loopNow(on, a, b) && on; });
   C("view.follow", "Follow the playhead", "View", "follow scroll page", [A] { A->setFollow(!A->follow); }, [A] { return A->follow; });
   C("transport.metronome", "Metronome", "Transport", "click metronome tick", [ap] {
       auto& p = ap->frame().prefs;
@@ -416,6 +416,11 @@ void installMoreCommands(AppCore& app) {
   C("clip.duplicate", "Duplicate clip", "Edit", "duplicate copy clip", [A] { A->duplicateSelection(); });
   C("clip.split", "Split clip at the playhead", "Edit", "split cut clip playhead", [A] { A->splitAtPlayhead(); });
   C("clip.glue", "Join the selected clips and fill the gaps", "Edit", "glue join merge consolidate fill gaps silence empty space one clip", [A] { A->glueSelection(); });
+  C("clip.stash", "Stash the selected clips", "Edit", "stash park keep out of the song clip browser shelf", [ap] {
+    const std::vector<std::string> sel = ap->arrangement()->selected();
+    if (sel.empty()) { ap->ui().notify("Select a clip to stash", 0); return; }
+    if (const int n = ap->stashClips(sel, false)) ap->ui().notify(n == 1 ? "The clip is in the Browser's Stash" : std::to_string(n) + " clips are in the Browser's Stash", 1);
+  });
   C("clip.mute", "Mute / unmute the selected clip", "Edit", "mute clip", S([](ui::ArrangeScreen* a, song::Song* s) {
       if (s->muteClips(a->selected())) a->edited(true);
     }));

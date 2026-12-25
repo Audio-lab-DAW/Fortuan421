@@ -702,14 +702,13 @@ std::vector<MenuItem> ArrangeScreen::clipItems(const std::string& id) {
   if (c.midi) { std::string cid = id; add("Open in piano roll", [this, cid] { openPianoRoll(cid); }, "=view.noteEditor"); items.push_back({"-"}); }
   add("Split at playhead", [this] { splitAtPlayhead(); }, "=clip.split");
   add("Duplicate", [this] { duplicateSelection(); }, "=clip.duplicate");
-  if (liveParts && !fSong->liveOn) {  // these three lines lead into the parts that are put away (core/live_parts.h)
+  if (liveParts && !fSong->liveOn) {  // these lines lead into the parts that are put away (core/live_parts.h)
     const std::string cid = id;
     add(sel.size() > 1 ? "Copy " + std::to_string(sel.size()) + " clips to Live" : "Copy to Live", [this, cid] { toLive(cid); });
   }
   if (liveParts && sel.size() == 1) {
     std::string cid0 = id;
     add("Copy to the Clips view", [this, cid0] { toSlot(cid0); });
-    add("Park in the loop dock", [this, cid0] { toDock(cid0); });
   }
   if (sel.size() > 1) add("Join clips", [this] { glueSelection(); }, "=clip.glue");
   add(c.mute ? "Unmute" : "Mute", [this] { if (fSong->muteClips(selected())) edited(); });
@@ -1172,7 +1171,7 @@ ArrHit ArrTimeline::hitAt(SkPoint p) const {
   return h;
 }
 
-ArrTimeline::ArrTimeline(ArrangeScreen* s) : dock(s, this), fS(s), fHand(std::make_unique<LaneHand>(s, this)) { grow(); clips = true; scrolls = 7; outset = 0; }
+ArrTimeline::ArrTimeline(ArrangeScreen* s) : edge(s, this), fS(s), fHand(std::make_unique<LaneHand>(s, this)) { grow(); clips = true; scrolls = 7; outset = 0; }
 ArrTimeline::~ArrTimeline() = default;
 void ArrTimeline::hoverChanged() {
   if (hovered()) return;
@@ -1186,6 +1185,27 @@ void ArrTimeline::hoverChanged() {
   fS->noteMarks->leave();
 }
 
+// The clips in the hand may leave the tracks for the Browser's Stash (ArrangeScreen::onCarryOut). While they are over it they wait
+// at home. With Shift a copy stays there: once it is made, the clips in the hand are the ones that go
+bool ArrTimeline::carryOut(int phase, SkPoint p) {
+  song::Song* S = fS->fSong.get();
+  if (!fS->onCarryOut || S->liveOn) return false;
+  std::vector<std::string> ids;
+  std::vector<song::Song::ClipMove> home;
+  for (const Orig& o : fOrig)
+    if (std::find(ids.begin(), ids.end(), o.id) == ids.end()) { ids.push_back(o.id); home.push_back({o.id, o.start, o.track}); }
+  const SkRect w = winRect();
+  const bool was = fOut;
+  fOut = fS->onCarryOut(ids, phase, {w.left() + p.x(), w.top() + p.y()}, fCopy && !(phase == 2 && fCopied));
+  if (fOut && !was && phase == 1) {
+    fGhost = -1;
+    S->moveClips(home, false, true);
+    fS->liveEdited();
+    invalidate();
+  }
+  return fOut;
+}
+
 bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
   song::Song* S = fS->fSong.get();
   if (!S) return e.kind == PointerEvent::Down;
@@ -1193,7 +1213,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
   const bool free = e.mods & kAlt;  // no snap while it is held
   if (e.kind == PointerEvent::Up) fS->noteMarks->release(this, p);  // a click on a note's corner opens it; the click still selects its clip
   if (e.kind != PointerEvent::Down && fHand->active()) return fHand->pointer(e, p, ArrHit(), nullptr);
-  if (fG == G::None && dock.pointer(e, p)) return true;  // left of the song start
+  if (fG == G::None && edge.pointer(e, p)) return true;  // the hand-back notches at the song start
   if (e.kind == PointerEvent::Move && fG == G::None && (!window() || window()->captured() != this)) {
     hoverPiece(p, e.mods);
     ArrHit h = hitAt(p);
@@ -1230,11 +1250,15 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     fS->snapHold(false);  // the clip edges are taken when the drag begins: by then it is known what is in the hand
     fP0 = p;
     fMoved = false;
-    fCopied = false;
+    fCopied = fOut = false;
     fGhost = -1;
     stopGlide();
     fView0 = fS->viewState();
     if (e.button == 2) { fG = G::Pan; handDown(p); return true; }  // the middle button grabs the arrangement anywhere
+    if (!S->liveOn && p.x() < xOf(0)) {  // the empty space before bar 1: a drag moves the view, nothing else is there
+      if (e.button == 0) { fS->select({}, false); fG = G::Pan; handDown(p); }
+      return true;
+    }
     if (quickDown(e, p)) return true;
     if (fS->range.on() && fHand->boxPress(e, p)) return true;  // the box around an automation curve
     if (fS->range.on() && rangeDown(e, p)) return true;  // task W1-C
@@ -1550,15 +1574,8 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
         return true;
       }
       case G::Move: {
+        if (carryOut(1, p)) return true;  // over the Browser's Stash
         const Orig& me = fOrig.back();
-        // out of the song: the clips wait at home while the pressed one is carried to the loop dock or the clip dock
-        if (!fCopied && fOrig.size() == 2) {
-          const bool was = dock.zone() != LoopDock::Zone::None;
-          if (dock.drag(me.id, p, fB0 - me.start)) {
-            if (!was) { S->moveClips({{me.id, me.start, me.track}}, false, true); fS->liveEdited(); }
-            return true;
-          }
-        }
         double d = fS->snapMove(me.start, b - fB0, me.len, free) - me.start;
         double lo = 1e300;
         for (const Orig& o : fOrig) lo = std::min(lo, o.start);
@@ -1806,10 +1823,11 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
       fBox = SkRect::MakeEmpty();
       return true;
     }
-    if (g == G::Move && dock.zone() != LoopDock::Zone::None) {
+    if (g == G::Move && fOut) {
       S->endGesture();
-      const std::string id = fOrig.back().id;
-      if (dock.drop(id, p, fCopy)) S->squashSince(fSteps0, S->undoLabel());  // one undo step
+      if (carryOut(2, p)) S->squashSince(fSteps0, S->undoLabel());  // one undo step
+      fOut = false;
+      if (!fCopyIds.empty()) fS->select(fCopyIds, false);  // a copy: what stays in the song is still selected
       return true;
     }
     if ((g == G::StretchR || g == G::StretchL) && fMoved) {
@@ -2967,42 +2985,28 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
     return true;
   }
   if (phPointer(e, p)) return true;  // the quick actions beside the marker, the pointer to a playhead out of sight
-  if (S && !fPhDrag && fD == D::None && std::fabs(p.x() - float((fS->fBeat - fS->fV.x0) * fS->fV.ppb)) >= 6 && fS->dock()->rulerPointer(e, p)) return true;
+  if (S && !fPhDrag && fHand.d == LoopHand::D::None && !fZoom && std::fabs(p.x() - float((fS->fBeat - fS->fV.x0) * fS->fV.ppb)) >= 6 && e.kind == PointerEvent::Down && p.x() < float(-fS->fV.x0 * fS->fV.ppb)) return true;  // before bar 1 there is no song to locate to
   ArrView& v = fS->fV;
   const double b = v.x0 + p.x() / v.ppb;
   const bool free = e.mods & (kShift | kAlt);
   const float phx = float((fS->fBeat - v.x0) * v.ppb);
-  const bool hasLoop = S && S->loopB > S->loopA;
-  const float lx1 = hasLoop ? float((S->loopA - v.x0) * v.ppb) : -1e9f, lx2 = hasLoop ? float((S->loopB - v.x0) * v.ppb) : -1e9f;
-  auto setLoopTo = [&](bool on, double a, double z) {
-    S->setLoop(on, a, z, true);
-    fS->hRestoreLoop();
-    fS->loopButton()->setOn(on);
-    invalidate();
-    fS->timeline()->invalidate();
-  };
-  const double minLen = std::max(fS->snapStep(), 1 / 16.0);
-  if (e.kind == PointerEvent::Move && fD == D::None && !fPhDrag) {  // hover: the loop handles light up
-    int h = 0;
-    if (hasLoop && std::fabs(p.x() - lx1) <= 8) h = 1;
-    else if (hasLoop && std::fabs(p.x() - lx2) <= 8) h = 2;
+  double la = 0, lb = 0;
+  const bool parts = fS->liveSpan(la, lb);  // Live: the band is the part that plays; it is chosen, not dragged
+  const LoopSpan L = parts ? LoopSpan{} : loopSpan(fS, v.x0, v.ppb);  // an open clip's own loop, else the song's
+  if (e.kind == PointerEvent::Move && fHand.d == LoopHand::D::None && !fZoom && !fPhDrag) {  // hover: the loop handles light up
+    const int h = LoopHand::edgeAt(L, p.x());
     if (h != fHover) { fHover = h; invalidate(); }
+    setPart(partTag(fPart).contains(p.x(), p.y()) ? fPart : p.y() >= kRowB && S ? S->sectionAt(b) : -1);
     return false;
   }
-  if (e.kind == PointerEvent::Leave) { if (fHover) { fHover = 0; invalidate(); } return false; }
+  if (e.kind == PointerEvent::Leave) { setPart(-1); if (fHover) { fHover = 0; invalidate(); } return false; }
   if (e.kind == PointerEvent::Down) {
     if (!S) return true;
     const bool onPh = std::fabs(p.x() - phx) < 6;
     if (e.button == 1) {
       if (onPh) { fS->playheadMenu({winRect().left() + p.x(), winRect().top() + p.y()}); return true; }
       if (p.y() >= kRowB) { fS->sectionMenu(S->sectionAt(b), b, {winRect().left() + p.x(), winRect().top() + p.y()}); return true; }  // the coloured section lines
-      if (hasLoop && p.y() < kRowA + 2 && p.x() > lx1 && p.x() < lx2) {  // the band: off, then removed
-        if (S->loopOn) setLoopTo(false, S->loopA, S->loopB);
-        else setLoopTo(false, 0, 0);
-        S->endGesture();
-        fS->edited(false);
-        return true;
-      }
+      if (p.y() < kRowA + 2 && LoopHand::inBand(L, p.x())) { LoopHand::off(fS); return true; }  // the band: off, then removed
       if (p.y() >= kRowA && b >= S->skipA && b < S->skipB) {  // task RST-A: the skipped part's own menu
         openMenu(*window(), fS->skipItems(), {winRect().left() + p.x(), winRect().top() + p.y()});
         return true;
@@ -3011,19 +3015,16 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
       return true;
     }
     if (e.button != 0) return true;
+    if (!onPh && partTag(fPart).contains(p.x(), p.y())) { fS->playPart(fPart); return true; }
     if (e.clicks >= 2) {  // play from there (the first click has just put the playhead under the pointer) (on the grid when it is close, else 1/16)
       const double gb = fS->snapBeat(b, free);
       fS->play(std::max(0.0, free || std::fabs(gb - b) * v.ppb < 5 ? gb : std::round(b * 16) / 16));
-      fD = D::None;
+      fHand.d = LoopHand::D::None;
       return true;
     }
     if (onPh) { fPhDrag = true; fS->grabPlayhead(b, free); return true; }
-    fX0 = p.x(); fY0 = p.y(); fBeat0 = b; fPpb0 = v.ppb; fMovedD = false;
-    if (hasLoop) { fA0 = S->loopA; fB0 = S->loopB; }
-    if (hasLoop && std::fabs(p.x() - lx1) <= 8) fD = D::EdgeA;
-    else if (hasLoop && std::fabs(p.x() - lx2) <= 8) fD = D::EdgeB;
-    else if (hasLoop && p.y() < kRowA + 2 && p.x() > lx1 + 9 && p.x() < lx2 - 9) fD = D::Band;
-    else fD = D::Pending;
+    fY0 = p.y(); fPpb0 = v.ppb; fZoom = false;
+    fHand.down(L, p.x(), b, p.y() < kRowA + 2, true);
     return true;
   }
   if (fPhDrag) {
@@ -3031,55 +3032,31 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
     if (e.kind == PointerEvent::Up) { fPhDrag = false; fS->dropPlayhead(); }
     return true;
   }
-  if (fD == D::None || !S) return false;
+  if ((fHand.d == LoopHand::D::None && !fZoom) || !S) return false;
   if (e.kind == PointerEvent::Move) {
-    const float dx = p.x() - fX0, dy = p.y() - fY0;
-    if (fD == D::Pending) {
-      if (std::fabs(dx) > 2 && std::fabs(dx) > std::fabs(dy)) fD = D::NewLoop, fS->snapHold(true, false);
-      else if (std::fabs(dy) > 5) fD = D::Zoom;
+    const float dx = p.x() - fHand.x0, dy = p.y() - fY0;
+    if (fHand.d == LoopHand::D::Pending) {
+      if (parts && std::fabs(dx) > 2 && std::fabs(dx) > std::fabs(dy)) return true;  // no new loop in Live
+      if (std::fabs(dx) > 2 && std::fabs(dx) > std::fabs(dy)) fHand.newLoop(fS);
+      else if (std::fabs(dy) > 5) { fHand.d = LoopHand::D::None; fZoom = true; }
       else return true;
     }
-    if (fD == D::NewLoop) {
-      const double a0 = fS->snapBeat(fBeat0, free), bb = fS->snapBeat(b, free);
-      const double lo = std::max(0.0, std::min(a0, bb)), hi = std::max(a0, bb);
-      if (hi - lo >= minLen - 1e-9) { setLoopTo(true, lo, hi); fMovedD = true; }
-      return true;
-    }
-    if (fD == D::Zoom) {  // up = out, down = in, around the spot pressed
+    if (fZoom) {  // up = out, down = in, around the spot pressed
       const bool before = v.x0 < 0;
       ScrollEvent keys;
       keys.mods = e.mods;
-      fS->zoomView(fPpb0 * std::exp(dy * 0.012) / v.ppb, fX0 + dx, 0, fS->zoomTall(fS->zoomBy(keys)));
+      fS->zoomView(fPpb0 * std::exp(dy * 0.012) / v.ppb, fHand.x0 + dx, 0, fS->zoomTall(fS->zoomBy(keys)));
       if (before) fS->roam();
-      v.x0 = fBeat0 - fX0 / v.ppb - dx / v.ppb;
+      v.x0 = fHand.beat0 - fHand.x0 / v.ppb - dx / v.ppb;
       fS->viewChanged();
-      fMovedD = true;
       return true;
     }
-    if (!fMovedD && std::fabs(dx) < 4) return true;
-    if (!fMovedD) fS->snapHold(true, false);  // clip edges pull, the loop does not pull at itself
-    fMovedD = true;
-    const double d = dx / v.ppb;
-    if (fD == D::EdgeA) setLoopTo(S->loopOn, std::clamp(fS->snapBeat(fA0 + d, free), 0.0, std::max(0.0, fB0 - minLen)), fB0);
-    else if (fD == D::EdgeB) setLoopTo(S->loopOn, fA0, std::max(fA0 + minLen, fS->snapBeat(fB0 + d, free)));
-    else if (fD == D::Band) { const double na = std::max(0.0, fS->snapBeat(fA0 + d, free)); setLoopTo(S->loopOn, na, na + (fB0 - fA0)); }
+    fHand.drag(fS, p.x(), v.ppb, b, [&](double at) { return fS->snapBeat(at, free); }, std::max(fS->snapStep(), 1 / 16.0));
     return true;
   }
   if (e.kind == PointerEvent::Up) {
-    fS->snapHold(false);
-    const D d = fD;
-    fD = D::None;
-    if (fMovedD) {
-      if (d != D::Zoom) { S->endGesture(); fS->edited(false); }
-      return true;
-    }
-    if (d == D::Band) {  // a click on the band: looping on / off
-      setLoopTo(!S->loopOn, S->loopA, S->loopB);
-      S->endGesture();
-      fS->edited(false);
-      return true;
-    }
-    fS->locate(fS->snapBeat(fBeat0, free));  // a click locates
+    if (fZoom) { fZoom = false; return true; }
+    if (fHand.up(fS) == LoopHand::D::Pending) fS->locate(fS->snapBeat(fHand.beat0, free));  // a click locates
     return true;
   }
   return false;

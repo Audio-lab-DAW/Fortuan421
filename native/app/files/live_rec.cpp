@@ -58,8 +58,10 @@ void LiveRecorder::changed() {
   r.layerCount = fCount;
   r.seconds = fTake && fHeard && !log.empty() && song() ? std::max(0.0, log.end - (fT0 < 0 ? log.begin() : fT0)) * 60 / fArr.song()->tempo.first() : 0;
   if (fArr.onParts) fArr.onParts();
+  fArr.livePartsChanged();
   fArr.frameStateChanged();
 }
+double LiveRecorder::seconds() const { return (tickNow() - fT0) * 60 / fArr.song()->tempo.first(); }
 
 // ------------------------------------------------------------------------------------------------ what you press
 
@@ -109,7 +111,6 @@ void LiveRecorder::begin(bool take, bool layers) {
     fSong = s;
     fHeard = false;
     fCount = 0;
-    fShownSec = -1;
     fParts.clear();
     fErr.clear();
     fPlayed.clear();
@@ -462,8 +463,7 @@ void LiveRecorder::tick() {
   if (fHeard && !fEnding) {
     if (fLayers) rounds();
     if (fTake) {
-      const int sec = (int)((tickNow() - fT0) * 60 / fArr.song()->tempo.first());
-      if (sec != fShownSec) { fShownSec = sec; changed(); }
+      if ((int)seconds() != (int)fArr.liveRec.seconds) fArr.liveRec.seconds = seconds();  // the row of parts looks at it itself
     }
     repaint();
   }

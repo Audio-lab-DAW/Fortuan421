@@ -29,7 +29,9 @@ the Bitwig Studio user guide and its shortcut lists.
 | F9 (also Shift+R) | Record | Live |
 | F10 | Back to arrangement | Live |
 | O | Metronome | Live |
-| L (also Shift+L) | Loop on / off | Fortuan |
+| L | Loop on / off | Fortuan |
+| Shift+L | Live on / off | Fortuan |
+| 1 to 9 while Live is on | The parts of the song (in the note editor they stay its tools) | Fortuan |
 | Cmd+L | Loop the selection (nothing selected: loop on / off) | Live, Bitwig |
 | Cmd+Shift+L | Select what is in the loop | Live |
 | Cmd+Shift+C | Capture what you just played | Live |

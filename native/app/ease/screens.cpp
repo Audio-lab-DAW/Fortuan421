@@ -70,7 +70,7 @@ void bring(AppCore* ap, const Json& s) {
   const int tab = (int)s.getNum("browser", -1);
   if (tab < 0) { if (browsing(ap)) ap->devicesDock()->closeBrowser(); }
   if (ap->devicesOn() != on(s, "devices")) ap->showDevices(on(s, "devices"));
-  if (tab >= 0 && tab <= (int)dev::BrowserDrawer::Splice && !(browsing(ap) && ap->devicesDock()->browser()->tab() == tab)) ap->showBrowserTab(tab);
+  if (tab >= 0 && tab <= (int)dev::BrowserDrawer::Stash && !(browsing(ap) && ap->devicesDock()->browser()->tab() == tab)) ap->showBrowserTab(tab);
   if (A->mapShown() != on(s, "map")) A->showMap(on(s, "map"));
   if (A->mixer()->hidden() == on(s, "mixer")) A->toggleMixer();
   ui::ArrView& v = A->view();

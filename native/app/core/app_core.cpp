@@ -9,6 +9,7 @@
 #include "core/sound_page.h"
 #include "ctl/focus_box.h"
 #include "core/library.h"
+#include "core/parts_live.h"
 #include "core/track_presets.h"
 #include "mixer/mixer.h"
 #include "spectral/view.h"
@@ -721,6 +722,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   browserSounds();
   browserFiles();
   browserSplice();
+  browserStash();
   fArr->onOpenFile = [this] { fFrame->cmds.run("file.open"); };
   fFiles2 = std::make_unique<files::FileServices>(host, fUi, *fFrame, fArr);
   fFiles2->onSavedAs = [this] { noteTab(); showTabs(); fDevices->endDifference(); };
@@ -1280,6 +1282,7 @@ AppCore::~AppCore() {
   fDevices->setClipRow(nullptr);
   fDevices->clearDrawers();
   fDevices->browserHome();  // out of its own window: the windows go below
+  dropBrowserStash();
   dropBrowserSplice();
   dropBrowserFiles();
   fDevices->browser()->dropSamplesView();
@@ -1703,6 +1706,18 @@ void AppCore::pinch(const PinchEvent& e) {
 
 void AppCore::capsLock(bool lit) { if (fKeys) fKeys->capsLock(lit && !fNoSong); }
 
+// 1 to 9 play the parts while Live is on, unless something is typed or asked, or the note editor has the keyboard (there they
+// are its tools)
+bool AppCore::partKey(const KeyEvent& e) {
+  if (!partsLive || !e.down || e.repeat || e.mods || e.key < Key::Num1 || e.key > Key::Num9 || fUi.keyCapture) return false;
+  if (!fArr || fArr->hidden() || !fArr->song() || !fArr->livePlay().on() || fUi.dialogOpen()) return false;
+  if (const ui::View* f = fUi.focused()) {
+    if (f->typing()) return false;
+    for (; f; f = f->parent()) if (f == fArr->pianoRoll()) return false;
+  }
+  return fFrame->cmds.run("live.part." + std::to_string((int)e.key - (int)Key::Num1 + 1));
+}
+
 void AppCore::key(const KeyEvent& e) {
   fComfort->input();
   if (heldKey && heldKey(e)) return;
@@ -1712,6 +1727,7 @@ void AppCore::key(const KeyEvent& e) {
   if (fKeys && e.down && !e.repeat && !fUi.keyCapture && !typing && fKeys->active())
     if (const frame::CommandDef* c = fFrame->cmds.hit("", e); c && c->id == "keyboard.play") { fFrame->cmds.run(c->id); return; }
   if (fKeys && !fUi.keyCapture && (!e.down || !typing) && fKeys->keyEvent(e)) return;
+  if (partKey(e)) return;  // Live is on: 1 to 9 are the parts of the song
   const bool used = fUi.key(e);
   if (e.down) syncClipDock();
   if (used) return;
@@ -1763,24 +1779,6 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
     double beat = fArr->cursor();
     midiwin::Hub::DropSpot d;
     if (midiwin::hub().dropAt) d = midiwin::hub().dropAt(at);
-    if (d.ok && d.page >= 0) {  // onto the Live page: one after the other on its track
-      std::string err;
-      double pos = d.page;
-      int n = 0;
-      for (const std::string& p : paths) {
-        if (!fFiles2->placeAudioAt(p, d.track, pos, err, true)) continue;
-        ++n;
-        song::Song* S = fArr->song();
-        if (fArr->selTrack < 0 || fArr->selTrack >= (int)S->tracks.size()) continue;
-        d.track = fArr->selTrack;
-        double next = pos;
-        for (auto& c : S->livePageClips[S->tracks[(size_t)d.track].id]) if (std::fabs(c.start - pos) < 1e-9) next = std::max(next, c.start + c.len);
-        pos = next;
-        if (pos >= S->liveBeats()) { pos = d.page; d.track = -1; }  // the page is full there: the next file gets a new track
-      }
-      if (n) { fUi.notify("Placed " + std::to_string(n) + " audio file" + (n == 1 ? "" : "s"), 1); return; }
-      if (!err.empty()) { fUi.notify("Could not place the audio: " + err, 3); return; }
-    }
     ui::ArrTimeline* tl = fArr->timeline();
     if (d.ok) { track = d.track; beat = d.beat; }
     else if (tl && !tl->hidden() && tl->winRect().contains(at.x(), at.y())) {
