@@ -121,7 +121,7 @@ static bool isCount(const ParamDef& p) {
                                                 "Octaves", "Pattern length", "Count", "Hits", "Rotate", "Echo repeats", "Bands", "Bounces", "Harmonics",
                                                 "Unison", "A unison", "B unison", "A octave", "B octave", "Sub octave"};
   auto whole = [](double x) { return x == std::floor(x); };
-  static const auto counted = [](const std::string& l) { return l.rfind("Bead ", 0) == 0; };  // creative devices, group Time: Abacus
+  static const auto counted = [](const std::string& l) { return l.rfind("Bead ", 0) == 0 || l.rfind("Bird ", 0) == 0 || l == "Birds" || l == "Flight"; };  // creative devices, group Time: Abacus, Colibri
   return (p.unit.empty() || p.unit == "n") && whole(p.lo) && whole(p.hi) && whole(p.def) && (kCounts.count(p.label) || counted(p.label));
 }
 

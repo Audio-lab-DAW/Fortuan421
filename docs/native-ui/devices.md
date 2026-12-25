@@ -125,6 +125,10 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   A press anywhere on a rod brings its bead there. Its report is eight levels in dB and which beads are up. Lift, Repeats and
   Width are pale while no bead they work on is up (`vshape::idle`). The beads are also eight numbers on the tab Beads, for
   automation and modulators.
+  **Colibri** (`fx_pics_colib.cpp`): 32 flowers, the sixteenths of the last two bars, and up to four birds. A click on a
+  flower calls the closest free bird (`p1` to `p4`: 0 = free, 1 to 32 = the flower), another click lets it go; a bird can be
+  pulled there, or up into the sky. Its report is the flowers' levels, the sixteenth the song is at, and flower, speed and
+  level of each bird.
 - Pictures that move with the sound (`heard.h`): the engine writes the notes of the one shown track into a lock-free ring
   (`engine/mix/note_tap.h`), `AppCore::feedNotes` hands them to the dock once a frame. `Moving` decides whether a picture moves
   (30 times a second at most, only while a note sounds or rings, never in Lightest or in the background; at rest no frame at all).

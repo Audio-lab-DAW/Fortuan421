@@ -43,6 +43,7 @@
 #include "dev_stage.h"   // the Stage's room: a placed sound and the room's ring
 // ---- creative devices, group Time ----
 #include "dev_abac.h"    // Abacus
+#include "dev_colib.h"   // Colibri
 // ---- end group Time ----
 
 namespace al {
@@ -166,6 +167,7 @@ void registerCoreDevices() {
     deviceRegistry()["rmat"] = mk<filadev::Matter>();     // Resonant Matter as an effect (dev_fila.h; the instrument is native/instruments/rmat.cpp)
     // ---- creative devices, group Time ----
     deviceRegistry()["abac"] = mk<abac::Abacus>();
+    deviceRegistry()["colib"] = mk<colib::Colibri>();
     // ---- end group Time ----
     });
 }

@@ -71,7 +71,37 @@ ABACUS = device(
      ('live', 'Basics|Shuffled kit for playing live', beads(0, 0, 1, 2, 0, 3, 1, 2, rep=0, split='quick'))],
     'shuffle')
 
-DEVICES = [ABACUS]
+# ------------------------------------------------------------------------------------------------ Colibri (dev_colib.h)
+NOTES = [('1/32', '1/32'), ('1/16T', '1/16 triplet'), ('1/16', '1/16'), ('1/8T', '1/8 triplet'), ('1/8', '1/8'), ('1/4', '1/4')]
+
+COLIBRI = device(
+    'colib', 'Colibri', '#3ecf8e', 'Delay & space',
+    'Hummingbirds hover over what you just played: each picks a tiny moment of the last two bars, repeats it in time, slower, as it is or an octave up, and flies on',
+    [dial('birds', 'Birds', 1, 4, 2, 'n'), dial('oct', 'Octaves', 0, 100, 50, '%'), dial('rev', 'Backwards', 0, 100, 0, '%'),
+     dial('seed', 'Flight', 1, 99, 1, 'n'), dial('width', 'Width', 0, 100, 70, '%'), dial('mix', 'Mix', 0, 100, 45, '%')]
+    + [dial('p%d' % i, 'Bird %d stays on' % i, 0, 32, 0, 'n') for i in (1, 2, 3, 4)],
+    [choice('sip', 'Sip', NOTES, '1/16'),
+     choice('stay', 'Stay', [('0.5', '1/2 beat'), ('1', '1 beat'), ('2', '2 beats'), ('4', '4 beats')], '2'),
+     choice('when', 'Come', [('always', 'Always'), ('gaps', 'When I stop')], 'always')],
+    [('garden', 'Gardens|Garden', dict(birds=3, stay='1', mix=50)),
+     ('slow', 'Gardens|Slow drink', dict(birds=2, sip='1/4', stay='4', oct=100, width=90, mix=50)),
+     ('moths', 'Gardens|Night moths', dict(birds=3, sip='1/8', stay='4', oct=60, rev=100, seed=4, mix=50)),
+     ('nervous', 'Rhythms|Nervous', dict(birds=4, sip='1/32', stay='0.5', oct=40, seed=3, width=90, mix=50)),
+     ('one', 'Rhythms|One bird, straight sixteenths', dict(birds=1, sip='1/16', stay='2', oct=0, width=0, mix=50)),
+     ('wings', 'Rhythms|Triplet wings', dict(birds=2, sip='1/8T', stay='1', oct=30, seed=5, mix=50)),
+     ('roll', 'Rhythms|Roll into the next beat', dict(birds=1, sip='1/32', stay='1', oct=0, seed=8, width=20, mix=60)),
+     ('only', 'Rhythms|Only the birds', dict(birds=4, sip='1/16', stay='0.5', oct=30, seed=2, width=80, mix=100)),
+     ('stop', 'Answers|They come when you stop', dict(birds=3, stay='1', when='gaps', mix=50)),
+     ('last', 'Answers|The last note goes on', dict(birds=1, sip='1/8', stay='2', oct=0, width=30, when='gaps', seed=6, mix=50)),
+     ('flock', 'Answers|A flock after the phrase', dict(birds=4, sip='1/16T', stay='0.5', oct=80, rev=30, width=100, when='gaps', seed=9, mix=50)),
+     ('hover', 'Voices and pads|Hovering octaves', dict(birds=4, sip='1/4', stay='2', oct=100, width=100, seed=12, mix=65)),
+     ('glitter', 'Voices and pads|Glitter above', dict(birds=3, sip='1/16', stay='2', oct=100, width=100, seed=7, mix=35)),
+     ('back', 'Voices and pads|Backwards garden', dict(birds=3, sip='1/8', stay='1', oct=20, rev=100, seed=11, mix=55)),
+     ('firstbeat', 'Held flowers|One stays on the first beat', dict(birds=2, sip='1/8', stay='1', oct=0, p1=1, mix=50)),
+     ('corners', 'Held flowers|Four corners of two bars', dict(birds=4, sip='1/16', stay='1', oct=50, p1=1, p2=9, p3=17, p4=25, width=100, seed=2, mix=60))],
+    'garden')
+
+DEVICES = [ABACUS, COLIBRI]
 
 
 def main():

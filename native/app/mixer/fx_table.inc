@@ -12,10 +12,11 @@ static const FxCat kFxCats[] = {
   {"Stereo & utility", {"ftrot", "sdly"}},
   {"More", {"prism"}},
   // creative devices, group Time
-  {"Time & glitch", {"abac"}},
+  {"Time & glitch", {"abac", "colib"}},
 };
 static const FxDef kFxDefs[] = {
   {"abac", "Abacus", "Abacus", {}},  // creative devices, group Time
+  {"colib", "Colibri", "Colibri", {}},
   {"afilt", "Auto Filter", "AutoFlt", {}},
   {"arp", "Arpeggiator", "Arp", {}},
   {"bdelay", "Bounce Delay", "BncDly", {}},

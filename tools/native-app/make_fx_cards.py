@@ -450,6 +450,15 @@ def _abac():
         out += [S(f"M{n(x)} 4V56", 1.2, GHOST), F(f"M{n(x - 5)} {n(y)}l2.5 -4h5l2.5 4l-2.5 4h-5Z", C if s else INK, 1 if s else 0.8)]
     return out
 P["abac"] = _abac()
+def _colib():
+    out = [S("M3 55H101", 1.2, GHOST)]
+    for i, h in enumerate((20, 9, 14, 26, 8, 17, 11, 22)):
+        x = 9 + i * 12.4
+        out += [S(f"M{n(x)} 55V{n(55 - h)}", 1.2, GHOST), D(x, 55 - h, 3, GHOST)]
+    def bird(x, y, a):   # beak down to the right
+        return [F(f"M{n(x - 9)} {n(y - 1)}q6 -6 13 0l8 5l-9 -2q-6 4 -12 -3l-8 4z", C, a), F(f"M{n(x - 2)} {n(y - 3)}l-7 -10l11 8z", INK, .8 * a)]
+    return out + bird(36, 17, 1) + bird(84, 22, .6)
+P["colib"] = _colib()
 
 # ------------------------------------------------------------------------------------------------ the logos (24 x 24)
 def lr(x, y, w, h, col=0, a=1.0): return (0, col, a, 0, rect(x, y, w, h))
@@ -537,6 +546,7 @@ L = {
     "snps": [ls("M5 6l7 6-7 6M19 6l-7 6 7 6", 1.4, 0, .6), ld(5, 6, 2.6), ld(5, 18, 2.6), ld(12, 12, 2.9, 1), ld(19, 6, 2.6), ld(19, 18, 2.6)],
     # creative devices, group Time
     "abac": [ls("M6 3v18M12 3v18M18 3v18", 1.6, 0, .6), ld(6, 17, 2.9), ld(12, 11.5, 2.9), ld(18, 6, 2.9, 1)],
+    "colib": [lf("M3 13q5-5 11-1l8 5-9-2q-5 4-9-1l-3 4z"), lf("M10 11L5 3l9 7z", 1)],
 }
 
 # every effect is a brand of its own, so the plates differ: 0 dark with the mark in the colour, 1 the solid colour with

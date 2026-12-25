@@ -680,6 +680,7 @@ void installMoreCommands(AppCore& app) {
   C("fx.prism.add", "Add Prism to the selected track", "Insert", "prism", fxAdd("prism"));
   // creative devices, group Time
   C("fx.abac.add", "Add Abacus to the selected track", "Insert", "abacus bands echo groove", fxAdd("abac"));
+  C("fx.colib.add", "Add Colibri to the selected track", "Insert", "colibri hummingbird loops grains", fxAdd("colib"));
   C("inst.acen.preview", "Proxima Centauri: play the test note for a second", "Insert", "proxima test note", S([st](ui::ArrangeScreen* a, song::Song* s) {
       std::string id;
       for (int i = 0; i < (int)s->tracks.size() && id.empty(); ++i) {
