@@ -57,17 +57,11 @@ ABACUS = device(
      ('stumble', 'Grooves|Stumbling machine', beads(0, 2, 5, 1, 3, 7, 6, 2, step='1/32', width=35)),
      ('snareback', 'Grooves|Snare steps back', beads(0, 0, 0, 1, 1, 2, 2, 2, rep=20, width=30)),
      ('trihats', 'Grooves|Hats in triplets', beads(0, 0, 0, 0, 1, 1, 2, 2, step='1/8T', rep=60, width=70)),
-     ('lilt2', 'Grooves|Triplet stairs', beads(0, 0, 1, 1, 2, 2, 3, 3, step='1/8T', rep=15, width=60)),
      ('waterfall', 'Waves|Waterfall', beads(0, 1, 2, 3, 4, 5, 6, 7, rep=30, width=80)),
-     ('quickfall', 'Waves|Quick waterfall', beads(0, 0, 1, 2, 3, 4, 5, 6, step='1/32', rep=35, width=100)),
-     ('airfirst', 'Waves|The air goes first', beads(0, 0, 5, 4, 3, 2, 1, 0, step='1/32', rep=10, width=60)),
      ('toprings', 'Echoes|Only the top repeats', beads(0, 0, 0, 0, 0, 3, 3, 3, rep=70, width=70)),
      ('bodyback', 'Echoes|The body answers soon', beads(0, 0, 2, 2, 1, 0, 0, 0, rep=45, width=40)),
-     ('esses', 'Voices and chords|Consonants fly up', beads(0, 0, 0, 0, 2, 3, 4, 5, step='1/16T', rep=60, width=100)),
      ('bloom', 'Voices and chords|Slow bloom', beads(0, 1, 1, 2, 3, 4, 5, 6, step='1/8', rep=45, width=90)),
-     ('strum', 'Voices and chords|Strummed by the spectrum', beads(0, 1, 1, 2, 2, 3, 3, 4, step='1/16T', rep=0, width=70)),
-     ('strumecho', 'Voices and chords|Strummed, with an echo', beads(0, 0, 1, 1, 2, 2, 3, 3, rep=40, width=90)),
-     ('livehats', 'For playing live|Hats come late, no delay', beads(0, 0, 0, 0, 0, 1, 2, 3, step='1/32', rep=50, width=60, split='quick'))],
+     ('strum', 'Voices and chords|Strummed by the spectrum', beads(0, 1, 1, 2, 2, 3, 3, 4, step='1/16T', rep=0, width=70))],
     'shuffle')
 
 # ------------------------------------------------------------------------------------------------ Colibri (dev_colib.h)
@@ -83,21 +77,14 @@ COLIBRI = device(
      choice('stay', 'Stay', [('0.5', '1/2 beat'), ('1', '1 beat'), ('2', '2 beats'), ('4', '4 beats')], '2'),
      choice('how', 'Fly', [('all', 'Up and down'), ('up', 'Only up'), ('down', 'Only down')], 'all'),
      choice('when', 'Come', [('always', 'Always'), ('between', 'Between the notes'), ('gaps', 'When I stop')], 'always')],
-    [('meadow', 'Gardens|Garden', dict(birds=3, sip='1/8', stay='2', oct=100, seed=2, lo=250, width=100, mix=50)),
-     ('hover', 'Gardens|Hovering octaves', dict(birds=4, sip='1/4', stay='2', oct=100, width=100, seed=12, mix=65)),
+    [('hover', 'Gardens|Hovering octaves', dict(birds=4, sip='1/4', stay='2', oct=100, width=100, seed=12, mix=65)),
      ('glitter', 'Gardens|Glitter above', dict(birds=3, sip='1/16', stay='2', oct=100, width=100, seed=7, mix=35)),
-     ('glitter3', 'Gardens|Glitter in triplets', dict(birds=3, sip='1/16T', stay='1', oct=100, how='up', lo=400, width=100, seed=14, mix=45)),
-     ('light', 'Gardens|Slow light', dict(birds=4, sip='1/4', stay='4', oct=100, how='up', lo=350, width=100, seed=21, mix=60)),
      ('one', 'One bird|Straight sixteenths', dict(birds=1, sip='1/16', stay='2', oct=0, width=0, mix=50)),
-     ('one3', 'One bird|Straight triplets', dict(birds=1, sip='1/8T', stay='2', oct=0, width=0, seed=5, mix=50)),
-     ('oneup', 'One bird|An octave up', dict(birds=1, sip='1/16', stay='1', oct=100, how='up', lo=200, width=0, seed=8, mix=50)),
-     ('busy', 'Rhythms|Nervous', dict(birds=2, sip='1/32', stay='0.5', oct=70, how='up', lo=300, seed=3, width=100, mix=40)),
-     ('alone', 'Rhythms|Mostly birds', dict(birds=4, sip='1/16', stay='2', oct=100, seed=2, width=100, mix=70)),
      ('hocket', 'Rhythms|Between the hits', dict(birds=2, sip='1/16', stay='1', oct=60, how='up', when='between', lo=200, seed=10, width=80, mix=50)),
-     ('flock', 'Answers|A flock after the phrase', dict(birds=4, sip='1/16T', stay='0.5', oct=80, rev=30, width=100, when='gaps', seed=9, mix=50)),
-     ('answer', 'Answers|The last note goes on', dict(birds=1, sip='1/16', stay='2', oct=0, width=0, when='between', seed=6, mix=50)),
-     ('snares', 'Held flowers|Two and four, held', dict(birds=4, sip='1/16', stay='1', oct=60, how='up', p1=5, p2=13, p3=21, p4=29, lo=250, width=90, seed=2, mix=45))],
-    'meadow')
+     ('hocket2', 'Rhythms|High birds between the hits', dict(birds=4, sip='1/16', stay='0.5', oct=100, how='up', when='between', lo=350, seed=4, width=100, mix=55)),
+     ('hover2', 'Rhythms|Hovering between the notes', dict(birds=4, sip='1/8', stay='2', oct=100, when='between', lo=220, seed=12, width=100, mix=52)),
+     ('flock', 'Answers|A flock after the phrase', dict(birds=4, sip='1/16T', stay='0.5', oct=80, rev=30, width=100, when='gaps', seed=9, mix=50))],
+    'hover')
 
 # ------------------------------------------------------------------------------------------------ Bad Signal (dev_bsig.h)
 def signal(squeeze=0, lost=0, jump=0, recep=100, **more):
@@ -111,20 +98,7 @@ BADSIGNAL = device(
      dial('recep', 'Reception', 0, 100, 85, '%'), dial('seed', 'Luck', 1, 99, 1, 'n'), dial('hold', 'Hold still', 0, 64, 0, 'n'), dial('mix', 'Mix', 0, 100, 100, '%')],
     [choice('when', 'Faults', [('free', 'Any time'), ('1/16', 'On 1/16'), ('1/8', 'On 1/8'), ('1/4', 'On the beat')], 'free'),
      choice('turn', 'Turn', [('disc', 'One turn of the disc'), ('1/8', '1/8'), ('1/16', '1/16'), ('1/32', '1/32')], 'disc')],
-    [('call', 'Calls|Video call', signal(58, 45)),
-     ('badline', 'Calls|A worse line', signal(62, 58, seed=4)),
-     ('room', 'Calls|Conference room', signal(52, 40, 0, 86, seed=7)),
-     ('freeze', 'Calls|The picture freezes', signal(56, 30, 40, when='1/16', turn='1/16', seed=6)),
-     ('copied', 'Files|Copied too often', signal(52, 18, seed=3)),
-     ('skip16', 'Discs|Skips on the beat', signal(0, 0, 55, when='1/16', turn='1/16', seed=2)),
-     ('skip32', 'Discs|Fast skip', signal(0, 0, 45, when='1/16', turn='1/32', seed=5)),
-     ('groove', 'Discs|One groove back', signal(30, 0, 45, when='1/8', turn='1/8', seed=8)),
-     ('kitchen2', 'Radio|Kitchen radio', signal(35, 0, 0, 62, seed=9)),
-     ('drive', 'Radio|Night drive', signal(0, 0, 0, 38, seed=2)),
-     ('packets', 'In the groove|Packets on sixteenths', signal(50, 55, when='1/16', hold=3)),
-     ('stutter', 'In the groove|Stuttering call', signal(55, 25, 65, when='1/16', turn='1/32', hold=8)),
-     ('all2', 'Everything|All at once', signal(58, 40, 35, 70, when='1/16', turn='1/16', seed=5)),
-     ('worn2', 'Everything|A little worn', signal(45, 15, 0, 88, seed=2))],
+    [('call', 'Calls|Video call', signal(58, 45))],
     'call')
 
 # -------------------------------------------------------------------------------------------- Punch Card (dev_pcard.h)
@@ -157,19 +131,14 @@ PUNCHCARD = device(
     # spread unevenly over the bar, each a single sixteenth or a short roll, most of them an octave up; the groove and the bass
     # stay where they are. Not good: pairs of columns that repeat an eighth, and Reverse (25 Dec 2026).
     [('catch', 'Loops|The needle catches', punch({(4, 8, 12): B1, 15: B1, 16: B2}, step='1/16')),
-     ('catchup', 'Loops|Catches, every other one higher', punch({(4, 12, 15): B1, (8, 14): B1 | UP, 16: B2 | UP}, step='1/16')),
      ('skyroll', 'Rolls|Roll up an octave', punch({7: ROLL, 8: ROLL | UP | B1, 15: ROLL, 16: ROLL | UP | B1}, roll='4', row='each')),
-     ('skyroll2', 'Rolls|Rolls that answer higher', punch({4: ROLL | UP | B1, 7: ROLL, 8: ROLL | UP | B1, 11: B1 | UP, 12: ROLL | UP | B1, 15: ROLL, 16: ROLL | UP | B1}, roll='3', row='each')),
-     ('speedup', 'Rolls|Faster and higher at the end', punch({(4, 8): B1 | UP, 12: B1, 13: ROLL, 14: ROLL | B1, 15: ROLL | UP | B2, 16: ROLL | UP | B1}, step='1/16', roll='2', row='each')),
      ('sparks', 'Octaves|Sparks', punch({(3, 7, 10, 15): B1 | UP, 12: B2 | UP}, step='1/16')),
-     ('threes', 'Octaves|Sparks in threes', punch({(3, 6, 9, 12, 15): B1 | UP}, step='1/16')),
      ('pairs', 'Octaves|A spark, then a catch', punch({(3, 7, 11, 15): B1 | UP, (4, 8, 12): B1, 16: B2}, step='1/16')),
-     ('stumble', 'Half speed|A short stumble', punch({(15, 16): HALF | UP | B2}, step='1/16')),
+     ('pairs2', 'Octaves|A spark, a catch, a gap', punch({(3, 7, 11, 15): B1 | UP, (4, 12): B1, (8, 14): MUTE, 16: B2 | UP}, step='1/16')),
+     ('rollair', 'Rolls|Rolls out of silence', punch({(6, 14): MUTE, (7, 15): ROLL, 8: ROLL | UP | B1, 16: ROLL | UP | B2}, roll='4', row='each')),
+     ('dice6', 'By chance|Sparks and gaps by chance', punch({(2, 6, 9, 14): MUTE, (3, 7, 10, 15): B1 | UP, (4, 12): B1, 16: ROLL | UP | B1}, step='1/16', skip=40, roll='3', seed=5)),
      ('air', 'Silence|Sparks with air around them', punch({(2, 6, 9, 14): MUTE, (3, 7, 10, 15): B1 | UP, 12: B2 | UP}, step='1/16')),
-     ('dice2', 'By chance|Never the same bar', punch({(3, 7, 10): B1 | UP, (4, 12, 16): B1, 8: ROLL, 14: B2 | UP, 15: ROLL | UP | B1}, step='1/16', skip=50, roll='3')),
-     ('dice3', 'By chance|Sparks by chance', punch({(3, 6, 7, 10, 11, 14): B1 | UP, (8, 16): ROLL | UP | B1}, step='1/16', skip=45, roll='2', seed=4)),
-     ('dice4', 'By chance|Catches by chance', punch({(3, 6, 8, 11, 12, 15): B1, (4, 14): B2, 16: ROLL}, step='1/16', skip=40, roll='3', seed=7)),
-     ('dice5', 'By chance|Rolls that come and go', punch({(4, 8, 12, 16): ROLL | B1, (3, 7, 10, 15): ROLL | UP | B1}, step='1/16', skip=55, roll='3', seed=2))],
+     ('dice2', 'By chance|Never the same bar', punch({(3, 7, 10): B1 | UP, (4, 12, 16): B1, 8: ROLL, 14: B2 | UP, 15: ROLL | UP | B1}, step='1/16', skip=50, roll='3'))],
     'catch', more={'card': [0] * 16})
 
 DEVICES = [ABACUS, COLIBRI, BADSIGNAL, PUNCHCARD]
@@ -218,25 +187,22 @@ UPGRADES = [
         ('w-log', 'Only a band|Hollow log in triplets', {**ECHO, 'blo': 240, 'bhi': 620, 'sync': '1/4 triplet', 'feedback': 58, 'ping': True, 'mix': 65, 'blv': 6}),
         ('w-sticks', 'Only a band|Sticks roll away', {**ECHO, 'blo': 750, 'bhi': 2200, 'sync': '1/16', 'feedback': 76, 'ping': True, 'mix': 60, 'blv': 9}),
         ('w-dub', 'Only a band|Dub from the next room', {**ECHO, 'blo': 320, 'bhi': 1300, 'sync': '1/4 dotted', 'feedback': 64, 'mix': 55, 'duck': 25, 'blv': 4})]),
-    ('ftsf', [HIT], [CURVE], [
-        ('u1-pull', 'Reverse and gate|Catches, and a pull into the bar', {'div': '16', 'mix': 100, 'steps': fxsteps({4: (1, .1), 8: (2, 1), 12: (1, .1), 15: (1, .5), 16: (2, 1)}), 'hit': -60, 'curve': 'up'}),
-        ('u1-echo', 'Reverse and gate|Loud hits turn, the rest catches', {'div': '16', 'mix': 100, 'steps': fxsteps({3: (2, 1), 4: (1, .1), 7: (2, 1), 10: (2, 1), 12: (1, .3), 15: (2, 1), 16: (1, .5)}), 'hit': -14, 'curve': 'down'})]),
-    ('tstop', [HIT], [CURVE], [
-        ('u1-loud', 'Reverse and stutter|Loud hits bounce off', stopsteps(range(2, 17, 2), rate='1/16', hit=-12, curve='down')),
-        ('u1-suck', 'Reverse and stutter|Pulled into the beat', stopsteps((4, 8, 12, 16), rate='1/16', hit=-60, curve='up'))]),
+    ('ftsf', [HIT], [CURVE], []),
+    ('tstop', [HIT], [CURVE], []),
     ('etape', HEADS, [choice('mode', 'Mode', [('One', 'One echo'), ('Two', 'Two sides'), ('Bounce', 'Bounce'), ('Pattern', 'Pattern'), ('Heads', 'Eight heads')], 'One'),
                       choice('hfb', 'Comes round', [('loop', 'The whole loop'), ('heads', 'What the heads play')], 'loop')], [
-        ('h-332', 'Eight heads|Three, three, two', {**TAPE, **heads(h3=(37.5, 100, 0, -45), h6=(75, 80, 15, 45), h8=(100, 55, 30, 0))}),
-        ('h-stair', 'Eight heads|From bass to air', {**TAPE, 'lowc': 60, 'highc': 16000, 'rep': 0, 'blend': 45, **heads(
-            h1=(12.5, 80, -62, 0), h2=(25, 75, -45, -20), h3=(37.5, 70, -28, 25), h4=(50, 65, -10, -35), h5=(62.5, 60, 15, 45), h6=(75, 55, 35, -55), h7=(87.5, 50, 52, 65), h8=(100, 45, 68, -80))}),
-        ('h-thin', 'Eight heads|Thin sparks, left and right', {**TAPE, 'highc': 18000, 'mach': 'Clean', 'rep': 30, 'patlen': 2, **heads(
-            h2=(18.75, 70, 60, -90), h4=(43.75, 85, 70, 90), h5=(56.25, 60, 60, -70), h7=(81.25, 80, 75, 70), h8=(93.75, 45, 65, 0))}),
         ('h-gallop', 'Eight heads|Galloping behind the beat', {**TAPE, 'mach': 'Loop', 'patlen': 1, 'rep': 35, 'lowc': 220, **heads(
             h4=(50, 55, 25, -35), h6=(75, 100, 10, 35), h8=(100, 65, 0, 0))}),
+        ('h-canter', 'Eight heads|Rolling triplets behind the beat', {**TAPE, 'mach': 'Loop', 'patlen': 1, 'rep': 35, 'lowc': 220, **heads(
+            h3=(33.333, 55, 25, 40), h6=(66.667, 100, 10, -35), h8=(100, 60, 0, 0))}),
+        ('h-skip', 'Eight heads|Skipping along', {**TAPE, 'mach': 'Loop', 'patlen': 2, 'rep': 30, 'lowc': 220, **heads(
+            h2=(12.5, 60, 20, -45), h3=(37.5, 100, 10, 40), h5=(50, 55, 25, -30), h7=(87.5, 70, 0, 45))}),
+        ('h-corridor', 'Eight heads|A corridor of tape', {**TAPE, 'patlen': 2, 'rep': 0, 'drag': 30, 'blend': 38, 'lowc': 250, **heads(
+            h1=(3, 85, 5, -85), h2=(6.4, 85, 5, 85), h3=(10.3, 78, 5, -60), h4=(15.1, 70, 0, 65), h5=(20.8, 60, -5, -90), h6=(28, 50, -10, 90), h7=(36.6, 40, -20, -50), h8=(47, 32, -30, 50))}),
+        ('h-tiles', 'Eight heads|A small room with tiles', {**TAPE, 'mach': 'Clean', 'patlen': 1, 'rep': 12, 'blend': 32, 'lowc': 320, 'highc': 16000, **heads(
+            h1=(2.7, 90, 20, 80), h2=(5.1, 88, 20, -80), h3=(8.3, 78, 15, 55), h4=(12.9, 70, 15, -60), h5=(17.2, 60, 10, 90), h6=(23.9, 48, 5, -90), h7=(30.7, 38, 0, 40), h8=(39.4, 30, -10, -45))}),
         ('h-slaps', 'Eight heads|A small room of tape', {**TAPE, 'patlen': 1, 'rep': 0, 'drag': 30, 'blend': 35, 'lowc': 250, **heads(
-            h1=(3.5, 90, 0, -80), h2=(6.2, 85, 5, 80), h3=(9.8, 75, 10, -55), h4=(14.6, 65, 10, 60), h5=(19.1, 55, 0, -90), h6=(26.3, 45, -10, 90), h7=(33.7, 35, -20, -40), h8=(43.1, 28, -30, 45))}),
-        ('h-weave', 'Eight heads|The heads weave a carpet', {**TAPE, 'mach': 'Haze', 'hfb': 'heads', 'patlen': 4, 'rep': 80, 'smear': 30, 'splace': 'Loop', 'lowc': 300, 'highc': 7000, 'blend': 38, **heads(
-            h1=(9.375, 60, 0, -60), h3=(28.125, 80, 20, 60), h5=(46.875, 70, 0, -85), h7=(71.875, 90, 30, 85), h8=(100, 60, 0, 0))})]),
+            h1=(3.5, 90, 0, -80), h2=(6.2, 85, 5, 80), h3=(9.8, 75, 10, -55), h4=(14.6, 65, 10, 60), h5=(19.1, 55, 0, -90), h6=(26.3, 45, -10, 90), h7=(33.7, 35, -20, -40), h8=(43.1, 28, -30, 45))})]),
 ]
 
 
