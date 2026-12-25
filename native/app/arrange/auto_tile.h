@@ -30,6 +30,7 @@ class AutoTile : public View {
   std::function<void(std::vector<float>& was, std::vector<float>& now)> picture;
   bool dots = false;                                  // the picture shows `now` as dots with lines between them
   bool always = false;                                // it has no rest: never drawn as off
+  bool tells = false;                                 // at rest it says its value, not "off"
 
   // a span: two values, dragged up and down in the picture (the top, the bottom, or both by the middle)
   double* low = nullptr;                              // then `value` is the top one

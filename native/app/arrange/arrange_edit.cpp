@@ -2741,6 +2741,8 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     c->drawRect(SkRect::MakeLTRB(0, lb, w, slot.bottom()), body);
     c->drawRect(SkRect::MakeXYWH(0, slot.top(), w, 1), line);
     c->drawRect(SkRect::MakeXYWH(0, slot.bottom() - 1, w, 1), line);
+    if (fS->autoEd && fS->autoEd->alpha >= 1)  // what each of its rows is about
+      for (const auto& [y, n] : fS->autoEd->names()) textAt(c, x, n, w - 12 - textW(x, n, 11.5f), slot.top() + y + 4, 11.5f, th.lab);
     SkPaint p = fillP(withAlpha(SK_ColorBLACK, (th.light ? 0.12f : 0.26f) * fS->autoShade()));
     p.setAntiAlias(true);
     for (size_t i = 0; i < S->tracks.size(); ++i)

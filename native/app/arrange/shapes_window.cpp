@@ -20,7 +20,7 @@ class ShapeTile : public View {
  public:
   static constexpr float kH = 60;
   ShapeTile(std::string name, const std::vector<song::Pt>& p, bool on, std::function<void()> pick) : fName(std::move(name)), fOn(on), fLine(!p.empty()), fPick(std::move(pick)) {
-    width(72).height(kH);
+    width(76).height(kH);
     cursor = Cursor::Point;
     for (int i = 0; i <= 80; ++i) fY[i] = (float)std::clamp(song::ptsAt(p, i / 80.0, 0.5), 0.0, 1.0);
   }

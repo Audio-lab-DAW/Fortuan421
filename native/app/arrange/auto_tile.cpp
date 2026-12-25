@@ -99,7 +99,7 @@ bool AutoTile::pointer(const PointerEvent& e, SkPoint p) {
     std::vector<MenuItem> m;
     for (double v : all) {
       MenuItem i;
-      i.label = v == fWay.rest && !always ? "Off" : say ? say(v) : std::to_string(v);
+      i.label = v == fWay.rest && !always && !tells ? "Off" : say ? say(v) : std::to_string(v);
       i.check = true;
       i.checked = std::fabs(v - *fV) < 1e-9;
       i.run = [this, v] { if (View::alive(this)) { set(v); done(); } };
@@ -216,7 +216,7 @@ void AutoTile::paint(SkCanvas* c, const Ctx& x) {
     if (hot) c->drawRect(SkRect::MakeLTRB(to - 1, y - 2, to + 1, y + 3), fillP(th.ink));
   }
   const float ty = w.bottom() + 18;
-  std::string v = fClick ? "" : rest ? "off" : say ? say(*fV) : "";
+  std::string v = fClick ? "" : rest && !tells ? "off" : say ? say(*fV) : "";
   const float vw = textW(x, v, 9.5f), room = w.width() - (v.empty() ? 0 : vw + 4);
   float size = 10.5f;
   while (size > 8 && textW(x, fName, size) > room) size -= 0.5f;

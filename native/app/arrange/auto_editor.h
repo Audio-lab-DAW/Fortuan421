@@ -44,10 +44,11 @@ class AutoEditor : public View, public AutoControls {
   void finish(bool keep);
 
   static constexpr float kStrip = 20, kRow = 36;  // the strip over the lane, the first row of controls
+  std::vector<std::pair<float, const char*>> names() const;  // what stands beside its rows, under the lane's header: from its top
   float panel(float width) const;                 // how high the part under the lane is
   void place();                                   // the lane or the room moved
   double r0 = 0, r1 = 16;   // the range, in song beats
-  void apply() { run("", true); }  // runs the pipeline and writes the lane (tests set the fields above, then call this)
+  void apply() { show(); run("", true); }  // runs the pipeline and writes the lane (tests set the fields above, then call this)
   bool setRange(Range r);   // false = there is no such range now
   Range range() const { return fRange; }
   void setBars(double n);   // how long it is, from where it starts

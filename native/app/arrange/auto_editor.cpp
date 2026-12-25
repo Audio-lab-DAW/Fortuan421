@@ -181,7 +181,7 @@ class ShapeButton : public View {
     q.setAntiAlias(true);
     c->drawPath(v, q);
     const AutoShape* sh = autoShape(fE->gen);
-    textAt(c, x, sh ? sh->name : "Shape", 0, 61, 10.5f, on ? th.ink : th.lab);
+    textAt(c, x, sh ? sh->name : "No shape", 0, 61, 10.5f, on ? th.ink : th.lab);
   }
   bool pointer(const PointerEvent& e, SkPoint p) override {
     if (e.kind == PointerEvent::Down && e.button == 0) { fHeld = true; invalidate(); return true; }
@@ -442,13 +442,13 @@ void AutoEditor::buildShape() {
       const auto change = t->onChange;
       t->onChange = [this, change] { count = (int)std::lround(fCount); change(); };
       t->say = [](double v) { return num(v, 0); };
-      t->always = true;
+      t->tells = true;
     } else if (p.k == ShapeParam::Form) {
       if (form < 0) form = p.rest;
       for (double h : {0.25, 0.5, 0.75}) if (h > p.lo && h < p.hi && std::fabs(h - p.rest) > 0.02) w.holds.push_back(h);
       t = mine(fShapeBox->add<AutoTile>(p.name, p.tip, w, &form), "form");
       t->say = [](double v) { return num(v * 100, 0) + " %"; };
-      t->always = true;  // a shape always has a width or a peak
+      t->tells = true;  // a shape always has a width or a peak
     } else {
       w.power = 1.4;
       w.holds = {-0.5, -0.25, 0.25, 0.5};
@@ -485,6 +485,7 @@ void AutoEditor::buildShape() {
   } else {
     t = mine(fShapeBox->add<AutoTile>("Between", "Its lowest and its highest value", AutoTile::Way{0, 1, 1}, &hi), "span");
     t->low = &lo;
+    t->tells = true;
     t->say = [this](double v) { return num(lo * 100, 0) + "\xE2\x80\x93" + num(v * 100, 0) + " %"; };
     t->picture = [this](std::vector<float>&, std::vector<float>& now) {
       const AutoShape* s = autoShape(gen);
@@ -500,6 +501,13 @@ float AutoEditor::panel(float w) const { return BendBand::kH + kRow + (twoRows(w
 float AutoEditor::laneX(double beat) const { return float((beat - fS->view().x0) * fS->view().ppb); }
 double AutoEditor::laneBeat(float x) const { return fS->view().x0 + x / fS->view().ppb; }
 float AutoEditor::curveH() const { return fS->laneHeight(track(), lane()); }
+
+std::vector<std::pair<float, const char*>> AutoEditor::names() const {
+  const float y = kStrip + curveH(), t = y + BendBand::kH + kRow;
+  std::vector<std::pair<float, const char*>> n{{kStrip / 2, "Range"}, {y + BendBand::kH / 2, "Bend"}, {t + 23, "Shape"}};
+  if (twoRows(fS->timelineWidth())) n.push_back({t + AutoTile::kH + 8 + 20, "Change"});
+  return n;
+}
 
 void AutoEditor::place() {
   const int t = track(), l = lane();
@@ -942,7 +950,7 @@ void AutoEditor::run(const char* tag, bool send) {
     fSendLater = true;
   }
   fSteps[(size_t)fAt] = step();
-  fTag = tag;
+  fTag = wrote || join ? tag : "";  // nothing changed yet: what comes next is a step of its own, not part of the one before
   if (fSendLater && (send || fParam)) {
     if (fParam) fS->autoChanged(); else fS->envelopesChanged();
     fSendLater = false;

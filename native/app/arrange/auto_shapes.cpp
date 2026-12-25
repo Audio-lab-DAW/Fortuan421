@@ -15,6 +15,7 @@ namespace {
 using song::Pt;
 using Dots = std::vector<Pt>;
 constexpr double kJump = 1e-3;
+constexpr double kRound = -0.82;  // how steep the S-curve is that comes closest to a sine
 Pt P(double b, double v, std::string s = "", double c = 0) { Pt p; p.b = b; p.v = v; p.s = std::move(s); p.c = c; return p; }
 
 }  // namespace
@@ -90,7 +91,7 @@ Dots autoGenerate(const AutoControls& o, double a, double b, double n) {
     auto at = [&](double t, double v, const char* s = "", double c = 0) { one.push_back(P(t, v, s, c)); };
     const double j = e / L;  // a jump
     if (g == "mine") { for (const Pt& p : o.mine) { one.push_back(p); one.back().b = std::min(p.b, 1 - j); } if (!one.empty()) end = o.mine.back().v; }
-    else if (g == "sine") { at(0, 0, "sc", -1); at(form, 1, "sc", -1); }
+    else if (g == "sine") { at(0, 0, "sc", kRound); at(form, 1, "sc", kRound); }
     else if (g == "tri") { at(0, 0, "", cv); at(form, 1, "", -cv); }
     else if (g == "sawup") { at(0, 0, "", cv); at(1 - j, 1); }
     else if (g == "sawdn") { at(0, 1, "", cv); at(1 - j, 0); }
@@ -223,7 +224,14 @@ double autoBendWeight(const AutoBend& d, double u) {
 }
 
 namespace {
-// every shaped and bent line as straight pieces, none longer than `most`
+// one line of the lane as straight pieces, n of them where it is bent
+Dots plain(const Pt& a, const Pt& z, int n) {
+  if (!a.s.empty()) return song::bake({a, z});
+  Dots r;
+  for (int k = 0; k <= n; ++k) r.push_back(P(a.b + (z.b - a.b) * k / n, a.v + (z.v - a.v) * song::segF((double)k / n, a)));
+  return r;
+}
+// every shaped and bent line as straight pieces, none longer than `most` (what is worked out in between; fitPts makes few lines of it)
 Dots straight(const Dots& p, double most) {
   Dots r;
   for (size_t i = 0; i + 1 < p.size(); ++i) {

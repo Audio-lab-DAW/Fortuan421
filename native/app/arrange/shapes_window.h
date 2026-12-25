@@ -14,7 +14,7 @@ class AutoEditor;
 
 class ShapesWindow : public Box {
  public:
-  static constexpr float kW = 7 * 72 + 6 * 6 + 24;
+  static constexpr float kW = 7 * 76 + 6 * 6 + 24;
   ShapesWindow(ArrangeScreen* s, AutoEditor* e);
   std::string describe() const override { return "Shapes"; }
   float tall() const { return fTall; }
