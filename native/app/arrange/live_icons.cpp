@@ -61,7 +61,6 @@ bool MovingButton::tick(double now) {
   if (fStart < 0) fStart = now;  // the first frame: at rest the window's clock stood
   const double t = now - fStart;
   if (t >= fLen) {
-    if (again() && !Tween::instant) { fStart = now; fDrawn = -1; fT = 0; return true; }
     fLen = 0;
     fT = -1;
     ended();

@@ -842,12 +842,16 @@ int main(int argc, char** argv) {
     secs(2);
     check(!K->running(), "Messages: once");
     W.notify("The song file could not be saved: a test", ui::kMustSee);
-    secs(6);
-    check(K->running(), "Messages: what must not be missed rings on");
+    secs(2.5);
+    check(!K->running() && r.frames(60) == 0, "Messages: between two rings nothing is drawn");
+    A->nowAndThen(2e7, true);
+    A->nowAndThen(2e7 + 5, true);
+    check(K->running(), "Messages: what must not be missed rings again after a few seconds");
+    secs(2.5);
     const auto& hist = r.app->frame().notices.history();
     check(hist.size() >= 2 && hist[0].kind == ui::kMustSee && hist[1].kind == 2, "Messages: both are in the list");
     r.app->frame().cmds.run("view.notifications");
-    secs(2);
+    A->nowAndThen(2e7 + 20, true);
     check(!K->running(), "Messages: the list was opened: it stops");
     closeMenus();
     while (!W.layers().empty()) W.closeLayer(W.layers().back());
@@ -910,7 +914,7 @@ int main(int argc, char** argv) {
     // now and then
     ui::AskButton* X = A->askButton();
     ui::SettingsMark* Q = A->settingsMark();
-    double clock = 1e7;  // later than anything the app itself has waited for
+    double clock = 3e7;  // later than anything the app itself has waited for
     int looks = 0, waves = 0;
     for (const double end = clock + 300; clock < end;) {
       clock += A->nowAndThen(clock, true);

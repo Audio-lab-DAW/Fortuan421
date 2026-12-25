@@ -318,7 +318,7 @@ draws them and holds their short moves (`MovingButton`), `arrange/live_moves.cpp
 | Metronome | case with a solid foot, arm with a weight | with the beat while it is on and the song plays; once over and back under the pointer |
 | Record automation | the line of the automation that plays, the last second and a half | with that automation (`curvePick`: the one that moves most, the selected track's first); while a control is written the dot is a red pen |
 | Clock | T+ while the song stands, a moon round its planet while it plays (once in four bars) | the T becomes the planet and the + the moon, 0.7 s |
-| Messages | bell | rings once for a warning or an error; rings on only for `ui::kMustSee` (a song that could not be saved or loaded) until the list is opened |
+| Messages | bell | rings once for a warning or an error; rings again every few seconds only for `ui::kMustSee` (a song that could not be saved or loaded) until the list is opened |
 | Time Machine | clock with an arrow back | its hands run back once when the song changes, under the pointer, and when another version is picked in its window |
 | Snap | magnet | two pieces jump to it in 0.16 s when what is dragged snaps to another place |
 | Browser | books on a shelf | a book slides out while the Browser is open, a little under the pointer |

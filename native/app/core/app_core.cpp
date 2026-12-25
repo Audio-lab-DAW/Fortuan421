@@ -945,6 +945,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   ui::noticeHeard = [this](const std::string& text, int kind) {
     fFrame->notices.heard(text, kind);
     if (kind >= 2) fArr->bellButton()->ring();
+    if (kind >= ui::kMustSee) nowAndThen();  // it rings again until the list is opened
   };
   mark->settingsOpen = [this] {
     for (ui::View* l : fUi.layers()) if (l->winId == "settings") return true;

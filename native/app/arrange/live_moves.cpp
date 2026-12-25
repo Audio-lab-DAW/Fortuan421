@@ -77,6 +77,10 @@ double ArrangeScreen::nowAndThen(double clock, bool may) {
     if (due(fBoltDue, 2.6, 3.4, true) && may) fBolt->pass();
     next = std::min(next, fBoltDue);
   } else fBoltDue = 0;
+  if (fBell->urgent && fBell->urgent()) {  // a pause between two rings: nothing is drawn meanwhile
+    if (due(fBellDue, 4.5, 4.5, false) && may) fBell->ring();
+    next = std::min(next, fBellDue);
+  } else fBellDue = 0;
   return std::max(0.05, next - clock);
 }
 

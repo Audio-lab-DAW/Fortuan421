@@ -28,7 +28,6 @@ class MovingButton : public WebButton {
 
  protected:
   bool run(double len, bool always = false);  // from its beginning; false = nothing may move
-  virtual bool again() { return false; }      // the move is over: once more?
   virtual void ended() {}
   double fStep = 0.030;                       // seconds between two pictures (a little under a thirtieth)
 
@@ -106,8 +105,8 @@ class HistoryButton : public WebButton {
   double fLast = -1;
 };
 
-// Messages: the bell rings once for a warning or an error. It rings on only for what must not be missed (a song that could
-// not be saved), until the list is opened
+// Messages: the bell rings once for a warning or an error. For what must not be missed (a song that
+// could not be saved) it rings again every few seconds (nowAndThen), until the list is opened
 class BellButton : public MovingButton {
  public:
   explicit BellButton(std::function<void()> click);
@@ -117,7 +116,6 @@ class BellButton : public MovingButton {
 
  protected:
   void picture(SkCanvas* c, const Ctx& x, const SkRect& r, SkColor ink) const override;
-  bool again() override { return urgent && urgent(); }
 };
 
 // The keyboard window: four white and three black keys, hollow. A key fills while its note is held
