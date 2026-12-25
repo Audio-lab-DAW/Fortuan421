@@ -2290,7 +2290,7 @@ void testMoves(Rig& R) {
   drag(q, {q.x() + 2 * beat, q.y()}, 0);
   check(std::fabs(R.clip("c4")->fi - 2) < .05 && same(R.clip("c3")->fi, R.clip("c4")->fi) && R.val("m2").get("fi").num() == 0, "a fade in on both audio clips, none on the notes (" + std::to_string(R.clip("c4")->fi) + ")");
   R.shot("moves_group_fade");
-  q = {rect("c4").left() + R.clip("c4")->fi * beat / 2, 0};
+  q = {rect("c4").left() + float(R.clip("c4")->fi * beat / 2), 0};
   {
     const SkRect r = rect("c4");
     q.fY = r.bottom() - .5f * (r.height() - 16);
