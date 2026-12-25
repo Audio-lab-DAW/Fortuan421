@@ -1708,6 +1708,7 @@ bool ArrangeScreen::key(const KeyEvent& e) {
       if (fPeek.home) { dockMap(false); fPeek.armed = false; return true; }
       if (fTimeline->cancelHand() || fHeaders->cancelDrag()) return true;
       if (fSongOv->isOpen()) { fSongOv->leave(); return true; }
+      if (clipWork) { clipWork->escape(); return true; }
       if (clipDrawEnd && clipDrawEnd()) return true;
       if (inClip && inClip->escape()) return true;
       if (editingAudio()) { fAudioBar->close(); return true; }
@@ -2189,6 +2190,7 @@ void ArrTimeline::paintOver(SkCanvas* c, const Ctx& x) {
     c->drawRect(fBox.makeInset(0.5f, 0.5f), lineP(withAlpha(x.th.accent, 0.8f)));
   }
   if (fS->inClip && fS->inClip->track() >= 0) fS->inClip->paintClip(c, x);
+  if (fS->clipWork) fS->clipWork->drawOver(c, x);
   fHand->drawOver(c, x);
   if (fS->autoEd) fS->autoEd->paintLane(c, x);
   edge.paintOver(c, x);

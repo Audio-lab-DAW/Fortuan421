@@ -318,7 +318,7 @@ const BarLine kBar[] = {
     item("Audio Clip Device", "clip.device"),
     item("Spectrum View", "audio.spectral"),
     line(),
-    item("Strip Silence…", "clip.stripSilence"),
+    item("Remove Silence…", "clip.stripSilence"),
     item("Slice…", "smp.slice"),
     item("Slice to Drum Pads", "clip.toDrumPads"),
     item("Consolidate…", "clip.consolidate"),
