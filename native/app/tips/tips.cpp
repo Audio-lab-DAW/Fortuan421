@@ -572,6 +572,13 @@ const std::vector<Tip>& all() {
          a.click(clip(kGuitar, 0, 0.5f, 0.6f)).wait(0.2).let([](Screen& A) { A.setTool(Screen::Tool::Pointer); });
        },
        [](Screen& A) { return clips(A, kVocal) == 3 && clips(A, kGuitar) == 3 && A.tool == Screen::Tool::Pointer; }},
+      {"tool.more", "Tools", "One more tool on a held key", "Settings > Shortcuts > Mouse tools: keys you hold and buttons of your mouse get tools of their own. Here {Mod} has the Scissors.",
+       {{P}, {0, Key::Unknown, "click"}}, kMid, [](Screen& A) { A.setMoreTools({{{P, 0}, Screen::Tool::Scissors, ""}}); },
+       [](Act& a) {
+         a.to(clip(kVocal, 0, 0.35f, 0.6f)).hold(P).click(clip(kVocal, 0, 0.35f, 0.6f)).wait(0.2).click(clip(kGuitar, 0, 0.5f, 0.6f)).hold(0).wait(0.2);
+         a.click(clip(kGuitar, 1, 0.5f, 0.6f));
+       },
+       [](Screen& A) { return clips(A, kVocal) == 3 && clips(A, kGuitar) == 3 && A.tool == Screen::Tool::Pointer; }, "tool.more"},
   };
   return T;
 }

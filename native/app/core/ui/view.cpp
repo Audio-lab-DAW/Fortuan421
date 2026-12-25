@@ -1860,6 +1860,37 @@ static bool typesText(const KeyEvent& e) {
   }
 }
 
+bool Window::keyButton(const KeyEvent& e) {
+  auto press = [&](PointerEvent::Kind kind) {
+    PointerEvent p;
+    p.kind = kind;
+    p.x = fPtr.x() * fTheme.zoom;
+    p.y = fPtr.y() * fTheme.zoom;
+    p.button = kKeyButton + (int)e.key;
+    p.mods = e.mods;
+    pointer(p);
+  };
+  if (fKeyHand != Key::Unknown) {
+    if (e.key != fKeyHand) return false;
+    if (!e.down) {
+      press(PointerEvent::Up);
+      fKeyHand = Key::Unknown;
+    }
+    return true;  // the key repeats while it is held
+  }
+  if (!e.down || e.repeat || e.key == Key::Unknown || keyCapture || fCapture || (fFocus && View::alive(fFocus) && fFocus->typing())) return false;
+  if (!fHover || !View::alive(fHover)) return false;
+  if (View* top = keyLayer()) {  // under an open menu or window the keys are not for what the pointer rests on
+    View* v = fHover;
+    while (v && v != top) v = v->parent();
+    if (!v) return false;
+  }
+  if (!fHover->keyIsButton(e.key, e.mods, fHover->toLocal(fPtr))) return false;
+  press(PointerEvent::Down);
+  fKeyHand = e.key;
+  return true;
+}
+
 bool Window::key(const KeyEvent& e) {
   if (fFocus && !View::alive(fFocus)) fFocus = nullptr;
   if (!e.down) {

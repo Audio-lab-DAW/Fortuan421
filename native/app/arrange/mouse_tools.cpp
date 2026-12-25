@@ -218,7 +218,7 @@ int ArrangeScreen::moreFor(uint32_t mods, int button) const {
 void ArrangeScreen::moreDown(int i) {
   if (i >= (int)fMore.size() || i == fMoreDown) return;
   fMoreDown = i;
-  if (i >= 0) fMoreLast = i;
+  if (i > 0) fMoreLast = i;  // the first one has the third button, it never shows on the fourth
   moreRedraw();
 }
 
@@ -248,7 +248,7 @@ float keysW(uint32_t mods) {
 }
 bool showsMouse(const MouseTrigger& t) { return !t.mods || t.button; }
 float triggerW(const MouseTrigger& t) { return keysW(t.mods) + (showsMouse(t) ? kMouseW : 0) + (t.mods && t.button ? 2 : 0); }
-float buttonW(const MouseTrigger& t) { return 5 + triggerW(t) + 4 + kIcon + 3 + kArrow + 1; }
+float buttonW(const MouseTrigger& t) { return 5 + triggerW(t) + 4 + kIcon + 3 + kArrow + 6; }
 }  // namespace
 
 void ArrangeScreen::moreRedraw() {
@@ -267,7 +267,7 @@ void ArrangeScreen::moreButtons() {
       if (c.view != fMoreBtn[k]) continue;
       other |= c.gone != (w[k] <= 0) || c.width != w[k];
       c.gone = w[k] <= 0;
-      if (w[k] > 0) { c.width = w[k]; fMoreBtn[k]->width(w[k]); }
+      if (w[k] > 0) { c.width = w[k]; fMoreBtn[k]->width(w[k]).grow(w[k]); }
     }
   for (int k = 0; k < 2 && k < (int)fMore.size(); ++k) {
     std::string t = k == 0 || fMore.size() == 2 ? triggerName(fMore[(size_t)k].on) + ": " + toolInfo(fMore[(size_t)k].tool).name
