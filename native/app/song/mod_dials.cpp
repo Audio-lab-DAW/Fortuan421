@@ -1,0 +1,128 @@
+// Fortuan Native: a modulator's own dials as knobs (mod_dials.h).
+#include "song/mod_dials.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "song/sigil.h"
+#include "song/vector_map.h"
+
+namespace fn::song {
+using fm::Value;
+
+namespace {
+dev::ParamDef def(const char* k, const char* label, const char* unit, double lo, double hi, double d, bool log = false, bool count = false) {
+  dev::ParamDef p;
+  p.k = k; p.label = label; p.unit = unit; p.lo = lo; p.hi = hi; p.def = d; p.log = log; p.count = count;
+  return p;
+}
+double num(const Value& o, const std::string& k, double d) { Value v = o.get(k); return v.isNum() && std::isfinite(v.num()) ? v.num() : v.isBool() ? (v.boolean() ? 1 : 0) : d; }
+bool routeKey(const std::string& k) { return k.size() > 2 && k[1] == '@' && (k[0] == 'd' || k[0] == 'c' || k[0] == 's'); }
+}  // namespace
+
+const std::vector<NoteLen>& modNotes(const std::string& type) {
+  static const std::vector<NoteLen> up = {{"1/32", .125}, {"1/16T", 1 / 6.0}, {"1/16", .25}, {"1/8T", 1 / 3.0}, {"1/8", .5}, {"1/4T", 2 / 3.0}, {"1/4", 1},
+                                          {"1/2", 2}, {"1 bar", 4}, {"2 bars", 8}, {"4 bars", 16}, {"8 bars", 32}, {"16 bars", 64}};
+  static const std::vector<NoteLen> down(up.rbegin(), up.rend());
+  return type == "sigil" ? down : up;  // a Sigil's Speed: faster to the right
+}
+int noteAt(const std::string& type, double n) { const int c = (int)modNotes(type).size() - 1; return std::clamp((int)std::lround(n * c), 0, c); }
+double noteNorm(const std::string& type, double beats) {
+  const auto& N = modNotes(type);
+  size_t best = 0;
+  auto off = [&](size_t i) { return std::fabs(std::log(std::max(1e-3, beats) / N[i].beats)); };
+  for (size_t i = 1; i < N.size(); ++i) if (off(i) < off(best)) best = i;
+  return (double)best / (double)(N.size() - 1);
+}
+
+const std::vector<ModDial>& modDials(const std::string& t) {
+  static const std::vector<ModDial> lfo = {{def("sync", "Rate", "", 0, 1, 4), "per", true}, {def("hz", "Rate (Hz)", "Hz", .02, 20, 1, true), "hz"},
+                                           {def("ph", "Phase", "x%", 0, 1, 0), "ph"}, {def("amt", "Amount", "x%", 0, 1, 1), "amt"}};
+  static const std::vector<ModDial> rnd = {{def("sync", "Rate", "", 0, 1, 1), "per", true}, {def("amt", "Amount", "x%", 0, 1, 1), "amt"}};
+  static const std::vector<ModDial> steps = {{def("sync", "Rate", "", 0, 1, 1), "per", true}, {def("n", "Steps", "n", 4, 16, 16, false, true), "n"},
+                                             {def("gl", "Glide", "x%", 0, 1, .2), "gl"}, {def("amt", "Amount", "x%", 0, 1, 1), "amt"}};
+  static const std::vector<ModDial> env = {{def("a", "Attack", "ms", 1, 4000, 10, true), "a"}, {def("d", "Decay", "ms", 1, 4000, 200, true), "dc"},
+                                           {def("s", "Sustain", "x%", 0, 1, .6), "su"}, {def("r", "Release", "ms", 1, 8000, 300, true), "rl"},
+                                           {def("amt", "Amount", "x%", 0, 1, 1), "amt"}};
+  static const std::vector<ModDial> side = {{def("th", "Threshold", "dB", -60, 0, -40), "th"}, {def("at", "Attack", "ms", .1, 200, 5, true), "at"},
+                                            {def("rl", "Release", "ms", 5, 2000, 120, true), "rl"}, {def("amt", "Amount", "x%", 0, 1, 1), "amt"}};
+  static const std::vector<ModDial> sigil = {
+      {def("sync", "Speed", "", 0, 1, 4), "per", true}, {def("hz", "Speed (Hz)", "Hz", .02, 20, .5, true), "hz"}, {def("turn", "Turn", "times", -8, 8, 0), "tu"},
+      {def("ang", "Angle", "turns", 0, 1, 0), "ang"}, {def("size", "Size", "x%", 0, 2, 1), "size"}, {def("str", "Stretch", "x%", -1, 1, 0), "str"},
+      {def("ro", "Round", "x%", 0, 1, 0), "ro"}, {def("re", "Wait", "x%", 0, 1, 0), "re"}, {def("mo", "Morph", "x%", 0, 1, 0), "mo"},
+      {def("sk", "Shake", "x%", 0, 1, 0), "sk"}, {def("ph", "Start", "x%", 0, 1, 0), "ph"}, {def("pu", "Push", "x%", 0, 1, 0), "pu"},
+      {def("amt", "Amount", "x%", 0, 1, 1), "amt"}};
+  static const std::vector<ModDial> pass = {{def("n", "Up to", "n", 2, 32, 4, false, true), "n"}, {def("amt", "Amount", "x%", 0, 1, 1), "amt"}};
+  static const std::vector<ModDial> none;
+  return t == "lfo" ? lfo : t == "rnd" ? rnd : t == "steps" ? steps : t == "env" ? env : t == "side" ? side : t == "sigil" ? sigil : t == "pass" ? pass : none;
+}
+const ModDial* modDial(const std::string& type, const std::string& key) {
+  static const ModDial d{def("d", "Depth", "x%", -1, 1, .35), "od"}, c{def("c", "Centre", "x%", -1, 1, 0), "oc"}, s{def("s", "Ahead", "x%", 0, 1, 0), "ah"};
+  if (routeKey(key)) return key[0] == 'd' ? &d : type != "sigil" ? nullptr : key[0] == 'c' ? &c : &s;
+  for (const ModDial& q : modDials(type)) if (q.def.k == key) return &q;
+  return nullptr;
+}
+bool modDialShows(const Value& m, const ModDial& d) {
+  const std::string_view t = m.get("type").str();
+  if (t != "lfo" && t != "sigil") return true;
+  const bool syn = num(m.get("p"), "syn", 1) != 0;
+  return d.notes ? syn : d.def.k == "hz" ? !syn : true;
+}
+std::string modTypeName(const std::string& t) {
+  return t == "rnd" ? "Random" : t == "steps" ? "Steps" : t == "env" ? "Envelope" : t == "side" ? "Sidechain" : t == "vmap" ? "Vector Map" : t == "sigil" ? "Sigil" : t == "pass" ? "Pass count" : "LFO";
+}
+
+int modIndex(const Value& M, const std::string& id) {
+  for (size_t i = 0; i < M.size(); ++i) if (M.at(i).get("id").str() == id) return (int)i;
+  return -1;
+}
+namespace {
+int routeOf(const Value& R, const std::string& pid) {
+  for (size_t i = 0; i < R.size(); ++i) if (R.at(i).get("pid").str() == pid) return (int)i;
+  return -1;
+}
+}  // namespace
+double modDialValue(const Value& m, const std::string& key) {
+  const ModDial* q = modDial(std::string(m.get("type").str()), key);
+  if (!q) return 0;
+  if (!routeKey(key)) return num(m.get("p"), key, q->def.def);
+  const int r = routeOf(m.get("routes"), key.substr(2));
+  return r < 0 ? q->def.def : num(m.get("routes").at((size_t)r), key.substr(0, 1), q->def.def);
+}
+Value modDialSet(const Value& m, const std::string& key, double v) {
+  if (!routeKey(key)) return fm::objWith(m, fm::key("p"), fm::objWith(m.get("p").isObj() ? m.get("p") : fm::emptyObj(), fm::key(key), Value::num(v)));
+  const Value R = m.get("routes");
+  const int at = routeOf(R, key.substr(2));
+  if (at < 0) return m;
+  std::vector<Value> xs;
+  for (size_t i = 0; i < R.size(); ++i) xs.push_back((int)i == at ? fm::objWith(R.at(i), fm::key(key.substr(0, 1)), Value::num(v)) : R.at(i));
+  return fm::objWith(m, fm::key("routes"), fm::makeArr(std::move(xs)));
+}
+std::string modPid(const std::string& t, const std::string& m, const std::string& key) { return "m:" + t + ":" + m + ":" + key; }
+bool modPidParts(const std::string& pid, std::string& track, std::string& mod, std::string& key) {
+  if (pid.rfind("m:", 0) != 0) return false;
+  const size_t a = pid.find(':', 2), b = a == std::string::npos ? a : pid.find(':', a + 1);
+  if (b == std::string::npos) return false;
+  track = pid.substr(2, a - 2); mod = pid.substr(a + 1, b - a - 1); key = pid.substr(b + 1);
+  return true;
+}
+bool modFull(const Value& m) { return (isVm(m) || isSg(m)) && m.get("routes").size() >= kVmOutputs; }
+
+bool modLoops(const Value& M, const std::string& mod, const std::string& pid) {
+  std::vector<std::string> todo{pid}, seen;
+  std::string t, m, k;
+  while (!todo.empty()) {
+    const std::string p = todo.back();
+    todo.pop_back();
+    if (!modPidParts(p, t, m, k)) continue;
+    if (m == mod) return true;
+    if (std::count(seen.begin(), seen.end(), m)) continue;
+    seen.push_back(m);
+    const int i = modIndex(M, m);
+    const Value R = i < 0 ? Value() : M.at((size_t)i).get("routes");
+    for (size_t r = 0; r < R.size(); ++r) todo.push_back(std::string(R.at(r).get("pid").str()));
+  }
+  return false;
+}
+
+}  // namespace fn::song

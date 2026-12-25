@@ -333,6 +333,7 @@ class DevicesDock : public ui::View {
   std::string fMapMod;
   ui::View* fMapper = nullptr;
   void knobMenu(const DeviceState& s, const std::string& key, SkPoint at);
+  void modMenu(const std::string& pid, SkPoint at);  // of a modulator's own dial
   void knobMenuMoving(std::vector<ui::MenuItem>& items, const DeviceState& s, const std::string& pid);
   std::vector<std::string> fHeldKnobs;
   double fLookBeat = -1, fLookT = -1, fBeatT = -1, fIdleT = -1;

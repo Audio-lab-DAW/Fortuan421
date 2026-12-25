@@ -64,21 +64,24 @@ static Eng::AutoSet* resolveAuto(const std::string& list, const BusGraph* g, std
         }
         else { bad(id + " " + k); continue; }
         if (e["mods"].t == JValue::Array) {   // task SLF: the lane's modulators, each a source of its own on the lane's track
-            std::vector<std::pair<ModGraph::Src, double>> ms;
-            for (auto& q : e["mods"].a) {
-                ModGraph::Src M; const double d = q["d"].num(0);
-                // "on": the track the modulator sits on (its notes), when that is not the lane's node (a send); "src": a Sidechain's track
+            // "on": the track the modulator sits on (its notes), when that is not the lane's node (a send); "src": a Sidechain's track
+            auto place = [&](const JValue& q, ModGraph::Src& M) -> bool {
                 const std::string on = q["on"].str(), sk = q["src"].str();
-                bool ok = ModGraph::readSrc(q, q, M) && M.type != ModGraph::EXT && std::isfinite(d);
-                M.own = L.node; M.node = on.empty() ? L.node : g->find(on); if (!on.empty() && M.node < 0) ok = false;
-                if (ok && M.type == ModGraph::SIDE) { M.key = sk.empty() ? M.node : g->find(sk); if (M.key < 0) ok = false; else if (M.key != L.node && L.node >= 0) S->ties.push_back({M.key, L.node}); }
-                if (ok && (M.type == ModGraph::ENV || M.rt == 1) && M.node >= 0 && L.node >= 0 && M.node != L.node) S->ties.push_back({L.node, M.node});
-                if (ok) ms.push_back({M, d}); else bad(id + " " + k + " modulator");
+                M.own = L.node; M.node = on.empty() ? L.node : g->find(on); if (!on.empty() && M.node < 0) return false;
+                if (M.type == ModGraph::SIDE) { M.key = sk.empty() ? M.node : g->find(sk); if (M.key < 0) return false; if (M.key != L.node && L.node >= 0) S->ties.push_back({M.key, L.node}); }
+                if ((M.type == ModGraph::ENV || M.rt == 1) && M.node >= 0 && L.node >= 0 && M.node != L.node) S->ties.push_back({L.node, M.node});
+                return true;
+            };
+            const std::string w = e["w"].str();   // "w": the knob's name for the picture (core/mod_watch.h)
+            for (auto& q : e["mods"].a) {
+                const double d = q["d"].num(0); const int i = std::isfinite(d) ? S->addSource(q, place, g->ctx.lineBpm()) : -1;
+                if (i < 0) { bad(id + " " + k + " modulator"); continue; }
+                if (!w.empty() && S->src[(size_t)i].type == ModGraph::SIGIL) S->src[(size_t)i].watch = modWatch(w + "#" + q["m"].str(), true);
+                L.routes.push_back({i, d});
             }
-            for (size_t i = 0; i < ms.size(); i++) {   // the id: where a Note LFO stands goes on when the same lane comes again with as many modulators
-                ms[i].first.id = "a:" + std::to_string(L.node) + ":" + std::to_string(L.kind) + ":" + std::to_string(L.slot) + ":" + L.key + "#" + std::to_string(i) + "/" + std::to_string(ms.size());
-                L.routes.push_back({(int)S->src.size(), ms[i].second}); S->src.push_back(ms[i].first);
-            }
+            if (!w.empty() && !L.routes.empty()) L.watch = modWatch(w, true);
+            for (size_t i = 0; i < L.routes.size(); i++)   // the id: where a Note LFO stands goes on when the same lane comes again with as many modulators
+                S->nameSource(L.routes[i].src, "a:" + std::to_string(L.node) + ":" + std::to_string(L.kind) + ":" + std::to_string(L.slot) + ":" + L.key + "#" + std::to_string(i) + "/" + std::to_string(L.routes.size()));
         }
         mgLink(L, S->tab);
         if (L.hasB && !L.routes.empty()) S->idle = true;
@@ -299,12 +302,8 @@ static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool for
             double pA = (double)po.a * bpf, pL = (double)po.len * bpf; uint32_t pR = po.round;
             if (!po.len && playing && !L.sp.empty()) L.spanAt(beat, pA, pL, pR);
             for (size_t r = 0; r < L.routes.size(); r++) {
-                const ModGraph::Route& R = L.routes[r]; const ModGraph::Src& M = S->src[(size_t)R.src];
-                if (M.type == ModGraph::EXT) s += S->rs[L.r0 + (int)r].load(std::memory_order_relaxed) * R.d;
-                else if (M.type == ModGraph::VMAP) s += ModGraph::vecVal(M, playing ? beat * 60.0 / bpm : fs) * R.d;
-                else if (M.type == ModGraph::PASS) s += ModGraph::passVal(M, pR) * R.d;
-                else if (M.type >= ModGraph::ENV) s += ModGraph::stateVal(M, S->ss[R.src]) * R.d;
-                else s += ModGraph::srcVal(M, S->ss[R.src].trig.load(std::memory_order_relaxed), beat, fs, bpm, pA, pL) * R.d;
+                const ModGraph::Route& R = L.routes[r];
+                s += (S->src[(size_t)R.src].type == ModGraph::EXT ? S->rs[L.r0 + (int)r].load(std::memory_order_relaxed) : S->valueOf(R.src, {beat, fs, bpm, playing, pA, pL, pR})) * R.d;
             }
             return s;
         };
@@ -332,6 +331,7 @@ static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool for
         double ms = 0;
         if (rt) {   // task SLF: the modulators at the same moment
             ms = modAt(mid);
+            if (L.watch) L.watch->put(&ms, 1);
             const uint64_t pa = E.parApplied.load(std::memory_order_relaxed); if (pa != L.parSeen) { L.parSeen = pa; fo = true; }   // a knob the page sent: the value back now
         }
         const double v = ModGraph::mapV(L, base + ms);

@@ -1545,13 +1545,33 @@ std::string Song::autoListJson(const AutoArgs& a) const {
   for (const std::string& id : mod) if (!std::count(ids.begin(), ids.end(), id)) ids.push_back(id);
   const std::vector<std::string> brought = a.parts ? livePids() : std::vector<std::string>();  // Live: what its parts bring (song/part_macros.h)
   for (const std::string& id : brought) if (!std::count(ids.begin(), ids.end(), id)) ids.push_back(id);
+  // a modulator's own dials go with it (modsJson): the lane of one, or where the hand holds it
+  const LaneText dialLane = [&](const std::string& id) -> std::string {
+    std::string x;
+    if (a.held == id) { x = "\"b\":"; fm::json::writeNumber(x, a.heldV); return x; }
+    const bool part = std::binary_search(brought.begin(), brought.end(), id);  // a part of Live moves it: at once, a range at its middle
+    if (part) if (const auto h = a.parts->hand.find(id); h != a.parts->hand.end()) { x = "\"b\":"; fm::json::writeNumber(x, h->second); return x; }
+    auto it = pauto.find(id);
+    const int ti = trackIndex(pidTrack(id));
+    std::vector<Pt> L;
+    if (it != pauto.end() && !fm::scene::truthy(PO.get(id)) && ti >= 0 && tracks[(size_t)ti].read) L = bake(it->second);
+    if (part) if (const Knob k = findKnob(T, id)) {
+      std::vector<al::RandPt> rnd;
+      L = partSteps(id, std::move(L), k.base(), *a.parts, false, rnd);
+      for (size_t i = 0; i < rnd.size(); ++i) L[i].v += rnd[i].w[0] / 2;
+    }
+    if (L.empty()) return "";
+    x = "\"pts\":[";
+    for (const Pt& p : L) for (double v : {p.b, p.v, p.c}) { if (x.back() != '[') x += ','; fm::json::writeNumber(x, v); }  // (random dots: their middle)
+    return x + "]";
+  };
   std::vector<std::string> listed;
   std::string o = "[";
   for (const std::string& id : ids) {
     const bool part = std::binary_search(brought.begin(), brought.end(), id);
     const Knob k = findKnob(part ? knobTracks(value(), id) : T, id);
     const bool master = part && k && k.ti >= (int)tracks.size();  // an effect of the Master: only the parts move it
-    if (!k || (k.ti >= (int)tracks.size() && !master) || (k.kind == Knob::Fx && k.fx < 0)) continue;  // its device is gone or switched off
+    if (!k || k.kind == Knob::Mod || (k.ti >= (int)tracks.size() && !master) || (k.kind == Knob::Fx && k.fx < 0)) continue;  // its device is gone or switched off
     if (k.kind == Knob::Stage && (k.fx < 0 || !room)) continue;  // the Stage's room is off, or this track is not in it
     static const Track none;
     const Track& t = master ? none : tracks[k.ti];
@@ -1560,7 +1580,7 @@ std::string Song::autoListJson(const AutoArgs& a) const {
     const bool level = part && k.kind == Knob::Vol;
     const bool never = level ? heard.empty() && !heardInPart(-1, k.ti) && !partsMute() : heard.empty() ? !audible(k.ti, solo) : std::count(heard.begin(), heard.end(), 1) == 0;
     if (k.kind == Knob::Vol && (never || (!kept(k.ti) && !t.bus))) { if (a.silent) a.silent->push_back(id); continue; }  // a lane must not open a muted track
-    std::string mods = std::count(mod.begin(), mod.end(), id) ? modsJson(T, k.ti, id, tempo.secOf(endBeat)) : "";
+    std::string mods = std::count(mod.begin(), mod.end(), id) ? modsJson(T, k.ti, id, tempo.secOf(endBeat), endBeat, dialLane) : "";
     const auto hand = part ? a.parts->hand.find(id) : std::map<std::string, double>::const_iterator();
     const bool macro = part && hand != a.parts->hand.end(), held = a.held == id || macro;
     const double heldV = macro ? hand->second : a.heldV;
@@ -1606,7 +1626,7 @@ std::string Song::autoListJson(const AutoArgs& a) const {
     }
     if (pts.empty()) { o += ",\"b\":"; num(held ? heldV : k.base()); }
     if (part) o += ",\"part\":1";
-    if (!mods.empty()) o += ",\"mods\":[" + mods + "]";
+    if (!mods.empty()) o += ",\"mods\":[" + mods + "]" + (a.live ? ",\"w\":" + fm::json::toText(Value::str(id)) : "");
     if (mods.find("\"rt\":3") != std::string::npos || mods.find("\"pass\"") != std::string::npos) {  // they go by the song's parts
       o += ",\"sp\":[";
       const std::vector<double> sp = partSpans(pidTrack(id));

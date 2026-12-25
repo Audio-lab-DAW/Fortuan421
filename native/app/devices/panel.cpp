@@ -3009,6 +3009,7 @@ void DevicePanel::updateLooks(bool moving) {
     fModsMove = fModsMove || (s->marks().mod && (s->marks().live || s->marks().shown));
   }
   if (asked) fCtl->changed();
+  if (fMods && modsOpen() && fMods->updateLooks(moving)) fModsMove = true;
 }
 
 bool DevicePanel::pointer(const PointerEvent& e, SkPoint p) {
