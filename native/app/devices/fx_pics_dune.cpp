@@ -83,9 +83,11 @@ void sand(SkCanvas* c, SkSize z, const std::array<Ridge, kRows>& r, float move) 
 }
 
 // grains in the wind: longer and faster the harder it blows, none in still air
-void grains(SkCanvas* c, const DuneBox& M, double t, float open) {
+void grains(SkCanvas* c, SkSize z, const DuneBox& M, double t, float open) {
   const float w = (float)(M.wind / 800), sp = std::fabs(w);
   if (sp < .01f || open <= .02f) return;
+  c->save();
+  c->clipRect(SkRect::MakeSize(z));
   const SkPaint p = stroke(withAlpha(kSun, (.18f + .45f * sp) * open), 1.3f);
   for (int i = 0; i < 26; ++i) {
     double u = i * .61803 + t * (.06 + sp * .5) * (w < 0 ? -1 : 1);
@@ -93,6 +95,7 @@ void grains(SkCanvas* c, const DuneBox& M, double t, float open) {
     const float x = (float)u * (kWide + 30) - 15, y = kSandT - 30 + (float)((i * 37) % 97) / 97 * (kSandB - kSandT + 18), l = 2 + 24 * sp * (.5f + .5f * (float)((i * 13) % 7) / 7);
     c->drawLine(x, y, x + (w < 0 ? -l : l), y, p);
   }
+  c->restore();
 }
 
 void sunDisc(SkCanvas* c, const DuneBox& M, float warm) {
@@ -116,7 +119,7 @@ void dunePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   std::array<Ridge, kRows> r;
   for (int i = 0; i < kRows; ++i) r[(size_t)i] = M.made(i);
   sand(c, z, r, 0);
-  grains(c, M, .4, 1);
+  grains(c, z, M, .4, 1);
   sieve(c, M);
 }
 
@@ -141,7 +144,7 @@ void duneMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   k.r[0] = k.now;
   sunDisc(c, M, k.warm);
   sand(c, z, k.r, 0);
-  grains(c, M, t, .3f + .7f * k.warm);
+  grains(c, z, M, t, .3f + .7f * k.warm);
   sieve(c, M);
 }
 
