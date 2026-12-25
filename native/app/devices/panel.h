@@ -92,7 +92,7 @@ struct DeviceHost {
   std::function<int(const std::string& pid, double n, int phase)> modTouch;
   std::function<void(const std::string& mod)> modNotes;                     // its drops as notes (Weather)
   std::function<bool(const std::vector<std::string>& pids)> modPull;  // several of them in one hand
-  std::function<void(const std::string& pid, SkPoint at, ui::MenuItem note)> modMenu;
+  std::function<void(const std::string& pid, SkPoint at, std::vector<ui::MenuItem> more)> modMenu;
   std::function<void(const std::string& id, SkPoint at)> deviceMenu;  // right click on a device, window coordinates
   std::function<void(const std::string& id)> change;       // the rail's Change button: try other devices in this place
   std::function<std::vector<ui::MenuItem>(const std::string& id)> modeItems;  // a merged device's modes (family.h)
