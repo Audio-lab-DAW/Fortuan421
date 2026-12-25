@@ -91,6 +91,21 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
     for (size_t i = 0; i < 32; ++i) r[i] = 1.5f * (float)i * w;
     return r;
   }
+  if (type == "ncan") {  // a phrase of 8 beats, four heads, 12 notes
+    std::vector<float> r{8, -1, -1, -1, -1, 12, 0};
+    for (int i = 0; i < 4 && !quiet; ++i) r[(size_t)i + 1] = (float)std::fmod(t * (.1 + .07 * i), 1);
+    for (int i = 0; i < 12; ++i) { r.push_back(i * .625f); r.push_back((float)((48 + i * 3) * 1024 + 16)); }
+    return r;
+  }
+  if (type == "colny") {  // a column, a generation, twelve rows alive, twelve born
+    std::vector<float> r{quiet ? -1.f : (float)((int)(t * 8) % 16), 3};
+    for (int i = 0; i < 24; ++i) r.push_back((float)((i * 2654435 >> 3) & (i < 12 ? 0xFFFF : 0x1111)));
+    return r;
+  }
+  if (type == "nhab") { std::vector<float> r{quiet ? -1.f : (float)((int)(t * 8) % 8), 8}; for (int i = 0; i < 8; ++i) r.push_back((float)(i == 3 ? 2000 : 200 + (i * 5 % 11) - 5 + 1000 * i)); return r; }
+  if (type == "nmet") { std::vector<float> r{quiet ? 0.f : 4.f}; for (int i = 0; i < 4; ++i) for (float x : {(float)i, (float)i + 1, (float)std::fmod(t + i * .3, 1), (float)(i % 3)}) r.push_back(x); return r; }
+  if (type == "nffl") { std::vector<float> r{quiet ? 0.f : 16.f, w}; for (int i = 0; i < 16; ++i) r.push_back((float)std::fmod(t * (1 + i * .05), 1)); return r; }
+  if (type == "nans") { std::vector<float> r{4, quiet ? -1.f : (float)std::fmod(t, 2), 6, 7, 0}; for (int i = 0; i < 13; ++i) { r.push_back((i < 6 ? i : i - 6) * .5f); r.push_back((float)((55 + i * 2) * 1024 + 12)); } return r; }
   if (type == "tide") {  // in and out in dB, the water's time, the boat, 8 stones, 28 levels in dB, how many bands
     std::vector<float> r(57, 0.f);
     r[0] = r[1] = quiet ? -120.f : -8 - 12 * w;
@@ -120,11 +135,27 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
     for (size_t k = 0; k < 4; ++k) { r[33 + 3 * k] = quiet ? -1.f : (float)((int)(t * 2 + 9. * (double)k) % 32); r[34 + 3 * k] = k == 1 ? 2.f : k == 2 ? .5f : 1.f; r[35 + 3 * k] = quiet ? 0.f : .2f * w; }
     return r;
   }
+  // ---- G3 spectrum
+  if (type == "tala") {  // where the sound is, how loud, what comes out, hits, six tiles with their gains, the cells with tiles
+    std::vector<float> r(22, 0.f);
+    r[0] = w; r[1] = quiet ? 0 : .3f + .5f * w; r[2] = lin / 2;
+    for (int i = 0; i < 6; ++i) { r[4 + 2 * (size_t)i] = quiet || i > 3 ? -1.f : (float)((int)(t * 9) * 31 + i * 23) - 140 * (float)(((int)(t * 9) * 31 + i * 23) / 140); r[5 + 2 * (size_t)i] = i > 3 ? 0 : 1.f / (float)(i + 1); }
+    for (size_t i = 16; i < 22; ++i) r[i] = (float)0xfff7ff;
+    return r;
+  }
+  // ---- end G3
   if (type == "abac") {  // eight rods in dB, then which of them are up
     std::vector<float> r(16, 1.f);
     for (size_t i = 0; i < 8; ++i) r[i] = quiet ? -100.f : -10 - 30 * std::fabs((float)std::sin(t * 7 + (double)i));
     return r;
   }
+  if (type == "ceiba") {  // how loud each branch rings, below 0: it is not there; then what goes in
+    std::vector<float> r(64, 0.f);
+    for (size_t i = 0; i < 63; ++i) r[i] = quiet ? 0 : (i % 9 == 8 ? -1.f : 1.f) * lin * std::fabs((float)std::sin(t * 5 + (double)i));
+    r[63] = lin;
+    return r;
+  }
+  if (type == "obsid") return {quiet ? 0 : lin, (float)std::floor(t * 3), .8f, 5, quiet ? 0 : lin * .3f, quiet ? 0.f : .6f};  // what goes in, hits so far, the last one, its pieces, the glass, how much is taken away
   if (type == "kstone" || type == "snps") {
     std::vector<float> r(64, 0.f);
     const bool room = type == "kstone";
@@ -266,7 +297,7 @@ void instPresets() {
       if (back.size() != 1 || !back[0].same(list[0]) || back[0].preset != p.id) { ++bad; if (first.empty()) first = d.type + "/" + p.id + " reopened"; }
     }
   }
-  check(with == 44 && n == 1981, "instrument presets: 1981 in 44 instruments");
+  check(with == 46 && n == 2033, "instrument presets: 2033 in 46 instruments");
   check(bad == 0, "instrument presets reach the song unchanged: " + first);
   // two names in one effect's list never stand for the same settings (the Clipper had lost fifteen presets' values that way)
   {
@@ -1068,6 +1099,57 @@ int main(int argc, char** argv) {
       const bool gone = ip && ip->twice && ip->twice(*sh, e, z, {70, 150}, keys);
       check(parts && gone && curveOf(e, "pts").size() == 3, "LFO Shaper: every point is a grab point of the curve, and a double-click on one takes it away");
     }
+    {  // Colony's cells, Habit's kept notes, Metro's map: drawn with the pointer, saved with the song
+      auto kept = [](const DeviceDef& d, const DeviceState& e, const char* list) { return fxValue(newFx(d, "o1"), e).get("p").get(list); };
+      std::vector<std::string> keys;
+      std::vector<PicHandle> hs;
+      if (const DeviceDef* d = Catalog::get().fx("colny"); d && fxPic("colny")) {
+        const InstPic* ip = fxPic("colny");
+        const SkSize z = SkSize::Make(ip->width, 216);
+        DeviceState e = DeviceState::fresh(*d, "o1");
+        check(newFx(*d, "o1").get("p").get("cells").size() == 16 && fm::equal(kept(*d, e, "cells"), d->presets[0].lists.at("cells")), "Colony: a new one has its first preset's cells");
+        e.nest["cells"] = fm::makeArr(std::vector<fm::Value>(16, fm::Value::num(0)));
+        auto on = [&] { int n = 0; for (size_t i = 0; i < 16; ++i) n += __builtin_popcount((unsigned)kept(*d, e, "cells").at(i).num()); return n; };
+        PicHandle h;
+        const float y = 100;
+        const bool took = ip->press(*d, e, z, {20, y}, h) && h.now && h.part == "cells";
+        if (took) { h.set(e, {20, y}, {0, 0}); h.set(e, {120, y}, {100, 0}); }
+        const int row = on();
+        PicHandle back;
+        if (took && ip->press(*d, e, z, {20, y}, back)) { back.set(e, {20, y}, {0, 0}); back.set(e, {120, y}, {100, 0}); }
+        check(took && row >= 6 && row <= 8 && on() == 0, "Colony: a stroke draws a row of cells without gaps, the same stroke again rubs it out");
+        for (const char* id : {"rnd", "clr", "rnd"}) { keys.clear(); ip->tool(*d, e, id, keys); }
+        check(on() >= 6 && keys == std::vector<std::string>{"cells"}, "Colony: Random brings other cells");
+      }
+      if (const DeviceDef* d = Catalog::get().fx("nhab"); d && fxPic("nhab")) {
+        const InstPic* ip = fxPic("nhab");
+        const SkSize z = SkSize::Make(ip->width, 216);
+        DeviceState e = DeviceState::fresh(*d, "o2");
+        ip->handles(*d, e, z, PicUi{}, hs);
+        const SkPoint p = hs.size() == 8 ? SkPoint{hs[2].x, hs[2].y} : SkPoint{};
+        keys.clear();
+        const bool pinned = ip->tap(*d, e, z, p, keys) && kept(*d, e, "pins").at(2).num() != 0;
+        const bool freed = ip->tap(*d, e, z, p, keys) && kept(*d, e, "pins").at(2).num() == 0;
+        check(hs.size() == 8 && hs[2].part == "pins" && pinned && freed, "Habit: a click keeps a note, the next one lets it go");
+      }
+      if (const DeviceDef* d = Catalog::get().fx("nmet"); d && fxPic("nmet")) {
+        const InstPic* ip = fxPic("nmet");
+        const SkSize z = SkSize::Make(ip->width, 216);
+        DeviceState e = DeviceState::fresh(*d, "o3");
+        const size_t st = kept(*d, e, "stations").size(), ln = kept(*d, e, "lines").size();
+        hs.clear();
+        ip->handles(*d, e, z, PicUi{}, hs);
+        SkPoint empty{};
+        for (float x = 30; x < z.width() - 30; x += 10) for (float y = 40; y < 190; y += 10)
+          if (std::all_of(hs.begin(), hs.end(), [&](const PicHandle& h) { return SkPoint::Distance({h.x, h.y}, {x, y}) > 24; })) empty = {x, y};
+        const bool added = ip->twice(*d, e, z, empty, keys) && kept(*d, e, "stations").size() == st + 3 && kept(*d, e, "lines").size() == ln + 6;
+        const bool gone = ip->twice(*d, e, z, empty, keys) && kept(*d, e, "stations").size() == st;
+        const double h0 = kept(*d, e, "stations").at(2).num();
+        keys.clear();
+        const bool up = ip->tap(*d, e, z, {hs.at(0).x, hs.at(0).y}, keys) && kept(*d, e, "stations").at(2).num() == h0 + 1;
+        check(st == 24 && hs[0].part == "stations" && added && gone && up, "Metro: a new map has eight stations; a double-click adds one with two lines or takes it away, a click raises it");
+      }
+    }
     {  // the other effects whose sound is a list in the song: none of them may be dropped on the way (they did nothing before)
       auto first = [](const fm::Value& fx) {
         fm::ObjBuilder t;
@@ -1422,6 +1504,40 @@ int main(int argc, char** argv) {
       check(notesOf("", kE) == "2906 4 " && notesOf("", "none") == "4095 -1 ", ("Song notes: the song's key, or every note without one (" + notesOf("", kE) + ")").c_str());
       check(notesOf(R"("src":"scale","root":"2","scale":"minor pentatonic")", kE) == "677 2 " && notesOf(R"("src":"off")", kE) == "4095 -1 ", "Song notes: an own scale; any note");
       check(notesOf(R"("src":"chords")", kE) == "2906 4 " + steps(kc.get("tl")) && notesOf(R"("src":"track","srcT":"n")", kE) == "2906 4 " + steps(kt.get("tl")), "Song notes: the chord lane and a track, as Keystone has them");
+      {  // the key led by the chords: the key without what rubs, the chord above it; the gap in the lane stays a gap
+        const fm::Value lane = kc.get("tl");
+        std::string want;
+        for (size_t i = 0; i + 1 < lane.size(); i += 2) {
+          const int m = (int)lane.at(i + 1).num(), rubs = ((m << 1 | m >> 11) & 4095) & ~m;
+          want += (i ? "," : "") + std::to_string((int)lane.at(i).num()) + "," + std::to_string(m ? (m | (2906 & ~rubs)) | m << 12 : 0);
+        }
+        check(notesOf(R"("src":"fit")", kE) == "2906 4 " + want, "Song notes: the key led by the chord lane (" + want + ")");
+      }
+      {  // no chord lane: the chords the other tracks play (a pad A minor, F; a bass G alone, B D above it are the key's; then nobody), the drums and the track itself not heard
+        fm::Value S;
+        std::string e;
+        fm::json::read(R"({"bpm":120,"prKey":{"root":9,"scale":"minor"},"tracks":[
+            {"id":"m","name":"Colony","kind":"inst","vol":1,"inst":{"preset":"pluck"},"fx":[{"id":"w1","type":"colny","on":true,"p":{"src":"fit"}}],"clips":[{"id":"c0","start":0,"len":16,"off":0,"notes":[{"p":61,"s":0,"l":16}]}]},
+            {"id":"d","name":"Drums","kind":"inst","vol":1,"inst":{"preset":"drums"},"clips":[{"id":"c1","start":0,"len":16,"off":0,"notes":[{"p":37,"s":0,"l":16}]}]},
+            {"id":"p","name":"Pad","kind":"inst","vol":1,"inst":{"preset":"pad"},"clips":[{"id":"c2","start":0,"len":8,"off":0,"notes":[{"p":57,"s":0,"l":4},{"p":60,"s":0,"l":4},{"p":64,"s":0,"l":4},{"p":53,"s":4,"l":4},{"p":57,"s":4,"l":4},{"p":60,"s":4,"l":4}]}]},
+            {"id":"b","name":"Bass","kind":"inst","vol":1,"inst":{"preset":"sbass"},"clips":[{"id":"c3","start":8,"len":4,"off":0,"notes":[{"p":31,"s":0,"l":4}]}]}]})", S, e);
+        const fm::Value sc = fm::scene::build(S), no = sc.get("nodes");
+        std::string got;
+        for (size_t i = 0; i < no.size(); ++i) if (no.at(i).get("id").str() == "m") {
+          const fm::Value l = no.at(i).get("fx").at(0).get("p").get("tl");
+          for (size_t k = 0; k + 1 < l.size(); k += 2) got += std::to_string((int)l.at(k).num()) + ":" + std::to_string((int)l.at(k + 1).num() >> 12) + " ";
+        }
+        check(got == "0:529 4:545 8:2180 12:0 ", "Song notes: without a chord lane the chords come from what the other tracks play (" + got + ")");
+      }
+      {  // Talavera: its "src" is where the notes come from, its track is the sidechain's: neither may take the other away
+        const DeviceDef* td = Catalog::get().fx("tala");
+        const fm::Value t0 = td ? withP(withP(newFx(*td, "t1"), "src", fm::Value::str("chords")), "own", fm::Value::str("a,b")) : fm::Value();
+        const fm::Value t1 = withSidechain(t0, "trk");
+        const DeviceState ts = first(t1);
+        const fm::Value back = fxValue(t1, ts).get("p");
+        check(td && t1.get("p").get("src").str() == "chords" && t1.get("p").get("tiles").str() == "track" && sidechainOf(t1) == "trk", "Talavera: a track as its tiles leaves its notes alone");
+        check(ts.keySrc == "trk" && ts.s.count("src") && ts.s.at("src") == "chords" && back.get("src").str() == "chords" && back.get("sc").get("src").str() == "trk" && back.get("own").str() == "a,b", "Talavera: notes, track and own sounds come back from the song");
+      }
       // Tide's bands and Tide Notes' melody get the same notes from the song
       for (const char* type : {"tide", "ntide"}) {
         const DeviceDef* wd = Catalog::get().fx(type);
@@ -2003,7 +2119,7 @@ int main(int argc, char** argv) {
             if (out) over += " " + d.type + "/" + name;
           }
         }
-        check(shown >= 35 && mute.empty(), std::to_string(shown) + " effects' pictures move while sound passes and rest without it:" + mute);
+        check(shown >= 41 && mute.empty(), std::to_string(shown) + " effects' pictures move while sound passes and rest without it:" + mute);
         check(still.empty() && over.empty(), "they draw what the engine tells, inside the picture, in every preset and at both ends:" + still + over);
         {  // Echo: one hit travels through the picture and lights each repeat when it sounds, and the picture waits for the next one
           const DeviceDef& ed = *Catalog::get().fx("delay");

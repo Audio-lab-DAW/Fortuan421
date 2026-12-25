@@ -24,6 +24,8 @@ class ArrSectionRow : public View {
   void sync();                       // the song changed: room for markers when there are some
   SkRect sectionRect(int i) const;   // in this view (the tests drive the real pointer through these)
   SkRect markerRect(int i) const;
+  SkRect playMark(int i) const;      // the small arrow on the section under the pointer: Live from this part
+  void hoverChanged() override;
   SkRect mixMark(int i) const;       // the small faders on a section with a mix of its own
 
  private:
@@ -40,6 +42,8 @@ class ArrSectionRow : public View {
   double fA = 0, fLen = 0, fNextA = 0, fNextLen = 0, fGrab = 0;
   float fX0 = 0;
   bool fMoved = false;
+  int fHot = -1;                      // the section under the pointer
+  void setHot(int i);
 };
 
 }  // namespace fn::ui

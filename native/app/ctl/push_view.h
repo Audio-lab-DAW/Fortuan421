@@ -17,16 +17,19 @@ class PushView : public ui::View {
   ~PushView() override;
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint local) override;
+  bool scroll(const ScrollEvent& e, SkPoint local) override;  // over the display: the knob above that column
   std::string describe() const override { return "Push 1"; }
   float cornerRadius() const override { return 10; }
   void hubChanged();  // a Push came or went
 
  private:
-  struct Hit { int kind = -1, i = 0; };  // kind 0 pad, 1 button cc
+  struct Hit { int kind = -1, i = 0; };  // kind 0 pad, 1 button cc, 2 tab, 3 a tab's switch, 4 knob (its column of the display)
   Hit hitAt(SkPoint p) const;
   Push1* push() const;
   Hub& fHub;
   Hit fDown;
+  SkPoint fAt{0, 0};  // where the dragged knob's last click was
+  float fWheel = 0;
 };
 
 // parts of the picture the Push editor shows too

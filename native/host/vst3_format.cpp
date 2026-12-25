@@ -540,7 +540,7 @@ public:
                 if (listId == kNoProgramListId && ui->getProgramListCount() > 0) { ProgramListInfo li{}; if (ui->getProgramListInfo(0, li) == kResultOk) listId = li.id; }
                 for (int32 i = 0; i < ui->getProgramListCount(); i++) {
                     ProgramListInfo li{}; if (ui->getProgramListInfo(i, li) != kResultOk || li.id != listId) continue;
-                    for (int32 k = 0; k < li.programCount && k < 512; k++) {
+                    for (int32 k = 0; k < li.programCount && k < 2048; k++) {
                         String128 nm = {0}; ui->getProgramName(li.id, k, nm);
                         PresetInfo p; p.name = asciiClean(VST3::StringConvert::convert(nm)); p.source = "program list"; p.index = k; v.push_back(p);
                     }
@@ -572,7 +572,7 @@ public:
             for (fs::recursive_directory_iterator it(dir, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec))
                 if (it->path().extension() == ".vstpreset") found.push_back(it->path().string());
             std::sort(found.begin(), found.end());
-            for (auto& f : found) { if (files++ > 500) break; PresetInfo p; p.name = asciiClean(fs::path(f).stem().string()); p.source = f; v.push_back(p); }
+            for (auto& f : found) { if (files++ > 3000) break; PresetInfo p; p.name = asciiClean(fs::path(f).stem().string()); p.source = f; v.push_back(p); }
         }
         return v;
     }

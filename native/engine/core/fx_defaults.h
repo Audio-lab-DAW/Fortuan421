@@ -66,6 +66,11 @@ static const FxDefault kFxDefaults[] = {
     {"abac", "b0", 0}, {"abac", "b1", 0}, {"abac", "b2", 0}, {"abac", "b3", 0}, {"abac", "b4", 0}, {"abac", "b5", 0}, {"abac", "b6", 0}, {"abac", "b7", 0}, {"abac", "slide", 100}, {"abac", "rep", 0}, {"abac", "width", 50}, {"abac", "mix", 100},
     {"colib", "birds", 2}, {"colib", "oct", 50}, {"colib", "rev", 0}, {"colib", "seed", 1}, {"colib", "lo", 90}, {"colib", "width", 70}, {"colib", "mix", 45}, {"colib", "p1", 0}, {"colib", "p2", 0}, {"colib", "p3", 0}, {"colib", "p4", 0},
     {"bsig", "squeeze", 60}, {"bsig", "lost", 25}, {"bsig", "jump", 20}, {"bsig", "recep", 85}, {"bsig", "seed", 1}, {"bsig", "hold", 0}, {"bsig", "mix", 100},
+    {"tala", "size", 80}, {"tala", "layers", 4}, {"tala", "faith", 100}, {"tala", "stick", 40}, {"tala", "rhythm", 100}, {"tala", "pitch", 0}, {"tala", "rev", 0}, {"tala", "keep", 0}, {"tala", "width", 100}, {"tala", "seed", 1}, {"tala", "mix", 100},   // G3 spectrum
+    // G4 ringing and feedback (tools/native-lab/creative_ringing.py)
+    {"ceiba", "count", 31}, {"ceiba", "trunk", 33}, {"ceiba", "ring", 3.5}, {"ceiba", "wood", 35}, {"ceiba", "season", 1}, {"ceiba", "reach", 4.5}, {"ceiba", "spread", 70}, {"ceiba", "sway", 35}, {"ceiba", "rise", 0}, {"ceiba", "crown", 0}, {"ceiba", "leaves", 0}, {"ceiba", "letgo", 1.2}, {"ceiba", "mix", 45}, {"ceiba", "out", 0},
+    {"obsid", "force", 60}, {"obsid", "brittle", 60}, {"obsid", "shards", 90}, {"obsid", "pieces", 5}, {"obsid", "freeze", 40}, {"obsid", "turn", 10}, {"obsid", "steps", 30}, {"obsid", "ring", 35}, {"obsid", "ringt", 0.6}, {"obsid", "glass", 90}, {"obsid", "spread", 70}, {"obsid", "fly", 0}, {"obsid", "flyt", 2}, {"obsid", "whole", 110}, {"obsid", "mix", 100}, {"obsid", "out", 0},
+    // end G4
     {nullptr, nullptr, 0}
 };
 }  // namespace al

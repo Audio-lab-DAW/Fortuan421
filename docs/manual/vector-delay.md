@@ -69,7 +69,8 @@ Maps five live properties of each particle to delay parameters. Each source has 
 *(Modulation span at `100%`: **Pan** sweeps full left–right, **Gain** scales `0×` to `2×`, **Filter** sweeps `±4 octaves`, and **Time** / **Pitch** span up to `±2 octaves` / `±24 st` in the web engine and `±1 octave` / `±12 st` in 421Thalamus.)*
 
 ### Forces page
-- **Motion** (`Forces` *(default)* or `Flow`): switches the particle physics engine and swaps the motion dials shown below:
+- **Motion** (`Forces` *(default)*, `Flow` or `Flock`): switches the particle physics engine and swaps the motion dials shown below:
+  - **`Flock`** — the particles fly like birds, each following its nearest neighbours: **`Gravity`** keeps them close, **`Magnet`** apart, **`Detail`** makes them fly alike, **`Drift`** makes them restless, **`Flow`** is their speed and **`Center`** how firmly they circle the middle.
   - **In `Forces` mode:**
     - **Gravity** (`−100%` to `+100%`, default `+30%`): particles pull toward each other (`+`) or repel each other (`−`), weighted by mass (in 421Thalamus, applies a downward/upward gravity field).
     - **Magnet** (`0%` to `100%`, default `0%`): magnetic attraction/repulsion based on particle charge (opposite charges attract, like charges push apart; in 421Thalamus, pulls particles toward their shared centre of mass).

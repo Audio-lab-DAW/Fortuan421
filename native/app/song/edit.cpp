@@ -396,6 +396,8 @@ static double contentEnd(const Value& c, double bpm) {
   return num(c.get("dur")) * bpm / 60;
 }
 static bool runsFree(const Value& c) { return !isMidi(c) && !fm::scene::truthy(c.get("warp").get("on")); }
+fm::Value clipEnvMoved(fm::Value clip, const std::function<double(double)>& f) { return mapEnv(std::move(clip), f); }
+bool clipRunsFree(const Value& c) { return runsFree(c); }
 
 // Without warp the offset counts beats of the first tempo, with warp the song's: the clip keeps its place in the recording.
 Value Song::warpSwitched(const Value& a, Value b, const TempoMap& tempo) {
@@ -741,37 +743,24 @@ bool Song::setFadeCurve(const std::string& id, bool in, double curve, bool live)
   return done(t, live);
 }
 
-std::vector<std::string> Song::keepParts(const std::vector<std::pair<std::string, std::vector<std::pair<double, double>>>>& parts, const char* label) {
-  std::vector<std::string> made;
-  fm::Tx t = fStore.begin(label);
-  Value T = t.root().get("tracks");
-  for (size_t i = 0; i < T.size(); ++i) {
-    std::vector<Value> out;
-    bool any = false;
-    for (Value c : items(T.at(i).get("clips"))) {
-      const auto it = std::find_if(parts.begin(), parts.end(), [&](const auto& p) { return p.first == text(c.get("id")); });
-      if (it == parts.end() || it->second.empty() || held(it->first)) { out.push_back(c); continue; }
-      any = true;
-      const double s = num(c.get("start")), off = num(c.get("off")), len = num(c.get("len"), 4), fi = num(c.get("fi")), fo = num(c.get("fo"));
-      Value rest = unchained(c);
-      double done = 0;  // how much of the clip was cut off the front of rest
-      for (size_t q = 0; q < it->second.size(); ++q) {
-        const double a = std::clamp(it->second[q].first, done, len), b = std::clamp(it->second[q].second, a, len);
-        if (b - a < 1e-4) continue;
-        auto cut = [&](double at) { Value x = with(rest, "len", N(at - done)); rest = with(rest, "len", N(len - at)); splitEnv(x, rest, at - done); return x; };
-        if (a > done + 1e-9) { cut(a); done = a; }
-        Value k = b < len - 1e-9 ? cut(b) : rest;
-        done = b;
-        k = with(with(with(with(k, "id", Str(q ? rid() : text(c.get("id")))), "start", N(s + a)), "off", N(off + a)), "len", N(b - a));
-        k = with(with(k, "fi", N(a <= 1e-9 ? std::min(fi, b - a) : 0)), "fo", N(b >= len - 1e-9 ? std::min(fo, b - a) : 0));
-        made.push_back(text(k.get("id")));
-        out.push_back(k);
-      }
-    }
-    if (any) t.set(clipsP((int)i), fm::makeArr(std::move(out)));
+std::vector<Value> Song::partsOf(const Value& c, const std::vector<std::pair<double, double>>& parts, const TempoMap& tempo) {
+  const double s = num(c.get("start")), off = num(c.get("off")), len = num(c.get("len"), 4), fi = num(c.get("fi")), fo = num(c.get("fo"));
+  std::vector<Value> out;
+  Value rest = unchained(c);
+  double done = 0;  // how much of the clip was cut off the front of rest
+  for (const auto& [from, to] : parts) {
+    const double a = std::clamp(from, done, len), b = std::clamp(to, a, len);
+    if (b - a < 1e-4) continue;
+    auto cut = [&](double at) { Value x = with(rest, "len", N(at - done)); rest = with(rest, "len", N(len - at)); splitEnv(x, rest, at - done); return x; };
+    if (a > done + 1e-9) { cut(a); done = a; }
+    Value k = b < len - 1e-9 ? cut(b) : rest;
+    done = b;
+    k = with(with(k, "id", Str(out.empty() ? text(c.get("id")) : rid())), "start", N(s + a));
+    k = with(with(k, "off", N(off + (runsFree(c) ? tempo.line(s + a) - tempo.line(s) : a))), "len", N(b - a));
+    k = with(with(k, "fi", N(a <= 1e-9 ? std::min(fi, b - a) : 0)), "fo", N(b >= len - 1e-9 ? std::min(fo, b - a) : 0));
+    out.push_back(k);
   }
-  if (!made.empty()) t.commit();
-  return made;
+  return out;
 }
 
 int Song::splitClips(const std::vector<std::string>& all, double at) {
@@ -1536,10 +1525,15 @@ std::string Song::autoListJson(const AutoArgs& a) const {
   std::sort(ids.begin(), ids.end());  // the same song, the same text
   const std::vector<std::string> mod = modulatedPids(T);
   for (const std::string& id : mod) if (!std::count(ids.begin(), ids.end(), id)) ids.push_back(id);
+  auto inHand = [&a](const std::string& id) -> const double* {
+    if (!a.held.empty() && a.held == id) return &a.heldV;
+    const auto it = a.along.find(id);
+    return it == a.along.end() ? nullptr : &it->second;
+  };
   // a modulator's own dials go with it (modsJson): the lane of one, or where the hand holds it
   const LaneText dialLane = [&](const std::string& id) -> std::string {
     std::string x;
-    if (a.held == id) { x = "\"b\":"; fm::json::writeNumber(x, a.heldV); return x; }
+    if (const double* v = inHand(id)) { x = "\"b\":"; fm::json::writeNumber(x, *v); return x; }
     auto it = pauto.find(id);
     if (it == pauto.end() || it->second.empty() || fm::scene::truthy(PO.get(id))) return "";
     const int ti = trackIndex(pidTrack(id));
@@ -1560,7 +1554,7 @@ std::string Song::autoListJson(const AutoArgs& a) const {
     const bool never = heard.empty() ? !audible(k.ti, solo) : std::count(heard.begin(), heard.end(), 1) == 0;
     if (k.kind == Knob::Vol && (never || (!kept(k.ti) && !t.bus))) { if (a.silent) a.silent->push_back(id); continue; }  // a lane must not open a muted track
     std::string mods = std::count(mod.begin(), mod.end(), id) ? modsJson(T, k.ti, id, tempo.secOf(endBeat), endBeat, dialLane) : "";
-    const bool held = a.held == id;
+    const double* held = inHand(id);
     auto pa = pauto.find(id);
     std::vector<Pt> pts;
     std::vector<al::RandPt> rnd;
@@ -1574,6 +1568,7 @@ std::string Song::autoListJson(const AutoArgs& a) const {
         mods.clear();  // a modulator would open it there
       }
     }
+    if (sideFrom < kNoSide) pts = partEdges(pts, rnd, k.base());  // no line runs from the song into a part beside it
     if (pts.empty() && (mods.empty() || (!k.known && !held))) continue;  // a modulator on a plug-in waits until it is known what it moves around
     if (o.size() > 1) o += ',';
     o += "{" + knobAddress(k) + ",\"pts\":[";
@@ -1591,7 +1586,7 @@ std::string Song::autoListJson(const AutoArgs& a) const {
           if (rnd[i].w[j] > 0) { o += (first ? "" : ",") + std::to_string(i) + "," + std::to_string(rnd[i].n[j]) + "," + sig7(rnd[i].w[j]); first = false; }
       o += "]";
     }
-    if (pts.empty()) { o += ",\"b\":"; num(held ? a.heldV : k.base()); }
+    if (pts.empty()) { o += ",\"b\":"; num(held ? *held : k.base()); }
     if (!mods.empty()) o += ",\"mods\":[" + mods + "]" + (a.live ? ",\"w\":" + fm::json::toText(Value::str(id)) : "");
     if (k.kind != Knob::Send) {  // a send is 0..1 as it is
       const double g = k.kind == Knob::Vol ? vcaGain(t) / (a.live ? 1 : fairGain(t.id)) : 1;

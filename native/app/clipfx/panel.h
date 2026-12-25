@@ -1,6 +1,6 @@
 // Fortuan Native (task NGP clipfx): the clip devices in the app: ClipFx (one per window: the model, the render cache, the
 // windows) and its windows: the Audio Clip device panel (Clip / Fades / Warp / Slices / Clip FX tabs, picture left),
-// Strip silence (#cdmWin) and Bounce / Consolidate (#bncWin). The gain line is drawn on the clips in the arrangement
+// Remove silence (silence_win.cpp) and Bounce / Consolidate (#bncWin). The gain line is drawn on the clips in the arrangement
 // (drawOnClip), edited there with "Draw on clips", or in the panel's picture.
 #pragma once
 #include <functional>
@@ -15,9 +15,22 @@
 
 class SkCanvas;
 
+namespace fn::ui { class ArrangeScreen; }
+
 namespace fn::clipfx {
 
 class ClipPanel;
+class ClipFx;
+
+// Remove silence while its window is open (silence_win.cpp)
+class SilenceWork {
+ public:
+  virtual ~SilenceWork() = default;
+  virtual void songEdited() = 0;  // after every change of the song
+  virtual void songGone() = 0;    // another song is open
+  virtual void songEnds() = 0;    // as its X: the clips go back to what they were
+};
+ui::View* openSilence(ClipFx& fx, ui::ArrangeScreen& arr, const std::vector<std::string>& ids);
 
 // what goes onto a clip: the best known effects first, then every other one by group
 std::vector<ui::MenuItem> clipFxMenu(std::function<void(const std::string& type)> add);
@@ -37,7 +50,9 @@ class ClipFx : public std::enable_shared_from_this<ClipFx> {
   std::function<void()> wake;  // asks for display frames (set by install)
 
   ui::View* openPanel(const std::string& clipId, SkPoint at = {40, 70});
-  ui::View* openStrip(const std::string& clipId);
+  ui::View* openStrip(const std::string& clipId);  // Remove silence, for the selected clips when this one is among them
+  ui::ArrangeScreen* arr = nullptr;                // where the clips are (set by install)
+  SilenceWork* silence = nullptr;                  // its open window
   ui::View* openBounce(std::vector<std::string> ids, bool consolidate);
   ClipPanel* panel() const { return fPanel; }
   void selectTab(int i);  // the open panel's tab (0 Clip, 1 Fades, 2 Warp, 3 Slices, 4 Clip FX)

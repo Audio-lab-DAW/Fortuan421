@@ -82,6 +82,7 @@ Controls the physics engine shared by all particles (the simulation resets to it
 - **`Motion`** (default **`Forces`**):
   - **`Forces`** — Particles pull and push one another (**`Gravity`** and **`Magnet`**) and are tethered toward the centre of the active range box (**`Center`**).
   - **`Flow`** — A slowly evolving invisible current carries particles in smooth swirling streams.
+  - **`Flock`** — the particles fly like birds, each following its nearest neighbours: **`Gravity`** keeps them close, **`Magnet`** apart, **`Detail`** makes them fly alike, **`Drift`** makes them restless, **`Flow`** is their speed and **`Center`** how firmly they circle the middle.
 - **`Mass`** (`0.2` to `5.0`, default `1.0`, logarithmic): average weight of the particles. Heavier particles exert stronger **`Gravity`** on others and are harder for **`Magnet`** or **`Flow`** to accelerate.
 - **`Rnd > Mass`** (`0%` to `100%`, default `30%`): how differently particles are weighted around **`Mass`** (and how widely dot sizes vary on the display). At `0%` every particle weighs the same; raise above `0%` when using **`Vectors > Mass`**.
 - **In `Forces` mode:**
