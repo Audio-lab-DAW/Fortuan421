@@ -5,6 +5,8 @@ v1.856 Right-click the metronome for its settings: volume, sound, count-in and a
 v1.856 Give your mouse more tools: hold a key or use any other button of your mouse, as many as you like, in Settings, Shortcuts, Mouse tools.
 v1.856 MPE keyboards and pads: every finger bends and presses its own note, live and in recordings. Switch on MPE Input in Settings, Record and MIDI. Two small lights in the bar show MIDI coming in and going out.
 v1.856 The note editor's ruler has the same yellow loop as the arrangement: draw it, pull its ends, move it, click it on or off.
+v1.856 The loop in the ruler is calmer: a soft band that fills as it plays, a small flag at each end and no shade over your tracks any more. Point at an end and it lights up through all tracks. Its colour is in Settings, Arrange: yellow, light grey or bright blue.
+v1.856 Right-click any dial in ms, seconds or Hz and pick a note length, straight, dotted or triplet; the dial then shows it, for example 1/8D, and stays in time when you change the tempo.
 v1.856 Every device has the thin line around its controls again, and the presets stand in one box with their arrows.
 v1.856 Copies you paint with the Pencil bring their automation along.
 v1.856 26 new presets: filtered and dub stabs, and effects that gate, reverse, crush and filter your drums in time.
