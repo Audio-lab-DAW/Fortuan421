@@ -50,6 +50,7 @@
 #include "workshop/workshop.h"
 #include "include/core/SkCanvas.h"
 #include "frame/settings_playhead.h"
+#include "frame/settings_mouse.h"
 #include "frame/settings_theme.h"
 #include "frame/windows_more.h"  // task NGP settings
 #include "frame/axolotl.h"
@@ -1273,6 +1274,8 @@ AppCore::~AppCore() {
   fSet.reset();      // so is the next song of the set list
   frame::axolotlHost().later = nullptr;
   dev::pickerSettings = nullptr;
+  frame::mouseToolsOf() = nullptr;
+  frame::mouseKeysOf() = nullptr;
   dev::gauges().onReset = nullptr;
   frame::axolotlHost().front = nullptr;
   if (fKeys) fKeys->setHub(nullptr);  // the small Push listens to the controllers
@@ -1729,6 +1732,7 @@ bool AppCore::partKey(const KeyEvent& e) {
 
 void AppCore::key(const KeyEvent& e) {
   fComfort->input();
+  if (fUi.keyButton(e)) { syncClipDock(); return; }
   if (heldKey && heldKey(e)) return;
   // the keyboard piano plays before the shortcuts, except while text is typed or a question is open; releases always reach it
   const bool typing = (fUi.focused() && fUi.focused()->typing()) || fUi.dialogOpen();
