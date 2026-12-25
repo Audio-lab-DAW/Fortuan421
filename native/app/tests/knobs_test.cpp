@@ -115,6 +115,38 @@ void testTide() {
   check(on == std::set<int>{-100, 0, 100}, "three steps are three heights");
 }
 
+// Gain and Mix, which the app gives every device, as knobs
+void testGainAndMix() {
+  const auto& C = dev::Catalog::get();
+  auto has2 = [&](const char* type, const char* key) { const dev::DeviceDef* d = C.fx(type); return d && d->param(key); };
+  check(has2("filter", "og") && has2("filter", "omx") && has2("eq", "omx") && has2("limit", "omx"), "a filter, an EQ and a limiter have a Gain and a Mix");
+  check(has2("drive", "og") && !has2("drive", "omx") && !has2("reverb", "omx"), "a drive and a reverb keep the Mix they have, and get the Gain");
+  check(!has2("tuner", "omx") && !has2("sdly", "omx") && !has2("arp", "og"), "no Mix for a tuner and Sample Delay, no Gain for a note device");
+  check(C.inst("saw")->param("og") && !C.inst("saw")->param("omx"), "an instrument has the Gain");
+  check(C.fx("limit")->param("og")->label == "Device gain" && C.fx("filter")->param("og")->label == "Gain", "beside a Gain of its own it is called Device gain");
+  int both = 0;
+  std::string twice;
+  for (const dev::DeviceDef& d : C.effects()) {
+    both += d.blends();
+    for (auto& q : d.params) if (d.blends() && (q.label == "Mix" || q.label == "Blend" || q.label == "Wet")) twice += d.type + " ";
+  }
+  check(both == 18 && twice.empty(), "the 18 effects without a balance of their own, plug-ins beside them (" + std::to_string(both) + ") " + twice);
+  song::Song s;
+  s.openValue(parse(R"({"bpm":120,"tracks":[{"id":"ta","name":"A","kind":"inst","vol":0.5,"pan":0,"inst":{"preset":"saw","og":-3},"sends":{},"clips":[],"lanes":[],
+    "fx":[{"id":"f1","type":"filter","on":true,"p":{"og":6}},{"id":"f2","type":"filter","on":true,"p":{"omx":40}}],
+    "mods":[{"id":"l1","type":"lfo","p":{"sync":4,"syn":true,"sh":0,"amt":1},"routes":[{"pid":"f:ta:f1:omx","d":-0.4},{"pid":"i:ta:og","d":0.1}]}]}]})"), "Gain and Mix");
+  const Value T = s.value().get("tracks");
+  const song::Knob g = song::findKnob(T, "f:ta:f1:og"), m = song::findKnob(T, "f:ta:f2:omx"), rest = song::findKnob(T, "f:ta:f1:omx"), in = song::findKnob(T, "i:ta:og");
+  check(g && g.value == 6 && m && m.value == 40 && rest && rest.value == 100 && in && in.value == -3, "their values: what the song has, 0 dB and 100 % when it says nothing");
+  int seen = 0;
+  for (const song::Knob& k : song::knobsOf(T, 0)) seen += k.key == "og" || k.key == "omx";
+  check(seen == 5, "they are in the list of what can be automated (" + std::to_string(seen) + ")");
+  const std::string j = s.autoListJson(song::Song::AutoArgs{});
+  check(has(j, "\"key\":\"omx\"") && has(j, "\"key\":\"og\""), "a modulator on them goes to the engine");
+  auto st = dev::devicesOfTrack(s.value().get("tracks").at(0));
+  check(st.size() == 3 && st[0].v["og"] == -3 && st[1].v["og"] == 6 && st[2].v["omx"] == 40, "a device's state carries them");
+}
+
 // Sigil and the modulators' own dials as knobs, without the engine
 void testSigil() {
   using al::sigil::KINDS;
@@ -484,6 +516,7 @@ int main(int argc, char** argv) {
   std::string err;
 
   testSigil();
+  testGainAndMix();
   testTide();
   testWeather();
   testPressure();

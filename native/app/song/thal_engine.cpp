@@ -511,6 +511,16 @@ class ThalEngine : public Engine {
     out.swap(fReports);
     return !out.empty();
   }
+  void showLevels(const std::string& track) override {
+    { std::lock_guard<std::mutex> g(fM); if (levelsOf == track) return; levelsOf = track; fLevels.clear(); }
+    ask("{\"cmd\":\"levels\",\"n\":\"" + esc(track) + "\"}", [](bool, std::string) {});
+  }
+  bool deviceLevels(std::vector<DeviceLevel>& out) override {
+    std::lock_guard<std::mutex> g(fM);
+    out.clear();
+    out.swap(fLevels);
+    return !out.empty();
+  }
   void measureFor(const std::vector<MeasureAsk>& shown) override {
     { std::lock_guard<std::mutex> g(fM); measuring = shown; ++fMeasureVer; }
     std::string q;
@@ -972,6 +982,13 @@ class ThalEngine : public Engine {
       if (p.instrument) { if (p.id == fReportOf) fReport = std::move(p.v); }
       else if (!reportIds.empty() && ("," + reportIds + ",").find("," + p.id + ",") != std::string::npos) fReports.push_back(DeviceReport{std::move(p.id), p.count, std::move(p.v)});
     }
+    if (!levelsOf.empty())
+      for (auto& p : f.levels) {
+        const float in = p.v[1], went = p.v[2];
+        DeviceLevel l{std::move(p.id), p.v[0], in > 1e-7f && went > 1e-9f ? 10 * std::log10(went / in) : 0.f};
+        auto at = std::find_if(fLevels.begin(), fLevels.end(), [&](const DeviceLevel& q) { return q.id == l.id; });
+        if (at == fLevels.end()) fLevels.push_back(std::move(l)); else { l.peak = std::max(l.peak, at->peak); *at = std::move(l); }
+      }
     if (fReports.size() > 128) fReports.erase(fReports.begin(), fReports.end() - 128);
     if (f.newIds && f.ids != fIds) { fIds = f.ids; fLines.clear(); }  // new track list: older lines index the old one
     fLines.push_back(std::move(ln));
@@ -1010,6 +1027,7 @@ class ThalEngine : public Engine {
   struct Line { std::vector<float> t, m5; std::unordered_map<int, std::vector<int8_t>> scope; std::vector<float> li;
                 std::vector<int16_t> pcm; std::vector<std::pair<std::string, std::vector<int16_t>>> wa; double rate = 48000; };
   std::vector<DeviceReport> fReports;
+  std::vector<DeviceLevel> fLevels;
   std::vector<DeviceMeasure> fMeasured;  // the measuring devices, since the UI last looked
   uint64_t fMeasureVer = 0;
   std::string fMeasureIds;               // UI thread: the ids the engine was told

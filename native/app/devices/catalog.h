@@ -128,7 +128,11 @@ struct DeviceDef {
   std::string path, uid;          // a VST3 plug-in of this computer (type plugType(path, uid)); "" = a device of the app
   std::string cats;               // a plug-in's categories as the scan gave them ("Fx|Reverb"): its picture's mark (plug_marks.h)
   bool plug() const { return !path.empty(); }
-  const ParamDef* param(const std::string& k) const;
+  const ParamDef* param(const std::string& k) const;  // one of its own, or one of common()
+  // what the app gives every device that makes or changes sound beside its own settings: Gain ("og"), and Mix ("omx") for an effect
+  // without a dry and wet balance of its own (blends; the engine's Chain::blends says the same). Knobs like any other
+  std::vector<const ParamDef*> common() const;
+  bool blends() const;
   const ChoiceDef* choice(const std::string& k) const;
 };
 

@@ -101,6 +101,12 @@ Knob deviceKnob(int ti, const std::string& id, const dev::DeviceDef& d, const de
   k.value = paramValue(vals, q);
   return k;
 }
+// a plug-in's Gain or Mix: the chain's, not the plug-in's, so the song has its value
+const dev::ParamDef* plugCommon(const Value& dv, bool inst, const std::string& key) {
+  const dev::DeviceDef* def = key == "og" || key == "omx" ? dev::defOf(dv, inst) : nullptr;
+  if (def) for (const dev::ParamDef* q : def->common()) if (q->k == key) return q;
+  return nullptr;
+}
 // a parameter of a plug-in; devs: the instrument or the effect as the song has it
 Knob plugKnobOf(int ti, const std::string& id, const Value& devs, const dev::ParamDef& q, bool inst, const std::string& fxId, int fx) {
   Knob k;
@@ -263,6 +269,7 @@ Knob findKnob(const Value& T, const std::string& pid) {
   }
   if (pid[0] == 'i') {
     if (const Value p = dev::songPlug(t.get("inst")); p.isObj()) {
+      if (const dev::ParamDef* q = plugCommon(t.get("inst"), true, rest)) return deviceKnob(ti, id, *dev::defOf(t.get("inst"), true), *q, "", -1, t.get("inst"));
       const dev::ParamDef* q = dev::plugKnob(text(p.get("key")), rest);
       return q ? plugKnobOf(ti, id, t.get("inst"), *q, true, "", -1) : none;
     }
@@ -284,6 +291,8 @@ Knob findKnob(const Value& T, const std::string& pid) {
   for (size_t i = 0; i < F.size(); ++i) {
     if (fxIdOf(F.at(i), i) != fid) continue;
     if (const Value p = dev::songPlug(F.at(i)); p.isObj()) {
+      const int at = dev::sceneFxIndex(F, (int)i, fm::scene::truthy(t.get("fxByp")));
+      if (const dev::ParamDef* q = plugCommon(F.at(i), false, key)) return deviceKnob(ti, id, *dev::defOf(F.at(i), false), *q, fid, at, p);
       const dev::ParamDef* q = dev::plugKnob(text(p.get("key")), key);
       return q ? plugKnobOf(ti, id, F.at(i), *q, false, fid, dev::sceneFxIndex(F, (int)i, fm::scene::truthy(t.get("fxByp")))) : none;
     }
@@ -316,20 +325,27 @@ std::vector<Knob> knobsOf(const Value& T, int ti) {
   const dev::Catalog& cat = dev::Catalog::get();
   auto plugKnobs = [&](const Value& d, bool inst, const std::string& fxId, int fx) {
     if (!dev::songPlug(d).isObj()) return false;
-    if (const dev::DeviceDef* def = dev::defOf(d, inst))
+    if (const dev::DeviceDef* def = dev::defOf(d, inst)) {
       for (const dev::ParamDef& q : def->params) o.push_back(plugKnobOf(ti, id, d, q, inst, fxId, fx));
+      for (const dev::ParamDef* q : def->common()) o.push_back(deviceKnob(ti, id, *def, *q, fxId, fx, inst ? d : dev::songPlug(d)));
+    }
     return true;
   };
   if (t.get("inst").isObj() && !plugKnobs(t.get("inst"), true, "", -1))
-    if (const dev::DeviceDef* d = cat.inst(text(t.get("inst").get("preset"))); d && d->automates())
+    if (const dev::DeviceDef* d = cat.inst(text(t.get("inst").get("preset"))); d && d->automates()) {
       for (const dev::ParamDef& q : d->params)
         if (q.k.find(':') == std::string::npos)  // "pad:tune": the dials of the drum pad selected now, no knob of their own
           o.push_back(deviceKnob(ti, id, *d, q, "", -1, t.get("inst")));
+      for (const dev::ParamDef* q : d->common()) o.push_back(deviceKnob(ti, id, *d, *q, "", -1, t.get("inst")));
+    }
   Value F = t.get("fx");
   for (size_t i = 0; i < F.size(); ++i)
     if (plugKnobs(F.at(i), false, fxIdOf(F.at(i), i), dev::sceneFxIndex(F, (int)i, fm::scene::truthy(t.get("fxByp"))))) continue;
-    else if (const dev::DeviceDef* d = cat.fx(text(F.at(i).get("type"))); d && d->automates())
-      for (const dev::ParamDef& q : d->params) o.push_back(deviceKnob(ti, id, *d, q, fxIdOf(F.at(i), i), dev::sceneFxIndex(F, (int)i, fm::scene::truthy(t.get("fxByp"))), F.at(i).get("p")));
+    else if (const dev::DeviceDef* d = cat.fx(text(F.at(i).get("type"))); d && d->automates()) {
+      const int at = dev::sceneFxIndex(F, (int)i, fm::scene::truthy(t.get("fxByp")));
+      for (const dev::ParamDef& q : d->params) o.push_back(deviceKnob(ti, id, *d, q, fxIdOf(F.at(i), i), at, F.at(i).get("p")));
+      for (const dev::ParamDef* q : d->common()) o.push_back(deviceKnob(ti, id, *d, *q, fxIdOf(F.at(i), i), at, F.at(i).get("p")));
+    }
   const Value M = t.get("mods");
   for (size_t i = 0; i < M.size(); ++i) {
     const Value m = M.at(i);

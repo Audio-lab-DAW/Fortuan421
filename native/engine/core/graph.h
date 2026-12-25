@@ -88,22 +88,50 @@ struct ChainSlot {
     // song's timing moves. It glides over a block. Not switched: every sample is the device's own.
     struct Gate {
         static constexpr int kRing = 1 << 15;   // frames, a power of two
+        int room = kRing;   // how many of them this one has
         bool used = false; float now = 1.f, goal = 1.f; std::vector<float> ring; int w = 0;
-        void make(float to) { used = true; now = goal = to; if (ring.empty()) ring.assign(2 * (size_t)kRing, 0.f); }   // never on an audio thread
+        void make(float to, int n = kRing) { used = true; now = goal = to; if (ring.empty()) { room = n; ring.assign(2 * (size_t)room, 0.f); } }   // never on an audio thread
         void keep(const float* L, const float* R, int n) {
-            for (int i = 0; i < n; i++) { ring[2 * (size_t)w] = L[i]; ring[2 * (size_t)w + 1] = R[i]; w = (w + 1) & (kRing - 1); }
+            for (int i = 0; i < n; i++) { ring[2 * (size_t)w] = L[i]; ring[2 * (size_t)w + 1] = R[i]; w = (w + 1) & (room - 1); }
         }
         bool mix(float* L, float* R, int n, int late) {   // after keep(); false: all the device's
             if (now == 1.f && goal == 1.f) return false;
-            late = std::max(0, std::min(kRing - n, late));
-            const float d = (goal - now) / (float)n; int r = (w - n - late) & (kRing - 1);
+            late = std::max(0, std::min(room - n, late));
+            const float d = (goal - now) / (float)n; int r = (w - n - late) & (room - 1);
             for (int i = 0; i < n; i++) {
                 const float g = i == n - 1 ? goal : now + d * (float)(i + 1), x = ring[2 * (size_t)r], y = ring[2 * (size_t)r + 1];
-                L[i] = g == 0.f ? x : x + (L[i] - x) * g; R[i] = g == 0.f ? y : y + (R[i] - y) * g; r = (r + 1) & (kRing - 1);
+                L[i] = g == 0.f ? x : x + (L[i] - x) * g; R[i] = g == 0.f ? y : y + (R[i] - y) * g; r = (r + 1) & (room - 1);
             }
             now = goal; return true;
         }
-    } gate;
+    };
+    Gate gate;
+    // The device's Mix (p.omx, 0 to 100 %) for an effect without a dry and wet balance of its own (Chain::blends): what went in, as late
+    // as the device is, against what comes out, before its Gain. A number like any other: a dial, a lane and a modulator move it.
+    Gate blend; int omxAt = -1; size_t omxN = (size_t)-1;
+    float blendGoal() {
+        const Processor& pr = dev->proc();
+        if (omxN != pr.p.v.o.size()) { omxN = pr.p.v.o.size(); omxAt = pr.numIdx("omx"); }
+        if (!pr.numAt(omxAt, "omx")) return 1.f;
+        const double v = pr.numGet(omxAt);
+        return std::isfinite(v) ? (float)(std::max(0.0, std::min(100.0, v)) / 100) : 1.f;
+    }
+    // How loud the sound goes in and comes out, for the level line at the device (Chain::levels, only on the track in sight): the peak
+    // of what comes out, falling by 3 dB a window of 512 frames, and the energy of both over about a second (what the device makes louder).
+    struct Level {
+        float pk = 0.f, pkWin = 0.f; double in = 0, out = 0, inWin = 0, outWin = 0; int cnt = 0; uint32_t seq = 0;
+        static double sum(const float* L, const float* R, int n) { double s = 0; for (int i = 0; i < n; i++) s += (double)L[i] * L[i] + (double)R[i] * R[i]; return s; }
+        void before(const float* L, const float* R, int n) { inWin += sum(L, R, n); }
+        void after(const float* L, const float* R, int n) {
+            outWin += sum(L, R, n);
+            for (int i = 0; i < n; i++) pkWin = std::max(pkWin, std::max(std::fabs(L[i]), std::fabs(R[i])));
+            if ((cnt += n) < 512) return;
+            const double k = std::min(1.0, cnt / 48000.0), a = inWin / (2 * cnt), b = outWin / (2 * cnt);
+            if (std::isfinite(a) && std::isfinite(b)) { in += (a - in) * k; out += (b - out) * k; }
+            pk = std::max(std::isfinite(pkWin) ? pkWin : 0.f, pk * .7f); pkWin = 0.f; inWin = outWin = 0; cnt = 0; seq++;
+        }
+        void start() { const uint32_t s = seq; *this = Level(); seq = s; }
+    } level;
     // values for the device, on the thread that owns it; "@on" is the gate's
     void take(const JValue& p) {
         if (gate.used) for (auto& kv : p.o) if (kv.first == "@on" && kv.second.t == JValue::Number) gate.goal = (float)std::max(0.0, std::min(1.0, kv.second.n));
@@ -147,6 +175,7 @@ public:
         // processorOptions.p: the settings the worklet is created with
         if (s.params.t == JValue::Object) s.dev->proc().init(s.params);
         s.dev->proc().ready();   // task NB FX run 47
+        common(s);
         s.wetTap = addsSound(type);
         if (s.wetTap && s.dev->proc().maxAddedLatency() > 0) s.wetRing.assign(2 * (size_t)ChainSlot::kWetRing, 0.f);
         slots_.push_back(std::move(s));
@@ -161,23 +190,43 @@ public:
     // task NB defaults (4 Dec, NP 5's 'NB needs' 2): a knob the scene leaves out gets the page's default (FXDEF, generated into
     // fx_defaults.h), so a device given only some knobs plays as the page would show it, never NaN or a crash. Knobs the
     // scene gives (null included) are kept as they are; a device the table does not know gets its settings unchanged.
+    // Every device also has a Gain (og, dB) and, when it needs one (blends), a Mix (omx, %): always there as numbers, so that a lane or a
+    // modulator finds them in a device whose song never touched them.
     static JValue withDefaults(const std::string& type, const JValue& params) {
         if (params.t != JValue::Object && params.t != JValue::Undefined && params.t != JValue::Null) return params;
-        JValue v = params; bool any = false;
-        for (const FxDefault* d = kFxDefaults; d->type; d++) {
-            if (type != d->type) continue;
-            if (v.t != JValue::Object) { v = JValue(); v.t = JValue::Object; }
-            bool has = false; for (auto& kv : v.o) if (kv.first == d->key) { has = true; break; }
-            if (has) continue;
-            JValue n; n.t = JValue::Number; n.n = d->v; v.o.emplace_back(d->key, n); any = true;
-        }
-        return any ? v : params;
+        JValue v = params; if (v.t != JValue::Object) { v = JValue(); v.t = JValue::Object; }
+        auto need = [&v](const char* key, double d) {
+            for (auto& kv : v.o) if (kv.first == key) return;
+            JValue n; n.t = JValue::Number; n.n = d; v.o.emplace_back(key, n);
+        };
+        for (const FxDefault* d = kFxDefaults; d->type; d++) if (type == d->type) need(d->key, d->v);
+        need("og", 0); if (blends(type)) need("omx", 100);
+        return v;
     }
     // task NB, N4: a device made elsewhere (a VST3 plug-in through plugHooks)
     void addMade(const std::string& type, const JValue& params, std::unique_ptr<Processor> proc) {
         ChainSlot s; s.type = type; s.params = params;
+        for (const char* key : {"og", "omx"})   // the chain's own numbers of a device that is not asked for them (withDefaults)
+            if (proc->numIdx(key) < 0 && params[key].t == JValue::Number) { if (proc->p.v.t != JValue::Object) { proc->p.v = JValue(); proc->p.v.t = JValue::Object; } proc->p.v.o.emplace_back(key, params[key]); }
         s.dev.reset(new WorkletShell(std::move(proc), ctx_));
+        common(s);
         slots_.push_back(std::move(s));
+    }
+    // the effects that get their Mix here, because they have no dry and wet balance of their own. Not the measuring devices (they
+    // change nothing) and not Sample Delay (it moves the track in time)
+    static bool blends(const std::string& type) {
+        static const char* const k[] = {"eq", "filter", "side", "ott", "limit", "gate", "shaper", "ftvs", "ftms", "ftsf", "ftrot", "ftrack", "util", "imager", "mband", "deess", "tstop", "duck", "vst3"};
+        for (const char* t : k) if (type == t) return true;
+        return false;
+    }
+    // the line that keeps what goes in, for the Mix (on the loading thread)
+    static void common(ChainSlot& s) {
+        if (!blends(s.type)) return;
+        Processor& pr = s.dev->proc();
+        int room = 2 * kMaxBlock; const int late = std::max(pr.maxAddedLatency(), pr.lookAhead());
+        while (room < ChainSlot::Gate::kRing && room < late + 2 * kMaxBlock) room *= 2;
+        // a device whose lateness can grow while it plays gets all the room there is
+        s.blend.make(s.blendGoal(), s.type == "vst3" || s.type == "eq" || s.type == "limit" || s.type == "ftrack" ? ChainSlot::Gate::kRing : room);
     }
     size_t size() const { return slots_.size(); }
     RenderContext& ctx() { return ctx_; }
@@ -191,6 +240,7 @@ public:
         WebFloatState fp;
         float tL[kMaxBlock], tR[kMaxBlock];
         bool m = mono && *mono;
+        const bool lv = levels.load(std::memory_order_relaxed);
         Difference* const dfNow = diff.load(std::memory_order_acquire); const int dfAt = dfNow ? dfNow->slot : -1;
         for (size_t si = 0; si < slots_.size(); si++) {
             auto& s = slots_[si];
@@ -199,7 +249,9 @@ public:
             pr.monoIn = m;
             const bool heard = watch.load(std::memory_order_relaxed) == (int)si;
             if (heard) watchAdd(watchIn, L, R, n);
+            if (lv) { if (!levelsWas) s.level.start(); s.level.before(L, R, n); }
             if (s.gate.used) s.gate.keep(L, R, n);
+            if (s.blend.used) s.blend.keep(L, R, n);
             Difference* const df = dfAt == (int)si ? dfNow : nullptr;
             if (df) df->in(L, R, n, std::max(pr.lookAhead(), pr.addedLatency()));
             if (slotNs && si < nSlotNs) {
@@ -213,14 +265,19 @@ public:
             if (s.wetTap) s.wetMeasure(L, R, tL, tR, n);
             m = pr.worklet() ? false : pr.monoOut;
             for (int i = 0; i < n; i++) { L[i] = tL[i]; R[i] = tR[i]; }
+            if (s.blend.used) { s.blend.goal = s.blendGoal(); if (s.blend.mix(L, R, n, std::max(pr.addedLatency(), pr.lookAhead()))) m = false; }
             s.gain(L, R, n);
             if (s.gate.used && s.gate.mix(L, R, n, std::max(pr.addedLatency(), pr.lookAhead()))) m = false;
             if (heard) watchAdd(watchOut, L, R, n);
+            if (lv) s.level.after(L, R, n);
             if (df) df->out(L, R);
             if (tap) tap->slot(si, L, R, n);
         }
+        levelsWas = lv;
         if (mono) *mono = m;
     }
+    // the devices of this chain are in sight: each one's level is measured (ChainSlot::level; parts/levels.inc)
+    std::atomic<bool> levels{false}; bool levelsWas = false;
 
     // task W1-E: what every device gives, for the measuring export (never set on the playing project)
     struct Tap { virtual ~Tap() {} virtual void slot(size_t i, const float* L, const float* R, int n) = 0; };
