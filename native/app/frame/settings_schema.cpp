@@ -111,7 +111,7 @@ std::vector<SettingTab> build() {
     H("Waveforms and drawings"),
     T("look.waveHover", "Quiet waves grow under the mouse", true, "A quiet recording is drawn taller while the pointer is on its clip. The sound stays as it is", "waveform zoom hover taller"),
     T("look.waveTone", "Low, mid and high in waveforms", true, "A wave is a deeper shade of the track's colour where the sound is low, and a lighter one where it is high", "spectrum frequency colour color bass treble tint"),
-    T("look.sketches", "Sketch drawings", true, "The faint drawings behind \xEF\xBC\x8B Add effect after the last device. Every track has its own one", "science drawings spiral overtones crystal rings"),
+    T("look.sketches", "Sketch drawings", true, "The faint drawing on \xEF\xBC\x8B Add effect after the last device", "science drawings wave strip"),
     H("Preset picker"),
     C("picker.size", "Preset picker size", "full", {"full|Full", "compact|Compact"}, "Compact is smaller and shows fewer presets at once", "preset picker wheel small"),
     T("picker.bounce", "Steps glide", true, "The blue bar and the list glide to the next preset, short and quick. Off: they are there at once", "preset picker wheel animation spring"),

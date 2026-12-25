@@ -3374,6 +3374,46 @@ void DeviceChain::showPicked(const std::vector<std::string>& ids) {
   for (auto* h : fHeads) h->setPicked(std::all_of(h->group().ids.begin(), h->group().ids.end(), on));
 }
 
+// ---- the places to add a device: between two of them (ChainPlus) and after the last one (AddSlot). One look (Ilja, 25 Dec
+// 2026): a slim card like a device, the "+" and its words upwards as the devices' names, one colour on every track.
+namespace {
+constexpr float kCross = 5, kCrossRoom = 19;  // the "+": half its size, and how far over its middle's lower edge the words start
+const char* addWords(bool note, bool both, int part) { return both ? part ? "Plug-in" : "Effect" : note ? "Add note effect" : "Add effect"; }
+
+void addCross(SkCanvas* c, float cx, float cy, float k, SkColor col, float w) {
+  SkPaint p = line(col, w);
+  p.setStrokeCap(SkPaint::kRound_Cap);
+  c->drawLine(cx - k, cy, cx + k, cy, p);
+  c->drawLine(cx, cy - k, cx, cy + k, p);
+}
+
+void addCard(SkCanvas* c, const Ctx& x, const SkRect& b, bool lit, bool down, float a) {
+  const float r = std::min(cardCorner(10), b.width() / 2);
+  const SkColor ground = cardBody(pageC(0xff17181d));
+  SkPaint f;
+  f.setAntiAlias(true);
+  f.setColor(withAlpha(mix(x.th.ink, ground, down ? 0.1f : lit ? 0.05f : 0), a));
+  c->drawRRect(SkRRect::MakeRectXY(b, r, r), f);
+  const SkColor edge = lit ? withAlpha(x.th.ink, 0.28f) : cardEdge(withAlpha(pageC(SK_ColorWHITE), 0.08f));
+  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), r, r), line(withAlpha(edge, (float)SkColorGetA(edge) / 255 * a), 1));
+}
+
+// how long "+ words" is, and drawing it upwards from `bottom`
+float addWordsLen(const TextKit& k, const char* t) { return kCrossRoom + utf8::width(k.inter(500, 12.5f), t); }
+void addWordsUp(SkCanvas* c, const Ctx& x, float cx, float bottom, const char* t, bool lit, float a) {
+  const SkColor col = withAlpha(lit ? x.th.ink : x.th.lab, a);
+  addCross(c, cx, bottom - kCross, kCross, col, 1.7f);
+  SkPaint p;
+  p.setAntiAlias(true);
+  p.setColor(col);
+  c->save();
+  c->translate(cx + 4.5f, bottom - kCrossRoom);
+  c->rotate(-90);
+  utf8::draw(c, t, 0, 0, x.text.inter(500, 12.5f), p);
+  c->restore();
+}
+}  // namespace
+
 ChainPlus::ChainPlus(DeviceHost* host, bool note, std::string before) : fHost(host) {
   width(ChainGap::kGap).height(kPanelH).shrink(0);
   setUnder(0, 5, 3);  // the pointer finds it a little beyond the gap: the devices' own edges, nothing stands there
@@ -3397,58 +3437,44 @@ void ChainPlus::paint(SkCanvas* c, const Ctx& x) {
   if (joined) joint(c, x, b);
   const float cx = b.centerX(), cy = b.centerY(), e = std::min(1.f, fExtra / (kOpen - ChainGap::kGap));
   const SkColor ink = x.th.light ? x.th.ink : SkColor(0xfff4f5f8);  // one colour on every track and for every kind (Ilja, 23 Dec 2026)
-  auto plus = [&](float y, float k, SkColor col, float w) {
-    SkPaint p = line(col, w);
-    p.setStrokeCap(SkPaint::kRound_Cap);
-    c->drawLine(cx - k, y, cx + k, y, p);
-    c->drawLine(cx, y - k, cx, y + k, p);
-  };
   if (fExtra < 0.5f) {  // at rest a small "+" floats between the devices
     if (!fOn) return;
     const SkColor rim = x.th.light ? SK_ColorWHITE : SK_ColorBLACK;  // an outline and a small shadow lift it off what is behind
     c->save();
     c->clipRect(b);
     c->translate(0.7f, 0.9f);
-    plus(cy, 2.75f, withAlpha(SK_ColorBLACK, x.th.light ? 0.25f : 0.6f), 3.5f);
+    addCross(c, cx, cy, 2.75f, withAlpha(SK_ColorBLACK, x.th.light ? 0.25f : 0.6f), 3.5f);
     c->translate(-0.7f, -0.9f);
-    plus(cy, 2.75f, withAlpha(rim, 0.8f), 3.5f);
-    plus(cy, 2.75f, ink, 1.6f);
+    addCross(c, cx, cy, 2.75f, withAlpha(rim, 0.8f), 3.5f);
+    addCross(c, cx, cy, 2.75f, ink, 1.6f);
     c->restore();
     return;
   }
   // the card grows out of the seam, to the height of the devices, 3 points of air to them; two kinds = two cards
-  const float w = b.width() - 6, h = b.height() * (0.62f + 0.38f * e), r = std::min(cardCorner(10), w / 2);
-  const int n = fBoth && !fCol ? 2 : 1;
-  for (int i = 0; i < n; ++i) {
-    const bool lit = (n == 2 && fPart == i && hovered()) || (fHeld && i == std::min(fHeldPart, n - 1));
-    const SkColor tint = fCol ? fCol : ink;
-    const float ph = n == 2 ? (h - 5) / 2 : h, top = cy - h / 2 + i * (ph + 5);
-    const SkRRect card = SkRRect::MakeRectXY(SkRect::MakeXYWH(cx - w / 2, top, w, ph), r, r);
+  const float w = b.width() - 6, h = b.height() * (0.62f + 0.38f * e);
+  if (fCol) {  // a device in the hand: the slot it lands in, in the device's colour
+    const float r = std::min(cardCorner(10), w / 2);
+    const SkRRect card = SkRRect::MakeRectXY(SkRect::MakeXYWH(cx - w / 2, cy - h / 2, w, h), r, r);
     SkPaint f;
     f.setAntiAlias(true);
-    f.setColor(withAlpha(mix(tint, pageC(0xff1a1c22), fCol ? 0.16f : fDown && (n == 1 || lit) ? 0.24f : lit ? 0.14f : 0.05f), 0.94f * e));
+    f.setColor(withAlpha(mix(fCol, pageC(0xff1a1c22), 0.16f), 0.94f * e));
     c->drawRRect(card, f);
-    SkPaint edge = line(withAlpha(tint, (fCol ? 0.9f : lit ? 0.7f : 0.42f) * e), fCol ? 1.5f : 1);
+    SkPaint edge = line(withAlpha(fCol, 0.9f * e), 1.5f);
     const SkScalar dash[2] = {5, 4};
     edge.setPathEffect(SkDashPathEffect::Make(SkSpan<const SkScalar>(dash, 2), 0));
     SkRRect in = card;
     in.inset(0.75f, 0.75f);
     c->drawRRect(in, edge);
-    float y = top + ph / 2;  // the "+" and what it adds stand together in the card's middle: "+ New effect", upwards as the devices' names
-    if (!fCol) {
-      auto t = x.text.paragraph(i ? "Plug-in" : fNote ? "New note effect" : "New effect", 11.5f,
-                                withAlpha(tint, (lit ? 0.85f : 0.5f) * std::clamp((e - 0.5f) * 2, 0.f, 1.f)), 200, true);
-      const float len = t->getLongestLine();
-      y += (len + 10) / 2 * e;
-      if (e > 0.5f) {
-        c->save();
-        c->translate(cx, y - 13);
-        c->rotate(-90);
-        t->paint(c, 0, -t->getHeight() / 2);
-        c->restore();
-      }
-    }
-    plus(y, fOn ? 2.75f + 2.25f * e : 5 * e, tint, 1.6f + 0.15f * e);
+    addCross(c, cx, cy, fOn ? 2.75f + 2.25f * e : 5 * e, fCol, 1.75f);
+    return;
+  }
+  const int n = fBoth ? 2 : 1;
+  for (int i = 0; i < n; ++i) {
+    const bool lit = (hovered() && (n == 1 || fPart == i)) || (fHeld && i == std::min(fHeldPart, n - 1));
+    const float ph = n == 2 ? (h - 4) / 2 : h, top = cy - h / 2 + (float)i * (ph + 4);
+    addCard(c, x, SkRect::MakeXYWH(cx - w / 2, top, w, ph), lit, fDown && lit, e);
+    const char* t = addWords(fNote, fBoth, i);
+    if (e > 0.5f) addWordsUp(c, x, cx, top + (ph + addWordsLen(x.text, t)) / 2, t, lit, (e - 0.5f) * 2);
   }
 }
 
@@ -3549,39 +3575,100 @@ bool ChainPlus::pointer(const PointerEvent& e, SkPoint p) {
   return fDown;
 }
 
-// task WLP: the empty slot at the end of the chain: a dark frame with a faint drawing and "+ Add effect".
-// The drawings are in add_sketch.cpp: one line weight, centred behind the button; each track keeps its own one.
-AddSlot::AddSlot(std::function<void()> click) {
-  width(130).height(kPanelH).alignItems(1).justify(1);
+// The strip after the last device. The drawing (add_sketch.cpp) stands over the words, never under them.
+AddSlot::AddSlot(DeviceHost* host) : fHost(host) {
+  width(kWide).height(kPanelH).shrink(0);
   card = 10;
-  fBtn = add<Button>("\xEF\xBC\x8B Add effect", std::move(click));
-  fBtn->height(30);
-  fBtn->tip = "Add an effect after the last device";
+  fBoth = fHost && fHost->plugEffects && fHost->plugEffects() && fHost->insertAt;
+  tip = "Add an effect after the last device";
 }
 
-void AddSlot::setSketch(int kind) {
-  kind = ((kind % kAddSketches) + kAddSketches) % kAddSketches;
-  if (kind == fKind) return;
-  fKind = kind;
-  fFor = SkRect::MakeEmpty();
-  invalidate();
+SkRect AddSlot::place(int i) const {
+  const SkRect b = bounds();
+  if (!fBoth) return b;
+  const float h = (b.height() - 4) / 2;
+  return SkRect::MakeXYWH(b.fLeft, b.fTop + (float)i * (h + 4), b.width(), h);
+}
+
+// half a strip is short: a smaller drawing, closer to everything
+constexpr float kAddPad = 12, kAddPadHalf = 9;
+
+SkRect AddSlot::drawing(int i) const {
+  if (!sketches || !window() || (i && !fBoth)) return SkRect::MakeEmpty();
+  const SkRect b = place(i);
+  const float pad = fBoth ? kAddPadHalf : kAddPad;
+  const float bottom = b.fBottom - pad - addWordsLen(window()->text(), addWords(false, fBoth, i)) - (fBoth ? 7 : 10), top = b.fTop + pad;
+  if (bottom - top < 16) return SkRect::MakeEmpty();
+  if (fRoom[i] != bottom - top) fPath[i] = addSketch(bottom - top, fBoth ? 0.62f : 1), fRoom[i] = bottom - top;
+  SkRect at = fPath[i].getBounds();
+  at.offset(b.centerX(), std::round((bottom + top + at.height()) / 2));  // centred in its room
+  return at;
 }
 
 void AddSlot::paint(SkCanvas* c, const Ctx& x) {
-  SkRect b = bounds();
-  const float rad = cardCorner(10);
-  SkRRect rr = SkRRect::MakeRectXY(b, rad, rad);
-  SkPaint f;
-  f.setAntiAlias(true);
-  f.setColor(cardBody(pageC(0xff17181d)));
-  c->drawRRect(rr, f);
-  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), rad, rad), line(cardEdge(withAlpha(pageC(SK_ColorWHITE), 0.08f)), 1));
-  if (!sketches) return;
-  if (fFor != b) fPath = addSketch(fKind, b), fFor = b;  // built once; a still slot only strokes the kept path
-  SkPaint q = line(withAlpha(x.th.ink, 0.11f), 1);
-  q.setStrokeJoin(SkPaint::kRound_Join);
-  q.setStrokeCap(SkPaint::kRound_Cap);
-  c->drawPath(fPath, q);
+  for (int i = 0; i < (fBoth ? 2 : 1); ++i) {
+    const SkRect b = place(i);
+    const bool lit = hovered() && fPart == i;
+    addCard(c, x, b, lit, fDown && lit, 1);
+    addWordsUp(c, x, b.centerX(), b.fBottom - (fBoth ? kAddPadHalf : kAddPad), addWords(false, fBoth, i), lit, 1);
+    const SkRect at = drawing(i);
+    if (at.isEmpty()) continue;
+    SkPaint q = line(withAlpha(x.th.ink, 0.26f), 1);
+    q.setStrokeJoin(SkPaint::kRound_Join);
+    q.setStrokeCap(SkPaint::kRound_Cap);
+    c->save();
+    c->translate(b.centerX(), at.fBottom);
+    c->drawPath(fPath[i], q);
+    if (fGlow > 0 && fPart == i) {  // lit from the words up to where the light has come
+      c->clipRect(SkRect::MakeLTRB(-b.width() / 2, -(at.height() + 2) * fGlow, b.width() / 2, 2));
+      q.setColor(withAlpha(x.th.ink, 0.4f));
+      c->drawPath(fPath[i], q);
+    }
+    c->restore();
+  }
+}
+
+void AddSlot::hoverChanged() {
+  invalidate();
+  fGo = true;
+  wakeAt(now());  // now() is old after a rest: the light starts with the next frame
+}
+
+void AddSlot::wake(double t) {
+  if (!std::exchange(fGo, false)) return;
+  fMove.start(hovered() ? 0 : fGlow, hovered() && sketches ? 1.f : 0.f, t, hovered() ? 0.35 : 0.12);
+  animate();
+}
+
+bool AddSlot::tick(double t) {
+  fGlow = fMove.at(t);
+  invalidate();
+  return fMove.running(t);
+}
+
+void AddSlot::stilled() {
+  fMove.jump(0);
+  fGlow = 0;
+  fDown = fGo = false;
+}
+
+bool AddSlot::pointer(const PointerEvent& e, SkPoint p) {
+  if (!fDown && part(p.y()) != fPart) {
+    fPart = part(p.y());
+    tip = fPart ? "Add an effect plug-in after the last device" : "Add an effect after the last device";
+    hoverChanged();
+  }
+  if (e.button != 0) return false;
+  if (e.kind == PointerEvent::Down) { fDown = true; invalidate(); return true; }
+  if (e.kind == PointerEvent::Up && fDown) {
+    fDown = false;
+    invalidate();
+    if (!bounds().contains(p.x(), p.y()) || part(p.y()) != fPart || !fHost) return true;
+    if (fPart) fHost->insertAt(false, "", true);  // the plug-ins, for the end of the chain
+    else if (fHost->browse) fHost->browse(false);
+    return true;
+  }
+  return fDown;
 }
 
 // ---- a device in its own window
@@ -3908,9 +3995,7 @@ void DeviceChain::setDevices(const std::vector<DeviceState>& list, const std::st
   }
   holdOn(true);  // the gaps are new: the one the browser is open for stands open
   slid();
-  uint32_t h = 2166136261u;  // the track's own drawing: the same one every time this track is shown
-  for (unsigned char ch : track) h = (h ^ ch) * 16777619u;
-  fRow->add<AddSlot>([this] { if (fHost && fHost->browse) fHost->browse(false); })->setSketch((int)(h % kAddSketches));
+  fRow->add<AddSlot>(fHost);
   relayout();
 }
 

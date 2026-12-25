@@ -838,27 +838,61 @@ int main(int argc, char** argv) {
             name + (want[i].second ? ": the short name stands on the rail, the tooltip says the whole one" : ": the whole name fits, nothing is shortened"));
     }
   }
-  {  // the drawings behind "+ Add effect" (Ilja, 23 Dec): centred in the box, room at the sides, every slot shows its own
-    Rig r(16 + kAddSketches * 146, 246);
+  {  // the "+ Add effect" strip (Ilja, 25 Dec 2026): slim, two buttons with plug-ins, a drawing that is never pulled and has nothing on it
+    int off = 0, big = 0, high = 0;
+    for (float scale : {1.f, 0.62f})
+      for (float room = 20; room < 190; room += 7) {
+        const SkRect b = addSketch(room, scale).getBounds();
+        off += std::fabs(b.centerX()) > 0.5f || b.width() > 2 * kSketchHalf * scale || b.width() < 1.4f * kSketchHalf * scale;
+        big += b.height() > std::max(room, 15 * scale) + 0.1f || b.fBottom > 0.1f;
+        const float waves = b.height() / (15 * scale);
+        high += std::fabs(waves - std::round(waves)) > 0.01f;
+      }
+    check(!off && !big, "add effect drawing: in the middle, within its room");
+    check(!high, "add effect drawing: more room gives more waves, never longer ones");
+    Rig r(300, 246);
     r.root->row().gap(16).padding(16);
-    const SkRect box = SkRect::MakeXYWH(40, 20, 130, 214);
-    int off = 0, wide = 0, empty = 0;
-    for (int k = 0; k < kAddSketches; ++k) {
-      SkPath p = addSketch(k, box);
-      SkRect b = p.getBounds();
-      if (p.isEmpty()) ++empty;
-      if (std::fabs(b.centerX() - box.centerX()) > 1 || std::fabs(b.centerY() - box.centerY()) > 1) { ++off; std::printf("     %s is off centre\n", addSketchName(k)); }
-      if (!box.makeInset(13, 13).contains(b)) { ++wide; std::printf("     %s comes too near the edge\n", addSketchName(k)); }
-      r.root->add<AddSlot>([] {})->setSketch(k);
-    }
-    check(!empty && !off && !wide, "add effect drawings: all " + std::to_string(kAddSketches) + " are centred with room at the edge");
-    check(addSketch(kAddSketches + 2, box).getBounds() == addSketch(2, box).getBounds() && addSketch(-1, box).getBounds() == addSketch(kAddSketches - 1, box).getBounds(),
-          "add effect drawings: the number wraps around");
+    int browsed = 0, plugs = 0;
+    DeviceHost one, two;
+    one.browse = two.browse = [&](bool inst) { browsed += !inst; };
+    one.insertAt = two.insertAt = [&](bool note, const std::string& before, bool plug) { plugs += !note && before.empty() && plug; };
+    one.plugEffects = [] { return false; };
+    two.plugEffects = [] { return true; };
+    AddSlot* a = r.root->add<AddSlot>(&one);
+    AddSlot* b = r.root->add<AddSlot>(&two);
     r.settle();
+    check(!a->both() && b->both() && a->bounds().width() == 36 && b->bounds().width() == 36, "add effect strip: one button, two with effect plug-ins, 36 points wide");
+    const SkRect whole = a->drawing(0), up = b->drawing(0), low = b->drawing(1);
+    check(a->place(0).makeInset(6, 9).contains(whole) && b->place(0).makeInset(6, 8).contains(up) && b->place(1).makeInset(6, 8).contains(low), "add effect strip: every button has its drawing, with room at the sides");
+    check(whole.fBottom < a->bounds().fBottom - 90 && up.fBottom < b->place(0).fBottom - 64 && low.fBottom < b->place(1).fBottom - 64, "add effect strip: the words stand under the drawing");
     int f0 = r.host.frames;
     r.settle();
-    check(r.host.frames == f0, "add effect drawings: a still slot asks for no frame");
-    r.png(out + "/add-effect-drawings.png");
+    check(r.host.frames == f0, "add effect strip: still it asks for no frame");
+    r.png(out + "/add-effect-strip.png");
+    auto at = [&](AddSlot* s, int part) { SkRect q = s->place(part); const SkRect w = s->winRect(); return SkPoint{w.fLeft + q.centerX(), w.fTop + q.centerY()}; };
+    auto press = [&](AddSlot* s, int part) {
+      const SkPoint q = at(s, part);
+      r.win.pointer({PointerEvent::Move, q.fX, q.fY});
+      r.win.pointer({PointerEvent::Down, q.fX, q.fY});
+      r.win.pointer({PointerEvent::Up, q.fX, q.fY});
+    };
+    press(a, 0);
+    press(b, 0);
+    check(browsed == 2 && !plugs, "add effect strip: the button and the upper one open the effects");
+    press(b, 1);
+    check(browsed == 2 && plugs == 1, "add effect strip: the lower one opens the plug-ins for the end of the chain");
+    r.settle(40);
+    f0 = r.host.frames;
+    r.settle();
+    check(r.host.frames == f0, "add effect strip: lit it asks for no frame either");
+    r.png(out + "/add-effect-strip-lit.png");
+    sketches = false;
+    r.win.invalidateAll();
+    r.settle();
+    check(a->drawing(0).isEmpty() && b->drawing(1).isEmpty(), "add effect strip: the drawings can be switched off");
+    sketches = true;
+    r.win.invalidateAll();
+    r.settle();
   }
   // formats
   ParamDef q{"t", "Time", "s", 0.02, 2, 0.25};
