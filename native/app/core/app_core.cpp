@@ -401,9 +401,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (fFaces && fFacesOf != s->plugsOpened()) { fFaces->forget(); fBased.clear(); fFacesOf = s->plugsOpened(); }
     const fm::Value pins = s->viewValue("pins");
     fDevices->setPins(pins.isArr() ? pins : s->value().get("pins"));  // (a song of the web app has them in the song itself)
+    dev::setPicTempo(s->bpm, s->tempo.on());  // Psy Bass and Fractal draw note lengths, dials are held to them
     fDevices->setTracks(dev::tracksAndMaster(s->shown()));
     plugBases();
-    dev::setPicTempo(s->bpm);  // Psy Bass and Fractal draw note lengths
     const fm::Value key = s->value().get("prKey");
     const int keyWas = dev::picKeyRoot();
     const std::string scaleWas = dev::picKeyScale();
