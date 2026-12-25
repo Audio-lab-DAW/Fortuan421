@@ -514,6 +514,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fOver = over;
   fOver->setHidden(true);
   fOver->addChild(fArr->takeChild(fArr->mixer()));
+  fUi.holds = [this](ui::View* v) { return fArr->holdMoves(v); };
+  fUi.onHold = [this](ui::View* v, SkPoint) { fArr->moveButtons(fArr->controlAt(v)); };
   fUi.over = over;  // and it takes part in the order of the floating windows
   wireWindowTop(root.get());
   fUi.setRoot(std::move(root));
@@ -805,6 +807,12 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fArr->onTimeMachine = [this] { fFrame->cmds.run("project.timeMachine"); };
   // task WLP: the frame bars' buttons run the app's commands and show their checked states
   fArr->runCmd = [this](const std::string& id) { fFrame->cmds.run(id); };
+  {
+    frame::CommandDef d;
+    d.id = "view.moveButtons"; d.title = "Move the buttons"; d.group = "View"; d.keywords = "customise transport bar top row rearrange drag gap shelf";
+    d.run = [this] { fArr->moveButtons(); };
+    fFrame->cmds.add(std::move(d));
+  }
   fArr->hasCmd = [this](const std::string& id) { return fFrame->cmds.find(id) != nullptr; };
   fArr->pref = [this](const std::string& id) {
     const frame::Json v = fFrame->prefs.get(id);

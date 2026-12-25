@@ -342,6 +342,20 @@ draws them and holds their short moves (`MovingButton`), `arrange/live_moves.cpp
   of it does; keys, pen, moon and the open book still show.
 - `notify(text, ui::kMustSee)` is for the very few errors that cost work if nobody sees them. An error is kind 3.
 
+### The picture on a button
+
+Ilja, 25 Dec 2026: "options to change the different icons with different animations", a little hidden. Nine buttons have 6 to
+13 pictures each (`native/app/arrange/bar_pics.{h,cpp}`): Settings, the assistant, the Mixer, Capture, the metronome, Record
+automation, the keyboard, Low latency and the clock. Right-click > Change the picture, or the blue corner a button has while
+everything can be moved. The first of a list is the one in the table above; the button draws it itself, with everything it knows
+(the notes, the real automation). Another one is the setting `ui.picture.<control id>` and is kept in a saved bar.
+
+- A chosen picture moves for the same reasons as the button's own (`ArrangeScreen::pictureMoves`), 30 times a second at most;
+  the metronome and the clock take their time from the song's beat. One small view holds the clock for all of them.
+- A new picture is one function on a field 24 high: `ink` for the lines, `kCut` for what is cut out. t = 0 has to be a good
+  still picture.
+- The logo of the app stays the cartouche. The other pictures of the Settings button are the user's own choice for that button.
+
 ## Windows, menus, dialogs and notices (step 4, the flat theme)
 
 - **One corner scale in code.** `markCorner(own)`, `ctlCorner(own)`, `cardCorner(own)` and `winCorner(own)`

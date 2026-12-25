@@ -748,6 +748,15 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
 - **The Spectrum is not on the bar as built** (Ilja, 24 Dec 2026: "too much out in the open"): `BarControl::off`. It has
   its place in the Map's corner (below). Customise the buttons can put it on the bar; then `ui.hide.<id>` is "0". Every
   reader of that setting asks `controlHidden()`.
+- **Everything on the bar and the top row can be moved by hand** (Ilja's picks, 25 Dec 2026: E1 E2 S1 S5 T1 D1 D4 G3 R1 R3
+  X1 X2 X3 X4 X7). Right-click > Move the buttons, the command `view.moveButtons`, or a button held for half a second
+  (`Window::holds` / `onHold`). `BarMover` (`arrange/bar_move.{h,cpp}`) is one layer over the window: the parts come loose, the rest
+  goes dark, a shelf with more parts, flexible gaps and saved bars opens on the bar. The others make room for a dragged part
+  and a faint copy of it stands where it will land; off the bar it goes back to the shelf. Shift-click takes several, the end
+  of a fixed space pulls it wider (`ui.space.<id>`), Cmd/Ctrl+Z goes back, Esc ends it. The song plays on.
+  Each drop is written at once. `arrange/bar_plan.cpp` reads and writes both bars as two lists (`BarPlan`): a button that leaves
+  its group, or goes to the other bar, stands in the order as `=<id>` and gets a small group of its own (`placeSolos`). A bar as a
+  whole is one text (`barState`); saved bars are in `ui.bars`. Test: `fortuan_native_move_test`.
 - **Three islands as a choice** (SH2; Settings › Look › Bar as three islands, `look.barIslands`, off as
   standard; `BottomBar::islands`, `ArrangeScreen::barIslands`). Then `isles()` gives three rectangles, each one pane of
   glass, and between them the arrangement shows and takes the pointer. An island with nothing on it is not drawn. In the

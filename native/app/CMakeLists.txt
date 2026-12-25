@@ -122,6 +122,8 @@ add_library(fn_core STATIC
   arrange/throw.cpp
   arrange/visualizer.cpp
   arrange/controls.cpp
+  arrange/bar_plan.cpp
+  arrange/bar_move.cpp arrange/bar_pics.cpp
   arrange/bar_buttons.cpp arrange/bar_extras.cpp arrange/bar_parts.cpp arrange/bar_place.cpp
   song/song.cpp song/edit.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/knob_turn.cpp
   ctl/hub.cpp ctl/maps.cpp ctl/follow.cpp ctl/templates.cpp ctl/mackie.cpp ctl/grid.cpp ctl/learn_view.cpp ctl/ctl_panel.cpp ctl/push1.cpp ctl/arp.cpp ctl/push_view.cpp ctl/controllers.cpp ctl/song_model.cpp
@@ -683,6 +685,9 @@ if(NOT EMSCRIPTEN)
   else()
     target_link_libraries(fortuan_native_loud_test PRIVATE fn_core)
   endif()
+  add_executable(fortuan_native_move_test tests/move_test.cpp)
+  target_compile_definitions(fortuan_native_move_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+  target_link_libraries(fortuan_native_move_test PRIVATE fn_core)
   add_executable(fortuan_native_bar_test tests/bar_test.cpp)
   target_compile_definitions(fortuan_native_bar_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
   target_link_libraries(fortuan_native_bar_test PRIVATE fn_core)
@@ -755,6 +760,7 @@ if(NOT EMSCRIPTEN)
   add_test(NAME clip_menu COMMAND fortuan_native_clip_menu_test --out ${CMAKE_BINARY_DIR}/clip-menu-out)
   add_test(NAME samples COMMAND fortuan_native_samples_test --out ${CMAKE_BINARY_DIR}/samples-out)
   add_test(NAME loud COMMAND fortuan_native_loud_test --out ${CMAKE_BINARY_DIR}/loud-out)
+  add_test(NAME move COMMAND fortuan_native_move_test --out ${CMAKE_BINARY_DIR}/move-out)
   add_test(NAME bar COMMAND fortuan_native_bar_test --out ${CMAKE_BINARY_DIR}/bar-out)
   add_test(NAME metro COMMAND fortuan_native_metro_test --out ${CMAKE_BINARY_DIR}/metro-out)
   add_test(NAME theme COMMAND fortuan_native_theme_test --out ${CMAKE_BINARY_DIR}/theme-out)

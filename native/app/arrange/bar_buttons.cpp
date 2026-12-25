@@ -195,7 +195,7 @@ void MixerButton::paint(SkCanvas* c, const Ctx& x) {
   auto word = [&](const std::string& s, float at, float y, float size, SkColor col) { utf8::draw(c, s, at, y, x.text.inter(weight, size), fillP(col)); };
   if (look == Look::Sliders) {
     const SkRect s = slidersBox();
-    drawSliders(c, SkRect::MakeXYWH(s.left(), cy - 8, s.width(), 16), pose(), text);
+    if (!drawWorn(c, worn, SkRect::MakeXYWH(s.left() - 1, cy - 8, s.width() + 2, 16), text)) drawSliders(c, SkRect::MakeXYWH(s.left(), cy - 8, s.width(), 16), pose(), text);
     for (int k = 0; k < 2; ++k) {  // the master's left and right level beside them
       const float l = s.right() + 3 + k * 3.f, h = fLr[k] * kH / kSide;
       round(c, SkRect::MakeXYWH(l, top, 2, kH), 1, quiet);
@@ -286,7 +286,8 @@ void CaptureButton::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
   const SkColor cyan = pageC(0xff4cc9f0);
   const SkRect sign = signBox();
-  drawSign(c, Sign::Reel, {sign.left(), sign.top()}, kSignH, fNotes.empty() ? pageC(0xff8a8e99) : cyan, fRun.turned());
+  const SkColor signInk = fNotes.empty() ? pageC(0xff8a8e99) : cyan;
+  if (!drawWorn(c, worn, sign, signInk)) drawSign(c, Sign::Reel, {sign.left(), sign.top()}, kSignH, signInk, fRun.turned());
   const SkRect r = SkRect::MakeLTRB(sign.right() + 5, b.top() + 5, b.right() - 7, b.bottom() - 5);
   if (fNotes.empty()) {  // nothing waits: a quiet line where the notes will be
     c->drawLine(r.left(), std::floor(r.centerY()) + 0.5f, r.right(), std::floor(r.centerY()) + 0.5f, lineP(pageC(SkColorSetARGB(38, 255, 255, 255))));

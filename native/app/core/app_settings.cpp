@@ -585,7 +585,7 @@ void AppCore::wireSettings() {
   frame::mouseToolsOf() = fArr;
   frame::mouseKeysOf() = &fFrame->cmds;
   p.observe([this](const std::string& id) {
-    if (id.rfind("ui.hide.", 0) == 0 || id.rfind("ui.name.", 0) == 0 || id.rfind("ui.order.", 0) == 0 || id == "ui.extras") fArr->applyControls();
+    if (id.rfind("ui.hide.", 0) == 0 || id.rfind("ui.name.", 0) == 0 || id.rfind("ui.order.", 0) == 0 || id.rfind("ui.space.", 0) == 0 || id.rfind("ui.picture.", 0) == 0 || id == "ui.extras") fArr->applyControls();
     if (id == "arrange.mouseTools") fArr->setMoreTools(ui::readMouseTools(fFrame->prefs.text(id)));
     // the Tutorial button's switch on the General page and "Hide" in the button's own menu are one setting
     auto& p = fFrame->prefs;
