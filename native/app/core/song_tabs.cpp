@@ -72,6 +72,7 @@ void AppCore::lookBack(const SongTab& t, bool place) {
 
 // `open` puts another song into the arrangement: in a tab of its own, or in place of a new song nobody touched
 bool AppCore::inNewTab(const std::function<bool()>& open, bool blank) {
+  writeLiveTakes();
   if (fDevices) fDevices->flush();  // a dial moved a moment ago belongs to the song on screen, not to the next one
   settlePlugs();
   song::Song* cur = fArr->song();
@@ -146,6 +147,7 @@ bool AppCore::switchTab(int i) {
   if (fDevices) fDevices->flush();  // a dial moved a moment ago belongs to the song on screen, not to the next one
   settlePlugs();
   if (fArr->playing()) fArr->stop();
+  writeLiveTakes();
   versionLeave();
   if (fArr->song()) keepSong(*fArr->song());
   noteTab();
@@ -245,6 +247,7 @@ bool AppCore::closeTab(int i) {
   const bool dirty = s ? s->dirty() : fTabs[i].dirty;
   if (i == fTab && fFiles2 && fFiles2->recording()) { fUi.notify("Stop the recording first (F9)", 2); return false; }
   if (i == fTab && fArr->playing()) fArr->stop();
+  writeLiveTakes();
   if (i == fTab) versionLeave();
   if (s && dirty && !keepSong(*s)) return false;
   if (fTabs.size() == 1) {  // the last one: nothing is open, so nothing is shown but the start screen

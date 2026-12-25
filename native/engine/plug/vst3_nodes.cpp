@@ -50,7 +50,7 @@ bool b64dec(const std::string& s, std::vector<uint8_t>& out) {
 
 struct Entry {
     std::shared_ptr<PluginInstance> p;
-    std::string path, uid, stateApplied;
+    std::string path, uid, stateApplied, preset;   // preset: the one its device in the song came with ("prs", plugin_api.h presetRefs)
     double sr = 0;
     bool instrument = false, used = false;
     bool ahead = false;   // made for the next song of a set, which is loaded beside the one that plays (vst3Ahead)
@@ -164,6 +164,17 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
         if (b64dec(st, bytes) && !bytes.empty()) { BusyMark bm; plugUiSync([&] { took = e.p->setState(bytes); }); }
         if (took) { e.stateApplied = st; *e.touched = false; }
         else gLog.push_back("state not taken by " + plugLabel(spec));
+    }
+    // a device the Browser made from one of the plug-in's own presets: loaded once, until the song has settings for it
+    if (const std::string prs = spec["prs"].str(); prs != e.preset) {
+        e.preset = prs;
+        if (!prs.empty() && st.empty() && carry.empty()) {
+            std::string why; bool ok = false;
+            *e.setAt = steadyMs();
+            { BusyMark bm; plugUiSync([&] { PresetInfo f; ok = findPreset(e.p->presets(), prs, f) ? e.p->loadPreset(f, why) : false; }); }
+            if (ok) { e.stamp = -1; *e.touched = true; }
+            else gLog.push_back(plugLabel(spec) + ": its preset " + prs + " was not loaded" + (why.empty() ? "" : " (" + why + ")"));
+        }
     }
     if (open > 0) e.open = open;
     e.used = true; e.ahead = tAhead;
@@ -630,7 +641,7 @@ std::string vst3TakeLatencyJson() {
     return n ? "[" + s + "]" : std::string();
 }
 
-bool vst3ScannerChild(int argc, char** argv, int& code) { return scannerChildMain(argc, argv, code) || plugShotChild(argc, argv, code); }
+bool vst3ScannerChild(int argc, char** argv, int& code) { return scannerChildMain(argc, argv, code) || plugShotChild(argc, argv, code) || plugPresetsChild(argc, argv, code); }
 
 
 // ===== task VRC (alengine 1.55, Ilja 16 Dec: Bitwig-style VST devices): the plug-in's parameters and presets on the device
@@ -675,8 +686,9 @@ std::string vst3ParamsJson(const std::string& key) {
         }
         pr = p->presets();
     });
-    s += "],\"presets\":[";
-    for (size_t i = 0; i < pr.size() && i < 4096; i++) s += (i ? "," : "") + std::string("{\"i\":") + std::to_string(i) + ",\"n\":" + jstr(pr[i].name) + ",\"src\":" + jstr(pr[i].source == "program list" ? "list" : "file") + "}";
+    s += "],\"prs\":" + jstr(e->preset) + ",\"presets\":[";
+    const std::vector<std::string> refs = presetRefs(pr);
+    for (size_t i = 0; i < pr.size() && i < 4096; i++) s += (i ? "," : "") + std::string("{\"i\":") + std::to_string(i) + ",\"n\":" + jstr(pr[i].name) + ",\"src\":" + jstr(pr[i].source == "program list" ? "list" : "file") + ",\"ref\":" + jstr(refs[i]) + "}";
     const EditStats es = p->editStats(); e->vrcRestarts = es.restarts; p->takeTouchedParams();
     return s + "]";
 }
@@ -718,20 +730,22 @@ std::string vst3ValsJson(const std::string& key) {
     });
     return s;
 }
-std::string vst3PresetJson(const std::string& key, int index) {
+// by its name (plugin_api.h presetRefs), or by its place in the list
+std::string vst3PresetJson(const std::string& key, int index, const std::string& ref) {
     std::lock_guard<std::mutex> g(gM);
     Entry* e = nullptr; std::shared_ptr<PluginInstance> p = vrcFind(key, &e);
     if (!p) return "\"ok\":false,\"key\":" + jstr(key) + ",\"error\":\"not loaded\"";
     std::string err, s; bool ok = false;
     { BusyMark bm; plugUiSync([&] {
         std::vector<PresetInfo> pr = p->presets();
-        if (index < 0 || index >= (int)pr.size()) { err = "no such preset"; return; }
-        ok = p->loadPreset(pr[(size_t)index], err);
+        PresetInfo one;
+        if (ref.empty() ? index < 0 || index >= (int)pr.size() : !findPreset(pr, ref, one)) { err = "no such preset"; return; }
+        ok = p->loadPreset(ref.empty() ? pr[(size_t)index] : one, err);
         if (ok) s = vrcAllVals(p.get());
     }); }
     if (!ok) return "\"ok\":false,\"key\":" + jstr(key) + ",\"error\":" + jstr(err.empty() ? std::string("not loaded") : err);
     e->stamp = -1; *e->touched = true; e->vrcRestarts = p->editStats().restarts; p->takeTouchedParams();
-    return "\"ok\":true,\"key\":" + jstr(key) + ",\"i\":" + std::to_string(index) + ",\"vals\":" + s;
+    return "\"ok\":true,\"key\":" + jstr(key) + (ref.empty() ? ",\"i\":" + std::to_string(index) : ",\"ref\":" + jstr(ref)) + ",\"vals\":" + s;
 }
 void plugUiHand(const std::string& key) { sayHand(key); }
 

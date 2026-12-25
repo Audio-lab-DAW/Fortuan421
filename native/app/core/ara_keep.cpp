@@ -167,7 +167,7 @@ void AppCore::wireAra() {
     song::Song* S = fArr->song();
     if (!S) return;
     if (what == "play") { if (!fArr->playing()) fArr->togglePlay(); }
-    else if (what == "stop") { if (fArr->playing()) fArr->stop(); }
+    else if (what == "stop") { if (fArr->playing()) fArr->pressStop(); }
     else if (what == "locate") fArr->locate(std::max(0.0, S->tempo.on() ? S->tempo.beatOf(a) : a * fArr->engine().bpm() / 60));
   };
   fArr->onBeforeLoad = [this](bool other) {

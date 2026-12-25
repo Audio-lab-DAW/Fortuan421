@@ -278,6 +278,12 @@ double eqBandValue(const Band& b, const std::string& k) {
   return k == "band.f" ? b.f : k == "band.g" ? b.g : k == "band.q" ? b.q : k == "band.dr" ? b.dr : b.th;
 }
 
+void DevicePanel::setBand(const std::string& k, double v) {  // from a dial's right-click menu
+  if (fBand < 0 || fBand >= (int)fS.bands.size()) return;
+  const ParamDef& q = eqBandParam(k);
+  if (Dial* d = dial(k)) { d->setValue((float)q.toNorm(v)); d->refresh(); if (d->onChange) d->onChange(d->value()); }
+}
+
 song::MeasureAsk DevicePanel::wantsMeasure() const {
   return fFolded || !fShowVis || !fS.on ? song::MeasureAsk{} : gaugeAsk(fD, fS);
 }
@@ -446,6 +452,7 @@ void DevicePanel::eqBands() {
       fPic->invalidate();
       emit("bands");
     };
+    d->onMenu = [this, q](SkPoint at) { if (fHost && fHost->knobMenu) fHost->knobMenu(fS, q->k, at); };
     fDials.push_back({q->k, d});
   }
   if (eqIsPass(B)) {  // how steep the cut is, beside its dials

@@ -169,6 +169,7 @@ static std::string bounceStart(const Msg& m, const std::string& re) {
         // over all cores (the same bits); one in the background stays on one thread, out of everybody's way
         const int hw = std::max(1, (int)std::thread::hardware_concurrency()), threads = bg ? 1 : std::min((int)al::NodePool::MAXT, std::max(1, hw > 2 ? hw - 1 : hw));
         bool plug = false; for (auto& r : R) { for (auto& nd : r->G->nodes) plug |= nd.plug; if (al::Chain* c = r->G->masterChain.get()) for (size_t k = 0; k < c->size(); k++) plug |= c->slot(k).type == "vst3"; }
+        if (bg && plug) for (int i = 0; i < 25 && !E.bounceCancel.load(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));   // a plug-in that just got a preset (a click in the Browser) sets itself up on threads of its own
         if (R.size() == 1 || plug) for (auto& r : R) bounceRender(*r, threads, bg, share);   // plug-ins are shared between the copies: one file after the other
         else {   // a stem is mostly one track, so each core renders a whole stem
             std::atomic<size_t> next{0}; std::vector<std::thread> team; const int k = std::min(threads, (int)R.size());

@@ -47,7 +47,7 @@ std::string vst3ParamsJson(const std::string& key);
 std::string vst3LoadJson(const std::string& key, const std::string& state);
 std::string vst3SetJson(const std::string& key, bool hasId, double id, double v, const std::string& list);
 std::string vst3ValsJson(const std::string& key);
-std::string vst3PresetJson(const std::string& key, int index);
+std::string vst3PresetJson(const std::string& key, int index, const std::string& ref = "");
 // task ARA (docs/ara-plan.md): {"cmd":"ara"} (save, load, select, notes) and the ARA plug-ins' reports a few times a second
 std::string vst3AraJson(const std::string& action, const std::string& key, const std::string& arg, const std::string& clip);
 std::vector<std::string> vst3AraPump(bool timer);

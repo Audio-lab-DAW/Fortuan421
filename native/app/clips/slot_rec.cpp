@@ -230,7 +230,7 @@ void SlotRec::take(SlotSound&& t) {
   const bool silent = !loud(l) && !loud(r);
   const std::string name = S->tracks[ti].name + " " + std::to_string(S->ses.row(scene) + 1);
   std::string err;
-  const std::string buf = S->addAudio(l, r, t.sr, err);
+  const std::string buf = S->addRecording(l, r, t.sr, err);
   if (buf.empty() || !S->setSlotSound(track, scene, buf, name, len)) { lost(err); return; }
   const double pos = posAt(fH->hBeat());
   drop();

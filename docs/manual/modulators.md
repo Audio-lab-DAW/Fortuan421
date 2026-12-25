@@ -1,6 +1,6 @@
 # Modulators: a plain-language guide
 
-**Modulators** are automatic hands built into every instrument, effect, and VST3 device in Fortuan. Instead of drawing long automation curves by hand, you drop an **LFO**, **Random**, **Steps**, **Envelope**, **Sidechain**, **Vector Map**, or **Pressure** modulator straight inside a device and point it at any knob, slider, or Macro on your track.
+**Modulators** are automatic hands built into every instrument, effect, and VST3 device in Fortuan. Instead of drawing long automation curves by hand, you drop an **LFO**, **Random**, **Steps**, **Envelope**, **Sidechain**, **Vector Map**, **Sigil**, or **Pressure** modulator straight inside a device and point it at any knob, slider, or Macro on your track.
 
 Modulators never overwrite your knob's position and never clutter your song with automation points: your knob stays wherever you set it (its **base value**), while a coloured modulation ring shows how far the modulator pushes the sound around it in real time.
 
@@ -10,7 +10,7 @@ Modulators never overwrite your knob's position and never clutter your song with
 
 ## The idea in one minute
 1. **Open a device's Modulators panel.** On any instrument, effect, or VST3 plug-in on a track, click the **Modulators** button (the dot-and-arrow icon) on the device's **left rail**. A column of modulator slots opens right inside the device, between the left rail and the device display.
-2. **Add a modulator.** Click **`＋`** on an empty slot and choose **LFO**, **Random**, **Steps**, **Envelope**, **Sidechain**, or **Vector Map** (or **🎛 Macros** to add a track Macro device if you do not have one yet). The new modulator's controls open right beside the slots.
+2. **Add a modulator.** Click **`＋`** on an empty slot and choose **LFO**, **Random**, **Steps**, **Envelope**, **Sidechain**, **Vector Map**, or **Sigil** (or **🎛 Macros** to add a track Macro device if you do not have one yet). The new modulator's controls open right beside the slots.
 3. **Link it to any control.** Click **`MAP`** on the modulator slot (or inside its open editor). A coloured aiming line follows your pointer and snaps to any knob, slider, or Macro control on the track — click the control to link it (right-click or press **`Esc`** to cancel). You can also click **`＋`** in the open modulator header to pick any track control from a device-grouped list.
 4. **Shape the range right on the knob.** A coloured arc appears around the modulated knob with a bright moving dot showing the live sounding value. Drag the knob normally to move its **centre/base value**, drag the bright **depth notch** at the end of the arc (or hold **`⌘`/`Ctrl`** and drag the knob) to adjust how far it moves, and **double-click** the notch to flip its direction (`+` ↔ `−`).
 
@@ -41,7 +41,10 @@ Modulators never overwrite your knob's position and never clutter your song with
   - Drag the **depth notch** — or hold **`⌘`/`Ctrl`** and drag anywhere on the control (handy when depth is near `0%`) — to change how far the modulator pushes that control. Hold **`Shift`** while dragging for `4×` finer control. **Double-click** the depth notch to flip the direction.
   - If more than one modulator targets the same knob, their outputs **add together**, and dragging the depth notch adjusts whichever modulator is currently open in the editor (or the first one if none is open).
 
-## The seven modulator types
+### Modulators that move modulators
+The dials of a modulator are knobs like any other. Click **`MAP`** on one modulator, then a dial of another one, or right-click the dial for **Show automation** and **Modulate with**. An LFO can open the size of a Sigil, an Envelope can turn up the rate of an LFO. A circle (a modulator that would move itself in the end) is refused. For a Vector Map this goes for the depth of its outputs.
+
+## The eight modulator types
 
 ### 1. LFO *(cyan)*
 A classic repeating wave — ideal for filter sweeps, tremolo, auto-pan, vibrato, and rhythmic pumping.
@@ -121,7 +124,24 @@ A physics-driven particle field (the same particle engine behind [Vector FM](vec
   - **`Forces` knobs:** **`Gravity`** (`−100%` to `+100%`, negative repels), **`Magnet`** (`0–100%`, alternating poles), **`Center`** (`0–100%`), **`Drag`** (`0–100%` — keep at `0%` for motion that never dies down).
   - **`Flow` knobs:** **`Flow`** (`0–100%`), **`Detail`** (`0–100%`), **`Drift`** (`0–100%`), **`Drag`** (`0–100%`).
 
-### 7. Pressure *(mint green)*
+### 7. Sigil *(gold)*
+A dot travels along a shape, and up to **8 controls** follow it. Round shapes give soft waves, corners give clear turns, and two controls on one dot always belong together.
+
+- **Presets:** ten ready-made movements such as **Slow round**, **Four corners**, **Pyramid steps** and **Kicked by the drums**. Your outputs and your drawings stay as they are.
+- **`Outputs`:** click **`＋ Add an output`**, then any knob. Each output has:
+  - **What it follows:** **`X`** (left and right), **`Y`** (height), **`Distance`** from the middle (pushes one way), or **`Diagonal`** (both together).
+  - **How fast it travels:** from `1/16×` to `16×` the dot's own speed.
+  - **Depth**, **`Centre`** (shifts the whole movement up or down) and **`Ahead`** (how far in front of the dot it travels, in laps). Every output has its own dot in the picture.
+- **`Movement`:**
+  - **`In time`:** **`Speed`** is the length of one lap, from `16 bars` to `1/32`. Every bar of the song always sounds the same, also in the export. **`Free`:** a speed of `0.02–20 Hz`.
+  - **`Forward`**, **`Backward`** or **`Back and forth`**. The dot goes with the song, starts again on every note, or runs on its own.
+  - **`Turn`** (−8 to 8 turns of the whole shape in 4 bars), **`Wait`** (rests at the corners), **`Shake`** (a little unrest), **`Start`** (where the lap begins).
+  - **`Push`:** a loud sound kicks the dot forward. **`Pushed by`** picks this track or another one, for example the drums.
+- **`Shape`:** sixteen shapes, from **Circle** to **Ankh**, **Serpent** and **Pyramid**, with **`Size`**, **`Stretch`**, **`Angle`** and **`Round`** (soft corners). Pick a **second shape** and **`Morph`** goes from one to the other.
+- **`Draw`:** draw a line in the picture and it becomes the shape. Drag a point to move it, double-click a point to take it away, double-click the line to add one.
+- Sigil is made for movement, not for tones: its value changes every `2.7 ms`.
+
+### 8. Pressure *(mint green)*
 Turns **pad and key aftertouch** from your Push 1 or MIDI keyboard into a full modulator on any track — press harder into a held pad or key to open a filter, lean into a bow, or swell a synth.
 
 - **Automatic first-press setup:** the first time you press harder on a held pad or key on a MIDI/instrument track that does not have a **Pressure** modulator yet, Fortuan automatically adds one mapped to a natural target for that instrument (for example, filter cutoff on most synths, `Morph` on Plant, `Mouth` on Growl, `Charge` on Proxima Centauri, `Bow pressure` on bowed/blown Resonant Matter and Filament, `Snap`/`Tone`/`Skin` on the Drum Designers, or `Vibrato` on Sing Synth).
@@ -172,5 +192,5 @@ Turns **pad and key aftertouch** from your Push 1 or MIDI keyboard into a full m
 - **"That control cannot be modulated yet" when clicking a control:** only automatable parameters registered in Fortuan's parameter list can be modulated (display-only toggles, preset pickers, or a few internal switches are excluded). Use the **`＋`** button in the open modulator header to see the exact list of every modulatable control on the track.
 - **I want to drag a knob's depth, but the depth is near `0%` and the knob body grabs my drag instead:** hold **`⌘`** (macOS) or **`Ctrl`** (Windows) and drag directly on the modulated knob or slider — that always edits modulation depth regardless of where the notch sits.
 - **My Sidechain modulator does not move while playing in the desktop app:** **Sidechain** tracks web-engine audio levels, which stay silent when **421Thalamus** is active. Use **[Ducker](ducker.md)**, **[Volume Shaper](volume-shaper.md)**, **[Sidechain](sidechain.md)**, **[Compressor](compressor.md)**, or **[Pro EQ](pro-eq.md)** for audio-rate sidechaining in **421Thalamus**.
-- **I deleted a track's Pressure modulator and now pressing pads does not bring it back:** deleting **Pressure** intentionally disables auto-add on that track so it stays out of your way. *(Note: in the current build, inside-device **`＋`** slots list `LFO` through `Vector Map` without `Pressure`; until a future update adds `Pressure` there too, **Pressure** auto-adds fresh on any new track, or can be kept off cleanly with **`⏻`** instead of deleting.)*
+- **I deleted a track's Pressure modulator and now pressing pads does not bring it back:** deleting **Pressure** intentionally disables auto-add on that track so it stays out of your way. *(Note: in the current build, inside-device **`＋`** slots list `LFO` through `Sigil` without `Pressure`; until a future update adds `Pressure` there too, **Pressure** auto-adds fresh on any new track, or can be kept off cleanly with **`⏻`** instead of deleting.)*
 - **Turning a modulator off with `⏻` leaves a knob slightly offset:** click or double-click the knob (or briefly touch it) to snap it back, or remove the route with **`✕`** on its chip to restore its exact base value immediately.

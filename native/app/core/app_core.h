@@ -17,6 +17,7 @@
 #include "devices/dock.h"
 #include "ctl/controllers.h"
 #include "ctl/song_model.h"
+#include "decks/decks.h"
 #include "frame/frame.h"
 #include "frame/update_install.h"
 #include "ai/ai.h"
@@ -37,7 +38,7 @@ namespace tpl { struct NewSong; }
 namespace bench { class B1Runner; }
 namespace smp { class SamplesFeature; }
 namespace rest { class AutoFreeze; }
-namespace plug { class PicKeeper; }
+namespace plug { class PicKeeper; class PresetKeeper; }
 namespace places { struct Drag; class FilesPage; class Scanner; }
 namespace splice { class SplicePage; class Client; }
 namespace dev { class DragMark; }
@@ -177,6 +178,7 @@ class AppCore {
   // song tabs: the shown one is tab(); closing never asks (unsaved work is kept)
   int tab() const { return fTab; }
   int tabCount() const { return (int)fTabs.size(); }
+  std::string tabName(int i) const;
   bool noSong() const { return fNoSong; }  // the last tab was closed: a plain grey window until a song is made or opened
   bool openInNewTab(std::unique_ptr<song::Song> s);
   bool switchTab(int i);
@@ -212,6 +214,8 @@ class AppCore {
   // stage 16: export, Save As, import audio, recording, the hand-over from the Electron app
   files::FileServices& fileServices() { return *fFiles2; }
   ctl::Controllers* controllers() { return fCtl.get(); }
+  decks::Decks* decks() { return fDecks.get(); }
+  void setDecks(std::unique_ptr<decks::DeckSystem> s);  // the macro devices; a pretend system in tests
 
   void endNow();                // the system or a script ends the app: unsaved changes into the autosave, then a clean end (no question)
  private:
@@ -224,6 +228,7 @@ class AppCore {
   ai::SongBridge songBridge();
   // core/app_settings.cpp: the Settings rows reach the parts of the app they are about
   void wireSettings();
+  void midiLightsPlace();  // the MIDI In / Out lights stand in the bar while a MIDI device is on
   void trashOlderCopies(const std::vector<frame::AppCopy>& old);  // and says so
   void wireUpdates();  // core/app_update.cpp: updates inside the app
   void applyRates();
@@ -271,6 +276,13 @@ class AppCore {
   struct Reading;                                                  // reopenStep: the file being read on another thread
   std::shared_ptr<Reading> fReading;  // (shared: its type is known in song_keep.cpp only)
   void renameTab(int i);
+  // core/live_takes.cpp: songs made of what was played in Live. Each is a tab at once; its file is written when nothing plays
+  // (writing a big song takes a moment), at the latest when its tab is opened or the song it came from goes
+  struct LiveTake { fm::Value root; std::string name, kept; song::Song* from = nullptr; };
+  std::vector<LiveTake> fLiveTakes;
+  std::string addLiveTake(fm::Value root);
+  bool writeLiveTakes(const song::Song* from = nullptr);  // null = all; false = one could not be written
+  void wireLiveTakes();
   bool openCopy(const std::string& file, const std::string& name);
   void saveACopy();
   void openBackupMenu();
@@ -364,6 +376,7 @@ class AppCore {
   std::map<std::string, SkPoint> fPlugAt;  // where a window stood when it went: it comes back there
   class ScanClock;
   plug::PicKeeper* fPics = nullptr;  // the plug-ins' pictures; a view of the window
+  plug::PresetKeeper* fPresets = nullptr;  // their presets; the same
   bool fToldPlugins = false;
   class PlugClock;  // core/plug_keep.cpp: the settings of the song's plug-ins
   void wirePlugs(bool atStart);
@@ -399,6 +412,7 @@ class AppCore {
   std::unique_ptr<files::FileServices> fFiles2;  // after fFrame: destroyed before it
   std::unique_ptr<ctl::SongModel> fCtlModel;  // the controllers' view of the open song
   std::unique_ptr<ctl::Controllers> fCtl;  // after fFrame: destroyed first (goodbye to the Push)
+  std::unique_ptr<decks::Decks> fDecks;    // the macro devices; after fCtl, whose followed knobs they turn
   bool fStartup = false;
   FrameStats fStats;
   std::vector<std::string> fFiles;

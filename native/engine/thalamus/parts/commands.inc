@@ -253,7 +253,7 @@ static bool commandLine(const std::string& line) {
             S = new al::np::CinSet();
             const double gn = m.has("gain") ? m.num("gain", -1) : 0.5;
             if (!std::isfinite(gn) || gn < 0 || gn > 4) { ok = false; e = "gain is 0 to 4"; }
-            ok = ok && al::pw::clickB64(m.str("hi"), S->s[0], e) && al::pw::clickB64(m.str("lo"), S->s[1], e) && (!m.has("s3") || al::pw::clickB64(m.str("s3"), S->s[2], e)) && (!m.has("s4") || al::pw::clickB64(m.str("s4"), S->s[3], e)) && al::np::cinBefore(m.str("before"), *S, e);   // alengine 1.78: s3, s4
+            ok = ok && al::pw::clickB64(m.str("hi"), S->s[0], e) && al::pw::clickB64(m.str("lo"), S->s[1], e) && (!m.has("s3") || al::pw::clickB64(m.str("s3"), S->s[2], e)) && (!m.has("s4") || al::pw::clickB64(m.str("s4"), S->s[3], e)) && al::np::cinBefore(m.str("before"), *S, e);   // alengine 1.79: s3, s4
             if (ok) { S->gain = (float)gn; NPC.put(S); } else delete S;
         }
         if (!ok) { say(re + "\"ok\":false,\"error\":" + jstr(e) + "}"); return true; }
@@ -264,7 +264,7 @@ static bool commandLine(const std::string& line) {
         al::pw::ClickSet* S = nullptr;
         if (ok && m.has("on")) {
             S = new al::pw::ClickSet();
-            if (m.flag("on")) ok = al::pw::clickB64(m.str("hi"), S->s[0], e) && al::pw::clickB64(m.str("lo"), S->s[1], e) && (!m.has("s3") || al::pw::clickB64(m.str("s3"), S->s[2], e)) && (!m.has("s4") || al::pw::clickB64(m.str("s4"), S->s[3], e)) && al::pw::clickAt(m.str("at"), *S, e);   // alengine 1.78: s3, s4
+            if (m.flag("on")) ok = al::pw::clickB64(m.str("hi"), S->s[0], e) && al::pw::clickB64(m.str("lo"), S->s[1], e) && (!m.has("s3") || al::pw::clickB64(m.str("s3"), S->s[2], e)) && (!m.has("s4") || al::pw::clickB64(m.str("s4"), S->s[3], e)) && al::pw::clickAt(m.str("at"), *S, e);   // alengine 1.79: s3, s4
         }
         if (!ok) { delete S; say(re + "\"ok\":false,\"error\":" + jstr(e) + "}"); return true; }
         if (m.has("gain")) PWK.gain.store((float)m.num("gain", 0.5));
@@ -400,7 +400,7 @@ static bool commandLine(const std::string& line) {
     else if (c == "plugset") say(re + vst3SetJson(m.str("key"), m.has("id"), m.num("id", 0), m.num("v", 0), m.str("list")) + "}");
     else if (c == "plugload") say(re + vst3LoadJson(m.str("key"), m.str("state")) + "}");
     else if (c == "plugvals") say(re + vst3ValsJson(m.str("key")) + "}");
-    else if (c == "plugpreset") say(re + vst3PresetJson(m.str("key"), (int)m.num("i", -1)) + "}");
+    else if (c == "plugpreset") say(re + vst3PresetJson(m.str("key"), (int)m.num("i", -1), m.str("ref")) + "}");
     else if (c == "ara") say(re + vst3AraJson(m.str("action"), m.str("key"), m.has("docs") ? m.str("docs") : m.str("clips"), m.str("clip")) + "}");   // task ARA: edits saved/read, selection, notes
     else if (c == "editor") {   // task NB, 0.9: the plug-in's own window
         const std::string a = m.has("action") ? m.str("action") : std::string("open");

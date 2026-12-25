@@ -6,6 +6,7 @@
 #include "core/app_core.h"
 #include "core/parts_live.h"
 #include "core/set_list.h"
+#include "files/files.h"
 #include "frame/frame.h"
 #include "song/live_play.h"
 #include "song/song.h"
@@ -97,6 +98,14 @@ void installLiveCommands(AppCore& app) {
       const song::Section& x = s->sections[(size_t)i];
       if (s->setPartRule(i, std::max(1, x.times), !x.thenStop)) a->edited(false);
     });
+  // recording (files/live_rec.h)
+  auto rec = [ap] { return ap->fileServices().live(); };
+  C("live.record", "Live: record what you play as a new song", "take capture parts performance arrangement", [rec](A*, song::Song*, L&) { rec()->toggleTake(); }, [rec](song::Song*, L&) { return rec()->takes(); });
+  C("live.layers", "Live: record layers into the part, one a round", "loop overdub looper armed take", [rec](A*, song::Song*, L&) { rec()->toggleLayers(); }, [rec](song::Song*, L&) { return rec()->layers(); });
+  C("live.keep", "Live: make a song of what was just played", "capture retroactive keep take", [rec](A*, song::Song*, L&) { rec()->keep(); });
+  for (auto& [w, t] : {std::pair<const char*, const char*>{"auto", "layers when a track is armed, else a new song"}, {"song", "always a new song, with what you play on the armed tracks"}, {"part", "always layers into the part"}})
+    C(std::string("live.recordTo.") + w, std::string("Live: Record makes ") + t, "record setting", [ap, w = std::string(w)](A*, song::Song*, L&) { ap->frame().prefs.set("live.recordTo", frame::Json(w)); },
+      [ap, w = std::string(w)](song::Song*, L&) { const std::string to = ap->frame().prefs.text("live.recordTo"); return to == w || (w == "auto" && to.empty()); });
 }
 
 }  // namespace fn::cmds

@@ -30,6 +30,24 @@ Code: `native/app/ctl/`. Test: `build/fortuan_native_ctl_test --out DIR` (ctest 
   MIDI and WinMM now keep them instead of dropping real-time bytes, and F1 / F2 keep their data bytes. `send()` may be
   called from the clock sender thread: both backends lock their output table.
 
+## MPE, pressure and the MIDI lights (25 Dec 2026)
+Three switches the menus had and nothing followed. Their rows: Settings > Record and MIDI > Capture and controllers.
+- **MPE Input** (`midi.mpe`, off by default), `Generic` in `hub.cpp`: channels 2 to 16 are fingers. Each finger's bend (its range
+  from RPN 0, 48 semitones unless the controller says otherwise) and pressure go to its own note: `Model::mpe` ->
+  `Engine::mpe` -> the engine's `mpe` command. The master channel (1, or 16 after its MCM message) bends all fingers on top.
+  A track played this way is in `Song::mpeTracks` (never saved): its scene node gets `npmpe: 8`, eight more voices of its
+  instrument. A new scene goes out only when the tracks change; at most four keep their voices.
+- The engine makes loudness of a finger's pressure (squared, down to silence), so a light finger is sent as 0.45, not 0.
+- A recording keeps it: `NoteRec::expr`, written as the note's own slide and pressure (`nex`), with few points.
+- With MPE off, a controller that introduces itself as MPE gets one line that names the switch.
+- Not done: slide (CC 74) has no place in the engine for one note, plug-in instruments play the notes without the bend, and
+  more than eight held fingers share the track's own voice without the bend.
+- **Pad and Key Pressure** (`midi.pressure`, on): off = pressure of a Push, a keyboard or an MPE finger is not passed on.
+- **MIDI In / Out Display** (`view.midiio`, on): `MidiLights` (arrange/frame_bars) in the transport bar, there only while a MIDI
+  device is on or the MIDI clock goes out. `Hub::onMidi` lights them; what a Push or a Launchpad is sent (its lights, its
+  screen) does not count as Out. One picture when a light goes on, one when it goes off. The switch and "Hide" in the lights'
+  own menu (`ui.hide.transport.midi`) are one setting.
+
 ## Links between controls and knobs (MIDI learn, 22 Dec 2026)
 - `maps.*`: `Maps` (owned by the hub): every link with range (lower end = turned round), takeover (pick up / scale / jump), endless knobs
   (found by the first moves, speed), send back, kept for every project (Prefs `midi.maps`) or in the song (its `ctl` value, one undo

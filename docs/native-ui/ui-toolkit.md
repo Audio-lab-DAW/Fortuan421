@@ -259,3 +259,4 @@ section strip (Layout > Over the tracks), loop recording into one take, punch, s
 Latch with the glide and the simplifying (Record and MIDI > Recording), what sound Capture keeps, MIDI clock and OSC (Record
 and MIDI > Capture and controllers), play a clicked sample (Audio > Listening) and the Assistant (General). The menus and
 windows write the same settings; `AppCore::wireSettings` passes a change of a row on.
+MPE input, Pad and key pressure and MIDI In / Out lights came after them, once they did something (controllers.md).

@@ -175,10 +175,33 @@ const Line kLines[] = {
      "Play > Steps: c:rate / gate! + swing* | Order: c:dir / c:@tools / steps= | Key: c:scale / c:root"
      " || Steps 1-8 > Pitch 1 to 8: n1= / n2= / n3= / n4= + n5= / n6= / n7= / n8= | Level 1 to 8: v1= / v2= / v3= / v4= + v5= / v6= / v7= / v8="
      " || Steps 9-16 > Pitch 9 to 16: n9= / n10= / n11= / n12= + n13= / n14= / n15= / n16= | Level 9 to 16: v9= / v10= / v11= / v12= + v13= / v14= / v15= / v16="},
+    {"ntide", false,
+     "Water> Floats: c:rate / c:when / floats* most | Waves: c:sync / c:dir / waves* level* | Shape: ripple deep / refl start | Stones: stones* / speed calm"
+     " || Notes> Pitch: c:psync / c:alone / range* pwaves* fan* | Lands on: c:src / c:srcT / mid* | Touch: v1= / v2= / l1= / l2= / swing="},
     {"nbend", false,
      "Bend: c:mode / from! | Time: c:sync / ms* | Slide: c:curve / c:when"},
     {"nlfo", false,
      "Wave: c:shape / depth! | Moves: c:to | Speed: c:sync / hz* | Comes in: c:start / delay= fade="},
+    {"ncan", false,
+     "Melody > Melody: c:from / c:srcM / c:phrase / c:thru | Notes: gate* drift / keep= | Key: c:src / c:root / c:scale / c:srcT"
+     " || Head 2 > Reads: c:on2 / c:sp2 / c:dir2 | Height: up2! / c:mir2 | Start: c:wait2 / lv2*"
+     " || Head 3 > Reads: c:on3 / c:sp3 / c:dir3 | Height: up3! / c:mir3 | Start: c:wait3 / lv3*"
+     " || Head 4 > Reads: c:on4 / c:sp4 / c:dir4 | Height: up4! / c:mir4 | Start: c:wait4 / lv4*"},
+    {"colny", false,
+     "Life > Life: c:life / c:ret / c:@tools | Reads: c:rate / c:dir / len= | Notes: voices! + gate* / c:tie | Height: c:by / oct="
+     " || Notes > Key: c:src / c:root / c:scale / c:srcT | Feel: vel* fade swing | Plays: c:play"},
+    {"nhab", false,
+     "Habit > Habit: habit! | Ring: c:rate / steps= / gate* | Notes: range* rests long | Height: oct="
+     " || Notes > Key: c:src / c:root / c:scale / c:srcT | Feel: vel* swing | Chance: seed= / c:play"},
+    {"nmet", false,
+     "Trains > Trains: trains! + chg* | Time: c:rate / c:again / gate | Lines: c:l1 c:l2 / c:l3 c:l4 | Height: c:spread / oct="
+     " || Notes > Key: c:src / c:root / c:scale / c:srcT | Feel: vel* swing | Chance: seed= / c:play"},
+    {"nffl", false,
+     "Together > Together: tog! | Speed: c:rate / diff* | Crowd: num* / c:place | Plays: c:kit / oct="
+     " || Notes > Key: c:src / c:root / c:scale / c:srcT | Feel: vel* gate | Chance: seed= / c:play"},
+    {"nans", false,
+     "Answer > Freedom: free! | Notes: more* gate / up= | Turns: c:turn / c:when / c:thru"
+     " || Listens > To: c:from / c:srcM | Key: c:src / c:root / c:scale / c:srcT | Feel: vel* / seed="},
     // ---- meters and tools
     {"measure", false,
      "Show: c:view / c:tgt / c:hold | Own target: tlufs* ttp | Range: lo [] hi | Curve: slope= smooth= decay="},
@@ -244,12 +267,18 @@ const Line kLines[] = {
      "Blur: blur! + size* / hold | Tone: tone | ~Output: mix*"},
     {"clouds", false,
      "Grains: c:freeze / pos! + size* dens* | Pitch: pitch* pj | Scatter: scat= chaos= rev= smooth= | Space: spread fb | ~Output: mix* / out"},
+    {"tide", false,
+     "Water> Water: c:mode / amt! + level* edge* | Time: c:sync / c:dir / rate* start / c:hold | Waves: waves* ripple* / deep refl | Stones: stones* / speed calm"
+     " || Sound> Bands: c:bands / c:src / c:srcT / ring* | Banks: lo [] hi / land= | Sides: c:st / width* | Boat: boat drift | ~Output: mix* / out"},
     {"comb", false,
      "Type: c:mode / c:chord / c:psrc / c:ptrk | Pitch: freq! + fb* / damp | Motion: mod rate | Colour: spread drive | ~Output: mix* / out"},
     {"bdelay", false,
      "Bounce: c:shape / c:sync / c:fit | Ball: bounce! + time* / taps | Detail: decay= tone= fb= | ~Output: mix* pan"},
     {"kstone", false,
      "Key: c:src / c:root / c:scale / c:srcT | Space: decay! + size* | Tone: lo [] damp | Detail: pdly= early= duck= | Harmony: strength* shimmer width | Hold: c:hold / c:freeze | ~Output: mix*"},
+    // ---- group Ringing and feedback
+    {"ceiba", false,
+     "Tree: count! + trunk* / ring* | Nature: wood= season= sway= leaves= | Crown: reach= spread= crown= rise= | Key: c:src / c:root / c:scale / c:srcT / letgo= | ~Output: mix* / out"},
     // ---- drums and small instruments
     {"kick", true,
      "Pitch: tune! + start* sweep bend / c:kt | Body: len* tail | Click: c:ctype / click | Drive: drive | ~Output: gain*"},
@@ -336,6 +365,10 @@ const Line kLines[] = {
      " || Matrix> Macros: m1* m2* m3* m4*"
      " || FX> Distortion: c:dt / dm* dd* dn | Chorus: cm* cr cd cf | Output: wd* mb"
      " || Space> Echo: c:dly c:dli c:dlp / dlm* dlt* dlf* dlc | Reverb: rvm* rvs rvd"},
+    // ---- creative devices, group Time
+    {"abac", false,
+     "Echo > Steps: c:step c:split / slide! + rep* width* | ~Output: mix*"
+     " || Beads > Low: b0= b1= b2= b3= | High: b4= b5= b6= b7="},
     // ---- the analog synths: one layout for all nine
     {"saw", true, "Wave: c:wave / det= | Filter: cutoff! + res* | Envelope: a ^ d / s r | ~Output: gain*"},
     {"square", true, "Wave: c:wave / det= | Filter: cutoff! + res* | Envelope: a ^ d / s r | ~Output: gain*"},

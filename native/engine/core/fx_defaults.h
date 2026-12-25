@@ -62,6 +62,11 @@ static const FxDefault kFxDefaults[] = {
     {"vdelay", "num", 6}, {"vdelay", "sc", 100}, {"vdelay", "spd", 100}, {"vdelay", "mix", 35}, {"vdelay", "time", 250}, {"vdelay", "glide", 0}, {"vdelay", "fb", 45}, {"vdelay", "pitch", 0}, {"vdelay", "fine", 0}, {"vdelay", "pan", 0}, {"vdelay", "gain", 80}, {"vdelay", "cut", 7000}, {"vdelay", "q", 0.7}, {"vdelay", "ax", 100}, {"vdelay", "ay", 50}, {"vdelay", "ad", 35}, {"vdelay", "as", 0}, {"vdelay", "am", 0}, {"vdelay", "grav", 30}, {"vdelay", "mag", 0}, {"vdelay", "cen", 40}, {"vdelay", "drag", 0}, {"vdelay", "flow", 50}, {"vdelay", "det", 30}, {"vdelay", "dri", 30}, {"vdelay", "mass", 1}, {"vdelay", "rm", 30}, {"vdelay", "chg", 50}, {"vdelay", "kick", 50}, {"vdelay", "seed", 1}, {"vdelay", "burst", 1}, {"vdelay", "life", 2}, {"vdelay", "skip", 0}, {"vdelay", "fade", 50}, {"vdelay", "fsh", 0}, {"vdelay", "ea", 90}, {"vdelay", "ew", 60},
     {"vocoder", "bands", 16}, {"vocoder", "pitch", 48}, {"vocoder", "detune", 8}, {"vocoder", "oct", 0}, {"vocoder", "noise", 12}, {"vocoder", "sib", 40}, {"vocoder", "formant", 0}, {"vocoder", "bw", 1.2}, {"vocoder", "att", 3}, {"vocoder", "rel", 40}, {"vocoder", "mix", 100}, {"vocoder", "out", 0},
     {"voice", "corr", 0}, {"voice", "spd", 40}, {"voice", "pitch", 0}, {"voice", "fm", 0}, {"voice", "nv", 1}, {"voice", "spr", 0}, {"voice", "det", 0}, {"voice", "fsp", 0}, {"voice", "wd", 80}, {"voice", "dbl", 0}, {"voice", "tune", 0}, {"voice", "mix", 100},
+    // creative devices, group Time (written by hand)
+    {"abac", "b0", 0}, {"abac", "b1", 0}, {"abac", "b2", 0}, {"abac", "b3", 0}, {"abac", "b4", 0}, {"abac", "b5", 0}, {"abac", "b6", 0}, {"abac", "b7", 0}, {"abac", "slide", 100}, {"abac", "rep", 0}, {"abac", "width", 50}, {"abac", "mix", 100},
+    // G4 ringing and feedback (tools/native-lab/creative_ringing.py)
+    {"ceiba", "count", 31}, {"ceiba", "trunk", 33}, {"ceiba", "ring", 3.5}, {"ceiba", "wood", 35}, {"ceiba", "season", 1}, {"ceiba", "reach", 4.5}, {"ceiba", "spread", 70}, {"ceiba", "sway", 35}, {"ceiba", "rise", 0}, {"ceiba", "crown", 0}, {"ceiba", "leaves", 0}, {"ceiba", "letgo", 1.2}, {"ceiba", "mix", 45}, {"ceiba", "out", 0},
+    // end G4
     {nullptr, nullptr, 0}
 };
 }  // namespace al

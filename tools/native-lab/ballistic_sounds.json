@@ -31,7 +31,10 @@
 {"k":-53,"name":"FM clav","inst":"vfm","preset":"m_clav","note":48,"hold":1.2,"secs":1.2,"group":"Bells and keys"},
 {"k":-54,"name":"Steel pan","inst":"mlth","preset":"m_steelpan","note":60,"hold":1.5,"secs":1.5,"group":"Bells and keys"},
 {"k":-55,"name":"Talking synth","inst":"acen","preset":"m_talkpad","note":48,"hold":3,"secs":3,"group":"Synths"},
-{"k":-56,"name":"Bowed bell","inst":"rmat","preset":"m_bowbell","note":60,"hold":3,"secs":3,"group":"Bells and keys"}
+{"k":-56,"name":"Bowed bell","inst":"rmat","preset":"m_bowbell","note":60,"hold":3,"secs":3,"group":"Bells and keys"},
+{"k":-58,"name":"Bowed plate","inst":"rmat","preset":"m_bowplate","note":60,"hold":3,"secs":3,"group":"Bells and keys"},
+{"k":-59,"name":"Bowed string","inst":"fila","preset":"m_bowpad","note":48,"hold":3,"secs":3,"group":"Strings","set":{"drift":0}},
+{"k":-60,"name":"Bowed bar","inst":"mlth","preset":"m_bowlead","note":48,"hold":3,"secs":3,"group":"Bells and keys"}
 ],"blends":[
 {"k":-13,"name":"Plucked voice","mix":{"a":-1,"b":-11,"m":0.7,"parts":{"attack":"a","tone":"mix","timing":"a","pitch":"none","level":"a"},"deep":false},"group":"Blends"},
 {"k":-14,"name":"Nasal clav","mix":{"a":-4,"b":-9,"m":0.6,"parts":{"attack":"a","tone":"mix","timing":"a","pitch":"none","level":"a"},"deep":false},"group":"Blends"},
@@ -56,5 +59,6 @@
 {"k":-47,"name":"Growling strings","mix":{"a":-27,"b":-12,"m":0.5,"parts":{"attack":"b","tone":"mix","timing":"b","pitch":"mix","level":"mix"},"deep":false},"loop":[0.4,0.5],"group":"Blends"},
 {"k":-48,"name":"Growling house organ","mix":{"a":-29,"b":-27,"m":0.45,"parts":{"attack":"a","tone":"mix","timing":"b","pitch":"none","level":"mix"},"deep":false},"loop":[0.4,0.5],"group":"Blends"},
 {"k":-49,"name":"Growling cello","mix":{"a":-27,"b":-6,"m":0.5,"parts":{"attack":"b","tone":"mix","timing":"b","pitch":"b","level":"mix"},"deep":false},"loop":[0.4,0.5],"group":"Blends"},
-{"k":-57,"name":"Balafon clav","mix":{"a":-50,"b":-53,"m":0.5,"parts":{"attack":"a","tone":"mix","timing":"a","pitch":"none","level":"a"},"deep":false},"group":"Blends"}
+{"k":-57,"name":"Balafon clav","mix":{"a":-50,"b":-53,"m":0.5,"parts":{"attack":"a","tone":"mix","timing":"a","pitch":"none","level":"a"},"deep":false},"group":"Blends"},
+{"k":-61,"name":"Bowed voice","mix":{"a":-56,"b":-11,"m":0.5,"parts":{"attack":"b","tone":"mix","timing":"b","pitch":"b","level":"mix"},"deep":false},"group":"Blends","loop":[0.4,0.5]}
 ]}

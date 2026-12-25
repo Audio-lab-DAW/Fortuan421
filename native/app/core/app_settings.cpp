@@ -16,6 +16,8 @@
 #include "arrange/settings_mark.h"
 #include "arrange/song_grid.h"
 #include "arrange/song_overview.h"
+#include "core/note_name.h"
+#include "devices/catalog.h"
 #include "core/app_core.h"
 #include "core/ui/materials.h"
 #include "core/sound_page.h"
@@ -35,6 +37,7 @@
 #include "mixer/strip_draw.h"
 #include "pianoroll/note_calm.h"
 #include "rest/autofreeze.h"
+#include "rest/rest.h"
 #include "sha256.h"
 
 namespace fn {
@@ -165,6 +168,12 @@ void AppCore::applyLayout() {
     if (k == "map") fArr->mapPanel()->setAtTop(above);
   }
   fUi.invalidateAll();
+}
+
+void AppCore::midiLightsPlace() {
+  bool there = fFrame->prefs.flag("midi.sync.out");
+  for (auto& d : fCtl->hub().devices()) there |= d->on && d->s;
+  fArr->midiThere(there);
 }
 
 void AppCore::wireSettings() {
@@ -398,6 +407,28 @@ void AppCore::wireSettings() {
     fUi.invalidateAll();
   });
 
+  // ---- Stop, solo and record, new clips, bit depth, middle C (Ilja, 25 Dec 2026)
+  auto habits = [this] {
+    auto& p = fFrame->prefs;
+    fArr->stopStays = p.text("arrange.stop") == "stay";
+    fArr->soloOne = p.flag("arrange.soloOne");
+    fArr->armOne = p.flag("arrange.armOne");
+    fArr->autoWarp = p.flag("arrange.autoWarp");
+    song::Song::edgeFades = p.flag("arrange.edgeFades");
+    song::Song::recordBits = std::atoi(p.text("rec.bits").c_str());
+    if (const int c = p.text("look.middleC") == "4" ? 4 : kMiddleC; c != middleC()) {
+      gMiddleC = c;
+      dev::Catalog::renameNotes();
+      if (fDevices) fDevices->namesChanged();
+      if (fKeys) fKeys->refresh();
+      fUi.invalidateAll();
+    }
+  };
+  habits();
+  p.observe([habits](const std::string& id) {
+    for (const char* k : {"arrange.stop", "arrange.soloOne", "arrange.armOne", "arrange.autoWarp", "arrange.edgeFades", "rec.bits", "look.middleC"}) if (id == k) { habits(); return; }
+  });
+
   // ---- rows of what only menus and windows had before (25 Dec 2026): the commands and those windows write the same settings
   p.observe([this](const std::string& id) {
     auto& p = fFrame->prefs;
@@ -438,7 +469,7 @@ void AppCore::wireSettings() {
     if (fSound->keysWanted() != was) fHost.volumeKeys(was = !was);
   };
   fFreeze = fUi.root()->add<rest::AutoFreeze>(*this);
-  fArr->onSettle = [this] { fFreeze->look(); };
+  fArr->onSettle = [this] { fFreeze->look(); if (!fLiveTakes.empty() && !fArr->playing()) writeLiveTakes(); };
   openAudioDevice(false);
   sendListen();
   applyRates();
@@ -550,7 +581,15 @@ void AppCore::wireSettings() {
     auto& p = fFrame->prefs;
     if (id == "general.tourButton" && p.flag(id) == (p.text("ui.hide.top.help") == "1")) fArr->hideControl("top.help", !p.flag(id));
     else if (id == "ui.hide.top.help" && p.flag("general.tourButton") == (p.text(id) == "1")) p.set("general.tourButton", frame::Json(p.text(id) != "1"));
+    // and so are View > MIDI In / Out Display and "Hide" in the lights' own menu
+    if (id == "view.midiio" && p.flag(id) == (p.text("ui.hide.transport.midi") == "1")) fArr->hideControl("transport.midi", !p.flag(id));
+    else if (id == "ui.hide.transport.midi" && p.flag("view.midiio") == (p.text(id) == "1")) p.set("view.midiio", frame::Json(p.text(id) != "1"));
+    if (id == "midi.sync.out") midiLightsPlace();
   });
+  fCtl->hub().onMidi = [this](bool out) { fArr->midiLight(out); };
+  fCtl->hub().appPaint[&fCtl] = [this] { midiLightsPlace(); };
+  fArr->midiClockSent = [] { return rest::syncSent(); };
+  midiLightsPlace();
 
   // ---- Project: backups at each save, snapshots, autosave
   // (the hooks belong to every Song: they are cleared with the app)
