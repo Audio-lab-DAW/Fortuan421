@@ -131,7 +131,9 @@ BottomBar::Room BottomBar::wantRoom() const {
   }
   for (int i = 0; i < 3; ++i) if (n[i] > 1) w[i] += kRowGap * (n[i] - 1);
   const float own = alone ? floater->frame().width() + kRowGap : 0, after = alone ? kFloat : 0;
-  const float W = bounds().width(), free = W - 2 * kPad - w[0] - w[1] - w[2] - own - 4 * kRowGap;
+  // the room it has, not the wider one it is laid out in while it is drawn smaller as a whole: with that one the gap kept the
+  // width that made it too wide, and the bar stayed small after the window was wide enough again
+  const float W = frame().width(), free = W - 2 * kPad - w[0] - w[1] - w[2] - own - 4 * kRowGap;
   if (free <= 2 * kJoin + after) return {kJoin, after};
   const float room = std::clamp((W - w[1]) / 2 - kPad - w[0] - own - 2 * kRowGap, kJoin + after, free - kJoin);
   if (!alone) return {room, 0};

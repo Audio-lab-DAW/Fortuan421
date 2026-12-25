@@ -549,6 +549,7 @@ void B1Runner::beginStep(double now) {
     // the notification above): it takes its end shape at once
     for (auto& k : a->barControls())
       if (k.id == "transport.play" && k.view) static_cast<ui::PlayStop*>(k.view)->settle();
+    a->clock()->playing(false);
     a->clock()->settle();  // and the moon's way back into the T+
   }
   else if (r.key == "mutesolo") { if (!a->playing()) a->play(a->beatNow()); }
