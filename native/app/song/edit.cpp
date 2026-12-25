@@ -1536,18 +1536,30 @@ std::string Song::autoListJson(const AutoArgs& a) const {
   std::sort(ids.begin(), ids.end());  // the same song, the same text
   const std::vector<std::string> mod = modulatedPids(T);
   for (const std::string& id : mod) if (!std::count(ids.begin(), ids.end(), id)) ids.push_back(id);
+  // a modulator's own dials go with it (modsJson): the lane of one, or where the hand holds it
+  const LaneText dialLane = [&](const std::string& id) -> std::string {
+    std::string x;
+    if (a.held == id) { x = "\"b\":"; fm::json::writeNumber(x, a.heldV); return x; }
+    auto it = pauto.find(id);
+    if (it == pauto.end() || it->second.empty() || fm::scene::truthy(PO.get(id))) return "";
+    const int ti = trackIndex(pidTrack(id));
+    if (ti < 0 || !tracks[(size_t)ti].read) return "";
+    x = "\"pts\":[";
+    for (const Pt& p : bake(it->second)) for (double v : {p.b, p.v, p.c}) { if (x.back() != '[') x += ','; fm::json::writeNumber(x, v); }  // (random dots: their middle)
+    return x + "]";
+  };
   std::vector<std::string> listed;
   std::string o = "[";
   for (const std::string& id : ids) {
     const Knob k = findKnob(T, id);
-    if (!k || k.ti >= (int)tracks.size() || (k.kind == Knob::Fx && k.fx < 0)) continue;  // its device is gone or switched off
+    if (!k || k.kind == Knob::Mod || k.ti >= (int)tracks.size() || (k.kind == Knob::Fx && k.fx < 0)) continue;  // its device is gone or switched off
     if (k.kind == Knob::Stage && (k.fx < 0 || !room)) continue;  // the Stage's room is off, or this track is not in it
     const Track& t = tracks[k.ti];
     std::vector<char> heard;  // per mix
     if (k.kind == Knob::Vol && mixes) { heard = heardIn(k.ti, a.only); if (!a.sections) heard.assign(1, heard[0]); }
     const bool never = heard.empty() ? !audible(k.ti, solo) : std::count(heard.begin(), heard.end(), 1) == 0;
     if (k.kind == Knob::Vol && (never || (!kept(k.ti) && !t.bus))) { if (a.silent) a.silent->push_back(id); continue; }  // a lane must not open a muted track
-    std::string mods = std::count(mod.begin(), mod.end(), id) ? modsJson(T, k.ti, id, tempo.secOf(endBeat)) : "";
+    std::string mods = std::count(mod.begin(), mod.end(), id) ? modsJson(T, k.ti, id, tempo.secOf(endBeat), endBeat, dialLane) : "";
     const bool held = a.held == id;
     auto pa = pauto.find(id);
     std::vector<Pt> pts;
@@ -1580,7 +1592,7 @@ std::string Song::autoListJson(const AutoArgs& a) const {
       o += "]";
     }
     if (pts.empty()) { o += ",\"b\":"; num(held ? a.heldV : k.base()); }
-    if (!mods.empty()) o += ",\"mods\":[" + mods + "]";
+    if (!mods.empty()) o += ",\"mods\":[" + mods + "]" + (a.live ? ",\"w\":" + fm::json::toText(Value::str(id)) : "");
     if (k.kind != Knob::Send) {  // a send is 0..1 as it is
       const double g = k.kind == Knob::Vol ? vcaGain(t) / (a.live ? 1 : fairGain(t.id)) : 1;
       o += ",\"map\":[";

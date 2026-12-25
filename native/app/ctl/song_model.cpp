@@ -190,7 +190,7 @@ std::vector<CDevice> SongModel::devices(int track) {
   r.push_back(CDevice{"Track", true, {}});
   std::string last;  // the device part of the id: two of the same effect stay two devices
   for (const song::Knob& k : song::knobsOf(s->shown().get("tracks"), track)) {
-    if (k.kind == song::Knob::Inst || k.kind == song::Knob::Fx) {
+    if (k.kind == song::Knob::Inst || k.kind == song::Knob::Fx || k.kind == song::Knob::Mod) {
       const std::string dev = k.pid.substr(0, k.pid.size() - k.key.size());
       if (dev != last) { r.push_back(CDevice{k.device, false, {}}); last = dev; }
     }

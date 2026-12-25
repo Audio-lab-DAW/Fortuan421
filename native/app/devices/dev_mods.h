@@ -16,6 +16,7 @@ class DeviceMods : public ui::View {
   explicit DeviceMods(DevicePanel* panel, DeviceHost* host);
   void sync();  // the track's modulators as the song has them now
   void setBeat(double beat);  // the waves move with the song (called at most 30 times a second)
+  bool updateLooks(bool moving);  // the open one's own dials: what moves them; true: one of them goes on moving
   int count() const { return (int)fMine.size(); }
   const std::string& opened() const { return fOpened; }  // the modulator whose controls show, "" = none
   void open(const std::string& modId);                   // again or "" = close
