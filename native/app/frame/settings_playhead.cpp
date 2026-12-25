@@ -545,13 +545,13 @@ class PlayheadPage : public View {
     left->width(262);  // beside the switches, so that the picture stays in sight while a switch is pointed at
     Card* c = left->add<Card>();
     c->padding(9, 10).gap(7);
-    lookHead(c, "The playhead", [&p] { return optionName("arrange.phHead", p.text("arrange.phHead")) + ", " + optionName("arrange.phColor", p.text("arrange.phColor")); });
+    lookHead(c, "The playhead", [&p] { return optionName("arrange.phHead", p.text("arrange.phHead")) + ", " + optionName("arrange.phColor", p.text("arrange.phColor")); }, true);
     fPrev = c->add<PlayheadPreview>(p);
     c->add<Label>("Point at a setting and the playhead shows it. A click on the picture plays it again", 1, Label::Mut)->lines(2);
 
     c = left->add<Card>();
     c->padding(9, 10).gap(7);
-    lookHead(c, "Marker", [&p] { return optionName("arrange.phHead", p.text("arrange.phHead")); });
+    lookHead(c, "Marker", [&p] { return optionName("arrange.phHead", p.text("arrange.phHead")); }, true);
     View* tiles = c->add<View>();
     tiles->row().wrap().gap(4);
     if (const SettingRow* r = findSetting("arrange.phHead"))
@@ -562,7 +562,7 @@ class PlayheadPage : public View {
 
     c = left->add<Card>();
     c->padding(9, 10).gap(5);
-    lookHead(c, "Colour", [&p] { return optionName("arrange.phColor", p.text("arrange.phColor")); });
+    lookHead(c, "Colour", [&p] { return optionName("arrange.phColor", p.text("arrange.phColor")); }, true);
     View* dots = c->add<View>();
     dots->row().wrap().gap(4);
     for (auto& [id, col] : kColors) dots->add<ColorDot>(p, id, optionName("arrange.phColor", id), col);

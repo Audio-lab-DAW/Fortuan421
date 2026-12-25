@@ -135,8 +135,8 @@ std::vector<std::pair<std::string, std::string>> choices(const SettingRow& r) {
 using PointFn = std::function<void(const SettingRow*, const std::string& option)>;
 
 // one row: label + hint on the left, the control on the right, ↺ when the value is not the default.
-// Compact (a page in the shape of Mixer channels, settings_visual.cpp): one line, a short name, room at its left for the
-// section's strip of pictures; what the setting does is told through `point` while the pointer is on it, a click
+// Compact (the rows of the Settings pages, settings_visual.cpp): one line, a short name, room at its left for the
+// small picture that its section draws; what the setting does is told through `point` while the pointer is on it, a click
 // anywhere on a switch's row turns it, a right-click offers the default.
 class RowView : public View {
  public:
@@ -154,6 +154,9 @@ class RowView : public View {
     View* line = this;
     if (told) {
       wrap();
+      padding(5, 6);  // its explanation can be two lines: clear of the lines between the rows
+      YGNodeStyleSetPadding(node(), YGEdgeLeft, kStripW + kStripGap);
+      YGNodeStyleSetAlignContent(node(), YGAlignCenter);  // on the row's middle, as every other row
       line = add<View>();
       line->row().alignItems(1).gap(8).shrink(1);
       YGNodeStyleSetMinWidth(line->node(), 0);
@@ -245,7 +248,7 @@ class RowView : public View {
   RowView(const SettingRow& r, Prefs& p, std::function<void(const std::string&)> run, const std::string& tabTitle)
       : fRow(r), fPrefs(p) {
     row().alignItems(1).gap(12).padding(7, 4);
-    View* left = fLeft = add<View>();
+    View* left = add<View>();
     left->grow().shrink(1).gap(1);
     auto* l = left->add<Label>(r.label, 3, Label::Ink);
     l->lines(2);
@@ -256,7 +259,7 @@ class RowView : public View {
     if (!h.empty() || (fLive && fLive->hint)) { fHint = left->add<Label>(h, 1, Label::Mut); fHint->lines(fLive && fLive->hint ? 8 : 3); }
     fReset = add<Button>("↺", [this] { fPrefs.reset(fRow.id); });
     fReset->tip = "Put back to the default";
-    View* ctl = fCtl = add<View>();
+    View* ctl = add<View>();
     ctl->row().alignItems(1).gap(8);
     switch (r.kind) {
       case SettingRow::Toggle:
@@ -385,11 +388,11 @@ class RowView : public View {
       SkPaint p;
       p.setAntiAlias(true);
       if (fHot) {
-        p.setColor(ui::faceBody(withAlpha(x.th.accent, 0.13f)));
-        c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(1, 0.5f), ui::ctlCorner(5), ui::ctlCorner(5)), p);
+        p.setColor(withAlpha(x.th.accent, x.th.flat ? 0.1f : 0.13f));  // a veil: the picture and a grey button still show on it
+        c->drawRect(bounds().makeInset(1, 0.5f), p);  // from line to line, all of the row
       }
-      if (changed()) {  // not the default: a small ↺ where the line from the picture to the name was
-        const float cx = kStripW + kStripGap / 2, cy = bounds().centerY(), q = 3.6f;
+      if (changed()) {  // not the default: a small ↺ between the picture and the name
+        const float cx = kStripW + kStripGap / 2 + 1, cy = fName->winRect().centerY() - winRect().top(), q = 3.6f;
         p.setColor(x.th.accent);
         p.setStyle(SkPaint::kStroke_Style);
         p.setStrokeWidth(1.4f);
@@ -408,17 +411,6 @@ class RowView : public View {
   }
 
   bool last = false;  // the last row of its card has no line under it
-  // a row with its whole label and the line under it (the Plug-ins page): the names of the card take one column of this
-  // width and the control stands right behind it, not at the far edge
-  void nearName(float w) {
-    if (fCompact || !fLeft) return;
-    YGNodeStyleSetFlexGrow(fLeft->node(), 0);
-    YGNodeStyleSetFlexBasis(fLeft->node(), w);
-    if (fHint) fHint->lines(3);
-    View* rest = add<View>();
-    rest->grow();
-    orderChildren({fLeft, fCtl, fReset, rest});  // the ↺ behind the control: it comes and goes without moving it
-  }
 
  private:
   static void small(Button* b) {  // a button in a one-line row
@@ -505,7 +497,6 @@ class RowView : public View {
   PointFn fPoint;
   SegRow* fSeg = nullptr;
   Label* fName = nullptr;
-  View *fLeft = nullptr, *fCtl = nullptr;
   Button *fReset, *fChoice = nullptr, *fAction = nullptr;
   Toggle* fToggle = nullptr;
   Slider* fSlider = nullptr;
@@ -797,22 +788,19 @@ class SettingsView : public Box {
       }
       fSubs->setHidden(false);
       if (fSubRow) fSubRow->setValue(std::to_string(fSub));
-      auto old = [this](View* to, const char* id) {
-        if (const SettingRow* r = findSetting(id)) { fRows.push_back(to->add<RowView>(*r, fPrefs, fRun, "")); fRows.back()->last = true; fRows.back()->nearName(360); }
-      };
-      // one line per setting, with room at its left for the section's strip of small pictures (settings_visual.cpp)
+      // one line per setting, with room at its left for its small picture (settings_visual.cpp)
       const std::function<View*(View*, const SettingRow&)> line = [this](View* to, const SettingRow& r) -> View* {
         fRows.push_back(to->add<RowView>(r, fPrefs, fRun, PointFn([this](const SettingRow* row, const std::string& o) { point(row, o); })));
         return fRows.back();
       };
       if (t.id == "mixer") addMixerPage(c, fPrefs, line);
-      else if (t.id == "plugins") plug::addPluginsPage(c, fPrefs, old);
+      else if (t.id == "plugins") plug::addPluginsPage(c, fPrefs, line);
       else if (t.id == "arrange" && fSub < (int)subs.size() && subs[fSub] == "Playhead") addPlayheadPage(c, fPrefs, line);  // the small playhead that shows what its rows do
       else if (t.id == "arrange" && fSub < (int)subs.size() && subs[fSub] == "Mouse tools") addMousePage(c, fPrefs);
       else if (t.id == "keys" && (subs.empty() || subs[fSub] == "Keys")) fKeys = addKeysPage(c, fPrefs, line, keySay());
       else if (t.id == "look" && fSub == 0) addThemePage(c, fPrefs, line);
       else {
-        // every other page in the shape of Mixer channels: a strip of small pictures down the left of each section
+        // every other page: sections of rows, a small picture at the left of each row
         if (fSub == (t.id == "look" ? 1 : 0)) addPreview(c, t.id, fPrefs);
         addVisualPage(c, t, fSub, fPrefs, line);
       }
@@ -822,7 +810,7 @@ class SettingsView : public Box {
       fTitle->setTab("search", "Search");
       fSubs->setHidden(true);
       auto hits = searchSettings(q);
-      // what was found looks as it does on its page: a strip of pictures for each page it comes from, with the page's
+      // what was found looks as it does on its page: a section for each page it comes from, with the page's
       // name over it ("Look › On screen"), so the place to find it next time is learned on the way
       const std::function<View*(View*, const SettingRow&)> line = [this](View* to, const SettingRow& r) -> View* {
         fRows.push_back(to->add<RowView>(r, fPrefs, fRun, PointFn([this](const SettingRow* row, const std::string& o) { point(row, o); })));
