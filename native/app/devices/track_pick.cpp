@@ -99,7 +99,7 @@ std::vector<ui::MenuItem> noteTrackItems(const Value& tracks, const std::string&
 }
 
 bool hasSidechain(const std::string& t) {
-  for (const char* k : {"comp", "gate", "duck", "ott", "mband", "trans", "reson", "ftvs", "bhole", "tala"}) if (t == k) return true;
+  for (const char* k : {"comp", "gate", "duck", "ott", "mband", "trans", "reson", "ftvs", "bhole", "tala", "chim"}) if (t == k) return true;
   return false;
 }
 
@@ -203,7 +203,7 @@ Value withSidechain(const Value& f, const std::string& src) {
   if (!src.empty()) {
     if (type == "side" || type == "duck" || type == "ftvs") p = fm::objWith(p, fm::key("src"), Value::str(src));
     if (type == "ftvs") p = fm::objWithout(fm::objWith(p, fm::key("trig"), Value::str("audio")), fm::key("src0"));
-    if (type == "tala") p = fm::objWith(p, fm::key("tiles"), Value::str("track"));
+    if (type == "tala" || type == "chim") p = fm::objWith(p, fm::key("tiles"), Value::str("track"));
     if (type != "side") {
       fm::ObjBuilder sc;
       sc.set(fm::key("src"), Value::str(src));

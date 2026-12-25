@@ -45,6 +45,7 @@
 #include "dev_abac.h"    // Abacus
 // ---- end group Time ----
 #include "dev_tala.h"    // G3 spectrum: Talavera
+#include "dev_chim.h"    // G3 spectrum: Chimera
 
 namespace al {
 template <class T> static ProcessorFactory mk() { return [](RenderContext& c) { return std::unique_ptr<Processor>(new T(c)); }; }
@@ -170,6 +171,7 @@ void registerCoreDevices() {
     // ---- end group Time ----
     // ==== G3 spectrum, 25 Dec 2026 ====
     deviceRegistry()["tala"] = mk<tala::Talavera>();       // Talavera, a sound laid again out of pieces of others (dev_tala.h)
+    deviceRegistry()["chim"] = mk<chim::Chimera>();       // Chimera, two sounds melted into one (dev_chim.h)
     // ==== end G3 ====
     });
 }

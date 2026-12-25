@@ -127,6 +127,7 @@ inline bool songNotesFx(std::string_view t) {
         "colib",
         // G3 spectrum
         "tala",
+        "chim",
         // G4 ringing and feedback
         "ceiba", "obsid", "serp", "carou",
         // G5 instruments

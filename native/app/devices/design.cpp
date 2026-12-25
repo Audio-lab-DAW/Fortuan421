@@ -253,6 +253,8 @@ const Line kLines[] = {
     // ---- G3 spectrum (25 Dec 2026)
     {"tala", false,
      "Tiles: c:tiles / c:own / size! + layers* | Choice: faith* stick / c:sync / c:resp | Notes: c:tune / c:src / c:root / c:scale / c:srcT | Tiles' sound: rhythm pitch / rev width | Detail: keep= seed= | ~Output: mix*"},
+    {"chim", false,
+     "Melt: c:tiles / colour! + rhythm! | Notes: note! / c:meet | Notes from: c:src / c:root / c:scale / c:srcT | Animal: size* breath / detail smooth | Detail: keep= / c:resp | ~Output: mix*"},
     // ---- end G3
     // ---- drums and small instruments
     {"kick", true,

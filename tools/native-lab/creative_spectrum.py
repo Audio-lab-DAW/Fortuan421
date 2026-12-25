@@ -120,6 +120,41 @@ def write_sets():
 
 
 
+# ---- Chimera's animals: their parts (as SETS) and what they play in eight beats: beat, part, steps in the song's notes above the
+# part's first note (None: as it is), length in beats, loudness
+ANIMALS = {
+'speak': ([('growl','talkbox',[41,45,48,53],1.1), ('growl','oo2ah',[41,45,48,53],1.1), ('growl','yoi',[41,45,48,53],1.1)],
+          [(0,0,0,.9,1), (1,1,0,.4,.8), (1.5,2,1,.45,.9), (2,0,2,.9,1), (3,2,1,.45,.9), (3.5,1,0,.45,.8), (4,1,0,1.4,1), (5.5,0,1,.45,.9), (6,2,0,.7,1), (6.75,0,-1,.2,.7), (7,1,-1,.9,.9)]),
+'choir': ([('venom','p_choir',[48,52,55,60,64,67],3.2)],
+          [(0,0,0,3.9,.8), (0,0,2,3.9,.8), (0,0,4,3.9,.8), (4,0,1,3.9,.8), (4,0,3,3.9,.8), (4,0,5,3.9,.8)]),
+'beast': ([('growl','neuro',[33,38,43],1.6), ('growl','tear',[33,38,43],1.4), ('growl','screech',[45,50],1.0)],
+          [(0,0,0,1.4,1), (1.5,1,0,.45,.9), (2.5,1,1,.9,.9), (3.5,2,0,.45,.8), (4,0,0,.9,1), (5,1,0,.9,1), (6,2,2,.4,.7), (6.5,0,-1,1.4,1)]),
+'drums': ([('kick','n_909',[36],.45), ('zsnare','n_909',[38],.4), ('zhat','c909',[42],.25), ('zhat','o909',[42],.4), ('perc','m_conga',[60],.35)],
+          [(b,0,None,.9,1) for b in (0,2.5,4,6.5)]+[(b,1,None,.9,.9) for b in (1,3,5,7)]+[(b/2,2,None,.4,.35+.2*(b%2==0)) for b in range(16) if b!=15]+[(7.5,3,None,.45,.5), (3.75,4,None,.2,.6), (6,4,None,.4,.6)]),
+'bells': ([('fm6','bell',[60,65,70,75,80],1.6)],
+          [(i*.5,0,d,1.4,1-.25*(i%2)) for i,d in enumerate((0,2,4,7,5,4,2,4, 1,3,5,8,7,5,3,1))]),
+'strings': ([('fila','bowedcello',[43,48,53,58],3.0), ('fila','m_violin',[62,67,72],3.0)],
+            [(0,0,0,3.9,1), (0,0,4,3.9,.7), (0,1,2,1.9,.6), (2,1,3,1.9,.6), (4,0,-2,3.9,1), (4,0,2,3.9,.7), (4,1,1,3.9,.6)]),
+}
+ANIMAL_PITCHED = {'speak', 'choir', 'beast', 'bells', 'strings'}
+
+
+def write_animals():
+    out = ['// Made by tools/native-lab/creative_spectrum.py: Chimera\'s animals. Parts: {animal, pitched, instrument, seconds per note, notes,',
+           '// how many, the preset}. Calls: {animal, beat, part, steps above the part\'s first note, beats, loudness}', '#ifdef CHIM_PARTS']
+    presets = json.load(open(os.path.join(ROOT, 'native/app/devices/inst_presets.json'), encoding='utf-8'))
+    for name, (parts, _) in ANIMALS.items():
+        for typ, pre, notes, sec in parts:
+            js = json.dumps(next(q for q in presets[typ]['list'] if q['id'] == pre)['p'], separators=(',', ':'), ensure_ascii=True)
+            out.append('{"%s", %s, "%s", %.2ff, {%s}, %d, R"~(%s)~"},' % (name, 'true' if name in ANIMAL_PITCHED else 'false', typ, sec, ', '.join(str(n) for n in notes), len(notes), js))
+    out += ['#endif', '#ifdef CHIM_CALLS']
+    for name, (_, calls) in ANIMALS.items():
+        out.append(' '.join('{"%s", %.2ff, %d, %s, %.2ff, %.2ff},' % (name, b, i, 'kHit' if d is None else d, n, v) for b, i, d, n, v in calls))
+    out.append('#endif')
+    open(os.path.join(ROOT, 'native/engine/core/chim_sets.inc'), 'w', encoding='utf-8').write('\n'.join(out) + '\n')
+    print('chim_sets.inc:', sum(len(x) for x in out), 'bytes')
+
+
 # ---- the devices in the catalog. dial: key, label, lowest, highest, start, unit, 1 = logarithmic
 def dial(k, label, lo, hi, start, unit, log=0):
     return {'dial': True, 'k': k, 'l': label, 's': [lo, hi, start, unit, log]}
@@ -183,10 +218,47 @@ def talavera(cat):
         'sec': None, 'tabs': None, 'type': 'tala', 'viz': True, 'start': 'choir'}
 
 
+CHIMERA = dict(colour=100, rhythm=100, note=0, breath=40, size=0, detail=80, smooth=0, keep=0, mix=100, tiles='speak', meet='glide', src='song', root='0', scale='minor', srcT='', resp='best')
+CHIMERA_PRESETS = [
+    ('speaks', 'Voices|Chords that speak', dict(tiles='speak', colour=100, rhythm=80, breath=45)),
+    ('inside', 'Voices|A choir inside', dict(tiles='choir', colour=95, rhythm=10, smooth=60)),
+    ('pocket', 'Voices|Pocket animal', dict(tiles='speak', colour=100, rhythm=60, size=7, breath=60)),
+    ('giant', 'Voices|Giant behind the wall', dict(tiles='speak', colour=100, rhythm=45, size=-9, breath=0, smooth=40)),
+    ('pumped', 'Rhythm|Pumped by drums', dict(tiles='drums', colour=30, rhythm=100, breath=0)),
+    ('stencil', 'Rhythm|Drum stencil', dict(tiles='drums', colour=90, rhythm=85, breath=80, detail=60)),
+    ('growlgroove', 'Rhythm|Growling groove', dict(tiles='beast', colour=90, rhythm=70, keep=110)),
+    ('chimes', 'Rhythm|Struck like bells', dict(tiles='bells', colour=25, rhythm=100, breath=0)),
+    ('halfhalf', 'Melt|Half and half', dict(tiles='choir', colour=50, rhythm=50, note=50)),
+    ('bowedin', 'Melt|Strings grow through it', dict(tiles='strings', colour=60, rhythm=30, note=38, keep=90)),
+    ('bellanimal', 'Melt|Bell animal', dict(tiles='bells', colour=80, rhythm=70, note=62)),
+    ('bothsing', 'Melt|Both sing at once', dict(tiles='speak', colour=55, rhythm=50, note=50, meet='fade')),
+    ('shadow', 'Quiet|Warm shadow', dict(tiles='strings', colour=70, rhythm=0, breath=0, smooth=300, detail=50, mix=60)),
+    ('mist', 'Quiet|Mist of a choir', dict(tiles='choir', colour=55, rhythm=20, note=25, size=4, breath=70, meet='fade', mix=55)),
+    ('wakes', 'Strange|The beast wakes', dict(tiles='beast', colour=100, rhythm=90, note=72, size=-4)),
+    ('blurred', 'Strange|Blurred face', dict(tiles='speak', colour=100, rhythm=25, detail=5, smooth=220, size=3)),
+    ('glassmask', 'Strange|Glass mask', dict(tiles='bells', colour=100, rhythm=20, detail=100, size=12, breath=20)),
+    ('live', 'Quiet|Quick tongue', dict(tiles='speak', colour=85, rhythm=60, resp='quick', keep=120, mix=85)),
+]
+
+
+def chimera(cat):
+    return {
+        'color': '#ef7d3c', 'desc': 'Melts two sounds into one new animal: the notes of the first, the colour and the rhythm of the second, or anything between',
+        'group': 'Modulation', 'kind': 'fx', 'midi': False, 'name': 'Chimera',
+        'p': [dial('colour', 'Colour', 0, 100, 100, '%'), dial('rhythm', 'Rhythm', 0, 100, 100, '%'), dial('note', 'Notes', 0, 100, 0, '%'),
+              dial('breath', 'Breath', 0, 100, 40, '%'), dial('size', 'Size', -12, 12, 0, 'st'), dial('detail', 'Detail', 0, 100, 80, '%'),
+              dial('smooth', 'Smooth', 0, 500, 0, 'ms'), dial('keep', 'Keep lows', 0, 600, 0, 'Hz'), dial('mix', 'Mix', 0, 100, 100, '%')],
+        'sel': [pick('tiles', 'Second', ('speak', 'Speaking'), ('choir', 'Choir'), ('beast', 'Beast'), ('drums', 'Drums'), ('bells', 'Bells'), ('strings', 'Strings'), ('track', 'Another track')),
+                pick('meet', 'Notes meet', ('glide', 'Gliding'), ('fade', 'Fading'))] + notes_from(cat) +
+               [pick('resp', 'Response', ('best', 'Best (76 ms)'), ('quick', 'Quick (41 ms)'))],
+        'presets': [{'id': i, 'name': n, 'v': {**CHIMERA, **v}} for i, n, v in CHIMERA_PRESETS],
+        'sec': None, 'tabs': None, 'type': 'chim', 'viz': True, 'start': 'speaks'}
+
+
 def write_catalog():
     text = open(CATALOG, encoding='utf-8').read()
     cat = json.loads(text)
-    for d in (talavera(cat),):
+    for d in (talavera(cat), chimera(cat)):
         at = [i for i, x in enumerate(cat['fx']) if x['type'] == d['type']]
         if at:
             cat['fx'][at[0]] = d
@@ -200,4 +272,5 @@ def write_catalog():
 
 if __name__ == '__main__':
     write_sets()
+    write_animals()
     write_catalog()

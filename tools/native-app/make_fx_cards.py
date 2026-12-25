@@ -467,6 +467,21 @@ def _tala():
             else: out.append(F(f"M{n(x + 7.8)} {n(y + 7.4)}h-5a5 5 0 0 1 5 -5z", INK, .75))
     return out + [S(curve, 1.6, GHOST)]
 P["tala"] = _tala()
+def _chim():
+    """two animals and the one between them that has something of both"""
+    def blob(x, y, r, v):
+        pts = []
+        for i in range(24):
+            a = math.pi * (i + .5) / 12; q = r * (.62 + .5 * v[i if i < 12 else 23 - i])
+            pts.append((x + q * math.sin(a), y + q * math.cos(a)))
+        return poly(pts) + "Z"
+    a = [.6, .5, .7, .5, .4, .3, .3, .3, .4, .9, .5, .2]; b = [.3, .5, .3, .7, .3, .7, .3, .7, .3, .4, .7, .6]
+    m = [(x + y) / 2 for x, y in zip(a, b)]; out = []
+    for x, y, r, v, c, w in ((17, 34, 13, a, INK, .55), (91, 34, 13, b, INK, .55), (54, 31, 23, m, C, 1)):
+        p = blob(x, y, r, v); out += [F(p, c, .28 * w), S(p, 1.9, c, w)]
+        for s in (-1, 1): out.append(F(circ(x + s * r * .28, y - r * .05, r * .12), c, w))
+    return out
+P["chim"] = _chim()
 # ---- end G3
 
 # ------------------------------------------------------------------------------------------------ the logos (24 x 24)
@@ -557,6 +572,7 @@ L = {
     "abac": [ls("M6 3v18M12 3v18M18 3v18", 1.6, 0, .6), ld(6, 17, 2.9), ld(12, 11.5, 2.9), ld(18, 6, 2.9, 1)],
     # G3 spectrum
     "tala": [lf("M3 3h8.2a8.2 8.2 0 0 1 -8.2 8.2zM21 3v8.2a8.2 8.2 0 0 1 -8.2 -8.2zM3 21v-8.2a8.2 8.2 0 0 1 8.2 8.2zM21 21h-8.2a8.2 8.2 0 0 1 8.2 -8.2z"), lf("M12 8.4l3.6 3.6-3.6 3.6-3.6-3.6z", 1)],
+    "chim": [lf("M12 3a9 9 0 0 0 0 18z"), ls("M12 3a9 9 0 0 1 0 18", 2.2, 1), ld(8.6, 10.5, 1.5, 1), ld(15.4, 10.5, 1.7, 1)],
 }
 
 # every effect is a brand of its own, so the plates differ: 0 dark with the mark in the colour, 1 the solid colour with
