@@ -119,7 +119,7 @@ bool showIn(fm::Tx& t, const std::string& pid) {  // the lane is shown under its
   }
   return false;
 }
-bool shown(const Song& s, const std::string& pid) {
+bool laneShown(const Song& s, const std::string& pid) {
   for (const Track& t : s.tracks) for (const Lane& l : t.lanes) if (l.key == "p:" + pid) return true;
   return false;
 }
@@ -186,7 +186,7 @@ void Song::carryLanes(fm::Tx& t, bool live) {
   const Lanes L = ps.empty() ? Lanes() : carried(lanesOf(PA), joined(ps), T, left, onto);
   fCarryLeft = (int)left.size();
   fCarryShow.clear();
-  for (const auto& [a, b] : onto) if (shown(*this, a)) fCarryShow.insert(b);
+  for (const auto& [a, b] : onto) if (laneShown(*this, a)) fCarryShow.insert(b);
   if (!L.empty() || !t.root().get("pauto").sameNode(PA)) t.set(root("pauto"), L.empty() ? PA : written(PA, L));
   if (!live) for (const std::string& pid : std::exchange(fCarryShow, {})) showIn(t, pid);
 }
@@ -223,7 +223,7 @@ void Song::pasteLanes(fm::Tx& t, const std::vector<PastedLanes>& in) {
       auto it = L.find(to);
       if (it == L.end()) { const auto w = pauto.find(to); it = L.emplace(to, w == pauto.end() ? std::vector<Pt>() : w->second).first; }
       it->second = layPoints(it->second, pointsFrom(o->valAt(i)), q.at, q.len, it->second.empty() ? findKnob(T, to).base() : NAN);
-      if (to != pid && shown(*this, pid)) show.insert(to);
+      if (to != pid && laneShown(*this, pid)) show.insert(to);
     }
   }
   fCarryLeft = (int)left.size();
