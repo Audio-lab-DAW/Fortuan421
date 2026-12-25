@@ -807,7 +807,8 @@ static SkRRect winRound(const SkRect& r) { return SkRRect::MakeRectXY(r, ui::win
 void AnalyserView::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
   const bool fl = floating();
-  if (fl) c->drawRRect(winRound(b), fillP(ui::flatLook() ? ui::winBody(0) : SkColorSetARGB(190, 10, 11, 16)));
+  if (fl && ui::glassBody) {}  // its ground is the glass
+  else if (fl) c->drawRRect(winRound(b), fillP(ui::flatLook() ? ui::winBody(0) : SkColorSetARGB(190, 10, 11, 16)));
   else c->drawRect(b, fillP(ui::wellGround(0xff0a0b10)));
   if (fHead && !fCompact) {
     c->save();
@@ -819,7 +820,7 @@ void AnalyserView::paint(SkCanvas* c, const Ctx& x) {
   }
   const SkRect bd = body();
   if (c->quickReject(bd)) return;
-  if (fl && ui::flatLook()) c->drawRect(bd.makeInset(1, 1), fillP(ui::wellGround(0)));  // the pictures lie in one well
+  if (fl && ui::flatLook() && !ui::glassBody) c->drawRect(bd.makeInset(1, 1), fillP(ui::wellGround(0)));  // the pictures lie in one well
   ++frames;
   const auto mods = layout();
   const bool many = mods.size() > 1;

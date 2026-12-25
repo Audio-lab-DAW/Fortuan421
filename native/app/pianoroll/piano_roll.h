@@ -626,7 +626,6 @@ class PrCanvas : public View {
   int playPx() const { return fPlay.px; }  // the device pixel the playhead was moved to last (tests)
 
   // geometry (local points)
-  bool onGlass = false;  // the window's body is glass (window_host.cpp): the ground behind the notes hides half of it
   // with several clips in the arrangement: the one this canvas shows; -1 = all there are
   int part = -1;
   bool mine(const pr::Note& n) const { return part < 0 || n.part == part; }

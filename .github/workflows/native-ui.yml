@@ -89,6 +89,10 @@ jobs:
         run: |
           build/fortuan_native_wintab_test --out nui-out/wintab | tee wintab.txt
           { echo "### Linux window tabs"; echo; echo '```'; tail -3 wintab.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Glass windows - their switches in Settings, the song shows through, nothing is painted while nothing changes
+        run: |
+          build/fortuan_native_glass_test --out nui-out/glass | tee glass.txt
+          { echo "### Linux glass windows"; echo; echo '```'; tail -3 glass.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: The window's own buttons in the tabs' row, where the window opens
         run: build/fortuan_native_windowtop_test --out nui-out/windowtop
       - name: Text on one line in every control, 50 % to 200 % interface size (task CTX)
@@ -454,6 +458,7 @@ jobs:
           bad=""   # every test runs, so that one run shows all that fails; any of them fails the job
           build/Release/fortuan_native_frame_test.exe --out nui-out/frame || bad="$bad frame"
           build/Release/fortuan_native_wintab_test.exe --out nui-out/wintab || bad="$bad wintab"
+          build/Release/fortuan_native_glass_test.exe --out nui-out/glass || bad="$bad glass"
           build/Release/fortuan_native_windowtop_test.exe --out nui-out/windowtop || bad="$bad windowtop"
           build/Release/fortuan_native_settings_test.exe --out nui-out/settings || bad="$bad settings"
           build/Release/fortuan_native_layout_test.exe --out nui-out/layout --part controls || bad="$bad layout"

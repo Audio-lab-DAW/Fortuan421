@@ -114,7 +114,8 @@ inline float markCorner(float own) { const Theme& t = pageTheme(); return t.flat
 inline float ctlCorner(float own) { const Theme& t = pageTheme(); return t.flat ? std::min(own, t.radius + 1) : own; }
 inline float winCorner(float own) { const Theme& t = pageTheme(); return t.flat ? t.radiusW : own; }
 // A window that paints its own body in the flat look: the panel grey with one line that also stands out over another panel.
-inline SkColor winBody(SkColor own) { const Theme& t = pageTheme(); return t.flat ? t.panel : own; }
+extern bool glassBody;  // true while a window paints itself that stands on glass (glass_windows.h): its body is there already
+inline SkColor winBody(SkColor own) { const Theme& t = pageTheme(); return glassBody ? SK_ColorTRANSPARENT : t.flat ? t.panel : own; }
 inline SkColor winEdge(SkColor own) { const Theme& t = pageTheme(); return t.flat ? t.tipEdge : own; }
 // The other colours a part of the app names itself and the flat look takes from the theme: a sunk ground (a picture, a list, a
 // value's field), a raised face, and the one accent as a line or writing and as a fill (writing on that: onAccent).

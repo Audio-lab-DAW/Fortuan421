@@ -1,5 +1,9 @@
 // Fortuan Native (task NUI stage 8): the Mixer (see mixer.h).
+<<<<<<< HEAD
 #include "core/ui/type_value.h"
+=======
+#include "core/ui/glass_windows.h"
+>>>>>>> origin/note-glass-frame
 #include "core/ui/win_tab.h"
 #include "mixer/blind.h"
 #include "mixer/mixer.h"
@@ -112,7 +116,7 @@ class StripsArea : public View {
   void hoverChanged() override { if (!hovered()) light(-1); }
   void paint(SkCanvas* c, const Ctx& x) override {
     const SkColor ground = pageC(kSlate);
-    c->drawRect(bounds(), fillP(ground));
+    if (!fP->glassOn()) c->drawRect(bounds(), fillP(ground));
     song::Song* S = fP->song();
     const auto& st = fP->strips();
     if (!S || st.empty()) return;
@@ -548,7 +552,8 @@ void MixerStrip::paint(SkCanvas* c, const Ctx& x) {
   // body: a dark rounded card with the page's paper grain, the track's colour as a line along its top (the web Mixer)
   const SkRRect card = SkRRect::MakeRectXY(b, corner(6, kBoxR), corner(6, kBoxR));
   SkColor col = t ? shownCol(t->color) : th.accent;
-  c->drawRRect(card, fillP(mix(master() ? mix(th.strip, th.panel2, 0.6f) : th.strip, deep(th), 0.55f)));
+  const SkColor ground = mix(master() ? mix(th.strip, th.panel2, 0.6f) : th.strip, deep(th), 0.55f);
+  c->drawRRect(card, fillP(fP->glassOn() ? withAlpha(ground, 0.5f) : ground));  // a glass Mixer shows through its channels too
   drawTexture(c, card, Texture::Paper, 0.16f);
   Lit lit(this, c, x);
   if (t && !fMute.isEmpty()) {
@@ -1637,6 +1642,7 @@ void MixerStrip::meter(const song::Meter& m) {
 
 // ============================================================================================ panel
 
+bool MixerPanel::glassOn() const { return texturesOn && fullGlass("mixer"); }
 MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
   mixHiddenFlag() = false;  // mixer/blind.h: no Blind test runs in a new Mixer
   clips = true;
@@ -1671,6 +1677,7 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
   WinTab* tab = add<WinTab>("Mixer", [this] { if (!hidden()) fS->toggleMixer(); }, nullptr, false);
   fHeader = tab;
   tab->stand();
+  setGlass("mixer");
   tab->stays = true;  // it shows which mix is on, how many channels are linked and the picture in use: it does not hide
   hitPad = 6;  // the few points around it are a place to take it by
   tab->onGear = [this](SkPoint at) { if (settingsOpen()) closeSettings(); else openSettings(at); };
@@ -2668,12 +2675,12 @@ void MixerPanel::paint(SkCanvas* c, const Ctx& x) {
   const SkPath win = outline(0);
   // a soft shadow (three flat outlines, no blur: cheap on every partial frame; none in the flat look) and the floating window's body with its tab
   for (int i = th.flat ? 0 : 3; i >= 1; --i) c->drawPath(win, strokeP(withAlpha(SK_ColorBLACK, i == 3 ? 0.07f : 0.1f), i * 5.f));
-  c->drawPath(win, fillP(pageC(kSlate)));
+  if (!glassBody) c->drawPath(win, fillP(pageC(kSlate)));
   if (fMaster && fPinned && !fMaster->hidden()) {
     const SkRect m = fMaster->frame().makeOffset(fBody->frame().left(), fBody->frame().top());
     // the Master's ground once more as a plain box, as the row paints its own: the window's shape above is a path (tab, round
     // corners), and the layout check takes only a box as hiding the arrangement's texts under the Mixer
-    c->drawRect(m, fillP(pageC(kSlate)));
+    if (!glassBody) c->drawRect(m, fillP(pageC(kSlate)));
     paintMasterBox(c, m);
   }
   // the bottom border: a handle in the middle (drag = height), the corner (drag = both)
