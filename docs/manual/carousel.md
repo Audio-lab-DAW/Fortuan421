@@ -8,7 +8,8 @@ Turn it slowly and it is a music box. Turn it fast and the plucks melt into a bo
 
 ## In a minute
 1. **Hold a chord.** The ring stands on your notes, higher and higher round the circle. You can play a melody over it on another track.
-2. **Pull the point on the line at the bottom of the picture** from "Plucks" to "Bows". That is **Turn**.
+2. **One step** keeps the drum in time with the song: 1/16 is one place every sixteenth note, however many places there are. Set it to
+   "As Turn says" and **Turn** turns the drum freely. In the picture it is the point on the line from "Plucks" to "Bows".
 3. **Pull a string up or down** to tune it. All the way down its place is empty, and the pattern gets a gap.
 4. **Change "Made of"**, and give **Every other** place something else: strings and wood, skins and bones.
 5. **Chord lane.** Set **Tuned to** to the chord lane or the song's key, and one held key follows the song.
@@ -18,6 +19,7 @@ Turn it slowly and it is a music box. Turn it fast and the plucks melt into a bo
 - **One key plays**: what a single held key puts round the ring: octaves, fifths, five-note scales, chords.
 - **Round the ring**: in which order the notes stand there. That is the melody: rising, up and down, low and high, in leaps, mixed up.
 - **Fill the ring**: all places are filled, or one for each key. With one for each key your chord is the rhythm: more keys, more notes.
+- **One step**: 1/2 to 1/32, triplets too, or as Turn says.
 - **Way round**: forwards, backwards, or against each other. **Turns with**: the song (the same bar always sounds the same) or the first key.
 - **Tuned to**: held keys, chord lane, song key, own scale (**Root**, **Scale**), another track (**Track**).
 
@@ -56,13 +58,13 @@ Turn it slowly and it is a music box. Turn it fast and the plucks melt into a bo
 - **Volume** (`-24 to 12 dB`, starts at `0`): how loud the instrument is.
 
 ## Presets
-- **Music boxes**: Music Box, Attic Waltz, Winding Down, Thumb Wheel.
+- **Music boxes**: Music Box, Toy Shop, Frozen Music Box, Thumb Wheel.
 - **Strings**: Harp Wheel, Rain on the Koto, Clockwork Guitar, Hammered Storm, Spider Spinet.
 - **Bass**: Bass Wheel, Iron Bass.
 - **Bells and glass**: Bell Ringers, Glass Garden, Sparks off the Rim, Under the Pagoda.
 - **Wood and skins**: Wooden Wheel, Two Marimbas, Ring of Drums, Skins and Bones.
-- **Bowed**: Hurdy-Gurdy, Slow Bows, Wet Fingers on Glass, Spinning Top.
-- **Rhythm from your chord**: Keys on a Wheel, Five Pins, No Repeat.
+- **Bowed**: Fiddles in Time, Bowed Bells, Wet Fingers on Glass.
+- **Rhythm from your chord**: Spinning Top, Keys on a Wheel, Five Pins, No Repeat.
 
 ## How it works
 Every thing in the ring is up to 48 ringing tones that a touch sets in motion, each with its own length, so a string keeps its high tones at every

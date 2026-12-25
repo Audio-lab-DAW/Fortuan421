@@ -395,6 +395,12 @@ static void instSettings() {
     const bool empty = w.v["s3"] == -13 && grab("s3").tag == "Place 3: empty";
     grab("s3").set(w, {0, 0}, {0, -400});
     check(up > 0 && std::fabs(higher - (p3.y - 12)) < 3 && empty && w.v["s3"] == 12, "Carousel: a string follows the hand, all the way down its place is empty");
+    w.s["step"] = "1/8";
+    PicHandle beat = grab("turn");
+    beat.set(w, {0, 0}, {28, 0});
+    const bool noted = beat.keys == std::vector<std::string>{"c:step"} && w.s["step"] == "1/16" && w.v["turn"] == DeviceState::fresh(cd, "w").v["turn"] && grab("turn").x > beat.x + 10 && vshape::idle("carou", w, "turn");
+    w.s["step"] = "off";
+    check(noted && !vshape::idle("carou", w, "turn"), "Carousel: with One step the drum goes from note to note and Turn has nothing to say");
     const float slow = grab("turn").x;
     w.v["turn"] = 40;
     check(grab("turn").x > slow + 60 && grab("turn").tag.find("bows") != std::string::npos && vshape::idle("carou", w, "r3") && !vshape::idle("carou", w, "r2") && vshape::idle("carou", w, "s9") && !vshape::idle("carou", w, "space"),

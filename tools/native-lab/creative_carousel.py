@@ -31,42 +31,43 @@ DEVICES = {'carou': dict(
          choice('tun', 'One key plays', [('oct', 'Octaves'), ('fifth', 'Fifths'), ('pentmin', 'Minor, five notes'), ('pentmaj', 'Major, five notes'), ('maj', 'Major chord'), ('min', 'Minor chord'), ('sus', 'Suspended'), ('maj7', 'Major seventh'), ('min7', 'Minor seventh')], 'pentmin'),
          choice('ord', 'Round the ring', [('up', 'Rising'), ('wave', 'Up and down'), ('zig', 'Low and high'), ('star', 'In leaps'), ('mixed', 'Mixed up')], 'up'),
          choice('fill', 'Fill the ring', [('all', 'All are filled'), ('keys', 'One for each key')], 'all'),
+         choice('step', 'One step', [('off', 'As Turn says')] + [(q, q) for q in ('1/2', '1/4', '1/8 dotted', '1/8', '1/8 triplet', '1/16', '1/16 triplet', '1/32')], 'off'),
          choice('dir', 'Way round', [('fwd', 'Forwards'), ('back', 'Backwards'), ('both', 'Against each other')], 'fwd'),
          choice('start', 'Turns with', [('song', 'The song'), ('key', 'The first key')], 'song')] + song_notes('Tuned to', 'Held keys'),
     presets=[
-        ('init', 'Default', 'Init', {}),
+        ('init', 'Default', 'Init', dict(step='1/16', strs=8, pins=2, gap=3, k1=0, r2=.5, k2=1, tun='pentmin', ord='zig', ring=1.5, hard=72, place=12, bright=66, case=60, size=50, space=22, acc=50, loose=0, tick=10)),
         # combs
         ('musicbox', 'Music Box', 'Music boxes', dict(mat='comb', turn=1, pins=2, gap=3, r2=.5, k2=1, tun='pentmaj', ord='star', tune=12, ring=2.4, hard=80, place=12, tick=22, case=55, size=20, space=28, acc=35, wear=4)),
-        ('waltz', 'Attic Waltz', 'Music boxes', dict(mat='comb', turn=1.5, strs=6, pins=3, gap=2, k1=2, r2=1, k2=1, r3=.5, k3=0, tun='min', ord='zig', tune=12, ring=1.8, hard=72, wear=16, loose=25, tick=35, case=65, size=30, space=30)),
-        ('winddown', 'Winding Down', 'Music boxes', dict(mat='comb', mat2='glass', turn=.75, strs=10, pins=2, gap=7, r2=.33, k2=0, tun='maj7', ord='mixed', tune=12, ring=2.8, hard=60, wear=20, loose=60, miss=25, tick=30, case=50, size=35, space=45)),
+        ('toyshop', 'Toy Shop', 'Music boxes', dict(mat='comb', mat2='bell', step='1/8 triplet', strs=6, pins=2, gap=3, r2=.5, k2=1, tun='maj', ord='zig', tune=12, ring=1.2, hard=84, place=10, wear=2, loose=0, tick=26, case=62, size=22, space=24, acc=60)),
+        ('frozenbox', 'Frozen Music Box', 'Music boxes', dict(mat='glass', mat2='comb', step='1/8', strs=8, pins=2, gap=5, r2=.5, k2=0, tun='pentmin', ord='star', tune=12, ring=2, hard=78, place=9, bright=72, wear=3, loose=0, tick=18, case=48, size=25, space=36, acc=40, width=100)),
         ('kalimba', 'Thumb Wheel', 'Music boxes', dict(mat='comb', turn=2, pins=2, gap=5, k1=1, r2=.75, k2=2, tun='pentmin', ord='zig', ring=1.1, hard=42, bright=45, place=30, tick=30, case=80, size=60, space=18, acc=50)),
         # strings
-        ('harpwheel', 'Harp Wheel', 'Strings', dict(turn=1.3334, strs=12, reach=3, pins=2, gap=6, r2=.5, k2=2, tun='maj7', ord='wave', ring=2.2, hard=55, place=26, bright=62, case=35, size=70, width=100, space=38, tick=4)),
-        ('koto', 'Rain on the Koto', 'Strings', dict(turn=2, strs=10, reach=3, pins=3, gap=4, r2=.75, k2=2, r3=.5, k3=1, tun='pentmin', ord='mixed', ring=1.5, hard=88, place=8, bright=72, bend=22, miss=35, loose=45, case=45, size=40, width=100, space=35)),
+        ('harpb', 'Harp Wheel', 'Strings', dict(step='1/16', strs=12, reach=3, pins=2, gap=6, r2=.5, k2=1, tun='pentmaj', ord='wave', ring=1.4, hard=78, place=14, bright=70, case=55, size=62, width=100, space=28, acc=50, loose=0, tick=6)),
+        ('kotob', 'Rain on the Koto', 'Strings', dict(step='1/16', strs=8, reach=2, pins=2, gap=5, dir='both', k1=0, r2=1.5, k2=2, tun='pentmin', ord='star', tune=12, ring=1, hard=90, place=7, bright=74, bend=34, damp=25, case=52, size=32, width=100, space=24, acc=50, loose=0, tick=10)),
         ('guitarclock', 'Clockwork Guitar', 'Strings', dict(turn=2, strs=8, pins=2, gap=5, r2=.5, k2=0, tun='min7', ord='star', ring=1, hard=78, place=9, bright=74, damp=35, case=70, size=62, acc=45, space=14, tick=12)),
-        ('dulcimer', 'Hammered Storm', 'Strings', dict(mat='string', mat2='wood', pin='hit', turn=4, strs=8, pins=3, gap=3, k1=1, r2=.75, k2=2, r3=.5, k3=2, tun='sus', ord='zig', reach=3, ring=1, hard=74, place=22, bright=70, stiff=14, case=50, size=50, width=100, space=30, acc=60, damp=20)),
-        ('spinet', 'Spider Spinet', 'Strings', dict(mat='string', mat2='comb', turn=2, strs=7, pins=3, gap=2, dir='both', k1=0, r2=1, k2=2, r3=.5, k3=1, tun='min', ord='up', tune=12, ring=.9, hard=95, place=6, bright=80, damp=45, case=35, size=25, width=100, space=26, tick=16)),
+        ('hammerb', 'Hammered Storm', 'Strings', dict(pin='hit', step='1/32', strs=8, pins=2, gap=3, k1=1, r2=.5, k2=2, tun='min', ord='zig', reach=3, ring=.8, hard=84, place=20, bright=74, stiff=16, case=60, size=55, width=100, space=22, acc=60, damp=30, loose=0, tick=16)),
+        ('spinetb', 'Spider Spinet', 'Strings', dict(mat='string', mat2='comb', step='1/16', strs=7, pins=2, gap=4, dir='both', k1=0, r2=1, k2=2, tun='min', ord='star', tune=12, ring=.7, hard=94, place=6, bright=82, damp=35, case=42, size=28, width=100, space=18, tick=18, acc=55, loose=0)),
         # low
         ('basswheel', 'Bass Wheel', 'Bass', dict(turn=2, strs=8, reach=1, pins=2, gap=2, k1=1, r2=1, k2=2, tun='oct', ord='zig', tune=-12, ring=.45, hard=70, place=9, bright=52, damp=75, case=45, size=85, width=20, space=0, acc=35, loose=0, rel=.08, wear=0, tick=8)),
-        ('basshammer', 'Iron Bass', 'Bass', dict(pin='hit', turn=4, strs=6, reach=1, pins=1, k1=1, tun='fifth', ord='mixed', tune=-12, ring=.32, hard=82, place=7, bright=60, stiff=22, damp=90, case=30, size=90, width=25, space=0, loose=0, rel=.06, wear=0, bend=18, tick=0)),
+        ('ironb', 'Iron Bass', 'Bass', dict(pin='hit', step='1/16', strs=8, reach=1, pins=2, gap=1, k1=0, r2=1, k2=3, tun='oct', ord='star', tune=-12, ring=.38, hard=84, place=18, bright=66, stiff=20, damp=75, case=55, size=80, width=22, space=0, loose=0, rel=.07, wear=0, bend=16, tick=10, acc=30)),
         # bells and glass
         ('towerbells', 'Bell Ringers', 'Bells and glass', dict(mat='bell', pin='hit', turn=1, strs=8, pins=2, gap=4, r2=.5, k2=1, tun='pentmaj', ord='wave', ring=1.8, hard=62, bright=55, place=24, tick=12, case=25, size=80, width=100, space=42)),
-        ('glassgarden', 'Glass Garden', 'Bells and glass', dict(mat='glass', pin='hit', turn=1.5, strs=9, pins=3, gap=4, dir='both', r2=.75, k2=1, r3=.5, k3=0, tun='pentmaj', ord='mixed', tune=12, reach=3, ring=1.6, hard=78, bright=75, place=10, miss=20, loose=30, tick=4, case=15, width=100, space=45, whirl=25)),
+        ('gardenb', 'Glass Garden', 'Bells and glass', dict(mat='glass', pin='hit', step='1/16', strs=8, pins=2, gap=4, dir='both', k1=0, r2=.5, k2=1, tun='pentmaj', ord='wave', tune=12, reach=3, ring=1.2, hard=86, bright=78, place=8, loose=0, tick=8, case=35, size=25, width=100, space=32, whirl=20, acc=50)),
         ('sparks', 'Sparks off the Rim', 'Bells and glass', dict(mat='bell', mat2='glass', pin='hit', turn=4, strs=12, pins=2, gap=5, k1=2, r2=1.25, k2=4, tun='pentmin', ord='star', tune=12, reach=3, ring=.8, hard=96, bright=85, place=5, tick=0, case=10, width=100, space=36, acc=60, whirl=50)),
-        ('gong', 'Under the Pagoda', 'Bells and glass', dict(mat='bell', mat2='wood', pin='hit', turn=.75, strs=6, pins=3, gap=2, r2=2, k2=1, r3=.5, k3=0, tun='sus', ord='zig', ring=2, hard=48, bright=48, place=30, bend=12, tick=8, case=30, size=75, width=100, space=48, loose=25)),
+        ('pagodab', 'Under the Pagoda', 'Bells and glass', dict(mat='wood', mat2='bell', pin='hit', step='1/8 triplet', strs=8, pins=2, gap=4, k1=0, r2=.5, k2=0, tun='pentmin', ord='star', tune=12, reach=3, ring=1.3, hard=74, bright=70, place=22, bend=8, tick=12, case=48, size=62, width=100, space=34, loose=0, acc=45)),
         # wood
         ('woodwheel', 'Wooden Wheel', 'Wood and skins', dict(mat='wood', pin='hit', turn=2, strs=8, pins=3, gap=3, k1=0, r2=.75, k2=1, r3=.5, k3=2, tun='pentmin', ord='zig', ring=1.6, hard=62, bright=60, place=22, tick=14, case=60, size=45, width=95, space=20, acc=55)),
         ('marimba', 'Two Marimbas', 'Wood and skins', dict(mat='wood', pin='hit', turn=2, strs=12, pins=2, gap=6, dir='both', k1=1, r2=1.5, k2=2, tun='min7', ord='wave', reach=3, ring=2.6, hard=44, bright=48, place=34, tick=5, case=75, size=60, width=100, space=26, acc=30)),
         ('drumring', 'Ring of Drums', 'Wood and skins', dict(mat='skin', pin='hit', turn=2, strs=8, pins=3, gap=3, k1=1, r2=1, k2=2, r3=.5, k3=0, tun='pentmin', ord='zig', tune=-12, ring=1.6, hard=66, bright=55, place=20, bend=55, tick=6, case=35, size=80, width=90, space=18, acc=60, loose=15)),
-        ('bonesskins', 'Skins and Bones', 'Wood and skins', dict(mat='skin', mat2='wood', pin='hit', turn=4, strs=7, pins=3, gap=2, k1=1, r2=.75, k2=1, r3=.5, k3=2, tun='pentmin', ord='mixed', ring=0.8, hard=84, bright=66, place=12, bend=50, tick=30, case=40, size=50, width=100, space=16, acc=70, damp=30, tune=-12)),
+        ('bonesb', 'Skins and Bones', 'Wood and skins', dict(mat='skin', mat2='wood', pin='hit', step='1/16', strs=8, pins=2, gap=3, k1=0, r2=1.5, k2=2, tun='pentmin', ord='zig', ring=1.1, hard=80, bright=62, place=16, bend=45, tick=22, case=56, size=58, width=100, space=18, acc=60, loose=0)),
         # bowed
-        ('hurdy', 'Hurdy-Gurdy', 'Bowed', dict(turn=40, strs=6, pins=3, gap=2, r2=1, k2=0, r3=1, tun='fifth', ord='up', reach=2, press=46, ring=1.6, bright=64, place=11, drone=62, case=65, size=48, width=70, space=22, rel=.18, wear=6, tick=0)),
-        ('slowbows', 'Slow Bows', 'Bowed', dict(turn=.5, strs=9, pins=3, gap=3, r2=.75, k2=0, r3=.5, k3=0, rub=100, press=38, tun='min7', ord='mixed', reach=2, ring=2.4, bright=58, place=13, case=40, size=70, width=100, space=48, rel=1.1, wear=7, tick=0, whirl=12)),
+        ('fiddles', 'Fiddles in Time', 'Bowed', dict(mat='string', mat2='glass', step='1/8', strs=8, pins=2, gap=4, k1=1, r2=1, k2=1, rub=85, press=26, tun='pentmin', ord='zig', ring=1.1, bright=52, place=18, hard=75, case=62, size=52, width=100, space=30, rel=.35, wear=3, tick=0, acc=30, loose=0)),
+        ('bellbows', 'Bowed Bells', 'Bowed', dict(mat='bell', mat2='string', step='1/8', strs=8, pins=3, gap=3, k1=1, r2=.5, k2=0, r3=1, k3=3, rub=70, press=45, tun='pentmaj', ord='zig', tune=12, reach=2, ring=1.8, bright=80, place=14, case=30, size=55, width=100, space=46, rel=.9, wear=3, tick=0, whirl=18, loose=0)),
         ('wetglass', 'Wet Fingers on Glass', 'Bowed', dict(mat='glass', turn=.5, strs=8, pins=4, gap=2, r2=.75, k2=0, r3=.5, k3=0, r4=1.25, k4=1, rub=100, press=55, tun='maj7', ord='mixed', tune=12, ring=2, bright=60, case=20, width=100, space=52, rel=.9, tick=0, whirl=20)),
-        ('spintop', 'Spinning Top', 'Bowed', dict(turn=14, strs=8, pins=4, gap=2, r2=1, k2=1, r3=.75, k3=0, r4=1.25, k4=1, tun='pentmin', ord='star', reach=2, ring=1.4, hard=70, place=10, bright=66, press=50, case=45, size=50, width=100, space=32, rel=.25, tick=6, whirl=8, mat='glass', mat2='string', tune=12)),
+        ('spintopb', 'Spinning Top', 'Rhythm from your chord', dict(mat='comb', mat2='glass', step='1/32', strs=8, pins=2, gap=4, dir='both', k1=0, r2=.5, k2=0, fill='all', ord='star', tune=12, reach=2, ring=.7, hard=92, place=6, bright=80, case=42, size=24, width=100, space=26, whirl=30, acc=45, loose=0, tick=8, tun='pentmaj')),
         # played by the keys
         ('keywheel', 'Keys on a Wheel', 'Rhythm from your chord', dict(fill='keys', start='key', turn=2, strs=8, pins=2, gap=3, r2=1.5, k2=0, mat='comb', mat2='glass', ring=1.4, hard=82, place=9, bright=70, damp=0, case=50, size=45, width=90, space=20, acc=45, tune=12, tick=14)),
-        ('fivepins', 'Five Pins, No Repeat', 'Rhythm from your chord', dict(mat='wood', mat2='comb', turn=2, strs=7, pins=5, gap=3, r2=.75, k2=1, r3=.5, k3=1, r4=1.25, k4=3, r5=.25, k5=0, tun='pentmin', ord='mixed', reach=3, ring=1.7, hard=72, bright=64, place=15, tick=10, case=45, width=100, space=28, acc=65)),
+        ('fivepinsb', 'Five Pins, No Repeat', 'Rhythm from your chord', dict(mat='comb', mat2='wood', step='1/16', strs=7, pins=5, gap=3, k1=0, r2=.5, k2=1, r3=1, k3=4, r4=.25, k4=0, r5=2, k5=5, tun='pentmin', ord='star', tune=12, reach=2, ring=1.7, hard=74, bright=72, place=15, bend=30, tick=16, case=55, width=100, space=24, acc=65, loose=0)),
     ])}
 
 
@@ -108,6 +109,7 @@ TIPS = dict(
     tun='What one held key puts round the ring. With several keys held, or tuned to the chords, those notes stand there instead',
     ord='In which order the notes stand round the ring: that is the melody the pins play',
     fill='Fill every place, going on in higher octaves, or give each held key one place and leave the rest empty',
+    step='How long the drum takes from one place to the next, in time with the song whatever the number of places. Turn then has nothing to say',
     dir='Which way the pins go round. Against each other: every second one goes back',
     start='Turns with the song: the same bar always sounds the same. With the first key: every phrase begins at the first place',
     src='Where the ring takes its notes from: the held keys, the chord lane, the song\'s key, a scale of your own or another track',

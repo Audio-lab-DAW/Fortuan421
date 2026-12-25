@@ -268,6 +268,7 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     if (key == "root" || key == "scale") return src != "scale";
     if (key == "srcT") return src != "track";
     if (key == "tun") return src != "off" || text(s, "fill", "all") == "keys";
+    if (key == "turn") return text(s, "step", "off") != "off";
     if (key == "gap") return value(s, "pins", 2) < 1.5;
     if (key == "size") return value(s, "case", 0) <= 0;
     if (key == "whirl") return value(s, "width", 0) <= 0;

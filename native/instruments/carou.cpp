@@ -35,6 +35,8 @@ enum K { TURN, PINS, GAP, ACC, LOOSE, MISS, R1, R2, R3, R4, R5, K1, K2, K3, K4, 
          WIDTH, WHIRL, SPACE, REL, VSENS, TUNE, FINE, GAIN, kN };
 constexpr int kPins = 5, kRing = 12, kLow = 12, kThings = 26, kQueue = 64;
 
+struct Step { const char* name; double beat; };             // how many places the drum passes in a beat
+const Step kSteps[] = {{"1/2", .5}, {"1/4", 1}, {"1/8 dotted", 4 / 3.}, {"1/8", 2}, {"1/8 triplet", 3}, {"1/16", 4}, {"1/16 triplet", 6}, {"1/32", 8}};
 const char* kStuffN[] = {"string", "comb", "bell", "wood", "skin", "glass"};
 const double kStuffRing[] = {1, .9, 1.5, .28, .3, 1.3}, kStuffLevel[] = {1, 1.25, .8, 1.35, 1.1, 1};
 const double kAcc[kPins] = {0, .55, .35, .7, .5};
@@ -65,12 +67,13 @@ public:
         else if (key == "tun") tun_ = al::carou::tuningOf(v.c_str());
         else if (key == "ord") ord_ = al::carou::orderOf(v.c_str());
         else if (key == "fill") gaps_ = v == "keys";
+        else if (key == "step") { step_ = 0; for (const Step& q : kSteps) if (v == q.name) step_ = q.beat; }
         else if (key == "dir") dir_ = v == "back" ? 1 : v == "both" ? 2 : 0;
         else if (key == "start") fromKey_ = v == "key";
         else if (key == "src") own_ = v.empty() || v == "off";
     }
     bool liveText(const std::string& key, const std::string&) const override {
-        for (const char* k : {"mat", "mat2", "pin", "tun", "ord", "fill", "dir", "start"}) if (key == k) return true;
+        for (const char* k : {"mat", "mat2", "pin", "tun", "ord", "fill", "step", "dir", "start"}) if (key == k) return true;
         return false;
     }
     void setJson(const JValue& o) override { Params q; q.v = o; notes_.read(q); Instrument::setJson(o); }   // the song's notes (song_notes.h)
@@ -193,15 +196,16 @@ private:
         for (int k = 0; k < CT; k++) { oL_[k] = oR_[k] = 0; noise_ = noise_ * 1664525u + 1013904223u; nz_[k] = noise_ / 2147483648.0 - 1; }
         const int S = (int)std::lround(g_[STRS].t), P = (int)std::lround(g_[PINS].t); const double vs = g_[VSENS].v / 100;
         const bool song = rolling_ && !fromKey_; const double bpf = rolling_ && bpf_ > 0 ? bpf_ : bpm_ / 60 / sr_, b0 = song ? beat_ + at_ * bpf_ : clock_, b1 = b0 + CT * bpf;
+        turn_ = step_ > 0 ? 4 * step_ / S : (double)g_[TURN].v;                      // rounds a bar
         tuneRing(S);
-        double often = 0; for (int q = 0; q < P; q++) often += g_[TURN].v / 4 * g_[R1 + q].v / (1 + std::lround(g_[K1 + q].t));
+        double often = 0; for (int q = 0; q < P; q++) often += turn_ / 4 * g_[R1 + q].v / (1 + std::lround(g_[K1 + q].t));
         often *= bpf * sr_; const double au = clampd((often - 12) / 8, 0, 1); auto_ += (au * au * (3 - 2 * au) - auto_) * (1 - c);
         const double rosin = std::max(g_[RUB].v / 100, auto_), pluck = 1 - rosin * (.94 + .06 * auto_);
-        whirl_ = nk_ ? std::fmod(g_[WHIRL].v / 100 * g_[TURN].t / 4 * b0, 1.0) : whirl_;
+        whirl_ = nk_ ? std::fmod(g_[WHIRL].v / 100 * turn_ / 4 * b0, 1.0) : whirl_;
         double brush[kRing] = {}, bow[kRing] = {}, mean = 0;
         for (int q = 0; q < kPins; q++) {
             Pin& Q = pin_[q]; const int skip = 1 + (int)std::lround(g_[K1 + q].t), sign = dir_ == 1 || (dir_ == 2 && (q & 1)) ? -1 : 1, first = q * (int)std::lround(g_[GAP].t);
-            const double rate = g_[TURN].v / 4 * g_[R1 + q].v * S;                   // touches a beat, before what it lets go by
+            const double rate = turn_ / 4 * g_[R1 + q].v * S;                   // touches a beat, before what it lets go by
             if (again_) { Q.off = 0; Q.rate = rate; Q.next = (long)std::ceil(b0 * rate - 1e-6); }
             Q.off += b0 * (Q.rate - rate); Q.rate = rate;                            // a dial that turns goes on from where the pin stands
             const double m0 = b0 * rate + Q.off, m1 = b1 * rate + Q.off; stood_[q] = sign * m0 + first;
@@ -302,7 +306,7 @@ private:
     std::array<Glide, kN> g_; SpaceRoom room_; SongNotes notes_;
     int key_[17] = {}, nk_ = 0, want_[kRing] = {}, low_ = 48, mat_ = 0, mat2_ = -1, tun_ = 0, ord_ = 0, dir_ = 0, pos_ = CT; double kv_[17] = {}, wvel_[kRing] = {};
     bool hit_ = false, gaps_ = false, fromKey_ = false, own_ = true, rolling_ = false, again_ = false, awake_ = false, hush_ = false;
-    double beat_ = 0, bpf_ = 0, clock_ = 0, pm_ = 1, auto_ = 0, whirl_ = 0, tick_ = 0, gain_ = 1, space_ = 0, kc_ = .01, stood_[kPins] = {}, cs_[8][2] = {}, hpL_[2] = {}, hpR_[2] = {}; long at_ = 0, say_ = 0;
+    double turn_ = .5, step_ = 0, beat_ = 0, bpf_ = 0, clock_ = 0, pm_ = 1, auto_ = 0, whirl_ = 0, tick_ = 0, gain_ = 1, space_ = 0, kc_ = .01, stood_[kPins] = {}, cs_[8][2] = {}, hpL_[2] = {}, hpR_[2] = {}; long at_ = 0, say_ = 0;
     double oL_[CT] = {}, oR_[CT] = {}, oS_[CT] = {}, nz_[CT] = {}; uint32_t noise_ = 1;
     float dr_[kSay] = {}; uint32_t seq_ = 0;
 };

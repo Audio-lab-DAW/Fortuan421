@@ -151,9 +151,13 @@ Now still(const V& v, const Ring& R, const Tuning& T) {
   return N;
 }
 double slowness(double turn) { return clampd(std::log(turn / .05) / std::log(64 / .05), 0, 1); }
+double turning(const V& v) {                            // rounds a bar: Turn's, or as One step has it
+  const double beats = noteBeats(v.text("step", "off"));
+  return beats > 0 ? 4 / (beats * placesOf(v)) : v("turn", .5);
+}
 double touches(const V& v) {                            // a beat, of every pin together
   double n = 0;
-  for (int q = 0; q < pinsOf(v); ++q) n += v("turn", .5) / 4 * placesOf(v) * v(fmt("r%d", q + 1).c_str(), 1) / (1 + std::lround(v(fmt("k%d", q + 1).c_str())));
+  for (int q = 0; q < pinsOf(v); ++q) n += turning(v) / 4 * placesOf(v) * v(fmt("r%d", q + 1).c_str(), 1) / (1 + std::lround(v(fmt("k%d", q + 1).c_str())));
   return n;
 }
 void wheelPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
@@ -166,7 +170,7 @@ void wheelPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     wheel(c, a, v, R, T, still(v, R, T), 0);
   }
   if (a.thumb) return;
-  const float y = R.base + 11, x = R.t0() + (R.t1() - R.t0()) * (float)slowness(v("turn", .5));
+  const float y = R.base + 11, x = R.t0() + (R.t1() - R.t0()) * (float)slowness(turning(v));
   hline(c, R.base, 0, z.width(), stroke(white(.1f), 1));
   text(c, a, "Plucks", 10, y + 3, white(.55f), 9);
   text(c, a, "Bows", z.width() - 10, y + 3, white(.55f), 9, 2);
@@ -210,11 +214,18 @@ void wheelHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicU
   const Ring R(z, placesOf(v));
   const Tuning T = tuningOf(v);
   const float per = 100 / (R.t1() - R.t0());
-  const double turn = v("turn", .5), at = slowness(turn), many = touches(v) * std::max(20., picTempo()) / 60, each = many / placesOf(v);
-  o.push_back(handle("turn", R.t0() + (float)at * 100 / per, R.base + 11, kWheelInk, fmt(turn < 10 ? "Turn %.2f, " : "Turn %.0f, ", turn) + (each > 20 ? std::string("bows") : fmt(many < 10 ? "%.1f touches a second" : "%.0f touches a second", many)), {"turn"}, [=](DeviceState& s, SkPoint, SkPoint q) {
+  const double turn = turning(v), at = slowness(turn), many = touches(v) * std::max(20., picTempo()) / 60, each = many / placesOf(v);
+  const std::string step = v.text("step", "off"), says = each > 20 ? std::string("bows") : fmt(many < 10 ? "%.1f touches a second" : "%.0f touches a second", many);
+  if (step != "off") {                                  // in time: the point goes from note to note, the slowest left
+    static const char* const kStep[] = {"1/2", "1/4", "1/8 dotted", "1/8", "1/8 triplet", "1/16", "1/16 triplet", "1/32"};
+    int n = 0;
+    while (n < 7 && step != kStep[n]) ++n;
+    o.push_back(handle("turn", R.t0() + (float)at * 100 / per, R.base + 11, kWheelInk, "One step " + step + ", " + says, {"c:step"}, [=](DeviceState& s, SkPoint, SkPoint q) { s.s["step"] = kStep[(int)clampd(n + std::round(q.x() / 14), 0, 7)]; }));
+  } else o.push_back(handle("turn", R.t0() + (float)at * 100 / per, R.base + 11, kWheelInk, fmt(turn < 10 ? "Turn %.2f, " : "Turn %.0f, ", turn) + says, {"turn"}, [=](DeviceState& s, SkPoint, SkPoint q) {
     const double t = .05 * std::pow(64 / .05, clampd(at + q.x() * per / 100, 0, 1));
     s.v["turn"] = t < 1 ? std::round(t * 100) / 100 : t < 10 ? std::round(t * 20) / 20 : std::round(t * 2) / 2;
   }));
+
   const double pins = pinsOf(v);
   o.push_back(handle("pins", R.cx, R.cy, kPinInk, fmt("Pins %.0f", pins), {"pins"}, [=](DeviceState& s, SkPoint, SkPoint q) { s.v["pins"] = clampd(std::round(pins - q.y() / 14), 1, kArms); }));
   for (int i = 0; i < R.places; ++i) {                  // the nearest ones last, so they are taken first
