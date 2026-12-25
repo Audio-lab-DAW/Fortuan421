@@ -725,12 +725,15 @@ void side(const std::string& out) {
     auto V = B->visibleCards();
     if (V.size() > 2) {
       dev::DeviceCard* c = V[1];
-      const std::string name = c->def().name;
+      const dev::DeviceDef& d = c->def();
+      if (B->favourite(d)) B->setFavourite(d, false);  // from an earlier part
       a.click({c->winRect().left() + c->star().centerX() * c->winScale(), c->winRect().top() + c->star().centerY() * c->winScale()});
       B->showTab(BrowserDrawer::Favourites);
       a.settle();
-      check(B->list()->count() == 1 && B->list()->at(0)->name == name, "a click on its star keeps an effect in the favourites: " + name);
-      B->setFavourite(*B->list()->at(0)->def, false);
+      bool in = false;
+      for (int k = 0; k < (int)B->list()->count(); ++k) in |= B->list()->at(k)->def == &d;
+      check(in, "a click on its star keeps an effect in the favourites: " + d.name);
+      B->setFavourite(d, false);
     }
     else check(false, "the narrow list has effects");
   }
