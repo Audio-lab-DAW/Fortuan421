@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -41,7 +42,7 @@ std::vector<float> drums(double beats) {
   return a;
 }
 // sung or played phrases: words of different length and loudness with gaps between them
-std::vector<float> phrases(double beats, uint32_t seed, double low) {
+std::vector<float> phrases(double beats, uint32_t seed, double low, double loose = 0) {
   std::vector<float> a(size_t(beats * kBeat * kRate));
   Noise n{seed};
   const double word[8] = {0.8, 0.45, 1.3, 0.6, 1.7, 0.5, 0.9, 1.1}, gap[8] = {0.12, 0.2, 0.35, 0.1, 0.6, 0.15, 0.25, 0.4};
@@ -49,7 +50,8 @@ std::vector<float> phrases(double beats, uint32_t seed, double low) {
   for (int i = int(seed % 5); b < beats; ++i) {
     const double len = word[i % 8] * kBeat, f = low * std::pow(2, ((i * 5) % 7) / 12.0);
     const float loud = 0.42f + 0.33f * std::fabs(n.next());
-    const size_t at = size_t(b * kBeat * kRate), N = size_t(len * kRate);
+    const double off = loose * ((i * 3) % 5 - 1.4) / 2;  // seconds beside its place
+    const size_t at = size_t(std::max(0.0, b * kBeat + off) * kRate), N = size_t(len * kRate);
     double ph = 0;
     for (size_t k = 0; k < N && at + k < a.size(); ++k) {
       const double u = double(k) / double(N);
@@ -61,8 +63,30 @@ std::vector<float> phrases(double beats, uint32_t seed, double low) {
   }
   return a;
 }
+// the same drums played freely: the beat goes from 104 up to 132 and back
+std::vector<float> freely(double beats) {
+  std::vector<float> even = drums(beats), a;
+  a.reserve(even.size() * 5 / 4);
+  std::vector<double> at;  // where each half beat is, in seconds
+  double t = 0;
+  for (double b = 0; b <= beats; b += 0.5) { at.push_back(t); t += 30 / (104 + 28 * std::sin(b / beats * 3.14159265)); }
+  a.assign(size_t(at.back() * kRate), 0.f);
+  const size_t half = size_t(kBeat / 2 * kRate);
+  for (size_t k = 0; k + 1 < at.size(); ++k)  // every half beat of the even ones, where it belongs now
+    for (size_t i = 0, to = size_t(at[k] * kRate); i < half && k * half + i < even.size() && to + i < a.size(); ++i)
+      a[to + i] += even[k * half + i] * float(std::min(1.0, double(half - i) / 400));
+  return a;
+}
+std::string once(song::Song& s, const char* id, const std::function<std::vector<float>()>& make) {
+  if (s.audio.count(id)) return id;
+  std::string err;
+  const std::vector<float> a = make();
+  return s.addAudioAs(id, a, a, kRate, err);
+}
 }  // namespace
 
+std::string freeDrums(song::Song& s) { return once(s, "tips-free", [] { return freely(16); }); }
+std::string secondVocal(song::Song& s) { return once(s, "tips-second", [] { return phrases(12, 4, 220, 0.09); }); }
 size_t demoSteps() { return gSteps; }
 
 std::unique_ptr<song::Song> demoSong() {

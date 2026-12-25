@@ -23,6 +23,7 @@
 #include "song/song_key.h"
 #include "tips/demo_song.h"
 #include "tips/stage.h"
+#include "timing/windows.h"
 
 namespace fn::tips {
 namespace {
@@ -156,6 +157,37 @@ void openGrooves(Screen& A) {
   gGrooves = w.get();
   A.window()->openLayer(std::move(w), {290, 196}, false, false);
   A.onSelection = A.onSongChanged = [&A] { if (gGrooves && ui::View::alive(gGrooves) && gGrooves->window() == A.window()) gGrooves->refresh(); };
+}
+
+// one track with a recording that was played freely, and the real window that finds its beats
+void openFollow(Screen& A) {
+  song::Song* S = A.song();
+  const std::string free = freeDrums(*S);
+  for (int t = kChords; t > kDrums; --t) S->deleteTrack(t);
+  std::vector<std::string> old;
+  for (const song::Clip& c : S->tracks[kDrums].clips) old.push_back(c.id);
+  S->deleteClips(old);
+  if (!free.empty()) S->addAudioClip(kDrums, free, 0, "Drums, played freely");
+  A.edited(false);
+  A.view().ppb = 44;
+  A.setTrackScale(1.4f);
+  A.viewChanged();
+  if (clips(A, kDrums)) if (auto w = timing::followWindow(&A, clipOf(A, kDrums, 0).id)) A.window()->openLayer(std::move(w), {250, 200}, false, false);
+}
+// the vocal and the same words sung a second time under it, and the real window that lines them up
+void openLineUp(Screen& A) {
+  song::Song* S = A.song();
+  const std::string second = secondVocal(*S);
+  std::vector<std::string> old;
+  for (int t : {kVocal, kGuitar}) for (const song::Clip& c : S->tracks[(size_t)t].clips) if (t == kGuitar || c.start > 3) old.push_back(c.id);
+  S->deleteClips(old);
+  if (!second.empty()) S->addAudioClip(kGuitar, second, 2, "Second voice");
+  S->renameTrack(kGuitar, "Second voice");
+  for (int t : {kChords, kBass, kDrums}) S->deleteTrack(t);
+  A.edited(false);
+  A.view().ppb = 52;
+  A.viewChanged();
+  if (S->tracks.size() == 2 && clips(A, 1)) if (auto w = timing::lineUpWindow(&A, clipOf(A, 1, 0).id)) A.window()->openLayer(std::move(w), {250, 210}, false, false);
 }
 
 // types into the field that has the keyboard, letter by letter
@@ -325,6 +357,10 @@ const std::vector<Tip>& all() {
        },
        [](Act& a) { a.to(words("Slider")).drag(moved(-26, 0), 1.4).wait(0.6).click(words("Before")).wait(1.0).click(words("After")); },
        [](Screen& A) { const song::Clip& c = clipOf(A, kStraight, 0); return c.groove && c.grooveSet.timing < 0.9 && c.grooveSet.timing > 0.1 && !c.grooveSet.off; }, "groove.window"},
+      {"clip.lineUp", "Clips", "Line up a second voice", "Right-click it, Line up with the lead: every word goes onto the same word of the lead. How tight is up to you.",
+       {{0, Key::Unknown, "right-click a clip, Line up"}}, kTall, openLineUp,
+       [](Act& a) { a.wait(1.0).click(words("Line up")).wait(0.9).click(words("Close")).wait(0.8); },
+       [](Screen& A) { const song::Clip& c = clipOf(A, 1, 0); return c.warpOn && c.warp.size() > 4; }, "clip.lineUp"},
       // ---- tracks
       {"track.swipe", "Tracks", "Swipe over Mute, Solo or record", "Press one and drag over the other tracks: they all switch the same way, in one undo step.",
        {{0, Key::Unknown, "drag down over the buttons"}}, kMid, {},
@@ -464,6 +500,10 @@ const std::vector<Tip>& all() {
          a.run([](Screen& A) { gHeard = A.scrubbing().on; }).up().let([](Screen& A) { A.setTool(Screen::Tool::Pointer); });
        },
        [](Screen& A) { return std::exchange(gHeard, false) && !A.scrubbing().on && std::fabs(A.beatNow() - 8) < 0.3; }},
+      {"clip.tempoFollow", "Time", "The tempo follows your playing", "Played without a click? Right-click the clip: Fortuan finds the beats and puts its bars onto them. The sound stays.",
+       {{0, Key::Unknown, "right-click a clip, Tempo follow"}}, kTall, openFollow,
+       [](Act& a) { a.wait(1.2).click(words("Keep")).wait(1.4); },
+       [](Screen& A) { return A.song()->tempo.pts.size() > 3; }, "clip.tempoFollow"},
       {"time.loop", "Time", "Loop what is selected", "Pick a clip or a stretch of time: one key puts the loop around it.",
        {{P}, {0, Key::L}}, kMid, {},
        [](Act& a) { a.click(clip(kGuitar, 0, 0.5f, 0.6f)).wait(0.3).key(Key::L, P, [](Screen& A) { const song::Clip& c = clipOf(A, kGuitar, 0); A.loopRange(c.start, c.start + c.len); }); },
