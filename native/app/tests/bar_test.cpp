@@ -13,6 +13,7 @@
 #include "arrange/bar_buttons.h"
 #include "arrange/bar_parts.h"
 #include "arrange/frame_bars.h"
+#include "arrange/loop_dock.h"
 #include "arrange/settings_mark.h"
 #include "frame/controls.h"
 #include "frame/settings_tools.h"
@@ -1249,16 +1250,19 @@ int main(int argc, char** argv) {
     A->setDock(true);
     r.frames(10);
     check(!A->dockShown() && std::fabs(line() - x0) <= 1 && S->viewValue("dock").num() == dock0, "put away: nothing opens the loop dock, and the song's note about it stays");
-    {  // scrolling to the left stops at the song start
+    auto left = [&](const char* what, const char* name) {  // scrolled to the left of bar 1 there is empty space, as with a closed dock: never the dock
       ScrollEvent w;
       const SkRect t = A->timeline()->winRect();
       w.x = t.centerX(); w.y = t.centerY(); w.dx = 1600; w.precise = true;
       r.app->scroll(w);
       r.frames(40);
-      check(!A->dockShown() && line() <= x0 + 1, "put away: scrolling left stops at the song start");
+      r.away();
+      check(!A->dockShown() && line() > x0 + 100, what);
+      r.png(out + "/" + name + ".png", SkRect::MakeLTRB(0, 0, 1100, 620));
       A->home();
       r.frames(10);
-    }
+    };
+    left("put away: scrolled left of bar 1 the space is empty, the dock stays shut", "left-of-bar-1");
 
     // a clip's menu has no line that leads there
     std::string cid;
@@ -1296,6 +1300,7 @@ int main(int argc, char** argv) {
     check(A->mode() == Mode::Arrangement && !S->liveOn && !A->dockShown() && std::fabs(line() - x0) <= 1, "put away: it opens in the arrangement, with the dock shut");
     check(S->ses.anyDock() && S->viewValue("dock").num() == 1 && S->livePageClips.size() == page && clips1 == clips0, "and it still has its loop, its Live page and every clip of the song");
     r.png(out + "/song-with-loops-opens.png");
+    left("and scrolled left of bar 1 its loops do not show", "left-of-bar-1-song-with-loops");
     check(r.app->openSong(song), "(the test's song again)");
     r.frames(30);
     S = A->song();
