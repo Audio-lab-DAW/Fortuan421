@@ -688,6 +688,7 @@ void installMoreCommands(AppCore& app) {
   C("fx.abac.add", "Add Abacus to the selected track", "Insert", "abacus bands echo groove", fxAdd("abac"));
   C("fx.colib.add", "Add Colibri to the selected track", "Insert", "colibri hummingbird loops grains", fxAdd("colib"));
   C("fx.bsig.add", "Add Bad Signal to the selected track", "Insert", "bad signal codec mp3 packet loss cd skip radio lo-fi glitch", fxAdd("bsig"));
+  C("fx.pcard.add", "Add Punch Card to the selected track", "Insert", "punch card beat repeat reverse half speed stutter roll glitch permute", fxAdd("pcard"));
   C("fx.ceiba.add", "Add Ceiba to the selected track", "Insert", "ceiba tree ring resonator", fxAdd("ceiba"));
   C("fx.obsid.add", "Add Obsidian to the selected track", "Insert", "obsidian glass crack shatter distortion", fxAdd("obsid"));
   C("inst.acen.preview", "Proxima Centauri: play the test note for a second", "Insert", "proxima test note", S([st](ui::ArrangeScreen* a, song::Song* s) {

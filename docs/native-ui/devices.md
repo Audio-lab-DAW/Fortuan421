@@ -129,6 +129,10 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   flower calls the closest free bird (`p1` to `p4`: 0 = free, 1 to 32 = the flower), another click lets it go; a bird can be
   pulled there, or up into the sky. Its report is the flowers' levels, the sixteenth the song is at, and flower, speed and
   level of each bird.
+  **Punch Card** (`fx_pics_pcard.cpp`): the card itself, 16 columns and eight rows; a click punches or closes a hole, a pull
+  does so along the way (`card`: 16 numbers, a bit for each row from the top). "Print" makes a card by chance, "Copy code" and
+  "Paste code" pass one on as 22 signs. Its report: the place on the card, the holes that work there, how many columns back the
+  head reads, its speed, the level of the worked sound, the input's.
   **Bad Signal** (`fx_pics_bsig.cpp`): a television's test card that suffers what the sound suffers, four sliders under it.
   "Hold still" keeps the faults of the bar that sounds (`hold`: 0 = off, 1 to 64 = that bar's, counted round); before anything
   has played it takes bar 1. Its report: bar, beat, kbit/s, silent bands, a gap, a jump's turn, the station's strength, the

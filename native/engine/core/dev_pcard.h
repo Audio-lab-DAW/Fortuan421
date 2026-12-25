@@ -231,7 +231,7 @@ struct PunchCard : Processor {
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         if (first) { read(); first = false; }
         const double bpf = bpm() / 60 / sr, at = double(c.beat0) + (winStart + winOff) * bpf;
-        const double colLen = step / bpf, avg = 1 - std::exp(-1 / (.4 * sr)), rise = 1 - std::exp(-1 / (.005 * sr)); const int osn = p.is("_sq", "clean") ? 4 : 2;
+        const double colLen = step / bpf, avg = 1 - std::exp(-1 / (.4 * sr)), rise = 1 - std::exp(-1 / (.005 * sr)); const int osn = p.is("_sq", "eco") || p.is("_sq", "classic") ? 2 : 4;
         if (std::fabs(at - lastBeat) > .02) { jumpAt = now + A; jumpTo = at; inCol = INT64_MIN; if (lastBeat < -1e299) jumpAt = now; heard = lastBeat < -1e299 ? at - A * bpf : heard; }   // the song went elsewhere: what is heard follows when it comes out
         lastBeat = at + n * bpf;
         for (int i = 0; i < n; i++) {
@@ -262,8 +262,8 @@ struct PunchCard : Processor {
             } else if (b.kind == Head::Live) lg = 1; else get(b, wl, wr);
             const double t = tear.tick(), m = mix.tick();
             if (t > 0) {                                                          // torn: a soft edge that gets hard, at the level it came with
-                const double top = std::max(loud, .004), k = 1 + 9 * t * t + 2 * t, back = top / std::pow(k, .62), on = std::min(1.0, t * 12); double* W[2] = {&wl, &wr}; dirty = true;
-                for (int q = 0; q < 2; q++) { double o[4]; const double v = *W[q]; os[q].up(osn, v, o); for (int j = 0; j < osn; j++) { const double s = o[j]; o[j] = s + on * (std::tanh(s * k / top) * back - s); } *W[q] = os[q].down(osn, o); }
+                const double top = std::max(loud, .004), k = 1 + 9 * t * t + 2 * t, back = 1.16 * top / std::pow(k, .27), s0 = std::min(1.0, t * 6), on = s0 * s0 * (3 - 2 * s0); double* W[2] = {&wl, &wr}; dirty = true;
+                for (int q = 0; q < 2; q++) { double o[4]; const double v = *W[q]; os[q].up(osn, v, o); for (int j = 0; j < osn; j++) o[j] = std::tanh(o[j] * k / top) * back; *W[q] = v + on * (os[q].down(osn, o) - v); }
             } else if (dirty) { dirty = false; os[0].reset(); os[1].reset(); }
             if (m <= 0 || (lg == 1 && t <= 0)) { oL[i] = dl; oR[i] = dr; lg = 1; }
             else { const double dry = lg + (1 - lg) * (m <= .5 ? 1 : 2 - 2 * m), wet = m <= .5 ? 2 * m : 1; oL[i] = (float)(dl * dry + wl * wet); oR[i] = (float)(dr * dry + wr * wet); }
