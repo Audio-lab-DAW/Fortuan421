@@ -329,11 +329,12 @@ class ThalEngine : public Engine {
       if (fParts && now >= fStartT && now - fStartT < 0.5) return fSongBeat = fStartAt;
       fStartAt = -1;
     }
-    // the heard frame moves once per device buffer: between moves, go on at the device's pace (at most 60 ms)
+    // the heard frame moves once per device buffer: between moves, go on at the device's pace (at most 60 ms, with a big buffer as long as it lasts)
     countPass(p);
     if (f != fLastHeard) { fLastHeard = f; fAt = now; }
-    double ahead = std::min(0.06, std::max(0.0, now - fAt)) * (p.rate > 0 ? p.rate : 48000);
-    const double b = fHeard.unline((f + ahead) / p.framesPerBeat);
+    const double rate = p.rate > 0 ? p.rate : 48000, ahead = std::min(std::max(0.06, 1.1 * p.block / rate), std::max(0.0, now - fAt)) * rate;
+    double b = fHeard.unline((f + ahead) / p.framesPerBeat);
+    if (fLoop && b >= fLoopB && fLoopB > fLoopA && fHeard.unline(f / p.framesPerBeat) < fLoopB) b = fLoopA + std::fmod(b - fLoopB, fLoopB - fLoopA);  // the loop turns inside this buffer
     if (fJump >= 0) {  // the tempo changes were swapped while playing: until the engine is at the new place, stay put
       if (fJumpT < 0) fJumpT = now;
       if (std::fabs(b - fJump) > 0.75 && now - fJumpT < 0.25) return fSongBeat = fJump;
@@ -577,6 +578,7 @@ class ThalEngine : public Engine {
     if (any) out = std::move(got);
     return any;
   }
+  int blockFrames() override { return thal::position().block; }
   long long dropouts() override { return (long long)thal::load().overloads; }
   void whenReady(std::function<void()> ready) override { std::lock_guard<std::mutex> g(fM); fReady = std::move(ready); }
   void poll() override {

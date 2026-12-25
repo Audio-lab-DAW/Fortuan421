@@ -626,10 +626,9 @@ static CVReturn cvTick(CVDisplayLinkRef, const CVTimeStamp*, const CVTimeStamp*,
   if (@available(macOS 14.0, *)) {
     if (!_caLink) {
       CADisplayLink* l = [self displayLinkWithTarget:self selector:@selector(caTick:)];
-      float hz = _host ? (float)_host->displayHz() : 120.f;
-      l.preferredFrameRateRange = CAFrameRateRangeMake(std::min(60.f, hz), hz, hz);
       [l addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
       _caLink = l;
+      [self clockOfScreen];
     }
     ((CADisplayLink*)_caLink).paused = NO;
     return;
@@ -639,6 +638,13 @@ static CVReturn cvTick(CVDisplayLinkRef, const CVTimeStamp*, const CVTimeStamp*,
     CVDisplayLinkSetOutputCallback(_cvLink, &cvTick, (__bridge void*)self);
   }
   if (!CVDisplayLinkIsRunning(_cvLink)) CVDisplayLinkStart(_cvLink);
+}
+- (void)clockOfScreen {  // the link asks for the rate of the screen the window is on now: 60 on one, 240 on the next
+  if (@available(macOS 14.0, *)) {
+    if (!_caLink) return;
+    const float hz = _host ? std::max(1.f, (float)_host->displayHz()) : 120.f;
+    ((CADisplayLink*)_caLink).preferredFrameRateRange = CAFrameRateRangeMake(std::min(60.f, hz), hz, hz);
+  }
 }
 - (void)stopClock {
   if (@available(macOS 14.0, *)) {
@@ -1016,7 +1022,12 @@ static SEL editInSheet(fn::Command c) {
   [NSUserDefaults.standardUserDefaults synchronize];  // the window's place
   _exit(0);
 }
-- (void)windowDidChangeScreen:(NSNotification*)n { if (_main) _main->updateDrawableSize(); }
+- (void)windowDidChangeScreen:(NSNotification*)n {
+  if (!_main) return;
+  _main->updateDrawableSize();
+  [_main->view clockOfScreen];
+}
+- (void)applicationDidChangeScreenParameters:(NSNotification*)n { if (_main) [_main->view clockOfScreen]; }  // another rate chosen in System Settings
 // task NUI13: plug-in panels follow the window and hide while the app is in the background
 - (void)windowDidMove:(NSNotification*)n { if (_main && _main->core) { _main->core->windowMoved(); _main->placeMoved(); } }
 - (void)windowDidResize:(NSNotification*)n {

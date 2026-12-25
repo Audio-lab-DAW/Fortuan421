@@ -226,6 +226,9 @@ the pictures of a section to each other. What belongs together is the row, so th
 - **Down the page** every section that begins at the left edge shares one column of names, whether it has the whole width
   or half of it, so the controls begin on one line. Two columns get room for their widest name with their widest control
   behind it, as far as the page has it (`want` in `VisualPage`).
+- **"As fast as the screen" says how fast that is** (Ilja, 25 Dec 2026: "In my case, it's 240 frames a second"): the
+  option `display` of any choice is shown through `optionText` (settings.h), which adds the rate of the screen the window
+  is on, "(240 a second)", in the closed button, the open list and the CPU menu. The open page reads it twice a second.
 - **A picture says which row it is.** settings_pics.cpp takes a picture under the plain id of any row (a number, a bar, a
   list, a text, a read-out too); the pictures by kind (an arrow for a button, a gauge for a bar) are only what a new row
   gets until it has one. Under a number stands its unit when that is short, never words: they were too small to read.

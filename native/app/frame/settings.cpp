@@ -45,6 +45,12 @@ std::map<std::string, SettingLive>& settingLive() { static std::map<std::string,
 std::function<void()>& settingsClosed() { static std::function<void()> f; return f; }
 std::map<std::string, std::function<void(ui::View*)>>& settingsExtra() { static std::map<std::string, std::function<void(ui::View*)>> m; return m; }
 
+std::string optionText(const std::string& value, const std::string& label) {
+  if (value != "display" || !settingsKeys().host) return label;
+  const long hz = std::lround(settingsKeys().host->displayHz());
+  return hz > 0 ? label + " (" + std::to_string(hz) + " a second)" : label;
+}
+
 static const std::vector<std::string>& optionsOf(const SettingRow& r) {
   auto it = settingChoices().find(r.id);
   return it == settingChoices().end() ? r.options : it->second;
@@ -71,7 +77,7 @@ static std::string valueText(const SettingRow& r, const Json& v) {
       if (r.id == "look.theme") { const ui::SavedTheme* s = ui::builtInTheme(v.str()); return s ? s->name : v.str(); }
       for (auto& o : optionsOf(r)) {
         size_t bar = o.find('|');
-        if (o.substr(0, bar) == v.str()) return bar == std::string::npos ? o : o.substr(bar + 1);
+        if (o.substr(0, bar) == v.str()) return optionText(v.str(), bar == std::string::npos ? o : o.substr(bar + 1));
       }
       return v.str();
     case SettingRow::Slider: case SettingRow::Number:
@@ -127,7 +133,8 @@ std::vector<std::pair<std::string, std::string>> choices(const SettingRow& r) {
   }
   for (auto& s : optionsOf(r)) {
     size_t bar = s.find('|');
-    o.push_back({s.substr(0, bar), bar == std::string::npos ? s : s.substr(bar + 1)});
+    const std::string value = s.substr(0, bar);
+    o.push_back({value, optionText(value, bar == std::string::npos ? s : s.substr(bar + 1))});
   }
   return o;
 }
@@ -330,11 +337,7 @@ class RowView : public View {
     if (fToggle && fName) fName->setRole(v.boolean() ? Label::Ink : Label::Lab);  // compact: an off switch's name steps back
     for (auto& s : fSegs) s.second->setOn(s.first == v.str());
     if (fSeg) fSeg->setValue(v.str());
-    if (fChoice) {  // compact: the option's short name when it has one; the open list says it in full
-      const std::string brief = fCompact ? settingPicName(fRow.id + "=" + v.str()) : std::string();
-      const std::string t = (brief.empty() ? valueText(fRow, v) : brief) + "  ▾";
-      if (fChoice->label()->text() != t) fChoice->setText(t);
-    }
+    syncChoice(v);
     if (fSlider && !fSlider->dragging()) {
       float f = (float)((v.num() - fRow.lo) / (fRow.hi - fRow.lo));
       if (fRow.def.num() < fRow.lo) fSlider->defaultValue = std::clamp(f, 0.f, 1.f);  // a value read from elsewhere has no default
@@ -349,8 +352,18 @@ class RowView : public View {
     if (fReset) fReset->setHidden(!hasValue(fRow) || fPrefs.isDefault(fRow.id));
     else invalidate();  // the ↺ the row draws itself
   }
-  bool live() const { return fLive != nullptr; }
+  void syncChoice(const Json& v) {
+    if (!fChoice) return;
+    // compact: the option's short name when it has one; the open list says it in full
+    const std::string brief = fCompact ? settingPicName(fRow.id + "=" + v.str()) : std::string();
+    const std::string t = (brief.empty() ? valueText(fRow, v) : brief) + "  ▾";
+    if (fChoice->label()->text() != t) fChoice->setText(t);
+  }
+  // "as fast as the screen" names the rate of the screen the window is on, and the window can go to another one
+  bool ofScreen() const { return fChoice && fRow.kind == SettingRow::Choice && fRow.def.str() == "display"; }
+  bool live() const { return fLive || ofScreen(); }
   void syncLive() {
+    if (ofScreen()) syncChoice(fPrefs.get(fRow.id));
     if (!fLive) return;
     auto put = [](Label* l, const std::string& s) { if (l && l->text() != s) l->setText(s); };
     if (fRow.kind == SettingRow::Info && fLive->value) put(fValue, fLive->value());
