@@ -397,6 +397,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Presets `view.presets`
 - Favourites `view.favourites`
 - Samples `view.samples`
+- Stash `view.stash`
 - Search in the Browser (Ctrl+F) `browser.search`
 - Instrument Browser `view.instrumentBrowser`
 - Keyboard Piano `view.keyboard`
