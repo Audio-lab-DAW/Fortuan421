@@ -253,6 +253,12 @@ std::string ChordMatch::zoneText(int dial) const {
 
 void ChordMatch::zoneLook(std::array<PadLook, 64>& L) const {
   const ChordSet& s = current();
+  auto own = [](PadLook& p, const PadStyle& st) {  // a pad with its own look
+    if (st.color) p.color = st.color;
+    p.own = true;
+    p.fx = st.fx;
+    if (p.shade || p.fx) p.shade = st.bright;
+  };
   const auto H = hintMap();  // (and fZ is the set with both rows)
   Chord c0;
   zoneChord(0, &c0);
@@ -264,6 +270,7 @@ void ChordMatch::zoneLook(std::array<PadLook, 64>& L) const {
     p.held = fHeld == i;
     p.shade = p.held || i == fCur ? 0 : i < 8 ? 1 : 2;
     if (const auto h = H.find(i); h != H.end() && !p.held) p.hint = h->second;
+    if (const auto st = s.pads.find((7 - i / 8) * 8 + i % 8); st != s.pads.end()) own(p, st->second);
     p.text = chordName(fZ.ch[(size_t)i], s.cfg);
   }
   const bool on[8] = {zone.bass > 0, zone.spice > 0, zone.spice > 1, zone.sus, zone.inv < 0, zone.inv > 0, zone.strumMs > 0, zone.hold || !prog.empty() || fToolDown};
@@ -291,6 +298,7 @@ void ChordMatch::zoneLook(std::array<PadLook, 64>& L) const {
       p.held = held.count(n.m) > 0 && !safe;
       p.level = n.root ? 0 : n.ct ? 1 : safe ? 3 : 2;
       p.shade = p.held ? 0 : n.ct ? 1 : 2;
+      if (const auto st = s.pads.find(y * 8 + x); st != s.pads.end() && !p.held) { own(p, st->second); p.level = 0; }
       p.text = noteName(n.m, fl);
     }
 }

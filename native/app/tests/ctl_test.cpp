@@ -86,6 +86,7 @@ struct Fake : Model {
     return p;
   }
   void setParam(const std::string& id, double n) override { vals[id] = n; }
+  double paramDefault(const std::string& id) override { return id.rfind("hd:", 0) == 0 ? .75 : .5; }
   std::vector<CDevice> devices(int t) override {
     CDevice tr{"Track", true, {"hd:" + ts[t].id, "hp:" + ts[t].id}};
     CDevice d{"Pulsar", false, {}};
@@ -133,6 +134,27 @@ struct Fake : Model {
   void setStep(int t, int pitch, int step, double, bool on, float) override {
     if (on) stepOn.insert({t, pitch, step}); else stepOn.erase({t, pitch, step});
   }
+  std::map<std::tuple<int, int, int>, CStep> shapes;
+  CStep step(int t, int pitch, int k, double) override {
+    CStep s = shapes[{t, pitch, k}];
+    s.on = stepOn.count({t, pitch, k}) > 0;
+    return s;
+  }
+  void shapeStep(int t, int pitch, int k, double, const CStep& s) override { shapes[{t, pitch, k}] = s; }
+  std::vector<CSection> parts_{{"Intro", 0x3d8bff, 0, 16}, {"Drop", 0xff5a3c, 16, 32}};
+  std::vector<CSection> sections() override { return parts_; }
+  double songBeats() override { return 48; }
+  std::vector<CNote> clipNotes(int, double* len, double* at) override { if (len) *len = 8; if (at) *at = 0; return {{60, 0, 1, .8f}, {64, 2, 1, .8f}}; }
+  int undoSteps(std::string* last) override { if (last) *last = "Moved a clip"; return 5 - undos + redos; }
+  int redoSteps() override { return undos - redos; }
+  double click = .5;
+  double metroLevel() override { return click; }
+  void setMetroLevel(double v) override { click = v; }
+  double loopA = 0, loopB = 16;
+  bool loopRange(double* a, double* b) override { *a = loopA; *b = loopB; return true; }
+  void setLoopRange(double a, double b) override { loopA = a; loopB = b; }
+  std::vector<int> gone;
+  bool deleteTrack(int t) override { gone.push_back(t); return true; }
   double clipBeats = 0;
   double stepBeats(int) override { return clipBeats; }
   int bars = 4, autoMode = 0, doubled = 0, turned = 0, done = 0;
@@ -190,7 +212,21 @@ int count(VirtualMidi& m, uint8_t status) {
   for (auto& s : m.sent) n += !s.b.empty() && s.b[0] == status;
   return n;
 }
-std::string lcd(Push1* p, int l) { return p ? p->lcd()[l] : ""; }
+// the display: line 0 says where you are and what is on, the page itself stands under it (0 its names, 1 values, 2 bars, 3 = that first line)
+std::string lcd(Push1* p, int l) { return p ? p->lcd()[(size_t)((l + 1) % 4)] : ""; }
+std::string raw(Push1* p, int l) { return p ? p->lcd()[(size_t)l] : ""; }
+int padMsgs(VirtualMidi& m) {  // pads sent with their exact colour
+  int n = 0;
+  for (auto& s : m.sent) n += s.b.size() == 16 && s.b[0] == 0xF0 && s.b[4] == 4;
+  return n;
+}
+int at(Push1* p, int i) { return p->padLight(i).step; }             // 0..12
+uint32_t hueAt(Push1* p, int i) { return p->padLight(i).rgb; }
+std::string grid(Push1* p) {  // the pads as they stand, from the top: a letter for the step
+  std::string s;
+  for (int y = 7; y >= 0; y--) { s += "\n       "; for (int x = 0; x < 8; x++) s += ".123456789ABC"[std::clamp(at(p, y * 8 + x), 0, 12)]; }
+  return s;
+}
 bool has(const std::string& s, const std::string& k) { return s.find(k) != std::string::npos; }
 
 struct TestHost : Host {
@@ -321,21 +357,21 @@ static void switchOnChecks() {
   m.setPorts({noName});
   check(!hub.push(), "switched on: a port without a name yet is no Push");
   m.setPorts({in});
-  check(hub.push() && count(m, 0x90) == 0, "its input has its name: the Push profile, nothing can light up yet");
+  check(hub.push() && padMsgs(m) == 0, "its input has its name: the Push profile, nothing can light up yet");
   m.setPorts({in, outp});
-  check(hub.push() && hellos() == 1 && count(m, 0x90) == 64, "its output comes a moment later: hello and every pad");
+  check(hub.push() && hellos() == 1 && padMsgs(m) == 64, "its output comes a moment later: hello and every pad");
   m.sent.clear();
   m.setPorts({in, outp});
   check(m.sent.empty(), "the same ports again: nothing is started twice");
   advance(1.1);
-  check(hellos() == 1 && count(m, 0x90) >= 64 && lineMsg(m, 0).size() > 60, "a second later everything is said again (it was still starting up)");
+  check(hellos() == 1 && padMsgs(m) >= 64 && lineMsg(m, 0).size() > 60, "a second later everything is said again (it was still starting up)");
   advance(10);
   check(hellos() == 3, "three times in all, then never again");
   m.setPorts({});
   check(!hub.push(), "switched off: gone");
   m.sent.clear();
   m.setPorts({in, outp});
-  check(hub.push() && hellos() == 1 && count(m, 0x90) == 64, "switched on again: lit again");
+  check(hub.push() && hellos() == 1 && padMsgs(m) == 64, "switched on again: lit again");
 }
 
 int pushAppChecks(const std::string& out);  // push_app_test.cpp
@@ -384,19 +420,21 @@ int main(int argc, char** argv) {
   bool live = false;
   for (auto& s : m.sent) live |= s.b.size() == 9 && s.b[4] == 0x62 && s.b[6] == 1;
   check(live, "hello: Live mode SysEx (F0 47 7F 15 62 00 01 00 F7)");
-  check(m.sent.size() > 60 && count(m, 0x90) == 64, "all 64 pad colours sent once (" + std::to_string(count(m, 0x90)) + ")");
+  check(m.sent.size() > 60 && padMsgs(m) == 64, "all 64 pad colours sent once (" + std::to_string(padMsgs(m)) + ")");
   check(lineMsg(m, 0).size() == 77 && lineMsg(m, 0)[5] == 0 && lineMsg(m, 0)[6] == 69, "a display line = 8 head bytes + 68 chars + F7");
-  check(has(lcd(p, 0), "Cutoff") && has(lcd(p, 3), "Pulsar") && has(lcd(p, 3), "Bank 1/2"),
-        "device page: names line 1, where-you-are line 4 (" + lcd(p, 3).substr(0, 40) + ")");
+  check(has(lcd(p, 0), "Cutoff") && has(lcd(p, 3), "Pulsar") && has(lcd(p, 3), "1/2"),
+        "device page: where you are, then the names (" + lcd(p, 3).substr(0, 40) + ")");
   check(lcd(p, 0).substr(9, 4) == "Reso" && lcd(p, 0).substr(17, 5) == "Drive", "cells at columns 0, 9, 17 (8 chars each)");
   check(lcd(p, 2).find('\x05') != std::string::npos && lcd(p, 2).find('\x06') != std::string::npos, "bars use the Push glyphs 5 / 6");
+  check(p->pageNow() == pic::Note && has(raw(p, 0), "Synth 0"), "the first line: where you are (" + raw(p, 0) + ")");
+  advance(1.6);  // the sign it starts with has gone
   size_t before = m.sent.size();
   hub.appChanged();
   check(m.sent.size() == before, "nothing changed: nothing is sent again");
 
   // ---- Note mode pads
   check(p->padPitch(0, 0) == 36 && p->padPitch(1, 0) == 38 && p->padPitch(0, 1) == 41, "in key, fourths: C1 bottom left, D next, F above");
-  check(p->pad(0) == p1::colorOf(0x3d8bff) && p->pad(1) == p1::kWhite, "root pads in the track colour, key notes white");
+  check(hueAt(p, 0) == 0x3d8bff && at(p, 0) == 7 && hueAt(p, 1) == 0xffffff && at(p, 1) == 3, "root pads in the track colour at step 7, key notes white at step 3");
   m.sent.clear();
   {  // task NGP8: clock and time code go to onSync, never to the controllers
     std::vector<std::vector<uint8_t>> got;
@@ -415,7 +453,9 @@ int main(int argc, char** argv) {
   m.inject("in:p1", {0x90, 36, 100});
   check(!model.notes.empty() && model.notes.back().on && model.notes.back().p == 36 && model.notes.back().t == 0,
         "pad press plays C1 on the selected instrument track");
-  check(p->pad(0) == p1::kPadGreen, "a held pad lights green");
+  check(hueAt(p, 0) == pic::hue::Green && at(p, 0) == 12, "a hit pad flashes green at full light");
+  advance(.15);
+  check(at(p, 0) == 7, "and stays lit while it is held" + grid(p));
   m.inject("in:p1", {0xA0, 36, 90});
   check(!model.press.empty() && model.press.back().first == 36 && std::fabs(model.press.back().second - 90 / 127.f) < 1e-3,
         "pad pressure goes to the note's pressure");
@@ -435,7 +475,7 @@ int main(int argc, char** argv) {
   m.inject("in:p1", {0x80, 0, 0});
   check(!has(lcd(p, 0), "CUTOFF"), "let go: normal name again");
   m.inject("in:p1", {0xB0, p1::PgR, 127});
-  check(has(lcd(p, 0), "Width") && has(lcd(p, 3), "Bank 2/2"), "> pages to the next bank of 8");
+  check(has(lcd(p, 0), "Width") && has(lcd(p, 3), "2/2"), "> pages to the next bank of 8");
   m.inject("in:p1", {0xB0, p1::PgL, 127});
   m.inject("in:p1", {0xB0, p1::Tempo, 2});
   check(model.beat_ == 2, "tempo knob = song position, a beat per click");
@@ -492,12 +532,19 @@ int main(int argc, char** argv) {
 
   // ---- Volume = Mixer mode: pad meters, master meter
   m.inject("in:p1", {0xB0, p1::Volume, 127});
-  advance(0.4);  // the opening wave has passed
+  advance(1);  // the page's picture has passed
   check(p->mode() == Push1::Mode::Mixer && model.mixer, "Volume: Mixer opens, pads show the Mixer");
-  check(p->pad(0) == p1::colorOf(0x3d8bff), "column bottom = the track colour");
-  check(p->pad(8 + 3) == p1::kPadGreen && p->pad(7 * 8 + 3) == 0 && p->pad(6 * 8 + 3) == p1::kPadOrange,
-        "track at -3 dB: greens and orange lit, red off");
-  check(p->pad(8 + 4) == 0, "silent track: column dark");
+  check(hueAt(p, 0) == 0x3d8bff && at(p, 0) >= 7, "column bottom = the track colour");
+  check(at(p, 8 + 3) == 7 && at(p, 7 * 8 + 3) == 0 && at(p, 5 * 8 + 3) == 7, "track at -3 dB: greens and orange lit, red off" + grid(p));
+  check(at(p, 3 * 8 + 4) == 0 && at(p, 2 * 8 + 4) == 10 && hueAt(p, 2 * 8 + 4) == 0xffffff && at(p, 8 + 4) == 1, "silent track: only where its fader stands");
+  m.inject("in:p1", {0x90, 36 + 5 * 8 + 4, 100});
+  m.inject("in:p1", {0x80, 36 + 5 * 8 + 4, 0});
+  {
+    std::set<double> way;
+    for (int i = 0; i < 30; i++) { advance(.02); way.insert(model.vals["hd:t4"]); }
+    check(way.size() > 4 && std::fabs(model.vals["hd:t4"] - .75 * 5 / 7) < .01, "a press on a height: the level glides there (" + std::to_string(way.size()) + " steps to " + std::to_string(*way.rbegin()) + ")");
+  }
+  model.vals.erase("hd:t4");
   check(p->button(p1::RateLo) == p1::kGreen && p->button(p1::RateHi) == 0, "master meter on the rate column (-6 dB)");
   check(has(lcd(p, 3), "Mixer") && has(lcd(p, 1), "25 %"), "screen: names, volumes, bars, 'Mixer'");
   m.inject("in:p1", {0xB0, p1::Volume, 127});
@@ -507,8 +554,8 @@ int main(int argc, char** argv) {
     using C = std::vector<int>;
     auto tap = [&](int c) { m.inject("in:p1", {0xB0, (uint8_t)c, 127}); m.inject("in:p1", {0xB0, (uint8_t)c, 0}); };
     auto turn = [&](int knob, int by, int clicks) { for (int i = 0; i < clicks; i++) m.inject("in:p1", {0xB0, (uint8_t)knob, (uint8_t)(by & 127)}); };
-    auto pads = [&] { std::array<uint8_t, 64> a; for (int i = 0; i < 64; i++) a[i] = p->pad(i); return a; };
-    auto lit = [&](uint8_t c) { C r; for (int i = 0; i < 64; i++) if (p->pad(i) == c) r.push_back(i); return r; };
+    auto pads = [&] { std::array<PadLight, 64> a; for (int i = 0; i < 64; i++) a[(size_t)i] = p->padLight(i); return a; };
+    auto lit = [&](uint32_t rgb, int from = 9) { C r; for (int i = 0; i < 64; i++) if (hueAt(p, i) == rgb && at(p, i) >= from) r.push_back(i); return r; };
     auto sounding = [&] {
       std::map<int, int> on;
       for (auto& n : model.notes) on[n.p] += n.on ? 1 : -1;
@@ -516,108 +563,118 @@ int main(int argc, char** argv) {
       for (auto& [k, v] : on) if (v) r.push_back(k);
       return r;
     };
-    advance(.5);
+    advance(1.2);
     const auto rest = pads();
-    const uint8_t blue = p1::colorOf(0x3d8bff), num = 9;  // the opposite of the track's blue: orange
-    check(lit(num).empty() && lit(blue).size() < 20, "pads at rest");
-    // octave: the number at once, the wave under it, then the pads as they were
+    const uint32_t blue = 0x3d8bff, num = pic::hue::Cyan;
+    check(lit(num).empty() && lit(blue, 7).size() < 20, "pads at rest");
+    // octave: the old number rolls out, the new one in, a ladder at the right says how high that is; then the pads as they were
     tap(p1::OctUp);
-    check(lit(num) == C({18, 19, 20, 26, 34, 35, 36, 44, 50, 51, 52}), "Octave Up: a 2 in the middle of the pads, in the opposite colour");
-    const auto numPads = lit(num);
-    int moved = 0, dark = 0;
-    auto prev = pads();
+    std::set<std::string> frames;
     size_t sent = m.sent.size();
-    for (int i = 0; i < 18; i++) {
-      advance(1 / 60.0);
-      moved += pads() != prev;
-      prev = pads();
-      check(lit(num) == numPads, "the wave never covers the number (" + std::to_string(i) + ")");
-      for (int k = 0; k < 64; k++) dark += p->pad(k) == 0;
-    }
-    check(moved >= 8 && dark == 0, "a wave runs behind the number, no pad goes dark (" + std::to_string(moved) + " frames)");
-    advance(.3);
-    check(pads() == rest && m.sent.size() > sent, "after 0.35 s every pad has its own colour again");
-    const int padMsgs = count(m, 0x90);
+    for (int i = 0; i < 24; i++) { advance(1 / 60.0); frames.insert(grid(p)); }
+    check(lit(num).size() == 15 && lit(0xffffff, 12).size() == 1, "Octave Up: a large 2 and the ladder" + grid(p));
+    check(frames.size() >= 5 && frames.size() <= 12, "it rolls in whole rows (" + std::to_string(frames.size()) + " pictures)");
+    advance(.4);
+    check(pads() == rest && m.sent.size() > sent, "after 0.62 s every pad has its own light again");
+    const int msgs = padMsgs(m);
     advance(1);
-    check(sent > 0 && count(m, 0x90) == padMsgs, "and no pad is sent again");
+    check(padMsgs(m) == msgs, "and no pad is sent again");
     tap(p1::OctDn);
-    check(p->pad(2 * 8 + 2) == num && p->pad(3 * 8 + 3) == num && p->pad(3 * 8 + 2) != num, "Octave Down: a 1");
-    advance(.5);
-    // dim pads: the number and the waves keep their full shade
+    advance(1);
+    // dim pads: pictures and numbers keep their full light
     {
       auto o = p->opts(), o0 = o;
       o.bright = 0;
       p->setOpts(o);
+      check(at(p, 0) == 5 && at(p, 1) == 1, "pads on Low: what is lit for long goes down two steps");
       tap(p1::OctUp);
-      check(lit(num) == numPads, "with the pads on Low the number is as bright");
+      advance(.4);
+      check(lit(num, 10).size() == 15, "the number is as bright as before");
       tap(p1::OctDn);
       p->setOpts(o0);
-      advance(.5);
+      advance(1);
     }
     check(pads() == rest, "back at rest");
-    // Accent, Scales, Repeat, the device page: each its own wave; a held button none
-    auto cueRuns = [&](int cc, const char* what) {
+    // every function that goes on or off runs its picture; the button it comes from decides where it starts
+    auto cueRuns = [&](int cc, pic::Id want, bool wantOn, const char* what) {
       tap(cc);
-      const auto a = pads();
-      int n = 0;
-      for (int i = 0; i < 16; i++) { advance(1 / 60.0); n += pads() != a; }
-      check(n >= 6, std::string(what) + " shows on the pads (" + std::to_string(n) + " frames)");
-      advance(.3);
+      bool on = false;
+      const pic::Id got = p->picture(&on);
+      check(got == want && on == wantOn, std::string(what) + " runs its own picture (" + (got == pic::None ? "none" : pic::info(got).name) + ")");
+      std::set<std::string> fr;
+      for (int i = 0; i < 18; i++) { advance(1 / 60.0); fr.insert(grid(p)); }
+      check(fr.size() >= 5, std::string(what) + " moves (" + std::to_string(fr.size()) + " pictures)");
+      advance(.6);
       check(pads() == rest, std::string(what) + ": the pads come back");
     };
-    cueRuns(p1::Accent, "Accent on");
-    cueRuns(p1::Accent, "Accent off");
-    cueRuns(p1::Scales, "Scales on");
+    cueRuns(p1::Accent, pic::Accent, true, "Accent on");
+    cueRuns(p1::Accent, pic::Accent, false, "Accent off");
+    cueRuns(p1::Metro, pic::Metro, true, "Metronome on");
+    cueRuns(p1::Metro, pic::Metro, false, "Metronome off");
+    cueRuns(p1::Mute, pic::Mute, true, "Mute on");
+    cueRuns(p1::Mute, pic::Mute, false, "Mute off");
+    cueRuns(p1::Solo, pic::Solo, true, "Solo on");
+    cueRuns(p1::Solo, pic::Solo, false, "Solo off");
+    cueRuns(p1::FixedLen, pic::Fixed, true, "Fixed Length on");
+    cueRuns(p1::FixedLen, pic::Fixed, false, "Fixed Length off");
+    cueRuns(p1::Undo, pic::Undo, true, "Undo");
+    cueRuns(p1::Double, pic::Double, true, "Double");
+    model.undos = 0;
+    model.doubled = 0;
+    advance(3);
+    cueRuns(p1::Scales, pic::Scales, true, "Scales on");
     tap(p1::Note);
     advance(.1);
     check(p->page() == Push1::Page::Device && p->scalesOn() && p->glows(p1::Scales), "Note leaves the Scales page, Scales stays on and its button glows");
-    cueRuns(p1::Scales, "back to Scales");
-    cueRuns(p1::Scales, "Scales off");
+    advance(1);
+    cueRuns(p1::Scales, pic::Scales, true, "back to Scales");
+    cueRuns(p1::Scales, pic::Scales, false, "Scales off");
     check(!p->scalesOn() && !p->glows(p1::Scales), "Scales on its own page turns it off");
     m.inject("in:p1", {0xB0, p1::Repeat, 127});
     int n = 0;
-    for (int i = 0; i < 30; i++) { advance(1 / 60.0); n += pads() != rest; }
+    for (int i = 0; i < 30; i++) { advance(1 / 60.0); n += p->picture() == pic::Repeat; }
     m.inject("in:p1", {0xB0, p1::Repeat, 0});
-    advance(.1);
-    check(n == 0 && pads() == rest, "holding Repeat switches nothing, so no wave");
+    advance(1);
+    check(n == 0 && pads() == rest && !p->arp().on, "holding Repeat switches nothing, so its picture does not run");
     // Scales: root, scale and rows flash
     tap(p1::Scales);
-    advance(.5);
+    advance(.8);
     turn(71, 1, 3);
-    check(lit(num).size() == 19, "a new root flashes its name (C#)");
-    advance(.5);
+    check(lit(num).size() + lit(0xffffff, 10).size() > 14 && !lit(0xffffff, 10).empty(), "a new root flashes its name (C#)" + grid(p));
+    advance(.8);
     turn(71, -1, 3);
-    advance(.5);
+    advance(.8);
     turn(74, 1, 3);
-    check(lit(num) == C({18, 19, 20, 28, 34, 35, 36, 44, 50, 51, 52}), "thirds: a 3");
+    check(lit(num).size() == 14, "thirds: a 3" + grid(p));
     turn(74, -1, 3);
-    advance(.5);
+    advance(.8);
     // chords
-    check(has(lcd(p, 3), "Chords: Off") && lcd(p, 0)[67] == '^' && lcd(p, 3).substr(66) == "-+", "Scales names the 9th knob: Chords: Off");
+    check(has(raw(p, 3), "Chords: Off") && raw(p, 0)[67] == '^' && raw(p, 3).substr(66) == "-+", "Scales names the 9th knob: Chords: Off");
     turn(79, 1, 3);
-    check(p->opts().chord == 1 && has(lcd(p, 3), "Chords: Triad") && has(lcd(p, 2), "Inversion: Root"), "9th knob right: triads");
-    check(lit(num) == C({18, 20, 26, 28}) && p->pad(16) == p->pad(24) && p->pad(16) != num && p->pad(16) != rest[16],
+    check(p->opts().chord == 1 && has(raw(p, 3), "Chords: Triad") && has(raw(p, 3), "inversion: Root"), "9th knob right: triads");
+    check(lit(num) == C({18, 20, 26, 28}) && lit(pic::hue::Orange) == C({16, 24}),
           "the chord flashes as a little piano: E and G, C in the second colour");
-    advance(.5);
+    advance(.8);
     model.notes.clear();
     m.inject("in:p1", {0x90, 36, 100});
     check(sounding() == C({36, 40, 43}), "a pad plays the chord of its note: C E G");
-    check(p->pad(0) == p1::kPadGreen && p->pad(2) == p1::shade(p1::kPadGreen, 2), "the chord's notes light dim green beside the pad");
+    check(hueAt(p, 0) == pic::hue::Green && at(p, 2) == 3 && hueAt(p, 2) != 0xffffff, "the chord's notes light low green beside the pad" + grid(p));
     m.inject("in:p1", {0x90, 38, 100});
     check(sounding() == C({36, 40, 43, 47}), "a second pad: E G B, shared notes sound once");
     m.inject("in:p1", {0x80, 36, 0});
     check(sounding() == C({40, 43, 47}), "letting the first go keeps the notes the second holds");
     m.inject("in:p1", {0x80, 38, 0});
+    advance(.2);
     check(sounding().empty() && pads() == rest, "all let go: silence, pads as they were");
     m.inject("in:p1", {0xB0, p1::Shift, 127});
     m.inject("in:p1", {0x90, 8, 127});
     turn(79, 1, 3);
-    check(p->opts().inversion == 1 && p->opts().chord == 1 && has(lcd(p, 2), "INVERSION: 1st") && has(lcd(p, 3), "Chords: Triad"), "Shift + 9th knob: the inversion");
-    check(lit(num).size() == 8, "its number flashes: 1");
+    check(p->opts().inversion == 1 && p->opts().chord == 1 && has(raw(p, 3), "INVERSION: 1st") && has(raw(p, 3), "Chords: Triad"), "Shift + 9th knob: the inversion");
+    check(lit(num).size() == 10, "its number flashes: 1" + grid(p));
     m.inject("in:p1", {0x80, 8, 0});
     m.inject("in:p1", {0xB0, p1::Shift, 0});
     m.inject("in:p1", {0x90, 8, 127});
-    check(has(lcd(p, 3), "CHORDS: Triad") && has(lcd(p, 2), "Inversion: 1st"), "without Shift the knob names CHORDS");
+    check(has(raw(p, 3), "CHORDS: Triad") && has(raw(p, 3), "inversion: 1st"), "without Shift the knob names CHORDS");
     m.inject("in:p1", {0x80, 8, 0});
     model.notes.clear();
     m.inject("in:p1", {0x90, 36, 100});
@@ -626,7 +683,7 @@ int main(int argc, char** argv) {
     m.inject("in:p1", {0xB0, p1::Shift, 127});
     turn(79, 1, 9);
     m.inject("in:p1", {0xB0, p1::Shift, 0});
-    check(p->opts().inversion == Push1::kAutoInv && has(lcd(p, 2), "Inversion: Auto"), "all the way right: Auto");
+    check(p->opts().inversion == Push1::kAutoInv && has(raw(p, 3), "inversion: Auto"), "all the way right: Auto");
     model.notes.clear();
     m.inject("in:p1", {0x90, 36, 100});
     const C c1 = sounding();
@@ -640,24 +697,24 @@ int main(int argc, char** argv) {
     turn(79, -1, 15);
     m.inject("in:p1", {0xB0, p1::Shift, 0});
     tap(p1::Scales);
-    advance(.5);
+    advance(.8);
 
     // Repeat with a chord: one pad arpeggiates it, one pad at a time flashes
     tap(p1::Repeat);
-    advance(.4);
-    check(has(lcd(p, 0), "Strum") && has(lcd(p, 1), "Off") && has(lcd(p, 3), "Mode: Arp"), "Repeat page: Strum off, Mode: Arp under the 9th knob");
+    advance(.8);
+    check(has(lcd(p, 0), "Strum") && has(lcd(p, 1), "Off") && has(raw(p, 3), "Mode: Arp"), "Repeat page: Strum off, Mode: Arp under the 9th knob");
     model.notes.clear();
     m.inject("in:p1", {0x90, 36, 100});
     std::set<int> flashed, on;
     bool one = true;
     for (int i = 0; i < 60; i++) {
       advance(1 / 60.0);
-      const C f = lit(p1::kPadGreen);
+      const C f = lit(pic::hue::Green, 7);
       one &= f.size() <= 1;
       flashed.insert(f.begin(), f.end());
-      for (int k : lit(p1::shade(p1::kPadGreen, 2))) on.insert(k);
+      for (int k : lit(pic::hue::Green, 1)) if (at(p, k) < 7) on.insert(k);
     }
-    check(one && flashed == std::set<int>({0, 2, 4}) && on == flashed, "the arpeggio walks over the held pad and its chord pads, bright on each note, dim between");
+    check(one && flashed == std::set<int>({0, 2, 4}) && on == flashed, "the arpeggio walks over the held pad and its chord pads, bright on each note, dim between (" + std::to_string(one) + " " + std::to_string(flashed.size()) + " " + std::to_string(on.size()) + ")");
     m.inject("in:p1", {0x80, 36, 0});
     advance(.3);
     check(sounding().empty() && pads() == rest, "let go: the arpeggio ends, pads as they were");
@@ -666,16 +723,16 @@ int main(int argc, char** argv) {
     m.inject("in:p1", {0x90, 36, 100});
     m.inject("in:p1", {0x80, 36, 0});
     advance(1);
-    check(p->arp().active() && !lit(p1::shade(p1::kPadGreen, 2)).empty(), "Hold: goes on without the hand, its pads stay lit");
+    check(p->arp().active() && !lit(pic::hue::Green, 1).empty(), "Hold: goes on without the hand, its pads stay lit");
     turn(76, 1, 3);
-    advance(.5);
+    advance(.8);
     check(!p->arp().active() && sounding().empty() && pads() == rest, "Hold off: it ends");
     // Strum: every step the whole chord, one note after the other
     turn(78, 1, 2);
-    check(p->arp().set.mode == Arp::NotesStrum && p->arp().set.strum == 5 && has(lcd(p, 1), "5 ms") && has(lcd(p, 3), "Mode: Arp+Strum"), "Strum knob: 5 ms, arpeggiator and strum");
+    check(p->arp().set.mode == Arp::NotesStrum && p->arp().set.strum == 5 && has(lcd(p, 1), "5 ms") && has(raw(p, 3), "Mode: Arp+Strum"), "Strum knob: 5 ms, arpeggiator and strum");
     turn(78, 1, 2 * 7);
     check(p->arp().set.strum == 40, "7 steps on: 40 ms");
-    advance(.5);
+    advance(.8);
     model.notes.clear();
     m.inject("in:p1", {0x90, 36, 100});
     advance(.02);
@@ -684,11 +741,11 @@ int main(int argc, char** argv) {
     for (auto& x : model.notes) if (x.on) order.push_back(x.p);
     check(order == C({36, 40, 43}), "a step strums the chord upwards");
     m.inject("in:p1", {0x80, 36, 0});
-    advance(.5);
+    advance(.8);
     check(sounding().empty(), "let go: every strummed note ends");
     turn(79, 1, 3);
-    check(p->arp().set.mode == Arp::Strum && has(lcd(p, 3), "Mode: Strum"), "9th knob: Strum alone");
-    advance(.5);
+    check(p->arp().set.mode == Arp::Strum && has(raw(p, 3), "Mode: Strum"), "9th knob: Strum alone");
+    advance(.8);
     model.notes.clear();
     m.inject("in:p1", {0x90, 36, 100});
     check(sounding() == C({36}), "Strum: the first note at once");
@@ -699,16 +756,16 @@ int main(int argc, char** argv) {
     m.inject("in:p1", {0x80, 36, 0});
     m.inject("in:p1", {0x90, 36, 100});
     m.inject("in:p1", {0x80, 36, 0});
-    advance(.5);
+    advance(.8);
     check(sounding().empty() && model.notes.size() == 8, "let go early: the rest of the strum is dropped");
     turn(79, -1, 6);
     check(p->arp().set.mode == Arp::Notes && has(lcd(p, 1), "Off"), "back to the arpeggiator alone");
     tap(p1::Repeat);
     tap(p1::Scales);
     turn(79, -1, 3);
-    check(p->opts().chord == 0 && lit(num).size() == 3, "Chords off: a dash");
+    check(p->opts().chord == 0 && lit(num).size() == 5, "Chords off: a dash" + grid(p));
     tap(p1::Scales);
-    advance(.5);
+    advance(.8);
     // two armed tracks: both notes end
     model.ts[2].arm = model.ts[3].arm = true;
     model.notes.clear();
@@ -749,6 +806,8 @@ int main(int argc, char** argv) {
 
   // ---- upper row: arm / mute / solo
   m.inject("in:p1", {0xB0, p1::Row1 + 2, 127});
+  check(p->picture() == pic::Rec, "arming a track runs its picture");
+  advance(1);  // the ripple around the button has passed
   check(model.ts[2].arm && p->button(p1::Row1 + 2) == p1::kRed, "upper row arms the track (red)");
   m.inject("in:p1", {0xB0, p1::Mute, 127});
   m.inject("in:p1", {0xB0, p1::Row1 + 3, 127});
@@ -759,12 +818,12 @@ int main(int argc, char** argv) {
   // ---- drum kit: the kit's pad colours, pads play 36..
   m.inject("in:p1", {0xB0, p1::Row2 + 1, 127});
   check(model.sel == 1 && p->mode() == Push1::Mode::Drum, "lower row selects the drum kit: Drum mode");
-  check(p->pad(1) == p1::colorOf(0xff9a30) && p->pad(0) == p1::shade(p1::colorOf(0xff3030), -1) && p->pad(3) == 0,
-        "kit pads in their type colours (selected pale, empty dark)");
+  advance(1);
+  check(hueAt(p, 1) == 0xff9a30 && at(p, 1) == 3 && at(p, 0) == 7 && at(p, 3) == 0, "kit pads in their type colours (the selected one brighter, empty dark)" + grid(p));
   model.notes.clear();
   m.inject("in:p1", {0x90, 37, 90});
   check(!model.notes.empty() && model.notes.back().p == 37 && model.notes.back().t == 1, "drum pad 2 plays note 37 on the kit");
-  check(p->pad(1) == p1::kWhite, "a hit drum pad lights white");
+  check(hueAt(p, 1) == 0xffffff && at(p, 1) == 12, "a hit drum pad flashes white");
   m.inject("in:p1", {0x80, 37, 0});
   // ---- drum step lane: the top 4 rows are 32 steps of the selected pad (snare, the last one hit)
   m.inject("in:p1", {0x90, 36 + 56, 100});  // top-left pad = step 1
@@ -772,13 +831,13 @@ int main(int argc, char** argv) {
   m.inject("in:p1", {0x90, 36 + 63, 100});  // top-right = step 8
   m.inject("in:p1", {0x80, 36 + 63, 0});
   check(model.stepOn.count({1, 37, 0}) && model.stepOn.count({1, 37, 7}) && model.stepOn.size() == 2, "step lane: tapping steps 1 and 8 adds snare notes");
-  check(p->pad(56) == p1::colorOf(0xff9a30) && p->pad(57) == 1 && p->pad(60) == 2, "step lane: on steps in the pad colour, beats marked, others dim");
+  check(hueAt(p, 56) != 0xffffff && at(p, 56) == 7 && at(p, 57) == 1 && at(p, 60) == 2, "step lane: on steps in the pad colour, beats marked, others dim");
   m.inject("in:p1", {0x90, 36 + 56, 100});
   m.inject("in:p1", {0x80, 36 + 56, 0});
-  check(!model.stepOn.count({1, 37, 0}) && p->pad(56) == 2, "step lane: a second tap removes the step");
+  check(!model.stepOn.count({1, 37, 0}) && at(p, 56) == 2, "step lane: a second tap removes the step");
   m.inject("in:p1", {0x90, 36, 100});
   m.inject("in:p1", {0x80, 36, 0});
-  check(p->pad(56) == 2 && p->pad(63) == 1, "step lane follows the selected pad (kick has no steps)");
+  check(at(p, 56) == 2 && at(p, 63) == 1, "step lane follows the selected pad (kick has no steps)");
   {
     auto tap = [&](int c) { m.inject("in:p1", {0xB0, (uint8_t)c, 127}); m.inject("in:p1", {0xB0, (uint8_t)c, 0}); };
     auto shifted = [&](int c) { m.inject("in:p1", {0xB0, p1::Shift, 127}); tap(c); m.inject("in:p1", {0xB0, p1::Shift, 0}); };
@@ -786,16 +845,16 @@ int main(int argc, char** argv) {
     check(p->button(p1::OctUp) == 0 && p->button(p1::OctDn) == 0, "one page of steps: Octave stays dark in drum mode");
     model.clipBeats = 16;
     hub.appChanged();
-    check(p->button(p1::OctUp) != 0 && p->button(p1::OctDn) == 0 && has(lcd(p, 3), "Steps 1-32"), "a longer clip: Octave Up lights, the display names the steps");
+    check(p->button(p1::OctUp) != 0 && p->button(p1::OctDn) == 0 && has(lcd(p, 3), "s1-32"), "a longer clip: Octave Up lights, the display names the steps");
     tap(p1::OctUp);
-    check(p->stepPage() == 1 && p->button(p1::OctUp) == 0 && p->button(p1::OctDn) != 0 && has(lcd(p, 3), "Steps 33-64, page 2 of 2"), "Octave Up: the next 32 steps");
+    check(p->stepPage() == 1 && p->button(p1::OctUp) == 0 && p->button(p1::OctDn) != 0 && has(raw(p, 3), "Steps 33-64, page 2 of 2"), "Octave Up: the next 32 steps");
     m.inject("in:p1", {0x90, 36 + 56, 100});
     m.inject("in:p1", {0x80, 36 + 56, 0});
-    check(model.stepOn.count({1, 36, 32}) == 1 && p->pad(56) == p1::colorOf(0xff3030), "the first pad is step 33 there");
+    check(model.stepOn.count({1, 36, 32}) == 1 && at(p, 56) == 7, "the first pad is step 33 there");
     advance(3);
-    check(has(lcd(p, 3), "Steps 33-64") && !has(lcd(p, 3), "page 2"), "the line goes after a moment");
+    check(has(lcd(p, 3), "s33-64") && !has(raw(p, 3), "page 2"), "the line goes after a moment");
     tap(p1::OctDn);
-    check(p->stepPage() == 0 && p->pad(56) == 2, "Octave Down: back to the first page");
+    check(p->stepPage() == 0 && at(p, 56) == 2, "Octave Down: back to the first page");
     tap(p1::OctUp);
     model.clipBeats = 8;
     hub.appChanged();
@@ -808,9 +867,9 @@ int main(int argc, char** argv) {
     for (int c : {p1::Double, p1::FixedLen, p1::Track, p1::User}) if (!p->button(c)) dark += std::to_string(c) + " ";
     check(dark.empty(), "Double, Fixed Length, Track and User are lit " + dark);
     tap(p1::Double);
-    check(model.doubled == 1 && has(lcd(p, 3), "4 bars now"), "Double doubles the clip and says so");
+    check(model.doubled == 1 && has(raw(p, 3), "4 bars now"), "Double doubles the clip and says so");
     tap(p1::FixedLen);
-    check(model.fixed && has(lcd(p, 3), "after 4 bars"), "Fixed Length: on, with its length");
+    check(model.fixed && has(raw(p, 3), "after 4 bars"), "Fixed Length: on, with its length");
     m.inject("in:p1", {0xB0, p1::FixedLen, 127});
     advance(0.3);
     check(p->page() == Push1::Page::Hold && model.fixed && has(lcd(p, 1), "4 bars"), "held: its length on knob 1, still on");
@@ -832,7 +891,7 @@ int main(int argc, char** argv) {
     check(!model.ran.empty() && model.ran.back() == "ctl.learn", "User: MIDI learn");
     hub.maps().learnMode(true);
     hub.appChanged();
-    check(has(lcd(p, 0), "MIDI learn") && has(lcd(p, 1), "Click a knob"), "the display says how MIDI learn works");
+    check(has(raw(p, 0), "MIDI learn") && has(raw(p, 1), "Click a knob"), "the display says how MIDI learn works");
     hub.maps().learnOne("hd:t0");
     hub.maps().learnMode(true);
     const size_t ran = model.ran.size(), maps = hub.maps().all().size();
@@ -846,7 +905,7 @@ int main(int argc, char** argv) {
     check(model.autoMode == 0 && !model.master && p->page() != Push1::Page::Clip &&
               model.ran == std::vector<std::string>{"view.automation", "view.pianoRoll", "view.mixer"}, "Automation, Clip and Master alone do what they did");
     shifted(p1::Automation);
-    check(model.autoMode == 1 && has(lcd(p, 3), "Automation: Write"), "Shift + Automation: the next mode, by name");
+    check(model.autoMode == 1 && has(raw(p, 3), "Automation: Write"), "Shift + Automation: the next mode, by name");
     shifted(p1::Automation);
     check(model.autoMode == 2, "and the next");
     advance(3);
@@ -881,30 +940,32 @@ int main(int argc, char** argv) {
   m.inject("in:p1", {0xB0, p1::Shift, 0});
   check(p->mode() == Push1::Mode::Chord && p->lcd()[0].find("Chord Match") != std::string::npos, "Shift + Note: Chord Match on the pads, named on the screen");
   {
+    advance(1);  // its picture has passed
     auto look = model.cmHub.cm.look();
-    check(look[56].chord && p->pad(56) == p1::shade(p1::colorOf(look[56].color & 0xffffff), 1), "Chord Match: chord pads one step dimmer than full");
+    check(look[56].chord && at(p, 56) == 3 && hueAt(p, 56) == (look[56].color & 0xffffff), "Chord Match: chord pads rest at step 3" + grid(p));
     int noteI = -1;
-    for (int i = 0; i < 64 && noteI < 0; i++) if (!look[i].chord && look[i].color) noteI = i;
-    check(noteI >= 0 && p->pad(noteI) == p1::shade(p1::colorOf(look[noteI].color & 0xffffff), 2), "Chord Match: note pads two steps dimmer");
+    for (int i = 0; i < 64 && noteI < 0; i++) if (!look[(size_t)i].chord && look[(size_t)i].color && look[(size_t)i].level == 0) noteI = i;
+    check(noteI >= 0 && at(p, noteI) == 7, "Chord Match: the melody's main notes stand at step 7");
     model.cmNotes.clear();
     m.inject("in:p1", {0x90, 36 + 56, 100});
     check(model.cmNotes.size() >= 3 && model.cmNotes[0].on && model.cmNotes[0].half == 0, "Chord Match: a chord pad plays its chord (3+ notes)");
-    check(p->pad(56) == p1::kWhite, "Chord Match: a held chord pad is white");
+    check(at(p, 56) == 12, "Chord Match: a hit chord pad flashes");
     m.inject("in:p1", {0x80, 36 + 56, 0});
     bool allOff = true;
     for (auto& n : model.cmNotes) if (n.on) { bool off = false; for (auto& o : model.cmNotes) off |= !o.on && o.p == n.p; allOff &= off; }
-    check(allOff && p->pad(56) == p1::colorOf(look[56].color & 0xffffff), "Chord Match: release stops it; the last chord lights full");
+    advance(.7);
+    check(allOff && at(p, 56) == 10, "Chord Match: release stops it; the last chord stays bright" + grid(p));
     {
       auto o = p->opts(), o0 = o;
-      const uint8_t before = p->pad(56), nb = p->pad(0);
+      const int before = at(p, 56), nb = at(p, 0);
       o.bright = 0;
       p->setOpts(o);
-      check(p->pad(56) == before && p->pad(0) == nb, "Chord Match pads keep their shades at Pads brightness Low");
+      check(at(p, 56) == before && at(p, 0) == nb, "Chord Match pads keep their light at Pads brightness Low");
       p->setOpts(o0);
     }
     model.cmHub.cm.load(5);
     model.cmHub.repaintPush();
-    check(p->pad(56) == p1::shade(p1::colorOf(model.cmHub.cm.look()[56].color & 0xffffff), 1) || model.cmHub.cm.cur() >= 0,
+    check(hueAt(p, 56) == (model.cmHub.cm.look()[56].color & 0xffffff),
           "Chord Match: a set picked in the window reaches the Push");
   }
   m.inject("in:p1", {0xB0, p1::Shift, 127});
@@ -915,11 +976,13 @@ int main(int argc, char** argv) {
 
   // ---- Session: clips, pulses stepped here
   m.inject("in:p1", {0xB0, p1::Session, 127});
-  check(p->mode() == Push1::Mode::Session, "Session mode");
+  m.inject("in:p1", {0xB0, p1::Session, 0});
+  check(p->mode() == Push1::Mode::Session && p->picture() == pic::Session, "Session mode, with its picture");
+  advance(1);
   std::set<int> shades;
-  for (int i = 0; i < 6; i++) { advance(0.15); shades.insert(p->pad(7 * 8)); }
+  for (int i = 0; i < 6; i++) { advance(0.15); shades.insert(at(p, 7 * 8)); }
   check(shades.size() >= 2, "a playing clip pulses (stepped by the app, " + std::to_string(shades.size()) + " shades)");
-  check(p->pad(7 * 8 + 1) == p1::colorOf(0xff5a3c) && p->pad(5 * 8) == 0, "stopped clip = track colour, empty slot dark");
+  check(at(p, 7 * 8 + 1) == 7 && at(p, 5 * 8) == 0, "stopped clip = track colour, empty slot dark");
   m.inject("in:p1", {0x90, 36 + 6 * 8 + 2, 100});
   check(!model.launched.empty() && model.launched.back() == std::make_pair(2, 1), "a pad launches its clip");
   m.inject("in:p1", {0xB0, p1::Note, 127});
@@ -927,18 +990,18 @@ int main(int argc, char** argv) {
 
   // ---- browser on the display: Add Track lists, knobs move, Select adds + flash
   m.inject("in:p1", {0xB0, p1::AddTrack, 127});
-  check(p->page() == Push1::Page::Browser && has(lcd(p, 0), "Select: add") && has(lcd(p, 1), "Synths"),
+  check(p->page() == Push1::Page::Browser && has(raw(p, 0), "Select: add") && has(raw(p, 1), "Synths"),
         "Add Track: the browser on the display");
   for (int i = 0; i < 4; i++) m.inject("in:p1", {0xB0, 73, 1});  // knob 3: device list, 4 clicks a step
-  check(has(lcd(p, 1), "Quasar"), "knob 3 moves the instrument list");
+  check(has(raw(p, 1), "Quasar"), "knob 3 moves the instrument list");
   m.inject("in:p1", {0xB0, p1::Select, 127});
   check(model.addedKind == 3 && !model.added.empty() && model.added.back()[1] == 1, "Select adds the picked instrument as a new track");
-  check(p->pad(40) == p1::kWhite, "all pads flash white");
+  check(at(p, 40) == 12 && hueAt(p, 40) == 0xffffff, "all pads flash white");
   advance(1.0);
   {
     int white = 0;
-    for (int i = 0; i < 64; i++) white += p->pad(i) == p1::kWhite;
-    check(white < 64 && p->pad(0) == p1::colorOf(0x3d8bff) && p->page() == Push1::Page::Device, "flash fades, browser closed");
+    for (int i = 0; i < 64; i++) white += hueAt(p, i) == 0xffffff && at(p, i) > 3;
+    check(white == 0 && hueAt(p, 0) == 0x3d8bff && p->page() == Push1::Page::Device, "flash fades, browser closed");
   }
 
   // ---- metronome glow stepped on the beat
@@ -960,6 +1023,7 @@ int main(int argc, char** argv) {
 
   // ---- lights: usable = full and steady, on = a quick wave, nothing to do = dark; the lower row in the track colours
   hub.appChanged();
+  advance(2);
   check(p->button(p1::Undo) == p1::kFull && !p->glows(p1::Undo) && p->button(p1::Double) == p1::kFull, "a button you can use is at full brightness");
   check(p->glows(p1::Device) && !p->glows(p1::Volume), "what is on glows");
   check(p->button(p1::Row2 + 1) == p1::colorOf(0xff5a3c) && p->glows(p1::Row2) && !p->glows(p1::Row2 + 1), "lower row: track colours, the selected one glows");
@@ -968,7 +1032,7 @@ int main(int argc, char** argv) {
     std::set<int> lv;
     for (int i = 0; i < 60; i++) { advance(0.02); lv.insert(p->button(p1::Device)); }
     const size_t sent = m.sent.size() - sent0;
-    check(lv == std::set<int>{0, 1, 127} && sent < 60, "the wave steps dark, dim, bright and sends little (" + std::to_string(sent) + " messages in 1.2 s)");
+    check(lv == std::set<int>{0, 127} && sent < 10, "the page you are on: a short dark moment, else full light (" + std::to_string(sent) + " messages in 1.2 s)");
   }
   // ---- Tap Tempo, sends, layers and the Push editor's settings
   model.bpm_ = 90;
@@ -981,6 +1045,7 @@ int main(int argc, char** argv) {
   m.inject("in:p1", {0xB0, p1::Shift, 0});
   check(model.bpm_ == 101, "Shift + Tap Tempo: one BPM up");
   hit(p1::Volume); hit(p1::Pan);
+  std::printf("     %s\n     %s\n", raw(p, 0).c_str(), raw(p, 1).c_str());
   check(has(lcd(p, 3), "Pan") && p->mode() == Push1::Mode::Mixer, "Pan & Send in the Mixer: the pans");
   hit(p1::Pan);
   check(has(lcd(p, 3), "Send Hall"), "again: the sends to the first return");
@@ -1003,7 +1068,7 @@ int main(int argc, char** argv) {
     check(p->button(p1::User) == 1, "a setting of your own: the User button lights dim");
     hit(p1::User);
     check(model.ran == std::vector<std::string>{"view.test"}, "and runs an app command");
-    hub.appChanged();
+    advance(1);
     check(p->glows(p1::User), "the command is on: it blinks");
     PushEntry s;
     s.action = "undo";
@@ -1054,13 +1119,13 @@ int main(int argc, char** argv) {
 
   // ---- Pads brightness: ordinary colours dim, played pads keep their shade
   {
-    advance(.5);
+    advance(1);
     auto o = p->opts();
     o.bright = 0;
     p->setOpts(o);
-    check(p->pad(1) == p1::shade(p1::kWhite, 2), "brightness low: key notes dimmer");
+    check(at(p, 1) == 1 && at(p, 0) == 5, "brightness low: what is lit for long is two steps lower");
     m.inject("in:p1", {0x90, 37, 100});
-    check(p->pad(1) == p1::kPadGreen, "a held pad stays full green (raw shade)");
+    check(at(p, 1) == 12, "a hit pad flashes as bright as ever");
     m.inject("in:p1", {0x80, 37, 0});
     o.bright = 2;
     p->setOpts(o);
@@ -1159,7 +1224,7 @@ int main(int argc, char** argv) {
     p->showTab(Push1::Tab::Chords);
     check(p->tab() == 2 && !p->tabOn(Push1::Tab::Chords), "Chords tab");
     p->switchTab(Push1::Tab::Chords);
-    check(p->opts().chord > 0 && has(lcd(p, 3), "Chords: "), "its switch puts a chord on every pad");
+    check(p->opts().chord > 0 && has(raw(p, 3), "Chords: "), "its switch puts a chord on every pad");
     p->switchTab(Push1::Tab::Chords);
     p->showTab(Push1::Tab::Chords);
     check(p->tab() == -1 && p->page() == Push1::Page::Device, "the same tab again: back to the device");

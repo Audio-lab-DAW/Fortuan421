@@ -80,6 +80,8 @@ class Push1 : public Surface {
   uint8_t strip(int i) const { return fSentStrip[(size_t)i]; }  // the 24 lights beside the strip: 0, 1, 3
   // the picture that runs over the pads now (pic::None = none), and whether it stands for on
   pic::Id picture(bool* on = nullptr) const { if (on) *on = fMotion.on; return fMotion.kind == Motion::Picture || fMotion.kind == Motion::Door ? fMotion.what : pic::None; }
+  bool moving() const { return fMotion.kind != Motion::None || buttonsMove(); }  // a picture, the ripple or the sweep runs
+  bool still = false;  // tests: nothing of that runs, so the lights say at once what they stand for
   // the list on the screen (presets, devices, effects, instruments), for the window that shows the same one
   int listKind() const { return fBrKind; }     // -1 = closed
   int listLevel() const { return fBrLevel; }
@@ -305,6 +307,7 @@ class Push1 : public Surface {
   std::vector<Glide> fGlide;
   void stepGlides(double now);
   std::array<double, 64> fHitT{};      // when a pad was pressed: it flashes for a tenth of a second
+  double fHitEnd = -1;                 // the last flash of a hit pad ends
   void stripMsg(float v);              // the finger is at v, -1 .. 1
   void stripLeft();
   double fSelectT = -1;                // Select went down

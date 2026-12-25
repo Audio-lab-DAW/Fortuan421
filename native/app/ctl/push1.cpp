@@ -608,7 +608,7 @@ void Push1::switchTab(Tab t) {
 void Push1::padMsg(int note, int vel, bool on) {
   const int i = note - 36, x = i % 8, y = i / 8;
   const Mode md = mode();
-  if (on) { fHeld.insert(note); fHitT[(size_t)i] = fHub.now(); } else fHeld.erase(note);
+  if (on) { fHeld.insert(note); fHitT[(size_t)i] = fHub.now(); fHitEnd = fHub.now() + kHit; } else fHeld.erase(note);
   if (fCheck.on()) {
     if (on && !fCheck.done() && x != 3 && x != 4) fCheck.answer(x > 3);
     if (fCheck.done()) {  // the app knows your eyes and your Push now
@@ -1024,6 +1024,7 @@ void Push1::button(int cc, bool down) {
     fRipple.t = fHub.now();
   }
   if (onButton) onButton(cc, down);
+  if (down) fTurned.t = fDialT = -1;  // a dial's curve makes room for what the button shows
   if (cc == Shift || !c) { press(cc, down); return; }  // Shift always is Shift
   if (cc == Select || cc == Delete) fHeldMod = down ? c->id : fHeldMod == c->id ? "" : fHeldMod;
   if (fCheck.on()) { if (down) stopLightCheck(); return; }
@@ -1438,7 +1439,7 @@ void Push1::wantChordPads(Want& w) {
     w.padRaw[i] = true;
     if (!L.color) { lit(w, i, 0, 0); continue; }
     const uint32_t c = L.color & 0xffffff;
-    const bool hit = fHeld.count(36 + i) && t - fHitT[(size_t)i] < kHit;
+    const bool hit = fHeld.count(36 + i) && t - fHitT[(size_t)i] < kHit - .001;
     if (L.tool >= 0) {
       lit(w, i, c, hit ? fLv.flash : L.on ? fLv.info : fLv.rest);
       if (L.tool == (int)midiwin::ZoneTool::Hold && L.on && std::fmod(t, 1.3) < .1) lit(w, i, c, 2);
@@ -1467,10 +1468,11 @@ void Push1::wantChordPads(Want& w) {
       const bool in = std::find(prog.begin(), prog.end(), k) != prog.end();
       int step = L.held || last ? fLv.info : L.shade == 1 ? fLv.rest : 2;
       if (!last && L.hint >= 0 && cm->cm.hintsOn && prog.empty()) step = fLv.rest + (int)std::lround((fLv.mark - fLv.rest) * breath);
+      if (L.own && !last && L.hint < 0) step = L.shade == 0 ? fLv.info : L.shade == 1 ? fLv.mark : fLv.rest;
       if (in && !last) step = k == next && bar > .5 ? (std::fmod(t, .25) < .125 ? fLv.flash : fLv.rest) : 5;
       lit(w, i, c, hit ? fLv.flash : step);
     } else if (z) {
-      const int step = L.level == 0 ? fLv.mark : L.level == 1 ? (int)std::lround(fLv.mark * .8) : L.level == 2 ? 2 : 1;
+      const int step = L.own ? (L.shade == 0 ? fLv.info : L.shade == 1 ? fLv.mark : fLv.rest) : L.level == 0 ? fLv.mark : L.level == 1 ? (int)std::lround(fLv.mark * .8) : L.level == 2 ? 2 : 1;
       lit(w, i, L.level == 3 ? cm->cm.harm() ? c : 0 : c, pulse && L.level <= 1 ? fLv.info : step);
     } else {
       lit(w, i, c, L.level == 0 ? fLv.mark : fLv.rest);
@@ -1563,7 +1565,7 @@ double Push1::nextDue() const {
   if (fMotion.kind != Motion::None || fWave.level >= 0) take(fMotionAt);
   if (fWait.cc >= 0 && fView == View::None && fWait.action != "metro") take(fWait.t + kViewHold);
   if (fSelectT >= 0) take(fSelectT + kViewHold);
-  for (int n : fHeld) if (const double t = fHitT[(size_t)(n - 36)] + kHit; t > fHub.now()) take(t);
+  if (fHitEnd >= 0) take(fHitEnd);
   if (fNoteFlashEnd >= 0) take(fNoteFlashEnd);
   for (auto& s : fStrum) take(s.at);
   if (fSayT >= 0) take(fSayT + kSaySec);
@@ -1572,12 +1574,13 @@ double Push1::nextDue() const {
 
 void Push1::tick(double now) {
   // only a glow is due: just that light
-  const bool hold = fHoldBtn >= 0 && !fHoldOpen, rest = hold || fArp.on || fMode == Mode::Mixer || fFlashT >= 0 || fMotion.kind != Motion::None || fWave.level >= 0 || !fHeld.empty() || fWait.cc >= 0 || fSelectT >= 0 ||
+  const bool hold = fHoldBtn >= 0 && !fHoldOpen, rest = hold || fArp.on || fMode == Mode::Mixer || fFlashT >= 0 || fMotion.kind != Motion::None || fWave.level >= 0 || !fHeld.empty() || fHitEnd >= 0 || fWait.cc >= 0 || fSelectT >= 0 ||
              (fNoteFlashEnd >= 0 && now >= fNoteFlashEnd - 0.001) || !fStrum.empty() || (fSayT >= 0 && now >= fSayT + kSaySec - 0.001) || period() > 0;
   if (!rest && fPeriodAt < 0 && fGlowAt >= 0) {
     if (now >= fGlowAt - 0.001) stepGlows(now);
     return;
   }
+  if (fHitEnd >= 0 && now >= fHitEnd - 0.001) fHitEnd = -1;
   if (fHoldBtn >= 0 && !fHoldOpen && now >= fHoldT + holdSec() - 0.001) {
     // a hold: the tap is taken back (holding never switches anything), the settings page shows while held
     if (fHoldBtn == Note) {
@@ -1778,7 +1781,7 @@ void Push1::wantPads(Want& w) {
   const int ph = (int)std::floor(now / 0.15);  // the pulse / blink step (no MIDI clock on Push 1: we step it)
   auto pulse = [&](uint8_t c) { static const int s[4] = {0, 1, 2, 1}; return shade(c, s[ph & 3]); };
   auto blink = [&](uint8_t c) { return (ph / 2) & 1 ? c : (uint8_t)0; };
-  auto hit = [&](int i) { return now - fHitT[(size_t)i] < kHit; };
+  auto hit = [&](int i) { return now - fHitT[(size_t)i] < kHit - .001; };
   if (setsOpen()) { wantSetPads(w); return; }
   if (fFlashT >= 0) {  // confirm: every pad white, then fading
     const double t = now - fFlashT;

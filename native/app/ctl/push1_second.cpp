@@ -224,6 +224,7 @@ void Push1::viewPad(int i, bool on, int vel) {
     return;
   }
   fHitT[(size_t)i] = fHub.now();
+  fHitEnd = fHub.now() + .1;
   switch (fView) {
     case View::Pages: {
       const auto p = (pic::Id)(row / 2 * 4 + x / 2);
@@ -438,7 +439,7 @@ void Push1::wantViewPads(Want& w) {
     }
     default: break;
   }
-  for (int i = 0; i < 64; i++) if (t - fHitT[(size_t)i] < .1) lit(w, i, hue::White, fLv.flash);
+  for (int i = 0; i < 64; i++) if (t - fHitT[(size_t)i] < .099) lit(w, i, hue::White, fLv.flash);
 }
 
 void Push1::wantViewScreen(Want& w) const {

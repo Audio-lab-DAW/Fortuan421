@@ -45,20 +45,20 @@ void Push1::livePad(int x, int row) {
 // A pad is lit in its track's colour where the track has something in the part: full where it plays, dim elsewhere, blinking in the
 // part that waits. The column of the playing part is grey where a track has nothing in it. A held track is pale in its own part.
 void Push1::wantLivePads(Want& w) {
+  auto pale = [](uint32_t c) { return ((c >> 1) & 0x7f7f7f) + 0x7f7f7f; };
   const auto ts = fM.tracks();
   const bool up = ((int)std::floor(fHub.now() / 0.3) & 1) != 0;
   fPartBank = std::clamp(fPartBank, 0, std::max(0, (int)fLive.parts.size() - 7));
   for (int row = 0; row < 8 && fTrackBank + row < (int)ts.size(); ++row) {
     const CLiveRow r = fM.liveRow(fTrackBank + row);
-    const uint8_t c = colorOf(ts[(size_t)(fTrackBank + row)].rgb);
+    const uint32_t c = ts[(size_t)(fTrackBank + row)].rgb;
     const int in = r.held ? r.heldPart : fLive.part;
     for (int x = 0; x < 8 && fPartBank + x < (int)r.clips.size(); ++x) {
       const int p = fPartBank + x, i = (7 - row) * 8 + x;
-      w.padRaw[i] = true;
-      if (r.clips[(size_t)p] != CLiveRow::Sounds) w.pad[i] = r.clips[(size_t)p] == CLiveRow::Muted || p == in ? 1 : 0;
-      else if (p == in) w.pad[i] = r.held ? shade(c, -1) : c;
-      else if (p == fLive.wait && !r.held) w.pad[i] = up ? c : 0;
-      else w.pad[i] = shade(c, 2);
+      if (r.clips[(size_t)p] != CLiveRow::Sounds) lit(w, i, 0xffffff, r.clips[(size_t)p] == CLiveRow::Muted || p == in ? 1 : 0);
+      else if (p == in) lit(w, i, r.held ? pale(c) : c, r.held ? fLv.info : fLv.mark);
+      else if (p == fLive.wait && !r.held) lit(w, i, c, up ? fLv.info : 0);
+      else lit(w, i, c, fLv.rest);
     }
   }
 }

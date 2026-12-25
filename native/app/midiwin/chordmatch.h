@@ -164,6 +164,7 @@ struct PadLook {
   int level = 0;       // note pads: 0 the chord's root, 1 its other notes, 2 the notes in between
   std::string text;    // chord name or note name
   int fx = 0;          // the pad's own effect (PadStyle::fx); none while it is played or was played last
+  bool own = false;    // three zones: it has a look of its own
   int tool = -1;       // three zones: one of the eight pads that change the chord (ZoneTool)
   bool on = false;     // and it is on
 };

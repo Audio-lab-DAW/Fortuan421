@@ -85,12 +85,12 @@ void Push1::dim(Want& w, float k) const {
 
 // ================================================================ pictures, numbers, doors
 void Push1::startMotion(Motion m) {
-  if (!fAttached) return;
+  fPictured = true;
+  if (!fAttached || still) return;
   if (m.cc < 0) m.cc = fCc;
   m.t = -1;  // the first frame that comes starts it: opening the Mixer may hold the app a moment
   fMotion = std::move(m);
   fMotionAt = fHub.now();
-  fPictured = true;
 }
 void Push1::picture(pic::Id p, bool on) {
   Motion m;
@@ -292,6 +292,7 @@ namespace {
 constexpr double kRing = .09, kRingMm = 19, kSweepMm = 600, kSweepDark = .1;
 }
 bool Push1::buttonsMove() const {
+  if (still) return false;
   const double t = fHub.now();
   return (fRipple.t >= 0 && t - fRipple.t < 5.8 * kRing) || (fSweep >= 0 && t - fSweep < 175 / kSweepMm + kSweepDark);
 }
@@ -373,16 +374,16 @@ void Push1::lightHeld(Want& w) const {
   for (auto& l : fLamps)
     for (size_t i = 1; i < l.notes.size(); i++)
       if (const int p = nearestPad(l.notes[i], {l.pad}); p >= 0) lit.push_back(p);
-  auto on = [&](int i, uint8_t c) { w.pad[i] = c; w.padRaw[i] = true; };
+  auto on = [&](int i, int step) { Push1::lit(w, i, pic::hue::Green, step); };
   for (int i : lit)
-    if (!w.padRaw[i]) on(i, shade(kPadGreen, 2));  // without the arpeggiator the held notes are lit already
+    if (!w.padRaw[i]) on(i, fLv.rest);  // without the arpeggiator the held notes are lit already
   if (!fArp.on || fNoteFlashEnd < 0) return;
   for (int n : fNoteFlash) {
     int at = -1;
     for (int i : lit)
       if (padPitch(i % 8, i / 8) == n) { at = i; break; }
     if (at < 0) at = nearestPad(n, hand);
-    if (at >= 0) on(at, kPadGreen);
+    if (at >= 0) on(at, fLv.info);
   }
 }
 
