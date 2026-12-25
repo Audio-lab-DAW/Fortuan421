@@ -1,6 +1,9 @@
 v1.857 New effect Abacus: eight rods from bass to air. Slide a bead up and only that part of the sound comes later, by exactly that many steps, so one drum loop becomes a new groove.
 v1.857 New effect Ceiba: a tree of up to 63 branches that ring in the key of the song when sound runs through it, long and low at the trunk, short and high in the crown, with seasons, falling leaves and branches you can cut off.
 v1.857 New effect Talavera: it plays your sound again out of small pieces of other sounds (bells, a choir, growls, kitchen things, your own files, another track or its own past), and hits stay hits.
+v1.857 Live has a Stage window: big buttons for the parts, and for each part its own macros, an XY pad and a Fill. What you move there while you record goes into the new song.
+v1.857 In Live each part can bring its own mix, Mutes and automation, macros can move by chance each round, and modulators can go by the part.
+v1.857 Tips shows how to play the parts of a song in Live, the Fill, a dial for one part only and the pad.
 v1.857 New instrument Starlings: a flock of up to 64 tones that comes down from the sky and lands on your chord, with the mouse as the hawk that scatters it. The Vector devices have the same flock as a third Motion.
 v1.857 New instrument Butterfly: a synth that runs on chaos on a leash, from a clean tuned tone to a growl to flying free, on one dial.
 v1.857 New effect Crystal Forest: a distortion of black glass. Quiet sound passes clean, a hard hit breaks it into splinters that fold, freeze and ring in the key of the song, and then it heals.

@@ -22,6 +22,7 @@
 #include "song/measure.h"
 #include "value.h"
 
+namespace fn::song { struct PartAt; }
 namespace fn::dev {
 
 // a DeviceState::preset that names one of the user's own presets starts with this
@@ -141,6 +142,7 @@ struct DeviceHost {
   std::function<fm::Value()> modsTrack, modsTracks;         // the device's track, all tracks
   std::function<void(const fm::Value& mods)> setMods;       // the track's whole list changed
   std::function<void(const std::string& modId, SkRect from)> mapMod;  // the next knob clicked gets it; the same one again = stop
+  std::function<bool(song::PartAt& at)> partAt;             // the round of the part this track plays now (song/knobs.h)
   std::function<double(double beat)> seconds;               // the song's seconds at a beat (a Vector Map runs by them)
   std::function<void()> addMacros;
   // a device in its own window over the arrangement: out of the panel, back, its window to the front

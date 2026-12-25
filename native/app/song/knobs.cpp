@@ -160,9 +160,11 @@ int seedOf(const Value& m) {
 }
 double depthOf(const Value& r) { return std::clamp(num(r, "d", 0.35), -1.0, 1.0); }
 bool uniOf(const std::string& ty, const Value& p) { return ty == "steps" ? num(p, "bi", 0) == 0 : num(p, "uni", 0) != 0; }
+bool withPart(const Value& p) { return (int)num(p, "rt", 0) == 3; }
 double periodOf(const std::string& ty, const Value& p) {
   if (ty == "lfo" && num(p, "syn", 1) == 0) return 0;
-  return std::max(0.0, num(p, "sync", ty == "lfo" ? 4 : 1));
+  const double per = std::max(0.0, num(p, "sync", ty == "lfo" ? 4 : 1));
+  return per > 0 || withPart(p) ? per : ty == "lfo" ? 4 : 1;  // 0 = once a part
 }
 }  // namespace
 
@@ -344,6 +346,10 @@ double modAt(const Value& m, double x) {
   const std::string ty = text(m.get("type"));
   const Value p = m.get("p");
   double v = 0;
+  if (ty == "pass") {  // x: the rounds before this one
+    const int n = std::clamp((int)std::lround(num(p, "n", 4)), 2, 64), k = std::max(0, (int)std::lround(x));
+    return double(num(p, "mode", 0) != 0 ? k % n : std::min(k, n - 1)) / (n - 1);
+  }
   if (ty == "steps") {
     const int n = std::clamp((int)std::lround(num(p, "n", 16)), 2, 16);
     const double k = std::floor(x), fr = x - k, gl = num(p, "gl", 0);
@@ -370,15 +376,23 @@ double modAt(const Value& m, double x) {
   return uniOf(ty, p) ? v * .5 + .5 : v;
 }
 
-double modCycles(const Value& m, double beat) {
+bool modByPart(const Value& m) { return text(m.get("type")) == "pass" || withPart(m.get("p")); }
+
+double modCycles(const Value& m, double beat, const PartAt* part) {
   const std::string ty = text(m.get("type"));
   const Value p = m.get("p");
+  if (ty == "pass") return part && part->len > 0 ? part->round - 1 : 0;
+  if ((ty == "lfo" || ty == "rnd" || ty == "steps") && withPart(p)) {
+    if (ty == "lfo" && num(p, "syn", 1) == 0) return -1;
+    const double per = periodOf(ty, p), len = part && part->len > 0 ? part->len : 4;
+    return (beat - (part ? part->a : 0)) / (per > 0 ? per : len);
+  }
   if ((ty != "lfo" && ty != "rnd" && ty != "steps") || (int)num(p, "rt", 0) != 0) return -1;
   const double per = periodOf(ty, p);
   return per > 0 ? beat / per : -1;
 }
 
-ModReach modReach(const Value& track, const std::string& pid, double beat, double sec, double bps) {
+ModReach modReach(const Value& track, const std::string& pid, double beat, double sec, double bps, const PartAt* part) {
   ModReach o;
   Value M = track.get("mods");
   bool known = true, drawn = true;
@@ -408,7 +422,7 @@ ModReach modReach(const Value& track, const std::string& pid, double beat, doubl
       else if (ty == "tide") a = tmOut(m, r).at == al::tidemod::OVER ? 0 : -1;
       else if (ty == "weather") a = al::weather::oneWay(wtOut(m, r).at) ? 0 : -1;
       else if (ty == "web") a = al::web::oneWay(wbOut(m, r).at) ? 0 : -1;
-      else if (uniOf(ty, p)) a = 0;
+      else if (ty == "pass" || uniOf(ty, p)) a = 0;
       const double c = ty == "sigil" ? sgOut(m, r).c : ty == "tide" ? tmOut(m, r).c : ty == "weather" ? wtOut(m, r).c : ty == "web" ? wbOut(m, r).c : 0;
       o.any = true;
       o.lo += std::min(a * d, b * d) + c;
@@ -445,13 +459,19 @@ ModReach modReach(const Value& track, const std::string& pid, double beat, doubl
         else known = drawn = false;
         continue;
       }
-      const double per = periodOf(ty, p);
+      if (ty == "pass") { o.now += modAt(m, modCycles(m, beat, part)) * d; continue; }
+      const bool mine = withPart(p);
+      double per = periodOf(ty, p), from = 0;
+      if (mine && (ty == "lfo" || ty == "rnd" || ty == "steps")) {
+        from = part ? part->a : 0;
+        if (per <= 0) per = ty == "lfo" && num(p, "syn", 1) == 0 ? (bps > 0 ? bps / std::max(0.001, num(p, "hz", 1)) : 0) : part && part->len > 0 ? part->len : 4;
+      }
       if (ty == "env" || ty == "side") { known = drawn = false; continue; }  // they follow the sound: only the engine knows
-      const bool exact = per > 0 && (int)num(p, "rt", 0) == 0;
+      const bool exact = per > 0 && (mine || (int)num(p, "rt", 0) == 0);
       const double hz = std::max(0.001, num(p, "hz", 1));
       if (!exact) known = false;
       if (per <= 0 && (bps <= 0 || sec < 0)) { drawn = false; continue; }
-      const double x = per > 0 ? beat / per : sec * hz, v = modAt(m, x) * d;
+      const double x = per > 0 ? (beat - from) / per : sec * hz, v = modAt(m, x) * d;
       if (exact) o.now += v; else rough += v;
       runs.push_back({m, d, x, per > 0 ? per : bps / hz});
     }
@@ -554,7 +574,7 @@ struct ModText {
       e += ty == "lfo" ? "0" : ty == "rnd" ? "1" : "2";
       const double per = periodOf(ty, p);
       n("per", per);
-      if (per <= 0) n("hz", std::max(0.001, num(p, "hz", 1)));
+      if (per <= 0 && ty == "lfo" && num(p, "syn", 1) == 0) n("hz", std::max(0.001, num(p, "hz", 1)));
       if (ty == "lfo") { n("sh", num(p, "sh", 0)); n("ph", num(p, "ph", 0)); }
       if (ty == "rnd") n("mode", num(p, "mode", 1));
       if (ty == "steps") {
@@ -565,6 +585,9 @@ struct ModText {
         e += "]";
       } else { n("uni", uniOf(ty, p) ? 1 : 0); n("sd", seedOf(m)); }
       n("rt", num(p, "rt", 0));
+    } else if (ty == "pass") {
+      e += "\"pass\"";
+      n("n", std::clamp(std::round(num(p, "n", 4)), 2.0, 64.0)); n("mode", num(p, "mode", 0) != 0 ? 1 : 0);
     } else if (ty == "env") {
       e += "\"env\"";
       n("a", num(p, "a", 10)); n("dc", num(p, "d", 200)); n("su", num(p, "s", .6)); n("rl", num(p, "r", 300));

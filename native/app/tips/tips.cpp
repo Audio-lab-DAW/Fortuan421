@@ -7,6 +7,7 @@
 
 #include "arrange/quick.h"
 #include "arrange/lane_hand.h"
+#include "arrange/live_row.h"
 #include "arrange/live_stage.h"
 #include "arrange/notes_mark.h"
 #include "arrange/rename_many.h"
@@ -537,6 +538,14 @@ const std::vector<Tip>& all() {
          a.wait(0.3).click(onRuler(3, 24)).wait(1).run([](Screen& A) { gHeard = A.song()->tracks[kDrums].vol > 0.7; }).click(onRuler(10, 24)).wait(0.6);
        },
        [](Screen& A) { return std::exchange(gHeard, false) && A.song()->mixesOn() && A.song()->tracks[kDrums].vol < 0.6 && A.song()->tracks[kBass].vol < 0.6 && A.song()->tracks[kVocal].vol > 0.7; }, "arr.secMix"},
+      {"live.mix", "Tracks", "A mix for every part of Live", "Right-click a part, Store the mix in this part. Whenever it plays in Live, its levels, pans and Mutes come back.",
+       {{0, Key::Unknown, "right-click a part of Live"}}, kWide,
+       [](Screen& A) { A.song()->addSection("Verse", 0, 8); A.song()->addSection("Chorus", 8, 8); A.song()->nameParts(); A.edited(false); A.livePlay().setOn(true, 0); A.livePartsChanged(); },
+       [](Act& a) {
+         a.wait(0.5).to(volume(kDrums, 0.75f)).drag(volume(kDrums, 0.3f), 1).wait(0.3);
+         a.to([](Screen& A) { const SkRect r = A.liveRow()->partRect(1); return inWin(A.liveRow(), r.centerX(), r.centerY()); }).down(1, 1).up().wait(0.7).click(words("Store the mix in this part")).wait(1);
+       },
+       [](Screen& A) { const auto& m = A.song()->partMix(1).snap; return m.size() > 4 && A.song()->partMix(0).snap.empty(); }, "live.mix.store"},
       {"fx.difference", "Tracks", "Hear only what an effect changes", "The triangle on an effect plays just what it adds and takes away. A second click and you hear the song again.",
        {{0, Key::Unknown, "click the triangle on an effect"}}, kWide,
        [](Screen& A) {
@@ -583,6 +592,22 @@ const std::vector<Tip>& all() {
        [](Screen& A) { curve(A, kDrums, {{0, 0.5}, {8, 0.5}, {16, 0.5}, {24, 0.5}}); },
        [](Act& a) { a.to(onLane(kDrums, 8, 0.5)).hold(P | kAlt).drag(moved(0, -26), 1.2).hold(0).wait(0.2).to(onLane(kDrums, 16, 0.5)).hold(P | kAlt).drag(moved(0, -14), 0.9).hold(0); },
        [](Screen& A) { auto& p = curveOf(A, kDrums); return p.size() == 4 && p[1].r > 0.2 && p[2].r > 0.1; }},
+      {"live.lane", "Automation", "Automation that only Live plays", "Show Live automation, in a dial's menu under Live: each part has a line of its own, and it goes round with the part.",
+       {{0, Key::Unknown, "draw in the Live lane"}}, kMid,
+       [](Screen& A) {
+         song::Song* S = A.song();
+         S->addSection("Verse", 0, 8);
+         S->addSection("Chorus", 8, 8);
+         const std::string lane = "p:" + song::kLiveLane + "t:" + S->tracks[kDrums].id + ":vol";
+         S->setLanes(kDrums, {lane});
+         std::vector<song::Pt> p;
+         for (auto [b, v] : {std::pair{0.0, 0.3}, {4.0, 0.8}, {7.9, 0.3}, {8.0, 0.7}, {12.0, 0.4}, {15.9, 0.7}}) { song::Pt q; q.b = b; q.v = v; p.push_back(q); }
+         S->setPoints(kDrums, lane, "", p, false, "Curve");
+         A.view().laneH = 96;
+         A.edited(false);
+       },
+       [](Act& a) { a.to(onLane(kDrums, 4, 0.8)).drag(moved(0, 40), 1).wait(0.3).to(onLane(kDrums, 12, 0.4)).drag(moved(0, -34), 1); },
+       [](Screen& A) { const auto a = A.song()->partLane(0, "t:" + A.song()->tracks[kDrums].id + ":vol"), b = A.song()->partLane(1, "t:" + A.song()->tracks[kDrums].id + ":vol"); return a.size() == 3 && b.size() == 3 && a[1].v < 0.65 && b[1].v > 0.55; }},
       // ---- notes
       {"note.copy", "Notes", "Copy a note by dragging it", "In the note editor hold Shift and drag a note: the first one stays, a copy goes along.",
        {{kShift}, {0, Key::Unknown, "drag a note"}}, kWide, [](Screen& A) { A.openPianoRoll(clipOf(A, kBass, 0).id); },

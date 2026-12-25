@@ -31,7 +31,7 @@ const ModType kTypes[] = {{"lfo", "LFO", 0xff4cc9f0},   {"rnd", "Random", 0xff6e
                           {"env", "Envelope", 0xfff5c84c}, {"side", "Sidechain", 0xffff7a7a},
                           {"vmap", "Vector Map", 0xff3ee0c0}, {"sigil", "Sigil", 0xfff2b35e},  // colour: as below
                           {"tide", "Tide", 0xff5fd0e6}, {"weather", "Weather", 0xff7cc4e8}, {"web", "Web", 0xffe6ebf2},  // colour: as below
-                          {"morph", "Morph pad", 0xffff9ecb}};  // colour: each kind of modulator keeps its own in every theme
+                          {"morph", "Morph pad", 0xffff9ecb}, {"pass", "Pass count", 0xffff9f68}};  // colour: each kind of modulator keeps its own in every theme
 const ModType& typeOf(std::string_view t) {
   for (auto& m : kTypes) if (t == m.id) return m;
   return kTypes[0];
@@ -44,7 +44,12 @@ constexpr int kSyncN = 13, kSyncBar = 8;
 // in the engine's order (core/mod_graph.h)
 const char* kShapes[] = {"Sine", "Triangle", "Saw up", "Saw down", "Square", "Random", "Smooth random"};
 constexpr int kShapeN = 7;
-const char* kRestart[] = {"With the song", "On every note", "Free"};
+const char* kRestart[] = {"With the song", "On every note", "Free", "With the part"};
+constexpr int kRestartN = 4, kWithPart = 3;
+const char* kRestartTip = "Where it starts over. With the part: at the start of each part of the song, and in Live each time the part comes round";
+// Ramp: a saw that rises once over the part and falls back at its start; not a shape of its own in the song
+bool isRamp(const Value& p) { return p.get("sh").isNum() && p.get("sh").num() == 2 && p.get("rt").isNum() && p.get("rt").num() == kWithPart && p.get("sync").isNum() && p.get("sync").num() == 0; }
+constexpr int kPassMost = 32;
 
 double num(const Value& o, const char* k, double d) { Value v = o.get(k); return v.isNum() ? v.num() : v.isBool() ? v.boolean() : d; }
 bool flag(const Value& o, const char* k, bool d) { Value v = o.get(k); return v.isBool() ? v.boolean() : v.isNum() ? v.num() != 0 : d; }
@@ -78,6 +83,10 @@ double shapeAt(const Value& m, double t) {
     int i = std::min(n - 1, (int)(f * n));
     return st.size() > (size_t)i ? st.at(i).num() : 0;
   }
+  if (ty == "pass") {  // a stair: up to the count, then it stays or starts again
+    const int n = std::clamp((int)std::lround(num(p, "n", 4)), 2, 64), k = (int)(f * 2 * n);
+    return double(num(p, "mode", 0) != 0 ? k % n : std::min(k, n - 1)) / (n - 1);
+  }
   if (ty == "env") {  // attack, decay to sustain, hold, release over one "note"
     double a = num(p, "a", 10), d = num(p, "d", 200), s = num(p, "s", .6), r = num(p, "r", 300);
     double total = a + d + r + 400, ms = f * total;
@@ -103,6 +112,7 @@ Value newMod(const std::string& type, const std::string& device) {  // the page'
   auto set = [&](const char* k, Value v) { p.set(fm::key(k), v); };
   if (type == "lfo") { set("sh", Value::num(0)); set("sync", Value::num(4)); set("hz", Value::num(1)); set("syn", Value::boolean(true)); set("ph", Value::num(0)); set("uni", Value::boolean(false)); set("amt", Value::num(1)); }
   else if (type == "rnd") { set("mode", Value::num(1)); set("sync", Value::num(1)); set("amt", Value::num(1)); set("uni", Value::boolean(false)); }
+  else if (type == "pass") { set("n", Value::num(4)); set("mode", Value::num(0)); set("amt", Value::num(1)); }
   else if (type == "env") { set("a", Value::num(10)); set("d", Value::num(200)); set("s", Value::num(.6)); set("r", Value::num(300)); }
   else if (type == "side") { set("src", Value::str("")); set("at", Value::num(5)); set("rl", Value::num(120)); set("inv", Value::boolean(true)); set("th", Value::num(-40)); }
   else {
@@ -197,11 +207,11 @@ void ModPicture::paint(SkCanvas* c, const Ctx& x) {
     return;
   }
   SkPath path;
-  const int N = 120;
-  double cycles = mod.get("type").str() == "env" ? 1 : 2;
+  const int N = mod.get("type").str() == "pass" ? 400 : 120;
+  double cycles = mod.get("type").str() == "env" || mod.get("type").str() == "pass" ? 1 : 2;
   double ph = num(mod.get("p"), "ph", 0);
   for (int i = 0; i <= N; ++i) {
-    double t = i / double(N) * cycles + ph;
+    double t = i / double(N) * cycles * (cycles == 1 ? 0.9999 : 1) + ph;
     float y = r.bottom() - float(shapeAt(mod, t)) * r.height();
     float xx = r.left() + r.width() * i / N;
     if (i) path.lineTo(xx, y); else path.moveTo(xx, y);
@@ -229,7 +239,8 @@ void ModPicture::paint(SkCanvas* c, const Ctx& x) {
     const Value P = mod.get("p");
     const double per = num(P, "sync", 4), hz = flag(P, "syn", true) && per > 0 ? fBpm / 60 / per : num(P, "hz", 1);
     char t[24];
-    std::snprintf(t, sizeof t, hz < 10 ? "%.3f Hz" : "%.1f Hz", hz);
+    if (flag(P, "syn", true) && per <= 0) std::snprintf(t, sizeof t, "once a part");
+    else std::snprintf(t, sizeof t, hz < 10 ? "%.3f Hz" : "%.1f Hz", hz);
     SkFont f = x.text.mono();
     f.setSize(8);
     p.setColor(x.th.unit);
@@ -546,7 +557,7 @@ void ModulatorsView::rebuild() {
   }
   if (!fIn) {
   auto* addB = fTabs->add<Button>("\xEF\xBC\x8B Add modulator");
-  addB->tip = "LFO, Random, Steps, Envelope, Sidechain, Vector Map, Sigil, Tide, Weather, Web or Morph pad";
+  addB->tip = "LFO, Random, Steps, Envelope, Sidechain, Vector Map, Sigil, Tide, Weather, Web, Morph pad or Pass count";
   addB->onClick = [this, addB] {
     std::vector<ui::MenuItem> items;
     for (auto& T : kTypes) items.push_back({T.name, [this, id = std::string(T.id)] { addMod(id); }});
@@ -600,13 +611,17 @@ void ModulatorsView::rebuild() {
   auto syncDial = [&] {
     Dial* d = dr->addDial("Rate", T.color, 30);
     double beats = num(P, "sync", 4);
-    int idx = 0;
+    const bool byPart = (int)num(P, "rt", 0) == kWithPart;  // then the slowest rate is once a part (sync 0)
+    const int last = byPart ? kSyncN : kSyncN - 1;
+    int idx = byPart && beats <= 0 ? kSyncN : 0;
     for (int i = 0; i < kSyncN; ++i) if (std::fabs(kSync[i].second - beats) < 1e-6) idx = i;
-    d->setValue(idx / float(kSyncN - 1));
-    d->defaultValue = (ty == "lfo" ? kSyncBar : kSyncBar - 2) / float(kSyncN - 1);
-    d->format = [](float t) { return std::string(kSync[std::clamp((int)std::lround(t * (kSyncN - 1)), 0, kSyncN - 1)].first); };
+    d->setValue(idx / float(last));
+    d->defaultValue = (ty == "lfo" ? kSyncBar : kSyncBar - 2) / float(last);
+    d->format = [last](float t) { const int i = std::clamp((int)std::lround(t * last), 0, last); return std::string(i == kSyncN ? "Part" : kSync[i].first); };
     d->refresh();
-    wire(d, "sync", [this](float t) { setP("sync", Value::num(kSync[std::clamp((int)std::lround(t * (kSyncN - 1)), 0, kSyncN - 1)].second)); });
+    // (with "Part" on it the dial has a step more than its knob, so no lane and no modulator shows on it then)
+    if (byPart) d->onChange = [this](float t) { const int i = std::clamp((int)std::lround(t * kSyncN), 0, kSyncN); setP("sync", Value::num(i == kSyncN ? 0 : kSync[i].second)); };
+    else wire(d, "sync", [this](float t) { setP("sync", Value::num(kSync[std::clamp((int)std::lround(t * (kSyncN - 1)), 0, kSyncN - 1)].second)); });
   };
   auto toggle = [&](const char* k, const char* on, const char* off, bool def) {
     bool v = flag(P, k, def);
@@ -617,14 +632,32 @@ void ModulatorsView::rebuild() {
   // a button that opens its choices
   auto pick = [&](const char* k, const char* const* names, int n, int def, const char* tip) {
     const int cur = std::clamp((int)num(P, k, def), 0, n - 1);
-    auto* b = top->add<Button>(std::string(names[cur]) + "  \xE2\x96\xBE");
+    auto* b = top->add<Button>(std::string(std::string_view(k) == "sh" && isRamp(P) ? "Ramp" : names[cur]) + "  \xE2\x96\xBE");
     b->tip = tip;
     b->onClick = [this, b, k, names, n, cur] {
       std::vector<ui::MenuItem> items;
       for (int i = 0; i < n; ++i) {
-        ui::MenuItem m{names[i], [this, k, i] { setP(k, Value::num(i)); later(); }};
+        ui::MenuItem m{names[i], [this, k, i] {
+          if (std::string_view(k) == "rt" && i != kWithPart && num(fMods.at((size_t)fSel).get("p"), "sync", 4) <= 0) setP("sync", Value::num(4));  // "once a part" goes with it
+          setP(k, Value::num(i));
+          later();
+        }};
         m.check = true;
         m.checked = i == cur;
+        items.push_back(m);
+      }
+      if (std::string_view(k) == "sh") {
+        const bool ramp = isRamp(fMods.at((size_t)fSel).get("p"));
+        if (ramp) for (ui::MenuItem& q : items) q.checked = false;
+        ui::MenuItem m{"Ramp over the part", [this] {
+          Value v = fMods.at((size_t)fSel), q = v.get("p");
+          const std::pair<const char*, Value> set[] = {{"sh", Value::num(2)}, {"rt", Value::num(kWithPart)}, {"sync", Value::num(0)}, {"syn", Value::boolean(true)}, {"uni", Value::boolean(true)}, {"ph", Value::num(0)}};
+          for (auto& [k2, x] : set) q = fm::objWith(q, fm::key(k2), x);
+          put(fm::objWith(v, fm::key("p"), q));
+          later();
+        }};
+        m.check = true;
+        m.checked = ramp;
         items.push_back(m);
       }
       SkRect r = b->winRect();
@@ -638,7 +671,7 @@ void ModulatorsView::rebuild() {
     dial("ph", "Phase", 0, 1, 0, false, [](double v) { return std::to_string((int)std::lround(v * 360)) + "\xC2\xB0"; });
     dial("amt", "Amount", 0, 1, 1, false, pct);
     pick("sh", kShapes, kShapeN, 0, "Wave shape");
-    pick("rt", kRestart, 3, 0, "Where it starts over");
+    pick("rt", kRestart, kRestartN, 0, kRestartTip);
     toggle("syn", "Sync", "Free (Hz)", true);
     toggle("uni", "Uni", "Bi", false);
   } else if (ty == "rnd") {
@@ -646,15 +679,20 @@ void ModulatorsView::rebuild() {
     dial("amt", "Amount", 0, 1, 1, false, pct);
     static const char* modes[] = {"Steps", "Smooth", "Drift"};
     pick("mode", modes, 3, 1, "How it moves");
-    pick("rt", kRestart, 3, 0, "Where it starts over");
+    pick("rt", kRestart, kRestartN, 0, kRestartTip);
     toggle("uni", "Uni", "Bi", false);
   } else if (ty == "steps") {
     syncDial();
     dial("n", "Steps", 4, 16, 16, false, [](double v) { return std::to_string((int)std::lround(v)); });
     dial("gl", "Glide", 0, 1, .2, false, pct);
     dial("amt", "Amount", 0, 1, 1, false, pct);
-    pick("rt", kRestart, 3, 0, "Where it starts over");
+    pick("rt", kRestart, kRestartN, 0, kRestartTip);
     toggle("bi", "Bi", "Uni", false);
+  } else if (ty == "pass") {
+    dial("n", "Up to", 2, kPassMost, 4, false, [](double v) { return std::to_string((int)std::lround(v)) + "\xC3\x97"; });
+    dial("amt", "Amount", 0, 1, 1, false, pct);
+    static const char* modes[] = {"Then it stays", "Then it starts again"};
+    pick("mode", modes, 2, 0, "What happens after the last step. It goes up one step each time the part of the song comes round in Live, and back to nothing with the next part");
   } else if (ty == "env") {
     dial("a", "Attack", 1, 4000, 10, true, ms);
     dial("d", "Decay", 1, 4000, 200, true, ms);

@@ -57,6 +57,8 @@ class LivePlay {
   bool fresh() const { return fSeen; }                       // now() is the engine's answer (not so for a moment after Play or a jump)
   double left() const;                                       // beats until the next part takes over, -1 = none does
   bool heldBeat(const std::string& track, double& beat) const { return fE && fE->heldBeat(track, fNow, beat); }
+  bool heldRound(const std::string& track, uint32_t& no, int& round) const { return fE && fHold.count(track) && fE->heldRound(track, fNow, no, round); }
+  uint32_t roundOf(const std::string& track) const;          // the round a track is in, as al::partPass names it; 0 = nothing plays
   // a new part or round is in your ears: (part id, round, tick). Tasks: snapshots, macros with chance, recording what was played
   std::function<void(const std::string& part, int round, double tick)> onRound;
 

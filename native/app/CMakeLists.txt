@@ -544,6 +544,13 @@ if(NOT EMSCRIPTEN)
   else()
     target_link_libraries(fortuan_native_live_stage_test PRIVATE fn_core)
   endif()
+  add_executable(fortuan_native_live_mix_test tests/live_mix_test.cpp)  # each part with its own mix; --engine 1: a take of it against what was heard
+  if(FN_ENGINE)
+    target_link_libraries(fortuan_native_live_mix_test PRIVATE fn_engine_check)
+    target_include_directories(fortuan_native_live_mix_test PRIVATE ../engine/thalamus)
+  else()
+    target_link_libraries(fortuan_native_live_mix_test PRIVATE fn_core)
+  endif()
   add_executable(fortuan_native_live_screen_test tests/live_screen_test.cpp)
   target_link_libraries(fortuan_native_live_screen_test PRIVATE fn_core)
   # the Browser's Splice tab, with a stand-in for Splice: sign-in, search, a sound dragged in

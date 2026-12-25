@@ -4,6 +4,7 @@ Ilja's pick of 25 December 2026 (LW1): Live plays the parts of the song. The par
 over on the next bar. This is task 1 of seven; the screen (task 2, [live-screen.md](live-screen.md)) and the rest build on it. All of it is
 behind one switch, `fn::partsLive` in `native/app/core/parts_live.h`, true since the screen is in. While it is false there is no command,
 and a song's old scenes, Live pages and docked loops stay as they are. It is not `fn::liveParts` (the old Live that was put away).
+What a part brings by itself (its own mix, Live automation, chance, modulators by the part): [live-part-mix.md](live-part-mix.md).
 
 ## The song (native/app/song/parts.cpp, song.h)
 

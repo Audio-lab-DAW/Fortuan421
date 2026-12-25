@@ -113,6 +113,7 @@ struct Clip {
 struct Lane {
   std::string key, label;
   bool param = false, off = false;
+  bool liveOnly = false;  // "p:live|<id>": Live automation, the parts' own lines (song/part_macros.h)
   int take = -1;  // >= 0: a take lane ("tk:<k>", task RECB), not automation
 };
 
@@ -641,7 +642,24 @@ class Song {
   bool setPartMacro(int i, int m, const PartMacro& x, const char* label, bool live = false);
   std::vector<FillTo> liveFill() const;
   bool setLiveFill(const std::vector<FillTo>& f, const char* label, bool live = false);
-  const std::map<std::string, double>& partBrings(int i) const;  // knob id -> where the part puts it (0..1), empty for no part
+  const PartMix& partMix(int i) const;                        // all the part brings but its lanes
+  const std::map<std::string, double>& partBrings(int i) const { return partMix(i).brings; }  // knob id -> where the part puts it (0..1), empty for no part
+  // where the part has a knob at a beat of it, in a round of it (pass: al::partPass, 0 = the song stands). false = it leaves it alone
+  bool partValueAt(int i, const std::string& pid, double beat, uint32_t pass, double& v) const;
+  // its snapshot: these knobs (0..1; partMutePid: 0 or 1) go in, those come out
+  bool setPartSnap(int i, const std::map<std::string, double>& put, const std::vector<std::string>& take, const char* label, bool live = false);
+  static std::string partMutePid(const std::string& track) { return "t:" + track + ":mute"; }
+  std::map<std::string, double> mixNow(const std::function<bool(const std::string&, double&)>& now) const;  // every level, pan, send and Mute
+  bool heardInPart(int i, int track) const;                   // with the part's own Mutes (-1: the song's)
+  bool partsMute() const;                                     // some part has Mutes of its own
+  // Live: these parts are in your ears ("" = Live is off). The typed tracks' Mutes are theirs from here on, and a Mute goes into them
+  void hearParts(const std::string& part, const std::map<std::string, std::string>& held);
+  int heardPart(const std::string& track) const;              // the part a track is heard in, -1 = Live is off
+  // Live automation: all parts' lanes of a knob are pauto["live|<knob>"], in beats of the song (part_macros.h)
+  int partOfBeat(double beat) const;                          // whose lane a dot there belongs to, -1 = no part's
+  std::vector<Pt> partLane(int i, const std::string& pid) const;  // the part's dots, beats from its start
+  bool partLaneAt(int i, const std::string& pid, double beat, double& v) const;
+  std::vector<double> partSpans(const std::string& track) const;  // the parts for modulators that go by them, 5 numbers each
   std::vector<std::string> livePids() const;                  // every knob some part or the Fill moves
   void nameParts();                                           // sections of older songs get ids (no undo step)
   // once per song: every scene, Live page and docked loop becomes a part beside the song with its clips on the same tracks (no undo
@@ -1109,7 +1127,11 @@ class Song {
   std::vector<fm::Value> cutAtSides(const fm::Value& clip) const;  // a recording of everything: a piece for the song and one for each part beside it
   bool fPartsRest = false;                                    // several edits in a row: the parts are looked after once, at the end
   double sidePlace(const fm::Value& root) const;              // where the next part beside the song goes
-  std::vector<Pt> partSteps(const std::string& id, std::vector<Pt> pts, double base, const PartsAuto& how) const;
+  std::vector<Pt> partSteps(const std::string& id, std::vector<Pt> pts, double base, const PartsAuto& how, bool level, std::vector<al::RandPt>& rnd) const;
+  bool setPartLanes(const std::string& pid, const std::vector<Pt>& pts, const char* label, bool live);
+  static void dropPartLanes(fm::Tx& t, const std::string& pid);
+  void readPartLanes();
+  void mutesOver();
   std::vector<Pt> partEdges(const std::vector<Pt>& pts, std::vector<al::RandPt>& rnd, double base) const;
   void readLive();
   void restate(const fm::Value& root);
@@ -1138,8 +1160,11 @@ class Song {
   mutable fm::Value fPlanOf, fShownOf, fShown;
   mutable std::string fShownId;
   mutable std::shared_ptr<const MixPlan> fPlan;
-  mutable fm::Value fBringsOf;                       // the sections fBrings was worked out from
-  mutable std::vector<std::map<std::string, double>> fBrings;
+  mutable fm::Value fPartMixOf;                      // the sections fPartMix was worked out from
+  mutable std::vector<PartMix> fPartMix;
+  std::string fHeardPart;                            // Live: the part in your ears
+  std::map<std::string, std::string> fHeardHeld;     // and those of the held tracks
+  bool fMutesOver = false;                           // some typed Mute is a part's, not the song's
   void mixSet(const char* label, int track, const char* key, fm::Value v);  // track -1: a top-level key; null v erases
   void editFx(const char* label, int track, const std::function<void(std::vector<fm::Value>&)>& f);
   fm::Store fStore;

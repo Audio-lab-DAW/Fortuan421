@@ -667,7 +667,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::string laneHistory;                                    // which controls got a lane, how often (lane_list.h; kept in the settings)
   std::function<void(const std::string&)> onLaneHistory;
   bool knobOwned(const std::string& pid) const;               // a lane, a modulator or the recording has a say
-  bool showKnobLane(const std::string& pid);                  // its lane shown, its track selected, scrolled into view
+  bool showKnobLane(const std::string& pid, bool live = false);                  // its lane shown, its track selected, scrolled into view
   bool showLastKnob();
   void knobLaneOff(const std::string& pid, bool off);
   struct KnobLook { bool lane = false, on = false; double v = 0; song::ModReach mod; };
@@ -1146,7 +1146,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void liveMenu(SkPoint at);
   // ---- the macros, the XY pad and the Fill of Live's parts (part_hands.cpp, song/part_macros.h). m: 0..7 a macro, 8 and 9 the
   // pad's two sides, kFillKey the Fill. A controller reaches those of the part that plays as "lm:0".."lm:7", "lm:x", "lm:y", "lm:fill"
-  static constexpr int kFillKey = song::kPartHands;
+  static constexpr int kFillKey = song::kPartHands, kMixKey = kFillKey + 1;  // kMixKey: mapping() while knobs go into a part's own mix
   static int liveMacroOf(const std::string& pid);     // -1 = another knob
   static std::string liveMacroPid(int m);
   std::string liveMacroName(int m) const;             // "Macro 3", or the name it was given
@@ -1157,6 +1157,13 @@ class ArrangeScreen : public View, public ClipsHost {
   bool editPartHand(int part, int m, const song::PartMacro& x, const char* label, bool live = false);  // its name or its knobs; live: a drag goes on, endPartEdit() ends it
   void endPartEdit();
   bool editFill(const std::vector<song::FillTo>& f, const char* label, bool live = false);
+  // a part's own mix (docs/native-ui/live-part-mix.md): knobs and Mutes it holds while it plays in Live
+  bool editPartMix(int part, const std::map<std::string, double>& put, const std::vector<std::string>& take, const char* label, bool live = false);
+  bool storePartMix(int part);                        // every level, pan, send and Mute as they stand now
+  bool storePartKnob(int part, const std::string& pid);  // one knob, as it stands now; stored already: it comes off
+  std::vector<MenuItem> partMixItems(int part);       // the menu of it, for the part's menu and the Stage window
+  void partKnobItems(const std::string& pid, std::vector<MenuItem>& out);  // the same for one knob's menu
+  bool partAtNow(const std::string& track, song::PartAt& at) const;  // the round a track is in, for the modulators that go by it
   void setFill(bool on);                              // the Fill key; it lets go by itself when another part takes over
   bool fillOn() const { return fPartsAuto.fill; }
   bool liveKnob(const std::string& pid, double& v) const;  // the part that plays there, or the Fill, holds this knob at v (0..1)
@@ -1432,6 +1439,12 @@ class ArrangeScreen : public View, public ClipsHost {
   // Live's macros (part_hands.cpp)
   struct PartTurn { std::string part; int m = 0; song::PartMacro x; double at = 0; bool dirty = false, held = false; };
   std::vector<PartTurn> fPartTurns;
+  // a knob the part holds by its own mix or by a Live lane, in the hand: the mix takes the value, the lane goes on afterwards
+  struct KnobTurn { std::string part, id; double v = 0, at = 0; bool dirty = false, held = false, lane = false; };
+  std::vector<KnobTurn> fKnobTurns;
+  uint64_t fRounds = 0;                            // which rounds are heard; a macro with chance stands elsewhere in the next
+  void roundsMoved();
+  void hearPartMutes(const std::string& part, const std::map<std::string, std::string>& held);
   song::PartsAuto fPartsAuto;
   std::string fFillPart, fHandsOf, fPartSent;      // the part the Fill was pressed in; what was heard last; what a standing engine has
   struct { std::string part; int m = -1; } fMapping;

@@ -265,6 +265,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fDevices->laneOff = [this](const std::string& pid, bool off) { fArr->knobLaneOff(pid, off); };
   fDevices->mods = [this](int t, fm::Value v, bool done) { fArr->modsEdited(t, std::move(v), done); };
   fDevices->seconds = [this](double b) { const song::Song* s = fArr->song(); return s ? s->tempo.secOf(b) : 0; };
+  fDevices->partAt = [this](int t, song::PartAt& at) { const song::Song* s = fArr->song(); return s && t >= 0 && t < (int)s->tracks.size() && fArr->partAtNow(s->tracks[(size_t)t].id, at); };
   fDevices->look = [this](const std::string& pid) {
     const auto k = fArr->knobLook(pid);
     ui::DialLook l;
@@ -739,6 +740,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fCtlModel->app.notify = [this](const std::string& t) { fUi.notify(t, 0); };
   fCtlModel->app.addInstrument = [this](const std::string& type, const fm::Value& inst) { cmds::addInstrumentTrack(*this, type, inst); };
   fDevices->knobItems = [this](const std::string& pid, std::vector<ui::MenuItem>& items) {
+    fArr->partKnobItems(pid, items);
     ctl::Maps& maps = fCtl->hub().maps();
     items.push_back({"MIDI learn", [&maps, pid] { maps.learnOne(pid); }});
     if (const ctl::Mapping* m = maps.of(pid))

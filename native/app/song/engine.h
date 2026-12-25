@@ -146,6 +146,7 @@ class Engine {
   virtual void setParts(const LiveSet& s) { (void)s; }
   virtual LiveNow liveNow() { return {}; }
   virtual bool heldBeat(const std::string& track, const LiveNow& now, double& beat) { (void)track; (void)now; (void)beat; return false; }  // where a held track is; false = it is not held
+  virtual bool heldRound(const std::string& track, const LiveNow& now, uint32_t& no, int& round) { (void)track; (void)now; (void)no; (void)round; return false; }  // the part's number it is held in and which round of it
   // Settings > Audio: the sound card ("" = the system's default), its rate and buffer (0 = as they are). Before the first
   // song loads it is only kept; later the output opens again. done(ok, what went wrong) from poll(). A card that is not
   // there: the default plays instead and ok is false.
