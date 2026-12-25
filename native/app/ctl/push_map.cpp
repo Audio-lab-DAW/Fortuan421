@@ -112,6 +112,13 @@ const std::vector<double>& turns(size_t levels) {
 uint8_t PushGlow::at(double t) const {
   if (levels.empty()) return 0;
   if (levels.size() == 1) return levels[0];
+  t -= origin;
+  if (from.size() == levels.size()) {
+    const double u = t / period - std::floor(t / period);
+    size_t i = levels.size() - 1;
+    while (i && from[i] > u + 1e-6) i--;
+    return levels[i];
+  }
   const double u = t / period - std::floor(t / period);
   const double ph = saw ? u : cut ? (u < .5 ? .99 : 0) : (1 - std::cos(2 * 3.14159265358979 * u)) / 2;
   return levels[std::min(levels.size() - 1, (size_t)(ph * levels.size() + 1e-6))];
@@ -119,7 +126,12 @@ uint8_t PushGlow::at(double t) const {
 
 double PushGlow::next(double t) const {
   if (levels.size() < 2) return -1;
+  if (origin) { PushGlow g = *this; g.origin = 0; return g.next(t - origin) + origin; }
   const double base = std::floor(t / period), u = t / period - base;
+  if (from.size() == levels.size()) {
+    for (double x : from) if (x > u + 1e-4) return (base + x) * period;
+    return (base + 1 + from[0]) * period;
+  }
   if (saw) return (base + (std::floor(u * levels.size() + 1e-6) + 1) / levels.size()) * period;
   if (cut) return (base + (u < .5 - 1e-6 ? .5 : 1)) * period;
   const auto& T = turns(levels.size());
@@ -127,7 +139,7 @@ double PushGlow::next(double t) const {
   return T.empty() ? t + period / 8 : (base + 1 + T[0]) * period;
 }
 
-PushGlow pushGlow(PushControl::Led led, const PushLight& l, int trackColour) {
+PushGlow pushGlow(PushControl::Led led, const PushLight& l, int trackColour, double beat, double beatAt) {
   PushGlow g;
   g.period = kPushPeriods[std::clamp(l.speed, 0, 5)];
   std::vector<uint8_t> up;  // dark to full
@@ -152,6 +164,14 @@ PushGlow pushGlow(PushControl::Led led, const PushLight& l, int trackColour) {
   }
   if (!full || l.motion == PushLight::Steady) { g.levels = {full}; return g; }
   if (l.motion == PushLight::Blink) { g.levels = {0, full}; g.cut = true; return g; }
+  auto shape = [&](double period, std::vector<uint8_t> v, std::vector<double> at) { g.period = period; g.levels = std::move(v); g.from = std::move(at); };
+  switch (l.motion) {
+    case PushLight::Dip: shape(1, {0, full}, {0, .12}); return g;
+    case PushLight::Heart: shape(1.3, {0, full, 0, full}, {0, .1 / 1.3, .22 / 1.3, .32 / 1.3}); return g;
+    case PushLight::Fast: shape(.2, {full, 0}, {0, .5}); return g;
+    case PushLight::Beat: shape(std::max(.1, beat), {full, 0}, {0, .8}); g.origin = beatAt; return g;
+    default: break;
+  }
   g.levels = up;
   if (l.motion == PushLight::SoftWave && up.size() > 3) g.levels.pop_back();       // dark, dim, medium
   if (l.motion == PushLight::Pulse && up.size() > 2) g.levels.erase(g.levels.begin());  // never quite dark
@@ -159,7 +179,7 @@ PushGlow pushGlow(PushControl::Led led, const PushLight& l, int trackColour) {
 }
 
 namespace {
-const char* const kMotion[6] = {"", "wave", "smooth", "pulse", "blink", "rainbow"};
+const char* const kMotion[10] = {"", "wave", "smooth", "pulse", "blink", "rainbow", "dip", "heart", "fast", "beat"};
 
 Json lightJson(PushControl::Led led, const PushLight& l) {
   Json j = Json::object();
@@ -180,7 +200,7 @@ PushLight lightOf(PushControl::Led led, const Json* j) {
   l.speed = std::clamp((int)j->getNum("ws", 1), 0, 5);
   std::string an = j->get("an");
   if (an == "dimwave") an = "smooth";
-  for (int i = 1; i < 6; i++) if (an == kMotion[i]) l.motion = (PushLight::Motion)i;
+  for (int i = 1; i < 10; i++) if (an == kMotion[i]) l.motion = (PushLight::Motion)i;
   if (led == PushControl::Colour) {
     l.v = std::clamp((int)j->getNum("c"), -1, 127);
     return l;
@@ -288,7 +308,7 @@ std::string pushActionName(const std::string& id) {
 }
 
 // ================================================================ the built-in table
-PushEntry PushMap::builtIn(const std::string& layer, const std::string& id) {
+static const std::map<std::string, std::string>& builtInAll() {
   static const std::map<std::string, std::string> all = {
       {"play", "play"}, {"rec", "record"}, {"stop", "stop"}, {"metro", "metro"}, {"tap", "tap"}, {"undo", "undo"}, {"new", "newtrack"},
       {"dup", "duplicate"}, {"delete", "delete"}, {"quantize", "quantize"}, {"auto", "automation"}, {"device", "m_device"}, {"vol", "m_volume"},
@@ -297,6 +317,12 @@ PushEntry PushMap::builtIn(const std::string& layer, const std::string& id) {
       {"octdn", "octdn"}, {"octup", "octup"}, {"mute", "row_mute"}, {"solo", "row_solo"}, {"master", "openmixer"}, {"in", "dbankL"},
       {"out", "dbankR"}, {"left", "dprev"}, {"right", "dnext"}, {"up", "tprev"}, {"down", "tnext"},
       {"double", "double"}, {"fixed", "fixedlen"}, {"track", "m_track"}, {"user", "learn"}};
+  return all;
+}
+static std::string builtInAction(const std::string& id) { const auto it = builtInAll().find(id); return it == builtInAll().end() ? "" : it->second; }
+
+PushEntry PushMap::builtIn(const std::string& layer, const std::string& id) {
+  const auto& all = builtInAll();
   static const std::map<std::string, std::string> shift = {{"undo", "redo"}, {"play", "loop"}, {"stop", "stopall"}, {"new", "newaudio"},
                                                            {"dup", "dupsec"}, {"tap", "tempoUp"}, {"metro", "countin"}, {"note", "m_chords"},
                                                            {"auto", "automode"}, {"clip", "m_clip"}, {"master", "m_master"}};
@@ -313,15 +339,25 @@ PushEntry PushMap::builtIn(const std::string& layer, const std::string& id) {
   } else if (layer == "p:session|" && id.rfind("sc", 0) == 0) {
     e.action = "seclaunch";
   }
-  e.off = builtInLight(*c, false);
-  e.on = builtInLight(*c, true);
+  e.off = builtInLight(*c, false, e.action);
+  e.on = builtInLight(*c, true, e.action);
   return e;
 }
 
-// Ilja's rule: a button you can use is at full brightness, one that is on glows in a quick wave, a dark one does nothing
-PushLight PushMap::builtInLight(const PushControl& c, bool on) {
+// Ilja's rule: a button you can use is at full brightness, a dark one does nothing. What is on speaks by its rhythm (his picks of
+// 25 Dec 2026): a switch glows in a quick wave, the page you are on dips once a second, what is held or locked beats like a heart,
+// what records goes with the song's beat.
+PushLight PushMap::builtInLight(const PushControl& c, bool on, const std::string& action) {
+  static const std::map<std::string, PushLight::Motion> kinds = {
+      {"m_note", PushLight::Dip}, {"m_session", PushLight::Dip}, {"m_chords", PushLight::Dip}, {"m_scales", PushLight::Dip}, {"m_device", PushLight::Dip},
+      {"m_volume", PushLight::Dip}, {"m_pan", PushLight::Dip}, {"m_track", PushLight::Dip}, {"m_clip", PushLight::Dip}, {"m_master", PushLight::Dip},
+      {"m_browse", PushLight::Dip}, {"addfx", PushLight::Dip}, {"addtrack", PushLight::Dip}, {"openmixer", PushLight::Dip}, {"openpiano", PushLight::Dip},
+      {"accent", PushLight::Heart}, {"shift", PushLight::Heart}, {"select", PushLight::Heart}, {"fixedlen", PushLight::Heart}, {"record", PushLight::Beat}};
   PushLight l;
-  if (c.led == PushControl::Single) l = {on ? PushLight::Wave : PushLight::Steady, 4, 4};
+  if (c.led == PushControl::Single) {
+    const auto k = kinds.find(action.empty() ? builtInAction(c.id) : action);
+    l = {!on ? PushLight::Steady : k == kinds.end() ? PushLight::Wave : k->second, 4, 4};
+  }
   else if (c.id.rfind("up", 0) == 0) l = {PushLight::Steady, on ? p1::kRed : 0, 4};
   else if (c.id.rfind("lo", 0) == 0) l = {on ? PushLight::SoftWave : PushLight::Steady, -1, 5};
   else if (c.led == PushControl::Two) l = {on ? PushLight::Wave : PushLight::Steady, on ? p1::kGreen : p1::kAmber, 4};

@@ -43,7 +43,7 @@ const std::vector<LightName>& lightNames(PushControl::Led led) {
                                                 {53, "Magenta"}, {57, "Pink"}};
   return led == PushControl::Single ? one : led == PushControl::Two ? two : colour;
 }
-const char* const kMotions[] = {"Steady", "Wave", "Soft wave", "Pulse", "Blink", "Rainbow"};
+const char* const kMotions[] = {"Steady", "Wave", "Soft wave", "Pulse", "Blink", "Rainbow", "Short dip", "Heartbeat", "Fast blink", "On the beat"};
 struct SpeedName { int i; const char* name; };
 const SpeedName kSpeeds[] = {{0, "Very slow"}, {1, "Slow"}, {2, "Calm"}, {5, "Medium"}, {3, "Quick"}, {4, "Very quick"}};  // slowest first
 

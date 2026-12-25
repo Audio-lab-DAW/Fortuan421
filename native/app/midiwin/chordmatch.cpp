@@ -47,6 +47,7 @@ bool minorScale(const std::string& sn) {
          l.find("blues") != std::string::npos;
 }
 
+}  // namespace
 char jobInKey(const Chord& c, const ScaleKey& K) {
   int iv = pcOf(c.r - K.r);
   bool mn = minorScale(K.sn);
@@ -58,6 +59,7 @@ char jobInKey(const Chord& c, const ScaleKey& K) {
   else { for (int i = 0; i < 7; ++i) if (majIv[i] == iv) return majJ[i]; }
   return 'c';
 }
+namespace {
 }  // namespace
 
 // ---- tables
@@ -608,7 +610,7 @@ void ChordMatch::clearPadStyles() {
   if (!current().pads.empty()) editable().pads.clear();
 }
 
-int ChordMatch::rows() const { return std::clamp(current().cfg.rows, 1, 4); }
+int ChordMatch::rows() const { return zones ? 2 : std::clamp(current().cfg.rows, 1, 4); }
 
 void ChordMatch::setRows(int r) {
   r = std::clamp(r, 1, 4);
@@ -635,6 +637,7 @@ const Chord* ChordMatch::harm() const {
   const ChordSet& s = current();
   int n = rows() * 8;
   if (fLaneOn && fCur < 0) return &fLane;
+  if (zones) return zoneChord(std::max(0, fCur), &fHarm) ? &fHarm : nullptr;
   if (fCur >= 0 && fCur < n && s.has[fCur]) return &s.ch[fCur];
   for (int i = 0; i < n; ++i) if (s.has[i]) return &s.ch[i];
   return nullptr;
@@ -642,6 +645,7 @@ const Chord* ChordMatch::harm() const {
 
 std::map<int, int> ChordMatch::hintMap() const {
   if (!hintsOn) return {};
+  if (zones) { Chord c; zoneChord(0, &c); return hints(fZ, fCur, 2); }
   return hints(current(), fCur, rows());
 }
 
@@ -693,6 +697,7 @@ void ChordMatch::stop(int key, PadSink* out) {
 
 void ChordMatch::press(int x, int y, float vel, PadSink* out, double now) {
   if (x < 0 || x > 7 || y < 0 || y > 7) return;
+  if (zones) { zonePress(x, y, vel, out, now); return; }
   const ChordSet& s = current();
   int pad = y * 8 + x;
   if (isChordPad(x, y)) {
@@ -718,6 +723,15 @@ void ChordMatch::press(int x, int y, float vel, PadSink* out, double now) {
 
 void ChordMatch::release(int x, int y, PadSink* out) {
   int pad = y * 8 + x;
+  if (zones && toolAt(x, y) >= 0) {
+    if (toolAt(x, y) != (int)ZoneTool::Hold) return;
+    fToolDown = false;
+    if (fToolUsed) { fProgAt = fProgBar = -1; return; }  // chords were tapped meanwhile: they play now
+    if (!prog.empty() || fHeld >= 0) silence(out);        // a tap stops what goes on by itself
+    zone.hold = !zone.hold;
+    return;
+  }
+  if (zones && isChordPad(x, y) && (zone.hold || !prog.empty())) return;  // it stays
   if (fDown.count(64 + pad)) fHeld = -1;
   stop(pad, out);
   stop(64 + pad, out);
@@ -725,6 +739,7 @@ void ChordMatch::release(int x, int y, PadSink* out) {
 
 std::array<PadLook, 64> ChordMatch::look() const {
   std::array<PadLook, 64> L{};
+  if (zones) { zoneLook(L); return L; }
   const ChordSet& s = current();
   int R = rows();
   auto H = hintMap();

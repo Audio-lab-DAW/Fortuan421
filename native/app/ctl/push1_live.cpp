@@ -94,9 +94,18 @@ void Push1::wantLiveScreen(Want& w) const {
       next = shortName(next, 17 - in.size()) + in;
     }
   }
-  L[0] = cells8(names);
-  L[1] = cells4({fLive.on ? fLive.part >= 0 ? name(fLive.part) : "Live" : "Live is off", round, next, tracks});
-  if (fLive.song.empty()) L[2] = "";
+  L[0] = cells4({fLive.on ? fLive.part >= 0 ? name(fLive.part) : "Live" : "Live is off", round, next, tracks});
+  // the dials: what you chose for this part, else the tracks' names over their buttons
+  std::vector<std::string> dials, values;
+  if (fPage == Page::Device)
+    for (int i = 0; i < 8; ++i)
+      if (const CParam p = fM.param("lm:" + std::to_string(i)); p.valid()) {
+        dials.push_back(shortName(p.name, 8));
+        values.push_back(shortName(p.text, 8));
+      }
+  L[1] = cells8(dials.empty() ? names : dials);
+  if (fTouched >= 0 && fTouched < 8 && !dials.empty()) L[2] = cells8(values);
+  else if (fLive.song.empty()) L[2] = dials.empty() ? "" : cells8(values);
   else {
     std::string a = "Next song: " + (fLive.songWaits ? ">" + shortName(fLive.song, 20) : shortName(fLive.song, 21));
     a.resize(34, ' ');  // half of the display

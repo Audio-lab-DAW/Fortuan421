@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 12): Ableton Push 1 (see push1.h).
 #include "ctl/push1.h"
+#include "ctl/push_help.h"
 
 #include <algorithm>
 #include <cctype>
@@ -172,7 +173,9 @@ static const float kMeterDb[7] = {-48, -36, -24, -15, -9, -4.5f, -1.5f};
 // ================================================================ life
 // a wake may come a moment early: the step it came for is taken then
 constexpr double kGlowLead = 0.002;
-constexpr double kCueStep = 0.014;  // a wave moves every frame
+constexpr double kMotionStep = 0.028;  // a picture moves in steps the pads can show, and only what changes is sent
+constexpr double kHit = .1;             // how long a pressed pad flashes
+constexpr double kViewHold = .25, kRunStep = .12;  // as in push1_second.cpp
 constexpr double kSaySec = 1.8;  // how long a line about what just happened stays on the screen
 
 Push1::Push1(Hub& hub, Send send) : fHub(hub), fM(hub.model()), fSend(std::move(send)), fArp(hub.model()) { loadOpts(); }
@@ -235,6 +238,10 @@ void Push1::loadOpts() {
   fO.bright = br == "low" ? 0 : br == "medium" ? 1 : 2;
   const int h = std::atoi(p->text("midi.pushHold").c_str());
   if (h >= 50) fO.holdMs = h;
+  if (const frame::Json e = p->get("midi.pushLight"); e.type == frame::Json::Obj) {  // what the light check found
+    fEye.a = std::clamp(e.getNum("a", fEye.a), .3, 6.0);
+    fEye.b = std::clamp(e.getNum("b", fEye.b), .015, .4);
+  }
 }
 
 void Push1::saveOpts() {
@@ -268,7 +275,7 @@ void Push1::send(std::initializer_list<uint8_t> b) {
 void Push1::hello() {
   send({SX[0], SX[1], SX[2], SX[3], kLiveMode, 0, 1, 0, 0xF7});
   send({SX[0], SX[1], SX[2], SX[3], kPressure, 0, 1, (uint8_t)(fO.pressure == 2 ? 1 : 0), 0xF7});
-  send({SX[0], SX[1], SX[2], SX[3], kStrip, 0, 1, (uint8_t)(fO.strip == 1 ? 10 : 6), 0xF7});
+  send({SX[0], SX[1], SX[2], SX[3], kStrip, 0, 1, (uint8_t)kStripFree, 0xF7});  // its 24 lights are ours (wantStrip)
 }
 
 void Push1::attach() {
@@ -284,7 +291,16 @@ void Push1::sayAgain() {
   hello();
   for (auto& l : fSentLine) l = std::string(68, '\x01');  // nothing known: everything goes out once
   fSentPad.fill(255);
+  fSentDrive.fill(-1);
+  fSentStrip.fill(255);
   fSentBtn.fill(255);
+  if (fHub.now() - fSignAt > 30) {  // it wakes with the app's sign
+    fSignAt = fHub.now();
+    Motion m;
+    m.kind = Motion::Sign;
+    m.len = 1.3;
+    startMotion(std::move(m));
+  }
   paint();
 }
 
@@ -299,7 +315,12 @@ void Push1::detach() {
   releasePads();
   fLamps.clear();
   fHeld.clear();
-  endCue();
+  endMotion();
+  closeView();
+  fCheck.stop();
+  for (auto& g : fGlide) fM.gestureEnd(g.id);
+  fGlide.clear();
+  { const auto m = stripMessage({}); fSend(m.data(), m.size()); }
   fWave = {};
   fNoteFlashEnd = -1;
   for (int i = 0; i < 4; i++) send({SX[0], SX[1], SX[2], SX[3], (uint8_t)(kClear + i), 0, 0, 0xF7});
@@ -308,6 +329,8 @@ void Push1::detach() {
     if (fSentBtn[cc] && fSentBtn[cc] != 255) send({0xB0, (uint8_t)cc, 0});
   for (auto& l : fSentLine) l.assign(68, ' ');
   fSentPad.fill(0);
+  fShown.fill({});
+  fSentStrip.fill(0);
   fSentBtn.fill(0);
   fAttached = false;
   fM.focus("", 0, 0, -1);
@@ -387,6 +410,13 @@ std::vector<std::string> Push1::knobParams(std::vector<std::string>* names) {
     return ids;
   }
   if (pg == Page::Clip) return ids;  // its knobs are no parameters
+  if (liveShown() && pg == Page::Device) {  // Live: the dials you chose for the part that plays
+    for (int i = 0; i < 8; i++) if (const CParam p = fM.param("lm:" + std::to_string(i)); p.valid()) ids.push_back(p.id);
+    if (!ids.empty()) {
+      if (names) *names = {"Live", "1/1", "1/1"};
+      return ids;
+    }
+  }
   if (pg == Page::Master) {
     const auto all = fM.masterParams();
     fMasterBank = std::clamp(fMasterBank, 0, std::max(0, ((int)all.size() - 1) / 8));
@@ -446,6 +476,7 @@ bool Push1::message(const uint8_t* b, size_t n) {
   if (n < 2 || b[0] >= 0xF0) return false;
   const int c = b[0] & 0xF0, d1 = b[1], d2 = n > 2 ? b[2] : 0;
   if ((c == 0x90 || c == 0x80) && d1 >= 36 && d1 <= 99) {
+    fCc = -1;
     padMsg(d1, d2, c == 0x90 && d2 > 0);
   } else if (c == 0x90 || c == 0x80) {
     touch(d1, c == 0x90 && d2 > 0);
@@ -460,17 +491,16 @@ bool Push1::message(const uint8_t* b, size_t n) {
     }
     return true;
   } else if (c == 0xE0) {
-    const float v = (((d2 << 7) | d1) - 8192) / 8192.f;
-    for (int t : playTracks()) {
-      if (fO.strip == 1) fM.cc(t, 1, (v + 1) / 2);
-      else fM.bend(t, v);
-    }
+    stripMsg((((d2 << 7) | d1) - 8192) / 8192.f);
+    paint();
     return true;
   } else if (c == 0xB0) {
     const auto was = flashState();
+    fCc = -1;
+    fPictured = false;
     if ((d1 >= Enc0 && d1 <= MasterEnc) || d1 == Tempo || d1 == Swing) encoder(d1, d2);
     else button(d1, d2 > 0);
-    flashChange(was);
+    if (!fPictured) flashChange(was);
   } else {
     return false;
   }
@@ -493,8 +523,9 @@ void Push1::mirrorPad(int i, bool down, int vel) {
 
 void Push1::mirrorButton(int cc, bool down) {
   const auto was = flashState();
+  fPictured = false;
   button(cc, down);
-  flashChange(was);
+  if (!fPictured) flashChange(was);
   paint();
   fHub.rewake();
 }
@@ -521,6 +552,10 @@ int Push1::tab() const {
 }
 
 void Push1::showTab(Tab t) {
+  const Now was = now();
+  fPictured = false;
+  fCc = -1;
+  closeView();
   const bool same = tab() == (int)t;
   closeBrowser();
   if (t != Tab::Match || !same) fScales = fRepeatPage = false;
@@ -533,6 +568,7 @@ void Push1::showTab(Tab t) {
       fChordTab = t == Tab::Chords;
     }
   }
+  showChange(was);
   paint();
   fHub.rewake();
 }
@@ -549,9 +585,11 @@ bool Push1::tabOn(Tab t) const {
 
 void Push1::switchTab(Tab t) {
   const auto was = flashState();
+  fPictured = false;
   if (t == Tab::Arp) {
     fArp.setOn(!fArp.on, fHub.now());
-    cue(fArp.on ? Cue::RepeatOn : Cue::RepeatOff);
+    fCc = Repeat;
+    picture(pic::Repeat, fArp.on);
   } else if (t == Tab::Scales) {
     fO.inKey = !fO.inKey;
   } else if (t == Tab::Chords) {
@@ -570,7 +608,23 @@ void Push1::switchTab(Tab t) {
 void Push1::padMsg(int note, int vel, bool on) {
   const int i = note - 36, x = i % 8, y = i / 8;
   const Mode md = mode();
-  if (on) fHeld.insert(note); else fHeld.erase(note);
+  if (on) { fHeld.insert(note); fHitT[(size_t)i] = fHub.now(); } else fHeld.erase(note);
+  if (fCheck.on()) {
+    if (on && !fCheck.done() && x != 3 && x != 4) fCheck.answer(x > 3);
+    if (fCheck.done()) {  // the app knows your eyes and your Push now
+      fEye = fCheck.eye();
+      if (auto* p = fHub.prefs()) { frame::Json j = frame::Json::object(); j.set("a", fEye.a).set("b", fEye.b); p->set("midi.pushLight", j); }
+      fCheck.stop();
+      sayLine("Light check done: " + std::to_string(fEye.steps()) + " steps can be told apart");
+    }
+    return;
+  }
+  if (on ? fView != View::None : fViewPads.count(i) > 0) {  // over what the pads play lies a view
+    if (on) fViewPads.insert(i); else fViewPads.erase(i);
+    viewPad(i, on, vel);
+    return;
+  }
+  if (on && onPad) onPad(i);
   if (setsOpen()) { setsPad(i, on, vel); return; }
   if (fBrKind >= 0 && fBrKind != 2) { if (on) browserPad(x, 7 - y); return; }  // the pads show the lists; with Browse they go on playing
   if (md == Mode::Session && liveShown()) {
@@ -586,24 +640,42 @@ void Push1::padMsg(int note, int vel, bool on) {
     return;
   }
   if (md == Mode::Mixer) {
-    if (on && fTrackBank + x < (int)fM.tracks().size()) fM.selectTrack(fTrackBank + x);
+    const auto ts = fM.tracks();
+    const int t = fTrackBank + x;
+    if (!on || t >= (int)ts.size()) return;
+    fM.selectTrack(t);
+    if (y == 0) return;
+    // a height: the level glides there, the top row is 0 dB; the lowest one again = silence
+    const std::string id = "hd:" + ts[(size_t)t].id;
+    const double unity = fM.paramDefault(id), from = fM.param(id).norm;
+    const double to = y == 1 && std::fabs(from - unity / 7) < .01 ? 0 : unity * y / 7;
+    for (size_t k = 0; k < fGlide.size(); k++) if (fGlide[k].id == id) { fGlide[k] = {id, from, to, fHub.now()}; return; }
+    fM.gestureBegin(id);
+    fGlide.push_back({id, from, to, fHub.now()});
     return;
   }
   if (md == Mode::Chord) {
     auto* cm = fM.chordMatch();
+    if (cm->cm.toolAt(x, y) == (int)midiwin::ZoneTool::Hold) fToolT = on ? fHub.now() : -1;
     if (on) cm->padDown(x, y, fAccent ? 1.f : std::clamp(vel / 127.f, 0.05f, 1.f));
     else cm->padUp(x, y);
     return;
   }
+  if (md == Mode::Drum && y < 4 && x > 3) { drumExtra(x, y, on); return; }
   if (md == Mode::Drum && y >= 4) {  // the step lane: 32 steps of 1/16 of the selected pad, top row first
-    if (!on) return;
+    // a new step is there at once; one that was there goes when the pad is let go, unless it was held to change its shape
     const int sel = fM.selectedTrack(), pitch = 36 + fDrumSel;
     stepPages();
-    const int first = fStepPage * kSteps, step = (7 - y) * 8 + x;
-    int ps;
-    auto st = fM.steps(sel, pitch, kSteps, 0.25, &ps, first);
-    const bool was = step < (int)st.size() && st[step];
-    fM.setStep(sel, pitch, first + step, 0.25, !was, fAccent ? 1.f : std::clamp(vel / 127.f, 0.3f, 1.f));
+    const int step = fStepPage * kSteps + (7 - y) * 8 + x;
+    if (!on) {
+      if (fStep.pad != i) return;
+      if (fStep.was && !fStep.shaped && fHub.now() - fHitT[(size_t)i] < .6) fM.setStep(sel, pitch, fStep.step, 0.25, false, 0);
+      fStep = {};
+      return;
+    }
+    const bool was = fM.step(sel, pitch, step, .25).on;
+    if (!was) fM.setStep(sel, pitch, step, 0.25, true, fAccent ? 1.f : std::clamp(vel / 127.f, 0.3f, 1.f));
+    fStep = {i, step, was, false};
     return;
   }
   if (!on) { releasePad(note); return; }
@@ -627,7 +699,14 @@ void Push1::padMsg(int note, int vel, bool on) {
 }
 
 void Push1::touch(int note, bool on) {
-  if (note == 12) return;  // the touch strip's touch
+  if (note == 12) {  // the touch strip's touch
+    if (on) fStripDown = true, fStripAt = -1; else stripLeft();
+    return;
+  }
+  if (fView == View::Help) {
+    if (on) fHelpId = note < 8 ? "enc" + std::to_string(note) : note == 8 ? "encM" : note == 9 ? "encS" : "encT";
+    return;
+  }
   const bool dial = page() == Page::Device || page() == Page::Volume || page() == Page::Pan || page() == Page::Master;
   if (on) {
     fTouched = note;
@@ -648,6 +727,9 @@ void Push1::touch(int note, bool on) {
 
 void Push1::encoder(int cc, int raw) {
   const int dl = raw < 64 ? raw : raw - 128;
+  if (fView == View::Help) { fHelpId = cc == Tempo ? "encT" : cc == Swing ? "encS" : cc == MasterEnc ? "encM" : "enc" + std::to_string(cc - Enc0); return; }
+  if (onTurn) onTurn(cc);
+  if (cc == Tempo && !setsOpen()) { leftDial(dl); return; }
   const Page pg = page();
   auto stepOf = [&](int k, int need) {  // menu knobs: a step per `need` clicks
     int& a = fEncAcc[k];
@@ -659,11 +741,6 @@ void Push1::encoder(int cc, int raw) {
   };
   if (setsOpen()) {  // knobs 1 and 2 pick the group and the preset, the others rest
     if (cc == Enc0 || cc == Enc0 + 1) setsKnob(cc - Enc0, stepOf(500 + cc, 2));
-    return;
-  }
-  if (cc == Tempo) {  // song position, 1 beat a click; Shift: tempo
-    if (fShift) fM.setBpm(std::clamp(fM.bpm() + dl, 20.0, 999.0));
-    else fM.setBeat(std::max(0.0, std::floor(fM.beat() + 1e-6) + dl));
     return;
   }
   if (cc == Swing) {  // the selected track's volume; Shift: master
@@ -700,7 +777,7 @@ void Push1::encoder(int cc, int raw) {
         const int o = fOct;
         fOct += s;
         if (padPitch(0, 0) < 0 && padPitch(7, 7) < 0) fOct = o;
-        if (fOct != o) flashText(std::to_string(shownOct()), s > 0 ? Cue::OctUp : Cue::OctDn);
+        if (fOct != o) rollNumber(shownOct() - s, shownOct(), std::clamp(shownOct(), 0, 7), s);
         break;
       }
       case 8:  // chords on the pads; with Shift their inversion
@@ -753,6 +830,7 @@ void Push1::encoder(int cc, int raw) {
     if (k == 1 && s) fQuantAmt = std::clamp(fQuantAmt + 10 * s, 0, 100);
     return;
   }
+  if (zoneDials() && k < 8) { zoneTurn(k, stepOf(800 + k, k == 2 ? 2 : 4)); return; }
   const double dn = dl / 127.0 * (fShift ? .1 : 1);
   if (pg == Page::Master && k == 8) {
     const auto all = fM.masterParams();
@@ -780,10 +858,12 @@ void Push1::encoder(int cc, int raw) {
     }
     return;
   }
-  nudge(knobParam(k), dn);
+  const std::string id = knobParam(k);
+  if (!id.empty() && fHeld.empty() && fView == View::None && fBrKind < 0) fTurned.id = id, fTurned.k = k, fTurned.t = fHub.now();
+  nudge(id, dn);
 }
 
-void Push1::flash() { fFlashT = fHub.now(); endCue(); }
+void Push1::flash() { fFlashT = fHub.now(); endMotion(); }
 
 void Push1::closeBrowser() {
   if (fBrKind < 0) return;
@@ -936,14 +1016,46 @@ std::vector<std::string> Push1::layers() const {
 
 void Push1::button(int cc, bool down) {
   const PushControl* c = pushButton(cc);
+  fCc = cc;
+  if (down && c) {
+    fLastCc = cc;
+    fLastCcT = fHub.now();
+    fRipple.cc = cc;
+    fRipple.t = fHub.now();
+  }
+  if (onButton) onButton(cc, down);
   if (cc == Shift || !c) { press(cc, down); return; }  // Shift always is Shift
   if (cc == Select || cc == Delete) fHeldMod = down ? c->id : fHeldMod == c->id ? "" : fHeldMod;
+  if (fCheck.on()) { if (down) stopLightCheck(); return; }
+  const Now was = now();
   if (!down) {
     auto it = fPressed.find(cc);
     if (it == fPressed.end()) return;
     const std::string a = it->second;
     fPressed.erase(it);
+    if (fWait.cc == cc) {  // it waited whether it is a tap: now it is one, or its view closes
+      const bool looked = fView != View::None && !fViewStay, used = fWait.used;
+      const int n = a == "duplicate" ? fCopies : 1;
+      fWait = {};
+      fCopies = 1;
+      if (looked) closeView();
+      const bool tapOnly = a == "openpiano" || a == "learn" || a == "m_session" || a == "loop";
+      if (a == "metro" || used || (looked && tapOnly)) return;
+      for (int k = 0; k < n; k++) { act(*c, a, true); act(*c, a, false); }
+      showChange(was);
+      return;
+    }
+    const bool held = fHoldBtn == cc, open = fHoldOpen;
     act(*c, a, false);
+    if (!held) endPeek(cc);
+    else if (!open) showChange(fHoldNow);  // a tap after all
+    return;
+  }
+  if (fView == View::Help && cc != User) {  // it only explains itself
+    if (cc == Select && fViewStay) { closeView(); return; }
+    explain(c->id);
+    fPressed[cc] = "none";
+    fViewT = fHub.now();  // its picture is drawn anew
     return;
   }
   // while a list is open its own buttons work the list
@@ -955,7 +1067,29 @@ void Push1::button(int cc, bool down) {
     if (a.empty()) a = "none";
   }
   fPressed[cc] = a;
+  if (fViewStay) {  // a page of the map: its own arrows, the button of the page or any other page leaves it
+    if (fView == View::Loop && (cc == Up || cc == Down)) { fLoopTop = std::max(0, fLoopTop + (cc == Down ? 8 : -8)); fPressed[cc] = "none"; return; }
+    if (a != "play" && a != "stop" && a != "record" && a != "metro") {
+      const bool mine = viewOf(a) == fView || a == "m_note";
+      closeView();
+      if (mine) { fPressed[cc] = "none"; picture(pic::Loop, false); return; }
+    }
+  }
+  if (const View v = viewOf(a); v != View::None && !list) {
+    fWait = {cc, a, fHub.now(), a == "metro"};
+    fCopies = 1;
+    if (a != "metro") return;  // the rest waits for the finger to leave
+    act(*c, a, true);
+    fWait.used = false;
+    showChange(was);
+    return;
+  }
+  if (a == "m_device" || a == "m_volume" || a == "m_pan" || a == "m_track" || a == "m_browse") {
+    if (!(a == "m_device" && was.pg == Page::Device && !fTrackKnobs && was.md != Mode::Mixer)) startPeek(cc);
+  }
   act(*c, a, true);
+  // what may still be taken back gets its picture when the button is let go
+  if (fHoldBtn == cc && !fHoldOpen) fHoldNow = was; else showChange(was);
 }
 
 void Push1::act(const PushControl& c, const std::string& action, bool down) {
@@ -977,6 +1111,11 @@ void Push1::act(const PushControl& c, const std::string& action, bool down) {
   const auto ts = fM.tracks();
   const int t = fTrackBank + std::max(0, c.column);
   const bool there = t < (int)ts.size();
+  if (action == "tsel" && there && fView == View::Delete) {
+    fWait.used = true;
+    fM.deleteTrack(t);
+    return;
+  }
   if (action == "tsel" && there) {
     fM.selectTrack(t);
     fDevice = fTrackKnobs ? 0 : -1;
@@ -1008,13 +1147,20 @@ void Push1::act(const PushControl& c, const std::string& action, bool down) {
 void Push1::press(int cc, bool down) {
   const double now = fHub.now();
   if (cc == Shift) { fShift = down; return; }
-  if (cc == Select) { fSelectHeld = down; if (down && fBrKind >= 0) browserSelect(); return; }
+  if (cc == Select) {
+    fSelectHeld = down;
+    fSelectT = -1;
+    if (!down) { if (fView == View::Pages) closeView(); }
+    else if (fBrKind >= 0) browserSelect();
+    else if (!setsOpen()) fSelectT = now;  // still down later: the map of pages
+    return;
+  }
   if (down) { fSay.clear(); fSayT = -1; }  // the next press is about something else
   if (down && fClipTurned) { fClipTurned = false; fM.clipDone(); }
   if (cc == Repeat || cc == Scales || cc == Quantize || cc == FixedLen) {
     if (!down) { releaseHold(cc); return; }
     if (fShift && cc != FixedLen) {
-      if (cc == Quantize) fM.quantize(fQuantGrid, fQuantAmt / 100.0);
+      if (cc == Quantize) { fM.quantize(fQuantGrid, fQuantAmt / 100.0); picture(pic::Quantize); }
       return;
     }
     // tap acts at once (feels instant); still down at the hold time = the hold page, and the tap is taken back
@@ -1025,7 +1171,7 @@ void Push1::press(int cc, bool down) {
     fSnapScalesOn = fScalesOn;
     fSnapRepeat = fRepeatPage;
     fSnapArp = fArp.on;
-    if (cc == Quantize) { fM.quantize(fQuantGrid, fQuantAmt / 100.0); return; }
+    if (cc == Quantize) { fM.quantize(fQuantGrid, fQuantAmt / 100.0); picture(pic::Quantize); return; }
     if (cc == FixedLen) {
       const int n = fM.fixedBars(&fSnapFixed);
       fM.setFixedBars(n, !fSnapFixed);
@@ -1054,11 +1200,12 @@ void Push1::press(int cc, bool down) {
   const int nT = (int)ts.size(), sel = fM.selectedTrack();
   auto closeOverlays = [&] { closeBrowser(); fScales = false; fRepeatPage = false; };
   switch (cc) {
-    case Play: playPress(); break;
-    case Rec: fM.record(); break;
+    case Play: playPress(); picture(fM.playing() ? pic::Play : pic::Stop); break;
+    case Rec: { const bool was = fM.recording(); fM.record(); picture(pic::Rec, !was); break; }
     case Stop:
       if (fMode == Mode::Session && !liveShown() && sel >= 0) fM.stopTrack(sel);
       else fM.stop();
+      picture(pic::Stop);
       break;
     case Metro: fM.setMetronome(!fM.metronome()); break;
     case Tap: {
@@ -1066,23 +1213,28 @@ void Push1::press(int cc, bool down) {
       fTaps.push_back(now);
       if (fTaps.size() > 4) fTaps.erase(fTaps.begin());
       if (fTaps.size() >= 2) fM.setBpm(std::clamp(60.0 * (fTaps.size() - 1) / (fTaps.back() - fTaps.front()), 20.0, 999.0));
+      picture(pic::Tap);
       break;
     }
-    case Undo: if (fShift) fM.redo(); else fM.undo(); break;
-    case New: fM.newTrack(); break;
-    case Dup: fM.duplicate(); break;
-    case Delete: fM.deleteSel(); break;
+    case Undo:
+      if ((fShift ? fM.redoSteps() : fM.undoSteps()) == 0) { sayLine(fShift ? "Nothing to redo" : "Nothing to undo"); break; }
+      if (fShift) fM.redo(); else fM.undo();
+      picture(fShift ? pic::Redo : pic::Undo);
+      break;
+    case New: fM.newTrack(); picture(pic::New); break;
+    case Dup: fM.duplicate(); picture(pic::Dup); break;
+    case Delete: fM.deleteSel(); picture(pic::Delete); break;
     case Accent:
       fAccent = !fAccent;
-      cue(fAccent ? Cue::AccentOn : Cue::AccentOff);
       break;
     case OctUp:
     case OctDn: {
       if (mode() == Mode::Drum) { turnPage(cc == OctUp ? 1 : -1); break; }
+      if (mode() == Mode::Chord) { zoneTurn(6, cc == OctUp ? 1 : -1); break; }
       const int o = fOct;
       fOct += cc == OctUp ? 1 : -1;
       if (fOct < -2 || fOct > 9 || (padPitch(0, 0) < 0 && padPitch(7, 7) < 0)) fOct = o;
-      if (fOct != o) flashText(std::to_string(shownOct()), fOct > o ? Cue::OctUp : Cue::OctDn);
+      if (fOct != o) rollNumber(shownOct() - (fOct - o), shownOct(), std::clamp(shownOct(), 0, 7), fOct - o);
       saveOpts();
       break;
     }
@@ -1116,14 +1268,12 @@ void Push1::press(int cc, bool down) {
         fTrackKnobs = false;
         fDevice = -1;
         if (fMode == Mode::Mixer) fMode = Mode::Note;
-        cue(Cue::Ripple);
         break;
       }
       if (fPage == Page::Device && !fScales && !fRepeatPage && fBrKind < 0) { openBrowser(0); break; }
       closeOverlays();
       if (fMode == Mode::Mixer) fMode = Mode::Note;
       setPage(Page::Device);
-      cue(Cue::Ripple);
       break;
     case Track: {  // the track's own controls, and back
       const bool was = fPage == Page::Device && fTrackKnobs && !fScales && !fRepeatPage && fBrKind < 0;
@@ -1143,8 +1293,11 @@ void Push1::press(int cc, bool down) {
       if (!was && p == Page::Master) { fMasterBank = 0; fM.showMaster(true); }
       break;
     }
-    case Double: sayLine(sel < 0 ? "No track" : fM.doubleClip(sel)); break;
-    case Automation: sayLine("Automation: " + fM.nextAutoMode()); break;
+    case Double:
+      sayLine(sel < 0 ? "No track" : fM.doubleClip(sel));
+      if (sel >= 0) picture(pic::Double);
+      break;
+    case Automation: sayLine("Automation: " + fM.nextAutoMode()); picture(pic::Auto, fM.autoRecording()); break;
     case Browse: openBrowser(2); break;
     case AddFx: openBrowser(1); break;
     case AddTrack: openBrowser(3); break;
@@ -1156,12 +1309,10 @@ void Push1::press(int cc, bool down) {
         fMode = Mode::Note;
         setPage(Page::Device);
         fM.openMixer(false);
-        cue(Cue::MixerOff);
       } else {
         setPage(Page::Volume);
         fMode = Mode::Mixer;
         fM.openMixer(true);
-        cue(Cue::MixerOn);
       }
       break;
     case Pan: {
@@ -1264,10 +1415,6 @@ void Push1::turnPage(int d) {
 void Push1::releaseHold(int cc) {
   if (fHoldBtn != cc) return;
   if (cc == Note && fHoldOpen) setsEnd();
-  if (!fHoldOpen && (cc == Scales || cc == Repeat)) {  // a tap: only now it is sure that it switches something
-    if (fArp.on != fSnapArp) cue(fArp.on ? Cue::RepeatOn : Cue::RepeatOff);
-    else if (cc == Scales && fScales != fSnapScales) cue(fScales ? Cue::ScalesOn : Cue::ScalesOff);
-  }
   fHoldBtn = -1;
   fHoldOpen = false;
 }
@@ -1280,35 +1427,103 @@ void Push1::releaseHold(int cc) {
 void Push1::wantChordPads(Want& w) {
   auto* cm = fM.chordMatch();
   const auto look = cm->cm.look();
-  const bool up = std::fmod(fHub.now(), 1.2) < 0.6;
+  const double t = fHub.now(), breath = .5 + .5 * std::sin(t * 5);
+  const bool z = cm->cm.zones;
+  const double beat = fM.playing() ? fM.beat() : 0, inBeat = beat - std::floor(beat);
+  const bool pulse = fM.playing() && inBeat < .2;  // the safe notes light on every beat
+  const int next = cm->cm.progNext();
+  const double bar = fM.playing() ? (beat - fM.barAt(beat).start) / std::max(.25, fM.barAt(beat).len) : std::fmod(std::max(0.0, t - fProgT0) * fM.bpm() / 240, 1.0);
   for (int i = 0; i < 64; i++) {
     const midiwin::PadLook& L = look[i];
     w.padRaw[i] = true;
-    if (!L.color) { w.pad[i] = 0; continue; }
-    const uint8_t c = colorOf(L.color & 0xffffff);
-    if (L.held) { w.pad[i] = kWhite; continue; }
+    if (!L.color) { lit(w, i, 0, 0); continue; }
+    const uint32_t c = L.color & 0xffffff;
+    const bool hit = fHeld.count(36 + i) && t - fHitT[(size_t)i] < kHit;
+    if (L.tool >= 0) {
+      lit(w, i, c, hit ? fLv.flash : L.on ? fLv.info : fLv.rest);
+      if (L.tool == (int)midiwin::ZoneTool::Hold && L.on && std::fmod(t, 1.3) < .1) lit(w, i, c, 2);
+      continue;
+    }
+    if (L.held && !L.chord) { lit(w, i, pic::hue::Green, hit ? fLv.flash : fLv.mark); continue; }
+    if (L.held && !z) { lit(w, i, 0xffffff, hit ? fLv.flash : fLv.info); continue; }
     if (L.fx) {  // the pad's own effect, stepped here
-      const double t = fHub.now();
+      const int top = L.shade == 0 ? fLv.info : L.shade == 1 ? fLv.mark : fLv.rest;
       if (L.fx == 1) {
         const double h = std::fmod(t / 4 + i * .03, 1.0) * 14;  // round the palette's fourteen hues
-        w.pad[i] = shade((uint8_t)(5 + 4 * std::min(13, (int)h)), L.shade);
+        lit(w, i, rgbOf((uint8_t)(5 + 4 * std::min(13, (int)h))), top);
       } else if (L.fx <= 4) {
         const double per = L.fx == 2 ? 2 : L.fx == 3 ? 1 : .5, ph = (1 - std::cos(2 * 3.14159265358979 * t / per)) / 2;
-        w.pad[i] = shade(c, std::max(L.shade, 2 - std::min(2, (int)(ph * 3))));
+        lit(w, i, c, 1 + (int)std::lround(ph * (top - 1)));
       } else {
         const double per = L.fx == 5 ? 1 : L.fx == 6 ? .5 : .25;
-        w.pad[i] = std::fmod(t / per, 1.0) < .5 ? shade(c, L.shade) : 0;
+        lit(w, i, c, std::fmod(t / per, 1.0) < .5 ? top : 0);
       }
       continue;
     }
     if (L.chord) {
-      const int x = i % 8, y = i / 8;
-      const bool last = cm->cm.chordIndex(x, y) == cm->cm.cur();
-      w.pad[i] = last ? c : L.hint >= 0 && cm->cm.hintsOn ? (up ? c : shade(c, 1)) : shade(c, L.shade);
+      const int k = cm->cm.chordIndex(i % 8, i / 8);
+      const bool last = k == cm->cm.cur();
+      const auto& prog = cm->cm.prog;
+      const bool in = std::find(prog.begin(), prog.end(), k) != prog.end();
+      int step = L.held || last ? fLv.info : L.shade == 1 ? fLv.rest : 2;
+      if (!last && L.hint >= 0 && cm->cm.hintsOn && prog.empty()) step = fLv.rest + (int)std::lround((fLv.mark - fLv.rest) * breath);
+      if (in && !last) step = k == next && bar > .5 ? (std::fmod(t, .25) < .125 ? fLv.flash : fLv.rest) : 5;
+      lit(w, i, c, hit ? fLv.flash : step);
+    } else if (z) {
+      const int step = L.level == 0 ? fLv.mark : L.level == 1 ? (int)std::lround(fLv.mark * .8) : L.level == 2 ? 2 : 1;
+      lit(w, i, L.level == 3 ? cm->cm.harm() ? c : 0 : c, pulse && L.level <= 1 ? fLv.info : step);
     } else {
-      w.pad[i] = shade(c, L.shade);
+      lit(w, i, c, L.level == 0 ? fLv.mark : fLv.rest);
     }
   }
+  if (fPourT >= 0 && z) {  // a new chord's colour runs down into the melody
+    const float row = (float)((t - fPourT) / .45 * 6);
+    const uint32_t c = cm->cm.cur() >= 0 ? look[(size_t)((7 - cm->cm.cur() / 8) * 8 + cm->cm.cur() % 8)].color & 0xffffff : 0;
+    for (int y = 0; y < 5 && c; y++)
+      if (std::fabs((5 - y) - row) < .6f) for (int x = 0; x < 8; x++) if (!fHeld.count(36 + y * 8 + x)) lit(w, y * 8 + x, c, fLv.info);
+  }
+}
+
+bool Push1::zoneDials() const { return fPage == Page::Device && !fScales && !fRepeatPage && fBrKind < 0 && mode() == Mode::Chord && !setsOpen() && fM.chordMatch()->cm.zones; }
+
+// the dials of Chord Match: spice, width, strum, bass, and at the right end the melody's octave and the preset
+bool Push1::zoneTurn(int k, int s) {
+  auto* cm = fM.chordMatch();
+  if (!s || !cm->cm.zones) return false;
+  if (k < 4) {
+    cm->turnZone(k, s);
+    if (fHeld.empty()) fTurned.id = "cm:" + std::to_string(k), fTurned.k = k, fTurned.t = fHub.now();
+  } else if (k == 6) {
+    auto& o = cm->cm.zone.oct;
+    const int was = o;
+    o = std::clamp(o + s, -2, 2);
+    if (o != was) { rollNumber(3 + was, 3 + o, 3 + o, s); cm->zonesChanged(); }
+  } else if (k == 7) {
+    const int n = cm->cm.count();
+    cm->cm.load(((cm->cm.selected() + s) % n + n) % n);
+    cm->saveCmb();
+    cm->cmbChanged();
+  }
+  return true;
+}
+
+// chords that play by themselves: a new one with every bar of the song, or of its tempo while it stands
+void Push1::stepChords(double now) {
+  auto* cm = fM.chordMatch();
+  if (!cm || fMode != Mode::Chord) { fPourT = -1; return; }
+  if (fToolT >= 0 && now - fToolT > .6 && cm->cm.holdDown() && cm->cm.prog.empty()) {  // Hold, and no chord comes: four that fit
+    fToolT = -1;
+    cm->cm.suggest();
+    sayLine("Four chords that follow each other well. Let go: they play");
+  }
+  if (cm->cm.progOn()) {
+    if (fProgT0 <= 0) fProgT0 = now;
+    cm->chordBar(fM.playing() ? fM.barAt(fM.beat()).bar : (int64_t)1000000 + (int64_t)std::floor((now - fProgT0) * fM.bpm() / 240));
+  } else {
+    fProgT0 = 0;
+  }
+  if (cm->cm.cur() != fPourCur) { fPourCur = cm->cm.cur(); fPourT = now; }
+  if (fPourT >= 0 && now - fPourT > .5) fPourT = -1;
 }
 
 double Push1::period() const {
@@ -1316,11 +1531,19 @@ double Push1::period() const {
   auto take = [&](double v) { if (p == 0 || v < p) p = v; };
   if (fMode == Mode::Mixer) take(0.04);
   if (fFlashT >= 0) take(0.05);
+  if (buttonsMove()) take(0.02);
+  if (!fGlide.empty()) take(0.02);
+  if (fView == View::Notes) take(fM.playing() ? 0.05 : 0.2);
+  else if (fView != View::None) take(0.1);
+  if (fTurned.t >= 0 || fDialT >= 0) take(0.1);
+  if (soundRuns()) take(kRunStep);
+  if (fM.playing() && fM.countIn() > 0) take(0.04);
+  if (!fHint.empty() || fHintPads) take(0.2);
   if (fM.metronome() || fM.playing() || fArp.on) take(0.1);
   if (liveShown()) { if (fLive.wait >= 0) take(0.15); }  // what waits blinks
   else if (fMode == Mode::Session) take(0.15);
   if (fMode == Mode::Chord && !setsOpen()) {
-    take(0.2);  // hint breathing
+    take(fPourT >= 0 ? 0.03 : 0.1);  // hints breathe, safe notes light on the beat
     for (auto& [pad, st] : fM.chordMatch()->cm.current().pads)
       if (st.fx) { take(0.1); break; }
   }
@@ -1337,7 +1560,10 @@ double Push1::nextDue() const {
   if (fHoldBtn >= 0 && !fHoldOpen) take(fHoldT + holdSec());
   if (period() > 0) take(fPeriodAt >= 0 ? fPeriodAt : fHub.now());
   take(fGlowAt);
-  if (fCueLen > 0 || fWave.level >= 0) take(fCueAt);
+  if (fMotion.kind != Motion::None || fWave.level >= 0) take(fMotionAt);
+  if (fWait.cc >= 0 && fView == View::None && fWait.action != "metro") take(fWait.t + kViewHold);
+  if (fSelectT >= 0) take(fSelectT + kViewHold);
+  for (int n : fHeld) if (const double t = fHitT[(size_t)(n - 36)] + kHit; t > fHub.now()) take(t);
   if (fNoteFlashEnd >= 0) take(fNoteFlashEnd);
   for (auto& s : fStrum) take(s.at);
   if (fSayT >= 0) take(fSayT + kSaySec);
@@ -1346,7 +1572,7 @@ double Push1::nextDue() const {
 
 void Push1::tick(double now) {
   // only a glow is due: just that light
-  const bool hold = fHoldBtn >= 0 && !fHoldOpen, rest = hold || fArp.on || fMode == Mode::Mixer || fFlashT >= 0 || fCueLen > 0 || fWave.level >= 0 ||
+  const bool hold = fHoldBtn >= 0 && !fHoldOpen, rest = hold || fArp.on || fMode == Mode::Mixer || fFlashT >= 0 || fMotion.kind != Motion::None || fWave.level >= 0 || !fHeld.empty() || fWait.cc >= 0 || fSelectT >= 0 ||
              (fNoteFlashEnd >= 0 && now >= fNoteFlashEnd - 0.001) || !fStrum.empty() || (fSayT >= 0 && now >= fSayT + kSaySec - 0.001) || period() > 0;
   if (!rest && fPeriodAt < 0 && fGlowAt >= 0) {
     if (now >= fGlowAt - 0.001) stepGlows(now);
@@ -1366,6 +1592,23 @@ void Push1::tick(double now) {
     if (fArp.on != fSnapArp) fArp.setOn(fSnapArp, now);
     if (fHoldBtn == FixedLen) fM.setFixedBars(fM.fixedBars(), fSnapFixed), fSay.clear(), fSayT = -1;
   }
+  if (fWait.cc >= 0 && fView == View::None && fWait.action != "metro" && now >= fWait.t + kViewHold - 0.001) openView(viewOf(fWait.action), false);
+  if (fSelectT >= 0 && now >= fSelectT + kViewHold - 0.001) { fSelectT = -1; openView(View::Pages, false); }
+  if (fDialT >= 0 && now - fDialT > .9) fDialT = -1;
+  if (fTurned.t >= 0 && now - fTurned.t > 1) fTurned.t = -1;
+  if (fSweep >= 0 && !buttonsMove()) fSweep = fRipple.t = -1;
+  stepGlides(now);
+  if (soundRuns()) {
+    if (now >= fRunAt - 0.001) {  // one column on: louder = taller
+      std::rotate(fRun.begin(), fRun.begin() + 1, fRun.end());
+      fRun[7] = std::clamp((fM.levelDb(fM.selectedTrack()) + 48) / 48, 0.f, 1.f);
+      fRunAt = now + kRunStep;
+    }
+  } else if (fRunAt >= 0) {
+    fRun.fill(0);
+    fRunAt = -1;
+  }
+  stepChords(now);
   if (fArp.on) fArp.step(now);
   if (fArp.count() != fArpCount) {
     fArpCount = fArp.count();
@@ -1374,12 +1617,12 @@ void Push1::tick(double now) {
     fNoteFlashEnd = -1;
   }
   stepStrum(now);
-  if (fCueLen > 0) {
-    if (fCueT < 0) fCueT = now;
-    else if (now - fCueT >= fCueLen) endCue();
+  if (fMotion.kind != Motion::None) {
+    if (fMotion.t < 0) fMotion.t = now;
+    else if (now - fMotion.t >= fMotion.len) endMotion();
   }
   if (fWave.level >= 0 && listWaveOver()) fWave = {};
-  if (now >= fCueAt - 0.001) fCueAt = now + kCueStep;
+  if (now >= fMotionAt - 0.001) fMotionAt = now + kMotionStep;
   if (fMode == Mode::Mixer) {
     auto ts = fM.tracks();
     for (int x = 0; x < 8; x++) {
@@ -1419,16 +1662,24 @@ void Push1::paint() {
   for (int i = 0; i < 4; i++)
     if (w.line[i] != fSentLine[i]) { sendLine(i, w.line[i]); changed = true; }
   for (int i = 0; i < 64; i++) {
-    uint8_t c = w.pad[i];
-    if (!w.padRaw[i] && fO.bright < 2 && c >= 3) {  // Pads brightness: ordinary colours one or two shades down
-      const int k = 2 - fO.bright;
-      if (c == kWhite) c = shade(c, k);
-      else if (c >= 4 && c < 60) {
-        const int o = (c - 4) % 4;  // 0 pale 1 full 2 medium 3 dim
-        if (o >= 1) c = (uint8_t)(c - o + std::min(3, o + k));
-      }
+    PadLight p = lightOf(w, i);
+    if (!w.padRaw[i] && fO.bright < 2 && p.step > 1) p.step = (int8_t)std::max(1, p.step - (2 - fO.bright));  // Pads brightness: what is lit for long
+    const int32_t drive = w.drive[i] >= 0 ? w.drive[i] : (int32_t)padDrive(p, fEye);
+    if (drive != fSentDrive[i]) {
+      const auto m = padMessage(i, (uint32_t)drive);
+      fSend(m.data(), m.size());
+      fSentDrive[i] = drive;
+      changed = true;
     }
-    if (c != fSentPad[i]) { send({0x90, (uint8_t)(36 + i), c}); fSentPad[i] = c; changed = true; }
+    changed |= p != fShown[i];
+    fShown[i] = p;
+    fSentPad[i] = w.pad[i];
+  }
+  if (w.strip != fSentStrip) {
+    const auto m = stripMessage(w.strip);
+    fSend(m.data(), m.size());
+    fSentStrip = w.strip;
+    changed = true;
   }
   for (int cc = 0; cc < 128; cc++) {
     if (w.btn[cc] == 255) continue;  // not a button we light
@@ -1466,9 +1717,56 @@ void Push1::sendLine(int i, const std::string& s) {
 
 void Push1::want(Want& w) {
   w.btn.fill(255);
+  w.drive.fill(-1);
   fLive = fM.live();
+  wantStrip(w);
+  if (fCheck.on()) {  // the light check: two pads, nothing else
+    const auto l = fCheck.lights();
+    for (int k = 0; k < 2; k++)
+      for (int x = 0; x < 3; x++)
+        for (int y = 2; y < 6; y++) {
+          const int i = y * 8 + (k ? 5 : 0) + x, v = (int)std::lround(l[(size_t)k]);
+          w.drive[(size_t)i] = v << 16 | v << 8 | v;
+          lit(w, i, 0xffffff, (int)std::lround(fEye.stepOf(v)));
+        }
+    wantButtons(w);
+    for (int cc = 0; cc < 128; cc++) if (w.btn[cc] != 255) w.btn[cc] = kOff;
+    w.glow.clear();
+    w.line = {cells4({"Light check", std::to_string(fCheck.round() + 1) + " of " + std::to_string(LightCheck::kRounds), "", "Any button: stop"}), "",
+              "  Press the brighter side. If you can't tell, just guess", ""};
+    for (auto& l2 : w.line) l2.resize(68, ' ');
+    return;
+  }
   wantPads(w);
-  if (fFlashT < 0) wantCue(w);
+  const bool lists = setsOpen() || (fBrKind >= 0 && fBrKind != 2);
+  if (fView != View::None) {
+    wantViewPads(w);
+  } else if (!lists && fFlashT < 0) {
+    if (double part = 0; const int n = fM.playing() ? fM.countIn(&part) : 0) {  // the count-in: 4 3 2 1, a ring closes with every beat
+      for (int i = 0; i < 64; i++) lit(w, i, 0, 0);
+      pic::figure((char)('0' + std::min(9, n)), 1, 0, 1, pic::hue::Red, [&](int x, int y, float, uint32_t rgb) { lit(w, (7 - y) * 8 + x, rgb, (int)std::lround(fLv.info * (1 - part * .6))); });
+      for (int k = 0; k < 28 && k < part * 28; k++) {
+        const int x = k < 8 ? k : k < 15 ? 7 : k < 22 ? 21 - k : 0, row = k < 8 ? 0 : k < 15 ? k - 7 : k < 22 ? 7 : 28 - k;
+        if (w.px[(size_t)((7 - row) * 8 + x)].step <= 0) lit(w, (7 - row) * 8 + x, pic::hue::Red, fLv.rest);
+      }
+    } else if (fDialT >= 0 && fHeld.empty() && fM.songBeats() > 0) {
+      for (int i = 0; i < 64; i++) lit(w, i, 0, 0);
+      wantSong(w, true);
+    } else if (soundRuns() && fHeld.empty()) {
+      for (int x = 0; x < 8; x++)
+        for (int y = 0; y < 8; y++) {
+          const float h = fRun[(size_t)x] * 4, d = y < 4 ? 3.f - y : y - 4.f;
+          lit(w, y * 8 + x, pic::hue::Red, d < h || (d < 1 && fRun[(size_t)x] >= 0) ? (x == 7 ? fLv.flash : d < h ? fLv.mark : 2) : 0);
+        }
+    } else if (fHeld.empty()) {
+      wantTurned(w);
+    }
+    wantMotion(w);
+  }
+  if (fHintPads)  // the tutorial: these ones
+    for (int i = 0; i < 64; i++) {
+      if (fHintPads >> i & 1) lit(w, i, fHintRgb, std::fmod(fHub.now(), .8) < .4 ? fLv.flash : fLv.rest);
+    }
   wantButtons(w);
   wantScreen(w);
   if (fSayT >= 0) w.line[3] = fSay;
@@ -1480,11 +1778,12 @@ void Push1::wantPads(Want& w) {
   const int ph = (int)std::floor(now / 0.15);  // the pulse / blink step (no MIDI clock on Push 1: we step it)
   auto pulse = [&](uint8_t c) { static const int s[4] = {0, 1, 2, 1}; return shade(c, s[ph & 3]); };
   auto blink = [&](uint8_t c) { return (ph / 2) & 1 ? c : (uint8_t)0; };
+  auto hit = [&](int i) { return now - fHitT[(size_t)i] < kHit; };
   if (setsOpen()) { wantSetPads(w); return; }
   if (fFlashT >= 0) {  // confirm: every pad white, then fading
     const double t = now - fFlashT;
     const uint8_t c = t < 0.06 ? kWhite : t < 0.3 ? kWhite : t < 0.55 ? 2 : t < 0.8 ? 1 : 0;
-    if (c) { w.pad.fill(c); w.padRaw.fill(true); return; }
+    if (c) { for (int i = 0; i < 64; i++) lit(w, i, 0xffffff, c == kWhite ? (t < 0.1 ? fLv.flash : fLv.mark) : c == 2 ? 4 : 1); return; }
   }
   if (fBrKind >= 0 && fBrKind != 2) { wantListPads(w); return; }
   auto ts = fM.tracks();
@@ -1509,9 +1808,16 @@ void Push1::wantPads(Want& w) {
     for (int x = 0; x < 8; x++) {
       const int t = fTrackBank + x;
       if (t >= (int)ts.size()) continue;
-      w.pad[x] = colorOf(ts[t].rgb);
-      for (int y = 1; y < 8; y++) w.pad[y * 8 + x] = fMeter[x] >= kMeterDb[y - 1] ? col[y - 1] : 0;
-      for (int y = 1; y < 8; y++) w.padRaw[y * 8 + x] = true;
+      lit(w, x, ts[t].rgb, t == sel ? fLv.info : fLv.mark, false);
+      const std::string id = "hd:" + ts[t].id;
+      const double unity = std::max(.01, fM.paramDefault(id));
+      const int cap = std::clamp((int)std::lround(fM.param(id).norm / unity * 7), 0, 7);  // where the fader stands: press another height
+      for (int y = 1; y < 8; y++) {
+        const bool on = fMeter[x] >= kMeterDb[y - 1];
+        if (on || y == cap) lit(w, y * 8 + x, on ? rgbOf(col[y - 1]) : 0xffffff, y == cap ? fLv.info : fLv.mark);
+        else if (y < cap) lit(w, y * 8 + x, ts[t].rgb, 1);
+        else w.padRaw[y * 8 + x] = true;
+      }
     }
     return;
   }
@@ -1520,10 +1826,10 @@ void Push1::wantPads(Want& w) {
     for (int d = 0; d < 16; d++) {
       const int i = (d / 4) * 8 + d % 4;
       if (d >= (int)pads.size() || pads[d].empty) { w.pad[i] = 0; continue; }
-      const uint8_t c = colorOf(pads[d].rgb);
       const bool held = fHeld.count(36 + i);
-      w.pad[i] = held ? kWhite : pads[d].mute ? 1 : d == fDrumSel ? shade(c, -1) : c;
-      w.padRaw[i] = held;
+      if (held) lit(w, i, 0xffffff, hit(i) ? fLv.flash : fLv.mark);
+      else if (pads[d].mute) lit(w, i, 0xffffff, 1, false);
+      else lit(w, i, pads[d].rgb, d == fDrumSel ? fLv.mark : fLv.rest, false);
     }
     // the step lane: on steps in the selected pad's colour, the playing step white, beats marked dim
     const uint8_t sc = fDrumSel < (int)pads.size() && !pads[fDrumSel].empty ? colorOf(pads[fDrumSel].rgb) : kPadGreen;
@@ -1533,9 +1839,11 @@ void Push1::wantPads(Want& w) {
     for (int k = 0; k < kSteps; k++) {
       const int i = (7 - k / 8) * 8 + k % 8;
       const bool on = k < (int)st.size() && st[k];
-      w.pad[i] = k == ps && fM.playing() ? kWhite : on ? sc : k % 4 == 0 ? 2 : 1;
-      w.padRaw[i] = true;
+      if (k == ps && fM.playing()) lit(w, i, 0xffffff, fLv.info);
+      else if (on) lit(w, i, rgbOf(sc), fStep.step == fStepPage * kSteps + k ? fLv.flash : fLv.mark);
+      else lit(w, i, 0xffffff, k % 4 == 0 ? 2 : 1);
     }
+    wantDrumExtra(w);
     return;
   }
   if (md == Mode::Chord) { wantChordPads(w); return; }
@@ -1552,10 +1860,11 @@ void Push1::wantPads(Want& w) {
       const int s = ((m - root) % 12 + 12) % 12;
       const bool inKey = fO.inKey || std::find(sc.begin(), sc.end(), s) != sc.end();
       if (!fArp.on && (fHeld.count(36 + i) || heldPitch.count(m))) {
-        w.pad[i] = tc == kPadGreen ? kWhite : kPadGreen;
-        w.padRaw[i] = true;  // played pads keep full brightness
-      } else {
-        w.pad[i] = s == 0 ? tc : inKey ? kWhite : 0;
+        lit(w, i, tc == kPadGreen ? 0xffffff : pic::hue::Green, fHeld.count(36 + i) && hit(i) ? fLv.flash : fLv.mark);  // a flash, then it stays lit
+      } else if (s == 0) {
+        lit(w, i, sel >= 0 && sel < (int)ts.size() ? ts[sel].rgb : 0xffffff, fLv.mark, false);
+      } else if (inKey) {
+        w.pad[i] = kWhite;
       }
     }
   lightHeld(w);
@@ -1573,24 +1882,19 @@ void Push1::wantButtons(Want& w) {
                  FixedLen, User, Master, Stop})
     b[cc] = kDim;
   b[Shift] = fShift ? kLit : kDim;
-  b[Select] = fBrKind >= 0 ? kLit : kDim;
+  b[Select] = fBrKind >= 0 || fView == View::Pages ? kLit : kDim;
+  if (!fShift && fM.undoSteps() == 0) b[Undo] = kOff;  // nothing there
+  if (sel < 0) for (int cc : {Dup, Delete, Double, Quantize, p1::Clip}) b[cc] = kOff;
   b[Play] = playing ? kLit : kDim;
   b[Rec] = fM.recording() ? kLit : kDim;
-  // metronome: dim off; on = a glow on every beat (stepped here: no MIDI clock)
-  if (fM.metronome()) {
-    const double beat = playing ? fM.beat() : now * fM.bpm() / 60.0, f = beat - std::floor(beat);
-    b[Metro] = f < .15 ? kFull : f < .35 ? kLit : kDim;
-    w.own[Metro] = true;
-  } else {
-    b[Metro] = kDim;
-  }
+  b[Metro] = fM.metronome() ? kLit : kDim;
   // here only "usable" (dim) and "on" (lit): how that looks is wantLights' and the Push editor's
   auto lit = [](bool on) { return on ? kLit : kDim; };
   b[Note] = lit(fMode == Mode::Note || setsOpen());
   b[Session] = lit(fLive.can ? fLive.on : fMode == Mode::Session);
   b[p1::Device] = lit(fPage == Page::Device && fMode != Mode::Mixer);
   b[Track] = lit(fPage == Page::Device && fTrackKnobs && fMode != Mode::Mixer);
-  b[p1::Clip] = lit(fPage == Page::Clip);
+  if (b[p1::Clip] != kOff) b[p1::Clip] = lit(fPage == Page::Clip);
   b[p1::Master] = lit(fPage == Page::Master);
   b[Automation] = lit(fM.autoRecording());
   {
@@ -1608,8 +1912,8 @@ void Push1::wantButtons(Want& w) {
   b[Accent] = lit(fAccent);
   b[Scales] = lit(fScalesOn);
   b[Repeat] = lit(fArp.on);
-  b[Quantize] = lit(fHoldOpen && fHoldBtn == Quantize);
-  b[OctUp] = b[OctDn] = setsOpen() || (fMode == Mode::Note && !drumTrack()) ? kDim : kOff;
+  if (b[Quantize] != kOff) b[Quantize] = lit(fHoldOpen && fHoldBtn == Quantize);
+  b[OctUp] = b[OctDn] = setsOpen() || (fMode == Mode::Note && !drumTrack()) || (fMode == Mode::Chord && fM.chordMatch()->cm.zones) ? kDim : kOff;
   if (!setsOpen() && mode() == Mode::Drum) {  // the pages of the step lane
     const int n = stepPages();
     b[OctUp] = fStepPage + 1 < n ? kDim : kOff;
@@ -1706,8 +2010,12 @@ void Push1::wantLights(Want& w) {
       if (c.id.rfind("up", 0) == 0 && e.action == "tarm") continue;                // red, yellow or green, as set above
       if (cc >= RateLo && cc <= RateHi && (e.action == "rate" || e.action == "seclaunch")) continue;
     }
-    const PushLight l = mine && e.lights ? (on ? e.on : e.off) : PushMap::builtInLight(c, on);
-    PushGlow g = pushGlow(c.led, l, c.column >= 0 ? colorOf(ts[t].rgb) : kWhite);
+    PushLight l = mine && e.lights ? (on ? e.on : e.off) : PushMap::builtInLight(c, on, e.action);
+    // held down: two dark beats, whatever it does
+    if (!(mine && e.lights) && c.led == PushControl::Single && ((fWait.cc == cc && fView != View::None && !fViewStay) || (fHoldBtn == cc && fHoldOpen))) l = {PushLight::Heart, 4, 4};
+    const double now = fHub.now(), len = 60 / std::max(20.0, fM.playing() ? fM.tempoNow() : fM.bpm());
+    const double part = fM.playing() ? fM.beat() - std::floor(fM.beat()) : 0;
+    PushGlow g = pushGlow(c.led, l, c.column >= 0 ? colorOf(ts[t].rgb) : kWhite, len, fM.playing() ? now - part * len : 0);
     b[cc] = g.at(fHub.now() + kGlowLead);
     if (g.levels.size() > 1) w.glow[cc] = std::move(g);
   }
@@ -1719,6 +2027,39 @@ void Push1::wantLights(Want& w) {
       w.glow.erase(cc);
     }
   }
+  if (fShift) {  // only what has a second job stays lit
+    const auto& map = fHub.pushMap();
+    for (const PushControl& c : pushControls()) {
+      if (c.kind != PushControl::Button || c.num == Shift || b[c.num] == kOff) continue;
+      const bool second = !map.get(c.id, {"all|shift"}).action.empty() || c.num == Scales || c.num == Quantize ||
+                          (c.num == Session && liveShown() && !fLive.song.empty()) || (partButtons() && c.num == Row1 + (int)fLive.parts.size() - fPartBank);
+      if (!second) { b[c.num] = kOff; w.glow.erase(c.num); }
+    }
+  }
+  if (fView == View::Delete)  // a whole track can go too
+    for (int x = 0; x < 8 && fTrackBank + x < (int)ts.size(); x++) {
+      PushGlow g;
+      g.levels = {kPadRed, 0};
+      g.from = {0, .5};
+      g.period = .5;
+      b[Row2 + x] = g.at(fHub.now() + kGlowLead);
+      w.glow[Row2 + x] = std::move(g);
+    }
+  if (!fHint.empty()) {  // the tutorial: this button, the others step back
+    for (const PushControl& c : pushControls()) {
+      if (c.kind != PushControl::Button) continue;
+      w.glow.erase(c.num);
+      if (std::find(fHint.begin(), fHint.end(), c.num) == fHint.end()) { if (c.led == PushControl::Single && b[c.num]) b[c.num] = kDim; continue; }
+      PushGlow g;
+      const uint8_t full = c.led == PushControl::Single ? kFull : c.led == PushControl::Two ? kYellow : c.column >= 0 && fTrackBank + c.column < (int)ts.size() ? colorOf(ts[(size_t)(fTrackBank + c.column)].rgb) : kWhite;
+      g.levels = {full, 0};
+      g.from = {0, .6};
+      g.period = .5;
+      b[c.num] = g.at(fHub.now() + kGlowLead);
+      w.glow[c.num] = std::move(g);
+    }
+  }
+  wantButtonMotion(w);
 }
 
 // the lights that move by themselves, stepped without working out the rest of the Push
@@ -1759,6 +2100,10 @@ void Push1::wantScreen(Want& w) {
   };
   auto nameCell = [&](int i, const std::string& n) { return fTouched == i ? upper(shortName(n, 8)) : shortName(n, 8); };
 
+  // the first line says the page and what is on; names, values and bars stand under it
+  auto under = [&](const std::string& page, const std::string& mid) { L = {header(page, mid), L[0], L[1], L[2]}; };
+
+  if (fView != View::None) { wantViewScreen(w); return; }
   if (pg == Page::Sets) { wantSetScreen(w); return; }
   if (pg == Page::Browser) {
     static const char* what[4] = {"Device", "Effect", "Device", "Instrument"};
@@ -1791,8 +2136,9 @@ void Push1::wantScreen(Want& w) {
     L[1] = cells8({kNN[(fM.keyRoot() % 12 + 12) % 12], shortName(sn, 8), fO.inKey ? "In key" : "Chromatc", kRows[fO.rows],
                    kVel[fO.vel], kPress[fO.pressure], kStripName[fO.strip], std::to_string(shownOct())});
     const bool inv = fO.chord && fShift && fTouched == 8;
-    L[2] = !fO.chord ? "" : std::string(51, ' ') + (inv ? "INVERSION: " : "Inversion: ") + inversionName(fO.inversion);
-    L[3] = cells4({"Turn to change", fO.chord ? "Shift: inversion" : "", fHoldOpen ? "Let go: back" : "Scales: back", ""});
+    under("Scales", fHoldOpen ? "Let go: back" : "Scales: back");
+    L[3] = !fO.chord ? "" : std::string(inv ? "INVERSION: " : "Shift + 9th dial, inversion: ") + inversionName(fO.inversion);
+    L[3].resize(68, ' ');
     ninth((fTouched == 8 && !inv ? "CHORDS: " : "Chords: ") + std::string(chordTypeName(fO.chord)));
     return;
   }
@@ -1804,8 +2150,8 @@ void Push1::wantScreen(Want& w) {
     L[0] = cells8({"Style", "Rate", "Octaves", "Gate", "Swing", "Hold", "Velocity", "Strum"});
     L[1] = cells8({Arp::styleName(a.style), Arp::rateName(a.rate), std::to_string(a.octaves), g, s, a.hold ? "On" : "Off",
                    a.vel ? std::to_string(a.vel) : "Played", a.mode ? std::to_string(a.strum) + " ms" : "Off"});
-    L[2] = cells8({"", "", "", bar(a.gate, false), bar(a.swing * 2, false), "", a.vel ? bar(a.vel / 127.0, false) : "", bar(a.mode ? a.strum / 250.0 : 0, false)});
-    L[3] = cells4({fArp.on ? "Repeat on" : "Repeat off", "Rate: right side", fHoldOpen ? "Let go: back" : "Repeat: back", ""});
+    under(fArp.on ? "Repeat" : "Repeat is off", fHoldOpen ? "Let go: back" : "Repeat: back");
+    L[3] = cells4({"", "", "", ""});
     ninth((fTouched == 8 ? "MODE: " : "Mode: ") + std::string(Arp::modeName(a.mode)));
     return;
   }
@@ -1814,7 +2160,7 @@ void Push1::wantScreen(Want& w) {
     L[0] = cells8({"Grid", "Amount"});
     L[1] = cells8({grid, std::to_string(fQuantAmt) + "%"});
     L[2] = cells8({"", bar(fQuantAmt / 100.0, false)});
-    L[3] = cells4({"Quantize", "", "", "Let go: back"});
+    under("Quantize", "Let go: back");
     return;
   }
   if (pg == Page::Hold && fHoldBtn == FixedLen) {
@@ -1823,7 +2169,7 @@ void Push1::wantScreen(Want& w) {
     L[0] = cells8({"Length", "Fixed"});
     L[1] = cells8({std::to_string(n) + (n == 1 ? " bar" : " bars"), on ? "On" : "Off"});
     L[2] = cells8({bar(std::log2((double)n) / 5, false)});
-    L[3] = cells4({"Fixed length", "Record ends", "by itself", "Let go: back"});
+    under("Fixed length", "Let go: back");
     return;
   }
   if (fHub.maps().learnOn()) {
@@ -1845,8 +2191,8 @@ void Push1::wantScreen(Want& w) {
     }
     L[0] = cells8({c.slot ? "" : nameCell(0, "Start"), nameCell(1, "Length"), c.slot ? "" : nameCell(2, "Repeats")});
     L[1] = cells8({c.slot ? "" : shortName(c.startText, 8), shortName(c.lenText, 8), c.slot ? "" : std::to_string(c.repeats)});
-    L[2] = cells4({"", "", "", fShift ? "Steps of 1/16" : "Shift: finer"});
-    L[3] = cells4({shortName(tname, 16), shortName(c.name.empty() ? "Clip" : c.name, 16), c.slot ? "Launched loop" : "", "Shift+Clip: back"});
+    L[2] = cells4({shortName(tname, 16), c.slot ? "Launched loop" : "", fShift ? "Steps of 1/16" : "Shift: finer", "Shift+Clip: back"});
+    under("Clip", c.name.empty() ? "Clip" : c.name);
     return;
   }
   if (pg == Page::Master) {
@@ -1862,7 +2208,7 @@ void Push1::wantScreen(Want& w) {
     L[1] = cells8(v);
     L[2] = cells8(br);
     const int nb = std::max(1, (int)(fM.masterParams().size() + 7) / 8);
-    L[3] = cells4({"Master", "", "Bank " + std::to_string(fMasterBank + 1) + "/" + std::to_string(nb), "Sh+Master: back"});
+    under("Master", "Bank " + std::to_string(fMasterBank + 1) + "/" + std::to_string(nb));
     return;
   }
   if (liveShown()) { wantLiveScreen(w); return; }
@@ -1872,7 +2218,7 @@ void Push1::wantScreen(Want& w) {
     L[0] = cells8(n);
     L[1] = "";
     L[2] = "";
-    L[3] = cells4({"Session", "Scenes " + std::to_string(fScene + 1) + "-" + std::to_string(fScene + 8), "Pads launch clips", "Note: back"});
+    under("Session", "Scenes " + std::to_string(fScene + 1) + "-" + std::to_string(fScene + 8));
     return;
   }
   if (fPage == Page::Volume || fPage == Page::Pan || fMode == Mode::Mixer) {
@@ -1894,8 +2240,8 @@ void Push1::wantScreen(Want& w) {
     std::string send;
     for (auto& [id, name] : fM.returns()) if (id == fRet) send = "Send " + shortName(name, 11);
     const int a = fTrackBank + 1, b = std::min((int)ts.size(), fTrackBank + 8);
-    L[3] = cells4({fPage == Page::Pan ? (fRet.empty() ? "Pan" : send) : fMode == Mode::Mixer ? "Mixer" : "Volume",
-                   "Tracks " + std::to_string(a) + "-" + std::to_string(b), upperRow[fRow], "Device: back"});
+    under(fPage == Page::Pan ? (fRet.empty() ? "Pan" : send) : fMode == Mode::Mixer ? "Mixer" : "Volume",
+          fRow ? upperRow[fRow] : "Tracks " + std::to_string(a) + "-" + std::to_string(b));
     return;
   }
   // device page
@@ -1905,27 +2251,39 @@ void Push1::wantScreen(Want& w) {
     auto& cm = fM.chordMatch()->cm;
     const auto& set = cm.current();
     const midiwin::Chord* h = cm.harm();
-    L[0] = cells4({"Chord Match", shortName(set.name, 16), "Rows " + std::to_string(cm.rows()), "Shift+Note: back"});
-    L[1] = cells4({"Key " + midiwin::keyText(set.cfg), h ? "Chord " + midiwin::chordName(*h, set.cfg) : "Play a chord", "", ""});
-    L[2] = cells4({"Top: chords", "Below: notes", "that fit", cm.hintsOn ? "Hints breathe" : "Hints off"});
-    L[3] = "";
+    if (cm.zones) {
+      static const char* names[4] = {"Spice", "Width", "Strum", "Bass"};
+      std::vector<std::string> n, v;
+      for (int i = 0; i < 4; i++) { n.push_back(nameCell(i, names[i])); v.push_back(shortName(cm.zoneText(i), 8)); }
+      n.insert(n.end(), {"", "", nameCell(6, "Octave"), nameCell(7, "Preset")});
+      v.insert(v.end(), {"", "", std::to_string(3 + cm.zone.oct), std::to_string(cm.selected() + 1) + "/" + std::to_string(cm.count())});
+      L[0] = cells8(n);
+      L[1] = cells8(v);
+      L[2] = cells4({"Key " + midiwin::keyText(set.cfg), h ? "Chord " + midiwin::chordName(*h, set.cfg) : "Play a chord", cm.progOn() ? "Plays by itself" : cm.zone.hold ? "Hold is on" : "", ""});
+      under("Chord Match", set.name);
+      return;
+    }
+    L[0] = cells4({"Key " + midiwin::keyText(set.cfg), h ? "Chord " + midiwin::chordName(*h, set.cfg) : "Play a chord", "", ""});
+    L[1] = cells4({"Top: chords", "Below: notes", "that fit", cm.hintsOn ? "Hints breathe" : "Hints off"});
+    L[2] = "";
+    under("Chord Match", set.name);
     return;
   }
   if (mode() == Mode::Drum && ids.empty()) {
     auto pads = fM.drumPads(sel);
     const std::string pn = fDrumSel < (int)pads.size() ? pads[fDrumSel].name : "Pad " + std::to_string(fDrumSel + 1);
-    L[0] = cells4({"Fortuan", tname, "", "Drum mode"});
-    L[1] = cells4({"Pad " + shortName(pn, 12), "Steps 1/16", "Top 4 rows:", "32 steps"});
-    L[2] = cells4({"Tap a step to", "add or remove", "Bottom left:", "play the pads"});
-    L[3] = "";
+    L[0] = cells4({"Pad " + shortName(pn, 12), "Steps 1/16", "Top 4 rows:", "32 steps"});
+    L[1] = cells4({"Tap a step to", "add or remove", "Hold it: how", "strong and long"});
+    L[2] = cells4({"Bottom left:", "play the pads", "Bottom right:", "16 strengths"});
+    under("Drums", tname);
     return;
   }
   if (ids.empty()) {
-    L[0] = cells4({"Fortuan", tname, "", mode() == Mode::Drum ? "Drum mode" : "Note mode"});
-    L[1] = cells4({"Key " + key, std::string(fO.inKey ? "In key" : "Chromatic") + ", " + kRows[fO.rows],
+    L[0] = cells4({"Key " + key, std::string(fO.inKey ? "In key" : "Chromatic") + ", " + kRows[fO.rows],
                    "Octave " + std::to_string(shownOct()), std::string("Vel ") + kVel[fO.vel]});
-    L[2] = playTracks().empty() ? cells4({"Select or arm an", "instrument track", "to play the pads", ""}) : "";
-    L[3] = cells4({"Scales: key and", "layout", "Octave up/down", ""});
+    L[1] = playTracks().empty() ? cells4({"Select or arm an", "instrument track", "to play the pads", ""}) : "";
+    L[2] = cells4({"Scales: key and", "layout", "Select, held:", "every page"});
+    under(mode() == Mode::Drum ? "Drums" : "Notes", tname);
     return;
   }
   std::vector<std::string> n, v, br;
@@ -1938,9 +2296,10 @@ void Push1::wantScreen(Want& w) {
   L[0] = cells8(n);
   L[1] = cells8(v);
   L[2] = cells8(br);
-  const std::string dev = info.size() > 0 ? info[0] : "", pos = info.size() > 1 ? info[1] : "", bank = info.size() > 2 ? info[2] : "";
-  L[3] = cells4({shortName(tname, 16), shortName(dev, 11) + " " + pos, "Bank " + bank,
-                 mode() == Mode::Drum && stepPages() > 1 ? "Steps " + std::to_string(fStepPage * kSteps + 1) + "-" + std::to_string((fStepPage + 1) * kSteps) : key});
+  const std::string dev = info.size() > 0 ? info[0] : "", bank = info.size() > 2 ? info[2] : "";
+  // which track, which device, and which eight of its dials when there are more
+  const std::string more = mode() == Mode::Drum && stepPages() > 1 ? " s" + std::to_string(fStepPage * kSteps + 1) + "-" + std::to_string((fStepPage + 1) * kSteps) : "";
+  under(shortName(tname, 16 - more.size()) + more, bank.empty() || bank == "1/1" ? dev : shortName(dev, 12) + " " + bank);
 }
 
 }  // namespace fn::ctl
