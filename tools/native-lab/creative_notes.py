@@ -2,6 +2,7 @@
 """Puts the note devices that play by themselves (25 Dec 2026, native/engine/core/dev_canon.h and dev_notefx5.h) into
 native/app/devices/catalog.json: their dials, choices and presets. Running it again replaces its own entries only.
    python3 tools/native-lab/creative_notes.py"""
+import copy
 import json
 import pathlib
 
@@ -17,7 +18,7 @@ def check(k, l, on=False): return {'chk': True, 'k': k, 'l': l, 'o': [], **({'de
 ROOTS = [(str(i), n) for i, n in enumerate(['C', 'C\u266f', 'D', 'D\u266f', 'E', 'F', 'F\u266f', 'G', 'G\u266f', 'A', 'A\u266f', 'B'])]
 SCALES = [(s, s[0].upper() + s[1:]) for s in ('major', 'minor', 'dorian', 'phrygian', 'lydian', 'mixolydian', 'harmonic minor', 'melodic minor', 'major pentatonic', 'minor pentatonic', 'blues', 'whole tone')]
 # which notes a device may use: core/song_notes.h, model/scene.h songNotesFx
-KEY = [pick('src', 'Notes from', [('song', 'Song key'), ('fit', 'Key and chords'), ('scale', 'Own scale'), ('chords', 'Chord lane'), ('track', 'MIDI track'), ('off', 'Any note')]),
+KEY = [pick('src', 'Notes from', [('song', 'Song key'), ('fit', 'Key and chords'), ('bass', 'Key and chords, for a bass'), ('scale', 'Own scale'), ('chords', 'Chord lane'), ('track', 'MIDI track'), ('off', 'Any note')]),
        pick('root', 'Root', ROOTS), pick('scale', 'Scale', SCALES), pick('srcT', 'Track', [('', 'Pick a track')])]
 
 
@@ -36,7 +37,14 @@ def device(type, name, desc, p, sel, presets, lists=None):
             assert c['chk'] or c['k'] not in v or v[c['k']] in [o[0] for o in c['o']], (type, pid, c['k'])
         out.append({'id': pid, 'name': pname, 'v': {**base, **v}})
     assert len({x['id'] for x in out}) == len(out) and len({json.dumps(x['v'], sort_keys=True) for x in out}) == len(out), type
-    return {'color': COL, 'desc': desc, 'group': 'MIDI', 'kind': 'fx', 'midi': True, 'name': name, 'p': p, 'presets': out, 'sec': None, 'sel': sel, 'tabs': None, 'type': type, 'viz': True}
+    # a new one starts with the settings of the first preset. Not "acc": a song from before it existed has none, and the dial must say so
+    p, sel, first = copy.deepcopy(p), copy.deepcopy(sel), out[0]['v']
+    for x in p:
+        if x['k'] != 'acc': x['s'][2] = first[x['k']]
+    for c in sel:
+        if c['chk']: c.pop('def', None); c.update({'def': '1'} if first[c['k']] else {})
+        elif first[c['k']] != c['o'][0][0] or 'def' in c: c['def'] = first[c['k']]
+    return {'color': COL, 'desc': desc, 'group': 'MIDI', 'kind': 'fx', 'midi': True, 'name': name, 'p': p, 'presets': out, 'start': out[0]['id'], 'sec': None, 'sel': sel, 'tabs': None, 'type': type, 'viz': True}
 
 
 # ---------------------------------------------------------------------------------------------- Canon
@@ -73,15 +81,15 @@ CANON = device(
      ('round4', 'Rounds|Round for four', heads(('1', 12, 75, 'fwd', '1 bar'), ('1', 0, 70, 'fwd', '2 bars'), ('1', -12, 80, 'fwd', '4 bars'))),
      ('close', 'Rounds|Close behind, 1/8', heads(('1', 12, 55, 'fwd', '1/8'))),
      ('dot', 'Rounds|Dotted chase', heads(('1', 7, 60, 'fwd', '1/8 dotted'), ('1', 12, 45, 'fwd', '1/4 dotted'))),
-     ('crab', 'Mirror|Crab: there and back', heads(('1', 12, 65, 'back'))),
-     ('answer', 'Mirror|Mirrored, a bar later', heads(('1', 0, 65, 'fwd', '1 bar', True), src='fit')),
-     ('below', 'Mirror|Slow mirror below', heads(('1/2', -12, 75, 'fwd', 'off', True), src='fit')),
+     ('sing', 'Voices|Sings along in thirds', heads(('1', 4, 65), src='fit')),
+     ('low', 'Voices|Half a bar later, an octave down', heads(('1', -12, 80, 'fwd', '1/2'), src='fit', gate=80)),
+     ('choir', 'Voices|Three voices, one hand', heads(('1', -5, 65), ('1', -12, 80), src='fit', gate=85)),
      ('phase', 'Drift|Two pianos drifting', heads(('1', 0, 95), drift=1)),
      ('phase3', 'Drift|Slow drift of three', heads(('1', 0, 80), ('1', 12, 60), drift=0.4, gate=70)),
-     ('three', 'Rhythm|A slow three below', heads(('3/4', -12, 75), src='fit', gate=60)),
+     ('sparkle', 'Rhythm|Twice as fast, up high', heads(('2', 12, 45), ('1/2', -12, 80), src='fit', gate=55)),
      ('clock', 'Rhythm|Clockwork', heads(('2', 12, 55), ('3', 19, 40), ('1/2', -12, 85), gate=45)),
      ('arp', 'Rhythm|Four times as fast', heads(('4', 12, 50), gate=60)),
-     ('cloud', 'Space|Long shadows', heads(('1/4', 0, 60), ('1/3', 7, 50), ('1/2', 12, 45), gate=200)),
+     ('third', 'Voices|A third, and an octave close behind', heads(('1', 4, 60), ('1', 12, 45, 'fwd', '1/8'), src='fit', gate=70)),
      ('swing', 'Space|To and fro over the bass', heads(('1/2', 12, 55, 'pend'), ('1/4', -12, 85)))])
 
 
@@ -89,6 +97,7 @@ CANON = device(
 PLAY = pick('play', 'Plays', [('song', 'With the song'), ('keys', 'While a key is held')])
 RATE = pick('rate', 'Rate', [(x, x) for x in ('1/32', '1/16', '1/16 dotted', '1/8 triplet', '1/8', '1/8 dotted', '1/4', '1/2')], '1/16')
 def common(gate=80, hi=400): return [dial('gate', 'Note length', 5, hi, gate, '%'), dial('vel', 'Level', 1, 100, 80, '%'), dial('oct', 'Octave', -3, 3, 0, 'n')]
+ACC = dial('acc', 'Accents', 0, 100, 0, '%')
 SWING = dial('swing', 'Swing', 0, 75, 0, '%')
 def seed(d=1): return dial('seed', 'Other dice', 1, 999, d, 'n')
 
@@ -167,16 +176,6 @@ SHIP = cells("""
 ................
 ................""")
 # small shapes that keep their form or swing between two: what they play comes back as a loop
-SEEDLING = cells("""
-.....#..........
-.....#......##..
-.....#......##..
-................
-.#..........#...
-.#......##..#...
-.#......##..#...
-................
-................""")
 TWO = cells("""
 ................
 ..........#.....
@@ -196,15 +195,42 @@ FAR = cells("""
 ..##.........#..
 .............#..
 .............#..""")
-HIVES = cells("""
-.#......#.......
-#.#....#.#......
-#.#....#.#......
-.#......#.......
+HOUSE = cells("""
+................
+...#......#.....
+................
+#..#..#...#.....
+................
+#..#..#...#.....
+#.....#.........""")
+FLOOR = cells("""
+......#...#...#.
+................
+..#...........#.
+#.....#...#.....
 ................
 ................
-....##......##..
-....##......##..""")
+................""")
+RIPPLE = cells("""
+................
+......##........
+......##........
+............##..
+............##..
+...##...........
+...##...........
+................
+##.......##.....
+##.......##.....""")
+KNOCK = cells("""
+................
+..............##
+..............##
+................
+...##...........
+...##...##......
+........##......
+................""")
 CLIMB = cells("""
 ................
 ................
@@ -215,14 +241,25 @@ CLIMB = cells("""
 ###.............
 ..#.............
 .#..............""")
-OFFS = cells("""
-..##............
-..##............
-..........##....
-..........##....
+SKANK = cells("""
+................
+..........#...#.
+..#...#.........
+..........#...#.
+..#...#.........
+..........#...#.
+..#...#.........
+................
+................""")
+BOUNCE = cells("""
+................
+..#.......#.....
+................
+................
+.............#..
 ......##........
-......##......##
-..............##
+#.......#.......
+................
 ................""")
 SPARKS = cells("""
 ..........#.....
@@ -236,25 +273,25 @@ SPARKS = cells("""
 OLD = {'src': 'song', 'by': '2'}   # the presets Ilja kept on 25 Dec 2026 play the notes they were kept for
 COLONY = device(
     'colny', 'Colony', 'You draw a few cells on a grid of notes. They live, multiply and die by the Game of Life, and the living ones play',
-    [dial('voices', 'Notes at once', 1, 6, 2, 'n'), dial('fade', 'Old cells', 0, 100, 50, '%'), dial('len', 'Steps', 1, 16, 16, 'n')] + common(50) + [SWING],
+    [dial('voices', 'Notes at once', 1, 6, 2, 'n'), dial('fade', 'Old cells', 0, 100, 50, '%'), dial('len', 'Steps', 1, 16, 16, 'n')] + common(50) + [SWING, ACC],
     [pick('life', 'Life', [('off', 'Asleep'), ('slow', 'Slow'), ('norm', 'Normal'), ('fast', 'Fast')], 'slow'),
      pick('ret', 'Back to the drawing', [('1', 'Every round'), ('2', 'After 2 rounds'), ('4', 'After 4 rounds'), ('8', 'After 8 rounds'), ('16', 'After 16 rounds'), ('never', 'Never')], '4'),
      RATE, pick('dir', 'Direction', [('fwd', 'Forward'), ('back', 'Backward'), ('pend', 'To and fro'), ('rand', 'By chance')]),
      pick('by', 'Rows are', [('0', 'Five notes that fit'), ('1', 'Steps of the scale'), ('2', 'Thirds'), ('3', 'Fourths')], '0'), check('tie', 'Join neighbours'), PLAY] + LED,
-    [('seedling', 'Start|First steps', {}),
-     ('two', 'Start|It swings between two', {'cells': TWO, 'gate': 55, 'voices': 2, 'ret': '4'}),
+    [('ripple', 'Start|Ripples, always the same way', {'voices': 1, 'gate': 40, 'fade': 0, 'acc': 60}),
      ('far', 'Calm|Bells, far apart', {'cells': FAR, 'rate': '1/8', 'oct': 1, 'gate': 120, 'voices': 1, 'ret': '4', 'vel': 60}),
-     ('hives', 'Calm|Slow chords', {'cells': HIVES, 'rate': '1/8', 'gate': 180, 'voices': 3, 'ret': '4', 'vel': 60}),
+     ('high', 'Calm|Knocking, high up', {'cells': KNOCK, 'oct': 1, 'voices': 1, 'gate': 35, 'fade': 30, 'acc': 50, 'vel': 65}),
      ('climb', 'Calm|A lone glider', {'cells': CLIMB, 'rate': '1/8', 'oct': 1, 'len': 8, 'life': 'norm', 'gate': 70, 'voices': 1, 'ret': '8', 'vel': 70}),
      ('bass', 'Rhythm|Bass colony', {'cells': GROUND, 'oct': -2, 'voices': 1, 'by': '1', 'ret': '2', 'gate': 60, 'src': 'song'}),
-     ('stabs', 'Rhythm|Four to the floor stabs', {'cells': WALK, 'life': 'off', 'voices': 3, 'gate': 45, **OLD}),
-     ('offs', 'Rhythm|Off the beat', {'cells': OFFS, 'gate': 40, 'voices': 2, 'ret': '4'}),
+     ('house', 'Rhythm|House chords', {'cells': HOUSE, 'life': 'off', 'voices': 3, 'gate': 55, 'acc': 30}),
+     ('skank', 'Rhythm|Chords between the beats', {'cells': SKANK, 'life': 'off', 'voices': 3, 'gate': 40, 'acc': 20}),
+     ('bounce', 'Rhythm|Bass that bounces', {'cells': BOUNCE, 'life': 'off', 'oct': -2, 'voices': 1, 'gate': 55, 'acc': 40, 'src': 'bass'}),
      ('seven', 'Rhythm|Seven steps against four', {'cells': GLIDER, 'len': 7, 'voices': 2, 'ret': '8', 'gate': 50, **OLD, 'by': '1'}),
      ('riot', 'Wild|Five cells, a whole city', {'cells': RPENT, 'life': 'norm', 'ret': 'never', 'voices': 3, 'gate': 60, **OLD}),
      ('sparks', 'Wild|Sparks', {'cells': SPARKS, 'oct': 1, 'voices': 1, 'gate': 35, 'vel': 55, 'ret': '4'}),
-     ('clock', 'Wild|Clockwork, swung', {'cells': CLOCK, 'life': 'norm', 'swing': 50, 'voices': 2, 'gate': 50, **OLD, 'by': '1'}),
+     ('floor', 'Rhythm|Bass that sits still', {'cells': FLOOR, 'life': 'off', 'oct': -2, 'voices': 1, 'gate': 70, 'acc': 40, 'src': 'bass'}),
      ('trip', 'Wild|Round trip', {'cells': TWO, 'dir': 'pend', 'len': 12, 'voices': 1, 'gate': 45, 'ret': '4'})],
-    {'cells': SEEDLING})
+    {'cells': RIPPLE})
 
 # ---------------------------------------------------------------------------------------------- Habit
 NO_PINS = [0] * 16
@@ -264,17 +301,17 @@ HABIT = device(
     [RATE, PLAY] + KEY,
     [('learn', 'Learning|Nearly learned', {}),
      ('sixteen', 'Learning|Sixteen steps, slowly', {'steps': 16, 'habit': 90, 'rests': 30, 'seed': 21}),
-     ('seven', 'Learning|Seven against four', {'steps': 7, 'habit': 88, 'range': 4, 'rests': 10, 'seed': 12}),
+     ('house', 'Bass|Bass in the pocket', {'habit': 100, 'steps': 16, 'range': 3, 'rests': 50, 'oct': -2, 'gate': 60, 'seed': 136, 'src': 'bass'}),
      ('fives', 'Learning|Five steps, and it breathes', {'steps': 5, 'habit': 90, 'range': 3, 'rests': 25, 'gate': 50, 'seed': 8, 'src': 'fit'}),
      ('acid', 'Bass|Acid that forgets', {'steps': 16, 'habit': 85, 'range': 5, 'rests': 25, 'long': 35, 'oct': -2, 'gate': 75, 'seed': 33}),
      ('sub', 'Bass|Few low notes', {'rate': '1/8', 'habit': 92, 'range': 3, 'rests': 40, 'oct': -2, 'gate': 90, 'seed': 5}),
      ('root', 'Bass|The first one never changes', {'steps': 16, 'habit': 60, 'range': 5, 'rests': 35, 'oct': -2, 'gate': 60, 'seed': 14, 'pins': [200] + [0] * 7 + [200] + [0] * 7}),
      ('loop', 'Locked|One loop, led by the chords', {'habit': 100, 'steps': 16, 'range': 4, 'rests': 40, 'gate': 55, 'seed': 42, 'src': 'fit'}),
-     ('trip', 'Locked|Triplet figure', {'habit': 100, 'steps': 6, 'rate': '1/8 triplet', 'range': 7, 'rests': 0, 'seed': 17}),
+     ('left', 'Bass|For the left hand', {'habit': 100, 'steps': 16, 'range': 5, 'rests': 45, 'oct': -1, 'gate': 45, 'seed': 71, 'src': 'bass'}),
      ('new', 'Always new|Never the same', {'habit': 0, 'steps': 16, 'range': 10, 'rests': 40}),
-     ('drops', 'Always new|Single drops', {'rate': '1/8', 'habit': 50, 'steps': 8, 'range': 4, 'rests': 50, 'oct': 1, 'gate': 90, 'vel': 60, 'seed': 6, 'src': 'fit'}),
+     ('bells', 'Locked|Small bells', {'habit': 100, 'steps': 8, 'rate': '1/8', 'range': 4, 'rests': 30, 'oct': 1, 'gate': 90, 'vel': 60, 'seed': 11, 'src': 'fit'}),
      ('pad', 'Calm|Slow melody', {'rate': '1/4', 'habit': 70, 'range': 6, 'rests': 15, 'gate': 180, 'long': 40, 'seed': 9}),
-     ('swing', 'Calm|Swung and lazy', {'rate': '1/8', 'swing': 55, 'habit': 82, 'range': 6, 'rests': 30, 'gate': 90, 'seed': 27})],
+     ('hook', 'Locked|A hook in sixteenths', {'habit': 100, 'steps': 16, 'range': 5, 'rests': 45, 'gate': 45, 'seed': 153, 'src': 'fit'})],
     {'pins': NO_PINS})
 
 # ---------------------------------------------------------------------------------------------- Metro
@@ -291,18 +328,18 @@ LOW = net([(.1, .3, 0), (.36, .3, 0), (.62, .3, 3), (.88, .3, 4), (.36, .82, -3)
 EIGHT = net([(.06, .5, 0), (.27, .1, 4), (.5, .5, 7), (.27, .9, 2), (.73, .1, 9), (.94, .5, 11), (.73, .9, 6)], (0, 1, 2, 3, 0), (2, 4, 5, 6, 2))
 METRO = device(
     'nmet', 'Metro', 'You draw a map instead of a pattern. Every station is a note, the way between two is the time, and trains ride it for you',
-    [dial('trains', 'Trains', 1, 4, 2, 'n'), dial('chg', 'Changes', 0, 100, 40, '%')] + common(80) + [SWING, seed()],
+    [dial('trains', 'Trains', 1, 4, 2, 'n'), dial('chg', 'Changes', 0, 100, 40, '%')] + common(80) + [SWING, ACC, seed()],
     [RATE, pick('again', 'All back to the start', [('1', 'Every bar'), ('2', 'Every 2 bars'), ('4', 'Every 4 bars'), ('8', 'Every 8 bars'), ('16', 'Every 16 bars'), ('never', 'Never')], '4'),
      pick('spread', 'Trains play', [('0', 'The same height'), ('1', 'Every other an octave up'), ('2', 'An octave apart')]),
      check('l1', 'Red line', True), check('l2', 'Blue line', True), check('l3', 'Yellow line', True), check('l4', 'Green line', True), PLAY] + KEY,
-    [('morning', 'City|Morning ride', {}),
+    [('one', 'City|One train, one tune', {'trains': 1, 'chg': 0, 'again': '1', 'gate': 50, 'acc': 40, 'src': 'fit'}),
      ('two', 'City|Two trains, one tune', {'trains': 2, 'chg': 0, 'spread': '1', 'gate': 45, 'again': '1', 'src': 'fit'}),
      ('last', 'City|Last train', {'trains': 1, 'rate': '1/8', 'chg': 50, 'gate': 150, 'again': '8', 'vel': 65}),
-     ('works', 'City|Yellow line closed', {'trains': 3, 'l3': False, 'chg': 30, 'again': '2'}),
+     ('under', 'Low|Under the city', {'trains': 1, 'oct': -2, 'chg': 0, 'again': '1', 'gate': 45, 'acc': 40, 'seed': 2, 'l1': False, 'src': 'bass'}),
      ('ring', 'Circle|Circle line', {**CIRCLE, 'trains': 1, 'chg': 0, 'gate': 90}),
      ('ring3', 'Circle|Three on the circle', {**CIRCLE, 'trains': 3, 'chg': 0, 'spread': '1', 'again': '8', 'gate': 60}),
      ('three', 'Circle|Three stations', {**SMALL, 'trains': 2, 'chg': 0, 'again': '2', 'gate': 60}),
-     ('eight', 'Circle|Figure of eight', {**EIGHT, 'trains': 2, 'chg': 45, 'again': '4', 'gate': 70}),
+     ('loops', 'Circle|Round the eight', {**EIGHT, 'trains': 1, 'chg': 0, 'again': '2', 'gate': 50, 'acc': 40, 'src': 'fit'}),
      ('cross', 'Crossing|Crossroads', {**CROSS, 'trains': 2, 'chg': 50, 'gate': 60}),
      ('cross4', 'Crossing|Four at one crossing', {**CROSS, 'trains': 4, 'chg': 70, 'spread': '1', 'gate': 40, 'swing': 35}),
      ('bass', 'Low|Bass line, two ways', {**LOW, 'trains': 1, 'oct': -2, 'chg': 55, 'again': '2', 'gate': 65}),
@@ -314,19 +351,19 @@ METRO = device(
 FLIES = device(
     'nffl', 'Fireflies', 'A loose crowd that finds one rhythm. Every firefly blinks at its own speed and every blink is a hit, until they hear each other',
     [dial('tog', 'Together', 0, 100, 85, '%'), dial('diff', 'Difference', 0, 100, 40, '%'), dial('num', 'Fireflies', 2, 16, 8, 'n')] + common(80) + [seed()],
-    [pick('rate', 'Speed', [(x, 'Once a ' + n) for x, n in (('1/2', 'half note'), ('1/4', 'beat'), ('1/4 triplet', 'quarter triplet'), ('1/8', 'eighth'), ('1/8 triplet', 'eighth triplet'), ('1/16', 'sixteenth'))], '1/4'),
-     pick('kit', 'Sound', [('drums', 'A drum kit'), ('notes', 'Notes of the key')]), pick('place', 'Their rhythm', [('beat', 'Each its own place in the beat'), ('one', 'All at once')]), PLAY] + KEY,
+    [pick('rate', 'Speed', [(x, 'Once a ' + n) for x, n in (('1 bar', 'bar'), ('1/2', 'half note'), ('1/4', 'beat'), ('1/4 triplet', 'quarter triplet'), ('1/8', 'eighth'), ('1/8 triplet', 'eighth triplet'), ('1/16', 'sixteenth'))], '1/4'),
+     pick('kit', 'Sound', [('drums', 'A drum kit'), ('notes', 'Notes of the key')]), pick('place', 'Their rhythm', [('beat', 'Each its own place in the beat'), ('back', 'A beat: kick, then snare'), ('one', 'All at once')]), PLAY] + KEY,
     [('band', 'Together|A small band', {}),
-     ('storm', 'Loose|Lost in the dark', {'tog': 0, 'diff': 90, 'num': 12, 'rate': '1/8'}),
-     ('few', 'Loose|Four that drift', {'tog': 15, 'num': 4, 'diff': 35}),
-     ('almost', 'In between|Almost there', {'tog': 52, 'num': 16, 'diff': 45}),
-     ('shuffle', 'Together|A triplet crowd', {'tog': 82, 'num': 7, 'diff': 30, 'rate': '1/4 triplet'}),
-     ('human', 'Together|A drummer with human hands', {'tog': 78, 'num': 12, 'diff': 60}),
-     ('groove', 'Together|One rhythm', {'tog': 100, 'num': 14, 'diff': 50}),
-     ('half', 'Together|Half time', {'tog': 92, 'num': 12, 'rate': '1/2', 'diff': 40}),
+     ('beat', 'A beat|Kick, snare, hats', {'tog': 100, 'num': 7, 'place': 'back', 'rate': '1/2'}),
+     ('simple', 'A beat|Only three of them', {'tog': 100, 'num': 4, 'place': 'back', 'rate': '1/2'}),
+     ('busy', 'A beat|A busy drummer', {'tog': 100, 'num': 13, 'place': 'back', 'rate': '1/2'}),
+     ('live', 'A beat|The same, played by hand', {'tog': 90, 'num': 10, 'diff': 35, 'place': 'back', 'rate': '1/2'}),
+     ('heavy', 'A beat|Slow and heavy', {'tog': 100, 'num': 7, 'place': 'back', 'rate': '1 bar'}),
+     ('heavy2', 'A beat|Slow, with more hats', {'tog': 100, 'num': 13, 'place': 'back', 'rate': '1 bar'}),
+     ('bass', 'Notes|A bass from four of them', {'kit': 'notes', 'tog': 100, 'num': 4, 'rate': '1/2', 'place': 'back', 'oct': -1, 'gate': 30, 'src': 'bass'}),
      ('claps', 'Together|One big hit', {'tog': 88, 'num': 16, 'diff': 50, 'place': 'one', 'rate': '1/2'}),
      ('chimes', 'Notes|Wind chimes', {'kit': 'notes', 'tog': 5, 'diff': 100, 'num': 9, 'oct': 1, 'rate': '1/2', 'gate': 200, 'vel': 60}),
-     ('pulse', 'Notes|A chord that comes together', {'kit': 'notes', 'tog': 60, 'num': 6, 'diff': 50, 'place': 'one', 'gate': 60}),
+     ('chord', 'Notes|A rolling chord', {'kit': 'notes', 'tog': 100, 'num': 8, 'rate': '1/2', 'place': 'back', 'gate': 30, 'src': 'fit'}),
      ('arp', 'Notes|Loose arpeggio', {'kit': 'notes', 'tog': 72, 'num': 8, 'rate': '1/4', 'diff': 70, 'gate': 50})])
 
 # ---------------------------------------------------------------------------------------------- Answer
@@ -335,18 +372,15 @@ ANSWER = device(
     [dial('free', 'Freedom', 0, 100, 40, '%'), dial('more', 'Fewer / more notes', -100, 100, 0, '%'), dial('up', 'Height', -36, 36, 0, 'st'), dial('gate', 'Note length', 5, 200, 80, '%'), dial('vel', 'Level', 1, 100, 80, '%'), seed()],
     [pick('turn', 'A turn is', [('1/2', 'Half a bar'), ('1 bar', '1 bar'), ('2 bars', '2 bars'), ('4 bars', '4 bars')], '1 bar'), pick('when', 'It answers', [('turns', 'In turns'), ('pause', 'When I pause')]),
      pick('from', 'Listens to', [('own', 'This track'), ('track', 'Another track')]), pick('srcM', 'Melody track', [('', 'Pick a track')]), check('thru', 'Play what I play', True)] + KEY,
-    [('friend', 'Close|Good friend', {}),
-     ('echo', 'Close|Echo an octave up', {'free': 0, 'up': 12, 'vel': 65}),
+    [('chime', 'Close|Echo that knows the chord', {'free': 0, 'up': 12, 'vel': 60, 'turn': '1/2', 'gate': 60, 'src': 'fit'}),
      ('low', 'Close|Deep voice', {'free': 20, 'up': -12, 'more': -30, 'gate': 100}),
-     ('fifth', 'Close|The same, a fifth higher', {'free': 0, 'up': 7}),
-     ('wink', 'Free|With a wink', {'free': 50, 'more': 40, 'gate': 60, 'src': 'fit'}),
-     ('sage', 'Free|Few words', {'free': 65, 'more': -80, 'gate': 130, 'turn': '2 bars'}),
-     ('mind', 'Free|A mind of its own', {'free': 100, 'turn': '2 bars', 'seed': 7}),
-     ('talk', 'Quick|Quick talk', {'free': 45, 'turn': '1/2', 'gate': 60}),
+     ('bass', 'Close|The bass answers', {'free': 25, 'up': -24, 'more': -60, 'turn': '1/2', 'gate': 100, 'src': 'fit'}),
+     ('nod', 'Free|A short nod', {'free': 40, 'more': -70, 'gate': 45, 'up': 12, 'vel': 65, 'src': 'fit'}),
+     ('steps', 'Free|Little steps between', {'free': 0, 'up': 12, 'more': 75, 'vel': 60, 'turn': '1/2', 'gate': 45, 'src': 'fit'}),
+     ('bass1', 'Close|The bass takes a bar', {'free': 20, 'up': -24, 'more': -45, 'gate': 90, 'src': 'bass'}),
      ('chatter', 'Quick|Chatterbox', {'free': 60, 'turn': '1/2', 'more': 100, 'gate': 50, 'seed': 5}),
-     ('jam', 'Live|Answers when I pause', {'free': 45, 'when': 'pause', 'turn': '2 bars'}),
-     ('jamlow', 'Live|Bass player who listens', {'free': 55, 'when': 'pause', 'up': -24, 'more': -40, 'turn': '2 bars', 'gate': 100}),
-     ('long', 'Live|Four bars each', {'free': 50, 'turn': '4 bars', 'seed': 3})])
+     ('twohigh', 'Live|Two bars each, up high', {'free': 25, 'up': 12, 'vel': 60, 'turn': '2 bars', 'more': -45, 'gate': 60, 'seed': 5, 'src': 'fit'}),
+     ('two', 'Live|Two bars each', {'free': 35, 'turn': '2 bars', 'more': -35, 'seed': 3, 'src': 'fit'})])
 
 NEW = [CANON, COLONY, HABIT, METRO, FLIES, ANSWER]
 
