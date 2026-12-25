@@ -179,6 +179,11 @@ const Line kLines[] = {
      "Bend: c:mode / from! | Time: c:sync / ms* | Slide: c:curve / c:when"},
     {"nlfo", false,
      "Wave: c:shape / depth! | Moves: c:to | Speed: c:sync / hz* | Comes in: c:start / delay= fade="},
+    {"ncan", false,
+     "Melody > Melody: c:from / c:srcM / c:phrase / c:thru | Notes: gate* drift / keep= | Key: c:src / c:root / c:scale / c:srcT"
+     " || Head 2 > Reads: c:on2 / c:sp2 / c:dir2 | Height: up2! / c:mir2 | Start: c:wait2 / lv2*"
+     " || Head 3 > Reads: c:on3 / c:sp3 / c:dir3 | Height: up3! / c:mir3 | Start: c:wait3 / lv3*"
+     " || Head 4 > Reads: c:on4 / c:sp4 / c:dir4 | Height: up4! / c:mir4 | Start: c:wait4 / lv4*"},
     // ---- meters and tools
     {"measure", false,
      "Show: c:view / c:tgt / c:hold | Own target: tlufs* ttp | Range: lo [] hi | Curve: slope= smooth= decay="},

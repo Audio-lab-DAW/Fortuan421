@@ -2734,6 +2734,7 @@ bool ownNotesPicked(const DeviceDef& d, DeviceState& s, const std::string& key) 
   return true;
 }
 
+void playingNotePics(std::map<std::string, InstPic>& o);  // fx_pics_play.cpp: Canon
 void noteFxPics(std::map<std::string, InstPic>& o);  // fx_pics3.cpp: the note effects, Phase Rotate, Sample Delay
 void meterPics(std::map<std::string, InstPic>& o);   // fx_pics4.cpp: Spectrum, Loudness, Meter, Tuner
 
@@ -2828,6 +2829,7 @@ void moreFxPics(std::map<std::string, InstPic>& o) {
   chord.tap = chordTap;
   o["chord"] = chord;
   noteFxPics(o);
+  playingNotePics(o);
   meterPics(o);
 }
 

@@ -451,7 +451,7 @@ class DevicePanel : public ui::View {
   bool tableChoice(const std::string& k) const;        // a choice that also offers the song's own wavetables
   // a choice that names the track whose notes the device follows: Keystone's Track, Notes from on the Comb and on Resonant
   // Matter, Filament and Lattice. Its list is the song's tracks (DeviceHost::noteTracks), its value a track's id
-  static bool trackChoice(const std::string& k) { return k == "srcT" || k == "ksrcT" || k == "ptrk"; }
+  static bool trackChoice(const std::string& k) { return k == "srcT" || k == "srcM" || k == "ksrcT" || k == "ptrk"; }
   std::string tableId(const std::string& n) const;     // and what it is set to for table n
   // a choice whose list or whose words come from the song or from the other settings: a track, the notes of the Volume
   // Shaper's track, the bands it has. Its words now ("" = the plain ones), and whether its list is one of these

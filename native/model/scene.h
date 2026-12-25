@@ -109,7 +109,7 @@ inline Value chanceNotes(const std::string& clipId, const Value& notes, int32_t 
 
 // "FX off" on a track (t.fxByp): its effects are skipped, each keeps its own switch; devices that change the notes stay
 inline bool noteFxType(std::string_view t) {   // the list is also in engine/core/dev_midifx.h (isNoteDevice)
-    static const std::string_view T[] = {"arp", "mutil", "bnotes", "chord", "ndelay", "nlen", "nlatch", "nstrum", "nquant", "nvel", "nfilt", "nmono", "nrand", "nrep", "nacc", "nharm", "nseq", "nbend", "nlfo"};
+    static const std::string_view T[] = {"arp", "mutil", "bnotes", "chord", "ndelay", "nlen", "nlatch", "nstrum", "nquant", "nvel", "nfilt", "nmono", "nrand", "nrep", "nacc", "nharm", "nseq", "nbend", "nlfo", "ncan", "colny", "nmet", "nhab", "nffl", "nans"};
     for (auto k : T) if (t == k) return true;
     return false;
 }
@@ -571,6 +571,7 @@ private:
             if (const std::string_view ty = f.get("type").str(); ty == "fila" || ty == "rmat" || ty == "latt") p = bodyKey(p, ty, true);   // Filament, Resonant Matter, Lattice: the song's key
             if (f.get("type").str() == "kstone") p = keystoneKey(p);   // Keystone: the notes its tail keeps, and when they change
             if (songNotesFx(f.get("type").str())) p = songNotes(p);   // the notes it may use, and when they change
+            if (const auto ty = f.get("type").str(); ty == "ncan" || ty == "nans") p = objWith(p, key("cn"), canonNotes(p.get("from").str() == "track" ? idText(p.get("srcM")) : track));   // the melody it reads
             if (f.get("type").str() == "sing") p = singKey(p, track);   // Sing: the key it stays in, the chords it harmonises with
             if (f.get("type").str() == "ftvs" && p.get("trig").str() == "note") {   // Volume Shaper: the notes that start its curve (p.tb)
                 const auto it = byId_.find(idText(p.get("src"))); const std::string nf = idText(p.get("nf"));
@@ -671,6 +672,60 @@ private:
             k.push(b, m);
         }
         return k.value();
+    }
+    // The Canon's melody (engine/core/dev_notefx4.h): the notes of a track's clips as phrases, and where each is played. Clips
+    // with the same notes share a phrase; the same clip again right behind itself makes one long piece.
+    Value canonNotes(const std::string& tid) const {
+        std::vector<Value> ph, sg;
+        auto it = byId_.find(tid);
+        if (it != byId_.end()) {
+            struct G { double b, l; size_t f; };
+            std::vector<G> gs;
+            std::unordered_map<std::string, size_t> seen;
+            size_t notes = 0;
+            Value cl = it->second.get("clips");
+            for (size_t c = 0; c < cl.size(); c++) {
+                Value C = cl.at(c);
+                if (!truthy(C.get("notes")) || truthy(C.get("mute"))) continue;
+                const double cs = numOr0(C.get("start")), off = numOr0(C.get("off"));
+                Value N = chanceNotes(idText(C.get("id")), C.get("notes"), (int32_t)numOr0(S_.get("chSeed")), 0);
+                double len = C.get("len").isNull() ? 0 : numOr0(C.get("len"));
+                if (len <= 0) for (size_t n = 0; n < N.size(); n++) len = std::max(len, std::ceil((numOr0(N.at(n).get("s")) + numOr0(N.at(n).get("l"))) / 4) * 4 - off);
+                if (len <= 0) continue;
+                auto r = [](double x) { return std::round(x * 1e6) / 1e6; };
+                std::vector<double> v{r(len)};
+                for (size_t n = 0; n < N.size(); n++) {
+                    Value nt = N.at(n);
+                    if (nt.get("m").isBool() && nt.get("m").boolean()) continue;
+                    const double ns = numOr0(nt.get("s")), nl = std::max(1e-3, nt.get("l").isNull() ? 0.25 : numOr0(nt.get("l")));
+                    if (ns < off || ns >= off + len) continue;
+                    v.insert(v.end(), {r(ns - off), r(std::min(nl, off + len - ns)), nt.get("p").isNull() ? 60 : numOr0(nt.get("p")), nt.get("v").isNull() ? 0.8 : numOr0(nt.get("v"))});
+                }
+                std::string id(reinterpret_cast<const char*>(v.data()), v.size() * sizeof(double));
+                auto f = seen.find(id);
+                if (f == seen.end()) {
+                    if (ph.size() >= 512 || notes + v.size() / 4 > 4096) continue;   // the engine keeps no more
+                    notes += v.size() / 4;
+                    std::vector<Value> o;
+                    o.reserve(v.size());
+                    for (double x : v) o.push_back(Value::num(x));
+                    f = seen.emplace(std::move(id), ph.size()).first;
+                    ph.push_back(makeArr(std::move(o)));
+                }
+                gs.push_back({cs, len, f->second});
+            }
+            std::stable_sort(gs.begin(), gs.end(), [](const G& a, const G& b) { return a.b < b.b; });
+            std::vector<G> out;
+            for (auto& g : gs) {
+                if (!out.empty() && out.back().f == g.f && std::fabs(out.back().b + out.back().l - g.b) < 1e-6) out.back().l += g.l;
+                else if (out.size() < 1024) out.push_back(g);
+            }
+            for (auto& g : out) { sg.push_back(Value::num(g.b)); sg.push_back(Value::num(g.l)); sg.push_back(Value::num((double)g.f)); }
+        }
+        ObjBuilder o;
+        o.set(key("ph"), makeArr(std::move(ph)));
+        o.set(key("sg"), makeArr(std::move(sg)));
+        return o.build();
     }
     // "kv": 1 marks a Keystone saved since the key reaches it. One from before (no kv) kept the notes of C major whatever its
     // panel said (the engine's value without kp): it stays so, a saved song sounds as it did; the app shows it as C major.

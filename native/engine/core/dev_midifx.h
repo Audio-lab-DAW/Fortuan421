@@ -104,7 +104,7 @@ struct NoteFx : Pass {
                 const NoteEvt& e = in.e[i++]; const int k = e.p & 127;
                 if (e.ctl) { NoteEvt x = e; x.at = t - clock; O->add(x); }   // another device's controller passes
                 else if (e.on) {
-                    if (cnt[k]++ > 0) keyOff(t, k); else if (nHeld++ == 0 && !c.rolling) { free0 = t; freeStart(); }
+                    if (cnt[k]++ > 0) keyOff(t, k); else if (nHeld++ == 0 && !c.rolling && startsOver()) { free0 = t; freeStart(); }
                     onAt[k] = t; onLen[k] = e.len; keyOn(t, k, e.v, e.len);
                 } else if (cnt[k] > 0 && --cnt[k] == 0) { nHeld--; keyOff(t, k); }
             }
@@ -127,6 +127,8 @@ struct NoteFx : Pass {
     virtual void own(long) {}
     virtual void blockStart() {}
     virtual void freeStart() {}                 // the first key while the song stands: the pattern starts here
+
+    virtual bool startsOver() const { return true; }   // false: a key after a gap goes on in the running pattern
 
     double beatAt(long t) const { return c.rolling ? c.beat + (double)(t - clock) * c.bpf : (double)(t - free0) * c.bpf; }
     double timeOf(double beat) const { return c.rolling ? (double)clock + (beat - c.beat) / c.bpf : (double)free0 + beat / c.bpf; }
@@ -417,7 +419,7 @@ struct Bouncy : NoteFx {
 };
 
 inline bool isNoteDevice(const std::string& t) {   // the list is also in model/scene.h (noteFxType)
-    static const char* T[] = {"arp", "mutil", "bnotes", "ndelay", "nlen", "nlatch", "nstrum", "nquant", "nvel", "nfilt", "nmono", "nrand", "nrep", "nacc", "nharm", "nseq", "nbend", "nlfo"};
+    static const char* T[] = {"arp", "mutil", "bnotes", "ndelay", "nlen", "nlatch", "nstrum", "nquant", "nvel", "nfilt", "nmono", "nrand", "nrep", "nacc", "nharm", "nseq", "nbend", "nlfo", "ncan", "colny", "nmet", "nhab", "nffl", "nans"};
     for (auto* k : T) if (t == k) return true;
     return false;
 }

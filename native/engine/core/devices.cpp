@@ -142,6 +142,13 @@ void registerCoreDevices() {
     deviceRegistry()["nseq"] = mk<midi::StepSeq>();
     deviceRegistry()["nbend"] = mk<midi::Bend>();
     deviceRegistry()["nlfo"] = mk<midi::NoteLfo>();
+    deviceRegistry()["ncan"] = mk<midi::Canon>();   // dev_notefx4.h
+    // they make their own notes (dev_notefx5.h)
+    deviceRegistry()["colny"] = mk<midi::Colony>();
+    deviceRegistry()["nhab"] = mk<midi::Habit>();
+    deviceRegistry()["nmet"] = mk<midi::Metro>();
+    deviceRegistry()["nffl"] = mk<midi::Fireflies>();
+    deviceRegistry()["nans"] = mk<midi::Answer>();
     deviceRegistry()["shaper"] = mk<lfosh::Shaper>();   // the LFO Shaper
     deviceRegistry()["ftrot"] = mk<lfosh::PhaseRot>();  // lane C's Phase Rotate
     deviceRegistry()["comb"] = mk<cmb::Comb>();   // lane L's SND-18a Comb and Resonator

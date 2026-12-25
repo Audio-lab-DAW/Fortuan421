@@ -91,6 +91,12 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
     for (size_t i = 0; i < 32; ++i) r[i] = 1.5f * (float)i * w;
     return r;
   }
+  if (type == "ncan") {  // a phrase of 8 beats, four heads, 12 notes
+    std::vector<float> r{8, -1, -1, -1, -1, 12, 0};
+    for (int i = 0; i < 4 && !quiet; ++i) r[(size_t)i + 1] = (float)std::fmod(t * (.1 + .07 * i), 1);
+    for (int i = 0; i < 12; ++i) { r.push_back(i * .625f); r.push_back((float)((48 + i * 3) * 1024 + 16)); }
+    return r;
+  }
   if (type == "tstop") return {quiet ? 0.f : 1.f, w * w};
   if (type == "bhole") {  // 24 levels in dB, 24 times how far fallen, then the flash, the loop in orbit, the radiation, the hits
     std::vector<float> r(56, 0.f);
@@ -1967,7 +1973,7 @@ int main(int argc, char** argv) {
             if (out) over += " " + d.type + "/" + name;
           }
         }
-        check(shown == 32 && mute.empty(), std::to_string(shown) + " effects' pictures move while sound passes and rest without it:" + mute);
+        check(shown >= 38 && mute.empty(), std::to_string(shown) + " effects' pictures move while sound passes and rest without it:" + mute);
         check(still.empty() && over.empty(), "they draw what the engine tells, inside the picture, in every preset and at both ends:" + still + over);
         {  // Echo: one hit travels through the picture and lights each repeat when it sounds, and the picture waits for the next one
           const DeviceDef& ed = *Catalog::get().fx("delay");

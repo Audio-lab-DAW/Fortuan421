@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <set>
 
 using namespace al;
 static int fails = 0, oks = 0;
@@ -240,6 +241,63 @@ int main() {
         std::vector<float> l(48000), r(48000); if (!g.prepare(err)) return -1.0; g.render(48000, l.data(), r.data()); double e = 0; for (size_t j = 24000; j < 48000; j++) e = std::max(e, (double)std::fabs(l[j])); return e; };
       const double own = level(""), post = level(",\"sc\":{\"src\":\"k\"}"), pre = level(",\"sc\":{\"src\":\"k\",\"tap\":\"fx\"}"); printf("     levels: own %.5f, after the fader %.5f, before it %.5f\n", own, post, pre);
       ok(own > 0 && std::fabs(post - own) < own * .2 && pre < own * .3, "sidechain before the fader: a muted kick still ducks"); }
+    // ---- the Canon (core/dev_notefx4.h). A phrase of 2 beats, C D E G in eighths, played three times one after the other
+    {
+        const std::string cn = "\"cn\":{\"ph\":[[2, 0,0.5,60,0.8, 0.5,0.5,62,0.8, 1,0.5,64,0.8, 1.5,0.5,67,0.8]],\"sg\":[0,6,0]},", no = "\"thru\":\"0\",", key = "\"src\":\"song\",\"kp\":2741,\"kr\":0,";
+        auto can = [&](const std::string& q, double b, double from = 0, int Q = 128) { return run(fx("ncan", cn + no + q), "", b, from, Q); };
+        expect("canon: half as fast, an octave down", ons(can("\"on2\":\"1\",\"sp2\":\"1/2\",\"up2\":-12", 4.9)), "48@0.000 50@1.000 52@2.000 55@3.000 48@4.000");
+        expect("canon: a slow head goes on through the repeats and stops with them", ons(can("\"on2\":\"1\",\"sp2\":\"1/4\"", 8)), "60@0.000 62@2.000 64@4.000");
+        expect("canon: backward, twice as fast", ons(can("\"on2\":\"1\",\"sp2\":\"2\",\"dir2\":\"back\"", 1.2)), "67@0.000 64@0.250 62@0.500 60@0.750 67@1.000");
+        expect("canon: to and fro", ons(can("\"on2\":\"1\",\"dir2\":\"pend\"", 4.9)), "60@0.000 62@0.500 64@1.000 67@1.500 67@2.000 64@2.500 62@3.000 60@3.500 60@4.000 62@4.500");
+        expect("canon: a round, the voice that starts later ends later", ons(can("\"on2\":\"1\",\"wait2\":\"1/2\"", 12)), "60@2.000 62@2.500 64@3.000 67@3.500 60@4.000 62@4.500 64@5.000 67@5.500 60@6.000 62@6.500 64@7.000 67@7.500");
+        expect("canon: upside down, in the song's key", ons(can(key + "\"on2\":\"1\",\"mir2\":\"1\"", 2)), "60@0.000 57@0.500 55@1.000 53@1.500");
+        expect("canon: a fifth higher, in the song's key", ons(can(key + "\"on2\":\"1\",\"up2\":6", 2)), "65@0.000 67@0.500 69@1.000 72@1.500");
+        const std::string all = key + "\"on2\":\"1\",\"sp2\":\"1/2\",\"up2\":-12,\"on3\":\"1\",\"dir3\":\"back\",\"sp3\":\"3/2\",\"up3\":7,\"on4\":\"1\",\"sp4\":\"4/3\",\"up4\":12,\"wait4\":\"1/4\",\"drift\":1.5";
+        auto a = can(all, 9), b = can(all, 9, 0, 512); ok(ons(a).size() > 30 && balanced(a) && same(ons(a), ons(b), 1), "canon: four heads, every note ends, the same in blocks of 512");
+        auto m = can(all, 9, 2.3); std::vector<Got> w; for (auto& x : ons(a)) if (x.f >= (long)(2.3 * FPB) + 256) w.push_back(x); auto mm = ons(m, 2.3 + 256 / FPB); ok(!w.empty() && same(w, mm, 129), "canon: a start in the middle gives the same notes");
+        expect("canon: the clip itself goes on as written", ons(run(fx("ncan", cn + "\"on2\":\"1\",\"up2\":12,\"wait2\":\"1/8\""), N(60, 0, .5) + "," + N(62, .5, .5), 1.2)), "60@0.000 62@0.500 72@0.500 74@1.000");
+        // live: what was played in one bar comes back from the heads in the next two, then it ends
+        const std::string lv = fx("ncan", "\"phrase\":\"1 bar\",\"on2\":\"1\",\"up2\":12");
+        auto g = load(lv, ""); g->liveOnly = true; LOG.clear(); BusNode& n = g->nodes[0]; const long q = 12032;
+        n.nOn(0, 60, .8, -1, 128, 48000); play(*g, 0, q); n.nOff(0, 60, 128); n.nOn(0, 64, .8, -1, 128, 48000); play(*g, q, 2 * q); n.nOff(0, 64, 128); play(*g, 2 * q, 2 * q + 128 * 2400);
+        expect("canon: played live, it comes back twice", ons(LOG), "60@0.000 64@0.501 72@4.000 76@4.501 72@8.000 76@8.501"); ok(balanced(LOG) && !n.noteFxBusy(), "canon: and then it is quiet");
+    }
+    // ---- the devices that make their own notes (core/dev_notefx5.h)
+    {
+        const std::string key = "\"src\":\"song\",\"kp\":2741,\"kr\":0,";
+        const std::string blinker = key + "\"by\":1,\"cells\":[0,16,16,16,0,0,0,0,0,0,0,0,0,0,0,0],";   // three cells in a row: they turn a quarter every generation
+        expect("colony: asleep, it plays the drawing", ons(run(fx("colny", blinker + "\"life\":\"off\""), "", 4)), "60@0.250 60@0.500 60@0.750");
+        expect("colony: a generation later the line stands upright", ons(run(fx("colny", blinker + "\"life\":\"slow\",\"ret\":\"never\""), "", 8)), "60@0.250 60@0.500 60@0.750 59@4.500 62@4.500 60@4.500");
+        expect("colony: back to the drawing every round", ons(run(fx("colny", blinker + "\"life\":\"slow\",\"ret\":\"1\""), "", 8)), "60@0.250 60@0.500 60@0.750 60@4.250 60@4.500 60@4.750");
+        expect("colony: cells beside each other as one note, moved to the key that is held", ons(run(fx("colny", blinker + "\"life\":\"off\",\"tie\":true"), N(67, 0, 3), 4)), "67@0.250");
+        { midi::Colony::Cells g{}; g[5] = 0b01000; g[4] = 0b10000; g[3] = 0b11100; midi::Colony::Cells a = g; for (int i = 0; i < 4; i++) a = midi::Colony::life(a); bool moved = false; for (int dx : {15, 1}) for (int dy : {11, 1}) { bool m = true; for (int y = 0; y < 12; y++) { const uint16_t r = g[(size_t)((y + dy) % 12)]; m &= a[(size_t)y] == (uint16_t)(r << dx | r >> (16 - dx)); } moved |= m; } ok(moved, "colony: a glider has moved one cell after four generations"); }
+        auto pitches = [](const std::vector<Got>& v, double a, double b) { std::string s; for (auto& x : v) if (x.on && x.f >= a * FPB && x.f < b * FPB) s += std::to_string(x.p) + "@" + std::to_string(std::lround((x.f / FPB - a) * 100)) + " "; return s; };
+        const std::string hab = key + "\"steps\":8,\"rests\":20,\"habit\":";
+        { auto a = run(fx("nhab", hab + "100"), "", 8); ok(!ons(a).empty() && pitches(a, 0, 2) == pitches(a, 2, 4) && pitches(a, 0, 2) == pitches(a, 6, 8), "habit: locked, every round is the same: " + pitches(a, 0, 2)); }
+        { auto a = run(fx("nhab", hab + "0"), "", 8); ok(pitches(a, 0, 2) != pitches(a, 2, 4) && pitches(a, 2, 4) != pitches(a, 4, 6), "habit: at 0 every round is new"); }
+        { auto a = run(fx("nhab", hab + "0,\"rests\":0,\"pins\":[207,0,999]"), "", 8); bool h = true; for (int r = 0; r < 4; r++) { bool on0 = false, on2 = false; for (auto& x : ons(a)) { on0 |= std::labs(x.f - (long)(r * 2 * FPB)) < 3 && x.p == 72; on2 |= std::labs(x.f - (long)((r * 2 + .5) * FPB)) < 3; } h &= on0 && !on2; } ok(h, "habit: a note and a rest that were kept stay, whatever the dial says"); }
+        ok(midi::Metro::ways(.1, .5, .5, .5) == 4 && midi::Metro::ways(.1, .5, .1, .5) == 1, "metro: the way as steps");
+        const std::string map = "\"stations\":[0.1,0.5,0,0.5,0.5,2,0.9,0.5,4],\"lines\":[0,1,0,1,2,0],";
+        expect("metro: one train to and fro", ons(run(fx("nmet", key + map + "\"trains\":1"), "", 6)), "60@0.000 64@1.000 67@2.000 64@3.000 60@4.000 64@5.000");
+        expect("metro: a closed line, nothing moves", ons(run(fx("nmet", key + map + "\"trains\":1,\"l1\":false"), "", 6)), "60@0.000");
+        { auto a = ons(run(fx("nffl", "\"tog\":100,\"num\":8,\"place\":\"one\",\"rate\":\"1/4\""), "", 16, 8)); int late = 0; for (auto& x : a) { const double b = x.f / FPB; if (b > 10 && std::fabs(b - std::round(b)) > .02) late++; } ok(a.size() > 40 && !late, "fireflies: all together they blink on the beat (" + std::to_string(late) + " of " + std::to_string(a.size()) + " beside it)"); }
+        { auto a = ons(run(fx("nffl", "\"tog\":0,\"num\":8,\"diff\":80,\"rate\":\"1/4\""), "", 16)); int off = 0; for (auto& x : a) { const double b = x.f / FPB; off += std::fabs(b * 4 - std::round(b * 4)) > .1; } ok(a.size() > 80 && off > (int)a.size() / 2, "fireflies: apart they blink anywhere (" + std::to_string(off) + " of " + std::to_string(a.size()) + ")"); }
+        const std::string q = N(60, 0, .5) + "," + N(64, 1, .5) + "," + N(67, 2, 1);
+        expect("answer: no freedom, it says the same a bar later", ons(run(fx("nans", key + "\"free\":0"), q, 8)), "60@0.000 64@1.000 67@2.000 60@4.000 64@5.000 67@6.000");
+        { bool in = true, ends = true; std::set<std::string> all; for (int s = 1; s < 60; s++) { auto a = ons(run(fx("nans", key + "\"free\":80,\"more\":" + std::to_string(s * 3 - 90) + ",\"thru\":false,\"seed\":" + std::to_string(s)), q, 9)); for (auto& x : a) in &= SongNotes::in(2741, x.p) && x.f >= 4 * FPB - 2 && x.f < 8 * FPB; ends &= !a.empty() && (a.back().p % 12 == 0 || a.back().p % 12 == 7); all.insert(line(a)); }
+          ok(in && ends && all.size() > 40, "answer: free, in the key and in its bar, ends on C or G (" + std::to_string(all.size()) + " different ones of 59)"); }
+        expect("answer: another track's question", ons(run(fx("nans", key + "\"free\":0,\"from\":\"track\",\"cn\":{\"ph\":[[2,0,0.5,60,0.8,1,0.5,62,0.8]],\"sg\":[0,6,0]}"), "", 14)), "60@4.000 62@5.000 60@6.000 62@7.000");
+        { auto g = load(fx("nans", key + "\"free\":0,\"when\":\"pause\""), ""); g->liveOnly = true; LOG.clear(); BusNode& n = g->nodes[0]; const long h = 12032; n.nOn(0, 60, .8, -1, 128, 48000); play(*g, 0, h); n.nOff(0, 60, 128); n.nOn(0, 64, .8, -1, 128, 48000); play(*g, h, 2 * h); n.nOff(0, 64, 128); play(*g, 2 * h, 2 * h + 128 * 1600);
+          expect("answer: after a pause it takes its turn", ons(LOG), "60@0.000 64@0.501 60@2.000 64@2.501"); ok(balanced(LOG) && !n.noteFxBusy(), "answer: and then it listens again"); }
+        const std::string cells = "\"cells\":[0,2,4,7,0,0,48,48,0,256,256,256,0,6,5,2],", metro = "\"stations\":[0.1,0.28,5,0.34,0.2,7,0.62,0.2,8,0.88,0.36,10,0.8,0.78,6,0.5,0.56,3,0.24,0.8,0,0.54,0.86,2],\"lines\":[0,1,0,1,2,0,2,3,0,3,4,0,0,6,1,6,5,1,5,2,1,6,7,2,7,4,2,5,4,2,1,5,1],";
+        for (auto& [ty, set] : std::vector<std::pair<std::string, std::string>>{{"colny", cells + "\"life\":\"fast\",\"ret\":\"never\",\"swing\":30"}, {"nhab", "\"steps\":7,\"habit\":70,\"long\":40"}, {"nmet", metro + "\"trains\":4,\"chg\":60,\"spread\":1"}, {"nffl", "\"tog\":100"}, {"nans", "\"free\":70,\"more\":60"}}) {
+            const std::string f = fx(ty, key + set), song = q + "," + N(65, 8, .5) + "," + N(62, 9.5, 1.5);
+            auto a = run(f, song, 15), b = run(f, song, 15, 0, 512); auto cut = a; { std::map<int, long> open; for (auto& x : a) { if (x.on) open[x.p] = x.f; else open.erase(x.p); } for (auto& x : open) if (x.second > (long)(12 * FPB)) cut.push_back({(long)(15 * FPB), x.first, 0, false}); } ok(balanced(cut) && ons(a).size() > 8, ty + ": every note ends (" + std::to_string(ons(a).size()) + " notes)"); ok(same(ons(a), ons(b), 2), ty + ": the same in blocks of 512");
+            const double at = ty == "nffl" ? 12.3 : 6.3; std::vector<Got> w; for (auto& x : ons(a)) if (x.f >= (long)(at * FPB) + 512) w.push_back(x); auto m = ons(run(f, song, 15, at), at + 512 / FPB); ok(!w.empty() && same(w, m, 130), ty + ": a start in the middle gives the same notes");
+            auto g = load(fx(ty, key + set + ",\"play\":\"keys\""), ""); g->liveOnly = true; LOG.clear(); BusNode& n = g->nodes[0]; play(*g, 0, 12800); const size_t none = LOG.size(); n.nOn(0, 60, .8, -1, 128, 48000); play(*g, 12800, 12800 + 128 * 800); n.nOff(0, 60, 128); play(*g, 12800 + 128 * 800, 12800 + 128 * 5200);
+            ok(!none && !ons(LOG).empty() && balanced(LOG) && !n.noteFxBusy(), ty + ": live keys play and end");
+        }
+    }
     // ---- the song's notes for any device (core/song_notes.h)
     { JValue j; std::string e; parseJson("{\"src\":\"chords\",\"kp\":2741,\"kr\":0,\"tl\":[0,529,4,0,8,2180]}", j, e); Params p; p.v = j;
         auto n = std::make_unique<SongNotes>(); n->read(p);
