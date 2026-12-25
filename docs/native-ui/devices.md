@@ -137,7 +137,7 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   With Crush up the screen shows a wave as the crusher (`bad_bits.h`) makes it, and the sixteenths on which it is heard.
   "Hold still" keeps the faults of the bar that sounds (`hold`: 0 = off, 1 to 64 = that bar's, counted round); before anything
   has played it takes bar 1. Its report: bar, beat, kbit/s, silent bands, a gap, a jump's turn, the station's strength, the
-  level, then 32 bands of the codec (0 = left out), how much the crusher is heard, its clock in kHz, its bits, the bit turned round (-1: none).
+  level, then 32 bands of the codec (0 = left out), how much the crusher is heard, its clock in kHz, its bits, the bit turned round (-1: none), this bar's lucky sixteenths.
 - Pictures that move with the sound (`heard.h`): the engine writes the notes of the one shown track into a lock-free ring
   (`engine/mix/note_tap.h`), `AppCore::feedNotes` hands them to the dock once a frame. `Moving` decides whether a picture moves
   (30 times a second at most, only while a note sounds or rings, never in Lightest or in the background; at rest no frame at all).

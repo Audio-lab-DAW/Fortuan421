@@ -103,8 +103,9 @@ void card(SkCanvas* c, const PicArgs& a, const Tv& T, const Faults& F) {
 }
 
 // a wave as the crusher makes it (engine/core/bad_bits.h, the same steps with a slower clock), and when it is heard; at: the
-// sixteenth that sounds (-1: none), loud: how much of the crusher is heard now
-void wave(SkCanvas* c, const PicArgs& a, const Tv& T, int at, float loud) {
+// sixteenth that sounds (-1: none), loud: how much of the crusher is heard now, lucky: the
+// sixteenths that luck picks in this bar
+void wave(SkCanvas* c, const PicArgs& a, const Tv& T, int at, float loud, uint32_t lucky) {
   const SkRect s = T.screen;
   const double amt = T.part[0], n = std::max(6., 14 + 14.5 * std::log2(T.clock / 1500));
   const float x0 = s.left() + 10, w = s.width() - 20, foot = s.bottom() - 9, y = (s.top() + foot) / 2 - 3, h = (foot - s.top()) * .36f;
@@ -140,18 +141,18 @@ void wave(SkCanvas* c, const PicArgs& a, const Tv& T, int at, float loud) {
   c->drawPath(plain, stroke(white(.35f), 1));
   c->drawPath(steps, stroke(ui::mix(a.col, SK_ColorWHITE, .45f * loud), 1.8f));
   for (int k = 0; k < 16; ++k) {
-    const bool on = T.comes == 1 ? k % 4 == 0 : T.comes == 2 ? k % 4 != 0 : T.comes == 3 ? k % 4 >= 2 : T.comes == 4 ? (0x6c8cu >> k & 1) != 0 : true;
+    const bool on = T.comes == 1 ? k % 4 == 0 : T.comes == 2 ? k % 4 != 0 : T.comes == 3 ? k % 4 >= 2 : T.comes == 4 ? (lucky >> k & 1) != 0 : true;
     const SkRect q = SkRect::MakeXYWH(x0 + w / 16 * (float)k, foot - 3, w / 16 - 2, 5);
     c->drawRect(q, fill(k == at ? SK_ColorWHITE : on ? a.col : white(.16f)));
   }
 }
 // what stands on the screen: the card as the faults leave it, and over it the crusher's wave
-void screen(SkCanvas* c, const PicArgs& a, const Tv& T, const Faults& F, int at, float loud) {
+void screen(SkCanvas* c, const PicArgs& a, const Tv& T, const Faults& F, int at, float loud, uint32_t lucky = 0x6c8cu) {
   const bool other = T.part[1] > 0 || T.part[2] > 0 || T.part[3] > 0 || T.part[4] < 1;
   if (T.part[0] <= 0 || other) card(c, a, T, F);
   if (T.part[0] <= 0) return;
   c->drawRRect(cornered(T.screen, 6), fill(withAlpha(SkColorSetRGB(0x12, 0x13, 0x16), other ? .78f : 1.f)));  // colour: a screen that is off
-  wave(c, a, T, at, loud);
+  wave(c, a, T, at, loud, lucky);
 }
 
 void slider(SkCanvas* c, const PicArgs& a, const Tv& T, int k, float lit) {
@@ -176,10 +177,10 @@ void bsigPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   for (int k = 0; k < kParts; ++k) slider(c, a, T, k, 0);
 }
 
-bool bsigTold(const std::vector<float>& r) { return r.size() >= 44 && r[7] > kQuiet; }
+bool bsigTold(const std::vector<float>& r) { return r.size() >= 45 && r[7] > kQuiet; }
 void bsigMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   const std::vector<float>& r = a.heard->report;
-  if (r.size() < 44) return;
+  if (r.size() < 45) return;
   barNow()[a.s.id] = (int)r[0];
   const Tv T(a.d, a.s, z);
   Faults F;
@@ -189,7 +190,7 @@ void bsigMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   F.turn = (int)r[5];
   F.weak = 1 - r[6];
   F.now = 1 + (uint32_t)std::max(0., a.heard->now * (Heard::calm ? 2 : 12));
-  screen(c, a, T, F, std::clamp((int)(r[1] * 4), 0, 15), r[40]);
+  screen(c, a, T, F, std::clamp((int)(r[1] * 4), 0, 15), r[40], (uint32_t)r[44]);
   const auto& lit = falling(a, {{r[40], 6}, {r[2] > 0 ? clampd(r[3] * 2., 0, 1) : 0, 6}, {F.gap ? 1. : 0, 6}, {F.turn ? 1. : 0, 6}, {F.weak, 6}});
   for (int k = 0; k < kParts; ++k) slider(c, a, T, k, (float)lit[(size_t)k]);
 }

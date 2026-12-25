@@ -101,11 +101,12 @@ struct BadSignal : Processor {
         codec.block([&](int i, float& l, float& r) { l = in.backL(2 * M - 1 - i); r = in.backR(2 * M - 1 - i); }, [&] { codec.squeeze(rate, cut); }, outL.data(), outR.data());
     }
     // ---- Crush: what belongs to the sixteenth that sounds
+    bool lucky(double beat, uint32_t i) const { return chance(luck(beat, 54, i)) < .42; }
     void slot(double beat) {
         const uint32_t i = (uint32_t)(inBar(beat + 1e-7) * 4); static constexpr double kHop[8] = {1, .5, 2, 1, .667, 1.5, .333, .75};
         slotClock = clock * (chance(luck(beat, 51, i)) < hop ? kHop[(int)(7.999 * chance(luck(beat, 52, i)))] : 1);
         const uint32_t h = luck(beat, 53, i); slotFlip = chance(h) < .8 * flips ? 3 + (int)(2.999 * chance(h * 7u + 1)) : -1;
-        slotOn = comes != 3 && comes != 4 ? true : comes == 3 ? (i & 3) >= 2 : chance(luck(beat, 54, i)) < .42; crush.rnd = luck(beat, 55, i) | 1u;
+        slotOn = comes != 3 && comes != 4 ? true : comes == 3 ? (i & 3) >= 2 : lucky(beat, i); crush.rnd = luck(beat, 55, i) | 1u;
     }
     // ---- Lost: which 20 ms are gone, and what stands in for them
     bool gone(double beat, double pb) const {
@@ -241,13 +242,15 @@ struct BadSignal : Processor {
     int w0 = 0; uint32_t drSeq = 0; double heard = 0;
     // the display report: the song's bar for Hold still (1 to 64), the place in it (beats), kbit/s, the share of silent bands, a gap
     // now, the turn of a jump (0: none), how strong the station is, how loud the input is; then the codec's bands, 0 or 1; then how much the
-    // crusher is heard, its clock in kHz, its bits, the bit that is turned round (-1: none)
+    // crusher is heard, its clock in kHz, its bits, the bit that is turned round (-1: none), and with `luck` this bar's
+    // sixteenths, one bit each
     int drRead(float* o, uint32_t& seq) const override {
         seq = drSeq; const long long b = (long long)std::floor(heard / 4); o[0] = (float)(((b % kBars) + kBars) % kBars + 1); o[1] = (float)inBar(heard);
         o[2] = coded.target > 0 ? (float)codec.kbps : 0; o[3] = codec.all ? 1 - (float)codec.kept / (float)codec.all : 0; o[4] = gap.on; o[5] = (float)(turn + 1); o[6] = (float)strength; o[7] = (float)env;
         const int nb = std::min(codec.nb, 32); for (int k = 0; k < 32; k++) o[8 + k] = k < nb && (coded.target <= 0 || codec.has[k]);
         o[40] = dirt; o[41] = crushed.target > 0 ? (float)(crush.clockNow / 1000) : 0; o[42] = crush.bitsNow; o[43] = crushed.target > 0 ? (float)slotFlip : -1;
-        return 44;
+        int lit = 0; if (comes == 4) for (uint32_t i = 0; i < 16; i++) if (lucky(heard, i)) lit |= 1 << i;
+        o[44] = (float)lit; return 45;
     }
     void flushTiny() override { crush.flushTiny(); for (double* v : {&env, &deL, &deR, &popAmp, &lpL.a, &lpL.b, &lpR.a, &lpR.b, &hpL.a, &hpL.b, &hpR.a, &hpR.b, &tick}) if (std::fabs(*v) < 1e-25) *v = 0; }
 };
