@@ -72,6 +72,7 @@ struct Clip {
   std::string note;           // a note to oneself (c.note): the clip's own, not shared with its linked copies
   double start = 0, len = 4, off = 0, dur = 0, gain = 0;
   double fi = 0, fo = 0;       // fade in / out, beats (audio clips)
+  int ef = 0;                  // short fades where it cuts into its recording (c.ef): 1, and 2 = at the recording's own ends too
   double fic = 0, foc = 0;     // fade curves (-1..1, exponent 4^-v) and S shapes (task NGP clipfx: played by the engine)
   bool fis = false, fos = false;
   std::string rg;              // repeat chain id (corner-notch / Logic-edge repeats: one clip made of repeats)
@@ -520,6 +521,7 @@ class Song {
   bool layCopies(Copies& c, int n, bool live);      // n copies behind it, one after another (less than 0: in front of it); false = as before
   bool spanClip(const std::string& id, double start, double len, bool live);  // an empty clip that is being drawn
   std::string hearClip;                             // the Listen tool holds this clip: the live scene has only it (never saved, never exported)
+  std::set<std::string> mpeTracks;   // tracks an MPE controller plays now (never saved): their instrument gets a voice for each finger
   fm::Value sceneOfClip(const std::string& id, double sampleRate, const std::string& audioDir) const;
   std::vector<std::string> chainOf(const std::string& id) const;  // the repeats in time order; a lone clip = itself
   bool unlockRepeat(const std::string& id);  // this repeat becomes a clip of its own, no longer linked
@@ -537,9 +539,23 @@ class Song {
   static Clip clipFrom(const fm::Value& clip);  // a clip as written in the song, read
   // the song's tempo changes: an unwarped recording runs at its own speed, so its offset counts first-tempo beats
   static bool cutClip(const fm::Value& clip, double at, fm::Value& left, fm::Value& right, const TempoMap& tempo);
-  // only these parts of each clip stay, in beats from the clip's start and in order; every part keeps its envelopes, the outer
-  // ends their fades (Strip silence). One undo step; returns the ids of the parts
-  std::vector<std::string> keepParts(const std::vector<std::pair<std::string, std::vector<std::pair<double, double>>>>& parts, const char* label);
+  // the clip with only these parts, in beats from its start and in order: one clip value for each, the first with the clip's
+  // id. Every part keeps its envelopes, the outer ends their fades
+  static std::vector<fm::Value> partsOf(const fm::Value& clip, const std::vector<std::pair<double, double>>& parts, const TempoMap& tempo);
+  // ---- song/try_clips.cpp: clips that a window lays into the song while it is open (Remove silence). What it tries is one undo
+  // step that is made again with every change; whatever else is edited meanwhile stays, as steps of its own
+  struct Try {
+    struct Clip { std::string from; std::vector<fm::Value> now; };  // the clip it was, and the ones that stand for it now
+    fm::Value before;                                  // the song without it (not an object: nothing laid yet)
+    std::vector<Clip> clips;
+    std::map<std::string, std::vector<Pt>> lanes;      // the automation that moved with them
+  };
+  struct TryMove { std::string track; double a = 0, b = 0, at = 0; };  // the beats a..b of a track start at `at` now
+  // false = it is not there any more (undone). cleared: beats of a track that are empty now
+  bool tryClips(Try& t, std::vector<Try::Clip> with, const std::vector<TryMove>& moved, const std::vector<TryMove>& cleared, const char* label);
+  bool tryThere(const Try& t) const;                   // not undone
+  bool tryStands(const Try& t) const;                  // every clip it laid is as it laid it
+  bool dropTry(Try& t);                                // as if it had never been
   // Join clips (song/join.cpp): two or more clips of a track become one, the empty space between them part of it. joinPlan says
   // what takes part (clips that lie between the picked ones come along), whether there are gaps, and which audio cannot stay
   // the recording it is and has to be rendered. glueClips joins the rest: notes, and audio cut from one recording end to end
@@ -964,6 +980,14 @@ class Song {
   // ---- new audio (stage 16: recordings, imported files). The audio is written into the song file at the next save (FLAC
   // part), and as a WAV into the audio folder now so the engine plays it. Returns the buffer id ("" = failed).
   std::string addAudio(const std::vector<float>& L, const std::vector<float>& R, double sr, std::string& err, std::string flac = {});
+  // The same for a new recording: kept at recordBits (Settings > Audio: 16 with dither, 24, or 32 = floating point, bit for bit
+  // what came in). A clip made of it gets its short fades at the recording's own ends too (edgeFades)
+  std::string addRecording(const std::vector<float>& L, const std::vector<float>& R, double sr, std::string& err);
+  static inline int recordBits = 24;
+  // Short fades at the edges against clicks (Settings > Arrange): new audio clips are marked with it (c.ef), so songs made
+  // before sound as they did. The clip menu turns it on and off for the selected clips
+  static inline bool edgeFades = false;
+  bool setEdgeFades(const std::vector<std::string>& clips, bool on);
   // (flac: the same audio already encoded, 24 bit, when the caller did it off the UI thread)
   // the same with the caller's buffer id (Bounce / Commit name theirs); "" when the id is taken or not [A-Za-z0-9_-]
   std::string addAudioAs(const std::string& id, const std::vector<float>& L, const std::vector<float>& R, double sr, std::string& err, std::string flac = {});
@@ -1086,6 +1110,7 @@ class Song {
   std::map<std::string, std::string> fCarryOf;  // a copy made since -> the clip it is a copy of
   int fCarryLeft = 0;
   std::set<std::string> fCarryShow;             // lanes that got something on another track
+  std::map<std::string, std::vector<Pt>> lanesAfter(const fm::Value& song, const std::vector<TryMove>& moved, const std::vector<TryMove>& cleared) const;
   void carryFrom(bool live);
   void carryLanes(fm::Tx& t, bool live);
   fm::Value withLanes(const fm::Value& clip, const std::string& track) const;  // a copied clip with the automation over it
@@ -1099,6 +1124,7 @@ class Song {
   std::string fAudioDir;
   mutable std::unordered_map<std::string, std::string> fCovers;  // cover pictures seen in this session (SHA-256 -> JPEG or PNG bytes)
   void addCover(std::vector<fm::pf::SaveInfo::Part>& parts) const;
+  std::set<std::string> fRecorded;                    // the buffers addRecording made (this run)
   std::vector<fm::pf::SaveInfo::Part> fNewParts;      // audio added since the file was read (written at the next save)
   fm::Value sceneFrom(const fm::Value& song, double sr, const std::string& audioDir, const PlayClips* over = nullptr, const BouncePart* part = nullptr) const;
 };

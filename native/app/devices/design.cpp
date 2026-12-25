@@ -175,6 +175,9 @@ const Line kLines[] = {
      "Play > Steps: c:rate / gate! + swing* | Order: c:dir / c:@tools / steps= | Key: c:scale / c:root"
      " || Steps 1-8 > Pitch 1 to 8: n1= / n2= / n3= / n4= + n5= / n6= / n7= / n8= | Level 1 to 8: v1= / v2= / v3= / v4= + v5= / v6= / v7= / v8="
      " || Steps 9-16 > Pitch 9 to 16: n9= / n10= / n11= / n12= + n13= / n14= / n15= / n16= | Level 9 to 16: v9= / v10= / v11= / v12= + v13= / v14= / v15= / v16="},
+    {"ntide", false,
+     "Water> Floats: c:rate / c:when / floats* most | Waves: c:sync / c:dir / waves* level* | Shape: ripple deep / refl start | Stones: stones* / speed calm"
+     " || Notes> Pitch: c:psync / c:alone / range* pwaves* fan* | Lands on: c:src / c:srcT / mid* | Touch: v1= / v2= / l1= / l2= / swing="},
     {"nbend", false,
      "Bend: c:mode / from! | Time: c:sync / ms* | Slide: c:curve / c:when"},
     {"nlfo", false,
@@ -244,6 +247,9 @@ const Line kLines[] = {
      "Blur: blur! + size* / hold | Tone: tone | ~Output: mix*"},
     {"clouds", false,
      "Grains: c:freeze / pos! + size* dens* | Pitch: pitch* pj | Scatter: scat= chaos= rev= smooth= | Space: spread fb | ~Output: mix* / out"},
+    {"tide", false,
+     "Water> Water: c:mode / amt! + level* edge* | Time: c:sync / c:dir / rate* start / c:hold | Waves: waves* ripple* / deep refl | Stones: stones* / speed calm"
+     " || Sound> Bands: c:bands / c:src / c:srcT / ring* | Banks: lo [] hi / land= | Sides: c:st / width* | Boat: boat drift | ~Output: mix* / out"},
     {"comb", false,
      "Type: c:mode / c:chord / c:psrc / c:ptrk | Pitch: freq! + fb* / damp | Motion: mod rate | Colour: spread drive | ~Output: mix* / out"},
     {"bdelay", false,
@@ -341,6 +347,10 @@ const Line kLines[] = {
      " || Matrix> Macros: m1* m2* m3* m4*"
      " || FX> Distortion: c:dt / dm* dd* dn | Chorus: cm* cr cd cf | Output: wd* mb"
      " || Space> Echo: c:dly c:dli c:dlp / dlm* dlt* dlf* dlc | Reverb: rvm* rvs rvd"},
+    // ---- creative devices, group Time
+    {"abac", false,
+     "Echo > Steps: c:step c:split / slide! + rep* width* | ~Output: mix*"
+     " || Beads > Low: b0= b1= b2= b3= | High: b4= b5= b6= b7="},
     // ---- the analog synths: one layout for all nine
     {"saw", true, "Wave: c:wave / det= | Filter: cutoff! + res* | Envelope: a ^ d / s r | ~Output: gain*"},
     {"square", true, "Wave: c:wave / det= | Filter: cutoff! + res* | Envelope: a ^ d / s r | ~Output: gain*"},

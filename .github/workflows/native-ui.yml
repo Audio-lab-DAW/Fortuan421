@@ -148,6 +148,7 @@ jobs:
         run: |
           build/fortuan_native_plugins_test --out nui-out/plugins | tee plugins.txt
           build/fortuan_native_plug_pics_test --out nui-out/plug-pics
+          build/fortuan_native_plug_presets_test --out nui-out/plug-presets
           build/fortuan_native_play_test --plugins build/VST3/Release | tee plugins-e2e.txt
           build/fortuan_native_play_test --plugins build/CLAP | tee plugins-clap.txt
           build/fortuan_native_play_test --plugin-lanes build/CLAP | tee plugins-lanes.txt
@@ -205,6 +206,11 @@ jobs:
           set -o pipefail
           build/fortuan_native_mouse_test --out nui-out/mouse | tee mouse.txt
           { echo "### Linux mouse tools"; echo; echo '```'; grep -v '^ok' mouse.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Macro devices, how they talk, their settings page
+        run: |
+          set -o pipefail
+          build/fortuan_native_decks_test --out nui-out/decks | tee decks.txt
+          { echo "### Linux macro devices"; echo; echo '```'; grep -v '^ok' decks.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: The clip's right-click menu, entry by entry, with 421Thalamus
         run: |
           set -o pipefail
@@ -420,11 +426,13 @@ jobs:
           build/Release/fortuan_native_devices_test.exe --out nui-out/devices --ids docs/ids-devices.txt || bad="$bad devices"
           build/Release/fortuan_native_plugins_test.exe --out nui-out/plugins || bad="$bad plugins"
           build/Release/fortuan_native_plug_pics_test.exe --out nui-out/plug-pics || bad="$bad plug_pics"
+          build/Release/fortuan_native_plug_presets_test.exe --out nui-out/plug-presets || bad="$bad plug_presets"
           FN_VERBOSE=1 build/Release/fortuan_native_ai_test.exe --out nui-out/ai || bad="$bad ai"
           build/Release/fortuan_native_spectral_test.exe --out nui-out/spectral || bad="$bad spectral"
           build/Release/fortuan_native_midiwin_test.exe --out nui-out/midiwin || bad="$bad midiwin"
           build/Release/fortuan_native_quick_test.exe --out nui-out/quick --engine || bad="$bad quick"
           build/Release/fortuan_native_mouse_test.exe --out nui-out/mouse || bad="$bad mouse"
+          build/Release/fortuan_native_decks_test.exe --out nui-out/decks || bad="$bad decks"
           build/Release/fortuan_native_clip_menu_test.exe --out nui-out/clip-menu --engine || bad="$bad clip_menu"
           build/Release/fortuan_native_groove_test.exe --out nui-out/groove --engine || bad="$bad groove"
           build/Release/fortuan_native_clipfx_test.exe --out nui-out/clipfx || bad="$bad clipfx"

@@ -42,7 +42,7 @@ AudioBar::AudioBar(ArrangeScreen* s) : fS(s) {
   cmd("Slice", "Slice…", "To drum pads or the Sampler");
   cmd("Find similar samples", "Find similar samples", "Sounds in your library that sound like this");
   sep();
-  PicPill* e = pill("Edit audio", true, "Strip silence, split at hits, crop");
+  PicPill* e = pill("Edit audio", true, "Remove silence, split at hits, crop");
   e->onClick = [this, e] { act("Edit audio", e, true); };
   PicPill* b = pill("Bounce in place", false, "Through the track's devices, to a new track");
   b->onClick = [this, b] { fBounceFrom = fS->song() ? fS->song()->tracks.size() : 0; act("Bounce in place", b); };

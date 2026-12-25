@@ -22,7 +22,7 @@ struct Look {
   bool wash = true;        // a faint veil over what has played since Play
   bool playLook = true;    // quieter while stopped, full while playing
   bool recLook = true;     // red while recording, a red strip in the ruler over what is recorded
-  bool loopLook = true;    // yellow marker inside the loop, a ghost at the loop's start before the jump back
+  bool loopLook = true;    // the marker in the loop's colour inside the loop, a ghost at the loop's start before the jump back
   bool startMark = true;   // a small mark where Play starts from
   bool countIn = true;     // the count-in's beats over the marker
   bool offscreen = true;   // a pointer at the ruler's edge when the playhead is out of sight
@@ -47,13 +47,13 @@ struct Now {
   std::string flag;      // the flag's text
 };
 
-constexpr SkColor kRec = 0xffff5a5a, kLoopHi = 0xffecc95c;
+constexpr SkColor kRec = 0xffff5a5a, kOnBar = 0xffecc95c;  // it stands on a bar line
 constexpr float kActW = 86, kActH = 17;  // the quick actions' pill: four icons
 constexpr int kActs = 4;                 // split, song part, loop start, loop end
 
 SkColor baseColor(const Theme& th, const Look& l);                 // a look of another DAW brings its own
 SkColor lineColor(const Theme& th, const Look& l, const Now& n);   // red while recording
-SkColor headColor(const Theme& th, const Look& l, const Now& n);   // and yellow inside the loop
+SkColor headColor(const Theme& th, const Look& l, const Now& n);   // and the loop's colour inside the loop
 float lineAlpha(const Look& l, const Now& n);                      // quieter while stopped
 float lineTop(const Look& l, const Rows& r);                       // where the line begins in the ruler
 bool hasHead(const Look& l);

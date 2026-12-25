@@ -53,6 +53,7 @@ Controllers::Controllers(frame::AppFrame& fr, ui::Window& w, Model& model, std::
     if (id == "midi.padBrightness" || id == "midi.pushHold")
       if (Push1* p = fHub->push()) p->reloadOpts();
     if (id == "midi.push1") fHub->scan();
+    if (id == "midi.mpe") fHub->appChanged();
   });
 
   auto& R = fr.cmds;
@@ -75,14 +76,6 @@ Controllers::Controllers(frame::AppFrame& fr, ui::Window& w, Model& model, std::
   R.add({"ctl.mappings", "Controllers and MIDI mappings", "Help", "midi devices push keyboard", Key::Unknown, 0, [this] { openWindow(); }});
   R.add({"view.push", "Push window", "View", "ableton push 1 pads screen", Key::Unknown, 0, [this] { openPush(); }});
   R.add({"ctl.pushEditor", "Push editor (what the buttons do and how they light)", "View", "ableton push 1 buttons colours lights remap", Key::Unknown, 0, [this] { openPushEditor(); }});
-  R.add({"midi.pressure", "Pad and key pressure on or off", "Edit", "aftertouch", Key::Unknown, 0, [this] {
-           if (Push1* p = fHub->push()) {
-             auto o = p->opts();
-             o.pressure = o.pressure ? 0 : 1;
-             p->setOpts(o);
-             fWin.notify(o.pressure ? "Pad pressure on" : "Pad pressure off");
-           }
-         }});
   R.add({"ctl.chordMatchPush", "Chord Match on the Push pads (Shift + Note)", "View", "chord match push pads chords", Key::Unknown, 0, [this] {
            if (Push1* p = fHub->push()) {
              const bool on = p->mode() != Push1::Mode::Chord;
@@ -101,6 +94,8 @@ Controllers::~Controllers() {
     if (l->describe() == "Push 1" || l->describe() == "Controllers" || l->describe() == "Push editor" || l->describe() == "Push list") fWin.closeLayer(l);
   fWin.freeClosedLayers();  // they still know the hub
   fHub->maps().say = nullptr;
+  fHub->onMidi = nullptr;
+  fHub->appPaint.clear();
   fHub->maps().learnMode(false);  // its outlines and press filter go
   fHub->onPushList = nullptr;
   fHub.reset();  // goodbye to every controller while the window still exists

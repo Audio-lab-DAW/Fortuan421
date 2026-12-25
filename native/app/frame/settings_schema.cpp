@@ -221,6 +221,8 @@ std::vector<SettingTab> build() {
     T("plugins.everyFormat", "Show a plug-in once for each format", false, "Off: one that is there as VST3 and as CLAP or AU shows once, as VST3 first", "duplicate double vst au clap"),
     T("audio.araClips", "ARA plug-ins edit audio clips", true, "Melodyne and other ARA plug-ins on an audio track see its clips, play them and keep their edits in the song. Off: they work as plain effects", "melodyne ara pitch vocalign spectralayers"),
     T("plugins.onlineLogos", "Look online for makers' logos", true, "Fetches a known maker's icon from its web site once, and a newer list of plug-ins from GitHub. Nothing about you is sent. Off: no site is visited", "logo picture image internet web online vst icon"),
+    T("plugins.presets", "Show plug-ins' presets in the browser", true, "Each plug-in that lists its presets is opened once, quietly and out of sight. Never while a song plays", "preset vst list bank patch factory"),
+    T("plugins.tidyPresets", "Tidy up the names of plug-in presets", true, "BA_FAT_REESE_01 shows as Fat Reese 01. Only the look: the plug-in's own names stay, and a search finds both", "preset title name clean caps underscore rename"),
     A("plugins.list", "All plug-ins…", "Everything that was found, and the plug-ins of this song", "", "vst vst3 list scan"),
   }});
   t.push_back({"midi", "Record and MIDI", {
@@ -253,6 +255,8 @@ std::vector<SettingTab> build() {
   t.push_back({"arrange", "Arrange", {
     H("Grid"),
     C("arrange.snap", "Snap", "auto", {"auto|Smart: follows the zoom and what is there"}, "Same as the Grid button over the tracks"),
+    H("Loop"),
+    C("arrange.loopColor", "Loop colour", "yellow", {"yellow|Yellow", "grey|Light grey", "blue|Bright blue"}, "The loop in the ruler and its lines through the tracks, the loop button, and the playhead inside the loop", "loop cycle color yellow blue grey gray"),
     H("Following the playhead"),
     T("arrange.follow", "Follow the playhead", true),
     T("arrange.followResume", "Follow again 3 s after you scroll", true),
@@ -276,7 +280,7 @@ std::vector<SettingTab> build() {
     H("The playhead shows"),
     T("arrange.phPlayLook", "Stopped or playing", true, "Quieter while the song stands, full while it plays", "playhead state"),
     T("arrange.phRecLook", "Recording", true, "Red while a take runs, with a red strip in the ruler over what is recorded", "playhead record red"),
-    T("arrange.phLoopLook", "Loop", true, "Yellow inside the loop. The marker shows up at the loop's start just before the jump back", "playhead loop cycle ghost"),
+    T("arrange.phLoopLook", "Loop", true, "In the loop's colour inside the loop. The marker shows up at the loop's start just before the jump back", "playhead loop cycle ghost"),
     T("arrange.phStartMark", "Start mark", true, "A small mark where Play starts from", "playhead start position return"),
     T("arrange.phCountIn", "Count-in on the playhead", true, "The beats of the count-in over the marker; the line is dashed until the song starts", "playhead pre-roll"),
     T("arrange.phOffscreen", "Pointer when it is out of sight", true, "At the ruler's edge: which way and how far. A click shows the playhead", "playhead off-screen"),

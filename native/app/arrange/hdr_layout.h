@@ -106,11 +106,14 @@ struct HdrState {
   bool split = false;             // split stereo pan: its two sides, and the one in the hand
   SplitPan::Sides sides;
   SplitPan::Part held = SplitPan::None;
+  float rec = -1;                 // it records now: how loud, 0..1 (a microphone before the name); below 0 = it does not
   int lanes = 0;
   float arrow = 0;                // the lanes button's arrow: 0 right (closed), 1 down (open)
   float indent = 0;               // room left of the name (a group's fold arrow)
   std::function<void(SkCanvas*, SkRect)> icon;
 };
+void drawRecPicture(SkCanvas* c, const SkRect& box, SkColor col, float level);  // the same microphone in the track's picture box
+float recSign(SkCanvas* c, const Ctx& x, float left, const SkRect& r, float level);  // the microphone of a track that records, before its name; the room it takes
 void drawArrow(SkCanvas* c, SkPoint at, float size, float down, const SkPaint& line);  // a small open arrow; down: 0 = right, 1 = down
 void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& s, int panStyle, bool small, class Lit* lit = nullptr);
 // the extra buttons of a grid layout that shine while on (freeze, FX off, output, sends, phase, mono), and their colour; 0 = not one

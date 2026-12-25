@@ -17,6 +17,11 @@
 #include "json.h"
 
 namespace fn::dev {
+namespace {
+void nameNote(ChoiceDef& c, std::pair<std::string, std::string>& o) {
+  if (c.k == "knote") if (const auto n = readNote(o.first, kEngineMiddleC)) o.second = noteName(*n);
+}
+}  // namespace
 using frame::Json;
 
 static double gRate = 48000;
@@ -136,7 +141,8 @@ static bool isCount(const ParamDef& p) {
                                                 "Unison", "A unison", "B unison", "A octave", "B octave", "Sub octave",
                                                 "Branches", "Pieces"};  // group Ringing and feedback: Ceiba, Obsidian
   auto whole = [](double x) { return x == std::floor(x); };
-  return (p.unit.empty() || p.unit == "n") && whole(p.lo) && whole(p.hi) && whole(p.def) && kCounts.count(p.label);
+  static const auto counted = [](const std::string& l) { return l.rfind("Bead ", 0) == 0; };  // creative devices, group Time: Abacus
+  return (p.unit.empty() || p.unit == "n") && whole(p.lo) && whole(p.hi) && whole(p.def) && (kCounts.count(p.label) || counted(p.label));
 }
 
 const ParamDef* DeviceDef::param(const std::string& k) const {
@@ -166,7 +172,7 @@ Family familyOf(const std::string& t, const std::string& g, bool inst) {
     if (g.rfind("Sampl", 0) == 0) return Family::Sampler;
     return Family::Synth;
   }
-  if (in({"eq", "filter", "filter2", "afilt", "comb"})) return Family::Eq;
+  if (in({"eq", "filter", "filter2", "afilt", "comb", "tide"})) return Family::Eq;
   if (in({"drive", "sat", "crush", "dbus", "clip"})) return Family::Drive;
   if (in({"reverb", "hall", "conv", "blur", "clouds", "bhole"})) return Family::Space;
   if (in({"imager", "ftrot", "ftrack", "sdly", "util"})) return Family::Stereo;
@@ -337,6 +343,8 @@ static DeviceDef readDef(const Json& j, bool inst) {
         q.unit = s->a[3].str();
         q.log = s->a[4].num() != 0;
       }
+      // three times the instrument itself counts in ms, though the page's list called them seconds
+      if (q.unit == "s" && ((d.type == "zclap" && (q.k == "spread" || q.k == "bd")) || (d.type == "acid" && q.k == "sa"))) q.unit = "ms";
       q.count = isCount(q);
       q.label = shownLabel(q.label);
       d.params.push_back(q);
@@ -356,8 +364,8 @@ static DeviceDef readDef(const Json& j, bool inst) {
       if (auto* o = x.find("o"))
         for (auto& v : o->a)
           if (v.a.size() >= 2) {
-            const auto note = c.k == "knote" ? readNote(v.a[0].str(), kEngineMiddleC) : std::nullopt;
-            c.opts.push_back({v.a[0].str(), note ? noteName(*note) : v.a[1].str()});
+            c.opts.push_back({v.a[0].str(), v.a[1].str()});
+            nameNote(c, c.opts.back());
           }
       if (c.check || !c.opts.empty()) d.choices.push_back(c);
     }
@@ -421,6 +429,11 @@ bool Catalog::load(const std::string& text) {
   if (auto* a = j.find("fx")) for (auto& x : a->a) fFx.push_back(readDef(x, false));
   if (auto* a = j.find("inst")) for (auto& x : a->a) fInst.push_back(readDef(x, true));
   return !fFx.empty();
+}
+
+void Catalog::renameNotes() {
+  Catalog& c = const_cast<Catalog&>(get());  // (get() keeps a plain one)
+  for (auto* l : {&c.fFx, &c.fInst}) for (DeviceDef& d : *l) for (ChoiceDef& q : d.choices) for (auto& o : q.opts) nameNote(q, o);
 }
 
 const Catalog& Catalog::get() {
@@ -619,6 +632,7 @@ void DeviceState::read(const DeviceDef& d, const fm::Value& o, std::string_view 
   for (uint32_t i = 0; i < r->size(); ++i) {
     const std::string& k = fm::keyText(r->keyAt(i));
     if (k == skip || k.empty() || k[0] == '_') continue;
+    if (inst && (k == "rc" || k == "noteLen")) continue;  // Remote Controls and note lengths: fields of their own (song_link)
     const fm::Value& x = r->valAt(i);
     if (x.isNull() && d.choice(k)) continue;  // "its own": the default stays
     // Two boxes that older versions wrote as the text "0" when a preset said off, which their engines take for on
@@ -684,7 +698,7 @@ void setCurve(DeviceState& s, const std::string& key, const Curve& c) {
 }
 
 bool DeviceState::same(const DeviceState& o) const {
-  if (pad != o.pad || (pad >= 0 && on != o.on) || v != o.v || s != o.s || curves != o.curves || nest.size() != o.nest.size()) return false;
+  if (pad != o.pad || (pad >= 0 && on != o.on) || v != o.v || s != o.s || curves != o.curves || nest.size() != o.nest.size() || nl != o.nl) return false;
   for (auto a = nest.begin(), b = o.nest.begin(); a != nest.end(); ++a, ++b)  // an effect's lists are small and made anew by every edit: by content
     if (a->first != b->first || !(inst ? a->second.sameNode(b->second) : fm::equal(a->second, b->second))) return false;
   return true;
@@ -696,6 +710,7 @@ static bool onPicture(const std::string& type, const std::string& key) {
 }
 
 void DeviceState::apply(const DeviceDef& d, const Preset& p) {
+  nl.clear();  // a preset brings numbers of its own
   if (type == "fila" || type == "rmat" || type == "latt") { v["kv"] = 1; if (!inst) v["sd"] = 1; }  // a preset is a new sound: as fresh() marks it
   if (p.full.isObj()) {
     curves.clear();
