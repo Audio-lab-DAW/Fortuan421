@@ -836,6 +836,10 @@ void MixerStrip::paintConsole(SkCanvas* c, const Ctx& x, Lit& lit) {
       const float yy = rail.bottom() - faderPos(std::pow(10, k.db / 20)) * rail.height();
       drawTxt(c, x, k.t, numL + 12 - txtW(x, k.t, 8), std::min(yy + 2.9f, rail.bottom()), 8, k.db == 0 && quiet == lab ? ink : quiet, 99);
     }
+    if (o.shows == MixerOpts::kK14) {  // where a good average level stands
+      const float y = std::round(fCol.bottom() - faderPos(std::pow(10, -14 / 20.0)) * fCol.height());
+      for (float mx : {fCol.left() - 5, fCol.right() + 1}) c->drawRect(SkRect::MakeXYWH(mx, y, 4, 1), fillP(th.warn));
+    }
     if (nums && o.numbers == MixerOpts::kMarked)  // short marks between the numbers
       for (double db : {3., -3., -6., -9., -18., -30.}) {
         const float yy = std::round(rail.bottom() - faderPos(std::pow(10, db / 20)) * rail.height());

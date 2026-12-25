@@ -1593,10 +1593,21 @@ void MixerStrip::meter(const song::Meter& m) {
     const double tn = now(), dt = fColT < 0 ? 0.3 : std::clamp(tn - fColT, 0.0, 0.3);
     fColT = tn;
     if (m.rms < 0) fColPow *= 0.5;  // not measured: it only falls
-    else fColPow += (double(m.rms) * m.rms - fColPow) * (1 - std::exp(-dt / 0.3));
-    const float pk = std::max(m.l, m.r), avg = (float)std::sqrt(fColPow);
-    fMeter->setAverage(pk > 1e-6f ? faderPos(avg * m.l / pk) : 0, pk > 1e-6f ? faderPos(avg * m.r / pk) : 0);
-    fMeter->setLevel(faderPos(m.l), faderPos(m.r));  // on the fader's scale, so a level reads against the cap and the dB numbers
+    else fColPow += (double(m.rms) * m.rms - fColPow) * (1 - std::exp(-dt / (fP->opts.shows == MixerOpts::kK14 ? 0.6 : 0.3)));
+    const float pk = std::max(m.l, m.r);
+    const int shows = fP->opts.shows;
+    float v = (float)std::sqrt(fColPow);
+    if (shows == MixerOpts::kVu) v = fNeedle += (std::max(0.f, m.rms) - fNeedle) * (float)(1 - std::exp(-dt / 0.065));  // 99 % after 300 ms
+    else if (shows == MixerOpts::kPpm) v = fNeedle = std::max(pk, fNeedle * (float)std::pow(10, -11.8 * dt / 20));       // up at once, 20 dB down in 1.7 s
+    if (pk <= 1e-6f && m.rms <= 0) fNeedle = shows == MixerOpts::kPpm && m.rms == 0 ? fNeedle : 0;
+    // each side's share of the one value; a slow needle keeps the last share while the sound is gone
+    if (pk > 1e-6f) { fShare[0] = m.l / pk; fShare[1] = m.r / pk; }
+    const bool slow = shows == MixerOpts::kPpm && fNeedle > 1e-4f;
+    const float al = pk > 1e-6f || slow ? faderPos(v * fShare[0]) : 0, ar = pk > 1e-6f || slow ? faderPos(v * fShare[1]) : 0;
+    const bool both = shows == MixerOpts::kPeakRms || shows == MixerOpts::kK14, peak = shows == MixerOpts::kPeakOnly;
+    const float pl = faderPos(m.l), pr = faderPos(m.r);
+    fMeter->setAverage(peak ? pl : al, peak ? pr : ar);
+    fMeter->setLevel(both || peak ? pl : al, both || peak ? pr : ar);  // on the fader's scale, so a level reads against the cap and the dB numbers
   } else fMeter->setLevel(levelPos(m.l), levelPos(m.r));
   if (!fPanScope->hidden() && !fPanScope->folded) {  // Cross: across = the difference, up = what both sides share
     std::vector<SkPoint> pts;
@@ -1752,7 +1763,7 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
   // the X never go.
   {
     TabTool show{"Show"};
-    show.wide = 40;
+    show.wide = 54;
     show.live = [] { return std::string("Show"); };
     show.arrow = true;
     show.goes = 3;

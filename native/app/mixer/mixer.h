@@ -53,7 +53,7 @@ struct MixerOpts {
   bool fx = true, sends = false, out = true;  // sections shown in the strips (task WLP4: sends off by default, Settings > Sends)
   bool meters = false;                       // Level meters view: big meters and their numbers, every channel in view (mixer/levels.cpp)
   bool compact = false;                      // narrow strips, per-strip widths ignored
-  float stripW = 84;                         // the Mixer's strip width (Narrow 64, Normal 84, Wide 120)
+  float stripW = 88;                         // the Mixer's strip width (Narrow 64, Normal 88, Wide 120)
   // The picture over each channel's effects, nine of them (Ilja, 23 Dec 2026). Four tell you something: Tone, Clash, Punch,
   // Ride. Five show the sound: Wave, Spectrum, Spectrogram, EQ curve, Stereoscope. A channel can have its own (song:
   // Track::mxv), chosen with a right-click on the picture. The numbers are kept in the settings (mixer.picture is the
@@ -73,10 +73,20 @@ struct MixerOpts {
   // Settings > Mixer (core/app_settings.cpp keeps these and the ones above in step with the settings)
   float masterW = 108;                       // the Master strip's width
   bool number = true;                        // the channel number in front of the name
-  bool picture = true, pan = true, buttons = true, scale = true;  // the picture, the pan box, M / S, the dB numbers
+  bool picture = false, pan = true, buttons = true, scale = true;  // the picture, the pan box, M / S, the dB numbers
   bool loudness = true;                      // LUFS and peak on the Master
   // the calm Mixer's choices (Ilja, 25 Dec 2026)
-  int shows = 0;                             // what the levels show (levelKinds(), mixer/level_kinds.h)
+  // what the levels show: peak and average, only one of them, the slow VU, the broadcast PPM, or peak and average with K-14's mark
+  enum Shows { kPeakRms, kPeakOnly, kRmsOnly, kVu, kPpm, kK14, kShowKinds };
+  static const char* showsId(int k) { static const char* const n[] = {"both", "peak", "rms", "vu", "ppm", "k14"}; return n[k < 0 || k >= kShowKinds ? 0 : k]; }
+  static int showsOf(const std::string& id) { for (int k = 0; k < kShowKinds; ++k) if (id == showsId(k)) return k; return 0; }
+  static const char* numbersId(int k) { static const char* const n[] = {"faint", "small", "marks", "three"}; return n[k < 0 || k > 3 ? 0 : k]; }
+  static int numbersOf(const std::string& id) { for (int k = 0; k < 4; ++k) if (id == numbersId(k)) return k; return 0; }
+  static const char* ghostId(int k) { static const char* const n[] = {"flat", "fading", "colour", "path", "off"}; return n[k < 0 || k > 4 ? 0 : k]; }
+  static int ghostOf(const std::string& id) { for (int k = 0; k < 5; ++k) if (id == ghostId(k)) return k; return 0; }
+  static const char* panId(int k) { static const char* const n[] = {"auto", "slider", "half", "full", "under", "arc", "bar"}; return n[k < 0 || k > 6 ? 1 : k]; }
+  static int panOf(const std::string& id) { for (int k = 0; k < 7; ++k) if (id == panId(k)) return k; return 1; }
+  int shows = kPeakRms;
   enum Numbers { kFaint, kSmall, kMarked, kThree };
   int numbers = kFaint;                      // the dB numbers beside a level
   enum Ghost { kGhostFlat, kGhostFading, kGhostColour, kGhostPath, kGhostOff };
@@ -327,6 +337,7 @@ class MixerStrip : public View {
   Part fDownPart = None;                            // what the press that may open a section was on
   double fOpenT = -9, fOpenMT = -1, fOpenPow = 0;
   float fOpenPk = -99, fOpenAvg = -99, fOpenRange = 0, fOpenComp = 0, fOpenHi = -99, fOpenLo = 99;  // as shown (dB)
+  float fNeedle = 0, fShare[2] = {1, 1};               // VU and PPM: where the level stands, and each side's share of it
   double fColPow = 0, fColT = -1;             // the column's average: the power lately, and when it was last fed
   float fCapW = 0;                            // the cap line's width
   bool fHair = false;                         // a hairline at its right edge: the next channel is in the same group
@@ -343,7 +354,7 @@ class MixerStrip : public View {
   const struct FaderLook* look() const;  // null = Flat bars, drawn by the strip itself
   MixerPanel* fP;
   int fTrack;
-  float fW = 84, fH = 300;
+  float fW = 88, fH = 300;
   bool fShortMaster = false;
   // parts
   SkRect fThrowR{0, 0, 0, 0};
