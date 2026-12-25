@@ -101,6 +101,9 @@ class Hub {
   // the last message of any device, for the Controllers window (onActivity is set only while it is open)
   struct Last { std::string dev; char type = 0; int ch = 0, num = 0, val = 0; } last;
   std::function<void()> onActivity;
+  std::function<void(bool out)> onMidi;  // a message came in, or went out to a device that is no pad controller (the lights in the bar)
+  bool mpe() const;       // Settings: MPE input
+  bool pressure() const;  // Settings: pad and key pressure
   std::function<void(const std::string&)> say;  // a line for the user (linked, a device was stopped)
 
   // the app's pictures of a pad controller: called when its lights or screen changed (by the view that listens)
