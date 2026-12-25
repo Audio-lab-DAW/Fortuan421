@@ -57,6 +57,8 @@ void say(const std::string& line);   // an event line through the same writer (a
 bool scannerChild(int argc, char** argv, int& code);
 // A picture of a plug-in's window, taken in such a child (engine/plug/plug_snap.h); waits for it, so call it on a worker.
 bool plugWindowPicture(const std::string& path, const std::string& uid, const std::string& file, int seconds, const std::function<bool()>& stopped);
+// The names of a plug-in's own presets, read in such a child into a file (plugPresets there); waits as well.
+bool plugPresetNames(const std::string& path, const std::string& uid, const std::string& file, int seconds, const std::function<bool()>& stopped);
 // Before start(): the VST3 host, the plug-in windows' key and size events (as lines), the program's own path (scanner child).
 void init(const char* argv0);
 // On the Mac the main thread must run the plug-in windows: body runs on a thread and its code ends the process there.
