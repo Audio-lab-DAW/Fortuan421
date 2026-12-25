@@ -72,6 +72,7 @@ struct Clip {
   std::string note;           // a note to oneself (c.note): the clip's own, not shared with its linked copies
   double start = 0, len = 4, off = 0, dur = 0, gain = 0;
   double fi = 0, fo = 0;       // fade in / out, beats (audio clips)
+  int ef = 0;                  // short fades where it cuts into its recording (c.ef): 1, and 2 = at the recording's own ends too
   double fic = 0, foc = 0;     // fade curves (-1..1, exponent 4^-v) and S shapes (task NGP clipfx: played by the engine)
   bool fis = false, fos = false;
   std::string rg;              // repeat chain id (corner-notch / Logic-edge repeats: one clip made of repeats)
@@ -520,6 +521,7 @@ class Song {
   bool layCopies(Copies& c, int n, bool live);      // n copies behind it, one after another (less than 0: in front of it); false = as before
   bool spanClip(const std::string& id, double start, double len, bool live);  // an empty clip that is being drawn
   std::string hearClip;                             // the Listen tool holds this clip: the live scene has only it (never saved, never exported)
+  std::set<std::string> mpeTracks;   // tracks an MPE controller plays now (never saved): their instrument gets a voice for each finger
   fm::Value sceneOfClip(const std::string& id, double sampleRate, const std::string& audioDir) const;
   std::vector<std::string> chainOf(const std::string& id) const;  // the repeats in time order; a lone clip = itself
   bool unlockRepeat(const std::string& id);  // this repeat becomes a clip of its own, no longer linked
@@ -964,6 +966,14 @@ class Song {
   // ---- new audio (stage 16: recordings, imported files). The audio is written into the song file at the next save (FLAC
   // part), and as a WAV into the audio folder now so the engine plays it. Returns the buffer id ("" = failed).
   std::string addAudio(const std::vector<float>& L, const std::vector<float>& R, double sr, std::string& err, std::string flac = {});
+  // The same for a new recording: kept at recordBits (Settings > Audio: 16 with dither, 24, or 32 = floating point, bit for bit
+  // what came in). A clip made of it gets its short fades at the recording's own ends too (edgeFades)
+  std::string addRecording(const std::vector<float>& L, const std::vector<float>& R, double sr, std::string& err);
+  static inline int recordBits = 24;
+  // Short fades at the edges against clicks (Settings > Arrange): new audio clips are marked with it (c.ef), so songs made
+  // before sound as they did. The clip menu turns it on and off for the selected clips
+  static inline bool edgeFades = false;
+  bool setEdgeFades(const std::vector<std::string>& clips, bool on);
   // (flac: the same audio already encoded, 24 bit, when the caller did it off the UI thread)
   // the same with the caller's buffer id (Bounce / Commit name theirs); "" when the id is taken or not [A-Za-z0-9_-]
   std::string addAudioAs(const std::string& id, const std::vector<float>& L, const std::vector<float>& R, double sr, std::string& err, std::string flac = {});
@@ -1099,6 +1109,7 @@ class Song {
   std::string fAudioDir;
   mutable std::unordered_map<std::string, std::string> fCovers;  // cover pictures seen in this session (SHA-256 -> JPEG or PNG bytes)
   void addCover(std::vector<fm::pf::SaveInfo::Part>& parts) const;
+  std::set<std::string> fRecorded;                    // the buffers addRecording made (this run)
   std::vector<fm::pf::SaveInfo::Part> fNewParts;      // audio added since the file was read (written at the next save)
   fm::Value sceneFrom(const fm::Value& song, double sr, const std::string& audioDir, const PlayClips* over = nullptr, const BouncePart* part = nullptr) const;
 };

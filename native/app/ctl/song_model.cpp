@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <set>
 
 #include "arrange/arrange.h"
 #include "devices/catalog.h"
@@ -90,6 +91,8 @@ void SongModel::setSolo(int i, bool on) {
   auto* s = fArr.song();
   if (s && i >= 0 && i < (int)s->tracks.size() && s->tracks[i].solo != on) fArr.toggleTrack(i, "solo");
 }
+void SongModel::pressSolo(int i, bool other) { fArr.pressFlag(ui::ArrangeScreen::Flag::Solo, {i}, other); }
+void SongModel::pressArm(int i, bool other) { fArr.pressFlag(ui::ArrangeScreen::Flag::Arm, {i}, other); }
 
 // ---- parameters
 std::string SongModel::pid(const std::string& id) {
@@ -190,7 +193,7 @@ std::vector<CDevice> SongModel::devices(int track) {
   r.push_back(CDevice{"Track", true, {}});
   std::string last;  // the device part of the id: two of the same effect stay two devices
   for (const song::Knob& k : song::knobsOf(s->shown().get("tracks"), track)) {
-    if (k.kind == song::Knob::Inst || k.kind == song::Knob::Fx) {
+    if (k.kind == song::Knob::Inst || k.kind == song::Knob::Fx || k.kind == song::Knob::Mod) {
       const std::string dev = k.pid.substr(0, k.pid.size() - k.key.size());
       if (dev != last) { r.push_back(CDevice{k.device, false, {}}); last = dev; }
     }
@@ -216,6 +219,28 @@ void SongModel::pressure(int track, int pitch, float v) {
 void SongModel::bend(int track, float v) {
   const std::string id = idOf(track);
   if (!id.empty()) fArr.engine().live(id, "bend", 0, v);
+}
+void SongModel::mpe(int track, const char* kind, int channel, int pitch, float v) {
+  const std::string id = idOf(track), k = kind;
+  if (id.empty()) return;
+  fArr.engine().mpe(id, kind, channel, pitch, v);
+  if (k == "on") fArr.midiSeen(pitch);
+  if (k == "on" || k == "off") fArr.played(id, pitch, v, k == "on", midiEventAge());
+  else if (fArr.onPlayedExpr) fArr.onPlayedExpr(id, pitch, k == "bend", v, midiEventAge());
+}
+// The voices for the fingers cost memory and a new scene, so a track gets them when it is first played this way and keeps
+// them: going back and forth between tracks loads nothing again.
+void SongModel::mpeTracks(const std::vector<int>& tracks) {
+  auto* s = fArr.song();
+  if (!s) return;
+  std::set<std::string> now;
+  for (int t : tracks) if (const std::string id = idOf(t); !id.empty()) now.insert(id);
+  std::set<std::string> next = s->mpeTracks;
+  next.insert(now.begin(), now.end());
+  if (now.empty() || next.size() > 4) next = now;
+  if (next == s->mpeTracks) return;
+  s->mpeTracks = std::move(next);
+  fArr.sendAgain();
 }
 void SongModel::cc(int track, int num, float v) {
   const std::string id = idOf(track);

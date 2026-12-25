@@ -1,5 +1,6 @@
 // Fortuan Native: the Ducker's live picture and its sidechain window (see duck.h).
 #include "devices/duck.h"
+#include "devices/note_lengths.h"
 #include "core/ui/flat.h"
 
 #include <algorithm>
@@ -270,11 +271,12 @@ void DuckWindow::addDials(View* to, std::initializer_list<const char*> keys) {
     Dial* d = row->addDial(q->label, fD.color, 34);
     d->defaultValue = (float)q->toNorm(q->def);
     d->bipolar = q->lo < 0 && q->hi > 0;
-    d->format = [q](float t) { return q->format(q->fromNorm(t)); };
+    d->format = [this, q](float t) { const std::string n = noteText(fS, *q, t); return n.empty() ? q->format(q->fromNorm(t)) : n; };
     d->tip = q->label;
     d->onChange = [this, q](float t) {
       if (fSyncing) return;
       fS.v[q->k] = q->fromNorm(t);
+      fS.nl.erase(q->k);
       fS.preset.clear();
       fPic->invalidate();
       if (fHost->changed) fHost->changed(fS, q->k);

@@ -329,9 +329,9 @@ void Mackie::button(const std::string& k, bool on, int i) {
     if (t < 0) return;
     const CTrack c = fM.tracks()[t];
     if (k == "sel") fM.selectTrack(t);
-    else if (k == "rec") { if (!c.group) fM.setArm(t, !c.arm); }
+    else if (k == "rec") { if (!c.group) fM.pressArm(t, fShift); }
     else if (k == "mute") fM.setMute(t, !c.mute);
-    else fM.setSolo(t, !c.solo);
+    else fM.pressSolo(t, fShift);
   } else if (k == "push") {  // a knob pressed: back to its default
     const std::string id = knobId(i);
     if (!id.empty()) fM.setParam(id, fM.paramDefault(id));

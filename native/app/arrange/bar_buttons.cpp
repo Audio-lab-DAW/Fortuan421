@@ -15,7 +15,6 @@ namespace {
 constexpr float kH = 16;  // the picture's height
 constexpr int kLine = 88;  // the level line: 44 points in half points, -40..0 dB, so that every beat is seen to move
 constexpr SkColor kLevel = 0xff3ecf8e, kLoud = 0xfff5c84c, kOver = 0xffff6b6b;
-const Icon kCaptureIc{20, {{"M4.2 7.2A6.8 6.8 0 1 1 3.3 11", 1.8f}, {"M2.6 4.4l1.6 2.9 3-1.2", 1.8f}, {"M13.1 10.6a2.9 2.9 0 1 1-5.8 0a2.9 2.9 0 1 1 5.8 0z", 0}}};
 
 int steps(float peak, float n, float dB = 48) {  // -dB..0 in whole steps
   return peak < 1e-4f ? 0 : (int)std::lround(std::clamp((20 * std::log10(peak) + dB) / dB, 0.f, 1.f) * n);
@@ -166,16 +165,30 @@ void CaptureButton::refresh() {
   bool held = false;
   std::vector<BarNote> n = read(&held);
   auto same = [](const BarNote& a, const BarNote& b) { return a.a == b.a && a.b == b.b && a.p == b.p; };
+  if (held || n.size() > fNotes.size()) { fCame = true; animate(); }
   if (n.size() != fNotes.size() || !std::equal(n.begin(), n.end(), fNotes.begin(), same)) { fNotes = std::move(n); invalidate(); }
   if (held) wakeAt(window()->now() + 0.1);
+}
+
+SkRect CaptureButton::signBox() const {
+  const SkRect b = bounds();
+  return SkRect::MakeXYWH(b.left() + 6, b.centerY() - kSignH / 2, signWidth(Sign::Reel, kSignH), kSignH);
+}
+
+bool CaptureButton::tick(double now) {
+  if (std::exchange(fCame, false)) fUntil = now + 1;
+  if (now >= fUntil) { fRun.rest(); return false; }
+  if (fRun.step(now) && !Tween::instant) invalidate(signBox());
+  return true;
 }
 
 void CaptureButton::paint(SkCanvas* c, const Ctx& x) {
   WebButton::paint(c, x);
   const SkRect b = bounds();
   const SkColor cyan = pageC(0xff4cc9f0);
-  drawIcon(c, kCaptureIc, SkRect::MakeXYWH(b.left() + 7, b.centerY() - 7.5f, 15, 15), fNotes.empty() ? pageC(0xff8a8e99) : cyan);
-  const SkRect r = SkRect::MakeLTRB(b.left() + 28, b.top() + 5, b.right() - 7, b.bottom() - 5);
+  const SkRect sign = signBox();
+  drawSign(c, Sign::Reel, {sign.left(), sign.top()}, kSignH, fNotes.empty() ? pageC(0xff8a8e99) : cyan, fRun.turned());
+  const SkRect r = SkRect::MakeLTRB(sign.right() + 5, b.top() + 5, b.right() - 7, b.bottom() - 5);
   if (fNotes.empty()) {  // nothing waits: a quiet line where the notes will be
     c->drawLine(r.left(), std::floor(r.centerY()) + 0.5f, r.right(), std::floor(r.centerY()) + 0.5f, lineP(pageC(SkColorSetARGB(38, 255, 255, 255))));
     return;
