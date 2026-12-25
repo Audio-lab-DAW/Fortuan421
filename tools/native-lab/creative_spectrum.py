@@ -140,6 +140,29 @@ def notes_from(cat):
             pick('root', 'Root', *[(str(i), n) for i, n in enumerate(NOTE_NAMES)]), scale, pick('srcT', 'MIDI track', ('', 'Pick a track'))]
 
 
+def with_tips(d, tips):
+    """every control says what it does"""
+    for x in d['p'] + d['sel']:
+        x['t'] = tips.get(x['k']) or NOTE_TIPS[x['k']]
+    return d
+
+
+NOTE_TIPS = {
+    'src': 'Which notes count as in key: the key of the song, a scale of its own, the chords of the chord lane or the notes of a MIDI track',
+    'root': 'The root of its own scale', 'scale': 'Its own scale', 'srcT': 'The track whose notes count'}
+TALAVERA_TIPS = {
+    'size': 'How long one tile is. Short tiles follow every detail, long ones let you hear what they are made of',
+    'layers': 'How many tiles may lie on each other at a time. More come closer to the sound going in',
+    'faith': 'How exactly the best tile is taken. Lower, and good ones win by chance too',
+    'stick': 'How gladly a tile goes on into the piece that followed it in its own sound, for longer unbroken bits',
+    'rhythm': 'How closely the tiles follow the loudness of the sound going in',
+    'pitch': 'Tiles this much higher or lower', 'rev': 'How many of the tiles are laid backwards',
+    'keep': 'Below this the sound itself stays, so a kick or a bass keeps its weight', 'width': 'How far the tiles stand left and right',
+    'seed': 'Another throw of the dice: other tiles where chance decides', 'mix': 'Between the sound itself and the tiles',
+    'tiles': 'What the tiles are cut from: a set of ours, your own sounds, another track while it plays, or what this sound was a moment ago',
+    'own': 'The sounds of yours that are cut into tiles', 'tune': 'Tiles follow the pitch of the sound, go to the nearest note in key, or stay as they are',
+    'sync': 'Tiles laid on the beat instead of by Tile size. Hits get a tile of their own either way',
+    'resp': 'Best hears further ahead and chooses better. Quick is late by less, for playing live'}
 TALAVERA = dict(size=80, layers=4, faith=100, stick=40, rhythm=100, pitch=0, rev=0, keep=0, width=100, seed=1, mix=100,
                 tiles='bells', own='', tune='follow', src='song', root='0', scale='minor', srcT='', sync='off', resp='best')
 TALAVERA_PRESETS = [
@@ -165,7 +188,7 @@ TALAVERA_PRESETS = [
 
 
 def talavera(cat):
-    return {
+    return with_tips({
         'color': '#3f6fd8', 'desc': 'Lays the sound again out of small pieces of other sounds: bells, a choir, growls, your own files, another track',
         'group': 'Modulation', 'kind': 'fx', 'midi': False, 'name': 'Talavera',
         'p': [dial('size', 'Tile size', 25, 400, 80, 'ms', 1), dial('layers', 'Layers', 1, 6, 4, 'n'), dial('faith', 'Faithful', 0, 100, 100, '%'),
@@ -180,7 +203,7 @@ def talavera(cat):
                [pick('sync', 'Beat', ('off', 'Free'), ('1/64', '1/64'), ('1/32', '1/32'), ('1/24', '1/16 T'), ('1/16', '1/16'), ('1/12', '1/8 T'), ('1/8', '1/8'), ('1/4', '1/4')),
                 pick('resp', 'Response', ('best', 'Best (55 ms)'), ('quick', 'Quick (32 ms)'))],
         'presets': [{'id': i, 'name': n, 'v': {**TALAVERA, **v}} for i, n, v in TALAVERA_PRESETS],
-        'sec': None, 'tabs': None, 'type': 'tala', 'viz': True, 'start': 'choir'}
+        'sec': None, 'tabs': None, 'type': 'tala', 'viz': True, 'start': 'choir'}, TALAVERA_TIPS)
 
 
 def write_catalog():
