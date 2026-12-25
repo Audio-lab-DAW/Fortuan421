@@ -197,23 +197,12 @@ FX['thrt'] = dict(
     presets=[
         ('yeah', 'Words|Yeah, on the bar', dict(talk=100, word='yeah', tsync='1/2', slide=45, breath=14)),
         ('chat', 'Words|Small talk', dict(talk=100, word='chat', tsync='1', slide=25, breath=30, size=15)),
-        ('aeiou', 'Words|Vowel school', dict(talk=100, word='aeiou', tsync='2', slide=65, breath=6, wide=35, size=13)),
         ('lala', 'Words|La la chords', dict(talk=100, word='lala', tsync='1/4', slide=22, size=11, breath=16, lows=25, walls=35)),
-        ('hush', 'Words|Oh, hush', dict(talk=100, word='hush', tsync='1', slide=30, breath=55, drive=30)),
-        ('mantra', 'Words|Mantra', dict(talk=100, word='om', tsync='4', slide=90, size=24, walls=60, wide=60, lows=30, drive=10)),
         ('hitwow', 'On every hit|Drums say wow', dict(talk=100, word='wow', start='hits', once='once', tsync='1/4', slide=15, drive=35, lows=90, breath=25)),
-        ('hitbaba', 'On every hit|Baba beat', dict(talk=100, word='baba', start='hits', once='once', tsync='1/4', slide=8, size=13, lows=85, breath=20, drive=30)),
         ('hitchat', 'On every hit|Every hit a syllable', dict(talk=100, word='chat', start='hits', once='once', tsync='1', slide=10, size=18.5, breath=40, drive=40, lows=80)),
-        ('wahloud', 'Loudness|Mouth wah', dict(loud=100, front=0, open=0, lips=10, size=20, slide=12, drive=62, lows=50, breath=0)),
-        ('backwah', 'Loudness|Shuts when loud', dict(loud=-100, front=80, open=50, slide=18, drive=25, wide=40)),
         ('growl', 'Loudness|Growling bass', dict(loud=70, front=5, open=20, sqz=55, size=24, slide=14, drive=75, lows=90, walls=40, breath=8, wide=10)),
-        ('mimic', 'Copy|Copies the singer', dict(copy=100, dyn=70, breath=40, drive=50, slide=16, lows=12)),
-        ('ghostmimic', 'Copy|Half a copy, twice as big', dict(copy=75, dyn=30, size=28, walls=45, breath=25, wide=60, drive=30)),
-        ('selfie', 'Copy|Listens to itself', dict(copy=100, dyn=0, size=7.5, walls=50, drive=35, breath=5, lows=25, wide=50)),
         ('mouse', 'Rooms of flesh|Inside a mouse', dict(front=70, open=35, size=6, walls=55, wide=30, lows=75, mix=80)),
-        ('giant', 'Rooms of flesh|Inside a giant', dict(front=20, open=60, size=46, walls=75, wide=70, lows=60, mix=85)),
         ('glass', 'Rooms of flesh|Glass throat', dict(front=95, open=10, size=19, walls=100, wide=60, drive=5, breath=0, mix=65)),
-        ('nasal', 'Rooms of flesh|Down the nose', dict(front=80, open=30, lips=8, nose=100, size=12, sqz=45, drive=40, lows=0, wide=45)),
         ('radio', 'Rooms of flesh|Old man on the phone', dict(front=35, open=60, sqz=100, nose=20, size=17, drive=92, breath=28, lows=0, wide=0)),
     ])
 
