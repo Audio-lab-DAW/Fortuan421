@@ -73,6 +73,10 @@ class Box : public View {
 };
 
 // ---- push button (the page's `button`; `on` = the blue latched look of `button.on`)
+// a control in a list of rows (Settings) at rest: one faint tint of the ink instead of a button's face or a dark well, so a
+// page of them stays calm; under the pointer it gets its full look
+SkColor quietFace(const Theme& t, bool hot = false);
+
 class Button : public View {
  public:
   Button(std::string text, std::function<void()> onClick = {});
@@ -89,6 +93,7 @@ class Button : public View {
   bool glows = true;  // lights the surface around it while on (a button that draws itself says no)
   void paintOver(SkCanvas* c, const Ctx& x) override;  // a corner mark on a button with a right-click menu
   std::function<void()> onRightClick;  // a right-click on the button (its settings menu)
+  bool quiet = false;    // in a list of rows: a faint tint until the pointer is on it (quietFace)
   bool menuMark = true;  // the corner mark; false = its menu only hides and renames it
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
@@ -264,6 +269,7 @@ class Slider : public ValueView {
   int steps = 0;                     // how many states it has (2 and up; 0 = smooth): it clicks from one to the next
   std::vector<std::string> options;  // Blocks: what stands in each block
   float nameWidth = 0;               // Named, Under, Blocks: the room of the name in front (0 = what it needs). Sliders in one column share one
+  bool quiet = false;                // Plain, Text: the empty part is a faint tint, not a dark well (quietFace)
   float numberRoom = 30;             // Blocks without options: the room of the number behind the blocks
   static float nameRoom(std::string_view name);  // about how wide a name is written, before anything is drawn
   float snapped(float v) const { return steps > 1 ? std::round(std::clamp(v, 0.f, 1.f) * (steps - 1)) / (steps - 1) : v; }
@@ -326,6 +332,7 @@ class NumberField : public View {
   bool canFocus() const override { return true; }
   void focusChanged() override;
   bool editing() const { return fEditing; }
+  bool quiet = false;  // no dark well and no outline until the pointer is on it (quietFace)
   std::string describe() const override { return "number"; }
   bool typing() const override { return fEditing; }
   void themeChanged() override { fP.reset(); }
@@ -352,6 +359,7 @@ class TextField : public View {
   void setValue(const std::string& t);
   void setPlaceholder(const std::string& t) { if (t != fPlaceholder) { fPlaceholder = t; fP.reset(); fPKey.clear(); invalidate(); } }
   std::function<void(const std::string&)> onChange, onEnter;
+  bool quiet = false;  // no dark well and no outline until it is written in (quietFace)
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool key(const KeyEvent& e) override;

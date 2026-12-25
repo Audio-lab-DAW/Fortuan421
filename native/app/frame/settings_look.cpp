@@ -149,19 +149,12 @@ class PageHead : public View {
 
 class SectionHead : public View {
  public:
-  SectionHead(std::string tab, const std::string& title) : fTab(std::move(tab)) {
+  explicit SectionHead(const std::string& title) {
     padding(0, 4);
     YGNodeStyleSetPadding(node(), YGEdgeTop, 8);
-    YGNodeStyleSetPadding(node(), YGEdgeLeft, 14);
+    YGNodeStyleSetPadding(node(), YGEdgeLeft, 6);
     add<Label>(title, 2, Label::Ink, 600);
   }
-  void paint(SkCanvas* c, const Ctx& x) override {
-    const float y = bounds().bottom() - 14;
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(4, y, 3, 12), ui::markCorner(1.5f), ui::markCorner(1.5f)), fillOf(tabColor(fTab, x.th)));
-  }
-
- private:
-  std::string fTab;
 };
 }  // namespace
 
@@ -192,7 +185,7 @@ void PageTitle::paint(SkCanvas* c, const Ctx& x) {
 View* addPageHead(View* page, const std::string& tab, const std::string& title, const std::string& about) {
   return page->add<PageHead>(tab, title, about);
 }
-void addSectionHead(View* page, const std::string& tab, const std::string& title) { page->add<SectionHead>(tab, title); }
+void addSectionHead(View* page, const std::string& title) { page->add<SectionHead>(title); }
 
 std::string tabAbout(const std::string& tab) {
   static const std::map<std::string, std::string> m = {
@@ -220,7 +213,7 @@ Card::Card() { gap(0).padding(2, 8); }
 void Card::paint(SkCanvas* c, const Ctx& x) {
   const SkRRect r = SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), x.th.radiusL, x.th.radiusL);
   if (!x.th.flat) c->drawRRect(r, fillOf(mix(x.th.ink, x.th.panel2, 0.035f)));  // the flat look: a group is its outline, so its buttons stand on the window's grey
-  SkPaint s = fillOf(withAlpha(x.th.ink, 0.11f));  // as the sections of rows beside it
+  SkPaint s = fillOf(withAlpha(x.th.ink, 0.07f));  // as the sections of rows beside it
   s.setStyle(SkPaint::kStroke_Style);
   c->drawRRect(r, s);
 }
