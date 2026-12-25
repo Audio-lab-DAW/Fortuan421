@@ -10,6 +10,7 @@
 #include "mixer/mixer.h"
 #include "mixer/stage.h"
 #include "mixer/strip_draw.h"
+#include "scene.h"
 
 namespace fn::ui {
 using namespace strip;
