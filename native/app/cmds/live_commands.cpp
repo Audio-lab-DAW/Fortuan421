@@ -45,7 +45,7 @@ void installLiveCommands(AppCore& app) {
       s->nameParts();
       l.launch(s->sections[(size_t)o[(size_t)n - 1]].id, a->beatNow());
     });
-  C("live.stage", "Live: the Stage window, large buttons and the macros of the part that plays", "perform buttons countdown macros pad", [](A* a, song::Song*, L&) { ui::toggleStage(a); });
+  C("live.stage", "Live: Stage window, large part buttons, countdown, macros and pad", "perform show", [](A* a, song::Song*, L&) { ui::toggleStage(a); });
   C("live.fill", "Live: the Fill on or off, off by itself at the next part", "effect throw macro hold", [ap](A* a, song::Song* s, L& l) {
       if (!l.on()) ap->ui().notify("Switch Live on first", 0);
       else if (s->liveFill().empty()) ap->ui().notify("Put knobs on the Fill first, in the Stage window", 0);
