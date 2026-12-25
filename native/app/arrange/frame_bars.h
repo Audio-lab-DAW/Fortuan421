@@ -197,6 +197,7 @@ class ArrClock : public View {
   // T+ while the song stands; while it plays a moon goes round its planet, once in four bars, and the one becomes the other
   void playing(bool on);
   float orbit() const { return fOrbit.to; }
+  void settle() { fOrbit.end(); fOrbit.w.dur = 0; invalidate(); }  // the sign takes its end shape at once
   void stilled() override { fOrbit.end(); }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool tick(double now) override;  // rolls the tick strips toward the playhead (only while they still have a way to go)

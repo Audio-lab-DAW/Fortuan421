@@ -1816,6 +1816,10 @@ void testCloseRow(const std::string& out) {
     D->closeBrowser();
     move(700, 200);
     a.settle(0.6);
+    if (const auto now = cards(); now != R) {
+      std::printf("     %zu cards, %zu before\n", now.size(), R.size());
+      for (size_t i = 0; i < std::min(now.size(), R.size()); ++i) std::printf("     %.2f %.2f %.2f %.2f, before %.2f %.2f %.2f %.2f\n", now[i].left(), now[i].top(), now[i].right(), now[i].bottom(), R[i].left(), R[i].top(), R[i].right(), R[i].bottom());
+    }
     check(cards() == R, "closed again");
   }
   {  // a device in the hand: the row opens where it lands
