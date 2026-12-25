@@ -1,4 +1,5 @@
 // Fortuan Native (task NUI stage 9): device panels (see panel.h).
+#include "scene.h"
 #include "devices/pic_controls.h"
 #include "devices/panel.h"
 #include "arrange/float_glass.h"
@@ -2215,7 +2216,7 @@ void DevicePanel::choiceMenu(const ChoiceDef* ch, SkPoint at) {
   }
   if (trackChoice(ch->k) && fHost && fHost->noteTracks && window()) {  // the song's tracks that play notes
     auto now = fS.s.find(ch->k);
-    openMenu(*window(), fHost->noteTracks(now == fS.s.end() ? std::string() : now->second, fD.type == "kstone", [this, ch](std::string id) {
+    openMenu(*window(), fHost->noteTracks(now == fS.s.end() ? std::string() : now->second, fD.type == "kstone" || fm::scene::songNotesFx(fD.type), [this, ch](std::string id) {
       fS.s[ch->k] = std::move(id);
       sync();
       emit("c:" + ch->k);

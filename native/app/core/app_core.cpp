@@ -58,6 +58,7 @@
 #include "similar/install.h"
 #include "json.h"
 #include "pf421.h"
+#include "scene.h"
 
 namespace fn {
 
@@ -119,9 +120,12 @@ class SongHistory : public frame::HistoryModel {
   ui::ArrangeScreen* fA;
 };
 
+// a device of songNotesFx (model/scene.h) that asks for the song's key: every source but its own scale and "any note"
+bool songNotesInKey(const fm::Value& p) { const auto src = p.get("src").str(); return src != "scale" && src != "off"; }
 // a Keystone that keeps the song's key: every source but its own scale and Listen (the chord lane and a MIDI track fall
 // back to the song's key where nothing sounds). One from before the key reached it (no "kv": 1) stays in C major.
 bool keystoneInKey(const fm::Value& f) {
+  if (fm::scene::songNotesFx(f.get("type").str())) return songNotesInKey(f.get("p"));
   if (f.get("type").str() != "kstone") return false;
   const fm::Value p = f.get("p");
   const auto src = p.get("src").str();
@@ -137,6 +141,7 @@ bool usesProjectKey(const song::Song& s) {
   fm::Value T = s.value().get("tracks");
   for (size_t i = 0; i < T.size(); ++i) {
     if (fm::Value I = T.at(i).get("inst"); I.get("preset").str() == "vxsyn" && (I.get("key").str().empty() || I.get("key").str() == "project")) return true;
+    if (fm::Value I = T.at(i).get("inst"); fm::scene::songNotesFx(I.get("preset").str()) && songNotesInKey(I)) return true;
     if (fm::Value I = T.at(i).get("inst"); bodyInKey(I.get("preset").str(), I)) return true;
     fm::Value F = T.at(i).get("fx");
     for (size_t k = 0; k < F.size(); ++k) {
